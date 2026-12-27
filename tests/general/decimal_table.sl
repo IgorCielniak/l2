@@ -99,16 +99,16 @@ const ROWS "0 0 2
 -559990991509599.52799199845050 58 25
 -5.79 -0.007 25"
 
-#show [* | d:Dec] -> [*]
 # Prints it after a space, and frees it.
+[* | d:Dec] -> [*]
 word show
     space dup dec_to_str 2dup write_buf str_free dec_free
 end
 
-#num [*, addr:ptr | len:int] -> [* | d:Dec]
+[*, addr:ptr | len:int] -> [* | d:Dec]
 word num dec_parse not if "not a number" puts end end
 
-#row [*, a:Dec, b:Dec | places:int] -> [*]
+[*, a:Dec, b:Dec | places:int] -> [*]
 word row
     let a b places in
         a dec_to_str 2dup write_buf str_free

@@ -7,7 +7,7 @@ import stdlib.sl
 # `line-no` is `line_2dno_global`, a valid label for any word name.
 
 # `_` and the byte as two lowercase hex digits.
-#gvars-hex [* | byte] -> [* | text]
+[* | byte:any] -> [* | text:any]
 word gvars-hex
     "0 1 2 3 4 5 6 7 8 9 a b c d e f" " " string-split swap   # digits byte
     2dup 16 / list-get "_" swap string-append       # digits byte "_h"
@@ -16,7 +16,7 @@ end
 compile-only
 
 # The escapes of the code point's UTF-8 bytes.
-#gvars-escape [* | codepoint] -> [* | text]
+[* | codepoint:any] -> [* | text:any]
 word gvars-escape
     dup 0x80 < if
         gvars-hex
@@ -36,14 +36,14 @@ word gvars-escape
 end
 compile-only
 
-#gvars-digit? [* | codepoint] -> [* | flag]
+[* | codepoint:any] -> [* | bool]
 word gvars-digit?
     dup '0' >= swap '9' <= and
 end
 compile-only
 
 # An ASCII letter, digit or `_`: kept as it is in a label.
-#gvars-label-char? [* | codepoint] -> [* | flag]
+[* | codepoint:any] -> [* | bool]
 word gvars-label-char?
     dup 'a' >= if 'z' <= ret end
     dup gvars-digit? if drop 1 ret end
@@ -52,7 +52,7 @@ end
 compile-only
 
 # The data label of the global named name.
-#gvars-label [* | name] -> [* | label]
+[* | name:any] -> [* | label:any]
 word gvars-label
     "" source-cursor-new dup source-cursor-peek gvars-digit? if "_" else "" end 0
     let c out from in                       # from: where the characters kept begin
@@ -73,11 +73,11 @@ word gvars-label
 end
 compile-only
 
-#gvars-accessor [*, nameTok | label] -> [*]
 # Emits the global's words: <name> pushes its address, <name>! stores the
 # top of the stack in it and <name>+! adds the top of the stack to it.  Their
 # `:asm` and names are made from the user's name token, so each definition is
 # located at the user's declaration.
+[*, nameTok:any | label:any] -> [*]
 word gvars-accessor
     over swap token-with-lexeme over ":asm" token-with-lexeme
     let name label asm in
@@ -91,12 +91,12 @@ end
 compile-only
 
 # global <name>: an 8-byte zeroed variable; <name> pushes its address,
-# <name>! ([* | v] -> [*]) stores v in it and <name>+! ([* | n] -> [*])
-# adds n to it.  <name>@ ([*] -> [* | v]) is its value: the compiler makes it
+# <name>! ([* | v:any] -> [*]) stores v in it and <name>+! ([* | n:int] -> [*])
+# adds n to it.  <name>@ ([*] -> [* | v:any]) is its value: the compiler makes it
 # when it is used, as `<name> @`.  Its address, as a sized_global's, is a multiple of 8,
 # whatever stands before it in the data: a locked instruction and a futex
 # (threads.sl's mutexes, core.sl's _tls_lock) need that of a cell.
-#global [*] -> [*]
+[*] -> [*]
 word global
     ct-parser-consume                       # nameTok
     dup token-lexeme gvars-label            # nameTok label
@@ -108,7 +108,7 @@ compile-only
 
 # sized_global <name> <bytes>: a zeroed variable of <bytes> bytes, with
 # the words of a global (<name>@, <name>! and <name>+! its first 8 bytes').
-#sized_global [*] -> [*]
+[*] -> [*]
 word sized_global
     ct-parser-consume                       # nameTok
     dup token-lexeme gvars-label            # nameTok label

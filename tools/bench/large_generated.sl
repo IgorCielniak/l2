@@ -3,6 +3,7 @@
 import stdlib/stdlib.sl
 import stdlib/io.sl
 
+[*] -> [*]
 word bench_ct_table
     list-new
     0 list-append
@@ -74,6 +75,7 @@ word bench_ct_table
 end compile-only
 compile-time bench_ct_table
 
+[*] -> [*, int | any]
 word bench_w0
     1 2 + dup 0 > if
         2 * 0 -
@@ -84,6 +86,7 @@ word bench_w0
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1
     2 3 + dup 1 > if
         3 * 1 -
@@ -92,6 +95,7 @@ word bench_w1
     end
 end
 
+[*] -> [* | int]
 word bench_w2
     3 4 + dup 2 > if
         4 * 2 -
@@ -100,6 +104,7 @@ word bench_w2
     end
 end
 
+[*] -> [*, int | any]
 word bench_w3
     4 5 + dup 3 > if
         5 * 3 -
@@ -109,6 +114,7 @@ word bench_w3
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w4
     5 6 + dup 4 > if
         6 * 4 -
@@ -118,6 +124,7 @@ word bench_w4
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w5
     6 7 + dup 0 > if
         7 * 5 -
@@ -127,6 +134,7 @@ word bench_w5
     bench_w4 +
 end
 
+[*] -> [*, int | any]
 word bench_w6
     7 8 + dup 1 > if
         8 * 6 -
@@ -136,6 +144,7 @@ word bench_w6
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w7
     8 2 + dup 2 > if
         2 * 7 -
@@ -144,6 +153,7 @@ word bench_w7
     end
 end
 
+[*] -> [* | int]
 word bench_w8
     9 3 + dup 3 > if
         3 * 8 -
@@ -153,6 +163,7 @@ word bench_w8
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w9
     10 4 + dup 4 > if
         4 * 0 -
@@ -162,6 +173,7 @@ word bench_w9
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w10
     11 5 + dup 0 > if
         5 * 1 -
@@ -171,6 +183,7 @@ word bench_w10
     bench_w9 +
 end
 
+[*] -> [* | int]
 word bench_w11
     12 6 + dup 1 > if
         6 * 2 -
@@ -179,6 +192,7 @@ word bench_w11
     end
 end
 
+[*] -> [*, int | any]
 word bench_w12
     13 7 + dup 2 > if
         7 * 3 -
@@ -189,6 +203,7 @@ word bench_w12
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w13
     1 8 + dup 3 > if
         8 * 4 -
@@ -197,6 +212,7 @@ word bench_w13
     end
 end
 
+[*] -> [* | int]
 word bench_w14
     2 2 + dup 4 > if
         2 * 5 -
@@ -205,6 +221,7 @@ word bench_w14
     end
 end
 
+[*] -> [*, int | any]
 word bench_w15
     3 3 + dup 0 > if
         3 * 6 -
@@ -215,6 +232,7 @@ word bench_w15
     bench_w14 +
 end
 
+[*] -> [* | int]
 word bench_w16
     4 4 + dup 1 > if
         4 * 7 -
@@ -224,6 +242,7 @@ word bench_w16
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w17
     5 5 + dup 2 > if
         5 * 8 -
@@ -232,6 +251,7 @@ word bench_w17
     end
 end
 
+[*] -> [*, int | any]
 word bench_w18
     6 6 + dup 3 > if
         6 * 0 -
@@ -241,6 +261,7 @@ word bench_w18
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w19
     7 7 + dup 4 > if
         7 * 1 -
@@ -249,6 +270,7 @@ word bench_w19
     end
 end
 
+[*] -> [* | int]
 word bench_w20
     8 8 + dup 0 > if
         8 * 2 -
@@ -259,6 +281,7 @@ word bench_w20
     bench_w19 +
 end
 
+[*] -> [*, int | any]
 word bench_w21
     9 2 + dup 1 > if
         2 * 3 -
@@ -268,6 +291,7 @@ word bench_w21
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w22
     10 3 + dup 2 > if
         3 * 4 -
@@ -276,6 +300,7 @@ word bench_w22
     end
 end
 
+[*] -> [* | int]
 word bench_w23
     11 4 + dup 3 > if
         4 * 5 -
@@ -284,6 +309,7 @@ word bench_w23
     end
 end
 
+[*] -> [*, int | any]
 word bench_w24
     12 5 + dup 4 > if
         5 * 6 -
@@ -294,6 +320,7 @@ word bench_w24
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w25
     13 6 + dup 0 > if
         6 * 7 -
@@ -303,6 +330,7 @@ word bench_w25
     bench_w24 +
 end
 
+[*] -> [* | int]
 word bench_w26
     1 7 + dup 1 > if
         7 * 8 -
@@ -311,6 +339,7 @@ word bench_w26
     end
 end
 
+[*] -> [*, int | any]
 word bench_w27
     2 8 + dup 2 > if
         8 * 0 -
@@ -320,6 +349,7 @@ word bench_w27
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w28
     3 2 + dup 3 > if
         2 * 1 -
@@ -329,6 +359,7 @@ word bench_w28
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w29
     4 3 + dup 4 > if
         3 * 2 -
@@ -337,6 +368,7 @@ word bench_w29
     end
 end
 
+[*] -> [*, int | any]
 word bench_w30
     5 4 + dup 0 > if
         4 * 3 -
@@ -347,6 +379,7 @@ word bench_w30
     bench_w29 +
 end
 
+[*] -> [* | int]
 word bench_w31
     6 5 + dup 1 > if
         5 * 4 -
@@ -355,6 +388,7 @@ word bench_w31
     end
 end
 
+[*] -> [* | int]
 word bench_w32
     7 6 + dup 2 > if
         6 * 5 -
@@ -364,6 +398,7 @@ word bench_w32
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w33
     8 7 + dup 3 > if
         7 * 6 -
@@ -373,6 +408,7 @@ word bench_w33
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w34
     9 8 + dup 4 > if
         8 * 7 -
@@ -381,6 +417,7 @@ word bench_w34
     end
 end
 
+[*] -> [* | int]
 word bench_w35
     10 2 + dup 0 > if
         2 * 8 -
@@ -390,6 +427,7 @@ word bench_w35
     bench_w34 +
 end
 
+[*] -> [*, int | any]
 word bench_w36
     11 3 + dup 1 > if
         3 * 0 -
@@ -400,6 +438,7 @@ word bench_w36
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w37
     12 4 + dup 2 > if
         4 * 1 -
@@ -408,6 +447,7 @@ word bench_w37
     end
 end
 
+[*] -> [* | int]
 word bench_w38
     13 5 + dup 3 > if
         5 * 2 -
@@ -416,6 +456,7 @@ word bench_w38
     end
 end
 
+[*] -> [*, int | any]
 word bench_w39
     1 6 + dup 4 > if
         6 * 3 -
@@ -425,6 +466,7 @@ word bench_w39
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w40
     2 7 + dup 0 > if
         7 * 4 -
@@ -435,6 +477,7 @@ word bench_w40
     bench_w39 +
 end
 
+[*] -> [* | int]
 word bench_w41
     3 8 + dup 1 > if
         8 * 5 -
@@ -443,6 +486,7 @@ word bench_w41
     end
 end
 
+[*] -> [*, int | any]
 word bench_w42
     4 2 + dup 2 > if
         2 * 6 -
@@ -452,6 +496,7 @@ word bench_w42
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w43
     5 3 + dup 3 > if
         3 * 7 -
@@ -460,6 +505,7 @@ word bench_w43
     end
 end
 
+[*] -> [* | int]
 word bench_w44
     6 4 + dup 4 > if
         4 * 8 -
@@ -469,6 +515,7 @@ word bench_w44
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w45
     7 5 + dup 0 > if
         5 * 0 -
@@ -479,6 +526,7 @@ word bench_w45
     bench_w44 +
 end
 
+[*] -> [* | int]
 word bench_w46
     8 6 + dup 1 > if
         6 * 1 -
@@ -487,6 +535,7 @@ word bench_w46
     end
 end
 
+[*] -> [* | int]
 word bench_w47
     9 7 + dup 2 > if
         7 * 2 -
@@ -495,6 +544,7 @@ word bench_w47
     end
 end
 
+[*] -> [*, int | any]
 word bench_w48
     10 8 + dup 3 > if
         8 * 3 -
@@ -505,6 +555,7 @@ word bench_w48
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w49
     11 2 + dup 4 > if
         2 * 4 -
@@ -513,6 +564,7 @@ word bench_w49
     end
 end
 
+[*] -> [* | int]
 word bench_w50
     12 3 + dup 0 > if
         3 * 5 -
@@ -522,6 +574,7 @@ word bench_w50
     bench_w49 +
 end
 
+[*] -> [*, int | any]
 word bench_w51
     13 4 + dup 1 > if
         4 * 6 -
@@ -531,6 +584,7 @@ word bench_w51
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w52
     1 5 + dup 2 > if
         5 * 7 -
@@ -540,6 +594,7 @@ word bench_w52
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w53
     2 6 + dup 3 > if
         6 * 8 -
@@ -548,6 +603,7 @@ word bench_w53
     end
 end
 
+[*] -> [*, int | any]
 word bench_w54
     3 7 + dup 4 > if
         7 * 0 -
@@ -557,6 +613,7 @@ word bench_w54
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w55
     4 8 + dup 0 > if
         8 * 1 -
@@ -566,6 +623,7 @@ word bench_w55
     bench_w54 +
 end
 
+[*] -> [* | int]
 word bench_w56
     5 2 + dup 1 > if
         2 * 2 -
@@ -575,6 +633,7 @@ word bench_w56
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w57
     6 3 + dup 2 > if
         3 * 3 -
@@ -584,6 +643,7 @@ word bench_w57
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w58
     7 4 + dup 3 > if
         4 * 4 -
@@ -592,6 +652,7 @@ word bench_w58
     end
 end
 
+[*] -> [* | int]
 word bench_w59
     8 5 + dup 4 > if
         5 * 5 -
@@ -600,6 +661,7 @@ word bench_w59
     end
 end
 
+[*] -> [*, int | any]
 word bench_w60
     9 6 + dup 0 > if
         6 * 6 -
@@ -611,6 +673,7 @@ word bench_w60
     bench_w59 +
 end
 
+[*] -> [* | int]
 word bench_w61
     10 7 + dup 1 > if
         7 * 7 -
@@ -619,6 +682,7 @@ word bench_w61
     end
 end
 
+[*] -> [* | int]
 word bench_w62
     11 8 + dup 2 > if
         8 * 8 -
@@ -627,6 +691,7 @@ word bench_w62
     end
 end
 
+[*] -> [*, int | any]
 word bench_w63
     12 2 + dup 3 > if
         2 * 0 -
@@ -636,6 +701,7 @@ word bench_w63
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w64
     13 3 + dup 4 > if
         3 * 1 -
@@ -645,6 +711,7 @@ word bench_w64
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w65
     1 4 + dup 0 > if
         4 * 2 -
@@ -654,6 +721,7 @@ word bench_w65
     bench_w64 +
 end
 
+[*] -> [*, int | any]
 word bench_w66
     2 5 + dup 1 > if
         5 * 3 -
@@ -663,6 +731,7 @@ word bench_w66
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w67
     3 6 + dup 2 > if
         6 * 4 -
@@ -671,6 +740,7 @@ word bench_w67
     end
 end
 
+[*] -> [* | int]
 word bench_w68
     4 7 + dup 3 > if
         7 * 5 -
@@ -680,6 +750,7 @@ word bench_w68
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w69
     5 8 + dup 4 > if
         8 * 6 -
@@ -689,6 +760,7 @@ word bench_w69
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w70
     6 2 + dup 0 > if
         2 * 7 -
@@ -698,6 +770,7 @@ word bench_w70
     bench_w69 +
 end
 
+[*] -> [* | int]
 word bench_w71
     7 3 + dup 1 > if
         3 * 8 -
@@ -706,6 +779,7 @@ word bench_w71
     end
 end
 
+[*] -> [*, int | any]
 word bench_w72
     8 4 + dup 2 > if
         4 * 0 -
@@ -716,6 +790,7 @@ word bench_w72
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w73
     9 5 + dup 3 > if
         5 * 1 -
@@ -724,6 +799,7 @@ word bench_w73
     end
 end
 
+[*] -> [* | int]
 word bench_w74
     10 6 + dup 4 > if
         6 * 2 -
@@ -732,6 +808,7 @@ word bench_w74
     end
 end
 
+[*] -> [*, int | any]
 word bench_w75
     11 7 + dup 0 > if
         7 * 3 -
@@ -742,6 +819,7 @@ word bench_w75
     bench_w74 +
 end
 
+[*] -> [* | int]
 word bench_w76
     12 8 + dup 1 > if
         8 * 4 -
@@ -751,6 +829,7 @@ word bench_w76
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w77
     13 2 + dup 2 > if
         2 * 5 -
@@ -759,6 +838,7 @@ word bench_w77
     end
 end
 
+[*] -> [*, int | any]
 word bench_w78
     1 3 + dup 3 > if
         3 * 6 -
@@ -768,6 +848,7 @@ word bench_w78
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w79
     2 4 + dup 4 > if
         4 * 7 -
@@ -776,6 +857,7 @@ word bench_w79
     end
 end
 
+[*] -> [* | int]
 word bench_w80
     3 5 + dup 0 > if
         5 * 8 -
@@ -786,6 +868,7 @@ word bench_w80
     bench_w79 +
 end
 
+[*] -> [*, int | any]
 word bench_w81
     4 6 + dup 1 > if
         6 * 0 -
@@ -795,6 +878,7 @@ word bench_w81
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w82
     5 7 + dup 2 > if
         7 * 1 -
@@ -803,6 +887,7 @@ word bench_w82
     end
 end
 
+[*] -> [* | int]
 word bench_w83
     6 8 + dup 3 > if
         8 * 2 -
@@ -811,6 +896,7 @@ word bench_w83
     end
 end
 
+[*] -> [*, int | any]
 word bench_w84
     7 2 + dup 4 > if
         2 * 3 -
@@ -821,6 +907,7 @@ word bench_w84
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w85
     8 3 + dup 0 > if
         3 * 4 -
@@ -830,6 +917,7 @@ word bench_w85
     bench_w84 +
 end
 
+[*] -> [* | int]
 word bench_w86
     9 4 + dup 1 > if
         4 * 5 -
@@ -838,6 +926,7 @@ word bench_w86
     end
 end
 
+[*] -> [*, int | any]
 word bench_w87
     10 5 + dup 2 > if
         5 * 6 -
@@ -847,6 +936,7 @@ word bench_w87
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w88
     11 6 + dup 3 > if
         6 * 7 -
@@ -856,6 +946,7 @@ word bench_w88
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w89
     12 7 + dup 4 > if
         7 * 8 -
@@ -864,6 +955,7 @@ word bench_w89
     end
 end
 
+[*] -> [*, int | any]
 word bench_w90
     13 8 + dup 0 > if
         8 * 0 -
@@ -874,6 +966,7 @@ word bench_w90
     bench_w89 +
 end
 
+[*] -> [* | int]
 word bench_w91
     1 2 + dup 1 > if
         2 * 1 -
@@ -882,6 +975,7 @@ word bench_w91
     end
 end
 
+[*] -> [* | int]
 word bench_w92
     2 3 + dup 2 > if
         3 * 2 -
@@ -891,6 +985,7 @@ word bench_w92
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w93
     3 4 + dup 3 > if
         4 * 3 -
@@ -900,6 +995,7 @@ word bench_w93
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w94
     4 5 + dup 4 > if
         5 * 4 -
@@ -908,6 +1004,7 @@ word bench_w94
     end
 end
 
+[*] -> [* | int]
 word bench_w95
     5 6 + dup 0 > if
         6 * 5 -
@@ -917,6 +1014,7 @@ word bench_w95
     bench_w94 +
 end
 
+[*] -> [*, int | any]
 word bench_w96
     6 7 + dup 1 > if
         7 * 6 -
@@ -927,6 +1025,7 @@ word bench_w96
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w97
     7 8 + dup 2 > if
         8 * 7 -
@@ -935,6 +1034,7 @@ word bench_w97
     end
 end
 
+[*] -> [* | int]
 word bench_w98
     8 2 + dup 3 > if
         2 * 8 -
@@ -943,6 +1043,7 @@ word bench_w98
     end
 end
 
+[*] -> [*, int | any]
 word bench_w99
     9 3 + dup 4 > if
         3 * 0 -
@@ -952,6 +1053,7 @@ word bench_w99
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w100
     10 4 + dup 0 > if
         4 * 1 -
@@ -962,6 +1064,7 @@ word bench_w100
     bench_w99 +
 end
 
+[*] -> [* | int]
 word bench_w101
     11 5 + dup 1 > if
         5 * 2 -
@@ -970,6 +1073,7 @@ word bench_w101
     end
 end
 
+[*] -> [*, int | any]
 word bench_w102
     12 6 + dup 2 > if
         6 * 3 -
@@ -979,6 +1083,7 @@ word bench_w102
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w103
     13 7 + dup 3 > if
         7 * 4 -
@@ -987,6 +1092,7 @@ word bench_w103
     end
 end
 
+[*] -> [* | int]
 word bench_w104
     1 8 + dup 4 > if
         8 * 5 -
@@ -996,6 +1102,7 @@ word bench_w104
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w105
     2 2 + dup 0 > if
         2 * 6 -
@@ -1006,6 +1113,7 @@ word bench_w105
     bench_w104 +
 end
 
+[*] -> [* | int]
 word bench_w106
     3 3 + dup 1 > if
         3 * 7 -
@@ -1014,6 +1122,7 @@ word bench_w106
     end
 end
 
+[*] -> [* | int]
 word bench_w107
     4 4 + dup 2 > if
         4 * 8 -
@@ -1022,6 +1131,7 @@ word bench_w107
     end
 end
 
+[*] -> [*, int | any]
 word bench_w108
     5 5 + dup 3 > if
         5 * 0 -
@@ -1032,6 +1142,7 @@ word bench_w108
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w109
     6 6 + dup 4 > if
         6 * 1 -
@@ -1040,6 +1151,7 @@ word bench_w109
     end
 end
 
+[*] -> [* | int]
 word bench_w110
     7 7 + dup 0 > if
         7 * 2 -
@@ -1049,6 +1161,7 @@ word bench_w110
     bench_w109 +
 end
 
+[*] -> [*, int | any]
 word bench_w111
     8 8 + dup 1 > if
         8 * 3 -
@@ -1058,6 +1171,7 @@ word bench_w111
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w112
     9 2 + dup 2 > if
         2 * 4 -
@@ -1067,6 +1181,7 @@ word bench_w112
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w113
     10 3 + dup 3 > if
         3 * 5 -
@@ -1075,6 +1190,7 @@ word bench_w113
     end
 end
 
+[*] -> [*, int | any]
 word bench_w114
     11 4 + dup 4 > if
         4 * 6 -
@@ -1084,6 +1200,7 @@ word bench_w114
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w115
     12 5 + dup 0 > if
         5 * 7 -
@@ -1093,6 +1210,7 @@ word bench_w115
     bench_w114 +
 end
 
+[*] -> [* | int]
 word bench_w116
     13 6 + dup 1 > if
         6 * 8 -
@@ -1102,6 +1220,7 @@ word bench_w116
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w117
     1 7 + dup 2 > if
         7 * 0 -
@@ -1111,6 +1230,7 @@ word bench_w117
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w118
     2 8 + dup 3 > if
         8 * 1 -
@@ -1119,6 +1239,7 @@ word bench_w118
     end
 end
 
+[*] -> [* | int]
 word bench_w119
     3 2 + dup 4 > if
         2 * 2 -
@@ -1127,6 +1248,7 @@ word bench_w119
     end
 end
 
+[*] -> [*, int | any]
 word bench_w120
     4 3 + dup 0 > if
         3 * 3 -
@@ -1138,6 +1260,7 @@ word bench_w120
     bench_w119 +
 end
 
+[*] -> [* | int]
 word bench_w121
     5 4 + dup 1 > if
         4 * 4 -
@@ -1146,6 +1269,7 @@ word bench_w121
     end
 end
 
+[*] -> [* | int]
 word bench_w122
     6 5 + dup 2 > if
         5 * 5 -
@@ -1154,6 +1278,7 @@ word bench_w122
     end
 end
 
+[*] -> [*, int | any]
 word bench_w123
     7 6 + dup 3 > if
         6 * 6 -
@@ -1163,6 +1288,7 @@ word bench_w123
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w124
     8 7 + dup 4 > if
         7 * 7 -
@@ -1172,6 +1298,7 @@ word bench_w124
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w125
     9 8 + dup 0 > if
         8 * 8 -
@@ -1181,6 +1308,7 @@ word bench_w125
     bench_w124 +
 end
 
+[*] -> [*, int | any]
 word bench_w126
     10 2 + dup 1 > if
         2 * 0 -
@@ -1190,6 +1318,7 @@ word bench_w126
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w127
     11 3 + dup 2 > if
         3 * 1 -
@@ -1198,6 +1327,7 @@ word bench_w127
     end
 end
 
+[*] -> [* | int]
 word bench_w128
     12 4 + dup 3 > if
         4 * 2 -
@@ -1207,6 +1337,7 @@ word bench_w128
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w129
     13 5 + dup 4 > if
         5 * 3 -
@@ -1216,6 +1347,7 @@ word bench_w129
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w130
     1 6 + dup 0 > if
         6 * 4 -
@@ -1225,6 +1357,7 @@ word bench_w130
     bench_w129 +
 end
 
+[*] -> [* | int]
 word bench_w131
     2 7 + dup 1 > if
         7 * 5 -
@@ -1233,6 +1366,7 @@ word bench_w131
     end
 end
 
+[*] -> [*, int | any]
 word bench_w132
     3 8 + dup 2 > if
         8 * 6 -
@@ -1243,6 +1377,7 @@ word bench_w132
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w133
     4 2 + dup 3 > if
         2 * 7 -
@@ -1251,6 +1386,7 @@ word bench_w133
     end
 end
 
+[*] -> [* | int]
 word bench_w134
     5 3 + dup 4 > if
         3 * 8 -
@@ -1259,6 +1395,7 @@ word bench_w134
     end
 end
 
+[*] -> [*, int | any]
 word bench_w135
     6 4 + dup 0 > if
         4 * 0 -
@@ -1269,6 +1406,7 @@ word bench_w135
     bench_w134 +
 end
 
+[*] -> [* | int]
 word bench_w136
     7 5 + dup 1 > if
         5 * 1 -
@@ -1278,6 +1416,7 @@ word bench_w136
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w137
     8 6 + dup 2 > if
         6 * 2 -
@@ -1286,6 +1425,7 @@ word bench_w137
     end
 end
 
+[*] -> [*, int | any]
 word bench_w138
     9 7 + dup 3 > if
         7 * 3 -
@@ -1295,6 +1435,7 @@ word bench_w138
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w139
     10 8 + dup 4 > if
         8 * 4 -
@@ -1303,6 +1444,7 @@ word bench_w139
     end
 end
 
+[*] -> [* | int]
 word bench_w140
     11 2 + dup 0 > if
         2 * 5 -
@@ -1313,6 +1455,7 @@ word bench_w140
     bench_w139 +
 end
 
+[*] -> [*, int | any]
 word bench_w141
     12 3 + dup 1 > if
         3 * 6 -
@@ -1322,6 +1465,7 @@ word bench_w141
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w142
     13 4 + dup 2 > if
         4 * 7 -
@@ -1330,6 +1474,7 @@ word bench_w142
     end
 end
 
+[*] -> [* | int]
 word bench_w143
     1 5 + dup 3 > if
         5 * 8 -
@@ -1338,6 +1483,7 @@ word bench_w143
     end
 end
 
+[*] -> [*, int | any]
 word bench_w144
     2 6 + dup 4 > if
         6 * 0 -
@@ -1348,6 +1494,7 @@ word bench_w144
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w145
     3 7 + dup 0 > if
         7 * 1 -
@@ -1357,6 +1504,7 @@ word bench_w145
     bench_w144 +
 end
 
+[*] -> [* | int]
 word bench_w146
     4 8 + dup 1 > if
         8 * 2 -
@@ -1365,6 +1513,7 @@ word bench_w146
     end
 end
 
+[*] -> [*, int | any]
 word bench_w147
     5 2 + dup 2 > if
         2 * 3 -
@@ -1374,6 +1523,7 @@ word bench_w147
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w148
     6 3 + dup 3 > if
         3 * 4 -
@@ -1383,6 +1533,7 @@ word bench_w148
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w149
     7 4 + dup 4 > if
         4 * 5 -
@@ -1391,6 +1542,7 @@ word bench_w149
     end
 end
 
+[*] -> [*, int | any]
 word bench_w150
     8 5 + dup 0 > if
         5 * 6 -
@@ -1401,6 +1553,7 @@ word bench_w150
     bench_w149 +
 end
 
+[*] -> [* | int]
 word bench_w151
     9 6 + dup 1 > if
         6 * 7 -
@@ -1409,6 +1562,7 @@ word bench_w151
     end
 end
 
+[*] -> [* | int]
 word bench_w152
     10 7 + dup 2 > if
         7 * 8 -
@@ -1418,6 +1572,7 @@ word bench_w152
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w153
     11 8 + dup 3 > if
         8 * 0 -
@@ -1427,6 +1582,7 @@ word bench_w153
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w154
     12 2 + dup 4 > if
         2 * 1 -
@@ -1435,6 +1591,7 @@ word bench_w154
     end
 end
 
+[*] -> [* | int]
 word bench_w155
     13 3 + dup 0 > if
         3 * 2 -
@@ -1444,6 +1601,7 @@ word bench_w155
     bench_w154 +
 end
 
+[*] -> [*, int | any]
 word bench_w156
     1 4 + dup 1 > if
         4 * 3 -
@@ -1454,6 +1612,7 @@ word bench_w156
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w157
     2 5 + dup 2 > if
         5 * 4 -
@@ -1462,6 +1621,7 @@ word bench_w157
     end
 end
 
+[*] -> [* | int]
 word bench_w158
     3 6 + dup 3 > if
         6 * 5 -
@@ -1470,6 +1630,7 @@ word bench_w158
     end
 end
 
+[*] -> [*, int | any]
 word bench_w159
     4 7 + dup 4 > if
         7 * 6 -
@@ -1479,6 +1640,7 @@ word bench_w159
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w160
     5 8 + dup 0 > if
         8 * 7 -
@@ -1489,6 +1651,7 @@ word bench_w160
     bench_w159 +
 end
 
+[*] -> [* | int]
 word bench_w161
     6 2 + dup 1 > if
         2 * 8 -
@@ -1497,6 +1660,7 @@ word bench_w161
     end
 end
 
+[*] -> [*, int | any]
 word bench_w162
     7 3 + dup 2 > if
         3 * 0 -
@@ -1506,6 +1670,7 @@ word bench_w162
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w163
     8 4 + dup 3 > if
         4 * 1 -
@@ -1514,6 +1679,7 @@ word bench_w163
     end
 end
 
+[*] -> [* | int]
 word bench_w164
     9 5 + dup 4 > if
         5 * 2 -
@@ -1523,6 +1689,7 @@ word bench_w164
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w165
     10 6 + dup 0 > if
         6 * 3 -
@@ -1533,6 +1700,7 @@ word bench_w165
     bench_w164 +
 end
 
+[*] -> [* | int]
 word bench_w166
     11 7 + dup 1 > if
         7 * 4 -
@@ -1541,6 +1709,7 @@ word bench_w166
     end
 end
 
+[*] -> [* | int]
 word bench_w167
     12 8 + dup 2 > if
         8 * 5 -
@@ -1549,6 +1718,7 @@ word bench_w167
     end
 end
 
+[*] -> [*, int | any]
 word bench_w168
     13 2 + dup 3 > if
         2 * 6 -
@@ -1559,6 +1729,7 @@ word bench_w168
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w169
     1 3 + dup 4 > if
         3 * 7 -
@@ -1567,6 +1738,7 @@ word bench_w169
     end
 end
 
+[*] -> [* | int]
 word bench_w170
     2 4 + dup 0 > if
         4 * 8 -
@@ -1576,6 +1748,7 @@ word bench_w170
     bench_w169 +
 end
 
+[*] -> [*, int | any]
 word bench_w171
     3 5 + dup 1 > if
         5 * 0 -
@@ -1585,6 +1758,7 @@ word bench_w171
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w172
     4 6 + dup 2 > if
         6 * 1 -
@@ -1594,6 +1768,7 @@ word bench_w172
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w173
     5 7 + dup 3 > if
         7 * 2 -
@@ -1602,6 +1777,7 @@ word bench_w173
     end
 end
 
+[*] -> [*, int | any]
 word bench_w174
     6 8 + dup 4 > if
         8 * 3 -
@@ -1611,6 +1787,7 @@ word bench_w174
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w175
     7 2 + dup 0 > if
         2 * 4 -
@@ -1620,6 +1797,7 @@ word bench_w175
     bench_w174 +
 end
 
+[*] -> [* | int]
 word bench_w176
     8 3 + dup 1 > if
         3 * 5 -
@@ -1629,6 +1807,7 @@ word bench_w176
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w177
     9 4 + dup 2 > if
         4 * 6 -
@@ -1638,6 +1817,7 @@ word bench_w177
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w178
     10 5 + dup 3 > if
         5 * 7 -
@@ -1646,6 +1826,7 @@ word bench_w178
     end
 end
 
+[*] -> [* | int]
 word bench_w179
     11 6 + dup 4 > if
         6 * 8 -
@@ -1654,6 +1835,7 @@ word bench_w179
     end
 end
 
+[*] -> [*, int | any]
 word bench_w180
     12 7 + dup 0 > if
         7 * 0 -
@@ -1665,6 +1847,7 @@ word bench_w180
     bench_w179 +
 end
 
+[*] -> [* | int]
 word bench_w181
     13 8 + dup 1 > if
         8 * 1 -
@@ -1673,6 +1856,7 @@ word bench_w181
     end
 end
 
+[*] -> [* | int]
 word bench_w182
     1 2 + dup 2 > if
         2 * 2 -
@@ -1681,6 +1865,7 @@ word bench_w182
     end
 end
 
+[*] -> [*, int | any]
 word bench_w183
     2 3 + dup 3 > if
         3 * 3 -
@@ -1690,6 +1875,7 @@ word bench_w183
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w184
     3 4 + dup 4 > if
         4 * 4 -
@@ -1699,6 +1885,7 @@ word bench_w184
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w185
     4 5 + dup 0 > if
         5 * 5 -
@@ -1708,6 +1895,7 @@ word bench_w185
     bench_w184 +
 end
 
+[*] -> [*, int | any]
 word bench_w186
     5 6 + dup 1 > if
         6 * 6 -
@@ -1717,6 +1905,7 @@ word bench_w186
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w187
     6 7 + dup 2 > if
         7 * 7 -
@@ -1725,6 +1914,7 @@ word bench_w187
     end
 end
 
+[*] -> [* | int]
 word bench_w188
     7 8 + dup 3 > if
         8 * 8 -
@@ -1734,6 +1924,7 @@ word bench_w188
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w189
     8 2 + dup 4 > if
         2 * 0 -
@@ -1743,6 +1934,7 @@ word bench_w189
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w190
     9 3 + dup 0 > if
         3 * 1 -
@@ -1752,6 +1944,7 @@ word bench_w190
     bench_w189 +
 end
 
+[*] -> [* | int]
 word bench_w191
     10 4 + dup 1 > if
         4 * 2 -
@@ -1760,6 +1953,7 @@ word bench_w191
     end
 end
 
+[*] -> [*, int | any]
 word bench_w192
     11 5 + dup 2 > if
         5 * 3 -
@@ -1770,6 +1964,7 @@ word bench_w192
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w193
     12 6 + dup 3 > if
         6 * 4 -
@@ -1778,6 +1973,7 @@ word bench_w193
     end
 end
 
+[*] -> [* | int]
 word bench_w194
     13 7 + dup 4 > if
         7 * 5 -
@@ -1786,6 +1982,7 @@ word bench_w194
     end
 end
 
+[*] -> [*, int | any]
 word bench_w195
     1 8 + dup 0 > if
         8 * 6 -
@@ -1796,6 +1993,7 @@ word bench_w195
     bench_w194 +
 end
 
+[*] -> [* | int]
 word bench_w196
     2 2 + dup 1 > if
         2 * 7 -
@@ -1805,6 +2003,7 @@ word bench_w196
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w197
     3 3 + dup 2 > if
         3 * 8 -
@@ -1813,6 +2012,7 @@ word bench_w197
     end
 end
 
+[*] -> [*, int | any]
 word bench_w198
     4 4 + dup 3 > if
         4 * 0 -
@@ -1822,6 +2022,7 @@ word bench_w198
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w199
     5 5 + dup 4 > if
         5 * 1 -
@@ -1830,6 +2031,7 @@ word bench_w199
     end
 end
 
+[*] -> [* | int]
 word bench_w200
     6 6 + dup 0 > if
         6 * 2 -
@@ -1840,6 +2042,7 @@ word bench_w200
     bench_w199 +
 end
 
+[*] -> [*, int | any]
 word bench_w201
     7 7 + dup 1 > if
         7 * 3 -
@@ -1849,6 +2052,7 @@ word bench_w201
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w202
     8 8 + dup 2 > if
         8 * 4 -
@@ -1857,6 +2061,7 @@ word bench_w202
     end
 end
 
+[*] -> [* | int]
 word bench_w203
     9 2 + dup 3 > if
         2 * 5 -
@@ -1865,6 +2070,7 @@ word bench_w203
     end
 end
 
+[*] -> [*, int | any]
 word bench_w204
     10 3 + dup 4 > if
         3 * 6 -
@@ -1875,6 +2081,7 @@ word bench_w204
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w205
     11 4 + dup 0 > if
         4 * 7 -
@@ -1884,6 +2091,7 @@ word bench_w205
     bench_w204 +
 end
 
+[*] -> [* | int]
 word bench_w206
     12 5 + dup 1 > if
         5 * 8 -
@@ -1892,6 +2100,7 @@ word bench_w206
     end
 end
 
+[*] -> [*, int | any]
 word bench_w207
     13 6 + dup 2 > if
         6 * 0 -
@@ -1901,6 +2110,7 @@ word bench_w207
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w208
     1 7 + dup 3 > if
         7 * 1 -
@@ -1910,6 +2120,7 @@ word bench_w208
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w209
     2 8 + dup 4 > if
         8 * 2 -
@@ -1918,6 +2129,7 @@ word bench_w209
     end
 end
 
+[*] -> [*, int | any]
 word bench_w210
     3 2 + dup 0 > if
         2 * 3 -
@@ -1928,6 +2140,7 @@ word bench_w210
     bench_w209 +
 end
 
+[*] -> [* | int]
 word bench_w211
     4 3 + dup 1 > if
         3 * 4 -
@@ -1936,6 +2149,7 @@ word bench_w211
     end
 end
 
+[*] -> [* | int]
 word bench_w212
     5 4 + dup 2 > if
         4 * 5 -
@@ -1945,6 +2159,7 @@ word bench_w212
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w213
     6 5 + dup 3 > if
         5 * 6 -
@@ -1954,6 +2169,7 @@ word bench_w213
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w214
     7 6 + dup 4 > if
         6 * 7 -
@@ -1962,6 +2178,7 @@ word bench_w214
     end
 end
 
+[*] -> [* | int]
 word bench_w215
     8 7 + dup 0 > if
         7 * 8 -
@@ -1971,6 +2188,7 @@ word bench_w215
     bench_w214 +
 end
 
+[*] -> [*, int | any]
 word bench_w216
     9 8 + dup 1 > if
         8 * 0 -
@@ -1981,6 +2199,7 @@ word bench_w216
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w217
     10 2 + dup 2 > if
         2 * 1 -
@@ -1989,6 +2208,7 @@ word bench_w217
     end
 end
 
+[*] -> [* | int]
 word bench_w218
     11 3 + dup 3 > if
         3 * 2 -
@@ -1997,6 +2217,7 @@ word bench_w218
     end
 end
 
+[*] -> [*, int | any]
 word bench_w219
     12 4 + dup 4 > if
         4 * 3 -
@@ -2006,6 +2227,7 @@ word bench_w219
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w220
     13 5 + dup 0 > if
         5 * 4 -
@@ -2016,6 +2238,7 @@ word bench_w220
     bench_w219 +
 end
 
+[*] -> [* | int]
 word bench_w221
     1 6 + dup 1 > if
         6 * 5 -
@@ -2024,6 +2247,7 @@ word bench_w221
     end
 end
 
+[*] -> [*, int | any]
 word bench_w222
     2 7 + dup 2 > if
         7 * 6 -
@@ -2033,6 +2257,7 @@ word bench_w222
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w223
     3 8 + dup 3 > if
         8 * 7 -
@@ -2041,6 +2266,7 @@ word bench_w223
     end
 end
 
+[*] -> [* | int]
 word bench_w224
     4 2 + dup 4 > if
         2 * 8 -
@@ -2050,6 +2276,7 @@ word bench_w224
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w225
     5 3 + dup 0 > if
         3 * 0 -
@@ -2060,6 +2287,7 @@ word bench_w225
     bench_w224 +
 end
 
+[*] -> [* | int]
 word bench_w226
     6 4 + dup 1 > if
         4 * 1 -
@@ -2068,6 +2296,7 @@ word bench_w226
     end
 end
 
+[*] -> [* | int]
 word bench_w227
     7 5 + dup 2 > if
         5 * 2 -
@@ -2076,6 +2305,7 @@ word bench_w227
     end
 end
 
+[*] -> [*, int | any]
 word bench_w228
     8 6 + dup 3 > if
         6 * 3 -
@@ -2086,6 +2316,7 @@ word bench_w228
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w229
     9 7 + dup 4 > if
         7 * 4 -
@@ -2094,6 +2325,7 @@ word bench_w229
     end
 end
 
+[*] -> [* | int]
 word bench_w230
     10 8 + dup 0 > if
         8 * 5 -
@@ -2103,6 +2335,7 @@ word bench_w230
     bench_w229 +
 end
 
+[*] -> [*, int | any]
 word bench_w231
     11 2 + dup 1 > if
         2 * 6 -
@@ -2112,6 +2345,7 @@ word bench_w231
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w232
     12 3 + dup 2 > if
         3 * 7 -
@@ -2121,6 +2355,7 @@ word bench_w232
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w233
     13 4 + dup 3 > if
         4 * 8 -
@@ -2129,6 +2364,7 @@ word bench_w233
     end
 end
 
+[*] -> [*, int | any]
 word bench_w234
     1 5 + dup 4 > if
         5 * 0 -
@@ -2138,6 +2374,7 @@ word bench_w234
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w235
     2 6 + dup 0 > if
         6 * 1 -
@@ -2147,6 +2384,7 @@ word bench_w235
     bench_w234 +
 end
 
+[*] -> [* | int]
 word bench_w236
     3 7 + dup 1 > if
         7 * 2 -
@@ -2156,6 +2394,7 @@ word bench_w236
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w237
     4 8 + dup 2 > if
         8 * 3 -
@@ -2165,6 +2404,7 @@ word bench_w237
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w238
     5 2 + dup 3 > if
         2 * 4 -
@@ -2173,6 +2413,7 @@ word bench_w238
     end
 end
 
+[*] -> [* | int]
 word bench_w239
     6 3 + dup 4 > if
         3 * 5 -
@@ -2181,6 +2422,7 @@ word bench_w239
     end
 end
 
+[*] -> [*, int | any]
 word bench_w240
     7 4 + dup 0 > if
         4 * 6 -
@@ -2192,6 +2434,7 @@ word bench_w240
     bench_w239 +
 end
 
+[*] -> [* | int]
 word bench_w241
     8 5 + dup 1 > if
         5 * 7 -
@@ -2200,6 +2443,7 @@ word bench_w241
     end
 end
 
+[*] -> [* | int]
 word bench_w242
     9 6 + dup 2 > if
         6 * 8 -
@@ -2208,6 +2452,7 @@ word bench_w242
     end
 end
 
+[*] -> [*, int | any]
 word bench_w243
     10 7 + dup 3 > if
         7 * 0 -
@@ -2217,6 +2462,7 @@ word bench_w243
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w244
     11 8 + dup 4 > if
         8 * 1 -
@@ -2226,6 +2472,7 @@ word bench_w244
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w245
     12 2 + dup 0 > if
         2 * 2 -
@@ -2235,6 +2482,7 @@ word bench_w245
     bench_w244 +
 end
 
+[*] -> [*, int | any]
 word bench_w246
     13 3 + dup 1 > if
         3 * 3 -
@@ -2244,6 +2492,7 @@ word bench_w246
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w247
     1 4 + dup 2 > if
         4 * 4 -
@@ -2252,6 +2501,7 @@ word bench_w247
     end
 end
 
+[*] -> [* | int]
 word bench_w248
     2 5 + dup 3 > if
         5 * 5 -
@@ -2261,6 +2511,7 @@ word bench_w248
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w249
     3 6 + dup 4 > if
         6 * 6 -
@@ -2270,6 +2521,7 @@ word bench_w249
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w250
     4 7 + dup 0 > if
         7 * 7 -
@@ -2279,6 +2531,7 @@ word bench_w250
     bench_w249 +
 end
 
+[*] -> [* | int]
 word bench_w251
     5 8 + dup 1 > if
         8 * 8 -
@@ -2287,6 +2540,7 @@ word bench_w251
     end
 end
 
+[*] -> [*, int | any]
 word bench_w252
     6 2 + dup 2 > if
         2 * 0 -
@@ -2297,6 +2551,7 @@ word bench_w252
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w253
     7 3 + dup 3 > if
         3 * 1 -
@@ -2305,6 +2560,7 @@ word bench_w253
     end
 end
 
+[*] -> [* | int]
 word bench_w254
     8 4 + dup 4 > if
         4 * 2 -
@@ -2313,6 +2569,7 @@ word bench_w254
     end
 end
 
+[*] -> [*, int | any]
 word bench_w255
     9 5 + dup 0 > if
         5 * 3 -
@@ -2323,6 +2580,7 @@ word bench_w255
     bench_w254 +
 end
 
+[*] -> [* | int]
 word bench_w256
     10 6 + dup 1 > if
         6 * 4 -
@@ -2332,6 +2590,7 @@ word bench_w256
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w257
     11 7 + dup 2 > if
         7 * 5 -
@@ -2340,6 +2599,7 @@ word bench_w257
     end
 end
 
+[*] -> [*, int | any]
 word bench_w258
     12 8 + dup 3 > if
         8 * 6 -
@@ -2349,6 +2609,7 @@ word bench_w258
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w259
     13 2 + dup 4 > if
         2 * 7 -
@@ -2357,6 +2618,7 @@ word bench_w259
     end
 end
 
+[*] -> [* | int]
 word bench_w260
     1 3 + dup 0 > if
         3 * 8 -
@@ -2367,6 +2629,7 @@ word bench_w260
     bench_w259 +
 end
 
+[*] -> [*, int | any]
 word bench_w261
     2 4 + dup 1 > if
         4 * 0 -
@@ -2376,6 +2639,7 @@ word bench_w261
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w262
     3 5 + dup 2 > if
         5 * 1 -
@@ -2384,6 +2648,7 @@ word bench_w262
     end
 end
 
+[*] -> [* | int]
 word bench_w263
     4 6 + dup 3 > if
         6 * 2 -
@@ -2392,6 +2657,7 @@ word bench_w263
     end
 end
 
+[*] -> [*, int | any]
 word bench_w264
     5 7 + dup 4 > if
         7 * 3 -
@@ -2402,6 +2668,7 @@ word bench_w264
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w265
     6 8 + dup 0 > if
         8 * 4 -
@@ -2411,6 +2678,7 @@ word bench_w265
     bench_w264 +
 end
 
+[*] -> [* | int]
 word bench_w266
     7 2 + dup 1 > if
         2 * 5 -
@@ -2419,6 +2687,7 @@ word bench_w266
     end
 end
 
+[*] -> [*, int | any]
 word bench_w267
     8 3 + dup 2 > if
         3 * 6 -
@@ -2428,6 +2697,7 @@ word bench_w267
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w268
     9 4 + dup 3 > if
         4 * 7 -
@@ -2437,6 +2707,7 @@ word bench_w268
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w269
     10 5 + dup 4 > if
         5 * 8 -
@@ -2445,6 +2716,7 @@ word bench_w269
     end
 end
 
+[*] -> [*, int | any]
 word bench_w270
     11 6 + dup 0 > if
         6 * 0 -
@@ -2455,6 +2727,7 @@ word bench_w270
     bench_w269 +
 end
 
+[*] -> [* | int]
 word bench_w271
     12 7 + dup 1 > if
         7 * 1 -
@@ -2463,6 +2736,7 @@ word bench_w271
     end
 end
 
+[*] -> [* | int]
 word bench_w272
     13 8 + dup 2 > if
         8 * 2 -
@@ -2472,6 +2746,7 @@ word bench_w272
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w273
     1 2 + dup 3 > if
         2 * 3 -
@@ -2481,6 +2756,7 @@ word bench_w273
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w274
     2 3 + dup 4 > if
         3 * 4 -
@@ -2489,6 +2765,7 @@ word bench_w274
     end
 end
 
+[*] -> [* | int]
 word bench_w275
     3 4 + dup 0 > if
         4 * 5 -
@@ -2498,6 +2775,7 @@ word bench_w275
     bench_w274 +
 end
 
+[*] -> [*, int | any]
 word bench_w276
     4 5 + dup 1 > if
         5 * 6 -
@@ -2508,6 +2786,7 @@ word bench_w276
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w277
     5 6 + dup 2 > if
         6 * 7 -
@@ -2516,6 +2795,7 @@ word bench_w277
     end
 end
 
+[*] -> [* | int]
 word bench_w278
     6 7 + dup 3 > if
         7 * 8 -
@@ -2524,6 +2804,7 @@ word bench_w278
     end
 end
 
+[*] -> [*, int | any]
 word bench_w279
     7 8 + dup 4 > if
         8 * 0 -
@@ -2533,6 +2814,7 @@ word bench_w279
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w280
     8 2 + dup 0 > if
         2 * 1 -
@@ -2543,6 +2825,7 @@ word bench_w280
     bench_w279 +
 end
 
+[*] -> [* | int]
 word bench_w281
     9 3 + dup 1 > if
         3 * 2 -
@@ -2551,6 +2834,7 @@ word bench_w281
     end
 end
 
+[*] -> [*, int | any]
 word bench_w282
     10 4 + dup 2 > if
         4 * 3 -
@@ -2560,6 +2844,7 @@ word bench_w282
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w283
     11 5 + dup 3 > if
         5 * 4 -
@@ -2568,6 +2853,7 @@ word bench_w283
     end
 end
 
+[*] -> [* | int]
 word bench_w284
     12 6 + dup 4 > if
         6 * 5 -
@@ -2577,6 +2863,7 @@ word bench_w284
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w285
     13 7 + dup 0 > if
         7 * 6 -
@@ -2587,6 +2874,7 @@ word bench_w285
     bench_w284 +
 end
 
+[*] -> [* | int]
 word bench_w286
     1 8 + dup 1 > if
         8 * 7 -
@@ -2595,6 +2883,7 @@ word bench_w286
     end
 end
 
+[*] -> [* | int]
 word bench_w287
     2 2 + dup 2 > if
         2 * 8 -
@@ -2603,6 +2892,7 @@ word bench_w287
     end
 end
 
+[*] -> [*, int | any]
 word bench_w288
     3 3 + dup 3 > if
         3 * 0 -
@@ -2613,6 +2903,7 @@ word bench_w288
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w289
     4 4 + dup 4 > if
         4 * 1 -
@@ -2621,6 +2912,7 @@ word bench_w289
     end
 end
 
+[*] -> [* | int]
 word bench_w290
     5 5 + dup 0 > if
         5 * 2 -
@@ -2630,6 +2922,7 @@ word bench_w290
     bench_w289 +
 end
 
+[*] -> [*, int | any]
 word bench_w291
     6 6 + dup 1 > if
         6 * 3 -
@@ -2639,6 +2932,7 @@ word bench_w291
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w292
     7 7 + dup 2 > if
         7 * 4 -
@@ -2648,6 +2942,7 @@ word bench_w292
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w293
     8 8 + dup 3 > if
         8 * 5 -
@@ -2656,6 +2951,7 @@ word bench_w293
     end
 end
 
+[*] -> [*, int | any]
 word bench_w294
     9 2 + dup 4 > if
         2 * 6 -
@@ -2665,6 +2961,7 @@ word bench_w294
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w295
     10 3 + dup 0 > if
         3 * 7 -
@@ -2674,6 +2971,7 @@ word bench_w295
     bench_w294 +
 end
 
+[*] -> [* | int]
 word bench_w296
     11 4 + dup 1 > if
         4 * 8 -
@@ -2683,6 +2981,7 @@ word bench_w296
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w297
     12 5 + dup 2 > if
         5 * 0 -
@@ -2692,6 +2991,7 @@ word bench_w297
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w298
     13 6 + dup 3 > if
         6 * 1 -
@@ -2700,6 +3000,7 @@ word bench_w298
     end
 end
 
+[*] -> [* | int]
 word bench_w299
     1 7 + dup 4 > if
         7 * 2 -
@@ -2708,6 +3009,7 @@ word bench_w299
     end
 end
 
+[*] -> [*, int | any]
 word bench_w300
     2 8 + dup 0 > if
         8 * 3 -
@@ -2719,6 +3021,7 @@ word bench_w300
     bench_w299 +
 end
 
+[*] -> [* | int]
 word bench_w301
     3 2 + dup 1 > if
         2 * 4 -
@@ -2727,6 +3030,7 @@ word bench_w301
     end
 end
 
+[*] -> [* | int]
 word bench_w302
     4 3 + dup 2 > if
         3 * 5 -
@@ -2735,6 +3039,7 @@ word bench_w302
     end
 end
 
+[*] -> [*, int | any]
 word bench_w303
     5 4 + dup 3 > if
         4 * 6 -
@@ -2744,6 +3049,7 @@ word bench_w303
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w304
     6 5 + dup 4 > if
         5 * 7 -
@@ -2753,6 +3059,7 @@ word bench_w304
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w305
     7 6 + dup 0 > if
         6 * 8 -
@@ -2762,6 +3069,7 @@ word bench_w305
     bench_w304 +
 end
 
+[*] -> [*, int | any]
 word bench_w306
     8 7 + dup 1 > if
         7 * 0 -
@@ -2771,6 +3079,7 @@ word bench_w306
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w307
     9 8 + dup 2 > if
         8 * 1 -
@@ -2779,6 +3088,7 @@ word bench_w307
     end
 end
 
+[*] -> [* | int]
 word bench_w308
     10 2 + dup 3 > if
         2 * 2 -
@@ -2788,6 +3098,7 @@ word bench_w308
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w309
     11 3 + dup 4 > if
         3 * 3 -
@@ -2797,6 +3108,7 @@ word bench_w309
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w310
     12 4 + dup 0 > if
         4 * 4 -
@@ -2806,6 +3118,7 @@ word bench_w310
     bench_w309 +
 end
 
+[*] -> [* | int]
 word bench_w311
     13 5 + dup 1 > if
         5 * 5 -
@@ -2814,6 +3127,7 @@ word bench_w311
     end
 end
 
+[*] -> [*, int | any]
 word bench_w312
     1 6 + dup 2 > if
         6 * 6 -
@@ -2824,6 +3138,7 @@ word bench_w312
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w313
     2 7 + dup 3 > if
         7 * 7 -
@@ -2832,6 +3147,7 @@ word bench_w313
     end
 end
 
+[*] -> [* | int]
 word bench_w314
     3 8 + dup 4 > if
         8 * 8 -
@@ -2840,6 +3156,7 @@ word bench_w314
     end
 end
 
+[*] -> [*, int | any]
 word bench_w315
     4 2 + dup 0 > if
         2 * 0 -
@@ -2850,6 +3167,7 @@ word bench_w315
     bench_w314 +
 end
 
+[*] -> [* | int]
 word bench_w316
     5 3 + dup 1 > if
         3 * 1 -
@@ -2859,6 +3177,7 @@ word bench_w316
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w317
     6 4 + dup 2 > if
         4 * 2 -
@@ -2867,6 +3186,7 @@ word bench_w317
     end
 end
 
+[*] -> [*, int | any]
 word bench_w318
     7 5 + dup 3 > if
         5 * 3 -
@@ -2876,6 +3196,7 @@ word bench_w318
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w319
     8 6 + dup 4 > if
         6 * 4 -
@@ -2884,6 +3205,7 @@ word bench_w319
     end
 end
 
+[*] -> [* | int]
 word bench_w320
     9 7 + dup 0 > if
         7 * 5 -
@@ -2894,6 +3216,7 @@ word bench_w320
     bench_w319 +
 end
 
+[*] -> [*, int | any]
 word bench_w321
     10 8 + dup 1 > if
         8 * 6 -
@@ -2903,6 +3226,7 @@ word bench_w321
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w322
     11 2 + dup 2 > if
         2 * 7 -
@@ -2911,6 +3235,7 @@ word bench_w322
     end
 end
 
+[*] -> [* | int]
 word bench_w323
     12 3 + dup 3 > if
         3 * 8 -
@@ -2919,6 +3244,7 @@ word bench_w323
     end
 end
 
+[*] -> [*, int | any]
 word bench_w324
     13 4 + dup 4 > if
         4 * 0 -
@@ -2929,6 +3255,7 @@ word bench_w324
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w325
     1 5 + dup 0 > if
         5 * 1 -
@@ -2938,6 +3265,7 @@ word bench_w325
     bench_w324 +
 end
 
+[*] -> [* | int]
 word bench_w326
     2 6 + dup 1 > if
         6 * 2 -
@@ -2946,6 +3274,7 @@ word bench_w326
     end
 end
 
+[*] -> [*, int | any]
 word bench_w327
     3 7 + dup 2 > if
         7 * 3 -
@@ -2955,6 +3284,7 @@ word bench_w327
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w328
     4 8 + dup 3 > if
         8 * 4 -
@@ -2964,6 +3294,7 @@ word bench_w328
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w329
     5 2 + dup 4 > if
         2 * 5 -
@@ -2972,6 +3303,7 @@ word bench_w329
     end
 end
 
+[*] -> [*, int | any]
 word bench_w330
     6 3 + dup 0 > if
         3 * 6 -
@@ -2982,6 +3314,7 @@ word bench_w330
     bench_w329 +
 end
 
+[*] -> [* | int]
 word bench_w331
     7 4 + dup 1 > if
         4 * 7 -
@@ -2990,6 +3323,7 @@ word bench_w331
     end
 end
 
+[*] -> [* | int]
 word bench_w332
     8 5 + dup 2 > if
         5 * 8 -
@@ -2999,6 +3333,7 @@ word bench_w332
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w333
     9 6 + dup 3 > if
         6 * 0 -
@@ -3008,6 +3343,7 @@ word bench_w333
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w334
     10 7 + dup 4 > if
         7 * 1 -
@@ -3016,6 +3352,7 @@ word bench_w334
     end
 end
 
+[*] -> [* | int]
 word bench_w335
     11 8 + dup 0 > if
         8 * 2 -
@@ -3025,6 +3362,7 @@ word bench_w335
     bench_w334 +
 end
 
+[*] -> [*, int | any]
 word bench_w336
     12 2 + dup 1 > if
         2 * 3 -
@@ -3035,6 +3373,7 @@ word bench_w336
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w337
     13 3 + dup 2 > if
         3 * 4 -
@@ -3043,6 +3382,7 @@ word bench_w337
     end
 end
 
+[*] -> [* | int]
 word bench_w338
     1 4 + dup 3 > if
         4 * 5 -
@@ -3051,6 +3391,7 @@ word bench_w338
     end
 end
 
+[*] -> [*, int | any]
 word bench_w339
     2 5 + dup 4 > if
         5 * 6 -
@@ -3060,6 +3401,7 @@ word bench_w339
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w340
     3 6 + dup 0 > if
         6 * 7 -
@@ -3070,6 +3412,7 @@ word bench_w340
     bench_w339 +
 end
 
+[*] -> [* | int]
 word bench_w341
     4 7 + dup 1 > if
         7 * 8 -
@@ -3078,6 +3421,7 @@ word bench_w341
     end
 end
 
+[*] -> [*, int | any]
 word bench_w342
     5 8 + dup 2 > if
         8 * 0 -
@@ -3087,6 +3431,7 @@ word bench_w342
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w343
     6 2 + dup 3 > if
         2 * 1 -
@@ -3095,6 +3440,7 @@ word bench_w343
     end
 end
 
+[*] -> [* | int]
 word bench_w344
     7 3 + dup 4 > if
         3 * 2 -
@@ -3104,6 +3450,7 @@ word bench_w344
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w345
     8 4 + dup 0 > if
         4 * 3 -
@@ -3114,6 +3461,7 @@ word bench_w345
     bench_w344 +
 end
 
+[*] -> [* | int]
 word bench_w346
     9 5 + dup 1 > if
         5 * 4 -
@@ -3122,6 +3470,7 @@ word bench_w346
     end
 end
 
+[*] -> [* | int]
 word bench_w347
     10 6 + dup 2 > if
         6 * 5 -
@@ -3130,6 +3479,7 @@ word bench_w347
     end
 end
 
+[*] -> [*, int | any]
 word bench_w348
     11 7 + dup 3 > if
         7 * 6 -
@@ -3140,6 +3490,7 @@ word bench_w348
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w349
     12 8 + dup 4 > if
         8 * 7 -
@@ -3148,6 +3499,7 @@ word bench_w349
     end
 end
 
+[*] -> [* | int]
 word bench_w350
     13 2 + dup 0 > if
         2 * 8 -
@@ -3157,6 +3509,7 @@ word bench_w350
     bench_w349 +
 end
 
+[*] -> [*, int | any]
 word bench_w351
     1 3 + dup 1 > if
         3 * 0 -
@@ -3166,6 +3519,7 @@ word bench_w351
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w352
     2 4 + dup 2 > if
         4 * 1 -
@@ -3175,6 +3529,7 @@ word bench_w352
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w353
     3 5 + dup 3 > if
         5 * 2 -
@@ -3183,6 +3538,7 @@ word bench_w353
     end
 end
 
+[*] -> [*, int | any]
 word bench_w354
     4 6 + dup 4 > if
         6 * 3 -
@@ -3192,6 +3548,7 @@ word bench_w354
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w355
     5 7 + dup 0 > if
         7 * 4 -
@@ -3201,6 +3558,7 @@ word bench_w355
     bench_w354 +
 end
 
+[*] -> [* | int]
 word bench_w356
     6 8 + dup 1 > if
         8 * 5 -
@@ -3210,6 +3568,7 @@ word bench_w356
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w357
     7 2 + dup 2 > if
         2 * 6 -
@@ -3219,6 +3578,7 @@ word bench_w357
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w358
     8 3 + dup 3 > if
         3 * 7 -
@@ -3227,6 +3587,7 @@ word bench_w358
     end
 end
 
+[*] -> [* | int]
 word bench_w359
     9 4 + dup 4 > if
         4 * 8 -
@@ -3235,6 +3596,7 @@ word bench_w359
     end
 end
 
+[*] -> [*, int | any]
 word bench_w360
     10 5 + dup 0 > if
         5 * 0 -
@@ -3246,6 +3608,7 @@ word bench_w360
     bench_w359 +
 end
 
+[*] -> [* | int]
 word bench_w361
     11 6 + dup 1 > if
         6 * 1 -
@@ -3254,6 +3617,7 @@ word bench_w361
     end
 end
 
+[*] -> [* | int]
 word bench_w362
     12 7 + dup 2 > if
         7 * 2 -
@@ -3262,6 +3626,7 @@ word bench_w362
     end
 end
 
+[*] -> [*, int | any]
 word bench_w363
     13 8 + dup 3 > if
         8 * 3 -
@@ -3271,6 +3636,7 @@ word bench_w363
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w364
     1 2 + dup 4 > if
         2 * 4 -
@@ -3280,6 +3646,7 @@ word bench_w364
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w365
     2 3 + dup 0 > if
         3 * 5 -
@@ -3289,6 +3656,7 @@ word bench_w365
     bench_w364 +
 end
 
+[*] -> [*, int | any]
 word bench_w366
     3 4 + dup 1 > if
         4 * 6 -
@@ -3298,6 +3666,7 @@ word bench_w366
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w367
     4 5 + dup 2 > if
         5 * 7 -
@@ -3306,6 +3675,7 @@ word bench_w367
     end
 end
 
+[*] -> [* | int]
 word bench_w368
     5 6 + dup 3 > if
         6 * 8 -
@@ -3315,6 +3685,7 @@ word bench_w368
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w369
     6 7 + dup 4 > if
         7 * 0 -
@@ -3324,6 +3695,7 @@ word bench_w369
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w370
     7 8 + dup 0 > if
         8 * 1 -
@@ -3333,6 +3705,7 @@ word bench_w370
     bench_w369 +
 end
 
+[*] -> [* | int]
 word bench_w371
     8 2 + dup 1 > if
         2 * 2 -
@@ -3341,6 +3714,7 @@ word bench_w371
     end
 end
 
+[*] -> [*, int | any]
 word bench_w372
     9 3 + dup 2 > if
         3 * 3 -
@@ -3351,6 +3725,7 @@ word bench_w372
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w373
     10 4 + dup 3 > if
         4 * 4 -
@@ -3359,6 +3734,7 @@ word bench_w373
     end
 end
 
+[*] -> [* | int]
 word bench_w374
     11 5 + dup 4 > if
         5 * 5 -
@@ -3367,6 +3743,7 @@ word bench_w374
     end
 end
 
+[*] -> [*, int | any]
 word bench_w375
     12 6 + dup 0 > if
         6 * 6 -
@@ -3377,6 +3754,7 @@ word bench_w375
     bench_w374 +
 end
 
+[*] -> [* | int]
 word bench_w376
     13 7 + dup 1 > if
         7 * 7 -
@@ -3386,6 +3764,7 @@ word bench_w376
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w377
     1 8 + dup 2 > if
         8 * 8 -
@@ -3394,6 +3773,7 @@ word bench_w377
     end
 end
 
+[*] -> [*, int | any]
 word bench_w378
     2 2 + dup 3 > if
         2 * 0 -
@@ -3403,6 +3783,7 @@ word bench_w378
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w379
     3 3 + dup 4 > if
         3 * 1 -
@@ -3411,6 +3792,7 @@ word bench_w379
     end
 end
 
+[*] -> [* | int]
 word bench_w380
     4 4 + dup 0 > if
         4 * 2 -
@@ -3421,6 +3803,7 @@ word bench_w380
     bench_w379 +
 end
 
+[*] -> [*, int | any]
 word bench_w381
     5 5 + dup 1 > if
         5 * 3 -
@@ -3430,6 +3813,7 @@ word bench_w381
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w382
     6 6 + dup 2 > if
         6 * 4 -
@@ -3438,6 +3822,7 @@ word bench_w382
     end
 end
 
+[*] -> [* | int]
 word bench_w383
     7 7 + dup 3 > if
         7 * 5 -
@@ -3446,6 +3831,7 @@ word bench_w383
     end
 end
 
+[*] -> [*, int | any]
 word bench_w384
     8 8 + dup 4 > if
         8 * 6 -
@@ -3456,6 +3842,7 @@ word bench_w384
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w385
     9 2 + dup 0 > if
         2 * 7 -
@@ -3465,6 +3852,7 @@ word bench_w385
     bench_w384 +
 end
 
+[*] -> [* | int]
 word bench_w386
     10 3 + dup 1 > if
         3 * 8 -
@@ -3473,6 +3861,7 @@ word bench_w386
     end
 end
 
+[*] -> [*, int | any]
 word bench_w387
     11 4 + dup 2 > if
         4 * 0 -
@@ -3482,6 +3871,7 @@ word bench_w387
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w388
     12 5 + dup 3 > if
         5 * 1 -
@@ -3491,6 +3881,7 @@ word bench_w388
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w389
     13 6 + dup 4 > if
         6 * 2 -
@@ -3499,6 +3890,7 @@ word bench_w389
     end
 end
 
+[*] -> [*, int | any]
 word bench_w390
     1 7 + dup 0 > if
         7 * 3 -
@@ -3509,6 +3901,7 @@ word bench_w390
     bench_w389 +
 end
 
+[*] -> [* | int]
 word bench_w391
     2 8 + dup 1 > if
         8 * 4 -
@@ -3517,6 +3910,7 @@ word bench_w391
     end
 end
 
+[*] -> [* | int]
 word bench_w392
     3 2 + dup 2 > if
         2 * 5 -
@@ -3526,6 +3920,7 @@ word bench_w392
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w393
     4 3 + dup 3 > if
         3 * 6 -
@@ -3535,6 +3930,7 @@ word bench_w393
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w394
     5 4 + dup 4 > if
         4 * 7 -
@@ -3543,6 +3939,7 @@ word bench_w394
     end
 end
 
+[*] -> [* | int]
 word bench_w395
     6 5 + dup 0 > if
         5 * 8 -
@@ -3552,6 +3949,7 @@ word bench_w395
     bench_w394 +
 end
 
+[*] -> [*, int | any]
 word bench_w396
     7 6 + dup 1 > if
         6 * 0 -
@@ -3562,6 +3960,7 @@ word bench_w396
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w397
     8 7 + dup 2 > if
         7 * 1 -
@@ -3570,6 +3969,7 @@ word bench_w397
     end
 end
 
+[*] -> [* | int]
 word bench_w398
     9 8 + dup 3 > if
         8 * 2 -
@@ -3578,6 +3978,7 @@ word bench_w398
     end
 end
 
+[*] -> [*, int | any]
 word bench_w399
     10 2 + dup 4 > if
         2 * 3 -
@@ -3587,6 +3988,7 @@ word bench_w399
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w400
     11 3 + dup 0 > if
         3 * 4 -
@@ -3597,6 +3999,7 @@ word bench_w400
     bench_w399 +
 end
 
+[*] -> [* | int]
 word bench_w401
     12 4 + dup 1 > if
         4 * 5 -
@@ -3605,6 +4008,7 @@ word bench_w401
     end
 end
 
+[*] -> [*, int | any]
 word bench_w402
     13 5 + dup 2 > if
         5 * 6 -
@@ -3614,6 +4018,7 @@ word bench_w402
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w403
     1 6 + dup 3 > if
         6 * 7 -
@@ -3622,6 +4027,7 @@ word bench_w403
     end
 end
 
+[*] -> [* | int]
 word bench_w404
     2 7 + dup 4 > if
         7 * 8 -
@@ -3631,6 +4037,7 @@ word bench_w404
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w405
     3 8 + dup 0 > if
         8 * 0 -
@@ -3641,6 +4048,7 @@ word bench_w405
     bench_w404 +
 end
 
+[*] -> [* | int]
 word bench_w406
     4 2 + dup 1 > if
         2 * 1 -
@@ -3649,6 +4057,7 @@ word bench_w406
     end
 end
 
+[*] -> [* | int]
 word bench_w407
     5 3 + dup 2 > if
         3 * 2 -
@@ -3657,6 +4066,7 @@ word bench_w407
     end
 end
 
+[*] -> [*, int | any]
 word bench_w408
     6 4 + dup 3 > if
         4 * 3 -
@@ -3667,6 +4077,7 @@ word bench_w408
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w409
     7 5 + dup 4 > if
         5 * 4 -
@@ -3675,6 +4086,7 @@ word bench_w409
     end
 end
 
+[*] -> [* | int]
 word bench_w410
     8 6 + dup 0 > if
         6 * 5 -
@@ -3684,6 +4096,7 @@ word bench_w410
     bench_w409 +
 end
 
+[*] -> [*, int | any]
 word bench_w411
     9 7 + dup 1 > if
         7 * 6 -
@@ -3693,6 +4106,7 @@ word bench_w411
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w412
     10 8 + dup 2 > if
         8 * 7 -
@@ -3702,6 +4116,7 @@ word bench_w412
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w413
     11 2 + dup 3 > if
         2 * 8 -
@@ -3710,6 +4125,7 @@ word bench_w413
     end
 end
 
+[*] -> [*, int | any]
 word bench_w414
     12 3 + dup 4 > if
         3 * 0 -
@@ -3719,6 +4135,7 @@ word bench_w414
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w415
     13 4 + dup 0 > if
         4 * 1 -
@@ -3728,6 +4145,7 @@ word bench_w415
     bench_w414 +
 end
 
+[*] -> [* | int]
 word bench_w416
     1 5 + dup 1 > if
         5 * 2 -
@@ -3737,6 +4155,7 @@ word bench_w416
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w417
     2 6 + dup 2 > if
         6 * 3 -
@@ -3746,6 +4165,7 @@ word bench_w417
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w418
     3 7 + dup 3 > if
         7 * 4 -
@@ -3754,6 +4174,7 @@ word bench_w418
     end
 end
 
+[*] -> [* | int]
 word bench_w419
     4 8 + dup 4 > if
         8 * 5 -
@@ -3762,6 +4183,7 @@ word bench_w419
     end
 end
 
+[*] -> [*, int | any]
 word bench_w420
     5 2 + dup 0 > if
         2 * 6 -
@@ -3773,6 +4195,7 @@ word bench_w420
     bench_w419 +
 end
 
+[*] -> [* | int]
 word bench_w421
     6 3 + dup 1 > if
         3 * 7 -
@@ -3781,6 +4204,7 @@ word bench_w421
     end
 end
 
+[*] -> [* | int]
 word bench_w422
     7 4 + dup 2 > if
         4 * 8 -
@@ -3789,6 +4213,7 @@ word bench_w422
     end
 end
 
+[*] -> [*, int | any]
 word bench_w423
     8 5 + dup 3 > if
         5 * 0 -
@@ -3798,6 +4223,7 @@ word bench_w423
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w424
     9 6 + dup 4 > if
         6 * 1 -
@@ -3807,6 +4233,7 @@ word bench_w424
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w425
     10 7 + dup 0 > if
         7 * 2 -
@@ -3816,6 +4243,7 @@ word bench_w425
     bench_w424 +
 end
 
+[*] -> [*, int | any]
 word bench_w426
     11 8 + dup 1 > if
         8 * 3 -
@@ -3825,6 +4253,7 @@ word bench_w426
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w427
     12 2 + dup 2 > if
         2 * 4 -
@@ -3833,6 +4262,7 @@ word bench_w427
     end
 end
 
+[*] -> [* | int]
 word bench_w428
     13 3 + dup 3 > if
         3 * 5 -
@@ -3842,6 +4272,7 @@ word bench_w428
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w429
     1 4 + dup 4 > if
         4 * 6 -
@@ -3851,6 +4282,7 @@ word bench_w429
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w430
     2 5 + dup 0 > if
         5 * 7 -
@@ -3860,6 +4292,7 @@ word bench_w430
     bench_w429 +
 end
 
+[*] -> [* | int]
 word bench_w431
     3 6 + dup 1 > if
         6 * 8 -
@@ -3868,6 +4301,7 @@ word bench_w431
     end
 end
 
+[*] -> [*, int | any]
 word bench_w432
     4 7 + dup 2 > if
         7 * 0 -
@@ -3878,6 +4312,7 @@ word bench_w432
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w433
     5 8 + dup 3 > if
         8 * 1 -
@@ -3886,6 +4321,7 @@ word bench_w433
     end
 end
 
+[*] -> [* | int]
 word bench_w434
     6 2 + dup 4 > if
         2 * 2 -
@@ -3894,6 +4330,7 @@ word bench_w434
     end
 end
 
+[*] -> [*, int | any]
 word bench_w435
     7 3 + dup 0 > if
         3 * 3 -
@@ -3904,6 +4341,7 @@ word bench_w435
     bench_w434 +
 end
 
+[*] -> [* | int]
 word bench_w436
     8 4 + dup 1 > if
         4 * 4 -
@@ -3913,6 +4351,7 @@ word bench_w436
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w437
     9 5 + dup 2 > if
         5 * 5 -
@@ -3921,6 +4360,7 @@ word bench_w437
     end
 end
 
+[*] -> [*, int | any]
 word bench_w438
     10 6 + dup 3 > if
         6 * 6 -
@@ -3930,6 +4370,7 @@ word bench_w438
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w439
     11 7 + dup 4 > if
         7 * 7 -
@@ -3938,6 +4379,7 @@ word bench_w439
     end
 end
 
+[*] -> [* | int]
 word bench_w440
     12 8 + dup 0 > if
         8 * 8 -
@@ -3948,6 +4390,7 @@ word bench_w440
     bench_w439 +
 end
 
+[*] -> [*, int | any]
 word bench_w441
     13 2 + dup 1 > if
         2 * 0 -
@@ -3957,6 +4400,7 @@ word bench_w441
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w442
     1 3 + dup 2 > if
         3 * 1 -
@@ -3965,6 +4409,7 @@ word bench_w442
     end
 end
 
+[*] -> [* | int]
 word bench_w443
     2 4 + dup 3 > if
         4 * 2 -
@@ -3973,6 +4418,7 @@ word bench_w443
     end
 end
 
+[*] -> [*, int | any]
 word bench_w444
     3 5 + dup 4 > if
         5 * 3 -
@@ -3983,6 +4429,7 @@ word bench_w444
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w445
     4 6 + dup 0 > if
         6 * 4 -
@@ -3992,6 +4439,7 @@ word bench_w445
     bench_w444 +
 end
 
+[*] -> [* | int]
 word bench_w446
     5 7 + dup 1 > if
         7 * 5 -
@@ -4000,6 +4448,7 @@ word bench_w446
     end
 end
 
+[*] -> [*, int | any]
 word bench_w447
     6 8 + dup 2 > if
         8 * 6 -
@@ -4009,6 +4458,7 @@ word bench_w447
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w448
     7 2 + dup 3 > if
         2 * 7 -
@@ -4018,6 +4468,7 @@ word bench_w448
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w449
     8 3 + dup 4 > if
         3 * 8 -
@@ -4026,6 +4477,7 @@ word bench_w449
     end
 end
 
+[*] -> [*, int | any]
 word bench_w450
     9 4 + dup 0 > if
         4 * 0 -
@@ -4036,6 +4488,7 @@ word bench_w450
     bench_w449 +
 end
 
+[*] -> [* | int]
 word bench_w451
     10 5 + dup 1 > if
         5 * 1 -
@@ -4044,6 +4497,7 @@ word bench_w451
     end
 end
 
+[*] -> [* | int]
 word bench_w452
     11 6 + dup 2 > if
         6 * 2 -
@@ -4053,6 +4507,7 @@ word bench_w452
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w453
     12 7 + dup 3 > if
         7 * 3 -
@@ -4062,6 +4517,7 @@ word bench_w453
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w454
     13 8 + dup 4 > if
         8 * 4 -
@@ -4070,6 +4526,7 @@ word bench_w454
     end
 end
 
+[*] -> [* | int]
 word bench_w455
     1 2 + dup 0 > if
         2 * 5 -
@@ -4079,6 +4536,7 @@ word bench_w455
     bench_w454 +
 end
 
+[*] -> [*, int | any]
 word bench_w456
     2 3 + dup 1 > if
         3 * 6 -
@@ -4089,6 +4547,7 @@ word bench_w456
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w457
     3 4 + dup 2 > if
         4 * 7 -
@@ -4097,6 +4556,7 @@ word bench_w457
     end
 end
 
+[*] -> [* | int]
 word bench_w458
     4 5 + dup 3 > if
         5 * 8 -
@@ -4105,6 +4565,7 @@ word bench_w458
     end
 end
 
+[*] -> [*, int | any]
 word bench_w459
     5 6 + dup 4 > if
         6 * 0 -
@@ -4114,6 +4575,7 @@ word bench_w459
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w460
     6 7 + dup 0 > if
         7 * 1 -
@@ -4124,6 +4586,7 @@ word bench_w460
     bench_w459 +
 end
 
+[*] -> [* | int]
 word bench_w461
     7 8 + dup 1 > if
         8 * 2 -
@@ -4132,6 +4595,7 @@ word bench_w461
     end
 end
 
+[*] -> [*, int | any]
 word bench_w462
     8 2 + dup 2 > if
         2 * 3 -
@@ -4141,6 +4605,7 @@ word bench_w462
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w463
     9 3 + dup 3 > if
         3 * 4 -
@@ -4149,6 +4614,7 @@ word bench_w463
     end
 end
 
+[*] -> [* | int]
 word bench_w464
     10 4 + dup 4 > if
         4 * 5 -
@@ -4158,6 +4624,7 @@ word bench_w464
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w465
     11 5 + dup 0 > if
         5 * 6 -
@@ -4168,6 +4635,7 @@ word bench_w465
     bench_w464 +
 end
 
+[*] -> [* | int]
 word bench_w466
     12 6 + dup 1 > if
         6 * 7 -
@@ -4176,6 +4644,7 @@ word bench_w466
     end
 end
 
+[*] -> [* | int]
 word bench_w467
     13 7 + dup 2 > if
         7 * 8 -
@@ -4184,6 +4653,7 @@ word bench_w467
     end
 end
 
+[*] -> [*, int | any]
 word bench_w468
     1 8 + dup 3 > if
         8 * 0 -
@@ -4194,6 +4664,7 @@ word bench_w468
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w469
     2 2 + dup 4 > if
         2 * 1 -
@@ -4202,6 +4673,7 @@ word bench_w469
     end
 end
 
+[*] -> [* | int]
 word bench_w470
     3 3 + dup 0 > if
         3 * 2 -
@@ -4211,6 +4683,7 @@ word bench_w470
     bench_w469 +
 end
 
+[*] -> [*, int | any]
 word bench_w471
     4 4 + dup 1 > if
         4 * 3 -
@@ -4220,6 +4693,7 @@ word bench_w471
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w472
     5 5 + dup 2 > if
         5 * 4 -
@@ -4229,6 +4703,7 @@ word bench_w472
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w473
     6 6 + dup 3 > if
         6 * 5 -
@@ -4237,6 +4712,7 @@ word bench_w473
     end
 end
 
+[*] -> [*, int | any]
 word bench_w474
     7 7 + dup 4 > if
         7 * 6 -
@@ -4246,6 +4722,7 @@ word bench_w474
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w475
     8 8 + dup 0 > if
         8 * 7 -
@@ -4255,6 +4732,7 @@ word bench_w475
     bench_w474 +
 end
 
+[*] -> [* | int]
 word bench_w476
     9 2 + dup 1 > if
         2 * 8 -
@@ -4264,6 +4742,7 @@ word bench_w476
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w477
     10 3 + dup 2 > if
         3 * 0 -
@@ -4273,6 +4752,7 @@ word bench_w477
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w478
     11 4 + dup 3 > if
         4 * 1 -
@@ -4281,6 +4761,7 @@ word bench_w478
     end
 end
 
+[*] -> [* | int]
 word bench_w479
     12 5 + dup 4 > if
         5 * 2 -
@@ -4289,6 +4770,7 @@ word bench_w479
     end
 end
 
+[*] -> [*, int | any]
 word bench_w480
     13 6 + dup 0 > if
         6 * 3 -
@@ -4300,6 +4782,7 @@ word bench_w480
     bench_w479 +
 end
 
+[*] -> [* | int]
 word bench_w481
     1 7 + dup 1 > if
         7 * 4 -
@@ -4308,6 +4791,7 @@ word bench_w481
     end
 end
 
+[*] -> [* | int]
 word bench_w482
     2 8 + dup 2 > if
         8 * 5 -
@@ -4316,6 +4800,7 @@ word bench_w482
     end
 end
 
+[*] -> [*, int | any]
 word bench_w483
     3 2 + dup 3 > if
         2 * 6 -
@@ -4325,6 +4810,7 @@ word bench_w483
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w484
     4 3 + dup 4 > if
         3 * 7 -
@@ -4334,6 +4820,7 @@ word bench_w484
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w485
     5 4 + dup 0 > if
         4 * 8 -
@@ -4343,6 +4830,7 @@ word bench_w485
     bench_w484 +
 end
 
+[*] -> [*, int | any]
 word bench_w486
     6 5 + dup 1 > if
         5 * 0 -
@@ -4352,6 +4840,7 @@ word bench_w486
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w487
     7 6 + dup 2 > if
         6 * 1 -
@@ -4360,6 +4849,7 @@ word bench_w487
     end
 end
 
+[*] -> [* | int]
 word bench_w488
     8 7 + dup 3 > if
         7 * 2 -
@@ -4369,6 +4859,7 @@ word bench_w488
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w489
     9 8 + dup 4 > if
         8 * 3 -
@@ -4378,6 +4869,7 @@ word bench_w489
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w490
     10 2 + dup 0 > if
         2 * 4 -
@@ -4387,6 +4879,7 @@ word bench_w490
     bench_w489 +
 end
 
+[*] -> [* | int]
 word bench_w491
     11 3 + dup 1 > if
         3 * 5 -
@@ -4395,6 +4888,7 @@ word bench_w491
     end
 end
 
+[*] -> [*, int | any]
 word bench_w492
     12 4 + dup 2 > if
         4 * 6 -
@@ -4405,6 +4899,7 @@ word bench_w492
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w493
     13 5 + dup 3 > if
         5 * 7 -
@@ -4413,6 +4908,7 @@ word bench_w493
     end
 end
 
+[*] -> [* | int]
 word bench_w494
     1 6 + dup 4 > if
         6 * 8 -
@@ -4421,6 +4917,7 @@ word bench_w494
     end
 end
 
+[*] -> [*, int | any]
 word bench_w495
     2 7 + dup 0 > if
         7 * 0 -
@@ -4431,6 +4928,7 @@ word bench_w495
     bench_w494 +
 end
 
+[*] -> [* | int]
 word bench_w496
     3 8 + dup 1 > if
         8 * 1 -
@@ -4440,6 +4938,7 @@ word bench_w496
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w497
     4 2 + dup 2 > if
         2 * 2 -
@@ -4448,6 +4947,7 @@ word bench_w497
     end
 end
 
+[*] -> [*, int | any]
 word bench_w498
     5 3 + dup 3 > if
         3 * 3 -
@@ -4457,6 +4957,7 @@ word bench_w498
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w499
     6 4 + dup 4 > if
         4 * 4 -
@@ -4465,6 +4966,7 @@ word bench_w499
     end
 end
 
+[*] -> [* | int]
 word bench_w500
     7 5 + dup 0 > if
         5 * 5 -
@@ -4475,6 +4977,7 @@ word bench_w500
     bench_w499 +
 end
 
+[*] -> [*, int | any]
 word bench_w501
     8 6 + dup 1 > if
         6 * 6 -
@@ -4484,6 +4987,7 @@ word bench_w501
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w502
     9 7 + dup 2 > if
         7 * 7 -
@@ -4492,6 +4996,7 @@ word bench_w502
     end
 end
 
+[*] -> [* | int]
 word bench_w503
     10 8 + dup 3 > if
         8 * 8 -
@@ -4500,6 +5005,7 @@ word bench_w503
     end
 end
 
+[*] -> [*, int | any]
 word bench_w504
     11 2 + dup 4 > if
         2 * 0 -
@@ -4510,6 +5016,7 @@ word bench_w504
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w505
     12 3 + dup 0 > if
         3 * 1 -
@@ -4519,6 +5026,7 @@ word bench_w505
     bench_w504 +
 end
 
+[*] -> [* | int]
 word bench_w506
     13 4 + dup 1 > if
         4 * 2 -
@@ -4527,6 +5035,7 @@ word bench_w506
     end
 end
 
+[*] -> [*, int | any]
 word bench_w507
     1 5 + dup 2 > if
         5 * 3 -
@@ -4536,6 +5045,7 @@ word bench_w507
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w508
     2 6 + dup 3 > if
         6 * 4 -
@@ -4545,6 +5055,7 @@ word bench_w508
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w509
     3 7 + dup 4 > if
         7 * 5 -
@@ -4553,6 +5064,7 @@ word bench_w509
     end
 end
 
+[*] -> [*, int | any]
 word bench_w510
     4 8 + dup 0 > if
         8 * 6 -
@@ -4563,6 +5075,7 @@ word bench_w510
     bench_w509 +
 end
 
+[*] -> [* | int]
 word bench_w511
     5 2 + dup 1 > if
         2 * 7 -
@@ -4571,6 +5084,7 @@ word bench_w511
     end
 end
 
+[*] -> [* | int]
 word bench_w512
     6 3 + dup 2 > if
         3 * 8 -
@@ -4580,6 +5094,7 @@ word bench_w512
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w513
     7 4 + dup 3 > if
         4 * 0 -
@@ -4589,6 +5104,7 @@ word bench_w513
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w514
     8 5 + dup 4 > if
         5 * 1 -
@@ -4597,6 +5113,7 @@ word bench_w514
     end
 end
 
+[*] -> [* | int]
 word bench_w515
     9 6 + dup 0 > if
         6 * 2 -
@@ -4606,6 +5123,7 @@ word bench_w515
     bench_w514 +
 end
 
+[*] -> [*, int | any]
 word bench_w516
     10 7 + dup 1 > if
         7 * 3 -
@@ -4616,6 +5134,7 @@ word bench_w516
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w517
     11 8 + dup 2 > if
         8 * 4 -
@@ -4624,6 +5143,7 @@ word bench_w517
     end
 end
 
+[*] -> [* | int]
 word bench_w518
     12 2 + dup 3 > if
         2 * 5 -
@@ -4632,6 +5152,7 @@ word bench_w518
     end
 end
 
+[*] -> [*, int | any]
 word bench_w519
     13 3 + dup 4 > if
         3 * 6 -
@@ -4641,6 +5162,7 @@ word bench_w519
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w520
     1 4 + dup 0 > if
         4 * 7 -
@@ -4651,6 +5173,7 @@ word bench_w520
     bench_w519 +
 end
 
+[*] -> [* | int]
 word bench_w521
     2 5 + dup 1 > if
         5 * 8 -
@@ -4659,6 +5182,7 @@ word bench_w521
     end
 end
 
+[*] -> [*, int | any]
 word bench_w522
     3 6 + dup 2 > if
         6 * 0 -
@@ -4668,6 +5192,7 @@ word bench_w522
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w523
     4 7 + dup 3 > if
         7 * 1 -
@@ -4676,6 +5201,7 @@ word bench_w523
     end
 end
 
+[*] -> [* | int]
 word bench_w524
     5 8 + dup 4 > if
         8 * 2 -
@@ -4685,6 +5211,7 @@ word bench_w524
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w525
     6 2 + dup 0 > if
         2 * 3 -
@@ -4695,6 +5222,7 @@ word bench_w525
     bench_w524 +
 end
 
+[*] -> [* | int]
 word bench_w526
     7 3 + dup 1 > if
         3 * 4 -
@@ -4703,6 +5231,7 @@ word bench_w526
     end
 end
 
+[*] -> [* | int]
 word bench_w527
     8 4 + dup 2 > if
         4 * 5 -
@@ -4711,6 +5240,7 @@ word bench_w527
     end
 end
 
+[*] -> [*, int | any]
 word bench_w528
     9 5 + dup 3 > if
         5 * 6 -
@@ -4721,6 +5251,7 @@ word bench_w528
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w529
     10 6 + dup 4 > if
         6 * 7 -
@@ -4729,6 +5260,7 @@ word bench_w529
     end
 end
 
+[*] -> [* | int]
 word bench_w530
     11 7 + dup 0 > if
         7 * 8 -
@@ -4738,6 +5270,7 @@ word bench_w530
     bench_w529 +
 end
 
+[*] -> [*, int | any]
 word bench_w531
     12 8 + dup 1 > if
         8 * 0 -
@@ -4747,6 +5280,7 @@ word bench_w531
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w532
     13 2 + dup 2 > if
         2 * 1 -
@@ -4756,6 +5290,7 @@ word bench_w532
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w533
     1 3 + dup 3 > if
         3 * 2 -
@@ -4764,6 +5299,7 @@ word bench_w533
     end
 end
 
+[*] -> [*, int | any]
 word bench_w534
     2 4 + dup 4 > if
         4 * 3 -
@@ -4773,6 +5309,7 @@ word bench_w534
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w535
     3 5 + dup 0 > if
         5 * 4 -
@@ -4782,6 +5319,7 @@ word bench_w535
     bench_w534 +
 end
 
+[*] -> [* | int]
 word bench_w536
     4 6 + dup 1 > if
         6 * 5 -
@@ -4791,6 +5329,7 @@ word bench_w536
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w537
     5 7 + dup 2 > if
         7 * 6 -
@@ -4800,6 +5339,7 @@ word bench_w537
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w538
     6 8 + dup 3 > if
         8 * 7 -
@@ -4808,6 +5348,7 @@ word bench_w538
     end
 end
 
+[*] -> [* | int]
 word bench_w539
     7 2 + dup 4 > if
         2 * 8 -
@@ -4816,6 +5357,7 @@ word bench_w539
     end
 end
 
+[*] -> [*, int | any]
 word bench_w540
     8 3 + dup 0 > if
         3 * 0 -
@@ -4827,6 +5369,7 @@ word bench_w540
     bench_w539 +
 end
 
+[*] -> [* | int]
 word bench_w541
     9 4 + dup 1 > if
         4 * 1 -
@@ -4835,6 +5378,7 @@ word bench_w541
     end
 end
 
+[*] -> [* | int]
 word bench_w542
     10 5 + dup 2 > if
         5 * 2 -
@@ -4843,6 +5387,7 @@ word bench_w542
     end
 end
 
+[*] -> [*, int | any]
 word bench_w543
     11 6 + dup 3 > if
         6 * 3 -
@@ -4852,6 +5397,7 @@ word bench_w543
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w544
     12 7 + dup 4 > if
         7 * 4 -
@@ -4861,6 +5407,7 @@ word bench_w544
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w545
     13 8 + dup 0 > if
         8 * 5 -
@@ -4870,6 +5417,7 @@ word bench_w545
     bench_w544 +
 end
 
+[*] -> [*, int | any]
 word bench_w546
     1 2 + dup 1 > if
         2 * 6 -
@@ -4879,6 +5427,7 @@ word bench_w546
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w547
     2 3 + dup 2 > if
         3 * 7 -
@@ -4887,6 +5436,7 @@ word bench_w547
     end
 end
 
+[*] -> [* | int]
 word bench_w548
     3 4 + dup 3 > if
         4 * 8 -
@@ -4896,6 +5446,7 @@ word bench_w548
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w549
     4 5 + dup 4 > if
         5 * 0 -
@@ -4905,6 +5456,7 @@ word bench_w549
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w550
     5 6 + dup 0 > if
         6 * 1 -
@@ -4914,6 +5466,7 @@ word bench_w550
     bench_w549 +
 end
 
+[*] -> [* | int]
 word bench_w551
     6 7 + dup 1 > if
         7 * 2 -
@@ -4922,6 +5475,7 @@ word bench_w551
     end
 end
 
+[*] -> [*, int | any]
 word bench_w552
     7 8 + dup 2 > if
         8 * 3 -
@@ -4932,6 +5486,7 @@ word bench_w552
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w553
     8 2 + dup 3 > if
         2 * 4 -
@@ -4940,6 +5495,7 @@ word bench_w553
     end
 end
 
+[*] -> [* | int]
 word bench_w554
     9 3 + dup 4 > if
         3 * 5 -
@@ -4948,6 +5504,7 @@ word bench_w554
     end
 end
 
+[*] -> [*, int | any]
 word bench_w555
     10 4 + dup 0 > if
         4 * 6 -
@@ -4958,6 +5515,7 @@ word bench_w555
     bench_w554 +
 end
 
+[*] -> [* | int]
 word bench_w556
     11 5 + dup 1 > if
         5 * 7 -
@@ -4967,6 +5525,7 @@ word bench_w556
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w557
     12 6 + dup 2 > if
         6 * 8 -
@@ -4975,6 +5534,7 @@ word bench_w557
     end
 end
 
+[*] -> [*, int | any]
 word bench_w558
     13 7 + dup 3 > if
         7 * 0 -
@@ -4984,6 +5544,7 @@ word bench_w558
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w559
     1 8 + dup 4 > if
         8 * 1 -
@@ -4992,6 +5553,7 @@ word bench_w559
     end
 end
 
+[*] -> [* | int]
 word bench_w560
     2 2 + dup 0 > if
         2 * 2 -
@@ -5002,6 +5564,7 @@ word bench_w560
     bench_w559 +
 end
 
+[*] -> [*, int | any]
 word bench_w561
     3 3 + dup 1 > if
         3 * 3 -
@@ -5011,6 +5574,7 @@ word bench_w561
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w562
     4 4 + dup 2 > if
         4 * 4 -
@@ -5019,6 +5583,7 @@ word bench_w562
     end
 end
 
+[*] -> [* | int]
 word bench_w563
     5 5 + dup 3 > if
         5 * 5 -
@@ -5027,6 +5592,7 @@ word bench_w563
     end
 end
 
+[*] -> [*, int | any]
 word bench_w564
     6 6 + dup 4 > if
         6 * 6 -
@@ -5037,6 +5603,7 @@ word bench_w564
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w565
     7 7 + dup 0 > if
         7 * 7 -
@@ -5046,6 +5613,7 @@ word bench_w565
     bench_w564 +
 end
 
+[*] -> [* | int]
 word bench_w566
     8 8 + dup 1 > if
         8 * 8 -
@@ -5054,6 +5622,7 @@ word bench_w566
     end
 end
 
+[*] -> [*, int | any]
 word bench_w567
     9 2 + dup 2 > if
         2 * 0 -
@@ -5063,6 +5632,7 @@ word bench_w567
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w568
     10 3 + dup 3 > if
         3 * 1 -
@@ -5072,6 +5642,7 @@ word bench_w568
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w569
     11 4 + dup 4 > if
         4 * 2 -
@@ -5080,6 +5651,7 @@ word bench_w569
     end
 end
 
+[*] -> [*, int | any]
 word bench_w570
     12 5 + dup 0 > if
         5 * 3 -
@@ -5090,6 +5662,7 @@ word bench_w570
     bench_w569 +
 end
 
+[*] -> [* | int]
 word bench_w571
     13 6 + dup 1 > if
         6 * 4 -
@@ -5098,6 +5671,7 @@ word bench_w571
     end
 end
 
+[*] -> [* | int]
 word bench_w572
     1 7 + dup 2 > if
         7 * 5 -
@@ -5107,6 +5681,7 @@ word bench_w572
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w573
     2 8 + dup 3 > if
         8 * 6 -
@@ -5116,6 +5691,7 @@ word bench_w573
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w574
     3 2 + dup 4 > if
         2 * 7 -
@@ -5124,6 +5700,7 @@ word bench_w574
     end
 end
 
+[*] -> [* | int]
 word bench_w575
     4 3 + dup 0 > if
         3 * 8 -
@@ -5133,6 +5710,7 @@ word bench_w575
     bench_w574 +
 end
 
+[*] -> [*, int | any]
 word bench_w576
     5 4 + dup 1 > if
         4 * 0 -
@@ -5143,6 +5721,7 @@ word bench_w576
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w577
     6 5 + dup 2 > if
         5 * 1 -
@@ -5151,6 +5730,7 @@ word bench_w577
     end
 end
 
+[*] -> [* | int]
 word bench_w578
     7 6 + dup 3 > if
         6 * 2 -
@@ -5159,6 +5739,7 @@ word bench_w578
     end
 end
 
+[*] -> [*, int | any]
 word bench_w579
     8 7 + dup 4 > if
         7 * 3 -
@@ -5168,6 +5749,7 @@ word bench_w579
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w580
     9 8 + dup 0 > if
         8 * 4 -
@@ -5178,6 +5760,7 @@ word bench_w580
     bench_w579 +
 end
 
+[*] -> [* | int]
 word bench_w581
     10 2 + dup 1 > if
         2 * 5 -
@@ -5186,6 +5769,7 @@ word bench_w581
     end
 end
 
+[*] -> [*, int | any]
 word bench_w582
     11 3 + dup 2 > if
         3 * 6 -
@@ -5195,6 +5779,7 @@ word bench_w582
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w583
     12 4 + dup 3 > if
         4 * 7 -
@@ -5203,6 +5788,7 @@ word bench_w583
     end
 end
 
+[*] -> [* | int]
 word bench_w584
     13 5 + dup 4 > if
         5 * 8 -
@@ -5212,6 +5798,7 @@ word bench_w584
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w585
     1 6 + dup 0 > if
         6 * 0 -
@@ -5222,6 +5809,7 @@ word bench_w585
     bench_w584 +
 end
 
+[*] -> [* | int]
 word bench_w586
     2 7 + dup 1 > if
         7 * 1 -
@@ -5230,6 +5818,7 @@ word bench_w586
     end
 end
 
+[*] -> [* | int]
 word bench_w587
     3 8 + dup 2 > if
         8 * 2 -
@@ -5238,6 +5827,7 @@ word bench_w587
     end
 end
 
+[*] -> [*, int | any]
 word bench_w588
     4 2 + dup 3 > if
         2 * 3 -
@@ -5248,6 +5838,7 @@ word bench_w588
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w589
     5 3 + dup 4 > if
         3 * 4 -
@@ -5256,6 +5847,7 @@ word bench_w589
     end
 end
 
+[*] -> [* | int]
 word bench_w590
     6 4 + dup 0 > if
         4 * 5 -
@@ -5265,6 +5857,7 @@ word bench_w590
     bench_w589 +
 end
 
+[*] -> [*, int | any]
 word bench_w591
     7 5 + dup 1 > if
         5 * 6 -
@@ -5274,6 +5867,7 @@ word bench_w591
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w592
     8 6 + dup 2 > if
         6 * 7 -
@@ -5283,6 +5877,7 @@ word bench_w592
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w593
     9 7 + dup 3 > if
         7 * 8 -
@@ -5291,6 +5886,7 @@ word bench_w593
     end
 end
 
+[*] -> [*, int | any]
 word bench_w594
     10 8 + dup 4 > if
         8 * 0 -
@@ -5300,6 +5896,7 @@ word bench_w594
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w595
     11 2 + dup 0 > if
         2 * 1 -
@@ -5309,6 +5906,7 @@ word bench_w595
     bench_w594 +
 end
 
+[*] -> [* | int]
 word bench_w596
     12 3 + dup 1 > if
         3 * 2 -
@@ -5318,6 +5916,7 @@ word bench_w596
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w597
     13 4 + dup 2 > if
         4 * 3 -
@@ -5327,6 +5926,7 @@ word bench_w597
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w598
     1 5 + dup 3 > if
         5 * 4 -
@@ -5335,6 +5935,7 @@ word bench_w598
     end
 end
 
+[*] -> [* | int]
 word bench_w599
     2 6 + dup 4 > if
         6 * 5 -
@@ -5343,6 +5944,7 @@ word bench_w599
     end
 end
 
+[*] -> [*, int | any]
 word bench_w600
     3 7 + dup 0 > if
         7 * 6 -
@@ -5354,6 +5956,7 @@ word bench_w600
     bench_w599 +
 end
 
+[*] -> [* | int]
 word bench_w601
     4 8 + dup 1 > if
         8 * 7 -
@@ -5362,6 +5965,7 @@ word bench_w601
     end
 end
 
+[*] -> [* | int]
 word bench_w602
     5 2 + dup 2 > if
         2 * 8 -
@@ -5370,6 +5974,7 @@ word bench_w602
     end
 end
 
+[*] -> [*, int | any]
 word bench_w603
     6 3 + dup 3 > if
         3 * 0 -
@@ -5379,6 +5984,7 @@ word bench_w603
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w604
     7 4 + dup 4 > if
         4 * 1 -
@@ -5388,6 +5994,7 @@ word bench_w604
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w605
     8 5 + dup 0 > if
         5 * 2 -
@@ -5397,6 +6004,7 @@ word bench_w605
     bench_w604 +
 end
 
+[*] -> [*, int | any]
 word bench_w606
     9 6 + dup 1 > if
         6 * 3 -
@@ -5406,6 +6014,7 @@ word bench_w606
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w607
     10 7 + dup 2 > if
         7 * 4 -
@@ -5414,6 +6023,7 @@ word bench_w607
     end
 end
 
+[*] -> [* | int]
 word bench_w608
     11 8 + dup 3 > if
         8 * 5 -
@@ -5423,6 +6033,7 @@ word bench_w608
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w609
     12 2 + dup 4 > if
         2 * 6 -
@@ -5432,6 +6043,7 @@ word bench_w609
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w610
     13 3 + dup 0 > if
         3 * 7 -
@@ -5441,6 +6053,7 @@ word bench_w610
     bench_w609 +
 end
 
+[*] -> [* | int]
 word bench_w611
     1 4 + dup 1 > if
         4 * 8 -
@@ -5449,6 +6062,7 @@ word bench_w611
     end
 end
 
+[*] -> [*, int | any]
 word bench_w612
     2 5 + dup 2 > if
         5 * 0 -
@@ -5459,6 +6073,7 @@ word bench_w612
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w613
     3 6 + dup 3 > if
         6 * 1 -
@@ -5467,6 +6082,7 @@ word bench_w613
     end
 end
 
+[*] -> [* | int]
 word bench_w614
     4 7 + dup 4 > if
         7 * 2 -
@@ -5475,6 +6091,7 @@ word bench_w614
     end
 end
 
+[*] -> [*, int | any]
 word bench_w615
     5 8 + dup 0 > if
         8 * 3 -
@@ -5485,6 +6102,7 @@ word bench_w615
     bench_w614 +
 end
 
+[*] -> [* | int]
 word bench_w616
     6 2 + dup 1 > if
         2 * 4 -
@@ -5494,6 +6112,7 @@ word bench_w616
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w617
     7 3 + dup 2 > if
         3 * 5 -
@@ -5502,6 +6121,7 @@ word bench_w617
     end
 end
 
+[*] -> [*, int | any]
 word bench_w618
     8 4 + dup 3 > if
         4 * 6 -
@@ -5511,6 +6131,7 @@ word bench_w618
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w619
     9 5 + dup 4 > if
         5 * 7 -
@@ -5519,6 +6140,7 @@ word bench_w619
     end
 end
 
+[*] -> [* | int]
 word bench_w620
     10 6 + dup 0 > if
         6 * 8 -
@@ -5529,6 +6151,7 @@ word bench_w620
     bench_w619 +
 end
 
+[*] -> [*, int | any]
 word bench_w621
     11 7 + dup 1 > if
         7 * 0 -
@@ -5538,6 +6161,7 @@ word bench_w621
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w622
     12 8 + dup 2 > if
         8 * 1 -
@@ -5546,6 +6170,7 @@ word bench_w622
     end
 end
 
+[*] -> [* | int]
 word bench_w623
     13 2 + dup 3 > if
         2 * 2 -
@@ -5554,6 +6179,7 @@ word bench_w623
     end
 end
 
+[*] -> [*, int | any]
 word bench_w624
     1 3 + dup 4 > if
         3 * 3 -
@@ -5564,6 +6190,7 @@ word bench_w624
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w625
     2 4 + dup 0 > if
         4 * 4 -
@@ -5573,6 +6200,7 @@ word bench_w625
     bench_w624 +
 end
 
+[*] -> [* | int]
 word bench_w626
     3 5 + dup 1 > if
         5 * 5 -
@@ -5581,6 +6209,7 @@ word bench_w626
     end
 end
 
+[*] -> [*, int | any]
 word bench_w627
     4 6 + dup 2 > if
         6 * 6 -
@@ -5590,6 +6219,7 @@ word bench_w627
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w628
     5 7 + dup 3 > if
         7 * 7 -
@@ -5599,6 +6229,7 @@ word bench_w628
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w629
     6 8 + dup 4 > if
         8 * 8 -
@@ -5607,6 +6238,7 @@ word bench_w629
     end
 end
 
+[*] -> [*, int | any]
 word bench_w630
     7 2 + dup 0 > if
         2 * 0 -
@@ -5617,6 +6249,7 @@ word bench_w630
     bench_w629 +
 end
 
+[*] -> [* | int]
 word bench_w631
     8 3 + dup 1 > if
         3 * 1 -
@@ -5625,6 +6258,7 @@ word bench_w631
     end
 end
 
+[*] -> [* | int]
 word bench_w632
     9 4 + dup 2 > if
         4 * 2 -
@@ -5634,6 +6268,7 @@ word bench_w632
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w633
     10 5 + dup 3 > if
         5 * 3 -
@@ -5643,6 +6278,7 @@ word bench_w633
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w634
     11 6 + dup 4 > if
         6 * 4 -
@@ -5651,6 +6287,7 @@ word bench_w634
     end
 end
 
+[*] -> [* | int]
 word bench_w635
     12 7 + dup 0 > if
         7 * 5 -
@@ -5660,6 +6297,7 @@ word bench_w635
     bench_w634 +
 end
 
+[*] -> [*, int | any]
 word bench_w636
     13 8 + dup 1 > if
         8 * 6 -
@@ -5670,6 +6308,7 @@ word bench_w636
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w637
     1 2 + dup 2 > if
         2 * 7 -
@@ -5678,6 +6317,7 @@ word bench_w637
     end
 end
 
+[*] -> [* | int]
 word bench_w638
     2 3 + dup 3 > if
         3 * 8 -
@@ -5686,6 +6326,7 @@ word bench_w638
     end
 end
 
+[*] -> [*, int | any]
 word bench_w639
     3 4 + dup 4 > if
         4 * 0 -
@@ -5695,6 +6336,7 @@ word bench_w639
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w640
     4 5 + dup 0 > if
         5 * 1 -
@@ -5705,6 +6347,7 @@ word bench_w640
     bench_w639 +
 end
 
+[*] -> [* | int]
 word bench_w641
     5 6 + dup 1 > if
         6 * 2 -
@@ -5713,6 +6356,7 @@ word bench_w641
     end
 end
 
+[*] -> [*, int | any]
 word bench_w642
     6 7 + dup 2 > if
         7 * 3 -
@@ -5722,6 +6366,7 @@ word bench_w642
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w643
     7 8 + dup 3 > if
         8 * 4 -
@@ -5730,6 +6375,7 @@ word bench_w643
     end
 end
 
+[*] -> [* | int]
 word bench_w644
     8 2 + dup 4 > if
         2 * 5 -
@@ -5739,6 +6385,7 @@ word bench_w644
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w645
     9 3 + dup 0 > if
         3 * 6 -
@@ -5749,6 +6396,7 @@ word bench_w645
     bench_w644 +
 end
 
+[*] -> [* | int]
 word bench_w646
     10 4 + dup 1 > if
         4 * 7 -
@@ -5757,6 +6405,7 @@ word bench_w646
     end
 end
 
+[*] -> [* | int]
 word bench_w647
     11 5 + dup 2 > if
         5 * 8 -
@@ -5765,6 +6414,7 @@ word bench_w647
     end
 end
 
+[*] -> [*, int | any]
 word bench_w648
     12 6 + dup 3 > if
         6 * 0 -
@@ -5775,6 +6425,7 @@ word bench_w648
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w649
     13 7 + dup 4 > if
         7 * 1 -
@@ -5783,6 +6434,7 @@ word bench_w649
     end
 end
 
+[*] -> [* | int]
 word bench_w650
     1 8 + dup 0 > if
         8 * 2 -
@@ -5792,6 +6444,7 @@ word bench_w650
     bench_w649 +
 end
 
+[*] -> [*, int | any]
 word bench_w651
     2 2 + dup 1 > if
         2 * 3 -
@@ -5801,6 +6454,7 @@ word bench_w651
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w652
     3 3 + dup 2 > if
         3 * 4 -
@@ -5810,6 +6464,7 @@ word bench_w652
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w653
     4 4 + dup 3 > if
         4 * 5 -
@@ -5818,6 +6473,7 @@ word bench_w653
     end
 end
 
+[*] -> [*, int | any]
 word bench_w654
     5 5 + dup 4 > if
         5 * 6 -
@@ -5827,6 +6483,7 @@ word bench_w654
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w655
     6 6 + dup 0 > if
         6 * 7 -
@@ -5836,6 +6493,7 @@ word bench_w655
     bench_w654 +
 end
 
+[*] -> [* | int]
 word bench_w656
     7 7 + dup 1 > if
         7 * 8 -
@@ -5845,6 +6503,7 @@ word bench_w656
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w657
     8 8 + dup 2 > if
         8 * 0 -
@@ -5854,6 +6513,7 @@ word bench_w657
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w658
     9 2 + dup 3 > if
         2 * 1 -
@@ -5862,6 +6522,7 @@ word bench_w658
     end
 end
 
+[*] -> [* | int]
 word bench_w659
     10 3 + dup 4 > if
         3 * 2 -
@@ -5870,6 +6531,7 @@ word bench_w659
     end
 end
 
+[*] -> [*, int | any]
 word bench_w660
     11 4 + dup 0 > if
         4 * 3 -
@@ -5881,6 +6543,7 @@ word bench_w660
     bench_w659 +
 end
 
+[*] -> [* | int]
 word bench_w661
     12 5 + dup 1 > if
         5 * 4 -
@@ -5889,6 +6552,7 @@ word bench_w661
     end
 end
 
+[*] -> [* | int]
 word bench_w662
     13 6 + dup 2 > if
         6 * 5 -
@@ -5897,6 +6561,7 @@ word bench_w662
     end
 end
 
+[*] -> [*, int | any]
 word bench_w663
     1 7 + dup 3 > if
         7 * 6 -
@@ -5906,6 +6571,7 @@ word bench_w663
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w664
     2 8 + dup 4 > if
         8 * 7 -
@@ -5915,6 +6581,7 @@ word bench_w664
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w665
     3 2 + dup 0 > if
         2 * 8 -
@@ -5924,6 +6591,7 @@ word bench_w665
     bench_w664 +
 end
 
+[*] -> [*, int | any]
 word bench_w666
     4 3 + dup 1 > if
         3 * 0 -
@@ -5933,6 +6601,7 @@ word bench_w666
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w667
     5 4 + dup 2 > if
         4 * 1 -
@@ -5941,6 +6610,7 @@ word bench_w667
     end
 end
 
+[*] -> [* | int]
 word bench_w668
     6 5 + dup 3 > if
         5 * 2 -
@@ -5950,6 +6620,7 @@ word bench_w668
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w669
     7 6 + dup 4 > if
         6 * 3 -
@@ -5959,6 +6630,7 @@ word bench_w669
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w670
     8 7 + dup 0 > if
         7 * 4 -
@@ -5968,6 +6640,7 @@ word bench_w670
     bench_w669 +
 end
 
+[*] -> [* | int]
 word bench_w671
     9 8 + dup 1 > if
         8 * 5 -
@@ -5976,6 +6649,7 @@ word bench_w671
     end
 end
 
+[*] -> [*, int | any]
 word bench_w672
     10 2 + dup 2 > if
         2 * 6 -
@@ -5986,6 +6660,7 @@ word bench_w672
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w673
     11 3 + dup 3 > if
         3 * 7 -
@@ -5994,6 +6669,7 @@ word bench_w673
     end
 end
 
+[*] -> [* | int]
 word bench_w674
     12 4 + dup 4 > if
         4 * 8 -
@@ -6002,6 +6678,7 @@ word bench_w674
     end
 end
 
+[*] -> [*, int | any]
 word bench_w675
     13 5 + dup 0 > if
         5 * 0 -
@@ -6012,6 +6689,7 @@ word bench_w675
     bench_w674 +
 end
 
+[*] -> [* | int]
 word bench_w676
     1 6 + dup 1 > if
         6 * 1 -
@@ -6021,6 +6699,7 @@ word bench_w676
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w677
     2 7 + dup 2 > if
         7 * 2 -
@@ -6029,6 +6708,7 @@ word bench_w677
     end
 end
 
+[*] -> [*, int | any]
 word bench_w678
     3 8 + dup 3 > if
         8 * 3 -
@@ -6038,6 +6718,7 @@ word bench_w678
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w679
     4 2 + dup 4 > if
         2 * 4 -
@@ -6046,6 +6727,7 @@ word bench_w679
     end
 end
 
+[*] -> [* | int]
 word bench_w680
     5 3 + dup 0 > if
         3 * 5 -
@@ -6056,6 +6738,7 @@ word bench_w680
     bench_w679 +
 end
 
+[*] -> [*, int | any]
 word bench_w681
     6 4 + dup 1 > if
         4 * 6 -
@@ -6065,6 +6748,7 @@ word bench_w681
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w682
     7 5 + dup 2 > if
         5 * 7 -
@@ -6073,6 +6757,7 @@ word bench_w682
     end
 end
 
+[*] -> [* | int]
 word bench_w683
     8 6 + dup 3 > if
         6 * 8 -
@@ -6081,6 +6766,7 @@ word bench_w683
     end
 end
 
+[*] -> [*, int | any]
 word bench_w684
     9 7 + dup 4 > if
         7 * 0 -
@@ -6091,6 +6777,7 @@ word bench_w684
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w685
     10 8 + dup 0 > if
         8 * 1 -
@@ -6100,6 +6787,7 @@ word bench_w685
     bench_w684 +
 end
 
+[*] -> [* | int]
 word bench_w686
     11 2 + dup 1 > if
         2 * 2 -
@@ -6108,6 +6796,7 @@ word bench_w686
     end
 end
 
+[*] -> [*, int | any]
 word bench_w687
     12 3 + dup 2 > if
         3 * 3 -
@@ -6117,6 +6806,7 @@ word bench_w687
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w688
     13 4 + dup 3 > if
         4 * 4 -
@@ -6126,6 +6816,7 @@ word bench_w688
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w689
     1 5 + dup 4 > if
         5 * 5 -
@@ -6134,6 +6825,7 @@ word bench_w689
     end
 end
 
+[*] -> [*, int | any]
 word bench_w690
     2 6 + dup 0 > if
         6 * 6 -
@@ -6144,6 +6836,7 @@ word bench_w690
     bench_w689 +
 end
 
+[*] -> [* | int]
 word bench_w691
     3 7 + dup 1 > if
         7 * 7 -
@@ -6152,6 +6845,7 @@ word bench_w691
     end
 end
 
+[*] -> [* | int]
 word bench_w692
     4 8 + dup 2 > if
         8 * 8 -
@@ -6161,6 +6855,7 @@ word bench_w692
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w693
     5 2 + dup 3 > if
         2 * 0 -
@@ -6170,6 +6865,7 @@ word bench_w693
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w694
     6 3 + dup 4 > if
         3 * 1 -
@@ -6178,6 +6874,7 @@ word bench_w694
     end
 end
 
+[*] -> [* | int]
 word bench_w695
     7 4 + dup 0 > if
         4 * 2 -
@@ -6187,6 +6884,7 @@ word bench_w695
     bench_w694 +
 end
 
+[*] -> [*, int | any]
 word bench_w696
     8 5 + dup 1 > if
         5 * 3 -
@@ -6197,6 +6895,7 @@ word bench_w696
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w697
     9 6 + dup 2 > if
         6 * 4 -
@@ -6205,6 +6904,7 @@ word bench_w697
     end
 end
 
+[*] -> [* | int]
 word bench_w698
     10 7 + dup 3 > if
         7 * 5 -
@@ -6213,6 +6913,7 @@ word bench_w698
     end
 end
 
+[*] -> [*, int | any]
 word bench_w699
     11 8 + dup 4 > if
         8 * 6 -
@@ -6222,6 +6923,7 @@ word bench_w699
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w700
     12 2 + dup 0 > if
         2 * 7 -
@@ -6232,6 +6934,7 @@ word bench_w700
     bench_w699 +
 end
 
+[*] -> [* | int]
 word bench_w701
     13 3 + dup 1 > if
         3 * 8 -
@@ -6240,6 +6943,7 @@ word bench_w701
     end
 end
 
+[*] -> [*, int | any]
 word bench_w702
     1 4 + dup 2 > if
         4 * 0 -
@@ -6249,6 +6953,7 @@ word bench_w702
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w703
     2 5 + dup 3 > if
         5 * 1 -
@@ -6257,6 +6962,7 @@ word bench_w703
     end
 end
 
+[*] -> [* | int]
 word bench_w704
     3 6 + dup 4 > if
         6 * 2 -
@@ -6266,6 +6972,7 @@ word bench_w704
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w705
     4 7 + dup 0 > if
         7 * 3 -
@@ -6276,6 +6983,7 @@ word bench_w705
     bench_w704 +
 end
 
+[*] -> [* | int]
 word bench_w706
     5 8 + dup 1 > if
         8 * 4 -
@@ -6284,6 +6992,7 @@ word bench_w706
     end
 end
 
+[*] -> [* | int]
 word bench_w707
     6 2 + dup 2 > if
         2 * 5 -
@@ -6292,6 +7001,7 @@ word bench_w707
     end
 end
 
+[*] -> [*, int | any]
 word bench_w708
     7 3 + dup 3 > if
         3 * 6 -
@@ -6302,6 +7012,7 @@ word bench_w708
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w709
     8 4 + dup 4 > if
         4 * 7 -
@@ -6310,6 +7021,7 @@ word bench_w709
     end
 end
 
+[*] -> [* | int]
 word bench_w710
     9 5 + dup 0 > if
         5 * 8 -
@@ -6319,6 +7031,7 @@ word bench_w710
     bench_w709 +
 end
 
+[*] -> [*, int | any]
 word bench_w711
     10 6 + dup 1 > if
         6 * 0 -
@@ -6328,6 +7041,7 @@ word bench_w711
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w712
     11 7 + dup 2 > if
         7 * 1 -
@@ -6337,6 +7051,7 @@ word bench_w712
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w713
     12 8 + dup 3 > if
         8 * 2 -
@@ -6345,6 +7060,7 @@ word bench_w713
     end
 end
 
+[*] -> [*, int | any]
 word bench_w714
     13 2 + dup 4 > if
         2 * 3 -
@@ -6354,6 +7070,7 @@ word bench_w714
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w715
     1 3 + dup 0 > if
         3 * 4 -
@@ -6363,6 +7080,7 @@ word bench_w715
     bench_w714 +
 end
 
+[*] -> [* | int]
 word bench_w716
     2 4 + dup 1 > if
         4 * 5 -
@@ -6372,6 +7090,7 @@ word bench_w716
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w717
     3 5 + dup 2 > if
         5 * 6 -
@@ -6381,6 +7100,7 @@ word bench_w717
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w718
     4 6 + dup 3 > if
         6 * 7 -
@@ -6389,6 +7109,7 @@ word bench_w718
     end
 end
 
+[*] -> [* | int]
 word bench_w719
     5 7 + dup 4 > if
         7 * 8 -
@@ -6397,6 +7118,7 @@ word bench_w719
     end
 end
 
+[*] -> [*, int | any]
 word bench_w720
     6 8 + dup 0 > if
         8 * 0 -
@@ -6408,6 +7130,7 @@ word bench_w720
     bench_w719 +
 end
 
+[*] -> [* | int]
 word bench_w721
     7 2 + dup 1 > if
         2 * 1 -
@@ -6416,6 +7139,7 @@ word bench_w721
     end
 end
 
+[*] -> [* | int]
 word bench_w722
     8 3 + dup 2 > if
         3 * 2 -
@@ -6424,6 +7148,7 @@ word bench_w722
     end
 end
 
+[*] -> [*, int | any]
 word bench_w723
     9 4 + dup 3 > if
         4 * 3 -
@@ -6433,6 +7158,7 @@ word bench_w723
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w724
     10 5 + dup 4 > if
         5 * 4 -
@@ -6442,6 +7168,7 @@ word bench_w724
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w725
     11 6 + dup 0 > if
         6 * 5 -
@@ -6451,6 +7178,7 @@ word bench_w725
     bench_w724 +
 end
 
+[*] -> [*, int | any]
 word bench_w726
     12 7 + dup 1 > if
         7 * 6 -
@@ -6460,6 +7188,7 @@ word bench_w726
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w727
     13 8 + dup 2 > if
         8 * 7 -
@@ -6468,6 +7197,7 @@ word bench_w727
     end
 end
 
+[*] -> [* | int]
 word bench_w728
     1 2 + dup 3 > if
         2 * 8 -
@@ -6477,6 +7207,7 @@ word bench_w728
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w729
     2 3 + dup 4 > if
         3 * 0 -
@@ -6486,6 +7217,7 @@ word bench_w729
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w730
     3 4 + dup 0 > if
         4 * 1 -
@@ -6495,6 +7227,7 @@ word bench_w730
     bench_w729 +
 end
 
+[*] -> [* | int]
 word bench_w731
     4 5 + dup 1 > if
         5 * 2 -
@@ -6503,6 +7236,7 @@ word bench_w731
     end
 end
 
+[*] -> [*, int | any]
 word bench_w732
     5 6 + dup 2 > if
         6 * 3 -
@@ -6513,6 +7247,7 @@ word bench_w732
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w733
     6 7 + dup 3 > if
         7 * 4 -
@@ -6521,6 +7256,7 @@ word bench_w733
     end
 end
 
+[*] -> [* | int]
 word bench_w734
     7 8 + dup 4 > if
         8 * 5 -
@@ -6529,6 +7265,7 @@ word bench_w734
     end
 end
 
+[*] -> [*, int | any]
 word bench_w735
     8 2 + dup 0 > if
         2 * 6 -
@@ -6539,6 +7276,7 @@ word bench_w735
     bench_w734 +
 end
 
+[*] -> [* | int]
 word bench_w736
     9 3 + dup 1 > if
         3 * 7 -
@@ -6548,6 +7286,7 @@ word bench_w736
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w737
     10 4 + dup 2 > if
         4 * 8 -
@@ -6556,6 +7295,7 @@ word bench_w737
     end
 end
 
+[*] -> [*, int | any]
 word bench_w738
     11 5 + dup 3 > if
         5 * 0 -
@@ -6565,6 +7305,7 @@ word bench_w738
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w739
     12 6 + dup 4 > if
         6 * 1 -
@@ -6573,6 +7314,7 @@ word bench_w739
     end
 end
 
+[*] -> [* | int]
 word bench_w740
     13 7 + dup 0 > if
         7 * 2 -
@@ -6583,6 +7325,7 @@ word bench_w740
     bench_w739 +
 end
 
+[*] -> [*, int | any]
 word bench_w741
     1 8 + dup 1 > if
         8 * 3 -
@@ -6592,6 +7335,7 @@ word bench_w741
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w742
     2 2 + dup 2 > if
         2 * 4 -
@@ -6600,6 +7344,7 @@ word bench_w742
     end
 end
 
+[*] -> [* | int]
 word bench_w743
     3 3 + dup 3 > if
         3 * 5 -
@@ -6608,6 +7353,7 @@ word bench_w743
     end
 end
 
+[*] -> [*, int | any]
 word bench_w744
     4 4 + dup 4 > if
         4 * 6 -
@@ -6618,6 +7364,7 @@ word bench_w744
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w745
     5 5 + dup 0 > if
         5 * 7 -
@@ -6627,6 +7374,7 @@ word bench_w745
     bench_w744 +
 end
 
+[*] -> [* | int]
 word bench_w746
     6 6 + dup 1 > if
         6 * 8 -
@@ -6635,6 +7383,7 @@ word bench_w746
     end
 end
 
+[*] -> [*, int | any]
 word bench_w747
     7 7 + dup 2 > if
         7 * 0 -
@@ -6644,6 +7393,7 @@ word bench_w747
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w748
     8 8 + dup 3 > if
         8 * 1 -
@@ -6653,6 +7403,7 @@ word bench_w748
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w749
     9 2 + dup 4 > if
         2 * 2 -
@@ -6661,6 +7412,7 @@ word bench_w749
     end
 end
 
+[*] -> [*, int | any]
 word bench_w750
     10 3 + dup 0 > if
         3 * 3 -
@@ -6671,6 +7423,7 @@ word bench_w750
     bench_w749 +
 end
 
+[*] -> [* | int]
 word bench_w751
     11 4 + dup 1 > if
         4 * 4 -
@@ -6679,6 +7432,7 @@ word bench_w751
     end
 end
 
+[*] -> [* | int]
 word bench_w752
     12 5 + dup 2 > if
         5 * 5 -
@@ -6688,6 +7442,7 @@ word bench_w752
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w753
     13 6 + dup 3 > if
         6 * 6 -
@@ -6697,6 +7452,7 @@ word bench_w753
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w754
     1 7 + dup 4 > if
         7 * 7 -
@@ -6705,6 +7461,7 @@ word bench_w754
     end
 end
 
+[*] -> [* | int]
 word bench_w755
     2 8 + dup 0 > if
         8 * 8 -
@@ -6714,6 +7471,7 @@ word bench_w755
     bench_w754 +
 end
 
+[*] -> [*, int | any]
 word bench_w756
     3 2 + dup 1 > if
         2 * 0 -
@@ -6724,6 +7482,7 @@ word bench_w756
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w757
     4 3 + dup 2 > if
         3 * 1 -
@@ -6732,6 +7491,7 @@ word bench_w757
     end
 end
 
+[*] -> [* | int]
 word bench_w758
     5 4 + dup 3 > if
         4 * 2 -
@@ -6740,6 +7500,7 @@ word bench_w758
     end
 end
 
+[*] -> [*, int | any]
 word bench_w759
     6 5 + dup 4 > if
         5 * 3 -
@@ -6749,6 +7510,7 @@ word bench_w759
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w760
     7 6 + dup 0 > if
         6 * 4 -
@@ -6759,6 +7521,7 @@ word bench_w760
     bench_w759 +
 end
 
+[*] -> [* | int]
 word bench_w761
     8 7 + dup 1 > if
         7 * 5 -
@@ -6767,6 +7530,7 @@ word bench_w761
     end
 end
 
+[*] -> [*, int | any]
 word bench_w762
     9 8 + dup 2 > if
         8 * 6 -
@@ -6776,6 +7540,7 @@ word bench_w762
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w763
     10 2 + dup 3 > if
         2 * 7 -
@@ -6784,6 +7549,7 @@ word bench_w763
     end
 end
 
+[*] -> [* | int]
 word bench_w764
     11 3 + dup 4 > if
         3 * 8 -
@@ -6793,6 +7559,7 @@ word bench_w764
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w765
     12 4 + dup 0 > if
         4 * 0 -
@@ -6803,6 +7570,7 @@ word bench_w765
     bench_w764 +
 end
 
+[*] -> [* | int]
 word bench_w766
     13 5 + dup 1 > if
         5 * 1 -
@@ -6811,6 +7579,7 @@ word bench_w766
     end
 end
 
+[*] -> [* | int]
 word bench_w767
     1 6 + dup 2 > if
         6 * 2 -
@@ -6819,6 +7588,7 @@ word bench_w767
     end
 end
 
+[*] -> [*, int | any]
 word bench_w768
     2 7 + dup 3 > if
         7 * 3 -
@@ -6829,6 +7599,7 @@ word bench_w768
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w769
     3 8 + dup 4 > if
         8 * 4 -
@@ -6837,6 +7608,7 @@ word bench_w769
     end
 end
 
+[*] -> [* | int]
 word bench_w770
     4 2 + dup 0 > if
         2 * 5 -
@@ -6846,6 +7618,7 @@ word bench_w770
     bench_w769 +
 end
 
+[*] -> [*, int | any]
 word bench_w771
     5 3 + dup 1 > if
         3 * 6 -
@@ -6855,6 +7628,7 @@ word bench_w771
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w772
     6 4 + dup 2 > if
         4 * 7 -
@@ -6864,6 +7638,7 @@ word bench_w772
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w773
     7 5 + dup 3 > if
         5 * 8 -
@@ -6872,6 +7647,7 @@ word bench_w773
     end
 end
 
+[*] -> [*, int | any]
 word bench_w774
     8 6 + dup 4 > if
         6 * 0 -
@@ -6881,6 +7657,7 @@ word bench_w774
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w775
     9 7 + dup 0 > if
         7 * 1 -
@@ -6890,6 +7667,7 @@ word bench_w775
     bench_w774 +
 end
 
+[*] -> [* | int]
 word bench_w776
     10 8 + dup 1 > if
         8 * 2 -
@@ -6899,6 +7677,7 @@ word bench_w776
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w777
     11 2 + dup 2 > if
         2 * 3 -
@@ -6908,6 +7687,7 @@ word bench_w777
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w778
     12 3 + dup 3 > if
         3 * 4 -
@@ -6916,6 +7696,7 @@ word bench_w778
     end
 end
 
+[*] -> [* | int]
 word bench_w779
     13 4 + dup 4 > if
         4 * 5 -
@@ -6924,6 +7705,7 @@ word bench_w779
     end
 end
 
+[*] -> [*, int | any]
 word bench_w780
     1 5 + dup 0 > if
         5 * 6 -
@@ -6935,6 +7717,7 @@ word bench_w780
     bench_w779 +
 end
 
+[*] -> [* | int]
 word bench_w781
     2 6 + dup 1 > if
         6 * 7 -
@@ -6943,6 +7726,7 @@ word bench_w781
     end
 end
 
+[*] -> [* | int]
 word bench_w782
     3 7 + dup 2 > if
         7 * 8 -
@@ -6951,6 +7735,7 @@ word bench_w782
     end
 end
 
+[*] -> [*, int | any]
 word bench_w783
     4 8 + dup 3 > if
         8 * 0 -
@@ -6960,6 +7745,7 @@ word bench_w783
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w784
     5 2 + dup 4 > if
         2 * 1 -
@@ -6969,6 +7755,7 @@ word bench_w784
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w785
     6 3 + dup 0 > if
         3 * 2 -
@@ -6978,6 +7765,7 @@ word bench_w785
     bench_w784 +
 end
 
+[*] -> [*, int | any]
 word bench_w786
     7 4 + dup 1 > if
         4 * 3 -
@@ -6987,6 +7775,7 @@ word bench_w786
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w787
     8 5 + dup 2 > if
         5 * 4 -
@@ -6995,6 +7784,7 @@ word bench_w787
     end
 end
 
+[*] -> [* | int]
 word bench_w788
     9 6 + dup 3 > if
         6 * 5 -
@@ -7004,6 +7794,7 @@ word bench_w788
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w789
     10 7 + dup 4 > if
         7 * 6 -
@@ -7013,6 +7804,7 @@ word bench_w789
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w790
     11 8 + dup 0 > if
         8 * 7 -
@@ -7022,6 +7814,7 @@ word bench_w790
     bench_w789 +
 end
 
+[*] -> [* | int]
 word bench_w791
     12 2 + dup 1 > if
         2 * 8 -
@@ -7030,6 +7823,7 @@ word bench_w791
     end
 end
 
+[*] -> [*, int | any]
 word bench_w792
     13 3 + dup 2 > if
         3 * 0 -
@@ -7040,6 +7834,7 @@ word bench_w792
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w793
     1 4 + dup 3 > if
         4 * 1 -
@@ -7048,6 +7843,7 @@ word bench_w793
     end
 end
 
+[*] -> [* | int]
 word bench_w794
     2 5 + dup 4 > if
         5 * 2 -
@@ -7056,6 +7852,7 @@ word bench_w794
     end
 end
 
+[*] -> [*, int | any]
 word bench_w795
     3 6 + dup 0 > if
         6 * 3 -
@@ -7066,6 +7863,7 @@ word bench_w795
     bench_w794 +
 end
 
+[*] -> [* | int]
 word bench_w796
     4 7 + dup 1 > if
         7 * 4 -
@@ -7075,6 +7873,7 @@ word bench_w796
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w797
     5 8 + dup 2 > if
         8 * 5 -
@@ -7083,6 +7882,7 @@ word bench_w797
     end
 end
 
+[*] -> [*, int | any]
 word bench_w798
     6 2 + dup 3 > if
         2 * 6 -
@@ -7092,6 +7892,7 @@ word bench_w798
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w799
     7 3 + dup 4 > if
         3 * 7 -
@@ -7100,6 +7901,7 @@ word bench_w799
     end
 end
 
+[*] -> [* | int]
 word bench_w800
     8 4 + dup 0 > if
         4 * 8 -
@@ -7110,6 +7912,7 @@ word bench_w800
     bench_w799 +
 end
 
+[*] -> [*, int | any]
 word bench_w801
     9 5 + dup 1 > if
         5 * 0 -
@@ -7119,6 +7922,7 @@ word bench_w801
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w802
     10 6 + dup 2 > if
         6 * 1 -
@@ -7127,6 +7931,7 @@ word bench_w802
     end
 end
 
+[*] -> [* | int]
 word bench_w803
     11 7 + dup 3 > if
         7 * 2 -
@@ -7135,6 +7940,7 @@ word bench_w803
     end
 end
 
+[*] -> [*, int | any]
 word bench_w804
     12 8 + dup 4 > if
         8 * 3 -
@@ -7145,6 +7951,7 @@ word bench_w804
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w805
     13 2 + dup 0 > if
         2 * 4 -
@@ -7154,6 +7961,7 @@ word bench_w805
     bench_w804 +
 end
 
+[*] -> [* | int]
 word bench_w806
     1 3 + dup 1 > if
         3 * 5 -
@@ -7162,6 +7970,7 @@ word bench_w806
     end
 end
 
+[*] -> [*, int | any]
 word bench_w807
     2 4 + dup 2 > if
         4 * 6 -
@@ -7171,6 +7980,7 @@ word bench_w807
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w808
     3 5 + dup 3 > if
         5 * 7 -
@@ -7180,6 +7990,7 @@ word bench_w808
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w809
     4 6 + dup 4 > if
         6 * 8 -
@@ -7188,6 +7999,7 @@ word bench_w809
     end
 end
 
+[*] -> [*, int | any]
 word bench_w810
     5 7 + dup 0 > if
         7 * 0 -
@@ -7198,6 +8010,7 @@ word bench_w810
     bench_w809 +
 end
 
+[*] -> [* | int]
 word bench_w811
     6 8 + dup 1 > if
         8 * 1 -
@@ -7206,6 +8019,7 @@ word bench_w811
     end
 end
 
+[*] -> [* | int]
 word bench_w812
     7 2 + dup 2 > if
         2 * 2 -
@@ -7215,6 +8029,7 @@ word bench_w812
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w813
     8 3 + dup 3 > if
         3 * 3 -
@@ -7224,6 +8039,7 @@ word bench_w813
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w814
     9 4 + dup 4 > if
         4 * 4 -
@@ -7232,6 +8048,7 @@ word bench_w814
     end
 end
 
+[*] -> [* | int]
 word bench_w815
     10 5 + dup 0 > if
         5 * 5 -
@@ -7241,6 +8058,7 @@ word bench_w815
     bench_w814 +
 end
 
+[*] -> [*, int | any]
 word bench_w816
     11 6 + dup 1 > if
         6 * 6 -
@@ -7251,6 +8069,7 @@ word bench_w816
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w817
     12 7 + dup 2 > if
         7 * 7 -
@@ -7259,6 +8078,7 @@ word bench_w817
     end
 end
 
+[*] -> [* | int]
 word bench_w818
     13 8 + dup 3 > if
         8 * 8 -
@@ -7267,6 +8087,7 @@ word bench_w818
     end
 end
 
+[*] -> [*, int | any]
 word bench_w819
     1 2 + dup 4 > if
         2 * 0 -
@@ -7276,6 +8097,7 @@ word bench_w819
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w820
     2 3 + dup 0 > if
         3 * 1 -
@@ -7286,6 +8108,7 @@ word bench_w820
     bench_w819 +
 end
 
+[*] -> [* | int]
 word bench_w821
     3 4 + dup 1 > if
         4 * 2 -
@@ -7294,6 +8117,7 @@ word bench_w821
     end
 end
 
+[*] -> [*, int | any]
 word bench_w822
     4 5 + dup 2 > if
         5 * 3 -
@@ -7303,6 +8127,7 @@ word bench_w822
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w823
     5 6 + dup 3 > if
         6 * 4 -
@@ -7311,6 +8136,7 @@ word bench_w823
     end
 end
 
+[*] -> [* | int]
 word bench_w824
     6 7 + dup 4 > if
         7 * 5 -
@@ -7320,6 +8146,7 @@ word bench_w824
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w825
     7 8 + dup 0 > if
         8 * 6 -
@@ -7330,6 +8157,7 @@ word bench_w825
     bench_w824 +
 end
 
+[*] -> [* | int]
 word bench_w826
     8 2 + dup 1 > if
         2 * 7 -
@@ -7338,6 +8166,7 @@ word bench_w826
     end
 end
 
+[*] -> [* | int]
 word bench_w827
     9 3 + dup 2 > if
         3 * 8 -
@@ -7346,6 +8175,7 @@ word bench_w827
     end
 end
 
+[*] -> [*, int | any]
 word bench_w828
     10 4 + dup 3 > if
         4 * 0 -
@@ -7356,6 +8186,7 @@ word bench_w828
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w829
     11 5 + dup 4 > if
         5 * 1 -
@@ -7364,6 +8195,7 @@ word bench_w829
     end
 end
 
+[*] -> [* | int]
 word bench_w830
     12 6 + dup 0 > if
         6 * 2 -
@@ -7373,6 +8205,7 @@ word bench_w830
     bench_w829 +
 end
 
+[*] -> [*, int | any]
 word bench_w831
     13 7 + dup 1 > if
         7 * 3 -
@@ -7382,6 +8215,7 @@ word bench_w831
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w832
     1 8 + dup 2 > if
         8 * 4 -
@@ -7391,6 +8225,7 @@ word bench_w832
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w833
     2 2 + dup 3 > if
         2 * 5 -
@@ -7399,6 +8234,7 @@ word bench_w833
     end
 end
 
+[*] -> [*, int | any]
 word bench_w834
     3 3 + dup 4 > if
         3 * 6 -
@@ -7408,6 +8244,7 @@ word bench_w834
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w835
     4 4 + dup 0 > if
         4 * 7 -
@@ -7417,6 +8254,7 @@ word bench_w835
     bench_w834 +
 end
 
+[*] -> [* | int]
 word bench_w836
     5 5 + dup 1 > if
         5 * 8 -
@@ -7426,6 +8264,7 @@ word bench_w836
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w837
     6 6 + dup 2 > if
         6 * 0 -
@@ -7435,6 +8274,7 @@ word bench_w837
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w838
     7 7 + dup 3 > if
         7 * 1 -
@@ -7443,6 +8283,7 @@ word bench_w838
     end
 end
 
+[*] -> [* | int]
 word bench_w839
     8 8 + dup 4 > if
         8 * 2 -
@@ -7451,6 +8292,7 @@ word bench_w839
     end
 end
 
+[*] -> [*, int | any]
 word bench_w840
     9 2 + dup 0 > if
         2 * 3 -
@@ -7462,6 +8304,7 @@ word bench_w840
     bench_w839 +
 end
 
+[*] -> [* | int]
 word bench_w841
     10 3 + dup 1 > if
         3 * 4 -
@@ -7470,6 +8313,7 @@ word bench_w841
     end
 end
 
+[*] -> [* | int]
 word bench_w842
     11 4 + dup 2 > if
         4 * 5 -
@@ -7478,6 +8322,7 @@ word bench_w842
     end
 end
 
+[*] -> [*, int | any]
 word bench_w843
     12 5 + dup 3 > if
         5 * 6 -
@@ -7487,6 +8332,7 @@ word bench_w843
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w844
     13 6 + dup 4 > if
         6 * 7 -
@@ -7496,6 +8342,7 @@ word bench_w844
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w845
     1 7 + dup 0 > if
         7 * 8 -
@@ -7505,6 +8352,7 @@ word bench_w845
     bench_w844 +
 end
 
+[*] -> [*, int | any]
 word bench_w846
     2 8 + dup 1 > if
         8 * 0 -
@@ -7514,6 +8362,7 @@ word bench_w846
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w847
     3 2 + dup 2 > if
         2 * 1 -
@@ -7522,6 +8371,7 @@ word bench_w847
     end
 end
 
+[*] -> [* | int]
 word bench_w848
     4 3 + dup 3 > if
         3 * 2 -
@@ -7531,6 +8381,7 @@ word bench_w848
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w849
     5 4 + dup 4 > if
         4 * 3 -
@@ -7540,6 +8391,7 @@ word bench_w849
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w850
     6 5 + dup 0 > if
         5 * 4 -
@@ -7549,6 +8401,7 @@ word bench_w850
     bench_w849 +
 end
 
+[*] -> [* | int]
 word bench_w851
     7 6 + dup 1 > if
         6 * 5 -
@@ -7557,6 +8410,7 @@ word bench_w851
     end
 end
 
+[*] -> [*, int | any]
 word bench_w852
     8 7 + dup 2 > if
         7 * 6 -
@@ -7567,6 +8421,7 @@ word bench_w852
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w853
     9 8 + dup 3 > if
         8 * 7 -
@@ -7575,6 +8430,7 @@ word bench_w853
     end
 end
 
+[*] -> [* | int]
 word bench_w854
     10 2 + dup 4 > if
         2 * 8 -
@@ -7583,6 +8439,7 @@ word bench_w854
     end
 end
 
+[*] -> [*, int | any]
 word bench_w855
     11 3 + dup 0 > if
         3 * 0 -
@@ -7593,6 +8450,7 @@ word bench_w855
     bench_w854 +
 end
 
+[*] -> [* | int]
 word bench_w856
     12 4 + dup 1 > if
         4 * 1 -
@@ -7602,6 +8460,7 @@ word bench_w856
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w857
     13 5 + dup 2 > if
         5 * 2 -
@@ -7610,6 +8469,7 @@ word bench_w857
     end
 end
 
+[*] -> [*, int | any]
 word bench_w858
     1 6 + dup 3 > if
         6 * 3 -
@@ -7619,6 +8479,7 @@ word bench_w858
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w859
     2 7 + dup 4 > if
         7 * 4 -
@@ -7627,6 +8488,7 @@ word bench_w859
     end
 end
 
+[*] -> [* | int]
 word bench_w860
     3 8 + dup 0 > if
         8 * 5 -
@@ -7637,6 +8499,7 @@ word bench_w860
     bench_w859 +
 end
 
+[*] -> [*, int | any]
 word bench_w861
     4 2 + dup 1 > if
         2 * 6 -
@@ -7646,6 +8509,7 @@ word bench_w861
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w862
     5 3 + dup 2 > if
         3 * 7 -
@@ -7654,6 +8518,7 @@ word bench_w862
     end
 end
 
+[*] -> [* | int]
 word bench_w863
     6 4 + dup 3 > if
         4 * 8 -
@@ -7662,6 +8527,7 @@ word bench_w863
     end
 end
 
+[*] -> [*, int | any]
 word bench_w864
     7 5 + dup 4 > if
         5 * 0 -
@@ -7672,6 +8538,7 @@ word bench_w864
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w865
     8 6 + dup 0 > if
         6 * 1 -
@@ -7681,6 +8548,7 @@ word bench_w865
     bench_w864 +
 end
 
+[*] -> [* | int]
 word bench_w866
     9 7 + dup 1 > if
         7 * 2 -
@@ -7689,6 +8557,7 @@ word bench_w866
     end
 end
 
+[*] -> [*, int | any]
 word bench_w867
     10 8 + dup 2 > if
         8 * 3 -
@@ -7698,6 +8567,7 @@ word bench_w867
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w868
     11 2 + dup 3 > if
         2 * 4 -
@@ -7707,6 +8577,7 @@ word bench_w868
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w869
     12 3 + dup 4 > if
         3 * 5 -
@@ -7715,6 +8586,7 @@ word bench_w869
     end
 end
 
+[*] -> [*, int | any]
 word bench_w870
     13 4 + dup 0 > if
         4 * 6 -
@@ -7725,6 +8597,7 @@ word bench_w870
     bench_w869 +
 end
 
+[*] -> [* | int]
 word bench_w871
     1 5 + dup 1 > if
         5 * 7 -
@@ -7733,6 +8606,7 @@ word bench_w871
     end
 end
 
+[*] -> [* | int]
 word bench_w872
     2 6 + dup 2 > if
         6 * 8 -
@@ -7742,6 +8616,7 @@ word bench_w872
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w873
     3 7 + dup 3 > if
         7 * 0 -
@@ -7751,6 +8626,7 @@ word bench_w873
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w874
     4 8 + dup 4 > if
         8 * 1 -
@@ -7759,6 +8635,7 @@ word bench_w874
     end
 end
 
+[*] -> [* | int]
 word bench_w875
     5 2 + dup 0 > if
         2 * 2 -
@@ -7768,6 +8645,7 @@ word bench_w875
     bench_w874 +
 end
 
+[*] -> [*, int | any]
 word bench_w876
     6 3 + dup 1 > if
         3 * 3 -
@@ -7778,6 +8656,7 @@ word bench_w876
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w877
     7 4 + dup 2 > if
         4 * 4 -
@@ -7786,6 +8665,7 @@ word bench_w877
     end
 end
 
+[*] -> [* | int]
 word bench_w878
     8 5 + dup 3 > if
         5 * 5 -
@@ -7794,6 +8674,7 @@ word bench_w878
     end
 end
 
+[*] -> [*, int | any]
 word bench_w879
     9 6 + dup 4 > if
         6 * 6 -
@@ -7803,6 +8684,7 @@ word bench_w879
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w880
     10 7 + dup 0 > if
         7 * 7 -
@@ -7813,6 +8695,7 @@ word bench_w880
     bench_w879 +
 end
 
+[*] -> [* | int]
 word bench_w881
     11 8 + dup 1 > if
         8 * 8 -
@@ -7821,6 +8704,7 @@ word bench_w881
     end
 end
 
+[*] -> [*, int | any]
 word bench_w882
     12 2 + dup 2 > if
         2 * 0 -
@@ -7830,6 +8714,7 @@ word bench_w882
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w883
     13 3 + dup 3 > if
         3 * 1 -
@@ -7838,6 +8723,7 @@ word bench_w883
     end
 end
 
+[*] -> [* | int]
 word bench_w884
     1 4 + dup 4 > if
         4 * 2 -
@@ -7847,6 +8733,7 @@ word bench_w884
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w885
     2 5 + dup 0 > if
         5 * 3 -
@@ -7857,6 +8744,7 @@ word bench_w885
     bench_w884 +
 end
 
+[*] -> [* | int]
 word bench_w886
     3 6 + dup 1 > if
         6 * 4 -
@@ -7865,6 +8753,7 @@ word bench_w886
     end
 end
 
+[*] -> [* | int]
 word bench_w887
     4 7 + dup 2 > if
         7 * 5 -
@@ -7873,6 +8762,7 @@ word bench_w887
     end
 end
 
+[*] -> [*, int | any]
 word bench_w888
     5 8 + dup 3 > if
         8 * 6 -
@@ -7883,6 +8773,7 @@ word bench_w888
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w889
     6 2 + dup 4 > if
         2 * 7 -
@@ -7891,6 +8782,7 @@ word bench_w889
     end
 end
 
+[*] -> [* | int]
 word bench_w890
     7 3 + dup 0 > if
         3 * 8 -
@@ -7900,6 +8792,7 @@ word bench_w890
     bench_w889 +
 end
 
+[*] -> [*, int | any]
 word bench_w891
     8 4 + dup 1 > if
         4 * 0 -
@@ -7909,6 +8802,7 @@ word bench_w891
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w892
     9 5 + dup 2 > if
         5 * 1 -
@@ -7918,6 +8812,7 @@ word bench_w892
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w893
     10 6 + dup 3 > if
         6 * 2 -
@@ -7926,6 +8821,7 @@ word bench_w893
     end
 end
 
+[*] -> [*, int | any]
 word bench_w894
     11 7 + dup 4 > if
         7 * 3 -
@@ -7935,6 +8831,7 @@ word bench_w894
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w895
     12 8 + dup 0 > if
         8 * 4 -
@@ -7944,6 +8841,7 @@ word bench_w895
     bench_w894 +
 end
 
+[*] -> [* | int]
 word bench_w896
     13 2 + dup 1 > if
         2 * 5 -
@@ -7953,6 +8851,7 @@ word bench_w896
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w897
     1 3 + dup 2 > if
         3 * 6 -
@@ -7962,6 +8861,7 @@ word bench_w897
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w898
     2 4 + dup 3 > if
         4 * 7 -
@@ -7970,6 +8870,7 @@ word bench_w898
     end
 end
 
+[*] -> [* | int]
 word bench_w899
     3 5 + dup 4 > if
         5 * 8 -
@@ -7978,6 +8879,7 @@ word bench_w899
     end
 end
 
+[*] -> [*, int | any]
 word bench_w900
     4 6 + dup 0 > if
         6 * 0 -
@@ -7989,6 +8891,7 @@ word bench_w900
     bench_w899 +
 end
 
+[*] -> [* | int]
 word bench_w901
     5 7 + dup 1 > if
         7 * 1 -
@@ -7997,6 +8900,7 @@ word bench_w901
     end
 end
 
+[*] -> [* | int]
 word bench_w902
     6 8 + dup 2 > if
         8 * 2 -
@@ -8005,6 +8909,7 @@ word bench_w902
     end
 end
 
+[*] -> [*, int | any]
 word bench_w903
     7 2 + dup 3 > if
         2 * 3 -
@@ -8014,6 +8919,7 @@ word bench_w903
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w904
     8 3 + dup 4 > if
         3 * 4 -
@@ -8023,6 +8929,7 @@ word bench_w904
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w905
     9 4 + dup 0 > if
         4 * 5 -
@@ -8032,6 +8939,7 @@ word bench_w905
     bench_w904 +
 end
 
+[*] -> [*, int | any]
 word bench_w906
     10 5 + dup 1 > if
         5 * 6 -
@@ -8041,6 +8949,7 @@ word bench_w906
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w907
     11 6 + dup 2 > if
         6 * 7 -
@@ -8049,6 +8958,7 @@ word bench_w907
     end
 end
 
+[*] -> [* | int]
 word bench_w908
     12 7 + dup 3 > if
         7 * 8 -
@@ -8058,6 +8968,7 @@ word bench_w908
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w909
     13 8 + dup 4 > if
         8 * 0 -
@@ -8067,6 +8978,7 @@ word bench_w909
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w910
     1 2 + dup 0 > if
         2 * 1 -
@@ -8076,6 +8988,7 @@ word bench_w910
     bench_w909 +
 end
 
+[*] -> [* | int]
 word bench_w911
     2 3 + dup 1 > if
         3 * 2 -
@@ -8084,6 +8997,7 @@ word bench_w911
     end
 end
 
+[*] -> [*, int | any]
 word bench_w912
     3 4 + dup 2 > if
         4 * 3 -
@@ -8094,6 +9008,7 @@ word bench_w912
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w913
     4 5 + dup 3 > if
         5 * 4 -
@@ -8102,6 +9017,7 @@ word bench_w913
     end
 end
 
+[*] -> [* | int]
 word bench_w914
     5 6 + dup 4 > if
         6 * 5 -
@@ -8110,6 +9026,7 @@ word bench_w914
     end
 end
 
+[*] -> [*, int | any]
 word bench_w915
     6 7 + dup 0 > if
         7 * 6 -
@@ -8120,6 +9037,7 @@ word bench_w915
     bench_w914 +
 end
 
+[*] -> [* | int]
 word bench_w916
     7 8 + dup 1 > if
         8 * 7 -
@@ -8129,6 +9047,7 @@ word bench_w916
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w917
     8 2 + dup 2 > if
         2 * 8 -
@@ -8137,6 +9056,7 @@ word bench_w917
     end
 end
 
+[*] -> [*, int | any]
 word bench_w918
     9 3 + dup 3 > if
         3 * 0 -
@@ -8146,6 +9066,7 @@ word bench_w918
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w919
     10 4 + dup 4 > if
         4 * 1 -
@@ -8154,6 +9075,7 @@ word bench_w919
     end
 end
 
+[*] -> [* | int]
 word bench_w920
     11 5 + dup 0 > if
         5 * 2 -
@@ -8164,6 +9086,7 @@ word bench_w920
     bench_w919 +
 end
 
+[*] -> [*, int | any]
 word bench_w921
     12 6 + dup 1 > if
         6 * 3 -
@@ -8173,6 +9096,7 @@ word bench_w921
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w922
     13 7 + dup 2 > if
         7 * 4 -
@@ -8181,6 +9105,7 @@ word bench_w922
     end
 end
 
+[*] -> [* | int]
 word bench_w923
     1 8 + dup 3 > if
         8 * 5 -
@@ -8189,6 +9114,7 @@ word bench_w923
     end
 end
 
+[*] -> [*, int | any]
 word bench_w924
     2 2 + dup 4 > if
         2 * 6 -
@@ -8199,6 +9125,7 @@ word bench_w924
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w925
     3 3 + dup 0 > if
         3 * 7 -
@@ -8208,6 +9135,7 @@ word bench_w925
     bench_w924 +
 end
 
+[*] -> [* | int]
 word bench_w926
     4 4 + dup 1 > if
         4 * 8 -
@@ -8216,6 +9144,7 @@ word bench_w926
     end
 end
 
+[*] -> [*, int | any]
 word bench_w927
     5 5 + dup 2 > if
         5 * 0 -
@@ -8225,6 +9154,7 @@ word bench_w927
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w928
     6 6 + dup 3 > if
         6 * 1 -
@@ -8234,6 +9164,7 @@ word bench_w928
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w929
     7 7 + dup 4 > if
         7 * 2 -
@@ -8242,6 +9173,7 @@ word bench_w929
     end
 end
 
+[*] -> [*, int | any]
 word bench_w930
     8 8 + dup 0 > if
         8 * 3 -
@@ -8252,6 +9184,7 @@ word bench_w930
     bench_w929 +
 end
 
+[*] -> [* | int]
 word bench_w931
     9 2 + dup 1 > if
         2 * 4 -
@@ -8260,6 +9193,7 @@ word bench_w931
     end
 end
 
+[*] -> [* | int]
 word bench_w932
     10 3 + dup 2 > if
         3 * 5 -
@@ -8269,6 +9203,7 @@ word bench_w932
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w933
     11 4 + dup 3 > if
         4 * 6 -
@@ -8278,6 +9213,7 @@ word bench_w933
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w934
     12 5 + dup 4 > if
         5 * 7 -
@@ -8286,6 +9222,7 @@ word bench_w934
     end
 end
 
+[*] -> [* | int]
 word bench_w935
     13 6 + dup 0 > if
         6 * 8 -
@@ -8295,6 +9232,7 @@ word bench_w935
     bench_w934 +
 end
 
+[*] -> [*, int | any]
 word bench_w936
     1 7 + dup 1 > if
         7 * 0 -
@@ -8305,6 +9243,7 @@ word bench_w936
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w937
     2 8 + dup 2 > if
         8 * 1 -
@@ -8313,6 +9252,7 @@ word bench_w937
     end
 end
 
+[*] -> [* | int]
 word bench_w938
     3 2 + dup 3 > if
         2 * 2 -
@@ -8321,6 +9261,7 @@ word bench_w938
     end
 end
 
+[*] -> [*, int | any]
 word bench_w939
     4 3 + dup 4 > if
         3 * 3 -
@@ -8330,6 +9271,7 @@ word bench_w939
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w940
     5 4 + dup 0 > if
         4 * 4 -
@@ -8340,6 +9282,7 @@ word bench_w940
     bench_w939 +
 end
 
+[*] -> [* | int]
 word bench_w941
     6 5 + dup 1 > if
         5 * 5 -
@@ -8348,6 +9291,7 @@ word bench_w941
     end
 end
 
+[*] -> [*, int | any]
 word bench_w942
     7 6 + dup 2 > if
         6 * 6 -
@@ -8357,6 +9301,7 @@ word bench_w942
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w943
     8 7 + dup 3 > if
         7 * 7 -
@@ -8365,6 +9310,7 @@ word bench_w943
     end
 end
 
+[*] -> [* | int]
 word bench_w944
     9 8 + dup 4 > if
         8 * 8 -
@@ -8374,6 +9320,7 @@ word bench_w944
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w945
     10 2 + dup 0 > if
         2 * 0 -
@@ -8384,6 +9331,7 @@ word bench_w945
     bench_w944 +
 end
 
+[*] -> [* | int]
 word bench_w946
     11 3 + dup 1 > if
         3 * 1 -
@@ -8392,6 +9340,7 @@ word bench_w946
     end
 end
 
+[*] -> [* | int]
 word bench_w947
     12 4 + dup 2 > if
         4 * 2 -
@@ -8400,6 +9349,7 @@ word bench_w947
     end
 end
 
+[*] -> [*, int | any]
 word bench_w948
     13 5 + dup 3 > if
         5 * 3 -
@@ -8410,6 +9360,7 @@ word bench_w948
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w949
     1 6 + dup 4 > if
         6 * 4 -
@@ -8418,6 +9369,7 @@ word bench_w949
     end
 end
 
+[*] -> [* | int]
 word bench_w950
     2 7 + dup 0 > if
         7 * 5 -
@@ -8427,6 +9379,7 @@ word bench_w950
     bench_w949 +
 end
 
+[*] -> [*, int | any]
 word bench_w951
     3 8 + dup 1 > if
         8 * 6 -
@@ -8436,6 +9389,7 @@ word bench_w951
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w952
     4 2 + dup 2 > if
         2 * 7 -
@@ -8445,6 +9399,7 @@ word bench_w952
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w953
     5 3 + dup 3 > if
         3 * 8 -
@@ -8453,6 +9408,7 @@ word bench_w953
     end
 end
 
+[*] -> [*, int | any]
 word bench_w954
     6 4 + dup 4 > if
         4 * 0 -
@@ -8462,6 +9418,7 @@ word bench_w954
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w955
     7 5 + dup 0 > if
         5 * 1 -
@@ -8471,6 +9428,7 @@ word bench_w955
     bench_w954 +
 end
 
+[*] -> [* | int]
 word bench_w956
     8 6 + dup 1 > if
         6 * 2 -
@@ -8480,6 +9438,7 @@ word bench_w956
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w957
     9 7 + dup 2 > if
         7 * 3 -
@@ -8489,6 +9448,7 @@ word bench_w957
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w958
     10 8 + dup 3 > if
         8 * 4 -
@@ -8497,6 +9457,7 @@ word bench_w958
     end
 end
 
+[*] -> [* | int]
 word bench_w959
     11 2 + dup 4 > if
         2 * 5 -
@@ -8505,6 +9466,7 @@ word bench_w959
     end
 end
 
+[*] -> [*, int | any]
 word bench_w960
     12 3 + dup 0 > if
         3 * 6 -
@@ -8516,6 +9478,7 @@ word bench_w960
     bench_w959 +
 end
 
+[*] -> [* | int]
 word bench_w961
     13 4 + dup 1 > if
         4 * 7 -
@@ -8524,6 +9487,7 @@ word bench_w961
     end
 end
 
+[*] -> [* | int]
 word bench_w962
     1 5 + dup 2 > if
         5 * 8 -
@@ -8532,6 +9496,7 @@ word bench_w962
     end
 end
 
+[*] -> [*, int | any]
 word bench_w963
     2 6 + dup 3 > if
         6 * 0 -
@@ -8541,6 +9506,7 @@ word bench_w963
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w964
     3 7 + dup 4 > if
         7 * 1 -
@@ -8550,6 +9516,7 @@ word bench_w964
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w965
     4 8 + dup 0 > if
         8 * 2 -
@@ -8559,6 +9526,7 @@ word bench_w965
     bench_w964 +
 end
 
+[*] -> [*, int | any]
 word bench_w966
     5 2 + dup 1 > if
         2 * 3 -
@@ -8568,6 +9536,7 @@ word bench_w966
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w967
     6 3 + dup 2 > if
         3 * 4 -
@@ -8576,6 +9545,7 @@ word bench_w967
     end
 end
 
+[*] -> [* | int]
 word bench_w968
     7 4 + dup 3 > if
         4 * 5 -
@@ -8585,6 +9555,7 @@ word bench_w968
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w969
     8 5 + dup 4 > if
         5 * 6 -
@@ -8594,6 +9565,7 @@ word bench_w969
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w970
     9 6 + dup 0 > if
         6 * 7 -
@@ -8603,6 +9575,7 @@ word bench_w970
     bench_w969 +
 end
 
+[*] -> [* | int]
 word bench_w971
     10 7 + dup 1 > if
         7 * 8 -
@@ -8611,6 +9584,7 @@ word bench_w971
     end
 end
 
+[*] -> [*, int | any]
 word bench_w972
     11 8 + dup 2 > if
         8 * 0 -
@@ -8621,6 +9595,7 @@ word bench_w972
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w973
     12 2 + dup 3 > if
         2 * 1 -
@@ -8629,6 +9604,7 @@ word bench_w973
     end
 end
 
+[*] -> [* | int]
 word bench_w974
     13 3 + dup 4 > if
         3 * 2 -
@@ -8637,6 +9613,7 @@ word bench_w974
     end
 end
 
+[*] -> [*, int | any]
 word bench_w975
     1 4 + dup 0 > if
         4 * 3 -
@@ -8647,6 +9624,7 @@ word bench_w975
     bench_w974 +
 end
 
+[*] -> [* | int]
 word bench_w976
     2 5 + dup 1 > if
         5 * 4 -
@@ -8656,6 +9634,7 @@ word bench_w976
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w977
     3 6 + dup 2 > if
         6 * 5 -
@@ -8664,6 +9643,7 @@ word bench_w977
     end
 end
 
+[*] -> [*, int | any]
 word bench_w978
     4 7 + dup 3 > if
         7 * 6 -
@@ -8673,6 +9653,7 @@ word bench_w978
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w979
     5 8 + dup 4 > if
         8 * 7 -
@@ -8681,6 +9662,7 @@ word bench_w979
     end
 end
 
+[*] -> [* | int]
 word bench_w980
     6 2 + dup 0 > if
         2 * 8 -
@@ -8691,6 +9673,7 @@ word bench_w980
     bench_w979 +
 end
 
+[*] -> [*, int | any]
 word bench_w981
     7 3 + dup 1 > if
         3 * 0 -
@@ -8700,6 +9683,7 @@ word bench_w981
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w982
     8 4 + dup 2 > if
         4 * 1 -
@@ -8708,6 +9692,7 @@ word bench_w982
     end
 end
 
+[*] -> [* | int]
 word bench_w983
     9 5 + dup 3 > if
         5 * 2 -
@@ -8716,6 +9701,7 @@ word bench_w983
     end
 end
 
+[*] -> [*, int | any]
 word bench_w984
     10 6 + dup 4 > if
         6 * 3 -
@@ -8726,6 +9712,7 @@ word bench_w984
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w985
     11 7 + dup 0 > if
         7 * 4 -
@@ -8735,6 +9722,7 @@ word bench_w985
     bench_w984 +
 end
 
+[*] -> [* | int]
 word bench_w986
     12 8 + dup 1 > if
         8 * 5 -
@@ -8743,6 +9731,7 @@ word bench_w986
     end
 end
 
+[*] -> [*, int | any]
 word bench_w987
     13 2 + dup 2 > if
         2 * 6 -
@@ -8752,6 +9741,7 @@ word bench_w987
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w988
     1 3 + dup 3 > if
         3 * 7 -
@@ -8761,6 +9751,7 @@ word bench_w988
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w989
     2 4 + dup 4 > if
         4 * 8 -
@@ -8769,6 +9760,7 @@ word bench_w989
     end
 end
 
+[*] -> [*, int | any]
 word bench_w990
     3 5 + dup 0 > if
         5 * 0 -
@@ -8779,6 +9771,7 @@ word bench_w990
     bench_w989 +
 end
 
+[*] -> [* | int]
 word bench_w991
     4 6 + dup 1 > if
         6 * 1 -
@@ -8787,6 +9780,7 @@ word bench_w991
     end
 end
 
+[*] -> [* | int]
 word bench_w992
     5 7 + dup 2 > if
         7 * 2 -
@@ -8796,6 +9790,7 @@ word bench_w992
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w993
     6 8 + dup 3 > if
         8 * 3 -
@@ -8805,6 +9800,7 @@ word bench_w993
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w994
     7 2 + dup 4 > if
         2 * 4 -
@@ -8813,6 +9809,7 @@ word bench_w994
     end
 end
 
+[*] -> [* | int]
 word bench_w995
     8 3 + dup 0 > if
         3 * 5 -
@@ -8822,6 +9819,7 @@ word bench_w995
     bench_w994 +
 end
 
+[*] -> [*, int | any]
 word bench_w996
     9 4 + dup 1 > if
         4 * 6 -
@@ -8832,6 +9830,7 @@ word bench_w996
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w997
     10 5 + dup 2 > if
         5 * 7 -
@@ -8840,6 +9839,7 @@ word bench_w997
     end
 end
 
+[*] -> [* | int]
 word bench_w998
     11 6 + dup 3 > if
         6 * 8 -
@@ -8848,6 +9848,7 @@ word bench_w998
     end
 end
 
+[*] -> [*, int | any]
 word bench_w999
     12 7 + dup 4 > if
         7 * 0 -
@@ -8857,6 +9858,7 @@ word bench_w999
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1000
     13 8 + dup 0 > if
         8 * 1 -
@@ -8867,6 +9869,7 @@ word bench_w1000
     bench_w999 +
 end
 
+[*] -> [* | int]
 word bench_w1001
     1 2 + dup 1 > if
         2 * 2 -
@@ -8875,6 +9878,7 @@ word bench_w1001
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1002
     2 3 + dup 2 > if
         3 * 3 -
@@ -8884,6 +9888,7 @@ word bench_w1002
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1003
     3 4 + dup 3 > if
         4 * 4 -
@@ -8892,6 +9897,7 @@ word bench_w1003
     end
 end
 
+[*] -> [* | int]
 word bench_w1004
     4 5 + dup 4 > if
         5 * 5 -
@@ -8901,6 +9907,7 @@ word bench_w1004
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1005
     5 6 + dup 0 > if
         6 * 6 -
@@ -8911,6 +9918,7 @@ word bench_w1005
     bench_w1004 +
 end
 
+[*] -> [* | int]
 word bench_w1006
     6 7 + dup 1 > if
         7 * 7 -
@@ -8919,6 +9927,7 @@ word bench_w1006
     end
 end
 
+[*] -> [* | int]
 word bench_w1007
     7 8 + dup 2 > if
         8 * 8 -
@@ -8927,6 +9936,7 @@ word bench_w1007
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1008
     8 2 + dup 3 > if
         2 * 0 -
@@ -8937,6 +9947,7 @@ word bench_w1008
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1009
     9 3 + dup 4 > if
         3 * 1 -
@@ -8945,6 +9956,7 @@ word bench_w1009
     end
 end
 
+[*] -> [* | int]
 word bench_w1010
     10 4 + dup 0 > if
         4 * 2 -
@@ -8954,6 +9966,7 @@ word bench_w1010
     bench_w1009 +
 end
 
+[*] -> [*, int | any]
 word bench_w1011
     11 5 + dup 1 > if
         5 * 3 -
@@ -8963,6 +9976,7 @@ word bench_w1011
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1012
     12 6 + dup 2 > if
         6 * 4 -
@@ -8972,6 +9986,7 @@ word bench_w1012
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1013
     13 7 + dup 3 > if
         7 * 5 -
@@ -8980,6 +9995,7 @@ word bench_w1013
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1014
     1 8 + dup 4 > if
         8 * 6 -
@@ -8989,6 +10005,7 @@ word bench_w1014
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1015
     2 2 + dup 0 > if
         2 * 7 -
@@ -8998,6 +10015,7 @@ word bench_w1015
     bench_w1014 +
 end
 
+[*] -> [* | int]
 word bench_w1016
     3 3 + dup 1 > if
         3 * 8 -
@@ -9007,6 +10025,7 @@ word bench_w1016
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1017
     4 4 + dup 2 > if
         4 * 0 -
@@ -9016,6 +10035,7 @@ word bench_w1017
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1018
     5 5 + dup 3 > if
         5 * 1 -
@@ -9024,6 +10044,7 @@ word bench_w1018
     end
 end
 
+[*] -> [* | int]
 word bench_w1019
     6 6 + dup 4 > if
         6 * 2 -
@@ -9032,6 +10053,7 @@ word bench_w1019
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1020
     7 7 + dup 0 > if
         7 * 3 -
@@ -9043,6 +10065,7 @@ word bench_w1020
     bench_w1019 +
 end
 
+[*] -> [* | int]
 word bench_w1021
     8 8 + dup 1 > if
         8 * 4 -
@@ -9051,6 +10074,7 @@ word bench_w1021
     end
 end
 
+[*] -> [* | int]
 word bench_w1022
     9 2 + dup 2 > if
         2 * 5 -
@@ -9059,6 +10083,7 @@ word bench_w1022
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1023
     10 3 + dup 3 > if
         3 * 6 -
@@ -9068,6 +10093,7 @@ word bench_w1023
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1024
     11 4 + dup 4 > if
         4 * 7 -
@@ -9077,6 +10103,7 @@ word bench_w1024
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1025
     12 5 + dup 0 > if
         5 * 8 -
@@ -9086,6 +10113,7 @@ word bench_w1025
     bench_w1024 +
 end
 
+[*] -> [*, int | any]
 word bench_w1026
     13 6 + dup 1 > if
         6 * 0 -
@@ -9095,6 +10123,7 @@ word bench_w1026
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1027
     1 7 + dup 2 > if
         7 * 1 -
@@ -9103,6 +10132,7 @@ word bench_w1027
     end
 end
 
+[*] -> [* | int]
 word bench_w1028
     2 8 + dup 3 > if
         8 * 2 -
@@ -9112,6 +10142,7 @@ word bench_w1028
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1029
     3 2 + dup 4 > if
         2 * 3 -
@@ -9121,6 +10152,7 @@ word bench_w1029
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1030
     4 3 + dup 0 > if
         3 * 4 -
@@ -9130,6 +10162,7 @@ word bench_w1030
     bench_w1029 +
 end
 
+[*] -> [* | int]
 word bench_w1031
     5 4 + dup 1 > if
         4 * 5 -
@@ -9138,6 +10171,7 @@ word bench_w1031
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1032
     6 5 + dup 2 > if
         5 * 6 -
@@ -9148,6 +10182,7 @@ word bench_w1032
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1033
     7 6 + dup 3 > if
         6 * 7 -
@@ -9156,6 +10191,7 @@ word bench_w1033
     end
 end
 
+[*] -> [* | int]
 word bench_w1034
     8 7 + dup 4 > if
         7 * 8 -
@@ -9164,6 +10200,7 @@ word bench_w1034
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1035
     9 8 + dup 0 > if
         8 * 0 -
@@ -9174,6 +10211,7 @@ word bench_w1035
     bench_w1034 +
 end
 
+[*] -> [* | int]
 word bench_w1036
     10 2 + dup 1 > if
         2 * 1 -
@@ -9183,6 +10221,7 @@ word bench_w1036
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1037
     11 3 + dup 2 > if
         3 * 2 -
@@ -9191,6 +10230,7 @@ word bench_w1037
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1038
     12 4 + dup 3 > if
         4 * 3 -
@@ -9200,6 +10240,7 @@ word bench_w1038
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1039
     13 5 + dup 4 > if
         5 * 4 -
@@ -9208,6 +10249,7 @@ word bench_w1039
     end
 end
 
+[*] -> [* | int]
 word bench_w1040
     1 6 + dup 0 > if
         6 * 5 -
@@ -9218,6 +10260,7 @@ word bench_w1040
     bench_w1039 +
 end
 
+[*] -> [*, int | any]
 word bench_w1041
     2 7 + dup 1 > if
         7 * 6 -
@@ -9227,6 +10270,7 @@ word bench_w1041
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1042
     3 8 + dup 2 > if
         8 * 7 -
@@ -9235,6 +10279,7 @@ word bench_w1042
     end
 end
 
+[*] -> [* | int]
 word bench_w1043
     4 2 + dup 3 > if
         2 * 8 -
@@ -9243,6 +10288,7 @@ word bench_w1043
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1044
     5 3 + dup 4 > if
         3 * 0 -
@@ -9253,6 +10299,7 @@ word bench_w1044
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1045
     6 4 + dup 0 > if
         4 * 1 -
@@ -9262,6 +10309,7 @@ word bench_w1045
     bench_w1044 +
 end
 
+[*] -> [* | int]
 word bench_w1046
     7 5 + dup 1 > if
         5 * 2 -
@@ -9270,6 +10318,7 @@ word bench_w1046
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1047
     8 6 + dup 2 > if
         6 * 3 -
@@ -9279,6 +10328,7 @@ word bench_w1047
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1048
     9 7 + dup 3 > if
         7 * 4 -
@@ -9288,6 +10338,7 @@ word bench_w1048
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1049
     10 8 + dup 4 > if
         8 * 5 -
@@ -9296,6 +10347,7 @@ word bench_w1049
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1050
     11 2 + dup 0 > if
         2 * 6 -
@@ -9306,6 +10358,7 @@ word bench_w1050
     bench_w1049 +
 end
 
+[*] -> [* | int]
 word bench_w1051
     12 3 + dup 1 > if
         3 * 7 -
@@ -9314,6 +10367,7 @@ word bench_w1051
     end
 end
 
+[*] -> [* | int]
 word bench_w1052
     13 4 + dup 2 > if
         4 * 8 -
@@ -9323,6 +10377,7 @@ word bench_w1052
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1053
     1 5 + dup 3 > if
         5 * 0 -
@@ -9332,6 +10387,7 @@ word bench_w1053
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1054
     2 6 + dup 4 > if
         6 * 1 -
@@ -9340,6 +10396,7 @@ word bench_w1054
     end
 end
 
+[*] -> [* | int]
 word bench_w1055
     3 7 + dup 0 > if
         7 * 2 -
@@ -9349,6 +10406,7 @@ word bench_w1055
     bench_w1054 +
 end
 
+[*] -> [*, int | any]
 word bench_w1056
     4 8 + dup 1 > if
         8 * 3 -
@@ -9359,6 +10417,7 @@ word bench_w1056
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1057
     5 2 + dup 2 > if
         2 * 4 -
@@ -9367,6 +10426,7 @@ word bench_w1057
     end
 end
 
+[*] -> [* | int]
 word bench_w1058
     6 3 + dup 3 > if
         3 * 5 -
@@ -9375,6 +10435,7 @@ word bench_w1058
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1059
     7 4 + dup 4 > if
         4 * 6 -
@@ -9384,6 +10445,7 @@ word bench_w1059
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1060
     8 5 + dup 0 > if
         5 * 7 -
@@ -9394,6 +10456,7 @@ word bench_w1060
     bench_w1059 +
 end
 
+[*] -> [* | int]
 word bench_w1061
     9 6 + dup 1 > if
         6 * 8 -
@@ -9402,6 +10465,7 @@ word bench_w1061
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1062
     10 7 + dup 2 > if
         7 * 0 -
@@ -9411,6 +10475,7 @@ word bench_w1062
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1063
     11 8 + dup 3 > if
         8 * 1 -
@@ -9419,6 +10484,7 @@ word bench_w1063
     end
 end
 
+[*] -> [* | int]
 word bench_w1064
     12 2 + dup 4 > if
         2 * 2 -
@@ -9428,6 +10494,7 @@ word bench_w1064
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1065
     13 3 + dup 0 > if
         3 * 3 -
@@ -9438,6 +10505,7 @@ word bench_w1065
     bench_w1064 +
 end
 
+[*] -> [* | int]
 word bench_w1066
     1 4 + dup 1 > if
         4 * 4 -
@@ -9446,6 +10514,7 @@ word bench_w1066
     end
 end
 
+[*] -> [* | int]
 word bench_w1067
     2 5 + dup 2 > if
         5 * 5 -
@@ -9454,6 +10523,7 @@ word bench_w1067
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1068
     3 6 + dup 3 > if
         6 * 6 -
@@ -9464,6 +10534,7 @@ word bench_w1068
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1069
     4 7 + dup 4 > if
         7 * 7 -
@@ -9472,6 +10543,7 @@ word bench_w1069
     end
 end
 
+[*] -> [* | int]
 word bench_w1070
     5 8 + dup 0 > if
         8 * 8 -
@@ -9481,6 +10553,7 @@ word bench_w1070
     bench_w1069 +
 end
 
+[*] -> [*, int | any]
 word bench_w1071
     6 2 + dup 1 > if
         2 * 0 -
@@ -9490,6 +10563,7 @@ word bench_w1071
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1072
     7 3 + dup 2 > if
         3 * 1 -
@@ -9499,6 +10573,7 @@ word bench_w1072
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1073
     8 4 + dup 3 > if
         4 * 2 -
@@ -9507,6 +10582,7 @@ word bench_w1073
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1074
     9 5 + dup 4 > if
         5 * 3 -
@@ -9516,6 +10592,7 @@ word bench_w1074
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1075
     10 6 + dup 0 > if
         6 * 4 -
@@ -9525,6 +10602,7 @@ word bench_w1075
     bench_w1074 +
 end
 
+[*] -> [* | int]
 word bench_w1076
     11 7 + dup 1 > if
         7 * 5 -
@@ -9534,6 +10612,7 @@ word bench_w1076
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1077
     12 8 + dup 2 > if
         8 * 6 -
@@ -9543,6 +10622,7 @@ word bench_w1077
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1078
     13 2 + dup 3 > if
         2 * 7 -
@@ -9551,6 +10631,7 @@ word bench_w1078
     end
 end
 
+[*] -> [* | int]
 word bench_w1079
     1 3 + dup 4 > if
         3 * 8 -
@@ -9559,6 +10640,7 @@ word bench_w1079
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1080
     2 4 + dup 0 > if
         4 * 0 -
@@ -9570,6 +10652,7 @@ word bench_w1080
     bench_w1079 +
 end
 
+[*] -> [* | int]
 word bench_w1081
     3 5 + dup 1 > if
         5 * 1 -
@@ -9578,6 +10661,7 @@ word bench_w1081
     end
 end
 
+[*] -> [* | int]
 word bench_w1082
     4 6 + dup 2 > if
         6 * 2 -
@@ -9586,6 +10670,7 @@ word bench_w1082
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1083
     5 7 + dup 3 > if
         7 * 3 -
@@ -9595,6 +10680,7 @@ word bench_w1083
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1084
     6 8 + dup 4 > if
         8 * 4 -
@@ -9604,6 +10690,7 @@ word bench_w1084
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1085
     7 2 + dup 0 > if
         2 * 5 -
@@ -9613,6 +10700,7 @@ word bench_w1085
     bench_w1084 +
 end
 
+[*] -> [*, int | any]
 word bench_w1086
     8 3 + dup 1 > if
         3 * 6 -
@@ -9622,6 +10710,7 @@ word bench_w1086
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1087
     9 4 + dup 2 > if
         4 * 7 -
@@ -9630,6 +10719,7 @@ word bench_w1087
     end
 end
 
+[*] -> [* | int]
 word bench_w1088
     10 5 + dup 3 > if
         5 * 8 -
@@ -9639,6 +10729,7 @@ word bench_w1088
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1089
     11 6 + dup 4 > if
         6 * 0 -
@@ -9648,6 +10739,7 @@ word bench_w1089
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1090
     12 7 + dup 0 > if
         7 * 1 -
@@ -9657,6 +10749,7 @@ word bench_w1090
     bench_w1089 +
 end
 
+[*] -> [* | int]
 word bench_w1091
     13 8 + dup 1 > if
         8 * 2 -
@@ -9665,6 +10758,7 @@ word bench_w1091
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1092
     1 2 + dup 2 > if
         2 * 3 -
@@ -9675,6 +10769,7 @@ word bench_w1092
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1093
     2 3 + dup 3 > if
         3 * 4 -
@@ -9683,6 +10778,7 @@ word bench_w1093
     end
 end
 
+[*] -> [* | int]
 word bench_w1094
     3 4 + dup 4 > if
         4 * 5 -
@@ -9691,6 +10787,7 @@ word bench_w1094
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1095
     4 5 + dup 0 > if
         5 * 6 -
@@ -9701,6 +10798,7 @@ word bench_w1095
     bench_w1094 +
 end
 
+[*] -> [* | int]
 word bench_w1096
     5 6 + dup 1 > if
         6 * 7 -
@@ -9710,6 +10808,7 @@ word bench_w1096
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1097
     6 7 + dup 2 > if
         7 * 8 -
@@ -9718,6 +10817,7 @@ word bench_w1097
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1098
     7 8 + dup 3 > if
         8 * 0 -
@@ -9727,6 +10827,7 @@ word bench_w1098
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1099
     8 2 + dup 4 > if
         2 * 1 -
@@ -9735,6 +10836,7 @@ word bench_w1099
     end
 end
 
+[*] -> [* | int]
 word bench_w1100
     9 3 + dup 0 > if
         3 * 2 -
@@ -9745,6 +10847,7 @@ word bench_w1100
     bench_w1099 +
 end
 
+[*] -> [*, int | any]
 word bench_w1101
     10 4 + dup 1 > if
         4 * 3 -
@@ -9754,6 +10857,7 @@ word bench_w1101
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1102
     11 5 + dup 2 > if
         5 * 4 -
@@ -9762,6 +10866,7 @@ word bench_w1102
     end
 end
 
+[*] -> [* | int]
 word bench_w1103
     12 6 + dup 3 > if
         6 * 5 -
@@ -9770,6 +10875,7 @@ word bench_w1103
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1104
     13 7 + dup 4 > if
         7 * 6 -
@@ -9780,6 +10886,7 @@ word bench_w1104
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1105
     1 8 + dup 0 > if
         8 * 7 -
@@ -9789,6 +10896,7 @@ word bench_w1105
     bench_w1104 +
 end
 
+[*] -> [* | int]
 word bench_w1106
     2 2 + dup 1 > if
         2 * 8 -
@@ -9797,6 +10905,7 @@ word bench_w1106
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1107
     3 3 + dup 2 > if
         3 * 0 -
@@ -9806,6 +10915,7 @@ word bench_w1107
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1108
     4 4 + dup 3 > if
         4 * 1 -
@@ -9815,6 +10925,7 @@ word bench_w1108
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1109
     5 5 + dup 4 > if
         5 * 2 -
@@ -9823,6 +10934,7 @@ word bench_w1109
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1110
     6 6 + dup 0 > if
         6 * 3 -
@@ -9833,6 +10945,7 @@ word bench_w1110
     bench_w1109 +
 end
 
+[*] -> [* | int]
 word bench_w1111
     7 7 + dup 1 > if
         7 * 4 -
@@ -9841,6 +10954,7 @@ word bench_w1111
     end
 end
 
+[*] -> [* | int]
 word bench_w1112
     8 8 + dup 2 > if
         8 * 5 -
@@ -9850,6 +10964,7 @@ word bench_w1112
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1113
     9 2 + dup 3 > if
         2 * 6 -
@@ -9859,6 +10974,7 @@ word bench_w1113
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1114
     10 3 + dup 4 > if
         3 * 7 -
@@ -9867,6 +10983,7 @@ word bench_w1114
     end
 end
 
+[*] -> [* | int]
 word bench_w1115
     11 4 + dup 0 > if
         4 * 8 -
@@ -9876,6 +10993,7 @@ word bench_w1115
     bench_w1114 +
 end
 
+[*] -> [*, int | any]
 word bench_w1116
     12 5 + dup 1 > if
         5 * 0 -
@@ -9886,6 +11004,7 @@ word bench_w1116
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1117
     13 6 + dup 2 > if
         6 * 1 -
@@ -9894,6 +11013,7 @@ word bench_w1117
     end
 end
 
+[*] -> [* | int]
 word bench_w1118
     1 7 + dup 3 > if
         7 * 2 -
@@ -9902,6 +11022,7 @@ word bench_w1118
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1119
     2 8 + dup 4 > if
         8 * 3 -
@@ -9911,6 +11032,7 @@ word bench_w1119
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1120
     3 2 + dup 0 > if
         2 * 4 -
@@ -9921,6 +11043,7 @@ word bench_w1120
     bench_w1119 +
 end
 
+[*] -> [* | int]
 word bench_w1121
     4 3 + dup 1 > if
         3 * 5 -
@@ -9929,6 +11052,7 @@ word bench_w1121
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1122
     5 4 + dup 2 > if
         4 * 6 -
@@ -9938,6 +11062,7 @@ word bench_w1122
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1123
     6 5 + dup 3 > if
         5 * 7 -
@@ -9946,6 +11071,7 @@ word bench_w1123
     end
 end
 
+[*] -> [* | int]
 word bench_w1124
     7 6 + dup 4 > if
         6 * 8 -
@@ -9955,6 +11081,7 @@ word bench_w1124
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1125
     8 7 + dup 0 > if
         7 * 0 -
@@ -9965,6 +11092,7 @@ word bench_w1125
     bench_w1124 +
 end
 
+[*] -> [* | int]
 word bench_w1126
     9 8 + dup 1 > if
         8 * 1 -
@@ -9973,6 +11101,7 @@ word bench_w1126
     end
 end
 
+[*] -> [* | int]
 word bench_w1127
     10 2 + dup 2 > if
         2 * 2 -
@@ -9981,6 +11110,7 @@ word bench_w1127
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1128
     11 3 + dup 3 > if
         3 * 3 -
@@ -9991,6 +11121,7 @@ word bench_w1128
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1129
     12 4 + dup 4 > if
         4 * 4 -
@@ -9999,6 +11130,7 @@ word bench_w1129
     end
 end
 
+[*] -> [* | int]
 word bench_w1130
     13 5 + dup 0 > if
         5 * 5 -
@@ -10008,6 +11140,7 @@ word bench_w1130
     bench_w1129 +
 end
 
+[*] -> [*, int | any]
 word bench_w1131
     1 6 + dup 1 > if
         6 * 6 -
@@ -10017,6 +11150,7 @@ word bench_w1131
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1132
     2 7 + dup 2 > if
         7 * 7 -
@@ -10026,6 +11160,7 @@ word bench_w1132
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1133
     3 8 + dup 3 > if
         8 * 8 -
@@ -10034,6 +11169,7 @@ word bench_w1133
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1134
     4 2 + dup 4 > if
         2 * 0 -
@@ -10043,6 +11179,7 @@ word bench_w1134
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1135
     5 3 + dup 0 > if
         3 * 1 -
@@ -10052,6 +11189,7 @@ word bench_w1135
     bench_w1134 +
 end
 
+[*] -> [* | int]
 word bench_w1136
     6 4 + dup 1 > if
         4 * 2 -
@@ -10061,6 +11199,7 @@ word bench_w1136
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1137
     7 5 + dup 2 > if
         5 * 3 -
@@ -10070,6 +11209,7 @@ word bench_w1137
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1138
     8 6 + dup 3 > if
         6 * 4 -
@@ -10078,6 +11218,7 @@ word bench_w1138
     end
 end
 
+[*] -> [* | int]
 word bench_w1139
     9 7 + dup 4 > if
         7 * 5 -
@@ -10086,6 +11227,7 @@ word bench_w1139
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1140
     10 8 + dup 0 > if
         8 * 6 -
@@ -10097,6 +11239,7 @@ word bench_w1140
     bench_w1139 +
 end
 
+[*] -> [* | int]
 word bench_w1141
     11 2 + dup 1 > if
         2 * 7 -
@@ -10105,6 +11248,7 @@ word bench_w1141
     end
 end
 
+[*] -> [* | int]
 word bench_w1142
     12 3 + dup 2 > if
         3 * 8 -
@@ -10113,6 +11257,7 @@ word bench_w1142
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1143
     13 4 + dup 3 > if
         4 * 0 -
@@ -10122,6 +11267,7 @@ word bench_w1143
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1144
     1 5 + dup 4 > if
         5 * 1 -
@@ -10131,6 +11277,7 @@ word bench_w1144
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1145
     2 6 + dup 0 > if
         6 * 2 -
@@ -10140,6 +11287,7 @@ word bench_w1145
     bench_w1144 +
 end
 
+[*] -> [*, int | any]
 word bench_w1146
     3 7 + dup 1 > if
         7 * 3 -
@@ -10149,6 +11297,7 @@ word bench_w1146
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1147
     4 8 + dup 2 > if
         8 * 4 -
@@ -10157,6 +11306,7 @@ word bench_w1147
     end
 end
 
+[*] -> [* | int]
 word bench_w1148
     5 2 + dup 3 > if
         2 * 5 -
@@ -10166,6 +11316,7 @@ word bench_w1148
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1149
     6 3 + dup 4 > if
         3 * 6 -
@@ -10175,6 +11326,7 @@ word bench_w1149
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1150
     7 4 + dup 0 > if
         4 * 7 -
@@ -10184,6 +11336,7 @@ word bench_w1150
     bench_w1149 +
 end
 
+[*] -> [* | int]
 word bench_w1151
     8 5 + dup 1 > if
         5 * 8 -
@@ -10192,6 +11345,7 @@ word bench_w1151
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1152
     9 6 + dup 2 > if
         6 * 0 -
@@ -10202,6 +11356,7 @@ word bench_w1152
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1153
     10 7 + dup 3 > if
         7 * 1 -
@@ -10210,6 +11365,7 @@ word bench_w1153
     end
 end
 
+[*] -> [* | int]
 word bench_w1154
     11 8 + dup 4 > if
         8 * 2 -
@@ -10218,6 +11374,7 @@ word bench_w1154
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1155
     12 2 + dup 0 > if
         2 * 3 -
@@ -10228,6 +11385,7 @@ word bench_w1155
     bench_w1154 +
 end
 
+[*] -> [* | int]
 word bench_w1156
     13 3 + dup 1 > if
         3 * 4 -
@@ -10237,6 +11395,7 @@ word bench_w1156
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1157
     1 4 + dup 2 > if
         4 * 5 -
@@ -10245,6 +11404,7 @@ word bench_w1157
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1158
     2 5 + dup 3 > if
         5 * 6 -
@@ -10254,6 +11414,7 @@ word bench_w1158
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1159
     3 6 + dup 4 > if
         6 * 7 -
@@ -10262,6 +11423,7 @@ word bench_w1159
     end
 end
 
+[*] -> [* | int]
 word bench_w1160
     4 7 + dup 0 > if
         7 * 8 -
@@ -10272,6 +11434,7 @@ word bench_w1160
     bench_w1159 +
 end
 
+[*] -> [*, int | any]
 word bench_w1161
     5 8 + dup 1 > if
         8 * 0 -
@@ -10281,6 +11444,7 @@ word bench_w1161
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1162
     6 2 + dup 2 > if
         2 * 1 -
@@ -10289,6 +11453,7 @@ word bench_w1162
     end
 end
 
+[*] -> [* | int]
 word bench_w1163
     7 3 + dup 3 > if
         3 * 2 -
@@ -10297,6 +11462,7 @@ word bench_w1163
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1164
     8 4 + dup 4 > if
         4 * 3 -
@@ -10307,6 +11473,7 @@ word bench_w1164
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1165
     9 5 + dup 0 > if
         5 * 4 -
@@ -10316,6 +11483,7 @@ word bench_w1165
     bench_w1164 +
 end
 
+[*] -> [* | int]
 word bench_w1166
     10 6 + dup 1 > if
         6 * 5 -
@@ -10324,6 +11492,7 @@ word bench_w1166
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1167
     11 7 + dup 2 > if
         7 * 6 -
@@ -10333,6 +11502,7 @@ word bench_w1167
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1168
     12 8 + dup 3 > if
         8 * 7 -
@@ -10342,6 +11512,7 @@ word bench_w1168
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1169
     13 2 + dup 4 > if
         2 * 8 -
@@ -10350,6 +11521,7 @@ word bench_w1169
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1170
     1 3 + dup 0 > if
         3 * 0 -
@@ -10360,6 +11532,7 @@ word bench_w1170
     bench_w1169 +
 end
 
+[*] -> [* | int]
 word bench_w1171
     2 4 + dup 1 > if
         4 * 1 -
@@ -10368,6 +11541,7 @@ word bench_w1171
     end
 end
 
+[*] -> [* | int]
 word bench_w1172
     3 5 + dup 2 > if
         5 * 2 -
@@ -10377,6 +11551,7 @@ word bench_w1172
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1173
     4 6 + dup 3 > if
         6 * 3 -
@@ -10386,6 +11561,7 @@ word bench_w1173
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1174
     5 7 + dup 4 > if
         7 * 4 -
@@ -10394,6 +11570,7 @@ word bench_w1174
     end
 end
 
+[*] -> [* | int]
 word bench_w1175
     6 8 + dup 0 > if
         8 * 5 -
@@ -10403,6 +11580,7 @@ word bench_w1175
     bench_w1174 +
 end
 
+[*] -> [*, int | any]
 word bench_w1176
     7 2 + dup 1 > if
         2 * 6 -
@@ -10413,6 +11591,7 @@ word bench_w1176
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1177
     8 3 + dup 2 > if
         3 * 7 -
@@ -10421,6 +11600,7 @@ word bench_w1177
     end
 end
 
+[*] -> [* | int]
 word bench_w1178
     9 4 + dup 3 > if
         4 * 8 -
@@ -10429,6 +11609,7 @@ word bench_w1178
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1179
     10 5 + dup 4 > if
         5 * 0 -
@@ -10438,6 +11619,7 @@ word bench_w1179
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1180
     11 6 + dup 0 > if
         6 * 1 -
@@ -10448,6 +11630,7 @@ word bench_w1180
     bench_w1179 +
 end
 
+[*] -> [* | int]
 word bench_w1181
     12 7 + dup 1 > if
         7 * 2 -
@@ -10456,6 +11639,7 @@ word bench_w1181
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1182
     13 8 + dup 2 > if
         8 * 3 -
@@ -10465,6 +11649,7 @@ word bench_w1182
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1183
     1 2 + dup 3 > if
         2 * 4 -
@@ -10473,6 +11658,7 @@ word bench_w1183
     end
 end
 
+[*] -> [* | int]
 word bench_w1184
     2 3 + dup 4 > if
         3 * 5 -
@@ -10482,6 +11668,7 @@ word bench_w1184
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1185
     3 4 + dup 0 > if
         4 * 6 -
@@ -10492,6 +11679,7 @@ word bench_w1185
     bench_w1184 +
 end
 
+[*] -> [* | int]
 word bench_w1186
     4 5 + dup 1 > if
         5 * 7 -
@@ -10500,6 +11688,7 @@ word bench_w1186
     end
 end
 
+[*] -> [* | int]
 word bench_w1187
     5 6 + dup 2 > if
         6 * 8 -
@@ -10508,6 +11697,7 @@ word bench_w1187
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1188
     6 7 + dup 3 > if
         7 * 0 -
@@ -10518,6 +11708,7 @@ word bench_w1188
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1189
     7 8 + dup 4 > if
         8 * 1 -
@@ -10526,6 +11717,7 @@ word bench_w1189
     end
 end
 
+[*] -> [* | int]
 word bench_w1190
     8 2 + dup 0 > if
         2 * 2 -
@@ -10535,6 +11727,7 @@ word bench_w1190
     bench_w1189 +
 end
 
+[*] -> [*, int | any]
 word bench_w1191
     9 3 + dup 1 > if
         3 * 3 -
@@ -10544,6 +11737,7 @@ word bench_w1191
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1192
     10 4 + dup 2 > if
         4 * 4 -
@@ -10553,6 +11747,7 @@ word bench_w1192
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1193
     11 5 + dup 3 > if
         5 * 5 -
@@ -10561,6 +11756,7 @@ word bench_w1193
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1194
     12 6 + dup 4 > if
         6 * 6 -
@@ -10570,6 +11766,7 @@ word bench_w1194
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1195
     13 7 + dup 0 > if
         7 * 7 -
@@ -10579,6 +11776,7 @@ word bench_w1195
     bench_w1194 +
 end
 
+[*] -> [* | int]
 word bench_w1196
     1 8 + dup 1 > if
         8 * 8 -
@@ -10588,6 +11786,7 @@ word bench_w1196
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1197
     2 2 + dup 2 > if
         2 * 0 -
@@ -10597,6 +11796,7 @@ word bench_w1197
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1198
     3 3 + dup 3 > if
         3 * 1 -
@@ -10605,6 +11805,7 @@ word bench_w1198
     end
 end
 
+[*] -> [* | int]
 word bench_w1199
     4 4 + dup 4 > if
         4 * 2 -
@@ -10613,6 +11814,7 @@ word bench_w1199
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1200
     5 5 + dup 0 > if
         5 * 3 -
@@ -10624,6 +11826,7 @@ word bench_w1200
     bench_w1199 +
 end
 
+[*] -> [* | int]
 word bench_w1201
     6 6 + dup 1 > if
         6 * 4 -
@@ -10632,6 +11835,7 @@ word bench_w1201
     end
 end
 
+[*] -> [* | int]
 word bench_w1202
     7 7 + dup 2 > if
         7 * 5 -
@@ -10640,6 +11844,7 @@ word bench_w1202
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1203
     8 8 + dup 3 > if
         8 * 6 -
@@ -10649,6 +11854,7 @@ word bench_w1203
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1204
     9 2 + dup 4 > if
         2 * 7 -
@@ -10658,6 +11864,7 @@ word bench_w1204
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1205
     10 3 + dup 0 > if
         3 * 8 -
@@ -10667,6 +11874,7 @@ word bench_w1205
     bench_w1204 +
 end
 
+[*] -> [*, int | any]
 word bench_w1206
     11 4 + dup 1 > if
         4 * 0 -
@@ -10676,6 +11884,7 @@ word bench_w1206
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1207
     12 5 + dup 2 > if
         5 * 1 -
@@ -10684,6 +11893,7 @@ word bench_w1207
     end
 end
 
+[*] -> [* | int]
 word bench_w1208
     13 6 + dup 3 > if
         6 * 2 -
@@ -10693,6 +11903,7 @@ word bench_w1208
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1209
     1 7 + dup 4 > if
         7 * 3 -
@@ -10702,6 +11913,7 @@ word bench_w1209
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1210
     2 8 + dup 0 > if
         8 * 4 -
@@ -10711,6 +11923,7 @@ word bench_w1210
     bench_w1209 +
 end
 
+[*] -> [* | int]
 word bench_w1211
     3 2 + dup 1 > if
         2 * 5 -
@@ -10719,6 +11932,7 @@ word bench_w1211
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1212
     4 3 + dup 2 > if
         3 * 6 -
@@ -10729,6 +11943,7 @@ word bench_w1212
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1213
     5 4 + dup 3 > if
         4 * 7 -
@@ -10737,6 +11952,7 @@ word bench_w1213
     end
 end
 
+[*] -> [* | int]
 word bench_w1214
     6 5 + dup 4 > if
         5 * 8 -
@@ -10745,6 +11961,7 @@ word bench_w1214
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1215
     7 6 + dup 0 > if
         6 * 0 -
@@ -10755,6 +11972,7 @@ word bench_w1215
     bench_w1214 +
 end
 
+[*] -> [* | int]
 word bench_w1216
     8 7 + dup 1 > if
         7 * 1 -
@@ -10764,6 +11982,7 @@ word bench_w1216
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1217
     9 8 + dup 2 > if
         8 * 2 -
@@ -10772,6 +11991,7 @@ word bench_w1217
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1218
     10 2 + dup 3 > if
         2 * 3 -
@@ -10781,6 +12001,7 @@ word bench_w1218
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1219
     11 3 + dup 4 > if
         3 * 4 -
@@ -10789,6 +12010,7 @@ word bench_w1219
     end
 end
 
+[*] -> [* | int]
 word bench_w1220
     12 4 + dup 0 > if
         4 * 5 -
@@ -10799,6 +12021,7 @@ word bench_w1220
     bench_w1219 +
 end
 
+[*] -> [*, int | any]
 word bench_w1221
     13 5 + dup 1 > if
         5 * 6 -
@@ -10808,6 +12031,7 @@ word bench_w1221
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1222
     1 6 + dup 2 > if
         6 * 7 -
@@ -10816,6 +12040,7 @@ word bench_w1222
     end
 end
 
+[*] -> [* | int]
 word bench_w1223
     2 7 + dup 3 > if
         7 * 8 -
@@ -10824,6 +12049,7 @@ word bench_w1223
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1224
     3 8 + dup 4 > if
         8 * 0 -
@@ -10834,6 +12060,7 @@ word bench_w1224
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1225
     4 2 + dup 0 > if
         2 * 1 -
@@ -10843,6 +12070,7 @@ word bench_w1225
     bench_w1224 +
 end
 
+[*] -> [* | int]
 word bench_w1226
     5 3 + dup 1 > if
         3 * 2 -
@@ -10851,6 +12079,7 @@ word bench_w1226
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1227
     6 4 + dup 2 > if
         4 * 3 -
@@ -10860,6 +12089,7 @@ word bench_w1227
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1228
     7 5 + dup 3 > if
         5 * 4 -
@@ -10869,6 +12099,7 @@ word bench_w1228
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1229
     8 6 + dup 4 > if
         6 * 5 -
@@ -10877,6 +12108,7 @@ word bench_w1229
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1230
     9 7 + dup 0 > if
         7 * 6 -
@@ -10887,6 +12119,7 @@ word bench_w1230
     bench_w1229 +
 end
 
+[*] -> [* | int]
 word bench_w1231
     10 8 + dup 1 > if
         8 * 7 -
@@ -10895,6 +12128,7 @@ word bench_w1231
     end
 end
 
+[*] -> [* | int]
 word bench_w1232
     11 2 + dup 2 > if
         2 * 8 -
@@ -10904,6 +12138,7 @@ word bench_w1232
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1233
     12 3 + dup 3 > if
         3 * 0 -
@@ -10913,6 +12148,7 @@ word bench_w1233
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1234
     13 4 + dup 4 > if
         4 * 1 -
@@ -10921,6 +12157,7 @@ word bench_w1234
     end
 end
 
+[*] -> [* | int]
 word bench_w1235
     1 5 + dup 0 > if
         5 * 2 -
@@ -10930,6 +12167,7 @@ word bench_w1235
     bench_w1234 +
 end
 
+[*] -> [*, int | any]
 word bench_w1236
     2 6 + dup 1 > if
         6 * 3 -
@@ -10940,6 +12178,7 @@ word bench_w1236
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1237
     3 7 + dup 2 > if
         7 * 4 -
@@ -10948,6 +12187,7 @@ word bench_w1237
     end
 end
 
+[*] -> [* | int]
 word bench_w1238
     4 8 + dup 3 > if
         8 * 5 -
@@ -10956,6 +12196,7 @@ word bench_w1238
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1239
     5 2 + dup 4 > if
         2 * 6 -
@@ -10965,6 +12206,7 @@ word bench_w1239
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1240
     6 3 + dup 0 > if
         3 * 7 -
@@ -10975,6 +12217,7 @@ word bench_w1240
     bench_w1239 +
 end
 
+[*] -> [* | int]
 word bench_w1241
     7 4 + dup 1 > if
         4 * 8 -
@@ -10983,6 +12226,7 @@ word bench_w1241
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1242
     8 5 + dup 2 > if
         5 * 0 -
@@ -10992,6 +12236,7 @@ word bench_w1242
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1243
     9 6 + dup 3 > if
         6 * 1 -
@@ -11000,6 +12245,7 @@ word bench_w1243
     end
 end
 
+[*] -> [* | int]
 word bench_w1244
     10 7 + dup 4 > if
         7 * 2 -
@@ -11009,6 +12255,7 @@ word bench_w1244
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1245
     11 8 + dup 0 > if
         8 * 3 -
@@ -11019,6 +12266,7 @@ word bench_w1245
     bench_w1244 +
 end
 
+[*] -> [* | int]
 word bench_w1246
     12 2 + dup 1 > if
         2 * 4 -
@@ -11027,6 +12275,7 @@ word bench_w1246
     end
 end
 
+[*] -> [* | int]
 word bench_w1247
     13 3 + dup 2 > if
         3 * 5 -
@@ -11035,6 +12284,7 @@ word bench_w1247
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1248
     1 4 + dup 3 > if
         4 * 6 -
@@ -11045,6 +12295,7 @@ word bench_w1248
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1249
     2 5 + dup 4 > if
         5 * 7 -
@@ -11053,6 +12304,7 @@ word bench_w1249
     end
 end
 
+[*] -> [* | int]
 word bench_w1250
     3 6 + dup 0 > if
         6 * 8 -
@@ -11062,6 +12314,7 @@ word bench_w1250
     bench_w1249 +
 end
 
+[*] -> [*, int | any]
 word bench_w1251
     4 7 + dup 1 > if
         7 * 0 -
@@ -11071,6 +12324,7 @@ word bench_w1251
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1252
     5 8 + dup 2 > if
         8 * 1 -
@@ -11080,6 +12334,7 @@ word bench_w1252
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1253
     6 2 + dup 3 > if
         2 * 2 -
@@ -11088,6 +12343,7 @@ word bench_w1253
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1254
     7 3 + dup 4 > if
         3 * 3 -
@@ -11097,6 +12353,7 @@ word bench_w1254
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1255
     8 4 + dup 0 > if
         4 * 4 -
@@ -11106,6 +12363,7 @@ word bench_w1255
     bench_w1254 +
 end
 
+[*] -> [* | int]
 word bench_w1256
     9 5 + dup 1 > if
         5 * 5 -
@@ -11115,6 +12373,7 @@ word bench_w1256
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1257
     10 6 + dup 2 > if
         6 * 6 -
@@ -11124,6 +12383,7 @@ word bench_w1257
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1258
     11 7 + dup 3 > if
         7 * 7 -
@@ -11132,6 +12392,7 @@ word bench_w1258
     end
 end
 
+[*] -> [* | int]
 word bench_w1259
     12 8 + dup 4 > if
         8 * 8 -
@@ -11140,6 +12401,7 @@ word bench_w1259
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1260
     13 2 + dup 0 > if
         2 * 0 -
@@ -11151,6 +12413,7 @@ word bench_w1260
     bench_w1259 +
 end
 
+[*] -> [* | int]
 word bench_w1261
     1 3 + dup 1 > if
         3 * 1 -
@@ -11159,6 +12422,7 @@ word bench_w1261
     end
 end
 
+[*] -> [* | int]
 word bench_w1262
     2 4 + dup 2 > if
         4 * 2 -
@@ -11167,6 +12431,7 @@ word bench_w1262
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1263
     3 5 + dup 3 > if
         5 * 3 -
@@ -11176,6 +12441,7 @@ word bench_w1263
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1264
     4 6 + dup 4 > if
         6 * 4 -
@@ -11185,6 +12451,7 @@ word bench_w1264
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1265
     5 7 + dup 0 > if
         7 * 5 -
@@ -11194,6 +12461,7 @@ word bench_w1265
     bench_w1264 +
 end
 
+[*] -> [*, int | any]
 word bench_w1266
     6 8 + dup 1 > if
         8 * 6 -
@@ -11203,6 +12471,7 @@ word bench_w1266
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1267
     7 2 + dup 2 > if
         2 * 7 -
@@ -11211,6 +12480,7 @@ word bench_w1267
     end
 end
 
+[*] -> [* | int]
 word bench_w1268
     8 3 + dup 3 > if
         3 * 8 -
@@ -11220,6 +12490,7 @@ word bench_w1268
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1269
     9 4 + dup 4 > if
         4 * 0 -
@@ -11229,6 +12500,7 @@ word bench_w1269
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1270
     10 5 + dup 0 > if
         5 * 1 -
@@ -11238,6 +12510,7 @@ word bench_w1270
     bench_w1269 +
 end
 
+[*] -> [* | int]
 word bench_w1271
     11 6 + dup 1 > if
         6 * 2 -
@@ -11246,6 +12519,7 @@ word bench_w1271
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1272
     12 7 + dup 2 > if
         7 * 3 -
@@ -11256,6 +12530,7 @@ word bench_w1272
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1273
     13 8 + dup 3 > if
         8 * 4 -
@@ -11264,6 +12539,7 @@ word bench_w1273
     end
 end
 
+[*] -> [* | int]
 word bench_w1274
     1 2 + dup 4 > if
         2 * 5 -
@@ -11272,6 +12548,7 @@ word bench_w1274
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1275
     2 3 + dup 0 > if
         3 * 6 -
@@ -11282,6 +12559,7 @@ word bench_w1275
     bench_w1274 +
 end
 
+[*] -> [* | int]
 word bench_w1276
     3 4 + dup 1 > if
         4 * 7 -
@@ -11291,6 +12569,7 @@ word bench_w1276
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1277
     4 5 + dup 2 > if
         5 * 8 -
@@ -11299,6 +12578,7 @@ word bench_w1277
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1278
     5 6 + dup 3 > if
         6 * 0 -
@@ -11308,6 +12588,7 @@ word bench_w1278
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1279
     6 7 + dup 4 > if
         7 * 1 -
@@ -11316,6 +12597,7 @@ word bench_w1279
     end
 end
 
+[*] -> [* | int]
 word bench_w1280
     7 8 + dup 0 > if
         8 * 2 -
@@ -11326,6 +12608,7 @@ word bench_w1280
     bench_w1279 +
 end
 
+[*] -> [*, int | any]
 word bench_w1281
     8 2 + dup 1 > if
         2 * 3 -
@@ -11335,6 +12618,7 @@ word bench_w1281
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1282
     9 3 + dup 2 > if
         3 * 4 -
@@ -11343,6 +12627,7 @@ word bench_w1282
     end
 end
 
+[*] -> [* | int]
 word bench_w1283
     10 4 + dup 3 > if
         4 * 5 -
@@ -11351,6 +12636,7 @@ word bench_w1283
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1284
     11 5 + dup 4 > if
         5 * 6 -
@@ -11361,6 +12647,7 @@ word bench_w1284
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1285
     12 6 + dup 0 > if
         6 * 7 -
@@ -11370,6 +12657,7 @@ word bench_w1285
     bench_w1284 +
 end
 
+[*] -> [* | int]
 word bench_w1286
     13 7 + dup 1 > if
         7 * 8 -
@@ -11378,6 +12666,7 @@ word bench_w1286
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1287
     1 8 + dup 2 > if
         8 * 0 -
@@ -11387,6 +12676,7 @@ word bench_w1287
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1288
     2 2 + dup 3 > if
         2 * 1 -
@@ -11396,6 +12686,7 @@ word bench_w1288
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1289
     3 3 + dup 4 > if
         3 * 2 -
@@ -11404,6 +12695,7 @@ word bench_w1289
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1290
     4 4 + dup 0 > if
         4 * 3 -
@@ -11414,6 +12706,7 @@ word bench_w1290
     bench_w1289 +
 end
 
+[*] -> [* | int]
 word bench_w1291
     5 5 + dup 1 > if
         5 * 4 -
@@ -11422,6 +12715,7 @@ word bench_w1291
     end
 end
 
+[*] -> [* | int]
 word bench_w1292
     6 6 + dup 2 > if
         6 * 5 -
@@ -11431,6 +12725,7 @@ word bench_w1292
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1293
     7 7 + dup 3 > if
         7 * 6 -
@@ -11440,6 +12735,7 @@ word bench_w1293
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1294
     8 8 + dup 4 > if
         8 * 7 -
@@ -11448,6 +12744,7 @@ word bench_w1294
     end
 end
 
+[*] -> [* | int]
 word bench_w1295
     9 2 + dup 0 > if
         2 * 8 -
@@ -11457,6 +12754,7 @@ word bench_w1295
     bench_w1294 +
 end
 
+[*] -> [*, int | any]
 word bench_w1296
     10 3 + dup 1 > if
         3 * 0 -
@@ -11467,6 +12765,7 @@ word bench_w1296
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1297
     11 4 + dup 2 > if
         4 * 1 -
@@ -11475,6 +12774,7 @@ word bench_w1297
     end
 end
 
+[*] -> [* | int]
 word bench_w1298
     12 5 + dup 3 > if
         5 * 2 -
@@ -11483,6 +12783,7 @@ word bench_w1298
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1299
     13 6 + dup 4 > if
         6 * 3 -
@@ -11492,6 +12793,7 @@ word bench_w1299
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1300
     1 7 + dup 0 > if
         7 * 4 -
@@ -11502,6 +12804,7 @@ word bench_w1300
     bench_w1299 +
 end
 
+[*] -> [* | int]
 word bench_w1301
     2 8 + dup 1 > if
         8 * 5 -
@@ -11510,6 +12813,7 @@ word bench_w1301
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1302
     3 2 + dup 2 > if
         2 * 6 -
@@ -11519,6 +12823,7 @@ word bench_w1302
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1303
     4 3 + dup 3 > if
         3 * 7 -
@@ -11527,6 +12832,7 @@ word bench_w1303
     end
 end
 
+[*] -> [* | int]
 word bench_w1304
     5 4 + dup 4 > if
         4 * 8 -
@@ -11536,6 +12842,7 @@ word bench_w1304
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1305
     6 5 + dup 0 > if
         5 * 0 -
@@ -11546,6 +12853,7 @@ word bench_w1305
     bench_w1304 +
 end
 
+[*] -> [* | int]
 word bench_w1306
     7 6 + dup 1 > if
         6 * 1 -
@@ -11554,6 +12862,7 @@ word bench_w1306
     end
 end
 
+[*] -> [* | int]
 word bench_w1307
     8 7 + dup 2 > if
         7 * 2 -
@@ -11562,6 +12871,7 @@ word bench_w1307
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1308
     9 8 + dup 3 > if
         8 * 3 -
@@ -11572,6 +12882,7 @@ word bench_w1308
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1309
     10 2 + dup 4 > if
         2 * 4 -
@@ -11580,6 +12891,7 @@ word bench_w1309
     end
 end
 
+[*] -> [* | int]
 word bench_w1310
     11 3 + dup 0 > if
         3 * 5 -
@@ -11589,6 +12901,7 @@ word bench_w1310
     bench_w1309 +
 end
 
+[*] -> [*, int | any]
 word bench_w1311
     12 4 + dup 1 > if
         4 * 6 -
@@ -11598,6 +12911,7 @@ word bench_w1311
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1312
     13 5 + dup 2 > if
         5 * 7 -
@@ -11607,6 +12921,7 @@ word bench_w1312
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1313
     1 6 + dup 3 > if
         6 * 8 -
@@ -11615,6 +12930,7 @@ word bench_w1313
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1314
     2 7 + dup 4 > if
         7 * 0 -
@@ -11624,6 +12940,7 @@ word bench_w1314
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1315
     3 8 + dup 0 > if
         8 * 1 -
@@ -11633,6 +12950,7 @@ word bench_w1315
     bench_w1314 +
 end
 
+[*] -> [* | int]
 word bench_w1316
     4 2 + dup 1 > if
         2 * 2 -
@@ -11642,6 +12960,7 @@ word bench_w1316
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1317
     5 3 + dup 2 > if
         3 * 3 -
@@ -11651,6 +12970,7 @@ word bench_w1317
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1318
     6 4 + dup 3 > if
         4 * 4 -
@@ -11659,6 +12979,7 @@ word bench_w1318
     end
 end
 
+[*] -> [* | int]
 word bench_w1319
     7 5 + dup 4 > if
         5 * 5 -
@@ -11667,6 +12988,7 @@ word bench_w1319
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1320
     8 6 + dup 0 > if
         6 * 6 -
@@ -11678,6 +13000,7 @@ word bench_w1320
     bench_w1319 +
 end
 
+[*] -> [* | int]
 word bench_w1321
     9 7 + dup 1 > if
         7 * 7 -
@@ -11686,6 +13009,7 @@ word bench_w1321
     end
 end
 
+[*] -> [* | int]
 word bench_w1322
     10 8 + dup 2 > if
         8 * 8 -
@@ -11694,6 +13018,7 @@ word bench_w1322
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1323
     11 2 + dup 3 > if
         2 * 0 -
@@ -11703,6 +13028,7 @@ word bench_w1323
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1324
     12 3 + dup 4 > if
         3 * 1 -
@@ -11712,6 +13038,7 @@ word bench_w1324
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1325
     13 4 + dup 0 > if
         4 * 2 -
@@ -11721,6 +13048,7 @@ word bench_w1325
     bench_w1324 +
 end
 
+[*] -> [*, int | any]
 word bench_w1326
     1 5 + dup 1 > if
         5 * 3 -
@@ -11730,6 +13058,7 @@ word bench_w1326
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1327
     2 6 + dup 2 > if
         6 * 4 -
@@ -11738,6 +13067,7 @@ word bench_w1327
     end
 end
 
+[*] -> [* | int]
 word bench_w1328
     3 7 + dup 3 > if
         7 * 5 -
@@ -11747,6 +13077,7 @@ word bench_w1328
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1329
     4 8 + dup 4 > if
         8 * 6 -
@@ -11756,6 +13087,7 @@ word bench_w1329
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1330
     5 2 + dup 0 > if
         2 * 7 -
@@ -11765,6 +13097,7 @@ word bench_w1330
     bench_w1329 +
 end
 
+[*] -> [* | int]
 word bench_w1331
     6 3 + dup 1 > if
         3 * 8 -
@@ -11773,6 +13106,7 @@ word bench_w1331
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1332
     7 4 + dup 2 > if
         4 * 0 -
@@ -11783,6 +13117,7 @@ word bench_w1332
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1333
     8 5 + dup 3 > if
         5 * 1 -
@@ -11791,6 +13126,7 @@ word bench_w1333
     end
 end
 
+[*] -> [* | int]
 word bench_w1334
     9 6 + dup 4 > if
         6 * 2 -
@@ -11799,6 +13135,7 @@ word bench_w1334
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1335
     10 7 + dup 0 > if
         7 * 3 -
@@ -11809,6 +13146,7 @@ word bench_w1335
     bench_w1334 +
 end
 
+[*] -> [* | int]
 word bench_w1336
     11 8 + dup 1 > if
         8 * 4 -
@@ -11818,6 +13156,7 @@ word bench_w1336
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1337
     12 2 + dup 2 > if
         2 * 5 -
@@ -11826,6 +13165,7 @@ word bench_w1337
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1338
     13 3 + dup 3 > if
         3 * 6 -
@@ -11835,6 +13175,7 @@ word bench_w1338
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1339
     1 4 + dup 4 > if
         4 * 7 -
@@ -11843,6 +13184,7 @@ word bench_w1339
     end
 end
 
+[*] -> [* | int]
 word bench_w1340
     2 5 + dup 0 > if
         5 * 8 -
@@ -11853,6 +13195,7 @@ word bench_w1340
     bench_w1339 +
 end
 
+[*] -> [*, int | any]
 word bench_w1341
     3 6 + dup 1 > if
         6 * 0 -
@@ -11862,6 +13205,7 @@ word bench_w1341
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1342
     4 7 + dup 2 > if
         7 * 1 -
@@ -11870,6 +13214,7 @@ word bench_w1342
     end
 end
 
+[*] -> [* | int]
 word bench_w1343
     5 8 + dup 3 > if
         8 * 2 -
@@ -11878,6 +13223,7 @@ word bench_w1343
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1344
     6 2 + dup 4 > if
         2 * 3 -
@@ -11888,6 +13234,7 @@ word bench_w1344
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1345
     7 3 + dup 0 > if
         3 * 4 -
@@ -11897,6 +13244,7 @@ word bench_w1345
     bench_w1344 +
 end
 
+[*] -> [* | int]
 word bench_w1346
     8 4 + dup 1 > if
         4 * 5 -
@@ -11905,6 +13253,7 @@ word bench_w1346
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1347
     9 5 + dup 2 > if
         5 * 6 -
@@ -11914,6 +13263,7 @@ word bench_w1347
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1348
     10 6 + dup 3 > if
         6 * 7 -
@@ -11923,6 +13273,7 @@ word bench_w1348
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1349
     11 7 + dup 4 > if
         7 * 8 -
@@ -11931,6 +13282,7 @@ word bench_w1349
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1350
     12 8 + dup 0 > if
         8 * 0 -
@@ -11941,6 +13293,7 @@ word bench_w1350
     bench_w1349 +
 end
 
+[*] -> [* | int]
 word bench_w1351
     13 2 + dup 1 > if
         2 * 1 -
@@ -11949,6 +13302,7 @@ word bench_w1351
     end
 end
 
+[*] -> [* | int]
 word bench_w1352
     1 3 + dup 2 > if
         3 * 2 -
@@ -11958,6 +13312,7 @@ word bench_w1352
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1353
     2 4 + dup 3 > if
         4 * 3 -
@@ -11967,6 +13322,7 @@ word bench_w1353
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1354
     3 5 + dup 4 > if
         5 * 4 -
@@ -11975,6 +13331,7 @@ word bench_w1354
     end
 end
 
+[*] -> [* | int]
 word bench_w1355
     4 6 + dup 0 > if
         6 * 5 -
@@ -11984,6 +13341,7 @@ word bench_w1355
     bench_w1354 +
 end
 
+[*] -> [*, int | any]
 word bench_w1356
     5 7 + dup 1 > if
         7 * 6 -
@@ -11994,6 +13352,7 @@ word bench_w1356
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1357
     6 8 + dup 2 > if
         8 * 7 -
@@ -12002,6 +13361,7 @@ word bench_w1357
     end
 end
 
+[*] -> [* | int]
 word bench_w1358
     7 2 + dup 3 > if
         2 * 8 -
@@ -12010,6 +13370,7 @@ word bench_w1358
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1359
     8 3 + dup 4 > if
         3 * 0 -
@@ -12019,6 +13380,7 @@ word bench_w1359
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1360
     9 4 + dup 0 > if
         4 * 1 -
@@ -12029,6 +13391,7 @@ word bench_w1360
     bench_w1359 +
 end
 
+[*] -> [* | int]
 word bench_w1361
     10 5 + dup 1 > if
         5 * 2 -
@@ -12037,6 +13400,7 @@ word bench_w1361
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1362
     11 6 + dup 2 > if
         6 * 3 -
@@ -12046,6 +13410,7 @@ word bench_w1362
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1363
     12 7 + dup 3 > if
         7 * 4 -
@@ -12054,6 +13419,7 @@ word bench_w1363
     end
 end
 
+[*] -> [* | int]
 word bench_w1364
     13 8 + dup 4 > if
         8 * 5 -
@@ -12063,6 +13429,7 @@ word bench_w1364
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1365
     1 2 + dup 0 > if
         2 * 6 -
@@ -12073,6 +13440,7 @@ word bench_w1365
     bench_w1364 +
 end
 
+[*] -> [* | int]
 word bench_w1366
     2 3 + dup 1 > if
         3 * 7 -
@@ -12081,6 +13449,7 @@ word bench_w1366
     end
 end
 
+[*] -> [* | int]
 word bench_w1367
     3 4 + dup 2 > if
         4 * 8 -
@@ -12089,6 +13458,7 @@ word bench_w1367
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1368
     4 5 + dup 3 > if
         5 * 0 -
@@ -12099,6 +13469,7 @@ word bench_w1368
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1369
     5 6 + dup 4 > if
         6 * 1 -
@@ -12107,6 +13478,7 @@ word bench_w1369
     end
 end
 
+[*] -> [* | int]
 word bench_w1370
     6 7 + dup 0 > if
         7 * 2 -
@@ -12116,6 +13488,7 @@ word bench_w1370
     bench_w1369 +
 end
 
+[*] -> [*, int | any]
 word bench_w1371
     7 8 + dup 1 > if
         8 * 3 -
@@ -12125,6 +13498,7 @@ word bench_w1371
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1372
     8 2 + dup 2 > if
         2 * 4 -
@@ -12134,6 +13508,7 @@ word bench_w1372
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1373
     9 3 + dup 3 > if
         3 * 5 -
@@ -12142,6 +13517,7 @@ word bench_w1373
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1374
     10 4 + dup 4 > if
         4 * 6 -
@@ -12151,6 +13527,7 @@ word bench_w1374
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1375
     11 5 + dup 0 > if
         5 * 7 -
@@ -12160,6 +13537,7 @@ word bench_w1375
     bench_w1374 +
 end
 
+[*] -> [* | int]
 word bench_w1376
     12 6 + dup 1 > if
         6 * 8 -
@@ -12169,6 +13547,7 @@ word bench_w1376
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1377
     13 7 + dup 2 > if
         7 * 0 -
@@ -12178,6 +13557,7 @@ word bench_w1377
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1378
     1 8 + dup 3 > if
         8 * 1 -
@@ -12186,6 +13566,7 @@ word bench_w1378
     end
 end
 
+[*] -> [* | int]
 word bench_w1379
     2 2 + dup 4 > if
         2 * 2 -
@@ -12194,6 +13575,7 @@ word bench_w1379
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1380
     3 3 + dup 0 > if
         3 * 3 -
@@ -12205,6 +13587,7 @@ word bench_w1380
     bench_w1379 +
 end
 
+[*] -> [* | int]
 word bench_w1381
     4 4 + dup 1 > if
         4 * 4 -
@@ -12213,6 +13596,7 @@ word bench_w1381
     end
 end
 
+[*] -> [* | int]
 word bench_w1382
     5 5 + dup 2 > if
         5 * 5 -
@@ -12221,6 +13605,7 @@ word bench_w1382
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1383
     6 6 + dup 3 > if
         6 * 6 -
@@ -12230,6 +13615,7 @@ word bench_w1383
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1384
     7 7 + dup 4 > if
         7 * 7 -
@@ -12239,6 +13625,7 @@ word bench_w1384
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1385
     8 8 + dup 0 > if
         8 * 8 -
@@ -12248,6 +13635,7 @@ word bench_w1385
     bench_w1384 +
 end
 
+[*] -> [*, int | any]
 word bench_w1386
     9 2 + dup 1 > if
         2 * 0 -
@@ -12257,6 +13645,7 @@ word bench_w1386
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1387
     10 3 + dup 2 > if
         3 * 1 -
@@ -12265,6 +13654,7 @@ word bench_w1387
     end
 end
 
+[*] -> [* | int]
 word bench_w1388
     11 4 + dup 3 > if
         4 * 2 -
@@ -12274,6 +13664,7 @@ word bench_w1388
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1389
     12 5 + dup 4 > if
         5 * 3 -
@@ -12283,6 +13674,7 @@ word bench_w1389
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1390
     13 6 + dup 0 > if
         6 * 4 -
@@ -12292,6 +13684,7 @@ word bench_w1390
     bench_w1389 +
 end
 
+[*] -> [* | int]
 word bench_w1391
     1 7 + dup 1 > if
         7 * 5 -
@@ -12300,6 +13693,7 @@ word bench_w1391
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1392
     2 8 + dup 2 > if
         8 * 6 -
@@ -12310,6 +13704,7 @@ word bench_w1392
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1393
     3 2 + dup 3 > if
         2 * 7 -
@@ -12318,6 +13713,7 @@ word bench_w1393
     end
 end
 
+[*] -> [* | int]
 word bench_w1394
     4 3 + dup 4 > if
         3 * 8 -
@@ -12326,6 +13722,7 @@ word bench_w1394
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1395
     5 4 + dup 0 > if
         4 * 0 -
@@ -12336,6 +13733,7 @@ word bench_w1395
     bench_w1394 +
 end
 
+[*] -> [* | int]
 word bench_w1396
     6 5 + dup 1 > if
         5 * 1 -
@@ -12345,6 +13743,7 @@ word bench_w1396
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1397
     7 6 + dup 2 > if
         6 * 2 -
@@ -12353,6 +13752,7 @@ word bench_w1397
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1398
     8 7 + dup 3 > if
         7 * 3 -
@@ -12362,6 +13762,7 @@ word bench_w1398
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1399
     9 8 + dup 4 > if
         8 * 4 -
@@ -12370,6 +13771,7 @@ word bench_w1399
     end
 end
 
+[*] -> [* | int]
 word bench_w1400
     10 2 + dup 0 > if
         2 * 5 -
@@ -12380,6 +13782,7 @@ word bench_w1400
     bench_w1399 +
 end
 
+[*] -> [*, int | any]
 word bench_w1401
     11 3 + dup 1 > if
         3 * 6 -
@@ -12389,6 +13792,7 @@ word bench_w1401
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1402
     12 4 + dup 2 > if
         4 * 7 -
@@ -12397,6 +13801,7 @@ word bench_w1402
     end
 end
 
+[*] -> [* | int]
 word bench_w1403
     13 5 + dup 3 > if
         5 * 8 -
@@ -12405,6 +13810,7 @@ word bench_w1403
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1404
     1 6 + dup 4 > if
         6 * 0 -
@@ -12415,6 +13821,7 @@ word bench_w1404
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1405
     2 7 + dup 0 > if
         7 * 1 -
@@ -12424,6 +13831,7 @@ word bench_w1405
     bench_w1404 +
 end
 
+[*] -> [* | int]
 word bench_w1406
     3 8 + dup 1 > if
         8 * 2 -
@@ -12432,6 +13840,7 @@ word bench_w1406
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1407
     4 2 + dup 2 > if
         2 * 3 -
@@ -12441,6 +13850,7 @@ word bench_w1407
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1408
     5 3 + dup 3 > if
         3 * 4 -
@@ -12450,6 +13860,7 @@ word bench_w1408
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1409
     6 4 + dup 4 > if
         4 * 5 -
@@ -12458,6 +13869,7 @@ word bench_w1409
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1410
     7 5 + dup 0 > if
         5 * 6 -
@@ -12468,6 +13880,7 @@ word bench_w1410
     bench_w1409 +
 end
 
+[*] -> [* | int]
 word bench_w1411
     8 6 + dup 1 > if
         6 * 7 -
@@ -12476,6 +13889,7 @@ word bench_w1411
     end
 end
 
+[*] -> [* | int]
 word bench_w1412
     9 7 + dup 2 > if
         7 * 8 -
@@ -12485,6 +13899,7 @@ word bench_w1412
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1413
     10 8 + dup 3 > if
         8 * 0 -
@@ -12494,6 +13909,7 @@ word bench_w1413
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1414
     11 2 + dup 4 > if
         2 * 1 -
@@ -12502,6 +13918,7 @@ word bench_w1414
     end
 end
 
+[*] -> [* | int]
 word bench_w1415
     12 3 + dup 0 > if
         3 * 2 -
@@ -12511,6 +13928,7 @@ word bench_w1415
     bench_w1414 +
 end
 
+[*] -> [*, int | any]
 word bench_w1416
     13 4 + dup 1 > if
         4 * 3 -
@@ -12521,6 +13939,7 @@ word bench_w1416
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1417
     1 5 + dup 2 > if
         5 * 4 -
@@ -12529,6 +13948,7 @@ word bench_w1417
     end
 end
 
+[*] -> [* | int]
 word bench_w1418
     2 6 + dup 3 > if
         6 * 5 -
@@ -12537,6 +13957,7 @@ word bench_w1418
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1419
     3 7 + dup 4 > if
         7 * 6 -
@@ -12546,6 +13967,7 @@ word bench_w1419
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1420
     4 8 + dup 0 > if
         8 * 7 -
@@ -12556,6 +13978,7 @@ word bench_w1420
     bench_w1419 +
 end
 
+[*] -> [* | int]
 word bench_w1421
     5 2 + dup 1 > if
         2 * 8 -
@@ -12564,6 +13987,7 @@ word bench_w1421
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1422
     6 3 + dup 2 > if
         3 * 0 -
@@ -12573,6 +13997,7 @@ word bench_w1422
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1423
     7 4 + dup 3 > if
         4 * 1 -
@@ -12581,6 +14006,7 @@ word bench_w1423
     end
 end
 
+[*] -> [* | int]
 word bench_w1424
     8 5 + dup 4 > if
         5 * 2 -
@@ -12590,6 +14016,7 @@ word bench_w1424
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1425
     9 6 + dup 0 > if
         6 * 3 -
@@ -12600,6 +14027,7 @@ word bench_w1425
     bench_w1424 +
 end
 
+[*] -> [* | int]
 word bench_w1426
     10 7 + dup 1 > if
         7 * 4 -
@@ -12608,6 +14036,7 @@ word bench_w1426
     end
 end
 
+[*] -> [* | int]
 word bench_w1427
     11 8 + dup 2 > if
         8 * 5 -
@@ -12616,6 +14045,7 @@ word bench_w1427
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1428
     12 2 + dup 3 > if
         2 * 6 -
@@ -12626,6 +14056,7 @@ word bench_w1428
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1429
     13 3 + dup 4 > if
         3 * 7 -
@@ -12634,6 +14065,7 @@ word bench_w1429
     end
 end
 
+[*] -> [* | int]
 word bench_w1430
     1 4 + dup 0 > if
         4 * 8 -
@@ -12643,6 +14075,7 @@ word bench_w1430
     bench_w1429 +
 end
 
+[*] -> [*, int | any]
 word bench_w1431
     2 5 + dup 1 > if
         5 * 0 -
@@ -12652,6 +14085,7 @@ word bench_w1431
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1432
     3 6 + dup 2 > if
         6 * 1 -
@@ -12661,6 +14095,7 @@ word bench_w1432
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1433
     4 7 + dup 3 > if
         7 * 2 -
@@ -12669,6 +14104,7 @@ word bench_w1433
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1434
     5 8 + dup 4 > if
         8 * 3 -
@@ -12678,6 +14114,7 @@ word bench_w1434
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1435
     6 2 + dup 0 > if
         2 * 4 -
@@ -12687,6 +14124,7 @@ word bench_w1435
     bench_w1434 +
 end
 
+[*] -> [* | int]
 word bench_w1436
     7 3 + dup 1 > if
         3 * 5 -
@@ -12696,6 +14134,7 @@ word bench_w1436
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1437
     8 4 + dup 2 > if
         4 * 6 -
@@ -12705,6 +14144,7 @@ word bench_w1437
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1438
     9 5 + dup 3 > if
         5 * 7 -
@@ -12713,6 +14153,7 @@ word bench_w1438
     end
 end
 
+[*] -> [* | int]
 word bench_w1439
     10 6 + dup 4 > if
         6 * 8 -
@@ -12721,6 +14162,7 @@ word bench_w1439
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1440
     11 7 + dup 0 > if
         7 * 0 -
@@ -12732,6 +14174,7 @@ word bench_w1440
     bench_w1439 +
 end
 
+[*] -> [* | int]
 word bench_w1441
     12 8 + dup 1 > if
         8 * 1 -
@@ -12740,6 +14183,7 @@ word bench_w1441
     end
 end
 
+[*] -> [* | int]
 word bench_w1442
     13 2 + dup 2 > if
         2 * 2 -
@@ -12748,6 +14192,7 @@ word bench_w1442
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1443
     1 3 + dup 3 > if
         3 * 3 -
@@ -12757,6 +14202,7 @@ word bench_w1443
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1444
     2 4 + dup 4 > if
         4 * 4 -
@@ -12766,6 +14212,7 @@ word bench_w1444
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1445
     3 5 + dup 0 > if
         5 * 5 -
@@ -12775,6 +14222,7 @@ word bench_w1445
     bench_w1444 +
 end
 
+[*] -> [*, int | any]
 word bench_w1446
     4 6 + dup 1 > if
         6 * 6 -
@@ -12784,6 +14232,7 @@ word bench_w1446
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1447
     5 7 + dup 2 > if
         7 * 7 -
@@ -12792,6 +14241,7 @@ word bench_w1447
     end
 end
 
+[*] -> [* | int]
 word bench_w1448
     6 8 + dup 3 > if
         8 * 8 -
@@ -12801,6 +14251,7 @@ word bench_w1448
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1449
     7 2 + dup 4 > if
         2 * 0 -
@@ -12810,6 +14261,7 @@ word bench_w1449
     0 3 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1450
     8 3 + dup 0 > if
         3 * 1 -
@@ -12819,6 +14271,7 @@ word bench_w1450
     bench_w1449 +
 end
 
+[*] -> [* | int]
 word bench_w1451
     9 4 + dup 1 > if
         4 * 2 -
@@ -12827,6 +14280,7 @@ word bench_w1451
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1452
     10 5 + dup 2 > if
         5 * 3 -
@@ -12837,6 +14291,7 @@ word bench_w1452
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1453
     11 6 + dup 3 > if
         6 * 4 -
@@ -12845,6 +14300,7 @@ word bench_w1453
     end
 end
 
+[*] -> [* | int]
 word bench_w1454
     12 7 + dup 4 > if
         7 * 5 -
@@ -12853,6 +14309,7 @@ word bench_w1454
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1455
     13 8 + dup 0 > if
         8 * 6 -
@@ -12863,6 +14320,7 @@ word bench_w1455
     bench_w1454 +
 end
 
+[*] -> [* | int]
 word bench_w1456
     1 2 + dup 1 > if
         2 * 7 -
@@ -12872,6 +14330,7 @@ word bench_w1456
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1457
     2 3 + dup 2 > if
         3 * 8 -
@@ -12880,6 +14339,7 @@ word bench_w1457
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1458
     3 4 + dup 3 > if
         4 * 0 -
@@ -12889,6 +14349,7 @@ word bench_w1458
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1459
     4 5 + dup 4 > if
         5 * 1 -
@@ -12897,6 +14358,7 @@ word bench_w1459
     end
 end
 
+[*] -> [* | int]
 word bench_w1460
     5 6 + dup 0 > if
         6 * 2 -
@@ -12907,6 +14369,7 @@ word bench_w1460
     bench_w1459 +
 end
 
+[*] -> [*, int | any]
 word bench_w1461
     6 7 + dup 1 > if
         7 * 3 -
@@ -12916,6 +14379,7 @@ word bench_w1461
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1462
     7 8 + dup 2 > if
         8 * 4 -
@@ -12924,6 +14388,7 @@ word bench_w1462
     end
 end
 
+[*] -> [* | int]
 word bench_w1463
     8 2 + dup 3 > if
         2 * 5 -
@@ -12932,6 +14397,7 @@ word bench_w1463
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1464
     9 3 + dup 4 > if
         3 * 6 -
@@ -12942,6 +14408,7 @@ word bench_w1464
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1465
     10 4 + dup 0 > if
         4 * 7 -
@@ -12951,6 +14418,7 @@ word bench_w1465
     bench_w1464 +
 end
 
+[*] -> [* | int]
 word bench_w1466
     11 5 + dup 1 > if
         5 * 8 -
@@ -12959,6 +14427,7 @@ word bench_w1466
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1467
     12 6 + dup 2 > if
         6 * 0 -
@@ -12968,6 +14437,7 @@ word bench_w1467
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1468
     13 7 + dup 3 > if
         7 * 1 -
@@ -12977,6 +14447,7 @@ word bench_w1468
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1469
     1 8 + dup 4 > if
         8 * 2 -
@@ -12985,6 +14456,7 @@ word bench_w1469
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1470
     2 2 + dup 0 > if
         2 * 3 -
@@ -12995,6 +14467,7 @@ word bench_w1470
     bench_w1469 +
 end
 
+[*] -> [* | int]
 word bench_w1471
     3 3 + dup 1 > if
         3 * 4 -
@@ -13003,6 +14476,7 @@ word bench_w1471
     end
 end
 
+[*] -> [* | int]
 word bench_w1472
     4 4 + dup 2 > if
         4 * 5 -
@@ -13012,6 +14486,7 @@ word bench_w1472
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1473
     5 5 + dup 3 > if
         5 * 6 -
@@ -13021,6 +14496,7 @@ word bench_w1473
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1474
     6 6 + dup 4 > if
         6 * 7 -
@@ -13029,6 +14505,7 @@ word bench_w1474
     end
 end
 
+[*] -> [* | int]
 word bench_w1475
     7 7 + dup 0 > if
         7 * 8 -
@@ -13038,6 +14515,7 @@ word bench_w1475
     bench_w1474 +
 end
 
+[*] -> [*, int | any]
 word bench_w1476
     8 8 + dup 1 > if
         8 * 0 -
@@ -13048,6 +14526,7 @@ word bench_w1476
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1477
     9 2 + dup 2 > if
         2 * 1 -
@@ -13056,6 +14535,7 @@ word bench_w1477
     end
 end
 
+[*] -> [* | int]
 word bench_w1478
     10 3 + dup 3 > if
         3 * 2 -
@@ -13064,6 +14544,7 @@ word bench_w1478
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1479
     11 4 + dup 4 > if
         4 * 3 -
@@ -13073,6 +14554,7 @@ word bench_w1479
     0 5 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1480
     12 5 + dup 0 > if
         5 * 4 -
@@ -13083,6 +14565,7 @@ word bench_w1480
     bench_w1479 +
 end
 
+[*] -> [* | int]
 word bench_w1481
     13 6 + dup 1 > if
         6 * 5 -
@@ -13091,6 +14574,7 @@ word bench_w1481
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1482
     1 7 + dup 2 > if
         7 * 6 -
@@ -13100,6 +14584,7 @@ word bench_w1482
     0 4 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1483
     2 8 + dup 3 > if
         8 * 7 -
@@ -13108,6 +14593,7 @@ word bench_w1483
     end
 end
 
+[*] -> [* | int]
 word bench_w1484
     3 2 + dup 4 > if
         2 * 8 -
@@ -13117,6 +14603,7 @@ word bench_w1484
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1485
     4 3 + dup 0 > if
         3 * 0 -
@@ -13127,6 +14614,7 @@ word bench_w1485
     bench_w1484 +
 end
 
+[*] -> [* | int]
 word bench_w1486
     5 4 + dup 1 > if
         4 * 1 -
@@ -13135,6 +14623,7 @@ word bench_w1486
     end
 end
 
+[*] -> [* | int]
 word bench_w1487
     6 5 + dup 2 > if
         5 * 2 -
@@ -13143,6 +14632,7 @@ word bench_w1487
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1488
     7 6 + dup 3 > if
         6 * 3 -
@@ -13153,6 +14643,7 @@ word bench_w1488
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1489
     8 7 + dup 4 > if
         7 * 4 -
@@ -13161,6 +14652,7 @@ word bench_w1489
     end
 end
 
+[*] -> [* | int]
 word bench_w1490
     9 8 + dup 0 > if
         8 * 5 -
@@ -13170,6 +14662,7 @@ word bench_w1490
     bench_w1489 +
 end
 
+[*] -> [*, int | any]
 word bench_w1491
     10 2 + dup 1 > if
         2 * 6 -
@@ -13179,6 +14672,7 @@ word bench_w1491
     0 5 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1492
     11 3 + dup 2 > if
         3 * 7 -
@@ -13188,6 +14682,7 @@ word bench_w1492
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [* | int]
 word bench_w1493
     12 4 + dup 3 > if
         4 * 8 -
@@ -13196,6 +14691,7 @@ word bench_w1493
     end
 end
 
+[*] -> [*, int | any]
 word bench_w1494
     13 5 + dup 4 > if
         5 * 0 -
@@ -13205,6 +14701,7 @@ word bench_w1494
     0 4 for 1 + end
 end
 
+[*] -> [*, int | any]
 word bench_w1495
     1 6 + dup 0 > if
         6 * 1 -
@@ -13214,6 +14711,7 @@ word bench_w1495
     bench_w1494 +
 end
 
+[*] -> [* | int]
 word bench_w1496
     2 7 + dup 1 > if
         7 * 2 -
@@ -13223,6 +14721,7 @@ word bench_w1496
     0 while dup 3 < do 1 + end drop
 end
 
+[*] -> [*, int | any]
 word bench_w1497
     3 8 + dup 2 > if
         8 * 3 -
@@ -13232,6 +14731,7 @@ word bench_w1497
     0 3 for 1 + end
 end
 
+[*] -> [* | int]
 word bench_w1498
     4 2 + dup 3 > if
         2 * 4 -
@@ -13240,6 +14740,7 @@ word bench_w1498
     end
 end
 
+[*] -> [* | int]
 word bench_w1499
     5 3 + dup 4 > if
         3 * 5 -

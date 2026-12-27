@@ -202,16 +202,16 @@ global _find_in                 # in a word (the signal handler's)
 global _find_ticks              # the timer's, since the word began
 sized_global _find_regs 64
 
-#_find_f [*] -> [* | f:Find]
+[*] -> [* | f:Find]
 word _find_f _find @ as Find end
 
 # ---------------------------------------------------------------------------
 #  What is near the machine
 # ---------------------------------------------------------------------------
 
-#_find_call [*, fn:ptr | sp:ptr] -> [*, sp:ptr | sig:int]  R: [*] -> [*]
 # Calls the word with sp as its data stack pointer: the pointer after it, and 0, or
 # the signal that ended it.
+[*, fn:ptr | sp:ptr] -> [*, sp:ptr | sig:int]  R: [*] -> [*]
 :asm _find_call {
     mov rsi, [r12]
     mov rax, [r12 + 8]
@@ -252,9 +252,9 @@ word _find_f _find @ as Find end
 }
 ;
 
-#_find_on_signal [*] -> [*, handler:ptr | restorer:ptr]
 # The signal handler: from a word back to _find_call.  The timer's signal does
 # so when it is the third since the word began.
+[*] -> [*, handler:ptr | restorer:ptr]
 :asm _find_on_signal {
     lea rax, [rel .handler]
     lea rcx, [rel .restorer]
@@ -292,8 +292,8 @@ word _find_f _find @ as Find end
 }
 ;
 
-#_find_signals [*] -> [*]
 # The handler for the signals of a crash, of a refused system call and of the timer.
+[*] -> [*]
 word _find_signals
     64 halloc _find_on_signal let act handler restorer in
         act handler !
@@ -318,23 +318,23 @@ word _find_signals
     end
 end
 
-#_find_bpf [*, sb:ptr, code:int, jt:int, jf:int | k:int] -> [* | sb:ptr]
 # One instruction of the filter.
+[*, sb:ptr, code:int, jt:int, jf:int | k:int] -> [* | sb:ptr]
 word _find_bpf
     let sb code jt jf k in
         sb code 2 strbuf_append_le jt 1 strbuf_append_le jf 1 strbuf_append_le k 4 strbuf_append_le
     end
 end
 
-#_find_allow [*, sb:ptr | nr:int] -> [* | sb:ptr]
 # The system call is allowed.
+[*, sb:ptr | nr:int] -> [* | sb:ptr]
 word _find_allow
     let sb nr in sb 0x15 0 1 nr _find_bpf 6 0 0 0x7fff0000 _find_bpf end
 end
 
-#_find_sandbox [*] -> [* | res:int]
 # From here on no system call but those for the process's own memory: 0, or a negative
 # errno when the kernel has no filters.
+[*] -> [* | res:int]
 word _find_sandbox
     256 strbuf_new let sb in
         # (another architecture's calls: no)
@@ -357,9 +357,9 @@ word _find_sandbox
     end
 end
 
-#_find_end [* | status:int] -> [*]
 # Ends the child.
-:asm _find_end [* | status:int:rdi] -> [*] {
+[* | status:int:rdi] -> [*]
+:asm _find_end {
     mov eax, 231
     syscall
 }
@@ -373,19 +373,19 @@ noreturn
 # A value is a type (a letter) and where it is: i and f a cell; s a length and
 # the bytes; l a count and the cells.
 
-#_find_size [*, type:int | at:ptr] -> [* | bytes:int]
 # How much room it takes, a multiple of 8.
+[*, type:int | at:ptr] -> [* | bytes:int]
 word _find_size
     let t p in
         t 's' == if p @ 7 + 8 / 8 * 8 + elif t 'l' == if p @ 8 * 8 + else 8 end
     end
 end
 
-#_find_type [*, types:int | i:int] -> [* | type:int]
+[*, types:int | i:int] -> [* | type:int]
 word _find_type 8 * shr 255 band end
 
-#_find_same? [*, type:int, a:ptr | b:ptr] -> [* | flag:flag]
 # Whether the values are the same (floats: up to the last digits).
+[*, type:int, a:ptr | b:ptr] -> [* | bool]
 word _find_same?
     let t a b in
         t 'f' == if
@@ -397,28 +397,28 @@ word _find_same?
     end
 end
 
-#_find_val [*, f:Find, example:int | i:int] -> [* | at:ptr]
 # Where value i of the state tried is.
+[*, f:Find, example:int | i:int] -> [* | at:ptr]
 word _find_val let f:Find ex i in f.vals@ ex _FD_VALUES * i + 8 * + @ end end
 
 # ---------------------------------------------------------------------------
 #  One try
 # ---------------------------------------------------------------------------
 
-#_find_buf [*, f:Find | i:int] -> [* | end:ptr]
 # The end of buffer i, where the page no access is allowed to begins.
+[*, f:Find | i:int] -> [* | end:ptr]
 word _find_buf let f:Find i in f.bufs@ i 1 + _FD_TEXT _FD_PAGE 2 * + * + _FD_PAGE - end end
 
-#_find_place [*, f:Find | i:int] -> [* | end:ptr]
 # Where the text or the list in buffer i ends: at that page, or some bytes before it.
+[*, f:Find | i:int] -> [* | end:ptr]
 word _find_place let f:Find i in f i _find_buf f.elsewhere@ if 48 - end end end
 
-#_find_pair? [* | letter:int] -> [* | flag:flag]
 # An address and a length.
+[* | letter:int] -> [* | bool]
 word _find_pair? let l in l is? ['s' | 'a' | 'b'] end end
 
-#_find_cells [*, letters:ptr, n:int | i:int] -> [* | cells:int]
 # The cells a side takes: a text is two.  (Up to a |, from i on.)
+[*, letters:ptr, n:int | i:int] -> [* | cells:int]
 word _find_cells
     0 let a n i c in
         while i n < and-if a i + u8@ '|' != end do
@@ -429,8 +429,8 @@ word _find_cells
     end
 end
 
-#_find_push [*, f:Find, letter:int, type:int, at:ptr, buf:int | sp:ptr] -> [* | sp:ptr]
 # The value on the word's stack, a text or a list as a copy.
+[*, f:Find, letter:int, type:int, at:ptr, buf:int | sp:ptr] -> [* | sp:ptr]
 word _find_push
     let f:Find letter t p k sp in
         t 's' == if
@@ -449,15 +449,15 @@ word _find_push
     end
 end
 
-#_find_fits? [*, letter:int | type:int] -> [* | flag:flag]
 # A word that takes the letter can have a value of the type.
+[*, letter:int | type:int] -> [* | bool]
 word _find_fits?
     let l t in l t == l is? ['a' | 'd'] t 'l' == and or l 'b' == t is? ['s' | 'l'] and or end
 end
 
-#_find_goal_cells [* | f:Find] -> [* | n:int]
 # How many cells the goal has; for a changed example the list that is given in its
 # place, when the two had as many.
+[* | f:Find] -> [* | n:int]
 word _find_goal_cells
     let f:Find in
         f.goal@ f.ex@ _FD_VALUES * 8 * + @ @ let n in
@@ -475,10 +475,10 @@ word _find_goal_cells
     end
 end
 
-#_find_take [*, f:Find | sp:ptr] -> [* | ok:flag]
 # What the word left, from sp to f.top@, as values of the types it says:
 # f.new@'s for the example, and f.got_types@.  (It runs as a word does: what it left may
 # be no address.)
+[*, f:Find | sp:ptr] -> [* | ok:bool]
 word _find_take
     let f:Find sp in
         f.now@ let s:FindStep in
@@ -553,8 +553,8 @@ word _find_take
     end
 end
 
-#_find_nip [* | f:Find] -> [* | ok:flag]
 # A text on top becomes its length; of two values that are none, the second goes.
+[* | f:Find] -> [* | ok:bool]
 word _find_nip
     let f:Find in
         f.count@ 1 - f.types@ let k t in
@@ -580,9 +580,9 @@ word _find_nip
     end
 end
 
-#_find_turn [*, f:Find, a:int, b:int | c:int] -> [* | ok:flag]
 # rot and -rot: the three top values, none a text, in another order (each by its place from
 # the top).
+[*, f:Find, a:int, b:int | c:int] -> [* | ok:bool]
 word _find_turn
     let f:Find a b c in
         f.count@ f.types@ f.depends@ let n t d in
@@ -606,8 +606,8 @@ word _find_turn
     end
 end
 
-#_find_stack_step [*, f:Find | what:int] -> [* | ok:flag]
 # dup, swap, drop, over or nip, on values.  (nip of a text is its length.)
+[*, f:Find | what:int] -> [* | ok:bool]
 word _find_stack_step
     let f:Find what in
         f.count@ let n in
@@ -653,13 +653,13 @@ word _find_stack_step
     end
 end
 
-#_find_slot [*, f:Find | v:int] -> [* | slot:FindSlot]
 # The place for what the program run makes of changed example v.
+[*, f:Find | v:int] -> [* | slot:FindSlot]
 word _find_slot over Find.first@ + _FD_SLOT * swap Find.slots@ + as FindSlot end
 
-#_find_failed [*, f:Find, s:FindStep, k:int | sig:int] -> [*]
 # A signal ended the word, step k: after one that may have left the memory in disorder the
 # child ends, and a word that did it often is not tried again.
+[*, f:Find, s:FindStep, k:int | sig:int] -> [*]
 word _find_failed
     let f:Find s:FindStep k sig in
         f.varying@ if
@@ -680,8 +680,8 @@ word _find_failed
     end
 end
 
-#_find_word_step [*, f:Find, s:FindStep | k:int] -> [* | ok:flag]
 # The word tried on the state's last values, for each example.
+[*, f:Find, s:FindStep | k:int] -> [* | ok:bool]
 word _find_word_step
     let f:Find s:FindStep k in
         s.takes_len@ f.count@ over - let n base in
@@ -728,8 +728,8 @@ word _find_word_step
     end
 end
 
-#_find_back [* | f:Find] -> [*]
 # The only value a word was given, as it is now, for what it leaves.
+[* | f:Find] -> [*]
 word _find_back
     let f:Find in
         f f.ex@ 0 _find_val f.types@ let was t in
@@ -746,12 +746,12 @@ word _find_back
     end
 end
 
-#_find_pad [*, to:ptr | was:ptr] -> [*]
 # The last cell of a text's room cleared.
+[*, to:ptr | was:ptr] -> [*]
 word _find_pad @ 8 / 8 * + 0 ! end
 
-#_find_could? [*, f:Find, s:FindStep | base:int] -> [* | flag:flag]
 # Whether the word can leave the goal, with the first BASE values left as they are.
+[*, f:Find, s:FindStep | base:int] -> [* | bool]
 word _find_could?
     let f:Find s:FindStep base in
         base f.low@ > if 0 ret end
@@ -775,8 +775,8 @@ word _find_could?
     end
 end
 
-#_find_goal_for? [*, f:Find | ex:int] -> [* | flag:flag]
 # Whether what the step gave the example is what it should (as many values: the caller's to check).
+[*, f:Find | ex:int] -> [* | bool]
 word _find_goal_for?
     let f:Find ex in
         f.goal_count@ for i in
@@ -786,8 +786,8 @@ word _find_goal_for?
     end
 end
 
-#_find_goal? [* | f:Find] -> [* | flag:flag]
 # Whether the step gave the goal, for each example, and not by a constant alone.
+[* | f:Find] -> [* | bool]
 word _find_goal?
     let f:Find in
         f.got_types@ f.goal_types@ == f.got_count@ f.goal_count@ == and f.got_depends@ and not if 0 ret end
@@ -796,11 +796,11 @@ word _find_goal?
     end
 end
 
-#_find_step_at [*, f:Find | k:int] -> [* | step:FindStep]
+[*, f:Find | k:int] -> [* | step:FindStep]
 word _find_step_at swap Find.steps@ swap da_get as FindStep end
 
-#_find_try [*, f:Find | k:int] -> [* | ok:flag]
 # Step k on the state tried: whether it gave something.
+[*, f:Find | k:int] -> [* | ok:bool]
 word _find_try
     let f:Find k in
         f k _find_step_at let s:FindStep in
@@ -822,11 +822,11 @@ end
 #  The search, in the child
 # ---------------------------------------------------------------------------
 
-#_find_state [*, f:Find | i:int] -> [* | state:FindState]
+[*, f:Find | i:int] -> [* | state:FindState]
 word _find_state FindState.size * swap Find.states@ + as FindState end
 
-#_find_open [*, f:Find | i:int] -> [*]
 # State i is the one tried.
+[*, f:Find | i:int] -> [*]
 word _find_open
     let f:Find i in
         f i _find_state let st:FindState in
@@ -844,8 +844,8 @@ word _find_open
     end
 end
 
-#_find_low [* | f:Find] -> [*]
 # How many of the first values are the goal's.
+[* | f:Find] -> [*]
 word _find_low
     let f:Find in
         0 f.low!
@@ -862,7 +862,7 @@ word _find_low
     end
 end
 
-#_find_hash [*, h:int, at:ptr | bytes:int] -> [* | h:int]
+[*, h:int, at:ptr | bytes:int] -> [* | h:int]
 word _find_hash
     let h p n in
         n 8 / for i in h p i 8 * + @ bxor 0x9e3779b97f4a7c15 * dup 29 shr bxor h! end
@@ -870,8 +870,8 @@ word _find_hash
     end
 end
 
-#_find_keep [*, f:Find, from:int, k:int | cost:int] -> [*]
 # What step k gave state FROM, kept as a new state unless there is one the same.
+[*, f:Find, from:int, k:int | cost:int] -> [*]
 word _find_keep
     let f:Find from k cost in
         f.sh@ let sh:FindShared in
@@ -909,8 +909,8 @@ word _find_keep
     end
 end
 
-#_find_hit [*, f:Find, from:int, k:int | cost:int] -> [*]
 # Step k gave the goal.
+[*, f:Find, from:int, k:int | cost:int] -> [*]
 word _find_hit
     let f:Find from k cost in
         f.sh@ let sh:FindShared in
@@ -923,14 +923,14 @@ word _find_hit
     end
 end
 
-#_find_grown [*] -> [* | kb:int]
 # The most memory the process had.
+[*] -> [* | kb:int]
 word _find_grown
     144 halloc let ru in 0 ru syscall.getrusage ignore ru 32 + @ ru hfree end
 end
 
-#_find_unused [*, f:Find | s:FindStep] -> [* | cost:int]
 # More for a step that drops an input nothing has used: the program is right by accident.
+[*, f:Find | s:FindStep] -> [* | cost:int]
 word _find_unused
     let f:Find s:FindStep in
         s.kind@ _FD_STACK == not if 0 ret end
@@ -948,8 +948,8 @@ word _find_unused
     end
 end
 
-#_find_pass [* | f:Find] -> [*]
 # The states of the pass and the steps, from where the search is.
+[* | f:Find] -> [*]
 word _find_pass
     let f:Find in
         f.sh@ f.steps@ da_len _find_grown 0 let sh:FindShared n first tries in
@@ -986,8 +986,8 @@ word _find_pass
     end
 end
 
-#_find_path [*, f:Find | h:FindHit] -> [* | steps:ptr]
 # The numbers of the hit's steps, the first one first (dyn_arr.sl).
+[*, f:Find | h:FindHit] -> [* | steps:ptr]
 word _find_path
     let f:Find h:FindHit in
         4 da_new h.step@ da_push h.state@ let l i in
@@ -1003,8 +1003,8 @@ word _find_path
     end
 end
 
-#_find_through [*, f:Find | path:ptr] -> [* | ok:flag]
 # The program run on the values that are open: whether it gave something.
+[*, f:Find | path:ptr] -> [* | ok:bool]
 word _find_through
     let f:Find path in
         0 f.out_n!
@@ -1018,14 +1018,14 @@ word _find_through
     end
 end
 
-#_find_again? [*, f:Find | path:ptr] -> [* | flag:flag]
 # Whether the program gives the goal, from the start.
+[*, f:Find | path:ptr] -> [* | bool]
 word _find_again?
     let f:Find path in f 0 _find_open f path _find_through and-if f _find_goal? end end
 end
 
-#_find_vary_run [*, f:Find | path:ptr] -> [*]
 # The program on the changed examples, from the one it is at.
+[*, f:Find | path:ptr] -> [*]
 word _find_vary_run
     let f:Find path in
         f 0 _find_open
@@ -1046,8 +1046,8 @@ word _find_vary_run
     end
 end
 
-#_find_vary_keep [*, f:Find | slot:FindSlot] -> [*]
 # What the program left, kept in the slot.
+[*, f:Find | slot:FindSlot] -> [*]
 word _find_vary_keep
     let f:Find slot:FindSlot in
         slot FindSlot.size + 0 let to n in
@@ -1063,8 +1063,8 @@ word _find_vary_keep
     end
 end
 
-#_find_child [*, f:Find | path:ptr] -> [*]
 # What a child does (path 0: the pass; else it confirms that hit); it does not come back.
+[*, f:Find | path:ptr] -> [*]
 word _find_child
     let f:Find path in
         # (ends with its parent)
@@ -1100,14 +1100,14 @@ end
 #  The parent
 # ---------------------------------------------------------------------------
 
-#_find_shared [* | size:int] -> [* | p:ptr]
 # Memory the children share.
+[* | size:int] -> [* | p:ptr]
 word _find_shared
     0 swap 3 0x4021 -1 0 mmap dup 0 < if "l2 find: no memory\n" ewrite_buf 2 exit end
 end
 
-#_find_wait [*, pid:Pid | until:int] -> [* | status:int]
 # The child's exit status; -1 when a signal ended it, -2 when the time was over.
+[*, pid:Pid | until:int] -> [* | status:int]
 word _find_wait
     let pid until in
         pid pidfd_open 16 halloc let fd p in
@@ -1128,8 +1128,8 @@ word _find_wait
     end
 end
 
-#_find_run [*, f:Find | path:ptr] -> [* | status:int]
 # A child, until it ends.
+[*, f:Find | path:ptr] -> [* | status:int]
 word _find_run
     let f:Find path in
         fork let pid in
@@ -1142,10 +1142,10 @@ word _find_run
     end
 end
 
-#_find_check [*, f:Find, h:FindHit, path:ptr | vary:flag] -> [* | ok:flag]
 # Whether the program does what the examples say each time, also in other memory;
 # with VARY it goes on to the changed examples, and what became of them is in its
 # slots, from f.first@ on.  As many children as it takes.
+[*, f:Find, h:FindHit, path:ptr | vary:bool] -> [* | ok:bool]
 word _find_check
     let f:Find h:FindHit path vary in
         h.checked@ 2 == if 0 ret end
@@ -1169,15 +1169,15 @@ end
 
 global _find_odds               # the programs left out: their texts (a string list)
 
-#_find_odd [*, f:Find | path:ptr] -> [*]
 # The program does something else each time.
+[*, f:Find | path:ptr] -> [*]
 word _find_odd
     _find_odds @ 0 == if strlist_new _find_odds! end
     _find_program _find_odds @ -rot strlist_push _find_odds!
 end
 
-#_find_go [*, f:Find, from:int, to:int, basic:flag | goal_only:flag] -> [*]
 # A pass, with as many children as it takes.
+[*, f:Find, from:int, to:int, basic:bool | goal_only:bool] -> [*]
 word _find_go
     let f:Find from to basic goal in
         f.sh@ let sh:FindShared in
@@ -1193,9 +1193,9 @@ word _find_go
     end
 end
 
-#_find_search [* | f:Find] -> [*]
 # The programs of one word, then those of more until some are found, and those of
 # one more, for a fifth of the time: `parse_int drop` is better than a rare word that does it by accident.
+[* | f:Find] -> [*]
 word _find_search
     let f:Find in
         f.sh@ let sh:FindShared in
@@ -1217,9 +1217,9 @@ word _find_search
     end
 end
 
-#_find_sift [* | f:Find] -> [*]
 # The words found are run alone, so that programs are looked for when all are
 # accidents.  (Of many the first ones: some are none.)
+[* | f:Find] -> [*]
 word _find_sift
     0 let f:Find to in
         f.sh@ let sh:FindShared in
@@ -1237,8 +1237,8 @@ word _find_sift
     end
 end
 
-#_find_better [*, f:Find | n:int] -> [*]
 # Of the hits after the first n only those that are simpler than all of these stay.
+[*, f:Find | n:int] -> [*]
 word _find_better
     0x7fffffff let f:Find n best in
         f.sh@ let sh:FindShared in
@@ -1256,22 +1256,22 @@ word _find_better
     end
 end
 
-#_find_hit_at [*, f:Find | i:int] -> [* | h:FindHit]
+[*, f:Find | i:int] -> [* | h:FindHit]
 word _find_hit_at FindHit.size * swap Find.hits@ + as FindHit end
 
 # ---------------------------------------------------------------------------
 #  The examples
 # ---------------------------------------------------------------------------
 
-#_find_bad [* | why:str] -> [*]
 # The example cannot be read: exit status 2.
+[* | why:str] -> [*]
 word _find_bad
     "l2 find: " ewrite_buf ewrite_buf
     "\n  l2 find '3 4 -> 7'\n  l2 find '\"hello\" -> \"HELLO\"'\n  l2 find '3 4 -> 7 ; 5 5 -> 10'\n" ewrite_buf 2 exit
 end
 
-#_find_text_end [*, s:str | i:int] -> [* | end:int]
 # Where the quoted text that begins at i ends (after its quote; -1: nowhere).
+[*, s:str | i:int] -> [* | end:int]
 word _find_text_end
     let a n i in
         a i + u8@ let q in
@@ -1288,8 +1288,8 @@ word _find_text_end
     end
 end
 
-#_find_word_end [*, s:str | i:int] -> [* | end:int]
 # Where the word that begins at i ends: at a space, a ; or a ].
+[*, s:str | i:int] -> [* | end:int]
 word _find_word_end
     let a n i in
         while i n < and-if a i + u8@ dup is_space? over ';' == or swap ']' == or not end do 1 i+! end
@@ -1297,8 +1297,8 @@ word _find_word_end
     end
 end
 
-#_find_number [* | s:str] -> [*, value:int, type:int | ok:flag]
 # An integer (12, -3, 0xff) or a float (1.5, 2e3).
+[* | s:str] -> [*, value:int, type:int | ok:bool]
 word _find_number
     let a n in
         a n parse_int if 'i' 1 ret end drop
@@ -1320,8 +1320,8 @@ struct FindRead
     field all_count int
 end
 
-#_find_put [*, r:FindRead, type:int | at:ptr] -> [*]
 # A value of the example read.
+[*, r:FindRead, type:int | at:ptr] -> [*]
 word _find_put
     let r:FindRead t p in
         r.f@ let f:Find in
@@ -1335,8 +1335,8 @@ word _find_put
     end
 end
 
-#_find_example_end [* | r:FindRead] -> [*]
 # The example is complete: as the first one?
+[* | r:FindRead] -> [*]
 word _find_example_end
     let r:FindRead in
         r.f@ let f:Find in
@@ -1356,8 +1356,8 @@ word _find_example_end
     end
 end
 
-#_find_list [*, r:FindRead, s:str | i:int] -> [* | end:int]
 # The list `[1 2 3]` that begins at i.
+[*, r:FindRead, s:str | i:int] -> [* | end:int]
 word _find_list
     8 da_new let r:FindRead a n i l in
         1 i+!
@@ -1381,8 +1381,8 @@ word _find_list
     end
 end
 
-#_find_read [*, f:Find, in:ptr | s:str] -> [*, types:int | count:int]
 # The examples of the text.
+[*, f:Find, in:ptr | s:str] -> [*, types:int | count:int]
 word _find_read
     FindRead.size halloc dup FindRead.size memzero 0 let f in_ a n r:FindRead i in
         f r.f! in_ r.in!
@@ -1446,27 +1446,27 @@ global _find_addrs
 global _find_files              # the files the program was made of, a line each
 global _find_files_n
 
-#find_rows [* | s:str] -> [*]
 # Lines about words: the name, what it takes and leaves (letters), the module, the
 # effect, the comment, how many words call it, whether it is a basic one; tabs between them.
+[* | s:str] -> [*]
 word find_rows
     _find_rows @ 0 == if strlist_new _find_rows! end
     '\n' split_char let l in l strlist_len for i in l i strlist_get dup if let a n in _find_rows @ a n strlist_push _find_rows! end else 2drop end end end
 end
 
-#find_addr [* | word:ptr] -> [*]
 # The address of the next of them.
+[* | word:ptr] -> [*]
 word find_addr
     _find_addrs @ 0 == if 64 da_new _find_addrs! end
     _find_addrs @ swap da_push _find_addrs!
 end
 
-#find_files [* | s:str] -> [*]
 # The files the program was made of, a line each.
+[* | s:str] -> [*]
 word find_files _find_files_n! _find_files! end
 
-#_find_fresh? [*] -> [* | flag:flag]
 # Whether none of these files changed since the program was made.
+[*] -> [* | bool]
 word _find_fresh?
     "/proc/self/exe" file_mtime_ns _find_files @ _find_files_n @ '\n' split_char let made l in
         l strlist_len for i in
@@ -1476,10 +1476,10 @@ word _find_fresh?
     end
 end
 
-#_find_log2 [* | n:int] -> [* | bits:int]
+[* | n:int] -> [* | bits:int]
 word _find_log2 0 let n b in while n 1 > do n 1 shr n! 1 b+! end b end end
 
-#_find_step_new [*, f:Find | kind:int] -> [* | s:FindStep]
+[*, f:Find | kind:int] -> [* | s:FindStep]
 word _find_step_new
     FindStep.size halloc dup FindStep.size memzero as FindStep let f:Find kind s:FindStep in
         kind s.kind! "" s.takes_len! s.takes! "" s.leaves_len! s.leaves! 1 s.basic!
@@ -1488,7 +1488,7 @@ word _find_step_new
     end
 end
 
-#_find_const [*, f:Find, letter:int, at:ptr, cost:int | shown:str] -> [*]
+[*, f:Find, letter:int, at:ptr, cost:int | shown:str] -> [*]
 word _find_const
     let f l at cost a n in
         f _FD_CONST _find_step_new let s:FindStep in
@@ -1497,8 +1497,8 @@ word _find_const
     end
 end
 
-#_find_consts [* | f:Find] -> [*]
 # The constants and the stack words.
+[* | f:Find] -> [*]
 word _find_consts
     let f in
         "2 1 0 10 3 4 -1 8 100 16 5 6 7 9 32 64 255 1000 256 1024 60" split_ws let l in
@@ -1532,20 +1532,20 @@ word _find_consts
         7 for i in f _FD_STACK _find_step_new let s:FindStep in
             i s.what! i match [0] => 23 [2] => 8 [4] => 8 [1] => 15 [_] => 20 i + end s.cost! "import stdlib.sl" s.module_len! s.module!
             i match
-                [0] => "[* | x] -> [*, x | x]" "x twice."
+                [0] => "[* | a] -> [*, a | a]" "x twice."
                 [1] => "[*, a | b] -> [*, b | a]" "The two values change places (a text is two cells)."
-                [2] => "[* | x] -> [*]" "x goes."
+                [2] => "[* | any] -> [*]" "x goes."
                 [3] => "[*, a | b] -> [*, a, b | a]" "The value below the top one, once more on top."
                 [5] => "[*, a, b | c] -> [*, b, c | a]" "The third value comes to the top."
                 [6] => "[*, a, b | c] -> [*, c, a | b]" "The top value goes below the two others."
-                [_] => "[*, a | b] -> [* | b]" "The value below the top one goes; of a text (address and length) the length stays."
+                [_] => "[*, a:any | b] -> [* | b]" "The value below the top one goes; of a text (address and length) the length stays."
             end s.about_len! s.about! s.effect_len! s.effect!
         end end
     end
 end
 
-#_find_words [* | f:Find] -> [*]
 # The words of the rows.
+[* | f:Find] -> [*]
 word _find_words
     0 let f:Find most in
         _find_rows @ 0 == if ret end
@@ -1557,7 +1557,7 @@ word _find_words
                     c 2 strlist_get s.leaves_len! s.leaves! c 3 strlist_get s.module_len! s.module!
                     c 4 strlist_get s.effect_len! s.effect! c 5 strlist_get s.about_len! s.about!
                     c 6 strlist_get parse_int drop s.used! c 7 strlist_get "1" streq s.basic!
-                    s.leaves@ s.leaves_len@ "i" streq s.effect@ s.effect_len@ ":flag]" ends_with? and s.flag!
+                    s.leaves@ s.leaves_len@ "i" streq s.effect@ s.effect_len@ "bool]" ends_with? and s.flag!
                     s.used@ most max most!
                 end
                 c strlist_free
@@ -1578,15 +1578,15 @@ word _find_words
     end
 end
 
-#_find_by_cost [*, a:FindStep | b:FindStep] -> [* | order:int]
+[*, a:FindStep | b:FindStep] -> [* | order:int]
 word _find_by_cost FindStep.cost@ swap FindStep.cost@ swap - end
 
 # ---------------------------------------------------------------------------
 #  What is shown
 # ---------------------------------------------------------------------------
 
-#_find_stack_name [*, what:int | types:int, count:int] -> [* | s:str]
 # How a stack word is written for the values there: a text is two cells.
+[*, what:int, types:int | count:int] -> [* | s:str]
 word _find_stack_name
     let what t n in
         t n 1 - _find_type 's' == n 1 > and-if t n 2 - _find_type 's' == end let top below in
@@ -1603,8 +1603,8 @@ word _find_stack_name
     end
 end
 
-#_find_program [*, f:Find | path:ptr] -> [* | s:str]
 # The program as it is written.
+[*, f:Find | path:ptr] -> [* | s:str]
 word _find_program
     64 strbuf_new let f:Find path sb in
         0 f.out_n! f 0 _find_open
@@ -1620,8 +1620,8 @@ word _find_program
     end
 end
 
-#_find_types_after [*, f:Find, s:FindStep, types:int | count:int] -> [*, types:int | count:int]
 # The types a step makes of the types there.
+[*, f:Find, s:FindStep, types:int | count:int] -> [*, types:int | count:int]
 word _find_types_after
     let f s:FindStep t n in
         s.kind@ _FD_STACK == if
@@ -1654,8 +1654,8 @@ word _find_types_after
     end
 end
 
-#_find_said [*, s:FindStep, name:str | deep:flag] -> [*]
 # A word: its name, module, effect and comment.
+[*, s:FindStep, name:str | deep:bool] -> [*]
 word _find_said
     let s:FindStep a n deep in
         256 strbuf_new let sb in
@@ -1673,20 +1673,20 @@ word _find_said
     end
 end
 
-#_find_by_hit [*, a:FindHit | b:FindHit] -> [* | order:int]
+[*, a:FindHit | b:FindHit] -> [* | order:int]
 word _find_by_hit FindHit.cost@ swap FindHit.cost@ swap - end
 
 # ---- Changed examples -------------------------------------------------------
 
-#_find_change_int [*, x:int | m:int] -> [* | y:int]
+[*, int | m:int] -> [* | y:int]
 word _find_change_int
     let x m in m match [0] => x 1 + [1] => x neg [2] => 0 [3] => x 2 * 1 + [4] => 100 [_] => x end end
 end
 wrapping
 
-#_find_change_list [*, l:ptr | m:int] -> [* | l:ptr]
 # Another list (a count and the cells): one more, turned around, one less, the first
 # one again at the end, the first one negative, none.
+[*, l:ptr | m:int] -> [* | l:ptr]
 word _find_change_list
     let l m in
         l @ let n in
@@ -1708,8 +1708,8 @@ word _find_change_list
 end
 wrapping
 
-#_find_next_char [* | c:int] -> [* | c:int]
 # Another one of the same kind.
+[* | c:int] -> [* | c:int]
 word _find_next_char
     let c in
         c match
@@ -1721,9 +1721,9 @@ word _find_next_char
     end
 end
 
-#_find_change_text [*, p:ptr | m:int] -> [* | p:ptr]
 # Another text (a length and the bytes): turned around, with one more, with letters
 # of more bytes (and a wide one), without the first, in the other case, twice, none.
+[*, p:ptr | m:int] -> [* | p:ptr]
 word _find_change_text
     let p m in
         p @ p 8 + let n a in
@@ -1747,8 +1747,8 @@ word _find_change_text
     end
 end
 
-#_find_change [*, type:int, at:ptr | m:int] -> [* | at:ptr]
 # The value changed in way m.
+[*, type:int, at:ptr | m:int] -> [* | at:ptr]
 word _find_change
     let t at m in
         t match
@@ -1760,8 +1760,8 @@ word _find_change
     end
 end
 
-#_find_vary [* | f:Find] -> [*]
 # The changed examples: one value of the first example changed, in each way.
+[* | f:Find] -> [*]
 word _find_vary
     dup _find_state0
     _FD_VARIED _FD_VALUES * 8 * halloc let f:Find types count all in
@@ -1789,14 +1789,14 @@ word _find_vary
     end
 end
 
-#_find_slot_of [*, f:Find, d:FindFound | v:int] -> [* | slot:FindSlot]
+[*, f:Find, d:FindFound | v:int] -> [* | slot:FindSlot]
 word _find_slot_of
     let f:Find d:FindFound v in f.slots@ d.first@ v + _FD_SLOT * + as FindSlot end
 end
 
-#_find_agree? [*, a:FindSlot | b:FindSlot] -> [* | flag:flag]
 # Whether two programs did the same with a changed example (one that was not tried agrees
 # with all).
+[*, a:FindSlot | b:FindSlot] -> [* | bool]
 word _find_agree?
     let a:FindSlot b:FindSlot in
         a.how@ _FD_UNKNOWN == b.how@ _FD_UNKNOWN == or if 1 ret end
@@ -1815,8 +1815,8 @@ word _find_agree?
     end
 end
 
-#_find_tried? [*, f:Find | d:FindFound] -> [* | flag:flag]
 # Whether the program ran on a changed example (there may have been no time).
+[*, f:Find | d:FindFound] -> [* | bool]
 word _find_tried?
     let f d in
         f Find.varied_n@ for v in f d v _find_slot_of FindSlot.how@ _FD_UNKNOWN != if 1 ret end end
@@ -1824,7 +1824,7 @@ word _find_tried?
     end
 end
 
-#_find_agree_all? [*, f:Find, a:FindFound | b:FindFound] -> [* | flag:flag]
+[*, f:Find, a:FindFound | b:FindFound] -> [* | bool]
 word _find_agree_all?
     let f a b in
         f a _find_tried? f b _find_tried? != if 0 ret end
@@ -1833,9 +1833,9 @@ word _find_agree_all?
     end
 end
 
-#_find_doubt [*, f:Find | d:FindFound] -> [* | doubt:int]
 # Why a program may be an accident: 1, it leaves the same whatever it is given; 2, it
 # has no result for most other values; 3, it was not tried; else 0.
+[*, f:Find | d:FindFound] -> [* | doubt:int]
 word _find_doubt
     0 0 1 let f:Find d:FindFound gave none same in
         f.varied_n@ for v in
@@ -1865,8 +1865,8 @@ end
 
 # ---- The list ---------------------------------------------------------------
 
-#_find_put_values [*, sb:ptr, types:int, count:int, p:ptr | cells:flag] -> [* | sb:ptr]
 # Values as an example has them.  p: one after the other, or a cell each (cells: 1).
+[*, sb:ptr, types:int, count:int, p:ptr | cells:bool] -> [* | sb:ptr]
 word _find_put_values
     let sb types count p cells_ in
         count for i in
@@ -1891,20 +1891,20 @@ word _find_put_values
     end
 end
 
-#_find_put_varied [*, sb:ptr, f:Find | v:int] -> [* | sb:ptr]
+[*, sb:ptr, f:Find | v:int] -> [* | sb:ptr]
 word _find_put_varied
     let sb f:Find v in
         f _find_state0 let types count in sb types count f.varied@ v _FD_VALUES * 8 * + 1 _find_put_values end
     end
 end
 
-#_find_state0 [* | f:Find] -> [*, types:int | count:int]
 # What kinds of values an example has.
+[* | f:Find] -> [*, types:int | count:int]
 word _find_state0 0 _find_state let st:FindState in st.types@ st.count@ end end
 
-#_find_tell [*, f:Find, found:ptr, groups:int | picks:ptr] -> [* | picks:ptr]
 # The changed examples that tell the groups apart, added to picks: each time the one
 # that parts the most, until each group is alone.
+[*, f:Find, found:ptr, groups:int | picks:ptr] -> [* | picks:ptr]
 word _find_tell
     let f:Find found groups picks in
         begin
@@ -1922,8 +1922,8 @@ word _find_tell
     end
 end
 
-#_find_kinds [*, f:Find, found:ptr, groups:int, picks:ptr | v:int] -> [* | n:int]
 # How many kinds of groups the picks, and v unless it is -1, tell apart.
+[*, f:Find, found:ptr, groups:int, picks:ptr | v:int] -> [* | n:int]
 word _find_kinds
     0 let f found groups picks v n in
         groups for g in
@@ -1934,8 +1934,8 @@ word _find_kinds
     end
 end
 
-#_find_alike? [*, f:Find, a:FindFound, b:FindFound, picks:ptr | v:int] -> [* | flag:flag]
 # Whether two programs did the same with the examples picked and with v.
+[*, f:Find, a:FindFound, b:FindFound, picks:ptr | v:int] -> [* | bool]
 word _find_alike?
     let f a b picks v in
         picks da_len for i in
@@ -1945,8 +1945,8 @@ word _find_alike?
     end
 end
 
-#_find_put_told [*, sb:ptr, f:Find, d:FindFound, v:int | said:flag] -> [* | sb:ptr]
 # `do 1 5 -> 6`: what the program does with a changed example (said: "do" was said).
+[*, sb:ptr, f:Find, d:FindFound, v:int | said:bool] -> [* | sb:ptr]
 word _find_put_told
     let sb f:Find d:FindFound v said in
         f d v _find_slot_of let slot:FindSlot in
@@ -1959,9 +1959,9 @@ word _find_put_told
     end
 end
 
-#_find_head [*, f:Find, d:FindFound, picks:ptr | parts:flag] -> [*]
 # The line over a group: what its programs do and the others do not, and what
 # speaks against it.
+[*, f:Find, d:FindFound, picks:ptr | parts:bool] -> [*]
 word _find_head
     256 strbuf_new let f:Find d:FindFound picks parts sb in
         f d _find_doubt let doubt in
@@ -1993,8 +1993,8 @@ word _find_head
     end
 end
 
-#_find_put_found [*, f:Find | d:FindFound] -> [*]
 # A program, and its words.
+[*, f:Find | d:FindFound] -> [*]
 word _find_put_found
     let f:Find d:FindFound in
         d.path@ let path in
@@ -2012,9 +2012,9 @@ word _find_put_found
     end
 end
 
-#_find_groups [*, f:Find | found:ptr] -> [* | firsts:ptr]
 # Puts the programs that do the same into groups (the numbers from 0 on): the
 # first one of each.  Those that may be an accident come last.
+[*, f:Find | found:ptr] -> [* | firsts:ptr]
 word _find_groups
     8 da_new let f:Find found firsts in
         found da_len for i in
@@ -2036,8 +2036,8 @@ word _find_groups
     end
 end
 
-#_find_say_odd [*] -> [*]
 # The programs that were left out.
+[*] -> [*]
 word _find_say_odd
     _find_odds @ 0 == if ret end
     "(left out, as what they leave changes with the memory they run in: " ewrite_buf
@@ -2046,8 +2046,8 @@ word _find_say_odd
     ")\n" ewrite_buf
 end
 
-#_find_say_more [*, f:Find, d:FindFound | v:int] -> [*]
 # How one more example, what d does with changed example v, chooses.
+[*, f:Find, d:FindFound | v:int] -> [*]
 word _find_say_more
     let f:Find d:FindFound v in
         f d v _find_slot_of FindSlot.how@ _FD_GAVE != if ret end
@@ -2062,9 +2062,9 @@ word _find_say_more
     end
 end
 
-#_find_show [* | f:Find] -> [* | shown:int]
 # The hits, the simplest first, each confirmed in a process of its own; those
 # that do not agree on changed examples in groups.
+[* | f:Find] -> [* | shown:int]
 word _find_show
     16 da_new 16 da_new strlist_new let f:Find hits found said in
         f _find_vary
@@ -2112,9 +2112,9 @@ word _find_show
     end
 end
 
-#find_example? [*, addr | len] -> [* | flag]
 # An example for the search of words (3 4 -> 7), not a pattern of code: a value
 # before an arrow and one after it.
+[*, addr:ptr | len:int] -> [* | bool]
 word find_example?
     let a n in
         a n " -> " contains? not if 0 ret end
@@ -2129,8 +2129,8 @@ word find_example?
     end
 end
 
-#_find_option [*, i:int | name:str] -> [* | value:int]
 # The number after option i.
+[*, i:int | name:str] -> [* | value:int]
 word _find_option
     let i a n in
         i 1 + argc >= if a n " needs a number" str_cat _find_bad end
@@ -2138,8 +2138,8 @@ word _find_option
     end
 end
 
-#_find_tried [*] -> [*]
 # A line for each word that is tried: its name, effect and module.
+[*] -> [*]
 word _find_tried
     _find_rows @ 0 == if ret end
     _find_rows @ strlist_len for i in
@@ -2150,8 +2150,8 @@ word _find_tried
     end
 end
 
-#find_main [*] -> [* | status:int]
 # Reads the arguments, searches and prints: 0 when something was found, else 1.
+[*] -> [* | status:int]
 word find_main
     Find.size halloc dup Find.size memzero as Find 64 strbuf_new let f:Find text in
         f _find!

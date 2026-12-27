@@ -5,15 +5,15 @@ import math.sl
 # for and range loops; sort_by, sort_records, lower_bound and
 # upper_bound; +!, cells, cell@, cell!; the sized loads and stores.
 
-#desc [*, a | b] -> [* | order]
+[*, a:int | b:int] -> [* | order:int]
 word desc swap cmp end
 
-#by_first [*, p | q] -> [* | order]
 # Records of two cells, compared by their first.
+[*, p:ptr | q:ptr] -> [* | order:int]
 word by_first @ swap @ swap cmp end
 
-#find_three [* | n] -> [* | index]
 # The first index below n equal to 3, or -1: ret from inside the loop.
+[* | n:int] -> [* | index:int]
 word find_three
     for j in j dup 3 == if ret end drop end
     -1

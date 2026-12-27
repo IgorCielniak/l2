@@ -10,8 +10,8 @@
 # its place (docs/reference/locals.md has a defer that logs).  Compile-time code
 # keeps the compiler's own let.
 
-#scope-names [*] -> [* | tokens]
 # let's names read, to its `in`: their tokens (NAME or NAME:KIND).
+[*] -> [* | tokens:any]
 word scope-names
     list-new
     begin
@@ -28,9 +28,9 @@ word scope-names
 end
 compile-only
 
-#let [*, values... | _] -> [*]
 # Compile time: `let a b:KIND in BODY end`: the names push the values
 # taken from the stack, NAME! sets one; BODY is a scope.
+[*, values ... | _:any] -> [*]
 word let
     "let" ct-control-frame-new
     "locals" scope-names ct-control-set
@@ -40,19 +40,19 @@ end
 immediate
 compile-only
 
-#_scp-leaves? [* | lexeme] -> [* | flag]
 # The word leaves a block early, or is a defer: not one of a body run
 # where its scope is left.
+[* | lexeme:any] -> [* | bool]
 word _scp-leaves?
     " " swap string-append " " string-append
     " ret ?ret ?fail break continue defer " swap string-contains?
 end
 compile-only
 
-#scope-body [* | name] -> [* | tokens]
 # The tokens of a body run at a scope's exits, to its `end`: one with a
 # ret, ?ret, ?fail, break, continue or defer in it is an error. NAME is
 # the form's, for the errors.
+[* | name:any] -> [* | tokens:any]
 word scope-body
     ct-parser-collect-block not if
         drop "[parser-defer-invalid] '" swap string-append "' without 'end'" string-append ct-parser-error
@@ -71,18 +71,18 @@ word scope-body
 end
 compile-only
 
-#defer [*] -> [*]
 # Compile time: `defer BODY end`: BODY runs where the scope it is in is
 # left.
+[*] -> [*]
 word defer
     "defer" scope-body ct-scope-on-exit
 end
 immediate
 compile-only
 
-#arena-scope [*] -> [*]
 # Compile time: `arena-scope BODY end`: a scope with an arena of its own
 # (arena.sl's), freed where it is left.
+[*] -> [*]
 word arena-scope
     "arena_scope_open" ct-definition-exists? not if
         "[parser-defer-invalid] 'arena-scope' needs arena.sl: import arena.sl" ct-parser-error
@@ -94,8 +94,8 @@ end
 immediate
 compile-only
 
-#_scp-defs [*] -> [*]
 # The three names given to these words.
+[*] -> [*]
 word _scp-defs
     "let" ct-control-register-override
     "defer" ct-control-register-override

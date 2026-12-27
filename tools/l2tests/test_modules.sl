@@ -12,17 +12,17 @@
 
 import ./support.sl
 
-#module-source [*] -> [*, addr | len]
 # geom.sl: a module of words other programs link in compiled form.
+[*] -> [*, addr:ptr | len:int]
 word module-source
     "import stdlib.sl
 
 # A module of words other programs link in compiled form.
 
-#square [* | x] -> [* | y]
+[* | any] -> [* | y:any]
 word square dup * end
 
-#hyp2 [*, a | b] -> [* | c]
+[*, a:any | b:any] -> [* | c:any]
 word hyp2 square swap square + end
 
 word greet \"hello from geom\" puts end
@@ -31,8 +31,8 @@ word helper 1 end compile-only
 "
 end
 
-#program-source [*] -> [*, addr | len]
 # app.sl: a program calling the module's words through its interface.
+[*] -> [*, addr:ptr | len:int]
 word program-source
     "import stdlib.sl
 import geom.l2i
@@ -41,10 +41,10 @@ word main 3 4 hyp2 puti cr 7 square puti cr greet 0 end
 "
 end
 
-#build-module [*] -> [*]
 # Writes geom.sl to the scratch directory and compiles it as a module
 # (from the root, without the cache): geom.o and geom.l2i, then its
 # assembly, geom.asm.  The test fails when a compile does.
+[*] -> [*]
 word build-module
     "geom.sl" module-source write-scratch
     let src srcn in
@@ -154,11 +154,11 @@ test-each "a --debug module: its source lines in the program" ( "nasm" ) ( "nati
     end
 end
 
-#long-source [*] -> [*, addr | len]
 # long.sl: a module of 60 words with 200-byte names (each one's global
 # line and second label outgrow room sized by the words' count alone), and
 # an inline word, whose code is only in its callers (not in the object
 # nor the interface).
+[*] -> [*, addr:ptr | len:int]
 word long-source
     "import stdlib.sl\ninline word bump 1 + end\nword user 41 bump end\n"
     "x-" 100 str_repeat
@@ -207,8 +207,8 @@ end
 # or `private`: the assembly that has it is as it was.
 test "hidden words named as an instruction"
     "asmops.sl" "word r12 3 end
-#add [* | n:int] -> [* | n]
-:asm add [* | n:int:rax] -> [* | n:rax] {
+[* | n:int:rax] -> [* | n:int:rax]
+:asm add {
     add rax, 1
 } ;
 " write-scratch 2drop
@@ -218,7 +218,7 @@ import asmops.sl as o
 private
 word mov 5 end
 word byte 6 end
-#__twice [* | n:int] -> [* | n]
+[* | n:int] -> [* | n:int]
 :asm __twice { mov rax, [r12]       ; add, mov
   add [r12], rax } ;
 end

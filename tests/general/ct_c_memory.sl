@@ -13,20 +13,20 @@ import threads.sl
 extern void qsort(void* base, long n, long size, void* cmp)
 extern char* strcpy(char* dst, const char* src)
 
-#by-cell [*, a | b] -> [* | order]
 # qsort's comparison of two cells.
+[*, a:ptr | b:ptr] -> [* | order:any]
 word by-cell @ swap @ swap - end
 callback int by-cell(const void* a, const void* b)
 
-#literal [* | n] -> [*]
 # n put in the program where the immediate word calling it stands.
+[* | n:int] -> [*]
 word literal
     ct-parser-current swap int>string token-with-lexeme
     list-new swap list-append ct-parser-inject
 end compile-only
 
-#SORTED [*] -> [*]
 # 3 1 4 2 sorted by qsort: 1234.
+[*] -> [*]
 word SORTED
     32 alloc
     let p in
@@ -39,8 +39,8 @@ word SORTED
 end
 immediate compile-only
 
-#FILLED [*] -> [*]
 # The fifth byte strcpy wrote in a buffer: 'n' (110).
+[*] -> [*]
 word FILLED
     64 alloc
     let p in
@@ -52,8 +52,8 @@ word FILLED
 end
 immediate compile-only
 
-#MOVED [*] -> [*]
 # A page grown to a MiB by mremap (moved: another mapping follows it).
+[*] -> [*]
 word MOVED
     4096 alloc dup 42 ! 4096 alloc
     let p q in
@@ -65,10 +65,10 @@ word MOVED
 end
 immediate compile-only
 
-#FORKED [*] -> [*]
 # A child changes its copy of a buffer, maps and frees memory, frees the
 # buffer and exits; the parent's buffer is as it was, and what it maps
 # next is zeros: 11 * 100 + 0.
+[*] -> [*]
 word FORKED
     4096 alloc dup 11 !
     let p in
@@ -86,22 +86,22 @@ word FORKED
 end
 immediate compile-only
 
-#twice [* | n] -> [* | m]
+[* | n:int] -> [* | m:int]
 word twice 2 * end
 
-#THREAD [*] -> [*]
 # twice run by a thread spawned at compile time.
+[*] -> [*]
 word THREAD &twice 21 thread_spawn thread_join literal end
 immediate compile-only
 
-#fortyone [*] -> [* | n]
+[*] -> [* | n:int]
 word fortyone 41 end
 
-#call-fortyone [*] -> [* | n]
 # Calls the word from asm.
+[*] -> [* | n:int]
 :asm call-fortyone { call w_fortyone } ;
 
-#CALLED [*] -> [*]
+[*] -> [*]
 word CALLED call-fortyone literal end
 immediate compile-only
 

@@ -6,7 +6,7 @@
 # scheduler, and one may drive another.
 #
 # Usage:
-#   word count_to            # [* | n] -> [*]: yields 1 .. n
+#   word count_to            # [* | n:int] -> [*]: yields 1 .. n
 #       1 swap for dup gen_yield 1 + end drop
 #   end
 #
@@ -88,8 +88,8 @@ const GEN_NATIVE_STACK_SIZE 32768
 const GEN_GUARD_SIZE 4096
 const GEN_BLOCK_SIZE 57344
 
-#__gen_guard [* | addr:ptr] -> [*]
 # Makes the page at addr inaccessible (mprotect PROT_NONE).
+[* | addr:ptr] -> [*]
 word __gen_guard GEN_GUARD_SIZE 0 syscall.mprotect drop end
 
 const GEN_NEW 0
@@ -105,12 +105,12 @@ const GEN_SIZE 344
 # catch part).
 const __GEN_CLOSING -0x67656e636c6f7365
 
-#_gen_left [* | frame:ptr] -> [*]
 # A throw's walk of the defers' scopes comes to the generator's outermost
 # frame: no try of the generator's catches it.  The generator is done, and
 # the error is thrown again in the caller, from its gen_next (throw's
 # address is in the record of the try it goes to: a cell except.sl's throw
 # sets).
+[* | frame:ptr] -> [*]
 :asm _gen_left {
     mov rax, [r12]
     sub rax, 192                ; gen
@@ -154,8 +154,8 @@ const __GEN_CLOSING -0x67656e636c6f7365
 ;
 noreturn
 
-#gen_new [* | fn_ptr:WordAddr] -> [* | own gen:ptr]
 # A generator that will run the word at fn_ptr.
+[* | fn_ptr:ptr(... -> ...)] -> [* | own gen:ptr]
 word gen_new
     GEN_SIZE map_alloc GEN_BLOCK_SIZE map_alloc
     let fn gen base in
@@ -181,30 +181,30 @@ word gen_new
 end
 must-use
 
-#gen_push_arg [*, gen:ptr | value] -> [*]
 # Pushes a value onto a new generator's data stack (an argument of its word).
+[*, gen:ptr | value:any] -> [*]
 word gen_push_arg
     over 8 + @ 8 -
     dup >r swap !
     r> swap 8 + swap !
 end
 
-#gen_new_arg [*, fn_ptr:WordAddr | arg] -> [* | own gen:ptr]
 # A generator whose word starts with arg on its stack.
+[*, fn_ptr:ptr(... -> ...) | arg:any] -> [* | own gen:ptr]
 word gen_new_arg
     swap gen_new
     dup rot gen_push_arg
 end
 must-use
 
-#gen_done? [* | gen:ptr] -> [* | flag:flag]
 # 1 when the generator's word has returned.
+[* | gen:ptr] -> [* | bool]
 word gen_done? @ GEN_DONE == end
 
-#_gen_recs_free [*, rec:ptr | end:ptr] -> [*]
 # Puts except.sl's records from rec to the one before end on its free list
 # (those of this thread's block and of its pages: the others are a
 # generator's or a task's own).
+[*, rec:ptr | end:ptr] -> [*]
 word _gen_recs_free
     while 2dup != do
         over 64 + @ rot
@@ -217,10 +217,10 @@ word _gen_recs_free
     2drop
 end
 
-#gen_next [* | gen:ptr] -> [*, value | 1] || [*, 0 | 0]  R: [*] -> [*]
 # Runs the generator until it yields (its value, then 1) or returns (0 0;
 # also for one that had finished).  Throws what the generator's word throws
 # and does not catch.
+[* | gen:ptr] -> [*, value:any | any] || [*, any | any]  R: [*] -> [*]
 :asm gen_next {
     mov rax, [r12]              ; gen
     add r12, 8
@@ -344,9 +344,9 @@ end
     ret
 } ;
 
-#gen_yield [* | value] -> [*]  R: [*] -> [*]
 # Inside a generator's word: hands value to the gen_next that runs it, and
 # goes on from here at the next gen_next.
+[* | value:any] -> [*]  R: [*] -> [*]
 :asm gen_yield {
     lea rcx, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
@@ -400,15 +400,15 @@ end
     jmp rdx
 } ;
 
-#__gen_closed [* | err] -> [*, err | 2]
 # A throw left a generator gen_free ends: its gen_next gives the error.
+[* | err:a] -> [*, err:a | int]
 word __gen_closed 2 end
 
-#_gen_unwind [* | err] -> (does not return)
 # On the stacks of a generator that ends: what is open there ends with the
 # error.  With a try of its own by except.sl's throw (whose address its
 # record has; gen_free's own record has none until something is thrown), else
 # the defers one by one; both come to its outermost frame, _gen_left.
+[* | err:any] -> [*]
 word _gen_unwind
     tls 16 + @ 88 + @ dup if call end
     2drop
@@ -418,18 +418,18 @@ word _gen_unwind
 end
 noreturn
 
-#__gen_unwind_start [*] -> (does not return)
 # _gen_close's, on the generator's stacks as if its gen_yield had called it.
+[*] -> [*]
 word __gen_unwind_start
     tls 56 + dup @ 104 + @ !
     __GEN_CLOSING _gen_unwind
 end
 noreturn
 
-#_gen_close [*, gen:ptr | inner:ptr] -> [* | err]
 # Ends what a suspended generator has open: the error that left it, or
 # __GEN_CLOSING.  inner is the generator running where it stopped: itself
 # (async.sl ends its tasks here too, as generators, inner a task's own or 0).
+[*, gen:ptr | inner:ptr] -> [* | err:any]
 word _gen_close
     let gen inner in
         gen 104 + inner !
@@ -449,11 +449,11 @@ word _gen_close
 end
 noinline
 
-#gen_free [* | gen:ptr] -> [*]
 # Frees a generator and its stacks.  One that has not finished ends first:
 # its open defers, finally parts and arena-scopes run (see the top of the
 # file); an error of theirs that nothing in it catches is thrown when it is
 # freed.
+[* | gen:ptr] -> [*]
 word gen_free
     dup @ GEN_RUNNING == if "gen_free: the generator is running" die end
     __GEN_CLOSING
@@ -469,13 +469,13 @@ word gen_free
     end
 end
 
-#gen_pull [* | gen:ptr] -> [*, value | 1] || [* | 0]
 # gen_next for loops: when the generator is done, only 0.
+[* | gen:ptr] -> [*, value:any | any] || [* | any]
 word gen_pull gen_next dup 0 == if nip end end
 
-#gen_each [*, gen:ptr | fn_ptr:Quot] -> [*]
-# Calls the quotation fn_ptr [*, ... | value] -> [*, ...] with each value the
+# Calls the quotation fn_ptr with each value the
 # generator yields, then frees the generator.
+[*, gen:ptr | fn_ptr:(... value:any -> ...)] -> [*]
 word gen_each
     let fn in
         while dup gen_pull do fn qcall end
@@ -488,9 +488,9 @@ end
 #   gen foreach_gen puti cr end
 macro foreach_gen () `while dup gen_pull do` emit ;
 
-#_gen-register [*] -> [*]
 # Compile time: foreach_gen opens a block, for the scans ahead for an `end`
 # (a defer's body, a loop around it).
+[*] -> [*]
 word _gen-register "foreach_gen" ct-parser-register-block-opener end
 compile-only
 compile-time _gen-register

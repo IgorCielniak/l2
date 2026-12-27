@@ -6,7 +6,7 @@
 
 import ../../core.sl
 
-#run [* | defs] -> [*]
+[* | defs:any] -> [*]
 word run
     let defs in
         defs list-length for i in
@@ -21,7 +21,7 @@ word run
 end
 compile-only
 
-#check [* | ops] -> [*]
+[* | ops:any] -> [*]
 word check
     "" nil 0 let ops told first n in
         ops list-length for i in
@@ -40,8 +40,8 @@ word check
 end
 compile-only
 
-#moves? [* | op] -> [* | flag]
 # One of the words, written there (not a macro's).
+[* | op:any] -> [* | bool]
 word moves?
     let op in
         op "op" map-get drop "word" string-equal? not if 0 ret end
@@ -53,7 +53,7 @@ word moves?
 end
 compile-only
 
-#tell [*, op, words | n] -> [*]
+[*, op:any, words:any | n:int] -> [*]
 word tell
     let op words n in
         n 3 < if ret end
@@ -62,5 +62,6 @@ word tell
 end
 compile-only
 
+[*] -> [*]
 word plugin-init "stack-juggling" "run" ct-lint-define end
 compile-only

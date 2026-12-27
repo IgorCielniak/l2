@@ -8,8 +8,8 @@ import simd.sl
 const SIZE 1000
 const ROUNDS 100
 
-#rounds [*, cr:v2f | ci:v2f] -> [* | n:v2i]
 # The rounds each of the two points stays in.
+[*, cr:v2f | ci:v2f] -> [* | n:v2i]
 word rounds
     2.0 v2f_splat 4.0 v2f_splat v2f_zero v2f_zero v2i_zero 0
     let cr:v2f ci:v2f two:v2f four:v2f zr:v2f zi:v2f n:v2i i in
@@ -29,7 +29,7 @@ word rounds
     end
 end
 
-#point [* | i] -> [* | x:float]
+[* | i:int] -> [* | float]
 inline word point int>float 2.0 f* SIZE int>float f/ end
 
 word main

@@ -32,7 +32,7 @@ result. `da_get`, `da_len` and the other `_len` words take the container.
 
 ## An array that grows
 
-`da_push` (`[*, arr | x] -> [* | arr]`) adds at the end. When the array is full it
+`da_push` (`[*, arr:ptr | any] -> [* | arr:ptr]`) adds at the end. When the array is full it
 moves to a larger block, so keep the address that `da_push` returns:
 
 ```l2
@@ -46,7 +46,7 @@ word main
     list da_len puti " numbers" puts
     list 3 da_get puti cr           # index 3
     list da_foreach puti 32 putc end cr
-    list da_pop puti cr drop        # [* | arr] -> [*, arr | x]
+    list da_pop puti cr drop        # [* | arr:a] -> [*, arr:a | any]
     list 0 100 da_set_at            # [*, arr, i | x]
     list da_sort da_foreach puti 32 putc end cr
     list da_free
@@ -65,7 +65,7 @@ end
 
 The usual mistake is to forget the `list!`. The program then goes on with the
 old block, which has been freed. `da_get` does not check the index either.
-`da_get_or` (`[*, arr, i | default] -> [* | x]`) does, and gives the default when
+`da_get_or` (`[*, arr:ptr, i:int | default:any] -> [* | any]`) does, and gives the default when
 the index is outside.
 
 `da_foreach BODY end` runs the body with each element on the stack. A name before
@@ -82,7 +82,7 @@ is there, but empty.
 import stdlib.sl
 import dyn_arr.sl
 
-#squares [* | n:int] -> [* | arr]
+[* | n:int] -> [* | arr:ptr]
 word squares
   4 da_new
   let n arr in
@@ -126,7 +126,7 @@ end
 import stdlib.sl
 import dyn_arr.sl
 
-#squares [* | n:int] -> [* | arr]
+[* | n:int] -> [* | arr:ptr]
 word squares
   4 da_new
   let n arr in
@@ -147,13 +147,13 @@ Worth keeping: `arr x da_push` may move the array, so keep what it leaves: `arr!
 <!-- exercise: largest -->
 
 `largest` shall leave the largest number of an array that is not empty.
-There is only the comment yet. Write the whole word.
+There is only the effect yet. Write the whole word.
 
 ```l2 start
 import stdlib.sl
 import dyn_arr.sl
 
-#largest [* | arr] -> [* | x:int]
+[* | arr:any] -> [* | int]
 ```
 
 ```l2 tests
@@ -187,7 +187,7 @@ end
 import stdlib.sl
 import dyn_arr.sl
 
-#largest [* | arr] -> [* | x:int]
+[* | arr:ptr] -> [* | int]
 word largest
   dup 0 da_get
   let arr best in
@@ -219,7 +219,7 @@ end
 ```
 
 `struct` defines a word to read each field (`Task.waits@`) and one to write it
-(`Task.waits!`, `[*, task | value] -> [*]`). The index of a task in the array is
+(`Task.waits!`, `[*, task:any | value:any] -> [*]`). The index of a task in the array is
 its id. Other containers hold ids. An id stays right when the array moves, and
 it is easy to print.
 
@@ -227,13 +227,13 @@ it is easy to print.
 
 A task may be needed before its own line comes. So the program makes the record
 the first time it sees the name, and finds it by name later. `smap.sl` maps
-strings to cells. `smap_find` is `[*, sm, key | key_len] -> [*, value | found]`:
+strings to cells. `smap_find` is `[*, sm:ptr, key:ptr | key_len:int] -> [*, value:any | found:bool]`:
 
 ```l2
 import stdlib.sl
 import smap.sl
 
-#show [*, key, key_len | value] -> [*]
+[*, key:ptr, key_len:int | value:int] -> [*]
 word show puti " " write_buf puts end
 
 word main
@@ -266,8 +266,8 @@ index is stored:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/planner.sl)
-#task-id [*, addr | len] -> [* | id]
 # The id of the name, a new one the first time it is seen.
+[*, addr:ptr | len:int] -> [* | id:any]
 word task-id
   let name:str in
     ids @ name smap_find if ret end
@@ -292,7 +292,7 @@ import stdlib.sl
 import arr.sl
 import hashmap.sl
 
-#count-it [*, hm | x] -> [* | hm]
+[*, hm:ptr | any] -> [* | hm:ptr]
 word count-it
   let x in dup x hm_find drop 1 + x swap hm_set end
 end
@@ -327,7 +327,7 @@ a name the map does not have.
 import stdlib.sl
 import smap.sl
 
-#cost [*, prices | name:str] -> [* | n:int]
+[*, prices:ptr | name:str] -> [* | n:int]
 word cost
   smap_find
   # now the stack is: price, found
@@ -338,7 +338,7 @@ end
 ```l2 tests
 import test.sl
 
-#shop [*] -> [* | prices]
+[*] -> [* | prices:any]
 word shop 8 smap_new "tea" 3 smap_set "coffee" 5 smap_set end
 
 test "coffee costs 5"
@@ -365,7 +365,7 @@ end
 import stdlib.sl
 import smap.sl
 
-#cost [*, prices | name:str] -> [* | n:int]
+[*, prices:ptr | name:str] -> [* | n:int]
 word cost
   smap_find
   # now the stack is: price, found
@@ -381,7 +381,7 @@ value.
 ## Seen it before: sets
 
 A line may name the same need twice: `test 2 : build build`. It must count once,
-or `test` would wait for ever. `iset_add` (`[*, set | x] -> [*, set | added]`) says
+or `test` would wait for ever. `iset_add` (`[*, set:ptr | any] -> [*, set:ptr | added:bool]`) says
 whether the number was new:
 
 ```l2
@@ -422,7 +422,7 @@ import stdlib.sl
 import dyn_arr.sl
 import set.sl
 
-#different [* | arr] -> [* | n:int]
+[* | arr:any] -> [* | n:int]
 word different
   8 iset_new
   let arr seen in
@@ -464,7 +464,7 @@ import stdlib.sl
 import dyn_arr.sl
 import set.sl
 
-#different [* | arr] -> [* | n:int]
+[* | arr:ptr] -> [* | n:int]
 word different
   8 iset_new
   let arr seen in
@@ -496,7 +496,7 @@ word main
   1 200 pq_push
   5 300 pq_push
   while dup pq_len 0 > do
-    pq_pop                      # [* | pq] -> [*, pq, priority | value]
+    pq_pop                      # [* | pq:ptr] -> [*, pq:ptr, priority:any | value:any]
     puti " (priority " write_buf puti ")" puts
   end
   pq_free
@@ -516,8 +516,8 @@ that waited for it. A task that waits for nothing more goes into the queue:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/planner.sl)
-#finish [*, ready | id] -> [* | ready]
 # The task is done: those that waited only for it can start.
+[*, ready:ptr | id:int] -> [* | ready:ptr]
 word finish
   task Task.users@ da_foreach
     let user in
@@ -530,8 +530,8 @@ word finish
   end
 end
 
-#plan [*] -> [* | done]
 # Prints the tasks in order: how many there were.
+[*] -> [* | done:any]
 word plan
   0 pq_new
   let done ready in
@@ -565,8 +565,8 @@ containers, so it runs on every way out:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/planner.sl)
-#free-tasks [*] -> [*]
 # Gives back the records with what they point to, the array and the map.
+[*] -> [*]
 word free-tasks
   tasks @ da_foreach
     let t in
@@ -591,13 +591,13 @@ numbers of each patient the wrong way round. Look up what `pq_push` takes, and m
 import stdlib.sl
 import pq.sl
 
-#arrive [*, queue, patient:int | urgency:int] -> [* | queue]
+[*, queue:ptr, patient:int | urgency:int] -> [* | queue:ptr]
 word arrive
   pq_push
 end
 
-#treat [* | queue] -> [* | queue]
 # Prints the next patient's number.
+[* | queue:ptr] -> [* | queue:ptr]
 word treat pq_pop puti cr drop end
 
 word main
@@ -635,13 +635,13 @@ It shall print:
 import stdlib.sl
 import pq.sl
 
-#arrive [*, queue, patient:int | urgency:int] -> [* | queue]
+[*, queue:ptr, patient:int | urgency:int] -> [* | queue:ptr]
 word arrive
   swap pq_push
 end
 
-#treat [* | queue] -> [* | queue]
 # Prints the next patient's number.
+[* | queue:ptr] -> [* | queue:ptr]
 word treat pq_pop puti cr drop end
 
 word main
@@ -690,7 +690,7 @@ exit 1
 
 ## Sorting
 
-`da_sort` sorts numbers. `da_sort_by` (`[*, arr | cmp] -> [* | arr]`) sorts by a
+`da_sort` sorts numbers. `da_sort_by` (`[*, arr:ptr | cmp:Quot] -> [* | arr:ptr]`) sorts by a
 quotation that compares two elements: negative when the first goes first. `cmp`
 (math.sl) compares two numbers this way:
 
@@ -704,13 +704,13 @@ struct Player
   field score 8
 end
 
-#player [*, id | score] -> [* | player]
+[*, id:int | score:int] -> [* | player:ptr]
 word player
   Player.size alloc
   let id score p in p id Player.id! p score Player.score! p end
 end
 
-#higher-score [*, a | b] -> [* | n]
+[*, a:Player | b:Player] -> [* | n:int]
 word higher-score Player.score@ swap Player.score@ cmp end
 
 word main
@@ -737,7 +737,7 @@ on":
 import stdlib.sl
 import sortedmap.sl
 
-#show [*, key | value] -> [*]
+[*, key:int | value:int] -> [*]
 word show swap puti "=" write_buf puti 32 putc end
 
 word main
@@ -772,11 +772,11 @@ struct Song
   field seconds 8
 end
 
-#song [*, id:int | seconds:int] -> [* | s:Song]
+[*, id:int | seconds:int] -> [* | s:Song]
 word song Song.size alloc let id seconds s:Song in id s.id! seconds s.seconds! s end end
 
-#shorter-first [*, a:Song | b:Song] -> [* | n:int]
 # Below 0 when a comes first, above 0 when b does.
+[*, a:Song | b:Song] -> [* | n:int]
 word shorter-first
   let a:Song b:Song in
     0
@@ -823,11 +823,11 @@ struct Song
   field seconds 8
 end
 
-#song [*, id:int | seconds:int] -> [* | s:Song]
+[*, id:int | seconds:int] -> [* | s:Song]
 word song Song.size alloc let id seconds s:Song in id s.id! seconds s.seconds! s end end
 
-#shorter-first [*, a:Song | b:Song] -> [* | n:int]
 # Below 0 when a comes first, above 0 when b does.
+[*, a:Song | b:Song] -> [* | n:int]
 word shorter-first
   let a:Song b:Song in
     a.seconds@ b.seconds@ cmp
@@ -881,7 +881,7 @@ player at the front, print the number, and put the player back at the end.
 import stdlib.sl
 import deque.sl
 
-#turn [* | line] -> [* | line]
+[* | line:ptr] -> [* | line:ptr]
 word turn
   dq_pop_front
   puti cr
@@ -920,7 +920,7 @@ It shall print:
 import stdlib.sl
 import deque.sl
 
-#turn [* | line] -> [* | line]
+[* | line:ptr] -> [* | line:ptr]
 word turn
   dq_pop_front
   dup puti cr
@@ -984,11 +984,11 @@ import stack.sl
 
 stack open 100
 
-#opener [* | c:int] -> [* | c:int]
 # The bracket that opens for a closing one, 0 for any other byte.
+[* | c:int] -> [* | c:int]
 word opener match [')'] => '(' [']'] => '[' ['}'] => '{' [_] => 0 end end
 
-#balanced? [* | text:str] -> [* | flag:flag]
+[* | text:str] -> [* | bool]
 word balanced?
   open.clear
   let text:str in
@@ -1038,11 +1038,11 @@ import stack.sl
 
 stack open 100
 
-#opener [* | c:int] -> [* | c:int]
 # The bracket that opens for a closing one, 0 for any other byte.
+[* | c:int] -> [* | c:int]
 word opener match [')'] => '(' [']'] => '[' ['}'] => '{' [_] => 0 end end
 
-#balanced? [* | text:str] -> [* | flag:flag]
+[* | text:str] -> [* | bool]
 word balanced?
   open.clear
   let text:str in
@@ -1083,7 +1083,7 @@ struct Point field x i32 field y i32 end derive eq hash
 make Points Vec(Point)
 make Labels Map(Point int)
 
-#point [*, x | y] -> [* | p:Point]
+[*, int | y:int] -> [* | p:Point]
 word point let x y in Point.size alloc as Point let p in p x Point.x! p y Point.y! p end end end
 
 word main
@@ -1123,7 +1123,7 @@ shows how to write a template of your own.
 ## Exercises
 
 1. Find the first number that comes twice in a list. Write `first-twice`
-   (`[* | list] -> [*, x | found]`) for a `[ ... ]` list, with a set.
+   (`[* | list:any] -> [*, any | found:any]`) for a `[ ... ]` list, with a set.
 2. Write `group-by-length`: given a string list, print the strings grouped by
    their length, shortest first. Use a sorted map from a length to a `dyn_arr` of
    indexes.
@@ -1142,7 +1142,7 @@ import dyn_arr.sl
 import set.sl
 import sortedmap.sl
 
-#first-twice [* | list] -> [*, x | found]
+[* | list:ptr] -> [*, any | found:int]
 word first-twice
   8 iset_new
   let list seen in
@@ -1156,7 +1156,7 @@ word first-twice
   0 0
 end
 
-#group-by-length [* | sl] -> [*]
+[* | sl:ptr] -> [*]
 word group-by-length
   sm_new
   let words groups in
@@ -1202,7 +1202,7 @@ so it is multiplied, and the number of users is taken off. In `finish` and in
 
 ```l2
 # docs:skip-check (an addition to examples/tutorials/planner.sl)
-#rank [* | task] -> [* | n]
+[* | task:any] -> [* | n:int]
 word rank
   dup Task.priority@ 1000 * swap Task.users@ da_len -
 end

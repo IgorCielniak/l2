@@ -46,8 +46,8 @@ import is.sl
 #   320 the output being drawn
 const __LE_SIZE 352
 
-#__le_reserve [*, buf:ptr | more:int] -> [*]
 # Room in the buffer for more bytes (and a 0 after them).
+[*, buf:ptr | more:int] -> [*]
 word __le_reserve
     let b more in
         b 8 + @ more + 1 + b 16 + @ > if
@@ -65,8 +65,8 @@ word __le_reserve
     end
 end
 
-#__le_put [*, buf:ptr, addr:ptr | n:int] -> [*]
 # The bytes added at the buffer's end.
+[*, buf:ptr, addr:ptr | n:int] -> [*]
 word __le_put
     let b a n in
         b n __le_reserve
@@ -76,7 +76,7 @@ word __le_put
     end
 end
 
-#__le_putc [*, buf:ptr | byte:byte] -> [*]
+[*, buf:ptr | byte:int] -> [*]
 word __le_putc
     let b c in
         b 1 __le_reserve
@@ -86,8 +86,8 @@ word __le_putc
     end
 end
 
-#__le_put_dec [*, buf:ptr | n:int] -> [*]
 # A number (not negative) in decimal.
+[*, buf:ptr | n:int] -> [*]
 word __le_put_dec
     let b n in
         n 10 >= if b n 10 / __le_put_dec end
@@ -95,8 +95,8 @@ word __le_put_dec
     end
 end
 
-#__le_insert [*, buf:ptr, pos:int, addr:ptr | n:int] -> [*]
 # The bytes put in at pos.
+[*, buf:ptr, pos:int, addr:ptr | n:int] -> [*]
 word __le_insert
     let b p a n in
         b n __le_reserve
@@ -107,8 +107,8 @@ word __le_insert
     end
 end
 
-#__le_delete [*, buf:ptr, from:int | to:int] -> [*]
 # The bytes from `from` up to `to` taken out.
+[*, buf:ptr, from:int | to:int] -> [*]
 word __le_delete
     let b f t in
         t f > if
@@ -119,19 +119,19 @@ word __le_delete
     end
 end
 
-#__le_clear [* | buf:ptr] -> [*]
+[* | buf:ptr] -> [*]
 word __le_clear
     dup 8 + 0 !
     dup @ if @ 0 u8! else drop end
 end
 
-#__le_text [* | buf:ptr] -> [*, addr:ptr | n:int]
+[* | buf:ptr] -> [*, addr:ptr | n:int]
 word __le_text
     dup @ swap 8 + @
 end
 
-#__le_write [*, addr:ptr | n:int] -> [*]
 # To stdout, all of it.
+[*, addr:ptr | n:int] -> [*]
 word __le_write
     let a n in
         while n 0 > do
@@ -144,8 +144,8 @@ word __le_write
     end
 end
 
-#__le_getc [*] -> [* | byte:byte]
 # A byte of stdin (-1: none left).
+[*] -> [* | byte:int]
 word __le_getc
     0
     let c in
@@ -157,8 +157,8 @@ word __le_getc
     end
 end
 
-#le_new [*] -> [* | own le:ptr]
 # A line editor (no history file, no completer).
+[*] -> [* | own le:ptr]
 word le_new
     __LE_SIZE alloc
     let le in
@@ -168,14 +168,14 @@ word le_new
 end
 must-use
 
-#__le_release [* | buf:ptr] -> [*]
 # The buffer's memory freed.
+[* | buf:ptr] -> [*]
 word __le_release
     dup @ if dup @ swap 16 + @ free else drop end
 end
 
-#le_free [* | le:ptr] -> [*]
 # The editor and what it holds freed.
+[* | le:ptr] -> [*]
 word le_free
     let le in
         le __le_release le 32 + __le_release le 56 + __le_release
@@ -185,20 +185,20 @@ word le_free
     end
 end
 
-#le_interrupted? [* | le:ptr] -> [* | flag:flag]
 # Whether the last line le_read gave was dropped with Ctrl-C (it is then
 # empty).
+[* | le:ptr] -> [* | bool]
 word le_interrupted? 144 + @ end
 
-#le_tty? [* | le:ptr] -> [* | flag:flag]
 # Whether stdin and stdout are a terminal (the line is edited in place).
+[* | le:ptr] -> [* | bool]
 word le_tty? 152 + @ end
 
-#le_history_count [* | le:ptr] -> [* | n:int]
+[* | le:ptr] -> [* | n:int]
 word le_history_count 80 + @ end
 
-#le_history_get [*, le:ptr | i:int] -> [*, addr:ptr | n:int]
 # The history's line i (0 the oldest).
+[*, le:ptr | i:int] -> [*, addr:ptr | n:int]
 word le_history_get
     let le i in
         le 56 + @ i 8 * + @
@@ -213,9 +213,9 @@ word le_history_get
     end
 end
 
-#le_history_add [*, le:ptr, addr:ptr | n:int] -> [*]
 # The line added to the history (an empty one, or one the same as the
 # last, is not).
+[*, le:ptr, addr:ptr | n:int] -> [*]
 word le_history_add
     let le a n in
         n 0 <= if ret end
@@ -231,9 +231,9 @@ word le_history_add
     end
 end
 
-#le_history_file [*, le:ptr, path:ptr | path_len:int] -> [*]
 # The history kept in the file: what it holds read now, le_history_save
 # writing it.
+[*, le:ptr, path:ptr | path_len:int] -> [*]
 word le_history_file
     let le p pn in
         p pn str_copy
@@ -283,9 +283,9 @@ word le_history_file
     end
 end
 
-#le_history_save [* | le:ptr] -> [*]
 # The history's last 1000 lines written to its file (le_history_file; the
 # directories to it are made).
+[* | le:ptr] -> [*]
 word le_history_save
     let le in
         le 88 + @ 0 == if ret end
@@ -323,17 +323,17 @@ word le_history_save
     end
 end
 
-#le_set_completer [*, le:ptr | fn:Quot] -> [*]
-# Tab's candidates: the quotation fn [*, le:ptr, prefix:str] -> [*] is called
+# Tab's candidates: the quotation fn is called
 # with the word before the cursor and gives each candidate that starts with it
 # to le_add_candidate.
+[*, le:ptr | fn:(le:ptr prefix:str -> )] -> [*]
 word le_set_completer
     swap 104 + swap !
 end
 
-#le_add_candidate [*, le:ptr, addr:ptr | n:int] -> [*]
 # A completion (a copy is kept; the text that replaces the prefix, a
 # trailing space included if one is wanted).
+[*, le:ptr, addr:ptr | n:int] -> [*]
 word le_add_candidate
     let le a n in
         le 112 + a n __le_put
@@ -342,8 +342,8 @@ word le_add_candidate
     end
 end
 
-#__le_width [*, addr:ptr | n:int] -> [* | columns:int]
 # Characters (UTF-8 lead bytes) in the text.
+[*, addr:ptr | n:int] -> [* | columns:int]
 word __le_width
     0
     let a n w in
@@ -354,8 +354,8 @@ word __le_width
     end
 end
 
-#__le_prev [*, le:ptr | pos:int] -> [* | pos:int]
 # The start of the character before pos.
+[*, le:ptr | pos:int] -> [* | pos:int]
 word __le_prev
     let le p in
         p 0 > if -1 p+! end
@@ -364,8 +364,8 @@ word __le_prev
     end
 end
 
-#__le_next [*, le:ptr | pos:int] -> [* | pos:int]
 # The start of the character after pos.
+[*, le:ptr | pos:int] -> [* | pos:int]
 word __le_next
     let le p in
         p le 8 + @ < if 1 p+! end
@@ -374,8 +374,8 @@ word __le_next
     end
 end
 
-#__le_refresh [*, le:ptr, prompt:ptr, prompt_len:int, width:int | pos:int] -> [*]
 # The line drawn again, the cursor at pos.
+[*, le:ptr, prompt:ptr, prompt_len:int, width:int | pos:int] -> [*]
 word __le_refresh
     let le pa pn pw pos in
         le 320 +
@@ -396,8 +396,8 @@ word __le_refresh
     end
 end
 
-#__le_word_start [*, le:ptr | pos:int] -> [* | pos:int]
 # The start of the word before pos (spaces before it skipped).
+[*, le:ptr | pos:int] -> [* | pos:int]
 word __le_word_start
     let le p in
         while p 0 > and-if le @ p + 1 - u8@ ' ' == end do -1 p+! end
@@ -406,8 +406,8 @@ word __le_word_start
     end
 end
 
-#__le_set [*, le:ptr, addr:ptr | n:int] -> [*]
 # The line replaced by the text, the cursor at its end.
+[*, le:ptr, addr:ptr | n:int] -> [*]
 word __le_set
     let le a n in
         le __le_clear
@@ -416,8 +416,8 @@ word __le_set
     end
 end
 
-#__le_cand [*, le:ptr | i:int] -> [*, addr:ptr | n:int]
 # Candidate i.
+[*, le:ptr | i:int] -> [*, addr:ptr | n:int]
 word __le_cand
     let le k in
         le 112 + @ 0
@@ -433,8 +433,8 @@ word __le_cand
     end
 end
 
-#__le_complete [* | le:ptr] -> [*]
 # Tab: the word before the cursor completed (see le_set_completer).
+[* | le:ptr] -> [*]
 word __le_complete
     let le in
         le 104 + @ 0 == if ret end
@@ -481,14 +481,14 @@ word __le_complete
     end
 end
 
-#__le_unspace [*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
 # Without the spaces it ends with (a candidate as it is listed).
+[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
 word __le_unspace
     while dup 0 > and-if over over + 1 - u8@ ' ' == end do 1 - end
 end
 
-#__le_cols [*] -> [* | cols:int]
 # The terminal's width (TIOCGWINSZ on stdout), 80 when it gives none.
+[*] -> [* | cols:int]
 word __le_cols
     80 8 alloc
     let width ws in
@@ -501,7 +501,6 @@ word __le_cols
     end
 end
 
-#__le_fresh_line [*] -> [*]
 # Starts the prompt on a line of its own when the output before it left
 # the cursor after the start of a line (`1 puti` writes no newline): as
 # many spaces as the terminal is wide end on the same line from its start
@@ -509,6 +508,7 @@ end
 # after it; a carriage return then goes back to the start of the line they
 # ended on.  Nothing is read from the terminal, so typed-ahead input is
 # left alone.
+[*] -> [*]
 word __le_fresh_line
     __le_cols
     dup 1 + alloc
@@ -520,8 +520,8 @@ word __le_fresh_line
     end
 end
 
-#__le_list [* | le:ptr] -> [*]
 # The candidates listed in columns, below the line.
+[* | le:ptr] -> [*]
 word __le_list
     let le in
         __le_cols
@@ -561,8 +561,8 @@ word __le_list
     end
 end
 
-#__le_raw [* | le:ptr] -> [*]
 # The terminal in raw mode (its settings kept at 184).
+[* | le:ptr] -> [*]
 word __le_raw
     let le in
         0 0x5401 le 184 + syscall.ioctl drop
@@ -578,14 +578,14 @@ word __le_raw
     end
 end
 
-#__le_cooked [* | le:ptr] -> [*]
 # The terminal's settings put back.
+[* | le:ptr] -> [*]
 word __le_cooked
     0 0x5403 rot 184 + syscall.ioctl drop
 end
 
-#__le_read_plain [*, le:ptr, prompt:ptr | prompt_len:int] -> [*, addr:ptr | n:int]
 # A line read a byte at a time (n -1: none left).
+[*, le:ptr, prompt:ptr | prompt_len:int] -> [*, addr:ptr | n:int]
 word __le_read_plain
     let le pa pn in
         pa pn __le_write
@@ -607,10 +607,10 @@ word __le_read_plain
     end
 end
 
-#__le_escape [* | le:ptr] -> [* | key:int]
 # The key an escape sequence names: 'A' 'B' 'C' 'D' (the arrows), 'H'
 # 'F' (Home, End), 'X' (Delete), 'b' 'f' (Alt-B/F), 127 (Alt-Backspace);
 # 0 another.
+[* | le:ptr] -> [* | key:int]
 word __le_escape
     drop
     __le_getc
@@ -646,9 +646,9 @@ word __le_escape
     end
 end
 
-#__le_history_move [*, le:ptr, hi:int | step:int] -> [* | hi:int]
 # Up (step -1) or down (1) the history from line hi (the count: the line
 # being written).
+[*, le:ptr, hi:int | step:int] -> [* | hi:int]
 word __le_history_move
     let le hi step in
         step 0 < hi 0 > and if
@@ -671,11 +671,11 @@ word __le_history_move
     end
 end
 
-#le_read [*, le:ptr, prompt:ptr, prompt_len:int | width:int] -> [*, tmp addr:ptr | n:int]
 # A line, without its newline (n -1: the input ended).  width is how many
 # columns the prompt takes (without its colour codes).  The text is the
 # editor's until the next le_read.  A line read on a terminal is added to
 # the history.
+[*, le:ptr, prompt:ptr, prompt_len:int | width:int] -> [*, tmp addr:ptr | n:int]
 word le_read
     let le pa pn pw in
         le 144 + 0 !

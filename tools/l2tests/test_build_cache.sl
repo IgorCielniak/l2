@@ -12,22 +12,22 @@
 
 import ./tools_support.sl
 
-#program [*] -> [*]
 # Writes p.sl, the program the tests build, to the scratch directory.
+[*] -> [*]
 word program
     "p.sl" "import stdlib.sl\nword sq dup * end\nword main 7 sq puti cr 0 end\n" write-scratch 2drop
 end
 
-#build [*, args | args_len] -> [*]
 # Builds p.sl in the scratch directory with the arguments, without
 # L2_CACHE_DIR (the cache is the build directory's own); it must succeed.
+[*, args:ptr | args_len:int] -> [*]
 word build
     "p.sl " 2swap str_cat comp-cmd "L2_CACHE_DIR" cmd_unset_env run ok
 end
 
-#build-shared [*, args, args_len, cache | cache_len] -> [*]
 # Builds p.sl with the arguments and L2_CACHE_DIR set to CACHE (in the
 # scratch directory); it must succeed.
+[*, args:ptr, args_len:int, cache:ptr | cache_len:int] -> [*]
 word build-shared
     let a an c cn in
         "p.sl " a an str_cat comp-cmd "L2_CACHE_DIR" c cn scratch-path cmd_env run ok
@@ -48,8 +48,8 @@ end
 
 global asm-count
 
-#asm-in? [*, path, path_len | type] -> [*]
 # A walk's visitor: counts the .asm files (in the global asm-count).
+[*, path:ptr, path_len:int | type:any] -> [*]
 word asm-in?
     drop ".asm" ends_with? if asm-count 1 +! end
 end
@@ -123,13 +123,13 @@ test-each "reproducible executables" ( "nasm" ) ( "native" )
     end
 end
 
-#source [*, name, name_len, text | text_len] -> [*]
 # Writes the text to NAME in the scratch directory.
+[*, name:ptr, name_len:int, text:ptr | text_len:int] -> [*]
 word source write-scratch 2drop end
 
-#build-in-cache [*, args | args_len] -> [*]
 # Builds with the arguments (split at spaces, the source among them) and
 # L2_CACHE_DIR the scratch directory's cache/.
+[*, args:ptr | args_len:int] -> [*]
 word build-in-cache comp-cmd "L2_CACHE_DIR" "cache" scratch-path cmd_env run end
 
 # A hit does not read the source: its entry's flags line is taken then.  A
@@ -150,9 +150,9 @@ test "a flags line changed or gone: not the old one's"
     "fourth" exe-out "8\n" assert-str=
 end
 
-#hot-build [*, list | list_len] -> [*, addr | len]
 # Builds h.sl with --hot-words hot.txt, hot.txt holding the list: "1"
 # when the cache had it, else "0".
+[*, list:ptr | list_len:int] -> [*, addr:ptr | len:int]
 word hot-build
     "hot.txt" 2swap source
     "h.sl --temp-dir t -v 1 -o h --hot-words hot.txt" build-in-cache ok
@@ -168,9 +168,9 @@ test "--hot-words: another list, another entry"
     "001" assert-str=
 end
 
-#root-build [*, root | root_len] -> [*, addr | len]
 # Builds r.sl with L2_ROOT the scratch directory's ROOT: "1" or "0" (the
 # cache had it), then the program's exit status.
+[*, root:ptr | root_len:int] -> [*, addr:ptr | len:int]
 word root-build
     let r rn in
         "r.sl --temp-dir t -v 1 -o rx" comp-cmd "L2_CACHE_DIR" "cache" scratch-path cmd_env
@@ -206,8 +206,8 @@ test "an output of the same name elsewhere: linked again"
     out "is up to date" assert-contains
 end
 
-#env-build [*, value, value_len | set:flag] -> [*]
 # Builds p.sl with EN_MODE set to the value (or unset).
+[*, value:ptr, value_len:int | set:bool] -> [*]
 word env-build
     let v vn set in
         "p.sl --temp-dir t -v 1 -o x" comp-cmd "L2_CACHE_DIR" cmd_unset_env
@@ -270,8 +270,8 @@ compile-time " let t tn in
     end
 end
 
-#probe-build [*, code, code_len, use | use_len] -> [* | hit:flag]
 # Builds p.sl, the code and then its use, twice: the cache had the second.
+[*, code:ptr, code_len:int, use:ptr | use_len:int] -> [* | hit:bool]
 word probe-build
     let c cn u un in
         "p.sl" "import stdlib.sl\nimport fs.sl\nimport time.sl\nimport process.sl\nglobal text\nword f 0x7478742e66 text! text 5 end\n" c cn str_cat "\n" str_cat u un str_cat
@@ -284,10 +284,10 @@ word probe-build
     end
 end
 
-#twice [*, code | code_len] -> [* | hits:int]
 # The code (it has f, the text "f.txt" as two cells) defines probe, a word run at compile time by `compile-time probe`
 # and by an immediate word: how many of the two programs the cache had when
 # they were built again.
+[*, code:ptr | code_len:int] -> [* | hits:int]
 word twice
     2dup "compile-time probe\nword main 0 end\n" probe-build >r
     "word use probe end immediate compile-only\nword main use 0 end\n" probe-build r> +
@@ -298,7 +298,7 @@ test "compile-time code without effects: kept"
     # (memory of its own)
     "word probe 100 alloc 100 free end" twice 2 assert=
     "word probe 0 4096 3 0x22 -1 0 mmap 4096 munmap drop end" twice 2 assert=
-    ":asm own [*] -> [* | p:rax] {\n    mov eax, 9\n    xor edi, edi\n    mov esi, 4096\n    mov edx, 3\n    mov r10d, 0x22\n    mov r8, -1\n    xor r9d, r9d\n    syscall\n}\n;\nword probe own drop end" twice 2 assert=
+    "[*] -> [* | p:any:rax]\n:asm own {\n    mov eax, 9\n    xor edi, edi\n    mov esi, 4096\n    mov edx, 3\n    mov r10d, 0x22\n    mov r8, -1\n    xor r9d, r9d\n    syscall\n}\n;\nword probe own drop end" twice 2 assert=
 end
 
 # What compile-time code reads of the outside other than files and variables
@@ -322,16 +322,16 @@ test "compile-time code that reads the outside: not kept"
 end
 
 test "compile-time assembly that reads the outside: not kept"
-    ":asm ask [*] -> [* | n:rax] {\n    rdtsc\n}\n;\nword probe ask drop end" twice 0 assert=
-    ":asm ask [*] -> [* | n:rax] {\n    push rbx\n    xor eax, eax\n    cpuid\n    pop rbx\n}\n;\nword probe ask drop end" twice 0 assert=
+    "[*] -> [* | n:int:rax]\n:asm ask {\n    rdtsc\n}\n;\nword probe ask drop end" twice 0 assert=
+    "[*] -> [* | n:int:rax]\n:asm ask {\n    push rbx\n    xor eax, eax\n    cpuid\n    pop rbx\n}\n;\nword probe ask drop end" twice 0 assert=
     # (getpid's number in rax by a way that shows none, beside a call without
     # effects; and one that comes from elsewhere)
-    ":asm ask [*] -> [* | n:rax] {\n    mov eax, 12\n    xor edi, edi\n    syscall\n    push 39\n    pop rax\n    syscall\n}\n;\nword probe ask drop end" twice 0 assert=
-    ":asm ask [*] -> [* | n:rax] {\n    mov edx, 39\n    mov eax, 12\n    xchg eax, edx\n    syscall\n}\n;\nword probe ask drop end" twice 0 assert=
-    ":asm ask [*] -> [* | n:rax] {\n    mov ecx, 39\n    jmp .go\n.no:\n    mov eax, 12\n.go:\n    syscall\n}\n;\nword probe ask drop end" twice 0 assert=
-    ":asm ask [*] -> [* | n:rax] {\n    mov eax, 39\n    db 0x0f, 0x05\n}\n;\nword probe ask drop end" twice 0 assert=
+    "[*] -> [* | n:int:rax]\n:asm ask {\n    mov eax, 12\n    xor edi, edi\n    syscall\n    push 39\n    pop rax\n    syscall\n}\n;\nword probe ask drop end" twice 0 assert=
+    "[*] -> [* | n:int:rax]\n:asm ask {\n    mov edx, 39\n    mov eax, 12\n    xchg eax, edx\n    syscall\n}\n;\nword probe ask drop end" twice 0 assert=
+    "[*] -> [* | n:int:rax]\n:asm ask {\n    mov ecx, 39\n    jmp .go\n.no:\n    mov eax, 12\n.go:\n    syscall\n}\n;\nword probe ask drop end" twice 0 assert=
+    "[*] -> [* | n:int:rax]\n:asm ask {\n    mov eax, 39\n    db 0x0f, 0x05\n}\n;\nword probe ask drop end" twice 0 assert=
     # (a word it calls)
-    ":asm low [*] -> [* | n:rax] {\n    rdtsc\n}\n;\nword mid low end\nword probe mid drop end" twice 0 assert=
+    "[*] -> [* | n:int:rax]\n:asm low {\n    rdtsc\n}\n;\nword mid low end\nword probe mid drop end" twice 0 assert=
 end
 
 test "compile-time code that writes a file: made again each time"
@@ -347,8 +347,8 @@ test "an event's time read: not kept"
     "word seen event-name drop end compile-only\nword probe \"word.compile.end\" \"seen\" nil ct-event-subscribe drop end compile-only" twice 2 assert=
 end
 
-#c-build [*] -> [* | hit:flag]
 # Builds p.sl again.
+[*] -> [* | hit:bool]
 word c-build "--temp-dir c -v 1 -o x" build hit? end
 
 # A file C code opens to read is one of the compile's; what it opens to write,
@@ -377,8 +377,8 @@ test "a file imported or embedded, changed, gone and new"
     "x" prog run code 6 assert=
 end
 
-#slow-build [*, path | path_len] -> [* | hit:flag]
 # Builds slow.sl with that PATH.
+[*, path:ptr | path_len:int] -> [* | hit:bool]
 word slow-build
     let p pn in
         "slow.sl --temp-dir c -v 1 -o y" comp-cmd "L2_CACHE_DIR" cmd_unset_env "PATH" p pn cmd_env run ok
@@ -405,8 +405,8 @@ test "a source changed during the compile"
     end
 end
 
-#warned [*, args, args_len, colour | colour_len] -> [* | hit?]
 # Builds w.sl, which warns, with the arguments.
+[*, args:ptr, args_len:int, colour:ptr | colour_len:int] -> [* | hit?:bool]
 word warned
     let a an c cn in
         "w.sl --temp-dir c " a an str_cat comp-cmd "L2_CACHE_DIR" cmd_unset_env "CLICOLOR_FORCE" c cn cmd_env run

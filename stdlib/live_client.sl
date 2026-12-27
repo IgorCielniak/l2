@@ -15,10 +15,10 @@ import stdlib.sl
 import linux.sl
 import short_circuit.sl
 
-#live_connect [*, pid, path, path_len, line, text | text_len] -> [* | fd]
 # The text sent to the program: a descriptor to read its answer from, to the
 # end (a line `ok` or `error`, then what there is to say), or a negative
 # errno (-ECONNREFUSED and -ENOENT: no such program runs).
+[*, pid:int, path:ptr, path_len:int, line:int, text:ptr | text_len:int] -> [* | fd:any]
 word live_connect
     112 alloc
     let pid path pn line text tn sa in
@@ -28,7 +28,7 @@ word live_connect
 end
 must-use
 
-#__live_connect [*, pid, path, path_len, line, text, text_len | sa] -> [* | fd]
+[*, pid:int, path:ptr, path_len:int, line:int, text:ptr, text_len:int | sa:ptr] -> [* | fd:any]
 word __live_connect
     0
     let pid path pn line text tn sa n in
@@ -61,8 +61,8 @@ word __live_connect
     end
 end
 
-#__live_digits [*, addr | n] -> [* | end]
 # The number written there, in decimal; the place after it.
+[*, addr:ptr | n:int] -> [* | end:any]
 word __live_digits
     let a n in
         n 9 > if a n 10 / __live_digits a! end
@@ -71,7 +71,7 @@ word __live_digits
     end
 end
 
-#__live_put_all [*, fd, addr | n] -> [* | ok]
+[*, fd:any, addr:ptr | n:int] -> [* | ok:bool]
 word __live_put_all
     let fd a n in
         while n 0 > do
@@ -85,9 +85,9 @@ word __live_put_all
     1
 end
 
-#live_answer [*, answer | n] -> [*, reply, reply_len | status]
 # An answer read to its end taken apart (the reply is a part of it): status
 # 0 when the definitions are in force, 1 when they were refused.
+[*, answer:ptr | n:int] -> [*, reply:ptr, reply_len:int | status:int]
 word live_answer
     let a n in
         n 3 >= and-if a 3 "ok\n" streq end if a 3 + n 3 - 0 ret end
@@ -96,11 +96,11 @@ word live_answer
     end
 end
 
-#live_send [*, pid, path, path_len, line, text | text_len] -> [*, own reply, reply_len | status]
 # The text sent and the answer waited for: status 0 when the definitions are
 # in force, 1 when they were refused (the reply, a string of alloc's, says
 # which or why), a negative errno when the program cannot be reached (the
 # reply is empty).
+[*, pid:int, path:ptr, path_len:int, line:int, text:ptr | text_len:int] -> [*, own reply:ptr|0, reply_len:int | status:any]
 word live_send
     live_connect
     let fd in

@@ -25,10 +25,10 @@ struct CmType
     field right_len i64
 end
 
-#comment-sign [*, names, names_len, sign | sign_len] -> [*]
 # The comment sign of the files with these extensions (".c .h") or names
 # ("Makefile"), between spaces: "//", or with %s for the text, "/* %s */".
 # "" for files that have no comments.
+[*, names:ptr, names_len:int, sign:ptr | sign_len:int] -> [*]
 word comment-sign
     let na nn sa sn in
         g_cm_types @ 0 == if 64 da_new g_cm_types! end
@@ -48,8 +48,8 @@ word comment-sign
     end
 end
 
-#cm-defaults [*] -> [*]
 # The signs lev knows.
+[*] -> [*]
 word cm-defaults
     ".sl .py .pyi .pyx .sh .bash .zsh .fish .rb .pl .pm .r .R .jl .nim .ex .exs .cr .tcl .awk .sed .mk .mak .cmake .yml .yaml .toml .conf .cfg .ps1 .nix .tf .hcl .graphql .gql .coffee .properties .bzl .bazel .desktop .service .env .po .gd .s .S .gnuplot .ninja .just" "#" comment-sign
     "Makefile makefile GNUmakefile Dockerfile Containerfile CMakeLists.txt Gemfile Rakefile Vagrantfile Justfile justfile BUILD WORKSPACE .bashrc .bash_profile .bash_aliases .profile .zshrc .zshenv .gitignore .gitattributes .gitconfig .gitmodules .dockerignore .editorconfig .env .inputrc .tmux.conf .clang-format .clangd fstab hosts crontab" "#" comment-sign
@@ -68,15 +68,15 @@ word cm-defaults
     ".html .htm .xhtml .xml .xsl .xslt .xsd .xaml .svg .plist .vue .svelte .md .markdown .csproj .fxml .ui" "<!-- %s -->" comment-sign
 end
 
-#cm-file [* | buf] -> [*, name, name_len, ext | ext_len]
 # The buffer's file's name and its extension (parts of its path).
+[* | buf:Buf] -> [*, name:ptr, name_len:int, ext:ptr | ext_len:int]
 word cm-file
     Buf.tb@ tb_path path_base 2dup path_ext
 end
 
-#cm-type [* | buf] -> [* | t]
 # The buffer's file's signs: those for its name, else for its extension; a
 # script's, that "#!" starts, has `#`.  0: none known.
+[* | buf:Buf] -> [* | t:any]
 word cm-type
     dup cm-file let b fa fn ea en in
         fn if
@@ -90,9 +90,9 @@ word cm-type
     end
 end
 
-#cm-asm? [* | line] -> [* | flag]
 # In an L2 file: whether the line is in an :asm body (nasm's, whose
 # comments start with `;`).
+[* | line:int] -> [* | bool]
 word cm-asm?
     let l in
         l 4000 min for i in
@@ -113,8 +113,8 @@ word cm-asm?
     end
 end
 
-#cm-text [*, addr | len] -> [*, start | end]
 # Where a line's text starts and ends, without the spaces and tabs around it.
+[*, addr:ptr | len:int] -> [*, start:any | end:any]
 word cm-text
     0 let a n s in
         while s n < and-if a s + u8@ is? [32 | 9] end do 1 s+! end
@@ -123,10 +123,10 @@ word cm-text
     end
 end
 
-#cm-ends [*, text, text_len, l, l_len, r | r_len] -> [*, before | after]
 # How much of the text, a comment, is its sign: the bytes before what it
 # says and after it; 0 0 for a text that is no comment (a sign without its
 # space does as well).
+[*, text:ptr, text_len:int, l:ptr, l_len:int, r:ptr | r_len:int] -> [*, before:int | after:int]
 word cm-ends
     let a n la ln ra rn in
         ln if a n la ln starts_with? not if -1 ln+! end end
@@ -135,10 +135,10 @@ word cm-ends
     end
 end
 
-#cm-nest [*, addr, len, sign, sign_len, right | dir] -> [*, addr | len]
 # The text (taken) with the signs in it numbered one higher (dir 1: a `*/`
 # in a comment would end it, `*1/` does not) or lower (-1); right: the sign is
 # the one after the text (`*/`, `-->`), else the one before it.
+[*, addr:ptr, len:int, sign:ptr, sign_len:int, right:int | dir:int] -> [*, addr:ptr | len:int]
 word cm-nest
     let a n sa sn right dir in
         sa sn trim sn! sa!
@@ -165,13 +165,13 @@ word cm-nest
     end
 end
 
-#cm-replace [*, pos, len, text | text_len] -> [*]
 # The text (freed) in place of the len bytes at pos.
+[*, pos:int, len:int, text:ptr | text_len:int] -> [*]
 word cm-replace let p k a n in ctb p k a n tb_replace a n str_free end end
 
-#cm-line [*, line, l, l_len, r, r_len, indent | back] -> [*]
 # The line made a comment, its sign at the byte indent of it (back 0), or
 # the comment's sign taken away (1).
+[*, line:int, l:ptr, l_len:int, r:ptr, r_len:int, indent:int | back:int] -> [*]
 word cm-line
     let l la ln ra rn ind back in
         l ltext let a n in
@@ -204,9 +204,9 @@ word cm-line
     end
 end
 
-#cm-look [*, first, last, l, l_len, r | r_len] -> [*, back | indent]
 # What gc does with the lines: 1 when each that has text is a comment; the
 # indentation all of these share, in bytes.  -1 0 when none has text.
+[*, first:int, last:int, l:ptr, l_len:int, r:ptr | r_len:int] -> [*, back:int | indent:any]
 word cm-look
     -1 0 0 0 let l1 l2 la ln ra rn back ind ia in_ in
         l2 l1 - 1 + for i in
@@ -229,9 +229,9 @@ word cm-look
     end
 end
 
-#comment-lines [*, first | last] -> [*]
 # The lines (from 0) commented out, or back when all of them are comments,
 # as gc does; the cursor stays at its character.
+[*, first:int | last:int] -> [*]
 word comment-lines
     let l1 l2 in
         cbuf cm-type as CmType let t:CmType in
@@ -256,8 +256,8 @@ word comment-lines
     end
 end
 
-#cm-op [*, first | last] -> [*]
 # The operator: the lines, then the cursor on the first of them.
+[*, first:int | last:int] -> [*]
 word cm-op
     let l1 l2 in
         l1 l2 comment-lines
@@ -265,9 +265,9 @@ word cm-op
     end
 end
 
-#cm-object [*] -> [* | pos]
 # gc after an operator or in visual mode's place of a motion: the comment
 # lines around the cursor (gcgc takes their signs away, dgc deletes them).
+[*] -> [* | pos:any]
 word cm-object
     cbuf cm-type as CmType let t:CmType in
         t 0 == if -1 ret end
@@ -284,8 +284,8 @@ word cm-object
     end
 end
 
-#cm-shown [* | sb] -> [* | sb]
 # The current file's sign as :set cms= takes it.
+[* | sb:ptr] -> [* | sb:ptr]
 word cm-shown
     cbuf dup if cm-type end as CmType let sb t:CmType in
         t if sb t.left@ t.left_len@ trim strbuf_append t.right_len@ if "%s" strbuf_append t.right@ t.right_len@ trim strbuf_append end drop end
@@ -293,9 +293,9 @@ word cm-shown
     end
 end
 
-#cm-set [*, addr | len] -> [*]
 # :set cms=SIGN: the sign of the files of the current one's type (its
 # extension, or its name).
+[*, addr:ptr | len:int] -> [*]
 word cm-set
     let a n in
         cbuf cm-file let fa fn ea en in
@@ -305,18 +305,18 @@ word cm-set
     end
 end
 
-#ex-comment [*] -> [*]
 # :[range]comment: the lines commented out, or back.
+[*] -> [*]
 word ex-comment ex-range cm-op end command "comment"
 
-#cm-keys [*] -> [*]
+[*] -> [*]
 word cm-keys
     KM_NORMAL "gc" q( CM_OP start-op ) key-map
     KM_VISUAL "gc" q( CM_OP v-op ) key-map
     KM_MOTION "gc" q( cm-object ) key-map
 end
 
-#cm-cmd-docs [*] -> [*]
+[*] -> [*]
 word cm-cmd-docs
     "comment" ":[range]comment" "comment the lines out, or back when all of them are comments (as gc)" doc-cmd
 end

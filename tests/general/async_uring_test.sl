@@ -21,23 +21,23 @@ global got              # bytes that arrived
 global wrong            # those that were not the next ones
 global done
 
-#say [*, ok:flag, name:ptr | name_len:int] -> [*]
+[*, ok:bool, name:ptr | name_len:int] -> [*]
 word say 2 pick if "ok    " else "WRONG " end write_buf puts drop end
 
-#pair [*] -> [*, a:Fd | b:Fd]
 # Two connected non-blocking sockets.
+[*] -> [*, a:Fd | b:Fd]
 word pair 1 socketpair dup set_nonblocking drop over set_nonblocking drop end
 
-#take [*, b:ptr | n:int] -> [*]
 # Bytes of the stream: they count up.
+[*, b:ptr | n:int] -> [*]
 word take
     let b n in
         n for i in b i + u8@ got @ 251 % != if 1 wrong+! end 1 got+! end
     end
 end
 
-#send_stream [*, fd:Fd | n:int] -> [*]
 # n bytes that count up, a few at a time, and the end.
+[*, fd:Fd | n:int] -> [*]
 word send_stream
     64 halloc 0
     let fd n b at in

@@ -63,10 +63,10 @@ grammar Tree
     node id = <name>
     node num = <[0-9]+>
 end
-#ex [* | text:str] -> [*]
+[* | text:str] -> [*]
 word ex Ex.parse let v err:str in err nip if err puts err str_free else v puti cr end end end
 
-#tree [* | text:str] -> [*]
+[* | text:str] -> [*]
 word tree
     Tree.parse let t:PegNode err:str in
         err nip if err puts err str_free ret end
@@ -75,7 +75,7 @@ word tree
     end
 end
 
-#wrong [* | err:str] -> [*]
+[* | err:str] -> [*]
 word wrong 2dup puts str_free end
 
 word main

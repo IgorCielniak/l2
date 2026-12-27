@@ -31,7 +31,7 @@ import ../libs/l2repeat.sl
 import short_circuit.sl
 import is.sl
 
-#usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word usage
     "l2 extract --repeated FILE             the code that is in FILE several times, numbered
 l2 extract --repeated FILE N NAME      number N made a word NAME (without NAME where it
@@ -82,47 +82,47 @@ global g_dir            # a directory of this run's own, 0: not made yet
 global g_dir_len
 global g_copies         # the copies beside the files (a string list)
 
-#clean [*] -> [*]
 # What the run made is removed.
+[*] -> [*]
 word clean
     g_copies @ strlist_len for i in g_copies @ i strlist_get unlink ignore end
     g_dir @ if g_dir @ g_dir_len @ rm_tree ignore end
 end
 
-#fail [*, addr | len] -> [*]
 # The message on stderr, and exit status 2.
+[*, addr:ptr | len:int] -> [*]
 word fail clean "l2 extract: " ewrite_buf eputs 2 exit end
 noreturn
 
 # (Ctrl-C stops the program that runs; this one still removes its copies.)
 callback void on-stop(int sig)
 
-#on-stop [* | sig:int] -> [*]
+[* | sig:int] -> [*]
 word on-stop drop 1 g_stopped! end
 
 global g_stopped
 
-#temp [*, name | name_len] -> [*, path | path_len]
 # A file of the run's directory.
+[*, name:ptr | name_len:int] -> [*, path:ptr | path_len:int]
 word temp
     g_dir @ 0 == if "l2extract" mkdtemp 0 < if "cannot make a temporary directory" fail end g_dir_len! g_dir! end
     g_dir @ g_dir_len @ 2swap path_join
 end
 
-#read-text [*, path | path_len] -> [*, text | len]
+[*, path:ptr | path_len:int] -> [*, text:ptr | len:int]
 word read-text
     let a n in a n file_read not if nip neg strerror let e en in a n ": " str_cat e en str_cat fail end end end
 end
 
-#write-text [*, path, path_len, text | text_len] -> [*]
+[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [*]
 word write-text
     let a n t tn in
         a n t tn file_write dup 0 < if neg strerror let e en in a n ": " str_cat e en str_cat fail end else drop end
     end
 end
 
-#a-program [*, name | name_len] -> [* | cmd]
 # The program: a name without a / is looked for in PATH.
+[*, name:ptr | name_len:int] -> [* | cmd:ptr]
 word a-program cmd_new cmd_group cmd_tied end
 
 # ---------------------------------------------------------------------------
@@ -150,8 +150,8 @@ end
 global g_path           # the file the texts are of (absolute)
 global g_path_len
 
-#read-words [*, text | len] -> [* | t:Text]
 # The words the text defines, as the file's.
+[*, text:ptr | len:int] -> [* | t:Text]
 word read-words
     Text.size halloc 8 da_new
     let a n t:Text words in
@@ -175,8 +175,8 @@ word read-words
     end
 end
 
-#word-of [*, words, name | name_len] -> [* | w:Word]
 # The list's word of the name, or 0.
+[*, words:ptr, name:ptr | name_len:int] -> [* | w:Word]
 word word-of
     let l a n in
         l da_len for i in l i da_get let w:Word in w.name@ w.name_len@ a n streq if w ret end end end
@@ -184,13 +184,13 @@ word word-of
     end
 end
 
-#source-of [*, t:Text | w:Word] -> [*, addr | len]
 # From its `word` to its `end` (a part of the text).
+[*, t:Text | w:Word] -> [*, addr:ptr | len:int]
 word source-of let t:Text w:Word in t.text@ w.kw@ + w.end@ w.kw@ - end end
 
-#as-before? [*, old:Text, new:Text | w:Word] -> [* | flag]
 # Whether the old text has the new text's word as it is (one of a name defined
 # more than once, as in the two branches of an ifdef).
+[*, old:Text, new:Text | w:Word] -> [* | bool]
 word as-before?
     let old:Text new:Text w:Word in
         old.words@ da_len for i in
@@ -205,8 +205,8 @@ word as-before?
     end
 end
 
-#changed [*, old:Text | new:Text] -> [* | words]
 # The new text's words that the old one has another way.
+[*, old:Text | new:Text] -> [* | words:ptr]
 word changed
     8 da_new
     let old:Text new:Text out in
@@ -221,8 +221,8 @@ word changed
     end
 end
 
-#names-word? [*, addr, len, name | name_len] -> [* | flag]
 # Whether one of the source's tokens is the name.
+[*, addr:ptr, len:int, name:ptr | name_len:int] -> [* | bool]
 word names-word?
     let a n w wn in
         a n ll_tokens
@@ -234,9 +234,9 @@ word names-word?
     end
 end
 
-#made [*, old:Text, new:Text | changed] -> [* | words]
 # What the changed words call now and did not before: the new words, and those
 # that were there and stand for repeated code now.
+[*, old:Text, new:Text | changed:ptr] -> [* | words:ptr]
 word made
     8 da_new
     let old:Text new:Text l out in
@@ -259,8 +259,8 @@ word made
     end
 end
 
-#inlined [*, t:Text | names] -> [*, addr | len]
 # The text with these words `inline` (a new string).
+[*, t:Text | names:ptr] -> [*, addr:ptr | len:int]
 word inlined
     let t:Text names in
         t.len@ 64 + strbuf_new 0
@@ -288,8 +288,8 @@ global g_main           # what is compiled: the copy, or that of --program
 global g_main_len
 global g_main_obj       # it has no main
 
-#beside [*, path, path_len, end | end_len] -> [*, path | len]
 # A name for a copy in the file's directory (what it imports is found).
+[*, path:ptr, path_len:int, end:ptr | end_len:int] -> [*, path:ptr | len:int]
 word beside
     let a n e en in
         32 strbuf_new ".l2extract-" strbuf_append getpid as int strbuf_append_int e en strbuf_append strbuf_detach
@@ -298,9 +298,9 @@ word beside
     end
 end
 
-#set-copies [* | t:Text] -> [* | ok]
 # Where the texts are compiled; with --program a copy of it that imports the
 # copy of the file (0: it does not import the file).
+[* | t:Text] -> [* | ok:bool]
 word set-copies
     let t:Text in
         g_path @ g_path_len @ ".sl" beside g_copy_len! g_copy!
@@ -328,12 +328,12 @@ word set-copies
     end
 end
 
-#add-build [* | cmd] -> [* | cmd]
 # The options that go to the compiler.
+[* | cmd:ptr] -> [* | cmd:ptr]
 word add-build o_build @ strlist_len for i in o_build @ i strlist_get cmd_arg end end
 
-#first-error [*, addr | len] -> [*, addr | len]
 # The compiler's first error, without its code.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word first-error
     let a n in
         a n lines
@@ -356,9 +356,9 @@ word first-error
     end
 end
 
-#assembly [*, text, len, level | level_len] -> [*, addr, len | ok]
 # The assembly of the program with the text in the file's place, at the level
 # of optimization; ok 0: the compiler's first error.
+[*, text:ptr, len:int, level:ptr | level_len:int] -> [*, addr:ptr, len:int | ok:bool]
 word assembly
     let a n o on in
         g_copy @ g_copy_len @ a n write-text
@@ -375,9 +375,9 @@ word assembly
     end
 end
 
-#asm-name [*, sb, name | name_len] -> [* | sb]
 # A word's name as the labels have it: other characters than letters, digits
 # and a _ are _ and two hexadecimal digits.
+[*, sb:ptr, name:ptr | name_len:int] -> [* | sb:ptr]
 word asm-name
     let sb a n in
         n for i in
@@ -396,7 +396,7 @@ struct Asm
     field labels ptr        # an smap: the line of each label
 end
 
-#read-asm [*, text | len] -> [* | a:Asm]
+[*, text:ptr | len:int] -> [* | a:Asm]
 word read-asm
     Asm.size halloc
     let t n a:Asm in
@@ -413,16 +413,16 @@ word read-asm
     end
 end
 
-#label-line [*, a:Asm, label | len] -> [*, line | found]
+[*, a:Asm, label:ptr | len:int] -> [*, line:any | found:bool]
 word label-line let a:Asm l n in a.labels@ l n smap_find end end
 
-#label-char? [* | c] -> [* | flag]
+[* | c:int] -> [* | bool]
 word label-char? dup is_alnum? swap 95 == or end
 
-#code-of [*, sb, a:Asm, name, name_len | depth] -> [* | sb]
 # The assembly from the label of a word on, up to the next word's.  What only
 # says where in the program the word is becomes the same: its own labels are
 # numbered from 0, a string's label is the string, a quotation's its code.
+[*, sb:ptr, a:Asm, name:ptr, name_len:int | depth:int] -> [* | sb:ptr]
 word code-of
     strlist_new
     let sb a:Asm w wn depth own in
@@ -444,7 +444,7 @@ word code-of
     end
 end
 
-#code-line [*, sb, a:Asm, own, line, len | depth] -> [*, own | sb]
+[*, sb:ptr, a:Asm, own:ptr, line:ptr, len:int | depth:int] -> [*, own:ptr | sb:ptr]
 word code-line
     0
     let sb a:Asm own b n depth i in
@@ -476,12 +476,12 @@ word code-line
     end
 end
 
-#skip-label [*, line, len | label_len] -> [*, addr | len]
 # The line after so many bytes.
+[*, line:ptr, len:int | label_len:int] -> [*, addr:ptr | len:int]
 word skip-label let a n k in a k + n k - end end
 
-#numbered? [*, name, len, start | start_len] -> [* | flag]
 # Whether the name is START and a number.
+[*, name:ptr, len:int, start:ptr | start_len:int] -> [* | bool]
 word numbered?
     let a n s sn in
         n sn > and-if a n s sn starts_with? end not if 0 ret end
@@ -489,8 +489,8 @@ word numbered?
     end
 end
 
-#word-code [*, a:Asm, name | name_len] -> [*, addr | len]
 # The code of the word (as the program's labels name it); "" when it has none.
+[*, a:Asm, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word word-code
     let a:Asm w wn in
         a "w_" w wn str_cat label-line nip not if "" ret end
@@ -500,20 +500,20 @@ word word-code
     end
 end
 
-#strlist_find [*, sl, addr | len] -> [* | i]
+[*, sl:ptr, addr:ptr | len:int] -> [* | i:int]
 word strlist_find let l a n in l strlist_len for i in l i strlist_get a n streq if i ret end end -1 end end
 
 # ---------------------------------------------------------------------------
 #  The second way: the fuzzer
 # ---------------------------------------------------------------------------
 
-#before-name [*, name | name_len] -> [*, addr | len]
 # What the copy of the old word is called.
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word before-name "__before" str_cat end
 
-#with-old [*, old:Text, new:Text, w | v] -> [*, addr | len]
 # The new text with the old word v in it too, before the new one w, under its
 # other name, with the comment that says what it takes.
+[*, old:Text, new:Text, w:Word | v:Word] -> [*, addr:ptr | len:int]
 word with-old
     let old:Text new:Text w:Word v:Word in
         new.len@ v.end@ + v.start@ - 64 + strbuf_new new.text@ w.start@ strbuf_append
@@ -539,9 +539,9 @@ word with-old
     end
 end
 
-#fuzz [*, name, name_len, other, other_len | seconds] -> [*, out, out_len | code]
 # What `l2 fuzz --same` says of the two words (its messages when it could not
 # try).
+[*, name:ptr, name_len:int, other:ptr, other_len:int | seconds:int] -> [*, out:ptr, out_len:int | code:int]
 word fuzz
     let a n b bn s in
         o_l2 @ o_l2_len @ a-program "fuzz" cmd_arg "--same" cmd_arg a n cmd_arg b bn cmd_arg g_main @ g_main_len @ cmd_arg
@@ -555,9 +555,9 @@ const VERDICT_ALIKE 1       # no difference found
 const VERDICT_OTHER 2       # it does something else
 const VERDICT_UNKNOWN 3     # not checked
 
-#paragraph-of [*, out, out_len, name | name_len] -> [*, addr | len]
 # What the fuzzer tells of a failure of the word: from `NAME: ` at a line's
 # start to its summary ("" when it tells none).
+[*, out:ptr, out_len:int, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word paragraph-of
     let a n w wn in
         a n w wn ": " str_cat starts_with? if 0 elif a n "\n" w wn str_cat ": " str_cat index_of dup 0 >= if 1 + end
@@ -571,8 +571,8 @@ word paragraph-of
     end
 end
 
-#runs-in [*, out | out_len] -> [* | n]
 # How many runs there were.
+[*, out:ptr | out_len:int] -> [* | n:int]
 word runs-in
     let a n in
         a n " runs in " index_of
@@ -587,14 +587,14 @@ word runs-in
     end
 end
 
-#shown-name [*, name | name_len] -> [*, addr | len]
 # As the fuzzer names it: a private word with its file.
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word shown-name
     let a n in a n "__" starts_with? if g_copy @ g_copy_len @ path_base ":" str_cat a n str_cat else a n end end
 end
 
-#compare [*, old:Text, new:Text, w, v | seconds] -> [*, text, text_len | verdict]
 # Whether the word w does what v did, and in words.
+[*, old:Text, new:Text, w:Word, v:Word | seconds:int] -> [*, text:ptr, text_len:int | verdict:int]
 word compare
     let old:Text new:Text w:Word v:Word s in
         w.name@ w.name_len@ "main" streq if "it runs the program, and that is not tried" VERDICT_UNKNOWN ret end
@@ -637,11 +637,11 @@ word compare
     end
 end
 
-#first-line [*, addr | len] -> [*, addr | len]
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word first-line let a n in a n 10 index_of_byte let i in a i 0 < if n else i end end end end
 
-#no-difference [*, out | out_len] -> [*, addr | len]
 # And which globals the fuzzer could not compare.
+[*, out:ptr | out_len:int] -> [*, addr:ptr | len:int]
 word no-difference
     let a n in
         64 strbuf_new "no difference in " strbuf_append a n runs-in strbuf_append_int " runs" strbuf_append
@@ -655,8 +655,8 @@ word no-difference
     end
 end
 
-#why-not [*, out | out_len] -> [*, addr | len]
 # Why the fuzzer could not try the word: the first sentence of its error.
+[*, out:ptr | out_len:int] -> [*, addr:ptr | len:int]
 word why-not
     first-error
     let a n in
@@ -672,16 +672,16 @@ end
 #  The check
 # ---------------------------------------------------------------------------
 
-#tell [*, name, name_len, text | text_len] -> [*]
 # A line of the result, more lines of the text below it.
+[*, name:ptr, name_len:int, text:ptr | text_len:int] -> [*]
 word tell
     let a n t tn in
         "  " write_buf a n write_buf ": " write_buf t tn "\n" "\n    " replace "\n    \n" "\n\n" replace puts
     end
 end
 
-#names-text [*, words] -> [*, addr | len]
 # The names, commas between them.
+[* | words:ptr] -> [*, addr:ptr | len:int]
 word names-text
     64 strbuf_new
     let l sb in
@@ -692,9 +692,9 @@ word names-text
     end
 end
 
-#check-texts [*, old, old_len, new | new_len] -> [* | status]
 # The words that differ between two texts of the file compared; what is found
 # is printed: a line that sums it up, then a line for each word.
+[*, old:ptr, old_len:int, new:ptr | new_len:int] -> [* | status:int]
 word check-texts
     read-words -rot read-words
     let new:Text old:Text in
@@ -725,9 +725,9 @@ word check-texts
     end
 end
 
-#same-code [*, old:Text, new:Text, words, calls, level | level_len] -> [*, others, why | why_len]
 # The words whose code is another at the level with the calls inlined; why:
 # the new text does not compile.
+[*, old:Text, new:Text, words:ptr, calls:ptr, level:ptr | level_len:int] -> [*, others:ptr, why:ptr|0 | why_len:int]
 word same-code
     let old:Text new:Text words calls o on in
         old calls inlined o on assembly
@@ -764,8 +764,8 @@ word same-code
     end
 end
 
-#compare-all [*, old:Text, new:Text, words | others] -> [* | status]
 # The others given to the fuzzer; the words' results printed.
+[*, old:Text, new:Text, words:ptr | others:ptr] -> [* | status:int]
 word compare-all
     strlist_new 8 da_new 0 0
     let old:Text new:Text words others texts verdicts bad unknown in
@@ -790,7 +790,7 @@ word compare-all
     end
 end
 
-#of-verdict [*, verdict, words | verdicts] -> [* | words]
+[*, verdict:int, words:ptr | verdicts:ptr] -> [* | words:ptr]
 word of-verdict
     8 da_new
     let v l vs out in l da_len for i in vs i da_get v == if out l i da_get da_push out! end end out end
@@ -803,11 +803,11 @@ end
 global g_text           # the file's text
 global g_text_len
 
-#show-diff [*, new | new_len] -> [*]
+[*, new:ptr | new_len:int] -> [*]
 word show-diff let a n in g_text @ g_text_len @ a n 2 diff_text write_buf end end
 
-#change [* | p:LxPlan] -> [* | status]
 # The plan shown, checked, and with --write done.
+[* | p:LxPlan] -> [* | status:int]
 word change
     let p:LxPlan in
         p.why@ if p.why@ p.whyn@ fail end
@@ -831,9 +831,9 @@ word change
     end
 end
 
-#linted [*] -> [*, path | len]
 # What the lint is run on: the file, or the program of it.  The lint tells
 # nothing of the stdlib's own files, so one of them is read as a copy.
+[*] -> [*, path:any | len:int]
 word linted
     o_program @ if o_program @ o_program_len @ ret end
     g_path @ g_path_len @ "/stdlib/" contains? not if g_path @ g_path_len @ ret end
@@ -841,8 +841,8 @@ word linted
     let a n in a n g_text @ g_text_len @ write-text a n end
 end
 
-#findings [*] -> [* | list]
 # What the lint finds in the file.
+[*] -> [* | list:ptr]
 word findings
     linted
     let la ln in
@@ -854,8 +854,8 @@ word findings
     end
 end
 
-#lint [*, path | path_len] -> [*, out | out_len]
 # The compiler's findings in the program, a line of JSON each.
+[*, path:ptr | path_len:int] -> [*, out:ptr | out_len:int]
 word lint
     o_compiler @ o_compiler_len @ a-program -rot cmd_arg "--check" cmd_arg "-W" cmd_arg "repeated" cmd_arg
     "--diagnostics-format" cmd_arg "json" cmd_arg add-build
@@ -880,14 +880,14 @@ word lint
     end
 end
 
-#in-file [* | list] -> [* | list]
 # Those with a place in the file.
+[* | list:ptr] -> [* | list:ptr]
 word in-file
     8 da_new
     let l out in l da_len for i in l i da_get dup g_path @ g_path_len @ rp_here if out swap da_push out! else drop end end out end
 end
 
-#list-findings [* | list] -> [* | status]
+[* | list:ptr] -> [* | status:int]
 word list-findings
     let l in
         l da_len 0 == if "nothing is repeated" puts 0 ret end
@@ -913,23 +913,23 @@ word list-findings
     end
 end
 
-#shorter [*, path | len] -> [*, path | len]
 # The path from the working directory when it is under it.
+[*, path:ptr | len:int] -> [*, path:ptr | len:int]
 word shorter
     getcwd "/" str_cat
     let a n c cn in a n c cn starts_with? if a cn + n cn - else a n end end
 end
 
-#line-text [*, text, len | line] -> [*, addr | len]
 # The line's text.
+[*, text:ptr, len:int | line:int] -> [*, addr:ptr | len:int]
 word line-text
     let a n l in
         a n l 1 rp_offset let at in a at + n at - first-line trim end
     end
 end
 
-#cut-at [*, text, len | byte] -> [*, a, a_len, b, b_len | found]
 # What is before the first such byte, and after it ("" when there is none).
+[*, text:ptr, len:int | byte:int] -> [*, a:ptr, a_len:int, b:ptr, b_len:int | found:int]
 word cut-at
     let a n c in
         a n c index_of_byte
@@ -937,9 +937,9 @@ word cut-at
     end
 end
 
-#take-lines [*, range | range_len] -> [*, from | to]
 # LINE[:COL][-LINE[:COL]] as places in the text: whole lines without columns,
 # the last column included.
+[*, range:ptr | range_len:int] -> [*, from:int | to:int]
 word take-lines
     let a n in
         a n '-' cut-at not if 2drop a n end
@@ -949,7 +949,7 @@ word take-lines
     end
 end
 
-#place-of [*, text, len, place, place_len | first] -> [* | at]
+[*, text:ptr, len:int, place:ptr, place_len:int | first:int] -> [* | at:int]
 word place-of
     let a n p pn first in
         p pn ':' cut-at
@@ -971,7 +971,7 @@ end
 #  The command line
 # ---------------------------------------------------------------------------
 
-#takes-value? [*, option | len] -> [* | flag]
+[*, option:ptr | len:int] -> [* | bool]
 word takes-value?
     let a n in
         "--time --program --at --compiler --l2 -I -D -l -L" split_ws
@@ -979,7 +979,7 @@ word takes-value?
     end
 end
 
-#take-args [*] -> [*]
+[*] -> [*]
 word take-args
     strlist_new g_args! strlist_new o_build! strlist_new g_copies! 6 o_time!
     1
@@ -1013,8 +1013,8 @@ word take-args
     end
 end
 
-#set-programs [*] -> [*]
 # The compiler and the l2 there are, when none is given: those of this tree.
+[*] -> [*]
 word set-programs
     _ll_set_root
     o_compiler @ 0 == if
@@ -1025,15 +1025,15 @@ word set-programs
     end
 end
 
-#set-file [*, path | path_len] -> [*]
+[*, path:ptr | path_len:int] -> [*]
 word set-file path_abs g_path_len! g_path! g_path @ g_path_len @ read-text g_text_len! g_text! end
 
-#arg-count [*, least | most] -> [*]
+[*, least:int | most:int] -> [*]
 word arg-count
     let lo hi in g_args @ strlist_len dup lo < swap hi > or if "wrong arguments: l2 extract --help tells them" fail end end
 end
 
-#run-repeated [*] -> [* | status]
+[*] -> [* | status:int]
 word run-repeated
     1 3 arg-count
     g_args @ 0 strlist_get set-file
@@ -1061,10 +1061,10 @@ word run-repeated
     end
 end
 
-#check-name [*, name | name_len] -> [*]
+[*, name:ptr | name_len:int] -> [*]
 word check-name lx_name_ok let w wn in w if w wn fail end end end
 
-#run-lines [*] -> [* | status]
+[*] -> [* | status:int]
 word run-lines
     3 3 arg-count
     g_args @ 0 strlist_get set-file
@@ -1077,14 +1077,14 @@ word run-lines
     end
 end
 
-#run-check [*] -> [* | status]
+[*] -> [* | status:int]
 word run-check
     2 2 arg-count
     o_at @ if o_at @ o_at_len @ else g_args @ 1 strlist_get path_abs end g_path_len! g_path!
     g_args @ 0 strlist_get read-text g_args @ 1 strlist_get read-text check-texts
 end
 
-#main [*] -> [* | status:int]
+[*] -> [* | status:int]
 word main
     take-args set-programs
     SIGINT on-stop.cb signal_handle ignore SIGTERM on-stop.cb signal_handle ignore

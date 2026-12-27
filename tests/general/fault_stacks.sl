@@ -15,14 +15,14 @@ import fault.sl
 sized_global table 65536
 global throwing
 
-#table-sum [*] -> [* | n]
+[*] -> [* | n:int]
 word table-sum 0 8192 for table r@ 1 - 8 * + @ + end end
 
-#room [*] -> [* | n]
 # Uses some of both stacks.
+[*] -> [* | n:int]
 word room 0 2000 for r@ end 2000 for + end 500 for r@ >r r> + end end noinline
 
-#on-fault [* | sig] -> [*]
+[* | sig:int] -> [*]
 word on-fault
     throwing @ if
         sig_unblock drop
@@ -46,8 +46,8 @@ word return-forever 0 while 1 do dup >r 1 + end end noinline
 word unmapped 1000 as ptr @ drop end noinline
 word sent SIGSEGV raise drop end noinline
 
-#in-child [* | word] -> [*]
 # The word run in a process of its own, which says what its fault was.
+[* | word:any] -> [*]
 word in-child
     fork
     let w child in
@@ -56,7 +56,7 @@ word in-child
     end
 end
 
-#in-thread [* | x] -> [* | y]
+[* | any] -> [* | y:any]
 word in-thread push-forever end
 
 word main

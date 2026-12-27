@@ -4,8 +4,8 @@ import stdlib.sl
 # times in a row and changed between two uses: at -O3 a scratch register that
 # still holds such a value is used again, and must not be after a change.
 
-#pointers [*, a, b, c, d, e, f, g, h, i, j, k, l | n] -> [* | r]
 # Twelve pointers and a count in one loop, some of them moved on.
+[*, a:ptr, b:ptr, c:ptr, d:ptr, e:ptr, f:ptr, g:ptr, h:ptr, i:ptr, j:ptr, k:ptr, l:ptr | n:int] -> [* | r:any]
 word pointers
     0 let a b c d e f g h i j k l n s in
         while n 0 > do
@@ -25,8 +25,8 @@ word pointers
     end
 end
 
-#shifts [*, a, b, c, d, e, f, g, h, i, j, k | n] -> [* | r]
 # Shifts, products and quotients between the uses of the same values.
+[*, a:int, b:int, c:int, d:int, e:int, f:int, g:int, h:int, i:int, j:int, k:int | n:int] -> [* | r:any]
 word shifts
     0 0 let a b c d e f g h i j k n s t in
         while n 0 > do
@@ -46,8 +46,8 @@ word shifts
     end
 end
 
-#calls [*, a, b, c, d, e, f, g, h | p] -> [*]
 # Values used before and after a call and a write to the terminal.
+[*, a:int, b:int, c:int, d:int, e:int, f:int, g:int, h:int | p:ptr] -> [*]
 word calls
     let a b c d e f g h p in
         a b + puti 32 putc a c + puti 32 putc b a - b! b puti 32 putc
@@ -56,9 +56,9 @@ word calls
     end
 end
 
-#chain [*, a, b, c, d, e, f, g, h, i, j, k, p | n] -> [* | r]
 # The inner loop's eleven values have the registers; p and what comes after it
 # are in the frame, one after the other.
+[*, a:int, b:int, c:int, d:int, e:int, f:int, g:int, h:int, i:int, j:int, k:int, p:ptr | n:int] -> [* | r:any]
 word chain
     0 let a b c d e f g h i j k p n m in
         while n 0 > do

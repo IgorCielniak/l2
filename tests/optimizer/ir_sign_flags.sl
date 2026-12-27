@@ -4,27 +4,27 @@ import stdlib.sl
 # read the sign flag that instruction left (js/jns, sets, cmovs): its sign,
 # even where the add or sub overflowed (no test).
 
-#count_down [* | n] -> [* | steps]
+[* | n:int] -> [* | steps:any]
 word count_down
     0 swap while 1 - dup 0 >= do swap 1 + swap end drop
 end noinline
 
-#wraps [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word wraps 1 + 0 < if 1 else 0 end end noinline wrapping
 
-#below [*, x | y] -> [* | v]
+[*, int | y:int] -> [* | v:bool]
 word below - 0 < end noinline wrapping
 
-#pick_sign [*, x | y] -> [* | v]
+[*, int | y:int] -> [* | v:int]
 word pick_sign over over - 0 >= if drop else nip end end noinline
 
-#masked [*, x | m] -> [* | v]
+[*, int | m:int] -> [* | v:int]
 word masked band 0 < if 7 else 8 end end noinline
 
-#flipped [* | x] -> [* | v]
+[* | int] -> [* | v:bool]
 word flipped neg 0 >= end noinline wrapping
 
-#mixed [*, x | y] -> [* | v]
+[*, int | y:int] -> [* | v:int]
 word mixed bxor 0 < if 1 else 2 end end noinline
 
 word main

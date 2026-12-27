@@ -18,8 +18,8 @@ import core.sl
 import ../ct_store.sl
 import short_circuit.sl
 
-#_trace-fits? [*, name | pattern] -> [* | flag]
 # The name is the pattern, a * in it being any text.
+[*, name:any | pattern:any] -> [* | bool]
 word _trace-fits?
     let name p in
         p "*" string-split let parts in
@@ -43,8 +43,8 @@ word _trace-fits?
 end
 compile-only
 
-#_trace-own-name [* | name] -> [* | name]
 # A private word is FILE.sl:NAME here.
+[* | name:a] -> [* | name:a]
 word _trace-own-name
     let name in
         name ".sl:" string-split let parts in
@@ -54,8 +54,8 @@ word _trace-own-name
 end
 compile-only
 
-#_trace-named? [* | name] -> [* | flag]
 # The word was named (a private one with or without its file).
+[* | name:any] -> [* | bool]
 word _trace-named?
     "trace:words" ct-store-get drop "," string-split let name patterns in
         patterns list-length for k in
@@ -67,8 +67,8 @@ word _trace-named?
 end
 compile-only
 
-#_trace-read [* | event] -> [*]
 # A word named is read: marked inline, its calls after this are calls all the same.
+[* | event:any] -> [*]
 word _trace-read
     event-payload "name" map-get let name found in
         found and-if name _trace-named? end if
@@ -80,8 +80,8 @@ word _trace-read
 end
 compile-only
 
-#_trace-words [*] -> [* | list]
 # The handles of the program's words that were named.
+[*] -> [* | list:any]
 word _trace-words
     list-new ct-program-defs let found defs in
         defs list-length for i in
@@ -95,8 +95,8 @@ word _trace-words
 end
 compile-only
 
-#_trace-kinds [* | list] -> [* | names]
 # The kinds in the words' effects, each once.
+[* | list:any] -> [* | names:any]
 word _trace-kinds
     list-new let words names in
         words list-length for i in
@@ -106,10 +106,9 @@ word _trace-kinds
                 text " " string-split let items in
                     items list-length for k in
                         items k list-get ":" string-split let parts in
-                            parts list-length 1 > if
-                                parts 1 list-get let kind in
-                                    names kind list-contains? not kind ct-kind-info nil? not and if names kind list-append drop end
-                                end
+                            parts list-last let kind in
+                                kind string-length 1 <= if continue end
+                                names kind list-contains? not kind ct-kind-info nil? not and if names kind list-append drop end
                             end
                         end
                     end
@@ -121,9 +120,9 @@ word _trace-kinds
 end
 compile-only
 
-#_trace-parsed [* | event] -> [*]
 # The optimizer puts none of them in place of a call, and a word that has a local of
 # each type in their effects makes the debug information know them.
+[* | event:any] -> [*]
 word _trace-parsed
     drop
     # (its second round: the word this one adds is read)
@@ -153,8 +152,8 @@ word _trace-parsed
 end
 compile-only
 
-#_trace-line [*, sort | fields] -> [*]
 # A line of the text: its fields with tabs between.
+[*, sort:any | fields:any] -> [*]
 word _trace-line
     let sort fields in
         "    db \"" sort string-append
@@ -165,8 +164,8 @@ word _trace-line
 end
 compile-only
 
-#_trace-counts [* | handle] -> [*, in | out]
 # How many cells the word takes and leaves by its code (nil nil: not known).
+[* | handle:any] -> [*, in:any | out:any]
 word _trace-counts
     let h in
         h ct-def-kind "word" string-equal? not if nil nil ret end
@@ -179,33 +178,13 @@ word _trace-counts
 end
 compile-only
 
-#_trace-effect [* | handle] -> [* | effect]
-# The word's effect with its kinds; as its comment has it when it has more than one
-# way, `[* | k] -> [*, v | 1] || [* | 0]` ("": it has none).
-word _trace-effect
-    let h in
-        h ct-def-place let place in
-            h ct-def-made-by nil? place nil? not and if
-                h ct-def-name place token-from-origin token-comment dup nil? if drop "" end "\n" string-split let lines in
-                    "#" h ct-def-name _trace-own-name string-append " [" string-append let head in
-                        lines list-length for i in
-                            lines i list-get let line in
-                                line head string-starts-with? line "||" string-contains? and if
-                                    line head string-length 1 - line string-length string-slice ret
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        h ct-def-name ct-definition-kinds dup nil? if drop "" end
-    end
-end
+# The word's effect with its types ("": nobody knows it).
+[* | handle:any] -> [* | effect:any]
+word _trace-effect ct-def-name ct-definition-kinds dup nil? if drop "" end end
 compile-only
 
-#_trace-checked [* | event] -> [*]
 # The text of l2_trace_info, once.
+[* | event:any] -> [*]
 word _trace-checked
     drop
     "trace:text" ct-store-get nip if ret end
@@ -241,6 +220,7 @@ word _trace-checked
 end
 compile-only
 
+[*] -> [*]
 word plugin-init
     ct-plugin-arg dup nil? if drop "trace: which words? -p trace=WORD,WORD" ct-diagnostic-error end
     "trace:words" swap ct-store-set

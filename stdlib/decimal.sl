@@ -43,8 +43,8 @@ import float.sl
 import short_circuit.sl
 import is.sl
 
-kind Dec ptr
-kind Rounding int
+type Dec ptr
+type Rounding int
 
 const ROUND_HALF_EVEN 0
 const ROUND_HALF_UP 1
@@ -59,23 +59,23 @@ const ROUND_FLOOR 6
 #  which is even: the scale, then the number's big
 # ---------------------------------------------------------------------------
 
-#__dec_small? [* | d:Dec] -> [* | flag:flag]
+[* | d:Dec] -> [* | bool]
 inline word __dec_small? as int 1 band end
 
-#__dec_val [* | d:Dec] -> [* | v:int]
 # The number of a small one.
+[* | d:Dec] -> [* | v:int]
 inline word __dec_val as int 8 sar end
 
-#__dec_big [* | d:Dec] -> [* | block:ptr]
 # The block of one that is not small.  (Only here is a 0 seen, dec_parse's and
 # dec_div's for none: ended with a message, not a fault.)
+[* | d:Dec] -> [* | block:ptr]
 word __dec_big
     dup 0 == if "error: decimal.sl: 0 is no Dec (dec_parse of another text, or dec_div by zero, gives it)" eputs 1 exit end
     as ptr
 end
 
-#__dec_wrap [*, big:ptr | scale:int] -> [* | d:Dec]
 # The Dec of a big, which it takes over, and a scale (0 or more).
+[*, big:ptr | scale:int] -> [* | d:Dec]
 word __dec_wrap
     let b s in
         b big_to_int let v ok in
@@ -88,9 +88,9 @@ word __dec_wrap
     end
 end
 
-#dec_new [*, n:int | scale:int] -> [* | own d:Dec]
 # n with its last scale digits after the point: 1999 2 is 19.99 (scale 0 or
 # more).
+[*, n:int | scale:int] -> [* | own d:Dec]
 word dec_new
     let v s in
         v -36028797018963968 >= v 36028797018963968 < and s 127 <= and if
@@ -101,17 +101,17 @@ word dec_new
 end
 must-use
 
-#dec_from_int [* | n:int] -> [* | own d:Dec]
+[* | n:int] -> [* | own d:Dec]
 word dec_from_int 0 dec_new end
 must-use
 
-#dec_from_big [*, big:ptr | scale:int] -> [* | own d:Dec]
 # As dec_new, for a big of bigint.sl's (which stays the caller's).
+[*, big:ptr | scale:int] -> [* | own d:Dec]
 word dec_from_big swap big_copy swap __dec_wrap end
 must-use
 
-#dec_free [* | d:Dec] -> [*]
 # Frees it (nothing for 0, which dec_parse and dec_div leave for no Dec).
+[* | d:Dec] -> [*]
 word dec_free
     let d in
         d __dec_small? d 0 == or if ret end
@@ -119,8 +119,8 @@ word dec_free
     end
 end
 
-#dec_copy [* | d:Dec] -> [* | own d:Dec]
 # Another one of the same value, to free on its own.
+[* | d:Dec] -> [* | own d:Dec]
 word dec_copy
     let d:Dec in
         d __dec_small? if d ret end
@@ -129,43 +129,43 @@ word dec_copy
 end
 must-use
 
-#dec_scale [* | d:Dec] -> [* | scale:int]
 # How many digits it has after the point.
+[* | d:Dec] -> [* | scale:int]
 word dec_scale
     dup __dec_small? if as int 1 shr 127 band else __dec_big @ end
 end
 
-#dec_to_big [* | d:Dec] -> [* | own big:ptr]
 # The number without its point (19.90 is 1990), a new big.
+[* | d:Dec] -> [* | own big:ptr]
 word dec_to_big
     dup __dec_small? if __dec_val big_from_int else __dec_big 8 + @ big_copy end
 end
 must-use
 
-#dec_sign [* | d:Dec] -> [* | sign:int]
 # -1, 0 or 1.
+[* | d:Dec] -> [* | sign:int]
 word dec_sign
     dup __dec_small? if __dec_val dup 0 > swap 0 < - else __dec_big 8 + @ big_sign end
 end
 
-#dec_zero? [* | d:Dec] -> [* | flag:flag]
+[* | d:Dec] -> [* | bool]
 word dec_zero? dec_sign 0 == end
 
 # ---------------------------------------------------------------------------
 #  Powers of ten
 # ---------------------------------------------------------------------------
 
-#__dec_mul? [*, a:int | b:int] -> [*, product:int | ok:flag]
 # The product, and whether it fits in a cell.
-:asm __dec_mul? [*, a:int:rax | b:int:rcx] -> [*, product:int:rax | ok:flag:rdx] {
+[*, a:int:rax | b:int:rcx] -> [*, product:int:rax | ok:bool:rdx]
+:asm __dec_mul? {
     xor edx, edx
     imul rax, rcx
     setno dl
 }
 ;
 
-#__dec_times [*, v:int | e:int] -> [*, v':int | ok:flag]
 # v times ten to the e (e >= 0); ok 0 when that is 2^62 or more in size.
+[*, v:int | e:int] -> [*, v:int | ok:bool]
 word __dec_times
     let v e in
         v 0 == if 0 1 ret end
@@ -176,8 +176,8 @@ word __dec_times
     end
 end
 
-#__dec_big_times [*, big:ptr | e:int] -> [* | big:ptr]
 # The big, which is freed, times ten to the e (e >= 0).
+[*, big:ptr | e:int] -> [* | big:ptr]
 word __dec_big_times
     let b e in
         e 0 <= if b ret end
@@ -188,16 +188,16 @@ word __dec_big_times
     end
 end
 
-#__dec_shift [*, big:ptr | scale:int] -> [* | d:Dec]
 # The Dec of a big, which it takes over, and a scale that may be below 0.
+[*, big:ptr | scale:int] -> [* | d:Dec]
 word __dec_shift
     dup 0 < if neg __dec_big_times 0 end
     __dec_wrap
 end
 
-#__dec_aligned [*, a:Dec | b:Dec] -> [*, va:int, vb:int, scale:int | ok:flag]
 # The numbers of both at the larger scale of the two, when both are small and
 # stay below 2^62.
+[*, a:Dec | b:Dec] -> [*, va:int, vb:int, scale:int | ok:bool]
 word __dec_aligned
     let a b in
         a __dec_small? b __dec_small? and not if 0 0 0 0 ret end
@@ -212,8 +212,8 @@ word __dec_aligned
     end
 end
 
-#__dec_bigs [*, a:Dec | b:Dec] -> [*, biga:ptr, bigb:ptr | scale:int]
 # The same as new bigs, of any two.
+[*, a:Dec | b:Dec] -> [*, biga:ptr, bigb:ptr | scale:int]
 word __dec_bigs
     let a b in
         a dec_scale b dec_scale max let s in
@@ -228,8 +228,8 @@ end
 #  Arithmetic
 # ---------------------------------------------------------------------------
 
-#dec_cmp [*, a:Dec | b:Dec] -> [* | c:int]
 # -1, 0 or 1 as a is less than, equal to or more than b.
+[*, a:Dec | b:Dec] -> [* | c:int]
 word dec_cmp
     let a b in
         a b __dec_aligned let va vb s ok in
@@ -241,7 +241,7 @@ word dec_cmp
     end
 end
 
-#dec_add [*, a:Dec | b:Dec] -> [* | own d:Dec]
+[*, a:Dec | b:Dec] -> [* | own d:Dec]
 word dec_add
     let a b in
         a b __dec_aligned let va vb s ok in
@@ -254,7 +254,7 @@ word dec_add
 end
 must-use
 
-#dec_sub [*, a:Dec | b:Dec] -> [* | own d:Dec]
+[*, a:Dec | b:Dec] -> [* | own d:Dec]
 word dec_sub
     let a b in
         a b __dec_aligned let va vb s ok in
@@ -267,7 +267,7 @@ word dec_sub
 end
 must-use
 
-#dec_mul [*, a:Dec | b:Dec] -> [* | own d:Dec]
+[*, a:Dec | b:Dec] -> [* | own d:Dec]
 word dec_mul
     let a b in
         a dec_scale b dec_scale + let s in
@@ -282,7 +282,7 @@ word dec_mul
 end
 must-use
 
-#dec_neg [* | d:Dec] -> [* | d:Dec]
+[* | d:Dec] -> [* | d:Dec]
 word dec_neg
     let d in
         d __dec_small? if d __dec_val neg d dec_scale dec_new ret end
@@ -291,7 +291,7 @@ word dec_neg
 end
 must-use
 
-#dec_abs [* | d:Dec] -> [* | d:Dec]
+[* | d:Dec] -> [* | d:Dec]
 word dec_abs dup dec_sign 0 < if dec_neg else dec_copy end end
 must-use
 
@@ -299,9 +299,9 @@ must-use
 #  Rounding and division
 # ---------------------------------------------------------------------------
 
-#__dec_away? [*, neg:flag, half:int, odd:flag | mode:Rounding] -> [* | flag:flag]
 # Whether a quotient with a remainder goes one away from zero: half is -1, 0
 # or 1 as the remainder is less than, just or more than half the divisor.
+[*, neg:bool, half:int, odd:bool | mode:Rounding] -> [* | bool]
 word __dec_away?
     let minus half odd mode in
         mode match
@@ -317,8 +317,8 @@ word __dec_away?
     end
 end
 
-#__dec_quotient [*, a:int, b:int | mode:Rounding] -> [* | q:int]
 # a / b rounded to a whole number (both below 2^62 in size, b not 0).
+[*, a:int, b:int | mode:Rounding] -> [* | q:int]
 word __dec_quotient
     let a b mode in
         a b / a b % let q r in
@@ -331,8 +331,8 @@ word __dec_quotient
     end
 end
 
-#__dec_big_quotient [*, a:ptr, b:ptr | mode:Rounding] -> [* | q:ptr]
 # The same of two bigs, which are freed.
+[*, a:ptr, b:ptr | mode:Rounding] -> [* | q:ptr]
 word __dec_big_quotient
     let a b mode in
         a big_sign b big_sign * 0 < a big_abs b big_abs let minus ma mb in
@@ -357,9 +357,9 @@ word __dec_big_quotient
     end
 end
 
-#dec_div [*, a:Dec, b:Dec, places:int | mode:Rounding] -> [* | own d:Dec]
 # a / b with places digits after the point, rounded by the mode; 0, which is
 # no Dec, when b is zero.  places below 0 round to tens, hundreds, ...
+[*, a:Dec, b:Dec, places:int | mode:Rounding] -> [* | own d:Dec]
 word dec_div
     let a:Dec b:Dec places mode:Rounding in
         b dec_zero? if 0 as Dec ret end
@@ -383,17 +383,17 @@ word dec_div
 end
 must-use
 
-#dec_round [*, d:Dec, places:int | mode:Rounding] -> [* | own d:Dec]
 # d with places digits after the point: rounded by the mode when it has more,
 # with zeros added when it has fewer (2.5 to 2 places is 2.50).  places below
 # 0 round to tens, hundreds, ... (1250 to -2 places is 1200 by half-even).
+[*, d:Dec, places:int | mode:Rounding] -> [* | own d:Dec]
 word dec_round
     let d places mode in d 1 dec_from_int places mode dec_div end
 end
 must-use
 
-#dec_trim [* | d:Dec] -> [* | own d:Dec]
 # Without the zeros at its end after the point: 2.500 is 2.5, 3.00 is 3.
+[* | d:Dec] -> [* | own d:Dec]
 word dec_trim
     let d:Dec in
         d dec_scale let s in
@@ -411,9 +411,9 @@ must-use
 #  Text, integers and floats
 # ---------------------------------------------------------------------------
 
-#__dec_exponent [*, addr:ptr | len:int] -> [*, e:int | ok:flag]
 # The digits of an exponent, a sign before them (at most 9999 in size, so
 # that a short text can not ask for much memory).
+[*, addr:ptr | len:int] -> [*, e:int | ok:bool]
 word __dec_exponent
     0 0 let a n minus e in
         n 0 > if a u8@ dup '-' == dup minus! swap '+' == or if 1 a+! -1 n+! end end
@@ -429,10 +429,10 @@ word __dec_exponent
     end
 end
 
-#dec_parse [*, addr:ptr | len:int] -> [*, own d:Dec | ok:flag]
 # The number a text is: a sign, digits with a point, an exponent, as in 12,
 # -0.50, .5, 1.5e3; its scale is the number of digits after the point, less
 # the exponent (at least 0).  Any other text, a space in it too, leaves 0 0.
+[*, addr:ptr | len:int] -> [*, own d:Dec | ok:bool]
 word dec_parse
     let a n in
         n 0 > and-if a u8@ '-' == end
@@ -463,9 +463,9 @@ word dec_parse
     end
 end
 
-#dec_to_str [* | d:Dec] -> [*, own addr:ptr | len:int]
 # Its text, as a new string (free it with str_free): all its digits, those of
 # the scale after the point, no exponent: -0.50, 12, 1000.00.
+[* | d:Dec] -> [*, own addr:ptr | len:int]
 word dec_to_str
     let d in
         d __dec_small? if d __dec_val abs uint>str else d __dec_big 8 + @ big_abs dup big_to_str rot big_free end
@@ -484,9 +484,9 @@ word dec_to_str
     end
 end
 
-#dec_to_int [*, d:Dec | mode:Rounding] -> [*, n:int | ok:flag]
 # The whole number it rounds to by the mode, when that fits in a cell (ok 1);
 # 0 0 when it does not.
+[*, d:Dec | mode:Rounding] -> [*, n:int | ok:bool]
 word dec_to_int
     0 swap dec_round let r in
         r __dec_small? if r __dec_val 1 else r 8 + @ big_to_int end
@@ -494,15 +494,15 @@ word dec_to_int
     end
 end
 
-#dec_to_float [* | d:Dec] -> [* | x:float]
 # The double nearest to it.
+[* | d:Dec] -> [* | float]
 word dec_to_float
     dec_to_str let a n in
         a n str>float drop a n str_free
     end
 end
 
-#dec_from_float [* | x:float] -> [*, own d:Dec | ok:flag]
 # The shortest decimal that reads back as the same double (0.1 is 0.1), not
 # the double's exact value; 0 0 for an infinity or nan.
+[* | float] -> [*, own d:Dec | ok:bool]
 word dec_from_float f>str_short dec_parse end

@@ -5,11 +5,11 @@ import deque.sl
 # while the contents wrap around the buffer end, iteration, clear, and
 # popping an empty deque.
 
-#show [* | x] -> [*]
+[* | int] -> [*]
 word show puti 32 putc end
 
-#dump_dq [* | dq] -> [* | dq]
 # Prints the length and the elements, front to back.
+[* | dq:ptr] -> [* | dq:ptr]
 word dump_dq
     dup dq_len puti ": " write_buf
     dup q( show ) dq_each cr

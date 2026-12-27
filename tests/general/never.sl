@@ -13,8 +13,8 @@ const SAMPLES 8
 #clamp16 [* | n:int] -> [* | n:int]
 no-alloc inline word clamp16 -32768 max 32767 min end
 
-#mix_into [*, out:ptr, in:ptr | n:int] -> [*]
 # Adds the n samples of in to out's.
+[*, out:ptr, in:ptr | n:int] -> [*]
 word mix_into
     let out in_ n in
         n for i in
@@ -23,8 +23,8 @@ word mix_into
     end
 end no-alloc never syscall
 
-#each_sample [*, buf:ptr, n:int | f:ptr] -> [*]
-# Calls f [* | sample] -> [* | sample] on each.
+# Calls f on each.
+[*, buf:ptr, n:int | f:ptr(sample:a -> sample:a)] -> [*]
 word each_sample
     let buf n f in
         n for i in buf i 8 * + dup @ f call ! end
@@ -32,10 +32,10 @@ word each_sample
 end
 trust each_sample no-alloc never puts
 
-#loud [* | s:int] -> [* | s:int]
+[* | s:int] -> [* | s:int]
 word loud labs 2 * clamp16 end no-alloc
 
-#render [* | buf:ptr] -> [*]
+[* | buf:ptr] -> [*]
 word render SAMPLES &loud each_sample end no-alloc never puts
 
 word main

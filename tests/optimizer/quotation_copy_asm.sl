@@ -3,10 +3,10 @@
 import stdlib.sl
 import quot.sl
 
-#inc3 [* | x] -> [* | y]
+[* | int] -> [* | y:int]
 word inc3 3 + end noinline
 
-#twice [*, x | f] -> [* | y]
+[*, int | f:Quot] -> [* | y:any]
 word twice let x f in x f qcall f qcall end end noinline
 
 word main

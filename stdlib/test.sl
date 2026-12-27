@@ -138,22 +138,22 @@ const L2T_XFAIL 2
 const L2T_TODO 4
 const L2T_ONLY 8
 
-#__l2t-get [* | key] -> [* | value]
 # The stored value of a key, or 0 when it has none.
+[* | key:any] -> [* | value:any]
 word __l2t-get
     ct-store-get if else drop 0 end
 end
 compile-only
 
-#__l2t-mf [*, map | key] -> [*, map | value]
 # A field of the map below, which stays (for `$( )` in a quotation).
+[*, map:a | key:any] -> [*, map:a | value:any]
 word __l2t-mf
     over swap map-get drop
 end
 compile-only
 
-#__l2t-escape [* | text] -> [* | escaped]
 # The text with \ " newline and tab escaped, for a string literal.
+[* | text:any] -> [* | escaped:any]
 word __l2t-escape
     "\\" "\\\\" string-replace
     "\"" "\\\"" string-replace
@@ -163,16 +163,16 @@ word __l2t-escape
 end
 compile-only
 
-#__l2t-strtok [*, anchor | text] -> [* | token]
 # A string literal token holding the text, at the anchor token's place.
+[*, anchor:any | text:any] -> [* | token:any]
 word __l2t-strtok
     __l2t-escape "\"" swap string-append "\"" string-append
     token-with-lexeme
 end
 compile-only
 
-#__l2t-unquote [* | token] -> [* | text]
 # A string literal token's lexeme without its quotes (escapes kept).
+[* | token:any] -> [* | text:any]
 word __l2t-unquote
     token-lexeme
     dup string-length 2 < if drop "" ret end
@@ -181,8 +181,8 @@ word __l2t-unquote
 end
 compile-only
 
-#__l2t-loc [* | token] -> [* | text]
 # "path:line" of a token.
+[* | token:any] -> [* | text:any]
 word __l2t-loc
     dup token-origin source-origin-path
     ":" string-append
@@ -190,27 +190,27 @@ word __l2t-loc
 end
 compile-only
 
-#__l2t-mark [*] -> [*]
 # Keeps the parser's position: a check's source is read from the last one
 # kept (a declaration's start or the previous check) up to the check.  The
 # token read last is kept too: tokens made from it (they have its line and
 # column), not written in the source, are left out of the text.
+[*] -> [*]
 word __l2t-mark
     "l2t.mark" ct-parser-get-pos ct-store-set
     "l2t.mark-tok" ct-parser-current ct-store-set
 end
 compile-only
 
-#__l2t-path [* | token] -> [* | path]
 # The path of the file a token comes from ("" when it has no origin).
+[* | token:any] -> [* | path:any]
 word __l2t-path
     token-origin dup nil? if drop "" else source-origin-path end
 end
 compile-only
 
-#__l2t-same-line? [*, anchor | token] -> [* | flag:flag]
 # Whether the token is the anchor or comes before it on its line, in the
 # same file.
+[*, anchor:any | token:any] -> [* | bool]
 word __l2t-same-line?
     over token-line over token-line == not if 2drop 0 ret end
     over token-column over token-column < if 2drop 0 ret end
@@ -218,9 +218,9 @@ word __l2t-same-line?
 end
 compile-only
 
-#__l2t-made? [* | token] -> [* | flag:flag]
 # Whether the token is on the line of the token __l2t-mark kept and not
 # after it: one made from it (or it).
+[* | token:any] -> [* | bool]
 word __l2t-made?
     "l2t.mark-tok" ct-store-get not if 2drop 0 ret end
     dup nil? if 2drop 0 ret end
@@ -230,12 +230,12 @@ word __l2t-made?
 end
 compile-only
 
-#__l2t-line-text [* | token] -> [* | text]
 # The tokens of the token's line up to it (the token is the check just
 # consumed), its last 32 joined by spaces: the source of a check, for its
 # message.  They are read from the position __l2t-mark kept.  What a macro
 # on the line made (its tokens have the macro's column, those of a body it
 # gives again an earlier one) is left out.
+[* | token:any] -> [* | text:any]
 word __l2t-line-text
     "l2t.mark" ct-store-get not if 2drop "" ret end   # anchor mark
     ct-parser-get-pos                                  # anchor mark pos
@@ -260,9 +260,9 @@ word __l2t-line-text
 end
 compile-only
 
-#__l2t-check [* | name] -> [*]
 # Emits the location and the source of the check being compiled (the
 # immediate word just read) and a call of the runtime word `name`.
+[* | name:any] -> [*]
 word __l2t-check
     ct-parser-current                            # name anchor
     dup __l2t-line-text over swap __l2t-strtok   # name anchor expr
@@ -272,15 +272,15 @@ word __l2t-check
 end
 compile-only
 
-#__l2t-at-end [* | tokens] -> [*]
 # Appends the tokens at the end of the input (as lambda.sl does), so they
 # are compiled after the rest of the file.
+[* | tokens:any] -> [*]
 word __l2t-at-end ct-parser-inject-end end
 compile-only
 
-#__l2t-block [*] -> [* | name]
 # Reads `( CODE )` and defines a word of CODE at the end of the input: its
 # name.  The text of CODE is kept under "l2t.block-text".
+[*] -> [* | name:any]
 word __l2t-block
     ct-parser-current >r
     ct-parser-eof? if rdrop "test.sl: expected ( after the check" ct-parser-error end
@@ -298,8 +298,8 @@ word __l2t-block
 end
 compile-only
 
-#__l2t-block-check [* | name] -> [*]
 # A check of a block: `&BLOCK loc expr name`.
+[* | name:any] -> [*]
 word __l2t-block-check
     ct-parser-current >r                         # name (r: anchor)
     __l2t-block                                  # name block
@@ -314,31 +314,31 @@ word __l2t-block-check
 end
 compile-only
 
-#__l2t-pending [*] -> [* | map]
 # The modifiers given since the last test.
+[*] -> [* | map:any]
 word __l2t-pending
     "l2t.pending" ct-store-get if else drop map-new end
 end
 compile-only
 
-#__l2t-pend-set [*, key | value] -> [*]
 # Sets a pending modifier.
+[*, key:any | value:any] -> [*]
 word __l2t-pend-set
     __l2t-pending -rot map-set
     "l2t.pending" swap ct-store-set
 end
 compile-only
 
-#__l2t-pend-get [* | key] -> [* | value]
 # A pending modifier, or 0.
+[* | key:any] -> [* | value:any]
 word __l2t-pend-get
     __l2t-pending swap map-get if else drop 0 end
 end
 compile-only
 
-#__l2t-flag [* | bit] -> [*]
 # Adds a flag to the pending modifiers, with the reason that follows when
 # a string literal does.
+[* | bit:any] -> [*]
 word __l2t-flag
     "flags" __l2t-pend-get bor "flags" swap __l2t-pend-set
     0 ct-parser-peek dup nil? if drop ret end
@@ -348,30 +348,30 @@ word __l2t-flag
 end
 compile-only
 
-#@skip [*] -> [*]
 # The next test is not run; a string literal after it gives the reason.
+[*] -> [*]
 word @skip L2T_SKIP __l2t-flag end
 immediate compile-only
 
-#@xfail [*] -> [*]
 # The next test is expected to fail: its failure is reported as XFAIL, and
 # a pass as XPASS, which fails the run.
+[*] -> [*]
 word @xfail L2T_XFAIL __l2t-flag end
 immediate compile-only
 
-#@todo [*] -> [*]
 # The next test is not finished: it runs, and a failure does not fail the
 # run (it is reported as TODO).
+[*] -> [*]
 word @todo L2T_TODO __l2t-flag end
 immediate compile-only
 
-#@only [*] -> [*]
 # When any test has @only, only such tests run.
+[*] -> [*]
 word @only L2T_ONLY __l2t-flag end
 immediate compile-only
 
-#__l2t-int-arg [* | what] -> [* | n:int]
 # Reads an integer literal for a modifier.
+[* | what:any] -> [* | n:int]
 word __l2t-int-arg
     ct-parser-eof? if " needs a number" string-append ct-parser-error end
     ct-parser-consume token-lexeme try-string>int not if
@@ -381,30 +381,30 @@ word __l2t-int-arg
 end
 compile-only
 
-#@timeout [*] -> [*]
 # `@timeout MS`: the next test's time limit in milliseconds (0: none).
+[*] -> [*]
 word @timeout
     # (kept as -1 for none: 0 is "not given", the runner's --timeout)
     "@timeout" __l2t-int-arg dup 0 <= if drop -1 end "timeout" swap __l2t-pend-set
 end
 immediate compile-only
 
-#@runs [*] -> [*]
 # `@runs N`: how many inputs the next property tries.
+[*] -> [*]
 word @runs "@runs" __l2t-int-arg "runs" swap __l2t-pend-set end
 immediate compile-only
 
-#__l2t-next [* | key] -> [* | n:int]
 # The next number of a counter in the store (0, 1, 2, ...).
+[* | key:any] -> [* | n:int]
 word __l2t-next
     dup __l2t-get dup 1 + rot swap ct-store-set
 end
 compile-only
 
-#_l2t-finish [*] -> [*]
 # At the end of the input (after the last test): defines run-tests, which
 # runs the runner on the tests declared, and main calling it when the
 # program has no main.
+[*] -> [*]
 word _l2t-finish
     "l2t.n" __l2t-get 1 - int>string "&__l2t_rec_" swap string-append
     `word run-tests $( ) __l2t_main end` emit
@@ -414,8 +414,8 @@ word _l2t-finish
 end
 immediate compile-only
 
-#__l2t-schedule-finish [* | anchor] -> [*]
 # Appends _l2t-finish at the end of the input, once.
+[* | anchor:any] -> [*]
 word __l2t-schedule-finish
     "l2t.finish" __l2t-get if drop ret end
     "l2t.finish" 1 ct-store-set
@@ -424,16 +424,16 @@ word __l2t-schedule-finish
 end
 compile-only
 
-#__l2t-ref [* | key] -> [* | ref]
 # A stored fixture word as `&NAME`, or 0.
+[* | key:any] -> [* | ref:any]
 word __l2t-ref
     ct-store-get if "&" swap string-append else drop 0 end
 end
 compile-only
 
-#__l2t-record [*, anchor, name, kind, arg | body] -> [*]
 # Emits the record of a test (name: a string literal token; arg: a word
 # name or nil; body: the body word's name).
+[*, anchor:any, name:any, kind:any, arg:any | body:any] -> [*]
 word __l2t-record
     map-new
     swap "&" swap string-append "body" swap map-set
@@ -476,8 +476,8 @@ word __l2t-record
 end
 compile-only
 
-#__l2t-name [*] -> [*, anchor | name]
 # Reads a test's name (a string literal), with the declaration's token.
+[*] -> [*, anchor:any | name:any]
 word __l2t-name
     ct-parser-current
     ct-parser-eof? if "test.sl: a test needs a name (a string literal)" ct-parser-error end
@@ -488,15 +488,15 @@ word __l2t-name
 end
 compile-only
 
-#__l2t-body-name [*] -> [* | name]
 # A new name for a body word.
+[*] -> [* | name:any]
 word __l2t-body-name
     "l2t.b" __l2t-next int>string "__l2t_body_" swap string-append
 end
 compile-only
 
-#__l2t-done [*] -> [*]
 # Forgets the pending modifiers.
+[*] -> [*]
 word __l2t-done
     "l2t.pending" ct-store-remove
 end
@@ -506,7 +506,7 @@ compile-only
 # the compiler's scans ahead for an `end` (an else-if chain's closed by one
 # `end`, a let's) count them as such, so the ends of a test after a word
 # are not taken for the word's.
-#__l2t-register [*] -> [*]
+[*] -> [*]
 word __l2t-register
     "test" ct-parser-register-block-opener
     "test-each" ct-parser-register-block-opener
@@ -520,8 +520,8 @@ immediate
 compile-only
 __l2t-register
 
-#test [*] -> [*]
 # `test "NAME" BODY end`: declares a test.
+[*] -> [*]
 word test
     __l2t-name                                   # anchor name
     __l2t-mark
@@ -532,10 +532,10 @@ word test
 end
 immediate compile-only
 
-#_l2t-driven [* | driver] -> [*]
 # Compile time: declares a test, as `test` does, that another file runs: its
 # word DRIVER is called in the test's process with the address of the body
 # (async_test.sl's test-async; _l2t_child_run runs the body in a child).
+[* | driver:any] -> [*]
 word _l2t-driven
     >r __l2t-name                                # anchor name
     __l2t-mark
@@ -546,11 +546,11 @@ word _l2t-driven
 end
 compile-only
 
-#_l2t-tested [* | h] -> [*]
 # The modifier test, after a word's end: `word NAME BODY end test`
 # declares the test "NAME" that runs the word, when the plugin test is
 # loaded (l2s -p test); without it the word stays as it is, called by
 # nothing (the tag tells the lint of unused words that it is meant to be).
+[* | h:any] -> [*]
 word _l2t-tested
     "l2t.plugin" ct-store-has? not if "used" 1 ct-def-tag __l2t-done ret end
     let h in
@@ -561,14 +561,14 @@ word _l2t-tested
 end
 compile-only
 
-#__l2t-modifier [*] -> [*]
+[*] -> [*]
 word __l2t-modifier "test" "_l2t-tested" "suffix" nil ct-modifier-define end
 immediate
 compile-only
 __l2t-modifier
 
-#__l2t-rows [*] -> [* | rows]
 # The `( ... )` groups that follow, as a list of token lists.
+[*] -> [* | rows:any]
 word __l2t-rows
     list-new
     begin
@@ -582,8 +582,8 @@ word __l2t-rows
 end
 compile-only
 
-#__l2t-join [* | tokens] -> [* | text]
 # The lexemes of the tokens, joined by spaces.
+[* | tokens:any] -> [* | text:any]
 word __l2t-join
     list-new swap
     begin
@@ -594,8 +594,8 @@ word __l2t-join
 end
 compile-only
 
-#__l2t-row-word [*, anchor | tokens] -> [* | name]
 # Defines `word NAME TOKENS end` at the end of the input: its name.
+[*, anchor:any | tokens:any] -> [* | name:any]
 word __l2t-row-word
     "__l2t_row" gensym                           # anchor toks name
     rot over token-with-lexeme                   # toks name nametok
@@ -605,9 +605,9 @@ word __l2t-row-word
 end
 compile-only
 
-#test-each [*] -> [*]
 # `test-each "NAME" ( ROW ) ( ROW ) ... BODY end`: a test for each row; the
 # row's values are pushed before BODY runs.
+[*] -> [*]
 word test-each
     __l2t-name                                   # anchor name
     __l2t-rows                                   # anchor name rows
@@ -632,9 +632,9 @@ word test-each
 end
 immediate compile-only
 
-#property [*] -> [*]
 # `property "NAME" ( GEN ) ... BODY end`: BODY runs with a value from each
 # generator on the stack (the last one on top), for many random inputs.
+[*] -> [*]
 word property
     __l2t-name                                   # anchor name
     __l2t-rows                                   # anchor name gens
@@ -655,9 +655,9 @@ word property
 end
 immediate compile-only
 
-#suite [*] -> [*]
 # `suite "NAME"`: the tests that follow are in this suite, until the next
 # suite or end-suite; it also starts without fixtures.
+[*] -> [*]
 word suite
     ct-parser-eof? if "suite: needs a name (a string literal)" ct-parser-error end
     ct-parser-consume
@@ -670,8 +670,8 @@ word suite
 end
 immediate compile-only
 
-#end-suite [*] -> [*]
 # Ends the suite: the tests that follow are in none, without fixtures.
+[*] -> [*]
 word end-suite
     "l2t.suite" ct-store-remove
     "l2t.be" ct-store-remove "l2t.ae" ct-store-remove
@@ -679,8 +679,8 @@ word end-suite
 end
 immediate compile-only
 
-#__l2t-fixture [* | key] -> [*]
 # Starts a fixture word, remembered under key for the tests that follow.
+[* | key:any] -> [*]
 word __l2t-fixture
     "__l2t_fx" gensym
     tuck ct-store-set
@@ -689,163 +689,163 @@ word __l2t-fixture
 end
 compile-only
 
-#before-each [*] -> [*]
 # `before-each BODY end`: runs before each following test of the suite;
 # what it leaves on the stack is there for the test.
+[*] -> [*]
 word before-each "l2t.be" __l2t-fixture end
 immediate compile-only
 
-#after-each [*] -> [*]
 # `after-each BODY end`: runs after each following test of the suite.
+[*] -> [*]
 word after-each "l2t.ae" __l2t-fixture end
 immediate compile-only
 
-#before-all [*] -> [*]
 # `before-all BODY end`: runs in the runner once, before the first of the
 # following tests of the suite starts.
+[*] -> [*]
 word before-all "l2t.ba" __l2t-fixture end
 immediate compile-only
 
-#after-all [*] -> [*]
 # `after-all BODY end`: runs in the runner once, after the last of the
 # following tests of the suite ended.
+[*] -> [*]
 word after-all "l2t.aa" __l2t-fixture end
 immediate compile-only
 
-#assert= [*] -> [*]
 # `actual expected assert=`: the integers are equal.
+[*] -> [*]
 word assert= "_l2t_eq" __l2t-check end
 immediate compile-only
 
-#assert!= [*] -> [*]
 # `a b assert!=`: the integers differ.
+[*] -> [*]
 word assert!= "_l2t_ne" __l2t-check end
 immediate compile-only
 
-#assert< [*] -> [*]
 # `a b assert<`: a < b (signed).
+[*] -> [*]
 word assert< "_l2t_lt" __l2t-check end
 immediate compile-only
 
-#assert<= [*] -> [*]
 # `a b assert<=`: a <= b (signed).
+[*] -> [*]
 word assert<= "_l2t_le" __l2t-check end
 immediate compile-only
 
-#assert> [*] -> [*]
 # `a b assert>`: a > b (signed).
+[*] -> [*]
 word assert> "_l2t_gt" __l2t-check end
 immediate compile-only
 
-#assert>= [*] -> [*]
 # `a b assert>=`: a >= b (signed).
+[*] -> [*]
 word assert>= "_l2t_ge" __l2t-check end
 immediate compile-only
 
-#assert-true [*] -> [*]
 # `flag assert-true`: the flag is nonzero.
+[*] -> [*]
 word assert-true "_l2t_true" __l2t-check end
 immediate compile-only
 
-#assert-false [*] -> [*]
 # `flag assert-false`: the flag is 0.
+[*] -> [*]
 word assert-false "_l2t_false" __l2t-check end
 immediate compile-only
 
-#assert-in-range [*] -> [*]
 # `x lo hi assert-in-range`: lo <= x <= hi (signed).
+[*] -> [*]
 word assert-in-range "_l2t_range" __l2t-check end
 immediate compile-only
 
-#assert-str= [*] -> [*]
 # `actual expected assert-str=`: the strings have the same bytes; a
 # failure shows where they differ (a line diff for text of several lines).
+[*] -> [*]
 word assert-str= "_l2t_streq" __l2t-check end
 immediate compile-only
 
-#assert-str!= [*] -> [*]
 # `a b assert-str!=`: the strings differ.
+[*] -> [*]
 word assert-str!= "_l2t_strne" __l2t-check end
 immediate compile-only
 
-#assert-contains [*] -> [*]
 # `text part assert-contains`: part occurs in text.
+[*] -> [*]
 word assert-contains "_l2t_contains" __l2t-check end
 immediate compile-only
 
-#assert-not-contains [*] -> [*]
 # `text part assert-not-contains`: part does not occur in text.
+[*] -> [*]
 word assert-not-contains "_l2t_not_contains" __l2t-check end
 immediate compile-only
 
-#assert-starts-with [*] -> [*]
 # `text prefix assert-starts-with`.
+[*] -> [*]
 word assert-starts-with "_l2t_starts" __l2t-check end
 immediate compile-only
 
-#assert-ends-with [*] -> [*]
 # `text suffix assert-ends-with`.
+[*] -> [*]
 word assert-ends-with "_l2t_ends" __l2t-check end
 immediate compile-only
 
-#assert-match [*] -> [*]
 # `text pattern assert-match`: the regular expression (regex.sl) matches
 # somewhere in the text.
+[*] -> [*]
 word assert-match "_l2t_match" __l2t-check end
 immediate compile-only
 
-#assert-mem= [*] -> [*]
 # `actual expected len assert-mem=`: len bytes are the same.
+[*] -> [*]
 word assert-mem= "_l2t_memeq" __l2t-check end
 immediate compile-only
 
-#assert-float~ [*] -> [*]
 # `actual expected eps assert-float~`: doubles with |actual - expected| <= eps.
+[*] -> [*]
 word assert-float~ "_l2t_feq" __l2t-check end
 immediate compile-only
 
-#fail-test [*] -> [*]
 # `"why" fail-test`: the test fails with the message, and stops.
+[*] -> [*]
 word fail-test "_l2t_fail_test" __l2t-check end
 immediate compile-only
 
-#assert-stdout [*] -> [*]
 # `"text" assert-stdout ( CODE )`: CODE writes exactly text to stdout.
+[*] -> [*]
 word assert-stdout "_l2t_stdout_is" __l2t-block-check end
 immediate compile-only
 
-#assert-stderr [*] -> [*]
 # `"text" assert-stderr ( CODE )`: CODE writes exactly text to stderr.
+[*] -> [*]
 word assert-stderr "_l2t_stderr_is" __l2t-block-check end
 immediate compile-only
 
-#assert-raises [*] -> [*]
 # `assert-raises ( CODE )`: CODE, run in a child process, is ended by a
 # signal or exits with a nonzero status (die, a crash, a division by 0).
+[*] -> [*]
 word assert-raises "_l2t_raises" __l2t-block-check end
 immediate compile-only
 
-#assert-exits [*] -> [*]
 # `N assert-exits ( CODE )`: CODE, run in a child process, exits with N.
+[*] -> [*]
 word assert-exits "_l2t_exits" __l2t-block-check end
 immediate compile-only
 
-#assert-signal [*] -> [*]
 # `SIG assert-signal ( CODE )`: CODE, run in a child process, is ended by
 # the signal SIG.
+[*] -> [*]
 word assert-signal "_l2t_signal" __l2t-block-check end
 immediate compile-only
 
-#capture-stdout [*] -> [*]
 # `capture-stdout ( CODE )`: runs CODE and pushes what it wrote to stdout,
 # as a new string (str_free frees it).
+[*] -> [*]
 word capture-stdout
     __l2t-block "&" swap string-append `$( ) 1 __l2t_capture` emit
 end
 immediate compile-only
 
-#capture-stderr [*] -> [*]
 # `capture-stderr ( CODE )`: as capture-stdout, for stderr.
+[*] -> [*]
 word capture-stderr
     __l2t-block "&" swap string-append `$( ) 2 __l2t_capture` emit
 end
@@ -881,8 +881,8 @@ global __l2t_cwd_len
 global __l2t_tmp
 global __l2t_scratch
 
-#__l2t_reserve [*] -> [*]
 # The saved registers of the innermost protected call.
+[*] -> [*]
 word __l2t_reserve
     "align 8\nl2t_jmpbuf: times 8 dq 0" ct-output-append-data
 end
@@ -890,9 +890,9 @@ immediate compile-only
 
 __l2t_reserve
 
-#__l2t_protected [* | fn:ptr] -> [* | stopped:flag]
 # Calls fn; stopped is 1 when __l2t_unwind ended it early, which leaves
 # the data and return stacks as they were before the call (fn popped).
+[* | fn:ptr] -> [* | stopped:bool]
 :asm __l2t_protected {
     mov rax, [r12]
     add r12, 8
@@ -927,9 +927,9 @@ __l2t_reserve
 }
 ;
 
-#__l2t_unwind [*] -> [*]
 # Leaves the innermost protected call at once (exit status 70 when there
 # is none).
+[*] -> [*]
 :asm __l2t_unwind {
     lea rcx, [rel l2t_jmpbuf]
     mov rdx, [rcx + 32]
@@ -947,16 +947,16 @@ __l2t_reserve
 }
 ;
 
-#__l2t_rtop [*] -> [* | r13:ptr]
 # The return stack pointer.
+[*] -> [* | r13:ptr]
 :asm __l2t_rtop {
     sub r12, 8
     mov [r12], r13
 }
 ;
 
-#__l2t_dtop [*] -> [* | r12:ptr]
 # The data stack pointer (before the push).
+[*] -> [* | r12:ptr]
 :asm __l2t_dtop {
     mov rax, r12
     sub r12, 8
@@ -964,31 +964,31 @@ __l2t_reserve
 }
 ;
 
-#__l2t_dtop! [* | r12:ptr] -> [*]
 # The data stack pointer set: the stack as it was where __l2t_dtop read it
 # (after a test that took more than it was given, below the stack's end,
 # where nothing may run: --check-dstack stops a word there).
+[* | r12:ptr] -> [*]
 :asm __l2t_dtop! {
     mov r12, [r12]
 }
 ;
 
-#__l2t_call [* | fn:ptr] -> [* | stopped:flag]
 # __l2t_protected, called through a pointer, so the compiler takes no
 # stack effect for granted around it.  Where the program runs at compile
 # time (CT is 1) fn is simply called, and a test that ends early ends its
 # process (__l2t_leave).
+[* | fn:ptr] -> [* | stopped:bool]
 word __l2t_call
     CT if call 0 ret end
     &__l2t_protected call
 end
 
-#__l2t_leave [*] -> [*]
 # Leaves the running test (its result is in its slot): the innermost
 # protected call, or, where the program runs at compile time, the test's
 # process (killed: the compile-time VM keeps exit from ending it).  In the
 # process of an assert-raises, assert-exits or assert-signal, that process
 # ends instead.
+[*] -> [*]
 word __l2t_leave
     # (in the child of assert-exits and the like: the child ends, with
     # status 1 after fail-test, else 0; the test goes on in its process)
@@ -1001,15 +1001,15 @@ word __l2t_leave
 end
 noreturn
 
-#__l2t_sb [*] -> [* | sb:ptr]
 # A scratch string buffer, emptied.
+[*] -> [* | sb:ptr]
 word __l2t_sb
     __l2t_scratch @ dup 0 == if drop 256 strbuf_new dup __l2t_scratch! end
     strbuf_reset
 end
 
-#__l2t_rel [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # A path without the current directory in front.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __l2t_rel
     __l2t_cwd_len @ 0 == if ret end
     2dup __l2t_cwd @ __l2t_cwd_len @ starts_with? if
@@ -1022,8 +1022,8 @@ word __l2t_rel
     end
 end
 
-#__l2t_out [*, addr:ptr | len:int] -> [*]
 # Adds to the test's messages (stderr outside a test; nothing while quiet).
+[*, addr:ptr | len:int] -> [*]
 word __l2t_out
     __l2t_quiet @ if 2drop ret end
     __l2t_slot @ 0 == if ewrite_buf ret end
@@ -1037,34 +1037,34 @@ word __l2t_out
     end
 end
 
-#__l2t_outc [* | byte:byte] -> [*]
 # Adds one byte to the messages.
+[* | byte:int] -> [*]
 word __l2t_outc
     __l2t_tmp swap u8! __l2t_tmp 1 __l2t_out
 end
 
-#__l2t_outi [* | n:int] -> [*]
 # Adds a signed decimal number to the messages.
+[* | n:int] -> [*]
 word __l2t_outi
     __l2t_sb swap strbuf_append_int strbuf_str __l2t_out
 end
 
-#__l2t_outhex [* | byte:byte] -> [*]
 # Adds a byte as two hex digits.
+[* | byte:int] -> [*]
 word __l2t_outhex
     dup 4 shr 15 band hex_char __l2t_outc
     15 band hex_char __l2t_outc
 end
 
-#__l2t_escw [* | byte:byte] -> [* | width:int]
 # How many characters a byte takes in a quoted string.
+[* | byte:int] -> [* | width:int]
 word __l2t_escw
     dup is? ['"' | '\\' | 10 | 9 | 13] if drop 2 ret end
     dup 32 < swap 127 == or if 4 else 1 end
 end
 
-#__l2t_outesc [* | byte:byte] -> [*]
 # Adds a byte as it is shown inside a quoted string.
+[* | byte:int] -> [*]
 word __l2t_outesc
     dup '"' == if drop "\\\"" __l2t_out ret end
     dup '\\' == if drop "\\\\" __l2t_out ret end
@@ -1077,8 +1077,8 @@ end
 
 const L2T_SHOW 400
 
-#__l2t_outq [*, addr:ptr | len:int] -> [*]
 # Adds a string in quotes, escaped, its first L2T_SHOW bytes.
+[*, addr:ptr | len:int] -> [*]
 word __l2t_outq
     let a n in
         "\"" __l2t_out
@@ -1092,18 +1092,18 @@ word __l2t_outq
     end
 end
 
-#__l2t_pass [*] -> [*]
 # Counts a check that passed.
+[*] -> [*]
 word __l2t_pass
     __l2t_slot @ dup if 8 + dup @ 1 + ! else drop end
 end
 
-#__l2t_count_failed [*] -> [*]
 # One more failed check of the running test.
+[*] -> [*]
 inline word __l2t_count_failed __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end end
 
-#__l2t_failhead [*, loc:ptr, loc_len:int, expr:ptr, expr_len:int, kind:ptr | kind_len:int] -> [*]
 # Counts a failed check and adds "LOC: KIND failed" and the check's source.
+[*, loc:ptr, loc_len:int, expr:ptr, expr_len:int, kind:ptr | kind_len:int] -> [*]
 word __l2t_failhead
     let la ll ea el ka kl in
         __l2t_count_failed
@@ -1113,42 +1113,42 @@ word __l2t_failhead
     end
 end
 
-#__l2t_label [*, addr:ptr | len:int] -> [*]
 # Adds "    LABEL: ", the label right-aligned in 8 columns.
+[*, addr:ptr | len:int] -> [*]
 word __l2t_label
     "    " __l2t_out
     8 over - 0 max for 32 __l2t_outc end
     __l2t_out ": " __l2t_out
 end
 
-#__l2t_vint [*, label:ptr, label_len:int | n:int] -> [*]
 # Adds a line "LABEL: n".
+[*, label:ptr, label_len:int | n:int] -> [*]
 word __l2t_vint
     -rot __l2t_label __l2t_outi "\n" __l2t_out
 end
 
-#__l2t_vstr [*, label:ptr, label_len:int, addr:ptr | len:int] -> [*]
 # Adds a line "LABEL: "the string"".
+[*, label:ptr, label_len:int, addr:ptr | len:int] -> [*]
 word __l2t_vstr
     2swap __l2t_label __l2t_outq "\n" __l2t_out
 end
 
-#test-failed? [*] -> [* | flag:flag]
 # Whether a check of the running test failed.
+[*] -> [* | bool]
 word test-failed?
     __l2t_slot @ dup if 16 + @ 0 > else drop 0 end
 end
 
-#abort-test [*] -> [*]
 # Ends the running test now (it passes unless a check failed).
+[*] -> [*]
 word abort-test
     __l2t_slot @ dup if 24 + 2 ! else drop end
     __l2t_leave
 end
 noreturn
 
-#skip-test [*, reason:ptr | reason_len:int] -> [*]
 # Ends the running test now, as skipped, with the reason.
+[*, reason:ptr | reason_len:int] -> [*]
 word skip-test
     __l2t_out
     __l2t_slot @ dup if 24 + 1 ! else drop end
@@ -1156,8 +1156,8 @@ word skip-test
 end
 noreturn
 
-#_l2t_fail_test [*, msg:ptr, msg_len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # fail-test: a failed check with the message, then the test ends.
+[*, msg:ptr, msg_len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_fail_test
     let ma ml la ll ea el in
         __l2t_count_failed
@@ -1172,8 +1172,8 @@ noreturn
 #  Checks of integers
 # ---------------------------------------------------------------------------
 
-#_l2t_eq [*, actual:any, expected:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert=.
+[*, actual:any, expected:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_eq
     let a e la ll ea el in
         a e == if __l2t_pass ret end
@@ -1183,8 +1183,8 @@ word _l2t_eq
     end
 end
 
-#_l2t_ne [*, a:any, b:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert!=.
+[*, a:any, b:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_ne
     let a b la ll ea el in
         a b != if __l2t_pass ret end
@@ -1193,8 +1193,8 @@ word _l2t_ne
     end
 end
 
-#__l2t_order [*, a:any, b:any, ok:flag, loc:ptr, loc_len:int, expr:ptr, expr_len:int, kind:ptr | kind_len:int] -> [*]
 # A comparison: passes when ok, else shows both sides.
+[*, a:any, b:any, ok:bool, loc:ptr, loc_len:int, expr:ptr, expr_len:int, kind:ptr | kind_len:int] -> [*]
 word __l2t_order
     let a b ok la ll ea el ka kl in
         ok if __l2t_pass ret end
@@ -1204,8 +1204,8 @@ word __l2t_order
     end
 end
 
-#_l2t_lt [*, a:any, b:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert<.
+[*, a:any, b:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_lt
     let a b la ll ea el in
         a b a b < la ll ea el
@@ -1213,8 +1213,8 @@ word _l2t_lt
     "assert<" __l2t_order
 end
 
-#_l2t_le [*, a:any, b:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert<=.
+[*, a:any, b:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_le
     let a b la ll ea el in
         a b a b <= la ll ea el
@@ -1222,8 +1222,8 @@ word _l2t_le
     "assert<=" __l2t_order
 end
 
-#_l2t_gt [*, a:any, b:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert>.
+[*, a:any, b:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_gt
     let a b la ll ea el in
         a b a b > la ll ea el
@@ -1231,8 +1231,8 @@ word _l2t_gt
     "assert>" __l2t_order
 end
 
-#_l2t_ge [*, a:any, b:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert>=.
+[*, a:any, b:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_ge
     let a b la ll ea el in
         a b a b >= la ll ea el
@@ -1240,8 +1240,8 @@ word _l2t_ge
     "assert>=" __l2t_order
 end
 
-#_l2t_true [*, flag:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-true.
+[*, flag:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_true
     let f la ll ea el in
         f if __l2t_pass ret end
@@ -1250,8 +1250,8 @@ word _l2t_true
     end
 end
 
-#_l2t_false [*, flag:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-false.
+[*, flag:any, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_false
     let f la ll ea el in
         f not if __l2t_pass ret end
@@ -1260,8 +1260,8 @@ word _l2t_false
     end
 end
 
-#_l2t_range [*, x, lo:int, hi:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-in-range.
+[*, int, lo:int, hi:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_range
     let x lo hi la ll ea el in
         x lo >= x hi <= and if __l2t_pass ret end
@@ -1271,8 +1271,8 @@ word _l2t_range
     end
 end
 
-#_l2t_feq [*, actual:float, expected:float, eps:float, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-float~.
+[*, actual:float, expected:float, eps:float, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_feq
     let a e eps la ll ea el in
         # (equal values pass: inf and inf too, whose difference is NaN)
@@ -1290,9 +1290,9 @@ end
 #  Checks of strings and memory
 # ---------------------------------------------------------------------------
 
-#__l2t_mismatch [*, a:ptr, an:int, b:ptr | bn:int] -> [* | index:int]
 # The index of the first byte where the strings differ (the shorter
 # length when one is a prefix of the other).
+[*, a:ptr, an:int, b:ptr | bn:int] -> [* | index:int]
 word __l2t_mismatch
     let a an b bn in
         0
@@ -1303,16 +1303,16 @@ word __l2t_mismatch
     end
 end
 
-#__l2t_has_nl [*, addr:ptr | len:int] -> [* | flag:flag]
 # Whether the string holds a newline.
+[*, addr:ptr | len:int] -> [* | bool]
 word __l2t_has_nl
     10 index_of_byte 0 >=
 end
 
 
-#__l2t_outline [*, addr:ptr | len:int] -> [*]
 # Adds a line of text as it is, control characters escaped, its first 200
 # bytes.
+[*, addr:ptr | len:int] -> [*]
 word __l2t_outline
     let a n in
         0 while dup n 200 min < do
@@ -1328,16 +1328,16 @@ word __l2t_outline
     end
 end
 
-#__l2t_diffline [*, addr:ptr, len:int, mark:ptr | mark_len:int] -> [*]
 # Adds a line of a diff: "    MARK text".
+[*, addr:ptr, len:int, mark:ptr | mark_len:int] -> [*]
 word __l2t_diffline
     "    " __l2t_out __l2t_out __l2t_outline "\n" __l2t_out
 end
 
 const L2T_CTX 3
 
-#__l2t_show_at [*, edits:ptr, i:int, el:ptr | al:ptr] -> [*]
 # Adds the i-th edit's line.
+[*, edits:ptr, i:int, el:ptr | al:ptr] -> [*]
 word __l2t_show_at
     let ops i el al in
         ops i diff_index ops i diff_kind
@@ -1349,9 +1349,9 @@ word __l2t_show_at
     end
 end
 
-#__l2t_show_edits [*, edits:ptr, el:ptr | al:ptr] -> [*]
 # Adds the edits, each run of more than 2 * L2T_CTX unchanged lines
 # shortened to its first and last L2T_CTX (none at the ends).
+[*, edits:ptr, el:ptr | al:ptr] -> [*]
 word __l2t_show_edits
     2 pick diff_len -rot
     let ops nops el al in
@@ -1389,8 +1389,8 @@ word __l2t_show_edits
     end
 end
 
-#__l2t_linediff [*, actual:ptr, actual_len:int, expected:ptr | expected_len:int] -> [*]
 # Adds a line diff of two texts (- expected, + actual).
+[*, actual:ptr, actual_len:int, expected:ptr | expected_len:int] -> [*]
 word __l2t_linediff
     lines -rot lines                                # el al
     let el al in
@@ -1406,9 +1406,9 @@ word __l2t_linediff
     end
 end
 
-#__l2t_lines_equal [*, a:ptr, an:int, b:ptr | bn:int] -> [* | flag:flag]
 # Whether two texts have the same lines (they may differ in a final
 # newline).
+[*, a:ptr, an:int, b:ptr | bn:int] -> [* | bool]
 word __l2t_lines_equal
     let a an b bn in
         an 0 > if a an + 1 - u8@ 10 == if -1 an+! end end
@@ -1417,16 +1417,16 @@ word __l2t_lines_equal
     end
 end
 
-#__l2t_ends_nl [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # Adds "one" or "none": whether the text ends with a newline.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __l2t_ends_nl
     dup 0 > and-if 2dup + 1 - u8@ 10 == end
     if "one" else "none" end __l2t_out
 end
 
-#__l2t_strdiff [*, actual:ptr, actual_len:int, expected:ptr | expected_len:int] -> [*]
 # Adds how two strings differ: both, with a caret at the first
 # difference, or a line diff when either has several lines.
+[*, actual:ptr, actual_len:int, expected:ptr | expected_len:int] -> [*]
 word __l2t_strdiff
     let a an e en in
         a an __l2t_has_nl e en __l2t_has_nl or if
@@ -1457,8 +1457,8 @@ word __l2t_strdiff
     end
 end
 
-#_l2t_streq [*, actual:ptr, actual_len:int, expected:ptr, expected_len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-str=.
+[*, actual:ptr, actual_len:int, expected:ptr, expected_len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_streq
     let a an e en la ll ea el in
         a an e en streq if __l2t_pass ret end
@@ -1467,8 +1467,8 @@ word _l2t_streq
     end
 end
 
-#_l2t_strne [*, a:ptr, an:int, b:ptr, bn:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-str!=.
+[*, a:ptr, an:int, b:ptr, bn:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_strne
     let a an b bn la ll ea el in
         a an b bn streq not if __l2t_pass ret end
@@ -1477,8 +1477,8 @@ word _l2t_strne
     end
 end
 
-#__l2t_str2 [*, ok:flag, s:ptr, sn:int, p:ptr, pn:int, loc:ptr, loc_len:int, expr:ptr, expr_len:int, kind:ptr, kind_len:int, what:ptr | what_len:int] -> [*]
 # A check of a string against another: passes when ok, else shows both.
+[*, ok:bool, s:ptr, sn:int, p:ptr, pn:int, loc:ptr, loc_len:int, expr:ptr, expr_len:int, kind:ptr, kind_len:int, what:ptr | what_len:int] -> [*]
 word __l2t_str2
     let ok s sn p pn la ll ea el ka kl wa wl in
         ok if __l2t_pass ret end
@@ -1488,8 +1488,8 @@ word __l2t_str2
     end
 end
 
-#_l2t_contains [*, text:ptr, text_len:int, part:ptr, part_len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-contains.
+[*, text:ptr, text_len:int, part:ptr, part_len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_contains
     let s sn p pn la ll ea el in
         s sn p pn index_of 0 >= s sn p pn la ll ea el
@@ -1497,8 +1497,8 @@ word _l2t_contains
     end
 end
 
-#_l2t_not_contains [*, text:ptr, text_len:int, part:ptr, part_len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-not-contains.
+[*, text:ptr, text_len:int, part:ptr, part_len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_not_contains
     let s sn p pn la ll ea el in
         s sn p pn index_of 0 < s sn p pn la ll ea el
@@ -1506,8 +1506,8 @@ word _l2t_not_contains
     end
 end
 
-#_l2t_starts [*, text:ptr, text_len:int, prefix:ptr, prefix_len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-starts-with.
+[*, text:ptr, text_len:int, prefix:ptr, prefix_len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_starts
     let s sn p pn la ll ea el in
         s sn p pn starts_with? s sn p pn la ll ea el
@@ -1515,8 +1515,8 @@ word _l2t_starts
     end
 end
 
-#_l2t_ends [*, text:ptr, text_len:int, suffix:ptr, suffix_len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-ends-with.
+[*, text:ptr, text_len:int, suffix:ptr, suffix_len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_ends
     let s sn p pn la ll ea el in
         s sn p pn ends_with? s sn p pn la ll ea el
@@ -1524,8 +1524,8 @@ word _l2t_ends
     end
 end
 
-#_l2t_match [*, text:ptr, text_len:int, pattern:ptr, pattern_len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-match.
+[*, text:ptr, text_len:int, pattern:ptr, pattern_len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_match
     let s sn p pn la ll ea el in
         s sn p pn regex_matches? s sn p pn la ll ea el
@@ -1533,8 +1533,8 @@ word _l2t_match
     end
 end
 
-#__l2t_outbytes [*, addr:ptr, from:int | to:int] -> [*]
 # Adds the bytes [from, to) as hex, separated by spaces.
+[*, addr:ptr, from:int | to:int] -> [*]
 word __l2t_outbytes
     let a f t in
         f while dup t < do
@@ -1544,8 +1544,8 @@ word __l2t_outbytes
     end
 end
 
-#_l2t_memeq [*, actual:ptr, expected:ptr, len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-mem=.
+[*, actual:ptr, expected:ptr, len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_memeq
     let a e n la ll ea el in
         a e n memeq if __l2t_pass ret end
@@ -1568,23 +1568,23 @@ end
 #  Output and child processes
 # ---------------------------------------------------------------------------
 
-#__l2t_memfd [*] -> [* | fd:Fd]
 # A new anonymous file (memfd_create), closed on exec.
+[*] -> [* | fd:Fd]
 word __l2t_memfd
     "l2t" drop 1 syscall.memfd_create
 end
 
-#__l2t_slurp [* | fd:Fd] -> [*, addr:ptr | len:int]
 # The whole content of a file, from its start, as a new string (str_free
 # frees it).
+[* | fd:Fd] -> [*, addr:ptr | len:int]
 word __l2t_slurp
     dup 0 0 syscall.lseek drop
     fd_read_all 0 < if "test.sl: cannot read back what a test wrote" die end
 end
 
-#__l2t_capture [*, fn:ptr | fd:Fd] -> [*, addr:ptr | len:int]
 # Runs fn with the descriptor fd (1 or 2) sent to a new file, then pushes
 # what fn wrote there.
+[*, fn:ptr | fd:Fd] -> [*, addr:ptr | len:int]
 word __l2t_capture
     __l2t_memfd
     over syscall.dup
@@ -1602,8 +1602,8 @@ word __l2t_capture
     end
 end
 
-#__l2t_out_is [*, expected:ptr, expected_len:int, fn:ptr, loc:ptr, loc_len:int, expr:ptr, expr_len:int, fd:Fd, kind:ptr | kind_len:int] -> [*]
 # assert-stdout / assert-stderr.
+[*, expected:ptr, expected_len:int, fn:ptr, loc:ptr, loc_len:int, expr:ptr, expr_len:int, fd:Fd, kind:ptr | kind_len:int] -> [*]
 word __l2t_out_is
     let e en fn la ll ea el fd ka kl in
         fn fd __l2t_capture
@@ -1614,22 +1614,22 @@ word __l2t_out_is
     end
 end
 
-#_l2t_stdout_is [*, expected:ptr, expected_len:int, fn:ptr, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-stdout.
+[*, expected:ptr, expected_len:int, fn:ptr, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_stdout_is 1 "assert-stdout" __l2t_out_is end
 
-#_l2t_stderr_is [*, expected:ptr, expected_len:int, fn:ptr, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-stderr.
+[*, expected:ptr, expected_len:int, fn:ptr, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_stderr_is 2 "assert-stderr" __l2t_out_is end
 
-#__l2t_shared [* | size:int] -> [* | addr:ptr]
 # A shared anonymous mapping (seen by child processes too).
+[* | size:int] -> [* | addr:ptr]
 word __l2t_shared
     0 swap 3 33 -1 0 mmap
 end
 
-#__l2t_wait [* | pid:Pid] -> [* | status:int]
 # Waits for the child: its wait status.
+[* | pid:Pid] -> [* | status:int]
 word __l2t_wait
     let pid in
         0 __l2t_tmp!
@@ -1643,17 +1643,17 @@ end
 
 global __l2t_prof       # the profiler's timer (an itimerval), as the runner has it
 
-#__l2t_timer [*] -> [*]
 # Before a process is made: the profiler's timer read (all 0: none).
+[*] -> [*]
 word __l2t_timer
     __l2t_prof @ 0 == if 32 alloc __l2t_prof! end
     2 __l2t_prof @ syscall.getitimer drop
 end
 
-#__l2t_profiled [*] -> [*]
 # In the process made, in a program built with --profile: the profiler's
 # timer (ITIMER_PROF) set as the runner has it, for a process does not get
 # it from the one that made it.
+[*] -> [*]
 word __l2t_profiled
     __l2t_prof @
     let t in
@@ -1663,10 +1663,10 @@ word __l2t_profiled
     end
 end
 
-#__l2t_forked [* | fn:ptr] -> [*, status:int, returned:int, out:ptr, out_len:int, err:ptr | err_len:int]
 # Runs fn in a child process on a copy of the stack (its output
 # captured): the wait status, whether fn returned, and what it wrote to
 # stdout and stderr (new strings).
+[* | fn:ptr] -> [*, status:int, returned:int, out:ptr, out_len:int, err:ptr | err_len:int]
 word __l2t_forked
     __l2t_memfd __l2t_memfd 4096 __l2t_shared
     let fn ofd efd flag in
@@ -1692,14 +1692,14 @@ word __l2t_forked
     end
 end
 
-#__l2t_signame [* | sig:int] -> [*, addr:ptr | len:int]
 # A signal's name ("a signal" for an unknown number).
+[* | sig:int] -> [*, addr:ptr | len:int]
 word __l2t_signame
     signal_name dup 0 == if 2drop "a signal" end
 end
 
-#__l2t_how [*, status:int | returned:int] -> [*]
 # Adds how a child process ended.
+[*, status:int | returned:int] -> [*]
 word __l2t_how
     if drop "    the code returned normally\n" __l2t_out ret end
     dup 127 band 0 == if
@@ -1710,16 +1710,16 @@ word __l2t_how
     end
 end
 
-#__l2t_child_out [*, out:ptr, out_len:int, err:ptr | err_len:int] -> [*]
 # Adds what a child process wrote, then frees it.
+[*, out:ptr, out_len:int, err:ptr | err_len:int] -> [*]
 word __l2t_child_out
     dup 0 > if "stderr" 2over __l2t_vstr end str_free
     dup 0 > if "stdout" 2over __l2t_vstr end str_free
 end
 
-#__l2t_child_passed [*, out:ptr, out_len:int, err:ptr | err_len:int] -> [*]
 # A child process ended as it should: what it wrote goes on to a capture
 # around it (`"text" assert-stderr ( 3 assert-exits ( CODE ) )`), then away.
+[*, out:ptr, out_len:int, err:ptr | err_len:int] -> [*]
 word __l2t_child_passed
     let oa on xa xn in
         __l2t_captures @ 1000 % if 1 oa on write_all ignore end
@@ -1728,8 +1728,8 @@ word __l2t_child_passed
     end
 end
 
-#_l2t_raises [*, fn:ptr, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-raises.
+[*, fn:ptr, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_raises
     let fn la ll ea el in
         fn __l2t_forked
@@ -1746,8 +1746,8 @@ word _l2t_raises
     end
 end
 
-#_l2t_exits [*, code:int, fn:ptr, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-exits.
+[*, code:int, fn:ptr, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_exits
     let code fn la ll ea el in
         fn __l2t_forked
@@ -1764,8 +1764,8 @@ word _l2t_exits
     end
 end
 
-#_l2t_signal [*, sig:int, fn:ptr, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-signal.
+[*, sig:int, fn:ptr, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 word _l2t_signal
     let sig fn la ll ea el in
         fn __l2t_forked
@@ -1841,8 +1841,8 @@ global __l2t_rng
 global __l2t_tries
 global __l2t_shrinks
 
-#__l2t_gen [*, kind:int, lo:int, hi:int | target] -> [* | gen:ptr]
 # A new generator.
+[*, kind:int, lo:int, hi:int | target:any] -> [* | gen:ptr]
 word __l2t_gen
     let k lo hi t in
         32 halloc
@@ -1850,35 +1850,35 @@ word __l2t_gen
     end
 end
 
-#gen-int [*, lo:int | hi:int] -> [* | own gen:ptr]
 # Integers from lo to hi (signed, both included), shrunk towards 0 (or the
 # bound nearest to it).
+[*, lo:int | hi:int] -> [* | own gen:ptr]
 word gen-int
     2dup 0 -rot clamp
     let lo hi t in L2T_GEN_INT lo hi t __l2t_gen end
 end
 
-#gen-bool [*] -> [* | own gen:ptr]
 # 0 or 1, shrunk towards 0.
+[*] -> [* | own gen:ptr]
 word gen-bool L2T_GEN_BOOL 0 1 0 __l2t_gen end
 
-#gen-char [*] -> [* | own gen:ptr]
 # A printable ASCII character (32 to 126), shrunk towards 'a'.
+[*] -> [* | own gen:ptr]
 word gen-char L2T_GEN_INT 32 126 'a' __l2t_gen end
 
-#gen-string [*, min_len:int | max_len:int] -> [* | own gen:ptr]
 # A string of printable ASCII characters (two cells), its length from
 # min_len to max_len, shrunk towards shorter strings of 'a's.
+[*, min_len:int | max_len:int] -> [* | own gen:ptr]
 word gen-string
     let lo hi in L2T_GEN_STR lo hi 0 __l2t_gen end
 end
 
-#__l2t_gen@ [* | i:int] -> [* | gen:ptr]
 # The i-th generator of the running property.
+[* | i:int] -> [* | gen:ptr]
 word __l2t_gen@ 8 * 8 + __l2t_gens @ + @ end
 
-#__l2t_draw_int [*, lo:int | hi:int] -> [* | x:int]
 # A random integer, one time in eight a bound or a value near 0.
+[*, lo:int | hi:int] -> [* | int]
 word __l2t_draw_int
     let lo hi in
         __l2t_rng @ 8 rng_below 0 == if
@@ -1891,8 +1891,8 @@ word __l2t_draw_int
     end
 end
 
-#__l2t_draw [* | i:int] -> [*]
 # Draws the i-th value of a new case.
+[* | i:int] -> [*]
 word __l2t_draw
     dup __l2t_gen@ swap 16 * __l2t_vals @ +
     let g s in
@@ -1910,8 +1910,8 @@ word __l2t_draw
     end
 end
 
-#__l2t_push_vals [*] -> [*, values ...]
 # Pushes the values of the case at __l2t_pv.
+[*] -> [*, values ...]
 word __l2t_push_vals
     __l2t_ngens @ for
         __l2t_ngens @ r@ -
@@ -1923,24 +1923,24 @@ word __l2t_push_vals
     end
 end
 
-#__l2t_casefail [*] -> [*]
 # Counts a failure of the running test itself and starts its message with
 # "FILE:LINE: " of the test.
+[*] -> [*]
 word __l2t_casefail
     __l2t_count_failed
     __l2t_cur @ dup L2tCase.file@ swap L2tCase.file_len@ __l2t_rel __l2t_out
     ":" __l2t_out __l2t_cur @ L2tCase.line@ __l2t_outi ": " __l2t_out
 end
 
-#__l2t_cells [* | n:int] -> [*]
 # Adds "N value" or "N values".
+[* | n:int] -> [*]
 word __l2t_cells
     dup __l2t_outi 1 == if " value" else " values" end __l2t_out
 end
 
-#__l2t_case_fails [* | vals] -> [* | failed:flag]
 # Runs the property's body on a case: whether a check failed.  While
 # quiet, the case leaves the counts of checks as they were.
+[* | vals:any] -> [* | failed:bool]
 word __l2t_case_fails
     __l2t_pv!
     depth __l2t_slot @ 8 + @ __l2t_slot @ 16 + @ __l2t_dtop 24 +
@@ -1982,9 +1982,9 @@ word __l2t_case_fails
     end
 end
 
-#__l2t_try [*, i:int, v0 | v1] -> [* | accepted:flag]
 # Tries the current case with value i replaced: when it fails too, it
 # becomes the current case.
+[*, i:int, v0:any | v1:any] -> [* | accepted:bool]
 word __l2t_try
     let i v0 v1 in
         __l2t_tries @ 2000 > if 0 ret end
@@ -1999,9 +1999,9 @@ word __l2t_try
     end
 end
 
-#__l2t_shrink_int [* | i:int] -> [* | improved:flag]
 # Tries values nearer the target: the target, then half way, a quarter
 # of the way, ... from the current value.
+[* | i:int] -> [* | improved:bool]
 word __l2t_shrink_int
     dup __l2t_gen@ 24 + @ over 16 * __l2t_vals @ + @
     let i t v in
@@ -2017,9 +2017,9 @@ end
 # How many values __l2t_shrink_near tries at either end.
 const __L2T_NEAR 64
 
-#__l2t_shrink_by [*, i:int, step:int | by:int] -> [*]
 # Value i failed again when it came BY nearer to its target (step: the
 # way there, 1 or -1, is down or up): tries BY times 2, 4, ... at once.
+[*, i:int, step:int | by:int] -> [*]
 word __l2t_shrink_by
     let i step by in
         i 16 * __l2t_vals @ + i __l2t_gen@ 24 + @
@@ -2036,10 +2036,10 @@ word __l2t_shrink_by
 end
 wrapping
 
-#__l2t_shrink_near [* | i:int] -> [* | improved:flag]
 # Where halving finds no more: tries the values below the current one,
 # then those from the target on, one by one, so that a check that fails
 # for some values only (the odd ones) gets its smallest too.
+[* | i:int] -> [* | improved:bool]
 word __l2t_shrink_near
     dup __l2t_gen@ 24 + @ over 16 * __l2t_vals @ + @
     let i t v in
@@ -2061,9 +2061,9 @@ word __l2t_shrink_near
 end
 wrapping
 
-#__l2t_shrink_str [* | i:int] -> [* | improved:flag]
 # Tries shorter strings (the shortest allowed, half, one byte less at
 # either end), then 'a' in place of each of the first 32 bytes.
+[* | i:int] -> [* | improved:bool]
 word __l2t_shrink_str
     dup __l2t_gen@ 8 + @ over 16 * __l2t_vals @ + dup @ swap 8 + @
     let i lo s n in
@@ -2085,9 +2085,9 @@ word __l2t_shrink_str
     end
 end
 
-#__l2t_shrink_pass [* | near:flag] -> [* | improved:flag]
 # Makes one value of the failing case smaller; near: with
 # __l2t_shrink_near, for the integers alone.
+[* | near:bool] -> [* | improved:bool]
 word __l2t_shrink_pass
     let near in
         0 while dup __l2t_ngens @ < do
@@ -2108,8 +2108,8 @@ word __l2t_shrink_pass
     end
 end
 
-#__l2t_shrink [*] -> [*]
 # Shrinks the failing case at __l2t_vals while some smaller one fails.
+[*] -> [*]
 word __l2t_shrink
     begin
         0 __l2t_shrink_pass not if
@@ -2119,8 +2119,8 @@ word __l2t_shrink
     again
 end
 
-#__l2t_show_vals [*] -> [*]
 # Adds the values of the current case, separated by commas.
+[*] -> [*]
 word __l2t_show_vals
     0 while dup __l2t_ngens @ < do
         dup 0 > if ", " __l2t_out end
@@ -2133,10 +2133,10 @@ word __l2t_show_vals
     end drop
 end
 
-#__l2t_property [*] -> [*]
 # Runs the property of the running test: up to its number of cases with
 # random values; the first failing case is shrunk and reported (with the
 # seed), then run again with its messages.
+[*] -> [*]
 word __l2t_property
     __l2t_cur @ L2tCase.arg@ call __l2t_gens!
     __l2t_gens @ @ __l2t_ngens!
@@ -2174,41 +2174,41 @@ wrapping
 #  Tests another file runs (_l2t-driven)
 # ---------------------------------------------------------------------------
 
-#_l2t_runs [*] -> [* | n:int]
 # How often the running test is to run its body (@runs, 100 without it).
+[*] -> [* | n:int]
 word _l2t_runs __l2t_cur @ L2tCase.runs@ dup 0 <= if drop 100 end end
 
-#_l2t_seed [*] -> [* | seed:int]
 # The run's seed (--seed, or a new one).
+[*] -> [* | seed:int]
 word _l2t_seed __l2t_seed @ end
 
-#_l2t_say [*, addr:ptr | len:int] -> [*]
 # Adds text to the running test's messages.
+[*, addr:ptr | len:int] -> [*]
 word _l2t_say __l2t_out end
 
-#_l2t_say_failed [*] -> [*]
 # Counts a failure of the running test and starts its message with
 # "FILE:LINE: ".
+[*] -> [*]
 word _l2t_say_failed __l2t_casefail end
 
-#_l2t_slot_new [*] -> [* | slot:ptr]
 # A result slot for _l2t_child_run (a shared mapping).
+[*] -> [* | slot:ptr]
 word _l2t_slot_new L2T_SLOT_SIZE __l2t_shared end
 
-#_l2t_slot_free [* | slot:ptr] -> [*]
+[* | slot:ptr] -> [*]
 word _l2t_slot_free L2T_SLOT_SIZE munmap drop end
 
-#_l2t_child_leave [*] -> (does not return)
 # Ends the child of _l2t_child_run at once: its test is over.
+[*] -> [*]
 word _l2t_child_leave
     __l2t_slot @ dup if 1 ! else drop end
     0 syscall.exit_group drop
 end
 
-#_l2t_child_run [*, body:WordAddr, setup:WordAddr, slot:ptr | quiet:flag] -> [* | how:int]
 # Runs the test's body in a child process, after setup ([*] -> [*]) there:
 # 0 when it passed, 1 when it failed (its messages are in the slot), 2 when
 # it was skipped.  quiet: what it writes goes nowhere.
+[*, body:ptr(... -> ...), setup:ptr(... -> ...), slot:ptr | quiet:bool] -> [* | how:int]
 word _l2t_child_run
     let body setup slot quiet in
         slot L2T_SLOT_HDR memzero
@@ -2264,16 +2264,16 @@ endif
     end
 end
 
-#_l2t_slot_text [* | slot:ptr] -> [*, addr:ptr | len:int]
 # The messages of a slot.
+[* | slot:ptr] -> [*, addr:ptr | len:int]
 word _l2t_slot_text dup L2T_SLOT_HDR + swap 32 + @ end
 
 # ---------------------------------------------------------------------------
 #  Running a test (in its own process)
 # ---------------------------------------------------------------------------
 
-#__l2t_main_body [*] -> [*]
 # The test itself: its row's values and its body, or its property.
+[*] -> [*]
 word __l2t_main_body
     __l2t_cur @ L2tCase.kind@ 1 == if __l2t_property ret end
     __l2t_cur @ L2tCase.kind@ 2 == if __l2t_cur @ dup L2tCase.body@ swap L2tCase.arg@ call ret end
@@ -2281,9 +2281,9 @@ word __l2t_main_body
     __l2t_cur @ L2tCase.body@ call
 end
 
-#__l2t_exec [* | case:ptr] -> [*]
 # Runs a test, its fixtures and the stack checks; the result goes to the
 # slot at __l2t_slot.
+[* | case:ptr] -> [*]
 word __l2t_exec
     __l2t_cur!
     depth __l2t_rtop __l2t_dtop 16 +
@@ -2392,45 +2392,45 @@ global __l2t_progname
 global __l2t_progname_len
 sized_global __l2t_ts 16
 
-#__l2t_casesel [* | i:int] -> [* | case:ptr]
 # The i-th selected test.
+[* | i:int] -> [* | case:ptr]
 word __l2t_casesel 8 * __l2t_sel @ + @ end
 
-#__l2t_p [*, addr:ptr | len:int] -> [*]
 # Adds to the report.
+[*, addr:ptr | len:int] -> [*]
 word __l2t_p __l2t_rsb @ -rot strbuf_append drop end
 
-#__l2t_pc [* | byte:byte] -> [*]
 # Adds a byte to the report.
+[* | byte:int] -> [*]
 word __l2t_pc __l2t_rsb @ swap strbuf_append_char drop end
 
-#__l2t_pi [* | n:int] -> [*]
 # Adds a signed decimal number to the report.
+[* | n:int] -> [*]
 word __l2t_pi __l2t_rsb @ swap strbuf_append_int drop end
 
-#__l2t_flush [*] -> [*]
 # Writes the report so far.
+[*] -> [*]
 word __l2t_flush
     __l2t_outfd @ __l2t_rsb @ strbuf_str write_all ignore
     __l2t_rsb @ strbuf_reset drop
 end
 
-#__l2t_col [* | code:int] -> [*]
 # An ANSI color (SGR code; 0 resets) when the report is in color.
+[* | code:int] -> [*]
 word __l2t_col
     __l2t_color @ 1 == if "\e[" __l2t_p __l2t_pi "m" __l2t_p else drop end
 end
 
-#__l2t_p2 [* | n:int] -> [*]
 # Adds n as two digits.
+[* | n:int] -> [*]
 word __l2t_p2 dup 10 < if '0' __l2t_pc end __l2t_pi end
 
-#__l2t_p3 [* | n:int] -> [*]
 # Adds n as three digits.
+[* | n:int] -> [*]
 word __l2t_p3 dup 100 < if '0' __l2t_pc end __l2t_p2 end
 
-#__l2t_pdur [* | ns:int] -> [*]
 # Adds a duration: "0.42ms", "12.30ms" or "1.23s".
+[* | ns:int] -> [*]
 word __l2t_pdur
     dup 1000000000 < if
         10000 / dup 100 / __l2t_pi '.' __l2t_pc 100 % __l2t_p2 "ms" __l2t_p
@@ -2439,24 +2439,24 @@ word __l2t_pdur
     end
 end
 
-#__l2t_pms [* | ns:int] -> [*]
 # Adds a duration in milliseconds with three decimals (for JSON; 0 with
 # --no-timing).
+[* | ns:int] -> [*]
 word __l2t_pms
     __l2t_timing @ not if drop 0 end
     1000 / dup 1000 / __l2t_pi '.' __l2t_pc 1000 % __l2t_p3
 end
 
-#__l2t_psec [* | ns:int] -> [*]
 # Adds a duration in seconds with three decimals (for JUnit; 0 with
 # --no-timing).
+[* | ns:int] -> [*]
 word __l2t_psec
     __l2t_timing @ not if drop 0 end
     1000000 / dup 1000 / __l2t_pi '.' __l2t_pc 1000 % __l2t_p3
 end
 
-#__l2t_pid [* | case:ptr] -> [*]
 # Adds a test's name: "SUITE/NAME", or "NAME" outside a suite.
+[* | case:ptr] -> [*]
 word __l2t_pid
     dup L2tCase.suite_len@ 0 > if
         dup L2tCase.suite@ over L2tCase.suite_len@ __l2t_p "/" __l2t_p
@@ -2464,8 +2464,8 @@ word __l2t_pid
     dup L2tCase.name@ swap L2tCase.name_len@ __l2t_p
 end
 
-#__l2t_idstr [* | case:ptr] -> [*, addr:ptr | len:int]
 # A test's name as a string (valid until the next call).
+[* | case:ptr] -> [*, addr:ptr | len:int]
 word __l2t_idstr
     __l2t_sb
     over L2tCase.suite_len@ 0 > if
@@ -2475,15 +2475,15 @@ word __l2t_idstr
     nip strbuf_str
 end
 
-#__l2t_ploc [* | case:ptr] -> [*]
 # Adds "FILE:LINE" of a test.
+[* | case:ptr] -> [*]
 word __l2t_ploc
     dup L2tCase.file@ over L2tCase.file_len@ __l2t_rel __l2t_p
     ":" __l2t_p L2tCase.line@ __l2t_pi
 end
 
-#__l2t_store [*, prev, body:ptr, arg, kind:int, name:ptr, name_len:int, suite:ptr, suite_len:int, file:ptr, file_len:int, line:int, flags:int, reason:ptr, reason_len:int, timeout:int, runs:int, be, ae, ba, aa | index:int] -> [* | prev]
 # Copies what a test record pushed into the table of tests.
+[*, prev:a, body:ptr, arg:any, kind:int, name:ptr, name_len:int, suite:ptr, suite_len:int, file:ptr, file_len:int, line:int, flags:int, reason:ptr, reason_len:int, timeout:int, runs:int, be:any, ae:any, ba:any, aa:any | index:int] -> [* | prev:a]
 word __l2t_store
     let prev body arg kind na nl sa sl fa fl line flags ra rl tmo runs be ae ba aa idx in
         __l2t_cases @ idx L2tCase.size * +
@@ -2501,8 +2501,8 @@ word __l2t_store
     end
 end
 
-#__l2t_collect [* | rec:ptr] -> [*]
 # Reads the test records, from the newest one, into the table of tests.
+[* | rec:ptr] -> [*]
 word __l2t_collect
     0 __l2t_ncases!
     dup 0 == if drop ret end
@@ -2516,9 +2516,9 @@ word __l2t_collect
     again
 end
 
-#__l2t_matches [* | case:ptr] -> [* | flag:flag]
 # Whether the patterns select a test (all do when there are none): a glob
 # of its full name or of its name, or a part of its full name.
+[* | case:ptr] -> [* | bool]
 word __l2t_matches
     __l2t_npats @ 0 == if drop 1 ret end
     let c in
@@ -2536,9 +2536,9 @@ word __l2t_matches
     end
 end
 
-#__l2t_select [*] -> [*]
 # The selected tests, in the order of their declarations: those the
 # patterns select, and of these only the @only ones when there are any.
+[*] -> [*]
 word __l2t_select
     __l2t_ncases @ 1 max 8 * alloc __l2t_sel!
     0 __l2t_nsel!
@@ -2572,8 +2572,8 @@ end
 #  The command line
 # ---------------------------------------------------------------------------
 
-#__l2t_usage [*] -> [*]
 # Prints the options.
+[*] -> [*]
 word __l2t_usage
     "usage: " write_buf __l2t_progname @ __l2t_progname_len @ write_buf
     " [options] [pattern ...]\n" write_buf
@@ -2610,20 +2610,20 @@ ignored, with its value.
 " write_buf
 end
 
-#__l2t_is [*, addr:ptr | len:int] -> [* | flag:flag]
 # Whether the option being read is the string.
+[*, addr:ptr | len:int] -> [* | bool]
 word __l2t_is __l2t_oa @ __l2t_on @ streq end
 
-#__l2t_bad_arg [*, msg:ptr | msg_len:int] -> [*]
 # Reports a mistake on the command line and exits with status 2.
+[*, msg:ptr | msg_len:int] -> [*]
 word __l2t_bad_arg
     __l2t_progname @ __l2t_progname_len @ ewrite_buf ": " ewrite_buf
     ewrite_buf __l2t_oa @ __l2t_on @ ewrite_buf ecr
     2 exit
 end
 
-#__l2t_value [*] -> [*, addr:ptr | len:int]
 # The value of the option being read: after its "=", or the next argument.
+[*] -> [*, addr:ptr | len:int]
 word __l2t_value
     __l2t_hasval @ if __l2t_va @ __l2t_vn @ ret end
     __l2t_argi @ __l2t_ac @ >= if "a value is missing after " __l2t_bad_arg 0 0 ret end
@@ -2631,14 +2631,14 @@ word __l2t_value
     __l2t_argi dup @ 1 + !
 end
 
-#__l2t_int [*, addr:ptr | len:int] -> [* | n:int]
 # A number given on the command line.
+[*, addr:ptr | len:int] -> [* | n:int]
 word __l2t_int
     parse_int not if drop "a number is expected after " __l2t_bad_arg 0 end
 end
 
-#__l2t_set_format [*, addr:ptr | len:int] -> [*]
 # --format.
+[*, addr:ptr | len:int] -> [*]
 word __l2t_set_format
     2dup "human" streq if 2drop 0 __l2t_format! ret end
     2dup "tap" streq if 2drop 1 __l2t_format! ret end
@@ -2647,8 +2647,8 @@ word __l2t_set_format
     2drop "the format is human, tap, json or junit: " __l2t_bad_arg
 end
 
-#__l2t_set_color [*, addr:ptr | len:int] -> [*]
 # --color.
+[*, addr:ptr | len:int] -> [*]
 word __l2t_set_color
     2dup "auto" streq if 2drop -1 __l2t_color! ret end
     2dup "always" streq if 2drop 1 __l2t_color! ret end
@@ -2656,8 +2656,8 @@ word __l2t_set_color
     2drop "--color is auto, always or never: " __l2t_bad_arg
 end
 
-#__l2t_set_output [*, addr:ptr | len:int] -> [*]
 # -o FILE: the report goes to the file.
+[*, addr:ptr | len:int] -> [*]
 word __l2t_set_output
     dup 1 + alloc dup >r -rot memcpy 2drop
     r> 577 420 syscall.open
@@ -2665,16 +2665,16 @@ word __l2t_set_output
     __l2t_outfd!
 end
 
-#__l2t_add_pattern [*, addr:ptr | len:int] -> [*]
 # Adds a pattern.
+[*, addr:ptr | len:int] -> [*]
 word __l2t_add_pattern
     __l2t_npats @ 64 >= if 2drop ret end
     __l2t_pats @ __l2t_npats @ 16 * + tuck 8 + swap ! swap !
     __l2t_npats dup @ 1 + !
 end
 
-#__l2t_opt [*, addr:ptr | len:int] -> [*]
 # Reads one argument.
+[*, addr:ptr | len:int] -> [*]
 word __l2t_opt
     0 __l2t_hasval!
     2dup __l2t_on! __l2t_oa!
@@ -2719,9 +2719,9 @@ word __l2t_opt
     "unknown option " __l2t_bad_arg
 end
 
-#__l2t_valued? [*, addr:ptr | len:int] -> [* | flag:flag]
 # The commented-out argument is an option that takes the next argument as
 # its value.
+[*, addr:ptr | len:int] -> [* | bool]
 word __l2t_valued?
     let a n in
         a n is? ["--/format" | "-/o" | "--/output" | "-/j" | "--/jobs" | "--/timeout" | "--/seed" |
@@ -2731,9 +2731,9 @@ end
 
 const L2T_MAX_ARGS 256
 
-#__l2t_args [*] -> [*]
 # Reads the options: those in the environment variable L2TEST_OPTS
 # (separated by spaces), then the command line's.
+[*] -> [*]
 word __l2t_args
     L2T_MAX_ARGS 16 * alloc __l2t_av!
     0 __l2t_ac!
@@ -2755,20 +2755,20 @@ word __l2t_args
 end
 
 
-#__l2t_av_add [*, addr:ptr | len:int] -> [*]
 # Adds an argument to read (up to L2T_MAX_ARGS).
+[*, addr:ptr | len:int] -> [*]
 word __l2t_av_add
     __l2t_ac @ L2T_MAX_ARGS >= if 2drop ret end
     __l2t_av @ __l2t_ac @ 16 * + tuck 8 + swap ! swap !
     __l2t_ac dup @ 1 + !
 end
 
-#__l2t_av@ [* | i:int] -> [*, addr:ptr | len:int]
 # The i-th argument to read.
+[* | i:int] -> [*, addr:ptr | len:int]
 word __l2t_av@ 16 * __l2t_av @ + dup @ swap 8 + @ end
 
-#__l2t_split_args [*, addr:ptr | len:int] -> [*]
 # Adds the words of a text (separated by spaces and tabs) as arguments.
+[*, addr:ptr | len:int] -> [*]
 word __l2t_split_args
     let a n in
         0 0
@@ -2784,14 +2784,14 @@ word __l2t_split_args
     end
 end
 
-#__l2t_env_set? [*, name:ptr | name_len:int] -> [* | flag:flag]
 # Whether an environment variable is set and not empty.
+[*, name:ptr | name_len:int] -> [* | bool]
 word __l2t_env_set?
     getenv if nip 0 > else 2drop 0 end
 end
 
-#__l2t_defaults [*] -> [*]
 # The options' defaults and the runner's buffers.
+[*] -> [*]
 word __l2t_defaults
     4096 strbuf_new __l2t_rsb!
     1 __l2t_outfd!
@@ -2817,12 +2817,12 @@ end
 #  Reports
 # ---------------------------------------------------------------------------
 
-#__l2t_bad? [* | status:int] -> [* | flag:flag]
 # Whether a result fails the run.
+[* | status:int] -> [* | bool]
 word __l2t_bad? is? [L2T_FAIL | L2T_XPASSED] end
 
-#__l2t_tag [* | status:int] -> [*, addr:ptr | len:int]
 # A result's tag.
+[* | status:int] -> [*, addr:ptr | len:int]
 word __l2t_tag
     match
         [1] => "PASS"
@@ -2835,8 +2835,8 @@ word __l2t_tag
     end
 end
 
-#__l2t_tagcol [* | status:int] -> [* | sgr]
 # A result's color.
+[* | status:int] -> [* | sgr:int]
 word __l2t_tagcol
     match
         [1] => 32
@@ -2846,8 +2846,8 @@ word __l2t_tagcol
     end
 end
 
-#__l2t_word [* | status:int] -> [*, addr:ptr | len:int]
 # A result's name in the summary and in JSON.
+[* | status:int] -> [*, addr:ptr | len:int]
 word __l2t_word
     match
         [1] => "passed"
@@ -2860,8 +2860,8 @@ word __l2t_word
     end
 end
 
-#__l2t_pindent [*, addr:ptr, len:int, prefix:ptr | prefix_len:int] -> [*]
 # Adds a text with the prefix before each line, and a final newline.
+[*, addr:ptr, len:int, prefix:ptr | prefix_len:int] -> [*]
 word __l2t_pindent
     let a n pa pn in
         n 0 == if ret end
@@ -2875,8 +2875,8 @@ word __l2t_pindent
     end
 end
 
-#__l2t_human_one [* | case:ptr] -> [*]
 # A test's character (or line, with -v) as it ends.
+[* | case:ptr] -> [*]
 word __l2t_human_one
     __l2t_verbosity @ 0 == if drop ret end
     dup L2tCase.status@
@@ -2905,8 +2905,8 @@ word __l2t_human_one
     end
 end
 
-#__l2t_tap_one [*, case:ptr | n:int] -> [*]
 # A test's TAP line (and its YAML block when it failed).
+[*, case:ptr | n:int] -> [*]
 word __l2t_tap_one
     let c n in
         c L2tCase.status@
@@ -2940,9 +2940,9 @@ word __l2t_tap_one
     end
 end
 
-#__l2t_flush_ready [*] -> [*]
 # Reports the tests that ended, in their order, as far as all before them
 # ended.
+[*] -> [*]
 word __l2t_flush_ready
     begin
         __l2t_printed @ __l2t_nsel @ >= if break end
@@ -2956,8 +2956,8 @@ word __l2t_flush_ready
     __l2t_flush
 end
 
-#__l2t_count [* | status:int] -> [* | n:int]
 # How many selected tests ended with the status.
+[* | status:int] -> [* | n:int]
 word __l2t_count
     0 0 while dup __l2t_nsel @ < do
         dup __l2t_casesel dup L2tCase.done@ swap L2tCase.status@ 4 pick == and
@@ -2967,8 +2967,8 @@ word __l2t_count
     drop nip
 end
 
-#__l2t_ndone [*] -> [* | n:int]
 # How many selected tests ended.
+[*] -> [* | n:int]
 word __l2t_ndone
     0 0 while dup __l2t_nsel @ < do
         dup __l2t_casesel L2tCase.done@ if swap 1 + swap end
@@ -2977,8 +2977,8 @@ word __l2t_ndone
     drop
 end
 
-#__l2t_has_props [*] -> [* | flag:flag]
 # Whether a selected test that ran is a property.
+[*] -> [* | bool]
 word __l2t_has_props
     0 while dup __l2t_nsel @ < do
         dup __l2t_casesel dup L2tCase.kind@ 0 != swap L2tCase.started@ and if drop 1 ret end
@@ -2987,8 +2987,8 @@ word __l2t_has_props
     drop 0
 end
 
-#__l2t_details [* | case:ptr] -> [*]
 # A failed test's messages and output.
+[* | case:ptr] -> [*]
 word __l2t_details
     let c in
         "\n" __l2t_p
@@ -3004,8 +3004,8 @@ word __l2t_details
     end
 end
 
-#__l2t_slowest_list [*] -> [*]
 # The slowest tests, slowest first.
+[*] -> [*]
 word __l2t_slowest_list
     __l2t_nsel @ 8 * alloc
     let order in
@@ -3041,8 +3041,8 @@ word __l2t_slowest_list
     end
 end
 
-#__l2t_summary [*] -> [*]
 # The last line: how many tests ended how, and the time taken.
+[*] -> [*]
 word __l2t_summary
     __l2t_failed_any @ if 31 else 32 end __l2t_col 1 __l2t_col
     L2T_PASS __l2t_count __l2t_pi " passed" __l2t_p
@@ -3069,9 +3069,9 @@ word __l2t_summary
     end
 end
 
-#__l2t_human_end [*] -> [*]
 # The end of the human report: the failures, the slowest tests, the
 # summary.
+[*] -> [*]
 word __l2t_human_end
     __l2t_verbosity @ 1 == __l2t_dots @ 64 % 0 != and if "\n" __l2t_p end
     0 while dup __l2t_nsel @ < do
@@ -3090,8 +3090,8 @@ word __l2t_human_end
     __l2t_summary
 end
 
-#__l2t_pj [*, addr:ptr | len:int] -> [*]
 # Adds a JSON string.
+[*, addr:ptr | len:int] -> [*]
 word __l2t_pj
     let a n in
         '"' __l2t_pc
@@ -3119,8 +3119,8 @@ word __l2t_pj
     end
 end
 
-#__l2t_json_end [*] -> [*]
 # The JSON report.
+[*] -> [*]
 word __l2t_json_end
     "{\"tests\": [" __l2t_p
     0 0 while dup __l2t_nsel @ < do
@@ -3159,9 +3159,9 @@ word __l2t_json_end
     ", \"jobs\": " __l2t_p __l2t_jobs @ __l2t_pi "}\n" __l2t_p
 end
 
-#__l2t_px [*, addr:ptr | len:int] -> [*]
 # Adds text escaped for XML (control characters other than tab and
 # newline dropped).
+[*, addr:ptr | len:int] -> [*]
 word __l2t_px
     let a n in
         0 while dup n < do
@@ -3181,21 +3181,21 @@ word __l2t_px
     end
 end
 
-#__l2t_firstline [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The first line of a text.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __l2t_firstline
     2dup 10 index_of_byte dup 0 >= if nip else drop end
 end
 
-#__l2t_same_suite [*, a:ptr | b:ptr] -> [* | flag:flag]
 # Whether two tests are in the same suite.
+[*, a:ptr | b:ptr] -> [* | bool]
 word __l2t_same_suite
     over L2tCase.suite@ 2 pick L2tCase.suite_len@
     2 pick L2tCase.suite@ 3 pick L2tCase.suite_len@ streq nip nip
 end
 
-#__l2t_junit_case [* | case:ptr] -> [*]
 # A <testcase> element.
+[* | case:ptr] -> [*]
 word __l2t_junit_case
     let c in
         "    <testcase classname=\"" __l2t_p
@@ -3231,8 +3231,8 @@ word __l2t_junit_case
     end
 end
 
-#__l2t_suite_first? [* | i:int] -> [* | flag:flag]
 # Whether the i-th selected test is the first ended one of its suite.
+[* | i:int] -> [* | bool]
 word __l2t_suite_first?
     dup __l2t_casesel
     let i c in
@@ -3244,8 +3244,8 @@ word __l2t_suite_first?
     end
 end
 
-#__l2t_junit_end [*] -> [*]
 # The JUnit XML report: a <testsuite> per suite.
+[*] -> [*]
 word __l2t_junit_end
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"" __l2t_p
     __l2t_progname @ __l2t_progname_len @ __l2t_px
@@ -3298,8 +3298,8 @@ word __l2t_junit_end
     "</testsuites>\n" __l2t_p
 end
 
-#__l2t_list [*] -> [*]
 # --list: the selected tests' names.
+[*] -> [*]
 word __l2t_list
     0 while dup __l2t_nsel @ < do
         dup __l2t_casesel __l2t_pid "\n" __l2t_p
@@ -3309,9 +3309,9 @@ word __l2t_list
     __l2t_flush
 end
 
-#__l2t_color_auto [*] -> [*]
 # Decides on color: never with NO_COLOR, TERM=dumb, a report that is not
 # for a person, or one that is not written to a terminal.
+[*] -> [*]
 word __l2t_color_auto
     __l2t_color @ 0 >= if ret end
     0 __l2t_color!
@@ -3333,12 +3333,12 @@ end
 #   [job + 48]  its result slot
 #   [job + 56]  1 when it was stopped for its time
 
-#__l2t_job [* | i:int] -> [* | job:ptr]
 # The i-th job.
+[* | i:int] -> [* | job:ptr]
 word __l2t_job 64 * __l2t_jobtab @ + end
 
-#__l2t_free_job [*] -> [* | job:ptr]
 # A job not in use.
+[*] -> [* | job:ptr]
 word __l2t_free_job
     0 while dup __l2t_jobs @ < do
         dup __l2t_job @ 0 == if __l2t_job ret end
@@ -3347,8 +3347,8 @@ word __l2t_free_job
     drop 0
 end
 
-#__l2t_by_pid [* | pid:Pid] -> [* | job:ptr]
 # The job of a process, or 0.
+[* | pid:Pid] -> [* | job:ptr]
 word __l2t_by_pid
     0 while dup __l2t_jobs @ < do
         dup __l2t_job @ 2 pick == if nip __l2t_job ret end
@@ -3357,15 +3357,15 @@ word __l2t_by_pid
     2drop 0
 end
 
-#__l2t_sigblock [* | how:int] -> [*]
 # Blocks (how 0) or unblocks (1) SIGCHLD.
+[* | how:int] -> [*]
 word __l2t_sigblock
     65536 __l2t_sigset!
     __l2t_sigset 0 8 syscall.rt_sigprocmask drop
 end
 
-#__l2t_sigwait [* | ns:int] -> [*]
 # Waits for a child process to end, at most ns nanoseconds.
+[* | ns:int] -> [*]
 word __l2t_sigwait
     dup 1000000000 / __l2t_ts!
     1000000000 % __l2t_ts 8 + swap !
@@ -3373,9 +3373,9 @@ word __l2t_sigwait
     __l2t_sigset 0 __l2t_ts 8 syscall.rt_sigtimedwait drop
 end
 
-#__l2t_child [*, case:ptr | job:ptr] -> [*]
 # In the test's new process: runs the test, its output in the job's files
 # and its result in the job's slot, then exits.
+[*, case:ptr | job:ptr] -> [*]
 word __l2t_child
     let c j in
         2 __l2t_noset 0 8 syscall.rt_sigprocmask drop
@@ -3398,12 +3398,12 @@ endif
     end
 end
 
-#__l2t_limit [* | case:ptr] -> [* | ms:int]
 # A test's time limit (0 or less: none).
+[* | case:ptr] -> [* | ms:int]
 word __l2t_limit L2tCase.timeout@ dup 0 == if drop __l2t_timeout @ end end
 
-#__l2t_prepare [*, case:ptr | job:ptr] -> [*]
 # Gets a job ready for a test.
+[*, case:ptr | job:ptr] -> [*]
 word __l2t_prepare
     let c j in
         c 1 L2tCase.started!
@@ -3419,8 +3419,8 @@ word __l2t_prepare
     end
 end
 
-#__l2t_start [* | case:ptr] -> [*]
 # Starts a test in a new process.
+[* | case:ptr] -> [*]
 word __l2t_start
     __l2t_free_job
     let c j in
@@ -3444,8 +3444,8 @@ word __l2t_start
     end
 end
 
-#__l2t_sbloc [*, sb:ptr | case:ptr] -> [* | sb:ptr]
 # Adds "FILE:LINE: " of a test to a string buffer.
+[*, sb:ptr | case:ptr] -> [* | sb:ptr]
 word __l2t_sbloc
     let c in
         c L2tCase.file@ c L2tCase.file_len@ __l2t_rel strbuf_append
@@ -3453,8 +3453,8 @@ word __l2t_sbloc
     end
 end
 
-#__l2t_fx_ran? [* | fn:ptr] -> [* | flag:flag]
 # Whether a fixture of the runner already ran.
+[* | fn:ptr] -> [* | bool]
 word __l2t_fx_ran?
     0 while dup __l2t_nran_fx @ < do
         dup 8 * __l2t_ran_fx @ + @ 2 pick == if 2drop 1 ret end
@@ -3463,8 +3463,8 @@ word __l2t_fx_ran?
     2drop 0
 end
 
-#__l2t_fx_run [* | fn:ptr] -> [*]
 # Runs a fixture of the runner (before-all, after-all) once.
+[* | fn:ptr] -> [*]
 word __l2t_fx_run
     dup __l2t_fx_ran? if drop ret end
     __l2t_nran_fx @ 512 < if
@@ -3485,8 +3485,8 @@ word __l2t_fx_run
     end
 end
 
-#__l2t_after_all? [* | case:ptr] -> [*]
 # Runs the test's after-all when every selected test of it is done.
+[* | case:ptr] -> [*]
 word __l2t_after_all?
     L2tCase.aa@ dup 0 == if drop ret end
     0 while dup __l2t_nsel @ < do
@@ -3498,9 +3498,9 @@ word __l2t_after_all?
     drop __l2t_fx_run
 end
 
-#__l2t_after_all_rest [*] -> [*]
 # Runs the after-all of every suite that started and did not get it (the
 # run stopped early).
+[*] -> [*]
 word __l2t_after_all_rest
     0 while dup __l2t_nsel @ < do
         dup __l2t_casesel dup L2tCase.started@ if
@@ -3513,8 +3513,8 @@ word __l2t_after_all_rest
     drop
 end
 
-#__l2t_complete [*, job:ptr | status:int] -> [*]
 # A test's process ended with the wait status: its result.
+[*, job:ptr | status:int] -> [*]
 word __l2t_complete
     let j st in
         j 8 + @ j 48 + @
@@ -3593,8 +3593,8 @@ word __l2t_complete
     end
 end
 
-#__l2t_reap [*] -> [* | n:int]
 # Takes the results of the tests whose processes ended: how many.
+[*] -> [* | n:int]
 word __l2t_reap
     0
     begin
@@ -3606,9 +3606,9 @@ word __l2t_reap
     again
 end
 
-#__l2t_past [*, job:ptr | now:int] -> [* | why:int]
 # A test's time is up: 1.  With --cpu-time WHY is process_late's; for 0 the
 # time to look again is set.
+[*, job:ptr | now:int] -> [* | why:int]
 word __l2t_past
     __l2t_cputime @ not if 2drop 1 ret end
     let jb now in
@@ -3617,9 +3617,9 @@ word __l2t_past
     end
 end
 
-#__l2t_wait_some [*] -> [*]
 # Waits until a test's process ends or one runs past its time, which is
 # then killed (with the processes it started).
+[*] -> [*]
 word __l2t_wait_some
     monotonic_ns
     let now in
@@ -3654,8 +3654,8 @@ word __l2t_wait_some
     end
 end
 
-#__l2t_skip_case [* | case:ptr] -> [*]
 # A test marked @skip: not run.
+[* | case:ptr] -> [*]
 word __l2t_skip_case
     dup L2T_SKIPPED L2tCase.status!
     dup dup L2tCase.reason@ L2tCase.msg!
@@ -3663,10 +3663,10 @@ word __l2t_skip_case
     1 L2tCase.done!
 end
 
-#__l2t_inproc [* | case:ptr] -> [*]
 # Runs a test in this process (--no-fork), its output captured.  The test
 # runs above 64 cells of its own, so one that takes values it was not given
 # (it fails) takes them and not the runner's.
+[* | case:ptr] -> [*]
 word __l2t_inproc
     0 __l2t_job
     let c j in
@@ -3691,8 +3691,8 @@ word __l2t_inproc
     end
 end
 
-#__l2t_run_all [*] -> [*]
 # Runs the selected tests, up to __l2t_jobs at once.
+[*] -> [*]
 word __l2t_run_all
     __l2t_jobs @ 64 * alloc __l2t_jobtab!
     __l2t_nofork @ if 1 __l2t_jobs! end
@@ -3743,10 +3743,10 @@ word __l2t_run_all
     __l2t_after_all_rest
 end
 
-#__l2t_main [* | rec:ptr] -> [* | status:int]
 # The runner, given the newest test record: reads the command line, runs
 # the selected tests and reports; the exit status is 1 when a test failed,
 # 2 for a bad command line.
+[* | rec:ptr] -> [* | status:int]
 word __l2t_main
     __l2t_defaults
     __l2t_args

@@ -7,7 +7,7 @@ import gvars.sl
 import threads.sl
 import time.sl
 
-#raw-bss [*] -> [*]
+[*] -> [*]
 word raw-bss "raw_bss: resb 5" ct-output-append-bss end
 immediate compile-only
 raw-bss
@@ -18,7 +18,7 @@ sized_global odd-a 3
 global after-a
 sized_global odd-b 13
 sized_global buffer 32
-#raw-byte [*] -> [*]
+[*] -> [*]
 word raw-byte "raw_byte: db 7" ct-output-append-data end
 immediate compile-only
 raw-byte
@@ -26,8 +26,8 @@ global lock
 sized_global odd-c 1
 sized_global ready 8
 
-#slab-state [*] -> [* | addr]
 # slab.sl's cells, in the bss after raw_bss.
+[*] -> [* | addr:ptr]
 :asm slab-state {
     sub r12, 8
     lea rax, [rel slab_state]
@@ -35,7 +35,7 @@ sized_global ready 8
 }
 ;
 
-#raw@ [*] -> [* | n]
+[*] -> [* | n:int]
 :asm raw@ {
     sub r12, 8
     movzx eax, byte [rel raw_byte]
@@ -44,8 +44,8 @@ sized_global ready 8
 }
 ;
 
-#thread-cpu-ms [*] -> [* | ms]
 # The CPU time the calling thread used.
+[*] -> [* | ms:int]
 word thread-cpu-ms
     16 alloc
     let ts in
@@ -55,8 +55,8 @@ word thread-cpu-ms
     end
 end
 
-#waiter [* | mutex] -> [* | slept]
 # Takes the lock main holds: 1 when it slept meanwhile, 0 when it spun.
+[* | mutex:ptr] -> [* | slept:bool]
 word waiter
     ready 1 atomic_store
     dup mutex_lock mutex_unlock
@@ -76,7 +76,7 @@ word contended
     end
 end
 
-#misaligned [* | addr] -> [* | rest]
+[* | addr:ptr] -> [* | rest:int]
 word misaligned 7 band end
 
 word main

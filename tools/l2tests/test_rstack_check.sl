@@ -7,9 +7,9 @@
 
 import ./support.sl
 
-#rstack-warnings [*, source | source_len] -> [* | sl]
-# Compiles the source with --check-rstack: the return stack warnings, in
+# Compiles the source with --check-rstack: what is told of the return stack, in
 # order.
+[*, source:ptr | source_len:int] -> [* | sl:ptr]
 word rstack-warnings
     let s sn in
         l2s s sn cmd_arg "-o" cmd_arg s sn ".out" str_cat cmd_arg
@@ -19,14 +19,14 @@ word rstack-warnings
             strlist_new
             sl strlist_len for
                 sl sl strlist_len r@ - strlist_get
-                2dup "warning: return stack" starts_with? if strlist_push else 2drop end
+                2dup "warning: return stack" starts_with? >r 2dup "error[effect-wrong]" starts_with? r> or if strlist_push else 2drop end
             end
         end
     end
 end
 
-#modules [*] -> [* | sl]
 # stdlib/*.sl then libs/*.sl, each in name order, as paths from the root.
+[*] -> [* | sl:any]
 word modules
     strlist_new
     let sl in
@@ -48,8 +48,8 @@ word modules
     end
 end
 
-#show [* | sl] -> [*, addr | len]
 # The list's strings, a line each (a new string).
+[* | sl:ptr] -> [*, addr:ptr | len:int]
 word show
     let sl in
         "" sl strlist_len for
@@ -111,28 +111,28 @@ end
 test "R: effects are declared and checked"
     "reff.sl" "import stdlib.sl
 # reads its caller's loop counter: declared
-#i [*] -> [* | n]  R: [* | n] -> [* | n]
+[*] -> [* | n:int]  R: [* | n:int] -> [* | n:int]
 word i r@ end
 # the same, undeclared
-#j [*] -> [* | n]
+[*] -> [* | n:int]
 word j r@ end
 # reaches it through a word that declares it
-#k [*] -> [* | n]
+[*] -> [* | n:int]
 word k i end
 # leaves two cells, declared
-#frame [* | n] -> [*]  R: [*] -> [*, saved | n]
+[* | n:int] -> [*]  R: [*] -> [*, saved:any | n:int]
 word frame 7 >r >r end
 # takes them, declared
-#unframe [*] -> [*, a | b]  R: [*, a | b] -> [*]
+[*] -> [*, a:any | b:any]  R: [*, a:any | b:any] -> [*]
 word unframe r> r> swap end
 # declared wrong
-#wrong [* | n] -> [*]  R: [*] -> [*, a, b]
+[* | n:int] -> [*]  R: [*] -> [*, a:any | b:any]
 word wrong >r end
 # reaches deeper than declared
-#shallow [*] -> [*]  R: [* | a] -> [* | a]
+[*] -> [*]  R: [* | a] -> [* | a]
 word shallow rswap end
 # not known: not checked
-#vary [* | n] -> [*]  R: [*] -> [*, ...]
+[* | n:int] -> [*]  R: [*] -> [*, ...]
 word vary for 0 >r end end
 # generated, declared in cells
 word gpush >r end
@@ -141,39 +141,39 @@ rstack-effect gpush 0 1
 word user 3 for i drop end 5 frame unframe 2drop 1 gpush rdrop 2 vary end
 word main 0 end
 " write-scratch rstack-warnings show
-    "warning: return stack: word 'j' reaches 1 cell of its caller's return stack, but its comment has no R: effect
-warning: return stack: word 'k' reaches 1 cell of its caller's return stack, but its comment has no R: effect
-warning: return stack: word 'shallow' reaches 2 cells of its caller's return stack, but its comment R: [1 in] -> [1 out] takes 1
-warning: return stack: word 'wrong' has the comment R: [0 in] -> [2 out] (net +2) but its net effect on the return stack is +1
+    "error[effect-wrong]: 'j' reaches 1 cell of its caller's return stack, but its effect has no R:
+error[effect-wrong]: 'k' reaches 1 cell of its caller's return stack, but its effect has no R:
+error[effect-wrong]: 'wrong' has the effect R: [0 in] -> [2 out] (net +2) but its net effect on the return stack is +1
+error[effect-wrong]: 'shallow' reaches 2 cells of its caller's return stack, but its R: effect takes 1
 " assert-str=
 end
 
 test "an R: effect counted by the top input (rpick) is known after a literal"
     "rpick.sl" "import stdlib.sl
 # its caller's second cell: declared
-#second [*] -> [* | x]  R: [*, x | y] -> [*, x | y]
+[*] -> [* | any]  R: [*, a | b] -> [*, a | b]
 word second 1 rpick end
 # its caller's third, undeclared
-#third [*] -> [* | x]
+[*] -> [* | any]
 word third 2 rpick end
 # its own cells only
-#own [*] -> [* | x]
+[*] -> [* | any]
 word own 1 >r 2 >r 1 rpick rdrop rdrop end
 # k cells and two more, one of them taken (not known on its own)
-#nth [* | k] -> [*]  R: [*, k ... | a, b] -> [*, k ... | b]
+[* | k:any] -> [*]  R: [*, k ..., a:any | b] -> [*, k ... | b]
 word nth drop rdrop end
 # after a literal its callers have the effect: balanced, then one left
-#uses [*] -> [*]
+[*] -> [*]
 word uses 9 >r 9 >r 9 >r 1 nth rdrop rdrop end
-#leaky [*] -> [*]
+[*] -> [*]
 word leaky 9 >r 9 >r 9 >r 1 nth rdrop end
 # not known (n from the stack): not checked
-#any [* | n] -> [* | x]
+[* | n:int] -> [* | any]
 word any rpick end
 word main 0 end
 " write-scratch rstack-warnings show
-    "warning: return stack: word 'leaky' leaves 1 extra cells on the return stack
-warning: return stack: word 'third' reaches 3 cells of its caller's return stack, but its comment has no R: effect
+    "error[effect-wrong]: 'third' reaches 3 cells of its caller's return stack, but its effect has no R:
+error[effect-wrong]: 'leaky' leaves 1 extra cells on the return stack
 " assert-str=
 end
 
@@ -189,7 +189,7 @@ word main 0 end
 " write-scratch rstack-warnings show
     "warning: return stack: word 'bad' leaves 1 extra cells on the return stack
 warning: return stack: word 'bad2' removes 1 cells of its caller's from the return stack
-warning: return stack: word 'deep' reaches 3 cells of its caller's return stack, but its comment has no R: effect
+warning: return stack: word 'deep' reaches 3 cells of its caller's return stack, but its effect has no R:
 " assert-str=
 end
 
@@ -200,7 +200,7 @@ word gone 1 >r 0 exit end
 word ct-gone 1 >r \"no\" ct-diagnostic-error end compile-only
 # its declared R: effect is taken over what its code does (a loop
 # pushing two cells, counted as one)
-#pushes [* | x] -> [*]  R: [*] -> [*, x | x]
+[* | any] -> [*]  R: [*] -> [*, any | any]
 :asm pushes {
     mov rax, [r12]
     add r12, 8
@@ -214,7 +214,7 @@ word ct-gone 1 >r \"no\" ct-diagnostic-error end compile-only
 ;
 word uses-pushes 1 pushes rdrop rdrop end
 # R: ?: not known, nothing past a call of it checked
-#odd [*] -> [*]  R: ?
+[*] -> [*]  R: ?
 word odd 1 >r end
 word after-odd odd rdrop rdrop end
 word main 0 end
@@ -223,16 +223,16 @@ word main 0 end
 end
 
 const RUNTIME "import stdlib.sl
-#frame [* | n] -> [*]  R: [*] -> [*, saved | n]
+[* | n:int] -> [*]  R: [*] -> [*, saved:any | n:int]
 word frame 7 >r >r end noinline
-#unframe [*] -> [*, a | b]  R: [*, a | b] -> [*]
+[*] -> [*, a:any | b:any]  R: [*, a:any | b:any] -> [*]
 word unframe r> r> swap end noinline
-#bad [* | n] -> [*]
-word bad >r end noinline
-#odd [*] -> [*]  R: ?
+[* | n:int] -> [*]
+word bad for 0 >r end end noinline
+[*] -> [*]  R: ?
 word odd 1 >r end noinline
 word after-odd odd rdrop end noinline
-#sq [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word sq dup * end noinline
 word main
     5 frame unframe + puti cr
@@ -243,9 +243,9 @@ word main
 end
 "
 
-#run-checked [*, flags, flags_len, args | args_len] -> [*, addr | len]
 # RUNTIME built with --check-rstack and the flags, run with the
 # arguments: its exit code, stdout and stderr, as one text.
+[*, flags:ptr, flags_len:int, args:ptr | args_len:int] -> [*, addr:ptr | len:int]
 word run-checked
     let f fn a an in
         "rt.sl" RUNTIME write-scratch

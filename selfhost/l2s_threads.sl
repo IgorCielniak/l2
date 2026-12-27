@@ -46,20 +46,20 @@ struct TcWords
     field before Entry*
     field after Entry*
     field instead Entry*
-    field known flag
-    field always flag       # in threads.sl too (--check-threads=order)
+    field known bool
+    field always bool       # in threads.sl too (--check-threads=order)
 end
 
-#tc-checks? [*] -> [* | flag:flag]
 # The program checks itself (--check-threads).
+[*] -> [* | bool]
 word tc-checks? opt-tc @ 1 == end
 
-#tc-options-off [*] -> [*]
 # As if none was given: the last one counts.
+[*] -> [*]
 word tc-options-off 0 opt-tc! "__L2_CHECK_THREADS" undefine "__L2_ORDER_THREADS" undefine end
 
-#tc-text [*, addr:ptr, n:int | mark:int] -> [* | k:int]
 # A text's number.
+[*, addr:ptr, n:int | mark:int] -> [* | k:int]
 word tc-text
     tc-names @ 0 == if tc-names 262144 16 * zero-pages ! tc-names-cap 262144 ! tc-hash 524288 8 * zero-pages ! end
     let a n m in
@@ -89,8 +89,8 @@ word tc-text
     end
 end wrapping
 
-#tc-plain-name [* | entry:Entry] -> [*, addr:ptr | n:int]
 # Its name without the FILE: of a private one.
+[* | entry:Entry] -> [*, addr:ptr | n:int]
 word tc-plain-name
     dup Entry.name@ swap Entry.name_len@
     let a n in
@@ -101,8 +101,8 @@ word tc-plain-name
     end
 end
 
-#tc-place [*, place | callee:Entry] -> [* | n:int]
 # The number of the place of a call of callee in tc-by.
+[*, place:int | callee:Entry] -> [* | n:int]
 word tc-place
     tc-n @ 1 + tc-cap @ >= if
         tc-cap @ 2 * 4096 max
@@ -127,8 +127,8 @@ word tc-place
     end
 end
 
-#tc-look [*, prefix:ptr, pn:int | entry:Entry] -> [* | entry:Entry]
 # The word prefix and the entry's name make, or 0.
+[*, prefix:ptr, pn:int | entry:Entry] -> [* | entry:Entry]
 word tc-look
     tc-plain-name
     ct-tb-n @
@@ -139,8 +139,8 @@ word tc-look
     end
 end
 
-#tc-of [* | entry:Entry] -> [* | w:TcWords]
 # The words of the checks for a word of the stdlib (0: none).
+[* | entry:Entry] -> [* | w:TcWords]
 word tc-of
     let e:Entry in
         e 0 == if 0 ret end
@@ -159,15 +159,15 @@ word tc-of
     end
 end
 
-#tc-call [* | entry:Entry] -> [*]
+[* | entry:Entry] -> [*]
 word tc-call let e:Entry in 7 e.name@ e.name_len@ 0 rc-out4 end end
 
-#tc-lit [* | n:int] -> [*]
+[* | n:int] -> [*]
 word tc-lit 3 swap 0 0 rc-out4 end
 
-#tc-exempt? [* | file:File] -> [* | flag:flag]
 # The file is the checks' own, or an allocator's (what they do under their
 # lock is theirs).
+[* | file:File] -> [* | bool]
 word tc-exempt?
     dup 0 == if drop 1 ret end
     dup file-stdlib? not if drop 0 ret end
@@ -184,17 +184,17 @@ word tc-exempt?
     end
 end
 
-#tc-text-op? [*, op:CodeOp, text:ptr | n:int] -> [* | flag:flag]
 # The op is code that is text by now, and starts so.
+[*, op:CodeOp, text:ptr | n:int] -> [* | bool]
 word tc-text-op?
     let o:CodeOp a n in
         o.kind@ 0 == o.y@ n >= and and-if obuf @ o.x@ + n a n s= end
     end
 end
 
-#tc-inner [* | entry:Entry] -> [*, at:CodeOp | count:int]
 # A short word's ops without its start and end (count 0: it is none).  --debug's
 # has text there: the line mark with the stacks' check, and the return.
+[* | entry:Entry] -> [*, at:CodeOp | count:int]
 word tc-inner
     rc-rec dup CodeOps.at@ swap CodeOps.count@
     let p n in
@@ -205,9 +205,9 @@ word tc-inner
     end
 end
 
-#tc-field? [* | entry:Entry] -> [* | flag:flag]
 # A word that is a field's (a few of swap, +, integers and offsets, and a
 # load or store last), or a global's NAME@.
+[* | entry:Entry] -> [* | bool]
 word tc-field?
     let e:Entry in
         e 0 == if 0 ret end
@@ -241,9 +241,9 @@ word tc-field?
     end
 end
 
-#tc-store-of [* | entry:Entry] -> [* | entry:Entry]
 # For a global's NAME! or NAME+! (:asm that stores rax at a label's place),
 # the word NAME; else 0.
+[* | entry:Entry] -> [* | entry:Entry]
 word tc-store-of
     let e:Entry in
         e 0 == if 0 ret end
@@ -260,9 +260,9 @@ word tc-store-of
     end
 end
 
-#tc-after-local? [* | i:int] -> [* | flag:flag]
 # Op i's address is a local's, pushed just before it (a swap may stand
 # between, for a store).
+[* | i:int] -> [* | bool]
 word tc-after-local?
     let i in
         i 1 >= if i 1 - rc-op CodeOp.kind@ 17 == if 1 ret end end
@@ -275,9 +275,9 @@ word tc-after-local?
     end
 end
 
-#tc-op [*, op:CodeOp, place | i:int] -> [*]
 # An op, with what the checks add (i: its number among those read, -1: one
 # of a field word's).
+[*, op:CodeOp, place:int | i:int] -> [*]
 word tc-op
     let o:CodeOp pl i in
         o.kind@ 7 != if o rc-out ret end
@@ -321,8 +321,8 @@ word tc-op
     end
 end
 
-#tc-ref-of [* | op:CodeOp] -> [* | entry:Entry]
 # For the start of `&W`, of a word there is a check for: W (else 0).
+[* | op:CodeOp] -> [* | entry:Entry]
 word tc-ref-of
     let o:CodeOp in
         o.kind@ 22 != o.x@ 1 != or o.y@ 0 == or if 0 ret end
@@ -330,16 +330,16 @@ word tc-ref-of
     end
 end
 
-#tc-ref-name [*, entry:Entry, prefix:ptr | n:int] -> [*, addr:ptr | n:int]
 # prefix and the entry's number.
+[*, entry:Entry, prefix:ptr | n:int] -> [*, addr:ptr | n:int]
 word tc-ref-name
     ct-tb-n @
     let e p n s in p n tb-append e entry-no tb-dec s tb-take str-text end
 end
 
-#tc-refs [* | entry:Entry] -> [*]
 # For each `&W` in the definition: __l2_tc_fn_K calls W, and gets the checks
 # as any word, and __l2_tc_at_K is its address.
+[* | entry:Entry] -> [*]
 word tc-refs
     rc-rec dup CodeOps.at@ swap CodeOps.count@
     let p n in
@@ -361,18 +361,18 @@ word tc-refs
     end
 end
 
-#tc-fn? [* | entry:Entry] -> [* | flag:flag]
+[* | entry:Entry] -> [* | bool]
 word tc-fn? dup Entry.name@ swap Entry.name_len@ let a n in n 11 > and-if a 11 "__l2_tc_fn_" s= end end end
 
-#tc-threads-file? [* | file:File] -> [* | flag:flag]
+[* | file:File] -> [* | bool]
 word tc-threads-file?
     dup file-stdlib? not if drop 0 ret end
     dup File.path@ swap File.path_len@
     let a n in a n dir-length let d in a d + n d - "threads.sl" s= end end
 end
 
-#tc-word [* | entry:Entry] -> [*]
 # A definition's ops.
+[* | entry:Entry] -> [*]
 word tc-word
     dup rc-load
     let e:Entry in
@@ -405,9 +405,9 @@ word tc-word
     end
 end
 
-#tc-caller? [* | entry:Entry] -> [* | flag:flag]
 # A word of slab.sl that is not the allocator but calls it: its allocator
 # record's (the quotations are its only ones) and slab_realloc.
+[* | entry:Entry] -> [* | bool]
 word tc-caller?
     dup Entry.name@ swap Entry.name_len@
     let a n in
@@ -416,8 +416,8 @@ word tc-caller?
     end
 end
 
-#tc-checked? [*, i:int | entry:Entry] -> [* | flag:flag]
 # The definition (entry i) is one the checks go into.
+[*, i:int | entry:Entry] -> [* | bool]
 word tc-checked?
     let i e:Entry in
         e tc-fn? if 1 ret end
@@ -427,8 +427,8 @@ word tc-checked?
     end
 end
 
-#tc-turns [*] -> [*]
 # The words that threadorder.sl's go before, noted.
+[*] -> [*]
 word tc-turns
     TURN_WORDS "_tc_turn" find-name
     let a n turn:Entry in
@@ -444,7 +444,7 @@ word tc-turns
     "threads.sl:__thread_clone" find-name "_tc_ask" find-name 1 tc-turn-at
 end
 
-#tc-turn-at [*, entry:Entry, turn:Entry | always:flag] -> [*]
+[*, entry:Entry, turn:Entry | always:bool] -> [*]
 word tc-turn-at
     let e:Entry t:Entry always in
         e 0 == if ret end
@@ -454,8 +454,8 @@ word tc-turn-at
     end
 end
 
-#tc-apply [*] -> [*]
 # The program's words changed.
+[*] -> [*]
 word tc-apply
     opt-tc @ not rc-off @ or if ret end
     # (a program without threads.sl)
@@ -471,9 +471,9 @@ word tc-apply
     nwords @ for i in i dict i Entry.[] tc-checked? if dict i Entry.[] dup tc-field? if tc-word else drop end end end
 end
 
-#tc-size [*, addr:ptr | n:int] -> [* | size:int]
 # The bytes at the label, by its line in the data or bss: "L: dq 0",
 # "L: times N db 0", "L: resb N", "L: resq N" (0: another line).
+[*, addr:ptr | n:int] -> [* | size:int]
 word tc-size
     let a n in
         ct-data ct-data-n @ a n tc-after-label
@@ -495,7 +495,7 @@ word tc-size
     end
 end
 
-#tc-digits [* | p:ptr] -> [* | n:int]
+[* | p:ptr] -> [* | n:int]
 word tc-digits
     0 let p v in
         while p u8@ dup '0' >= swap '9' <= and do v 10 * p u8@ '0' - + v! 1 p+! end
@@ -503,8 +503,8 @@ word tc-digits
     end
 end
 
-#tc-after-label [*, text:ptr, len:int, label:ptr | n:int] -> [* | p:ptr]
 # What follows "LABEL: " in the text, or 0.
+[*, text:ptr, len:int, label:ptr | n:int] -> [* | p:ptr]
 word tc-after-label
     ct-tb-n @
     let t tn a n s in
@@ -516,9 +516,9 @@ word tc-after-label
     end
 end
 
-#tc-global-name [* | entry:Entry] -> [*, addr:ptr | n:int]
 # The label whose address the word NAME (a global's, or :asm of that one
 # line) gives, or 0 0.
+[* | entry:Entry] -> [*, addr:ptr | n:int]
 word tc-global-name
     dup Entry.flags@ 16 band 0 == over Entry.asmtext@ 0 == or if drop 0 0 ret end
     dup Entry.name_len@ swap Entry.asmtext@ str-text
@@ -534,14 +534,14 @@ word tc-global-name
     end
 end
 
-#tc-tables [*] -> [*]
 # The tables the checks read: the places, the names, the globals (those the
 # program has code for).
+[*] -> [*]
 word tc-tables
     tc-checks? not tc-words @ 0 == or if ret end
-    "section .data\nalign 8\n__l2_tc_sites: dq " type tc-n @ put-dec nl
+    "section .data\nalign 8\n__l2_tc_sites: dq " put tc-n @ put-dec nl
     tc-n @ 1 + for i in
-        i if tc-sites @ i 16 * + let p in "dq " type p @ put-dec ", " type p 8 + @ put-dec nl end else "dq 0, 0" say end
+        i if tc-sites @ i 16 * + let p in "dq " put p @ put-dec ", " put p 8 + @ put-dec nl end else "dq 0, 0" say end
     end
     "__l2_tc_globals: dq (__l2_tc_globals_end - __l2_tc_globals - 8) / 24" say
     nwords @ for i in
@@ -550,7 +550,7 @@ word tc-tables
             reached i + u8@ e.seen@ 0 != and if e tc-global-name else 0 0 end
             let a n in
                 n and-if a n tc-size end if
-                    "dq " type a n type ", " type a n tc-size put-dec ", " type e tc-plain-name 0 tc-text put-dec nl
+                    "dq " put a n put ", " put a n tc-size put-dec ", " put e tc-plain-name 0 tc-text put-dec nl
                 end
             end
         end
@@ -559,8 +559,8 @@ word tc-tables
     "__l2_tc_texts:" say
     0
     tc-names-n @ for i in
-        "dq __l2_tc_t + " type dup put-dec
-        ", " type tc-names @ i 16 * + 8 + @ dup put-dec nl
+        "dq __l2_tc_t + " put dup put-dec
+        ", " put tc-names @ i 16 * + 8 + @ dup put-dec nl
         0xffffffff band +
     end drop
     "__l2_tc_t:" say

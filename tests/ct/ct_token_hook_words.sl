@@ -4,18 +4,18 @@ import ct_store.sl
 # A hook that names its words (ct-lang-set-token-hook-words) runs on these
 # tokens alone: of a quotation, on its backtick; nil: on all again.
 
-#seen [*] -> [* | text]
 # The tokens the hook ran on.
+[*] -> [* | text:any]
 word seen "seen" "" ct-store-get-or end
 compile-only
-#note [* | token] -> [* | handled]
 # (it takes the backticks)
+[* | token:any] -> [* | handled:any]
 word note token-lexeme seen over string-append " " string-append "seen" swap ct-store-set "`" string-equal? end
 compile-only
-#the-hook [*] -> [* | map]
+[*] -> [* | map:any]
 word the-hook "p" ct-lang-status drop "token_hooks" map-get drop 0 list-get end
 compile-only
-#setup [*] -> [*]
+[*] -> [*]
 word setup
     "p" ct-lang-create drop
     "p" "note" ct-lang-add-token-hook
@@ -25,16 +25,16 @@ end
 compile-only
 compile-time setup
 
-#on [* | words] -> [*]
 # The hook's words from here on; what it saw is forgotten.
+[* | words:any] -> [*]
 word on the-hook "handle" map-get drop swap ct-lang-set-token-hook-words static-assert "seen" "" ct-store-set end
 compile-only
 word on-all nil on end
 immediate compile-only
 word on-none list-new on end
 immediate compile-only
-#tell [*] -> [*]
 # What the hook saw, and how many words it has (-1: it runs on all).
+[*] -> [*]
 word tell
     "literal" seen ct-op-emit
     "literal" the-hook "words" map-get if list-length else drop -1 end ct-op-emit

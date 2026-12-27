@@ -27,13 +27,13 @@ import is.sl
 #  One turn
 # ---------------------------------------------------------------------------
 
-#__sooner_of [*, a:int | b:int] -> [* | ms:int]
 # Of two waits the shorter, -1 being no end.
+[*, a:int | b:int] -> [* | ms:int]
 word __sooner_of let a b in a 0 < if b elif b 0 < if a else a b min end end end
 
-#__soon? [* | c:MuxClient] -> [* | flag:flag]
 # Whether a picture need not wait for its time: what a key did, or what the
 # program that got it wrote since; or few small ones, as for a key held down.
+[* | c:MuxClient] -> [* | bool]
 word __soon?
     let c_:MuxClient in
         c_.at_once@ if 1 ret end
@@ -44,10 +44,10 @@ word __soon?
     end
 end
 
-#mux_picture [* | c:MuxClient] -> [* | wait_ms:int]
 # What the client shows brought up to date, unless it still has bytes of the
 # last picture to take, or had one just now and this is no answer to a key and
 # no small one; -1, or when to come back.
+[* | c:MuxClient] -> [* | wait_ms:int]
 word mux_picture
     let c_:MuxClient in
         c_.s@ 0 == if -1 ret end
@@ -72,8 +72,8 @@ word mux_picture
     end
 end
 
-#mux_turn [* | m:Mux] -> [* | wait_ms:int]
 # All that is due now; how long the loop may sleep after it.
+[* | m:Mux] -> [* | wait_ms:int]
 word mux_turn
     let m:Mux in
         monotonic_ns m.now!
@@ -88,8 +88,8 @@ word mux_turn
     end
 end
 
-#mux_end [* | m:Mux] -> [*]
 # Every session closed, and its programs given their time to end.
+[* | m:Mux] -> [*]
 word mux_end
     let m:Mux in
         while m.sessions@ da_len do m 0 mux_session_at mux_session_close end
@@ -111,9 +111,9 @@ end
 
 const __F_DUPFD_CLOEXEC 1030
 
-#mux_tty_open [*, c:MuxClient | fd:Fd] -> [* | ok:flag]
 # The client is on this terminal: a description of its own is opened, so that
 # not to wait for it does not concern those who have it too.
+[*, c:MuxClient | fd:Fd] -> [* | ok:bool]
 word mux_tty_open
     let c_:MuxClient fd in
         fd "/proc/self/fd/%d" sprintf let path:str in
@@ -131,9 +131,9 @@ word mux_tty_open
     end
 end
 
-#mux_tty_size [* | c:MuxClient] -> [*]
 # Asks for the size (24 lines and 80 columns for a terminal that does not
 # know).
+[* | c:MuxClient] -> [*]
 word mux_tty_size
     let c_:MuxClient in
         c_.tty@ term_size let rows cols in
@@ -144,9 +144,9 @@ word mux_tty_size
     end
 end
 
-#mux_tty_on [* | c:MuxClient] -> [*]
 # Every key a byte (as cfmakeraw), read from the loop on, and the terminal
 # told what mux_client_start says.
+[* | c:MuxClient] -> [*]
 word mux_tty_on
     let c_:MuxClient in
         64 halloc let raw in
@@ -165,8 +165,8 @@ word mux_tty_on
     end
 end
 
-#mux_tty_pause [* | c:MuxClient] -> [*]
 # The terminal as it was, for mux_tty_on to take it again.
+[* | c:MuxClient] -> [*]
 word mux_tty_pause
     let c_:MuxClient in
         c_.watch@ 0 == if ret end
@@ -184,8 +184,8 @@ word mux_tty_pause
     end
 end
 
-#mux_tty_off [* | c:MuxClient] -> [*]
 # The terminal as it was, and let go.
+[* | c:MuxClient] -> [*]
 word mux_tty_off
     let c_:MuxClient in
         c_.tty@ 0 < if ret end
@@ -195,8 +195,8 @@ word mux_tty_off
     end
 end
 
-#mux_fit_all [* | m:Mux] -> [*]
 # Each window as large as the client that was used last and shows it wants.
+[* | m:Mux] -> [*]
 word mux_fit_all
     let m:Mux in
         m.clients@ let l in
@@ -214,9 +214,9 @@ word mux_fit_all
     end
 end
 
-#mux_tty_flush [* | c:MuxClient] -> [*]
 # The bytes for the terminal: as many as it takes now, the rest when the loop
 # says that there is room.
+[* | c:MuxClient] -> [*]
 word mux_tty_flush
     let c_:MuxClient in
         c_.tty@ 0 < if ret end
@@ -240,13 +240,13 @@ word mux_tty_flush
     end
 end
 
-#mux_client_leave [*, c:MuxClient | why:str] -> [*]
 # The client is to go: the loop's owner sees it.
+[*, c:MuxClient | why:str] -> [*]
 word mux_client_leave
     let c_:MuxClient why:str in c_.left@ nip 0 == if c_ MuxClient.left.addr why mux_reset_str end end
 end
 
-#__tty_event [*, events:int | c:MuxClient] -> [*]
+[*, events:int | c:MuxClient] -> [*]
 word __tty_event
     let ev c_:MuxClient in
         c_.m@ let m:Mux in
@@ -262,9 +262,9 @@ word __tty_event
     end
 end
 
-#mux_term_colors [*, term:str | colorterm:str] -> [* | n:int]
 # How many colours a terminal with these TERM and COLORTERM has: 16777216,
 # 256, 16, or 0.
+[*, term:str | colorterm:str] -> [* | n:int]
 word mux_term_colors
     let term:str more:str in
         more is? ["truecolor" | "24bit"] term "-direct" ends_with? or if 16777216 ret end

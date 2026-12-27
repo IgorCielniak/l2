@@ -95,18 +95,18 @@ word main 'a' '\n' '\x41' '\'' end
     (char)))
 
 ================================================================================
-Comments and effect comments
+Comments and effects
 ================================================================================
 
 # a comment
-#square [* | x] -> [* | y]
+[* | int] -> [* | int]
 word square dup * end   # trailing
 
 --------------------------------------------------------------------------------
 
 (source_file
   (comment)
-  (effect_comment)
+  (effect)
   (word_definition
     name: (word)
     (word)

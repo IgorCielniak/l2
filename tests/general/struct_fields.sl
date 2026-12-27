@@ -2,7 +2,7 @@
 # fields of let names with a struct's kind.
 import stdlib.sl
 
-kind Id int
+type Id int
 
 struct Point
     field x i32
@@ -17,7 +17,7 @@ struct Shape
     field next Shape*
 end
 
-#shape_new [*, id:Id | next:Shape] -> [* | s:Shape]
+[*, id:Id | next:Shape] -> [* | s:Shape]
 word shape_new
     Shape.size alloc
     let id:Id next:Shape s:Shape in
@@ -36,7 +36,7 @@ word shape_new
     end
 end
 
-#shape_sum [* | s:Shape] -> [* | n]
+[* | s:Shape] -> [* | n:int]
 word shape_sum
     let s:Shape in
         s.pos.x@ s.pos.y@ +
@@ -45,7 +45,7 @@ word shape_sum
     end
 end
 
-#shapes_free [* | s:Shape] -> [*]
+[* | s:Shape] -> [*]
 word shapes_free
     let s:Shape in
         while s do

@@ -1,7 +1,7 @@
 # l2effect - the stack effects written above words,
-# `[*, dst:ptr, src:ptr | int] -> [* | ptr]`, for the tools: where one stands,
+# `[*, dst:ptr, src:ptr | int:any] -> [* | ptr]`, for the tools: where one stands,
 # its text on one line, and its items without what a tool does not count
-# (`[*, dst:ptr, src:ptr | :int] -> [* | :ptr]`).
+# (`[*, dst:ptr, src:ptr | int] -> [* | ptr]`).
 #
 #   text len at _ll_effect_above      # start end found
 #   text len _ll_one_line             # a new string
@@ -15,8 +15,8 @@ import strbuf.sl
 import short_circuit.sl
 import is.sl
 
-#_ll_line_at [*, text, text_len | at] -> [*, start | end]
 # The line the offset is on (its start, and its end before the newline).
+[*, text:ptr, text_len:int | at:int] -> [*, start:int | end:int]
 word _ll_line_at
     let a n at in
         at
@@ -26,8 +26,8 @@ word _ll_line_at
     end
 end
 
-#_ll_modifier_line? [*, addr | len] -> [* | flag]
 # A line of modifiers only (inline, preserve, runtime, priority N).
+[*, addr:ptr | len:int] -> [* | bool]
 word _ll_modifier_line?
     split_ws 0 0
     let ws i ok in
@@ -52,9 +52,9 @@ word _ll_modifier_line?
     end
 end
 
-#_ll_word_in? [*, list, list_len, word | word_len] -> [* | flag]
 # Whether the word is one of the list's (split at whitespace; nothing
 # allocated: it is asked of every word of a file).
+[*, list:ptr, list_len:int, word:ptr | word_len:int] -> [* | bool]
 word _ll_word_in?
     0
     let la ln a n i in
@@ -75,9 +75,9 @@ word _ll_word_in?
     end
 end
 
-#_ll_no_register [*, addr | len] -> [*, addr | len]
 # An item without the register an :asm word declares for it (a:rax: a;
 # a:float:xmm0: a:float).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word _ll_no_register
     2dup
     while dup 0 > and-if 2dup + 1 - u8@ ':' != end do 1 - end
@@ -89,8 +89,8 @@ word _ll_no_register
     end
 end
 
-#_ll_no_registers [*, addr | len] -> [*, addr | len]
 # The effect without the registers of its items (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word _ll_no_registers
     let a n in
         n 16 + strbuf_new 0
@@ -109,10 +109,10 @@ word _ll_no_registers
     end
 end
 
-#_ll_effect_at [*, text, text_len | at] -> [* | end]
-# An effect written above a word, `[* | int] -> [* | int]` with its return stack's
-# (`R: [* | int] -> [*]`) behind it, starts at the offset: where it ends (-1:
+# An effect written above a word, `[* | int:a] -> [* | int:a]` with its return stack's
+# (`R: [* | int:any] -> [*]`) behind it, starts at the offset: where it ends (-1:
 # none does).
+[*, text:ptr, text_len:int | at:int] -> [* | end:any]
 word _ll_effect_at
     let a n at in
         a n at __ll_sides_end
@@ -130,8 +130,8 @@ word _ll_effect_at
     end
 end
 
-#__ll_side_end [*, text, text_len | at] -> [* | end]
 # Where a side of an effect, `[*, a | b]`, ends (-1: none starts there).
+[*, text:ptr, text_len:int | at:int] -> [* | end:any]
 word __ll_side_end
     let a n i in
         i n < and-if a i + u8@ '[' == end not if -1 ret end
@@ -149,8 +149,8 @@ word __ll_side_end
     end
 end
 
-#__ll_sides_end [*, text, text_len | at] -> [* | end]
 # Where `SIDE -> SIDE || SIDE ...` ends (-1: none starts there).
+[*, text:ptr, text_len:int | at:int] -> [* | end:any]
 word __ll_sides_end
     let a n at in
         a n at __ll_side_end
@@ -170,8 +170,8 @@ word __ll_sides_end
     end
 end
 
-#__ll_blank_end [*, text, text_len | at] -> [* | end]
 # Past the blanks and comments at the offset.
+[*, text:ptr, text_len:int | at:int] -> [* | end:any]
 word __ll_blank_end
     let a n i in
         while i n < and-if a i + u8@ dup 32 <= swap '#' == or end do
@@ -183,9 +183,9 @@ word __ll_blank_end
     end
 end
 
-#_ll_effect_above [*, text, text_len | at] -> [*, start, end | found]
 # The effect on the lines above the definition whose line the offset is on
 # (its modifiers may have lines of their own).
+[*, text:ptr, text_len:int | at:int] -> [*, start:int, end:any | found:int]
 word _ll_effect_above
     let a n at in
         a n at _ll_line_at drop 0 -1
@@ -220,15 +220,15 @@ word _ll_effect_above
     end
 end
 
-#__ll_code_part [*, line | len] -> [*, line | len]
 # The line without its comment.
+[*, line:ptr | len:int] -> [*, line:ptr | len:int]
 word __ll_code_part
     2dup '#' index_of_byte dup 0 < if drop else nip end
 end
 
-#_ll_one_line [*, text | len] -> [*, addr | len]
 # An effect on one line, without comments, one blank where some may be and two
 # before `R:` (a new string).
+[*, text:ptr | len:int] -> [*, addr:ptr | len:int]
 word _ll_one_line
     let a n in
         n 8 + strbuf_new 0 0
@@ -273,7 +273,6 @@ word _ll_one_line
     end
 end
 
-#ll_effect_form [*, effect | len] -> [*, addr | len]
 # An effect whose items are NAME:TYPE, or :TYPE for a type alone (a new string):
 # what reads the items of an effect reads this.
 #
@@ -281,6 +280,7 @@ end
 #   T|OTHER         T
 #   (int -> int)    :Quot, ptr(int -> int) :ptr
 #   NAME ...        `...`, a side not known
+[*, effect:ptr | len:int] -> [*, addr:ptr | len:int]
 word ll_effect_form
     let a n in
         n 64 + strbuf_new 0
@@ -299,14 +299,14 @@ word ll_effect_form
     end
 end
 
-#__ll_text_at? [*, text, text_len, at, word | word_len] -> [* | flag]
+[*, text:ptr, text_len:int, at:int, word:ptr | word_len:int] -> [* | bool]
 word __ll_text_at?
     let a n i w wn in i wn + n <= and-if a i + wn w wn streq end end
 end
 
-#__ll_item_end [*, text, text_len | at] -> [* | end]
 # Past a word of an item: up to a blank, a comma, a bracket, or a `|` that is not
 # that of a `T|0` or `T|Errno`.
+[*, text:ptr, text_len:int | at:int] -> [* | end:int]
 word __ll_item_end
     let a n i in
         while i n < and-if a i + u8@ dup 32 > swap ",[]()" rot index_of_byte 0 < and end do
@@ -317,8 +317,8 @@ word __ll_item_end
     end
 end
 
-#__ll_form_item [*, sb, text, text_len | at] -> [*, sb | end]
 # An item of an effect, to the buffer as NAME:TYPE.
+[*, sb:ptr, text:ptr, text_len:int | at:int] -> [*, sb:ptr | end:any]
 word __ll_form_item
     let sb a n i in
         a n i __ll_item_end
@@ -364,8 +364,8 @@ word __ll_form_item
     end
 end
 
-#__ll_type_alone? [*, item | len] -> [* | flag]
 # The item is a type without a name: a built-in one, or one with a capital first.
+[*, item:ptr | len:int] -> [* | bool]
 word __ll_type_alone?
     _ll_no_register
     let a n in

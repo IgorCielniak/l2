@@ -1,4 +1,4 @@
-# -W maybe: a result that may be 0 or an errno (`[key -> ptr|0]`, `[path:str -> Fd|Errno]`)
+# -W maybe: a result that may be 0 or an errno (`[* | key:any] -> [*, ptr | any]`, `[* | path:str] -> [*, Fd | Errno]`)
 # used as if it were none.
 #
 # After l2s_memory.sl's walk of a definition its ops are followed once more, with the same
@@ -36,8 +36,8 @@ struct MaybeFact
     field oute int
     field kin int*          # the kinds of the inputs and outputs: 60 cells each, or 0
     field coded int         # the inputs and outputs whose name says that they are an error (outputs from bit 30)
-    field anew flag         # its effect is of the new form
-    field walked flag       # its body was followed: the inputs it uses without a test
+    field anew bool         # its effect is of the new form
+    field walked bool       # its body was followed: the inputs it uses without a test
     field use0 int          # as an address, or
     field usee int          # as a number; those it asks about
     field asked int
@@ -51,15 +51,15 @@ global may-casts             # a byte an op: the cells an `as` before it names
 global may-seen              # a byte a site: told
 global may-self              # the MaybeFact of the word followed
 
-#may-errno-name? [*, name | n] -> [* | flag]
+[*, name:ptr | n:int] -> [* | bool]
 word may-errno-name?
     let a n in
         a n "err" s= a n "errno" s= or a n "code" s= or a n "res" s= or a n "rc" s= or a n "status" s= or a n "result" s= or a n "neg_errno" s= or a n "ret" s= or
     end
 end
 
-#may-kind [*, item | n] -> [* | id]
 # The kind of an effect's item (0: none said).
+[*, item:ptr | n:int] -> [* | id:int]
 word may-kind
     2dup ':' index_of_byte let a n i in
         i 0 < if 0 ret end
@@ -70,8 +70,8 @@ word may-kind
     end
 end
 
-#may-marks [*, fact:MaybeFact, text | n] -> [*]
 # The items of an effect as it is written that have a `|`.
+[*, fact:MaybeFact, text:ptr | n:int] -> [*]
 word may-marks
     let f:MaybeFact p n in
         p n + 0 0
@@ -113,15 +113,15 @@ word may-marks
     end
 end
 
-#may-unmarked [*, item:ptr | n:int] -> [*, item:ptr | n:int]
 # An item without its own or tmp.
+[*, item:ptr | n:int] -> [*, item:ptr | n:int]
 word may-unmarked
     let a n in
         n 4 > and-if a 4 "own " s= a 4 "tmp " s= or end if a 4 + n 4 - fx-trim else a n end
     end
 end
 
-#may-fact [* | entry:Entry] -> [* | fact:MaybeFact]
+[* | entry:Entry] -> [* | fact:MaybeFact]
 word may-fact
     let e in
         may-tab @ e entry-no 8 * + let at in
@@ -156,15 +156,15 @@ end
 
 # ---- Values
 
-#may-site? [* | v] -> [* | flag]
 # The value is a result that may be none.
+[* | v:int] -> [* | bool]
 word may-site? let v in v mv-mem? and-if v mv-site mz-kind dup MB_MAYBE == swap MB_TAKEN == or end end end
 
-#may-beside? [* | v] -> [* | flag]
+[* | v:int] -> [* | bool]
 word may-beside? let v in v mv-mem? and-if v mv-site mz-kind MB_BESIDE == end end end
 
-#may-zero? [* | site] -> [* | flag]
 # The site's other value is 0, no errno.
+[* | site:int] -> [* | bool]
 word may-zero?
     mz-site @ swap MemSite.[] let r:MemSite in
         # (an input: an address or a number, as it is used)
@@ -175,8 +175,8 @@ word may-zero?
     end
 end
 
-#may-asks [* | v] -> [*]
 # The word asks about its input.
+[* | v:int] -> [*]
 word may-asks
     let v in
         v mv-mem? and-if v mv-site mz-kind MB_TAKEN == end if
@@ -185,7 +185,7 @@ word may-asks
     end
 end
 
-#may-tested [* | v] -> [*]
+[* | v:int] -> [*]
 word may-tested
     let v in
         v mv-mem? v mv-tag MV_NONZERO == or v mv-tag MV_ERR == or not if ret end
@@ -205,8 +205,8 @@ word may-tested
     end
 end
 
-#may-note [*, site, how | what:int] -> [*]
 # A use of a value not tested: told, once for each value.
+[*, site:int, how:int | what:int] -> [*]
 word may-note
     let s how what in
         # (tested on all ways that meet here: `l if l.how@ else 0 end if l ...` knows it)
@@ -230,7 +230,7 @@ word may-note
     end
 end
 
-#may-tell [*, site, how, what | state] -> [*]
+[*, site:int, how:int, what:int | state:int] -> [*]
 word may-tell
     let s how what st in
         mz-site @ s MemSite.[] let r:MemSite in
@@ -269,7 +269,7 @@ word may-tell
     end
 end
 
-#may-wipe-in [*, cells, n | site] -> [*]
+[*, cells:ptr, n:int | site:int] -> [*]
 word may-wipe-in
     let p n s in
         n for i in
@@ -280,8 +280,8 @@ word may-wipe-in
     end
 end
 
-#may-result [*, kind | out] -> [* | v]
 # A result of the call at this op, new in each round.
+[*, kind:int | out:int] -> [* | v:int]
 word may-result
     mz-pc @ swap mz-site-of let s in
         mz-stk @ mz-nstk @ s may-wipe-in mz-rs @ mz-nrs @ s may-wipe-in mz-fr @ mz-ncells @ s may-wipe-in
@@ -292,8 +292,8 @@ end
 
 # ---- The ops
 
-#may-returned [*] -> [*]
 # What the word returns, where its effect says that it is there.
+[*] -> [*]
 word may-returned
     may-self @ let f:MaybeFact in
         f.nin@ 0 < f.nout@ mz-nstk @ != or if ret end
@@ -311,15 +311,15 @@ word may-returned
     end
 end
 
-#may-go [* | pc] -> [*]
 # The path goes on at op pc, or the word returns.
+[* | pc:int] -> [*]
 word may-go dup mz-n @ >= if drop may-returned else mz-go end end
 
-#may-deref [* | v] -> [*]
 # The address is read or written.
+[* | v:int] -> [*]
 word may-deref let v in v may-site? if v mv-site 1 mz-pc @ may-note end end end
 
-#may-compare [* | code] -> [*]
+[* | code:int] -> [*]
 word may-compare
     mz-two let code x y in
         # (with a number; with another address it is no test)
@@ -345,8 +345,8 @@ word may-compare
     end
 end
 
-#may-truth [* | v] -> [* | v']
 # The value where only its being 0 counts: a flag, when that tells of it.
+[* | v:int] -> [* | v:int]
 word may-truth
     let v in
         v may-asks v may-tested
@@ -355,7 +355,7 @@ word may-truth
     end
 end
 
-#may-branch [* | target] -> [*]
+[* | target:int] -> [*]
 word may-branch
     mz-pop may-truth let t v in
         v mv-tag MV_NUM == if
@@ -374,7 +374,7 @@ word may-branch
     end
 end
 
-#may-plus [* | code] -> [*]
+[* | code:int] -> [*]
 word may-plus
     let code in
         2 for i in
@@ -399,8 +399,8 @@ end
 
 global mz-nin-args
 
-#may-paired? [*, i | v] -> [* | flag]
 # The argument after it is another result of the same call: its length.
+[*, i:int | v:int] -> [* | bool]
 word may-paired?
     let i v in
         i 1 + mz-nin-args @ >= if 0 ret end
@@ -411,20 +411,20 @@ word may-paired?
     end
 end
 
-#may-note-as [*, site, how | what] -> [*]
 # may-note of an argument.
+[*, site:int, how:int | what:int] -> [*]
 word may-note-as let s how what in s s mz-kind MB_TAKEN == if how else 2 end what may-note end end
 
-#may-text? [*, out | fact:MaybeFact] -> [* | flag]
 # The address is a text's, whose length is the next result: `0 0` is the empty one.
+[*, out:int | fact:MaybeFact] -> [* | bool]
 word may-text?
     let j m:MaybeFact in
         j 1 + m.nout@ < and-if m.out0@ j shr 1 band 0 != m.kin@ j 61 + 8 * + @ K-INT == and end
     end
 end
 
-#may-wants0? [*, i, kind | fact:MaybeFact] -> [* | flag]
 # The word uses its input i as an address without asking whether it is 0.
+[*, i:int, kind:int | fact:MaybeFact] -> [* | bool]
 word may-wants0?
     let i k f:MaybeFact in
         f.in0@ i shr 1 band if 0 ret end
@@ -433,8 +433,8 @@ word may-wants0?
     end
 end
 
-#may-wantse? [*, i, kind | fact:MaybeFact] -> [* | flag]
 # The word uses its input i as a number that is there.
+[*, i:int, kind:int | fact:MaybeFact] -> [* | bool]
 word may-wantse?
     let i k f:MaybeFact in
         f.ine@ i shr 1 band f.coded@ i shr 1 band or if 0 ret end
@@ -446,12 +446,12 @@ word may-wantse?
     end
 end
 
-#may-e? [* | entry:Entry] -> [* | flag]
 # The word being followed.
+[* | entry:Entry] -> [* | bool]
 word may-e? mz-e @ == end
 
-#may-arg [*, fact:MaybeFact, entry:Entry | i] -> [*]
 # The call's argument i, whose input wants what is there.
+[*, fact:MaybeFact, entry:Entry | i:int] -> [*]
 word may-arg
     let f:MaybeFact e i in
         mz-args @ i 8 * + @ let v in
@@ -475,8 +475,8 @@ word may-arg
     end
 end
 
-#may-length? [* | entry:Entry] -> [* | flag]
 # A word whose number is a size.
+[* | entry:Entry] -> [* | bool]
 word may-length?
     let e:Entry in
         " memcpy memmove memset memset_bytes memzero memeq memcmp write_buf ewrite_buf streq alloc map_alloc halloc hzalloc blk_alloc hrealloc realloc " let t tn in
@@ -488,7 +488,7 @@ word may-length?
     end
 end
 
-#may-call [*, fact:MemFact | entry:Entry] -> [*]
+[*, fact:MemFact | entry:Entry] -> [*]
 word may-call
     dup if dup may-fact else 0 end let f:MemFact e m:MaybeFact in
         f.nin@ let n in
@@ -530,11 +530,11 @@ word may-call
     end
 end
 
-#may-kept [* | v] -> [*]
 # A local's address is stored: what is in the local is not known from here on.
+[* | v:int] -> [*]
 word may-kept let x in x mv-tag MV_LOCAL == if x -1 mz-given end end end
 
-#may-word [* | op:LogOp] -> [*]
+[* | op:LogOp] -> [*]
 word may-word
     let o:LogOp in
         o mz-frame-op? if ret end
@@ -580,7 +580,7 @@ word may-word
     end
 end
 
-#may-match [*, op:LogOp | pc] -> [*]
+[*, op:LogOp | pc:int] -> [*]
 word may-match
     let o:LogOp pc in
         o.a@ MatchCells.cells@ for mz-pop dup may-asks may-tested end
@@ -595,8 +595,8 @@ word may-match
     end
 end
 
-#may-op [* | pc] -> [*]
 # mz-op, for this walk.
+[* | pc:int] -> [*]
 word may-op
     let pc in
         pc mz-pc! 1 mz-alive!
@@ -636,7 +636,7 @@ word may-op
     end
 end
 
-#may-begin [*] -> [*]
+[*] -> [*]
 word may-begin
     may-on @ 0 == if ret end
     may-tab @ if may-tab @ hfree end
@@ -644,8 +644,8 @@ word may-begin
     may-seen @ 0 == if MZ_SITES halloc may-seen! end
 end
 
-#may-casts-of [*] -> [*]
 # The `as` of the definition's text.
+[*] -> [*]
 word may-casts-of
     may-casts @ mz-n @ 0 fill-bytes
     mz-ops @ lg-buf - let at in
@@ -660,8 +660,8 @@ word may-casts-of
     end
 end
 
-#may-any? [*] -> [* | flag]
 # The definition calls a word whose result may be none.
+[*] -> [* | bool]
 word may-any?
     mz-n @ for i in
         mz-ops @ i LogOp.[] let o:LogOp in
@@ -673,8 +673,8 @@ word may-any?
     0
 end
 
-#may-count-line [*, n, what | what-n] -> [*]
 # (for counting: how many such results the word has, followed or not)
+[*, n:int, what:ptr | what-n:int] -> [*]
 word may-count-line
     let k a n in
         k 0 == if ret end
@@ -687,8 +687,8 @@ word may-count-line
     end
 end
 
-#may-not-walked [*] -> [*]
 # A definition the stack check could not follow (mz-not-walked has set what it is).
+[*] -> [*]
 word may-not-walked
     may-on @ 4 band 0 == if ret end
     0
@@ -702,8 +702,8 @@ word may-not-walked
     "N" may-count-line
 end
 
-#may-walk [* | nin] -> [*]
 # The definition kd-walk was given, after mz-walk.
+[* | nin:int] -> [*]
 word may-walk
     kw-e @ if else drop ret end
     kw-e @ mz-fact let nin f:MemFact in

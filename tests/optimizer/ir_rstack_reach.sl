@@ -6,11 +6,11 @@ import quot.sl
 # cells left there reach nobody), r13 pushed and popped whole reads no cell, a
 # jump through a cell runs a word; a body that reads [r13] does reach them.
 
-#stop [* | n] -> [*]
+[* | n:int] -> [*]
 word stop "stopped at " write_buf puti cr 0 exit end noreturn noinline
 
-#checked [*, a | b] -> [* | q]
 # The return stack is one cell deeper on the path that ends in stop.
+[*, a:int | b:int] -> [* | q:int]
 word checked
     dup >r
     dup 0 == if drop r> + stop end
@@ -18,7 +18,7 @@ word checked
     rdrop
 end noinline
 
-#kept [* | x] -> [* | y]
+[* | any] -> [* | y:any]
 :asm kept {
     push r13
     mov rax, [r12]
@@ -28,14 +28,14 @@ end noinline
     mov [r12], rax
 } ;
 
-#via [*, x | cell] -> [* | y]
+[*, any | cell:any] -> [* | y:any]
 :asm via {
     mov rax, [r12]
     add r12, 8
     jmp [rax]
 } ;
 
-#caller-cell [*] -> [* | x]
+[*] -> [* | any]
 :asm caller-cell {
     mov rax, [r13]
     sub r12, 8
@@ -45,20 +45,20 @@ end noinline
 word twice dup + end
 global hook
 
-#reach-in [* | x] -> [* | y]
 # Reads its caller's cell.
+[* | int] -> [* | y:any]
 word reach-in caller-cell + end noinline
 
-#through [* | x] -> [* | y]
+[* | int] -> [* | y:any]
 word through dup 7 + >r reach-in r> drop end noinline
 
-#use-kept [*, a, b | c] -> [* | r]
+[*, a:any, b:int | c:int] -> [* | r:int]
 word use-kept rot kept rot kept rot kept + * end noinline
 
-#use-via [*, a | b] -> [* | r]
+[*, a:any | b:int] -> [* | r:any]
 word use-via hook via swap hook via 3 * - end noinline
 
-#use-quot [*, a | b] -> [* | r]
+[*, a:int | b:int] -> [* | r:int]
 word use-quot q( 5 + ) qcall swap q( 1 - ) qcall * end noinline
 
 word main

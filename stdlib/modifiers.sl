@@ -12,7 +12,7 @@
 # Making more (at compile time):
 #   "fast" "inline preserve" flags-modifier
 #   "logged" "\"enter {name}\" eputs" "\"leave {name}\" eputs" wrap-modifier
-#   "small" "small-check" check-modifier   # small-check: [* | handle] -> [*]
+#   "small" "small-check" check-modifier   # small-check: [* | handle:any] -> [*]
 #
 # Each is written before a definition or after its end (or ;).  A wrap's
 # texts may name the word with {name}.
@@ -23,9 +23,9 @@ import time.sl
 import ct_store.sl
 import short_circuit.sl
 
-#_md-value [* | token] -> [* | value]
 # A modifier's argument: a string literal's text, an integer, else the
 # token's text.
+[* | token:any] -> [* | value:any]
 word _md-value
     dup token-lexeme
     let t s in
@@ -38,8 +38,8 @@ word _md-value
 end
 compile-only
 
-#_md-tag-h [* | h] -> [*]
 # tag KEY VALUE: the definition tagged KEY, with the value.
+[* | h:any] -> [*]
 word _md-tag-h
     ct-parser-consume token-lexeme
     ct-parser-consume _md-value
@@ -47,16 +47,16 @@ word _md-tag-h
 end
 compile-only
 
-#_md-stored [* | kind] -> [* | value]
 # What the running modifier was made with (flags-modifier's and
 # wrap-modifier's), stored under KIND:NAME.
+[* | kind:any] -> [* | value:any]
 word _md-stored
     ":" string-append ct-modifier-name string-append ct-store-get drop
 end
 compile-only
 
-#_md-flags-h [* | h] -> [*]
 # A flags-modifier's: its flags set.
+[* | h:any] -> [*]
 word _md-flags-h
     "flags" _md-stored
     let h fl in
@@ -67,10 +67,10 @@ word _md-flags-h
 end
 compile-only
 
-#flags-modifier [*, name | flags] -> [*]
 # A modifier NAME that sets the flags (space-separated: inline, preserve,
 # noinline, noreturn, returns-twice, immediate, compile-only,
 # runtime-only).
+[*, name:any | flags:any] -> [*]
 word flags-modifier
     let name flags in
         "flags:" name string-append flags " " string-split ct-store-set
@@ -79,8 +79,8 @@ word flags-modifier
 end
 compile-only
 
-#_md-text [*, value | name] -> [* | value]
 # A wrap's text with {name} replaced by the word's name; nil as is.
+[*, value:a | name:any] -> [* | value:a]
 word _md-text
     let v n in
         v nil? if nil ret end
@@ -89,15 +89,15 @@ word _md-text
 end
 compile-only
 
-#_md-wrap-h [* | h] -> [*]
 # A wrap-modifier's: the word wrapped once it is read (it names the word).
+[* | h:any] -> [*]
 word _md-wrap-h
     "_md-wrap-do" ct-modifier-later
 end
 compile-only
 
-#_md-wrap-do [* | h] -> [*]
 # The word wrapped in the wrap-modifier's texts.
+[* | h:any] -> [*]
 word _md-wrap-do
     "wrap" _md-stored
     let h w in
@@ -109,10 +109,10 @@ word _md-wrap-do
 end
 compile-only
 
-#wrap-modifier [*, name, before | after] -> [*]
 # A modifier NAME that runs BEFORE when the word starts and AFTER wherever
 # it is left (strings or nil; {name} in them is the word's name).
 # AFTER leaves the stack as it found it, as a defer's body does.
+[*, name:any, before:any | after:any] -> [*]
 word wrap-modifier
     let name before after in
         "wrap:" name string-append list-new before list-append after list-append ct-store-set
@@ -121,10 +121,10 @@ word wrap-modifier
 end
 compile-only
 
-#check-modifier [*, name | checker] -> [*]
-# A modifier NAME that runs the word CHECKER [* | handle] -> [*] on the
+# A modifier NAME that runs the word CHECKER [* | handle:any] -> [*] on the
 # definition once it is read; CHECKER reports with ct-modifier-error or
 # ct-modifier-warning (at the modifier).
+[*, name:any | checker:any] -> [*]
 word check-modifier
     let name checker in
         "check:" name string-append checker ct-store-set
@@ -133,22 +133,22 @@ word check-modifier
 end
 compile-only
 
-#_md-check-h [* | h] -> [*]
+[* | h:any] -> [*]
 word _md-check-h
     "check" _md-stored ct-modifier-later
 end
 compile-only
 
-#_md-timed-h [* | h] -> [*]
 # timed: "NAME: N ns" on stderr each time the word is left.
+[* | h:any] -> [*]
 word _md-timed-h
     "_md-timed-do" ct-modifier-later
 end
 compile-only
 
-#_md-syntax-text [* | syntax] -> [* | text]
 # Its tokens' texts, joined by spaces (none in `q(`, which reads as another
 # word than `q (`).
+[* | syntax:any] -> [* | text:any]
 word _md-syntax-text
     syntax>list ""
     let toks out in
@@ -172,7 +172,7 @@ word _md-syntax-text
 end
 compile-only
 
-#_md-timed-do [* | h] -> [*]
+[* | h:any] -> [*]
 word _md-timed-do
     dup ct-def-name
     let h n in
@@ -185,9 +185,9 @@ word _md-timed-do
 end
 compile-only
 
-#_md-calls [* | h] -> [* | list]
 # The definitions the word's body names (records of
 # ct-definition-get-by-name), each once, in order.
+[* | h:any] -> [* | list:any]
 word _md-calls
     ct-def-tokens
     list-new map-new
@@ -208,8 +208,8 @@ word _md-calls
 end
 compile-only
 
-#_md-leaf-do [* | h] -> [*]
 # leaf: an error naming the first word (not inline, not :asm) it calls.
+[* | h:any] -> [*]
 word _md-leaf-do
     _md-calls
     let calls in
@@ -227,15 +227,15 @@ word _md-leaf-do
 end
 compile-only
 
-#_md-sys-word? [* | name] -> [* | flag]
+[* | name:any] -> [* | bool]
 word _md-sys-word?
     dup "syscall" string-equal? swap "syscall" string-starts-with? or
 end
 compile-only
 
-#_md-sys-path [*, h | seen] -> [* | path]
 # The calls from the word that reach a syscall ("a -> b -> syscall"), or
 # nil when none does.
+[*, h:any | seen:any] -> [* | path:any]
 word _md-sys-path
     let h seen in
         h _md-calls
@@ -267,8 +267,8 @@ word _md-sys-path
 end
 compile-only
 
-#_md-nosys-do [* | h] -> [*]
 # nosys: an error naming a chain of calls that reaches a syscall.
+[* | h:any] -> [*]
 word _md-nosys-do
     map-new _md-sys-path
     dup nil? if drop ret end
@@ -277,7 +277,7 @@ word _md-nosys-do
 end
 compile-only
 
-#_md-defs [*] -> [*]
+[*] -> [*]
 word _md-defs
     "tag" "_md-tag-h" "both" nil ct-modifier-define
     "hot" "inline" flags-modifier

@@ -12,9 +12,9 @@
 # do is ct-program-point-code's text, so a plugin of one's own can count or
 # trace lines the same way.
 
-#_begin [*] -> [*]
 # l2cov.out made the size of the points' bytes and mapped over them.
-:asm _begin [*] -> [*] {
+[*] -> [*]
+:asm _begin {
     lea rdi, [rel __l2_cov_path]
     mov rsi, 578
     mov rdx, 420
@@ -45,10 +45,10 @@ __l2_cov_path:
 }
 ;
 
-#_map [* | event] -> [*]
 # program.emitted: the points written to the artifact's .covmap.  (No word
 # of the stdlib is used here: the program need not import it, nor see what a
 # plugin does.)
+[* | event:any] -> [*]
 word _map
     event-payload "artifact" map-get if
         ".covmap" string-append ct-program-points ct-file-write
@@ -57,7 +57,7 @@ word _map
 end
 compile-only
 
-#plugin-init [*] -> [*]
+[*] -> [*]
 word plugin-init
     "mov byte [rel __l2_points + %], 1" 1 ct-program-point-code
     "_begin" ct-program-at-start

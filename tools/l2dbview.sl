@@ -64,9 +64,9 @@ struct Page
     field col i64               # the column the cursor is in
     field sort_col i64          # -1: the table's own order
     field sort_desc i64
-    field last flag             # the cursor goes to the last row, when it is read
-    field middle flag           # and here to the middle of the screen
-    field stale flag            # the file changed since its rows were sorted
+    field last bool             # the cursor goes to the last row, when it is read
+    field middle bool           # and here to the middle of the screen
+    field stale bool            # the file changed since its rows were sorted
     field broken ptr            # a strbuf: why no more rows are read
     field finder DbvSet*        # what / looks for
     field find_col i64
@@ -78,8 +78,8 @@ struct App
     field scr ptr
     field view View
     field mode Mode
-    field quit flag
-    field wide flag
+    field quit bool
+    field wide bool
     # the tables
     field items ptr             # a da of Items
     field list TuiTable*
@@ -90,11 +90,11 @@ struct App
     field job Job
     field sort DbvSort*
     field dir i64               # the search goes 1 down, -1 up
-    field wrapped flag          # and began again at the other end
+    field wrapped bool          # and began again at the other end
     field wait_until i64        # another program has the file
     field waits i64
     field polled i64
-    field gone flag             # another file has its name now
+    field gone bool             # another file has its name now
     # a question at the bottom
     field ask Ask
     field input ptr             # a tui input
@@ -105,18 +105,18 @@ struct App
     field query DbQuery*        # 0: there is none
     field answer TuiTable*
     field answer_col i64        # the column the cursor is in
-    field sized flag            # the rows told on which side the columns' texts are
-    field running flag
-    field stepping flag         # it is the query that works on the file now
+    field sized bool            # the rows told on which side the columns' texts are
+    field running bool
+    field stepping bool         # it is the query that works on the file now
     field restarts i64
     field began i64
     field took i64              # nanoseconds
     field wrong ptr             # a strbuf: why there is no answer
-    field older flag            # the file changed after it
+    field older bool            # the file changed after it
     field past ptr              # the statements before, a strlist
     field past_at i64
     field draft ptr             # a strbuf: what was in the line before Up
-    field saves flag            # they are kept in a file
+    field saves bool            # they are kept in a file
     field offers ptr            # what Tab offers, 0: nothing
     field offer i64
     field offer_from i64        # where in the line it goes, and how long it is
@@ -132,12 +132,12 @@ struct App
     field back Mode             # what a question goes back to
     field form TuiTable*        # a new row: its columns
     field notes ptr             # of the try to write them, or why it failed; 0: none
-    field failed flag
-    field clearing flag         # the question is whether to throw them away
-    field leaving flag          # q was pressed: once more leaves them
+    field failed bool
+    field clearing bool         # the question is whether to throw them away
+    field leaving bool          # q was pressed: once more leaves them
     field look_row DbvRow*      # the last row whose change was looked up, while drawing
     field look DbeRow*
-    field drawing flag
+    field drawing bool
     # a window with a text
     field text ptr              # a tui view
     # a line said at the bottom, and until when
@@ -149,8 +149,8 @@ end
 #  Small things
 # ---------------------------------------------------------------------------
 
-#say [*, app:App | text:str] -> [*]
 # Shows a line at the bottom for some seconds.
+[*, app:App | text:str] -> [*]
 word say
     let app:App text:str in
         app.said@ strbuf_reset text strbuf_append app.said!
@@ -158,12 +158,12 @@ word say
     end
 end
 
-#say-new [*, app:App | text:str] -> [*]
 # The same with a new string, which it frees.
+[*, app:App | text:str] -> [*]
 word say-new let app:App text:str in app text say text str_free end end
 
-#add-count [*, sb:ptr | n:int] -> [* | sb:ptr]
 # Appends the number in groups of three digits.
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word add-count
     let sb n in
         # (int>str's text is good until its next one)
@@ -177,8 +177,8 @@ word add-count
     end
 end
 
-#error-text [*, app:App | err:ptr] -> [*, addr | len]
 # What the error says, without the file's name before it.
+[*, app:App | err:ptr] -> [*, addr:ptr | len:int]
 word error-text
     let app:App err in
         err err_msg app.f@ if app.f@ DbvFile.path@ else "" end let msg:str path:str in
@@ -187,15 +187,15 @@ word error-text
     end
 end
 
-#busy-error? [* | err:ptr] -> [* | flag:flag]
 # Whether it is only that another program writes to the file now.
+[* | err:ptr] -> [* | bool]
 word busy-error? let err in err err_code SQ_LOCKED == end end
 
-#quot-free [* | q:Quot] -> [*]
+[* | q:Quot] -> [*]
 word quot-free let q:Quot in q if q qfree end end end
 
-#table-free [* | table:TuiTable] -> [*]
 # The table and its quotations.
+[* | table:TuiTable] -> [*]
 word table-free
     let table:TuiTable in
         table.cells@ quot-free table.values@ quot-free table.style@ quot-free table.sorter@ quot-free
@@ -207,10 +207,10 @@ end
 #  The tables
 # ---------------------------------------------------------------------------
 
-#item-at [*, app:App | row:int] -> [* | it:Item]
+[*, app:App | row:int] -> [* | it:Item]
 word item-at let app:App row in app.items@ row da_get as Item end end
 
-#item-kind [* | it:Item] -> [*, addr | len]
+[* | it:Item] -> [*, addr:ptr | len:int]
 word item-kind
     let it:Item in
         it.ix@ if
@@ -221,8 +221,8 @@ word item-kind
     end
 end
 
-#add-keys [*, sb:ptr | ix:SqIndex] -> [* | sb:ptr]
 # Appends the columns the index is on.
+[*, sb:ptr | ix:SqIndex] -> [* | sb:ptr]
 word add-keys
     let sb ix:SqIndex in
         ix.count@ for i in
@@ -237,7 +237,7 @@ word add-keys
     end
 end
 
-#item-value [*, row:int, col:int | app:App] -> [* | n:int]
+[*, row:int, col:int | app:App] -> [* | n:int]
 word item-value
     let row col app:App in
         app row item-at let it:Item in
@@ -250,7 +250,7 @@ word item-value
     end
 end
 
-#item-cell [*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
+[*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
 word item-cell
     let sb row col app:App in
         app row item-at let it:Item in
@@ -279,7 +279,7 @@ word item-cell
     end
 end
 
-#items-free [* | app:App] -> [*]
+[* | app:App] -> [*]
 word items-free
     let app:App in
         app.items@ da_len for i in
@@ -289,7 +289,7 @@ word items-free
     end
 end
 
-#item-new [*, app:App, t:SqTable | ix:SqIndex] -> [*]
+[*, app:App, t:SqTable | ix:SqIndex] -> [*]
 word item-new
     let app:App t:SqTable ix:SqIndex in
         Item.size halloc as Item let it:Item in
@@ -300,8 +300,8 @@ word item-new
     end
 end
 
-#items-read [* | app:App] -> [*]
 # Makes the list of what the file says it has.
+[* | app:App] -> [*]
 word items-read
     let app:App in
         app items-free
@@ -319,8 +319,8 @@ word items-read
     end
 end
 
-#count-items [*, app:App | until:int] -> [* | done:flag]
 # Counts the rows of the next table whose number is not known.
+[*, app:App | until:int] -> [* | done:bool]
 word count-items
     let app:App until in
         app.items@ da_len for i in
@@ -356,8 +356,8 @@ word count-items
     end
 end
 
-#key-of [*, keys:ptr | col:int] -> [* | k:DbvKey]
 # The foreign key that the column is in, or 0.
+[*, keys:ptr | col:int] -> [* | k:DbvKey]
 word key-of
     let keys col in
         keys da_len for i in
@@ -367,8 +367,8 @@ word key-of
     end
 end
 
-#about-item [*, sb:ptr | it:Item] -> [* | sb:ptr]
 # Everything the file says about the table or index.
+[*, sb:ptr | it:Item] -> [* | sb:ptr]
 word about-item
     let sb it:Item in
         it.t@ it.ix@ let t:SqTable ix:SqIndex in
@@ -430,12 +430,12 @@ end
 #  A page of rows
 # ---------------------------------------------------------------------------
 
-#page-table-col [*, p:Page | col:int] -> [* | col:int]
 # The table's column that is column col of the page, -1: the rowid.
+[*, p:Page | col:int] -> [* | col:int]
 word page-table-col let p:Page col in col p.extra@ - end end
 
-#page-row [* | p:Page] -> [* | r:DbvRow]
 # The row the cursor is on, 0 when there is none.
+[* | p:Page] -> [* | r:DbvRow]
 word page-row
     let p:Page in
         p.table@ TuiTable.sel@ let sel in
@@ -444,8 +444,8 @@ word page-row
     end
 end
 
-#row-change [*, app:App, p:Page | r:DbvRow] -> [* | e:DbeRow]
 # What is to be done to the row, 0: nothing.
+[*, app:App, p:Page | r:DbvRow] -> [* | e:DbeRow]
 word row-change
     let app:App p:Page r:DbvRow in
         app.edits@ dbe_count 0 == r 0 == or if 0 as DbeRow ret end
@@ -455,8 +455,8 @@ word row-change
     end
 end
 
-#cut-cell [*, sb:ptr, from:int | app:App] -> [* | sb:ptr]
 # A cell takes no more than so many columns.
+[*, sb:ptr, from:int | app:App] -> [* | sb:ptr]
 word cut-cell
     let sb from app:App in
         app.wide@ if 200 else 40 end let most in
@@ -470,7 +470,7 @@ word cut-cell
     end
 end
 
-#page-cell [*, sb:ptr, row:int, col:int, p:Page | app:App] -> [* | sb:ptr]
+[*, sb:ptr, row:int, col:int, p:Page | app:App] -> [* | sb:ptr]
 word page-cell
     let sb row col p:Page app:App in
         p.set@ row dbv_row p col page-table-col let r:DbvRow c in
@@ -488,7 +488,7 @@ word page-cell
     end
 end
 
-#page-look [*, row:int, col:int, attr:int, p:Page | app:App] -> [* | attr:int]
+[*, row:int, col:int, attr:int, p:Page | app:App] -> [* | attr:int]
 word page-look
     let row col attr p:Page app:App in
         attr 0 != col p.col@ == and if TUI_REVERSE ret end
@@ -510,7 +510,7 @@ word page-look
     end
 end
 
-#page-free [* | p:Page] -> [*]
+[* | p:Page] -> [*]
 word page-free
     let p:Page in
         p.finder@ if p.finder@ dbv_set_free end
@@ -519,8 +519,8 @@ word page-free
     end
 end
 
-#page-names [* | p:Page] -> [*]
 # What the page shows, in words: its title.
+[* | p:Page] -> [*]
 word page-names
     let p:Page in
         p.set@ p.title@ strbuf_reset let s:DbvSet sb in
@@ -560,8 +560,8 @@ word page-names
     end
 end
 
-#page-forget [* | p:Page] -> [*]
 # The page's order is another one: what was looked for in the old one ends.
+[* | p:Page] -> [*]
 word page-forget
     let p:Page in
         p.finder@ if p.finder@ dbv_set_free 0 p.finder! end
@@ -571,9 +571,9 @@ word page-forget
     end
 end
 
-#cursor-to [*, t:TuiTable, sel:int | top:int] -> [*]
 # The cursor is on that row of the window, which can be one that is read
 # only later.
+[*, t:TuiTable, sel:int | top:int] -> [*]
 word cursor-to
     let t:TuiTable sel top in
         # (it does not stay on the row whose number it had)
@@ -581,8 +581,8 @@ word cursor-to
     end
 end
 
-#page-top [* | p:Page] -> [*]
 # The cursor goes to the first row.
+[* | p:Page] -> [*]
 word page-top
     let p:Page in
         p.set@ DbvSet.at_start@ not if p.set@ dbv_start end
@@ -591,8 +591,8 @@ word page-top
     end
 end
 
-#page-marks [* | p:Page] -> [*]
 # The mark at the title of the column that the rows are sorted by.
+[* | p:Page] -> [*]
 word page-marks
     let p:Page in
         p.table@ let t:TuiTable in
@@ -602,8 +602,8 @@ word page-marks
     end
 end
 
-#stop-job [* | app:App] -> [*]
 # Ends the search or the sort under way.
+[* | app:App] -> [*]
 word stop-job
     let app:App in
         app.sort@ if app.sort@ dbv_sort_free 0 app.sort! end
@@ -611,8 +611,8 @@ word stop-job
     end
 end
 
-#page-sort [*, app:App, col:int | desc:flag] -> [*]
 # Sorts the page by the table's column (-1: its own order).
+[*, app:App, col:int | desc:bool] -> [*]
 word page-sort
     let app:App col desc in
         app stop-job
@@ -631,9 +631,9 @@ word page-sort
     end
 end
 
-#page-new [*, app:App | s:DbvSet] -> [*]
 # Shows the set (which it takes) on a page of its own; Backspace goes back to
 # the one before.
+[*, app:App | s:DbvSet] -> [*]
 word page-new
     let app:App s:DbvSet in
         app stop-job
@@ -663,7 +663,7 @@ word page-new
     end
 end
 
-#pages-free [* | app:App] -> [*]
+[* | app:App] -> [*]
 word pages-free
     let app:App in
         app stop-job
@@ -671,7 +671,7 @@ word pages-free
     end
 end
 
-#page-back [* | app:App] -> [*]
+[* | app:App] -> [*]
 word page-back
     let app:App in
         app.page@ let p:Page in
@@ -682,8 +682,8 @@ word page-back
     end
 end
 
-#page-fill [*, app:App, p:Page | until:int] -> [* | done:flag]
 # Reads what is missing around the rows shown: 1 when nothing is.
+[*, app:App, p:Page | until:int] -> [* | done:bool]
 word page-fill
     let app:App p:Page until in
         p.table@ p.set@ app.scr@ tui_rows let t:TuiTable s:DbvSet h in
@@ -711,8 +711,8 @@ word page-fill
     end
 end
 
-#page-jump [*, p:Page | r:DbvRow] -> [*]
 # The cursor goes to a row of the set (r is another set's).
+[*, p:Page | r:DbvRow] -> [*]
 word page-jump
     let p:Page r:DbvRow in
         p.set@ p.table@ let s:DbvSet t:TuiTable in
@@ -731,8 +731,8 @@ end
 #  Searching
 # ---------------------------------------------------------------------------
 
-#search [*, app:App | dir:int] -> [*]
 # Looks for the words of the last / below the cursor (1) or above it (-1).
+[*, app:App | dir:int] -> [*]
 word search
     let app:App dir in
         app stop-job
@@ -751,7 +751,7 @@ word search
     end
 end
 
-#search-step [*, app:App | until:int] -> [*]
+[*, app:App | until:int] -> [*]
 word search-step
     let app:App until in
         app.page@ let p:Page in
@@ -784,7 +784,7 @@ word search-step
     end
 end
 
-#sort-step [*, app:App | until:int] -> [*]
+[*, app:App | until:int] -> [*]
 word sort-step
     let app:App until in
         app.sort@ let q:DbvSort in
@@ -803,8 +803,8 @@ end
 #  Work between the keys
 # ---------------------------------------------------------------------------
 
-#do-work [*, app:App | until:int] -> [* | busy:flag]
 # One step of what is to be done, the most wanted first; 0: nothing is.
+[*, app:App | until:int] -> [* | busy:bool]
 word do-work
     let app:App until in
         app.running@ app.view@ View.query == and if app until query-step 1 ret end
@@ -827,8 +827,8 @@ word do-work
     end
 end
 
-#work [* | app:App] -> [* | busy:flag]
 # A slice of work: 0 when there is none left.
+[* | app:App] -> [* | busy:bool]
 word work
     0 let app:App busy in
         app.wait_until@ monotonic_ns > if 1 ret end
@@ -857,8 +857,8 @@ word work
     end
 end
 
-#page-reload [* | p:Page] -> [*]
 # Reads the rows shown again, from the first of them on.
+[* | p:Page] -> [*]
 word page-reload
     let p:Page in
         p.set@ p.table@ let s:DbvSet t:TuiTable in
@@ -877,8 +877,8 @@ word page-reload
     end
 end
 
-#tables-changed? [* | app:App] -> [* | flag:flag]
 # Whether a table that a page shows is another one now, or gone.
+[* | app:App] -> [* | bool]
 word tables-changed?
     let app:App in
         app.page@ let p:Page in
@@ -895,8 +895,8 @@ word tables-changed?
     end
 end
 
-#file-changed [* | app:App] -> [*]
 # Another program wrote to the file: all is read again but what is sorted.
+[* | app:App] -> [*]
 word file-changed
     let app:App in
         app.query@ app.running@ not and if 1 app.older! end
@@ -920,8 +920,8 @@ word file-changed
     end
 end
 
-#poll [* | app:App] -> [*]
 # Looks whether the file changed.
+[* | app:App] -> [*]
 word poll
     let app:App in
         monotonic_ns app.polled!
@@ -938,8 +938,8 @@ word poll
     end
 end
 
-#open-file [*, app:App | path:str] -> [*]
 # Opens the file (again), or throws.
+[*, app:App | path:str] -> [*]
 word open-file
     let app:App path:str in
         path dbv_open let f:DbvFile in
@@ -956,8 +956,8 @@ end
 #  A row as a card, a value as text
 # ---------------------------------------------------------------------------
 
-#add-hex [*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 # Lines of 16 bytes: where they are, in hex, as characters.
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word add-hex
     let sb a n in
         n 15 + 16 / for line in
@@ -981,9 +981,9 @@ word add-hex
     end
 end
 
-#add-text [*, sb:ptr | s:str] -> [* | sb:ptr]
 # The text with its lines (all but the first two columns in), other signs
 # that are none of a text as dots.
+[*, sb:ptr | s:str] -> [* | sb:ptr]
 word add-text
     let sb s:str in
         s.len for i in
@@ -996,8 +996,8 @@ word add-text
     end
 end
 
-#card-part [*, view:ptr, name:str, k:SqKind, s:str, total:int | width:int] -> [*]
 # A name, and the value (its first bytes, of so many) beside it or below.
+[*, view:ptr, name:str, k:SqKind, s:str, total:int | width:int] -> [*]
 word card-part
     let view name:str k:SqKind s:str total width in
         256 strbuf_new name strbuf_append view tui_view_line_count let sb line in
@@ -1024,8 +1024,8 @@ word card-part
     end
 end
 
-#card-value [*, view:ptr, c:SqRows, i:int | width:int] -> [*]
 # Column i of the row: its name, and its value beside it or below.
+[*, view:ptr, c:SqRows, i:int | width:int] -> [*]
 word card-value
     let view c:SqRows i width in
         c.table@ i sq_column_at 256 strbuf_new let col:SqColumn sb in
@@ -1046,8 +1046,8 @@ word card-value
     end
 end
 
-#card-new [*, app:App | text:str] -> [*]
 # A line about what is not written yet.
+[*, app:App | text:str] -> [*]
 word card-new
     let app:App text:str in
         app.text@ let view in
@@ -1056,8 +1056,8 @@ word card-new
     end
 end
 
-#card-fill [* | app:App] -> [*]
 # The window's text: the row the cursor is on, whole.
+[* | app:App] -> [*]
 word card-fill
     let app:App in
         app.text@ tui_view_clear app.text@ 0 tui_view_set_top
@@ -1105,9 +1105,9 @@ end
 #  What the keys do with a cell
 # ---------------------------------------------------------------------------
 
-#row-walk [* | app:App] -> [* | c:SqRows]
 # A walk on the cursor's row (sq_rows_free it), 0 after saying that there is
 # none.
+[* | app:App] -> [* | c:SqRows]
 word row-walk
     let app:App in
         app.page@ let p:Page in
@@ -1122,8 +1122,8 @@ word row-walk
     end
 end
 
-#open-narrow [*, app:App, col:int | vs:SqValues] -> [*]
 # A page with only the rows that have this value.
+[*, app:App, col:int | vs:SqValues] -> [*]
 word open-narrow
     let app:App col vs:SqValues in
         app.page@ Page.set@ dbv_narrow let n:DbvSet in
@@ -1133,8 +1133,8 @@ word open-narrow
     end
 end
 
-#filter-cell [* | app:App] -> [*]
 # Only the rows with the cursor's value in its column.
+[* | app:App] -> [*]
 word filter-cell
     let app:App in
         app.page@ dup Page.col@ page-table-col let col in
@@ -1151,8 +1151,8 @@ word filter-cell
     end
 end
 
-#follow [* | app:App] -> [*]
 # Goes to the row that the cursor's column refers to.
+[* | app:App] -> [*]
 word follow
     let app:App in
         app.page@ let p:Page in
@@ -1174,8 +1174,8 @@ word follow
     end
 end
 
-#copy-text [*, app:App, sb:ptr | what:str] -> [*]
 # Puts it on the clipboard.
+[*, app:App, sb:ptr | what:str] -> [*]
 word copy-text
     let app:App sb what:str in
         sb strbuf_len COPY_MOST > if app sb strbuf_len "%d bytes are too many for the clipboard" sprintf say-new ret end
@@ -1184,7 +1184,7 @@ word copy-text
     end
 end
 
-#add-blob [*, sb:ptr | s:str] -> [* | sb:ptr]
+[*, sb:ptr | s:str] -> [* | sb:ptr]
 word add-blob
     let sb s:str in
         sb "x'" strbuf_append sb!
@@ -1193,8 +1193,8 @@ word add-blob
     end
 end
 
-#add-whole [*, sb:ptr, c:SqRows | i:int] -> [* | sb:ptr]
 # Appends all of the value: a blob as x'0102', NULL as nothing.
+[*, sb:ptr, c:SqRows | i:int] -> [* | sb:ptr]
 word add-whole
     let sb c:SqRows i in
         c.table@ i sq_column_at SqColumn.slot@ 0 < if sb ret end
@@ -1202,8 +1202,8 @@ word add-whole
     end
 end
 
-#copy [*, app:App | all:flag] -> [*]
 # Copies the cursor's cell, or its row with tabs between the values.
+[*, app:App | all:bool] -> [*]
 word copy
     let app:App all in
         app.page@ app row-walk let p:Page c:SqRows in
@@ -1226,9 +1226,9 @@ word copy
     end
 end
 
-#order-column [* | p:Page] -> [* | col:int]
 # The column that `g` takes a value of: -1 the rowid, -2: a row's number, -3:
 # there is none.
+[* | p:Page] -> [* | col:int]
 word order-column
     let p:Page in
         p.set@ p.t@ let s:DbvSet t:SqTable in
@@ -1245,8 +1245,8 @@ word order-column
     end
 end
 
-#go-to [*, app:App | text:str] -> [*]
 # To the row with this rowid, value or number, or the next one there is.
+[*, app:App | text:str] -> [*]
 word go-to
     let app:App text:str in
         app.page@ let p:Page in
@@ -1277,8 +1277,8 @@ end
 #  A query
 # ---------------------------------------------------------------------------
 
-#query-free [* | app:App] -> [*]
 # Forgets the answer.
+[* | app:App] -> [*]
 word query-free
     let app:App in
         app.query@ if app.query@ dbq_free 0 app.query! end
@@ -1288,13 +1288,13 @@ word query-free
     end
 end
 
-#answer-rows [* | app:App] -> [* | n:int]
 # The rows of the answer that are known.
+[* | app:App] -> [* | n:int]
 word answer-rows
     let app:App in app.query@ if app.query@ dbq_rows_come? if app.query@ dbq_rows ret end end 0 end
 end
 
-#answer-cell [*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
+[*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
 word answer-cell
     let sb row col app:App in
         row app answer-rows u< not if sb ret end
@@ -1305,7 +1305,7 @@ word answer-cell
     end
 end
 
-#answer-look [*, row:int, col:int, attr:int | app:App] -> [* | attr:int]
+[*, row:int, col:int, attr:int | app:App] -> [* | attr:int]
 word answer-look
     let row col attr app:App in
         row app answer-rows u< not if attr ret end
@@ -1318,8 +1318,8 @@ word answer-look
     end
 end
 
-#answer-new [* | app:App] -> [*]
 # The table that shows the answer.
+[* | app:App] -> [*]
 word answer-new
     let app:App in
         app.answer@ if app.answer@ table-free end
@@ -1336,8 +1336,8 @@ word answer-new
     end
 end
 
-#answer-sides [* | app:App] -> [*]
 # Columns of numbers are at the right: the first rows tell.
+[* | app:App] -> [*]
 word answer-sides
     let app:App in
         app.query@ let q:DbQuery in
@@ -1358,8 +1358,8 @@ word answer-sides
     end
 end
 
-#query-failed [*, app:App | text:str] -> [*]
 # There is no answer, or no more of it.
+[*, app:App | text:str] -> [*]
 word query-failed
     let app:App text:str in
         app.wrong@ strbuf_reset text strbuf_append app.wrong!
@@ -1367,8 +1367,8 @@ word query-failed
     end
 end
 
-#query-run [* | app:App] -> [*]
 # Begins the statement in app.asked.
+[* | app:App] -> [*]
 word query-run
     let app:App in
         app query-free
@@ -1385,7 +1385,7 @@ word query-run
     end
 end
 
-#query-step [*, app:App | until:int] -> [*]
+[*, app:App | until:int] -> [*]
 word query-step
     let app:App until in
         1 app.stepping!
@@ -1400,7 +1400,7 @@ word query-step
     end
 end
 
-#query-stop [* | app:App] -> [*]
+[* | app:App] -> [*]
 word query-stop
     let app:App in
         0 app.running!
@@ -1411,8 +1411,8 @@ word query-stop
     end
 end
 
-#answer-card [* | app:App] -> [*]
 # The window's text: the row of the answer that the cursor is on.
+[* | app:App] -> [*]
 word answer-card
     let app:App in
         app.text@ tui_view_clear app.text@ 0 tui_view_set_top
@@ -1437,8 +1437,8 @@ word answer-card
     end
 end
 
-#answer-copy [*, app:App | all:flag] -> [*]
 # Copies the cursor's value, or its row with tabs between.
+[*, app:App | all:bool] -> [*]
 word answer-copy
     let app:App all in
         app.query@ app.answer@ TuiTable.sel@ let q:DbQuery row in
@@ -1468,9 +1468,9 @@ end
 #  The queries before, and Tab
 # ---------------------------------------------------------------------------
 
-#past-file [*] -> [*, path:ptr | len:int]
 # Where they are kept (a new string): $XDG_STATE_HOME/l2/dbview_history, else
 # in ~/.local/state.
+[*] -> [*, path:ptr | len:int]
 word past-file
     "XDG_STATE_HOME" getenv over 0 > and if "l2/dbview_history" path_join ret end
     2drop
@@ -1478,8 +1478,8 @@ word past-file
     ".local/state/l2/dbview_history" path_join
 end
 
-#past-read [* | app:App] -> [*]
 # Reads those of the times before, and keeps new ones from now on.
+[* | app:App] -> [*]
 word past-read
     let app:App in
         1 app.saves!
@@ -1508,8 +1508,8 @@ word past-read
     end
 end
 
-#past-add [*, app:App | text:str] -> [*]
 # Remembers the statement (once when it is run again).
+[*, app:App | text:str] -> [*]
 word past-add
     let app:App text:str in
         app.past@ strlist_len let n in
@@ -1537,8 +1537,8 @@ word past-add
     end
 end
 
-#past-step [*, app:App | by:int] -> [*]
 # Puts the statement before (-1) or after (1) into the line.
+[*, app:App | by:int] -> [*]
 word past-step
     let app:App by in
         app.past@ strlist_len app.past_at@ by + let n to in
@@ -1550,14 +1550,14 @@ word past-step
     end
 end
 
-#offers-free [* | app:App] -> [*]
+[* | app:App] -> [*]
 word offers-free
     let app:App in app.offers@ if app.offers@ dbq_offers_free 0 app.offers! end end
 end
 
-#line-put [*, app:App, from, len | text:str] -> [*]
 # Puts the text in the place of so many bytes of the line, the cursor behind
 # it.
+[*, app:App, from:int, len:int | text:str] -> [*]
 word line-put
     let app:App from len text:str in
         app.line@ tui_input_text let old:str in
@@ -1571,8 +1571,8 @@ word line-put
     end
 end
 
-#complete [*, app:App | by:int] -> [*]
 # Tab: what can be at the cursor, then the next one or the one before.
+[*, app:App | by:int] -> [*]
 word complete
     let app:App by in
         app.offers@ 0 == if
@@ -1594,9 +1594,9 @@ word complete
     end
 end
 
-#begin-sql [* | app:App] -> [*]
 # The cursor goes into the line; an empty one begins with the table that was
 # looked at.
+[* | app:App] -> [*]
 word begin-sql
     let app:App in
         Mode.sql app.mode!
@@ -1617,19 +1617,19 @@ end
 #  Changes
 # ---------------------------------------------------------------------------
 
-#add-changes [*, sb:ptr | n:int] -> [* | sb:ptr]
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word add-changes let sb n in sb n add-count n 1 == if " change" else " changes" end strbuf_append end end
 
-#notes-free [* | app:App] -> [*]
+[* | app:App] -> [*]
 word notes-free let app:App in app.notes@ if app.notes@ dbe_notes_free 0 app.notes! end 0 app.failed! end end
 
-#line-of [*, app:App | line:int] -> [*, i:int | col:int]
 # The change that the line of the list is about, and its column, -1: the row.
+[*, app:App | line:int] -> [*, i:int | col:int]
 word line-of let app:App line in app.lines@ line da_get let n in n 65536 / n 65535 band 1 - end end end
 
-#changes-read [* | app:App] -> [*]
 # Makes the list of the changes, when they are others now: a line for each
 # value, or for a row that is deleted.
+[* | app:App] -> [*]
 word changes-read
     let app:App in
         app.edits@ let e:DbEdits in
@@ -1650,7 +1650,7 @@ word changes-read
     end
 end
 
-#change-cell [*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
+[*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
 word change-cell
     let sb row col app:App in
         app row line-of let i k in
@@ -1677,8 +1677,8 @@ word change-cell
     end
 end
 
-#column-name [*, db:Sqlite, r:DbeRow | col:int] -> [*, addr | len]
 # Its name, or its number when the table is another one now.
+[*, db:Sqlite, r:DbeRow | col:int] -> [*, addr:ptr | len:int]
 word column-name
     let db:Sqlite r:DbeRow col in
         db r.table@ sq_has_table? if db r.table@ sq_table let t:SqTable in col t sq_column_count < if t col sq_column_at SqColumn.name@ ret end end end
@@ -1686,15 +1686,15 @@ word column-name
     end
 end
 
-#change-look [*, app:App | row:int] -> [* | attr:int]
+[*, app:App | row:int] -> [* | attr:int]
 word change-look
     let app:App row in
         app.edits@ app row line-of drop dbe_row DbeRow.what@ DbeWhat.deleted == if TUI_RED tui_color else 0 end
     end
 end
 
-#can-write? [*, app:App | t:SqTable] -> [* | flag:flag]
 # Whether the table is written to; says why not.
+[*, app:App | t:SqTable] -> [* | bool]
 word can-write?
     let app:App t:SqTable in
         app.f@ DbvFile.db@ t.name@ sq_refusal let why:str in
@@ -1705,8 +1705,8 @@ word can-write?
     end
 end
 
-#ask-new [*, app:App, ask:Ask, col:SqColumn | vs:SqValues] -> [*]
 # Asks for a value, beginning with the one there is (0: none).
+[*, app:App, ask:Ask, col:SqColumn | vs:SqValues] -> [*]
 word ask-new
     64 strbuf_new let app:App ask col:SqColumn vs:SqValues sb in
         defer sb strbuf_free end
@@ -1715,8 +1715,8 @@ word ask-new
     end
 end
 
-#edit-cell [*, app:App | p:Page] -> [*]
 # Asks for another value of the cursor's cell.
+[*, app:App | p:Page] -> [*]
 word edit-cell
     let app:App p:Page in
         app p.t@ can-write? not if ret end
@@ -1744,8 +1744,8 @@ word edit-cell
     end
 end
 
-#edit-change [*, app:App, i:int | col:int] -> [*]
 # Asks for the value that the change gives the column.
+[*, app:App, i:int | col:int] -> [*]
 word edit-change
     let app:App i col in
         i app.edit! col app.edit_col!
@@ -1757,8 +1757,8 @@ word edit-change
     end
 end
 
-#give [*, app:App | text:str] -> [*]
 # Enter in the question for a value.  One that is wrong is asked for again.
+[*, app:App | text:str] -> [*]
 word give
     let app:App text:str in
         app.back@ let back in
@@ -1785,8 +1785,8 @@ word give
     end
 end
 
-#delete-row [*, app:App | p:Page] -> [*]
 # The cursor's row is to be deleted, or not any more; the cursor goes on.
+[*, app:App | p:Page] -> [*]
 word delete-row
     let app:App p:Page in
         app p.t@ can-write? not if ret end
@@ -1799,7 +1799,7 @@ word delete-row
     end
 end
 
-#undo-row [*, app:App | p:Page] -> [*]
+[*, app:App | p:Page] -> [*]
 word undo-row
     let app:App p:Page in
         app p p page-row row-change let r:DbeRow in
@@ -1809,8 +1809,8 @@ word undo-row
     end
 end
 
-#add-row [*, app:App | p:Page] -> [*]
 # A new row: a window with its columns.
+[*, app:App | p:Page] -> [*]
 word add-row
     let app:App p:Page in
         app p.t@ can-write? not if ret end
@@ -1819,8 +1819,8 @@ word add-row
     end
 end
 
-#form-open [*, app:App | i:int] -> [*]
 # The window with the columns of the new row that change i is.
+[*, app:App | i:int] -> [*]
 word form-open
     let app:App i in
         i app.edit!
@@ -1830,7 +1830,7 @@ word form-open
     end
 end
 
-#form-cell [*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
+[*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
 word form-cell
     let sb row col app:App in
         app.edits@ app.edit@ dbe_row let r:DbeRow in
@@ -1855,8 +1855,8 @@ word form-cell
     end
 end
 
-#key-form [*, app:App | key:int] -> [*]
 # A key in the window of a new row.
+[*, app:App | key:int] -> [*]
 word key-form
     let app:App key in
         app.form@ key vi-key tui_table_key let did in
@@ -1877,8 +1877,8 @@ word key-form
     end
 end
 
-#leave [* | app:App] -> [*]
 # Ends; when changes are not written, only the second time.
+[* | app:App] -> [*]
 word leave
     let app:App in
         app.edits@ dbe_count let n in
@@ -1889,8 +1889,8 @@ word leave
     end
 end
 
-#try-changes [* | app:App] -> [*]
 # Shows the changes and tries them; then it is asked whether to write them.
+[* | app:App] -> [*]
 word try-changes
     let app:App in
         app.edits@ let e:DbEdits in
@@ -1906,9 +1906,9 @@ word try-changes
     end
 end
 
-#write-failed [*, app:App | err:ptr] -> [*]
 # Says why nothing was written, below the list; the cursor goes to the change
 # it is about.
+[*, app:App | err:ptr] -> [*]
 word write-failed
     let app:App err in
         app notes-free
@@ -1923,7 +1923,7 @@ word write-failed
     end
 end
 
-#write-changes [* | app:App] -> [*]
+[* | app:App] -> [*]
 word write-changes
     let app:App in
         app.edits@ dbe_count let n in
@@ -1941,8 +1941,8 @@ word write-changes
     end
 end
 
-#key-sure [*, app:App | key:int] -> [*]
 # The answer to whether they are to be written, or thrown away.
+[*, app:App | key:int] -> [*]
 word key-sure
     let app:App key in
         Mode.normal app.mode!
@@ -1952,8 +1952,8 @@ word key-sure
     end
 end
 
-#key-changes [*, app:App | key:int] -> [*]
 # A key in the list of the changes.
+[*, app:App | key:int] -> [*]
 word key-changes
     let app:App key in
         app.edits@ dbe_count 0 == if ret end
@@ -1998,8 +1998,8 @@ end
 #  Drawing
 # ---------------------------------------------------------------------------
 
-#window [*, app:App, height, width, title:str] -> [*, row, col, height | width]
 # A box in the middle of the screen, as large as fits: what is inside it.
+[*, app:App, height:int, width:int | title:str] -> [*, row:int, col:int, height:int | width:int]
 word window
     let app:App h w title:str in
         app.scr@ let scr in
@@ -2013,8 +2013,8 @@ word window
     end
 end
 
-#draw-window [*, app:App, title:str | hints:str] -> [*]
 # The text over the rest.
+[*, app:App, title:str | hints:str] -> [*]
 word draw-window
     let app:App title:str hints:str in
         app.scr@ let scr in
@@ -2026,8 +2026,8 @@ word draw-window
     end
 end
 
-#draw-title [*, app:App | width] -> [*]
 # The file at the left.
+[*, app:App | width:int] -> [*]
 word draw-title
     let app:App w in
         app.f@ DbvFile.db@ let db:Sqlite in
@@ -2048,8 +2048,8 @@ word draw-title
     end
 end
 
-#draw-where [*, app:App, p:Page, row | width] -> [*]
 # What the page shows, and which row of how many the cursor is on.
+[*, app:App, p:Page, row:int | width:int] -> [*]
 word draw-where
     let app:App p:Page row w in
         p.set@ p.table@ TuiTable.sel@ app.scr@ let s:DbvSet sel scr in
@@ -2071,8 +2071,8 @@ word draw-where
     end
 end
 
-#show-col [*, app:App, t:TuiTable, col, row, height | width] -> [*]
 # Draws the table again until the cursor's column is one of those shown.
+[*, app:App, t:TuiTable, col:int, row:int, height:int | width:int] -> [*]
 word show-col
     let app:App t:TuiTable col row h w in
         col t.fixed@ < if ret end
@@ -2088,7 +2088,7 @@ word show-col
     end
 end
 
-#draw-rows [*, app:App, p:Page, row, height | width] -> [*]
+[*, app:App, p:Page, row:int, height:int | width:int] -> [*]
 word draw-rows
     let app:App p:Page row h w in
         app.scr@ p.table@ p.set@ let scr t:TuiTable s:DbvSet in
@@ -2111,8 +2111,8 @@ word draw-rows
     end
 end
 
-#draw-cell [*, app:App, p:Page, row | width] -> [*]
 # The cursor's cell: its column, type and value on a line of its own.
+[*, app:App, p:Page, row:int | width:int] -> [*]
 word draw-cell
     let app:App p:Page row w in
         p page-row p p.col@ page-table-col app.scr@ let r:DbvRow i scr in
@@ -2145,8 +2145,8 @@ word draw-cell
     end
 end
 
-#draw-offers [*, app:App, row | width] -> [*]
 # What Tab offers, from the one that is in the line on.
+[*, app:App, row:int | width:int] -> [*]
 word draw-offers
     let app:App row w in
         1 let x in
@@ -2160,8 +2160,8 @@ word draw-offers
     end
 end
 
-#draw-answer-state [*, app:App, row | width] -> [*]
 # How many rows the answer has, or why there is none.
+[*, app:App, row:int | width:int] -> [*]
 word draw-answer-state
     let app:App row w in
         app.query@ let q:DbQuery in
@@ -2187,8 +2187,8 @@ word draw-answer-state
     end
 end
 
-#draw-query [*, app:App, row, height | width] -> [*]
 # The line, how it went, the rows of the answer and the cursor's cell.
+[*, app:App, row:int, height:int | width:int] -> [*]
 word draw-query
     let app:App row h w in
         app.scr@ app.answer@ app.query@ let scr t:TuiTable q:DbQuery in
@@ -2216,8 +2216,8 @@ word draw-query
     end
 end
 
-#draw-changes [*, app:App, row, height | width] -> [*]
 # The list of what is to be written, and below it what is to be known.
+[*, app:App, row:int, height:int | width:int] -> [*]
 word draw-changes
     let app:App row h w in
         app.scr@ let scr in
@@ -2241,8 +2241,8 @@ word draw-changes
     end
 end
 
-#draw-form [* | app:App] -> [*]
 # The window with the columns of a new row.
+[* | app:App] -> [*]
 word draw-form
     let app:App in
         app.scr@ app.edits@ app.edit@ dbe_row let scr r:DbeRow in
@@ -2264,8 +2264,8 @@ const CHANGE_HINTS "? help  W write them  Enter edit  x throw one away  X all  2
 const SQL_HINTS "Enter run  Tab complete  Up Down queries before  Esc leave the line"
 const ANSWER_HINTS "? help  e edit the query  Enter card  y copy  r run again  1 tables  2 rows  q quit"
 
-#draw-progress [*, app:App | sb:ptr] -> [* | sb:ptr]
 # What is being done, or nothing.
+[*, app:App | sb:ptr] -> [* | sb:ptr]
 word draw-progress
     let app:App sb in
         app.page@ let p:Page in
@@ -2301,8 +2301,8 @@ word draw-progress
     end
 end
 
-#ask-label [* | app:App] -> [*, addr | len]
 # What the question at the bottom is (a new string).
+[* | app:App] -> [*, addr:ptr | len:int]
 word ask-label
     let app:App in
         app.page@ let p:Page in
@@ -2323,8 +2323,8 @@ word ask-label
     end
 end
 
-#draw-bottom [*, app:App, row | width] -> [*]
 # A question, what is being done, what was said last, or the keys.
+[*, app:App, row:int | width:int] -> [*]
 word draw-bottom
     let app:App row w in
         app.scr@ let scr in
@@ -2442,8 +2442,8 @@ title says which. The file is locked only while something is read, so other
 programs can write to it; what they wrote is shown within a second. Rows that
 were sorted stay as they were until r."
 
-#draw [* | app:App] -> [*]
 # Everything, each time: tui_render sends what changed.
+[* | app:App] -> [*]
 word draw
     let app:App in
         app.scr@ app.page@ let scr p:Page in
@@ -2503,8 +2503,8 @@ end
 #  Keys
 # ---------------------------------------------------------------------------
 
-#open-item [* | app:App] -> [*]
 # The rows of the table (or in the order of the index) that is selected.
+[* | app:App] -> [*]
 word open-item
     let app:App in
         app.list@ tui_table_row let row in
@@ -2527,8 +2527,8 @@ word open-item
     end
 end
 
-#show-about [* | app:App] -> [*]
 # The window with everything about the table or index.
+[* | app:App] -> [*]
 word show-about
     let app:App in
         app.text@ tui_view_clear app.text@ 0 tui_view_set_top
@@ -2546,16 +2546,16 @@ word show-about
     end
 end
 
-#begin-ask [*, app:App, ask:Ask | text:str] -> [*]
 # Asks for a text at the bottom.
+[*, app:App, ask:Ask | text:str] -> [*]
 word begin-ask
     let app:App ask text:str in
         ask app.ask!  Mode.normal app.back!  app.input@ text tui_input_set  Mode.ask app.mode!
     end
 end
 
-#answer [*, app:App | text:str] -> [*]
 # Enter in a question.
+[*, app:App | text:str] -> [*]
 word answer
     let app:App text:str in
         app.ask@ match
@@ -2580,7 +2580,7 @@ word answer
     end
 end
 
-#key-ask [*, app:App | key:int] -> [*]
+[*, app:App | key:int] -> [*]
 word key-ask
     let app:App key in
         app.view@ View.tables == let names in
@@ -2597,7 +2597,7 @@ word key-ask
     end
 end
 
-#key-tables [*, app:App | key:int] -> [*]
+[*, app:App | key:int] -> [*]
 word key-tables
     let app:App key in
         key match
@@ -2619,8 +2619,8 @@ word key-tables
     end
 end
 
-#key-col [*, t:TuiTable, col:int | key:int] -> [* | col:int]
 # The column that the key (Left, Right, a click) takes the cursor to.
+[*, t:TuiTable, col:int | key:int] -> [* | col:int]
 word key-col
     let t:TuiTable col key in
         t.cols@ let cols in
@@ -2640,8 +2640,8 @@ word key-col
     end
 end
 
-#vi-key [* | key:int] -> [* | key:int]
 # h j k l and G as the keys they stand for.
+[* | key:int] -> [* | key:int]
 word vi-key
     match
         ['j'] => TUI_KEY_DOWN
@@ -2653,8 +2653,8 @@ word vi-key
     end
 end
 
-#key-move [*, app:App, p:Page | key:int] -> [* | used:flag]
 # The keys that move the cursor.
+[*, app:App, p:Page | key:int] -> [* | used:bool]
 word key-move
     let app:App p:Page key in
         p.set@ p.table@ let s:DbvSet t:TuiTable in
@@ -2679,7 +2679,7 @@ word key-move
     end
 end
 
-#key-rows [*, app:App, p:Page | key:int] -> [*]
+[*, app:App, p:Page | key:int] -> [*]
 word key-rows
     let app:App p:Page key in
         key TUI_KEY_ESC == if
@@ -2730,8 +2730,8 @@ word key-rows
     end
 end
 
-#key-sql [*, app:App | key:int] -> [*]
 # A key in the statement's line.
+[*, app:App | key:int] -> [*]
 word key-sql
     let app:App key in
         key match
@@ -2761,8 +2761,8 @@ word key-sql
     end
 end
 
-#key-answer [*, app:App | key:int] -> [*]
 # A key in the answer.
+[*, app:App | key:int] -> [*]
 word key-answer
     let app:App key in
         key vi-key key!
@@ -2792,7 +2792,7 @@ word key-answer
     end
 end
 
-#key-normal [*, app:App | key:int] -> [*]
+[*, app:App | key:int] -> [*]
 word key-normal
     let app:App key in
         key match
@@ -2820,8 +2820,8 @@ word key-normal
     end
 end
 
-#card-step [*, app:App | by:int] -> [*]
 # The card of the next row, or the one before.
+[*, app:App | by:int] -> [*]
 word card-step
     let app:App by in
         app.view@ View.query == if
@@ -2838,7 +2838,7 @@ word card-step
     end
 end
 
-#handle-key [*, app:App | key:int] -> [*]
+[*, app:App | key:int] -> [*]
 word handle-key
     let app:App key in
         app.mode@ match
@@ -2860,8 +2860,8 @@ word handle-key
     end
 end
 
-#handle [*, app:App | key:int] -> [*]
 # A key.  What it could not do is said.
+[*, app:App | key:int] -> [*]
 word handle
     let app:App key in
         key 'q' != key 3 != and key TUI_KEY_F10 != and key TUI_KEY_NONE != and if 0 app.leaving! end
@@ -2887,7 +2887,7 @@ end
 #  Start and end
 # ---------------------------------------------------------------------------
 
-#app-new [*] -> [* | app:App]
+[*] -> [* | app:App]
 word app-new
     App.size halloc as App let app:App in
         app App.size memzero
@@ -2939,7 +2939,7 @@ word app-new
     end
 end
 
-#app-free [* | app:App] -> [*]
+[* | app:App] -> [*]
 word app-free
     let app:App in
         app pages-free app items-free app query-free app offers-free
@@ -2955,8 +2955,8 @@ word app-free
     end
 end
 
-#work-all [* | app:App] -> [*]
 # Everything there is to do, and the screen after it.
+[* | app:App] -> [*]
 word work-all
     let app:App in
         begin
@@ -2971,9 +2971,9 @@ word work-all
     end
 end
 
-#run-headless [*, app:App, rows, cols | keys:str] -> [*]
 # Without a terminal: the keys (each part between newlines read on its
 # own), then the screen printed.
+[*, app:App, rows:int, cols:int | keys:str] -> [*]
 word run-headless
     let app:App rows cols keys:str in
         rows cols tui_screen_new app.scr!
@@ -2995,8 +2995,8 @@ word run-headless
     end
 end
 
-#run-tui [* | app:App] -> [* | ok:flag]
 # On the terminal, until it is told to stop.
+[* | app:App] -> [* | ok:bool]
 word run-tui
     let app:App in
         tui_init not if 0 ret end
@@ -3021,7 +3021,7 @@ word run-tui
     end
 end
 
-#options [*] -> [* | ap:ptr]
+[*] -> [* | ap:ptr]
 word options
     "l2 dbview" "Shows what is in a SQLite database file: its tables, their rows, and the\nanswers to queries. Changes to rows are written when W and then y are pressed.\nThe keys are listed under ?." ap_new
     "FILE" "the database; after it, a table to begin with" ap_positional
@@ -3034,12 +3034,12 @@ word options
     "keys" 0 "the keys typed before that" ap_option
 end
 
-#wrong [* | text:str] -> [*]
 # Says it and ends.
+[* | text:str] -> [*]
 word wrong "l2 dbview: " ewrite_buf eputs 2 exit end
 
-#screen-size [* | text:str] -> [*, rows | cols]
 # `24x80`; 0 0 when it is not one.
+[* | text:str] -> [*, rows:int | cols:int]
 word screen-size
     'x' str_cut drop let rows:str cols:str in
         rows parse_int cols parse_int let r rok c cok in
@@ -3048,8 +3048,8 @@ word screen-size
     end
 end
 
-#print-answer [*, path:str, sql:str | form:DbqForm] -> [* | code:int]
 # The answer on the standard output: 1 when there is none, or not all.
+[*, path:str, sql:str | form:DbqForm] -> [* | code:int]
 word print-answer
     let path:str sql:str form:DbqForm in
         try
@@ -3072,8 +3072,8 @@ word print-answer
     end
 end
 
-#print-asked [*, ap:ptr | form:DbqForm] -> [* | code:int]
 # What the options say to print: a query, a table or the list of tables.
+[*, ap:ptr | form:DbqForm] -> [* | code:int]
 word print-asked
     over ap_pos_len let ap form:DbqForm n in
         ap "query" ap_get let sql:str query in
@@ -3089,7 +3089,7 @@ word print-asked
     end
 end
 
-#start [* | ap:ptr] -> [* | code:int]
+[* | ap:ptr] -> [* | code:int]
 word start
     let ap in
         ap ap_pos_len let n in
@@ -3129,7 +3129,7 @@ word start
     end
 end
 
-#main [*] -> [* | code:int]
+[*] -> [* | code:int]
 word main
     options let ap in
         defer ap ap_free end

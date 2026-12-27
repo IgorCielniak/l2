@@ -61,8 +61,8 @@ grammar Json
     node word = "true" / "false" / "null"
 end
 
-#sum_numbers [* | n:PegNode] -> [* | sum:float]
 # The sum of all numbers in the tree.
+[* | n:PegNode] -> [* | sum:float]
 word sum_numbers
     0.0 let n:PegNode sum:float in
         n.kind@ Json.number == if n.text@ str>float drop ret end
@@ -76,16 +76,16 @@ word sum_numbers
     end
 end
 
-#calc [* | text:str] -> [*]
 # Prints the value of the text, or what is wrong in it.
+[* | text:str] -> [*]
 word calc
     Calc.parse let v:float err:str in
         err nip if err puts err str_free else v f>str_short puts end
     end
 end
 
-#ini [* | text:str] -> [*]
 # Prints the sections and entries of the text, and how many there are.
+[* | text:str] -> [*]
 word ini
     Counts.size halloc let text:str seen:Counts in
         0 seen.sections! 0 seen.keys!
@@ -98,8 +98,8 @@ word ini
     end
 end
 
-#json [* | text:str] -> [*]
 # Prints the text's tree and the sum of its numbers, or what is wrong in it.
+[* | text:str] -> [*]
 word json
     Json.parse let tree:PegNode err:str in
         err nip if err puts err str_free ret end
@@ -109,7 +109,7 @@ word json
     end
 end
 
-#samples [*] -> [*]
+[*] -> [*]
 word samples
     "2 * (3 + 4) - -1.5" calc
     "2 ^ 3 ^ 2 - 10 - 2" calc

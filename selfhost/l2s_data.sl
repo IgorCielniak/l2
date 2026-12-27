@@ -40,25 +40,38 @@ struct DataUnit
     field kept int
 end
 
-inline :asm data-run [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b10] } ;       # the run of compile-time code
-inline :asm dp-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b18] } ;         # the data's pieces and the bss's (DataPiece),
-inline :asm dp-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b28] } ;           # how many: two cells each
-inline :asm du-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b38] } ;         # the units (DataUnit; 0: all is written)
-inline :asm du-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b40] } ;
-inline :asm du-map [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b48] } ;         # a bit for a hash of a label's first 4 bytes
-inline :asm du-left [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b68] } ;        # how many units are not kept yet
-inline :asm du-old [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b70] } ;         # 1: du-map has names of units kept since
-inline :asm du-plain [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b78] } ;       # 1: the words' code names units by [rel NAME alone
-inline :asm du-len [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b80] } ;         # the text the units have, of the data and the bss
-inline :asm du-names [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b50] } ;       # the labels: their units (a smap)
-inline :asm du-work [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b58] } ;        # the units kept whose text is not read yet,
-inline :asm du-wn [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b60] } ;          # how many
+[*] -> [* | p:ptr:rax]
+inline :asm data-run { lea rax, [rel l2s_vars + 0x4b10] } ;       # the run of compile-time code
+[*] -> [* | p:ptr:rax]
+inline :asm dp-tab { lea rax, [rel l2s_vars + 0x4b18] } ;         # the data's pieces and the bss's (DataPiece),
+[*] -> [* | p:ptr:rax]
+inline :asm dp-n { lea rax, [rel l2s_vars + 0x4b28] } ;           # how many: two cells each
+[*] -> [* | p:ptr:rax]
+inline :asm du-tab { lea rax, [rel l2s_vars + 0x4b38] } ;         # the units (DataUnit; 0: all is written)
+[*] -> [* | p:ptr:rax]
+inline :asm du-n { lea rax, [rel l2s_vars + 0x4b40] } ;
+[*] -> [* | p:ptr:rax]
+inline :asm du-map { lea rax, [rel l2s_vars + 0x4b48] } ;         # a bit for a hash of a label's first 4 bytes
+[*] -> [* | p:ptr:rax]
+inline :asm du-left { lea rax, [rel l2s_vars + 0x4b68] } ;        # how many units are not kept yet
+[*] -> [* | p:ptr:rax]
+inline :asm du-old { lea rax, [rel l2s_vars + 0x4b70] } ;         # 1: du-map has names of units kept since
+[*] -> [* | p:ptr:rax]
+inline :asm du-plain { lea rax, [rel l2s_vars + 0x4b78] } ;       # 1: the words' code names units by [rel NAME alone
+[*] -> [* | p:ptr:rax]
+inline :asm du-len { lea rax, [rel l2s_vars + 0x4b80] } ;         # the text the units have, of the data and the bss
+[*] -> [* | p:ptr:rax]
+inline :asm du-names { lea rax, [rel l2s_vars + 0x4b50] } ;       # the labels: their units (a smap)
+[*] -> [* | p:ptr:rax]
+inline :asm du-work { lea rax, [rel l2s_vars + 0x4b58] } ;        # the units kept whose text is not read yet,
+[*] -> [* | p:ptr:rax]
+inline :asm du-wn { lea rax, [rel l2s_vars + 0x4b60] } ;          # how many
 
 # ---- The pieces -------------------------------------------------------------
 
-#data-file [*] -> [* | file:File]
 # The file whose top level makes the line, by a token written there (0: none).
 # (The file compiled for what is made once the program is read.)
+[*] -> [* | file:File]
 word data-file
     pg-phase @ 2 >= if main-file @ ret end
     file @ 0 == if 0 ret end
@@ -70,8 +83,8 @@ word data-file
     if file @ else 0 end
 end
 
-#data-piece [*, bss:int | at:int] -> [*]
 # A line is appended there.
+[*, bss:int | at:int] -> [*]
 word data-piece
     let b at in
         dp-tab b 8 * + dp-n b 8 * +
@@ -92,8 +105,8 @@ end
 
 # ---- The units --------------------------------------------------------------
 
-#du-label [*, unit:DataUnit, addr:ptr | n:int] -> [*]
 # A label of the unit.
+[*, unit:DataUnit, addr:ptr | n:int] -> [*]
 word du-label
     let u:DataUnit a n in
         1 u.labels+!
@@ -105,23 +118,23 @@ word du-label
     end
 end
 
-#du-map-add [* | label:ptr] -> [*]
+[* | label:ptr] -> [*]
 word du-map-add
     @ 0xffffffff band 0x9e3779b1 * 0xffffffff band 16 shr
     let h in du-map @ h 3 shr + dup u8@ 1 h 7 band shl bor u8! end
 end wrapping
 
-#du-map-new [*] -> [*]
 # du-map with the labels of the units not kept alone: a label all of the code
 # names is looked up once.
+[*] -> [*]
 word du-map-new
     du-old 0 !
     du-map @ 8192 0 memset_bytes
     du-names @ q( as DataUnit DataUnit.kept@ if 2drop else drop du-map-add end ) smap_each
 end
 
-#du-token [*, addr:ptr | n:int] -> [* | k:int]
 # How many bytes of a label the text starts with.
+[*, addr:ptr | n:int] -> [* | k:int]
 word du-token
     0 let a n k in
         while k n < and-if dce-cls @ a k + u8@ + u8@ end do 1 k+! end
@@ -129,8 +142,8 @@ word du-token
     end
 end
 
-#du-directive? [*, addr:ptr | n:int] -> [* | flag:flag]
 # A line that puts data starts so.
+[*, addr:ptr | n:int] -> [* | bool]
 word du-directive?
     match
         ["db"] => 1 ["dw"] => 1 ["dd"] => 1 ["dq"] => 1 ["dt"] => 1 ["do"] => 1 ["dy"] => 1 ["dz"] => 1
@@ -140,8 +153,8 @@ word du-directive?
     end
 end
 
-#du-line [*, unit:DataUnit, addr:ptr, n:int | first:flag] -> [* | ok:flag]
 # A line read, blanks around it left out: ok 0 when it is none known here.
+[*, unit:DataUnit, addr:ptr, n:int | first:bool] -> [* | ok:bool]
 word du-line
     let u:DataUnit a n first in
         a n du-token
@@ -187,8 +200,8 @@ word du-line
     end
 end
 
-#du-lines [* | unit:DataUnit] -> [* | ok:flag]
 # The labels of the unit's lines.
+[* | unit:DataUnit] -> [* | ok:bool]
 word du-lines
     let u:DataUnit in
         u.start@ 1 0
@@ -214,8 +227,8 @@ word du-lines
     end
 end
 
-#du-buffer [*, base:ptr, len:int | bss:int] -> [* | ok:flag]
 # The units of the data or the bss.
+[*, base:ptr, len:int | bss:int] -> [* | ok:bool]
 word du-buffer
     let base len b in
         dp-n b 8 * + @ dp-tab b 8 * + @ as DataPiece
@@ -252,7 +265,7 @@ word du-buffer
     end
 end
 
-#data-free [*] -> [*]
+[*] -> [*]
 word data-free
     du-tab @ if
         du-tab @ hfree du-map @ hfree du-work @ hfree du-names @ smap_free
@@ -261,8 +274,8 @@ word data-free
     du-n 0 ! du-wn 0 !
 end
 
-#data-units [*] -> [*]
 # The units made, those that stay marked (du-tab 0: all stays).
+[*] -> [*]
 word data-units
     dce-cls-init
     dce-on? not opt-lib @ or opt-live @ or tc-checks? or if ret end
@@ -289,8 +302,8 @@ word data-units
     data-plain
 end
 
-#du-mark [* | unit:DataUnit] -> [*]
 # It stays; its text is to be read.
+[* | unit:DataUnit] -> [*]
 word du-mark
     let u:DataUnit in
         1 u.kept! du-left -1 +! du-old 1 !
@@ -299,8 +312,8 @@ word du-mark
     end
 end
 
-#data-keep [* | unit:DataUnit] -> [*]
 # It stays, and what its file's top level makes besides it.
+[* | unit:DataUnit] -> [*]
 word data-keep
     let u:DataUnit in
         u.kept@ if ret end
@@ -313,8 +326,8 @@ word data-keep
     end
 end
 
-#du-next [*] -> [*, addr:ptr | n:int]
 # The text of a unit that stays and was not read yet (0 0: none).
+[*] -> [*, addr:ptr | n:int]
 word du-next
     du-wn @ 0 == if 0 0 ret end
     du-wn -1 +!
@@ -322,9 +335,9 @@ word du-next
     dup DataUnit.start@ swap DataUnit.end@ over -
 end
 
-#data-name-at [*, addr:ptr, n:int, i:int, strip:flag, cls:ptr | map:ptr] -> [*, s:int | len:int]
 # The next name in the text from i on whose first 4 bytes the map has (a ; to the
 # end of its line skipped when strip); s = n at the end.
+[*, addr:ptr, n:int, i:int, strip:bool, cls:ptr | map:ptr] -> [*, s:int | len:int]
 :asm data-name-at {
     mov r9, [r12]
     mov r11, [r12 + 8]
@@ -398,9 +411,9 @@ end
 }
 ;
 
-#data-rel-at [*, addr:ptr, n:int | i:int] -> [* | i:int]
 # Where the next `[rel ` from i on ends (n: there is none).
-:asm data-rel-at [*, addr:ptr:rsi, n:int:rdx | i:int:rcx] -> [* | i:int:rcx] {
+[*, addr:ptr:rsi, n:int:rdx | i:int:rcx] -> [* | i:int:rcx]
+:asm data-rel-at {
     mov eax, 0x5b5b5b5b
     movd xmm1, eax
     pshufd xmm1, xmm1, 0
@@ -449,9 +462,9 @@ end
 }
 ;
 
-#data-plain [*] -> [*]
 # du-plain: no :asm body names a label of a unit not kept otherwise.  (A plugin's code for the
 # program's points is not looked through: then the code is read name by name.)
+[*] -> [*]
 word data-plain
     du-plain 0 !
     opt-cov @ if ret end
@@ -479,13 +492,13 @@ word data-plain
     du-plain 1 !
 end
 
-#data-has? [*, addr:ptr, n:int | c:int] -> [* | flag:flag]
+[*, addr:ptr, n:int | c:int] -> [* | bool]
 word data-has?
     let a n c in n for i in a i + u8@ c == if 1 ret end end 0 end
 end
 
-#data-code-scan [*, addr:ptr | n:int] -> [*]
 # data-scan of the code of a word.
+[*, addr:ptr | n:int] -> [*]
 word data-code-scan
     du-plain @ not if 1 data-scan ret end
     du-tab @ 0 == du-left @ 0 == or if 2drop ret end
@@ -501,8 +514,8 @@ word data-code-scan
     end
 end
 
-#data-scan [*, addr:ptr, n:int | strip:flag] -> [*]
 # The units the text names stay.
+[*, addr:ptr, n:int | strip:bool] -> [*]
 word data-scan
     du-tab @ 0 == du-left @ 0 == or if drop 2drop ret end
     0 let a n strip i in
@@ -527,21 +540,21 @@ end
 
 # ---- What is written --------------------------------------------------------
 
-#put-data [*, addr:ptr, n:int | bss:int] -> [*]
 # The output's data or bss: the units that stay.  A unit whose first line does not
 # align it keeps the align of one left out before it.
+[*, addr:ptr, n:int | bss:int] -> [*]
 word put-data
     let a n b in
-        du-tab @ 0 == b bss-set @ 0 != and or if a n type ret end
+        du-tab @ 0 == b bss-set @ 0 != and or if a n put ret end
         0 0 0 let i al:ptr aln in
             while i du-n @ < do
                 du-tab @ as DataUnit i DataUnit.[]
                 let u:DataUnit in
                     u.bss@ b == if
                         u.kept@ if
-                            al if u.aligned@ not if al aln type nl end end
+                            al if u.aligned@ not if al aln put nl end end
                             0 al!
-                            u.start@ u.end@ over - type
+                            u.start@ u.end@ over - put
                         elif u.align@ if
                             u.align@ al! u.align_len@ aln!
                         end
@@ -551,6 +564,6 @@ word put-data
             end
         end
         # (what was added since)
-        du-len b 8 * + @ let k in a k + n k - 0 max type end
+        du-len b 8 * + @ let k in a k + n k - 0 max put end
     end
 end

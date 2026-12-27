@@ -6,7 +6,7 @@ import is.sl
 # moves, a way that returns, both ways with moves, and tests of the flags after
 # them.
 
-#kinds [*, p | n] -> [*, a, b | c]
+[*, p:ptr | n:int] -> [*, a:any, b:any | c:any]
 word kinds
     0 0 0 0 let p n a b c i in
         while i n < do
@@ -22,8 +22,8 @@ word kinds
     end
 end noinline
 
-#until [*, a | b] -> [*, a | b]
 # The way back on an equal value, with moves.
+[*, a:int | b:int] -> [*, a:int | b:int]
 word until
     0 let a b n in
         begin
@@ -38,8 +38,8 @@ word until
     end
 end noinline
 
-#ends [*, x | y] -> [* | r]
 # A way that returns on an equal value.
+[*, int | y:int] -> [* | r:any]
 word ends
     0 let x y r in
         8 for

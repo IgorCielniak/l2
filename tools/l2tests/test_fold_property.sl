@@ -28,13 +28,13 @@ import short_circuit.sl
 
 const INT64_MIN -9223372036854775808
 
-#ult [*, a | b] -> [* | flag]
 # a < b as unsigned (both moved by 2^63 and compared signed).
+[*, a:int | b:int] -> [* | bool]
 word ult INT64_MIN bxor swap INT64_MIN bxor swap < end
 
-#udivmod [*, n | d] -> [*, q | r]
 # n / d and its remainder as unsigned (d not 0), by long division a bit at
 # a time.
+[*, n:int | d:int] -> [*, q:int | r:int]
 word udivmod
     0 0
     let n d q r_ in
@@ -54,28 +54,28 @@ word udivmod
     end
 end
 
-#mabs [* | a] -> [* | b]
 # |a|, wrapping (the least number stays itself).
+[* | a:int] -> [* | b:int]
 word mabs dup 0 < if 0 swap - end end
 
-#tdiv [*, a | b] -> [* | q]
 # a / b rounded toward zero (trunc_div): the magnitudes' quotient, signed.
+[*, a:int | b:int] -> [* | q:int]
 word tdiv
     2dup 0 < swap 0 < != >r
     mabs swap mabs swap udivmod drop
     r> if 0 swap - end
 end
 
-#rotl [*, a | c] -> [* | b]
 # a rotated left by c (63 band).
+[*, a:int | c:int] -> [* | b:int]
 word rotl
     63 band
     dup 0 == if drop ret end
     2dup shl -rot 64 swap - shr bor
 end
 
-#model-unary [*, a | k] -> [* | b]
 # The k-th of the unary words (sorted: abs bitnot bnot dec inc neg not).
+[*, a:int | k:int] -> [* | b:int]
 word model-unary
     let a k in
         k 0 == if a mabs
@@ -88,8 +88,8 @@ word model-unary
     end
 end
 
-#model-division [*, a, b | k] -> [* | c]
 # The k-th of the divisions (sorted: % / u% u/).
+[*, a:int, b:int | k:int] -> [* | c:int]
 word model-division
     let a b k in
         k 0 == if a a b tdiv b * -
@@ -99,9 +99,9 @@ word model-division
     end
 end
 
-#model-binary [*, a, b | k] -> [* | c]
 # The k-th of the binary words, sorted: != * + - < <= == > >= and band bor
 # bxor max min or rol ror sal sar shl shr u< u<= u> u>= umax umin.
+[*, a:int, b:int | k:int] -> [* | c:int]
 word model-binary
     let a b k in
         k match
@@ -141,18 +141,18 @@ end
 #  The generator (test_fold_property.py's Generator)
 # ---------------------------------------------------------------------------
 
-#unary-names [*] -> [*, addr | len]
 # sorted(UNARY).
+[*] -> [*, addr:ptr | len:int]
 word unary-names "abs bitnot bnot dec inc neg not" end
-#division-names [*] -> [*, addr | len]
 # sorted(DIVISION).
+[*] -> [*, addr:ptr | len:int]
 word division-names "% / u% u/" end
-#binary-names [*] -> [*, addr | len]
 # sorted(BINARY).
+[*] -> [*, addr:ptr | len:int]
 word binary-names "!= * + - < <= == > >= and band bor bxor max min or rol ror sal sar shl shr u< u<= u> u>= umax umin" end
 
-#fold-literal [*] -> [*, addr, len | value]
 # literal(): one of the special values, -1000..1000, or 64 random bits.
+[*] -> [*, addr:ptr, len:int | value:any]
 word fold-literal
     g-rnd
     let r in
@@ -169,9 +169,9 @@ word fold-literal
     end
 end
 
-#fold-divisor [*, depth | unsigned] -> [*, addr, len | value]
 # divisor(): never 0 (nor -1, signed): a literal, or an expression folded
 # into 1..16 (2..17 signed).
+[*, depth:int | unsigned:bool] -> [*, addr:ptr, len:int | value:any]
 word fold-divisor
     let depth uns in
         0.5 g-chance if
@@ -192,9 +192,9 @@ word fold-divisor
     end
 end
 
-#fold-expr [* | depth] -> [*, addr, len | value]
 # expr(): a random expression of the foldable words, DEPTH deep at most:
 # its text (a new string) and its value as x86-64 computes it.
+[* | depth:int] -> [*, addr:ptr, len:int | value:any]
 word fold-expr
     let depth in
         depth 0 <= or-if 0.2 g-chance end
@@ -244,10 +244,10 @@ end
 #  The builds
 # ---------------------------------------------------------------------------
 
-#fold-cases [*] -> [* | cases]
 # The expressions of the seed (L2_FOLD_SEED, 20261201): L2_FOLD_COUNT (300)
 # of depth L2_FOLD_DEPTH (4), as a dyn_arr of [text, text_len, value]
 # blocks of 3 cells.
+[*] -> [* | cases:ptr]
 word fold-cases
     "L2_FOLD_SEED" 20261201 env-int mt_new dup py-use
     "L2_FOLD_COUNT" 300 env-int "L2_FOLD_DEPTH" 4 env-int
@@ -264,9 +264,9 @@ word fold-cases
     swap mt_free
 end
 
-#fold-source [* | cases] -> [*, addr | len]
 # program(): a word e{i} per expression and a main printing each (a new
 # string).
+[* | cases:ptr] -> [*, addr:ptr | len:int]
 word fold-source
     let cs in
         4096 strbuf_new "import stdlib.sl\n\n" +s
@@ -280,10 +280,10 @@ word fold-source
     end
 end
 
-#arith? [*, addr | len] -> [* | flag]
 # Whether the line is an instruction of a folded operation (test_fold_
 # property.py's _ARITHMETIC: indented, imul idiv div cmovCC setCC rol ror
 # sar shr shl neg not, as a whole word).
+[*, addr:ptr | len:int] -> [* | bool]
 word arith?
     let a n in
         n 0 == if 0 ret end
@@ -306,10 +306,10 @@ word arith?
     end
 end
 
-#folded-left [*, asm, asm_len, src | src_len] -> [* | sl]
 # The arithmetic instructions (arith?) left in the asm of the words the
 # source defines (l2test's golden-asm view: the blocks of their
 # w_NAME labels, with the L_ and . labels inside them): their mnemonics.
+[*, asm:ptr, asm_len:int, src:ptr | src_len:int] -> [* | sl:ptr]
 word folded-left
     let a an s sn in
         # the words' labels: w_NAME of each `word NAME` (the names are e0.. and main)
@@ -354,8 +354,8 @@ word folded-left
     end
 end
 
-#uniq [* | sl] -> [* | sl]
 # The list's strings sorted, each once (a new list).
+[* | sl:ptr] -> [* | sl:ptr]
 word uniq
     strlist_sort
     let sl in
@@ -367,11 +367,11 @@ word uniq
     end
 end
 
-#fold-build [*, src, src_len, flags | flags_len] -> [*, out, out_len | sl]
 # The source built with the flags and run: its output and the arithmetic
 # left in its words (folded-left); with --no-artifact the output of main
 # run at compile time (a `compile-time main` directive) and no list.  A build or run that fails fails
 # the test.
+[*, src:ptr, src_len:int, flags:ptr | flags_len:int] -> [*, out:ptr, out_len:int | sl:ptr|0]
 word fold-build
     let s sn f fn in
         "b" f fn "-" "_" replace 32 split_char "" join str_cat

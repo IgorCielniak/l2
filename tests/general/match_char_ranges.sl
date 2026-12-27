@@ -4,7 +4,7 @@
 import stdlib.sl
 import enum.sl
 
-#kind [* | c] -> [* | s:str]
+[* | c:int] -> [* | s:str]
 word kind
     match
         ['0'..'9'] => "digit"
@@ -18,7 +18,7 @@ word kind
 end
 
 # A guard, and a jump table's worth of cases.
-#hex [* | c] -> [* | n]
+[* | c:int] -> [* | n:int]
 word hex
     match
         ['0'..'9'] => 0
@@ -29,9 +29,9 @@ word hex
     end
 end
 
-#vowels [* | c] -> [* | n]
 # A macro's text has the pattern.
 macro classify 0 `match ['a'..'e'] => 1 ['f'..'z'] => 2 [_] => 3 end` emit ;
+[* | c:int] -> [* | n:int]
 word vowels classify end
 
 # At compile time: the tokens that follow.
@@ -46,8 +46,8 @@ macro token-kind 0
 
 enum Key tab 9 zero 48 one a 97 b end
 
-#known [* | k:Key] -> [* | n]
 # (all of them: no warning)
+[* | k:Key] -> [* | n:int]
 word known
     match
         [Key.tab] => 1

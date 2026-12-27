@@ -14,11 +14,11 @@ variant Shape
 end
 
 global g_ran
-#once [*] -> [* | n:int]
 # A value that counts how often it is computed.
+[*] -> [* | n:int]
 word once g_ran@ 1 + dup g_ran! end
 
-#sgr [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word sgr
     match
         [30..37 c] => c 29 -
@@ -31,8 +31,8 @@ word sgr
     end
 end
 
-#names [* | n:int] -> [* | r:int]
 # A name of its own in each clause, and one that is changed.
+[* | n:int] -> [* | r:int]
 word names
     match
         [1 | 2 | 3 low] => low 10 *
@@ -42,11 +42,11 @@ word names
     end
 end
 
-#outer [*, c:int | n:int] -> [* | r:int]
 # A clause without a name still has the c around the match.
+[*, c:int | n:int] -> [* | r:int]
 word outer let c n in n match [1 c] => c 100 + [_] => c end end end
 
-#word-of [* | s:str] -> [* | r:int]
+[* | s:str] -> [* | r:int]
 word word-of
     match
         ["yes" | "on" s] => s.len
@@ -57,7 +57,7 @@ word word-of
     end
 end
 
-#colour [* | c:Color] -> [* | r:int]
+[* | c:Color] -> [* | r:int]
 word colour
     match
         [Color.red c] => c 10 +
@@ -65,8 +65,8 @@ word colour
     end
 end
 
-#area [* | s:Shape] -> [* | r:int]
 # Inside a match on a variant.
+[* | s:Shape] -> [* | r:int]
 word area
     match
         [Shape.circle r] => r match [0] => -1 [_ x] => x x * 3 * end
@@ -74,7 +74,7 @@ word area
     end
 end
 
-#deep [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word deep
     match
         [0 a] => a match [0 b] => a b + 7 + [_] => 1 end
@@ -83,8 +83,8 @@ word deep
     end
 end
 
-#loops [*] -> [* | r:int]
 # break, continue and ret in a clause.
+[*] -> [* | r:int]
 word loops
     0 20 for i in
         i match

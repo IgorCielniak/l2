@@ -14,7 +14,7 @@
 #
 # defines Perm.read (1), Perm.write (2) and Perm.exec (4): a number after a
 # name sets its bit, and the names after it take the next bits.  Also
-# Perm.all (7), Perm.count, Perm.bit [* | i] -> [*, bit, addr | len] (the
+# Perm.all (7), Perm.count, Perm.bit [* | i:int] -> [*, bit:any, addr:ptr | len:int] (the
 # i-th name's bit and name) and Perm.name [* | p:Perm] -> [* | s:str], the
 # names of p's bits joined with `|` ("read|exec"), any other bits as a hex
 # number, "0" for 0, in a buffer of Perm's that the next call overwrites.
@@ -22,9 +22,9 @@
 #   variant Shape case circle r:int case rect w:int h:int end
 #
 # defines a type whose value is the address of a record, [tag, fields ...]:
-# Shape.rect [*, w | h] -> [* | s] (on the heap), Shape.rect.at
-# [*, w, h | ptr] -> [* | ptr] (at ptr), Shape.rect.w@ and Shape.rect.w!,
-# Shape.rect.tag, Shape.rect.size, Shape.tag [* | s] -> [* | tag],
+# Shape.rect [*, w:any | h:any] -> [* | s:any] (on the heap), Shape.rect.at
+# [*, w:any, h:any | ptr] -> [* | ptr] (at ptr), Shape.rect.w@ and Shape.rect.w!,
+# Shape.rect.tag, Shape.rect.size, Shape.tag [* | s:any] -> [* | tag:any],
 # Shape.size (the largest record's bytes), Shape.count and Shape.free.  A
 # `match` whose first clause names a Shape goes by the tag, and a clause's
 # names ([Shape.rect w h] =>) are the case's fields, as let locals.
@@ -38,7 +38,7 @@
 #                         has ops, the words that take two of it and give
 #                         one (bor band bxor)
 #   "enum.case:FULLNAME"  the type a member belongs to (Color.red -> Color)
-# Each name is also a kind (c:Color in an effect comment or a let): an enum's
+# Each name is also a kind (c:Color in an effect or a let): an enum's
 # and a bits type's of its own over int, a variant's of a pointer.
 
 import stdlib.sl
@@ -51,31 +51,31 @@ import short_circuit.sl
 #  Shared helpers
 # ---------------------------------------------------------------------------
 
-#__en-err [*, message | token] -> [*]
 # Stops the compile with message, at the token.
+[*, message:any | token:any] -> [*]
 word __en-err
     dup token-line swap token-column ct-parser-error-at
 end
 compile-only
 
-#__en-name? [* | text] -> [* | flag]
 # An identifier (letters, digits and `_`, not a digit first), as const takes.
+[* | text:any] -> [* | bool]
 word __en-name?
     identifier?
 end
 compile-only
 
-#__en-shown [* | name] -> [* | name]
 # A name as the source has it: a private one is UNIT:NAME in the text the
 # compiler reads, and in the store.
+[* | name:a] -> [* | name:a]
 word __en-shown
     ":" string-split list-last
 end
 compile-only
 
-#__en-type-name? [* | text] -> [* | flag]
 # A type's name: an identifier, after what the compiler puts before the
 # names of a private block (UNIT:) and of an import with `as` (ALIAS.).
+[* | text:any] -> [* | bool]
 word __en-type-name?
     __en-shown "." string-split
     let parts in
@@ -87,16 +87,16 @@ word __en-type-name?
 end
 compile-only
 
-#__en-shown-type [* | t] -> [* | name]
 # The type's name (its token) in a message.
+[* | t:any] -> [* | name:any]
 word __en-shown-type
     token-lexeme __en-shown
 end
 compile-only
 
-#__en-syntax [*, template | text] -> [* | syntax]
 # The text's tokens, each made from the template token, so what they define
 # is located at the declaration.
+[*, template:any | text:any] -> [* | syntax:any]
 word __en-syntax
     "<enum.sl>" ct-tokenizer-run list-new
     let t toks out in
@@ -108,16 +108,16 @@ word __en-syntax
 end
 compile-only
 
-#__en-str [* | text] -> [* | literal]
 # text as a string literal (names are identifiers: no quote or backslash).
+[* | text:any] -> [* | literal:any]
 word __en-str
     "\"" swap string-append "\"" string-append
 end
 compile-only
 
-#__en-type [* | form] -> [* | token]
 # The type's name after enum, variant or bits: an identifier no form has
 # taken yet.
+[* | form:any] -> [* | token:any]
 word __en-type
     let form in
         ct-parser-eof? if form " needs a name" string-append ct-parser-error end
@@ -140,9 +140,9 @@ word __en-type
 end
 compile-only
 
-#__en-body [*, form | t] -> [* | tokens]
 # The tokens after the type's name up to its end (consumed); a word that
 # starts a definition or form before it is an error.
+[*, form:any | t:any] -> [* | tokens:any]
 word __en-body
     let form t in
         "end" ct-parser-collect-until
@@ -177,10 +177,10 @@ compile-only
 # list; while one is there, the hook reads the clauses' patterns at the
 # match's depth and checks them at its end.
 
-#__en-scan [* | off] -> [*, names | kind]
 # The pattern of a clause from the token at offset off on (just after its
 # `[`): the names in it (without `|`), and 1 for a clause (`] =>` after
 # it), 2 for a guarded one (`] when`), 0 when it is not a clause.
+[* | off:any] -> [*, names:any | kind:any]
 word __en-scan
     list-new
     let off names in
@@ -202,33 +202,33 @@ word __en-scan
 end
 compile-only
 
-#__en-states [*] -> [* | list]
+[*] -> [* | list:any]
 word __en-states
     "enum.matches" list-new ct-store-get-or
 end
 compile-only
 
-#__en-push-state [* | state] -> [*]
+[* | state:any] -> [*]
 word __en-push-state
     __en-states swap list-append "enum.matches" swap ct-store-set
 end
 compile-only
 
-#__en-pop-state [*] -> [*]
+[*] -> [*]
 word __en-pop-state
     __en-states list-pop 2drop "enum.matches" swap ct-store-set
 end
 compile-only
 
-#__en-set-state [* | state] -> [*]
 # Replaces the innermost state.
+[* | state:any] -> [*]
 word __en-set-state
     __en-states list-pop 2drop swap list-append "enum.matches" swap ct-store-set
 end
 compile-only
 
-#__en-end [* | text] -> [*, value | ok]
 # An integer's or an ASCII character literal's value.
+[* | text:any] -> [*, value:any | ok:bool]
 word __en-end
     dup try-string>int if nip 1 ret end drop
     dup string-length 3 == over "'" string-starts-with? and not if drop 0 0 ret end
@@ -243,8 +243,8 @@ word __en-end
 end
 compile-only
 
-#__en-covered [*, state | text] -> [*]
 # Records the members a clause's number, character or range (lo..hi) fits.
+[*, state:any | text:any] -> [*]
 word __en-covered
     dup dup
     let st text lo hi in
@@ -267,9 +267,9 @@ word __en-covered
 end
 compile-only
 
-#__en-seen [*, state, names | kind] -> [*]
 # Records an enum clause's pattern in the state (a guarded clause covers
 # nothing).
+[*, state:any, names:any | kind:any] -> [*]
 word __en-seen
     let st names kind in
         kind 1 == if
@@ -289,9 +289,9 @@ word __en-seen
 end
 compile-only
 
-#__en-missing [* | state] -> [* | names]
 # The members of the state's type no clause has, as one text ("" for
 # none, or when there is a [_] clause).
+[* | state:any] -> [* | names:any]
 word __en-missing
     let st in
         st "default" map-get drop if "" ret end
@@ -312,9 +312,9 @@ word __en-missing
 end
 compile-only
 
-#__en-check-end [* | state] -> [*]
 # Warns about the members a finished match has no clause for, once for a
 # match (an inline word's is read again at each use).
+[* | state:any] -> [*]
 word __en-check-end
     "enum.warned" list-new ct-store-get-or
     let st warned in
@@ -332,8 +332,8 @@ word __en-check-end
 end
 compile-only
 
-#__en-new-state [*, form, type | tok] -> [* | state]
 # A state for a match on type, at its `match` (tok) and the current depth.
+[*, form:any, type:any | tok:any] -> [* | state:any]
 word __en-new-state
     let form type tok in
         map-new
@@ -350,8 +350,8 @@ word __en-new-state
 end
 compile-only
 
-#__en-enum-open [*, tok | type] -> [*]
 # A match on an enum starts: its state, with the first clause seen.
+[*, tok:any | type:any] -> [*]
 word __en-enum-open
     "enum" swap rot __en-new-state
     dup "base" map-get drop 1 + "depth" swap map-set
@@ -372,8 +372,8 @@ compile-only
 # hook each next one at the match's depth (closing the clause's let first)
 # and the end.  A clause that binds no field has no let.
 
-#__en-case [*, st | lexeme] -> [* | case]
 # The case of the state's variant whose full name is lexeme, or nil.
+[*, st:any | lexeme:any] -> [* | case:any]
 word __en-case
     let st lx in
         "enum.type:" st "type" map-get drop string-append ct-store-get drop "members" map-get drop
@@ -387,8 +387,8 @@ word __en-case
 end
 compile-only
 
-#__en-vcases [*, st | pat] -> [* | text]
 # A clause of cases without fields' names, `[C1 | C2 ...]`: `[C1.tag | C2.tag ...]`.
+[*, st:any | pat:any] -> [* | text:any]
 word __en-vcases
     "["
     let st pat out in
@@ -419,9 +419,9 @@ word __en-vcases
 end
 compile-only
 
-#__en-vbind [*, st, ct, c | pat] -> [* | text]
 # A clause of one case and the names of all its fields or none: `[C.tag] =>`,
 # then the fields read into a let of those names (`_` skips one).
+[*, st:any, ct:any, c:any | pat:any] -> [* | text:any]
 word __en-vbind
     "" "" list-new
     let st ct c pat pro names used in
@@ -472,11 +472,11 @@ word __en-vbind
 end
 compile-only
 
-#__en-vclause [*, st | tok] -> [* | text]
 # Reads the pattern of a clause of a match on a variant after its `[`
 # (tok), and the `=>`: the text of the clause of the match on the tag
 # that stands for it.  The state records the cases, a [_] clause and
 # whether the clause opens a let.
+[*, st:any | tok:any] -> [* | text:any]
 word __en-vclause
     let st tok in
         st "default" map-get drop if "a match's [_] clause must be its last" tok __en-err end
@@ -515,17 +515,17 @@ word __en-vclause
 end
 compile-only
 
-#__en-vdepth [* | st] -> [* | st]
 # The depth of the clause's body: the match's, its let and the match on
 # the tag, and the clause's let.
+[* | st:a] -> [* | st:a]
 word __en-vdepth
     dup "base" map-get drop 2 + over "let" map-get drop + "depth" swap map-set
 end
 compile-only
 
-#__en-variant-open [*, tok | type] -> [*]
 # A match on a variant starts at its `match` (tok, consumed): the first
 # clause read and its text written.
+[*, tok:any | type:any] -> [*]
 word __en-variant-open
     over "variant" -rot __en-new-state
     "local" "variant_match" gensym map-set
@@ -541,11 +541,11 @@ word __en-variant-open
 end
 compile-only
 
-#__en-variant-step [*, st | tok] -> [* | handled]
 # The clause hook in a match on a variant: a clause's `[` (the next
 # clause written, after the end of the last one's let) or the match's end.
 # The `end` and `[` it writes come back to it first: "skip" and "skip["
 # count them.
+[*, st:any | tok:any] -> [* | handled:any]
 word __en-variant-step
     let st tok in
         tok token-lexeme "end" string-equal? if
@@ -575,9 +575,9 @@ word __en-variant-step
 end
 compile-only
 
-#_en-at-match [* | token] -> [* | handled]
 # At `match`: a match whose first clause names a member of a type is
 # checked (an enum's) or compiled (a variant's).
+[* | token:any] -> [* | handled:any]
 word _en-at-match
     0 ct-parser-peek dup nil? if 2drop 0 ret end
     token-lexeme "[" string-equal? not if drop 0 ret end
@@ -592,10 +592,10 @@ word _en-at-match
 end
 compile-only
 
-#__en-elsewhere? [*, state | tok] -> [* | flag]
 # Whether the token is not the match's: of the body of an inline word used
 # in a clause, read where that word is written (in another file, or on a
 # line before the match) with its blocks' depths counted from its start.
+[*, state:any | tok:any] -> [* | bool]
 word __en-elsewhere?
     let st tok in
         tok token-origin source-origin-path st "path" map-get drop string-equal? not if 1 ret end
@@ -606,9 +606,9 @@ word __en-elsewhere?
 end
 compile-only
 
-#_en-at-clause [* | token] -> [* | handled]
 # Inside a checked or compiled match: a clause's `[` and the match's
 # `end` at its depth.
+[* | token:any] -> [* | handled:any]
 word _en-at-clause
     # (most are no match's: this comes first)
     __en-states dup list-empty? if 2drop 0 ret end
@@ -631,7 +631,7 @@ word _en-at-clause
 end
 compile-only
 
-#__en-hooks-on [*] -> [*]
+[*] -> [*]
 word __en-hooks-on
     "enum" ct-lang-exists? not if
         "enum" ct-lang-create drop
@@ -647,8 +647,8 @@ compile-only
 #  enum
 # ---------------------------------------------------------------------------
 
-#__en-side [* | items] -> [* | text]
-# A side of an effect comment: "[*, a:int | b:ptr]".
+# A side of an effect: "[*, a:int | b:ptr]".
+[* | items:any] -> [* | text:any]
 word __en-side
     "[*"
     let items out in
@@ -660,16 +660,16 @@ word __en-side
 end
 compile-only
 
-#__en-kinds [*, word, inputs | outputs] -> [*]
 # Gives a generated word its effect, with kinds: the two lists' items are
 # written NAME:KIND.
+[*, word:any, inputs:any | outputs:any] -> [*]
 word __en-kinds
     >r __en-side " -> " string-append r> __en-side string-append ct-definition-set-kinds drop
 end
 compile-only
 
-#__en-words [*, name | form] -> [*]
 # The effects of the words every type of the form has.
+[*, name:any | form:any] -> [*]
 word __en-words
     over ":" swap string-append
     let name form of in
@@ -688,8 +688,8 @@ word __en-words
 end
 compile-only
 
-#__en-case-words [*, name | case] -> [*]
 # The effects of the words of a variant's case.
+[*, name:any | case:any] -> [*]
 word __en-case-words
     "s:" 2 pick string-append rot drop
     let c self in
@@ -698,7 +698,7 @@ word __en-case-words
             fs list-length for k in
                 fs k list-get
                 let f in
-                    f "kind" map-get drop dup "" string-equal? not if ":" swap string-append end
+                    ":" f "kind" map-get drop dup "" string-equal? if drop "any" end string-append
                     let of in
                         items f "name" map-get drop of string-append list-append items!
                         full "." string-append f "name" map-get drop string-append
@@ -714,9 +714,9 @@ word __en-case-words
 end
 compile-only
 
-#__en-record [*, name | record] -> [*]
 # Stores the type's record and its members' "enum.case:" keys, declares
 # its kind, and turns the match checks on.
+[*, name:any | record:any] -> [*]
 word __en-record
     let name rec in
         "enum.type:" name string-append rec ct-store-set
@@ -740,24 +740,24 @@ word __en-record
 end
 compile-only
 
-#__en-step [*, form | value] -> [* | next]
 # The value after this one: one more in an enum, the next bit in bits.
+[*, form:any | value:any] -> [* | next:any]
 word __en-step
     swap "bits" string-equal? if 2 * else 1 + end
 end
 compile-only
 
-#__en-bit? [* | value] -> [* | flag]
 # A bit a bits type can hold: a power of two from 1 to 2^62.
+[* | value:any] -> [* | bool]
 word __en-bit?
     dup 0 > over 4611686018427387904 <= and swap dup 1 - band 0 == and
 end
 compile-only
 
-#__en-members [*, form, t | tokens] -> [* | members]
 # The names and values of an enum's or bits' body: a list of maps (name,
 # full name, value, token).  An integer after a name sets its value; the
 # next name's is one more (an enum's) or the next bit (bits').
+[*, form:any, t:any | tokens:any] -> [* | members:any]
 word __en-members
     list-new 3 pick "bits" string-equal? if 1 else 0 end 0
     let form t toks out next named in
@@ -813,8 +813,8 @@ word __en-members
 end
 compile-only
 
-#__en-distinct [*, form, t | members] -> [*]
 # An error when two members have the same value.
+[*, form:any, t:any | members:any] -> [*]
 word __en-distinct
     let form t ms in
         ms list-length for k in
@@ -832,8 +832,8 @@ word __en-distinct
 end
 compile-only
 
-#__en-plain [* | members] -> [* | members]
 # The members without their tokens, as the store keeps them.
+[* | members:a] -> [* | members:a]
 word __en-plain
     list-new
     let ms out in
@@ -845,8 +845,8 @@ word __en-plain
 end
 compile-only
 
-#__en-consts [*, type | members] -> [* | text]
 # `const TYPE.NAME VALUE` for each member.
+[*, type:any | members:any] -> [* | text:any]
 word __en-consts
     ""
     let type ms out in
@@ -862,9 +862,9 @@ word __en-consts
 end
 compile-only
 
-#enum [*] -> [*]
 # enum NAME MEMBER [VALUE] ... end: the constants NAME.MEMBER, NAME.count
 # and NAME.name.
+[*] -> [*]
 word enum
     "enum" __en-type
     let t in
@@ -900,9 +900,9 @@ compile-only
 #  bits
 # ---------------------------------------------------------------------------
 
-#_bits-hex [*, dst | v] -> [* | len]
 # Writes v (not 0) at dst as 0x and its hexadecimal digits; their count
 # with the 0x.
+[*, dst:ptr | v:int] -> [* | len:int]
 word _bits-hex
     0 over
     let dst v k t in
@@ -915,11 +915,11 @@ word _bits-hex
     end
 end
 
-#_bits-name [*, v, buf, fn | count] -> [*, addr | len]
 # The text of the bit set v, written in buf: the names of its bits joined
-# with `|` (fn, [* | i] -> [*, bit, addr | len], gives the i-th bit and its
+# with `|` (fn, [* | i:int] -> [*, bit:any, addr:ptr | len:int], gives the i-th bit and its
 # name, for i below count), then any other bits as one hexadecimal number;
 # "0" for 0.
+[*, v:any, buf:ptr, fn:any | count:int] -> [*, addr:ptr | len:int]
 word _bits-name
     0
     let v buf fn count n in
@@ -943,9 +943,9 @@ word _bits-name
     end
 end
 
-#bits [*] -> [*]
 # bits NAME MEMBER [BIT] ... end: the constants NAME.MEMBER (1, 2, 4, ...),
 # NAME.all, NAME.count, NAME.bit and NAME.name.
+[*] -> [*]
 word bits
     "bits" __en-type
     let t in
@@ -996,16 +996,16 @@ compile-only
 #  variant
 # ---------------------------------------------------------------------------
 
-#__en-verr [*, t, message | tok] -> [*]
 # Stops the compile with "variant T: message" at tok.
+[*, t:any, message:any | tok:any] -> [*]
 word __en-verr
     >r swap "variant " swap __en-shown-type string-append ": " string-append swap string-append r> __en-err
 end
 compile-only
 
-#__en-field [*, t, c, tok | fields] -> [* | field]
 # A field of case c: `name` or `name:kind` (a one-cell kind), a name the
 # case's fields do not have yet.
+[*, t:any, c:any, tok:any | fields:any] -> [* | field:any]
 word __en-field
     let t c tok fs in
         tok token-lexeme ":" string-split
@@ -1031,7 +1031,7 @@ word __en-field
                         t "case " c string-append " has the field '" string-append parts 0 list-get string-append
                         "' twice" string-append
                         # (`w int h int`, as a struct's fields are written)
-                        " int ptr float flag byte char str " " " tok token-lexeme string-append " " string-append string-contains? if
+                        " int ptr float bool char str " " " tok token-lexeme string-append " " string-append string-contains? if
                             " (a field's kind is written after a colon: " string-append fs fs list-length 1 - list-get "name" map-get drop string-append
                             ":" string-append tok token-lexeme string-append ")" string-append
                         end
@@ -1045,9 +1045,9 @@ word __en-field
 end
 compile-only
 
-#__en-cases [*, t | tokens] -> [* | cases]
 # The cases of a variant's body: a list of maps (name, full name, value:
 # the tag, fields: maps of name and kind).
+[*, t:any | tokens:any] -> [* | cases:any]
 word __en-cases
     0 list-new
     let t toks i out in
@@ -1090,9 +1090,9 @@ word __en-cases
 end
 compile-only
 
-#__en-vcase-text [*, type | case] -> [* | text]
 # A case's words: its tag and size, NAME.CASE.at, NAME.CASE and the
 # fields' @ and !.
+[*, type:any | case:any] -> [* | text:any]
 word __en-vcase-text
     ""
     let type c out in
@@ -1129,9 +1129,9 @@ word __en-vcase-text
 end
 compile-only
 
-#__en-vfields [* | cases] -> [* | fields]
 # The fields of a variant's record, for ct-struct-record: CASE.FIELD, a cell
 # of the field's kind.
+[* | cases:any] -> [* | fields:any]
 word __en-vfields
     let cs in
         list-new
@@ -1157,11 +1157,11 @@ word __en-vfields
 end
 compile-only
 
-#variant [*] -> [*]
 # variant NAME case CASE FIELD ... case ... end: a pointer to a record of a
 # tag and the case's fields; NAME.CASE (allocating), NAME.CASE.at,
 # NAME.CASE.tag, NAME.CASE.size, NAME.tag, NAME.size, NAME.count,
 # NAME.free and the fields' NAME.CASE.FIELD@ and NAME.CASE.FIELD!.
+[*] -> [*]
 word variant
     "variant" __en-type
     let t in
@@ -1191,9 +1191,9 @@ end
 immediate
 compile-only
 
-#__en-forms [*] -> [*]
 # They define the name after them, and ct-parser-collect-definitions takes them
 # as they are.
+[*] -> [*]
 word __en-forms
     "enum NAME end" ct-parser-register-definition-form
     "bits NAME end" ct-parser-register-definition-form

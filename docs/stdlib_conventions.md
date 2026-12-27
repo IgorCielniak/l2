@@ -55,7 +55,7 @@ console and descriptor I/O. Every other module is imported by name (`import str.
 - A string is two cells: an address and a length. Paths and other strings passed
   to the stdlib need no NUL terminator; the words that call the kernel copy the
   path when they need one.
-- Effect comments say whose memory a value is: `own` in front of a name for what the
+- Effects say whose memory a value is: `own` in front of a name for what the
   caller has to free (on an input: what it gives away), `tmp` for what a later call
   overwrites, nothing for the rest. See [Who frees
   it](reference/definitions.md#who-frees-it-own-and-tmp).
@@ -86,7 +86,7 @@ that it throws, and gives its codes names.
 ## The return stack
 
 A word that reads, takes or leaves cells of its caller's return stack says so with
-an `R:` effect after its data stack effect: `#>r [* | x] -> [*]  R: [*] -> [* | x]`.
+an `R:` effect after its data stack effect: `#>r [* | any] -> [*]  R: [*] -> [* | any]`.
 `--check-rstack` checks every word against it, and every module compiles clean
 under it.
 

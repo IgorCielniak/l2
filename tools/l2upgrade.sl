@@ -23,7 +23,7 @@ import termios.sl
 import short_circuit.sl
 import is.sl
 
-#usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word usage
     "usage: l2 upgrade [OPTIONS]
 
@@ -58,15 +58,15 @@ global g_files                  # its files outside of SHARE (paths in PREFIX, a
 global g_dir                    # ~/.cache/l2/upgrade
 global g_dirn
 
-#fail [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word fail "l2 upgrade: " 2swap str_cat eputs 1 exit end
 
 # ---------------------------------------------------------------------------
 #  The installation
 # ---------------------------------------------------------------------------
 
-#record-line [*, record, record_len, name | name_len] -> [*, addr | len]
 # The value of a line `NAME VALUE` of SHARE/INSTALL ("" for none).
+[*, record:ptr, record_len:int, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word record-line
     let r rn na nn in
         r rn lines
@@ -82,9 +82,9 @@ word record-line
     end
 end
 
-#set-install [*] -> [*]
 # The installation this program belongs to; it ends here for a checkout, and
 # for one a package manager looks after.
+[*] -> [*]
 word set-install
     "/proc/self/exe" realpath ignore path_dir path_dir g_sharen! g_share!
     g_share @ g_sharen @
@@ -114,26 +114,26 @@ word set-install
     end
 end
 
-#may-write [*] -> [*]
 # Ends here when the installation is somebody else's.
+[*] -> [*]
 word may-write
     g_share @ g_sharen @ path_dir writable? g_prefix @ g_prefixn @ "bin" path_join writable? and g_prefix @ g_prefixn @ "lib" path_join writable? and
     not if "you may not write in " g_prefix @ g_prefixn @ str_cat ": run it as who installed it (sudo l2 upgrade)" str_cat fail end
 end
 
-#writable? [*, dir | dir_len] -> [* | flag]
+[*, dir:ptr | dir_len:int] -> [* | bool]
 word writable? "\0" str_cat drop 2 syscall.access 0 == end
 
 # ---------------------------------------------------------------------------
 #  git
 # ---------------------------------------------------------------------------
 
-#src [*] -> [*, addr | len]
 # The clone.
+[*] -> [*, addr:ptr | len:int]
 word src g_dir @ g_dirn @ "src" path_join end
 
-#git [* | sl] -> [*, out, out_len | code]
 # git with the arguments (a strlist), its messages on stderr as they are.
+[* | sl:ptr] -> [*, out:ptr, out_len:int | code:int]
 word git
     let sl in
         "git" cmd_new "-c" cmd_arg "core.hooksPath=/dev/null" cmd_arg "-c" cmd_arg "advice.detachedHead=false" cmd_arg
@@ -144,25 +144,25 @@ word git
     end
 end
 
-#in-src [*, args | args_len] -> [*, out, out_len | code]
 # git in the clone, the arguments split at spaces.
+[*, args:ptr | args_len:int] -> [*, out:ptr, out_len:int | code:int]
 word in-src
     split_ws
     let sl in strlist_new "-C" strlist_push src strlist_push sl strlist_extend git end
 end
 
-#ask-git [*, args | args_len] -> [*, out | out_len]
 # in-src; a failure ends the run.
+[*, args:ptr | args_len:int] -> [*, out:ptr | out_len:int]
 word ask-git
     2dup in-src
     let aa an oa on code in code if "git " aa an str_cat " failed" str_cat fail end oa on end
 end
 
-#has-commit? [*, rev | rev_len] -> [* | flag]
+[*, rev:ptr | rev_len:int] -> [* | bool]
 word has-commit? "rev-parse --verify --quiet " 2swap str_cat "^{commit}" str_cat in-src nip nip 0 == end
 
-#fetch [*] -> [*]
 # The clone made, or brought up to date.
+[*] -> [*]
 word fetch
     g_urln @ 0 == if "the installation names no repository: --from URL" fail end
     src path_dir mkdir_p 0 < if "cannot make " src path_dir str_cat fail end
@@ -178,8 +178,8 @@ word fetch
     if "cannot get " g_url @ g_urln @ str_cat fail end
 end
 
-#target [*, to | to_len] -> [*, commit | commit_len]
 # The commit to install: REV's, else the newest of the branch.
+[*, to:ptr | to_len:int] -> [*, commit:ptr | commit_len:int]
 word target
     let t tn in
         tn if
@@ -201,19 +201,19 @@ end
 #  What changes
 # ---------------------------------------------------------------------------
 
-#cut [*, subject | len] -> [*, addr | len]
 # A commit's subject so long that it is a text is cut.
+[*, subject:ptr | len:int] -> [*, addr:ptr | len:int]
 word cut
     let a n in
         n 100 <= if a n else a n 97 utf8_truncate "..." str_cat end
     end
 end
 
-#dated [*, commit | commit_len] -> [*, addr | len]
+[*, commit:ptr | commit_len:int] -> [*, addr:ptr | len:int]
 word dated "log -1 --date=short --format=%h%x20%x20%ad%x20%x20%s " 2swap str_cat ask-git cut end
 
-#show-lines [*, sl, max, rest | rest_len] -> [*]
 # At most max lines of the list, and how many there are more.
+[*, sl:ptr, max:int, rest:ptr | rest_len:int] -> [*]
 word show-lines
     let sl m r rn in
         sl strlist_len m min for i in "  " write_buf sl i strlist_get r rn "" streq if cut end puts end
@@ -221,9 +221,9 @@ word show-lines
     end
 end
 
-#show-changes [*, old, old_len, new | new_len] -> [*]
 # The lines CHANGELOG.md has at the new commit and not at the old one; when
 # there are none, the commits' subjects.
+[*, old:ptr, old_len:int, new:ptr | new_len:int] -> [*]
 word show-changes
     let o on n nn in
         "show " n nn str_cat ":CHANGELOG.md" str_cat in-src drop lines
@@ -259,9 +259,9 @@ end
 #  Trying a version
 # ---------------------------------------------------------------------------
 
-#works? [*, share, share_len, scratch | scratch_len] -> [* | flag]
 # Whether the version in the directory compiles and runs programs: one with
 # the library, and one with eval, which has the compiler in it.
+[*, share:ptr, share_len:int, scratch:ptr | scratch_len:int] -> [* | bool]
 word works?
     let s sn d dn in
         d dn rm_tree ignore d dn mkdir_p ignore
@@ -285,13 +285,13 @@ end
 #  The exchange
 # ---------------------------------------------------------------------------
 
-#there? [*, path | path_len] -> [* | flag]
 # (a link that points nowhere is there too)
+[*, path:ptr | path_len:int] -> [* | bool]
 word there? 2dup is_symlink? if 2drop 1 else exists? end end
 
-#exchange [*, a, a_len, b | b_len] -> [* | res]
 # The two paths change places; one that is not there comes to be there, and
 # the other goes.  0 or a negative errno.
+[*, a:ptr, a_len:int, b:ptr | b_len:int] -> [* | res:any]
 word exchange
     let a an b bn in
         a an there? b bn there?
@@ -316,10 +316,10 @@ word exchange
     end
 end
 
-#swap-with [*, other, other_len | files] -> [*, addr | len]
 # The installation changes places with the version in the directory OTHER
 # (its SHARE is OTHER/share, its other files are in OTHER/files): "" or what
 # went wrong, all being as it was then.
+[*, other:ptr, other_len:int | files:ptr] -> [*, addr:ptr | len:int]
 word swap-with
     let o on fl in
         0 "" 0
@@ -344,15 +344,15 @@ word swap-with
     end
 end
 
-#hold [* | on] -> [*]
 # Ctrl-C and the like wait for the end of the exchange.
+[* | on:int] -> [*]
 word hold
     if SIGINT signal_ignore ignore SIGTERM signal_ignore ignore SIGHUP signal_ignore ignore
     else SIGINT signal_default ignore SIGTERM signal_default ignore SIGHUP signal_default ignore end
 end
 
-#union [*, a | b] -> [* | sl]
 # The strings of both lists, each once.
+[*, a:ptr | b:ptr] -> [* | sl:ptr]
 word union
     let a b in
         strlist_new
@@ -364,8 +364,8 @@ word union
     end
 end
 
-#files-under [*, sl, dir, dir_len, rel | rel_len] -> [* | sl]
 # The files under DIR/REL (paths in DIR), but SHARE's.
+[*, sl:ptr, dir:ptr, dir_len:int, rel:ptr | rel_len:int] -> [* | sl:ptr]
 word files-under
     let sl d dn r rn in
         d dn r rn path_join listdir
@@ -388,17 +388,17 @@ word files-under
     end
 end
 
-#previous [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word previous g_share @ g_sharen @ "-previous" str_cat end
 
 # ---------------------------------------------------------------------------
 #  The commands
 # ---------------------------------------------------------------------------
 
-#version-of [*, share | share_len] -> [*, addr | len]
+[*, share:ptr | share_len:int] -> [*, addr:ptr | len:int]
 word version-of "COMMIT" path_join file_read if trim else 2drop "unknown" end end
 
-#rollback [*] -> [*]
+[*] -> [*]
 word rollback
     previous "share" path_join is_dir? not if "no version before this one is kept" fail end
     may-write
@@ -408,11 +408,11 @@ word rollback
     g_share @ g_sharen @ version-of " is installed again; the one before it is kept (l2 upgrade --rollback goes back)" str_cat puts
 end
 
-#run-shown [* | cmd] -> [* | code]
+[* | cmd:ptr] -> [* | code:int]
 word run-shown dup cmd_run swap cmd_free end
 
-#new-record [*, commit, commit_len | files] -> [*, addr | len]
 # The new installation's INSTALL.
+[*, commit:ptr, commit_len:int | files:ptr] -> [*, addr:ptr | len:int]
 word new-record
     let c cn fl in
         "by build.sh\nprefix " g_prefix @ g_prefixn @ str_cat "\nshare " str_cat g_share @ g_sharen @ str_cat
@@ -421,8 +421,8 @@ word new-record
     end
 end
 
-#install-commit [*, commit | commit_len] -> [*]
 # Built, installed beside the old one, tried and exchanged with it.
+[*, commit:ptr | commit_len:int] -> [*]
 word install-commit
     g_dir @ g_dirn @ "stage" path_join previous ".new" str_cat
     let c cn st stn nw nwn in
@@ -472,8 +472,8 @@ word install-commit
     end
 end
 
-#agreed? [*] -> [* | flag]
 # Asks, on a terminal.
+[*] -> [* | bool]
 word agreed?
     0 isatty not if "there is no terminal to ask on: --yes installs it" fail end
     "Build and install it? [y/N] " write_buf
@@ -483,7 +483,7 @@ word agreed?
     end
 end
 
-#upgrade [*, to, to_len, check, force | yes] -> [*]
+[*, to:ptr, to_len:int, check:int, force:int | yes:int] -> [*]
 word upgrade
     let t tn check force yes in
         check not if may-write end
@@ -513,7 +513,7 @@ word upgrade
     end
 end
 
-#value-of [* | i] -> [*, addr | len]
+[* | i:int] -> [*, addr:ptr | len:int]
 word value-of 1 + let i in i argc >= if i 1 - arg " needs a value" str_cat fail end i arg end end
 
 word main

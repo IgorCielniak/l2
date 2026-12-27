@@ -3,8 +3,8 @@ import argparse.sl
 
 # ap_parse reads the program's own arguments (see the meta file).
 
-#show_extra [* | ap] -> [* | ap]
 # Prints the positional arguments after the declared one.
+[* | ap:ptr] -> [* | ap:ptr]
 word show_extra
     dup ap_pos_len 1 - 0 max for
         dup over ap_pos_len r@ - ap_pos puts

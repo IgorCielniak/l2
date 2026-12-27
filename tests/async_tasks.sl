@@ -8,8 +8,8 @@ import ../stdlib/gvars.sl
 
 word show  puti cr end
 
-#deep [* | n] -> [*]
 # Yields at the bottom of n nested calls, printing on the way back.
+[* | n:int] -> [*]
 word deep
     dup 0 > if
         dup 1 - deep

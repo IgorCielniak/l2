@@ -7,8 +7,8 @@ import gvars.sl
 
 global seed
 
-#rnd [* | bound] -> [* | n]
 # A pseudo-random number in [0, bound).
+[* | bound:int] -> [* | n:int]
 word rnd
     seed @ 6364136223846793005 * 1442695040888963407 +
     dup seed!
@@ -16,7 +16,7 @@ word rnd
 end
 wrapping
 
-#check_sorted [*, addr | len] -> [* | ok]
+[*, addr:ptr | len:int] -> [* | ok:bool]
 word check_sorted
     let a n in
         1
@@ -27,7 +27,7 @@ word check_sorted
     end
 end
 
-#check_sorted8 [*, addr | len] -> [* | ok]
+[*, addr:ptr | len:int] -> [* | ok:bool]
 word check_sorted8
     let a n in
         1
@@ -38,7 +38,7 @@ word check_sorted8
     end
 end
 
-#sum [*, addr | len] -> [* | sum]
+[*, addr:ptr | len:int] -> [* | sum:any]
 word sum
     let a n in
         0 0 while dup n < do
@@ -47,9 +47,9 @@ word sum
     end
 end
 
-#trial [* | len] -> [* | ok]
 # Sorts len random qwords (with many repeats, some negative) and len random
 # bytes; 1 when both come out sorted with the same sum.
+[* | len:int] -> [* | ok:bool]
 word trial
     let n in
         n 8 * 8 + alloc n 8 + alloc

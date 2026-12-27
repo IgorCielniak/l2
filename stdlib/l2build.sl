@@ -40,8 +40,8 @@ struct BuildDiag
     field length int
 end
 
-#l2_build_new [*] -> [* | own b:ptr]
 # A build of nothing yet; l2_build_free lets it go.
+[*] -> [* | own b:ptr]
 :asm l2_build_new {
 extern l2s_build
     xor eax, eax
@@ -51,8 +51,8 @@ extern l2s_build
 }
 ;
 
-#l2_build_option [*, b:ptr, s:ptr | n:int] -> [*]
 # One argument of l2s's command line (-o and its value are two).
+[*, b:ptr, s:ptr | n:int] -> [*]
 :asm l2_build_option {
 extern l2s_build
     mov eax, 1
@@ -61,10 +61,10 @@ extern l2s_build
 }
 ;
 
-#l2_build_source [*, b:ptr, name:ptr, name_n:int, text:ptr | text_n:int] -> [*]
 # A source: the first is the program, the others are read in place of the
 # files of their names (a relative name is one in the current directory).
 # The text is copied; text 0: the file itself.
+[*, b:ptr, name:ptr, name_n:int, text:ptr | text_n:int] -> [*]
 :asm l2_build_source {
 extern l2s_build
     mov eax, 2
@@ -73,8 +73,8 @@ extern l2s_build
 }
 ;
 
-#l2_build_timeout [*, b:ptr | ms:int] -> [*]
 # A run that takes longer is killed (0: none is).
+[*, b:ptr | ms:int] -> [*]
 :asm l2_build_timeout {
 extern l2s_build
     mov eax, 3
@@ -83,9 +83,9 @@ extern l2s_build
 }
 ;
 
-#l2_build_run [* | b:ptr] -> [* | status:int]
 # Compiles: l2s's exit status (0: no error), 128 and the signal's number when
 # it crashed, -1 when it could not be started, -2 when its time was up.
+[* | b:ptr] -> [* | status:int]
 :asm l2_build_run {
 extern l2s_build
     mov eax, 4
@@ -94,8 +94,8 @@ extern l2s_build
 }
 ;
 
-#l2_build_diags [* | b:ptr] -> [* | n:int]
 # How many diagnostics the last run gave.
+[* | b:ptr] -> [* | n:int]
 :asm l2_build_diags {
 extern l2s_build
     mov eax, 5
@@ -104,8 +104,8 @@ extern l2s_build
 }
 ;
 
-#l2_build_diag [*, b:ptr | i:int] -> [* | d:BuildDiag]
 # The diagnostic of that number, from 0 (0: there is none).
+[*, b:ptr | i:int] -> [* | d:BuildDiag]
 :asm l2_build_diag {
 extern l2s_build
     sub r12, 8
@@ -117,9 +117,9 @@ extern l2s_build
 }
 ;
 
-#l2_build_output [* | b:ptr] -> [*, tmp addr:ptr | n:int]
 # What else the last run wrote (output of compile-time code, the assembly
 # with --emit-asm -o -), there until the next run.
+[* | b:ptr] -> [*, tmp addr:ptr | n:int]
 :asm l2_build_output {
 extern l2s_build
     ; (its length is written on the native stack)
@@ -134,8 +134,8 @@ extern l2s_build
 }
 ;
 
-#l2_build_free [* | b:ptr] -> [*]
 # The build and its diagnostics go (0 is fine).
+[* | b:ptr] -> [*]
 :asm l2_build_free {
 extern l2s_build
     mov eax, 8

@@ -12,7 +12,7 @@ global __db_tool            # the debugger this test built (a path), or 0
 const CRASH "import stdlib.sl
 import gvars.sl
 global g_total
-#sum-list [* | list] -> [* | sum]
+[* | list:any] -> [* | sum:any]
 word sum-list
     0 let list sum in
         list @ for i in
@@ -21,7 +21,7 @@ word sum-list
         sum
     end
 end noinline
-#report [*, name:str | list] -> [*]
+[*, name:str | list:any] -> [*]
 word report
     let name:str list in
         name write_buf list sum-list dup g_total swap +! puti cr
@@ -35,17 +35,17 @@ word main
 end
 "
 
-#build [*, options | options_len] -> [*]
 # CRASH built as p in the scratch directory.
+[*, options:ptr | options_len:int] -> [*]
 word build "p.sl" CRASH write-scratch 2drop "p.sl --no-cache -o p " 2swap str_cat comp ok end
 
-#db-cmd [* | options:str] -> [* | cmd]
 # l2db there with the options (split at spaces).
+[* | options:str] -> [* | cmd:ptr]
 word db-cmd
     let a:str in __db_tool "l2db" _sup_tool dup strlen cmd_new a args scratch cmd_cwd 120000 cmd_timeout end
 end
 
-#db [*, options:str | commands:str] -> [*]
+[*, options:str | commands:str] -> [*]
 word db let a:str c:str in a db-cmd c cmd_stdin run end end
 
 test-each "a core file of its own: place, signal, stacks, locals, memory"
@@ -152,7 +152,7 @@ import gvars.sl
 import time.sl
 import threads.sl
 global g_up
-#bad [* | k:int] -> [* | r:int]
+[* | k:int] -> [* | r:int]
 word bad
     let k in
         g_up 1 atomic_add drop
@@ -165,7 +165,7 @@ end
 word main &bad 1 thread_spawn &bad 2 thread_spawn &bad 3 thread_spawn 2drop thread_join end
 "
 
-#threads-build [*, options | options_len] -> [*]
+[*, options:ptr | options_len:int] -> [*]
 word threads-build "t.sl" THREADS write-scratch 2drop "t.sl --no-cache -o t " 2swap str_cat comp ok end
 
 test "every thread, the one that got the signal looked at first"
@@ -189,9 +189,9 @@ test "--control: the command core, its state, and what it says of a wrong file"
     2dup "\"locals\":[{\"name\":\"sum\",\"value\":\"0\"}" assert-contains "{\"id\":3,\"text\":\"step: a core file is" assert-contains
 end
 
-#kernel-core [*, options | options_len] -> [*, name, len | made]
 # p built with the options and run until it crashes: the core file the kernel
 # made of it in the scratch directory, when it makes them there.
+[*, options:ptr | options_len:int] -> [*, name:ptr, len:int | made:int]
 word kernel-core
     build
     "/proc/sys/kernel/core_pattern" file_read not if 2drop "|" end trim let a n in

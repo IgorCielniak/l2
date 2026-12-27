@@ -10,10 +10,10 @@ import gvars.sl
 global caught
 global cleaned
 
-#thr [* | n] -> [*]
+[* | n:int] -> [*]
 word thr throw end
 
-#client [* | n] -> [*]
+[* | n:int] -> [*]
 word client
     let n in
         try
@@ -24,12 +24,12 @@ word client
     end
 end
 
-#suspended [*] -> [*]
+[*] -> [*]
 word suspended
     try 1 gen_yield finally cleaned 1 +! end
 end
 
-#deep [* | n] -> [*]
+[* | n:int] -> [*]
 word deep
     dup 0 == if thr end
     try 1 - deep catch 1 + thr end

@@ -6,16 +6,16 @@ import fmt.sl
 # float.sl's comparisons, math words, writing (f>str_f, f>str_e,
 # f>str_g) and reading (str>float); fmt.sl's %f %e %g.
 
-#showf [*, addr | len] -> [*]
 # Writes a new string, then frees it.
+[*, addr:ptr | len:int] -> [*]
 word showf 2dup puts str_free end
 
-#g [* | x] -> [*]
 # The double with 17 significant digits, then a space.
+[* | float] -> [*]
 word g 17 f>str_g write_buf space end
 
-#parse [*, addr | len] -> [*]
 # Reads a double and writes it back with ok.
+[*, addr:ptr | len:int] -> [*]
 word parse str>float swap g puti cr end
 
 word main

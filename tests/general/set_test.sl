@@ -6,18 +6,18 @@ import set.sl
 # caller's stack, the string set's own copies, clear and free; and
 # hashmap.sl's hm_each.
 
-#sum_up [*, total | x:int] -> [* | total]
+[*, total:int | int] -> [* | total:int]
 word sum_up +
 end
 
-#count_str [*, count, total, addr | len] -> [*, count | total]
 # Counts a member and adds up its length and first byte.
+[*, count:int, total:int, addr:ptr | len:int] -> [*, count:int | total:int]
 word count_str
     dup 0 > if over u8@ + end nip + swap 1 + swap
 end
 
-#key_str [*, buf | i] -> [*, addr | len]
 # "k<i>", written at buf.
+[*, buf:ptr | i:int] -> [*, addr:ptr | len:int]
 word key_str
     uint>str let b a n in
         b 'k' u8!
@@ -26,7 +26,7 @@ word key_str
     end
 end
 
-#sum_pairs [*, total, key | val] -> [* | total]
+[*, total:int, key:int | val:int] -> [* | total:int]
 word sum_pairs * +
 end
 

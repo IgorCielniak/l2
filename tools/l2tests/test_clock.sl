@@ -8,16 +8,16 @@
 
 import ./support.sl
 
-#ok [*, what | what_len] -> [*]
 # Fails the test (with WHAT and the run's output) unless the last run
 # exited with 0.
+[*, what:ptr | what_len:int] -> [*]
 word ok
     code 0 == if 2drop ret end
     " failed (exit " str_cat code int>s str_cat "):\n" str_cat out+err str_cat fail-test
 end
 
-#built [*, text, text_len, flags | flags_len] -> [*]
 # The program compiled with the flags (split at spaces), without -o.
+[*, text:ptr, text_len:int, flags:ptr | flags_len:int] -> [*]
 word built
     let t tn f fn in
         "p.sl" t tn write-scratch

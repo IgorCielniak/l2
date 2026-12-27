@@ -3,7 +3,7 @@ import stdlib.sl
 # `let` locals live in a frame per run of the block: recursion, a callee
 # using the same names, nested blocks (an inner name shadows an outer one),
 # and ret / break out of a block.
-#fact [* | n] -> [* | n!]
+[* | n:int] -> [* | n!:int]
 word fact
     let n in
         n 1 <= if 1 ret end

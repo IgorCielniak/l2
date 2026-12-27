@@ -1,15 +1,15 @@
 # -W memory: what it says of memory used after it was freed, freed twice, freed
 # on one way and not on another, lost in a loop or never freed, that it is
-# silent where it is not certain, and the marks in effect comments.
+# silent where it is not certain, and the marks in effects.
 #
 #   selfhost/l2s tools/l2tests/test_memory_check.sl -o build/l2tests/test_memory_check
 #   build/l2tests/test_memory_check
 
 import ./support.sl
 
-#told [*, option, option_len, text | text_len] -> [*, addr | len]
 # What the compiler says of the words with -W OPTION: "LINE MESSAGE" each.
 # (The text starts at line 2; nobody calls its words, so each may run often.)
+[*, option:ptr, option_len:int, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word told
     let o on a n in
         "lib.sl" "import stdlib.sl\nimport hma.sl\nimport strbuf.sl\nimport str.sl\nimport dyn_arr.sl\n" write-scratch 2drop
@@ -32,8 +32,8 @@ word told
     end
 end
 
-#main-told [* | text:str] -> [*, addr | len]
 # As told with -W memory, for a text with a main of its own.
+[* | text:str] -> [*, addr:ptr | len:int]
 word main-told
     let text:str in
         "main.sl" "import stdlib.sl\nimport str.sl\n" text str_cat let a n in a n write-scratch 2drop a n str_free end
@@ -52,7 +52,7 @@ word main-told
     end
 end
 
-#silent [*, text | text_len] -> [*]
+[*, text:ptr | text_len:int] -> [*]
 word silent "memory=all" 2swap told "" assert-str= code 0 assert= end
 
 test "used after it was freed, freed twice, returned after that"
@@ -135,13 +135,13 @@ test "through the words called"
 end
 
 test "own in a comment says it where the code does not"
-    "memory=all" "#mk [*] -> [* | own p:ptr]\n:asm mk { sub r12, 8\n mov qword [r12], 0 } ;\n#eat [* | own p:ptr] -> [*]\n:asm eat { add r12, 8 } ;\nword a mk eat end\nword b mk drop end" told
+    "memory=all" "[*] -> [* | own p:ptr]\n:asm mk { sub r12, 8\n mov qword [r12], 0 } ;\n[* | own p:ptr] -> [*]\n:asm eat { add r12, 8 } ;\nword a mk eat end\nword b mk drop end" told
     "8 the memory `mk` makes is never freed\n" assert-str=
     # (with an error, or as one: only when it is none)
-    "memory=all" "kind Errno int\n#mk [*] -> [*, own p:ptr | e:Errno]\n:asm mk { sub r12, 16\n mov qword [r12], 0\n mov qword [r12 + 8], 0 } ;\n#one [*] -> [* | own p:ptr]\n:asm one { sub r12, 8\n mov qword [r12], 0 } ;\nword a mk 0 < if drop ret end hfree end\nword b one dup as int 0 < if drop ret end hfree end\nword c one dup as int 0 < if drop ret end drop end" told
+    "memory=all" "type Errno int\n[*] -> [*, own p:ptr | e:Errno]\n:asm mk { sub r12, 16\n mov qword [r12], 0\n mov qword [r12 + 8], 0 } ;\n[*] -> [* | own p:ptr]\n:asm one { sub r12, 8\n mov qword [r12], 0 } ;\nword a mk 0 < if drop ret end hfree end\nword b one dup as int 0 < if drop ret end hfree end\nword c one dup as int 0 < if drop ret end drop end" told
     "12 the memory `one` makes is never freed\n" assert-str=
     # (with a flag: only when it says so)
-    "memory=all" "#mk [*] -> [*, own p:ptr | ok:flag]\n:asm mk { sub r12, 16\n mov qword [r12], 0\n mov qword [r12 + 8], 0 } ;\nword a mk not if drop ret end hfree end" told "" assert-str=
+    "memory=all" "[*] -> [*, own p:ptr | ok:bool]\n:asm mk { sub r12, 16\n mov qword [r12], 0\n mov qword [r12 + 8], 0 } ;\nword a mk not if drop ret end hfree end" told "" assert-str=
 end
 
 test "new memory, or none and an error"
@@ -245,12 +245,12 @@ test "memory=all says what was not followed"
 end
 
 test "the marks against the code"
-    "memory=marks" "#a [* | n] -> [* | p:ptr]\nword a halloc end\n#b [* | n] -> [* | own p:ptr]\nword b halloc end\n#c [* | own p:ptr] -> [* | n]\nword c @ end\n#d [* | p:ptr] -> [*]\nword d hfree end\n#e [* | p:ptr] -> [* | own q:ptr]\nword e 8 + end\n#x_free [* | p:ptr] -> [*]\nword x_free hfree end\n#h [* | n] -> [* | tmp p:ptr]\nword h halloc end" told
+    "memory=marks" "[* | n:int] -> [* | p:ptr]\nword a halloc end\n[* | n:int] -> [* | own p:ptr]\nword b halloc end\n[* | own p:ptr] -> [* | n:int]\nword c @ end\n[* | p:ptr] -> [*]\nword d hfree end\n[* | p:ptr] -> [* | own q:ptr]\nword e 8 + end\n[* | p:ptr] -> [*]\nword x_free hfree end\n[* | n:int] -> [* | tmp p:ptr]\nword h halloc end" told
     "3 'a': `p:ptr` is new memory that the caller has to free: mark it `own`\n7 'c': `p:ptr` is only used, and still the caller's: no `own`\n9 'd': `p:ptr` is freed by the word: mark it `own`\n11 'e': `q:ptr` is a part of an input: no `own`\n15 'h': `p:ptr` is new memory that the caller has to free: `own`, not `tmp`\n" assert-str=
 end
 
 test "a value with a mark has its kind and its cells"
-    "import str.sl\n#gives [*] -> [*, own a:ptr | len:int]\nword gives \"ab\" str_copy end\n#text [*, tmp s:str | n:int] -> [* | n:int]\nword text nip nip end\n#own? [* | own] -> [* | tmp]\nword own? end\n#two [*, own own:int | tmp] -> [*]\nword two 2drop end\n"
+    "import str.sl\n[*] -> [*, own a:ptr | len:int]\nword gives \"ab\" str_copy end\n[*, tmp s:str | n:int] -> [* | n:int]\nword text nip nip end\n[* | own:any] -> [* | tmp:any]\nword own? end\n[*, own own:int | tmp:any] -> [*]\nword two 2drop end\n"
     let t tn in
         "marks.sl" t tn "word main \"ab\" 1 text own? drop 1 2 two gives str_free end\n" str_cat write-scratch 2drop
         scratch l2s-in "marks.sl --no-cache --check" args run code 0 assert= err "" assert-str=
@@ -263,9 +263,9 @@ test "a value with a mark has its kind and its cells"
     end
 end
 
-#library [*, own sb:ptr] -> [* | own sb:ptr]
 # An import of each module of the stdlib (not control.sl: it is other
 # spellings of the compiler's own words).
+[* | own sb:ptr] -> [* | own sb:ptr]
 word library
     "stdlib" root-path listdir let sb dl in
         dl dl_len for i in
@@ -302,8 +302,8 @@ test "the stdlib says who frees it: no mark is missing, none is wrong"
     "" assert-str=
 end
 
-#programs-in [*, list, dir:str] -> [* | list]
 # The .sl files of the repository's directory, not of those in it.
+[*, list:ptr | dir:str] -> [* | list:ptr]
 word programs-in
     let l dir:str in
         dir root-path listdir let dl in
@@ -316,8 +316,8 @@ word programs-in
     end
 end
 
-#imports-of [*, sb:ptr, dir:str] -> [* | sb:ptr]
 # The import lines of the directory's files, as "/NAME.sl" lines.
+[*, sb:ptr | dir:str] -> [* | sb:ptr]
 word imports-of
     let sb dir:str in
         strlist_new dir programs-in let l in
@@ -333,9 +333,9 @@ word imports-of
     end
 end
 
-#lost-in [* | list] -> [*, addr | len]
 # What -W memory says of the programs, but the files another one imports (they
 # are checked with it, and may not compile by themselves).
+[* | list:ptr] -> [*, addr:ptr | len:int]
 word lost-in
     256 strbuf_new 4096 strbuf_new "libs" imports-of "tools" imports-of let l sb seen in
         l strlist_len for i in

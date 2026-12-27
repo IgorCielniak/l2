@@ -8,11 +8,11 @@ import stdlib.sl
 # without it), a short block returning that a part leaves to copied onto
 # that way.
 
-#fibr [* | n] -> [* | f]
+[* | n:int] -> [* | f:any]
 word fibr dup 2 < if else dup 1 - fibr swap 2 - fibr + end end
 
 # a loop before the part with the calls
-#skip_then_sum [*, p | n] -> [* | s]
+[*, p:int | n:int] -> [* | s:any]
 word skip_then_sum
     while dup 0 > over 3 % 0 != and do 1 - end
     dup 0 > if
@@ -23,21 +23,21 @@ word skip_then_sum
 end noinline
 
 # two ways into the part, the same value going to rbx on both
-#two_ways [*, a | b] -> [* | v]
+[*, a:int | b:int] -> [* | v:int]
 word two_ways
     over 0 < if dup 7 > if 1 + else 2 + end else drop 0 swap end
     dup 10 < if drop else over fibr swap fibr * + end
 end noinline
 
 # two ways in passing different values
-#diff_ways [*, a | b] -> [* | v]
+[*, a:int | b:int] -> [* | v:any]
 word diff_ways
     dup 0 > if over else dup end
     dup 3 < if nip nip else fibr rot fibr rot + + end
 end noinline
 
 # many values across the calls (slots)
-#many [* | n] -> [* | v]
+[* | n:int] -> [* | v:any]
 word many
     dup 1 < if
     else
@@ -48,14 +48,14 @@ word many
 end noinline
 
 # a caller keeping values in rbx/r14 across the calls
-#keep [* | n] -> [* | v]
+[* | n:int] -> [* | v:any]
 word keep
     0 swap for r@ 7 % fibr + r@ many + end
 end noinline
 
 # two parts with calls: a base case calling on a rare way only, joining a
 # short tail that returns (copied), and the recursive part
-#digits [*, acc | n] -> [* | v]
+[*, acc:int | n:int] -> [* | v:any]
 word digits
     dup 10 < if
         dup 7 == if swap fibr swap end

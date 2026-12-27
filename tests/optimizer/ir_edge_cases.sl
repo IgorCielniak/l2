@@ -11,34 +11,34 @@ import gvars.sl
 
 global zero
 
-#shifts [*, x | n] -> [* | r]
+[*, int | n:int] -> [* | r:int]
 word shifts let x n in x n shl x n sar + x n shr bxor end end wrapping
 
-#leaves [* | n] -> [* | sum]
+[* | n:int] -> [* | sum:any]
 word leaves dup >r 0 swap for r@ 3 * end r> for + end end
 
-#t1 [* | n] -> [* | m]
+[* | n:int] -> [* | m:int]
 word t1 1 + end
-#t2 [* | n] -> [* | m]
+[* | n:int] -> [* | m:int]
 word t2 2 * end
 
-#choose [*, n | k] -> [* | x]
+[*, n:int | k:int] -> [* | any]
 word choose 0 > if &t1 else &t2 end jmp end
 
-#count_up [* | n] -> [* | r]
+[* | n:int] -> [* | r:any]
 word count_up dup 100 > if ret end 3 * 1 + &count_up jmp end
 
 # (the caller's two cells taken, and left again swapped)
-#rswap2 [*] -> [*]  R: [*, a | b] -> [*, b | a]
+[*] -> [*]  R: [*, a | b] -> [*, b | a]
 word rswap2 r> r> swap >r >r end
 
-#rdeep [* | k] -> [* | x]
+[* | k:int] -> [* | any]
 word rdeep 10 >r 20 >r 30 >r zero @ + rpick rdrop rdrop rdrop end
 
-#isbig [* | n] -> [* | f]
+[* | n:int] -> [* | f:bool]
 word isbig 50 > end
 
-#cls [* | n] -> [* | s]
+[* | n:int] -> [* | s:int]
 word cls
     match
         [0] => 10
@@ -50,7 +50,7 @@ word cls
     end
 end
 
-#long_match [*, a | n] -> [* | r]
+[*, a:ptr | n:int] -> [* | r:int]
 word long_match
     match
         ["LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"] => 1
@@ -59,10 +59,10 @@ word long_match
     end
 end
 
-#bump [* | p] -> [*]
+[* | p:ptr] -> [*]
 word bump dup @ 1 + ! end
 
-#locals [* | x] -> [* | r]
+[* | int] -> [* | r:any]
 word locals let x in &x bump x &x 0 u8! x + end end
 
 word main

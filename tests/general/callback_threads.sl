@@ -14,10 +14,10 @@ extern long labs(long n)
 word by_cell @ swap @ swap - end
 callback int by_cell(const void* a, const void* b)
 
-#sorted_spread [* | n] -> [* | v]
 # A list of n's sorted by qsort (by_cell, a callback), its last cell less
 # its first, 300 times over: C calls into L2 on this thread, the list
 # literals use its capture block, labs is a C call from inside it.
+[* | n:int] -> [* | v:any]
 word sorted_spread
     0 swap
     let acc n in
@@ -34,12 +34,12 @@ end
 
 word on_thread sorted_spread end
 
-# pthread_create's start routine: [* | arg] -> [* | result]
+# pthread_create's start routine: [* | arg:any] -> [* | result:any]
 word started sorted_spread end
 callback void* started(void* arg)
 
-#started_twice [* | arg] -> [* | result]
 # A C thread starting another and joining it: its result plus the other's.
+[* | arg:any] -> [* | result:any]
 word started_twice
     2 cells alloc
     let n tid in

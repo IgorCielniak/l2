@@ -17,15 +17,15 @@ global seed
 global area
 global bad
 
-#rnd [* | n:int] -> [* | x:int]
+[* | n:int] -> [* | int]
 word rnd
     seed @ 6364136223846793005 * 1442695040888963407 + dup seed!
     33 shr swap %
 end
 wrapping
 
-#same [*, a:ptr, n:int, ok:int, b:ptr, m:int, ok2:int, name:ptr | len:int] -> [*]
 # The two results are the same (both strings freed).
+[*, a:ptr, n:int, ok:int, b:ptr, m:int, ok2:int, name:ptr | len:int] -> [*]
 word same
     let a n ok b m ok2 name:str in
         a n b m streq ok ok2 == and a n + u8@ 0 == and not if
@@ -36,14 +36,14 @@ word same
     end
 end
 
-#last [*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
 # The bytes at the area's end.
+[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
 word last
     let a n in area @ AREA + n - a n memcpy drop n end
 end
 
-#random [* | n:int] -> [*, addr:ptr | n:int]
 # n random bytes at the area's end, often 0xfb to 0xff (62 and 63 in base64).
+[* | n:int] -> [*, addr:ptr | n:int]
 word random
     let n in
         n for j in j area @ AREA + n - + 3 rnd if 256 else 5 end dup rnd swap 5 == if 251 + end u8! end
@@ -51,7 +51,7 @@ word random
     end
 end
 
-#hex-put [*, sb:ptr | v:int] -> [* | sb:ptr]
+[*, sb:ptr | v:int] -> [* | sb:ptr]
 word hex-put
     dup 9 > if 87 + else 48 + end strbuf_append_char
 end
@@ -170,7 +170,7 @@ word slow-unurl
     end
 end
 
-#decoders [*, addr:ptr | n:int] -> [*]
+[*, addr:ptr | n:int] -> [*]
 word decoders
     let a n in
         a n from_hex a n slow-unhex "from_hex" same
@@ -179,8 +179,8 @@ word decoders
     end
 end
 
-#broken [*, addr:ptr | n:int] -> [*]
 # The text decoded as it is, and with one byte another.
+[*, addr:ptr | n:int] -> [*]
 word broken
     last let a n in
         a n decoders
@@ -197,7 +197,7 @@ word broken
     end
 end
 
-#length [* | n:int] -> [*]
+[* | n:int] -> [*]
 word length
     let n in
         n random let a m in

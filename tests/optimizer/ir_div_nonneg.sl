@@ -10,36 +10,36 @@ import stdlib.sl
 # branch tests of the value passed round the loop does not tell of: that
 # is the next one).
 
-#masked [* | x] -> [*, q | r]
+[* | int] -> [*, q:int | r:int]
 word masked 2147483647 band dup 1000000 / swap 1000000 % end noinline
 
-#pow2 [* | x] -> [*, q | r]
+[* | int] -> [*, q:int | r:int]
 word pow2 1023 band dup 16 / swap 16 % end noinline
 
 # (by 2^k: a shift or an and, rax and rdx free for the values across it)
-#across [*, a, b | x] -> [*, p | q]
+[*, a:int, b:int | int] -> [*, p:int | q:int]
 word across 1023 band dup 8 / swap 4 % rot * -rot + swap end noinline
 
-#byte [* | p] -> [* | v]
+[* | p:ptr] -> [* | v:int]
 word byte u8@ 7 % end noinline
 
-#shifted [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word shifted 3 shr 9 / end noinline
 
-#rem_of_rem [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word rem_of_rem 255 band 100 % 7 / end noinline
 
-#joined [*, x | f] -> [* | v]
+[*, int | f:int] -> [* | v:int]
 word joined if 255 band else 15 band end 10 % end noinline
 
-#counts [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word counts 0 swap for r@ 7 % + r@ 1 - 4 / + end end noinline
 
 # its count read in a branch of the body, its way back through a join
-#counts_join [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word counts_join 0 swap for r@ 4 < if r@ 3 % + else r@ 1 + 2 / + end end end noinline
 
-#walk [* | x] -> [* | s]
+[* | int] -> [* | s:any]
 word walk
     0 swap
     while dup -20 > do
@@ -49,19 +49,19 @@ word walk
     drop
 end noinline
 
-#guarded [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word guarded dup 0 >= if 10 / else drop -1 end end noinline
 
-#ge10 [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word ge10 dup 10 < if drop 0 else dup 10 % swap 4 / + end end noinline
 
-#below5 [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word below5 dup 5 < if 4 / else drop 0 end end noinline
 
-#nested_guard [*, x | f] -> [* | v]
+[*, int | f:int] -> [* | v:int]
 word nested_guard over 0 > if if 8 % else 3 / end else drop drop 0 end end noinline
 
-#flip [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word flip
     0 7 rot
     for
@@ -76,7 +76,7 @@ word flip
 end noinline
 
 # may be less than 0: as it was
-#signed [*, x | y] -> [* | v]
+[*, int | y:int] -> [* | v:int]
 word signed bor 8 / end noinline
 
 word main

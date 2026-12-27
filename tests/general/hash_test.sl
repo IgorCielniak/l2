@@ -4,8 +4,8 @@ import hash.sl
 # FNV-1a 64, CRC-32, SHA-256, SHA-1 and SipHash-2-4 against known vectors, the
 # streaming forms against the one-shot ones, and the byte-order helpers.
 
-#show_sha [*, addr | len] -> [*]
 # Prints the SHA-256 of a string in hex.
+[*, addr:ptr | len:int] -> [*]
 word show_sha
     64 alloc let out in
         out sha256_hex puts
@@ -13,8 +13,8 @@ word show_sha
     end
 end
 
-#show_sha1 [*, addr | len] -> [*]
 # Prints the SHA-1 of a string in hex.
+[*, addr:ptr | len:int] -> [*]
 word show_sha1
     40 alloc let out in
         out sha1_hex puts
@@ -22,8 +22,8 @@ word show_sha1
     end
 end
 
-#sha_chunks [*, addr, len | chunk] -> [*]
 # Hashes a string fed in pieces of `chunk` bytes and prints the digest.
+[*, addr:ptr, len:int | chunk:int] -> [*]
 word sha_chunks
     SHA256_CTX_SIZE alloc 96 alloc
     let p n chunk ctx out in
@@ -41,8 +41,8 @@ word sha_chunks
     end
 end
 
-#show_sip [* | n] -> [*]
 # SipHash-2-4 of the bytes 0 .. n-1 with the key 00 01 .. 0f.
+[* | n:int] -> [*]
 word show_sip
     64 alloc let n buf in
         0 while dup n < do buf over + over u8! 1 + end drop

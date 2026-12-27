@@ -9,12 +9,12 @@ const SIZE 1024
 const ROW 4096
 const TIMES 40
 
-#row [* | p:ptr] -> [* | s:v4f]
 # The three pictures' points left of, at and right of the four at p.
+[* | p:ptr] -> [* | s:v4f]
 inline word row let p in p 4 - v4f@ p v4f@ v4f+ p 4 + v4f@ v4f+ end end
 
-#blur [*, to:ptr | from:ptr] -> [*]
 # Every point's but the edge's.
+[*, to:ptr | from:ptr] -> [*]
 word blur
     1.0 9.0 f/ v4f_splat 1
     let to from k:v4f y in

@@ -4,10 +4,10 @@ import except.sl
 # A program's own :asm _start read after code with a linked scope (which
 # finds the chain of scopes through GS, set at _start's beginning).
 
-#fall [* | n] -> [*]
+[* | n:int] -> [*]
 word fall 0 < if 7 throw end end noinline
 
-#scope [* | n] -> [*]
+[* | n:int] -> [*]
 word scope
     let n in
         defer "left" puts end
@@ -30,8 +30,8 @@ noinline
     syscall
 };
 
-#more [* | n] -> [*]
 # One after it.
+[* | n:int] -> [*]
 word more let n in defer "more" puts end n fall end end noinline
 
 word main

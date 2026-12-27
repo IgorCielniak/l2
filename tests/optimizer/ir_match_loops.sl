@@ -5,7 +5,7 @@ import stdlib.sl
 # end, one with a call, one inside another, and one whose loop has its test at
 # the end.
 
-#run [*, code:int, n | v:int] -> [* | acc]
+[*, code:int, n:int | v:int] -> [* | acc:any]
 word run
     let code n v in
         0 0 0 0
@@ -32,8 +32,8 @@ word run
     end
 end noinline wrapping
 
-#noted [*, p:int | n] -> [* | r]
 # A call in some cases.
+[*, p:int | n:int] -> [* | r:any]
 word noted
     0 0 let p n i r in
         while i n < do
@@ -54,8 +54,8 @@ word noted
     end
 end noinline
 
-#states [*, p:int | n] -> [* | r]
 # A match on a state in one on a character's kind, elif chains of numbers.
+[*, p:int | n:int] -> [* | r:int]
 word states
     0 0 0 0 let p n i st r k in
         while i n < do
@@ -74,8 +74,8 @@ word states
     end
 end noinline
 
-#many [*, p:int | n] -> [* | r]
 # More values than registers in the loop.
+[*, p:int | n:int] -> [* | r:any]
 word many
     0 1 2 3 4 5 6 7 8 9 10 0 let p n a b c d e f g h j k l i in
         while i n < do

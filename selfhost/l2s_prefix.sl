@@ -51,12 +51,19 @@ struct PrefixHead
     field zone int          # the zone's end
 end
 
+[*] -> [* | int]
 inline word PI-MAGIC 0x31584650324c0a49 end
+[*] -> [* | int]
 inline word PI-AT 0x0ff000000000 end        # the arguments' place, and the zone after it
+[*] -> [* | int]
 inline word PI-ARGS 0x1000000 end
+[*] -> [* | int]
 inline word PI-ZONE 0x0ff001001000 end      # (a page between them: two mappings)
+[*] -> [* | int]
 inline word PI-LEAST 200000 end             # less text than this is read again,
+[*] -> [* | int]
 inline word PI-MORE 100000 end              # and so much more is worth another image
+[*] -> [* | int]
 inline word PI-IMPORTS 1024 end             # imports of the source noted
 
 global map-next             # where own-map maps next (0: anywhere)
@@ -123,9 +130,9 @@ global pi-head              # its PrefixHead (mapped, 0: none was)
 global pi-fd                # and the file
 global pi-writes            # this process writes one
 
-#own-map [* | n:int] -> [* | addr:ptr]
 # n bytes of zeros in a mapping of l2s's own, one after another in the zone (a
 # negative errno).
+[* | n:int] -> [* | addr:ptr]
 word own-map
     let n in
         map-next @ if
@@ -141,9 +148,9 @@ word own-map
     end
 end
 
-#pi-stacks [*] -> [*, data:int | back:int]
 # Where the data stack (before this) and the return stack are.
-:asm pi-stacks [*] -> [*, data:int:rax | back:int:rcx] {
+[*] -> [*, data:int:rax | back:int:rcx]
+:asm pi-stacks {
     mov rax, r12
     mov rcx, r13
 }
@@ -151,10 +158,10 @@ end
 
 # ---- The start -----------------------------------------------------------------
 
-#pi-begin [*] -> [*]
 # The arguments, the pointers to the environment and the auxiliary vector copied
 # to their place, and the zone begun (not for --repl, whose memory is kept in
 # another way).
+[*] -> [*]
 word pi-begin
     argc for i in argv i 8 * + @ dup strlen "--repl" s= if ret end end
     PI-AT PI-ARGS 3 0x104022 -1 0 syscall.mmap PI-AT != if ret end
@@ -185,17 +192,17 @@ word pi-begin
     PI-ZONE map-next!
 end
 
-#digits [* | a:ptr] -> [* | n:int]
 # The number the C string starts with.
+[* | a:ptr] -> [* | n:int]
 word digits
     0 swap
     while dup u8@ dup '0' >= swap '9' <= and do dup u8@ '0' - rot 10 * + swap 1 + end
     drop
 end
 
-#pi-run-self [* | out:int] -> [*]
 # This process made another l2s with the same arguments, one without images
 # (out: pi-out for it).
+[* | out:int] -> [*]
 word pi-run-self
     argv argc 1 + 8 * +
     0
@@ -219,17 +226,17 @@ word pi-run-self
     end
 end
 
-#pi-again [*] -> [*]
 # l2s started again, without images.  (The one that does not hold after all is
 # removed: else every compile would do this.)
+[*] -> [*]
 word pi-again
     pi-path @ if pi-path @ syscall.unlink drop pi-path1 @ syscall.unlink drop end
     0 pi-run-self "cannot start again" l2s-die
 end
 
-#pi-check [*] -> [*]
 # L2_PREFIX_IMAGE=check: the program is compiled from nothing too, by another
 # l2s, and that must give the same assembly.  (In that one: it is given.)
+[*] -> [*]
 word pi-check
     pi-out @ if pi-out @ code on @ write-all 0 syscall.exit_group drop end
     pi-head @ 0 == if ret end
@@ -261,7 +268,7 @@ end
 
 # ---- The source's start --------------------------------------------------------
 
-#pi-directive-line? [*, a:ptr | n:int] -> [* | flag:flag]
+[*, a:ptr | n:int] -> [* | bool]
 word pi-directive-line?
     let a n in
         a n "flags " starts_with? a n "ifdef " starts_with? or a n "ifndef " starts_with? or
@@ -269,10 +276,10 @@ word pi-directive-line?
     end
 end
 
-#pi-scan [*, a:ptr | n:int] -> [*, len:int | code:int]
 # The text's start that is imports, preprocessor's lines, empty lines and comments (up to
 # the end of the last import's line), and where the last import ends in it (0 0:
 # none).
+[*, a:ptr | n:int] -> [*, len:int | code:int]
 word pi-scan
     over + over 0 0
     let a e p len code in
@@ -304,8 +311,8 @@ word pi-scan
     end
 end
 
-#pi-skip [*, a:ptr | e:ptr] -> [* | a:ptr]
 # Past blanks and comments.
+[*, a:ptr | e:ptr] -> [* | a:ptr]
 word pi-skip
     let a e in
         while a e < and-if a u8@ 33 < a u8@ '#' == or end do
@@ -315,8 +322,8 @@ word pi-skip
     end
 end
 
-#pi-line-start [*, a:ptr | floor:ptr] -> [* | a:ptr]
 # The start of the line a is in, or of the one that ends at a.
+[*, a:ptr | floor:ptr] -> [* | a:ptr]
 word pi-line-start
     let a floor in
         while a floor > and-if a 1 - u8@ '\n' != end do -1 a+! end
@@ -324,8 +331,8 @@ word pi-line-start
     end
 end
 
-#pi-form-at? [*, a:ptr | n:int] -> [* | flag:flag]
 # The line starts a form of the top level.
+[*, a:ptr | n:int] -> [* | bool]
 word pi-form-at?
     let a n in
         n 6 < if 0 ret end
@@ -335,9 +342,9 @@ word pi-form-at?
     end
 end
 
-#pi-after-form? [*, q:ptr | floor:ptr] -> [* | flag:flag]
 # The line before the one at q is empty, a comment or a form of one line: q is
 # not in the middle of a text, as far as one can see.
+[*, q:ptr | floor:ptr] -> [* | bool]
 word pi-after-form?
     let q floor in
         q floor <= if 1 ret end
@@ -346,18 +353,18 @@ word pi-after-form?
     end
 end
 
-#pi-look [*] -> [*]
 # The reader goes back to where it was (every look ahead ends so): whether it
 # was past the second place.
+[*] -> [*]
 inline word pi-look
     pi-far @ if cur @ pi-far @ u> cur @ pi-end @ u<= and if 1 pi-looked! end end
 end
 
 # ---- The parser's cells --------------------------------------------------------
 
-#pi-cells [* | what] -> [*]
 # what (a word) called with each cell compile-file and the words it calls for a
 # source set before the parser goes on.
+[* | what:ptr] -> [*]
 word pi-cells
     let w in
         cur w call src-end w call lineno w call file w call mfloor w call
@@ -370,30 +377,31 @@ word pi-cells
     end
 end
 
-#pi-catch-cells [* | what] -> [*]
 # The same for where an error goes back to: a place in the process's own stack,
 # so what an image has of it is good only before the parser goes on.
+[* | what:ptr] -> [*]
 word pi-catch-cells
     let w in
         jb w call jb 8 + w call jb 16 + w call jb 24 + w call jb 32 + w call jb-on w call
     end
 end
 
+[*] -> [* | int]
 inline word PI-CELLS 40 end
 
 global pi-to
 
-#pi-note-cell [* | cell:ptr] -> [*]
+[* | cell:ptr] -> [*]
 word pi-note-cell @ pi-to @ swap ! 8 pi-to+! end
 
-#pi-set-cell [* | cell:ptr] -> [*]
+[* | cell:ptr] -> [*]
 word pi-set-cell pi-to @ @ ! 8 pi-to+! end
 
 # ---- Reading -------------------------------------------------------------------
 
-#pi-want? [*] -> [* | flag:flag]
 # This compile may use an image: the build cache is used, nothing is told as the
 # program is read, and l2s's memory is at its places.
+[*] -> [* | bool]
 word pi-want?
     pi-off @ bc-on @ 0 == or map-next @ 0 == or mem-fd @ -2 != or if 0 ret end
     tr @ 0 != opt-live @ or live-open @ or opt-force @ or opt-tokens @ or if 0 ret end
@@ -401,8 +409,8 @@ word pi-want?
     "L2_PREFIX_IMAGE" env-value dup if dup strlen "off" s= end not
 end
 
-#pi-name [*] -> [*]
 # The images' files: the manifest's name with .image and .first.image.
+[*] -> [*]
 word pi-name
     ct-tb-n @
     let s in
@@ -413,13 +421,13 @@ word pi-name
     end
 end
 
-#pi-image [* | h:PrefixHead] -> [* | i:ImageHead]
+[* | h:PrefixHead] -> [* | i:ImageHead]
 inline word pi-image 4096 + end
 
-#pi-hash [*, a:ptr | n:int] -> [* | h:int]
 # n bytes' (whole cells') sum, four cells at a time: any cell that differs
 # gives another one.
-:asm pi-hash [*, a:ptr:rsi | n:int:rcx] -> [* | h:int:rax] {
+[*, a:ptr:rsi | n:int:rcx] -> [* | h:int:rax]
+:asm pi-hash {
     push rbx
     mov rdx, 0x9E3779B97F4A7C15
     mov rax, rcx
@@ -470,20 +478,20 @@ inline word pi-image 4096 + end
 }
 ;
 
-#pi-sum [* | h:PrefixHead] -> [* | sum:int]
 # Of all after the sum's cell.
+[* | h:PrefixHead] -> [* | sum:int]
 word pi-sum
     let h:PrefixHead in h.sum.addr 8 + h h.bytes@ + over - pi-hash end
 end
 
-#pi-in? [*, h:PrefixHead, at:int | n:int] -> [* | flag:flag]
 # The n bytes at at are in what is after the image.
+[*, h:PrefixHead, at:int | n:int] -> [* | bool]
 word pi-in?
     let h:PrefixHead at n in at h.rest@ >= n 0 >= and at h.bytes@ <= and n h.bytes@ at - <= and end
 end
 
-#pi-head? [*, h:PrefixHead | got:int] -> [* | flag:flag]
 # The file's head is one, of a file of that many bytes.
+[*, h:PrefixHead | got:int] -> [* | bool]
 word pi-head?
     let h:PrefixHead got in
         got 12288 < if 0 ret end
@@ -494,8 +502,8 @@ word pi-head?
     end
 end
 
-#pi-whole? [* | h:PrefixHead] -> [* | flag:flag]
 # All of the file is as it was written.
+[* | h:PrefixHead] -> [* | bool]
 word pi-whole?
     dup pi-image
     let h:PrefixHead i:ImageHead in
@@ -504,8 +512,8 @@ word pi-whole?
     end
 end
 
-#pi-deps-same? [* | h:PrefixHead] -> [* | flag:flag]
 # Everything the imports' compile read is as it was.
+[* | h:PrefixHead] -> [* | bool]
 word pi-deps-same?
     dup PrefixHead.deps@ over + swap PrefixHead.deps_len@ over +
     let p e in
@@ -531,8 +539,8 @@ word pi-deps-same?
     1
 end
 
-#pi-maps [* | h:PrefixHead] -> [* | flag:flag]
 # The image's mappings that are not there yet made.
+[* | h:PrefixHead] -> [* | bool]
 word pi-maps
     dup pi-image swap PrefixHead.zone@
     let i:ImageHead zone in
@@ -551,15 +559,15 @@ word pi-maps
     end
 end
 
-#pi-set-tells [*] -> [*]
+[*] -> [*]
 word pi-set-tells
     opt-verbose @ 0 != dup pi-dry! "L2_PREFIX_IMAGE" env-value dup if dup strlen "why" s= end or pi-tells!
 end
 
-#pi-tell [*, a:ptr | n:int] -> [*]
 # A line about the images on stderr, for L2_PREFIX_IMAGE=why and -v 1.  (As all that
 # start with [v1] it is not counted as a message of the compile, which the cache
 # would not keep then.)
+[*, a:ptr | n:int] -> [*]
 word pi-tell
     pi-tells @ not if 2drop ret end
     ct-tb-n @
@@ -570,8 +578,8 @@ word pi-tell
     end
 end
 
-#pi-tell-at [*, a:ptr, n:int | line:int] -> [*]
 # The same, "LINE" after it.
+[*, a:ptr, n:int | line:int] -> [*]
 word pi-tell-at
     pi-tells @ not if drop 2drop ret end
     ct-tb-n @
@@ -582,8 +590,8 @@ word pi-tell-at
     end
 end
 
-#pi-no [*, a:ptr | n:int] -> [*]
 # The next image is not written, for that reason.
+[*, a:ptr | n:int] -> [*]
 word pi-no
     pi-tells @ not if 2drop ret end
     ct-tb-n @
@@ -594,8 +602,8 @@ word pi-no
     end
 end
 
-#pi-tell-why [*] -> [*]
 # Why no image is gone on from.
+[*] -> [*]
 word pi-tell-why
     pi-tells @ not if ret end
     ct-tb-n @
@@ -607,8 +615,8 @@ word pi-tell-why
     end
 end
 
-#pi-arg [*, p:ptr | e:ptr] -> [* | p:ptr]
 # The next argument from p on that is not -v or its number.
+[*, p:ptr | e:ptr] -> [* | p:ptr]
 word pi-arg
     let p e in
         while p e < do
@@ -623,8 +631,8 @@ word pi-arg
     end
 end
 
-#pi-args-same? [* | h:PrefixHead] -> [* | flag:flag]
 # The image's arguments are this compile's.
+[* | h:PrefixHead] -> [* | bool]
 word pi-args-same?
     dup PrefixHead.args@ over + swap PrefixHead.args_len@ over +
     PI-AT 0x100000 + dup pi-argn @ +
@@ -638,9 +646,9 @@ word pi-args-same?
     end
 end
 
-#pi-holds? [*, h:PrefixHead, n:int, a:ptr, an:int | len:int] -> [* | flag:flag]
 # The image (a file of n bytes) is one for the text a (see pi-try): else pi-why
 # says why not.
+[*, h:PrefixHead, n:int, a:ptr, an:int | len:int] -> [* | bool]
 word pi-holds?
     0 pi-why-of!
     let h:PrefixHead n a an len in
@@ -664,9 +672,9 @@ word pi-holds?
     end
 end
 
-#pi-try [*, path:ptr, a:ptr, n:int | len:int] -> [* | flag:flag]
 # The image there is one of the text's start (of that length; -1: of any), and
 # holds: it is in memory to be gone on from.
+[*, path:ptr, a:ptr, n:int | len:int] -> [* | bool]
 word pi-try
     0
     let path a an len h:PrefixHead in
@@ -685,17 +693,17 @@ word pi-try
     end
 end
 
-#pi-note-fds [*] -> [*]
 # The descriptors open now.
+[*] -> [*]
 word pi-note-fds
     0
     61 for i in i 3 + 1 0 syscall.fcntl 0 >= if 1 i shl bor end end
     pi-fds!
 end
 
-#pi-load [* | input:ptr] -> [* | flag:flag]
 # The source (at that path) has an image that holds: pi-enter is to go on in it.
 # Else what an image of this compile needs is noted.
+[* | input:ptr] -> [* | bool]
 word pi-load
     0 pi-path!
     pi-set-tells
@@ -719,12 +727,12 @@ word pi-load
     end
 end noinline
 
-#pi-restore [*, h:PrefixHead, zone:any, bytes:int | fd:int] -> [* | h:PrefixHead]
 # l2s's memory made the image's: its .data and .bss, the region and the zone
 # (that many bytes of it) emptied, then the pages mapped in their places, each
 # read when it is used and l2s's own once it is written, and the mappings
 # protected.  (The offsets are ImageHead's.)
-:asm pi-restore [*, h:ptr:rdi, zone:any:rsi, bytes:int:rdx | fd:int:rcx] -> [* | h:ptr:rax] {
+[*, h:ptr:rdi, zone:any:rsi, bytes:int:rdx | fd:int:rcx] -> [* | h:ptr:rax]
+:asm pi-restore {
     push rbx
     push rbp
     push r12
@@ -822,9 +830,9 @@ end noinline
 }
 ;
 
-#pi-paged [* | f] -> [*]
 # f (a word [*, at:ptr | bytes:int] -> [*]) called with each run of pages of the
 # image gone on from.
+[* | f:ptr] -> [*]
 word pi-paged
     pi-head @ dup 0 == if 2drop ret end
     pi-image dup ImageHead.pages@ over + 4096 +
@@ -836,17 +844,17 @@ word pi-paged
     end
 end
 
-#pi-own-run [*, at:ptr | bytes:int] -> [*]
 # The pages made this process's (MADV_POPULATE_WRITE).
+[*, at:ptr | bytes:int] -> [*]
 word pi-own-run 23 syscall.madvise drop end
 
-#pi-touch [*] -> [*]
 # Those in the region (mem-share moves the pages that are there).
+[*] -> [*]
 word pi-touch
     &pi-own-in-region pi-paged
 end
 
-#pi-own-in-region [*, at:ptr | bytes:int] -> [*]
+[*, at:ptr | bytes:int] -> [*]
 word pi-own-in-region
     over l2s-base @ >= 2 pick l2s-base @ 0x39f800000 + < and if pi-own-run else 2drop end
 end
@@ -854,31 +862,31 @@ end
 global pi-zone              # map-next in the image (its writer maps more)
 global pi-within            # the address pi-file-page? looks for (0: found)
 
-#pi-own-pages [*] -> [*]
 # All of them (a page only read is the file's: an image has none of those).
+[*] -> [*]
 word pi-own-pages &pi-own-run pi-paged end
 
-#pi-file-page? [* | at:ptr] -> [* | flag:flag]
 # The address is in a page of the image gone on from.
+[* | at:ptr] -> [* | bool]
 word pi-file-page?
     pi-within!
     &pi-is-within pi-paged
     pi-within @ 0 ==
 end
 
-#pi-is-within [*, at:ptr | bytes:int] -> [*]
+[*, at:ptr | bytes:int] -> [*]
 word pi-is-within
     over + pi-within @ u> swap pi-within @ u<= and if 0 pi-within! end
 end
 
-#pi-enter [* | h:PrefixHead] -> [*]
 # The program read from the image on.
+[* | h:PrefixHead] -> [*]
 word pi-enter PI-ZONE map-next @ over - pi-fd @ pi-restore pi-resume end noinline
 
-#pi-resume [* | h:PrefixHead] -> [*]
 # In the image's memory: compile-file done again for the source, whose text goes
 # where it was.  (The variables are the image's now: h is all there is of this
 # process's.)
+[* | h:PrefixHead] -> [*]
 word pi-resume
     pi-head! 0 pi-writes!
     pi-set-tells
@@ -906,12 +914,12 @@ end
 
 # ---- The source's text (compile-file and compile-source ask) -------------------
 
-#pi-source? [* | f:File] -> [* | flag:flag]
 # The file is the source of a compile that may use an image.
+[* | f:File] -> [* | bool]
 word pi-source? dup pi-file @ == swap 0 != and end
 
-#pi-opens [*] -> [*]
 # The source is opened next.
+[*] -> [*]
 word pi-opens
     pi-path @ 0 == if ret end
     nfiles @ files entry pi-file!
@@ -921,9 +929,9 @@ word pi-opens
     PI-IMPORTS 16 * ct-alloc pi-imps! 0 pi-nimps!
 end
 
-#pi-import [*] -> [*]
 # An import (compile-import tells, its first token read): noted when it is the
 # source's.
+[*] -> [*]
 word pi-import
     pi-file @ 0 == file @ pi-file @ != or pi-nimps @ PI-IMPORTS >= or if ret end
     pi-imps @ pi-nimps @ 16 * +
@@ -931,10 +939,10 @@ word pi-import
     pi-nimps 1 +!
 end
 
-#pi-directive [*, kind:int, a:ptr | n:int] -> [*]
 # A preprocessor's line of the source noted: an image holds for those it was made
 # with only, since what they do is in its memory and is not done again.  (A flags
 # line: pi-flags-line.)
+[*, kind:int, a:ptr | n:int] -> [*]
 word pi-directive
     file @ pi-source? and-if 2 pick 6 != end if
         let k a n in pi-flags @ k + a n fnv-bytes 1 + pi-flags! end
@@ -943,13 +951,13 @@ word pi-directive
     end
 end
 
-#pi-define [*, a:ptr | n:int] -> [*]
 # add-define, once.
+[*, a:ptr | n:int] -> [*]
 word pi-define file @ pi-source? pi-on @ and if 2drop else add-define end end
 
-#pi-defined? [*, a:ptr | n:int] -> [* | flag:flag]
 # defined?; when an image is gone on from the answer the source's line had, as
 # other files may have defined the name since.
+[*, a:ptr | n:int] -> [* | bool]
 word pi-defined?
     file @ pi-source? not if defined? ret end
     pi-condn @ dup 1 + pi-condn!
@@ -960,9 +968,9 @@ word pi-defined?
     end
 end
 
-#pi-flags-line [*, a:ptr | n:int] -> [*]
 # A flags line's text: its options taken, when an image that is gone on from has
 # not taken them.
+[*, a:ptr | n:int] -> [*]
 word pi-flags-line
     file @ pi-source? if
         2dup pi-flags @ -rot fnv-bytes 1 + pi-flags!
@@ -971,8 +979,8 @@ word pi-flags-line
     flags-text
 end
 
-#pi-room-after [*, start:ptr | end:ptr] -> [* | room:int]
 # Room for the text to grow in: src-free past it.
+[*, start:ptr | end:ptr] -> [* | room:int]
 word pi-room-after
     let s e in
         e s - 2 / 0x10000 max e + 4095 + -4096 band
@@ -980,8 +988,8 @@ word pi-room-after
     end
 end
 
-#pi-text-again [*, start:ptr, end:ptr, old:ptr | room:int] -> [*]
 # The new text is in the old one's place: nothing of that after it.
+[*, start:ptr, end:ptr, old:ptr | room:int] -> [*]
 word pi-text-again
     let s e old room in
         e s - room 1 - >= if pi-again end
@@ -990,15 +998,15 @@ word pi-text-again
     end
 end
 
-#pi-block-hash [*, a:ptr | n:int] -> [* | h:int]
+[*, a:ptr | n:int] -> [* | h:int]
 word pi-block-hash
     let a n in
         a n pi-text-hash dup 32 shr bxor 0xffffffff band
     end
 end
 
-#pi-num [* | p:ptr] -> [*, n:int | p:ptr]
 # The number there, and what is after it and a blank.
+[* | p:ptr] -> [*, n:int | p:ptr]
 word pi-num
     0
     let p n in
@@ -1007,10 +1015,10 @@ word pi-num
     end
 end
 
-#tb-start-line [*] -> [*]
 # The line of the manifest for the next compile's pi-choose: how much text was
 # read, pi-place, pi-shared, the imports (how many, each its two numbers) and the blocks'
 # hashes.  (None when no images are used.)
+[*] -> [*]
 word tb-start-line
     pi-path @ 0 == pi-file @ 0 == or pi-blocks @ 0 == or if ret end
     "start " tb-append src-free @ pi-start @ pi-room @ + - 0 max pi-end @ pi-start @ - + tb-dec ' ' tb-byte
@@ -1020,8 +1028,8 @@ word tb-start-line
     '\n' tb-byte
 end
 
-#pi-line-end [*, a:ptr, n:int | line:int] -> [* | len:int]
 # The length of the text up to the line's end (all of it: it has fewer lines).
+[*, a:ptr, n:int | line:int] -> [* | len:int]
 word pi-line-end
     let a n line in
         0
@@ -1036,11 +1044,11 @@ word pi-line-end
     end
 end
 
-#pi-choose [*, a:ptr | n:int] -> [*]
 # The places for the images of this compile chosen, in the source's text as it was
 # read: its blocks' hashes and the files are compared with the manifest that the
 # compile before left.  Only the choice is made so: that an image holds is seen
 # when it is read.
+[*, a:ptr | n:int] -> [*]
 word pi-choose
     0 pi-place! 0 pi-twice! 0 pi-line! 0 pi-raw-len! 0 pi-raw-len1! -1 pi-changed!
     let a n in
@@ -1066,8 +1074,8 @@ word pi-choose
     end
 end
 
-#pi-choose-by [*, a:ptr, n:int, p:ptr | e:ptr] -> [*]
 # The same by the manifest's start line's text at p (e: the manifest's end).
+[*, a:ptr, n:int, p:ptr | e:ptr] -> [*]
 word pi-choose-by
     let a n p e in
         p pi-num p!
@@ -1137,9 +1145,9 @@ word pi-choose-by
     end
 end
 
-#pi-first-changed [*, p:ptr | e:ptr] -> [* | n:int]
 # Of the manifest's lines at p, all but the first (the source's): how many hold
 # before the first that does not, and the source (-1: all hold).
+[*, p:ptr | e:ptr] -> [* | n:int]
 word pi-first-changed
     0
     let p e i in
@@ -1161,8 +1169,8 @@ global pi-end1
 global pi-aside             # the imports' prefixes while the source's are made
 global pi-naside
 
-#pi-read [*, start:ptr | end:ptr] -> [*]
 # The source's text is there.
+[*, start:ptr | end:ptr] -> [*]
 word pi-read
     let s e in
         pi-on @ if
@@ -1183,8 +1191,8 @@ word pi-read
     end
 end
 
-#pi-named [*, start:ptr | end:ptr] -> [*]
 # Its names have their prefixes.
+[*, start:ptr | end:ptr] -> [*]
 word pi-named
     0 pi-asked!
     let s e in
@@ -1204,17 +1212,17 @@ word pi-named
     end
 end
 
-#pi-lists? [*, from:int | to:int] -> [* | flag:flag]
 # A mapping an image does not have (im-list-maps asks): the arguments, which are
 # each process's own, and the image gone on from.
+[*, from:int | to:int] -> [* | bool]
 word pi-lists? drop dup PI-AT == swap pi-head @ == or pi-writes @ and end
 
-#pi-unit [*, a:ptr | n:int] -> [*]
 # A unit is asked for (ns-unit) by that path or alias.
+[*, a:ptr | n:int] -> [*]
 word pi-unit pi-asked @ if pi-units @ rot rot fnv-bytes 1 + pi-units! else 2drop end end
 
-#pi-parsed [*] -> [*]
 # The source's text is what the parser is to read: where the images are made.
+[*] -> [*]
 word pi-parsed
     0 pi-at! 0 pi-at-last! 0 pi-far! 0 pi-looked!
     pi-on @ if
@@ -1253,20 +1261,20 @@ word pi-parsed
     end
 end
 
-#pi-next [*] -> [*]
 # The second place is the next.
+[*] -> [*]
 word pi-next
     pi-at-last @ pi-at! pi-target-last @ pi-target! 1 pi-last! 0 pi-at-last!
 end
 
-#pi-amount [*] -> [* | n:int]
 # How much text has been read.
+[*] -> [* | n:int]
 word pi-amount src-free @ pi-start @ pi-room @ + - cur @ pi-start @ - + end
 
 # ---- Writing -------------------------------------------------------------------
 
-#pi-here [*] -> [*]
 # The parser is near or past the next place, between two forms.
+[*] -> [*]
 word pi-here
     cur @ pi-end @ pi-skip pi-target @ pi-end @ pi-skip
     let at to in
@@ -1279,7 +1287,7 @@ word pi-here
     end
 end
 
-#pi-text-hash [*, a:ptr | n:int] -> [* | h:int]
+[*, a:ptr | n:int] -> [* | h:int]
 word pi-text-hash
     let a n in
         n -8 band
@@ -1287,8 +1295,8 @@ word pi-text-hash
     end
 end
 
-#pi-save [*] -> [*]
 # The parser is at the source's start's end: the image made.
+[*] -> [*]
 word pi-save
     # (enough to be worth it, and what was read is what the compile before read)
     pi-amount PI-LEAST < if "less than 200 KB of text is before it" pi-no ret end
@@ -1320,8 +1328,8 @@ word pi-save
     drop
 end
 
-#pi-child [*] -> [*]
 # This process, a copy of l2s, writes the image.
+[*] -> [*]
 word pi-child
     # (close_range: nobody waits for what this process has open)
     0 0xffffffff 0 syscall.close_range drop
@@ -1365,8 +1373,8 @@ word pi-child
     0 syscall.exit_group drop
 end
 
-#pi-give-name [*, fd:int | path:ptr] -> [* | flag:flag]
 # The open file without a name has that one.
+[*, fd:int | path:ptr] -> [* | bool]
 word pi-give-name
     ct-tb-n @
     let fd path s in
@@ -1376,8 +1384,8 @@ word pi-give-name
     end
 end
 
-#pi-rest [*, fd:int | i:ImageHead] -> [* | flag:flag]
 # The head, and what is after the image.
+[*, fd:int | i:ImageHead] -> [* | bool]
 word pi-rest
     let fd i:ImageHead in
         ct-tb-n @ pi-ends-of
@@ -1415,7 +1423,8 @@ word pi-rest
     end
 end
 
-:asm pi-find [*, a:ptr:rsi, n:int:rcx, x:int:rdx, y:int:r8, out:ptr:rdi | k:int:rax] -> [* | k:int:rax] {
+[*, a:ptr:rsi, n:int:rcx, int:rdx, y:int:r8, out:ptr:rdi | k:int:rax] -> [* | k:int:rax]
+:asm pi-find {
     ; (k more of the n bytes' cells that are x or y at out)
     lea rcx, [rsi + rcx]
 .next:
@@ -1439,9 +1448,9 @@ end
 }
 ;
 
-#pi-ends-of [*] -> [*, ends:ptr | n:int]
 # The cells of the image that are the source's text's end, as it was read or as
 # it is parsed.
+[*] -> [*, ends:ptr | n:int]
 word pi-ends-of
     im-out @ 65536 8 * zero-pages 0
     let o:ImageOut out k in
@@ -1453,9 +1462,9 @@ word pi-ends-of
     end
 end
 
-#pi-prune [*] -> [*]
 # At most half of what the cache may hold is images: the ones used longest ago
 # go first.  And what a writer that was stopped left (an hour old).
+[*] -> [*]
 word pi-prune
     bc-max-mb
     dup 0 <= if drop ret end
@@ -1496,8 +1505,8 @@ end
 
 # ---- Going on ------------------------------------------------------------------
 
-#pi-dep-id [* | i:int] -> [*]
 # The identity of the i-th file read is what the file has now.
+[* | i:int] -> [*]
 word pi-dep-id
     let i in
         bc-deps @ i list-text 1 - swap 1 + swap bc-dep-id
@@ -1506,10 +1515,10 @@ word pi-dep-id
     end
 end
 
-#pi-renew-ids [*] -> [*]
 # The files the image read that were written again since, with the text they had:
 # their new times are taken (else bc-save would have them changed meanwhile, and
 # keep nothing).
+[*] -> [*]
 word pi-renew-ids
     pi-head @ bc-deps @ List.count@
     let h:PrefixHead n in
@@ -1540,15 +1549,15 @@ word pi-renew-ids
     end
 end
 
-#told-again [*] -> [*]
 # Something is told.  While the source is read again, before pi-continue, what was
 # told for it at first is not known apart: from nothing then.
+[*] -> [*]
 word told-again
     pi-on @ if pi-again end
 end
 
-#pi-continue [*] -> [*]
 # The new text is ready: the parser's state is the image's from here on.
+[*] -> [*]
 word pi-continue
     0 pi-on!
     pi-head @ pi-raw-end @ pi-end @

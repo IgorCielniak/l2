@@ -167,7 +167,7 @@ end
 
 This way of writing the stack is used everywhere in L2. `*` is the rest of the stack,
 the deepest cell comes first, and the top cell comes after the `|`. What a word does is
-written as two of them, before and after: `+` is `[*, a | b] -> [* | sum]`. That is
+written as two of them, before and after: `+` is `[*, a:any | b:any] -> [* | sum:any]`. That is
 its *stack effect*.
 
 ### Try it: one more step
@@ -289,10 +289,10 @@ inputs are on the stack already:
 ```l2
 import stdlib.sl
 
-#square [* | x:int] -> [* | r:int]
+[* | int] -> [* | r:int]
 word square dup * end
 
-#cube [* | x:int] -> [* | r:int]
+[* | int] -> [* | r:int]
 word cube dup square * end
 
 word main
@@ -328,7 +328,7 @@ leave: `4 double 8 assert=` means "4 double leaves 8". There is no `main` to wri
 ```l2 start
 import stdlib.sl
 
-#double [* | x:int] -> [* | r:int]
+[* | int] -> [* | r:int]
 word double
     # your code goes here
 end
@@ -364,7 +364,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#double [* | x:int] -> [* | r:int]
+[* | int] -> [* | r:int]
 word double
     2 *
 end
@@ -441,7 +441,7 @@ letter like any other. By custom it ends the names of words that answer yes or n
 ```l2 start
 import stdlib.sl
 
-#even? [* | n:int] -> [* | yes:flag]
+[* | n:int] -> [* | yes:bool]
 word even?
     # your code goes here
 end
@@ -477,7 +477,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#even? [* | n:int] -> [* | yes:flag]
+[* | n:int] -> [* | yes:bool]
 word even?
     2 % 0 ==
 end
@@ -495,10 +495,10 @@ You will use these all the time:
 | Word | Effect | |
 |---|---|---|
 | `dup` | `[* \| a] -> [*, a \| a]` | copy the top |
-| `drop` | `[* \| a] -> [*]` | throw the top away |
+| `drop` | `[* \| a:any] -> [*]` | throw the top away |
 | `swap` | `[*, a \| b] -> [*, b \| a]` | exchange the top two |
 | `over` | `[*, a \| b] -> [*, a, b \| a]` | copy the second |
-| `nip` | `[*, a \| b] -> [* \| b]` | throw the second away |
+| `nip` | `[*, a:any \| b] -> [* \| b]` | throw the second away |
 | `rot` | `[*, a, b \| c] -> [*, b, c \| a]` | bring up the third |
 | `-rot` | `[*, a, b \| c] -> [*, c, a \| b]` | send the top down to third |
 | `2dup`, `2drop`, `2swap` | | the same for two cells, a string for example |
@@ -506,7 +506,7 @@ You will use these all the time:
 ```l2
 import stdlib.sl
 
-#area-and-perimeter [*, w:int | h:int] -> [*, area:int | perimeter:int]
+[*, w:int | h:int] -> [*, area:int | perimeter:int]
 word area-and-perimeter
     2dup *          # w h area
     -rot            # area w h
@@ -538,7 +538,7 @@ after each line. That is a good habit, but when a word needs many of them, use n
 ```l2 start
 import stdlib.sl
 
-#from [*, a:int | b:int] -> [* | r:int]
+[*, a:int | b:int] -> [* | r:int]
 word from
     -
 end
@@ -576,7 +576,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#from [*, a:int | b:int] -> [* | r:int]
+[*, a:int | b:int] -> [* | r:int]
 word from
     swap -
 end
@@ -594,15 +594,15 @@ to the top cell. In the block a name pushes its value, `NAME!` gives it a new on
 ```l2
 import stdlib.sl
 
-#between [*, x:int, lo:int | hi:int] -> [* | r:int]
 # x, but no less than lo and no more than hi.
+[*, x:int, lo:int | hi:int] -> [* | r:int]
 word between
     let x lo hi in
         x lo max hi min
     end
 end
 
-#sum-to [* | n:int] -> [* | sum:int]
+[* | n:int] -> [* | sum:int]
 word sum-to
     0 let n total in
         while n 0 > do
@@ -638,7 +638,7 @@ three values, names are easier than stack words. The `let` is there already.
 ```l2 start
 import stdlib.sl
 
-#seconds [*, h:int, m:int | s:int] -> [* | r:int]
+[*, h:int, m:int | s:int] -> [* | r:int]
 word seconds
     let h m s in
         s
@@ -677,7 +677,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#seconds [*, h:int, m:int | s:int] -> [* | r:int]
+[*, h:int, m:int | s:int] -> [* | r:int]
 word seconds
     let h m s in
         h 3600 *
@@ -698,7 +698,7 @@ Worth keeping: From three values on, give them names with `let`.
 ```l2
 import stdlib.sl
 
-#sign [* | n:int] -> [* | s:int]
+[* | n:int] -> [* | s:int]
 word sign
     let n in
         n 0 < if -1
@@ -808,7 +808,7 @@ import gvars.sl
 const SLOTS 4
 global calls
 
-#bump [*] -> [*]
+[*] -> [*]
 word bump 1 calls+! end
 
 word main
@@ -848,7 +848,7 @@ then in the standard library:
 ```l2
 import stdlib.sl
 
-#area [*, w:int | h:int] -> [* | a:int]
+[*, w:int | h:int] -> [* | a:int]
 word area * end
 ```
 
@@ -1053,7 +1053,7 @@ import gvars.sl
 
 global total
 
-#average [*, a:int | b:int] -> [* | avg:int]
+[*, a:int | b:int] -> [* | avg:int]
 word average
     + 2 /
     dup 0 < if drop 0 0 end
@@ -1072,15 +1072,19 @@ l2 check warnings.sl
 ```
 
 ```text
-warning: stack effect: word 'average' leaves the stack +0 on one path and -1 on another where they meet (line 10)
 [stack-check] warning: in 'main': 'average' needs 2 values, but only 0 on the stack
+error[effect-wrong]: 'average' leaves the stack +0 on one path and -1 on another where they meet (line 10)
+  --> /home/you/warnings.sl:7:1
+    |
+  7 | [*, a:int | b:int] -> [* | avg:int]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 error[warning-kinds]: address and value look swapped: '!' takes [addr value], but gets an int and a ptr: write `total 7 !` or `7 total!`
   --> /home/you/warnings.sl:16:13
      |
   16 |     7 total !
      |             ^
 
-1 error(s) emitted
+2 error(s) emitted
 ```
 
 By default nothing is checked while the program *runs*. When it crashes, build it with
@@ -1150,11 +1154,11 @@ import str.sl
 import fmt.sl
 import bufio.sl
 
-#>fahrenheit [* | c:int] -> [* | f:int]
+[* | c:int] -> [* | f:int]
 word >fahrenheit 9 * 5 / 32 + end
 
-#row [* | line:str] -> [*]
 # A line of the table; a line that is no number is reported.
+[* | line:str] -> [*]
 word row
     let line:str in
         line trim parse_int

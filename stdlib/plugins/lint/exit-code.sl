@@ -6,8 +6,8 @@
 
 import ../../core.sl
 
-#check [* | matches] -> [*]
 # Each a list of operations, the number first.
+[* | matches:any] -> [*]
 word check
     let ms in
         ms list-length for i in
@@ -25,7 +25,7 @@ word check
 end
 compile-only
 
-#run [* | defs] -> [*]
+[* | defs:any] -> [*]
 word run
     let defs in
         defs list-length for i in
@@ -38,5 +38,6 @@ word run
 end
 compile-only
 
+[*] -> [*]
 word plugin-init "exit-code" "run" ct-lint-define end
 compile-only

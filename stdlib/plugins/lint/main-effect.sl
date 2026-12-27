@@ -4,7 +4,7 @@
 
 import ../../core.sl
 
-#run [* | defs] -> [*]
+[* | defs:any] -> [*]
 word run
     let defs in
         defs list-length for i in
@@ -16,7 +16,7 @@ word run
 end
 compile-only
 
-#check [* | h] -> [*]
+[* | h:any] -> [*]
 word check
     let h in
         h ct-def-effect nip let out in
@@ -32,5 +32,6 @@ word check
 end
 compile-only
 
+[*] -> [*]
 word plugin-init "main-effect" "run" ct-lint-define end
 compile-only

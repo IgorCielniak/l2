@@ -56,9 +56,9 @@ global g_sm_textn
 #  A program in the background, one at a time
 # ---------------------------------------------------------------------------
 
-#rj-spawn [*, cmd, ms | what] -> [* | ok]
 # The command started (and freed), what it writes read; rj-ended is called at
 # its end.  Without a terminal it is waited for.
+[*, cmd:ptr, ms:int | what:int] -> [* | ok:bool]
 word rj-spawn
     open_pipe
     let cmd ms what r w in
@@ -77,8 +77,8 @@ word rj-spawn
     end
 end
 
-#rj-read [*] -> [*]
 # What there is to read now.
+[*] -> [*]
 word rj-read
     4096 halloc
     let buf in
@@ -94,8 +94,8 @@ word rj-read
     end
 end
 
-#rj-read-all [* | fd] -> [*]
 # All it writes, waited for.
+[* | fd:Fd] -> [*]
 word rj-read-all
     4096 halloc
     let fd buf in
@@ -107,8 +107,8 @@ word rj-read-all
     end
 end
 
-#rj-close [*] -> [*]
 # The job over: its watchers, its pipe and its files gone.
+[*] -> [*]
 word rj-close
     g_rj_w @ if g_rj_w @ ev_cancel 0 g_rj_w! end
     g_rj_cw @ if g_rj_cw @ ev_cancel 0 g_rj_cw! end
@@ -118,15 +118,15 @@ word rj-close
     0 g_rj_pid! 0 g_rj_copy! RJ_NONE g_rj!
 end
 
-#rj-stop [*] -> [*]
 # What runs ended, its result not wanted.
+[*] -> [*]
 word rj-stop
     g_rj @ RJ_NONE == if ret end
     g_rj_pid @ SIGKILL kill_tree ignore g_rj_pid @ wait_code ignore
     rj-close
 end
 
-#rj-ended [* | code] -> [*]
+[* | code:int] -> [*]
 word rj-ended
     let code in
         g_headless @ not if rj-read end
@@ -139,12 +139,12 @@ end
 #  The findings
 # ---------------------------------------------------------------------------
 
-#rf-forget [*] -> [*]
+[*] -> [*]
 word rf-forget g_rf @ if g_rf @ rp_free 0 g_rf! end end
 
-#rf-copy-name [*, path | path_len] -> [*, copy | copy_len]
 # The lint's copy of the file: beside it, so what it imports is found (a new
 # string).
+[*, path:ptr | path_len:int] -> [*, copy:ptr | copy_len:int]
 word rf-copy-name
     let pa pn in
         32 strbuf_new ".lev-" strbuf_append getpid as int strbuf_append_int "-rep-" strbuf_append pa pn path_base_of strbuf_append
@@ -152,8 +152,8 @@ word rf-copy-name
     end
 end
 
-#rf-lint [*] -> [*]
 # The lint started on the buffer's text.
+[*] -> [*]
 word rf-lint
     rj-stop find-compiler
     cbuf g_rf_buf! cbuf buf-seq g_rf_seq!
@@ -174,8 +174,8 @@ word rf-lint
     RJ_CHECK_MS RJ_LINT rj-spawn not if "cannot run " g_compiler @ g_compiler_n @ str_cat say-err-str end
 end
 
-#rf-error [*, out | out_len] -> [* | found]
 # The compiler's first error as the message (0: it has none).
+[*, out:ptr | out_len:int] -> [* | found:int]
 word rf-error
     lines
     let l in
@@ -194,8 +194,8 @@ word rf-error
     end
 end
 
-#rf-linted [* | code] -> [*]
 # The lint is over: its findings kept, and what they were wanted for done.
+[* | code:int] -> [*]
 word rf-linted
     let code in
         rf-forget
@@ -217,9 +217,9 @@ word rf-linted
     end
 end
 
-#rf-list [*] -> [*]
 # The findings on the quickfix list, at their first place in the buffer (with
 # :repeated! those with none here too, at their first place).
+[*] -> [*]
 word rf-list
     g_rf_buf @ buf-abs
     let pa pn in
@@ -242,8 +242,8 @@ word rf-list
     end
 end
 
-#rf-here [*] -> [* | f]
 # The finding with a place on the cursor's line (the shortest), 0 for none.
+[*] -> [* | f:RpFind|0]
 word rf-here
     g_rf @ 0 == if 0 ret end
     analyse not if 0 ret end
@@ -268,13 +268,13 @@ word rf-here
     end
 end
 
-#rf-fresh? [*] -> [* | flag]
 # Whether the findings are of the text as it is.
+[*] -> [* | bool]
 word rf-fresh? g_rf @ 0 != g_rf_buf @ cbuf == and and-if g_rf_seq @ cbuf buf-seq == end end
 
-#rf-want [*, name, name_len | inline] -> [*]
 # The finding at the cursor is to become the word: now, or when the lint has
 # read the text as it is.
+[*, name:ptr, name_len:int | inline:any] -> [*]
 word rf-want
     g_rf_inline!
     str_copy g_rf_name @ if g_rf_name @ g_rf_namen @ str_free end g_rf_namen! g_rf_name!
@@ -283,9 +283,9 @@ word rf-want
     rf-fresh? if rf-make else rf-lint end
 end
 
-#rf-named? [* | f] -> [* | flag]
 # Whether the name wanted will do for the finding; the message says why not
 # (or the command line asks for one).
+[* | f:RpFind] -> [* | bool]
 word rf-named?
     g_rf_name @ g_rf_namen @
     let f:RpFind na nn in
@@ -302,8 +302,8 @@ word rf-named?
     end
 end
 
-#rf-make [*] -> [*]
 # The finding at the cursor becomes the word wanted.
+[*] -> [*]
 word rf-make
     rf-fresh? not if "repeated: the text has changed" say-err ret end
     rf-here
@@ -328,8 +328,8 @@ word rf-make
     sm-start
 end
 
-#rf-places [*] -> [*]
 # gR: all places of the finding at the cursor on the quickfix list.
+[*] -> [*]
 word rf-places
     rf-fresh? not if "repeated code: :repeated looks for it" say-err ret end
     rf-here
@@ -348,8 +348,8 @@ word rf-places
     end
 end
 
-#ex-repeated [*] -> [*]
 # :repeated[!] [NAME].
+[*] -> [*]
 word ex-repeated
     cbuf l2-file? not if "repeated: not an L2 file" say-err ret end
     ex-arg
@@ -364,15 +364,15 @@ end command "repeated"
 #  The words before and after
 # ---------------------------------------------------------------------------
 
-#sm-keep [*, old | old_len] -> [*]
 # lx-apply's: the text a word was made in (taken), and the buffer's now.
+[*, old:ptr | old_len:int] -> [*]
 word sm-keep
     sm-forget
     g_sm_oldn! g_sm_old!
     ctb tb_text g_sm_newn! g_sm_new! cbuf buf-abs g_sm_pathn! g_sm_path!
 end
 
-#sm-forget [*] -> [*]
+[*] -> [*]
 word sm-forget
     # (a comparison that runs is of an older change)
     g_rj @ RJ_CHECK == if rj-stop end
@@ -382,8 +382,8 @@ word sm-forget
     g_sm_text @ if g_sm_text @ g_sm_textn @ str_free 0 g_sm_text! end
 end
 
-#sm-start [*] -> [*]
 # The words of the last change compared with those before.
+[*] -> [*]
 word sm-start
     rj-stop find-compiler
     "lev-same" mkdtemp
@@ -401,8 +401,8 @@ word sm-start
     end
 end
 
-#sm-checked [* | code] -> [*]
 # The comparison is over: its first line is the message.
+[* | code:int] -> [*]
 word sm-checked
     let code in
         g_sm_text @ if g_sm_text @ g_sm_textn @ str_free end
@@ -416,8 +416,8 @@ word sm-checked
     end
 end
 
-#ex-same [*] -> [*]
 # :same: what the comparison said, in a box; after an :extract it is made now.
+[*] -> [*]
 word ex-same
     g_rj @ RJ_CHECK == if "same: still comparing ..." say ret end
     g_sm_old @ 0 == if "same: no word was made yet (:extract, :repeated)" say-err ret end
@@ -425,26 +425,26 @@ word ex-same
     "comparing the words with what they were ..." say sm-start
 end command "same"
 
-#rp-keys [*] -> [*]
+[*] -> [*]
 word rp-keys
     KM_NORMAL "gX" q( "" 0 rf-want ) key-map
     KM_NORMAL "gR" q( rf-places ) key-map
 end
 
-#rp-key-docs [*] -> [*]
+[*] -> [*]
 word rp-key-docs
     KM_NORMAL "gX" "the repeated code at the cursor made a word, in all its places in the file; its name is asked for (:repeated)" doc-key
     KM_NORMAL "gR" "all places of the repeated code at the cursor on the quickfix list" doc-key
 end
 
-#rp-cmd-docs [*] -> [*]
+[*] -> [*]
 word rp-cmd-docs
     "repeated" ":repeated[!] [NAME]" "the code that is in the file several times on the quickfix list (!: in the files it imports too); with NAME the one at the cursor made a word NAME, in all its places in the file (!: an inline one), and the words compared with what they were" doc-cmd
     "same" ":same" "whether the words that :repeated or :extract changed last do what they did: the same code, or no difference found by the fuzzer, or why that cannot be told" doc-cmd
 end
 
-#help-repeated [* | sb] -> [* | sb]
 # The topic's text.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-repeated
     "REPEATED CODE
 

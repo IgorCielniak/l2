@@ -6,21 +6,21 @@ import stdlib.sl
 
 extern long strlen(const char* s)
 
-#literal [* | n] -> [*]
 # n put in the program where the immediate word calling it stands.
+[* | n:int] -> [*]
 word literal
     ct-parser-current swap int>string token-with-lexeme
     list-new swap list-append ct-parser-inject
 end compile-only
 
-#numbers [* | n:int] -> [* | list]
 # The numbers from n down to 1.
+[* | n:int] -> [* | list:any]
 word numbers
     list-new swap
     for r@ list-append end
 end compile-only
 
-#sum [* | list] -> [* | n:int]
+[* | list:any] -> [* | n:int]
 word sum
     0 swap
     dup list-length for
@@ -29,8 +29,8 @@ word sum
     drop
 end compile-only
 
-#LARGE [*] -> [*]
 # The list's sum before the call and after it, the same.
+[*] -> [*]
 word LARGE
     600000 numbers
     dup sum

@@ -114,7 +114,7 @@ error[parser-nested-definition]: 'word' inside the definition of 'main': ...
 
 ## Many at once
 
-`compilation-run-all [*, list | jobs] -> [* | failed]` runs a `dyn_arr` of
+`compilation-run-all [*, list:ptr | jobs:int] -> [* | failed:int]` runs a `dyn_arr` of
 compilations, up to `jobs` at once, each compiler in a process of its own, and gives
 the number that failed. `build-jobs` reads the script's `-j N` (`-jN`, `--jobs N`);
 without it, it gives 0, which leaves the number to `compilation-run-all`: as many as
@@ -150,15 +150,15 @@ kills them at once. The compilers run with an empty stdin.
 
 | Word | Does |
 |---|---|
-| `build-run [* \| sl] -> [* \| code]` | runs a command given as a string list (no shell): its exit code |
-| `build-sh [*, addr \| len] -> [* \| code]` | runs a shell command line |
-| `build-mtime [*, addr \| len] -> [* \| ns]` | a file's modification time, `-1` when it is missing |
-| `build-newest [* \| sl] -> [* \| ns]` | the newest of a list of files |
-| `build-stale? [*, outputs \| inputs] -> [* \| flag]` | an output is missing or older than an input (a missing input counts as new) |
-| `build-older? [*, path, path_len \| inputs] -> [* \| flag]` | the same for one output |
-| `build-glob [*, addr \| len] -> [* \| sl]` | the paths matching a pattern, sorted: `*`, `?` and `[...]` within a part, `**` for any number of directories (`"src/**/*.sl"`); names starting with `.` only for a part that does |
-| `build-copy [*, from, from_len, to \| to_len] -> [* \| res]` | copies a file, making the target's directory; into a directory, under its own name |
-| `build-list-free [* \| sl] -> [*]` | frees a list of `build-glob`'s and its strings |
+| `build-run [* \| sl:ptr] -> [* \| code:int]` | runs a command given as a string list (no shell): its exit code |
+| `build-sh [*, addr:ptr \| len:int] -> [* \| code:int]` | runs a shell command line |
+| `build-mtime [*, addr:ptr \| len:int] -> [* \| ns:int]` | a file's modification time, `-1` when it is missing |
+| `build-newest [* \| sl:ptr] -> [* \| ns:int]` | the newest of a list of files |
+| `build-stale? [*, outputs:ptr \| inputs:ptr] -> [* \| bool]` | an output is missing or older than an input (a missing input counts as new) |
+| `build-older? [*, path:ptr, path_len:int \| inputs:ptr] -> [* \| bool]` | the same for one output |
+| `build-glob [*, addr:ptr \| len:int] -> [* \| sl:ptr]` | the paths matching a pattern, sorted: `*`, `?` and `[...]` within a part, `**` for any number of directories (`"src/**/*.sl"`); names starting with `.` only for a part that does |
+| `build-copy [*, from:ptr, from_len:int, to:ptr \| to_len:int] -> [* \| res:int]` | copies a file, making the target's directory; into a directory, under its own name |
+| `build-list-free [* \| sl:ptr] -> [*]` | frees a list of `build-glob`'s and its strings |
 
 `fs.sl` and `process.sl` (which `build.sl` imports) have the rest: `mkdir_p`,
 `rm_tree`, `walk`, `file_write_atomic`, commands with environment changes and time
@@ -181,7 +181,7 @@ end
 ```
 
 `target-add [*, t, name, name_len | fn]` adds a target made by the quotation `fn`,
-`[*] -> [* | code]` (0 for a target that only groups its dependencies);
+`[*] -> [* | code:any]` (0 for a target that only groups its dependencies);
 `target-compile [*, t, name, name_len | c]` adds one made by a compilation: its source
 files are the inputs, its output is the output, and the table frees it. `target-dep`,
 `target-input`, `target-inputs` (a list, freed), `target-output` and `target-force`

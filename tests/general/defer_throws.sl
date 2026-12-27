@@ -26,7 +26,7 @@ word in-arena
     end
 end
 
-#nested [* | x] -> [*]
+[* | any] -> [*]
 word nested
     let x in
         defer 0 puti end
@@ -39,7 +39,7 @@ word nested
     end
 end
 
-#leaves [* | x] -> [*]
+[* | int] -> [*]
 word leaves
     let x in
         3 for i in
@@ -51,7 +51,7 @@ word leaves
     end
 end
 
-#shown [* | fn] -> [*]
+[* | fn:ptr] -> [*]
 word shown
     try call catch " error " write_buf puti end cr
     arena_current 0 != if "an arena left open" puts end

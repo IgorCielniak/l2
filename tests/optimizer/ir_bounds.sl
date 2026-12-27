@@ -4,13 +4,13 @@ import stdlib.sl
 # (-O3 makes them one unsigned test).  The edges: the least and the
 # greatest cells, n itself, n of 0.
 
-#clip [* | y] -> [* | v]
+[* | y:int] -> [* | v:int]
 word clip dup 0 < if drop -1 elif dup 10 >= if drop -1 end end noinline
 
-#clip0 [* | y] -> [* | v]
+[* | y:int] -> [* | v:int]
 word clip0 dup 0 < if drop -1 elif dup 0 >= if drop -2 end end noinline
 
-#in_grid [*, x | y] -> [* | flag]
+[*, int | y:int] -> [* | bool]
 word in_grid
     dup 0 < if 2drop 0 ret end
     dup 24 >= if 2drop 0 ret end

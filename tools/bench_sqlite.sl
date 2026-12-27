@@ -46,11 +46,11 @@ struct Times
     field check i64
 end
 
-#fail-run [*, text:str] -> [*]
+[* | text:str] -> [*]
 word fail-run "bench_sqlite: " ewrite_buf eputs 1 exit end
 
-#must-run [*, line:str] -> [*, out | out_len]
 # Runs a command (its words split at spaces): what it printed.
+[* | line:str] -> [*, out:ptr | out_len:int]
 word must-run
     let line:str in
         line split_ws let words in
@@ -66,8 +66,8 @@ word must-run
     end
 end
 
-#run-case [*, who:str, name:str | best:Times] -> [*]
 # Runs a case once and keeps the least times.
+[*, who:str, name:str | best:Times] -> [*]
 word run-case
     let who:str name:str best:Times in
         DIR who name DIR "%s/%s %s %s" sprintf let line:str in
@@ -86,8 +86,8 @@ word run-case
     end
 end
 
-#same-files [*, name:str] -> [*]
 # What both wrote is the same.
+[* | name:str] -> [*]
 word same-files
     let name:str in
         DIR DIR "%s/sqlite verify %s sqlite_w.db" sprintf must-run
@@ -98,17 +98,17 @@ word same-files
     end
 end
 
-#ms [* | us:int] -> [* | x:float]
+[* | us:int] -> [* | float]
 word ms int>float 1000.0 f/ end
 
-#ratio [*, a:int | b:int] -> [* | x:float]
+[*, a:int | b:int] -> [* | float]
 word ratio let a b in a int>float b 1 max int>float f/ end end
 
-#new-times [*] -> [* | t:Times]
+[*] -> [* | t:Times]
 word new-times Times.size halloc as Times let t:Times in 1 62 shl t.cpu! 1 62 shl t.wall! 0 t.check! t end end
 
-#bench-case [*, name:str, runs:int | results:ptr] -> [* | logratio:float]
 # Times a case, prints its line and adds it to the results.
+[*, name:str, runs:int | results:ptr] -> [* | logratio:float]
 word bench-case
     let name:str runs results in
         new-times new-times let c:Times l2:Times in
@@ -132,8 +132,8 @@ word bench-case
     end
 end
 
-#children-us [*] -> [* | us:int]
 # The processor time of the programs that ran so far.
+[*] -> [* | us:int]
 word children-us
     144 halloc let r in
         -1 r syscall.getrusage drop
@@ -142,8 +142,8 @@ word children-us
     end
 end
 
-#compile-us [*, source:str] -> [* | us:int]
 # The least processor time of ten compilations without a cache.
+[* | source:str] -> [* | us:int]
 word compile-us
     let source:str in
         1 62 shl let best in
@@ -158,8 +158,8 @@ word compile-us
     end
 end
 
-#print-import [*] -> [*]
 # What the library costs a program that uses it.
+[*] -> [*]
 word print-import
     DIR "/none.sl" str_cat DIR "/uses.sl" str_cat let none:str uses:str in
         none "import stdlib.sl\nword main 0 end\n" file_write ignore
@@ -174,7 +174,7 @@ word print-import
     end
 end
 
-#build-both [*] -> [*]
+[*] -> [*]
 word build-both
     DIR mkdir_p drop
     DIR "cc -O2 -o %s/sqlite tools/bench/c/sqlite_speed.c -l:libsqlite3.so.0" sprintf must-run str_free

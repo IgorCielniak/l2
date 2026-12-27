@@ -24,9 +24,9 @@ import stdlib.sl
 import hma.sl
 import set.sl
 
-#intern_new [*] -> [* | own tbl:ptr]
 # An empty table (room for 16 ids, growing as needed); free it with
 # intern_free.
+[*] -> [* | own tbl:ptr]
 word intern_new
     32 halloc
     dup 16 sset_new !
@@ -36,20 +36,20 @@ word intern_new
 end
 must-use
 
-#intern_free [* | tbl:ptr] -> [*]
 # Frees the table and its copies.
+[* | tbl:ptr] -> [*]
 word intern_free
     dup @ sset_free
     dup 8 + @ hfree
     hfree
 end
 
-#intern_len [* | tbl:ptr] -> [* | n:int]
 # The number of distinct strings interned.
+[* | tbl:ptr] -> [* | n:int]
 word intern_len 16 + @ end
 
-#__intern_add [*, addr:ptr, len:int | tbl:ptr] -> [*]
 # Gives the copy at addr the next id.
+[*, addr:ptr, len:int | tbl:ptr] -> [*]
 word __intern_add
     let a n t in
         t 16 + @ t 24 + @ == if
@@ -63,8 +63,8 @@ word __intern_add
     end
 end
 
-#intern [*, tbl:ptr, addr:ptr | len:int] -> [*, tbl:ptr | id:int]
 # The id of the string, adding it when it is new.
+[*, tbl:ptr, addr:ptr | len:int] -> [*, tbl:ptr | id:int]
 word intern
     let t p n in
         t @ p n sset_insert
@@ -79,8 +79,8 @@ word intern
     end
 end
 
-#intern_id [*, tbl:ptr, addr:ptr | len:int] -> [* | id:int]
 # The id of the string, or -1 when it was never interned.
+[*, tbl:ptr, addr:ptr | len:int] -> [* | id:int]
 word intern_id
     let t p n in
         t @ p n sset_slot
@@ -89,19 +89,19 @@ word intern_id
 end
 
 ifndef L2_NO_OLD_NAMES
-#intern_find [*, tbl:ptr, addr:ptr | len:int] -> [*, tbl:ptr | id:int]
 # intern_id, by its older name and with the table left under its result.
+[*, tbl:ptr, addr:ptr | len:int] -> [*, tbl:ptr | id:int]
 word intern_find 2 pick -rot intern_id end
 endif
 
-#intern_str [*, tbl:ptr | id:int] -> [*, addr:ptr | len:int]
 # The table's copy of the string with that id.
+[*, tbl:ptr | id:int] -> [*, addr:ptr | len:int]
 word intern_str
     16 * swap 8 + @ + dup @ swap 8 + @
 end
 
-#intern_canon [*, tbl:ptr, addr:ptr | len:int] -> [*, tbl:ptr, addr:ptr | len:int]
 # Interns the string and leaves the table's copy of it.
+[*, tbl:ptr, addr:ptr | len:int] -> [*, tbl:ptr, addr:ptr | len:int]
 word intern_canon
     intern over swap intern_str
 end

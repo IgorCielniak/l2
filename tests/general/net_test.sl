@@ -7,8 +7,8 @@ import net.sl
 # sockets on 127.0.0.1 and on ::1, sock_wait timeouts, and a TCP round
 # trip over ::1.  The ports are the kernel's picks (port 0).
 
-#show_v4 [*, addr | len] -> [*]
 # Parses a dotted quad and prints it back (or "invalid").
+[*, addr:ptr | len:int] -> [*]
 word show_v4
     2dup write_buf " -> " write_buf
     ipv4_parse if
@@ -22,8 +22,8 @@ word show_v4
     end
 end
 
-#show_v6 [*, addr | len] -> [*]
 # Parses an IPv6 address and prints it back in its RFC 5952 form.
+[*, addr:ptr | len:int] -> [*]
 word show_v6
     2dup write_buf " -> " write_buf
     64 alloc
@@ -38,8 +38,8 @@ word show_v6
     end
 end
 
-#show_sa [*, addr, len | port] -> [*]
 # A socket address from text: its family, length and text.
+[*, addr:ptr, len:int | port:int] -> [*]
 word show_sa
     SOCKADDR_SIZE alloc SOCKADDR_TEXT_SIZE alloc
     let ta tl port sa buf in
@@ -55,9 +55,9 @@ word show_sa
     end
 end
 
-#udp_pair [*, text_addr | text_len] -> [*]
 # Two UDP sockets on the address: a datagram each way, the sender's
 # address as recvfrom reports it, and readiness before and after.
+[*, text_addr:ptr | text_len:int] -> [*]
 word udp_pair
     SOCKADDR_SIZE alloc SOCKADDR_SIZE alloc SOCKADDR_SIZE alloc 64 alloc
     let ta tl sa sb from buf in
@@ -91,9 +91,9 @@ word udp_pair
     end
 end
 
-#tcp6_round_trip [*] -> [*]
 # Listens on ::1 (a port the kernel picks), connects, and sends bytes both
 # ways.
+[*] -> [*]
 word tcp6_round_trip
     16 alloc 64 alloc SOCKADDR_SIZE alloc SOCKADDR_TEXT_SIZE alloc
     let ip6 buf peer text in

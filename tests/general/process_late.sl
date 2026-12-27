@@ -9,8 +9,8 @@ import threads.sl
 word spin begin again end
 word nap drop 60000 sleep_ms 0 end
 
-#child [* | q] -> [* | pid]
 # A process that ends with its parent at the latest.
+[* | q:Quot] -> [* | pid:any]
 word child
     getpid let q parent in
         fork let pid in
@@ -23,11 +23,11 @@ word child
     end
 end
 
-#end-child [* | pid] -> [*]
+[* | pid:Pid] -> [*]
 word end-child let pid in pid SIGKILL kill ignore pid wait_code ignore end end
 
-#look [*, name:ptr, len:int | pid] -> [*]
 # Prints why the process has had its time.
+[*, name:ptr, len:int | pid:Pid] -> [*]
 word look
     monotonic_ns let name:str pid start in
         begin

@@ -4,8 +4,8 @@ import stdlib.sl
 import arr.sl
 import short_circuit.sl
 
-#twice [*] -> [*]
 # `twice ... end`: the body two times.
+[*] -> [*]
 word twice
     ct-parser-collect-block drop let body in
         body ct-parser-inject body ct-parser-inject

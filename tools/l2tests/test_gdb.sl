@@ -10,9 +10,9 @@
 
 import ./support.sl
 
-#ok [*, what | what_len] -> [*]
 # Fails the test (with WHAT and the run's output) unless the last run
 # exited with 0.
+[*, what:ptr | what_len:int] -> [*]
 word ok
     code 0 == if 2drop ret end
     " failed (exit " str_cat code int>s str_cat "):\n" str_cat out+err str_cat fail-test
@@ -26,16 +26,16 @@ word main
 end
 "
 
-#require-gdb [*] -> [*]
 # Skips the test when gdb is not installed.
+[*] -> [*]
 word require-gdb "gdb" have? not if "gdb is not installed" skip-test end end
 
-#ex [*, cmd, addr | len] -> [* | cmd]
 # Adds "-ex TEXT" to the command.
+[*, cmd:ptr, addr:ptr | len:int] -> [* | cmd:ptr]
 word ex rot "-ex" cmd_arg -rot cmd_arg end
 
-#frame-lines [*, addr | len] -> [* | sl]
 # The lines of the text that start with "#" (gdb's frames).
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word frame-lines
     lines
     let sl in

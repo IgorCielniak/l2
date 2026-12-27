@@ -7,7 +7,7 @@
 #   10 swap curry                   # [* | q']: pushes 10, then runs q
 #   qcall                           # 11
 #
-#   word adder                      # [* | n] -> [* | q]
+#   word adder                      # [* | n:int] -> [* | q:any]
 #       let n in q( n | n + ) end
 #   end
 #   3 adder 4 over qcall puti cr qfree    # 7
@@ -30,11 +30,11 @@
 #                      )`), or a box (box_new).  A for loop's index and
 #                      a global are captured by their value too (g in BODY
 #                      is what the global g held), and a str's copy is a str.
-#   curry   [*, x | q] -> [* | q']    q' pushes x, then runs q
-#   compose [*, q1 | q2] -> [* | q']  q' runs q1, then q2
-#   quot    [* | word_ptr] -> [* | q] a quotation of a word (&name)
-#   qcall   [*, ... | q] -> [*, ...]  runs q; its effect is q's
-#   qfree   [* | q] -> [*]            frees a quotation curry, compose or
+#   curry   [*, any | q:Quot] -> [* | q:Quot]    q' pushes x, then runs q
+#   compose [*, q1:Quot | q2:Quot] -> [* | q:Quot]  q' runs q1, then q2
+#   quot    [* | word_ptr:ptr(... -> ...)] -> [* | q:Quot] a quotation of a word (&name)
+#   qcall   [*, ... | q:any] -> [*, ...]  runs q; its effect is q's
+#   qfree   [* | q:Quot] -> [*]            frees a quotation curry, compose or
 #                                     quot made (a static one: nothing);
 #                                     not the quotations inside it
 #
@@ -59,9 +59,9 @@ struct Quot
     field heap int          # 1: qfree frees it (0: a q( ... )'s block)
 end                         # (then the cells)
 
-#qcall [*, ... | q:Quot] -> [*, ...]
 # Pushes q's cells, the first deepest, and runs its code (the code's ret
 # returns to qcall's caller).
+[*, ... | q:Quot] -> [*, ...]
 :asm qcall {
     mov rax, [r12]
     add r12, 8
@@ -81,12 +81,12 @@ end                         # (then the cells)
 }
 ;
 
-#_quot_static [*, code:WordAddr | block:ptr] -> [* | q:Quot]
 # The static block of a q( ... ): its code set (its count and kind are 0).
+[*, code:ptr(... -> ...) | block:ptr] -> [* | q:Quot]
 word _quot_static tuck swap ! end
 
-#__quot_new [*, code:WordAddr | n:int] -> [* | q:Quot]
 # A heap quotation of the code and n cells (not set).
+[*, code:ptr(... -> ...) | n:int] -> [* | q:Quot]
 word __quot_new
     dup 8 * 24 + halloc
     tuck 8 + swap !
@@ -94,12 +94,12 @@ word __quot_new
     dup 16 + 1 !
 end
 
-#quot [* | word_ptr:WordAddr] -> [* | own q:Quot]
 # A quotation running the word.
+[* | word_ptr:ptr(... -> ...)] -> [* | own q:Quot]
 word quot 0 __quot_new end
 
-#curry [*, x | q:Quot] -> [* | own q':Quot]
 # A quotation pushing x, then running q (q's code, with x before q's cells).
+[*, x:any | q:Quot] -> [* | own q:Quot]
 word curry
     dup @ over 8 + @ 1 + __quot_new
     let x q r in
@@ -111,20 +111,20 @@ word curry
     end
 end
 
-#_quot_room [*, q:Quot | n:int] -> [* | q':Quot]
 # A quotation of q's code with n cells, to be set by _quot_put.
+[*, q:Quot | n:int] -> [* | q:Quot]
 word _quot_room swap @ swap __quot_new end
 
-#_quot_put [*, x, q:Quot | i:int] -> [* | q:Quot]
 # Sets cell i.
+[*, any, q:Quot | i:int] -> [* | q:Quot]
 inline word _quot_put 8 * 24 + over + rot ! end
 
-#__compose_run [*, ..., q1:Quot | q2:Quot] -> [*, ...]
 # A composed quotation's code: q1, then q2.
+[*, ..., q1:Quot | q2:Quot] -> [*, ...]
 word __compose_run >r qcall r> qcall end
 
-#compose [*, q1:Quot | q2:Quot] -> [* | own q':Quot]
 # A quotation running q1, then q2.
+[*, q1:Quot | q2:Quot] -> [* | own q:Quot]
 word compose
     &__compose_run 2 __quot_new
     let a b r in
@@ -134,32 +134,32 @@ word compose
     end
 end
 
-#qfree [* | q:Quot] -> [*]
 # Frees a quotation made by curry, compose or quot (a static one is kept).
+[* | q:Quot] -> [*]
 word qfree
     dup 16 + @ 1 == if hfree else drop end
 end
 
-#qlen [* | q:Quot] -> [* | n:int]
 # How many cells the quotation holds.
+[* | q:Quot] -> [* | n:int]
 word qlen 8 + @ end
 
-#box_new [* | x] -> [* | own box:ptr]
 # A cell on the heap holding x: quotations given the box share it.
+[* | x:any] -> [* | own box:ptr]
 word box_new 8 halloc tuck swap ! end
 must-use
 
-#box@ [* | box:ptr] -> [* | x]
+[* | box:ptr] -> [* | any]
 word box@ @ end
 
-#box! [*, box:ptr | x] -> [*]
+[*, box:ptr | any] -> [*]
 word box! ! end
 
-#box_free [* | box:ptr] -> [*]
+[* | box:ptr] -> [*]
 word box_free hfree end
 
-#__q-body [*] -> [* | tokens]
 # Compile time: the tokens up to the `)` matching the `(` just read.
+[*] -> [* | tokens:any]
 word __q-body
     "(" ")" ct-parser-collect-balanced
     dup 0 == if drop drop "unterminated quotation: missing ')'" ct-parser-error end
@@ -167,11 +167,11 @@ word __q-body
 end
 compile-only
 
-#__q-define [*, body | template] -> [*]
 # Compile time: the code of a quotation of the body, `&NAME NAME_qb
 # _quot_static` in the place of its q: a word made of its tokens and the
 # quotation's static block, both defined at the end of the input
 # (`sized_global NAME_qb 24`, `word NAME BODY end`).
+[*, body:any | template:any] -> [*]
 word __q-define
     "__quot" gensym                                 # body tmpl name
     dup "_qb" string-append                         # body tmpl name blk
@@ -200,15 +200,15 @@ word __q-define
 end
 compile-only
 
-#__q-tok [*, out, template | lexeme] -> [* | out]
 # Compile time: a token of the lexeme appended to out.
+[*, out:a, template:any | lexeme:any] -> [* | out:a]
 word __q-tok token-with-lexeme list-append end
 compile-only
 
-#__q-split [* | body] -> [*, names | body']
 # Compile time: the names before a quotation's first `|` outside the
 # parentheses and brackets (a match clause's `[1 | 2]`) inside it, and the
 # tokens after it (no `|`: no names).
+[* | body:any] -> [*, names:any | body:any]
 word __q-split
     0 0 -1
     let body i depth at in
@@ -229,9 +229,9 @@ word __q-split
 end
 compile-only
 
-#__q-str-names [*, name | tmpl] -> [* | names]
 # Compile time: the let locals of a quotation that hold the two cells of a
 # str it captures.
+[*, name:any | tmpl:any] -> [* | names:any]
 word __q-str-names
     swap token-lexeme "__q_" swap string-append gensym
     let tmpl g in
@@ -242,9 +242,9 @@ word __q-str-names
 end
 compile-only
 
-#__q-known [* | name] -> [*]
 # Compile time: a warning at a captured name that is no local, nor anything
 # defined so far.
+[* | name:any] -> [*]
 word __q-known
     let name in
         name token-lexeme ct-definition-exists? if ret end
@@ -256,16 +256,16 @@ word __q-known
 end
 compile-only
 
-#__q-names? [*, text | name] -> [* | flag:flag]
 # Compile time: the text is the name, or the name with a kind (NAME:KIND).
+[*, text:any | name:any] -> [* | bool]
 word __q-names?
     let t name in t name string-equal? t name ":" string-append string-starts-with? or end
 end
 compile-only
 
-#__q-rebinds? [*, body | name] -> [* | flag:flag]
 # Compile time: a block in the body gives the name anew: it is in a list of
 # names before an `in` (`let a b:int in`), or a match clause may have it.
+[*, body:any | name:any] -> [* | bool]
 word __q-rebinds?
     let body name in
         0 body list-length for i in                     # in the names from here to an in
@@ -282,10 +282,10 @@ word __q-rebinds?
 end
 compile-only
 
-#__q-may-loop? [* | body] -> [* | flag:flag]
 # Compile time: whether something in the body may run more than once: a
 # loop, a block this does not know (there are more ends then), or what is given
 # to a macro or another quotation.
+[* | body:any] -> [* | bool]
 word __q-may-loop?
     let body in
         0 body list-length for i in
@@ -300,24 +300,24 @@ word __q-may-loop?
 end
 compile-only
 
-#__q-store? [*, body, i | name] -> [* | flag:flag]
 # Compile time: token i stores in the copy: `NAME!`.
+[*, body:any, i:int | name:any] -> [* | bool]
 word __q-store?
     let body i name in body i list-get token-lexeme name "!" string-append string-equal? end
 end
 compile-only
 
-#__q-uses? [*, text | name] -> [* | flag:flag]
 # Compile time: the text is the local, or a field of it.
+[*, text:any | name:any] -> [* | bool]
 word __q-uses?
     let t name in t name string-equal? t name "." string-append string-starts-with? or end
 end
 compile-only
 
-#__q-lost-store [*, body | name] -> [* | i]
 # Compile time: the last store in a captured name's copy that nothing in the
 # body can read, on any way to its end (-1: there is none).  In doubt it is
 # read: anywhere when something in the body may loop, or its address is taken.
+[*, body:any | name:any] -> [* | i:int]
 word __q-lost-store
     -1 let body name at in
         0 body list-length for i in
@@ -342,9 +342,9 @@ word __q-lost-store
 end
 compile-only
 
-#__q-check-stores [*, body, name | kind] -> [*]
 # Compile time: a warning at a store in a copy that is lost: every call of a
 # quotation starts with the values it took.
+[*, body:any, name:any | kind:any] -> [*]
 word __q-check-stores
     let body name kind in
         body name token-lexeme __q-lost-store let at in
@@ -365,9 +365,9 @@ word __q-check-stores
 end
 compile-only
 
-#__q-read [*] -> [*]
 # Compile time: `q( BODY )` and `q( NAMES | BODY )` (see the top of the file),
 # after its q.
+[*] -> [*]
 word __q-read
     ct-parser-current                               # tmpl
     ct-parser-eof? if drop "q expects '(' after it" ct-parser-error end
@@ -438,16 +438,16 @@ word __q-read
 end
 compile-only
 
-#q [*] -> [*]
 # Compile time: `q( BODY )`, a quotation (see the top of the file).  Written
 # `q(`, the q right before its parenthesis, it is the quotation whatever
 # else q names (a program's own word q, say): l2s reads it as `_q-open (`.
+[*] -> [*]
 word q __q-read end
 immediate
 compile-only
 
-#_q-open [*] -> [*]
 # Compile time: q, under a name of its own (what `q(` reads as).
+[*] -> [*]
 word _q-open __q-read end
 immediate
 compile-only

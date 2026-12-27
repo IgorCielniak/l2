@@ -13,16 +13,17 @@ global sc-page      # the page before the one that cannot be read
 global sc-text      # the text built, at its start
 global sc-len
 
+[* | int] -> [* | int]
 word sc-rnd sc-rng @ swap rng_below end
 
-#sc-put [*, addr:ptr | n:int] -> [*]
+[*, addr:ptr | n:int] -> [*]
 word sc-put
     let a n in
         sc-len @ n + 4096 <= if sc-page @ sc-len @ + a n memcpy 2drop n sc-len+! end
     end
 end
 
-#sc-piece [*] -> [*]
+[*] -> [*]
 word sc-piece
     34 sc-rnd match
         [0] => "\n" [1] => "\n    " [2] => "\t" [3] => " # only private __a word bb\n" [4] => "\"a string __a bb\"" [5] => "\"open"
@@ -35,8 +36,8 @@ word sc-piece
     sc-put
 end
 
-#sc-plain-end [*, stops:ptr, p:ptr, e:ptr | line?:flag] -> [* | p':ptr]
 # What alias-dull-end does, a token at a time.
+[*, stops:ptr, p:ptr, e:ptr | line?:bool] -> [* | p:ptr]
 word sc-plain-end
     let stops p e line in
         begin
@@ -55,8 +56,8 @@ word sc-plain-end
     end
 end
 
-#sc-check [*, stops:ptr, p:ptr, e:ptr | line?:flag] -> [*]
 # Both come to the same token.
+[*, stops:ptr, p:ptr, e:ptr | line?:bool] -> [*]
 word sc-check
     let stops p e line in
         stops char-classes p e line alias-dull-end e alias-next

@@ -10,13 +10,13 @@
 
 import ./eval_support.sl
 
-#calc [*] -> [*, addr | len]
 # The toy frontend (tools/test_ct_frontend.py's CALC): plus is +, say is
 # puti cr; the bad-* entries misbehave on purpose.
+[*] -> [*, addr:ptr | len:int]
 word calc
     "import stdlib.sl
 
-# calc-strip-header [* | tokens] -> [* | tokens]
+[* | tokens:a] -> [* | tokens:a]
 word calc-strip-header
   dup list-length 0 == if exit end
   dup 0 list-get token-lexeme \"frontend\" string-equal? 0 == if exit end
@@ -27,7 +27,7 @@ word calc-strip-header
 end
 compile-only
 
-# calc-emit [*, out | token] -> [* | out]
+[*, out:a | token:any] -> [* | out:a]
 word calc-emit
   dup token-lexeme \"plus\" string-equal? if \"+\" token-with-lexeme list-append exit end
   dup token-lexeme \"say\" string-equal? if
@@ -38,7 +38,7 @@ word calc-emit
 end
 compile-only
 
-# frontend-parse [*, text | path] -> [* | tokens]
+[*, text:any | path:any] -> [* | tokens:any]
 word frontend-parse
   ct-tokenizer-run calc-strip-header
   list-new swap
@@ -63,23 +63,23 @@ runtime-only
 "
 end
 
-#put [*, name, name_len, text | text_len] -> [*]
 # Writes the file NAME in the scratch directory.
+[*, name:ptr, name_len:int, text:ptr | text_len:int] -> [*]
 word put write-scratch 2drop end
 
-#with-calc [*] -> [*]
 # Writes calc.sl in the scratch directory.
+[*] -> [*]
 word with-calc "calc.sl" calc put end
 
-#run-eval [*, name | name_len] -> [*]
 # Runs the file NAME of the scratch directory in the eval host, from the
 # scratch directory.
+[*, name:ptr | name_len:int] -> [*]
 word run-eval
     scratch-path eval-host cmd_new -rot cmd_arg scratch cmd_cwd eval-env 120000 cmd_timeout run
 end
 
-#assert-output [*, name, name_len, expected | expected_len] -> [*]
 # NAME runs through eval, exits with 0 and prints EXPECTED.
+[*, name:ptr, name_len:int, expected:ptr | expected_len:int] -> [*]
 word assert-output
     2swap run-eval
     code 0 assert=
@@ -87,9 +87,9 @@ word assert-output
     out 2swap assert-str=
 end
 
-#assert-error [*, name, name_len, code | code_len] -> [*]
 # NAME fails through eval with the diagnostic code (in brackets on
 # stderr).
+[*, name:ptr, name_len:int, code:ptr | code_len:int] -> [*]
 word assert-error
     2swap run-eval
     code 0 assert!=
@@ -189,10 +189,10 @@ end
 #  The same frontend read by the compiler program
 # ---------------------------------------------------------------------------
 
-#build-run [*, name | name_len] -> [*, build_out | build_out_len]
 # Builds NAME (of the scratch directory, from there) into prog with the
 # compiler under test, then runs prog: out gives what it printed; the
 # build's stdout and stderr are left.
+[*, name:ptr | name_len:int] -> [*, build_out:ptr | build_out_len:int]
 word build-run
     let n nn in
         scratch l2s-in n nn cmd_arg "-o" cmd_arg "prog" cmd_arg "--no-cache" cmd_arg

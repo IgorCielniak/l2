@@ -15,12 +15,12 @@ import control.sl
 import lambda.sl
 import meta.sl
 
-#else-taken [*] -> [*]
 # Marks an else branch run.
+[*] -> [*]
 word else-taken "(else) " write_buf end
 
-#unless [*] -> [*]
 # Compile time: like `if`, for a zero flag.
+[*] -> [*]
 word unless
     "word" "not" ct-op-emit
     ct-if-open
@@ -29,8 +29,8 @@ immediate
 compile-only
 block-opener unless
 
-#if-ending [*] -> [*]
 # Compile time: `if` whose frame ends at a label of its own.
+[*] -> [*]
 word if-ending
     "if_end" ct-label-new ct-if-open-with-end
 end
@@ -58,9 +58,9 @@ immediate
 compile-only
 control-override else
 
-#square: [*] -> [*]
 # Compile time: `square: NAME` defines NAME as `dup *`, at the end of the
 # input.
+[*] -> [*]
 word square:
     ct-parser-consume
     dup token-lexeme swap
@@ -72,14 +72,14 @@ compile-only
 
 square: sq
 
-#classify [* | n] -> [*]
 # Prints "zero" or "nonzero" (unless and else).
+[* | n:int] -> [*]
 word classify
     unless "zero" puts else "nonzero" puts end
 end
 
-#sign [* | n] -> [*]
 # Prints -, 0 or + (if-ending, if-base, else).
+[* | n:int] -> [*]
 word sign
     dup 0 < if-ending drop "-" puts else
         0 == if-base "0" puts else "+" puts end
@@ -105,8 +105,8 @@ word sources
     ct-executing? CT == puti cr
 end
 
-#ct-probe [*] -> [*]
 # ct-executing? is 1 in a compile-time word.
+[*] -> [*]
 word ct-probe ct-executing? 1 == static-assert end compile-only
 compile-time ct-probe
 

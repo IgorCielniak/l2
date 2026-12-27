@@ -14,34 +14,34 @@ import async_uring.sl
 global got              # bytes the reader took
 global sent             # bytes given to y (a writer may be given up first)
 
-#pair [*] -> [*, a:Fd | b:Fd]
 # Two connected non-blocking sockets.
+[*] -> [*, a:Fd | b:Fd]
 word pair 1 socketpair dup set_nonblocking drop over set_nonblocking drop end
 
-#send [*, fd:Fd | n:int] -> [*]
 # n bytes at once, by no task's operation.
+[*, fd:Fd | n:int] -> [*]
 word send
     let fd n in fd "0123456789abcdef" drop n syscall.write sent+! end
 end
 
-#read_some [*, x:Fd | b:ptr] -> [*]
+[*, Fd | b:ptr] -> [*]
 word read_some 32 async_read dup 0 > if got+! else drop end end
 
-#left [*, x:Fd | b:ptr] -> [* | n:int]
 # How many bytes are still in the socket.
+[*, Fd | b:ptr] -> [* | n:int]
 word left 32 syscall.read 0 max end
 
-#busy_ms [* | ms:int] -> [*]
 # Holds the thread up.
+[* | ms:int] -> [*]
 word busy_ms
     1000000 * monotonic_ns + let end_at in
         begin monotonic_ns end_at >= if break end again
     end
 end
 
-#given_up [*, body:Quot, name:ptr | name_len:int] -> [*]
-# Runs `body` [*, x:Fd, y:Fd | b:ptr] -> [*], which sends bytes to y and gives up
+# Runs `body` [*, Fd, y:Fd | b:ptr] -> [*], which sends bytes to y and gives up
 # reading x, 50 times.
+[*, body:Quot, name:ptr | name_len:int] -> [*]
 word given_up
     64 halloc 0
     let body name:str b wrong in

@@ -9,10 +9,10 @@ struct Body
     field cs v4i 3
 end
 # (any kind of two cells with words that read and write it)
-kind Pair (int int)
-#Pair@ [* | p:ptr] -> [* | v:Pair]
+type Pair (int int)
+[* | p:ptr] -> [* | v:Pair]
 word Pair@ dup @ swap 8 + @ as Pair end
-#Pair! [*, p:ptr | v:Pair] -> [*]
+[*, p:ptr | v:Pair] -> [*]
 word Pair! let p v:Pair in p v nip ! p 8 + v drop ! end end
 
 struct Outer
@@ -20,7 +20,7 @@ struct Outer
     field b Body
     field two Pair
 end
-#step [* | b:Body] -> [*]
+[* | b:Body] -> [*]
 word step let b:Body in b.pos@ 2.0 v2f_splat v2f* b.pos! b b.pos@ Body.pos! end end
 word main
     Body.size puti cr Body.cs.offset puti cr Body.cs.count puti cr

@@ -15,8 +15,8 @@ format P field x u8 field c u8:C end
 const K 7
 "
 
-#compile-src [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Compiles HEAD (7 lines) and the source with the arguments (split at spaces).
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word compile-src
     let n nn s sn a an in
         n nn ".sl" str_cat HEAD s sn str_cat write-scratch
@@ -105,7 +105,7 @@ word main
     r 3 R.f! r 1 R.r.hi! r C.a R.n! r C.b R.r.hi! 1.5 r.f! C.a r.r.hi! r R.free
     P.new R.free
   end 0 end\n" "-o k" compile-src
-    code 0 assert=
+    code 1 assert=
     err "'R.f!' takes f:float, but gets an int" assert-contains
     err "'R.r.hi!' takes hi:C, but gets an int" assert-contains
     err "'R.free' takes v:R, but gets a P" assert-contains
@@ -119,8 +119,8 @@ word put let s n in n for i in EACH let q in q i T.b! q i T.c! q 2.0 T.d! q i T.
 word main 1000 halloc let p in p 9 put p 9 sum puti p hfree end 0 end
 "
 
-#unnumbered [*, name | name_len] -> [*, text | text_len]
 # The assembly without the numbers of its labels.
+[*, name:ptr | name_len:int] -> [*, text:ptr | text_len:int]
 word unnumbered read-scratch let s:str in "_(ir|inl)?[0-9]+" 0 regex_compile s "" regex_replace end end
 
 test-each "a fixed format's field costs what a struct's does"
@@ -137,8 +137,8 @@ end
 test "ELF files as libs/elf.sl reads them"
     "e" "import fs.sl
 import \"" "libs/elf.sl" root-path str_cat "\"\nimport \"" str_cat "libs/formats.sl" root-path str_cat "\"
-#same [*, elf:ptr, a:ptr | f:ElfFile] -> [*]
 # How many sections and symbols are the same in both.
+[*, elf:ptr, a:ptr | f:ElfFile] -> [*]
 word same
   0 let e a f n in
     f ElfFile.sections@ let s ns in
@@ -177,7 +177,8 @@ word main
       f ElfFile.free
     end
     a len str_free
-  end 0 end\n" str_cat "-o e" compile-src
+  end 0 end
+" str_cat "-o e" compile-src
     code 0 assert=
     "e" scratch-path cmd_new "e" scratch-path cmd_arg run
     code 0 assert=

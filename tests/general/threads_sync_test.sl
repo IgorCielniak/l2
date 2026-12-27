@@ -10,7 +10,7 @@ global onceflag
 global oncecount
 global rw
 word bump oncecount 1 atomic_add drop end
-#producer [* | arg] -> [* | value]
+[* | arg:int] -> [* | value:int]
 word producer
     let base in
         100 for ch @ base 100 + r@ - chan_put drop end

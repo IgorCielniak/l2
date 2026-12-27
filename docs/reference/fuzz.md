@@ -12,7 +12,7 @@
 - [Making values yourself (`values.sl`)](#making-values-yourself-valuessl)
 
 `l2 fuzz FILE.sl WORD` runs a word with many inputs and shows one that makes it fail,
-made as small as possible. The word needs nothing but its effect comment.
+made as small as possible. The word needs nothing but its effect.
 
 ## An example
 
@@ -21,8 +21,8 @@ made as small as possible. The word needs nothing but its effect comment.
 import stdlib.sl
 import str.sl
 
-#port_name [* | s:str] -> [* | c:int]
 # The first letter after the colon.
+[* | s:str] -> [* | c:int]
 word port_name
     let a n in
         a n ":" index_of let i in
@@ -51,11 +51,11 @@ was found, 1 when something was, 2 when the word could not be tried.
 
 ## What the word is given
 
-The kinds in the effect comment say it:
+The kinds in the effect say it:
 
 | In the comment | The values |
 |---|---|
-| `n:int`, `b:byte`, `f:flag`, a kind over `int` | 0, 1, -1, the limits, numbers of every size, numbers the program compares with |
+| `n:int`, `b:int`, `f:bool`, a kind over `int` | 0, 1, -1, the limits, numbers of every size, numbers the program compares with |
 | `x:float` | the same, and NaN, the infinities, -0 and subnormals |
 | `s:str` | empty, long, UTF-8, broken UTF-8, NULs, digits, the texts in the program, and texts made from those that reached new code |
 | `addr:ptr, len:int` side by side | one text |
@@ -85,7 +85,7 @@ and frees it, and fuzz that.
 ```sl
 import json.sl
 
-#json_round [* | s:str] -> [*]
+[* | s:str] -> [*]
 word json_round
     json_parse dup if dup json_to_str str_free json_free else drop end
 end

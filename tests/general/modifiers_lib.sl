@@ -4,8 +4,8 @@ import modifiers.sl
 # modifiers.sl: its modifiers, and ones made by flags-modifier,
 # wrap-modifier and check-modifier.
 
-#small-check [* | h] -> [*]
 # A warning when the word's body is more than 2 tokens.
+[* | h:any] -> [*]
 word small-check
     ct-def-tokens syntax-length 2 > if "not small" ct-modifier-warning end
 end
@@ -19,27 +19,27 @@ end
 compile-only
 compile-time defs
 
-#sq [* | x] -> [* | x*x]
+[* | int] -> [* | int]
 word sq dup * end hot
-#half [* | n] -> [* | n/2]
+[* | n:int] -> [* | any]
 word half 2 / end traced
-#spin [*] -> [*]
+[*] -> [*]
 word spin 100 for end end timed
-#add [*, a | b] -> [* | a+b]
+[*, a:int | b:int] -> [* | int]
 word add + end leaf
-#calc [* | n] -> [* | m]
+[* | n:int] -> [* | m:int]
 word calc sq 1 + end nosys
-#w [*] -> [* | n]
+[*] -> [* | n:int]
 word w 5 end tag owner "net" tag weight 3
+[*] -> [* | n:int]
 tag owner core
-#v [*] -> [* | n]
 word v 6 end
-#tri [* | n] -> [* | 3n]
+[* | n:int] -> [* | int]
 word tri 3 * end fast small
-#four [*] -> [* | n]
+[*] -> [* | n:int]
 word four 1 2 + 1 + end noted small
 
-#show-tags [*] -> [*]
+[*] -> [*]
 word show-tags
     "owner" ct-defs-tagged
     let hs in

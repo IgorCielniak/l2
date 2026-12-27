@@ -8,12 +8,11 @@
 
 import ./support.sl
 
-#api-run [*, body | body_len] -> [*]
-# Builds a program whose main runs BODY, with `ev` ([*, src | src_len] ->
-# [*]: l2_eval_ex on the source, then prints its status and its result, a
+# Builds a program whose main runs BODY, with `ev` ([*, src:ptr | src_len:int] -> [*]: l2_eval_ex on the source, then prints its status and its result, a
 # line each; the result cell starts as 77) and the two functions declared,
 # linked with the target's library; runs it (code, out and err give what
 # it did).
+[*, body:ptr | body_len:int] -> [*]
 word api-run
     lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
     let b bn lib libn in

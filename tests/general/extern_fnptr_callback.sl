@@ -26,7 +26,7 @@ callback int nested(int n)
 extern int (*nest)(int n)
 extern long labs(long n)
 word apply call end noinline
-#fire [*, h:Handler | name:str] -> [* | r:int]
+[*, h:Handler | name:str] -> [* | r:int]
 word fire let h:Handler name:str in name h.user@ h.on_event@ visit end end
 word main
   8 alloc let cell in

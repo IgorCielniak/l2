@@ -6,10 +6,10 @@ import except.sl
 import arena.sl
 import gen.sl
 
-#thr [* | n] -> [*]
+[* | n:int] -> [*]
 word thr throw end
 
-#deferring [*] -> [*]
+[*] -> [*]
 word deferring
     defer "  deferring left" puts end
     argc 100 > if 1 thr end
@@ -30,15 +30,15 @@ word caller-throws
     gen_free
 end
 
-#throwing [*] -> [*]
+[*] -> [*]
 word throwing
     defer "  throwing left" puts end
     1 gen_yield
     7 thr
 end
 
-#using [* | fn] -> [*]
 # Frees its generator in a defer, which a throw from the generator runs.
+[* | fn:ptr] -> [*]
 word using
     gen_new
     let g in
@@ -58,8 +58,8 @@ word generator-throws
     gen_free
 end
 
-#outer-gen [*] -> [*]
 # Drives a generator that throws, one try of its own around the first.
+[*] -> [*]
 word outer-gen
     defer "  outer-gen left" puts end
     try &throwing using catch 100 + gen_yield end
@@ -80,8 +80,8 @@ word nested
     exc_depth puti cr
 end
 
-#trying [*] -> [*]
 # Yields inside its own try, then throws to it, then to its caller.
+[*] -> [*]
 word trying
     try 1 gen_yield 8 thr catch gen_yield end
     try 2 gen_yield finally "  finally" puts 3 gen_yield end
@@ -101,8 +101,8 @@ word own-tries
     exc_depth puti cr
 end
 
-#pending [* | n] -> [*]
 # Yields in a finally part with its error n pending.
+[* | n:int] -> [*]
 word pending
     let n in try n thr finally 0 gen_yield end end
 end
@@ -120,7 +120,7 @@ word finallys
     end
 end
 
-#in-arena [*] -> [*]
+[*] -> [*]
 word in-arena
     arena_current gen_yield
     arena-scope

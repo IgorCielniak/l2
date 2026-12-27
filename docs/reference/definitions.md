@@ -73,7 +73,7 @@ outputs there.
 ```l2
 import stdlib.sl
 
-#sq [* | x] -> [* | x*x]
+[* | int] -> [* | int]
 word sq dup * end
 
 word main
@@ -94,9 +94,9 @@ end
 | `preserve word ...`, `inline preserve word ...`, `preserve :asm ...` | the word is emitted even when nothing calls it (for `&NAME`, `--word-table`, C callers) |
 | `word ... end noinline` | the word is never inlined automatically (see [Optimization levels](../compiler.md#optimization-levels)) |
 | `word ... end must-use`, `:asm ... ; must-use` | its result must be used: a drop (`drop`, `2drop`) right after a call throws it away, which is a warning (`-W no-must-use` turns it off) and an error under `--check`; `ignore` drops it on purpose (marked so in the stdlib: the I/O, file, network, process, descriptor and thread words that return a negative errno, and those that allocate what they return: `alloc`, `halloc`, `strbuf_new`, `da_new`, `gen_new`, ...) |
-| `word ... end pure`, `:asm ... ; pure` | checked (`definition-pure-error` names the op): it reads and writes only its locals' cells, makes no list and calls only pure words (the stdlib's integer, comparison and stack words are; an `:asm` word's `pure` is taken as written); with folding on (not -O0 or --debug), a call whose arguments are integer literals runs at compile time and its results replace it (`10 fib` is `55`), when the word has an effect comment and the run ends in a million ops; at `-O3` its calls with the same arguments are made once, and out of a loop that is sure to make them |
+| `word ... end pure`, `:asm ... ; pure` | checked (`definition-pure-error` names the op): it reads and writes only its locals' cells, makes no list and calls only pure words (the stdlib's integer, comparison and stack words are; an `:asm` word's `pure` is taken as written); with folding on (not -O0 or --debug), a call whose arguments are integer literals runs at compile time and its results replace it (`10 fib` is `55`), when the word has an effect and the run ends in a million ops; at `-O3` its calls with the same arguments are made once, and out of a loop that is sure to make them |
 | `word ... end wrapping` | its arithmetic may wrap around on purpose (a hash, a random number, unsigned values): `--check-overflow` does not check the `+`, `-`, `*`, ... written in it and in its `q( ... )` quotations (the words it calls are checked unless marked too); without that option it says nothing |
-| `word ... end takes-format` | its last input is a printf format, the arguments before it (`...` in its effect comment): a `%v` in a literal format right before its call is printed by its value's kind (see `%v` under [Strings](core_words.md#strings)) |
+| `word ... end takes-format` | its last input is a printf format, the arguments before it (`...` in its effect): a `%v` in a literal format right before its call is printed by its value's kind (see `%v` under [Strings](core_words.md#strings)) |
 | `word ... end noreturn`, `:asm ... ; noreturn` | a call of the word ends its path: the stack effect check, `--check-rstack` and the `unreachable` lint go no further (the stdlib's `exit`, `die`, `abort` and `abort_msg` are marked so) |
 | `word ... end returns-twice`, `:asm ... ; returns-twice` | a call of the word may be gone on from again later, with the registers put back (as C's `setjmp`: core's `get_addr`, except.sl's `try`); `-O3` compiles a word calling it with its stacks in memory across the call, or as `-O2` does when the code after the call reads a value made before it |
 | `word ... end immediate` | the word runs when the parser meets it, inside a definition or at the top level, instead of being compiled into the caller |
@@ -153,10 +153,12 @@ body only refers to stays as it is.
 ## `:asm` words that declare their operands
 
 ```
-#f+ [*, x1 | x2] -> [* | x3]
-:asm f+ [*, a:xmm1 | b:xmm0] -> [* | c:xmm1] { addsd xmm1, xmm0 } ;
-:asm swap [*, a:rbx | b:rax] -> [*, b | a] { } ;
-:asm put-low [*, v:rax | p:rbx] -> [*] { mov [rbx], al } ;
+[*, a:any:xmm1 | b:any:xmm0] -> [* | c:any:xmm1]
+:asm f+ { addsd xmm1, xmm0 } ;
+[*, a:rbx | b:rax] -> [*, b | a]
+:asm swap { } ;
+[*, v:any:rax | p:any:rbx] -> [*]
+:asm put-low { mov [rbx], al } ;
 ```
 
 A declaration between the name and the body, written as an effect, names the
@@ -168,19 +170,19 @@ An operand may name its kind before the register, `a:float:xmm0`; either may be
 left out: `a:X` is a register when X names one and a kind otherwise (`x:ptr`: a
 cell not loaded, of kind ptr). A kind here is kept and not checked.
 An operand of a kind of two cells in an xmm register is both of them, a vector of 128 bits
-(`:asm v4f+ [*, x:v4f:xmm1 | y:v4f:xmm0] -> [* | z:v4f:xmm1] { addps xmm1, xmm0 } ;`):
+(`:asm v4f+ [*, v4f:xmm1 | y:v4f:xmm0] -> [* | z:v4f:xmm1] { addps xmm1, xmm0 } ;`):
 the cell on top is the register's low half, and it is moved with `movups`. It counts as
 two inputs or outputs, and as an output it is written with a register, not by an input's
 name alone.
 The compiler writes the loads and the stores, and the declaration is the word's
-stack effect (an effect comment above it must agree with it, as `#f+` does; it
+stack effect (an effect above it must agree with it, as `#f+` does; it
 may follow with an `R:` effect, but has no `...` and no `||` alternatives).
 
 The effect above the word can say the same; the register stands last, behind the type, and
 an output without one is the input of that type's letter, or of that name:
 
 ```l2
-[*, int:rbx | int:rax] -> [* | int:rbx]
+[*, int:any:rbx | int:a:rax] -> [* | int:a:rbx]
 :asm add2 { add rbx, rax } ;
 
 [*, a:rbx | b:rax] -> [*, b | a]
@@ -190,10 +192,10 @@ an output without one is the input of that type's letter, or of that name:
 An `:asm` word with an empty body needs no register: its operands are the effect's cells,
 so `[* | any] -> [*]` above `:asm drop2 { } ;` drops one.
 
-An input without a register is not loaded (`[* | x] -> [*]` drops it). An output
+An input without a register is not loaded (`[* | any] -> [*]` drops it). An output
 written by an input's name alone is that input's value unchanged: stored from
 its register (which the body must not change), and not stored at all when it
-stays in its own cell (`[*, a | b:rax] -> [*, a | c:rax]` leaves `a` where it is). Any
+stays in its own cell (`[*, a | b:any:rax] -> [*, a | c:any:rax]` leaves `a` where it is). Any
 other output, an input's name with a register too, is a new value: what its
 register holds after the body. The code is:
 
@@ -272,14 +274,14 @@ end
 |---|---|
 | `int`, `float`, `bool`, `str`, `ptr`, `any`, a struct, an enum, a kind | the type of a cell (`str` is two cells); one declared later in the file will do |
 | `n:int` | a name and its type; the name is for the reader and the tools. A name alone is an error |
-| `a`, `b`, ... | a letter is any type, and the same letter is the same type: `[* \| a] -> [*, a \| a]`. So `1.5 3 same` with `[*, a \| a] -> [* \| bool]` is told (what may be compared with `==` goes together: a literal, 0 for an address), and `dup` of a float leaves two. A word that leaves an `int` where its effect has an input's letter has a wrong effect. `any` twice promises nothing |
+| `a`, `b`, ... | a letter is any type, and the same letter is the same type: `[* \| a] -> [*, a \| a]`. So `1.5 3 same` with `[*, a:any \| a:any] -> [* \| bool:any]` is told (what may be compared with `==` goes together: a literal, 0 for an address), and `dup` of a float leaves two. A word that leaves an `int` where its effect has an input's letter has a wrong effect. `any` twice promises nothing |
 | `[*]` | nothing: `[*] -> [*]` takes nothing and leaves nothing |
 | `(int int -> int)` | code with that effect, a quotation; `ptr(int int -> int)` a word's address with it. A name stands before it: `cmp:(int int -> int)`. In these brackets are only types, a blank between them |
 | `own ptr`, `tmp ptr` | memory the word's caller has to free, or must not keep |
 | `Fd\|Errno`, `ptr\|0` | the value or an error, the value or nothing, in one cell; no blanks around this `\|`. `T\|Errno` is for errnos only (`-2`): another error code is an `int` or a type of its own beside the value |
-| `[* \| int] -> [*, ptr \| int] \|\| [* \| int]` | leaves different numbers of cells |
+| `[* \| int:a] -> [*, ptr \| int:a] \|\| [* \| int]` | leaves different numbers of cells |
 | `[*, ...]`, `[*, xs ... \| n:int]` | any number of cells; with the name of an input, as many as it says: `[*, n ... \| n:int]`. `xs:float ...` says what they are to the reader, it is not checked. `[* \| n]` without the dots is no number of cells and no name: `n` is one cell of any type, as each letter is (a longer name without a type is an error) |
-| `R: [* \| int] -> [*]` | behind the effect: what the word does to its caller's return stack (below); `R: ?` not known |
+| `R: [* \| int:any] -> [*]` | behind the effect: what the word does to its caller's return stack (below); `R: ?` not known |
 | `dst:ptr:rdi`, `ptr:rdi` | above an `:asm` word: the register the cell is in |
 
 The commas, the `*` and the ` | ` are required: an effect without them, or with only
@@ -298,13 +300,14 @@ does not fit is the warning `warning-kinds`. The REPL checks each input: a word 
 is wrong is not defined. A word of the standard library whose effect became wrong because the
 program defined a word it calls anew, with another effect, is a warning.
 
-`-W effect-missing` tells of the words of the program's files that have no effect, one line
-a file. `main` needs none. `--no-effects` turns the warning off, as does the line
-`no-effects` in a file for that file; effects that are there are checked all the same.
+A word of the program's files that has no effect is the warning `warning-effect-missing`, one
+line a file. `main` needs none, and nothing is said of the libraries' words. `--no-effects`
+turns the warning off, as does the line `no-effects` in a file for that file; effects that are
+there are checked all the same.
 
 ## Effects in comments, and `stack-effect`
 
-The comment `#NAME [*, a | b] -> [* | c]` above a definition documents and
+The comment `#NAME [*, a:any | b:any] -> [* | c:any]` above a definition documents and
 declares its effect, one name per cell; `...` marks a varying number of cells
 (`[*, items ... | n]`). Code generated without a comment declares the effect with
 `stack-effect NAME INPUTS OUTPUTS` (cells). The checker warns when a word's paths
@@ -316,7 +319,7 @@ only by literals and stack words (`dup`, `drop`, `swap`, `over`, `nip`, `tuck`,
 taken; any other `qcall` has an unknown effect, which ends the check of that path.
 
 A word that takes a quotation or a word's address says in its comment what it calls the code
-with, `cmp [*, a | b] -> [* | order:int]`, and what is given to it is checked against that: see
+with, `cmp [*, a:int | b:int] -> [* | order:int]`, and what is given to it is checked against that: see
 [Code given to a word](kinds.md#code-given-to-a-word).
 
 ### Who frees it: `own` and `tmp`
@@ -330,16 +333,16 @@ A mark in front of an item's name says whose memory it is:
 | none | not the caller's to free: a part of an input, or it lives elsewhere | the word only uses it |
 
 ```text
-#str_cat [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, own addr:ptr | len:int]
-#int>str [* | n] -> [*, tmp addr:ptr | len:int]
-#trim [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]                (a part of the input)
-#strbuf_str [* | sb:ptr] -> [*, addr:ptr | len:int]                     (a part of the buffer)
-#strbuf_detach [* | own sb:ptr] -> [*, own addr:ptr | len:int]          (the buffer is gone then)
-#file_read [*, path_addr:ptr | path_len:int] -> [*, own addr:ptr, len:int | ok:flag]
-#da_push [*, own arr:ptr | x] -> [* | own arr:ptr]                      (the array may move)
-#json_push [*, array:ptr | own value:ptr] -> [* | array:ptr]
-#split_ws [*, addr:ptr | len:int] -> [* | own sl:ptr]                   (its strings are parts of the text)
-#utc_string [* | seconds:int] -> [*, tmp addr:ptr | len:int]
+str_cat [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, own addr:ptr | len:int]
+int>str [* | n:int] -> [*, tmp addr:ptr | len:int]
+trim [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]                (a part of the input)
+strbuf_str [* | sb:ptr] -> [*, addr:ptr | len:int]                     (a part of the buffer)
+strbuf_detach [* | own sb:ptr] -> [*, own addr:ptr | len:int]          (the buffer is gone then)
+file_read [*, path_addr:ptr | path_len:int] -> [*, own addr:ptr, len:int | ok:bool]
+da_push [*, own arr:ptr | any] -> [* | own arr:ptr]                      (the array may move)
+json_push [*, array:ptr | own value:ptr] -> [* | array:ptr]
+split_ws [*, addr:ptr | len:int] -> [* | own sl:ptr]                   (its strings are parts of the text)
+utc_string [* | seconds:int] -> [*, tmp addr:ptr | len:int]
 ```
 
 - What frees it: `str_free` for a string, `X_free` for a type `X`, else the word the
@@ -357,14 +360,14 @@ A mark in front of an item's name says whose memory it is:
 ### The return stack: `R:`
 
 A word that uses its caller's return stack says so with a second effect after the
-first, marked `R:`: `#>r [* | x] -> [*]  R: [*] -> [* | x]`. The inputs are the
+first, marked `R:`: `#>r [* | any] -> [*]  R: [*] -> [* | any]`. The inputs are the
 caller's return stack cells it reads, writes or takes (a `for` counter it reads with
 `r@` is one), and the outputs are what it leaves in their place:
-`R: [* | n] -> [* | n]` reads one, `R: [*] -> [*, a | b]` leaves two. A word without
+`R: [* | n:int] -> [* | n:int]` reads one, `R: [*] -> [*, a:any | b:any]` leaves two. A word without
 an `R:` effect leaves its caller's return stack alone, and `...` on a side
 (`R: [*] -> [*, ...]`) makes the effect unknown: it is not checked. A `...` named
 after the data stack's top input counts that many cells: rpick's
-`R: [*, n ... | x] -> [*, n ... | x]` reaches n + 1 cells, which the check knows
+`R: [*, n ... | a] -> [*, n ... | a]` reaches n + 1 cells, which the check knows
 where a literal is pushed before the call (`2 rpick`). Generated code
 declares it with `rstack-effect NAME INPUTS OUTPUTS` (cells). `--check-rstack`
 checks every word against its `R:` effect, and lets each return leave what it
@@ -395,9 +398,9 @@ comments too.
 | `jmp` | `[*, args ... \| ptr] -> [*, results ...]`: jump to the address (see below) |
 | `ret` | return from the current word now (dropping its `let` frames) |
 | `?ret` | `[* \| r] -> [* \| r]`: when r is negative, return it from the current word now (see below) |
-| `fail-ret` | `[* \| err] -> [*]`: return the error, an errno like `ENOENT` or a negative number, from the current word (see below) |
+| `fail-ret` | `[* \| err:any] -> [*]`: return the error, an errno like `ENOENT` or a negative number, from the current word (see below) |
 | `?fail "MSG"` | `[* \| r] -> [* \| r]`: when r is negative, throw an error record with code r and the message (see below) |
-| `exit` | `[* \| code] -> [*]`: end the process with the status code |
+| `exit` | `[* \| code:int] -> [*]`: end the process with the status code |
 
 `jmp` is always inlined, whatever the optimization level (`--fast-build` and
 `--no-auto-inline` too), so it is a real jump: the word it jumps to returns to the

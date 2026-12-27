@@ -77,8 +77,8 @@ that rule went.
 import stdlib.sl
 import short_circuit.sl
 
-#comment? [*, a:ptr | n:int] -> [* | yes:int]
 # The first byte is read only when there is one.
+[*, a:ptr | n:int] -> [* | yes:int]
 word comment?
   let a n in n 0 > and-if a u8@ '#' == end end
 end
@@ -270,6 +270,7 @@ import stdlib.sl
 
 const BIG 1000
 
+[* | int] -> [*]
 word classify
   match
     [0] => "zero"
@@ -283,6 +284,7 @@ word classify
   puts
 end
 
+[*, ptr | int] -> [*]
 word greet
   match
     ["hi"] => "hello!"
@@ -322,6 +324,7 @@ pattern:
 import stdlib.sl
 import match_name.sl
 
+[* | int] -> [* | int]
 word digit
   match
     ['0'..'9' c] => c '0' -
@@ -331,6 +334,7 @@ word digit
   end
 end
 
+[*, ptr | int] -> [*]
 word greet
   match
     ["hi" | "hello" s] => s puts

@@ -100,8 +100,8 @@ const ASYNC_NATIVE_STACK_SIZE 32768
 const ASYNC_GUARD_SIZE 4096
 const ASYNC_BLOCK_SIZE 57344
 
-#__async_guard [* | addr:ptr] -> [*]
 # Makes the page at addr inaccessible (mprotect PROT_NONE).
+[* | addr:ptr] -> [*]
 word __async_guard ASYNC_GUARD_SIZE 0 syscall.mprotect drop end
 
 # Task status values
@@ -121,14 +121,14 @@ const __SCHED_SIZE 168
 
 # ── Task accessors ────────────────────────────────────────────
 
-#task_status [* | task:ptr] -> [* | status:int]
 # The task's status: TASK_READY, TASK_RUNNING, TASK_DONE, TASK_WAITING or
 # TASK_PARKED.
+[* | task:ptr] -> [* | status:int]
 word task_status @ end
 
-#task_set_status [*, task:ptr | status:int] -> [*]
 # Sets the task's status (TASK_READY, TASK_RUNNING, TASK_DONE or
 # TASK_WAITING).
+[*, task:ptr | status:int] -> [*]
 word task_set_status
     2dup !
     over 144 + @ not if 2drop ret end
@@ -136,70 +136,70 @@ word task_set_status
     TASK_DONE == if __task_slot_free else _task_mark end
 end
 
-#task_data_sp [* | task:ptr] -> [* | sp:ptr]
 # The task's saved data stack pointer.
+[* | task:ptr] -> [* | sp:ptr]
 word task_data_sp 8 + @ end
 
-#task_set_data_sp [*, task:ptr | sp:ptr] -> [*]
 # Sets the task's saved data stack pointer.
+[*, task:ptr | sp:ptr] -> [*]
 word task_set_data_sp swap 8 + swap ! end
 
-#task_ret_sp [* | task:ptr] -> [* | ret:ptr]
 # The saved native stack pointer; 0 until the task first runs.
+[* | task:ptr] -> [* | ret:ptr]
 word task_ret_sp 16 + @ end
 
-#task_set_ret_sp [*, task:ptr | ret] -> [*]
 # Sets the task's saved native stack pointer (see task_ret_sp).
+[*, task:ptr | ret:any] -> [*]
 word task_set_ret_sp swap 16 + swap ! end
 
-#task_stack_base [* | task:ptr] -> [* | base:ptr]
 # The base of the task's stack block, which holds its data, return and
 # native stacks (ASYNC_BLOCK_SIZE bytes).
+[* | task:ptr] -> [* | base:ptr]
 word task_stack_base 24 + @ end
 
-#task_stack_size [* | task:ptr] -> [* | size:int]
 # The size of the task's data stack in bytes (ASYNC_STACK_SIZE).
+[* | task:ptr] -> [* | size:int]
 word task_stack_size 32 + @ end
 
-#task_entry_fn [* | task:ptr] -> [* | fn_ptr:ptr]
 # The address of the word the task runs.
+[* | task:ptr] -> [* | fn_ptr:ptr]
 word task_entry_fn 40 + @ end
 
 # ── Scheduler accessors ──────────────────────────────────────
 
-#sched_task_count [* | sched:ptr] -> [* | n:int]
 # The number of task slots in use, finished tasks included (sched_add
 # reuses their slots).
+[* | sched:ptr] -> [* | n:int]
 word sched_task_count @ end
 
-#sched_current_idx [* | sched:ptr] -> [* | idx:int]
 # The index of the task the scheduler is running, or ran last.
+[* | sched:ptr] -> [* | idx:int]
 word sched_current_idx 8 + @ end
 
-#sched_set_current_idx [*, sched:ptr | idx:int] -> [*]
 # Sets the index of the task the scheduler is running.
+[*, sched:ptr | idx:int] -> [*]
 word sched_set_current_idx swap 8 + swap ! end
 
-#sched_tasks_ptr [* | sched:ptr] -> [* | ptr:ptr]
 # The address of the array of task pointers (sched_max_tasks cells).
+[* | sched:ptr] -> [* | ptr]
 word sched_tasks_ptr 16 + @ end
 
-#sched_main_sp [* | sched:ptr] -> [* | sp:ptr]
 # The data stack pointer of the code that called sched_run, saved while a
 # task runs.
+[* | sched:ptr] -> [* | sp:ptr]
 word sched_main_sp 24 + @ end
 
-#sched_main_ret [* | sched:ptr] -> [* | ret:ptr]
 # The saved native stack pointer of the code that called sched_run.
+[* | sched:ptr] -> [* | ret:ptr]
 word sched_main_ret 32 + @ end
 
-#sched_max_tasks [* | sched:ptr] -> [* | max_tasks:int]
 # The number of tasks the task array has room for; sched_add doubles it
 # when it is full.
+[* | sched:ptr] -> [* | max_tasks:int]
 word sched_max_tasks 40 + @ end
 
-#sched_task [*, sched:ptr | i:int] -> [* | task:ptr]
 # Task i; i is not checked against sched_task_count.
+[*, sched:ptr | i:int] -> [* | task:ptr]
 word sched_task 8 * swap sched_tasks_ptr + @ end
 
 # ── The running scheduler (one at a time) ────────────────────
@@ -208,20 +208,20 @@ word sched_task 8 * swap sched_tasks_ptr + @ end
 # thread's block (core.sl's tls), where the context switch code finds it:
 # a thread runs a scheduler of its own.
 
-#__async_sched_ptr [*] -> [* | ptr:ptr]
 # The scheduler sched_run is running (the first cell of `tls`).
+[*] -> [* | ptr]
 word __async_sched_ptr tls @ end
 
-#_async_set_sched_ptr [* | sched:ptr] -> [*]
 # Makes sched the scheduler that yield and the task words use.
+[* | sched:ptr] -> [*]
 word _async_set_sched_ptr tls swap ! end
 
-#sched_current [*] -> [* | sched:ptr]
 # The scheduler running the current task (to spawn more tasks from it).
+[*] -> [* | sched:ptr]
 word sched_current __async_sched_ptr end
 
-#current_task [*] -> [* | task:ptr]
 # The task the running scheduler is running now (call it from a task).
+[*] -> [* | task:ptr]
 word current_task
     __async_sched_ptr
     dup 0 == if "async.sl: no scheduler runs this code (nor can a task that is freed wait)" die end
@@ -230,9 +230,9 @@ end
 
 # ── Task creation ─────────────────────────────────────────────
 
-#_task_init [*, task:ptr, fn:WordAddr | base:ptr] -> [*]
 # Fills in the zeroed record of a task that will run fn on the stacks at
 # base.
+[*, task:ptr, fn:ptr(... -> ...) | base:ptr] -> [*]
 word _task_init
     let task fn base in
         task 24 + base !
@@ -250,8 +250,8 @@ word _task_init
     end
 end
 
-#task_new [* | fn_ptr:WordAddr] -> [* | task:ptr]
 # A ready task that will run the given word.
+[* | fn_ptr:ptr(... -> ...)] -> [* | task:ptr]
 word task_new
     TASK_SIZE map_alloc ASYNC_BLOCK_SIZE map_alloc
     let fn task base in
@@ -264,8 +264,8 @@ word task_new
 end
 must-use
 
-#task_push_arg [*, task:ptr | value] -> [*]
 # Pushes a value onto a task's data stack before it starts.
+[*, task:ptr | value:any] -> [*]
 word task_push_arg
     over task_data_sp 8 -
     dup >r swap !
@@ -275,17 +275,17 @@ end
 # What gen.sl throws in what it ends (its own number, as in except.sl).
 const __GEN_CLOSING -0x67656e636c6f7365
 
-#__task_over [*] -> (does not return)
 # Where the word of a task that is freed returns to, when it goes on to its
 # end (a catch part of its took what a defer threw).
+[*] -> [*]
 word __task_over __GEN_CLOSING _gen_unwind end
 noreturn
 
-#__task_close [* | task:ptr] -> [*, err | thrower]
 # Ends what a suspended task has open: the error that left it (or
 # __GEN_CLOSING) and throw's address, when it was thrown.  The task ends as
 # a generator does: a record of one stands for it, its chains' ends linked
 # to that one's.
+[* | task:ptr] -> [*, err:any | thrower:any]
 word __task_close
     GEN_SIZE map_alloc
     let task g in
@@ -335,27 +335,27 @@ word __task_close
     end
 end
 
-#__bits [* | sched:ptr] -> [* | bits:ptr]
 # The bit of each slot whose task may be ready.
+[* | sched:ptr] -> [* | bits:ptr]
 inline word __bits let sched in sched 64 + @ sched 40 + @ 8 * + end end
 
-#__done_bits [* | sched:ptr] -> [* | bits:ptr]
 # The bit of each slot whose task may have finished.
+[* | sched:ptr] -> [* | bits:ptr]
 inline word __done_bits let sched in sched __bits sched 40 + @ 64 / 1 + 8 * + end end
 
-#__told_bits [* | sched:ptr] -> [* | bits:ptr]
 # The bit of each slot whose task was told to end and has not begun to.
+[* | sched:ptr] -> [* | bits:ptr]
 inline word __told_bits let sched in sched __bits sched 40 + @ 64 / 1 + 16 * + end end
 
-#__idx_size [* | max_tasks:int] -> [* | bytes:int]
 # The room for the pollfds' task indexes and the three kinds of bits.
+[* | max_tasks:int] -> [* | bytes:int]
 word __idx_size dup 8 * swap 64 / 1 + 24 * + end
 
-#__bit_on [*, bits:ptr | i:int] -> [*]
+[*, bits:ptr | i:int] -> [*]
 inline word __bit_on let bits i in bits i 6 shr 8 * + dup @ 1 i 63 band shl bor ! end end
 
-#__task_slot_free [* | task:ptr] -> [*]
 # A task of a scheduler has finished: its slot is another's.
+[* | task:ptr] -> [*]
 word __task_slot_free
     dup 144 + @ swap 368 + @
     let sched i in
@@ -364,9 +364,9 @@ word __task_slot_free
     end
 end
 
-#_task_mark [* | task:ptr] -> [*]
 # The task may be ready: its scheduler looks at it in the next round (in
 # this one, when its slot is still to come).
+[* | task:ptr] -> [*]
 word _task_mark
     let task in
         task 144 + @ let sched in
@@ -379,28 +379,28 @@ word _task_mark
     end
 end
 
-#_task_rouse [* | task:ptr] -> [*]
 # Makes a task that waits, or is parked, ready before what it waits for.
+[* | task:ptr] -> [*]
 word _task_rouse
     dup _task_mark
     TASK_READY !
 end
 
-#_async_faked? [*] -> [* | flag:flag]
 # Whether async_test.sl's clock and order run the tasks (it has its own; not
 # inline, here and below: with --debug and --check-rstack an inline word is
 # expanded as it is where it is read, whatever is defined after that).
+[*] -> [* | bool]
 word _async_faked? 0 end
 
-#_task_settled? [* | task:ptr] -> [* | flag:flag]
 # Whether what a task waits for has been done for it already, so that it has to
 # go on with the result before it can be cancelled.  Never here, where a task
 # reads by itself once it can; async_uring.sl has its own.
+[* | task:ptr] -> [* | bool]
 word _task_settled? drop 0 end
 
-#__task_end [* | task:ptr] -> [*, err | thrower]
 # A task's stacks freed, after what it has open has ended (__task_close's
 # results; __GEN_CLOSING 0 when nothing was).
+[* | task:ptr] -> [*, err:any | thrower:any]
 word __task_end
     let task in
         task task_status TASK_RUNNING == if "task_free: the task is running" die end
@@ -415,18 +415,18 @@ word __task_end
     end
 end
 
-#__task_rethrow [*, err | thrower] -> [*]
 # The error a task that was freed ended with, if any, thrown here.
+[*, err:any | thrower:any] -> [*]
 word __task_rethrow
     over __GEN_CLOSING == if 2drop else call end
 end
 
-#task_free [* | task:ptr] -> [*]
 # Frees a task and its stacks.  One that has not finished ends first: its
 # open defers, finally parts and arena-scopes run (see the top of the
 # file); an error of theirs that nothing in it catches is thrown when it is
 # freed.  Of a task in a scheduler the record stays, done, until the
 # scheduler uses its slot again or is freed.
+[* | task:ptr] -> [*]
 word task_free
     dup 144 + @
     let task sched in
@@ -438,8 +438,8 @@ end
 
 # ── Scheduler creation ───────────────────────────────────────
 
-#sched_new [* | max_tasks:int] -> [* | sched:ptr]
 # A scheduler with room for max_tasks tasks to begin with.
+[* | max_tasks:int] -> [* | sched:ptr]
 word sched_new
     1 max
     __SCHED_SIZE map_alloc
@@ -454,8 +454,8 @@ word sched_new
 end
 must-use
 
-#_sched_unmap [* | sched:ptr] -> [*]
 # The scheduler's own memory freed.
+[* | sched:ptr] -> [*]
 word _sched_unmap
     dup __ep_free
     dup sched_tasks_ptr over sched_max_tasks 8 * map_free
@@ -464,9 +464,9 @@ word _sched_unmap
     __SCHED_SIZE map_free
 end
 
-#sched_free [* | sched:ptr] -> [*]
 # Frees the scheduler and all its tasks, as task_free does (the last of
 # their errors is thrown once all is freed).
+[* | sched:ptr] -> [*]
 word sched_free
     __GEN_CLOSING 0
     let sched err thrower in
@@ -488,8 +488,8 @@ word sched_free
     end
 end
 
-#__sched_grow [* | sched:ptr] -> [* | sched:ptr]
 # Doubles the room for tasks.
+[* | sched:ptr] -> [* | sched:ptr]
 word __sched_grow
     let sched in
         sched sched_max_tasks
@@ -517,9 +517,9 @@ word __sched_grow
     end
 end
 
-#__bit_next [*, bits:ptr, i:int | n:int] -> [* | j:int]
 # The first bit from i on that is set, or n (or more).
-:asm __bit_next [*, bits:ptr:rdi, i:int:rsi | n:int:rdx] -> [* | j:int:rax] {
+[*, bits:ptr:rdi, i:int:rsi | n:int:rdx] -> [* | j:int:rax]
+:asm __bit_next {
     mov rax, rdx
     cmp rsi, rdx
     jge .done
@@ -546,12 +546,12 @@ end
 .done:
 } ;
 
-#__bit_off [*, bits:ptr | i:int] -> [*]
+[*, bits:ptr | i:int] -> [*]
 inline word __bit_off let bits i in bits i 6 shr 8 * + dup @ 1 i 63 band shl -1 bxor band ! end end
 
-#__sched_done_slot [* | sched:ptr] -> [* | i:int]
 # The first slot of a finished task, or -1.  (No slot below the one at
 # sched + 80 is.)
+[* | sched:ptr] -> [* | i:int]
 word __sched_done_slot
     dup 80 + @ over sched_task_count
     let sched i n in
@@ -565,8 +565,8 @@ word __sched_done_slot
     end
 end
 
-#sched_add [*, sched:ptr | task:ptr] -> [* | sched:ptr]
 # Adds a task, in the slot of a finished one when there is one.
+[*, sched:ptr | task:ptr] -> [* | sched:ptr]
 word sched_add
     over __sched_done_slot
     let sched task i in
@@ -589,9 +589,9 @@ word sched_add
     end
 end
 
-#_sched_task [*, sched:ptr | fn_ptr:WordAddr] -> [* | task:ptr]
 # A new task in the scheduler that will run the given word: on the stacks
 # and in the record of a finished one when there is one.
+[*, sched:ptr | fn_ptr:ptr(... -> ...)] -> [* | task:ptr]
 word _sched_task
     over __sched_done_slot
     let sched fn i in
@@ -612,14 +612,14 @@ word _sched_task
     end
 end
 
-#sched_spawn [*, sched:ptr | fn_ptr:WordAddr] -> [* | sched:ptr]
 # Spawns a task running the given word.
+[*, sched:ptr | fn_ptr:ptr(... -> ...)] -> [* | sched:ptr]
 word sched_spawn
     over swap _sched_task drop
 end
 
-#sched_spawn_arg [*, sched:ptr, fn_ptr:WordAddr | arg] -> [* | sched:ptr]
 # Spawns a task running the given word with `arg` on its data stack.
+[*, sched:ptr, fn_ptr:ptr(... -> ...) | arg:any] -> [* | sched:ptr]
 word sched_spawn_arg
     -rot over swap _sched_task
     rot task_push_arg
@@ -627,9 +627,9 @@ end
 
 # ── Context switch ───────────────────────────────────────────
 
-#_async_resume [* | task:ptr] -> [*]
 # Scheduler side: saves the scheduler's stacks and runs the task until it
 # yields or finishes.
+[* | task:ptr] -> [*]
 :asm _async_resume {
     mov rax, [r12]              ; task
     add r12, 8
@@ -741,9 +741,9 @@ end
     ret
 } ;
 
-#yield [*] -> [*]  R: [*] -> [*]
 # Task side: saves this task's stacks and returns to the scheduler, which
 # resumes the other ready tasks before this one runs again.
+[*] -> [*]  R: [*] -> [*]
 :asm yield {
     lea rcx, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
@@ -818,8 +818,8 @@ end
 
 # ── Scheduler loop ───────────────────────────────────────────
 
-#_sched_any [*, sched:ptr | status:int] -> [* | bool:flag]
 # 1 when some task has the given status.
+[*, sched:ptr | status:int] -> [* | bool]
 word _sched_any
     0 let sched status i in
         while i sched sched_task_count < do
@@ -830,8 +830,8 @@ word _sched_any
     end
 end
 
-#_sched_live [* | sched:ptr] -> [* | bool:flag]
 # 1 while some task has not finished.
+[* | sched:ptr] -> [* | bool]
 word _sched_live
     0 let sched i in
         while i sched sched_task_count < do
@@ -842,9 +842,9 @@ word _sched_live
     end
 end
 
-#__bit_take [*, bits:ptr, i:int | n:int] -> [* | j:int]
 # As __bit_next, and the bit is cleared; -1 when there is none.
-:asm __bit_take [*, bits:ptr:rdi, i:int:rsi | n:int:rdx] -> [* | j:int:rax] {
+[*, bits:ptr:rdi, i:int:rsi | n:int:rdx] -> [* | j:int:rax]
+:asm __bit_take {
     cmp rsi, rdx
     jge .none
     mov rcx, rsi
@@ -880,22 +880,22 @@ end
 .done:
 } ;
 
-#_task_told [* | task:ptr] -> [*]
 # Notes a task that was told to end and cannot yet (taskgroup.sl's).
+[* | task:ptr] -> [*]
 word _task_told dup 144 + @ __told_bits swap 368 + @ __bit_on end
 
-#_sched_told [*, sched:ptr | i:int] -> [* | j:int]
 # The first slot from i on of a task noted so, its note taken away; -1 without one.
+[*, sched:ptr | i:int] -> [* | j:int]
 word _sched_told over __told_bits swap rot sched_task_count __bit_take end
 
-#__mark_all [* | sched:ptr] -> [*]
 # Every task may be ready.
+[* | sched:ptr] -> [*]
 word __mark_all
     let sched in sched __bits sched sched_task_count 63 + 64 / 8 * 255 memset_bytes end
 end
 
-#_sched_ready? [* | sched:ptr] -> [* | flag:flag]
 # 1 when a task can run.
+[* | sched:ptr] -> [* | bool]
 word _sched_ready?
     let sched in
         sched 128 + @ if sched 128 + 0 ! sched __mark_all end
@@ -912,9 +912,9 @@ word _sched_ready?
     end
 end
 
-#__poll_all [*, sched:ptr | block:flag] -> [*, waiting:int | ready:int]
 # Polls the fds of the waiting tasks and makes the ready ones runnable; with
 # block it waits until there is one.
+[*, sched:ptr | block:bool] -> [*, waiting:int | ready:int]
 word __poll_all
     0 0
     let sched block n i in
@@ -993,7 +993,7 @@ struct __Epoll
     field last i64              # the last registration's number
     field odd i64               # the slot + 1 of a task epoll did not take
     field timer i64             # a timer in the epoll: all are to be looked at
-    field ran flag              # it goes: a task has run since they were
+    field ran bool              # it goes: a task has run since they were
     field waiting i64           # how many waited then
     field ev 32                 # for the calls
 end
@@ -1005,8 +1005,8 @@ const __EP_MANY 64              # fewer descriptors are left to poll()
 const __EP_BUSY 20
 const __EP_FDS_MAX 16777216
 
-#__ep_free [* | sched:ptr] -> [*]
 # Its epoll is no more; the scheduler is as one that never had it.
+[* | sched:ptr] -> [*]
 word __ep_free
     dup 136 + @ swap 136 + 0 !
     dup 1 u<= if drop ret end
@@ -1020,8 +1020,8 @@ word __ep_free
     end
 end
 
-#__ep_new [* | sched:ptr] -> [* | ok:flag]
 # An epoll for the scheduler; 0 (and none is tried again) when there is none.
+[* | sched:ptr] -> [* | ok:bool]
 word __ep_new
     O_CLOEXEC syscall.epoll_create1 CLOCK_MONOTONIC 526336 syscall.timerfd_create 4096 map_alloc
     let sched fd timer alive in
@@ -1053,8 +1053,8 @@ word __ep_new
     end
 end
 
-#__grown [*, addr:ptr, n:int | more:int] -> [* | addr':ptr]
 # The n cells moved to a room for more.
+[*, addr:ptr, n:int | more:int] -> [* | addr:ptr]
 word __grown
     let a n more in
         more 8 * map_alloc
@@ -1063,8 +1063,8 @@ word __grown
     end
 end
 
-#__ep_unlink [*, e:__Epoll | i:int] -> [*]
 # The task at i is in no descriptor's list any more.
+[*, e:__Epoll | i:int] -> [*]
 word __ep_unlink
     let e:__Epoll i in
         e.links@ i 8 * +
@@ -1082,9 +1082,9 @@ word __ep_unlink
     end
 end
 
-#__ep_wants [*, sched:ptr, e:__Epoll, i:int | fd:int] -> [* | events:int]
 # What the task at i waits for of the descriptor; 0 when it does not (it was
 # woken, or freed, before).
+[*, sched:ptr, e:__Epoll, i:int | fd:int] -> [* | events:int]
 word __ep_wants
     let sched e i fd in
         i sched sched_task_count >= if 0 ret end
@@ -1095,8 +1095,8 @@ word __ep_wants
     end
 end
 
-#__ep_set [*, e:__Epoll, fd:int | events:int] -> [* | res:int]
 # Registers the descriptor for one of the events.
+[*, e:__Epoll, fd:int | events:int] -> [* | res:int]
 word __ep_set
     let e:__Epoll fd events in
         e.fds@ fd 8 * + 4 +
@@ -1122,8 +1122,8 @@ word __ep_set
     end
 end
 
-#__ep_wait [*, sched:ptr, e:__Epoll | i:int] -> [*]
 # The task at i waits: its descriptor registered.
+[*, sched:ptr, e:__Epoll | i:int] -> [*]
 word __ep_wait
     2 pick over sched_task
     let sched e:__Epoll i t in
@@ -1160,8 +1160,8 @@ word __ep_wait
     end
 end
 
-#__ep_told [*, sched:ptr, e:__Epoll, fd:int | events:int] -> [*]
 # The descriptor has the events: the tasks that wait for them are ready.
+[*, sched:ptr, e:__Epoll, fd:int | events:int] -> [*]
 word __ep_told
     0
     let sched e:__Epoll fd events rest in
@@ -1187,8 +1187,8 @@ word __ep_told
     end
 end
 
-#__ep_all [*, sched:ptr | e:__Epoll] -> [*]
 # Every task that waits is registered.
+[*, sched:ptr | e:__Epoll] -> [*]
 word __ep_all
     let sched e in
         sched sched_task_count for i in
@@ -1197,8 +1197,8 @@ word __ep_all
     end
 end
 
-#__ep_later [* | e:__Epoll] -> [*]
 # A task runs: all are to be looked at, the later the more there are.
+[* | e:__Epoll] -> [*]
 word __ep_later
     let e:__Epoll in
         e.ran@ if ret end
@@ -1209,9 +1209,9 @@ word __ep_later
     end
 end
 
-#__ep_ran [*, sched:ptr | i:int] -> [*]
 # The task at i has run, or was changed by another one, and epoll is used: what
 # it waits for registered.
+[*, sched:ptr | i:int] -> [*]
 word __ep_ran
     over 136 + @
     let sched i e:__Epoll in
@@ -1221,8 +1221,8 @@ word __ep_ran
     end
 end
 
-#__ep_look [*, sched:ptr, e:__Epoll | told:int] -> [*]
 # All are looked at with poll(), without waiting; `told` waited until now.
+[*, sched:ptr, e:__Epoll | told:int] -> [*]
 word __ep_look
     let sched e:__Epoll told in
         sched 0 __poll_all drop told +
@@ -1233,9 +1233,9 @@ word __ep_look
     end
 end
 
-#__ep_wrong? [*, sched:ptr, waiting:int | more:int] -> [* | flag:flag]
 # Whether to go over to the other: this one has cost `more`, in this round, and in
 # all more than it costs to go over (each task that waits is registered).
+[*, sched:ptr, waiting:int | more:int] -> [* | bool]
 word __ep_wrong?
     let sched n more in
         sched 144 + @ more + 0 max
@@ -1245,8 +1245,8 @@ word __ep_wrong?
     end
 end
 
-#__ep_poll [*, sched:ptr | e:__Epoll] -> [*]
 # _sched_poll with epoll.
+[*, sched:ptr | e:__Epoll] -> [*]
 word __ep_poll
     let sched e:__Epoll in
         # (which registers what waits and has changed)
@@ -1300,8 +1300,8 @@ word __ep_poll
     end
 end
 
-#__ep_better? [*, sched:ptr, waiting:int | ready:int] -> [*]
 # After a poll(): when it has looked at too many for too few, epoll takes over.
+[*, sched:ptr, waiting:int | ready:int] -> [*]
 word __ep_better?
     let sched n got in
         got 0 < if ret end
@@ -1316,9 +1316,9 @@ word __ep_better?
     end
 end
 
-#_sched_poll [* | sched:ptr] -> [*]
 # Makes the waiting tasks whose fds are ready runnable.  Blocks when no task
 # is ready to run.
+[* | sched:ptr] -> [*]
 word _sched_poll
     dup 136 + @
     let sched e:__Epoll in
@@ -1332,9 +1332,9 @@ word _sched_poll
     end
 end
 
-#_sched_watch [*, sched:ptr | fd:Fd] -> [*]
 # The descriptor of an event loop is waited for beside the tasks' from now on;
 # -1: none is.
+[*, sched:ptr | fd:Fd] -> [*]
 word _sched_watch
     let sched fd in
         sched 136 + @ 1 != if sched __ep_free end
@@ -1344,13 +1344,13 @@ word _sched_watch
     end
 end
 
-#_round_over [* | sched:ptr] -> [*]
 # Calls the word the scheduler has for the end of a round.
+[* | sched:ptr] -> [*]
 word _round_over dup 88 + @ call end
 noinline
 
-#_sched_round [* | sched:ptr] -> [*]
 # Resumes each ready task once.
+[* | sched:ptr] -> [*]
 word _sched_round
     0
     let sched i in
@@ -1377,9 +1377,9 @@ word _sched_round
     end
 end
 
-#_sched_loop [*] -> (does not return)
 # Runs the current scheduler's tasks for ever: what goes on when a task that
 # is the program's own code waits (taskgroup.sl).
+[*] -> [*]
 word _sched_loop
     sched_current
     dup 128 + 1 !
@@ -1389,9 +1389,9 @@ word _sched_loop
 end
 noreturn
 
-#sched_run [* | sched:ptr] -> [* | sched:ptr]
 # Runs the tasks until all of them have finished.  (Run by a task, its own
 # scheduler is the current one again after it.)
+[* | sched:ptr] -> [* | sched:ptr]
 word sched_run
     __async_sched_ptr
     let sched before in
@@ -1408,10 +1408,10 @@ end
 
 # ── Waiting for another task ─────────────────────────────────
 
-#task_park [*] -> [*]
 # Suspends the current task until another one calls task_wake for it: what
 # queues and locks between tasks are made of.  Test what is waited for in a
 # loop around it.
+[*] -> [*]
 word task_park
     current_task
     dup 144 + @ 96 + 1 !
@@ -1419,17 +1419,17 @@ word task_park
     yield
 end
 
-#task_wake [* | task:ptr] -> [*]
 # Makes a parked task ready; one that is not parked stays as it is.
+[* | task:ptr] -> [*]
 word task_wake
     dup task_status TASK_PARKED == if dup _task_mark TASK_READY ! else drop end
 end
 
 # ── Waiting for file descriptors ─────────────────────────────
 
-#await_fd [*, fd:Fd | events:int] -> [*]
 # Suspends the current task until poll() reports one of the events
 # (POLLIN, POLLOUT) on fd.
+[*, fd:Fd | events:int] -> [*]
 word await_fd
     current_task
     dup 64 + rot !
@@ -1438,17 +1438,17 @@ word await_fd
     yield
 end
 
-#await_readable [* | fd:Fd] -> [*]
 # Suspends the current task until fd is readable (POLLIN).
+[* | fd:Fd] -> [*]
 word await_readable POLLIN await_fd end
 
-#await_writable [* | fd:Fd] -> [*]
 # Suspends the current task until fd is writable (POLLOUT).
+[* | fd:Fd] -> [*]
 word await_writable POLLOUT await_fd end
 
-#_async_timer [* | ms:int] -> [* | fd:Fd] || [* | neg_errno:int]
 # A timer descriptor that is readable once, ms milliseconds from now (1 or
 # more).  async_test.sl puts one of its clock's in its place.
+[* | ms:int] -> [* | fd:Fd|Errno]
 word _async_timer
     CLOCK_MONOTONIC 526336 syscall.timerfd_create
     dup 0 < if nip ret end
@@ -1462,10 +1462,10 @@ word _async_timer
     end
 end
 
-#async_sleep_ms [* | ms:int] -> [*]
 # Suspends the current task for ms milliseconds (it waits on a timer
 # descriptor, so the other tasks run meanwhile, and the scheduler sleeps
 # when none can); 0 or less only yields.
+[* | ms:int] -> [*]
 word async_sleep_ms
     dup 0 <= if drop yield ret end
     _async_timer
@@ -1478,16 +1478,16 @@ end
 
 # ── Non-blocking I/O for tasks ───────────────────────────────
 
-#set_nonblocking [* | fd:Fd] -> [* | result:int]
 # Makes reads, writes and accepts on fd return -EAGAIN instead of blocking.
+[* | fd:Fd] -> [* | result:int]
 word set_nonblocking
     dup F_GETFL 0 syscall.fcntl
     dup 0 < if nip else O_NONBLOCK bor F_SETFL swap syscall.fcntl end
 end
 
-#async_read [*, fd:Fd, buf:ptr | len:int] -> [* | n:int] || [* | neg_errno:int]
 # One read, waiting (and letting other tasks run) until data is there.
 # 0 at the end of the input.
+[*, fd:Fd, buf:ptr | len:int] -> [* | n:int|Errno]
 word async_read
     begin
         2 pick 2 pick 2 pick syscall.read
@@ -1501,9 +1501,9 @@ word async_read
     again
 end
 
-#async_write_all [*, fd:Fd, buf:ptr | len:int] -> [* | written:int] || [* | neg_errno:int]
 # Writes all len bytes, waiting while fd cannot take more; an error is
 # returned only when nothing was written.
+[*, fd:Fd, buf:ptr | len:int] -> [* | written:int|Errno]
 word async_write_all
     0
     while 2dup > do
@@ -1523,9 +1523,9 @@ word async_write_all
 end
 must-use
 
-#async_accept [* | fd:Fd] -> [* | client_fd:Fd] || [* | neg_errno:int]
 # Waits for a connection on a non-blocking listening socket; the new socket
 # is non-blocking too.
+[* | fd:Fd] -> [* | client_fd:Fd|Errno]
 word async_accept
     begin
         dup 0 0 O_NONBLOCK O_CLOEXEC bor syscall.accept4
@@ -1540,10 +1540,10 @@ word async_accept
 end
 must-use
 
-#async_connect [*, fd:Fd, sa:ptr | sa_len:int] -> [* | res:int]
 # Connects a non-blocking socket to the address (net.sl's sockaddr_ip! and
 # sockaddr_len), waiting without holding up the other tasks: 0, or a negative
 # errno.
+[*, fd:Fd, sa:ptr | sa_len:int] -> [* | res:int]
 word async_connect
     let fd sa n in
         fd sa n syscall.connect

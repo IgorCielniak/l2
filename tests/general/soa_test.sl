@@ -7,7 +7,7 @@ import arena.sl
 import containers.sl
 import soa.sl
 
-kind Fd int
+type Fd int
 struct In field a i16 field b f32 end
 struct Mid field z u8 field in In field ar i32 3 end
 struct All
@@ -29,8 +29,8 @@ make Points Soa(Point)
 
 word show puti " " write_buf end
 
-#fields [*] -> [*]
 # Every field of element 1 is written, and those of 0 and 2 stay 0.
+[*] -> [*]
 word fields
     1 Alls.new 3 Alls.resize let s in
         s 1 -5 Alls.b1!  s 1 200 Alls.b2!  s 1 -300 Alls.h1!  s 1 60000 Alls.h2!
@@ -64,8 +64,8 @@ word fields
     end
 end
 
-#mixed [*] -> [*]
 # A cstruct's padding is in no column.
+[*] -> [*]
 word mixed
     4 Mixeds.new Mixeds.add let s i in
         s i -3 Mixeds.c!  s i -1 Mixeds.l!  s i 1 Mixeds.b!  s i 0.25 Mixeds.f!
@@ -74,10 +74,10 @@ word mixed
     end
 end
 
-#ids [* | s:Points] -> [*]
+[* | s:Points] -> [*]
 word ids let s in s Points.len for i in s i Points.id@ show end s Points.len puti cr end end
 
-#lists [*] -> [*]
+[*] -> [*]
 word lists
     1 Points.new Point.size alloc as Point let s p in
         6 for i in p i int>float Point.x! p i 10 * int>float Point.y! p i Point.id! s p Points.push s! end
@@ -103,7 +103,7 @@ word lists
     end
 end
 
-#in_arena [*] -> [*]
+[*] -> [*]
 word in_arena
     4096 arena_new let ar in
         ar arena_allocator let A in
@@ -118,8 +118,8 @@ word in_arena
     end
 end
 
-#by_name [*] -> [*]
 # The fields as the let name's words.
+[*] -> [*]
 word by_name
     2 Alls.new 2 Alls.resize let s:Alls in
         2 for i in

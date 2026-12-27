@@ -20,24 +20,24 @@ const SIG_BLOCK 0
 const SIG_UNBLOCK 1
 const SIG_SETMASK 2
 
-#__sig_mask [*, how:int | sig:int] -> [* | res:int]
+[*, how:int | sig:int] -> [* | res:int]
 word __sig_mask
     1 swap 1 - shl
     let how m in how &m 0 8 syscall.rt_sigprocmask end
 end
 
-#sig_block [* | sig:int] -> [* | res:int]
 # Blocks the signal (it waits instead of being delivered): 0 or a negative
 # errno.
+[* | sig:int] -> [* | res:int]
 word sig_block SIG_BLOCK swap __sig_mask end
 must-use
 
-#sig_unblock [* | sig:int] -> [* | res:int]
 # Unblocks the signal: one that waits is delivered now.
+[* | sig:int] -> [* | res:int]
 word sig_unblock SIG_UNBLOCK swap __sig_mask end
 
-#sig_blocked? [* | sig:int] -> [* | flag:flag]
 # 1 when the calling thread blocks the signal.
+[* | sig:int] -> [* | bool]
 word sig_blocked?
     0 let sig m in
         SIG_BLOCK 0 &m 8 syscall.rt_sigprocmask drop
@@ -45,9 +45,9 @@ word sig_blocked?
     end
 end
 
-#signalfd_new [* | sig:int] -> [* | fd:Fd]
 # Blocks the signal and gives a descriptor (nonblocking, close-on-exec)
 # that is readable while one waits, or a negative errno.
+[* | sig:int] -> [* | fd:Fd]
 word signalfd_new
     dup sig_block dup 0 < if nip as Fd ret end drop
     1 swap 1 - shl
@@ -55,9 +55,9 @@ word signalfd_new
 end
 must-use
 
-#signalfd_read [* | fd:Fd] -> [* | sig:int]
 # The next waiting signal, read (and so no longer waiting): its number, 0
 # when none waits, or a negative errno.
+[* | fd:Fd] -> [* | sig:int]
 word signalfd_read
     tls TLS_SIGINFO2 +
     let fd buf in

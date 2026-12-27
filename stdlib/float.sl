@@ -6,25 +6,25 @@ import is.sl
 
 # Arithmetic
 
-#f+ [*, x1:float | x2:float] -> [* | x3:float]
 # x1 + x2 for doubles.
-:asm f+ [*, x1:float:xmm1 | x2:float:xmm0] -> [* | x3:float:xmm1] { addsd xmm1, xmm0 } ;
+[*, x1:float:xmm1 | x2:float:xmm0] -> [* | float:xmm1]
+:asm f+ { addsd xmm1, xmm0 } ;
 
-#f- [*, x1:float | x2:float] -> [* | x3:float]
 # x1 - x2 for doubles.
-:asm f- [*, x1:float:xmm1 | x2:float:xmm0] -> [* | x3:float:xmm1] { subsd xmm1, xmm0 } ;
+[*, x1:float:xmm1 | x2:float:xmm0] -> [* | float:xmm1]
+:asm f- { subsd xmm1, xmm0 } ;
 
-#f* [*, x1:float | x2:float] -> [* | x3:float]
 # x1 * x2 for doubles.
-:asm f* [*, x1:float:xmm1 | x2:float:xmm0] -> [* | x3:float:xmm1] { mulsd xmm1, xmm0 } ;
+[*, x1:float:xmm1 | x2:float:xmm0] -> [* | float:xmm1]
+:asm f* { mulsd xmm1, xmm0 } ;
 
-#f/ [*, x1:float | x2:float] -> [* | x3:float]
 # x1 / x2 for doubles.
-:asm f/ [*, x1:float:xmm1 | x2:float:xmm0] -> [* | x3:float:xmm1] { divsd xmm1, xmm0 } ;
+[*, x1:float:xmm1 | x2:float:xmm0] -> [* | float:xmm1]
+:asm f/ { divsd xmm1, xmm0 } ;
 
-#fneg [* | x:float] -> [* | -x:float]
 # -x for a double (its sign bit flipped).
-:asm fneg [* | x:float:xmm0] -> [* | -x:float:xmm0] {
+[* | x:float:xmm0] -> [* | float:xmm0]
+:asm fneg {
     mov rax, 0x8000000000000000
     movq xmm1, rax
     xorpd xmm0, xmm1
@@ -32,9 +32,9 @@ import is.sl
 
 # Comparison
 
-#f== [*, x1:float | x2:float] -> [* | flag]
 # 1 if the double x1 == x2, else 0 (0 for a NaN).
-:asm f== [*, x1:float:xmm1 | x2:float:xmm0] -> [* | flag:rax] {
+[*, x1:float:xmm1 | x2:float:xmm0] -> [* | bool:rax]
+:asm f== {
     ucomisd xmm0, xmm1
     mov rax, 0
     mov rcx, 0
@@ -43,17 +43,17 @@ import is.sl
     and rax, rcx
 } ;
 
-#f< [*, x1:float | x2:float] -> [* | flag]
 # 1 if the double x1 < x2, else 0 (0 for a NaN).
-:asm f< [*, x1:float:xmm1 | x2:float:xmm0] -> [* | flag:rax] {
+[*, x1:float:xmm1 | x2:float:xmm0] -> [* | bool:rax]
+:asm f< {
     ucomisd xmm0, xmm1
     mov rax, 0
     seta al               ; Above (a > b) -> b < a
 } ;
 
-#f> [*, x1:float | x2:float] -> [* | flag]
 # 1 if the double x1 > x2, else 0 (0 for a NaN).
-:asm f> [*, x1:float:xmm1 | x2:float:xmm0] -> [* | flag:rax] {
+[*, x1:float:xmm1 | x2:float:xmm0] -> [* | bool:rax]
+:asm f> {
     ucomisd xmm1, xmm0
     mov rax, 0
     seta al               ; b > a
@@ -61,44 +61,44 @@ import is.sl
 
 # Conversion
 
-#int>float [* | x] -> [* | xf:float]
 # The integer x as a double (rounded when it needs more than 53 bits).
-:asm int>float [* | n:rax] -> [* | x:float:xmm0] {
+[* | n:int:rax] -> [* | x:float:xmm0]
+:asm int>float {
     xorps xmm0, xmm0    ; (cvtsi2sd alone waits for what xmm0 held)
     cvtsi2sd xmm0, rax
 } ;
 
-#float>int [* | xf:float] -> [* | x]
 # The double truncated toward zero to an integer (a NaN, or a value past the
 # range of an integer, gives -2^63).
-:asm float>int [* | x:float:xmm0] -> [* | n:rax] { cvttsd2si rax, xmm0 } ;
+[* | float:xmm0] -> [* | n:int:rax]
+:asm float>int { cvttsd2si rax, xmm0 } ;
 
-#f<= [*, x1:float | x2:float] -> [* | flag]
 # 1 if the double x1 <= x2, else 0 (0 for a NaN).
-:asm f<= [*, x1:float:xmm1 | x2:float:xmm0] -> [* | flag:rax] {
+[*, x1:float:xmm1 | x2:float:xmm0] -> [* | bool:rax]
+:asm f<= {
     ucomisd xmm0, xmm1
     mov rax, 0
     setae al              ; x2 >= x1, not unordered
 } ;
 
-#f>= [*, x1:float | x2:float] -> [* | flag]
 # 1 if the double x1 >= x2, else 0 (0 for a NaN).
-:asm f>= [*, x1:float:xmm1 | x2:float:xmm0] -> [* | flag:rax] {
+[*, x1:float:xmm1 | x2:float:xmm0] -> [* | bool:rax]
+:asm f>= {
     ucomisd xmm1, xmm0
     mov rax, 0
     setae al              ; x1 >= x2, not unordered
 } ;
 
-#f!= [*, x1:float | x2:float] -> [* | flag]
 # 1 if the double x1 != x2, else 0 (1 for a NaN).
+[*, x1:float | x2:float] -> [* | bool]
 word f!= f== 0 == end
 
-#fnan? [* | x] -> [* | flag]
 # 1 when x is a NaN.
+[* | x:any] -> [* | bool]
 word fnan? as int 1 shl 0xffe0000000000000 u> end wrapping
 
-#finf? [* | x] -> [* | flag]
 # 1 when x is infinite (either sign).
+[* | x:any] -> [* | bool]
 word finf? as int 1 shl 0xffe0000000000000 == end wrapping
 
 # Constants (the bits of the doubles)
@@ -110,17 +110,17 @@ const F_E 0x4005bf0a8b145769
 
 # Rounding and other operations
 
-#fabs [* | x:float] -> [* | y:float]
 # x without its sign.
-:asm fabs [* | x:float:rax] -> [* | y:float:rax] { btr rax, 63 } ;
+[* | x:float:rax] -> [* | y:float:rax]
+:asm fabs { btr rax, 63 } ;
 
-#fsqrt [* | x:float] -> [* | root:float]
 # The square root of x (NaN for x < 0).
-:asm fsqrt [* | x:float:xmm0] -> [* | root:float:xmm0] { sqrtsd xmm0, xmm0 } ;
+[* | x:float:xmm0] -> [* | root:float:xmm0]
+:asm fsqrt { sqrtsd xmm0, xmm0 } ;
 
-#fmin [*, x1:float | x2:float] -> [* | x3:float]
 # The smaller of x1 and x2; when one is a NaN, the other.
-:asm fmin [*, a:float:xmm1 | b:float:xmm0] -> [* | m:float:xmm1] {
+[*, a:float:xmm1 | b:float:xmm0] -> [* | m:float:xmm1]
+:asm fmin {
     ucomisd xmm1, xmm1
     jp .second
     ucomisd xmm0, xmm0
@@ -132,9 +132,9 @@ const F_E 0x4005bf0a8b145769
 .done:
 } ;
 
-#fmax [*, x1:float | x2:float] -> [* | x3:float]
 # The larger of x1 and x2; when one is a NaN, the other.
-:asm fmax [*, a:float:xmm1 | b:float:xmm0] -> [* | m:float:xmm1] {
+[*, a:float:xmm1 | b:float:xmm0] -> [* | m:float:xmm1]
+:asm fmax {
     ucomisd xmm1, xmm1
     jp .second
     ucomisd xmm0, xmm0
@@ -146,8 +146,8 @@ const F_E 0x4005bf0a8b145769
 .done:
 } ;
 
-#ffloor [* | x:float] -> [* | y:float]
 # The largest integral double not above x.
+[* | x:float] -> [* | y:float]
 :asm ffloor {
     sub rsp, 8
     fnstcw [rsp]
@@ -163,8 +163,8 @@ const F_E 0x4005bf0a8b145769
     add rsp, 8
 } ;
 
-#fceil [* | x:float] -> [* | y:float]
 # The smallest integral double not below x.
+[* | x:float] -> [* | y:float]
 :asm fceil {
     sub rsp, 8
     fnstcw [rsp]
@@ -180,8 +180,8 @@ const F_E 0x4005bf0a8b145769
     add rsp, 8
 } ;
 
-#ftrunc [* | x:float] -> [* | y:float]
 # x without its fraction (rounded toward zero).
+[* | x:float] -> [* | y:float]
 :asm ftrunc {
     sub rsp, 8
     fnstcw [rsp]
@@ -196,9 +196,9 @@ const F_E 0x4005bf0a8b145769
     add rsp, 8
 } ;
 
-#fround [* | x:float] -> [* | y:float]
 # x rounded to the nearest integral double, a half away from zero (C's
 # round).
+[* | x:float] -> [* | y:float]
 word fround
     dup ftrunc
     let x t in
@@ -210,8 +210,8 @@ word fround
     end
 end
 
-#fmod [*, x1:float | x2:float] -> [* | r:float]
 # The remainder of x1 / x2 with x1's sign, exactly (C's fmod).
+[*, x1:float | x2:float] -> [* | r:float]
 :asm fmod {
     fld qword [r12]           ; x2
     fld qword [r12 + 8]       ; x1
@@ -225,12 +225,12 @@ end
     fstp qword [r12]
 } ;
 
-#ffloordivmod [*, x1:float | x2:float] -> [*, q:float | r:float]
 # Python's divmod on doubles: q is x1 / x2 rounded down (a whole number),
 # and r the remainder, 0 or with x2's sign (a zero r has x2's sign).  Both
 # are worked out from fmod as Python does, so they agree with each other:
 # 1.0 0.1 gives 9.0 and 0.09999999999999995 (1.0 0.1 f/ ffloor is 10.0).
 # A 0.0 x2 gives nan twice.
+[*, x1:float | x2:float] -> [*, q:float | r:float]
 word ffloordivmod
     let x y in
         x y fmod
@@ -255,22 +255,22 @@ word ffloordivmod
     end
 end
 
-#ffloordiv [*, x1:float | x2:float] -> [* | q:float]
 # x1 / x2 rounded down, as Python's // on doubles (see ffloordivmod).
+[*, x1:float | x2:float] -> [* | q:float]
 word ffloordiv ffloordivmod drop end
 
-#ffloormod [*, x1:float | x2:float] -> [* | r:float]
 # The remainder of ffloordiv: 0 or with x2's sign, as Python's % on
 # doubles (fmod's has x1's sign).
+[*, float | float] -> [* | r:float]
 word ffloormod ffloordivmod nip end
 
 # Exponentials, logarithms and trigonometry (the x87 unit's, in 80-bit
 # precision, rounded once to a double)
 
-#fsin [* | x:float] -> [* | y:float]
 # The sine of x (radians; NaN when |x| >= 2^63).  The x87 unit
 # reduces x by a 66-bit pi: the result loses digits as |x| grows past
 # about 10^6 (5 of them at 10^16).
+[* | x:float] -> [* | y:float]
 :asm fsin {
     fld qword [r12]
     fsin
@@ -286,10 +286,10 @@ word ffloormod ffloordivmod nip end
 .done:
 } ;
 
-#fcos [* | x:float] -> [* | y:float]
 # The cosine of x (radians; NaN when |x| >= 2^63).  The x87 unit
 # reduces x by a 66-bit pi: the result loses digits as |x| grows past
 # about 10^6 (5 of them at 10^16).
+[* | x:float] -> [* | y:float]
 :asm fcos {
     fld qword [r12]
     fcos
@@ -305,10 +305,10 @@ word ffloormod ffloordivmod nip end
 .done:
 } ;
 
-#ftan [* | x:float] -> [* | y:float]
 # The tangent of x (radians; NaN when |x| >= 2^63).  The x87 unit
 # reduces x by a 66-bit pi: the result loses digits as |x| grows past
 # about 10^6 (5 of them at 10^16).
+[* | x:float] -> [* | y:float]
 :asm ftan {
     fld qword [r12]
     fptan
@@ -325,8 +325,8 @@ word ffloormod ffloordivmod nip end
 .done:
 } ;
 
-#fatan2 [*, y:float | x:float] -> [* | angle:float]
 # The angle of the point (x, y) from the x axis, -pi to pi.
+[*, y:float | x:float] -> [* | angle:float]
 :asm fatan2 {
     fld qword [r12 + 8]       ; y
     fld qword [r12]           ; x
@@ -335,12 +335,12 @@ word ffloormod ffloordivmod nip end
     fstp qword [r12]
 } ;
 
-#fatan [* | x:float] -> [* | angle:float]
 # The arctangent of x, -pi/2 to pi/2.
+[* | x:float] -> [* | angle:float]
 word fatan 0x3ff0000000000000 fatan2 end
 
-#__f_exp [* | x] -> [* | y]
 # e^x for a finite x (0 or infinity when out of range).
+[* | x:any] -> [* | y:any]
 :asm __f_exp {
     fld qword [r12]           ; x
     fldl2e
@@ -357,8 +357,8 @@ word fatan 0x3ff0000000000000 fatan2 end
     fstp qword [r12]
 } ;
 
-#fexp [* | x:float] -> [* | y:float]
 # e^x.
+[* | x:float] -> [* | y:float]
 word fexp
     dup fnan? if ret end
     dup F_INF == if ret end
@@ -366,8 +366,8 @@ word fexp
     __f_exp
 end
 
-#__f_powpos [*, x | y] -> [* | z]
 # x^y for a finite x > 0 and a finite y (0 or infinity when out of range).
+[*, x:any | y:any] -> [* | z:any]
 :asm __f_powpos {
     fld qword [r12]           ; y
     fld qword [r12 + 8]       ; x
@@ -385,8 +385,8 @@ end
     fstp qword [r12]
 } ;
 
-#flog [* | x:float] -> [* | y:float]
 # The natural logarithm of x (-infinity for 0, NaN below 0).
+[* | x:float] -> [* | y:float]
 :asm flog {
     fldln2
     fld qword [r12]
@@ -394,8 +394,8 @@ end
     fstp qword [r12]
 } ;
 
-#flog2 [* | x:float] -> [* | y:float]
 # The base-2 logarithm of x.
+[* | x:float] -> [* | y:float]
 :asm flog2 {
     fld1
     fld qword [r12]
@@ -403,8 +403,8 @@ end
     fstp qword [r12]
 } ;
 
-#flog10 [* | x:float] -> [* | y:float]
 # The base-10 logarithm of x.
+[* | x:float] -> [* | y:float]
 :asm flog10 {
     fldlg2
     fld qword [r12]
@@ -412,12 +412,12 @@ end
     fstp qword [r12]
 } ;
 
-#__f_int? [* | x] -> [* | flag]
 # 1 when x is an integral double.
+[* | x:float] -> [* | bool]
 word __f_int? dup ftrunc f== end
 
-#__f_ipow [*, x:float | n] -> [* | y]
 # x^n by squaring, for an integer n >= 0.
+[*, x:float | n:int] -> [* | y:float]
 word __f_ipow
     0x3ff0000000000000 rot rot
     let r x n in
@@ -430,9 +430,9 @@ word __f_ipow
     end
 end
 
-#fpow [*, x:float | y:float] -> [* | z:float]
 # x raised to the power y (C's pow for the common cases: an integral y of
 # any x, 1 for y = 0, NaN for a negative x and a fractional y).
+[*, x:float | y:float] -> [* | z:float]
 word fpow
     let x y in
         y 0 f== if 0x3ff0000000000000 ret end
@@ -472,15 +472,15 @@ end
 # number of digits after the point, the address the text ends at and the
 # exponent of the last f>str_e.  They are shared: the text one of these
 # words leaves is valid until the next call of any of them.
-#__float_reserve [*] -> [*]
+[*] -> [*]
 word __float_reserve
 end
 immediate compile-only
 __float_reserve
 
-#__f_text [*] -> [* | addr]
 # The text buffer.
-:asm __f_text [*] -> [* | addr:rax] {
+[*] -> [* | addr:ptr:rax]
+:asm __f_text {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
@@ -490,9 +490,9 @@ __float_reserve
 }
 ;
 
-#__f_limbs [*] -> [* | addr]
 # The pieces of the number being converted.
-:asm __f_limbs [*] -> [* | addr:rax] {
+[*] -> [* | addr:ptr:rax]
+:asm __f_limbs {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls2
@@ -502,10 +502,10 @@ __float_reserve
 }
 ;
 
-#__f_state [*] -> [* | addr]
 # The start of the text, the number of pieces, the digit count, the digits
 # after the point, the end of the text and the last exponent.
-:asm __f_state [*] -> [* | addr:rax] {
+[*] -> [* | addr:ptr:rax]
+:asm __f_state {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls3
@@ -515,26 +515,26 @@ __float_reserve
 }
 ;
 
-#__f_n@ [*] -> [* | n]
 # The number of pieces the number has.
+[*] -> [* | n:int]
 inline word __f_n@ __f_state 8 + @ end
 
-#__f_n! [* | n] -> [*]
 # Sets the number of pieces.
+[* | n:int] -> [*]
 inline word __f_n! __f_state 8 + swap ! end
 
-#__f_limb@ [* | i] -> [* | piece]
 # Piece i of the number (0 past its top).
+[* | i:int] -> [* | piece:any]
 word __f_limb@
     dup __f_n@ < if 8 * __f_limbs + @ else drop 0 end
 end
 
-#__f_limb! [*, i | piece] -> [*]
 # Sets piece i of the number.
+[*, i:int | piece:any] -> [*]
 word __f_limb! swap 8 * __f_limbs + swap ! end
 
-#__f_mul [* | k] -> [*]
 # Multiplies the number by k (below 2^31).
+[* | k:int] -> [*]
 word __f_mul
     0 0 let k carry i in
         while i __f_n@ < do
@@ -547,16 +547,16 @@ word __f_mul
     end
 end
 
-#__f_mul10 [* | s] -> [*]
 # Multiplies the number by 10^s (s >= 0).
+[* | s:any] -> [*]
 word __f_mul10
     while dup 9 >= do 1000000000 __f_mul 9 - end
     1 swap for 10 * end
     dup 1 > if __f_mul else drop end
 end
 
-#__f_shl [* | s] -> [*]
 # Shifts the number left by s bits.
+[* | s:int] -> [*]
 word __f_shl
     dup 5 shr swap 31 band 0 0
     let q b carry i in
@@ -582,14 +582,14 @@ word __f_shl
     end
 end
 
-#__f_bit [* | i] -> [* | bit]
 # Bit i of the number.
+[* | i:int] -> [* | bit:int]
 word __f_bit
     dup 5 shr __f_limb@ swap 31 band shr 1 band
 end
 
-#__f_below [* | i] -> [* | flag]
 # Nonzero when a bit of the number under bit i is set.
+[* | i:int] -> [* | bool]
 word __f_below
     dup 5 shr swap 31 band
     let j b in
@@ -599,8 +599,8 @@ word __f_below
     end
 end
 
-#__f_shr [* | k] -> [*]
 # Shifts the number right by k bits (the bits shifted out are lost).
+[* | k:int] -> [*]
 word __f_shr
     dup 5 shr swap 31 band 0 0
     let q b i m in
@@ -617,8 +617,8 @@ word __f_shr
     end
 end
 
-#__f_inc [*] -> [*]
 # Adds 1 to the number.
+[*] -> [*]
 word __f_inc
     0
     begin
@@ -631,10 +631,10 @@ word __f_inc
     again
 end
 
-#__f_shr_round [*, k | sticky] -> [*]
 # Divides the number by 2^k (k > 0), rounding to the nearest and a tie to
 # the even neighbour; sticky is nonzero when the number stands for a value
 # a little above it (bits already cut off below).
+[*, k:int | sticky:any] -> [*]
 word __f_shr_round
     let k sticky in
         # the bit under the cut, and whether anything below that one is set
@@ -649,8 +649,8 @@ word __f_shr_round
     end
 end
 
-#__f_trim [*] -> [*]
 # Drops the zero pieces at the top of the number.
+[*] -> [*]
 word __f_trim
     begin
         __f_n@ dup 0 == if drop ret end
@@ -659,8 +659,8 @@ word __f_trim
     again
 end
 
-#__f_divk [* | k] -> [* | rem]
 # Divides the number by k (1 to 2^32 - 1), leaving the remainder.
+[* | k:any] -> [* | rem:int]
 word __f_divk
     >r 0 __f_n@
     while dup 0 > do
@@ -672,9 +672,9 @@ word __f_divk
     drop rdrop
 end
 
-#__f_div10 [* | t:int] -> [* | sticky]
 # Divides the number by 10^t (t >= 0), rounding down: nonzero when the
 # remainder was.
+[* | t:int] -> [* | sticky:int]
 word __f_div10
     0 swap
     while dup 9 >= do 1000000000 __f_divk rot bor swap 9 - end
@@ -682,9 +682,9 @@ word __f_div10
     dup 1 > if __f_divk bor else drop end
 end
 
-#__f_div10_round [* | t] -> [*]
 # Divides the number by 10^t (t > 0), rounding to the nearest and a tie to
 # the even neighbour.
+[* | t:int] -> [*]
 word __f_div10_round
     1 - __f_div10 10 __f_divk
     let sticky d in
@@ -692,9 +692,9 @@ word __f_div10_round
     end
 end
 
-#__f_load [* | x] -> [* | e]
 # Sets the number to the mantissa of |x| (finite): |x| is the number times
 # 2^e.
+[* | x:int] -> [* | e:int]
 word __f_load
     dup 52 shr 2047 band swap 4503599627370495 band
     let be m in
@@ -705,9 +705,9 @@ word __f_load
     end
 end
 
-#__f_scaled [*, x:float | s:int] -> [*]
 # Sets the number to |x| * 10^s rounded to an integer (to the nearest, a tie
 # to the even one).
+[*, x:float | s:int] -> [*]
 word __f_scaled
     swap as int __f_load
     let s e in
@@ -724,9 +724,9 @@ word __f_scaled
     end
 end
 
-#__f_pow5 [* | n:int] -> [* | p:int]
 # 5^n for an n from 0 to 27 (the powers one cell holds).
-:asm __f_pow5 [* | n:int:rcx] -> [* | p:int:rax] {
+[* | n:int:rcx] -> [* | p:int:rax]
+:asm __f_pow5 {
     lea rax, [rel .powers]
     mov rax, [rax + rcx*8]
     jmp .end
@@ -742,11 +742,11 @@ end
 }
 ;
 
-#__f_dec [*, x, s:int | pow5:int] -> [*, d:int | rest:int]
 # |x| * 10^s for an s from -27 to 27 (pow5 is 5^|s|), exactly: d is it
 # rounded down, rest what is cut off: 0 nothing, 1 below a half, 2 a half,
 # 3 more; -1 when d would not be below 2^63.
-:asm __f_dec [*, x:rax, s:int:r8 | pow5:int:r9] -> [*, d:int:rax | rest:int:r10] {
+[*, x:any:rax, s:int:r8 | pow5:int:r9] -> [*, d:int:rax | rest:int:r10]
+:asm __f_dec {
     ; |x| = r11 * 2^rcx
     mov rcx, rax
     shr rcx, 52
@@ -888,9 +888,9 @@ end
 }
 ;
 
-#__f_near [*, x | s:int] -> [* | d:int]
 # |x| * 10^s rounded to an integer (to the nearest, a tie to the even
 # one), or -1 when s or the integer is too large for __f_dec.
+[*, x:any | s:int] -> [* | d:int]
 word __f_near
     dup 27 + 54 u> if 2drop -1 ret end
     dup abs __f_pow5 __f_dec
@@ -898,9 +898,9 @@ word __f_near
     2 == if dup 1 band + else 1 + end
 end
 
-#__f_digits [*, state:ptr, d:int | frac:int] -> [*]
 # __f_render for the number d.
-:asm __f_digits [*, state:ptr:rdi, d:int:rax | frac:int:rcx] -> [*] {
+[*, state:ptr:rdi, d:int:rax | frac:int:rcx] -> [*]
+:asm __f_digits {
     ; rsi the place, from the last digit on toward the front, rax what is left
     ; of d, r9 the factor that divides by 10 (the product's high half >> 3)
     mov rsi, [rdi]
@@ -935,9 +935,9 @@ end
 }
 ;
 
-#__f_put_scaled [*, x:float, s:int | frac:int] -> [*]
 # Puts |x| * 10^s, rounded to an integer, as the text, with a point before
 # the last frac digits.
+[*, x:float, s:int | frac:int] -> [*]
 word __f_put_scaled
     let x s frac in
         x s __f_near let d in
@@ -951,36 +951,36 @@ word __f_put_scaled
     end
 end
 
-#__f_put [* | byte] -> [*]
 # Puts a byte before the text.
+[* | byte:int] -> [*]
 word __f_put
     __f_state @ 1 - dup __f_state swap ! swap u8!
 end
 
-#__f_append [* | byte] -> [*]
 # Puts a byte after the text.
+[* | byte:int] -> [*]
 word __f_append
     __f_state 32 + @ swap u8! __f_state 32 + 1 +!
 end
 
-#__f_digit [* | d] -> [*]
 # Puts a digit before the text, the point first when as many digits as go
 # after it are there.
+[* | d:int] -> [*]
 word __f_digit
     __f_state 16 + @ __f_state 24 + @ == __f_state 24 + @ 0 > and if 46 __f_put end
     48 + __f_put
     __f_state 16 + dup @ 1 + !
 end
 
-#__f_begin [*] -> [*]
 # An empty text.
+[*] -> [*]
 word __f_begin
     __f_text 376 + dup __f_state swap ! __f_state 32 + swap !
 end
 
-#__f_render [* | frac] -> [*]
 # Puts the number's digits as the text, with a point before the last frac
 # of them (none for 0), and at least one digit before the point.
+[* | frac:any] -> [*]
 word __f_render
     __f_state 24 + swap !
     __f_state 16 + 0 !
@@ -1001,12 +1001,12 @@ word __f_render
     end
 end
 
-#__f_div1e9 [*] -> [* | rem]
 # Divides the number by 10^9, leaving the remainder.
+[*] -> [* | rem:int]
 word __f_div1e9 1000000000 __f_divk end
 
-#__f_special [* | x] -> [* | flag]
 # For an infinity or a NaN, puts "inf" or "nan" as the text: 1; else 0.
+[* | any] -> [* | bool]
 word __f_special
     as int dup 52 shr 2047 band 2047 != if drop 0 ret end
     # bytes, not a string literal, so that compile-time code can call it
@@ -1018,15 +1018,15 @@ word __f_special
     1
 end
 
-#__f_text_of [* | x] -> [*, addr | len]
 # The text, with a '-' before it when x's sign bit is set.
+[* | float] -> [*, addr:ptr | len:int]
 word __f_text_of
     0 < if 45 __f_put end
     __f_state @ __f_state 32 + @ over -
 end
 
-#__f_fixed [*, xf:float | prec] -> [*, addr | len]
 # f>str_f's text, prec from 0 to 40 (to 43 for one of f>str_g's, below 1).
+[*, xf:float | prec:int] -> [*, addr:ptr | len:int]
 word __f_fixed
     let x p in
         __f_begin
@@ -1035,21 +1035,21 @@ word __f_fixed
     end
 end
 
-#f>str_f [*, xf:float | prec] -> [*, tmp addr | len]
 # The double as C's printf("%.*f") writes it: prec digits after the point
 # (0 to 40; none and no point for 0), rounded to the nearest from the exact
 # binary value (a tie to even), every digit of a large number, and inf or
 # nan (a - before any of them when the sign bit is set).  The text is in a
 # static buffer that the next of these words overwrites.
+[*, xf:float | prec:int] -> [*, tmp addr:ptr | len:int]
 word f>str_f 0 max 40 min __f_fixed end
 
-#f>str [* | xf:float] -> [*, tmp addr | len]
 # f>str_f with 6 digits after the point, as C's printf("%f").
+[* | xf:float] -> [*, tmp addr:ptr | len:int]
 word f>str 6 f>str_f end
 
-#__f_log10_est [* | x] -> [* | e]
 # About log10(|x|) for a finite nonzero x, rounded down: the exponent of
 # its leading decimal digit, or one more or less.
+[* | x:float] -> [* | e:int]
 word __f_log10_est
     as int dup 52 shr 2047 band
     dup if
@@ -1063,8 +1063,8 @@ word __f_log10_est
     78913 * 18 sar
 end
 
-#__f_append_exp [* | e:int] -> [*]
 # Puts the exponent after the text: e, a sign and at least two digits.
+[* | e:int] -> [*]
 word __f_append_exp
     101 __f_append
     dup 0 < if 45 else 43 end __f_append
@@ -1073,10 +1073,10 @@ word __f_append_exp
     dup 10 / 48 + __f_append 10 % 48 + __f_append
 end
 
-#f>str_e [*, xf:float | prec] -> [*, tmp addr | len]
 # The double as C's printf("%.*e") writes it: one digit, then prec (0 to
 # 40) after the point, then e and the exponent (a sign and at least two
 # digits), rounded to the nearest (a tie to even); inf or nan as f>str_f.
+[*, xf:float | prec:int] -> [*, tmp addr:ptr | len:int]
 word f>str_e
     0 max 40 min
     let x p in
@@ -1103,10 +1103,10 @@ word f>str_e
     end
 end
 
-#__f_strip [*, addr, len | upto] -> [*, addr | len]
 # Drops the zeros at the end of the text's first upto bytes after its
 # point, and the point when nothing is left after it, moving the rest of
 # the text down.
+[*, addr:ptr, len:int | upto:int] -> [*, addr:ptr | len:int]
 word __f_strip
     let a n k in
         a k 46 index_of_byte 0 < if a n ret end
@@ -1120,11 +1120,11 @@ word __f_strip
     end
 end
 
-#f>str_g [*, xf:float | prec] -> [*, tmp addr | len]
 # The double as C's printf("%.*g") writes it: prec significant digits (1
 # when 0; up to 40), in f>str_f's form when the exponent is at least -4
 # and below prec, else in f>str_e's, without the zeros at the end of the
 # fraction (nor a point with nothing after it).
+[*, xf:float | prec:any] -> [*, tmp addr:ptr | len:int]
 word f>str_g
     dup 0 == if drop 1 end 40 min
     let x p in
@@ -1142,11 +1142,11 @@ word f>str_g
     end
 end
 
-#__f_short_at [*, x:int, p:int | e:int] -> [*, d:int, e:int | flag:flag]
 # |x|, not 0, rounded to p digits after the first as f>str_e does it: the
 # digits as an integer, the decimal exponent (e: that or a smaller one near
 # it), and whether they read back as |x|; -1 for one that __f_near or __fp_near does not
 # take.
+[*, x:int, p:int | e:int] -> [*, d:int, e:int | ok:int]
 word __f_short_at
     let x p e in
         10 p for 10 * end let above in
@@ -1170,10 +1170,10 @@ word __f_short_at
     end
 end
 
-#__f_shortest [* | x] -> [*, d:int, p:int | e:int]
 # The fewest digits with which x reads back, as an integer, how many come
 # after the first, and the decimal exponent; p is -1 when __f_short_at
 # cannot tell.
+[* | x:float] -> [*, d:int, p:int | e:int]
 word __f_shortest
     dup as int 0x7fffffffffffffff band 0 == if drop 0 0 0 ret end
     dup __f_log10_est 0 0 0 16
@@ -1181,7 +1181,7 @@ word __f_shortest
         # (more digits are never worse, and 16 after the first do)
         while lo hi <= do
             lo hi + 2 / let p in
-                x p e __f_short_at let dp ep ok in
+                x as int p e __f_short_at let dp ep ok in
                     ok 0 < if 0 -1 0 ret end
                     ok if dp d! ep de! p 1 - hi! else p 1 + lo! end
                 end
@@ -1191,9 +1191,9 @@ word __f_shortest
     end
 end
 
-#__f_short_slow [* | x:float] -> [*]
 # The text of f>str_short for a number above 0 that __f_shortest does not
 # take (whose exponent is past the ones written without it).
+[* | float] -> [*]
 word __f_short_slow
     let x in
         x as int 4503599627370495 band if
@@ -1225,12 +1225,12 @@ word __f_short_slow
     end
 end
 
-#f>str_short [* | xf:float] -> [*, tmp addr | len]
 # The shortest text that reads back as the same double, as Python's repr
 # writes it: fixed, with at least one digit after the point, for a
 # decimal exponent from -4 to 15 (0.0001, 0.1, 100.0), else with an
 # exponent (1e-05, 1e+16); inf, -inf or nan.  The text is in the static
 # buffer of f>str_f.
+[* | xf:float] -> [*, tmp addr:ptr | len:int]
 word f>str_short
     dup fnan? over finf? or if 6 f>str_g ret end
     dup __f_shortest
@@ -1254,12 +1254,12 @@ word f>str_short
     end
 end
 
-#fput [* | xf:float] -> [*]
 # Prints a double as printf's %f does (see f>str).
+[* | xf:float] -> [*]
 word fput f>str write_buf end
 
-#fputln [* | xf:float] -> [*]
 # Prints a double as printf's %f does (see f>str), then a newline.
+[* | xf:float] -> [*]
 word fputln f>str 2dup + 10 u8! 1 + write_buf end
 
 # ---------------------------------------------------------------------------
@@ -1273,15 +1273,15 @@ word fputln f>str 2dup + 10 u8! 1 + write_buf end
 # M and D have 128 pieces each in .bss (800 digits and a power of ten down
 # to 10^-1124 take fewer than 3800 bits), shared like the text above.
 
-#__float_parse_reserve [*] -> [*]
+[*] -> [*]
 word __float_parse_reserve
 end
 immediate compile-only
 __float_parse_reserve
 
-#__fp_m [*] -> [* | b]
 # The big integer M.
-:asm __fp_m [*] -> [* | b:rax] {
+[*] -> [* | b:any:rax]
+:asm __fp_m {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls4
@@ -1291,9 +1291,9 @@ __float_parse_reserve
 }
 ;
 
-#__fp_d [*] -> [* | b]
 # The big integer D.
-:asm __fp_d [*] -> [* | b:rax] {
+[*] -> [* | b:any:rax]
+:asm __fp_d {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls5
@@ -1303,12 +1303,12 @@ __float_parse_reserve
 }
 ;
 
-#__fp_limb [*, b | i] -> [* | addr]
 # The address of piece i.
+[*, b:ptr | i:int] -> [* | addr:ptr]
 inline word __fp_limb 1 + 8 * + end
 
-#__fp_trim [* | b] -> [*]
 # No zero pieces at the top.
+[* | b:ptr] -> [*]
 word __fp_trim
     let b in
         while b @ 0 > and-if b b @ 1 - __fp_limb @ 0 == end do
@@ -1317,8 +1317,8 @@ word __fp_trim
     end
 end
 
-#__fp_set [*, b | v] -> [*]
 # b = v (below 2^32).
+[*, b:ptr | v:any] -> [*]
 word __fp_set
     let b v in
         b 1 !
@@ -1327,8 +1327,8 @@ word __fp_set
     end
 end
 
-#__fp_mul_add [*, b, m | a:int] -> [*]
 # b = b * m + a (m and a below 2^31).
+[*, b:ptr, m:int | a:int] -> [*]
 word __fp_mul_add
     0
     let b m carry i in
@@ -1345,8 +1345,8 @@ word __fp_mul_add
     end
 end
 
-#__fp_shl [*, b | k] -> [*]
 # b = b * 2^k.
+[*, b:ptr | k:int] -> [*]
 word __fp_shl
     let b k in
         b __fp_trim
@@ -1383,8 +1383,8 @@ word __fp_shl
     end
 end
 
-#__fp_bits [* | b] -> [* | n]
 # The length of b in bits.
+[* | b:ptr] -> [* | n:int]
 word __fp_bits
     dup __fp_trim
     let b in
@@ -1396,8 +1396,8 @@ word __fp_bits
     end
 end
 
-#__fp_cmp [*, a | b] -> [* | order]
 # -1, 0 or 1: a compared with b.
+[*, a:ptr | b:ptr] -> [* | order:int]
 word __fp_cmp
     over __fp_trim dup __fp_trim
     let a b in
@@ -1416,8 +1416,8 @@ word __fp_cmp
     end
 end
 
-#__fp_sub [*, a | b] -> [*]
 # a = a - b (b not above a).
+[*, a:ptr | b:ptr] -> [*]
 word __fp_sub
     0 0
     let a b borrow i in
@@ -1437,9 +1437,9 @@ word __fp_sub
     end
 end
 
-#__fp_double [*, negative, digits | exp10] -> [* | bits]
 # The double nearest to M * 10^exp10, where M has digits significant
 # digits, with the sign.
+[*, negative:any, digits:int | exp10:int] -> [* | bits:int]
 word __fp_double
     0x7ff0000000000000
     let minus nsig x inf in
@@ -1501,8 +1501,8 @@ word __fp_double
     end
 end
 
-#__fp_word? [*, addr, len, word_addr | word_len] -> [* | flag]
 # 1 when the string is the word, ignoring the case of ASCII letters.
+[*, addr:ptr, len:int, word_addr:ptr | word_len:int] -> [* | bool]
 word __fp_word?
     let a n w wn in
         n wn != if 0 ret end
@@ -1513,18 +1513,18 @@ word __fp_word?
     end
 end
 
-#__fp_load [* | n] -> [*]
 # The big integer M = n (from 0, below 10^18).
+[* | n:int] -> [*]
 word __fp_load
     __fp_m over 1000000000 / __fp_set
     __fp_m 1000000000 rot 1000000000 % __fp_mul_add
 end
 
-#__fp_scaled [*, w:int, e:int | pow5:int] -> [* | bits:int]
 # The double nearest to w * 10^e (a tie to the even one) for a w that is
 # not 0 and an e from -27 to 27 (pow5 is 5^|e|): exactly, as w * 5^e fits
 # two cells, and a quotient by 5^-e has 63 bits and its remainder.
-:asm __fp_scaled [*, w:int:rax, e:int:r8 | pow5:int:r9] -> [* | bits:int:rax] {
+[*, w:int:rax, e:int:r8 | pow5:int:r9] -> [* | bits:int:rax]
+:asm __fp_scaled {
     test r8, r8
     js .divided
     mul r9
@@ -1580,8 +1580,8 @@ end
 }
 ;
 
-#__fp_near [*, w:int | e:int] -> [* | bits:int]
 # The double nearest to w * 10^e, or -1 when e is not from -27 to 27.
+[*, w:int | e:int] -> [* | bits:int]
 word __fp_near
     over 0 == if 2drop 0 ret end
     dup abs 22 <= and-if over 53 shr 0 == end if
@@ -1596,10 +1596,10 @@ word __fp_near
     dup abs __f_pow5 __fp_scaled
 end
 
-#__fp_scan [*, p:ptr | n:int] -> [*, w:int, e:int | minus:int]
 # Reads a decimal number of up to 19 digits (zeros before them aside): its
 # digits as an integer, the power of ten and whether it has a '-'; minus is
 # -1 for any other text.
+[*, p:ptr | n:int] -> [*, w:int, e:int | minus:int]
 word __fp_scan
     dup 0 <= if 2drop 0 0 -1 ret end
     over + 0 0 0 0 0 0 0
@@ -1646,12 +1646,12 @@ word __fp_scan
 end
 wrapping
 
-#str>float [*, addr | len] -> [*, xf:float | ok]
 # The double nearest to the decimal number in the string (strtod's form:
 # an optional sign, digits with an optional point, an optional exponent
 # e or E with an optional sign; or inf, infinity or nan, in either case),
 # rounded correctly, half to even; ok is 1.  Anything else, a space
 # included, leaves 0 0.  Past 800 significant digits the rest only round.
+[*, addr:ptr | len:int] -> [*, xf:float | ok:bool]
 word str>float
     # most: up to 19 digits, and a power of ten from -27 to 27
     2dup __fp_scan let w e minus in

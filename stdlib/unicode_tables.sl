@@ -6,8 +6,8 @@ const _UC_UPPER_N 1450
 const _UC_LOWER_N 1433
 const _UC_FOLD_N 1457
 
-#_uc_reserve [*] -> [*]
 # Compile time: the tables in the program's .data.
+[*] -> [*]
 word _uc_reserve
     "align 8\nuc_props_tbl: dq 3, 655362, 720899, 851969, 917507, 2097280, 8323075, 10485888, 11075728, 11141248, 11337859, 11403408" ct-output-append-data
     "    dq 11468928, 50331716, 55508996, 55574596, 57671808, 75694148, 76021764, 76152960, 93388868, 96338048, 96403524, 96469120" ct-output-append-data
@@ -555,18 +555,18 @@ end
 immediate compile-only
 _uc_reserve
 
-#_uc_props [*] -> [* | addr:ptr]
-:asm _uc_props [*] -> [* | addr:ptr:rax] { lea rax, [rel uc_props_tbl] }
+[*] -> [* | addr:ptr:rax]
+:asm _uc_props { lea rax, [rel uc_props_tbl] }
 ;
 
-#_uc_upper [*] -> [* | addr:ptr]
-:asm _uc_upper [*] -> [* | addr:ptr:rax] { lea rax, [rel uc_upper_tbl] }
+[*] -> [* | addr:ptr:rax]
+:asm _uc_upper { lea rax, [rel uc_upper_tbl] }
 ;
 
-#_uc_lower [*] -> [* | addr:ptr]
-:asm _uc_lower [*] -> [* | addr:ptr:rax] { lea rax, [rel uc_lower_tbl] }
+[*] -> [* | addr:ptr:rax]
+:asm _uc_lower { lea rax, [rel uc_lower_tbl] }
 ;
 
-#_uc_fold [*] -> [* | addr:ptr]
-:asm _uc_fold [*] -> [* | addr:ptr:rax] { lea rax, [rel uc_fold_tbl] }
+[*] -> [* | addr:ptr:rax]
+:asm _uc_fold { lea rax, [rel uc_fold_tbl] }
 ;

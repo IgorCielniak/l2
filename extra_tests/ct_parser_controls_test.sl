@@ -1,7 +1,7 @@
 import stdlib/stdlib.sl
 import stdlib/io.sl
 
-# pc-tokens [*, lexemes | template] -> [* | tokens]
+[*, lexemes:any | template:any] -> [* | tokens:any]
 word pc-tokens
     >r list-new swap
     begin
@@ -85,10 +85,12 @@ word ct_parser_controls_checks
 end compile-only
 compile-time ct_parser_controls_checks
 
+[*] -> [* | int]
 word ct_parser_sentinel
     7
 end
 
+[*] -> [* | int]
 word ct_parser_injected
     99
 end

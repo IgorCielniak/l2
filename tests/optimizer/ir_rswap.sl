@@ -9,7 +9,7 @@ import stdlib.sl
 
 # the value looked for and a count kept on the return stack, swapped to
 # reach each
-#count_matches [*, a, n | x] -> [* | c]
+[*, a:ptr, n:int | int] -> [* | c:any]
 word count_matches
     >r 0 >r
     while dup 0 > do
@@ -19,29 +19,29 @@ word count_matches
 end noinline
 
 # swapped twice in a row, and in a loop with an odd count
-#twice [*, a | b] -> [*, c | d]
+[*, a:int | b:int] -> [*, c:any | d:any]
 word twice
     >r >r rswap rswap r> r> 3 for >r >r rswap r> r> end
 end noinline
 
 # the caller's cells swapped
-#swap_callers [*] -> [*]  R: [*, a | b] -> [*, b | a]
+[*] -> [*]  R: [*, a | b] -> [*, b | a]
 word swap_callers rswap end noinline
 
-#outer [*, a | b] -> [*, c | d]
+[*, a:int | b:int] -> [*, c:any | d:any]
 word outer >r >r swap_callers r> r> end noinline
 
-#through [*] -> [*]  R: [*, a | b] -> [*, b | a]
+[*] -> [*]  R: [*, a | b] -> [*, b | a]
 word through swap_callers end noinline
 
-#outer2 [*, a | b] -> [*, c | d]
+[*, a:int | b:int] -> [*, c:any | d:any]
 word outer2 >r >r through r> r> end noinline
 
 # the caller's top cell taken, the value left there in its place
-#pop_under [* | x] -> [* | y]  R: [* | y] -> [* | x]
+[* | int] -> [* | y:any]  R: [* | y:any] -> [* | any]
 word pop_under r> swap >r end noinline
 
-#outer3 [* | a] -> [*, b | c]
+[* | a:int] -> [*, b:any | c:any]
 word outer3 7 >r pop_under r> end noinline
 
 word main

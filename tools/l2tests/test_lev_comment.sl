@@ -5,8 +5,8 @@ import ./tools_support.sl
 
 global g_lev_tool           # the editor this test built (a path), or 0
 
-#lev-on [*, name, name_len, text, text_len, keys | keys_len] -> [*]
 # The editor run on the file with the text and the keys; `out` is the screen.
+[*, name:ptr, name_len:int, text:ptr, text_len:int, keys:ptr | keys_len:int] -> [*]
 word lev-on
     let na nn ta tn ka kn in
         na nn ta tn write-scratch 2drop
@@ -19,8 +19,8 @@ word lev-on
     end
 end
 
-#leaves [*, name, name_len, text, text_len, keys, keys_len, expected | expected_len] -> [*]
 # The file the keys, then :w, leave.
+[*, name:ptr, name_len:int, text:ptr, text_len:int, keys:ptr, keys_len:int, expected:ptr | expected_len:int] -> [*]
 word leaves
     let na nn ta tn ka kn ea en in
         na nn ta tn ka kn "\e:w\r" str_cat lev-on

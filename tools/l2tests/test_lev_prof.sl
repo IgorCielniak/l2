@@ -32,7 +32,7 @@ word main
 end
 "
 
-#measured [*, source, source_len, rows | cols] -> [*]
+[*, source:ptr, source_len:int, rows:int | cols:int] -> [*]
 word measured
     let s sn rows cols in
         "p.sl" s sn write-scratch 2drop

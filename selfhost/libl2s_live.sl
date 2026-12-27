@@ -23,9 +23,9 @@ global live-ctx         # the context (0: not made)
 global live-dead        # its first text could not be read
 
 # (what the calling thread's code needs on the way back from a fault)
-#live-guard-clear [*] -> [*]
 # No error guard: the frame of the one a fault left is gone.
-:asm live-guard-clear [*] -> [*] {
+[*] -> [*]
+:asm live-guard-clear {
     mov qword [rel lib_vars + 0], 0
     mov qword [rel lib_vars + 8], 0
     mov qword [rel lib_vars + 16], 0
@@ -33,27 +33,27 @@ global live-dead        # its first text could not be read
 }
 ;
 
-#live-ext-decl [*] -> [*]
 # The program's l2_live_info (weak: a host without it)
+[*] -> [*]
 word live-ext-decl "align 8\nlive_ext: dq l2_live_info" ct-output-append-data end
 compile-only
 compile-time live-ext-decl
 
-#live-ext-extern [*] -> [*]
+[*] -> [*]
 preserve :asm live-ext-extern { extern l2_live_info:weak } ;
 
-#live-info [*] -> [* | table]
-:asm live-info [*] -> [* | p:rax] { mov rax, [rel live_ext] } ;
+[*] -> [* | p:any:rax]
+:asm live-info { mov rax, [rel live_ext] } ;
 
 global live-xt          # what live-run runs
 global live-stack       # and its data stack's top
 
-#live-run-body [*] -> [* | flag]
+[*] -> [* | bool]
 word live-run-body live-xt @ lib-try nip end
 
-#live-run [* | xt] -> [* | flag]
-# The word ([*] -> [* | x]) run: 0 when an error or a fault ended it (told
+# The word ([*] -> [* | any]) run: 0 when an error or a fault ended it (told
 # on stderr).
+[* | xt:any] -> [* | bool]
 word live-run
     live-xt swap !
     live-stack @ 0 == if live-stack 0 0x100000 3 0x4022 -1 0 syscall.mmap 0x100000 + 64 - ! end
@@ -66,10 +66,10 @@ end
 
 # ---- The program's symbols -------------------------------------------------
 
-#live-symbols [*] -> [*]
 # Each label of the program's its address in this process (the names stay
 # where they are, in the file mapped).  The program's
 # object is linked first: a name the library has too is the first one's.
+[*] -> [*]
 word live-symbols
     "/proc/self/exe" drop 0 0 syscall.open
     let fd in
@@ -96,7 +96,7 @@ word live-symbols
     "[error] live: the program has no symbols (it is stripped)" l2s-die
 end
 
-#live-symbols-of [*, syms:ElfSym, n | strs] -> [*]
+[*, syms:ElfSym, n:int | strs:any] -> [*]
 word live-symbols-of
     0
     let syms:ElfSym n strs base in
@@ -135,21 +135,21 @@ end
 global live-files       # the files embedded: their table (its count first),
 global live-fds         # and each one's descriptor + 1 (0: not made)
 
-#live-after [* | table] -> [* | table']
 # The table after one of strings.
+[* | table:any] -> [* | table:any]
 word live-after dup @ Text.size * + 8 + end
 
-#live-string [*, table | i] -> [*, addr | n]
 # A string of the table.
+[*, table:any | i:int] -> [*, addr:ptr | n:int]
 word live-string swap 8 + swap Text.[] dup Text.at@ swap Text.len@ end
 
-#live-embed [* | i] -> [* | file:LiveFile]
 # A file embedded.
+[* | i:int] -> [* | file:LiveFile]
 word live-embed live-files @ 8 + swap LiveFile.[] end
 
-#live-fd-path [* | fd] -> [* | path]
 # A path that opens the file again (this thread's: its descriptors are its
 # own), a C string.
+[* | fd:any] -> [* | path:any]
 word live-fd-path
     ct-tb-n @
     let fd s in
@@ -158,9 +158,9 @@ word live-fd-path
     end
 end
 
-#live-embedded [*, path | n] -> [* | fd]
 # The file embedded under the path, opened (-1: none).  Its descriptor is
 # made once and kept: an import of a file read is told by its inode.
+[*, path:any | n:int] -> [* | fd:any]
 word live-embedded
     live-path str-text
     let a n in
@@ -185,8 +185,8 @@ word live-embedded
     -1
 end
 
-#live-nth-line [*, text, n | line] -> [*, addr, n | found]
 # The text's line of that number (from 1).
+[*, text:any, n:int | line:any] -> [*, addr:ptr, n:int | found:any]
 word live-nth-line
     let t n k in
         0
@@ -205,9 +205,9 @@ word live-nth-line
     end
 end
 
-#live-source-line [*, path, n | line] -> [*, addr, n | found]
 # The line a diagnostic shows: of the text sent, else of the text embedded
 # (what the file holds now is neither's).
+[*, path:any, n:int | line:any] -> [*, addr:ptr, n:int | found:any]
 word live-source-line
     let pa pn ln in
         live-path-n @ 0 > and-if pa pn live-path-a @ live-path-n @ s= end ln live-line @ >= and if
@@ -224,8 +224,8 @@ word live-source-line
     0 0 0
 end
 
-#live-setup [*] -> [*]
 # The options the program was compiled with.
+[*] -> [*]
 word live-setup
     live-info 8 +
     # (relative paths are as they were; the thread's directory is its own)
@@ -255,8 +255,8 @@ word live-setup
     live-source &live-source-line !
 end
 
-#live-first-body [*] -> [* | 0]
 # The program's text read: its definitions, none of their code.
+[*] -> [* | any]
 word live-first-body
     live-info dup 0 == if "[error] live: the program was not built with --live" l2s-die end
     # (the region's code and compile-time memory, its last 1.25 GB, in reach
@@ -328,25 +328,25 @@ struct LiveWord
                             # has none)
 end
 
-#live-word [* | i] -> [* | word:LiveWord]
+[* | i:int] -> [* | word:LiveWord]
 word live-word live-new @ swap LiveWord.[] end
 
-#live-say [* | from] -> [*]
 # The text put into ct-tb from there on, on stderr.
+[* | from:any] -> [*]
 word live-say
     let s in 2 ct-tb s + ct-tb-n @ s - write-all ct-tb-n s ! end
 end
 
-#live-refuse [* | from] -> [*]
 # A reason the text is refused (put into ct-tb from there on), and where: a
 # definition's place, as the compiler's errors have it.
+[* | from:any] -> [*]
 word live-refuse
     live-bad live-bad @ 1 + !
     "\n" tb-append live-say
 end
 
-#live-at [* | entry:Entry] -> [*]
 # "\n  --> FILE:LINE:COLUMN" of the definition.
+[* | entry:Entry] -> [*]
 word live-at
     lw-rec
     let r:Def in
@@ -357,9 +357,9 @@ word live-at
     end
 end
 
-#live-file-of [*] -> [* | file:File]
 # The program's file of the path sent (0: none), its main one for a text
 # that is not of a file (<repl>).
+[*] -> [* | file:File]
 word live-file-of
     live-path-n @ 1 > and-if live-path-a @ 1 + u8@ '<' == end if main-file @ ret end
     nfiles @ for i in
@@ -375,8 +375,8 @@ word live-file-of
     0
 end
 
-#live-raw [* | file:File] -> [*, text | n]
 # The text of a file of the program's as it was embedded (0 0: none).
+[* | file:File] -> [*, text:any | n:int]
 word live-raw
     let f:File in
         live-files @ @ for i in
@@ -389,9 +389,9 @@ word live-raw
     0 0
 end
 
-#live-rename-file [*, start, end | file:File] -> [*, start' | end']
 # ns-rename-file, the names of the program's file it is a part of (0: none)
 # known too: the private words of the file it does not define itself.
+[*, start:any, end:any | file:File] -> [*, start:any | end:any]
 word live-rename-file
     let s e old in
         old if old live-raw else 0 0 end
@@ -417,9 +417,9 @@ word live-rename-file
     end
 end
 
-#live-compile-text [*] -> [*]
 # The text sent, compiled as a part of its file: the file's private names
 # and its alias are the text's.
+[*] -> [*]
 word live-compile-text
     live-file-of nfiles @ files entry
     let old:File rec:File in
@@ -455,8 +455,8 @@ word live-compile-text
     dg-errs @ 0 > if dg-finish end
 end
 
-#live-older [* | entry:Entry] -> [* | entry':Entry]
 # The definition of its name before the text (0: none).
+[* | entry:Entry] -> [* | entry:Entry]
 word live-older
     let e:Entry in
         e.next@
@@ -470,9 +470,9 @@ word live-older
     0
 end
 
-#live-cells [* | entry:Entry] -> [*, taken | left]
 # The cells it takes and leaves, as the check found them, else as its
 # comment says (-1 -1: not known).
+[* | entry:Entry] -> [*, taken:any | left:any]
 word live-cells
     let e in
         e fx-found over 0 < if
@@ -482,8 +482,8 @@ word live-cells
     end
 end
 
-#live-collect [*] -> [*]
 # The text's words in force, with what they replace.
+[*] -> [*]
 word live-collect
     live-new nwords @ m-nwords @ - 1 max LiveWord.size * ct-alloc !
     live-new-n 0 !
@@ -506,31 +506,33 @@ word live-collect
     end
 end
 
-#tb-side [* | n] -> [*]
-# One side of an effect of n cells: [*], [* | a], [*, a | b], ...
+# One side of an effect of n cells, a letter each: [*], [* | a], [*, a | b], ...
+# (more than 26: `any` each).
+[* | n:int] -> [*]
 word tb-side
     let n in
         "[*" tb-append
         n for i in
             i n 1 - == if " | " else ", " end tb-append
-            n 26 > if "x" tb-append i tb-dec else 'a' i + tb-byte end
+            n 26 > if "any" tb-append else 'a' i + tb-byte end
         end
-        "]" tb-append
+        ']' tb-byte
     end
 end
 
-#tb-effect [*, taken | left] -> [*]
+[*, taken:any | left:any] -> [*]
 word tb-effect
     let i o in
         i 0 < if "an effect that is not known" tb-append ret end
         i tb-side " -> " tb-append
-        o 0 < if "(does not return)" tb-append else o tb-side end
+        o 0 max tb-side
+        o 0 < if " (does not return)" tb-append end
     end
 end
 
-#struct-name-at? [* | place] -> [* | flag]
 # The word before the place (a text's, a NUL before it) is struct, cstruct
 # or cunion: a struct's name is there.
+[* | place:any] -> [* | bool]
 word struct-name-at?
     let p in
         while p 1 - u8@ c-space? do -1 p+! end
@@ -538,16 +540,16 @@ word struct-name-at?
     end
 end
 
-#live-struct-made? [* | entry:Entry] -> [* | flag]
 # A word a struct, cstruct or cunion made.
+[* | entry:Entry] -> [* | bool]
 word live-struct-made?
     lw-rec dup Def.at@ swap Def.shown@ dup rot == if drop 0 ret end
     dup if struct-name-at? end
 end
 
-#live-changed? [*, new:Entry | old:Entry] -> [* | flag]
 # Its text is another one (one not known is, but a word made by a macro or
 # compile-time code has none: 0).
+[*, new:Entry | old:Entry] -> [* | bool]
 word live-changed?
     over lw-rec dup Def.at@ swap Def.shown@ == -rot
     def-source swap def-source
@@ -557,9 +559,9 @@ word live-changed?
     end
 end
 
-#live-check-effect [* | q:LiveWord] -> [*]
 # The word takes and leaves what the one it replaces does: the code calling
 # it was compiled for that.
+[* | q:LiveWord] -> [*]
 word live-check-effect
     let q:LiveWord in
         q.entry@ live-cells
@@ -588,8 +590,8 @@ word live-check-effect
     end
 end
 
-#live-check-word [* | q:LiveWord] -> [*]
 # A definition of the text that replaces one.
+[* | q:LiveWord] -> [*]
 word live-check-word
     dup LiveWord.old@
     let q:LiveWord old:Entry in
@@ -635,8 +637,8 @@ word live-check-word
     end
 end
 
-#live-check-words [* | same] -> [*]
 # The text's words that differ from those they replace (same 0), or do not.
+[* | same:any] -> [*]
 word live-check-words
     let same in
         live-new-n @ for i in
@@ -648,7 +650,7 @@ word live-check-words
     end
 end
 
-#live-same-field? [*, field:FieldRec | field':FieldRec] -> [* | flag]
+[*, field:FieldRec | field:FieldRec] -> [* | bool]
 word live-same-field?
     let a:FieldRec b:FieldRec in
         a.name@ a.name_len@ b.name@ b.name_len@ s=
@@ -660,7 +662,7 @@ word live-same-field?
     end
 end
 
-#live-same-layout? [*, struct:StructRec | struct':StructRec] -> [* | flag]
+[*, struct:StructRec | struct:StructRec] -> [* | bool]
 word live-same-layout?
     let a:StructRec b:StructRec in
         a.bytes@ b.bytes@ == a.align@ b.align@ == and a.form@ b.form@ == and a.count@ b.count@ == and
@@ -672,9 +674,9 @@ word live-same-layout?
     end
 end
 
-#live-check-structs [* | from] -> [*]
 # The text's structs (from the id on) that the program has: laid out as the
 # running code reads them.
+[* | from:any] -> [*]
 word live-check-structs
     let from in
         sr-n @ from - 0 max for i in
@@ -707,9 +709,9 @@ word live-check-structs
     end
 end
 
-#live-check-room [*] -> [*]
 # The memory the text declares under a label the program has: as much as the
 # program's (the program's is used, with what it holds).
+[*] -> [*]
 word live-check-room
     ct-bss ct-bss-n @
     let b n in
@@ -745,8 +747,8 @@ word live-check-room
     end
 end
 
-#live-line-of [*, text, n, label | label_n] -> [*, line | line_n]
 # The text's line that starts with the label (0 0: none).
+[*, text:any, n:int, label:any | label_n:any] -> [*, line:any | line_n:any]
 word live-line-of
     let t n a k in
         0
@@ -764,9 +766,9 @@ word live-line-of
     0 0
 end
 
-#live-reach [*] -> [*]
 # The words that replace one taken as reached, so that one using a
 # compile-only word is an error.
+[*] -> [*]
 word live-reach
     top-cnt 0 !
     live-new-n @ for i in
@@ -782,9 +784,9 @@ word live-reach
     ev-check-taints
 end
 
-#live-text-stubs [*] -> [*]
 # The text's words' code labels made v_NAME; one new to the program gets a
 # cell of its own.
+[*] -> [*]
 word live-text-stubs
     live-new-n @ for i in
         i live-word
@@ -805,8 +807,8 @@ word live-text-stubs
     end
 end
 
-#live-body [*] -> [* | n]
 # The text compiled, checked and in force: how many of its words are.
+[*] -> [* | n:int]
 word live-body
     live-bad 0 !
     top-cnt 0 !
@@ -861,8 +863,8 @@ word live-body
     live-apply
 end
 
-#live-apply [*] -> [* | n]
 # The cells changed: each word's new code in force; told on stderr.
+[*] -> [* | n:int]
 word live-apply
     0
     live-new-n @ for i in
@@ -889,7 +891,7 @@ word live-apply
     end
 end
 
-#live-again [*] -> [* | 0]
+[*] -> [* | any]
 word live-again tl-file 0 ! stack-checks dg-n 0 ! dg-errs 0 ! dg-warns 0 ! 0 end
 
 # What l2s_live_patch is given.
@@ -901,9 +903,9 @@ struct LiveRequest
     field line int          # the line of the text's first character
 end
 
-#livepatch [* | req:LiveRequest] -> [* | status]
 # The text of the request taken into the program: 0 when its words are in
 # force.  What there is to say is on stderr.
+[* | req:LiveRequest] -> [* | status:any]
 word livepatch
     let req:LiveRequest in
         live-dead @ if "live: the program's own text could not be read: build it again\n" 2 -rot write-all 1 ret end
@@ -940,8 +942,8 @@ word livepatch
     end
 end
 
-#livepatchc [*, req | 0] -> [* | status]
 # livepatch, from the entry (depth counted, as cevalc).
+[*, req:any | any] -> [* | status:any]
 word livepatchc
     drop
     ev-depth ev-depth @ 1 + !
@@ -949,8 +951,8 @@ word livepatchc
     ev-depth ev-depth @ 1 - !
 end
 
-#live-entries-asm [*] -> [*]
 # l2s_live_patch: stdlib/live.sl's word: ( req -- status )
+[*] -> [*]
 preserve :asm live-entries-asm {
     ret
 global l2s_live_patch:function

@@ -12,17 +12,17 @@ import ./support.sl
 import regex.sl
 import short_circuit.sl
 
-#ok [*, what | what_len] -> [*]
 # Fails the test (with WHAT and the run's output) unless the last run
 # exited with 0.
+[*, what:ptr | what_len:int] -> [*]
 word ok
     code 0 == if 2drop ret end
     " failed (exit " str_cat code int>s str_cat "):\n" str_cat out+err str_cat fail-test
 end
 
-#compile [*, src, src_len, out, out_len, flags | flags_len] -> [*]
 # Compiles SRC to OUT with --no-cache and the flags (split at spaces), in
 # the root; the test fails when the compiler does.
+[*, src:ptr, src_len:int, out:ptr, out_len:int, flags:ptr | flags_len:int] -> [*]
 word compile
     let s sn o on f fn in
         l2s s sn cmd_arg "-o" cmd_arg o on cmd_arg "--no-cache" cmd_arg f fn args run
@@ -30,13 +30,13 @@ word compile
     end
 end
 
-#stdout-of [*, exe | exe_len] -> [*, addr | len]
 # What the program writes to stdout.
+[*, exe:ptr | exe_len:int] -> [*, addr:ptr | len:int]
 word stdout-of cmd_new run out end
 
-#body [*, asm, asm_len, label, label_len, end | end_len] -> [*, addr | len]
 # The assembly from after "\nLABEL:" up to the next "\nEND" (to its end
 # when there is none).
+[*, asm:ptr, asm_len:int, label:ptr, label_len:int, end:ptr | end_len:int] -> [*, addr:ptr | len:int]
 word body
     let a an l ln e en in
         "\n" l ln str_cat ":" str_cat
@@ -53,10 +53,10 @@ word body
     end
 end
 
-#word-body [*, asm, asm_len, name, name_len, end | end_len] -> [*, addr | len]
 # A word's own code at -O3: its register entry's (wr_NAME) when it has one,
 # as w_NAME then only loads the arguments and calls it, or is dropped with
 # no call left; else w_NAME's.
+[*, asm:ptr, asm_len:int, name:ptr, name_len:int, end:ptr | end_len:int] -> [*, addr:ptr | len:int]
 word word-body
     let a an w wn en enn in
         "wr_" w wn str_cat
@@ -68,8 +68,8 @@ word word-body
     end
 end
 
-#main-body [*, asm | asm_len] -> [*, addr | len]
 # main's code: from w_main: to its first ret.
+[*, asm:ptr | asm_len:int] -> [*, addr:ptr | len:int]
 word main-body "w_main" "ret" body end
 
 const SOURCE "import stdlib.sl
@@ -88,9 +88,9 @@ word main
 end
 "
 
-#levels-asm [*, flags | flags_len] -> [*, addr | len]
 # Builds SOURCE with the flags, checks the program's output, and gives
 # main's code from its assembly (--emit-asm with the same flags).
+[*, flags:ptr | flags_len:int] -> [*, addr:ptr | len:int]
 word levels-asm
     let f fn in
         "p.sl" SOURCE write-scratch
@@ -117,9 +117,9 @@ test "-O2 inlines larger words"
     "call w_kept" assert-contains
 end
 
-#code-of [*, asm | len] -> [*, asm | len]
 # The program without what the crash handler (--check-memory's) knows of it:
 # the notes of the lines, and the table, which names the word `total@`.
+[*, asm:ptr | len:int] -> [*, asm:ptr | len:int]
 word code-of
     lines strlist_new
     let all kept in
@@ -161,9 +161,9 @@ word scale dup 2 * swap 3 * + dup 7 % swap 5 / + 1 + dup 2 * + 3 - end
 word main 10 scale puti cr argc 9 + scale puti cr 0 end
 "
 
-#scale-body [*, flags | flags_len] -> [*, addr | len]
 # Builds SCALE with the flags (an executable and its assembly), checks the
 # output and gives main's code.
+[*, flags:ptr | flags_len:int] -> [*, addr:ptr | len:int]
 word scale-body
     let f fn in
         "c.sl" SCALE write-scratch
@@ -233,8 +233,8 @@ test "a word that only calls itself overflows the stack"
     signal 11 assert=
 end
 
-#has-symtab? [*, exe | exe_len] -> [* | flag]
 # Whether readelf -S lists a .symtab section in the file.
+[*, exe:ptr | exe_len:int] -> [* | bool]
 word has-symtab?
     "readelf" cmd_new -rot cmd_arg "-S" cmd_arg run out ".symtab" contains?
 end
@@ -283,10 +283,10 @@ word main argc f puti cr argc neg f puti cr 0 end
     end
 end
 
-#nest-body [*, name, name_len, chain | chain_len] -> [*, addr | len]
 # The -O3 code of a word whose else holds the chain (an if nested in it,
 # or an elif) in the scratch file NAME, and that the program prints
 # what it should.
+[*, name:ptr, name_len:int, chain:ptr | chain_len:int] -> [*, addr:ptr | len:int]
 word nest-body
     let nm nmn c cn in
         "import stdlib.sl
@@ -482,7 +482,7 @@ end
 test "int>float clears the register it writes at every level"
     "ci.sl" "import stdlib.sl
 import float.sl
-#half [* | n:int] -> [* | x:float]
+[* | n:int] -> [* | float]
 word half int>float 2.0 f/ end noinline
 word main 7 half fputln 0 end
 " write-scratch
@@ -500,7 +500,8 @@ end
 
 test "-O3: an :asm word with room of its own on the native stack has a register entry"
     "room.sl" "import stdlib.sl
-:asm own [*, a:rdi | b:rsi] -> [* | c:rax] {
+[*, a:any:rdi | b:any:rsi] -> [* | c:any:rax]
+:asm own {
     sub rsp, 32
     mov [rsp], rdi
     mov [rsp + 24], rsi
@@ -515,7 +516,8 @@ test "-O3: an :asm word with room of its own on the native stack has a register 
     lea rax, [rax + rcx]
     add rsp, 32
 } ;
-:asm above [* | a:rdi] -> [* | c:rax] {
+[* | a:any:rdi] -> [* | c:any:rax]
+:asm above {
     sub rsp, 8
     mov rax, [rsp + 8]
     test rdi, rdi
@@ -524,14 +526,16 @@ test "-O3: an :asm word with room of its own on the native stack has a register 
 .z:
     add rsp, 8
 } ;
-:asm bare [* | a:rdi] -> [* | c:rax] {
+[* | a:any:rdi] -> [* | c:any:rax]
+:asm bare {
     mov rax, [rsp]
     test rdi, rdi
     jz .z
     mov rax, rdi
 .z:
 } ;
-:asm moved [* | a:rdi] -> [* | c:rax] {
+[* | a:any:rdi] -> [* | c:any:rax]
+:asm moved {
     sub rsp, 8
     mov rcx, rsp
     and rsp, -64
@@ -647,7 +651,7 @@ end
 test "-O3 --o3-fallbacks lists the words compiled as at -O2"
     "fb.sl" "import stdlib.sl
 word sq dup * end
-#raw [*, fd, addr, len | nr] -> [* | result]
+[*, fd:any, addr:ptr, len:int | nr:any] -> [* | result:any]
 word raw 3 swap syscall end
 word main 1 \"hi\\n\" 1 raw drop 3 sq puti cr 0 end
 " write-scratch
@@ -683,11 +687,11 @@ end
 test "-O3: equal calls of a pure word are one, and one a loop repeats goes before it"
     "pu.sl" "import stdlib.sl
 import gvars.sl
-#gcd [*, a | b] -> [* | c]
+[*, a:any | b:any] -> [* | c:any]
 word gcd while dup 0 != do swap over % end drop end pure noinline
-#gcd2 [*, a | b] -> [* | c]
+[*, a:any | b:any] -> [* | c:any]
 word gcd2 while dup 0 != do swap over % end drop end pure
-#dm [*, a | b] -> [*, q | r]
+[*, a:any | b:any] -> [*, q:any | r:any]
 word dm 2dup / >r % r> swap end pure noinline
 word one let x y in x y gcd2 x y gcd2 + end end noinline
 word diff let x y in x y gcd2 y 5 gcd2 + end end noinline
@@ -753,9 +757,12 @@ test "-O3: an :asm word's operand in rbx or r14 leaves the caller's value there 
     # (declared, by its body's loads, and moved only: a caller called on
     # registers keeps its sum in one of them)
     "rb.sl" "import stdlib.sl
-:asm da [*, a:rbx | b:rax] -> [* | c:rax] { lea rax, [rax + rbx*2] } ;
-:asm db [*, a:r14 | b:rax] -> [* | c:rax] { lea rax, [rax + r14*2] } ;
-:asm three [*, a:rcx, b:rbx | c:rax] -> [*, a, b, c, a, b | c] { } ;
+[*, a:any:rbx | b:any:rax] -> [* | c:any:rax]
+:asm da { lea rax, [rax + rbx*2] } ;
+[*, a:any:r14 | b:any:rax] -> [* | c:any:rax]
+:asm db { lea rax, [rax + r14*2] } ;
+[*, a:rcx, b:rbx | c:rax] -> [*, a, b, c, a, b | c]
+:asm three { } ;
 inline :asm ua {
     mov rax, [r12]
     mov rbx, [r12 + 8]
@@ -840,8 +847,8 @@ test-each "a global's address is a value of the stack cache's" ( "" ) ( "-O2" ) 
     end
 end
 
-#exit-of [*, exe | exe_len] -> [* | status]
 # The program's exit status.
+[*, exe:ptr | exe_len:int] -> [* | status:any]
 word exit-of cmd_new run code end
 
 # (no stdlib: + and the other operators are compile-time built-ins only,
@@ -963,8 +970,8 @@ end noinline
 word main \"some text 123 and More, 45\" classes puti cr 0 end
 "
 
-#line-address [*, a | n:int] -> [* | addr:int]
 # The address a line of objdump's starts with, -1 for one without.
+[*, a:ptr | n:int] -> [* | addr:int]
 word line-address
     let a n in
         0 0
@@ -982,8 +989,8 @@ word line-address
     end
 end
 
-#jump-target [*, a | n:int] -> [* | addr:int]
 # The hex number after the spaces a starts with ("  4004c0 <wr_NAME+0x2>").
+[*, a:ptr | n:int] -> [* | addr:int]
 word jump-target
     let a n in
         0
@@ -1229,9 +1236,9 @@ word main 64 alloc let p in p 9 put p i32@ puti 5 zero puti cr p 64 free end 0 e
     end
 end
 
-#bytes-asm [*, read, read_len, write, write_len, flags | flags_len] -> [*, addr | len]
 # The assembly of a program that reads bytes with READ and writes them with
 # WRITE: at run time, at compile time, in a quotation, by address.
+[*, read:ptr, read_len:int, write:ptr, write_len:int, flags:ptr | flags_len:int] -> [*, addr:ptr | len:int]
 word bytes-asm
     let r rn w wn f fn in
         "by.sl" "import stdlib.sl

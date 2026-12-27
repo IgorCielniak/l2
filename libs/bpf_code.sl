@@ -33,39 +33,39 @@ import short_circuit.sl
 
 # ---- Small things -------------------------------------------------------------
 
-#__bg [*, map | key] -> [* | value]
+[*, map:any | key:any] -> [* | value:any]
 word __bg map-get drop end
 compile-only
 
-#__bs [*, map, key | value] -> [*]
+[*, map:any, key:any | value:any] -> [*]
 word __bs map-set drop end
 compile-only
 
-#__bl2 [*, a | b] -> [* | list]
+[*, a:any | b:any] -> [* | list:any]
 word __bl2 let a b in list-new a list-append b list-append end end
 compile-only
 
-#__bl3 [*, a, b | c] -> [* | list]
+[*, a:any, b:any | c:any] -> [* | list:any]
 word __bl3 let a b c in list-new a list-append b list-append c list-append end end
 compile-only
 
-#__bd-is? [*, d | kind] -> [* | flag]
+[*, d:any | kind:any] -> [* | bool]
 word __bd-is? swap 0 list-get string-equal? end
 compile-only
 
-#__b1 [* | d] -> [* | item]
+[* | d:any] -> [* | item:any]
 word __b1 1 list-get end
 compile-only
 
-#__b-int32? [* | n] -> [* | flag]
+[* | n:int] -> [* | bool]
 word __b-int32? dup -2147483648 >= swap 2147483647 <= and end
 compile-only
 
 # ---- Errors ---------------------------------------------------------------------
 
-#__b-origin [*, def | op] -> [* | origin]
 # Where the operation is in the word's source: the token at its line and column,
 # else the word's name.
+[*, def:any | op:any] -> [* | origin:any]
 word __b-origin
     let d op in
         op nil? if d ct-def-place ret end
@@ -85,10 +85,10 @@ word __b-origin
 end
 compile-only
 
-#__b-shown [* | g] -> [* | call]
 # The call to name for what is written now, a map with "def" and "op": the
 # innermost, but in a word of a library, or one that a struct made, it is the call of
 # that word in the program's own code.
+[* | g:any] -> [* | call:any]
 word __b-shown
     "calls" __bg dup list-length 1 - let calls at in
         while at 0 > and-if calls at list-get "def" __bg dup ct-def-own? not swap ct-def-made-by nil? not or end do -1 at+! end
@@ -97,8 +97,8 @@ word __b-shown
 end
 compile-only
 
-#_bpf-fail [*, g | message] -> [*]
 # The error, at the operation being written.
+[*, g:any | message:any] -> [*]
 word _bpf-fail
     let g msg in
         g __b-shown g "calls" __bg list-last let c last in
@@ -116,8 +116,8 @@ compile-only
 
 # ---- Instructions ---------------------------------------------------------------
 
-#__b-place [* | g] -> [* | n]
 # The number of the place, file, line and word, of the operation being written.
+[* | g:any] -> [* | n:int]
 word __b-place
     let g in
         g __b-shown let c in
@@ -137,7 +137,7 @@ word __b-place
 end
 compile-only
 
-#__b-emit [*, g, opcode, dst, src, off | imm] -> [*]
+[*, g:any, opcode:any, dst:ptr, src:ptr, off:any | imm:any] -> [*]
 word __b-emit
     let g code dst src off imm in
         g "live" __bg not if ret end
@@ -148,8 +148,8 @@ word __b-emit
 end
 compile-only
 
-#__b-wide [*, g, dst, src, low | high] -> [*]
 # The instruction of two parts that loads 64 bits (src 1: a map's descriptor).
+[*, g:any, dst:ptr, src:ptr, low:any | high:any] -> [*]
 word __b-wide
     let g dst src low high in
         g 0x18 dst src 0 low __b-emit
@@ -160,8 +160,8 @@ compile-only
 
 # ---- Room at r10 -----------------------------------------------------------------
 
-#__b-room [*, g | bytes] -> [* | off]
 # Bytes at r10 + off, free again when the block around ends.
+[*, g:any | bytes:any] -> [* | off:any]
 word __b-room
     let g n in
         g "top" __bg n 7 + 8 / 8 * + let top in
@@ -175,8 +175,8 @@ word __b-room
 end
 compile-only
 
-#__b-room-kept [*, g | bytes] -> [* | off]
 # The same, never used for anything else in this program.
+[*, g:any | bytes:any] -> [* | off:any]
 word __b-room-kept
     let g n in
         g n __b-room
@@ -185,8 +185,8 @@ word __b-room-kept
 end
 compile-only
 
-#__b-home [*, g | i] -> [* | off]
 # Where cell i, the fifth or a later one, is at r10.
+[*, g:any | i:int] -> [* | off:any]
 word __b-home
     let g i in
         g "homes" __bg let hs in
@@ -199,8 +199,8 @@ compile-only
 
 # ---- Values ------------------------------------------------------------------------
 
-#__bd-refs [*, d, kind | n] -> [* | count]
 # How often d is made of [kind n].
+[*, d:any, kind:any | n:int] -> [* | count:int]
 word __bd-refs
     let d kind n in
         d 0 list-get let t in
@@ -213,7 +213,7 @@ word __bd-refs
 end
 compile-only
 
-#__b-refs [*, g, kind | n] -> [* | count]
+[*, g:any, kind:any | n:int] -> [* | count:int]
 word __b-refs
     0 let g kind n sum in
         g "stack" __bg let s in s list-length for i in s i list-get kind n __bd-refs sum+! end end
@@ -223,8 +223,8 @@ word __b-refs
 end
 compile-only
 
-#__bd-moved [*, d, kind, n | new] -> [* | d2]
 # d with new in place of [kind n].
+[*, d:any, kind:any, n:int | new:any] -> [* | d2:any]
 word __bd-moved
     let d kind n new in
         d kind n __bd-refs 0 == if d ret end
@@ -237,8 +237,8 @@ word __bd-moved
 end
 compile-only
 
-#__b-moved [*, g, kind, n | new] -> [*]
 # Every value that was at [kind n] is at new.
+[*, g:any, kind:any, n:int | new:any] -> [*]
 word __b-moved
     let g kind n new in
         g "stack" __bg let s in s list-length for i in s i s i list-get kind n new __bd-moved list-set drop end end
@@ -247,8 +247,8 @@ word __b-moved
 end
 compile-only
 
-#__b-spare [* | g] -> [* | off]
 # 8 bytes at r10 that keep no value now.
+[* | g:any] -> [* | off:any]
 word __b-spare
     let g in
         g "spares" __bg let l in
@@ -261,8 +261,8 @@ word __b-spare
 end
 compile-only
 
-#__b-temp [* | g] -> [* | reg]
 # A register of 0 to 5 that holds no value; when all do, one's value goes to r10.
+[* | g:any] -> [* | reg:any]
 word __b-temp
     let g in
         6 for i in
@@ -288,8 +288,8 @@ word __b-temp
 end
 compile-only
 
-#__b-hold [*, g | d] -> [* | k]
 # Keeps d among the values the operation works on; k is its number.
+[*, g:any | d:any] -> [* | k:any]
 word __b-hold
     let g d in
         g "held" __bg let h in h d list-append drop h list-length 1 - end
@@ -297,16 +297,16 @@ word __b-hold
 end
 compile-only
 
-#__b-held [*, g | k] -> [* | d]
+[*, g:any | k:any] -> [* | d:any]
 word __b-held swap "held" __bg swap list-get end
 compile-only
 
-#__b-done [* | g] -> [*]
+[* | g:any] -> [*]
 word __b-done "held" __bg list-clear drop end
 compile-only
 
-#__b-cond [* | op] -> [*, code | opposite]
 # A comparison's jump, and the comparison that holds when it does not.
+[* | op:any] -> [*, code:any | opposite:any]
 word __b-cond
     let op in
         op "==" string-equal? if 0x10 "!=" ret end
@@ -324,7 +324,7 @@ word __b-cond
 end
 compile-only
 
-#__b-holds [*, a, b | op] -> [* | flag]
+[*, a:any, b:any | op:any] -> [* | bool]
 word __b-holds
     let a b op in
         op "u" string-starts-with? if
@@ -341,8 +341,8 @@ word __b-holds
 end
 compile-only
 
-#__b-mirror [* | op] -> [* | op2]
 # The comparison `b op2 a` that is `a op b`.
+[* | op:any] -> [* | op2:any]
 word __b-mirror
     let op in
         op "<" "" string-replace ">" "" string-replace let rest in
@@ -354,9 +354,9 @@ word __b-mirror
 end
 compile-only
 
-#__b-load [*, g, d | reg] -> [*]
 # Puts the value in the register, which may be one that d is read from only when
 # d is not a comparison.
+[*, g:any, d:any | reg:any] -> [*]
 word __b-load
     let g d reg in
         d 0 list-get let t in
@@ -414,8 +414,8 @@ word __b-load
 end
 compile-only
 
-#__b-read [*, g | k] -> [* | reg]
 # A register with the held value k, to be read only.
+[*, g:any | k:any] -> [* | reg:any]
 word __b-read
     let g k in
         g k __b-held let d in
@@ -436,8 +436,8 @@ word __b-read
 end
 compile-only
 
-#__b-own [*, g | k] -> [* | reg]
 # A register with the held value k that may be changed.
+[*, g:any | k:any] -> [* | reg:any]
 word __b-own
     let g k in
         g k __b-held "r" __bd-is? if
@@ -456,11 +456,11 @@ word __b-own
 end
 compile-only
 
-#__b-push [*, g | d] -> [*]
+[*, g:any | d:any] -> [*]
 word __b-push swap "stack" __bg swap list-append drop end
 compile-only
 
-#__b-pop [* | g] -> [* | d]
+[* | g:any] -> [* | d:any]
 word __b-pop
     let g in
         g "stack" __bg list-pop not if g "takes a cell that is not on the stack" _bpf-fail end
@@ -469,15 +469,15 @@ word __b-pop
 end
 compile-only
 
-#__b-pops [* | g] -> [* | k]
 # Takes the top cell off and holds it.
+[* | g:any] -> [* | k:any]
 word __b-pops let g in g g __b-pop __b-hold end end
 compile-only
 
 # ---- Every value at home -----------------------------------------------------------
 
-#__b-settled? [*, d, i | all] -> [* | flag]
 # Whether cell i can stay as it is.
+[*, d:any, i:int | all:any] -> [* | bool]
 word __b-settled?
     let d i all in
         d "h" __bd-is? if d __b1 i == ret end
@@ -487,8 +487,8 @@ word __b-settled?
 end
 compile-only
 
-#__b-home! [*, g | i] -> [*]
 # Writes cell i at its home, which no other value is read from.
+[*, g:any | i:int] -> [*]
 word __b-home!
     let g i in
         g "stack" __bg i list-get let d in
@@ -518,8 +518,8 @@ word __b-home!
 end
 compile-only
 
-#__b-flush [*, g | all] -> [*]
 # Every cell at its home; without all, numbers and fixed addresses stay as they are.
+[*, g:any | all:any] -> [*]
 word __b-flush
     let g all in
         g "live" __bg not if ret end
@@ -552,15 +552,15 @@ compile-only
 
 # ---- Labels and jumps ----------------------------------------------------------------
 
-#__b-label-name [*, g | name] -> [* | name2]
 # A word written in two places has its labels twice.
+[*, g:any | name:any] -> [* | name2:any]
 word __b-label-name
     let g name in name "@" string-append g "calls" __bg list-last "id" __bg int>string string-append end
 end
 compile-only
 
-#__b-reach [*, g | label] -> [*]
 # The label is reached from here, with the stack as it is.
+[*, g:any | label:any] -> [*]
 word __b-reach
     let g label in
         g "live" __bg not if ret end
@@ -579,8 +579,8 @@ word __b-reach
 end
 compile-only
 
-#__b-jump [*, g, opcode, dst, src, imm | label] -> [*]
 # A jump to the label, every value being at home.
+[*, g:any, opcode:any, dst:ptr, src:ptr, imm:any | label:any] -> [*]
 word __b-jump
     let g code dst src imm label in
         g "live" __bg not if ret end
@@ -591,7 +591,7 @@ word __b-jump
 end
 compile-only
 
-#__b-goto [*, g | label] -> [*]
+[*, g:any | label:any] -> [*]
 word __b-goto
     let g label in
         g 1 __b-flush
@@ -601,7 +601,7 @@ word __b-goto
 end
 compile-only
 
-#__b-label [*, g | label] -> [*]
+[*, g:any | label:any] -> [*]
 word __b-label
     let g label in
         g "live" __bg if g 1 __b-flush g label __b-reach end
@@ -620,8 +620,8 @@ word __b-label
 end
 compile-only
 
-#__b-if-zero [*, g | label] -> [*]
 # Takes a cell, and goes to the label when it is 0.
+[*, g:any | label:any] -> [*]
 word __b-if-zero
     let g label in
         g "live" __bg not if ret end
@@ -658,9 +658,9 @@ compile-only
 
 # ---- Arithmetic ------------------------------------------------------------------------
 
-#__b-alu [* | word] -> [*, code | commutes]
 # The operation of a word of two numbers, 0 when it is none; code 0x130 and
 # 0x190 are the signed `/` and `%`.
+[* | word:any] -> [*, code:any | commutes:any]
 word __b-alu
     let w in
         w "+" string-equal? if 0x100 1 ret end
@@ -681,8 +681,8 @@ word __b-alu
 end
 compile-only
 
-#__b-folded [*, a, b | word] -> [*, value | known]
 # The result for two numbers known now.
+[*, a:any, b:any | word:any] -> [*, value:any | known:any]
 word __b-folded
     let a b w in
         w "+" string-equal? if a b + 1 ret end
@@ -699,7 +699,7 @@ word __b-folded
 end
 compile-only
 
-#__b-binary [*, g, word, code | commutes] -> [*]
+[*, g:any, word:any, code:any | commutes:any] -> [*]
 word __b-binary
     let g w code commutes in
         g __b-pops g __b-pops let kb ka in
@@ -745,7 +745,7 @@ word __b-binary
 end
 compile-only
 
-#__b-compare [*, g | op] -> [*]
+[*, g:any | op:any] -> [*]
 word __b-compare
     let g op in
         g __b-pop g __b-pop let b a in
@@ -771,8 +771,8 @@ word __b-compare
 end
 compile-only
 
-#__b-flag [* | g] -> [*]
 # The top cell as 0 or 1.
+[* | g:any] -> [*]
 word __b-flag
     let g in
         g "stack" __bg list-last "c" __bd-is? not if g "k" 0 __bl2 __b-push g "!=" __b-compare end
@@ -780,8 +780,8 @@ word __b-flag
 end
 compile-only
 
-#__b-unary [*, g, opcode | imm] -> [*]
 # An operation on the top cell alone.
+[*, g:any, opcode:any | imm:any] -> [*]
 word __b-unary
     let g code imm in
         g __b-pops let k in
@@ -792,8 +792,8 @@ word __b-unary
 end
 compile-only
 
-#__b-pick-one [*, g | op] -> [*]
 # Of the two top cells a b: a when `a op b` holds, else b.
+[*, g:any | op:any] -> [*]
 word __b-pick-one
     let g op in
         g __b-pops g __b-pops let kb ka in
@@ -810,8 +810,8 @@ compile-only
 
 # ---- Memory --------------------------------------------------------------------------------
 
-#__b-base [*, g, k | size] -> [*, reg | off]
 # The held address k as a register and an offset.
+[*, g:any, k:any | size:any] -> [*, reg:any | off:any]
 word __b-base
     let g k size in
         g k __b-held let d in
@@ -837,7 +837,7 @@ word __b-base
 end
 compile-only
 
-#__b-size [* | bytes] -> [* | code]
+[* | bytes:any] -> [* | code:any]
 word __b-size
     dup 8 == if drop 0x18 ret end
     dup 4 == if drop 0x00 ret end
@@ -846,8 +846,8 @@ word __b-size
 end
 compile-only
 
-#__b-fetch [*, g, bytes | signed] -> [*]
 # The value at the address on top.
+[*, g:any, bytes:any | signed:any] -> [*]
 word __b-fetch
     let g bytes signed in
         g __b-pops let k in
@@ -867,8 +867,8 @@ word __b-fetch
 end
 compile-only
 
-#__b-store [*, g | bytes] -> [*]
-# [*, addr | x] -> [*]
+# [*, addr:ptr | any] -> [*]
+[*, g:any | bytes:any] -> [*]
 word __b-store
     let g bytes in
         g __b-pops g __b-pops let kx ka in
@@ -885,8 +885,8 @@ word __b-store
 end
 compile-only
 
-#__b-atomic [*, g | op] -> [*]
-# [*, addr | n] -> [* | old], at once for all processors
+# [*, addr:ptr | n:int] -> [* | old:any], at once for all processors
+[*, g:any | op:any] -> [*]
 word __b-atomic
     let g op in
         g __b-pops g __b-pops let kx ka in
@@ -899,8 +899,8 @@ word __b-atomic
 end
 compile-only
 
-#__b-alloc [* | g] -> [*]
 # `N alloc`: N bytes of 0 at r10, N a number known now.
+[* | g:any] -> [*]
 word __b-alloc
     let g in
         g __b-pop let d in
@@ -920,10 +920,10 @@ compile-only
 
 # ---- Helpers of the kernel -------------------------------------------------------------------
 
-#__b-helper [* | word] -> [*, number, args, result | gpl]
 # The helper a word of bpf.sl is: its number (0: none), for each of its arguments
 # the cell it is, counted from the deepest, whether it leaves a cell, and whether
 # it is for programs under the GPL only.
+[* | word:any] -> [*, number:any, args:any, result:any | gpl:any]
 word __b-helper
     let w in
         w "bpf_find" string-equal? if 1 "1 0" 1 0 ret end
@@ -942,7 +942,7 @@ word __b-helper
 end
 compile-only
 
-#__b-call [*, g, number, args | result] -> [*]
+[*, g:any, number:any, args:any | result:any] -> [*]
 word __b-call
     let g number args result in
         args "" string-equal? if list-new else args " " string-split end let order in
@@ -963,8 +963,8 @@ word __b-call
 end
 compile-only
 
-#__b-map-of [*, g | word] -> [* | map]
 # What bpf-map said of the map on top, which is known at compile time.
+[*, g:any | word:any] -> [* | map:any]
 word __b-map-of
     let g w in
         g __b-pop let d in
@@ -975,9 +975,9 @@ word __b-map-of
 end
 compile-only
 
-#__b-at [* | g] -> [*]
-# bpf_at [*, key | map] -> [* | value]: the key's value, made of zeros when there
+# bpf_at [*, key:any | map:any] -> [* | value:any]: the key's value, made of zeros when there
 # is none; 0 when there is no room, which is counted.
+[* | g:any] -> [*]
 word __b-at
     let g in
         g "bpf_at" __b-map-of let m in
@@ -1017,9 +1017,9 @@ compile-only
 
 # ---- The words ------------------------------------------------------------------------------------
 
-#__b-stack-word [*, s | word] -> [* | done]
 # The words that only move cells: how many they take, and which of those, counted
 # from the deepest, they leave.
+[*, s:any | word:any] -> [* | done:any]
 word __b-stack-word
     let s w in
         w "dup" string-equal? if 1 "0 0"
@@ -1052,8 +1052,8 @@ word __b-stack-word
 end
 compile-only
 
-#__b-memory-word [* | word] -> [*, bytes | how]
 # how: 1 reads, 2 reads with the sign, 3 writes, 0 none of these.
+[* | word:any] -> [*, bytes:any | how:any]
 word __b-memory-word
     let w in
         w "@" string-equal? if 8 1 ret end
@@ -1072,8 +1072,8 @@ word __b-memory-word
 end
 compile-only
 
-#__b-frame [*, g, kind | n] -> [* | frame]
 # The nth open frame of the kind, from the innermost, or nil.
+[*, g:any, kind:any | n:int] -> [* | frame:any]
 word __b-frame
     let g kind n in
         g "frames" __bg let fs in
@@ -1091,8 +1091,8 @@ word __b-frame
 end
 compile-only
 
-#__b-leave [*, g | kind] -> [* | frame]
 # The innermost frame, which is to be of the kind, closed.
+[*, g:any | kind:any] -> [* | frame:any]
 word __b-leave
     let g kind in
         g "frames" __bg list-pop if
@@ -1107,9 +1107,9 @@ word __b-leave
 end
 compile-only
 
-#__b-word [*, g | word] -> [* | known]
 # Writes what a word of the language does.  (It is called by itself for the parts
 # of larger ones.)
+[*, g:any | word:any] -> [* | known:any]
 word __b-word
     let g w in
         g "stack" __bg w __b-stack-word dup if 0 < if g "takes a cell that is not on the stack" _bpf-fail end 1 ret end drop
@@ -1166,11 +1166,12 @@ word __b-word
 end
 compile-only
 
+[*, any | any] -> [*]
 word _bpf-word __b-word drop end
 compile-only
 
-#__b-frame-word [*, g | word] -> [* | known]
 # The words of lets, fors and the return stack.
+[*, g:any | word:any] -> [* | known:any]
 word __b-frame-word
     let g w in
         w "__with_enter_" string-starts-with? if
@@ -1225,7 +1226,7 @@ word __b-frame-word
 end
 compile-only
 
-#__b-refused [*, g | word] -> [*]
+[*, g:any | word:any] -> [*]
 word __b-refused
     let g w in
         "`" w string-append "`" string-append let q in
@@ -1244,8 +1245,8 @@ word __b-refused
 end
 compile-only
 
-#_bpf-ops [*, g | def] -> [*]
 # Writes a word's operations: the program's own, or those of one it calls.
+[*, g:any | def:any] -> [*]
 word _bpf-ops
     let g d in
         d ct-def-name let name in
@@ -1278,7 +1279,7 @@ word _bpf-ops
 end
 compile-only
 
-#__b-call-word [*, g | word] -> [*]
+[*, g:any | word:any] -> [*]
 word __b-call-word
     let g w in
         g w __b-frame-word if ret end
@@ -1291,10 +1292,11 @@ word __b-call-word
 end
 compile-only
 
+[*, any | any] -> [* | any]
 word _bpf-word? __b-word end
 compile-only
 
-#__b-op [*, g | op] -> [*]
+[*, g:any | op:any] -> [*]
 word __b-op
     let g op in
         # (code nothing reaches is not written, nor looked at)
@@ -1325,8 +1327,8 @@ word __b-op
 end
 compile-only
 
-#__b-for [*, g | labels] -> [*]
 # The index is at r10, and the limit too when it is not a number known now.
+[*, g:any | labels:any] -> [*]
 word __b-for
     let g labels in
         g labels "end" __bg __b-label-name g "top" __bg let ends was in
@@ -1354,7 +1356,7 @@ word __b-for
 end
 compile-only
 
-#__b-for-end [*, g | labels] -> [*]
+[*, g:any | labels:any] -> [*]
 word __b-for-end
     let g labels in
         g 1 __b-flush
@@ -1380,8 +1382,8 @@ compile-only
 
 # ---- Whole programs ----------------------------------------------------------------------------------
 
-#_bpf-compile [*, name | def] -> [* | g]
 # The word def as a program: a map with its instructions.
+[*, name:any | def:any] -> [* | g:any]
 word _bpf-compile
     let name def in
         map-new let g in
@@ -1405,7 +1407,7 @@ word _bpf-compile
             g "live" __bg not if g "it never ends" _bpf-fail end
             g "stack" __bg list-length let n in
                 n 1 != if
-                    g "it leaves " n int>string string-append " cells, and a program leaves one, what it returns to the kernel ([* | ctx] -> [* | n])" string-append _bpf-fail
+                    g "it leaves " n int>string string-append " cells, and a program leaves one, what it returns to the kernel ([* | ctx:any] -> [* | n:int])" string-append _bpf-fail
                 end
             end
             g __b-pops let k in g k __b-own let r in r 0 != if g 0xbf 0 r 0 0 __b-emit end end end
@@ -1426,15 +1428,15 @@ word _bpf-compile
 end
 compile-only
 
-#__b-text [* | s] -> [* | asm]
 # A text as nasm's db takes it, with a 0 after it.
+[* | s:any] -> [* | asm:any]
 word __b-text
     "db `" swap "\\" "\\\\" string-replace "`" "\\`" string-replace string-append "`, 0\n" string-append
 end
 compile-only
 
-#__b-numbers [*, list | per] -> [* | asm]
 # Lines of `dd` with the numbers.
+[*, list:any | per:any] -> [* | asm:any]
 word __b-numbers
     let l per in
         list-new let out in
@@ -1448,9 +1450,9 @@ word __b-numbers
 end
 compile-only
 
-#__b-data [* | g] -> [*]
 # The program's description and its code, in the program's data (BpfProg in
 # bpf.sl has the cells).
+[* | g:any] -> [*]
 word __b-data
     let g in
         g "name" __bg gvars-label "_bpf" string-append let label in
@@ -1504,8 +1506,8 @@ word __b-data
 end
 compile-only
 
-#_bpf-checked [* | event] -> [*]
 # Writes the programs, once the stack effects are checked.
+[* | event:any] -> [*]
 word _bpf-checked
     drop
     "bpf.written" ct-store-has? if ret end
@@ -1529,7 +1531,7 @@ on-event "program.checked"
 
 # ---- What a source file says --------------------------------------------------------------------------
 
-#__b-wrong [*, message | token] -> [*]
+[*, message:any | token:any] -> [*]
 word __b-wrong
     let msg tok in
         "error" "bpf-invalid" "ct_diagnostic" nil msg tok token-origin list-new diagnostic-new ct-diagnostic-raise
@@ -1537,8 +1539,8 @@ word __b-wrong
 end
 compile-only
 
-#__b-quoted [* | token] -> [* | text]
 # What a string literal holds.
+[* | token:any] -> [* | text:any]
 word __b-quoted
     dup token-lexeme let tok s in
         s "\"" string-starts-with? s string-length 2 > and not if "a text in quotes is expected here" tok __b-wrong end
@@ -1547,7 +1549,7 @@ word __b-quoted
 end
 compile-only
 
-#__b-section? [* | s] -> [* | flag]
+[* | s:any] -> [* | bool]
 word __b-section?
     let s in
         "tracepoint/ raw_tracepoint/ kprobe/ kretprobe/" " " string-split let ks in
@@ -1562,8 +1564,8 @@ word __b-section?
 end
 compile-only
 
-#_bpf-program [* | h] -> [*]
 # `bpf-program "SECTION"` after a word: NAME_bpf is its description.
+[* | h:any] -> [*]
 word _bpf-program
     ct-parser-consume dup __b-quoted let h tok section in
         section __b-section? not if
@@ -1572,7 +1574,7 @@ word _bpf-program
         ct-program-events? not if "a BPF program needs a program that is compiled, not an eval" tok __b-wrong end
         h "bpf" section ct-def-tag
         h ct-def-name let name in
-            ":asm " name string-append "_bpf [*] -> [* | p:BpfProg:rax] { lea rax, [rel " string-append
+            "[*] -> [* | p:BpfProg:rax] :asm " name string-append "_bpf { lea rax, [rel " string-append
             name gvars-label string-append "_bpf] } ;" string-append
             "<bpf.sl>" ct-tokenizer-run list-new let toks new in
                 toks list-length for i in new tok toks i list-get token-lexeme token-with-lexeme list-append drop end
@@ -1583,17 +1585,17 @@ word _bpf-program
 end
 compile-only
 
-#bpf-license [*] -> [*]
 # `bpf-license "GPL"`: the licence of this file's BPF programs, which the kernel
 # asks for.  Some helpers are for programs under the GPL only.
+[*] -> [*]
 word bpf-license
     "bpf.license" ct-parser-consume __b-quoted ct-store-set
 end
 immediate
 compile-only
 
-#__b-kind [* | name] -> [* | number]
 # The kernel's number for a kind of map, 0 when there is none of that name.
+[* | name:any] -> [* | number:any]
 word __b-kind
     let k in
         k "hash" string-equal? if 1 ret end
@@ -1607,8 +1609,8 @@ word __b-kind
 end
 compile-only
 
-#__b-bytes [* | token] -> [* | n]
 # The bytes of a type: a number, u8 to u64, int, or a struct read before.
+[* | token:any] -> [* | n:int]
 word __b-bytes
     dup token-lexeme let tok name in
         name try-string>int if dup 1 < if "a type of no bytes" tok __b-wrong end ret end drop
@@ -1627,9 +1629,9 @@ word __b-bytes
 end
 compile-only
 
-#bpf-map [*] -> [*]
 # `bpf-map NAME hash KEY VALUE ENTRIES` (lru-hash and percpu-hash too),
 # `bpf-map NAME array VALUE ENTRIES` (percpu-array too), `bpf-map NAME ring BYTES`.
+[*] -> [*]
 word bpf-map
     ct-parser-consume ct-parser-consume dup token-lexeme __b-kind let nt kt kind in
         kind 0 == if
@@ -1662,7 +1664,7 @@ word bpf-map
                         label string-append ".name, -1, 0, 0, 0, 0\n" string-append
                         label string-append ".name: " string-append name __b-text string-append
                         ct-output-append-data
-                        ":asm " name string-append " [*] -> [* | m:BpfMap:rax] { lea rax, [rel " string-append
+                        "[*] -> [* | m:BpfMap:rax] :asm " name string-append " { lea rax, [rel " string-append
                         label string-append "] } ;" string-append
                         "<bpf.sl>" ct-tokenizer-run list-new let toks new in
                             toks list-length for i in new nt toks i list-get token-lexeme token-with-lexeme list-append drop end
@@ -1677,7 +1679,7 @@ end
 immediate
 compile-only
 
-#__bpf-forms [*] -> [*]
+[*] -> [*]
 word __bpf-forms
     "bpf-map NAME" ct-parser-register-definition-form
     "bpf-program" "_bpf-program" "suffix" list-new "word" list-append ct-modifier-define

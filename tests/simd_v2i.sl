@@ -10,17 +10,17 @@ sized_global db 1040
 sized_global dc 1040
 sized_global dout 1040
 
-#va [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word va da 1 + end
-#vb [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word vb db 1 + end
-#vc [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word vc dc 1 + end
-#vo [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word vo dout 1 + end
 
 
-#told [*, name:str | bad:int] -> [*]
+[*, name:str | bad:int] -> [*]
 word told
     let name:str bad in
         name puts
@@ -63,8 +63,8 @@ macro whole (name op ref) `
     end
 ` emit ;
 
-#number [* | n:int] -> [* | x:int]
 # The ends of the ranges, and numbers of all sizes.
+[* | n:int] -> [* | int]
 word number
     let n in
         n 12 %
@@ -82,7 +82,7 @@ word number
 end
 wrapping
 
-#fill [*] -> [*]
+[*] -> [*]
 word fill
     0
     let i in
@@ -95,7 +95,7 @@ word fill
     end
 end
 
-#part_0 [*] -> [*]
+[*] -> [*]
 word part_0
     each "v2i+" `let x:v2i y:v2i z:v2i in x y v2i+ end` `x y +`
     each "v2i-" `let x:v2i y:v2i z:v2i in x y v2i- end` `x y -`
@@ -106,7 +106,7 @@ word part_0
 end
 wrapping
 
-#part_1 [*] -> [*]
+[*] -> [*]
 word part_1
     each "v2i<=" `let x:v2i y:v2i z:v2i in x y v2i<= end` `x y <= neg`
     each "v2i>" `let x:v2i y:v2i z:v2i in x y v2i> end` `x y > neg`
@@ -117,7 +117,7 @@ word part_1
 end
 wrapping
 
-#part_2 [*] -> [*]
+[*] -> [*]
 word part_2
     each "v2i_or" `let x:v2i y:v2i z:v2i in x y v2i_or end` `x y bor`
     each "v2i_xor" `let x:v2i y:v2i z:v2i in x y v2i_xor end` `x y bxor`
@@ -128,7 +128,7 @@ word part_2
 end
 wrapping
 
-#part_3 [*] -> [*]
+[*] -> [*]
 word part_3
     each "v2i_shr" `let x:v2i y:v2i z:v2i in x i 5 * 70 % v2i_shr end` `x i 2 / 5 * 70 % dup 63 > if 2drop 0 else shr end`
     each "v2i_shl by 3" `let x:v2i y:v2i z:v2i in x 3 v2i_shl end` `x 3 shl`
@@ -139,7 +139,7 @@ word part_3
 end
 wrapping
 
-#part_4 [*] -> [*]
+[*] -> [*]
 word part_4
     each "v2i_set_lane" `let x:v2i y:v2i z:v2i in x y v2i_0 i 1 band swap v2i_set_lane end` `i 1 band i 2 / 1 band == if vb i 2 / 16 * + else va i 8 * + end @`
     each "v2i_swap" `let x:v2i y:v2i z:v2i in x v2i_swap end` `va i 1 bxor 8 * + @`
@@ -150,7 +150,7 @@ word part_4
 end
 wrapping
 
-#part_5 [*] -> [*]
+[*] -> [*]
 word part_5
     whole "v2i_lane" `i 1 band v2i_lane` `p i 1 band 8 * + @`
     whole "v2i_mask" `v2i_mask` `p @ 63 shr p 8 + @ 63 shr 2 * +`

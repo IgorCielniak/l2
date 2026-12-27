@@ -12,20 +12,20 @@ import time.sl
 import process.sl
 import ../../libs/l2heap.sl
 
-#ok [*, what | what_len] -> [*]
 # Fails the test (with WHAT and the run's output) unless the last run
 # exited with 0.
+[*, what:ptr | what_len:int] -> [*]
 word ok
     code 0 == if 2drop ret end
     " failed (exit " str_cat code int>s str_cat "):\n" str_cat out+err str_cat fail-test
 end
 
-#in-scratch [*, prog | prog_len] -> [*]
 # Runs the program in the scratch directory.
+[*, prog:ptr | prog_len:int] -> [*]
 word in-scratch scratch-path cmd_new scratch cmd_cwd 60000 cmd_timeout run end
 
-#build-heap [*, source, len, flags | flags_len] -> [*]
 # SOURCE built into "p" with --heap-profile and the flags.
+[*, source:ptr, len:int, flags:ptr | flags_len:int] -> [*]
 word build-heap
     let s sn f fn in
         "p.sl" s sn write-scratch
@@ -36,17 +36,17 @@ word build-heap
     end
 end
 
-#heap-report [*, args | args_len] -> [*]
 # l2prof --heap in the scratch directory.
+[*, args:ptr | args_len:int] -> [*]
 word heap-report
     let a n in
         "build/l2prof" root-path cmd_new "--heap" cmd_arg a n args scratch cmd_cwd 60000 cmd_timeout run
     end
 end
 
-#line-of [*, where | where_len] -> [* | line:HeapLine]
 # What the profile (g_heap) has for a line, "p.sl:N".
 global g_heap
+[*, where:ptr | where_len:int] -> [* | line:HeapLine]
 word line-of
     let a n in
         g_heap @ Heap.lines@ da_len for i in
@@ -62,16 +62,16 @@ word line-of
     end
 end
 
-#open-profile [*, file | file_len] -> [*]
 # The profile of "p" read into g_heap.
+[*, file:ptr | file_len:int] -> [*]
 word open-profile
     scratch-path let f fn in "p" scratch-path f fn heap_open end
     dup not if drop heap_error fail-test ret end
     g_heap!
 end
 
-#has [*, where, where_len, times, bytes, blocks | live] -> [*]
 # The line allocated so many blocks and bytes, and so many are in use.
+[*, where:ptr, where_len:int, times:int, bytes:int, blocks:int | live:int] -> [*]
 word has
     let w wn t b u l in
         w wn line-of
@@ -387,8 +387,8 @@ word main
 end
 "
 
-#ready [* | fd] -> [*]
 # Reads the server's line.
+[* | fd:Fd] -> [*]
 word ready
     let fd in
         8 halloc

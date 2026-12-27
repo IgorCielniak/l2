@@ -11,17 +11,17 @@
 
 import ./tools_support.sl
 
-#needs-nasm [*] -> [*]
 # The test is skipped without nasm, ld and nm.
+[*] -> [*]
 word needs-nasm
     "nasm" have? not if "needs nasm" skip-test end
     "ld" have? not if "needs ld" skip-test end
     "nm" have? not if "needs nm" skip-test end
 end
 
-#program [* | words] -> [*]
 # Writes p.sl to the scratch directory: WORDS words that are not inlined,
 # a loop each, and a main that calls them all and prints the sum.
+[* | words:int] -> [*]
 word program
     let n in
         "import stdlib.sl\n"
@@ -43,9 +43,9 @@ word program
     end
 end
 
-#build [*, args, args_len, mode | mode_len] -> [*]
 # Builds p.sl into x with nasm and the arguments, L2_NASM_PARALLEL set to
 # MODE (unset when empty); it must succeed.
+[*, args:ptr, args_len:int, mode:ptr | mode_len:int] -> [*]
 word build
     let a an m mn in
         "p.sl -O1 --backend nasm --no-cache --temp-dir t -o x " a an str_cat comp-cmd
@@ -54,15 +54,15 @@ word build
     end
 end
 
-#parts? [*] -> [* | flag]
 # The executable x has the parts' aliases (nm).
+[*] -> [* | bool]
 word parts?
     "nm" cmd_new "x" scratch-path cmd_arg run ok
     out "__l2_part_" contains?
 end
 
-#leftovers? [*] -> [* | flag]
 # A part's file is still in the build directory t.
+[*] -> [* | bool]
 word leftovers?
     "ls" cmd_new "t" scratch-path cmd_arg run ok
     out ".part" contains?

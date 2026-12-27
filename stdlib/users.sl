@@ -17,13 +17,13 @@ import str.sl
 import scan.sl
 import fs.sl
 
-#__users_number [* | rest:str] -> [*, id:int | ok:flag]
 # The number in a line's rest behind the name (x:ID:...).
+[* | rest:str] -> [*, id:int | ok:bool]
 word __users_number ':' str_cut drop 2swap 2drop ':' str_cut drop 2drop parse_int end
 
-#id_name [*, text:str | id:int] -> [*, name:str | found:flag]
 # The name with the number in a text like /etc/passwd or /etc/group (NAME:x:ID:...):
 # a part of the text, "" when no line has it.
+[*, text:str | id:int] -> [*, name:str | found:bool]
 word id_name
     let text:str id in
         while text.len do
@@ -35,8 +35,8 @@ word id_name
     end
 end
 
-#name_id [*, text:str | name:str] -> [*, id:int | found:flag]
 # The number of the name in such a text; 0 0 when no line has it.
+[*, text:str | name:str] -> [*, id:int | found:bool]
 word name_id
     let text:str name:str in
         while text.len do
@@ -48,11 +48,11 @@ word name_id
     end
 end
 
-#__users_text [* | path:str] -> [* | text:str]
 # The file's text (a new string), "" when it cannot be read.
+[* | path:str] -> [* | text:str]
 word __users_text file_read not if 2drop "" str_copy end end
 
-#__users_name [*, id:int | path:str] -> [* | name:str]
+[*, id:int | path:str] -> [* | name:str]
 word __users_name
     __users_text let id text:str in
         text id id_name if str_copy else 2drop id int>str str_copy end
@@ -60,25 +60,25 @@ word __users_name
     end
 end
 
-#user_name [* | uid:int] -> [* | own name:str]
 # The user's name, or the number as text when it has none (a new string).
+[* | uid:int] -> [* | own name:str]
 word user_name "/etc/passwd" __users_name end
 must-use
 
-#group_name [* | gid:int] -> [* | own name:str]
 # The group's name, or the number as text when it has none (a new string).
+[* | gid:int] -> [* | own name:str]
 word group_name "/etc/group" __users_name end
 must-use
 
-#__users_id [*, name:str | path:str] -> [*, id:int | found:flag]
+[*, name:str | path:str] -> [*, id:int | found:bool]
 word __users_id
     __users_text let name:str text:str in text name name_id text str_free end
 end
 
-#user_id [* | name:str] -> [*, uid:int | found:flag]
 # The number of the user with the name.
+[* | name:str] -> [*, uid:int | found:bool]
 word user_id "/etc/passwd" __users_id end
 
-#group_id [* | name:str] -> [*, gid:int | found:flag]
 # The number of the group with the name.
+[* | name:str] -> [*, gid:int | found:bool]
 word group_id "/etc/group" __users_id end

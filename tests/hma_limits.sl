@@ -15,9 +15,9 @@ word main
     100 halloc dup 1234 !
     over over == puti 32 putc            # 0: not the first heap's block
     drop @ puti cr                       # 7777
-    100 halloc dup -5 try_hrealloc puti 32 putc     # 0
+    100 halloc dup -5 try_hrealloc as int puti 32 putc     # 0
     dup 8 - @ puti 32 putc               # 121: the block as it was
-    dup 9223372036854775807 try_hrealloc puti 32 putc   # 0
+    dup 9223372036854775807 try_hrealloc as int puti 32 putc   # 0
     hfree
     9223372036854775807 try_halloc fail0 puti 32 putc      # 0
     4611686018427387905 try_halloc fail0 puti cr           # 0

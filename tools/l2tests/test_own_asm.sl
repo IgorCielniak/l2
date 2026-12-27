@@ -54,10 +54,10 @@ const LARGE 100000
 #  The programs
 # ---------------------------------------------------------------------------
 
-#add-sl-into [*, sl, dir | dir_len] -> [* | sl]
 # Adds DIR/*.sl (as glob matches them: not the names starting with a dot)
 # as absolute paths, in the directory's order (none when DIR is not a
 # directory).
+[*, sl:ptr, dir:ptr | dir_len:int] -> [* | sl:ptr]
 word add-sl-into
     let sl d dn in
         d dn root-path listdir
@@ -75,17 +75,17 @@ word add-sl-into
     end
 end
 
-#add-sl [*, sl, dir | dir_len] -> [* | sl]
 # Adds DIR/*.sl in name order.
+[*, sl:ptr, dir:ptr | dir_len:int] -> [* | sl:ptr]
 word add-sl
     let sl d dn in
         sl strlist_new d dn add-sl-into strlist_sort strlist_extend
     end
 end
 
-#programs [*] -> [* | sl]
 # The programs compared: tests/*.sl, tests/*/*.sl, examples/*.sl and
 # tools/bench/runtime/*.sl, each pattern's paths in order.
+[*] -> [* | sl:ptr]
 word programs
     strlist_new "tests" add-sl
     strlist_new
@@ -105,23 +105,23 @@ word programs
     "examples" add-sl "tools/bench/runtime" add-sl
 end
 
-#rel [*, path | path_len] -> [*, addr | len]
 # The path relative to the root.
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word rel root "/" str_cat strip_prefix drop end
 
 # ---------------------------------------------------------------------------
 #  Builds
 # ---------------------------------------------------------------------------
 
-#unplaced [* | cmd] -> [* | cmd]
 # The jumps of the loops where they fall: the own assembler keeps them off
 # 32-byte boundaries, which NASM is not told.
+[* | cmd:ptr] -> [* | cmd:ptr]
 word unplaced "L2_IR_OFF" "ir_place_jumps" cmd_env end
 
-#build [*, source, source_len, flags, flags_len, out, out_len, temp | temp_len] -> [*]
 # Runs the compiler under test, with the target's settings, as
 # `SOURCE --no-cache FLAGS -o OUT --temp-dir TEMP` (FLAGS split at spaces):
 # code, out and err give what it did.
+[*, source:ptr, source_len:int, flags:ptr, flags_len:int, out:ptr, out_len:int, temp:ptr | temp_len:int] -> [*]
 word build
     let s sn f fn o on t tn in
         l2s target-env unplaced s sn cmd_arg "--no-cache" cmd_arg f fn args
@@ -129,9 +129,9 @@ word build
     end
 end
 
-#fell-back [*] -> [*, addr | len]
 # Why the last build's own assembler left it to nasm ("" when it did not):
 # the stdout line "[info] backend ...: WHY; using nasm".
+[*] -> [*, addr:ptr | len:int]
 word fell-back
     out lines
     let sl in
@@ -147,16 +147,16 @@ word fell-back
     end
 end
 
-#tail-300 [*, addr | len] -> [*, addr | len]
 # The text without white space at its ends, its last 300 bytes at most.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word tail-300 trim dup 300 > if 300 - + 300 end end
 
-#own-build [*, source, source_len, flags, flags_len, out, out_len, tmp | tmp_len] -> [*, why, why_len | kind]
 # Builds the source with --backend native (and the flags) into OUT: CMP_OK
 # when the own assembler built it; CMP_SKIP when it is not compared (the
 # program does not build with nasm either, or the own assembler does not
 # take its syntax, `cannot read ...` as `wrt ..plt`, and nasm builds it, as
 # designed); else CMP_BAD and what is wrong.
+[*, source:ptr, source_len:int, flags:ptr, flags_len:int, out:ptr, out_len:int, tmp:ptr | tmp_len:int] -> [*, why:ptr, why_len:int | kind:int]
 word own-build
     let s sn f fn o on t tn in
         s sn f fn " --backend native" str_cat o on t tn "build-native" path_join build
@@ -180,12 +180,12 @@ end
 #  ELF files
 # ---------------------------------------------------------------------------
 
-#elf-header [*, data | i] -> [* | header]
 # The address of section header i of the ELF64 file at data.
+[*, data:ptr | i:int] -> [* | header:any]
 word elf-header 64 * over 40 + @ + + end
 
-#elf-name [*, data | header] -> [*, addr | len]
 # The section's name.
+[*, data:ptr | header:ptr] -> [*, addr:ptr | len:int]
 word elf-name
     let d h in
         d d dup 62 + u16@ elf-header 24 + @ + h u32@ +
@@ -193,8 +193,8 @@ word elf-name
     end
 end
 
-#elf-section [*, data, name | name_len] -> [* | header]
 # The header of the section of that name, or 0 when there is none.
+[*, data:ptr, name:ptr | name_len:int] -> [* | header:any]
 word elf-section
     let d nm nmn in
         0 d 60 + u16@ for j in
@@ -204,18 +204,18 @@ word elf-section
     end
 end
 
-#elf-body [*, data, name | name_len] -> [*, addr | len]
 # The bytes of the section of that name (none when there is no such
 # section).
+[*, data:ptr, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word elf-body
     2 pick -rot elf-section
     dup 0 == if 2drop "" ret end
     let d h in d h 24 + @ + h 32 + @ end
 end
 
-#elf-symbol [*, data, symtab | k] -> [*, addr | len]
 # The name of symbol k of the symbol table (a section symbol's is its
 # section's name).
+[*, data:ptr, symtab:ptr | k:int] -> [*, addr:ptr | len:int]
 word elf-symbol
     let d st k in
         d st 24 + @ + k 24 * +
@@ -229,10 +229,10 @@ word elf-symbol
     end
 end
 
-#elf-relocs [* | data] -> [* | sl]
 # The relocations of the object's .text and .data as "(SECTION, OFFSET,
 # TYPE, SYMBOL, ADDEND)" strings, sorted; an R_X86_64_PLT32 (4) is written
 # as R_X86_64_PC32 (2), as a call may be either.
+[* | data:ptr] -> [* | sl:ptr]
 word elf-relocs
     strlist_new
     let d sl in
@@ -263,9 +263,9 @@ word elf-relocs
     end
 end
 
-#first-diff [*, a, a_len, b | b_len] -> [* | i]
 # The first index at which the two byte strings differ (the shorter one's
 # length when one starts the other).
+[*, a:ptr, a_len:int, b:ptr | b_len:int] -> [* | i:int]
 word first-diff
     let a an b bn in
         an bn min
@@ -275,8 +275,8 @@ word first-diff
     end
 end
 
-#hex-at [*, addr, len, i | n] -> [*, addr | len]
 # At most n bytes of the string from index i, in hexadecimal.
+[*, addr:ptr, len:int, i:int | n:int] -> [*, addr:ptr | len:int]
 word hex-at
     let a an i n in
         i an min a + an i - 0 max n min to_hex
@@ -287,8 +287,8 @@ end
 #  The comparisons
 # ---------------------------------------------------------------------------
 
-#strlists= [*, a | b] -> [* | flag]
 # Whether the two string lists hold the same strings in the same order.
+[*, a:ptr | b:ptr] -> [* | bool]
 word strlists=
     let a b in
         a strlist_len b strlist_len != if 0 ret end
@@ -299,8 +299,8 @@ word strlists=
     end
 end
 
-#add-missing [*, from, other, out | n] -> [* | out]
 # Adds to OUT at most n strings of FROM that OTHER does not have.
+[*, from:ptr, other:ptr, out:ptr | n:int] -> [* | out:ptr]
 word add-missing
     let from other o n in
         from strlist_len for j in
@@ -314,17 +314,17 @@ word add-missing
     end
 end
 
-#large-left-out? [*, path | len] -> [* | flag]
 # Whether the object is a large one and those are left out.
+[*, path:ptr | len:int] -> [* | bool]
 word large-left-out?
     "L2_OWN_ASM_LARGE" getenv not if 2drop 2drop 0 ret end
     "0" streq not if 2drop 0 ret end
     file_read ignore drop ".text" elf-body LARGE > nip
 end
 
-#compare-object [*, source, source_len, tmp | tmp_len] -> [*, why, why_len | kind]
 # Whether the program's object (--artifact obj) has the same code, data (.rodata too) and
 # relocations with --backend native as with --backend nasm.
+[*, source:ptr, source_len:int, tmp:ptr | tmp_len:int] -> [*, why:ptr, why_len:int | kind:int]
 word compare-object
     let s sn t tn in
         s sn "--artifact obj" t tn "own.o" path_join t tn own-build
@@ -363,8 +363,8 @@ word compare-object
     end
 end
 
-#emit-asm [*, source, source_len, tmp | tmp_len] -> [*, addr | len]
 # The program's assembly (--emit-asm), or "" when it does not compile.
+[*, source:ptr, source_len:int, tmp:ptr | tmp_len:int] -> [*, addr:ptr | len:int]
 word emit-asm
     let s sn t tn in
         l2s target-env unplaced s sn cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg
@@ -374,11 +374,11 @@ word emit-asm
     end
 end
 
-#nasm-asm [*, asm, asm_len, data | data_len] -> [*, addr | len]
 # The program's assembly for `nasm -f bin`, as the compiler runs NASM: bits
 # 64, smartalign's p6 alignment, its .text, .rodata, .data and .bss at the
 # executable's addresses (data) and aligned to 1, without .note sections,
 # globals and externs.
+[*, asm:ptr, asm_len:int, data:ptr | data_len:int] -> [*, addr:ptr | len:int]
 word nasm-asm
     drop
     let a an d in
@@ -412,9 +412,9 @@ word nasm-asm
     end
 end
 
-#has-extern? [*, asm | asm_len] -> [* | flag]
 # Whether a line of the assembly starts with "extern " (any case, after
 # white space).
+[*, asm:ptr | asm_len:int] -> [* | bool]
 word has-extern?
     lines
     let sl in
@@ -425,10 +425,10 @@ word has-extern?
     end
 end
 
-#compare-exe [*, source, source_len, tmp | tmp_len] -> [*, why, why_len | kind]
 # Whether the own assembler's executable of the program has the .text NASM
 # makes of its assembly (not compared: a program with externs, which ld
 # links).
+[*, source:ptr, source_len:int, tmp:ptr | tmp_len:int] -> [*, why:ptr, why_len:int | kind:int]
 word compare-exe
     let s sn t tn in
         s sn t tn emit-asm
@@ -466,9 +466,9 @@ word compare-exe
     end
 end
 
-#shard-of [*, path | path_len] -> [* | shard]
 # The shard (0 .. SHARDS-1) of a program: a hash of its path from the root,
 # so that a program stays in its shard when others come and go.
+[*, path:ptr | path_len:int] -> [* | shard:int]
 word shard-of
     rel 0 let a n h in
         n for j in j a + u8@ h 31 * + h! end
@@ -476,11 +476,10 @@ word shard-of
     end
 end
 
-#check-programs [*, shard | fn] -> [*]
-# Compares the programs of the shard (shard-of) with fn [*, source,
-# source_len, tmp | tmp_len] -> [*, why, why_len | kind], each in a new
+# Compares the programs of the shard (shard-of) with fn, each in a new
 # directory of its own: the test fails listing those that differ, or when
 # no more than half of them were compared.
+[*, shard:any | fn:ptr(source:ptr source_len:int tmp:ptr tmp_len:int -> why:ptr why_len:int kind:any)] -> [*]
 word check-programs
     let shard fn in
         programs 0 0 256 strbuf_new
@@ -513,10 +512,10 @@ end
 #  Random instructions
 # ---------------------------------------------------------------------------
 
-#listing-bytes [*, sl, tmp | tmp_len] -> [* | bytes]
 # Each line's bytes as NASM assembles it (bits 64), read from its listing:
 # a dyn_arr of strbufs, one a line (the test fails when nasm does not
 # assemble the lines).
+[*, sl:ptr, tmp:ptr | tmp_len:int] -> [* | bytes:ptr]
 word listing-bytes
     let sl t tn in
         t tn "x.asm" path_join "bits 64\n" sl "\n" join str_cat "\n" str_cat file_write ignore
@@ -546,8 +545,8 @@ word listing-bytes
     end
 end
 
-#digits? [*, addr | len] -> [* | flag]
 # Whether the string is one or more decimal digits.
+[*, addr:ptr | len:int] -> [* | bool]
 word digits?
     let a n in
         n 0 == if 0 ret end
@@ -556,17 +555,17 @@ word digits?
     end
 end
 
-#unbracket [*, addr | len] -> [*, addr | len]
 # The listing's bytes field without the "-" at its end and without the brackets
 # and parentheses NASM puts around relocated values.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word unbracket
     while 2dup "-" ends_with? do 1 - end
     "[" "" replace "]" "" replace "(" "" replace ")" "" replace
 end
 
-#swap-xchg [* | sl] -> [* | sl]
 # The lines with `xchg A, B` of two registers written `xchg B, A` (a new
 # list).
+[* | sl:ptr] -> [* | sl:ptr]
 word swap-xchg
     strlist_new
     let sl o in
@@ -589,8 +588,8 @@ word swap-xchg
     end
 end
 
-#reg? [*, addr | len] -> [* | flag]
 # Whether the name is one of the general registers (R64, R32, R16, R8).
+[*, addr:ptr | len:int] -> [* | bool]
 word reg?
     let a n in
         _ra_r64 @ a n strlist_contains? _ra_r32 @ a n strlist_contains? or
@@ -598,12 +597,12 @@ word reg?
     end
 end
 
-#compare-instructions [*, sl, tmp | tmp_len] -> [* | bad]
 # The lines (in an :asm word built as an object with each backend) whose
 # own encoding is not NASM's, as "LINE: nasm HEX own HEX" lines (after
 # one of another length, the rest are out of step); or why they could not
 # be compared.  `xchg a, b` of two registers may be NASM's `xchg b, a` (the
 # same operation: NASM 3 encodes it the other way round from NASM 2).
+[*, sl:ptr, tmp:ptr | tmp_len:int] -> [* | bad:ptr]
 word compare-instructions
     let sl t tn in
         sl t tn listing-bytes
@@ -651,9 +650,9 @@ word compare-instructions
     end
 end
 
-#show-lines [*, sl | n] -> [*, addr | len]
 # The first n strings of the list, a line each, and how many there are in
 # all.
+[*, sl:ptr | n:int] -> [*, addr:ptr | len:int]
 word show-lines
     let sl n in
         "" sl strlist_len n min for j in j sl swap strlist_get str_cat "\n" str_cat end
@@ -665,8 +664,8 @@ end
 #  The tests
 # ---------------------------------------------------------------------------
 
-#need-nasm [*] -> [*]
 # Skips the test when nasm is not installed.
+[*] -> [*]
 word need-nasm "nasm" have? not if "nasm is not installed" skip-test end end
 
 @timeout 1800000
@@ -696,10 +695,10 @@ end
 #  NASM's syntax, read as NASM reads it (no nasm needed)
 # ---------------------------------------------------------------------------
 
-#native-build [*, source, source_len, flags | flags_len] -> [*]
 # Builds the program text (as the scratch directory's n.sl) with --backend
 # native and the flags into the scratch directory's n: code, out and err
 # give what it did.
+[*, source:ptr, source_len:int, flags:ptr | flags_len:int] -> [*]
 word native-build
     let s sn f fn in
         "n.sl" s sn write-scratch
@@ -710,9 +709,9 @@ word native-build
     end
 end
 
-#native-run [*, source | source_len] -> [*, addr | len]
 # The program built by the own assembler alone (the test fails when it
 # leaves any of it to nasm), run: its output.
+[*, source:ptr | source_len:int] -> [*, addr:ptr | len:int]
 word native-run
     "--no-asm-opt" native-build
     code 0 != if "the build failed: " out+err str_cat fail-test end
@@ -720,10 +719,10 @@ word native-run
     "n" scratch-path cmd_new run out
 end
 
-#value-program [* | sl] -> [*, addr | len]
 # An :asm word pushing the value of each expression of the list (a line
 # starting with % is a preprocessor line, as it is), and a main printing
 # the values, the last first.
+[* | sl:ptr] -> [*, addr:ptr | len:int]
 word value-program
     0
     let sl n in
@@ -801,9 +800,9 @@ test "NAME equ LABEL: the name is a label where the label is"
     native-run "42\n" assert-str=
 end
 
-#data-program [*] -> [*, addr | len]
 # Strings and alignments in .data (zq, 16-aligned), and a main printing
 # its first 57 bytes, one a line.
+[*] -> [*, addr:ptr | len:int]
 word data-program
     "import stdlib.sl\nword __d\n"
     "    \"align 16\" ct-output-append-data\n" str_cat
@@ -833,9 +832,9 @@ test "data: escapes in `...` strings, dw/dd/dq strings padded, align's fill"
     " " "\n" replace assert-str=
 end
 
-#text-program [*] -> [*, addr | len]
 # Code (from .a, 16-aligned, to .e): mov rax, [rel 0x1000] and alignments
 # with fills; a main printing its length and its bytes, one a line.
+[*] -> [*, addr:ptr | len:int]
 word text-program
     "import stdlib.sl\n:asm zz {\n"
     "    lea rax, [rel .a]\n    sub r12, 8\n    mov [r12], rax\n" str_cat
@@ -869,8 +868,8 @@ test "compile-time .data at its alignment"
     out "1\n0\n77\n" assert-starts-with
 end
 
-#reloc-program [*] -> [*, addr | len]
 # Labels as immediates: three of 32-bit operations, one of push.
+[*] -> [*, addr:ptr | len:int]
 word reloc-program
     "import stdlib.sl\nword __d\n    \"zq: dq 1\" ct-output-append-data\nend\nimmediate compile-only\n__d\n"
     ":asm zz {\n    mov eax, zq\n    cmp ecx, zq\n    mov dword [rax], zq\n    push zq\n    pop rax\n}\n;\n" str_cat
@@ -893,9 +892,9 @@ test "an imm32 of a 32-bit operation: R_X86_64_32"
     end
 end
 
-#dollar-program [*] -> [*, addr | len]
 # $ in code and data, and [abs LABEL] under default rel: a main printing
 # what they give, the last first.
+[*] -> [*, addr:ptr | len:int]
 word dollar-program
     "import stdlib.sl\nword __d\n    \"zd_a: dq $, 7\" ct-output-append-data\n"
     "    \"zd_b: dq $ - zd_a\" ct-output-append-data\nend\nimmediate compile-only\n__d\n" str_cat
@@ -909,9 +908,9 @@ word dollar-program
     "word main zz 5 for puti cr end 0 end\n" str_cat
 end
 
-#rodata-program [*] -> [*, addr | len]
 # .rodata with alignments in it, given twice, before the strings and the
 # floats go there: a main printing two cells of it.
+[*] -> [*, addr:ptr | len:int]
 word rodata-program
     "import stdlib.sl\nimport float.sl\n:asm zz {\n    lea rax, [rel zr_q]\n    mov rax, [rax]\n"
     "    sub r12, 8\n    mov [r12], rax\n    movzx rax, byte [rel zr_z]\n    sub r12, 8\n    mov [r12], rax\n    ret\n" str_cat

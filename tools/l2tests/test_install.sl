@@ -16,8 +16,8 @@
 
 import ./tools_support.sl
 
-#build [*, target, target_len, prefix | prefix_len] -> [*]
 # Runs `./build.sh TARGET PREFIX=prefix`, with selfhost/l2s as it is.
+[*, target:ptr, target_len:int, prefix:ptr | prefix_len:int] -> [*]
 word build
     let t tn p pn in
         "build.sh" root-path cmd_new "KEEP=1" cmd_arg t tn cmd_arg "PREFIX=" p pn str_cat cmd_arg
@@ -25,19 +25,19 @@ word build
     end
 end
 
-#sh-in-root [*, script | script_len] -> [*]
 # The shell's lines run in the repository, $S being the scratch directory.
+[*, script:ptr | script_len:int] -> [*]
 word sh-in-root
     let a n in
         "bash" cmd_new "-c" cmd_arg a n cmd_arg root cmd_cwd "S" "" scratch-path cmd_env 1200000 cmd_timeout run ok
     end
 end
 
-#with-dpkg [*] -> [*]
 # The Debian package installed by dpkg itself, upgraded to a newer one and
 # removed, in a root of its own in the scratch directory.  (As root of a user
 # namespace, which needs no right; tools/try_packages.sh tries it, and Arch's, in
 # a whole system.)
+[*] -> [*]
 word with-dpkg
     "dpkg" have? not if ret end
     "test $(id -u) = 0 || unshare -Ur true" sh code 0 != if ret end
@@ -63,8 +63,8 @@ sh dpkg.sh -i newer.deb && sh dpkg.sh -V l2 && test -f r/usr/lib/l2/docs/new-fil
     out "Removing l2 (" assert-contains out "\nr/" assert-not-contains
 end
 
-#packages [*] -> [*]
 # deb and arch (in the one test of this file: they use build/install too).
+[*] -> [*]
 word packages
     "rm -rf build/pkg; ./build.sh KEEP=1 deb arch 'MAINTAINER=A Tester <a@b.example>' >/dev/null && mv build/pkg $S/pkg" sh-in-root
     "ar" have? "tar" have? and if

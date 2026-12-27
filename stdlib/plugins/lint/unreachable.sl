@@ -6,7 +6,7 @@
 import ../../core.sl
 import short_circuit.sl
 
-#run [* | defs] -> [*]
+[* | defs:any] -> [*]
 word run
     let defs in
         defs list-length for i in
@@ -24,16 +24,16 @@ word run
 end
 compile-only
 
-#lands? [* | op] -> [* | flag]
 # A branch comes to the operation: the code from it on is reached.
+[* | op:any] -> [* | bool]
 word lands?
     "op" map-get drop let op in "label for_end match_select match_leave" " " string-split op list-find nip end
 end
 compile-only
 
-#after [*, h, way-out | next] -> [*]
 # The first operation after the way out that is code written there, before
 # one a branch comes to, told of.
+[*, h:any, way-out:any | next:any] -> [*]
 word after
     let h out next in
         h ct-def-ops next "index" map-get drop
@@ -55,9 +55,9 @@ word after
 end
 compile-only
 
-#closing? [*, op | way-out] -> [* | flag]
 # What a block's end compiles: the leaving of a let, a try or a finally, a
 # deferred body (written before the way out), or an operation at an `end`.
+[*, op:any | way-out:any] -> [* | bool]
 word closing?
     let op out in
         "__with_leave _try_pop _fin_none" " " string-split op "data" map-get drop list-find nip if 1 ret end
@@ -74,5 +74,6 @@ word closing?
 end
 compile-only
 
+[*] -> [*]
 word plugin-init "unreachable" "run" ct-lint-define end
 compile-only

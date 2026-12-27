@@ -24,9 +24,9 @@ import ./parity_support.sl
 #  The compile-time built-ins' effects
 # ---------------------------------------------------------------------------
 
-#count-items [*, addr | len] -> [* | n]
 # The number of items of a side of a stack effect ("*, a | b": 2; `*`, the
 # rest of the stack, is not one), or -1 for a side written with "...".
+[*, addr:ptr | len:int] -> [* | n:int]
 word count-items
     2dup "..." contains? if 2drop -1 ret end
     44 split_char
@@ -44,8 +44,8 @@ word count-items
     end
 end
 
-#row [*, name, name_len, in | out] -> [*, addr | len]
 # The table's row for the effect: `    {"NAME", IN, OUT},` (a new string).
+[*, name:ptr, name_len:int, in:int | out:int] -> [*, addr:ptr | len:int]
 word row
     let a n i o in
         "    {" a n json_new_str py-json str_cat ", " str_cat
@@ -53,10 +53,10 @@ word row
     end
 end
 
-#documented-rows [*] -> [* | sl]
 # The rows of the effects docs/reference/compile_time_api.md documents: its
 # "- `name` `[ins] -> [outs]`" lines, the first for a name, leaving out a
 # name whose effect has a side written with "...".
+[*] -> [* | sl:ptr]
 word documented-rows
     "docs/reference/compile_time_api.md" root-path file_read not if
         2drop "cannot read docs/reference/compile_time_api.md" fail-test strlist_new ret
@@ -86,10 +86,10 @@ word documented-rows
     end
 end
 
-#table-rows [*] -> [* | sl]
 # The rows of the compiler's table (selfhost/l2s.sl's ct-effects literal,
 # between its CT EFFECTS markers: "NAME IN OUT" items between \n escapes),
 # the first for a name, as ct-effect finds it.
+[*] -> [* | sl:ptr]
 word table-rows
     "selfhost/l2s.sl" root-path file_read not if 2drop "cannot read selfhost/l2s.sl" fail-test strlist_new ret end
     let src srcn in
@@ -127,8 +127,8 @@ word table-rows
     end
 end
 
-#show [* | sl] -> [*, addr | len]
 # The list's strings, a line each (a new string).
+[* | sl:ptr] -> [*, addr:ptr | len:int]
 word show join-lines end
 
 test "the effect table is the documented one"
@@ -141,10 +141,10 @@ end
 #  The warnings
 # ---------------------------------------------------------------------------
 
-#sources [*] -> [* | sl]
 # The files checked: the .sl files under tests, examples, extra_tests and
 # tools/stack_check_cases (not in a build directory), as paths from the
 # root, sorted.
+[*] -> [* | sl:any]
 word sources
     strlist_new
     let sl in
@@ -162,21 +162,22 @@ word sources
     end
 end
 
-#warning? [*, addr | len] -> [* | flag]
-# Whether the line is one of the stack check's warnings.
+# Whether the line is one of the stack check's warnings, or its error about an effect.
+[*, addr:ptr | len:int] -> [* | bool]
 word warning?
     let a n in
         a n "warning: stack effect:" starts_with?
         a n "[stack-check]" starts_with? or
         a n "[extern-type-check]" starts_with? or
         a n "warning: return stack:" starts_with? or
+        a n "error[effect-wrong]:" starts_with? or
     end
 end
 
-#warnings [*, rel | rel_len] -> [*, addr, len | compiled]
 # Compiles the file (its path from the root) with --no-artifact
 # --check-rstack: its warnings, sorted, a line each, and whether it
-# compiled (exit status 0, within 300 seconds).
+# compiled (exit status 0, within 300 seconds; or its effects are wrong).
+[*, rel:ptr | rel_len:int] -> [*, addr:ptr, len:int | compiled:bool]
 word warnings
     let p pn in
         l2s p pn cmd_arg "--no-artifact" cmd_arg "--check-rstack" cmd_arg
@@ -190,14 +191,14 @@ word warnings
             end
             strlist_sort join-lines
         end
-        code 0 ==
+        code 0 == err "error[effect-wrong]" contains? or
     end
 end
 
-#as-recorded [*, rel, rel_len, text | text_len] -> [*]
 # The file's warnings are the ones recorded for it, or none when nothing
 # is recorded.  Under L2_UPDATE_GOLDENS=1 the warnings of a file that has
 # some, now or in the recording, are recorded instead.
+[*, rel:ptr, rel_len:int, text:ptr | text_len:int] -> [*]
 word as-recorded
     let k kn t tn in
         "L2_UPDATE_GOLDENS" env-set? if
@@ -243,9 +244,9 @@ test "the cases are there"
     "tools/stack_check_cases" ".sl" files-under strlist_len 0 assert>
 end
 
-#big-source [*] -> [*, addr | len]
 # A program of more ops than l2s's log first held (1400 words of 200
 # pushes and drops each), then a word whose comment does not match it.
+[*] -> [*, addr:ptr | len:int]
 word big-source
     4096 strbuf_new "import stdlib.sl\n" strbuf_append
     1400 for
@@ -254,7 +255,7 @@ word big-source
         200 for " 1 drop" strbuf_append end
         " end\n" strbuf_append
     end
-    "#late [*, a | b] -> [* | c]\nword late drop drop end\nword main 0 end\n" strbuf_append
+    "[*, a:any | b:any] -> [* | c:any]\nword late drop drop end\nword main 0 end\n" strbuf_append
     dup strbuf_data over strbuf_len str_copy rot strbuf_free
 end
 
@@ -262,15 +263,16 @@ test "a word after many ops is checked as the others"
     "big.sl" big-source write-scratch
     let p pn in
         l2s p pn cmd_arg "--no-artifact --no-cache" args run
-        out+err "warning: stack effect: word 'late' has the comment [2 in] -> [1 out] (net -1) but its net effect is -2" assert-contains
+        out+err "error[effect-wrong]: 'late' leaves 0 cells, but its effect says 1\n" assert-contains
     end
 end
 
 # A match of three guards, guard BAD of them leaving a cell too many.
+[* | bad:int] -> [*, ptr | int]
 word guards-source
     let bad in
         256 strbuf_new
-        "import stdlib.sl\n#pick [* | n:int] -> [* | r:int]\nword pick\n    match\n" strbuf_append
+        "import stdlib.sl\n[* | n:int] -> [* | r:int]\nword pick\n    match\n" strbuf_append
         3 for i in
             "        [*] when " strbuf_append
             i bad == if "dup " strbuf_append end

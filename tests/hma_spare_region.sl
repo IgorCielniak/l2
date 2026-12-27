@@ -7,7 +7,7 @@ import hma.sl
 # one a mapping of its own (the smaller region then unmapped), and
 # hshutdown unmaps the spare.
 
-#nregions [*] -> [* | n]
+[*] -> [* | n:int]
 word nregions 0 _h_regions@ while dup 0 != do swap 1 + swap _h_region_next@ end drop end
 
 word main

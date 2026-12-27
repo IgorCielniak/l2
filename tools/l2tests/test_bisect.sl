@@ -21,10 +21,10 @@ end
 
 const GIT "export HOME=$PWD GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t; "
 
-#repo [*, step | step_len] -> [*]
 # A repository repo/ of 12 commits, "change 1" to "change 12", tagged c1 to
 # c12: the shell's line makes each one's files, i being its number.  Then
 # the user has a file changed, one staged and one git does not know.
+[*, step:ptr | step_len:int] -> [*]
 word repo
     let s sn in
         GIT "mkdir repo; cd repo; git init -q -b main .; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo $i > number; " str_cat
@@ -33,8 +33,8 @@ word repo
     end
 end
 
-#bisect [*, args | args_len] -> [*]
 # l2 bisect run in the repository; what it left there is looked at.
+[*, args:ptr | args_len:int] -> [*]
 word bisect
     let a n in
         "selfhost/l2s" root-path "the compiler the tool is built by" require
@@ -49,10 +49,10 @@ word bisect
 end
 global g_out global g_out_n global g_err global g_err_n global g_code
 
-#says [*, text | len] -> [*]
+[*, text:ptr | len:int] -> [*]
 word says g_out @ g_out_n @ g_err @ g_err_n @ str_cat 2swap assert-contains end
 
-#says-not [*, text | len] -> [*]
+[*, text:ptr | len:int] -> [*]
 word says-not g_out @ g_out_n @ g_err @ g_err_n @ str_cat 2swap assert-not-contains end
 
 @timeout 300000

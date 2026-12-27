@@ -10,8 +10,8 @@
 import ./tools_support.sl
 import fmt.sl
 
-#repeat [*, sb, addr, len | n] -> [* | sb]
 # Appends the string n times to the buffer.
+[*, sb:ptr, addr:ptr, len:int | n:int] -> [* | sb:ptr]
 word repeat
     let sb a an n in
         n for sb a an strbuf_append drop end
@@ -19,8 +19,8 @@ word repeat
     end
 end
 
-#limit-source [*, name | name_len] -> [*, addr | len]
 # The program of a case (a new string).
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word limit-source
     let n nn in
         n nn "ctrec" streq if

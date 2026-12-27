@@ -35,7 +35,7 @@
 # Block records (272 bytes): the block's address, its size, the raw block
 # and its size, its kind (1 halloc, 2 salloc, 3 blk_alloc's mapping, 4
 # arena_alloc, 5 C's malloc), its state (1 live, 2 freed), the word that gives the raw
-# block back ([*, raw | rawsize] -> [*]), the allocation's chain (a count
+# block back ([*, raw:any | rawsize:any] -> [*]), the allocation's chain (a count
 # and 7 call sites), the free's, the next record in the quarantine or the
 # arena, the arena, flags (1: reported), the guard's size before the block,
 # the arena chunk, the records made before and after it, the names of the
@@ -93,7 +93,7 @@ global _mc_sys_regs
 global _mc_sys_name
 global _mc_sys_len
 global _mc_from
-#__mc_c_reserve [*] -> [*]
+[*] -> [*]
 word __mc_c_reserve
     "alignb 64" ct-output-append-bss
     "__l2_mc_c_stack: resb 65536" ct-output-append-bss
@@ -101,18 +101,19 @@ end
 immediate compile-only
 __mc_c_reserve
 
-#_mc_on? [* | flag]
+#_mc_on? [* | bool]
 # Whether the checks run: in the program, from its start (_mc_start); not
 # in code run at compile time, whose blocks are the allocators' plain ones.
+[*] -> [* | any]
 inline word _mc_on? _mc_on @ end
 
-#_mc_start [*] -> [*]
 # The program's start calls it.
+[*] -> [*]
 preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 
-#_mc_c? [*] -> [* | flag:flag]
 # Whether the code running is a C call's of malloc and the like: on
 # _mc_c_entry's data stack.
+[*] -> [* | bool]
 :asm _mc_c? {
     lea rax, [rel __l2_mc_c_stack]
     mov rcx, r12
@@ -125,10 +126,10 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 }
 ;
 
-#_mc_take [*] -> [*]
 # Takes _mc_lock (core.sl's _tls_lock, but before threads.sl's threads run
 # too: C's threads take it).
-:asm _mc_take [*] -> [*] {
+[*] -> [*]
+:asm _mc_take {
     lea rdi, [rel _mc_lock_global]
     mov ecx, 1
     xor eax, eax
@@ -149,9 +150,9 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 }
 ;
 
-#_mc_drop [*] -> [*]
 # Releases it.
-:asm _mc_drop [*] -> [*] {
+[*] -> [*]
+:asm _mc_drop {
     lea rdi, [rel _mc_lock_global]
     xor ecx, ecx
     xchg [rdi], ecx
@@ -167,9 +168,9 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 
 # ---- Machine words
 
-#_mc_fill [*, addr:ptr, n:int | byte:byte] -> [*]
 # n bytes at addr set to byte.
-:asm _mc_fill [*, addr:ptr:rdi, n:int:rcx | byte:byte:rax] -> [*] {
+[*, addr:ptr:rdi, n:int:rcx | byte:int:rax] -> [*]
+:asm _mc_fill {
     test rcx, rcx
     jle .done
     rep stosb
@@ -177,9 +178,9 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 }
 ;
 
-#_mc_diff [*, addr:ptr, n:int | byte:byte] -> [* | index:int]
 # The index of the first of the n bytes at addr that is not byte, or -1.
-:asm _mc_diff [*, addr:ptr:rdi, n:int:rcx | byte:byte:rax] -> [* | index:int:rdx] {
+[*, addr:ptr:rdi, n:int:rcx | byte:int:rax] -> [* | index:int:rdx]
+:asm _mc_diff {
     mov rdx, -1
     test rcx, rcx
     jle .done
@@ -192,9 +193,9 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 }
 ;
 
-#_mc_rdiff [*, addr:ptr, n:int | byte:byte] -> [* | index:int]
 # The index of the last of the n bytes at addr that is not byte, or -1.
-:asm _mc_rdiff [*, addr:ptr:rdi, n:int:rcx | byte:byte:rax] -> [* | index:int:rdx] {
+[*, addr:ptr:rdi, n:int:rcx | byte:int:rax] -> [* | index:int:rdx]
+:asm _mc_rdiff {
     mov rdx, -1
 .loop:
     test rcx, rcx
@@ -207,16 +208,15 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 }
 ;
 
-#_mc_write [*, addr:ptr | n:int] -> [*]
 # The bytes to standard error.
-:asm _mc_write [*, addr:ptr:rsi | n:int:rdx] -> [*] {
+[*, addr:ptr:rsi | n:int:rdx] -> [*]
+:asm _mc_write {
     mov edi, 2
     mov eax, 1
     syscall
 }
 ;
 
-#_mc_chain [* | buf:ptr] -> [*]
 # The call sites the code running was reached through, read with the
 # frame table (as the crash handler's walk): buf's first cell their count
 # (7 at most), then their addresses, the innermost first (the caller's).
@@ -227,6 +227,7 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 # there), or from one of the distances the alignment leaves.  (With -O3's
 # --check-rstack a word that left with a jump has its check's code as the
 # return address: the word's own is past the r13 kept above it.)
+[* | buf:ptr] -> [*]
 :asm _mc_chain {
     mov rdi, [r12]
     add r12, 8
@@ -331,8 +332,8 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 }
 ;
 
-#_mc_name [* | site] -> [*, addr:ptr | n:int]
 # The name of the word a call site is in ("" when it has none).
+[* | site:any] -> [*, addr:ptr | n:int]
 :asm _mc_name {
     mov r8, [r12]
     xor esi, esi
@@ -345,8 +346,8 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 
 # ---- The report
 
-#_mc_s [*, addr:ptr | n:int] -> [*]
 # Appends the string to the report.
+[*, addr:ptr | n:int] -> [*]
 word _mc_s
     let a n in
         _mc_st 152 + @
@@ -356,8 +357,8 @@ word _mc_s
     end
 end
 
-#_mc_n [* | n:int] -> [*]
 # Appends n in decimal.
+[* | n:int] -> [*]
 word _mc_n
     dup 0 < if "-" _mc_s neg end
     dup 9 > if dup 10 / _mc_n end
@@ -365,15 +366,15 @@ word _mc_n
     _mc_st 152 + dup @ 1 + !
 end
 
-#_mc_flush [*] -> [*]
 # Writes the report out.
+[*] -> [*]
 word _mc_flush
     _mc_out _mc_st 152 + @ _mc_write
     _mc_st 152 + 0 !
 end
 
-#_mc_kind [* | kind:int] -> [*, addr:ptr | n:int]
 # A kind of block, said.
+[* | kind:int] -> [*, addr:ptr | n:int]
 word _mc_kind
     dup 1 == if drop "an hma block" ret end
     dup 2 == if drop "an sma block" ret end
@@ -382,28 +383,28 @@ word _mc_kind
     drop "an arena block"
 end
 
-#_mc_bytes [* | n:int] -> [*]
 # Appends "N byte" or "N bytes".
+[* | n:int] -> [*]
 word _mc_bytes
     dup _mc_n 1 == if " byte" else " bytes" end _mc_s
 end
 
-#_mc_what [* | rec:ptr] -> [*]
 # Appends "a block of N bytes from WORD" (the word that allocated it).
+[* | rec:ptr] -> [*]
 word _mc_what
     "a block of " _mc_s dup 8 + @ _mc_bytes " from " _mc_s dup 240 + @ swap 248 + @ _mc_s
 end
 
-#_mc_at [*, lo | hi] -> [*]
 # Appends "at byte N" or "at bytes N to M" (from the block's start).
+[*, lo:int | hi:int] -> [*]
 word _mc_at
     over over == if drop "at byte " _mc_s _mc_n ret end
     swap "at bytes " _mc_s _mc_n " to " _mc_s _mc_n
 end
 
-#_mc_own? [*, addr:ptr | n:int] -> [* | flag:flag]
 # A name chains leave out where they start: this file's words (_mc_...)
 # and the files' private ones (FILE:__NAME), the allocators' insides.
+[*, addr:ptr | n:int] -> [* | bool]
 word _mc_own?
     let a n in
         n 4 >= if a 4 "_mc_" streq if 1 ret end end
@@ -418,12 +419,12 @@ word _mc_own?
     end
 end
 
-#_mc_line [*, label:ptr, n:int, chain:ptr, name:ptr | nn:int] -> [*]
 # "  LABEL by NAME in CALLER <- ... <- main", a newline after it: the
 # allocator's word that was called (NAME; none: the chain's first word),
 # then the chain's words (chain: a count and the call sites) from the
 # first that is not this file's, private or NAME (a word that calls the
 # next in a tail call, a jump, is not in it), to main.
+[*, label:ptr, n:int, chain:ptr, name:ptr | nn:int] -> [*]
 word _mc_line
     let la ln ch na nn in
         "  " _mc_s la ln _mc_s
@@ -451,31 +452,31 @@ word _mc_line
     end
 end
 
-#_mc_aline [* | rec:ptr] -> [*]
 # The line of the block's allocation.
+[* | rec:ptr] -> [*]
 word _mc_aline
     let r in "allocated" r 56 + r 240 + @ r 248 + @ _mc_line end
 end
 
-#_mc_fline [* | rec:ptr] -> [*]
 # The line of the block's free.
+[* | rec:ptr] -> [*]
 word _mc_fline
     let r in "freed" r 120 + r 256 + @ r 264 + @ _mc_line end
 end
 
-#_mc_cline [*, label:ptr | n:int] -> [*]
 # The line of the call running (_mc_cur's chain).
+[*, label:ptr | n:int] -> [*]
 word _mc_cline _mc_cur _mc_st 192 + @ _mc_st 200 + @ _mc_line end
 
-#_mc_called [*, name:ptr | n:int] -> [*]
 # The word running, its chain in _mc_cur (under the lock).
+[*, name:ptr | n:int] -> [*]
 word _mc_called
     _mc_st 200 + swap ! _mc_st 192 + swap !
 end
 
-#_mc_error [* | rec:ptr] -> [*]
 # A report finished: counted and written out, the block marked reported
 # (0: no block).
+[* | rec:ptr] -> [*]
 word _mc_error
     dup if 200 + dup @ 1 bor ! else drop end
     _mc_st 64 + dup @ 1 + !
@@ -484,9 +485,9 @@ end
 
 # ---- The records
 
-#_mc_slab [*, size:int | list:ptr] -> [* | addr:ptr]
 # A mapping of size bytes put first on the list (a cell): its bytes after
 # the list's two cells.
+[*, size:int | list:ptr] -> [* | addr:ptr]
 word _mc_slab
     let n l in
         n map_alloc
@@ -497,8 +498,8 @@ word _mc_slab
     end
 end
 
-#_mc_unslab [* | list:ptr] -> [*]
 # The list's mappings unmapped.
+[* | list:ptr] -> [*]
 word _mc_unslab
     dup @ swap 0 !
     while dup do
@@ -507,8 +508,8 @@ word _mc_unslab
     drop
 end
 
-#_mc_rec_new [*] -> [* | rec:ptr]
 # A record, zeroed.
+[*] -> [* | rec:ptr]
 word _mc_rec_new
     _mc_st 72 + @
     dup if
@@ -526,8 +527,8 @@ word _mc_rec_new
     dup _MC_REC memzero
 end
 
-#_mc_rec_unlink [* | rec:ptr] -> [*]
 # Out of the list.
+[* | rec:ptr] -> [*]
 word _mc_rec_unlink
     let r in
         r 224 + @ dup if 232 + r 232 + @ ! else drop _mc_st 176 + r 232 + @ ! end
@@ -536,8 +537,8 @@ word _mc_rec_unlink
     end
 end
 
-#_mc_rec_free [* | rec:ptr] -> [*]
 # Out of the list, and free.
+[* | rec:ptr] -> [*]
 word _mc_rec_free
     let r in
         r _mc_rec_unlink
@@ -546,8 +547,8 @@ word _mc_rec_free
     end
 end
 
-#_mc_rec_link [* | rec:ptr] -> [*]
 # The newest on the list.
+[* | rec:ptr] -> [*]
 word _mc_rec_link
     let r in
         r 224 + _mc_st 184 + @ !
@@ -556,12 +557,12 @@ word _mc_rec_link
     end
 end
 
-#_mc_home [* | user:ptr] -> [* | slot]
 # Where a block's probe starts.
+[* | user:ptr] -> [* | slot:int]
 word _mc_home 4 shr 0x9E3779B97F4A7C15 * 32 shr _mc_st 8 + @ 1 - band end wrapping
 
-#_mc_find [* | user:ptr] -> [* | rec:ptr]
 # The record of the block at user (live or freed), or 0.
+[* | user:ptr] -> [* | rec:ptr]
 word _mc_find
     _mc_st 8 + @ 0 == if drop 0 ret end
     dup _mc_home
@@ -576,8 +577,8 @@ word _mc_find
     end
 end
 
-#_mc_put_raw [* | rec:ptr] -> [*]
 # Into the table, which has room.
+[* | rec:ptr] -> [*]
 word _mc_put_raw
     dup @ _mc_home
     let r s in
@@ -591,9 +592,9 @@ word _mc_put_raw
     end
 end
 
-#_mc_put [* | rec:ptr] -> [*]
 # Into the table, made again (larger when a quarter full) when 3/4 of its
 # slots are used.
+[* | rec:ptr] -> [*]
 word _mc_put
     _mc_st 16 + @ 1 + 4 * _mc_st 8 + @ 3 * > if
         _mc_st @ _mc_st 8 + @
@@ -614,8 +615,8 @@ word _mc_put
     _mc_put_raw
 end
 
-#_mc_del [* | user:ptr] -> [*]
 # The block's record out of the table (its slot a tombstone).
+[* | user:ptr] -> [*]
 word _mc_del
     dup _mc_home
     let u s in
@@ -637,21 +638,21 @@ end
 
 ifdef __L2_CHECK_MEMORY_FULL
 
-#_mc_busy [* | flag:flag] -> [*]
 # The thread's memcheck code running (1) or not: =full's checks skip its
 # own accesses.  A cell of the thread's block (core.sl's TLS_DSTACK + 16).
 # (In a C call no access is checked: _mc_c_entry's doing.)
+[* | bool] -> [*]
 word _mc_busy _mc_c? if drop ret end tls 49424 + swap ! end
 
-#_mc_hook! [* | xt:ptr] -> [*]
 # The word core.sl's @ and ! call on an access to a marked page.
-:asm _mc_hook! [* | xt:ptr:rax] -> [*] { mov [rel __l2_mc_hook], rax }
+[* | xt:ptr:rax] -> [*]
+:asm _mc_hook! { mov [rel __l2_mc_hook], rax }
 ;
 
-#_mc_mark [* | page:int] -> [*]
 # One more node of the page in core.sl's map (a count by its number's low
 # 16 bits, 255 for good): an access to a page with one is looked up.
-:asm _mc_mark [* | page:int:rax] -> [*] {
+[* | page:int:rax] -> [*]
+:asm _mc_mark {
     and eax, 0xffff
     lea rcx, [rel __l2_mc_map]
     cmp byte [rcx + rax], 255
@@ -661,9 +662,9 @@ word _mc_busy _mc_c? if drop ret end tls 49424 + swap ! end
 }
 ;
 
-#_mc_unmark [* | page:int] -> [*]
 # One node less.
-:asm _mc_unmark [* | page:int:rax] -> [*] {
+[* | page:int:rax] -> [*]
+:asm _mc_unmark {
     and eax, 0xffff
     lea rcx, [rel __l2_mc_map]
     cmp byte [rcx + rax], 255
@@ -673,12 +674,12 @@ word _mc_busy _mc_c? if drop ret end tls 49424 + swap ! end
 }
 ;
 
-#_mc_bucket [* | page:int] -> [* | cell:ptr]
 # The cell of the page's chain of nodes (page, record, next).
+[* | page:int] -> [* | cell:ptr]
 word _mc_bucket 0x9E3779B97F4A7C15 * 48 shr 8 * _mc_st 104 + @ + end wrapping
 
-#_mc_pg_add [*, page:int | rec:ptr] -> [*]
 # A node of the page and the record.
+[*, page:int | rec:ptr] -> [*]
 word _mc_pg_add
     let p r in
         _mc_st 112 + @
@@ -704,8 +705,8 @@ word _mc_pg_add
     end
 end
 
-#_mc_pg_del [*, page:int | rec:ptr] -> [*]
 # The node of the page and the record taken out.
+[*, page:int | rec:ptr] -> [*]
 word _mc_pg_del
     let p r in
         p _mc_bucket
@@ -727,8 +728,8 @@ word _mc_pg_del
     end
 end
 
-#_mc_span [*, rec:ptr, lo, hi | xt:ptr] -> [*]
-# xt ([*, page | rec] -> [*]) for each page of the bytes [lo, hi).
+# xt ([*, page:any | rec:any] -> [*]) for each page of the bytes [lo, hi).
+[*, rec:ptr, lo:any, hi:any | xt:ptr] -> [*]
 word _mc_span
     let r lo hi xt in
         hi lo > if
@@ -743,8 +744,8 @@ word _mc_span
     end
 end
 
-#_mc_guard_pages [*, rec:ptr | xt:ptr] -> [*]
 # xt for the pages of the block's guards.
+[*, rec:ptr | xt:ptr] -> [*]
 word _mc_guard_pages
     let r xt in
         r r 16 + @ r @ xt _mc_span
@@ -752,19 +753,19 @@ word _mc_guard_pages
     end
 end
 
-#_mc_pages_live [* | rec:ptr] -> [*]
 # A live block's guards' pages, recorded.
+[* | rec:ptr] -> [*]
 word _mc_pages_live &_mc_pg_add _mc_guard_pages end
 
-#_mc_pages_freed [* | rec:ptr] -> [*]
 # A freed block's: all of them.
+[* | rec:ptr] -> [*]
 word _mc_pages_freed
     dup &_mc_pg_del _mc_guard_pages
     dup 16 + @ over 24 + @ over + &_mc_pg_add _mc_span
 end
 
-#_mc_pages_del [* | rec:ptr] -> [*]
 # The block's pages, as its state has them, not recorded any more.
+[* | rec:ptr] -> [*]
 word _mc_pages_del
     dup 40 + @ 2 == if
         dup 16 + @ over 24 + @ over + &_mc_pg_del _mc_span
@@ -776,41 +777,41 @@ end
 elsedef
 
 ifdef __L2_CHECK_THREADS
-#_mc_busy [* | flag:flag] -> [*]
 # (threadcheck.sl does not look at what is done under this file's lock.)
+[* | bool] -> [*]
 word _mc_busy _mc_c? if drop ret end tls 49424 + swap ! end
 elsedef
-#_mc_busy [* | flag:flag] -> [*]
+[* | bool] -> [*]
 word _mc_busy drop end
 endif
-#_mc_pages_live [* | rec:ptr] -> [*]
+[* | rec:ptr] -> [*]
 word _mc_pages_live drop end
-#_mc_pages_freed [* | rec:ptr] -> [*]
+[* | rec:ptr] -> [*]
 word _mc_pages_freed drop end
-#_mc_pages_del [* | rec:ptr] -> [*]
+[* | rec:ptr] -> [*]
 word _mc_pages_del drop end
 
 endif
 
-#_mc_enter [*] -> [*]
 # The lock taken, the thread's accesses not checked.
+[*] -> [*]
 word _mc_enter 1 _mc_busy _mc_take end
 
-#_mc_leave [*] -> [*]
+[*] -> [*]
 word _mc_leave _mc_drop 0 _mc_busy end
 
 # ---- The checks
 
-#_mc_tail [* | rec:ptr] -> [*, addr:ptr | n:int]
 # The block's guard after it.
+[* | rec:ptr] -> [*, addr:ptr | n:int]
 word _mc_tail
     dup @ over 8 + @ +
     swap dup 16 + @ swap 24 + @ + over -
 end
 
-#_mc_guards [*, rec:ptr, label:ptr | n:int] -> [*]
 # The block's guards checked: an overrun or underrun reported, with where
 # it was found (the label, and the call running), once.
+[*, rec:ptr, label:ptr | n:int] -> [*]
 word _mc_guards
     let r la ln in
         r 200 + @ 1 band if ret end
@@ -834,9 +835,9 @@ word _mc_guards
     end
 end
 
-#_mc_poisoned [*, rec:ptr, label:ptr | n:int] -> [*]
 # A freed block's bytes and guards checked: a write after its free
 # reported, with where it was found, once.
+[*, rec:ptr, label:ptr | n:int] -> [*]
 word _mc_poisoned
     let r la ln in
         r 200 + @ 1 band if ret end
@@ -854,11 +855,11 @@ word _mc_poisoned
     end
 end
 
-#_mc_bad_free [*, rec:ptr, user:ptr | kind:int] -> [* | ok:flag]
 # Whether a free (or realloc) of the block at user by kind's free may go
 # on: 0 after a report (a double free, a block of another allocator's, no
 # block: salloc's sfree takes that, as sma.sl says).  _mc_cur holds the
 # chain of the free.
+[*, rec:ptr, user:ptr | kind:int] -> [* | ok:bool]
 word _mc_bad_free
     let r u kd in
         r 0 == if
@@ -889,7 +890,7 @@ end
 
 # ---- The quarantine
 
-#_mc_q_push [* | rec:ptr] -> [*]
+[* | rec:ptr] -> [*]
 word _mc_q_push
     let r in
         r 184 + 0 !
@@ -900,8 +901,8 @@ word _mc_q_push
     end
 end
 
-#_mc_q_pop [*] -> [* | rec:ptr]
 # The oldest block of the quarantine, taken out.
+[*] -> [* | rec:ptr]
 word _mc_q_pop
     _mc_st 32 + @
     dup 184 + @ _mc_st 32 + swap !
@@ -910,8 +911,8 @@ word _mc_q_pop
     _mc_st 56 + dup @ 1 - !
 end
 
-#_mc_give [* | rec:ptr] -> [*]
 # A block out of the quarantine given back to its allocator.
+[* | rec:ptr] -> [*]
 word _mc_give
     let r in
         r @ _mc_del
@@ -925,15 +926,15 @@ word _mc_give
     end
 end
 
-#_mc_release [* | rec:ptr] -> [*]
 # A block out of the quarantine checked and given back to its allocator.
+[* | rec:ptr] -> [*]
 word _mc_release
     dup "found at a later free" _mc_poisoned
     _mc_give
 end
 
-#_mc_q_trim [*] -> [*]
 # The oldest blocks given back while the quarantine is over its size.
+[*] -> [*]
 word _mc_q_trim
     while _mc_st 56 + @ 1 > and-if _mc_st 48 + @ _MC_QBYTES > _mc_st 56 + @ _MC_QMAX > or end do
         _mc_q_pop _mc_release
@@ -943,10 +944,10 @@ end
 # ---- The allocators' words
 
 ifdef __L2_CHECK_MEMORY_FULL
-#_mc_access [*, addr:ptr | info] -> [*]
 # core.sl's @, !, u8@, u8! and +! on a marked page: info the access's size,
 # plus 256 for a write (512: a system call's).  (They mark the thread busy while
 # it runs.)
+[*, addr:ptr | info:any] -> [*]
 word _mc_access
     let a info in
         _mc_take
@@ -967,9 +968,9 @@ word _mc_access
     end
 end
 
-#_mc_look [*, lo | hi] -> [* | rec:ptr]
 # The block whose guards an access of the bytes [lo, hi] reaches, or the
 # freed block it does (0: none), by the nodes of their pages.
+[*, lo:any | hi:any] -> [* | rec:ptr]
 :asm _mc_look {
     mov rsi, [r12]              ; hi
     mov rdi, [r12 + 8]          ; lo
@@ -1019,8 +1020,8 @@ end
 }
 ;
 
-#_mc_hit [*, rec:ptr, lo, hi | info] -> [*]
 # That access reported, once a block.
+[*, rec:ptr, lo:any, hi:any | info:any] -> [*]
 word _mc_hit
     let r lo hi info in
         r 200 + @ 1 band if ret end
@@ -1044,10 +1045,10 @@ end
 # _mc_sys_entry.  What the kernel is asked to do later (io_uring's entries, asynchronous
 # I/O) is not seen, nor what ioctl, fcntl and the like take.
 
-#_mc_sys_entry [*] -> [*]
 # Before a system call, with its registers as they are; all are kept.  A call whose
 # number _mc_sys_nrs does not have goes on at once: a new thread makes some before
 # its block is there.
+[*] -> [*]
 preserve :asm _mc_sys_entry {
     pushfq
     cmp rax, 512
@@ -1118,7 +1119,7 @@ preserve :asm _mc_sys_entry {
 }
 ;
 
-#__mc_sys_reserve [*] -> [*]
+[*] -> [*]
 word __mc_sys_reserve
     "alignb 8" ct-output-append-bss
     "__l2_mc_sys_hook: resq 1" ct-output-append-bss
@@ -1126,20 +1127,20 @@ end
 immediate compile-only
 __mc_sys_reserve
 
-#_mc_sys_hook! [* | entry:ptr] -> [*]
 # Where __l2_mc_sys goes.
-:asm _mc_sys_hook! [* | entry:ptr:rax] -> [*] { mov [rel __l2_mc_sys_hook], rax }
+[* | entry:ptr:rax] -> [*]
+:asm _mc_sys_hook! { mov [rel __l2_mc_sys_hook], rax }
 ;
 
-#_mc_arg [* | i:int] -> [* | x]
 # The system call's argument i, from 0.
+[* | i:int] -> [* | any]
 word _mc_arg 1 + 8 * _mc_sys_regs @ + @ end
 
-#_mc_sys_is [*, name:ptr | n:int] -> [*]
+[*, name:ptr | n:int] -> [*]
 word _mc_sys_is _mc_sys_len! _mc_sys_name! end
 
-#_mc_bytes_of [*, addr:ptr, n:int | info:int] -> [*]
 # The bytes a system call reads (512) or writes (768), looked at.
+[*, addr:ptr, n:int | info:int] -> [*]
 word _mc_bytes_of
     let a n info in
         a 0 == n 0 <= or if ret end
@@ -1163,9 +1164,9 @@ word _mc_bytes_of
     end
 end
 
-#_mc_mapped? [*, addr:ptr | n:int] -> [* | flag:flag]
 # Whether the program may look there itself: the kernel gives an error for an
 # address that is none, and so must the program with the checks.
+[*, addr:ptr | n:int] -> [* | bool]
 word _mc_mapped?
     let a n in
         a 4096 u< n 0x10000 > or if 0 ret end
@@ -1173,9 +1174,9 @@ word _mc_mapped?
     end
 end
 
-#_mc_reads_freed [*, i:int | k:int] -> [*]
 # The same as _mc_reads, of a search that may end before: only a block that was
 # freed is told.
+[*, i:int | k:int] -> [*]
 word _mc_reads_freed
     let i k in
         i _mc_arg let a in
@@ -1184,29 +1185,29 @@ word _mc_reads_freed
     end
 end
 
-#_mc_reads [*, i:int | k:int] -> [*]
 # Argument i is the address of as many bytes as argument k says, which are read.
+[*, i:int | k:int] -> [*]
 word _mc_reads _mc_arg swap _mc_arg swap 512 _mc_bytes_of end
 
-#_mc_fills [*, i:int | k:int] -> [*]
 # The same, which are written.
+[*, i:int | k:int] -> [*]
 word _mc_fills _mc_arg swap _mc_arg swap 768 _mc_bytes_of end
 
-#_mc_reads_n [*, i:int | n:int] -> [*]
 # Argument i is the address of n bytes, which are read (0: none).
+[*, i:int | n:int] -> [*]
 word _mc_reads_n swap _mc_arg swap 512 _mc_bytes_of end
 
-#_mc_fills_n [*, i:int | n:int] -> [*]
+[*, i:int | n:int] -> [*]
 word _mc_fills_n swap _mc_arg swap 768 _mc_bytes_of end
 
-#_mc_fills_each [*, i:int, k:int | size:int] -> [*]
 # Argument i is the address of as many records of size bytes as argument k says.
+[*, i:int, k:int | size:int] -> [*]
 word _mc_fills_each
     let i k size in k _mc_arg 0xffffffff band let n in i _mc_arg n 0x100000 min size * 768 _mc_bytes_of end end
 end
 
-#_mc_fills_upto [*, i:int | k:int] -> [*]
 # Argument i is the address of a buffer whose size is in 4 bytes at argument k.
+[*, i:int | k:int] -> [*]
 word _mc_fills_upto
     let i k in
         k _mc_arg let p in
@@ -1218,8 +1219,8 @@ word _mc_fills_upto
     end
 end
 
-#_mc_text_at [* | addr:ptr] -> [*]
 # A text that ends with a 0, which is read (128 KiB at most).
+[* | addr:ptr] -> [*]
 word _mc_text_at
     let a in
         0
@@ -1239,12 +1240,12 @@ word _mc_text_at
     end
 end
 
-#_mc_text [* | i:int] -> [*]
 # Argument i is the address of a text.
+[* | i:int] -> [*]
 word _mc_text _mc_arg _mc_text_at end
 
-#_mc_texts [* | i:int] -> [*]
 # Argument i is the address of addresses of texts, the last one 0.
+[* | i:int] -> [*]
 word _mc_texts
     _mc_arg let p in
         0
@@ -1256,9 +1257,9 @@ word _mc_texts
     end
 end
 
-#_mc_vec [*, addr:ptr, n:int | info:int] -> [*]
 # n pairs of an address and a length, which are read; their bytes are read (info
 # 512) or written (768).
+[*, addr:ptr, n:int | info:int] -> [*]
 word _mc_vec
     let a n info in
         n 0 <= n 1024 > or if ret end
@@ -1274,15 +1275,15 @@ word _mc_vec
     end
 end
 
-#_mc_reads_vec [*, i:int | k:int] -> [*]
+[*, i:int | k:int] -> [*]
 word _mc_reads_vec _mc_arg swap _mc_arg swap 512 _mc_vec end
 
-#_mc_fills_vec [*, i:int | k:int] -> [*]
+[*, i:int | k:int] -> [*]
 word _mc_fills_vec _mc_arg swap _mc_arg swap 768 _mc_vec end
 
-#_mc_msg [*, i:int | info:int] -> [*]
 # Argument i is the address of a msghdr: a name, the pairs and what goes with
 # them.
+[*, i:int | info:int] -> [*]
 word _mc_msg
     let i info in
         i _mc_arg let m in
@@ -1296,15 +1297,15 @@ word _mc_msg
     end
 end
 
-#_mc_reads_msg [* | i:int] -> [*]
+[* | i:int] -> [*]
 word _mc_reads_msg 512 _mc_msg end
 
-#_mc_fills_msg [* | i:int] -> [*]
+[* | i:int] -> [*]
 word _mc_fills_msg 768 _mc_msg end
 
-#_mc_sys [* | regs:ptr] -> [*]
 # A system call looked at: its registers as _mc_sys_entry has them (from the second
 # cell: the arguments; the sixteenth: the number).
+[* | regs:ptr] -> [*]
 word _mc_sys
     let regs in
         _mc_take
@@ -1314,9 +1315,9 @@ word _mc_sys
     end
 end
 
-#_mc_sys_look [* | nr:int] -> [*]
 # What of the memory the system call takes and fills: `ADDRESS SIZE` are numbers
 # of arguments, ..._n's size is in bytes.
+[* | nr:int] -> [*]
 word _mc_sys_look
     match
         [0] => "read" _mc_sys_is 1 2 _mc_fills
@@ -1423,7 +1424,7 @@ word _mc_sys_look
     end
 end
 
-#_mc_sys_init [*] -> [*]
+[*] -> [*]
 word _mc_sys_init
     [ 0 1 17 18 19 20 295 296 327 328 2 257 437 85 4 5 6 262 332 21 269 439 59 322 76
       78 217 79 80 82 264 316 83 258 84 86 265 87 263 88 266 89 267 90 268 92 94 260
@@ -1442,24 +1443,24 @@ word _mc_sys_init
     &_mc_sys_entry _mc_sys_hook!
 end
 
-#_mc_c_unhook [*] -> [*]
 # No access checked while C's malloc and the like run (another thread's
 # are not either then).
+[*] -> [*]
 word _mc_c_unhook 0 _mc_hook! end
 
-#_mc_c_rehook [*] -> [*]
 # Checked again (the first block's _mc_init sets the hook).
+[*] -> [*]
 word _mc_c_rehook
     _mc_c_on @ 1 == if _mc_st 136 + @ if &_mc_access _mc_hook! end end
 end
 
-#_mc_unhook [*] -> [*]
 # No more checks of the accesses (at exit).
+[*] -> [*]
 word _mc_unhook 0 _mc_hook! end
 
-#_mc_init [*] -> [*]
 # The page table, and the hook core.sl's accesses call (the first block; one that
 # C's malloc makes: _mc_c_rehook sets it, after the lock is given back).
+[*] -> [*]
 word _mc_init
     _mc_st 136 + @ if ret end
     _mc_st 136 + 1 !
@@ -1468,21 +1469,21 @@ word _mc_init
     _mc_c? not if &_mc_access _mc_hook! end
 end
 elsedef
-#_mc_init [*] -> [*]
+[*] -> [*]
 word _mc_init end
-#_mc_unhook [*] -> [*]
+[*] -> [*]
 word _mc_unhook end
-#_mc_c_unhook [*] -> [*]
+[*] -> [*]
 word _mc_c_unhook end
-#_mc_c_rehook [*] -> [*]
+[*] -> [*]
 word _mc_c_rehook end
 endif
 
-#_mc_track [*, raw:ptr, rawsize:int, before:int, size:int, kind:int, putter:ptr, arena:ptr, name:ptr | n:int] -> [* | user:ptr]
 # A raw block of the allocator made a checked one: its guards filled, its
 # record made (kind's, given back by putter; an arena's, put on its list:
 # the arena's cell 32, its chunk the arena's cell 0; name: the allocator's
 # word).  The block's address.
+[*, raw:ptr, rawsize:int, before:int, size:int, kind:int, putter:ptr, arena:ptr, name:ptr | n:int] -> [* | user:ptr]
 word _mc_track
     let raw rs bf sz kd pt ar na nn in
         _mc_enter
@@ -1518,16 +1519,15 @@ word _mc_track
     end
 end noinline
 
-#_mc_raw_size [* | size:int] -> [* | rawsize:int]
 # The raw block a block of size bytes takes.
+[* | size:int] -> [* | rawsize:int]
 word _mc_raw_size 7 + -8 band 32 + end
 
-#_mc_alloc [*, size:int, kind:int, getter:ptr, putter:ptr, name:ptr | n:int] -> [* | user:ptr]
-# A checked block of size bytes from the allocator: getter ([* | rawsize]
-# -> [* | raw], 0 or below 0 when it has none) gives its raw block, putter
-# ([*, raw | rawsize] -> [*]) takes it back; name is the allocator's word
+# A checked block of size bytes from the allocator: getter ([* | rawsize:any] -> [* | raw:any], 0 or below 0 when it has none) gives its raw block, putter
+# ([*, raw:any | rawsize:any] -> [*]) takes it back; name is the allocator's word
 # called.  0 when there is none, or for a size below 1 (malloc's: below 0)
 # or over 2^62.
+[*, size:int, kind:int, getter:ptr, putter:ptr, name:ptr | n:int] -> [* | user:ptr]
 word _mc_alloc
     let sz kd gt pt na nn in
         sz kd 5 == if 0 else 1 end < sz 4611686018427387904 > or if 0 ret end
@@ -1542,11 +1542,11 @@ word _mc_alloc
     end
 end noinline
 
-#_mc_free [*, user:ptr, kind:int, name:ptr | n:int] -> [* | freed:flag]
 # The block freed by kind's free (0: nothing): its guards checked, then
 # filled with 0xfd and kept in the quarantine (1); or the error reported
 # (0).  (The allocators' words use the flag, so that their call of this is
 # no tail call, which would leave them out of the chain.)
+[*, user:ptr, kind:int, name:ptr | n:int] -> [* | freed:bool]
 word _mc_free
     let u kd na nn in
         u 0 == if 0 ret end
@@ -1572,9 +1572,9 @@ word _mc_free
     end
 end noinline
 
-#_mc_size [*, user:ptr, kind:int, name:ptr | n:int] -> [* | size:int]
 # The size of the live block at user, or -1 after a report (as a free's):
 # the realloc words' check.
+[*, user:ptr, kind:int, name:ptr | n:int] -> [* | size:int]
 word _mc_size
     let u kd na nn in
         _mc_enter
@@ -1588,11 +1588,11 @@ word _mc_size
     end
 end noinline
 
-#_mc_realloc [*, user:ptr, size:int, kind:int, getter:ptr, putter:ptr, name:ptr | n:int] -> [*, user':ptr | ok:flag]
 # A new checked block of size bytes holding the old one's first bytes, the
 # old one freed (as _mc_free), and 1; 0 1 when there is no memory (the old
 # one kept); 0 0 when the old one is no live block of kind's (reported).
 # A user of 0 is an allocation.
+[*, user:ptr, size:int, kind:int, getter:ptr, putter:ptr, name:ptr | n:int] -> [*, user:ptr | ok:bool]
 word _mc_realloc
     let u sz kd gt pt na nn in
         u 0 == if sz kd gt pt na nn _mc_alloc 1 ret end
@@ -1608,13 +1608,13 @@ word _mc_realloc
     end
 end noinline
 
-#_mc_live [*] -> [* | n:int]
 # The live blocks from halloc (hma.sl's halloc_count).
+[*] -> [* | n:int]
 word _mc_live _mc_st 96 + @ end
 
-#_mc_forget_kind [* | kind:int] -> [*]
 # Every record of a kind's blocks dropped, unchecked (hma.sl's hshutdown:
 # the memory is gone).
+[* | kind:int] -> [*]
 word _mc_forget_kind
     let kd in
         _mc_enter
@@ -1643,28 +1643,28 @@ word _mc_forget_kind
     end
 end
 
-#_mc_arena_track [*, arena:ptr, raw:ptr, rawsize:int, size:int, name:ptr | n:int] -> [* | user:ptr]
 # A checked block of an arena's: its raw block, its size, the word called.
+[*, arena:ptr, raw:ptr, rawsize:int, size:int, name:ptr | n:int] -> [* | user:ptr]
 word _mc_arena_track
     let ar raw rs sz na nn in
         raw rs 16 sz 4 0 ar na nn _mc_track
     end
 end
 
-#_mc_arena_newest [* | arena:ptr] -> [* | rec:ptr]
 # The record of the arena's newest block (0: none).
+[* | arena:ptr] -> [* | rec:ptr]
 word _mc_arena_newest 32 + @ end
 
-#_mc_rec_user [* | rec:ptr] -> [* | user:ptr]
+[* | rec:ptr] -> [* | user:ptr]
 word _mc_rec_user @ end
 
-#_mc_rec_chunk [* | rec:ptr] -> [* | chunk:ptr]
 # The chunk the block was allocated in.
+[* | rec:ptr] -> [* | chunk:ptr]
 word _mc_rec_chunk 216 + @ end
 
-#_mc_arena_forget [*, arena:ptr, label:ptr, n:int, name:ptr | nn:int] -> [*]
 # The arena's newest block checked (label: where, as "found when the arena
 # was reset"; name: the arena's word called), and forgotten.
+[*, arena:ptr, label:ptr, n:int, name:ptr | nn:int] -> [*]
 word _mc_arena_forget
     let ar la ln na nn in
         _mc_enter
@@ -1684,12 +1684,12 @@ end
 
 # ---- C's malloc, free, calloc and realloc
 
-#_mc_c_entry [*] -> [*]
 # Where the program's malloc (r10 0), free (1), calloc (2) and realloc (3)
 # jump, C's arguments in rdi and rsi and the C library's four in the table
 # at rax: _mc_c_do run on a data stack of its own, one call at a time (the
 # program's stacks may be anywhere in C code, and its threads have none),
 # its accesses not checked (=full).
+[*] -> [*]
 preserve :asm _mc_c_entry {
     cmp qword [rel _mc_c_on_global], 0
     jne .on
@@ -1740,9 +1740,9 @@ preserve :asm _mc_c_entry {
 }
 ;
 
-#_mc_c_real [*, a, b | k] -> [* | result]
 # The C library's own malloc and the like (k as _mc_c_entry's r10).
-:asm _mc_c_real [*, a:rdi, b:rsi | k:rcx] -> [* | result:rax] {
+[*, a:any:rdi, b:any:rsi | k:any:rcx] -> [* | result:any:rax]
+:asm _mc_c_real {
     mov rax, [rel _mc_c_tab_global]
     push rbp
     mov rbp, rsp
@@ -1753,24 +1753,24 @@ preserve :asm _mc_c_entry {
 }
 ;
 
-#_mc_c_get [* | rawsize:int] -> [* | raw:ptr]
+[* | rawsize:int] -> [* | raw:ptr]
 word _mc_c_get 0 0 _mc_c_real end
 
-#_mc_c_put [*, raw:ptr | rawsize:int] -> [*]
+[*, raw:ptr | rawsize:int] -> [*]
 word _mc_c_put drop 0 1 _mc_c_real drop end
 
-#_mc_c_ours? [* | user:ptr] -> [* | flag:flag]
 # Whether the block is one with a record (a live one, or freed: free and
 # realloc report it); another is the C library's own (malloc's before the
 # program's start, aligned_alloc's).
+[* | user:ptr] -> [* | bool]
 word _mc_c_ours? _mc_enter _mc_find 0 != _mc_leave end
 
-#_mc_c_alloc [*, size:int, name:ptr | n:int] -> [* | user:ptr]
+[*, size:int, name:ptr | n:int] -> [* | user:ptr]
 word _mc_c_alloc
     let sz na nn in sz 5 &_mc_c_get &_mc_c_put na nn _mc_alloc end
 end noinline
 
-#_mc_c_calloc [*, n:int | size:int] -> [* | user:ptr]
+[*, n:int | size:int] -> [* | user:ptr]
 word _mc_c_calloc
     let n sz in
         n 0 < sz 0 < or if 0 ret end
@@ -1780,14 +1780,14 @@ word _mc_c_calloc
     end
 end noinline
 
-#_mc_c_free [* | user:ptr] -> [*]
+[* | user:ptr] -> [*]
 word _mc_c_free
     dup 0 == if drop ret end
     dup _mc_c_ours? if 5 "free" _mc_free else 0 1 _mc_c_real end
     drop
 end noinline
 
-#_mc_c_realloc [*, user:ptr | size:int] -> [* | user':ptr]
+[*, user:ptr | size:int] -> [* | user:ptr]
 word _mc_c_realloc
     let u sz in
         u 0 == if sz "realloc" _mc_c_alloc ret end
@@ -1797,10 +1797,10 @@ word _mc_c_realloc
     end
 end noinline
 
-#_mc_c_ended [*, a, b | k] -> [* | result]
 # The same after the checks at exit, whose records are gone: the C
 # library's, but for the blocks that were live then (_mc_c_end marked
 # them), which are not freed.
+[*, a:ptr, b:any | k:any] -> [* | result:any]
 word _mc_c_ended
     let a b k in
         k 1 == k 3 == a 0 != and or a 0 != and if
@@ -1815,8 +1815,8 @@ word _mc_c_ended
     end
 end
 
-#_mc_c_do [*, a, b | k] -> [* | result]
 # C's call of malloc and the like, k as _mc_c_entry's r10.
+[*, a:any, b:int | k:any] -> [* | result:any]
 word _mc_c_do
     _mc_c_on @ 2 == if _mc_c_ended ret end
     _mc_c_unhook
@@ -1834,9 +1834,9 @@ word _mc_c_do
     _mc_c_rehook
 end noinline
 
-#_mc_c_end [* | rec:ptr] -> [*]
 # At exit: a live block of malloc's marked for _mc_c_ended in its guard,
 # with its size.
+[* | rec:ptr] -> [*]
 word _mc_c_end
     let r in
         r 32 + @ 5 == r 40 + @ 1 == and if
@@ -1850,8 +1850,8 @@ end
 
 global _mc_run_mark         # a record of no block: those after it are the run's
 
-#_mc_run_begin [*] -> [*]
 # A run starts: the blocks made from here on are its.
+[*] -> [*]
 word _mc_run_begin
     _mc_enter _mc_init
     _mc_run_mark @ dup if
@@ -1864,9 +1864,9 @@ word _mc_run_begin
     _mc_leave
 end
 
-#_mc_run_end [*] -> [* | errors:int]
 # The run's blocks checked: the live ones' guards, the freed ones' bytes;
 # the errors reported since the program's start.
+[*] -> [* | errors:int]
 word _mc_run_end
     _mc_enter
     _mc_cur 0 !
@@ -1881,9 +1881,9 @@ word _mc_run_end
     _mc_st 64 + @
 end
 
-#_mc_block [* | addr:ptr] -> [* | rec:ptr]
 # The record of the block the address is in, live or freed, or 0.  (One inside it, not at
 # its start, is looked for among the last 4096 made.)
+[* | addr:ptr] -> [* | rec:ptr]
 word _mc_block
     let a in
         _mc_enter
@@ -1900,8 +1900,8 @@ word _mc_block
     end
 end
 
-#_mc_run_held? [*, rec:ptr, p:ptr | n:int] -> [* | flag:flag]
 # Whether one of the n cells at p is an address in the block.
+[*, rec:ptr, p:ptr | n:int] -> [* | bool]
 word _mc_run_held?
     let r p n in
         r @ r 8 + @ + r @
@@ -1912,9 +1912,9 @@ word _mc_run_held?
     end
 end
 
-#_mc_run_leaks [*, p:ptr | n:int] -> [* | leaks:int]
 # The run's live blocks that neither the n cells at p nor a block they lead
 # to has an address of: each reported, and how many.
+[*, p:ptr | n:int] -> [* | leaks:int]
 word _mc_run_leaks
     let p n in
         _mc_enter
@@ -1964,10 +1964,10 @@ end
 
 # ---- At exit
 
-#_mc_at_exit [* | status:int] -> [* | status':int]
 # Every block checked (the live ones' guards, the freed ones' bytes), the
 # count of the errors reported, if any, and then a status of 0 made 1.
 # The program's exits call it (--check-memory's __l2_mc_exit), once.
+[* | status:int] -> [* | status:int]
 preserve word _mc_at_exit
     _mc_on? not if ret end
     _mc_st 144 + @ if ret end

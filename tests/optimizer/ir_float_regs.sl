@@ -11,11 +11,11 @@ import async.sl
 # names them).  Each result is printed as its bits: the same as at -O0,
 # also a NaN's, its payload the first operand's.
 
-#show [* | x:float] -> [*]
+[* | float] -> [*]
 word show as int puti cr end noinline
 
 # A sum in a loop, a product, a comparison that ends it.
-#poly [*, x:float | n] -> [* | y:float]
+[*, float | n:int] -> [* | y:float]
 word poly
     let x n in
         0.0 0 while dup n < do swap x f* 1.5 f+ dup 1000.0 f> if swap break end swap 1 + end drop
@@ -23,7 +23,7 @@ word poly
 end noinline
 
 # A choice of two doubles, and one of a double and an integer's bits.
-#choose [*, x:float, y:float | c] -> [* | z:float]
+[*, float, y:float | c:int] -> [* | z:float]
 word choose
     let x y c in
         c if x y f+ else x y f- end
@@ -33,7 +33,7 @@ word choose
 end noinline
 
 # Sixteen at once.
-#many [* | p] -> [* | s:float]
+[* | p:ptr] -> [* | s:float]
 word many
     let p in
         p @ p 8 + @ p 16 + @ p 24 + @ p 32 + @ p 40 + @ p 48 + @ p 56 + @
@@ -50,10 +50,10 @@ word many
 end noinline
 
 # Its bits too.
-#split [* | x:float] -> [*, frac | exp]
+[* | float] -> [*, frac:int | exp:int]
 word split 0.25 f* as int dup 0xfffffffffffff band swap 52 shr 2047 band end noinline
 
-#cmps [*, x:float | y:float] -> [* | n]
+[*, float | y:float] -> [* | n:int]
 word cmps
     let x y in
         x y f< x y f> 2 * + x y f<= 4 * + x y f>= 8 * + x y f== 16 * + x y f!= 32 * +
@@ -64,10 +64,10 @@ word cmps
     end
 end noinline
 
-#bang [* | n] -> [*]
+[* | n:int] -> [*]
 word bang dup 2 % if drop else throw end end noinline
 
-#caught [* | x:float] -> [* | y:float]
+[* | float] -> [* | y:float]
 word caught
     let x in
         x 3.0 f*
@@ -75,10 +75,10 @@ word caught
     end
 end noinline
 
-#halves [* | x:float] -> [*]
+[* | float] -> [*]
 word halves 4 for 0.5 f* dup gen_yield end drop end
 
-#gsum [* | x:float] -> [* | s:float]
+[* | float] -> [* | s:float]
 word gsum
     let x in
         0.0 &halves x gen_new_arg
@@ -87,13 +87,13 @@ word gsum
 end noinline
 
 global tsum
-#tick [* | x:float] -> [*]
+[* | float] -> [*]
 word tick 3 for 1.25 f* yield dup tsum @ f+ tsum swap ! end drop end
 word tick1 1.5 tick end
 word tick2 -0.1 tick end
 
-#lost [* | x] -> [* | x]
-:asm lost [* | n:rax] -> [* | m:rax] {
+[* | n:int:rax] -> [* | m:any:rax]
+:asm lost {
     movq xmm0, rax
     movapd xmm1, xmm0
     movapd xmm2, xmm0
@@ -103,13 +103,13 @@ word tick2 -0.1 tick end
     movapd xmm6, xmm0
 } ;
 
-#swapsd [*, a:float | b:float] -> [* | c:float]
-:asm swapsd [*, a:float:xmm3 | b:float:xmm2] -> [* | c:float:xmm3] { subsd xmm2, xmm3
+[*, a:float:xmm3 | b:float:xmm2] -> [* | c:float:xmm3]
+:asm swapsd { subsd xmm2, xmm3
     unpcklpd xmm3, xmm2
     movapd xmm2, xmm3
     addsd xmm3, xmm2 } ;
 
-#mixed [*, x:float | n] -> [* | y:float]
+[*, float | n:int] -> [* | y:float]
 word mixed
     let x n in
         x n int>float
@@ -121,7 +121,7 @@ end noinline
 
 global vals
 
-#tasks [*] -> [* | s:float]
+[*] -> [* | s:float]
 word tasks
     4 sched_new
     &tick1 sched_spawn

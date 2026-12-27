@@ -4,7 +4,7 @@ import except.sl
 # -O3: a throw comes back to a try over cells `>r` moved with the cells as
 # they were, whatever the try's body put on the return stack there.
 
-#thrower [* | a] -> [* | r]
+[* | a:int] -> [* | r:any]
 word thrower
     let a in
         a 1 + for i in i puti " " write_buf end

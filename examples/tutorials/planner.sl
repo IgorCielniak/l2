@@ -36,14 +36,14 @@ end
 global tasks
 global ids
 
-#task [* | id] -> [* | task]
+[* | id:int] -> [* | task:any]
 word task tasks @ swap da_get end
 
-#task-name [* | id] -> [*, addr | len]
+[* | id:int] -> [*, addr:ptr | len:int]
 word task-name task dup Task.name@ swap Task.len@ end
 
-#task-id [*, addr | len] -> [* | id]
 # The id of the name, a new one the first time it is seen.
+[*, addr:ptr | len:int] -> [* | id:any]
 word task-id
   let name:str in
     ids @ name smap_find if ret end
@@ -59,8 +59,8 @@ word task-id
   end
 end
 
-#add-need [*, id | need] -> [*]
 # id cannot start before need is done.
+[*, id:int | need:int] -> [*]
 word add-need
   let id need in
     need task let t in t t Task.users@ id da_push Task.users! end
@@ -68,8 +68,8 @@ word add-need
   end
 end
 
-#read-task [*, addr | len] -> [*]
 # One line of the input.
+[*, addr:ptr | len:int] -> [*]
 word read-task
   ':' str_cut drop split_ws
   let head:str needs in
@@ -97,8 +97,8 @@ word read-task
   end
 end
 
-#finish [*, ready | id] -> [* | ready]
 # The task is done: those that waited only for it can start.
+[*, ready:ptr | id:int] -> [* | ready:ptr]
 word finish
   task Task.users@ da_foreach
     let user in
@@ -111,8 +111,8 @@ word finish
   end
 end
 
-#plan [*] -> [* | done]
 # Prints the tasks in order: how many there were.
+[*] -> [* | done:any]
 word plan
   0 pq_new
   let done ready in
@@ -135,8 +135,8 @@ word plan
   end
 end
 
-#stuck [*] -> [*]
 # Prints the tasks that still wait.
+[*] -> [*]
 word stuck
   "waiting for each other:" write_buf
   tasks @ da_foreach i in
@@ -145,8 +145,8 @@ word stuck
   cr
 end
 
-#free-tasks [*] -> [*]
 # Gives back the records with what they point to, the array and the map.
+[*] -> [*]
 word free-tasks
   tasks @ da_foreach
     let t in

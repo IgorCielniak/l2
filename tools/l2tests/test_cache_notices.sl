@@ -22,14 +22,13 @@ end
 # The stack checkers' warnings count too.
 test "stack check warnings are printed again"
     "fx.sl" "import stdlib.sl
-#bad [*] -> [*]
-word bad 1 end
+word bad dup if 1 end drop end
 word leaky 1 >r end
-word main bad drop leaky rdrop 0 end
+word main 1 bad drop leaky rdrop 0 end
 " write-scratch 2drop
     2 for
         "fx.sl --no-artifact --check-rstack --temp-dir fx" comp
-        err "warning: stack effect: word 'bad'" assert-contains
+        err "warning: stack effect: word 'bad' leaves" assert-contains
         err "warning: return stack: word 'leaky'" assert-contains
     end
 end

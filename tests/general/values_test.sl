@@ -35,13 +35,13 @@ end
 
 sized_global rng 24
 
-#all_of_them [*] -> [* | vs:Vals]
+[*] -> [* | vs:Vals]
 word all_of_them
-    values ( n:int small:-3..3 s:str c:Color p:Point h:Shape f:float ok:flag )
+    values ( n:int small:-3..3 s:str c:Color p:Point h:Shape f:float ok:bool )
 end
 
-#in_range [* | vs:Vals] -> [*]
 # Many cases: each part is what its kind allows, and built where it says.
+[* | vs:Vals] -> [*]
 word in_range
     let vs:Vals in
         vs vals_case vs vals_case 0 0 let c d greens nils in
@@ -67,10 +67,10 @@ word in_range
     end
 end
 
-#fails? [* | c:ptr] -> [* | flag:flag]
 # The bug the shrinking keeps: a text with a z after more than 3 bytes, and a
 # number over 1000.
 global shrunk
+[* | c:ptr] -> [* | bool]
 word fails?
     shrunk @ as Vals let c vs:Vals in
         vs c 0 vals_value 1000 > and-if
@@ -79,7 +79,7 @@ word fails?
     end
 end
 
-#smaller [*] -> [*]
+[*] -> [*]
 word smaller
     values ( n:int s:str ) let vs:Vals in
         vs shrunk!
@@ -94,8 +94,8 @@ word smaller
     end
 end
 
-#told [*] -> [*]
 # A struct as source, and what is left of it after a change.
+[*] -> [*]
 word told
     values ( p:Point k:int ) let vs:Vals in
         vs vals_case let c in
@@ -117,8 +117,8 @@ word told
     end
 end
 
-#ends [*] -> [*]
 # The copies whose ends are at a page that cannot be read.
+[*] -> [*]
 word ends
     "abc" edge_copy let a n in
         a n puts

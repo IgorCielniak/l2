@@ -60,8 +60,8 @@ struct Game
     field state State
 end
 
-#put_head [*, g:Game | place:int] -> [*]
 # The snake's head at the place, before the head it had.
+[*, g:Game | place:int] -> [*]
 word put_head
     let g:Game place in
         g.body@ place da_push g.body!
@@ -69,8 +69,8 @@ word put_head
     end
 end
 
-#drop_tail [* | g:Game] -> [*]
 # The snake's last place is free again.
+[* | g:Game] -> [*]
 word drop_tail
     let g:Game in
         g.body@ 0 da_remove nip
@@ -78,8 +78,8 @@ word drop_tail
     end
 end
 
-#game_new [*] -> [* | g:Game]
 # A snake of three in the middle, going right, and no food yet.
+[*] -> [* | g:Game]
 word game_new
     Game.size halloc
     let g:Game in
@@ -91,17 +91,17 @@ word game_new
     end
 end
 
-#game_free [* | g:Game] -> [*]
+[* | g:Game] -> [*]
 word game_free
     let g:Game in g.board@ hfree g.body@ da_free g hfree end
 end
 
-#score [* | g:Game] -> [* | n:int]
 # How much it has eaten.
+[* | g:Game] -> [* | n:int]
 word score Game.body@ da_len 3 - end
 
-#next_place [* | g:Game] -> [* | place:int]
 # The place before the snake's head, or -1 when the wall is there.
+[* | g:Game] -> [* | place:int]
 word next_place
     let g:Game in
         g.body@ da_last
@@ -117,7 +117,7 @@ word main 0 end
 ```l2 tests
 import test.sl
 
-#before_head [*, x:int, y:int | dir:Dir] -> [* | place:int]
+[*, int, y:int | dir:Dir] -> [* | place:int]
 word before_head
     game_new let x y dir g:Game in
         dir g.dir! g y WIDTH * x + put_head
@@ -156,8 +156,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#next_place [* | g:Game] -> [* | place:int]
 # The place before the snake's head, or -1 when the wall is there.
+[* | g:Game] -> [* | place:int]
 word next_place
     let g:Game in
         g.body@ da_last
@@ -200,12 +200,12 @@ directions are numbered so that the opposite one is two further, or two back.
 Write `turn` and `step`. (`r` is for the next step.)
 
 ```l2 start
-#turn [*, g:Game | dir:Dir] -> [*]
 # The snake goes there from now on; it cannot turn back on itself.
+[*, g:Game | dir:Dir] -> [*]
 word turn 2drop end
 
-#step [*, g:Game | r:int] -> [*]
 # The snake goes one place on; at the wall or at itself the game is lost.
+[*, g:Game | r:int] -> [*]
 word step
     let g:Game r in
     end
@@ -215,7 +215,7 @@ end
 ```l2 tests
 import test.sl
 
-#head [* | g:Game] -> [* | place:int]
+[* | g:Game] -> [* | place:int]
 word head Game.body@ da_last end
 
 test "it moves"
@@ -279,16 +279,16 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#turn [*, g:Game | dir:Dir] -> [*]
 # The snake goes there from now on; it cannot turn back on itself.
+[*, g:Game | dir:Dir] -> [*]
 word turn
     let g:Game dir in
         g.dir@ dir - abs 2 != if dir g.dir! end
     end
 end
 
-#step [*, g:Game | r:int] -> [*]
 # The snake goes one place on; at the wall or at itself the game is lost.
+[*, g:Game | r:int] -> [*]
 word step
     let g:Game r in
         g next_place
@@ -324,9 +324,9 @@ Write `place_food`. Then let `step` look for food: when it is at the next place,
 new food comes with the number `r`.
 
 ```l2 start
-#place_food [*, g:Game | r:int] -> [*]
 # Food at the free place that comes first from the number R on.  When the snake
 # is everywhere the game is won.
+[*, g:Game | r:int] -> [*]
 word place_food 2drop end
 ```
 
@@ -376,9 +376,9 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#place_food [*, g:Game | r:int] -> [*]
 # Food at the free place that comes first from the number R on.  When the snake
 # is everywhere the game is won.
+[*, g:Game | r:int] -> [*]
 word place_food
     let g:Game r in
         WIDTH HEIGHT * for i in
@@ -391,9 +391,9 @@ word place_food
     end
 end
 
-#step [*, g:Game | r:int] -> [*]
 # The snake goes one place on.  It grows when food is there, and new food comes
 # with the random number R; at the wall or at itself the game is lost.
+[*, g:Game | r:int] -> [*]
 word step
     let g:Game r in
         g next_place
@@ -433,9 +433,9 @@ game, put food at 47, go four steps, turn down, go one more, and draw it. That g
 ```l2 start
 import bufio.sl
 
-#draw [* | g:Game] -> [*]
 # The score and the board: `o` is the snake, `*` the food.  All of it goes out
 # in one write.
+[* | g:Game] -> [*]
 word draw
     bw_stdout
     let g:Game out in
@@ -480,9 +480,9 @@ Score: 0
 <summary>Solution</summary>
 
 ```l2 solution
-#draw [* | g:Game] -> [*]
 # The score and the board: `o` is the snake, `*` the food.  All of it goes out
 # in one write.
+[* | g:Game] -> [*]
 word draw
     bw_stdout
     let g:Game out in
@@ -541,14 +541,14 @@ What a key means is a rule again, and can be tested without a keyboard.
 Large letters do the same. Any other byte, also the 0, does nothing.
 
 ```l2 start
-#read_key [*] -> [* | c:byte]
 # The key that was pressed, 0 for none (standard input does not wait).
+[*] -> [* | c:int]
 word read_key
     0 let buf in FD_STDIN &buf 1 syscall.read 1 == if &buf u8@ else 0 end end
 end
 
-#key [*, g:Game | c:byte] -> [*]
 # What a key does; others do nothing.
+[*, g:Game | c:int] -> [*]
 word key 2drop end
 ```
 
@@ -584,8 +584,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#key [*, g:Game | c:byte] -> [*]
 # What a key does; others do nothing.
+[*, g:Game | c:int] -> [*]
 word key
     let g:Game c in
         c
@@ -636,8 +636,8 @@ import termios.sl
 
 const FRAME_MS 350          # the time of a step
 
-#play [*, g:Game | frame_ms:int] -> [*]
 # The game in the terminal until it ends, a step each FRAME_MS milliseconds.
+[*, g:Game | frame_ms:int] -> [*]
 word play
     SIGINT signalfd_new 64 halloc 64 halloc 8 halloc
     let g:Game frame_ms stop before work flags in
@@ -686,8 +686,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#play [*, g:Game | frame_ms:int] -> [*]
 # The game in the terminal until it ends, a step each FRAME_MS milliseconds.
+[*, g:Game | frame_ms:int] -> [*]
 word play
     SIGINT signalfd_new 64 halloc 64 halloc 8 halloc
     let g:Game frame_ms stop before work flags in

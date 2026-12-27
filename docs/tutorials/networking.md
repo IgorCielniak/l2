@@ -17,13 +17,13 @@ reads. `net.sl` has a word for each step:
 
 | Word | Effect |
 |---|---|
-| `tcp_listen` | `[*, ip, port \| backlog] -> [* \| fd]`: port 0 takes any free port; `backlog` clients can wait to be accepted (with a small number one more is kept waiting for a second or longer) |
-| `sock_local_port` | `[* \| fd] -> [* \| port]`: the port it got |
-| `tcp_accept` | `[* \| fd] -> [* \| client]`: waits for the next client |
-| `tcp_connect` | `[*, ip \| port] -> [* \| fd]` |
-| `sock_send_all` | `[*, fd, buf \| len] -> [* \| res]` |
-| `sock_recv` | `[*, fd, buf \| len] -> [* \| n]`: 0 when the other side closed |
-| `sock_close` | `[* \| fd] -> [*]` |
+| `tcp_listen` | `[*, ip:int, port:int \| backlog:int] -> [* \| fd:Fd]`: port 0 takes any free port; `backlog` clients can wait to be accepted (with a small number one more is kept waiting for a second or longer) |
+| `sock_local_port` | `[* \| fd:Fd] -> [* \| port:int]`: the port it got |
+| `tcp_accept` | `[* \| fd:Fd] -> [* \| client:Fd]`: waits for the next client |
+| `tcp_connect` | `[*, ip:int \| port:int] -> [* \| fd:Fd]` |
+| `sock_send_all` | `[*, fd:Fd, buf:ptr \| len:int] -> [* \| res:int]` |
+| `sock_recv` | `[*, fd:Fd, buf:ptr \| len:int] -> [* \| n:int]`: 0 when the other side closed |
+| `sock_close` | `[* \| fd:Fd] -> [*]` |
 
 All of them give a negative errno on failure. `INADDR_LOOPBACK` is 127.0.0.1, the machine
 itself. `127 0 0 1 ipv4` makes the same address.
@@ -37,8 +37,8 @@ import process.sl
 import bufio.sl
 import str.sl
 
-#ask [*, fd, reader, line | len] -> [*]
 # Sends a line and prints the answer.
+[*, fd:Fd, reader:ptr, line:ptr | len:int] -> [*]
 word ask
   let fd reader line:str in
     fd line sock_send_all ignore
@@ -46,8 +46,8 @@ word ask
   end
 end
 
-#client [* | port] -> [*]
 # Sends two lines, each after the answer to the one before.
+[* | port:int] -> [*]
 word client
   INADDR_LOOPBACK swap tcp_connect
   let fd in
@@ -63,8 +63,8 @@ word client
   end
 end
 
-#serve-one [* | server] -> [*]
 # Accepts one client and sends each of its lines back in upper case.
+[* | server:Fd] -> [*]
 word serve-one
   tcp_accept
   let fd in
@@ -128,7 +128,7 @@ and close the connection. The test is the server.
 import stdlib.sl
 import net.sl
 
-#greet [* | port:int] -> [*]
+[* | port:int] -> [*]
 word greet
   drop
   # your code goes here
@@ -176,7 +176,7 @@ end
 import stdlib.sl
 import net.sl
 
-#greet [* | port:int] -> [*]
+[* | port:int] -> [*]
 word greet
   INADDR_LOOPBACK swap tcp_connect let fd in
     fd "hello\n" sock_send_all ignore
@@ -204,7 +204,7 @@ import net.sl
 import bufio.sl
 import str.sl
 
-#get-line [* | fd:Fd] -> [* | line:str]
+[* | fd:Fd] -> [* | line:str]
 word get-line
   256 alloc let fd:Fd buf in
     defer buf 256 free end
@@ -220,8 +220,8 @@ import test.sl
 import process.sl
 import time.sl
 
-#line-of [*, first:str | second:str] -> [* | line:str]
 # What get-line makes of two pieces, the second a little later.
+[*, first:str | second:str] -> [* | line:str]
 word line-of
   SOCK_STREAM socketpair let a:str b:str us:Fd them:Fd in
     fork let pid in
@@ -267,7 +267,7 @@ import net.sl
 import bufio.sl
 import str.sl
 
-#get-line [* | fd:Fd] -> [* | line:str]
+[* | fd:Fd] -> [* | line:str]
 word get-line
   256 br_new let reader in
     defer reader br_free end
@@ -288,20 +288,20 @@ a body. `http.sl` reads one and writes the answer:
 
 | Word | Effect |
 |---|---|
-| `http_request_new` | `[* \| capacity] -> [* \| req]`: room for the request line and the headers |
-| `http_read` | `[*, req \| fd] -> [* \| ok]` |
-| `http_method`, `http_path`, `http_query` | `[* \| req] -> [*, addr \| len]`: views into the request |
-| `http_header` | `[*, req, name \| name_len] -> [*, addr, len \| found]` |
-| `http_read_body` | `[*, req, fd \| max] -> [*, addr, len \| ok]`: a new string |
-| `http_respond` | `[*, fd, status, status_len, type, type_len, body, body_len \| with_body] -> [* \| n]` |
+| `http_request_new` | `[* \| capacity:int] -> [* \| req:ptr]`: room for the request line and the headers |
+| `http_read` | `[*, req:ptr \| fd:Fd] -> [* \| ok:bool]` |
+| `http_method`, `http_path`, `http_query` | `[* \| req:ptr] -> [*, addr:ptr \| len:int]`: views into the request |
+| `http_header` | `[*, req:ptr, name:ptr \| name_len:int] -> [*, addr:ptr, len:int \| found:bool]` |
+| `http_read_body` | `[*, req:ptr, fd:Fd \| max:int] -> [*, addr:ptr\|0, len:int \| ok:bool]`: a new string |
+| `http_respond` | `[*, fd:Fd, status:ptr, status_len:int, type:ptr, type_len:int, body:ptr, body_len:int \| with_body:bool] -> [* \| n:int]` |
 
 `guestbook` answers a `GET` with the entries and a `POST` by adding one. The word for one
 request reads almost like that sentence:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/guestbook.sl)
-#handle [*, req | fd] -> [*]
 # Reads one request and answers it.
+[*, req:ptr | fd:Fd] -> [*]
 word handle
   let req fd in
     req fd http_read not if fd "400 Bad Request" "bad request\n" answer ret end
@@ -321,7 +321,7 @@ takes at most `MAX_ENTRY` bytes, an empty entry is refused, and line breaks are 
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/guestbook.sl)
-#add-entry [*, req | fd] -> [*]
+[*, req:ptr | fd:Fd] -> [*]
 word add-entry
   let req fd in
     req fd MAX_ENTRY http_read_body not if
@@ -344,8 +344,8 @@ The server accepts, handles and closes, for ever:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/guestbook.sl)
-#serve [* | server] -> [*]
 # Answers clients for ever.
+[* | server:Fd] -> [*]
 word serve
   MAX_HEAD http_request_new
   let server req in
@@ -373,13 +373,13 @@ program.
 
 `page` shall find the answer for a path: for "/" the status "200 OK" and the text
 "welcome\n", for "/help" "200 OK" and "ask away\n", and for all others "404 Not Found" and
-"not here\n". There is only the comment yet. Write the whole word.
+"not here\n". There is only the effect yet. Write the whole word.
 
 ```l2 start
 import stdlib.sl
 import str.sl
 
-#page [* | path:str] -> [*, status:str | body:str]
+[* | path:str] -> [*, status:str | body:str]
 ```
 
 ```l2 tests
@@ -408,7 +408,7 @@ end
 import stdlib.sl
 import str.sl
 
-#page [* | path:str] -> [*, status:str | body:str]
+[* | path:str] -> [*, status:str | body:str]
 word page
   match
     ["/"] => "200 OK" "welcome\n"
@@ -436,7 +436,7 @@ import stdlib.sl
 import net.sl
 import http.sl
 
-#answer-one [* | fd:Fd] -> [*]
+[* | fd:Fd] -> [*]
 word answer-one
   4096 http_request_new let fd:Fd req in
     defer req http_request_free end
@@ -448,7 +448,7 @@ end
 ```l2 tests
 import test.sl
 
-#told [* | request:str] -> [* | answer:str]
+[* | request:str] -> [* | answer:str]
 word told
   SOCK_STREAM socketpair let request:str us:Fd them:Fd in
     us request sock_send_all ignore us SHUT_WR sock_shutdown ignore
@@ -492,7 +492,7 @@ import stdlib.sl
 import net.sl
 import http.sl
 
-#answer-one [* | fd:Fd] -> [*]
+[* | fd:Fd] -> [*]
 word answer-one
   4096 http_request_new let fd:Fd req in
     defer req http_request_free end
@@ -509,7 +509,7 @@ Worth keeping: a server is this word in a loop, after `tcp_accept` and before `s
 
 ## The client
 
-`http_get` (`[*, url | url_len] -> [* | resp]`) fetches a URL. `http_fetch` sends any method
+`http_get` (`[*, url:ptr | url_len:int] -> [* | resp:any]`) fetches a URL. `http_fetch` sends any method
 with a body. The result is a response, or a negative number when there was none:
 
 ```l2
@@ -552,7 +552,7 @@ import stdlib.sl
 import http.sl
 import str.sl
 
-#fetch [* | url:str] -> [* | text:str]
+[* | url:str] -> [* | text:str]
 word fetch
   http_get let resp in
     # your code goes here
@@ -567,8 +567,8 @@ import net.sl
 import process.sl
 import fmt.sl
 
-#from [*, status:str | body:str] -> [* | text:str]
 # What fetch makes of a server's one answer.
+[*, status:str | body:str] -> [* | text:str]
 word from
   INADDR_LOOPBACK 0 4096 tcp_listen let status:str body:str server in
     fork let pid in
@@ -621,7 +621,7 @@ import stdlib.sl
 import http.sl
 import str.sl
 
-#fetch [* | url:str] -> [* | text:str]
+[* | url:str] -> [* | text:str]
 word fetch
   http_get let resp in
     resp 0 < if "" str_copy ret end
@@ -722,8 +722,8 @@ When an answer takes long, other clients have to wait. L2 has three ways to do b
 
 1. Add `GET /count` to `guestbook`. It answers with the number of entries.
 2. Write a UDP pair. The server prints one datagram and answers with its length. Use
-   `udp_bind` (`[*, ip | port] -> [* | fd]`), `sock_recvfrom` (`[*, fd, buf, len | sa] -> [* | n]`)
-   and `sock_sendto` (`[*, fd, buf, len | sa] -> [* | n]`).
+   `udp_bind` (`[*, ip:int | port:int] -> [* | fd:Fd]`), `sock_recvfrom` (`[*, fd:Fd, buf:ptr, len:int | sa:ptr] -> [* | n:int]`)
+   and `sock_sendto` (`[*, fd:Fd, buf:ptr, len:int | sa:ptr] -> [* | n:int]`).
 
 ### Solutions
 
@@ -746,7 +746,7 @@ import net.sl
 import process.sl
 import fmt.sl
 
-#client [* | port] -> [*]
+[* | port:int] -> [*]
 word client
   SOCKADDR_SIZE alloc 64 alloc
   let port sa buf in

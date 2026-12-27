@@ -23,9 +23,9 @@ const TWO "word c dup 0 == if 1 end end
 word d \"dup 0 ==\" puts end
 "
 
-#lev-on [*, keys | keys_len] -> [*]
 # The editor run in the scratch directory on one.sl, beside it sub/two.sl;
 # `out` is the screen.
+[*, keys:ptr | keys_len:int] -> [*]
 word lev-on
     let ka kn in
         "sub" scratch-path mkdir_p drop
@@ -38,8 +38,8 @@ word lev-on
     end
 end
 
-#leaves [*, keys, keys_len, one, one_len, two | two_len] -> [*]
 # The files the keys, then :wa, leave.
+[*, keys:ptr, keys_len:int, one:ptr, one_len:int, two:ptr | two_len:int] -> [*]
 word leaves
     let ka kn oa on ta tn in
         ka kn "\n:wa\r" str_cat lev-on

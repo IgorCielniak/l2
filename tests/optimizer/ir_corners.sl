@@ -4,8 +4,8 @@ import stdlib.sl
 # what it once gave wrongly.  (tools/l2tests/test_codegen.sl also builds
 # this with few registers.)
 
-#far [* | x] -> [* | y]
 # A match whose values are more than 2^63 apart: no jump table.
+[* | int] -> [* | y:int]
 word far
     match
         [7] => 1
@@ -17,7 +17,7 @@ word far
     end
 end noinline
 
-#far-loop [* | x] -> [* | y]
+[* | int] -> [* | y:int]
 word far-loop
     0 let x r in
         6 for i in
@@ -34,14 +34,14 @@ word far-loop
     end
 end noinline wrapping
 
-#zero [*, a, b | c] -> [* | 0]
+[*, a:int, b:int | c:int] -> [* | int]
 word zero
     let a b c in 0 end
 end noinline
 
-#slots [*, a, b | x] -> [*, 1, 0 | r]
 # A value kept in the frame, across calls, in the slot of the value a
 # branch's moves write before the branch.
+[*, a:int, b:int | int] -> [*, any, any | r:int]
 word slots
     let x in
         -4 2 let v w r in

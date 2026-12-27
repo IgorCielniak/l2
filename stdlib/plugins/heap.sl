@@ -43,10 +43,10 @@
 # at the last peak are cell 48's when cell 56 is the header's cell 64, else
 # those in use now: a record that has not changed since has them still.
 
-#_begin [*] -> [*]
 # l2heap.out made anew (an old one may be mapped by a program that runs) and
 # mapped, then the allocators' hook set.
-:asm _begin [*] -> [*] {
+[*] -> [*]
+:asm _begin {
     push rbx
     push rbp
     push r14
@@ -1028,9 +1028,9 @@ section .text
 }
 ;
 
-#_hook-cells [* | event] -> [*]
 # program.parsed: the hook's cells, in a program without mem.sl (whose own
 # they are).
+[* | event:any] -> [*]
 word _hook-cells
     drop
     # (without `not`, which such a program may not have)
@@ -1040,7 +1040,7 @@ word _hook-cells
 end
 compile-only
 
-#plugin-init [*] -> [*]
+[*] -> [*]
 word plugin-init
     ct-program-call-lines
     "_begin" ct-program-at-start

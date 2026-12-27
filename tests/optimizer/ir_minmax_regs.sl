@@ -5,38 +5,38 @@ import stdlib.sl
 # choice of -x or x by x's sign as abs, and values passed to a register
 # call made in the registers it takes.
 
-#mx [*, a | b] -> [* | v]
+[*, a:int | b:int] -> [* | v:int]
 word mx swap 3 * swap 5 + max end noinline
 
-#mn [*, a | b] -> [* | v]
+[*, a:int | b:int] -> [* | v:int]
 word mn 2 * min end noinline
 
-#umx [*, a | b] -> [* | v]
+[*, a:int | b:int] -> [* | v:any]
 word umx 1 + umax end noinline
 
-#ab [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word ab abs end noinline
 
-#ab2 [* | x] -> [*, v | x]
+[* | int] -> [*, v:int | int]
 word ab2 dup 7 - abs swap end noinline
 
 # a choice of -x or x by x's sign: abs
-#abs_lt [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word abs_lt dup 0 < if neg end end noinline wrapping
 
-#abs_ge [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word abs_ge dup 0 >= if else neg end 1 + end noinline wrapping
 
-#abs_gt_mirrored [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word abs_gt_mirrored dup 0 swap < if else neg end end noinline
 
-#not_abs [*, x | y] -> [* | v]
+[*, int | y:int] -> [* | v:int]
 word not_abs over 0 < if nip neg else drop end end noinline
 
-#callee [*, a, b | c] -> [* | v]
+[*, a:int, b:int | c:int] -> [* | v:int]
 word callee rot - * end noinline
 
-#caller [*, p | q] -> [*, p | v]
+[*, p:int | q:int] -> [*, p:int | v:int]
 word caller over 2 * over max over 3 + rot callee end noinline
 
 word main

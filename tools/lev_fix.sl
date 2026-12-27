@@ -46,18 +46,18 @@ global g_fxl_diags              # ... and how many messages there were
 global g_fxl_n                  # ... how many it has
 global g_fxl_timer
 
-#fix-free [*] -> [*]
+[*] -> [*]
 word fix-free g_fix_acts @ if g_fix_acts @ json_free 0 g_fix_acts! end end
 
-#fix-stop [*] -> [*]
 # Nothing is waited for any more.
+[*] -> [*]
 word fix-stop
     fix-free FXW_NONE g_fix_wait!
     g_fix_timer @ if g_fix_timer @ ev_cancel 0 g_fix_timer! end
 end
 
-#fix-same? [*] -> [* | flag]
 # Whether the buffer and its text are as the run left them; else it ends.
+[*] -> [* | bool]
 word fix-same?
     g_mode @ M_INSERT != and-if cbuf g_fix_buf @ == end
     and-if cbuf buf-seq g_fix_chg @ == end
@@ -67,8 +67,8 @@ word fix-same?
     end
 end
 
-#fix-usable? [* | action] -> [* | flag]
 # Whether an action is a fix that can be made.
+[* | action:ptr] -> [* | bool]
 word fix-usable?
     let a in
         a "disabled" json_get if 0 ret end
@@ -79,13 +79,13 @@ word fix-usable?
     end
 end
 
-#fix-certain? [* | action] -> [* | flag]
+[* | action:ptr] -> [* | bool]
 word fix-certain?
     let a in a fix-usable? if a "isPreferred" json_get dup if json_bool end else 0 end end
 end
 
-#fix-count [* | certain] -> [* | n]
 # How many of the actions can be made (1: of the preferred ones).
+[* | certain:int] -> [* | n:int]
 word fix-count
     let c in
         0 g_fix_acts @ json_len for i in
@@ -94,8 +94,8 @@ word fix-count
     end
 end
 
-#fix-uri-here? [*, uri | uri_len] -> [* | flag]
 # Whether the URI is the buffer's.
+[*, uri:ptr | uri_len:int] -> [* | bool]
 word fix-uri-here?
     let ua un in
         g_fix_srv @ 0 == if 1 ret end
@@ -103,9 +103,9 @@ word fix-uri-here?
     end
 end
 
-#fix-edits [* | action] -> [* | edits]
 # The action's edits, when all of them are in the buffer and it is nothing
 # but edits; else 0.
+[* | action:ptr] -> [* | edits:ptr|0]
 word fix-edits
     let a in
         a "command" json_get if 0 ret end
@@ -124,16 +124,16 @@ word fix-edits
     end
 end
 
-#fix-server [*] -> [* | ls]
 # The server for the positions.
+[*] -> [* | ls:any]
 word fix-server
     g_fix_srv @ dup if ret end drop
     g_fix_ls @ 0 == if Ls.size halloc g_fix_ls! g_fix_ls @ 16 Ls.enc! end
     g_fix_ls @
 end
 
-#fix-place [* | edit] -> [*, from | to]
 # Where in the text the edit is.
+[* | edit:ptr] -> [*, from:any | to:any]
 word fix-place
     "range" json_get let r in
         fix-server ctb r "start" json_get lsp-tbyte
@@ -141,9 +141,9 @@ word fix-place
     end
 end
 
-#fix-clash? [*, edits | more] -> [* | flag]
 # Whether an edit of one array touches one of the other: they overlap, or
 # begin at the same place.
+[*, edits:ptr | more:ptr] -> [* | bool]
 word fix-clash?
     let es ms in
         es json_len for i in
@@ -160,9 +160,9 @@ word fix-clash?
     end
 end
 
-#fix-write [* | edits] -> [*]
 # The edits made; the cursor stays with its text (at the start of what
 # replaces it).
+[* | edits:ptr] -> [*]
 word fix-write
     0 let es inside in
         es json_len for i in
@@ -176,12 +176,12 @@ word fix-write
     end
 end
 
-#fix-title [* | action] -> [*, addr | len]
 # Its title on one line (a new string).
+[* | action:ptr] -> [*, addr:ptr | len:int]
 word fix-title "title" json_get json_str lsp-one-line end
 
-#fix-make [* | i] -> [*]
 # Action i made.
+[* | i:int] -> [*]
 word fix-make
     g_fix_acts @ swap json_at let a in
         a fix-title let ta tn in
@@ -194,9 +194,9 @@ word fix-make
     fix-stop
 end
 
-#fix-names [*] -> [* | list]
 # The titles for the menu (new strings); those that are there twice with
 # their number.
+[*] -> [* | list:ptr]
 word fix-names
     strlist_new let sl in
         g_fix_acts @ json_len for i in
@@ -216,8 +216,8 @@ word fix-names
     end
 end
 
-#fix-chosen [*, title | title_len] -> [*]
 # The menu's choice made.
+[*, title:ptr | title_len:int] -> [*]
 word fix-chosen
     let ta tn in
         g_fix_acts @ 0 == if ret end
@@ -231,7 +231,7 @@ word fix-chosen
     end
 end
 
-#fix-menu [*] -> [*]
+[*] -> [*]
 word fix-menu
     fix-names strlist_new let all sl in
         all strlist_len for i in
@@ -242,16 +242,16 @@ word fix-menu
     end
 end
 
-#fix-none [*] -> [*]
 # No fix at the line: why.
+[*] -> [*]
 word fix-none
     fix-stop
     0 g_fix_l2 @ 1 + g_fix_l1 @ - for i in g_fix_l1 @ i + diag-at-line if 1 + end end
     if "fix: none is known for the message here" else "fix: no message on this line (]d goes to the next)" end say-err
 end
 
-#fix-one [*] -> [*]
 # g.: the preferred one of the actions made, else a menu of them.
+[*] -> [*]
 word fix-one
     0 fix-count 0 == if fix-none ret end
     1 fix-count 1 == if
@@ -263,8 +263,8 @@ end
 # ---------------------------------------------------------------------------
 #  :fixall
 
-#fix-end [*] -> [*]
 # :fixall's end: how many were made, and whether some are left to choose.
+[*] -> [*]
 word fix-end
     g_fix_acts @ if 0 fix-count else 0 end
     let left in
@@ -277,9 +277,9 @@ word fix-end
     end
 end
 
-#fix-write-all [*] -> [*]
 # A round of :fixall: the preferred actions whose edits do not touch those
 # before them made as one change, joined to the round's before.
+[*] -> [*]
 word fix-write-all
     json_new_array 0 let es n in
         g_fix_acts @ json_len for i in
@@ -314,14 +314,14 @@ word fix-write-all
     g_loop @ 5000 0 q( drop 0 g_fix_timer! g_fix_wait @ FXW_DIAGS == if fix-end draw g_scr @ tui_render end ) ev_timer g_fix_timer!
 end
 
-#fix-lazy? [* | action] -> [* | flag]
 # Whether its edit has to be asked for.
+[* | action:ptr] -> [* | bool]
 word fix-lazy?
     let a in a fix-certain? a "edit" json_get 0 == and a "command" json_get 0 == and end
 end
 
-#fix-resolve [*] -> [*]
 # :fixall: the edits that the server gives only when asked, then the round.
+[*] -> [*]
 word fix-resolve
     0 g_fix_left!
     g_fix_srv @ let s in
@@ -346,8 +346,8 @@ word fix-resolve
     fix-write-all
 end
 
-#fix-on-resolved [*, req | result] -> [*]
 # One of the edits (0: an error).
+[*, req:Lreq | result:ptr] -> [*]
 word fix-on-resolved
     let r:Lreq res in
         g_fix_wait @ FXW_RESOLVE != if ret end
@@ -368,16 +368,16 @@ end
 # ---------------------------------------------------------------------------
 #  Asking
 
-#fix-have [*] -> [*]
 # The actions are there.
+[*] -> [*]
 word fix-have
     FXW_NONE g_fix_wait!
     fix-same? not if ret end
     g_fix_all @ if fix-resolve else fix-one end
 end
 
-#fix-params [*, buf, from, to | trigger] -> [* | node]
 # The request for the quick fixes of the lines.
+[*, buf:Buf, from:int, to:int | trigger:int] -> [* | node:ptr]
 word fix-params
     let b l1 l2 tr in
         json_new_object "textDocument" b lsp-doc lsp-td json_set
@@ -389,9 +389,9 @@ word fix-params
     end
 end
 
-#fix-ask [*] -> [*]
 # The fixes of the lines asked for: the server, else the compiler's
 # messages, the text checked first when it is not the one they are for.
+[*] -> [*]
 word fix-ask
     fix-free
     cbuf "codeActionProvider" lsp-cap g_fix_srv!
@@ -427,8 +427,8 @@ word fix-ask
     fix-have
 end
 
-#fix-checked [*] -> [*]
 # The compiler's check ended.
+[*] -> [*]
 word fix-checked
     g_fix_wait @ FXW_CHECK != if ret end
     g_chk_buf @ g_fix_buf @ != if ret end
@@ -439,8 +439,8 @@ word fix-checked
     fix-ask
 end
 
-#fix-on-actions [*, req | result] -> [*]
 # The server's answer, for g. and :fixall.
+[*, req:Lreq | result:ptr] -> [*]
 word fix-on-actions
     let r:Lreq res in
         g_fix_wait @ FXW_ANSWER != r.buf@ g_fix_buf @ != or if ret end
@@ -450,9 +450,9 @@ word fix-on-actions
     end
 end
 
-#fix-on-diags [*, buf | params] -> [*]
 # The server's messages came: :fixall goes on when they are for the text as
 # it is.
+[*, buf:Buf | params:ptr] -> [*]
 word fix-on-diags
     let b p in
         -1 g_fxl_line! b cbuf == if fix-look-soon end
@@ -466,7 +466,7 @@ word fix-on-diags
     end
 end
 
-#fix-start [*, from, to | all] -> [*]
+[*, from:any, to:int | all:int] -> [*]
 word fix-start
     fix-stop
     g_fix_all! g_fix_l2! g_fix_l1!
@@ -475,8 +475,8 @@ word fix-start
     fix-ask
 end
 
-#c-fix [*] -> [*]
 # g.: the fix of the line, in visual mode of the lines.
+[*] -> [*]
 word c-fix
     g_mode @ M_NORMAL == if cline cline else
         g_vanchor @ tb_mark_pos line-of cline 2dup > if swap end
@@ -485,17 +485,19 @@ word c-fix
     0 fix-start
 end
 
+[*] -> [*]
 word ex-fix
     g_ra @ 0 >= if g_ra @ g_rb @ g_ra @ max else cline cline end 0 fix-start
 end command "fix"
 
+[*] -> [*]
 word ex-fixall 0 nlines 1 - 1 fix-start end command "fixall"
 
 # ---------------------------------------------------------------------------
 #  The mark: that the message at the cursor has a fix
 
-#fix-look? [*] -> [* | flag]
 # Whether the server is to be asked about the cursor's line.
+[*] -> [* | bool]
 word fix-look?
     g_mode @ M_INSERT == g_fix_wait @ or if 0 ret end
     cbuf lsp-of 0 == if 0 ret end
@@ -504,8 +506,8 @@ word fix-look?
     cline diag-at-line 0 !=
 end
 
-#fix-look [*] -> [*]
 # The server asked how many fixes the cursor's line has.
+[*] -> [*]
 word fix-look
     fix-look? not if ret end
     cbuf g_fxl_buf! cline g_fxl_line! g_changes @ g_fxl_chg! cbuf Buf.diags@ da_len g_fxl_diags! 0 g_fxl_n!
@@ -517,7 +519,7 @@ word fix-look
     end
 end
 
-#fix-on-look [*, req | result] -> [*]
+[*, req:Lreq | result:ptr] -> [*]
 word fix-on-look
     let r:Lreq res in
         r.buf@ g_fxl_buf @ != r.chg@ g_changes @ != or if ret end
@@ -526,17 +528,17 @@ word fix-on-look
     end
 end
 
-#fix-look-soon [*] -> [*]
 # On a terminal, after a key: asked when the cursor has rested a little.
+[*] -> [*]
 word fix-look-soon
     g_headless @ if ret end
     g_fxl_timer @ fix-look? not or if ret end
     g_loop @ 200 0 q( drop 0 g_fxl_timer! fix-look ) ev_timer g_fxl_timer!
 end
 
-#fix-mark [* | diag] -> [*, addr | len]
 # What stands after the message on the cursor's line: "g. fixes it" when
 # it, or another one of the line, has a fix; else "".
+[* | diag:Diag] -> [*, addr:ptr | len:int]
 word fix-mark
     let d:Diag in
         cbuf Buf.diags@ da_len for i in

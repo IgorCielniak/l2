@@ -11,30 +11,30 @@ import ./support.sl
 import json.sl
 import short_circuit.sl
 
-#lint-in [*, dir, dir_len, args | args_len] -> [*]
 # Runs the compiler under test in DIR with the arguments (split at
 # spaces): code, out and err are its results.
+[*, dir:ptr, dir_len:int, args:ptr | args_len:int] -> [*]
 word lint-in
     let d dn a an in
         d dn l2s-in a an args run
     end
 end
 
-#lint [*, args | args_len] -> [*]
 # lint-in in the root.
+[*, args:ptr | args_len:int] -> [*]
 word lint root 2swap lint-in end
 
-#recorded [*, key | key_len] -> [*]
 # The last run's report is the one recorded under KEY.
+[*, key:ptr | key_len:int] -> [*]
 word recorded "test_lints" 2swap golden-report end
 
-#case [*, addr | len] -> [*, addr | len]
 # A file of tools/diagnostic_cases, as an absolute path.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word case "tools/diagnostic_cases/" 2swap str_cat root-path end
 
-#codes [*, addr | len] -> [* | sl]
 # The codes of the JSON diagnostics in the text (its lines starting with
 # a brace), in order.
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word codes
     lines
     let sl in
@@ -48,8 +48,8 @@ word codes
     end
 end
 
-#count-of [*, sl, addr | len] -> [* | n]
 # How many times the string is in the list.
+[*, sl:ptr, addr:ptr | len:int] -> [* | n:int]
 word count-of
     let sl a n in
         0
@@ -59,8 +59,8 @@ word count-of
     end
 end
 
-#records [*, addr | len] -> [* | rows]
 # The JSON diagnostics in the text, parsed (a dyn_arr of nodes).
+[*, addr:ptr | len:int] -> [* | rows:ptr]
 word records
     lines
     let sl in
@@ -72,8 +72,8 @@ word records
     end
 end
 
-#messages [* | rows] -> [* | sl]
 # The records' messages.
+[* | rows:ptr] -> [* | sl:ptr]
 word messages
     let rs in
         strlist_new
@@ -103,17 +103,17 @@ test "each lint reports"
     end
 end
 
-#noreturn-prog [*] -> [*, addr | len]
 # A program with a word of its own marked noreturn, which one branch of
 # pick-one ends with.
+[*] -> [*, addr:ptr | len:int]
 word noreturn-prog
     "import stdlib.sl
 
-#fatal [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word fatal eputs 2 exit end
 noreturn
 
-#pick-one [* | x] -> [* | y]
+[* | any] -> [* | y:any]
 word pick-one
     dup 0 < if drop \"negative\" fatal 7 end
     1 +
@@ -208,11 +208,11 @@ test "did you mean, and a fix"
     "[{\"line\":3,\"column\":13,\"length\":4,\"replacement\":\"putc\"}]" assert-str=
 end
 
-#explain-codes [*] -> [* | sl]
 # Every code --explain knows: the codes of selfhost/l2s.sl's table (its
 # dg-explain literal, between its DIAGNOSTIC EXPLAIN markers: a line
 # "~~~ CODE" before each code's text, so "~~~ " after the literal's quote
 # or a \n escape, the code up to the next \n).
+[*] -> [* | sl:ptr]
 word explain-codes
     "selfhost/l2s.sl" root-path file_read not if 2drop strlist_new ret end
     let src srcn in
@@ -312,9 +312,9 @@ test "columns and lengths count characters"
     end
 end
 
-#check-scratch [*, name, name_len, text, text_len, args | args_len] -> [*]
 # Writes the text to NAME in the scratch directory and runs the compiler
 # there on it with the arguments (then --no-artifact --no-cache).
+[*, name:ptr, name_len:int, text:ptr, text_len:int, args:ptr | args_len:int] -> [*]
 word check-scratch
     let a an in
         write-scratch
@@ -583,8 +583,8 @@ end
 
 # ---- Lints as plugins ---------------------------------------------------------
 
-#own-lint [*] -> [*]
 # A lint of the program's directory: plugins/lint/lone-cr.sl.
+[*] -> [*]
 word own-lint
     "plugins/lint" scratch-path mkdir_p drop
     "plugins/lint/lone-cr.sl" "import core.sl
@@ -603,7 +603,7 @@ word plugin-init \"lone-cr\" \"run\" ct-lint-define end compile-only
 " write-scratch 2drop
 end
 
-#cr-prog [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word cr-prog "import stdlib.sl\nword unused_one 1 puti cr end\nword main\n    2 puti cr 3 cr drop 0\nend\n" end
 
 test "a lint of one's own"
@@ -731,7 +731,7 @@ end
 # chain's end, was meant to be it.  A chain that is a value is none of those.
 test "-W elif-condition"
     "c.sl" "import stdlib.sl
-#f [*, a:ptr | n:int] -> [*]
+[*, a:ptr | n:int] -> [*]
 word f
     let a n in
         n 7 == if 1
@@ -755,7 +755,7 @@ word main 0 end
     err "c.sl:9:47" assert-contains
     # (an elif whose if stands at its end)
     "c.sl" "import stdlib.sl
-#f [* | n:int] -> [*]
+[* | n:int] -> [*]
 word f
     let n in
         n 7 == if 1 puti
@@ -793,7 +793,7 @@ word main \"a/b\" one 1 \"a\" two drop 7 bump three \"a/b\" far drop 0 end
         rs da_len 2 assert=
         # (the program's file is before those it imports)
         rs 1 da_get let r in
-            r "message" json_get json_str "19 tokens that are here 3 times: a word `[*, n | a] -> [* | y]` saves 21" assert-str=
+            r "message" json_get json_str "19 tokens that are here 3 times: a word `[*, n:any | a:any] -> [* | any]` saves 21" assert-str=
             r "path" json_get json_str "help.sl" ends_with? assert-true
             r "line" json_get json_int 1 assert= r "column" json_get json_int 21 assert=
             r "end_line" json_get json_int 1 assert= r "end_column" json_get json_int 81 assert=
@@ -840,7 +840,7 @@ word main 1 a1 drop 1 a2 drop 1 b1 1 b2 1 c1 1 c2 d1 d2 e1 e2 0 end
     code 0 assert=
     err "tokens that are here" count_of 1 assert=
     err "n.sl:8:11" assert-contains
-    err "a word `[* | x] -> [*]`" assert-contains
+    err "a word `[* | any] -> [*]`" assert-contains
 end
 
 # It is asked for by name: some of what is alike is better left so.
@@ -892,13 +892,15 @@ end
 # names is used.
 test "-W unused after an :asm body with a quote in a comment"
     "aq.sl" "import stdlib.sl
-:asm one [*] -> [* | n:rax] {
+[*] -> [* | n:int:rax]
+:asm one {
     mov eax, 1          ; the caller's
 } ;
 struct P field a 8 end
 word p-at P.a@ end
 word idle 1 end
-:asm two [*] -> [* | n:rax] {
+[*] -> [* | n:int:rax]
+:asm two {
     mov eax, 2          ; not the caller's
 } ;
 word main one two + puti &one p-at drop 0 end
@@ -917,9 +919,9 @@ end
 
 # ---- l2s's own sources -------------------------------------------------------
 
-#clean [*, args | args_len] -> [*]
 # --lint has nothing to say of selfhost/'s files, read by the compiler under
 # test with the arguments; a failure shows each finding and its place.
+[*, args:ptr | args_len:int] -> [*]
 word clean
     "--lint --check -W no-redefine -I " 2swap str_cat lint
     code 0 assert=

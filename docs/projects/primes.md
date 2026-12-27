@@ -37,8 +37,8 @@ time `d` and `d 2 +` are tried.
 ```l2 start
 import stdlib.sl
 
-#prime? [* | n:int] -> [* | flag:flag]
 # Trial division by 2, 3 and the numbers 6k-1 and 6k+1 up to the root.
+[* | n:int] -> [* | bool]
 word prime? drop 0 end
 
 word main 0 end
@@ -75,8 +75,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#prime? [* | n:int] -> [* | flag:flag]
 # Trial division by 2, 3 and the numbers 6k-1 and 6k+1 up to the root.
+[* | n:int] -> [* | bool]
 word prime?
     5
     let n d in
@@ -112,9 +112,9 @@ stroke: a smaller prime has crossed them out already.
 `sieve_count` shall leave how many primes there are below `n`.
 
 ```l2 start
-#sieve_count [* | n:int] -> [* | count:int]
 # The number of primes below n, by the sieve of Eratosthenes (a byte per
 # number, 1 once it is known to be composite).
+[* | n:int] -> [* | count:int]
 word sieve_count drop 0 end
 ```
 
@@ -145,9 +145,9 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#sieve_count [* | n:int] -> [* | count:int]
 # The number of primes below n, by the sieve of Eratosthenes (a byte per
 # number, 1 once it is known to be composite).
+[* | n:int] -> [* | count:int]
 word sieve_count
     dup 2 max alloc 0 2 0
     let n flags count i j in
@@ -196,16 +196,16 @@ there: `gen_push_arg` gives it one argument after the other.
 ```l2 start
 import gen.sl
 
-#naturals [* | n:int] -> [*]
 # Yields n, n+1, n+2, ... for ever.
+[* | n:int] -> [*]
 word naturals drop end
 
-#sieve_filter [*, src:ptr | p:int] -> [*]
 # Yields the numbers from the generator src that p does not divide.
+[*, src:ptr | p:int] -> [*]
 word sieve_filter 2drop end
 
-#filter_new [*, src:ptr | p:int] -> [* | gen:ptr]
 # A generator that runs sieve_filter.
+[*, src:ptr | p:int] -> [* | gen:ptr]
 word filter_new
     &sieve_filter gen_new
     let src p gen in
@@ -218,7 +218,7 @@ end
 ```l2 tests
 import test.sl
 
-#next= [*, gen:ptr | want:int] -> [*]
+[*, gen:ptr | want:int] -> [*]
 word next= let g want in g gen_next 1 assert= want assert= end end
 
 test "the numbers"
@@ -265,14 +265,14 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#naturals [* | n:int] -> [*]
 # Yields n, n+1, n+2, ... for ever.
+[* | n:int] -> [*]
 word naturals
     begin dup gen_yield 1 + again
 end
 
-#sieve_filter [*, src:ptr | p:int] -> [*]
 # Yields the numbers from the generator src that p does not divide.
+[*, src:ptr | p:int] -> [*]
 word sieve_filter
     let src p in
         begin
@@ -309,8 +309,8 @@ import fmt.sl
 
 const FIRST_PRIMES 25
 
-#pipeline [* | n:int] -> [*]
 # Prints the first n primes.
+[* | n:int] -> [*]
 word pipeline
     &naturals 2 gen_new_arg 8 da_new
     let n head gens in
@@ -344,8 +344,8 @@ the first primes, from a chain of generators:
 <summary>Solution</summary>
 
 ```l2 solution
-#pipeline [* | n:int] -> [*]
 # Prints the first n primes.
+[* | n:int] -> [*]
 word pipeline
     &naturals 2 gen_new_arg 8 da_new
     let n head gens in
@@ -411,16 +411,16 @@ struct Job
     field thread ptr
 end
 
-#count_slice [* | job:Job] -> [* | count:int]
 # A thread's word: counts the primes of the job's slice.
+[* | job:Job] -> [* | count:int]
 word count_slice drop 0 end
 
-#job_start [*, lo:int | hi:int] -> [* | job:Job]
 # A thread that counts the primes from lo up to hi.
+[*, lo:int | hi:int] -> [* | job:Job]
 word job_start 2drop Job.size halloc end
 
-#job_end [* | job:Job] -> [* | count:int]
 # Waits for the thread, frees all, and leaves what it counted.
+[* | job:Job] -> [* | count:int]
 word job_end hfree 0 end
 ```
 
@@ -463,8 +463,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#count_slice [* | job:Job] -> [* | count:int]
 # A thread's word: counts the primes of the job's slice.
+[* | job:Job] -> [* | count:int]
 word count_slice
     0
     let job:Job count in
@@ -474,8 +474,8 @@ word count_slice
     end
 end
 
-#job_start [*, lo:int | hi:int] -> [* | job:Job]
 # A thread that counts the primes from lo up to hi.
+[*, lo:int | hi:int] -> [* | job:Job]
 word job_start
     Job.size halloc
     let lo hi job:Job in
@@ -487,8 +487,8 @@ word job_start
     end
 end
 
-#job_end [* | job:Job] -> [* | count:int]
 # Waits for the thread, frees all, and leaves what it counted.
+[* | job:Job] -> [* | count:int]
 word job_end
     let job:Job in
         job.thread@ thread_join
@@ -523,9 +523,9 @@ turn. `main` prints the chain as before, an empty line, and then what stands bel
 const LIMIT 1000000
 const WORKERS 4
 
-#count_primes [* | n:int] -> [*]
 # Counts the primes below n with WORKERS threads, and prints what each of them
 # found.
+[* | n:int] -> [*]
 word count_primes drop end
 ```
 
@@ -557,9 +557,9 @@ the sieve of Eratosthenes: 78498
 <summary>Solution</summary>
 
 ```l2 solution
-#count_primes [* | n:int] -> [*]
 # Counts the primes below n with WORKERS threads, and prints what each of them
 # found.
+[* | n:int] -> [*]
 word count_primes
     WORKERS da_new
     let n jobs in

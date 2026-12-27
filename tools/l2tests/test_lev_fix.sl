@@ -8,8 +8,8 @@ const TWO "import stdlib.sl\nword main\n    3 putti cr\n    3 halloc free\n    0
 const FIXED "import stdlib.sl\nimport hma.sl\nword main\n    3 puti cr\n    3 halloc free\n    0\nend\n"
 const SEVERAL "import stdlib.sl\nword main\n    1 wait_fd\n    0\nend\n"
 
-#lev-on [*, text, text_len, keys | keys_len] -> [*]
 # The editor run on f.sl (the text in it) with the keys; `out` is the screen.
+[*, text:ptr, text_len:int, keys:ptr | keys_len:int] -> [*]
 word lev-on
     let ta tn ka kn in
         "f.sl" ta tn write-scratch 2drop
@@ -20,7 +20,7 @@ word lev-on
     end
 end
 
-#file= [*, text | text_len] -> [*]
+[*, text:ptr | text_len:int] -> [*]
 word file= "f.sl" read-scratch 2swap assert-str= end
 
 test "g.: the line's fix, the text checked first; the message says that there is one"

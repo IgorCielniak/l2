@@ -14,7 +14,7 @@
 # compiler's fixes; the selection made a word of its own, l2extract.sl), and
 # publishes diagnostics when the client is quiet.  A workspace/symbol
 # query that starts with `effect:` and holds a stack effect
-# (`effect:[* | ptr, int] -> [* | int]`) finds the documented words whose
+# (`effect:[*, ptr | int:a] -> [* | int:a]`) finds the documented words whose
 # effect has that shape: the same number of inputs and outputs, names
 # ignored, `*` the rest, spaces free (as `l2 docs --effect`).  Completion
 # and hover know the names of `for` and `range` loops inside their
@@ -66,14 +66,14 @@ global ls_makers        # and what made each (a string list)
 global ls_made_docs     # the documentation compile-time code gave each (a string list, "": none)
 global ls_written       # where each is written, as a template's word: file, place (file -1: nowhere else)
 
-#__ls_keyword_list [*] -> [*, addr | len]
 # The keywords, a space between.
+[*] -> [*, addr:ptr | len:int]
 word __ls_keyword_list
-    "word end inline :asm macro const embed kind as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure wrapping takes-format runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when let defer arena-scope task-group task-group-ms and-if or-if in ret exit static-assert global sized_global"
+    "word end inline :asm macro const embed type as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure wrapping takes-format runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when let defer arena-scope task-group task-group-ms and-if or-if in ret exit static-assert global sized_global"
 end
 
-#__ls_keywords [*] -> [* | sl]
 # The keywords (a new string list).
+[*] -> [* | sl:ptr]
 word __ls_keywords __ls_keyword_list split_ws end
 
 # What a word is to the compiler, asked of every word of a file: bits, by
@@ -83,8 +83,8 @@ const LW_OPENER 2       # opens a block that an end closes (if aside)
 const LW_NAMES 4        # the word after it is the name it defines, no local
 global __ls_words
 
-#__ls_words_add [*, list, list_len | bit] -> [*]
 # Adds the bit to what each of the words is.
+[*, list:ptr, list_len:int | bit:int] -> [*]
 word __ls_words_add
     let bit in
         split_ws
@@ -102,7 +102,7 @@ word __ls_words_add
     end
 end
 
-#__ls_word_bits [*, addr | len] -> [* | bits]
+[*, addr:ptr | len:int] -> [* | bits:any]
 word __ls_word_bits
     __ls_words @ 0 == if
         256 smap_new __ls_words!
@@ -113,43 +113,40 @@ word __ls_word_bits
     __ls_words @ -rot smap_find drop
 end
 
-#__ls_keyword? [*, addr | len] -> [* | flag]
+[*, addr:ptr | len:int] -> [* | bool]
 word __ls_keyword? __ls_word_bits LW_KEYWORD band 0 != end
 
-#__ls_path [*, uri | uri_len] -> [*, addr | len]
 # The document's path (a new string).
+[*, uri:ptr | uri_len:int] -> [*, addr:ptr | len:int]
 word __ls_path lsp_uri_to_path end
 
-#__ls_side [*, sb, cells | first] -> [* | sb]
-# A side of an effect of so many cells, named from the letter first on:
-# "[*]", "[* | a]", "[*, a | b]".
+# A side of an effect of so many cells, nobody knows of what: "[*]", "[* | any]",
+# "[*, any | any]".
+[*, sb:ptr | cells:int] -> [* | sb:ptr]
 word __ls_side
-    let sb n c in
+    let sb n in
         sb "[*" strbuf_append drop
-        n for i in
-            sb i 1 + n == if " | " else ", " end strbuf_append c i + strbuf_append_char drop
-        end
+        n for i in sb i 1 + n == if " | " else ", " end strbuf_append "any" strbuf_append drop end
         sb "]" strbuf_append
     end
 end
 
-#__ls_made_effect [* | def] -> [*, addr | len]
 # The effect of a definition of the compiler's model: its comment's, else
 # one of the cells it takes and leaves ("": not known); a new string.
+[* | def:ptr] -> [*, addr:ptr | len:int]
 word __ls_made_effect
     let d in
         d "effect" json_get json_str dup if str_copy ret end 2drop
         d "in" json_get d "out" json_get
         let ni no in
             ni json_type JSON_INT == no json_type JSON_INT == and not if "" str_copy ret end
-            64 strbuf_new ni json_int 'a' __ls_side " -> " strbuf_append
-            no json_int no json_int 3 <= if 'x' else 'p' end __ls_side strbuf_detach
+            64 strbuf_new ni json_int __ls_side " -> " strbuf_append no json_int __ls_side strbuf_detach
         end
     end
 end
 
-#__ls_file_index [*, path | path_len] -> [* | f]
 # The analysis's file of the path, or -1.
+[*, path:ptr | path_len:int] -> [* | f:int]
 word __ls_file_index
     let pa pn in
         ll_paths @ strlist_len for j in
@@ -160,9 +157,9 @@ word __ls_file_index
     end
 end
 
-#_ls_line_start [*, file | line] -> [* | offset]
 # Where the line (from 0) of a file of the analysis starts, as
 # lsp_offset gives it: from the last token on it or before it.
+[*, file:int | line:int] -> [* | offset:any]
 word _ls_line_start
     let f line in
         f _ll_ftoks f _ll_ftext
@@ -184,9 +181,9 @@ word _ls_line_start
     end
 end
 
-#__ls_model_place [* | place] -> [*, file | at]
 # A {file line column} of the model in the analysis: the file (-1: not one of
 # its) and the offset.
+[* | place:ptr] -> [*, file:int | at:any]
 word __ls_model_place
     let by in
         by if by "file" json_get json_str __ls_file_index else -1 end
@@ -198,9 +195,9 @@ word __ls_model_place
     end
 end
 
-#__ls_written_at [* | def] -> [*, file | at]
 # Where the definition is written: a template's word for one a make made, else
 # its own place.
+[* | def:int] -> [*, file:any | at:any]
 word __ls_written_at
     let d in
         d ls_made_from @ >= if
@@ -211,10 +208,10 @@ word __ls_written_at
     end
 end
 
-#__ls_add_made [*, uri | uri_len] -> [*]
 # The definitions compile-time code made, by the last good compile of the
 # document, added to its analysis (those it has not found itself): each at
 # the word that made it.
+[*, uri:ptr | uri_len:int] -> [*]
 word __ls_add_made
     ll_ndefs ls_made_from!
     ls_makers @ if
@@ -257,10 +254,10 @@ word __ls_add_made
     end
 end
 
-#__ls_set_model [*, uri, uri_len, text | text_len] -> [*]
 # What --emit-model wrote of the document's program (freed; empty: the
 # compile failed, the last model stays): its made definitions kept, and
 # the analysis made again when they are others.
+[*, uri:ptr, uri_len:int, text:ptr | text_len:int] -> [*]
 word __ls_set_model
     let ua un ta tn in
         tn 0 == if ta tn str_free ret end
@@ -284,8 +281,8 @@ word __ls_set_model
     end
 end
 
-#__ls_analyse [*, uri | uri_len] -> [* | ok]
 # The analysis of the open document (made again when it changed).
+[*, uri:ptr | uri_len:int] -> [* | ok:bool]
 word __ls_analyse
     let ua un in
         ls_cur_uri @ if
@@ -311,9 +308,9 @@ word __ls_analyse
     end
 end
 
-#_ls_place [*, text, text_len, toks, i | offset] -> [*, line | character]
 # A byte offset of the text as LSP's position, as lsp_position gives it, from
 # the line of its token i, which starts at the offset or before it.
+[*, text:ptr, text_len:int, toks:ptr, i:int | offset:int] -> [*, line:any | character:any]
 word _ls_place
     let ta tn toks i off in
         toks i 0 ll_tok toks i 3 ll_tok -
@@ -323,8 +320,8 @@ word _ls_place
     end
 end
 
-#__ls_pos16 [*, file | offset] -> [*, line | character]
 # A byte offset of a file of the analysis as LSP's position.
+[*, file:int | offset:int] -> [*, line:any | character:any]
 word __ls_pos16
     let f off in
         f off ll_tok_index
@@ -335,17 +332,17 @@ word __ls_pos16
     end
 end
 
-#__ls_tok_range [*, file | i] -> [* | range]
 # Token i's range (LSP's units).
+[*, file:int | i:int] -> [* | range:ptr]
 word __ls_tok_range
     let f i in
         f f _ll_ftoks i 0 ll_tok __ls_pos16 f f _ll_ftoks i 1 ll_tok __ls_pos16 lsp_range
     end
 end
 
-#__ls_tok_at [*, uri, uri_len, line | character] -> [* | i]
 # The document's token at the position (the one the position is in or at
 # the end of), or -1.  The analysis is the document's.
+[*, uri:ptr, uri_len:int, line:int | character:int] -> [* | i:int]
 word __ls_tok_at
     let ua un l c in
         ll_doc_text @ ll_doc_n @ l c lsp_offset
@@ -361,9 +358,9 @@ word __ls_tok_at
     end
 end
 
-#__ls_lookup [* | i] -> [* | def]
 # The definition token i of the document names (&NAME too, a global's NAME@,
 # and p.x@ on a let name p with a struct's kind), or -1.
+[* | i:int] -> [* | def:any]
 word __ls_lookup
     dup 0 swap _ll_tok_text
     over u8@ 38 == over 1 > and if 1 - swap 1 + swap end
@@ -371,16 +368,16 @@ word __ls_lookup
     dup 0 < if drop 0 swap ll_field_def else nip end
 end
 
-#__ls_uri_of [* | file] -> [*, addr | len]
 # A file of the analysis as a URI (the document's own for file 0; a new
 # string).
+[* | file:int] -> [*, addr:ptr | len:int]
 word __ls_uri_of
     dup 0 == if drop ls_cur_uri @ ls_cur_uri_n @ str_copy ret end
     ll_paths @ swap strlist_get lsp_path_to_uri
 end
 
-#__ls_def_location [* | def] -> [* | location]
 # Where the definition is: its name token.
+[* | def:int] -> [* | location:ptr]
 word __ls_def_location
     __ls_written_at
     let f at in
@@ -393,9 +390,9 @@ word __ls_def_location
     end
 end
 
-#__ls_toplevel_before [* | i] -> [* | offset]
 # Where the last definition (or directive) that starts at or before the
 # document's token i starts (0: none does).
+[* | i:int] -> [* | offset:any]
 word __ls_toplevel_before
     let i in
         while i 0 >= do
@@ -406,9 +403,9 @@ word __ls_toplevel_before
     end
 end
 
-#_ls_stack_at [* | i] -> [*, addr, len | found]
 # The stack after the document's token i, when it is in a word's body: its
 # text (a new string).
+[* | i:int] -> [*, addr:ptr|0, len:int | found:int]
 word _ls_stack_at
     dup __ls_toplevel_before 0 _ll_ftoks 2 pick 0 ll_tok
     let i top at in
@@ -438,17 +435,17 @@ word _ls_stack_at
     end
 end
 
-#__ls_pop [* | sl] -> [*]
 # Drops the last string of the list, when there is one.
+[* | sl:ptr] -> [*]
 word __ls_pop
     dup strlist_len 0 > if dup dup strlist_len 1 - 2 * da_truncate drop end
     drop
 end
 
-#__ls_loop_name [*, k | off] -> [*, addr | len]
 # The name of the loop the `for` or `range` token k of the open
 # document starts (`N for NAME in`) when the loop's `in` ends by the
 # offset, else "".
+[*, k:int | off:int] -> [*, addr:ptr | len:int]
 word __ls_loop_name
     let k off in
         0 k _ll_next
@@ -473,9 +470,9 @@ word __ls_loop_name
     end
 end
 
-#__ls_scope_from [* | offset] -> [* | i]
 # The open document's token from which the blocks open at the offset are
 # counted: the last `word` before it (the blocks start anew there), or 0.
+[* | offset:int] -> [* | i:int]
 word __ls_scope_from
     let off in
         0 off 1 - ll_tok_index
@@ -484,9 +481,9 @@ word __ls_scope_from
     end
 end
 
-#__ls_loop_names [* | offset] -> [* | names]
 # The names of the loops (`N for NAME in`, `A B range NAME in`) whose bodies the offset of the open document is in, as a new
 # string list (pointing into the document's text).
+[* | offset:int] -> [* | names:ptr]
 word __ls_loop_names
     let off in
         strlist_new off __ls_scope_from 0 0
@@ -529,9 +526,9 @@ word __ls_loop_names
     end
 end
 
-#__ls_loop_decl? [* | i] -> [* | flag]
 # Whether token i of the open document is the name a loop declares (`for
 # NAME in`).
+[* | i:int] -> [* | bool]
 word __ls_loop_decl?
     let i in
         i 1 < if 0 ret end
@@ -545,9 +542,9 @@ word __ls_loop_decl?
     end
 end
 
-#__ls_loop_local? [* | i] -> [* | flag]
 # Whether token i of the open document is a loop name inside the loop's
 # body, or where it is declared.
+[* | i:int] -> [* | bool]
 word __ls_loop_local?
     let i in
         0 i _ll_tok_kind LK_WORD != if 0 ret end
@@ -560,11 +557,11 @@ word __ls_loop_local?
     end
 end
 
-#__ls_frame_add [*, names, addr | len] -> [* | names]
 # A let's name (NAME or NAME:KIND) added
 # to the names as four entries: the name, a suffix (a str's parts: .ptr,
 # .len), what it is and its kind (each in the document's text or a
 # literal: nothing to free); a str's two parts too.
+[*, names:ptr, addr:ptr | len:int] -> [* | names:ptr]
 word __ls_frame_add
     let sl a n in
         a n 58 _ll_cut
@@ -582,14 +579,14 @@ word __ls_frame_add
     end
 end
 
-#__ls_frame_label [*, names | j] -> [*, addr | len]
 # Local j's name (its suffix added), a new string.
+[*, names:ptr | j:int] -> [*, addr:ptr | len:int]
 word __ls_frame_label
     let sl j in sl j 4 * strlist_get sl j 4 * 1 + strlist_get str_cat end
 end
 
-#__ls_frame_text [*, names | j] -> [*, addr | len]
 # What local j is, with its kind, a new string.
+[*, names:ptr | j:int] -> [*, addr:ptr | len:int]
 word __ls_frame_text
     let sl j in
         sl j 4 * 2 + strlist_get sl j 4 * 3 + strlist_get
@@ -599,10 +596,10 @@ word __ls_frame_text
     end
 end
 
-#__ls_frame_names [* | offset] -> [* | names]
 # The names of the let blocks open at the offset of the open
 # document (their `in` before it), four entries each (see
 # __ls_frame_add), as a new string list.
+[* | offset:int] -> [* | names:ptr]
 word __ls_frame_names
     let off in
         16 da_new off __ls_scope_from 0 0
@@ -664,9 +661,9 @@ word __ls_frame_names
     end
 end
 
-#__ls_quotation? [* | i] -> [* | flag]
 # Token i of the document is the q of a `q(`: the quotation, also where a
 # local is called q.
+[* | i:int] -> [* | bool]
 word __ls_quotation?
     let i in
         0 i "q" _ll_tok_is? 0 i 1 + "(" _ll_tok_is? and and-if
@@ -675,10 +672,10 @@ word __ls_quotation?
     end
 end
 
-#__ls_frame_detail [* | i] -> [*, addr | len, found]
 # What the let local token i of the open document names is
 # (NAME, NAME! or NAME+! setting a let local, or &NAME its address), a new string;
 # found 0 when it names none.
+[* | i:int] -> [*, addr:ptr|0, len:int | found:int]
 word __ls_frame_detail
     let i in
         0 i _ll_tok_kind LK_WORD != i __ls_quotation? or if 0 0 0 ret end
@@ -709,8 +706,8 @@ word __ls_frame_detail
     end
 end
 
-#__ls_md_hover [*, sb | i] -> [* | result]
 # A hover with the buffer's Markdown (freed) over token i.
+[*, sb:ptr | i:int] -> [* | result:ptr]
 word __ls_md_hover
     let sb i in
         json_new_object
@@ -722,7 +719,7 @@ word __ls_md_hover
     end
 end
 
-#ls_hover [* | params] -> [* | result]
+[* | params:ptr] -> [* | result:ptr|0]
 word ls_hover
     let p in
         p lsp_param_uri 2dup __ls_analyse not if 2drop 0 ret end
@@ -797,7 +794,7 @@ word ls_hover
     end
 end
 
-#ls_definition [* | params] -> [* | result]
+[* | params:ptr] -> [* | result:ptr|0]
 word ls_definition
     let p in
         p lsp_param_uri 2dup __ls_analyse not if 2drop 0 ret end
@@ -809,11 +806,11 @@ word ls_definition
     end
 end
 
-#__ls_cmp_names [*, a | b] -> [* | order]
+[*, a:int | b:int] -> [* | order:int]
 word __ls_cmp_names swap ll_def_name rot ll_def_name strcmp end
 
-#__ls_snippet [*, array, label, label_len, text | text_len] -> [* | array]
 # A completion snippet.
+[*, array:ptr, label:ptr, label_len:int, text:ptr | text_len:int] -> [* | array:ptr]
 word __ls_snippet
     let arr la ln ta tn in
         json_new_object "label" la ln json_new_str json_set "kind" 15 json_new_int json_set
@@ -823,8 +820,8 @@ word __ls_snippet
     end
 end
 
-#__ls_item_kind [* | kind] -> [* | n]
 # A definition's kind as a CompletionItemKind.
+[* | kind:any] -> [* | n:int]
 word __ls_item_kind
     dup LD_MACRO == if drop 15 ret end
     dup LD_CONST == if drop 21 ret end
@@ -835,8 +832,8 @@ word __ls_item_kind
     3
 end
 
-#__ls_symbol_kind [* | kind] -> [* | n]
 # A definition's kind as a SymbolKind.
+[* | kind:any] -> [* | n:int]
 word __ls_symbol_kind
     dup LD_CONST == if drop 14 ret end
     dup LD_GLOBAL == if drop 13 ret end
@@ -846,9 +843,9 @@ word __ls_symbol_kind
     12
 end
 
-#__ls_field_items [*, name, name_len, kind, kind_len | items] -> [*]
 # The words of a let name with a struct's kind (p.x@, p.x!, ...), completion
 # items (items: the array's cell).
+[*, name:ptr, name_len:int, kind:ptr, kind_len:int | items:ptr] -> [*]
 word __ls_field_items
     let a n ka kn arr in
         kn 0 == if ret end
@@ -876,12 +873,12 @@ word __ls_field_items
     end
 end
 
-#__ls_global_items [*, array, name | name_len] -> [* | array]
 # A global's words NAME@, NAME! and NAME+! as completion items (one the
 # program defines itself is listed as its own).
+[*, array:a, name:ptr | name_len:int] -> [* | array:a]
 word __ls_global_items
     let arr na nn in
-        "[* | n] -> [*]" "+!" "[* | v] -> [*]" "!" "[*] -> [* | v]" "@"
+        "[* | int] -> [*]" "+!" "[* | a:any] -> [*]" "!" "[*] -> [* | a:any]" "@"
         3 for
             let ea en sa sn in
                 na nn sa sn str_cat let la ln in
@@ -897,9 +894,9 @@ word __ls_global_items
     end
 end
 
-#ls_completion [* | params] -> [* | result]
 # The keywords, snippets for the blocks, and the words in scope (not
 # those starting __), each with its effect.
+[* | params:ptr] -> [* | result:ptr]
 word ls_completion
     let p in
         json_new_array
@@ -927,7 +924,7 @@ word ls_completion
             "and-if" "and-if $0 end" __ls_snippet
             "or-if" "or-if $0 end" __ls_snippet
             "static-assert" "static-assert $1 \"${2:message}\" end$0" __ls_snippet
-            "kind" "kind ${1:Name} ${2:int}$0" __ls_snippet
+            "type" "type ${1:Name} ${2:int}$0" __ls_snippet
             "embed" "embed ${1:NAME} \"${2:path}\"$0" __ls_snippet
             "match" "match\n    $0\nend" __ls_snippet
             "enum" "enum ${1:Name} $0 end" __ls_snippet
@@ -996,9 +993,9 @@ word ls_completion
     end
 end
 
-#__ls_walk [*, list, dir | dir_len] -> [* | list]
 # The .sl files under the directory (not in directories starting with .,
 # build and node_modules), up to 2000.
+[*, list:ptr, dir:ptr | dir_len:int] -> [* | list:ptr]
 word __ls_walk
     let sl da dn in
         da dn listdir
@@ -1033,9 +1030,9 @@ end
 
 global __ls_nopen       # how many of __ls_texts's are open documents
 
-#__ls_texts_free [*, uris | texts] -> [*]
 # Frees what __ls_texts gave: the lists, and the strings of the files that
 # are not open.
+[*, uris:ptr | texts:ptr] -> [*]
 word __ls_texts_free
     let uris texts in
         uris strlist_len __ls_nopen @ - 0 max for j in
@@ -1047,9 +1044,9 @@ word __ls_texts_free
     end
 end
 
-#__ls_texts [*] -> [*, uris | texts]
 # The open documents and the workspace's .sl files that are not open:
 # their URIs and texts (string lists: __ls_texts_free).
+[*] -> [*, uris:ptr | texts:ptr]
 word __ls_texts
     lsp_docs dup strlist_len __ls_nopen! strlist_new
     let uris texts_ in
@@ -1090,9 +1087,9 @@ word __ls_texts
     end
 end
 
-#_ls_name_skip [*, token, token_len, name | name_len] -> [* | skip]
 # Where the name starts in the token: 0 for NAME, 1 for &NAME, else -1.  A
 # global's NAME@, NAME! and NAME+! name it too.
+[*, token:ptr, token_len:int, name:ptr | name_len:int] -> [* | skip:int]
 word _ls_name_skip
     let xa xn na nn in
         xn nn < if -1 ret end
@@ -1109,10 +1106,10 @@ word _ls_name_skip
     end
 end
 
-#_ls_new_name [*, new, new_len, old, old_len | name_len] -> [*, new | new_len]
 # The name a rename gives, where the word renamed (old) is a global's NAME@,
 # NAME! or NAME+! (name_len NAME's length, 0: it is not) and the new one is
 # given like it: without the end the two have.
+[*, new:ptr, new_len:int, old:ptr, old_len:int | name_len:int] -> [*, new:ptr | new_len:int]
 word _ls_new_name
     let ra rn oa on nn in
         nn if
@@ -1122,9 +1119,9 @@ word _ls_new_name
     end
 end
 
-#__ls_occurrences [*, name | name_len] -> [* | locations]
 # Each token NAME (and &NAME) in the open documents and the workspace's
 # files: a JSON array of locations (the name's range in each).
+[*, name:ptr | name_len:int] -> [* | locations:ptr]
 word __ls_occurrences
     let na nn in
         json_new_array __ls_texts
@@ -1165,9 +1162,9 @@ word __ls_occurrences
     end
 end
 
-#__ls_local_places [* | params] -> [* | locations]
 # The places of the local at the request's position, as __ls_occurrences gives
 # them; 0 when no local is there.
+[* | params:ptr] -> [* | locations:ptr|0]
 word __ls_local_places
     let p in
         p lsp_param_uri 2dup __ls_analyse not if 2drop 0 ret end
@@ -1188,8 +1185,8 @@ word __ls_local_places
     end
 end
 
-#__ls_name_at [* | params] -> [*, addr, len | ok]
 # The name of the word at the request's position (without a &).
+[* | params:ptr] -> [*, addr:ptr|0, len:int | ok:bool]
 word __ls_name_at
     let p in
         p lsp_param_uri 2dup __ls_analyse not if 2drop 0 0 0 ret end
@@ -1201,7 +1198,7 @@ word __ls_name_at
     end
 end
 
-#ls_references [* | params] -> [* | result]
+[* | params:ptr] -> [* | result:ptr]
 word ls_references
     dup __ls_local_places dup if nip ret end drop
     __ls_name_at not if 2drop json_new_array ret end
@@ -1209,8 +1206,8 @@ word ls_references
     __ls_occurrences
 end
 
-#__ls_range_copy [* | range] -> [* | range]
 # A copy of a range node.
+[* | range:ptr] -> [* | range:ptr]
 word __ls_range_copy
     let r in
         r "start" json_get "line" json_get json_int r "start" json_get "character" json_get json_int
@@ -1219,9 +1216,9 @@ word __ls_range_copy
     end
 end
 
-#ls_rename [* | params] -> [* | result]
 # The edits renaming the word everywhere it occurs; an error for a word
 # defined outside the workspace.
+[* | params:ptr] -> [* | result:ptr|0]
 word ls_rename
     let p in
         p __ls_name_at not if 2drop 0 ret end
@@ -1280,8 +1277,8 @@ word ls_rename
     end
 end
 
-#ls_document_symbols [* | params] -> [* | result]
 # The document's definitions (not the words its structs make).
+[* | params:ptr] -> [* | result:ptr]
 word ls_document_symbols
     let p in
         json_new_array
@@ -1311,10 +1308,10 @@ word ls_document_symbols
     end
 end
 
-#__ls_shape [*, addr | len] -> [*, nin, nout | ok]
 # The numbers of inputs and outputs of the first `[...] -> [...]` in the
 # text (names ignored, `*` the rest), ok 0 when there is none or a side
 # is not known (`...`).
+[*, addr:ptr | len:int] -> [*, nin:int, nout:int | ok:bool]
 word __ls_shape
     _ll_effect_in not if 2drop 0 0 0 ret end
     let a n in
@@ -1329,9 +1326,9 @@ word __ls_shape
     end
 end
 
-#__ls_headers [*, addr | len] -> [*, names | shapes]
 # The documented words of a file's text: each `#NAME [..] -> [..]` line's
 # name (a string list) and its inputs and outputs (a dyn_arr, a pair each).
+[*, addr:ptr | len:int] -> [*, names:ptr | shapes:ptr]
 word __ls_headers
     strlist_new 16 da_new 0
     let a n names_ shapes at in
@@ -1363,8 +1360,8 @@ word __ls_headers
     end
 end
 
-#__ls_shape_is? [*, names, shapes, nin, nout, addr | len] -> [* | flag]
 # Whether the documented word has that many inputs and outputs.
+[*, names:ptr, shapes:ptr, nin:int, nout:int, addr:ptr | len:int] -> [* | bool]
 word __ls_shape_is?
     let names shapes ni no a n in
         names strlist_len for
@@ -1377,10 +1374,10 @@ word __ls_shape_is?
     end
 end
 
-#__ls_symbols_in [*, arr, ua, un, ta, tn, qa, qn | mode] -> [* | arr]
 # Adds the definitions of a file's text to the array: the names holding
 # the query, or in mode 1 (an `effect:SHAPE` query) the documented words
 # whose effect has the shape.
+[*, arr:ptr, ua:ptr, un:int, ta:ptr, tn:int, qa:ptr, qn:int | mode:bool] -> [* | arr:ptr]
 word __ls_symbols_in
     let arr ua un ta tn qa qn mode in
         0 0 0 0 0
@@ -1435,8 +1432,8 @@ word __ls_symbols_in
     end
 end
 
-#__ls_symbol_add [*, arr, ua, un, ta, tn, toks, i, name, name_len | kind] -> [* | arr]
 # Adds the symbol of token i (the name of a definition) to the array.
+[*, arr:ptr, ua:ptr, un:int, ta:ptr, tn:int, toks:ptr, i:int, name:ptr, name_len:int | kind:int] -> [* | arr:ptr]
 word __ls_symbol_add
     let arr ua un ta tn toks i na nn kind in
         toks i 0 ll_tok
@@ -1452,12 +1449,12 @@ word __ls_symbol_add
     end
 end
 
-#ls_workspace_symbols [* | params] -> [* | result]
 # The definitions in the workspace's files (and the open documents) whose
 # names hold the query (case aside), up to 1000; for a query `effect:`
-# and a stack effect (`effect:[* | ptr, int] -> [* | int]`) the documented
+# and a stack effect (`effect:[*, ptr | int:a] -> [* | int:a]`) the documented
 # words whose effect has that shape (the same number of inputs and
 # outputs; names ignored, `*` the rest, spaces free).
+[* | params:ptr] -> [* | result:ptr]
 word ls_workspace_symbols
     let p in
         p "query" json_get json_str to_lower
@@ -1479,8 +1476,8 @@ word ls_workspace_symbols
     end
 end
 
-#__ls_symbol_keyword [*, addr | len] -> [* | kind]
 # The SymbolKind of what a defining keyword defines, or -1.
+[*, addr:ptr | len:int] -> [* | kind:int]
 word __ls_symbol_keyword
     let a n in
         a n is? ["word" | ":asm" | "macro"] if 12 ret end
@@ -1493,9 +1490,9 @@ word __ls_symbol_keyword
     end
 end
 
-#ls_formatting [* | params] -> [* | result]
 # The document as l2 fmt writes it: one edit of the whole text (none when
 # it is formatted).
+[* | params:ptr] -> [* | result:ptr]
 word ls_formatting
     let p in
         p lsp_param_uri lsp_doc not if 2drop json_new_array ret end
@@ -1515,9 +1512,9 @@ word ls_formatting
     end
 end
 
-#ls_signature_help [* | params] -> [* | result]
 # The effect of the word at (or just before) the position: its sides'
 # items as the parameters.
+[* | params:ptr] -> [* | result:ptr|0]
 word ls_signature_help
     let p in
         p lsp_param_uri __ls_analyse not if 0 ret end
@@ -1566,8 +1563,8 @@ word ls_signature_help
     end
 end
 
-#__ls_severity [*, addr | len] -> [* | n]
 # A diagnostic's severity as LSP's.
+[*, addr:ptr | len:int] -> [* | n:int]
 word __ls_severity
     let a n in
         a n "warning" streq if 2 ret end
@@ -1577,8 +1574,8 @@ word __ls_severity
     end
 end
 
-#__ls_chars [*, text, text_len, offset | n] -> [* | offset]
 # The offset N characters on (UTF-8 sequences; the text's end at most).
+[*, text:ptr, text_len:int, offset:int | n:int] -> [* | offset:int]
 word __ls_chars
     let ta tn off k in
         k for
@@ -1591,17 +1588,17 @@ word __ls_chars
     end
 end
 
-#__ls_place [*, text, text_len, line | column] -> [* | offset]
 # The offset of a compiler's place (line and character column from 1).
+[*, text:ptr, text_len:int, line:int | column:int] -> [* | offset:int]
 word __ls_place
     let ta tn l c in
         ta tn ta tn l 1 - 0 max 0 lsp_offset c 1 - 0 max __ls_chars
     end
 end
 
-#__ls_where [*, text, text_len, line, column | length] -> [* | range]
 # The range of LENGTH characters from a compiler's place (line and
 # character column from 1) in the text.
+[*, text:ptr, text_len:int, line:int, column:int | length:int] -> [* | range:ptr]
 word __ls_where
     let ta tn l c k in
         ta tn l c __ls_place
@@ -1634,10 +1631,10 @@ global ls_changed       # when a document was last typed in (monotonic_ns; 0: op
 const __LS_QUIET_MS 150     # a document is checked once nothing was typed for that long
 const __LS_LIMIT_MS 120000  # a compiler running longer is ended
 
-#__ls_job_start [*, uri | uri_len] -> [* | pid]
 # The compiler started on the open document (its text in a copy beside its
 # file, so its imports resolve as the file's), told to write the program's
 # model (--emit-model) too; 0 or below when it cannot.
+[*, uri:ptr | uri_len:int] -> [* | pid:any]
 word __ls_job_start
     2dup lsp_doc not if 2drop 2drop 0 ret end
     2over __ls_path
@@ -1666,8 +1663,8 @@ word __ls_job_start
     end
 end
 
-#__ls_job_end [*] -> [*]
 # The compiler's run over: ended if it still runs, its files removed.
+[*] -> [*]
 word __ls_job_end
     ls_job_uri @ 0 == if ret end
     ls_job_pid @ 0 > if
@@ -1682,8 +1679,8 @@ word __ls_job_end
     0 ls_job_pid! 0 ls_job_uri! 0 ls_job_out! -1 ls_job_fd!
 end
 
-#__ls_job_read [*] -> [* | going]
 # What the compiler wrote, read once (waiting for it): 0 at its end.
+[*] -> [* | going:int]
 word __ls_job_read
     ls_job_out @ 65536 strbuf_reserve ls_job_out!
     ls_job_fd @ ls_job_out @ strbuf_data ls_job_out @ strbuf_len + 65536 syscall.read
@@ -1693,10 +1690,10 @@ word __ls_job_read
     1
 end
 
-#__ls_job_result [* | ran] -> [*, model, model_len, out | out_len]
 # The compiler's diagnostics (its output's lines) and its model of the
 # program (empty when it failed), of the document and not its copy; new
 # strings.
+[* | ran:int] -> [*, model:ptr, model_len:int, out:ptr | out_len:int]
 word __ls_job_result
     ls_job_uri @ ls_job_uri_n @ __ls_path
     let ran pa pn in
@@ -1717,9 +1714,9 @@ word __ls_job_result
     end
 end
 
-#__ls_job_done [* | ran] -> [*]
 # The compiler ended (or could not run, or ran too long): its diagnostics
 # sent.
+[* | ran:int] -> [*]
 word __ls_job_done
     let ran in
         # (its exit status: 127 when its program could not be started)
@@ -1730,9 +1727,9 @@ word __ls_job_done
     __ls_job_end
 end
 
-#__ls_job_ready [* | ready] -> [*]
 # lsp_on_wait's handler as the compiler runs: its output read, and at its
 # end the next document checked.
+[* | ready:any] -> [*]
 word __ls_job_ready
     if
         __ls_job_read if ls_job_fd @ __LS_LIMIT_MS &__ls_job_ready lsp_on_wait ret end
@@ -1743,8 +1740,8 @@ word __ls_job_ready
     ls_idle
 end
 
-#__ls_word_named [*, message | message_len] -> [* | def]
 # The document's definition of the word the message names ('NAME'), or -1.
+[*, message:ptr | message_len:int] -> [* | def:any]
 word __ls_word_named
     let a n in
         a n "word '" index_of
@@ -1756,9 +1753,9 @@ word __ls_word_named
     end
 end
 
-#__ls_related_at [*, list, text, text_len, path, path_len, place | message, message_len] -> [* | list]
 # A place (RpPlace) as an item of a diagnostic's relatedInformation.  In
 # another file, whose text is not here, its columns are taken as they are.
+[*, list:ptr, text:ptr, text_len:int, path:ptr, path_len:int, place:RpPlace, message:ptr | message_len:int] -> [* | list:ptr]
 word __ls_related_at
     let list ta tn pa pn p:RpPlace ma mn in
         p.to_line@ 0 == if p.line@ p.to_line! p.col@ 1 + p.to_col! end
@@ -1776,8 +1773,8 @@ word __ls_related_at
     end
 end
 
-#__ls_related [*, diagnostic, r, text, text_len, path | path_len] -> [*]
 # The other places of the compiler's diagnostic r.
+[*, diagnostic:ptr, r:ptr, text:ptr, text_len:int, path:ptr | path_len:int] -> [*]
 word __ls_related
     json_new_array RpPlace.size halloc
     let dg r ta tn pa pn list p:RpPlace in
@@ -1797,10 +1794,10 @@ word __ls_related
     end
 end
 
-#__ls_repeated [*, diags, kept, text, text_len, path, path_len, r | f:RpFind] -> [*]
 # A finding of the lint `repeated`: told at its first place in the document
 # (not at all when it has none), the others related; kept for a code action at
 # each place here.
+[*, diags:ptr, kept:ptr, text:ptr, text_len:int, path:ptr, path_len:int, r:ptr | f:RpFind] -> [*]
 word __ls_repeated
     let diags kept ta tn pa pn r f:RpFind in
         f pa pn rp_first json_new_array
@@ -1834,9 +1831,9 @@ word __ls_repeated
     end
 end
 
-#__ls_publish [*, uri, uri_len, model, model_len, out | out_len] -> [*]
 # The compiler's output and model for the open document (both freed): its
 # diagnostics sent, their fixes kept for code actions.
+[*, uri:ptr, uri_len:int, model:ptr, model_len:int, out:ptr | out_len:int] -> [*]
 word __ls_publish
     let ua un ma mn oa on in
         ua un lsp_doc not if 2drop ma mn str_free oa on str_free ret end
@@ -1919,8 +1916,8 @@ word __ls_publish
     end
 end
 
-#__ls_fix_edits [*, text, text_len | fixes] -> [* | edits]
 # The compiler's fixes as text edits of the document.
+[*, text:ptr, text_len:int | fixes:ptr] -> [* | edits:ptr]
 word __ls_fix_edits
     json_new_array
     let ta tn fx arr in
@@ -1948,8 +1945,8 @@ word __ls_fix_edits
     end
 end
 
-#__ls_before? [*, line1, character1, line2 | character2] -> [* | flag]
 # Whether the first position is before (or at) the second.
+[*, line1:int, character1:int, line2:int | character2:int] -> [* | bool]
 word __ls_before?
     let l1 c1 l2 c2 in
         l1 l2 < if 1 ret end
@@ -1957,14 +1954,14 @@ word __ls_before?
     end
 end
 
-#__ls_lc [*, range | which, which_len] -> [*, line | character]
+[*, range:ptr, which:ptr | which_len:int] -> [*, line:int | character:int]
 word __ls_lc
     json_get dup "line" json_get json_int swap "character" json_get json_int
 end
 
-#__ls_only? [*, params, kind | kind_len] -> [* | flag]
 # Whether code actions of the kind are asked for: context.only names the
 # kinds, `refactor` for `refactor.extract` too; without it all are.
+[*, params:ptr, kind:ptr | kind_len:int] -> [* | bool]
 word __ls_only?
     let p ka kn in
         p "context" json_get "only" json_get
@@ -1983,9 +1980,9 @@ word __ls_only?
     end
 end
 
-#ls_code_action [* | params] -> [* | result]
 # The compiler's fixes of the diagnostics in the range, a quick fix each,
 # the repeated code there made a word, and the selection made one.
+[* | params:ptr] -> [* | result:ptr]
 word ls_code_action
     let p in
         p "quickfix" __ls_only? if p __ls_fix_actions p __ls_repeated_actions else json_new_array end
@@ -1993,9 +1990,9 @@ word ls_code_action
     end
 end
 
-#__ls_extract_name [*] -> [*, name | name_len]
 # A name for a new word that nothing has yet: extracted, extracted2, ...
 # (a new string).
+[*] -> [*, name:ptr | name_len:int]
 word __ls_extract_name
     "extracted" str_copy
     2
@@ -2010,11 +2007,11 @@ word __ls_extract_name
     end
 end
 
-#__ls_extract_actions [*, actions | params] -> [* | actions]
 # The selection as a word of its own (l2extract.sl), before the one it is
 # in; when the same code is elsewhere in the document, another action that
 # replaces it there too.  When it cannot be done, an action that says why,
 # for a client that asks for refactorings only and shows such ones.
+[*, actions:ptr | params:ptr] -> [* | actions:ptr]
 word __ls_extract_actions
     let arr p in
         p lsp_param_uri __ls_analyse not if arr ret end
@@ -2049,8 +2046,8 @@ word __ls_extract_actions
     end
 end
 
-#__ls_extract_action [*, actions, params, plan, all, kind | kind_len] -> [* | actions]
 # The action, of the kind, with a plan's edits (all: in the other places too).
+[*, actions:ptr, params:ptr, plan:LxPlan, all:bool, kind:ptr | kind_len:int] -> [* | actions:ptr]
 word __ls_extract_action
     let arr p x:LxPlan all ka kn in
         json_new_array x all lx_edits
@@ -2080,10 +2077,10 @@ word __ls_extract_action
     end
 end
 
-#__ls_repeated_actions [*, actions | params] -> [* | actions]
 # The repeated code (the lint's findings, when it was asked for) that has a
 # place in the range made a word in all its places in the document, or a call
 # of the word whose body it is.
+[*, actions:ptr | params:ptr] -> [* | actions:ptr]
 word __ls_repeated_actions
     "" let arr p sa sn in
         p lsp_param_uri __ls_analyse not if arr ret end
@@ -2109,8 +2106,8 @@ word __ls_repeated_actions
     end
 end
 
-#__ls_repeated_action [*, actions, params, record | record_len] -> [* | actions]
 # The action for one, the compiler's record of it.
+[*, actions:ptr, params:ptr, record:ptr | record_len:int] -> [* | actions:ptr]
 word __ls_repeated_action
     json_parse __ls_extract_name
     let arr p r na nn in
@@ -2128,8 +2125,8 @@ word __ls_repeated_action
     end
 end
 
-#__ls_fix_actions [* | params] -> [* | result]
 # The quick fixes for each diagnostic in the range that has the compiler's.
+[* | params:ptr] -> [* | result:ptr]
 word __ls_fix_actions
     let p in
         json_new_array
@@ -2158,10 +2155,10 @@ word __ls_fix_actions
     end
 end
 
-#ls_fix_list [*, actions, text, text_len, uri, uri_len | record] -> [* | actions]
 # The quick fixes of one of the compiler's messages (a line of l2s
 # --diagnostics-format json) added to the array of code actions: what the
 # server answers, for an editor that runs the compiler itself.
+[*, actions:ptr, text:ptr, text_len:int, uri:ptr, uri_len:int | record:ptr] -> [* | actions:ptr]
 word ls_fix_list
     let arr ta tn ua un r in
         json_new_object "message" r "message" json_get json_str json_new_str json_set
@@ -2170,13 +2167,13 @@ word ls_fix_list
     end
 end
 
-#__ls_import_edit? [* | edit] -> [* | flag]
+[* | edit:ptr] -> [* | bool]
 word __ls_import_edit? "newText" json_get json_str "import " starts_with? end
 
-#__ls_fixes_of [*, actions, uri, uri_len | diagnostic] -> [* | actions]
 # The quick fixes of one diagnostic.  Its edits are one, but several imports
 # are a choice: each one of its own, the other edits together.  The one whose
 # edits are certain (the compiler says it) is the preferred one.
+[*, actions:ptr, uri:ptr, uri_len:int | diagnostic:ptr] -> [* | actions:ptr]
 word __ls_fixes_of
     let arr ua un d in
         d "fixes" json_get 4 da_new 0
@@ -2197,9 +2194,9 @@ word __ls_fixes_of
     end
 end
 
-#__ls_fix_title [* | edits] -> [*, title | title_len]
 # What the edits do: "write `puti`", "insert `i in`", "delete it", "add
 # import hma.sl", with commas between (a new string).
+[* | edits:ptr] -> [*, title:ptr | title_len:int]
 word __ls_fix_title
     64 strbuf_new let edits sb in
         edits da_len for i in
@@ -2223,8 +2220,8 @@ word __ls_fix_title
     end
 end
 
-#__ls_fix_action [*, actions, uri, uri_len | edits] -> [* | actions]
 # A quick fix of a document's edits (a dynamic array, freed) added.
+[*, actions:ptr, uri:ptr, uri_len:int | edits:ptr] -> [* | actions:ptr]
 word __ls_fix_action
     let arr ua un edits in
         json_new_array 1
@@ -2247,8 +2244,8 @@ word __ls_fix_action
     end
 end
 
-#__ls_edit_copy [* | edit] -> [* | edit]
 # A copy of a text edit.
+[* | edit:ptr] -> [* | edit:ptr]
 word __ls_edit_copy
     let x in
         json_new_object "range" x "range" json_get __ls_range_copy json_set
@@ -2256,9 +2253,9 @@ word __ls_edit_copy
     end
 end
 
-#ls_folding [* | params] -> [* | result]
 # The definitions over several lines, the multi-line asm and quoted
 # bodies, and the runs of comment lines.
+[* | params:ptr] -> [* | result:ptr]
 word ls_folding
     let p in
         json_new_array
@@ -2328,7 +2325,7 @@ word ls_folding
     end
 end
 
-#__ls_comment_fold [*, array, first | last] -> [* | array]
+[*, array:ptr, first:int | last:int] -> [* | array:ptr]
 word __ls_comment_fold
     let arr l1 l2 in
         arr json_new_object "startLine" l1 json_new_int json_set "endLine" l2 json_new_int json_set
@@ -2350,7 +2347,7 @@ const ST_COMPTIME 9     # a word marked immediate or compile-only
 const ST_ASM 10         # an :asm word
 const ST_LOCAL 11       # a let's name or a named loop's, in its block
 
-#__ls_legend [*] -> [* | legend]
+[*] -> [* | legend:ptr]
 word __ls_legend
     json_new_object "tokenTypes"
     "keyword function macro variable number string comment type property compileTime asm local" split_ws
@@ -2371,15 +2368,15 @@ end
 global __ls_sem_locals  # per token of the document: 1 for a local's name (ls_semantic_tokens's)
 global __ls_sem_ct      # per definition: 0 not known yet, 1 runtime, 2 compile-time
 
-#__ls_opener? [*, addr | len] -> [* | flag]
 # Whether the word opens a block that an end closes (if aside).
+[*, addr:ptr | len:int] -> [* | bool]
 word __ls_opener?
     __ls_word_bits LW_OPENER band 0 !=
 end
 
-#__ls_def_end [*, file | i] -> [* | e]
 # The end of the definition whose name is token i (-1 for none): the
 # blocks inside counted, elif taking back the if after it.
+[*, file:int | i:int] -> [* | e:int]
 word __ls_def_end
     let f i in
         0 i 1 +
@@ -2403,9 +2400,9 @@ word __ls_def_end
     end
 end
 
-#__ls_def_ct? [* | def] -> [* | flag]
 # Whether the definition is a word marked immediate or compile-only after
 # its end (found once a request).
+[* | def:int] -> [* | bool]
 word __ls_def_ct?
     let d in
         while __ls_sem_ct @ da_len d <= do __ls_sem_ct @ 0 da_push __ls_sem_ct! end
@@ -2431,8 +2428,8 @@ word __ls_def_ct?
     end
 end
 
-#__ls_word_at? [*, file | i] -> [* | flag]
 # Whether the file has a word token i.
+[*, file:int | i:int] -> [* | bool]
 word __ls_word_at?
     let f i in
         i 0 < i f _ll_ftoks ll_ntoks >= or if 0 ret end
@@ -2440,9 +2437,9 @@ word __ls_word_at?
     end
 end
 
-#__ls_local? [*, locals, addr | len] -> [* | flag]
 # Whether the word names one of the locals: as it is, as NAME.part, as
 # NAME!, NAME+! or as &NAME.
+[*, locals:ptr, addr:ptr | len:int] -> [* | bool]
 word __ls_local?
     let sl a n in
         n 1 > and-if a u8@ '&' == end if 1 a+! -1 n+! end
@@ -2453,9 +2450,9 @@ word __ls_local?
     end
 end
 
-#__ls_clause? [* | i] -> [* | flag]
 # Whether token i of the document is the case of a match clause that names
 # its fields (`[Shape.rect w h] =>`).
+[* | i:int] -> [* | bool]
 word __ls_clause?
     let i in
         i 0 == if 0 ret end
@@ -2469,9 +2466,9 @@ word __ls_clause?
     end
 end
 
-#__ls_mark_form [*, flags | i] -> [* | j]
 # The flags of the enum.sl form at token i (see __ls_mark_locals); the
 # token its end is at + 1.
+[*, flags:ptr | i:int] -> [* | j:int]
 word __ls_mark_form
     let flags i in
         0 i "variant" _ll_tok_is? 0 _ll_ftoks ll_ntoks 0 i _ll_next
@@ -2497,12 +2494,12 @@ word __ls_mark_form
     end
 end
 
-#__ls_mark_locals [*] -> [* | flags]
 # Per token of the document (8 bytes each), 1 where it names a local:
 # a let's names (to its in), a named for's or range's (NAME in), a variant's fields' or the value's a match clause names, and their uses in the
 # block, the operands an :asm word declares (-1: its declaration's * and
 # ->). Macro bodies are skipped. The tokens of enum.sl's forms have
 # their semantic type, 2 added.
+[*] -> [* | flags:ptr]
 word __ls_mark_locals
     0 _ll_ftoks ll_ntoks dup 8 * 8 + halloc strlist_new 16 da_new 0 0
     let nt flags locs blk i def in
@@ -2599,8 +2596,8 @@ word __ls_mark_locals
     end
 end
 
-#__ls_token_type [* | i] -> [* | type]
 # The semantic type of the document's token i, or -1.
+[* | i:int] -> [* | type:any]
 word __ls_token_type
     let i in
         __ls_sem_locals @ if
@@ -2639,9 +2636,9 @@ word __ls_token_type
     end
 end
 
-#ls_semantic_tokens [* | params] -> [* | result]
 # The document's tokens on one line each, by type, encoded as LSP's
 # relative five numbers.
+[* | params:ptr] -> [* | result:ptr]
 word ls_semantic_tokens
     let p in
         json_new_array
@@ -2678,9 +2675,9 @@ word ls_semantic_tokens
     end
 end
 
-#__ls_body_in? [*, def, line1 | line2] -> [* | flag]
 # Whether the body of the document's definition has tokens on the lines
 # from line1 to line2.
+[*, def:int, line1:int | line2:int] -> [* | bool]
 word __ls_body_in?
     let d l1 l2 in
         0 _ll_ftoks
@@ -2696,9 +2693,9 @@ word __ls_body_in?
     end
 end
 
-#ls_inlay_hints [* | params] -> [* | result]
 # In the words of the range: the stack after the last token of each line
 # of their bodies that changes it (as `l2 stack` follows it).
+[* | params:ptr] -> [* | result:ptr]
 word ls_inlay_hints
     let p in
         json_new_array
@@ -2746,8 +2743,8 @@ word ls_inlay_hints
     end
 end
 
-#ls_initialize [* | params] -> [* | result]
 # The workspace's directory, and what the client can show.
+[* | params:ptr] -> [* | result:int]
 word ls_initialize
     let p in
         p "capabilities" json_get "textDocument" json_get "codeAction" json_get "disabledSupport" json_get json_bool ls_disabled!
@@ -2760,23 +2757,23 @@ word ls_initialize
     end
 end
 
-#__ls_mark [*, uri | uri_len] -> [*]
 # The document's diagnostics are to be made again.
+[*, uri:ptr | uri_len:int] -> [*]
 word __ls_mark
     let ua un in
         ls_dirty @ ua un strlist_contains? not if ls_dirty @ ua un str_copy strlist_push ls_dirty! end
     end
 end
 
-#__ls_job_of? [*, uri | uri_len] -> [* | flag]
 # The compiler runs on that document.
+[*, uri:ptr | uri_len:int] -> [* | bool]
 word __ls_job_of?
     ls_job_uri @ if ls_job_uri @ ls_job_uri_n @ streq else 2drop 0 end
 end
 
-#ls_did_change [* | params] -> [*]
 # The document's diagnostics, put off until the client is quiet; the
 # compiler's run on its text before is ended.
+[* | params:ptr] -> [*]
 word ls_did_change
     lsp_param_uri
     2dup __ls_job_of? if __ls_job_end end
@@ -2784,17 +2781,17 @@ word ls_did_change
     monotonic_ns ls_changed!
 end
 
-#ls_did_open [* | params] -> [*]
 # A document opened or saved: its diagnostics made as soon as no message
 # waits (a compiler that runs has its text already).
+[* | params:ptr] -> [*]
 word ls_did_open
     lsp_param_uri
     2dup __ls_job_of? if 2drop else __ls_mark end
     0 ls_changed!
 end
 
-#ls_did_close [* | params] -> [*]
 # The closed document's diagnostics cleared.
+[* | params:ptr] -> [*]
 word ls_did_close
     lsp_param_uri
     let ua un in
@@ -2806,8 +2803,8 @@ word ls_did_close
     end
 end
 
-#__ls_next [*] -> [* | started]
 # The compiler started on the first document that changed (1 when it runs).
+[*] -> [* | started:int]
 word __ls_next
     while ls_dirty @ strlist_len 0 > do
         ls_dirty @ 0 strlist_get
@@ -2820,8 +2817,8 @@ word __ls_next
     0
 end
 
-#__ls_settle [*] -> [*]
 # Every document that changed checked, waiting for the compiler.
+[*] -> [*]
 word __ls_settle
     begin
         ls_job_uri @ 0 == if __ls_next not if ret end end
@@ -2834,9 +2831,9 @@ word __ls_settle
     again
 end
 
-#ls_idle [*] -> [*]
 # No message waits: the documents that changed checked, one after another,
 # the client served meanwhile; all of them to their end before shutdown.
+[*] -> [*]
 word ls_idle
     lsp_ending? if __ls_settle ret end
     ls_job_uri @ ls_dirty @ strlist_len 0 == or if ret end
@@ -2848,12 +2845,12 @@ word ls_idle
     __ls_next if ls_job_fd @ __LS_LIMIT_MS &__ls_job_ready lsp_on_wait end
 end
 
-#__ls_quiet [* | ready] -> [*]
 # lsp_on_wait's handler for the pause after a change.
+[* | ready:any] -> [*]
 word __ls_quiet drop ls_idle end
 
-#__ls_version [*] -> [*, addr | len]
 # The compiler's version (the commit it is built from), or "unknown".
+[*] -> [*, addr:ptr | len:int]
 word __ls_version
     ls_compiler @ ls_compiler_n @ cmd_new "--version" cmd_arg 10000 cmd_timeout dup cmd_output
     let cmd oa on code in
@@ -2871,8 +2868,8 @@ word __ls_version
     end
 end
 
-#ls_serve [*] -> [* | status]
 # The language server, on stdin and stdout.
+[*] -> [* | status:any]
 word ls_serve
     strlist_new ls_dirty! 16 smap_new ls_diags! 16 smap_new ls_models!
     "initialize" &ls_initialize lsp_on_request
@@ -2917,9 +2914,9 @@ end
 #  The command line
 # ---------------------------------------------------------------------------
 
-#ll_print_stack [*, path, path_len, name | name_len] -> [* | status]
 # `l2 stack FILE WORD`: the word's effect, then each token of its body
 # that changes the stack, with its place and the stack after it.
+[*, path:ptr, path_len:int, name:ptr | name_len:int] -> [* | status:int]
 word ll_print_stack
     let pa pn na nn in
         pa pn realpath 0 != if
@@ -2967,9 +2964,9 @@ word ll_print_stack
     end
 end
 
-#ll_print_defs [*, path | path_len] -> [* | status]
 # The definitions the analysis of the file finds, a line each: the name,
 # its kind, file and line, and its effect.
+[*, path:ptr | path_len:int] -> [* | status:int]
 word ll_print_defs
     realpath ignore 2dup file_read ignore ll_analyse
     0
@@ -2987,7 +2984,7 @@ end
 
 const __LL_OPTIONS "usage: l2 lsp [--compiler PATH] [--root DIR] [-W NAME]..."
 
-#__ll_usage [*] -> [*]
+[*] -> [*]
 word __ll_usage
     __LL_OPTIONS puts
     "       l2 lsp --stack FILE WORD" puts
@@ -3002,8 +2999,8 @@ word __ll_usage
     "there several times, with a code action that makes it a word." puts
 end
 
-#l2lsp_run [* | args] -> [* | status]
 # The server's command line (a string list).
+[* | args:ptr] -> [* | status:any]
 word l2lsp_run
     _ll_set_root
     0 0 0
@@ -3045,8 +3042,8 @@ word l2lsp_run
     end
 end
 
-#l2lsp_main [*] -> [* | status]
 # l2lsp_run on the program's arguments (after its name).
+[*] -> [* | status:any]
 word l2lsp_main
     strlist_new 1
     let sl i in

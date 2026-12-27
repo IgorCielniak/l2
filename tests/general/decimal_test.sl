@@ -9,18 +9,18 @@ import decimal.sl
 # in a block beside each other, scales, trimming, integers, floats and bigs;
 # at the end nothing is left on the heap.
 
-#show [* | d:Dec] -> [*]
 # Prints it, and frees it.
+[* | d:Dec] -> [*]
 word show dup dec_to_str 2dup write_buf str_free space dec_free end
 
-#num [*, addr:ptr | len:int] -> [* | d:Dec]
+[*, addr:ptr | len:int] -> [* | d:Dec]
 word num dec_parse not if "not a number" puts end end
 
-#try_text [*, addr:ptr | len:int] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word try_text dec_parse if show else "refused:" write_buf as int int>str write_buf space end end
 
-#pays [*, total:Dec | days:int] -> [*]
 # A total over some days, to the cent, and what the rounding leaves over.
+[*, total:Dec | days:int] -> [*]
 word pays
     let total days in
         days dec_from_int let n in

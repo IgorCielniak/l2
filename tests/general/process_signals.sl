@@ -9,7 +9,7 @@ import process.sl
 global hits
 global last
 
-#on_signal [* | sig] -> [*]
+[* | sig:any] -> [*]
 word on_signal
     last!
     1 hits+!

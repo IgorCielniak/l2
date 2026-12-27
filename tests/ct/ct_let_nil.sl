@@ -3,16 +3,16 @@ import stdlib.sl
 # Compile-time code keeps a value stored in a `let` local as it is: a
 # string, a list, nil (which is not 0).
 
-#keep-nil [*] -> [* | value]
+[*] -> [* | value:any]
 word keep-nil nil let s in s end end compile-only
 
-#string-then-nil [*] -> [* | value]
+[*] -> [* | value:any]
 word string-then-nil "w" let s in &s nil ! s end end compile-only
 
-#never-written [*] -> [* | value]
+[*] -> [* | value:int]
 word never-written 0 0 let a b in b end end
 
-#ct-check [*] -> [*]
+[*] -> [*]
 word ct-check
     keep-nil nil? static-assert
     string-then-nil nil? static-assert

@@ -44,8 +44,8 @@ end
 
 # ── The game ──────────────────────────────────────────────────
 
-#put_head [*, g:Game | place:int] -> [*]
 # The snake's head at the place, before the head it had.
+[*, g:Game | place:int] -> [*]
 word put_head
     let g:Game place in
         g.body@ place da_push g.body!
@@ -53,8 +53,8 @@ word put_head
     end
 end
 
-#drop_tail [* | g:Game] -> [*]
 # The snake's last place is free again.
+[* | g:Game] -> [*]
 word drop_tail
     let g:Game in
         g.body@ 0 da_remove nip
@@ -62,8 +62,8 @@ word drop_tail
     end
 end
 
-#game_new [*] -> [* | g:Game]
 # A snake of three in the middle, going right, and no food yet.
+[*] -> [* | g:Game]
 word game_new
     Game.size halloc
     let g:Game in
@@ -75,17 +75,17 @@ word game_new
     end
 end
 
-#game_free [* | g:Game] -> [*]
+[* | g:Game] -> [*]
 word game_free
     let g:Game in g.board@ hfree g.body@ da_free g hfree end
 end
 
-#score [* | g:Game] -> [* | n:int]
 # How much it has eaten.
+[* | g:Game] -> [* | n:int]
 word score Game.body@ da_len 3 - end
 
-#next_place [* | g:Game] -> [* | place:int]
 # The place before the snake's head, or -1 when the wall is there.
+[* | g:Game] -> [* | place:int]
 word next_place
     let g:Game in
         g.body@ da_last
@@ -104,17 +104,17 @@ word next_place
     end
 end
 
-#turn [*, g:Game | dir:Dir] -> [*]
 # The snake goes there from now on; it cannot turn back on itself.
+[*, g:Game | dir:Dir] -> [*]
 word turn
     let g:Game dir in
         g.dir@ dir - abs 2 != if dir g.dir! end
     end
 end
 
-#place_food [*, g:Game | r:int] -> [*]
 # Food at the free place that comes first from the number R on.  When the snake
 # is everywhere the game is won.
+[*, g:Game | r:int] -> [*]
 word place_food
     let g:Game r in
         WIDTH HEIGHT * for i in
@@ -127,9 +127,9 @@ word place_food
     end
 end
 
-#step [*, g:Game | r:int] -> [*]
 # The snake goes one place on.  It grows when food is there, and new food comes
 # with the random number R; at the wall or at itself the game is lost.
+[*, g:Game | r:int] -> [*]
 word step
     let g:Game r in
         g next_place
@@ -149,9 +149,9 @@ end
 
 # ── What one sees ─────────────────────────────────────────────
 
-#draw [* | g:Game] -> [*]
 # The score and the board: `o` is the snake, `*` the food.  All of it goes out
 # in one write.
+[* | g:Game] -> [*]
 word draw
     bw_stdout
     let g:Game out in
@@ -179,8 +179,8 @@ end
 
 # ── Playing ───────────────────────────────────────────────────
 
-#key [*, g:Game | c:byte] -> [*]
 # What a key does; others do nothing.
+[*, g:Game | c:int] -> [*]
 word key
     let g:Game c in
         c
@@ -195,14 +195,14 @@ word key
     end
 end
 
-#read_key [*] -> [* | c:byte]
 # The key that was pressed, 0 for none (standard input does not wait).
+[*] -> [* | c:int]
 word read_key
     0 let buf in FD_STDIN &buf 1 syscall.read 1 == if &buf u8@ else 0 end end
 end
 
-#play [*, g:Game | frame_ms:int] -> [*]
 # The game in the terminal until it ends, a step each FRAME_MS milliseconds.
+[*, g:Game | frame_ms:int] -> [*]
 word play
     SIGINT signalfd_new 64 halloc 64 halloc 8 halloc
     let g:Game frame_ms stop before work flags in

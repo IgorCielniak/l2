@@ -3,18 +3,18 @@ import stdlib.sl
 import dyn_arr.sl
 import lambda.sl
 
-#show [* | arr] -> [*]
 # The length, then the elements; the array is freed.
+[* | arr:ptr] -> [*]
 word show
     dup da_len puti ':' putc
     dup da_len for j in j space over swap da_get puti end
     cr da_free
 end
 
-#odd? [* | n] -> [* | flag]
+[* | n:int] -> [* | bool]
 word odd? 2 % 0 != end
 
-#square [* | n] -> [* | n]
+[* | n:int] -> [* | n:int]
 word square dup * end
 
 word main

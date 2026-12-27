@@ -29,21 +29,21 @@ const DIFF_SAME 0
 const DIFF_DEL 1
 const DIFF_ADD 2
 
-#diff_len [* | edits:ptr] -> [* | n:int]
 # The number of edits.
+[* | edits:ptr] -> [* | n:int]
 word diff_len da_len 2 / end
 
-#diff_kind [*, edits:ptr | i:int] -> [* | kind:int]
+[*, edits:ptr | i:int] -> [* | kind:int]
 word diff_kind 2 * da_get end
 
-#diff_index [*, edits:ptr | i:int] -> [* | line:int]
+[*, edits:ptr | i:int] -> [* | line:int]
 word diff_index 2 * 1 + da_get end
 
-#diff_free [* | edits:ptr] -> [*]
+[* | edits:ptr] -> [*]
 word diff_free da_free end
 
-#diff_changed? [* | edits:ptr] -> [* | flag:flag]
 # 1 when an edit removes or adds a line.
+[* | edits:ptr] -> [* | bool]
 word diff_changed?
     0 swap dup diff_len for j in
         j over swap diff_kind DIFF_SAME != rot or swap
@@ -51,16 +51,16 @@ word diff_changed?
     drop
 end
 
-#__diff_push [*, edits:ptr, kind:int | line:int] -> [* | edits:ptr]
+[*, edits:ptr, kind:int | line:int] -> [* | edits:ptr]
 word __diff_push >r da_push r> da_push end
 
-#__diff_eq? [*, a:ptr, i:int, b:ptr | j:int] -> [* | flag:flag]
 # Whether line i of a and line j of b are the same.
+[*, a:ptr, i:int, b:ptr | j:int] -> [* | bool]
 word __diff_eq? >r >r strlist_get r> r> strlist_get streq end
 
-#diff_lines [*, a:ptr | b:ptr] -> [* | own edits:ptr]
 # The edits turning the string list a into the string list b (free them
 # with diff_free).
+[*, a:ptr | b:ptr] -> [* | own edits:ptr]
 word diff_lines
     let a b in
         a strlist_len b strlist_len 0
@@ -97,10 +97,10 @@ word diff_lines
     end
 end
 
-#__diff_id [*, sl:ptr, i:int, tab:ptr, mask:int | next:int] -> [* | id:int]
 # The number of line i in the table tab of the lines seen (mask + 1 slots:
 # a number from 1, 0 for none, and the line's list and index), next when it
 # is new.
+[*, sl:ptr, i:int, tab:ptr, mask:int | next:int] -> [* | id:int]
 word __diff_id
     let sl i tab mask next in
         sl i strlist_get let line:str in
@@ -121,8 +121,8 @@ word __diff_id
     end
 end
 
-#__diff_hash [*, addr:ptr | len:int] -> [* | hash:int]
-:asm __diff_hash [*, addr:ptr:rsi | len:int:rcx] -> [* | hash:int:rax] {
+[*, addr:ptr:rsi | len:int:rcx] -> [* | hash:int:rax]
+:asm __diff_hash {
     ; rax the hash, rdx the factor: 8 bytes at a time, then one by one, each
     ; mixed in by a product, its high half brought down
     mov rax, 0x9e3779b97f4a7c15
@@ -156,11 +156,11 @@ end
 }
 ;
 
-#__diff_table [*, t:ptr, ia:ptr, rn:int, ib:ptr | rm:int] -> [*]
 # Fills the table t of rn + 1 rows of rm + 1 numbers of 16 bits, whose last
 # row and last number of each row are 0: t[i][j] is the length of the
 # longest common subsequence of the lines numbered ia[i..] and ib[j..].
-:asm __diff_table [*, t:ptr:rdi, ia:ptr:rsi, rn:int:r8, ib:ptr:r9 | rm:int:r10] -> [*] {
+[*, t:ptr:rdi, ia:ptr:rsi, rn:int:r8, ib:ptr:r9 | rm:int:r10] -> [*]
+:asm __diff_table {
     ; from the last row but one up: rdi the row, r11 the size of one
     lea r11, [r10 + r10 + 2]
     mov rax, r11
@@ -198,10 +198,10 @@ end
 }
 ;
 
-#__diff_lcs [*, edits:ptr, a:ptr, b:ptr, lo:int, rn:int | rm:int] -> [* | edits:ptr]
 # Appends the edits of lines lo .. lo + rn of a against lo .. lo + rm of
 # b (4096 at most of each), by the table of the longest common runs of
 # their ends.
+[*, edits:ptr, a:ptr, b:ptr, lo:int, rn:int | rm:int] -> [* | edits:ptr]
 word __diff_lcs
     let edits a b lo rn rm in
         rn 0 == if rm for j in j lo + edits DIFF_ADD rot __diff_push edits! end edits ret end
@@ -253,10 +253,10 @@ word __diff_lcs
     end
 end
 
-#__diff_far [*, edits:ptr, a:ptr, b:ptr, lo:int, rn:int | rm:int] -> [*, edits:ptr | ok:flag]
 # __diff_lcs's edits of two long texts with few differences: Myers' greedy
 # search, from both ends' last lines back, for the least number of lines
 # removed and added; 0 (nothing appended) when they are more than 1024.
+[*, edits:ptr, a:ptr, b:ptr, lo:int, rn:int | rm:int] -> [*, edits:ptr | ok:bool]
 word __diff_far
     1024 1 + dup * 8 * dup alloc
     let edits a b lo rn rm size t in
@@ -300,9 +300,9 @@ word __diff_far
     end
 end
 
-#__diff_far_walk [*, edits:ptr, a:ptr, b:ptr, lo:int, rn:int, rm:int, t:ptr | d:int] -> [* | edits:ptr]
 # The way from the first lines on, by __diff_far's table: a line removed
 # where that is on a shortest way, else one added.
+[*, edits:ptr, a:ptr, b:ptr, lo:int, rn:int, rm:int, t:ptr | d:int] -> [* | edits:ptr]
 word __diff_far_walk
     let edits a b lo rn rm t d in
         0 0
@@ -328,8 +328,8 @@ word __diff_far_walk
     end
 end
 
-#__diff_line [*, sb:ptr, mark:int, sl:ptr | i:int] -> [* | sb:ptr]
 # Appends "MARK line\n" (the mark one byte: space, - or +, then a space).
+[*, sb:ptr, mark:int, sl:ptr | i:int] -> [* | sb:ptr]
 word __diff_line
     let sb mark sl i in
         sb mark strbuf_append_char 32 strbuf_append_char
@@ -337,8 +337,8 @@ word __diff_line
     end
 end
 
-#__diff_edit [*, sb:ptr, a:ptr, b:ptr, edits:ptr | i:int] -> [* | sb:ptr]
 # Appends edit i's line.
+[*, sb:ptr, a:ptr, b:ptr, edits:ptr | i:int] -> [* | sb:ptr]
 word __diff_edit
     let sb a b edits i in
         edits i diff_kind edits i diff_index
@@ -350,11 +350,11 @@ word __diff_edit
     end
 end
 
-#diff_write [*, sb:ptr, a:ptr, b:ptr, edits:ptr | context:int] -> [* | sb:ptr]
 # Appends the edits as lines: "  " before a kept line, "- " before a
 # removed one, "+ " before an added one; a run of kept lines longer than
 # twice context keeps only context lines next to the changes, "...\n" in
 # place of the rest (a negative context keeps them all).
+[*, sb:ptr, a:ptr, b:ptr, edits:ptr | context:int] -> [* | sb:ptr]
 word diff_write
     let sb a b edits ctx in
         # (a longer context is all of them, and twice it stays a number)
@@ -389,9 +389,9 @@ word diff_write
     end
 end
 
-#diff_text [*, a_addr:ptr, a_len:int, b_addr:ptr, b_len:int | context:int] -> [*, own addr:ptr | len:int]
 # The line diff of two texts (diff_write with that context), as a new
 # string (free it with str_free); "" when their lines are the same.
+[*, a_addr:ptr, a_len:int, b_addr:ptr, b_len:int | context:int] -> [*, own addr:ptr | len:int]
 word diff_text
     let aa an ba bn ctx in
         aa an lines ba bn lines
@@ -412,10 +412,10 @@ end
 #  Unified diffs
 # ---------------------------------------------------------------------------
 
-#diff_keep_lines [*, addr:ptr | len:int] -> [* | own sl:ptr]
 # The text's lines, each with its newline (the last one without, when the
 # text does not end with one), as parts of the text: what diff_unified
 # writes.  Free the list with strlist_free.
+[*, addr:ptr | len:int] -> [* | own sl:ptr]
 word diff_keep_lines
     let a n in
         strlist_new
@@ -430,9 +430,9 @@ word diff_keep_lines
     end
 end
 
-#__diff_range [*, sb:ptr, start:int | count:int] -> [* | sb:ptr]
 # A hunk's range as diff -u writes it: START+1 for one line, START,0 for
 # none, else START+1,COUNT.
+[*, sb:ptr, start:int | count:int] -> [* | sb:ptr]
 word __diff_range
     let sb start n in
         n 1 == if sb start 1 + strbuf_append_int ret end
@@ -441,9 +441,9 @@ word __diff_range
     end
 end
 
-#__diff_kept [*, sb:ptr, mark:int, addr:ptr | len:int] -> [* | sb:ptr]
 # A line of a hunk after its mark, with "\ No newline at end of file" after
 # a line without one.
+[*, sb:ptr, mark:int, addr:ptr | len:int] -> [* | sb:ptr]
 word __diff_kept
     let sb mark a n in
         sb mark strbuf_append_char a n strbuf_append
@@ -451,9 +451,9 @@ word __diff_kept
     end
 end
 
-#__diff_hunk [*, sb:ptr, a:ptr, b:ptr, edits:ptr, from:int, to:int, la:int | lb:int] -> [* | sb:ptr]
 # The edits from up to to as a hunk, which starts at line la of a and lb
 # of b.
+[*, sb:ptr, a:ptr, b:ptr, edits:ptr, from:int, to:int, la:int | lb:int] -> [* | sb:ptr]
 word __diff_hunk
     let sb a b edits from to la lb in
         0 0
@@ -477,11 +477,11 @@ word __diff_hunk
     end
 end
 
-#diff_unified [*, sb:ptr, a:ptr, b:ptr, edits:ptr | context:int] -> [* | sb:ptr]
 # Appends the edits between two lists of lines (diff_keep_lines') as the
 # hunks of a unified diff, as diff -u and patch know them: each change with
 # context kept lines around it, those that touch in one hunk.  The lines
 # that name the files ("--- A", "+++ B") are not written.
+[*, sb:ptr, a:ptr, b:ptr, edits:ptr | context:int] -> [* | sb:ptr]
 word diff_unified
     let sb a b edits ctx in
         # (a hunk from edit HS on, its last change before HE; -1: none)

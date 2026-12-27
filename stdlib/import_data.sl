@@ -73,17 +73,17 @@
 #       array S             S is written as an array, that of its one field
 #
 # The words of NAME:
-#   NAME.load    [*, path | len] -> [*, v:NAME, err | err_len]
-#   NAME.parse   [*, text | len] -> [*, v:NAME, err | err_len]
+#   NAME.load    [*, path:any | len:int] -> [*, v:NAME, err:ptr | err_len:int]
+#   NAME.parse   [*, text:any | len:int] -> [*, v:NAME, err:ptr | err_len:int]
 #                err is empty and v the struct, or v is 0 and err (a new string)
 #                says what is wrong and where; exit_if_error prints it and ends
 #                the program
 #   NAME.free    [* | v:NAME] -> [*]        with all its strings and arrays
-#   NAME.save    [*, v:NAME, path | len] -> [* | res]   0 or a negative errno
+#   NAME.save    [*, v:NAME, path:any | len:int] -> [* | res:any]   0 or a negative errno
 #   NAME.text    [*, sb:ptr | v:NAME] -> [* | sb:ptr]   appended to a strbuf.sl
-#   NAME.sample  [*] -> [*, addr | len]     FILE's text, in the program only when
+#   NAME.sample  [*] -> [*, addr:ptr | len:int]     FILE's text, in the program only when
 #                it is used: values to begin with
-#   S.F[], S.F@[] [*, v:S | i] -> [* | e]   the element i's address, its value
+#   S.F[], S.F@[] [*, v:S | i:int] -> [* | e:any]   the element i's address, its value
 #                (not of structs); `i v.users[]` on a `let v:S`.  No index is
 #                checked.
 # The strings and the arrays are v's: they are there until NAME.free.  A field
@@ -99,8 +99,8 @@ import is.sl
 #  Helpers
 # ---------------------------------------------------------------------------
 
-#__id-fail [*, message | token] -> [*]
 # An error at the token.
+[*, message:any | token:any] -> [*]
 word __id-fail
     let msg tok in
         "error" "import-data-invalid" "ct_diagnostic" nil msg tok token-origin list-new
@@ -109,12 +109,12 @@ word __id-fail
 end
 compile-only
 
-#__id-get [*, map | key] -> [* | value]
+[*, map:any | key:any] -> [* | value:any]
 word __id-get map-get drop end
 compile-only
 
-#__id-join [*, nil, parts ... | last] -> [* | text]
 # The strings from the nil on, joined.
+[*, nil:any, parts ... | last:any] -> [* | text:any]
 word __id-join
     begin
         swap dup nil? if drop break end
@@ -123,13 +123,13 @@ word __id-join
 end
 compile-only
 
-#__id-shown [* | name] -> [* | name]
 # A name as the source has it: a private one is UNIT:NAME.
+[* | name:a] -> [* | name:a]
 word __id-shown ":" string-split list-last end
 compile-only
 
-#__id-cells [* | text] -> [*, addr:ptr | len:int]
 # A compile-time string's bytes, for the words of a program.
+[* | text:any] -> [*, addr:ptr | len:int]
 word __id-cells
     8 halloc let s p in
         p s !
@@ -139,8 +139,8 @@ word __id-cells
 end
 compile-only
 
-#__id-syntax [*, text | token] -> [* | syntax]
 # The text's tokens, placed at the token.
+[*, text:any | token:any] -> [* | syntax:any]
 word __id-syntax
     list-new let text t out in
         text "<import_data.sl>" ct-tokenizer-run let toks in
@@ -153,18 +153,18 @@ word __id-syntax
 end
 compile-only
 
-#__id-emit [*, text | token] -> [*]
 # The text read as source, placed at the token.
+[*, text:any | token:any] -> [*]
 word __id-emit __id-syntax emit end
 compile-only
 
-#__id-next [*] -> [* | token]
 # The next token, nil at the end.
+[*] -> [* | token:any]
 word __id-next 0 ct-parser-peek dup nil? not if drop ct-parser-consume end end
 compile-only
 
-#__id-options [* | at] -> [* | tokens]
 # The tokens of a `with ... end` that follows, else an empty list.
+[* | at:any] -> [* | tokens:any]
 word __id-options
     list-new let at out in
         0 ct-parser-peek dup nil? if drop 0 else token-lexeme "with" string-equal? end not if out ret end
@@ -195,8 +195,8 @@ compile-only
 #   keys, nulls, arrays   data-words' options, by S.F and S
 #   structs the names of the structs, as they were met
 
-#__id-types [*] -> [* | map]
 # The program's types by name.
+[*] -> [* | map:any]
 word __id-types
     map-new let m in
         ct-program-types let l in
@@ -207,13 +207,13 @@ word __id-types
 end
 compile-only
 
-#__id-put [*, table, i | value] -> [*]
 # A cell of the table set.
+[*, table:any, i:int | value:any] -> [*]
 word __id-put let m i v in m "cells" __id-get i v list-set drop end end
 compile-only
 
-#__id-room [*, table | n] -> [* | at]
 # n cells more, 0: the number of the first.
+[*, table:any | n:int] -> [* | at:any]
 word __id-room
     swap "cells" __id-get let n l in
         l list-length
@@ -222,8 +222,8 @@ word __id-room
 end
 compile-only
 
-#__id-put-text [*, table, i | text] -> [*]
 # A name put in the table, its place and its length in the cells i and i + 1.
+[*, table:any, i:int | text:any] -> [*]
 word __id-put-text
     let m i s in
         s __id-cells m "bytes" __id-get let a n bytes in
@@ -236,8 +236,8 @@ word __id-put-text
 end
 compile-only
 
-#__id-base [* | kind] -> [* | name]
 # The built-in kind a kind of the program's own is over.
+[* | kind:any] -> [* | name:any]
 word __id-base
     let k in
         begin
@@ -250,12 +250,12 @@ word __id-base
 end
 compile-only
 
-#__id-int-range [* | type] -> [*, low, high | width]
 # The range of an int type; width 0: it is none.
+[* | type:any] -> [*, low:any, high:any | width:int]
 word __id-int-range
     let t in
         t "i8" string-equal? if -128 127 1 ret end
-        t "u8" string-equal? t "byte" string-equal? or if 0 255 1 ret end
+        t "u8" string-equal? if 0 255 1 ret end
         t "i16" string-equal? if -32768 32767 2 ret end
         t "u16" string-equal? if 0 65535 2 ret end
         t "i32" string-equal? if -2147483648 2147483647 4 ret end
@@ -268,15 +268,15 @@ word __id-int-range
 end
 compile-only
 
-#__id-list-of [* | type] -> [* | element]
-# What an array's struct (data, count) holds: "int", "float", "flag", "str",
+# What an array's struct (data, count) holds: "int", "float", "bool", "str",
 # "JsonNode" or a struct's name; nil for another struct.
+[* | type:any] -> [* | element:any]
 word __id-list-of
     let t in
         t "name" __id-get let n in
             n "IntList" string-equal? if "int" ret end
             n "FloatList" string-equal? if "float" ret end
-            n "FlagList" string-equal? if "flag" ret end
+            n "FlagList" string-equal? if "bool" ret end
             n "StrList" string-equal? if "str" ret end
             n "JsonList" string-equal? if "JsonNode" ret end
         end
@@ -291,8 +291,8 @@ word __id-list-of
 end
 compile-only
 
-#__id-field-at [*, fields | name] -> [* | field]
 # The field of that name, nil: none.
+[*, fields:any | name:any] -> [* | field:any]
 word __id-field-at
     let fs n in
         fs list-length for i in fs i list-get dup "name" __id-get n string-equal? if ret end drop end
@@ -301,7 +301,7 @@ word __id-field-at
 end
 compile-only
 
-#__id-cannot [*, table, what | why] -> [*]
+[*, table:any, what:any | why:any] -> [*]
 word __id-cannot
     let m what why in
         nil "data-words: " what __id-shown ": " why __id-join m "token" __id-get __id-fail
@@ -313,9 +313,9 @@ compile-only
 const __ID_HEAD 3
 const __ID_ROW 9
 
-#__id-row [*, table, row, what | type] -> [*]
 # What a field of the type (its name in the source) holds, put in the row's
 # cells: its tag, a, b and width.  what: the field, for an error.
+[*, table:any, row:int, what:any | type:any] -> [*]
 word __id-row
     let m row what type in
         m "types" __id-get type map-get let t found in
@@ -362,7 +362,7 @@ word __id-row
         type "JsonNode" string-equal? if m row 3 + DATA_TAG_NODE __id-put ret end
         type __id-base let base in
             base "str" string-equal? if m row 3 + DATA_TAG_STR __id-put ret end
-            base "flag" string-equal? if m row 3 + DATA_TAG_FLAG __id-put ret end
+            base "bool" string-equal? if m row 3 + DATA_TAG_FLAG __id-put ret end
             base "u64" string-equal? if m row 3 + DATA_TAG_U64 __id-put m row 8 + 8 __id-put ret end
             base "float" string-equal? base "f64" string-equal? or base "f32" string-equal? or if
                 m row 3 + DATA_TAG_FLOAT __id-put
@@ -383,8 +383,8 @@ word __id-row
 end
 compile-only
 
-#__id-table [*, table | type] -> [* | at]
 # The part of the struct in the table: the number of its first cell.
+[*, table:any | type:any] -> [* | at:any]
 word __id-table
     let m t in
         t "name" __id-get t "fields" __id-get let n fs in
@@ -435,9 +435,9 @@ word __id-table
 end
 compile-only
 
-#__id-check-flat [*, table, type | sections?] -> [*]
 # A CSV row's struct, or an INI file's (sections?: its structs are looked at
 # too), has only fields a text can be.
+[*, table:any, type:any | sections?:any] -> [*]
 word __id-check-flat
     let m t sections in
         t "fields" __id-get let fs in
@@ -459,8 +459,8 @@ word __id-check-flat
 end
 compile-only
 
-#__id-asm [* | table] -> [* | text]
 # The body of the word that gives the table: its cells, then the names' bytes.
+[* | table:any] -> [* | text:any]
 word __id-asm
     let m in
         m "cells" __id-get m "bytes" __id-get m "texts" __id-get let cells bytes texts in
@@ -485,13 +485,13 @@ word __id-asm
 end
 compile-only
 
-#__id-effect [*, name | effect] -> [*]
+[*, name:any | effect:any] -> [*]
 word __id-effect ct-definition-set-kinds drop end
 compile-only
 
-#__id-lists [*, table, struct, path, type | out] -> [*]
 # The words for the arrays of the struct (its name), those of the structs in
 # it too: path is where the type (a map) lies in it, "" or "server.".
+[*, table:any, struct:any, path:any, type:any | out:any] -> [*]
 word __id-lists
     let m s path t out in
         t "fields" __id-get let fs in
@@ -526,9 +526,9 @@ word __id-lists
 end
 compile-only
 
-#__id-make [*, name, format | options] -> [*]
 # The words of the type (its token) for the format (its name): see the top.
 # options is a map: strict, keys, nulls, arrays.
+[*, name:any, format:any | options:any] -> [*]
 word __id-make
     let name format options in
         map-new "cells" list-new map-set "at" map-new map-set "bytes" list-new map-set "texts" list-new map-set
@@ -586,8 +586,8 @@ word __id-make
 end
 compile-only
 
-#__id-known [*, option, options | table] -> [*]
 # Each S.F the option names is a field of a struct of the type.
+[*, option:any, options:any | table:any] -> [*]
 word __id-known
     let what options m in
         options what __id-get map-keys let ks in
@@ -608,8 +608,8 @@ word __id-known
 end
 compile-only
 
-#__id-top [* | at] -> [*]
 # An error at the token unless it stands at the top level.
+[* | at:any] -> [*]
 word __id-top
     let at in
         ct-parser-definition nil? not if
@@ -619,12 +619,12 @@ word __id-top
 end
 compile-only
 
-#__id-string? [* | token] -> [* | flag]
+[* | token:any] -> [* | bool]
 word __id-string? token-lexeme "\"" string-starts-with? end
 compile-only
 
-#data-words [*] -> [*]
 # data-words NAME FORMAT [with OPTION ... end]: see the top.
+[*] -> [*]
 word data-words
     ct-parser-current dup __id-top let at in
         2 for i in i ct-parser-peek nil? if "data-words needs a struct and a format: data-words Config json" at __id-fail end end
@@ -670,8 +670,8 @@ end
 immediate
 compile-only
 
-#__id-unquote [* | token] -> [* | text]
 # A string literal's text (its escapes: \\" and \\\\).
+[* | token:any] -> [* | text:any]
 word __id-unquote
     token-lexeme 1 -1 string-slice "\\\"" "\"" string-replace "\\\\" "\\" string-replace
 end
@@ -705,7 +705,7 @@ struct Seen
     field element Seen*     # what the elements of its arrays are (0: no array)
 end
 
-#__sn_new [*, key:ptr | len:int] -> [* | s:Seen]
+[*, key:ptr | len:int] -> [* | s:Seen]
 word __sn_new
     let a n in
         Seen.size halloc as Seen let s:Seen in
@@ -716,8 +716,8 @@ word __sn_new
     end
 end
 
-#__sn_field [*, s:Seen, guess:Seen, key:ptr | len:int] -> [* | f:Seen]
 # The field with the key, made when it is new; the guess is looked at first.
+[*, s:Seen, guess:Seen, key:ptr | len:int] -> [* | f:Seen]
 word __sn_field
     let s:Seen f:Seen a n in
         f if f.key_len@ n == if f.key@ n a n streq if f ret end end end
@@ -735,8 +735,8 @@ word __sn_field
     end
 end
 
-#__sn_note [*, s:Seen | kind:int] -> [*]
 # A value of the kind (0: null) in the place.
+[*, s:Seen | kind:int] -> [*]
 word __sn_note
     let s:Seen k in
         1 s.times+!
@@ -744,7 +744,7 @@ word __sn_note
     end
 end
 
-#__sn_element [* | s:Seen] -> [* | e:Seen]
+[* | s:Seen] -> [* | e:Seen]
 word __sn_element
     let s:Seen in
         s.element@ 0 == if 0 0 __sn_new s.element! end
@@ -752,8 +752,8 @@ word __sn_element
     end
 end
 
-#__sn_json [*, d:DataText | s:Seen] -> [* | ok:flag]
 # The value there noted in the place.
+[*, d:DataText | s:Seen] -> [* | ok:bool]
 word __sn_json
     let d:DataText s:Seen in
         d _data_ws let c in
@@ -802,8 +802,8 @@ word __sn_json
     end
 end
 
-#__sn_text [*, s:Seen, addr:ptr | len:int] -> [*]
 # A CSV field or an INI value noted in the place.
+[*, s:Seen, addr:ptr | len:int] -> [*]
 word __sn_text
     let s:Seen a n in
         n 0 == if s 0 __sn_note ret end
@@ -818,12 +818,12 @@ word __sn_text
     end
 end
 
-#__sn_object [* | s:Seen] -> [*]
 # One more object in the place.
+[* | s:Seen] -> [*]
 word __sn_object let s:Seen in s __SEEN_OBJECT __sn_note 1 s.objects+! end end
 
-#__sn_csv [*, d:DataText | e:Seen] -> [* | ok:flag]
 # The rows noted, e what a row is.
+[*, d:DataText | e:Seen] -> [* | ok:bool]
 word __sn_csv
     let d:DataText e:Seen in
         1 d.line!
@@ -865,8 +865,8 @@ word __sn_csv
     end
 end
 
-#__sn_ini [*, d:DataText | root:Seen] -> [* | ok:flag]
 # The keys and the sections noted.
+[*, d:DataText | root:Seen] -> [* | ok:bool]
 word __sn_ini
     let d:DataText root:Seen in
         root __sn_object
@@ -896,7 +896,7 @@ word __sn_ini
     end
 end
 
-#__sn_free [* | s:Seen] -> [*]
+[* | s:Seen] -> [*]
 word __sn_free
     let s:Seen in
         s if
@@ -909,8 +909,8 @@ word __sn_free
     end
 end
 
-#__sn_line [* | d:DataText] -> [*, line:int | column:int]
 # Where the text is wrong (column 0: only the line is known).
+[* | d:DataText] -> [*, line:int | column:int]
 word __sn_line
     let d:DataText in
         d.line@ if d.line@ 0 ret end
@@ -940,9 +940,9 @@ end
 
 const __ID_ASCII " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
 
-#__id-char [*, m, p:ptr | n:int] -> [*, text | bytes:int]
 # The character at p as a string, and its bytes.  One that is not ASCII is
 # taken from the file's text.
+[*, m:any, p:ptr | n:int] -> [*, text:any | bytes:int]
 word __id-char
     let m p n in
         p u8@ let b in
@@ -969,9 +969,9 @@ word __id-char
 end
 compile-only
 
-#__id-names [*, m | s:Seen] -> [*, key | name]
 # A field's name in the file, and as a struct's field: letters, digits, _ and -
 # with a letter or _ first.
+[*, m:any | s:Seen] -> [*, key:any | name:any]
 word __id-names
     let m s:Seen in
         "" "" 0 let key name i in
@@ -994,14 +994,14 @@ word __id-names
 end
 compile-only
 
-#__id-cap [* | name] -> [* | name]
 # With a capital first.
+[* | name:a] -> [* | name:a]
 word __id-cap dup 0 1 string-slice string-upper swap dup string-length 1 swap string-slice string-append end
 compile-only
 
-#__id-sub [*, m, type, names | name] -> [* | type]
 # The name of the struct a field of the type holds: NAME.Field, with _ after
 # it when a field of the type or a struct before has that.
+[*, m:any, type:a, names:any | name:any] -> [* | type:a]
 word __id-sub
     let m type names name in
         name __id-cap name!
@@ -1015,17 +1015,17 @@ word __id-sub
 end
 compile-only
 
-#__id-add [*, m | text] -> [*]
+[*, m:any | text:any] -> [*]
 word __id-add swap "out" __id-get swap list-append drop end
 compile-only
 
-#__id-list-type [* | kind] -> [* | type]
 # The list of the kind's values, nil: there is none.
+[* | kind:any] -> [* | type:any]
 word __id-list-type
     let k in
         k "int" string-equal? if "IntList" ret end
         k "float" string-equal? if "FloatList" ret end
-        k "flag" string-equal? if "FlagList" ret end
+        k "bool" string-equal? if "FlagList" ret end
         k "str" string-equal? if "StrList" ret end
         k "JsonNode" string-equal? if "JsonList" ret end
         nil
@@ -1033,8 +1033,8 @@ word __id-list-type
 end
 compile-only
 
-#__id-array [*, m, e:Seen, type | path] -> [* | type]
 # The type of an array of what e is, type its elements' when they are structs.
+[*, m:any, e:Seen, type:a | path:any] -> [* | type:a]
 word __id-array
     let m e:Seen type path in
         e.nulls@ if "JsonList" ret end
@@ -1055,12 +1055,12 @@ word __id-array
 end
 compile-only
 
-#__id-scalar [*, m | s:Seen] -> [* | kind]
 # The kind of a place that is no struct and no array.
+[*, m:any | s:Seen] -> [* | kind:any]
 word __id-scalar
     let m s:Seen in
         s.kinds@ let k in
-            k __SEEN_FLAG == if "flag" ret end
+            k __SEEN_FLAG == if "bool" ret end
             k __SEEN_INT == if "int" ret end
             k __SEEN_INT __SEEN_FLOAT bor bnot band 0 == k 0 != and if "float" ret end
             k __SEEN_STR == if "str" ret end
@@ -1070,8 +1070,8 @@ word __id-scalar
 end
 compile-only
 
-#__id-missing? [*, m, parent:Seen, s:Seen | kind] -> [* | flag]
 # The field may be missing: an object does not have it, or it is null there.
+[*, m:any, parent:Seen, s:Seen | kind:any] -> [* | bool]
 word __id-missing?
     let m parent:Seen s:Seen kind in
         kind "JsonNode" string-equal? if s.times@ parent.objects@ < ret end
@@ -1081,9 +1081,9 @@ word __id-missing?
 end
 compile-only
 
-#__id-struct [*, m, s:Seen, type | path] -> [*]
 # The source of the struct for the objects of a place, after that of those in
 # it.  path: "" or where it is, "server.", for the corrections.
+[*, m:any, s:Seen, type:any | path:any] -> [*]
 word __id-struct
     let m s:Seen type path in
         # each field's name first: the types' names look at them all
@@ -1113,7 +1113,7 @@ word __id-struct
                                     # (a kind given to an array is its elements')
                                     k __SEEN_ARRAY == kind "JsonNode" string-equal? not and if
                                         kind __id-list-type dup nil? if
-                                            drop "import: an array's elements are int, float, flag, str or JsonNode; `JsonNode` for the whole of it" o "token" __id-get __id-fail
+                                            drop "import: an array's elements are int, float, bool, str or JsonNode; `JsonNode` for the whole of it" o "token" __id-get __id-fail
                                         end
                                     else kind end
                                 end
@@ -1124,7 +1124,7 @@ word __id-struct
                                     # (a kind alone: it must be there)
                                     o "there" __id-get kind nil? not or if o "there" __id-get else m s f written __id-missing? end
                                 else m s f written __id-missing? end if
-                                    lines nil "    field " name "? flag\n" __id-join list-append drop
+                                    lines nil "    field " name "? bool\n" __id-join list-append drop
                                     f.nulls@ m "format" __id-get "json" string-equal? and if m "words" __id-get nil "null " type "." name __id-join list-append drop end
                                 end
                             end
@@ -1148,7 +1148,7 @@ word __id-struct
                                     o "used" 1 map-set drop
                                     p "." string-split list-last let name in
                                         lines nil "    field " name " " o "kind" __id-get "\n" __id-join list-append drop
-                                        o "there" __id-get if lines nil "    field " name "? flag\n" __id-join list-append drop end
+                                        o "there" __id-get if lines nil "    field " name "? bool\n" __id-join list-append drop end
                                     end
                                 end
                             end
@@ -1162,8 +1162,8 @@ word __id-struct
 end
 compile-only
 
-#__id-correct [*, opts | tokens] -> [*, strict? | show?]
 # The corrections after an import, read into the map opts.
+[*, opts:any | tokens:any] -> [*, strict?:any | show?:any]
 word __id-correct
     0 0 0 let opts toks strict show i in
         while i toks list-length < do
@@ -1179,7 +1179,7 @@ word __id-correct
                             k "?" string-ends-with? if 1 k 0 -1 string-slice k! else 0 end o "there" 2 pick map-set drop drop
                             k "" string-equal? if o "kind" nil map-set drop
                             else
-                                k __id-type? not if nil "import: '" k "' is no type: an int's (int, i8 ... u64), float, f32, flag, str, JsonNode, or a kind or an enum defined before" __id-join kt __id-fail end
+                                k __id-type? not if nil "import: '" k "' is no type: an int's (int, i8 ... u64), float, f32, bool, str, JsonNode, or a kind or an enum defined before" __id-join kt __id-fail end
                                 o "kind" k map-set drop
                             end
                             w "+" string-starts-with? if
@@ -1199,21 +1199,21 @@ word __id-correct
 end
 compile-only
 
-#__id-type? [* | name] -> [* | flag]
 # A field of the type can be read from a file.
+[* | name:any] -> [* | bool]
 word __id-type?
     let k in
         k "JsonNode" string-equal? k "f32" string-equal? or k "f64" string-equal? or k "u64" string-equal? or if 1 ret end
         k __id-int-range nip nip if 1 ret end
         __id-types k map-get if "form" __id-get "enum" string-equal? ret end drop
         k __id-base let b in
-            b "int" string-equal? b "float" string-equal? or b "flag" string-equal? or b "str" string-equal? or
+            b "int" string-equal? b "float" string-equal? or b "bool" string-equal? or b "str" string-equal? or
         end
     end
 end
 compile-only
 
-#__id-show? [*] -> [* | flag]
+[*] -> [* | bool]
 word __id-show?
 ifdef IMPORT_DATA_SHOW
     1
@@ -1223,7 +1223,7 @@ endif
 end
 compile-only
 
-#__id-err [* | code] -> [* | text]
+[* | code:any] -> [* | text:any]
 word __id-err
     let c in
         list-new
@@ -1238,8 +1238,8 @@ word __id-err
 end
 compile-only
 
-#__id-guess [*, m, name, d:DataText | file] -> [* | root:Seen]
 # The sample looked at; an error at the file's token when it is malformed.
+[*, m:any, name:any, d:DataText | file:any] -> [* | root:Seen]
 word __id-guess
     let m name d:DataText file in
         m "format" __id-get let f in
@@ -1261,8 +1261,8 @@ word __id-guess
 end
 compile-only
 
-#_data-import [* | sample] -> [*]
 # The structs and the words of the import noted last, from the file's text.
+[* | sample:any] -> [*]
 word _data-import
     "import_data.request" ct-store-get drop let sample r in
         r "name" __id-get r "format" __id-get r "file" __id-get let name format file in
@@ -1320,9 +1320,9 @@ word _data-import
 end
 compile-only
 
-#_data-embedded [*] -> [*]
 # After the embed of the import noted last: its text read, when there is one
 # (else the embed said why).
+[*] -> [*]
 word _data-embedded
     "import_data.request" ct-store-get drop "name" __id-get let name in
         name token-lexeme ".sample" string-append let text in
@@ -1336,8 +1336,8 @@ end
 immediate
 compile-only
 
-#__id-import [* | format] -> [*]
 # FILE as NAME [with ... end], after an import word.
+[* | format:any] -> [*]
 word __id-import
     ct-parser-current dup __id-top let format at in
         nil at token-lexeme " needs a file and a name: " at token-lexeme " \"data." format "\" as Data" __id-join let usage in
@@ -1357,8 +1357,8 @@ word __id-import
 end
 compile-only
 
-#__id-on [*] -> [*]
 # What the words that are made call, imported once by its own names.
+[*] -> [*]
 word __id-on
     "import_data.on" ct-store-has? if ret end
     "import_data.on" 1 ct-store-set
@@ -1366,26 +1366,26 @@ word __id-on
 end
 compile-only
 
-#import-json [*] -> [*]
 # import-json "FILE" as NAME [with ... end]: see the top.
+[*] -> [*]
 word import-json "json" __id-import end
 immediate
 compile-only
 
-#import-csv [*] -> [*]
 # import-csv "FILE" as NAME [with ... end]: see the top.
+[*] -> [*]
 word import-csv "csv" __id-import end
 immediate
 compile-only
 
-#import-ini [*] -> [*]
 # import-ini "FILE" as NAME [with ... end]: see the top.
+[*] -> [*]
 word import-ini "ini" __id-import end
 immediate
 compile-only
 
-#__id-forms [*] -> [*]
 # Each defines the name after its `as`, and words of it.
+[*] -> [*]
 word __id-forms
     "import-json FILE as NAME" ct-parser-register-definition-form
     "import-csv FILE as NAME" ct-parser-register-definition-form

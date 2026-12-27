@@ -5,23 +5,23 @@ import stdlib.sl
 # turns, words calling each other.  The last call takes more than a million ops,
 # so it is made by the program.
 
-#sum-to [* | n] -> [* | r]
+[* | n:int] -> [* | r:any]
 word sum-to 0 swap for i in i + end end pure
-#pow [*, b | n] -> [* | r]
+[*, b:int | n:int] -> [* | r:int]
 word pow let b n in 1 n for b * end end end pure
-#grid [*, w | h] -> [* | r]
+[*, w:int | h:int] -> [* | r:any]
 word grid let w h in 0 h for y in w for x in x y * + end end end end pure
-#count-down [* | n] -> [* | r]
+[* | n:int] -> [* | r:any]
 word count-down 0 swap for r@ + end end pure
-#first-square [* | n] -> [* | r]
+[* | n:int] -> [* | r:int]
 word first-square let n in 100 for i in i i * n >= if i ret end end end -1 end pure
-#skip-odd [* | n] -> [* | r]
+[* | n:int] -> [* | r:any]
 word skip-odd 0 swap for i in i 1 band if continue end i 7 > if break end i + end end pure
-#tree [* | n] -> [* | r]
+[* | n:int] -> [* | r:any]
 word tree let n in 1 n for i in i tree + end end end pure
-#calls [* | n] -> [* | r]
+[* | n:int] -> [* | r:any]
 word calls 0 swap for i in i sum-to + end end pure
-#long [* | n] -> [* | r]
+[* | n:int] -> [* | r:int]
 word long 0 swap for i in i bxor end end pure noinline
 
 word main

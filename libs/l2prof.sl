@@ -61,7 +61,7 @@ global __lp_nname       # each node's name id
 global __lp_ncount      # each node's samples
 global __lp_child       # (node, name) -> node
 
-#__lp_usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word __lp_usage
     "l2prof: the profile of an L2 program built with --profile.
 
@@ -115,29 +115,29 @@ end
 #  Output
 # ---------------------------------------------------------------------------
 
-#__lp_append [*, addr | len] -> [*]
 # Text added to the report's line.
+[*, addr:ptr | len:int] -> [*]
 word __lp_append __lp_out @ -rot strbuf_append drop end
 
-#__lp_put [*, addr | len] -> [*]
 # The rest of a line of the report.
+[*, addr:ptr | len:int] -> [*]
 word __lp_put __lp_append __lp_out @ 10 strbuf_append_char drop end
 
-#__lp_flush [*] -> [*]
 # The report so far, on stdout.
+[*] -> [*]
 word __lp_flush
     1 __lp_out @ strbuf_data __lp_out @ strbuf_len write_all ignore
     __lp_out @ 0 strbuf_truncate drop
 end
 
-#__lp_spaces [* | n] -> [*]
+[* | n:int] -> [*]
 word __lp_spaces
     while dup 0 > do " " __lp_append 1 - end
     drop
 end
 
-#__lp_ulen [*, addr | len] -> [* | n]
 # The characters in the UTF-8 text (its bytes but the continuation ones).
+[*, addr:ptr | len:int] -> [* | n:int]
 word __lp_ulen
     0 0
     let a n i c_ in
@@ -149,28 +149,28 @@ word __lp_ulen
     end
 end
 
-#__lp_right [*, addr, len | width] -> [*]
 # The text right-aligned in WIDTH characters.
+[*, addr:ptr, len:int | width:int] -> [*]
 word __lp_right
     let a n w in
         w a n __lp_ulen - __lp_spaces a n __lp_append
     end
 end
 
-#__lp_left [*, addr, len | width] -> [*]
 # The text left-aligned in WIDTH characters.
+[*, addr:ptr, len:int | width:int] -> [*]
 word __lp_left
     let a n w in
         a n __lp_append w a n __lp_ulen - __lp_spaces
     end
 end
 
-#__lp_int [*, n | width] -> [*]
 # The number right-aligned in WIDTH characters.
+[*, n:int | width:int] -> [*]
 word __lp_int swap int>str rot __lp_right end
 
-#__lp_pct [*, part:int, whole | prec] -> [*, addr | len]
 # 100 * part / whole (0 for a whole of 0) with PREC digits after the point.
+[*, part:int, whole:int | prec:int] -> [*, addr:ptr | len:int]
 word __lp_pct
     let p w d in
         w 0 == if 0 int>float else p int>float 100 int>float f* w int>float f/ end
@@ -178,35 +178,35 @@ word __lp_pct
     end
 end
 
-#__lp_pctw [*, part, whole | width] -> [*]
 # The share with 2 digits after the point, right-aligned in WIDTH.
+[*, part:int, whole:int | width:int] -> [*]
 word __lp_pctw
     let p w n in
         p w 2 __lp_pct n __lp_right
     end
 end
 
-#__lp_row [*, part, whole | count] -> [*]
 # A row's "  12.34      123  " start: the share and the count.
+[*, part:int, whole:int | count:int] -> [*]
 word __lp_row
     let p w c in
         p w 6 __lp_pctw " " __lp_append c 8 __lp_int "  " __lp_append
     end
 end
 
-#__lp_name [* | id] -> [*, addr | len]
+[* | id:int] -> [*, addr:ptr | len:int]
 word __lp_name __lp_names @ swap strlist_get end
 
-#__lp_say_err [*, addr | len] -> [*]
 # A line on stderr (the report so far first on stdout).
+[*, addr:ptr | len:int] -> [*]
 word __lp_say_err __lp_flush eputs end
 
 # ---------------------------------------------------------------------------
 #  Names
 # ---------------------------------------------------------------------------
 
-#__lp_intern [*, addr | len] -> [* | id]
 # The name's id (a new one, with a copy of it, the first time).
+[*, addr:ptr | len:int] -> [* | id:any]
 word __lp_intern
     let a n in
         __lp_ids @ a n smap_find if ret end
@@ -224,9 +224,9 @@ end
 #  The symbols and the samples
 # ---------------------------------------------------------------------------
 
-#__lp_symbols [*, program | program_len] -> [* | ok]
 # The program's code symbols (nm -n), and the name id of each; 0 (the
 # error said) when nm fails.
+[*, program:ptr | program_len:int] -> [* | ok:bool]
 word __lp_symbols
     let pa pn in
         256 da_new __lp_saddr! strlist_new __lp_ssym! 256 da_new __lp_sid!
@@ -272,8 +272,8 @@ word __lp_symbols
     end
 end
 
-#__lp_find [* | address:int] -> [* | index]
 # The index of the last symbol at or before the address, or -1.
+[* | address:int] -> [* | index:int]
 word __lp_find
     __lp_saddr @ da_len 0
     let x hi lo in
@@ -288,23 +288,23 @@ word __lp_find
     end
 end
 
-#__lp_sym [* | index] -> [*, addr | len]
 # The symbol at the index ("?" for -1).
+[* | index:int] -> [*, addr:ptr | len:int]
 word __lp_sym
     dup 0 < if drop "?" ret end
     __lp_ssym @ swap strlist_get
 end
 
-#__lp_id_of [* | index] -> [* | id]
 # The name id of the symbol at the index.
+[* | index:int] -> [* | id:any]
 word __lp_id_of
     dup 0 < if drop "?" __lp_intern ret end
     __lp_sid @ swap da_get
 end
 
-#__lp_same_word? [*, inner | outer] -> [* | flag]
 # Whether OUTER (the caller in a chain) is wr_NAME and INNER w_NAME: the
 # -O3 entry calling its register body, one word.
+[*, inner:int | outer:int] -> [* | bool]
 word __lp_same_word?
     let i o in
         i __lp_sym "w_" starts_with? not if 0 ret end
@@ -313,9 +313,9 @@ word __lp_same_word?
     end
 end
 
-#__lp_add_chain [*, addr, n | end] -> [*]
 # A sample: the N addresses at ADDR (where it ran, then the return
 # addresses, the call the byte before each) as its words.
+[*, addr:ptr, n:int | end:int] -> [*]
 word __lp_add_chain
     let a n e in
         __lp_first @ a @ da_push __lp_first!
@@ -340,9 +340,9 @@ word __lp_add_chain
     end
 end
 
-#__lp_samples [*, addr | len] -> [* | at]
 # The cell of the profile (LEN cells) its samples with call chains start at
 # (0: it has none).
+[*, addr:ptr | len:int] -> [* | at:int]
 word __lp_samples
     let a n in
         n 3 < if 0 ret end
@@ -352,9 +352,9 @@ word __lp_samples
     end
 end
 
-#__lp_header [*, addr | len] -> [*]
 # Whether the profile (the bytes of l2prof.out) has call chains, and where
 # the program it was taken of loaded __l2_install_profiler.
+[*, addr:ptr | len:int] -> [*]
 word __lp_header
     8 /
     let a n in
@@ -363,8 +363,8 @@ word __lp_header
     end
 end
 
-#__lp_peek [*, addr | len] -> [* | flag]
 # Whether the profile holds a sample.
+[*, addr:ptr | len:int] -> [* | bool]
 word __lp_peek
     8 /
     let a n in
@@ -381,9 +381,9 @@ word __lp_peek
     end
 end
 
-#__lp_load [*, addr | len] -> [*]
 # The samples in the profile (the bytes of l2prof.out): with call chains
 # after the header, else an address a sample.
+[*, addr:ptr | len:int] -> [*]
 word __lp_load
     8 /
     let a n in
@@ -412,9 +412,9 @@ word __lp_load
     end
 end
 
-#__lp_base_slide [*] -> [*]
 # How far the program ran from where nm says (a position-independent
 # program runs where it was loaded): from __l2_install_profiler's address.
+[*] -> [*]
 word __lp_base_slide
     0 __lp_slide!
     __lp_walked @ not if ret end
@@ -428,9 +428,9 @@ word __lp_base_slide
     drop
 end
 
-#__lp_read [*, program, program_len, samples | samples_len] -> [* | status]
 # The profile's samples as words: 0, or 1 when it has none, 2 when the
 # program's symbols cannot be read (said).
+[*, program:ptr, program_len:int, samples:ptr | samples_len:int] -> [* | status:int]
 word __lp_read
     let pa pn sa sn in
         strlist_new __lp_names! 256 smap_new_borrowed __lp_ids!
@@ -456,17 +456,17 @@ end
 #  The samples for another program (lev shows them beside the text)
 # ---------------------------------------------------------------------------
 
-#l2prof_load [*, program, program_len, samples | samples_len] -> [* | status]
 # The profile read: 0, or 1 when it has no samples, 2 when the program's
 # symbols cannot be read (said on stderr).  Its samples are asked for with
 # the words below, until l2prof_free.
+[*, program:ptr, program_len:int, samples:ptr | samples_len:int] -> [* | status:int]
 word l2prof_load
     4096 strbuf_new __lp_out!
     __lp_read
 end
 
-#l2prof_free [*] -> [*]
 # What l2prof_load read given back.
+[*] -> [*]
 word l2prof_free
     __lp_names @ if __lp_names @ strlist_free 0 __lp_names! end
     __lp_ids @ if __lp_ids @ smap_free 0 __lp_ids! end
@@ -479,18 +479,18 @@ word l2prof_free
     __lp_out @ if __lp_out @ strbuf_free 0 __lp_out! end
 end
 
-#l2prof_samples [*] -> [* | n]
 # How many samples there are, a millisecond of CPU time each.
+[*] -> [* | n:int]
 word l2prof_samples __lp_nsamples end
 
-#l2prof_frames [* | sample] -> [* | n]
 # How many words the sample was in, each in the next one's.
+[* | sample:int] -> [* | n:int]
 word l2prof_frames __lp_len @ swap da_get end
 
-#l2prof_frame [*, sample | k] -> [*, name, name_len | key]
 # The k-th of them (0: where it ran) by its name, and the key of the source
 # line it was at (as l2prof_line_keys makes it; 0: not known, or the
 # program not an -O3 build).
+[*, sample:int | k:int] -> [*, name:ptr, name_len:int | key:any]
 word l2prof_frame
     let s k in
         s k __lp_word __lp_name
@@ -498,9 +498,9 @@ word l2prof_frame
     end
 end
 
-#__lp_line_key [* | address] -> [* | key]
 # The key of the line whose code the address is in, by the table before the
 # samples of an -O3 build.
+[* | address:any] -> [* | key:any]
 word __lp_line_key
     __lp_data @ dup @ __LP_MAGIC_LINES != if 2drop 0 ret end
     let x d in
@@ -515,14 +515,14 @@ word __lp_line_key
     end
 end
 
-#__lp_fnv [*, h, addr | len] -> [* | h]
+[*, h:int, addr:ptr | len:int] -> [* | h:int]
 word __lp_fnv
     let a n in n for i in a i + u8@ bxor 0x100000001b3 * end end
 end
 wrapping
 
-#__lp_mix [*, h | seen] -> [* | key]
 # The key of a line whose text is hashed, met so often.
+[*, h:int | seen:int] -> [* | key:int]
 word __lp_mix
     0x9e3779b97f4a7c15 * bxor
     dup 32 shr bxor 0xd6e8feb86659fd93 * dup 32 shr bxor
@@ -530,11 +530,11 @@ word __lp_mix
 end
 wrapping
 
-#l2prof_line_keys [*, path, path_len, text | text_len] -> [* | keys]
 # The key of each line of a file (a da, the first line's first), as the
 # compiler puts it into an -O3 --profile build (l2s_ssa.sl,
 # line-keys-make): a hash of the file's name, the line's text without the
 # spaces around it, and how many lines above it have the same text.
+[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [* | keys:ptr]
 word l2prof_line_keys
     let pa pn a n in
         # (the name without its directories)
@@ -562,43 +562,43 @@ word l2prof_line_keys
     end
 end
 
-#__lp_trim [*, addr | len] -> [*, addr | len]
 # Without the bytes up to a space at both ends.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __lp_trim
     while dup and-if over u8@ 33 < end do 1 - swap 1 + swap end
     while dup and-if 2dup + 1 - u8@ 33 < end do 1 - end
 end
 
-#__lp_nsamples [*] -> [* | n]
+[*] -> [* | n:int]
 word __lp_nsamples __lp_len @ da_len end
 
-#__lp_word [*, sample | k] -> [* | id]
 # Word k (from the innermost) of the sample.
+[*, sample:int | k:int] -> [* | id:any]
 word __lp_word swap __lp_off @ swap da_get + __lp_flat @ swap da_get end
 
-#__lp_outer [* | end] -> [* | id]
 # What stands for the callers a chain the walk did not finish lacks.
+[* | end:any] -> [* | id:any]
 word __lp_outer
     dup 2 == if drop "[deeper]" __lp_intern ret end
     dup 3 == if drop "[other stack]" __lp_intern ret end
     drop "[unknown]" __lp_intern
 end
 
-#__lp_zeros [*] -> [* | da]
 # An array of a 0 per name id.
+[*] -> [* | da:ptr]
 word __lp_zeros
     __lp_names @ strlist_len 64 + dup da_new swap
     for 0 da_push end
 end
 
-#__lp_cmp_count [*, a | b] -> [* | order]
 # The ids by their counts in __lp_count, most first.
+[*, a:int | b:int] -> [* | order:any]
 word __lp_cmp_count
     __lp_count @ swap da_get swap __lp_count @ swap da_get -
 end
 
-#__lp_cmp_incl [*, a | b] -> [* | order]
 # The ids by their counts, most first, then by their names.
+[*, a:int | b:int] -> [* | order:any]
 word __lp_cmp_incl
     let a b in
         __lp_count @ b da_get __lp_count @ a da_get -
@@ -607,16 +607,16 @@ word __lp_cmp_incl
     end
 end
 
-#__lp_most [*, ids | counts] -> [* | ids]
 # The ids sorted by their counts, most first (as they were for equal ones).
+[*, ids:ptr | counts:ptr] -> [* | ids:ptr]
 word __lp_most
     __lp_count!
     q( __lp_cmp_count ) da_sort_by
 end
 
-#__lp_tally [*] -> [* | order]
 # Each word's self and total samples, and the words in the order they
 # first come up as where a sample ran (__lp_count: that order's list).
+[*] -> [* | order:ptr]
 word __lp_tally
     __lp_zeros __lp_self! __lp_zeros __lp_incl! __lp_zeros __lp_stamp!
     64 da_new 0
@@ -651,13 +651,13 @@ end
 #  The report's parts
 # ---------------------------------------------------------------------------
 
-#__lp_take [*, ids | top] -> [* | n]
 # How many of the ids a table of the TOP first shows.
+[*, ids:ptr | top:int] -> [* | n:int]
 word __lp_take swap da_len min 0 max end
 
-#__lp_busiest [*, order, top | total] -> [*]
 # The words the samples were taken in, most first: their share, samples
 # and (with call chains) total share; on a terminal with a bar.
+[*, order:ptr, top:int | total:int] -> [*]
 word __lp_busiest
     1 isatty if chart_new else 0 end
     let order top total chart in
@@ -694,8 +694,8 @@ word __lp_busiest
     end
 end
 
-#__lp_when [*, order | total] -> [*]
 # When the busiest words ran: a row for each, the time from left to right.
+[*, order:ptr | total:int] -> [*]
 word __lp_when
     let order total in
         chart_new total 8 * halloc
@@ -717,8 +717,8 @@ word __lp_when
     end
 end
 
-#__lp_totals [*, top | total] -> [*]
 # The words by their total time (in them or their callees), most first.
+[*, top:int | total:int] -> [*]
 word __lp_totals
     let top total in
         "" __lp_put
@@ -745,12 +745,12 @@ word __lp_totals
     end
 end
 
-#__lp_related [*, word, word_len, step, top, total, title | title_len] -> [*]
 # The words WORD was called from (step 1, "callers") or called (step -1,
 # "callees"): per sample, each one once (recursion of the word itself left
 # out), by the share of the samples WORD is in.  A caller the walk did not
 # reach is [unknown] (or [deeper], [other stack]); the time in WORD's own
 # code is (self).
+[*, word:ptr, word_len:int, step:int, top:int, total:int, title:ptr | title_len:int] -> [*]
 word __lp_related
     let wa wn step top total ta tn in
         wa wn __lp_intern __lp_zeros __lp_zeros 64 da_new 0 0
@@ -817,14 +817,14 @@ global __lp_keys        # a counter's strings (a string list of copies), in the 
 global __lp_kcount      # each one's count
 global __lp_kmap        # string -> its index
 
-#__lp_counter [*] -> [*]
 # A new, empty counter of strings.
+[*] -> [*]
 word __lp_counter
     strlist_new __lp_keys! 64 da_new __lp_kcount! 64 smap_new_borrowed __lp_kmap!
 end
 
-#__lp_count_str [*, addr | len] -> [*]
 # Counts the string once more (it is copied the first time).
+[*, addr:ptr | len:int] -> [*]
 word __lp_count_str
     let a n in
         __lp_kmap @ a n smap_find if
@@ -840,22 +840,22 @@ word __lp_count_str
     end
 end
 
-#__lp_cmp_kcount [*, a | b] -> [* | order]
+[*, a:int | b:int] -> [* | order:any]
 word __lp_cmp_kcount __lp_kcount @ swap da_get swap __lp_kcount @ swap da_get - end
 
-#__lp_cmp_key [*, a | b] -> [* | order]
+[*, a:int | b:int] -> [* | order:int]
 word __lp_cmp_key __lp_keys @ swap strlist_get rot __lp_keys @ swap strlist_get 2swap strcmp end
 
-#__lp_kindex [* | cmp] -> [* | ids]
 # The counter's indexes, sorted by the comparator (stable).
+[* | cmp:Quot] -> [* | ids:ptr]
 word __lp_kindex
     __lp_keys @ strlist_len dup da_new swap 0
     while 2dup > do rot over da_push -rot 1 + end
     2drop swap da_sort_by
 end
 
-#__lp_chains [*, order, top, depth:int | total] -> [*]
 # For each of the busiest words, its callers' most common chains.
+[*, order:ptr, top:int, depth:int | total:int] -> [*]
 word __lp_chains
     let order top depth total in
         0
@@ -915,9 +915,9 @@ word __lp_chains
     end
 end
 
-#__lp_rooted [*, sample | sb] -> [*]
 # The sample's chain outermost first, its names between ;s ([unknown] (or
 # [deeper], [other stack]) before one the walk did not finish).
+[*, sample:int | sb:ptr] -> [*]
 word __lp_rooted
     let s sb in
         __lp_end @ s da_get __LP_COMPLETE != if
@@ -934,9 +934,9 @@ word __lp_rooted
     end
 end
 
-#__lp_node [*, parent | name] -> [* | node]
 # The child of the call tree's node with the name (a new one the first
 # time).
+[*, parent:int | name:int] -> [* | node:any]
 word __lp_node
     let p nm in
         __lp_child @ p 2097152 * nm + 1 + hm_find if ret end
@@ -954,18 +954,18 @@ word __lp_node
     end
 end
 
-#__lp_step [*, node | name] -> [* | node]
 # The child with the name, its count one more.
+[*, node:int | name:int] -> [* | node:int]
 word __lp_step
     __lp_node dup __lp_ncount @ swap da_get 1 + over __lp_ncount @ -rot swap da_set_at
 end
 
-#__lp_cmp_node [*, a | b] -> [* | order]
+[*, a:int | b:int] -> [* | order:any]
 word __lp_cmp_node __lp_ncount @ swap da_get swap __lp_ncount @ swap da_get - end
 
-#__lp_show [*, node, indent, total | minimum] -> [*]
 # The node's children, busiest first (those with less than MINIMUM percent
 # of the samples left out), each with the children of its own below it.
+[*, node:int, indent:int, total:int | minimum:float] -> [*]
 word __lp_show
     let node indent total minimum in
         __lp_kids @ node da_get dup 0 == if drop ret end
@@ -992,8 +992,8 @@ word __lp_show
     end
 end
 
-#__lp_tree [*, total | minimum] -> [*]
 # The call tree from the outermost callers down.
+[*, total:int | minimum:float] -> [*]
 word __lp_tree
     let total minimum in
         1 da_new -1 da_push __lp_nname! 1 da_new 0 da_push __lp_ncount!
@@ -1019,9 +1019,9 @@ word __lp_tree
     end
 end
 
-#__lp_collapsed [*, path | path_len] -> [*]
 # The samples' chains as collapsed stacks (root;...;word COUNT, sorted),
 # written to the file.
+[*, path:ptr | path_len:int] -> [*]
 word __lp_collapsed
     let pa pn in
         __lp_counter
@@ -1056,9 +1056,9 @@ word __lp_collapsed
     end
 end
 
-#__lp_lines [*, program, program_len, top | total] -> [*]
 # The source lines the samples were taken at (addr2line over a --debug
 # build), most first.
+[*, program:ptr, program_len:int, top:int | total:int] -> [*]
 word __lp_lines
     let pa pn top total in
         "" __lp_put
@@ -1121,9 +1121,9 @@ word __lp_lines
     end
 end
 
-#__lp_hot [*, order, total, minimum, path | path_len] -> [*]
 # The words with at least MINIMUM percent of the samples (their own code's)
 # written to the file, a line each, for --hot-words.
+[*, order:ptr, total:int, minimum:float, path:ptr | path_len:int] -> [*]
 word __lp_hot
     let order total minimum pa pn in
         256 strbuf_new 0 0
@@ -1153,13 +1153,13 @@ end
 
 global __lp_opts        # the options' values (cells, see l2prof_run)
 
-#__lp_opt [* | k] -> [* | addr]
 # The address of option cell k.
+[* | k:int] -> [* | addr:ptr]
 word __lp_opt 8 * __lp_opts @ + end
 
-#__lp_number [*, addr, len | float] -> [*, value | ok]
 # The option's value: an integer, or (FLOAT) a double; 0 (said) when it is
 # not one.
+[*, addr:ptr, len:int | float:int] -> [*, value:any | ok:bool]
 word __lp_number
     let a n fl in
         a n fl if str>float else parse_int end
@@ -1169,10 +1169,10 @@ word __lp_number
     end
 end
 
-#l2prof_run [* | args] -> [* | status]
 # The profile tool's command line (a string list: PROGRAM [SAMPLES] and
 # the options in the usage text): the report on stdout, and its exit
 # status.
+[* | args:ptr] -> [* | status:int]
 word l2prof_run
     dup "--heap" strlist_contains? if l2heap_run ret end
     # (the options: 0 top, 1 hot, 2 hot's length, 3 minimum, 4 minimum
@@ -1307,8 +1307,8 @@ word l2prof_run
     0
 end
 
-#l2prof_main [*] -> [* | status]
 # l2prof_run on the program's arguments (after its name).
+[*] -> [* | status:int]
 word l2prof_main
     strlist_new 1
     let sl i in

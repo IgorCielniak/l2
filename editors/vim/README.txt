@@ -5,7 +5,7 @@ Runtime files for .sl files:
 
   ftdetect/l2.vim     *.sl (and a #! line naming l2) is filetype l2
   syntax/l2.vim       highlighting: definitions and their names, macro
-                      parameters, quotations with splices, effect comments,
+                      parameters, quotations with splices, stack effects,
                       strings, characters, numbers, imports, externs and
                       callbacks, structs, directives, let locals; :asm
                       bodies with Vim's NASM syntax (let g:l2_asm_syntax = 0

@@ -137,7 +137,7 @@ into their closed forms and loops filling or copying memory into `rep stos` /
 `rep movs`, shrink-wrapping (a base case returns before the frame is made), and
 divisions by constants without the rounding fix-up where branches tell the
 dividend is 0 or more. A call writes the stacks back to memory for the
-word it calls (its effect comment, or what the stack-effect check found, says how
+word it calls (its effect, or what the stack-effect check found, says how
 many cells it takes and leaves), or for the C function it calls (an `extern`; a
 variadic one with its count of extra arguments a constant). A call of a word whose
 effect is not known (`call` of an address, a word whose code leaves a number of cells

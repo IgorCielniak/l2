@@ -3,19 +3,19 @@ import ../stdlib/io.sl
 import ../stdlib/arr.sl
 
 # Get element from static array, preserving the array pointer
-# [*, arr | i] -> [*, arr | value]
+[*, arr:ptr | i:int] -> [*, arr:ptr | value:any]
 word aget
     over swap arr_get
 end
 
 # Set element in static array, preserving the array pointer
-# [*, arr, value | i] -> [* | arr]
+[*, arr:ptr, value:any | i:int] -> [* | arr:ptr]
 word aset
     rot dup >r -rot swap arr_set_at r>
 end
 
 # Swap elements at indices i and j in a static array
-# [*, arr, i | j] -> [* | arr]
+[*, arr:ptr, i:int | j:any] -> [* | arr:ptr]
 word arr_swap
     >r >r
     0 rpick aget
@@ -28,7 +28,7 @@ word arr_swap
 end
 
 # Lomuto partition (ascending, signed comparison)
-# [*, arr, lo | hi] -> [*, arr | pivot_index]
+[*, arr:ptr, lo:any | hi:any] -> [*, arr:ptr | pivot_index:any]
 word partition
     >r >r
     1 rpick aget
@@ -50,7 +50,7 @@ word partition
 end
 
 # Recursive quicksort
-# [*, arr, lo | hi] -> [* | arr]
+[*, arr:ptr, lo:any | hi:any] -> [* | arr:ptr]
 word qsort_rec
     over over >= if
         drop drop
@@ -71,7 +71,7 @@ word qsort_rec
 end
 
 # Quicksort for static arrays (in-place, ascending)
-# [* | arr] -> [* | arr]
+[* | arr:ptr] -> [* | arr:ptr]
 word arr_qsort
     dup @ dec
     dup 0 < if

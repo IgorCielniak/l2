@@ -77,7 +77,7 @@ const LEARN_DONE 1          # solved,
 const LEARN_SKIPPED 2       # left out for now
 
 # The line between the program and its tests in the file one writes.
-#LEARN_LINE [*] -> [* | s:str]
+[*] -> [* | s:str]
 word LEARN_LINE "# ---- The tests (leave them as they are) ----" end
 
 struct Learn
@@ -163,8 +163,8 @@ struct LearnTest
     field whyn int
 end
 
-#__learn_read [*, path:ptr | len:int] -> [*, text:ptr, len:int | ok:flag]
 # file_read, "" for a file that cannot be read.
+[*, path:ptr | len:int] -> [*, text:ptr, len:int | ok:bool]
 word __learn_read file_read dup not if drop 2drop 0 0 0 end end
 
 # ---------------------------------------------------------------------------
@@ -195,8 +195,8 @@ global __lp_flags           # the exercise's options
 global __lp_flagsn
 global __lp_part            # where the task or the hint began (-1: none)
 
-#__lp_wrong [*, what:ptr | len:int] -> [*]
 # Something wrong at the line.
+[*, what:ptr | len:int] -> [*]
 word __lp_wrong
     let what:str in
         __lp_learn @ __lp_lesson @
@@ -209,16 +209,16 @@ word __lp_wrong
     end
 end
 
-#__lp_keep [*, text:ptr | len:int] -> [*, text:ptr | len:int]
 # A copy in the arena, without the empty lines around it.
+[*, text:ptr | len:int] -> [*, text:ptr | len:int]
 word __lp_keep
     while dup 0 > and-if over u8@ 10 == end do 1 - swap 1 + swap end
     rtrim
     let t:str in __lp_learn @ Learn.ar@ t arena_strdup end
 end
 
-#__lp_leave [*] -> [*]
 # The exercise ends here: what it lacks is said.
+[*] -> [*]
 word __lp_leave
     __lp_state @ __LP_PAGE == if ret end
     __lp_ex @
@@ -234,8 +234,8 @@ word __lp_leave
     __LP_PAGE __lp_state! 0 __lp_ex!
 end
 
-#__lp_fence [*, page:ptr, start:int, tag:str, text:ptr | len:int] -> [*]
 # A fenced block of the page (its first line at START).
+[*, page:ptr, start:int, tag:str, text:ptr | len:int] -> [*]
 word __lp_fence
     let page start tag:str text:str in
         __lp_ex @
@@ -266,8 +266,8 @@ word __lp_fence
     end
 end
 
-#__lp_hint [*, page:ptr | end:int] -> [*]
 # The hint that ends here kept, if there is one.
+[*, page:ptr | end:int] -> [*]
 word __lp_hint
     let page end_ in
         __lp_part @ 0 < if ret end
@@ -278,9 +278,9 @@ word __lp_hint
     end
 end
 
-#__lp_dedent [*, text:ptr | len:int] -> [*, text:ptr | len:int]
 # A list item's text with its other lines as far left as its first (in the
 # arena).
+[*, text:ptr | len:int] -> [*, text:ptr | len:int]
 word __lp_dedent
     let t:str in
         t 10 str_cut not if 2drop ret end
@@ -292,8 +292,8 @@ word __lp_dedent
     end
 end
 
-#__lp_item [*, line:ptr | len:int] -> [* | n:int]
 # How long the "N. " at the line's start is, 0 for none.
+[*, line:ptr | len:int] -> [* | n:int]
 word __lp_item
     let t:str in
         0 while dup t.len < and-if dup t.ptr + u8@ is_digit? end do 1 + end
@@ -304,8 +304,8 @@ word __lp_item
     end
 end
 
-#__lp_new [*, page:ptr, at:int, next:int, name:ptr | len:int] -> [*]
 # An exercise begins at the line AT (its task at NEXT): its name and options.
+[*, page:ptr, at:int, next:int, name:ptr | len:int] -> [*]
 word __lp_new
     trim ' ' str_cut drop trim __lp_flagsn! __lp_flags!
     let page at next name:str in
@@ -330,8 +330,8 @@ word __lp_new
     end
 end
 
-#__lp_text [*, page:ptr, at:int, next:int, line:ptr | len:int] -> [*]
 # A line outside the fenced blocks (the next one starts at NEXT).
+[*, page:ptr, at:int, next:int, line:ptr | len:int] -> [*]
 word __lp_text
     let page at next line:str in
         line "<!-- exercise: " starts_with? line " -->" ends_with? and if
@@ -379,8 +379,8 @@ word __lp_text
     end
 end
 
-#__lp_page [*, page:ptr | len:int] -> [*]
 # The page's exercises, into __lp_lesson.
+[*, page:ptr | len:int] -> [*]
 word __lp_page
     __LP_PAGE __lp_state! 0 __lp_ex! 0 __lp_from! "" __lp_sectionn! __lp_section! 0 __lp_used! -1 __lp_tryat! -1 __lp_part!
     __lp_more @ strbuf_reset drop 0 __lp_line!
@@ -411,8 +411,8 @@ word __lp_page
     end
 end
 
-#__learn_end [*, lesson, page:ptr | len:int] -> [*]
 # What the page says after its last step.
+[*, lesson:LearnLesson, page:ptr | len:int] -> [*]
 word __learn_end
     let s:LearnLesson page:str in
         page "\n</details>\n\n## " last_index_of
@@ -429,8 +429,8 @@ word __learn_end
     end
 end
 
-#learn_end [* | exercise] -> [*, title:ptr, title_len:int, text:ptr | len:int]
 # What the page says when the last step is done, empty at the others.
+[* | exercise:LearnExercise] -> [*, title:ptr, title_len:int, text:ptr | len:int]
 word learn_end
     let e:LearnExercise in
         e.lesson@ let s:LearnLesson in
@@ -440,8 +440,8 @@ word learn_end
     end
 end
 
-#__learn_lesson [*, learn, project:flag, name:ptr | len:int] -> [*]
 # The tutorial or project of the name read, a lesson if it has exercises.
+[*, learn:Learn, project:bool, name:ptr | len:int] -> [*]
 word __learn_lesson
     let l:Learn project name:str in
         l.ar@ LearnLesson.size arena_zalloc
@@ -468,8 +468,8 @@ end
 #  A program put together from its definitions
 # ---------------------------------------------------------------------------
 
-#__learn_line [*, text:ptr, len:int | at:int] -> [* | next:int]
 # Where the line at AT ends, its newline included; a string goes on over it.
+[*, text:ptr, len:int | at:int] -> [* | next:int]
 word __learn_line
     0
     let t:str at quoted in
@@ -499,16 +499,16 @@ end
 const __LEARN_BLOCKS " word struct enum union variant macro inline relative grammar bits extend test test-each "
 const __LEARN_LINES " import const global sized_global extern callback "
 
-#__learn_first [*, line:ptr | len:int] -> [*, word:ptr | len:int]
 # Its first word (a view).
+[*, line:ptr | len:int] -> [*, word:ptr | len:int]
 word __learn_first
     let l:str in
         l ' ' index_of_byte let k in l.ptr k 0 < if l.len else k end end
     end
 end
 
-#__learn_is? [*, line:ptr, len:int, words:ptr | words_len:int] -> [* | flag]
 # Its first word is one of those.
+[*, line:ptr, len:int, words:ptr | words_len:int] -> [* | bool]
 word __learn_is?
     let l:str words:str in
         l __learn_first " %s " sprintf
@@ -516,8 +516,8 @@ word __learn_is?
     end
 end
 
-#__learn_ended? [*, line:ptr | len:int] -> [* | flag]
 # Its last word, a comment after it left out, is `end`.
+[*, line:ptr | len:int] -> [* | bool]
 word __learn_ended?
     let l:str in
         l " #" last_index_of let k in l.ptr k 0 < if l.len else k end rtrim end
@@ -525,11 +525,11 @@ word __learn_ended?
     end
 end
 
-#__learn_pieces [*, program:ptr | len:int] -> [* | list]
 # Its imports and definitions (views), each with the comment and the effect right
 # above it.  A comment
 # with an empty line after it is one too.  A definition goes on with
 # lines that are not indented when its `end` has not come.
+[*, program:ptr | len:int] -> [* | list:ptr]
 word __learn_pieces
     strlist_new 0 -1 -1 0 0
     let t:str list at from note open ended in
@@ -564,14 +564,14 @@ word __learn_pieces
     end
 end
 
-#__learn_above? [*, line:ptr | len:int] -> [* | flag]
 # The line stands above a definition: a comment or an effect.
+[*, line:ptr | len:int] -> [* | bool]
 word __learn_above?
     let l:str in l.ptr u8@ let c in c is? ['#' | '['] end l "R:" starts_with? or end
 end
 
-#__learn_goes_on? [*, line:ptr | len:int] -> [* | flag]
 # The line belongs to the definition before it.
+[*, line:ptr | len:int] -> [* | bool]
 word __learn_goes_on?
     let l:str in
         l.ptr u8@ let c in c is? [' ' | 9 | '}' | ';' | ')'] end
@@ -579,9 +579,9 @@ word __learn_goes_on?
     end
 end
 
-#__learn_key [*, piece:ptr | len:int] -> [*, key:ptr | len:int]
 # What it defines (a view): `word NAME`, `const NAME`, a whole import; a
 # comment alone is its own key.
+[*, piece:ptr | len:int] -> [*, key:ptr | len:int]
 word __learn_key
     let p:str in
         p
@@ -603,9 +603,9 @@ word __learn_key
     end
 end
 
-#learn_merge [*, program:ptr, len:int, new:ptr, new_len:int | keep:flag] -> [*, text:ptr | len:int]
 # The program with the definitions of NEW put in (a new string), those it has
 # already in their place, or left as they are with KEEP.
+[*, program:ptr, len:int, new:ptr, new_len:int | keep:bool] -> [*, text:ptr | len:int]
 word learn_merge
     let p:str n:str keep in p __learn_pieces n __learn_pieces keep end
     let have new keep in
@@ -623,8 +623,8 @@ word learn_merge
     end
 end
 
-#__learn_at [*, list, key:ptr | len:int] -> [* | at:int]
 # The definition's place in the list, -1 for none.
+[*, list:ptr, key:ptr | len:int] -> [* | at:int]
 word __learn_at
     let list k:str in
         list strlist_foreach i in __learn_key k streq if i ret end end
@@ -632,9 +632,9 @@ word __learn_at
     end
 end
 
-#__learn_place [*, have, new | i:int] -> [* | at:int]
 # Where the new definition I goes: an import after the imports, data before the
 # words, a word before the next one of NEW that is there, else before main.
+[*, have:ptr, new:ptr | i:int] -> [* | at:int]
 word __learn_place
     let have new i in
         new i strlist_get __learn_key
@@ -655,19 +655,19 @@ word __learn_place
     end
 end
 
-#__learn_kind? [*, piece:ptr, len:int, kind:ptr | kind_len:int] -> [* | flag]
+[*, piece:ptr, len:int, kind:ptr | kind_len:int] -> [* | bool]
 word __learn_kind? 2swap __learn_key 2swap starts_with? end
 
-#__learn_insert [*, list, at:int, piece:ptr | len:int] -> [* | list]
 # (a strlist is an array with two cells for each)
+[*, list:ptr, at:int, piece:ptr | len:int] -> [* | list:ptr]
 word __learn_insert let list at p:str in list at 2 * p.len da_insert at 2 * p.ptr da_insert end end
 
-#__learn_put [*, list, at:int, piece:ptr | len:int] -> [*]
+[*, list:ptr, at:int, piece:ptr | len:int] -> [*]
 word __learn_put let list at p:str in list at 2 * p.ptr da_set_at list at 2 * 1 + p.len da_set_at end end
 
-#__learn_join [* | list] -> [*, text:ptr | len:int]
 # The definitions with an empty line between them, but not between two imports,
 # constants or the like of a line each.
+[* | list:ptr] -> [*, text:ptr | len:int]
 word __learn_join
     1024 strbuf_new "" 0
     let list sb before:str lines in
@@ -685,9 +685,9 @@ word __learn_join
     end
 end
 
-#__learn_steps [*, learn | lesson] -> [*]
 # Each exercise's whole program: a tutorial's is the page's, a project's grows
 # from step to step.
+[*, learn:Learn | lesson:LearnLesson] -> [*]
 word __learn_steps
     let l:Learn s:LearnLesson in
         s.exercises@ da_foreach i in
@@ -707,10 +707,10 @@ word __learn_steps
     end
 end
 
-#learn_differs [*, program:ptr, len:int, other:ptr | other_len:int] -> [*, text:ptr | len:int]
 # The definitions one of the programs has and the other has not, or has
 # otherwise (a new string, "" for none).  Their order and comments that stand
 # alone make no difference.
+[*, program:ptr, len:int, other:ptr | other_len:int] -> [*, text:ptr | len:int]
 word learn_differs
     let a:str b:str in a __learn_pieces b __learn_pieces end
     64 strbuf_new
@@ -739,9 +739,9 @@ end
 #  The lessons
 # ---------------------------------------------------------------------------
 
-#learn_dir [*] -> [*, path:ptr | len:int]
 # The folder of what one writes: $XDG_DATA_HOME/l2-learn, else
 # ~/.local/share/l2-learn (a new string).
+[*] -> [*, path:ptr | len:int]
 word learn_dir
     "XDG_DATA_HOME" getenv over 0 > and if "l2-learn" path_join ret end
     2drop
@@ -749,10 +749,10 @@ word learn_dir
     ".local/share/l2-learn" path_join
 end
 
-#learn_open [*, docs:ptr, docs_len:int, dir:ptr | dir_len:int] -> [* | learn]
 # The lessons of the folder DOCS, the tutorials and then the projects, with
 # what is done in the folder DIR; free it with learn_free.  Without a README.md
 # there it has no lessons.
+[*, docs:ptr, docs_len:int, dir:ptr | dir_len:int] -> [* | learn:Learn]
 word learn_open
     let docs:str dir:str in
         65536 arena_new
@@ -787,7 +787,7 @@ word learn_open
     end
 end
 
-#learn_free [* | learn] -> [*]
+[* | learn:Learn] -> [*]
 word learn_free
     let l:Learn in
         l.lessons@ da_foreach
@@ -802,9 +802,9 @@ word learn_free
     end
 end
 
-#learn_find [*, learn, what:ptr | len:int] -> [* | exercise]
 # The exercise LESSON/NAME; for LESSON its first one that is open (the first
 # when none is); 0 for none.
+[*, learn:Learn, what:ptr | len:int] -> [* | exercise:any]
 word learn_find
     '/' str_cut
     let l:Learn lesson:str name:str whole in
@@ -822,8 +822,8 @@ word learn_find
     end
 end
 
-#learn_lesson_next [* | lesson] -> [* | exercise]
 # The lesson's first exercise that is open, else its first.
+[* | lesson:LearnLesson] -> [* | exercise:any]
 word learn_lesson_next
     let s:LearnLesson in
         s.exercises@ da_foreach
@@ -833,8 +833,8 @@ word learn_lesson_next
     end
 end
 
-#learn_next [*, learn | exercise] -> [* | exercise]
 # The one after it, 0 after the last.
+[*, learn:Learn | exercise:LearnExercise] -> [* | exercise:LearnExercise]
 word learn_next
     let l:Learn e:LearnExercise in
         e.lesson@
@@ -846,8 +846,8 @@ word learn_next
     end
 end
 
-#learn_before [*, learn | exercise] -> [* | exercise]
 # The one before it, 0 before the first.
+[*, learn:Learn | exercise:LearnExercise] -> [* | exercise:LearnExercise]
 word learn_before
     let l:Learn e:LearnExercise in
         e.lesson@
@@ -859,9 +859,9 @@ word learn_before
     end
 end
 
-#learn_current [* | learn] -> [* | exercise]
 # Where to go on: the first one that is open, else the first skipped one,
 # else 0.
+[* | learn:Learn] -> [* | exercise:LearnExercise|0]
 word learn_current
     let l:Learn in
         2 for state in
@@ -875,8 +875,8 @@ word learn_current
     end
 end
 
-#learn_done [* | lesson] -> [* | n:int]
 # How many of the lesson's exercises are solved.
+[* | lesson:LearnLesson] -> [* | n:int]
 word learn_done
     0 let s:LearnLesson n in
         s.exercises@ da_foreach LearnExercise.state@ LEARN_DONE == if 1 n+! end end
@@ -888,8 +888,8 @@ end
 #  What is done: the file `progress`, a line "STATE LESSON/NAME" each
 # ---------------------------------------------------------------------------
 
-#__learn_progress [* | learn] -> [*]
 # The states read.
+[* | learn:Learn] -> [*]
 word __learn_progress
     let l:Learn in
         l.lessons@ da_foreach LearnLesson.exercises@ da_foreach LEARN_OPEN LearnExercise.state! end end
@@ -916,9 +916,9 @@ word __learn_progress
     end
 end
 
-#learn_mark [*, learn, exercise | state] -> [* | res:int]
 # The exercise's state set and kept: 0, or a negative errno.  (The file is read
 # again first: another program may have changed it.)
+[*, learn:Learn, exercise:LearnExercise | state:int] -> [* | res:int]
 word learn_mark
     let l:Learn e:LearnExercise state in
         l __learn_progress
@@ -952,15 +952,15 @@ end
 #  The file one writes
 # ---------------------------------------------------------------------------
 
-#learn_text [* | exercise] -> [*, text:ptr | len:int]
 # The program the page starts with and its tests (a new string).
+[* | exercise:LearnExercise] -> [*, text:ptr | len:int]
 word learn_text
     let e:LearnExercise in e e.start@ e.startn@ __learn_with_tests end
 end
 
-#learn_start [*, learn | exercise] -> [*, text:ptr | len:int]
 # The file at the start (a new string): learn_text's, but a project's step
 # goes on with one's own program when one solved the step before.
+[*, learn:Learn | exercise:LearnExercise] -> [*, text:ptr | len:int]
 word learn_start
     let l:Learn e:LearnExercise in
         e.lesson@ LearnLesson.project@ e.at@ and if
@@ -983,7 +983,7 @@ word learn_start
     end
 end
 
-#__learn_with_tests [*, exercise, program:ptr | len:int] -> [*, text:ptr | len:int]
+[*, exercise:LearnExercise, program:ptr | len:int] -> [*, text:ptr | len:int]
 word __learn_with_tests
     rtrim
     let e:LearnExercise p:str in
@@ -992,9 +992,9 @@ word __learn_with_tests
     end
 end
 
-#__learn_own [*, exercise, text:ptr | len:int] -> [*, text:ptr | len:int]
 # The file's part that is one's own: what is before the tests (their line
 # may have been deleted: then up to the tests' first one).
+[*, exercise:LearnExercise, text:ptr | len:int] -> [*, text:ptr | len:int]
 word __learn_own
     let e:LearnExercise t:str in
         t LEARN_LINE index_of
@@ -1007,24 +1007,24 @@ word __learn_own
     end
 end
 
-#learn_path [*, learn | exercise] -> [*, path:ptr | len:int]
 # The file for the exercise (a new string).
+[*, learn:Learn | exercise:LearnExercise] -> [*, path:ptr | len:int]
 word learn_path
     let l:Learn e:LearnExercise in
         e.lesson@ let s:LearnLesson in l.dir@ l.dirn@ s.name@ s.namen@ e.name@ e.namen@ "%s/%s/%s.sl" sprintf end
     end
 end
 
-#learn_reset [*, learn | exercise] -> [* | res:int]
 # The file as it was at the start: 0, or a negative errno.
+[*, learn:Learn | exercise:LearnExercise] -> [* | res:int]
 word learn_reset let l e in l e l e learn_start end learn_write end
 
-#learn_take [*, learn | exercise] -> [* | res:int]
 # The page's program of the step before in place of one's own.
+[*, learn:Learn | exercise:LearnExercise] -> [* | res:int]
 word learn_take dup learn_text learn_write end
 
-#learn_write [*, learn, exercise, text:ptr | len:int] -> [* | res:int]
 # The exercise's file with the text (taken): 0, or a negative errno.
+[*, learn:Learn, exercise:LearnExercise, text:ptr | len:int] -> [* | res:int]
 word learn_write
     let l:Learn e:LearnExercise t:str in
         l e learn_path t
@@ -1035,9 +1035,9 @@ word learn_write
     end
 end
 
-#learn_work [*, learn | exercise] -> [*, path:ptr, len:int | res:int]
 # The exercise's file, made when it is not there (a new string), with the
 # page's tests: 0, or a negative errno.
+[*, learn:Learn | exercise:LearnExercise] -> [*, path:ptr, len:int | res:int]
 word learn_work
     let l:Learn e:LearnExercise in
         l e learn_path
@@ -1068,11 +1068,11 @@ const __LEARN_TESTS_MS 1200000
 const __LEARN_XCPU 152          # what sh says of a program stopped by SIGXCPU
 const __LEARN_MEM "1048576"     # and its memory (KB)
 
-#learn_compiles? [* | exercise] -> [* | flag:flag]
 # The program runs the compiler (build.sl) or has it in it (eval.sl,
 # l2build.sl), or makes large blocks that it saves (relptr.sl).  It reserves
 # more addresses than a lesson's program may have otherwise, so there is no
 # limit then, and its files may be larger.
+[* | exercise:LearnExercise] -> [* | bool]
 word learn_compiles?
     let e:LearnExercise in
         e.start@ e.startn@
@@ -1085,27 +1085,27 @@ end
 
 const __LEARN_XFSZ 25           # SIGXFSZ
 
-#learn_can_stop [*] -> [*]
 # Before a program is started with a limit for what it prints: the signal that
 # stops it has its default action.  A program that Python started (a CI's
 # script) ignores it, and so would all that it starts.
+[*] -> [*]
 word learn_can_stop __LEARN_XFSZ signal_default ignore end
 
-#learn_file_limit [* | compiles:flag] -> [* | blocks:int]
 # The limit for the files of a program, what it prints among them, in the
 # shell's blocks of 512 bytes: one that prints without an end is stopped at
 # 512 KB.  One that compiles writes larger ones.
+[* | compiles:bool] -> [* | blocks:int]
 word learn_file_limit if 524288 else 1024 end end
 
-#learn_compiler [*, compiler:ptr | len:int] -> [*, path:ptr | len:int]
 # The compiler for a program in any folder: its path made absolute, or the
 # name that is looked up in the PATH (a new string).
+[*, compiler:ptr | len:int] -> [*, path:ptr | len:int]
 word learn_compiler 2dup "/" contains? if path_abs else str_copy end end
 
-#learn_check [*, exercise, text:ptr, text_len:int, path:ptr, path_len:int, compiler:ptr | compiler_len:int] -> [* | result]
 # The text of the exercise's file (PATH, whose folder the imports are looked
 # up in) compiled and run: free the result with learn_result_free.  It is a
 # copy with the page's tests that runs.
+[*, exercise:LearnExercise, text:ptr, text_len:int, path:ptr, path_len:int, compiler:ptr | compiler_len:int] -> [* | result:any]
 word learn_check
     LearnResult.size halloc
     let e:LearnExercise text:str path:str compiler:str r:LearnResult in
@@ -1145,9 +1145,9 @@ word learn_check
     end
 end
 
-#__learn_unmain [*, text:ptr, len:int | exercise] -> [*, text:ptr | len:int]
 # A step's program has a main and its tests need the place: it gets another
 # name (the text taken).
+[*, text:ptr, len:int | exercise:LearnExercise] -> [*, text:ptr | len:int]
 word __learn_unmain
     let e:LearnExercise in
         e.tests@ e.lesson@ LearnLesson.project@ and if
@@ -1157,8 +1157,8 @@ word __learn_unmain
     end
 end
 
-#__learn_args [*, cmd, words:ptr | len:int] -> [* | cmd]
 # Each of the words an argument.
+[*, cmd:ptr, words:ptr | len:int] -> [* | cmd:ptr]
 word __learn_args
     split_ws
     let ls in
@@ -1167,9 +1167,9 @@ word __learn_args
     end
 end
 
-#__learn_said [*, text:ptr | len:int] -> [*, text:ptr | len:int]
 # What the compiler said without its lines on what it did, also in its own
 # compile-time code (a new string).
+[*, text:ptr | len:int] -> [*, text:ptr | len:int]
 word __learn_said
     lines 256 strbuf_new
     let ls sb in
@@ -1184,13 +1184,13 @@ word __learn_said
     end
 end
 
-#__learn_trim [*, text:ptr | len:int] -> [*, text:ptr | len:int]
 # The text without the empty lines around it.
+[*, text:ptr | len:int] -> [*, text:ptr | len:int]
 word __learn_trim while dup 0 > and-if over u8@ 10 == end do 1 - swap 1 + swap end rtrim end
 
-#__learn_run [*, result, exercise, exe:ptr, exe_len:int, path:ptr, path_len:int, compiler:ptr | compiler_len:int] -> [*]
 # The program run, its tests' results or what it printed.  One that compiles
 # others (build.sl) does it with the same compiler.
+[*, result:LearnResult, exercise:LearnExercise, exe:ptr, exe_len:int, path:ptr, path_len:int, compiler:ptr | compiler_len:int] -> [*]
 word __learn_run
     let r:LearnResult e:LearnExercise exe:str path:str compiler:str in
         # (what a main or a test prints goes to a file, 512 KB at most: one that
@@ -1224,16 +1224,16 @@ word __learn_run
     end
 end
 
-#__learn_main? [*, path:ptr | len:int] -> [* | flag]
 # Whether the file defines main.
+[*, path:ptr | len:int] -> [* | bool]
 word __learn_main?
     __learn_read not if 2drop 0 ret end
     let t:str in t "\nword main" contains? t.ptr t.len str_free end
 end
 
-#__learn_wait [*, exe:ptr, exe_len:int | cmd] -> [*, out:ptr, out_len:int, err:ptr, err_len:int | code:int]
 # A program that writes to files run within its time: "", what it said on
 # stderr and its exit code (-110: it waited too long).
+[*, exe:ptr, exe_len:int | cmd:ptr] -> [*, out:ptr, out_len:int, err:ptr, err_len:int | code:int]
 word __learn_wait
     let exe:str cmd in
         monotonic_ns cmd cmd_spawn 0
@@ -1260,8 +1260,8 @@ word __learn_wait
     end
 end
 
-#__learn_ended [*, code:int, err:ptr | len:int] -> [*, text:ptr | len:int]
 # How a program that did not end well ended (a new string).
+[*, code:int, err:ptr | len:int] -> [*, text:ptr | len:int]
 word __learn_ended
     trim
     let code err:str in
@@ -1278,8 +1278,8 @@ word __learn_ended
     end
 end
 
-#__learn_add [*, result, ok:flag, name:ptr, name_len:int, why:ptr | why_len:int] -> [*]
 # A test's result (the name copied, WHY taken).
+[*, result:LearnResult, ok:bool, name:ptr, name_len:int, why:ptr | why_len:int] -> [*]
 word __learn_add
     LearnTest.size halloc
     let r:LearnResult ok name:str why:str t:LearnTest in
@@ -1288,13 +1288,13 @@ word __learn_add
     end
 end
 
-#__learn_good? [*, status:ptr | len:int] -> [* | flag:flag]
 # A test marked @xfail is good when it fails: so a page checks that a test the
 # learner writes finds a mistake.
+[*, status:ptr | len:int] -> [* | bool]
 word __learn_good? 2dup "passed" streq -rot "xfailed" streq or end
 
-#__learn_tests [*, result, report:ptr | len:int] -> [*]
 # The tests' results from test.sl's JSON report.
+[*, result:LearnResult, report:ptr | len:int] -> [*]
 word __learn_tests
     json_parse
     let r:LearnResult j in
@@ -1322,9 +1322,9 @@ word __learn_tests
     end
 end
 
-#__learn_why [*, message:ptr | len:int] -> [*, text:ptr | len:int]
 # A test's message without the places, its lines' indent off; of a crash what
 # happened in plain words, and the word it was in (a new string).
+[*, message:ptr | len:int] -> [*, text:ptr | len:int]
 word __learn_why
     2dup learn_plain
     let said:str plain:str in
@@ -1360,9 +1360,9 @@ word __learn_why
     end
 end
 
-#learn_compare [*, out:ptr, out_len:int, want:ptr | want_len:int] -> [*, text:ptr | len:int]
 # Where what a program printed is not what it shall print (a new string, ""
 # when it is).  Spaces at a line's end and empty lines at the end do not count.
+[*, out:ptr, out_len:int, want:ptr | want_len:int] -> [*, text:ptr | len:int]
 word learn_compare
     rtrim lines -rot rtrim lines
     let want have in
@@ -1389,15 +1389,15 @@ word learn_compare
     end
 end
 
-#__learn_nth [*, list | i:int] -> [*, text:ptr, len:int | there:flag]
+[*, list:ptr | i:int] -> [*, text:ptr, len:int | there:bool]
 word __learn_nth
     let ls i in i ls strlist_len < if ls i strlist_get rtrim 1 else "" 0 end end
 end
 
-#learn_plain [*, said:ptr | len:int] -> [*, text:ptr | len:int]
 # In plain words what a program did that crashed or did not end, from what the
 # crash handler, the test runner or this library said ("" for anything else),
 # and what a test marked @xfail says that passes.
+[*, said:ptr | len:int] -> [*, text:ptr | len:int]
 word learn_plain
     let t:str in
         t "marked @xfail" contains? if "There is a mistake in this one, and nothing was said about it." ret end
@@ -1422,11 +1422,11 @@ end
 #  One's program beside the page's
 # ---------------------------------------------------------------------------
 
-#learn_other_way [*, exercise, text:ptr | len:int] -> [*, way:ptr, way_len:int | shorter:flag]
 # The words of the page's solution that one's program (the exercise's file)
 # writes in another way, when they are not longer (a new string, "" for none),
 # and whether they are shorter.  Names of locals, comments and line breaks make
 # no difference.
+[*, exercise:LearnExercise, text:ptr | len:int] -> [*, way:ptr, way_len:int | shorter:bool]
 word learn_other_way
     let e:LearnExercise text:str in e e text __learn_own end
     let e:LearnExercise own:str in
@@ -1458,8 +1458,8 @@ word learn_other_way
     end
 end
 
-#__learn_named [*, list | like] -> [* | list]
 # The definitions of the list (taken) that have the name of one in the other.
+[*, list:ptr | like:ptr] -> [* | list:ptr]
 word __learn_named
     strlist_new
     let all like some in
@@ -1472,9 +1472,9 @@ word __learn_named
     end
 end
 
-#__learn_words [*, program:ptr | len:int] -> [* | list]
 # Its definitions of words (views): from a line that begins with `word` to the
 # line before the next one that begins at the left, `end` included.
+[*, program:ptr | len:int] -> [* | list:ptr]
 word __learn_words
     strlist_new -1
     let t:str list from in
@@ -1498,9 +1498,9 @@ word __learn_words
     end
 end
 
-#__learn_same [*, word:ptr | len:int] -> [*, form:ptr, len:int | n:int]
 # The word with one space between its tokens, without comments, its locals
 # numbered (a new string), and how many tokens it has.
+[*, word:ptr | len:int] -> [*, form:ptr, len:int | n:int]
 word __learn_same
     __learn_tokens
     128 strbuf_new strlist_new 0
@@ -1528,9 +1528,9 @@ word __learn_same
     end
 end
 
-#__learn_base [*, token:ptr | len:int] -> [* | n:int]
 # How long the name is a token begins with: `sum` of `sum!` and `sum+!`, `r` of
 # `r.w@`.
+[*, token:ptr | len:int] -> [* | n:int]
 word __learn_base
     let t:str in
         t "+!" ends_with? if t.len 2 - for i in t.ptr i + u8@ '.' == if i ret end end t.len 2 - ret end
@@ -1539,8 +1539,8 @@ word __learn_base
     end
 end
 
-#__learn_tokens [*, text:ptr | len:int] -> [* | list]
 # Its tokens (views), a string whole, comments left out.
+[*, text:ptr | len:int] -> [* | list:ptr]
 word __learn_tokens
     strlist_new 0
     let t:str list at in
@@ -1565,7 +1565,7 @@ word __learn_tokens
     end
 end
 
-#learn_result_free [* | result] -> [*]
+[* | result:LearnResult] -> [*]
 word learn_result_free
     let r:LearnResult in
         r.tests@ da_foreach
@@ -1581,10 +1581,10 @@ end
 
 const __LR_SPACE 1          # a space that stays in its line, until the end
 
-#learn_render [*, markdown:ptr, len:int | width:int] -> [*, text:ptr | len:int]
 # Markdown as text in lines of at most WIDTH columns (a new string): code is
 # four columns in, a heading's marks, a link's address, an HTML comment and a
 # mark for the docs' tests are left out.
+[*, markdown:ptr, len:int | width:int] -> [*, text:ptr | len:int]
 word learn_render
     let md:str width in
         md lines 1024 strbuf_new 64 strbuf_new 0
@@ -1628,11 +1628,11 @@ word learn_render
     end
 end
 
-#__lr_unhead [*, line:ptr | len:int] -> [*, text:ptr | len:int]
+[*, line:ptr | len:int] -> [*, text:ptr | len:int]
 word __lr_unhead while dup 0 > and-if over u8@ '#' == end do 1 - swap 1 + swap end trim end
 
-#__lr_ungap [* | sb] -> [* | sb]
 # The newlines at the end off but one.
+[* | sb:ptr] -> [* | sb:ptr]
 word __lr_ungap
     let sb in
         while sb strbuf_len 1 > and-if sb strbuf_str drop sb strbuf_len + 2 - dup u8@ 10 == swap 1 + u8@ 10 == and end do
@@ -1642,19 +1642,19 @@ word __lr_ungap
     end
 end
 
-#__lr_gap [* | sb] -> [* | sb]
 # An empty line at the end, unless nothing is there yet.
+[* | sb:ptr] -> [* | sb:ptr]
 word __lr_gap __lr_ungap dup strbuf_len if "\n" strbuf_append end end
 
-#__lr_item [*, line:ptr | len:int] -> [* | n:int]
 # How long a list item's mark at the line's start is ("- ", "2. "), 0 for none.
+[*, line:ptr | len:int] -> [* | n:int]
 word __lr_item
     2dup "- " starts_with? if 2drop 2 ret end
     __lp_item
 end
 
-#__lr_inline [*, sb, text:ptr | len:int] -> [* | sb]
 # The text without what marks links and bold.
+[*, sb:ptr, text:ptr | len:int] -> [* | sb:ptr]
 word __lr_inline
     0 0 0
     let sb t:str i code open_ in
@@ -1686,8 +1686,8 @@ word __lr_inline
     end
 end
 
-#__lr_flush [*, sb, par | width:int] -> [* | sb]
 # The paragraph gathered in PAR added in lines, PAR emptied.
+[*, sb:ptr, par:ptr | width:int] -> [* | sb:ptr]
 word __lr_flush
     let sb par width in
         par strbuf_len 0 == if sb ret end
@@ -1701,8 +1701,8 @@ word __lr_flush
     end
 end
 
-#__lr_last_item? [* | sb] -> [* | flag]
 # Whether the last paragraph is a list's item.
+[* | sb:ptr] -> [* | bool]
 word __lr_last_item?
     strbuf_str rtrim
     let t:str in
@@ -1711,13 +1711,13 @@ word __lr_last_item?
     end
 end
 
-#__lr_width [*, text:ptr | len:int] -> [* | n:int]
 # Its columns (str_width counts none for a __LR_SPACE).
+[*, text:ptr | len:int] -> [* | n:int]
 word __lr_width 2dup __LR_SPACE count_byte -rot str_width + end
 
-#learn_fill [*, sb, text:ptr, len:int, hang:int | width:int] -> [* | sb]
 # The text's words in lines of at most WIDTH columns, each but the first HANG
 # columns in, and a newline.
+[*, sb:ptr, text:ptr, len:int, hang:int | width:int] -> [* | sb:ptr]
 word learn_fill
     let sb t:str hang width in
         t split_ws 0
@@ -1740,8 +1740,8 @@ word learn_fill
     end
 end
 
-#__lr_cells [*, line:ptr | len:int] -> [* | cells]
 # A table's row: its cells, `\|` a bar (a strlist of new strings).
+[*, line:ptr | len:int] -> [* | cells:ptr]
 word __lr_cells
     strlist_new 32 strbuf_new 1
     let t:str cells sb i in
@@ -1761,9 +1761,9 @@ word __lr_cells
     end
 end
 
-#__lr_table [*, sb, lines, i:int | width:int] -> [*, sb | i:int]
 # The table that starts at the line I: its columns under each other, the last
 # one on a line of its own when there is no room.  The table's last line.
+[*, sb:ptr, lines:ptr, i:int | width:int] -> [*, sb:ptr | i:int]
 word __lr_table
     8 da_new 8 da_new
     let sb ls i width rows wide in
@@ -1810,8 +1810,8 @@ word __lr_table
     end
 end
 
-#__lr_unpad [* | sb] -> [* | sb]
 # The spaces at the end off.
+[* | sb:ptr] -> [* | sb:ptr]
 word __lr_unpad
     let sb in
         sb strbuf_str

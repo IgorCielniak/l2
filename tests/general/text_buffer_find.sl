@@ -11,14 +11,14 @@ import libs/text.sl
 
 global g_seed
 global g_step
-#rnd [* | n] -> [* | r]
 # A pseudo-random number below n.
+[* | n:int] -> [* | r:int]
 word rnd
     g_seed @ 1103515245 * 12345 + 2147483647 band dup g_seed! 16 shr swap %
 end
 
-#naive [*, text, text_len, from, needle | needle_len] -> [* | pos]
 # index_of's answer from `from` on, as a position in the text.
+[*, text:ptr, text_len:int, from:int, needle:ptr | needle_len:int] -> [* | pos:int]
 word naive
     let t tn from nd ndn in
         from tn > if -1 ret end
@@ -27,8 +27,8 @@ word naive
     end
 end
 
-#check [*, tb, from, needle | needle_len] -> [* | bad]
 # 1 when tb_find differs from the search of the flattened text.
+[*, tb:ptr, from:int, needle:ptr | needle_len:int] -> [* | bad:bool]
 word check
     let tb from nd ndn in
         tb tb_text
@@ -40,9 +40,9 @@ word check
     end
 end
 
-#rcheck [*, tb, pattern, pattern_len | flags] -> [* | bad]
 # The searches of tb_regex_find from every position that differ from the
 # regex's over the flattened text.
+[*, tb:ptr, pattern:ptr, pattern_len:int | flags:int] -> [* | bad:any]
 word rcheck
     let tb p pn fl in
         p pn fl regex_compile

@@ -25,13 +25,13 @@ import is.sl
 
 # How counts, sizes and times are told.
 
-#counted [*, n:int, one:str | many:str] -> [* | text:str]
 # `1 file`, `3 files`.
+[*, n:int, one:str | many:str] -> [* | text:str]
 word counted
     let n one:str many:str in n int>str " " str_cat n 1 == if one else many end str_cat end
 end
 
-#bytes [* | n:int] -> [* | text:str]
+[* | n:int] -> [* | text:str]
 word bytes
     let n in
         n 1000 < if n "byte" "bytes" counted
@@ -41,7 +41,7 @@ word bytes
     end
 end
 
-#days [* | seconds:int] -> [* | text:str]
+[* | seconds:int] -> [* | text:str]
 word days
     let s in
         s 172800 >= if s 86400 / "day" "days" counted
@@ -54,7 +54,7 @@ end
 struct Leftover
     field name str              # the pattern of their names, or whose they are
     field what str              # `left by l2 docs`
-    field sockets flag          # they are sockets
+    field sockets bool          # they are sockets
     field paths ptr             # a string list
     field disk int              # the bytes they take
     field oldest int            # when the first was made (seconds since 1970)
@@ -93,8 +93,8 @@ l2s-ct-#.bin|l2s
 l2s-ct-#.bin.tmp|l2s
 l2s-deps-#|l2s"
 
-#__random? [* | s:str] -> [* | flag:flag]
 # What mkdtemp puts after its prefix.
+[* | s:str] -> [* | bool]
 word __random?
     let s:str in
         s.len 12 != if 0 ret end
@@ -103,8 +103,8 @@ word __random?
     end
 end
 
-#scratch_fits [*, name:str | pattern:str] -> [* | pid:Pid]
 # Whether the name is one of the pattern: the process id in it, 0 with none, -1 when it is not.
+[*, name:str | pattern:str] -> [* | pid:Pid]
 word scratch_fits
     let n:str pat:str in
         pat '#' index_of_byte let i in
@@ -132,8 +132,8 @@ word scratch_fits
     end
 end
 
-#__uses [*] -> [* | sb:ptr]
 # What the user's processes were started with and stand in, a line each (a strbuf).
+[*] -> [* | sb:ptr]
 word __uses
     65536 strbuf_new "" proc_new 256 da_new let sb r pids in
         r pids proc_pids pids!
@@ -149,10 +149,11 @@ word __uses
 end
 
 # What the path takes on the disk (after l2cache.sl's lstat).
+[*] -> [* | int]
 word st-disk _cache_st 64 + @ 512 * end
 
-#disk_of [* | path:str] -> [* | bytes:int]
 # What the file, or the folder with all in it, takes.
+[* | path:str] -> [* | bytes:int]
 word disk_of
     let p:str in
         p lstat not if 0 ret end
@@ -167,8 +168,8 @@ word disk_of
     end
 end
 
-#__leave [*, list:ptr, name:str, what:str, sockets:flag | paths:ptr] -> [* | list:ptr]
 # One more kind, when there is any of it.
+[*, list:ptr, name:str, what:str, sockets:bool | paths:ptr] -> [* | list:ptr]
 word __leave
     let list name:str what:str sockets paths in
         paths strlist_len 0 == if paths strlist_free list ret end
@@ -186,8 +187,8 @@ word __leave
     end
 end
 
-#__scratch [* | list:ptr] -> [* | list:ptr]
 # Folders and files of tools that ended without removing them.
+[* | list:ptr] -> [* | list:ptr]
 word __scratch
     SCRATCH lines realtime drop let list patterns now_ in
         patterns strlist_len 8 * halloc dup patterns strlist_len 8 * memzero 0 let lists uses in
@@ -236,8 +237,8 @@ word __scratch
     end
 end
 
-#__sockets [* | list:ptr] -> [* | list:ptr]
 # Those of --live programs and of l2 mux.
+[* | list:ptr] -> [* | list:ptr]
 word __sockets
     let list in
         strlist_new "XDG_RUNTIME_DIR" getenv drop let gone d:str in
@@ -271,15 +272,15 @@ word __sockets
     end
 end
 
-#mux_dir [*] -> [* | dir:str]
 # Where l2 mux has its sockets.
+[*] -> [* | dir:str]
 word mux_dir
     "L2MUX_TMPDIR" getenv over 0 > and not if 2drop "/tmp" end
     "l2mux-" syscall.geteuid int>str str_cat path_join
 end
 
-#leftovers [*] -> [* | list:ptr]
 # All of it.
+[*] -> [* | list:ptr]
 word leftovers
     16 da_new __scratch __sockets
     cache_home strlist_new let list base:str old in
@@ -299,9 +300,9 @@ word leftovers
     end
 end
 
-#scratch_dir [* | name:str] -> [*, dir:str | res:int]
 # A new folder NAMEPID-RANDOM (l2-bench-812-x3k...) for temporary files, as mkdtemp makes one.  Those
 # of the same name and user whose process is gone are removed first.
+[* | name:str] -> [*, dir:str | res:int]
 word scratch_dir
     let name:str in
         name "#-*" str_cat "TMPDIR" getenv over 0 > and not if 2drop "/tmp" end let pat:str t:str in

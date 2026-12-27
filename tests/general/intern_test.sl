@@ -5,8 +5,8 @@ import intern.sl
 # same copy for equal strings from different buffers, lookups that do not
 # add, and enough strings to grow the tables.
 
-#num_str [*, buf | i] -> [*, addr | len]
 # "s<i>", written at buf.
+[*, buf:ptr | i:int] -> [*, addr:ptr | len:int]
 word num_str
     uint>str let b a n in
         b 's' u8!

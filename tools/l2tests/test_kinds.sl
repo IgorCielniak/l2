@@ -1,14 +1,14 @@
 # Kinds: `kind` declarations, `as`, let names of a kind, the cells an
-# effect comment's items stand for, --emit-kinds, their errors.
+# effect's items stand for, --emit-kinds, their errors.
 #
 #   tools/l2tests/run.sh tools/l2tests/test_kinds.sl
 
 import ./support.sl
 
-#build [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Writes the source (after an import of the stdlib) to NAME.sl in the
 # scratch directory and compiles it there to NAME with the arguments (split
 # at spaces): code, out and err are the compiler's.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word build
     let n nn s sn a an in
         n nn ".sl" str_cat "import stdlib.sl\n" s sn str_cat write-scratch
@@ -18,8 +18,8 @@ word build
     end
 end
 
-#runs [*, name, name_len, src, src_len, args, args_len, want | want_len] -> [*]
 # The source compiles without a word on stderr, and its program writes that.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr, args_len:int, want:ptr | want_len:int] -> [*]
 word runs
     let n nn s sn a an w wn in
         n nn s sn a an build
@@ -30,16 +30,16 @@ word runs
     end
 end
 
-#file-kinds [*, name | name_len] -> [*, addr | len]
 # What --emit-kinds writes for the file of the scratch directory.
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word file-kinds
     let n nn in scratch l2s-in n nn cmd_arg "--emit-kinds" cmd_arg run end
     code 0 assert=
     out
 end
 
-#fails [*, src, src_len, message | message_len] -> [*]
 # The source does not compile; its errors have the message.
+[*, src:ptr, src_len:int, message:ptr | message_len:int] -> [*]
 word fails
     let s sn m mn in
         "bad" s sn "" build
@@ -48,21 +48,21 @@ word fails
     end
 end
 
-const KINDS "kind Fd int
-kind Span (ptr int)
-kind Both (Span Fd)
-kind Fd int
+const KINDS "type Fd int
+type Span (ptr int)
+type Both (Span Fd)
+type Fd int
 struct Point field x 8 field y 8 end
 cstruct CP cfield a int end
-kind Origin Point
-kind Path str
-#show [*, s:Span | n:int] -> [*]
+type Origin Point
+type Path str
+[*, s:Span | n:int] -> [*]
 word show puti puts end
-#fd-puts [*, fd:Fd | s:str] -> [*]
+[*, fd:Fd | s:str] -> [*]
 word fd-puts puts drop end
-#both [*] -> [* | b:Both]
+[*] -> [* | b:Both]
 word both \"b\" 9 as Both end
-#path [*] -> [* | p:Path]
+[*] -> [* | p:Path]
 word path \"/tmp\" as Path end
 word main
     \"abc\" as Span 3 show
@@ -125,13 +125,12 @@ test "--emit-kinds"
     out "any any any 1 -
 int int int 1 -
 ptr ptr ptr 1 -
-flag int int 1 -
+bool int int 1 -
 float float float 1 -
-byte int int 1 -
 str tuple str 2 ptr,int
-WordAddr pointer ptr 1 -
 Fd distinct int 1 -
 Pid distinct int 1 -
+Errno distinct int 1 -
 Span tuple Span 2 ptr,int
 Both tuple Both 3 ptr,int,Fd
 Point pointer ptr 1 -
@@ -142,42 +141,42 @@ Path tuple str 2 ptr,int
 end
 
 test "an item of a kind of more cells counts them"
-    "count" "kind Three (int int int)
-#a [* | s:str] -> [*]
+    "count" "type Three (int int int)
+[* | s:str] -> [*]
 word a drop end
-#b [*] -> [*, x | t:Three]
+[*] -> [*, any | t:Three]
 word b 1 2 3 4 end
-#c [* | t:Three] -> [* | n:Later]
+[* | t:Three] -> [* | n:Later]
 word c drop drop end
-kind Later (int int int)
-#d [* | t:Nope] -> [*]
+type Later (int int int)
+[* | t:Nope] -> [*]
 word d drop end
 word main 0 end
 " "" build
-    code 0 assert=
-    err "word 'a' has the comment [2 in] -> [0 out] (net -2) but its net effect is -1" assert-contains
+    code 1 assert=
+    err "'a' leaves 1 cell, [* | ptr], but its effect says 0, [*]" assert-contains
     err "'b'" assert-not-contains
-    err "word 'c' has the comment [3 in] -> [3 out] (net +0) but its net effect is -2" assert-contains
-    err "the effect of 'd' names the kind 'Nope', which is not defined" assert-contains
+    err "'c' leaves 1 cell, [* | int], but its effect says 3, [* | n:Later]" assert-contains
+    err "'Nope' is no type" assert-contains
 end
 
 test "kinds of an imported file: as, only and private"
     "m.sl" "import stdlib.sl
-kind Fd int
-kind Span (ptr int)
+type Fd int
+type Span (ptr int)
 struct Pt field x 8 end
 private
-    kind Loc (int int)
-    #two [*] -> [* | l:Loc]
+    type Loc (int int)
+    [*] -> [* | l:Loc]
     word two 1 2 end
 end
-#take [*, s:Span | fd:Fd] -> [*]
+[*, s:Span | fd:Fd] -> [*]
 word take as int puti puts end
-#pub [* | p:Pt] -> [*]
+[* | p:Pt] -> [*]
 word pub two let p:Pt l:Loc in l as int puti as int puti p as int puti end end
 " write-scratch 2drop
     "as" "import ./m.sl as M
-kind Loc int
+type Loc int
 word main 7 as Loc drop \"x\" as M.Span 5 as M.Fd M.take 6 as M.Pt M.pub cr 0 end
 " "" "5x
 216
@@ -199,15 +198,15 @@ word main 1 kind 2 as 3 4 twice 0 end
 end
 
 test "as and kinds in compile-time code and in the REPL"
-    "ct" "kind Fd int
+    "ct" "type Fd int
 word f \"literal\" 3 as Fd let s n:Fd in s n 1 + ct-op-emit end end
 immediate compile-only
 word main f puti cr 0 end
 " "" "4
 " runs
-    scratch l2s-in "--repl" cmd_arg "kind A int\n3 as A puti\nkind B A\n5 as B puti\n6 as C\n:quit\n" cmd_stdin run
+    scratch l2s-in "--repl" cmd_arg "type A int\n3 as A puti\ntype B A\n5 as B puti\n6 as C\n:quit\n" cmd_stdin run
     out "3" assert-contains out "5" assert-contains
-    err "unknown kind 'C'" assert-contains
+    err "unknown type 'C'" assert-contains
 end
 
 test "enum.sl's types and compile-time code's kinds"
@@ -231,7 +230,7 @@ word told
     \"Nope\" ct-kind-info nil? static-assert
 end compile-only
 compile-time told
-#pair [*] -> [* | p:Pair]
+[*] -> [* | p:Pair]
 word pair Color.green as Color 3 end
 word main
     pair let p:Pair in p as int puti as int puti end
@@ -251,60 +250,60 @@ Shape pointer ptr 1 -
 Handle distinct int 1 -
 Pair tuple Pair 2 Color,Handle
 " assert-contains
-    "kind Color int\nimport enum.sl\nenum Color a b end" "kind 'Color' is already defined as int" fails
+    "type Color int\nimport enum.sl\nenum Color a b end" "type 'Color' is already defined as int" fails
 end
 
 test "errors"
-    "kind" "error[parser-kind-invalid]: 'kind' needs a name and a kind: kind NAME BASE or kind NAME (K1 K2 ...)" fails
-    "kind X" "'kind' needs a name and a kind" fails
+    "type" "error[parser-kind-invalid]: 'type' needs a name and a type: type NAME BASE or type NAME (T1 T2 ...)" fails
+    "type X" "'type' needs a name and a type" fails
     err "bad.sl:2:1" assert-contains
-    "kind X ()" "'kind' needs a name and a kind" fails
-    "kind X (int" "'kind' needs a name and a kind" fails
-    "kind 9x int" "'kind' needs a name and a kind" fails
-    "kind X Fod" "error[parser-kind-invalid]: unknown kind 'Fod'" fails
+    "type X ()" "'type' needs a name and a type" fails
+    "type X (int" "'type' needs a name and a type" fails
+    "type 9x int" "'type' needs a name and a type" fails
+    "type X Fod" "error[parser-kind-invalid]: unknown type 'Fod'" fails
     err "bad.sl:2:8" assert-contains
-    "kind Food int\nkind X (int Fod)" "unknown kind 'Fod'; did you mean 'Food'?" fails
-    "kind int ptr" "kind 'int' is already defined as a built-in kind" fails
-    "kind A int\nkind A ptr" "kind 'A' is already defined as int" fails
+    "type Food int\ntype X (int Fod)" "unknown type 'Fod'; did you mean 'Food'?" fails
+    "type int ptr" "type 'int' is already defined as a built-in type" fails
+    "type A int\ntype A ptr" "type 'A' is already defined as int" fails
     err "bad.sl:3:6" assert-contains
-    "kind A (int ptr)\nkind A (int int)" "kind 'A' is already defined as (int ptr)" fails
-    "struct P field x 8 end\nkind P int" "kind 'P' is already defined as a pointer kind" fails
-    "word m 3 as end" "error[parser-kind-invalid]: 'as' needs a kind after it" fails
-    "word m 3 as Itn end" "unknown kind 'Itn'" fails
-    "struct Point field x 8 end\nword m let a:Piont in a end end" "unknown kind 'Piont'; did you mean 'Point'?" fails
+    "type A (int ptr)\ntype A (int int)" "type 'A' is already defined as (int ptr)" fails
+    "struct P field x 8 end\ntype P int" "type 'P' is already defined as a pointer type" fails
+    "word m 3 as end" "error[parser-kind-invalid]: 'as' needs a type after it" fails
+    "word m 3 as Itn end" "unknown type 'Itn'" fails
+    "struct Point field x 8 end\nword m let a:Piont in a end end" "unknown type 'Piont'; did you mean 'Point'?" fails
     err "bad.sl:3:14" assert-contains
-    "kind Two (int int)\nstruct S field a Two end" "the field 'a' of 'S' cannot be a 'Two': it takes 2 cells, and there are no words Two@ and Two!" fails
-    "kind Z (int int int)\nword m let q:Z in end end" "a local holds one or two cells; a Z takes 3" fails
+    "type Two (int int)\nstruct S field a Two end" "the field 'a' of 'S' cannot be a 'Two': it takes 2 cells, and there are no words Two@ and Two!" fails
+    "type Z (int int int)\nword m let q:Z in end end" "a local holds one or two cells; a Z takes 3" fails
 end
 
 # ---- The check ---------------------------------------------------------------
 
-#checked [*, body, body_len, args | args_len] -> [*]
 # Compiles a word w of that body, after words with kinds.
+[*, body:ptr, body_len:int, args:ptr | args_len:int] -> [*]
 word checked
     let b bn a an in
         "chk" "import float.sl
-kind Fd int
-kind Seq (ptr int)
+type Fd int
+type Seq (ptr int)
 struct Point field x 8 field r f64 field b u8 field next ptr end
 struct Other field o i64 end
-#fd_w [*, fd:Fd | s:str] -> [* | n:int]
+[*, fd:Fd | s:str] -> [* | n:int]
 word fd_w drop 2drop 1 end
-#mk [*] -> [* | p:Point]
+[*] -> [* | p:Point]
 word mk 0 as Point end
-#point [* | p:Point] -> [*]
+[* | p:Point] -> [*]
 word point drop end
-#other [* | o:Other] -> [*]
+[* | o:Other] -> [*]
 word other drop end
-#num [* | n:int] -> [*]
+[* | n:int] -> [*]
 word num drop end
-#addr [* | a:ptr] -> [*]
+[* | a:ptr] -> [*]
 word addr drop end
-#same [*, a | b] -> [*, b | a]
+[*, a | b] -> [*, b | a]
 word same swap end
-#seq [* | q:Seq] -> [*]
+[* | q:Seq] -> [*]
 word seq 2drop end
-#untold [* | x] -> [* | y]
+[* | any] -> [* | y:any]
 word untold 1 + end
 const Eleven 11
 const Same_eleven Eleven
@@ -335,8 +334,8 @@ test-each "what fits" ( "1 \"hi\" fd_w drop" ) ( "3 let n in n \"hi\" fd_w drop 
     end
 end
 
-#told [*, what | what_len] -> [* | n]
 # How many lines of the last compile's stderr have the text.
+[*, what:ptr | what_len:int] -> [* | n:int]
 word told
     err lines
     let a n sl in
@@ -345,33 +344,40 @@ word told
     end
 end
 
-#kinds-told [*] -> [* | n]
-# The kind warnings there.
-word kinds-told "warning[warning-kinds]" told end
+# The message is about a call of a word: an error. (A wrong local or operator is
+# a warning.)
+[* | m:str] -> [* | bool]
+word wrong-call?
+    let m:str in m " takes " contains? m " takes an address, " contains? m " takes a number, " contains? or not and end
+end
+
+# The findings about types there.
+[*] -> [* | n:int]
+word kinds-told "[warning-kinds]" told end
 
 const CHILDREN "import stdlib.sl
-kind Fd int
-kind Socket Fd
-kind File Fd
-kind Tcp Socket
-kind Path str
-kind Dir Path
-kind Name str
+type Fd int
+type Socket Fd
+type File Fd
+type Tcp Socket
+type Path str
+type Dir Path
+type Name str
 struct Point field x 8 end
-kind Corner Point
-#fd [* | f:Fd] -> [*]
+type Corner Point
+[* | f:Fd] -> [*]
 word fd drop end
-#so [* | s:Socket] -> [*]
+[* | s:Socket] -> [*]
 word so drop end
-#num [* | n:int] -> [*]
+[* | n:int] -> [*]
 word num drop end
-#path [* | p:Path] -> [*]
+[* | p:Path] -> [*]
 word path 2drop end
-#dir [* | d:Dir] -> [*]
+[* | d:Dir] -> [*]
 word dir 2drop end
-#point [* | p:Point] -> [*]
+[* | p:Point] -> [*]
 word point drop end
-#corner [* | c:Corner] -> [*]
+[* | c:Corner] -> [*]
 word corner drop end
 word main
     "
@@ -389,20 +395,20 @@ test-each "a kind fits where the one it is made over is asked, not the other way
     let b bn m mn in
         "children" CHILDREN b bn str_cat "\n    0\nend\n" str_cat "-O0" build
         m mn "" streq if err "" assert-str= else err m mn assert-contains end
-        code 0 assert=
+        code m mn wrong-call? assert=
     end
 end
 
-test "a word without an effect comment is told of what a call leaves in the place of its input"
-    "kept" "#mk [* | n:int] -> [* | p:ptr]
+test "a word without an effect is told of what a call leaves in the place of its input"
+    "kept" "[* | n:int] -> [* | p:ptr]
 word mk 8 * as ptr end
-#num [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word num end
 word t mk num end
 word main 0 t drop 0 end
 " "-O0" build
     err "'num' takes n:int, but gets a ptr" assert-contains
-    code 0 assert=
+    code 1 assert=
 end
 
 test-each "an address tested against 0 is none in one branch" ( "dup 0 == if ret end drop 1" "" ) ( "dup 0 < if ret end drop 1" "" )
@@ -412,10 +418,10 @@ test-each "an address tested against 0 is none in one branch" ( "dup 0 == if ret
     ( "dup if ret end drop 1" "'t' leaves a ptr for its output r:int" )
     ( "dup 8 == if ret end drop 1" "'t' leaves a ptr for its output r:int" )
     let b bn m mn in
-        "null" "#t [* | p:ptr] -> [* | r:int]
+        "null" "[* | p:ptr] -> [* | r:int]
 word t " b bn str_cat "\nend\nword main 0 end\n" str_cat "-O0" build
         m mn "" streq if err "" assert-str= else err m mn assert-contains end
-        code 0 assert=
+        code mn if 1 else 0 end assert=
     end
 end
 
@@ -429,12 +435,12 @@ test-each "a descriptor below 0 is an errno in one branch, a local too"
     ( "let f in f 0 < if 1 ret end f end" "'t' leaves a Fd for its output r:int" )
     ( "let f in f 0 < if 3 as Fd f! f ret end 1 end" "'t' leaves a Fd for its output r:int" )
     let b bn m mn in
-        "below" "kind Fd int
+        "below" "type Fd int
 word main 0 end
-#t [* | f:Fd] -> [* | r:int]
+[* | f:Fd] -> [* | r:int]
 word t " b bn str_cat "\nend\n" str_cat "-O0" build
         m mn "" streq if err "" assert-str= else err m mn assert-contains end
-        code 0 assert=
+        code mn if 1 else 0 end assert=
     end
 end
 
@@ -445,20 +451,20 @@ test-each "a C function's integer parameter takes a kind over int, an L2 word's 
     ( "1.5 as Angle labs drop" "'labs' takes long x, but gets an Angle" ) ( "3 as Fd fabs drop" "'fabs' takes double x, but gets a Fd" )
     ( "3 as Fd atoi drop" "'atoi' takes const char *s, but gets a Fd" ) ( "&main labs drop" "'labs' takes long x, but gets a ptr" )
     let b bn m mn in
-        "cint" "kind Fd int
-kind Sock Fd
-kind Addr ptr
-kind Angle float
+        "cint" "type Fd int
+type Sock Fd
+type Addr ptr
+type Angle float
 extern long labs(long x)
 extern int wctob(unsigned int c)
 extern void *calloc(size_t n, size_t size)
 extern int atoi(const char *s)
 extern double fabs(double x)
-#num [* | n:int] -> [*]
+[* | n:int] -> [*]
 word num drop end
 word main " b bn str_cat " 0 end\n" str_cat "-O0" build
         m mn "" streq if err "" assert-str= else err m mn assert-contains end
-        code 0 assert=
+        code m mn wrong-call? assert=
     end
 end
 
@@ -470,17 +476,17 @@ test-each "a function pointer's word: the parameters, the result and the address
     ( "3 fp name-of drop" "'name-of' takes const char *s, but gets an int" )
     let b bn m mn in
         "cptr" "import float.sl
-kind Fd int
+type Fd int
 extern double (*mix)(int n, double x)
 extern double ( * unused ) (double x)
 extern char *(*name-of)(const char *s)
 extern int (*pf)(const char *f, ...)
 extern void (*bare)(void)
-#fp [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 word fp &main end
 word main " b bn str_cat " 0 end\n" str_cat "-O0 --no-artifact" build
         m mn "" streq if err "" assert-str= else err m mn assert-contains end
-        code 0 assert=
+        code m mn wrong-call? assert=
     end
 end
 
@@ -489,11 +495,12 @@ test-each "a C function's integer result fits a kind over int, and is an int els
     ( "3 labs let f in f fdin end" "" ) ( "3 labs let f:Fd in f fdin end" "" ) ( "0 let f:Fd in 3 labs f! end" "" )
     ( "0 let f in 3 labs f! f fdin end" "" ) ( "1 2 < if 3 labs else -1 end fdin" "" )
     ( "1 2 < if 3 labs else 3 as Fd end fdin" "" ) ( "3 labs 3 as Fd == drop 3 as Fd 3 labs != drop" "" )
-    ( "3 labs dup 0 < if drop ret end fdin" "" ) ( "3 labs same fdin" "" ) ( "\"%d\" drop 1 printf fdin" "" )
+    ( "3 labs dup 0 < if drop ret end fdin" "" ) ( "\"%d\" drop 1 printf fdin" "" )
     ( "2 for 3 labs fdin end" "" ) ( "0 as Paint paint_next paintin" "" )
     ( "3 labs addrin" "'addrin' takes a:Addr, but gets an int" ) ( "3 labs ptrin" "'ptrin' takes p:ptr, but gets an int" )
-    ( "3 labs angin" "'angin' takes a:Angle, but gets an int" ) ( "3 labs floatin" "'floatin' takes x:float, but gets an int" )
+    ( "3 labs angin" "'angin' takes a:Angle, but gets an int" ) ( "3 labs floatin" "'floatin' takes float, but gets an int" )
     ( "3 labs as int fdin" "'fdin' takes f:Fd, but gets an int; write `as Fd` if it is one" )
+    ( "3 labs same fdin" "'fdin' takes f:Fd, but gets an int; write `as Fd` if it is one" )
     ( "3 labs 1 + fdin" "'fdin' takes f:Fd, but gets an int; write `as Fd` if it is one" )
     ( "1 2 < if 3 labs else 2 same end fdin" "'fdin' takes f:Fd, but gets an int; write `as Fd` if it is one" )
     ( "1 let n in 3 labs n! 1 n+! n fdin end" "'fdin' takes f:Fd, but gets an int; write `as Fd` if it is one" )
@@ -502,36 +509,36 @@ test-each "a C function's integer result fits a kind over int, and is an int els
     ( "\"1\" drop strdup fdin" "'fdin' takes f:Fd, but gets a ptr" )
     let b bn m mn in
         "cres" "import enum.sl
-kind Fd int
-kind Sock Fd
-kind Addr ptr
-kind Angle float
+type Fd int
+type Sock Fd
+type Addr ptr
+type Angle float
 enum Paint red green end
 extern long labs(long x)
 extern char *strdup(const char *name)
 extern int printf(const char *f, ...)
 extern Paint paint_next(Paint p)
-#num [* | n:int] -> [*]
+[* | n:int] -> [*]
 word num drop end
-#fdin [* | f:Fd] -> [*]
+[* | f:Fd] -> [*]
 word fdin drop end
-#sockin [* | s:Sock] -> [*]
+[* | s:Sock] -> [*]
 word sockin drop end
-#addrin [* | a:Addr] -> [*]
+[* | a:Addr] -> [*]
 word addrin drop end
-#ptrin [* | p:ptr] -> [*]
+[* | p:ptr] -> [*]
 word ptrin drop end
-#angin [* | a:Angle] -> [*]
+[* | a:Angle] -> [*]
 word angin drop end
-#floatin [* | x:float] -> [*]
+[* | float] -> [*]
 word floatin drop end
-#paintin [* | p:Paint] -> [*]
+[* | p:Paint] -> [*]
 word paintin drop end
-#same [* | n:int] -> [* | n]
+[* | n:int] -> [* | n:int]
 word same end
 word go " b bn str_cat "\nend\nword main 0 end\n" str_cat "-O0 --no-artifact" build
         m mn "" streq if err "" assert-str= else err m mn assert-contains end
-        code 0 assert=
+        code m mn wrong-call? assert=
     end
 end
 
@@ -562,7 +569,7 @@ test-each "what does not fit"
     ( "1.5 1 and" "a float is tested" ) ( "mk 5 ==" "" ) ( "mk \"ab\" nip ==" "'==' has a Point and an int" )
     ( "3 as Fd \"ab\" nip +" "'+' has a Fd and an int" ) ( "\"ab\" nip @" "'@' takes an address, but gets an int" )
     ( "5 6 !" "'!' takes an address, but gets an int" ) ( "mk neg" "'neg' takes a number, but gets a Point" )
-    ( "mk Point.b@ @" "'@' takes an address, but gets a byte" )
+    ( "mk Point.b@ @" "'@' takes an address, but gets an int" )
     ( "mk let p:Point in &p Point.b@ drop end" "'Point.b@' takes p:Point, but gets the address of a local that holds one (write its name without the '&')" )
     ( "mk let p in &p @ num end" "'num' takes n:int, but gets a Point" ) ( "mk let p:Point in &p @ point &p addr end" "" )
     ( "5 let n in &n num end" "'num' takes n:int, but gets a ptr" ) ( "5 let n in &n addr &n @ num end" "" )
@@ -570,7 +577,7 @@ test-each "what does not fit"
     ( "mk \"x\" drop Point.x! mk 5.0 Point.x!" "" ) ( "mk 5 Point.r!" "'Point.r!' takes r:float, but gets an int" )
     let b bn m mn in
         b bn "-O0" checked
-        code 0 assert=
+        code m mn wrong-call? assert=
         mn if
             err m mn assert-contains
             kinds-told 1 assert=
@@ -599,8 +606,8 @@ test-each "the address of a local left behind"
 end
 
 test-each "the vectors of simd.sl do not mix"
-    ( "v4i_zero v4f_zero v4f+ drop drop" "'v4f+' takes x:v4f (_v4f _v4f), but gets a v4i" )
-    ( "1 argc over + v2f_zero v2f+ drop drop" "'v2f+' takes x:v2f (_v2f _v2f), but gets (int int)" )
+    ( "v4i_zero v4f_zero v4f+ drop drop" "'v4f+' takes v4f (_v4f _v4f), but gets a v4i" )
+    ( "1 argc over + v2f_zero v2f+ drop drop" "'v2f+' takes v2f (_v2f _v2f), but gets (int int)" )
     ( "v2f_zero argc v2f+ drop drop drop" "'v2f+' takes y:v2f (_v2f _v2f), but gets (_v2f int)" )
     ( "v4i_zero as v4f v4f_zero v4f+ drop drop" "" )
     ( "v4f_zero v4f_zero v4f< v4f_mask drop" "" )
@@ -611,13 +618,13 @@ test-each "the vectors of simd.sl do not mix"
         "simd" "import simd.sl
 struct Ball field at v4f field all v4i 3 end
 word go " b bn str_cat "\nend\nword main 0 end\n" str_cat "-O0 --no-artifact" build
-        code 0 assert=
+        code m mn wrong-call? assert=
         mn if err m mn assert-contains else err "" assert-str= end
     end
 end
 
-#told-by [*, args | args_len] -> [*]
 # A compile, with those arguments, of a word that has one misfit.
+[*, args:ptr | args_len:int] -> [*]
 word told-by let a an in "mk num" a an checked end end
 
 test "the kind warnings' options"
@@ -640,10 +647,10 @@ test "the kind warnings' options"
 end
 
 test "a kind's name after a or an"
-    "an" "kind User int
-kind Upper int
-kind Item int
-#num [* | n:int] -> [*]
+    "an" "type User int
+type Upper int
+type Item int
+[* | n:int] -> [*]
 word num drop end
 word main 1 as User num 1 as Upper num 1 as Item num 0 end
 " "" build
@@ -654,69 +661,73 @@ end
 
 test "outputs, quotations and unknown kinds"
     "chk" "import quot.sl
-kind Fd int
-#good [* | n:int] -> [* | fd:Fd]
+type Fd int
+[* | n:int] -> [* | fd:Fd]
 word good as Fd end
-#bad [* | n:int] -> [* | p:ptr]
+[* | n:int] -> [* | p:ptr]
 word bad 1 + end
-#early [* | n:int] -> [* | p:ptr]
+[* | n:int] -> [* | p:ptr]
 word early if 5 ret end 0 end
-#run [* | n:int] -> [* | m]
+[* | n:int] -> [* | m:any]
 word run &good quot qcall end
-#lost [* | n:Fdd] -> [*]
+[* | n:Fdd] -> [*]
 word lost drop end
-#nul [*] -> [* | fd:Fd]
+[*] -> [* | fd:Fd]
 word nul 0 as Fd end
-#same [* | fd:Fd] -> [* | n:int]
+[* | fd:Fd] -> [* | n:int]
 word same as int end
-#pair [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 word pair 0 end
 word main nul same drop pair drop 1 good drop 1 bad drop 1 early drop 1 run drop 1 lost 0 end
 " "-O0" build
-    code 0 assert=
+    code 1 assert=
     err "'bad' leaves an int for its output p:ptr" assert-contains
     err "'early' leaves an int for its output p:ptr" assert-contains
-    err "the effect of 'lost' names the kind 'Fdd', which is not defined; did you mean 'Fd'?" assert-contains
-    kinds-told 3 assert=
+    err "'Fdd' is no type; did you mean 'Fd'?" assert-contains
+    err "error[effect-wrong]" count_of 3 assert=
 end
 
 # ---- Checkpoints -------------------------------------------------------------
 
-#stack-at [*, body, body_len, args | args_len] -> [*]
-# Compiles a word w [*, a | n:int] -> [* | r] of that body, its checkpoints
+# Compiles a word w [*, a:any | n:int] -> [* | r:any] of that body, its checkpoints
 # after `@:` for `#:`.
+[*, body:ptr, body_len:int, args:ptr | args_len:int] -> [*]
 word stack-at
     let b bn a an in
-        "cp" "kind Fd int
+        "cp" "type Fd int
 struct Point field x 8 end
-#w [*, a | n:int] -> [* | r]
+[*, a:any | n:int] -> [* | r:any]
 word w " b bn "@:" "#:" replace str_cat "\nend\nword main 1 2 w drop 0 end\n" str_cat a an build
         code 0 assert=
     end
 end
 
 test-each "checkpoints that hold"
-    ( "@: [*, a | n:int]\n over @: [*, ptr:ptr, n | a]\n 2drop" ) ( "\"abc\" @: [*, a, n | s:str]\n 2drop drop" )
-    ( "nip match [1] => 2 @: [* | n]\n [_] => 4 end" ) ( "@: just words\n drop" ) ( "\"x\" @: [*, ... | l:int]\n 2drop nip" ) ( "nip @: [* | n]" )
-    ( "dup if 1 + @: [*, a | n:int]\n else 2 + end nip" ) ( "while dup 10 < do 1 + @: [*, a | n]\n end nip" )
-    ( "1 2 + @: [*, a, b | c:Fd]\n 2drop" ) ( "drop drop 1 ret @: [*, a, b, c | d]\n" )
-    ( "drop drop 0 as Point @: [* | p:Point]\n @: [* | p:ptr]\n" ) ( "2drop \"@: [* | n]\" nip" )
-    ( "let a b in @: [*]\n a b + @: [* | c]\n end" )
+    ( "@: [*, any | n:int]\n over @: [*, ptr:ptr, any | any]\n 2drop" ) ( "\"abc\" @: [*, any, any | s:str]\n 2drop drop" )
+    ( "nip match [1] => 2 @: [* | any]\n [_] => 4 end" ) ( "@: just words\n drop" ) ( "\"x\" @: [*, ... | l:int]\n 2drop nip" ) ( "nip @: [* | any]" )
+    ( "dup if 1 + @: [*, any | n:int]\n else 2 + end nip" ) ( "while dup 10 < do 1 + @: [*, any | any]\n end nip" )
+    ( "1 2 + @: [*, any, any | c:Fd]\n 2drop" ) ( "drop drop 1 ret @: [*, any, any, any | any]\n" )
+    ( "drop drop 0 as Point @: [* | p:Point]\n @: [* | p:ptr]\n" ) ( "2drop \"@: [* | any]\" nip" )
+    ( "let a b in @: [*]\n a b + @: [* | any]\n end" )
     ( "nip as Fd @: [* | f:Fd]\n as int @: [* | n:int]\n as Fd as int @: [* | n:int]\n" )
     let b bn in b bn "-O0" stack-at err "" assert-str= end
 end
 
 test-each "checkpoints that do not"
-    ( "dup @: [*, a | n]\n 2drop" "the stack has 3 cells here, not 2: [*, ?, int | int]" "cp.sl:5:12" )
-    ( "nip @: [*, a | b]\n" "the stack has 1 cell here, not 2: [* | int]" "cp.sl:5:12" )
+    ( "dup @: [*, any | any]\n 2drop" "the stack has 3 cells here, not 2: [*, ?, int | int]" "cp.sl:5:12" )
+    ( "nip @: [*, any | any]\n" "the stack has 1 cell here, not 2: [* | int]" "cp.sl:5:12" )
     ( "nip @: [* | p:ptr]\n" "'p' is an int here, not a ptr" "cp.sl:5:20" )
-    ( "nip dup if 5 @: [* | n]\n drop end" "the stack has 2 cells here, not 1" "" )
-    ( "nip 3 for 1 @: [* | n]\n drop end" "the stack has 2 cells here, not 1" "" )
-    ( "@: [*, a:Fd | n]\n nip @: [* | n:float]\n" "'n' is an int here, not a float" "cp.sl:6" )
+    ( "nip dup if 5 @: [* | any]\n drop end" "the stack has 2 cells here, not 1" "" )
+    ( "nip 3 for 1 @: [* | any]\n drop end" "the stack has 2 cells here, not 1" "" )
+    ( "@: [*, a:Fd | any]\n nip @: [* | n:float]\n" "'n' is an int here, not a float" "cp.sl:6" )
     ( "nip 1 2 3 @: [*, ... | s:str]\n 2drop drop" "'s' is an int here, not a ptr" "" )
+    ( "nip @: [* | ptr]\n" "the top cell is an int here, not a ptr" "cp.sl:5" )
+    ( "0 @: [*, any, ptr | int]\n drop nip" "cell 2 from the top is an int here, not a ptr" "cp.sl:5:22" )
+    ( "nip @: [* | count]\n" "the checkpoint names the type 'count', which is not defined" "cp.sl:5:12" )
+    ( "nip @: [* | n:]\n" "a checkpoint has types: `#: [*, int | name:ptr]`" "cp.sl:5:12" )
     ( "nip as Fd as int @: [* | n:Fd]\n as Fd" "'n' is an int here, not a Fd" "cp.sl:5" )
-    ( "nip @: [* | n\n" "the checkpoint has no closing ']' on its line" "" )
-    ( "nip dup call @: [* | n]\n" "the checkpoint cannot be checked: the stack's depth is not known here" "" )
+    ( "nip @: [* | any\n" "the checkpoint has no closing ']' on its line" "" )
+    ( "nip dup call @: [* | any]\n" "the checkpoint cannot be checked: the stack's depth is not known here" "" )
     let b bn m mn p pn in
         b bn "-O0" stack-at
         err "warning[warning-stack-checkpoint]: " assert-contains
@@ -732,23 +743,23 @@ end
 
 # ---- Floats ------------------------------------------------------------------
 
-#floats [*] -> [*, addr | len]
 # Words with operators on floats; `+.` and the like are the float words
 # when written out.
+[*] -> [*, addr:ptr | len:int]
 word floats
     "import float.sl
-kind Meters float
+type Meters float
 struct P field x 8 field r f64 end
-#norm [*, x:float | y:float] -> [* | r:float]
+[*, float | y:float] -> [* | r:float]
 word norm let x y in x x *. y y *. +. fsqrt end end
-#half [* | x:float] -> [* | r:float]
+[* | float] -> [* | r:float]
 inline word half 0.5 *. end
 macro sq (x) `$x $x *.` emit ;
-#far [*, a:Meters | b:Meters] -> [* | m:Meters]
+[*, a:Meters | b:Meters] -> [* | m:Meters]
 word far +. end
-#cmp [*, a:float | b:float] -> [* | n]
+[*, a:float | b:float] -> [* | n:int]
 word cmp let a b in a b <. a b ==. or a b !=. and a b >. a b <=. or and a b >=. or end end
-#acc [* | n] -> [* | r:float]
+[* | n:int] -> [* | r:float]
 word acc 0.0 let n s in n for &s s 1.5 +. ! end s 2.0 /. end end
 word clause match [1] => 1.5 [2] => 2.5 [_] => 3.5 end 1.0 +. end
 word under 1.5 swap match [1] => 2.0 +. [2] => 3.0 *. end 1.0 +. end
@@ -773,8 +784,8 @@ end
 "
 end
 
-#spelled [*, addr, len | dotted] -> [*, addr' | len']
 # The program with `+` for `+.`, or with `f+`.
+[*, addr:ptr, len:int | dotted:int] -> [*, addr:ptr | len:int]
 word spelled
     let s sn dotted in
         s sn
@@ -792,6 +803,7 @@ word spelled
     end
 end
 
+[*] -> [*, ptr | int]
 word floats-out
     "5.000000\n1.500000\n2.250000\n4.000000\n1\n3.000000\n2.500000\n4.500000\n5.500000\n2.500000\n1.000000\n2.000000\n2.500000\n3.500000\n33.000000\n3.500000\n5.000000\n3.000000\n6.500000\n2.500000\n2.500000\n9\n"
 end
@@ -811,7 +823,7 @@ test "operators on floats in compile-time code"
     scratch l2s-in "f.sl --script" args run
     out floats-out assert-contains
     "ct" "import float.sl
-#hyp [*, x:float | y:float] -> [* | r:float]
+[*, float | y:float] -> [* | r:float]
 word hyp let x y in x x * y y * + end end
 word told 3.0 4.0 hyp f>str puts 1.5 2.0 * f>str puts
     0x3ff8000000000000 0x4000000000000000 let a:float b:float in a b + f>str puts end
@@ -824,7 +836,7 @@ end
 
 # ---- C declarations ----------------------------------------------------------
 
-#c-header [*] -> [*]
+[*] -> [*]
 word c-header
     "h.h" "typedef double real;
 typedef enum color { RED, GREEN = 5, BLUE } Color;
@@ -848,17 +860,17 @@ unsigned long len(const char *s);
 " write-scratch 2drop
 end
 
-#c-body [*, body | body_len] -> [*]
 # The body in a word of a program that reads the header.
+[*, body:ptr | body_len:int] -> [*]
 word c-body
     let b bn in
         c-header
         "chk" "import float.sl
 cimport \"h.h\"
 struct Other field a i32 end
-#mk [*] -> [* | p:Point]
+[*] -> [* | p:Point]
 word mk 8 alloc as Point end
-#hue [* | c:Color] -> [* | n:int]
+[* | c:Color] -> [* | n:int]
 word hue as int end
 word w " b bn str_cat "\nend\nword main 0 end\n" str_cat "-O0 --no-artifact" build
     end
@@ -891,7 +903,7 @@ test-each "what does not fit a C function"
         b bn c-body
         err m mn assert-contains
         kinds-told 1 assert=
-        code 0 assert=
+        code 1 assert=
     end
 end
 
@@ -899,7 +911,7 @@ test "a cimport's kinds under a name"
     c-header
     "chk" "import float.sl
 cimport \"h.h\" as H
-#hue [* | c:H.Color] -> [* | n]
+[* | c:H.Color] -> [* | n:int]
 word hue drop 1 end
 word w H.RED hue drop H.SQUARE hue drop 1.5 H.twice 2.0 * fputln 5 H.px drop end
 word main 0 end
@@ -932,7 +944,7 @@ enum Color red green end
 bits Perm r w end
 variant Shape case dot case line a:int b:Color case pin f:float end
 word w " b bn str_cat "\nend\nword main 0 end\n" str_cat "-O0" build
-        code 0 assert=
+        code m mn wrong-call? assert=
         mn if err m mn assert-contains kinds-told 1 assert= else err "" assert-str= end
     end
 end
@@ -940,27 +952,27 @@ end
 test-each "a const without a kind stays a literal, also beside an enum's" ( "" ) ( "enum Color red green end\n" )
     let decl:str in
         "enc" "import enum.sl\nconst BITS 0x7ff0000000000000\n" decl str_cat
-        "#top? [* | x:float] -> [* | yes:flag]\nword top? BITS == end\nword main 1.0 top? puti cr 0 end\n" str_cat "-O0" build
+        "[* | float] -> [* | yes:bool]\nword top? BITS == end\nword main 1.0 top? puti cr 0 end\n" str_cat "-O0" build
         code 0 assert= err "" assert-str=
     end
 end
 
 test "effects given by compile-time code"
     "sets" "import float.sl
-kind Fd int
+type Fd int
 word set
     \"three\" \"[*] -> [* | fd:Fd]\" ct-definition-set-kinds puti cr
     \"LIMIT\" \"[*] -> [* | n:Fd]\" ct-definition-set-kinds puti cr
-    \"half\" \"[* | x:float] -> [* | r:float]\" ct-definition-set-kinds puti cr
+    \"half\" \"[* | float] -> [* | r:float]\" ct-definition-set-kinds puti cr
     \"half\" \"no effect\" ct-definition-set-kinds puti cr
 end immediate compile-only
 set
 word three 3 end
 const LIMIT 9
 word half 0.5 * end
-#num [* | n:int] -> [*]
+[* | n:int] -> [*]
 word num drop end
-#open [*, path:str, n | fd:Fd] -> [* | n]
+[*, path:str, n:int | fd:Fd] -> [* | n:int]
 word open 2drop 2drop 1 end
 extern int area(struct Point *p, double scale)
 word told
@@ -973,11 +985,11 @@ word main three num LIMIT num 3.0 half fputln 0 end
 " "-O0" build
     err "'num' takes n:int, but gets a Fd" assert-contains
     kinds-told 2 assert=
-    out "1\n1\n1\n0\n[*, path:str, n | fd:Fd] -> [* | n]\n[*, p:ptr | scale:float] -> [* | x:int]\n[*] -> [* | fd:Fd]\n[*] -> [* | x:Fd]\n1\n" assert-contains
+    out "1\n1\n1\n0\n[*, path:str, n:int | fd:Fd] -> [* | n:int]\n[*, p:ptr | scale:float] -> [* | x:int]\n[*] -> [* | fd:Fd]\n[*] -> [* | x:Fd]\n1\n" assert-contains
 end
 
-#quot-body [*, body | body_len] -> [*]
 # The body in a word of a program with quotations.
+[*, body:ptr | body_len:int] -> [*]
 word quot-body
     let b bn in
         "qk" "import quot.sl
@@ -988,16 +1000,15 @@ struct Opts
     field own Quot*
 end
 word w 1 puti end
-#apply [* | f:Quot] -> [*]
+[* | f:Quot] -> [*]
 word apply drop end
-#store [*, x | f:Quot] -> [*]
+[*, any | f:Quot] -> [*]
 word store 2drop end
-#raw [* | x] -> [*]
+[* | any] -> [*]
 word raw drop end
-#made [*] -> [* | q]
+[*] -> [* | q:any]
 word made q( w ) end
 word t " b bn str_cat "\nend\nword main 0 end\n" str_cat "-O0" build
-        code 0 assert=
     end
 end
 
@@ -1009,6 +1020,7 @@ test-each "what fits where a quotation or a word's address is asked"
     ( "1 if &w quot else q( w ) end apply" ) ( "\"w\" word_addr dup 0 != if call else drop end" )
     let b bn in
         b bn quot-body
+        code 0 assert=
         err "" assert-str=
     end
 end
@@ -1021,66 +1033,66 @@ test-each "a word's address or a number is no quotation, nor the other way round
     ( "&w dup drop apply" "'apply' takes f:Quot, but gets the address of the word 'w'" )
     ( "&w qcall" "'qcall' takes q:Quot, but gets the address of the word 'w'; write `q( w )` or `&w quot`" )
     ( "7 qcall" "'qcall' takes q:Quot, but gets an int" ) ( "&w qfree" "'qfree' takes q:Quot, but gets the address" )
-    ( "1 &w curry drop" "'curry' takes q:Quot, but gets the address" ) ( "q( w ) quot drop" "'quot' takes word_ptr:WordAddr, but gets a Quot" )
+    ( "1 &w curry drop" "'curry' takes q:Quot, but gets the address" ) ( "q( w ) quot drop" "'quot' takes word_ptr:ptr, but gets a Quot" )
     ( "&w let f:Quot in f apply end" "'f' is a Quot; a word's address is stored in it; a quotation is" )
-    ( "q( w ) call" "'call' takes addr:WordAddr, but gets a Quot; it wants a word's address (`&WORD`), and qcall runs a quotation" )
-    ( "9 call" "'call' takes addr:WordAddr, but gets an int" )
-    ( "q( w ) 0 thread_spawn ignore" "'thread_spawn' takes fn:WordAddr, but gets a Quot" )
-    ( "&w quot 0 thread_spawn ignore" "'thread_spawn' takes fn:WordAddr, but gets a Quot" )
+    ( "q( w ) call" "'call' takes addr:ptr, but gets a Quot; it wants a word's address (`&WORD`), and qcall runs a quotation" )
+    ( "9 call" "'call' takes addr:ptr, but gets an int" )
+    ( "q( w ) 0 thread_spawn ignore" "'thread_spawn' takes fn:ptr, but gets a Quot" )
+    ( "&w quot 0 thread_spawn ignore" "'thread_spawn' takes fn:ptr, but gets a Quot" )
     let b bn m mn in
         b bn quot-body
+        # (what is stored is a warning)
+        code m mn wrong-call? assert=
         err m mn assert-contains
         kinds-told 1 assert=
     end
 end
 
-#code-body [*, body | body_len] -> [*]
 # The body in a word of a program whose words say how they call their code.
+[*, body:ptr | body_len:int] -> [*]
 word code-body
     let b bn in
         "cg" "import quot.sl
-kind Row int
+type Row int
 struct Grid
-    field cells Quot*    # [*, sb:ptr | row:Row] -> [* | sb:ptr]
+    field cells (sb:ptr row:Row -> sb:ptr)
     field key Quot*      # called as
                          # it says
     field other Quot*
 end
-# Sorts.  cmp [*, a:int |
-# b:int] -> [* | order:int] says which goes first.
-#sorted [* | cmp:Quot] -> [*]
+# Sorts.  cmp says which goes first.
+[* | cmp:(a:int b:int -> order:int)] -> [*]
 word sorted drop end
-#each_ [*, ... | fn:Quot] -> [*, ...]
-# Calls fn [*, ..., x:int | y:int] -> [*, ...] twice.
+# Calls fn twice.
+[*, ... | fn:(... x:int y:int -> ...)] -> [*, ...]
 word each_ let fn in 1 2 fn qcall 3 4 fn qcall end end
-#thr [* | w:WordAddr] -> [*]
-# Runs it; w [* | row:Row] -> [* | n:int].
+# Runs it; w.
+[* | w:ptr(row:Row -> n:int)] -> [*]
 word thr drop end
-#free_ [* | f:Quot] -> [*]
 # f is not told, and the f (or two f) is no effect.
+[* | f:Quot] -> [*]
 word free_ drop end
-#none [*] -> [*]
+[*] -> [*]
 word none end
-#nil_ [*] -> [* | n]
+[*] -> [* | n:int]
 word nil_ 0 end
-#text [* | s:ptr] -> [* | n:int]
+[* | s:ptr] -> [* | n:int]
 word text drop 1 end
-#same [* | r:Row] -> [* | r]
+[* | r:Row] -> [* | r:Row]
 word same end
-#two [*, a | b] -> [* | a]
+[*, a | b:any] -> [* | a]
 word two drop end
 word bare drop 7 end
 import enum.sl
 enum Side left right end
-#side [*, r:Row | s:Side] -> [* | n:int]
+[*, r:Row | s:Side] -> [* | n:int]
 word side 2drop 1 end
-#with_side [*, a:int | s:Side] -> [* | n:int]
+[*, a:int | s:Side] -> [* | n:int]
 word with_side 2drop 1 end
-#t [*, n:int | g:Grid] -> [*]
+[*, n:int | g:Grid] -> [*]
 word t let n g:Grid in " b bn str_cat " end end
 word main 0 0 t 0 end
 " str_cat "-O0 --no-artifact" build
-        code 0 assert=
     end
 end
 
@@ -1097,27 +1109,28 @@ test-each "code that fits what the word calls it as"
     ( "q( n | n if drop else nip end ) sorted q( dup if + ret end 2drop 0 ) sorted" )
     let b bn in
         b bn code-body
+        code 0 assert=
         err "" assert-str=
     end
 end
 
 test-each "code that does not fit it"
-    ( "q( drop drop ) sorted" "stack-effect" "the quotation takes 2 cells and leaves 0, but 'sorted' calls its `cmp` as [*, a:int | b:int] -> [* | order:int] (cg.sl:10)" )
+    ( "q( drop drop ) sorted" "stack-effect" "the quotation takes 2 cells and leaves 0, but 'sorted' calls its `cmp` as (a:int b:int -> order:int)" )
     ( "n q( drop ) curry sorted" "stack-effect" "the quotation takes 2 cells and leaves 2," )
     ( "q( ) sorted" "stack-effect" "the quotation takes 2 cells and leaves 2, but 'sorted' calls" )
     ( "q( + + ) sorted" "stack-effect" "the quotation takes 3 cells and leaves 1, but 'sorted' calls" )
     ( "&two quot 1 drop sorted &none quot sorted" "stack-effect" "'none' takes 0 cells and leaves 0, but 'sorted' calls" )
     ( "5 q( - ) curry sorted" "stack-effect" "the quotation takes 2 cells and leaves 2, but 'sorted' calls" )
     ( "q( n | drop drop ) sorted" "stack-effect" "the quotation takes 2 cells and leaves 0, but 'sorted' calls" )
-    ( "q( drop ) each_" "stack-effect" "the quotation takes 2 cells and leaves 1, but 'each_' calls its `fn` as [*, ..., x:int | y:int] -> [*, ...] (cg.sl:15)" )
-    ( "&nil_ thr" "stack-effect" "'nil_' takes 0 cells and leaves 1, but 'thr' calls its `w` as [* | row:Row] -> [* | n:int] (cg.sl:18)" )
-    ( "q( ) g.cells!" "stack-effect" "the quotation takes 2 cells and leaves 2, but the field `cells` of Grid is called as [*, sb:ptr | row:Row] -> [* | sb:ptr] (cg.sl:5)" )
-    ( "&text thr" "kinds" "'text' takes s:ptr, but gets a Row: 'thr' calls its `w` as [* | row:Row] -> [* | n:int] (cg.sl:18)" )
-    ( "&same thr" "kinds" "'same' leaves r (a Row), but an int is asked: 'thr' calls its `w` as" )
+    ( "q( drop ) each_" "stack-effect" "the quotation takes 2 cells and leaves 1, but 'each_' calls its `fn` as (... x:int y:int -> ...)" )
+    ( "&nil_ thr" "stack-effect" "'nil_' takes 0 cells and leaves 1, but 'thr' calls its `w` as (row:Row -> n:int)" )
+    ( "q( ) g.cells!" "stack-effect" "the quotation takes 2 cells and leaves 2, but the field `cells` of Grid is called as (sb:ptr row:Row -> sb:ptr)" )
+    ( "&text thr" "kinds" "'text' takes s:ptr, but gets a Row: 'thr' calls its `w` as (row:Row -> n:int)" )
+    ( "&same thr" "kinds" "'same' leaves r:Row, but an int is asked: 'thr' calls its `w` as" )
     ( "q( text + ) g.cells!" "kinds" "'text' takes s:ptr, but gets a Row" )
     let b bn k kn m mn in
         b bn code-body
-        err "warning[warning-" k kn str_cat "]: " str_cat m mn str_cat assert-contains
+        err "[warning-" k kn str_cat "]: " str_cat m mn str_cat assert-contains
         kinds-told k kn "kinds" streq assert=
     end
 end
@@ -1128,30 +1141,24 @@ test "where the warning about code points to"
     err "|                                      ^^\n" assert-contains
 end
 
-test-each "an effect that cannot be read"
-    ( "#w [* | f:Quot] -> [*]\n# Calls f [*, a -> [*] twice.\nword w drop end" "the comment names 'f' and then no effect: after the name of what is called stand its cells, `f [*, a | b] -> [* | c]`" "4:11" )
-    ( "#w [* | f:Quot] -> [*]\n# Calls f [*, ... a | b] -> [*, ...] twice.\nword w drop end" "the comment names 'f' and then no effect" "4:11" )
-    ( "struct S\nfield f Quot*  # [*, a] - [* | b]\nend\nword w q( ) S.size alloc as S let s:S in s.f! end end" "the comment of the field starts with a bracket and is no effect" "4:18" )
-    ( "#w [* | f:Quot] -> [*]\n# Calls it, or f [*, a | b] -> [* | c] || [* | a] -> [* | c].\nword w drop end" "" "" )
-    ( "#w [* | f:Quot] -> [*]\n# Calls it with a [*, a -> thing, f being [ and ].\nword w drop end" "" "" )
-    let s sn m mn p pn in
-        "un" "import quot.sl\n" s sn str_cat "\nword main 0 end\n" str_cat
+test-each "a comment's brackets say nothing of the code that is taken"
+    ( "Calls f [a, -> [ twice." ) ( "Calls it with a [ -> thing, f being [ and ]." )
+    let c cn in
+        "un" "import quot.sl\n# " c cn str_cat "\n[* | f:Quot] -> [*]\nword w drop end\nword main q( ) w 0 end\n" str_cat
         "-O0 --no-artifact" build
         code 0 assert=
-        mn 0 == if err "" assert-str= ret end
-        err "warning[warning-kinds]: " m mn str_cat assert-contains
-        err "un.sl:" p pn str_cat "\n" str_cat assert-contains
+        err "" assert-str=
     end
 end
 
 test-each "a warning says where a store sets a local and not the word of its name"
-    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let cell in to 65 cell! end end end" "leaves it (line 3: `cell!` sets the local `cell` here)\n" )
-    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let cell in 1 cell! cell \"a\" drop + 1.0 + drop end to drop end end" "    | = note: line 3: `cell!` sets the local `cell` here\n" )
-    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let d in to 65 d! end end end" "its net effect is +0; line 3 leaves it\n" )
-    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let cell in 1 cell! end end end" "" )
+    ( "[* | to:ptr] -> [*]\nword w let to in 0 let cell in to 65 cell! end end end" "leaves it (line 3: `cell!` sets the local `cell` here)\n" )
+    ( "[* | to:ptr] -> [*]\nword w let to in 0 let cell in 1 cell! cell \"a\" drop + 1.0 + drop end to drop end end" "    | = note: line 3: `cell!` sets the local `cell` here\n" )
+    ( "[* | to:ptr] -> [*]\nword w let to in 0 let d in to 65 d! end end end" "'w' leaves 1 cell, [* | ptr], but its effect says 0, [*]; line 3 leaves it\n" )
+    ( "[* | to:ptr] -> [*]\nword w let to in 0 let cell in 1 cell! end end end" "" )
     let s sn m mn in
         "hs" s sn "\nword main 0 end\n" str_cat "-O0 --no-artifact -W no-local-hides-word" build
-        code 0 assert=
+        code err "error[" contains? assert=
         mn 0 == if err "" assert-str= ret end
         err m mn assert-contains
     end
@@ -1159,8 +1166,8 @@ end
 
 # ---- Address 0, division by 0, swapped stores and texts
 
-#small-program [*, body | body_len] -> [*]
 # A word f with the body, n:int, x and a global gh; built.
+[*, body:ptr | body_len:int] -> [*]
 word small-program
     let b bn in
         "z" "import gvars.sl
@@ -1168,13 +1175,14 @@ import mem.sl
 struct P field a int field next P* end
 const NUL 0
 global gh
-#text-left [* | n:int] -> [*]
+[* | n:int] -> [*]
 word text-left drop end
-#f [*, x | n:int] -> [*]
+[*, any | n:int] -> [*]
 word f let x n in " b bn str_cat " end end
 word main 0 end
 " str_cat "-O0 --no-artifact --diagnostics-format json" build
-        code 0 assert=
+        # (a text whose address stays on the stack is a wrong effect too)
+        code 0 != if err "effect-wrong" assert-contains end
     end
 end
 
@@ -1265,14 +1273,14 @@ test-each "a main that takes what nobody has put there"
 end
 
 test-each "where a cell that is too many was left"
-    ( "#w [*] -> [*]\nword w\n  1 puti\n  3 dup\n  puti\nend" "its net effect is +1; line 6 leaves it\n" )
-    ( "#w [*] -> [*]\nword w\n  1 puti\n  argc\n  cr\nend" "its net effect is +1; `argc` at line 6 leaves it\n" )
-    ( "#w [*] -> [*]\nword w\n  1 2\n cr\nend" "its net effect is +2; line 5 leaves the first of them\n" )
-    ( "#w [* | n] -> [*]\nword w\n  if 1 else 2 end\nend" "its net effect is +0\n" )
-    ( "#w [* | n:int] -> [*]\nword w\n  for i in\n i dup\n puti\n end\nend" " (line 6 leaves it), so what the word leaves" )
+    ( "[*] -> [*]\nword w\n  1 puti\n  3 dup\n  puti\nend" "'w' leaves 1 cell, but its effect says 0; line 6 leaves it\n" )
+    ( "[*] -> [*]\nword w\n  1 puti\n  argc\n  cr\nend" "'w' leaves 1 cell, but its effect says 0; `argc` at line 6 leaves it\n" )
+    ( "[*] -> [*]\nword w\n  1 2\n cr\nend" "'w' leaves 2 cells, but its effect says 0; line 5 leaves the first of them\n" )
+    ( "[* | n:int] -> [*]\nword w\n  if 1 else 2 end\nend" "'w' leaves 1 cell, [* | int], but its effect says 0, [*]\n" )
+    ( "[* | n:int] -> [*]\nword w\n  for i in\n i dup\n puti\n end\nend" " (line 6 leaves it), so what the word leaves" )
     ( "word w\n  q( puti\n 7\n cr ) each_\nend" "the quotation takes 1 cell and leaves 1 (from line 5), but 'each_'" )
     let s sn m mn in
-        "lf" "import quot.sl\n" s sn str_cat "\nword main 0 end\n#each_ [* | f:Quot] -> [*]\n# Calls f [* | n:int] -> [*].\nword each_ drop end\n" str_cat
+        "lf" "import quot.sl\n" s sn str_cat "\nword main 0 end\n# Calls f.\n[* | f:(n:int -> )] -> [*]\nword each_ drop end\n" str_cat
         "-O0 --no-artifact" build
         err m mn assert-contains
     end

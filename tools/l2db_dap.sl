@@ -98,8 +98,8 @@ global g_dap_recs               # stepBack is offered
 #  Messages
 # ---------------------------------------------------------------------------
 
-#dap-text [*, addr | len] -> [* | node]
 # A string for JSON: bytes that are no UTF-8 become U+FFFD.
+[*, addr:ptr | len:int] -> [* | node:ptr]
 word dap-text
     let a n in
         a n utf8_valid? if a n json_new_str ret end
@@ -117,21 +117,21 @@ word dap-text
     end
 end
 
-#j-str [*, object, key, key_len, addr | len] -> [* | object]
+[*, object:ptr, key:ptr, key_len:int, addr:ptr | len:int] -> [* | object:ptr]
 word j-str let o k kn a n in o k kn a n dap-text json_set end end
 
-#j-int [*, object, key, key_len | x] -> [* | object]
+[*, object:ptr, key:ptr, key_len:int | int] -> [* | object:ptr]
 word j-int json_new_int json_set end
 
-#j-bool [*, object, key, key_len | flag] -> [* | object]
+[*, object:ptr, key:ptr, key_len:int | bool] -> [* | object:ptr]
 word j-bool json_new_bool json_set end
 
-#j-sb [*, object, key, key_len | sb] -> [* | object]
 # The strbuf's text (freed).
+[*, object:ptr, key:ptr, key_len:int | sb:ptr] -> [* | object:ptr]
 word j-sb let sb in sb strbuf_str j-str sb strbuf_free end end
 
-#dap-send [* | node] -> [*]
 # A message with its number, written.
+[* | node:ptr] -> [*]
 word dap-send
     1 g_dap_seq+!
     "seq" g_dap_seq @ j-int lsp_frame
@@ -141,8 +141,8 @@ word dap-send
     end
 end
 
-#dap-event [*, body, name | name_len] -> [*]
 # body: a node, or 0.
+[*, body:ptr, name:ptr | name_len:int] -> [*]
 word dap-event
     let body a n in
         json_new_object "type" "event" j-str "event" a n j-str
@@ -151,7 +151,7 @@ word dap-event
     end
 end
 
-#dap-answer [*, request | success] -> [* | node]
+[*, request:ptr | success:bool] -> [* | node:ptr]
 word dap-answer
     let m ok in
         json_new_object "type" "response" j-str
@@ -161,20 +161,20 @@ word dap-answer
     end
 end
 
-#dap-reply [*, request | body] -> [*]
 # It was done; body: a node, or 0.
+[*, request:ptr | body:ptr] -> [*]
 word dap-reply
     let m body in
         m 1 dap-answer body if "body" body json_set end dap-send
     end
 end
 
-#dap-reply-list [*, list, request, name | name_len] -> [*]
 # The answer is a list of that name.
+[*, list:ptr, request:ptr, name:ptr | name_len:int] -> [*]
 word dap-reply-list let l m a n in m json_new_object a n l json_set dap-reply end end
 
-#dap-fail [*, request, addr | len] -> [*]
 # It was not: why.
+[*, request:ptr, addr:ptr | len:int] -> [*]
 word dap-fail
     trim
     let m a n in
@@ -189,27 +189,27 @@ word dap-fail
     end
 end
 
-#dap-said [* | request] -> [*]
 # It failed with what l2db said.
+[* | request:ptr] -> [*]
 word dap-said g_text @ strbuf_str dup 0 == if 2drop "it cannot be done" end dap-fail end
 
-#dap-arg [*, request, name | name_len] -> [* | node]
 # An argument, or 0.
+[*, request:ptr, name:ptr | name_len:int] -> [* | node:ptr]
 word dap-arg let m a n in m "arguments" json_get dup if a n json_get end end end
 
-#dap-conf [*, name | name_len] -> [* | node]
 # An argument of launch or attach, or 0.
+[*, name:ptr | name_len:int] -> [* | node:ptr]
 word dap-conf let a n in g_dap_launch @ a n dap-arg end end
 
-#dap-console [*, addr | len] -> [*]
 # A text for the client's console, from l2db.
+[*, addr:ptr | len:int] -> [*]
 word dap-console "console" dap-out end
 
-#dap-console-line [*, addr | len] -> [*]
 # The same, with a newline.
+[*, addr:ptr | len:int] -> [*]
 word dap-console-line "\n" str_cat 2dup dap-console str_free end
 
-#dap-out [*, addr, len, category | category_len] -> [*]
+[*, addr:ptr, len:int, category:ptr | category_len:int] -> [*]
 word dap-out
     let a n ca cn in
         n 0 == if ret end
@@ -217,12 +217,12 @@ word dap-out
     end
 end
 
-#dap-tell [*] -> [*]
 # What l2db said, for the console.
+[*] -> [*]
 word dap-tell g_text @ strbuf_str dap-console g_text @ strbuf_reset drop end
 
-#dap-take [*] -> [* | node]
 # The next whole message of the input read, or 0.
+[*] -> [* | node:ptr|0]
 word dap-take
     begin
         g_inbuf @ strbuf_str
@@ -244,22 +244,22 @@ word dap-take
     again
 end
 
-#dap-next [*] -> [* | node]
 # The next message, or 0: none has come whole yet.
+[*] -> [* | node:any]
 word dap-next
     g_dap_held @ da_len if g_dap_held @ 0 da_remove nip ret end
     dap-take
 end
 
-#dap-is? [*, node, command | command_len] -> [* | flag]
+[*, node:ptr, command:ptr | command_len:int] -> [* | bool]
 word dap-is? let m a n in m "command" json_get json_str a n streq end end
 
 # ---------------------------------------------------------------------------
 #  What the program writes
 # ---------------------------------------------------------------------------
 
-#dap-pipes [*] -> [*]
 # New pipes for its output.
+[*] -> [*]
 word dap-pipes
     2 for k in
         open_pipe let r w in
@@ -270,9 +270,9 @@ word dap-pipes
     end
 end
 
-#dap-child [*] -> [*]
 # The process that is to be the program has them as its output; its input
 # is empty.
+[*] -> [*]
 word dap-child
     "/dev/null" O_RDONLY 0 open_file dup 0 syscall.dup2 drop 2 > drop
     2 for k in
@@ -280,14 +280,14 @@ word dap-child
     end
 end
 
-#dap-parent [*] -> [*]
 # It has them: l2db reads only.
+[*] -> [*]
 word dap-parent
     2 for k in g_dap_ends @ k 8 * + let p in p @ if p @ close ignore p 0 ! end end end
 end
 
-#dap-whole [*, addr | len] -> [* | n]
 # How many of the bytes are whole characters: one begun at the end is not.
+[*, addr:ptr | len:int] -> [* | n:int]
 word dap-whole
     let a n in
         n 3 min for i in
@@ -303,8 +303,8 @@ word dap-whole
     end
 end
 
-#dap-output [* | k] -> [*]
 # What came from its stdout (0) or stderr (1).
+[* | k:int] -> [*]
 word dap-output
     g_dap_fds @ over 8 * + @ g_dap_part @ 2 pick 8 * +
     let k fd part in
@@ -334,8 +334,8 @@ word dap-output
     end
 end
 
-#dap-drain [*] -> [*]
 # All it wrote so far: before a stop or its end is told.
+[*] -> [*]
 word dap-drain
     2 for k in
         begin
@@ -352,7 +352,7 @@ end
 # opens l2db's pipes through /proc/PID/fd, lets l2db trace it, says its number,
 # and becomes the program once l2db does.
 
-#dap-run-here [*] -> [* | code]
+[*] -> [* | code:int]
 word dap-run-here
     argc 4 < if usage eputs 2 ret end
     2 arg 44 split_char
@@ -377,11 +377,11 @@ word dap-run-here
     "l2db: cannot run the program" eputs 127
 end
 
-#cloexec [* | fd] -> [*]
+[* | fd:Fd] -> [*]
 word cloexec F_SETFD FD_CLOEXEC syscall.fcntl drop end
 
-#dap-terminal [*] -> [*, w | pid]
 # forked's work in a terminal of the client's.
+[*] -> [*, w:Fd | pid:int]
 word dap-terminal
     open_pipe open_pipe
     let r1 w1 r2 w2 in
@@ -412,8 +412,8 @@ end
 
 global g_dap_argv               # the program and its arguments (a JSON array)
 
-#dap-helper [*, fd | seq] -> [* | pid]
 # The number of the process in the terminal, or -1, said why.
+[*, fd:Fd | seq:int] -> [* | pid:int]
 word dap-helper
     let fd seq in
         monotonic_ns 0 32 alloc
@@ -445,8 +445,8 @@ end
 #  Breakpoints
 # ---------------------------------------------------------------------------
 
-#dap-bp-of [* | number] -> [* | dbp]
 # The one that has l2db's breakpoint of that number, or 0.
+[* | number:any] -> [* | dbp:Dbp|0]
 word dap-bp-of
     let n in
         g_dap_bps @ da_len for i in g_dap_bps @ i da_get let b:Dbp in b.num@ n == if b ret end end end
@@ -454,8 +454,8 @@ word dap-bp-of
     end
 end
 
-#dap-file-of [*, path | path_len] -> [* | file]
 # The line table's file that is this one, or 0.
+[*, path:ptr | path_len:int] -> [* | file:int]
 word dap-file-of
     let a n in
         g_lines @ not if 0 ret end
@@ -474,8 +474,8 @@ word dap-file-of
     end
 end
 
-#dap-throwers [*, filter | filter_len] -> [*]
 # The places where the errors of a filter are come to, in g_places.
+[*, filter:ptr | filter_len:int] -> [*]
 word dap-throwers
     match
         ["uncaught"] =>
@@ -495,8 +495,8 @@ word dap-throwers
     end
 end
 
-#dap-places [* | dbp] -> [*]
 # Where it goes, in g_places.
+[* | dbp:Dbp] -> [*]
 word dap-places
     let b:Dbp in
         g_places @ da_clear g_places!
@@ -513,7 +513,7 @@ word dap-places
     end
 end
 
-#dap-bp-same? [*, dbp, kind, at, at_len, line, cond, cond_len, hit, hit_len, log | log_len] -> [* | flag]
+[*, dbp:Dbp, kind:int, at:ptr, at_len:int, line:int, cond:ptr, cond_len:int, hit:ptr, hit_len:int, log:ptr | log_len:int] -> [* | bool]
 word dap-bp-same?
     let b:Dbp kind a n line ca cn ha hn la ln in
         b.kind@ kind == b.line@ line == and b.at@ b.atn@ a n streq and
@@ -521,9 +521,9 @@ word dap-bp-same?
     end
 end
 
-#dap-bp [*, kind, at, at_len, line | node] -> [* | dbp]
 # The client's breakpoint (node: its condition, hitCondition and logMessage; 0:
 # none): the one there is, or a new one.
+[*, kind:int, at:ptr, at_len:int, line:int | node:ptr] -> [* | dbp:Dbp]
 word dap-bp
     let kind a n line node in
         node "condition" json_get json_str trim node "hitCondition" json_get json_str trim node "logMessage" json_get json_str
@@ -552,12 +552,12 @@ word dap-bp
     end
 end
 
-#dap-bps-start [*] -> [*]
+[*] -> [*]
 word dap-bps-start g_dap_bps @ da_len for i in g_dap_bps @ i da_get let b:Dbp in 0 b.kept! end end end
 
-#dap-bps-end [*, kind, at | at_len] -> [*]
 # Those of the kind (and of the file, for lines) that the client's list has
 # no more are gone.
+[*, kind:int, at:ptr | at_len:int] -> [*]
 word dap-bps-end
     let kind a n in
         g_dap_bps @ da_len
@@ -576,9 +576,9 @@ word dap-bps-end
     end
 end
 
-#dap-hit-form [*, addr | len] -> [*, op, n | ok]
 # ">= 5", "% 2", "3": the operator's place in ">= <= == > < %" and the number; a
 # number alone is >= (the hits before are left out).
+[*, addr:ptr | len:int] -> [*, op:int, n:int | ok:bool]
 word dap-hit-form
     let a n in
         6 for i in
@@ -591,10 +591,10 @@ word dap-hit-form
     end
 end
 
-#dap-stops? [* | i] -> [* | flag]
 # l2db is at breakpoint i, whose condition holds: does it stop?  Asked more
 # than once at a place: counted and told once.  In the past nothing is counted
 # or told: it was when it happened.
+[* | i:int] -> [* | bool]
 word dap-stops?
     let i in
         i bp-num dap-bp-of
@@ -621,15 +621,15 @@ word dap-stops?
     end
 end
 
-#dap-bad-condition [*] -> [*]
 # (once at a place)
+[*] -> [*]
 word dap-bad-condition
     g_dap_bad @ g_moves @ == if ret end g_moves @ g_dap_bad!
     "A breakpoint's condition has no value: " g_why_not @ strbuf_str str_cat "\n" str_cat 2dup dap-console str_free
 end
 
-#dap-log [*, i | dbp] -> [*]
 # A log point's text, {EXPR} in it computed.
+[*, i:int | dbp:Dbp] -> [*]
 word dap-log
     let i b:Dbp in
         i bp-hide g_hide! frames-old
@@ -656,23 +656,23 @@ word dap-log
     end
 end
 
-#dap-source [* | file] -> [* | node]
+[* | file:int] -> [* | node:ptr]
 word dap-source
     file-name let a n in json_new_object "name" a n path_base j-str "path" a n j-str end
 end
 
-#dap-line [* | line] -> [* | line]
 # As the client counts.
+[* | line:int] -> [* | line:int]
 word dap-line g_dap_line0 @ if 1 - end end
 
-#dap-place-set [*, object, address | hide] -> [* | object]
 # source and line, when there is a line.
+[*, object:ptr, address:int | hide:int] -> [* | object:ptr]
 word dap-place-set
     frame-line let o f l in o l if "source" f dap-source json_set "line" l dap-line j-int end end
 end
 
-#dap-bp-node [* | dbp] -> [* | node]
 # A Breakpoint.
+[* | dbp:Dbp] -> [* | node:ptr]
 word dap-bp-node
     let b:Dbp in
         json_new_object "id" b.id@ j-int "verified" b.num@ 0 != j-bool
@@ -700,10 +700,10 @@ word dap-bp-node
     end
 end
 
-#dap-bps-reply [*, request | list] -> [*]
+[*, request:ptr | list:ptr] -> [*]
 word dap-bps-reply let m l in m json_new_object "breakpoints" l json_set dap-reply end end
 
-#dap-set-lines [* | request] -> [*]
+[* | request:ptr] -> [*]
 word dap-set-lines
     let m in
         m "source" dap-arg "path" json_get json_str
@@ -720,7 +720,7 @@ word dap-set-lines
     end
 end
 
-#dap-set-words [* | request] -> [*]
+[* | request:ptr] -> [*]
 word dap-set-words
     let m in
         dap-bps-start
@@ -734,7 +734,7 @@ word dap-set-words
     end
 end
 
-#dap-set-insns [* | request] -> [*]
+[* | request:ptr] -> [*]
 word dap-set-insns
     let m in
         dap-bps-start
@@ -752,7 +752,7 @@ word dap-set-insns
     end
 end
 
-#dap-set-errors [* | request] -> [*]
+[* | request:ptr] -> [*]
 word dap-set-errors
     let m in
         dap-bps-start
@@ -773,12 +773,12 @@ end
 #  Threads and frames
 # ---------------------------------------------------------------------------
 
-#dap-thread-event [*, reason, reason_len | number] -> [*]
+[*, reason:ptr, reason_len:int | number:int] -> [*]
 word dap-thread-event
     let a n num in json_new_object "reason" a n j-str "threadId" num j-int "thread" dap-event end
 end
 
-#dap-threads [* | request] -> [*]
+[* | request:ptr] -> [*]
 word dap-threads
     let m in
         json_new_array
@@ -795,8 +795,8 @@ word dap-threads
     end
 end
 
-#dap-thread-of [* | number] -> [* | thr]
 # The thread of that number (0, or one there is not: the one that stopped).
+[* | number:int] -> [* | thr:any]
 word dap-thread-of
     let n in
         thr-count for i in i thr-at let t:Thr in t.num@ n == t.run@ 2 != and if t ret end end end
@@ -804,8 +804,8 @@ word dap-thread-of
     end
 end
 
-#dap-look [* | frame] -> [* | ok]
 # The frame of that id is looked at (0: where the program stopped).
+[* | frame:int] -> [* | ok:bool]
 word dap-look
     let id in
         g_pid @ not if 0 ret end
@@ -821,8 +821,8 @@ word dap-look
     end
 end
 
-#dap-frame-node [*, number | i] -> [* | node]
 # A StackFrame: the i-th of the thread looked at.
+[*, number:int | i:int] -> [* | node:ptr]
 word dap-frame-node
     let num i in
         i frame-addr i frame-hide
@@ -843,7 +843,7 @@ word dap-frame-node
     end
 end
 
-#dap-stack [* | request] -> [*]
+[* | request:ptr] -> [*]
 word dap-stack
     let m in
         m "threadId" dap-arg json_int dup 256 * dap-look not if drop m "no such thread" dap-fail ret end
@@ -861,13 +861,13 @@ end
 #  Values
 # ---------------------------------------------------------------------------
 
-#dap-refs-clear [*] -> [*]
+[*] -> [*]
 word dap-refs-clear
     g_dap_refs @ da_len DREF_CELLS / for i in g_dap_refs @ i DREF_CELLS * 4 + da_get g_dap_refs @ i DREF_CELLS * 5 + da_get str_free end
     g_dap_refs @ da_clear g_dap_refs!
 end
 
-#dap-ref [*, kind, a, b, frame, name | name_len] -> [* | ref]
+[*, kind:int, a:int, b:ptr, frame:int, name:ptr | name_len:int] -> [* | ref:int]
 word dap-ref
     let kind a b fr na nn in
         na nn str_copy let ca cn in
@@ -876,15 +876,15 @@ word dap-ref
     end
 end
 
-#dap-ref-cell [*, ref | k] -> [* | x]
+[*, ref:int | k:int] -> [* | any]
 word dap-ref-cell swap 1 - DREF_CELLS * + g_dap_refs @ swap da_get end
 
-#dap-frame-now [*] -> [* | id]
+[*] -> [* | id:any]
 word dap-frame-now g_tid @ thr-find Thr.num@ 256 * g_frame @ + end
 
-#dap-val-ref [*, x, type, name | name_len] -> [* | ref]
 # For a value of the type a pointer is to (x: the address): a struct or a
 # variant's case can be opened; else 0.
+[*, x:int, type:ptr, name:ptr | name_len:int] -> [* | ref:int]
 word dap-val-ref
     ElfType.size alloc
     let x ty na nn t:ElfType in
@@ -910,8 +910,8 @@ word dap-val-ref
     end
 end
 
-#dap-at-ref [*, address, type, name | name_len] -> [* | ref]
 # For what is at the address: 0 when it cannot be opened.
+[*, address:int, type:ptr, name:ptr | name_len:int] -> [* | ref:int]
 word dap-at-ref
     ElfType.size alloc
     let a ty na nn t:ElfType in
@@ -933,8 +933,8 @@ word dap-at-ref
     end
 end
 
-#dap-type-to [*, sb | type] -> [* | sb]
 # A type's name: Point, int, u8[4].
+[*, sb:ptr | type:ptr] -> [* | sb:ptr]
 word dap-type-to
     ElfType.size alloc
     let sb ty t:ElfType in
@@ -953,13 +953,13 @@ word dap-type-to
     end
 end
 
-#dap-var [*, name, name_len | sb] -> [* | node]
 # A Variable of the name with the value's text (sb freed); nothing to open.
+[*, name:ptr, name_len:int | sb:ptr] -> [* | node:ptr]
 word dap-var
     let na nn sb in json_new_object "name" na nn j-str "value" sb j-sb "variablesReference" 0 j-int end
 end
 
-#dap-var-type [*, node | type] -> [* | node]
+[*, node:ptr | type:ptr] -> [* | node:ptr]
 word dap-var-type
     let o ty in
         32 strbuf_new ty dap-type-to let sb in
@@ -968,8 +968,8 @@ word dap-var-type
     end
 end
 
-#dap-var-ref [*, node | ref] -> [* | node]
 # What the ref opens (freed when it is 0: the node has one already).
+[*, node:ptr | ref:int] -> [* | node:ptr]
 word dap-var-ref
     let o r in
         r 0 == if o ret end
@@ -984,7 +984,7 @@ word dap-var-ref
     end
 end
 
-#dap-locals [*] -> [* | list]
+[*] -> [* | list:ptr]
 word dap-locals
     json_new_array frame-locals
     let l first n in
@@ -1006,13 +1006,13 @@ word dap-locals
     end
 end
 
-#dap-item-name [* | i] -> [*, own addr | len]
 # "[i]"
+[* | i:int] -> [*, own addr:ptr | len:int]
 word dap-item-name 16 strbuf_new "[" strbuf_append swap strbuf_append_int "]" strbuf_append strbuf_detach end
 
-#dap-cells [*, top, base | texts] -> [* | list]
 # A stack's cells, the top first (256 of them); texts: an address with its
 # length over it is shown with the text.
+[*, top:int, base:int | texts:int] -> [* | list:ptr]
 word dap-cells
     let t b texts in
         json_new_array
@@ -1031,7 +1031,7 @@ word dap-cells
     end
 end
 
-#dap-regs [*] -> [* | list]
+[*] -> [* | list:ptr]
 word dap-regs
     json_new_array DAP_REGS split_ws
     let l in
@@ -1042,8 +1042,8 @@ word dap-regs
     end
 end
 
-#reg-place [*, name | name_len] -> [* | offset]
 # Where g_regs has the register.
+[*, name:ptr | name_len:int] -> [* | offset:int]
 word reg-place
     let a n in
         DAP_REGS a n word-index
@@ -1054,8 +1054,8 @@ word reg-place
     end
 end
 
-#dap-fields [* | type] -> [* | fields]
 # A struct's fields: 4 cells each, the name, the offset, the type.
+[* | type:ptr] -> [* | fields:ptr]
 word dap-fields
     ElfType.size alloc
     let ty t:ElfType in
@@ -1073,8 +1073,8 @@ word dap-fields
     end
 end
 
-#field-text [*, sb, address:int, fields | i] -> [*, sb | done]
 # A field that has a text's address, the one beside it its length: the text.
+[*, sb:ptr, address:int, fields:ptr | i:int] -> [*, sb:ptr | done:int]
 word field-text
     let sb a l i in
         2 for k in
@@ -1089,8 +1089,8 @@ word field-text
     end
 end
 
-#dap-members [* | ref] -> [* | list]
 # A struct's fields with their values.
+[* | ref:int] -> [* | list:ptr]
 word dap-members
     let r in
         json_new_array r 1 dap-ref-cell r 2 dap-ref-cell dap-fields r 4 dap-ref-cell r 5 dap-ref-cell
@@ -1115,12 +1115,12 @@ word dap-members
     end
 end
 
-#pointer? [* | type] -> [* | flag]
+[* | type:ptr] -> [* | bool]
 word pointer?
     ElfType.size alloc let ty t:ElfType in g_inl @ t ty elf_type drop t.kind@ ELF_T_PTR == t ElfType.size free end
 end
 
-#dap-elements [*, ref, start | count] -> [* | list]
+[*, ref:int, start:int | count:int] -> [* | list:ptr]
 word dap-elements
     ElfType.size alloc
     let r from count t:ElfType in
@@ -1149,7 +1149,7 @@ word dap-elements
     end
 end
 
-#dap-scopes [* | request] -> [*]
+[* | request:ptr] -> [*]
 word dap-scopes
     let m in
         m "frameId" dap-arg json_int dup dap-look not if drop m "no such frame" dap-fail ret end
@@ -1168,8 +1168,8 @@ word dap-scopes
     end
 end
 
-#dap-ref-ok? [* | ref] -> [* | flag]
 # There is such a ref, and its frame is looked at.
+[* | ref:int] -> [* | bool]
 word dap-ref-ok?
     let r in
         r 1 < r g_dap_refs @ da_len DREF_CELLS / > or if 0 ret end
@@ -1177,7 +1177,7 @@ word dap-ref-ok?
     end
 end
 
-#dap-variables [* | request] -> [*]
+[* | request:ptr] -> [*]
 word dap-variables
     let m in
         m "variablesReference" dap-arg json_int
@@ -1200,8 +1200,8 @@ end
 #  Values changed
 # ---------------------------------------------------------------------------
 
-#dap-fixed? [*] -> [* | flag]
 # The program cannot be changed: said why.
+[*] -> [* | bool]
 word dap-fixed?
     g_why_not @ strbuf_reset drop
     g_core @ if "a core file is what was left of a program: it cannot be changed" cannot 1 ret end
@@ -1209,8 +1209,8 @@ word dap-fixed?
     0
 end
 
-#mem-store [*, address, size | x] -> [* | ok]
 # The size bytes there (8 at most) written.
+[*, address:int, size:int | int] -> [* | ok:bool]
 word mem-store
     let a n x in
         # (one at the end of a page: in the cell it ends in)
@@ -1228,8 +1228,8 @@ word mem-store
     end
 end
 
-#enum-value [*, type:ElfType, addr | len] -> [*, x | found]
 # An enum's name (Color.red, red) as its number.
+[*, type:ElfType, addr:ptr | len:int] -> [*, int | found:int]
 word enum-value
     ElfType.size alloc
     let t:ElfType a n f:ElfType in
@@ -1245,9 +1245,9 @@ word enum-value
     end
 end
 
-#dap-store [*, address, type, size, expression | len] -> [* | ok]
 # The expression's value written there, as the type has it (type 0: a cell);
 # 0: why not is in g_why_not.
+[*, address:int, type:ptr, size:int, expression:ptr | len:int] -> [* | ok:bool]
 word dap-store
     ElfType.size alloc
     let a ty size ea en t:ElfType in
@@ -1270,8 +1270,8 @@ word dap-store
     end
 end
 
-#dap-index [*, name | name_len] -> [* | i]
 # The number in "[N]" (-1: none).
+[*, name:ptr | name_len:int] -> [* | i:int]
 word dap-index
     let a n in
         n 3 < if -1 ret end
@@ -1279,13 +1279,13 @@ word dap-index
     end
 end
 
-#dap-size-of [* | type] -> [* | bytes]
+[* | type:ptr] -> [* | bytes:int]
 word dap-size-of
     ElfType.size alloc let ty t:ElfType in g_inl @ t ty elf_type if t.size@ else 8 end 1 max 8 min t ElfType.size free end
 end
 
-#dap-changed [*, request, node | ref] -> [*]
 # setVariable's and setExpression's answer: the new value.
+[*, request:ptr, node:ptr | ref:int] -> [*]
 word dap-changed
     let m o r in
         r if o r dap-var-ref o! end
@@ -1293,7 +1293,7 @@ word dap-changed
     end
 end
 
-#dap-set-variable [* | request] -> [*]
+[* | request:ptr] -> [*]
 word dap-set-variable
     let m in
         m "variablesReference" dap-arg json_int m "name" dap-arg json_str m "value" dap-arg json_str
@@ -1355,8 +1355,8 @@ word dap-set-variable
     end
 end
 
-#dap-set-expression [* | request] -> [*]
 # An expression that is a place (a local, p.x, 0x... @) gets a value.
+[* | request:ptr] -> [*]
 word dap-set-expression
     let m in
         m "frameId" dap-arg json_int dap-look not if m "the program is not stopped" dap-fail ret end
@@ -1377,9 +1377,9 @@ end
 #  evaluate
 # ---------------------------------------------------------------------------
 
-#dap-named? [*, expression | len] -> [* | flag]
 # What the mouse is over is a value's name, not a word (dup): a local, p.x, a
 # global.
+[*, expression:ptr | len:int] -> [* | bool]
 word dap-named?
     let a n in
         a n 32 index_of_byte 0 >= if 0 ret end
@@ -1390,8 +1390,8 @@ word dap-named?
     end
 end
 
-#dap-value [*, request, expression | len] -> [* | ok]
 # The expression's value answered; 0: it has none (nothing answered).
+[*, request:ptr, expression:ptr | len:int] -> [* | ok:bool]
 word dap-value
     let m a n in
         0 g_ev_type! 0 g_ev_mem! g_ev @ da_clear g_ev!
@@ -1425,7 +1425,7 @@ word dap-value
     end
 end
 
-#dap-evaluate [* | request] -> [*]
+[* | request:ptr] -> [*]
 word dap-evaluate
     let m in
         m "expression" dap-arg json_str trim m "context" dap-arg json_str
@@ -1448,9 +1448,9 @@ end
 const DAP_RUNS "run continue step next finish stepi until rstep rnext rstepi rfinish rcontinue last-write goto kill"
 const DAP_LOOKS "info where stack rstack regs x list locals print threads history record gcore break delete help"
 
-#dap-typed [*, request, line | len] -> [*]
 # A command of l2db's typed in the console (its long names: s is more
 # likely a mistyped name than a step).
+[*, request:ptr, line:ptr | len:int] -> [*]
 word dap-typed
     let m a n in
         a n 32 index_of_byte dup 0 < if drop n end
@@ -1481,9 +1481,9 @@ end
 #  Running
 # ---------------------------------------------------------------------------
 
-#dap-go [*, command, command_len | tells] -> [*]
 # A command of l2db's that runs the program, and what came of it (tells: with
 # all that l2db said of it).
+[*, command:ptr, command_len:int | tells:int] -> [*]
 word dap-go
     let a n tells in
         dap-refs-clear
@@ -1494,8 +1494,8 @@ word dap-go
     end
 end
 
-#dap-ran [*] -> [*]
 # The program was made to run: it is stopped again, or it ended.
+[*] -> [*]
 word dap-ran
     dap-drain
     g_pid @ not if dap-ended ret end
@@ -1535,21 +1535,21 @@ word dap-ran
     end
 end
 
-#dap-first-line [*] -> [*, addr | len]
 # The first line l2db said.
+[*] -> [*, addr:ptr | len:int]
 word dap-first-line g_text @ strbuf_str 2dup 10 index_of_byte dup 0 >= if nip else drop end end
 
-#dap-ended [*] -> [*]
 # The program is gone.
+[*] -> [*]
 word dap-ended
     g_end_sig @ if "[ended by " g_end_sig @ signal_name str_cat "]\n" str_cat dap-console end
     json_new_object "exitCode" g_end_sig @ if g_end_sig @ 128 + else g_end_code @ end j-int "exited" dap-event
     0 "terminated" dap-event
 end
 
-#dap-can-go? [*, request, command | command_len] -> [* | flag]
 # It can be made to run (else the request is answered with why not); the
 # request's thread is looked at.
+[*, request:ptr, command:ptr | command_len:int] -> [* | bool]
 word dap-can-go?
     let m a n in
         g_text @ strbuf_reset drop
@@ -1563,8 +1563,8 @@ word dap-can-go?
     end
 end
 
-#dap-run-with [*, request, command | command_len] -> [*]
 # A request that is a command.
+[*, request:ptr, command:ptr | command_len:int] -> [*]
 word dap-run-with
     let m a n in
         m a n dap-can-go? not if ret end
@@ -1572,12 +1572,12 @@ word dap-run-with
     end
 end
 
-#dap-by-insn? [* | request] -> [* | flag]
 # Steps are to be instructions: asked for, or there are no lines.
+[* | request:ptr] -> [* | bool]
 word dap-by-insn? "granularity" dap-arg json_str "instruction" streq g_lines @ not or end
 
-#dap-next-insn [*] -> [*]
 # One instruction, a call as a whole.
+[*] -> [*]
 word dap-next-insn
     1 g_ran! "step" reason
     rip rsp
@@ -1586,8 +1586,8 @@ word dap-next-insn
     end
 end
 
-#dap-back [*, request, command | command_len] -> [*]
 # A request to go back.
+[*, request:ptr, command:ptr | command_len:int] -> [*]
 word dap-back
     let m a n in
         m a n dap-can-go? not if ret end
@@ -1598,12 +1598,12 @@ word dap-back
     end
 end
 
-#dap-pause [* | request] -> [*]
 # (when it is stopped already there is nothing to do)
+[* | request:ptr] -> [*]
 word dap-pause 0 dap-reply end
 
-#dap-offer-back [*] -> [*]
 # The client is told whether the program can be gone back in.
+[*] -> [*]
 word dap-offer-back
     g_rc @ 0 != let on in
         on g_dap_recs @ == if ret end
@@ -1616,8 +1616,8 @@ end
 #  Errors
 # ---------------------------------------------------------------------------
 
-#dap-error-to [* | sb] -> [*, id, id_len | sb]
 # What stopped the program: a name for it, and in words.
+[* | sb:ptr] -> [*, id:ptr, id_len:int | sb:ptr]
 word dap-error-to
     let sb in
         g_dap_exc @ 1 == if
@@ -1651,8 +1651,8 @@ word dap-error-to
     end
 end
 
-#word-label [* | address] -> [*, addr | len]
 # The label the code at the address is after ("": none of the checks').
+[* | address:int] -> [*, addr:ptr | len:int]
 word word-label
     let a in
         "__l2_dstack_fail __rstack_fail __l2_ov_fail" split_ws let l in
@@ -1662,8 +1662,8 @@ word word-label
     end
 end
 
-#error-to [*, sb | x] -> [* | sb]
 # An error as throw has it (errno.sl): a record's message, or a number.
+[*, sb:ptr | int] -> [* | sb:ptr]
 word error-to
     let sb x in
         x 65535 > and-if x peek 0x5252454c32 == end if
@@ -1678,7 +1678,7 @@ word error-to
     end
 end
 
-#dap-error-info [* | request] -> [*]
+[* | request:ptr] -> [*]
 word dap-error-info
     let m in
         g_dap_exc @ 0 == g_pid @ 0 == or if m "no error stopped the program" dap-fail ret end
@@ -1702,10 +1702,10 @@ end
 #  Memory and instructions
 # ---------------------------------------------------------------------------
 
-#dap-address [* | request] -> [* | address]
+[* | request:ptr] -> [* | address:int]
 word dap-address let m in m "memoryReference" dap-arg json_str parse_int drop m "offset" dap-arg json_int + end end
 
-#dap-read-memory [* | request] -> [*]
+[* | request:ptr] -> [*]
 word dap-read-memory
     let m in
         0 dap-look not if m "the program is not stopped" dap-fail ret end
@@ -1727,7 +1727,7 @@ word dap-read-memory
     end
 end
 
-#dap-write-memory [* | request] -> [*]
+[* | request:ptr] -> [*]
 word dap-write-memory
     let m in
         0 dap-look not if m "the program is not stopped" dap-fail ret end
@@ -1744,8 +1744,8 @@ word dap-write-memory
     end
 end
 
-#dap-objdump [*, from:int | to] -> [* | lines]
 # objdump's lines for the code from FROM to before TO (a strlist).
+[*, from:int | to:int] -> [* | lines:ptr]
 word dap-objdump
     let from to in
         "objdump" cmd_new "-d" cmd_arg "-w" cmd_arg "-M" cmd_arg "intel" cmd_arg
@@ -1758,8 +1758,8 @@ end
 global g_dap_exe                # the program's file
 global g_dap_exen
 
-#insn-line? [*, line | len] -> [*, address | ok]
 # "  401000:<tab>48 89 e5 <tab>mov rbp,rsp"
+[*, line:ptr | len:int] -> [*, address:int | ok:bool]
 word insn-line?
     let a n in
         a n 9 index_of_byte let k in
@@ -1770,7 +1770,7 @@ word insn-line?
     end
 end
 
-#dap-insn-node [*, line, line_len | address] -> [* | node]
+[*, line:ptr, line_len:int | address:int] -> [* | node:ptr]
 word dap-insn-node
     let a n at in
         a n 9 split_char let f in
@@ -1788,9 +1788,9 @@ word dap-insn-node
     end
 end
 
-#dap-disassemble [* | request] -> [*]
 # From the start of a word before it on: only there it is known where an
 # instruction starts.
+[* | request:ptr] -> [*]
 word dap-disassemble
     let m in
         g_elf @ not if m "no program" dap-fail ret end
@@ -1833,7 +1833,7 @@ end
 #  Starting
 # ---------------------------------------------------------------------------
 
-#dap-filter [*, list, name, name_len, label, label_len, text, text_len | on] -> [* | list]
+[*, list:ptr, name:ptr, name_len:int, label:ptr, label_len:int, text:ptr, text_len:int | on:bool] -> [* | list:ptr]
 word dap-filter
     let l na nn la ln ta tn on in
         l json_new_object "filter" na nn j-str "label" la ln j-str "description" ta tn j-str "default" on j-bool
@@ -1842,7 +1842,7 @@ word dap-filter
     end
 end
 
-#dap-initialize [* | request] -> [*]
+[* | request:ptr] -> [*]
 word dap-initialize
     let m in
         m "linesStartAt1" dap-arg dup if json_bool not else drop 0 end g_dap_line0!
@@ -1864,17 +1864,17 @@ word dap-initialize
     end
 end
 
-#dap-abs [*, path | path_len] -> [*, addr | len]
 # From the configuration's cwd.
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word dap-abs
     let a n in
         "cwd" dap-conf json_str dup 0 == if 2drop getcwd end a n path_from path_abs
     end
 end
 
-#dap-build [*, path | path_len] -> [*, addr, len | ok]
 # A source file or a project built: the program's path (what the compiler said
 # is for the console).
+[*, path:ptr | path_len:int] -> [*, addr:ptr, len:int | ok:bool]
 word dap-build
     let a n in
         g_dap_l2n @ if g_dap_l2 @ g_dap_l2n @ else "l2" end cmd_new "db" cmd_arg "--build" cmd_arg
@@ -1905,7 +1905,7 @@ word dap-build
     end
 end
 
-#dap-launch [* | request] -> [*]
+[* | request:ptr] -> [*]
 word dap-launch
     let m in
         g_dap_from @ if m "a program is debugged already" dap-fail ret end
@@ -1943,7 +1943,7 @@ end
 
 global g_dap_first              # launch's request, until it is answered
 
-#dap-attach [* | request] -> [*]
+[* | request:ptr] -> [*]
 word dap-attach
     let m in
         g_dap_from @ if m "a program is debugged already" dap-fail ret end
@@ -1969,9 +1969,9 @@ word dap-attach
     end
 end
 
-#dap-notes [*] -> [*]
 # Of what l2db said of the program, the lines that are news: it was built
 # again, a source is newer.
+[*] -> [*]
 word dap-notes
     g_text @ strbuf_str lines let l in
         l strlist_len for i in
@@ -1984,7 +1984,7 @@ word dap-notes
     g_text @ strbuf_reset drop
 end
 
-#dap-started [*] -> [*]
+[*] -> [*]
 word dap-started
     g_dap_exe @ g_dap_exen @ let a n in
         json_new_object "name" a n path_base j-str "systemProcessId" g_pid @ j-int "isLocalProcess" 1 j-bool
@@ -1992,12 +1992,12 @@ word dap-started
     end
 end
 
-#dap-first-reply [*] -> [*]
 # launch or attach is answered.
+[*] -> [*]
 word dap-first-reply g_dap_first @ dup if dup 0 dap-reply json_free else drop end 0 g_dap_first! end
 
-#dap-configured [* | request] -> [*]
 # The client has said all: the program goes.
+[* | request:ptr] -> [*]
 word dap-configured
     0 dap-reply
     g_dap_from @ not if ret end
@@ -2024,8 +2024,8 @@ word dap-configured
     else "continue" 0 dap-go end
 end
 
-#dap-disconnect [* | request] -> [*]
 # The end: the program with it, when it was launched (or as asked).
+[* | request:ptr] -> [*]
 word dap-disconnect
     let m in
         m "terminateDebuggee" dap-arg dup if json_bool else drop g_attached @ not end
@@ -2044,8 +2044,8 @@ end
 #  The requests
 # ---------------------------------------------------------------------------
 
-#dap-request [* | request] -> [*]
 # One, with the program stopped (or none there).
+[* | request:ptr] -> [*]
 word dap-request
     let m in
         m "command" json_get json_str
@@ -2091,8 +2091,8 @@ word dap-request
     end
 end
 
-#dap-while [*] -> [*]
 # The messages that came while the program runs.
+[*] -> [*]
 word dap-while
     begin
         dap-next
@@ -2114,8 +2114,8 @@ word dap-while
     again
 end
 
-#dap-later [*] -> [*]
 # The requests that waited for the program to stop.
+[*] -> [*]
 word dap-later
     begin
         g_dap_wait @ da_len 0 == if ret end
@@ -2129,8 +2129,8 @@ word dap-later
     again
 end
 
-#dap-main [*] -> [* | code]
 # l2db --dap [L2]
+[*] -> [* | code:any]
 word dap-main
     argc 2 > if 2 arg g_dap_l2n! g_dap_l2! end
     1 g_dap! 0 g_in! 1 g_out!

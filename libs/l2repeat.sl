@@ -42,11 +42,11 @@ struct RpFind
     field places ptr        # RpPlace*, the first is where it is told
 end
 
-#__rp_int [*, r, key:ptr | key_len:int] -> [* | n:int]
+[*, r:ptr, key:ptr | key_len:int] -> [* | n:int]
 word __rp_int json_get dup if json_int end end
 
-#__rp_place [*, f:RpFind | r] -> [*]
 # The record's place added.
+[*, f:RpFind | r:ptr] -> [*]
 word __rp_place
     RpPlace.size halloc
     let f:RpFind r p:RpPlace in
@@ -57,8 +57,8 @@ word __rp_place
     end
 end
 
-#rp_find [* | r] -> [* | f:RpFind]
 # The finding of a diagnostic of the compiler's, 0 for any other.
+[* | r:ptr] -> [* | f:RpFind]
 word rp_find
     let r in
         r "code" json_get dup if json_str else drop "" end "warning-repeated" streq not if 0 ret end
@@ -87,9 +87,9 @@ word rp_find
     end
 end
 
-#rp_read [*, out:ptr | len:int] -> [* | list:ptr]
 # The findings among the lines the compiler wrote with
 # `--diagnostics-format json` (RpFind*, a dyn_arr; rp_free frees it).
+[*, out:ptr | len:int] -> [* | list:ptr]
 word rp_read
     lines 8 da_new
     let sl list in
@@ -107,7 +107,7 @@ word rp_read
     end
 end
 
-#rp_find_free [* | f:RpFind] -> [*]
+[* | f:RpFind] -> [*]
 word rp_find_free
     let f:RpFind in
         f.places@ da_len for i in
@@ -120,33 +120,33 @@ word rp_find_free
     end
 end
 
-#rp_free [* | list:ptr] -> [*]
 # Frees rp_read's list.
+[* | list:ptr] -> [*]
 word rp_free let l in l da_len for i in l i da_get rp_find_free end l da_free end end
 
-#rp_in? [*, p:RpPlace, path:ptr | len:int] -> [* | flag:flag]
 # Whether the place is in the file.
+[*, p:RpPlace, path:ptr | len:int] -> [* | bool]
 word rp_in? let p:RpPlace a n in p.path@ p.pathn@ a n streq end end
 
-#rp_here [*, f:RpFind, path:ptr | len:int] -> [* | n:int]
 # How many of the places are in the file.
+[*, f:RpFind, path:ptr | len:int] -> [* | n:int]
 word rp_here
     let f:RpFind a n in 0 f.places@ da_len for i in f.places@ i da_get a n rp_in? + end end
 end
 
-#rp_elsewhere [*, f:RpFind, path:ptr | len:int] -> [* | n:int]
 # How many are in other files.
+[*, f:RpFind, path:ptr | len:int] -> [* | n:int]
 word rp_elsewhere let f:RpFind a n in f.places@ da_len f a n rp_here - end end
 
-#rp_first [*, f:RpFind, path:ptr | len:int] -> [* | p:RpPlace]
 # The first place in the file, 0 for none.
+[*, f:RpFind, path:ptr | len:int] -> [* | p:RpPlace]
 word rp_first
     let f:RpFind a n in f.places@ da_len for i in f.places@ i da_get dup a n rp_in? if ret end drop end 0 end
 end
 
-#rp_offset [*, text:ptr, text_len:int, line:int | col:int] -> [* | at:int]
 # Where the compiler's line and column (both from 1, a column a character)
 # are in the text.
+[*, text:ptr, text_len:int, line:int | col:int] -> [* | at:int]
 word rp_offset
     0
     let a n line col at in
@@ -164,18 +164,18 @@ word rp_offset
     end
 end
 
-#rp_range [* | p:RpPlace] -> [*, from:int | to:int]
 # The place in the document's text.
+[* | p:RpPlace] -> [*, from:int | to:int]
 word rp_range
     let p:RpPlace in
         ll_doc_text @ ll_doc_n @ p.line@ p.col@ rp_offset ll_doc_text @ ll_doc_n @ p.to_line@ p.to_col@ rp_offset
     end
 end
 
-#rp_plan [*, f:RpFind, path:ptr, path_len:int, name:ptr | name_len:int] -> [* | p:LxPlan]
 # The plan for the finding's places in the document, which is the file: all
 # of them become the new word NAME, or the word whose body they are (NAME is
 # not used then).  Its `spots` are looked for already (lx_repeats).
+[*, f:RpFind, path:ptr, path_len:int, name:ptr | name_len:int] -> [* | p:LxPlan]
 word rp_plan
     0
     let f:RpFind pa pn na nn best:LxPlan in
@@ -205,9 +205,9 @@ word rp_plan
     end
 end
 
-#rp_what [*, f:RpFind, path:ptr | len:int] -> [*, text:ptr | text_len:int]
 # The finding in a line for the file: the lint's message, and how many places
 # are in other files when some are.
+[*, f:RpFind, path:ptr | len:int] -> [*, text:ptr | text_len:int]
 word rp_what
     let f:RpFind pa pn in
         96 strbuf_new f.text@ f.textn@ strbuf_append

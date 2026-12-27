@@ -3,8 +3,8 @@
 # if/else/for/while/do instead of the compiler's built-in ones.
 # A for with a name, `for NAME in`, stays the compiler's own.
 
-#ct-if-open [*] -> [*]
 # Compile time: opens an if frame (a branch on zero to a new label).
+[*] -> [*]
 word ct-if-open
 	"if_false" ct-label-new
 	dup "branch_zero" swap ct-op-emit
@@ -16,8 +16,8 @@ word ct-if-open
 end
 compile-only
 
-#ct-if-open-with-end [* | end_label] -> [*]
 # Compile time: opens an if frame whose end is end_label (an else-if chain's).
+[* | end_label:any] -> [*]
 word ct-if-open-with-end
 	"if_false" ct-label-new
 	dup "branch_zero" swap ct-op-emit
@@ -30,14 +30,14 @@ word ct-if-open-with-end
 end
 compile-only
 
-#if-base [*] -> [*]
 # Compile time: `if` without the else-if chain handling.
+[*] -> [*]
 word if-base ct-if-open end
 immediate
 compile-only
 
-#if [*] -> [*]
 # Compile time: `if`, also continuing an elif's chain.
+[*] -> [*]
 word if
 	ct-control-depth 0 > if-base
 		ct-control-peek
@@ -58,9 +58,9 @@ end
 immediate
 compile-only
 
-#ct-else-frame [* | type] -> [*]
 # Compile time: the if frame's taken branch jumps to its end, and a frame
 # of TYPE ("else" or "elif") holds the branch after it.
+[* | type:any] -> [*]
 word ct-else-frame
 	ct-control-pop >r
 	r@ "end" ct-control-get? dup nil? if-base
@@ -76,21 +76,21 @@ word ct-else-frame
 end
 compile-only
 
-#else [*] -> [*]
 # Compile time: `else`: the if frame's taken branch jumps to its end.
+[*] -> [*]
 word else "else" ct-else-frame end
 immediate
 compile-only
 
-#elif [*] -> [*]
 # Compile time: `elif`: as `else`, and the next `if` continues the chain,
 # which one `end` closes.
+[*] -> [*]
 word elif "elif" ct-else-frame end
 immediate
 compile-only
 
-#for [*] -> [*]
 # Compile time: `for`: a counted loop over the count on top.
+[*] -> [*]
 word for
 	"for_loop" ct-label-new
 	"for_end" ct-label-new
@@ -113,8 +113,8 @@ end
 immediate
 compile-only
 
-#while [*] -> [*]
 # Compile time: `while`: opens the loop's test, until `do`.
+[*] -> [*]
 word while
 	"begin" ct-label-new
 	"end" ct-label-new
@@ -127,8 +127,8 @@ end
 immediate
 compile-only
 
-#do [*] -> [*]
 # Compile time: `do`: the loop runs while the test left a nonzero value.
+[*] -> [*]
 word do
 	ct-control-pop >r
 	r@ "end" ct-control-get? "branch_zero" swap ct-op-emit
@@ -144,16 +144,16 @@ end
 immediate
 compile-only
 
-#block-opener [*] -> [*]
 # Compile time: makes the next word open a block that `end` closes.
+[*] -> [*]
 word block-opener
 	ct-parser-consume token-lexeme ct-parser-register-block-opener
 end
 immediate
 compile-only
 
-#control-override [*] -> [*]
 # Compile time: makes the next word a control word the parser hands to its definition.
+[*] -> [*]
 word control-override
 	ct-parser-consume token-lexeme ct-control-register-override
 end

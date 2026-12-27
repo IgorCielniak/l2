@@ -5,8 +5,8 @@ import ../../stdlib/fs.sl
 # path_join joins whatever it is given, with one '/' at the seam; path_from takes an
 # absolute path as it is.  The same in the program and at compile time.
 
-#same [*, a:ptr, an:int, b:ptr, bn:int, got:ptr, gn:int, want:ptr | wn:int] -> [*]
 # Tells what a word gave for a and b when it is not what it should be.
+[*, a:ptr, an:int, b:ptr, bn:int, got:ptr, gn:int, want:ptr | wn:int] -> [*]
 word same
     let a an b bn got gn want wn in
         got gn want wn streq if ret end
@@ -15,7 +15,7 @@ word same
     end
 end
 
-#joins [*, a:ptr, an:int, b:ptr, bn:int, want:ptr | wn:int] -> [*]
+[*, a:ptr, an:int, b:ptr, bn:int, want:ptr | wn:int] -> [*]
 word joins
     let a an b bn want wn in
         a an b bn path_join let got gn in
@@ -25,7 +25,7 @@ word joins
     end
 end
 
-#from [*, a:ptr, an:int, b:ptr, bn:int, want:ptr | wn:int] -> [*]
+[*, a:ptr, an:int, b:ptr, bn:int, want:ptr | wn:int] -> [*]
 word from
     let a an b bn want wn in
         a an b bn path_from let got gn in
@@ -35,7 +35,7 @@ word from
     end
 end
 
-#cases [*] -> [*]
+[*] -> [*]
 word cases
     "a" "b" "a/b" joins
     "/usr" "tools" "/usr/tools" joins
@@ -64,7 +64,7 @@ word cases
     "a" "/" "/" from
 end
 
-#cases-at-compile-time [*] -> [*]
+[*] -> [*]
 word cases-at-compile-time cases end
 immediate compile-only
 cases-at-compile-time

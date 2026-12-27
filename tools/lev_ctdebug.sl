@@ -17,8 +17,8 @@ global g_cdb_win                # the window of the line being read (0: not made
 global g_cdb_at                 # its buffer and the line in the text compiled, from 0
 global g_cdb_atl
 
-#cdb-take [*, args | args_len] -> [*, args | args_len]
 # :debug's arguments without a --ct before them, which says what is debugged.
+[*, args:ptr | args_len:int] -> [*, args:ptr | args_len:int]
 word cdb-take
     let a n in
         a n "--ct" streq a n "--ct " starts_with? or g_dbg_ct!
@@ -26,37 +26,37 @@ word cdb-take
     end
 end
 
-#cdb-source [*] -> [* | place]
 # The token of the user's file the compiler is at (a json node; 0: none).
+[*] -> [* | place:ptr]
 word cdb-source
     g_dbg_ct @ g_dbg_st @ 0 != and if g_dbg_st @ "source" json_get else 0 end
     dup if dup "line" json-num 0 == if drop 0 end end
 end
 
-#cdb-line? [*, buf:ptr | line:int] -> [* | flag]
 # Whether the compiler is reading the line.
+[*, buf:ptr | line:int] -> [* | bool]
 word cdb-line?
     let b l in
         b g_cdb_at @ == b 0 != and and-if cdb-source end and-if b g_cdb_atl @ dbg-now-line l == end
     end
 end
 
-#cdb-signs? [* | buf:ptr] -> [* | flag]
+[* | buf:ptr] -> [* | bool]
 word cdb-signs? g_cdb_at @ == g_cdb_at @ 0 != and and-if cdb-source 0 != end end
 
-#cdb-live-window [*] -> [* | win]
 # The line's window, when it is still there.
+[*] -> [* | win:any]
 word cdb-live-window
     g_cdb_win @ if g_wins @ g_cdb_win @ da_find 0 < if 0 g_cdb_win! end end
     g_cdb_win @
 end
 
-#cdb-not-window? [* | win] -> [* | flag]
 # Whether the window is the line's: the code is shown in another.
+[* | win:any] -> [* | bool]
 word cdb-not-window? dup 0 != swap cdb-live-window == and end
 
-#cdb-show [*] -> [*]
 # At a stop: the line being read shown in its window.
+[*] -> [*]
 word cdb-show
     cdb-source dup 0 == if drop 0 g_cdb_at! ret end
     let s in
@@ -85,15 +85,15 @@ word cdb-show
     end
 end
 
-#cdb-close [*] -> [*]
 # The debugger is let go: the line's window too.
+[*] -> [*]
 word cdb-close
     cdb-live-window if g_wins @ da_len 1 > if g_cdb_win @ win-close end end
     0 g_cdb_win! 0 g_cdb_at!
 end
 
-#cdb-put-lines [*, sb, addr | len] -> [* | sb]
 # The text's lines in the panel (the first 12).
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word cdb-put-lines
     lines
     let sb ls in
@@ -104,8 +104,8 @@ word cdb-put-lines
     end
 end
 
-#cdb-panel [* | sb] -> [* | sb]
 # What the panel has of a compile, after the calls.
+[* | sb:ptr] -> [* | sb:ptr]
 word cdb-panel
     cdb-source
     let sb s in

@@ -56,11 +56,11 @@ const X86_BR_BITS16 0x200
 const X86_BR_BITS32 0x400
 const X86_BR_BITS64 0x800
 
-#table-rows [*] -> [* | sl]
 # The instruction table's templates, a line each: the text of
 # selfhost/l2s_ssa_c.sl's x86_table_text literal (it has no quote or
 # backslash but its \n escapes), cut at those (the test fails when the
 # file has no such literal).
+[*] -> [* | sl:ptr]
 word table-rows
     "selfhost/l2s_ssa_c.sl" root-path file_read not if "cannot read selfhost/l2s_ssa_c.sl" fail-test end
     let a n in
@@ -77,24 +77,24 @@ word table-rows
     "\\n" split
 end
 
-#cls-bit [* | n] -> [* | bit]
 # GEN_REG_CLASS(n): an operand's register class bit.
+[* | n:int] -> [* | bit:int]
 word cls-bit 7 + 1 swap shl end
 
-#sub-bit [* | n] -> [* | bit]
 # GEN_SUBCLASS(n): an operand's register subclass bit.
+[* | n:int] -> [* | bit:int]
 word sub-bit 18 + 1 swap shl end
 
-#has? [*, flags | bit] -> [* | flag]
 # Whether one of the bits is set in the flags.
+[*, flags:int | bit:int] -> [* | bool]
 word has? band 0 != end
 
-#all? [*, flags | bits] -> [* | flag]
 # Whether all the bits are set in the flags.
+[*, flags:int | bits:int] -> [* | bool]
 word all? tuck band == end
 
-#size-of [* | flags] -> [* | size]
 # The operand's size in bits (its first size bit, 33 to 40), 0 for none.
+[* | flags:int] -> [* | size:int]
 word size-of
     let f in
         8 for j in
@@ -108,13 +108,13 @@ word size-of
     end
 end
 
-#items [*, addr | len] -> [* | sl]
 # The parts of the text between "|"s (none for an empty text).
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word items dup 0 == if 2drop strlist_new else "|" split end end
 
-#registers [*, flags | evex] -> [*, addr | len]
 # The registers an operand of the flags is tried with, "|" between them
 # ("" when it takes none the test writes).
+[*, flags:int | evex:int] -> [*, addr:ptr | len:int]
 word registers
     let f ev in
         f size-of
@@ -175,8 +175,8 @@ word registers
     end
 end
 
-#size-name [* | size] -> [*, addr | len]
 # The NASM word of a size in bits (byte ... zword), "" for none.
+[* | size:int] -> [*, addr:ptr | len:int]
 word size-name
     match
         [8] => "byte" [16] => "word" [32] => "dword" [64] => "qword" [80] => "tword"
@@ -184,8 +184,8 @@ word size-name
     end
 end
 
-#prefixed [*, sl, prefix | prefix_len] -> [* | sl]
 # The strings with the prefix in front of each (a new list).
+[*, sl:ptr, prefix:ptr | prefix_len:int] -> [* | sl:ptr]
 word prefixed
     let sl p pn in
         strlist_new
@@ -193,8 +193,8 @@ word prefixed
     end
 end
 
-#take [*, sl | n] -> [* | sl]
 # The first n strings of the list (a new list).
+[*, sl:ptr | n:int] -> [* | sl:ptr]
 word take
     let sl n in
         strlist_new
@@ -202,10 +202,10 @@ word take
     end
 end
 
-#memories [*, flags, size | vsib] -> [* | sl]
 # The memory operands an operand is tried with (with the size's word, and
 # once without it; with a VSIB index of the kind 'x', 'y' or 'z' when vsib
 # is one).
+[*, flags:int, size:int | vsib:int] -> [* | sl:ptr]
 word memories
     let f size vs in
         size size-name dup if " " str_cat end
@@ -230,8 +230,8 @@ word memories
     end
 end
 
-#immediates [* | flags] -> [*, addr | len]
 # The immediates an operand is tried with, "|" between them.
+[* | flags:int] -> [*, addr:ptr | len:int]
 word immediates
     let f in
         f X86_UNITY all? if "1" ret end
@@ -246,18 +246,18 @@ word immediates
     end
 end
 
-#last-field [*, addr | len] -> [*, addr | len]
 # The text after its last space (all of it when it has none).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word last-field
     2dup " " last_index_of
     dup 0 < if drop ret end
     1 + let a n i in a i + n i - end
 end
 
-#operand-forms [*, flags, deco, evex | vsib] -> [* | sl]
 # The forms an operand of the flags and decorators is tried with: its
 # registers, memory or immediates (none for a far or colon operand), each
 # also with the opmask, zeroing and broadcast decorators it allows.
+[*, flags:int, deco:int, evex:int | vsib:int] -> [* | sl:ptr]
 word operand-forms
     let f dc ev vs in
         f X86_COLON X86_FAR bor has? if strlist_new ret end
@@ -310,9 +310,9 @@ word operand-forms
     end
 end
 
-#code-kinds [*, code | code_len] -> [*, relative | vsib]
 # Whether a template's bytecode (hexadecimal) has a relative operand, and
 # its VSIB kind ('x', 'y', 'z', or 0).
+[*, code:ptr | code_len:int] -> [*, relative:int | vsib:int]
 word code-kinds
     from_hex drop 0 0 0
     let b bn i rel_ vs_ in
@@ -332,8 +332,8 @@ word code-kinds
     end
 end
 
-#__x86_join [*, name, name_len | ops] -> [*, addr | len]
 # "NAME OP, OP, ..." (just the name for no operands).
+[*, name:ptr, name_len:int | ops:ptr] -> [*, addr:ptr | len:int]
 word __x86_join
     let nm nmn ops in
         ops strlist_len 0 == if nm nmn ret end
@@ -341,13 +341,13 @@ word __x86_join
     end
 end
 
-#corpus [*] -> [*, plain | relative]
 # The table's instructions, as string lists: those without a relative
 # operand, and those with one (jumps and calls, assembled one by one).
 # Each template gives, for each operand in turn, a line with each of its
 # forms (the other operands at their first form), and its first line with
 # each rounding or suppress-all-exceptions operand it allows; a template
 # with an operand of no form is left out; no line comes twice.
+[*] -> [*, plain:ptr | relative:ptr]
 word corpus
     table-rows strlist_new strlist_new 4096 smap_new
     let tl plain rel_ seen_ in
@@ -424,10 +424,10 @@ end
 #  NASM's bytes and the own assembler's
 # ---------------------------------------------------------------------------
 
-#error-lines [*, flags, text | text_len] -> [* | any]
 # Marks in the dyn_arr flags (one cell a kept line) the lines of the source
 # (bits 64 first) NASM's errors (`:LINE: error`) name: whether any error
 # was found (also for a line past the kept ones).
+[*, flags:ptr, text:ptr | text_len:int] -> [* | any:int]
 word error-lines
     0 0
     let fl t tn pos any in
@@ -447,8 +447,8 @@ word error-lines
     end
 end
 
-#hex-run [*, addr, len | i] -> [* | j]
 # The index past the run of uppercase hexadecimal digits at i.
+[*, addr:ptr, len:int | i:int] -> [* | j:any]
 word hex-run
     let a n i in
         while i n < and-if a i + u8@ dup is_digit? swap dup 'A' >= swap 'F' <= and or end do
@@ -458,10 +458,10 @@ word hex-run
     end
 end
 
-#listing-row [*, addr | len] -> [*, line, hex, hex_len | ok]
 # A listing line's source line number and bytes (as `^\s*(\d+)
 # [0-9A-F]{8} ([0-9A-F]+)-?\s` matches the line and a space), ok 0 when it
 # has none.
+[*, addr:ptr | len:int] -> [*, line:int, hex:ptr, hex_len:int | ok:bool]
 word listing-row
     0
     let a n i in
@@ -490,11 +490,11 @@ word listing-row
     end
 end
 
-#nasm-bytes [*, sl, tmp | tmp_len] -> [* | ref]
 # NASM's bytes of the lines NASM assembles: a dyn_arr of a strbuf of
 # lowercase hexadecimal digits for each line, 0 for a line NASM rejects
 # (or gives no bytes).  The lines are assembled as one file, the lines
 # NASM rejects dropped until it assembles (20 tries at most).
+[*, sl:ptr, tmp:ptr | tmp_len:int] -> [* | ref:ptr]
 word nasm-bytes
     let sl t tn in
         sl strlist_len da_new
@@ -552,9 +552,9 @@ word nasm-bytes
     end
 end
 
-#nasm-one [*, line, line_len, tmp | tmp_len] -> [*, addr | len]
 # NASM's bytes of the one line (bits 64), in lowercase hexadecimal, or ""
 # when NASM rejects it.
+[*, line:ptr, line_len:int, tmp:ptr | tmp_len:int] -> [*, addr:ptr | len:int]
 word nasm-one
     let l ln t tn in
         t tn "one.asm" path_join "bits 64\n" l ln str_cat "\n" str_cat file_write ignore
@@ -566,9 +566,9 @@ word nasm-one
     end
 end
 
-#own-bytes [*, sl, tmp | tmp_len] -> [* | sl]
 # The own assembler's bytes of each line (the compiler under test with
 # L2_ASM_PROBE), a line each: hexadecimal, or "error: WHY".
+[*, sl:ptr, tmp:ptr | tmp_len:int] -> [* | sl:ptr]
 word own-bytes
     let sl t tn in
         t tn "probe.txt" path_join sl "\n" join "\n" str_cat file_write ignore
@@ -577,11 +577,11 @@ word own-bytes
     end
 end
 
-#compare [*, seed | fuzz] -> [*, count, diffs, report | report_len]
 # Compares the own assembler's bytes with NASM's for the table's
 # instructions and FUZZ random ones from the seed (those not among them):
 # how many NASM assembles, and how many differ, with the report of the
 # first L2_X86_SHOW of them.
+[*, seed:int | fuzz:int] -> [*, count:int, diffs:any, report:ptr | report_len:int]
 word compare
     let seed fuzz in
         corpus

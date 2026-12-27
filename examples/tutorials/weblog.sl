@@ -30,14 +30,14 @@ end
 global pages                    # path -> Page
 global rules                    # the rules' root node
 
-#Page.name [* | p:Page] -> [* | s:str]
+[* | p:Page] -> [* | s:str]
 word Page.name let p:Page in p.path@ p.len@ end end
 
-#Page.free [* | p:Page] -> [*]
+[* | p:Page] -> [*]
 word Page.free dup Page.name str_free hfree end
 
-#page-of [* | path:str] -> [* | p:Page]
 # The page's record, a new one the first time its path is seen.
+[* | path:str] -> [* | p:Page]
 word page-of
     let path:str in
         pages @ path smap_find if as Page ret end
@@ -50,16 +50,16 @@ word page-of
     end
 end
 
-#group [*, re, text:str | n:int] -> [* | s:str]
 # What group n matched in the text (an empty string when it took no part).
+[*, re:ptr, text:str | n:int] -> [* | s:str]
 word group
     let re text:str n in
         re n regex_group over - swap text.ptr + swap
     end
 end
 
-#skipped? [*, skip | path:str] -> [* | flag]
 # Whether one of the patterns (an array of compiled ones) fits the path.
+[*, skip:ptr | path:str] -> [* | bool]
 word skipped?
     let skip path:str in
         skip da_foreach path regex_search if 1 ret end end
@@ -67,8 +67,8 @@ word skipped?
     end
 end
 
-#add-line [*, re, skip | line:str] -> [*]
 # Counts a line of the log; one of another form is reported.
+[*, re:ptr, skip:ptr | line:str] -> [*]
 word add-line
     let re skip line:str in
         re line regex_search not if line "weblog: not a log line: %s\n" eprintf ret end
@@ -81,8 +81,8 @@ word add-line
     end
 end
 
-#read-log [* | skip] -> [*]
 # Counts every line of standard input.
+[* | skip:ptr] -> [*]
 word read-log
     "\"[A-Z]+ ([^ ?\"]+)[^\"]*\" (\\d{3}) (\\d+|-)" 0 regex_compile
     0 65536 br_new
@@ -93,9 +93,9 @@ word read-log
     end
 end
 
-#patterns [* | list] -> [* | skip]
 # The regular expressions of a JSON array, compiled; a bad one ends the
 # program.
+[* | list:ptr] -> [* | skip:ptr]
 word patterns
     let list in
         4 da_new
@@ -110,8 +110,8 @@ word patterns
     end
 end
 
-#by-hits [*, a:Page | b:Page] -> [* | n]
 # The page with more hits first; of two alike, the one with the smaller path.
+[*, a:Page | b:Page] -> [* | n:int]
 word by-hits
     let a:Page b:Page in
         b.hits@ a.hits@ cmp
@@ -119,21 +119,21 @@ word by-hits
     end
 end
 
-#ranked [*] -> [* | arr]
 # The pages in a new array, the busiest first.
+[*] -> [* | arr:ptr]
 word ranked
     16 da_new
     pages @ q( nip nip da_push ) smap_each
     q( by-hits ) da_sort_by
 end
 
-#print-table [* | arr] -> [*]
+[* | arr:ptr] -> [*]
 word print-table
     "path" "hits" "errors" "bytes" "%-16s%6s%8s%9s\n" printf
     q( let p:Page in p Page.name p.hits@ p.errors@ p.bytes@ "%-16s%6d%8d%9d\n" printf end ) da_each
 end
 
-#page-json [* | p:Page] -> [* | node]
+[* | p:Page] -> [* | node:ptr]
 word page-json
     let p:Page in
         json_new_object
@@ -144,7 +144,7 @@ word page-json
     end
 end
 
-#print-json [* | arr] -> [*]
+[* | arr:ptr] -> [*]
 word print-json
     json_new_array swap q( page-json json_push ) da_each
     let list in
@@ -154,8 +154,8 @@ word print-json
     end
 end
 
-#load-rules [* | file:str] -> [*]
 # The rules' tree into rules; an unreadable file ends the program.
+[* | file:str] -> [*]
 word load-rules
     let file:str in
         file file_read not if 2drop file "weblog: cannot read %s\n" eprintf 1 exit end

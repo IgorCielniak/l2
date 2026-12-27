@@ -9,7 +9,7 @@ import async.sl
 
 word say write_buf " " write_buf end
 
-#ways [* | n:int] -> [* | res:int]
+[* | n:int] -> [* | res:int]
 word ways
     defer "word" say on-failure "word-failed" say end
     let n in
@@ -29,7 +29,7 @@ word ways
 end
 
 # Each run of a loop's body is a scope: only the one that is left fails.
-#loops [* | n:int] -> [* | res:int]
+[* | n:int] -> [* | res:int]
 word loops
     let n in
         4 for i in
@@ -44,7 +44,7 @@ word loops
 end
 
 # Three scopes left at once: each one's.
-#deep [* | how:int] -> [* | res:int]
+[* | how:int] -> [* | res:int]
 word deep
     defer on-failure "a" say end
     let how in
@@ -87,7 +87,7 @@ word numbers
     1 gen_yield 2 gen_yield
 end
 
-#job [* | n:int] -> [*]
+[* | n:int] -> [*]
 word job
     let n in
         defer on-failure "job" say n puti " " say end
@@ -95,10 +95,10 @@ word job
         n 1 == if 12 throw end
     end
 end
-#guarded [* | n:int] -> [*]
+[* | n:int] -> [*]
 word guarded let n in try n job catch drop end end end
 
-#show [*, res:int] -> [*]
+[* | res:int] -> [*]
 word show puti cr end
 
 word main

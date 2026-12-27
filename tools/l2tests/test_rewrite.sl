@@ -19,23 +19,23 @@ import short_circuit.sl
 #  Patterns
 # ---------------------------------------------------------------------------
 
-#rule [*, pat, pat_len, rep | rep_len] -> [* | r]
+[*, pat:ptr, pat_len:int, rep:ptr | rep_len:int] -> [* | r:Lrw]
 word rule
     1 lrw_compile
     dup let r:Lrw in r.why@ if r.why@ r.whyn@ fail-test end end
 end
 
-#rewritten [*, text, text_len, pat, pat_len, rep | rep_len] -> [*, addr | len]
 # The text with every place replaced.
+[*, text:ptr, text_len:int, pat:ptr, pat_len:int, rep:ptr | rep_len:int] -> [*, addr:ptr | len:int]
 word rewritten
     rule
     let t tn r in r t tn "" lrw_scan drop lrw_result r lrw_free end
 end
 
-#becomes [*, text, text_len, pat, pat_len, rep, rep_len, expected | expected_len] -> [*]
+[*, text:ptr, text_len:int, pat:ptr, pat_len:int, rep:ptr, rep_len:int, expected:ptr | expected_len:int] -> [*]
 word becomes let e en in rewritten e en assert-str= end end
 
-#places [*, text, text_len, pat | pat_len] -> [* | n]
+[*, text:ptr, text_len:int, pat:ptr | pat_len:int] -> [* | n:int]
 word places
     "" 0 lrw_compile
     let t tn r:Lrw in
@@ -45,8 +45,8 @@ word places
     end
 end
 
-#wrong [*, pat, pat_len, rep, rep_len, why | why_len] -> [*]
 # The pattern (or its replacement) is not one, and what is said.
+[*, pat:ptr, pat_len:int, rep:ptr, rep_len:int, why:ptr | why_len:int] -> [*]
 word wrong
     let w wn in
         1 lrw_compile
@@ -68,7 +68,7 @@ end
 
 test "not in strings, comments, backticks and :asm words"
     "word a \"dup 0 ==\" puts end # dup 0 ==\n" "dup 0 ==" places 0 assert=
-    "word a `dup 0 ==` end\n:asm dup0 [* | dup] -> [*] { dup 0 == } ;\n" "dup 0 ==" places 0 assert=
+    "word a `dup 0 ==` end\n[* | dup:any] -> [*]\n:asm dup0 { dup 0 == } ;\n" "dup 0 ==" places 0 assert=
     ":asm f {\n    dup\n} ;\nword a dup end\n" "dup" places 1 assert=
     # (a string is a token)
     "word a \"x\" puts end\n" "\"x\" puts" "\"y\" eputs" "word a \"y\" eputs end\n" becomes
@@ -218,7 +218,7 @@ end
 
 global g_files          # the repository's sources (a strlist)
 
-#sources [*] -> [* | files]
+[*] -> [* | files:any]
 word sources
     g_files @ if g_files @ ret end
     strlist_new "stdlib" root-path strlist_push "libs" root-path strlist_push "tools" root-path strlist_push
@@ -227,9 +227,9 @@ word sources
     g_files @
 end
 
-#in-asm [*, toks, text | len] -> [* | flags]
 # Per token: it is a part of an :asm word, or an elif's `if` (a dyn_arr); 1
 # for each in a file whose blocks are not whole.
+[*, toks:ptr, text:ptr | len:int] -> [* | flags:ptr]
 word in-asm
     let toks t tn in
         t tn l2fmt_blocks_start
@@ -259,8 +259,8 @@ end
 
 const PARTS "if else elif end while do begin again for in let with match => when word macro struct cstruct cunion enum bits variant private template defer range try catch finally foreach foreach_gen da_foreach strlist_foreach task-group-ms and-if or-if test test-each property before-each before-all after-each after-all arena-scope task-group derive format grammar static-assert const global field cfield ; ( ) [ ] { } , block-opener"
 
-#plain? [*, toks, i, text | len] -> [* | flag]
 # Whether token i can be a hole.
+[*, toks:ptr, i:int, text:ptr | len:int] -> [* | bool]
 word plain?
     let toks i t tn in
         toks i 4 ll_tok LK_STRING == if 1 ret end
@@ -270,9 +270,9 @@ word plain?
     end
 end
 
-#pattern-from [*, toks, text, len | at] -> [*, pattern | len]
 # A pattern that the tokens listed match: some of them holes (the same token
 # the same hole), a run of them perhaps one for nodes.
+[*, toks:ptr, text:ptr, len:int | at:ptr] -> [*, pattern:ptr | len:int]
 word pattern-from
     strlist_new 64 strbuf_new 0 0
     let toks t tn at names sb k nodes in
@@ -307,9 +307,9 @@ end
 
 global g_rng
 
-#place-over? [*, places, start | end] -> [* | flag]
 # Whether a place starts at start, or one that starts before it goes on past
 # it.
+[*, places:ptr, start:int | end:int] -> [* | bool]
 word place-over?
     let list start end_ in
         list da_len for i in
@@ -323,9 +323,9 @@ word place-over?
     end
 end
 
-#from-code [*, path, path_len, toks, flags, text | len] -> [* | tried]
 # A pattern made from a random place of the text: the place is found, and
 # replaced by the pattern itself it stays as it is.
+[*, path:ptr, path_len:int, toks:ptr, flags:ptr, text:ptr | len:int] -> [* | tried:int]
 word from-code
     let p pn toks flags t tn in
         toks ll_ntoks 2 < if 0 ret end
@@ -397,8 +397,8 @@ test "a pattern made from code finds the place it came from"
     end
 end
 
-#tokens-of [*, text | len] -> [*, addr | len]
 # The text's tokens, comments left out, a line each.
+[*, text:ptr | len:int] -> [*, addr:ptr | len:int]
 word tokens-of
     let t tn in
         t tn ll_tokens tn 16 + strbuf_new
@@ -412,7 +412,7 @@ word tokens-of
     end
 end
 
-#comments-in [*, text | len] -> [* | n]
+[*, text:ptr | len:int] -> [* | n:int]
 word comments-in
     ll_tokens
     let toks in
@@ -482,21 +482,21 @@ end
 
 global g_tool               # the tool this test built (a path), or 0
 
-#tool-cmd [*] -> [* | cmd]
+[*] -> [* | cmd:ptr]
 word tool-cmd
     g_tool "l2rewrite" _sup_tool dup strlen cmd_new 300000 cmd_timeout cmd_tied
     "L2_ROOT" root cmd_env "NO_COLOR" "1" cmd_env scratch cmd_cwd
 end
 
-#rw [*, pat, pat_len, rep, rep_len, args | args_len] -> [*]
 # `l2 rewrite` in the scratch directory.
+[*, pat:ptr, pat_len:int, rep:ptr, rep_len:int, args:ptr | args_len:int] -> [*]
 word rw
     let p pn r rn a an in
         tool-cmd "--compiler" cmd_arg compiler-path cmd_arg p pn cmd_arg r rn cmd_arg a an args run
     end
 end
 
-#find-it [*, pat, pat_len, args | args_len] -> [*]
+[*, pat:ptr, pat_len:int, args:ptr | args_len:int] -> [*]
 word find-it let p pn a an in tool-cmd "--find" cmd_arg p pn cmd_arg a an args run end end
 
 const ONE "word a
@@ -508,7 +508,7 @@ word b dup 0 == end
 
 const LIB "import stdlib.sl
 
-#f [* | a] -> [* | b]
+[* | a:any] -> [* | b:any]
 word f
     dup 0 == if drop 1 end
 end
@@ -549,8 +549,8 @@ test "a replacement forgotten: the file is not taken for it"
     code 0 assert= out "+word b none.sl end\n" assert-contains
 end
 
-#hunks [*, old, old_len, new, new_len | context] -> [*, addr | len]
 # diff.sl's unified diff of two texts.
+[*, old:ptr, old_len:int, new:ptr, new_len:int | context:int] -> [*, addr:ptr | len:int]
 word hunks
     let o on t tn ctx in
         o on diff_keep_lines t tn diff_keep_lines
@@ -599,9 +599,13 @@ test "--check: other effects are told, and what does not compile stays out"
     "lib.sl" LIB write-scratch 2drop
     "dup 0 ==" "0 over ==" "--check lib.sl" rw code 0 assert=
     err "1 place in 1 file; --write changes it\n" assert-str=
-    "dup 0 ==" "0 ==" "--check lib.sl" rw code 0 assert=
+    "dup 0 ==" "0 ==" "--check lib.sl" rw code 2 assert=
     err "l2 rewrite: warning: the pattern takes 1 and leaves 2, the replacement takes 1 and leaves 1" assert-contains
-    err "lib.sl:4: warning: f takes 2 and leaves 1, before the change it takes 1 and leaves 1" assert-contains
+    err "error[effect-wrong]: 'f' " assert-contains
+    # (a word without an effect above it)
+    "bare.sl" LIB "[* | a:any] -> [* | b:any]" "# f" replace write-scratch 2drop
+    "dup 0 ==" "0 ==" "--check bare.sl" rw code 0 assert=
+    err "bare.sl:4: warning: f takes 2 and leaves 1, before the change it takes 1 and leaves 1" assert-contains
     "dup 0 ==" "nope" "--check lib.sl" rw code 2 assert=
     err "unknown word 'nope'" assert-contains err "l2 rewrite: lib.sl does not compile any more" assert-contains
     "dup 0 ==" "nope" "--check --write lib.sl" rw code 2 assert=
@@ -613,12 +617,12 @@ test "--check: other effects are told, and what does not compile stays out"
     "lib.sl" read-scratch "0 over ==" assert-contains
 end
 
-#sh-ok [*, command:ptr | len] -> [*]
 # A shell command in the scratch directory.
+[*, command:ptr | len:int] -> [*]
 word sh-ok let c n in "/bin/sh" cmd_new "-c" cmd_arg c n cmd_arg scratch cmd_cwd 60000 cmd_timeout run ok end end
 
-#build-l2s [*] -> [*]
 # The tree's l2s built by its own copy of the compiler.
+[*] -> [*]
 word build-l2s
     "tree/selfhost/l2s" scratch-path cmd_new "selfhost/l2s.sl" cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "l2s-new" cmd_arg
     "L2_ROOT" cmd_unset_env "tree" scratch-path cmd_cwd 300000 cmd_timeout run ok

@@ -8,7 +8,7 @@ import fault.sl
 
 sized_global limit 16
 
-#on-fault [* | sig] -> [*]
+[* | sig:any] -> [*]
 word on-fault drop 3 exit end
 callback void on-fault(int sig)
 

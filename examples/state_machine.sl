@@ -20,12 +20,12 @@
 # 255 for "no transition") and writes it into the program's data section.
 # What it leaves in the program is only that table and these words:
 #
-#   NAME            [*, addr | len] -> [*, addr | len]  the input's label, "" if rejected
-#   NAME.run        [*, addr | len] -> [* | state]      the final state, -1 if stuck
-#   NAME.step       [*, state | byte] -> [* | state]    one transition
-#   NAME.label      [* | state] -> [*, addr | len]      "" for a non-accepting state
-#   NAME.state-name [* | state] -> [*, addr | len]
-#   NAME.table      [*] -> [* | addr]                   the table
+#   NAME            [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]  the input's label, "" if rejected
+#   NAME.run        [*, addr:ptr | len:int] -> [* | state:any]      the final state, -1 if stuck
+#   NAME.step       [*, state:a | byte:any] -> [* | state:a]    one transition
+#   NAME.label      [* | state:any] -> [*, addr:ptr | len:int]      "" for a non-accepting state
+#   NAME.state-name [* | state:any] -> [*, addr:ptr | len:int]
+#   NAME.table      [*] -> [* | addr:ptr]                   the table
 #
 # The table is computed while compiling, so running a machine costs one
 # load per input byte.  Mistakes in a description (an unknown class or
@@ -43,8 +43,8 @@ import short_circuit.sl
 # Compile-time code works on values: strings, lists and maps are one value
 # each here, and the stack comments count values.
 
-#fsm-codepoints [* | text] -> [* | list]
 # The code points of a string, as a list of integers.
+[* | text:any] -> [* | list:any]
 word fsm-codepoints
     "" source-cursor-new list-new swap
     begin
@@ -54,9 +54,9 @@ word fsm-codepoints
 end
 compile-only
 
-#fsm-class [* | lexeme] -> [* | map]
 # The bytes of a class: a string literal's lexeme (with its quotes), each
 # character a member, and `a-z` a range; as a map byte -> 1.
+[* | lexeme:any] -> [* | map:any]
 word fsm-class
     fsm-codepoints 1 -1 list-slice              # without the quotes
     map-new 0
@@ -82,34 +82,34 @@ word fsm-class
 end
 compile-only
 
-#fsm-next [*] -> [* | lexeme]
 # The next token's text; the end of the file is an error.
+[*] -> [* | lexeme:any]
 word fsm-next
     ct-parser-eof? if "machine: missing `end`" ct-parser-error end
     ct-parser-consume token-lexeme
 end
 compile-only
 
-#fsm-state [* | states] -> [* | state]
 # The state being described: the last one in the list.
+[* | states:any] -> [* | state:any]
 word fsm-state
     dup list-empty? if "machine: a transition before the first `state`" ct-parser-error end
     list-last
 end
 compile-only
 
-#fsm-error-at [*, message | token] -> [*]
 # Stops the compile with the message, at the token.
+[*, message:any | token:any] -> [*]
 word fsm-error-at
     dup token-line swap token-column ct-parser-error-at
 end
 compile-only
 
-#fsm-read [*] -> [*]
 # Reads the description up to `end` and stores the states as "fsm.states":
 # a list of maps (name, its token, accept, and transitions, each a list
 # [byte set, target token]).  The classes (name -> byte set) are needed
 # only while reading.
+[*] -> [*]
 word fsm-read
     map-new list-new
     let classes states in
@@ -152,8 +152,8 @@ word fsm-read
 end
 compile-only
 
-#fsm-index [*, states | name_token] -> [* | index]
 # The number of the state the token names: its place in the list.
+[*, states:any | name_token:any] -> [* | index:int]
 word fsm-index
     let states tok in
         -1
@@ -166,9 +166,9 @@ word fsm-index
 end
 compile-only
 
-#fsm-row [*, states | state] -> [* | text]
 # The state's 256 table entries, as the operands of a `db` line: for each
 # byte, the first transition whose class holds it, else 255.
+[*, states:any | state:any] -> [* | text:any]
 word fsm-row
     "transitions" map-get drop
     let states trans in
@@ -193,13 +193,13 @@ word fsm-row
 end
 compile-only
 
-#fsm-name [*] -> [* | name]
+[*] -> [* | name:any]
 word fsm-name "fsm.name" ct-store-get drop end
 compile-only
 
-#fsm-emit-table [*] -> [*]
 # The table in the data section, a `db` line of 256 bytes per state one
 # after the other, and NAME.table, an :asm word that pushes its address.
+[*] -> [*]
 word fsm-emit-table
     "fsm_" fsm-name string-append "_table" string-append
     "fsm.states" ct-store-get drop
@@ -219,8 +219,8 @@ word fsm-emit-table
 end
 compile-only
 
-#fsm-emit-words [*] -> [*]
 # NAME.step, NAME.label, NAME.state-name, NAME.run and NAME.
+[*] -> [*]
 word fsm-emit-words
     "fsm.states" ct-store-get drop
     let states in
@@ -253,8 +253,8 @@ word fsm-emit-words
 end
 compile-only
 
-#machine [*] -> [*]
 # machine NAME ... end: see the top of the file.
+[*] -> [*]
 word machine
     "fsm.name" fsm-next ct-store-set
     fsm-read
@@ -265,9 +265,9 @@ immediate compile-only
 
 # ── The runtime part ──────────────────────────────────────────
 
-#fsm-run [*, addr, len | table] -> [* | state]
 # Runs a machine's table over the bytes from state 0: the final state, or
 # -1 when a byte had no transition.
+[*, addr:ptr, len:int | table:ptr] -> [* | state:int]
 word fsm-run
     0 let s n table state in
         n for
@@ -318,8 +318,8 @@ end
 
 # ── Using them ────────────────────────────────────────────────
 
-#classify [*, addr | len] -> [*]
 # The input and what it is: a number or a time, or neither.
+[*, addr:ptr | len:int] -> [*]
 word classify
     2dup "%-9s" printf
     2dup number dup 0 > if
@@ -329,8 +329,8 @@ word classify
     end
 end
 
-#trace [*, addr | len] -> [*]
 # The states the number machine goes through on the input.
+[*, addr:ptr | len:int] -> [*]
 word trace
     2dup "%s:" printf
     0 -rot                                       # state addr len

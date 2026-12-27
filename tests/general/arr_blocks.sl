@@ -14,21 +14,21 @@ global A          # 400 cells
 global B
 global slots      # a queue's entries as plain records: priority, number, value
 
-#rnd [* | n:int] -> [* | x:int]
+[* | n:int] -> [* | int]
 word rnd
     seed @ 6364136223846793005 * 1442695040888963407 + dup seed!
     33 shr swap %
 end
 wrapping
 
-#fail [*, n:int, name:ptr | len:int] -> [*]
+[*, n:int, name:ptr | len:int] -> [*]
 word fail
     bad @ 9 < if write_buf " " write_buf puti cr else 2drop drop end
     bad 1 +!
 end
 
-#searches [* | n:int] -> [*]
 # Cells that share a half with the one looked for are not it.
+[* | n:int] -> [*]
 word searches
     let n in
         n for j in j A @ over cells + 3 rnd 32 shl 3 rnd bor ! drop end
@@ -44,13 +44,13 @@ word searches
     end
 end
 
-#by-key [*, a:int | b:int] -> [* | order:int]
 # The order by all but the last 12 bits.
+[*, a:int | b:int] -> [* | order:int]
 word by-key 12 shr swap 12 shr swap - end
 
-#in-order [*, addr:ptr, n:int, name:ptr | len:int] -> [*]
 # Sorted by the key, those of one key by their number (the last 12 bits):
 # the cells ascending then.
+[*, addr:ptr, n:int, name:ptr | len:int] -> [*]
 word in-order
     let a n name:str in
         n 1 - 0 max for i in
@@ -59,7 +59,7 @@ word in-order
     end
 end
 
-#sorts [*, n:int | keys:int] -> [*]
+[*, n:int | keys:int] -> [*]
 word sorts
     let n keys in
         # random keys, ascending ones, descending ones, two runs
@@ -83,8 +83,8 @@ word sorts
     end
 end
 
-#first-of [* | n:int] -> [* | rec:ptr]
 # The record of the n that comes out first.
+[* | n:int] -> [* | rec:ptr]
 word first-of
     let n in
         slots @
@@ -94,8 +94,8 @@ word first-of
     end
 end
 
-#queue [* | steps:int] -> [*]
 # Pushes and pops of a queue, each pop the first of the plain records.
+[* | steps:int] -> [*]
 word queue
     pq_new 0 0
     let q n number_ in

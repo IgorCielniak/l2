@@ -12,9 +12,9 @@
 #
 # `stack NAME N` and `stack NAME:KIND N`, at the top level, define a stack of N
 # cells (a number or a const) and its words:
-#   >NAME       [* | x] -> [*]            puts x on it
-#   NAME>       [*] -> [* | x]            takes the top one off
-#   NAME@       [*] -> [* | x]            the top one, left there
+#   >NAME       [* | any] -> [*]            puts x on it
+#   NAME>       [*] -> [* | any]            takes the top one off
+#   NAME@       [*] -> [* | any]            the top one, left there
 #   NAME.depth  [*] -> [* | n:int]        how many are on it
 #   NAME.clear  [*] -> [*]                takes them all off
 #   NAME.data   [*] -> [* | cells:ptr]    where its cells are, the bottom one first
@@ -40,8 +40,8 @@ import stdlib.sl
 import gvars.sl
 import short_circuit.sl
 
-#__st-fail [*, message | token] -> [*]
 # An error at the token.
+[*, message:any | token:any] -> [*]
 word __st-fail
     let msg tok in
         "error" "stack-invalid" "ct_diagnostic" nil msg tok token-origin list-new diagnostic-new ct-diagnostic-raise
@@ -49,8 +49,8 @@ word __st-fail
 end
 compile-only
 
-#__st-join [*, nil, parts ... | last] -> [* | text]
 # The strings from the nil on, joined.
+[*, nil:any, parts ... | last:any] -> [* | text:any]
 word __st-join
     begin
         swap dup nil? if drop break end
@@ -59,13 +59,13 @@ word __st-join
 end
 compile-only
 
-#__st-shown [* | name] -> [* | name]
 # A name as its file has it: the compiler puts FILE: before a private one.
+[* | name:a] -> [* | name:a]
 word __st-shown ":" string-split list-last end
 compile-only
 
-#__st-name? [* | name] -> [* | flag]
 # Identifiers with a dot between them: ALIAS.NAME.
+[* | name:any] -> [* | bool]
 word __st-name?
     "." string-split let parts in
         parts list-length for i in parts i list-get identifier? not if 0 ret end end
@@ -74,10 +74,10 @@ word __st-name?
 end
 compile-only
 
-#__st-parts [* | token] -> [*, file, name | kind]
 # A stack's NAME or NAME:KIND: what the compiler puts before a private name
 # (FILE:, else ""), its name and its kind (nil: none), name nil when it is
 # neither.
+[* | token:any] -> [*, file:any, name:any | kind:any]
 word __st-parts
     let tok in
         tok token-lexeme ":" string-split "" let parts file in
@@ -95,8 +95,8 @@ word __st-parts
 end
 compile-only
 
-#__st-checked? [*] -> [* | flag]
 # The words check the stack's limits: see the top.
+[*] -> [* | bool]
 word __st-checked?
 ifdef L2_DEBUG_NAMES
     1
@@ -119,10 +119,10 @@ end
 compile-only
 
 ifdef L2_DEBUG_NAMES
-#__st_user [*] -> [*, addr:ptr | len:int]
 # With --debug: the name of the word that used the stack's word whose check
 # failed (len 0: not known).
-:asm __st_user [*] -> [*, addr:ptr:rsi | len:int:rdx] {
+[*] -> [*, addr:ptr:rsi | len:int:rdx]
+:asm __st_user {
     mov r8, [rsp + 24]          ; past __st_end, _stack_full and the stack's word
     dec r8
     call __l2_crash_word
@@ -130,8 +130,8 @@ ifdef L2_DEBUG_NAMES
 ;
 endif
 
-#__st_end [*] -> [*]
 # Ends the program after the message, with the word that did it when known.
+[*] -> [*]
 word __st_end
 ifdef L2_DEBUG_NAMES
     # (compile-time code has no such names)
@@ -145,8 +145,8 @@ end
 noreturn
 noinline
 
-#_stack_full [*, addr:ptr, len:int | size:int] -> [*]
 # Ends the program: the stack named so has no room for one more.
+[*, addr:ptr, len:int | size:int] -> [*]
 word _stack_full
     let name:str size in
         "error: the stack " ewrite_buf name ewrite_buf " is full (size " ewrite_buf size uint>str ewrite_buf
@@ -157,8 +157,8 @@ end
 noreturn
 noinline
 
-#_stack_empty [*, addr:ptr, len:int, word:ptr | word_len:int] -> [*]
 # Ends the program: nothing is on the stack named so for the word.
+[*, addr:ptr, len:int, word:ptr | word_len:int] -> [*]
 word _stack_empty
     "error: the stack " ewrite_buf 2swap ewrite_buf " is empty at " ewrite_buf ewrite_buf
     __st_end
@@ -166,8 +166,8 @@ end
 noreturn
 noinline
 
-#__st-number [* | token] -> [* | n]
 # A stack's size: a number, or a const that is one.
+[* | token:any] -> [* | n:int]
 word __st-number
     let tok in
         tok token-lexeme 0 let s steps in
@@ -187,8 +187,8 @@ word __st-number
 end
 compile-only
 
-#__st-word [*, name, word, effect | doc] -> [* | token]
 # The token of the stack's word, given its effect and description.
+[*, name:any, word:any, effect:any | doc:any] -> [* | token:any]
 word __st-word
     let name w effect doc in
         w effect ct-definition-set-kinds drop
@@ -198,14 +198,14 @@ word __st-word
 end
 compile-only
 
-#__st-define [*, name, n, kind | size] -> [*]
 # The words of the stack n (name its token), its cells of the kind (nil: any).
+[*, name:any, n:int, kind:any | size:any] -> [*]
 word __st-define
     let name n kind size in
         # (its count of cells, then the cells)
         n gvars-label 0 -7 string-slice "_stack" string-append size int>string let label cells in
             nil "alignb 8\n" label ": resq " size 1 + int>string "\n" __st-join ct-output-append-bss
-            kind nil? if "x" else "x:" kind string-append end
+            "x:" kind nil? if "any" else kind end string-append
             let x in
                 name nil ">" n __st-join nil "[* | " x "] -> [*]" __st-join nil "Puts x on the stack " n " (" cells " cells)." __st-join __st-word
                 name nil n ">" __st-join nil "[*] -> [* | " x "]" __st-join nil "Takes the top one off the stack " n "." __st-join __st-word
@@ -216,28 +216,34 @@ word __st-define
             end
             name label token-with-lexeme
             let push pop top depth clear data at in
-                `:asm $(depth) [*] -> [* | n:int:rax] { mov rax, [rel $(at)] } ;
-                :asm $(clear) [*] -> [*] { mov qword [rel $(at)], 0 } ;
-                :asm $(data) [*] -> [* | cells:ptr:rax] { lea rax, [rel $(at) + 8] } ;`
+                `[*] -> [* | n:int:rax]
+                :asm $(depth) { mov rax, [rel $(at)] } ;
+                [*] -> [*]
+                :asm $(clear) { mov qword [rel $(at)], 0 } ;
+                [*] -> [* | cells:ptr:rax]
+                :asm $(data) { lea rax, [rel $(at) + 8] } ;`
                 __st-checked? if
                     push nil n ".put_unchecked" __st-join token-with-lexeme pop nil n ".take_unchecked" __st-join token-with-lexeme top nil n ".top_unchecked" __st-join token-with-lexeme
                 else push pop top end
                 let put take look in
-                    `:asm $(put) [* | x:rax] -> [*] {
+                    `[* | any:rax] -> [*]
+                    :asm $(put) {
                         lea rdx, [rel $(at)]
                         mov rcx, [rdx]
                         mov [rdx + rcx * 8 + 8], rax
                         inc rcx
                         mov [rdx], rcx
                     } ;
-                    :asm $(take) [*] -> [* | x:rax] {
+                    [*] -> [* | any:rax]
+                    :asm $(take) {
                         lea rdx, [rel $(at)]
                         mov rcx, [rdx]
                         mov rax, [rdx + rcx * 8]
                         dec rcx
                         mov [rdx], rcx
                     } ;
-                    :asm $(look) [*] -> [* | x:rax] {
+                    [*] -> [* | any:rax]
+                    :asm $(look) {
                         lea rdx, [rel $(at)]
                         mov rcx, [rdx]
                         mov rax, [rdx + rcx * 8]
@@ -247,8 +253,11 @@ word __st-define
                         name nil "\"" n __st-shown "\"" __st-join token-with-lexeme name cells token-with-lexeme
                         name nil "\"" n __st-shown ">\"" __st-join token-with-lexeme name nil "\"" n __st-shown "@\"" __st-join token-with-lexeme
                         let text limit taking looking in
-                            `word $(push) $(depth) $(limit) >= if $(text) $(limit) _stack_full end $(put) end
+                            `[* | any] -> [*]
+                            word $(push) $(depth) $(limit) >= if $(text) $(limit) _stack_full end $(put) end
+                            [*] -> [* | any]
                             word $(pop) $(depth) 0 == if $(text) $(taking) _stack_empty end $(take) end
+                            [*] -> [* | any]
                             word $(top) $(depth) 0 == if $(text) $(looking) _stack_empty end $(look) end`
                         end
                         syntax-concat
@@ -261,8 +270,8 @@ word __st-define
 end
 compile-only
 
-#stack [*] -> [*]
 # stack NAME N, stack NAME:KIND N: see the top.
+[*] -> [*]
 word stack
     ct-parser-current "stack needs a name and a number of cells: stack points 64" let at usage in
         ct-parser-definition nil? not if
@@ -279,7 +288,7 @@ word stack
                 file own string-append let n in
                     kind nil? not if
                         kind ct-kind-info let k in
-                            k nil? if nil "stack " n ": there is no kind '" kind "' before it" __st-join name __st-fail end
+                            k nil? if nil "stack " n ": there is no type '" kind "' before it" __st-join name __st-fail end
                             k "cells" map-get drop 1 == not if
                                 nil "stack " n ": a kind of one cell, and " kind " is " k "cells" map-get drop int>string __st-join name __st-fail
                             end
@@ -309,8 +318,8 @@ end
 immediate
 compile-only
 
-#__st-forms [*] -> [*]
 # `stack` defines the name after it, and words of it.
+[*] -> [*]
 word __st-forms "stack NAME:KIND >NAME NAME> NAME@" ct-parser-register-definition-form end
 compile-only
 compile-time __st-forms

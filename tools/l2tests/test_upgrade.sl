@@ -27,8 +27,8 @@ git describe --tags > $D$S/COMMIT
 printf 'by build.sh\\nprefix %s\\nshare %s\\ncommit %s\\nfiles %s\\nurl %s\\nbranch main\\n' $P $S $(git rev-parse HEAD) \"$files\" $REPO > $D$S/INSTALL
 "
 
-#prepared [*] -> [*]
 # repo/ with the tags v1 (installed in prefix/) and v2.
+[*] -> [*]
 word prepared
     "selfhost/l2s" root-path "the compiler the tool is built by" require
     "build/l2" root-path "l2, which ./build.sh builds" require
@@ -43,8 +43,8 @@ printf '# Changelog\\n\\n- one\\n' > CHANGELOG.md; echo 1 > extra1; echo same > 
 printf '# Changelog\\n\\n- two: a new word\\n- one\\n' > CHANGELOG.md; git rm -q extra1; echo 2 > extra2; echo other > extra; git add -A; git commit -qm 'second'; git tag v2" str_cat sh-ok
 end
 
-#go [*, script | script_len] -> [*]
 # The shell's lines, `up` being the installed l2 upgrade.
+[*, script:ptr | script_len:int] -> [*]
 word go let a n in ENV "up() { $P/bin/l2 upgrade \"$@\"; }; " str_cat a n str_cat sh end end
 
 const STATE "; cat $V; { ls $P/bin; ls $P/share; } | tr '\\n' ' '; cat $P/bin/extra"

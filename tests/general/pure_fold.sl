@@ -4,41 +4,41 @@ import stdlib.sl
 # pure words; a call whose arguments are literals is run at compile time
 # (what it prints is the same either way).
 
-#fib [* | n] -> [* | f]
+[* | n:int] -> [* | f:any]
 word fib dup 2 < if ret end dup 1 - fib swap 2 - fib + end
 pure
 
-#hyp2 [*, a | b] -> [* | c]
 # a*a + b*b, through locals.
+[*, a:int | b:int] -> [* | c:int]
 word hyp2 let a b in a a * b b * + end end
 pure
 
-#even? [* | n] -> [* | flag]
+[* | n:int] -> [* | bool]
 word even? dup 0 == if drop 1 ret end 1 - odd? end
 pure
 
-#odd? [* | n] -> [* | flag]
+[* | n:int] -> [* | bool]
 word odd? dup 0 == if drop 0 ret end 1 - even? end
 pure
 
-#answer [*] -> [* | n]
+[*] -> [* | n:int]
 word answer 6 7 * end
 pure
 
-#halve [* | n] -> [* | n/2]
+[* | n:int] -> [* | int]
 word halve 2 / end
 pure
 
-#count-down [* | n] -> [* | n]
 # 0, by a loop.
+[* | n:int] -> [* | n:int]
 word count-down begin dup 0 > if 1 - else ret end again end
 pure
 
-#swap-sub [*, a | b] -> [* | b-a]
+[*, a:int | b:int] -> [* | b-a:int]
 word swap-sub swap - end
 pure
 
-#pick-first [*, a | b] -> [* | a]
+[*, a:int | b:int] -> [* | a:int]
 word pick-first ignore end
 pure
 

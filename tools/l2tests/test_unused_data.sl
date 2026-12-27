@@ -6,8 +6,8 @@
 
 import ./support.sl
 
-#compile-src [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Compiles the source with the arguments (split at spaces).
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word compile-src
     let n nn s sn a an in
         n nn ".sl" str_cat s sn write-scratch let p pn in
@@ -16,22 +16,22 @@ word compile-src
     end
 end
 
-#asm-of [*, src, src_len, args | args_len] -> [*, asm | asm_len]
+[*, src:ptr, src_len:int, args:ptr | args_len:int] -> [*, asm:ptr | asm_len:int]
 word asm-of
     let s sn a an in "a" s sn a an " --emit-asm -o a.asm" str_cat compile-src end
     code 0 assert=
     "a.asm" read-scratch
 end
 
-#program-of [*, src | src_len] -> [*, bytes | len]
 # The program without its symbols.
+[*, src:ptr | src_len:int] -> [*, bytes:ptr | len:int]
 word program-of
     let s sn in "p" s sn "--strip -o p" compile-src end
     code 0 assert=
     "p" read-scratch
 end
 
-#libraries [*, dir, dir_len | list] -> [* | list]
+[*, dir:ptr, dir_len:int | list:ptr] -> [* | list:ptr]
 word libraries
     let sl in
         let d dn in
@@ -45,8 +45,8 @@ word libraries
     end
 end
 
-#excepted? [*, name | name_len] -> [* | flag]
 # The files whose import is no import of words alone.
+[*, name:ptr | name_len:int] -> [* | bool]
 word excepted?
     match
         # its line `flags "-l libssl.so.3 ..."` links the program with OpenSSL
@@ -94,12 +94,12 @@ end
 immediate compile-only
 "
 
-#lib [*, src | src_len] -> [*]
 # The library lib.sl of the scratch directory.
+[*, src:ptr | src_len:int] -> [*]
 word lib let s sn in "lib.sl" "import stdlib.sl\nimport gvars.sl\n" s sn str_cat write-scratch 2drop end end
 
-#uses [*, words, words_len, args | args_len] -> [*, asm | asm_len]
 # The assembly of a program that imports lib.sl and has the definitions.
+[*, words:ptr, words_len:int, args:ptr | args_len:int] -> [*, asm:ptr | asm_len:int]
 word uses let s sn a an in "import stdlib.sl\nimport ./lib.sl\n" s sn str_cat a an asm-of end end
 
 test-each "a quotation's cells go with the word it is in" ( "-O0" ) ( "-O2" ) ( "-O3" )
@@ -130,21 +130,21 @@ test-each "a list and a float in a word that is dropped" ( "-O0" ) ( "-O2" ) ( "
 end
 
 test "what one run of compile-time code makes stays or goes as a whole"
-    TABLE "make\n:asm at [*] -> [* | p:ptr:rax] { lea rax, [rel second_t] } ;\n" str_cat lib
+    TABLE "make\n[*] -> [* | p:ptr:rax]\n:asm at { lea rax, [rel second_t] } ;\n" str_cat lib
     "word main 0 end\n" "" uses "_t: dq" assert-not-contains
     "word main at @ puti 0 end\n" "" uses "align 8\nfirst_t: dq 1\n    dq 2\nsecond_t: dq 3\n" assert-contains
 end
 
 test-each "however code names it" ( "mov rax, tab_a" ) ( "lea rax, [ rel tab_a + 8 ]" ) ( "mov rax, $tab_a" ) ( "lea rax, [rel tab_a.in]" ) ( "mov eax, [tab_a+rcx*8]" )
     let line linen in
-        "word mk \"tab_a: dq 1\\n.in: dq 2\" ct-output-append-data end\nimmediate compile-only\nmk\n:asm at [*] -> [* | p:rax] { " line linen str_cat " } ;\n" str_cat lib
+        "word mk \"tab_a: dq 1\\n.in: dq 2\" ct-output-append-data end\nimmediate compile-only\nmk\n[*] -> [* | p:any:rax]\n:asm at { " line linen str_cat " } ;\n" str_cat lib
         "word main at puti 0 end\n" "" uses "tab_a: dq 1\n.in: dq 2\n" assert-contains
         "word main 0 end\n" "" uses "tab_a:" assert-not-contains
     end
 end
 
 test "data that names data and words"
-    "word one 1 end\nword two 2 end\nword mk \"tab_a: dq tab_b\" ct-output-append-data end\nimmediate compile-only\nword mk2 \"tab_b: dq w_one\" ct-output-append-data end\nimmediate compile-only\nword mk3 \"tab_c: dq w_two\" ct-output-append-data end\nimmediate compile-only\nword in_a mk mk2 mk3 end\n:asm at [*] -> [* | p:rax] { mov rax, [rel tab_a] } ;\n" lib
+    "word one 1 end\nword two 2 end\nword mk \"tab_a: dq tab_b\" ct-output-append-data end\nimmediate compile-only\nword mk2 \"tab_b: dq w_one\" ct-output-append-data end\nimmediate compile-only\nword mk3 \"tab_c: dq w_two\" ct-output-append-data end\nimmediate compile-only\nword in_a mk mk2 mk3 end\n[*] -> [* | p:any:rax]\n:asm at { mov rax, [rel tab_a] } ;\n" lib
     "word main one two + at @ + puti 0 end\n" "" uses
     2dup "tab_a: dq tab_b\ntab_b: dq w_one\n" assert-contains
     2dup "\nw_one:" assert-contains
@@ -177,7 +177,7 @@ test "all of it stays with a line that is not known"
 end
 
 test "the bss, and an align left for the piece after it"
-    "word mk \"alignb 32\\nroom_a: resb 5\" ct-output-append-bss end\nimmediate compile-only\nword mk2 \"room_b: resb 7\" ct-output-append-bss end\nimmediate compile-only\nword in_a mk mk2 end\n:asm at [*] -> [* | p:rax] { lea rax, [rel room_b] } ;\n" lib
+    "word mk \"alignb 32\\nroom_a: resb 5\" ct-output-append-bss end\nimmediate compile-only\nword mk2 \"room_b: resb 7\" ct-output-append-bss end\nimmediate compile-only\nword in_a mk mk2 end\n[*] -> [* | p:any:rax]\n:asm at { lea rax, [rel room_b] } ;\n" lib
     "word main at @ puti 0 end\n" "" uses "alignb 32\nroom_b: resb 7\n" assert-contains
     "word main 0 end\n" "" uses "room_" assert-not-contains
 end
@@ -190,7 +190,7 @@ test-each "nothing is left out of these" ( "--no-dce" ) ( "--artifact shared" ) 
 end
 
 test "a program that does not use a library's callback starts as one without"
-    "word h int>ptr drop end\nword int>ptr end\ncallback void h(int sig)\n:asm hp [*] -> [* | p:ptr:rax] { lea rax, [rel l2cb_h] } ;\n" lib
+    "word h int>ptr drop end\nword int>ptr end\ncallback void h(int sig)\n[*] -> [* | p:ptr:rax]\n:asm hp { lea rax, [rel l2cb_h] } ;\n" lib
     "word main 0 end\n" "" uses "l2_threads_init" assert-not-contains
     "word main h.cb puti 0 end\n" "" uses "call l2_threads_init" assert-contains
 end

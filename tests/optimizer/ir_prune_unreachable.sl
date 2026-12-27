@@ -3,8 +3,8 @@ import stdlib.sl
 # A loop that a constant argument never enters is no code at -O3: the block
 # around it reads the cell written before it as the value written.
 
-#mix [*, a | n] -> [*]
 # Swaps each of the n cells at a with the one before it, from the last.
+[*, a:ptr | n:int] -> [*]
 word mix
     let a n in
         n 1 -

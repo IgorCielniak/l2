@@ -1,20 +1,20 @@
 import stdlib.sl
 
-kind Fd int
-kind Name str
+type Fd int
+type Name str
 struct Point field x 8 field w f64 end
 
-#fd_w [*, fd:Fd | s:str] -> [* | n:int]
+[*, fd:Fd | s:str] -> [* | n:int]
 word fd_w drop 2drop 1 end
-#open [* | name:Name] -> [* | fd:Fd]
+[* | name:Name] -> [* | fd:Fd]
 word open 2drop 3 end
-#norm [* | p:Point] -> [* | r:float]
+[* | p:Point] -> [* | r:float]
 word norm Point.x@ end
-#odd [* | p:Pint] -> [*]
+[* | p:Pint] -> [*]
 word odd drop end
 
 word main
-    1 "ok" fd_w drop                       # a literal fits a kind over int
+    1 "ok" fd_w drop                       # a literal fits a type over int
     "a.txt" open "ok" fd_w drop
     let_n
     "ab" let s:str in s open drop end      # a str is no Name

@@ -4,30 +4,30 @@ import stdlib/stdlib.sl
 # `end`; code between the `end`s runs after the inner block, whichever of
 # its branches ran.
 
-#nest2 [* | n] -> [* | m]
+[* | n:int] -> [* | m:int]
 word nest2
     dup 0 > if drop 1 else dup 0 == if drop 2 else drop 3 end 10 + end
 end
 
-#nest3 [* | n] -> [* | m]
+[* | n:int] -> [* | m:int]
 word nest3
     dup 0 > if drop 1 else dup 0 == if drop 2 else dup -5 < if drop 3 else drop 4 end 10 + end 100 + end
 end
 
 # An elif chain whose else holds a nested block (its own `end`), then the
 # chain's `end`.
-#partial [* | n] -> [* | m]
+[* | n:int] -> [* | m:int]
 word partial
     dup 0 > if drop 1 elif dup 0 == if drop 2 else dup -5 < if drop 3 else drop 4 end 10 + end
 end
 
 # The inner block without an `else`.
-#no_else [* | n] -> [* | m]
+[* | n:int] -> [* | m:int]
 word no_else
     dup 0 > if drop 1 else dup 0 == if drop 2 end 10 + end
 end
 
-#show [* | n] -> [*]
+[* | n:int] -> [*]
 word show
     dup nest2 puti cr
     dup nest3 puti cr

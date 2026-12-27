@@ -12,10 +12,10 @@
 import ./support.sl
 
 
-#build [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Writes the source to NAME.sl in the scratch directory and compiles it
 # there with the arguments (split at spaces) and --no-cache: code, out
 # and err are the compiler's.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word build
     let n nn s sn a an in
         n nn ".sl" str_cat s sn write-scratch
@@ -25,15 +25,15 @@ word build
     end
 end
 
-#exe [*, name | name_len] -> [*]
 # Runs the program NAME of the scratch directory: code, out and err are
 # its.
+[*, name:ptr | name_len:int] -> [*]
 word exe
     scratch-path scratch 2swap _sup_command run
 end
 
-#count-lines-with [*, text, text_len, part | part_len] -> [* | n]
 # How many lines of the text contain the part.
+[*, text:ptr, text_len:int, part:ptr | part_len:int] -> [* | n:int]
 word count-lines-with
     let t tn p pn in
         t tn lines
@@ -46,19 +46,19 @@ word count-lines-with
     end
 end
 
-#warn-count [*] -> [* | n]
 # The implicit compile-only warnings in the last run's stderr.
+[*] -> [* | n:int]
 word warn-count err "warning[warning-implicit-compile-only]" count-lines-with end
 
 # ---------------------------------------------------------------------------
 #  Struct fields of a size or a type
 # ---------------------------------------------------------------------------
 
-#widths-prog [*] -> [*, addr | len]
 # A struct with a field of each width and type: each written with a value
 # wider than it and read back (zero-extended, sign-extended, an f32 as a
 # double), the sizes and offsets, and the address words of the fields of
 # another width.
+[*] -> [*, addr:ptr | len:int]
 word widths-prog
     "import stdlib.sl
 import float.sl
@@ -83,7 +83,7 @@ struct S
   field q 16
 end
 
-#show [* | n] -> [*]
+[* | n:int] -> [*]
 word show 32 putc puti end
 
 word main
@@ -117,7 +117,7 @@ end
 "
 end
 
-#widths-out [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word widths-out
     "84
 65 68 3 16 4 1
@@ -129,8 +129,8 @@ word widths-out
 "
 end
 
-#run-at [*, name, name_len, src, src_len, expected, expected_len, level | level_len] -> [*]
 # The program built at the -O level and run: it prints what is expected.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, expected:ptr, expected_len:int, level:ptr | level_len:int] -> [*]
 word run-at
     let n nn s sn e en l ln in
         n nn s sn "-o " n nn str_cat " " str_cat l ln str_cat build
@@ -148,11 +148,11 @@ test "a struct field's @ and ! read and write its width or type"
     "widths" widths-prog widths-out "-O3" run-at
 end
 
-#bounds-prog [*] -> [*, addr | len]
 # Each field written at the end of a page whose next page is not
 # accessible (a write past the field faults), the 16 bytes before the
 # struct and the field's neighbours before it checked unchanged; the
 # field read back; a 3-byte field reached through its address word.
+[*] -> [*, addr:ptr | len:int]
 word bounds-prog
     "import stdlib.sl
 import float.sl
@@ -172,9 +172,9 @@ struct T
   field l i32
 end
 
-#place [*, base, off | size] -> [* | p]
 # The struct's address that puts the field (off, size) at the end of the
 # page at base, the bytes before the field's end (and 16 more) 0xaa.
+[*, base:any, off:any | size:any] -> [* | p:any]
 word place
   let base off size in
     base 4096 + off - size -
@@ -182,8 +182,8 @@ word place
   end
 end
 
-#outside [*, p, off | size] -> [* | n]
 # The bytes from p - 16 to the field's start that are not 0xaa.
+[*, p:any, off:any | size:any] -> [* | n:int]
 word outside
   let p off size in
     0
@@ -193,7 +193,7 @@ word outside
   end
 end
 
-#show [*, p, off, size | value] -> [*]
+[*, p:any, off:any, size:any | value:any] -> [*]
 word show puti 32 putc outside puti cr end
 
 word main
@@ -236,7 +236,7 @@ end
 "
 end
 
-#bounds-out [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word bounds-out
     "0
 255 0
@@ -287,7 +287,7 @@ struct P
   field x 3
   field y 0
 end
-word main 100 P.x.addr puti cr 100 P.y.addr puti cr P.size puti cr 0 end
+word main 100 as P P.x.addr as int puti cr 100 as P P.y.addr as int puti cr P.size puti cr 0 end
 " "-o odd" build
     code 0 assert=
     "odd" exe
@@ -315,8 +315,8 @@ word main 0 end
     err "parser-struct-invalid" assert-not-contains
 end
 
-#eight-prog [*, field-type, field-type_len, field-type2 | field-type2_len] -> [*, addr | len]
 # A program using two fields of the types given.
+[*, field-type:ptr, field-type_len:int, field-type2:ptr | field-type2_len:int] -> [*, addr:ptr | len:int]
 word eight-prog
     let a an b bn in
         "import stdlib.sl
@@ -348,12 +348,12 @@ end
 #  -W implicit-compile-only
 # ---------------------------------------------------------------------------
 
-#ico-prog [*] -> [*, addr | len]
 # Words made compile-only by what they call (a declared compile-only
 # word, a word made so, a compile-time built-in) that the program does
 # not reach, next to words that are not reported: marked compile-only,
 # immediate or runtime-only, a macro, one using an immediate word that
 # emits runtime code.
+[*] -> [*, addr:ptr | len:int]
 word ico-prog
     "import stdlib.sl
 
@@ -424,10 +424,10 @@ test "the warning in JSON and --explain"
     out "kind: warning, on by default (-W no-implicit-compile-only turns it off)" assert-contains
 end
 
-#emit-prog [* | main-calls] -> [*, addr | len]
 # A word using an immediate word that emits a compile-only word's call,
 # and one using an immediate word whose text runs another that does; main
 # calls the first when main-calls is 1.
+[* | main-calls:int] -> [*, addr:ptr | len:int]
 word emit-prog
     let m in
         "import stdlib.sl
@@ -484,16 +484,16 @@ end
 #  let blocks
 # ---------------------------------------------------------------------------
 
-#let-prog [*] -> [*, addr | len]
 # let blocks: names pushing their values, NAME! setting them, kinds
 # recorded, a str's two cells, nesting with other blocks and loops (their
 # index and names seen inside), ret, break and ?ret out of them.
+[*] -> [*, addr:ptr | len:int]
 word let-prog
     "import stdlib.sl
 word show 32 putc puti end
 word arith let a b in a b + a * puti a b - show cr end end
 word store 5 let n in 1 n+! n 10 * n! n puti cr end end
-kind Point int
+type Point int
 word kinds 3 4 let p:Point n:int in p n * puti cr end end
 word strs
     \"hello\" 42
@@ -548,7 +548,7 @@ end
 "
 end
 
-#let-out [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word let-out
     "21 -1
 60
@@ -623,8 +623,8 @@ word main cv1 puti cr cv2 puti cr cv3 puti cr cv4 puti cr 0 end
     out "70\n5\n41\n198\n" assert-str=
 end
 
-#add-asm [*, body:ptr, len:int, opt:ptr | len:int] -> [*, asm:ptr | len:int]
 # The assembly of a program with the word of that body.
+[*, body:ptr, len:int, opt:ptr | len:int] -> [*, asm:ptr | len:int]
 word add-asm
     let b bn o on in
         "same" "import stdlib.sl
@@ -650,8 +650,8 @@ test-each "NAME+! is the code of NAME, + and NAME!" ( "-O0" ) ( "-O1" ) ( "-O2" 
     end
 end
 
-#let-error [*, src, src_len, message | message_len] -> [*]
 # The program does not compile: its error is the message.
+[*, src:ptr, src_len:int, message:ptr | message_len:int] -> [*]
 word let-error
     let s sn m mn in
         "bad" "import stdlib.sl\n" s sn str_cat "\nword main w 0 end\n" str_cat "-o bad" build
@@ -688,9 +688,9 @@ end
 
 # ---- defer blocks -----------------------------------------------------------
 
-#defer-prog [*] -> [*, addr | len]
 # defer in each scope (a word's body, a let block, a for and a while loop's
 # body), left by its end, ret, ?ret, break and continue, and inside an if.
+[*] -> [*, addr:ptr | len:int]
 word defer-prog
     "import stdlib.sl
 word a
@@ -736,8 +736,8 @@ word main a -1 b 1 b c d 1 e 0 e 0 end
 "
 end
 
-#defer-throw-prog [*] -> [*, addr | len]
 # A throw leaving scopes with defers: those that ran run, the latest first.
+[*] -> [*, addr:ptr | len:int]
 word defer-throw-prog
     "import stdlib.sl
 import except.sl
@@ -925,8 +925,8 @@ fin
 " "-O3" run-at
 end
 
-#failure-error [*, src, src_len, message | message_len] -> [*]
 # let-error with quot.sl and on_failure.sl.
+[*, src:ptr, src_len:int, message:ptr | message_len:int] -> [*]
 word failure-error
     let s sn m mn in "import quot.sl\nimport on_failure.sl\n" s sn str_cat m mn let-error end
 end
@@ -965,20 +965,20 @@ end
 
 # ---- arena-scope blocks -----------------------------------------------------
 
-#arena-prog [*] -> [*, addr | len]
 # arena-scope left by its end, ret, continue, break and a throw; nested
 # scopes; alloc, free and realloc taken by the arena; arena_quot.
+[*] -> [*, addr:ptr | len:int]
 word arena-prog
 "import stdlib.sl
 import except.sl
 import arena.sl
 
-#nscopes [*] -> [* | n]
+[*] -> [* | n:int]
 word nscopes
     0 tls 32 + @ while dup 0 != do @ swap 1 + swap end drop
 end
 
-#fill [* | n] -> [* | sum]
+[* | n:int] -> [* | sum:any]
 word fill
     arena-scope
         let n in
@@ -989,7 +989,7 @@ word fill
     end
 end
 
-#early [* | x] -> [* | x]
+[* | a] -> [* | a]
 word early
     arena-scope
         arena_current 16 arena_alloc drop
@@ -999,7 +999,7 @@ word early
     end
 end
 
-#looped [*] -> [*]
+[*] -> [*]
 word looped
     4 for i in
         arena-scope
@@ -1012,7 +1012,7 @@ word looped
     cr
 end
 
-#risky [* | x] -> [*]
+[* | any] -> [*]
 word risky
     arena-scope
         defer \"  risky's defer\" puts cr end
@@ -1024,7 +1024,7 @@ word risky
     end
 end
 
-#redirect [*] -> [*]
+[*] -> [*]
 word redirect
     arena-scope
         1 arena_redirect
@@ -1159,45 +1159,56 @@ end
 #  :asm words that declare their operands
 # ---------------------------------------------------------------------------
 
-#ops-prog [*] -> [*, addr | len]
 # Declared :asm words of each kind: an xmm one, a swap, a dup, a store, an
 # input left in its cell, three pushed, three summed, an input dropped
 # unloaded, an inline one, bodies with labels (-O3 calls their wr_ entry),
 # one of them on xmm registers.
+[*] -> [*, addr:ptr | len:int]
 word ops-prog
     "import stdlib.sl
 import float.sl
-#fadd [*, x1 | x2] -> [* | x3]
-:asm fadd [*, a:xmm1 | b:xmm0] -> [* | c:xmm1] { addsd xmm1, xmm0 } ;
-:asm swp [*, a:rbx | b:rax] -> [*, b | a] { } ;
-:asm dp [* | x:rax] -> [*, x | x] { } ;
-:asm st [*, v:rax | p:rbx] -> [*] { mov [rbx], al } ;
-:asm keep [*, x | y:rax] -> [*, x | z:rax] { inc rax } ;
-:asm three [*] -> [*, a:rax, b:rcx | c:rdx] {
+[*, a:any:xmm1 | b:any:xmm0] -> [* | c:any:xmm1]
+:asm fadd { addsd xmm1, xmm0 } ;
+[*, a:rbx | b:rax] -> [*, b | a]
+:asm swp { } ;
+[* | a:rax] -> [*, a | a]
+:asm dp { } ;
+[*, v:any:rax | p:any:rbx] -> [*]
+:asm st { mov [rbx], al } ;
+[*, a | y:any:rax] -> [*, a | z:any:rax]
+:asm keep { inc rax } ;
+[*] -> [*, a:any:rax, b:any:rcx | c:any:rdx]
+:asm three {
     mov eax, 1
     mov ecx, 2
     mov edx, 3
 } ;
-:asm sum3 [*, a:rax, b:rcx | c:rdx] -> [* | s:rax] {
+[*, a:any:rax, b:any:rcx | c:any:rdx] -> [* | s:any:rax]
+:asm sum3 {
     add rax, rcx    ; a comment
     add rax, rdx
 } ;
-:asm nip2 [*, a, b | c:rsi] -> [* | c] { } ;
-inline :asm twice [* | x:rdi] -> [* | y:rdi] { add rdi, rdi } ;
-:asm next [* | n:rax] -> [* | n:rax] { inc rax } ;
-:asm clamp0 [* | x:rax] -> [* | y:rax] {
+[*, a:any, b:any | c:rsi] -> [* | c]
+:asm nip2 { } ;
+[* | any:rdi] -> [* | y:any:rdi]
+inline :asm twice { add rdi, rdi } ;
+[* | n:int:rax] -> [* | n:int:rax]
+:asm next { inc rax } ;
+[* | any:rax] -> [* | y:any:rax]
+:asm clamp0 {
     test rax, rax
     jns .ok
     xor eax, eax
 .ok:
 } ;
-:asm fbig [*, a:xmm0 | b:xmm1] -> [* | c:xmm0] {
+[*, a:any:xmm0 | b:any:xmm1] -> [* | c:any:xmm0]
+:asm fbig {
     ucomisd xmm0, xmm1
     ja .keep
     movapd xmm0, xmm1
 .keep:
 } ;
-#show [* | n] -> [*]
+[* | n:int] -> [*]
 word show puti 32 putc end
 word main
     1.5 2.25 fadd 4.0 fadd float>int show
@@ -1266,15 +1277,15 @@ end
 
 test ":asm words that declare their operands: kinds beside the registers"
     # (NAME:KIND:REG, either left out: the code is the one without the kinds)
-    "ks" "import stdlib.sl\nimport float.sl\n:asm fadd [*, a:float:xmm1 | b:float:xmm0] -> [* | c:float:xmm1] { addsd xmm1, xmm0 } ;\n:asm keep [*, p:Node* | n:int:rax] -> [*, p | m:int:rax] { inc rax } ;\n:asm dr [* | x:ptr] -> [*] { } ;\n:asm swp [*, a:rbx | b:flag:rax] -> [*, b | a:rbx] { } ;\nword main 1.5 2.5 fadd float>int puti 7 8 keep puti puti 9 dr 1 2 swp puti puti cr 0 end\n" "49712\n"
+    "ks" "import stdlib.sl\nimport float.sl\n[*, a:float:xmm1 | b:float:xmm0] -> [* | c:float:xmm1]\n:asm fadd { addsd xmm1, xmm0 } ;\n[*, p:int | n:int:rax] -> [*, p:int | m:int:rax]\n:asm keep { inc rax } ;\n[* | ptr] -> [*]\n:asm dr { } ;\n[*, a:rbx | b:bool:rax] -> [*, b:bool | a:rbx]\n:asm swp { } ;\nword main 1.5 2.5 fadd float>int puti 7 8 keep puti puti 9 as ptr dr 1 2 swp puti puti cr 0 end\n" "49712\n"
     let n nn s sn o on in
         n nn s sn o on "-O0" run-at
         n nn s sn o on "-O3" run-at
     end
 end
 
-#ops-error [*, src, src_len, message | message_len] -> [*]
 # The definition fails to compile with the message.
+[*, src:ptr, src_len:int, message:ptr | message_len:int] -> [*]
 word ops-error
     let s sn m mn in
         "bad" "import stdlib.sl\n" s sn str_cat "\nword main 0 end\n" str_cat "-o bad" build
@@ -1284,31 +1295,30 @@ word ops-error
 end
 
 test ":asm declared operands' errors"
-    ":asm w [* | x:int:foo] -> [*] { } ;" "error[parser-asm-operand-register]: unknown register 'foo' for operand 'x' of ':asm w' (an operand is NAME:KIND:REG" ops-error
+    "[* | x:int:foo] -> [*]\n:asm w { } ;" "error[parser-asm-operand-register]: unknown register 'foo' for operand 'x' of ':asm w' (an operand is NAME:TYPE:REG" ops-error
     # (one part is a register when it names one, or looks like it; else a kind)
-    ":asm w [* | x:eax] -> [*] { } ;" "error[parser-asm-operand-register]: unknown register 'eax' for operand 'x'" ops-error
-    ":asm w [* | x:xmm16] -> [*] { } ;" "error[parser-asm-operand-register]: unknown register 'xmm16' for operand 'x'" ops-error
-    ":asm w [* | x:] -> [*] { } ;" "error[parser-asm-operand-register]: unknown register ':' for operand 'x'" ops-error
-    ":asm w [* | a:rax] -> [* | b:foo] { } ;" "error[parser-asm-operand-register]: output 'b' of ':asm w' has no register ('foo' is not a register: it is read as its kind)" ops-error
-    ":asm w [* | x:r12] -> [*] { } ;" "error[parser-asm-operand-register]: register 'r12' of operand 'x' of ':asm w' is the compiler's" ops-error
-    ":asm w [* | a:rax] -> [* | b] { } ;" "error[parser-asm-operand-register]: output 'b' of ':asm w' has no register" ops-error
-    ":asm w [*, a | b:rax] -> [*, b | a] { } ;" "error[parser-asm-operand-register]: output 'a' of ':asm w' has no register: its input has none" ops-error
-    ":asm w [*, a:rax | b:rax] -> [*] { } ;" "error[parser-asm-operand-clash]: inputs 'b' and 'a' of ':asm w' are both in rax" ops-error
-    ":asm w [* | a:rax] -> [*, b:rcx | c:rcx] { } ;" "error[parser-asm-operand-clash]: outputs 'c' and 'b' of ':asm w' are both in rcx" ops-error
-    ":asm w [*, a:rax | b:rbx] -> [*, b | a] { mov ebx, 1 } ;" "error[parser-asm-operand-clash]: output 'b' of ':asm w' is its input's value unchanged, but the body changes rbx" ops-error
-    ":asm w [*, a:rcx | b:rdi] -> [*, b | a] { rep stosb } ;" "error[parser-asm-operand-clash]: output 'a' of ':asm w' is its input's value unchanged, but the body changes rcx" ops-error
-    ":asm w [*, a:rax | a:rbx] -> [*] { } ;" "error[parser-asm-operand-clash]: two inputs of ':asm w' are named 'a'" ops-error
-    "#w [*, a | b] -> [*]\n:asm w [* | a:rax] -> [*] { } ;" "error[parser-asm-operand-count]: the declaration of ':asm w' takes 1 and leaves 0, its effect comment takes 2 and leaves 0" ops-error
-    ":asm w [* | a:rax] -> [* | b:rax] { ret } ;" "error[parser-asm-invalid]: the body of ':asm w' has a ret" ops-error
-    ":asm w [* | a:rax] { } ;" "error[parser-asm-invalid]: expected '->' and the outputs after the inputs" ops-error
-    ":asm w [* | a:rax] -> [*, x ... | b:rax] { } ;" "error[parser-asm-invalid]: a declaration of operands has no '...'" ops-error
-    ":asm w [* | a:rax] -> [* | b:rax] || [*] { } ;" "error[parser-asm-invalid]: a declaration of operands has one set of outputs" ops-error
+    "[* | any:eax] -> [*]\n:asm w { } ;" "error[parser-asm-operand-register]: unknown register 'eax' for operand 'any'" ops-error
+    "[* | any:xmm16] -> [*]\n:asm w { } ;" "error[parser-asm-operand-register]: unknown register 'xmm16' for operand 'any'" ops-error
+    "[* | x:] -> [*]\n:asm w { } ;" "a name and a type: NAME:TYPE" ops-error
+    "[* | a:any:rax] -> [* | b:foo]\n:asm w { } ;" "error[parser-asm-operand-register]: output 'b' of ':asm w' has no register ('foo' is not a register: it is read as its kind)" ops-error
+    "[* | x:int:r12] -> [*]\n:asm w { } ;" "error[parser-asm-operand-register]: register 'r12' of operand 'x' of ':asm w' is the compiler's" ops-error
+    "[* | a:any:rax] -> [* | b:any]\n:asm w { } ;" "error[parser-asm-operand-register]: output 'b' of ':asm w' has no register" ops-error
+    "[*, a | b:rax] -> [*, b | a]\n:asm w { } ;" "error[parser-asm-operand-register]: output 'a' of ':asm w' has no register: its input has none" ops-error
+    "[*, a:any:rax | b:any:rax] -> [*]\n:asm w { } ;" "error[parser-asm-operand-clash]: inputs 'b' and 'a' of ':asm w' are both in rax" ops-error
+    "[* | a:any:rax] -> [*, b:any:rcx | c:any:rcx]\n:asm w { } ;" "error[parser-asm-operand-clash]: outputs 'c' and 'b' of ':asm w' are both in rcx" ops-error
+    "[*, a:rax | b:rbx] -> [*, b | a]\n:asm w { mov ebx, 1 } ;" "error[parser-asm-operand-clash]: output 'b' of ':asm w' is its input's value unchanged, but the body changes rbx" ops-error
+    "[*, a:rcx | b:rdi] -> [*, b | a]\n:asm w { rep stosb } ;" "error[parser-asm-operand-clash]: output 'a' of ':asm w' is its input's value unchanged, but the body changes rcx" ops-error
+    "[*, a:any:rax | a:any:rbx] -> [*]\n:asm w { } ;" "error[parser-asm-operand-clash]: two inputs of ':asm w' are named 'a'" ops-error
+    "[* | a:any:rax] -> [* | b:any:rax]\n:asm w { ret } ;" "error[parser-asm-invalid]: the body of ':asm w' has a ret" ops-error
+    "[* | a:int:rax]\n:asm w { } ;" "an effect is written [*, int | int] -> [* | int]" ops-error
+    "[* | a:any:rax] -> [*, ... | b:any:rax]\n:asm w { } ;" "error[parser-asm-invalid]: a declaration of operands has no '...'" ops-error
+    "[* | a:any:rax] -> [* | b:any:rax] || [*]\n:asm w { } ;" "error[parser-asm-invalid]: a declaration of operands has one set of outputs" ops-error
 end
 
 test ":asm words that declare their operands: a segment's address and an unknown instruction at -O3"
     # (block: a [gs:8] is no label, the word called on registers; ext: what
     # extern does is not known, so it is called as any word, no wr_ written)
-    "gs.sl" "import stdlib.sl\n:asm block [*] -> [* | p:rax] {\n    xor eax, eax\n    cmp qword [rel l2_tls_on], 0\n    je .off\n    mov rax, [gs:8]\n.off:\n} ;\n:asm ext [*] -> [* | n:rax] {\n    extern sys_argc\n    mov rax, [rel sys_argc]\n    cmp rax, 9\n    jl .ok\n    mov eax, 9\n.ok:\n} ;\nword main block block + ext + puti cr 0 end\n" write-scratch
+    "gs.sl" "import stdlib.sl\n[*] -> [* | p:any:rax]\n:asm block {\n    xor eax, eax\n    cmp qword [rel l2_tls_on], 0\n    je .off\n    mov rax, [gs:8]\n.off:\n} ;\n[*] -> [* | n:int:rax]\n:asm ext {\n    extern sys_argc\n    mov rax, [rel sys_argc]\n    cmp rax, 9\n    jl .ok\n    mov eax, 9\n.ok:\n} ;\nword main block block + ext + puti cr 0 end\n" write-scratch
     let s sn in
         "gs" s sn file_read drop "1\n" "-O3" run-at
         "gs" s sn file_read drop "-O3 --emit-asm -o gs.asm" build
@@ -1324,24 +1334,24 @@ test ":asm words that declare their operands: a segment's address and an unknown
 end
 
 test ":asm declared operands: the return stack's effect is the comment's, or the declaration's"
-    "rs" "import stdlib.sl\n#push2 [* | x] -> [*]  R: [*] -> [* | x]\n:asm push2 [* | x:rax] -> [*] {\n    sub r13, 8\n    mov [r13], rax\n} ;\n:asm pop2 [*] -> [* | x:rax] R: [* | x] -> [*] {\n    mov rax, [r13]\n    add r13, 8\n} ;\nword main 5 push2 pop2 puti cr 0 end\n" "--check-rstack -o rs" build
+    "rs" "import stdlib.sl\n[* | any:rax] -> [*]  R: [*] -> [* | any]\n:asm push2 {\n    sub r13, 8\n    mov [r13], rax\n} ;\n[*] -> [* | any:rax]  R: [* | any] -> [*]\n:asm pop2 {\n    mov rax, [r13]\n    add r13, 8\n} ;\nword main 5 push2 pop2 puti cr 0 end\n" "--check-rstack -o rs" build
     code 0 assert=
     err "push2" assert-not-contains
     err "pop2" assert-not-contains
 end
 
 test ":asm declared operands: the declaration is the effect"
-    "fx" "import stdlib.sl\n:asm sum3 [*, a:rax, b:rcx | c:rdx] -> [* | s:rax] { add rax, rcx\nadd rax, rdx } ;\n#g [*] -> [*]\nword g 1 2 3 sum3 end\nword main g drop 0 end\n" "-o fx" build
-    code 0 assert=
-    err "word 'g' has the comment [0 in] -> [0 out] (net +0) but its net effect is +1" assert-contains
+    "fx" "import stdlib.sl\n[*, a:any:rax, b:any:rcx | c:any:rdx] -> [* | s:any:rax]\n:asm sum3 { add rax, rcx\nadd rax, rdx } ;\n[*] -> [*]\nword g 1 2 3 sum3 end\nword main g drop 0 end\n" "-o fx" build
+    code 1 assert=
+    err "'g' leaves 1 cell, but its effect says 0" assert-contains
 end
 
 # ---------------------------------------------------------------------------
 #  static-assert CODE "message" end
 # ---------------------------------------------------------------------------
 
-#assert-prog [* | full] -> [*, addr | len]
 # A program, with its top-level static-asserts or without them.
+[* | full:int] -> [*, addr:ptr | len:int]
 word assert-prog
     let full in
         "import stdlib.sl
@@ -1371,8 +1381,8 @@ word main N sq puti cr 0 end
     end
 end
 
-#asm-of [*, name | name_len] -> [*, addr | len]
 # The assembly NAME.asm of the scratch directory (a new string).
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word asm-of
     ".asm" str_cat scratch-path file_read not if "no assembly" fail-test end
 end
@@ -1385,8 +1395,8 @@ test "static-assert at the top level checks and adds nothing"
     "sa1" asm-of "sa0" asm-of assert-str=
 end
 
-#assert-error [*, src, src_len, message | message_len] -> [*]
 # The program (the source before main) does not compile: the message.
+[*, src:ptr, src_len:int, message:ptr | message_len:int] -> [*]
 word assert-error
     let s sn m mn in
         "bad" "import stdlib.sl\n" s sn str_cat "\nword main 0 end\n" str_cat "-o bad" build
@@ -1423,8 +1433,8 @@ test "static-assert in the REPL"
     out "7\n" assert-contains
 end
 
-#lines-of [*, line, line_len | n] -> [*, addr | len]
 # The line n times over, each % in it the time's number (a new string).
+[*, line:ptr, line_len:int | n:int] -> [*, addr:ptr | len:int]
 word lines-of
     let a an n in
         an n * strbuf_new
@@ -1451,7 +1461,7 @@ test "tables that grow: 300 names after an import's only, a REPL input of 1.2 MB
 end
 
 test "tables that grow: the ?rets of a word, open blocks before a defer, the ops of a word"
-    "rets" "import stdlib.sl\nimport gvars.sl\nglobal G\n#f [*] -> [* | y]\nword f\n" "    G @ ?ret drop\n" 100 lines-of str_cat
+    "rets" "import stdlib.sl\nimport gvars.sl\nglobal G\n[*] -> [* | y:any]\nword f\n" "    G @ ?ret drop\n" 100 lines-of str_cat
     "    7 G @ ?ret drop drop\n    1\nend\nword main f puti cr 0 end\n" str_cat "-o rets" build
     code 1 assert=
     err "'?ret' in 'f' returns with the stack at +2" assert-contains
@@ -1460,9 +1470,9 @@ test "tables that grow: the ?rets of a word, open blocks before a defer, the ops
     "    \"mid\" puts\n    end\n    \"out\" puts 0\nend\n" str_cat "-o deep" build
     code 0 assert=
     "deep" exe out "mid\nbye\nout\n" assert-str=
-    "ops" "import stdlib.sl\n#f [*] -> [*]\nword f\n" "1 drop 1 drop 1 drop 1 drop\n" 110000 lines-of str_cat
+    "ops" "import stdlib.sl\n[*] -> [*]\nword f\n" "1 drop 1 drop 1 drop 1 drop\n" 110000 lines-of str_cat
     "5 end\nword main f 0 end\n" str_cat "-o ops" build
-    err "word 'f' has the comment [0 in] -> [0 out]" assert-contains
+    err "'f' leaves 1 cell, but its effect says 0" assert-contains
 end
 
 test "tables that grow: ifdefs in one another"

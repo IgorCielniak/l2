@@ -80,7 +80,7 @@ global g_from
 global g_to
 global g_seen
 
-#inside [* | f:FormatField] -> [* | in:flag]
+[* | f:FormatField] -> [* | in:bool]
 word inside
     let f:FormatField in
         1 g_seen+!
@@ -92,7 +92,7 @@ end
 global g_good
 global g_bad
 
-#tried [*, a:ptr, n:int, fields:ptr, parse:ptr, free:ptr | show:ptr] -> [*]
+[*, a:ptr, n:int, fields:ptr, parse:ptr, free:ptr | show:ptr] -> [*]
 word tried
     let a n fields parse free show in
         a as int g_from! a as int n + g_to!
@@ -112,9 +112,9 @@ end
 
 const HOSTILE 263
 
-#hostile [* | i:int] -> [* | n:int]
 # Numbers near what wraps: 2^k, one less and one more, below 0, and 2^64
 # shared by 2 to 17 (one element more is over it).
+[* | i:int] -> [* | n:int]
 word hostile
     let i in
         i 192 < if 1 i 3 / shl i 3 % 1 - + ret end
@@ -124,11 +124,11 @@ word hostile
 end
 wrapping
 
-#put [*, a:ptr | n:int] -> [*]
+[*, a:ptr | n:int] -> [*]
 word put let a n in n for i in a i + 1 i 3 % 0 == band u8! end end end
 
-#wraps [* | page:ptr] -> [*]
 # Every kind of size in Wrap, with those numbers and few bytes after them.
+[* | page:ptr] -> [*]
 word wraps
     let page in
         29 for tag in
@@ -165,8 +165,8 @@ word fars
     end
 end
 
-#tails [* | page:ptr] -> [*]
 # Fixed formats that end where the page does, whole and cut.
+[* | page:ptr] -> [*]
 word tails
     let page in
         15 for n in
@@ -180,7 +180,7 @@ word tails
     end
 end
 
-#said [*, tag:int, m:int, n:int | k:int] -> [*]
+[*, tag:int, m:int, n:int | k:int] -> [*]
 word said
     64 halloc let tag m n k a in
         a 40 put a tag u8! a 1 + m u8! a 2 + n ! a 10 + k !

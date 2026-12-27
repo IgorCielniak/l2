@@ -22,16 +22,16 @@ global g_step
 sized_global g_prefix 8    # C-b: a string cannot be written with it
 global g_last           # what was done last (a strbuf)
 
-#any [* | n:int] -> [* | i:int]
+[* | n:int] -> [* | i:int]
 word any g_rng @ swap rng_below end
 
-#wrong [* | what:str] -> [*]
+[* | what:str] -> [*]
 word wrong
     ewrite_buf ": seed " ewrite_buf g_seed @ int>str ewrite_buf " step " ewrite_buf g_step @ int>str ewrite_buf " after " ewrite_buf
     g_last @ strbuf_str str_escape eputs 1 exit
 end
 
-#did [* | s:str] -> [* | s:str]
+[* | s:str] -> [* | s:str]
 word did 2dup let s:str in g_last @ strbuf_reset s strbuf_append g_last! end end
 
 const COMMANDS "display-menu a b 'new-window' '' long M-x 'split-window -h'|display-menu -T '#{window_name}' one '' ''|display-menu ''|bind -n MouseDown1Pane display-menu a a 'kill-pane' b b 'split-window'|bind -n MouseDown1Status select-pane -R|bind -n MouseUp1Pane split-window|bind -n WheelUpBorder rename-window w|unbind -n MouseDown1Pane|unbind -n MouseUp1Pane|select-layout '2x2{1x2,1x2[1x1,1x1]}'|select-layout '3x1{1x1,2x1}'|select-layout '1x1'|split-window|split-window -h|split-window -b|split-window -hf|split-window -l 3|split-window -h -l 30%|new-window|new-window -n x|new-window -a|kill-pane|kill-window|kill-pane -a|select-pane -U|select-pane -D|select-pane -L|select-pane -R|select-pane -t :.+|last-pane|resize-pane -Z|resize-pane -U 3|resize-pane -D 2|resize-pane -L 5|resize-pane -R 5|resize-pane -x 10|resize-pane -y 50%|swap-pane -U|swap-pane -D|rotate-window|rotate-window -D|break-pane|break-pane -d|join-pane -s :.0|join-pane -h -s :0|join-pane -s :1.0|select-layout tiled|select-layout main-vertical|select-layout even-horizontal|select-layout -E|next-layout|select-layout main-horizontal|next-window|previous-window|last-window|select-window -t :1|move-window -t :7|move-window -r|swap-window -t :0|rename-window 日本x|new-session -d|new-session|kill-session|switch-client -n|switch-client -l|kill-session -a|set status off|set status on|set status-position top|set status-position bottom|set base-index 1|set history-limit 50|set mouse off|set mouse on|set status-left '#[fg=red,bold]#S#[default] #{=5:pane_title}'|copy-mode|copy-mode|copy-mode -u|send-keys -X begin-selection|send-keys -X select-line|send-keys -X select-word|send-keys -X rectangle-toggle|send-keys -X other-end|send-keys -X next-word|send-keys -X next-word-end|send-keys -X previous-word|send-keys -X next-space-end|send-keys -X previous-space|send-keys -X next-paragraph|send-keys -X previous-paragraph|send-keys -X next-matching-bracket|send-keys -X start-of-line|send-keys -X end-of-line|send-keys -X back-to-indentation|send-keys -X cursor-right|send-keys -X cursor-left|send-keys -X cursor-down|send-keys -X top-line|send-keys -X bottom-line|send-keys -X scroll-middle|send-keys -X set-mark|send-keys -X jump-to-mark|send-keys -X search-again|send-keys -X search-reverse|send-keys -X search-word|send-keys -X history-bottom|send-keys -X copy-selection|send-keys -X copy-pipe-no-clear|send-keys -X copy-line|send-keys -X append-selection|send-keys -X copy-pipe-end-of-line-and-cancel|send-keys -X previous-prompt|send-keys -X halfpage-up|send-keys -X page-down|send-keys -X cancel|send-keys -X search-backward a|send-keys -X search-forward 日|send-keys -X search-forward-incremental x|send-keys -X jump-forward b|send-keys -X jump-to-backward ' '|send-keys -X goto-line 7|set mode-keys vi|set mode-keys emacs|set set-clipboard on|set set-clipboard off|send-keys -X page-up|send-keys -X cursor-up|send-keys -X history-top|send-keys a b Enter|capture-pane|capture-pane -S - -e|paste-buffer|delete-buffer|choose-tree|choose-tree -s|display-panes|display-message|list-keys|list-panes -a|show-options|command-prompt|command-prompt -I '#W' 'rename-window %%'|confirm-before kill-pane|find-window x|clear-history|set synchronize-panes|bind-key -r x split-window|unbind-key x|display-message -p '#{?window_zoomed_flag,z,n} ## %H'|nonsense|split-window ; split-window -h|select-pane -t %3|kill-pane -t @2|respawn-pane -k|detach-client|refresh-client|set pane-border-style fg=colour200,bg=#102030|set -u pane-border-style|set -g status off|set -g status on|set -u status|set -u status-left|set -u mode-keys|set -g mode-keys vi|setw -t :0 pane-base-index 3|set -a status-right x|show-options status-left|show-options -g mode-keys|'|;;"
@@ -40,13 +40,13 @@ const KEYS "<2>|a|b|\r|\e|q|y|n|1|\e[A|\e[B|\e[1;5C|\e[5~|\e[200~pasted\e[201~|\
 
 const OUTPUT "hello|\r\n|\r\n|\n\n\n|\e[31mred\e[m|日本語|👨‍👩‍👧|\e[2J|\e[H|\e[?1049h|\e[?1049l|\e[?25l|\e[?25h|\e[4;5H|\e[7m x \e[m|\e[38;2;1;2;3mtrue|\e]2;title\e\\|\e]2;#[fg=red] 日\e\\|\e[?1000h|\e[?1003h|\e[?1006h|\e[?1000l|\e[3 q|\e[?2026h|\e[?2026l|\e[?2004h|\e[?5h|\e[?5l|\e[4:3mcurly|\e]8;;http://x\e\\link\e]8;;\e\\|0123456789012345678901234567890123456789012345678901234567890123456789|\e[K|\e[1;1H\e[L|é|\ec"
 
-#one_of [* | all:str] -> [* | s:str]
+[* | all:str] -> [* | s:str]
 word one_of
     '|' split_char let l in l l strlist_len any strlist_get l strlist_free end
 end
 
-#same_cell? [*, pool:VtPool, a:int | b:int] -> [* | flag:flag]
 # The same character and looks, and a link to the same address.
+[*, pool:VtPool, a:int | b:int] -> [* | bool]
 word same_cell?
     let pool:VtPool a b in
         a b == if 1 ret end
@@ -61,8 +61,8 @@ word same_cell?
     end
 end
 
-#check [*, c:MuxClient | term:VT] -> [*]
 # The terminal shows what the grid has.
+[*, c:MuxClient | term:VT] -> [*]
 word check
     let c_:MuxClient t:VT in
         c_ mux_draw
@@ -89,7 +89,7 @@ word check
     end
 end
 
-#fuzz_run [*] -> [*]
+[*] -> [*]
 word fuzz_run
     0 mux_new let m:Mux in
         m mux_commands

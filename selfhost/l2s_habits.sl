@@ -18,21 +18,21 @@ global hb-near              # the name `did you mean` gives is what was meant: o
 
 global fx-imports           # the imports among the fixes made from the helps
 
-#near-sure! [* | flag:flag] -> [*]
+[* | bool] -> [*]
 word near-sure! hb-near! end
 
-#near-sure? [*] -> [* | flag:flag]
+[*] -> [* | bool]
 word near-sure? hb-near @ end
 
-#fix+ [*, line:int, col:int, len:int, text:ptr | text_len:int] -> [*]
 # A fix of the message about to be reported, in its file: the text for the len
 # characters at line and column (len 0: put in there; no text: taken out).
 # Those of one message are applied together.
+[*, line:int, col:int, len:int, text:ptr | text_len:int] -> [*]
 word fix+ 1 fix-as+ end
 
-#fix-as+ [*, line:int, col:int, len:int, text:ptr, text_len:int | certain:flag] -> [*]
 # The same, told whether it is what was meant: editors make a certain one at
 # once and ask for another.
+[*, line:int, col:int, len:int, text:ptr, text_len:int | certain:bool] -> [*]
 word fix-as+
     let line col len a n sure in
         fg-buf fg-n fg-cap Fix.size sr-room
@@ -44,12 +44,12 @@ word fix-as+
     end
 end
 
-#fix-guess! [*] -> [*]
 # The fix just given is a guess.
+[*] -> [*]
 word fix-guess! fg-n @ if 0 fg-buf @ fg-n @ 1 - Fix.[] swap Fix.certain! end end
 
-#fixes-given [*] -> [*]
 # Those of the message, for its record (fx-buf).
+[*] -> [*]
 word fixes-given
     fg-n @ for i in
         fg-buf @ i Fix.[] fx-buf fx-n @ + Fix.size copy-bytes
@@ -57,8 +57,8 @@ word fixes-given
     end
 end
 
-#fixes-drop [*] -> [*]
 # None (the message was reported).
+[*] -> [*]
 word fixes-drop
     0 hb-near!
     fg-n @ if
@@ -88,8 +88,8 @@ global hb-col
 global hb-file
 global hb-def
 
-#hab-note [*, kind:int, line:int | col:int] -> [*]
 # The token noted.
+[*, kind:int, line:int | col:int] -> [*]
 word hab-note
     let k l c in
         hb-tab hb-n hb-cap HabitNote.size sr-room
@@ -100,9 +100,9 @@ word hab-note
     end
 end
 
-#hab-loop [* | outer:int] -> [*]
 # i, j or k: the open `for` without a name that is so many out from the
 # innermost one (the outermost, when there are fewer) noted.
+[* | outer:int] -> [*]
 word hab-loop
     0 li-n @ 1 - ctl-n @ 1 -
     let k found l i in
@@ -123,8 +123,8 @@ word hab-loop
     end
 end
 
-#gone-now [* | name:str] -> [* | now:str]
 # What took the place of a form of an older L2 ("": none).
+[* | name:str] -> [* | now:str]
 word gone-now
     let a n in
         a n match
@@ -136,8 +136,8 @@ word gone-now
     end
 end
 
-#defined-later? [*, name:ptr | n:int] -> [* | flag:flag]
 # The rest of the file (which starts at the name) defines a word of that name.
+[*, name:ptr | n:int] -> [* | bool]
 word defined-later?
     let a n in
         a addr-file dup 0 == if ret end
@@ -157,9 +157,9 @@ word defined-later?
     end
 end
 
-#form-gone [*] -> [*]
 # An unknown word (the token) that is a form of an older L2: an error that
 # says what to write.
+[*] -> [*]
 word form-gone
     tok-len @ dup 4 != swap 11 != and if ret end
     tok @ tok-len @ gone-now let now now_n in
@@ -176,9 +176,9 @@ word form-gone
     end
 end
 
-#hab-read-ct [*] -> [*]
 # An unknown word (the token) was read in compile-time code: i, j and k as
 # hab-loop has them.
+[*] -> [*]
 word hab-read-ct
     form-gone
     tok-len @ 1 != if ret end
@@ -202,8 +202,8 @@ word hab-read-ct
     end
 end
 
-#hab-base [*, a:ptr | n:int] -> [* | len:int]
 # The length of NAME in NAME@, NAME! or NAME+! (0: it is none).
+[*, a:ptr | n:int] -> [* | len:int]
 word hab-base
     let a n in
         n 2 < if 0 ret end
@@ -213,11 +213,11 @@ word hab-base
     end
 end
 
-#set-tok-len [* | n:int] -> [*]
+[* | n:int] -> [*]
 word set-tok-len tok-len swap ! end
 
-#hab-local [*] -> [*]
 # NAME@, NAME! or NAME+! of a let name noted.
+[*] -> [*]
 word hab-local
     tok-len @ let n in
         tok @ n hab-base set-tok-len
@@ -229,8 +229,8 @@ word hab-local
     end
 end
 
-#hab-read [*] -> [*]
 # An unknown word (the token) was read in a definition.
+[*] -> [*]
 word hab-read
     form-gone
     tok @ tok-len @ let a n in
@@ -245,9 +245,9 @@ end
 
 # ---- The words
 
-#hab-ends [*, a:ptr | n:int] -> [*, help:str | fix:str]
 # A word that ends or continues a block elsewhere: what to write (no texts for
 # another; the fix may be none).
+[*, a:ptr | n:int] -> [*, help:str | fix:str]
 word hab-ends
     let a n in
         a u8@ dup 't' == over 'f' == or over 'e' == or over 'r' == or over 'u' == or over 'l' == or over '+' == or swap ';' == or not if "" "" ret end
@@ -265,9 +265,9 @@ word hab-ends
     end
 end
 
-#hab-effect? [* | a:ptr] -> [* | flag]
 # The , or | at a is in an effect written after the word's name, not above it:
-# `word get [*, a | b] -> [* | n]`.
+# `word get [*, a:any | b:any] -> [* | n:int]`.
+[* | a:ptr] -> [* | bool]
 word hab-effect?
     let a in
         a addr-file dup 0 == if ret end
@@ -290,9 +290,9 @@ word hab-effect?
     end
 end
 
-#hab-word [*, a:ptr | n:int] -> [*, help:str | fix:str]
 # What a word of Forth or C is here: the help (none: "write `FIX`") and the
 # text to write (either may be none; both: it is no such word).
+[*, a:ptr | n:int] -> [*, help:str | fix:str]
 word hab-word
     let a n in
         n 1 == if a u8@ dup ',' == swap '|' == or else a n ':' index_of_byte 0 >= a n "->" s= or kd-init a n kd-find-last-exact 0 >= or end if
@@ -350,9 +350,9 @@ word hab-word
     end
 end
 
-#hab-semi [* | p:ptr] -> [*]
 # The fix of the ; that ends the `:` definition at p, in the text of the token's
 # file: an end.
+[* | p:ptr] -> [*]
 word hab-semi
     tl-file @ File.end@ tl-line @
     let p e line in
@@ -373,8 +373,8 @@ word hab-semi
     end
 end
 
-#hab-constant [*] -> [*]
 # A number outside a definition (the token): Forth's `5 constant five`.
+[*] -> [*]
 word hab-constant
     tl-file @ File.end@ tok @ tok-len @ + let e p in
         p e hint-token let a z in
@@ -392,13 +392,13 @@ word hab-constant
     end
 end
 
-#hab-global [*] -> [*, help:str]
+[*] -> [* | help:str]
 word hab-global
     "global" find-name if "" else "a variable is written `global NAME`: add `import gvars.sl`" end
 end
 
-#hab-form [*, a:ptr | n:int] -> [*, help:str | fix:str]
 # The same for what stands outside a definition.
+[*, a:ptr | n:int] -> [*, help:str | fix:str]
 word hab-form
     let a n in
         a n match
@@ -419,9 +419,9 @@ word hab-form
     end
 end
 
-#hab-tell [*, help:str, fix:str, line:int, col:int | len:int] -> [* | told:flag]
 # The help and the fix of a word at that place (line 0: not in the message's
 # file).
+[*, help:str, fix:str, line:int, col:int | len:int] -> [* | told:bool]
 word hab-tell
     let h hn r rn line col len in
         hn rn or 0 == if 0 ret end
@@ -436,10 +436,10 @@ end
 
 # ---- Words of the library that have another name now
 
-#hab-old [*, a:ptr | n:int] -> [*, new:str, before:str, after:str | note:str]
 # The name of a word that was called so (no name: it is no such word); what a
 # call gets before and after it to do as it did, and what else has changed ("":
 # nothing).
+[*, a:ptr | n:int] -> [*, new:str, before:str, after:str | note:str]
 word hab-old
     let a n in
         a n match
@@ -479,8 +479,8 @@ word hab-old
     end
 end
 
-#hab-turned [* | order:str] -> [*, before:str, after:str | note:str]
 # Of a word whose last two inputs have changed places.
+[* | order:str] -> [*, before:str, after:str | note:str]
 word hab-turned
     ct-tb-n @ let order ordern s in
         ", and its last two inputs have changed places: " tb-append order ordern tb-append
@@ -488,18 +488,18 @@ word hab-turned
     end
 end
 
-#hab-takes [* | inputs:int] -> [*, before:str, after:str | note:str]
 # Of a word that left its container under what it gives.
+[* | inputs:int] -> [*, before:str, after:str | note:str]
 word hab-takes 2 == if "over swap " else "2 pick -rot " end "" ", and takes its container" end
 
-#hab-keeps [* | after:str] -> [*, before:str, after:str | note:str]
 # Of a word that took its container.
+[* | after:str] -> [*, before:str, after:str | note:str]
 word hab-keeps let a n in "" a n ", and leaves its container" end end
 
-#hab-old-made [*, a:ptr | n:int] -> [*, new:str, before:str, after:str | note:str]
 # The same for the words of a container that is made (`make NAME Vec(int)`): it
 # has the new one then.  A Queue's NAME.set (it has a push_front) takes the
 # index first since ever; a StrMap (it has no __in?) has a key of two cells.
+[*, a:ptr | n:int] -> [*, new:str, before:str, after:str | note:str]
 word hab-old-made
     let a n in
         n 5 < if "" "" "" "" ret end
@@ -517,7 +517,7 @@ word hab-old-made
     end
 end
 
-#hab-joined [*, a:ptr, n:int, tail:str] -> [*, joined:str]
+[*, a:ptr, n:int | tail:str] -> [* | joined:str]
 word hab-joined
     ct-tb-n @ let a n t tn s in
         a n tb-append t tn tb-append
@@ -525,9 +525,9 @@ word hab-joined
     end
 end
 
-#hab-there? [*, a:ptr, n:int, line:int | col:int] -> [* | found:int]
 # What stands at that place of the file: 1 the word, 2 the word after an & (its
 # address), 0 another text (a macro made the word).
+[*, a:ptr, n:int, line:int | col:int] -> [* | found:int]
 word hab-there?
     let a n line col in
         line 0 <= if 0 ret end
@@ -545,8 +545,8 @@ word hab-there?
     end
 end
 
-#hab-old-tell [*, a:ptr, n:int, line:int | col:int] -> [* | told:flag]
 # The help for a word's older name, with the fix where a call of it stands.
+[*, a:ptr, n:int, line:int | col:int] -> [* | told:bool]
 word hab-old-tell
     let a n line col in
         a n hab-old let new:str before:str after:str note:str in
@@ -580,9 +580,9 @@ end
 
 # ---- The help
 
-#hab-find [*, a:ptr | n:int] -> [* | note:HabitNote]
 # What was noted of the word: at that place in the text, else the last of the
 # name (0: nothing).
+[*, a:ptr | n:int] -> [* | note:HabitNote]
 word hab-find
     0 let a n found in
         hb-n @ for i in
@@ -595,8 +595,8 @@ word hab-find
     end
 end
 
-#hab-for-tell [*, h:HabitNote | line:int] -> [*]
 # The help for i in a `for` without a name.
+[*, h:HabitNote | line:int] -> [*]
 word hab-for-tell
     let h:HabitNote line in
         ct-tb-n @ let s in
@@ -613,8 +613,8 @@ word hab-for-tell
     end
 end
 
-#hab-leaves [* | e:Entry] -> [* | kind:int]
 # The kind of the top cell the word leaves, by its effect (0: not known).
+[* | e:Entry] -> [* | kind:int]
 word hab-leaves
     let e:Entry in
         kd-init
@@ -640,8 +640,8 @@ word hab-leaves
     end
 end
 
-#hab-word-access [*, a:ptr, n:int, e:Entry, line:int | col:int] -> [* | told:flag]
 # The same where NAME is a word.  What a word gives may be no address: a guess.
+[*, a:ptr, n:int, e:Entry, line:int | col:int] -> [* | told:bool]
 word hab-word-access
     let a n e:Entry line col in
         e.kind@ dup 1 == swap 4 == or if
@@ -679,8 +679,8 @@ word hab-word-access
     end
 end
 
-#hab-access [*, a:ptr, n:int, line:int | col:int] -> [*]
 # NAME@ of a let name: what to write.
+[*, a:ptr, n:int, line:int | col:int] -> [*]
 word hab-access
     let a n line col in
         a n hab-base ct-tb-n @ let b s in
@@ -693,8 +693,8 @@ word hab-access
     end
 end
 
-#hab-dot [*, line:int | col:int] -> [* | told:flag]
 # `."` of Forth: the text and a word that writes it, when it stands there.
+[*, line:int | col:int] -> [* | told:bool]
 word hab-dot
     let line col in
         line 0 <= if 0 ret end
@@ -720,8 +720,8 @@ word hab-dot
     end
 end
 
-#hab-and? [*, line:int | col:int] -> [* | flag:flag]
 # `&&` is there (it is read as the address of `&`).
+[*, line:int | col:int] -> [* | bool]
 word hab-and?
     let line col in
         line 0 <= if 0 ret end
@@ -732,9 +732,9 @@ word hab-and?
     end
 end
 
-#hab-help [*, a:ptr, n:int, line:int | col:int] -> [* | told:flag]
 # The help for an unknown word at that place of the file (line 0: run by
 # compile-time code), if it is one of those here.
+[*, a:ptr, n:int, line:int | col:int] -> [* | told:bool]
 word hab-help
     let a n line col in
         # (also `c@` where a c is in scope: it was the byte's)
@@ -763,8 +763,8 @@ global in-bestn             # another is as near
 global in-dist
 global in-tie
 
-#in-dir [*, da:ptr, dn:int, sub:ptr | subn:int] -> [*]
 # The files of the directory da/sub.
+[*, da:ptr, dn:int, sub:ptr | subn:int] -> [*]
 word in-dir
     ct-tb-n @ let da dn sa sn s in
         da dn tb-append
@@ -794,8 +794,8 @@ word in-dir
     end
 end
 
-#in-file [*, a:ptr | n:int] -> [*]
 # A file there: the nearest so far, if it is one.
+[*, a:ptr | n:int] -> [*]
 word in-file
     let a n in
         n 4 < if ret end
@@ -812,9 +812,9 @@ word in-file
     end
 end
 
-#import-near [*] -> [*]
 # The help for an import (the token) that is found nowhere: the file of the
 # places looked in whose name is nearest.
+[*] -> [*]
 word import-near
     tok @ tok-len @ 2dup dir-length
     let a n d in
@@ -843,9 +843,9 @@ word import-near
     end
 end
 
-#option-near [*, a:ptr | n:int] -> [*, b:ptr | m:int]
 # The option nearest to an unknown one (its name, up to a =), "" for none or
 # for two as near.  Those of --help's texts, their lines "~~~ NAMES".
+[*, a:ptr | n:int] -> [*, b:ptr | m:int]
 word option-near
     2dup '=' index_of_byte dup 0 >= if nip else drop end
     oh-texts-all
@@ -878,10 +878,10 @@ word option-near
     end
 end
 
-#hab-end-fail [*] -> [*]
 # A definition whose blocks do not close, or a word in it that is none: when
 # the definition has a word that ends a block elsewhere (`then`), and it is
 # unknown, that is the error.
+[*] -> [*]
 word hab-end-fail
     hb-end @ 0 == if ret end
     hb-def @ cur-def @ != if ret end
@@ -904,8 +904,8 @@ end
 # two sides are followed back from the `and`, each a run of operations without a
 # branch that leaves one cell and takes none.
 
-#nr-effect [* | op:LogOp] -> [*, in:int | out:int]
 # The cells the operation takes and leaves (in -1: not known).
+[* | op:LogOp] -> [*, in:int | out:int]
 word nr-effect
     let o:LogOp in
         o.kind@
@@ -924,9 +924,9 @@ word nr-effect
     end
 end
 
-#nr-start [*, lo:LogOp, last:LogOp | copy:flag] -> [* | first:LogOp]
 # The first operation of the side that ends with last (0: it is no such run);
 # it may begin with a `dup` (or, with copy, an `over`) of a cell it leaves alone.
+[*, lo:LogOp, last:LogOp | copy:bool] -> [* | first:LogOp]
 word nr-start
     let lo last copy in
         last 1 let o need in
@@ -946,16 +946,16 @@ word nr-start
     end
 end
 
-#nr-global? [*, addr:ptr | n:int] -> [* | flag:flag]
 # The word is a global of gvars.sl (see sw-global).
+[*, addr:ptr | n:int] -> [* | bool]
 word nr-global?
     2dup find-name dup if Entry.flags@ 16 band end if "+!" sf-word? 0 != else 2drop 0 end
 end
 
-#nr-value [*, op:LogOp | hi:LogOp] -> [*, name:ptr, name_n:int | ops:int]
 # The variable read there: a let name or a global (its name in the operations,
 # 0 0 0: it is none), in how many operations.  A copy of the cell below both
 # sides is the variable "".
+[*, op:LogOp | hi:LogOp] -> [*, name:ptr, name_n:int | ops:int]
 word nr-value
     let o:LogOp hi in
         o.kind@ 3 != if 0 0 0 ret end
@@ -972,9 +972,9 @@ word nr-value
     end
 end
 
-#nr-tests? [*, lo:LogOp, hi:LogOp, a:ptr, n:int | or:flag] -> [* | flag:flag]
 # The side tests the variable: it is `v`, `v 0 !=` (for an `or`: `v 0 ==`,
 # `v not`), or several with the same `and` or `or`.
+[*, lo:LogOp, hi:LogOp, a:ptr, n:int | or:bool] -> [* | bool]
 word nr-tests?
     let lo hi a n isor in
         hi isor if "or" else "and" end kw-named? if
@@ -1003,9 +1003,9 @@ word nr-tests?
     end
 end
 
-#nr-reads? [*, op:LogOp | hi:LogOp] -> [* | flag:flag]
 # The operations read memory at the address before them: a field or `@` and the
 # like, also some bytes after it (`8 + @`).
+[*, op:LogOp | hi:LogOp] -> [* | bool]
 word nr-reads?
     let o:LogOp hi in
         while o hi <= do
@@ -1029,9 +1029,9 @@ word nr-reads?
     end
 end
 
-#nr-pair [*, tlo:LogOp, thi:LogOp, rlo:LogOp, rhi:LogOp | or:flag] -> [* | op:LogOp]
 # The first operation of one side (r) that has a variable the other (t) tests,
 # and is read through (0: none).
+[*, tlo:LogOp, thi:LogOp, rlo:LogOp, rhi:LogOp | or:bool] -> [* | op:LogOp]
 word nr-pair
     let tlo thi rlo rhi isor in
         rlo let o:LogOp in
@@ -1048,14 +1048,14 @@ word nr-pair
     end
 end
 
-#nr-token [* | op:LogOp] -> [*, addr:ptr | n:int]
 # Its token in the source.
+[* | op:LogOp] -> [*, addr:ptr | n:int]
 word nr-token
     let o:LogOp in o.file@ o.line@ o.col@ place-token end
 end
 
-#nr-before? [*, a:LogOp | b:LogOp] -> [* | flag:flag]
 # a stands before b in the source, in the same file.
+[*, a:LogOp | b:LogOp] -> [* | bool]
 word nr-before?
     let a:LogOp b:LogOp in
         a.file@ b.file@ != if 0 ret end
@@ -1064,9 +1064,9 @@ word nr-before?
     end
 end
 
-#nr-fix [*, lo:LogOp, a-last:LogOp, b-first:LogOp, op:LogOp, end:LogOp | or:flag] -> [*]
 # The fix: `A B and` as `A and-if B end`.  Certain when B's cell is a flag or
 # is only tested: `and` makes a 1 of any other.
+[*, lo:LogOp, a-last:LogOp, b-first:LogOp, op:LogOp, end:LogOp | or:bool] -> [*]
 word nr-fix
     let lo al:LogOp bf o:LogOp last isor in
         # (what the operations are not written as: a macro's text)
@@ -1093,8 +1093,8 @@ word nr-fix
     end
 end
 
-#nr-flag? [* | op:LogOp] -> [* | flag:flag]
 # It leaves 0 or 1.
+[* | op:LogOp] -> [* | bool]
 word nr-flag?
     let o:LogOp in
         o.kind@ 3 != if 0 ret end
@@ -1105,14 +1105,14 @@ word nr-flag?
     end
 end
 
-#nr-flag-in? [* | op:LogOp] -> [* | flag:flag]
 # It takes any cell but 0 as a 1.
+[* | op:LogOp] -> [* | bool]
 word nr-flag-in?
     let o in o "not" kw-named? o "and" kw-named? or o "or" kw-named? or end
 end
 
-#nr-check [*, lo:LogOp, op:LogOp | last:LogOp] -> [*]
 # The `and` or `or` at op, of a definition whose operations are lo to last.
+[*, lo:LogOp, op:LogOp | last:LogOp] -> [*]
 word nr-check
     let lo o:LogOp last in
         o.n@ 2 == let isor in
@@ -1145,7 +1145,7 @@ word nr-check
     end
 end
 
-#nr-tell [*, read:LogOp, or:flag | late:flag] -> [*]
+[*, read:LogOp, or:bool | late:bool] -> [*]
 word nr-tell
     let r isor late in
         r nr-token let ta tn in

@@ -16,7 +16,7 @@ import process.sl
 import short_circuit.sl
 import is.sl
 
-#usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word usage
     "l2 rewrite: search and replace by structure over a project.
 
@@ -87,24 +87,24 @@ struct Change
     field effects ptr       # its definitions' effects before (0: it did not compile then)
 end
 
-#my-name [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word my-name o_find @ if "l2 find: " else "l2 rewrite: " end end
 
-#give-up [*, text | len] -> [*]
+[*, text:ptr | len:int] -> [*]
 word give-up my-name 2swap str_cat eputs 2 exit end
 
-#say-error [*, text | len] -> [*]
+[*, text:ptr | len:int] -> [*]
 word say-error my-name 2swap str_cat eputs 2 g_status! end
 
-#sgr [* | code] -> [*]
+[* | code:int] -> [*]
 word sgr g_color @ if term_sgr else drop end end
 
 # ---------------------------------------------------------------------------
 #  What is shown
 # ---------------------------------------------------------------------------
 
-#show-diff [*, path, path_len, old, old_len, new | new_len] -> [*]
 # The change as a unified diff.
+[*, path:ptr, path_len:int, old:ptr, old_len:int, new:ptr | new_len:int] -> [*]
 word show-diff
     let p pn o on t tn in
         SGR_BOLD sgr p pn p pn "--- %s\n+++ %s\n" printf SGR_RESET sgr
@@ -124,7 +124,7 @@ word show-diff
     end
 end
 
-#show-colored [*, text | len] -> [*]
+[*, text:ptr | len:int] -> [*]
 word show-colored
     lines
     let ls in
@@ -144,8 +144,8 @@ word show-colored
     end
 end
 
-#line-around [*, text, len | pos] -> [*, start | end]
 # The line of the text a byte is on.
+[*, text:ptr, len:int | pos:int] -> [*, start:int | end:int]
 word line-around
     let a n pos in
         pos
@@ -155,8 +155,8 @@ word line-around
     end
 end
 
-#show-where [*, path, path_len | pl:LrwPlace] -> [*]
 # PATH:LINE:COLUMN:
+[*, path:ptr, path_len:int | pl:LrwPlace] -> [*]
 word show-where
     let p pn pl:LrwPlace in
         SGR_MAGENTA sgr p pn write_buf SGR_RESET sgr
@@ -164,8 +164,8 @@ word show-where
     end
 end
 
-#show-found [*, path, path_len, text, len | pl:LrwPlace] -> [*]
 # A place found: where, and the line it starts on.
+[*, path:ptr, path_len:int, text:ptr, len:int | pl:LrwPlace] -> [*]
 word show-found
     let p pn t tn pl:LrwPlace in
         p pn pl show-where
@@ -181,8 +181,8 @@ word show-found
     end
 end
 
-#show-place [*, path, path_len, text, len | pl:LrwPlace] -> [*]
 # A place and what would be there instead: the lines it is on.
+[*, path:ptr, path_len:int, text:ptr, len:int | pl:LrwPlace] -> [*]
 word show-place
     let p pn t tn pl:LrwPlace in
         p pn pl show-where cr
@@ -198,8 +198,8 @@ word show-place
     end
 end
 
-#answer [*] -> [* | byte]
 # What is answered to a question (q at the input's end).
+[*] -> [* | byte:int]
 word answer
     begin
         "Replace this one? [y,n,a,q] " write_buf
@@ -219,8 +219,8 @@ end
 #  A file
 # ---------------------------------------------------------------------------
 
-#ask-places [*, places, path, path_len, text | len] -> [*]
 # Each place asked about (-i): those not to be replaced marked.
+[*, places:ptr, path:ptr, path_len:int, text:ptr | len:int] -> [*]
 word ask-places
     let list p pn t tn in
         list da_len for i in
@@ -241,8 +241,8 @@ word ask-places
     end
 end
 
-#search-file [*, path | path_len] -> [*]
 # The file's places shown, or its change noted.
+[*, path:ptr | path_len:int] -> [*]
 word search-file
     let p pn in
         p pn file_read
@@ -277,8 +277,8 @@ word search-file
     end
 end
 
-#check-in [* | files] -> [*]
 # An error when no file defines --in's word.
+[* | files:ptr] -> [*]
 word check-in
     let files in
         files strlist_len for i in
@@ -297,8 +297,8 @@ end
 #  --check
 # ---------------------------------------------------------------------------
 
-#compile [*, path, path_len, option | option_len] -> [*, out, out_len, err, err_len | code]
 # The file compiled (nothing written) with the option.
+[*, path:ptr, path_len:int, option:ptr | option_len:int] -> [*, out:ptr, out_len:int, err:ptr, err_len:int | code:int]
 word compile
     let p pn o on in
         o_compiler @ o_compiler_n @ cmd_new p pn cmd_arg o on cmd_arg "--artifact" cmd_arg "obj" cmd_arg
@@ -306,9 +306,9 @@ word compile
     end
 end
 
-#effects-of [*, path | path_len] -> [* | sl]
 # The file's definitions, each as l2s --emit-effects has it: NAME IN OUT
 # FILE:LINE (the lines of the file alone); 0 when it does not compile.
+[*, path:ptr | path_len:int] -> [* | sl:ptr|0]
 word effects-of
     let p pn in
         p pn "--check" compile
@@ -342,7 +342,7 @@ word effects-of
     end
 end
 
-#effect-text [*, in, in_len, out | out_len] -> [*, addr | len]
+[*, in:ptr, in_len:int, out:ptr | out_len:int] -> [*, addr:ptr | len:int]
 word effect-text
     let a an b bn in
         b bn "noreturn" streq if a an "takes %s and does not return" sprintf ret end
@@ -350,8 +350,8 @@ word effect-text
     end
 end
 
-#compare-effects [*, path, path_len, before | after] -> [*]
 # Each definition whose effect is another now.
+[*, path:ptr, path_len:int, before:ptr | after:ptr] -> [*]
 word compare-effects
     let p pn before after in
         before strlist_len after strlist_len min for i in
@@ -375,10 +375,10 @@ word compare-effects
     end
 end
 
-#sample [* | parts] -> [*, text | len]
 # A pattern as code of its own, for its stack effect: a value for each hole
 # for one token, nothing for one for several; "" when a hole is a part of a
 # word.
+[* | parts:ptr] -> [*, text:ptr | len:int]
 word sample
     let parts in
         64 strbuf_new
@@ -400,9 +400,9 @@ word sample
     end
 end
 
-#check-rule [*] -> [*]
 # A warning when the pattern and the replacement have different effects (as
 # code of their own; nothing when one of them is none).
+[*] -> [*]
 word check-rule
     g_rule @
     let r:Lrw in
@@ -431,8 +431,8 @@ word check-rule
     end
 end
 
-#check-before [*] -> [*]
 # What the files that change are before the change.
+[*] -> [*]
 word check-before
     g_changes @ da_len for i in
         g_changes @ i da_get
@@ -445,9 +445,9 @@ word check-before
     end
 end
 
-#check-changed [*, c:Change, path | path_len] -> [* | ok]
 # The changed text, which is in the file at path, compiled and its
 # definitions' effects compared.
+[*, c:Change, path:ptr | path_len:int] -> [* | ok:bool]
 word check-changed
     let c:Change p pn in
         c.effects@ 0 == if 1 ret end
@@ -464,8 +464,8 @@ word check-changed
     end
 end
 
-#check-shown [*] -> [*]
 # The files that would change checked: each as a copy beside it.
+[*] -> [*]
 word check-shown
     g_changes @ da_len for i in
         g_changes @ i da_get
@@ -487,9 +487,9 @@ end
 #  The command
 # ---------------------------------------------------------------------------
 
-#write-changes [*] -> [*]
 # The files written; with --check none stays written when one of them does
 # not compile any more.
+[*] -> [*]
 word write-changes
     1
     let ok in
@@ -527,7 +527,7 @@ word write-changes
     end
 end
 
-#show-changes [*] -> [*]
+[*] -> [*]
 word show-changes
     g_changes @ da_len for i in
         g_changes @ i da_get
@@ -542,8 +542,8 @@ word show-changes
     end
 end
 
-#read-options [*] -> [* | names]
 # The options read; the other arguments.
+[*] -> [* | names:ptr]
 word read-options
     "l2s" o_compiler_n! o_compiler!
     strlist_new 1 0

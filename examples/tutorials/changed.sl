@@ -28,16 +28,16 @@ global now              # the new snapshot's text
 global touched          # the new and changed files, a string list
 sized_global digest 64
 
-#fatal [*, path, path_len | err] -> [*]
 # Ends the program with "changed: PATH: why" and status 2.
+[*, path:ptr, path_len:int | err:int] -> [*]
 word fatal
   strerror "changed: %s: %s\n" eprintf
   2 exit
 end
 noreturn
 
-#load-snapshot [*, path | path_len] -> [*]
 # Fills the map old; a missing snapshot is an empty one.
+[*, path:ptr | path_len:int] -> [*]
 word load-snapshot
   let path:str in
     path file_read not if
@@ -53,8 +53,8 @@ word load-snapshot
   end
 end
 
-#tell [*, path, path_len, what | what_len] -> [*]
 # Prints the path with what happened to it, and keeps the path.
+[*, path:ptr, path_len:int, what:ptr | what_len:int] -> [*]
 word tell
   let path:str what:str in
     what path "%-8s %s\n" printf
@@ -62,8 +62,8 @@ word tell
   end
 end
 
-#check-file [*, path | path_len] -> [*]
 # Compares the file's hash with the snapshot's and adds it to the new one.
+[*, path:ptr | path_len:int] -> [*]
 word check-file
   let path:str in
     path file_read not if nip path rot fatal end
@@ -81,24 +81,24 @@ word check-file
   end
 end
 
-#visit [*, path, path_len | type] -> [*]
 # One entry of the walk: only plain files count.
+[*, path:ptr, path_len:int | type:any] -> [*]
 word visit
   DT_REG == if check-file else 2drop end
 end
 
-#collect [*, sl, key, key_len | value] -> [* | sl]
+[*, sl:ptr, key:ptr, key_len:int | value:any] -> [* | sl:ptr]
 word collect drop strlist_push end
 
-#deleted [*] -> [*]
 # What is left in old is gone from the directory.
+[*] -> [*]
 word deleted
   strlist_new old @ q( collect ) smap_each
   strlist_sort strlist_foreach "deleted" "%-8s " printf puts end
 end
 
-#run-command [* | ap] -> [* | code]
 # The command after DIR, with the touched files: 0 when there is none.
+[* | ap:ptr] -> [* | code:int]
 word run-command
   let ap in
     ap ap_pos_len 2 < touched @ strlist_len 0 == or if 0 ret end
@@ -112,8 +112,8 @@ word run-command
   end
 end
 
-#options [*] -> [* | ap]
 # The command line, read (the program ends when it is wrong).
+[*] -> [* | ap:ptr]
 word options
   "changed" "Tells which files of a directory changed since the last time." ap_new
   "dry-run" 'n' "do not write the snapshot" ap_flag

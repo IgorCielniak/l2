@@ -18,7 +18,7 @@
 # the end of another (a last call) starts with the return address of that one,
 # whose own end is there then.
 #
-# What a word takes and leaves is what its effect comment says: from the text
+# What a word takes and leaves is what its effect says: from the text
 # l2_trace_info in a program built with -p trace=WORD (l2 trace does so), else from
 # the source its line table leads to.
 
@@ -149,17 +149,17 @@ const TR_LOCAL 0x40000000
 #  The program's memory
 # ---------------------------------------------------------------------------
 
-#tr-read [*, address, buf | n] -> [* | ok]
+[*, address:int, buf:ptr | n:int] -> [* | ok:bool]
 word tr-read let a b n in g_tr_mem @ b n a syscall.pread64 n == end end
 
-#tr-write [*, address, buf | n] -> [* | ok]
+[*, address:int, buf:ptr | n:int] -> [* | ok:bool]
 word tr-write let a b n in g_tr_mem @ b n a syscall.pwrite64 n == end end
 
-#tr-cell [* | address] -> [* | x]
 # The cell there (0: it cannot be read).
+[* | address:int] -> [* | any]
 word tr-cell g_cell @ 0 ! g_cell @ 8 tr-read drop g_cell @ @ end
 
-#tr-byte! [*, address | byte] -> [* | ok]
+[*, address:int | byte:int] -> [* | ok:bool]
 word tr-byte! g_cell @ swap ! g_cell @ 1 tr-write end
 
 # ---------------------------------------------------------------------------
@@ -173,8 +173,8 @@ global g_in_two                 # 1: a two byte opcode (0f XX)
 global g_in_rel                 # where its 32 bit distance from the next instruction is (0: none)
 global g_in_mod                 # where its modrm byte is (0: none)
 
-#tr-modrm? [*, op | two] -> [* | flag]
 # The instruction has a modrm byte.
+[*, op:int | two:any] -> [* | bool]
 word tr-modrm?
     let op two in
         two if
@@ -189,8 +189,8 @@ word tr-modrm?
     end
 end
 
-#tr-imm [*, op, two, reg, wide | small] -> [* | n]
 # The bytes of its immediate (reg: the modrm's, wide: REX.W, small: a 66 prefix).
+[*, op:int, two:any, reg:int, wide:int | small:int] -> [* | n:int]
 word tr-imm
     let op two reg wide small in
         small if 2 else 4 end
@@ -217,9 +217,9 @@ word tr-imm
     end
 end
 
-#tr-insn [* | p] -> [* | ok]
 # The instruction at p taken apart.  0: one this does not know (the vector
 # extensions' prefixes).
+[* | p:ptr] -> [* | ok:bool]
 word tr-insn
     dup 0 0
     let p start small wide in
@@ -276,12 +276,12 @@ word tr-insn
     end
 end
 
-#tr-near? [* | x] -> [* | flag]
 # A distance that 32 bits hold.
+[* | int] -> [* | bool]
 word tr-near? let x in x -0x80000000 >= x 0x7fffffff <= and end end
 
-#tr-call-by? [*, op | two] -> [* | flag]
 # The instruction is a call by a register or from memory.
+[*, op:int | two:any] -> [* | bool]
 word tr-call-by?
     0 == swap 0xff == and and-if g_in_mod @ u8@ 3 shr 7 band dup 2 == swap 3 == or end
 end
@@ -289,10 +289,10 @@ end
 # A slot: at most 32 bytes of code, then a cell it may read.
 const TR_SLOT 48
 
-#tr-slot [*, address | code] -> [* | slot]
 # The instruction of the program at the address (its bytes are at code) copied
 # to the next slot, so that running it there and what follows is as running it
 # where it was: the slot's address, or 0.
+[*, address:int | code:ptr] -> [* | slot:any]
 word tr-slot
     g_tr_slots @ g_tr_buf @ 2048 +
     let a code s b in
@@ -364,9 +364,9 @@ end
 
 global g_tr_save                # its registers meanwhile
 
-#tr-goes [*] -> [* | ok]
 # The thread looked at runs until an int3 (0: it ended); signals that come
 # wait, and are sent again.
+[*] -> [* | ok:bool]
 word tr-goes
     begin
         PT_CONT g_tid @ 0 0 pt drop
@@ -381,9 +381,9 @@ end
 
 global g_tr_later               # those signals (a dyn_arr)
 
-#tr-syscall [*, nr, a, b, c, d, e | f] -> [* | result]
 # A system call made in the program: the thread looked at is stopped, and all
 # others.
+[*, nr:int, a:int, b:int, c:int, d:int, e:int | f:any] -> [* | result:int]
 word tr-syscall
     g_text_lo @ dup tr-cell
     let nr a b c d e f at was in
@@ -400,8 +400,8 @@ word tr-syscall
     end
 end
 
-#tr-map [* | bytes] -> [* | address]
 # Memory mapped in the program near its code: where, or 0.
+[* | bytes:int] -> [* | address:int]
 word tr-map
     let bytes in
         64 for i in
@@ -420,9 +420,9 @@ word tr-map
     end
 end
 
-#tr-measure [*] -> [*]
 # How long it takes to stop at an int3 and to go on (the median): the time of
 # a call is without it.
+[*] -> [*]
 word tr-measure
     g_tr_slots @ 64 da_new
     let s times in
@@ -446,12 +446,12 @@ end
 #  The places
 # ---------------------------------------------------------------------------
 
-#tr-point [* | address] -> [* | point]
 # The place there, or 0.
+[* | address:int] -> [* | point:any]
 word tr-point g_tr_points @ swap hm_find not if drop 0 end end
 
-#tr-point-new [* | address] -> [* | point]
 # The place there, made when there is none (0: the memory cannot be written).
+[* | address:int] -> [* | point:any]
 word tr-point-new
     dup tr-point dup if nip ret end drop
     let a in
@@ -471,8 +471,8 @@ word tr-point-new
     end
 end
 
-#tr-byte-of [* | address] -> [* | byte]
 # The program's own byte under the int3 there.
+[* | address:int] -> [* | byte:any]
 word tr-byte-of
     let a in
         bp-count for i in i bp-addr a == if g_bps @ i 4 * 2 + da_get ret end end
@@ -480,9 +480,9 @@ word tr-byte-of
     end
 end
 
-#tr-by-hand [*, tid | point] -> [*]
 # The instruction is run where it is, the int3 out meanwhile (another thread that
 # comes there just then is not seen).
+[*, tid:Pid | point:TrPoint] -> [*]
 word tr-by-hand
     let id p:TrPoint in
         p.addr@ p.addr@ tr-byte-of tr-byte! drop
@@ -502,7 +502,7 @@ end
 
 global g_tr_info                # the text at l2_trace_info (its lines, a strlist; 0: none)
 
-#tr-info-read [*] -> [*]
+[*] -> [*]
 word tr-info-read
     g_elf @ "l2_trace_info" elf_sym_find not if drop ret end
     g_bias @ -
@@ -517,8 +517,8 @@ word tr-info-read
     end
 end
 
-#tr-info [*, sort, name | name_len] -> [* | fields]
 # The fields of the line of the sort ('w' or 'k') for the name (a strlist), or 0.
+[*, sort:int, name:ptr | name_len:int] -> [* | fields:ptr|0]
 word tr-info
     let sort a n in
         g_tr_info @ not if 0 ret end
@@ -536,8 +536,8 @@ word tr-info
     end
 end
 
-#tr-defines? [*, line, line_len, name | name_len] -> [* | flag]
 # The line of source defines the word.
+[*, line:ptr, line_len:int, name:ptr | name_len:int] -> [* | bool]
 word tr-defines?
     let la ln a n in
         la ln a n index_of 0 < if 0 ret end
@@ -554,8 +554,8 @@ word tr-defines?
     end
 end
 
-#tr-plain-name [*, name | name_len] -> [*, name | name_len]
 # A private word's name without its file's (FILE.sl:NAME).
+[*, name:ptr | name_len:int] -> [*, name:ptr | name_len:int]
 word tr-plain-name
     let a n in
         a n ".sl:" index_of let k in
@@ -564,9 +564,9 @@ word tr-plain-name
     end
 end
 
-#tr-source-effect [*, address, name | name_len] -> [*, effect | len]
 # The effect in the comment above the word whose code starts at the address
 # ("": there is none).
+[*, address:int, name:ptr | name_len:int] -> [*, effect:ptr | len:int]
 word tr-source-effect
     tr-plain-name
     let at a n in
@@ -613,9 +613,9 @@ word tr-source-effect
     end
 end
 
-#tr-type-named [*, name | name_len] -> [* | type]
 # The program's struct, variant, enum or bits type of the name (a type of a file
 # imported under another name is NAME.TYPE), or 0.
+[*, name:ptr | name_len:int] -> [* | type:ptr]
 word tr-type-named
     let a n in
         g_inl @ a n elf_type_named dup if ret end drop
@@ -623,8 +623,8 @@ word tr-type-named
     end
 end
 
-#tr-kind-source [*, name | name_len] -> [*, base | base_len]
 # The base of a kind that a source of the program declares ("": none does).
+[*, name:ptr | name_len:int] -> [*, base:ptr | base_len:int]
 word tr-kind-source
     let a n in
         g_lines @ not if "" ret end
@@ -633,7 +633,7 @@ word tr-kind-source
                 g_files @ f da_get let sl in
                     sl strlist_len for i in
                         sl i strlist_get let la ln in
-                            la ln "kind " starts_with? if
+                            la ln "type " starts_with? if
                                 la 5 + ln 5 - trim let ka kn in
                                     ka kn a n starts_with? kn n > and if
                                         ka n + u8@ 32 == if ka n + kn n - trim ret end
@@ -649,20 +649,20 @@ word tr-kind-source
     end
 end
 
-#tr-kind [*, item:TrItem, kind | kind_len] -> [*]
 # What the item is by its kind.
+[*, item:TrItem, kind:ptr | kind_len:int] -> [*]
 word tr-kind
     let it:TrItem a n in
         1 it.cells! TR_INT it.form!
         20 for i in
             n 0 == if TR_ANY it.form! ret end
             a n "any" streq if TR_ANY it.form! ret end
-            a n "int" streq a n "byte" streq or a n "flag" streq or if ret end
+            a n "int" streq a n "bool" streq or if ret end
             a n "ptr" streq if TR_HEX it.form! ret end
             a n "float" streq if TR_FLOAT it.form! ret end
             a n "str" streq if TR_TEXT it.form! 2 it.cells! ret end
             a n "char*" streq if TR_CHARS it.form! ret end
-            a n "WordAddr" streq if TR_CODE it.form! ret end
+            a n "ptr()" streq if TR_CODE it.form! ret end
             a n "Fd" streq if 1 it.fd! ret end
             a n tr-type-named dup if it.type! TR_TYPED it.form! ret end drop
             'k' a n tr-info let f in
@@ -703,8 +703,8 @@ word tr-kind
     end
 end
 
-#tr-struct-named? [*, name | name_len] -> [* | flag]
 # A source of the program has a struct, a cstruct or a variant of the name.
+[*, name:ptr | name_len:int] -> [* | bool]
 word tr-struct-named?
     let a n in
         g_lines @ not if 0 ret end
@@ -731,11 +731,11 @@ word tr-struct-named?
     end
 end
 
-#tr-text-pair? [*, a:TrItem | b:TrItem] -> [* | pair]
 # The items are an address and the length of what is there: 1 a text for sure
 # (addr len, s s_len, s_addr s_len, addr2 len2), 2 one when its bytes are (ptr n,
 # name name_n; it may be a list and its count), 3 the same for ptr len, where 0 is
 # the empty text, 0 no.
+[*, a:TrItem | b:TrItem] -> [* | pair:int]
 word tr-text-pair?
     let x:TrItem y:TrItem in
         x.form@ TR_HEX == x.form@ TR_ANY == or y.form@ TR_INT == y.form@ TR_ANY == or and not if 0 ret end
@@ -749,9 +749,9 @@ word tr-text-pair?
     end
 end
 
-#tr-items [*, side | side_len] -> [*, items | cells]
 # The items of one side of an effect, `*, a:K | b` (a dyn_arr of TrItem), and how
 # many cells they are (-1: it does not say).
+[*, side:ptr | side_len:int] -> [*, items:ptr | cells:any]
 word tr-items
     8 da_new 0
     let a n items cells in
@@ -797,7 +797,7 @@ word tr-items
     end
 end
 
-#tr-register? [*, name | name_len] -> [* | flag]
+[*, name:ptr | name_len:int] -> [* | bool]
 word tr-register?
     let a n in
         "rax rbx rcx rdx rsi rdi r8 r9 r10 r11 r14 r15" a n word-index 0 >=
@@ -805,9 +805,9 @@ word tr-register?
     end
 end
 
-#tr-ways [*, effect | len] -> [* | ways]
-# The ways of an effect comment, `[IN] -> [OUT] || [OUT2]` (a dyn_arr of TrWay;
+# The ways of an effect, `[IN] -> [OUT] || [OUT2]` (a dyn_arr of TrWay;
 # empty when it is not one).
+[*, effect:ptr | len:int] -> [* | ways:ptr]
 word tr-ways
     2 da_new
     let a n ways in
@@ -837,8 +837,8 @@ word tr-ways
     end
 end
 
-#tr-brackets [*, addr | len] -> [*, addr | len]
 # What is between the first [ and the ] after it.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word tr-brackets
     let a n in
         a n "[" index_of let k in
@@ -849,16 +849,16 @@ word tr-brackets
     end
 end
 
-#tr-word-new [*, name, name_len | address] -> [* | word]
-# The word to be traced, with what its effect comment says, or what the
+# The word to be traced, with what its effect says, or what the
 # compiler found when it has none.
+[*, name:ptr, name_len:int | address:int] -> [* | word:TrWord]
 word tr-word-new
     let a n at in
         TrWord.size halloc let w:TrWord in
             w TrWord.size 0 memset_bytes
             a n str_copy w.name_len! w.name! 0x7fffffffffffffff w.least!
             'w' a n tr-info let f in
-                f if f 4 strlist_get else "" end dup 0 == if 2drop at a n tr-source-effect end
+                f if f 4 strlist_get else "" end dup 0 == if 2drop at a n tr-source-effect else ll_effect_form end
                 tr-ways w.ways!
                 f and-if w.ways@ da_len 0 == end if
                     # (w NAME IN OUT: counts alone)
@@ -878,8 +878,8 @@ word tr-word-new
     end
 end
 
-#tr-unnamed [* | n] -> [* | items]
 # Items without a name or a kind.
+[* | n:int] -> [* | items:ptr]
 word tr-unnamed
     dup da_new
     let n items in
@@ -897,8 +897,8 @@ end
 #  Values
 # ---------------------------------------------------------------------------
 
-#tr-item-to [*, sb, it:TrItem | cells] -> [* | sb]
 # The item's value, its first cell at cells.
+[*, sb:ptr, it:TrItem | cells:ptr] -> [* | sb:ptr]
 word tr-item-to
     let sb it:TrItem c in
         c @ let x in
@@ -917,12 +917,12 @@ word tr-item-to
     end
 end
 
-#tr-errno [* | x] -> [*, addr | len]
 # A negative errno's name ("": it is none).
+[* | int] -> [*, addr:ptr | len:int]
 word tr-errno 0 swap - errno_name end
 
-#tr-items-to [*, sb, items | cells] -> [* | sb]
 # The items with their names: `n: 5, s: "abc"`.
+[*, sb:ptr, items:ptr | cells:ptr] -> [* | sb:ptr]
 word tr-items-to
     let sb items c in
         0 0 let some past in
@@ -944,8 +944,8 @@ word tr-items-to
     end
 end
 
-#tr-cells-in [*, from, n | buf] -> [* | ok]
 # n cells of the data stack from its top at the address, the deepest first.
+[*, from:int, n:int | buf:ptr] -> [* | ok:bool]
 word tr-cells-in
     let from n buf in
         n 0 <= if 1 ret end
@@ -955,33 +955,33 @@ word tr-cells-in
     end
 end
 
-#tr-reg-in [* | i] -> [* | x]
 # Register argument i of a register body, from the top one on.
+[* | i:int] -> [* | int]
 word tr-reg-in
     match [0] => R_RDI [1] => R_RSI [2] => R_RDX [3] => R_RCX [4] => R_R8 [_] => R_R9 end reg
 end
 
-#tr-reg-out [* | i] -> [* | x]
+[* | i:int] -> [* | int]
 word tr-reg-out match [0] => R_RAX [1] => R_RDX [2] => R_RCX [_] => R_RSI end reg end
 
 # ---------------------------------------------------------------------------
 #  Lines
 # ---------------------------------------------------------------------------
 
-#tr-flush [*] -> [*]
+[*] -> [*]
 word tr-flush g_tr_out @ g_tr_sb @ strbuf_str write_all ignore g_tr_sb @ strbuf_reset drop end
 
-#tr-put [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word tr-put g_tr_sb @ rot rot strbuf_append g_tr_sb! end
 
-#tr-line-end [*] -> [*]
+[*] -> [*]
 word tr-line-end
     "\n" tr-put
     g_tr_file @ not g_tr_sb @ strbuf_len 60000 > or if tr-flush end
 end
 
-#tr-ns-to [*, sb | ns] -> [* | sb]
 # A time: 0.4 us, 12.3 ms, 2.50 s.
+[*, sb:ptr | ns:int] -> [* | sb:ptr]
 word tr-ns-to
     let sb t in
         t 1000000 < if sb t 50 + 100 / 1 strbuf_append_fixed " us" strbuf_append ret end
@@ -990,11 +990,11 @@ word tr-ns-to
     end
 end
 
-#tr-ns-put [* | ns] -> [*]
+[* | ns:int] -> [*]
 word tr-ns-put g_tr_sb @ swap tr-ns-to g_tr_sb! end
 
-#tr-lead [*, thread:TrThread | deep] -> [*]
 # A line's start: the thread, when there are more, and the space for its depth.
+[*, thread:TrThread | deep:int] -> [*]
 word tr-lead
     let t:TrThread deep in
         g_tr_ran @ 1 > if
@@ -1004,9 +1004,9 @@ word tr-lead
     end
 end
 
-#tr-show-start [*, thread:TrThread | call:TrCall] -> [*]
 # The call's first line, when it is not written: something is told that
 # happened in it.
+[*, thread:TrThread | call:TrCall] -> [*]
 word tr-show-start
     let t:TrThread c:TrCall in
         c.shown@ if ret end
@@ -1015,9 +1015,9 @@ word tr-show-start
     end
 end
 
-#tr-holds? [*] -> [* | flag]
 # --if holds for the call (one that cannot be computed: it is said why, and
 # the trace ends).
+[*] -> [* | bool]
 word tr-holds?
     g_tr_if @ g_tr_ifn @ eval-cell
     let x ok in
@@ -1027,12 +1027,12 @@ word tr-holds?
     end
 end
 
-#tr-named [*, items | vals] -> [*]
 # From here on the items' names are locals of an expression.
+[*, items:ptr | vals:ptr] -> [*]
 word tr-named g_tr_vals! g_tr_items! end
 
-#tr-ev-item [* | i] -> [*]
 # The value of a name of the effect pushed, for an expression.
+[* | i:int] -> [*]
 word tr-ev-item
     TR_LOCAL - let i in
         g_tr_vals @ i for k in g_tr_items @ k da_get let it:TrItem in it.cells@ 8 * + end end
@@ -1049,8 +1049,8 @@ word tr-ev-item
     end
 end
 
-#tr-ended [*, thread:TrThread, call:TrCall, bad, end | end_len] -> [*]
 # A call is over, its end told: ` -> r: 5`, ` threw 7` (end); bad: it failed.
+[*, thread:TrThread, call:TrCall, bad:int, end:ptr | end_len:int] -> [*]
 word tr-ended
     let t:TrThread c:TrCall bad a n in
         c.text@ 0 == g_tr_failed @ bad not and or g_tr_summary @ or if ret end
@@ -1065,8 +1065,8 @@ end
 #  Calls
 # ---------------------------------------------------------------------------
 
-#tr-thread [* | tid] -> [* | thread]
 # The thread's record, made when it has none.
+[* | tid:Pid] -> [* | thread:TrThread]
 word tr-thread
     let id in
         g_tr_threads @ da_len for i in
@@ -1081,9 +1081,9 @@ word tr-thread
     end
 end
 
-#tr-stack [* | thread:TrThread] -> [* | stack]
 # Which data stack the thread is on: a task and a generator have their own,
 # and a native stack too (0 in a program that has neither).
+[* | thread:TrThread] -> [* | stack:any]
 word tr-stack
     let t:TrThread in
         g_tr_switches @ not if 0 ret end
@@ -1096,11 +1096,11 @@ word tr-stack
     end
 end
 
-#tr-call-free [* | call:TrCall] -> [*]
+[* | call:TrCall] -> [*]
 word tr-call-free let c:TrCall in c.text@ if c.text@ strbuf_free end c hfree end end
 
-#tr-top [*, thread:TrThread | stack] -> [* | i]
 # The number of the thread's last call on the stack, or -1.
+[*, thread:TrThread | stack:int] -> [* | i:int]
 word tr-top
     let t:TrThread st in
         t.calls@ let cs in
@@ -1112,12 +1112,12 @@ word tr-top
     end
 end
 
-#tr-drop [*, thread:TrThread | i] -> [*]
 # Call i is over.
+[*, thread:TrThread | i:int] -> [*]
 word tr-drop let t:TrThread i in t.calls@ i da_remove tr-call-free drop end end
 
-#tr-time-to [*, sb, thread:TrThread | call:TrCall] -> [* | sb]
 # How long the call took, counted for its word, and written after the text.
+[*, sb:ptr, thread:TrThread | call:TrCall] -> [* | sb:ptr]
 word tr-time-to
     let sb t:TrThread c:TrCall in
         g_tr_now @ c.t0@ - t.paused@ c.paused@ - - t.stops@ c.stops@ - 1 + g_tr_cost @ * - 0 max
@@ -1137,8 +1137,8 @@ end
 
 global g_tr_now                 # when the thread stopped
 
-#tr-ends [*, thread:TrThread, i, bad, text | text_len] -> [*]
 # The thread's call i ended so: told, counted, dropped.
+[*, thread:TrThread, i:int, bad:int, text:ptr | text_len:int] -> [*]
 word tr-ends
     let t:TrThread i bad a n in
         t.calls@ i da_get let c:TrCall in
@@ -1151,9 +1151,9 @@ word tr-ends
     end
 end
 
-#tr-left [*, thread:TrThread, stack | rsp] -> [*]
 # The calls whose place on the native stack is given back, but not by a return
 # (C's longjmp, a stack taken again): they are over.
+[*, thread:TrThread, stack:int | rsp:int] -> [*]
 word tr-left
     let t:TrThread st s in
         begin
@@ -1166,8 +1166,8 @@ word tr-left
     end
 end
 
-#tr-error-to [*, sb | x] -> [* | sb]
 # An error as throw has it: a record's message, or a code.
+[*, sb:ptr | int] -> [* | sb:ptr]
 word tr-error-to
     let sb x in
         x 65535 > and-if x tr-cell 0x5252454c32 == end if
@@ -1179,9 +1179,9 @@ word tr-error-to
     end
 end
 
-#tr-caught [*, thread:TrThread, sort] -> [*]
 # A throw comes to the try that takes it (sort 1), or none does (2): the calls
 # it leaves are over.
+[*, thread:TrThread | sort:int] -> [*]
 word tr-caught
     let t:TrThread sort in
         t tr-stack R_R12 reg tr-cell
@@ -1205,9 +1205,9 @@ word tr-caught
     end
 end
 
-#tr-own-entry? [*, word:TrWord | address] -> [* | flag]
 # The address is in the word's usual entry, which calls its register body: that
 # call is told of already.
+[*, word:TrWord | address:int] -> [* | bool]
 word tr-own-entry?
     let w:TrWord at in
         at g_text_lo @ < at g_text_hi @ >= or if 0 ret end
@@ -1219,9 +1219,9 @@ word tr-own-entry?
     end
 end
 
-#tr-begins [*, thread:TrThread, word:TrWord | regs] -> [* | call]
 # The thread is at the start of a word: the call, or 0 when it is none, or not
 # one asked for.
+[*, thread:TrThread, word:TrWord | regs:int] -> [* | call:TrCall|0]
 word tr-begins
     R_RSP reg
     let t:TrThread w:TrWord regs s in
@@ -1292,14 +1292,14 @@ end
 global g_tr_began               # the calls that started (--first counts them)
 global g_tr_regs                # the values shown are of registers (a double's is not known)
 
-#tr-held? [*] -> [* | flag]
 # A call is told of when it ends, if it is one asked for.
+[*] -> [* | bool]
 word tr-held? g_tr_failed @ g_tr_summary @ or g_tr_lates @ or end
 
 global g_tr_lates               # --if needs a word's results
 
-#tr-way-out [*, word:TrWord | delta] -> [* | way]
 # The way that takes delta cells more than it leaves (0: none does).
+[*, word:TrWord | delta:int] -> [* | way:TrWay|0]
 word tr-way-out
     let w:TrWord d in
         w.ways@ da_len for i in
@@ -1309,8 +1309,8 @@ word tr-way-out
     end
 end
 
-#tr-bad? [*, items | cells] -> [* | flag]
 # One of the results is a negative number that may be an errno.
+[*, items:ptr | cells:ptr] -> [* | bool]
 word tr-bad?
     let items c in
         items da_len for i in
@@ -1325,8 +1325,8 @@ end
 
 sized_global g_tr_results 384   # what a call left, then what it was given
 
-#tr-returned [* | thread:TrThread] -> [*]
 # The thread is where a word traced returns to: the call that did is over.
+[* | thread:TrThread] -> [*]
 word tr-returned
     R_RSP reg
     let t:TrThread s in
@@ -1363,7 +1363,7 @@ word tr-returned
                                         not if sb strbuf_free t i tr-drop ret end
                                     end
                                 elif w.ways@ da_len if
-                                    sb " -> not what its effect comment says: " strbuf_append
+                                    sb " -> not what its effect says: " strbuf_append
                                     c.r12@ R_R12 reg - 8 / let d in
                                         d abs strbuf_append_int d abs 1 == if " cell" else " cells" end strbuf_append
                                         d 0 < if " fewer than before" else " more than before" end strbuf_append sb!
@@ -1386,8 +1386,8 @@ end
 #  The loop
 # ---------------------------------------------------------------------------
 
-#tr-at-point [*, thr:Thr | point:TrPoint] -> [*]
 # The thread stopped at the int3 of the place: what that means, and on.
+[*, thr:Thr | point:TrPoint] -> [*]
 word tr-at-point
     let h:Thr p:TrPoint in
         h.tid@ tr-thread let t:TrThread in
@@ -1422,15 +1422,15 @@ word tr-at-point
     end
 end
 
-#tr-any-open? [*] -> [* | flag]
 # A call has not returned.
+[*] -> [* | bool]
 word tr-any-open?
     g_tr_threads @ da_len for i in g_tr_threads @ i da_get let t:TrThread in t.calls@ da_len if 1 ret end end end
     0
 end
 
-#tr-gone [* | thr:Thr] -> [*]
 # The thread ended: its calls did not return.
+[* | thr:Thr] -> [*]
 word tr-gone
     let h:Thr in
         h.tid@ tr-thread let t:TrThread in
@@ -1445,8 +1445,8 @@ word tr-gone
     end
 end
 
-#tr-status [*, tid | status] -> [*]
 # What the thread that stopped or ended says, and on with it.
+[*, tid:Pid | status:int] -> [*]
 word tr-status
     let id st in
         id thr-find let h:Thr in
@@ -1492,26 +1492,26 @@ word tr-status
     end
 end
 
-#tr-on-int [* | sig] -> [*]
+[* | sig:any] -> [*]
 word tr-on-int drop 1 g_tr_int! end
 callback void tr-on-int(int sig)
 
-#tr-on-tick [* | sig] -> [*]
 # (a wait for the program ends, no more)
+[* | sig:any] -> [*]
 word tr-on-tick drop end
 callback void tr-on-tick(int sig)
 
-#tr-waits? [* | tid:Pid] -> [* | flag]
 # The thread sleeps in a system call.
+[* | tid:Pid] -> [* | bool]
 word tr-waits?
     as int int>str "task/" 2swap str_cat "/stat" str_cat g_pid @ -rot proc-path file_read not if 2drop 0 ret end
     2dup ") S " contains? -rot str_free
 end
 
-#tr-tick [*] -> [*]
 # Now and then: a call that takes long is told of before it ends, and the lines
 # are written.  (With --no-times only one that waits, so that a busy machine
 # changes nothing in them.)
+[*] -> [*]
 word tr-tick
     tr-held? not if
         monotonic_ns let now in
@@ -1527,8 +1527,8 @@ word tr-tick
     tr-flush
 end
 
-#tr-handler [*, sig | handler] -> [*]
 # The signal ends a wait (no SA_RESTART).
+[*, sig:int | handler:ptr] -> [*]
 word tr-handler
     let sig h in
         sig h signal_handle ignore
@@ -1539,9 +1539,9 @@ word tr-handler
     end
 end
 
-#tr-leave [*] -> [*]
 # The program is traced no more: the int3s out, no thread in a slot, the
 # memory for them given back; it goes on.
+[*] -> [*]
 word tr-leave
     thrs-stop bps-remove
     thr-count for i in
@@ -1577,7 +1577,7 @@ word tr-leave
     leave-it
 end
 
-#tr-slot-point [* | slot] -> [* | point]
+[* | slot:int] -> [* | point:any]
 word tr-slot-point
     let s in
         bp-count for i in i bp-addr tr-point dup if dup TrPoint.slot@ s == if ret end end drop end
@@ -1587,7 +1587,7 @@ end
 
 global g_tr_map_end
 
-#tr-loop [*] -> [*]
+[*] -> [*]
 word tr-loop
     begin
         g_tr_int @ g_tr_over @ or if g_left @ not if tr-leave end ret end
@@ -1609,13 +1609,13 @@ end
 #  The command
 # ---------------------------------------------------------------------------
 
-#tr-say [*, addr | len] -> [*]
 # A line of the tracer's own.
+[*, addr:ptr | len:int] -> [*]
 word tr-say "l2 trace: " tr-put tr-put tr-line-end end
 
-#tr-word-late [* | word:TrWord] -> [* | ok]
 # Whether --if can be computed for the word: from its inputs, or with its
 # results (late) (0: a name in it is none of the word's).
+[* | word:TrWord] -> [* | ok:bool]
 word tr-word-late
     let w:TrWord in
         g_tr_if @ 0 == if 1 ret end
@@ -1630,18 +1630,18 @@ word tr-word-late
     end
 end
 
-#tr-unknown? [*] -> [* | flag]
 # An expression had no value because of a name it has.
+[*] -> [* | bool]
 word tr-unknown? g_why_not @ strbuf_str let a n in a n "unknown word" starts_with? a n "no field" starts_with? or a n "no struct" starts_with? or end end
 
-#tr-asked? [*, name | len] -> [* | flag]
 # The word was asked for by its name, not by a pattern.
+[*, name:ptr | len:int] -> [* | bool]
 word tr-asked?
     let a n in g_tr_args @ a n strlist_index_of 0 >= g_tr_args @ a n tr-plain-name strlist_index_of 0 >= or end
 end
 
-#tr-find-words [*] -> [*]
 # The words asked for, and where their code starts.
+[*] -> [*]
 word tr-find-words
     g_syms @ da_len for k in
         g_elf @ g_syms @ k da_get elf_sym_name let sa sn in
@@ -1661,8 +1661,8 @@ word tr-find-words
     end
 end
 
-#tr-word-at [*, name, name_len, address:int | regs] -> [*]
 # A word traced, its code (or its register body) at the address.
+[*, name:ptr, name_len:int, address:int | regs:bool] -> [*]
 word tr-word-at
     let a n at regs in
         0
@@ -1675,8 +1675,8 @@ end
 global g_tr_places              # where they start: 3 cells each, the address, the word, and whether it
                                 # is a register body
 
-#tr-missing [*] -> [* | n]
 # How many of the names asked for have no code; said why.
+[*] -> [* | n:int]
 word tr-missing
     0
     g_tr_args @ strlist_len for i in
@@ -1703,8 +1703,8 @@ word tr-missing
     end
 end
 
-#tr-start [*] -> [* | ok]
 # The int3s in, for the first time (every thread is stopped).
+[*] -> [* | ok:bool]
 word tr-start
     "/proc/" g_pid @ int>str str_cat "/mem" str_cat O_RDWR 0 open_file g_tr_mem!
     g_tr_mem @ 0 < if "the program's memory cannot be written" tr-say 0 ret end
@@ -1731,8 +1731,8 @@ word tr-start
     1
 end
 
-#tr-totals [*] -> [*]
 # --summary: a line for each word, the one that took longest first.
+[*] -> [*]
 word tr-totals
     g_tr_words @ da_data g_tr_words @ da_len q( tr-longer? ) sort_by
     "     calls    failed         total          mean           min           max  word" tr-put tr-line-end
@@ -1748,16 +1748,16 @@ word tr-totals
     end
 end
 
-#tr-longer? [*, a:TrWord | b:TrWord] -> [* | order]
+[*, a:TrWord | b:TrWord] -> [* | order:int]
 word tr-longer? let a:TrWord b:TrWord in b.ns@ a.ns@ - dup 0 == g_tr_untimed @ or if drop b.calls@ a.calls@ - end end end
 
-#tr-right [*, addr, len | width] -> [*]
+[*, addr:ptr, len:int | width:int] -> [*]
 word tr-right let a n w in w n - 0 max for i in " " tr-put end a n tr-put end end
 
-#tr-ns-right [* | ns] -> [*]
+[* | ns:int] -> [*]
 word tr-ns-right 24 strbuf_new swap tr-ns-to let sb in sb strbuf_str 14 tr-right sb strbuf_free end end
 
-#tr-usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word tr-usage
     "usage: l2 trace [OPTIONS] WORD... [-- [COMPILER OPTIONS] FILE [ARGS]]
        l2 trace [OPTIONS] WORD... --attach PID
@@ -1765,7 +1765,7 @@ Runs a program and shows each call of the words: what it was given, what it
 gave back, how long it took.  Without a FILE the project's program.  A WORD may
 have a * in it (\"str_*\").
   --if EXPR       only the calls where it is not 0: L2's words on the names of
-                  the effect comment, `n 100 >`, or of the results, `r 0 <`
+                  the effect, `n 100 >`, or of the results, `r 0 <`
   --failed        only what throws or gives a negative number (an errno)
   --first N       only the first N; the program then runs on without a stop
   --summary       no lines: how many calls, how many failed, their times
@@ -1774,9 +1774,9 @@ have a * in it (\"str_*\").
   --attach PID    a program that runs; Ctrl-C ends the trace and leaves it running"
 end
 
-#tr-options [* | from:int] -> [*, next | code]
 # The options and words from argument `from` on, to a -- (next is what is after
 # it); code: -1, or what to exit with.
+[* | from:int] -> [*, next:int | code:int]
 word tr-options
     let i in
         "" let pa pn in
@@ -1813,8 +1813,8 @@ end
 global g_tr_pid                 # --attach's (text)
 global g_tr_pidn
 
-#tr-main [* | from] -> [* | code]
 # l2db --trace: the arguments from the one after it on.
+[* | from:int] -> [* | code:any]
 word tr-main
     2 g_tr_out! 4096 strbuf_new g_tr_sb! strlist_new g_tr_args! 8 da_new g_tr_found!
     8 da_new g_tr_words! 8 da_new g_tr_places! 8 da_new g_tr_threads! 64 hm_new g_tr_points!
@@ -1836,7 +1836,7 @@ word tr-main
             g_tr_words @ k da_get let w:TrWord in
                 w tr-word-late if 1 + else 1 w.skip! g_why_not @ strbuf_str g_text @ strbuf_reset -rot strbuf_append g_text! end
                 # (a word that a pattern found: its lines have a ? there)
-                w.ways@ da_len 0 == w.name@ w.name_len@ tr-asked? and if w.name@ w.name_len@ " has no effect comment: what it is given and gives back is not known" str_cat tr-say end
+                w.ways@ da_len 0 == w.name@ w.name_len@ tr-asked? and if w.name@ w.name_len@ " has no effect: what it is given and gives back is not known" str_cat tr-say end
             end
         end
         0 == if
@@ -1870,8 +1870,8 @@ end
 
 global g_tr_bias                # g_bias when the words were looked for
 
-#tr-untraced [*] -> [*]
 # The program that l2db started, let go, is waited for.
+[*] -> [*]
 word tr-untraced
     g_tr_child @ 0 waitpid let id s in
         id 0 < if ret end
@@ -1881,8 +1881,8 @@ end
 
 global g_tr_child
 
-#tr-program [* | i] -> [*]
 # The program and its arguments, from argument i on.
+[* | i:int] -> [*]
 word tr-program
     let i in
         i arg let a n in

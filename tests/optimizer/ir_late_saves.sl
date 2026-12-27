@@ -6,10 +6,10 @@ import stdlib.sl
 # call in a loop the value is made outside of (stored when made), a
 # syscall, and a value read after two calls with no read between.
 
-#slow [* | x] -> [* | y]
+[* | int] -> [* | y:int]
 word slow 3 * 1 + end noinline
 
-#rare [* | n] -> [* | sum]
+[* | n:int] -> [* | sum:any]
 word rare
     0 swap for
         r@ 2 * r@ 7 % 0 == if slow end
@@ -18,7 +18,7 @@ word rare
 end noinline
 
 # more values living across the seldom made call than rbx and r14 hold
-#many [* | n] -> [* | v]
+[* | n:int] -> [* | v:any]
 word many
     0 0 0 3 pick for
         r@ 5 % 0 == if slow end
@@ -29,23 +29,23 @@ word many
     + + nip
 end noinline
 
-#arms [*, x | f] -> [* | v]
+[*, int | f:int] -> [* | v:int]
 word arms
     over 5 + swap if slow else 2 * slow end +
 end noinline
 
-#seq [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word seq dup 9 + over slow drop slow + end noinline
 
-#outside [*, x | n] -> [* | v]
+[*, int | n:int] -> [* | v:any]
 word outside
     over 11 * swap 0 swap for over slow + end nip +
 end noinline
 
-#sys [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word sys dup 4 + 33 putc 10 putc + end noinline
 
-#twice [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word twice dup 6 * over slow over slow + + nip end noinline
 
 word main

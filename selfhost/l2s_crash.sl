@@ -47,22 +47,22 @@ const CRL_HASHES 4096
 # (a place of no file)
 const CRL_NOWHERE 0xffc00000
 
-#crl-on? [*] -> [* | flag:flag]
 # The ops' places are written as notes for the table.
+[*] -> [* | bool]
 word crl-on? opt-annot @ 8 band end
 
-#crl-begin [*] -> [*]
 # --crash-handler without --debug: the notes are wanted (not with the options
 # that write notes of their own).
+[*] -> [*]
 word crl-begin
     opt-ch @ opt-debug @ opt-lib @ or opt-annot @ or opt-pgo @ or opt-prof @ or not and if opt-annot 8 ! end
 end
 
-#crl-rec [* | id:int] -> [* | s:CrashSite]
+[* | id:int] -> [* | s:CrashSite]
 word crl-rec 1 - crl-tab @ as CrashSite swap CrashSite.[] end
 
-#crl-make [*, name:ptr, len:int, call:int | up:int] -> [* | id:int]
 # The site's id, made when there is none.
+[*, name:ptr, len:int, call:int | up:int] -> [* | id:int]
 word crl-make
     let a n call up in
         crl-heads @ 0 == if CRL_HASHES 8 * halloc crl-heads! crl-heads @ CRL_HASHES 8 * 0 fill-bytes end
@@ -95,9 +95,9 @@ word crl-make
     end
 end
 
-#crl-place [* | place] -> [* | p:int]
 # An op's place (see cfg-place) as the table has it: file << 22 | line
 # (CRL_NOWHERE for one the parser hid).
+[* | place:int] -> [* | p:int]
 word crl-place
     let pl in
         pl 7 band dup 1 == swap 4 == or if CRL_NOWHERE ret end
@@ -109,9 +109,9 @@ word crl-place
     end
 end
 
-#crl-pack [*, place | site:int] -> [* | key:int]
 # The place and the site in one number, its low three bits free (0: no
 # place).
+[*, place:int | site:int] -> [* | key:int]
 word crl-pack
     let pl site in
         pl 0 == if 0 ret end
@@ -119,9 +119,9 @@ word crl-pack
     end
 end
 
-#crl-nest-site [*, site:int, name:ptr, len:int | call:int] -> [* | site':int]
 # The site when the word its code is in is itself copied, called at the
 # place.
+[*, site:int, name:ptr, len:int | call:int] -> [* | site:int]
 word crl-nest-site
     let s a n call in
         s 0 == if a n call 0 crl-make ret end
@@ -132,9 +132,9 @@ word crl-nest-site
     end
 end
 
-#crl-nest [*, key:int, entry:Entry | call-key:int] -> [* | key':int]
 # An op's key in the copy of the word it is of, called at the other key's
 # place (an op with none is at the call).
+[*, key:int, entry:Entry | call-key:int] -> [* | key:int]
 word crl-nest
     let k e:Entry c in
         k 0 == if c ret end
@@ -150,16 +150,16 @@ word crl-nest
     end
 end
 
-#crl-enter [* | entry:Entry] -> [*]
 # The ops written next are the word's, copied at the op being written.
+[* | entry:Entry] -> [*]
 word crl-enter
     let e:Entry in
         e.name@ e.name_len@ crl-call @ 0 == if CRL_NOWHERE else crl-call @ crl-place end crl-site @ crl-make crl-site!
     end
 end
 
-#crl-key-text [* | key:int] -> [* | s:ptr]
 # The note of the key, a C string (0: none).
+[* | key:int] -> [* | s:ptr]
 word crl-key-text
     let k in
         k 0 == if 0 ret end
@@ -168,8 +168,8 @@ word crl-key-text
     end
 end
 
-#crl-note-rc [*, kind | place] -> [*]
 # In a build written from the ops: the op's note, before its code.
+[*, kind:int | place:int] -> [*]
 word crl-note-rc
     dup crl-call!
     # (a build written from the tokens has its notes from them)
@@ -180,19 +180,19 @@ word crl-note-rc
         let key in
             key 0 == key crl-last @ == or if ret end
             key crl-last!
-            "    ;%l2ln " type key 3 shr put-dec nl
+            "    ;%l2ln " put key 3 shr put-dec nl
         end
     end
 end
 
-#crl-defs-begin [* | n:int] -> [*]
+[* | n:int] -> [*]
 word crl-defs-begin
     crl-defs @ if crl-defs @ hfree end
     dup crl-defs-n! 1 + 8 * halloc crl-defs!
 end
 
-#crl-def [*, i:int | entry:Entry] -> [*]
 # Where the i-th word of the table is defined.
+[*, i:int | entry:Entry] -> [*]
 word crl-def
     def-name-at
     let i a in
@@ -204,28 +204,28 @@ word crl-def
     end
 end
 
-#crl-asm-placed [*] -> [*]
 # An :asm word's ops are at its definition (they were made at its end).
+[*] -> [*]
 word crl-asm-placed
     rc-st? opt-cfg @ and not if ret end
     rc-flush
     rc-n @ for i in rc-ln @ i 8 * + crl-asm-at @ ! end
 end
 
-#crl-note-token [*] -> [*]
 # In a build written from the tokens (--check-dstack's, --check-rstack's): the
 # token's note.
+[*] -> [*]
 word crl-note-token
     ov-place 0 crl-pack
     let key in
         key 0 == key crl-last @ == or if ret end
         key crl-last!
-        "    ;%l2ln " type key 3 shr put-dec nl
+        "    ;%l2ln " put key 3 shr put-dec nl
     end
 end
 
-#crl-place! [* | p:int] -> [*]
 # The frame pass: the code after here is of that place.
+[* | p:int] -> [*]
 word crl-place!
     let p in
         p 0x3fffff band 0 == p 22 shr 1022 >= or if
@@ -237,16 +237,16 @@ word crl-place!
     end
 end
 
-#crl-word [* | i:int] -> [*]
 # The frame pass: the i-th word's code starts.  Until its first note it is
 # at its definition's place (an :asm word all of it).
+[* | i:int] -> [*]
 word crl-word
     dup crl-on? 0 != swap crl-defs-n @ < and if 8 * crl-defs @ + @ crl-place! else drop end
 end
 
-#crl-line [*, p:ptr | end:ptr] -> [*]
 # The frame pass: a line `;%l2ln KEY`, the code after it is of that place and
 # site.
+[*, p:ptr | end:ptr] -> [*]
 word crl-line
     over - dup 12 > and-if over 11 "    ;%l2ln " s= end not if 2drop ret end
     drop 11 + 20 pf-dw-num drop
@@ -283,7 +283,7 @@ global crl-names-cap
 global crl-name-heads    # their chains by hash
 global crl-text-at       # how long the text is
 
-#crl-site-of [*, id:int | t:SiteText] -> [*]
+[*, id:int | t:SiteText] -> [*]
 word crl-site-of
     let id t:SiteText in
         opt-debug @ if
@@ -307,16 +307,16 @@ word crl-site-of
     end
 end
 
-#crl-place-out [*, file:int | line:int] -> [*]
 # A place as a cell of the table (file -1: none).
+[*, file:int | line:int] -> [*]
 word crl-place-out
     let f l in
         f 0 < f 1022 > or l 0 <= or if CRL_NOWHERE else f 22 shl l 0x3fffff min bor end put-dec
     end
 end
 
-#crl-name-out [*, name:ptr | len:int] -> [* | at:int]
 # The name in the table's text, written when it is new: where it is.
+[*, name:ptr | len:int] -> [* | at:int]
 word crl-name-out
     let a n in
         a 4 shr CRL_HASHES 1 - band 8 * crl-name-heads @ +
@@ -334,14 +334,14 @@ word crl-name-out
             CrashName.size crl-names-len+!
             head crl-names-len @ CrashName.size / !
         end
-        n if "    " type a n put-db-bytes end
+        n if "    " put a n put-db-bytes end
         crl-text-at @ n crl-text-at+!
     end
 end
 
-#crl-path-named [*, path:ptr | len:int] -> [*, path:ptr | len:int]
 # A file's path as a report says it: one of the compiler's own library is
 # told from the compiler's directory (stdlib/mem.sl), wherever that is.
+[*, path:ptr | len:int] -> [*, path:ptr | len:int]
 word crl-path-named
     let a n in
         0 incs entry text-of let root rn in
@@ -355,8 +355,8 @@ word crl-path-named
     end
 end
 
-#crl-path-out [*, path:ptr | len:int] -> [* | n:int]
 # A file's path in the table's text, its \ and " as they are: its length.
+[*, path:ptr | len:int] -> [* | n:int]
 word crl-path-out
     crl-path-named
     let a n in
@@ -367,7 +367,7 @@ word crl-path-out
                 b m + a k + u8@ u8!
                 1 k+! 1 m+!
             end
-            m if "    " type b m put-db-bytes end
+            m if "    " put b m put-db-bytes end
             b hfree
             m crl-text-at+!
             m
@@ -375,9 +375,9 @@ word crl-path-out
     end
 end
 
-#crl-sites-used [* | rows:int] -> [*, ids:ptr | n:int]
 # The sites of the rows and those they were called in: each one's number in
 # the table (from 1; 0: not in it), and how many there are.
+[* | rows:int] -> [*, ids:ptr | n:int]
 word crl-sites-used
     opt-debug @ if dw-len @ DwExp.size / else crl-len @ CrashSite.size / end
     let rows total in
@@ -403,9 +403,9 @@ word crl-sites-used
     end
 end
 
-#crl-defs-out [*] -> [*]
 # --debug: where each word of the crash handler's table is defined, for the
 # code that has no line (an :asm word's).
+[*] -> [*]
 word crl-defs-out
     opt-debug @ not if ret end
     "align 4" say
@@ -413,15 +413,15 @@ word crl-defs-out
     crl-defs-n @ for i in
         crl-defs @ i 8 * + @
         let p in
-            "    dd " type
+            "    dd " put
             p 22 shr 1022 >= if -1 else p 22 shr files entry dw-path pf-file-no end
             p 0x3fffff band crl-place-out nl
         end
     end
 end
 
-#crl-out [*] -> [*]
 # The table, after the frame table (its rows are the frame pass's).
+[*] -> [*]
 word crl-out
     # (--profile's rows are of keys, no files)
     opt-annot @ 2 band if 0 else pf-lrows OaBuf.n@ PfLine.size / end
@@ -432,14 +432,14 @@ word crl-out
         "section .rodata" say
         "align 8" say
         "__l2_lines:" say
-        "    dq " type rows put-dec nl
+        "    dq " put rows put-dec nl
         rows crl-sites-used
         let ids nsites in
             rows for r in
                 pf-lrows OaBuf.a@ as PfLine r PfLine.[]
                 let q:PfLine in
-                    "    dd ..@l2ln_" type r put-dec " - ..@l2dw_text, " type
-                    q.file@ q.line@ crl-place-out ", " type
+                    "    dd ..@l2ln_" put r put-dec " - ..@l2dw_text, " put
+                    q.file@ q.line@ crl-place-out ", " put
                     r dw-row-id 8 * ids + @ put-dec nl
                 end
             end
@@ -472,7 +472,7 @@ word crl-out
                         "align 4" say
                         "__l2_line_files:" say
                         nf for i in
-                            "    dd " type fs i 16 * + dup @ put-dec ", " type 8 + @ put-dec nl
+                            "    dd " put fs i 16 * + dup @ put-dec ", " put 8 + @ put-dec nl
                         end
                         fs hfree
                     end
@@ -480,9 +480,9 @@ word crl-out
                 "__l2_line_sites:" say
                 nsites for i in
                     order i 1 + 8 * + @ t crl-site-of
-                    "    dd " type t.up@ 8 * ids + @ put-dec ", " type
-                    t.name@ t.len@ crl-name-out put-dec ", " type
-                    t.len@ t.macro@ 31 shl bor put-dec ", " type
+                    "    dd " put t.up@ 8 * ids + @ put-dec ", " put
+                    t.name@ t.len@ crl-name-out put-dec ", " put
+                    t.len@ t.macro@ 31 shl bor put-dec ", " put
                     t.path_len@ if t.path@ t.path_len@ pf-file-no else -1 end t.line@ crl-place-out nl
                 end
                 order hfree t hfree
@@ -515,6 +515,7 @@ end
 # __l2_crash_next, which each part sets to what comes after it.  A second
 # thread that crashes meanwhile waits for the end of the process.
 
+[*] -> [*]
 word rt-crash-install
     "__l2_install_crash_handler:
     lea rax, [rel __l2_crash_stack]
@@ -564,6 +565,7 @@ __l2_crash_restorer:
     syscall" say
 end
 
+[*] -> [*]
 word rt-crash-handler
     "__l2_crash:
     mov r8, rdx
@@ -945,6 +947,7 @@ end
 # none), and how far rsp is from the return address there (rax: -1 not
 # known, -2 the program's start).  stdlib/except.sl, memcheck.sl and stack.sl
 # call them too: only rcx, r9 and r10 change besides.
+[*] -> [*]
 word rt-crash-tables
     "__l2_crash_word:
     lea r10, [rel __l2_crash_words]
@@ -1013,6 +1016,7 @@ end
 # The report's parts: what an address is called (__l2_crash_names: the words
 # copied and the macros it is in, then the word; eax 0 when it has none),
 # a place, a number, and the rest of the first line.
+[*] -> [*]
 word rt-crash-lines
     "__l2_crash_names:
     push r12
@@ -1354,6 +1358,7 @@ end
 # value in rax, 1 memory (its address in r8, and when it is a division's its
 # value in rax), -1 not known.  Enough of x86's encoding for the loads,
 # stores and divisions the compiler writes.
+[*] -> [*]
 word rt-crash-operand
     "__l2_crash_operand:
     mov rsi, [rbx + 168]
@@ -1504,15 +1509,16 @@ word rt-crash-operand
     ret" say
 end
 
-#crash-text [*, name:ptr, nn:int, text:ptr | tn:int] -> [*]
 # A text of the report's, its length before it.
+[*, name:ptr, nn:int, text:ptr | tn:int] -> [*]
 word crash-text
     let a n t tn in
-        "__l2_crash_t_" type a n type ": db " type tn put-dec nl
-        "    " type t tn put-db-bytes
+        "__l2_crash_t_" put a n put ": db " put tn put-dec nl
+        "    " put t tn put-db-bytes
     end
 end
 
+[*] -> [*]
 word rt-crash-messages
     "section .rodata" say
     "error" "error: " crash-text
@@ -1556,6 +1562,7 @@ word rt-crash-messages
     "section .data" say
 end
 
+[*] -> [*]
 word rt-crash-bss
     "alignb 16" say
     "__l2_crash_stack: resb 16384" say

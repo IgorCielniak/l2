@@ -6,8 +6,8 @@
 
 import ./support.sl
 
-#built [*, text, text_len, flags | flags_len] -> [*]
 # The program compiled with the flags (split at spaces), and run when it was.
+[*, text:ptr, text_len:int, flags:ptr | flags_len:int] -> [*]
 word built
     let t tn f fn in
         "p.sl" t tn write-scratch
@@ -21,8 +21,8 @@ word built
     end
 end
 
-#stops [*, line, line_len, message | message_len] -> [*]
 # A main of that line ends with status 1 and the message.
+[*, line:ptr, line_len:int, message:ptr | message_len:int] -> [*]
 word stops
     let l ln m mn in
         "import stdlib.sl\nimport metrics.sl\nword main " l ln str_cat " 0 end\n" str_cat "" built

@@ -8,14 +8,14 @@ import json.sl
 # trees in arenas, and a larger document.  Every tree is freed (the leak
 # check sees it).
 
-#emit_puts [* | node] -> [*]
 # Prints the node as JSON.
+[* | node:ptr] -> [*]
 word emit_puts
     64 strbuf_new swap json_emit dup strbuf_str puts strbuf_free
 end
 
-#rt [*, addr | len] -> [*]
 # Parses, prints the result written back (or the error), frees.
+[*, addr:ptr | len:int] -> [*]
 word rt
     json_parse dup 0 == if
         drop "error: " write_buf json_error write_buf
@@ -26,8 +26,8 @@ word rt
     end
 end
 
-#show_hex [*, addr | len] -> [*]
 # The bytes in hex.
+[*, addr:ptr | len:int] -> [*]
 word show_hex
     let p k in
         0 while dup k < do

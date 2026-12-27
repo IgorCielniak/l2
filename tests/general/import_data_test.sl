@@ -6,7 +6,7 @@ import stdlib.sl
 import enum.sl
 import import_data.sl
 
-kind UserId int
+type UserId int
 enum Mode slow fast 7 best end
 
 import-json "import_data_sample.json" as Sample with
@@ -19,20 +19,20 @@ import-json "import_data_sample.json" as Sample with
 end
 import-csv "import_data_sales.csv" as Sales
 import-ini "import_data_settings.ini" as Settings with
-    verbose flag
+    verbose bool
     window.width u16
     +window.height u16?
 end
 
 # by hand: a list of itself, a kind, an optional struct, another key
 struct Node.List field data Node* field count int end
-struct Node field name str field size i32 field kids Node.List field kids? flag end
+struct Node field name str field size i32 field kids Node.List field kids? bool end
 data-words Node json with strict key Node.size "size in kB" end
 
-#show_text [* | sb:ptr] -> [*]
+[* | sb:ptr] -> [*]
 word show_text dup strbuf_str write_buf strbuf_free end
 
-#check_node [* | text:str] -> [*]
+[* | text:str] -> [*]
 word check_node
     Node.parse let n:Node err:str in
         err nip if err puts err str_free else
@@ -67,7 +67,7 @@ word main
         s.a_b@ puti s._2nd@ write_buf s.end_@ puti s.Tree@ puti cr
         s.mode?@ puti cr
         # written as it is, then changed
-        Mode.fast s.mode! 1 as flag s.mode?!
+        Mode.fast s.mode! 1 as bool s.mode?!
         "new" s.text!
         256 strbuf_new s Sample.text show_text
         s Sample.free
@@ -88,7 +88,7 @@ word main
 
     Settings.sample Settings.parse exit_if_error let v:Settings in
         v.verbose@ puti v.window.title@ puts v.max_size._2nd@ puts
-        480 v.window.height! 1 as flag v.window.height?!
+        480 v.window.height! 1 as bool v.window.height?!
         "a\nb" v.window.title!
         256 strbuf_new v Settings.text let sb in
             sb strbuf_str write_buf

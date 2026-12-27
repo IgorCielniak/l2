@@ -3,7 +3,7 @@
 # the quotation is what it did not read, with the text it put there.
 import stdlib.sl
 
-#words-of [* | syntax] -> [* | text]
+[* | syntax:any] -> [* | text:any]
 word words-of
     ""
     let l s in
@@ -12,8 +12,8 @@ word words-of
     end
 end compile-only
 
-#mode [* | name] -> [* | flag]
 # The token after the quotation's backtick is the name.
+[* | name:any] -> [* | bool]
 word mode 0 ct-parser-peek token-lexeme string-equal? end compile-only
 
 word hk

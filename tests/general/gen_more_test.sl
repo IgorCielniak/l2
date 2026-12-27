@@ -6,33 +6,33 @@ import stdlib.sl
 import gen.sl
 import arr.sl
 
-#range [*, from, to | step] -> [*]
 # Yields from, from + step, ... while below to.
+[*, from:any, to:any | step:any] -> [*]
 word range
     let from to step in
         from while dup to < do dup gen_yield step + end drop
     end
 end
 
-#show_all [* | gen] -> [*]
 # Prints every value the generator yields, then frees it.
+[* | gen:ptr] -> [*]
 word show_all
     dup foreach_gen puti 32 putc end cr
     gen_free
 end
 
-#one [* | n] -> [*]
+[* | n:int] -> [*]
 word one gen_yield end
 
-#deferred [*] -> [*]
 # foreach_gen opens a block: a defer's body ends after it.
+[*] -> [*]
 word deferred
     defer &one 7 gen_new_arg foreach_gen let v in v puti cr end end gen_free end
     "deferred" puts
 end
 
-#in-range [*] -> [*]
 # ... and a for NAME loop around it ends at its own end.
+[*] -> [*]
 word in-range
     2 for i in
         &one i gen_new_arg foreach_gen puti end gen_free "." write_buf

@@ -4,9 +4,10 @@ import hook.sl
 # A hook without a handler ends the program with a line that names it; so does
 # one that got its first handler back.
 
-hook on-error [* | code:int] -> [*]
+[* | code:int] -> [*]
+hook on-error
 
-#show [* | code:int] -> [*]
+[* | code:int] -> [*]
 word show puti cr end
 
 word main

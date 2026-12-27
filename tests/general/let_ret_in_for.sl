@@ -10,7 +10,7 @@ import stdlib.sl
     mov [r12], r13
 } ;
 
-#has [* | x] -> [* | flag]
+[* | int] -> [* | bool]
 word has
     let g in
         5 for r@ g == if 1 ret end end
@@ -18,7 +18,7 @@ word has
     end
 end
 
-#count [*] -> [* | n]
+[*] -> [* | n:int]
 word count
     0 8 for r@ has + end
 end

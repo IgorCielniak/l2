@@ -39,98 +39,98 @@ macro DIR_DOWN `1` emit ;
 macro DIR_LEFT `2` emit ;
 macro DIR_UP `3` emit ;
 
-#xy_idx [*, x | y] -> [* | idx]
+[*, int | y:int] -> [* | idx:int]
 word xy_idx
     WIDTH * +
 end
 
-#board_get [*, board, x | y] -> [* | value]
+[*, board:ptr, int | y:int] -> [* | value:any]
 word board_get
     xy_idx
     1 - arr_get
 end
 
-#board_set [*, board, x, y | value] -> [*]
+[*, board:ptr, int, y:int | value:int] -> [*]
 word board_set
     >r
     xy_idx
     r> swap 1 - swap arr_set_at
 end
 
-#state_dir@ [* | state] -> [* | dir]
+[* | state:ptr] -> [* | dir:int]
 word state_dir@
     ST_DIR + @
 end
 
-#state_dir! [*, state | dir] -> [*]
+[*, state:ptr | dir:int] -> [*]
 word state_dir!
     swap ST_DIR + swap !
 end
 
-#state_len@ [* | state] -> [* | len]
+[* | state:ptr] -> [* | len:int]
 word state_len@
     ST_LEN + @
 end
 
-#state_len! [*, state | len] -> [*]
+[*, state:ptr | len:int] -> [*]
 word state_len!
     swap ST_LEN + swap !
 end
 
-#state_food_x@ [* | state] -> [* | x]
+[* | state:ptr] -> [* | int]
 word state_food_x@
     ST_FOOD_X + @
 end
 
-#state_food_x! [*, state | x] -> [*]
+[*, state:ptr | int] -> [*]
 word state_food_x!
     swap ST_FOOD_X + swap !
 end
 
-#state_food_y@ [* | state] -> [* | y]
+[* | state:ptr] -> [* | y:int]
 word state_food_y@
     ST_FOOD_Y + @
 end
 
-#state_food_y! [*, state | y] -> [*]
+[*, state:ptr | y:int] -> [*]
 word state_food_y!
     swap ST_FOOD_Y + swap !
 end
 
-#state_game_over@ [* | state] -> [* | flag]
+[* | state:ptr] -> [* | bool]
 word state_game_over@
     ST_GAME_OVER + @
 end
 
-#state_game_over! [*, state | flag] -> [*]
+[*, state:ptr | bool] -> [*]
 word state_game_over!
     swap ST_GAME_OVER + swap !
 end
 
-#state_quit@ [* | state] -> [* | flag]
+[* | state:ptr] -> [* | bool]
 word state_quit@
     ST_QUIT + @
 end
 
-#state_quit! [*, state | flag] -> [*]
+[*, state:ptr | bool] -> [*]
 word state_quit!
     swap ST_QUIT + swap !
 end
 
-#state_win@ [* | state] -> [* | flag]
+[* | state:ptr] -> [* | bool]
 word state_win@
     ST_WIN + @
 end
 
-#state_win! [*, state | flag] -> [*]
+[*, state:ptr | bool] -> [*]
 word state_win!
     swap ST_WIN + swap !
 end
 
-#clear_board [* | board] -> [*]
+[* | board:ptr] -> [*]
 word clear_board CELLS 8 * memzero end
 
-#init_state [* | state] -> [*]
+[* | state:ptr] -> [*]
 word init_state
     dup DIR_RIGHT state_dir!
     dup 3 state_len!
@@ -142,7 +142,7 @@ word init_state
     drop
 end
 
-#init_snake [*, board, xs | ys] -> [*]
+[*, board:ptr, xs:ptr | ys:ptr] -> [*]
 word init_snake
     let b xs ys in
         WIDTH 2 /
@@ -163,7 +163,7 @@ word init_snake
     end
 end
 
-#spawn_food [*, board | state] -> [*]
+[*, board:ptr | state:ptr] -> [*]
 word spawn_food
     let b s in
         rand syscall.getpid + CELLS %
@@ -191,9 +191,9 @@ word spawn_food
     end
 end
 
-#draw_game [*, board, xs, ys | state] -> [*]
 # Into the stdout writer's buffer: a frame goes out in one write, not one
 # per cell.
+[*, board:ptr, xs:ptr, ys:ptr | state:ptr] -> [*]
 word draw_game
     let b xs ys s in
         bw_stdout
@@ -242,7 +242,7 @@ word draw_game
     end
 end
 
-#read_input [*, input_buf | state] -> [*]
+[*, input_buf:ptr | state:ptr] -> [*]
 word read_input
     let ibuf s in
         FD_STDIN ibuf 8 syscall.read
@@ -305,7 +305,7 @@ word read_input
     end
 end
 
-#step_game [*, board, xs, ys | state] -> [*]
+[*, board:ptr, xs:ptr, ys:ptr | state:ptr] -> [*]
 word step_game
     let b xs ys s in
         xs 0 1 - arr_get

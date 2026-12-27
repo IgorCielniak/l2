@@ -4,7 +4,7 @@ import stdlib.sl
 # bodies read so far, an import's too, are compiled then, with the first one run
 # on them again.
 
-#at-match [* | token] -> [* | handled]
+[* | token:any] -> [* | handled:any]
 word at-match
     drop ct-parser-checkpoint
     let back in

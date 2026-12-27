@@ -13,10 +13,10 @@ global line-no
 global café
 sized_global buf 24
 
-#bump [* | n] -> [*]
+[* | n:int] -> [*]
 word bump counter+! end
 
-#total [*] -> [* | n]
+[*] -> [* | n:int]
 word total counter @ line-no @ + end
 
 word main

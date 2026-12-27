@@ -11,7 +11,7 @@ import ../../core.sl
 import ../../tree.sl
 import short_circuit.sl
 
-#run [* | defs] -> [*]
+[* | defs:any] -> [*]
 word run
     let defs in
         defs list-length for i in
@@ -27,7 +27,7 @@ word run
 end
 compile-only
 
-#check [* | node] -> [*]
+[* | node:any] -> [*]
 word check
     let n in
         n "if" node-op-is? not if ret end
@@ -43,11 +43,11 @@ word check
 end
 compile-only
 
-#node-op-is? [*, node | op] -> [* | flag]
+[*, node:any | op:any] -> [* | bool]
 word node-op-is? swap node-op string-equal? end
 compile-only
 
-#nested [* | else-part] -> [*]
+[* | else-part:any] -> [*]
 word nested
     let p in
         p "children" map-get not if drop ret end
@@ -64,5 +64,6 @@ word nested
 end
 compile-only
 
+[*] -> [*]
 word plugin-init "else-if" "run" ct-lint-define end
 compile-only

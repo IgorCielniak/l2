@@ -61,7 +61,7 @@ word main 0 end
 ```l2 tests
 import test.sl
 
-#value-of [*, text:str | want:float] -> [*]
+[*, text:str | want:float] -> [*]
 word value-of
     let text:str want:float in
         text Calc.parse let v:float err:str in
@@ -122,8 +122,8 @@ Add the two levels and the check in `/`. `calc` shall print the value of a text,
 `f>str_short` makes the shortest text of a float. An error is a new string, so free it.
 
 ```l2 start
-#calc [* | text:str] -> [*]
 # Prints the value of the text, or what is wrong in it.
+[* | text:str] -> [*]
 word calc 2drop end
 ```
 
@@ -171,8 +171,8 @@ grammar Calc
     rule atom "a number" -> float = "(" expr ")" / <[0-9]+ ('.' [0-9]+)?> { str>float drop }
 end
 
-#calc [* | text:str] -> [*]
 # Prints the value of the text, or what is wrong in it.
+[* | text:str] -> [*]
 word calc
     Calc.parse let v:float err:str in
         err nip if err puts err str_free else v f>str_short puts end
@@ -219,7 +219,7 @@ grammar Ini
     token blanks = [' '\t]*
 end
 
-#ini [* | text:str] -> [*]
+[* | text:str] -> [*]
 word ini
     Ini.parse let err:str in err nip if err puts err str_free end end
 end
@@ -346,8 +346,8 @@ grammar Ini with seen:Counts
     token blanks = [' '\t]*
 end
 
-#ini [* | text:str] -> [*]
 # Prints the sections and entries of the text, and how many there are.
+[* | text:str] -> [*]
 word ini
     Counts.size halloc let text:str seen:Counts in
         0 seen.sections! 0 seen.keys!
@@ -394,8 +394,8 @@ grammar Json
     node word = "true" / "false" / "null"
 end
 
-#json [* | text:str] -> [*]
 # Prints the text's tree and the sum of its numbers, or what is wrong in it.
+[* | text:str] -> [*]
 word json
     Json.parse let tree:PegNode err:str in
         err nip if err puts err str_free ret end
@@ -474,11 +474,11 @@ there. `main` shall run it when there are no arguments; else `1 arg` says whethe
 for `calc`, `ini` or `json`.
 
 ```l2 start
-#sum_numbers [* | n:PegNode] -> [* | sum:float]
 # The sum of all numbers in the tree.
+[* | n:PegNode] -> [* | sum:float]
 word sum_numbers drop 0.0 end
 
-#samples [*] -> [*]
+[*] -> [*]
 word samples
     "2 * (3 + 4) - -1.5" calc
     "2 ^ 3 ^ 2 - 10 - 2" calc
@@ -526,8 +526,8 @@ line 1:13: expected a value, got ']'
 <summary>Solution</summary>
 
 ```l2 solution
-#sum_numbers [* | n:PegNode] -> [* | sum:float]
 # The sum of all numbers in the tree.
+[* | n:PegNode] -> [* | sum:float]
 word sum_numbers
     0.0 let n:PegNode sum:float in
         n.kind@ Json.number == if n.text@ str>float drop ret end
@@ -541,8 +541,8 @@ word sum_numbers
     end
 end
 
-#json [* | text:str] -> [*]
 # Prints the text's tree and the sum of its numbers, or what is wrong in it.
+[* | text:str] -> [*]
 word json
     Json.parse let tree:PegNode err:str in
         err nip if err puts err str_free ret end

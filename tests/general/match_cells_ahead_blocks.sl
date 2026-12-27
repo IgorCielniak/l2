@@ -6,7 +6,7 @@ import stdlib.sl
 import arr.sl
 import except.sl
 
-#ranges [* | n] -> [*]
+[* | n:int] -> [*]
 word ranges
     match
         [*] when 4 > =>
@@ -21,7 +21,7 @@ word ranges
     cr
 end
 
-#caught [* | n] -> [*]
+[* | n:int] -> [*]
 word caught
     match
         [*] when 4 > =>
@@ -36,7 +36,7 @@ word caught
     cr
 end
 
-#text [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word text
     match
         [*] when nip 2 > =>

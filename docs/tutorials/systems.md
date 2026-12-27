@@ -68,7 +68,7 @@ import stdlib.sl
 import errno.sl
 import str.sl
 
-#open-error [* | path:str] -> [* | name:str]
+[* | path:str] -> [* | name:str]
 word open-error
   drop O_RDONLY 0 syscall.open
   # your code goes here
@@ -116,7 +116,7 @@ import stdlib.sl
 import errno.sl
 import str.sl
 
-#open-error [* | path:str] -> [* | name:str]
+[* | path:str] -> [* | name:str]
 word open-error
   drop O_RDONLY 0 syscall.open
   dup 0 < if errno_name
@@ -175,7 +175,7 @@ the comment yet. Write the whole word. The last test counts the system calls it 
 import stdlib.sl
 import bufio.sl
 
-#countdown [* | n:int] -> [*]
+[* | n:int] -> [*]
 ```
 
 ```l2 tests
@@ -190,8 +190,8 @@ test "from 0"
   "go\n" assert-stdout ( 0 countdown )
 end
 
-#pieces [*] -> [* | n:int]
 # Into how many pieces 5 countdown goes: packets of a socket stay apart.
+[*] -> [* | n:int]
 word pieces
   5 socketpair_packets let a b in
     1 syscall.dup let old in
@@ -208,7 +208,7 @@ word pieces
   end
 end
 
-#socketpair_packets [* | type:int] -> [*, a | b]
+[* | type:int] -> [*, a:int | b:int]
 word socketpair_packets
   8 alloc let type p in
     1 type 0 p syscall.socketpair drop
@@ -238,7 +238,7 @@ end
 import stdlib.sl
 import bufio.sl
 
-#countdown [* | n:int] -> [*]
+[* | n:int] -> [*]
 word countdown
   let n in
     1 4096 bw_new
@@ -261,7 +261,7 @@ output is lost.
 ```l2
 import stdlib.sl
 
-#show-var [* | name:str] -> [*]
+[* | name:str] -> [*]
 word show-var
     let name:str in
         name write_buf
@@ -295,7 +295,7 @@ variable is not set or empty.
 ```l2 start
 import stdlib.sl
 
-#setting [*, name:str | other:str] -> [* | value:str]
+[*, name:str | other:str] -> [* | value:str]
 word setting
   let name:str other:str in
     # your code goes here
@@ -331,7 +331,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#setting [*, name:str | other:str] -> [* | value:str]
+[*, name:str | other:str] -> [* | value:str]
 word setting
   let name:str other:str in
     name getenv drop
@@ -354,8 +354,8 @@ wants.
 import stdlib.sl
 import process.sl
 
-#sort-text [*, buf | text:str] -> [* | n:int]
 # Runs the text through sort; the output goes into buf, 4096 bytes at most.
+[*, buf:ptr | text:str] -> [* | n:int]
 word sort-text
     "sort" cmd_new let buf text:str cmd in
         defer cmd cmd_free end
@@ -440,7 +440,7 @@ import process.sl
 
 global got
 
-#on-signal [* | sig:int] -> [*]
+[* | sig:int] -> [*]
 word on-signal got! end
 callback void on-signal(int sig)
 
@@ -486,13 +486,13 @@ import process.sl
 
 global seen
 
-#on-usr [* | sig:int] -> [*]
+[* | sig:int] -> [*]
 word on-usr
   drop
 end
 callback void on-usr(int sig)
 
-#watch [*] -> [*]
+[*] -> [*]
 word watch
 end
 ```
@@ -531,13 +531,13 @@ import process.sl
 
 global seen
 
-#on-usr [* | sig:int] -> [*]
+[* | sig:int] -> [*]
 word on-usr
   drop 1 seen+!
 end
 callback void on-usr(int sig)
 
-#watch [*] -> [*]
+[*] -> [*]
 word watch
   SIGUSR1 on-usr.cb signal_handle ignore
 end
@@ -589,7 +589,7 @@ import stdlib.sl
 import fmt.sl
 import async.sl
 
-#worker [* | id:int] -> [*]
+[* | id:int] -> [*]
 word worker
     let id in
         2 for step in id step "task %d step %d\n" printf yield end
@@ -629,8 +629,8 @@ ended. `task_call` starts a task that leaves a result, and `task_result` waits f
 import stdlib.sl
 import taskgroup.sl
 
-#weather [* | town:int] -> [* | degrees:int]
 # As if a server was asked for it.
+[* | town:int] -> [* | degrees:int]
 word weather dup async_sleep_ms 10 / end
 
 word main
@@ -671,11 +671,11 @@ take too long for the last test.
 import stdlib.sl
 import taskgroup.sl
 
-#price [* | shop:int] -> [* | cents:int]
+[* | shop:int] -> [* | cents:int]
 word price dup async_sleep_ms 10 * end
 
-#both-prices [*] -> [* | cents:int]
 # Of the shops 200 and 180.
+[*] -> [* | cents:int]
 word both-prices
   task-group
     # your code goes here
@@ -712,11 +712,11 @@ end
 import stdlib.sl
 import taskgroup.sl
 
-#price [* | shop:int] -> [* | cents:int]
+[* | shop:int] -> [* | cents:int]
 word price dup async_sleep_ms 10 * end
 
-#both-prices [*] -> [* | cents:int]
 # Of the shops 200 and 180.
+[*] -> [* | cents:int]
 word both-prices
   task-group
     q( 200 price ) task_call
@@ -780,7 +780,7 @@ import async_uring.sl
 
 global total
 
-#all-bytes [* | names:ptr] -> [* | bytes:int]
+[* | names:ptr] -> [* | bytes:int]
 word all-bytes
   0 total!
   let names in
@@ -831,7 +831,7 @@ import async_uring.sl
 
 global total
 
-#all-bytes [* | names:ptr] -> [* | bytes:int]
+[* | names:ptr] -> [* | bytes:int]
 word all-bytes
   0 total!
   let names in
@@ -866,7 +866,7 @@ the word goes on when the next is wanted:
 import stdlib.sl
 import gen.sl
 
-#squares [* | n:int] -> [*]
+[* | n:int] -> [*]
 word squares for i in i i * gen_yield end end
 
 word main
@@ -902,7 +902,7 @@ twice the one before.
 import stdlib.sl
 import gen.sl
 
-#doubles [* | n:int] -> [*]
+[* | n:int] -> [*]
 word doubles
   1 let n x in
     n for
@@ -945,7 +945,7 @@ end
 import stdlib.sl
 import gen.sl
 
-#doubles [* | n:int] -> [*]
+[* | n:int] -> [*]
 word doubles
   1 let n x in
     n for
@@ -1019,7 +1019,7 @@ import libs/bpf.sl
 bpf-license "GPL"
 bpf-map started array int 1             # a table of one number
 
-#on_start [* | event:ptr] -> [* | n:int]
+[* | event:ptr] -> [* | n:int]
 word on_start
     drop
     0 let k in 1 &k started bpf_add_at end
@@ -1069,7 +1069,7 @@ each program sends and receives, which Linux itself does not count.
 import stdlib.sl
 import gen.sl
 
-#count-env [*] -> [* | n:int]
+[*] -> [* | n:int]
 word count-env
     envp 0 let p n in
         while p @ do 8 p+! 1 n+! end
@@ -1077,10 +1077,10 @@ word count-env
     end
 end
 
-#numbers [* | n:int] -> [*]
+[* | n:int] -> [*]
 word numbers for i in i gen_yield end end
 
-#evens [* | gen] -> [*]
+[* | gen:any] -> [*]
 word evens
     foreach_gen
         dup 2 % 0 == if gen_yield else drop end

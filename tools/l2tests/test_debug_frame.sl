@@ -16,8 +16,8 @@
 
 import ./debug_support.sl
 
-#program [*, name | name_len] -> [*, addr | len]
 # The source of the program called NAME (deep, regs, ccall or calls).
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word program
     2dup "deep" streq if 2drop DEEP ret end
     2dup "regs" streq if 2drop REGS ret end
@@ -26,20 +26,20 @@ word program
     "no such program" fail-test ""
 end
 
-#source [*, name | name_len] -> [*, path | path_len]
 # Writes the program NAME to NAME.sl in the scratch directory: its path.
+[*, name:ptr | name_len:int] -> [*, path:ptr | path_len:int]
 word source 2dup ".sl" str_cat 2swap program write-scratch end
 
-#debug-frame [*, asm | asm_len] -> [*, addr | len]
 # The assembly's .debug_frame section, to its end ("" without one).
+[*, asm:ptr | asm_len:int] -> [*, addr:ptr | len:int]
 word debug-frame
     2dup "section .debug_frame" index_of
     dup 0 < if drop 2drop "" else tuck - -rot + swap end
 end
 
-#frame-rows [*, asm | asm_len] -> [*, addr | len]
 # The distances of the frame table (its dq ..@l2pf_N, D lines), joined by
 # spaces.
+[*, asm:ptr | asm_len:int] -> [*, addr:ptr | len:int]
 word frame-rows
     "^\\s*dq \\.\\.@l2pf_\\d+, (-?\\d+)$" REGEX_MULTILINE 1 find-groups show
 end
@@ -132,9 +132,9 @@ test-each "gdb's backtrace" ( "--crash-handler -O0" ) ( "--crash-handler -O3" ) 
     end
 end
 
-#register-values [*, addr | len] -> [* | sl]
 # The decimal values of gdb's "info registers rbx r14" lines in the text,
 # in order.
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word register-values
     "^(?:rbx|r14)\\s+0x[0-9a-f]+\\s+(-?\\d+)" REGEX_MULTILINE 1 find-groups
 end
@@ -213,9 +213,9 @@ test-each "gdb's backtrace from a C function" ( "-O0" ) ( "-O3" )
     end
 end
 
-#last-pc [*, addr | len] -> [* | pc]
 # The value of the last "$N = 0x..." line of gdb's output (the test fails
 # when there is none).
+[*, addr:ptr | len:int] -> [* | pc:int]
 word last-pc
     "^\\$\\d+ = (0x[0-9a-f]+)" REGEX_MULTILINE 1 find-groups
     dup strlist_len 0 == if "gdb printed no $pc" fail-test end
@@ -266,16 +266,16 @@ extern ptr dlsym(ptr handle, char* name)
 global pcbuf
 global actbuf
 
-#on_frame [*, state | arg] -> [* | status]
 # Prints the frame's pc; 0 (DWARF_CB_OK) goes on to the next frame.
+[*, state:any | arg:any] -> [* | status:any]
 word on_frame
     drop pcbuf @ actbuf @ dwfl_frame_pc if pcbuf @ @ puti cr end
     0
 end
 callback int on_frame(ptr state, ptr arg)
 
-#walk_frames [* | pid] -> [* | status]
 # Prints the frames of the process: 0, or 3 when it cannot attach.
+[* | pid:any] -> [* | status:any]
 word walk_frames
     32 alloc dup 32 memzero
     let pid cb in
@@ -308,9 +308,9 @@ word main
 end
 "
 
-#libdw-path [*] -> [*, addr | len]
 # Where libdw.so.1 is (ldconfig's cache, else the usual directories), or
 # "" when it is not installed.
+[*] -> [*, addr:ptr | len:int]
 word libdw-path
     "ldconfig" have? if
         "ldconfig" "-p" "" tool lines
@@ -457,8 +457,8 @@ word main
 end
 "
 
-#throws [*, exe, exe_len, args, args_len, want | want_len] -> [*]
 # The program ends with 70 and reports that on stderr.
+[*, exe:ptr, exe_len:int, args:ptr, args_len:int, want:ptr | want_len:int] -> [*]
 word throws
     let exe en a an w wn in
         exe en cmd_new a an args scratch cmd_cwd run

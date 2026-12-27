@@ -13,10 +13,10 @@ import ./tools_support.sl
 global __mx_tool            # the matrix this suite built (a path), or 0
 global __lt_tool            # the corpus runner this suite built, or 0
 
-#repo [*] -> [*]
 # A repository r in the scratch directory with the files the matrix needs:
 # its build scripts do nothing, each suite passes unless there is a file
 # fail (r/ran lists those that ran), and one commit holds it all.
+[*] -> [*]
 word repo
     __mx_tool "matrix" _sup_tool drop
     "r.sh" "set -e
@@ -46,14 +46,14 @@ git add . && git commit -qm one
     "cp '" __mx_tool @ dup strlen str_cat "' r/build/l2matrix" str_cat sh-ok
 end
 
-#matrix [*, args | args_len] -> [*]
 # The matrix of r with the arguments; r/ran is then what it ran.
+[*, args:ptr | args_len:int] -> [*]
 word matrix
     "cd r && rm -f ran && env -u L2_BACKEND -u L2C -u L2_LIB -u L2_LIB_STATIC -u L2_NASM_CACHE_DIR -u L2_CACHE_MAX_MB build/l2matrix -j 2 " 2swap str_cat sh
 end
 
-#ran? [*, text | len] -> [* | flag]
 # Whether the last matrix ran a suite whose command has the text.
+[*, text:ptr | len:int] -> [* | bool]
 word ran? "r/ran" read-scratch 2swap contains? end
 
 test "--changed: a slow suite is left out until a file it depends on changes"

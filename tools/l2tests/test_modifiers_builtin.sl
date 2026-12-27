@@ -16,9 +16,9 @@
 
 import ./tools_support.sl
 
-#tool [*] -> [*, addr | len]
 # tools/asm_same.sl built by the compiler under test in the scratch
 # directory.
+[*] -> [*, addr:ptr | len:int]
 word tool
     "asm_same" scratch-path
     let p pn in
@@ -30,10 +30,10 @@ word tool
     end
 end
 
-#mb-trees [*] -> [*]
 # The trees old and new in the scratch directory: the root's sources
 # linked, its stdlib copied, with stdlib.sl importing the two modules first
 # (in old the lines running _mbi-defs and _scp-defs comments).
+[*] -> [*]
 word mb-trees
     "" "sh" _sup_command "-c" cmd_arg "for n in old new; do
   mkdir -p $n && cd $n || exit 1
@@ -47,9 +47,9 @@ sed -i 's/^compile-time _scp-defs$/# ompile-time _scp-defs/' old/stdlib/scopes_b
     code 0 != if "the trees' setup failed:\n" report str_cat fail-test end
 end
 
-#failing-alike [*] -> [* | n]
 # How many programs the last asm_same says fail on both sides ("N failing
 # on both sides alike").
+[*] -> [* | n:int]
 word failing-alike
     out split_ws
     let sl in
@@ -59,9 +59,9 @@ word failing-alike
     end
 end
 
-#differing [*] -> [*, addr | len]
 # The lines of the last asm_same about programs that differ, without those of a
 # part of a program (of lev, l2db) that does not compile alone.
+[*] -> [*, addr:ptr | len:int]
 word differing
     256 strbuf_new out lines let sb sl in
         sl strlist_len for i in

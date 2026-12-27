@@ -10,7 +10,7 @@ an array of records ([containers.md](containers.md)) and `argparse.sl`
 
 ## One thread
 
-`thread_spawn` (`[*, fn | arg] -> [* | thread]`) runs a word in a thread of its own. The word
+`thread_spawn` (`[*, fn:ptr(... -> ...) | arg:any] -> [* | thread:ptr]`) runs a word in a thread of its own. The word
 gets one cell and leaves one cell. `thread_join` waits for the end and gives that cell.
 `thread_free` gives the thread's stacks back:
 
@@ -18,7 +18,7 @@ gets one cell and leaves one cell. `thread_join` waits for the end and gives tha
 import stdlib.sl
 import threads.sl
 
-#sum-to [* | n] -> [* | sum]
+[* | n:int] -> [* | sum:any]
 word sum-to 0 swap for i in i 1 + + end end
 
 word main
@@ -43,7 +43,7 @@ end
 `let` locals. Globals and heap memory belong to all of them.
 
 `thread_spawn` gives a negative errno when the kernel cannot start a thread. A real program
-checks that. `cpu_count` (`[*] -> [* | n]`) says how many threads can run at the same time.
+checks that. `cpu_count` (`[*] -> [* | n:int]`) says how many threads can run at the same time.
 
 ### Try it: two at once
 
@@ -57,10 +57,10 @@ import stdlib.sl
 import threads.sl
 import time.sl
 
-#slow-square [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word slow-square 200 sleep_ms dup * end
 
-#both [*, a:int | b:int] -> [* | sum:int]
+[*, a:int | b:int] -> [* | sum:int]
 word both
   let a b in
     a slow-square b slow-square +
@@ -98,10 +98,10 @@ import stdlib.sl
 import threads.sl
 import time.sl
 
-#slow-square [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word slow-square 200 sleep_ms dup * end
 
-#both [*, a:int | b:int] -> [* | sum:int]
+[*, a:int | b:int] -> [* | sum:int]
 word both
   let a b in
     &slow-square a thread_spawn &slow-square b thread_spawn let t u in
@@ -123,7 +123,7 @@ Suppose two threads add 1 to the same global with `1 counter+!`. The processor r
 number, adds, and writes it back. When both threads read the same old value, one of the two
 additions is lost. The result is too small, by a different amount in each run. This is a *race*.
 
-`atomic_add` (`[*, addr | n] -> [* | old]`) does the three steps as one:
+`atomic_add` (`[*, addr:ptr | n:int] -> [* | old:int]`) does the three steps as one:
 
 ```l2
 import stdlib.sl
@@ -132,7 +132,7 @@ import threads.sl
 
 global counter
 
-#bump [* | n] -> [* | 0]
+[* | n:int] -> [* | int]
 word bump for counter 1 atomic_add drop end 0 end
 
 word main
@@ -160,8 +160,8 @@ global lock
 global total
 global largest
 
-#record [* | n] -> [* | 0]
 # Adds the numbers below n to total, and keeps the largest one.
+[* | n:int] -> [* | int]
 word record
   for i in
     lock @ mutex_lock
@@ -207,7 +207,7 @@ import time.sl
 global balance
 global door
 
-#deposit [* | n:int] -> [* | zero:int]
+[* | n:int] -> [* | zero:int]
 word deposit
   for
     balance @ 1 sleep_ms 1 + balance!
@@ -256,7 +256,7 @@ import time.sl
 global balance
 global door
 
-#deposit [* | n:int] -> [* | zero:int]
+[* | n:int] -> [* | zero:int]
 word deposit
   for
     door @ mutex_lock
@@ -280,18 +280,18 @@ points to:
 
 | Word | Effect |
 |---|---|
-| `chan_new` | `[* \| cap] -> [* \| ch]`: room for `cap` cells |
-| `chan_put` | `[*, ch \| x] -> [* \| ok]`: waits while the channel is full; 0 when it is closed |
-| `chan_get` | `[* \| ch] -> [*, x \| ok]`: waits while it is empty; `0 0` once it is closed and empty |
-| `chan_close` | `[* \| ch] -> [*]`: nothing more will come |
-| `chan_free` | `[* \| ch] -> [*]` |
+| `chan_new` | `[* \| cap:int] -> [* \| ch:ptr]`: room for `cap` cells |
+| `chan_put` | `[*, ch:ptr \| any] -> [* \| ok:bool]`: waits while the channel is full; 0 when it is closed |
+| `chan_get` | `[* \| ch:ptr] -> [*, any \| ok:bool]`: waits while it is empty; `0 0` once it is closed and empty |
+| `chan_close` | `[* \| ch:ptr] -> [*]`: nothing more will come |
+| `chan_free` | `[* \| ch:ptr] -> [*]` |
 
 ```l2
 import stdlib.sl
 import threads.sl
 
-#squares [* | ch] -> [* | 0]
 # Puts five squares into the channel and closes it.
+[* | ch:ptr] -> [* | int]
 word squares
   let ch in
     5 for i in ch i i * chan_put drop end
@@ -325,14 +325,14 @@ closed and empty: `chan_get` leaves `0 0`, `do` takes the flag, and `drop` the o
 <!-- exercise: send-down -->
 
 `send-down` runs in a thread. It shall put 5, 4, 3, 2 and 1 into the channel it gets, close
-it, and leave 0. There is only the comment yet. Write the whole word. (Without the
+it, and leave 0. There is only the effect yet. Write the whole word. (Without the
 `chan_close` the test waits for ever, and is stopped.)
 
 ```l2 start
 import stdlib.sl
 import threads.sl
 
-#send-down [* | ch] -> [* | zero:int]
+[* | ch:any] -> [* | zero:int]
 ```
 
 ```l2 tests
@@ -367,7 +367,7 @@ end
 import stdlib.sl
 import threads.sl
 
-#send-down [* | ch] -> [* | zero:int]
+[* | ch:ptr] -> [* | zero:int]
 word send-down
   let ch in
     5 for i in ch 5 i - chan_put drop end
@@ -402,8 +402,8 @@ are none left:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/pwc.sl)
-#worker [* | arg] -> [* | n]
 # A thread: does jobs until there are no more.  How many it did.
+[* | arg:any] -> [* | n:int]
 word worker
   drop 0
   let n in
@@ -426,8 +426,8 @@ job until all workers are done. An error is put into the record too, and `main` 
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/pwc.sl)
-#run-workers [* | n] -> [*]
 # Starts n workers and waits until all of them are done.
+[* | n:int] -> [*]
 word run-workers
   dup da_new
   let n threads in
@@ -480,7 +480,7 @@ import threads.sl
 global queue
 global total
 
-#worker [* | arg] -> [* | zero:int]
+[* | arg:any] -> [* | zero:int]
 word worker
   drop
   # your code goes here
@@ -521,7 +521,7 @@ import threads.sl
 global queue
 global total
 
-#worker [* | arg] -> [* | zero:int]
+[* | arg:any] -> [* | zero:int]
 word worker
   drop
   while queue @ chan_get do total swap atomic_add drop end drop
@@ -540,7 +540,7 @@ Worth keeping: any number of threads may take from one channel. Each cell goes t
 - One object used by two threads at once is your problem: a `strbuf`, a map, a `bufio.sl`
   writer. Give it to one thread, or put a mutex around it.
 - `puts`, `puti` and `cr` write at once, each on its own. Pieces of two threads' lines can
-  mix. `thread_puts` and `thread_putsi` (`[*, addr, len | n] -> [*]`, a text and a number) write
+  mix. `thread_puts` and `thread_putsi` (`[*, addr:ptr, len:int | n:int] -> [*]`, a text and a number) write
   a whole line in one go.
 - Join every thread before `main` returns. `exit` in a thread ends only that thread.
   `exit_process` ends the program.
@@ -577,7 +577,7 @@ import threads.sl
 
 const QUARTER 1000000
 
-#sum-quarter [* | k] -> [* | sum]
+[* | k:int] -> [* | sum:any]
 word sum-quarter
   QUARTER * 0
   let from sum in
@@ -612,7 +612,7 @@ global numbers
 global squares
 global group
 
-#squarer [* | arg] -> [* | 0]
+[* | arg:any] -> [* | int]
 word squarer
   drop
   while numbers @ chan_get do dup * squares @ swap chan_put drop end drop
@@ -620,7 +620,7 @@ word squarer
   0
 end
 
-#closer [* | arg] -> [* | 0]
+[* | arg:any] -> [* | int]
 word closer drop group @ wg_wait squares @ chan_close 0 end
 
 word main

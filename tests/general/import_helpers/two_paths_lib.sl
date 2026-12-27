@@ -2,5 +2,5 @@
 # the same file as the importer's `import stdlib.sl`.
 import ../../../stdlib/stdlib.sl
 
-#two_paths_value [*] -> [* | n]
+[*] -> [* | n:int]
 word two_paths_value 42 end

@@ -30,7 +30,7 @@ import gvars.sl
 
 sized_global rng 32
 
-#station [* | i] -> [*, addr | len]
+[* | i:int] -> [*, addr:ptr | len:int]
 word station
   match
     [0] => "Oslo" [1] => "Lima" [2] => "Hamburg" [3] => "Nairobi" [4] => "Reykjavik"
@@ -74,8 +74,8 @@ struct Station
   field count i64
 end
 
-#station-of [*, map, name | name_len] -> [* | s:Station]
 # The station's record, made when the name is new.
+[*, map:ptr, name:ptr | name_len:int] -> [* | s:Station]
 word station-of
   let map name:str in
     map name smap_find not if
@@ -89,7 +89,7 @@ word station-of
   end
 end
 
-#add-line [*, map, line | line_len] -> [*]
+[*, map:ptr, line:ptr | line_len:int] -> [*]
 word add-line
   ';' split_char let map parts in
     map parts 0 strlist_get station-of
@@ -104,7 +104,7 @@ word add-line
   end
 end
 
-#print-station [*, map, name | name_len] -> [*]
+[*, map:ptr, name:ptr | name_len:int] -> [*]
 word print-station
   let map name:str in
     map name station-of let s:Station in
@@ -203,8 +203,8 @@ import metrics.sl
 
 global g_took
 
-#answer [* | n:int] -> [* | n:int]
 # Every 50th question takes much longer.
+[* | n:int] -> [* | n:int]
 word answer
     dup 50 % 0 == if 20000 else 200 end 0 swap for i in i bxor end bxor
 end
@@ -392,7 +392,7 @@ import stdlib.sl
 import str.sl
 import never.sl
 
-#temperature [* | line:str] -> [* | n:int]
+[* | line:str] -> [* | n:int]
 word temperature
   ';' split_char let parts in
     parts 1 strlist_get parse_int drop
@@ -425,7 +425,7 @@ import stdlib.sl
 import str.sl
 import never.sl
 
-#temperature [* | line:str] -> [* | n:int]
+[* | line:str] -> [* | n:int]
 word temperature
   ';' str_cut drop let name:str number:str in
     number parse_int drop
@@ -445,8 +445,8 @@ one digit after the point, always. As whole tenths they are integers:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/stations.sl)
-#tenths [*, addr | len] -> [* | n]
 # "-12.3" as -123.
+[*, addr:ptr | len:int] -> [* | n:int]
 word tenths
   let s:str in
     0 s.len for i in
@@ -488,12 +488,12 @@ looked at, so here we stop. Knowing when to stop is a part of the work.
 <!-- exercise: cents -->
 
 Prices such as "12.50" always have two digits after the point. `cents` shall leave them as
-whole cents, 1250, without a float. There is only the comment yet. Write the whole word.
+whole cents, 1250, without a float. There is only the effect yet. Write the whole word.
 
 ```l2 start
 import stdlib.sl
 
-#cents [* | price:str] -> [* | n:int]
+[* | price:str] -> [* | n:int]
 ```
 
 ```l2 tests
@@ -525,7 +525,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#cents [* | price:str] -> [* | n:int]
+[* | price:str] -> [* | n:int]
 word cents
   let price:str in
     0 price.len for i in
@@ -559,7 +559,7 @@ struct Node
   field value i64
 end
 
-#with-heap [* | n] -> [* | sum]
+[* | n:int] -> [* | sum:any]
 word with-heap
   0 0 let n head sum in
     n for i in
@@ -572,7 +572,7 @@ word with-heap
   end
 end
 
-#with-arena [* | n] -> [* | sum]
+[* | n:int] -> [* | sum:any]
 word with-arena
   65536 arena_new 0 0 let n a head sum in
     n for i in
@@ -621,7 +621,7 @@ keep it in the register through the whole loop:
 import stdlib.sl
 import float.sl
 
-#dist2 [*, x:float | y:float] -> [* | r:float]
+[*, float | y:float] -> [* | r:float]
 word dist2 let x y in x x * y y * + end end
 
 word main
@@ -638,7 +638,7 @@ end
 ```
 
 With 50 million rounds in the place of 50,000: 475 ms at `-O1`, and 64 ms by default and at `-O3`.
-The kinds must be known (`x:float` in the effect comment),
+The kinds must be known (`x:float` in the effect),
 or `*` would be the one of integers: see [kinds.md](kinds.md).
 
 (`argc` is 1 here, but the compiler cannot know that. With a plain `50000`, it might do a part of the
@@ -660,7 +660,7 @@ import simd.sl
 
 const COUNT 4000
 
-#dot-1 [*, a:ptr, b:ptr | n:int] -> [* | s:float]
+[*, a:ptr, b:ptr | n:int] -> [* | s:float]
 word dot-1
   0.0 0 let a b n s i in
     while i n < do
@@ -671,8 +671,8 @@ word dot-1
   end
 end
 
-#dot-4 [*, a:ptr, b:ptr | n:int] -> [* | s:float]
 # n is a multiple of 4.
+[*, a:ptr, b:ptr | n:int] -> [* | s:float]
 word dot-4
   v4f_zero 0 let a b n s:v4f i in
     while i n < do
@@ -683,8 +683,8 @@ word dot-4
   end
 end
 
-#largest [*, a:ptr | n:int] -> [* | m:float]
 # The largest of n floats (n is a multiple of 4).
+[*, a:ptr | n:int] -> [* | m:float]
 word largest
   over v4f@ 0 let a n m:v4f i in
     while i n < do
@@ -762,7 +762,7 @@ import stdlib.sl
 import float.sl
 import simd.sl
 
-#scale [*, a:ptr, n:int | by:float] -> [*]
+[*, a:ptr, n:int | by:float] -> [*]
 word scale
   v4f_splat 0 let a n by:v4f i in
     while i n < do
@@ -805,7 +805,7 @@ import stdlib.sl
 import float.sl
 import simd.sl
 
-#scale [*, a:ptr, n:int | by:float] -> [*]
+[*, a:ptr, n:int | by:float] -> [*]
 word scale
   v4f_splat 0 let a n by:v4f i in
     while i n < do
@@ -844,15 +844,15 @@ end
 
 make Bodies Soa(Body)
 
-#total-mass [* | all:Bodies] -> [* | m:float]
+[* | all:Bodies] -> [* | m:float]
 word total-mass
   let all:Bodies in
     0.0 all Bodies.len for i in i all.mass@ + end
   end
 end
 
-#total-mass-4 [* | all:Bodies] -> [* | m:float]
 # The same, four at a time.
+[* | all:Bodies] -> [* | m:float]
 word total-mass-4
   v4f_zero 0 let all:Bodies s:v4f i in
     all.mass.column let a n in
@@ -911,7 +911,7 @@ end
 
 make Birds Soa(Bird)
 
-#lift [*, all:Birds | dy:float] -> [*]
+[*, all:Birds | dy:float] -> [*]
 word lift
   let all:Birds dy:float in
     all Birds.len for i in
@@ -964,7 +964,7 @@ end
 
 make Birds Soa(Bird)
 
-#lift [*, all:Birds | dy:float] -> [*]
+[*, all:Birds | dy:float] -> [*]
 word lift
   let all:Birds dy:float in
     all Birds.len for i in
@@ -1010,16 +1010,16 @@ simple steps, each with a value's name, `v0`, `v1` and so on:
 ```l2
 import stdlib.sl
 
-#twice [*, a | b] -> [* | r]
+[*, a:int | b:int] -> [* | r:int]
 word twice let a b in a b * 1 + a b * 2 + * end end noinline
 
-#scaled [*, a, b | n] -> [* | r]
+[*, a:int, b:int | n:int] -> [* | r:any]
 word scaled let a b n in 0 n for i in a b * i bxor + end end end noinline
 
-#add-to [*, sum:ptr | n] -> [*]
+[*, sum:ptr | n:int] -> [*]
 word add-to let sum n in n for i in sum @ i bxor sum swap ! end end end noinline
 
-#add-local [*, sum:ptr | n] -> [*]
+[*, sum:ptr | n:int] -> [*]
 word add-local
   let sum n in
     sum @ let s in
@@ -1127,8 +1127,8 @@ It does not do this:
 ```l2
 import stdlib.sl
 
-#raw-write [*, fd, addr, len | nr] -> [* | result]
 # A system call with its number given at run time.
+[*, fd:int, addr:ptr, len:int | nr:int] -> [* | result:any]
 word raw-write 3 swap syscall end
 
 word main

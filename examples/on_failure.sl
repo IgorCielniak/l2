@@ -23,9 +23,9 @@ struct Store
     field index Fd
 end
 
-#store_open [*, s:Store, dir | dir_len] -> [* | res:int]
 # Opens the store's two files in the directory: 0, or a negative errno, and
 # then neither is open.
+[*, s:Store, dir:ptr | dir_len:int] -> [* | res:int]
 word store_open
     let s:Store dir:str in
         dir "data" path_join let path:str in
@@ -41,12 +41,12 @@ word store_open
     end
 end
 
-#store_close [* | s:Store] -> [*]
+[* | s:Store] -> [*]
 word store_close
     let s:Store in s.data@ close ignore s.index@ close ignore end
 end
 
-#try_store [*, dir | dir_len] -> [*]
+[*, dir:ptr | dir_len:int] -> [*]
 word try_store
     Store.size halloc let dir:str s:Store in
         defer s hfree end
@@ -66,9 +66,9 @@ struct Person
     field scores ptr
 end
 
-#person_new [*, name, name_len | scores:int] -> [* | p:Person]
 # A person with room for the scores.  Throws when a part of it is wrong;
 # then nothing stays allocated.
+[*, name:ptr, name_len:int | scores:int] -> [* | p:Person]
 word person_new
     let name:str n in
         Person.size halloc let p:Person in
@@ -84,12 +84,12 @@ word person_new
     end
 end
 
-#person_free [* | p:Person] -> [*]
+[* | p:Person] -> [*]
 word person_free
     let p:Person in p.scores@ hfree p.tags@ hfree p.name@ str_free p hfree end
 end
 
-#try_person [*, name, name_len | scores:int] -> [*]
+[*, name:ptr, name_len:int | scores:int] -> [*]
 word try_person
     halloc_count let name:str n before in
         try
@@ -105,9 +105,9 @@ end
 
 # ---- 3. A file that is written whole or not at all --------------------------
 
-#report_write [*, path, path_len | rows:int] -> [* | res:int]
 # Writes the rows to a new file: 0, or a negative errno, and then there is
 # no file.
+[*, path:ptr, path_len:int | rows:int] -> [* | res:int]
 word report_write
     let path:str rows in
         path O_WRONLY O_CREAT bor O_EXCL bor 0o644 open_file ?ret let fd in
@@ -124,7 +124,7 @@ word report_write
     end
 end
 
-#try_report [*, path, path_len | rows:int] -> [*]
+[*, path:ptr, path_len:int | rows:int] -> [*]
 word try_report
     let path:str rows in
         path rows report_write dup 0 < if "failed: " write_buf strerror puts else drop "written" puts end

@@ -40,26 +40,26 @@ import stdlib.sl
 const WIDTH 40
 const HEIGHT 24
 
-#board_new [*] -> [* | board:ptr]
 # A board with no living cell (free it with board_free).
+[*] -> [* | board:ptr]
 word board_new WIDTH HEIGHT * dup alloc tuck swap memzero end
 
-#board_free [* | board:ptr] -> [*]
+[* | board:ptr] -> [*]
 word board_free WIDTH HEIGHT * free end
 
-#on_board? [*, x:int | y:int] -> [* | flag:flag]
+[*, int | y:int] -> [* | bool]
 word on_board? 2drop 1 end
 
-#cell [*, board:ptr, x:int | y:int] -> [* | alive:int]
 # 1 for a living cell, 0 for a dead one and for every place beyond the edge.
+[*, board:ptr, int | y:int] -> [* | alive:int]
 word cell
     let board x y in
         0
     end
 end
 
-#set_cell [*, board:ptr, x:int, y:int | alive:int] -> [*]
 # Beyond the edge it does nothing.
+[*, board:ptr, int, y:int | alive:int] -> [*]
 word set_cell
     let board x y alive in
     end
@@ -113,23 +113,23 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#on_board? [*, x:int | y:int] -> [* | flag:flag]
+[*, int | y:int] -> [* | bool]
 word on_board?
     let x y in
         x 0 >= x WIDTH < and y 0 >= y HEIGHT < and and
     end
 end
 
-#cell [*, board:ptr, x:int | y:int] -> [* | alive:int]
 # 1 for a living cell, 0 for a dead one and for every place beyond the edge.
+[*, board:ptr, int | y:int] -> [* | alive:int]
 word cell
     let board x y in
         x y on_board? if board y WIDTH * + x + u8@ else 0 end
     end
 end
 
-#set_cell [*, board:ptr, x:int, y:int | alive:int] -> [*]
 # Beyond the edge it does nothing.
+[*, board:ptr, int, y:int | alive:int] -> [*]
 word set_cell
     let board x y alive in
         x y on_board? if board y WIDTH * + x + alive u8! end
@@ -154,8 +154,8 @@ live decides its fate.
 itself does not count.
 
 ```l2 start
-#neighbours [*, board:ptr, x:int | y:int] -> [* | n:int]
 # How many of the eight cells around it live.
+[*, board:ptr, int | y:int] -> [* | n:int]
 word neighbours
     0
     let board x y n in
@@ -199,8 +199,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#neighbours [*, board:ptr, x:int | y:int] -> [* | n:int]
 # How many of the eight cells around it live.
+[*, board:ptr, int | y:int] -> [* | n:int]
 word neighbours
     0
     let board x y n in
@@ -237,12 +237,12 @@ the other written.
 neighbours. `step` shall write the generation after `board` into `next`, every cell of it.
 
 ```l2 start
-#next_state [*, alive:int | n:int] -> [* | alive:int]
 # A living cell with 2 or 3 neighbours lives on, a dead one with 3 is born.
+[*, alive:int | n:int] -> [* | alive:int]
 word next_state drop end
 
-#step [*, board:ptr | next:ptr] -> [*]
 # The generation after the board's, into the other board.
+[*, board:ptr | next:ptr] -> [*]
 word step 2drop end
 ```
 
@@ -283,8 +283,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#next_state [*, alive:int | n:int] -> [* | alive:int]
 # A living cell with 2 or 3 neighbours lives on, a dead one with 3 is born.
+[*, alive:int | n:int] -> [* | alive:int]
 word next_state
     let alive n in
         n 3 == if 1
@@ -294,8 +294,8 @@ word next_state
     end
 end
 
-#step [*, board:ptr | next:ptr] -> [*]
 # The generation after the board's, into the other board.
+[*, board:ptr | next:ptr] -> [*]
 word step
     let board next in
         HEIGHT for y in
@@ -327,9 +327,9 @@ a space between them.
 makes a cell live, any other character makes it dead, and a space begins the next row.
 
 ```l2 start
-#seed [*, board:ptr, x:int, y:int, shape:ptr | len:int] -> [*]
 # Draws the shape with its upper left corner at x y: `#` is a living cell, a
 # space begins the next row.
+[*, board:ptr, x:int, y:int, shape:ptr | len:int] -> [*]
 word seed
     let board x y shape:str in
         x
@@ -342,7 +342,7 @@ end
 ```l2 tests
 import test.sl
 
-#alive [* | b:ptr] -> [* | n:int]
+[* | b:ptr] -> [* | n:int]
 word alive 0 let b n in HEIGHT for y in WIDTH for x in b x y cell n+! end end n end end
 
 test "the walker"
@@ -380,9 +380,9 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#seed [*, board:ptr, x:int, y:int, shape:ptr | len:int] -> [*]
 # Draws the shape with its upper left corner at x y: `#` is a living cell, a
 # space begins the next row.
+[*, board:ptr, x:int, y:int, shape:ptr | len:int] -> [*]
 word seed
     let board x y shape:str in
         x
@@ -426,9 +426,9 @@ show the board:
 import bufio.sl
 import str.sl
 
-#show [* | board:ptr] -> [*]
 # The board as text: `#` and `.`, and an empty line.  All of it goes out in one
 # write.
+[* | board:ptr] -> [*]
 word show drop end
 ```
 
@@ -473,9 +473,9 @@ word show drop end
 <summary>Solution</summary>
 
 ```l2 solution
-#show [* | board:ptr] -> [*]
 # The board as text: `#` and `.`, and an empty line.  All of it goes out in one
 # write.
+[* | board:ptr] -> [*]
 word show
     bw_stdout
     let board out in
@@ -536,9 +536,9 @@ import term.sl
 const GENERATIONS 80
 const FRAME_MS 100          # the pause between two generations
 
-#play [*, board:ptr, generations:int | pause:int] -> [*]
 # Shows one generation after the other, each at the same place, PAUSE
 # milliseconds apart; Ctrl-C ends it.  The board is freed.
+[*, board:ptr, generations:int | pause:int] -> [*]
 word play
     2drop board_free
 end
@@ -549,11 +549,11 @@ import test.sl
 
 import strbuf.sl
 
-#walker [*] -> [* | b:ptr]
+[*] -> [* | b:ptr]
 word walker board_new dup 0 0 ".#. ..# ###" seed end
 
-#frame [*, sb:ptr | b:ptr] -> [* | sb:ptr]
 # A picture as it shall be: cleared, then the rows and an empty line.
+[*, sb:ptr | b:ptr] -> [* | sb:ptr]
 word frame
     let sb b in
         sb "\e[2J\e[H" strbuf_append sb!
@@ -591,9 +591,9 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#play [*, board:ptr, generations:int | pause:int] -> [*]
 # Shows one generation after the other, each at the same place, PAUSE
 # milliseconds apart; Ctrl-C ends it.  The board is freed.
+[*, board:ptr, generations:int | pause:int] -> [*]
 word play
     board_new SIGINT signalfd_new
     let board generations pause next stop in

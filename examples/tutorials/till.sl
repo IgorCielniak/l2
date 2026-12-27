@@ -19,21 +19,21 @@ import bufio.sl
 import enum.sl
 import gvars.sl
 
-kind Cents int
-kind Count int
+type Cents int
+type Count int
 
 enum Item coffee tea cake end
 bits Extra milk sugar takeaway end
 
 # A FILE of C's stdio: an address L2 never looks behind.
-kind File ptr
+type File ptr
 
 extern File *fopen(const char *path, const char *mode)
 extern int fprintf(File *f, const char *format, ...)
 extern int fclose(File *f)
 
-#cents-print [* | c:Cents] -> [*]
 # As 2.50.
+[* | c:Cents] -> [*]
 word cents-print
   let c in
     c 100 / as int puti '.' putc
@@ -44,7 +44,7 @@ word cents-print
   end
 end
 
-#price [* | item:Item] -> [* | c:Cents]
+[* | item:Item] -> [* | c:Cents]
 word price
   match
     [Item.coffee] => 250 as Cents
@@ -53,8 +53,8 @@ word price
   end
 end
 
-#extras-price [* | e:Extra] -> [* | c:Cents]
 # Milk costs 30, a cup to take away 20; sugar is free.
+[* | e:Extra] -> [* | c:Cents]
 word extras-price
   let e in
     0 as Cents
@@ -63,13 +63,13 @@ word extras-price
   end
 end
 
-#line-price [*, n:Count, item:Item | e:Extra] -> [* | c:Cents]
+[*, n:Count, item:Item | e:Extra] -> [* | c:Cents]
 word line-price
   extras-price swap price +       #: [*, n:Count | each:Cents]
   as int swap as int * as Cents
 end
 
-#item-named [* | name:str] -> [*, item:Item | ok:flag]
+[* | name:str] -> [*, item:Item | ok:bool]
 word item-named
   let name:str in
     Item.count for i in
@@ -79,8 +79,8 @@ word item-named
   Item.coffee 0
 end
 
-#extra-named [* | name:str] -> [* | e:Extra]
 # The extra's bit, or 0 for a name that is none.
+[* | name:str] -> [* | e:Extra]
 word extra-named
   let name:str in
     Extra.count for i in
@@ -91,8 +91,8 @@ word extra-named
   0 as Extra
 end
 
-#extras-named [* | names:str] -> [*, e:Extra | ok:flag]
 # The extras of a list with commas; an empty list has none.
+[* | names:str] -> [*, e:Extra | ok:bool]
 word extras-named
   0 as Extra let rest:str all in
     while rest.len do
@@ -107,8 +107,8 @@ end
 global total
 global log
 
-#sell [*, n:Count, item:Item | e:Extra] -> [*]
 # Prints the order's line, adds it to the total and to the log.
+[*, n:Count, item:Item | e:Extra] -> [*]
 word sell
   let n item e in
     n item e line-price let price in
@@ -121,8 +121,8 @@ word sell
   end
 end
 
-#order [* | line:str] -> [* | ok:flag]
 # One order: a count, an item and maybe extras.
+[* | line:str] -> [* | ok:bool]
 word order
   ' ' str_cut drop let count:str rest:str in
     count parse_int not if drop 0 ret end as Count

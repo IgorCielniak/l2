@@ -52,13 +52,13 @@ leaves the path, a new string, and the open file, which is closed here at once.
 
 | Word | Effect |
 |---|---|
-| `file_read` | `[*, path \| path_len] -> [*, addr, len \| ok]`: a new string; when `ok` is 0, `len` is a negative errno |
-| `file_write`, `file_append` | `[*, path, path_len, data \| data_len] -> [* \| res]`: the number of bytes written, or a negative errno |
+| `file_read` | `[*, path:ptr \| path_len:int] -> [*, addr:ptr\|0, len:int \| ok:bool]`: a new string; when `ok` is 0, `len` is a negative errno |
+| `file_write`, `file_append` | `[*, path:ptr, path_len:int, data:ptr \| data_len:int] -> [* \| res:int]`: the number of bytes written, or a negative errno |
 | `file_write_atomic` | the same inputs; 0 or a negative errno. The file has its old or its new contents at any moment, never a part |
-| `copy_file`, `rename` | `[*, from, from_len, to \| to_len] -> [* \| res]` |
-| `exists?`, `is_file?`, `is_dir?` | `[*, path \| path_len] -> [* \| flag]` |
-| `file_size`, `file_mtime` | `[*, path \| path_len] -> [* \| n]` |
-| `unlink`, `mkdir_p`, `rmdir`, `rm_tree` | `[*, path \| path_len] -> [* \| res]` |
+| `copy_file`, `rename` | `[*, from:ptr, from_len:int, to:ptr \| to_len:int] -> [* \| res:int]` |
+| `exists?`, `is_file?`, `is_dir?` | `[*, path:ptr \| path_len:int] -> [* \| bool]` |
+| `file_size`, `file_mtime` | `[*, path:ptr \| path_len:int] -> [* \| n:int]` |
+| `unlink`, `mkdir_p`, `rmdir`, `rm_tree` | `[*, path:ptr \| path_len:int] -> [* \| res:int]` |
 
 `changed` writes its snapshot with `file_write_atomic`. If the program is stopped in the
 middle, the old snapshot is still whole.
@@ -75,7 +75,7 @@ import stdlib.sl
 import fs.sl
 import str.sl
 
-#settings [* | path:str] -> [* | text:str]
+[* | path:str] -> [* | text:str]
 word settings
   # your code goes here
 end
@@ -115,7 +115,7 @@ import stdlib.sl
 import fs.sl
 import str.sl
 
-#settings [* | path:str] -> [* | text:str]
+[* | path:str] -> [* | text:str]
 word settings
   file_read not if 2drop "none" str_copy end
 end
@@ -130,7 +130,7 @@ the other one too.
 
 A file that is large, or that never ends, is better read in pieces. Open it with
 `open_file` and put a reader of `bufio.sl` on the descriptor. `br_line`
-(`[* | br] -> [*, addr, len | ok]`) gives the next line. The line is a view that is valid
+(`[* | br:any] -> [*, addr:ptr, len:int | ok:bool]`) gives the next line. The line is a view that is valid
 until the next read:
 
 ```l2
@@ -139,8 +139,8 @@ import fs.sl
 import bufio.sl
 import errno.sl
 
-#count-lines [*, path | path_len] -> [* | n]
 # The number of lines, or a negative errno.
+[*, path:ptr | path_len:int] -> [* | n:int]
 word count-lines
   O_RDONLY 0 open_file ?ret
   dup 4096 br_new
@@ -170,7 +170,7 @@ end
 1
 ```
 
-`open_file` is `[*, path, path_len, flags | mode] -> [* | fd]`. To write, the flags are
+`open_file` is `[*, path:ptr, path_len:int, flags:int | mode:int] -> [* | fd:Fd]`. To write, the flags are
 `O_WRONLY O_CREAT bor O_TRUNC bor` and the mode is the new file's permissions, such as
 `0o644`. Descriptor 0 is standard input: `0 4096 br_new` reads it.
 
@@ -187,7 +187,7 @@ import fs.sl
 import bufio.sl
 import errno.sl
 
-#longest [* | path:str] -> [* | n:int]
+[* | path:str] -> [* | n:int]
 word longest
   O_RDONLY 0 open_file ?ret
   dup 4096 br_new 0
@@ -236,7 +236,7 @@ import fs.sl
 import bufio.sl
 import errno.sl
 
-#longest [* | path:str] -> [* | n:int]
+[* | path:str] -> [* | n:int]
 word longest
   O_RDONLY 0 open_file ?ret
   dup 4096 br_new 0
@@ -317,7 +317,7 @@ format Box big
   field title str8
 end
 
-#area [*, data:ptr | len:int] -> [* | n:int]
+[*, data:ptr | len:int] -> [* | n:int]
 word area
   Box.parse let b:Box in
     0
@@ -370,7 +370,7 @@ format Box big
   field title str8
 end
 
-#area [*, data:ptr | len:int] -> [* | n:int]
+[*, data:ptr | len:int] -> [* | n:int]
 word area
   Box.parse let b:Box in
     b 0 == if -1 ret end
@@ -426,14 +426,14 @@ logo
 <!-- exercise: with-ext -->
 
 `"site/img/logo.svg" ".png" with-ext` shall leave `site/img/logo.png`, as a new string. There
-is only the comment yet. Write the whole word, and leave nothing else on the heap.
+is only the effect yet. Write the whole word, and leave nothing else on the heap.
 
 ```l2 start
 import stdlib.sl
 import fs.sl
 import str.sl
 
-#with-ext [*, path:str | ext:str] -> [* | new:str]
+[*, path:str | ext:str] -> [* | new:str]
 ```
 
 ```l2 tests
@@ -476,7 +476,7 @@ import stdlib.sl
 import fs.sl
 import str.sl
 
-#with-ext [*, path:str | ext:str] -> [* | new:str]
+[*, path:str | ext:str] -> [* | new:str]
 word with-ext
   let path:str ext:str in
     path path_dir path path_stem path_join let p:str in
@@ -493,8 +493,8 @@ Worth keeping: the parts of a path are views. `path_join` makes a new string, an
 
 ## Walking a tree
 
-`listdir` (`[*, path | path_len] -> [* | dl]`) lists one directory. `walk`
-(`[*, path, path_len | fn] -> [* | res]`) goes through everything below it. It calls a
+`listdir` (`[*, path:ptr | path_len:int] -> [* | dl:ptr]`) lists one directory. `walk`
+(`[*, path:ptr, path_len:int | fn:any] -> [* | res:any]`) goes through everything below it. It calls a
 quotation with each path and its type, `DT_REG` for a plain file and `DT_DIR` for a
 directory:
 
@@ -503,7 +503,7 @@ import stdlib.sl
 import fs.sl
 import strbuf.sl
 
-#show [*, path, path_len | type] -> [*]
+[*, path:ptr, path_len:int | type:any] -> [*]
 word show
   DT_DIR == if write_buf "/" puts else puts end
 end
@@ -539,8 +539,8 @@ its SHA-256 sum (`hash.sl`) and compares it with the one in the map `old`:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/changed.sl)
-#check-file [*, path | path_len] -> [*]
 # Compares the file's hash with the snapshot's and adds it to the new one.
+[*, path:ptr | path_len:int] -> [*]
 word check-file
   let path:str in
     path file_read not if nip path rot fatal end
@@ -574,7 +574,7 @@ quotation finds it below its own three cells.
 import stdlib.sl
 import fs.sl
 
-#count-files [* | dir:str] -> [* | n:int]
+[* | dir:str] -> [* | n:int]
 word count-files
   let dir:str in
     0 dir q( drop 2drop ) walk ignore
@@ -628,7 +628,7 @@ end
 import stdlib.sl
 import fs.sl
 
-#count-files [* | dir:str] -> [* | n:int]
+[* | dir:str] -> [* | n:int]
 word count-files
   let dir:str in
     0 dir q( DT_REG == nip nip + ) walk ignore
@@ -642,14 +642,14 @@ Worth keeping: what a quotation is to collect can wait on the stack, below what 
 
 ## The command line
 
-`arg` (`[* | n] -> [*, addr | len]`) gives one argument, and `argc` their number; argument 0 is
+`arg` (`[* | n:int] -> [*, addr:ptr | len:int]`) gives one argument, and `argc` their number; argument 0 is
 the program. For options there is `argparse.sl`. You declare them, and it parses, checks and
 writes the help:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/changed.sl)
-#options [*] -> [* | ap]
 # The command line, read (the program ends when it is wrong).
+[*] -> [* | ap:ptr]
 word options
   "changed" "Tells which files of a directory changed since the last time." ap_new
   "dry-run" 'n' "do not write the snapshot" ap_flag
@@ -691,8 +691,8 @@ changed: error: missing argument dir
 exit 2
 ```
 
-Afterwards you ask for the values. `ap_flag?` is `[*, ap, name | name_len] -> [* | flag]`,
-and `ap_get_or` is `[*, ap, name, name_len, default | default_len] -> [*, addr | len]`:
+Afterwards you ask for the values. `ap_flag?` is `[*, ap:ptr, name:ptr | name_len:int] -> [* | bool]`,
+and `ap_get_or` is `[*, ap:ptr, name:ptr, name_len:int, default:ptr | default_len:int] -> [*, addr:ptr | len:int]`:
 
 <!-- file: shout.sl -->
 
@@ -746,7 +746,7 @@ word main
   "no-such-program" cmd_new dup cmd_run puti cr cmd_free
 
   "echo" cmd_new "two words" cmd_arg
-  dup cmd_output                      # [* | cmd] -> [*, addr, len | code]
+  dup cmd_output                      # [* | cmd:ptr] -> [*, addr:ptr, len:int | code:int]
   let text:str code in
     code puti ": " write_buf text write_buf
     text str_free
@@ -775,8 +775,8 @@ directory, `cmd_stdin` gives it input, and `cmd_timeout` stops it after some mil
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/changed.sl)
-#run-command [* | ap] -> [* | code]
 # The command after DIR, with the touched files: 0 when there is none.
+[* | ap:ptr] -> [* | code:int]
 word run-command
   let ap in
     ap ap_pos_len 2 < touched @ strlist_len 0 == or if 0 ret end
@@ -804,7 +804,7 @@ import stdlib.sl
 import str.sl
 import process.sl
 
-#said [*, program:str | arg:str] -> [* | line:str]
+[*, program:str | arg:str] -> [* | line:str]
 word said
   let program:str arg:str in
     program cmd_new arg cmd_arg let cmd in
@@ -853,7 +853,7 @@ import stdlib.sl
 import str.sl
 import process.sl
 
-#said [*, program:str | arg:str] -> [* | line:str]
+[*, program:str | arg:str] -> [* | line:str]
 word said
   let program:str arg:str in
     program cmd_new arg cmd_arg let cmd in
@@ -952,7 +952,7 @@ import gvars.sl
 
 global total
 
-#add-size [*, path, path_len | type] -> [*]
+[*, path:ptr, path_len:int | type:any] -> [*]
 word add-size
   DT_REG == if file_size total+! else 2drop end
 end
@@ -994,7 +994,7 @@ import stdlib.sl
 import bufio.sl
 import process.sl
 
-#echo-line [*, addr | len] -> [* | code]
+[*, addr:ptr | len:int] -> [* | code:int]
 word echo-line
   let line:str in
     "echo" cmd_new "line:" cmd_arg line cmd_arg

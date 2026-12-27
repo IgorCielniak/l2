@@ -5,7 +5,7 @@ import stdlib.sl
 # the own assembler's ELF writer does too (it started .bss 16-aligned:
 # the same alignment within it, other addresses than nasm's and ld's).
 
-#__bss_page_reserve [*] -> [*]
+[*] -> [*]
 word __bss_page_reserve
     "bss_page_small: resb 24" ct-output-append-bss
     "alignb 4096" ct-output-append-bss
@@ -14,7 +14,7 @@ end
 immediate compile-only
 __bss_page_reserve
 
-#bss_page_addr [*] -> [* | addr]
+[*] -> [* | addr:ptr]
 :asm bss_page_addr {
     lea rax, [rel bss_page_buf]
     sub r12, 8

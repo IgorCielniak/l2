@@ -6,7 +6,7 @@ import hma.sl
 # each round's end) maps and unmaps nothing.  Bigger regions, and those
 # the heap grows by while the static one is in use, are mappings.
 
-#in_static [* | p] -> [* | flag]
+[* | p:ptr] -> [* | bool]
 word in_static _hma_static - dup 0 >= swap 1048576 < and end
 
 word main

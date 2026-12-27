@@ -21,8 +21,8 @@ The whole project is the directory
 import stdlib.sl
 import fs.sl
 
-#save [*, path, path_len, text | text_len] -> [* | res]
 # 0, or a negative errno.
+[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [* | res:int]
 word save file_write 0 min end
 must-use
 
@@ -69,12 +69,12 @@ import stdlib.sl
 import fs.sl
 import errno.sl
 
-#save [*, path:str | text:str] -> [* | res:int]
 # 0, or a negative errno.
+[*, path:str | text:str] -> [* | res:int]
 word save file_write 0 min end
 must-use
 
-#saved [*, path:str | text:str] -> [*]
+[*, path:str | text:str] -> [*]
 word saved
   save drop
   "saved" puts
@@ -110,12 +110,12 @@ import stdlib.sl
 import fs.sl
 import errno.sl
 
-#save [*, path:str | text:str] -> [* | res:int]
 # 0, or a negative errno.
+[*, path:str | text:str] -> [* | res:int]
 word save file_write 0 min end
 must-use
 
-#saved [*, path:str | text:str] -> [*]
+[*, path:str | text:str] -> [*]
 word saved
   save let res in
     res 0 == if "saved" puts
@@ -140,7 +140,7 @@ An `int` has 64 bits. A sum or a product that does not fit loses its high bits, 
 ```l2
 import stdlib.sl
 
-#fnv1a [*, addr | len] -> [* | hash]
+[*, addr:ptr | len:int] -> [* | hash:int]
 word fnv1a
   let s:str in
     0xcbf29ce484222325
@@ -191,7 +191,7 @@ the tests are built with `--check-overflow`, and they stop there. Say that this 
 ```l2 start
 import stdlib.sl
 
-#mix [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word mix 6364136223846793005 * 1442695040888963407 + end
 ```
 
@@ -219,7 +219,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#mix [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word mix 6364136223846793005 * 1442695040888963407 + end wrapping
 ```
 
@@ -241,7 +241,7 @@ import gvars.sl
 
 global calls
 
-#power [*, base | n] -> [* | r]
+[*, base:int | n:int] -> [* | r:int]
 word power
   1 calls+!
   let base n in 1 n for base * end end
@@ -274,7 +274,7 @@ itself. Without the counter, the program has the result in it, and no call:
 ```l2
 import stdlib.sl
 
-#power [*, base | n] -> [* | r]
+[*, base:int | n:int] -> [* | r:int]
 word power let base n in 1 n for base * end end end pure
 
 word main 36 6 power puti cr 0 end
@@ -304,8 +304,8 @@ So `36 6 power` in a loop costs nothing, and you need no table of powers written
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/shortid/shortid.sl)
-#digit [* | d] -> [* | char]
 # 0 to 9, then a to z.
+[* | d:int] -> [* | char:int]
 inline word digit dup 10 < if '0' + else 10 - 'a' + end end
 ```
 
@@ -329,13 +329,13 @@ import stdlib.sl
 import str.sl
 import never.sl
 
-#louder [* | sample:int] -> [* | sample:int]
+[* | sample:int] -> [* | sample:int]
 word louder 3 * -32768 max 32767 min end no-alloc
 
-#tell [* | name:str] -> [*]
+[* | name:str] -> [*]
 word tell "now: " 2swap str_cat 2dup puts str_free end
 
-#play [* | sample:int] -> [* | sample:int]
+[* | sample:int] -> [* | sample:int]
 word play "sample" tell louder end no-alloc
 
 word main 20000 play puti cr 0 end
@@ -359,14 +359,14 @@ rules.
 <!-- exercise: stars -->
 
 `stars` shall write n stars into the buffer it is given, and leave them as a string: the
-buffer's address, and n. It promises to take no memory. There is only the comment yet. Write
+buffer's address, and n. It promises to take no memory. There is only the effect yet. Write
 the whole word, with the promise.
 
 ```l2 start
 import stdlib.sl
 import never.sl
 
-#stars [*, buffer:ptr | n:int] -> [* | s:str]
+[*, buffer:ptr | n:int] -> [* | s:str]
 ```
 
 ```l2 tests
@@ -380,7 +380,7 @@ test "three, and none"
   end
 end
 
-#promised [*, buffer:ptr | n:int] -> [* | s:str]
+[*, buffer:ptr | n:int] -> [* | s:str]
 word promised stars end no-alloc
 ```
 
@@ -401,7 +401,7 @@ word promised stars end no-alloc
 import stdlib.sl
 import never.sl
 
-#stars [*, buffer:ptr | n:int] -> [* | s:str]
+[*, buffer:ptr | n:int] -> [* | s:str]
 word stars
   let buffer n in
     n for i in buffer i + '*' u8! end
@@ -427,7 +427,7 @@ is hard to see in the source. `max_stack.sl` lets the compiler add it up:
 import stdlib.sl
 import max_stack.sl
 
-#report [* | n:int] -> [*]
+[* | n:int] -> [*]
 word report "so far: " write_buf puti cr end max-stack 64
 
 word main 7 report 0 end
@@ -459,17 +459,17 @@ With `hook.sl` the library's word is a *hook*, and `is` gives it another meaning
 import stdlib.sl
 import hook.sl
 
-#report [* | text:str] -> [*]
 # Called for each thing worth telling.
+[* | text:str] -> [*]
 hook report &puts
 
-#work [*] -> [*]
+[*] -> [*]
 word work "half done" report end
 
-#loud [* | text:str] -> [*]
+[* | text:str] -> [*]
 word loud "!! " write_buf puts end
 
-#quiet [* | text:str] -> [*]
+[* | text:str] -> [*]
 word quiet 2drop end
 
 word main
@@ -506,13 +506,13 @@ import stdlib.sl
 import str.sl
 import hook.sl
 
-#print-message [* | name:str] -> [*]
+[* | name:str] -> [*]
 word print-message "message to " write_buf puts end
 
-#send [* | name:str] -> [*]
+[* | name:str] -> [*]
 word send print-message end
 
-#remind [* | names] -> [*]
+[* | names:ptr] -> [*]
 word remind strlist_foreach send end end
 ```
 
@@ -522,10 +522,10 @@ import gvars.sl
 
 global seen
 
-#count [* | name:str] -> [*]
+[* | name:str] -> [*]
 word count 2drop 1 seen+! end
 
-#names [*] -> [* | names]
+[*] -> [* | names:ptr]
 word names "Ann,Bo,Cy" ',' split_char end
 
 test "at first it prints"
@@ -555,13 +555,13 @@ import stdlib.sl
 import str.sl
 import hook.sl
 
-#print-message [* | name:str] -> [*]
+[* | name:str] -> [*]
 word print-message "message to " write_buf puts end
 
-#send [* | name:str] -> [*]
+[* | name:str] -> [*]
 hook send &print-message
 
-#remind [* | names] -> [*]
+[* | names:any] -> [*]
 word remind strlist_foreach send end end
 ```
 
@@ -580,10 +580,10 @@ long it took:
 import stdlib.sl
 import modifiers.sl
 
-#half [* | n] -> [* | n]
+[* | n:int] -> [* | n:int]
 word half 2 / end traced
 
-#capped [* | n] -> [* | n]
+[* | n:int] -> [* | n:int]
 word capped dup 9 > if drop 9 ret end half end traced
 
 word main
@@ -625,14 +625,14 @@ word. `check-modifier` makes one that looks at the word while the program is com
 import stdlib.sl
 import modifiers.sl
 
-#short-check [* | def] -> [*]
 # An error when the word has more than 12 tokens.
+[* | def:any] -> [*]
 word short-check
   ct-def-tokens syntax-length 12 > if "this word is too long to be `short`" ct-modifier-error end
 end
 compile-only
 
-#modifiers [*] -> [*]
+[*] -> [*]
 word modifiers
   "line-after" nil "cr" wrap-modifier
   "short" "short-check" check-modifier
@@ -640,13 +640,13 @@ end
 compile-only
 compile-time modifiers
 
-#print-sum [*, a | b] -> [*]
+[*, a:any | b:any] -> [*]
 word print-sum + puti end line-after
 
-#area [*, w | h] -> [* | n]
+[*, w:any | h:any] -> [* | n:int]
 word area * end short
 
-#volume [*, w, h | d] -> [* | n]
+[*, w:any, h:any | d:any] -> [* | n:int]
 word volume let w h d in w 0 > h 0 > and d 0 > and if w h * d * else 0 end end end short
 
 word main 1 2 print-sum 3 4 area puti cr 0 end
@@ -683,7 +683,7 @@ line breaks. The line for `line-after` shows how.
 import stdlib.sl
 import modifiers.sl
 
-#modifiers [*] -> [*]
+[*] -> [*]
 word modifiers
   "line-after" nil "cr" wrap-modifier
 end
@@ -694,10 +694,10 @@ compile-time modifiers
 ```l2 tests
 import test.sl
 
-#show [* | n:int] -> [*]
+[* | n:int] -> [*]
 word show puti end boxed
 
-#show-sum [*, a:int | b:int] -> [*]
+[*, a:int | b:int] -> [*]
 word show-sum + puti end boxed line-after
 
 test "a number in a box"
@@ -725,7 +725,7 @@ end
 import stdlib.sl
 import modifiers.sl
 
-#modifiers [*] -> [*]
+[*] -> [*]
 word modifiers
   "line-after" nil "cr" wrap-modifier
   "boxed" "\"[\" write_buf" "\"]\" write_buf" wrap-modifier
@@ -745,9 +745,9 @@ It would be nice to write the label next to the word, and nothing else:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/shortid/shortid.sl)
-#names-read [*] -> [* | n]
+[*] -> [* | n:int]
 word names-read names @ end stat "names"
-#ids-taken [*] -> [* | n]
+[*] -> [* | n:int]
 word ids-taken clashes @ end stat "clashes"
 ```
 
@@ -757,8 +757,8 @@ of what it may stand on:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/shortid/shortid.sl)
-#stat-h [* | h] -> [*]
 # stat LABEL: the word's number is a line of print-stats.
+[* | h:any] -> [*]
 word stat-h "stat" ct-parser-consume token-lexeme ct-def-tag end
 compile-only
 ```
@@ -772,8 +772,8 @@ compile-time word goes over them, and writes the word `print-stats`:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/shortid/shortid.sl)
-#gen-print-stats [*] -> [*]
 # Defines print-stats: a line on stderr for each word marked with stat.
+[*] -> [*]
 word gen-print-stats
   "word print-stats " let source in
     "stat" ct-defs-tagged let words in
@@ -827,14 +827,14 @@ clashes: 0
 A modifier changes one word. A *plugin* sees the whole program, and the program's source does not
 change for it. A *lint* is a plugin that gives warnings.
 
-The project's rule is: every word has an effect comment. The lint is a file in
+The project's rule is: every word has an effect. The lint is a file in
 `plugins/lint/`, and its name is the file's name:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/shortid/plugins/lint/documented.sl)
-#check [* | defs] -> [*]
 # A warning at each word without an effect; main needs none, and what a macro
 # made has no line of its own.
+[* | defs:any] -> [*]
 word check
   let defs in
     defs list-length for i in
@@ -843,13 +843,14 @@ word check
         h ct-def-name "main" string-equal? if continue end
         h ct-def-made-by nil? not if continue end
         h ct-def-effect swap drop nil? if
-          "documented" "'" h ct-def-name string-append "' has no effect comment" string-append h ct-lint-warn
+          "documented" "'" h ct-def-name string-append "' has no effect" string-append h ct-lint-warn
         end
       end
     end
   end
 end compile-only
 
+[*] -> [*]
 word plugin-init "documented" "check" ct-lint-define end compile-only
 ```
 
@@ -868,13 +869,18 @@ l2s -W documented shortid.sl -o shortid
 ```
 
 ```text
-warning[warning-documented]: 'twice' has no effect comment
+warning[warning-effect-missing]: 'twice' has no effect above it
+  --> /home/you/project/shortid.sl:132:1
+      |
+  132 | word twice dup + end
+      | ^^^^
+warning[warning-documented]: 'twice' has no effect
   --> /home/you/project/shortid.sl:132:1
       |
   132 | word twice dup + end
       | ^^^^
 
-1 warning(s) emitted
+2 warning(s) emitted
 [info] built shortid
 ```
 
@@ -884,10 +890,11 @@ A plugin can also add to the program. This one gives it a word `version`:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/shortid/plugins/stamp.sl)
+[*] -> [*]
 word plugin-init
   ct-plugin-arg dup nil? if drop "unknown" end
   let text in
-    "#version [*] -> [*, addr | len]\nword version \"" text string-append "\" end" string-append
+    "[*] -> [*, addr:ptr | len:int]\nword version \"" text string-append "\" end" string-append
     ct-definition-register-source drop
   end
 end compile-only
@@ -899,8 +906,8 @@ there is another, that one is taken:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/shortid/shortid.sl)
-#version [*] -> [*, addr | len]
 # The build's (build.sl gives it with the plugin stamp), else this one.
+[*] -> [*, addr:ptr | len:int]
 priority -1
 word version "development" end
 ```
@@ -914,8 +921,22 @@ l2s -p stamp=1.2 shortid.sl -o release
 ```
 
 ```text
+warning[warning-effect-missing]: 'twice' has no effect above it
+  --> /home/you/project/shortid.sl:132:1
+      |
+  132 | word twice dup + end
+      | ^^^^
+
+1 warning(s) emitted
 [info] built mine
 development
+warning[warning-effect-missing]: 'twice' has no effect above it
+  --> /home/you/project/shortid.sl:132:1
+      |
+  132 | word twice dup + end
+      | ^^^^
+
+1 warning(s) emitted
 [info] built release
 1.2
 ```
@@ -931,16 +952,16 @@ Nobody types these options each time. `build.sl` does it, and every build has th
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/shortid/build.sl)
-#shortid [*] -> [* | c]
 # The compilation: every lint l2s has, the project's own, and no warning.
+[*] -> [* | c:ptr]
 word shortid
   compilation-new
   "shortid.sl" compilation-add-file
   "-W all -W documented --Werror" compilation-flags
 end
 
-#stamp [*] -> [*, addr | len]
 # "stamp=VERSION", from the command line.
+[*] -> [*, addr:ptr | len:int]
 word stamp
   "VERSION" build-option not if 2drop "development" end
   let version:str in "stamp=" version str_cat end
@@ -960,9 +981,11 @@ build/shortid --version
 
 ```text
 [build] all
+error[warning-effect-missing]: 'twice' has no effect above it
+  --> /home/you/project/shortid.sl:132:1
 error[warning-unused]: 'twice' is never used
   --> /home/you/project/shortid.sl:132:1
-error[warning-documented]: 'twice' has no effect comment
+error[warning-documented]: 'twice' has no effect
   --> /home/you/project/shortid.sl:132:1
 build: build/shortid failed (status 1)
 status 1
@@ -996,11 +1019,12 @@ A plugin runs in the compiler, with your rights. Load only what you would run.
 import stdlib.sl
 import modifiers.sl
 
+[*] -> [*]
 word modifiers "loud" "\"!{name}\" puts" nil wrap-modifier end
 compile-only
 compile-time modifiers
 
-#half [* | n] -> [* | n]
+[* | n:int] -> [* | n:int]
 word half 2 / end loud
 
 word main 10 half puti cr 0 end
@@ -1020,10 +1044,10 @@ word main 10 half puti cr 0 end
 import stdlib.sl
 import modifiers.sl
 
-#show [* | n] -> [*]
+[* | n:int] -> [*]
 word show puti cr end
 
-#show-sum [*, a | b] -> [*]
+[*, a:any | b:any] -> [*]
 word show-sum + show end leaf
 
 word main 1 2 show-sum 0 end
@@ -1061,7 +1085,7 @@ The loop is the one of `documented`:
 # docs:skip-check (a plugin, not a program)
 import core.sl
 
-#check [* | defs] -> [*]
+[* | defs:any] -> [*]
 word check
   let defs in
     defs list-length for i in
@@ -1074,6 +1098,7 @@ word check
   end
 end compile-only
 
+[*] -> [*]
 word plugin-init "short-names" "check" ct-lint-define end compile-only
 ```
 
@@ -1082,7 +1107,7 @@ word plugin-init "short-names" "check" ct-lint-define end compile-only
 ```l2
 import stdlib.sl
 
-#the-number-of-the-answer [*] -> [* | n]
+[*] -> [* | n:int]
 word the-number-of-the-answer 42 end
 
 word main the-number-of-the-answer puti cr 0 end

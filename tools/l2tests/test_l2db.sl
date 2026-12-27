@@ -51,8 +51,8 @@ word main
 end
 "
 
-#build [*, source, source_len, flags | flags_len] -> [*]
 # Builds the source as the scratch directory's p, with the flags.
+[*, source:ptr, source_len:int, flags:ptr | flags_len:int] -> [*]
 word build
     let s sn f fn in
         "p.sl" s sn write-scratch 2drop
@@ -60,9 +60,9 @@ word build
     end
 end
 
-#l2db [*, args, args_len, commands | commands_len] -> [*]
 # Runs the debugger in the scratch directory with the arguments (split at
 # spaces) and the commands as its input.
+[*, args:ptr, args_len:int, commands:ptr | commands_len:int] -> [*]
 word l2db
     let a an c cn in
         __db_tool "l2db" _sup_tool dup strlen cmd_new a an args
@@ -382,8 +382,8 @@ global g_db
 global g_line               # the answer read last (a new string)
 global g_linen
 
-#ctl-start [*] -> [*]
 # l2db --control on the scratch directory's p, on a terminal.
+[*] -> [*]
 word ctl-start
     open_pipe open_pipe
     let r1 w1 r2 w2 in
@@ -397,12 +397,12 @@ word ctl-start
     end
 end
 
-#ctl [*, addr | len] -> [*]
 # A command's line sent.
+[*, addr:ptr | len:int] -> [*]
 word ctl g_cmds @ -rot "\n" str_cat write_all ignore end
 
-#answer [*] -> [*]
 # The next answer read ("" at the end, or after 20 seconds without one).
+[*] -> [*]
 word answer
     256 strbuf_new
     begin
@@ -414,10 +414,11 @@ word answer
     strbuf_detach g_linen! g_line!
 end
 
+[*] -> [*, any | any]
 word got g_line @ g_linen @ end
 
-#at-json [*, path | path_len] -> [* | node]
 # The answer's member at the path (names and numbers with dots; 0: none).
+[*, path:ptr | path_len:int] -> [* | node:ptr]
 word at-json
     46 split_char got json_parse
     let sl node in
@@ -429,6 +430,7 @@ word at-json
     end
 end
 
+[*] -> [*]
 word ctl-end
     g_cmds @ syscall.close drop
     g_term @ 2000 pty_read_all 2drop
@@ -523,9 +525,9 @@ test "--control: commands while the program runs or waits for input"
     0 syscall.kill 0 < 1 assert=
 end
 
-#ctl-to [*, cmd, cmd_len | id] -> [*]
 # The command (its number is id) and its answer: one that says the program runs
 # may come before.
+[*, cmd:ptr, cmd_len:int | id:int] -> [*]
 word ctl-to
     let id in
         ctl
@@ -577,8 +579,8 @@ end
 
 # --attach
 
-#attached [*, commands | commands_len] -> [*]
 # l2db on the target with the commands.
+[*, commands:ptr | commands_len:int] -> [*]
 word attached
     let c cn in "--attach " g_target @ int>str str_cat c cn l2db end
 end
@@ -638,7 +640,8 @@ test "--attach: a program that cannot stop (its child has not left vfork): the s
     "import stdlib.sl
 import linux.sl
 import mem.sl
-:asm vfork_sleep [* | ts:ptr:rdi] -> [* | pid:int:rax] {
+[* | ts:ptr:rdi] -> [* | pid:int:rax]
+:asm vfork_sleep {
     mov eax, 58
     syscall
     test eax, eax

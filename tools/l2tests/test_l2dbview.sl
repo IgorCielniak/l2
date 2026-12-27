@@ -17,11 +17,11 @@ import sqlite_write.sl
 
 global __dbv_tool           # the program this test built (a path), or 0
 
-#require-sqlite3 [*] -> [*]
+[*] -> [*]
 word require-sqlite3 sqlite3? not if "sqlite3 is not installed" skip-test end end
 
-#made [*, name:str | sql:str] -> [*]
 # A database in the scratch directory, made by sqlite3.
+[*, name:str | sql:str] -> [*]
 word made
     let name:str sql:str in
         require-sqlite3
@@ -29,8 +29,8 @@ word made
     end
 end
 
-#books [*] -> [*]
 # A database for tests without sqlite3, made by sqlite_write.sl.
+[*] -> [*]
 word books
     "books.db" scratch-path sq_create let db:Sqlite in
         db sq_no_sync
@@ -49,9 +49,9 @@ word books
     end
 end
 
-#dbview [*, given:str, size:str | keys:str] -> [*, addr | len]
 # The screen of that size after the keys (a part after each newline; ^U is
 # Ctrl-U).
+[*, given:str, size:str | keys:str] -> [*, addr:ptr | len:int]
 word dbview
     let given:str size:str keys:str in
         __dbv_tool "l2dbview" _sup_tool dup strlen cmd_new given args "--screen" cmd_arg size cmd_arg "--keys" cmd_arg keys ctl cmd_arg
@@ -61,12 +61,12 @@ word dbview
     end
 end
 
-#shows [*, given:str, keys:str | want:str] -> [*]
 # Whether a screen of 20 rows and 100 columns has the text after the keys.
+[*, given:str, keys:str | want:str] -> [*]
 word shows let given:str keys:str want:str in given "20x100" keys dbview want assert-contains end end
 
-#line [*, text:str | n:int] -> [*, addr | len]
 # Line n of the text, without blanks at its end.
+[*, text:str | n:int] -> [*, addr:ptr | len:int]
 word line
     let text:str n in
         n for text '\n' str_cut drop text! 2drop end
@@ -88,15 +88,15 @@ update user set pic=x'00ff41' where id=5;
 insert into word values('b',2),('a',1),('c',null);
 insert into pair values(1,2,'one two'); insert into plain values(1,2),(3,null);"
 
-#shop [*] -> [*]
+[*] -> [*]
 word shop "shop.db" SHOP made end
 
 # ---------------------------------------------------------------------------
 #  The model
 # ---------------------------------------------------------------------------
 
-#row-name [*, sb:ptr | r:DbvRow] -> [* | sb:ptr]
 # The row's first cells, to tell it from others.
+[*, sb:ptr | r:DbvRow] -> [* | sb:ptr]
 word row-name
     let sb r:DbvRow in
         sb r.id@ strbuf_append_int sb!
@@ -105,8 +105,8 @@ word row-name
     end
 end
 
-#window-text [* | s:DbvSet] -> [*, addr | len]
 # The rows of the window.
+[* | s:DbvSet] -> [*, addr:ptr | len:int]
 word window-text
     256 strbuf_new let s:DbvSet sb in
         s dbv_count for i in sb s i dbv_row row-name sb! end
@@ -114,8 +114,8 @@ word window-text
     end
 end
 
-#all-rows [*, s:DbvSet | step:int] -> [*, addr | len]
 # The whole set, read `step` rows at a time from its start.
+[*, s:DbvSet | step:int] -> [*, addr:ptr | len:int]
 word all-rows
     let s:DbvSet step in
         s dbv_start
@@ -124,9 +124,9 @@ word all-rows
     end
 end
 
-#check-set [*, s:DbvSet | want:int] -> [*]
 # Reads the set in all ways, which must give the same rows; there are so many
 # (-1: not known).
+[*, s:DbvSet | want:int] -> [*]
 word check-set
     let s:DbvSet want in
         s 7 all-rows let whole:str in
@@ -167,8 +167,8 @@ word check-set
     end
 end
 
-#ids [* | s:DbvSet] -> [*, addr | len]
 # The rowids of the whole set, a line each.
+[* | s:DbvSet] -> [*, addr:ptr | len:int]
 word ids
     256 strbuf_new let s:DbvSet sb in
         s dbv_start s 100000 DBV_ALL dbv_more 1 assert=
@@ -177,7 +177,7 @@ word ids
     end
 end
 
-#by-column [*, s:DbvSet, col:int | desc:flag] -> [* | by_index:flag]
+[*, s:DbvSet, col:int | desc:bool] -> [* | by_index:bool]
 word by-column
     let s:DbvSet col desc in
         s col desc dbv_order if 1 ret end
@@ -190,23 +190,23 @@ word by-column
     end
 end
 
-#quoted [* | name:str] -> [*, addr | len]
 # The name in double quotes, for SQL.
+[* | name:str] -> [*, addr:ptr | len:int]
 word quoted
     let name:str in
         name "\"" "\"\"" replace let q:str in "\"" q str_cat "\"" str_cat q str_free end
     end
 end
 
-#sorted-lines [* | text:str] -> [*, addr | len]
+[* | text:str] -> [*, addr:ptr | len:int]
 word sorted-lines
     let text:str in
         text '\n' split_char strlist_sort let l in l "\n" join l strlist_free end
     end
 end
 
-#check-sorts [*, path:str, f:DbvFile | t:SqTable] -> [*]
 # The table by each of its columns, both ways.
+[*, path:str, f:DbvFile | t:SqTable] -> [*]
 word check-sorts
     let path:str f:DbvFile t:SqTable in
         f t.name@ dbv_set let s:DbvSet in
@@ -236,8 +236,8 @@ word check-sorts
     end
 end
 
-#check-filters [*, path:str, f:DbvFile | t:SqTable] -> [*]
 # The rows that have the value of some row, for each column.
+[*, path:str, f:DbvFile | t:SqTable] -> [*]
 word check-filters
     let path:str f:DbvFile t:SqTable in
         t sq_column_count 4 * for i in
@@ -569,8 +569,8 @@ test "Tab completes names"
     "books.db" "3^Uselect zz\t" "Tab knows nothing for this" shows
 end
 
-#prints [*, args:str, want:str | want_code:int] -> [*]
 # What the program writes without a terminal, and its exit code.
+[*, args:str, want:str | want_code:int] -> [*]
 word prints
     let given:str want:str ended in
         __dbv_tool "l2dbview" _sup_tool dup strlen cmd_new
@@ -742,8 +742,8 @@ end
 #  On a terminal, while others write
 # ---------------------------------------------------------------------------
 
-#on-screen [*, given:str | want:str] -> [*]
 # The viewer on a terminal of 20 rows and 100 columns, until it shows the text.
+[*, given:str | want:str] -> [*]
 word on-screen
     let given:str want:str in
         __dbv_tool "l2dbview" _sup_tool dup strlen cmd_new 120000 cmd_timeout cmd_tied given args
@@ -752,7 +752,7 @@ word on-screen
     end
 end
 
-#quit [*] -> [*]
+[*] -> [*]
 word quit
     "q" keys
     begin 5000 lev-take 0 == if break end again
@@ -813,9 +813,9 @@ test "a file that another replaced is opened with r"
     quit
 end
 
-#stopped-after [* | most:int] -> [*]
 # Waits until the screen says after how many rows Esc stopped it: fewer than
 # there are.
+[* | most:int] -> [*]
 word stopped-after
     "stopped after " wait-screen
     let most in

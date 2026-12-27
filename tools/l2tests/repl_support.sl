@@ -4,15 +4,15 @@ import ./tools_support.sl
 import time.sl
 import short_circuit.sl
 
-#piped [*, input | input_len] -> [*]
 # A REPL that reads the input from a pipe (its output is `out`).
+[*, input:ptr | input_len:int] -> [*]
 word piped
     let s sn in l2s "--repl" cmd_arg s sn cmd_stdin "NO_COLOR" "1" cmd_env 120000 cmd_timeout run end
     code 0 assert=
 end
 
-#out-after [*, mark | mark_len] -> [*, addr | len]
 # The output after the first such text in it.
+[*, mark:ptr | mark_len:int] -> [*, addr:ptr | len:int]
 word out-after
     let m mn in
         out
@@ -24,13 +24,13 @@ end
 
 global rand-state
 
-#rand-of [* | n] -> [* | k]
 # A number from 1 to n.
+[* | n:int] -> [* | k:int]
 word rand-of rand-state @ 6364136223846793005 * 1442695040888963407 + dup rand-state! 33 shr swap % 1 + end
 
-#rand-line [*] -> [*, addr | len]
 # An input of a random session: a definition of one of a few names, code that
 # uses them (or fails, when they are not there), a global written.
+[*] -> [*, addr:ptr | len:int]
 word rand-line
     6 rand-of 6 rand-of 9 rand-of
     let a b n in
@@ -61,8 +61,8 @@ end
 # A session: (at 0) the terminal's master side, 8 the REPL's pid, 16 its
 # output so far (a strbuf).
 
-#pty-wait-quiet [*, pty | quiet_ms] -> [*]
 # The REPL's output read until none comes for quiet_ms (20 s at most).
+[*, pty:ptr | quiet_ms:int] -> [*]
 word pty-wait-quiet
     8 alloc
     let p q pfd in
@@ -88,10 +88,10 @@ word pty-wait-quiet
     end
 end
 
-#pty-start [*, args | args_len] -> [* | pty]
 # The compiler under test run with the arguments (split at spaces) on a
 # new terminal, in the scratch directory, with NO_COLOR=1; its first
 # prompt waited for.
+[*, args:ptr | args_len:int] -> [* | pty:ptr]
 word pty-start
     let a an in
         24 alloc
@@ -164,8 +164,8 @@ word pty-start
     end
 end
 
-#pty-send [*, pty, keys | keys_len] -> [*]
 # The keys typed, then the output read until it has been quiet 400 ms.
+[*, pty:ptr, keys:ptr | keys_len:int] -> [*]
 word pty-send
     let p a n in
         p @ a n 3 1 syscall drop
@@ -173,8 +173,8 @@ word pty-send
     end
 end
 
-#pty-until [*, pty, text | text_len] -> [*]
 # The output read until it has the text (20 s at most) and is quiet.
+[*, pty:ptr, text:ptr | text_len:int] -> [*]
 word pty-until
     let p a n in
         monotonic_ns 20000000000 +
@@ -185,17 +185,17 @@ word pty-until
     end
 end
 
-#pty-key [*, pty | byte] -> [*]
 # One key (a control character) typed.
+[*, pty:ptr | byte:int] -> [*]
 word pty-key
     let p b in
         p &b 1 pty-send
     end
 end
 
-#pty-text [* | pty] -> [*, addr | len]
 # The output so far, without its escape sequences (ESC [ ... letter) and
 # carriage returns.
+[* | pty:ptr] -> [*, addr:ptr | len:int]
 word pty-text
     16 + @ dup strbuf_data swap strbuf_len
     let a n in
@@ -223,8 +223,8 @@ word pty-text
     end
 end
 
-#pty-end [* | pty] -> [* | code]
 # Ctrl-D typed, the REPL's end waited for: its exit code (-1: killed).
+[* | pty:ptr] -> [* | code:any]
 word pty-end
     let p in
         p 4 pty-key

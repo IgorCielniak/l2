@@ -7,7 +7,7 @@ import enum.sl
 import containers.sl
 
 struct Point field x i32 field y i32 end derive eq hash
-#Point.less [*, a:Point | b:Point] -> [* | flag:flag]
+[*, a:Point | b:Point] -> [* | bool]
 word Point.less Point.x@ swap Point.x@ swap < end
 enum Color red green blue end
 
@@ -23,26 +23,26 @@ make Seen Set(Point)
 make Least PriorityQueue(int)
 make Jobs PriorityQueue(Point)
 
-#point [*, x:int | y:int] -> [* | p:Point]
+[*, int | y:int] -> [* | p:Point]
 word point
     let x y in
         Point.size alloc let p:Point in x p.x! y p.y! p end
     end
 end
 
-#point-free [* | p:Point] -> [*]
+[* | p:Point] -> [*]
 word point-free Point.size free end
 
-#sp [*] -> [*]
+[*] -> [*]
 word sp " " write_buf end
 
-#ints-show [* | v:Ints] -> [*]
+[* | v:Ints] -> [*]
 word ints-show Ints.foreach puti sp end cr end
 
-#bad [*, what:str | flag:flag] -> [*]
+[*, what:str | bool] -> [*]
 word bad not if write_buf " failed" puts else 2drop end end
 
-#vecs [*] -> [*]
+[*] -> [*]
 word vecs
     2 Ints.new dup Ints.empty? puti sp
     5 Ints.push 6 Ints.push 7 Ints.push 8 Ints.push let v in
@@ -74,7 +74,7 @@ word vecs
     end
 end
 
-#queues [*] -> [*]
+[*] -> [*]
 word queues
     2 Line.new 1 Line.push 2 Line.push 3 Line.push 0 Line.push_front let l in
         l Line.len puti sp l Line.front puti sp l Line.back puti sp l 1 Line.get puti sp
@@ -85,7 +85,7 @@ word queues
     end
 end
 
-#maps [*] -> [*]
+[*] -> [*]
 word maps
     8 Ages.new 1 10 Ages.set 2 20 Ages.set 1 11 Ages.set let m in
         m Ages.len puti sp m 1 Ages.find puti puti sp m 5 Ages.find puti puti sp
@@ -142,7 +142,7 @@ word maps
     end
 end
 
-#sets [*] -> [*]
+[*] -> [*]
 word sets
     8 Nums.new let s in
         s 5 Nums.add puti 5 Nums.add puti 6 Nums.add puti dup 5 Nums.contains? puti 7 Nums.contains? puti sp
@@ -157,7 +157,7 @@ word sets
     end
 end
 
-#priorities [*] -> [*]
+[*] -> [*]
 word priorities
     Least.new 5 Least.push 1 Least.push 3 Least.push let p in
         p Least.len puti sp p Least.peek puti sp p Least.pop puti Least.pop puti Least.pop puti Least.empty? puti cr

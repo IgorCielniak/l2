@@ -123,7 +123,7 @@ heyhey
 <!-- exercise: when -->
 
 `when` takes two pieces of code. It runs the second one when the first leaves something else
-than 0: ``when `n 5 >` `"large" puts` ``. There is only the comment yet. Write the whole macro.
+than 0: ``when `n 5 >` `"large" puts` ``. There is only the effect yet. Write the whole macro.
 
 ```l2 start
 import stdlib.sl
@@ -134,7 +134,7 @@ import stdlib.sl
 ```l2 tests
 import test.sl
 
-#size [* | n:int] -> [* | s:int]
+[* | n:int] -> [* | s:int]
 word size
   0 let n s in
     when `n 5 >` `1 s!`
@@ -300,8 +300,8 @@ and its value:
 ```l2
 import stdlib.sl
 
-#source-text [* | syntax] -> [* | text]
 # The texts of its tokens, with spaces between them.
+[* | syntax:any] -> [* | text:any]
 word source-text
     syntax>list list-new let tokens texts in
         while tokens list-empty? not do

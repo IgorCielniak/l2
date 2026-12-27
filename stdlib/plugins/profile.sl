@@ -12,10 +12,10 @@
 # The start is put in the program with ct-program-at-start, so a plugin of
 # one's own can sample something else the same way.
 
-#_begin [*] -> [*]
 # l2prof.out made, its header and the places of the lines' code written
 # (none but at -O3), then the timer started.
-:asm _begin [*] -> [*] {
+[*] -> [*]
+:asm _begin {
 __l2_install_profiler:
     lea rax, [rsp + 256]
     mov [rel __l2_prof_top], rax
@@ -172,7 +172,7 @@ section .text
 }
 ;
 
-#plugin-init [*] -> [*]
+[*] -> [*]
 word plugin-init
     ct-program-frame-table
     "_begin" ct-program-at-start

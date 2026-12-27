@@ -30,22 +30,22 @@ global g_fail_n
 global g_norep      # 1 when the reporter writes no reports
 global g_seedrep    # 1 when the reporter is the seed (selfhost/l2s writes none)
 
-#l2s-path [*] -> [*, addr | len]
 # selfhost/l2s (absolute).
+[*] -> [*, addr:ptr | len:int]
 word l2s-path "selfhost/l2s" root-path end
 
-#reporter [*] -> [*, addr | len]
 # The compiler that reports its parsers' decisions to the tool:
 # L2MIGRATE_L2S (a relative path from the root), else selfhost/l2s (the
 # seed, selfhost/seed/l2s, when only that writes reports); absolute.
+[*] -> [*, addr:ptr | len:int]
 word reporter
     "L2MIGRATE_L2S" getenv over 0 != and if root-path ret end
     2drop g_seedrep @ if "selfhost/seed/l2s" root-path else l2s-path end
 end
 
-#check-reporter [*] -> [*]
 # g_norep set when the reporter, compiling a file with an else, writes
 # no report (an l2s without --chain-report).
+[*] -> [*]
 word check-reporter
     "probe.sl" "word main 1 if 0 else 0 end end\n" write-scratch 2drop
     scratch reporter _sup_command "probe.sl" cmd_arg "--check" cmd_arg "--no-cache" cmd_arg
@@ -55,9 +55,9 @@ word check-reporter
     let a n in a n "else\t" starts_with? not if 1 g_norep! end a n str_free end
 end
 
-#build-tool [*] -> [*]
 # tools/migrate.sl built by selfhost/l2s, once (before-all: in the runner,
 # its scratch directory the tests' processes inherit).
+[*] -> [*]
 word build-tool
     l2s-path exists? not if ret end
     "l2migrate" scratch-path g_tool_n! g_tool!
@@ -73,10 +73,10 @@ word build-tool
     end
 end
 
-#need-tool [*] -> [*]
 # Goes on when the tool was built and the reporter writes reports;
 # skipped without selfhost/l2s, without the reporter or when it writes
 # none.
+[*] -> [*]
 word need-tool
     l2s-path "the compiler the tool is built by" require
     g_tool @ 0 == if "the tool was not built (its before-all did not run)" fail-test end
@@ -88,9 +88,9 @@ word need-tool
     end
 end
 
-#migrate-in [*, dir, dir_len, args | args_len] -> [*]
 # The tool run in DIR with --l2s the reporter and the arguments (split at
 # spaces): code, out and err give what it did.
+[*, dir:ptr, dir_len:int, args:ptr | args_len:int] -> [*]
 word migrate-in
     let d dn a an in
         need-tool
@@ -99,13 +99,13 @@ word migrate-in
     end
 end
 
-#migrate [*, args | args_len] -> [*]
 # migrate-in the scratch directory.
+[*, args:ptr | args_len:int] -> [*]
 word migrate scratch 2swap migrate-in end
 
-#migrated [*, name, name_len, text | text_len] -> [*, addr | len]
 # The fixture written to the scratch directory as NAME and migrated once
 # (--write): its text then.
+[*, name:ptr, name_len:int, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word migrated
     let na nn t tn in
         na nn t tn write-scratch 2drop
@@ -118,12 +118,12 @@ end
 #  The fixtures
 # ---------------------------------------------------------------------------
 
-#chain [*] -> [*, addr | len]
 # An else-if chain over lines.
+[*] -> [*, addr:ptr | len:int]
 word chain
     "import stdlib.sl
 
-#classify [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word classify
     dup 0 < if drop 1
     else dup 0 == if drop 2
@@ -136,12 +136,12 @@ word main -5 classify puti cr 0 end
 "
 end
 
-#chain-elif [*] -> [*, addr | len]
 # chain migrated.
+[*] -> [*, addr:ptr | len:int]
 word chain-elif
     "import stdlib.sl
 
-#classify [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word classify
     dup 0 < if drop 1
     elif dup 0 == if drop 2
@@ -154,12 +154,12 @@ word main -5 classify puti cr 0 end
 "
 end
 
-#blocks [*] -> [*, addr | len]
 # A chain whose conditions hold a loop and a with block.
+[*] -> [*, addr:ptr | len:int]
 word blocks
     "import stdlib.sl
 
-#f [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word f
     dup 0 < if drop 1
     else 0 over for 1 + end 5 > if drop 2
@@ -172,11 +172,11 @@ word main 7 f puti cr 0 end
 "
 end
 
-#blocks-elif [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word blocks-elif
     "import stdlib.sl
 
-#f [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word f
     dup 0 < if drop 1
     elif 0 over for 1 + end 5 > if drop 2
@@ -189,12 +189,12 @@ word main 7 f puti cr 0 end
 "
 end
 
-#nested [*] -> [*, addr | len]
 # Chains in a chain's branches.
+[*] -> [*, addr:ptr | len:int]
 word nested
     "import stdlib.sl
 
-#pick [*, a | b] -> [* | n]
+[*, a:any | b:any] -> [* | n:int]
 word pick
     with a b in
         a @ 0 < if
@@ -213,11 +213,11 @@ word main 0 0 pick puti cr 0 end
 "
 end
 
-#nested-elif [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word nested-elif
     "import stdlib.sl
 
-#pick [*, a | b] -> [* | n]
+[*, a:any | b:any] -> [* | n:int]
 word pick
     with a b in
         a @ 0 < if
@@ -236,13 +236,13 @@ word main 0 0 pick puti cr 0 end
 "
 end
 
-#nests [*] -> [*, addr | len]
 # An if on the line after an else, and a chain on one line followed by an
 # end for each block: nested blocks either way, nothing to change.
+[*] -> [*, addr:ptr | len:int]
 word nests
     "import stdlib.sl
 
-#f [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word f
     dup 0 < if drop 1
     else
@@ -250,7 +250,7 @@ word f
     end
 end
 
-#g [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word g
     dup 0 > if drop 1 else dup 0 == if drop 2 else drop 3 end 10 + end
 end
@@ -259,13 +259,13 @@ word main 0 f puti cr 0 g puti cr 0 end
 "
 end
 
-#few [*] -> [*, addr | len]
 # Ends that close blocks besides their own: an if's and a with's, a
 # chain's after a nested if's, a macro's two ifs.
+[*] -> [*, addr:ptr | len:int]
 word few
     "import stdlib.sl
 
-#first3 [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word first3
     0 10 for
         dup with i in i @ 3 == if break end
@@ -274,7 +274,7 @@ word first3
     nip
 end
 
-#utf8-len [* | v] -> [* | n]
+[* | v:any] -> [* | n:int]
 word utf8-len
     with v in
         v @ 0x80 < if 1 else v @ 0x800 < if 2 else
@@ -291,11 +291,11 @@ word main 0 first3 puti cr 0x900 utf8-len puti cr twice-if puti cr 0 end
 "
 end
 
-#few-ends [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word few-ends
     "import stdlib.sl
 
-#first3 [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word first3
     0 10 for
         dup with i in i @ 3 == if break end end
@@ -304,7 +304,7 @@ word first3
     nip
 end
 
-#utf8-len [* | v] -> [* | n]
+[* | v:any] -> [* | n:int]
 word utf8-len
     with v in
         v @ 0x80 < if 1 elif v @ 0x800 < if 2 else
@@ -321,10 +321,10 @@ word main 0 first3 puti cr 0x900 utf8-len puti cr twice-if puti cr 0 end
 "
 end
 
-#broken [*] -> [*, addr | len]
 # A with in a with, an if with no end in the inner one: the inner with's
 # scan closes the if at the end the outer one gave it, so each with takes
 # one of the ends and the definition is left without one.
+[*] -> [*, addr:ptr | len:int]
 word broken
     "import stdlib.sl
 word main
@@ -339,8 +339,8 @@ end
 "
 end
 
-#quoted [*] -> [*, addr | len]
 # A chain in the quotation a macro emits.
+[*] -> [*, addr:ptr | len:int]
 word quoted
     "import stdlib.sl
 
@@ -348,14 +348,14 @@ macro choose ( )
   `dup 0 == if drop 10 else dup 1 == if drop 20 else drop 30 end` emit
 ;
 
-#f [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word f choose end
 
 word main 1 f puti cr 0 end
 "
 end
 
-#quoted-elif [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word quoted-elif
     "import stdlib.sl
 
@@ -363,21 +363,21 @@ macro choose ( )
   `dup 0 == if drop 10 elif dup 1 == if drop 20 else drop 30 end` emit
 ;
 
-#f [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word f choose end
 
 word main 1 f puti cr 0 end
 "
 end
 
-#texts [*] -> [*, addr | len]
 # A chain, and else ... if in a comment and in strings (an L2 program in
 # one).
+[*] -> [*, addr:ptr | len:int]
 word texts
     "import stdlib.sl
 
 # else 1 if 2: a comment
-#f [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word f
     \"a else b if c\" drop drop   # else x if: a comment
     \"word g\\n  1 if 2 else 3 if 4 end\\nend\" drop drop
@@ -391,12 +391,12 @@ word main 0 f puti cr 0 end
 "
 end
 
-#texts-elif [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word texts-elif
     "import stdlib.sl
 
 # else 1 if 2: a comment
-#f [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word f
     \"a else b if c\" drop drop   # else x if: a comment
     \"word g\\n  1 if 2 else 3 if 4 end\\nend\" drop drop
@@ -410,13 +410,13 @@ word main 0 f puti cr 0 end
 "
 end
 
-#unread [*] -> [*, addr | len]
 # A chain in an ifdef's branch the compile leaves out: no report covers it.
+[*] -> [*, addr:ptr | len:int]
 word unread
     "import stdlib.sl
 
 ifdef MIGRATE_TEST_NOT_DEFINED
-#g [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word g
     dup 0 < if drop 1
     else dup 0 == if drop 2
@@ -429,17 +429,17 @@ word main 0 end
 "
 end
 
-#hidden [*] -> [*, addr | len]
 # A chain after a private name (l2s puts a prefix before the name in the
 # text it reads).  The name is put in from parts: l2s, reading this file,
 # renames a private name a line of a string over lines defines.
+[*] -> [*, addr:ptr | len:int]
 word hidden
     "import stdlib.sl
 
-#NAME [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word NAME 2 * end
 
-#f [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word f
     dup 0 < if drop 1
     else dup 0 == if NAME
@@ -451,13 +451,13 @@ word main 0 f puti cr 0 end
 " "NAME" "_" "_twice" str_cat replace
 end
 
-#chain-diff [*] -> [*, addr | len]
 # chain's change as --diff prints it (for diff.sl).
+[*] -> [*, addr:ptr | len:int]
 word chain-diff
     "--- diff.sl
 +++ diff.sl
 @@ -3,8 +3,8 @@
- #classify [* | n] -> [* | m]
+ [* | n:int] -> [* | m:any]
  word classify
      dup 0 < if drop 1
 -    else dup 0 == if drop 2
@@ -470,8 +470,8 @@ word chain-diff
 "
 end
 
-#offset-of [*, text, text_len, needle, needle_len | nth] -> [* | offset]
 # Where the nth (from 0) needle starts in the text.
+[*, text:ptr, text_len:int, needle:ptr, needle_len:int | nth:int] -> [* | offset:int]
 word offset-of
     let t tn nd nn k in
         -1
@@ -659,9 +659,9 @@ end
 
 suite "gvars"
 
-#gv-tool-in [*, dir, dir_len, args | args_len] -> [*]
 # The tool run in DIR with the arguments (split at spaces), the rule gvars
 # needing no reports.
+[*, dir:ptr, dir_len:int, args:ptr | args_len:int] -> [*]
 word gv-tool-in
     let d dn a an in
         l2s-path "the compiler the tool is built by" require
@@ -671,9 +671,9 @@ word gv-tool-in
     end
 end
 
-#gv-migrated [*, name, name_len, text | text_len] -> [*, addr | len]
 # The fixture written as NAME and migrated by the rule gvars (--write):
 # its text then.
+[*, name:ptr, name_len:int, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word gv-migrated
     let na nn t tn in
         na nn t tn write-scratch 2drop
@@ -682,9 +682,9 @@ word gv-migrated
     end
 end
 
-#gv-output [*, name | name_len] -> [*, addr | len]
 # The program NAME of the scratch directory built by selfhost/l2s and run:
 # what it printed (a new string).
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word gv-output
     let na nn in
         scratch l2s-path _sup_command na nn cmd_arg "--no-cache" cmd_arg
@@ -696,8 +696,8 @@ word gv-output
     end
 end
 
-#gv-text [*] -> [*, addr | len]
 # A program storing to its globals every way the rule rewrites.
+[*] -> [*, addr:ptr | len:int]
 word gv-text
 "import stdlib.sl
 import gvars.sl
@@ -720,8 +720,8 @@ word main bump count @ puti cr total @ puti cr buf @ puti cr 0 end
 "
 end
 
-#gv-text-new [*] -> [*, addr | len]
 # gv-text as the rule writes it.
+[*] -> [*, addr:ptr | len:int]
 word gv-text-new
 "import stdlib.sl
 import gvars.sl
@@ -856,7 +856,7 @@ suite "else-if"
 
 const ELSE_IF_OLD "import stdlib.sl
 import short_circuit.sl
-#pick [*, a:int | b:int] -> [* | n:int]
+[*, a:int | b:int] -> [* | n:int]
 word pick let a b in
     a 1 == if 1 else a and-if b end if 2 else 3 end end
     a 2 == if 1
@@ -913,9 +913,9 @@ end
 const SHORT_OLD "# conditions
 import stdlib.sl
 
-#three? [* | x:int] -> [* | is:flag]
+[* | int] -> [* | is:bool]
 word three? 3 == end
-#odd [* | x:int] -> [* | is:flag]
+[* | int] -> [* | is:bool]
 word odd 1 band end
 
 word a let s n in n 0 > if s c@ '#' == else 0 end if 1 else 2 end end end
@@ -954,7 +954,7 @@ test "conditions become and-if and or-if, values stay ifs, the program the same"
     out "sh.sl:23:19: short: undecided: a value" assert-contains
     out "sh.sl:26:19: short: undecided: a comment beside its `else 0 end`" assert-contains
     "sh.sl" read-scratch let t tn in
-        t tn "import stdlib.sl\nimport short_circuit.sl\n\n#three?" assert-contains
+        t tn "import stdlib.sl\nimport short_circuit.sl\n\n[* | int] -> [* | is:bool]\nword three?" assert-contains
         t tn "in n 0 > and-if s c@ '#' == end if 1 else 2 end end end" assert-contains
         t tn "    n 0 > and-if\n        # why\n        n odd\n    end\nend end" assert-contains
         t tn "word c let n in n 5 == or-if n three? end end end" assert-contains
@@ -980,7 +980,7 @@ test "and-if: files that define if or end are left, one that has the import gets
         "sh1.sl" read-scratch t tn assert-str=
     end
     # (a program without the stdlib)
-    ":asm dup [* | x] -> [*, x | x] { mov rax, [r12] } ;\nword f dup if dup else 0 end if 1 end end\n" let t tn in
+    "[* | a] -> [*, a | a]\n:asm dup { mov rax, [r12] } ;\nword f dup if dup else 0 end if 1 end end\n" let t tn in
         "sh3.sl" t tn write-scratch 2drop
         scratch "--rule short --write sh3.sl" gv-tool-in
         "sh3.sl" read-scratch t tn assert-str=
@@ -992,9 +992,9 @@ end
 
 suite "bytes"
 
-#bytes-migrated [*, name, name_len, text | text_len] -> [*, addr | len]
 # The fixture written to the scratch directory as NAME, the rule bytes run
 # on it (--write): its text then.
+[*, name:ptr, name_len:int, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word bytes-migrated
     let na nn t tn in
         na nn t tn write-scratch 2drop
@@ -1007,7 +1007,7 @@ end
 test-each "c@ and c! by what they are where they stand"
     ( "the bytes" "word f let p in p c@ 1 + p swap c! end end" "word f let p in p u8@ 1 + p swap u8! end end" )
     ( "a let name c is set by c!, c@ is the byte" "word f let p c in p c@ c! c p c@ + end end" "word f let p c in p u8@ c! c p u8@ + end end" )
-    ( "with a kind" "word f let c:byte in 5 c! c end 5 c! end" "word f let c:byte in 5 c! c end 5 u8! end" )
+    ( "with a kind" "word f let c:int in 5 c! c end 5 c! end" "word f let c:int in 5 c! c end 5 u8! end" )
     ( "after its block it is the byte again" "word f let c in c if 1 c! end end 5 c! end" "word f let c in c if 1 c! end end 5 u8! end" )
     ( "in a chain's condition" "word f let c in c 1 == if 2 c! elif c if 1 else 0 end if 3 c! end end 5 c! end" "word f let c in c 1 == if 2 c! elif c if 1 else 0 end if 3 c! end end 5 u8! end" )
     ( "a with name has no c!" "word f with c in c @ 5 c! end end" "word f with c in c @ 5 u8! end end" )
@@ -1020,7 +1020,7 @@ test-each "c@ and c! by what they are where they stand"
     ( "a template" "word f let c in `dup c@ swap c!` emit 5 c! end end" "word f let c in `dup u8@ swap u8!` emit 5 c! end end" )
     ( "addresses" "word f let c in &c@ &c! end end" "word f let c in &u8@ &u8! end end" )
     ( "fields and parts of names" "word f let p in p.c@ p.c! p S.c@ abc@ c@@ $c! end end" "word f let p in p.c@ p.c! p S.c@ abc@ c@@ $c! end end" )
-    ( "an :asm body" ":asm f [* | p:rax] -> [*] { mov al, 1 ; c@ it's c!\n} ;\nword g c@ end" ":asm f [* | p:rax] -> [*] { mov al, 1 ; c@ it's c!\n} ;\nword g u8@ end" )
+    ( "an :asm body" "[* | p:any:rax] -> [*]\n:asm f { mov al, 1 ; c@ it's c!\n} ;\nword g c@ end" "[* | p:any:rax] -> [*]\n:asm f { mov al, 1 ; c@ it's c!\n} ;\nword g u8@ end" )
     ( "a string with code" "word f \"word g let c in 5 c! end 5 c! end\\nc@\" end" "word f \"word g let c in 5 c! end 5 u8! end\\nu8@\" end" )
     ( "a string whose let names a letter" "word f \"8 alloc let p n in 5 n! p 5 c! end\" end" "word f \"8 alloc let p n in 5 n! p 5 u8! end\" end" )
     ( "a string in a string" "word f \"a \\\"c@\\\"\\nc!\" end" "word f \"a \\\"u8@\\\"\\nu8!\" end" )
@@ -1059,7 +1059,7 @@ end
 test "a c! that sets a local where a byte store was meant is said"
     "import stdlib.sl
 
-#fill [*, to:ptr | n:int] -> [*]
+[*, to:ptr | n:int] -> [*]
 word fill
     let to n in
         n for i in
@@ -1070,7 +1070,7 @@ word fill
     end
 end
 
-#count [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word count let c in c 1 + c! c 1 + c! c 1 + c! c 1 + c! c end end
 
 word main 8 alloc 8 fill 1 count puti cr 0 end
@@ -1110,9 +1110,9 @@ end
 # ---------------------------------------------------------------------------
 suite "order"
 
-#order-migrated [*, name, name_len, text | text_len] -> [*, addr | len]
 # The fixture written to the scratch directory as NAME, the rule order run
 # on it (--write): its text then.
+[*, name:ptr, name_len:int, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word order-migrated
     let na nn t tn in
         na nn t tn write-scratch 2drop
@@ -1121,8 +1121,8 @@ word order-migrated
     end
 end
 
-#in-f [*, code | code_len] -> [*, addr | len]
 # The code in a word with some locals and globals.
+[*, code:ptr | code_len:int] -> [*, addr:ptr | len:int]
 word in-f
     let c cn in
         256 strbuf_new "make Ints Vec(int)\nmake Line Queue(int)\nmake Ages Map(int int)\nglobal g_a\nconst FIVE 5\nenum Color red end\n"
@@ -1269,9 +1269,9 @@ end
 
 suite "with, upto and range"
 
-#with-migrated [*, name, name_len, text | text_len] -> [*, addr | len]
 # The fixture written to the scratch directory as NAME, the three rules run on
 # it (--write): its text then.
+[*, name:ptr, name_len:int, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word with-migrated
     let na nn t tn in
         na nn t tn write-scratch 2drop
@@ -1433,6 +1433,9 @@ test "without --rule old code becomes new code, and new code stays"
     # (what two takes and leaves is known, from the other file)
     "app/main.sl" read-scratch "import stdlib.sl\nimport arr.sl\nimport quot.sl\nimport words.sl\nword main\n    5 7 let a b in\n        b two + a!\n        2 for i in i puti end\n        q( a | a puti ) let q in q qcall q qfree end\n    end\n    0\nend\n" assert-str=
     "app/main.sl" gv-output "0116" assert-str=
+    # (now that it compiles, two gets its effect)
+    scratch "--l2s " l2s-path str_cat " --write app" str_cat gv-tool-in
+    "app/words.sl" read-scratch "import stdlib.sl\n[* | any] -> [*, any | any]\nword two let x in x 1 + x! x dup end end\n" assert-str=
     # a quotation's copy that is an address: read as before
     "app/new.sl" "import stdlib.sl\nimport quot.sl\nword main 5 let a in &a let p in q( p | p @ puti ) let q in q qcall q qfree end end end 0 end\n" write-scratch 2drop
     scratch "--l2s " l2s-path str_cat " --write app" str_cat gv-tool-in
@@ -1579,17 +1582,17 @@ make Nums Set(int)
 make Ints Vec(int)
 "
 
-#with-containers [*, code | code_len] -> [*, addr | len]
 # The code in a word with some locals.
+[*, code:ptr | code_len:int] -> [*, addr:ptr | len:int]
 word with-containers
     let c cn in
         1024 strbuf_new CONTAINER_FILE strbuf_append "word f let a m k n in " strbuf_append c cn strbuf_append " end end\n" strbuf_append strbuf_str
     end
 end
 
-#containers-migrated [*, name, name_len, text | text_len] -> [*, addr | len]
 # The fixture written to the scratch directory as NAME, the rule containers run
 # on it (--write): its text then.
+[*, name:ptr, name_len:int, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word containers-migrated
     let na nn t tn in
         na nn t tn write-scratch 2drop

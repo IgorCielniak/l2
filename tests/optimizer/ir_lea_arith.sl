@@ -4,7 +4,7 @@ import stdlib.sl
 # a constant added after them one lea (x + x*2 + k); others take two steps
 # (ir_mul_steps.sl) or imul.
 
-#mul_add [* | x] -> [* | y]
+[* | int] -> [* | y:int]
 word mul_add
     dup 3 * 7 + over 5 * -2 + + over 9 * 1000 + + over 2 * 1 + + over 7 * 3 + +
     over 4 * 11 + + swap 8 * -9 + +
@@ -12,11 +12,11 @@ end noinline
 wrapping
 
 # a shift into another register
-#shifts [* | x] -> [*, y | z]
+[* | int] -> [*, y:int | z:int]
 word shifts dup 1 shl over 3 shl + swap 2 shl end noinline
 
 # the product read twice: its own lea, the add another instruction
-#shared [* | x] -> [*, y | z]
+[* | int] -> [*, y:int | z:int]
 word shared 3 * dup 4 + end noinline
 
 word main

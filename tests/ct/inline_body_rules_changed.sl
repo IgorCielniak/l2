@@ -3,8 +3,8 @@
 # what they made of it (the body is not read again).
 import stdlib.sl
 
-#ADD-TW [*] -> [*]
 # A rule: tw is 2.
+[*] -> [*]
 word ADD-TW
   "tw-rule"
   list-new "tw" list-append
@@ -13,12 +13,12 @@ word ADD-TW
 end
 immediate compile-only
 
-#DROP-TW [*] -> [*]
 # The rules gone.
+[*] -> [*]
 word DROP-TW ct-rewrite-clear-grammar drop end
 immediate compile-only
 
-#literal [* | n] -> [*]
+[* | n:int] -> [*]
 word literal
     ct-parser-current swap int>string token-with-lexeme
     list-new swap list-append ct-parser-inject
@@ -38,8 +38,8 @@ word before 5 scale puti cr end
 DROP-TW
 word tw 100 end
 
-#AT-CT [*] -> [*]
 # scale run at compile time, after the change.
+[*] -> [*]
 word AT-CT 21 scale literal end
 immediate compile-only
 

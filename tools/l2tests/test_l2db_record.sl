@@ -20,17 +20,18 @@ import poll.sl
 
 global g_rng
 
+[* | int] -> [* | int]
 word rnd g_rng @ swap rng_below end
 
-#ind-to [*, sb | n] -> [* | sb]
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word ind-to for "    " strbuf_append end end
 
-#global-name [* | i] -> [*, addr | len]
+[* | i:int] -> [*, addr:ptr | len:int]
 word global-name match [0] => "ga" [1] => "gb" [_] => "gc" end end
 
-#statement [*, sb, depth, words | ind] -> [* | sb]
 # A statement of the locals a and b, the globals, a block of memory, the
 # words before, the clock, the counter of the processor and random bytes.
+[*, sb:ptr, depth:int, words:int | ind:int] -> [* | sb:ptr]
 word statement
     let sb d k ind in
         12 rnd
@@ -61,13 +62,13 @@ word statement
     end
 end
 
-#program [*, words] -> [*, addr | len]
 # A random program: words w0..., main, which writes gh forty times: i 7 * 3 +.
+[* | words:int] -> [*, addr:ptr | len:int]
 word program
     let words in
         1024 strbuf_new
         "import stdlib.sl\nimport mem.sl\nimport gvars.sl\nimport time.sl\nglobal ga\nglobal gb\nglobal gc\nglobal gh\nglobal gbuf\n" strbuf_append
-        ":asm ticks [*] -> [* | x:rax] {\n rdtsc\n shl rdx, 32\n or rax, rdx\n}\n;\n" strbuf_append
+        "[*] -> [* | any:rax]\n:asm ticks {\n rdtsc\n shl rdx, 32\n or rax, rdx\n}\n;\n" strbuf_append
         words for k in
             "word w" strbuf_append k strbuf_append_int "\n    let a in\n        0\n        let b in\n" strbuf_append
             4 rnd 2 + for 0 k 3 statement end
@@ -83,7 +84,7 @@ end
 const LOOK "regs\nstack\nrstack\nlocals\nwhere\nprint ga\nprint gb\nprint gbuf @ @\nprint gbuf @ 64 + @\n"
 const LOOKS 9
 
-#breaks [*, sb | words] -> [* | sb]
+[*, sb:ptr | words:int] -> [* | sb:ptr]
 word breaks
     let words in
         "break main\n" strbuf_append
@@ -92,8 +93,8 @@ word breaks
     end
 end
 
-#there-and-back [* | words] -> [*]
 # Forward by random steps, then to the places in any order.
+[* | words:int] -> [*]
 word there-and-back
     40 12
     let words moves back in
@@ -135,8 +136,8 @@ word there-and-back
     end
 end
 
-#by-instructions [* | words] -> [*]
 # Sixty instructions on, back and on again.
+[* | words:int] -> [*]
 word by-instructions
     let words in
         256 strbuf_new words breaks
@@ -156,8 +157,8 @@ word by-instructions
     end
 end
 
-#by-breakpoints [* | words] -> [*]
 # From breakpoint to breakpoint, back and on again.
+[* | words:int] -> [*]
 word by-breakpoints
     let words in
         256 strbuf_new words breaks
@@ -180,8 +181,8 @@ word by-breakpoints
     end
 end
 
-#history [*] -> [*]
 # Who wrote gh, again and again: forty times, and before that nothing.
+[*] -> [*]
 word history
     256 strbuf_new "break main\nrun\nrecord\ndelete\ncontinue\n" strbuf_append
     let sb in
@@ -200,7 +201,8 @@ end
 test "rdtsc in a program recorded from its start: the same time again"
     "import stdlib.sl
 import gvars.sl
-:asm ticks [*] -> [* | x:rax] {
+[*] -> [* | any:rax]
+:asm ticks {
     rdtsc
     shl rdx, 32
     or rax, rdx
@@ -217,7 +219,8 @@ word main ticks t! t @ here 0 end
     # (many of them on the way back)
     "import stdlib.sl
 import gvars.sl
-:asm ticks [*] -> [* | x:rax] {
+[*] -> [* | any:rax]
+:asm ticks {
     rdtsc
     shl rdx, 32
     or rax, rdx
@@ -369,9 +372,9 @@ word main
 end
 "
 
-#at-stops [*, break, break_len, n, looks | looks_len] -> [*]
 # n times to the breakpoint, noting what LOOK and the commands say, to the end,
 # and back to each.
+[*, break:ptr, break_len:int, n:int, looks:ptr | looks_len:int] -> [*]
 word at-stops
     let b bn n l ln in
         LOOKS l ln 10 count_byte + 1 +
@@ -591,9 +594,9 @@ test "SIGCONT from outside, which takes a stop away that is on its way, and othe
     "kill -CONT $KID; kill -WINCH $KID; kill -ALRM $KID; sleep 0.003" told out "ended 0\n" ends_with? 1 assert=
 end
 
-#signalled [*, commands, commands_len | sig] -> [* | status]
 # The debugger, its program running for ever after the commands, gets the signal, and
 # the input goes on: how it ended (its output in `g_said`).
+[*, commands:ptr, commands_len:int | sig:int] -> [* | status:int]
 word signalled
     let c cn sig in
         db_tool "l2db" _sup_tool dup strlen cmd_new "p" cmd_arg scratch cmd_cwd
@@ -615,8 +618,8 @@ end
 
 global g_said
 
-#read-until [*, fd, text | text_len] -> [*]
 # Reads into g_said until it ends with the text ("": to the end).
+[*, fd:Fd, text:ptr | text_len:int] -> [*]
 word read-until
     256 strbuf_new g_said!
     64 alloc

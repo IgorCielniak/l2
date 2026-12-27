@@ -17,8 +17,8 @@ const QCAP 4
 const ITEMS 1000
 const CONSUMERS 3
 
-#sum_to [* | n] -> [* | sum]
 # 1 + 2 + ... + n.
+[* | n:int] -> [* | sum:any]
 word sum_to
     0 swap
     while dup 0 > do
@@ -27,27 +27,27 @@ word sum_to
     drop
 end
 
-#fib [* | n] -> [* | f]
 # Recursive Fibonacci: deep calls on a thread's native stack.
+[* | n:int] -> [* | f:any]
 word fib
     dup 2 < if else dup 1 - fib swap 2 - fib + end
 end
 
-#square [* | n] -> [* | n2]
+[* | n:int] -> [* | n2:int]
 word square dup * end
 
-#leave_nothing [* | x] -> [*]
+[* | any] -> [*]
 word leave_nothing drop end
 
-#leave_two [* | x] -> [*, y | z]
+[* | int] -> [*, y:int | z:int]
 word leave_two 1 + dup 1 + end
 
-#quit_early [* | x] -> [*]
 # Ends only its own thread.
+[* | any] -> [*]
 word quit_early drop 3 exit end
 
-#spawn_n [*, fn, arg | n] -> [* | handles]
 # n threads running fn with arg: an array of their handles.
+[*, fn:ptr, arg:any | n:int] -> [* | handles:ptr]
 word spawn_n
     let fn arg n in
         n 8 * alloc
@@ -59,8 +59,8 @@ word spawn_n
     end
 end
 
-#join_all [*, handles | n] -> [* | sum]
 # Joins and frees the n threads: the sum of their results.
+[*, handles:ptr | n:int] -> [* | sum:any]
 word join_all
     let hs n in
         0
@@ -73,14 +73,14 @@ word join_all
     end
 end
 
-#add_atomic [* | counter] -> [* | zero]
+[* | counter:ptr] -> [* | zero:int]
 word add_atomic
     ROUNDS for dup 1 atomic_add drop end
     drop 0
 end
 
-#cas_increment [* | addr] -> [*]
 # Adds 1 with a compare-and-swap loop.
+[* | addr:ptr] -> [*]
 word cas_increment
     begin
         dup dup atomic_load dup 1 + atomic_cas if break end
@@ -88,14 +88,14 @@ word cas_increment
     drop
 end
 
-#add_cas [* | counter] -> [* | zero]
+[* | counter:ptr] -> [* | zero:int]
 word add_cas
     ROUNDS for dup cas_increment end
     drop 0
 end
 
-#add_locked [* | shared] -> [* | zero]
 # shared: a mutex, then a plain counter it guards.
+[* | shared:ptr] -> [* | zero:int]
 word add_locked
     LOCK_ROUNDS for
         dup mutex_lock
@@ -108,7 +108,7 @@ end
 # A bounded buffer: [q] mutex, [q + 8] not empty, [q + 16] not full,
 # [q + 24] count, [q + 32] head, [q + 40] tail, [q + 48] QCAP slots.
 
-#q_put [*, q | x] -> [*]
+[*, q:ptr | int] -> [*]
 word q_put
     let q x in
         q mutex_lock
@@ -121,7 +121,7 @@ word q_put
     end
 end
 
-#q_get [* | q] -> [* | x]
+[* | q:ptr] -> [* | any]
 word q_get
     let q in
         q mutex_lock
@@ -134,8 +134,8 @@ word q_get
     end
 end
 
-#producer [* | q] -> [* | zero]
 # Puts 1 .. ITEMS.
+[* | q:ptr] -> [* | zero:int]
 word producer
     let q in
         1 while dup ITEMS <= do
@@ -147,8 +147,8 @@ word producer
     0
 end
 
-#consumer [* | q] -> [* | sum]
 # Takes items until a 0: their sum.
+[* | q:ptr] -> [* | sum:any]
 word consumer
     let q in
         0
@@ -163,7 +163,7 @@ end
 # Two threads taking turns: [p] the pinger's semaphore, [p + 8] the
 # ponger's.
 
-#pinger [* | p] -> [* | zero]
+[* | p:ptr] -> [* | zero:int]
 word pinger
     let p in
         1 while dup 3 <= do
@@ -177,7 +177,7 @@ word pinger
     0
 end
 
-#ponger [* | p] -> [* | zero]
+[* | p:ptr] -> [* | zero:int]
 word ponger
     let p in
         1 while dup 3 <= do
@@ -193,7 +193,7 @@ end
 
 # Waking a waiter: [w] mutex, [w + 8] cond, [w + 16] flag.
 
-#set_flag [* | w] -> [* | zero]
+[* | w:ptr] -> [* | zero:int]
 word set_flag
     let w in
         w mutex_lock
@@ -204,9 +204,9 @@ word set_flag
     0
 end
 
-#arena_work [* | n] -> [* | sum]
 # An arena of the thread's own: n blocks of 64 bytes, each holding its
 # index and the block before it; the sum of the indexes read back.
+[* | n:int] -> [* | sum:any]
 word arena_work
     4096 arena_new 0
     let n ar chain in
@@ -229,9 +229,9 @@ word arena_work
     end
 end
 
-#heap_work [* | n] -> [* | total]
 # The shared heap from a thread: blocks from thread_halloc, and a strbuf
 # built under heap_lock; the total of the lengths.
+[* | n:int] -> [* | total:any]
 word heap_work
     let n in
         0
@@ -249,8 +249,8 @@ word heap_work
     end
 end
 
-#spawn_pair [* | n] -> [* | sum]
 # A thread that spawns two threads itself and joins them.
+[* | n:int] -> [* | sum:any]
 word spawn_pair
     dup &square swap thread_spawn
     swap 1 + &square swap thread_spawn
@@ -260,7 +260,7 @@ word spawn_pair
     end
 end
 
-#self_id [* | x] -> [* | tid]
+[* | any] -> [* | tid:int]
 word self_id drop thread_self_id end
 
 word main

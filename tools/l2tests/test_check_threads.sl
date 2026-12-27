@@ -19,9 +19,9 @@ import rand.sl
 import strbuf.sl
 import gvars.sl
 
-#built [*, text, text_len, flags | flags_len] -> [*]
 # Compiles the text (p.sl in the scratch directory) with --check-threads
 # and the flags to p, with no warning.
+[*, text:ptr, text_len:int, flags:ptr | flags_len:int] -> [*]
 word built
     let t tn f fn in
         "p.sl" t tn write-scratch 2drop
@@ -31,11 +31,11 @@ word built
     end
 end
 
-#checked [*, text, text_len, flags | flags_len] -> [*]
 # Compiles it and runs it, 60 seconds at most.
+[*, text:ptr, text_len:int, flags:ptr | flags_len:int] -> [*]
 word checked built "p" scratch-path cmd_new 60000 cmd_timeout run end
 
-#assert-lacks [*, text, text_len, part | part_len] -> [*]
+[*, text:ptr, text_len:int, part:ptr | part_len:int] -> [*]
 word assert-lacks
     let t tn p pn in t tn p pn contains? if "'" p pn str_cat "' is in:\n" str_cat t tn str_cat fail-test end end
 end
@@ -49,20 +49,20 @@ global y
 global m
 global n
 global flag_
-#both [*, f | g] -> [*]
+[*, f:any | g:any] -> [*]
 word both
     0 thread_spawn swap 0 thread_spawn
     dup thread_join drop thread_free dup thread_join drop thread_free
 end
 "
 
-#program [*, text | len] -> [*, text | len]
 # The text after the start all the programs here have.
+[*, text:ptr | len:int] -> [*, text:ptr | len:int]
 word program HEAD 2swap str_cat end
 
 test-each "a race" ( "" ) ( "-O3" ) ( "-O0" ) ( "--debug" ) ( "--backend nasm" )
     let f fn in
-        "#add [* | n] -> [*]
+        "[* | n:int] -> [*]
 word add
     drop
     x @ 1 + x!
@@ -104,9 +104,9 @@ test "what is raced on, and the locks held"
     field a i64
     field b i64
 end
-#left [* | p] -> [*]
+[* | p:any] -> [*]
 word left drop y @ let p:Pair in m mutex_lock 1 p.b! m mutex_unlock end end
-#right [* | p] -> [*]
+[* | p:any] -> [*]
 word right drop y @ let p:Pair in n mutex_lock p.b@ x! n mutex_unlock end end
 word main
     m mutex_init n mutex_init
@@ -126,9 +126,9 @@ end
 # (a race with a sleep between: the clocks find it, not the luck of the run)
 test "a race of accesses far apart"
     "import time.sl
-#first [* | p] -> [*]
+[* | p:any] -> [*]
 word first drop 7 x! end
-#second [* | p] -> [*]
+[* | p:any] -> [*]
 word second drop 60 sleep_ms x @ y! end
 word main &first &second both 0 end
 " program "" checked
@@ -138,9 +138,9 @@ end
 
 test "a block used after another thread freed it"
     "import time.sl
-#user [* | p] -> [*]
+[* | p:any] -> [*]
 word user drop y @ 5 ! end
-#freer [* | p] -> [*]
+[* | p:any] -> [*]
 word freer drop 60 sleep_ms y @ hfree end
 word main 64 halloc y! &user &freer both 0 end
 " program "" checked
@@ -148,16 +148,16 @@ word main 64 halloc y! &user &freer both 0 end
     err " freed it in freer (p.sl:19)" assert-contains
 end
 
-#in-turn [*, body | len] -> [*, text | len]
 # A program in which two threads do the body (the thread's number, 0 or 1,
 # is i), one long after the other, with nothing the checks see that orders
 # them.
+[*, body:ptr | len:int] -> [*, text:ptr | len:int]
 word in-turn
     "import time.sl
 import linux.sl
 import slab.sl
 import blk.sl
-#w [* | i] -> [*]
+[* | i:int] -> [*]
 word w let i in i 100 * sleep_ms " 2swap str_cat " end end
 word main &w 0 thread_spawn &w 1 thread_spawn dup thread_join drop swap dup thread_join drop thread_free thread_free 0 end
 " str_cat program
@@ -196,9 +196,9 @@ test-each "a block freed while another thread uses it"
         "import time.sl
 import slab.sl
 import blk.sl
-#user [* | p] -> [*]
+[* | p:any] -> [*]
 word user drop y @ 5 ! end
-#freer [* | p] -> [*]
+[* | p:any] -> [*]
 word freer drop 60 sleep_ms y @ " gone gn str_cat " end
 word main " str_cat make mn str_cat " y! &user &freer both 0 end
 " str_cat program "" checked
@@ -212,11 +212,11 @@ end
 test "after an error thrown out of an allocator"
     "import time.sl
 import except.sl
-#none [* | size:int] -> [*]
+[* | size:int] -> [*]
 word none drop 7 throw end
-#first [* | p] -> [*]
+[* | p:any] -> [*]
 word first drop try 1 60 shl halloc ignore catch drop end 7 x! end
-#second [* | p] -> [*]
+[* | p:any] -> [*]
 word second drop 60 sleep_ms x @ y! end
 word main &none oom_handler! &first &second both 0 end
 " program "" checked
@@ -226,11 +226,11 @@ end
 
 test "through words of the stdlib, and through an address"
     "import strbuf.sl
-#w [* | p] -> [*]
+[* | p:any] -> [*]
 word w drop y @ \"ab\" strbuf_append drop end
-#z [* | p] -> [*]
+[* | p:any] -> [*]
 word z drop &atomic_add let f in x 1 f call drop end end
-#zz [* | p] -> [*]
+[* | p:any] -> [*]
 word zz drop 3 x! end
 word main 100 strbuf_new y! &w &w both &z &zz both 0 end
 " program "" checked
@@ -241,13 +241,13 @@ end
 
 test "atomic against plain, bytes of a cell, a system call's buffer"
     "import linux.sl
-#a [* | p] -> [*]
+[* | p:any] -> [*]
 word a drop x 1 atomic_add drop y 1 u8! end
-#b [* | p] -> [*]
+[* | p:any] -> [*]
 word b drop x @ drop y 1 + 1 u8! y 7 + u8@ drop end
-#c1 [* | p] -> [*]
+[* | p:any] -> [*]
 word c1 drop 1 n 1 syscall.write drop end
-#c2 [* | p] -> [*]
+[* | p:any] -> [*]
 word c2 drop 65 n! end
 word main &a &b both &c1 &c2 both 0 end
 " program "" checked
@@ -260,9 +260,9 @@ end
 
 test-each "locks in different orders" ( "" ) ( "-O3" )
     let f fn in
-        "#ab [* | p] -> [*]
+        "[* | p:any] -> [*]
 word ab drop m mutex_lock n mutex_lock 1 x+! n mutex_unlock m mutex_unlock end
-#ba [* | p] -> [*]
+[* | p:any] -> [*]
 word ba
     drop
     flag_ atomic_load 0 == while dup do drop flag_ atomic_load 0 == end drop
@@ -270,9 +270,9 @@ word ba
     m mutex_lock 1 x+! m mutex_unlock
     n mutex_unlock
 end
-#late [* | p] -> [*]
+[* | p:any] -> [*]
 word late drop 3 for thread_yield end m mutex_lock m mutex_unlock flag_ 1 atomic_store end
-#never [* | p] -> [*]
+[* | p:any] -> [*]
 word never drop 0 0 0 0 2drop 2drop end
 word main
     m mutex_init n mutex_init
@@ -291,13 +291,13 @@ end
 
 test "three locks in a circle"
     "global o
-#two [*, a | b] -> [*]
+[*, a:any | b:any] -> [*]
 word two let a b in a mutex_lock b mutex_lock b mutex_unlock a mutex_unlock end end
-#t1 [* | p] -> [*]
+[* | p:any] -> [*]
 word t1 drop m n two end
-#t2 [* | p] -> [*]
+[* | p:any] -> [*]
 word t2 drop n o two end
-#t3 [* | p] -> [*]
+[* | p:any] -> [*]
 word t3 drop o m two end
 word main
     m mutex_init n mutex_init o mutex_init
@@ -328,8 +328,8 @@ end
 end
 
 test "races on purpose, and code's own locks"
-    "#spin_take [* | p] -> [*]
-:asm spin_take [* | p:rdi] -> [*] {
+    "[* | p:any:rdi] -> [*]
+:asm spin_take {
 .again:
     mov eax, 1
     xchg [rdi], eax
@@ -340,11 +340,11 @@ test "races on purpose, and code's own locks"
 .done:
 }
 ;
-#spin_give [* | p] -> [*]
-:asm spin_give [* | p:rdi] -> [*] { mov dword [rdi], 0 } ;
+[* | p:any:rdi] -> [*]
+:asm spin_give { mov dword [rdi], 0 } ;
 word take m spin_take m thread_note_locked end
 word give m thread_note_unlocked m spin_give end
-#w [* | p] -> [*]
+[* | p:any] -> [*]
 word w drop 100 for take 1 x+! give 1 y+! end end
 word main
     y 8 \"a counter that may miss some\" thread_note_races
@@ -356,10 +356,13 @@ end
 
 test-each "orders of :asm code, told or not" ( "" "" 1 ) ( "flag_ thread_note_release" "flag_ thread_note_acquire" 0 )
     let r rn a an races in
-        ":asm put1 [* | p:rdi] -> [*] { mov qword [rdi], 1 } ;
-:asm get1 [* | p:rdi] -> [* | v:rax] { mov rax, [rdi] } ;
-:asm fill7 [* | p:rdi] -> [*] { mov qword [rdi], 7 } ;
-#w [* | p] -> [*]
+        "[* | p:any:rdi] -> [*]
+:asm put1 { mov qword [rdi], 1 } ;
+[* | p:any:rdi] -> [* | v:any:rax]
+:asm get1 { mov rax, [rdi] } ;
+[* | p:any:rdi] -> [*]
+:asm fill7 { mov qword [rdi], 7 } ;
+[* | p:any] -> [*]
 word w drop x 8 thread_note_write x fill7 " r rn str_cat " flag_ put1 end
 word main
     &w 0 thread_spawn
@@ -376,8 +379,8 @@ end
 
 # ---- Correct programs
 
-#silent [*, text | len] -> [*]
 # The program, at the default level and -O3, reports nothing.
+[*, text:ptr | len:int] -> [*]
 word silent
     program
     let t tn in
@@ -387,78 +390,78 @@ word silent
 end
 
 test-each "nothing is reported for"
-    ( "join" "#w [* | p] -> [*]
+    ( "join" "[* | p:any] -> [*]
 word w drop 1 x! end
 word main &w 0 thread_spawn thread_free x @ drop 2 x! &w 0 thread_spawn dup thread_join drop 3 x! thread_free 0 end" )
-    ( "thread_done?" "#w [* | p] -> [*]
+    ( "thread_done?" "[* | p:any] -> [*]
 word w drop 1 x! end
 word main &w 0 thread_spawn while dup thread_done? 0 == do thread_yield end x @ drop thread_free 0 end" )
-    ( "a mutex" "#w [* | p] -> [*]
+    ( "a mutex" "[* | p:any] -> [*]
 word w drop 500 for m mutex_lock 1 x+! x @ y! m mutex_unlock end end
 word main m mutex_init &w &w both 0 end" )
-    ( "a mutex held at the first start" "#w [* | p] -> [*]
+    ( "a mutex held at the first start" "[* | p:any] -> [*]
 word w drop m mutex_lock 1 x+! m mutex_unlock end
 word main m mutex_init m mutex_lock &w 0 thread_spawn 5 x! m mutex_unlock thread_free 0 end" )
-    ( "trylock" "#w [* | p] -> [*]
+    ( "trylock" "[* | p:any] -> [*]
 word w drop 200 for m mutex_trylock if 1 x+! m mutex_unlock end end end
 word main &w &w both 0 end" )
-    ( "an atomic flag" "#w [* | p] -> [*]
+    ( "an atomic flag" "[* | p:any] -> [*]
 word w drop 7 x! flag_ 1 atomic_store end
 word main &w 0 thread_spawn while flag_ atomic_load 0 == do cpu_pause end x @ puti cr 8 x! thread_free 0 end" )
-    ( "a lock of atomic_cas" "#w [* | p] -> [*]
+    ( "a lock of atomic_cas" "[* | p:any] -> [*]
 word w drop 300 for while flag_ 0 1 atomic_cas 0 == do cpu_pause end 1 x+! flag_ 0 atomic_store end end
 word main &w &w both 0 end" )
-    ( "a semaphore" "#w [* | p] -> [*]
+    ( "a semaphore" "[* | p:any] -> [*]
 word w drop 9 x! m sem_post end
 word main m 0 sem_init &w 0 thread_spawn m sem_wait x @ drop 1 x! thread_free 0 end" )
-    ( "a condition variable" "#w [* | p] -> [*]
+    ( "a condition variable" "[* | p:any] -> [*]
 word w drop m mutex_lock 1 x! n cond_signal m mutex_unlock end
 word main m mutex_init n cond_init &w 0 thread_spawn m mutex_lock while x @ 0 == do n m cond_wait end 2 x! m mutex_unlock thread_free 0 end" )
-    ( "a timed wait" "#w [* | p] -> [*]
+    ( "a timed wait" "[* | p:any] -> [*]
 word w drop m mutex_lock 1 x! n cond_broadcast m mutex_unlock end
 word main m mutex_init n cond_init &w 0 thread_spawn m mutex_lock while x @ 0 == do n m 5 cond_wait_ms drop end m mutex_unlock thread_free 0 end" )
-    ( "a channel" "#w [* | p] -> [*]
+    ( "a channel" "[* | p:any] -> [*]
 word w drop 200 for 8 halloc dup 7 ! x @ swap chan_put drop end x @ chan_close end
 word main 4 chan_new x! &w 0 thread_spawn while x @ chan_get do dup dup @ 1 + ! x @ chan_len drop hfree end drop thread_free x @ chan_free 0 end" )
-    ( "a wait group" "#w [* | p] -> [*]
+    ( "a wait group" "[* | p:any] -> [*]
 word w drop 1 x! y @ wg_done end
 word main wg_new dup y! 1 wg_add &w 0 thread_spawn y @ wg_wait x @ drop 1 x! thread_free y @ wg_free 0 end" )
-    ( "once" "#w [* | p] -> [*]
+    ( "once" "[* | p:any] -> [*]
 word w drop flag_ q( 5 x! ) once x @ drop end
 word main &w &w both 0 end" )
-    ( "a read-write lock" "#w [* | p] -> [*]
+    ( "a read-write lock" "[* | p:any] -> [*]
 word w drop 50 for y @ rw_write_lock 1 x+! y @ rw_write_unlock end end
-#r [* | p] -> [*]
+[* | p:any] -> [*]
 word r drop 50 for y @ rw_read_lock x @ drop y @ rw_read_unlock end end
 word main rw_new y! &w &r both &w &w both y @ rw_free 0 end" )
     ( "a pipe" "import linux.sl
-#w [* | p] -> [*]
+[* | p:any] -> [*]
 word w drop 5 x! y 4 + u32@ \"a\" syscall.write drop end
 word main y 0 syscall.pipe2 drop &w 0 thread_spawn y u32@ n 1 syscall.read drop x @ drop 6 x! thread_free 0 end" )
-    ( "the heap" "#w [* | p] -> [*]
+    ( "the heap" "[* | p:any] -> [*]
 word w drop 500 for i in i 63 band 8 + halloc dup i ! 200 hrealloc dup 192 + i ! hfree end end
 word main &w &w both &w &w both 0 end" )
-    ( "threads one after the other" "#w [* | p] -> [*]
+    ( "threads one after the other" "[* | p:any] -> [*]
 word w drop 1 x+! end
 word main 40 for &w 0 thread_spawn thread_free end x @ puti cr 0 end" )
-    ( "a thread of a thread" "#v [* | p] -> [*]
+    ( "a thread of a thread" "[* | p:any] -> [*]
 word v drop 1 x+! end
-#w [* | p] -> [*]
+[* | p:any] -> [*]
 word w drop 1 x! &v 0 thread_spawn thread_free 1 x+! end
 word main &w 0 thread_spawn thread_free 1 x+! 0 end" )
-    ( "the same order of locks" "#w [* | p] -> [*]
+    ( "the same order of locks" "[* | p:any] -> [*]
 word w drop 100 for m mutex_lock n mutex_lock 1 x+! n mutex_unlock m mutex_unlock end end
 word main &w &w both 0 end" )
     ( "different orders under a third lock" "global o
-#w [* | p] -> [*]
+[* | p:any] -> [*]
 word w drop o mutex_lock m mutex_lock n mutex_lock 1 x+! n mutex_unlock m mutex_unlock o mutex_unlock end
-#v [* | p] -> [*]
+[* | p:any] -> [*]
 word v drop o mutex_lock n mutex_lock m mutex_lock 1 x+! m mutex_unlock n mutex_unlock o mutex_unlock end
 word main &w &v both 0 end" )
     ( "different orders, a flag under a mutex between" "import time.sl
 global o
 global cv
-#w [* | p] -> [*]
+[* | p:any] -> [*]
 word w drop
     m mutex_lock n mutex_lock n mutex_unlock m mutex_unlock
     o mutex_lock 1 x! cv cond_signal o mutex_unlock
@@ -466,7 +469,7 @@ end
 word main &w 0 thread_spawn 40 sleep_ms
     o mutex_lock while x @ 0 == do cv o cond_wait end o mutex_unlock
     n mutex_lock m mutex_lock m mutex_unlock n mutex_unlock thread_free 0 end" )
-    ( "different orders, never at once" "#w [* | p] -> [*]
+    ( "different orders, never at once" "[* | p:any] -> [*]
 word w drop m mutex_lock n mutex_lock n mutex_unlock m mutex_unlock end
 word main n mutex_lock m mutex_lock m mutex_unlock n mutex_unlock &w 0 thread_spawn thread_free n mutex_lock m mutex_lock m mutex_unlock n mutex_unlock 0 end" )
     let name nn t tn in t tn silent end
@@ -497,7 +500,7 @@ import hash.sl
 import json.sl
 import sma.sl
 import slab.sl
-#w [* | i] -> [*]
+[* | i:int] -> [*]
 word w let i in
     40 for
         0 local_offset drop
@@ -534,14 +537,14 @@ end
 # ---- Random programs
 
 global r-state
-#rnd [* | n] -> [* | k]
 # 0 to n - 1.
+[* | n:int] -> [* | k:int]
 word rnd r-state @ 6364136223846793005 * 1442695040888963407 + dup r-state! 33 shr swap % end wrapping
 
 global r-b                      # the program
-#t+ [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word t+ r-b @ -rot strbuf_append drop end
-#n+ [* | n] -> [*]
+[* | n:int] -> [*]
 word n+ r-b @ swap strbuf_append_int drop end
 
 global r-threads
@@ -550,11 +553,11 @@ global r-want                   # the names of the cells raced on, a space after
 global r-order                  # locks in two orders: 0 none, 1 with nothing between, 2 one after the other
 sized_global r-plant 1024       # by phase and thread: the cell it accesses first (0: none), 1 to write
 
-#r-cell [*, phase | thread] -> [* | addr]
+[*, phase:int | thread:int] -> [* | addr:ptr]
 word r-cell swap 8 * + 16 * r-plant + end
 
-#random-op [*, thread | deep] -> [*]
 # Some code of a thread that races with nothing.
+[*, thread:int | deep:any] -> [*]
 word random-op
     let t deep in
         10 rnd let k in
@@ -589,8 +592,8 @@ word random-op
     end
 end
 
-#random-program [* | seed] -> [*]
 # r-b the program, r-want the cells it races on.
+[* | seed:int] -> [*]
 word random-program
     9973 * 17 + r-state!
     5 for 2 rnd drop end
@@ -615,7 +618,7 @@ word random-program
         end
     end
     r-threads @ for t in
-        "#t" t+ t n+ " [* | p] -> [*]\nword t" t+ t n+ "\n  drop\n" t+
+        "#t" t+ t n+ " [* | p:any] -> [*]\nword t" t+ t n+ "\n  drop\n" t+
         r-phases @ for p in
             # (the sleep: so that the two do not get stuck in the run)
             p 0 == t 0 == and r-order @ and if "  k0 mutex_lock k1 mutex_lock k1 mutex_unlock k0 mutex_unlock\n" t+ end
@@ -641,8 +644,8 @@ word random-program
     "  rw rw_free 0\nend\n" t+
 end
 
-#reported [*] -> [*, addr | len]
 # The names in the races reported by the last run, each once, in order.
+[*] -> [*, addr:ptr | len:int]
 word reported
     256 strbuf_new
     let b in
@@ -654,7 +657,7 @@ word reported
     end
 end
 
-#env-int [*, name, n | default] -> [* | value]
+[*, name:ptr, n:int | default:int] -> [* | value:int]
 word env-int
     let a n d in a n getenv if parse_int not if drop d end else 2drop d end end
 end

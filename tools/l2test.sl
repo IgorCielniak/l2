@@ -50,8 +50,8 @@ import is.sl
 #  Strings
 # ---------------------------------------------------------------------------
 
-#s+3 [*, a, an, b, bn, c | cn] -> [*, addr | len]
 # A new string of three.
+[*, a:ptr, an:int, b:ptr, bn:int, c:ptr | cn:int] -> [*, addr:ptr | len:int]
 word s+3
     let a an b bn c cn in
         an bn + cn + 16 + strbuf_new
@@ -59,27 +59,27 @@ word s+3
     end
 end
 
-#int>s [* | n:int] -> [*, addr | len]
 # The decimal digits of n, a new string.
+[* | n:int] -> [*, addr:ptr | len:int]
 word int>s
     32 strbuf_new swap strbuf_append_int strbuf_detach
 end
 
-#rstrip-nl [*, addr | len] -> [*, addr | len]
 # The string without the newlines at its end.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word rstrip-nl
     while dup 0 > and-if 2dup + 1 - u8@ 10 == end do 1 - end
 end
 
-#strip-nl [*, addr | len] -> [*, addr | len]
 # The string without newlines at either end.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word strip-nl
     while dup 0 > and-if over u8@ 10 == end do swap 1 + swap 1 - end
     rstrip-nl
 end
 
-#translate-newlines [*, addr | len] -> [*, addr | len]
 # A new string with "\r\n" and "\r" read as "\n" (Python's text mode).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word translate-newlines
     let a n in
         n 16 + strbuf_new 0
@@ -98,21 +98,21 @@ word translate-newlines
     end
 end
 
-#crlf>lf [*, addr | len] -> [*, addr | len]
 # A new string with "\r\n" read as "\n".
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word crlf>lf "\r\n" "\n" replace end
 
-#sb-line [*, sb, addr | len] -> [* | sb]
 # Appends the string and a newline.
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word sb-line strbuf_append 10 strbuf_append_char end
 
 # ---------------------------------------------------------------------------
 #  Globs, regular expressions
 # ---------------------------------------------------------------------------
 
-#matches-any? [*, name, namen | patterns] -> [* | flag]
 # test.py's match_patterns: no patterns, or one that is a glob of the name
 # or a part of it.
+[*, name:ptr, namen:int | patterns:ptr] -> [* | bool]
 word matches-any?
     let s sn pats in
         pats strlist_len 0 == if 1 ret end
@@ -125,9 +125,9 @@ word matches-any?
     end
 end
 
-#re-search? [*, text, textn, pat, patn | flags] -> [* | flag]
 # Whether the pattern (with REGEX_ flags) matches somewhere in the text; a
 # wrong pattern matches nothing.
+[*, text:ptr, textn:int, pat:ptr, patn:int | flags:int] -> [* | bool]
 word re-search?
     regex_compile dup 0 == if nip nip ret end
     let re in
@@ -136,9 +136,9 @@ word re-search?
     end
 end
 
-#re-match [*, text, textn, pat, patn | flags] -> [* | re]
 # The regex after a search of the text (regex_group reads it), or 0 when
 # nothing matched; free it with regex_free.
+[*, text:ptr, textn:int, pat:ptr, patn:int | flags:int] -> [* | re:ptr|0]
 word re-match
     regex_compile dup 0 == if nip nip ret end
     let t tn re in
@@ -146,8 +146,8 @@ word re-match
     end
 end
 
-#group [*, re, text | g] -> [*, addr | len]
 # Group g of the regex's last match in the text (a part of the text).
+[*, re:ptr, text:ptr | g:int] -> [*, addr:ptr | len:int]
 word group
     let re t g in
         re g regex_group over 0 < if 2drop "" ret end
@@ -159,14 +159,14 @@ end
 #  Files and paths
 # ---------------------------------------------------------------------------
 
-#slurp [*, path | pathn] -> [*, addr, len | ok]
 # The whole file (a new string), or 0 0 0.
+[*, path:ptr | pathn:int] -> [*, addr:ptr, len:int | ok:bool]
 word slurp
     file_read dup 0 == if drop 2drop 0 0 0 end
 end
 
-#spit [*, path, pathn, data | datan] -> [*]
 # Writes the file, making its directory first.
+[*, path:ptr, pathn:int, data:ptr | datan:int] -> [*]
 word spit
     let p pn d dn in
         p pn path_dir mkdir_p drop
@@ -174,30 +174,30 @@ word spit
     end
 end
 
-#exists [*, path | pathn] -> [* | flag]
 # Whether there is a file (or directory) at the path.
+[*, path:ptr | pathn:int] -> [* | bool]
 word exists exists? end
 
-#with-ext [*, src, srcn, ext | extn] -> [*, addr | len]
 # The source's path with ".sl" replaced by ext (Path.with_suffix).
+[*, src:ptr, srcn:int, ext:ptr | extn:int] -> [*, addr:ptr | len:int]
 word with-ext
     let s sn e en in
         s sn ".sl" ends_with? if s sn 3 - else s sn end e en str_cat
     end
 end
 
-#stem [*, path | pathn] -> [*, addr | len]
 # The file name without its last suffix.
+[*, path:ptr | pathn:int] -> [*, addr:ptr | len:int]
 word stem path_base path_stem end
 
-#dir? [*, path | pathn] -> [* | flag]
 # Whether the path is a directory.
+[*, path:ptr | pathn:int] -> [* | bool]
 word dir? is_dir? end
 
-#find-files [*, sl, dir, dirn, suffix, suffixn | nested] -> [* | sl]
 # Adds the files under dir (nested: at every depth; else only dir's own)
 # whose names end with suffix, as dir/... paths; the order is a directory's
 # entries by name, a subdirectory's files after its name.
+[*, sl:ptr, dir:ptr, dirn:int, suffix:ptr, suffixn:int | nested:int] -> [* | sl:ptr]
 word find-files
     let sl d dn sx sxn nested in
         d dn listdir dup 0 < if drop sl ret end
@@ -222,9 +222,9 @@ word find-files
     end
 end
 
-#path<? [*, a, an, b | bn] -> [* | flag]
 # Whether path a sorts before path b part by part (pathlib's order: "/"
 # before every other byte).
+[*, a:ptr, an:int, b:ptr | bn:int] -> [* | bool]
 word path<?
     0 let a an b bn i in
         begin
@@ -238,8 +238,8 @@ word path<?
     end
 end
 
-#sort-paths [* | sl] -> [* | sl]
 # Sorts a string list of paths in place (insertion sort, path<?).
+[* | sl:ptr] -> [* | sl:ptr]
 word sort-paths
     1 let sl i in
         while i sl strlist_len < do
@@ -367,34 +367,34 @@ enum Status passed updated skipped failed end
 
 global g_cases              # a dynamic array of cases
 
-#c-name [* | c] -> [*, addr | len]
+[* | c:Case] -> [*, addr:ptr | len:int]
 word c-name dup Case.name@ swap Case.name_len@ end
 
-#c-src [* | c] -> [*, addr | len]
+[* | c:Case] -> [*, addr:ptr | len:int]
 word c-src dup Case.src@ swap Case.src_len@ end
 
-#c-stub [* | c] -> [*, addr | len]
 # The source's file name without ".sl".
+[* | c:Case] -> [*, addr:ptr | len:int]
 word c-stub c-src stem end
 
-#c-file [*, c, ext | extn] -> [*, addr | len]
 # The file next to the source with that suffix in place of ".sl".
+[*, c:Case, ext:ptr | extn:int] -> [*, addr:ptr | len:int]
 word c-file rot c-src 2swap with-ext end
 
-#c-binary-name [* | c] -> [*, addr | len]
 # The name of the case's program: "binary", or the source's name.
+[* | c:Case] -> [*, addr:ptr | len:int]
 word c-binary-name
     dup Case.binary_len@ if dup Case.binary@ swap Case.binary_len@ else c-stub end
 end
 
-#c-binary [* | c] -> [*, addr | len]
 # Where the case's program is built.
+[* | c:Case] -> [*, addr:ptr | len:int]
 word c-binary
     c-binary-name g_build @ g_buildn @ 2swap path_join
 end
 
-#c-result [*, c, status, stage, stagen, msg, msgn, det | detn] -> [*]
 # Records the case's result (detn -1: no details).
+[*, c:Case, status:Status, stage:ptr, stagen:int, msg:ptr, msgn:int, det:ptr | detn:int] -> [*]
 word c-result
     let c:Case st sg sgn m mn d dn in
         st c.status!
@@ -408,8 +408,8 @@ end
 #  Metadata (.meta.json)
 # ---------------------------------------------------------------------------
 
-#truthy [* | node] -> [* | flag]
 # Python's bool() of a JSON value.
+[* | node:ptr] -> [* | bool]
 word truthy
     dup json_type
     let n t in
@@ -422,9 +422,9 @@ word truthy
     end
 end
 
-#json-strings [*, node | strip] -> [* | sl]
 # A JSON array of strings as a string list (each stripped, and empty ones
 # left out, when strip is set), or 0 when it is not one.
+[*, node:ptr | strip:int] -> [* | sl:ptr|0]
 word json-strings
     let n strip in
         n json_type JSON_ARRAY != if 0 ret end
@@ -442,8 +442,8 @@ word json-strings
     end
 end
 
-#json-secs>ms [* | node] -> [* | ms]
 # A number of seconds (an integer or a decimal fraction) in milliseconds.
+[* | node:ptr] -> [* | ms:any]
 word json-secs>ms
     dup json_type JSON_INT == if json_int 1000 * ret end
     json_str 0 0 0 1000
@@ -462,15 +462,15 @@ word json-secs>ms
     end
 end
 
-#meta-fail [*, c, msg | msgn] -> [*]
 # Marks the metadata wrong.
+[*, c:Case, msg:ptr | msgn:int] -> [*]
 word meta-fail
     let c:Case m mn in m c.merr! mn c.merr_len! end
 end
 
-#meta-str [*, c, node, key, keyn | strip] -> [*, addr, len | present]
 # A string member: its value (stripped when asked), 1; or 0 0 0 when the
 # key is not there; a value of another type marks the metadata wrong.
+[*, c:Case, node:ptr, key:ptr, keyn:int | strip:int] -> [*, addr:ptr|0, len:int | present:int]
 word meta-str
     let c n k kn strip in
         n k kn json_get dup 0 == if drop 0 0 0 ret end
@@ -481,8 +481,8 @@ word meta-str
     end
 end
 
-#meta-list [*, c, node, key, keyn | strip] -> [* | sl]
 # A member that is a list of strings, or 0 when the key is not there.
+[*, c:Case, node:ptr, key:ptr, keyn:int | strip:int] -> [* | sl:ptr|0]
 word meta-list
     let c n k kn strip in
         n k kn json_get dup 0 == if drop 0 ret end
@@ -492,8 +492,8 @@ word meta-list
     end
 end
 
-#meta-regex [*, c, node, key | keyn] -> [*, addr | len]
 # A regular expression member, or 0 -1 when the key is not there.
+[*, c:Case, node:ptr, key:ptr | keyn:int] -> [*, addr:ptr | len:int]
 word meta-regex
     let c n k kn in
         c n k kn 0 meta-str if
@@ -508,16 +508,16 @@ word meta-regex
     end
 end
 
-#meta-flag [*, c, node, key | keyn] -> [* | flag]
 # A member read as Python's bool(), 0 when it is not there.
+[*, c:Case, node:ptr, key:ptr | keyn:int] -> [* | bool]
 word meta-flag
     let c n k kn in
         n k kn json_get dup if truthy end
     end
 end
 
-#read-meta-env [*, c | node] -> [*]
 # The "env" member: NAME value pairs in the case's env list.
+[*, c:Case | node:ptr] -> [*]
 word read-meta-env
     let c:Case e in
         e json_type JSON_OBJECT != if
@@ -542,11 +542,11 @@ word read-meta-env
     end
 end
 
-#read-meta-skip-flags [*, c | node] -> [*]
 # The "skip_flags" member, --flags' options the case cannot hold under and
 # why ({"--check-memory": "..."}): skipped when --flags has one (an option
 # named without its =VALUE is it with any); "--leak-check" is this program's
 # option of that name.
+[*, c:Case | node:ptr] -> [*]
 word read-meta-skip-flags
     let c:Case e in
         e json_type JSON_OBJECT != if
@@ -574,8 +574,8 @@ word read-meta-skip-flags
     end
 end
 
-#read-meta [* | c] -> [*]
 # Sets the case's configuration from its .meta.json (TestCaseConfig).
+[* | c:Case] -> [*]
 word read-meta
     let c:Case in
         -1 c.stdin_len! -1 c.ctrm! -1 c.tmo!
@@ -647,9 +647,9 @@ end
 
 global g_doc_outputs        # string list: example source, its output, ...
 
-#looks-like-l2? [*, addr | len] -> [* | flag]
 # _looks_like_l2_example: a keyword of L2, no <placeholder>, not a shell
 # command.
+[*, addr:ptr | len:int] -> [* | bool]
 word looks-like-l2?
     trim
     let a n in
@@ -661,9 +661,9 @@ word looks-like-l2?
     end
 end
 
-#doc-source [*, addr | len] -> [*, addr, len | ok]
 # _normalize_doc_example_source: the example as a program (with an import
 # of the standard library when it has none), or 0 0 0.
+[*, addr:ptr | len:int] -> [*, addr:ptr|0, len:int | ok:bool]
 word doc-source
     dedent trim
     2dup looks-like-l2? not if 2drop 0 0 0 ret end
@@ -686,9 +686,9 @@ word doc-source
     end
 end
 
-#doc-slug [*, addr | len] -> [*, addr | len]
 # _doc_location_slug: lower case, runs of other bytes than letters and
 # digits as "_", at most 72 bytes.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word doc-slug
     let a n in
         n 1 + strbuf_new 0 0
@@ -713,9 +713,9 @@ word doc-slug
     end
 end
 
-#md-examples [*, sl, path, pathn, label | labeln] -> [* | sl]
 # Adds the l2 (or sl) fenced blocks of a Markdown file to sl as source,
 # location pairs; an ```output block right after one is its output.
+[*, sl:ptr, path:ptr, pathn:int, label:ptr | labeln:int] -> [* | sl:ptr]
 word md-examples
     let sl p pn l ln in
         p pn slurp not if 2drop sl ret end
@@ -753,8 +753,8 @@ word md-examples
     end
 end
 
-#doc-output [*, src | srcn] -> [*, addr, len | found]
 # The output shown after the example (the last one, as test.py's dict).
+[*, src:ptr | srcn:int] -> [*, addr:ptr, len:int | found:int]
 word doc-output
     let s sn in
         0 0 0
@@ -769,8 +769,8 @@ word doc-output
     end
 end
 
-#json-esc [*, sb, addr | len] -> [* | sb]
 # Appends the string as a JSON string literal.
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word json-esc
     let sb a n in
         sb '"' strbuf_append_char drop
@@ -789,10 +789,10 @@ word json-esc
     end
 end
 
-#doc-cases [* | sl] -> [* | sl]
 # Writes the documentation examples under the build directory (a .sl and a
 # .meta.json each, and a .expected for one shown with its output) and adds
 # their paths to sl.
+[* | sl:ptr] -> [* | sl:ptr]
 word doc-cases
     let out_ in
         strlist_new g_doc_outputs!
@@ -861,8 +861,8 @@ end
 #  Finding the cases
 # ---------------------------------------------------------------------------
 
-#extra-defaults [* | sl] -> [* | sl]
 # Adds the cases test.py always takes from extra_tests/.
+[* | sl:ptr] -> [* | sl:ptr]
 word extra-defaults
     "extra_tests/ct_test.sl" strlist_push "extra_tests/args.sl" strlist_push
     "extra_tests/c_extern.sl" strlist_push "extra_tests/c_extern_structs.sl" strlist_push
@@ -872,16 +872,16 @@ word extra-defaults
     "extra_tests/eval_test.sl" strlist_push "extra_tests/eval_test_simple.sl" strlist_push
 end
 
-#under? [*, path, pathn, dir | dirn] -> [* | flag]
 # Whether the path is in the directory (at any depth).
+[*, path:ptr, pathn:int, dir:ptr | dirn:int] -> [* | bool]
 word under?
     let p pn d dn in
         p pn d dn starts_with? and-if pn dn > and-if p dn + u8@ '/' == end end
     end
 end
 
-#resolve [*, path | pathn] -> [*, addr | len]
 # A path given on the command line, under the root unless absolute.
+[*, path:ptr | pathn:int] -> [*, addr:ptr | len:int]
 word resolve
     let p pn in
         p pn "./" starts_with? if 2 p+! -2 pn+! end
@@ -890,16 +890,16 @@ word resolve
     end
 end
 
-#run-example? [* | c] -> [* | flag]
 # Whether an example is run, not only compiled.
+[* | c:Case] -> [* | bool]
 word run-example?
     dup Case.runex@ if drop 1 ret end
     g_run_example @ strlist_len 0 == if drop 0 ret end
     c-name g_run_example @ matches-any?
 end
 
-#new-case [*, src | srcn] -> [* | c]
 # The case of a source file (_case_from_source).
+[*, src:ptr | srcn:int] -> [* | c:Case]
 word new-case
     let s sn in
         Case.size alloc dup Case.size memzero
@@ -934,8 +934,8 @@ word new-case
     end
 end
 
-#discover [*] -> [*]
 # Finds the cases, in test.py's order, into g_cases.
+[*] -> [*]
 word discover
     strlist_new
     g_tests @ g_testsn @ dir? if
@@ -1027,15 +1027,15 @@ struct Proc
     field timed_out 8
 end
 
-#p-out [* | p] -> [*, addr | len]
+[* | p:Proc] -> [*, addr:ptr | len:int]
 word p-out dup Proc.out@ swap Proc.out_len@ end
 
-#p-err [* | p] -> [*, addr | len]
+[* | p:Proc] -> [*, addr:ptr | len:int]
 word p-err dup Proc.err@ swap Proc.err_len@ end
 
-#new-proc [*, code, out, outn, err | errn] -> [* | p]
 # A result made up (of a step that did not run a program, or ran one whose
 # output was changed).
+[*, code:int, out:ptr, outn:int, err:ptr | errn:int] -> [* | p:ptr]
 word new-proc
     let code o on e en in
         Proc.size alloc dup Proc.size memzero
@@ -1045,8 +1045,8 @@ word new-proc
     end
 end
 
-#env-get [*, env, name | namen] -> [*, addr, len | found]
 # A variable of an environment list ("NAME=value" strings).
+[*, env:ptr, name:ptr | namen:int] -> [*, addr:ptr, len:int | found:int]
 word env-get
     let e k kn in
         0 0 0
@@ -1063,8 +1063,8 @@ word env-get
     end
 end
 
-#env-set [*, env, name, namen, value | valuen] -> [* | env]
 # A copy of the environment list with the variable set.
+[*, env:ptr, name:ptr, namen:int, value:ptr | valuen:int] -> [* | env:ptr]
 word env-set
     let e k kn v vn in
         strlist_new
@@ -1079,9 +1079,9 @@ word env-set
     end
 end
 
-#find-program [*, name | namen] -> [*, addr, len | found]
 # The program's path: the name itself when it has a "/", else the first
 # file of that name in the directories of the tests' PATH.
+[*, name:ptr | namen:int] -> [*, addr:ptr|0, len:int | found:int]
 word find-program
     let p pn in
         p pn "/" contains? if p pn 1 ret end
@@ -1101,8 +1101,8 @@ word find-program
     end
 end
 
-#c-array [* | sl] -> [* | addr]
 # The strings as a NULL-terminated array of C strings (copies).
+[* | sl:ptr] -> [* | addr:ptr]
 word c-array
     let sl in
         sl strlist_len 1 + 8 * alloc
@@ -1116,8 +1116,8 @@ word c-array
     end
 end
 
-#quote-arg [*, sb, addr | len] -> [* | sb]
 # Appends the argument as a shell would read it (shlex.quote).
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word quote-arg
     let sb a n in
         n 0 == if sb "''" strbuf_append ret end
@@ -1131,8 +1131,8 @@ word quote-arg
     end
 end
 
-#show-cmd [* | argv] -> [*]
 # Prints the command (test.py's -v).
+[* | argv:ptr] -> [*]
 word show-cmd
     let argv in
         256 strbuf_new
@@ -1145,8 +1145,8 @@ word show-cmd
     end
 end
 
-#errno-text [* | errno] -> [*, addr | len]
 # The message Python gives for an errno.
+[* | errno:int] -> [*, addr:ptr | len:int]
 word errno-text
     dup 2 == if drop "No such file or directory" ret end
     dup 13 == if drop "Permission denied" ret end
@@ -1158,18 +1158,18 @@ end
 #g_child                the pid of the command this process runs (0: none)
 global g_child
 
-#on-interrupt [* | sig] -> [*]
 # Ctrl-C or SIGTERM: the command's whole tree is killed, and this process
 # ends.
+[* | sig:int] -> [*]
 word on-interrupt
     g_child @ if g_child @ SIGKILL kill_tree ignore end
     128 + syscall.exit_group drop
 end
 callback void on-interrupt(int sig)
 
-#cmd-environment [*, cmd | env] -> [* | cmd]
 # Gives the command exactly the environment list ("NAME=value" strings):
 # every variable of this program's environment is removed, then these set.
+[*, cmd:ptr | env:ptr] -> [* | cmd:ptr]
 word cmd-environment
     let cmd env in
         envp
@@ -1191,25 +1191,25 @@ word cmd-environment
     end
 end
 
-#capture-file [* | fd] -> [*, addr | len]
 # What a command wrote to the anonymous file, from its start, as a new
 # string; the descriptor is closed.
+[* | fd:any] -> [*, addr:ptr | len:int]
 word capture-file
     dup 0 0 syscall.lseek drop
     dup fd_read_all ignore
     rot syscall.close drop
 end
 
-#status-code [* | status] -> [* | code]
 # A wait status as an exit status (-SIG for a signal).
+[* | status:int] -> [* | code:int]
 word status-code
     0xffff band
     dup 0x7f band 0 == if 8 shr 0xff band else 0x7f band neg end
 end
 
-#timeout-note [*, addr, len | ms] -> [*, addr | len]
 # The stderr with the note "<timed out after S.SSs>" on a line of its own,
 # as a new string.
+[*, addr:ptr, len:int | ms:int] -> [*, addr:ptr | len:int]
 word timeout-note
     let a n tmo in
         n 64 + strbuf_new
@@ -1235,12 +1235,12 @@ word timeout-note
     end
 end
 
-#run [*, argv, env, in, inn | timeout_ms] -> [* | proc]
 # Runs the command (argv: a string list, the program found in PATH; env: a
 # list of "NAME=value") in the root, with the input (inn -1: /dev/null),
 # killed, with its whole process tree, after timeout_ms (-1: never): its
 # exit status (-SIG for a signal, 124 when it was killed for time, 127 when
 # it could not start), stdout and stderr.
+[*, argv:ptr, env:ptr, in:ptr, inn:int | timeout_ms:int] -> [* | proc:ptr]
 word run
     let argv env inp inn tmo in
         g_verbose @ if argv show-cmd end
@@ -1287,9 +1287,9 @@ word run
     end
 end
 
-#format-proc [* | p] -> [*, addr | len]
 # _format_process_output: the outputs, stripped, under "stdout:" and
 # "stderr:", or "(no output)".
+[* | p:Proc] -> [*, addr:ptr | len:int]
 word format-proc
     let p:Proc in
         256 strbuf_new
@@ -1313,34 +1313,34 @@ global g_noten
 global g_det
 global g_detn
 
-#check [*, note, noten, det | detn] -> [*]
 # Sets the last check's note and details.
+[*, note:ptr, noten:int, det:ptr | detn:int] -> [*]
 word check
     g_detn! g_det! g_noten! g_note!
 end
 
-#passed [*] -> [* | status]
+[*] -> [* | status:Status]
 word passed "" 0 -1 check Status.passed end
 
-#op@ [*, ops, i | field] -> [* | x]
 # Field 0 (the kind: 0 a line of both, 1 only of a, 2 only of b), 1 (the
 # line of a) or 2 (of b) of edit i.
+[*, ops:ptr, i:int | field:int] -> [* | any]
 word op@
     let o i f in o i 3 * f + da_get end
 end
 
-#lcs [*, a, b, i | j] -> [* | n]
 # Entry (i, j) of the table of longest common subsequences.
+[*, a:ptr, b:int, i:int | j:int] -> [* | n:int]
 word lcs
     let t m i j in
         t i m 1 + * j + 8 * + @
     end
 end
 
-#lcs-diff [*, sb, a, b | t] -> [* | sb]
 # Appends a unified diff of the lists of lines a and b (3 lines of context;
 # t: the table of longest common subsequences of their tails, or 0 to treat
 # every line as changed).
+[*, sb:ptr, a:ptr, b:ptr | t:ptr] -> [* | sb:ptr]
 word lcs-diff
     let sb a b t in
         a strlist_len b strlist_len 64 da_new 0 0
@@ -1416,8 +1416,8 @@ word lcs-diff
     end
 end
 
-#unified-range [*, sb, start | len] -> [* | sb]
 # Appends a hunk's range as difflib writes it.
+[*, sb:ptr, start:int | len:int] -> [* | sb:ptr]
 word unified-range
     let sb s l in
         l 1 == if sb s 1 + strbuf_append_int ret end
@@ -1426,9 +1426,9 @@ word unified-range
     end
 end
 
-#lcs-table [*, a | b] -> [* | t]
 # The table of longest common subsequences of the tails of two lists of
 # lines, or 0 when it would be too large.
+[*, a:ptr | b:ptr] -> [* | t:ptr|0]
 word lcs-table
     let a b in
         a strlist_len b strlist_len
@@ -1461,9 +1461,9 @@ word lcs-table
     end
 end
 
-#diff-text [*, exp, expn, act, actn, label | labeln] -> [*, addr | len]
 # A unified diff of the expected and the actual text, or "" when they have
 # the same lines.
+[*, exp:ptr, expn:int, act:ptr, actn:int, label:ptr | labeln:int] -> [*, addr:ptr | len:int]
 word diff-text
     let e en x xn l ln in
         e en lines x xn lines
@@ -1482,8 +1482,8 @@ word diff-text
     end
 end
 
-#sort-lines [*, addr | len] -> [*, addr | len]
 # A new string: the lines sorted (a final newline kept).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word sort-lines
     let t tn in
         t tn lines
@@ -1512,9 +1512,9 @@ word sort-lines
     end
 end
 
-#mask-build [*, c, addr | len] -> [*, addr | len]
 # _mask_build_path: the build directory as <build>, other paths of the
 # program as <build>/NAME.
+[*, c:Case, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word mask-build
     let c t tn in
         t tn g_build @ g_buildn @ "<build>" replace
@@ -1526,8 +1526,8 @@ word mask-build
     end
 end
 
-#re-sub [*, text, textn, pat, patn, flags, repl | repln] -> [*, addr | len]
 # A new string: every match of the pattern replaced (regex_replace).
+[*, text:ptr, textn:int, pat:ptr, patn:int, flags:int, repl:ptr | repln:int] -> [*, addr:ptr | len:int]
 word re-sub
     let t tn p pn f r rn in
         p pn f regex_compile
@@ -1535,8 +1535,8 @@ word re-sub
     end
 end
 
-#normalize-output [*, c, label, labeln, text | textn] -> [*, addr | len]
 # _normalize_case_output.
+[*, c:Case, label:ptr, labeln:int, text:ptr | textn:int] -> [*, addr:ptr | len:int]
 word normalize-output
     let c l ln t tn in
         t tn
@@ -1562,19 +1562,19 @@ word normalize-output
     end
 end
 
-#write-file [*, path, pathn, text | textn] -> [*]
+[*, path:ptr, pathn:int, text:ptr | textn:int] -> [*]
 word write-file spit end
 
-#ct-mode? [* | c] -> [* | flag]
 # Whether main runs at compile time for the case (--ct-run-main, --script
 # or --leak-check).
+[* | c:Case] -> [* | bool]
 word ct-mode?
     dup ctrm? over script-mode? or swap leak-mode? or
 end
 
-#compare [*, c, label, labeln, path, pathn, actual, actualn, create | ignore] -> [* | status]
 # _compare_stream: the actual text against the expectation file (created
 # or updated with --update).
+[*, c:Case, label:ptr, labeln:int, path:ptr, pathn:int, actual:ptr, actualn:int, create:int | ignore:int] -> [* | status:Status]
 word compare
     let c l ln p pn x xn create ignore in
         x xn crlf>lf c -rot l ln 2swap normalize-output
@@ -1614,8 +1614,8 @@ word compare
     end
 end
 
-#check-regex [*, label, labeln, pat, patn, text | textn] -> [* | status]
 # _check_regex_stream.
+[*, label:ptr, labeln:int, pat:ptr, patn:int, text:ptr | textn:int] -> [* | status:Status]
 word check-regex
     let l ln p pn t tn in
         t tn crlf>lf
@@ -1634,9 +1634,9 @@ end
 #  Assembly checks
 # ---------------------------------------------------------------------------
 
-#asm-hits [*, c, file | filen] -> [*, matched, missing | ok]
 # The patterns of the file (one a line, "re:" a regular expression, "#" a
 # comment) found and not found in the case's generated assembly.
+[*, c:Case, file:ptr | filen:int] -> [*, matched:ptr|0, missing:ptr|0 | ok:bool]
 word asm-hits
     let c f fn in
         g_build @ g_buildn @ c c-stub ".asm" str_cat path_join
@@ -1668,8 +1668,8 @@ word asm-hits
     end
 end
 
-#bullets [*, sb | sl] -> [* | sb]
 # Appends "- ITEM" lines.
+[*, sb:ptr | sl:ptr] -> [* | sb:ptr]
 word bullets
     let sb sl in
         sl strlist_len for
@@ -1679,7 +1679,7 @@ word bullets
     end
 end
 
-#check-asm-forbid [* | c] -> [* | status]
+[* | c:Case] -> [* | status:Status]
 word check-asm-forbid
     let c in
         c ".asm.forbid" c-file
@@ -1695,7 +1695,7 @@ word check-asm-forbid
     end
 end
 
-#check-asm-require [* | c] -> [* | status]
+[* | c:Case] -> [* | status:Status]
 word check-asm-require
     let c in
         c ".asm.require" c-file
@@ -1711,8 +1711,8 @@ word check-asm-require
     end
 end
 
-#word-label [*, name | namen] -> [*, addr | len]
 # A word's assembly label (the compiler's sanitize_label).
+[*, name:ptr | namen:int] -> [*, addr:ptr | len:int]
 word word-label
     let a n in
         n 8 + strbuf_new "w_" strbuf_append
@@ -1732,9 +1732,9 @@ word word-label
     end
 end
 
-#golden-asm [*, asm, asmn, src | srcn] -> [*, addr | len]
 # golden_word_asm: the assembly of the words the source defines, branch and
 # data labels numbered in order of appearance.
+[*, asm:ptr, asmn:int, src:ptr | srcn:int] -> [*, addr:ptr | len:int]
 word golden-asm
     let asm asmn s sn in
         strlist_new
@@ -1824,7 +1824,7 @@ end
 #  Modes
 # ---------------------------------------------------------------------------
 
-#script-mode? [* | c] -> [* | flag]
+[* | c:Case] -> [* | bool]
 word script-mode?
     let c:Case in
         g_script @ not if 0 ret end
@@ -1833,8 +1833,8 @@ word script-mode?
     end
 end
 
-#ctrm? [* | c] -> [* | flag]
 # Whether the case's main runs at compile time under --ct-run-main.
+[* | c:Case] -> [* | bool]
 word ctrm?
     let c:Case in
         c.ctrm@ 0 >= if g_ctrm @ c.ctrm@ and ret end
@@ -1843,9 +1843,9 @@ word ctrm?
     end
 end
 
-#runtime-args [* | c] -> [* | sl]
 # The program's arguments: "args", or the .args file split as a shell
 # would split it.
+[* | c:Case] -> [* | sl:ptr]
 word runtime-args
     dup Case.args@ dup if nip ret end drop
     ".args" c-file slurp not if 2drop strlist_new ret end
@@ -1880,7 +1880,7 @@ word runtime-args
     end
 end
 
-#leak-mode? [* | c] -> [* | flag]
+[* | c:Case] -> [* | bool]
 word leak-mode?
     let c:Case in
         g_leak @ not if 0 ret end
@@ -1891,16 +1891,16 @@ word leak-mode?
     end
 end
 
-#stdin-data [* | c] -> [*, addr | len]
 # The program's input ("stdin", or the .stdin file), or 0 -1.
+[* | c:Case] -> [*, addr:ptr | len:int]
 word stdin-data
     dup Case.stdin_len@ 0 >= if dup Case.stdin@ swap Case.stdin_len@ ret end
     ".stdin" c-file slurp not if 2drop 0 -1 end
 end
 
-#case-env [* | c] -> [* | env]
 # The environment of the case's commands: this program's, the case's
 # "env".
+[* | c:Case] -> [* | env:any]
 word case-env
     let c:Case in
         g_base_env @
@@ -1913,9 +1913,9 @@ word case-env
     end
 end
 
-#children-us [*] -> [* | us]
 # The CPU time (user and system) of the commands this process has waited
 # for, in microseconds.
+[*] -> [* | us:any]
 word children-us
     144 alloc
     let ru in
@@ -1924,8 +1924,8 @@ word children-us
     end
 end
 
-#timed-run [*, argv, env, in, inn, timeout_ms | cell] -> [* | proc]
 # run, with the command's CPU time added to the cell.
+[*, argv:ptr, env:ptr, in:ptr, inn:int, timeout_ms:int | cell:ptr] -> [* | proc:ptr]
 word timed-run
     children-us
     let cell before in
@@ -1934,8 +1934,8 @@ word timed-run
     end
 end
 
-#collect-output [* | p] -> [*, addr | len]
 # _collect_compile_output: stdout, then stderr on a line of its own.
+[* | p:Proc] -> [*, addr:ptr | len:int]
 word collect-output
     let p:Proc in
         p p-out p.err_len@ if
@@ -1945,8 +1945,8 @@ word collect-output
     end
 end
 
-#strs-push [*, sl | other] -> [* | sl]
 # Appends the strings of another list.
+[*, sl:ptr | other:ptr] -> [* | sl:ptr]
 word strs-push
     let sl o in
         o strlist_len for
@@ -1956,8 +1956,8 @@ word strs-push
     end
 end
 
-#asm-case? [* | c] -> [* | flag]
 # The case has a file its assembly is compared with, and no -O of its own.
+[* | c:Case] -> [* | bool]
 word asm-case?
     let c:Case in
         c.cargs@ strlist_len for i in c.cargs@ i strlist_get "-O" starts_with? if 0 ret end end
@@ -1965,12 +1965,12 @@ word asm-case?
     end
 end
 
-#flags-push [*, sl | c] -> [* | sl]
 # Adds --flags for the case: without an -O1, -O2 or -O3 for a
 # --fast-build case (it compiles without optimizations; the compiler
 # refuses both), and without --pie for one that builds an object or a
 # library (--pie is a program's).  A case whose assembly is compared is built with -O1,
 # whose code its files hold.
+[*, sl:ptr | c:Case] -> [* | sl:ptr]
 word flags-push
     let sl c in
         g_flags @ strlist_len 0 == if c asm-case? if sl "-O1" strlist_push sl! end end
@@ -1994,8 +1994,8 @@ end
 #  Building and running a case
 # ---------------------------------------------------------------------------
 
-#compile [*, c, libs, src | srcn] -> [* | proc]
 # Runs the compiler on the case (_compile).
+[*, c:Case, libs:ptr, src:ptr | srcn:int] -> [* | proc:ptr]
 word compile
     let c:Case libs s sn in
         strlist_new g_compiler @ g_compilern @ strlist_push
@@ -2003,6 +2003,8 @@ word compile
         s sn strlist_push
         c.cargs@ "--check" strlist_index_of 0 < if "-o" strlist_push c c-binary strlist_push end
         "--no-cache" strlist_push
+        # (a case has the effects that it is about)
+        "--no-effects" strlist_push
         g_build_default @ not if "--temp-dir" strlist_push g_build @ g_buildn @ strlist_push end
         c.libs@ strlist_len for
             c.libs@ c.libs@ strlist_len r@ - strlist_get
@@ -2050,9 +2052,9 @@ word compile
     end
 end
 
-#runtime-entry [* | c] -> [*, addr | len]
 # How the program is named on its command line: ./PATH from the root, or
 # its absolute path when it is not under the root.
+[* | c:Case] -> [*, addr:ptr | len:int]
 word runtime-entry
     c-binary
     2dup g_root @ g_rootn @ under? if
@@ -2060,14 +2062,14 @@ word runtime-entry
     end
 end
 
-#c-timeout [* | c] -> [* | ms]
+[* | c:Case] -> [* | ms:any]
 word c-timeout
     Case.tmo@ dup 0 < if drop g_timeout_ms @ end
 end
 
-#emulated [* | argv] -> [* | argv]
 # The command of a program to run, under the emulator on an ARM host
 # (wrap_runtime_command; not when it already runs the emulator).
+[* | argv:ptr] -> [* | argv:ptr]
 word emulated
     g_qemu @ not if ret end
     dup 0 strlist_get path_base g_qemu @ g_qemun @ path_base streq if ret end
@@ -2076,8 +2078,8 @@ word emulated
     end
 end
 
-#run-binary [* | c] -> [* | proc]
 # Runs the case's program (_run_binary).
+[* | c:Case] -> [* | proc:ptr]
 word run-binary
     let c in
         strlist_new c runtime-entry strlist_push c runtime-args strs-push emulated
@@ -2085,24 +2087,24 @@ word run-binary
     end
 end
 
-#find-cc [*] -> [*, addr, len | found]
 # A C compiler: cc, gcc or clang.
+[*] -> [*, addr:ptr, len:int | found:int]
 word find-cc
     "cc" find-program if 1 ret end 2drop
     "gcc" find-program if 1 ret end 2drop
     "clang" find-program
 end
 
-#libl2-path [*] -> [*, addr | len]
 # The static libl2 the use_l2 cases link: build/libl2s.a.
+[*] -> [*, addr:ptr | len:int]
 word libl2-path
     g_root @ g_rootn @ "build/libl2s.a" path_join
 end
 
-#native-libs [* | c] -> [*, libs | ok]
 # Builds the case's C fixture (NAME.c next to it) or names libl2 (the
 # library --libl2 chose): the libraries to link; ok 0 when that failed (the
 # note says why).
+[* | c:Case] -> [*, libs:ptr|0 | ok:bool]
 word native-libs
     let c:Case in
         c.usel2@ if
@@ -2138,9 +2140,9 @@ word native-libs
     end
 end
 
-#doc-fallback [*, c, proc | libs] -> [* | proc]
 # _compile_doc_example_fallback: a documentation example of top-level code
 # compiled again as the body of a word, or 0.
+[*, c:Case, proc:Proc | libs:ptr] -> [* | proc:ptr|0]
 word doc-fallback
     let c:Case p libs in
         c.doc@ not if 0 ret end
@@ -2176,8 +2178,8 @@ word doc-fallback
     end
 end
 
-#events-error [* | c] -> [*, addr, len | failed]
 # _check_expected_events: which expected events the event stream lacks.
+[* | c:Case] -> [*, addr:ptr|0, len:int | failed:int]
 word events-error
     let c:Case in
         c.events@ strlist_len 0 == if 0 0 0 ret end
@@ -2219,8 +2221,8 @@ word events-error
     end
 end
 
-#run-external [* | c] -> [*, proc | ok]
 # Builds the C caller of the case's library and runs it (_run_external_caller).
+[* | c:Case] -> [*, proc:ptr|0 | ok:bool]
 word run-external
     let c:Case in
         c.ext@ c.ext_len@
@@ -2261,9 +2263,9 @@ word run-external
     end
 end
 
-#script-stdout [*, addr | len] -> [*, addr | len]
 # _script_runtime_stdout: the program's output from the compiler's, without
 # the compiler's own notes.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word script-stdout
     let t tn in
         "[info] skipped artifact generation (--no-artifact)"
@@ -2290,20 +2292,20 @@ word script-stdout
     end
 end
 
-#fail [*, c, stage, stagen, msg, msgn, det | detn] -> [*]
 # Records a failure.
+[*, c:Case, stage:ptr, stagen:int, msg:ptr, msgn:int, det:ptr | detn:int] -> [*]
 word fail
     let c sg sgn m mn d dn in c Status.failed sg sgn m mn d dn c-result end
 end
 
-#fail-check [*, c, stage | stagen] -> [*]
 # Records the last check's failure.
+[*, c:Case, stage:ptr | stagen:int] -> [*]
 word fail-check
     g_note @ g_noten @ g_det @ g_detn @ fail
 end
 
-#expected-compile-failure [*, c | proc] -> [*]
 # _handle_expected_compile_failure.
+[*, c:Case | proc:Proc] -> [*]
 word expected-compile-failure
     let c p:Proc in
         p.code@ 0 == if
@@ -2317,8 +2319,8 @@ word expected-compile-failure
     end
 end
 
-#compile-output-check [*, c | proc] -> [* | status]
 # _check_compile_output: the compiler's output against .compile.expected.
+[*, c:Case | proc:Proc] -> [* | status:Status]
 word compile-output-check
     let c p in
         c ".compile.expected" c-file exists
@@ -2340,8 +2342,8 @@ word compile-output-check
     end
 end
 
-#run-case [* | c] -> [*]
 # Runs the case and records its result (_run_case).
+[* | c:Case] -> [*]
 word run-case
     let c:Case in
         c.merr_len@ if c "meta" c.merr@ c.merr_len@ 0 -1 fail ret end
@@ -2462,8 +2464,8 @@ word run-case
     end
 end
 
-#nob-check [*, c, out | outn] -> [* | status]
 # nob_test lists the root: its output against ls's, both sorted.
+[*, c:Case, out:ptr | outn:int] -> [* | status:Status]
 word nob-check
     let c o on in
         strlist_new "ls" strlist_push c case-env 0 -1 -1 run
@@ -2480,9 +2482,9 @@ end
 
 global g_requirements       # string list: a requirement's name, "1" or "0" (whether it is met), ...
 
-#requirement-met? [*, name | namen] -> [* | flag]
 # Whether the library a case requires is there: libNAME.a or libNAME.so in
 # the root's tools/vendor, or libNAME.so in the system's library directories.  The answer is kept.
+[*, name:ptr | namen:int] -> [* | bool]
 word requirement-met?
     let m mn in
         g_requirements @ 0 == if strlist_new g_requirements! end
@@ -2507,8 +2509,8 @@ word requirement-met?
     end
 end
 
-#deps-missing? [* | c] -> [* | flag]
 # Whether a module the case requires is missing.
+[* | c:Case] -> [* | bool]
 word deps-missing?
     Case.requires@
     let rq in
@@ -2520,11 +2522,11 @@ end
 #  Reporting
 # ---------------------------------------------------------------------------
 
-#out [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word out write_buf end
 
-#tag [*, text, textn, color | colorn] -> [*]
 # Writes "[TEXT]" in the color (an ANSI code) on a terminal.
+[*, text:ptr, textn:int, color:ptr | colorn:int] -> [*]
 word tag
     let t tn k kn in
         g_color @ if "\e[" out k kn out "m" out end
@@ -2533,8 +2535,8 @@ word tag
     end
 end
 
-#print-result [* | c] -> [*]
 # _print_result.
+[* | c:Case] -> [*]
 word print-result
     let c:Case in
         c.status@
@@ -2555,22 +2557,22 @@ word print-result
     end
 end
 
-#cpu-of [*, cases, n | running] -> [* | us]
 # The CPU time of the cases' compiles, or of their programs' runs.
+[*, cases:ptr, n:int | running:int] -> [* | us:any]
 word cpu-of
     let cs n running in
         0 n for j in j cs swap da_get running if Case.run_us@ else Case.build_us@ end + end
     end
 end
 
-#put-secs [* | us] -> [*]
 # Microseconds as seconds with two decimals.
+[* | us:int] -> [*]
 word put-secs
     5000 + 10000 / 32 strbuf_new swap 2 strbuf_append_fixed strbuf_detach out
 end
 
-#print-summary [*, cases, n | ns] -> [*]
 # _print_summary, and how long the run took.
+[*, cases:ptr, n:int | ns:int] -> [*]
 word print-summary
     let cs n ns in
         0 0 0 0
@@ -2606,8 +2608,8 @@ word print-summary
     end
 end
 
-#print-durations [*, cases | n] -> [*]
 # The g_durations slowest cases, slowest first.
+[*, cases:ptr | n:int] -> [*]
 word print-durations
     let cs n in
         g_durations @ n min 8 * alloc g_durations @ n min
@@ -2644,8 +2646,8 @@ word print-durations
     end
 end
 
-#print-listing [*, cases | n] -> [*]
 # _print_listing: the names, and their descriptions.
+[*, cases:ptr | n:int] -> [*]
 word print-listing
     let cs n in
         0 n for cs n r@ - da_get Case.name_len@ max end
@@ -2667,14 +2669,14 @@ end
 #  Running cases side by side
 # ---------------------------------------------------------------------------
 
-#put-cell [*, sb | x] -> [* | sb]
 # Appends a cell.
+[*, sb:ptr | int] -> [* | sb:ptr]
 word put-cell
     8 alloc dup rot ! 8 strbuf_append
 end
 
-#send-result [*, c | fd] -> [*]
 # Writes the case's result to the descriptor (in the case's process).
+[*, c:Case | fd:any] -> [*]
 word send-result
     let c:Case fd in
         256 strbuf_new
@@ -2694,8 +2696,8 @@ word send-result
     end
 end
 
-#receive-result [*, c | fd] -> [*]
 # Reads the case's result back (in the runner).
+[*, c:Case | fd:any] -> [*]
 word receive-result
     let c:Case fd in
         fd 0 2 syscall.lseek 0 max
@@ -2724,8 +2726,8 @@ word receive-result
     end
 end
 
-#case-process [* | c] -> [*]
 # Runs the case in this (forked) process and ends it.
+[* | c:Case] -> [*]
 word case-process
     let c in
         monotonic_ns
@@ -2738,9 +2740,9 @@ end
 global g_l2_failure         # why libl2 could not be built, or 0
 global g_l2_failuren
 
-#l2s-newest [*] -> [* | ns]
 # The time of the latest change of l2s or of a source of its library
 # (a missing one counts for nothing).
+[*] -> [* | ns:int]
 word l2s-newest
     0
     g_root @ g_rootn @ "selfhost/libl2s.sl" path_join file_mtime_ns max
@@ -2764,10 +2766,10 @@ word l2s-newest
     g_root @ g_rootn @ "selfhost/l2s" path_join file_mtime_ns max
 end
 
-#build-libl2 [*] -> [* | proc]
 # Builds libl2 by tools/build_libl2s.sh when build/libl2s.a or
 # build/libl2s.so is missing or older than l2s or its sources; the result
 # of the build (0 when nothing needed one).
+[*] -> [* | proc:ptr|0]
 word build-libl2
     g_root @ g_rootn @ "build/libl2s.a" path_join g_root @ g_rootn @ "build/libl2s.so" path_join
     let a an so son in
@@ -2780,12 +2782,12 @@ word build-libl2
     end
 end
 
-#ensure-libl2 [* | cases] -> [*]
 # Builds libl2 (build/libl2s.*) when
 # a selected case that runs (not skipped, its metadata right) needs it and
 # it is stale, under build/libl2s.build-lock as
 # test.py takes them (runs side by side share build/); a failure is the
 # result of every case that links it.
+[* | cases:ptr] -> [*]
 word ensure-libl2
     let cs in
         0 cs da_len for
@@ -2809,9 +2811,9 @@ word ensure-libl2
     end
 end
 
-#next-case [*, cases, n, launched, pids, idxs | from:int] -> [* | i]
 # The first case from `from` not started yet whose program's name no
 # running case shares, or -1.
+[*, cases:ptr, n:int, launched:ptr, pids:ptr, idxs:ptr | from:int] -> [* | i:int]
 word next-case
     let cs n launched pids idxs i in
         -1
@@ -2833,8 +2835,8 @@ word next-case
     end
 end
 
-#launch [*, i, c, pids, idxs | fds] -> [*]
 # Starts case i (c) in a process of its own, in a free slot.
+[*, i:int, c:Case, pids:ptr, idxs:ptr | fds:ptr] -> [*]
 word launch
     let i c pids idxs fds in
         "l2test-result" drop 1 syscall.memfd_create
@@ -2858,10 +2860,10 @@ word launch
     end
 end
 
-#run-cases [*, cases | n] -> [* | done]
 # Runs the cases, at most g_jobs at a time, printing each result in order
 # as soon as it and those before it are in; the number of cases reported
 # (fewer than n after a failure with --stop-on-fail).
+[*, cases:ptr | n:int] -> [* | done:any]
 word run-cases
     let cs n in
         g_jobs @ 8 * alloc g_jobs @ 8 * alloc g_jobs @ 8 * alloc
@@ -2934,8 +2936,8 @@ end
 #  The command line
 # ---------------------------------------------------------------------------
 
-#arg-error [*, msg | msgn] -> [*]
 # Reports a command-line mistake and exits with status 2.
+[*, msg:ptr | msgn:int] -> [*]
 word arg-error
     "l2test: " ewrite_buf ewrite_buf "\n" ewrite_buf 2 syscall.exit_group drop
 end
@@ -2949,22 +2951,22 @@ global g_bdn
 global g_rd
 global g_rdn
 
-#parse-int-arg [*, addr | len] -> [* | n]
+[*, addr:ptr | len:int] -> [* | n:int]
 word parse-int-arg
     let a n in
         a n parse_int not if drop a n " is not a number" str_cat arg-error 0 end
     end
 end
 
-#parse-secs [*, addr | len] -> [* | ms]
 # A number of seconds (with a decimal fraction) in milliseconds.
+[*, addr:ptr | len:int] -> [* | ms:any]
 word parse-secs
     json_parse dup 0 == if drop "--runtime-timeout needs a number of seconds" arg-error 0 end
     json-secs>ms
 end
 
-#set-flags [*, addr | len] -> [*]
 # --flags: the compiler flags, split at spaces.
+[*, addr:ptr | len:int] -> [*]
 word set-flags
     ' ' split_char strlist_new
     let parts fl in
@@ -2976,10 +2978,10 @@ word set-flags
     end
 end
 
-#print-golden-asm [*, asm_path, asm_pathn, src_path | src_pathn] -> [*]
 # --golden-asm PROGRAM.asm SOURCE.sl: prints the view a NAME.asm.golden
 # file holds (the assembly of the words the source defines, labels
 # renumbered), and exits.
+[*, asm_path:ptr, asm_pathn:int, src_path:ptr | src_pathn:int] -> [*]
 word print-golden-asm
     let ap an sp sn in
         ap an slurp not if "--golden-asm: cannot read the assembly" arg-error end
@@ -2989,8 +2991,8 @@ word print-golden-asm
     end
 end
 
-#declare-options [*] -> [* | ap]
 # The command line's parser.
+[*] -> [* | ap:ptr]
 word declare-options
     "l2test" "Runs the L2 test corpus, many cases at a time.\nPATTERN...: glob or substring filters for case names.\nAn option with a / after its dashes (--/update, -/j 4) is commented out: ignored, with its value." ap_new
     "jobs" 'j' "cases at once (default: the CPUs)" ap_option
@@ -3016,7 +3018,7 @@ word declare-options
     "root" 0 "the repository (default: the current directory)" ap_option
 end
 
-#parse-args [*] -> [*]
+[*] -> [*]
 word parse-args
     strlist_new g_patterns!
     strlist_new g_run_example!
@@ -3075,8 +3077,8 @@ word parse-args
     g_bd @ g_bdn @ resolve g_buildn! g_build!
 end
 
-#env-flag [*, name | namen] -> [* | flag]
 # Whether the variable is set to something other than "", 0, false or no.
+[*, name:ptr | namen:int] -> [* | bool]
 word env-flag
     g_base_env @ -rot env-get not if 2drop 0 ret end
     trim to_lower
@@ -3085,9 +3087,9 @@ word env-flag
     end
 end
 
-#setup [*] -> [*]
 # Everything the options imply: the build directory, the compiler, the
 # environment, the number of jobs and colors.
+[*] -> [*]
 word setup
     g_build @ g_buildn @ g_root @ g_rootn @ "build" path_join streq g_build_default!
     g_build @ g_buildn @ g_root @ g_rootn @ under? if

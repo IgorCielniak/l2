@@ -3,8 +3,8 @@
 
 import libs/mux_api.sl
 
-#shown [* | name:str] -> [*]
 # Goes to the session, when somebody looks at one.
+[* | name:str] -> [*]
 word shown
     let name:str in
         "list-clients" mux-out nip if
@@ -15,7 +15,7 @@ word shown
     end
 end
 
-#there? [* | name:str] -> [* | flag:flag]
+[* | name:str] -> [* | bool]
 word there?
     let name:str in
         sessions let all in
@@ -28,7 +28,7 @@ word there?
     end
 end
 
-#project [* | dir:str] -> [*]
+[* | dir:str] -> [*]
 word project
     let dir:str in
         dir is_dir? not if "there is no directory " dir str_cat throw_msg end

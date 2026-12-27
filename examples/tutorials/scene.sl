@@ -36,11 +36,11 @@ variant Shape
 end
 derive show eq json
 
-#Vec.set [*, v:Vec, x | y] -> [*]
+[*, v:Vec, int | y:int] -> [*]
 word Vec.set let v:Vec x y in x v.x! y v.y! end end
 
-#Box.add [*, b:Box, x | y] -> [*]
 # Makes the box as large as it takes to hold the point.
+[*, b:Box, int | y:int] -> [*]
 word Box.add
   let b:Box x y in
     x b.min.x@ min b.min.x!  y b.min.y@ min b.min.y!
@@ -48,7 +48,7 @@ word Box.add
   end
 end
 
-#Shape.area [* | s:Shape] -> [* | n]
+[* | s:Shape] -> [* | n:int]
 word Shape.area
   match
     [Shape.circle _ r] => r r * 314 * 100 /
@@ -56,8 +56,8 @@ word Shape.area
   end
 end
 
-#Shape.ok? [* | s:Shape] -> [* | flag]
 # Whether the shape has a size.
+[* | s:Shape] -> [* | bool]
 word Shape.ok?
   match
     [Shape.circle _ r] => r 0 >
@@ -65,8 +65,8 @@ word Shape.ok?
   end
 end
 
-#Shape.into-box [*, s:Shape | b:Box] -> [*]
 # Makes the box hold the shape too.
+[*, s:Shape | b:Box] -> [*]
 word Shape.into-box
   let s:Shape b:Box in
     s match
@@ -80,7 +80,7 @@ word Shape.into-box
   end
 end
 
-#Shape.print-svg [* | s:Shape] -> [*]
+[* | s:Shape] -> [*]
 word Shape.print-svg
   match
     [Shape.circle at r] =>
@@ -91,8 +91,8 @@ word Shape.print-svg
   end
 end
 
-#Shape.release [* | s:Shape] -> [*]
 # Frees the shape and the Vecs it points to.
+[* | s:Shape] -> [*]
 word Shape.release
   let s:Shape in
     s match
@@ -103,7 +103,7 @@ word Shape.release
   end
 end
 
-#known? [*, shapes | s:Shape] -> [* | flag]
+[*, shapes:ptr | s:Shape] -> [* | bool]
 word known?
   let shapes s in
     shapes da_len for i in
@@ -113,9 +113,9 @@ word known?
   0
 end
 
-#load [*, shapes, node | i] -> [*, shapes | bad]
 # Element i of the JSON array added to the shapes, unless it is there; bad is
 # 1 when it is no shape.
+[*, shapes:ptr, node:ptr | i:int] -> [*, shapes:ptr | bad:int]
 word load
   let shapes node i in
     node i json_at Shape.from-json not if
@@ -133,8 +133,8 @@ word load
   end
 end
 
-#print-picture [* | shapes] -> [*]
 # The shapes as SVG, as large as they take.
+[* | shapes:ptr] -> [*]
 word print-picture
   Box.size alloc let shapes b:Box in
     b.min.addr 1000000 1000000 Vec.set

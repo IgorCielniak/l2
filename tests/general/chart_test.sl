@@ -5,8 +5,8 @@ import chart.sl
 import rand.sl
 import unicode.sl
 
-#plain [*] -> [* | c:Chart]
 # A chart that looks the same wherever the test runs.
+[*] -> [* | c:Chart]
 word plain
     chart_new let c:Chart in
         60 c.width! 8 c.height! 0 c.ascii! 0 c.color! CHART_BRAILLE c.cells!
@@ -14,7 +14,7 @@ word plain
     end
 end
 
-#amount [*, x:float | unit] -> [*]
+[*, float | unit:int] -> [*]
 word amount 32 strbuf_new -rot strbuf_append_amount dup strbuf_str write_buf " / " write_buf strbuf_free end
 
 word amounts
@@ -102,7 +102,7 @@ word texts
     end
 end
 
-#widest [*, addr | len] -> [* | n]
+[*, addr:ptr | len:int] -> [* | n:int]
 word widest
     0 let text:str most in
         while text.len 0 > do

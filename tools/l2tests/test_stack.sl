@@ -7,15 +7,15 @@ import ./support.sl
 
 const HEAD "import stdlib.sl
 import stack.sl
-kind Fd int
+type Fd int
 const ROOM 3
 const NAME \"x\"
 stack points ROOM
 stack fds:Fd 4
 "
 
-#compile-src [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Compiles HEAD (7 lines) and the source with the arguments (split at spaces).
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word compile-src
     let n nn s sn a an in
         n nn ".sl" str_cat HEAD s sn str_cat write-scratch
@@ -32,7 +32,7 @@ test-each "the errors of stack"
     ( "stack a NAME" "a stack's size is a number of cells or a const, not 'NAME'" "8:9" )
     ( "stack a 0" "stack a: from 1 to 268435456 cells, not 0" "8:9" )
     ( "stack 5 6" "a stack's name is NAME or NAME:KIND, not '5'" "8:7" )
-    ( "stack a:Zz 6" "stack a: there is no kind 'Zz' before it" "8:7" )
+    ( "stack a:Zz 6" "stack a: there is no type 'Zz' before it" "8:7" )
     ( "stack a:str 6" "stack a: a kind of one cell, and str is 2" "8:7" )
     ( "stack points 6" "stack points: there is a word points@ already" "8:7" )
     ( "stack r 6" "stack r: there is a word r@ already" "8:7" )
@@ -47,7 +47,7 @@ end
 
 test "the kinds of a stack's words"
     "k" "word main 5 >fds fds@ 3.5 >fds fds> as Fd drop \"a\" >fds drop drop 0 end\n" "-o k" compile-src
-    code 0 assert=
+    code 1 assert=
     err "'>fds' takes x:Fd, but gets a float" assert-contains
     err "'>fds' takes x:Fd, but gets an int" assert-contains
 end

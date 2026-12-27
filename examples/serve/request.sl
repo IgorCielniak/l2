@@ -27,7 +27,7 @@ enum Status
     broken 500 busy 503
 end
 
-#method_of [*, name:str] -> [* | m:Method]
+[* | name:str] -> [* | m:Method]
 word method_of
     match
         ["GET"] => Method.get
@@ -37,9 +37,9 @@ word method_of
 end
 pure
 
-#status_line [* | s:Status] -> [* | line:str]
 # The status as the first line of the answer has it.  There is no [_]
 # clause: the compiler names the members that are missing one.
+[* | s:Status] -> [* | line:str]
 word status_line
     match
         [Status.ok] => "200 OK"
@@ -62,10 +62,10 @@ end
 #  Paths
 # ---------------------------------------------------------------------------
 
-#segment_status [*, name:str | hidden:flag] -> [* | s:Status]
 # Whether a decoded piece of a path may be asked for.  A piece holds no
 # slash of its own: one that was written %2F would be a separator to the
 # system and none to whoever checked the path.
+[*, name:str | hidden:bool] -> [* | s:Status]
 word segment_status
     let name:str hidden in
         name 0 index_of_byte 0 >= if Status.bad_request ret end
@@ -76,7 +76,6 @@ word segment_status
     end
 end
 
-#append_file_path [*, sb, path:str | hidden:flag] -> [*, sb | s:Status]
 # The path of a request, from its slash on, as a path under the served
 # directory: "/a//b%20c/" gives "a/b c", and "/" gives ".".  When the status
 # is not Status.ok what was appended means nothing.  hidden allows names
@@ -84,6 +83,7 @@ end
 #
 # This is the first of two locks: files.sl opens the result with a call that
 # cannot leave the directory whatever the path says.
+[*, sb:ptr, path:str | hidden:bool] -> [*, sb:ptr | s:Status]
 word append_file_path
     let sb path:str hidden in
         path "/" starts_with? not if sb Status.bad_request ret end
@@ -110,8 +110,8 @@ word append_file_path
     end
 end
 
-#file_path_is [*, path, path_len, hidden, want:str | status:Status] -> [*]
 # Checks append_file_path (want: the path, when the status is Status.ok).
+[*, path:ptr, path_len:int, hidden:bool, want:str | status:Status] -> [*]
 word file_path_is
     let path:str hidden want:str status in
         64 strbuf_new
@@ -123,6 +123,7 @@ word file_path_is
     end
 end
 
+[*] -> [*]
 word paths_test
     "/" 0 "." Status.ok file_path_is
     "/a/b.txt" 0 "a/b.txt" Status.ok file_path_is
@@ -149,9 +150,9 @@ word paths_test
     "/a..b" 0 "a..b" Status.ok file_path_is
 end test
 
-#append_url [*, sb, path:str] -> [* | sb]
 # A file's path as a URL has it: each byte that could mean something there
 # percent-encoded, the slashes kept.
+[*, sb:ptr | path:str] -> [* | sb:ptr]
 word append_url
     let path:str in
         while path.len 0 > do
@@ -171,8 +172,8 @@ end
 #  Content types
 # ---------------------------------------------------------------------------
 
-#content_type [*, path:str] -> [* | type:str]
 # By the name's extension; bytes nobody knows are saved, not shown.
+[* | path:str] -> [* | type:str]
 word content_type
     path_ext to_lower
     let ext:str in
@@ -208,6 +209,7 @@ word content_type
     end
 end
 
+[*] -> [*]
 word content_types_test
     "a/page.HTML" content_type "text/html; charset=utf-8" assert-str=
     "photo.jpeg" content_type "image/jpeg" assert-str=
@@ -223,8 +225,8 @@ end test
 # is to be ignored), a part of it, or bytes it does not have.
 enum Extent whole part outside end
 
-#number? [*, text:str] -> [*, value:int | ok:flag]
 # Decimal digits only (parse_int takes signs and 0x too).
+[* | text:str] -> [*, value:int | ok:bool]
 word number?
     let text:str in
         text.len 0 == if 0 0 ret end
@@ -235,9 +237,9 @@ word number?
     end
 end
 
-#read_range [*, range:str | size:int] -> [*, first:int, count:int | e:Extent]
 # The bytes of a file of that size the header's value names.  Several
 # ranges at once may be answered with the whole file, and are.
+[*, range:str | size:int] -> [*, first:int, count:int | e:Extent]
 word read_range
     let range:str size in
         range "bytes=" strip_prefix not if 2drop 0 size Extent.whole ret end range!
@@ -266,14 +268,15 @@ word read_range
     end
 end
 
-#range_is [*, range:str, first:int, count:int | e:Extent] -> [*]
 # Checks read_range for a file of 100 bytes.
+[*, range:str, first:int, count:int | e:Extent] -> [*]
 word range_is
     let range:str first count extent in
         range 100 read_range extent assert= count assert= first assert=
     end
 end
 
+[*] -> [*]
 word ranges_test
     "bytes=0-9" 0 10 Extent.part range_is
     "bytes=90-" 90 10 Extent.part range_is
@@ -299,16 +302,16 @@ end test
 
 const HTTP_DATE_LEN 29
 
-#append_http_date [*, sb | seconds:int] -> [* | sb]
+[*, sb:ptr | seconds:int] -> [* | sb:ptr]
 word append_http_date "%a, %d %b %Y %H:%M:%S GMT" rot 0 strbuf_append_time end
 
-#digits_at [*, text | n] -> [* | value]
 # The number of n digits at text, or -1.
+[*, text:ptr | n:int] -> [* | value:int]
 word digits_at number? not if drop -1 end end
 
-#read_http_date [*, text:str] -> [* | seconds:int]
 # The Unix time of a date in the form above, the only one that is sent
 # today; -1 for any other text.
+[* | text:str] -> [* | seconds:int]
 word read_http_date
     let text:str in
         text.len HTTP_DATE_LEN != if -1 ret end
@@ -327,6 +330,7 @@ word read_http_date
     end
 end
 
+[*] -> [*]
 word dates_test
     "Sun, 06 Nov 1994 08:49:37 GMT" read_http_date 784111777 assert=
     "Thu, 01 Jan 1970 00:00:00 GMT" read_http_date 0 assert=

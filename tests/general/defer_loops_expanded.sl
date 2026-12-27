@@ -13,11 +13,11 @@ macro thrice () `3 for` emit ;
 macro five () `5 let v in` emit ;
 macro told (n body) `$n let told in defer told puti end $body end` emit ;
 
-#two [*] -> [*]
+[*] -> [*]
 word two 1 gen_yield 2 gen_yield end
 
-#leaves [* | n] -> [* | r]
 # A ret out of a for in a range.
+[* | n:int] -> [* | r:int]
 word leaves
     let n in
         2 4 range i in
@@ -32,8 +32,8 @@ word leaves
     end
 end
 
-#clears [*] -> [*]
 # The defer's arena-scope read again at the ret, in the range's own macro.
+[*] -> [*]
 word clears
     told 0 `
         defer arena-scope arena_current 0 != puti end end

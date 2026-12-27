@@ -41,44 +41,44 @@
 import ./fuzz_support.sl
 import short_circuit.sl
 
-#consts [*] -> [*, addr | len]
 # Python's CONSTANTS, as words.
+[*] -> [*, addr:ptr | len:int]
 word consts "0 1 2 3 7 -1 -5 13 100 2147483648 -8589934592 255 4611686018427387904" end
-#consts8 [*] -> [*, addr | len]
 # CONSTANTS[:8].
+[*] -> [*, addr:ptr | len:int]
 word consts8 "0 1 2 3 7 -1 -5 13" end
-#consts9 [*] -> [*, addr | len]
 # CONSTANTS[:9].
+[*] -> [*, addr:ptr | len:int]
 word consts9 "0 1 2 3 7 -1 -5 13 100" end
-#compares [*] -> [*, addr | len]
 # Python's COMPARE.
+[*] -> [*, addr:ptr | len:int]
 word compares "< > <= >= == != u< u> u<= u>=" end
 
 # making pr's own code (which does not call pr)
 global in-pr
 
-#match-str [* | i] -> [*, addr | len]
 # The i-th string of the runtime matches: "ab", "xyz", "q",
 # "a longer string!", "exactly8", or 300 L's.
+[* | i:int] -> [*, addr:ptr | len:int]
 word match-str
     dup 5 == if drop "L" 300 str_repeat ret end
     >r "ab,xyz,q,a longer string!,exactly8" 44 r> item-at
 end
 
-#guard [* | i] -> [*, addr | len]
 # The i-th pattern of the runtime match on the top cell.
+[* | i:int] -> [*, addr:ptr | len:int]
 word guard
     >r "[0],[1 | 2],[3..9],[-5..-1],[100],[*] when 7 >,[*] when dup 0 < if drop 1 else 3 band 2 == end,[*] when 0 swap 3 for over + end nip 20 >"
     44 r> item-at
 end
 
-#cmp-text [* | sb] -> [* | sb]
 # c(): one of the first 9 constants and a comparison, appended.
+[* | sb:ptr] -> [* | sb:ptr]
 word cmp-text consts9 g-pick +s " " +s compares g-pick +s end
 
-#ir-block [*, depth, size, nest, cells | helpers] -> [*, addr | len]
 # test_ir.py's gen_block: SIZE random steps of words that leave the stack
 # DEPTH deep, as they find it (a new string).
+[*, depth:int, size:int, nest:int, cells:int | helpers:int] -> [*, addr:ptr | len:int]
 word ir-block
     let depth size nest cells helpers in
         64 strbuf_new depth 0
@@ -152,9 +152,9 @@ word ir-block
     end
 end
 
-#ir-step [*, sb, d, nest, cells | helpers] -> [*, sb | d]
 # One step of ir-block past the call-like words and string matches: its
 # words appended, the new depth.
+[*, sb:ptr, d:int, nest:int, cells:int | helpers:int] -> [*, sb:ptr | d:int]
 word ir-step
     let sb d nest cells helpers in
         g-rnd
@@ -253,9 +253,9 @@ word ir-step
     end
 end
 
-#ir-local [*, sb, d, nest | cells] -> [*, sb | d]
 # A step on a local v0..: read, its address kept across a test or a loop,
 # passed to a word or a byte of it stored, or written.
+[*, sb:ptr, d:int, nest:int | cells:int] -> [*, sb:ptr | d:int]
 word ir-local
     let sb d nest cells in
         cells g-below g-rnd
@@ -286,17 +286,17 @@ word ir-local
     end
 end
 
-#pick3 [*, a, b, c | k] -> [* | x]
 # a, b or c for k = 0, 1 or 2.
+[*, a:int, b:int, c:int | k:int] -> [* | int]
 word pick3
     let a b c k in
         k 0 == if a elif k 1 == if b else c end
     end
 end
 
-#ir-mem [*, sb | d] -> [*, sb | d]
 # A step on memory: buf's cell, mem's block at offsets known and not, a
 # for loop walking the block.
+[*, sb:ptr | d:int] -> [*, sb:ptr | d:int]
 word ir-mem
     let sb d in
         g-rnd
@@ -369,9 +369,9 @@ word ir-mem
     end
 end
 
-#ir-helper [*, sb, d | helpers] -> [*, sb | d]
 # A helper, the :asm words (on the stack, or put in place), or pr (two
 # values in and out).
+[*, sb:ptr, d:int | helpers:int] -> [*, sb:ptr | d:int]
 word ir-helper
     let sb d helpers in
         helpers in-pr @ if 1 else 2 end + g-below
@@ -411,9 +411,9 @@ word ir-helper
     end
 end
 
-#ir-div [* | sb] -> [* | sb]
 # Divisions by constants where branches tell the dividend's sign, or where
 # they tell that of the value passed round a loop (the next one, not this).
+[* | sb:ptr] -> [* | sb:ptr]
 word ir-div
     let sb in
         16 strbuf_new "2 4 8 3 10 -4 7" g-pick +s " " +s "/ %" g-pick +s strbuf_detach
@@ -463,10 +463,10 @@ word ir-div
     end
 end
 
-#ir-loop [*, sb, body | body_len] -> [* | sb]
 # A loop around the body: while, begin with a break, with a continue at
 # the head again, one that runs while a flag is set, or a for loop whose
 # index is read (by name or by number), with a break or a continue.
+[*, sb:ptr, body:ptr | body_len:int] -> [* | sb:ptr]
 word ir-loop
     let sb b bn in
         6 g-below
@@ -496,11 +496,11 @@ word ir-loop
     end
 end
 
-#ir-closed [*, sb | d] -> [* | sb]
 # For loops whose last values have a closed form (sums of the count, of
 # invariants, of steps), the count from the stack (0 or more, 1 or more,
 # at least 3) or a constant; or a fill of the block's cells or bytes, or a
 # copy within it.
+[*, sb:ptr | d:int] -> [* | sb:ptr]
 word ir-closed
     let sb d in
         "1 2 5 1000 100003" g-pick 5 g-below
@@ -573,9 +573,9 @@ word ir-closed
     end
 end
 
-#ir-nested [*, sb, d, nest, cells | helpers] -> [* | sb]
 # Tests of the top cell inside tests of it (some settled by the outer
 # ones).
+[*, sb:ptr, d:int, nest:int, cells:int | helpers:int] -> [* | sb:ptr]
 word ir-nested
     let sb d nest cells helpers in
         { -1 0 1 5 9 10 24 -9223372036854775808 } g-pick-cell
@@ -608,9 +608,9 @@ word ir-nested
     end
 end
 
-#ir-flags [* | sb] -> [* | sb]
 # A flag of `c1 if c2 else 0 end`, or of tests and-ed and or-ed, branched
 # on at once.
+[* | sb:ptr] -> [* | sb:ptr]
 word ir-flags
     let sb in
         g-rnd
@@ -632,8 +632,8 @@ word ir-flags
     end
 end
 
-#ir-match [*, sb, d, nest, cells | helpers] -> [* | sb]
 # A runtime match on the top cell: values, a range, a guard, a default.
+[*, sb:ptr, d:int, nest:int, cells:int | helpers:int] -> [* | sb:ptr]
 word ir-match
     let sb d nest cells helpers in
         _py_rng @ 8 3 py-sample
@@ -655,21 +655,21 @@ word ir-match
     end
 end
 
-#fixed [*] -> [*, addr | len]
 # The words every program has: an :asm word that is a call (it returns in
 # the middle) and changes rbx and r14, one put in place that changes
 # registers it names and some it does not (syscall: rcx; a one-operand
 # imul, cqo: rdx), a C function and a word that calls it, words that
 # recurse (one through a tail call), and a word of two values in and two
 # out.
+[*] -> [*, addr:ptr | len:int]
 word fixed
-    "#pl [*, a | b] -> [* | c]
+    "[*, a:any | b:any] -> [* | c:any]
 word pl 7 band 3 + for dup 1 shr bxor r@ + end end pure
 
-#pm [*, a | b] -> [*, c | d]
+[*, a:any | b:any] -> [*, c:any | d:any]
 word pm 2dup bxor 3 band for swap r@ + end end pure noinline
 
-#stk [*, a | b] -> [* | c]
+[*, a:any | b:any] -> [* | c:any]
 :asm stk {
     mov rax, [r12]
     add r12, 8
@@ -680,7 +680,7 @@ word pm 2dup bxor 3 band for swap r@ + end end pure noinline
     mov qword [r12], 0
 } ;
 
-#clob [* | a] -> [* | b]
+[* | a:any] -> [* | b:any]
 :asm clob {
     mov rax, 39
     syscall
@@ -692,14 +692,14 @@ word pm 2dup bxor 3 band for swap r@ + end end pure noinline
     mov [r12], rax
 } ;
 
-#csub [*, a | b] -> [* | c]
+[*, a:any | b:any] -> [* | c:any]
 :asm csub {
     mov rax, [r12]
     add r12, 8
     sub [r12], rax
 } ;
 
-#cdup2 [* | a] -> [*, b | c]
+[* | a:any] -> [*, b:any | c:any]
 :asm cdup2 {
     mov rax, [r12]
     lea rcx, [rax + 3]
@@ -707,7 +707,7 @@ word pm 2dup bxor 3 band for swap r@ + end end pure noinline
     mov [r12], rcx
 } ;
 
-#rmix [*, a, b | c] -> [*, x | y]
+[*, a:any, b:any | c:any] -> [*, any | y:any]
 :asm rmix {
     mov rcx, [r12]
     mov rdx, [r12 + 8]
@@ -719,7 +719,7 @@ word pm 2dup bxor 3 band for swap r@ + end end pure noinline
     mov [r12], rcx
 } ;
 
-#rret [*, a | b] -> [*, c | d]
+[*, a:any | b:any] -> [*, c:any | d:any]
 :asm rret {
     mov rax, [r12]
     mov rdx, [r12 + 8]
@@ -729,7 +729,7 @@ word pm 2dup bxor 3 band for swap r@ + end end pure noinline
     mov [r12], rax
 } ;
 
-#rnone [*, a | b] -> [*]
+[*, a:any | b:any] -> [*]
 :asm rnone {
     mov rax, [r12]
     mov rcx, [r12 + 8]
@@ -740,53 +740,53 @@ word pm 2dup bxor 3 band for swap r@ + end end pure noinline
 extern long labs(long x)
 extern int snprintf(char* buf, long size, const char* fmt, ...)
 
-#dsub [*, a | b] -> [* | c]
+[*, a:any | b:any] -> [* | c:any]
 word dsub - 3 + end noinline
 
-#bumpp [* | p] -> [*]
+[* | p:any] -> [*]
 word bumpp dup @ 5 + ! end noinline
 
-#tj [*, a | b] -> [* | c]
+[*, a:any | b:any] -> [* | c:any]
 word tj &dsub jmp end noinline
 
 # a cell left on the return stack, and taken back
-#rl [* | x] -> [*]
+[* | any] -> [*]
 word rl >r end noinline
 
-#rt [*] -> [* | x]
+[*] -> [* | any]
 word rt r> end noinline
 
-#cab [* | a] -> [* | b]
+[* | a:any] -> [* | b:any]
 word cab labs 3 + end noinline
 
-#rec [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word rec 255 band dup 0 > if 1 - rec 3 + else drop 7 end end
 
-#trec [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word trec 255 band dup 0 > if 1 - trec else drop 5 end end
 
 # the caller's top return stack cell taken, the value left there in its
 # place (not one the SSA form builds: called on the stack), and a word
 # calling it
-#pu [* | x] -> [* | y]
+[* | any] -> [* | y:any]
 word pu r> swap >r end noinline
 
-#pu2 [* | x] -> [* | y]
+[* | any] -> [* | y:any]
 word pu2 pu 1 + end noinline
 " end
 
-#ir-program [*] -> [*, addr | len]
 # gen_program: pr (two values in and out), 0 to 2 helpers h0.. (two in,
 # one out; inlined, or noinline), body (in a `let` of 0 to 3 locals) and
 # main, which gives body a block of 8 cells at mem and prints what it
 # leaves (a new string).
+[*] -> [*, addr:ptr | len:int]
 word ir-program
     0 3 g-int 0 2 g-int
     let cells helpers in
         1024 strbuf_new
         "import stdlib.sl\nimport gvars.sl\n\nglobal buf\nglobal mem\nglobal zero\n\n" +s fixed +s "\n" +s
         1 in-pr!
-        "#pr [*, a | b] -> [*, c | d]\nword pr " +s 2 2 8 g-int 1 0 0 ir-block +t " end noinline\n\n" +s
+        "[*, a:any | b:any] -> [*, c:any | d:any]\nword pr " +s 2 2 8 g-int 1 0 0 ir-block +t " end noinline\n\n" +s
         0 in-pr!
         helpers for
             # two values in, one out: a small word the SSA form inlines, or
@@ -795,7 +795,7 @@ word ir-program
             helpers r@ -
             let h in
                 0.5 g-chance
-                swap "#h" +s h +n " [*, a | b] -> [* | c]\nword h" +s h +n " " +s
+                swap "#h" +s h +n " [*, a:any | b:any] -> [* | c:any]\nword h" +s h +n " " +s
                 2 2 8 g-int 1 0 h ir-block +t " " +s "+ - bxor *" g-pick +s " end" +s
                 swap if " noinline" +s end "\n\n" +s
             end
@@ -823,12 +823,12 @@ end
 #  The test
 # ---------------------------------------------------------------------------
 
-#ir-build [*, name, name_len, exe, exe_len, flags | flags_len] -> [*, addr, len | report]
 # Builds NAME of the scratch directory into EXE (-l libc.so.6, the flags,
 # L2_IR_VERIFY=1: the SSA form checked as built and after each pass) and
 # runs it: Python's repr of ("build failed", the last 2000 characters of
 # stderr) or of what it did (repr-run), and whether the build's report says
 # body went through the SSA form.
+[*, name:ptr, name_len:int, exe:ptr, exe_len:int, flags:ptr | flags_len:int] -> [*, addr:ptr, len:int | report:bool]
 word ir-build
     let nm nmn e en f fn in
         l2s nm nmn scratch-path cmd_arg "-o" cmd_arg e en scratch-path cmd_arg "--no-cache" cmd_arg
@@ -839,10 +839,10 @@ word ir-build
     end
 end
 
-#bad-run? [*, addr | len] -> [* | flag]
 # Whether the repr is of a build that failed, a run past its time, or a
 # program ended by a signal (a negative status): the generator writes
 # valid programs.
+[*, addr:ptr | len:int] -> [* | bool]
 word bad-run?
     2dup "('build failed'" starts_with? >r 2dup "('timeout'" starts_with? >r "(-" starts_with? r> or r> or
 end

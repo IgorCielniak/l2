@@ -2,35 +2,35 @@ import stdlib.sl
 
 # pure words that are not: each error names what is not pure.
 
-#peek [* | addr] -> [* | x]
+[* | addr:ptr] -> [* | any]
 word peek @ end
 pure
 
-#poke [*, addr | x] -> [*]
+[*, addr:ptr | any] -> [*]
 word poke ! end
 pure
 
-#shout [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word shout puts end
 pure
 
-#items [*] -> [* | list]
+[*] -> [* | list:ptr]
 word items [ 1 2 ] end
 pure
 
-#helper [* | x] -> [* | x]
+[* | int] -> [* | int]
 word helper 1 + end
 
-#uses [* | x] -> [* | x]
+[* | int] -> [* | int]
 word uses helper end
 pure
 
-#str-at [* | x] -> [* | y]
 # The string's address, not the local's.
+[* | any] -> [* | y:any]
 word str-at let x in &x "abc" drop @ nip end end
 pure
 
-#local-ok [* | x] -> [* | y]
+[* | any] -> [* | y:any]
 word local-ok let x in 1 x+! x end end
 pure
 

@@ -5,14 +5,14 @@
 import stdlib.sl
 import fs.sl
 
-#pair [*, a:ptr, n:int, x:int, b:ptr | m:int] -> [* | r:int]
+[*, a:ptr, n:int, int, b:ptr | m:int] -> [* | r:int]
 word pair let a n x b m in n 100 * x 10 * + m + a u8@ 1000 * + b u8@ 0 * + end end
 
-#both [*, x | y] -> [*, x | y]
 # (no kinds: the values as they are)
+[*, a | b] -> [*, a | b]
 word both swap swap end
 
-#checks [*] -> [* | text]
+[*] -> [* | text:any]
 word checks
     ""
     "/proc/self/comm" exists? int>string string-append

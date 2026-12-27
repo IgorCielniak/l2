@@ -29,8 +29,8 @@ global file             # the file being read, and the line: for messages
 global file-len
 global line-no
 
-#fail [*, code, addr | len] -> [*]
 # Throws an error with the code and the message, after the file and the line.
+[*, code:int, addr:ptr | len:int] -> [*]
 word fail
   let code why:str in
     code file @ file-len @ line-no @ why "%s:%d: %s" sprintf err_new throw
@@ -38,8 +38,8 @@ word fail
 end
 noreturn
 
-#text-of [*, path | path_len] -> [*, addr | len]
 # The file's text (a new string).
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word text-of
   let path:str in
     path file_read not if
@@ -49,8 +49,8 @@ word text-of
   end
 end
 
-#setting [*, addr | len] -> [*]
 # One `key = value` line, printed.
+[*, addr:ptr | len:int] -> [*]
 word setting
   '=' str_cut not if E_SYNTAX "expected key = value" fail end
   let key:str value:str in
@@ -59,8 +59,8 @@ word setting
   end
 end
 
-#load [*, path | path_len] -> [*]
 # Prints the settings of the file and of the ones it includes.
+[*, path:ptr | path_len:int] -> [*]
 word load
   depth-now @ MAX_DEPTH == if E_DEEP "too many includes inside each other" fail end
   file @ file-len @ line-no @
@@ -84,8 +84,8 @@ word load
   end
 end
 
-#load-line [*, addr | len] -> [*]
 # One line of the file, white space around it removed.
+[*, addr:ptr | len:int] -> [*]
 word load-line
   let line:str in
     line.len 0 == if ret end
@@ -103,8 +103,8 @@ word load-line
   end
 end
 
-#load-ok? [*, path | path_len] -> [* | flag]
 # Loads the file: 0 when it failed, the error reported.
+[*, path:ptr | path_len:int] -> [* | bool]
 word load-ok?
   let path:str in
     try

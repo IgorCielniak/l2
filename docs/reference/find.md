@@ -55,17 +55,17 @@ what only these do:
 ```console
 $ l2 find '3 4 -> 7'
 (these do -3 4 -> 1)
-+  [*, x1 | x2] -> [* | x3]  import stdlib.sl
++  [*, any | any] -> [* | any]  import stdlib.sl
     x1 + x2, wrapping at 64 bits.
 sat+  [*, a:int | b:int] -> [* | c:int]  import math.sl
     a + b clamped to INT_MIN .. INT_MAX.
 
 (these do -3 4 -> -3)
-bor  [*, x1 | x2] -> [* | x3]  import stdlib.sl
+bor  [*, any | any] -> [* | any]  import stdlib.sl
     Bitwise or.
 
 (these do -3 4 -> -7)
-bxor  [*, x1 | x2] -> [* | x3]  import stdlib.sl
+bxor  [*, any | any] -> [* | any]  import stdlib.sl
     Bitwise exclusive or.
 
 (these do -3 4 -> -1)
@@ -109,7 +109,7 @@ result is the list, or the text, as it is afterwards.
 
 A word is tried only when it can do no harm. This is decided before anything runs:
 
-- The word has an effect comment, and all that it takes and leaves is a number, a text or a
+- The word has an effect, and all that it takes and leaves is a number, a text or a
   list. The kinds in the comment (`int`, `float`, `flag`, `addr:ptr, len:int`, `str`) say
   what a word can be given, so `fsqrt` never gets a text.
 - No word it calls, at any depth, makes a system call, except for memory. So nothing that
@@ -137,7 +137,7 @@ total  [*, addr:ptr | len:int] -> [* | sum:int]  app.sl
 
 With a file, its words and those of what it imports are tried too. Without one it is the
 project, when there is a `project.sl` here or in a directory above. Your words come before
-the library's, and need an effect comment as those do. In your files `addr:ptr, len:int`
+the library's, and need an effect as those do. In your files `addr:ptr, len:int`
 can be a text or the cells of a list; both are tried.
 
 When your program has words with the names of the library's, and the two do not compile
@@ -205,7 +205,7 @@ What starts with a value and has an arrow after it is an example.
 
 - words that take or leave a struct, a quotation, a map or an address of something else;
 - macros and words that work while the program compiles;
-- words without an effect comment;
+- words without an effect;
 - words whose result is another each time.
 
 The parts are `stdlib/find.sl` (the search), `stdlib/plugins/find.sl` (which words),

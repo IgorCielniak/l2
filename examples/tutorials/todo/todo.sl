@@ -8,8 +8,8 @@ import stdlib.sl
 import fmt.sl
 import app.sl
 
-#run [* | app:App] -> [*]
 # Draws, waits for a key, does it, until one says to quit.
+[* | app:App] -> [*]
 word run
   let app:App in
     tui_term_size tui_screen_new let scr in

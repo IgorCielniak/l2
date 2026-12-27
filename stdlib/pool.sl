@@ -31,9 +31,9 @@
 import stdlib.sl
 import blk.sl
 
-#pool_new [* | object_size:int] -> [* | own pool:ptr]
 # A new pool of objects of object_size bytes (rounded up to a multiple of
 # 8, at least 8), its first chunk mapped; free it with pool_free.
+[* | object_size:int] -> [* | own pool:ptr]
 word pool_new
     8 max 7 + -8 band
     dup 32 * 72 + 4096 max 4095 + -4096 band
@@ -53,17 +53,17 @@ word pool_new
 end
 must-use
 
-#pool_len [* | pool:ptr] -> [* | n:int]
 # Objects handed out and not released.
+[* | pool:ptr] -> [* | n:int]
 word pool_len 40 + @ end
 
-#pool_object_size [* | pool:ptr] -> [* | bytes:int]
 # The size of each object (object_size rounded up to a multiple of 8).
+[* | pool:ptr] -> [* | bytes:int]
 word pool_object_size 8 + @ end
 
-#__pool_grow [* | pool:ptr] -> [*]
 # Starts a new chunk to carve objects from; the one after it is twice as
 # large (up to 1 MiB, or this one's size when that is larger).
+[* | pool:ptr] -> [*]
 word __pool_grow
     let p in
         p 48 + @ alloc
@@ -76,8 +76,8 @@ word __pool_grow
     end
 end
 
-#pool_alloc [* | pool:ptr] -> [* | addr:ptr]
 # An object: a released one when there is one, else a new one.
+[* | pool:ptr] -> [* | addr:ptr]
 word pool_alloc
     let p in
         p @ dup 0 != if
@@ -95,8 +95,8 @@ endif
     end
 end
 
-#pool_release [*, pool:ptr | addr:ptr] -> [*]
 # Gives an object from pool_alloc back to the pool.
+[*, pool:ptr | addr:ptr] -> [*]
 word pool_release
     let p a in
         a p @ !
@@ -105,8 +105,8 @@ word pool_release
     end
 end
 
-#pool_free [* | pool:ptr] -> [*]
 # Unmaps the pool and all its objects.
+[* | pool:ptr] -> [*]
 word pool_free
     16 + @
     while dup 0 != do
@@ -115,19 +115,19 @@ word pool_free
     drop
 end
 
-#__pool_fit [*, size:int | pool:ptr] -> [* | pool:ptr]
 # Ends the program when size is more than the pool's objects.
+[*, size:int | pool:ptr] -> [* | pool:ptr]
 word __pool_fit
     swap over pool_object_size > if "pool allocator: block larger than the pool's objects" die end
 end
 
-#__pool_alloc [*, size:int | pool:ptr] -> [* | addr:ptr]
+[*, size:int | pool:ptr] -> [* | addr:ptr]
 word __pool_alloc __pool_fit pool_alloc end
 
-#__pool_free [*, ptr:ptr, size:int | pool:ptr] -> [*]
+[*, ptr, size:int | pool:ptr] -> [*]
 word __pool_free swap drop swap pool_release end
 
-#__pool_realloc [*, ptr:ptr, old:int, new:int | pool:ptr] -> [* | ptr':ptr]
+[*, ptr, old:int, new:int | pool:ptr] -> [* | ptr:ptr]
 word __pool_realloc
     let p o n a in
         n a __pool_fit drop
@@ -135,11 +135,11 @@ word __pool_realloc
     end
 end
 
-#pool_allocator [* | pool:ptr] -> [* | own A:ptr]
 # An allocator (blk.sl) of the pool's objects, for a container's `_new_in` word:
 # every block is one object, so a block may be no larger than the pool's
 # objects (a larger one ends the program) and a container made in it must not
 # outgrow one.  Free the record with allocator_free (the pool stays).
+[* | pool:ptr] -> [* | own A:ptr]
 word pool_allocator
     let a in
         q( a | a __pool_alloc ) q( a | a __pool_free ) q( a | a __pool_realloc ) allocator_new

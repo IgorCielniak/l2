@@ -17,7 +17,7 @@
 #   end
 #
 # `grammar NAME ... end`, at the top level, makes the word
-#   NAME.parse   [*, text | len] -> [*, v, err | err_len]
+#   NAME.parse   [*, text:any | len:int] -> [*, v:any, err:ptr | err_len:int]
 # which reads the whole text by the first rule: v is its value, err is empty; or
 # err says what is wrong and where (a new string) and v is 0. `exit_if_error`
 # prints it and ends the program.
@@ -44,7 +44,7 @@
 #   .                 any byte
 #   NAME              a token or a rule
 #   ( E )
-#   < E >             the text E matched, a value of the kind str (it points into
+#   < E >             the text E matched, a value of the type str (it points into
 #                     the text parsed; nothing is copied)
 #   { CODE }          L2 code, run when the parser comes there
 #   E*  E+  E?        any number, one or more, one or none: as many as there are
@@ -112,8 +112,8 @@ import short_circuit.sl
 #  Helpers of the compile-time code
 # ---------------------------------------------------------------------------
 
-#__pg-fail [*, message | token] -> [*]
 # An error at the token.
+[*, message:any | token:any] -> [*]
 word __pg-fail
     let msg tok in
         "error" "peg-invalid" "ct_diagnostic" nil msg tok token-origin list-new
@@ -122,16 +122,16 @@ word __pg-fail
 end
 compile-only
 
-#__pg-get [*, map | key] -> [* | value]
+[*, map:any | key:any] -> [* | value:any]
 word __pg-get map-get drop end
 compile-only
 
-#__pg-add [*, list | value] -> [*]
+[*, list:any | value:any] -> [*]
 word __pg-add list-append drop end
 compile-only
 
-#__pg-join [*, nil, parts ... | last] -> [* | text]
 # The strings from the nil on, joined.
+[*, nil:any, parts ... | last:any] -> [* | text:any]
 word __pg-join
     begin
         swap dup nil? if drop break end
@@ -140,15 +140,15 @@ word __pg-join
 end
 compile-only
 
-#__pg-num [*, m | key] -> [* | text]
 # The next number of that count, as text.
+[*, m:any | key:any] -> [* | text:any]
 word __pg-num
     let m k in m k __pg-get 1 + dup m k rot map-set drop int>string end
 end
 compile-only
 
-#__pg-cells [* | text] -> [*, addr:ptr | len:int]
 # A compile-time string's bytes.
+[* | text:any] -> [*, addr:ptr | len:int]
 word __pg-cells
     8 halloc let s p in
         p s !
@@ -158,8 +158,8 @@ word __pg-cells
 end
 compile-only
 
-#__pg-hex [* | byte:int] -> [* | value:int]
 # A hexadecimal digit's value, -1: none.
+[* | byte:int] -> [* | value:int]
 word __pg-hex
     let ch in
         ch '0' >= ch '9' <= and if ch '0' - ret end
@@ -169,9 +169,9 @@ word __pg-hex
 end
 compile-only
 
-#__pg-bytes [*, text, token | raw] -> [* | list]
 # The bytes the text of a literal stands for (without its quotes); raw: of a
 # class, where a - alone is -1.
+[*, text:any, token:any | raw:any] -> [* | list:any]
 word __pg-bytes
     list-new let s tok raw out in
         s __pg-cells 0 let a n i in
@@ -226,30 +226,30 @@ word __pg-bytes
 end
 compile-only
 
-#__pg-quoted? [* | lexeme] -> [* | flag]
+[* | lexeme:any] -> [* | bool]
 word __pg-quoted? dup "\"" string-starts-with? swap "'" string-starts-with? or end
 compile-only
 
-#__pg-inner [* | lexeme] -> [* | text]
+[* | lexeme:any] -> [* | text:any]
 word __pg-inner dup string-length 1 - 1 swap string-slice end
 compile-only
 
 # A set of bytes: 32 bytes of memory, a bit each.
 
-#__pg-set-new [*] -> [* | set:ptr]
+[*] -> [* | set:ptr]
 word __pg-set-new 32 halloc dup 32 memzero end
 compile-only
 
-#__pg-set-in? [*, set:ptr | byte:int] -> [* | flag]
+[*, set:ptr | byte:int] -> [* | bool]
 word __pg-set-in? let s b in s b 3 shr + u8@ b 7 band shr 1 band end end
 compile-only
 
-#__pg-set-add [*, set:ptr | byte:int] -> [*]
+[*, set:ptr | byte:int] -> [*]
 word __pg-set-add let s b in s b 3 shr + dup u8@ 1 b 7 band shl bor u8! end end
 compile-only
 
-#__pg-set-range [*, set:ptr, lo:int | hi:int] -> [*]
 # The bytes from lo to hi, a cell of the set at a time.
+[*, set:ptr, lo:int | hi:int] -> [*]
 word __pg-set-range
     let s lo hi in
         4 for i in
@@ -261,8 +261,8 @@ word __pg-set-range
 end
 compile-only
 
-#__pg-low-bit [* | x] -> [* | n:int]
 # The place of the lowest 1 bit of x, which is not 0.
+[* | x:any] -> [* | n:int]
 word __pg-low-bit
     0 32 let x n step in
         while step do
@@ -274,7 +274,7 @@ word __pg-low-bit
 end
 compile-only
 
-#__pg-set-or [*, set:ptr | other:ptr] -> [* | changed:flag]
+[*, set:ptr | other:ptr] -> [* | changed:bool]
 word __pg-set-or
     0 let s o new in
         4 for i in
@@ -285,14 +285,14 @@ word __pg-set-or
 end
 compile-only
 
-#__pg-set-key [* | set:ptr] -> [* | text]
+[* | set:ptr] -> [* | text:any]
 word __pg-set-key
     let s in nil 4 for i in s i 8 * + @ int>string "." end "" __pg-join end
 end
 compile-only
 
-#__pg-set-one [* | set:ptr] -> [*, lo:int | hi:int]
 # The first and last byte of a set that is one range, else -1 -1.
+[* | set:ptr] -> [*, lo:int | hi:int]
 word __pg-set-one
     -1 -1 let s lo hi in
         4 for i in
@@ -321,8 +321,8 @@ compile-only
 #  Reading a grammar
 # ---------------------------------------------------------------------------
 
-#__pg-name-end [*, text | i:int] -> [* | j:int]
 # Where the name that starts at i ends (i: there is none).
+[*, text:any | i:int] -> [* | j:int]
 word __pg-name-end
     let s i in
         s string-length let n in
@@ -338,7 +338,7 @@ word __pg-name-end
 end
 compile-only
 
-#__pg-atom [*, atoms, type, text | token] -> [*]
+[*, atoms:any, type:any, text:any | token:any] -> [*]
 word __pg-atom
     let out t x tok in
         out map-new "t" t map-set "x" x map-set "tok" tok map-set __pg-add
@@ -346,8 +346,8 @@ word __pg-atom
 end
 compile-only
 
-#__pg-split [*, atoms | token] -> [*]
 # A token of the grammar cut into names, literals and signs.
+[*, atoms:any | token:any] -> [*]
 word __pg-split
     let out tok in
         tok token-lexeme 0 let s i in
@@ -376,8 +376,8 @@ word __pg-split
 end
 compile-only
 
-#__pg-class [*, atoms | open] -> [*]
 # A class, its [ read: the set.
+[*, atoms:any | open:any] -> [*]
 word __pg-class
     __pg-set-new list-new let out open set items in
         0 open token-column open token-line "[" let neg col line shown in
@@ -428,8 +428,8 @@ word __pg-class
 end
 compile-only
 
-#__pg-code [*, atoms | open] -> [*]
 # An action, its { read: its tokens.
+[*, atoms:any | open:any] -> [*]
 word __pg-code
     list-new 0 let out open toks deep in
         begin
@@ -448,8 +448,8 @@ word __pg-code
 end
 compile-only
 
-#__pg-read [* | at] -> [* | atoms]
 # The grammar up to its `end`.
+[* | at:any] -> [* | atoms:any]
 word __pg-read
     list-new let at out in
         begin
@@ -472,8 +472,8 @@ word __pg-read
 end
 compile-only
 
-#__pg-peek [*, m | k:int] -> [* | atom]
 # The atom k after the next (0: the next).
+[*, m:any | k:int] -> [* | atom:any]
 word __pg-peek
     let m k in
         m "atoms" __pg-get m "i" __pg-get k + over list-length 1 - min list-get
@@ -481,12 +481,12 @@ word __pg-peek
 end
 compile-only
 
-#__pg-is? [*, m, k:int | type] -> [* | flag]
+[*, m:any, k:int | type:any] -> [* | bool]
 word __pg-is? let m k t in m k __pg-peek "t" __pg-get t string-equal? end end
 compile-only
 
-#__pg-word? [*, m, k:int | names] -> [* | flag]
 # Whether that atom is one of the names (a list).
+[*, m:any, k:int | names:any] -> [* | bool]
 word __pg-word?
     let m k names in
         m k "id" __pg-is? and-if names m k __pg-peek "x" __pg-get list-contains? end
@@ -494,12 +494,12 @@ word __pg-word?
 end
 compile-only
 
-#__pg-next [* | m] -> [* | atom]
+[* | m:any] -> [* | atom:any]
 word __pg-next let m in m 0 __pg-peek m "i" m "i" __pg-get 1 + map-set drop end end
 compile-only
 
-#__pg-want [*, m, type | what] -> [* | atom]
 # The next atom, one of the type, or an error.
+[*, m:any, type:any | what:any] -> [* | atom:any]
 word __pg-want
     let m t what in
         m 0 t __pg-is? not if
@@ -512,20 +512,20 @@ word __pg-want
 end
 compile-only
 
-#__pg-forms [*] -> [* | names]
+[*] -> [* | names:any]
 word __pg-forms "skip token rule node operators" " " string-split end
 compile-only
 
-#__pg-levels [*] -> [* | names]
+[*] -> [* | names:any]
 word __pg-levels "left right prefix postfix" " " string-split end
 compile-only
 
-#__pg-node [*, kind | token] -> [* | e]
+[*, kind:any | token:any] -> [* | e:any]
 word __pg-node let k tok in map-new "k" k map-set "tok" tok map-set end end
 compile-only
 
-#__pg-stop? [* | m] -> [* | flag]
 # Whether no part of a sequence comes next.
+[* | m:any] -> [* | bool]
 word __pg-stop?
     let m in
         m 0 "end" __pg-is? m 0 "/" __pg-is? or m 0 ")" __pg-is? or m 0 ">" __pg-is? or
@@ -535,8 +535,8 @@ word __pg-stop?
 end
 compile-only
 
-#__pg-any-case [*, bytes | tok] -> [* | e]
 # The bytes one after the other, each letter in either case.
+[*, bytes:any | tok:any] -> [* | e:any]
 word __pg-any-case
     list-new let bs tok parts in
         bs list-length for i in
@@ -551,7 +551,7 @@ word __pg-any-case
 end
 compile-only
 
-#__pg-primary [* | m] -> [* | e]
+[* | m:any] -> [* | e:any]
 word __pg-primary
     let m in
         m 0 __pg-peek dup "tok" __pg-get swap "x" __pg-get let tok x in
@@ -594,8 +594,8 @@ word __pg-primary
 end
 compile-only
 
-#__pg-part [* | m] -> [* | e]
 # [NAME[:KIND]:] [&|!] PRIMARY [*|+|?]
+[* | m:any] -> [* | e:any]
 word __pg-part
     nil nil let m name kind in
         m 0 "id" __pg-is? and-if m 1 ":" __pg-is? end if
@@ -641,8 +641,8 @@ word __pg-part
 end
 compile-only
 
-#__pg-choice [* | m] -> [* | e]
 # SEQUENCE / SEQUENCE ...: an alt of seqs.
+[* | m:any] -> [* | e:any]
 word __pg-choice
     list-new let m kids in
         m 0 __pg-peek "tok" __pg-get let tok in
@@ -668,8 +668,8 @@ word __pg-choice
 end
 compile-only
 
-#__pg-operators [*, m | def] -> [*]
 # OPERAND LEVEL ..., after the =.
+[*, m:any | def:any] -> [*]
 word __pg-operators
     list-new 0 let m d ops level in
         m "in-operators" 1 map-set drop
@@ -704,7 +704,7 @@ word __pg-operators
 end
 compile-only
 
-#__pg-definitions [* | m] -> [*]
+[* | m:any] -> [*]
 word __pg-definitions
     let m in
         begin
@@ -762,12 +762,12 @@ compile-only
 #  Checking it
 # ---------------------------------------------------------------------------
 
-#__pg-is [*, e | kind] -> [* | flag]
+[*, e:any | kind:any] -> [* | bool]
 word __pg-is let e k in e "k" __pg-get k string-equal? end end
 compile-only
 
-#__pg-def [*, m | e] -> [* | def]
 # What a name stands for.
+[*, m:any | e:any] -> [* | def:any]
 word __pg-def
     let m e in
         m "defs" __pg-get e "name" __pg-get map-get not if
@@ -777,12 +777,12 @@ word __pg-def
 end
 compile-only
 
-#__pg-token? [* | def] -> [* | flag]
+[* | def:any] -> [* | bool]
 word __pg-token? "form" __pg-get "token" string-equal? end
 compile-only
 
-#__pg-kids [* | e] -> [* | list]
 # The expressions an expression is made of.
+[* | e:any] -> [* | list:any]
 word __pg-kids
     let e in
         e "kids" map-get if ret end drop
@@ -791,8 +791,8 @@ word __pg-kids
 end
 compile-only
 
-#__pg-refs [*, m, e | out] -> [*]
 # The definitions named in it.
+[*, m:any, e:any | out:any] -> [*]
 word __pg-refs
     let m e out in
         e "ref" __pg-is if out m e __pg-def __pg-add ret end
@@ -801,8 +801,8 @@ word __pg-refs
 end
 compile-only
 
-#__pg-first [*, m, e | set] -> [* | nullable:flag]
 # The bytes it can begin with, added; whether it can match nothing.
+[*, m:any, e:any | set:any] -> [* | nullable:bool]
 word __pg-first
     let m e set in
         e "k" __pg-get let k in
@@ -830,8 +830,8 @@ word __pg-first
 end
 compile-only
 
-#__pg-names [*, m, e | out] -> [* | nullable:flag]
 # What an error says was expected where it begins.
+[*, m:any, e:any | out:any] -> [* | nullable:bool]
 word __pg-names
     let m e out in
         e "k" __pg-get let k in
@@ -866,8 +866,8 @@ word __pg-names
 end
 compile-only
 
-#__pg-lefts [*, m, e | out] -> [* | nullable:flag]
 # The names it can begin with.
+[*, m:any, e:any | out:any] -> [* | nullable:bool]
 word __pg-lefts
     let m e out in
         e "k" __pg-get let k in
@@ -894,8 +894,8 @@ word __pg-lefts
 end
 compile-only
 
-#__pg-left [*, m, def | path] -> [*]
 # An error when the definition can begin with itself; path: those on the way.
+[*, m:any, def:any | path:any] -> [*]
 word __pg-left
     let m d path in
         d "left-done" map-has? if ret end
@@ -921,8 +921,8 @@ word __pg-left
 end
 compile-only
 
-#__pg-lexical? [*, m | e] -> [* | flag]
 # Whether it is a piece of text alone: no rule, value or action in it.
+[*, m:any | e:any] -> [* | bool]
 word __pg-lexical?
     let m e in
         e "dest" map-has? if 0 ret end
@@ -934,9 +934,9 @@ word __pg-lexical?
 end
 compile-only
 
-#__pg-unit? [*, m | e] -> [* | flag]
 # Whether a rule can take it as one token: no two parts one after the other,
 # between which something may be skipped.
+[*, m:any | e:any] -> [* | bool]
 word __pg-unit?
     let m e in
         m e __pg-lexical? not if 0 ret end
@@ -948,7 +948,7 @@ word __pg-unit?
 end
 compile-only
 
-#__pg-prefix? [*, bytes | other] -> [* | flag]
+[*, bytes:any | other:any] -> [* | bool]
 word __pg-prefix?
     let a b in
         a list-length b list-length > if 0 ret end
@@ -958,8 +958,8 @@ word __pg-prefix?
 end
 compile-only
 
-#__pg-check [*, m | e] -> [*]
 # The repetitions that would not end, the ways that are never taken.
+[*, m:any | e:any] -> [*]
 word __pg-check
     let m e in
         e "rep" __pg-is and-if e "max" __pg-get not end if
@@ -994,8 +994,8 @@ word __pg-check
 end
 compile-only
 
-#__pg-check-token [*, m | def] -> [*]
 # A token: text alone, with one < > at most, not in a choice or a repetition.
+[*, m:any | def:any] -> [*]
 word __pg-check-token
     let m d in
         d "e" __pg-get let e in
@@ -1018,8 +1018,8 @@ word __pg-check-token
 end
 compile-only
 
-#__pg-not-text [*, m | e] -> [*]
 # The error for what a token (or the skip) cannot have, at its place.
+[*, m:any | e:any] -> [*]
 word __pg-not-text
     let m e in
         e "dest" map-has? if "a token has no named values" e "named" __pg-get __pg-fail end
@@ -1033,7 +1033,7 @@ word __pg-not-text
 end
 compile-only
 
-#__pg-analyse [* | m] -> [*]
+[* | m:any] -> [*]
 word __pg-analyse
     let m in
         m "defs" __pg-get map-values let ds in
@@ -1118,8 +1118,8 @@ compile-only
 #  The values
 # ---------------------------------------------------------------------------
 
-#__pg-seq-kind [*, m | seq] -> [* | kind]
 # The kind of the value of a way: "?" an action's, nil none.
+[*, m:any | seq:any] -> [* | kind:any]
 word __pg-seq-kind
     nil 0 let m q kind n in
         q "kids" __pg-get let ks in
@@ -1132,8 +1132,8 @@ word __pg-seq-kind
 end
 compile-only
 
-#__pg-kind [*, m | e] -> [* | kind]
 # The kind of an expression's value, nil: it has none.
+[*, m:any | e:any] -> [* | kind:any]
 word __pg-kind
     let m e in
         e "text" __pg-is if "str" ret end
@@ -1162,8 +1162,8 @@ word __pg-kind
 end
 compile-only
 
-#__pg-bind [*, m, name, kind | token] -> [*]
 # A local of the way being planned.
+[*, m:any, name:any, kind:any | token:any] -> [*]
 word __pg-bind
     let m n k tok in
         m "binds" __pg-get let bs in
@@ -1175,8 +1175,8 @@ word __pg-bind
 end
 compile-only
 
-#__pg-hidden [*, m, kind | token] -> [* | name]
 # A local for a value without a name.
+[*, m:any, kind:any | token:any] -> [* | name:any]
 word __pg-hidden
     let m k tok in
         nil "_v" m "values" __pg-num __pg-join let n in m n k tok __pg-bind n end
@@ -1184,9 +1184,9 @@ word __pg-hidden
 end
 compile-only
 
-#__pg-named? [*, m | e] -> [* | flag]
 # Whether the value of a group has a name in it: an action after the group
 # has it by that name, not on the stack as well.
+[*, m:any | e:any] -> [* | bool]
 word __pg-named?
     let m e in
         e "rep" __pg-is if m e "kid" __pg-get __pg-named? ret end
@@ -1208,9 +1208,9 @@ word __pg-named?
 end
 compile-only
 
-#__pg-plan-seq [*, m, seq | want] -> [*]
 # Where the values of a way go.  want: "" nowhere, "=" the stack, else a
 # local.
+[*, m:any, seq:any | want:any] -> [*]
 word __pg-plan-seq
     list-new list-new let m q want pending valued in
         q "kids" __pg-get let ks in
@@ -1274,7 +1274,7 @@ word __pg-plan-seq
 end
 compile-only
 
-#__pg-plan-part [*, m | e] -> [*]
+[*, m:any | e:any] -> [*]
 word __pg-plan-part
     let m e in
         e "dest" map-get not if drop "" end let dest in
@@ -1291,8 +1291,8 @@ word __pg-plan-part
 end
 compile-only
 
-#__pg-dests [*, e | out] -> [*]
 # The locals set in it.
+[*, e:any | out:any] -> [*]
 word __pg-dests
     let e out in
         e "dest" map-get if dup out swap list-contains? if drop else out swap __pg-add end else drop end
@@ -1308,16 +1308,16 @@ compile-only
 # rdi is the parser, rsi the place, rdx the text's end, rcx the classes; what a
 # choice or a repetition goes back to is kept below rsp.
 
-#__pg-out [*, m | text] -> [*]
+[*, m:any | text:any] -> [*]
 word __pg-out let m s in m "asm" __pg-get s __pg-add end end
 compile-only
 
-#__pg-label [* | m] -> [* | name]
+[* | m:any] -> [* | name:any]
 word __pg-label let m in nil ".l" m "label" __pg-num __pg-join end end
 compile-only
 
-#__pg-row [*, m | set] -> [* | offset]
 # Where the class's row is in the grammar's data (added the first time).
+[*, m:any | set:any] -> [* | offset:any]
 word __pg-row
     let m set in
         set __pg-set-key let key in
@@ -1332,8 +1332,8 @@ word __pg-row
 end
 compile-only
 
-#__pg-expect [*, m | names] -> [* | id]
 # The number of the set of names an error tells.
+[*, m:any | names:any] -> [* | id:any]
 word __pg-expect
     list-new let m names out in
         names list-length for i in names i list-get let n in out n list-contains? not if out n __pg-add end end end
@@ -1345,8 +1345,8 @@ word __pg-expect
 end
 compile-only
 
-#__pg-late? [*, m | e] -> [* | flag]
 # Whether it can fail after it took something.
+[*, m:any | e:any] -> [* | bool]
 word __pg-late?
     let m e in
         e "ref" __pg-is if m e __pg-def dup __pg-token? if "e" __pg-get m swap __pg-late? else drop 0 end ret end
@@ -1368,7 +1368,7 @@ word __pg-late?
 end
 compile-only
 
-#__pg-slot [* | deep] -> [* | operand]
+[* | deep:any] -> [* | operand:any]
 word __pg-slot
     let deep in
         deep 14 > if "[rsp - 120]" ret end
@@ -1377,7 +1377,7 @@ word __pg-slot
 end
 compile-only
 
-#__pg-asm-lit [*, m, bytes | fail] -> [*]
+[*, m:any, bytes:any | fail:any] -> [*]
 word __pg-asm-lit
     let m bs fail in
         bs list-length 0 let n i in
@@ -1396,8 +1396,8 @@ word __pg-asm-lit
 end
 compile-only
 
-#__pg-asm-set [*, m, set | fail] -> [*]
 # One byte of the set.
+[*, m:any, set:any | fail:any] -> [*]
 word __pg-asm-set
     let m set fail in
         m nil "    cmp rsi, rdx\n    jae " fail "\n" __pg-join __pg-out
@@ -1419,9 +1419,9 @@ word __pg-asm-set
 end
 compile-only
 
-#__pg-asm [*, m, e, fail | deep] -> [*]
 # The code that takes e, to the label fail when it is not there (where rsi may
 # have moved when __pg-late? says so).
+[*, m:any, e:any, fail:any | deep:any] -> [*]
 word __pg-asm
     let m e fail deep in
         deep 14 > if "nested too deeply for a token" e "tok" __pg-get __pg-fail end
@@ -1493,8 +1493,8 @@ word __pg-asm
 end
 compile-only
 
-#__pg-key [*, m | e] -> [* | text]
 # Two expressions with the same key are the same.
+[*, m:any | e:any] -> [* | text:any]
 word __pg-key
     let m e in
         e "k" __pg-get let k in
@@ -1516,18 +1516,18 @@ word __pg-key
 end
 compile-only
 
-#__pg-token-of [*, m | text] -> [* | token]
 # A token of that text at the definition being made.
+[*, m:any | text:any] -> [* | token:any]
 word __pg-token-of let m s in m "cur" __pg-get s token-with-lexeme end end
 compile-only
 
-#__pg-own [*, m | name] -> [* | text]
 # GRAMMAR.name.
+[*, m:any | name:any] -> [* | text:any]
 word __pg-own let m n in nil m "name" __pg-get "." n __pg-join end end
 compile-only
 
-#__pg-make-asm [*, m, name, effect | body] -> [*]
 # An :asm word, its effect one token above it.
+[*, m:any, name:any, effect:any | body:any] -> [*]
 word __pg-make-asm
     let m n effect body in
         m "words" __pg-get let ws in
@@ -1540,10 +1540,10 @@ word __pg-make-asm
 end
 compile-only
 
-#__pg-scanner [*, m, e, capture, skip | noted] -> [* | name]
-# The word that takes e as one token: [* | peg:Peg] -> [* | ok], with a capture
+# The word that takes e as one token: [* | peg:Peg] -> [* | ok:bool], with a capture
 # [*, addr:ptr, len:int | ok].  skip: over what may be skipped first; noted:
 # it was expected when it is not there.
+[*, m:any, e:any, capture:any, skip:any | noted:any] -> [* | name:any]
 word __pg-scanner
     let m e capture skip noted in
         nil m e __pg-key capture if "<" else "" end skip if "~" else "" end noted if "" else "-" end __pg-join let key in
@@ -1584,9 +1584,9 @@ word __pg-scanner
 end
 compile-only
 
-#__pg-peeker [* | m] -> [* | name]
 # The word that goes over what may be skipped and gives the next byte, 256 at
-# the end: [* | peg:Peg] -> [* | byte].
+# the end: [* | peg:Peg] -> [* | byte:any].
+[* | m:any] -> [* | name:any]
 word __pg-peeker
     let m in
         m "peeker" __pg-get dup nil? not if ret end drop
@@ -1604,8 +1604,8 @@ word __pg-peeker
 end
 compile-only
 
-#__pg-db [*, out | text] -> [*]
 # The bytes of the text as lines of `db`.
+[*, out:any | text:any] -> [*]
 word __pg-db
     let out s in
         s __pg-cells let a n in
@@ -1618,9 +1618,9 @@ word __pg-db
 end
 compile-only
 
-#__pg-data [* | m] -> [*]
 # The word that gives the grammar's data: the classes' rows, then the sets of
 # names, then the nodes' names (`offset NAMES` in m).
+[* | m:any] -> [*]
 word __pg-data
     list-new "0,0,0,0 1,0,0,0 0,1,0,0 1,1,0,0 0,0,1,0 1,0,1,0 0,1,1,0 1,1,1,0 0,0,0,1 1,0,0,1 0,1,0,1 1,1,0,1 0,0,1,1 1,0,1,1 0,1,1,1 1,1,1,1" " " string-split let m out fours in
         out "\n    lea rax, [rel .t]\n    jmp .out\n.t:" __pg-add
@@ -1650,8 +1650,8 @@ compile-only
 #  The rules, in L2
 # ---------------------------------------------------------------------------
 
-#__pg-put [*, m | text] -> [*]
 # Words, with one blank between two, at the definition being made.
+[*, m:any | text:any] -> [*]
 word __pg-put
     let m s in
         s " " string-split let ws in
@@ -1663,8 +1663,8 @@ word __pg-put
 end
 compile-only
 
-#__pg-zero [* | kind] -> [* | text]
 # The value of a kind that is none.
+[* | kind:any] -> [* | text:any]
 word __pg-zero
     let k in
         k "str" string-equal? if "\"\" " ret end
@@ -1675,17 +1675,17 @@ word __pg-zero
 end
 compile-only
 
-#__pg-as [* | kind] -> [* | text]
+[* | kind:any] -> [* | text:any]
 word __pg-as let k in k "" string-equal? if "" else nil "as " k " " __pg-join end end end
 compile-only
 
-#__pg-local [*, name | kind] -> [* | text]
 # NAME:KIND of a let.
+[*, name:any | kind:any] -> [* | text:any]
 word __pg-local let n k in k "" string-equal? if n else nil n ":" k __pg-join end end end
 compile-only
 
-#__pg-reset [*, m | e] -> [*]
 # The locals set in it, none.
+[*, m:any | e:any] -> [*]
 word __pg-reset
     list-new let m e ns in
         e ns __pg-dests
@@ -1694,12 +1694,12 @@ word __pg-reset
 end
 compile-only
 
-#__pg-tree? [* | m] -> [* | flag]
+[* | m:any] -> [* | bool]
 word __pg-tree? "nodes" __pg-get end
 compile-only
 
-#__pg-mark [*, m | n] -> [*]
 # Where the parser is, kept in locals (their `end` is to follow).
+[*, m:any | n:int] -> [*]
 word __pg-mark
     let m n in
         m nil "peg.p@ " m __pg-tree? if "peg.last@ peg.top@ " else "" end "let _p" n m __pg-tree? if nil " _l" n " _t" n __pg-join else "" end " in" __pg-join __pg-put
@@ -1707,8 +1707,8 @@ word __pg-mark
 end
 compile-only
 
-#__pg-back [*, m | n] -> [*]
 # Back to there.
+[*, m:any | n:int] -> [*]
 word __pg-back
     let m n in
         m m __pg-tree? if nil "peg _p" n " _l" n " _t" n " _peg_back" __pg-join else nil "_p" n " peg.p!" __pg-join end __pg-put
@@ -1716,13 +1716,13 @@ word __pg-back
 end
 compile-only
 
-#__pg-test [*, m, set | n] -> [*]
 # Whether the byte in the local _cN is in the set.
+[*, m:any, set:any | n:int] -> [*]
 word __pg-test let m set n in m nil "peg.tab@ " m set __pg-row int>string " + _c" n " + u8@" __pg-join __pg-put end end
 compile-only
 
-#__pg-run-code [*, m | e] -> [*]
 # An action's code, the values it takes before it.
+[*, m:any | e:any] -> [*]
 word __pg-run-code
     let m e in
         e "args" __pg-get let as in as list-length for i in m as i list-get __pg-put end end
@@ -1731,8 +1731,8 @@ word __pg-run-code
 end
 compile-only
 
-#__pg-gen-seq [*, m | seq] -> [*]
 # The parts, one after the other; its value goes where it was planned.
+[*, m:any | seq:any] -> [*]
 word __pg-gen-seq
     let m q in
         q "kids" __pg-get let ks in
@@ -1748,9 +1748,9 @@ word __pg-gen-seq
 end
 compile-only
 
-#__pg-gen [*, m | e] -> [*]
 # Code that takes e; when it is not there it leaves the innermost loop, with
 # `break` (then __pg-late? says whether the parser may have moved).
+[*, m:any | e:any] -> [*]
 word __pg-gen
     let m e in
         e "k" __pg-get e "dest" map-get not if drop "" end let k dest in
@@ -1826,8 +1826,8 @@ word __pg-gen
 end
 compile-only
 
-#__pg-near? [* | e] -> [* | flag]
 # Whether a look ahead is at a class, not at a string or a token.
+[* | e:any] -> [* | bool]
 word __pg-near?
     let e in
         begin
@@ -1841,8 +1841,8 @@ word __pg-near?
 end
 compile-only
 
-#__pg-choice-sets [*, m | ways] -> [* | list]
 # The bytes each way can begin with (nil: it can match nothing).
+[*, m:any | ways:any] -> [* | list:any]
 word __pg-choice-sets
     list-new let m ks out in
         ks list-length for i in __pg-set-new let set in out m ks i list-get set __pg-first if nil else set end __pg-add end end
@@ -1851,8 +1851,8 @@ word __pg-choice-sets
 end
 compile-only
 
-#__pg-gen-choice [*, m, e | n] -> [*]
 # The first way that matches, inside a rule.
+[*, m:any, e:any | n:int] -> [*]
 word __pg-gen-choice
     let m e n in
         e "kids" __pg-get let ks in
@@ -1878,11 +1878,11 @@ word __pg-gen-choice
 end
 compile-only
 
-#__pg-shallower [*, m | def] -> [*]
+[*, m:any | def:any] -> [*]
 word __pg-shallower let m d in d "rec" __pg-get if m "peg.depth@ 1 - peg.depth!" __pg-put end end end
 compile-only
 
-#__pg-mentions? [*, tokens | name] -> [* | flag]
+[*, tokens:any | name:any] -> [* | bool]
 word __pg-mentions?
     let ts n in
         ts list-length for i in ts i list-get token-lexeme let s in s n string-equal? s n "." string-append string-starts-with? or if 1 ret end end end
@@ -1891,7 +1891,7 @@ word __pg-mentions?
 end
 compile-only
 
-#__pg-uses-ctx? [*, m | e] -> [* | flag]
+[*, m:any | e:any] -> [* | bool]
 word __pg-uses-ctx?
     let m e in
         e "code" map-get if m "ctx" __pg-get __pg-mentions? if 1 ret end else drop end
@@ -1901,9 +1901,9 @@ word __pg-uses-ctx?
 end
 compile-only
 
-#__pg-begin [*, m, def, name | min] -> [*]
 # The start of a rule's word, up to the marks (_p, _f): its `end`s are
 # __pg-finish's.  min: an operand's word, that takes the level.
+[*, m:any, def:any, name:any | min:any] -> [*]
 word __pg-begin
     let m d name min in
         m nil "word " name " let peg:Peg" min if " _min" else "" end " in" __pg-join __pg-put
@@ -1914,9 +1914,9 @@ word __pg-begin
 end
 compile-only
 
-#__pg-none [*, m, def | n] -> [*]
 # The rule did not match: the parser back where it began, 0 for the value and
 # the flag.
+[*, m:any, def:any | n:int] -> [*]
 word __pg-none
     let m d n in
         d "show" __pg-get nil? not if m nil "peg " m list-new d "show" __pg-get list-append __pg-expect int>string " _f _fn _peg_named" __pg-join __pg-put end
@@ -1927,7 +1927,7 @@ word __pg-none
 end
 compile-only
 
-#__pg-finish [*, m | def] -> [*]
+[*, m:any | def:any] -> [*]
 word __pg-finish
     let m d in
         d "show" __pg-get nil? not if m "end" __pg-put end
@@ -1937,12 +1937,12 @@ word __pg-finish
 end
 compile-only
 
-#__pg-effect [*, name | effect] -> [*]
+[*, name:any | effect:any] -> [*]
 word __pg-effect ct-definition-set-kinds drop end
 compile-only
 
-#__pg-side [* | items] -> [* | text]
 # A side of an effect with those items: "[*, a:int | b:int]".
+[* | items:any] -> [* | text:any]
 word __pg-side
     let items in
         "[*" items list-length for i in
@@ -1953,13 +1953,13 @@ word __pg-side
 end
 compile-only
 
-#__pg-result [* | def] -> [* | text]
 # What the word of a rule leaves: "[*, v:KIND | ok:int]", or "[* | ok:int]".
+[* | def:any] -> [* | text:any]
 word __pg-result "kind" __pg-get let k in k "" string-equal? if "[* | ok:int]" else nil "[*, v:" k " | ok:int]" __pg-join end end end
 compile-only
 
-#__pg-text? [*, m | e] -> [* | flag]
 # Whether it is one token with a value, or a < >.
+[*, m:any | e:any] -> [* | bool]
 word __pg-text?
     let m e in
         e "dest" map-has? if 0 ret end
@@ -1969,7 +1969,7 @@ word __pg-text?
 end
 compile-only
 
-#__pg-rule [*, m | def] -> [*]
+[*, m:any | def:any] -> [*]
 word __pg-rule
     let m d in
         m "cur" d "tok" __pg-get map-set "level" 0 map-set "values" 0 map-set "want-kind" d "kind" __pg-get map-set drop
@@ -2045,13 +2045,13 @@ word __pg-rule
 end
 compile-only
 
-#__pg-op-length [* | o] -> [* | n]
 # The bytes of an operator that is a string; a longer one is tried first, a
 # token before all.
+[* | o:any] -> [* | n:int]
 word __pg-op-length "e" __pg-get let e in e "lit" __pg-is if e "bytes" __pg-get list-length else 999 end end end
 compile-only
 
-#__pg-sorted [* | ops] -> [* | ops]
+[* | ops:a] -> [* | ops:a]
 word __pg-sorted
     list-new let ops out in
         ops list-length for i in
@@ -2069,9 +2069,9 @@ word __pg-sorted
 end
 compile-only
 
-#__pg-op-words [*, m, name, kind | ops] -> [*]
 # A word for each operator's action (so that its stack effect is checked); in
 # the operator `call`, what calls it.
+[*, m:any, name:any, kind:any | ops:any] -> [*]
 word __pg-op-words
     let m name kind ops in
         ops list-length for i in
@@ -2102,9 +2102,9 @@ word __pg-op-words
 end
 compile-only
 
-#__pg-operator-rule [*, m | def] -> [*]
 # Precedence climbing: NAME.__X takes the parser, NAME.__X.at the weakest level
 # it may take too.
+[*, m:any | def:any] -> [*]
 word __pg-operator-rule
     let m d in
         m "cur" d "tok" __pg-get map-set "level" 0 map-set drop
@@ -2197,8 +2197,8 @@ word __pg-operator-rule
 end
 compile-only
 
-#__pg-parse [* | m] -> [*]
 # NAME.parse, and for a tree NAME.kind_name, NAME.show and the kinds.
+[* | m:any] -> [*]
 word __pg-parse
     let m in
         m "cur" m "at" __pg-get map-set drop
@@ -2245,8 +2245,8 @@ word __pg-parse
 end
 compile-only
 
-#__pg-on [*] -> [*]
 # What the words that are made call, imported once by its own names.
+[*] -> [*]
 word __pg-on
     "peg.on" ct-store-has? if ret end
     "peg.on" 1 ct-store-set
@@ -2258,8 +2258,8 @@ word __pg-on
 end
 compile-only
 
-#grammar [*] -> [*]
 # grammar NAME [with CTX[:KIND]] ... end: see the top.
+[*] -> [*]
 word grammar
     ct-parser-current let at in
         ct-parser-definition nil? not if "grammar stands at the top level" at __pg-fail end
@@ -2324,6 +2324,7 @@ end
 immediate
 compile-only
 
+[*] -> [*]
 word __pg-forms-on
     "grammar NAME" ct-parser-register-definition-form
     "grammar" ct-parser-register-block-opener

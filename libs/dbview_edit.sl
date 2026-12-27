@@ -77,8 +77,8 @@ struct DbEdits
     field version i64           # another number after each change
 end
 
-#__dbe_fail [*, code:int | msg:str] -> [*]
 # Throws an error; msg is a new string.
+[*, code:int | msg:str] -> [*]
 word __dbe_fail let code msg:str in code msg err_copy msg str_free end throw end
 noreturn
 
@@ -86,23 +86,23 @@ noreturn
 #  The list
 # ---------------------------------------------------------------------------
 
-#dbe_new [*] -> [* | e:DbEdits]
+[*] -> [* | e:DbEdits]
 word dbe_new
     DbEdits.size halloc as DbEdits let e:DbEdits in 8 da_new e.rows!  0 e.bytes!  -1 e.at!  1 e.version!  e end
 end
 must-use
 
-#dbe_count [* | e:DbEdits] -> [* | n:int]
 # How many rows are to be changed, added or deleted.
+[* | e:DbEdits] -> [* | n:int]
 word dbe_count DbEdits.rows@ da_len end
 
-#dbe_row [*, e:DbEdits | i:int] -> [* | r:DbeRow]
+[*, e:DbEdits | i:int] -> [* | r:DbeRow]
 word dbe_row let e:DbEdits i in e.rows@ i da_get as DbeRow end end
 
-#__dbe_bytes [* | r:DbeRow] -> [* | n:int]
+[* | r:DbeRow] -> [* | n:int]
 word __dbe_bytes let r:DbeRow in r.old@ if r.old@ SqValues.bytes@ strbuf_len else 0 end end end
 
-#__dbe_row_free [* | r:DbeRow] -> [*]
+[* | r:DbeRow] -> [*]
 word __dbe_row_free
     let r:DbeRow in
         r.cols@ for i in r.now@ i 8 * + @ let vs:SqValues in vs if vs sq_values_free end end end
@@ -113,8 +113,8 @@ word __dbe_row_free
     end
 end
 
-#dbe_undo [*, e:DbEdits | i:int] -> [*]
 # Forgets change i.
+[*, e:DbEdits | i:int] -> [*]
 word dbe_undo
     let e:DbEdits i in
         e i dbe_row let r:DbeRow in e.bytes@ r __dbe_bytes - e.bytes!  r __dbe_row_free end
@@ -123,14 +123,14 @@ word dbe_undo
     end
 end
 
-#dbe_clear [* | e:DbEdits] -> [*]
 # Forgets all changes.
+[* | e:DbEdits] -> [*]
 word dbe_clear let e:DbEdits in while e dbe_count do e e dbe_count 1 - dbe_undo end end end
 
-#dbe_free [* | e:DbEdits] -> [*]
+[* | e:DbEdits] -> [*]
 word dbe_free let e:DbEdits in e dbe_clear e.rows@ da_free e hfree end end
 
-#__dbe_make [*, e:DbEdits, t:SqTable | what:DbeWhat] -> [* | r:DbeRow]
+[*, e:DbEdits, t:SqTable | what:DbeWhat] -> [* | r:DbeRow]
 word __dbe_make
     let e:DbEdits t:SqTable what in
         e dbe_count DBE_MOST >= e.bytes@ DBE_BYTES > or if DBE_WRONG "so many changes are not kept: write these first" str_copy __dbe_fail end
@@ -146,8 +146,8 @@ word __dbe_make
     end
 end
 
-#dbe_find [*, e:DbEdits | c:SqRows] -> [* | i:int]
 # The change of the row that the walk is on, -1: there is none.
+[*, e:DbEdits | c:SqRows] -> [* | i:int]
 word dbe_find
     let e:DbEdits c:SqRows in
         c dbv_own_place let place:SqValues in
@@ -164,8 +164,8 @@ word dbe_find
     end
 end
 
-#__dbe_take [*, e:DbEdits, c:SqRows | what:DbeWhat] -> [* | r:DbeRow]
 # A change of the walk's row, with its values.
+[*, e:DbEdits, c:SqRows | what:DbeWhat] -> [* | r:DbeRow]
 word __dbe_take
     let e:DbEdits c:SqRows what in
         # (what can fail is read first)
@@ -182,8 +182,8 @@ word __dbe_take
     end
 end
 
-#dbe_exact? [*, a:SqValues, i:int, b:SqValues | j:int] -> [* | flag:flag]
 # Whether both lists have the same value there, to the byte: 1 is not 1.0.
+[*, a:SqValues, i:int, b:SqValues | j:int] -> [* | bool]
 word dbe_exact?
     SqValue.size 2 * halloc as SqValue let a:SqValues i b:SqValues j x:SqValue in
         defer x hfree end
@@ -199,13 +199,13 @@ word dbe_exact?
     end
 end
 
-#dbe_given [*, r:DbeRow | col:int] -> [* | vs:SqValues]
 # The value that the column gets (a list of one), 0: none is given.
+[*, r:DbeRow | col:int] -> [* | vs:SqValues]
 word dbe_given let r:DbeRow col in r.now@ col 8 * + @ as SqValues end end
 
-#dbe_put [*, r:DbeRow, col:int | vs:SqValues] -> [*]
 # Gives the column the list's first value; the change takes the list.  0: it
 # stays as it was, or gets its default in a new row.
+[*, r:DbeRow, col:int | vs:SqValues] -> [*]
 word dbe_put
     let r:DbeRow col vs:SqValues in
         r col dbe_given let before:SqValues in before if before sq_values_free end end
@@ -215,12 +215,12 @@ word dbe_put
     end
 end
 
-#dbe_changes [* | r:DbeRow] -> [* | n:int]
 # How many columns are given a value.
+[* | r:DbeRow] -> [* | n:int]
 word dbe_changes 0 let r:DbeRow n in r.cols@ for i in r i dbe_given if 1 n+! end end n end end
 
-#dbe_give [*, e:DbEdits, i:int, col:int | vs:SqValues] -> [*]
 # The same for change i, which is forgotten when its row is as it was again.
+[*, e:DbEdits, i:int, col:int | vs:SqValues] -> [*]
 word dbe_give
     let e:DbEdits i col vs:SqValues in
         e i dbe_row let r:DbeRow in
@@ -231,9 +231,9 @@ word dbe_give
     end
 end
 
-#dbe_set [*, e:DbEdits, c:SqRows, col:int | vs:SqValues] -> [*]
 # The column of the walk's row gets the value (a list of one, which the
 # change takes).  A row that is as it was again is no change any more.
+[*, e:DbEdits, c:SqRows, col:int | vs:SqValues] -> [*]
 word dbe_set
     let e:DbEdits c:SqRows col vs:SqValues in
         defer on-failure vs sq_values_free end
@@ -245,8 +245,8 @@ word dbe_set
     end
 end
 
-#dbe_delete [*, e:DbEdits | c:SqRows] -> [* | deleted:flag]
 # The walk's row is to be deleted; one that was to be already stays (0).
+[*, e:DbEdits | c:SqRows] -> [* | deleted:bool]
 word dbe_delete
     let e:DbEdits c:SqRows in
         e c dbe_find let i in
@@ -259,12 +259,12 @@ word dbe_delete
     end
 end
 
-#dbe_add [*, e:DbEdits | t:SqTable] -> [* | r:DbeRow]
 # A new row of the table, its columns with their defaults so far.
+[*, e:DbEdits | t:SqTable] -> [* | r:DbeRow]
 word dbe_add let e:DbEdits t:SqTable in e t DbeWhat.added __dbe_make end end
 
-#__dbe_cell_is? [*, cell:DbvCell, vs:SqValues, i:int | v:SqValue] -> [* | flag:flag]
 # Whether the cell, which has a long value's start only, can be the value.
+[*, cell:DbvCell, vs:SqValues, i:int | v:SqValue] -> [* | bool]
 word __dbe_cell_is?
     let cell:DbvCell vs:SqValues i v:SqValue in
         vs i v _sq_value_at
@@ -277,8 +277,8 @@ word __dbe_cell_is?
     end
 end
 
-#dbe_of [*, e:DbEdits, t:SqTable | row:DbvRow] -> [* | r:DbeRow]
 # The change of a row of a window of the table t, 0: there is none.
+[*, e:DbEdits, t:SqTable | row:DbvRow] -> [* | r:DbeRow]
 word dbe_of
     let e:DbEdits t:SqTable row:DbvRow in
         e dbe_count 0 == if 0 as DbeRow ret end
@@ -310,9 +310,9 @@ end
 #  Values that are typed
 # ---------------------------------------------------------------------------
 
-#__dbe_kept [*, vs:SqValues, v:SqValue, aff:SqAffinity | bare:flag] -> [*]
 # Adds what a column of that affinity keeps of the value; bare: it was typed
 # as it is.
+[*, vs:SqValues, v:SqValue, aff:SqAffinity | bare:bool] -> [*]
 word __dbe_kept
     64 strbuf_new let vs:SqValues v:SqValue aff:SqAffinity bare sb in
         defer sb strbuf_free end
@@ -327,12 +327,12 @@ word __dbe_kept
     end
 end
 
-#__dbe_numbers? [* | aff:SqAffinity] -> [* | flag:flag]
+[* | aff:SqAffinity] -> [* | bool]
 word __dbe_numbers? let aff:SqAffinity in aff is? [SqAffinity.integer | SqAffinity.real |
     SqAffinity.numeric] end end
 
-#__dbe_line_value [*, col:SqColumn | text:str] -> [* | vs:SqValues]
 # The value of a line that is no expression.
+[*, col:SqColumn | text:str] -> [* | vs:SqValues]
 word __dbe_line_value
     sq_values_new SqValue.size halloc as SqValue let col:SqColumn text:str vs:SqValues v:SqValue in
         defer v hfree end
@@ -343,9 +343,9 @@ word __dbe_line_value
     end
 end
 
-#dbe_typed [*, f:DbvFile, col:SqColumn | text:str] -> [* | vs:SqValues]
 # What the column keeps of a line that was typed (a new list of one value);
 # after a `=` it is an expression.
+[*, f:DbvFile, col:SqColumn | text:str] -> [* | vs:SqValues]
 word dbe_typed
     let f:DbvFile col:SqColumn text:str in
         text.len 0 > and-if text.ptr u8@ '=' == end not if col text __dbe_line_value ret end
@@ -367,7 +367,7 @@ word dbe_typed
     end
 end
 
-#__dbe_hex [*, sb:ptr | s:str] -> [* | sb:ptr]
+[*, sb:ptr | s:str] -> [* | sb:ptr]
 word __dbe_hex
     let sb s:str in
         sb "x'" strbuf_append sb!
@@ -376,8 +376,8 @@ word __dbe_hex
     end
 end
 
-#__dbe_quoted [*, sb:ptr | s:str] -> [* | sb:ptr]
 # The text as an expression: 'one' || char(10) || 'two'.
+[*, sb:ptr | s:str] -> [* | sb:ptr]
 word __dbe_quoted
     let sb s:str in
         s utf8_valid? s 0 index_of_byte 0 < and not if sb "CAST(" strbuf_append s __dbe_hex " AS TEXT)" strbuf_append ret end
@@ -402,8 +402,8 @@ word __dbe_quoted
     end
 end
 
-#dbe_text [*, sb:ptr, vs:SqValues | i:int] -> [* | sb:ptr]
 # Appends the value as the cells of a window are shown (dbv_cell_text).
+[*, sb:ptr, vs:SqValues | i:int] -> [* | sb:ptr]
 word dbe_text
     SqValue.size DbvCell.size + halloc as SqValue let sb vs:SqValues i v:SqValue in
         defer v hfree end
@@ -421,9 +421,9 @@ word dbe_text
     end
 end
 
-#dbe_plain [*, sb:ptr, col:SqColumn, vs:SqValues | i:int] -> [* | sb:ptr]
 # What one types for the value i of the list: as it is when that gives the
 # same value, else an expression.  An error when it is longer than DBE_LINE.
+[*, sb:ptr, col:SqColumn, vs:SqValues | i:int] -> [* | sb:ptr]
 word dbe_plain
     SqValue.size halloc as SqValue let sb col:SqColumn vs:SqValues i v:SqValue in
         defer v hfree end
@@ -469,8 +469,8 @@ end
 #  Writing
 # ---------------------------------------------------------------------------
 
-#dbe_named [*, sb:ptr | r:DbeRow] -> [* | sb:ptr]
 # Appends which row it is: its rowid, its primary key, or `new`.
+[*, sb:ptr | r:DbeRow] -> [* | sb:ptr]
 word dbe_named
     let sb r:DbeRow in
         r.place@ 0 == if sb "new" strbuf_append ret end
@@ -493,8 +493,8 @@ word dbe_named
     end
 end
 
-#__dbe_other [*, r:DbeRow | what:str] -> [*]
 # Throws that the row is another one now.
+[*, r:DbeRow | what:str] -> [*]
 word __dbe_other
     let r:DbeRow what:str in
         64 strbuf_new r dbe_named let sb in
@@ -504,8 +504,8 @@ word __dbe_other
 end
 noreturn
 
-#__dbe_as_before [*, f:DbvFile | r:DbeRow] -> [*]
 # An error when the row in the file is not the one that was changed.
+[*, f:DbvFile | r:DbeRow] -> [*]
 word __dbe_as_before
     let f:DbvFile r:DbeRow in
         f.db@ r.table@ sq_has_table? not if DBE_CHANGED r.table@ "the table %s is not there any more: nothing is written" sprintf __dbe_fail end
@@ -532,8 +532,8 @@ word __dbe_as_before
     end
 end
 
-#__dbe_apply [*, db:Sqlite | r:DbeRow] -> [* | rowid:int]
 # Does it; gives the row's rowid after it.
+[*, db:Sqlite | r:DbeRow] -> [* | rowid:int]
 word __dbe_apply
     let db:Sqlite r:DbeRow in
         r.what@ DbeWhat.deleted == if
@@ -557,8 +557,8 @@ word __dbe_apply
     end
 end
 
-#__dbe_value [*, r:DbeRow, t:SqTable, col:int, rowid:int | to:SqValues] -> [*]
 # Adds the value that the column has after the change.
+[*, r:DbeRow, t:SqTable, col:int, rowid:int | to:SqValues] -> [*]
 word __dbe_value
     SqValue.size halloc as SqValue let r:DbeRow t:SqTable col rowid to:SqValues v:SqValue in
         defer v hfree end
@@ -572,8 +572,8 @@ word __dbe_value
     end
 end
 
-#__dbe_agreed [*, notes:ptr | agreed:ptr] -> [*]
 # An error when there is a note that was not among those of the try.
+[*, notes:ptr | agreed:ptr] -> [*]
 word __dbe_agreed
     let notes agreed in
         notes strlist_len for i in
@@ -582,15 +582,15 @@ word __dbe_agreed
     end
 end
 
-#__dbe_note [*, notes:ptr | text:str] -> [* | notes:ptr]
 # Adds a new string, once.
+[*, notes:ptr | text:str] -> [* | notes:ptr]
 word __dbe_note
     let notes text:str in
         notes text strlist_index_of 0 >= if text str_free notes else notes text strlist_push end
     end
 end
 
-#dbe_notes_free [* | notes:ptr] -> [*]
+[* | notes:ptr] -> [*]
 word dbe_notes_free
     let notes in
         notes strlist_len for i in notes i strlist_get str_free end
@@ -598,9 +598,9 @@ word dbe_notes_free
     end
 end
 
-#__dbe_there [*, s:DbvSet, most:int | until:int] -> [* | n:int]
 # How many rows the set has, up to so many; -1: the time was over before one
 # was found.  Frees the set.
+[*, s:DbvSet, most:int | until:int] -> [* | n:int]
 word __dbe_there
     let s:DbvSet most until in
         defer s dbv_set_free end
@@ -609,8 +609,8 @@ word __dbe_there
     end
 end
 
-#__dbe_key_there? [*, db:Sqlite | k:DbvKey] -> [* | flag:flag]
 # Whether there is what the foreign key names.
+[*, db:Sqlite | k:DbvKey] -> [* | bool]
 word __dbe_key_there?
     let db:Sqlite k:DbvKey in
         db k.table@ sq_has_table? not if 0 ret end
@@ -619,8 +619,8 @@ word __dbe_key_there?
     end
 end
 
-#__dbe_refers [*, f:DbvFile, r:DbeRow, rowid:int, notes:ptr | until:int] -> [* | notes:ptr]
 # Notes which foreign keys of the row, as it is now, refer to nothing.
+[*, f:DbvFile, r:DbeRow, rowid:int, notes:ptr | until:int] -> [* | notes:ptr]
 word __dbe_refers
     let f:DbvFile r:DbeRow rowid notes until in
         f.db@ r.table@ sq_table let t:SqTable in
@@ -664,9 +664,9 @@ word __dbe_refers
     end
 end
 
-#__dbe_referred [*, f:DbvFile, r:DbeRow, notes:ptr | until:int] -> [* | notes:ptr]
 # Notes which rows of other tables refer to the row as it was, when no row is
 # like that any more.
+[*, f:DbvFile, r:DbeRow, notes:ptr | until:int] -> [* | notes:ptr]
 word __dbe_referred
     let f:DbvFile r:DbeRow notes until in
         r.old@ 0 == if notes ret end
@@ -690,7 +690,7 @@ word __dbe_referred
     end
 end
 
-#__dbe_referred_by [*, f:DbvFile, r:DbeRow, t:SqTable, other:SqTable, k:DbvKey, notes:ptr | until:int] -> [* | notes:ptr]
+[*, f:DbvFile, r:DbeRow, t:SqTable, other:SqTable, k:DbvKey, notes:ptr | until:int] -> [* | notes:ptr]
 word __dbe_referred_by
     sq_values_new SqValue.size halloc as SqValue let f:DbvFile r:DbeRow t:SqTable other:SqTable k:DbvKey notes until vs:SqValues v:SqValue in
         defer vs sq_values_free v hfree end
@@ -738,9 +738,9 @@ word __dbe_referred_by
     end
 end
 
-#__dbe_do [*, e:DbEdits, reads:DbvFile | agreed:ptr] -> [* | notes:ptr]
 # Does all changes in one transaction and undoes it again, or writes it, when
 # it has no notes but those agreed (0: it is only tried).
+[*, e:DbEdits, reads:DbvFile | agreed:ptr] -> [* | notes:ptr]
 word __dbe_do
     strlist_new let e:DbEdits reads:DbvFile agreed notes in
         defer on-failure notes dbe_notes_free end
@@ -780,7 +780,7 @@ word __dbe_do
     end
 end
 
-#__dbe_apply_all [*, e:DbEdits, ids:ptr, db:Sqlite | what:DbeWhat] -> [*]
+[*, e:DbEdits, ids:ptr, db:Sqlite | what:DbeWhat] -> [*]
 word __dbe_apply_all
     let e:DbEdits ids db:Sqlite what in
         e dbe_count for i in
@@ -789,15 +789,15 @@ word __dbe_apply_all
     end
 end
 
-#dbe_try [*, e:DbEdits | f:DbvFile] -> [* | notes:ptr]
 # Whether the changes can be written: does them and undoes it.  An error says
 # why they cannot; e.at is the change it is about.  The notes are texts to
 # read before (free them with dbe_notes_free).
+[*, e:DbEdits | f:DbvFile] -> [* | notes:ptr]
 word dbe_try 0 __dbe_do end
 must-use
 
-#dbe_write [*, e:DbEdits, f:DbvFile | notes:ptr] -> [*]
 # Writes the changes, all in one transaction.  An error means that nothing
 # was written: also when another program changed one of the rows, or there is
 # a note that dbe_try did not have.
+[*, e:DbEdits, f:DbvFile | notes:ptr] -> [*]
 word dbe_write __dbe_do dbe_notes_free end

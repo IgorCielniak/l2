@@ -73,19 +73,19 @@ global g_ms_stamp               # counts the lines' samples: file and line -> th
 #  A program's files and their definitions
 # ---------------------------------------------------------------------------
 
-#ms-name [* | kind] -> [*, addr | len]
 # The command of the kind of measurement.
+[* | kind:int] -> [*, addr:ptr | len:int]
 word ms-name match [1] => "profile" [2] => "coverage" [_] => "heap" end end
 
-#ms-file [* | kind] -> [*, addr | len]
 # The file its program writes.
+[* | kind:any] -> [*, addr:ptr | len:int]
 word ms-file match [1] => "l2prof.out" [2] => "l2cov.out" [_] => "l2heap.out" end end
 
-#ms-shown [* | kind] -> [* | cell]
 # Where the measurement shown is kept.
+[* | kind:int] -> [* | cell:ptr]
 word ms-shown match [1] => g_ms_prof [2] => g_ms_cov [_] => g_ms_heap end end
 
-#ms-free [* | meas] -> [*]
+[* | meas:Meas] -> [*]
 word ms-free
     let m:Meas in
         m.heap@ if m.heap@ heap_free end
@@ -100,17 +100,17 @@ word ms-free
     end
 end
 
-#text-word [*, addr | len] -> [*, addr, len, word | word_len]
 # The text after its first word (and the spaces before it), and the word.
+[*, addr:ptr | len:int] -> [*, addr:ptr, len:int, word:ptr | word_len:int]
 word text-word
     while dup and-if over u8@ 32 == end do 1 - swap 1 + swap end
     2dup 32 index_of_byte dup 0 < if drop dup end
     let a n k in a k + n k - a k end
 end
 
-#def-line [*, addr | len] -> [*, name, name_len | kind]
 # The definition a line starts: its name, and 1 for a word, 2 an :asm word,
 # 3 a test (its name with the quotes), 0 for none.
+[*, addr:ptr | len:int] -> [*, name:ptr, name_len:int | kind:int]
 word def-line
     let a n in
         n 6 < if "" 0 ret end
@@ -129,8 +129,8 @@ word def-line
     end
 end
 
-#def-line-ends? [*, addr, len | kind] -> [* | flag]
 # Whether the line that starts a definition ends it too.
+[*, addr:ptr, len:int | kind:int] -> [* | bool]
 word def-line-ends?
     2 == if rtrim "}" ends_with? ret end
     rtrim 2dup " end" ends_with? if 2drop 1 ret end
@@ -138,8 +138,8 @@ word def-line-ends?
     " end " contains?
 end
 
-#ms-scan [*, meas | file] -> [*]
 # The file's definitions, by their lines.
+[*, meas:Meas | file:int] -> [*]
 word ms-scan
     let m:Meas f in
         m.texts@ f strlist_get lines
@@ -181,9 +181,9 @@ word ms-scan
     end
 end
 
-#ms-capture [* | kind] -> [* | meas]
 # The files of the program analysed (its main file's document) as they are
 # now on the disk.
+[* | kind:int] -> [* | meas:Meas]
 word ms-capture
     Meas.size halloc
     let k m:Meas in
@@ -206,8 +206,8 @@ word ms-capture
     end
 end
 
-#ms-runs? [* | meas] -> [* | flag]
 # Whether its first file is a program: it has a main, or tests.
+[* | meas:Meas] -> [* | bool]
 word ms-runs?
     let m:Meas in
         m.first@ da_len 2 < if 0 ret end
@@ -219,8 +219,8 @@ word ms-runs?
     end
 end
 
-#ms-def-at [*, meas, file | line] -> [* | def]
 # The definition the file's line is in, or 0.
+[*, meas:Meas, file:int | line:int] -> [* | def:any]
 word ms-def-at
     let m:Meas f l in
         m.first@ f da_get m.first@ f 1 + da_get
@@ -236,8 +236,8 @@ word ms-def-at
     end
 end
 
-#ms-line [*, meas, file | line] -> [* | cells]
 # The two cells of the file's line, made when it has none yet.
+[*, meas:Meas, file:int | line:int] -> [* | cells:any]
 word ms-line
     let m:Meas f l in
         m.lines@ f da_get dup 0 == if
@@ -249,8 +249,8 @@ word ms-line
     end
 end
 
-#ms-std? [*, meas | file] -> [* | flag]
 # Whether the file is one of the standard library's.
+[*, meas:Meas | file:int] -> [* | bool]
 word ms-std?
     let m:Meas f in
         "stdlib/" root-file
@@ -262,9 +262,9 @@ end
 #  A program's samples and its points
 # ---------------------------------------------------------------------------
 
-#ms-names [* | meas] -> [* | map]
 # The definitions by their names (the newest of a name), a private one's
 # (__NAME) with its file's before it (FILE:__NAME), as the profile has them.
+[* | meas:Meas] -> [* | map:ptr]
 word ms-names
     1024 smap_new
     let m:Meas map in
@@ -281,9 +281,9 @@ word ms-names
     end
 end
 
-#ms-count [*, meas, names, keys | sample] -> [*]
 # A sample counted: for the line and the word it ran in, and for all it was
 # called from.
+[*, meas:Meas, names:ptr, keys:ptr | sample:int] -> [*]
 word ms-count
     let m:Meas names keys s in
         s l2prof_frames for k in
@@ -326,8 +326,8 @@ word ms-count
     end
 end
 
-#ms-profile-read [* | meas] -> [* | ok]
 # The program's l2prof.out read into the measurement.
+[* | meas:Meas] -> [* | ok:bool]
 word ms-profile-read
     let m:Meas in
         g_ms_out @ g_ms_outn @ "l2prof.out" l2prof_load
@@ -357,8 +357,8 @@ word ms-profile-read
     end
 end
 
-#ms-coverage-read [* | meas] -> [* | ok]
 # The program's points read into the measurement.
+[* | meas:Meas] -> [* | ok:bool]
 word ms-coverage-read
     let m:Meas in
         g_ms_out @ g_ms_outn @ "l2cov.out" l2cov_load not if
@@ -400,8 +400,8 @@ word ms-coverage-read
     end
 end
 
-#ms-heap-read [* | meas] -> [* | ok]
 # The program's l2heap.out read into the measurement.
+[* | meas:Meas] -> [* | ok:bool]
 word ms-heap-read
     let m:Meas in
         g_ms_out @ g_ms_outn @ "l2heap.out" heap_open m.heap!
@@ -431,8 +431,8 @@ end
 #  The lists
 # ---------------------------------------------------------------------------
 
-#percent [*, sb, part | whole] -> [* | sb]
 # "12.3%".
+[*, sb:ptr, part:int | whole:int] -> [* | sb:ptr]
 word percent
     let p w in
         p 1000 * w 1 max 2 / + w 1 max /
@@ -440,9 +440,9 @@ word percent
     end
 end
 
-#ms-never? [*, meas | def] -> [* | flag]
 # Whether the program had none of the word's code (nothing called it), in a
 # file of which it had some.
+[*, meas:Meas | def:MDef] -> [* | bool]
 word ms-never?
     let m:Meas d:MDef in
         d.all@ d.ct@ or if 0 ret end
@@ -450,8 +450,8 @@ word ms-never?
     end
 end
 
-#ms-now-line [*, meas, file | line] -> [* | line]
 # Where the file's line is now, when a buffer has the file.
+[*, meas:Meas, file:int | line:int] -> [* | line:int]
 word ms-now-line
     let m:Meas f l in
         m.srcs@ da_len 3 / for i in
@@ -461,8 +461,8 @@ word ms-now-line
     end
 end
 
-#ms-heap-add [*, sb, line:HeapLine | total] -> [* | sb]
 # "12.0%  4.2 MB in 13 blocks, 1.0 KB in 2 never freed".
+[*, sb:ptr, line:HeapLine | total:int] -> [* | sb:ptr]
 word ms-heap-add
     let sb l:HeapLine total in
         l.times@ if
@@ -482,14 +482,14 @@ word ms-heap-add
     end
 end
 
-#ms-by-bytes [*, a | b] -> [* | order]
+[*, a:HeapLine | b:HeapLine] -> [* | order:int]
 word ms-by-bytes HeapLine.bytes@ swap HeapLine.bytes@ - end
-#ms-by-live [*, a | b] -> [* | order]
+[*, a:HeapLine | b:HeapLine] -> [* | order:int]
 word ms-by-live HeapLine.live@ swap HeapLine.live@ - end
 
-#ms-heap-list [*, meas | leaks] -> [*]
 # The lines that allocated on the quickfix list, by their bytes; or those
 # with blocks never freed, by these.
+[*, meas:Meas | leaks:int] -> [*]
 word ms-heap-list
     let m:Meas leaks in
         leaks if "never freed" else "heap" end qf-clear
@@ -518,12 +518,12 @@ word ms-heap-list
     end
 end
 
-#ms-by-own [*, a | b] -> [* | order]
+[*, a:MDef | b:MDef] -> [* | order:any]
 word ms-by-own MDef.own@ swap MDef.own@ - end
 
-#ms-list [* | meas] -> [*]
 # What the measurement says on the quickfix list: the words by their time,
 # or those with lines that did not run, or the lines that allocated.
+[* | meas:Meas] -> [*]
 word ms-list
     let m:Meas in
         m.kind@ MS_HEAP == if m 0 ms-heap-list ret end
@@ -572,8 +572,8 @@ word ms-list
     end
 end
 
-#ms-say [* | meas] -> [*]
 # What was measured, in a line.
+[* | meas:Meas] -> [*]
 word ms-say
     96 strbuf_new
     let m:Meas sb in
@@ -600,9 +600,9 @@ end
 #  Running
 # ---------------------------------------------------------------------------
 
-#analyse-path [*, path | path_len] -> [* | ok]
 # A file analysed in place of the current buffer's (whose analysis is made
 # again when it is asked for).
+[*, path:ptr | path_len:int] -> [* | ok:bool]
 word analyse-path
     let pa pn in
         pa pn file_read not if 2drop 0 ret end
@@ -625,8 +625,8 @@ word analyse-path
     end
 end
 
-#ms-write [*] -> [* | ok]
 # The program's files that have changes written.
+[*] -> [* | ok:bool]
 word ms-write
     1
     let ok in
@@ -646,9 +646,9 @@ word ms-write
     end
 end
 
-#ms-start [*, kind, args | args_len] -> [*]
 # The program measured: the current file (one that is no program: the one
 # measured last), its changes written, built and run in a window.
+[*, kind:int, args:ptr | args_len:int] -> [*]
 word ms-start
     let k aa an in
         g_ms_new @ if "a program is measured already (:profile stop ends it)" say-err ret end
@@ -668,7 +668,7 @@ word ms-start
     end
 end
 
-#ms-spawn [*, meas, args | args_len] -> [*]
+[*, meas:Meas, args:ptr | args_len:int] -> [*]
 word ms-spawn
     let m:Meas aa an in
         find-compiler
@@ -711,10 +711,10 @@ word ms-spawn
     end
 end
 
-#ms-fit [*] -> [*]
 # The program ended: its window made as high as its output needs (a sixth
 # of the screen at most), the list's as its entries do, the text's has the
 # rest.
+[*] -> [*]
 word ms-fit
     0 qf-window
     let t q in
@@ -735,8 +735,8 @@ word ms-fit
     end
 end
 
-#ms-ended [* | buf] -> [*]
 # A terminal's program ended: when it was measured, what it cost is shown.
+[* | buf:Buf] -> [*]
 word ms-ended
     g_ms_buf @ != g_ms_new @ 0 == or if ret end
     g_ms_new @
@@ -759,8 +759,8 @@ word ms-ended
     end
 end
 
-#ms-drop-buf [* | buf] -> [*]
 # A buffer goes away.
+[* | buf:Buf] -> [*]
 word ms-drop-buf
     let b in
         b g_ms_buf @ == b 0 != and if 0 g_ms_buf! g_ms_new @ if g_ms_new @ ms-free 0 g_ms_new! end end
@@ -784,8 +784,8 @@ end
 #  Beside the text
 # ---------------------------------------------------------------------------
 
-#ms-src [*, meas | buf] -> [* | at]
 # Where the buffer's file stands in the measurement's srcs, or -1.
+[*, meas:Meas | buf:Buf] -> [* | at:int]
 word ms-src
     let m:Meas b in
         m.srcs@ da_len 3 / for i in
@@ -804,9 +804,9 @@ word ms-src
     end
 end
 
-#ms-at [*, meas, buf | line] -> [*, file | line]
 # The line of the text built the buffer's line is, -1 for one that is new or
 # in a word that has another text now.
+[*, meas:Meas, buf:Buf | line:int] -> [*, file:any | line:int]
 word ms-at
     let m:Meas b l in
         m b ms-src
@@ -828,9 +828,9 @@ word ms-at
     end
 end
 
-#dsrc-same? [*, src, from | to] -> [* | flag]
 # Whether the lines of the text built are all still there, one after the
 # other.
+[*, src:Dsrc, from:int | to:int] -> [* | bool]
 word dsrc-same?
     let s:Dsrc a b in
         s dsrc-map if 1 ret end
@@ -845,14 +845,14 @@ word dsrc-same?
     end
 end
 
-#ms-weight [*, part | whole] -> [* | colour]
 # How a share is drawn: from 15% red, from 4% yellow, else dim (0).
+[*, part:int | whole:int] -> [* | colour:int]
 word ms-weight
     let p w in p 100 * w 15 * >= if TUI_RED ret end p 100 * w 4 * >= if TUI_YELLOW ret end 0 end
 end
 
-#ms-share [*, sb, own, all | total] -> [* | sb]
 # "12.0%  39 ms, 45.1% with its calls".
+[*, sb:ptr, own:int, all:int | total:int] -> [* | sb:ptr]
 word ms-share
     let sb own all total in
         own 100 * total >= own 0 > and if
@@ -865,9 +865,9 @@ word ms-share
     end
 end
 
-#ms-note [*, buf | line] -> [*, addr, len | colour]
 # What the measurements say of the line (0: dim): of a definition's first
 # line what the whole of it took, or that it never ran.
+[*, buf:Buf | line:int] -> [*, addr:ptr, len:int | colour:int]
 word ms-note
     g_ms_prof @ g_ms_cov @ bor g_ms_heap @ bor 0 == if 2drop "" 0 ret end
     g_ms_sb @ 0 == if 64 strbuf_new g_ms_sb! end
@@ -957,8 +957,8 @@ word ms-note
     end
 end
 
-#ms-sign [*, buf | line] -> [*, addr, len | colour]
 # The line's mark in the margin: it did not run, or it is hot.
+[*, buf:Buf | line:int] -> [*, addr:ptr, len:int | colour:int]
 word ms-sign
     let b l in
         g_ms_cov @
@@ -995,8 +995,8 @@ word ms-sign
     end
 end
 
-#ms-signs? [* | buf] -> [* | flag]
 # Whether the buffer's lines may have marks.
+[* | buf:Buf] -> [* | bool]
 word ms-signs?
     let b in
         g_ms_prof @ if g_ms_prof @ b ms-src 0 >= if 1 ret end end
@@ -1010,8 +1010,8 @@ end
 #  The commands
 # ---------------------------------------------------------------------------
 
-#ms-command [* | kind] -> [*]
 # :profile, :coverage and :heap.
+[* | kind:int] -> [*]
 word ms-command
     let k in
         k ms-shown ex-arg
@@ -1037,24 +1037,24 @@ word ms-command
     end
 end
 
-#ex-profile [*] -> [*]
+[*] -> [*]
 word ex-profile MS_PROF ms-command end command "profile"
 
-#ex-coverage [*] -> [*]
+[*] -> [*]
 word ex-coverage MS_COV ms-command end command "coverage"
 
-#ex-heap [*] -> [*]
+[*] -> [*]
 word ex-heap MS_HEAP ms-command end command "heap"
 
-#ms-cmd-docs [*] -> [*]
+[*] -> [*]
 word ms-cmd-docs
     "profile" ":profile [ARGS|list|stop|off]" "the L2 file (or its tests) built with -O3 --profile and run with ARGS in a window; then each hot line and word has its share of the time and its milliseconds beside it, and the quickfix list the words by their time.  A file that is no program: the one measured last again.  list: the list again; stop: the program ended now (what it did so far is shown); off: nothing shown" doc-cmd
     "coverage" ":coverage [ARGS|list|stop|off]" "the same built with --coverage: the lines that did not run are marked, the words with such lines on the quickfix list" doc-cmd
     "heap" ":heap [ARGS|list|leaks|stop|off]" "the same built with --heap-profile: each line has the bytes it allocated, in how many blocks, and what of them was never freed beside it; the lines on the quickfix list by their bytes.  leaks: only those with blocks never freed" doc-cmd
 end
 
-#help-profiling [* | sb] -> [* | sb]
 # The profiling topic's text.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-profiling
     "PROFILING
 

@@ -11,13 +11,13 @@ import net.sl
 # lines, glob patterns, the PATH lookup, pipes, signal names, JSON strings
 # and whole socket reads and writes.
 
-#p [* | n:any] -> [*]
+[* | n:any] -> [*]
 word p puti 32 putc end
 
-#show [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word show 34 putc write_buf 34 putc 32 putc end
 
-#show_lines [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word show_lines
     lines let sl in
         sl strlist_len p

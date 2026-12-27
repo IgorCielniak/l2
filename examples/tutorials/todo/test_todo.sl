@@ -13,7 +13,7 @@ import pty.sl
 import app.sl
 import ../../../libs/vt.sl
 
-#file-is [*, path, path_len, want | want_len] -> [*]
+[*, path:ptr, path_len:int, want:ptr | want_len:int] -> [*]
 word file-is
   let path:str want:str in
     path file_read if let text:str in text want assert-str= text str_free end
@@ -21,8 +21,8 @@ word file-is
   end
 end
 
-#after [*, app:App, keys | len] -> [*, screen | len]
 # The screen, 6 rows of 40, after the keys were typed.
+[*, app:App, keys:ptr | len:int] -> [*, screen:ptr | len:int]
 word after
   let app:App keys:str in
     keys tui_feed
@@ -54,8 +54,8 @@ after-each
   end
 end
 
-#shows [*, app:App, keys, keys_len, want | len] -> [* | app:App]
 # After the keys the screen holds the text.
+[*, app:App, keys:ptr, keys_len:int, want:ptr | len:int] -> [* | app:App]
 word shows
   let app:App keys:str want:str in
     app keys after let screen:str in
@@ -132,9 +132,9 @@ end-suite
 #  The whole program
 # ---------------------------------------------------------------------------
 
-#wait-for [*, vt, master:Fd, want | len] -> [* | found]
 # Reads what the program draws until the screen holds the text; 0 after
 # ten seconds, or when the program is gone.
+[*, vt:VT, master:Fd, want:ptr | len:int] -> [* | found:int]
 word wait-for
   let vt master:Fd want:str in
     500 for

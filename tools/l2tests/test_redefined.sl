@@ -18,16 +18,16 @@ import short_circuit.sl
 const WORDS 12
 const PROGRAMS 5              # the rows of the test below
 
-#levels [*] -> [*, addr | len]
 # The options a program is built with, separated by `;`.  The last runs it at
 # compile time.
+[*] -> [*, addr:ptr | len:int]
 word levels
     ";-O0;-O3;--debug;--check-rstack;--check-dstack;--annotate-asm;--debug --check-overflow;--debug --check-rstack --check-dstack;--ct-run-main --no-artifact"
 end
 
-#prints-at-all-levels [*, want | want_len] -> [*, addr | len]
 # p.sl of the scratch directory built and run at each level: "", or what the
 # first level that does not print the text did.
+[*, want:ptr | want_len:int] -> [*, addr:ptr | len:int]
 word prints-at-all-levels
     let w wn in
         levels ';' split_char let sl in
@@ -51,8 +51,8 @@ word prints-at-all-levels
     end
 end
 
-#check-prints [*, text, text_len, want | want_len] -> [*]
 # The text as p.sl prints that at every level.
+[*, text:ptr, text_len:int, want:ptr | want_len:int] -> [*]
 word check-prints
     2swap "p.sl" 2swap write-scratch 2drop
     prints-at-all-levels dup if fail-test else 2drop end
@@ -67,22 +67,24 @@ global g-value              # its number,
 global g-calls              # and the two words it adds (-1: none)
 global g-made               # how many words there are
 
-#roll [* | n] -> [* | x]
 # A random number from 0 up to n (not n).
+[* | n:int] -> [* | int]
 word roll g-rng @ swap rng_below end
 
+[*, ptr | int] -> [*]
 word say-s g-sb @ -rot +s drop end
+[* | int] -> [*]
 word say-n g-sb @ swap +n drop end
 
-#say-call [* | word] -> [*]
 # `w3 +`, or nothing for -1.
+[* | word:int] -> [*]
 word say-call
     dup 0 < if drop ret end
     " w" say-s say-n " +" say-s
 end
 
-#say-body [*, shape, number, a | b] -> [*]
 # A definition's rest from its name on: number + a's + b's.
+[*, shape:int, number:int, a:int | b:int] -> [*]
 word say-body
     let shape k a b in
         shape match
@@ -99,9 +101,9 @@ word say-body
     end
 end
 
-#define [* | word] -> [*]
 # A definition of the word, of a random sort, with a random priority: the one
 # its name has now when none has a higher one.
+[* | word:int] -> [*]
 word define
     let w in
         3 roll 1 + 9 roll 3 roll
@@ -130,8 +132,8 @@ word define
     end
 end
 
-#value-of [* | word] -> [* | x]
 # What the word gives in the end.
+[* | word:int] -> [* | any]
 word value-of
     dup 0 < if drop 0 ret end
     let w in
@@ -141,8 +143,8 @@ word value-of
     end
 end
 
-#make-program [* | seed] -> [*, want | want_len]
 # lib.sl and p.sl, which imports it, for the seed; what the program must print.
+[* | seed:int] -> [*, want:ptr | want_len:int]
 word make-program
     let seed in 24 halloc seed 1 pcg32_init g-rng! end
     WORDS 8 * halloc g-prio! WORDS 8 * halloc g-value! WORDS 16 * halloc g-calls!

@@ -16,12 +16,12 @@ global br-regs                      # r0 to r10
 global br-stack
 global br-maps                      # the tables: next, the BpfMap, how many, entries
 
-#br_die [*, n:int | what:str] -> [*]
+[*, n:int | what:str] -> [*]
 word br_die let n what:str in n what "bpf_run: %s (%d)" sprintf eputs 97 exit end end
 
 # ---- Maps ------------------------------------------------------------------------
 
-#fake_map [* | m:BpfMap] -> [* | t:ptr]
+[* | m:BpfMap] -> [* | t:ptr]
 word fake_map
     let m in
         br-maps@ let t in
@@ -43,8 +43,8 @@ word fake_map
     end
 end
 
-#fake_entry [*, t:ptr | i:int] -> [* | at:ptr]
 # Entry i: its key, then at a multiple of 8 its value.
+[*, t:ptr | i:int] -> [* | at:ptr]
 word fake_entry
     let t i in
         t 8 + @ as BpfMap let m in
@@ -53,7 +53,7 @@ word fake_entry
     end
 end
 
-#fake_find [*, key:ptr | m:BpfMap] -> [* | value:ptr]
+[*, key:ptr | m:BpfMap] -> [* | value:ptr]
 word fake_find
     let key m in
         m fake_map let t in
@@ -67,7 +67,7 @@ word fake_find
     end
 end
 
-#fake_update [*, m:BpfMap, key:ptr, value:ptr | flags:int] -> [* | res:int]
+[*, m:BpfMap, key:ptr, value:ptr | flags:int] -> [* | res:int]
 word fake_update
     let m key value flags in
         key m fake_find let at in
@@ -87,7 +87,7 @@ word fake_update
     end
 end
 
-#fake_delete [*, m:BpfMap | key:ptr] -> [* | res:int]
+[*, m:BpfMap | key:ptr] -> [* | res:int]
 word fake_delete
     let m key in
         m fake_map let t in
@@ -105,13 +105,13 @@ end
 
 # ---- Instructions --------------------------------------------------------------------
 
-#r [* | n:int] -> [* | x]
+[* | n:int] -> [* | any]
 word r cells br-regs@ + @ end
 
-#r! [*, n:int | x] -> [*]
+[*, n:int | any] -> [*]
 word r! let n x in n 9 > if n "a write to the frame's register" br_die end br-regs@ n cells + x ! end end
 
-#br_alu [*, op:int, a, b, signed:int | wide:flag] -> [* | x]
+[*, op:int, a:int, b:int, signed:int | wide:bool] -> [* | any]
 word br_alu
     let op a b signed wide in
         op 0x00 == if a b +
@@ -131,7 +131,7 @@ word br_alu
     end
 end
 
-#br_holds [*, op:int, a | b] -> [* | flag:flag]
+[*, op:int, a:int | b:int] -> [* | bool]
 word br_holds
     let op a b in
         op 0x00 == if 1
@@ -150,13 +150,13 @@ word br_holds
     end
 end
 
-#br_bytes [* | code:int] -> [* | n:int]
+[* | code:int] -> [* | n:int]
 word br_bytes
     0x18 band dup 0 == if drop 4 elif dup 8 == if drop 2 elif 0x10 == if 1 else 8 end
 end
 
-#br_at [*, base:int, off:int | n:int] -> [* | at:ptr]
 # The address of n bytes; on the stack it is inside of the frame and even.
+[*, base:int, off:int | n:int] -> [* | at:ptr]
 word br_at
     let base off n in
         base r off + let at in
@@ -169,13 +169,13 @@ word br_at
     end
 end
 
-#br_fetch [*, at:ptr | n:int] -> [* | x]
+[*, at:ptr | n:int] -> [* | any]
 word br_fetch let at n in n 1 == if at u8@ elif n 2 == if at u16@ elif n 4 == if at u32@ else at @ end end end
 
-#br_store [*, at:ptr, n:int | x] -> [*]
+[*, at:ptr, n:int | int] -> [*]
 word br_store let at n x in n 1 == if at x u8! elif n 2 == if at x u16! elif n 4 == if at x u32! else at x ! end end end
 
-#br_call [* | nr:int] -> [* | x]
+[* | nr:int] -> [* | any]
 word br_call
     let nr in
         nr 1 == if 2 r 1 r as BpfMap fake_find
@@ -189,7 +189,7 @@ word br_call
     end
 end
 
-#bpf_run [*, ctx:ptr | p:BpfProg] -> [* | x]
+[*, ctx:ptr | p:BpfProg] -> [* | any]
 word bpf_run
     0 0 let ctx p pc steps in
         br-stack@ 0 == if 520 alloc 7 + -8 band br-stack! 88 alloc br-regs! end

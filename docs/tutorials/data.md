@@ -27,8 +27,8 @@ import stdlib.sl
 import str.sl
 import regex.sl
 
-#group [*, re, text:str | n:int] -> [* | s:str]
 # What group n matched in the text.
+[*, re:ptr, text:str | n:int] -> [* | s:str]
 word group
     let re text:str n in
         re n regex_group over - swap text.ptr + swap
@@ -98,7 +98,7 @@ import stdlib.sl
 import str.sl
 import regex.sl
 
-#hour [* | line:str] -> [* | h:int]
+[* | line:str] -> [* | h:int]
 word hour
   "/\\d{4}:(\\d\\d):" 0 regex_compile
   let line:str re in
@@ -143,7 +143,7 @@ import stdlib.sl
 import str.sl
 import regex.sl
 
-#hour [* | line:str] -> [* | h:int]
+[* | line:str] -> [* | h:int]
 word hour
   "/\\d{4}:(\\d\\d):" 0 regex_compile
   let line:str re in
@@ -206,7 +206,7 @@ import stdlib.sl
 import str.sl
 import regex.sl
 
-#hide [* | text:str] -> [* | new:str]
+[* | text:str] -> [* | new:str]
 ```
 
 ```l2 tests
@@ -244,7 +244,7 @@ import stdlib.sl
 import str.sl
 import regex.sl
 
-#hide [* | text:str] -> [* | new:str]
+[* | text:str] -> [* | new:str]
 word hide
   "\\d+" 0 regex_compile
   let text:str re in
@@ -319,14 +319,14 @@ import regex_words.sl
 # your pattern goes here: a line with a key and a value
 regex Setting "="
 
-#key_of [* | line:str] -> [* | key:str]
+[* | line:str] -> [* | key:str]
 word key_of
   Setting.search let m:Setting in
     m if m.key@ else "" end
   end
 end
 
-#value_of [* | line:str] -> [* | value:str]
+[* | line:str] -> [* | value:str]
 word value_of
   Setting.search let m:Setting in
     m if m.value@ else "" end
@@ -373,14 +373,14 @@ import regex_words.sl
 
 regex Setting "(?P<key>\\w+)\\s*=\\s*(?P<value>\\S(?:.*\\S)?)"
 
-#key_of [* | line:str] -> [* | key:str]
+[* | line:str] -> [* | key:str]
 word key_of
   Setting.search let m:Setting in
     m if m.key@ else "" end
   end
 end
 
-#value_of [* | line:str] -> [* | value:str]
+[* | line:str] -> [* | value:str]
 word value_of
   Setting.search let m:Setting in
     m if m.value@ else "" end
@@ -414,8 +414,8 @@ few words. `line` is a part of the input buffer and is gone with the next line, 
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/weblog.sl)
-#add-line [*, re, skip | line:str] -> [*]
 # Counts a line of the log; one of another form is reported.
+[*, re:ptr, skip:ptr | line:str] -> [*]
 word add-line
     let re skip line:str in
         re line regex_search not if line "weblog: not a log line: %s\n" eprintf ret end
@@ -441,7 +441,7 @@ makes one, and `qcall` runs it:
 import stdlib.sl
 import quot.sl
 
-#twice [*, ... | q] -> [*, ...]
+[*, ... | q:any] -> [*, ...]
 word twice let q in q qcall q qcall end end
 
 word main
@@ -471,8 +471,8 @@ and another what to do with each page:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/weblog.sl)
-#by-hits [*, a:Page | b:Page] -> [* | n]
 # The page with more hits first; of two alike, the one with the smaller path.
+[*, a:Page | b:Page] -> [* | n:int]
 word by-hits
     let a:Page b:Page in
         b.hits@ a.hits@ cmp
@@ -480,8 +480,8 @@ word by-hits
     end
 end
 
-#ranked [*] -> [* | arr]
 # The pages in a new array, the busiest first.
+[*] -> [* | arr:ptr]
 word ranked
     16 da_new
     pages @ q( nip nip da_push ) smap_each
@@ -534,11 +534,11 @@ end
 The last `da_each` adds: the sum is on the stack below the elements.
 
 What a word gives its quotation stands in the word's comment, which `l2 docs da_sort_by` shows:
-`cmp [*, a | b] -> [* | order:int]`. The compiler holds you to it. `numbers q( drop ) da_filter`
+`cmp [*, a:int | b:int] -> [* | order:int]`. The compiler holds you to it. `numbers q( drop ) da_filter`
 says
 
 ```text
-warning[warning-stack-effect]: the quotation takes 1 cell and leaves 0, but 'da_filter' calls its `fn` as [*, ... | x] -> [*, ... | flag] (dyn_arr.sl:343)
+warning[warning-stack-effect]: the quotation takes 1 cell and leaves 0, but 'da_filter' calls its `fn` as [*, ... | any] -> [*, ... | bool] (dyn_arr.sl:343)
 ```
 
 In a word of your own that takes a quotation, write the same after the name of the input, and
@@ -560,7 +560,7 @@ import stdlib.sl
 import dyn_arr.sl
 import quot.sl
 
-#above [*, arr | limit:int] -> [* | n:int]
+[*, arr:ptr | limit:int] -> [* | n:int]
 word above
   let arr limit in
     q( limit | drop 0 ) let larger in
@@ -602,7 +602,7 @@ import stdlib.sl
 import dyn_arr.sl
 import quot.sl
 
-#above [*, arr | limit:int] -> [* | n:int]
+[*, arr:ptr | limit:int] -> [* | n:int]
 word above
   let arr limit in
     q( limit | limit > ) let larger in
@@ -679,9 +679,9 @@ In `weblog` the patterns to skip are compiled as they are read:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/weblog.sl)
-#patterns [* | list] -> [* | skip]
 # The regular expressions of a JSON array, compiled; a bad one ends the
 # program.
+[* | list:ptr] -> [* | skip:ptr]
 word patterns
     let list in
         4 da_new
@@ -712,7 +712,7 @@ for a text that is no JSON or has no items.
 import stdlib.sl
 import json.sl
 
-#bill [* | text:str] -> [* | sum:int]
+[* | text:str] -> [* | sum:int]
 word bill
   json_parse let node in
     0
@@ -755,7 +755,7 @@ end
 import stdlib.sl
 import json.sl
 
-#bill [* | text:str] -> [* | sum:int]
+[* | text:str] -> [* | sum:int]
 word bill
   json_parse let node in
     0
@@ -825,7 +825,7 @@ digit, and `dec_round` is told how many digits after the point stay and how to r
 import stdlib.sl
 import decimal.sl
 
-#say [* | d:Dec] -> [*]
+[* | d:Dec] -> [*]
 word say dec_to_str let s:str in s puts s str_free end end
 
 word main
@@ -864,7 +864,7 @@ two numbers are there. What the words leave is new, and has to be freed.
 import stdlib.sl
 import decimal.sl
 
-#gross [* | price:str] -> [* | text:str]
+[* | price:str] -> [* | text:str]
 word gross
   dec_parse drop "1.23" dec_parse drop
   let price:Dec factor:Dec in
@@ -908,7 +908,7 @@ end
 import stdlib.sl
 import decimal.sl
 
-#gross [* | price:str] -> [* | text:str]
+[* | price:str] -> [* | text:str]
 word gross
   dec_parse drop "1.23" dec_parse drop
   let price:Dec factor:Dec in
@@ -937,7 +937,7 @@ object or array, so the calls follow each other:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/weblog.sl)
-#page-json [* | p:Page] -> [* | node]
+[* | p:Page] -> [* | node:ptr]
 word page-json
     let p:Page in
         json_new_object
@@ -963,7 +963,7 @@ frees all. `json_to_str` gives the text in one line as a new string, and
 import stdlib.sl
 import json.sl
 
-#point-json [*, x:int | y:int] -> [* | text:str]
+[*, int | y:int] -> [* | text:str]
 word point-json
   let x y in
     json_new_object
@@ -1010,7 +1010,7 @@ end
 import stdlib.sl
 import json.sl
 
-#point-json [*, x:int | y:int] -> [* | text:str]
+[*, int | y:int] -> [* | text:str]
 word point-json
   let x y in
     json_new_object
@@ -1070,7 +1070,7 @@ exit 1
 
 1. Write `dates` (`[* | text:str] -> [* | n:int]`): how many dates such as `2026-12-24`
    are in a text.
-2. Write `count-if` (`[*, arr | q] -> [* | n:int]`): for how many elements of an array the
+2. Write `count-if` (`[*, arr:any | q:any] -> [* | n:int]`): for how many elements of an array the
    quotation leaves a true flag.
 
 ### Solutions
@@ -1082,7 +1082,7 @@ import regex.sl
 import dyn_arr.sl
 import quot.sl
 
-#dates [* | text:str] -> [* | n:int]
+[* | text:str] -> [* | n:int]
 word dates
     "\\b\\d{4}-\\d\\d-\\d\\d\\b" 0 regex_compile
     let text:str re in
@@ -1092,7 +1092,7 @@ word dates
     end
 end
 
-#count-if [*, arr | q] -> [* | n:int]
+[*, arr:ptr | q:Quot] -> [* | n:int]
 word count-if
     0 let arr q n in
         arr da_foreach q qcall if 1 n+! end end

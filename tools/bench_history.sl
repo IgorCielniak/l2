@@ -45,13 +45,13 @@ global bh_tmp
 global bh_tmp_n
 global bh_perf     # 1 when perf counts instructions
 
-#fail-run [*, addr | len] -> [*]
 # The message on stderr, and exit status 2.
+[*, addr:ptr | len:int] -> [*]
 word fail-run eputs 2 exit end
 
-#spin [* | n] -> [*]
 # n rounds of four dependent instructions: the reference for the clock.
-:asm spin [* | n:rax] -> [*] {
+[* | n:int:rax] -> [*]
+:asm spin {
     xor rcx, rcx
 .again:
     add rcx, rax
@@ -60,9 +60,9 @@ word fail-run eputs 2 exit end
     jnz .again
 };
 
-#cpu-us [* | who] -> [* | us]
 # The user and system CPU time getrusage gives (0: this process, -1: its
 # children that ended).
+[* | who:int] -> [* | us:any]
 word cpu-us
     144 alloc
     let who ru in
@@ -73,13 +73,13 @@ word cpu-us
     end
 end
 
-#ref-run [*] -> [* | us]
+[*] -> [* | us:any]
 word ref-run
     0 cpu-us 100000000 spin 0 cpu-us swap -
 end
 
-#capture-ok [* | cmd] -> [*, addr | len]
 # The command's stdout (a new string); a failure ends the run.
+[* | cmd:ptr] -> [*, addr:ptr | len:int]
 word capture-ok
     dup cmd_capture
     let cmd oa on ea en code in
@@ -91,8 +91,8 @@ word capture-ok
     end
 end
 
-#child-us [* | cmd] -> [* | us]
 # Runs the command: the CPU time it took.
+[* | cmd:ptr] -> [* | us:any]
 word child-us
     -1 cpu-us
     let cmd t0 in
@@ -101,9 +101,9 @@ word child-us
     end
 end
 
-#insns [* | cmd-words] -> [* | n]
 # The user-space instructions of the command (a string list), 0 when not
 # counted.
+[* | cmd-words:ptr] -> [* | n:int]
 word insns
     let args in
         bh_tmp @ bh_tmp_n @ "perf.out" path_join
@@ -139,13 +139,13 @@ word insns
     end
 end
 
-#perf-works [*] -> [* | flag]
+[*] -> [* | bool]
 word perf-works
     "perf stat -x, -e instructions:u true >/dev/null 2>&1" run_shell 0 ==
 end
 
-#command-of [* | args] -> [* | cmd]
 # A command of the string list's words.
+[* | args:ptr] -> [* | cmd:ptr]
 word command-of
     let args in
         args 0 strlist_get cmd_new
@@ -153,10 +153,10 @@ word command-of
     end
 end
 
-#measure [*, args, refs | runs] -> [* | node]
 # {"us": the least CPU time of the runs, "insns": where counted}; each
 # run is followed by a reference run into REFS, a cell holding a dynamic
 # array.
+[*, args:ptr, refs:ptr | runs:int] -> [* | node:ptr]
 word measure
     -1 0
     let args refs runs best n in
@@ -173,8 +173,8 @@ word measure
     end
 end
 
-#head-commit [*] -> [*, addr | len]
 # The short commit, "-dirty" after it when measured sources differ from it.
+[*] -> [*, addr:ptr | len:int]
 word head-commit
     "git rev-parse --short HEAD" shell_output
     0 != if str_free "unknown" ret end
@@ -187,7 +187,7 @@ word head-commit
     end
 end
 
-#cpu-model [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word cpu-model
     "grep -m1 'model name' /proc/cpuinfo" shell_output
     0 != if str_free "unknown" ret end
@@ -199,7 +199,7 @@ word cpu-model
     end
 end
 
-#item [*, items, refs, key, key_len, args | runs] -> [*]
+[*, items:ptr, refs:ptr, key:ptr, key_len:int, args:ptr | runs:int] -> [*]
 word item
     let items refs k kn args runs in
         k kn puts
@@ -207,13 +207,13 @@ word item
     end
 end
 
-#compile-files [*] -> [*, addr | len]
 # build/bench_compile's set.
+[*] -> [*, addr:ptr | len:int]
 word compile-files
     "tools/bench/compile/eval_runtime.sl tools/bench/compile/game_of_life.sl tools/bench/compile/hma_test.sl tools/bench/compile/snake.sl tools/bench/compile/time_accuracy.sl extra_tests/fn_dsl_test.sl tests/integration_core.sl tools/bench/large_generated.sl"
 end
 
-#record [*, file, file_len | runs] -> [*]
+[*, file:ptr, file_len:int | runs:int] -> [*]
 word record
     let fa fn runs in
         "l2-speed-" scratch_dir ignore bh_tmp_n! bh_tmp!
@@ -282,18 +282,18 @@ end
 #  The trend
 # ---------------------------------------------------------------------------
 
-#field-int [*, node, key | key_len] -> [* | n]
+[*, node:ptr, key:ptr | key_len:int] -> [* | n:int]
 word field-int
     json_get dup 0 == if ret end json_int
 end
 
-#field-str [*, node, key | key_len] -> [*, addr | len]
+[*, node:ptr, key:ptr | key_len:int] -> [*, addr:ptr | len:int]
 word field-str
     json_get dup 0 == if drop "" ret end json_str
 end
 
-#load [*, file | file_len] -> [* | runs]
 # The history's lines as JSON nodes (a dynamic array).
+[*, file:ptr | file_len:int] -> [* | runs:ptr]
 word load
     let fa fn in
         fa fn file_read not if "bench_history: cannot read " fa fn str_cat fail-run end
@@ -315,9 +315,9 @@ word load
     end
 end
 
-#value [*, run, key, key_len | use-insns] -> [* | v]
 # The item's cost in the run, 0 when it has none: the instructions, or the
 # CPU time per 1000000 of the reference's.
+[*, run:ptr, key:ptr, key_len:int | use-insns:int] -> [* | v:int]
 word value
     let run k kn ui in
         run "items" json_get k kn json_get
@@ -330,8 +330,8 @@ word value
     end
 end
 
-#median-of [*, runs, from, to, key, key_len | use-insns] -> [* | m]
 # The median of the item's costs over the runs from..to-1 that have it.
+[*, runs:ptr, from:int, to:int, key:ptr, key_len:int | use-insns:int] -> [* | m:any]
 word median-of
     16 da_new
     let runs from to k kn ui vals_ in
@@ -351,7 +351,7 @@ word median-of
     end
 end
 
-#all-have-insns [*, runs, key | key_len] -> [* | flag]
+[*, runs:ptr, key:ptr | key_len:int] -> [* | bool]
 word all-have-insns
     1
     let runs k kn all_ in
@@ -362,15 +362,15 @@ word all-have-insns
     end
 end
 
-#signed-pct [*, sb | tenths] -> [* | sb]
+[*, sb:ptr | tenths:int] -> [* | sb:ptr]
 word signed-pct
     let sb t in
         sb t 0 >= if "+" strbuf_append end t 1 strbuf_append_fixed "%" strbuf_append
     end
 end
 
-#append-costs [*, sb, runs, key, key_len | use-insns] -> [* | sb]
 # The item's costs over the runs as a line of small bars.
+[*, sb:ptr, runs:ptr, key:ptr, key_len:int | use-insns:int] -> [* | sb:ptr]
 word append-costs
     chart_new
     let sb runs k kn ui c:Chart in
@@ -389,8 +389,8 @@ word append-costs
     end
 end
 
-#trend-cpu [*, runs, last | max-tenths] -> [* | drift]
 # The trend of one CPU model's runs (the window): 1 when something drifted.
+[*, runs:ptr, last:int | max-tenths:int] -> [* | drift:int]
 word trend-cpu
     0 0 0
     let runs last mx drift logs n in
@@ -452,8 +452,8 @@ word trend-cpu
     end
 end
 
-#trend [*, file, file_len, window, last | max-tenths] -> [* | drift]
 # Every CPU model's trend over its latest WINDOW runs.
+[*, file:ptr, file_len:int, window:int, last:int | max-tenths:int] -> [* | drift:int]
 word trend
     0
     let fa fn win last mx drift in
@@ -501,7 +501,7 @@ word trend
     end
 end
 
-#number [*, ap, name, name_len, default | default_len] -> [* | n]
+[*, ap:ptr, name:ptr, name_len:int, default:ptr | default_len:int] -> [* | n:int]
 word number
     ap_get_or parse_int not if "bench_history: a numeric option takes a number" fail-run end
 end

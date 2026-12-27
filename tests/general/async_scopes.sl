@@ -5,7 +5,7 @@ import except.sl
 import async.sl
 import gen.sl
 
-#thr [* | n] -> [*]
+[* | n:int] -> [*]
 word thr throw end
 
 # A throw to a try in a scope with a defer (linked, as a call in it may
@@ -28,22 +28,22 @@ word task-waits
     yield
 end
 
-#pending [* | n] -> [*]
 # Yields in a finally part with its error n pending.
+[* | n:int] -> [*]
 word pending
     let n in
         try try n thr finally yield yield end catch "pending " write_buf puti cr end
     end
 end
 
-#counting [* | base] -> [*]
 # A generator that yields to the scheduler too.
+[* | base:int] -> [*]
 word counting
     let base in
         3 for i in yield base i + gen_yield yield end
     end
 end
-#count-task [* | base] -> [*]
+[* | base:any] -> [*]
 word count-task
     &counting swap gen_new_arg
     dup foreach_gen puti cr yield end

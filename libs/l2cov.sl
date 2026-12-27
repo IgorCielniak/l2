@@ -32,7 +32,7 @@ global __lc_state       # each file's lines: a byte each, 0 none, 1 not run, 2 r
 global __lc_words       # word -> whether it ran
 global __lc_out         # the report
 
-#__lc_usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word __lc_usage
     "l2cov: the coverage of an L2 program built with --coverage.
 
@@ -51,35 +51,35 @@ the compiler left out because nothing calls them).  `l2 cov FILE [ARGS]`
 builds, runs and reports in one go."
 end
 
-#__lc_ws? [* | byte] -> [* | flag]
 # Whitespace as Python's str.isspace() has it for ASCII.
+[* | byte:int] -> [* | bool]
 word __lc_ws?
     dup 32 == if drop 1 ret end
     dup is? [9..13] if drop 1 ret end
     is? [28..31]
 end
 
-#__lc_strip [*, addr | len] -> [*, addr | len]
 # Without whitespace at either end.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __lc_strip
     while dup 0 > and-if 2dup + 1 - u8@ __lc_ws? end do 1 - end
     while dup 0 > and-if over u8@ __lc_ws? end do 1 - swap 1 + swap end
 end
 
-#__lc_put [*, addr | len] -> [*]
 # A line of the report.
+[*, addr:ptr | len:int] -> [*]
 word __lc_put __lc_out @ -rot strbuf_append 10 strbuf_append_char drop end
 
-#__lc_append [*, addr | len] -> [*]
 # Text added to the report's line.
+[*, addr:ptr | len:int] -> [*]
 word __lc_append __lc_out @ -rot strbuf_append drop end
 
-#__lc_int [* | n] -> [*]
+[* | n:int] -> [*]
 word __lc_int int>str __lc_append end
 
-#__lc_percent [*, part | whole] -> [*]
 # The share, as Python's f"{100.0 * part / whole:.1f}" (100.0 for a whole
 # of 0).
+[*, part:any | whole:any] -> [*]
 word __lc_percent
     let p w in
         w 0 == if "100.0" __lc_append ret end
@@ -87,8 +87,8 @@ word __lc_percent
     end
 end
 
-#__lc_oserror [*, path, path_len | err] -> [*]
 # Python's text for the error (an OSError) of the file.
+[*, path:ptr, path_len:int | err:int] -> [*]
 word __lc_oserror
     neg
     let p pn e in
@@ -103,13 +103,13 @@ word __lc_oserror
     end
 end
 
-#__lc_push [* | x] -> [*]
 # A cell at the end of the points.
+[* | any] -> [*]
 word __lc_push __lc_points @ swap da_push __lc_points! end
 
-#__lc_load [*, program, program_len, counts | counts_len] -> [* | ok]
 # The points of PROGRAM.covmap, each run or not as COUNTS says; 0 (the
 # error said) when a file cannot be read.
+[*, program:ptr, program_len:int, counts:ptr | counts_len:int] -> [* | ok:bool]
 word __lc_load
     64 da_new __lc_points!
     let pa pn ca cn in
@@ -152,26 +152,26 @@ word __lc_load
     end
 end
 
-#__lc_point [*, i | k] -> [* | x]
 # Cell k of point i.
+[*, i:int | k:int] -> [* | any]
 word __lc_point swap 6 * + __lc_points @ swap da_get end
 
-#l2cov_load [*, program, program_len, counts | counts_len] -> [* | ok]
 # The points of the program's .covmap, each run or not (the counts:
 # l2cov.out), for another program (lev shows them beside the text); 0
 # when a file cannot be read.  l2cov_free gives them back.
+[*, program:ptr, program_len:int, counts:ptr | counts_len:int] -> [* | ok:bool]
 word l2cov_load 256 strbuf_new __lc_out! __lc_load end
 
-#l2cov_points [*] -> [* | n]
+[*] -> [* | n:int]
 word l2cov_points __lc_points @ da_len 6 / end
 
-#l2cov_point [* | i] -> [*, path, path_len, line | ran]
 # Point i: its file, its line (from 1) and whether it ran.
+[* | i:int] -> [*, path:ptr, path_len:int, line:any | ran:any]
 word l2cov_point
     let i in i 0 __lc_point i 1 __lc_point i 2 __lc_point i 5 __lc_point end
 end
 
-#l2cov_free [*] -> [*]
+[*] -> [*]
 word l2cov_free
     __lc_points @ if
         l2cov_points for i in i 0 __lc_point i 1 __lc_point str_free i 3 __lc_point i 4 __lc_point str_free end
@@ -180,15 +180,15 @@ word l2cov_free
     __lc_out @ if __lc_out @ strbuf_free 0 __lc_out! end
 end
 
-#__lc_file_of [* | i] -> [* | file]
 # The file index of point i.
+[* | i:int] -> [* | file:any]
 word __lc_file_of
     __lc_files @ over 0 __lc_point 2 pick 1 __lc_point smap_find drop nip
 end
 
-#__lc_index [*] -> [*]
 # The files (their paths, highest lines and lines' states) and the words
 # that ran, from the points.
+[*] -> [*]
 word __lc_index
     64 smap_new_borrowed __lc_files!
     strlist_new __lc_paths!
@@ -239,23 +239,23 @@ word __lc_index
     end
 end
 
-#__lc_cmp [*, a | b] -> [* | order]
 # Two files by their paths.
+[*, a:int | b:int] -> [* | order:int]
 word __lc_cmp
     let a b in __lc_paths @ a strlist_get __lc_paths @ b strlist_get strcmp end
 end
 
-#__lc_sp? [*, addr, len | i] -> [* | flag]
 # Whether there is a byte i and it is whitespace.
+[*, addr:ptr, len:int | i:int] -> [* | bool]
 word __lc_sp?
     let a n i in
         i n < dup if drop a i + u8@ __lc_ws? end
     end
 end
 
-#__lc_keyword [*, addr | len] -> [* | n]
 # The length of the keyword the text starts with (word, :asm or macro),
 # or 0.
+[*, addr:ptr | len:int] -> [* | n:int]
 word __lc_keyword
     let a n in
         a n "word" starts_with? if 4 ret end
@@ -265,9 +265,9 @@ word __lc_keyword
     end
 end
 
-#__lc_def [*, addr | len] -> [*, name, name_len | found]
 # The name a line defines, as ^\s*(?:inline\s+)?(word|:asm|macro)\s+(\S+)
 # matches it.
+[*, addr:ptr | len:int] -> [*, name:ptr, name_len:int | found:int]
 word __lc_def
     0
     let a n i in
@@ -296,8 +296,8 @@ word __lc_def
     end
 end
 
-#__lc_ran? [*, state:ptr, from:int, to:int | max:int] -> [* | flag]
 # Whether a line from FROM up to, not including, TO ran.
+[*, state:ptr, from:int, to:int | max:int] -> [* | bool]
 word __lc_ran?
     let st m to mx in
         while m to < m mx <= and do
@@ -308,10 +308,10 @@ word __lc_ran?
     end
 end
 
-#__lc_never [*, src, state | max] -> [*]
 # The report's line of the words the file defines that never ran: a word
 # ran when code of its own lines (up to the next definition) ran, as an
 # inlined word's code is its caller's in the map.
+[*, src:ptr, state:ptr | max:int] -> [*]
 word __lc_never
     32 da_new 0 0
     let src st mx starts j first in
@@ -350,8 +350,8 @@ word __lc_never
     end
 end
 
-#__lc_under? [*, path, path_len, dir | dir_len] -> [* | flag]
 # Whether the path is in the directory (or below it).
+[*, path:ptr, path_len:int, dir:ptr | dir_len:int] -> [* | bool]
 word __lc_under?
     let pa pn da dn in
         pa pn da dn starts_with? not if 0 ret end
@@ -360,9 +360,9 @@ word __lc_under?
     end
 end
 
-#__lc_file [*, file, stdlib, stdlib_len, all, only | only_len] -> [*, ran | total]
 # File FILE's part of the report (nothing when it is left out), and its
 # lines run and recorded.
+[*, file:int, stdlib:ptr, stdlib_len:int, all:int, only:ptr | only_len:int] -> [*, ran:any | total:any]
 word __lc_file
     let f sa sn all oa on in
         __lc_paths @ f strlist_get __lc_state @ f da_get __lc_maxl @ f da_get
@@ -407,9 +407,9 @@ word __lc_file
     end
 end
 
-#__lc_stdlib [*] -> [*, addr | len]
 # The stdlib's directory, resolved: $L2_ROOT's, else the one beside the
 # directory the executable is in.
+[*] -> [*, addr:ptr | len:int]
 word __lc_stdlib
     "L2_ROOT" getenv if
         "stdlib" path_join
@@ -419,18 +419,18 @@ word __lc_stdlib
     2dup realpath 0 == if 2swap 2drop else 2drop end
 end
 
-#__lc_absolute [*, addr | len] -> [*, addr | len]
 # The path resolved (symbolic links, . and ..), or joined to the working
 # directory when it does not exist.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __lc_absolute
     2dup realpath 0 == if 2swap 2drop ret end
     2drop
     getcwd 2swap path_from
 end
 
-#l2cov_run [* | args] -> [* | status]
 # The coverage tool's command line (a string list: PROGRAM [COUNTS],
 # --all, --file PATH, -h): the report on stdout, and its exit status.
+[* | args:ptr] -> [* | status:int]
 word l2cov_run
     0 0 -1 strlist_new 0
     let args all_ oa on_ pos i in
@@ -487,8 +487,8 @@ word l2cov_run
     end
 end
 
-#l2cov_main [*] -> [* | status]
 # l2cov_run on the program's arguments (after its name).
+[*] -> [* | status:int]
 word l2cov_main
     strlist_new 1
     let sl i in

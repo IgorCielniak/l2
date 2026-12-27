@@ -5,9 +5,9 @@ import str.sl
 # block `here` is the local, not the source
 # position; outside it is the position again.
 
-#show-here [* | n] -> [*]
 # Prints n through a local named here, then the base name of here's
 # position, as a check that `here` is the form again after the block.
+[* | n:int] -> [*]
 word show-here
     let here in
         here puti cr

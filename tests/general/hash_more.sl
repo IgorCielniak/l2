@@ -3,7 +3,7 @@ import hash.sl
 
 # CRC-32C, xxHash64 and SHA-512 against known vectors, and SHA-512 in pieces.
 
-#show_sha512 [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word show_sha512
     128 alloc let out in
         out sha512_hex puts

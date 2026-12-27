@@ -7,12 +7,12 @@ import ../stdlib/gen.sl
 import ../stdlib/async.sl
 import ../stdlib/except.sl
 
-#bump [*, p:ptr | n:int] -> [*]
+[*, p:ptr | n:int] -> [*]
 word bump let p n in p p @ n + ! end end
 
 inline word bump1 let p in p p @ 1 + ! end end
 
-#divmod [*, a, b, quotient:ptr | remainder:ptr] -> [*]
+[*, a:int, b:int, quotient:ptr | remainder:ptr] -> [*]
 word divmod let a b q r in q a b / ! r a b % ! end end
 
 word calls
@@ -29,8 +29,8 @@ word calls
     end
 end
 
-#fact [*, n:int | out:ptr] -> [*]
 # A cell of its own in each call.
+[*, n:int | out:ptr] -> [*]
 word fact
     0 let n out r in
         n 1 <= if out 1 ! ret end

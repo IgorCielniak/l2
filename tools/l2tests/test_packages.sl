@@ -4,9 +4,9 @@
 
 import ./tools_support.sl
 
-#l2 [*, dir, dir_len, args | args_len] -> [*]
 # The l2 entry point in DIR (in the scratch directory) with the arguments,
 # building with the compiler under test.
+[*, dir:ptr, dir_len:int, args:ptr | args_len:int] -> [*]
 word l2
     let d dn a an in
         "l2" root-path cmd_new a an args
@@ -16,8 +16,8 @@ word l2
     end
 end
 
-#git-repo [*, name, name_len, file, file_len, text | text_len] -> [*]
 # A git repository NAME (in the scratch directory) with one file, committed.
+[*, name:ptr, name_len:int, file:ptr, file_len:int, text:ptr | text_len:int] -> [*]
 word git-repo
     let na nn fa fn ta tn in
         na nn mkdir-scratch 2drop
@@ -26,8 +26,8 @@ word git-repo
     end
 end
 
-#commit [*, repo, repo_len, file, file_len, text | text_len] -> [*]
 # The file changed in the repository and committed.
+[*, repo:ptr, repo_len:int, file:ptr, file_len:int, text:ptr | text_len:int] -> [*]
 word commit
     let na nn fa fn ta tn in
         na nn "/" str_cat fa fn str_cat ta tn write-scratch 2drop
@@ -35,20 +35,20 @@ word commit
     end
 end
 
-#app [*] -> [*]
 # A project, app, whose main uses mathlib's triple.
+[*] -> [*]
 word app
     "." "new app" l2 ok
     "app/src/main.sl" "import stdlib.sl\nimport mathlib/math.sl\n\nword main\n    5 triple puti cr\n    0\nend\n" write-scratch 2drop
 end
 
-#math [* | k] -> [*, addr | len]
 # math.sl with triple as 3 * K +.
+[* | k:int] -> [*, addr:ptr | len:int]
 word math
-    "import stdlib.sl\n\n#triple [* | x] -> [* | y]\nword triple 3 * " rot int>s str_cat " + end\n" str_cat
+    "import stdlib.sl\n\n[* | any] -> [* | y:any]\nword triple 3 * " rot int>s str_cat " + end\n" str_cat
 end
 
-#require-git [*] -> [*]
+[*] -> [*]
 word require-git "git" have? not if "git is not installed" skip-test end end
 
 test "l2 add, l2.lock and a build"

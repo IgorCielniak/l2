@@ -116,9 +116,9 @@ Worth keeping: a line each.
 </details>
 "
 
-#docs [*, page | page_len] -> [*]
 # A folder of lessons in the scratch directory: the page, one that has no
 # exercises and one that is not there.
+[*, page:ptr | page_len:int] -> [*]
 word docs
     let page:str in
         "pages/tutorials" scratch-path mkdir_p drop "xdg/l2-learn/one" scratch-path mkdir_p drop
@@ -146,7 +146,7 @@ About twice.
 ```l2 start
 import stdlib.sl
 
-#twice [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word twice end
 
 word main 0 end
@@ -170,7 +170,7 @@ test \"twice\" 4 twice 8 assert= end
 <summary>Solution</summary>
 
 ```l2 solution
-#twice [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word twice 2 * end
 ```
 
@@ -194,7 +194,7 @@ import bufio.sl
 
 const ONE 1
 
-#times [*] -> [* | n:int]
+[*] -> [* | n:int]
 word times ONE end
 ```
 
@@ -224,7 +224,7 @@ It shall print:
 <summary>Solution</summary>
 
 ```l2 solution
-#times [*] -> [* | n:int]
+[*] -> [* | n:int]
 word times 1 arg parse_int not if drop ONE end end
 
 word main
@@ -249,8 +249,8 @@ Try it with *yours*.
 - More.
 "
 
-#project-docs [*] -> [*]
 # The lesson of `docs`, and the project after it.
+[*] -> [*]
 word project-docs
     PAGE docs
     "pages/projects" scratch-path mkdir_p drop
@@ -258,10 +258,10 @@ word project-docs
     "pages/projects/sum.md" STEPS write-scratch 2drop
 end
 
-#open [*] -> [* | learn]
+[*] -> [* | learn:Learn]
 word open "pages" scratch-path "data" scratch-path learn_open end
 
-#tool-cmd [*, args | len] -> [* | cmd]
+[*, args:ptr | len:int] -> [* | cmd:ptr]
 word tool-cmd
     let a:str in
         g_tool "l2learn" _sup_tool dup strlen cmd_new 120000 cmd_timeout cmd_tied
@@ -270,12 +270,12 @@ word tool-cmd
     end
 end
 
-#learn [*, args | len] -> [*]
 # `l2 learn` with the arguments in the scratch directory.
+[*, args:ptr | len:int] -> [*]
 word learn tool-cmd run end
 
-#learn-typing [*, args, len, typed | len] -> [*]
 # The same with those lines typed.
+[*, args:ptr, len:int, typed:ptr | len:int] -> [*]
 word learn-typing let a:str t:str in a tool-cmd t cmd_stdin run end end
 
 test "a page is read"
@@ -492,8 +492,8 @@ end
 
 test "options for the compiler"
     PAGE "exercise: hello -->" "exercise: hello --Werror -->" replace docs
-    "xdg/l2-learn/one/hello.sl" "import stdlib.sl\n#f [*] -> [* | n]\nword f end\nword main \"hello\" puts \"you\" puts 0 end\n" write-scratch 2drop
-    "--check one/hello" learn code 1 assert= out "error: stack effect" assert-contains out "'f'" assert-contains
+    "xdg/l2-learn/one/hello.sl" "import stdlib.sl\nword f if 1 end end\nword main \"hello\" puts \"you\" puts 0 end\n" write-scratch 2drop
+    "--check one/hello" learn code 1 assert= out "'f' leaves the stack" assert-contains
     PAGE docs "--check one/hello" learn ok
 end
 
@@ -626,7 +626,7 @@ test-each "a program with other definitions put in"
     ( "" "word b 2 end" 0 "word b 2 end\n" )
     ( "word b 2 end\n" "" 0 "word b 2 end\n" )
     # (the comment above goes along; one that stands alone stays)
-    ( "# alone\n\n#a [*] -> [*]\n# old\nword a\n    1\nend\n" "#a [*] -> [*]\nword a\n    2\nend" 0 "# alone\n\n#a [*] -> [*]\nword a\n    2\nend\n" )
+    ( "# alone\n\n# old\n[*] -> [*]\nword a\n    1\nend\n" "[*] -> [*]\nword a\n    2\nend" 0 "# alone\n\n[*] -> [*]\nword a\n    2\nend\n" )
     ( "[* | int] -> [* | int]\nword a 1 + end\n[*\n | int] -> [* | int]\nR: [*] -> [* | int]\nword b 2 + end\n" "const X 1\n\n# more\n[* | int] -> [* | int]\nword b 3 + end" 0 "const X 1\n\n[* | int] -> [* | int]\nword a 1 + end\n\n# more\n[* | int] -> [* | int]\nword b 3 + end\n" )
     # (a string over lines, a quote and a # that begin nothing, end with a word after it)
     ( "const T \"x\nword a\n\"\n\nword a '\"' '#' drop drop end\n" "word a 1 end" 0 "const T \"x\nword a\n\"\n\nword a 1 end\n" )
@@ -660,10 +660,10 @@ test "a project is read: a step goes on with the program of the one before"
             e.lesson@ LearnLesson.project@ 1 assert=
         end
         l "sum/read" learn_find let e:LearnExercise in
-            e.start@ e.startn@ "import stdlib.sl\nimport str.sl\nimport bufio.sl\n\nconst ONE 1\n\n#twice [* | n:int] -> [* | m:int]\nword twice 2 * end\n\n#times [*] -> [* | n:int]\nword times ONE end\n\nword main 0 end\n" assert-str=
+            e.start@ e.startn@ "import stdlib.sl\nimport str.sl\nimport bufio.sl\n\nconst ONE 1\n\n[* | n:int] -> [* | m:int]\nword twice 2 * end\n\n[*] -> [* | n:int]\nword times ONE end\n\nword main 0 end\n" assert-str=
             e.solution@ e.solutionn@ "word twice 2 * end" assert-contains
             e.solution@ e.solutionn@ "word main 0 end" assert-not-contains
-            e.part@ e.partn@ "#times" assert-starts-with
+            e.part@ e.partn@ "[*] -> [* | n:int]\nword times" assert-starts-with
             e.input@ e.inputn@ "1\n2" assert-str=
             e.args@ e.argsn@ "10 x" assert-str=
         end
@@ -740,7 +740,7 @@ test "a project's --list, --verify and --plain"
     "--plain sum/read" "s\np\n" learn-typing ok
     out "sum: add numbers, 2 of 2: Step 2: read them\n\nIt reads numbers.\n\nYour task\n\nPrint twice" assert-contains
     out "It is started with the arguments: 10 x\n\nIt reads\n\n    1\n    2\n\nIt shall print\n\n    20\n    40\n" assert-contains
-    out "A solution (what is new or changed)\n\n    #times" assert-contains
+    out "A solution (what is new or changed)\n\n    [*] -> [* | n:int]\n    word times" assert-contains
     out "It is done" assert-not-contains
     # (what the page says at its end, when the last step is solved)
     "xdg/l2-learn/sum/read.sl" "import stdlib.sl\nword main \"20\" puts \"40\" puts 0 end\n" write-scratch 2drop

@@ -7,12 +7,12 @@ import scan.sl
 import users.sl
 import arena.sl
 
-#show [* | sl:ptr] -> [*]
+[* | sl:ptr] -> [*]
 word show
     let sl in sl strlist_foreach "<" write_buf write_buf ">" write_buf end " " write_buf sl strlist_len puti cr end
 end
 
-#show-cells [*, vals:ptr | n:int] -> [*]
+[*, vals:ptr | n:int] -> [*]
 word show-cells let vals n in n for i in vals i cell@ puti " " write_buf end cr end end
 
 word rings

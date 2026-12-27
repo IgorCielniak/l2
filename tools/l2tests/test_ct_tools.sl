@@ -44,9 +44,9 @@ word main grow 0 end
     err "error[ct-memory-limit]" assert-contains
 end
 
-#digits? [*, addr, len | extra] -> [* | flag]
 # Whether the string is not empty and each byte is a digit or the byte
 # EXTRA (0 for none).
+[*, addr:ptr, len:int | extra:int] -> [* | bool]
 word digits?
     let a n x in
         n 0 == if 0 ret end
@@ -56,9 +56,9 @@ word digits?
     end
 end
 
-#profile-calls [*, addr | len] -> [*, addr | len]
 # The calls of --ct-profile's table in the text (its lines of white
 # space, a count, a time and a name) as "NAME=COUNT" lines in name order.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word profile-calls
     lines strlist_new
     let sl found in
@@ -106,9 +106,9 @@ word main go 0 end
     err profile-calls "go=1\nmem.sl:__oom_data=1\nsq=4\ntwice=2\n" assert-str=
 end
 
-#cached? [*, source | source_len] -> [* | flag]
 # Builds the source (-o x -v 1, the build directory t); it must succeed:
 # whether the build cache was used.
+[*, source:ptr | source_len:int] -> [* | bool]
 word cached?
     " -o x -v 1 --temp-dir t" str_cat comp ok hit?
 end
@@ -152,7 +152,8 @@ end
 
 test "a word called by address from compile-time asm returns a string"
     "ret.sl" "import stdlib.sl
-:asm call-at [* | f:rdi] -> [*] {
+[* | f:any:rdi] -> [*]
+:asm call-at {
     call rdi
 } ;
 word lit 7 \"a text of the word\" end compile-only

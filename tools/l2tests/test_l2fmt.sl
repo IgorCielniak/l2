@@ -1,5 +1,5 @@
 # The formatter (tools/l2fmt.sl over libs/l2fmt.sl, `l2 fmt`; built by the
-# compiler under test): indentation by block, spacing, effect comments; strings,
+# compiler under test): indentation by block, spacing, effects; strings,
 # quotations and :asm bodies kept; the tokens of every .sl file of
 # stdlib/, libs/, examples/, tests/ (recursively) and extra_tests/
 # unchanged by formatting (as the compiler under test's --emit-tokens
@@ -10,17 +10,17 @@
 
 import ./support.sl
 
-#messy [*] -> [*, addr | len]
 # A program written carelessly.
+[*] -> [*, addr:ptr | len:int]
 word messy
     "import stdlib.sl
 
-#sq   [* |  x]->[* | y]
+[* | any] -> [* | y:any]
 word sq
 dup    *     # squared
 end
 
-#keep [* | x]->[*]   R:[*]  ->  [* | x]
+[* | any] -> [*]  R: [*] -> [* | any]
 word keep >r end
 
 macro twice ( )
@@ -50,17 +50,17 @@ end
 "
 end
 
-#tidy [*] -> [*, addr | len]
 # The program messy gives, as the formatter writes it.
+[*] -> [*, addr:ptr | len:int]
 word tidy
     "import stdlib.sl
 
-#sq [* | x] -> [* | y]
+[* | any] -> [* | y:any]
 word sq
     dup *     # squared
 end
 
-#keep [* | x] -> [*]  R: [*] -> [* | x]
+[* | any] -> [*]  R: [*] -> [* | any]
 word keep >r end
 
 macro twice ( )
@@ -90,13 +90,13 @@ end
 "
 end
 
-#l2fmt [*] -> [* | cmd]
 # The formatter, run in the root.
+[*] -> [* | cmd:ptr]
 word l2fmt l2fmt-cmd end
 
-#format [*, text | text_len] -> [*, addr | len]
 # The text as the formatter writes it (l2fmt - reads stdin; a new
 # string).
+[*, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word format
     l2fmt "-" cmd_arg -rot cmd_stdin 120000 cmd_timeout run
     code 0 assert=
@@ -109,7 +109,7 @@ test "the example"
 end
 
 test "effects above words"
-    "[*,a:int   |b:int]->[* | int ]   R:[*|int]->[*]  # what\nword f\n0\nend\nprivate\n[*]->[*]\nword g end\n[*, x:int # one\n     | y:(int->int)]\n   ->   [* | int]\nword h\n0\nend\nend\n" format
+    "[*,a:int   |b:int]->[* | int ]   R:[*|int]->[*]  # what\nword f\n0\nend\nprivate\n[*] -> [*]\nword g end\n[*, x:int # one\n     | y:(int->int)]\n   ->   [* | int]\nword h\n0\nend\nend\n" format
     2dup "[*, a:int | b:int] -> [* | int]  R: [* | int] -> [*]  # what\nword f\n    0\nend\nprivate\n    [*] -> [*]\n    word g end\n    [*, x:int # one\n     | y:(int->int)]\n     ->   [* | int]\n    word h\n        0\n    end\nend\n" assert-str=
     2dup format assert-str=
 end
@@ -150,8 +150,8 @@ end
 
 # (template.sl's, and the loops it makes)
 test "template blocks"
-    "template Box(T) needs T.eq\nstruct Box field v T end\n#Box.get [*,b:Box |  x] -> [*]\nword Box.get\n1\nend\nend\nmake IB Box(int)\nword f\ntemplate x\n0\nend\n" format
-    "template Box(T) needs T.eq\n    struct Box field v T end\n    #Box.get [*, b:Box | x] -> [*]\n    word Box.get\n        1\n    end\nend\nmake IB Box(int)\nword f\n    template x\n    0\nend\n" assert-str=
+    "template Box(T) needs T.eq\nstruct Box field v T end\n[*, b:Box | any] -> [*]\nword Box.get\n1\nend\nend\nmake IB Box(int)\nword f\ntemplate x\n0\nend\n" format
+    "template Box(T) needs T.eq\n    struct Box field v T end\n    [*, b:Box | any] -> [*]\n    word Box.get\n        1\n    end\nend\nmake IB Box(int)\nword f\n    template x\n    0\nend\n" assert-str=
     "word f\nv Ints.foreach\nputi\nend\nend\n" format
     "word f\n    v Ints.foreach\n        puti\n    end\nend\n" assert-str=
 end
@@ -172,11 +172,11 @@ test "let blocks"
 end
 
 test "an :asm word's declaration of its operands over several lines, its body kept"
-    ":asm f [*, a:rax,\nb:rbx |   c:rcx]\n ->\n [* | d:rax]\n  {\n  add   rax, rbx ; x\n.l:\n} ;\nword main\n1 2 3 f\nend\n" format
-    ":asm f [*, a:rax,\n    b:rbx | c:rcx]\n    ->\n    [* | d:rax]\n{\n  add   rax, rbx ; x\n.l:\n} ;\nword main\n    1 2 3 f\nend\n" assert-str=
+    "[*, a:any:rax,\nb:any:rbx | c:any:rcx\n] -> [* | d:any:rax]\n:asm f\n  {\n  add   rax, rbx ; x\n.l:\n} ;\nword main\n1 2 3 f\nend\n" format
+    "[*, a:any:rax,\n b:any:rbx | c:any:rcx\n ] -> [* | d:any:rax]\n:asm f\n{\n  add   rax, rbx ; x\n.l:\n} ;\nword main\n    1 2 3 f\nend\n" assert-str=
     # (one line; the brace alone on its line)
-    ":asm g  [* |  a:rax] ->  [*] { } ;\n:asm h\n{\n   ret\n}\n;\nword main\n1 g\nend\n" format
-    ":asm g [* | a:rax] -> [*] { } ;\n:asm h\n{\n   ret\n}\n;\nword main\n    1 g\nend\n" assert-str=
+    "[* | a:any:rax] -> [*]\n:asm g { } ;\n:asm h\n{\n   ret\n}\n;\nword main\n1 g\nend\n" format
+    "[* | a:any:rax] -> [*]\n:asm g { } ;\n:asm h\n{\n   ret\n}\n;\nword main\n    1 g\nend\n" assert-str=
 end
 
 test "static-assert at the top level is a block"
@@ -300,8 +300,8 @@ end
 
 global __fmt_files
 
-#__fmt_visit [*, path, path_len | type] -> [*]
 # walk's callback: keeps a .sl file (its absolute path, a copy).
+[*, path:ptr, path_len:int | type:int] -> [*]
 word __fmt_visit
     DT_REG != if 2drop ret end
     2dup ".sl" ends_with? if
@@ -309,8 +309,8 @@ word __fmt_visit
     else 2drop end
 end
 
-#sl-files [*, dir | dir_len] -> [*]
 # Adds the .sl files directly in DIR (from the root) to the list.
+[*, dir:ptr | dir_len:int] -> [*]
 word sl-files
     root-path
     let d dn in
@@ -327,9 +327,9 @@ word sl-files
     end
 end
 
-#repository-files [*] -> [* | sl]
 # stdlib/*.sl, libs/*.sl, examples/*.sl, tests/**/*.sl and extra_tests/*.sl
 # (absolute paths).
+[*] -> [* | sl:any]
 word repository-files
     strlist_new __fmt_files!
     "stdlib" sl-files "libs" sl-files "examples" sl-files
@@ -338,11 +338,11 @@ word repository-files
     __fmt_files @
 end
 
-#tokens [*, path | path_len] -> [*, addr, len | ok]
 # The file's tokens as the compiler under test lists them (--emit-tokens,
 # with the target's settings), a line each without its position (the
 # text after the first tab); ok is 0 when it does not tokenize (a test of
 # a lexer error).
+[*, path:ptr | path_len:int] -> [*, addr:ptr, len:int | ok:bool]
 word tokens
     let p pn in
         l2s p pn cmd_arg "--emit-tokens" cmd_arg target-env 60000 cmd_timeout run

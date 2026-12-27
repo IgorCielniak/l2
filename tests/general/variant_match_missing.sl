@@ -11,14 +11,14 @@ variant Shape
     case dot
 end
 
-#say [* | s] -> [*]
+[* | s:Shape] -> [*]
 word say
     match
         [Shape.circle r] => r puti cr
     end
 end
 
-#wide? [* | s] -> [* | flag]
+[* | s:Shape] -> [* | bool]
 inline word wide?
     match
         [Shape.rect w _] => w 10 >
@@ -26,8 +26,8 @@ inline word wide?
     end
 end
 
-#first-dot [*, a, b | c] -> [* | n]
 # How many of c, b and a come before the first dot.
+[*, a:any, b:any | c:any] -> [* | n:int]
 word first-dot
     0
     let a b c n in

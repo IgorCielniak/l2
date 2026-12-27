@@ -98,8 +98,8 @@ const CD_TEXT 8000          # and the text emitted and read next
 
 # ---- The option
 
-#cd-option [*, addr:ptr | n:int] -> [* | ok:flag]
 # --ct-control's value, "IN,OUT".
+[*, addr:ptr | n:int] -> [* | ok:bool]
 word cd-option
     let a n in
         0 0 0
@@ -130,8 +130,8 @@ end
 
 # ---- What it says and is told
 
-#cd-send [* | start] -> [*]
 # The line of JSON made in the text buffer from start.
+[* | start:int] -> [*]
 word cd-send
     let s in
         '\n' tb-byte
@@ -148,8 +148,8 @@ word cd-send
     end
 end
 
-#cd-read [*] -> [*]
 # More of IN (its end: the debugger is gone).
+[*] -> [*]
 word cd-read
     cd-ibuf-n @ CD_LINE >= if 1 l2s-quit end
     cd-in @ cd-ibuf @ cd-ibuf-n @ + CD_LINE cd-ibuf-n @ - syscall.read
@@ -158,8 +158,8 @@ word cd-read
     cd-ibuf-n+!
 end
 
-#cd-line [*] -> [*, addr:ptr, n:int | found:flag]
 # The next whole line (a new string).
+[*] -> [*, addr:ptr, n:int | found:bool]
 word cd-line
     0
     let k in
@@ -175,8 +175,8 @@ word cd-line
     end
 end
 
-#cd-number [*, addr:ptr | n:int] -> [*, addr':ptr, n':int | v:int]
 # A number and the space after it.
+[*, addr:ptr | n:int] -> [*, addr:ptr, n:int | v:int]
 word cd-number
     0
     let a n v in
@@ -188,8 +188,8 @@ word cd-number
     end
 end
 
-#cd-break-add [*, addr:ptr | n:int] -> [*]
 # break's "N NAME" or "N FILE:LINE".
+[*, addr:ptr | n:int] -> [*]
 word cd-break-add
     cd-number
     let a n num in
@@ -214,7 +214,7 @@ word cd-break-add
     end
 end
 
-#cd-mode-of [*, addr:ptr | n:int] -> [* | mode:int]
+[*, addr:ptr | n:int] -> [* | mode:int]
 word cd-mode-of
     let a n in
         a n "step" s= if 1 ret end
@@ -226,8 +226,8 @@ word cd-mode-of
     end
 end
 
-#cd-command [*, addr:ptr, n:int | stopped:flag] -> [* | go:flag]
 # A line: whether the compile goes on.
+[*, addr:ptr, n:int | stopped:bool] -> [* | go:bool]
 word cd-command
     0
     let a n stopped k in
@@ -260,8 +260,8 @@ word cd-command
     end
 end
 
-#cd-wait [*] -> [*]
 # The commands until a go.
+[*] -> [*]
 word cd-wait
     begin
         cd-line if
@@ -270,8 +270,8 @@ word cd-wait
     again
 end
 
-#cd-look [*] -> [*]
 # The commands that came while it runs.
+[*] -> [*]
 word cd-look
     8 halloc
     let p in
@@ -288,9 +288,9 @@ end
 
 # ---- Bodies
 
-#cd-scope [*] -> [* | scope:CdScope]
 # The names seen at the token being compiled (the record made last, when
 # they are the same).
+[*] -> [* | scope:CdScope]
 word cd-scope
     cg-nloc @ cg-locfloor @ - cli-n @ cli-floor @ -
     let nl nf in
@@ -320,9 +320,9 @@ word cd-scope
     end
 end
 
-#cd-place [*, tok:ptr, file:File | line:int] -> [*, file:File, line:int | col:int]
 # Where the text at tok was written: through the expansions it came from
 # (else the file and line given).
+[*, tok:ptr, file:File | line:int] -> [*, file:File, line:int | col:int]
 word cd-place
     let t f:File ln in
         f and-if t f.start@ >= t f.end@ < and end not if
@@ -333,9 +333,9 @@ word cd-place
     end
 end
 
-#cd-point [*] -> [*]
 # A token of the body being compiled is read: the operation to come is its
 # first.
+[*] -> [*]
 word cd-point
     tok @ file @ tok-line @ cd-place cd-scope
     let f ln c sc in
@@ -348,10 +348,10 @@ word cd-point
     end
 end
 
-#cd-points-of [*, rec:CtBody, base:ptr, from:int | count:int] -> [* | room:int]
 # The points of the body compiled last (those from from on whose owner it
 # is): each one's operation as its number (to), what replacing them takes.
 # One that no operation came of is dropped (its owner 0).
+[*, rec:CtBody, base:ptr, from:int | count:int] -> [* | room:int]
 word cd-points-of
     0 0 0
     let r b from count room prev:CdPoint line:CdPoint in
@@ -398,8 +398,8 @@ word cd-points-of
     end
 end
 
-#cd-compile [* | rec:CtBody] -> [* | code]
 # ct-compile, the body's code with the points in it.
+[* | rec:CtBody] -> [* | code:CgCode]
 word cd-compile
     cg-base @ cg-n @ CgOp.[] cd-npoints @
     let r b from in
@@ -426,9 +426,9 @@ word cd-compile
     end
 end
 
-#cd-replace [*, code:CgCode, new:CgCode, point:CdPoint, index:int | to:int] -> [* | to':int]
 # The point's operation at to in the new code, a jump back after it, and
 # the point in its place.
+[*, code:CgCode, new:CgCode, point:CdPoint, index:int | to:int] -> [* | to:int]
 word cd-replace
     let c:CgCode d:CgCode p:CdPoint i to in
         p.to@
@@ -454,11 +454,11 @@ end
 
 # ---- Where it stops
 
-#cd-frame [* | depth:int] -> [* | frame:CdFrame]
+[* | depth:int] -> [* | frame:CdFrame]
 word cd-frame cd-frames @ swap CdFrame.[] end
 
-#cd-text-end? [*, addr:ptr, n:int, tail | tail_n] -> [* | flag:flag]
 # The path ends with the one given, a whole name.
+[*, addr:ptr, n:int, tail:ptr | tail_n:int] -> [* | bool]
 word cd-text-end?
     let a n b m in
         n m < if 0 ret end
@@ -468,9 +468,9 @@ word cd-text-end?
     end
 end
 
-#cd-break-at [*, file:File, from:int, line:int, name:ptr | name_len:int] -> [* | num:int]
 # The breakpoint on the word or on a line from from to line (0: none):
 # line 0, none of lines; name_len 0, none of words.
+[*, file:File, from:int, line:int, name:ptr | name_len:int] -> [* | num:int]
 word cd-break-at
     let f from ln a n in
         cd-nbreaks @ for i in
@@ -491,8 +491,8 @@ word cd-break-at
     end
 end
 
-#cd-at [*, fp:ptr | point:int] -> [* | ip:int]
 # Compile-time code is at a point of its body: the operation that goes on.
+[*, fp:ptr | point:int] -> [* | ip:int]
 word cd-at
     cd-points @ swap CdPoint.[] cs-n @ cd-frame
     let fp p:CdPoint r:CdFrame in
@@ -520,8 +520,8 @@ word cd-at
     end
 end
 
-#cd-steps? [* | point:CdPoint] -> [* | flag:flag]
 # The step asked for ends at the point.
+[* | point:CdPoint] -> [* | bool]
 word cd-steps?
     # (a token hook runs for every token the parser reads: stepped through
     # only from a stop in one, as a breakpoint's)
@@ -542,14 +542,14 @@ word cd-steps?
     end
 end
 
-#cd-main? [*] -> [* | flag:flag]
 # What runs was started from the source file named.
+[*] -> [* | bool]
 word cd-main?
     0 cd-user-token dup if addr-file end dup 0 != swap main-file @ == and
 end
 
-#cd-left? [*] -> [* | flag:flag]
 # The word or the expansion stopped in last is done.
+[*] -> [* | bool]
 word cd-left?
     cd-macro @ 0 == if cs-n @ cd-depth @ < ret end
     mdepth @
@@ -565,8 +565,8 @@ word cd-left?
     1
 end
 
-#cd-outer [*] -> [* | depth:int]
 # The depth of the outermost compile-time word running.
+[*] -> [* | depth:int]
 word cd-outer
     1
     let k in
@@ -575,8 +575,8 @@ word cd-outer
     end
 end
 
-#cd-expansions [*] -> [*, macros:int | inner:InputFrame]
 # How many expansions the parser is reading, and the innermost.
+[*] -> [*, macros:int | inner:InputFrame]
 word cd-expansions
     mdepth @ 0 0
     let m n in0 in
@@ -591,8 +591,8 @@ word cd-expansions
     end
 end
 
-#cd-expanded [* | entry:Entry] -> [*]
 # A macro of text was expanded: its text is what the parser reads next.
+[* | entry:Entry] -> [*]
 word cd-expanded
     cd-expansions drop
     let e:Entry n in
@@ -608,8 +608,8 @@ word cd-expanded
     end
 end
 
-#cd-token [*] -> [*]
 # The parser compiles a token: one of a text macro's expansion?
+[*] -> [*]
 word cd-token
     mdepth @ 47 shr 0 == if ret end
     cd-mode @ cd-nbreaks @ or 0 == if ret end
@@ -645,8 +645,8 @@ word cd-token
     end
 end
 
-#cd-error [*, msg:ptr, msg_len:int, extra:ptr, extra_len:int, file:File | line:int] -> [*]
 # An error raised, nothing unwound yet: a stop when compile-time code runs.
+[*, msg:ptr, msg_len:int, extra:ptr, extra_len:int, file:File | line:int] -> [*]
 word cd-error
     let a n xa xn f ln in
         cd-errors @ cs-n @ 0 != and ct-target @ 0 == and not if ret end
@@ -666,9 +666,9 @@ word cd-error
     end
 end
 
-#cd-macro-at [*, entry:Entry | tok:ptr] -> [* | addr:ptr]
 # Where in the text macro's definition the token of its expansion comes
 # from: an argument's, the $NAME that gave it.
+[*, entry:Entry | tok:ptr] -> [* | addr:ptr]
 word cd-macro-at
     dup xr-find dup if Region.start@ else drop dup end
     let e:Entry t start in
@@ -690,14 +690,15 @@ word cd-macro-at
     end
 end
 
-#cd-stop [*, reason:ptr, len:int | num:int] -> [*]
 # Stopped at a point, for the breakpoint num (or 0).
+[*, reason:ptr, len:int | num:int] -> [*]
 word cd-stop 0 cd-stop-in end
 
-#cd-stop-text [*, reason:ptr, len:int | num:int] -> [*]
 # Stopped in a text macro's expansion.
+[*, reason:ptr, len:int | num:int] -> [*]
 word cd-stop-text 1 cd-stop-in end
 
+[*, a:ptr, n:int, num:int | text:bool] -> [*]
 word cd-stop-in
     let a n num text in
         syscall.getpid cd-pid @ != if ret end
@@ -711,8 +712,8 @@ word cd-stop-in
     end
 end
 
-#cd-stopped [*, start:int | text:flag] -> [*]
 # The state after what says why, sent; then the commands until a go.
+[*, start:int | text:bool] -> [*]
 word cd-stopped
     let s text in
         hk-name @ cd-hook!
@@ -725,12 +726,12 @@ end
 
 # ---- What it shows
 
-#cd-cut? [*, start:int | room:int] -> [* | flag:flag]
 # The text made from start is as long as it may be (then "..." ends it).
+[*, start:int | room:int] -> [* | bool]
 word cd-cut? let s room in ct-tb-n @ s - room > end end
 
-#cd-quoted [*, addr:ptr, n:int | quote:int] -> [*]
 # The text on a line, in quotes.
+[*, addr:ptr, n:int | quote:int] -> [*]
 word cd-quoted
     let a n q in
         q tb-byte
@@ -749,9 +750,9 @@ word cd-quoted
     end
 end
 
-#cd-value [*, kind:int, payload:any, start:int | depth:int] -> [*]
 # A value as it reads in the source: 5, "text", [1, 2], {"a": 1},
 # token NAME, `syntax`, nil; the text cut past CD_VALUE from start.
+[*, kind:int, payload:any, start:int | depth:int] -> [*]
 word cd-value
     let k v s d in
         k 0 == if v tb-dec ret end
@@ -795,7 +796,7 @@ word cd-value
     end
 end
 
-#cd-base [*, path:ptr | n:int] -> [*, name:ptr | len:int]
+[*, path:ptr | n:int] -> [*, name:ptr | len:int]
 word cd-base
     let a n in
         n
@@ -806,15 +807,15 @@ word cd-base
     end
 end
 
-#cd-value-json [*, kind:int | payload:any] -> [*]
 # A value's text as a JSON string.
+[*, kind:int | payload:any] -> [*]
 word cd-value-json
     ct-tb-n @
     let k v s in k v s 0 cd-value s tb-json-made end
 end
 
-#cd-cells [*, low:ptr | high:ptr] -> [*]
 # A stack of values: how many, and the first 64 from the top.
+[*, low:ptr | high:ptr] -> [*]
 word cd-cells
     let lo hi in
         hi lo - Value.size / 0 max
@@ -829,8 +830,8 @@ word cd-cells
     end
 end
 
-#cd-where [*, file:File, line:int | col:int] -> [*]
 # ,"file":F,"line":L,"col":C
+[*, file:File, line:int | col:int] -> [*]
 word cd-where
     let f ln c in
         f 0 == if ret end
@@ -839,15 +840,15 @@ word cd-where
     end
 end
 
-#cd-at-json [* | addr:ptr] -> [*]
 # cd-where of the place the text at addr came from.
+[* | addr:ptr] -> [*]
 word cd-at-json
     addr-place
     let f p in f if f f p file-line-of p col-of cd-where end end
 end
 
-#cd-local [*, name:ptr, len:int, kind:int, payload:any | many:flag] -> [* | 1]
 # A local's {name, value}.
+[*, name:ptr, len:int, kind:int, payload:any | many:bool] -> [* | int]
 word cd-local
     let a n k v many in
         many if ',' tb-byte end
@@ -856,8 +857,8 @@ word cd-local
     end
 end
 
-#cd-locals [* | frame:CdFrame] -> [*]
 # The names the frame's code sees, the outermost block's first.
+[* | frame:CdFrame] -> [*]
 word cd-locals
     0
     let r:CdFrame many in
@@ -895,8 +896,8 @@ word cd-locals
     end
 end
 
-#cd-args [*, entry:Entry | many:flag] -> [*]
 # A macro's arguments ($NAME), and the parts its match took.
+[*, entry:Entry | many:bool] -> [*]
 word cd-args
     let e:Entry many in
         e 0 == if ret end
@@ -913,9 +914,9 @@ word cd-args
     end
 end
 
-#cd-loop-index [*, frame:CdFrame | which:int] -> [* | index:int]
 # A loop's index (which: op 32's argument), its frame's return stack put back
 # for it.
+[*, frame:CdFrame | which:int] -> [* | index:int]
 word cd-loop-index
     ct-rp @
     let r:CdFrame w rp in
@@ -925,9 +926,9 @@ word cd-loop-index
     end
 end
 
-#cd-str-json [* | cell:ptr] -> [*]
 # A str local (its address, then its length) as its text: read through the
 # kernel, as the address may be none.
+[* | cell:ptr] -> [*]
 word cd-str-json
     dup val@ rot Value.size + val@
     let ka a kn n in
@@ -954,9 +955,9 @@ word cd-str-json
     end
 end
 
-#cd-frames-json [* | text:flag] -> [*]
 # The words being run, innermost first: compile-time words, then the macros
 # whose expansions are being read.
+[* | text:bool] -> [*]
 word cd-frames-json
     0
     let text many in
@@ -1008,8 +1009,8 @@ word cd-frames-json
     end
 end
 
-#cd-blanks-at [* | addr:ptr] -> [* | n:int]
 # How many blanks are there.
+[* | addr:ptr] -> [* | n:int]
 word cd-blanks-at
     0
     let a n in
@@ -1018,9 +1019,9 @@ word cd-blanks-at
     end
 end
 
-#cd-user-token [* | text:flag] -> [* | addr:ptr]
 # The token of a source file the parser is at: the one read, or the one whose
 # expansion it is in (text: at a text macro's, the macro's name).
+[* | text:bool] -> [* | addr:ptr]
 word cd-user-token
     not if tok @ dup if addr-file else drop 0 end if tok @ ret end end
     pm-frame-macro nip dup if ret end drop
@@ -1028,15 +1029,15 @@ word cd-user-token
     dsp @
 end
 
-#cd-line-json [*, addr:ptr | n:int] -> [*]
 # A token's text, cut.
+[*, addr:ptr | n:int] -> [*]
 word cd-line-json
     let a n in a 0 == if 0 n! end a n 0 max CD_VALUE min tb-json end
 end
 
-#cd-emitted [*] -> [*]
 # ,"emitted": what the word emitted that the parser has not read (its end,
 # when it is long).
+[*] -> [*]
 word cd-emitted
     ct-eb-n @ ct-eb-base @ - 0 max
     let n in
@@ -1047,9 +1048,9 @@ word cd-emitted
     end
 end
 
-#cd-next [*] -> [*]
 # ,"input": the text pushed in front of the file's that is still to be
 # read, the first first.
+[*] -> [*]
 word cd-next
     mdepth @ 47 shr 0 == if ret end
     ct-tb-n @
@@ -1070,7 +1071,6 @@ word cd-next
     end
 end
 
-#cd-state [* | text:flag] -> [*]
 # The rest of a stop, after its reason:
 #   frames    [{word, file, line, col, locals: [{name, value}], macro}],
 #             innermost first
@@ -1082,6 +1082,7 @@ end
 #   emitted   what the running word emitted so far, input: what is read next
 #             before the file goes on
 #   expansion {text, at}: a text macro's, and where its token is
+[* | text:bool] -> [*]
 word cd-state
     let text in
         ",\"frames\":[" tb-append text cd-frames-json
@@ -1102,7 +1103,7 @@ word cd-state
     end
 end
 
-#cd-word-len [* | addr:ptr] -> [* | n:int]
+[* | addr:ptr] -> [* | n:int]
 word cd-word-len
     0
     let a n in
@@ -1111,8 +1112,8 @@ word cd-word-len
     end
 end
 
-#cd-expansion [*] -> [*]
 # ,"expansion": the whole text of the one being read.
+[*] -> [*]
 word cd-expansion
     cd-xm-tok @ if cur @ else tok @ end
     dup xr-find
@@ -1126,9 +1127,9 @@ end
 
 # ---- Expressions
 
-#cd-eval [*, expr:ptr, n:int | frame:int] -> [*]
 # What the expression leaves in the frame (counted as in frames), told.  It
 # runs in a copy of l2s: nothing it does is seen here.  It has 10 seconds.
+[*, expr:ptr, n:int | frame:int] -> [*]
 word cd-eval
     8 halloc
     let a n k fds in
@@ -1171,7 +1172,7 @@ word cd-eval
     end
 end
 
-#cd-answer [*, text:ptr, n:int | ok:flag] -> [*]
+[*, text:ptr, n:int | ok:bool] -> [*]
 word cd-answer
     ct-tb-n @
     let a n ok s in
@@ -1180,8 +1181,8 @@ word cd-answer
     end
 end
 
-#cd-frame-at [* | k:int] -> [* | frame:CdFrame]
 # The frame k of frames (0: it runs no code).
+[* | k:int] -> [* | frame:CdFrame]
 word cd-frame-at
     let k in
         cd-depth @ 0 == if 0 ret end
@@ -1201,9 +1202,9 @@ word cd-frame-at
     end
 end
 
-#cd-eval-child [*, expr:ptr, n:int, frame:int | fd:int] -> [*]
 # In the copy: the expression compiled with the frame's names in sight, run,
 # its values written; an error ends it with a status not 0.
+[*, expr:ptr, n:int, frame:int | fd:int] -> [*]
 word cd-eval-child
     0 cd-on!
     jb-on 0 ! dg-errs 0 ! dg-n 0 ! ev-sb 0 ! pend-n 0 ! rec-done 1 !
@@ -1257,8 +1258,8 @@ word cd-eval-child
     0 l2s-quit
 end noreturn
 
-#cd-scope-in [* | scope:CdScope] -> [*]
 # Its names those of the code being compiled.
+[* | scope:CdScope] -> [*]
 word cd-scope-in
     dup CdScope.rows.addr
     let s:CdScope p in

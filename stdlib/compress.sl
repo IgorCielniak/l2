@@ -40,8 +40,8 @@ const __INF_DSYM 2624
 const __INF_LENS 2864
 const __INF_OFFS 5424
 
-#__inf_more [* | s:ptr] -> [*]
 # The input's next byte put above the bits waiting.
+[* | s:ptr] -> [*]
 inline word __inf_more
     let s in
         s @ s 16 + @ + u8@ s 32 + @ shl s 24 + @ bor s 24 + swap !
@@ -50,9 +50,9 @@ inline word __inf_more
     end
 end
 
-#__inf_bits [*, s:ptr | n:int] -> [* | value:int]
 # The next n bits (n <= 32), the first one lowest; 0 and the error set
 # when the input runs out.
+[*, s:ptr | n:int] -> [* | value:int]
 word __inf_bits
     let s n in
         while s 32 + @ n < do
@@ -65,9 +65,9 @@ word __inf_bits
     end
 end
 
-#__inf_build [*, s:ptr, counts:ptr, syms:ptr, lens:ptr | n:int] -> [* | left:int]
 # Builds a canonical Huffman code from n code lengths: 0 for a complete
 # code, more than 0 for an incomplete one, less for an over-subscribed one.
+[*, s:ptr, counts:ptr, syms:ptr, lens:ptr | n:int] -> [* | left:int]
 word __inf_build
     let s counts syms lens n in
         counts 128 memzero
@@ -98,8 +98,8 @@ word __inf_build
     end
 end
 
-#__inf_turned [*, x:int | n:int] -> [* | y:int]
 # The low n bits of x in the opposite order.
+[*, x:int | n:int] -> [* | y:int]
 word __inf_turned
     0 let x n y in
         while n 0 > do
@@ -111,9 +111,9 @@ word __inf_turned
     end
 end
 
-#__inf_table [*, counts:ptr, syms:ptr | table:ptr] -> [*]
 # Fills the table of 1024 for a code: by the next ten bits of the input
 # symbol * 16 + length, 0 for a code longer than ten bits.
+[*, counts:ptr, syms:ptr | table:ptr] -> [*]
 word __inf_table
     dup 2048 memzero
     0 1 0 0 0 let counts syms table code len count at step in
@@ -138,10 +138,10 @@ word __inf_table
     end
 end
 
-#__inf_long [*, counts:ptr, bits:int | n:int] -> [*, symbol:int | len:int]
 # The symbol whose code the bits start with (n of them are there), and the
 # code's length: length by length, as the codes of one are numbers in a row,
 # their symbols after the counts.  -1 and 0 when there is none.
+[*, counts:ptr, bits:int | n:int] -> [*, symbol:int | len:int]
 word __inf_long
     0 0 0 1 0 let counts bits n code first index len count in
         while len n <= len 15 <= and do
@@ -160,9 +160,9 @@ word __inf_long
     end
 end
 
-#__inf_decode [*, s:ptr | counts:ptr] -> [* | symbol:int]
 # The next symbol of a code; -1 for a code that is not in it (or input that
 # ran out).
+[*, s:ptr | counts:ptr] -> [* | symbol:int]
 word __inf_decode
     let s counts in
         while s 32 + @ 15 < and-if s 16 + @ s 8 + @ < end do
@@ -174,12 +174,12 @@ word __inf_decode
     end
 end
 
-#__inf_run [* | s:ptr] -> [* | r:int]
 # Decodes a block's symbols with the codes in s: 1 at its end, 0 for an error,
 # 2 when the output needs more room (at least 300 bytes).
 # (bits holds the n bits read, the first one lowest, and maybe some of the
 # input after them, which are read again; p and end_ are the input's place
 # and end, out the output's, limit the last one a symbol may start at.)
+[* | s:ptr] -> [* | r:int]
 word __inf_run
     dup 24 + @ over 32 + @
     2 pick @ 3 pick 16 + @ +
@@ -285,8 +285,8 @@ word __inf_run
 end
 wrapping
 
-#__inf_codes [* | s:ptr] -> [* | ok:flag]
 # Decodes a block's symbols up to its end, with the codes built in s.
+[* | s:ptr] -> [* | ok:bool]
 word __inf_codes
     let s in
         s __INF_LCOUNT + s __INF_LSYM + s __INF_LTAB + __inf_table
@@ -300,8 +300,8 @@ word __inf_codes
     end
 end
 
-#__inf_fixed [* | s:ptr] -> [* | ok:flag]
 # A block with the fixed codes.
+[* | s:ptr] -> [* | ok:bool]
 word __inf_fixed
     let s in
         s __INF_LENS +
@@ -321,18 +321,18 @@ word __inf_fixed
     end
 end
 
-#__inf_order [* | i:int] -> [* | n:int]
 # Which code length the i-th code-length code gives: 16 17 18 0 8 7 9 6
 # 10 5 11 4 12 3 13 2 14 1 15.
+[* | i:int] -> [* | n:int]
 word __inf_order
     dup 3 < if 16 + ret end
     dup 3 == if drop 0 ret end
     4 - dup 1 band if 1 - 1 shr 7 swap - else 1 shr 8 + end
 end
 
-#__inf_check [*, left:int, counts:ptr | n:int] -> [* | ok:flag]
 # Whether a code built for a block may be used: a complete one, or an
 # incomplete one of a single code.
+[*, left:int, counts:ptr | n:int] -> [* | ok:bool]
 word __inf_check
     let left counts n in
         left 0 == if 1 ret end
@@ -341,8 +341,8 @@ word __inf_check
     end
 end
 
-#__inf_dynamic [* | s:ptr] -> [* | ok:flag]
 # A block with codes of its own.
+[* | s:ptr] -> [* | ok:bool]
 word __inf_dynamic
     let s in
         s 5 __inf_bits 257 + s 5 __inf_bits 1 + s 4 __inf_bits 4 +
@@ -388,8 +388,8 @@ word __inf_dynamic
     end
 end
 
-#__inf_stored [* | s:ptr] -> [* | ok:flag]
 # A block stored as it is.
+[* | s:ptr] -> [* | ok:bool]
 word __inf_stored
     let s in
         s 24 + 0 ! s 32 + 0 !
@@ -408,9 +408,9 @@ word __inf_stored
     end
 end
 
-#__inflate [*, addr:ptr | len:int] -> [*, out_addr:ptr, out_len:int, used:int | ok:flag]
 # Raw DEFLATE data decoded: the output (a new string; 0 0 when not ok)
 # and how many input bytes it took (the last one whole).
+[*, addr:ptr | len:int] -> [*, out_addr:ptr, out_len:int, used:int | ok:bool]
 word __inflate
     let a n in
         __INF_SIZE halloc dup __INF_SIZE memzero
@@ -437,16 +437,16 @@ word __inflate
     end
 end
 
-#inflate [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:flag]
 # Raw DEFLATE data decoded, as a new string (free it with str_free); 0 0 0
 # for data that is cut short or malformed.
+[*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:bool]
 word inflate
     __inflate nip
 end
 
-#zlib_decompress [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:flag]
 # zlib data (a two-byte header, DEFLATE data, the Adler-32 of the output)
 # decoded, as inflate; data with a preset dictionary is refused.
+[*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:bool]
 word zlib_decompress
     let a n in
         n 6 < if 0 0 0 ret end
@@ -464,9 +464,9 @@ word zlib_decompress
     end
 end
 
-#__gz_member [*, sb:ptr, addr:ptr | len:int] -> [* | used:int]
 # Decodes one gzip member onto sb: the bytes it took, or 0 when it is not
 # a whole member or fails its checks.
+[*, sb:ptr, addr:ptr | len:int] -> [* | used:int]
 word __gz_member
     let sb a n in
         n 18 < if 0 ret end
@@ -501,8 +501,8 @@ word __gz_member
     end
 end
 
-#gunzip [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:flag]
 # gzip data (one member or more, one after another) decoded, as inflate.
+[*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:bool]
 word gunzip
     let a n in
         n 2 * 64 + strbuf_new 0
@@ -543,8 +543,8 @@ const __DEF_RUNS 16000          # 320 cells: ... as code length symbols
 const __DEF_SIZE 18560
 const __DEF_BLOCK 32768
 
-#__def_bits [*, s:ptr, x:int | n:int] -> [*]
 # Writes the n (0 to 32) low bits of x, the lowest first.
+[*, s:ptr, x:int | n:int] -> [*]
 word __def_bits
     let s x n in
         s __DEF_BITS + @ x s __DEF_NBITS + @ shl bor s __DEF_NBITS + @ n +
@@ -559,15 +559,15 @@ word __def_bits
     end
 end
 
-#__def_align [* | s:ptr] -> [*]
 # Zero bits up to a whole byte.
+[* | s:ptr] -> [*]
 word __def_align
     let s in s 0 8 s __DEF_NBITS + @ - 7 band __def_bits end
 end
 
-#__def_depths [*, keys:ptr | n:int] -> [*]
 # The n counts (cells, in rising order) become the depths of their leaves
 # in the tree with the shortest text (Moffat and Katajainen, in place).
+[*, keys:ptr | n:int] -> [*]
 word __def_depths
     let a n in
         n 0 == if ret end
@@ -606,9 +606,9 @@ word __def_depths
     end
 end
 
-#__def_shorten [*, nums:ptr, n:int | limit:int] -> [*]
 # How many codes there are of each length (nums, from 1 to 32), of n in
 # all, made to have none longer than the limit.
+[*, nums:ptr, n:int | limit:int] -> [*]
 word __def_shorten
     let num n limit in
         n 1 <= if ret end
@@ -627,15 +627,15 @@ word __def_shorten
     end
 end
 
-#__def_turn [*, x:int | n:int] -> [* | y:int]
 # The n low bits of x in the other order (a code is written from its top).
+[*, x:int | n:int] -> [* | y:int]
 word __def_turn
     let x n in 0 n for 2 * x 1 band bor x 1 shr x! end end
 end
 
-#__def_code [*, s:ptr, freq:ptr, stride:int, n:int | limit:int] -> [*]
 # The code for n symbols from how often they come: lengths (0 for one that
 # does not) after the counts, the codes after them, stride cells each.
+[*, s:ptr, freq:ptr, stride:int, n:int | limit:int] -> [*]
 word __def_code
     let s f st n limit in
         s __DEF_SORT + s __DEF_KEYS + s __DEF_NUMS + f st 8 * + 0
@@ -675,8 +675,8 @@ word __def_code
     end
 end
 
-#__def_length [* | l:int] -> [*, symbol:int, extra:int | bits:int]
 # A match's length (3 to 258) as its symbol and the bits after it.
+[* | l:int] -> [*, symbol:int, extra:int | bits:int]
 word __def_length
     3 -
     let l in
@@ -687,8 +687,8 @@ word __def_length
     end
 end
 
-#__def_distance [* | d:int] -> [*, symbol:int, extra:int | bits:int]
 # A match's distance (1 to 32768), the same.
+[* | d:int] -> [*, symbol:int, extra:int | bits:int]
 word __def_distance
     1 -
     let d in
@@ -698,9 +698,9 @@ word __def_distance
     end
 end
 
-#__def_symbols [*, s:ptr, llens:ptr | dlens:ptr] -> [*]
 # The block's symbols and its end written; the codes stand after the
 # lengths (288 and 32 cells on).
+[*, s:ptr, llens:ptr | dlens:ptr] -> [*]
 word __def_symbols
     let s ll dl in
         s __DEF_SYMS + @
@@ -722,8 +722,8 @@ word __def_symbols
     end
 end
 
-#__def_run [*, s:ptr, n:int, symbol:int | extra:int] -> [* | n:int]
 # One code length symbol more, with the number after it.
+[*, s:ptr, n:int, symbol:int | extra:int] -> [* | n:int]
 word __def_run
     let s n c e in
         s __DEF_RUNS + n 8 * + c e 256 * + !
@@ -732,9 +732,9 @@ word __def_run
     end
 end
 
-#__def_runs [*, s:ptr | n:int] -> [* | m:int]
 # The n code lengths (at __DEF_LENS) as code length symbols: 16 repeats the
 # last 3 to 6 times, 17 and 18 are 3 to 10 and 11 to 138 zeros.
+[*, s:ptr | n:int] -> [* | m:int]
 word __def_runs
     0 0
     let s n i m in
@@ -760,14 +760,14 @@ word __def_runs
     end
 end
 
-#__def_cost [*, freq:ptr, lens:ptr | n:int] -> [* | bits:int]
 # How many bits the symbols take with these code lengths.
+[*, freq:ptr, lens:ptr | n:int] -> [* | bits:int]
 word __def_cost
     let f l n in 0 n for i in f i 8 * + @ l i 8 * + @ * + end end
 end
 
-#__def_extra [* | s:ptr] -> [* | bits:int]
 # How many bits stand after the block's length and distance symbols.
+[* | s:ptr] -> [* | bits:int]
 word __def_extra
     let s in
         0
@@ -776,8 +776,8 @@ word __def_extra
     end
 end
 
-#__def_fixed [* | s:ptr] -> [*]
 # The codes of a block with none of its own, in place of the block's.
+[* | s:ptr] -> [*]
 word __def_fixed
     let s in
         s __DEF_LFREQ + 288 8 * + s __DEF_DFREQ + 32 8 * +
@@ -791,8 +791,8 @@ word __def_fixed
     end
 end
 
-#__def_lengths [*, s:ptr | m:int] -> [*]
 # The m code length symbols written, each with the number after it.
+[*, s:ptr | m:int] -> [*]
 word __def_lengths
     let s m in
         s __DEF_CFREQ +
@@ -808,9 +808,9 @@ word __def_lengths
     end
 end
 
-#__def_block [*, s:ptr, addr:ptr, len:int | last:flag] -> [*]
 # Writes the symbols collected, which are the len bytes at addr, as the
 # kind of block that is the shortest.
+[*, s:ptr, addr:ptr, len:int | last:bool] -> [*]
 word __def_block
     let s a n last in
         s __DEF_LFREQ + s __DEF_DFREQ + s __DEF_CFREQ +
@@ -863,8 +863,8 @@ word __def_block
     end
 end
 
-#__def_stored [*, s:ptr, addr:ptr, len:int | last:flag] -> [*]
 # The bytes as they are, in blocks of at most 65535.
+[*, s:ptr, addr:ptr, len:int | last:bool] -> [*]
 word __def_stored
     let s a n last in
         begin
@@ -884,12 +884,12 @@ end
 const __DEF_CHAIN 128           # how many earlier places are tried
 const __DEF_NICE 128            # a match this long is taken without a look at the next byte
 
-#__def_hash [* | addr:ptr] -> [* | h:int]
 # Of the three bytes there.
+[* | addr:ptr] -> [* | h:int]
 word __def_hash u32@ 16777215 band 2654435761 * 15 shr 32767 band end
 
-#__def_same [*, a:ptr, b:ptr | max:int] -> [* | n:int]
 # How many bytes (at most max) are the same at both.
+[*, a:ptr, b:ptr | max:int] -> [* | n:int]
 word __def_same
     let a b m in
         0
@@ -901,9 +901,9 @@ word __def_same
     end
 end
 
-#__def_find [*, a:ptr, i:int, n:int, head:ptr, prev:ptr | least:int] -> [*, len:int | dist:int]
 # The longest match for the bytes at i among those before it, longer than
 # least (0 0: none).
+[*, a:ptr, i:int, n:int, head:ptr, prev:ptr | least:int] -> [*, len:int | dist:int]
 word __def_find
     let a i n head prev best in
         n i - 258 min
@@ -929,9 +929,9 @@ word __def_find
     end
 end
 
-#__def_note [*, a:ptr, i:int, n:int, head:ptr | prev:ptr] -> [*]
 # The bytes at i are there to be found from now on.  (The places are kept
 # plus one: 0 is none.)
+[*, a:ptr, i:int, n:int, head:ptr | prev:ptr] -> [*]
 word __def_note
     let a i n head prev in
         i 4 + n > if ret end
@@ -940,8 +940,8 @@ word __def_note
     end
 end
 
-#__def_put [*, s:ptr | x:int] -> [*]
 # One symbol more for the block.
+[*, s:ptr | int] -> [*]
 word __def_put
     let s x in
         s __DEF_SYMS + @ s __DEF_N + @ 8 * + x !
@@ -952,8 +952,8 @@ word __def_put
     end
 end
 
-#__deflate_onto [*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 # The bytes as raw DEFLATE data at the end of sb.
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word __deflate_onto
     __DEF_SIZE halloc __DEF_BLOCK 8 * halloc 262144 halloc 262144 halloc 0 0
     let sb a n s syms head prev i from in
@@ -985,14 +985,14 @@ word __deflate_onto
     end
 end
 
-#deflate [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The bytes as raw DEFLATE data, a new string (free it with str_free).
+[*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word deflate
     dup 2 / 64 + strbuf_new -rot __deflate_onto strbuf_detach
 end
 
-#zlib_compress [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The bytes as zlib data (what zlib_decompress reads), a new string.
+[*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word zlib_compress
     let a n in
         n 2 / 64 + strbuf_new 120 strbuf_append_char 156 strbuf_append_char
@@ -1003,9 +1003,9 @@ word zlib_compress
     end
 end
 
-#gzip [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The bytes as a .gz file's (what gunzip reads), a new string: without a
 # name or a time, so the same bytes give the same file.
+[*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word gzip
     let a n in
         n 2 / 64 + strbuf_new 31 strbuf_append_char 139 strbuf_append_char 8 strbuf_append_char

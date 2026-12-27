@@ -61,7 +61,7 @@ l2 find '"hello" -> "HELLO"'   # the words that do what the example says
 
 ## How stack effects are written
 
-`[*, a | b] -> [* | c]` takes `a` and `b` (`b` on top) and leaves `c`; `*` is the
+`[*, a:any | b:any] -> [* | c:any]` takes `a` and `b` (`b` on top) and leaves `c`; `*` is the
 rest of the stack, which the word does not touch. A string is two cells, its address
 and its length (the length on top).
 `...` stands for as many cells as the word is told to take or leaves: `[*, ... | n]`

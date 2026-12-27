@@ -6,8 +6,8 @@ import ./tools_support.sl
 global db_tool                # the debugger this test built (a path), or 0
 global g_parts                  # the answers of the last run: g_parts 0 is before the first command
 
-#build [*, source, source_len, flags | flags_len] -> [*]
 # Builds the source as the scratch directory's p, with the flags.
+[*, source:ptr, source_len:int, flags:ptr | flags_len:int] -> [*]
 word build
     let s sn f fn in
         "p.sl" s sn write-scratch 2drop
@@ -15,8 +15,8 @@ word build
     end
 end
 
-#l2db [*, commands | commands_len] -> [*]
 # Runs the debugger on p with the commands as its input, its answers kept.
+[*, commands:ptr | commands_len:int] -> [*]
 word l2db
     let c cn in
         db_tool "l2db" _sup_tool dup strlen cmd_new "p" cmd_arg
@@ -25,12 +25,12 @@ word l2db
     end
 end
 
-#answer [* | i] -> [*, addr | len]
 # What the i-th command said (from 0).
+[* | i:int] -> [*, addr:ptr | len:int]
 word answer 1 + g_parts @ swap strlist_get end
 
-#same-answers [*, i, j, n | what] -> [*]
 # The n answers from the i-th and those from the j-th are the same.
+[*, i:int, j:int, n:int | what:int] -> [*]
 word same-answers
     let i j n what in
         n for k in
@@ -42,8 +42,8 @@ word same-answers
     end
 end
 
-#copies [*] -> [* | n]
 # How many processes run the scratch directory's p.
+[*] -> [* | n:int]
 word copies
     "sh" cmd_new "-c" cmd_arg
     "n=0; for e in /proc/[0-9]*/exe; do if [ \"$(readlink $e 2>/dev/null)\" = \"$P\" ]; then n=$((n+1)); fi; done; echo $n" cmd_arg
@@ -51,9 +51,9 @@ word copies
     out trim parse_int drop
 end
 
-#told [*, script | script_len] -> [*]
 # The debugger runs with ./cmds as its input and a signal from outside for the
 # program each time SCRIPT, sh, says so ($KID is the program); `out` is what it says.
+[*, script:ptr | script_len:int] -> [*]
 word told
     let s sn in
         db_tool "l2db" _sup_tool let tool in

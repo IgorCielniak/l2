@@ -4,33 +4,33 @@ import stdlib.sl
 # the values pushed since `[`, the first pushed first) and `{ ... }` (static
 # storage set each time it runs), as the words without it build them.
 
-#nth [*, list | i] -> [* | v]
+[*, list:ptr | i:int] -> [* | v:any]
 word nth 8 * 8 + + @ end
 
-#show [* | list] -> [*]
+[* | list:ptr] -> [*]
 word show
     dup @ 0 swap for over over 1 + 8 * + @ puti 32 putc 1 + end 2drop cr
 end
 
-#lfree [* | list] -> [*]
+[* | list:ptr] -> [*]
 word lfree dup @ 1 + 8 * free end
 
-#squares [* | x] -> [* | list]
+[* | int] -> [* | list:ptr]
 word squares dup dup * over 1 + dup * rot 2 + dup * [ 2 pick 2 pick 2 pick ] nip nip nip end noinline
 
 # values from below `[`: the cell dropped is written again by what follows
-#below [*, a | b] -> [*, a, c | list]
+[*, a:int | b:int] -> [*, a:int, c:int | list:ptr]
 word below [ drop 7 8 ] end noinline
 
 # a list inside a list
-#nested [* | x] -> [* | list]
+[* | int] -> [* | list:ptr]
 word nested [ dup [ over 1 + over 2 + ] ] nip end noinline
 
 # a static list set each time it runs (the cell changed is set again)
-#counter [* | x] -> [* | v]
+[* | int] -> [* | v:any]
 word counter { 5 6 } dup 8 + @ over 16 + @ + swap 8 + rot over @ + ! end
 
-#twice [* | x] -> [* | v]
+[* | int] -> [* | v:any]
 word twice dup counter swap counter + end noinline
 
 word main

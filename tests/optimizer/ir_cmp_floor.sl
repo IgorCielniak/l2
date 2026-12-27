@@ -5,28 +5,28 @@ import stdlib.sl
 # negative values, in a select; a value with fewer low bits known to be 0
 # (or <=, >) keeps the mask.
 
-#ge8 [*, x | n] -> [* | f]
+[*, int | n:int] -> [* | f:bool]
 word ge8 8 * swap -8 band swap >= end noinline
 
-#lt8 [*, x | n] -> [* | f]
+[*, int | n:int] -> [* | f:bool]
 word lt8 8 * swap -8 band swap < end noinline
 
-#gt_left [*, x | n] -> [* | f]
+[*, int | n:int] -> [* | f:bool]
 word gt_left 2 * swap -2 band > end noinline
 
-#ult [*, x | n] -> [* | f]
+[*, int | n:int] -> [* | f:bool]
 word ult 16 * swap -16 band swap u< end noinline
 
-#pick [*, x | n] -> [* | v]
+#pick [*, any | n:int] -> [* | v:any]
 word pick8 2dup 8 * swap -8 band swap >= if drop else nip end end noinline
 
 # fewer zeros than the mask clears: as it was
-#ge4 [*, x | n] -> [* | f]
+[*, int | n:int] -> [* | f:bool]
 word ge4 4 * swap -8 band swap >= end noinline
 
 # a first fit over a list of [size|flag, next] blocks: the masked size
 # goes when its test reads the header itself (the load then the test's)
-#first_fit [*, list | n] -> [* | block]
+[*, list:ptr | n:int] -> [* | block:any]
 word first_fit
     8 * swap
     begin
@@ -37,7 +37,7 @@ word first_fit
 end noinline
 
 # <= : as it was
-#le8 [*, x | n] -> [* | f]
+[*, int | n:int] -> [* | f:bool]
 word le8 8 * swap -8 band swap <= end noinline
 
 word main

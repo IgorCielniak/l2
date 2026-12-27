@@ -58,8 +58,8 @@ global g_hx_err                 # 1: the message was an error at the last draw
 #  The bytes
 # ---------------------------------------------------------------------------
 
-#hx-of [* | buf] -> [* | hx]
 # The view the buffer is one of, or 0.
+[* | buf:Buf] -> [* | hx:Hx|0]
 word hx-of
     let b in
         g_hxs @ 0 == if 0 ret end
@@ -70,31 +70,31 @@ word hx-of
     end
 end
 
-#hex? [* | buf] -> [* | flag]
+[* | buf:Buf] -> [* | bool]
 word hex? hx-of 0 != end
 
-#hx-path [* | buf] -> [*, addr | len]
 # The file a view's buffer shows.
+[* | buf:Buf] -> [*, addr:ptr | len:int]
 word hx-path hx-of let h:Hx in h.path@ h.pathn@ end end
 
-#hx-bytes? [* | buf] -> [* | flag]
 # The buffer of a view's bytes.
+[* | buf:Buf] -> [* | bool]
 word hx-bytes? dup hx-of dup if Hx.buf@ == else nip end end
 
-#hx-digits [* | hx] -> [* | n]
 # The digits of an offset.
+[* | hx:Hx] -> [* | n:int]
 word hx-digits Hx.size@ 32 shr if 12 else 8 end end
 
-#hx-col [*, hx | i] -> [* | col]
 # Where the byte i of a line stands in it, its two digits.
+[*, hx:Hx | i:int] -> [* | col:int]
 word hx-col let h i in h hx-digits 2 + i 3 * + i 7 > if 1 + end end end
 
-#hx-text-col [* | hx] -> [* | col]
 # Where the bytes as text start.
+[* | hx:Hx] -> [* | col:int]
 word hx-text-col HX_ROW hx-col 2 + end
 
-#hx-line [*, sb, hx | row] -> [* | sb]
 # A line: 00000010  7f 45 4c 46 ...  |.ELF|
+[*, sb:ptr, hx:Hx | row:int] -> [* | sb:ptr]
 word hx-line
     let sb h:Hx row in
         row HX_ROW * h.top@ + let off in
@@ -121,9 +121,9 @@ word hx-line
     end
 end
 
-#hx-owners [* | hx] -> [*]
 # The field each byte shown is in: the last one with it, as what is in a
 # field comes after it (a number's parts are left out).
+[* | hx:Hx] -> [*]
 word hx-owners
     let h:Hx in
         h.rows@ HX_ROW * for i in h.own@ i 8 * + -1 ! end
@@ -144,8 +144,8 @@ word hx-owners
     end
 end
 
-#hx-page [* | hx] -> [*]
 # The bytes from top read and shown.
+[* | hx:Hx] -> [*]
 word hx-page
     let h:Hx in
         h.rows@ HX_ROW * let n in
@@ -167,8 +167,8 @@ word hx-page
     end
 end
 
-#hx-window [* | buf] -> [* | win]
 # A window that shows the buffer (the current one first), 0 for none.
+[* | buf:Buf] -> [* | win:any]
 word hx-window
     let b in
         b 0 == if 0 ret end
@@ -178,8 +178,8 @@ word hx-window
     end
 end
 
-#hx-place [* | hx] -> [*]
 # The cursor put on the byte at `at`, the lines shown moved to have it.
+[* | hx:Hx] -> [*]
 word hx-place
     let h:Hx in
         h.at@ h.size@ 1 - min 0 max h.at!
@@ -196,9 +196,9 @@ word hx-place
     end
 end
 
-#hx-take [* | hx] -> [*]
 # The cursor moved in the bytes by something else (a click, a search): on the
 # byte it is at, in hex or as text.
+[* | hx:Hx] -> [*]
 word hx-take
     let h:Hx in
         h.buf@ hx-window let w:Win in
@@ -224,8 +224,8 @@ end
 #  The fields
 # ---------------------------------------------------------------------------
 
-#hx-add [*, what, at, size, depth, index, name, name_len, value | value_len] -> [*]
 # A field: where it is, and its line (the value's text after the name).
+[*, what:int, at:int, size:int, depth:int, index:int, name:ptr, name_len:int, value:ptr | value_len:int] -> [*]
 word hx-add
     g_hx_new @ g_hx_sb @
     let what at size depth index a n va vn h:Hx sb in
@@ -240,8 +240,8 @@ word hx-add
     end
 end
 
-#hx-field [* | f:FormatField] -> [* | in]
 # T.fields calls it (its ctx: where the file is).
+[* | f:FormatField] -> [* | in:int]
 word hx-field
     let f:FormatField in
         f.what@ is? [FF_FORMAT_END | FF_ARRAY_END] if 1 ret end
@@ -254,8 +254,8 @@ word hx-field
     end
 end
 
-#hx-bad [*, message, message_len | at] -> [*]
 # What is wrong with the file: the last line, and said.
+[*, message:ptr, message_len:int | at:int] -> [*]
 word hx-bad
     g_hx_new @ let a n at h:Hx in
         at 0 max h.size@ 1 - min h.bad!
@@ -265,8 +265,8 @@ word hx-bad
     end
 end
 
-#hx-parse [*, hx | fields] -> [* | ok]
 # The file read as one of the formats lev has.
+[*, hx:Hx | fields:ptr] -> [* | ok:bool]
 word hx-parse
     let h:Hx fields in
         0 h.size@ PROT_READ MAP_PRIVATE h.fd@ 0 mmap let map in
@@ -313,8 +313,8 @@ word main
 end
 "
 
-#hx-read-line [*, addr | len] -> [*]
 # A line of the program's.
+[*, addr:ptr | len:int] -> [*]
 word hx-read-line
     let a n in
         a n split_ws let w in
@@ -334,9 +334,9 @@ word hx-read-line
     end
 end
 
-#hx-program [*, hx, name, name_len, path, path_len, text | text_len] -> [* | ok]
 # The file read as a format an L2 file describes (path, its text): by a
 # program of that text, built and run, so that nothing of it is in the editor.
+[*, hx:Hx, name:ptr, name_len:int, path:ptr, path_len:int, text:ptr | text_len:int] -> [* | ok:bool]
 word hx-program
     find-compiler
     let h:Hx a n pa pn ta tn in
@@ -382,8 +382,8 @@ word hx-program
     end
 end
 
-#hx-describes? [*, text, text_len, name | name_len] -> [* | flag]
 # A line of the text begins the format.
+[*, text:ptr, text_len:int, name:ptr | name_len:int] -> [* | bool]
 word hx-describes?
     let ta tn a n in
         "\nformat " a n str_cat let fa fn in
@@ -405,8 +405,8 @@ word hx-describes?
     end
 end
 
-#hx-source [*, name | name_len] -> [* | buf]
 # The open L2 file that describes the format, or 0.
+[*, name:ptr | name_len:int] -> [* | buf:ptr]
 word hx-source
     let a n in
         g_bufs @ da_len for i in
@@ -420,9 +420,9 @@ word hx-source
     end
 end
 
-#hx-list [*, hx, name, name_len, file | file_len] -> [* | ok]
 # The listing made, by the format (described in the L2 file, "" for one of
 # lev's or an open file's); 0 with what is wrong said.
+[*, hx:Hx, name:ptr, name_len:int, file:ptr | file_len:int] -> [* | ok:bool]
 word hx-list
     let h:Hx a n fa fn in
         h.fields@ da_clear drop -1 h.bad!
@@ -454,12 +454,12 @@ word hx-list
     end
 end
 
-#hx-field-at [* | hx] -> [* | i]
 # The field the cursor's byte is in, or -1.
+[* | hx:Hx] -> [* | i:int]
 word hx-field-at let h:Hx in h.at@ h.top@ - let k in k 0 >= k h.rows@ HX_ROW * < and if h.own@ k 8 * + @ else -1 end end end end
 
-#hx-side-to [*, hx | i] -> [*]
 # The listing's cursor on the field i.
+[*, hx:Hx | i:int] -> [*]
 word hx-side-to
     let h:Hx i in
         i 0 < if ret end
@@ -475,8 +475,8 @@ word hx-side-to
     end
 end
 
-#hx-where [*, sb, hx | i] -> [* | sb]
 # "N bytes at 0xAT" of a field.
+[*, sb:ptr, hx:Hx | i:int] -> [* | sb:ptr]
 word hx-where
     let sb h:Hx i in
         h.fields@ i HF_CELLS * da_get h.fields@ i HF_CELLS * 1 + da_get let at n in
@@ -485,9 +485,9 @@ word hx-where
     end
 end
 
-#hx-say [* | hx] -> [*]
 # What is at the cursor: the field and its value, or the numbers the bytes
 # there are.
+[* | hx:Hx] -> [*]
 word hx-say
     let h:Hx in
         128 strbuf_new let sb in
@@ -524,8 +524,8 @@ end
 #  Both kept together
 # ---------------------------------------------------------------------------
 
-#hx-with [*, hx | at] -> [*]
 # To a byte, the listing with it.
+[*, hx:Hx | at:int] -> [*]
 word hx-with
     let h:Hx at in
         at h.at! h hx-place
@@ -533,17 +533,17 @@ word hx-with
     end
 end
 
-#hx-go [*, hx | at] -> [*]
 # To a byte, and what it is said.
+[*, hx:Hx | at:int] -> [*]
 word hx-go let h at in h at hx-with h hx-say end end
 
-#error-said? [*] -> [* | flag]
 # Whether the message is an error's not shown yet (a command moved the cursor
 # and failed): it stays.
+[*] -> [* | bool]
 word error-said? g_msg_err @ g_msg @ strbuf_len 0 != and g_hx_err @ not and end
 
-#hx-fit [* | hx] -> [*]
 # As many lines as the window has.
+[* | hx:Hx] -> [*]
 word hx-fit
     let h:Hx in
         h.buf@ hx-window let w:Win in
@@ -558,9 +558,9 @@ word hx-fit
     end
 end
 
-#hx-sync [*] -> [*]
 # Before a draw: the views' lines for their windows' sizes, and the cursor of
 # one buffer where the other's is.
+[*] -> [*]
 word hx-sync
     g_hxs @ 0 == if ret end
     g_hxs @ da_len for i in
@@ -580,8 +580,8 @@ word hx-sync
     g_msg_err @ g_msg @ strbuf_len 0 != and g_hx_err!
 end
 
-#hx-side-say [* | hx] -> [*]
 # Where the listing's field is.
+[* | hx:Hx] -> [*]
 word hx-side-say
     let h:Hx in
         64 strbuf_new h h.line@ hx-where
@@ -589,8 +589,8 @@ word hx-side-say
     end
 end
 
-#hx-step [*, hx | by] -> [*]
 # To the next field with bytes of its own (by 1), or the one before (-1).
+[*, hx:Hx | by:int] -> [*]
 word hx-step
     let h:Hx by in
         h.side@ 0 == if h h.at@ by 4 * + -4 band hx-go ret end
@@ -613,9 +613,9 @@ word hx-step
     end
 end
 
-#hx-hl [*, buf, line | n] -> [*]
 # Classes a line's bytes into g_hl: each field's in a colour, the one at the
 # cursor reversed, the offsets dim; in the listing the fields' names.
+[*, buf:Buf, line:int | n:int] -> [*]
 word hx-hl
     let b l n in
         b hx-of let h:Hx in
@@ -654,15 +654,15 @@ word hx-hl
     end
 end
 
-#hx-class [* | i] -> [* | class]
 # The colour of the field i.
+[* | i:int] -> [* | class:int]
 word hx-class 5 % match [0] => HL_STRING [1] => HL_NUMBER [2] => HL_KEYWORD [3] => HL_EFFECT [_] => HL_ASM end end
 
 # ---------------------------------------------------------------------------
 #  The keys and the command
 # ---------------------------------------------------------------------------
 
-#hx-scroll [*, hx | lines] -> [*]
+[*, hx:Hx | lines:int] -> [*]
 word hx-scroll
     let h:Hx n in
         h.at@ n HX_ROW * + let at in
@@ -675,8 +675,8 @@ word hx-scroll
     end
 end
 
-#hx-key [* | key] -> [* | done]
 # A key in the bytes, nothing half typed; in the fields only q.
+[* | key:int] -> [* | done:bool]
 word hx-key
     let k in
         cbuf hx-of let h:Hx in
@@ -710,14 +710,14 @@ word hx-key
     end
 end
 
-#hx-buf [*, name | name_len] -> [* | buf]
 # A buffer of a view.
+[*, name:ptr | name_len:int] -> [* | buf:Buf]
 word hx-buf
     let a n in "" tb_from dup tb_mark_saved buf-new let b:Buf in a n str_copy b.namen! b.name! b end end
 end
 
-#hx-open [*, path | path_len] -> [* | hx]
 # A view of the file, 0 when it cannot be read (said).
+[*, path:ptr | path_len:int] -> [* | hx:Hx|0]
 word hx-open
     let a n in
         a n is_dir? if a n " is a directory" str_cat say-err-str 0 ret end
@@ -740,7 +740,7 @@ word hx-open
     end
 end
 
-#hx-free [* | hx] -> [*]
+[* | hx:Hx] -> [*]
 word hx-free
     let h:Hx in
         g_hxs @ h da_find let i in i 0 >= if g_hxs @ i da_remove 2drop end end
@@ -751,8 +751,8 @@ word hx-free
     end
 end
 
-#hx-drop-buf [* | buf] -> [*]
 # A buffer goes (:bd): its view too.
+[* | buf:Buf] -> [*]
 word hx-drop-buf
     let b in
         b hx-of let h:Hx in
@@ -765,13 +765,13 @@ word hx-drop-buf
     end
 end
 
-#hx-close [* | hx] -> [*]
 # q: the view gone.
+[* | hx:Hx] -> [*]
 word hx-close Hx.buf@ buf-delete end
 
-#hx-side-open [* | hx] -> [*]
 # The listing in a window at the right of the bytes', which stays the
 # current one (below it on a narrow screen).
+[* | hx:Hx] -> [*]
 word hx-side-open
     let h:Hx in
         h.side@ hx-window if ret end
@@ -787,8 +787,8 @@ word hx-side-open
     end
 end
 
-#hx-goto [*, addr | len] -> [*]
 # :hex +N
+[*, addr:ptr | len:int] -> [*]
 word hx-goto
     parse_int cbuf hx-of let to ok h:Hx in
         ok not if ":hex +N: an offset, 0x1f0 or 496" say-err ret end
@@ -797,9 +797,9 @@ word hx-goto
     end
 end
 
-#ex-hex [*] -> [*]
 # :hex FILE [FORMAT [SOURCE]], and :hex +N in a view.  A file there is with
 # spaces in its name is the file alone.
+[*] -> [*]
 word ex-hex
     ex-arg 2dup is_file? if strlist_new -rot strlist_push else split_ws end let args in
         args strlist_len let n in
@@ -824,9 +824,9 @@ word ex-hex
     end
 end command "hex"
 
-#hx-show [* | hx] -> [*]
 # The new view in the current window, in the place of the view there, its
 # listing beside it.
+[* | hx:Hx] -> [*]
 word hx-show
     cbuf hx-of let h:Hx old:Hx in
         # (from the listing: in the bytes' window)
@@ -842,13 +842,13 @@ word hx-show
     end
 end
 
-#hx-cmd-docs [*] -> [*]
+[*] -> [*]
 word hx-cmd-docs
     "hex" ":hex FILE [FORMAT [SOURCE.sl]]" "the file's bytes in hex and as text; with FORMAT (ElfFile, PngFile, GzipHead, ZipFile, DnsMessage, or one that an open L2 file or SOURCE.sl describes with format.sl) its fields in colours, listed beside them with their values.  :hex +N: to the byte N (0x1f0 too)" doc-cmd
 end
 
-#help-hex [* | sb] -> [* | sb]
 # The hex topic's text.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-hex
     "HEX
 

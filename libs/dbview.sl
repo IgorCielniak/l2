@@ -167,8 +167,8 @@ struct DbvKey
     field to ptr                # a da of the other table's, by name (a strlist), empty: its primary key
 end
 
-#__dbv_fail [*, code:int | msg:str] -> [*]
 # Throws an error; msg is a new string.
+[*, code:int | msg:str] -> [*]
 word __dbv_fail let code msg:str in code msg err_copy msg str_free end throw end
 noreturn
 
@@ -176,8 +176,8 @@ noreturn
 #  The file
 # ---------------------------------------------------------------------------
 
-#__dbv_ino [* | path:str] -> [* | ino:int]
 # Which file the path names (0: none).
+[* | path:str] -> [* | ino:int]
 word __dbv_ino
     144 halloc let p:str st in
         p str_copy let z:str in
@@ -187,8 +187,8 @@ word __dbv_ino
     end
 end
 
-#dbv_file [* | db:Sqlite] -> [* | f:DbvFile]
 # The same of a file that is open; dbv_close closes it.
+[* | db:Sqlite] -> [* | f:DbvFile]
 word dbv_file
     DbvFile.size halloc as DbvFile let db:Sqlite f:DbvFile in
         db f.db!  db.path@ str_copy f.path!  f.path@ __dbv_ino f.ino!  256 strbuf_new f.sb!  0 f.stamp!
@@ -197,7 +197,7 @@ word dbv_file
 end
 must-use
 
-#dbv_open [* | path:str] -> [* | f:DbvFile]
+[* | path:str] -> [* | f:DbvFile]
 word dbv_open
     let p:str in
         p sq_open let db:Sqlite in
@@ -209,13 +209,13 @@ word dbv_open
 end
 must-use
 
-#dbv_close [* | f:DbvFile] -> [*]
 # Closes the file.  Its sets are freed before.
+[* | f:DbvFile] -> [*]
 word dbv_close
     let f:DbvFile in f.db@ sq_close f.path@ str_free f.sb@ strbuf_free f hfree end
 end
 
-#__dbv_hash [*, h:int, p:ptr | n:int] -> [* | h:int]
+[*, h:int, p:ptr | n:int] -> [* | h:int]
 word __dbv_hash
     let h p n in
         n for i in h p i + u8@ bxor 0x100000001b3 * h! end
@@ -224,8 +224,8 @@ word __dbv_hash
 end
 wrapping
 
-#dbv_stamp [* | db:Sqlite] -> [* | stamp:int]
 # A number for the state of the file that was read last.
+[* | db:Sqlite] -> [* | stamp:int]
 word dbv_stamp
     let db:Sqlite in
         0x4bf29ce484222325 db.seen.addr 24 __dbv_hash db.wal_seen.addr 48 __dbv_hash
@@ -236,9 +236,9 @@ word dbv_stamp
     end
 end
 
-#dbv_poll [* | f:DbvFile] -> [* | what:int]
 # Looks at the file: 0 it is as it was, 1 it was written to, 2 its name is
 # another file's now (dbv_open it again).
+[* | f:DbvFile] -> [* | what:int]
 word dbv_poll
     let f:DbvFile in
         f.path@ __dbv_ino let ino in ino if ino f.ino@ != if 2 ret end end end
@@ -252,12 +252,12 @@ end
 #  Values and places
 # ---------------------------------------------------------------------------
 
-#dbv_value [*, c:SqRows, col:int | to:SqValue] -> [*]
 # The column's value; a text is good until the walk goes on.
+[*, c:SqRows, col:int | to:SqValue] -> [*]
 word dbv_value _sq_get_to end
 
-#dbv_add [*, vs:SqValues, c:SqRows | col:int] -> [*]
 # Adds the column's value to the list.
+[*, vs:SqValues, c:SqRows | col:int] -> [*]
 word dbv_add
     SqValue.size halloc as SqValue let vs:SqValues c:SqRows col v:SqValue in
         defer v hfree end
@@ -265,12 +265,12 @@ word dbv_add
     end
 end
 
-#__dbv_order_of [* | c:SqRows] -> [* | ix:SqIndex]
 # The index in whose order the walk goes, 0: by rowid.
+[* | c:SqRows] -> [* | ix:SqIndex]
 word __dbv_order_of let c:SqRows in c.index@ if c.index@ else c.table@ SqTable.key@ end end end
 
-#dbv_place [* | c:SqRows] -> [* | place:SqValues]
 # Where the walk is, to come back to with sq_from (a new list).
+[* | c:SqRows] -> [* | place:SqValues]
 word dbv_place
     sq_values_new let c:SqRows vs:SqValues in
         defer on-failure vs sq_values_free end
@@ -286,7 +286,7 @@ word dbv_place
     end
 end
 
-#dbv_same? [*, a:SqValues | b:SqValues] -> [* | flag:flag]
+[*, a:SqValues | b:SqValues] -> [* | bool]
 word dbv_same?
     SqValue.size 2 * halloc as SqValue let a:SqValues b:SqValues x:SqValue in
         defer x hfree end
@@ -301,7 +301,7 @@ word dbv_same?
     end
 end
 
-#dbv_places_copy [* | a:SqValues] -> [* | b:SqValues]
+[* | a:SqValues] -> [* | b:SqValues]
 word dbv_places_copy
     sq_values_new SqValue.size halloc as SqValue let a:SqValues b:SqValues v:SqValue in
         defer v hfree end
@@ -310,21 +310,21 @@ word dbv_places_copy
     end
 end
 
-#__dbv_places_free [* | vs:SqValues] -> [*]
+[* | vs:SqValues] -> [*]
 word __dbv_places_free let vs:SqValues in vs if vs sq_values_free end end end
 
 # ---------------------------------------------------------------------------
 #  Rows
 # ---------------------------------------------------------------------------
 
-#dbv_cell [*, r:DbvRow | i:int] -> [* | cell:DbvCell]
+[*, r:DbvRow | i:int] -> [* | cell:DbvCell]
 word dbv_cell let r:DbvRow i in r DbvRow.size + i DbvCell.size * + as DbvCell end end
 
-#dbv_row_free [* | r:DbvRow] -> [*]
+[* | r:DbvRow] -> [*]
 word dbv_row_free let r:DbvRow in r.place@ __dbv_places_free r hfree end end
 
-#__dbv_cell_read [*, f:DbvFile, c:SqRows, i:int | cell:DbvCell] -> [*]
 # Column i of the walk's row; a text goes to f.sb, its v is the place there.
+[*, f:DbvFile, c:SqRows, i:int | cell:DbvCell] -> [*]
 word __dbv_cell_read
     let f:DbvFile c:SqRows i cell:DbvCell in
         0 cell.v! 0 cell.n! 0 cell.total!
@@ -343,8 +343,8 @@ word __dbv_cell_read
     end
 end
 
-#dbv_row_read [*, f:DbvFile | c:SqRows] -> [* | r:DbvRow]
 # The row the walk is on (a new one).
+[*, f:DbvFile | c:SqRows] -> [* | r:DbvRow]
 word dbv_row_read
     let f:DbvFile c:SqRows in
         c.table@ let t:SqTable in
@@ -387,8 +387,8 @@ word dbv_row_read
     end
 end
 
-#__dbv_row_gone [* | place:SqValues] -> [* | r:DbvRow]
 # What stands for a row that is not there any more.
+[* | place:SqValues] -> [* | r:DbvRow]
 word __dbv_row_gone
     DbvRow.size DbvCell.size + halloc as DbvRow let place:SqValues r:DbvRow in
         place r.place!  0 r.id!  0 r.number!  1 r.count!
@@ -397,9 +397,9 @@ word __dbv_row_gone
     end
 end
 
-#dbv_cell_text [*, sb:ptr | cell:DbvCell] -> [* | sb:ptr]
 # Appends the cell for one line of the screen: `NULL`, a blob as x'0102...',
 # signs for a line's end and other bytes that are none of a text.
+[*, sb:ptr | cell:DbvCell] -> [* | sb:ptr]
 word dbv_cell_text
     let sb cell:DbvCell in
         cell.kind@ match
@@ -439,8 +439,8 @@ end
 #  Sets
 # ---------------------------------------------------------------------------
 
-#dbv_set [*, f:DbvFile | table:str] -> [* | s:DbvSet]
 # All rows of the table, in its own order.
+[*, f:DbvFile | table:str] -> [* | s:DbvSet]
 word dbv_set
     let f:DbvFile name:str in
         f.db@ name sq_table let t:SqTable in
@@ -456,8 +456,8 @@ word dbv_set
 end
 must-use
 
-#dbv_clear [* | s:DbvSet] -> [*]
 # Forgets the window.
+[* | s:DbvSet] -> [*]
 word dbv_clear
     let s:DbvSet in
         s.rows@ da_len for i in s.rows@ i da_get as DbvRow dbv_row_free end
@@ -467,7 +467,7 @@ word dbv_clear
     end
 end
 
-#__dbv_list_free [* | s:DbvSet] -> [*]
+[* | s:DbvSet] -> [*]
 word __dbv_list_free
     let s:DbvSet in
         s.list@ s.listed@ not and if
@@ -478,15 +478,15 @@ word __dbv_list_free
     end
 end
 
-#__dbv_lead_forget [* | s:DbvSet] -> [*]
+[* | s:DbvSet] -> [*]
 word __dbv_lead_forget
     let s:DbvSet in
         0 s.lead!  s.lead_at@ __dbv_places_free 0 s.lead_at!  s.lead_to@ __dbv_places_free 0 s.lead_to!
     end
 end
 
-#dbv_recount [* | s:DbvSet] -> [*]
 # The number of rows is not known any more.
+[* | s:DbvSet] -> [*]
 word dbv_recount
     let s:DbvSet in
         -1 s.total! 0 s.counted! s.count_at@ __dbv_places_free 0 s.count_at!
@@ -494,7 +494,7 @@ word dbv_recount
     end
 end
 
-#dbv_set_free [* | s:DbvSet] -> [*]
+[* | s:DbvSet] -> [*]
 word dbv_set_free
     let s:DbvSet in
         s dbv_clear  s __dbv_list_free  s dbv_recount
@@ -509,8 +509,8 @@ word dbv_set_free
     end
 end
 
-#__dbv_in_number? [* | text:str] -> [* | flag:flag]
 # Whether a number's text can have this in it (1.5e-07, -Inf).
+[* | text:str] -> [* | bool]
 word __dbv_in_number?
     let text:str in
         text.len for i in "0123456789.+-eEinfINF" text.ptr i + u8@ index_of_byte 0 < if 0 ret end end
@@ -518,8 +518,8 @@ word __dbv_in_number?
     end
 end
 
-#__dbv_if [*, s:DbvSet, col:int, value:SqValues | text:str] -> [*]
 # Adds a condition, which takes the value.
+[*, s:DbvSet, col:int, value:SqValues | text:str] -> [*]
 word __dbv_if
     let s:DbvSet col value:SqValues text:str in
         DbvIf.size halloc as DbvIf let q:DbvIf in
@@ -534,14 +534,14 @@ word __dbv_if
     end
 end
 
-#dbv_is [*, s:DbvSet, col:int | value:SqValues] -> [*]
 # Only the rows with this value (the list's first; the set takes the list) in
 # the column; NULL is one as others are.
+[*, s:DbvSet, col:int | value:SqValues] -> [*]
 word dbv_is let s:DbvSet col value:SqValues in s col value "" __dbv_if end end
 
-#dbv_typed [*, s:DbvSet, col:int | text:str] -> [* | value:SqValues]
 # A text that was typed, as what the column would keep of it (a new list of
 # this value): `7` is the integer in a column of integers.
+[*, s:DbvSet, col:int | text:str] -> [* | value:SqValues]
 word dbv_typed
     sq_values_new SqValue.size halloc as SqValue let s:DbvSet col text:str vs:SqValues v:SqValue in
         defer v hfree end
@@ -553,19 +553,19 @@ word dbv_typed
 end
 must-use
 
-#dbv_is_text [*, s:DbvSet, col:int | text:str] -> [*]
 # The same for a text that was typed.
+[*, s:DbvSet, col:int | text:str] -> [*]
 word dbv_is_text
     let s:DbvSet col text:str in s col s col text dbv_typed dbv_is end
 end
 
-#dbv_has [*, s:DbvSet | text:str] -> [*]
 # Only the rows that have the text in one of their texts or numbers (the case
 # of ASCII letters does not matter).
+[*, s:DbvSet | text:str] -> [*]
 word dbv_has let s:DbvSet text:str in s -1 0 as SqValues text __dbv_if end end
 
-#dbv_usable? [*, t:SqTable, ix:SqIndex | col:int] -> [* | flag:flag]
 # Whether the index has all rows, in the column's own order.
+[*, t:SqTable, ix:SqIndex | col:int] -> [* | bool]
 word dbv_usable?
     let t:SqTable ix:SqIndex col in
         ix.partial@ ix.computed@ or ix.problem@ nip or if 0 ret end
@@ -579,8 +579,8 @@ word dbv_usable?
     end
 end
 
-#dbv_index_on [*, t:SqTable | col:int] -> [* | ix:SqIndex]
 # An index whose order is the column's, or 0.
+[*, t:SqTable | col:int] -> [* | ix:SqIndex]
 word dbv_index_on
     let t:SqTable col in
         t sq_index_count for i in
@@ -590,7 +590,7 @@ word dbv_index_on
     end
 end
 
-#__dbv_index_set [*, s:DbvSet | name:str] -> [*]
+[*, s:DbvSet | name:str] -> [*]
 word __dbv_index_set
     let s:DbvSet name:str in
         s.index@ nip if s.index@ str_free end
@@ -598,10 +598,10 @@ word __dbv_index_set
     end
 end
 
-#dbv_plan [* | s:DbvSet] -> [*]
 # After the conditions are given: looks for an index that finds the rows, or
 # the rowid.  (s.open@ is then how many conditions each row is looked at
 # for; 0: none are read in vain.)
+[* | s:DbvSet] -> [*]
 word dbv_plan
     let s:DbvSet in
         s dbv_clear 1 s.at_start!  s __dbv_list_free  s dbv_recount
@@ -626,9 +626,9 @@ word dbv_plan
     end
 end
 
-#__dbv_walk [*, s:DbvSet, back:flag | place:SqValues] -> [* | c:SqRows]
 # A walk over the set (s.index, s.key), forwards or back, from the place (0:
 # from its start, or its end).
+[*, s:DbvSet, back:bool | place:SqValues] -> [* | c:SqRows]
 word __dbv_walk
     let s:DbvSet back place:SqValues in
         s.file@ DbvFile.db@ s.index@ nip if s.index@ sq_rows_by else s.table@ sq_rows end let c:SqRows in
@@ -643,8 +643,8 @@ word __dbv_walk
     end
 end
 
-#__dbv_fits? [*, s:DbvSet, c:SqRows | x:SqValue] -> [* | flag:flag]
 # Whether the conditions hold for the walk's row (x: room for two values).
+[*, s:DbvSet, c:SqRows | x:SqValue] -> [* | bool]
 word __dbv_fits?
     let s:DbvSet c:SqRows x:SqValue in
         s.open@ s.picks@ or not if 1 ret end
@@ -679,17 +679,17 @@ end
 #  Its window
 # ---------------------------------------------------------------------------
 
-#dbv_row [*, s:DbvSet | i:int] -> [* | r:DbvRow]
 # Row i of the window.
+[*, s:DbvSet | i:int] -> [* | r:DbvRow]
 word dbv_row let s:DbvSet i in s.rows@ i da_get as DbvRow end end
 
-#dbv_count [* | s:DbvSet] -> [* | n:int]
 # The rows of the window.
+[* | s:DbvSet] -> [* | n:int]
 word dbv_count DbvSet.rows@ da_len end
 
-#dbv_number [*, s:DbvSet | i:int] -> [* | n:int]
 # The number of the window's row i in the whole set, from 0; -1 when it is
 # not known.
+[*, s:DbvSet | i:int] -> [* | n:int]
 word dbv_number
     let s:DbvSet i in
         s.first@ 0 >= if s.first@ i + ret end
@@ -698,19 +698,19 @@ word dbv_number
     end
 end
 
-#dbv_start [* | s:DbvSet] -> [*]
 # The window is at the start of the set, and empty (dbv_more fills it).
+[* | s:DbvSet] -> [*]
 word dbv_start let s:DbvSet in s dbv_clear 1 s.at_start! 0 s.first! end end
 
-#dbv_end [* | s:DbvSet] -> [*]
 # At its end (dbv_less fills it).
+[* | s:DbvSet] -> [*]
 word dbv_end
     let s:DbvSet in s dbv_clear 1 s.at_end! s.list@ if s.list@ da_len s.first! end end
 end
 
-#dbv_go [*, s:DbvSet | place:SqValues] -> [*]
 # At a place, which is copied: dbv_more reads the row there first, or when
 # there is none the one after it.
+[*, s:DbvSet | place:SqValues] -> [*]
 word dbv_go
     let s:DbvSet place:SqValues in
         place dbv_places_copy place dbv_places_copy let a:SqValues b:SqValues in
@@ -719,14 +719,14 @@ word dbv_go
     end
 end
 
-#dbv_go_number [*, s:DbvSet | n:int] -> [*]
 # Before row n of a sorted set.
+[*, s:DbvSet | n:int] -> [*]
 word dbv_go_number
     let s:DbvSet n in s dbv_clear n 0 max s.list@ da_len min s.first! s.first@ 0 == s.at_start! end
 end
 
-#__dbv_drop [*, s:DbvSet, n:int | front:flag] -> [*]
 # Forgets n rows of the window at one end.
+[*, s:DbvSet, n:int | front:bool] -> [*]
 word __dbv_drop
     let s:DbvSet n front in
         s.rows@ da_len let len in
@@ -746,9 +746,9 @@ word __dbv_drop
     end
 end
 
-#__dbv_list_walk [*, s:DbvSet, n:int | c:SqRows] -> [*, c:SqRows | there:flag]
 # A walk on row n of a sorted set; there 0: the row is gone.  c is the walk
 # of the row before (0: none), which is used again or freed.
+[*, s:DbvSet, n:int | c:SqRows] -> [*, c:SqRows | there:bool]
 word __dbv_list_walk
     let s:DbvSet n c:SqRows in
         defer on-failure c if c sq_rows_free end end
@@ -764,8 +764,8 @@ word __dbv_list_walk
     end
 end
 
-#__dbv_list_read [*, s:DbvSet, n:int, until:int | back:flag] -> [* | done:flag]
 # dbv_more and dbv_less in a sorted set.
+[*, s:DbvSet, n:int, until:int | back:bool] -> [* | done:bool]
 word __dbv_list_read
     0 as SqRows SqValue.size 2 * halloc as SqValue let s:DbvSet want until back c:SqRows x:SqValue in
         defer x hfree c if c sq_rows_free end end
@@ -795,7 +795,7 @@ word __dbv_list_read
     end
 end
 
-#__dbv_read [*, s:DbvSet, n:int, until:int | back:flag] -> [* | done:flag]
+[*, s:DbvSet, n:int, until:int | back:bool] -> [* | done:bool]
 word __dbv_read
     let s:DbvSet want until back in
         s.list@ if s want until back __dbv_list_read ret end
@@ -858,9 +858,9 @@ word __dbv_read
     end
 end
 
-#dbv_more [*, s:DbvSet, n:int | until:int] -> [* | done:flag]
 # Reads up to n rows after those of the window: 1 when that is done or there
 # are no more (s.at_end@), 0 when the time was over before.
+[*, s:DbvSet, n:int | until:int] -> [* | done:bool]
 word dbv_more
     let s:DbvSet n until in
         s n until 0 __dbv_read let done in
@@ -870,8 +870,8 @@ word dbv_more
     end
 end
 
-#dbv_less [*, s:DbvSet, n:int | until:int] -> [* | done:flag]
 # Reads up to n rows before those of the window.
+[*, s:DbvSet, n:int | until:int] -> [* | done:bool]
 word dbv_less
     let s:DbvSet n until in
         s n until 1 __dbv_read let done in
@@ -881,9 +881,9 @@ word dbv_less
     end
 end
 
-#dbv_walk_at [*, s:DbvSet | place:SqValues] -> [* | c:SqRows]
 # A walk on the row at the place, 0 when it is not there any more.  (For its
 # whole values.  sq_rows_free it.)
+[*, s:DbvSet | place:SqValues] -> [* | c:SqRows]
 word dbv_walk_at
     let s:DbvSet place:SqValues in
         s 0 place __dbv_walk let c:SqRows in
@@ -895,8 +895,8 @@ word dbv_walk_at
     end
 end
 
-#dbv_own_place [* | c:SqRows] -> [* | place:SqValues]
 # The place of the walk's row in its table's own order (a new list).
+[* | c:SqRows] -> [* | place:SqValues]
 word dbv_own_place
     let c:SqRows in
         c.table@ SqTable.key@ let key:SqIndex in
@@ -914,9 +914,9 @@ end
 #  Counting
 # ---------------------------------------------------------------------------
 
-#dbv_count_step [*, s:DbvSet | until:int] -> [* | done:flag]
 # Counts the set's rows (s.counted@ so far), those that no condition has to be
 # looked at for; s.total@ is then known.
+[*, s:DbvSet | until:int] -> [* | done:bool]
 word dbv_count_step
     let s:DbvSet until in
         s.total@ 0 >= s.open@ or if 1 ret end
@@ -942,9 +942,9 @@ word dbv_count_step
     end
 end
 
-#dbv_lead_step [*, s:DbvSet | until:int] -> [* | done:flag]
 # Counts the rows before the window when it began in the middle: s.first@ is
 # then known, and dbv_number too.
+[*, s:DbvSet | until:int] -> [* | done:bool]
 word dbv_lead_step
     let s:DbvSet until in
         s.first@ 0 >= s.open@ or s.list@ or s dbv_count 0 == or if 1 ret end
@@ -981,10 +981,10 @@ end
 #  Another order
 # ---------------------------------------------------------------------------
 
-#dbv_order [*, s:DbvSet, col:int | desc:flag] -> [* | done:flag]
 # The rows by the column (-1: the order dbv_plan gives them): 1 when an index or the
 # table has them in that order, and the set is at its start; 0 when they are
 # to be sorted (dbv_sort_new), which reads all of them.
+[*, s:DbvSet, col:int | desc:bool] -> [* | done:bool]
 word dbv_order
     let s:DbvSet col desc in
         desc 0 != desc!
@@ -1012,8 +1012,8 @@ word dbv_order
     end
 end
 
-#dbv_by [*, s:DbvSet | name:str] -> [*]
 # The rows in the order of the index with that name, only those it has.
+[*, s:DbvSet | name:str] -> [*]
 word dbv_by
     let s:DbvSet name:str in
         s.file@ DbvFile.db@ name sq_index let ix:SqIndex in
@@ -1036,9 +1036,9 @@ end
 
 const DBV_SORT_ROOM 0x40000000          # a sort takes no more memory than about this
 
-#dbv_sort_new [*, s:DbvSet, col:int | desc:flag] -> [* | q:DbvSort]
 # Begins to sort the set's rows by the column, which leaves the set as it is
 # until dbv_sort_done.
+[*, s:DbvSet, col:int | desc:bool] -> [* | q:DbvSort]
 word dbv_sort_new
     let s:DbvSet col desc in
         DbvSort.size halloc as DbvSort let q:DbvSort in
@@ -1054,8 +1054,8 @@ word dbv_sort_new
 end
 must-use
 
-#dbv_sort_free [* | q:DbvSort] -> [*]
 # Ends a sort, done or not.
+[* | q:DbvSort] -> [*]
 word dbv_sort_free
     let q:DbvSort in
         q.items@ if
@@ -1067,8 +1067,8 @@ word dbv_sort_free
     end
 end
 
-#__dbv_sort_add [*, q:DbvSort | c:SqRows] -> [*]
 # The walk's row.
+[*, q:DbvSort | c:SqRows] -> [*]
 word __dbv_sort_add
     let q:DbvSort c:SqRows in
         q.count@ q.room@ == if
@@ -1099,7 +1099,7 @@ word __dbv_sort_add
     end
 end
 
-#__dbv_sort_read [*, q:DbvSort | until:int] -> [* | done:flag]
+[*, q:DbvSort | until:int] -> [* | done:bool]
 word __dbv_sort_read
     let q:DbvSort until in
         q.from@ let s:DbvSet in
@@ -1123,15 +1123,15 @@ word __dbv_sort_read
     end
 end
 
-#__dbv_sort_after? [*, q:DbvSort, x:DbvItem | y:DbvItem] -> [* | flag:flag]
 # Whether x comes after y.
+[*, q:DbvSort, x:DbvItem | y:DbvItem] -> [* | bool]
 word __dbv_sort_after?
     let q:DbvSort x:DbvItem y:DbvItem in
         x as SqValue y as SqValue q.how@ _sq_order let o in q.desc@ if o 0 < else o 0 > end end
     end
 end
 
-#dbv_sort_step [*, q:DbvSort | until:int] -> [* | done:flag]
+[*, q:DbvSort | until:int] -> [* | done:bool]
 word dbv_sort_step
     let q:DbvSort until in
         q.read@ not if q until __dbv_sort_read not if 0 ret end end
@@ -1164,8 +1164,8 @@ word dbv_sort_step
     end
 end
 
-#dbv_sort_part [* | q:DbvSort] -> [* | part:int]
 # How much of the merging is done, in hundredths; -1 while rows are read.
+[* | q:DbvSort] -> [* | part:int]
 word dbv_sort_part
     let q:DbvSort in
         q.run@ 0 == if -1 ret end
@@ -1178,8 +1178,8 @@ word dbv_sort_part
     end
 end
 
-#dbv_sort_done [* | q:DbvSort] -> [*]
 # The set has the order now, and is at its start.
+[* | q:DbvSort] -> [*]
 word dbv_sort_done
     let q:DbvSort in
         q.set@ q.count@ da_new let s:DbvSet list in
@@ -1197,7 +1197,7 @@ end
 #  Another set of the same rows
 # ---------------------------------------------------------------------------
 
-#__dbv_ifs_copy [*, s:DbvSet | n:DbvSet] -> [*]
+[*, s:DbvSet | n:DbvSet] -> [*]
 word __dbv_ifs_copy
     let s:DbvSet n:DbvSet in
         s.ifs@ da_len for i in
@@ -1206,9 +1206,9 @@ word __dbv_ifs_copy
     end
 end
 
-#dbv_narrow [* | s:DbvSet] -> [* | n:DbvSet]
 # A set of the same table with the same conditions, for more of them (then
 # dbv_plan).
+[* | s:DbvSet] -> [* | n:DbvSet]
 word dbv_narrow
     let s:DbvSet in
         s.file@ s.table@ dbv_set let n:DbvSet in
@@ -1219,10 +1219,10 @@ word dbv_narrow
 end
 must-use
 
-#dbv_like [* | s:DbvSet] -> [* | n:DbvSet]
 # A set with the same rows in the same order, to look for one in it with
 # further conditions (dbv_has, dbv_is; they do not change the order).  It
 # borrows a sorted set's list, so it is freed first.
+[* | s:DbvSet] -> [* | n:DbvSet]
 word dbv_like
     let s:DbvSet in
         s.file@ s.table@ dbv_set let n:DbvSet in
@@ -1240,9 +1240,9 @@ must-use
 #  Foreign keys
 # ---------------------------------------------------------------------------
 
-#__dbv_word [*, sql:str | at:int] -> [*, at:int | word:str]
 # The next word, name, number or sign of the statement from byte `at` on
 # (blanks and comments passed over), and where it ends; "" at the end.
+[*, sql:str | at:int] -> [*, at:int | word:str]
 word __dbv_word
     let p n at in
         begin
@@ -1285,8 +1285,8 @@ word __dbv_word
     end
 end
 
-#dbv_keys [* | t:SqTable] -> [* | keys:ptr]
 # The table's foreign keys: a da of DbvKeys (dbv_keys_free).
+[* | t:SqTable] -> [* | keys:ptr]
 word dbv_keys
     4 da_new 512 arena_new_heap let t:SqTable keys names in
         defer names arena_free end
@@ -1343,7 +1343,7 @@ word dbv_keys
     end
 end
 
-#dbv_keys_free [* | keys:ptr] -> [*]
+[* | keys:ptr] -> [*]
 word dbv_keys_free
     let keys in
         keys da_len for i in
@@ -1356,9 +1356,9 @@ word dbv_keys_free
     end
 end
 
-#dbv_key_to [*, k:DbvKey, t:SqTable | i:int] -> [* | col:int]
 # The column of the table t, which the key refers to, that its column i is a
 # value of, -1: there is none.
+[*, k:DbvKey, t:SqTable | i:int] -> [* | col:int]
 word dbv_key_to
     -1 let k:DbvKey t:SqTable i to in
         k.to@ strlist_len if
@@ -1375,9 +1375,9 @@ word dbv_key_to
     end
 end
 
-#dbv_referred [*, f:DbvFile, k:DbvKey | vs:SqValues] -> [* | s:DbvSet]
 # The rows that the key's values (in the order of its columns) refer to; 0
 # when one is NULL.
+[*, f:DbvFile, k:DbvKey | vs:SqValues] -> [* | s:DbvSet]
 word dbv_referred
     SqValue.size halloc as SqValue let f:DbvFile k:DbvKey vs:SqValues v:SqValue in
         defer v hfree end
@@ -1402,8 +1402,8 @@ word dbv_referred
     end
 end
 
-#dbv_follow [*, f:DbvFile, k:DbvKey | c:SqRows] -> [* | s:DbvSet]
 # The rows that the walk's row refers to by the key; 0 when it has NULL there.
+[*, f:DbvFile, k:DbvKey | c:SqRows] -> [* | s:DbvSet]
 word dbv_follow
     sq_values_new let f:DbvFile k:DbvKey c:SqRows vs:SqValues in
         defer vs sq_values_free end

@@ -2,12 +2,12 @@ import stdlib.sl
 
 # The call sites are checked on the words as written: the optimizer's
 # `2drop` for `drop drop`, and its removal of `0 +`, change nothing.
-#take-three [* | a] -> [*]
+[* | a:int] -> [*]
 word take-three
     drop drop drop
 end
 
-#add-zero [*] -> [* | n]
+[*] -> [* | n:int]
 word add-zero
     0 +
 end

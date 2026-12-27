@@ -20,14 +20,14 @@ import chart.sl
 import ./tui.sl
 import short_circuit.sl
 
-#__tui_code [* | s:str] -> [*, n:int | rest:str]
 # The first number of `1;36` (0 when it is empty), and what is after its ;.
+[* | s:str] -> [*, n:int | rest:str]
 word __tui_code
     ';' str_cut drop let one:str rest:str in one parse_int drop rest end
 end
 
-#__tui_sgr_more [* | s:str] -> [*, s:str, color:int | ok:flag]
 # The rest of `38;5;N` or `38;2;R;G;B`: the text after it and the color.
+[* | s:str] -> [*, s:str, color:int | ok:bool]
 word __tui_sgr_more
     let s:str in
         s __tui_code let kind s:str in
@@ -43,9 +43,9 @@ word __tui_sgr_more
     end
 end
 
-#__tui_sgr_attr [*, s:str, attr:int | base:int] -> [* | attr:int]
 # The look after the sequence whose numbers are s (`1;36`), from attr; 0
 # goes back to base.
+[*, s:str, attr:int | base:int] -> [* | attr:int]
 word __tui_sgr_attr
     let s:str attr base in
         s.len 0 == if base ret end
@@ -81,9 +81,9 @@ word __tui_sgr_attr
     end
 end
 
-#tui_put_sgr [*, scr, row, col, s:str, attr | maxcol] -> [* | col]
 # tui_put_clip for a text with colour sequences in it (other sequences are
 # left out): the column after it.
+[*, scr:ptr, row:int, col:int, s:str, attr:int | maxcol:int] -> [* | col:int]
 word tui_put_sgr
     let scr row col s:str attr maxcol in
         attr let now in
@@ -111,10 +111,10 @@ word tui_put_sgr
     end
 end
 
-#tui_chart [*, scr, row, col, height, width, c:Chart | draw:Quot] -> [*]
 # Draws a chart (draw: q( chart_lines ), q( chart_bars ), ...) into the
 # rectangle: c's width is set to it, its height so that title and axis fit
 # too; what is still too long is cut at the bottom.
+[*, scr:ptr, row:int, col:int, height:int, width:int, c:Chart | draw:Quot] -> [*]
 word tui_chart
     let scr row col h w c:Chart draw in
         w c.width!

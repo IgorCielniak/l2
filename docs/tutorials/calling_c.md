@@ -61,7 +61,7 @@ import float.sl
 
 # declare cbrt here
 
-#root3 [* | x:float] -> [* | r:float]
+[* | float] -> [* | r:float]
 word root3 cbrt end
 ```
 
@@ -91,7 +91,7 @@ import float.sl
 
 extern double cbrt(double x)
 
-#root3 [* | x:float] -> [* | r:float]
+[* | float] -> [* | r:float]
 word root3 cbrt end
 ```
 
@@ -169,7 +169,7 @@ import str.sl
 
 extern int atoi(const char* s)
 
-#year [* | date:str] -> [* | y:int]
+[* | date:str] -> [* | y:int]
 word year
   let date:str in date.ptr atoi end
 end
@@ -205,7 +205,7 @@ import str.sl
 
 extern int atoi(const char* s)
 
-#year [* | date:str] -> [* | y:int]
+[* | date:str] -> [* | y:int]
 word year
   let date:str in
     date.ptr 4 str_copy let part:str in
@@ -225,7 +225,7 @@ Worth keeping: a part of a string has no 0 after it. Copy it before you give it 
 <!-- exercise: where -->
 
 `where` shall leave at which byte of a text the first c is, or -1 when there is none. Use C's
-`strchr`. It leaves the *address* of the byte, or 0. There is only the comment yet. Write the
+`strchr`. It leaves the *address* of the byte, or 0. There is only the effect yet. Write the
 whole word.
 
 ```l2 start
@@ -233,7 +233,7 @@ import stdlib.sl
 
 extern char* strchr(const char* s, int c)
 
-#where [*, text:str | c:int] -> [* | i:int]
+[*, text:str | c:int] -> [* | i:int]
 ```
 
 ```l2 tests
@@ -260,7 +260,7 @@ import stdlib.sl
 
 extern char* strchr(const char* s, int c)
 
-#where [*, text:str | c:int] -> [* | i:int]
+[*, text:str | c:int] -> [* | i:int]
 word where
   let text:str c in
     text.ptr c strchr let p in
@@ -318,7 +318,7 @@ import str.sl
 
 extern int snprintf(char* buf, long size, const char* fmt, ...)
 
-#colour [*, r:int, g:int | b:int] -> [* | s:str]
+[*, r:int, g:int | b:int] -> [* | s:str]
 word colour
   8 alloc let r g b buf in
     # your code goes here
@@ -355,7 +355,7 @@ import str.sl
 
 extern int snprintf(char* buf, long size, const char* fmt, ...)
 
-#colour [*, r:int, g:int | b:int] -> [* | s:str]
+[*, r:int, g:int | b:int] -> [* | s:str]
 word colour
   8 alloc let r g b buf in
     buf 8 "#%02x%02x%02x" drop r g b 3 snprintf let n in
@@ -447,6 +447,7 @@ import float.sl
 import fmt.sl
 cimport "./geom.h" as geom
 
+[*, n:int, x:float | y:float] -> [*]
 word on-corner
     let n:int x:float y:float in n x y "corner %d: %.1f, %.1f\n" printf end
 end
@@ -574,7 +575,7 @@ import str.sl
 
 extern long strtol(const char* text, char** end, int base)
 
-#read-hex [*, text:ptr | len:int] -> [*, n:int | used:int]
+[*, text:ptr | len:int] -> [*, n:int | used:int]
 word read-hex
   drop 0 let text stop in
     0 0
@@ -612,7 +613,7 @@ import str.sl
 
 extern long strtol(const char* text, char** end, int base)
 
-#read-hex [*, text:ptr | len:int] -> [*, n:int | used:int]
+[*, text:ptr | len:int] -> [*, n:int | used:int]
 word read-hex
   drop 0 let text stop in
     text &stop 16 strtol
@@ -643,10 +644,11 @@ import str.sl
 extern void qsort(void* base, long n, long size, void* compare)
 extern char* secure_getenv(const char* name)
 
+[*, a:ptr | b:ptr] -> [* | any]
 word by-value let a b in a @ b @ - end end
 callback int by-value(const void* a, const void* b)
 
-#env [* | name:str] -> [* | value:str]
+[* | name:str] -> [* | value:str]
 word env
     str_copy let name:str in
         name.ptr secure_getenv let value in

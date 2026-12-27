@@ -16,17 +16,17 @@ global seed
 global blocks     # SLOTS records: address, size, first byte of the pattern
 global bad
 
-#rnd [* | n:int] -> [* | x:int]
+[* | n:int] -> [* | int]
 word rnd
     seed @ 6364136223846793005 * 1442695040888963407 + dup seed!
     33 shr swap %
 end
 wrapping
 
-#fail [*, addr:ptr | len:int] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word fail bad @ 5 < if puts else 2drop end bad 1 +! end
 
-#fill [*, p:ptr, n:int | b:int] -> [*]
+[*, p:ptr, n:int | b:int] -> [*]
 word fill
     let p n b in
         # the first and the last bytes (all of a small block)
@@ -35,7 +35,7 @@ word fill
     end
 end
 
-#check [*, p:ptr, n:int | b:int] -> [*]
+[*, p:ptr, n:int | b:int] -> [*]
 word check
     let p n b in
         n 128 >= if n 64 min for j in j dup p + u8@ swap b + 255 band != if "the start of a block" fail end end end
@@ -43,7 +43,7 @@ word check
     end
 end
 
-#a-size [*] -> [* | n:int]
+[*] -> [* | n:int]
 word a-size
     100 rnd let k in
         k 60 < if 200 rnd 1 + ret end
@@ -53,8 +53,8 @@ word a-size
     end
 end
 
-#walk [*] -> [* | free:int]
 # The number of free blocks.
+[*] -> [* | free:int]
 word walk
     0 _h_regions@
     while dup do
@@ -81,8 +81,8 @@ word walk
     drop
 end
 
-#listed [*] -> [* | n:int]
 # The number of blocks in the lists and the top, each checked.
+[*] -> [* | n:int]
 word listed
     0
     h_state 8 + @ dup if @ 1 band if "the top is in use" fail end 1 + else drop end
@@ -100,10 +100,10 @@ word listed
     end
 end
 
-#slot [* | i:int] -> [* | rec:ptr]
+[* | i:int] -> [* | rec:ptr]
 word slot 24 * blocks @ + end
 
-#step [*] -> [*]
+[*] -> [*]
 word step
     SLOTS rnd slot let r in
         r @ if

@@ -26,8 +26,8 @@ import is.sl
 
 const __TZ_HEAD 160
 
-#__tz_num [*, addr:ptr, len:int | i:int] -> [*, value:int, i':int | ok:flag]
 # A number of up to 3 digits at i.
+[*, addr:ptr, len:int | i:int] -> [*, value:int, i:int | ok:bool]
 word __tz_num
     let a n i in
         0 0
@@ -40,8 +40,8 @@ word __tz_num
     end
 end
 
-#__tz_hms [*, addr:ptr, len:int | i:int] -> [*, seconds:int, i':int | ok:flag]
 # [+|-]hh[:mm[:ss]] at i.
+[*, addr:ptr, len:int | i:int] -> [*, seconds:int, i:int | ok:bool]
 word __tz_hms
     let a n i in
         1 i n < if
@@ -63,8 +63,8 @@ word __tz_hms
     end
 end
 
-#__tz_name [*, addr:ptr, len:int | i:int] -> [* | i':int]
 # Skips a zone name at i: letters, or <...>.
+[*, addr:ptr, len:int | i:int] -> [* | i:int]
 word __tz_name
     let a n i in
         i n < and-if a i + u8@ 60 == end if
@@ -76,8 +76,8 @@ word __tz_name
     end
 end
 
-#__tz_dotnum [*, addr:ptr, len:int | i:int] -> [*, value:int, i':int | ok:flag]
 # A '.' at i, then a number.
+[*, addr:ptr, len:int | i:int] -> [*, value:int, i:int | ok:bool]
 word __tz_dotnum
     let a n i in
         i n < and-if a i + u8@ 46 == end not if 0 i 0 ret end
@@ -85,9 +85,9 @@ word __tz_dotnum
     end
 end
 
-#__tz_date [*, tz:ptr, field:int, addr:ptr, len:int | i:int] -> [* | i':int]
 # Reads one transition rule (Mm.w.d, Jn or n, then /time) into the five
 # cells at tz + field; i' is -1 when it is wrong.
+[*, tz:ptr, field:int, addr:ptr, len:int | i:int] -> [* | i:int]
 word __tz_date
     let tz fld a n i in
         tz fld + 32 + 7200 !
@@ -113,10 +113,10 @@ word __tz_date
     end
 end
 
-#__tz_rule [*, tz:ptr, addr:ptr | len:int] -> [* | ok:flag]
 # Reads a POSIX TZ string into tz's rule: std offset [dst [offset]
 # [,start[/time],end[/time]]].  An offset there is west of UTC (CET-1 is an
 # hour east).
+[*, tz:ptr, addr:ptr | len:int] -> [* | ok:bool]
 word __tz_rule
     let tz a n in
         a n 0 __tz_name
@@ -148,8 +148,8 @@ word __tz_rule
     end
 end
 
-#__tz_day [*, tz:ptr, field:int | year:int] -> [* | days:int]
 # The day (days_from_civil's count) a transition rule falls on in a year.
+[*, tz:ptr, field:int | year:int] -> [* | days:int]
 word __tz_day
     let tz fld y in
         tz fld + dup @ swap 8 + @
@@ -174,8 +174,8 @@ word __tz_day
     end
 end
 
-#__tz_rule_offset [*, tz:ptr | seconds:int] -> [* | offset:int]
 # The offset tz's rule gives a Unix time.
+[*, tz:ptr | seconds:int] -> [* | offset:int]
 word __tz_rule_offset
     let tz t in
         tz 64 + @ not if tz 48 + @ ret end
@@ -198,8 +198,8 @@ word __tz_rule_offset
     end
 end
 
-#tz_offset [*, tz:ptr | seconds:int] -> [* | offset:int]
 # The UTC offset (seconds east) the zone has at a Unix time.
+[*, tz:ptr | seconds:int] -> [* | offset:int]
 word tz_offset
     let tz t in
         tz @ dup 0 == if drop
@@ -224,25 +224,25 @@ word tz_offset
     end
 end
 
-#tz_free [* | tz:ptr] -> [*]
+[* | tz:ptr] -> [*]
 word tz_free hfree end
 
-#tz_parse [*, addr:ptr | len:int] -> [* | own tz:ptr]
 # A zone from a POSIX TZ string (std offset [dst [offset] [,start,end]],
 # e.g. "UTC0" or "EST5EDT,M3.2.0,M11.1.0"), or 0 when it is wrong.
+[*, addr:ptr | len:int] -> [* | own tz:ptr]
 word tz_parse
     __TZ_HEAD halloc dup __TZ_HEAD memzero
     dup 2swap __tz_rule not if hfree 0 end
 end
 must-use
 
-#__tz_be32 [* | addr:ptr] -> [* | x:int]
 # The big-endian 32-bit value at addr, sign-extended.
+[* | addr:ptr] -> [* | int]
 word __tz_be32 be32@ dup 2147483648 band if 4294967296 - end end
 
-#__tz_counts? [*, head:ptr | n:int] -> [* | flag:flag]
 # Whether the six counts of the TZif header at head can be those of a file of
 # n bytes.
+[*, head:ptr | n:int] -> [* | bool]
 word __tz_counts?
     let head n in
         6 for i in
@@ -252,10 +252,10 @@ word __tz_counts?
     end
 end
 
-#tz_from_tzif [*, addr:ptr | len:int] -> [* | own tz:ptr]
 # A zone from the bytes of a TZif file (version 1 to 4; the 64-bit part
 # when there is one, and its footer's rule for later times), or 0 when
 # they are not one.
+[*, addr:ptr | len:int] -> [* | own tz:ptr]
 word tz_from_tzif
     let a n in
         n 44 < if 0 ret end
@@ -323,9 +323,9 @@ word tz_from_tzif
     end
 end
 
-#tz_load [*, name_addr:ptr | name_len:int] -> [* | own tz:ptr]
 # The zone of a TZif file: a path, or a name under /usr/share/zoneinfo
 # ("Europe/Warsaw"); 0 when it cannot be read.
+[*, name_addr:ptr | name_len:int] -> [* | own tz:ptr]
 word tz_load
     let a n in
         "/usr/share/zoneinfo" a n path_from
@@ -339,10 +339,10 @@ word tz_load
     end
 end
 
-#tz_local [*] -> [* | own tz:ptr]
 # The program's zone: from TZ (a name, a path after ':', or a POSIX TZ
 # string), else /etc/localtime; UTC when neither can be read.  A new tz
 # (free it with tz_free).
+[*] -> [* | own tz:ptr]
 word tz_local
     "TZ" getenv if
         dup 0 == if 2drop "UTC0" tz_parse ret end
@@ -355,23 +355,23 @@ word tz_local
     "UTC0" tz_parse
 end
 
-#__time_tz_reserve [*] -> [*]
 # The cell local_offset keeps its zone in, and the lock its first call
 # takes (core.sl's _tls_lock), in .bss.
+[*] -> [*]
 word __time_tz_reserve
     "alignb 8\ntime_local_tz: resq 2" ct-output-append-bss
 end
 immediate compile-only
 __time_tz_reserve
 
-#__time_tz [*] -> [* | addr:ptr]
 # The cell holding the zone local_offset uses (0 until its first call).
-:asm __time_tz [*] -> [* | addr:ptr:rax] { lea rax, [rel time_local_tz] }
+[*] -> [* | addr:ptr:rax]
+:asm __time_tz { lea rax, [rel time_local_tz] }
 ;
 
-#local_offset [* | seconds:int] -> [* | offset:int]
 # The local UTC offset (seconds east) at a Unix time, from tz_local's zone,
 # read at the first call.
+[* | seconds:int] -> [* | offset:int]
 word local_offset
     # (one thread reads the zone; another waits for it)
     __time_tz 8 + _tls_lock
@@ -381,6 +381,6 @@ word local_offset
     swap tz_offset
 end
 
-#unix>local [* | seconds:int] -> [*, year:int, month:int, day:int, hour:int, minute:int | second:int]
 # The local date and time of a Unix time.
+[* | seconds:int] -> [*, year:int, month:int, day:int, hour:int, minute:int | second:int]
 word unix>local dup local_offset + unix>utc end

@@ -45,7 +45,7 @@ import ./files.sl
 import ./pages.sl
 import short_circuit.sl
 
-kind Socket Fd
+type Socket Fd
 
 # ---------------------------------------------------------------------------
 #  The server and its connections
@@ -68,7 +68,7 @@ struct Conn
     field socket Socket
     field phase Phase
     field deadline i64          # when the keeper ends it (monotonic ms)
-    field late flag             # it did
+    field late bool             # it did
     field began i64             # when the request was there (monotonic ns)
     field request ptr           # http.sl's
     field method Method
@@ -76,7 +76,7 @@ struct Conn
     field file File             # what is being sent, -1 for none
     field size i64              # the answer's bytes, and those sent
     field sent i64
-    field here flag             # the client is on this machine
+    field here bool             # the client is on this machine
     field peer u8 64            # its address and port, as text
     field peer_len i64
 end
@@ -84,13 +84,13 @@ end
 struct Server
     field limits Limits
     field root File
-    field hidden flag
-    field quiet flag
-    field colour flag
+    field hidden bool
+    field quiet bool
+    field colour bool
     field listener Socket
     field interrupt File        # readable when SIGINT has come, and SIGTERM
     field terminate File
-    field stopping flag
+    field stopping bool
     field conns Conn*
     field open i64
     field began i64             # monotonic ns
@@ -102,18 +102,18 @@ end
 # (one server: its record is made by main and lives as long as it runs)
 global the_server
 
-#server [*] -> [* | s:Server]
+[*] -> [* | s:Server]
 inline word server the_server @ as Server end
 
-#now_ms [*] -> [* | ms:int]
+[*] -> [* | ms:int]
 word now_ms monotonic_ns 1000000 / end
 
-#allow [*, c:Conn | ms] -> [*]
 # Gives the connection that long from now.
+[*, c:Conn | ms:int] -> [*]
 word allow now_ms + Conn.deadline! end
 
-#conn_new [* | s:Socket] -> [* | c:Conn]
 # The record of a new connection, on the server's list.
+[* | s:Socket] -> [* | c:Conn]
 word conn_new
     Conn.size halloc
     let s:Socket c:Conn in
@@ -138,8 +138,8 @@ word conn_new
     end
 end
 
-#loopback? [* | sockaddr] -> [* | flag]
 # 127.0.0.0/8 or ::1, or the former in an IPv6 socket's form.
+[* | sockaddr:ptr] -> [* | bool]
 word loopback?
     let address in
         address sockaddr_family AF_INET == if address sockaddr_ip4 24 shr 127 == ret end
@@ -154,8 +154,8 @@ word loopback?
     end
 end
 
-#each_conn [* | q] -> [*]
 # Calls the quotation [* | c:Conn] -> [*] with each open connection.
+[* | q:Quot] -> [*]
 word each_conn
     server Server.conns@
     let q c:Conn in
@@ -165,8 +165,8 @@ word each_conn
     end
 end
 
-#conn_free [* | c:Conn] -> [*]
 # Closes what the connection has open and takes it off the list.
+[* | c:Conn] -> [*]
 word conn_free
     let c:Conn in
         # (the cell that points at c: the list's head, or a next)
@@ -188,8 +188,8 @@ end
 const TEXT_PIECE 16384
 const FILE_PIECE 262144
 
-#count_sent [*, c:Conn | n] -> [*]
 # n more bytes are out: the client gets time for the next ones.
+[*, c:Conn | n:int] -> [*]
 word count_sent
     let c:Conn n in
         c.sent.addr n +!
@@ -198,8 +198,8 @@ word count_sent
     end
 end
 
-#send_text [*, c:Conn, text:str] -> [* | ok:flag]
 # A text made here, in pieces: each one that is taken buys time for the next.
+[*, c:Conn | text:str] -> [* | ok:bool]
 word send_text
     let c:Conn text:str in
         while text.len 0 > do
@@ -214,9 +214,9 @@ word send_text
     end
 end
 
-#send_file [*, c:Conn, first:int | count:int] -> [* | ok:flag]
 # A part of the connection's file, from the system's memory to the socket:
 # none of it passes through the program's.
+[*, c:Conn, first:int | count:int] -> [* | ok:bool]
 word send_file
     let c:Conn start count in
         # (sendfile takes the address of `first`: it moves it on by itself)
@@ -251,7 +251,7 @@ struct Part
     field count i64
     field size i64              # the whole file's
     field modified i64          # Unix time
-    field whole flag
+    field whole bool
 end
 
 # What a request comes to: decide makes one, send_reply sends it.  (type is
@@ -265,13 +265,13 @@ variant Reply
     case no_range size:int
 end
 
-#reply_room [*] -> [* | ptr]
 # Room for any Reply, in the request's arena.
+[*] -> [* | ptr]
 word reply_room arena_current Reply.size arena_alloc end
 
-#head_new [*, c:Conn, s:Status, type:str | size:int] -> [* | sb]
 # The first lines of an answer of that many bytes, as a string buffer; the
 # caller adds lines of its own and gives it to send_head.
+[*, c:Conn, s:Status, type:str | size:int] -> [* | sb:ptr]
 word head_new
     let c:Conn s:Status type:str size in
         s c.status!
@@ -281,16 +281,16 @@ word head_new
     end
 end
 
-#append_header [*, sb, name:str, value:str] -> [* | sb]
+[*, sb:ptr, name:str | value:str] -> [* | sb:ptr]
 word append_header
     let name:str value:str in
         name strbuf_append ": " strbuf_append value strbuf_append "\r\n" strbuf_append
     end
 end
 
-#send_head [*, c:Conn | sb] -> [* | more:flag]
 # Sends the lines and frees them.  0 when nothing is to be sent after them:
 # the client is gone, asked with HEAD, or has the file already.
+[*, c:Conn | sb:ptr] -> [* | more:bool]
 word send_head
     let c:Conn sb in
         defer sb strbuf_free end
@@ -302,9 +302,9 @@ word send_head
     end
 end
 
-#append_validity [*, sb | modified:int] -> [* | sb]
 # When a file last changed, and that a browser is to ask before it shows
 # the copy it has.
+[*, sb:ptr | modified:int] -> [* | sb:ptr]
 word append_validity
     let modified in
         "Accept-Ranges" "bytes" append_header
@@ -313,8 +313,8 @@ word append_validity
     end
 end
 
-#append_content_range [*, sb | part:Part] -> [* | sb]
 # Which bytes of the file these are.
+[*, sb:ptr | part:Part] -> [* | sb:ptr]
 word append_content_range
     let part:Part in
         "Content-Range: bytes " strbuf_append part.first@ strbuf_append_int
@@ -323,8 +323,8 @@ word append_content_range
     end
 end
 
-#send_refusal [*, c:Conn | s:Status] -> [*]
 # An answer that is only its status, as a line of text.
+[*, c:Conn | s:Status] -> [*]
 word send_refusal
     let c:Conn s:Status in
         s status_line
@@ -339,9 +339,9 @@ word send_refusal
     end
 end
 
-#send_reply [*, c:Conn | r:Reply] -> [*]
 # Sends the answer.  A client that goes away in the middle is no error:
 # Conn.sent and Conn.size tell the log.
+[*, c:Conn | r:Reply] -> [*]
 word send_reply
     let c:Conn reply:Reply in
         reply match
@@ -381,24 +381,24 @@ end
 # with it, on every way out, and nobody frees it.  mem is that arena as an
 # allocator, for string buffers.
 
-#html_type [*] -> [*, type:str]
+[*] -> [* | type:str]
 word html_type "text/html; charset=utf-8" end
 
-#refuse [* | s:Status] -> [* | r:Reply]
+[* | s:Status] -> [* | r:Reply]
 word refuse reply_room Reply.refuse.at end
 
-#header [*, c:Conn, name:str] -> [* | value:str]
 # A line of the request, "" when it has none of that name.
+[*, c:Conn | name:str] -> [* | value:str]
 word header
     let c:Conn name:str in c.request@ name http_header drop end
 end
 
-#asked_folder? [* | c:Conn] -> [* | flag]
 # The path of the request ends as a directory's does.
+[* | c:Conn] -> [* | bool]
 word asked_folder? Conn.request@ http_path "/" ends_with? end
 
-#reply_file [*, c:Conn, st:Stat, name:str] -> [* | r:Reply]
 # The connection's file, a part of it, or word that it has not changed.
+[*, c:Conn, st:Stat | name:str] -> [* | r:Reply]
 word reply_file
     arena_current Part.size arena_alloc
     let c:Conn st:Stat name:str part:Part in
@@ -432,10 +432,10 @@ word reply_file
     end
 end
 
-#reply_moved [*, c:Conn, mem, path:str] -> [* | r:Reply]
 # A directory asked for without the slash at its end, which the addresses
 # on its page are relative to.  The new address is made from the path as it
 # was understood, so `//elsewhere.org/..` cannot become another site's.
+[*, c:Conn, mem:ptr | path:str] -> [* | r:Reply]
 word reply_moved
     let c:Conn mem path:str in
         256 mem strbuf_new_in
@@ -448,8 +448,8 @@ word reply_moved
     end
 end
 
-#reply_index [*, c:Conn, mem, path:str] -> [*, r:Reply | found:flag]
 # The directory's index.html, when it has one.
+[*, c:Conn, mem:ptr | path:str] -> [*, r:Reply | found:bool]
 word reply_index
     let c:Conn mem path:str in
         256 mem strbuf_new_in path strbuf_append "/index.html" strbuf_append strbuf_str
@@ -468,8 +468,8 @@ word reply_index
     end
 end
 
-#reply_listing [*, c:Conn, mem, path:str] -> [* | r:Reply]
 # The page of the directory that is open as the connection's file.
+[*, c:Conn, mem:ptr | path:str] -> [* | r:Reply]
 word reply_listing
     let c:Conn mem path:str in
         # (its descriptor's name: the directory that was opened, whatever has
@@ -491,8 +491,8 @@ word reply_listing
     end
 end
 
-#reply_path [*, c:Conn, mem, path:str] -> [* | r:Reply]
 # The answer for a path under the served directory.
+[*, c:Conn, mem:ptr | path:str] -> [* | r:Reply]
 word reply_path
     arena_current Stat.size arena_alloc
     let c:Conn mem path:str st:Stat in
@@ -513,7 +513,7 @@ word reply_path
     end
 end
 
-#decide [*, c:Conn | mem] -> [* | r:Reply]
+[*, c:Conn | mem:ptr] -> [* | r:Reply]
 word decide
     let c:Conn mem in
         c.request@ http_method method_of c.method!
@@ -532,7 +532,7 @@ word decide
     end
 end
 
-#answer [* | c:Conn] -> [*]
+[* | c:Conn] -> [*]
 word answer
     let c:Conn in
         arena-scope
@@ -549,16 +549,16 @@ end
 #  The status page and the log
 # ---------------------------------------------------------------------------
 
-#may_see_status? [* | c:Conn] -> [* | flag]
 # Only someone at this machine: the page has the others' addresses.  A
 # proxy here speaks for someone else, and says so.
+[* | c:Conn] -> [* | bool]
 word may_see_status?
     let c:Conn in
         c.here@ c "X-Forwarded-For" header nip 0 == and c "Forwarded" header nip 0 == and
     end
 end
 
-#append_seconds [*, sb | ns] -> [* | sb]
+[*, sb:ptr | ns:int] -> [* | sb:ptr]
 word append_seconds
     1000000000 / let s in
         s 3600 / strbuf_append_int " h " strbuf_append
@@ -567,7 +567,7 @@ word append_seconds
     end
 end
 
-#append_conn_row [*, sb | c:Conn] -> [* | sb]
+[*, sb:ptr | c:Conn] -> [* | sb:ptr]
 word append_conn_row
     let c:Conn in
         "<tr><td>" strbuf_append c.peer.addr c.peer_len@ append_html
@@ -580,8 +580,8 @@ word append_conn_row
     end
 end
 
-#append_report [* | sb] -> [* | sb]
 # The metrics as a person reads them.
+[* | sb:ptr] -> [* | sb:ptr]
 word append_report
     4096 strbuf_new chart_new
     let text c:Chart in
@@ -592,7 +592,7 @@ word append_report
     end
 end
 
-#append_status [*, s:Server | sb] -> [* | sb]
+[*, s:Server | sb:ptr] -> [* | sb:ptr]
 word append_status
     let s:Server sb in
         sb "<meta http-equiv=refresh content=2>\n<p>Up " strbuf_append
@@ -604,10 +604,10 @@ word append_status
     end
 end
 
-#status_page [* | sb] -> [* | sb]
+[* | sb:ptr] -> [* | sb:ptr]
 word status_page server swap "serve" q( append_status ) append_page end
 
-#status_colour [* | s:Status] -> [* | sgr]
+[* | s:Status] -> [* | sgr:int]
 word status_colour
     match
         [200..299] => SGR_GREEN
@@ -617,8 +617,8 @@ word status_colour
     end
 end
 
-#append_plain [*, sb, text:str] -> [* | sb]
 # A client's text for the terminal: only what prints, and not all day.
+[*, sb:ptr | text:str] -> [* | sb:ptr]
 word append_plain
     let text:str in
         text.len 200 min for i in
@@ -628,14 +628,14 @@ word append_plain
     end
 end
 
-#count_answer [* | s:Status] -> [*]
+[* | s:Status] -> [*]
 word count_answer
     let s in server Server.answers@ "status" s as int int>str counter_with counter_inc end
 end
 
-#log_answer [* | c:Conn] -> [*]
 # Counts the answer and, unless --quiet, writes a line for it:
 # 12:34:56 127.0.0.1:50312 GET /a.txt 200 1.2 kB 0.4 ms
+[* | c:Conn] -> [*]
 word log_answer
     let c:Conn in
         c.status@ count_answer
@@ -665,9 +665,9 @@ end
 #  The tasks
 # ---------------------------------------------------------------------------
 
-#read_request [* | c:Conn] -> [*, s:Status | answer:flag]
 # Reads the first lines.  Status.ok: they are there and make sense; answer 0:
 # the client went away without asking (browsers open connections early).
+[* | c:Conn] -> [*, s:Status | answer:bool]
 word read_request
     let c:Conn in
         c.request@
@@ -686,10 +686,10 @@ word read_request
     end
 end
 
-#drain [* | c:Conn] -> [*]
 # After a refusal the client may still be sending.  Closing with its bytes
 # unread would throw away the answer on its way to it, so they are read,
 # for a second.
+[* | c:Conn] -> [*]
 word drain
     let c:Conn in
         Phase.closing c.phase!
@@ -699,8 +699,8 @@ word drain
     end
 end
 
-#client [* | c:Conn] -> [*]
 # The task of a connection: one request, one answer.
+[* | c:Conn] -> [*]
 word client
     let c:Conn in
         defer c conn_free end
@@ -717,9 +717,9 @@ word client
     end
 end
 
-#turn_away [* | s:Socket] -> [*]
 # One connection too many: a word and goodbye.  (Nothing was sent on it yet,
 # so this little fits and does not wait.)
+[* | s:Socket] -> [*]
 word turn_away
     let s:Socket in
         s Status.busy status_line "text/plain" "" 1 http_respond ignore
@@ -728,8 +728,8 @@ word turn_away
     end
 end
 
-#acceptor [*] -> [*]
 # The task that takes connections, until the keeper shuts the listener.
+[*] -> [*]
 word acceptor
     begin
         server Server.listener@ async_accept
@@ -742,13 +742,13 @@ word acceptor
     again
 end
 
-#cut [* | c:Conn] -> [*]
 # Ends a connection from outside its task.  Shutting the socket wakes the
 # task, whose read or write then fails: it closes everything itself.
+[* | c:Conn] -> [*]
 word cut Conn.socket@ SHUT_RDWR sock_shutdown ignore end
 
-#stop [*] -> [*]
 # Ctrl-C: no new connections, and those with no request yet end.
+[*] -> [*]
 word stop
     server 1 Server.stopping!
     server Server.listener@ SHUT_RDWR sock_shutdown ignore
@@ -756,9 +756,9 @@ word stop
     server Server.open@ 0 > if "ending when the transfers do; Ctrl-C again cuts them" eputs end
 end
 
-#cut_late [* | c:Conn] -> [*]
 # Ends a connection when its time is up.  One that did not finish its
 # request can still be told so: only its reading is shut.
+[* | c:Conn] -> [*]
 word cut_late
     let c:Conn in
         c.deadline@ now_ms >= if ret end
@@ -774,8 +774,8 @@ end
 
 const TICK_MS 200
 
-#keeper [*] -> [*]
 # The task that looks at the clock and the signals, five times a second.
+[*] -> [*]
 word keeper
     while server Server.stopping@ server Server.open@ 0 == and not do
         server Server.interrupt@ signalfd_read 0 > server Server.terminate@ signalfd_read 0 > or if
@@ -790,8 +790,8 @@ end
 #  The command line
 # ---------------------------------------------------------------------------
 
-#fail [*, what:str, why:str] -> [*]
 # Says what went wrong and ends the program.
+[*, what:str | why:str] -> [*]
 word fail
     let what:str why:str in
         "serve: " ewrite_buf what ewrite_buf ": " ewrite_buf why eputs
@@ -800,8 +800,8 @@ word fail
 end
 noreturn
 
-#checked [*, res:any | what:str] -> [* | res:any]
 # The result of a call that must not fail.
+[*, res:any | what:str] -> [* | res:any]
 word checked
     let res what:str in
         res 0 < if what res strerror fail end
@@ -809,7 +809,7 @@ word checked
     end
 end
 
-#number_option [*, ap, name:str, default, low, high] -> [* | n]
+[*, ap:ptr, name:str, default:int, low:int | high:int] -> [* | n:int]
 word number_option
     let ap name:str default low high in
         ap name default ap_get_int
@@ -820,7 +820,7 @@ word number_option
     end
 end
 
-#listen_on [*, host:str | port] -> [* | s:Socket]
+[*, host:str | port:int] -> [* | s:Socket]
 word listen_on
     let host:str port in
         host "localhost" streq if "127.0.0.1" host! end
@@ -834,8 +834,8 @@ word listen_on
     end
 end
 
-#options [* | ap] -> [*, folder:str | host:str]
 # The options into the server's record.
+[* | ap:ptr] -> [*, folder:str | host:str]
 word options
     let ap in
         server ap "hidden" ap_flag? Server.hidden!
@@ -854,7 +854,7 @@ word options
     end
 end
 
-#command_line [*] -> [* | ap]
+[*] -> [* | ap:ptr]
 word command_line
     "serve" "Serves the files of a directory over HTTP (DIR: the current one)." ap_new
     "port" 'p' "the port (default 8000; 0: any free one)" ap_option
@@ -865,7 +865,7 @@ word command_line
     "timeout" 't' "seconds a client may keep the server waiting (default 30)" ap_option
 end
 
-#announce [*, folder:str, host:str] -> [*]
+[*, folder:str | host:str] -> [*]
 word announce
     let folder:str host:str in
         256 strbuf_new "serving " strbuf_append folder strbuf_append " at http://" strbuf_append
@@ -876,7 +876,7 @@ word announce
     end
 end
 
-#make_metrics [*] -> [*]
+[*] -> [*]
 word make_metrics
     server "http_answers_total" "Answers sent." counter_new Server.answers!
     server "http_sent_bytes_total" "Bytes sent." counter_new Server.sent!
@@ -884,7 +884,7 @@ word make_metrics
     "http_open_connections" "Clients connected." METRIC_COUNT q( server Server.open@ ) gauge_call
 end
 
-#run_server [*] -> [*]
+[*] -> [*]
 word run_server
     16 sched_new &acceptor sched_spawn &keeper sched_spawn
     sched_run sched_free

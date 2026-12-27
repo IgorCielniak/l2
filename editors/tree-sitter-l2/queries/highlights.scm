@@ -61,7 +61,7 @@
   "macro"
   "const"
   "embed"
-  "kind"
+  "type"
   "extern"
   "callback"
 ] @keyword.function
@@ -158,7 +158,7 @@
 
 (comment) @comment @spell
 
-(effect_comment) @comment.documentation
+(effect) @type
 
 (effect) @type
 
@@ -213,15 +213,6 @@
 
 (asm_effects
   (word) @attribute)
-
-(asm_operand
-  name: (name) @variable.parameter)
-
-(asm_operand
-  kind: (kind) @type)
-
-(asm_operand
-  register: (register) @variable.builtin)
 
 (import_statement
   path: (path) @string.special.path)

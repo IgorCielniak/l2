@@ -8,7 +8,7 @@ import mem.sl
 # arguments or the register.  Bodies not of that shape stay as they were.
 
 # results: an argument moved to another cell, and a register
-#mix [*, a, b | c] -> [*, x | y]
+[*, a:any, b:any | c:any] -> [*, any | y:any]
 :asm mix {
     mov rcx, [r12]
     mov rdx, [r12 + 8]
@@ -22,7 +22,7 @@ import mem.sl
 ;
 
 # a new cell above its argument
-#lt3 [* | a] -> [*, a | f]
+[* | a] -> [*, a | f:any]
 :asm lt3 {
     mov rax, [r12]
     cmp rax, 3
@@ -34,7 +34,7 @@ import mem.sl
 ;
 
 # no results
-#gone [*, a | b] -> [*]
+[*, a:any | b:any] -> [*]
 :asm gone {
     mov rax, [r12]
     mov rcx, [r12 + 8]
@@ -44,7 +44,7 @@ import mem.sl
 ;
 
 # a load after code (not of the shape): as it was
-#late [* | a] -> [* | b]
+[* | a:any] -> [* | b:any]
 :asm late {
     mov rcx, 5
     mov rax, [r12]
@@ -54,7 +54,7 @@ import mem.sl
 ;
 
 # code after its result written (not of the shape): as it was
-#after [* | a] -> [* | b]
+[* | a:any] -> [* | b:any]
 :asm after {
     mov rax, [r12]
     add rax, 1
@@ -64,7 +64,7 @@ import mem.sl
 ;
 
 # rbx changed (a register a word keeps): as it was
-#keeps [* | a] -> [* | b]
+[* | a:any] -> [* | b:any]
 :asm keeps {
     mov rax, [r12]
     mov rbx, rax
@@ -73,12 +73,12 @@ import mem.sl
 }
 ;
 
-#use [*, a, b | c] -> [* | v]
+[*, a:int, b:int | c:int] -> [* | v:any]
 word use
     mix lt3 + swap late after keeps + 2 3 gone
 end noinline
 
-#copy [*, dst | n] -> [* | dst]
+[*, dst:ptr | n:int] -> [* | dst:ptr]
 word copy
     over "abcdefgh" drop rot memcpy 2drop
 end noinline

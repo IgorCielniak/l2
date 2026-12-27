@@ -2,7 +2,7 @@ import stdlib/stdlib.sl
 import stdlib/io.sl
 import libs/fn.sl
 
-# fn-dsl-test-tokens [*, lexemes | template] -> [* | tokens]
+[*, lexemes:any | template:any] -> [* | tokens:any]
 word fn-dsl-test-tokens
     >r list-new swap
     begin

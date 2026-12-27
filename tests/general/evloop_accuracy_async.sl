@@ -8,10 +8,10 @@ import time.sl
 
 global t0
 
-#ms-since [*] -> [* | ms]
+[*] -> [* | ms:int]
 word ms-since monotonic_ns t0 @ - 1000000 / end
 
-#within [*, ms, lo | hi] -> [* | flag]
+[*, ms:int, lo:int | hi:int] -> [* | bool]
 word within let x lo hi in x lo >= x hi < and end end
 
 word main

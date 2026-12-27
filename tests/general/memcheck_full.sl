@@ -6,7 +6,7 @@ import ../../stdlib/hma.sl
 # with the word that made it (in the program: the block's first error
 # only).
 
-#reader [* | addr] -> [* | x]
+[* | addr:ptr] -> [* | any]
 word reader 16 + @ 1 + end noinline
 
 word main

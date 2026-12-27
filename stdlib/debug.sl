@@ -6,10 +6,10 @@ import linux.sl
 # and prints that much consequent elements
 # from the stack while not modifying it
 
-#dump [* | n:int] -> [*]
 # Prints the top n cells of the data stack, top first, one per line, and
 # leaves the stack as it was.  Exactly n cells are printed, also past the
 # values on the stack.
+[* | n:int] -> [*]
 word dump
 	1 swap
 	for
@@ -20,8 +20,8 @@ word dump
 	drop
 end
 
-#rdump [* | n:int] -> [*]
 # dump return stack
+[* | n:int] -> [*]
 word rdump
 	1 swap
 	for
@@ -32,9 +32,9 @@ word rdump
 	drop
 end
 
-#fdump [* | n:int] -> [*]
 # Prints the top n cells on one line in stack effect notation, deepest
 # first, and leaves the stack as it was.
+[* | n:int] -> [*]
 word fdump
 	"[*" write_buf
 	dup
@@ -47,9 +47,9 @@ word fdump
 	"]\n" write_buf
 end
 
-#frdump [* | n:int] -> [*]
 # Prints the top n return stack cells on one line in stack effect
 # notation, deepest first.
+[* | n:int] -> [*]
 word frdump
 	"[*" write_buf
 	dup
@@ -62,9 +62,9 @@ word frdump
 	"]\n" write_buf
 end
 
-#trace [*, args ... | ptr:ptr] -> [*, results ...]
 # Runs the word at ptr (as call) and prints, on stdout, the stack
 # depth and every stack cell before and after it, then the change in depth.
+[*, args ... | ptr] -> [*, results ...]
 word trace
 	>r
 	depth >r
@@ -108,31 +108,31 @@ word trace
 	rdrop
 end
 
-#int3 [*] -> [*]
 # Executes the int3 breakpoint instruction: a debugger stops here, and
 # without one the program dies of SIGTRAP.
-:asm int3 [*] -> [*] { int3 }
+[*] -> [*]
+:asm int3 { int3 }
 ;
 
-#abort [*] -> [*]
 # Prints "abort" to stderr and exits with status 1.
+[*] -> [*]
 word abort
 	"abort" eputs
 	1 exit
 end
 noreturn
 
-#abort_msg [*, msg_addr:ptr | msg_len:int] -> [*]
 # Prints the message and a newline to stderr and exits with status 1.
+[*, msg_addr:ptr | msg_len:int] -> [*]
 word abort_msg
 	eputs
 	1 exit
 end
 noreturn
 
-#assert [* | cond] -> [*]
 # Does nothing when cond is nonzero; otherwise prints "assertion failed"
 # to stderr and exits with status 1.
+[* | cond:any] -> [*]
 word assert
 	if
 	else
@@ -140,9 +140,9 @@ word assert
 	end
 end
 
-#assert_msg [*, msg_addr:ptr, msg_len:int | cond] -> [*]
 # Drops the message when cond is nonzero; otherwise prints it to stderr
 # and exits with status 1.
+[*, msg_addr:ptr, msg_len:int | cond:any] -> [*]
 word assert_msg
 	if
 		2drop
@@ -151,7 +151,6 @@ word assert_msg
 	end
 end
 
-#catch_runtime_error [* | ptr:ptr] -> [* | signal:int]
 # Runs ptr in a forked child process and reports how it ended.
 # Returns:
 # - 0 when the child exits with status 0 (or ptr returns)
@@ -159,6 +158,7 @@ end
 # - 256 + the status when it exits with another (abort, a failed assert,
 #   `1 exit`: 257)
 # - negative errno on fork/wait4 failure
+[* | ptr] -> [* | signal:int]
 word catch_runtime_error
 	syscall.fork
 	dup 0 < if
@@ -194,21 +194,21 @@ word catch_runtime_error
 	end
 end
 
-#try_call [* | ptr:ptr] -> [* | ok:flag]
 # catch_runtime_error as a flag (except.sl's try ... catch is the block
 # that catches a throw):
 # - returns 1 if ptr returns (or exits with status 0)
 # - returns 0 if ptr crashes, exits with another status, or syscall-level
 #   errors occur
 # Note: ptr executes in a forked child, so side effects are isolated.
+[* | ptr] -> [* | ok:bool]
 word try_call
 	catch_runtime_error
 	0 ==
 end
 
-#try_with_error [* | ptr:ptr] -> [*, signal:int | ok:flag]
 # Returns both catch_runtime_error's code and success flag (ok is
 # top-of-stack).
+[* | ptr] -> [*, signal:int | ok:bool]
 word try_with_error
 	catch_runtime_error
 	dup 0 ==

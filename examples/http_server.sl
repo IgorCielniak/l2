@@ -40,7 +40,7 @@ struct Server
     field running int       # 0 once it shall stop
 end
 
-#server_new [*] -> [* | s:Server]
+[*] -> [* | s:Server]
 word server_new
     Server.size halloc
     let s:Server in
@@ -51,14 +51,14 @@ word server_new
     end
 end
 
-#server_free [* | s:Server] -> [*]
+[* | s:Server] -> [*]
 word server_free
     let s:Server in s.request@ http_request_free s.text@ strbuf_free s hfree end
 end
 
 # ── Pages ─────────────────────────────────────────────────────
 
-#index_page [*] -> [* | html:str]
+[*] -> [* | html:str]
 word index_page
     "<!doctype html>
 <html><head><title>L2 HTTP server</title></head>
@@ -76,8 +76,8 @@ talking to the kernel through raw syscalls: no libc, no runtime.</p>
 "
 end
 
-#stats_page [* | s:Server] -> [* | text:str]
 # Good until the next request.
+[* | s:Server] -> [* | text:str]
 word stats_page
     let s:Server in
         s.text@ strbuf_reset "requests served: " strbuf_append s.served@ strbuf_append_int "\n" strbuf_append
@@ -85,8 +85,8 @@ word stats_page
     end
 end
 
-#page [*, s:Server | path:str] -> [*, status:str, kind:str | body:str]
 # The answer for a path.
+[*, s:Server | path:str] -> [*, status:str, kind:str | body:str]
 word page
     let s:Server path:str in
         path
@@ -103,9 +103,9 @@ end
 
 # ── A request ─────────────────────────────────────────────────
 
-#refuse_method [* | fd:Fd] -> [*]
 # The answer to other methods than GET and HEAD, with the header that names
 # these.
+[* | fd:Fd] -> [*]
 word refuse_method
     let fd in
         "only GET and HEAD are supported\n"
@@ -118,8 +118,8 @@ word refuse_method
     end
 end
 
-#handle [*, s:Server | fd:Fd] -> [*]
 # Reads a request from the connection, prints its first words, and answers.
+[*, s:Server | fd:Fd] -> [*]
 word handle
     let s:Server fd in
         s.request@ fd http_read not if
@@ -145,8 +145,8 @@ end
 
 # ── The server ────────────────────────────────────────────────
 
-#serve [*, s:Server | listener:Fd] -> [*]
 # Answers one client after the other until it shall stop.
+[*, s:Server | listener:Fd] -> [*]
 word serve
     let s:Server listener in
         while s.running@ do
@@ -161,8 +161,8 @@ word serve
     end
 end
 
-#port_number [* | text:str] -> [* | port:int]
 # The port that is meant, 0 when the text is none.
+[* | text:str] -> [* | port:int]
 word port_number
     parse_int
     let n number in number n 1 >= and n 65535 <= and if n else 0 end end

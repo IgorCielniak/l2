@@ -8,13 +8,13 @@ import stdlib.sl
 # (may be the same memory: loaded again), bytes.
 
 # [data, len, cap]
-#grow [* | b] -> [* | b]
+[* | b:ptr] -> [* | b:ptr]
 word grow
     dup 16 + @ 2 * over 16 + swap !
     dup 8 + @ 1 + 0 == if 99 puti cr end
 end noinline
 
-#append [*, b | c] -> [* | b]
+[*, b:ptr | c:int] -> [* | b:ptr]
 word append
     let b c in
         b 8 + @ 1 + b 16 + @ > if b grow drop end
@@ -24,7 +24,7 @@ word append
     end
 end noinline
 
-#both [*, p | f] -> [* | v]
+[*, p:ptr | f:int] -> [* | v:any]
 word both
     let p f in
         f if p 8 + @ 1 + else p 8 + @ 2 * end
@@ -32,7 +32,7 @@ word both
     end
 end noinline
 
-#stored [*, p | f] -> [* | v]
+[*, p:ptr | f:int] -> [* | v:any]
 word stored
     let p f in
         f if p 8 + 7 ! else p 8 + @ drop end
@@ -40,7 +40,7 @@ word stored
     end
 end noinline
 
-#other [*, p, q | f] -> [* | v]
+[*, p:ptr, q:ptr | f:int] -> [* | v:any]
 word other
     let p q f in
         p 8 + @ drop
@@ -49,7 +49,7 @@ word other
     end
 end noinline
 
-#bytes [*, p | f] -> [* | v]
+[*, p:ptr | f:int] -> [* | v:int]
 word bytes
     let p f in
         p 2 + u8@ drop

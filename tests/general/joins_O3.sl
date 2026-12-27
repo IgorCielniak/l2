@@ -6,7 +6,7 @@ import stdlib.sl
 
 # n changes in the loop, k does not, last is of the first block and read
 # after the loop.
-#first_block [*, n:int | k:int] -> [* | r:int]
+[*, n:int | k:int] -> [* | r:int]
 word first_block
     0 0
     let n k last sum in
@@ -20,7 +20,7 @@ end noinline
 
 # one local changed on one way, one on both ways to the same number, one on
 # neither
-#joins [*, a:int | b:int] -> [* | r:int]
+[*, a:int | b:int] -> [* | r:int]
 word joins
     1 2 3
     let a b x y z in
@@ -31,7 +31,7 @@ word joins
 end noinline
 
 # a jump back by hand, past an if, with a value of the first round kept
-#back [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word back
     0 -1
     let n total first in
@@ -45,7 +45,7 @@ word back
 end noinline
 
 # breaks and continues out of two loops, a counter of each read after both
-#nested [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word nested
     0 0 0
     let n i j hits in
@@ -65,11 +65,11 @@ word nested
 end noinline
 
 # a loop in a guard, and in a word inlined on both ways of an if
-#small_sum [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word small_sum
     0 let n s in while n 0 > do n s+! -1 n+! end s end
 end
-#guarded [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word guarded
     let n in
     n match
@@ -80,7 +80,7 @@ word guarded
 end noinline
 
 # the stack itself: cells under the condition, moved on one way only
-#moved [*, a:int, b:int | c:int] -> [* | r:int]
+[*, a:int, b:int | c:int] -> [* | r:int]
 word moved
     dup 0 > if swap else 1 + end
     while dup 10 < do 3 + end
@@ -89,7 +89,7 @@ end noinline
 
 # a loop with nothing on the stack or in a local that changes: what its
 # condition read is used in the body, and read again each time round
-#in_memory [*, cell:ptr | seen:ptr] -> [*]
+[*, cell:ptr | seen:ptr] -> [*]
 word in_memory
     let cell seen in
         begin
@@ -101,7 +101,7 @@ word in_memory
 end noinline
 
 # a second way takes more cells than the first one read, a third more yet
-#deeper [*, a:int, b:int, c:int | d:int] -> [* | r:int]
+[*, a:int, b:int, c:int | d:int] -> [* | r:int]
 word deeper
     dup 1 == if drop 5
     elif dup 2 == if drop + 7 swap 8
@@ -109,15 +109,15 @@ word deeper
     10 * + 10 * + 10 * +
 end noinline
 
-#minus [* | x:int] -> [* | r:int]
+[* | int] -> [* | r:int]
 word minus neg end
-#minus_by_address [* | x:int] -> [* | r:int]
 # (called on the stack: it calls an address)
+[* | int] -> [* | r:int]
 word minus_by_address &minus call end noinline
 
 # a call on the stack on one way: the others' values, and the cells below
 # them, are in memory where they join
-#one_calls [*, a:int, b:int | how:int] -> [* | r:int]
+[*, a:int, b:int | how:int] -> [* | r:int]
 word one_calls
     3
     let how k in
@@ -130,7 +130,7 @@ word one_calls
 end noinline
 
 # the same in a loop, the call's way first or last
-#loop_calls [*, a:int, b:int | n:int] -> [* | r:int]
+[*, a:int, b:int | n:int] -> [* | r:int]
 word loop_calls
     let n in
         while n 0 > do
@@ -142,7 +142,7 @@ word loop_calls
         100 * +
     end
 end noinline
-#loop_calls_last [*, a:int, b:int | n:int] -> [* | r:int]
+[*, a:int, b:int | n:int] -> [* | r:int]
 word loop_calls_last
     let n in
         while n 0 > do
@@ -157,7 +157,7 @@ end noinline
 
 # values made on each way, a call on the stack above them on the last one:
 # the first ways' are written to memory at their ends
-#made [*, a:int, b:int | how:int] -> [* | r:int]
+[*, a:int, b:int | how:int] -> [* | r:int]
 word made
     dup 0 == if drop over 8 swap
     elif dup 1 == if drop 7 9
@@ -166,7 +166,7 @@ word made
 end noinline
 
 # the same with locals and the return stack
-#made_locals [*, a:int | b:int] -> [* | r:int]
+[*, a:int | b:int] -> [* | r:int]
 word made_locals
     1
     let a b k in
@@ -177,7 +177,7 @@ word made_locals
 end noinline
 
 # a loop the values go round
-#made_loop [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word made_loop
     0
     let n sum in
@@ -193,7 +193,7 @@ end noinline
 
 # a loop left at its condition, or from the middle after a call on the stack:
 # what the first block has goes to memory on the way out, the last round's
-#left_early [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word left_early
     let n in
         0 100

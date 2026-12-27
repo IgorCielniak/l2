@@ -22,14 +22,14 @@ global m1
 global m0_pos
 global m1_pos
 
-#rnd [* | n] -> [* | x]
+[* | n:int] -> [* | int]
 word rnd rng @ swap rng_below end
 
-#fail [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word fail "fail: " write_buf puts 1 fails+! end
 
-#splice [*, addr, len, pos, del, ins | ins_len] -> [*, addr | len]
 # The string with del bytes at pos replaced (a new one; the old freed).
+[*, addr:ptr, len:int, pos:int, del:int, ins:ptr | ins_len:int] -> [*, addr:ptr | len:int]
 word splice
     let a n pos del ia il in
         a pos ia il str_cat
@@ -39,7 +39,7 @@ word splice
     end
 end
 
-#mark_move [*, mp, pos, del, ins | gravity] -> [* | mp]
+[*, mp:int, pos:int, del:int, ins:int | gravity:int] -> [* | mp:int]
 word mark_move
     let mp pos del ins g in
         mp pos < if mp ret end
@@ -49,16 +49,16 @@ word mark_move
     end
 end
 
-#on_change [*, pos, del, ins_addr | ins_len] -> [*]
 # The listener: the same change to the copy.
+[*, pos:int, del:int, ins_addr:ptr | ins_len:int] -> [*]
 word on_change
     let pos del ia il in
         copy @ copy_n @ pos del ia il splice copy_n! copy!
     end
 end
 
-#random_text [*] -> [*, addr | len]
 # 1 to 6 bytes of a, b, c and newlines, as a new string.
+[*] -> [*, addr:ptr | len:int]
 word random_text
     8 strbuf_new
     6 rnd 1 + for
@@ -67,8 +67,8 @@ word random_text
     strbuf_detach
 end
 
-#edit [* | tb] -> [*]
 # One random change, to the buffer and the model.
+[* | tb:ptr] -> [*]
 word edit
     let tb in
         model_n @ 1 + rnd
@@ -88,8 +88,8 @@ word edit
     end
 end
 
-#check [* | tb] -> [*]
 # The buffer against the model.
+[* | tb:ptr] -> [*]
 word check
     let tb in
         tb tb_text
@@ -128,9 +128,9 @@ word check
     end
 end
 
-#remember [*, addr | len] -> [*]
 # Adds the text to the ones recorded.
 global texts
+[*, addr:ptr | len:int] -> [*]
 word remember
     let a n in texts @ a da_push n da_push texts! end
 end

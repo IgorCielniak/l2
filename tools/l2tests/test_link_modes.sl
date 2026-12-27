@@ -9,10 +9,10 @@
 
 import ./tools_support.sl
 
-#source [* | which] -> [*, addr | len]
 # The program of a case: 0 prints argc and "pie"; 1 prints with C's
 # printf (buffered: flushed only when the C library ends the program),
 # then 5, and exits with 7.
+[* | which:any] -> [*, addr:ptr | len:int]
 word source
     if
         "import stdlib.sl
@@ -24,9 +24,9 @@ word main \"hi from %s\\n\" drop \"libc\" drop 1 printf drop 5 puti cr 7 end
     end
 end
 
-#elf-type [*, addr | len] -> [* | type]
 # The e_type of the ELF file's contents: 2 for an executable, 3 for a
 # shared object (a PIE); -1 when it is too short.
+[*, addr:ptr | len:int] -> [* | type:int]
 word elf-type
     18 < if drop -1 ret end
     dup 16 + u8@ swap 17 + u8@ 8 shl bor

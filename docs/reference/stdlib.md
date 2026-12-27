@@ -4,7 +4,7 @@ What each module of `stdlib/` is for. (Part of the [language reference](README.m
 
 The other modules are imported by name (`import json.sl`); each imports what it
 needs. Each module's header comment shows its use, and each word has its stack
-effect comment.
+effect.
 
 | Module | What it has |
 |---|---|
@@ -17,7 +17,7 @@ effect comment.
 | `simd.sl` | vectors of 128 bits (SSE2), each a value of two cells of a kind of its own: `v2f` (2 doubles), `v4f` (4 floats), `v2i` and `v4i` (integers of 64 and 32 bits), `v16b` (16 bytes); loads and stores (`v4f@`, `v4f!`, `v4f_aligned@`), `v4f_splat`, `v4f_make`, lanes (`v4f_0`, `v4f_lane`, `v4f_set_lane`), arithmetic (`v4f+`, `v4f_min`, `v4f_sqrt`; `v16b_adds` saturates), comparisons to masks with `v4f_select` and `v4f_mask`, bits, shifts, shuffles (`v4f_reverse`, `v4f_zip_lo`), `v4f_sum`, conversions (`v4i>v4f`); at `-O3` they stay in xmm registers; see [tutorials/performance.md](../tutorials/performance.md#several-numbers-at-once) |
 | `arr.sl`, `dyn_arr.sl` | words on `[ ... ]` and `{ ... }` lists (`foreach`, sorting, ...); `da_foreach` and `strlist_foreach`, the same loop over a `dyn_arr` and a string list (`da da_foreach i in ... end` names the index); the counted loop `range`; `sort_by` (stable, by a comparator) on cells and `sort_records` on records of any size; `lower_bound`, `upper_bound`; growable arrays of cells, with edits at an index (`da_insert`, `da_remove`, `da_swap_remove`), `da_extend`, `da_find`, `da_reverse`, `da_each`, `da_sort_by`; new arrays from one: `da_slice`, `da_map`, `da_filter`; `da_get_or`, a lookup that is never outside the array |
 | `blk.sl` | the memory of the containers: `blk_alloc`, `blk_alloc0`, `blk_free`, `blk_realloc` (each given the block's size): hma's `halloc` up to `BLK_BIG` (256 KiB) bytes, a mapping of its own above, grown with `mremap` |
-| `blk.sl` (allocators) | an allocator is a record of three quotations, alloc `[* \| size] -> [* \| ptr]`, free `[*, ptr \| size] -> [*]` and realloc `[*, ptr, old \| new] -> [* \| ptr']`: `allocator_new`, `allocator_hma`, `arena_allocator`, `pool_allocator`, `slab_allocator`, `allocator_free`; the containers' `da_new_in`, `hm_new_in`, `pq_new_in`, `dq_new_in` and `strbuf_new_in` (allocator last) keep it for their growth and free (`da_allocator`, `hm_allocator`, `pq_allocator`, `dq_allocator`, `strbuf_allocator` read it; 0 is the default, blk.sl's) |
+| `blk.sl` (allocators) | an allocator is a record of three quotations, alloc `[* \| size:int] -> [* \| ptr]`, free `[*, ptr \| size:int] -> [*]` and realloc `[*, ptr, old:int \| new:int] -> [* \| ptr:ptr]`: `allocator_new`, `allocator_hma`, `arena_allocator`, `pool_allocator`, `slab_allocator`, `allocator_free`; the containers' `da_new_in`, `hm_new_in`, `pq_new_in`, `dq_new_in` and `strbuf_new_in` (allocator last) keep it for their growth and free (`da_allocator`, `hm_allocator`, `pq_allocator`, `dq_allocator`, `strbuf_allocator` read it; 0 is the default, blk.sl's) |
 | `hashmap.sl`, `smap.sl`, `set.sl`, `sortedmap.sl`, `deque.sl`, `pq.sl`, `intern.sl` | hash maps keyed by cells; maps keyed by strings (copies of the keys, or the caller's); sets of integers and of strings, an ordered map, a double-ended queue, a priority queue (`pq_pop` leaves the queue on the stack, as `da_pop` does), string interning; dyn_arr, hashmap, pq, deque and strbuf take their blocks from blk.sl |
 | `ring.sl` | the last N cells of a series (`ring_add`, `ring_last`: in one piece, for a chart or an average), nothing allocated after `ring_new` |
 | `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror` (either sign) |
@@ -96,8 +96,8 @@ group, and no error of a task is lost.
 import stdlib.sl
 import taskgroup.sl
 
-#price [* | n] -> [* | price]
 # As if a server was asked for it.
+[* | n:int] -> [* | price:int]
 word price dup async_sleep_ms 100 * end
 
 word main
@@ -125,15 +125,15 @@ Connection timed out
 
 | Word | Effect | What it does |
 |---|---|---|
-| `task_start` | `[* \| q] -> [*]` | starts a task that runs the quotation |
-| `task_call` | `[* \| q] -> [* \| call]` | the same for a quotation that leaves a result |
-| `task_result` | `[* \| call] -> [* \| value]` | waits for the result; throws `-ECANCELED` when the task ended without one |
-| `task_done?` | `[* \| call] -> [* \| flag]` | 1 when its task has ended |
-| `task_cancel` | `[* \| call] -> [*]` | cancels this task alone |
-| `task_group_current` | `[*] -> [* \| group]` | the innermost group here, 0 for none: hand it to other code |
-| `task_group_start` | `[*, group \| q] -> [*]` | `task_start` in that group |
-| `task_group_cancel` | `[* \| group] -> [*]` | cancels its tasks, and its BODY |
-| `task_group_count` | `[* \| group] -> [* \| n]` | how many of its tasks have not ended |
+| `task_start` | `[* \| q:Quot] -> [*]` | starts a task that runs the quotation |
+| `task_call` | `[* \| q:Quot] -> [* \| call:TaskCall]` | the same for a quotation that leaves a result |
+| `task_result` | `[* \| call:TaskCall] -> [* \| value:int]` | waits for the result; throws `-ECANCELED` when the task ended without one |
+| `task_done?` | `[* \| call:TaskCall] -> [* \| bool]` | 1 when its task has ended |
+| `task_cancel` | `[* \| call:TaskCall] -> [*]` | cancels this task alone |
+| `task_group_current` | `[*] -> [* \| group:TaskGroup\|0]` | the innermost group here, 0 for none: hand it to other code |
+| `task_group_start` | `[*, group:TaskGroup \| q:Quot] -> [*]` | `task_start` in that group |
+| `task_group_cancel` | `[* \| group:TaskGroup] -> [*]` | cancels its tasks, and its BODY |
+| `task_group_count` | `[* \| group:TaskGroup] -> [* \| n:int]` | how many of its tasks have not ended |
 
 **Quotations.** `q( fd | fd client ) task_start` gives the task a copy of `fd`. The group
 frees the quotation. A new task first runs when the code that started it waits.
@@ -221,12 +221,12 @@ disk has answered. These words let only the task wait that calls them:
 
 | Word | Effect | What it does |
 |---|---|---|
-| `async_file_read` | `[*, path \| len] -> [*, addr, len \| ok]` | `file_read` |
-| `async_file_write` | `[*, path, len, data \| data_len] -> [* \| res]` | `file_write` |
-| `async_open` | `[*, path, len, flags \| mode] -> [* \| fd]` | `open_file` |
-| `async_read_at`, `async_write_at` | `[*, fd, buf, len \| offset] -> [* \| n]` | all of `len`, from that place in the file |
-| `async_fsync` | `[* \| fd] -> [* \| res]` | waits until the file is on the disk |
-| `async_stat` | `[*, path, len \| st] -> [* \| res]` | fills a `struct stat`, 144 bytes |
+| `async_file_read` | `[*, path:ptr \| len:int] -> [*, addr:ptr\|0, len:int \| ok:bool]` | `file_read` |
+| `async_file_write` | `[*, path:ptr, len:int, data:ptr \| data_len:int] -> [* \| res:int]` | `file_write` |
+| `async_open` | `[*, path:ptr, len:int, flags:int \| mode:int] -> [* \| fd:Fd]` | `open_file` |
+| `async_read_at`, `async_write_at` | `[*, fd:Fd, buf:ptr, len:int \| offset:int] -> [* \| n:int]` | all of `len`, from that place in the file |
+| `async_fsync` | `[* \| fd:Fd] -> [* \| res:int]` | waits until the file is on the disk |
+| `async_stat` | `[*, path:ptr, len:int \| st:ptr] -> [* \| res:int]` | fills a `struct stat`, 144 bytes |
 
 Without a ring they are ordinary calls, which hold up all tasks.
 
@@ -312,11 +312,11 @@ end
 
 | Word | Effect | What it does |
 |---|---|---|
-| `mem_pair` | `[*] -> [*, a \| b]` | two connected non-blocking ends, in place of a connection |
-| `mem_listener` | `[*] -> [* \| fd]` | a listener for `async_accept` and `ev_on_fd` |
-| `mem_connect` | `[* \| listener] -> [* \| fd]` | a client of it |
-| `async_max_steps` | `[* \| n] -> [*]` | fail after n steps of tasks |
-| `async_fake` | `[* \| seed] -> [*]` | start such a clock and order outside a test |
+| `mem_pair` | `[*] -> [*, a:Fd \| b:Fd]` | two connected non-blocking ends, in place of a connection |
+| `mem_listener` | `[*] -> [* \| fd:Fd]` | a listener for `async_accept` and `ev_on_fd` |
+| `mem_connect` | `[* \| listener:Fd] -> [* \| fd:Fd]` | a client of it |
+| `async_max_steps` | `[* \| n:int] -> [*]` | fail after n steps of tasks |
+| `async_fake` | `[* \| seed:int] -> [*]` | start such a clock and order outside a test |
 | `async_fake_off` | `[*] -> [*]` | end it |
 
 **Real descriptors.** What the process does itself takes no time: pipes, event counters and
@@ -338,13 +338,13 @@ nothing.
 
 | Word | Effect | It says |
 |---|---|---|
-| `thread_note_release` | `[* \| addr] -> [*]` | what this thread did so far is before what a thread does after its `thread_note_acquire` of `addr`; written before the instruction the other waits for |
-| `thread_note_acquire` | `[* \| addr] -> [*]` | this thread is after each such release; written after the wait |
-| `thread_note_locked` | `[* \| lock] -> [*]` | this thread has the lock at that address now |
-| `thread_note_unlocked` | `[* \| lock] -> [*]` | it is about to give it back |
-| `thread_note_read` | `[*, addr \| len] -> [*]` | `:asm` code here reads these bytes |
-| `thread_note_write` | `[*, addr \| len] -> [*]` | `:asm` code here writes them |
-| `thread_note_races` | `[*, addr, len, why \| whylen] -> [*]` | threads use these bytes with no order, on purpose, and why that is right |
+| `thread_note_release` | `[* \| addr:ptr] -> [*]` | what this thread did so far is before what a thread does after its `thread_note_acquire` of `addr`; written before the instruction the other waits for |
+| `thread_note_acquire` | `[* \| addr:ptr] -> [*]` | this thread is after each such release; written after the wait |
+| `thread_note_locked` | `[* \| lock:ptr] -> [*]` | this thread has the lock at that address now |
+| `thread_note_unlocked` | `[* \| lock:ptr] -> [*]` | it is about to give it back |
+| `thread_note_read` | `[*, addr:ptr \| len:int] -> [*]` | `:asm` code here reads these bytes |
+| `thread_note_write` | `[*, addr:ptr \| len:int] -> [*]` | `:asm` code here writes them |
+| `thread_note_races` | `[*, addr:ptr, len:int, why:ptr \| whylen:int] -> [*]` | threads use these bytes with no order, on purpose, and why that is right |
 
 A spin lock:
 
@@ -355,8 +355,8 @@ global gate
 global count
 global lost
 
-#spin_take [* | p] -> [*]
-:asm spin_take [* | p:rdi] -> [*] {
+[* | p:any:rdi] -> [*]
+:asm spin_take {
 .again:
     mov eax, 1
     xchg [rdi], eax
@@ -367,12 +367,15 @@ global lost
 .done:
 }
 ;
-#spin_give [* | p] -> [*]
-:asm spin_give [* | p:rdi] -> [*] { mov dword [rdi], 0 } ;
+[* | p:any:rdi] -> [*]
+:asm spin_give { mov dword [rdi], 0 } ;
 
+[*] -> [*]
 word take gate spin_take gate thread_note_locked end
+[*] -> [*]
 word give gate thread_note_unlocked gate spin_give end
 
+[* | any] -> [* | int]
 word work
     drop 1000 for take 1 count+! give 1 lost+! end 0
 end
@@ -426,14 +429,14 @@ import libs/bpf.sl
 bpf-license "GPL"
 bpf-map calls hash u32 int 4096         # name, kind, key, value, how many entries
 
-#on_call [* | ctx:ptr] -> [* | n:int]
+[* | ctx:ptr] -> [* | n:int]
 word on_call
     drop
     bpf_pid let pid in 1 &pid calls bpf_add_at end
     0
 end bpf-program "tracepoint/raw_syscalls/sys_enter"
 
-#show [*, key:ptr | value:ptr] -> [*]
+[*, key:ptr | value:ptr] -> [*]
 word show let key value in key u32@ value @ "%d made %d calls" sprintf 2dup puts str_free end end
 
 word main
@@ -476,8 +479,8 @@ If `sudo` does not find `l2`, write `sudo "$(command -v l2)" top`.
 
 | Word | |
 |---|---|
-| `bpf_add_at` | `[*, n, key:ptr \| map] -> [*]`: adds n to the value of the key, and makes it when there is none. No count is lost when two processors do it at once |
-| `bpf_at` | `[*, key:ptr \| map] -> [* \| value:ptr]`: the value of the key, made of zeros when there is none; 0 when the map is full |
+| `bpf_add_at` | `[*, n:int, key:ptr \| map:any] -> [*]`: adds n to the value of the key, and makes it when there is none. No count is lost when two processors do it at once |
+| `bpf_at` | `[*, key:ptr \| map:any] -> [* \| value:ptr]`: the value of the key, made of zeros when there is none; 0 when the map is full |
 | `bpf_find`, `bpf_put`, `bpf_delete` | read, write and remove an entry |
 | `bpf_lost` | how often `bpf_at` and `bpf_add_at` found no room in the map |
 | `bpf_each` | calls a quotation with each key and value |
@@ -617,19 +620,19 @@ Mercury         4879
 
 | Word | Effect | |
 |---|---|---|
-| `tui_table_new`, `tui_table_free` | `[* \| cells] -> [* \| t]`, `[* \| t] -> [*]` | cells: `[*, sb, row \| col] -> [* \| sb]`, appends a cell's text |
-| `tui_table_column` | `[*, t, title, len, width \| flags] -> [*]` | one more column |
-| `tui_table_set_count` | `[*, t \| n] -> [*]` | there are n rows now: after every change of the rows |
-| `tui_table_draw` | `[*, t, scr, row, col, height \| width] -> [*]` | |
-| `tui_table_key` | `[*, t \| key] -> [* \| result]` | 1 when it used the key, 2 to open the row (Enter, a click on the row selected), else 0 |
-| `tui_table_row`, `tui_table_sel` | `[* \| t] -> [* \| row]` | the row selected, or -1; its place on the list |
-| `tui_table_select`, `tui_table_select_at` | `[*, t \| row] -> [* \| flag]`, `[*, t \| i] -> [*]` | |
-| `tui_table_count`, `tui_table_row_at` | `[* \| t] -> [* \| n]`, `[*, t \| i] -> [* \| row]` | the rows after the filter, and which is at place i |
-| `tui_table_sort` | `[*, t, col \| dir] -> [*]` | dir 1, or -1 for the greatest first; equal rows keep their order; col -1: unsorted |
-| `tui_table_sort_turn`, `tui_table_sort_step` | `[*, t \| col] -> [*]`, `[*, t \| by] -> [*]` | as a click on the title does; by the next column (1) or the one before (-1) |
-| `tui_table_filter` | `[*, t, text \| len] -> [*]` | only rows with each word of the text |
-| `tui_table_show`, `tui_table_title` | `[*, t, col \| flag] -> [*]`, `[*, t, col, title \| len] -> [*]` | hides or shows a column, another title |
-| `tui_table_refresh` | `[* \| t] -> [*]` | filters and sorts again |
+| `tui_table_new`, `tui_table_free` | `[* \| cells:any] -> [* \| t:any]`, `[* \| t:any] -> [*]` | cells: `[*, sb:any, row:int \| col:int] -> [* \| sb:int]`, appends a cell's text |
+| `tui_table_column` | `[*, t:any, title:any, len:int, width:int \| flags:any] -> [*]` | one more column |
+| `tui_table_set_count` | `[*, t:any \| n:int] -> [*]` | there are n rows now: after every change of the rows |
+| `tui_table_draw` | `[*, t:any, scr:any, row:int, col:int, height:int \| width:int] -> [*]` | |
+| `tui_table_key` | `[*, t:any \| key:any] -> [* \| result:any]` | 1 when it used the key, 2 to open the row (Enter, a click on the row selected), else 0 |
+| `tui_table_row`, `tui_table_sel` | `[* \| t:any] -> [* \| row:int]` | the row selected, or -1; its place on the list |
+| `tui_table_select`, `tui_table_select_at` | `[*, t:any \| row:int] -> [* \| bool]`, `[*, t:any \| i:int] -> [*]` | |
+| `tui_table_count`, `tui_table_row_at` | `[* \| t:any] -> [* \| n:int]`, `[*, t:any \| i:int] -> [* \| row:int]` | the rows after the filter, and which is at place i |
+| `tui_table_sort` | `[*, t:any, col:int \| dir:any] -> [*]` | dir 1, or -1 for the greatest first; equal rows keep their order; col -1: unsorted |
+| `tui_table_sort_turn`, `tui_table_sort_step` | `[*, t:any \| col:int] -> [*]`, `[*, t:any \| by:any] -> [*]` | as a click on the title does; by the next column (1) or the one before (-1) |
+| `tui_table_filter` | `[*, t:any, text:any \| len:int] -> [*]` | only rows with each word of the text |
+| `tui_table_show`, `tui_table_title` | `[*, t:any, col:int \| bool] -> [*]`, `[*, t:any, col:int, title:any \| len:int] -> [*]` | hides or shows a column, another title |
+| `tui_table_refresh` | `[* \| t:any] -> [*]` | filters and sorts again |
 
 The width of a column is exact, or with a flag the least it gets. The flags are or-ed together:
 
@@ -650,13 +653,13 @@ These fields take a quotation each, which stays the program's:
 
 | Field | Effect | |
 |---|---|---|
-| `t.keys` | `[* \| row:int] -> [* \| key]` | a number that is the row's own, as a process's: the selection stays on it when the rows change |
+| `t.keys` | `[* \| row:int] -> [* \| key:any]` | a number that is the row's own, as a process's: the selection stays on it when the rows change |
 | `t.values` | `[*, row:int \| col:int] -> [* \| n:int]` | what a column of numbers is sorted by; without it the number in the cell's text |
-| `t.where` | `[* \| row:int] -> [* \| flag]` | 0 leaves the row out |
+| `t.where` | `[* \| row:int] -> [* \| bool]` | 0 leaves the row out |
 | `t.style` | `[*, row:int, col:int \| attr:int] -> [* \| attr:int]` | how a cell looks |
-| `t.more` | `[* \| n:int] -> [*, count:int \| more:flag]` | for rows that are read as they are needed: asked to know at least n, it leaves how many it knows and whether there are more |
+| `t.more` | `[* \| n:int] -> [*, count:int \| more:bool]` | for rows that are read as they are needed: asked to know at least n, it leaves how many it knows and whether there are more |
 | `t.sorter` | `[*, col:int \| dir:int] -> [*]` | the program sorts its rows itself (a database): called when the user asks for another order |
-| `t.find` | `[* \| key] -> [* \| row:int]` | the row with that key, or -1, in place of a look at every row |
+| `t.find` | `[* \| key:any] -> [* \| row:int]` | the row with that key, or -1, in place of a look at every row |
 
 - Sorting or filtering looks at every row. 100,000 rows take 20 ms to sort by `t.values`, 60 to
   80 ms by their text, and 12 ms to filter.
@@ -672,13 +675,13 @@ These fields take a quotation each, which stays the program's:
 import stdlib.sl
 import hook.sl
 
-#on-error [*, code:int, msg:ptr | len:int] -> [*]
 # Called for each request that fails.
+[*, code:int, msg:ptr | len:int] -> [*]
 hook on-error
 
-#log_error [*, code:int, msg:ptr | len:int] -> [*]
+[*, code:int, msg:ptr | len:int] -> [*]
 word log_error puts puti cr end
-#quiet [*, code:int, msg:ptr | len:int] -> [*]
+[*, code:int, msg:ptr | len:int] -> [*]
 word quiet 2drop drop end
 
 word main
@@ -701,10 +704,8 @@ read error
 -5
 ```
 
-- A hook needs its effect: in the comment above it, or after its name,
-  `hook on-error [*, code:int] -> [*]`.
-- `hook on-error &log_error` (the effect may stand between) gives it the handler it has at
-  first. Without one, a call before the first `is` ends the program with status 1 and
+- A hook needs its effect above it.
+- `hook on-error &log_error` gives it the handler it has at first. Without one, a call before the first `is` ends the program with status 1 and
   `error: the hook on-error is called and has no handler (&WORD is on-error)`.
 - What `is` is given is checked against the hook's effect, as the code given to any word is
   ([kinds.md](kinds.md#code-given-to-a-word)): another number of cells is
@@ -726,7 +727,7 @@ import stack.sl
 
 stack todo 64
 
-#count_down [* | n:int] -> [*]
+[* | n:int] -> [*]
 word count_down for i in i >todo end end
 
 word main
@@ -746,12 +747,12 @@ end
 
 | Word | Effect | |
 |---|---|---|
-| `>NAME` | `[* \| x] -> [*]` | puts x on it |
-| `NAME>` | `[*] -> [* \| x]` | takes the top one off |
-| `NAME@` | `[*] -> [* \| x]` | the top one, left there |
-| `NAME.depth` | `[*] -> [* \| n]` | how many are on it |
+| `>NAME` | `[* \| any] -> [*]` | puts x on it |
+| `NAME>` | `[*] -> [* \| any]` | takes the top one off |
+| `NAME@` | `[*] -> [* \| any]` | the top one, left there |
+| `NAME.depth` | `[*] -> [* \| n:int]` | how many are on it |
 | `NAME.clear` | `[*] -> [*]` | takes them all off |
-| `NAME.data` | `[*] -> [* \| cells]` | where its cells are, the bottom one first |
+| `NAME.data` | `[*] -> [* \| cells:any]` | where its cells are, the bottom one first |
 
 - The words are a few instructions and look at no limit. A program built with `--debug`,
   `--check-dstack`, `--check-memory` or `-D L2_CHECK_STACKS` checks each: it stops (SIGABRT, status 134) with
@@ -807,14 +808,14 @@ error: config.json:4:3: users[1]: the field 'id' is missing: expected an int
 
 | Word | Effect | |
 |---|---|---|
-| `NAME.load` | `[*, path \| len] -> [*, v:NAME, err \| err_len]` | reads a file: err is empty, or v is 0 and err (a new string) says what is wrong |
-| `NAME.parse` | `[*, text \| len] -> [*, v:NAME, err \| err_len]` | the same for a text |
-| `NAME.save` | `[*, v:NAME, path \| len] -> [* \| res]` | writes it to a file: 0 or a negative errno |
+| `NAME.load` | `[*, path:any \| len:int] -> [*, v:NAME, err:ptr \| err_len:int]` | reads a file: err is empty, or v is 0 and err (a new string) says what is wrong |
+| `NAME.parse` | `[*, text:any \| len:int] -> [*, v:NAME, err:ptr \| err_len:int]` | the same for a text |
+| `NAME.save` | `[*, v:NAME, path:any \| len:int] -> [* \| res:any]` | writes it to a file: 0 or a negative errno |
 | `NAME.text` | `[*, sb:ptr \| v:NAME] -> [* \| sb:ptr]` | appends it to a `strbuf.sl` buffer |
 | `NAME.free` | `[* \| v:NAME] -> [*]` | frees it with all its strings and arrays |
-| `NAME.sample` | `[*] -> [*, addr \| len]` | FILE's text, in the program only when it is used |
-| `S.F[]`, `S.F@[]` | `[*, v:S \| i] -> [* \| e]` | the address of element i of the array F, and its value (not of structs); on a local, `i v.users[]`. No index is checked |
-| `exit_if_error` | `[*, v, err \| err_len] -> [* \| v]` | prints err and ends the program with status 1 when there is one |
+| `NAME.sample` | `[*] -> [*, addr:ptr \| len:int]` | FILE's text, in the program only when it is used |
+| `S.F[]`, `S.F@[]` | `[*, v:S \| i:int] -> [* \| e:any]` | the address of element i of the array F, and its value (not of structs); on a local, `i v.users[]`. No index is checked |
+| `exit_if_error` | `[*, v, err:ptr \| err_len:int] -> [* \| v]` | prints err and ends the program with status 1 when there is one |
 
 FILE is a sample, not a schema. This is made of its values:
 
@@ -878,7 +879,7 @@ grammar Calc
     rule atom "a number" -> int = "(" expr ")" / <[0-9]+> { parse_int drop }
 end
 
-#neg [* | x:int] -> [* | y:int]
+[* | int] -> [* | y:int]
 word neg 0 swap - end
 
 word main
@@ -900,9 +901,9 @@ to match it.
 |---|---|
 | `skip E` | what may stand between tokens: blanks, comments |
 | `token NAME ["what"] = E` | a piece of text, nothing skipped inside |
-| `rule NAME ["what"] [-> KIND] = E` | text may be skipped before each part; with a KIND it leaves a value of it |
+| `rule NAME ["what"] [*] -> [* \| KIND] = E` | text may be skipped before each part; with a KIND it leaves a value of it |
 | `node NAME ["what"] = E` | a rule that makes a node of a tree |
-| `operators NAME ["what"] [-> KIND] = OPERAND LEVEL ...` | operators; the levels are `left`, `right`, `prefix` and `postfix`, the weakest first, each with `"text" { ACTION }` for its operators |
+| `operators NAME ["what"] [*] -> [* \| KIND] = OPERAND LEVEL ...` | operators; the levels are `left`, `right`, `prefix` and `postfix`, the weakest first, each with `"text" { ACTION }` for its operators |
 
 `"what"` is what an error calls it. In an expression E:
 
@@ -938,9 +939,9 @@ to match it.
 
 | Word | Effect | |
 |---|---|---|
-| `NAME.parse` | `[*, text \| len] -> [*, v, err \| err_len]` | err is empty, or v is 0 and err (a new string) says what is wrong; without a value `[*, err \| err_len]`. `exit_if_error` prints it and ends the program |
+| `NAME.parse` | `[*, text:any \| len:int] -> [*, v:any, err:ptr \| err_len:int]` | err is empty, or v is 0 and err (a new string) says what is wrong; without a value `[*, err \| err_len]`. `exit_if_error` prints it and ends the program |
 | `NAME.show` | `[*, sb:ptr \| node:PegNode] -> [* \| sb:ptr]` | a tree as text: `(sum (num "1") (num "2"))` |
-| `NAME.kind_name` | `[* \| kind] -> [*, addr \| len]` | the name of a node's kind |
+| `NAME.kind_name` | `[* \| kind:any] -> [*, addr:ptr \| len:int]` | the name of a node's kind |
 | `peg_free` | `[* \| root:PegNode] -> [*]` | frees a tree at once |
 
 With `node` definitions `NAME.parse` leaves the root of a tree of `PegNode`s: `node.kind@` (a const
@@ -964,8 +965,8 @@ import stdlib.sl
 import fs.sl
 import sqlite_write.sl          # (sqlite.sl alone when nothing is written)
 
-#books [* | path:str] -> [*]
 # Writes the file that main reads.
+[* | path:str] -> [*]
 word books
     sq_create let db:Sqlite in
         defer db sq_close end
@@ -1221,13 +1222,13 @@ A group that took no part in the match is "" at address 0.
 
 | Word | Effect | What it does |
 |---|---|---|
-| `NAME.matches?` | `[*, text \| len] -> [* \| flag]` | whether it matches somewhere in the text |
-| `NAME.search` | `[*, text \| len] -> [* \| m:NAME]` | the first match, 0 for none; `m` is one place for the pattern, which the next `NAME.search` writes again |
-| `NAME.search_from` | `[*, m:NAME, text, len \| start] -> [* \| found]` | the first match from the position `start` on, into an `m` of your own |
-| `NAME.next` | `[*, m:NAME, text \| len] -> [* \| found]` | the match after the one in `m`, or the first when `m` is zeros |
-| `NAME.count` | `[*, text \| len] -> [* \| n]` | how many matches there are |
-| `NAME.find_all`, `NAME.split` | `[*, text \| len] -> [* \| sl]` | `regex_find_all`, `regex_split`: a string list |
-| `NAME.replace` | `[*, text, len, new \| new_len] -> [*, addr \| len]` | `regex_replace`: a new string, with `\1` and `\g<N>` for the groups |
+| `NAME.matches?` | `[*, text:any \| len:int] -> [* \| bool]` | whether it matches somewhere in the text |
+| `NAME.search` | `[*, text:any \| len:int] -> [* \| m:NAME]` | the first match, 0 for none; `m` is one place for the pattern, which the next `NAME.search` writes again |
+| `NAME.search_from` | `[*, m:NAME, text:any, len:int \| start:any] -> [* \| found:any]` | the first match from the position `start` on, into an `m` of your own |
+| `NAME.next` | `[*, m:NAME, text:any \| len:int] -> [* \| found:any]` | the match after the one in `m`, or the first when `m` is zeros |
+| `NAME.count` | `[*, text:any \| len:int] -> [* \| n:int]` | how many matches there are |
+| `NAME.find_all`, `NAME.split` | `[*, text:any \| len:int] -> [* \| sl:any]` | `regex_find_all`, `regex_split`: a string list |
+| `NAME.replace` | `[*, text:any, len:int, new:ptr \| new_len:int] -> [*, addr:ptr \| len:int]` | `regex_replace`: a new string, with `\1` and `\g<N>` for the groups |
 
 - Options stand in the pattern, at its start: `(?i)`, `(?m)`, `(?s)`, or together `(?im)`.
 - A wrong pattern is the error `regex-invalid`, at its place in the string:
@@ -1265,7 +1266,7 @@ are told how many digits to leave and how to round.
 import stdlib.sl
 import decimal.sl
 
-#show [* | d:Dec] -> [*]
+[* | d:Dec] -> [*]
 word show dup dec_to_str 2dup puts str_free dec_free end
 
 word main
@@ -1290,17 +1291,17 @@ end
 
 | Word | Effect | |
 |---|---|---|
-| `dec_parse` | `[*, addr \| len] -> [*, d \| ok]` | `12`, `-0.50`, `.5`, `1.5e3`; `0 0` for another text |
-| `dec_new` | `[*, n \| scale] -> [* \| d]` | `1999 2` is 19.99 |
+| `dec_parse` | `[*, addr:ptr \| len:int] -> [*, d:Dec \| ok:bool]` | `12`, `-0.50`, `.5`, `1.5e3`; `0 0` for another text |
+| `dec_new` | `[*, n:int \| scale:int] -> [* \| d:Dec]` | `1999 2` is 19.99 |
 | `dec_from_int`, `dec_from_float`, `dec_from_big` | | from a cell, a double (its shortest text: 0.1 is 0.1; leaves `d ok`), a big and a scale |
-| `dec_to_str` | `[* \| d] -> [*, addr \| len]` | a new string, all digits: `1000.00` |
-| `dec_to_int` | `[*, d \| mode] -> [*, n \| ok]` | rounded to a whole number; `0 0` when no cell holds it |
+| `dec_to_str` | `[* \| d:Dec] -> [*, addr:ptr \| len:int]` | a new string, all digits: `1000.00` |
+| `dec_to_int` | `[*, d:Dec \| mode:Rounding] -> [*, n:int \| ok:bool]` | rounded to a whole number; `0 0` when no cell holds it |
 | `dec_to_float`, `dec_to_big` | | the nearest double; the number without its point |
-| `dec_add`, `dec_sub`, `dec_mul` | `[*, a \| b] -> [* \| d]` | the larger scale of the two; for a product the sum of both |
-| `dec_div` | `[*, a, b, places \| mode] -> [* \| d]` | 0, no Dec, when b is zero |
-| `dec_round` | `[*, d, places \| mode] -> [* \| d]` | exactly that many digits after the point: 2.5 to 2 is 2.50; below 0 to tens, hundreds |
-| `dec_trim` | `[* \| d] -> [* \| d]` | without the zeros at its end: 2.500 is 2.5 |
-| `dec_cmp` | `[*, a \| b] -> [* \| c]` | -1, 0, 1; 1.0 and 1.00 are equal |
+| `dec_add`, `dec_sub`, `dec_mul` | `[*, a:Dec \| b:Dec] -> [* \| d:Dec]` | the larger scale of the two; for a product the sum of both |
+| `dec_div` | `[*, a:Dec, b:Dec, places:int \| mode:Rounding] -> [* \| d:Dec]` | 0, no Dec, when b is zero |
+| `dec_round` | `[*, d:Dec, places:int \| mode:Rounding] -> [* \| d:Dec]` | exactly that many digits after the point: 2.5 to 2 is 2.50; below 0 to tens, hundreds |
+| `dec_trim` | `[* \| d:Dec] -> [* \| d:Dec]` | without the zeros at its end: 2.500 is 2.5 |
+| `dec_cmp` | `[*, a:Dec \| b:Dec] -> [* \| c:int]` | -1, 0, 1; 1.0 and 1.00 are equal |
 | `dec_neg`, `dec_abs`, `dec_copy`, `dec_sign`, `dec_zero?`, `dec_scale`, `dec_free` | | |
 
 - The modes: `ROUND_HALF_EVEN`, `ROUND_HALF_UP`, `ROUND_HALF_DOWN`, `ROUND_UP` (away from
@@ -1319,8 +1320,8 @@ import hma.sl
 import hash.sl
 import secret.sl
 
-#signed? [*, msg:ptr, msg_len:int, mac:ptr | mac_len:int] -> [* | flag:flag]
 # Whether the mac is the message's.
+[*, msg:ptr, msg_len:int, mac:ptr | mac_len:int] -> [* | bool]
 word signed?
   let msg:str mac:str in
     32 halloc let buf in
@@ -1341,11 +1342,11 @@ end
 0
 ```
 
-- `secret_eq?` `[*, a, a_len, b | b_len] -> [* | flag]` reads every byte of two strings of
+- `secret_eq?` `[*, a:ptr, a_len:int, b:ptr | b_len:int] -> [* | bool]` reads every byte of two strings of
   the same length and jumps on none: the time depends on the length alone. Of two lengths
   it is 0 at once, so whether the lengths are equal shows. When that must not show, compare
   digests, which all have the same.
-- `secret_wipe` `[*, addr | len] -> [*]` sets the bytes to 0 at every optimization level,
+- `secret_wipe` `[*, addr:ptr | len:int] -> [*]` sets the bytes to 0 at every optimization level,
   also when the memory is freed or left right after. Copies made before stay where they are.
 - `hmac_sha256` wipes the key's copy with it.
 
@@ -1384,11 +1385,11 @@ The numbers:
 
 | Word | Effect | |
 |---|---|---|
-| `chart_bar`, `chart_bar_f` | `[*, c, label, len \| value] -> [*]` | one more bar, of a whole number or a float |
-| `chart_series`, `chart_series_f` | `[*, c, name, len, vals \| n] -> [*]` | one more series: a copy of n cells, whole numbers or floats |
-| `chart_clear` | `[* \| c] -> [*]` | takes them all off |
+| `chart_bar`, `chart_bar_f` | `[*, c:Chart, label:ptr, len:int \| value:float] -> [*]` | one more bar, of a whole number or a float |
+| `chart_series`, `chart_series_f` | `[*, c:Chart, name:ptr, len:int, vals:ptr \| n:int] -> [*]` | one more series: a copy of n cells, whole numbers or floats |
+| `chart_clear` | `[* \| c:Chart] -> [*]` | takes them all off |
 
-The pictures, each `[*, sb | c] -> [* | sb]`:
+The pictures, each `[*, sb:a | c:any] -> [* | sb:a]`:
 
 | Word | |
 |---|---|
@@ -1397,8 +1398,8 @@ The pictures, each `[*, sb | c] -> [* | sb]`:
 | `chart_lines` | the series as lines over an x axis, each with its name at its end |
 | `chart_histogram` | how many numbers of the first series are in each range |
 | `chart_heat` | a row a series, darker for more, and a key |
-| `chart_spark` | `[*, sb, c, vals \| n] -> [* \| sb]`: n numbers as a line like `▁▂▄▇█▆▃` (`chart_spark_f`: floats) |
-| `chart_gauge` | `[*, sb, c, part, whole \| width] -> [* \| sb]`: one bar, filled up with spaces: a column of a table |
+| `chart_spark` | `[*, sb:ptr, c:Chart, vals:ptr \| n:int] -> [* \| sb:ptr]`: n numbers as a line like `▁▂▄▇█▆▃` (`chart_spark_f`: floats) |
+| `chart_gauge` | `[*, sb:ptr, c:Chart, part:int, whole:int \| width:int] -> [* \| sb:ptr]`: one bar, filled up with spaces: a column of a table |
 
 `chart_new` looks at standard output: the terminal's width (80 when it is none), colours only
 on a terminal (`term_color?`), and plain ASCII when `LC_ALL`, `LC_CTYPE` or `LANG` do not name
@@ -1434,7 +1435,7 @@ import metrics.sl
 global jobs
 global took
 
-#work [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word work 0 swap for i in i + end end
 
 word main
@@ -1454,22 +1455,22 @@ end
 
 | Word | Effect | |
 |---|---|---|
-| `counter_new` | `[*, name, len, help \| len] -> [* \| c]` | a counter, or the one of that name |
-| `counter_inc`, `counter_add` | `[* \| c]`, `[*, c \| n] -> [*]` | one more, n more |
-| `gauge_new` | `[*, name, len, help, len \| unit] -> [* \| g]` | |
-| `gauge_set`, `gauge_add` | `[*, g \| x] -> [*]` | |
-| `gauge_call` | `[*, name, len, help, len, unit \| q] -> [*]` | a gauge whose number the quotation gives when it is read |
-| `histogram_new` | `[*, name, len, help, len \| unit] -> [* \| h]` | unit: `METRIC_COUNT`, `METRIC_NS`, `METRIC_BYTES` |
-| `histogram_observe` | `[*, h \| x] -> [*]` | one more number |
-| `timed` | `[*, h \| q] -> [*]` | calls the quotation and counts how long it took |
-| `histogram_since` | `[*, h \| start] -> [*]` | the time since `start` (a `monotonic_ns`) |
-| `counter_with`, `gauge_with`, `histogram_with` | `[*, m, label, len, value \| len] -> [* \| m]` | the metric with that label |
-| `counter_value`, `gauge_value` | `[* \| m] -> [* \| n]` | |
-| `histogram_count`, `histogram_sum` | `[* \| h] -> [* \| n]` | |
-| `histogram_percentile` | `[*, h \| p] -> [* \| x]` | the number p percent are not above (a float; 100.0: the greatest) |
-| `histogram_range` | `[*, h, low \| high] -> [*]` | the sizes Prometheus is told about |
-| `metrics_text` | `[* \| sb] -> [* \| sb]` | all, in Prometheus' text format |
-| `metrics_report` | `[*, sb \| chart] -> [* \| sb]` | all, for a terminal |
+| `counter_new` | `[*, name:ptr, len:int, help:ptr \| len:int] -> [* \| c:Counter]` | a counter, or the one of that name |
+| `counter_inc`, `counter_add` | `[* \| c]`, `[*, c:any \| n:int] -> [*]` | one more, n more |
+| `gauge_new` | `[*, name:ptr, len:int, help:ptr, len:int \| unit:int] -> [* \| g:Gauge]` | |
+| `gauge_set`, `gauge_add` | `[*, g:Gauge \| int] -> [*]` | |
+| `gauge_call` | `[*, name:ptr, len:int, help:ptr, len:int, unit:int \| q:Quot] -> [*]` | a gauge whose number the quotation gives when it is read |
+| `histogram_new` | `[*, name:ptr, len:int, help:ptr, len:int \| unit:int] -> [* \| h:Histogram]` | unit: `METRIC_COUNT`, `METRIC_NS`, `METRIC_BYTES` |
+| `histogram_observe` | `[*, h:Histogram \| int] -> [*]` | one more number |
+| `timed` | `[*, h:Histogram \| q:Quot] -> [*]` | calls the quotation and counts how long it took |
+| `histogram_since` | `[*, h:Histogram \| start:int] -> [*]` | the time since `start` (a `monotonic_ns`) |
+| `counter_with`, `gauge_with`, `histogram_with` | `[*, m:Histogram, label:ptr, len:int, value:ptr \| len:int] -> [* \| m:Histogram]` | the metric with that label |
+| `counter_value`, `gauge_value` | `[* \| m:Gauge] -> [* \| n:int]` | |
+| `histogram_count`, `histogram_sum` | `[* \| h:Histogram] -> [* \| n:int]` | |
+| `histogram_percentile` | `[*, h:Histogram \| p:float] -> [* \| int]` | the number p percent are not above (a float; 100.0: the greatest) |
+| `histogram_range` | `[*, h:Histogram, low:int \| high:int] -> [*]` | the sizes Prometheus is told about |
+| `metrics_text` | `[* \| sb:ptr] -> [* \| sb:ptr]` | all, in Prometheus' text format |
+| `metrics_report` | `[*, sb:ptr \| chart:Chart] -> [* \| sb:ptr]` | all, for a terminal |
 | `metrics_free` | `[*] -> [*]` | forgets all, at the end of the program |
 
 - Each thread counts in memory of its own, with one add: no lock, no locked instruction, about
@@ -1484,7 +1485,7 @@ end
 - Times are counted in nanoseconds and told to Prometheus in seconds.
 
 A server answers `/metrics` with `metrics_http.sl`: after reading a request,
-`req fd metrics_answer` (`[*, req | fd] -> [* | flag]`) answers it and gives 1, or gives 0 when
+`req fd metrics_answer` (`[*, req:ptr | fd:Fd] -> [* | bool]`) answers it and gives 1, or gives 0 when
 it is for another path; `metrics_answer_async` does it in a task of `http_async.sl`. Whoever
 can ask sees every metric. `examples/serve` shows its own at `/_metrics` to its own machine only.
 
@@ -1504,8 +1505,8 @@ import soa.sl
 struct Point field x f32 field y f32 field id i32 end
 make Points Soa(Point)
 
-#shift [*, ps:Points | dx:float] -> [*]
 # Adds dx to every x, four at a time.
+[*, ps:Points | dx:float] -> [*]
 word shift
   v4f_splat let ps d:v4f in
     ps Points.x.column let a n in
@@ -1540,24 +1541,24 @@ A field `f` has these words, which take and leave the kinds of `Point.f@` and `P
 
 | Word | Effect | |
 |---|---|---|
-| `Points.f@`, `Points.f!` | `[*, ps \| i] -> [* \| v]`, `[*, ps, i \| v] -> [*]` | the field of element i |
-| `Points.f.addr` | `[*, ps \| i] -> [* \| addr]` | its address |
-| `Points.f.column` | `[* \| ps] -> [*, addr \| n]` | the column as an array |
-| `Points.f.data`, `Points.f.size` | `[* \| ps] -> [* \| addr]`, `[*] -> [* \| bytes]` | its address, and the step from one to the next |
-| `Points.f@[]`, `Points.f![]`, `Points.f[]` | `[*, ps, i \| k] -> [* \| v]`, `[*, ps, i, k \| v] -> [*]`, `[*, ps, i \| k] -> [* \| addr]` | element k of a field that is an array |
+| `Points.f@`, `Points.f!` | `[*, ps:any \| i:int] -> [* \| v:any]`, `[*, ps:any, i:int \| v:any] -> [*]` | the field of element i |
+| `Points.f.addr` | `[*, ps:any \| i:int] -> [* \| addr:ptr]` | its address |
+| `Points.f.column` | `[* \| ps:any] -> [*, addr:ptr \| n:int]` | the column as an array |
+| `Points.f.data`, `Points.f.size` | `[* \| ps:any] -> [* \| addr:ptr]`, `[*] -> [* \| bytes:any]` | its address, and the step from one to the next |
+| `Points.f@[]`, `Points.f![]`, `Points.f[]` | `[*, ps:any, i:int \| k:any] -> [* \| v:any]`, `[*, ps:any, i:int, k:any \| v:any] -> [*]`, `[*, ps:any, i:int \| k:any] -> [* \| addr:ptr]` | element k of a field that is an array |
 | `Points.pos.x@`, `Points.pos.x!`, ... | as `Points.f@` | a field of a struct in the struct |
 
 and the whole has
 
 | Word | Effect | |
 |---|---|---|
-| `Points.new`, `Points.new_in` | `[* \| cap] -> [* \| ps]`, `[*, cap \| A] -> [* \| ps]` | empty; `_in` with an allocator of `blk.sl` |
-| `Points.push` | `[*, ps \| p:Point] -> [* \| ps]` | adds a copy of the struct at p |
-| `Points.add` | `[* \| ps] -> [*, ps \| i]` | adds an element whose fields are not set yet |
-| `Points.get`, `Points.set_at` | `[*, ps, i \| p] -> [* \| p]`, `[*, ps, i \| p] -> [*]` | element i copied to the struct at p, and from it |
-| `Points.pop`, `Points.remove`, `Points.swap_remove` | `[* \| ps] -> [* \| ps]`, `[*, ps \| i] -> [* \| ps]` | takes one out |
-| `Points.resize`, `Points.reserve`, `Points.clear` | `[*, ps \| n] -> [* \| ps]` | new elements of `resize` are zero |
-| `Points.extend`, `Points.extend_vec`, `Points.copy_to` | `[*, ps, a \| n] -> [* \| ps]`, `[*, ps \| a] -> [*]` | from n structs in a row, from n addresses (a Vec's `data` and `len`), and to structs in a row |
+| `Points.new`, `Points.new_in` | `[* \| cap:any] -> [* \| ps:Points]`, `[*, cap:any \| A:any] -> [* \| ps:any]` | empty; `_in` with an allocator of `blk.sl` |
+| `Points.push` | `[*, ps:Points \| p:Point] -> [* \| ps:Points]` | adds a copy of the struct at p |
+| `Points.add` | `[* \| ps:Points] -> [*, ps:Points \| i:int]` | adds an element whose fields are not set yet |
+| `Points.get`, `Points.set_at` | `[*, ps:Points, i:int \| p:Point] -> [* \| p:Point]`, `[*, ps:any, i:int \| p:any] -> [*]` | element i copied to the struct at p, and from it |
+| `Points.pop`, `Points.remove`, `Points.swap_remove` | `[* \| ps:a] -> [* \| ps:a]`, `[*, ps:a \| i:int] -> [* \| ps:a]` | takes one out |
+| `Points.resize`, `Points.reserve`, `Points.clear` | `[*, ps:any \| n:int] -> [* \| ps:Points]` | new elements of `resize` are zero |
+| `Points.extend`, `Points.extend_vec`, `Points.copy_to` | `[*, ps:b, a:any \| n:int] -> [* \| ps:b]`, `[*, ps:any \| a:any] -> [*]` | from n structs in a row, from n addresses (a Vec's `data` and `len`), and to structs in a row |
 | `Points.len`, `Points.cap`, `Points.empty?`, `Points.clone`, `Points.free` | | |
 
 On a `let` name the fields are the name's words, with the same code: `i ps.x@`,
@@ -1662,7 +1663,7 @@ The lines are
 | After the type | |
 |---|---|
 | `= VALUE` | always this: a number, a `const`, a text, or bytes as one number in hex (`bytes 4 = 0x7f454c46`) |
-| `sum WORD A .. B` | a check sum, `WORD [*, addr \| len] -> [* \| x]` over the bytes from the field A to B; `A ..` ends before the sum, `self` is the whole with the sum's own bytes as 0 |
+| `sum WORD A .. B` | a check sum, `WORD [*, addr:ptr \| len:int] -> [* \| any]` over the bytes from the field A to B; `A ..` ends before the sum, `self` is the whole with the sum's own bytes as 0 |
 | `at N` | it is N bytes from the format's start, not here |
 | `within N` | it has N bytes, however many of them it uses |
 
@@ -1676,30 +1677,30 @@ the address of its bytes, and a field costs the instructions of a struct's.
 
 | Word | Effect | |
 |---|---|---|
-| `T.at` | `[*, addr \| len] -> [* \| v]` | the bytes there, checked; 0 when they are none |
+| `T.at` | `[*, addr:ptr \| len:int] -> [* \| v:any]` | the bytes there, checked; 0 when they are none |
 | `T.size`, `T.f.offset`, `T.f.addr`, `T.[]` | | as a struct's |
-| `T.seal` | `[* \| v] -> [*]` | its sums computed, in place |
+| `T.seal` | `[* \| v:any] -> [*]` | its sums computed, in place |
 
 **Any other format** is read into a record. Its texts, bytes and arrays are parts of the
 input, not copied, so the input must stay as long as the record is used.
 
 | Word | Effect | |
 |---|---|---|
-| `T.parse` | `[*, addr \| len] -> [* \| v]` | 0 when they are none |
-| `T.used` | `[* \| v] -> [* \| bytes]` | how many bytes it took |
-| `T.free` | `[* \| v] -> [*]` | what `T.parse` or `T.new` made |
+| `T.parse` | `[*, addr:ptr \| len:int] -> [* \| v:any]` | 0 when they are none |
+| `T.used` | `[* \| v:any] -> [* \| bytes:any]` | how many bytes it took |
+| `T.free` | `[* \| v:any] -> [*]` | what `T.parse` or `T.new` made |
 
 Both have
 
 | Word | Effect | |
 |---|---|---|
-| `T.new` | `[*] -> [* \| v]` | all 0 but for the `=` fields |
-| `T.f@`, `T.f!`, `T.f.ack@`, `T.f.ack!` | `[* \| v] -> [* \| x]`, `[*, v \| x] -> [*]` | a field and a part of one; a text or bytes are an address and a length |
+| `T.new` | `[*] -> [* \| v:any]` | all 0 but for the `=` fields |
+| `T.f@`, `T.f!`, `T.f.ack@`, `T.f.ack!` | `[* \| v:any] -> [* \| any]`, `[*, v:any \| any] -> [*]` | a field and a part of one; a text or bytes are an address and a length |
 | `T.f@`, `T.f.len`, `T.f[]`, `T.f@[]` | | an array: its address and count, the count, element i's address and its value |
-| `T.write` | `[*, sb \| v] -> [*, sb \| ok]` | appended to a strbuf: lengths, counts, offsets and sums are filled in; 0 when a length does not fit its field |
-| `T.len` | `[* \| v] -> [* \| bytes]` | how many bytes that is |
-| `T.show` | `[*, sb \| v] -> [* \| sb]` | `Chunk(size: 6, kind: "tEXt", ...)` |
-| `T.fields` | `[*, addr, len, fn \| ctx] -> [* \| ok]` | calls `fn [* \| f:FormatField] -> [* \| in]` for each field, of damaged bytes too as far as they can be read; 0 from fn skips what is in the field |
+| `T.write` | `[*, sb:a \| v:any] -> [*, sb:a \| ok:bool]` | appended to a strbuf: lengths, counts, offsets and sums are filled in; 0 when a length does not fit its field |
+| `T.len` | `[* \| v:any] -> [* \| bytes:any]` | how many bytes that is |
+| `T.show` | `[*, sb:a \| v:any] -> [* \| sb:a]` | `Chunk(size: 6, kind: "tEXt", ...)` |
+| `T.fields` | `[*, addr:ptr, len:int, fn:any \| ctx:any] -> [* \| ok:bool]` | calls `fn [* \| f:FormatField] -> [* \| in:any]` for each field, of damaged bytes too as far as they can be read; 0 from fn skips what is in the field |
 
 On a `let v:T` they are the name's: `v.f@`, `x v.f!`, `i v.f[]`. A field that is not there (in an
 `if`) is 0. No index is checked.
@@ -1733,7 +1734,7 @@ relative struct Node
   field right rel Node
 end
 
-#find [*, n:Node | key:int] -> [* | n:Node]
+[*, n:Node | key:int] -> [* | n:Node]
 word find
   let n:Node key in
     while n do
@@ -1789,17 +1790,17 @@ and `rel64!` read and write one relative pointer at an address.
 
 | Word | Effect | |
 |---|---|---|
-| `rel_new`, `rel_free` | `[* \| max] -> [* \| b]`, `[* \| b] -> [*]` | a block that grows to at most max bytes and never moves; only what is used takes memory |
-| `rel_alloc`, `rel_str` | `[*, b \| n] -> [* \| p]`, `[*, b, addr \| len] -> [*, addr \| len]` | zeroed bytes in it, a copy of a string in it |
-| `S.new_in`, `S.array_in` | `[* \| b] -> [* \| s]`, `[*, b \| n] -> [* \| s]` | a zeroed S in the block, n of them |
-| `S.save` | `[*, b, root, version, path \| len] -> [* \| err]` | writes the file, whole or not at all: 0, or a negative errno |
-| `S.seal` | `[*, b, root \| version] -> [*, addr \| len]` | the same bytes, in place |
-| `S.open` | `[*, path, len \| version] -> [* \| m]` | the file mapped to read, or an error below 0 |
+| `rel_new`, `rel_free` | `[* \| max:RelBlock] -> [* \| b:any]`, `[* \| b:any] -> [*]` | a block that grows to at most max bytes and never moves; only what is used takes memory |
+| `rel_alloc`, `rel_str` | `[*, b:any \| n:int] -> [* \| p:any]`, `[*, b:any, addr:ptr \| len:int] -> [*, addr:ptr \| len:int]` | zeroed bytes in it, a copy of a string in it |
+| `S.new_in`, `S.array_in` | `[* \| b:any] -> [* \| s:any]`, `[*, b:any \| n:int] -> [* \| s:any]` | a zeroed S in the block, n of them |
+| `S.save` | `[*, b:any, root:any, version:any, path:any \| len:int] -> [* \| err:any]` | writes the file, whole or not at all: 0, or a negative errno |
+| `S.seal` | `[*, b:any, root:any \| version:any] -> [*, addr:ptr \| len:int]` | the same bytes, in place |
+| `S.open` | `[*, path:any, len:int \| version:any] -> [* \| m:any]` | the file mapped to read, or an error below 0 |
 | `S.open_checked` | the same | with the checksum and every pointer checked |
-| `S.at` | `[*, addr, len \| version] -> [* \| m]` | the same for bytes in memory (an `embed`), not to be closed |
-| `S.root`, `S.verify` | `[* \| m] -> [* \| s]`, `[* \| m] -> [* \| flag]` | the root; whether every pointer stays inside |
+| `S.at` | `[*, addr:ptr, len:int \| version:any] -> [* \| m:any]` | the same for bytes in memory (an `embed`), not to be closed |
+| `S.root`, `S.verify` | `[* \| m:any] -> [* \| s:any]`, `[* \| m:any] -> [* \| bool]` | the root; whether every pointer stays inside |
 | `rel_sum_ok?`, `rel_error`, `rel_close` | | the checksum is right; an error in words; the file given back |
-| `S.layout` | `[*] -> [* \| hash]` | what the file's structs are compared by |
+| `S.layout` | `[*] -> [* \| hash:any]` | what the file's structs are compared by |
 
 - The file starts with 64 bytes: a magic number, the version given, a hash of the layout, the
   size, the root and a checksum. The hash is of the names, types and places of all fields of S

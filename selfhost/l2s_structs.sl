@@ -21,14 +21,14 @@ global sf-ta
 global sf-tn
 global sf-counted
 
-#sr-ent [* | id:int] -> [* | struct:StructRec]
+[* | id:int] -> [* | struct:StructRec]
 inline word sr-ent StructRec.size * sr-tab @ + end
-#sf-ent [* | id:int] -> [* | field:FieldRec]
+[* | id:int] -> [* | field:FieldRec]
 inline word sf-ent FieldRec.size * sf-tab @ + end
 
-#sr-room [*, table, n, cap | size] -> [*]
 # Room for one more record of that size in the table (the variables of its
 # address, its count and its room).
+[*, table:ptr, n:ptr, cap:ptr | size:int] -> [*]
 word sr-room
     let tab n cap size in
         n @ cap @ < if ret end
@@ -44,16 +44,16 @@ word sr-room
     end
 end
 
-#sr-hash [*, addr:ptr | n:int] -> [* | hash:int]
 # 0 to 255.
+[*, addr:ptr | n:int] -> [* | hash:int]
 word sr-hash 0xcbf29ce484222325 -rot fnv-bytes dup 32 shr bxor 255 band end
 
-#sr-bucket [*, addr:ptr | n:int] -> [* | addr:ptr]
 # The cell of the name's hash chain.
+[*, addr:ptr | n:int] -> [* | addr:ptr]
 word sr-bucket sr-hash 8 * sr-buckets @ + end
 
-#sr-find [*, addr:ptr | n:int] -> [* | id:int]
 # The struct of that name, the last one read (-1: none).
+[*, addr:ptr | n:int] -> [* | id:int]
 word sr-find
     let a n in
         sr-n @ 0 == if -1 ret end
@@ -66,12 +66,12 @@ word sr-find
     end
 end
 
-#sr-begin [*] -> [*]
 # The fields added from here on are the next struct's.
+[*] -> [*]
 word sr-begin sf-first sf-n @ ! end
 
-#sf-add [*, addr:ptr, n:int, offset:int, size:int, access:int, count:int, struct, type:ptr | type_n:int] -> [*]
 # A field of the struct being read (struct: the one it is, -1: none).
+[*, addr:ptr, n:int, offset:int, size:int, access:int, count:int, struct:int, type:ptr | type_n:int] -> [*]
 word sf-add
     let a n off size acc count st ta tn in
         sf-tab sf-n sf-cap FieldRec.size sr-room
@@ -84,8 +84,8 @@ word sf-add
     end
 end
 
-#sf-ctype [*, addr:ptr | n:int] -> [*]
 # The first token of a cfield's type.
+[*, addr:ptr | n:int] -> [*]
 word sf-ctype
     let a n in
         sf-ta a ! sf-tn n ! sf-st -1 !
@@ -108,19 +108,19 @@ word sf-ctype
     end
 end
 
-#sf-ctype-end [*] -> [*]
 # The cfield's type goes on up to the token.
+[*] -> [*]
 word sf-ctype-end
     tok @ tok-len @ + sf-ta @ -
     dup sf-tn @ > over 256 < and if sf-tn swap ! else drop end
 end
 
-#sf-size [* | field:FieldRec] -> [* | bytes:int]
 # The size of a whole field.
+[* | field:FieldRec] -> [* | bytes:int]
 word sf-size dup FieldRec.bytes@ swap FieldRec.count@ dup 0 < if drop else * end end
 
-#sr-open [* | struct:int] -> [* | field:FieldRec]
 # The array of open length the struct ends in (0: none).
+[* | struct:int] -> [* | field:FieldRec]
 word sr-open
     sr-ent let s:StructRec in
         s.count@ 0 == if 0 ret end
@@ -129,9 +129,9 @@ word sr-open
     end
 end
 
-#sr-spare [* | struct:int] -> [* | field:FieldRec]
 # The array at the struct's end S.size_for makes room for: one of open length, or
 # of a COUNT of 0, as cimport makes of C's flexible array member (0: none).
+[* | struct:int] -> [* | field:FieldRec]
 word sr-spare
     sr-ent let s:StructRec in
         s.count@ 0 == if 0 ret end
@@ -139,8 +139,8 @@ word sr-spare
     end
 end
 
-#sr-end [*, size:int, align:int | form:int] -> [*]
 # The struct being read is done (its name struct-name).
+[*, size:int, align:int | form:int] -> [*]
 word sr-end
     let size align form in
         sr-buckets @ not if sr-buckets 2048 halloc ! sr-buckets @ 2048 0 fill-bytes end
@@ -161,16 +161,16 @@ word sr-end
     end
 end
 
-#sr-kind [* | struct] -> [* | kind:int]
 # The kind of a struct's address.
+[* | struct:int] -> [* | kind:int]
 word sr-kind
     sr-ent dup StructRec.name@ swap StructRec.name_len@ kd-find
     dup 0 >= and-if dup kd-form 5 == end not if drop K-PTR end
 end
 
-#sf-kind [* | field:FieldRec] -> [* | kind:int]
 # The kind of the value a field (or an array's element) holds; of a struct
 # in it, its address's.
+[* | field:FieldRec] -> [* | kind:int]
 word sf-kind
     dup FieldRec.type@ over FieldRec.type_len@ 0
     let f:FieldRec a n star in
@@ -205,14 +205,14 @@ end
 # struct read before, NAME* (a pointer to a struct, which may come later)
 # or a kind of one cell, or one of two cells K with words K@ and K!.
 
-#sf-error [*, s, tail:ptr | tail_n:int] -> [*]
 # The error whose text begins at s in ct-tb, with the tail, at the token.
+[*, s:int, tail:ptr | tail_n:int] -> [*]
 word sf-error
     tb-append tb-take str-text tok-fail
 end
 
-#sf-type-error [*, addr:ptr | n:int] -> [*]
 # The token is no type of the field.
+[*, addr:ptr | n:int] -> [*]
 word sf-type-error
     tok @ tok-len @ file @ kd-resolve
     ct-tb-n @
@@ -237,8 +237,8 @@ word sf-type-error
     end
 end
 
-#sf-word? [*, addr:ptr, n:int, suffix:ptr | suffix_n:int] -> [* | flag:flag]
 # A word is named so with the suffix.
+[*, addr:ptr, n:int, suffix:ptr | suffix_n:int] -> [* | bool]
 word sf-word?
     2swap
     ct-tb-n @
@@ -247,10 +247,10 @@ word sf-word?
     end
 end
 
-#sf-type [*] -> [*, size:int, access:int, struct, new | ok:flag]
 # The token as a field's type: its size, how it is read and written, the
 # struct it is (an id, -1: none), whether it is one of the types whose words
 # are made when they are used.
+[*] -> [*, size:int, access:int, struct:int, new:int | ok:bool]
 word sf-type
     field-width if -1 0 1 ret end
     2drop
@@ -274,9 +274,9 @@ word sf-type
     0 0 0 0 0
 end
 
-#sf-code-type [*] -> [*, addr:ptr | n:int]
 # `(int int -> int)`, a quotation with that effect, or `ptr(int -> int)`, a
 # word's address: its text, the token its last one (0 0: the token starts none).
+[*] -> [*, addr:ptr | n:int]
 word sf-code-type
     tok @ 0
     let from depth in
@@ -295,9 +295,9 @@ word sf-code-type
     end
 end
 
-#field-count [*] -> [*, count:int | given:flag]
 # The count after a field's type, read when there is one: a number, or a
 # const that is one (0: what stands there is no count).
+[*] -> [*, count:int | given:bool]
 word field-count
     peek-token let a n in
         n 0 == if 0 0 ret end
@@ -323,18 +323,18 @@ end
 # `field NAME TYPE ...`, the last one: an array of as many as there is room for
 # (FieldRec.open).  The struct's size is that without them.
 
-#sf-tb-open [* | field:FieldRec] -> [*]
 # "'S' ends in 'F ...', an array of open length", appended to ct-tb, for the
 # struct sr-open found the field of.
+[* | field:FieldRec] -> [*]
 word sf-tb-open
     let f:FieldRec in
         " ends in '" tb-append f.name@ f.name_len@ tb-append "', an array of open length" tb-append
     end
 end
 
-#sf-after-open? [*, addr:ptr | n:int] -> [* | flag:flag]
 # An error at the token, a field's name: it comes after the array of open
 # length (1; 0: it does not).
+[*, addr:ptr | n:int] -> [* | bool]
 word sf-after-open?
     sf-n @ sf-first @ == if 2drop 0 ret end
     sf-n @ 1 - sf-ent let fa fn f:FieldRec in
@@ -346,9 +346,9 @@ word sf-after-open?
     1
 end
 
-#sf-holds-open? [*, addr:ptr, n:int | struct:int] -> [* | flag:flag]
 # An error at the token, the field's type (struct: the one it is, -1: none): one
 # that ends in an array of open length has no size of its own (1; 0: it does not).
+[*, addr:ptr, n:int | struct:int] -> [* | bool]
 word sf-holds-open?
     dup 0 < if 2drop drop 0 ret end
     dup sr-open let fa fn st f in
@@ -362,15 +362,15 @@ word sf-holds-open?
     1
 end
 
-#open-count? [*] -> [* | flag:flag]
 # The next token is `...`, read.
+[*] -> [* | bool]
 word open-count?
     peek-token "..." s= dup if token end
 end
 
-#field-read [* | off:int] -> [* | off':int]
 # A struct's field, its name the token, read: the field at the offset off
 # added, the offset after it.
+[* | off:int] -> [* | off:int]
 word field-read
     tok @ tok-len @
     let off fa fn in
@@ -411,10 +411,10 @@ word field-read
     end
 end
 
-#b-struct-record [*] -> [*]
-# ct-struct-record [*, name, size | fields] -> [*]: the name's struct, a list
+# ct-struct-record [*, name:any, size:any | fields:any] -> [*]: the name's struct, a list
 # of maps of its fields (name, offset, type: as `field NAME TYPE` has it).
 # Its fields' words are made as those of a `struct`, its kind a pointer.
+[*] -> [*]
 word b-struct-record
     2 cpop-kind "[ct-argument-type] ct-struct-record: the size must be an integer" 0 cpop-int-as "ct-struct-record" cpop-string-for
     tok @ tok-len @ gen-at GenAt.at@ gen-at GenAt.file@ gen-at GenAt.line@
@@ -450,10 +450,10 @@ word b-struct-record
     end
 end
 
-#sr-emit [*] -> [*]
 # --emit-structs: `struct NAME SIZE ALIGN FORM`, then a line a field,
 # `field NAME.FIELD OFFSET SIZE COUNT TYPE` (SIZE of all its elements,
 # COUNT - when it is no array, ... and one's SIZE when its length is open), on stdout.
+[*] -> [*]
 word sr-emit
     sr-n @ for i in
         ct-tb-n @ i sr-ent
@@ -475,7 +475,7 @@ word sr-emit
     end
 end
 
-#sr-form-name [* | form:int] -> [*, addr:ptr | n:int]
+[* | form:int] -> [*, addr:ptr | n:int]
 word sr-form-name
     match [0] => "struct" [1] => "cstruct" [2] => "cunion" [_] => "record" end
 end
@@ -495,28 +495,41 @@ global sw-off           # and that struct (an id); no field (0): S.[]
 global sw-s
 global sw-g             # the global whose NAME@ was read last (an Entry)
 
+[*] -> [* | int]
 inline word SW-GET 1 end        # S.f@
+[*] -> [* | int]
 inline word SW-SET 2 end        # S.f!
+[*] -> [* | int]
 inline word SW-ADDR 3 end       # S.f.addr
+[*] -> [* | int]
 inline word SW-SIZE 4 end       # S.f.size
+[*] -> [* | int]
 inline word SW-OFFSET 5 end     # S.f.offset
+[*] -> [* | int]
 inline word SW-COUNT 6 end      # S.f.count
+[*] -> [* | int]
 inline word SW-ELEM 7 end       # S.f[]
+[*] -> [* | int]
 inline word SW-ELEM-GET 8 end   # S.f@[]
+[*] -> [* | int]
 inline word SW-ELEM-SET 9 end   # S.f![]
+[*] -> [* | int]
 inline word SW-NTH 10 end       # S.[]
+[*] -> [* | int]
 inline word SW-GLOBAL 11 end    # a global's NAME@
+[*] -> [* | int]
 inline word SW-ROOM 12 end      # S.size_for
+[*] -> [* | int]
 inline word SW-ADD 13 end       # p.f+! of a let name: p.f@, an add, p.f!
 
-#sw-ends? [*, addr:ptr, n:int, end:ptr | end_n:int] -> [* | flag:flag]
 # The text is longer than the end and ends with it.
+[*, addr:ptr, n:int, end:ptr | end_n:int] -> [* | bool]
 word sw-ends?
     let a n e en in n en > and-if a n + en - en e en s= end end
 end
 
-#sw-split [*, addr:ptr | n:int] -> [*, n':int | op:int]
 # The form a name has by its end and the length before it (0: none).
+[*, addr:ptr | n:int] -> [*, n:int | op:int]
 word sw-split
     let a n in
         n 3 < if n 0 ret end
@@ -544,9 +557,9 @@ word sw-split
     end
 end
 
-#sf-walk [*, struct, addr:ptr | n:int] -> [* | field:FieldRec]
 # The field of the struct the path (f, or f.g of a struct f in it, ...)
 # names (0: none), its offset added to sw-off.
+[*, struct:int, addr:ptr | n:int] -> [* | field:FieldRec]
 word sf-walk
     let s a n in
         s sr-ent StructRec.count@ for i in
@@ -567,8 +580,8 @@ word sf-walk
     end
 end
 
-#sf-has? [*, field:FieldRec | op:int] -> [* | flag:flag]
 # The field has a word of that form.
+[*, field:FieldRec | op:int] -> [* | bool]
 word sf-has?
     let f:FieldRec op in
         f.open@ op SW-SIZE == op SW-COUNT == or and if 0 ret end
@@ -579,9 +592,9 @@ word sf-has?
     end
 end
 
-#sw-global [*, addr:ptr | n:int] -> [* | global:Entry]
 # The global of gvars.sl whose NAME@ the name is (0: of none): an :asm word
 # NAME with a NAME+! beside it (an eval's are calls of the program's).
+[*, addr:ptr | n:int] -> [* | global:Entry]
 word sw-global
     1 -
     let a n in
@@ -596,10 +609,10 @@ word sw-global
     end
 end
 
-#sw-read [*, addr:ptr | n:int] -> [* | op:int]
 # The name as a word of a struct's field: its form (0: it is none), with
 # sw-f, sw-off, sw-s and sw-op.  The longest struct's name that begins it
 # and has the field.  A global's NAME@ is one too (SW-GLOBAL, with sw-g).
+[*, addr:ptr | n:int] -> [* | op:int]
 word sw-read
     sw-op 0 !
     2dup sw-global dup if sw-g! 2drop SW-GLOBAL dup sw-op! ret end drop
@@ -641,8 +654,8 @@ word sw-read
     end
 end
 
-#sw-text [*] -> [*]
 # The body of the word sw-read read, appended to ct-tb.
+[*] -> [*]
 word sw-text
     sw-f @ sw-off @ sw-op @
     let f:FieldRec off op in
@@ -674,13 +687,13 @@ word sw-text
     end
 end
 
-#sw-tb-pair [* | f:FieldRec] -> [*]
 # The name of the kind of two cells the field has (its words are that one's
 # @ and !).
+[* | f:FieldRec] -> [*]
 word sw-tb-pair dup FieldRec.type@ swap FieldRec.type_len@ tb-append end
 
-#sw-tb-times [* | size:int] -> [*]
 # The index on top times the size.
+[* | size:int] -> [*]
 word sw-tb-times dup 1 == if drop else tb-dec " * " tb-append end end
 
 global sw-from          # the references looked through (refs), and how many structs there
@@ -690,8 +703,8 @@ global sw-askn          # defined too, for the checks: how many, the room for th
 global sw-askc          # how many are done
 global sw-askd
 
-#sw-ask [*, addr:ptr | n:int] -> [*]
 # Compile-time code names the word.
+[*, addr:ptr | n:int] -> [*]
 word sw-ask
     let a n in
         a n sw-read 0 == if ret end
@@ -702,9 +715,9 @@ word sw-ask
     end
 end
 
-#sw-define [*] -> [* | flag:flag]
 # The next word of a struct's field that is called and not defined: its
 # definition's text compiled, at the struct's name (0: there is none).
+[*] -> [* | bool]
 word sw-define
     while sw-askd @ sw-askn @ < do
         sw-askd @ Text.size * sw-asked @ + dup Text.at@ swap Text.len@
@@ -727,9 +740,9 @@ word sw-define
     0
 end
 
-#sw-place [* | r:StructRec] -> [*, at:ptr, file | line]
 # Where a struct's words are made: its name, or the place in a file the name
 # came from when compile-time code injected the struct.
+[* | r:StructRec] -> [*, at:ptr, file:File | line:int]
 word sw-place
     let r:StructRec in
         r.at@ dup if in-cimp? r.at@ addr-file or not end if
@@ -740,8 +753,8 @@ word sw-place
     end
 end
 
-#sw-compile [*, addr:ptr | n:int] -> [*]
 # The word sw-read read, defined.
+[*, addr:ptr | n:int] -> [*]
 word sw-compile
     ct-tb-n @
     let a n s in
@@ -758,15 +771,15 @@ word sw-compile
     end
 end
 
-#sw-at [*] -> [*, at:ptr, file | line]
 # Where the word sw-read read is made: its struct's name, its global.
+[*] -> [*, at:ptr, file:File | line:int]
 word sw-at
     sw-op @ SW-GLOBAL == if sw-g @ lw-rec dup Def.shown@ over Def.file@ rot Def.line@ else sw-s @ sr-ent sw-place end
 end
 
-#sw-own? [* | entry:Entry] -> [* | flag:flag]
 # The definition is a struct's own word of that name (made at the struct's
 # name).
+[* | entry:Entry] -> [* | bool]
 word sw-own?
     dup Entry.name@ over Entry.name_len@ sw-read if lw-rec Def.shown@ sw-at 2drop == else drop 0 end
 end
@@ -774,9 +787,9 @@ end
 global sw-lates         # the words compile-time code has run: 256 cells, each a chain of
                         # entries (as the dictionary's, at 64 the next)
 
-#sw-late [*, addr:ptr | n:int] -> [* | entry]
 # The word of a struct's field compile-time code runs, no word having the
 # name (0: it is none).
+[*, addr:ptr | n:int] -> [* | entry:any]
 word sw-late
     let a n in
         a n sw-read 0 == if 0 ret end
@@ -810,8 +823,8 @@ end
 global ct-given         # the values under the next ct-invoke's stack that are its word's
 global let-nst          # the let names of the open blocks whose kind has fields
 
-#lf-kind [* | kind:int] -> [*]
 # A let name of that kind was made.
+[* | kind:int] -> [*]
 word lf-kind
     dup 0 < if drop ret end
     kd-ent dup Kind.access@ if let-nst let-nst @ 1 + ! end
@@ -819,9 +832,9 @@ word lf-kind
     let s in s if s 1 - sr-ent 1 StructRec.letname! let-nst let-nst @ 1 + ! end end
 end
 
-#lf-dot [* | at] -> [* | dot]
 # The token's first dot from that byte on, past its first (-1: none), but for
 # the one in the full name of a file's private word, `FILE.sl:NAME`.
+[* | at:any] -> [* | dot:any]
 word lf-dot
     let i in
         while i tok-len @ < do
@@ -834,10 +847,10 @@ word lf-dot
     end
 end
 
-#lf-find [* | find] -> [*, dot | struct]
 # The let name before a dot of the token that has a struct's kind: its dot
-# and the struct (dot -1: none).  find [* | n] -> [* | kind] gives the kind
+# and the struct (dot -1: none).  find gives the kind
 # of the local the token's first n bytes name (-1: none).
+[* | find:ptr(n:int -> kind:any)] -> [*, dot:any | struct:any]
 word lf-find
     let find in
         1 lf-dot
@@ -854,10 +867,10 @@ word lf-find
     end
 end
 
-#let-access-word [* | find] -> [* | flag]
 # The token is a field on a let name whose kind has a word for them
 # (ct-kind-fields), and no word itself: that word is run with the name, its
 # kind and the text from the dot on; what it injects is read next.
+[* | find:ptr] -> [* | bool]
 word let-access-word
     let find in
         1 lf-dot
@@ -892,8 +905,8 @@ word let-access-word
     end
 end
 
-#sf-first? [*, struct, addr:ptr | n:int] -> [* | flag:flag]
 # The first name of the path is a field of the struct.
+[*, struct:int, addr:ptr | n:int] -> [* | bool]
 word sf-first?
     let s a n in
         0 while dup n < and-if a over + u8@ '.' != end do 1 + end
@@ -909,10 +922,10 @@ word sf-first?
     end
 end
 
-#lf-name [*, dot | struct] -> [*, addr:ptr, n:int | op:int]
 # The struct's word the token stands for: its name and its form (of p.x+!
 # the name of its p.x!, and SW-ADD).  An error when the struct has none,
 # unless the token is a word (op 0).
+[*, dot:int | struct:int] -> [*, addr:ptr, n:int | op:int]
 word lf-name
     let d s in
         ct-tb-n @
@@ -948,8 +961,8 @@ word lf-name
     end
 end
 
-#let-kind-of [* | n:int] -> [* | kind:int]
 # The kind of the let local the token's first n bytes name (-1: none).
+[* | n:int] -> [* | kind:int]
 word let-kind-of
     tok @ swap locals nlocals @ find-in
     let i in
@@ -958,9 +971,9 @@ word let-kind-of
     end
 end
 
-#sw-pair-args [*, call:ptr | op:int] -> [*]
 # The struct's address, pushed last, put under what a word of a field of
 # two cells takes with it (call: compiles the call of a word).
+[*, call:ptr | op:int] -> [*]
 word sw-pair-args
     let f op in
         op SW-SET == op SW-ELEM-SET == or if "-rot" f call end
@@ -969,25 +982,25 @@ word sw-pair-args
     end
 end
 
-#lf-add-names [*, addr:ptr | n:int] -> [*, get:ptr, n:int, set:ptr | n:int]
 # The names of the words that read and write the field S.f! names.
+[*, addr:ptr | n:int] -> [*, get:ptr, n:int, set:ptr | n:int]
 word lf-add-names
     let a n in
         ct-tb-n @ a n 1 - tb-append '@' tb-byte tb-take str-text a n
     end
 end
 
-#lf-two-cells [*] -> [*]
 # p.f+! of a field of two cells: an error.
+[*] -> [*]
 word lf-two-cells
     sw-f @ dup if FieldRec.access@ 9 == end if
         "[parser-let-invalid] a field of two cells takes no NAME+!: set it with its NAME!" fail-tok
     end
 end
 
-#let-field [*] -> [* | flag:flag]
 # The token is a field's word on a let name (p.x@, v p.x!, i p.tags@[]):
 # compiled as the name and the struct's word (else 0, nothing done).
+[*] -> [* | bool]
 word let-field
     &let-kind-of lf-find
     let d s in
@@ -1015,9 +1028,9 @@ word let-field
     end
 end
 
-#let-field-word [*, dot:int, addr:ptr, n:int | op:int] -> [*]
 # The name before the token's dot and the struct's word of that name and
 # form.
+[*, dot:int, addr:ptr, n:int | op:int] -> [*]
 word let-field-word
     let d a n op in
         op SW-SIZE >= op SW-COUNT <= and not if
@@ -1035,12 +1048,12 @@ word let-field-word
         tok a ! tok-len n !
         add-ref-plain
         tok-len swap ! tok swap !
-        rc-st? if 7 a n rc-name rc-put else "    call " type a n put-name nl end
+        rc-st? if 7 a n rc-name rc-put else "    call " put a n put-name nl end
     end
 end
 
-#ct-let-kind-of [* | n:int] -> [* | kind:int]
 # As let-kind-of, in compile-time code; the local ct-floc.
+[* | n:int] -> [* | kind:int]
 word ct-let-kind-of
     tok-len @
     let n old in
@@ -1051,8 +1064,8 @@ word ct-let-kind-of
     end
 end
 
-#ct-let-field [*] -> [* | flag:flag]
 # As let-field, in compile-time code.
+[*] -> [* | bool]
 word ct-let-field
     &ct-let-kind-of lf-find
     let d s in
@@ -1076,8 +1089,8 @@ word ct-let-field
     end
 end
 
-#ct-let-field-word [*, dot:int, addr:ptr, n:int | op:int] -> [*]
 # As let-field-word, in compile-time code.
+[*, dot:int, addr:ptr, n:int | op:int] -> [*]
 word ct-let-field-word
     let d a n op in
         op SW-SIZE >= op SW-COUNT <= and not if
@@ -1101,8 +1114,8 @@ end
 
 # ---- What is wrong with a name
 
-#sr-tb-fields [* | struct] -> [*]
 # " (it has x, y)", the first of the struct's fields' names.
+[* | struct:int] -> [*]
 word sr-tb-fields
     sr-ent dup StructRec.first@ swap StructRec.count@
     let first n in
@@ -1117,9 +1130,9 @@ word sr-tb-fields
     end
 end
 
-#sf-wrong [*, struct, pre:ptr, pre_n:int, addr:ptr, n:int | op:int] -> [*]
 # Why the struct has no word of that form for the path (pre: the name's
 # text before it), appended to ct-tb.
+[*, struct:int, pre:ptr, pre_n:int, addr:ptr, n:int | op:int] -> [*]
 word sf-wrong
     let s p pn a n op in
         s sr-ent dup StructRec.name@ swap StructRec.name_len@
@@ -1152,7 +1165,7 @@ word sf-wrong
                         end
                         f.open@ op SW-SIZE == op SW-COUNT == or and if
                             "'" tb-append p pn n + tb-append "' is an array of open length: the program knows how many there are; '" tb-append
-                            sa sn tb-append ".size_for' [* | n] -> [* | bytes] is the size with n of them" tb-append ret
+                            sa sn tb-append ".size_for' [* | count:int] -> [* | int] is the size with so many" tb-append ret
                         end
                         f.count@ 0 < op SW-COUNT >= and if
                             "'" tb-append p pn n + tb-append "' is no array" tb-append ret
@@ -1189,9 +1202,9 @@ word sf-wrong
     end
 end
 
-#sw-help [*, addr:ptr | n:int] -> [*]
 # A name that is no word but begins with a struct's: a help saying what is
 # wrong with it.
+[*, addr:ptr | n:int] -> [*]
 word sw-help
     2dup sw-split
     let a n m op in

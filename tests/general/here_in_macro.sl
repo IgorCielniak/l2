@@ -5,8 +5,8 @@ import short_circuit.sl
 # text (its line and column; the file's name is left out).
 macro wh `here` emit ;
 
-#tail [*, addr | n] -> [*, addr | n]
 # The text after its first ':'.
+[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
 word tail
     while dup 0 > and-if over u8@ ':' != end do 1 - swap 1 + swap end
     dup 0 > if 1 - swap 1 + swap end

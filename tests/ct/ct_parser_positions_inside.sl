@@ -7,8 +7,8 @@ import stdlib.sl
 const K 42
 macro two (b) `$b $b +` emit ;
 
-#at [* | pos] -> [* | text]
 # The token at the position.
+[* | pos:any] -> [* | text:any]
 word at
     let p in
         ct-parser-get-pos
@@ -20,8 +20,8 @@ word at
     end
 end compile-only
 
-#last [* | n] -> [*]
 # The n tokens before it, printed when the program runs.
+[* | n:int] -> [*]
 word last
     ct-parser-consume token-lexeme try-string>int drop
     let n in
@@ -37,8 +37,8 @@ word last
     end
 end immediate compile-only
 
-#left [*] -> [*]
 # The tokens left to read are as many wherever they are counted from.
+[*] -> [*]
 word left
     ct-parser-get-pos ct-parser-remaining
     let here n in
@@ -50,8 +50,8 @@ word left
     end
 end immediate compile-only
 
-#ahead [*] -> [*]
 # The 6 tokens from the let before it on, looked at from there.
+[*] -> [*]
 word ahead
     ct-parser-get-pos ""
     let here s in
@@ -62,9 +62,9 @@ word ahead
     end
 end immediate compile-only
 
-#once [*] -> [*]
 # The parser goes on n tokens before it, the first time (kept in a setting
 # nothing here uses).
+[*] -> [*]
 word once
     ct-parser-consume token-lexeme try-string>int drop
     let n in
@@ -74,7 +74,8 @@ word once
     end
 end immediate compile-only
 
-:asm seven [*] -> [* | n:rax] {
+[*] -> [* | n:int:rax]
+:asm seven {
     mov rax, 7
 } ;
 

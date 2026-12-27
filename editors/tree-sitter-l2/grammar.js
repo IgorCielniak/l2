@@ -37,7 +37,7 @@ module.exports = grammar({
 
   word: $ => $.word,
 
-  extras: $ => [/\s/, $.effect_comment, $.comment],
+  extras: $ => [/\s/, $.effect, $.comment],
 
   externals: $ => [
     $._definition_end,
@@ -97,28 +97,15 @@ module.exports = grammar({
       $._closing_end,
     ),
 
-    // :asm NAME [declaration] [( effects ... )] { raw assembly } ;
+    // :asm NAME [( effects ... )] { raw assembly } ;
     asm_definition: $ => seq(
       ':asm',
       field('name', $.word),
-      optional(field('operands', $.asm_operands)),
       optional(field('effects', $.asm_effects)),
       '{',
       optional(field('body', $.asm_body)),
       '}',
       ';',
-    ),
-
-    // [*, a:rax | b:float:xmm0] -> [* | c:rax]: the operands, their kinds
-    // and registers
-    asm_operands: $ => seq($.asm_side, '->', $.asm_side),
-
-    asm_side: $ => seq('[', repeat(choice($.asm_operand, '*', '|', ',')), ']'),
-
-    asm_operand: $ => seq(
-      field('name', alias(/[^\s\[\]{}|,:*][^\s\[\]{}|,:]*/, $.name)),
-      optional(field('kind', alias(token.immediate(/:[^\s\[\]{}|,:]+/), $.kind))),
-      optional(field('register', alias(token.immediate(prec(1, /:(r[a-ds][xip]|r[0-9]+|xmm[0-9]+)/)), $.register))),
     ),
 
     asm_effects: $ => seq('(', repeat($.word), ')'),
@@ -191,9 +178,9 @@ module.exports = grammar({
       field('value', choice($.number, $.string, $.char, $.word, $.word_pointer)),
     ),
 
-    // kind NAME BASE, kind NAME (K1 K2 ...)
+    // type NAME BASE, type NAME (T1 T2 ...)
     kind_declaration: $ => seq(
-      'kind',
+      'type',
       field('name', $.word),
       field('base', choice($.word, seq('(', repeat1($.word), ')'))),
     ),
@@ -489,8 +476,10 @@ module.exports = grammar({
     // &name -- a word pointer
     word_pointer: _ => /&[^\s#"'`()\[\]{};,]+/,
 
-    // #name [inputs] -> [outputs]: a word's stack effect
-    effect_comment: _ => token(prec(1, /#[^\s#\[]+[ \t]+\[[^\n\r]*/)),
+    // [*, n:int | str] -> [* | int]: the stack effect above a word; it may go over
+    // lines and have comments in it, and R:[...] or R:? behind it.  A list's
+    // or a pattern's bracket has no -> before it closes.
+    effect: _ => token(prec(2, /\[([^\[\]"#`]|#[^\n]*\n)*->([^\[\]"#`]|#[^\n]*\n)*\]([ \t]*R:[ \t]*(\?|\[[^\[\]"#`]*\]))?/)),
 
     comment: _ => token(/#[^\n\r]*/),
 

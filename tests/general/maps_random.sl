@@ -16,7 +16,7 @@ import arena.sl
 global seed
 global out
 
-#rnd [* | n:int] -> [* | x:int]
+[* | n:int] -> [* | int]
 word rnd
     seed @ 6364136223846793005 * 1442695040888963407 + dup seed!
     33 shr swap %
@@ -29,8 +29,8 @@ word told
     out @ strbuf_reset drop
 end
 
-#key [* | n:int] -> [*, addr:ptr | len:int]
 # A key for n: some are empty, some long.
+[* | n:int] -> [*, addr:ptr | len:int]
 word key
     let n in
         n 0 == if "" str_copy ret end

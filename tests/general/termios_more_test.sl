@@ -16,8 +16,8 @@ import termios.sl
 const TIOCGPTN 2147767344
 const TIOCSPTLCK 1074025521
 
-#open_pty [*] -> [*, master | slave]
 # A new pseudo-terminal's two ends (negative errnos when there is none).
+[*] -> [*, master:Fd | slave:Fd]
 word open_pty
     "/dev/ptmx" O_RDWR O_NOCTTY bor 0 open_file
     8 alloc
@@ -35,8 +35,8 @@ word open_pty
     end
 end
 
-#lflag [*] -> [* | flags]
 # The ECHO (8) and ICANON (2) bits of standard input's c_lflag.
+[*] -> [* | flags:int]
 word lflag
     64 alloc
     let t in
@@ -46,8 +46,8 @@ word lflag
     end
 end
 
-#vmin_vtime [*] -> [* | n]
 # Standard input's VMIN and VTIME (c_cc[6] and c_cc[5]) as VMIN*256+VTIME.
+[*] -> [* | n:int]
 word vmin_vtime
     64 alloc
     let t in
@@ -57,11 +57,11 @@ word vmin_vtime
     end
 end
 
-#take [* | fd] -> [*]
 # Waits (up to 2 s) until fd can be read, then prints what it reads
 # between brackets (more reads while more comes within 100 ms: a terminal's
 # echo may come in pieces), carriage returns and newlines shown as \r and
 # \n.
+[* | fd:Fd] -> [*]
 word take
     64 alloc
     let fd buf in

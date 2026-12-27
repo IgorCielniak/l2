@@ -2,6 +2,7 @@ import stdlib.sl
 import short_circuit.sl
 
 # Insertion sort of 20000 pseudo-random cells (an LCG), then a checksum.
+[*, buf:ptr | n:int] -> [*]
 word fill
     let buf n in
         12345
@@ -13,6 +14,7 @@ word fill
     end
 end
 
+[*, buf:ptr | n:int] -> [*]
 word isort
     let buf n in
         1 while dup n < do                                          # i
@@ -29,6 +31,7 @@ word isort
     end
 end
 
+[*, buf:ptr | n:int] -> [* | any]
 word checksum
     let buf n in
         0 n for buf n r@ - 8 * + @ n r@ - * + end

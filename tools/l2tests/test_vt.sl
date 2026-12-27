@@ -17,9 +17,9 @@ import ./fuzz_support.sl
 import ../../libs/vt.sl
 import short_circuit.sl
 
-#screen-of [* | v:VT] -> [* | s:str]
 # Its rows, each ended by `|`, those that are empty at the end left out, then
 # the cursor.
+[* | v:VT] -> [* | s:str]
 word screen-of
     let v:VT in
         256 strbuf_new v.rows@ let sb n in
@@ -30,9 +30,9 @@ word screen-of
     end
 end
 
-#ctl [* | text:str] -> [* | s:str]
 # A new string with the control characters a string cannot be written with:
 # `<8>` is a backspace.
+[* | text:str] -> [* | s:str]
 word ctl
     let text:str in
         text str_copy 28 for code in
@@ -46,8 +46,8 @@ word ctl
     end
 end
 
-#shows [*, rows:int, cols:int, text:str | want:str] -> [*]
 # What a screen of that size makes of the text, given whole and byte by byte.
+[*, rows:int, cols:int, text:str | want:str] -> [*]
 word shows
     let rows cols text:str want:str in
         text ctl text!
@@ -60,8 +60,8 @@ word shows
     end
 end
 
-#answers [*, text:str | want:str] -> [*]
 # What a screen of 5 rows and 20 columns answers (its ESCs as ^).
+[*, text:str | want:str] -> [*]
 word answers
     let text:str want:str in
         5 20 vt_new let v in
@@ -74,8 +74,8 @@ word answers
     end
 end
 
-#styled [*, text:str | want:str] -> [*]
 # The SGR (without ESC [ 0) that gives the first cell's style.
+[*, text:str | want:str] -> [*]
 word styled
     let text:str want:str in
         2 10 vt_new let v:VT in
@@ -90,11 +90,11 @@ word styled
     end
 end
 
-#cells-of [*, v:VT, cells_:ptr | n:int] -> [* | s:str]
+[*, v:VT, cells_:ptr | n:int] -> [* | s:str]
 word cells-of let v:VT p n in 64 strbuf_new n for i in v.pool@ p i cells + @ vt_append_char end strbuf_detach end end
 
-#history-of [* | v:VT] -> [* | s:str]
 # The history's rows, each ended by `|`, or by `>` when its line goes on.
+[* | v:VT] -> [* | s:str]
 word history-of
     let v:VT in
         64 strbuf_new v.cols@ cells alloc let sb buf in
@@ -272,9 +272,9 @@ test "modes the program around asks for"
     end
 end
 
-#mouse-says [*, modes:str, row:int, col:int, button:int, event:int | want:str] -> [*]
 # What a program with these modes gets for the event on a screen of 250
 # columns (the ESC as ^).
+[*, modes:str, row:int, col:int, button:int, event:int | want:str] -> [*]
 word mouse-says
     let modes:str row col button event want:str in
         5 250 vt_new let v in
@@ -348,7 +348,7 @@ test "a program cannot make the terminal type for it"
     end
 end
 
-#repeated [*, what:str | n:int] -> [* | s:str]
+[*, what:str | n:int] -> [* | s:str]
 word repeated let what:str n in what n str_repeat end end
 
 test "titles, names, requests and the clipboard have limits"
@@ -400,8 +400,8 @@ test "sequences that are broken, cut or not known"
     end
 end
 
-#resized [*, rows:int, cols:int, text:str, to_rows:int, to_cols:int | want:str] -> [*]
 # The screen of the text after another size, its history before it.
+[*, rows:int, cols:int, text:str, to_rows:int, to_cols:int | want:str] -> [*]
 word resized
     let rows cols text:str r c want:str in
         rows cols vt_new let v in

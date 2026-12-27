@@ -8,25 +8,25 @@ import ./support.sl
 import ./sqlite_support.sl
 import hash.sl
 
-#recorded [* | name:str] -> [*, path:str]
 # A recorded file.
+[* | name:str] -> [* | path:str]
 word recorded let n:str in "tools/l2tests/sqlite/" n str_cat end end
 
-#copied [* | name:str] -> [*, path:str]
 # A recorded file copied to the scratch directory.
+[* | name:str] -> [* | path:str]
 word copied
     let n:str in n recorded n scratch-path copy_file 0 assert= n scratch-path end
 end
 
-#require-sqlite3 [*] -> [*]
+[*] -> [*]
 word require-sqlite3 sqlite3? not if "sqlite3 is not installed" skip-test end end
 
-#text-of [* | c:SqRows] -> [*, addr | len]
 # The walk's rows as rows-text gives them; frees the walk.
+[* | c:SqRows] -> [*, addr:ptr | len:int]
 word text-of 64 strbuf_new let c:SqRows sb in sb c rows-text sb strbuf_detach end end
 
-#names-of [* | c:SqRows] -> [*, addr | len]
 # The first column of the walk's rows, a comma after each.
+[* | c:SqRows] -> [*, addr:ptr | len:int]
 word names-of
     64 strbuf_new let c:SqRows sb in
         c sq-each c in sb c 0 sq_append ',' strbuf_append_char drop end
@@ -159,8 +159,8 @@ test "the read lock: from the first walk to the last"
     end
 end
 
-#young [*, db:Sqlite | age] -> [*, addr | len]
 # The first name of an age below that.
+[*, db:Sqlite | age:int] -> [*, addr:ptr | len:int]
 word young
     let db:Sqlite max in
         db "people" sq_rows sq-each name:str age:int in age max < if name str_copy ret end end
@@ -236,7 +236,7 @@ test "a row by its rowid, and where a walk goes on from it"
     end
 end
 
-#key1 [* | n:int] -> [* | vs:SqValues]
+[* | n:int] -> [* | vs:SqValues]
 word key1 sq_values_new let n vs:SqValues in vs n sq_add_int vs end end
 
 test "limits of a walk by rowid"
@@ -444,9 +444,9 @@ test "a file that sqlite3 changes between two walks"
     end
 end
 
-#consistent [*, db:Sqlite | last] -> [* | state]
 # The sum of the values is 1000 in every state, by the index too: the number
 # of the state, or -1.
+[*, db:Sqlite | last:int] -> [* | state:int]
 word consistent
     let db:Sqlite last in
         db sq_hold

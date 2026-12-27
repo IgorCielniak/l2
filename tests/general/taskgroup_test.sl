@@ -4,23 +4,23 @@
 import stdlib.sl
 import taskgroup.sl
 
-#say [*, addr:ptr, len:int | n:int] -> [*]
+[*, addr:ptr, len:int | n:int] -> [*]
 word say
     let a:str n in a write_buf " " write_buf n puti cr end
 end
 
-#nap [* | n] -> [*]
 # n yields.
+[* | n:int] -> [*]
 word nap for yield end end
 
-#thr [* | n] -> [*]
+[* | n:int] -> [*]
 word thr throw end
 
-#code [* | err] -> [*]
+[* | err:ptr] -> [*]
 word code dup err_code "caught" rot say err_free end
 
-#job [* | n] -> [*]
 # n yields between a start and an end, and a defer.
+[* | n:int] -> [*]
 word job
     let n in
         "start" n say
@@ -30,7 +30,7 @@ word job
     end
 end
 
-#job-fails [* | n] -> [*]
+[* | n:int] -> [*]
 word job-fails
     let n in
         defer "defer of the one that fails" n say end
@@ -57,8 +57,8 @@ word waits
     "after" 1 say
 end
 
-#sum [*] -> [*, base, before, total | after]
 # The body's values are the block's.
+[*] -> [*, base:int, before:bool, total:int | after:bool]
 word sum
     1000
     task-group
@@ -141,8 +141,8 @@ word body-fails
     catch code end
 end
 
-#stubborn [*] -> [*]
 # Catches every error, for ever.
+[*] -> [*]
 word stubborn
     begin
         try yield 1 thr catch drop end
@@ -214,8 +214,8 @@ word cancelling
     end
 end
 
-#first [*] -> [* | n]
 # The first of two answers.
+[*] -> [* | n:int]
 word first
     0
     let winner in
@@ -239,7 +239,7 @@ end
 
 # ---- Groups in groups ----
 
-#inner-group [* | n] -> [*]
+[* | n:int] -> [*]
 word inner-group
     let n in
         defer "left the word" n say end
@@ -299,7 +299,7 @@ end
 
 # ---- Cleaning up may wait ----
 
-#goodbye [* | n] -> [*]
+[* | n:int] -> [*]
 word goodbye
     let n in
         defer
@@ -312,8 +312,8 @@ word goodbye
     end
 end
 
-#goodbye-limit [*] -> [*]
 # A clean-up that waits too long ends at its own limit.
+[*] -> [*]
 word goodbye-limit
     try 9 nap finally
         try 5 task-group-ms 60000 async_sleep_ms end catch err_msg puts end
@@ -341,7 +341,7 @@ end
 
 # ---- Time limits ----
 
-#limited [* | ms] -> [* | n]
+[* | ms:int] -> [* | n:int]
 word limited
     task-group-ms
         q( 1 async_sleep_ms 1 ) task_call task_result
@@ -370,7 +370,7 @@ end
 
 # ---- Other ways out ----
 
-#by-ret [* | n] -> [* | n]
+[* | n:int] -> [* | n:int]
 word by-ret
     let n in
         task-group

@@ -17,8 +17,8 @@ import is.sl
 global gm_root
 global gm_root_n
 
-#set-root [*] -> [*]
 # The repository: the directory above build/, where the executable is.
+[*] -> [*]
 word set-root
     "/proc/self/exe" realpath
     if
@@ -29,15 +29,15 @@ word set-root
     gm_root_n! gm_root!
 end
 
-#root-path [*, rel | rel_len] -> [*, addr | len]
+[*, rel:ptr | rel_len:int] -> [*, addr:ptr | len:int]
 word root-path gm_root @ gm_root_n @ 2swap path_join end
 
-#fail-run [*, addr | len] -> [*]
 # The message on stderr, and exit status 1.
+[*, addr:ptr | len:int] -> [*]
 word fail-run eputs 1 exit end
 
-#capture [*, rel, rel_len, arg | arg_len] -> [*, addr | len]
 # The output of ROOT/REL ARG (a new string); a failure ends the run.
+[*, rel:ptr, rel_len:int, arg:ptr | arg_len:int] -> [*, addr:ptr | len:int]
 word capture
     let ra rn aa an in
         ra rn root-path cmd_new aa an cmd_arg
@@ -50,9 +50,9 @@ word capture
     end
 end
 
-#roff [*, sb, text | text_len] -> [* | sb]
 # The text appended for roff: \ as \e, - as \-, and \& before a . or ' at
 # the start of a line.
+[*, sb:ptr, text:ptr | text_len:int] -> [* | sb:ptr]
 word roff
     let sb ta tn in
         sb
@@ -76,36 +76,36 @@ word roff
     end
 end
 
-#line-start? [*, text | i] -> [* | flag]
 # Whether byte i of the text starts a line.
+[*, text:ptr | i:int] -> [* | bool]
 word line-start?
     dup 0 == if 2drop 1 ret end
     + 1 - u8@ 10 ==
 end
 
-#line [*, sb, addr | len] -> [* | sb]
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word line strbuf_append 10 strbuf_append_char end
 
-#roff-line [*, sb, addr | len] -> [* | sb]
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word roff-line roff 10 strbuf_append_char end
 
-#bold-line [*, sb, addr | len] -> [* | sb]
 # \fBTEXT\fR (the text for roff) and a newline.
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word bold-line
     let sb ta tn in
         sb "\\fB" strbuf_append ta tn roff "\\fR" line
     end
 end
 
-#version [*] -> [*, addr | len]
 # The commit l2s prints with --version (its second word).
+[*] -> [*, addr:ptr | len:int]
 word version
     "selfhost/l2s" "--version" capture split_ws
     dup strlist_len 2 < if "gen_man: selfhost/l2s --version printed no version" fail-run end
     1 strlist_get str_copy
 end
 
-#header [*, sb, name, name_len, version | version_len] -> [* | sb]
+[*, sb:ptr, name:ptr, name_len:int, version:ptr | version_len:int] -> [* | sb:ptr]
 word header
     let sb na nn va vn in
         sb ".TH " strbuf_append na nn strbuf_append " 1 \"\" \"l2 " strbuf_append va vn strbuf_append
@@ -113,9 +113,9 @@ word header
     end
 end
 
-#option-spec? [*, line | line_len] -> [* | flag]
 # Whether the help line starts an option ("  -x ..."), not prose that
 # starts with one.
+[*, line:ptr | line_len:int] -> [* | bool]
 word option-spec?
     let la ln in
         ln 3 < if 0 ret end
@@ -129,8 +129,8 @@ word option-spec?
     end
 end
 
-#spec-end [*, text | text_len] -> [* | n]
 # Where the first run of two spaces is (the text's length without one).
+[*, text:ptr | text_len:int] -> [* | n:int]
 word spec-end
     let ta tn in
         tn
@@ -140,8 +140,8 @@ word spec-end
     end
 end
 
-#l2s-page [*, version | version_len] -> [*, addr | len]
 # The l2s page (a new string).
+[*, version:ptr | version_len:int] -> [*, addr:ptr | len:int]
 word l2s-page
     let va vn in
         4096 strbuf_new "L2S" va vn header
@@ -205,8 +205,8 @@ word l2s-page
     end
 end
 
-#emit-option [*, sb, spec, spec_len | desc] -> [* | sb]
 # One option's entry; frees the spec (its string) and empties DESC.
+[*, sb:ptr, spec:ptr, spec_len:int | desc:ptr] -> [* | sb:ptr]
 word emit-option
     let sb sa sn d in
         sb ".TP" line sa sn bold-line d strbuf_str roff-line
@@ -214,22 +214,22 @@ word emit-option
     end
 end
 
-#env-entry [*, sb, name, name_len, desc | desc_len] -> [* | sb]
+[*, sb:ptr, name:ptr, name_len:int, desc:ptr | desc_len:int] -> [* | sb:ptr]
 word env-entry
     let sb na nn da dn in
         sb ".TP" line na nn bold-line da dn roff-line
     end
 end
 
-#command? [*, line | line_len] -> [* | flag]
 # Whether the usage line is a command's ("    l2 ...").
+[*, line:ptr | line_len:int] -> [* | bool]
 word command?
     dup 7 < if 2drop 0 ret end drop 7 "    l2 " streq
 end
 
-#l2-page [*, version | version_len] -> [*, addr | len]
 # The l2 page (a new string): the commands, then the prose of the usage
 # text, a paragraph each.
+[*, version:ptr | version_len:int] -> [*, addr:ptr | len:int]
 word l2-page
     let va vn in
         4096 strbuf_new "L2" va vn header
@@ -307,8 +307,8 @@ word l2-page
     end
 end
 
-#emit-command [*, sb, cmd, cmd_len | desc] -> [* | sb]
 # One command's entry; empties DESC.
+[*, sb:ptr, cmd:ptr, cmd_len:int | desc:ptr] -> [* | sb:ptr]
 word emit-command
     let sb ca cn d in
         sb ".TP" line ca cn bold-line d strbuf_str roff-line
@@ -316,8 +316,8 @@ word emit-command
     end
 end
 
-#emit-para [*, sb | para] -> [* | sb]
 # One paragraph of prose; empties PARA.
+[*, sb:ptr | para:ptr] -> [* | sb:ptr]
 word emit-para
     let sb p in
         sb p strbuf_str roff-line ".PP" line
@@ -325,7 +325,7 @@ word emit-para
     end
 end
 
-#write [*, dir, dir_len, name, name_len, text | text_len] -> [*]
+[*, dir:ptr, dir_len:int, name:ptr, name_len:int, text:ptr | text_len:int] -> [*]
 word write
     let da dn na nn ta tn in
         da dn na nn path_join ta tn file_write

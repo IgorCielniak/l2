@@ -4,22 +4,22 @@ import stdlib.sl
 # rounded up to 8, a product, a shift, through a join's parameter), and
 # (x or c) and k with c's bits outside k is x and k (-O3).
 
-#rounded [* | n] -> [* | v]
+[* | n:int] -> [* | v:int]
 word rounded 7 + -8 band 16 + 32 max dup 1 bor -2 band swap 1 bor 1 band + end noinline
 
-#through_join [*, n | f] -> [* | v]
+[*, n:int | f:int] -> [* | v:int]
 word through_join
     if 8 * else 4 shl end
     -8 band
 end noinline
 
-#not_known [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word not_known -2 band end noinline
 
-#odd_mask [* | n] -> [* | v]
+[* | n:int] -> [* | v:int]
 word odd_mask 8 * -6 band end noinline
 
-#or_outside [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word or_outside 256 bor 255 band end noinline
 
 word main

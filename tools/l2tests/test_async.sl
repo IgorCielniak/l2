@@ -17,17 +17,18 @@ global started      # words that began, and that ended
 global ended
 global nowait       # what a task does at its end does not wait
 
+[* | int] -> [*]
 word nap for yield end end
 
-#free-fd [*] -> [* | fd:int]
 # The descriptor opened next: the same one when none was left open.
+[*] -> [* | fd:int]
 word free-fd 0 syscall.dup dup as Fd close ignore end
 
 # ---- Task groups ----
 
-#busy-group [* | depth:int] -> [*]
 # A group of tasks like the one that runs it, or one with a time limit,
 # which may throw, or have a task it waits for or cancels.
+[* | depth:int] -> [*]
 word busy-group
     let depth in
         rand 2 % if
@@ -49,7 +50,7 @@ word busy-group
     end
 end
 
-#busy [* | depth:int] -> [*]
+[* | depth:int] -> [*]
 word busy
     let depth in
         started 1 +!
@@ -100,6 +101,7 @@ test-async "results"
     end
 end
 
+[* | depth:int] -> [*]
 word busy-alone let depth in try depth busy catch drop end end end
 
 test-async "tasks freed from outside, wherever they are"
@@ -120,6 +122,7 @@ end
 
 # ---- A server that echoes ----
 
+[* | Fd] -> [*]
 word echo-conn
     16 alloc let fd:Fd buf in
         defer buf 16 free fd close ignore ended 1 +! end
@@ -128,7 +131,7 @@ word echo-conn
     end
 end
 
-#echo-server [* | fd:Fd] -> [*]
+[* | fd:Fd] -> [*]
 word echo-server
     let fd:Fd in
         defer fd close ignore end
@@ -140,6 +143,7 @@ end
 
 const HELLO "hello world, this is a longer message"
 
+[* | Fd] -> [*]
 word echo-client
     100 alloc let l:Fd buf in
         l mem_connect let fd:Fd in
@@ -174,6 +178,7 @@ global late         # connections given up by the time limit
 global bad          # requests that came to an end too early
 global page         # 1000000 bytes: more than a socket takes
 
+[* | fd:Fd] -> [*]
 word http-serve
     let fd:Fd in
         8192 http_request_new let req in
@@ -188,6 +193,7 @@ word http-serve
     end
 end
 
+[* | fd:Fd] -> [*]
 word http-conn
     let fd:Fd in
         try 30000 task-group-ms fd http-serve end
@@ -195,6 +201,7 @@ word http-conn
     end
 end
 
+[* | Fd] -> [*]
 word client-ok
     0 let fd:Fd n in
         defer fd close ignore end
@@ -214,6 +221,7 @@ word client-ok
 end
 
 # (stops in the request line, for longer than the limit or not)
+[* | fd:Fd] -> [*]
 word client-slow
     let fd:Fd in
         defer fd close ignore end
@@ -225,6 +233,7 @@ word client-slow
 end
 
 # (reads nothing of the answer: the server's task is cancelled as it writes)
+[* | fd:Fd] -> [*]
 word client-deaf
     let fd:Fd in
         defer fd close ignore end
@@ -235,8 +244,8 @@ word client-deaf
     end
 end
 
-#served [* | client:WordAddr] -> [*]
 # A connection of the server with that client.
+[* | client:ptr(... -> ...)] -> [*]
 word served
     mem_pair let client a:Fd b:Fd in
         q( a | a as Fd http-conn ) task_start
@@ -257,6 +266,7 @@ test-async "HTTP to clients that are quick, slow and deaf"
     page @ 1000000 free
 end
 
+[* | fd:Fd] -> [*]
 word http-keep
     let fd:Fd in
         8192 http_request_new let req in
@@ -276,8 +286,8 @@ word http-keep
     end
 end
 
-#http-until [*, fd:Fd, buf:ptr, text:ptr | len:int] -> [*]
 # Reads until the text has come.
+[*, fd:Fd, buf:ptr, text:ptr | len:int] -> [*]
 word http-until
     let fd:Fd buf text len in
         0 while dup buf swap text len contains? not do
@@ -356,8 +366,8 @@ test-async "a timer that throws has ended"
     end
 end
 
-#take [* | fd:Fd] -> [*]
 # What is there, counted.
+[* | fd:Fd] -> [*]
 word take
     64 alloc let fd:Fd buf in
         ended fd buf 64 syscall.read +!
@@ -365,6 +375,7 @@ word take
     end
 end
 
+[* | fd:Fd] -> [*]
 word give let fd:Fd in 5 for i in i async_sleep_ms fd "abc" async_write_all 3 assert= yield end end end
 
 test-async "tasks write, a watcher reads"
@@ -404,12 +415,13 @@ end
 
 global order
 
-#in-order [* | digit:int] -> [*]
+[* | digit:int] -> [*]
 word in-order order @ 10 * + order! end
 
-#order= [* | digits:int] -> [*]
+[* | digits:int] -> [*]
 word order= order @ swap assert= end
 
+[* | hours:int] -> [*]
 word sleeper let hours in hours 3600000 * async_sleep_ms hours in-order end end
 
 test-async "tasks that sleep at once wake in the order of their times"
@@ -447,8 +459,10 @@ global pipe-r
 global pipe-w
 global the-sched
 
+[*] -> [*]
 word step-sleeper 40000 async_sleep_ms 5 in-order end
 
+[*] -> [*]
 word step-reader
     64 alloc let buf in
         pipe-r @ as Fd buf 64 async_read buf swap "hi" assert-str=
@@ -458,11 +472,13 @@ word step-reader
     the-sched @ &step-sleeper sched_spawn drop
 end
 
+[*] -> [*]
 word step-spawned
     2 in-order
     the-loop @ 15000 0 q( drop 3 in-order pipe-w @ as Fd "hi" syscall.write drop ) ev_timer drop
 end
 
+[*] -> [*]
 word step-file
     # (a file never waits)
     "/proc/self/stat" O_RDONLY 0 open_file let fd:Fd in
@@ -497,8 +513,8 @@ end
 
 global to-cancel    # the group a timer of the loop will cancel (0: none)
 
-#fed-by-timer [*] -> [*]
 # Waits for a byte a timer of the loop writes, or gives up before.
+[*] -> [*]
 word fed-by-timer
     mem_pair let a:Fd b:Fd in
         defer a close ignore b close ignore end
@@ -508,8 +524,8 @@ word fed-by-timer
     end
 end
 
-#cut-by-timer [*] -> [*]
 # Its group is cancelled by a timer of the loop, unless it ends before.
+[*] -> [*]
 word cut-by-timer
     task_group_current let g in
         g to-cancel!
@@ -519,7 +535,7 @@ word cut-by-timer
     end
 end
 
-#loop-busy [* | depth:int] -> [*]
+[* | depth:int] -> [*]
 word loop-busy
     let depth in
         started 1 +!
@@ -541,6 +557,7 @@ word loop-busy
     end
 end
 
+[*] -> [*]
 word loop-top try task-group rand 10 % for q( 3 loop-busy ) task_start end end catch drop end end
 
 @runs 60 test-async "groups on an event loop"
@@ -557,8 +574,10 @@ word loop-top try task-group rand 10 % for q( 3 loop-busy ) task_start end end c
     end
 end
 
+[* | k:int] -> [*]
 word sched-inner let k in rand 3 % nap 2 async_sleep_ms started k +! end end
 
+[*] -> [*]
 word sched-outer
     4 sched_new &sched-inner 1 sched_spawn_arg &sched-inner 2 sched_spawn_arg sched_run sched_free
     rand 3 % nap

@@ -46,9 +46,9 @@ end
 #  At run time
 # ---------------------------------------------------------------------------
 
-#peg_fail [*, addr:ptr, len:int | peg:Peg] -> [*]
 # In an action: the parse ends with this error, at the token read last (the
 # first one counts).
+[*, addr:ptr, len:int | peg:Peg] -> [*]
 word peg_fail
     let a n peg:Peg in
         peg.msg@ nip if ret end
@@ -58,9 +58,9 @@ word peg_fail
     end
 end
 
-#_peg_note [*, peg:Peg | set:int] -> [*]
 # One of the set was expected here.
-:asm _peg_note [*, peg:Peg:rdi | set:int:rsi] -> [*] {
+[*, peg:Peg:rdi | set:int:rsi] -> [*]
+:asm _peg_note {
     mov rax, [rdi]
     cmp rax, [rdi + 24]
     jb .done
@@ -77,9 +77,9 @@ end
 }
 ;
 
-#_peg_named [*, peg:Peg, set:int, far:ptr | far_n:int] -> [*]
 # A rule with a name of its own did not match where it began: it was expected,
 # not what it begins with (far, far_n: as they were before it).
+[*, peg:Peg, set:int, far:ptr | far_n:int] -> [*]
 word _peg_named
     let peg:Peg set far n in
         peg.far@ peg.p@ != if ret end
@@ -88,11 +88,11 @@ word _peg_named
     end
 end
 
-#__peg_rstack [*] -> [* | r:ptr]
-:asm __peg_rstack [*] -> [* | r:ptr:rax] { mov rax, r13 } ;
+[*] -> [* | r:ptr:rax]
+:asm __peg_rstack { mov rax, r13 } ;
 
-#_peg_deeper [* | peg:Peg] -> [*]
 # One rule more inside the others: too many end the parse.
+[* | peg:Peg] -> [*]
 word _peg_deeper
     let peg:Peg in
         1 peg.depth+!
@@ -100,10 +100,10 @@ word _peg_deeper
     end
 end
 
-#__peg_deep [* | peg:Peg] -> [*]
+[* | peg:Peg] -> [*]
 word __peg_deep dup Peg.p@ over Peg.from! "nested too deeply" rot peg_fail end
 
-#_peg_new [*, addr:ptr, len:int, tab:ptr | sets:int] -> [* | peg:Peg]
+[*, addr:ptr, len:int, tab:ptr | sets:int] -> [* | peg:Peg]
 word _peg_new
     Peg.size halloc let a n tab sets peg:Peg in
         peg Peg.size memzero
@@ -113,8 +113,8 @@ word _peg_new
     end
 end
 
-#_peg_block [*, peg:Peg | size:int] -> [*]
 # A new block for nodes.
+[*, peg:Peg | size:int] -> [*]
 word _peg_block
     let peg:Peg size in
         size halloc let b in
@@ -124,8 +124,8 @@ word _peg_block
     end
 end
 
-#_peg_node [*, peg:Peg, kind:int, addr:ptr | len:int] -> [* | n:PegNode]
 # A new node, in no list yet.
+[*, peg:Peg, kind:int, addr:ptr | len:int] -> [* | n:PegNode]
 word _peg_node
     let peg:Peg kind a len in
         peg.top@ PegNode.size + peg.top_end@ > if peg peg.block@ 8 + @ 2 * 16777216 min _peg_block end
@@ -137,8 +137,8 @@ word _peg_node
     end
 end
 
-#_peg_root [* | peg:Peg] -> [* | root:PegNode]
 # The first block, in it the root.
+[* | peg:Peg] -> [* | root:PegNode]
 word _peg_root
     let peg:Peg in
         peg 4096 _peg_block
@@ -149,8 +149,8 @@ word _peg_root
     end
 end
 
-#_peg_back [*, peg:Peg, p:ptr, last:ptr | top:ptr] -> [*]
 # The parser as it was: at p, the nodes made since gone.
+[*, peg:Peg, p:ptr, last:ptr | top:ptr] -> [*]
 word _peg_back
     let peg:Peg p last top in
         p peg.p! last peg.last! last 0 !
@@ -158,8 +158,8 @@ word _peg_back
     end
 end
 
-#_peg_wrap [*, peg:Peg, kind:int, addr:ptr, len:int | slot:ptr] -> [* | n:PegNode]
 # A node round the one at the slot, in its place; the next goes behind that.
+[*, peg:Peg, kind:int, addr:ptr, len:int | slot:ptr] -> [* | n:PegNode]
 word _peg_wrap
     let peg:Peg kind a len slot in
         peg kind a len _peg_node let n:PegNode in
@@ -169,15 +169,15 @@ word _peg_wrap
     end
 end
 
-#_peg_blocks_free [* | block:ptr] -> [*]
+[* | block:ptr] -> [*]
 word _peg_blocks_free
     let b in
         while b do b @ b hfree b! end
     end
 end
 
-#peg_free [* | root:PegNode] -> [*]
 # A tree of NAME.parse freed (0: nothing).
+[* | root:PegNode] -> [*]
 word peg_free
     let root in
         root if
@@ -187,8 +187,8 @@ word peg_free
     end
 end
 
-#__peg_got [*, sb:ptr | peg:Peg] -> [*]
 # ", got 'x'": the word or the character where it went wrong.
+[*, sb:ptr | peg:Peg] -> [*]
 word __peg_got
     let sb peg:Peg in
         peg.far@ peg.end@ let a e in
@@ -206,8 +206,8 @@ word __peg_got
     end
 end
 
-#__peg_names [*, sb:ptr | peg:Peg] -> [*]
 # "a, b or c": the names of the sets noted, each once.
+[*, sb:ptr | peg:Peg] -> [*]
 word __peg_names
     128 strbuf_new let sb peg:Peg all in
         # (each name followed by a \t, in the order noted)
@@ -248,8 +248,8 @@ word __peg_names
     end
 end
 
-#_peg_error [* | peg:Peg] -> [*, err:ptr | len:int]
 # What is wrong: "line 2:5: expected ..., got ...".
+[* | peg:Peg] -> [*, err:ptr | len:int]
 word _peg_error
     64 strbuf_new let peg:Peg sb in
         peg.msg@ nip if peg.msg_at@ else peg.far@ end peg.start@ 1 1 let at s line col in
@@ -272,20 +272,20 @@ word _peg_error
     end
 end
 
-#_peg_parsed [*, peg:Peg | root:PegNode] -> [* | root:PegNode]
 # The tree is whole: its first block told of the last, for peg_free.
+[*, peg:Peg | root:PegNode] -> [* | root:PegNode]
 word _peg_parsed let peg:Peg root in root 8 - peg.block@ ! root end end
 
-#_peg_line [*, lines:ptr | i:int] -> [*, addr:ptr | len:int]
 # Line i of the lines.
+[*, lines:ptr | i:int] -> [*, addr:ptr | len:int]
 word _peg_line
     for while dup u8@ '\n' != do 1 + end 1 + end
     dup while dup u8@ '\n' != do 1 + end over -
 end
 
-#_peg_show [*, sb:ptr, node:PegNode | names:ptr] -> [* | sb:ptr]
 # The tree as text: (sum (number "1") (number "2")); the text of a node with
 # children when it is an operator's.
+[*, sb:ptr, node:PegNode | names:ptr] -> [* | sb:ptr]
 word _peg_show
     let sb n:PegNode names in
         sb "(" strbuf_append names n.kind@ _peg_line strbuf_append drop

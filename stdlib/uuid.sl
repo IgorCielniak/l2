@@ -10,17 +10,17 @@ import stdlib.sl
 import strbuf.sl
 import is.sl
 
-#uuid4_bytes [* | buf:ptr] -> [*]
 # Writes a random UUID (version 4, variant 1) as 16 bytes at buf, from
 # the kernel's random numbers.
+[* | buf:ptr] -> [*]
 word uuid4_bytes
     dup 16 0 syscall.getrandom drop
     dup 6 + dup u8@ 15 band 64 bor u8!
     8 + dup u8@ 63 band 128 bor u8!
 end
 
-#uuid_format [* | bytes:ptr] -> [*, own addr:ptr | len:int]
 # The 16 bytes as UUID text, a new string (free it with str_free).
+[* | bytes:ptr] -> [*, own addr:ptr | len:int]
 word uuid_format
     36 strbuf_new swap
     16 for
@@ -36,16 +36,16 @@ word uuid_format
     drop strbuf_detach
 end
 
-#uuid4 [*] -> [*, own addr:ptr | len:int]
 # A random UUID's text, a new string (free it with str_free).
+[*] -> [*, own addr:ptr | len:int]
 word uuid4
     16 alloc dup uuid4_bytes dup uuid_format rot 16 free
 end
 
-#uuid_parse [*, addr:ptr, len:int | buf:ptr] -> [* | ok:flag]
 # Reads UUID text (36 bytes, hex digits of either case, dashes after the
 # 8th, 12th, 16th and 20th digits) into 16 bytes at buf: 1, or 0 for text
 # of another form (buf then holds what was read before).
+[*, addr:ptr, len:int | buf:ptr] -> [* | ok:bool]
 word uuid_parse
     let a n buf in
         n 36 != if 0 ret end

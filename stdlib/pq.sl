@@ -23,9 +23,9 @@ import blk.sl
 import arr.sl
 import quot.sl
 
-#pq_new_in [* | A:ptr] -> [* | own pq:ptr]
 # As pq_new, its memory from the allocator A (blk.sl; 0 is pq_new's own): the
 # queue keeps it for its growth and pq_free.
+[* | A:ptr] -> [* | own pq:ptr]
 word pq_new_in
     let a in
         a 40 a_alloc
@@ -38,9 +38,9 @@ word pq_new_in
 end
 must-use
 
-#pq_new [*] -> [* | own pq:ptr]
 # A new, empty queue with room for 8 entries (it grows as needed); free
 # it with pq_free.
+[*] -> [* | own pq:ptr]
 word pq_new
     40 halloc
     dup 8 24 * blk_alloc !
@@ -51,12 +51,12 @@ word pq_new
 end
 must-use
 
-#pq_allocator [* | pq:ptr] -> [* | A:ptr]
 # The allocator the queue's memory comes from (0: blk.sl's).
+[* | pq:ptr] -> [* | A:ptr]
 word pq_allocator 32 + @ end
 
-#pq_free [* | pq:ptr] -> [*]
 # Frees the queue and its entries.
+[* | pq:ptr] -> [*]
 word pq_free
     dup 32 + @ 0 == if
         dup @ over 16 + @ 24 * blk_free
@@ -66,25 +66,25 @@ word pq_free
     dup pq_allocator swap 40 a_free
 end
 
-#pq_len [* | pq:ptr] -> [* | n:int]
 # The number of entries.
+[* | pq:ptr] -> [* | n:int]
 word pq_len 8 + @ end
 
-#pq_empty? [* | pq:ptr] -> [* | bool:flag]
 # 1 when the queue has no entries, else 0.
+[* | pq:ptr] -> [* | bool]
 word pq_empty? pq_len 0 == end
 
-#__pq_entry [*, pq:ptr | i:int] -> [* | addr:ptr]
 # The address of entry i in heap order (entry 0 comes out next); i is
 # not checked.
+[*, pq:ptr | i:int] -> [* | addr:ptr]
 word __pq_entry
     24 * swap @ +
 end
 
-#__pq_sift_up [*, entries:ptr, i:int, prio, seq:int | value] -> [*]
 # Puts the entry at i or, while it comes out before the parent of its
 # place, further toward the root (each parent passed moves down).
-:asm __pq_sift_up [*, entries:ptr:rdi, i:int:rcx, prio:rsi, seq:int:r8 | value:r9] -> [*] {
+[*, entries:ptr:rdi, i:int:rcx, prio:any:rsi, seq:int:r8 | value:any:r9] -> [*]
+:asm __pq_sift_up {
     ; rdx the place (rcx its index), rax its parent, rsi r8 r9 the entry
     lea rdx, [rcx + rcx*2]
     lea rdx, [rdi + rdx*8]         ; the entry's place
@@ -113,11 +113,11 @@ end
 }
 ;
 
-#__pq_sift_down [*, entries:ptr | n:int] -> [*]
 # Puts entry n in the root's place or, while a child of the place comes
 # out before it, further down (each child passed moves up): the n entries
 # without the first one.
-:asm __pq_sift_down [*, entries:ptr:rdi | n:int:rcx] -> [*] {
+[*, entries:ptr:rdi | n:int:rcx] -> [*]
+:asm __pq_sift_down {
     lea rdx, [rcx + rcx*2]
     lea rdx, [rdi + rdx*8]
     mov rsi, [rdx]                 ; the entry
@@ -165,8 +165,8 @@ end
 }
 ;
 
-#_pq_room [* | pq:ptr] -> [*]
 # Doubles the entry array when it is full.
+[* | pq:ptr] -> [*]
 inline word _pq_room
     let q in
         q pq_len q 16 + @ >= if
@@ -176,9 +176,9 @@ inline word _pq_room
     end
 end
 
-#pq_push [*, pq:ptr, priority | value] -> [* | pq:ptr]
 # Adds value with the given priority, doubling the entry array when it
 # is full; returns pq (the same address).
+[*, pq:ptr, priority:any | value:any] -> [* | pq:ptr]
 word pq_push
     let q p v in
         q _pq_room
@@ -189,17 +189,17 @@ word pq_push
     end
 end
 
-#pq_peek [* | pq:ptr] -> [*, priority | value]
 # The entry pq_pop would return, left in the queue.  The queue must not be
 # empty (check pq_empty?).
+[* | pq:ptr] -> [*, priority:any | value:any]
 word pq_peek
     @ dup @ swap 16 + @
 end
 
-#pq_pop [* | pq:ptr] -> [*, pq:ptr, priority | value]
 # Removes and returns the entry with the smallest priority; pq stays on the
 # stack under it, as da_pop leaves its array.  The queue must not be empty
 # (check pq_empty?).
+[* | pq:ptr] -> [*, pq:ptr, priority:any | value:any]
 word pq_pop
     let q in
         q q pq_peek
@@ -210,18 +210,18 @@ word pq_pop
     end
 end
 
-#pq_clear [* | pq:ptr] -> [* | pq:ptr]
 # Removes every entry (the capacity stays); the insertion numbers start
 # again, so the order of equal priorities is that of the pushes after it.
+[* | pq:ptr] -> [* | pq:ptr]
 word pq_clear
     dup 8 + 0 !
     dup 24 + 0 !
 end
 
-#pq_each [*, pq:ptr | fn:Quot] -> [*]
-# Calls the quotation fn [*, ..., priority | value] -> [*, ...] with each entry
+# Calls the quotation fn with each entry
 # on top of the caller's stack, in no particular order (the heap's), leaving the queue as it is: fn must not push, pop or
 # clear it.
+[*, pq:ptr | fn:(... priority:any value:any -> ...)] -> [*]
 word pq_each
     let q fn in
         q pq_len for j in

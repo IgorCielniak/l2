@@ -1,7 +1,7 @@
 # flags: --lint
 import stdlib.sl
 
-#takes_c [* | s] -> [* | n]
+[* | s:any] -> [* | n:int]
 word takes_c drop 0 end
 
 word forever forever end
@@ -12,5 +12,5 @@ word typed "abc" takes_c drop end
 word never 5 end
 word stops 1 die 3 end
 
-#main [*] -> [* | a, b]
+[*] -> [*, a:any | b:any]
 word main forever dead noop conds typed stops 300 exit 256 end

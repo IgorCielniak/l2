@@ -6,7 +6,7 @@ import hma.sl
 # two too small apart for a block that fits in both, which mapped a region
 # of its own).
 
-#nregions [*] -> [* | n]
+[*] -> [* | n:int]
 word nregions 0 _h_regions@ while dup 0 != do swap 1 + swap _h_region_next@ end drop end
 
 word main

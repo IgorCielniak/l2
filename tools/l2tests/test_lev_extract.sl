@@ -9,7 +9,7 @@ global g_lev_tool           # the editor this test built (a path), or 0
 
 const SUMS "import stdlib.sl
 
-#sum_sq [*, p:ptr | n:int] -> [* | s:int]
+[*, p:ptr | n:int] -> [* | s:int]
 word sum_sq
     let p n in
         0
@@ -21,7 +21,7 @@ word sum_sq
     end
 end
 
-#more [*, p:ptr | n:int] -> [* | s:int]
+[*, p:ptr | n:int] -> [* | s:int]
 word more
     let p n in 1 n for i in p i 8 * + @ dup * + end end
 end
@@ -29,8 +29,8 @@ end
 word main 0 end
 "
 
-#lev-on [*, text, text_len, keys | keys_len] -> [*]
 # The editor run on e.sl with the text and the keys; `out` is the screen.
+[*, text:ptr, text_len:int, keys:ptr | keys_len:int] -> [*]
 word lev-on
     let ta tn ka kn in
         "e.sl" ta tn write-scratch 2drop
@@ -42,8 +42,8 @@ word lev-on
     end
 end
 
-#leaves [*, text, text_len, keys, keys_len, expected | expected_len] -> [*]
 # The file the keys, then :w, leave.
+[*, text:ptr, text_len:int, keys:ptr, keys_len:int, expected:ptr | expected_len:int] -> [*]
 word leaves
     let ta tn ka kn ea en in
         ta tn ka kn "\n:w\r" str_cat lev-on
@@ -51,8 +51,8 @@ word leaves
     end
 end
 
-#swapped [*, old, old_len, new | new_len] -> [*, addr | len]
 # SUMS with the first OLD replaced.
+[*, old:ptr, old_len:int, new:ptr | new_len:int] -> [*, addr:ptr | len:int]
 word swapped
     let oa on na nn in
         SUMS oa on index_of
@@ -63,15 +63,15 @@ word swapped
     end
 end
 
-#extracted-one [*] -> [*, addr | len]
 # SUMS after the first place alone.
+[*] -> [*, addr:ptr | len:int]
 word extracted-one
     "p i 8 * + @    # the cell
             dup *" "p i cell-sq" swapped
     let a n in
-        a n "#sum_sq" index_of
+        a n "[*, p:ptr | n:int]" index_of
         let i in
-            a i "[*, p:ptr | i:int] -> [* | x:any]
+            a i "[*, p:ptr | i:int] -> [* | any]
 word cell-sq
     8 * + @    # the cell
     dup *
@@ -110,7 +110,7 @@ end
 
 test "a place before the word the selection is in"
     "import stdlib.sl\nword a 2 3 * 1 + end\nword b 2 3 * 5 + end\nword main a b + end\n" "3Gf2vf*gxsix\ry"
-    "import stdlib.sl\nword a six 1 + end\n[*] -> [* | x:int]\nword six 2 3 * end\n\nword b six 5 + end\nword main a b + end\n" leaves
+    "import stdlib.sl\nword a six 1 + end\n[*] -> [* | int]\nword six 2 3 * end\n\nword b six 5 + end\nword main a b + end\n" leaves
 end
 
 test "why not, and nothing changed"

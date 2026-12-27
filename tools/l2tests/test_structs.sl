@@ -6,10 +6,10 @@
 
 import ./support.sl
 
-#build [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Writes the source (after an import of the stdlib) to NAME.sl in the
 # scratch directory and compiles it there to NAME with the arguments (split
 # at spaces): code, out and err are the compiler's.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word build
     let n nn s sn a an in
         n nn ".sl" str_cat "import stdlib.sl\n" s sn str_cat write-scratch
@@ -19,8 +19,8 @@ word build
     end
 end
 
-#runs [*, name, name_len, src, src_len, args, args_len, want | want_len] -> [*]
 # The source compiles without a word on stderr, and its program writes that.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr, args_len:int, want:ptr | want_len:int] -> [*]
 word runs
     let n nn s sn a an w wn in
         n nn s sn a an build
@@ -31,8 +31,8 @@ word runs
     end
 end
 
-#fails [*, src, src_len, message | message_len] -> [*]
 # The source does not compile; its errors have the message.
+[*, src:ptr, src_len:int, message:ptr | message_len:int] -> [*]
 word fails
     let s sn m mn in
         "bad" s sn "" build
@@ -43,8 +43,8 @@ end
 
 const SHAPES "import float.sl
 struct Point field x i32 field y i32 end
-kind Fd int
-kind Meters float
+type Fd int
+type Meters float
 struct Shape
     field id    u8
     field pos   Point
@@ -61,7 +61,7 @@ struct Deep field a 1 field s Shape field b i16 end
 "
 
 const NESTED "
-#early [* | d:Deep] -> [* | v:int]
+[* | d:Deep] -> [* | v:int]
 word early Deep.s.pos.y@ end
 word show puti 32 putc end
 word main
@@ -106,12 +106,12 @@ end
 
 test-each "a field's word made when used is the code written by hand" ( "-O1" ) ( "-O2" ) ( "-O3" )
     let a an in
-        SHAPES "#by-word [* | d] -> [* | v]
+        SHAPES "[* | d:any] -> [* | v:any]
 word by-word let d in defer 1 drop end d Deep.s.pos.y@ end end
 word set-word Deep.s.pos.y! end
 word main 0 end
 " str_cat
-        SHAPES "#by-word [* | d] -> [* | v]
+        SHAPES "[* | d:any] -> [* | v:any]
 word by-word let d in defer 1 drop end d 6 + i32@ end end
 word set-word swap 6 + swap u32! end
 word main 0 end
@@ -133,9 +133,9 @@ test "the words of a struct in blocks, macros, inline words, quotations and defe
     "blocks" "import quot.sl
 struct Point field x i32 field y i32 end
 struct S field p Point field n S* field t u16 3 end
-#f [* | s:S] -> [* | n]
+[* | s:S] -> [* | n:int]
 word f let s in defer s S.p.y@ puti cr end s S.p.x@ end end
-#g [* | s:S] -> [* | n]
+[* | s:S] -> [* | n:int]
 word g let s in 0 3 for i in i + s S.p.x@ + end end end
 macro mm ` S.p.x@ ` emit ;
 word h dup 3 S.p.x! mm end
@@ -154,8 +154,8 @@ end
 
 test "a struct may come after the words that use it, and a word of the name is the one called"
     "after" "word f S.p.x@ end
-#S.p.y@ [* | s] -> [* | n]
 word use S.p.y@ S.t.size + end
+[* | s:any] -> [* | n:int]
 word S.p.y@ drop 100 end
 struct Point field x i32 field y i32 end
 struct S field p Point field t u16 3 end
@@ -232,14 +232,14 @@ end
 
 test "structs of files imported under a name, by name and private"
     "geo.sl" "struct Point field x i32 field y i32 end
-kind Id int
+type Id int
 struct __Own field a 3 field p Point field id Id field next __Own* end
 struct Box field a Point field o __Own field up Box* end
 word box-size Box.size Box.o.p.y.offset end
 " write-scratch 2drop
     "names" "import geo.sl as geo
 struct Two field p geo.Point field b geo.Box end
-#f [* | t:Two] -> [* | b:geo.Box]
+[* | t:Two] -> [* | b:geo.Box]
 word f Two.b.up@ end
 word main box-size-of 0 Two.b.o.p.y.addr as int puti cr Two.size puti cr 0 end
 word box-size-of geo.box-size puti cr puti cr end
@@ -292,33 +292,33 @@ end
 
 test "the kinds of the words of a struct"
     "kinds" "struct Point field x i32 field y f32 end
-kind Fd int
+type Fd int
 struct Line field a Point field b Point field fd Fd field next Line* field n u32 3 end
 struct Other field q 8 end
-#a [* | l:Line] -> [* | p:Point]
+[* | l:Line] -> [* | p:Point]
 word a Line.a.addr end
-#b [* | l:Line] -> [* | p:Other]
+[* | l:Line] -> [* | p:Other]
 word b Line.a.addr end
-#c [* | l:Line] -> [* | n:Line]
+[* | l:Line] -> [* | n:Line]
 word c Line.next@ Line.next@ end
-#d [* | l:Line] -> [* | n:Other]
+[* | l:Line] -> [* | n:Other]
 word d Line.next@ end
-#e [* | l:Line] -> [* | n:Fd]
+[* | l:Line] -> [* | n:Fd]
 word e Line.fd@ end
-#f [* | p:Point] -> [* | n:Fd]
+[* | p:Point] -> [* | n:Fd]
 word f Line.fd@ end
-#g [* | l:Line] -> [* | r:float]
+[* | l:Line] -> [* | r:float]
 word g dup Line.a.y@ swap Line.b.y@ + end
-#h [*, l:Line | o:Other] -> [*]
+[*, l:Line | o:Other] -> [*]
 word h Line.next! end
 word main 0 a drop 0 b drop 0 c drop 0 d drop 0 e drop 0 f drop 0 g drop 0 0 h 0 end
 " "import float.sl\n" 2swap str_cat "" build
-    code 0 assert=
+    code 1 assert=
     err "'b' leaves a Point for its output p:Other" assert-contains
     err "'d' leaves a Line for its output n:Other" assert-contains
     err "'Line.fd@' takes p:Line, but gets a Point" assert-contains
     err "'Line.next!' takes next:Line, but gets an Other" assert-contains
-    err "4 warning(s) emitted" assert-contains
+    err "4 error(s) emitted" assert-contains
 end
 
 const ARRAYS "import float.sl
@@ -333,8 +333,8 @@ struct Outer field first 1 field in All end
 
 const ELEMENTS "
 word show puti 32 putc end
-#guard [*, base | i] -> [*]
 # Every element but i's of the arrays is what it was before (0x55 bytes).
+[*, base:any | i:int] -> [*]
 word guard
     let d i in
         3 for j in
@@ -389,7 +389,7 @@ word priv __H.size alloc let h in h 2 7 __H.a![] h 2 __H.a@[] h __H.size free en
 " write-scratch 2drop
     "arr2" "import shapes.sl as geo
 import shapes.sl only S priv
-#under [* | s:geo.S] -> [*]
+[* | s:geo.S] -> [*]
 word under
     let s in
         s 1 9 geo.S.tags![] s 1 geo.S.tags@[] puti s 1 geo.S.tags[] s - puti
@@ -424,29 +424,29 @@ end
 
 test "the kinds of an array's words"
     "akinds" "struct Point field x i32 end
-kind Fd int
+type Fd int
 struct S field ps Point 3 field fds Fd 4 field next S* 2 end
-#a [* | s:S] -> [* | p:Point]
+[* | s:S] -> [* | p:Point]
 word a 1 S.ps[] end
-#b [* | s:S] -> [* | p:S]
+[* | s:S] -> [* | p:S]
 word b 1 S.ps[] end
-#c [* | s:S] -> [* | f:Point]
+[* | s:S] -> [* | f:Point]
 word c 1 S.fds@[] end
-#d [*, s:S | p:Point] -> [*]
+[*, s:S | p:Point] -> [*]
 word d 1 swap S.next![] end
-#e [* | s:S] -> [* | s:S]
+[* | s:S] -> [* | s:S]
 word e 1 S.[] 1 S.next@[] end
 word main 0 a drop 0 b drop 0 c drop 0 0 d 0 e drop 0 end
 " "" build
-    code 0 assert=
+    code 1 assert=
     err "'b' leaves a Point for its output p:S" assert-contains
     err "'c' leaves a Fd for its output f:Point" assert-contains
     err "'S.next![]' takes next:S, but gets a Point" assert-contains
-    err "3 warning(s) emitted" assert-contains
+    err "3 error(s) emitted" assert-contains
 end
 
-#cc [*] -> [*, addr | len]
 # The C compiler: cc, gcc or clang (the test fails without one).
+[*] -> [*, addr:ptr | len:int]
 word cc
     "cc" have? if "cc" ret end
     "gcc" have? if "gcc" ret end
@@ -494,7 +494,7 @@ extern void mix_fill(void *m)
 extern long mix_sum(void *m)
 extern long mix_off(int k)
 word show puti 32 putc end
-#all [* | m:Mix] -> [*]
+[* | m:Mix] -> [*]
 word all
     let m in
         m Mix.sc@ show m Mix.uc@ show m Mix.c@ show m Mix.s@ show m Mix.us@ show m Mix.i@ show m Mix.ui@ show
@@ -558,7 +558,7 @@ end
 
 const TYPED "import float.sl
 struct Point field x i32 field y i32 end
-kind Fd int
+type Fd int
 struct Shape
     field pos Point field tags u32 16 field pts Point 4 field next Shape* field fd Fd
     field w f32 field raw 40 field c u8
@@ -567,7 +567,7 @@ end
 
 const LOCALS "
 word show puti 32 putc end
-#sum [* | p:Shape] -> [* | n]
+[* | p:Shape] -> [* | n:int]
 word sum let p:Shape in 0 16 for i in i p.tags@[] + end p.pos.x@ + p.pos.y@ + end end
 word tail let p:Shape in defer p.pos.x@ puti cr end 5 p.pos.x! p.pos.y@ end end
 word main
@@ -660,18 +660,18 @@ end
 test "the kinds of a let name's fields"
     "lkinds" "struct Point field x i32 end
 struct S field p Point field n S* end
-#f [* | s:S] -> [* | p:Point]
+[* | s:S] -> [* | p:Point]
 word f let s:S in s.p.addr s.n@ s.n! end end
-#g [* | s:S] -> [* | p:Point]
+[* | s:S] -> [* | p:Point]
 word g let s:S in s.n@ end end
-#h [* | s:S] -> [*]
+[* | s:S] -> [*]
 word h let s:S in s.p.addr s.n! end end
 word main 0 f drop 0 g drop 0 h 0 end
 " "" build
-    code 0 assert=
+    code 1 assert=
     err "'g' leaves a S for its output p:Point" assert-contains
     err "'S.n!' takes n:S, but gets a Point" assert-contains
-    err "2 warning(s) emitted" assert-contains
+    err "2 error(s) emitted" assert-contains
 end
 
 const CT_TYPED "struct Point field x i32 field y i32 end
@@ -750,10 +750,10 @@ end
 test "the kinds of a variant's fields"
     VARIANT "\nword f 0 let s:Shape in s.at.next@ let p:Pt in p drop end s s.at.p! end end\n" str_cat
     "varik" 2swap "" build
-    code 0 assert=
+    code 1 assert=
     err "'p' is a Pt; a Shape is stored in it" assert-contains
     err "'Shape.at.p!' takes " assert-contains
-    err "2 warning(s) emitted" assert-contains
+    err "1 error(s) and 1 warning(s) emitted" assert-contains
     "import enum.sl\nvariant S case a x end\nword main 0 let s:S in s.a.y@ end 0 end\n"
     "'s' is a S: the struct 'S' has no field 'a.y' (it has a.x)" fails
 end
@@ -785,7 +785,7 @@ compile-time mk
 "
 
 test "ct-struct-record: a struct compile-time code describes"
-    "recs" RECORD "#f [* | r:Rec] -> [* | p:Point]
+    "recs" RECORD "[* | r:Rec] -> [* | p:Point]
 word f let r:Rec in r.head.pos.addr end end
 word main
     24 alloc let r:Rec in
@@ -815,15 +815,15 @@ test "ct-kind-fields: a library's word for the fields on a let name"
     name \"c\" string-equal? static-assert kind \"Cell\" string-equal? static-assert rest \".a.b\" string-equal? static-assert
     list-new at name token-with-lexeme list-append at \"@\" token-with-lexeme list-append ct-parser-inject
 end end immediate compile-only
-kind Cell ptr
+type Cell ptr
 word mk \"Cell\" \"cell\" ct-kind-fields end compile-only
 compile-time mk
 word c.own 5 end
 word main 8 alloc as Cell let c:Cell in c 7 ! c.a.b puti c.own puti cr c 8 free end 0 end
 " "" "75\n" runs
     "word mk \"Nope\" \"cell\" ct-kind-fields end compile-only\ncompile-time mk\nword main 0 end\n"
-    "unknown kind 'Nope'" fails
-    "kind Cell ptr\nword mk \"Cell\" \"cell\" ct-kind-fields end compile-only\ncompile-time mk\nword main 0 let c:Cell in c.x end drop 0 end\n"
+    "unknown type 'Nope'" fails
+    "type Cell ptr\nword mk \"Cell\" \"cell\" ct-kind-fields end compile-only\ncompile-time mk\nword main 0 let c:Cell in c.x end drop 0 end\n"
     "error[let-field-unknown]: 'cell', the word for the fields of a Cell, is no immediate word" fails
 end
 
@@ -963,7 +963,7 @@ test-each "what an array of open length cannot be" (
 ) ( "struct A field m Msg 3 end" "the field 'm' of 'A' cannot be a 'Msg': it ends in 'rows', an array of open length; keep its address (Msg*)"
 ) ( "cstruct I cfield n int cfield v int ... end\ncstruct A cfield m struct I end" "the field 'm' of 'A' cannot be a 'I': it ends in 'v', an array of open length; keep its address (I*)"
 ) ( "cunion A cfield x int cfield y int ... end" "an array of open length cannot be in a cunion"
-) ( "word main Msg.rows.count end" "help: 'Msg.rows' is an array of open length: the program knows how many there are; 'Msg.size_for' [* | n] -> [* | bytes] is the size with n of them"
+) ( "word main Msg.rows.count end" "help: 'Msg.rows' is an array of open length: the program knows how many there are; 'Msg.size_for' [* | count:int] -> [* | int] is the size with so many"
 ) ( "word main Msg.rows.size end" "help: 'Msg.rows' is an array of open length"
 ) ( "word main 0 3 Msg.[] end" "help: 'Msg' ends in 'rows', an array of open length: an array of them has no fixed step, keep their addresses"
 ) ( "word main let m:Msg in m.rows.count end end" "'m.rows' is an array of open length"

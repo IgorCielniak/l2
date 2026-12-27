@@ -37,43 +37,43 @@ end
 
 enum MuxSaid message error end
 
-#mux_wire_int [*, sb:ptr | n:int] -> [* | sb:ptr]
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word mux_wire_int 8 strbuf_append_le end
 
-#mux_wire_str [*, sb:ptr | s:str] -> [* | sb:ptr]
+[*, sb:ptr | s:str] -> [* | sb:ptr]
 word mux_wire_str let sb s:str in sb s.len mux_wire_int s strbuf_append end end
 
-#mux_wire_begin [*, sb:ptr | kind:MuxWire] -> [*, sb:ptr | at:int]
 # A message's header at the end of the buffer; its length is filled in by
 # mux_wire_end with that place.
+[*, sb:ptr | kind:MuxWire] -> [*, sb:ptr | at:int]
 word mux_wire_begin
     let sb kind in
         sb strbuf_len let at in sb 0 4 strbuf_append_le kind as int 4 strbuf_append_le at end
     end
 end
 
-#mux_wire_end [*, sb:ptr | at:int] -> [* | sb:ptr]
+[*, sb:ptr | at:int] -> [* | sb:ptr]
 word mux_wire_end
     let sb at in sb strbuf_data at + sb strbuf_len at - MUX_WIRE_HEAD - u32! sb end
 end
 
-#mux_wire_take_int [* | s:str] -> [*, n:int | rest:str]
 # The number a message goes on with; 0 when it is too short.
+[* | s:str] -> [*, n:int | rest:str]
 word mux_wire_take_int
     let s:str in s.len 8 < if 0 "" else s.ptr @ s.ptr 8 + s.len 8 - end end
 end
 
-#mux_wire_take_str [* | s:str] -> [*, text:str | rest:str]
 # The text it goes on with (in the message's bytes), "" when it is too short.
+[* | s:str] -> [*, text:str | rest:str]
 word mux_wire_take_str
     mux_wire_take_int let n s:str in
         n s.len u<= if s.ptr n s.ptr n + s.len n - else "" "" end
     end
 end
 
-#mux_wire_next [* | s:str] -> [*, kind:int, body:str | whole:int]
 # The first message of what came: its bytes in all, 0 when it is not all
 # there yet, -1 for one no one would write.
+[* | s:str] -> [*, kind:int, body:str | whole:int]
 word mux_wire_next
     let s:str in
         s.len MUX_WIRE_HEAD < if 0 "" 0 ret end

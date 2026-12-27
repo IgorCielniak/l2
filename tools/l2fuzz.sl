@@ -15,14 +15,14 @@ import process.sl
 import errno.sl
 import is.sl
 
-#usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word usage
     "l2 fuzz [FILE] WORD [OPTIONS]             inputs that make WORD fail
 l2 fuzz --same OLD NEW [FILE] [OPTIONS]   inputs for which NEW does not do what OLD does
 l2 fuzz --laws [FILE] [OPTIONS]           whether the program's laws hold (law.sl)
 
-The values come from the kinds in the word's effect comment
-(`#parse_port [* | s:str] -> [*, port:int | ok:flag]`).  A failure is a crash,
+The values come from the kinds in the word's effect
+(`#parse_port [* | s:str] -> [*, port:int | ok:bool]`).  A failure is a crash,
 a wrong stack effect, memory used wrongly, a hang, the program's end.  FILE is
 the project (project.sl) when there is none.
 
@@ -60,18 +60,18 @@ global g_compilern
 global g_build          # options for the compiler (a string list)
 global g_run            # options for the program
 
-#fail [*, addr | len] -> [*]
 # The message on stderr, and exit status 2.
+[*, addr:ptr | len:int] -> [*]
 word fail "l2 fuzz: " ewrite_buf eputs 2 exit end
 
 # (Ctrl-C stops the program; this one still removes what it built.)
 callback void on-stop(int sig)
 
-#on-stop [* | sig:int] -> [*]
+[* | sig:int] -> [*]
 word on-stop drop end
 
-#next-arg [*, i | what:str] -> [*, addr | len]
 # The argument after argument i.
+[*, i:int | what:str] -> [*, addr:ptr | len:int]
 word next-arg
     let i a n in
         i 1 + argc >= if a n " needs a value" str_cat fail end
@@ -79,17 +79,17 @@ word next-arg
     end
 end
 
-#compiler-values [*] -> [*, addr | len]
 # The compiler's options that take a value of their own.
+[*] -> [*, addr:ptr | len:int]
 word compiler-values "-I -D -U -L -l -W -p --plugin --stack-size --rstack-size --cc" end
 
-#has-word? [*, addr, len, word | word_len] -> [* | flag]
 # One of the text's words.
+[*, addr:ptr, len:int, word:ptr | word_len:int] -> [* | bool]
 word has-word?
     let a n w wn in " " a n str_cat " " str_cat " " w wn str_cat " " str_cat contains? end
 end
 
-#take-args [*] -> [*]
+[*] -> [*]
 word take-args
     strlist_new g_build! strlist_new g_run!
     1 let i in
@@ -127,9 +127,9 @@ word take-args
     end
 end
 
-#own-names [* | words:str] -> [* | words:str]
 # WORD, or OLD,NEW: the names of private words with their file's before them,
 # which is how the compiler knows them.
+[* | words:str] -> [* | words:str]
 word own-names
     let words:str in
         64 strbuf_new words "," split let sb parts in
@@ -149,8 +149,8 @@ word own-names
     end
 end
 
-#project-of [*, dir | dir_len] -> [*, addr, len | found]
 # The project.sl in the directory or one above it.
+[*, dir:ptr | dir_len:int] -> [*, addr:ptr|0, len:int | found:int]
 word project-of
     path_abs let d n in
         begin
@@ -161,8 +161,8 @@ word project-of
     end
 end
 
-#tests-dir [*] -> [*, addr | len]
 # Where the project's tests are: beside its project.sl, or beside FILE.
+[*] -> [*, addr:ptr | len:int]
 word tests-dir
     g_file @ g_filen @ path_abs path_dir let d n in
         d n project-of if path_dir n! d! else 2drop end
@@ -170,8 +170,8 @@ word tests-dir
     end
 end
 
-#build-program [*, out:str | cwd:str] -> [* | ok]
 # The program with the fuzzer in it.
+[*, out:str | cwd:str] -> [* | ok:bool]
 word build-program
     let oa on ca cn in
         g_compiler @ g_compilern @ cmd_new "L2_COMMAND" "fuzz" cmd_env
@@ -194,8 +194,8 @@ word build-program
     end
 end
 
-#errors-only [*, addr | len] -> [*]
 # The compiler's messages from the first error on, to stderr.
+[*, addr:ptr | len:int] -> [*]
 word errors-only
     let a n in
         a n "error" starts_with? if 0 elif a n "\nerror" index_of dup 0 >= if 1 + end let i in
@@ -204,7 +204,7 @@ word errors-only
     end
 end
 
-#main [*] -> [* | status:int]
+[*] -> [* | status:int]
 word main
     take-args
     SIGINT on-stop.cb signal_handle ignore SIGTERM on-stop.cb signal_handle ignore

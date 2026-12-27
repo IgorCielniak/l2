@@ -146,10 +146,10 @@ sized_global ff-wflags 8192
 sized_global ff-wcase 8192              # the case it is in
 global ff-cases                         # a dyn_arr: each case's call of its entry
 
-#t@ [*, i | table] -> [* | x]
+[*, i:int | table:ptr] -> [* | any]
 word t@ swap 8 * + @ end
 
-#t! [*, x, i | table] -> [*]
+[*, any, i:int | table:ptr] -> [*]
 word t! swap 8 * + swap ! end
 
 # The program's own :asm words, a0 to a11, 32 cells each.  A word works out
@@ -175,14 +175,14 @@ const A_OUT2 25         # y's register, when it leaves two new values
 const A_OP2 26          # ... and how it is made from z (-z, ~z, 3z + 7, z / 8)
 sized_global ff-asm 3072
 
-#a@ [*, w | cell] -> [* | v]
+[*, w:int | cell:int] -> [* | v:any]
 word a@ swap 32 * + ff-asm t@ end
 
-#a! [*, v, w | cell] -> [*]
+[*, v:int, w:int | cell:int] -> [*]
 word a! swap 32 * + ff-asm t! end
 
-#nd [*, kind, x | y] -> [* | n]
 # A new node with no children.
+[*, kind:int, int | y:int] -> [* | n:ptr]
 word nd
     40 halloc
     let k x y n in
@@ -191,40 +191,41 @@ word nd
     end
 end
 
-#nk [* | n:ptr] -> [* | kind:int]
+[* | n:ptr] -> [* | kind:int]
 word nk @ end
-#nx [* | n:ptr] -> [* | x:int]
+[* | n:ptr] -> [* | int]
 word nx 8 + @ end
-#ny [* | n:ptr] -> [* | y:int]
+[* | n:ptr] -> [* | y:int]
 word ny 16 + @ end
-#nz [* | n:ptr] -> [* | z:int]
+[* | n:ptr] -> [* | z:int]
 word nz 24 + @ end
+[* | ptr] -> [* | any]
 word nkids 32 + @ end
 
-#nlen [* | n] -> [* | count]
+[* | n:ptr] -> [* | count:int]
 word nlen nkids da_len end
 
-#kid [*, n | i] -> [* | child]
+[*, n:ptr | i:int] -> [* | child:any]
 word kid swap nkids swap da_get end
 
-#n+ [*, n | child] -> [* | n]
+[*, n:ptr | child:ptr] -> [* | n:ptr]
 word n+ let n c in n 32 + n nkids c da_push ! n end end
 
-#num [* | v] -> [* | n]
+[* | v:int] -> [* | n:ptr]
 word num E_NUM swap 0 nd end
 
-#bin [*, a, b, op | op_len] -> [* | n]
+[*, a:ptr, b:ptr, op:ptr | op_len:int] -> [* | n:ptr]
 word bin
     let a b o on in
         E_BIN o on ff-opn 0 nd a n+ b n+
     end
 end
 
-#ff-ops [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word ff-ops "+ - * band bor bxor min max == != < > <= >=" end
 
-#ff-opn [*, addr | len] -> [* | op]
 # The operator's number.
+[*, addr:ptr | len:int] -> [* | op:int]
 word ff-opn
     let a n in
         ff-ops 32 items-count for i in
@@ -234,7 +235,7 @@ word ff-opn
     end
 end
 
-#new-var [*, kind | name] -> [* | v]
+[*, kind:int | name:int] -> [* | v:any]
 word new-var
     let k c in
         ff-nv @ FF_VARS >= if "feature_fuzz: too many variables" die end
@@ -248,53 +249,64 @@ end
 # ---------------------------------------------------------------------------
 
 sized_global ff-ctx 88
+[*] -> [* | ptr]
 word c-d ff-ctx end                     # the cells on the data stack
+[*] -> [* | ptr]
 word c-ld ff-ctx 8 + end                # ... at the loop's start (-1: no break here)
+[*] -> [* | ptr]
 word c-ret ff-ctx 16 + end              # ret may be written
+[*] -> [* | ptr]
 word c-pure ff-ctx 24 + end
+[*] -> [* | ptr]
 word c-mac ff-ctx 32 + end              # in a macro's argument
+[*] -> [* | ptr]
 word c-def ff-ctx 40 + end              # in a defer (a quotation in one is too)
+[*] -> [* | ptr]
 word c-sb ff-ctx 48 + end               # the definition's first name in ff-scope
+[*] -> [* | ptr]
 word c-sn ff-ctx 56 + end               # the names in ff-scope
+[*] -> [* | ptr]
 word c-lb ff-ctx 64 + end               # the same for the for loops
+[*] -> [* | ptr]
 word c-ln ff-ctx 72 + end
+[*] -> [* | ptr]
 word c-gen ff-ctx 80 + end              # in a generator's word
 
 sized_global ff-scope 32768
 sized_global ff-loops 8192
 
-#ctx-save [*] -> [* | saved]
+[*] -> [* | saved:ptr]
 word ctx-save 88 halloc dup ff-ctx 88 memcpy 2drop end
 
-#ctx-back [* | saved] -> [*]
+[* | saved:ptr] -> [*]
 word ctx-back dup ff-ctx swap 88 memcpy 2drop hfree end
 
-#ctx-word [*] -> [*]
 # At a definition's start.
+[*] -> [*]
 word ctx-word
     c-d 0 ! c-ld -1 ! c-ret c-def @ not ! c-sb c-sn @ ! c-lb c-ln @ ! c-gen 0 !
 end
 
-#ctx-shut [*] -> [*]
 # Inside what no ret or break may leave.
+[*] -> [*]
 word ctx-shut c-ret 0 ! c-ld -1 ! end
 
-#ctx-loop [*] -> [*]
 # In a loop's body (a defer has no break, not of its own loop either).
+[*] -> [*]
 word ctx-loop c-ld c-def @ if -1 else c-d @ end ! end
 
-#c-d+ [* | n] -> [*]
+[* | n:int] -> [*]
 word c-d+ c-d @ + c-d swap ! end
 
-#see [* | v] -> [*]
 # The variable's name is opened.
+[* | v:int] -> [*]
 word see c-sn @ ff-scope t! c-sn c-sn @ 1 + ! end
 
-#see-loop [* | v] -> [*]
+[* | v:int] -> [*]
 word see-loop c-ln @ ff-loops t! c-ln c-ln @ 1 + ! end
 
-#seen? [* | v] -> [* | flag]
 # The variable's name means the variable here.
+[* | v:int] -> [* | bool]
 word seen?
     let v in
         v FF_GLOBALS < if c-pure @ not ret end
@@ -307,9 +319,9 @@ word seen?
     end
 end
 
-#loop-at [* | v] -> [* | k]
 # How many for loops are inside the variable's one (-1: it is not around).
 # (-1 in ff-loops: a for loop without a variable of the program's.)
+[* | v:int] -> [* | k:int]
 word loop-at
     let v in
         c-ln @ c-lb @ - for i in
@@ -319,7 +331,7 @@ word loop-at
     end
 end
 
-#w-flag? [*, w | flag] -> [* | set]
+[*, w:int | bool] -> [* | set:bool]
 word w-flag? swap ff-wflags t@ band 0 != end
 
 # ---------------------------------------------------------------------------
@@ -330,32 +342,32 @@ global ff-sb
 global ff-bad                           # the text is not a valid program
 global ff-ind                           # the indent (-1: one line)
 
-#o [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word o ff-sb @ -rot strbuf_append ff-sb! end
 
-#on [* | n] -> [*]
+[* | n:int] -> [*]
 word on ff-sb @ swap strbuf_append_int ff-sb! end
 
-#o-nl [*] -> [*]
 # A new line (a space in a word written on one).
+[*] -> [*]
 word o-nl
     ff-ind @ 0 < if " " o ret end
     "\n" o ff-ind @ for "  " o end
 end
 
-#o-in [*] -> [*]
+[*] -> [*]
 word o-in ff-ind @ 0 >= if 1 ff-ind+! end end
 
-#o-out [*] -> [*]
+[*] -> [*]
 word o-out ff-ind @ 0 >= if -1 ff-ind+! end end
 
-#bad [*] -> [*]
+[*] -> [*]
 word bad 1 ff-bad! end
 
-#need [* | flag] -> [*]
+[* | bool] -> [*]
 word need not if bad end end
 
-#o-name [* | v] -> [*]
+[* | v:int] -> [*]
 word o-name
     let v in
         v FF_GLOBALS < if "g" o v on ret end
@@ -365,8 +377,8 @@ end
 
 global ff-kinds                         # kinds are written (they change nothing)
 
-#o-bind [* | v] -> [*]
 # A let's name where it is bound, some with a kind.
+[* | v:int] -> [*]
 word o-bind
     let v in
         v o-name
@@ -380,11 +392,11 @@ word o-bind
     end
 end
 
-#o-word [* | w] -> [*]
+[* | w:int] -> [*]
 word o-word dup W_GEN w-flag? if "y" else "w" end o on end
 
-#o-var [* | n] -> [*]
 # A variable's value.
+[* | n:ptr] -> [*]
 word o-var
     let n in
         n nx let v in
@@ -399,8 +411,8 @@ word o-var
     end
 end
 
-#o-pat [* | n] -> [*]
 # A match clause's pattern.
+[* | n:ptr] -> [*]
 word o-pat
     let n in
         n nx match
@@ -418,8 +430,8 @@ word o-pat
     end
 end
 
-#ff-str [* | i] -> [*, addr | len]
 # The strings a string match is given: str-of's, then Hue's names.
+[* | i:int] -> [*, addr:ptr | len:int]
 word ff-str
     match
         [0] => ""
@@ -433,29 +445,29 @@ word ff-str
     end
 end
 
-#ff-str-of [*, v | x] -> [* | i]
 # The number of the string a string match gets for v (x its node's).
+[*, v:int | x:int] -> [* | i:int]
 word ff-str-of
     not if 3 band ret end
     match [0] => 4 [5] => 5 [6] => 6 [_] => 0 end
 end
 
-#ff-member [* | i] -> [*, addr | len]
+[* | i:int] -> [*, addr:ptr | len:int]
 word ff-member let i in "Hue.red Hue.green Hue.blue Perm.r Perm.w Perm.x" 32 i item-at end end
 
-#ff-member-value [* | i] -> [* | v]
+[* | i:int] -> [* | v:int]
 word ff-member-value
     match [0] => 0 [1] => 5 [2] => 6 [3] => 1 [4] => 2 [_] => 16 end
 end
 
-#pat-kind [* | kind] -> [* | kind]
 # A pattern's kind, a range with a guard as the range (after it, it can
 # never be selected: a warning).
+[* | kind:a] -> [* | kind:a]
 word pat-kind dup 6 == if drop 2 end end
 
-#o-match [*, n | walk] -> [*]
 # The value matched on, and the clauses, each body by the quotation; the
 # clauses after a `_` and a pattern twice are not valid.
+[*, n:ptr | walk:Quot] -> [*]
 word o-match
     let n w in
         n 0 kid o-expr
@@ -481,13 +493,13 @@ word o-match
     end
 end
 
-#o-drop-of [* | e] -> [*]
 # The value of e, just written, dropped (a must-use word's by `ignore`).
+[* | e:ptr] -> [*]
 word o-drop-of
     let e in e nk E_CALL == and-if e nx W_MUST w-flag? end if " ignore" else " drop" end o end
 end
 
-#o-expr [* | n] -> [*]
+[* | n:ptr] -> [*]
 word o-expr
     let n in
         n nk match
@@ -577,43 +589,43 @@ word o-expr
     end
 end
 
-#asm-args [* | which] -> [* | n]
+[* | which:int] -> [* | n:int]
 word asm-args
     dup 16 >= if 16 - A_N a@ ret end
     is? [7 | 15] if 3 else 2 end
 end
 
-#asm-text [*] -> [*, addr | len]
 # The :asm words, a-NAME each.
+[*] -> [*, addr:ptr | len:int]
 word asm-text
     "
-#a-mix [*, a | b] -> [* | c]
-:asm a-mix [*, a:rax | b:rbx] -> [* | c:rax] { lea rax, [rax + rbx*2] } ; pure
-#a-keep [*, a | b] -> [*, a | c]
-:asm a-keep [*, a | b:rbx] -> [*, a | c:rbx] { add rbx, 5 } ; pure
-#a-swap [*, a | b] -> [*, b | a]
-inline :asm a-swap [*, a:rbx | b:r14] -> [*, b | a] { } ; pure
-#a-tee [*, a | b] -> [*, c | a]
-:asm a-tee [*, a:rdi | b:rsi] -> [*, c:rax | a] { lea rax, [rdi + rsi] } ; pure
-#a-xor [*, a | b] -> [* | c]
-:asm a-xor [*, a:int:xmm1 | b:int:xmm0] -> [* | c:int:xmm1] { pxor xmm1, xmm0 } ; pure
-#a-add [*, a | b] -> [* | c]
-:asm a-add [*, a:xmm7 | b:r9] -> [* | c:rdx] {
+[*, a:any:rax | b:any:rbx] -> [* | c:any:rax]
+:asm a-mix { lea rax, [rax + rbx*2] } ; pure
+[*, a | b:any:rbx] -> [*, a | c:any:rbx]
+:asm a-keep { add rbx, 5 } ; pure
+[*, a:rbx | b:r14] -> [*, b | a]
+inline :asm a-swap { } ; pure
+[*, a:rdi | b:any:rsi] -> [*, c:any:rax | a]
+:asm a-tee { lea rax, [rdi + rsi] } ; pure
+[*, a:int:xmm1 | b:int:xmm0] -> [* | c:int:xmm1]
+:asm a-xor { pxor xmm1, xmm0 } ; pure
+[*, a:any:xmm7 | b:any:r9] -> [* | c:any:rdx]
+:asm a-add {
     movq rdx, xmm7
     mov r15, 2
     mov rcx, 4
     mov r11, 5
     add rdx, r9
 } ; pure
-#a-drop [*, a | b] -> [* | c]
-:asm a-drop [*, a:rax | b] -> [* | c:rax] { neg rax } ; pure
-#a-three [*, a, b | c] -> [* | d]
-:asm a-three [*, a:r8, b:r9 | c:r10] -> [* | d:r11] {
+[*, a:any:rax | b:any] -> [* | c:any:rax]
+:asm a-drop { neg rax } ; pure
+[*, a:any:r8, b:any:r9 | c:any:r10] -> [* | d:any:r11]
+:asm a-three {
     lea r11, [r8 + r9*2]
     sub r11, r10
 } ; pure
-#a-loop [*, a | b] -> [* | c]
-:asm a-loop [*, a:rcx | b:rdx] -> [* | c:rsi] {
+[*, a:any:rcx | b:any:rdx] -> [* | c:any:rsi]
+:asm a-loop {
     and rcx, 7
     mov rsi, rdx
     mov r8, 1
@@ -627,8 +639,8 @@ inline :asm a-swap [*, a:rbx | b:r14] -> [*, b | a] { } ; pure
     dec rcx
     jns .again
 } ; pure
-#a-many [*, a | b] -> [* | c]
-:asm a-many [*, a:xmm2 | b:r14] -> [* | c:xmm3] {
+[*, a:any:xmm2 | b:any:r14] -> [* | c:any:xmm3]
+:asm a-many {
     movq rax, xmm2
     imul rax, r14
     movq xmm3, rax
@@ -644,19 +656,19 @@ inline :asm a-swap [*, a:rbx | b:r14] -> [*, b | a] { } ; pure
     pxor xmm0, xmm0
     pxor xmm1, xmm1
 } ; pure
-#a-hi [*, a | b] -> [* | c]
-:asm a-hi [*, a:r14 | b:rax] -> [* | c:rax] { sub rax, r14 } ; pure
-#a-last [*, a | b] -> [* | c]
-:asm a-last [*, a:r15 | b:rbx] -> [* | c:r15] { lea r15, [r15 + rbx*4] } ; pure
-#a-base [*, a | b] -> [* | c]
-:asm a-base [*, a:rbx | b:rcx] -> [* | c:rbx] {
+[*, a:any:r14 | b:any:rax] -> [* | c:any:rax]
+:asm a-hi { sub rax, r14 } ; pure
+[*, a:any:r15 | b:any:rbx] -> [* | c:any:r15]
+:asm a-last { lea r15, [r15 + rbx*4] } ; pure
+[*, a:any:rbx | b:any:rcx] -> [* | c:any:rbx]
+:asm a-base {
     push rbp
     mov rbp, rcx
     sub rbx, rbp
     mov r14, rbp
     pop rbp
 } ; pure
-#a-text [*, a | b] -> [* | c]
+[*, a:any | b:any] -> [* | c:any]
 inline :asm a-text {
     mov rax, [r12]
     mov rbx, [r12 + 8]
@@ -664,7 +676,7 @@ inline :asm a-text {
     lea rax, [rax + rbx*2]
     mov [r12], rax
 } ; pure
-#a-plain [*, a | b] -> [* | c]
+[*, a:any | b:any] -> [* | c:any]
 :asm a-plain {
     mov r14, [r12]
     mov r15, [r12 + 8]
@@ -673,8 +685,8 @@ inline :asm a-text {
     mov [r12], r15
     mov rbx, r14
 } ; pure
-#a-all [*, a, b | c] -> [* | d]
-:asm a-all [*, a:rbx, b:r14 | c:r15] -> [* | d:rbx] {
+[*, a:any:rbx, b:any:r14 | c:any:r15] -> [* | d:any:rbx]
+:asm a-all {
     and rbx, 3
 .next:
     add r14, r15
@@ -687,17 +699,17 @@ inline :asm a-text {
 "
 end
 
-#o-reg [* | r] -> [*]
+[* | r:int] -> [*]
 word o-reg let r in "rax rbx rcx rdx rsi rdi r8 r9 r10 r11 r14 r15" 32 r item-at o end end
 
-#o-reg8 [* | r] -> [*]
+[* | r:int] -> [*]
 word o-reg8 let r in "al bl cl dl sil dil r8b r9b r10b r11b r14b r15b" 32 r item-at o end end
 
-#o-reg32 [* | r] -> [*]
+[* | r:int] -> [*]
 word o-reg32 let r in "eax EBX ecx edx esi edi r8d r9d r10d r11d R14D r15d" 32 r item-at o end end
 
-#junk-hits? [*, w | r] -> [* | flag]
 # Whether the word's junk changes the register.
+[*, w:int | r:int] -> [* | bool]
 word junk-hits?
     let w r in
         w A_JREG a@ r == let own in
@@ -715,7 +727,7 @@ word junk-hits?
     end
 end
 
-#o-junk [* | w] -> [*]
+[* | w:int] -> [*]
 word o-junk
     let w in
         w A_JREG a@ let g in
@@ -738,8 +750,8 @@ word o-junk
     end
 end
 
-#o-asm-name [* | w] -> [*]
 # A word of the table, or a fixed one of asm-text.
+[* | w:int] -> [*]
 word o-asm-name
     let w in
         "a" o
@@ -748,27 +760,27 @@ word o-asm-name
     end
 end
 
-#asm-outs [*, w | input] -> [* | n]
 # How many of the outputs are the input.
+[*, w:int | input:int] -> [* | n:int]
 word asm-outs
     let w c in
         0 w A_NOUT a@ for i in w A_OUTS i + a@ c == if 1 + end end
     end
 end
 
-#asm-two? [* | w] -> [* | flag]
 # Whether it leaves both z and y.
+[* | w:int] -> [* | bool]
 word asm-two? -2 asm-outs end
 
-#asm-out-reg [*, w | out] -> [* | r]
 # The register that an output (a cell of A_OUTS) is left in.
+[*, w:int | out:int] -> [* | r:any]
 word asm-out-reg
     let w c in c -2 == if w A_OUT2 elif c 0 < if w A_OUT else w A_REG c + end a@ end
 end
 
-#o-asm-side [*, w | outs] -> [*]
-# One side of a declaration, or of the effect comment of a word that has
+# One side of a declaration, or of the effect of a word that has
 # none.
+[*, w:int | outs:int] -> [*]
 word o-asm-side
     let w outs in
         outs if w A_NOUT a@ else w A_N a@ end let n in
@@ -794,8 +806,8 @@ word o-asm-side
     end
 end
 
-#o-asm [* | w] -> [*]
 # A word of the table, its definition.
+[* | w:int] -> [*]
 word o-asm
     let w in
         w A_N a@ w A_NOUT a@ w A_DECL a@ let n q decl in
@@ -840,8 +852,8 @@ word o-asm
     end
 end
 
-#m-reg-of [* | taken] -> [* | r]
 # A register none of the mask, often one that -O3 keeps for a caller.
+[* | taken:int] -> [* | r:int]
 word m-reg-of
     let taken in
         begin
@@ -852,9 +864,9 @@ word m-reg-of
     end
 end
 
-#m-out2 [*, w | taken] -> [*]
 # How the word makes its second value y, and where: in the register of an
 # input that it does not leave, or in one of its own.
+[*, w:int | taken:int] -> [*]
 word m-out2
     let w taken in
         0 3 g-int w A_OP2 a!
@@ -867,8 +879,8 @@ word m-out2
     end
 end
 
-#m-asm-word [* | w] -> [*]
 # Makes a word of the table.
+[* | w:int] -> [*]
 word m-asm-word
     let w in
         32 for i in 0 w i a! end
@@ -909,7 +921,7 @@ word m-asm-word
     end
 end
 
-#o-call [* | n] -> [*]
+[* | n:ptr] -> [*]
 word o-call
     let n in
         n nx let w in
@@ -925,9 +937,9 @@ word o-call
     end
 end
 
-#o-quot [* | n] -> [*]
 # A quotation called where it is made, called through a local and freed,
 # or given to a word that calls it twice.
+[* | n:ptr] -> [*]
 word o-quot
     let n in
         c-pure @ if bad end
@@ -959,8 +971,8 @@ word o-quot
     end
 end
 
-#o-variant [* | n] -> [*]
 # A Shape made, taken apart and freed.
+[* | n:ptr] -> [*]
 word o-variant
     let n in
         c-pure @ if bad end
@@ -974,7 +986,7 @@ word o-variant
     end
 end
 
-#o-block [* | n] -> [*]
+[* | n:ptr] -> [*]
 word o-block
     let n in
         n nk S_BLOCK == need
@@ -982,12 +994,12 @@ word o-block
     end
 end
 
-#o-body [* | n] -> [*]
 # A block inside a construct, its words indented.
+[* | n:ptr] -> [*]
 word o-body o-in o-block o-out o-nl end
 
-#has-if? [* | n] -> [* | flag]
 # Whether an `if` is written anywhere in the tree.
+[* | n:ptr] -> [* | bool]
 word has-if?
     let n in
         n nk E_IF == n nk S_IF == or n nk E_VARIANT == or if 1 ret end
@@ -996,9 +1008,9 @@ word has-if?
     end
 end
 
-#o-if [*, n | i] -> [*]
 # The if's test at child i, and what comes after it (an elif's test has no
 # `if` of its own: it would be the elif's).
+[*, n:ptr | i:int] -> [*]
 word o-if
     let n i in
         n i kid o-expr " if" o
@@ -1016,10 +1028,10 @@ word o-if
     end
 end
 
-#o-drops [* | n] -> [*]
+[* | n:int] -> [*]
 word o-drops for "drop " o end end
 
-#o-stmt [* | n] -> [*]
+[* | n:ptr] -> [*]
 word o-stmt
     let n in
         n nk match
@@ -1130,8 +1142,8 @@ word o-stmt
     end
 end
 
-#o-each [* | n] -> [*]
 # A loop over a list or a dyn_arr.
+[* | n:ptr] -> [*]
 word o-each
     let n in
         c-pure @ n nlen n nz 1 + != or if bad end
@@ -1155,7 +1167,7 @@ word o-each
     end
 end
 
-#o-set [* | n] -> [*]
+[* | n:ptr] -> [*]
 word o-set
     let n in
         n nx let v in
@@ -1183,8 +1195,8 @@ word o-set
     end
 end
 
-#o-def [* | w] -> [*]
 # A word's definition.
+[* | w:int] -> [*]
 word o-def
     let w in
         c-sn 0 ! c-ln 0 ! c-def 0 ! ctx-word
@@ -1211,11 +1223,11 @@ word o-def
     end
 end
 
-#ff-has-gen? [*] -> [* | flag]
+[*] -> [* | bool]
 word ff-has-gen? ff-nw @ for i in i W_GEN w-flag? if 1 ret end end 0 end
 
-#asm-in? [*, n | w] -> [* | flag]
 # The tree uses the word of the table.
+[*, n:ptr | w:int] -> [* | bool]
 word asm-in?
     let n w in
         n nk E_ASM == n nx w 16 + == and if 1 ret end
@@ -1224,7 +1236,7 @@ word asm-in?
     end
 end
 
-#asm-used? [* | w] -> [* | flag]
+[* | w:int] -> [* | bool]
 word asm-used?
     let w in
         ff-nw @ for i in i ff-wbody t@ dup if w asm-in? end if 1 ret end end
@@ -1233,14 +1245,14 @@ word asm-used?
     end
 end
 
-#ff-text [*] -> [*, addr | len]
 # The program's source (a new string); ff-bad is 1 when it is not valid.
+[*] -> [*, addr:ptr | len:int]
 word ff-text
     0 ff-bad!
     8192 strbuf_new ff-sb!
     "import stdlib.sl\nimport except.sl\nimport arena.sl\nimport quot.sl\nimport gvars.sl\nimport arr.sl\nimport enum.sl\nimport dyn_arr.sl\n" o
     ff-has-gen? if "import gen.sl\n" o end
-    "\nglobal g0\nglobal g1\nglobal g2\nconst K0 0\nconst K1 3\nconst K2 -2\nconst K3 5\nenum Hue red green 5 blue end\nbits Perm r w x 16 end\nvariant Shape case circle r:int case rect w:int h:int end\nkind Num int\nembed D0 \"d0.txt\"\nembed D1 \"d1.txt\"\n" o
+    "\nglobal g0\nglobal g1\nglobal g2\nconst K0 0\nconst K1 3\nconst K2 -2\nconst K3 5\nenum Hue red green 5 blue end\nbits Perm r w x 16 end\nvariant Shape case circle r:int case rect w:int h:int end\ntype Num int\nembed D0 \"d0.txt\"\nembed D1 \"d1.txt\"\n" o
     "macro marked (n b) `$n let M in defer M pr end $b end` emit ;\nmacro each-marked (n b) `$n for defer 77 pr end $b end` emit ;\n" o
     asm-text o
     FF_ASMS for w in w asm-used? if w o-asm end end
@@ -1306,22 +1318,22 @@ global r-use-fb
 global r-use-up                         # the record of the one around it
 global r-closing                        # the running generator is ended by gen_free
 
-#r-var [* | v] -> [* | addr]
+[* | v:int] -> [* | addr:ptr]
 word r-var
     dup FF_GLOBALS < if 8 * r-g + ret end
     8 * r-fb @ +
 end
 
-#step [*] -> [*]
+[*] -> [*]
 word step 1 r-steps+! r-steps @ STEP_LIMIT > if R_LIMIT r-st! end end
 
-#say-n [* | n] -> [*]
+[* | n:int] -> [*]
 word say-n
     ff-out @ swap strbuf_append_int 32 strbuf_append_char ff-out!
 end
 
-#scope-out [* | base] -> [*]
 # Leaves a scope: its defers run, the latest first, whatever ends it.
+[* | base:any] -> [*]
 word scope-out
     let base in
         while r-nd @ base > do
@@ -1339,10 +1351,10 @@ word scope-out
     end
 end
 
-#arena-out [* | n] -> [*]
+[* | n:int] -> [*]
 word arena-out r-arena! end
 
-#r-un [*, a | n] -> [* | v]
+[*, a:int | n:ptr] -> [* | v:int]
 word r-un
     let a n in
         n ny let k in
@@ -1362,7 +1374,7 @@ word r-un
     end
 end
 
-#r-bin [*, a, b | op] -> [* | v]
+[*, a:int, b:int | op:int] -> [* | v:int]
 word r-bin
     match
         [0] => +
@@ -1382,7 +1394,7 @@ word r-bin
     end
 end
 
-#r-stk [*, a, b | which] -> [* | v]
+[*, a:int, b:int | which:int] -> [* | v:int]
 word r-stk
     let a b w in
         w match
@@ -1397,11 +1409,11 @@ word r-stk
     end
 end
 
-#ff-data0 [*] -> [*, addr | len]
 # What d0.txt holds (d1.txt is empty); at least 8 bytes.
+[*] -> [*, addr:ptr | len:int]
 word ff-data0 "hello, embed\n" end
 
-#r-asm [*, a, b, c | which] -> [* | v]
+[*, a:int, b:int, c:int | which:int] -> [* | v:int]
 word r-asm
     let a b c w in
         w match
@@ -1425,7 +1437,7 @@ word r-asm
     end
 end
 
-#fits? [*, v | pat] -> [* | flag]
+[*, v:int | pat:ptr] -> [* | bool]
 word fits?
     let v p in
         p nx match
@@ -1442,8 +1454,8 @@ word fits?
     end
 end
 
-#clause [*, n | v:int] -> [* | body]
 # The body of the first clause that fits (0: none does).
+[*, n:ptr | v:int] -> [* | body:any]
 word clause
     let n v in
         n nlen 1 > if n 1 kid nx 7 == if v n nx ff-str-of v! end end
@@ -1454,8 +1466,8 @@ word clause
     end
 end
 
-#run-expr [* | n] -> [* | v]
 # The expression's value (0 when it did not end: r-st).
+[* | n:ptr] -> [* | v:any]
 word run-expr
     let n in
         step
@@ -1527,14 +1539,14 @@ word run-expr
     end
 end
 
-#asm-y [*, w | z] -> [* | y]
 # The second value that the word makes from z.
+[*, w:int | z:int] -> [* | y:int]
 word asm-y
     let w z in z w A_OP2 a@ match [0] => neg [1] => bnot [2] => 3 * 7 + [_] => 3 sar end end
 end
 
-#run-asm [* | n] -> [* | v]
 # A use of a word of the table.
+[* | n:ptr] -> [* | v:any]
 word run-asm
     let n in
         r-top @ n nx 16 - let base w in
@@ -1563,7 +1575,7 @@ word run-asm
     end
 end
 
-#run-call [* | n] -> [* | v]
+[* | n:ptr] -> [* | v:any]
 word run-call
     let n in
         r-top @ let base in
@@ -1580,8 +1592,8 @@ word run-call
     end
 end
 
-#run-word [*, w | base] -> [* | v]
 # Runs the word, its arguments in ff-env from base.
+[*, w:int | base:int] -> [* | v:any]
 word run-word
     r-fb @
     let w base fb in
@@ -1598,7 +1610,7 @@ word run-word
     end
 end
 
-#run-quot [* | n] -> [* | v]
+[* | n:ptr] -> [* | v:any]
 word run-quot
     let n in
         n nx 1 == if 0 elif n 0 kid run-expr r-st @ if drop 0 ret end
@@ -1624,8 +1636,8 @@ word run-quot
     end
 end
 
-#loop-end? [*] -> [* | flag]
 # After a loop's body: whether the loop ends there.
+[*] -> [* | bool]
 word loop-end?
     r-st @ match
         [0] => 0
@@ -1635,12 +1647,12 @@ word loop-end?
     end
 end
 
-#run-scope [* | n] -> [*]
+[* | n:ptr] -> [*]
 word run-scope r-nd @ swap run-stmt scope-out end
 
-#run-gen [* | n] -> [*]
 # A loop over a generator: its word runs here, and each yield runs the
 # loop's body.
+[* | n:ptr] -> [*]
 word run-gen
     let n in
         n 0 kid run-expr r-st @ if drop ret end
@@ -1671,7 +1683,7 @@ end
 global r-gone                           # how the loop's body ended that gave its generator up
 global r-gone-rec                       # and which loop's that is
 
-#run-yield [* | v] -> [*]
+[* | v:any] -> [*]
 word run-yield
     # (gen_free lets it wait no more: that ends the program)
     r-closing @ if drop R_LIMIT r-st! ret end
@@ -1693,7 +1705,7 @@ word run-yield
     end
 end
 
-#run-stmt [* | n] -> [*]
+[* | n:ptr] -> [*]
 word run-stmt
     let n in
         step
@@ -1804,11 +1816,11 @@ word run-stmt
     end
 end
 
-#drops-r [* | n] -> [*]
 # Forgets the n values kept last.
+[* | n:int] -> [*]
 word drops-r neg r-top+! end
 
-#run-try [* | n] -> [*]
+[* | n:ptr] -> [*]
 word run-try
     let n in
         n 0 kid run-stmt
@@ -1832,7 +1844,7 @@ word run-try
     end
 end
 
-#run-case [* | i] -> [*]
+[* | i:int] -> [*]
 word run-case
     let i in
         ff-cases @ i da_get let c in
@@ -1847,8 +1859,8 @@ word run-case
     end
 end
 
-#ff-expected [*] -> [*, addr | len]
 # What the program prints (a new string); ff-bad is 1 when it runs too long.
+[*] -> [*, addr:ptr | len:int]
 word ff-expected
     512 strbuf_new ff-out!
     3 for i in r-g i 8 * + 0 ! end
@@ -1869,12 +1881,12 @@ global m-regs                           # the case is of such words alone
 global m-reg                            # it is a W_REG one
 global m-nodes                          # how many nodes it may still have
 
-#m-name [*] -> [* | c]
 # A name, of few: many are shadowed.
+[*] -> [* | c:int]
 word m-name "a b c d x y" g-pick drop u8@ end
 
-#m-var [* | kinds] -> [* | v]
 # A variable seen here, of a kind in the mask (-1: none).
+[* | kinds:int] -> [* | v:any]
 word m-var
     let mask in
         16 da_new let l in
@@ -1893,7 +1905,7 @@ word m-var
     end
 end
 
-#m-num [*] -> [* | n]
+[*] -> [* | n:ptr]
 word m-num
     0 11 g-int match
         [0] => 0
@@ -1906,7 +1918,7 @@ word m-num
     num
 end
 
-#m-leaf [*] -> [* | n]
+[*] -> [* | n:ptr]
 word m-leaf
     0.7 g-chance if
         63 m-var
@@ -1920,8 +1932,8 @@ word m-leaf
     m-num
 end
 
-#m-callee [* | gen] -> [* | w]
 # A word made before in this case that may be called here (-1: none).
+[* | gen:bool] -> [* | w:int]
 word m-callee
     let gen in
         8 for
@@ -1937,7 +1949,7 @@ word m-callee
     end
 end
 
-#m-call [* | fuel] -> [* | n]
+[* | fuel:int] -> [* | n:ptr]
 word m-call
     let f in
         m-word @ W_FUEL w-flag? 0.5 g-chance and if
@@ -1967,7 +1979,7 @@ word m-call
     end
 end
 
-#m-bin [* | fuel] -> [* | n]
+[* | fuel:int] -> [* | n:ptr]
 word m-bin
     let f in
         E_BIN 0 13 g-int 0 nd
@@ -1975,8 +1987,8 @@ word m-bin
     end
 end
 
-#m-cond [* | fuel] -> [* | n]
 # A test.
+[* | fuel:int] -> [* | n:ptr]
 word m-cond
     let f in
         0.75 g-chance if m-leaf -2 4 g-int num "< > == != <= >=" g-pick bin
@@ -1984,8 +1996,8 @@ word m-cond
     end
 end
 
-#m-asm [* | fuel] -> [* | n]
 # A use of an :asm word that declares its operands, or loads them itself.
+[* | fuel:int] -> [* | n:ptr]
 word m-asm
     let f in
         0.25 g-chance if 0 15 g-int else 16 15 FF_ASMS + g-int end let w in
@@ -1996,7 +2008,7 @@ word m-asm
     end
 end
 
-#m-quot [* | fuel] -> [* | n]
+[* | fuel:int] -> [* | n:ptr]
 word m-quot
     let f in
         E_QUOT 0 2 g-int 0 nd
@@ -2036,13 +2048,13 @@ word m-quot
     end
 end
 
-#m-body [* | fuel] -> [* | n]
 # A block, then its value.
+[* | fuel:int] -> [* | n:ptr]
 word m-body let f in E_BLOCK 0 0 nd f m-block n+ f 1 - m-expr n+ end end
 
-#m-pats [*, n, fuel, strings, default | body] -> [* | n]
 # Clauses, each with a body the quotation makes from the fuel; the last a
 # `_` when default is 1 (when it is 2, half the time).
+[*, n:ptr, fuel:int, strings:any, default:int | body:Quot] -> [* | n:ptr]
 word m-pats
     let n f str def body in
         1 4 g-int for i in
@@ -2080,7 +2092,7 @@ word m-pats
     end
 end
 
-#m-expr [* | fuel] -> [* | n]
+[* | fuel:int] -> [* | n:ptr]
 word m-expr
     let f in
         -1 m-nodes+!
@@ -2147,7 +2159,7 @@ word m-expr
     end
 end
 
-#m-block [* | fuel] -> [* | n]
+[* | fuel:int] -> [* | n:ptr]
 word m-block
     let f in
         S_BLOCK 0 0 nd
@@ -2155,9 +2167,9 @@ word m-block
     end
 end
 
-#m-kept [*] -> [* | n]
 # A loop that adds what a call or an :asm word gives to a local, kept
 # across it.
+[*] -> [* | n:ptr]
 word m-kept
     V_LOOP m-name new-var let v in
         S_FOR v 0 nd 2 3 g-int num n+
@@ -2174,8 +2186,8 @@ word m-kept
     end
 end
 
-#m-lets [*, fuel | k] -> [* | n]
 # k locals, made of calls and :asm words, each added after what is in it.
+[*, fuel:int | k:int] -> [* | n:ptr]
 word m-lets
     let f k in
         k 0 <= if f m-body ret end
@@ -2188,9 +2200,9 @@ word m-lets
     end
 end
 
-#m-gen-body [*] -> [* | n]
 # A generator's: a yield, often with a defer or a finally part open, for a
 # loop that gives it up there.
+[*] -> [* | n:ptr]
 word m-gen-body
     0.3 g-chance if 3 m-block ret end
     S_BLOCK 0 0 nd
@@ -2208,12 +2220,12 @@ word m-gen-body
     2 m-block n+
 end
 
-#m-in [*, saved, n | fuel] -> [* | n]
 # A block made in the state set since ctx-save, added to the node; the
 # state goes back.
+[*, saved:ptr, n:ptr | fuel:int] -> [* | n:ptr]
 word m-in let s n f in f m-block s ctx-back n swap n+ end end
 
-#m-set [* | fuel] -> [* | n]
+[* | fuel:int] -> [* | n:ptr]
 word m-set
     let f in
         # let, one by its address, global, cell
@@ -2230,8 +2242,8 @@ word m-set
     end
 end
 
-#m-exit [* | fuel] -> [* | n]
 # A way out of what the code is in, taken when a test holds.
+[* | fuel:int] -> [* | n:ptr]
 word m-exit
     let f in
         0 9 g-int let r in
@@ -2249,8 +2261,8 @@ word m-exit
     end
 end
 
-#m-each [* | fuel] -> [* | n]
 # A loop over a list or a dyn_arr.
+[* | fuel:int] -> [* | n:ptr]
 word m-each
     let f in
         0 3 g-int 0 3 g-int let how k in
@@ -2269,8 +2281,8 @@ word m-each
     end
 end
 
-#m-gen-loop [*, fuel | w] -> [* | n]
 # A loop over the generator w.
+[*, fuel:int | w:int] -> [* | n:ptr]
 word m-gen-loop
     let f w in
         V_LET m-name new-var let v in
@@ -2288,7 +2300,7 @@ word m-gen-loop
     end
 end
 
-#m-stmt [* | fuel] -> [* | n]
+[* | fuel:int] -> [* | n:ptr]
 word m-stmt
     let f in
         -1 m-nodes+!
@@ -2390,8 +2402,8 @@ word m-stmt
     end
 end
 
-#m-def [* | flags] -> [*]
 # Makes a word.
+[* | flags:int] -> [*]
 word m-def
     let fl in
         ff-nw @ m-word!
@@ -2419,8 +2431,8 @@ word m-def
     end
 end
 
-#m-flags [* | last] -> [* | flags]
 # A new word's flags; the last of a case is not a generator.
+[* | last:bool] -> [* | flags:int]
 word m-flags
     let last in
         m-regs @ last not 0.15 g-chance and or if
@@ -2444,8 +2456,8 @@ word m-flags
     end
 end
 
-#m-case [*] -> [*]
 # Makes a case that is a valid program and ends soon enough.
+[*] -> [*]
 word m-case
     ff-nw @ ff-nv @ ff-cases @ da_len
     let nw nv i in
@@ -2468,8 +2480,8 @@ end
 
 sized_global m-g 24                     # the globals as the cases made so far leave them
 
-#ff-case-ok? [* | i] -> [* | flag]
 # Whether the case is valid and ends (its words' text is thrown away).
+[* | i:int] -> [* | bool]
 word ff-case-ok?
     let i in
         r-g m-g 24 memcpy 2drop
@@ -2482,8 +2494,8 @@ word ff-case-ok?
     end
 end
 
-#ff-program [*, seed | cases] -> [*]
 # Makes the seed's program.
+[*, seed:int | cases:int] -> [*]
 word ff-program
     let seed cases in
         seed mt_new dup py-use 1 ff-kinds!
@@ -2496,8 +2508,8 @@ word ff-program
     end
 end
 
-#ff-ok? [*] -> [* | flag]
 # Whether the program is valid and ends soon enough.
+[*] -> [* | bool]
 word ff-ok? ff-text str_free ff-bad @ if 0 ret end ff-expected str_free ff-bad @ not end
 
 # ---------------------------------------------------------------------------
@@ -2508,16 +2520,16 @@ global s-test                           # the quotation: [* | fails]
 global s-any                            # a change was kept in this round
 global s-until                          # when to stop (monotonic_ns)
 
-#s-keep? [*] -> [* | flag]
 # Whether the changed program is valid and still fails.
+[*] -> [* | bool]
 word s-keep?
     monotonic_ns s-until @ > if 0 ret end
     ff-ok? not if 0 ret end
     s-test @ qcall dup if 1 s-any! end
 end
 
-#s-put [*, n, i | new] -> [* | kept]
 # Tries another child i.
+[*, n:ptr, i:int | new:ptr] -> [* | kept:int]
 word s-put
     let n i new in
         n i kid let old in
@@ -2529,8 +2541,8 @@ word s-put
     end
 end
 
-#s-cut [*, n | i] -> [* | kept]
 # Tries the node without its child i.
+[*, n:ptr | i:int] -> [* | kept:int]
 word s-cut
     let n i in
         n nkids i da_remove let old in
@@ -2542,8 +2554,8 @@ word s-cut
     end
 end
 
-#s-cell [*, addr | v] -> [* | kept]
 # Tries another value for a node's (or a table's) cell.
+[*, addr:ptr | v:int] -> [* | kept:int]
 word s-cell
     let a v in
         a @ let old in
@@ -2556,11 +2568,11 @@ word s-cell
     end
 end
 
-#s-expr? [* | n] -> [* | flag]
+[* | n:ptr] -> [* | bool]
 word s-expr? nk S_BLOCK < end
 
-#s-kid [*, n | i] -> [* | kept]
 # Tries something smaller for the child i.
+[*, n:ptr | i:int] -> [* | kept:int]
 word s-kid
     let n i in
         n i kid let c in
@@ -2620,8 +2632,8 @@ word s-kid
     end
 end
 
-#s-node [* | n] -> [*]
 # Tries each child, the largest first, then what is left of them.
+[* | n:ptr] -> [*]
 word s-node
     let n in
         0
@@ -2636,7 +2648,7 @@ word s-node
     end
 end
 
-#s-called? [* | w] -> [* | flag]
+[* | w:int] -> [* | bool]
 word s-called?
     let w in
         ff-nw @ for i in i ff-wbody t@ dup if w s-calls? else drop 0 end if 1 ret end end
@@ -2645,7 +2657,7 @@ word s-called?
     end
 end
 
-#s-calls? [*, n | w] -> [* | flag]
+[*, n:ptr | w:int] -> [* | bool]
 word s-calls?
     let n w in
         n nk E_CALL == n nx w == and n nk S_GEN == n ny w == and or if 1 ret end
@@ -2654,8 +2666,8 @@ word s-calls?
     end
 end
 
-#s-uncalled [*] -> [*]
 # Drops the words nothing calls, all at once, else one by one.
+[*] -> [*]
 word s-uncalled
     FF_WORDS 8 * halloc dup ff-wbody FF_WORDS 8 * memcpy 2drop
     let all in
@@ -2685,8 +2697,8 @@ word s-uncalled
     end
 end
 
-#s-flags [*] -> [*]
 # Drops the words' flags that do not matter.
+[*] -> [*]
 word s-flags
     ff-nw @ for w in
         w ff-wbody t@ if
@@ -2702,8 +2714,8 @@ word s-flags
     end
 end
 
-#s-cases [*] -> [*]
 # Finds a case that fails alone, else drops those that do not matter.
+[*] -> [*]
 word s-cases
     ff-cases @ da_len let nc in
         ff-cases @ da_clone let all in
@@ -2720,9 +2732,9 @@ word s-cases
     end
 end
 
-#ff-shrink [*, still_fails | ms] -> [*]
-# Makes the program smaller while the quotation ([*] -> [* | flag]) says
+# Makes the program smaller while the quotation ([*] -> [* | bool]) says
 # it still fails, for ms milliseconds at most.
+[*, still_fails:Quot | ms:int] -> [*]
 word ff-shrink
     1000000 * monotonic_ns + s-until!
     s-test!

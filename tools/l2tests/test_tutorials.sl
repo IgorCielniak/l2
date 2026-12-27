@@ -18,7 +18,7 @@
 # "exercises" checks those of each page (libs/l2learn.sl says how one is
 # written) with `l2 learn --verify`: each has its task, two hints and more,
 # its start fails and its solution passes; from control_flow on one of a page
-# has only the comment of the word to write.
+# has only the effect of the word to write.
 #
 # "projects" does both for the pages of docs/projects; the last step's program
 # has the definitions of examples/NAME.sl (`--verify` compares them).
@@ -36,8 +36,8 @@ import short_circuit.sl
 #  The documents
 # ---------------------------------------------------------------------------
 
-#doc [*, name | name_len] -> [*, addr | len]
 # The text of docs/tutorials/NAME (the test fails when it cannot be read).
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word doc
     "docs/tutorials/" 2swap str_cat root-path file_read not if
         2drop "cannot read a tutorial" fail-test "" ret
@@ -61,7 +61,7 @@ struct Piece
     field text_len 8
 end
 
-#piece-new [*, tag, tag_len, text, text_len | kind] -> [* | piece]
+[*, tag:ptr, tag_len:int, text:ptr, text_len:int | kind:int] -> [* | piece:ptr]
 word piece-new
     let tag:str text:str kind in
         Piece.size alloc
@@ -74,14 +74,14 @@ word piece-new
     end
 end
 
-#tag-of [* | piece] -> [*, addr | len]
+[* | piece:Piece] -> [*, addr:ptr | len:int]
 word tag-of dup Piece.tag@ swap Piece.tag_len@ end
 
-#text-of [* | piece] -> [*, addr | len]
+[* | piece:Piece] -> [*, addr:ptr | len:int]
 word text-of dup Piece.text@ swap Piece.text_len@ end
 
-#pieces [*, text | text_len] -> [* | da]
 # The tutorial's pieces, in order.
+[*, text:ptr | text_len:int] -> [* | da:ptr]
 word pieces
     64 da_new
     let t tn da in
@@ -117,8 +117,8 @@ word pieces
     end
 end
 
-#note [*, da, i, name | name_len] -> [*, addr, len | found]
 # The rest of the note "NAME: ..." (or "NAME") when the piece i is one.
+[*, da:ptr, i:int, name:ptr | name_len:int] -> [*, addr:ptr|0, len:int | found:int]
 word note
     let da i name:str in
         i 0 < i da da_len >= or if 0 0 0 ret end
@@ -132,8 +132,8 @@ word note
     end
 end
 
-#fence? [*, da, i, lang | lang_len] -> [* | flag]
 # Whether the piece i is a fenced block in the language.
+[*, da:ptr, i:int, lang:ptr | lang_len:int] -> [* | bool]
 word fence?
     let da i lang:str in
         i da da_len >= if 0 ret end
@@ -142,9 +142,9 @@ word fence?
     end
 end
 
-#without [*, text, text_len, varies | varies_len] -> [*, addr | len]
 # The text's lines but those holding one of the substrings (separated by
 # " | "; none when empty).
+[*, text:ptr, text_len:int, varies:ptr | varies_len:int] -> [*, addr:ptr | len:int]
 word without
     let text:str varies:str in
         varies.len 0 == if text ret end
@@ -165,9 +165,9 @@ end
 global g_mux_dir            # where the servers of `l2 mux` have their sockets, for "mux"
 global g_mux_dir_len
 
-#tutorial-dir [*] -> [*]
 # Makes the scratch directory a reader's: examples/, libs/, build/, and l2
 # and l2s.
+[*] -> [*]
 word tutorial-dir
     "/bin/sh" cmd_new scratch cmd_cwd "-c" cmd_arg
     "mkdir -p bin cache && ln -sfn '" root str_cat "/examples' examples && ln -sfn '" str_cat
@@ -176,9 +176,9 @@ word tutorial-dir
     code 0 assert=
 end
 
-#commands [*, addr | len] -> [*]
 # Runs the text as a shell script in the scratch directory: out is what it
 # prints (stderr too), code its status.
+[*, addr:ptr | len:int] -> [*]
 word commands
     let text:str in
         "/bin/sh" cmd_new scratch cmd_cwd "-c" cmd_arg "exec 2>&1\n" text str_cat cmd_arg
@@ -191,8 +191,8 @@ word commands
     end
 end
 
-#run-transcripts [*, name | name_len] -> [*]
 # The tutorial's files written and its commands run (see the top).
+[*, name:ptr | name_len:int] -> [*]
 word run-transcripts
     doc pieces tutorial-dir
     let da in
@@ -222,8 +222,8 @@ word run-transcripts
     end
 end
 
-#check-parts [*, name | name_len] -> [*]
 # Each block marked as a part of a file is text of the file.
+[*, name:ptr | name_len:int] -> [*]
 word check-parts
     doc pieces
     let da in
@@ -253,8 +253,8 @@ end
 
 global g_learn_tool         # tools/l2learn.sl as this test built it (a path), or 0
 
-#verify-page [*, page | len] -> [*]
 # `l2 learn --verify` of the page finds nothing wrong.
+[*, page:ptr | len:int] -> [*]
 word verify-page
     let page:str in
         g_learn_tool "l2learn" _sup_tool dup strlen cmd_new "--verify" cmd_arg page cmd_arg
@@ -281,12 +281,12 @@ test-each "exercises"
     ( "macros" ) ( "ct_dsl" ) ( "modifiers_and_plugins" )
     let page:str in
         page verify-page
-        # (in one of them a word is written from nothing: its comment is the start's last line)
+        # (in one of them a word is written from nothing: its effect, or a macro's comment, is the start's last line)
         page "getting_started" streq "docs/tutorials/" page str_cat ".md" str_cat root-path file_read ignore "```l2 start\n" split
         let first starts in
             starts strlist_len 1 - for i in
                 starts i 1 + strlist_get "```" index_of let k in starts i 1 + strlist_get drop k rtrim end
-                let start:str in start "\n" last_index_of let at in start "\n#" last_index_of at == if 1 first! end end end
+                let start:str in start "\n" last_index_of let at in start "\n[*" last_index_of at == start "\n#" last_index_of at == or if 1 first! end end end
             end
             first assert-true
         end

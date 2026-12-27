@@ -19,10 +19,10 @@ variant Expr
     case un op:Op e:Expr
 end
 
-#show [* | n] -> [*]
+[* | n:int] -> [*]
 word show puti 32 putc end
 
-#area [* | s] -> [* | n]
+[* | s:Shape] -> [* | n:int]
 word area
     match
         [Shape.circle r] => r r * 3 *
@@ -31,7 +31,7 @@ word area
     end
 end
 
-#round [* | s] -> [*]
+[* | s:ptr] -> [*]
 word round
     match
         [Shape.circle | Shape.dot] => "round"
@@ -40,7 +40,7 @@ word round
     puts
 end
 
-#wide [* | s] -> [* | n]
+[* | s:Shape] -> [* | n:int]
 word wide
     match
         [Shape.rect w _] =>
@@ -50,7 +50,7 @@ word wide
     end
 end
 
-#eval [* | e] -> [* | n]
+[* | e:Expr] -> [* | n:int]
 word eval
     match
         [Expr.num v] => v
@@ -70,7 +70,7 @@ word eval
     end
 end
 
-#leaves [* | e] -> [* | n]
+[* | e:Expr] -> [* | n:int]
 word leaves
     match
         [Expr.num _] => 1
@@ -84,7 +84,7 @@ word leaves
     end
 end
 
-#expr-free [* | e] -> [*]
+[* | e:Expr] -> [*]
 word expr-free
     dup
     match

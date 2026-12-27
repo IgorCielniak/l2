@@ -10,7 +10,7 @@
 #   end
 #
 # tui_ev_attach watches stdin and SIGWINCH on the loop and calls the
-# quotation with each key ([* | key] -> [*]), as tui_read_key gives them:
+# quotation with each key ([* | key:any] -> [*]), as tui_read_key gives them:
 # TUI_KEY_RESIZE when the terminal changed size, TUI_KEY_EOF when stdin
 # ended (and then no more keys), an ESC alone once 30 ms pass with
 # nothing after it.  tui_ev_detach ends the watchers and frees the
@@ -28,8 +28,8 @@ import evloop.sl
 import ./tui.sl
 import is.sl
 
-#__tui_ev_keys [* | te] -> [*]
 # Calls the quotation with each whole key queued.
+[* | te:any] -> [*]
 word __tui_ev_keys
     let te in
         while _tui_incomplete? not tui_pending 0 > and do
@@ -38,8 +38,8 @@ word __tui_ev_keys
     end
 end
 
-#__tui_ev_flush [*, count | te] -> [*]
 # The ESC timer: what is queued is keys, whole or not.
+[*, count:int | te:any] -> [*]
 word __tui_ev_flush
     nip
     let te in
@@ -50,8 +50,8 @@ word __tui_ev_flush
     end
 end
 
-#__tui_ev_input [*, events | te] -> [*]
 # stdin can be read: its bytes queued, the keys given.
+[*, events:any | te:any] -> [*]
 word __tui_ev_input
     nip
     let te in
@@ -69,12 +69,12 @@ word __tui_ev_input
     end
 end
 
-#__tui_ev_winch [*, sig | te] -> [*]
+[*, sig:any | te:any] -> [*]
 word __tui_ev_winch nip TUI_KEY_RESIZE swap 8 + @ qcall end
 
-#tui_ev_attach [*, loop | q:Quot] -> [* | te]
-# Calls q [* | key:int] -> [*] with the keys stdin gives and TUI_KEY_RESIZE for SIGWINCH, as
+# Calls q with the keys stdin gives and TUI_KEY_RESIZE for SIGWINCH, as
 # the loop runs (the attachment owns q).
+[*, loop:ptr | q:(key:int -> )] -> [* | te:ptr]
 word tui_ev_attach
     40 halloc
     let loop q te in
@@ -87,8 +87,8 @@ word tui_ev_attach
     end
 end
 
-#tui_ev_detach [* | te] -> [*]
 # Ends the watchers and frees the quotation and the attachment.
+[* | te:ptr] -> [*]
 word tui_ev_detach
     let te in
         te 16 + @ if te 16 + @ ev_cancel end

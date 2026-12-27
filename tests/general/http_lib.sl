@@ -4,8 +4,8 @@ import http.sl
 # libs/http.sl without a network: requests are read from a pipe and the
 # response is written to stdout.
 
-#pipe_with [*, addr | len] -> [* | read_fd:Fd]
 # A pipe holding the given bytes, its write end closed.
+[*, addr:ptr | len:int] -> [* | read_fd:Fd]
 word pipe_with
     16 alloc
     let data len fds in
@@ -17,7 +17,7 @@ word pipe_with
     end
 end
 
-#show [* | req] -> [*]
+[* | req:ptr] -> [*]
 word show
     dup http_method write_buf "|" write_buf
     dup http_path write_buf "|" write_buf

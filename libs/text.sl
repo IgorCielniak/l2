@@ -79,7 +79,7 @@ import short_circuit.sl
 #  Pieces
 # ---------------------------------------------------------------------------
 
-#__tb_piece [*, src, start, len | nl] -> [* | piece]
+[*, src:int, start:int, len:int | nl:any] -> [* | piece:ptr]
 word __tb_piece
     32 halloc
     let s st n nl p in
@@ -88,8 +88,8 @@ word __tb_piece
     end
 end
 
-#__tb_ptext [*, tb | piece] -> [*, addr | len]
 # The piece's text.
+[*, tb:ptr | piece:ptr] -> [*, addr:ptr | len:int]
 word __tb_ptext
     let tb p in
         p @ if tb 16 + @ strbuf_data else tb @ end
@@ -97,15 +97,15 @@ word __tb_ptext
     end
 end
 
-#__tb_npieces [* | tb] -> [* | n]
+[* | tb:ptr] -> [* | n:int]
 word __tb_npieces 24 + @ da_len end
 
-#__tb_pget [*, tb | i] -> [* | piece]
+[*, tb:ptr | i:int] -> [* | piece:any]
 word __tb_pget swap 24 + @ swap da_get end
 
-#__tb_nl [*, addr | len] -> [* | n]
 # The newlines in the bytes (16 at a time).
-:asm __tb_nl [*, addr:rsi | len:rcx] -> [* | n:rax] {
+[*, addr:ptr:rsi | len:int:rcx] -> [* | n:int:rax]
+:asm __tb_nl {
     xor eax, eax
     mov edx, 10
     movd xmm0, edx
@@ -137,9 +137,9 @@ word __tb_pget swap 24 + @ swap da_get end
 }
 ;
 
-#__tb_index [* | tb] -> [*]
 # Makes the piece index current: where each piece starts and the newlines
 # before it, for the lookups by position and line (binary searches).
+[* | tb:ptr] -> [*]
 word __tb_index
     let tb in
         tb 152 + @ if ret end
@@ -165,9 +165,9 @@ word __tb_index
     end
 end
 
-#__tb_piece_at [*, tb | pos] -> [*, i | at]
 # The piece pos is in (the last one starting at or before pos), and where
 # it starts.  pos must be inside the text.
+[*, tb:ptr | pos:int] -> [*, i:int | at:any]
 word __tb_piece_at
     let tb pos in
         tb __tb_index
@@ -182,9 +182,9 @@ word __tb_piece_at
     end
 end
 
-#__tb_shift [*, arr, from | dx] -> [*]
 # Adds dx to the elements of the dyn_arr from index `from` on.
-:asm __tb_shift [*, arr:rsi, from:rcx | dx:rdx] -> [*] {
+[*, arr:any:rsi, from:any:rcx | dx:any:rdx] -> [*]
+:asm __tb_shift {
     mov rdi, [rsi + 16]
     mov rax, [rsi]
     sub rax, rcx
@@ -199,9 +199,9 @@ end
 }
 ;
 
-#__tb_ix_add [*, tb, i, at | nl] -> [*]
 # A piece entering the index at i (the index kept current): starts at `at`,
 # with nl newlines before it.
+[*, tb:ptr, i:int, at:int | nl:any] -> [*]
 word __tb_ix_add
     let tb i at nl in
         tb 152 + @ 0 == if ret end
@@ -210,9 +210,9 @@ word __tb_ix_add
     end
 end
 
-#__tb_ix_shift [*, tb, from, dn | dl] -> [*]
 # The pieces from index `from` on moved dn bytes and dl newlines (the index
 # kept current).
+[*, tb:ptr, from:int, dn:int | dl:any] -> [*]
 word __tb_ix_shift
     let tb from dn dl in
         tb 152 + @ 0 == if ret end
@@ -221,9 +221,9 @@ word __tb_ix_shift
     end
 end
 
-#__tb_split [*, tb | pos] -> [* | i]
 # The index of the piece starting at pos, splitting the piece pos is in
 # (the number of pieces for the end of the text).
+[*, tb:ptr | pos:int] -> [* | i:int]
 word __tb_split
     let tb pos in
         pos tb tb_len >= if tb __tb_npieces ret end
@@ -254,7 +254,7 @@ end
 #  Making and freeing
 # ---------------------------------------------------------------------------
 
-#__tb_node [* | parent] -> [* | node]
+[* | parent:ptr] -> [* | node:ptr]
 word __tb_node
     48 halloc
     let parent n in
@@ -272,8 +272,8 @@ word __tb_node
     end
 end
 
-#__tb_from [*, addr | len] -> [* | tb]
 # A buffer whose original text is the string (the buffer owns it).
+[*, addr:ptr | len:int] -> [* | tb:ptr]
 word __tb_from
     176 halloc
     let a n tb in
@@ -298,16 +298,16 @@ word __tb_from
     end
 end
 
-#tb_new [*] -> [* | tb]
 # An empty buffer with no file.
+[*] -> [* | tb:ptr]
 word tb_new "" str_copy __tb_from end
 
-#tb_from [*, addr | len] -> [* | tb]
 # A buffer holding a copy of the string, with no file.
+[*, addr:ptr | len:int] -> [* | tb:ptr]
 word tb_from str_copy __tb_from end
 
-#__tb_stat [* | tb] -> [*]
 # Notes the file's mtime and size.
+[* | tb:ptr] -> [*]
 word __tb_stat
     let tb in
         tb 88 + @ tb 96 + @ file_mtime_ns tb 104 + swap !
@@ -315,8 +315,8 @@ word __tb_stat
     end
 end
 
-#__tb_crlfs [*, a:ptr | n:int] -> [* | count:int]
 # How many of the text's lines end with CR LF.
+[*, a:ptr | n:int] -> [* | count:int]
 word __tb_crlfs
     let a n in
         0 n for j in
@@ -325,9 +325,9 @@ word __tb_crlfs
     end
 end
 
-#__tb_crlf [*, addr | len] -> [*, addr, len | crlf]
 # A file's text with every line ending in CR LF made one with LF (the old
 # string freed), crlf 1; else as it is.
+[*, addr:ptr | len:int] -> [*, addr:ptr, len:int | crlf:int]
 word __tb_crlf
     let a n in
         a n 10 count_byte
@@ -346,19 +346,19 @@ word __tb_crlf
     end
 end
 
-#tb_crlf? [* | tb] -> [* | flag]
 # Whether the file's lines end in CR LF (read so; tb_save writes them so).
+[* | tb:ptr] -> [* | bool]
 word tb_crlf? 136 + @ end
 
-#tb_set_crlf [*, tb | flag] -> [*]
 # Whether tb_save ends the lines with CR LF.
+[*, tb:ptr | bool] -> [*]
 word tb_set_crlf swap 136 + swap ! end
 
 const __TB_MAP_MIN 4194304     # files this large are mapped, not read
 
-#__tb_map [*, path_addr | path_len] -> [*, addr | len]
 # A large file mapped read-only (private), or 0 0 when it is small, not a
 # plain file, or cannot be mapped.
+[*, path_addr:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word __tb_map
     let p pn in
         p pn file_size
@@ -374,8 +374,8 @@ word __tb_map
     end
 end
 
-#__tb_crlf_text? [*, addr | len] -> [* | flag]
 # Whether every line of the text ends in CR LF (what __tb_crlf converts).
+[*, addr:ptr | len:int] -> [* | bool]
 word __tb_crlf_text?
     let a n in
         # (the first line ending says: none of the usual files is CR LF)
@@ -391,12 +391,12 @@ word __tb_crlf_text?
     end
 end
 
-#tb_open [*, path_addr | path_len] -> [*, tb | res]
 # A buffer of the file (an empty one when there is no file: res -2, and
 # saving creates it), and 0 or a negative errno.  A file whose every line
 # ends in CR LF is read without the CRs (tb_crlf?).  A large file whose
 # lines do not end in CR LF is mapped, not read: opening costs no copy of
 # it and the text is paged in as it is used.
+[*, path_addr:ptr | path_len:int] -> [*, tb:ptr | res:int]
 word tb_open
     let p pn in
         p pn __tb_map
@@ -422,7 +422,7 @@ word tb_open
     end
 end
 
-#__tb_free_edits [* | node] -> [*]
+[* | node:ptr] -> [*]
 word __tb_free_edits
     16 + @
     let es in
@@ -438,9 +438,9 @@ word __tb_free_edits
     end
 end
 
-#__tb_free_tree [* | node] -> [*]
 # Frees the tree (not recursively: a long chain of changes is as deep as
 # it is long).
+[* | node:any] -> [*]
 word __tb_free_tree
     16 da_new swap da_push
     let todo in
@@ -461,9 +461,9 @@ word __tb_free_tree
     end
 end
 
-#tb_free [* | tb] -> [*]
 # Frees the buffer, its undo tree, its listeners (with qfree) and its
 # marks.
+[* | tb:ptr] -> [*]
 word tb_free
     let tb in
         tb 24 + @ dup da_len for j in j over swap da_get hfree end da_free
@@ -483,17 +483,17 @@ end
 #  Reading
 # ---------------------------------------------------------------------------
 
-#tb_len [* | tb] -> [* | n]
 # The length of the text in bytes.
+[* | tb:ptr] -> [* | n:int]
 word tb_len 32 + @ end
 
-#tb_line_count [* | tb] -> [* | n]
 # The number of lines: the newlines plus one.
+[* | tb:ptr] -> [* | n:int]
 word tb_line_count 40 + @ 1 + end
 
-#_tb_slice_to [*, tb, pos, len | out] -> [* | len]
 # The len bytes from pos put at out, with a NUL after them (room for them
 # there): how many they are.
+[*, tb:ptr, pos:int, len:int | out:ptr] -> [* | len:int]
 word _tb_slice_to
     let tb pos n out in
         0 0
@@ -526,8 +526,8 @@ word _tb_slice_to
     end
 end
 
-#tb_slice [*, tb, pos | len] -> [*, addr | len]
 # The len bytes from pos, as a new string (fewer at the end of the text).
+[*, tb:ptr, pos:int | len:int] -> [*, addr:ptr | len:int]
 word tb_slice
     let tb pos n in
         pos 0 max tb tb_len min pos!
@@ -537,12 +537,12 @@ word tb_slice
     end
 end
 
-#tb_text [* | tb] -> [*, addr | len]
 # The whole text, as a new string.
+[* | tb:ptr] -> [*, addr:ptr | len:int]
 word tb_text 0 over tb_len tb_slice end
 
-#tb_byte [*, tb | pos] -> [* | byte]
 # The byte at pos, or -1 outside the text.
+[*, tb:ptr | pos:int] -> [* | byte:int]
 word tb_byte
     let tb pos in
         pos 0 < pos tb tb_len >= or if -1 ret end
@@ -553,9 +553,9 @@ word tb_byte
     end
 end
 
-#__tb_lines_to [*, tb | line] -> [* | starts]
 # Where the lines start (a dyn_arr: line i at [i]), known through the line
 # (through the last line, for a line past it).
+[*, tb:ptr | line:int] -> [* | starts:any]
 word __tb_lines_to
     let tb line in
         tb 128 + @ 0 == if tb 128 + 64 da_new 0 da_push ! end
@@ -590,8 +590,8 @@ word __tb_lines_to
     end
 end
 
-#__tb_cut_lines [*, tb | pos] -> [*]
 # The starts of the lines after pos forgotten (an edit at pos moves them).
+[*, tb:ptr | pos:int] -> [*]
 word __tb_cut_lines
     let tb pos in
         tb 128 + @ 0 == if ret end
@@ -601,8 +601,8 @@ word __tb_cut_lines
     end
 end
 
-#tb_line_start [*, tb | line] -> [* | pos]
 # Where the line starts (the end of the text for a line past the last).
+[*, tb:ptr | line:int] -> [* | pos:any]
 word tb_line_start
     let tb line in
         line 0 <= if 0 ret end
@@ -612,8 +612,8 @@ word tb_line_start
     end
 end
 
-#__tb_line_in [*, starts | pos] -> [* | line]
 # The line pos is on, by the lines' starts (pos before the last one's).
+[*, starts:ptr | pos:int] -> [* | line:int]
 word __tb_line_in
     0 2 pick da_len 1 -
     let ls pos lo hi in
@@ -626,8 +626,8 @@ word __tb_line_in
     end
 end
 
-#tb_line_of [*, tb | pos] -> [* | line]
 # The line pos is on.
+[*, tb:ptr | pos:int] -> [* | line:any]
 word tb_line_of
     over 128 + @
     let tb pos ls in
@@ -640,8 +640,8 @@ word tb_line_of
     end
 end
 
-#__tb_line_of_scan [*, tb | pos] -> [* | line]
 # The line pos is on, counting the newlines before it.
+[*, tb:ptr | pos:int] -> [* | line:any]
 word __tb_line_of_scan
     let tb pos in
         pos tb tb_len >= if tb 40 + @ ret end
@@ -654,8 +654,8 @@ word __tb_line_of_scan
     end
 end
 
-#tb_line_end [*, tb | line] -> [* | pos]
 # Where the line's text ends (its newline, or the end of the text).
+[*, tb:ptr | line:int] -> [* | pos:any]
 word tb_line_end
     let tb line in
         line tb tb_line_count 1 - >= if tb tb_len ret end
@@ -663,8 +663,8 @@ word tb_line_end
     end
 end
 
-#tb_line [*, tb | line] -> [*, addr | len]
 # The line's text without its newline, as a new string.
+[*, tb:ptr | line:int] -> [*, addr:ptr | len:int]
 word tb_line
     let tb line in
         tb line tb_line_start
@@ -677,10 +677,10 @@ end
 #  Changing: the edits themselves
 # ---------------------------------------------------------------------------
 
-#__tb_move [*, mpos, pos, del, ins | gravity] -> [* | mpos]
 # Where a mark goes when del bytes at pos are replaced by ins bytes:
 # after the replaced text, it moves with what follows; inside it, or at
 # pos, it goes to the start of the new text (gravity 0) or its end (1).
+[*, mpos:int, pos:int, del:int, ins:int | gravity:any] -> [* | mpos:int]
 word __tb_move
     let mp pos del ins g in
         mp pos < if mp ret end
@@ -689,8 +689,8 @@ word __tb_move
     end
 end
 
-#__tb_notify [*, tb, pos, del, ins_addr | ins_len] -> [*]
 # Moves the marks and calls the listeners.
+[*, tb:ptr, pos:int, del:int, ins_addr:ptr | ins_len:int] -> [*]
 word __tb_notify
     let tb pos del ia in_n in
         tb 48 + @
@@ -711,8 +711,8 @@ word __tb_notify
     end
 end
 
-#__tb_delete [*, tb, pos | len] -> [*]
 # Deletes the bytes (no undo record).
+[*, tb:ptr, pos:int | len:int] -> [*]
 word __tb_delete
     let tb pos n in
         n 0 <= if ret end
@@ -737,8 +737,8 @@ word __tb_delete
     end
 end
 
-#__tb_insert [*, tb, pos, addr | len] -> [*]
 # Inserts the bytes (no undo record).
+[*, tb:ptr, pos:int, addr:ptr | len:int] -> [*]
 word __tb_insert
     let tb pos a n in
         n 0 <= if ret end
@@ -775,9 +775,9 @@ word __tb_insert
     end
 end
 
-#__tb_apply [*, tb, pos, del_len, ins_addr | ins_len] -> [*]
 # Replaces del_len bytes at pos with the text, and tells the marks and
 # listeners.
+[*, tb:ptr, pos:int, del_len:int, ins_addr:ptr | ins_len:int] -> [*]
 word __tb_apply
     let tb pos dn ia in_n in
         tb pos dn __tb_delete
@@ -792,9 +792,9 @@ end
 
 global __tb_counter
 
-#__tb_record [*, tb, pos, del_addr, del_len, ins_addr | ins_len] -> [*]
 # Adds the edit (whose strings it takes) to the open group's node, or to
 # a new node of its own.
+[*, tb:ptr, pos:int, del_addr:ptr, del_len:int, ins_addr:ptr | ins_len:int] -> [*]
 word __tb_record
     let tb pos da dn ia in_n in
         tb 72 + @ dup 0 == if
@@ -810,8 +810,8 @@ word __tb_record
     end
 end
 
-#tb_replace [*, tb, pos, del_len, addr | len] -> [*]
 # Replaces del_len bytes at pos with the string (an undoable change).
+[*, tb:ptr, pos:int, del_len:int, addr:ptr | len:int] -> [*]
 word tb_replace
     let tb pos dn a n in
         pos 0 max tb tb_len min pos!
@@ -826,17 +826,17 @@ word tb_replace
     end
 end
 
-#tb_insert [*, tb, pos, addr | len] -> [*]
 # Inserts the string at pos.
+[*, tb:ptr, pos:int, addr:ptr | len:int] -> [*]
 word tb_insert let tb pos a n in tb pos 0 a n tb_replace end end
 
-#tb_delete [*, tb, pos | len] -> [*]
 # Deletes len bytes at pos.
+[*, tb:ptr, pos:int | len:int] -> [*]
 word tb_delete let tb pos n in tb pos n "" tb_replace end end
 
-#tb_group_begin [* | tb] -> [*]
 # Starts a group: the changes until tb_group_end are undone as one.
 # Groups do not nest (a begin inside one does nothing).
+[* | tb:ptr] -> [*]
 word tb_group_begin
     let tb in
         tb 72 + @ if ret end
@@ -849,8 +849,8 @@ word tb_group_begin
     end
 end
 
-#tb_group_end [* | tb] -> [*]
 # Ends the group (a group with no change leaves no node).
+[* | tb:ptr] -> [*]
 word tb_group_end
     let tb in
         tb 72 + @
@@ -873,8 +873,8 @@ word tb_group_end
     end
 end
 
-#tb_undo [* | tb] -> [* | flag]
 # Undoes the last change (or group): 1, or 0 at the tree's root.
+[* | tb:ptr] -> [* | bool]
 word tb_undo
     let tb in
         tb tb_group_end
@@ -897,9 +897,9 @@ word tb_undo
     end
 end
 
-#tb_redo [* | tb] -> [* | flag]
 # Redoes the change last undone from here (the child last visited): 1, or
 # 0 when there is none.
+[* | tb:ptr] -> [* | bool]
 word tb_redo
     let tb in
         tb tb_group_end
@@ -921,10 +921,10 @@ word tb_redo
     end
 end
 
-#tb_undo_join [* | tb] -> [* | flag]
 # Makes the last change and the one before it one change for undo, with
 # the last one's number: 1, or 0 when they cannot be (no two changes,
 # others made from the one before too, the text saved between them).
+[* | tb:ptr] -> [* | bool]
 word tb_undo_join
     let tb in
         tb tb_group_end
@@ -946,9 +946,9 @@ word tb_undo_join
     end
 end
 
-#tb_redo_branch [*, tb | i] -> [* | flag]
 # Makes child i of the change the buffer is at the one tb_redo goes to:
 # 1, or 0 when there is no such child.
+[*, tb:ptr | i:int] -> [* | bool]
 word tb_redo_branch
     let tb i in
         tb 56 + @ 8 + @
@@ -960,14 +960,14 @@ word tb_redo_branch
     end
 end
 
-#tb_branches [* | tb] -> [* | n]
 # How many changes were made from the change the buffer is at (tb_redo
 # takes one of them).
+[* | tb:ptr] -> [* | n:int]
 word tb_branches 56 + @ 8 + @ da_len end
 
-#__tb_nodes [* | tb] -> [* | nodes]
 # Every node of the undo tree, the root first (a dyn_arr to free); not a
 # group open with no change yet (which ends as no node).
+[* | tb:ptr] -> [* | nodes:ptr]
 word __tb_nodes
     8 da_new
     let tb all_ in
@@ -990,8 +990,8 @@ word __tb_nodes
     end
 end
 
-#__tb_kids [*, tb | node] -> [* | n]
 # The node's children, not counting a group open with no change yet.
+[*, tb:ptr | node:ptr] -> [* | n:int]
 word __tb_kids
     let tb nd in
         nd 8 + @ da_len
@@ -999,18 +999,18 @@ word __tb_kids
     end
 end
 
-#tb_group_end_keep [* | tb] -> [* | node]
 # The group ended, the node the text is at.
+[* | tb:ptr] -> [* | node:any]
 word tb_group_end_keep dup tb_group_end 56 + @ end
 
-#tb_undo_seq [* | tb] -> [* | n]
 # The number of the change the text is at (0: the text as opened): the
 # changes are numbered in the order they were made.
+[* | tb:ptr] -> [* | n:int]
 word tb_undo_seq tb_group_end_keep 32 + @ end
 
-#tb_undo_time [*, tb | n] -> [* | seconds]
 # When change n was made (seconds since 1970; the root: when the text was
 # opened), -1 for no such change.
+[*, tb:ptr | n:int] -> [* | seconds:any]
 word tb_undo_time
     let tb k in
         tb __tb_nodes
@@ -1021,9 +1021,9 @@ word tb_undo_time
     end
 end
 
-#tb_undo_at_time [*, tb | seconds:int] -> [* | n]
 # The number of the last change made at or before the time (seconds since
 # 1970; 0: the text as opened), -1 when the text was opened after it.
+[*, tb:ptr | seconds:int] -> [* | n:int]
 word tb_undo_at_time
     let tb t in
         tb __tb_nodes
@@ -1037,10 +1037,10 @@ word tb_undo_at_time
     end
 end
 
-#tb_undo_goto [*, tb | n] -> [* | flag]
 # Undoes and redoes changes until the text is as it was right after
 # change n (0: as opened), on whichever branch: 1, or 0 when there is no
 # such change.
+[*, tb:ptr | n:int] -> [* | bool]
 word tb_undo_goto
     let tb k in
         tb tb_group_end
@@ -1083,10 +1083,10 @@ word tb_undo_goto
     end
 end
 
-#tb_undo_step [*, tb | dir] -> [* | flag]
 # To the change made just before the one the text is at (dir -1) or just
 # after it (1), on whichever branch (vi's g- and g+): 1, or 0 when there
 # is none.
+[*, tb:ptr | dir:int] -> [* | bool]
 word tb_undo_step
     let tb d in
         tb tb_undo_seq
@@ -1109,10 +1109,10 @@ word tb_undo_step
     end
 end
 
-#tb_undo_leaves [* | tb] -> [* | leaves]
 # The undo tree's leaves (the last change of each branch), oldest first:
 # a dyn_arr to free of their numbers, depths (the changes from the root)
 # and times, three cells each.
+[* | tb:ptr] -> [* | leaves:ptr]
 word tb_undo_leaves
     dup __tb_nodes
     8 da_new
@@ -1140,9 +1140,9 @@ word tb_undo_leaves
     end
 end
 
-#__tb_here [* | tb] -> [* | node]
 # The undo node the text is at: the parent of a group open with no change
 # yet (which ends as no node).
+[* | tb:ptr] -> [* | node:any]
 word __tb_here
     let tb in
         tb 56 + @
@@ -1150,21 +1150,21 @@ word __tb_here
     end
 end
 
-#tb_modified? [* | tb] -> [* | flag]
 # 1 when the text is not the one last saved (or opened).
+[* | tb:ptr] -> [* | bool]
 word tb_modified? dup __tb_here swap 120 + @ != end
 
-#tb_mark_saved [* | tb] -> [*]
 # The text as it is now counts as the one saved (tb_modified? is 0) without
 # writing it: for a text that is no file's.
+[* | tb:ptr] -> [*]
 word tb_mark_saved dup 120 + swap __tb_here ! end
 
 # ---------------------------------------------------------------------------
 #  Marks and listeners
 # ---------------------------------------------------------------------------
 
-#tb_mark_new [*, tb, pos | gravity] -> [* | mark]
 # A mark at pos (gravity 0: left, 1: right).
+[*, tb:ptr, pos:int | gravity:int] -> [* | mark:ptr]
 word tb_mark_new
     16 halloc
     let tb pos g m in
@@ -1175,14 +1175,14 @@ word tb_mark_new
     end
 end
 
-#tb_mark_pos [* | mark] -> [* | pos]
+[* | mark:ptr] -> [* | pos:any]
 word tb_mark_pos @ end
 
-#tb_mark_set [*, mark | pos] -> [*]
+[*, mark:ptr | pos:int] -> [*]
 word tb_mark_set ! end
 
-#tb_mark_free [*, tb | mark] -> [*]
 # Removes the mark from the buffer and frees it.
+[*, tb:ptr | mark:ptr] -> [*]
 word tb_mark_free
     let tb m in
         tb 48 + @ dup m da_find
@@ -1191,9 +1191,9 @@ word tb_mark_free
     end
 end
 
-#tb_listen [*, tb | q:Quot] -> [*]
-# Calls the quotation q [*, pos:int, deleted_len:int, ins:str] -> [*]
+# Calls the quotation q
 # after each change; the buffer frees it.
+[*, tb:ptr | q:(pos:int deleted_len:int ins:str -> )] -> [*]
 word tb_listen
     let tb q in tb 80 + dup @ q da_push ! end
 end
@@ -1202,10 +1202,10 @@ end
 #  Searching
 # ---------------------------------------------------------------------------
 
-#__tb_search [*, a, n, b | bn] -> [* | at]
 # Where the bn bytes at b first occur in the n bytes at a (index_of's
 # answer, 16 start positions at a time: the first and the last byte of
 # the needle are compared, the rest where both match), or -1.
+[*, a:any, n:int, b:any | bn:any] -> [* | at:any]
 :asm __tb_search {
     push rbx
     push rbp
@@ -1294,9 +1294,9 @@ end
 }
 ;
 
-#__tb_keep_tail [*, tail, win, addr, len | keep] -> [*]
 # Appends the last keep bytes (at most) of the string to the buffer tail,
 # then cuts tail to its last keep bytes (win is scratch space).
+[*, tail:ptr, win:ptr, addr:ptr, len:int | keep:int] -> [*]
 word __tb_keep_tail
     let tail win a n keep in
         n keep min
@@ -1315,10 +1315,10 @@ word __tb_keep_tail
     end
 end
 
-#tb_find [*, tb, from, addr | len] -> [* | pos]
 # The first position from `from` on where the string is, or -1.  The
 # pieces are searched where they are, with no copy of the text: only the
 # bytes around a join of two pieces are copied, to find a match across it.
+[*, tb:ptr, from:int, addr:ptr | len:int] -> [* | pos:any]
 word tb_find
     let tb from a n in
         n 0 == if from ret end
@@ -1369,20 +1369,20 @@ word tb_find
     end
 end
 
-#__tb_chunk [*, i | tb] -> [*, addr | len]
 # The text of piece i (an address of 0 past the last).
+[*, i:int | tb:ptr] -> [*, addr:ptr | len:int]
 word __tb_chunk
     let i tb in
         i tb __tb_npieces < if tb tb i __tb_pget __tb_ptext else 0 0 end
     end
 end
 
-#tb_regex_find [*, tb, from | re] -> [*, start | end]
 # The first match of the compiled regex (regex.sl) from `from` on: its
 # start and end, or -1 -1.  The pieces are searched where they are (a match
 # may span their borders), the text is not copied.  One piece (as after
 # opening a file) is searched as contiguous text, the quicker way; so is
 # a small or an every-position search, after a copy.
+[*, tb:ptr, from:int | re:ptr] -> [*, start:int | end:int]
 word tb_regex_find
     let tb from re in
         tb __tb_npieces 1 == if
@@ -1417,12 +1417,12 @@ end
 #  Saving
 # ---------------------------------------------------------------------------
 
-#tb_path [* | tb] -> [*, addr | len]
 # The buffer's file ("" for none).
+[* | tb:ptr] -> [*, addr:ptr | len:int]
 word tb_path dup 88 + @ dup if swap 96 + @ else nip 0 end end
 
-#tb_set_path [*, tb, addr | len] -> [*]
 # Sets the file the buffer saves to.
+[*, tb:ptr, addr:ptr | len:int] -> [*]
 word tb_set_path
     let tb a n in
         tb 88 + @ if tb 88 + @ tb 96 + @ str_free end
@@ -1431,9 +1431,9 @@ word tb_set_path
     end
 end
 
-#tb_move_path [*, tb, addr | len] -> [*]
 # Sets the path the buffer's file goes by (the same file seen from another
 # directory): what was known of the file kept.
+[*, tb:ptr, addr:ptr | len:int] -> [*]
 word tb_move_path
     let tb a n in
         tb 104 + @ tb 112 + @
@@ -1441,9 +1441,9 @@ word tb_move_path
     end
 end
 
-#tb_changed_on_disk? [* | tb] -> [* | flag]
 # 1 when the file's mtime or size is not what it was when read or saved
 # last (something else wrote it).
+[* | tb:ptr] -> [* | bool]
 word tb_changed_on_disk?
     let tb in
         tb 88 + @ 0 == if 0 ret end
@@ -1452,10 +1452,10 @@ word tb_changed_on_disk?
     end
 end
 
-#tb_save [* | tb] -> [* | res]
 # Writes the text to the buffer's file: to a new file beside it, renamed
 # over it, keeping its mode and (where it may) its owner; a new file gets
 # 0644.  0 or a negative errno (-22 with no path).
+[* | tb:ptr] -> [* | res:int]
 word tb_save
     let tb in
         tb 88 + @ 0 == if -22 ret end

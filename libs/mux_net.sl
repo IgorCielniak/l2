@@ -67,10 +67,10 @@ const __SIGWINCH 28
 #  The socket's place
 # ---------------------------------------------------------------------------
 
-#mux_socket_dir [*] -> [*, dir:str | error:str]
 # $L2MUX_TMPDIR/l2mux-UID, or in /tmp (a new string): made when it is not
 # there.  An error (else "") when it is not this user's own directory, or
 # others may do anything in it.
+[*] -> [*, dir:str | error:str]
 word mux_socket_dir
     syscall.geteuid let uid in
         "L2MUX_TMPDIR" getenv let base:str given in
@@ -98,8 +98,8 @@ word mux_socket_dir
     end
 end
 
-#mux_peer_ok? [* | fd:Fd] -> [* | flag:flag]
 # Whether the other end is this user, or root.
+[* | fd:Fd] -> [* | bool]
 word mux_peer_ok?
     let fd in
         24 halloc let buf in
@@ -114,7 +114,7 @@ end
 #  Messages
 # ---------------------------------------------------------------------------
 
-#mux_append_frame [*, sb:ptr, kind:MuxSays | s:str] -> [* | sb:ptr]
+[*, sb:ptr, kind:MuxSays | s:str] -> [* | sb:ptr]
 word mux_append_frame
     let sb kind s:str in
         8 halloc let head in
@@ -125,8 +125,8 @@ word mux_append_frame
     end
 end
 
-#mux_send_fd [*, sock:Fd, s:str | fd:Fd] -> [* | n:int]
 # Bytes, and with them a descriptor (-1: none): how many were sent.
+[*, sock:Fd, s:str | fd:Fd] -> [* | n:int]
 word mux_send_fd
     let sock s:str fd in
         128 halloc let b in
@@ -144,8 +144,8 @@ word mux_send_fd
     end
 end
 
-#mux_recv_fd [*, sock:Fd, buf:ptr | len:int] -> [*, n:int | fd:Fd]
 # Bytes and the descriptor that came with them, or -1.
+[*, sock:Fd, buf:ptr | len:int] -> [*, n:int | fd:Fd]
 word mux_recv_fd
     let sock buf len in
         192 halloc let b in
@@ -184,8 +184,8 @@ struct MuxServer
     field node i64              # the socket's inode: whether it is still this server's
     field links ptr             # MuxLinks
     field watch ptr
-    field settled flag          # the scripts have been read, or take too long
-    field met flag              # someone was here: without sessions it ends
+    field settled bool          # the scripts have been read, or take too long
+    field met bool              # someone was here: without sessions it ends
 end
 
 struct MuxLink
@@ -195,22 +195,22 @@ struct MuxLink
     field in ptr                # strbufs
     field out ptr
     field sent i64
-    field full flag
+    field full bool
     field tty Fd                # what came along, until a client takes it
     field c MuxClient*          # shows a session
-    field over flag             # closed when `out` is gone
-    field gone flag             # the other end is
-    field asleep flag
+    field over bool             # closed when `out` is gone
+    field gone bool             # the other end is
+    field asleep bool
     field wait MuxWait*         # an answer that comes later
-    field waits flag            # its command waits for the server's settings
+    field waits bool            # its command waits for the server's settings
     field later str
 end
 
-#__link_say [*, l:MuxLink, kind:MuxSays | s:str] -> [*]
+[*, l:MuxLink, kind:MuxSays | s:str] -> [*]
 word __link_say let l:MuxLink kind s:str in l.out@ kind s mux_append_frame l.out! end end
 
-#__link_exit [*, l:MuxLink | code:int] -> [*]
 # The client's exit status, and the end.
+[*, l:MuxLink | code:int] -> [*]
 word __link_exit
     let l:MuxLink code in
         8 halloc let b in b code u8! l MuxSays.exit b 1 __link_say b hfree end
@@ -218,7 +218,7 @@ word __link_exit
     end
 end
 
-#__link_flush [* | l:MuxLink] -> [*]
+[* | l:MuxLink] -> [*]
 word __link_flush
     let l:MuxLink in
         begin
@@ -241,7 +241,7 @@ word __link_flush
     end
 end
 
-#__link_free [* | l:MuxLink] -> [*]
+[* | l:MuxLink] -> [*]
 word __link_free
     let l:MuxLink in
         l.watch@ ev_cancel l.fd@ close ignore
@@ -253,8 +253,8 @@ word __link_free
     end
 end
 
-#__cstr [* | s:str] -> [*, word:str | rest:str]
 # The text up to the 0, and what follows.
+[* | s:str] -> [*, word:str | rest:str]
 word __cstr
     let s:str in
         s 0 index_of_byte let at in
@@ -263,8 +263,8 @@ word __cstr
     end
 end
 
-#__link_answered [* | w:MuxWait] -> [*]
 # The answer that the shell waits for.
+[* | w:MuxWait] -> [*]
 word __link_answered
     let w:MuxWait in
         w.data@ as MuxLink let l:MuxLink in
@@ -277,8 +277,8 @@ word __link_answered
     end
 end
 
-#__link_run [*, l:MuxLink | s:str] -> [*]
 # RUN: the command, its answer, and whether the terminal stays.
+[*, l:MuxLink | s:str] -> [*]
 word __link_run
     let l:MuxLink s:str in
         l.sv@ MuxServer.m@ let m:Mux in
@@ -334,7 +334,7 @@ word __link_run
     end
 end
 
-#__link_frame [*, l:MuxLink, kind:int, version:int | s:str] -> [*]
+[*, l:MuxLink, kind:int, version:int | s:str] -> [*]
 word __link_frame
     let l:MuxLink kind version s:str in
         version MUX_PROTOCOL != if
@@ -358,7 +358,7 @@ word __link_frame
     end
 end
 
-#__link_read [* | l:MuxLink] -> [*]
+[* | l:MuxLink] -> [*]
 word __link_read
     let l:MuxLink in
         l.sv@ MuxServer.m@ let m:Mux in
@@ -388,7 +388,7 @@ word __link_read
     end
 end
 
-#__link_event [*, events:int | l:MuxLink] -> [*]
+[*, events:int | l:MuxLink] -> [*]
 word __link_event
     let ev l:MuxLink in
         l.sv@ MuxServer.m@ monotonic_ns Mux.now!
@@ -397,7 +397,7 @@ word __link_event
     end
 end
 
-#__accept [* | sv:MuxServer] -> [*]
+[* | sv:MuxServer] -> [*]
 word __accept
     let sv:MuxServer in
         sv.listen@ 0 0 O_NONBLOCK O_CLOEXEC bor syscall.accept4 let fd in
@@ -414,7 +414,7 @@ word __accept
     end
 end
 
-#__sv_listens [* | sv:MuxServer] -> [*]
+[* | sv:MuxServer] -> [*]
 word __sv_listens
     let sv:MuxServer in
         sv.m@ Mux.loop@ sv.listen@ EPOLLIN q( sv | drop sv as MuxServer __accept ) ev_on_fd sv.watch!
@@ -422,8 +422,8 @@ word __sv_listens
     end
 end
 
-#__node [* | path:str] -> [* | inode:int]
 # 0 when it is not there.
+[* | path:str] -> [* | inode:int]
 word __node
     "\0" str_cat drop let z in
         144 halloc let st in z st syscall.stat 0 == if st 8 + @ else 0 end st hfree end
@@ -431,8 +431,8 @@ word __node
     end
 end
 
-#__again [* | sv:MuxServer] -> [*]
 # SIGUSR1: the socket made anew, after something had cleaned it away.
+[* | sv:MuxServer] -> [*]
 word __again
     let sv:MuxServer in
         sv.path@ __node sv.node@ == if ret end
@@ -444,8 +444,8 @@ word __again
     end
 end
 
-#mux_listen [* | path:str] -> [* | fd:Fd] || [* | neg_errno:int]
 # A socket there that only its user can use, in place of an old one.
+[* | path:str] -> [* | fd:Fd|Errno]
 word mux_listen
     let path:str in
         path unlink ignore
@@ -453,8 +453,8 @@ word mux_listen
     end
 end
 
-#__clients_go [* | sv:MuxServer] -> [*]
 # Those that are to leave, and what they are told.
+[* | sv:MuxServer] -> [*]
 word __clients_go
     let sv:MuxServer in
         sv.links@ da_len let n in
@@ -491,8 +491,8 @@ const __SETTLE_NS 2000000000    # the first session waits so long for the script
 const __GOING_NS 2000000000     # and one that is told to end for the last to read that
 const __GONE_S 15
 
-#__settle [* | sv:MuxServer] -> [*]
 # The commands that waited for the settings.
+[* | sv:MuxServer] -> [*]
 word __settle
     let sv:MuxServer in
         1 sv.settled!
@@ -505,9 +505,9 @@ word __settle
     end
 end
 
-#mux_serve [*, path:str, listen:Fd, config:str | needed:flag] -> [*]
 # The server, until its last session ends or it is told to.  config: the file
 # of its settings, needed: it has to be there.
+[*, path:str, listen:Fd, config:str | needed:bool] -> [*]
 word mux_serve
     let path:str fd config:str needed in
         ev_new let loop in
@@ -566,8 +566,8 @@ word mux_serve
     end
 end
 
-#__mux_crashed [* | sig:int] -> [*]
 # A fault: said in the file that stderr is, then the end it is.
+[* | sig:int] -> [*]
 word __mux_crashed
     let sig in
         "the server ended by signal " ewrite_buf sig int>str ewrite_buf
@@ -577,9 +577,9 @@ word __mux_crashed
 end
 callback void __mux_crashed(int sig)
 
-#__become_server [*, path:str, listen:Fd, config:str | needed:flag] -> [*]
 # In the new process: a session of its own, nothing open but the socket, what
 # a crash says in a file beside it.
+[*, path:str, listen:Fd, config:str | needed:bool] -> [*]
 word __become_server
     let path:str fd config:str needed in
         syscall.setsid drop
@@ -604,10 +604,10 @@ end
 #  The client
 # ---------------------------------------------------------------------------
 
-#mux_connect [*, path:str, start:flag, config:str | needed:flag] -> [* | fd:Fd] || [* | neg_errno:int]
 # A connection to the server there, which is started when there is none and it
 # is asked for.  Two that start one at once: the lock lets the first do it,
 # the second then finds it.
+[*, path:str, start:bool, config:str | needed:bool] -> [* | fd:Fd|Errno]
 word mux_connect
     let path:str start config:str needed in
         path unix_connect let fd in
@@ -638,11 +638,11 @@ word mux_connect
     end
 end
 
-#__put [*, sb:ptr | s:str] -> [* | sb:ptr]
+[*, sb:ptr | s:str] -> [* | sb:ptr]
 inline word __put strbuf_append 0 strbuf_append_char end
 
-#__tty_name [*] -> [* | name:str]
 # Of the terminal at stdin (a new string).
+[*] -> [* | name:str]
 word __tty_name
     512 halloc let b in
         "/proc/self/fd/0\0" drop b 512 syscall.readlink 0 max let n in b n str_copy end
@@ -650,8 +650,8 @@ word __tty_name
     end
 end
 
-#__run_text [* | words:ptr] -> [* | sb:ptr]
 # RUN's texts, of this process.
+[* | words:ptr] -> [* | sb:ptr]
 word __run_text
     let words in
         4096 strbuf_new
@@ -676,18 +676,18 @@ struct MuxSelf
     field loop ptr
     field in ptr
     field code i64              # the exit status, -1: goes on
-    field attached flag
+    field attached bool
     field was i64 8             # the terminal's settings
 end
 
-#__self_say [*, me:MuxSelf | kind:MuxSays] -> [*]
+[*, me:MuxSelf | kind:MuxSays] -> [*]
 word __self_say
     let me:MuxSelf kind in
         16 strbuf_new kind "" mux_append_frame let sb in me.sock@ sb strbuf_str -1 as Fd mux_send_fd drop sb strbuf_free end
     end
 end
 
-#__self_frame [*, me:MuxSelf, kind:int, version:int | s:str] -> [*]
+[*, me:MuxSelf, kind:int, version:int | s:str] -> [*]
 word __self_frame
     let me:MuxSelf kind version s:str in
         kind as MuxSays match
@@ -715,7 +715,7 @@ word __self_frame
     end
 end
 
-#__self_read [* | me:MuxSelf] -> [*]
+[* | me:MuxSelf] -> [*]
 word __self_read
     let me:MuxSelf in
         65536 halloc let buf in
@@ -748,10 +748,10 @@ word __self_read
     end
 end
 
-#mux_ask_server [*, sock:Fd | words:ptr] -> [* | code:int]
 # Gives the server a command and does what it says until the end: the exit
 # status, 2 when it was gone before it said anything, 3 when it was lost
 # while it had the terminal.
+[*, sock:Fd | words:ptr] -> [* | code:int]
 word mux_ask_server
     let sock words in
         MuxSelf.size halloc dup MuxSelf.size memzero as MuxSelf let me:MuxSelf in

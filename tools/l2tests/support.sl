@@ -71,12 +71,12 @@ global __sup_scratch
 global __sup_scratchn
 global __sup_scratch_pid
 
-#int>s [* | n:int] -> [*, addr | len]
 # The number in decimal (a new string).
+[* | n:int] -> [*, addr:ptr | len:int]
 word int>s 32 strbuf_new swap strbuf_append_int strbuf_detach end
 
-#root [*] -> [*, addr | len]
 # The repository's root: the working directory.
+[*] -> [*, addr:ptr | len:int]
 word root
     __sup_root @ 0 == if
         getcwd dup 0 == if 2drop "." end
@@ -85,13 +85,13 @@ word root
     __sup_root @ __sup_rootn @
 end
 
-#root-path [*, addr | len] -> [*, addr | len]
 # The path relative to the root, made absolute (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word root-path root 2swap path_from end
 
-#__sup_locked [*, path:ptr, len:int, flags:int | how:int] -> [* | fd:int]
 # Opens (O_CLOEXEC) the file and locks it (flock's how): its descriptor, or a
 # negative errno.  The lock ends with the last process that has it open.
+[*, path:ptr, len:int, flags:int | how:int] -> [* | fd:int]
 word __sup_locked
     let p pn flags how in
         p pn flags 0x80000 bor 420 open_file as int
@@ -101,8 +101,8 @@ word __sup_locked
     end
 end
 
-#__sup_dead? [*, path:ptr | len:int] -> [* | flag:flag]
 # Whether the run whose directory this is has ended: nobody holds its lock.
+[*, path:ptr | len:int] -> [* | bool]
 word __sup_dead?
     let p pn in
         p pn "/lock" str_cat 2 6 __sup_locked           # O_RDWR, LOCK_EX | LOCK_NB
@@ -113,8 +113,8 @@ word __sup_dead?
     end
 end
 
-#__sup_sweep [*, dir:ptr | len:int] -> [*]
 # Removes the directories of the runs that have ended.
+[*, dir:ptr | len:int] -> [*]
 word __sup_sweep
     let d dn in
         d dn listdir let dl in
@@ -133,8 +133,8 @@ word __sup_sweep
     end
 end
 
-#__sup_new_run [*] -> [*]
 # Makes this run's directory, which no other can get, and locks it.
+[*] -> [*]
 word __sup_new_run
     "build/l2tests/scratch" root-path let d dn in
         d dn mkdir_p drop
@@ -151,15 +151,15 @@ word __sup_new_run
     end
 end
 
-#run-dir [*] -> [*, addr | len]
 # This run's directory (absolute).
+[*] -> [*, addr:ptr | len:int]
 word run-dir
     __sup_run @ 0 == if __sup_new_run end
     __sup_run @ __sup_runn @
 end
 
-#scratch [*] -> [*, addr | len]
 # The running test's scratch directory (absolute; made on first use).
+[*] -> [*, addr:ptr | len:int]
 word scratch
     __sup_scratch_pid @ getpid != if
         run-dir "/" str_cat getpid as int int>s str_cat
@@ -170,12 +170,12 @@ word scratch
     __sup_scratch @ __sup_scratchn @
 end
 
-#scratch-path [*, name | name_len] -> [*, addr | len]
 # A path in the scratch directory (a new string).
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word scratch-path scratch 2swap path_join end
 
-#write-scratch [*, name, name_len, text | text_len] -> [*, path | path_len]
 # Writes the text to the file NAME in the scratch directory: its path.
+[*, name:ptr, name_len:int, text:ptr | text_len:int] -> [*, path:ptr | path_len:int]
 word write-scratch
     2swap scratch-path
     let t tn p pn in
@@ -184,16 +184,16 @@ word write-scratch
     end
 end
 
-#read-scratch [*, name | name_len] -> [*, addr | len]
 # The contents of the file NAME in the scratch directory (empty when it
 # cannot be read).
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word read-scratch
     scratch-path file_read not if 2drop "" end
 end
 
-#_sup_command [*, dir, dir_len, prog | prog_len] -> [* | cmd]
 # env(1) running PROG in DIR (when not empty), with NO_COLOR=1 and no
 # L2_FORCE_COLOR.
+[*, dir:ptr, dir_len:int, prog:ptr | prog_len:int] -> [* | cmd:ptr]
 word _sup_command
     let d dn p pn in
         "env" cmd_new "-u" cmd_arg "L2_FORCE_COLOR" cmd_arg
@@ -212,9 +212,9 @@ end
 # test whose build is missing is skipped, unless L2_REQUIRE_TARGET=1 (the
 # matrix sets it): then it fails, so a suite cannot pass by not running.
 
-#env-set? [*, name | name_len] -> [* | flag]
 # Whether the environment variable is set to something other than "" and
 # "0".
+[*, name:ptr | name_len:int] -> [* | bool]
 word env-set?
     getenv if
         dup 0 == if 2drop 0 ret end
@@ -222,9 +222,9 @@ word env-set?
     else 2drop 0 end
 end
 
-#__sup_target_path [*, env, env_len, default | default_len] -> [*, addr | len]
 # The path the environment variable names (relative ones from the root),
 # else the default; absolute.
+[*, env:ptr, env_len:int, default:ptr | default_len:int] -> [*, addr:ptr | len:int]
 word __sup_target_path
     let e en d dn in
         e en getenv over 0 != and if root-path ret end
@@ -232,26 +232,26 @@ word __sup_target_path
     end
 end
 
-#compiler-path [*] -> [*, addr | len]
 # The compiler under test: L2C, else selfhost/l2s, as an absolute path.
+[*] -> [*, addr:ptr | len:int]
 word compiler-path "L2C" "selfhost/l2s" __sup_target_path end
 
-#lib-so [*] -> [*, addr | len]
 # The shared eval library: L2_LIB, else build/libl2s.so.
+[*] -> [*, addr:ptr | len:int]
 word lib-so "L2_LIB" "build/libl2s.so" __sup_target_path end
 
-#lib-a [*] -> [*, addr | len]
 # The static eval library: L2_LIB_STATIC, else build/libl2s.a.
+[*] -> [*, addr:ptr | len:int]
 word lib-a "L2_LIB_STATIC" "build/libl2s.a" __sup_target_path end
 
-#required? [*] -> [* | flag]
 # Whether a missing build fails the test (L2_REQUIRE_TARGET=1) instead of
 # skipping it.
+[*] -> [* | bool]
 word required? "L2_REQUIRE_TARGET" env-set? end
 
-#require [*, path, path_len, why | why_len] -> [*]
 # Goes on when the file exists; else the test is skipped (or fails under
 # L2_REQUIRE_TARGET=1) with "PATH not built (WHY)".
+[*, path:ptr, path_len:int, why:ptr | why_len:int] -> [*]
 word require
     let p pn w wn in
         p pn exists? if ret end
@@ -261,21 +261,21 @@ word require
     end
 end
 
-#target-env [* | cmd] -> [* | cmd]
 # Gives the command the settings of the compiler under test (L2C, L2_LIB,
 # L2_LIB_STATIC).
+[* | cmd:ptr] -> [* | cmd:ptr]
 word target-env
     "L2C" compiler-path cmd_env
     "L2_LIB" lib-so cmd_env
     "L2_LIB_STATIC" lib-a cmd_env
 end
 
-#have? [*, name | name_len] -> [* | flag]
 # Whether a program of that name is on PATH.
+[*, name:ptr | name_len:int] -> [* | bool]
 word have? which nip nip end
 
-#nasm-version [*] -> [*, addr | len]
 # nasm's version ("2.16.03"), or "" when it is not installed.
+[*] -> [*, addr:ptr | len:int]
 word nasm-version
     "nasm" have? not if "" ret end
     "nasm" cmd_new "-v" cmd_arg dup cmd_output ignore rot cmd_free
@@ -286,31 +286,32 @@ word nasm-version
     end
 end
 
-#nasm-reference? [*] -> [* | flag]
 # Whether this nasm encodes as the own assembler does: NASM 2.x (the own
 # assembler's table is NASM 2.16.03's, CI's nasm; NASM 3 encodes some
 # instructions differently), so byte-for-byte comparisons with nasm hold.
+[*] -> [* | bool]
 word nasm-reference? nasm-version "2." starts_with? end
 
-#require-nasm-reference [*] -> [*]
 # Skips the test unless nasm-reference? (with why).
+[*] -> [*]
 word require-nasm-reference
     nasm-reference? if ret end
     "the own assembler matches NASM 2.16's encodings (its table, CI's nasm); this nasm is "
     nasm-version dup 0 == if 2drop "missing" end str_cat skip-test
 end
 
-#l2s-in [*, dir | dir_len] -> [* | cmd]
 # The compiler under test (compiler-path) run in
 # DIR.  The test is skipped when it is not built, and fails instead under
-# L2_REQUIRE_TARGET=1 (as the matrix runs).
+# L2_REQUIRE_TARGET=1 (as the matrix runs).  Nothing is said of the test's words
+# without an effect (-W effect-missing asks for that again).
+[*, dir:ptr | dir_len:int] -> [* | cmd:ptr]
 word l2s-in
     compiler-path 2dup "the compiler under test (L2C, or ./build.sh)" require
-    _sup_command
+    _sup_command "--no-effects" cmd_arg
 end
 
-#l2s [*] -> [* | cmd]
 # The compiler under test, run in the root.
+[*] -> [* | cmd:ptr]
 word l2s root l2s-in end
 
 global __sup_l2fmt          # the formatter this suite built (a path), or 0
@@ -318,16 +319,16 @@ global __sup_l2cov          # the coverage tool this suite built, or 0
 global __sup_l2prof         # the profile tool this suite built, or 0
 global __sup_l2lsp          # the language server this suite built, or 0
 
-#tools-dir [*] -> [*, addr | len]
 # Where the tools this run of the suite built are (absolute): one
 # directory for all its tests, removed with their scratch directories.
+[*] -> [*, addr:ptr | len:int]
 word tools-dir
     run-dir "/tools" str_cat
 end
 
-#__sup_build_tool [*, name, name_len, path | path_len] -> [*]
 # Builds tools/NAME.sl into PATH; when that fails, what the compiler said
 # is left in PATH.failed.  PATH is there only once it is whole.
+[*, name:ptr, name_len:int, path:ptr | path_len:int] -> [*]
 word __sup_build_tool
     let na nn pa pn in
         l2s "tools/" na nn str_cat ".sl" str_cat root-path cmd_arg "--no-cache" cmd_arg
@@ -342,12 +343,12 @@ word __sup_build_tool
     end
 end
 
-#_sup_tool [*, cell, name | name_len] -> [* | path]
 # A tool written in L2 (tools/NAME.sl; the program is named NAME's last
 # part): built by the compiler under test
 # once for the whole suite, by the first of its tests that asks for it
 # (the others wait for that build under a lock; when it fails they all
 # fail with what it said).  The cell holds its path (NUL-terminated).
+[*, cell:ptr, name:ptr | name_len:int] -> [* | path:any]
 word _sup_tool
     let c na nn in
         c @ if c @ ret end
@@ -370,50 +371,50 @@ word _sup_tool
     end
 end
 
-#l2fmt-cmd [*] -> [* | cmd]
 # The formatter (tools/l2fmt.sl, `l2 fmt`), run in the root (see _sup_tool).
+[*] -> [* | cmd:ptr]
 word l2fmt-cmd
     root __sup_l2fmt "l2fmt" _sup_tool dup strlen _sup_command
 end
 
-#l2cov-cmd [*] -> [* | cmd]
 # The coverage tool (tools/l2cov.sl, `l2 cov`), run in the scratch
 # directory, with L2_ROOT the root (whose stdlib its report leaves out).
+[*] -> [* | cmd:ptr]
 word l2cov-cmd
     scratch __sup_l2cov "l2cov" _sup_tool dup strlen _sup_command
     "L2_ROOT" root cmd_env
 end
 
-#l2prof-cmd [*] -> [* | cmd]
 # The profile tool (tools/l2prof.sl, `l2 prof`), run in the scratch
 # directory.
+[*] -> [* | cmd:ptr]
 word l2prof-cmd
     scratch __sup_l2prof "l2prof" _sup_tool dup strlen _sup_command
 end
 
-#l2lsp-path [*] -> [*, path | path_len]
 # The language server's program.
+[*] -> [*, path:ptr | path_len:int]
 word l2lsp-path __sup_l2lsp "l2lsp" _sup_tool dup strlen end
 
-#l2lsp-cmd [*] -> [* | cmd]
 # The language server (tools/l2lsp.sl, `l2 lsp` and `l2 stack`), run in
 # the scratch directory: the root's stdlib, the compiler under test's
 # diagnostics.
+[*] -> [* | cmd:ptr]
 word l2lsp-cmd
     scratch l2lsp-path _sup_command
     "--root" cmd_arg root cmd_arg "--compiler" cmd_arg compiler-path cmd_arg
 end
 
-#python-in [*, dir | dir_len] -> [* | cmd]
 # The Python interpreter (the root's .venv when it has one, else python3)
 # run in DIR.
+[*, dir:ptr | dir_len:int] -> [* | cmd:ptr]
 word python-in
     ".venv/bin/python" root-path 2dup is_file? not if 2drop "python3" end
     _sup_command
 end
 
-#args [*, cmd, addr | len] -> [* | cmd]
 # Adds the words of the text (split at spaces) as arguments.
+[*, cmd:ptr, addr:ptr | len:int] -> [* | cmd:ptr]
 word args
     32 split_char
     let cmd sl in
@@ -426,9 +427,9 @@ word args
     end
 end
 
-#_sup_wait [*, pid | deadline] -> [* | status]
 # Waits for the child: its wait status; past the deadline (when not 0) it
 # is killed, and the status is -1.
+[*, pid:Pid | deadline:int] -> [* | status:int]
 word _sup_wait
     let pid dl in
         dl 0 == if pid 0 waitpid nip ret end
@@ -446,9 +447,9 @@ word _sup_wait
     end
 end
 
-#__sup_capture [* | cmd] -> [*, out, out_len, err, err_len | status]
 # cmd_capture keeping the child's wait status (-1 when it ran past its
 # time limit and was killed).
+[* | cmd:ptr] -> [*, out:ptr, out_len:int, err:ptr, err_len:int | status:any]
 word __sup_capture
     "l2-stderr" drop 1 syscall.memfd_create
     open_pipe
@@ -470,9 +471,9 @@ word __sup_capture
     end
 end
 
-#run [* | cmd] -> [*]
 # Runs the command and frees it; code, out and err give what it did.  A
 # command with no time limit of its own (cmd_timeout) gets 600 seconds.
+[* | cmd:ptr] -> [*]
 word run
     dup 48 + @ 0 == if 600000 cmd_timeout end
     dup __sup_capture
@@ -482,57 +483,57 @@ word run
     cmd_free
 end
 
-#code [*] -> [* | code]
 # The exit code of the last run (128 plus the signal that ended it, 127
 # when the program could not be started, -110 when it ran past its time
 # limit).
+[*] -> [* | code:any]
 word code __sup_code @ end
 
-#signal [*] -> [* | sig]
 # The signal that ended the last run's program, or 0 when it exited (or
 # timed out).
+[*] -> [* | sig:int]
 word signal
     __sup_status @ dup 0 < if drop 0 ret end
     dup wifsignaled if wtermsig else drop 0 end
 end
 
-#rc [*] -> [* | code]
 # The last run's exit code as Python's subprocess gives it: minus the
 # signal that ended the program, else its exit status (-110 for a
 # timeout).
+[*] -> [* | code:any]
 word rc signal dup if neg else drop code end end
 
-#out [*] -> [*, addr | len]
 # The last run's stdout.
+[*] -> [*, addr:ptr | len:int]
 word out __sup_out @ __sup_outn @ end
 
-#err [*] -> [*, addr | len]
 # The last run's stderr.
+[*] -> [*, addr:ptr | len:int]
 word err __sup_err @ __sup_errn @ end
 
-#out+err [*] -> [*, addr | len]
 # The last run's stdout and stderr, one after the other (a new string).
+[*] -> [*, addr:ptr | len:int]
 word out+err out err str_cat end
 
 # ---------------------------------------------------------------------------
 #  Text, JSON as Python writes it, and recorded output (tools/goldens)
 # ---------------------------------------------------------------------------
 
-#rel-root [*, addr | len] -> [*, addr | len]
 # The text with the root's path written as <root> (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word rel-root root "<root>" replace end
 
-#report [*] -> [*, addr | len]
 # The last run as the goldens record it: "exit RC\n--- stdout\nOUT---
 # stderr\nERR" (rc), with the root's path written as <root>.
+[*] -> [*, addr:ptr | len:int]
 word report
     "exit " rc int>s str_cat "\n--- stdout\n" str_cat out str_cat
     "--- stderr\n" str_cat err str_cat rel-root
 end
 
-#json-sort [* | node] -> [* | node]
 # Sorts the members of every object in the tree by key, in place: byte
 # order, which is code point order (Python's sort_keys=True).
+[* | node:ptr] -> [* | node:ptr]
 word json-sort
     dup json_type match
         [JSON_ARRAY] =>
@@ -544,8 +545,8 @@ word json-sort
     end
 end
 
-#__sup_u4 [*, sb | v] -> [* | sb]
 # Appends \uXXXX (lowercase hexadecimal) for the 16-bit value.
+[*, sb:ptr | v:int] -> [* | sb:ptr]
 word __sup_u4
     let sb v in
         sb "\\u" strbuf_append drop
@@ -554,11 +555,11 @@ word __sup_u4
     end
 end
 
-#__sup_py_str [*, sb, addr | len] -> [* | sb]
 # Appends the string quoted as Python's json.dumps writes it (with
 # ensure_ascii): \" \\ \n \r \t \b \f, \u00XX for the other control
 # characters and \uXXXX for every code point past ASCII (a surrogate pair
 # past U+FFFF; a byte that is not UTF-8 as U+FFFD).
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word __sup_py_str
     let sb a n in
         sb 34 strbuf_append_char drop
@@ -591,10 +592,10 @@ word __sup_py_str
     end
 end
 
-#py-json-emit [*, sb | node] -> [* | sb]
 # Appends the node as Python's json.dumps writes it by default: ", "
 # between items, ": " after keys, strings as __sup_py_str writes them
 # (members in their order: json-sort them first for sort_keys).
+[*, sb:ptr | node:ptr] -> [* | sb:ptr]
 word py-json-emit
     let sb n in
         n json_type match
@@ -620,29 +621,29 @@ word py-json-emit
     end
 end
 
-#py-json [* | node] -> [*, addr | len]
 # The node as Python's json.dumps(node, sort_keys=True) writes it (a new
 # string; the node's objects are sorted in place).
+[* | node:ptr] -> [*, addr:ptr | len:int]
 word py-json json-sort 64 strbuf_new swap py-json-emit strbuf_detach end
 
 global __sup_gold
 global __sup_gold_name
 global __sup_gold_namen
 
-#golden-path [*, name | name_len] -> [*, addr | len]
 # tools/goldens/NAME.json, absolute (a new string).
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word golden-path "tools/goldens/" 2swap str_cat ".json" str_cat root-path end
 
-#__sup_read_json [*, path | path_len] -> [* | node]
 # The file's JSON, or a new empty object when it cannot be read or parsed.
+[*, path:ptr | path_len:int] -> [* | node:ptr]
 word __sup_read_json
     file_read if json_parse else 2drop 0 end
     dup 0 == if drop json_new_object end
 end
 
-#golden-doc [*, name | name_len] -> [* | node]
 # The recorded texts of tools/goldens/NAME.json, an object of strings by
 # key (read once in a process; an empty object when there is no file).
+[*, name:ptr | name_len:int] -> [* | node:any]
 word golden-doc
     let a n in
         __sup_gold @ if
@@ -654,11 +655,11 @@ word golden-doc
     end
 end
 
-#golden-record [*, name, name_len, key, key_len, text | text_len] -> [*]
 # Records the text under KEY in tools/goldens/NAME.json, rewritten as
 # Python's json.dump first wrote it (sorted keys, an indent of 1, a final
 # newline), under a lock (build/l2tests/goldens-NAME.lock), as tests run at
 # once.
+[*, name:ptr, name_len:int, key:ptr, key_len:int, text:ptr | text_len:int] -> [*]
 word golden-record
     let nm nmn k kn a an in
         "build/l2tests" root-path mkdir_p drop
@@ -681,21 +682,21 @@ word golden-record
     end
 end
 
-#no-crash [*, text | text_len] -> [*]
 # Fails the test when the text, or the last run's stderr, has l2s's report
 # of a crash (its status is 2, as that of wrong arguments).
+[*, text:ptr | text_len:int] -> [*]
 word no-crash
     "internal error:" contains? err "internal error:" contains? or if
         "l2s crashed: " err str_cat fail-test
     end
 end
 
-#golden [*, name, name_len, key, key_len, text | text_len] -> [*]
 # Checks the text against the one recorded under KEY in
 # tools/goldens/NAME.json: a failure shows how
 # they differ.  Under L2_UPDATE_GOLDENS=1 the text is recorded instead
 # (golden-record); review the change with git diff tools/goldens.  A crash of
 # l2s is a failure then too (no-crash): none is recorded.
+[*, name:ptr, name_len:int, key:ptr, key_len:int, text:ptr | text_len:int] -> [*]
 word golden
     let nm nmn k kn a an in
         a an no-crash
@@ -715,12 +716,12 @@ word golden
     end
 end
 
-#golden-report [*, name, name_len, key | key_len] -> [*]
 # golden of the last run's report.
+[*, name:ptr, name_len:int, key:ptr | key_len:int] -> [*]
 word golden-report report golden end
 
-#main [*] -> [* | status]
 # Runs the tests, then removes the run's scratch directories.
+[*] -> [* | status:int]
 word main
     run-dir 2drop
     run-tests

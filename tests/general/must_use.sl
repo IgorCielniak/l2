@@ -4,11 +4,11 @@ import stdlib.sl
 # ignore does not; a word of your own, an :asm word and one
 # marked through the modifier API.
 
-#status [*] -> [* | code]
+[*] -> [* | code:int]
 word status 0 end
 must-use
 
-#two [*] -> [*, a | b]
+[*] -> [*, a:any | b:any]
 :asm two {
     sub r12, 16
     mov qword [r12 + 8], 1
@@ -17,7 +17,7 @@ must-use
 ;
 must-use
 
-#late [*] -> [* | n]
+[*] -> [* | n:int]
 word late 5 end
 
 word mark "late" ct-definition-get-by-name drop "handle" map-get drop "must-use" 1 ct-def-set-flag end

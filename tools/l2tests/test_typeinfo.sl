@@ -18,9 +18,9 @@ struct Line field from Point field to Point field c Color field next Line* end
 "
 const MAIN "word main 0 end\n"
 
-#compile-src [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Compiles HEAD (5 lines) and the source with the arguments (split at
 # spaces) to the scratch file `name`.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word compile-src
     let n nn s sn a an in
         "p.sl" HEAD s sn str_cat write-scratch
@@ -30,7 +30,7 @@ word compile-src
     end
 end
 
-#compile-ok [*, name, name_len, src, src_len, args | args_len] -> [*]
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word compile-ok compile-src err "" assert-str= code 0 assert= end
 
 test-each "the program is the same without type info" ( "" ) ( "-O2" ) ( "-O3" ) ( "--pie" )
@@ -45,14 +45,14 @@ test-each "the program is the same without type info" ( "" ) ( "-O2" ) ( "-O3" )
     end
 end
 
-#table-of [*, name | name_len] -> [* | table:TypeTable]
 # The table in the program's file.
+[*, name:ptr | name_len:int] -> [* | table:TypeTable]
 word table-of
     read-scratch tt_in_bytes dup 0 != 1 assert=
 end
 
-#names-of [* | table:TypeTable] -> [*, addr | len]
 # Its types' names, a space after each.
+[* | table:TypeTable] -> [*, addr:ptr | len:int]
 word names-of
     64 strbuf_new let t sb in
         t tt_count for i in t i tt_at type_name let a n in sb a n strbuf_append 32 strbuf_append_char sb! end end

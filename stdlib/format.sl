@@ -42,7 +42,7 @@
 #     and after the type
 #       = VALUE            always this: a number, a const, a text; bytes also as one
 #                          number in hex, the first byte first: = 0x89504e47
-#       sum WORD A         a check sum: WORD [*, addr | len] -> [* | x] over the
+#       sum WORD A         a check sum: WORD [*, addr:ptr | len:int] -> [* | any] over the
 #       sum WORD A .. B    bytes of the field A, from A to B, from A to the sum
 #       sum WORD A ..      itself, or of `self`, the whole (the sum's own bytes
 #       sum WORD self      taken as 0)
@@ -68,15 +68,15 @@
 # only numbers for N) is a fixed one, a T is the address of its bytes, and a
 # field costs what a struct's does:
 #
-#   T.at     [*, addr | len] -> [* | v:T]     the bytes there, checked (0: wrong)
-#   T.size   T.f.offset   T.f.addr   T.[] [*, v | i] -> [* | v]
+#   T.at     [*, addr:ptr | len:int] -> [* | v:T]     the bytes there, checked (0: wrong)
+#   T.size   T.f.offset   T.f.addr   T.[] [*, v | i:int] -> [* | v]
 #   T.seal   [* | v:T] -> [*]                 its sums, computed in place
 #
 # Of any other a T is a record of the values, its texts and bytes parts of
 # the input, not copied:
 #
-#   T.parse  [*, addr | len] -> [* | v:T]     0 when it is wrong (format_error)
-#   T.used   [* | v:T] -> [* | n]             how many bytes it took
+#   T.parse  [*, addr:ptr | len:int] -> [* | v:T]     0 when it is wrong (format_error)
+#   T.used   [* | v:T] -> [* | n:int]             how many bytes it took
 #   T.free   [* | v:T] -> [*]                 what T.parse or T.new made
 #
 # Both have
@@ -84,15 +84,15 @@
 #   T.new    [*] -> [* | v:T]                 all 0, but for the `=` ones
 #   T.f@  T.f!  T.f.a@  T.f.a!                a field, and a part of one; a text or
 #                                             bytes are two cells
-#   T.f@ [* | v] -> [*, addr | n]  T.f.len  T.f[]  T.f@[]
+#   T.f@ [* | v:any] -> [*, addr:ptr | n:int]  T.f.len  T.f[]  T.f@[]
 #                                             an array: where it is and how many,
 #                                             element i's address, its value
-#   T.write  [*, sb | v:T] -> [*, sb | ok]    appended to a strbuf, lengths,
+#   T.write  [*, sb:a | v:T] -> [*, sb:a | ok:bool]    appended to a strbuf, lengths,
 #                                             counts, offsets and sums filled in
-#   T.len    [* | v:T] -> [* | n]             how many bytes that is
-#   T.show   [*, sb | v:T] -> [* | sb]        T(size: 4, kind: "tEXt", ...)
-#   T.fields [*, addr, len, fn | ctx] -> [* | ok]
-#                                             fn [* | f:FormatField] -> [* | in?] for
+#   T.len    [* | v:T] -> [* | n:int]             how many bytes that is
+#   T.show   [*, sb:a | v:T] -> [* | sb:a]        T(size: 4, kind: "tEXt", ...)
+#   T.fields [*, addr:ptr, len:int, fn:any | ctx:any] -> [* | ok:bool]
+#                                             fn [* | f:FormatField] -> [* | in?:any] for
 #                                             each field, of damaged bytes too, as far
 #                                             as they can be read
 #
@@ -143,11 +143,11 @@ const FE_LENGTH 10
 const FE_UNSET 11
 const FE_NUL 12
 
-#_format_err [*] -> [* | e:FormatError]
+[*] -> [* | e:FormatError]
 inline word _format_err tls TLS_FORMAT + as FormatError end
 
-#_format_name [*, name:str | i:int] -> [*]
 # The error is in the field (of the format around the one it was found in).
+[*, name:str | i:int] -> [*]
 word _format_name
     _format_err let name:str i e:FormatError in
         e.depth@ let d in
@@ -158,8 +158,8 @@ word _format_name
     end
 end
 
-#_format_fail [*, why:int, at:ptr, want:int, have:int, msg:str, name:str] -> [* | no]
 # The error kept: 0.
+[*, why:int, at:ptr, want:int, have:int, msg:str | name:str] -> [* | no:int]
 word _format_fail
     _format_err let why at want have msg:str name:str e:FormatError in
         why e.why! at e.at! want e.want! have e.have! msg.ptr e.msg! msg.len e.msg_len! 0 e.depth!
@@ -169,14 +169,14 @@ word _format_fail
 end
 noinline
 
-#_format_num [*, sb:ptr | x:int] -> [* | sb:ptr]
+[*, sb:ptr | int] -> [* | sb:ptr]
 word _format_num let x in x 0 < if " " strbuf_append x strbuf_append_int else " " strbuf_append x strbuf_append_uint end end end
 
-#format_error_at [*] -> [* | offset:int]
 # Where in the input the last T.parse, T.at or T.fields of this thread stopped.
+[*] -> [* | offset:int]
 word format_error_at _format_err let e:FormatError in e.at@ as int e.base@ as int - end end
 
-#_format_error_path [* | sb:ptr] -> [* | sb:ptr]
+[* | sb:ptr] -> [* | sb:ptr]
 word _format_error_path
     _format_err let sb e:FormatError in
         e.depth@ for i in
@@ -190,8 +190,8 @@ word _format_error_path
     end
 end
 
-#format_error_append [* | sb:ptr] -> [* | sb:ptr]
 # The last error of this thread appended to a strbuf.
+[* | sb:ptr] -> [* | sb:ptr]
 word format_error_append
     _format_err let e:FormatError in
         _format_error_path
@@ -220,9 +220,9 @@ word format_error_append
     end
 end
 
-#format_error [*] -> [* | tmp s:str]
 # What the last T.parse, T.at, T.fields or T.write of this thread that failed
 # did not like, in a buffer the next call overwrites.
+[*] -> [* | tmp s:str]
 word format_error
     192 strbuf_new format_error_append let sb in
         sb strbuf_str 255 min let a n in
@@ -244,49 +244,49 @@ end
 #        first of them)
 #   [32] the fields' values
 
-#_format_le24@ [* | p:ptr] -> [* | x:int]
+[* | p:ptr] -> [* | int]
 word _format_le24@ dup u16@ swap 2 + u8@ 16 shl bor end
-#_format_be24@ [* | p:ptr] -> [* | x:int]
+[* | p:ptr] -> [* | int]
 word _format_be24@ dup be16@ 8 shl swap 2 + u8@ bor end
-#_format_le24! [*, p:ptr | x:int] -> [*]
+[*, p:ptr | int] -> [*]
 word _format_le24! let p x in p x u16! p 2 + x 16 shr u8! end end
-#_format_be24! [*, p:ptr | x:int] -> [*]
+[*, p:ptr | int] -> [*]
 word _format_be24! let p x in p x 8 shr be16! p 2 + x u8! end end
-#_format_be16s@ [* | p:ptr] -> [* | x:int]
+[* | p:ptr] -> [* | int]
 word _format_be16s@ be16@ sext16 end
-#_format_be32s@ [* | p:ptr] -> [* | x:int]
+[* | p:ptr] -> [* | int]
 word _format_be32s@ be32@ sext32 end
-#_format_bef32@ [* | p:ptr] -> [* | x:float]
-:asm _format_bef32@ [* | p:ptr:rax] -> [* | x:float:xmm0] {
+[* | p:ptr:rax] -> [* | float:xmm0]
+:asm _format_bef32@ {
     mov eax, [rax]
     bswap eax
     movd xmm0, eax
     cvtss2sd xmm0, xmm0
 } ;
-#_format_bef32! [*, p:ptr | x:float] -> [*]
-:asm _format_bef32! [*, p:ptr:rdx | x:float:xmm0] -> [*] {
+[*, p:ptr:rdx | float:xmm0] -> [*]
+:asm _format_bef32! {
     cvtsd2ss xmm0, xmm0
     movd eax, xmm0
     bswap eax
     mov [rdx], eax
 } ;
-#_format_bef64@ [* | p:ptr] -> [* | x:float]
+[* | p:ptr] -> [* | float]
 word _format_bef64@ be64@ as float end
-#_format_lef64@ [* | p:ptr] -> [* | x:float]
+[* | p:ptr] -> [* | float]
 word _format_lef64@ @ as float end
 
-#_format_pair@ [* | at:ptr] -> [*, a:ptr | n:int]
+[* | at:ptr] -> [*, a:ptr | n:int]
 inline word _format_pair@ dup @ as ptr swap 8 + @ end
 
-#_format_pair! [*, a:ptr, n:int | at:ptr] -> [*]
+[*, a:ptr, n:int | at:ptr] -> [*]
 inline word _format_pair! swap over 8 + swap ! swap ! end
 
-#_format_text [*, a:ptr | size:int] -> [*, a:ptr | n:int]
 # The text in size bytes: up to its first 0.
+[*, a:ptr | size:int] -> [*, a:ptr | n:int]
 word _format_text let a n in a a n 0 index_of_byte dup 0 < if drop n end end end
 
-#_format_set [*, a:ptr, n:int, to:ptr | size:int] -> [*]
 # Size bytes made those of a, with 0 after them.
+[*, a:ptr, n:int, to:ptr | size:int] -> [*]
 word _format_set
     let a n to size in
         n size min n!
@@ -295,22 +295,22 @@ word _format_set
     end
 end
 
-#_format_new [* | bytes:int] -> [* | r:ptr]
+[* | bytes:int] -> [* | r:ptr]
 word _format_new dup halloc swap 2dup memzero drop dup 16 + 1 62 shl ! end
 
-#_format_link [*, r:ptr | root:ptr] -> [* | r:ptr]
 # r freed with the root.
+[*, r:ptr | root:ptr] -> [* | r:ptr]
 word _format_link let r root in r 24 + root 24 + @ ! root 24 + r ! r end end
 
-#_format_rec [*, root:ptr | bytes:int] -> [* | r:ptr]
+[*, root:ptr | bytes:int] -> [* | r:ptr]
 word _format_rec _format_new swap _format_link end
 
-#_format_free [* | r:ptr] -> [*]
 # The record and all that was made for it (0: nothing).
+[* | r:ptr] -> [*]
 word _format_free while dup do dup 24 + @ swap hfree end drop end
 
-#_format_short [*, r:ptr, k:int, want:int, p:ptr, e:ptr, name:str] -> [* | no]
 # Step k needs more bytes than there are from p to e.
+[*, r:ptr, k:int, want:int, p:ptr, e:ptr | name:str] -> [* | no:int]
 word _format_short
     let r k want p e name:str in
         r 16 + k !
@@ -319,8 +319,8 @@ word _format_short
 end
 noinline
 
-#_format_bad [*, r:ptr, k:int, why:int, p:ptr, want:int, have:int, msg:str, name:str] -> [* | no]
 # Step k is wrong; it was read.
+[*, r:ptr, k:int, why:int, p:ptr, want:int, have:int, msg:str | name:str] -> [* | no:int]
 word _format_bad
     let r k why p want have msg:str name:str in
         r 16 + k 1 + !
@@ -329,8 +329,8 @@ word _format_bad
 end
 noinline
 
-#_format_in [*, r:ptr, k:int, i:int, name:str] -> [* | no]
 # What was wrong is in step k's field (its element i).
+[*, r:ptr, k:int, i:int | name:str] -> [* | no:int]
 word _format_in
     let r k i name:str in
         r 16 + k 1 + !
@@ -340,7 +340,7 @@ word _format_in
 end
 noinline
 
-#_format_outside [*, r:ptr, k:int, off:int, size:int, name:str] -> [* | no]
+[*, r:ptr, k:int, off:int, size:int | name:str] -> [* | no:int]
 word _format_outside
     let r k off size name:str in
         r 16 + k !
@@ -349,46 +349,46 @@ word _format_outside
 end
 noinline
 
-#_format_count? [*, n:int, size:int | left:int] -> [* | flag:flag]
 # n elements of so many bytes are more than are left (or n is below 0).
+[*, n:int, size:int | left:int] -> [* | bool]
 word _format_count? let n size left in n 0 < or-if n left size / > end end end
 
-#_format_add? [*, a:int | b:int] -> [*, x:int | over:flag]
 # What a length says is not trusted: the sum, and whether it is over 64 bits.
-:asm _format_add? [*, a:int:rax | b:int:rcx] -> [*, x:int:rax | over:flag:rdx] {
+[*, a:int:rax | b:int:rcx] -> [*, int:rax | over:bool:rdx]
+:asm _format_add? {
     xor edx, edx
     add rax, rcx
     seto dl
 }
 ;
 
-#_format_sub? [*, a:int | b:int] -> [*, x:int | over:flag]
-:asm _format_sub? [*, a:int:rax | b:int:rcx] -> [*, x:int:rax | over:flag:rdx] {
+[*, a:int:rax | b:int:rcx] -> [*, int:rax | over:bool:rdx]
+:asm _format_sub? {
     xor edx, edx
     sub rax, rcx
     seto dl
 }
 ;
 
-#_format_mul? [*, a:int | b:int] -> [*, x:int | over:flag]
-:asm _format_mul? [*, a:int:rax | b:int:rcx] -> [*, x:int:rax | over:flag:rdx] {
+[*, a:int:rax | b:int:rcx] -> [*, int:rax | over:bool:rdx]
+:asm _format_mul? {
     xor edx, edx
     imul rax, rcx
     seto dl
 }
 ;
 
-#_format_shl? [*, a:int | k:int] -> [*, x:int | over:flag]
+[*, a:int | k:int] -> [*, int | over:bool]
 word _format_shl? let a k in k 0 < k 62 > or if 0 1 else a k shl dup k sar a != end end end
 wrapping
 
-#_format_div? [*, a:int | b:int] -> [*, x:int | over:flag]
+[*, a:int | b:int] -> [*, int | over:bool]
 word _format_div? let a b in b is? [0 | -1] if 0 a - b 0 == a _FORMAT_OVER == or and-if drop 0 1 end else a b / 0 end end end
 
-#_format_mod? [*, a:int | b:int] -> [*, x:int | over:flag]
+[*, a:int | b:int] -> [*, int | over:bool]
 word _format_mod? let a b in b 0 == if 0 1 elif b -1 == if 0 0 else a b % 0 end end end
 
-#_format_crowd [*, r:ptr, k:int, n:int, p:ptr, e:ptr, name:str] -> [* | no]
+[*, r:ptr, k:int, n:int, p:ptr, e:ptr | name:str] -> [* | no:int]
 word _format_crowd
     let r k n p e name:str in
         r 16 + k !
@@ -397,10 +397,10 @@ word _format_crowd
 end
 noinline
 
-#_format_recs [*, root:ptr, e:ptr, p:ptr, n:int, bytes:int, read:ptr | at:ptr] -> [*, next:ptr | i:int]
 # n records (n -1: up to e) of so many bytes each read one after the other,
 # and the table of them put at `at`: where they end; 0 and the element that is
 # wrong, whose table ends with it.
+[*, root:ptr, e:ptr, p:ptr, n:int, bytes:int, read:ptr | at:ptr] -> [*, next:ptr | i:int]
 word _format_recs
     let root e p n bytes read at in
         n 0 < if 8 else n end 0 let room i in
@@ -435,8 +435,8 @@ word _format_recs
     end
 end
 
-#_format_parse [*, a:ptr, n:int, bytes:int, read:ptr, name:str] -> [*, r:ptr | ok:flag]
 # A record read; when that fails, with what was read before the error.
+[*, a:ptr, n:int, bytes:int, read:ptr | name:str] -> [*, r:ptr | ok:bool]
 word _format_parse
     let a n bytes read name:str in
         bytes _format_new let r in
@@ -449,17 +449,17 @@ word _format_parse
     end
 end
 
-#_format_parsed [*, r:ptr | ok:flag] -> [* | r:ptr]
+[*, r:ptr | ok:bool] -> [* | r:ptr]
 word _format_parsed not if _format_free 0 end end
 
-#_format_range [*, base:any, from:int | to:int] -> [*, a:ptr | n:int]
 # A sum's bytes; none when a field at their ends is not there.
+[*, base:any, from:int | to:int] -> [*, a:ptr | n:int]
 word _format_range
     let base:int from:int to:int in from 0 == to from < or if 0 0 else base as ptr from + to from - end end
 end
 
-#_format_sum [*, a:ptr, n:int, own:ptr, size:int | word:ptr] -> [* | x:int]
 # The word's sum over the n bytes at a, the size bytes at own taken as 0.
+[*, a:ptr, n:int, own:ptr, size:int | word:ptr] -> [* | int]
 word _format_sum
     let a n own size sum in
         own a < own a n + >= or if a n sum call ret end
@@ -474,31 +474,31 @@ end
 
 # Writing
 
-#_format_room [*, sb:ptr | n:int] -> [* | p:ptr]
 # n more bytes at the buffer's end: where they are.
+[*, sb:ptr | n:int] -> [* | p:ptr]
 word _format_room let sb n in sb n strbuf_append_zeros strbuf_str + n - end end
 
-#_format_put [*, sb:ptr, a:ptr, n:int | size:int] -> [*]
 # The n bytes at a, with 0 after them up to size bytes.
+[*, sb:ptr, a:ptr, n:int | size:int] -> [*]
 word _format_put let sb a n size in sb a n strbuf_append size n - 0 max strbuf_append_zeros drop end end
 
-#_format_lens [*, a:ptr, n:int | len:ptr] -> [* | bytes:int]
+[*, a:ptr, n:int | len:ptr] -> [* | bytes:int]
 word _format_lens let a n len in 0 n for i in a i 8 * + @ len call + end end end
 
-#_format_fixes [*, a:ptr, n:int | fix:ptr] -> [* | i:int]
 # Each record's lengths set: the one that cannot be written, or -1.
+[*, a:ptr, n:int | fix:ptr] -> [* | i:int]
 word _format_fixes let a n fix in n for i in a i 8 * + @ fix call not if i ret end end -1 end end
 
-#_format_puts [*, sb:ptr, a:ptr, n:int | put:ptr] -> [*]
+[*, sb:ptr, a:ptr, n:int | put:ptr] -> [*]
 word _format_puts let sb a n put in n for i in sb a i 8 * + @ put call end end end
 
-#_format_seals [*, p:ptr, n:int, size:int | seal:ptr] -> [*]
+[*, p:ptr, n:int, size:int | seal:ptr] -> [*]
 word _format_seals let p n size seal in n for i in p i size * + seal call end end end
 
-#_format_unequal [*, have:int, want:int, msg:str, name:str] -> [* | no]
+[*, have:int, want:int, msg:str | name:str] -> [* | no:int]
 word _format_unequal let have want msg:str name:str in FE_LENGTH 0 want have msg name _format_fail end end
 
-#_format_write [*, sb:ptr, r:ptr, fix:ptr, put:ptr, name:str] -> [*, sb:ptr | ok:flag]
+[*, sb:ptr, r:ptr, fix:ptr, put:ptr | name:str] -> [*, sb:ptr | ok:bool]
 word _format_write
     let sb r fix put name:str in
         sb
@@ -543,7 +543,7 @@ const FF_FORMAT_END 8           # and then this
 const FF_ARRAY 9                # an array: so too, its elements
 const FF_ARRAY_END 10
 
-#_format_ev [*, f:FormatField, what:int, at:ptr, size:int, value, value2, kind:ptr, name:str] -> [* | in:flag]
+[*, f:FormatField, what:int, at:ptr, size:int, value:any, value2:any, kind:ptr | name:str] -> [* | in:bool]
 word _format_ev
     let f:FormatField what at size value value2 kind name:str in
         what f.what! at f.at! size f.size! value f.value! value2 f.value2! kind f.kind!
@@ -554,7 +554,7 @@ word _format_ev
 end
 noinline
 
-#_format_ev_part [*, f:FormatField, value:int, shift:int, width:int, kind:ptr, name:str] -> [*]
+[*, f:FormatField, value:int, shift:int, width:int, kind:ptr | name:str] -> [*]
 word _format_ev_part
     let f:FormatField value shift width kind name:str in
         shift f.shift! width f.width!
@@ -562,7 +562,7 @@ word _format_ev_part
     end
 end
 
-#_format_ev_format [*, f:FormatField, at:ptr, size:int, v:ptr, walk:ptr, type:str, name:str] -> [*]
+[*, f:FormatField, at:ptr, size:int, v:ptr, walk:ptr, type:str | name:str] -> [*]
 word _format_ev_format
     let f:FormatField at size v walk type:str name:str in
         type.len f.kind_len!
@@ -575,7 +575,7 @@ word _format_ev_format
     end
 end
 
-#_format_ev_array [*, f:FormatField, at:ptr, size:int, a:ptr, n:int, name:str] -> [* | in:flag]
+[*, f:FormatField, at:ptr, size:int, a:ptr, n:int | name:str] -> [* | in:bool]
 word _format_ev_array
     let f:FormatField at size a n name:str in
         f FF_ARRAY at size a n 0 name _format_ev
@@ -583,7 +583,7 @@ word _format_ev_array
     end
 end
 
-#_format_ev_array_end [*, f:FormatField, at:ptr, size:int, a:ptr, n:int, name:str] -> [*]
+[*, f:FormatField, at:ptr, size:int, a:ptr, n:int | name:str] -> [*]
 word _format_ev_array_end
     let f:FormatField at size a n name:str in
         -1 f.depth+!
@@ -591,7 +591,7 @@ word _format_ev_array_end
     end
 end
 
-#_format_ev_numbers [*, f:FormatField, a:ptr, n:int, size:int, what:int, load:ptr, kind:ptr, name:str] -> [*]
+[*, f:FormatField, a:ptr, n:int, size:int, what:int, load:ptr, kind:ptr | name:str] -> [*]
 word _format_ev_numbers
     let f:FormatField a n size what load kind name:str in
         f a n size * a n name _format_ev_array if
@@ -604,7 +604,7 @@ word _format_ev_numbers
     end
 end
 
-#_format_ev_fixed [*, f:FormatField, a:ptr, n:int, size:int, walk:ptr, type:str, name:str] -> [*]
+[*, f:FormatField, a:ptr, n:int, size:int, walk:ptr, type:str | name:str] -> [*]
 word _format_ev_fixed
     let f:FormatField a n size walk type:str name:str in
         f a n size * a n name _format_ev_array if
@@ -614,11 +614,11 @@ word _format_ev_fixed
     end
 end
 
-#_format_recs_end [*, p:ptr, a:ptr | n:int] -> [* | p:ptr]
 # Where the records that start at p end.
+[*, p:ptr, a:ptr | n:int] -> [* | p:ptr]
 word _format_recs_end let p a n in n if a n 1 - 8 * + @ dup @ as ptr swap 8 + @ + else p end end end
 
-#_format_ev_recs [*, f:FormatField, p:ptr, a:ptr, n:int, walk:ptr, type:str, name:str] -> [*]
+[*, f:FormatField, p:ptr, a:ptr, n:int, walk:ptr, type:str | name:str] -> [*]
 word _format_ev_recs
     let f:FormatField p a n walk type:str name:str in
         p a n _format_recs_end p - let size in
@@ -630,7 +630,7 @@ word _format_ev_recs
     end
 end
 
-#_format_walk [*, v:ptr, limit, walk:ptr, fn:ptr | ctx] -> [*]
+[*, v:ptr, limit:any, walk:ptr, fn:ptr | ctx:any] -> [*]
 word _format_walk
     FormatField.size halloc as FormatField let v limit walk fn ctx f:FormatField in
         f FormatField.size memzero
@@ -640,7 +640,7 @@ word _format_walk
     end
 end
 
-#_format_fields [*, a:ptr, n:int, fn:ptr, ctx, bytes:int, read:ptr, walk:ptr, name:str] -> [* | ok:flag]
+[*, a:ptr, n:int, fn:ptr, ctx:any, bytes:int, read:ptr, walk:ptr | name:str] -> [* | ok:bool]
 word _format_fields
     let a n fn ctx bytes read walk name:str in
         a n bytes read name _format_parse let r ok in
@@ -651,8 +651,8 @@ word _format_fields
     end
 end
 
-#_format_past? [*, p:ptr, size:int, name:str | f:FormatField] -> [* | flag:flag]
 # The input of a fixed format ends in the field: that is the error.
+[*, p:ptr, size:int, name:str | f:FormatField] -> [* | bool]
 word _format_past?
     let p size name:str f:FormatField in
         p size + f.limit@ <= if 0 ret end
@@ -661,11 +661,11 @@ word _format_past?
     end
 end
 
-#_format_nothing [* | f:FormatField] -> [* | in:flag]
+[* | f:FormatField] -> [* | in:bool]
 word _format_nothing drop 1 end
 
-#_format_at [*, a:ptr, n:int, size:int, test:ptr, walk:ptr, name:str] -> [* | v:ptr]
 # A fixed format's bytes looked at: a, or 0.
+[*, a:ptr, n:int, size:int, test:ptr, walk:ptr | name:str] -> [* | v:ptr]
 word _format_at
     let a n size test walk name:str in
         _format_err FormatError.base.addr a !
@@ -679,7 +679,7 @@ word _format_at
     end
 end
 
-#_format_fields_at [*, a:ptr, n:int, fn:ptr, ctx, size:int, test:ptr, walk:ptr, name:str] -> [* | ok:flag]
+[*, a:ptr, n:int, fn:ptr, ctx:any, size:int, test:ptr, walk:ptr | name:str] -> [* | ok:bool]
 word _format_fields_at
     let a n fn ctx size test walk name:str in
         a a n + walk fn ctx _format_walk
@@ -689,7 +689,7 @@ end
 
 # Showing
 
-#_format_show_text [*, sb:ptr, a:ptr | n:int] -> [*]
+[*, sb:ptr, a:ptr | n:int] -> [*]
 word _format_show_text
     let sb a n in
         sb "\"" strbuf_append drop
@@ -704,10 +704,10 @@ word _format_show_text
     end
 end
 
-#_format_digit [* | x:int] -> [* | c:int]
+[* | int] -> [* | c:int]
 word _format_digit dup 10 < if '0' else 'a' 10 - end + end
 
-#_format_show_bytes [*, sb:ptr, a:ptr | n:int] -> [*]
+[*, sb:ptr, a:ptr | n:int] -> [*]
 word _format_show_bytes
     let sb a n in
         sb "<" strbuf_append drop
@@ -717,9 +717,9 @@ word _format_show_bytes
     end
 end
 
-#format_field_append [*, sb:ptr | f:FormatField] -> [* | sb:ptr]
 # The field's value appended to a strbuf: 13, Color.red's name, "text" or
 # <89504e47>.
+[*, sb:ptr | f:FormatField] -> [* | sb:ptr]
 word format_field_append
     let sb f:FormatField in
         f.what@ match
@@ -741,7 +741,7 @@ word format_field_append
     end
 end
 
-#_format_show_field [* | f:FormatField] -> [* | in:flag]
+[* | f:FormatField] -> [* | in:bool]
 word _format_show_field
     let f:FormatField in
         f.ctx@ as ptr let sb in
@@ -758,7 +758,7 @@ word _format_show_field
     end
 end
 
-#_format_show [*, sb:ptr, v:ptr, walk:ptr, name:str] -> [* | sb:ptr]
+[*, sb:ptr, v:ptr, walk:ptr | name:str] -> [* | sb:ptr]
 word _format_show
     let sb v walk name:str in
         sb name strbuf_append v 0 == if "(nil)" strbuf_append ret end
@@ -781,8 +781,8 @@ end
 # kind, slot or off, count, at, within, const, sum and parts.  N and E are
 # lists of tokens.
 
-#__fm-join [*, nil, parts ... | last] -> [* | text]
 # The strings from the nil on, joined.
+[*, nil:any, parts ... | last:any] -> [* | text:any]
 word __fm-join
     begin
         swap dup nil? if drop break end
@@ -791,26 +791,26 @@ word __fm-join
 end
 compile-only
 
-#__fm-get [*, map | key] -> [* | value]
+[*, map:any | key:any] -> [* | value:any]
 word __fm-get map-get drop end
 compile-only
 
-#__fm-put [*, map, key | value] -> [*]
+[*, map:any, key:any | value:any] -> [*]
 word __fm-put map-set drop end
 compile-only
 
-#__fm-is? [*, text | words] -> [* | flag]
 # The text is one of the words.
+[*, text:any | words:any] -> [* | bool]
 word __fm-is? " " string-split swap list-contains? end
 compile-only
 
-#__fm-shown [* | name] -> [* | name]
 # A name as the source has it: a private one is UNIT:NAME.
+[* | name:a] -> [* | name:a]
 word __fm-shown ":" string-split list-last end
 compile-only
 
-#__fm-fail [*, message | token] -> [*]
 # An error at the token.
+[*, message:any | token:any] -> [*]
 word __fm-fail
     let msg tok in
         "error" "format-invalid" "ct_diagnostic" nil msg tok token-origin list-new
@@ -819,26 +819,26 @@ word __fm-fail
 end
 compile-only
 
-#__fm-peek [* | d] -> [* | lexeme]
 # The next token's text ("" at the end).
+[* | d:any] -> [* | lexeme:any]
 word __fm-peek
     let d in d "toks" __fm-get d "i" __fm-get over list-length over > if list-get token-lexeme else 2drop "" end end
 end
 compile-only
 
-#__fm-tok [* | d] -> [* | token]
 # The next token, or the last one.
+[* | d:any] -> [* | token:any]
 word __fm-tok
     let d in d "toks" __fm-get let l in l d "i" __fm-get l list-length 1 - min dup 0 < if 2drop d "tok" __fm-get else list-get end end end
 end
 compile-only
 
-#__fm-next [* | d] -> [* | token]
 # The next token, read.
+[* | d:any] -> [* | token:any]
 word __fm-next dup __fm-tok swap dup "i" __fm-get 1 + "i" swap map-set drop end
 compile-only
 
-#__fm-want [*, d | lexeme] -> [*]
+[*, d:any | lexeme:any] -> [*]
 word __fm-want
     let d s in
         d __fm-peek s string-equal? if d __fm-next drop ret end
@@ -847,12 +847,12 @@ word __fm-want
 end
 compile-only
 
-#__fm-int? [* | text] -> [* | flag]
+[* | text:any] -> [* | bool]
 word __fm-int? try-string>int nip end
 compile-only
 
-#__fm-find [*, d | name] -> [*, item | part]
 # The field of that name; or of `flags.a` the field and its part; nil nil.
+[*, d:any | name:any] -> [*, item:any | part:any]
 word __fm-find
     let d name in
         d "by" __fm-get let by in
@@ -874,8 +874,8 @@ word __fm-find
 end
 compile-only
 
-#__fm-expr [*, d | what] -> [* | tokens]
 # An N or E: a number, a name, `rest`, or the tokens in parentheses.
+[*, d:any | what:any] -> [* | tokens:any]
 word __fm-expr
     let d what in
         d __fm-peek let s in
@@ -903,8 +903,8 @@ word __fm-expr
 end
 compile-only
 
-#__fm-given [*, d | what] -> [* | tokens]
 # An N or E of what is read already.
+[*, d:any | what:any] -> [* | tokens:any]
 word __fm-given
     over __fm-tok let at in
         __fm-expr dup __fm-asks? if "`here` and `left` are for the length of bytes, texts and arrays, and for `at` of a single one" at __fm-fail end
@@ -912,12 +912,12 @@ word __fm-given
 end
 compile-only
 
-#__fm-rest? [* | expr] -> [* | flag]
+[* | expr:any] -> [* | bool]
 word __fm-rest? dup nil? if drop 0 ret end dup list-length 1 == if 0 list-get token-lexeme "rest" string-equal? else drop 0 end end
 compile-only
 
-#__fm-number [* | expr] -> [* | n]
 # The number an expression is, or nil (a const's too).
+[* | expr:any] -> [* | n:int]
 word __fm-number
     dup nil? if ret end
     dup list-length 1 == if
@@ -928,8 +928,8 @@ compile-only
 
 const __fm-SCALARS "u8 u16 u24 u32 u64 i8 i16 i32 i64 f32 f64"
 
-#__fm-scalar [*, d, f | type] -> [* | flag]
 # The field's size, load and store when the type is a number's.
+[*, d:any, f:any | type:any] -> [* | bool]
 word __fm-scalar
     let d f type in
         type ":" string-split let l in
@@ -972,16 +972,16 @@ word __fm-scalar
 end
 compile-only
 
-#__fm-kind-name [* | item] -> [* | text]
 # Code that gives the address of the word with the names of the kind, or 0.
+[* | item:any] -> [* | text:any]
 word __fm-kind-name
     "kind" __fm-get dup nil? if drop "0" ret end
     ".name" string-append dup ct-definition-exists? if "&" swap string-append else drop "0" end
 end
 compile-only
 
-#__fm-parts [*, d | f] -> [*]
 # ( name bits ... ) after a number's type.
+[*, d:any | f:any] -> [*]
 word __fm-parts
     let d f in
         f "value" __fm-get "int" string-equal? not if "only an integer has parts" d __fm-tok __fm-fail end
@@ -1027,13 +1027,13 @@ word __fm-parts
 end
 compile-only
 
-#__fm-loose [*, d | why] -> [*]
 # The format is not a fixed one.
+[*, d:any | why:any] -> [*]
 word __fm-loose let d why in d "fixed?" 0 __fm-put d "why" why __fm-put end end
 compile-only
 
-#__fm-type [*, d | f] -> [*]
 # A field's type, and how many when it is an array.
+[*, d:any | f:any] -> [*]
 word __fm-type
     let d f in
         d __fm-peek d __fm-tok let type tok in
@@ -1090,8 +1090,8 @@ word __fm-type
 end
 compile-only
 
-#__fm-same? [*, a | b] -> [* | flag]
 # Two fields of one name, in clauses of which only one is there, can share it.
+[*, a:any | b:any] -> [* | bool]
 word __fm-same?
     let a b in
         1 "value size load kind" " " string-split let ok ks in
@@ -1106,8 +1106,8 @@ word __fm-same?
 end
 compile-only
 
-#__fm-text-size [* | lexeme] -> [* | n]
 # How many bytes a string literal has.
+[* | lexeme:any] -> [* | n:int]
 word __fm-text-size
     8 halloc let c cells_ in
         cells_ c !
@@ -1117,8 +1117,8 @@ word __fm-text-size
 end
 compile-only
 
-#__fm-check-text [*, f, lexeme | token] -> [*]
 # A text that is always there fits: `bytes` all of it, a `text` at most.
+[*, f:any, lexeme:any | token:any] -> [*]
 word __fm-check-text
     let f c at in
         f "count" __fm-get __fm-number c __fm-text-size let n m in
@@ -1131,9 +1131,9 @@ word __fm-check-text
 end
 compile-only
 
-#__fm-hex [*, d | f] -> [*]
 # Bytes that are always the same, written as one number in hex: a word that
 # gives them.
+[*, d:any | f:any] -> [*]
 word __fm-hex
     let d f in
         f "const" __fm-get f "count" __fm-get dup nil? if drop 0 elif __fm-number dup nil? if drop 0 end let c n in
@@ -1158,8 +1158,8 @@ word __fm-hex
 end
 compile-only
 
-#__fm-check-int [*, f, text | at] -> [*]
 # The number an integer always is must fit in it.
+[*, f:any, text:any | at:any] -> [*]
 word __fm-check-int
     let f c at in
         c try-string>int let x ok in
@@ -1177,8 +1177,8 @@ word __fm-check-int
 end
 compile-only
 
-#__fm-field [*, d | branch] -> [* | item]
 # After `field`.
+[*, d:any | branch:any] -> [* | item:any]
 word __fm-field
     let d branch in
         d __fm-next let t in
@@ -1243,8 +1243,8 @@ word __fm-field
 end
 compile-only
 
-#__fm-items [*, d, branch | top?] -> [* | items]
 # The lines up to an end, an else or a clause's [ (left to be read).
+[*, d:any, branch:any | top?:any] -> [* | items:any]
 word __fm-items
     let d branch top in
         list-new let l in
@@ -1314,13 +1314,13 @@ compile-only
 # In it _fr is the value (a record, or a fixed one's bytes), _fp where it is
 # read, _fe the end, _fo the first record, _fb the strbuf it is written to.
 
-#__fm-pair? [* | f] -> [* | flag]
 # The value is two cells.
+[* | f:any] -> [* | bool]
 word __fm-pair? "int float sub rec" " " string-split swap "value" __fm-get list-contains? not end
 compile-only
 
-#__fm-place [*, d | f] -> [* | text]
 # The address of the field's bytes, or of its cells in the record.
+[*, d:any | f:any] -> [* | text:any]
 word __fm-place
     let d f in
         d "fixed?" __fm-get if f "off" __fm-get else f "slot" __fm-get end let n in
@@ -1330,18 +1330,18 @@ word __fm-place
 end
 compile-only
 
-#__fm-count [* | f] -> [* | n]
 # How many elements or bytes a field of a fixed format has (1: a number).
+[* | f:any] -> [* | n:int]
 word __fm-count "count" __fm-get dup nil? if drop 1 else __fm-number end end
 compile-only
 
-#__fm-bytes [* | f] -> [* | n]
 # And its bytes.
+[* | f:any] -> [* | n:int]
 word __fm-bytes dup __fm-count swap "size" __fm-get * end
 compile-only
 
-#__fm-val [*, d | f] -> [* | text]
 # The field's value, one cell or two.
+[*, d:any | f:any] -> [* | text:any]
 word __fm-val
     let d f in
         d f __fm-place let at in
@@ -1358,8 +1358,8 @@ word __fm-val
 end
 compile-only
 
-#__fm-code [*, d | expr] -> [* | text]
 # An N or E as code.
+[*, d:any | expr:any] -> [* | text:any]
 word __fm-code
     let d l in
         "" l list-length for i in
@@ -1376,9 +1376,9 @@ word __fm-code
 end
 compile-only
 
-#__fm-size-bits [*, d | expr] -> [* | bits]
 # More bits than any number on the way to the N has (an upper bound: those of
 # all that is in it), when it is made of numbers and fields; else 64.
+[*, d:any | expr:any] -> [* | bits:any]
 word __fm-size-bits
     let d l in
         0 l list-length for i in
@@ -1408,9 +1408,9 @@ word __fm-size-bits
 end
 compile-only
 
-#__fm-size-code [*, d | expr] -> [* | text]
 # An N as code, for one that reads: a number that is over 64 bits on the way,
 # or divided by 0, makes it _FORMAT_OVER, which no input has room for.
+[*, d:any | expr:any] -> [* | text:any]
 word __fm-size-code
     let d l in
         d l __fm-code let plain in
@@ -1432,18 +1432,18 @@ word __fm-size-code
 end
 compile-only
 
-#__fm-quoted [* | f] -> [* | text]
 # Its name as a literal.
+[* | f:any] -> [* | text:any]
 word __fm-quoted "name" __fm-get "\"" swap string-append "\"" string-append end
 compile-only
 
-#__fm-n [* | n] -> [* | text]
+[* | n:int] -> [* | text:any]
 word __fm-n int>string " " string-append end
 compile-only
 
-#__fm-mark [*, d, f, which | code] -> [* | text]
 # Where the sums' ranges begin ("from") and end ("to"), kept in _fsN: code
 # gives the place.
+[*, d:any, f:any, which:any | code:any] -> [* | text:any]
 word __fm-mark
     let d f which code in
         d "sums" __fm-get "" let ms t in
@@ -1461,8 +1461,8 @@ word __fm-mark
 end
 compile-only
 
-#__fm-marks [* | d] -> [* | text]
 # Code that opens a let with those places, all 0.
+[* | d:any] -> [* | text:any]
 word __fm-marks
     "sums" __fm-get list-length "" "" let n zeros names in
         n for i in
@@ -1474,12 +1474,12 @@ word __fm-marks
 end
 compile-only
 
-#__fm-marks-end [* | d] -> [* | text]
+[* | d:any] -> [* | text:any]
 word __fm-marks-end "sums" __fm-get list-length if "end " else "" end end
 compile-only
 
-#__fm-bad [*, d, item, why, at, want, have, msg | name] -> [* | text]
 # Code that says what is wrong at `at` and returns.
+[*, d:any, item:any, why:any, at:any, want:any, have:any, msg:any | name:any] -> [* | text:any]
 word __fm-bad
     let d f why at want have msg name in
         d "fixed?" __fm-get let fixed in
@@ -1490,13 +1490,13 @@ word __fm-bad
 end
 compile-only
 
-#__fm-here [*, d | f] -> [* | text]
 # Where the field's bytes are as it is read.
+[*, d:any | f:any] -> [* | text:any]
 word __fm-here let d f in d "fixed?" __fm-get if d f __fm-place else "_fp" end end end
 compile-only
 
-#__fm-const-test [*, d | f] -> [* | text]
 # Code that fails when a field is not what it always is.
+[*, d:any | f:any] -> [* | text:any]
 word __fm-const-test
     let d f in
         f "const" __fm-get d f __fm-val d f __fm-here let c val at in
@@ -1510,7 +1510,7 @@ word __fm-const-test
 end
 compile-only
 
-#__fm-check-test [*, d | item] -> [* | text]
+[*, d:any | item:any] -> [* | text:any]
 word __fm-check-test
     let d it in
         nil d it "test" __fm-get __fm-code "not if "
@@ -1520,14 +1520,14 @@ word __fm-check-test
 end
 compile-only
 
-#__fm-check-at [*, d | item] -> [* | off]
 # Where a check of a fixed format stands: the end of the field before it.
+[*, d:any | item:any] -> [* | off:any]
 word __fm-check-at nip "off" __fm-get end
 compile-only
 
-#__fm-sum-code [*, d, i, m | base] -> [* | text]
 # Code for the i-th sum's value over its range; base "" with the places as
 # they are, else what they are counted from.
+[*, d:any, i:int, m:any | base:any] -> [* | text:any]
 word __fm-sum-code
     let d i m base in
         m "field" __fm-get let f in
@@ -1539,8 +1539,8 @@ word __fm-sum-code
 end
 compile-only
 
-#__fm-sum-range [*, d, i, m | base] -> [* | text]
 # Code for the range's address and length, and the sum's own place.
+[*, d:any, i:int, m:any | base:any] -> [* | text:any]
 word __fm-sum-range
     let d i m base in
         i int>string m "from" __fm-get token-lexeme "self" string-equal? let s self in
@@ -1561,8 +1561,8 @@ word __fm-sum-range
 end
 compile-only
 
-#__fm-sum-tests [* | d] -> [* | text]
 # Code that fails when a sum is not the data's.
+[* | d:any] -> [* | text:any]
 word __fm-sum-tests
     let d in
         d "sums" __fm-get "" let ms t in
@@ -1584,9 +1584,9 @@ word __fm-sum-tests
 end
 compile-only
 
-#__fm-count-test [*, d, f | size] -> [* | text]
-# Code [* | n] -> [* | n] that fails when so many elements (of the field's
+# Code [* | n:int] -> [* | n:int] that fails when so many elements (of the field's
 # size) or bytes are not there.
+[*, d:any, f:any | size:any] -> [* | text:any]
 word __fm-count-test
     let d f size in
         size 1 == if
@@ -1599,8 +1599,8 @@ word __fm-count-test
 end
 compile-only
 
-#__fm-room-test [*, d, f | size] -> [* | text]
 # Code that fails when so many bytes are not there.
+[*, d:any, f:any | size:any] -> [* | text:any]
 word __fm-room-test
     let d f size in
         nil "_fe _fp - " size __fm-n "< if _fr " f "step" __fm-get __fm-n size __fm-n "_fp _fe " f __fm-quoted " _format_short ret end " __fm-join
@@ -1608,23 +1608,23 @@ word __fm-room-test
 end
 compile-only
 
-#__fm-size-of [* | f] -> [* | text]
 # The size of an element (the format's word for it).
+[* | f:any] -> [* | text:any]
 word __fm-size-of "size" __fm-get int>string end
 compile-only
 
-#__fm-in [*, f | i] -> [* | text]
 # Code for an error found inside the field's format.
+[*, f:any | i:int] -> [* | text:any]
 word __fm-in let f i in nil "_fr " f "step" __fm-get __fm-n i " " f __fm-quoted " _format_in ret " __fm-join end end
 compile-only
 
-#__fm-tested? [* | f] -> [* | flag]
 # The fixed format of the field has something to check.
+[* | f:any] -> [* | bool]
 word __fm-tested? "sub" __fm-get "tested?" __fm-get end
 compile-only
 
-#__fm-read-value [*, d | f] -> [* | text]
 # Code that reads the field at _fp and goes past it.
+[*, d:any | f:any] -> [* | text:any]
 word __fm-read-value
     let d f in
         f "size" __fm-get d f __fm-place f "kind" __fm-get let size at kind in
@@ -1668,7 +1668,7 @@ word __fm-read-value
 end
 compile-only
 
-#__fm-read-field [*, d | f] -> [* | text]
+[*, d:any | f:any] -> [* | text:any]
 word __fm-read-field
     let d f in
         nil d f "from" "_fp" __fm-mark d f __fm-read-value d f "to" "_fp" __fm-mark __fm-join let t in
@@ -1685,9 +1685,8 @@ word __fm-read-field
 end
 compile-only
 
-#__fm-branches [*, d, it | gen] -> [* | text]
-# The code of an if or a match around that of the items in it (gen
-# [*, d | items] -> [* | text]).
+# The code of an if or a match around that of the items in it (gen).
+[*, d:any, it:any | gen:(d:any items:any -> text:any)] -> [* | text:any]
 word __fm-branches
     let d it gen in
         it "is" __fm-get "if" string-equal? if
@@ -1723,8 +1722,8 @@ word __fm-branches
 end
 compile-only
 
-#__fm-text-match? [*, d | it] -> [* | flag]
 # What a match looks at is a text or bytes.
+[*, d:any | it:any] -> [* | bool]
 word __fm-text-match?
     "test" __fm-get let d l in
         l list-length 1 == not if 0 ret end
@@ -1736,7 +1735,7 @@ word __fm-text-match?
 end
 compile-only
 
-#__fm-read-items [*, d | items] -> [* | text]
+[*, d:any | items:any] -> [* | text:any]
 word __fm-read-items
     let d l in
         "" l list-length for i in
@@ -1760,8 +1759,8 @@ compile-only
 # The lengths (T.__fix), the size (T.__len) and the bytes (T.__put) of a
 # record that is written.
 
-#__fm-asks? [* | expr] -> [* | flag]
 # The N looks at the input.
+[* | expr:any] -> [* | bool]
 word __fm-asks?
     let l in
         l nil? if 0 ret end
@@ -1771,15 +1770,15 @@ word __fm-asks?
 end
 compile-only
 
-#__fm-own-length? [* | expr] -> [* | flag]
 # The length is the value's own when it is written: no N says it.
+[* | expr:any] -> [* | bool]
 word __fm-own-length? dup __fm-rest? swap __fm-asks? or end
 compile-only
 
-#__fm-inverse [*, d, l | n] -> [*, text | root]
-# The code [* | n] -> [* | x] for the x that makes the N or E l n, and the
+# The code [* | n:int] -> [* | any] for the x that makes the N or E l n, and the
 # field (name) x is; nil nil when that cannot be told: l is a name and then
 # numbers added, taken off or multiplied.
+[*, d:any, l:any | n:int] -> [*, text:any | root:any]
 word __fm-inverse
     drop let d l in
         l list-length 0 == if nil nil ret end
@@ -1804,8 +1803,8 @@ word __fm-inverse
 end
 compile-only
 
-#__fm-set-root [*, d | root] -> [* | text]
-# Code [* | x] -> [*] that makes a number (or a part) x, cut to its size.
+# Code [* | any] -> [*] that makes a number (or a part) x, cut to its size.
+[*, d:any | root:any] -> [* | text:any]
 word __fm-set-root
     let d root in
         d root __fm-find let f p in
@@ -1825,9 +1824,9 @@ word __fm-set-root
 end
 compile-only
 
-#__fm-fit [*, d, f, l | n] -> [* | text]
 # Code that makes the N or E l give n (a text of code), and fails when it
 # does not then. The first field with a length sets it; the others have to agree.
+[*, d:any, f:any, l:any | n:int] -> [* | text:any]
 word __fm-fit
     let d f l n in
         d l "" __fm-inverse let back root in
@@ -1850,7 +1849,7 @@ word __fm-fit
 end
 compile-only
 
-#__fm-fix-field [*, d | f] -> [* | text]
+[*, d:any | f:any] -> [* | text:any]
 word __fm-fix-field
     let d f in
         f "value" __fm-get f "count" __fm-get d f __fm-place f "kind" __fm-get let v n at kind in
@@ -1885,8 +1884,8 @@ word __fm-fix-field
 end
 compile-only
 
-#__fm-len-value [*, d | f] -> [* | text]
 # Code for how many bytes the field's value takes.
+[*, d:any | f:any] -> [* | text:any]
 word __fm-len-value
     let d f in
         d f __fm-place f "size" __fm-get f "kind" __fm-get let at size kind in
@@ -1905,7 +1904,7 @@ word __fm-len-value
 end
 compile-only
 
-#__fm-fix-items [*, d | items] -> [* | text]
+[*, d:any | items:any] -> [* | text:any]
 word __fm-fix-items
     let d l in
         "" l list-length for i in
@@ -1924,7 +1923,7 @@ word __fm-fix-items
 end
 compile-only
 
-#__fm-fix-branch [*, d | items] -> [* | text]
+[*, d:any | items:any] -> [* | text:any]
 word __fm-fix-branch
     let d l in
         d "done" __fm-get let done in
@@ -1936,8 +1935,8 @@ word __fm-fix-branch
 end
 compile-only
 
-#__fm-len-items [*, d | items] -> [* | text]
 # Code that adds the items' bytes to _fn (not those with a place of their own).
+[*, d:any | items:any] -> [* | text:any]
 word __fm-len-items
     let d l in
         "" 0 let t fixed in
@@ -1963,8 +1962,8 @@ word __fm-len-items
 end
 compile-only
 
-#__fm-put-value [*, d | f] -> [* | text]
 # Code that appends the field's value to _fb.
+[*, d:any | f:any] -> [* | text:any]
 word __fm-put-value
     let d f in
         d f __fm-place f "size" __fm-get f "kind" __fm-get f "const" __fm-get let at size kind c in
@@ -1991,7 +1990,7 @@ word __fm-put-value
 end
 compile-only
 
-#__fm-put-field [*, d | f] -> [* | text]
+[*, d:any | f:any] -> [* | text:any]
 word __fm-put-field
     let d f in
         d f __fm-put-value let t in
@@ -2005,7 +2004,7 @@ word __fm-put-field
 end
 compile-only
 
-#__fm-put-items [*, d | items] -> [* | text]
+[*, d:any | items:any] -> [* | text:any]
 word __fm-put-items
     let d l in
         "" l list-length for i in
@@ -2024,8 +2023,8 @@ word __fm-put-items
 end
 compile-only
 
-#__fm-placed [* | d] -> [* | fields]
 # The fields with a place of their own.
+[* | d:any] -> [* | fields:any]
 word __fm-placed
     "items" __fm-get list-new let l out in
         l list-length for i in l i list-get let it in it "at" map-has? if out it list-append drop end end end
@@ -2034,9 +2033,9 @@ word __fm-placed
 end
 compile-only
 
-#__fm-fix-places [* | d] -> [* | text]
 # Code that places them after the rest, each at a multiple of 8, an array of
 # none at 0.
+[* | d:any] -> [* | text:any]
 word __fm-fix-places
     let d in
         d __fm-placed "" let fs t in
@@ -2052,7 +2051,7 @@ word __fm-fix-places
 end
 compile-only
 
-#__fm-put-places [* | d] -> [* | text]
+[* | d:any] -> [* | text:any]
 word __fm-put-places
     let d in
         d __fm-placed "" let fs t in
@@ -2069,8 +2068,8 @@ word __fm-put-places
 end
 compile-only
 
-#__fm-put-sums [* | d] -> [* | text]
 # Code that fills in the sums of what was written.
+[* | d:any] -> [* | text:any]
 word __fm-put-sums
     let d in
         d "sums" __fm-get "" let ms t in
@@ -2087,8 +2086,8 @@ compile-only
 
 # T.__walk.
 
-#__fm-walk-value [*, d | f] -> [* | text]
 # Code that calls fn for the field at _fp.
+[*, d:any | f:any] -> [* | text:any]
 word __fm-walk-value
     let d f in
         d f __fm-val f __fm-quoted f "size" __fm-get f "kind" __fm-get f __fm-kind-name d f __fm-len-value let val name size kind names len in
@@ -2128,7 +2127,7 @@ word __fm-walk-value
 end
 compile-only
 
-#__fm-walk-items [*, d | items] -> [* | text]
+[*, d:any | items:any] -> [* | text:any]
 word __fm-walk-items
     let d l in
         "" d "fixed?" __fm-get let t fixed in
@@ -2165,8 +2164,8 @@ compile-only
 
 # The words of the fields.
 
-#__fm-word [*, d, name, code, effect | doc] -> [*]
 # A word of the format's, its name given from the format's on.
+[*, d:any, name:any, code:any, effect:any | doc:any] -> [*]
 word __fm-word
     let d name code effect doc in
         d "name" __fm-get name string-append let w in
@@ -2179,17 +2178,17 @@ word __fm-word
 end
 compile-only
 
-#__fm-named [*, name | kind] -> [* | text]
-word __fm-named dup nil? if drop else ":" swap string-append string-append end end
+[*, name:any | kind:any] -> [* | text:any]
+word __fm-named dup nil? if drop ":any" string-append else ":" swap string-append string-append end end
 compile-only
 
-#__fm-as [* | kind] -> [* | text]
 # ` as KIND`, for a value read.
+[* | kind:any] -> [* | text:any]
 word __fm-as dup nil? if drop "" else " as " swap string-append end end
 compile-only
 
-#__fm-comment [* | token] -> [* | text]
 # The comment before a token without its #s, nil when there is none.
+[* | token:any] -> [* | text:any]
 word __fm-comment
     token-comment dup nil? if ret end
     "\n" string-split list-new let l out in
@@ -2203,8 +2202,8 @@ word __fm-comment
 end
 compile-only
 
-#__fm-doc [* | f] -> [* | text]
 # What the field's comment says, else what it is.
+[* | f:any] -> [* | text:any]
 word __fm-doc
     let f in
         f "tok" __fm-get __fm-comment dup nil? if drop else ret end
@@ -2213,7 +2212,7 @@ word __fm-doc
 end
 compile-only
 
-#__fm-field-words [*, d | f] -> [*]
+[*, d:any | f:any] -> [*]
 word __fm-field-words
     let d f in
         "." f "name" __fm-get string-append f __fm-doc d "fixed?" __fm-get f "value" __fm-get f "size" __fm-get f "kind" __fm-get let w doc fixed v size kind in
@@ -2287,9 +2286,9 @@ compile-only
 
 # The words of the whole.
 
-#__fm-layout [*, d | items] -> [* | n]
 # Each field's and check's place in a fixed format, and its size; of another
 # one the bytes it has at least.
+[*, d:any | items:any] -> [* | n:int]
 word __fm-layout
     let d l in
         0 let n in
@@ -2320,8 +2319,8 @@ word __fm-layout
 end
 compile-only
 
-#__fm-check-rest [*, d | items] -> [*]
 # No field needs bytes after one that takes all that are left.
+[*, d:any | items:any] -> [*]
 word __fm-check-rest
     let d l in
         nil let r in
@@ -2341,8 +2340,8 @@ word __fm-check-rest
 end
 compile-only
 
-#__fm-fixed-each [*, d, items | gen] -> [* | text]
-# The code gen [*, d | f] -> [* | text] gives for each line of a fixed format.
+# The code gen gives for each line of a fixed format.
+[*, d:any, items:any | gen:(d:any f:any -> text:any)] -> [* | text:any]
 word __fm-fixed-each
     let d l gen in
         "" l list-length for i in d l i list-get gen call string-append end
@@ -2350,7 +2349,7 @@ word __fm-fixed-each
 end
 compile-only
 
-#__fm-test-line [*, d | item] -> [* | text]
+[*, d:any | item:any] -> [* | text:any]
 word __fm-test-line
     let d it in
         it "is" __fm-get "check" string-equal? if d it __fm-check-test ret end
@@ -2367,7 +2366,7 @@ word __fm-test-line
 end
 compile-only
 
-#__fm-seal-line [*, d | item] -> [* | text]
+[*, d:any | item:any] -> [* | text:any]
 word __fm-seal-line
     let d it in
         it "sub" __fm-get nil? if "" ret end
@@ -2377,8 +2376,8 @@ word __fm-seal-line
 end
 compile-only
 
-#__fm-init-line [*, d | item] -> [* | text]
 # Code that gives a field of a new T what it always is.
+[*, d:any | item:any] -> [* | text:any]
 word __fm-init-line
     let d it in
         it "is" __fm-get "field" string-equal? not if "" ret end
@@ -2395,7 +2394,7 @@ word __fm-init-line
 end
 compile-only
 
-#__fm-seal-sums [* | d] -> [* | text]
+[* | d:any] -> [* | text:any]
 word __fm-seal-sums
     let d in
         d "sums" __fm-get "" let ms t in
@@ -2410,7 +2409,7 @@ word __fm-seal-sums
 end
 compile-only
 
-#__fm-common [* | d] -> [*]
+[* | d:any] -> [*]
 word __fm-common
     let d in
         d ".show" nil "&" d "name" __fm-get ".__walk \"" d "name" __fm-get __fm-shown "\" _format_show" __fm-join
@@ -2420,7 +2419,7 @@ word __fm-common
 end
 compile-only
 
-#__fm-fixed-words [* | d] -> [*]
+[* | d:any] -> [*]
 word __fm-fixed-words
     let d in
         d "name" __fm-get d "size" __fm-get int>string d "items" __fm-get let T n l in
@@ -2434,22 +2433,22 @@ word __fm-fixed-words
             d ".new" nil n " halloc dup " n " memzero dup " T ".__init as " T __fm-join "[*] -> [* | v:$T]" "A new one, all 0 but for what is always the same; $T.free frees it." __fm-word
             d ".free" "hfree" "[* | v:$T] -> [*]" "Frees one of $T.new." __fm-word
             d ".len" nil "drop " n __fm-join "[* | v:$T] -> [* | bytes:int]" "How many bytes $T.write writes." __fm-word
-            d ".write" nil "over swap " n " strbuf_append strbuf_str + " n " - " T ".seal 1" __fm-join "[*, sb:ptr | v:$T] -> [*, sb:ptr | ok:flag]" "Appends it to a strbuf, its sums computed." __fm-word
-            d ".fields" nil n " &" T ".__test &" T ".__walk \"" T __fm-shown "\" _format_fields_at" __fm-join "[*, addr:ptr, len:int, fn:ptr | ctx] -> [* | ok:flag]"
-            "Calls fn [* | f:FormatField] -> [* | in:flag] for each field of the bytes, as far as they go." __fm-word
+            d ".write" nil "over swap " n " strbuf_append strbuf_str + " n " - " T ".seal 1" __fm-join "[*, sb:ptr | v:$T] -> [*, sb:ptr | ok:bool]" "Appends it to a strbuf, its sums computed." __fm-word
+            d ".fields" nil n " &" T ".__test &" T ".__walk \"" T __fm-shown "\" _format_fields_at" __fm-join "[*, addr:ptr, len:int, fn:ptr | ctx:any] -> [* | ok:bool]"
+            "Calls fn [* | f:FormatField] -> [* | in:bool] for each field of the bytes, as far as they go." __fm-word
         end
     end
 end
 compile-only
 
-#__fm-record-words [* | d] -> [*]
+[* | d:any] -> [*]
 word __fm-record-words
     let d in
         d "name" __fm-get d "items" __fm-get let T l in
             d ".__cells" d "slots" __fm-get int>string "[*] -> [* | bytes:int]" "" __fm-word
             d ".__read" nil "let _fo _fr _fe _fp in _fr _fp !\n" d __fm-marks d l __fm-read-items
             d "sums" __fm-get list-length if nil "_fr @ _fp _fr @ - let _fs_a _fs_n in\n" d __fm-sum-tests "end\n" __fm-join else "" end
-            d __fm-marks-end "_fr 8 + _fp _fr @ - ! _fp end" __fm-join "[*, root:ptr, r:ptr, e:ptr | p:ptr] -> [* | next]" "" __fm-word
+            d __fm-marks-end "_fr 8 + _fp _fr @ - ! _fp end" __fm-join "[*, root:ptr, r:ptr, e:ptr | p:ptr] -> [* | next:any]" "" __fm-word
             d ".__len" nil "0 let _fr _fn in\n" d l __fm-len-items "_fn end" __fm-join "[* | v:ptr] -> [* | bytes:int]" "" __fm-word
             d "done" list-new __fm-put
             d ".__fix" nil "let _fr in\n" d l __fm-fix-items d __fm-fix-places "1 end" __fm-join "[* | v:ptr] -> [* | ok:int]" "" __fm-word
@@ -2466,18 +2465,18 @@ word __fm-record-words
                 "_fn end end" __fm-join
             else T ".__len" string-append end
             "[* | v:$T] -> [* | bytes:int]" "How many bytes $T.write writes." __fm-word
-            d ".write" nil "&" T ".__fix &" T ".__put \"" T __fm-shown "\" _format_write" __fm-join "[*, sb:ptr | v:$T] -> [*, sb:ptr | ok:flag]"
+            d ".write" nil "&" T ".__fix &" T ".__put \"" T __fm-shown "\" _format_write" __fm-join "[*, sb:ptr | v:$T] -> [*, sb:ptr | ok:bool]"
             "Appends it to a strbuf, the lengths, counts, offsets and sums filled in; 0 when a length does not fit (format_error)." __fm-word
-            d ".fields" nil T ".__cells &" T ".__read &" T ".__walk \"" T __fm-shown "\" _format_fields" __fm-join "[*, addr:ptr, len:int, fn:ptr | ctx] -> [* | ok:flag]"
-            "Calls fn [* | f:FormatField] -> [* | in:flag] for each field of the bytes, as far as they can be read." __fm-word
+            d ".fields" nil T ".__cells &" T ".__read &" T ".__walk \"" T __fm-shown "\" _format_fields" __fm-join "[*, addr:ptr, len:int, fn:ptr | ctx:any] -> [* | ok:bool]"
+            "Calls fn [* | f:FormatField] -> [* | in:bool] for each field of the bytes, as far as they can be read." __fm-word
         end
     end
 end
 compile-only
 
-#__fm-any? [*, d | what] -> [* | flag]
 # A line of a fixed format has something to check ("tested?") or a sum
 # ("sealed?").
+[*, d:any | what:any] -> [* | bool]
 word __fm-any?
     let d what in
         d "sums" __fm-get list-length if 1 ret end
@@ -2494,8 +2493,8 @@ word __fm-any?
 end
 compile-only
 
-#__fm-check-sums [* | d] -> [*]
 # The sums' ranges are fields.
+[* | d:any] -> [*]
 word __fm-check-sums
     let d in
         d "sums" __fm-get let ms in
@@ -2522,8 +2521,8 @@ word __fm-check-sums
 end
 compile-only
 
-#_format-field [*, name, format | rest] -> [*]
 # What `v.f@` on a `let v:T` is (see ct-kind-fields); `n v.f+!` is `v.f@ n + v.f!`.
+[*, name:any, format:any | rest:any] -> [*]
 word _format-field
     ct-parser-current let name T rest at in
         # (of a number: a pair has no sum)
@@ -2555,8 +2554,8 @@ end
 immediate
 compile-only
 
-#format [*] -> [*]
 # format NAME [big|little] ... end: see the top.
+[*] -> [*]
 word format
     ct-parser-current let at in
         ct-parser-definition nil? not if
@@ -2580,7 +2579,7 @@ word format
                     map-new "fixed?" d "fixed?" __fm-get map-set "size" d "size" __fm-get map-set
                     "tested?" d "tested?" __fm-any? map-set "sealed?" d "sealed?" __fm-any? d "fixed?" __fm-get and map-set
                     ct-store-set
-                    d "out" __fm-get nil "kind " d "name" __fm-get " ptr\n" __fm-join list-append drop
+                    d "out" __fm-get nil "type " d "name" __fm-get " ptr\n" __fm-join list-append drop
                     d "fixed?" __fm-get if d __fm-fixed-words else d __fm-record-words end
                     d __fm-common
                     d "names" __fm-get let ns in ns list-length for i in d d "by" __fm-get ns i list-get __fm-get __fm-field-words end end
@@ -2597,14 +2596,14 @@ end
 immediate
 compile-only
 
-#_format-kind [*] -> [*]
 # After a format's words: the fields on a let name of it.
+[*] -> [*]
 word _format-kind ct-parser-consume token-lexeme "_format-field" ct-kind-fields end
 immediate
 compile-only
 
-#__fm-forms [*] -> [*]
 # `format` defines the name after it, and the blocks in it end in `end` too.
+[*] -> [*]
 word __fm-forms
     "format NAME" ct-parser-register-definition-form
     "format" ct-parser-register-block-opener

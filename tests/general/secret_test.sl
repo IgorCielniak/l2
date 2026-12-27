@@ -11,15 +11,15 @@ import secret.sl
 sized_global one 64
 sized_global two 64
 
-#fill [* | addr:ptr] -> [*]
+[* | addr:ptr] -> [*]
 word fill let p in 64 for i in p i + i 7 * 3 + u8! end end end
 
-#sum [* | addr:ptr] -> [* | n:int]
+[* | addr:ptr] -> [* | n:int]
 word sum let p in 0 64 for i in p i + u8@ + end end end
 
-#places [* | len:int] -> [* | wrong:int]
 # How often secret_eq? was wrong for two strings of the length that are equal,
 # or differ in one bit of one byte.
+[* | len:int] -> [* | wrong:int]
 word places
     let n in
         one n two n secret_eq? 1 !=

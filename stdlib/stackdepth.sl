@@ -253,8 +253,8 @@ const SD_MAP 1048576
 
 global __sd_now
 
-#__sd_index [*, a:ptr, n, b | m] -> [* | i]
 # Where b is in a (-1: nowhere).
+[*, a:ptr, n:int, b:ptr | m:int] -> [* | i:int]
 word __sd_index
     let a n b m in
         0 let i in
@@ -269,22 +269,22 @@ word __sd_index
     end
 end
 
-#__sd [*] -> [* | s:Sd]
+[*] -> [* | s:Sd]
 inline word __sd __sd_now @ as Sd end
 
-#__sd_put_text [*, a, n | to] -> [*]
-:asm __sd_put_text [*, a:ptr:rdi, n:rsi | to:ptr:rdx] -> [*] {
+[*, a:ptr:rdi, n:int:rsi | to:ptr:rdx] -> [*]
+:asm __sd_put_text {
     mov [rdx], rdi
     mov [rdx + 8], rsi
 }
 ;
 
-#__sd_text [*, a, n | to] -> [*, addr:ptr | len:int]
 # A string as two cells, in compile-time code too; to is 16 bytes.
+[*, a:ptr, n:int | to:ptr] -> [*, addr:ptr | len:int]
 word __sd_text dup >r __sd_put_text r@ @ as ptr r> 8 + @ end
 
-#__sd_new_rec [* | size] -> [* | p:ptr]
 # Zeroed memory of the analysis, until sd_free.
+[* | size:int] -> [* | p:ptr]
 word __sd_new_rec
     7 + -8 band let size in
         __sd Sd.room@ size + __sd Sd.end@ > if
@@ -299,9 +299,9 @@ end
 
 # ---- Reading the text ----------------------------------------------------------
 
-#__sd_skip [*, p:ptr | e:ptr] -> [* | q:ptr]
 # Past the blanks.
-:asm __sd_skip [*, p:ptr:rdi | e:ptr:rsi] -> [* | q:ptr:rax] {
+[*, p:ptr:rdi | e:ptr:rsi] -> [* | q:ptr:rax]
+:asm __sd_skip {
     mov rax, rdi
 .top:
     cmp rax, rsi
@@ -317,9 +317,9 @@ end
 }
 ;
 
-#__sd_word_end [*, p:ptr | e:ptr] -> [* | q:ptr]
 # The end of the name, number or register at p (p: there is none).
-:asm __sd_word_end [*, p:ptr:rdi | e:ptr:rsi] -> [* | q:ptr:rax] {
+[*, p:ptr:rdi | e:ptr:rsi] -> [* | q:ptr:rax]
+:asm __sd_word_end {
     mov rax, rdi
 .top:
     cmp rax, rsi
@@ -362,8 +362,8 @@ end
 }
 ;
 
-#__sd_hash [*, a:ptr | n:int] -> [* | hash:int]
-:asm __sd_hash [*, a:ptr:rdi | n:int:rcx] -> [* | hash:int:rax] {
+[*, a:ptr:rdi | n:int:rcx] -> [* | hash:int:rax]
+:asm __sd_hash {
     mov eax, 5381
     test rcx, rcx
     jle .done
@@ -378,9 +378,9 @@ end
 }
 ;
 
-#__sd_pack [*, a:ptr | n:int] -> [* | v:int]
 # A name of up to 8 letters as a number, in lower case (0: longer).
-:asm __sd_pack [*, a:ptr:rdi | n:int:rcx] -> [* | v:int:rax] {
+[*, a:ptr:rdi | n:int:rcx] -> [* | v:int:rax]
+:asm __sd_pack {
     xor eax, eax
     cmp rcx, 8
     ja .done
@@ -400,9 +400,9 @@ end
 }
 ;
 
-#__sd_code_end [*, p:ptr | e:ptr] -> [* | q:ptr]
 # Where the line's code ends: at its end, or before a comment.
-:asm __sd_code_end [*, p:ptr:rdi | e:ptr:rsi] -> [* | q:ptr:rax] {
+[*, p:ptr:rdi | e:ptr:rsi] -> [* | q:ptr:rax]
+:asm __sd_code_end {
     mov rax, rdi
     xor edx, edx            ; the quote it is in
 .top:
@@ -435,9 +435,9 @@ end
 }
 ;
 
-#__sd_arg_end [*, p:ptr | e:ptr] -> [* | q:ptr]
 # The operand's end: a comma outside brackets and quotes.
-:asm __sd_arg_end [*, p:ptr:rdi | e:ptr:rsi] -> [* | q:ptr:rax] {
+[*, p:ptr:rdi | e:ptr:rsi] -> [* | q:ptr:rax]
+:asm __sd_arg_end {
     mov rax, rdi
     xor edx, edx
 .top:
@@ -509,13 +509,13 @@ const SD_O_SKIP 33      # a line for the assembler
 const SD_O_STRANGE 34   # not followed
 const SD_O_LABEL 40
 
-#__sd_op_names [*] -> [*, a | n]
+[*] -> [*, a:ptr | n:int]
 word __sd_op_names
     "imul=13 mulx=34 mov=1 movabs=1 lea=2 add=3 sub=4 push=5 pop=6 call=7 jmp=8 loop=9 loope=9 loopne=9 loopz=9 loopnz=9 ret=10 retn=10 retq=10 cmp=11 test=11 nop=11 bt=11 comisd=11 comiss=11 ucomisd=11 ucomiss=11 ptest=11 fnstcw=50 fstcw=50 fnstsw=50 fstsw=50 stmxcsr=51 fnstenv=52 fstenv=52 fnsave=53 fsave=53 fxsave=54 fxsave64=54 movsd=55 movlpd=55 movhpd=55 movlps=55 movhps=55 movq=55 movss=51 mfence=11 lfence=11 sfence=11 pause=11 cld=11 std=11 clc=11 stc=11 cmc=11 emms=11 endbr64=11 ldmxcsr=11 fldcw=11 fxrstor=11 xrstor=11 clflush=11 mul=13 div=13 idiv=13 xgetbv=13 cdq=14 cqo=14 cwd=14 cbw=16 cwde=16 cdqe=16 lahf=16 cpuid=15 rdtsc=16 rdtscp=16 movsb=17 movsw=17 movsq=17 stosb=17 stosw=17 stosd=17 stosq=17 lodsb=17 lodsw=17 lodsd=17 lodsq=17 scasb=17 scasw=17 scasd=17 scasq=17 cmpsb=17 cmpsw=17 cmpsq=17 syscall=18 int=18 sysenter=34 xchg=19 xadd=19 cmpxchg=20 cmpxchg8=20 ud2=21 hlt=21 int3=11 and=22 inc=23 dec=24 xor=25 leave=26 pushf=27 pushfq=27 popf=28 popfq=28 enter=34 iretq=34 iret=34 sysret=34 sysretq=34 db=29 dw=29 dd=29 dq=29 dt=29 do=29 dy=29 dz=29 resb=29 resw=29 resd=29 resq=29 times=29 incbin=29 cmove=31 cmovz=31 cmovne=31 cmovnz=31 cmovl=31 cmovle=31 cmovg=31 cmovge=31 cmovb=31 cmovbe=31 cmova=31 cmovae=31 cmovs=31 cmovns=31 cmovc=31 cmovnc=31 cmovo=31 cmovno=31 cmovp=31 cmovnp=31 cmovnge=31 cmovng=31 cmovnl=31 cmovnle=31 cmovnae=31 cmovna=31 cmovnb=31 cmovnbe=31 rep=32 repe=32 repz=32 repne=32 repnz=32 lock=32 align=33 alignb=33 section=33 segment=33 global=33 extern=33 default=33 bits=33 static=33 common=33 equ=33 "
 end
 
-#__sd_reg_names [*] -> [*, a | n]
 # Registers: their number + 16 times their size in bytes.
+[*] -> [*, a:ptr | n:int]
 word __sd_reg_names
     "rax=128 rcx=129 rdx=130 rbx=131 rsp=132 rbp=133 rsi=134 rdi=135 r8=136 r9=137 r10=138 r11=139 r12=140 r13=141 r14=142 r15=143 eax=64 ecx=65 edx=66 ebx=67 esp=68 ebp=69 esi=70 edi=71 r8d=72 r9d=73 r10d=74 r11d=75 r12d=76 r13d=77 r14d=78 r15d=79 ax=32 cx=33 dx=34 bx=35 sp=36 bp=37 si=38 di=39 r8w=40 r9w=41 r10w=42 r11w=43 r12w=44 r13w=45 r14w=46 r15w=47 al=16 cl=17 dl=18 bl=19 spl=20 bpl=21 sil=22 dil=23 r8b=24 r9b=25 r10b=26 r11b=27 r12b=28 r13b=29 r14b=30 r15b=31 ah=16 ch=17 dh=18 bh=19 rel=512 qword=513 dword=514 word=515 byte=516 oword=517 yword=517 zword=517 tword=517 gs=518 fs=518 short=519 near=519 far=519 ptr=519 abs=519 strict=519 nosplit=519 "
 end
@@ -524,8 +524,8 @@ end
 # registers and of an operand's words with the name's top bit set.
 const SD_NAMES 1024
 
-#__sd_name_slot [* | key] -> [* | at:ptr]
 # Its pair, or the free one for it.
+[* | key:int] -> [* | at:ptr]
 word __sd_name_slot
     dup dup 13 shr bxor dup 27 shr bxor SD_NAMES 1 - band
     let key i in
@@ -538,8 +538,8 @@ end
 
 const SD_REG_KEY 0x4000000000000000
 
-#__sd_names_add [*, a:ptr, n | key-bit] -> [*]
 # "name=number " each.
+[*, a:ptr, n:int | key-bit:int] -> [*]
 word __sd_names_add
     let a n bit in
         a n + let e in
@@ -556,15 +556,15 @@ word __sd_names_add
     end
 end
 
-#__sd_name [*, a, n | key-bit] -> [* | v]
 # Its number; -1.
+[*, a:ptr, n:int | key-bit:any] -> [* | v:any]
 word __sd_name
     >r __sd_pack dup 0 == if r> 2drop -1 ret end
     r> bxor __sd_name_slot 8 + @ 1 -
 end
 
-#__sd_find [*, a | n] -> [* | l:SdLabel]
 # The label of the name (0: the text has none; the last of several).
+[*, a:ptr | n:int] -> [* | l:SdLabel]
 word __sd_find
     2dup __sd_hash
     let a n h in
@@ -579,8 +579,8 @@ word __sd_find
     end
 end
 
-#__sd_named [*, a | n] -> [* | l:SdLabel]
 # The label of the name, one that the text only names when it has none.
+[*, a:ptr | n:int] -> [* | l:SdLabel]
 word __sd_named
     let a n in
         a n __sd_find dup if ret end drop
@@ -592,7 +592,7 @@ word __sd_named
     end
 end
 
-#__sd_add_label [*, a, n, at | last:SdLabel] -> [* | l:SdLabel]
+[*, a:ptr, n:int, at:ptr | last:SdLabel] -> [* | l:SdLabel]
 word __sd_add_label
     SdLabel.size __sd_new_rec
     let a n at last:SdLabel l:SdLabel in
@@ -603,8 +603,8 @@ word __sd_add_label
     end
 end
 
-#__sd_scan [*] -> [*]
 # The labels of the text (each from the start of a line, not a local one).
+[*] -> [*]
 word __sd_scan
     __sd Sd.text@ dup __sd Sd.len@ + 0
     let p e last:SdLabel in
@@ -623,8 +623,8 @@ word __sd_scan
     end
 end
 
-#__sd_number [*, a | n] -> [*, v | ok:flag]
 # A decimal, 0x or 'c' number.
+[*, a:ptr | n:int] -> [*, v:int | ok:bool]
 word __sd_number
     0 let a n v in
         n 0 <= if 0 0 ret end
@@ -653,9 +653,9 @@ word __sd_number
     end
 end
 
-#__sd_term [*, r:SdArg, a, n, sign | scaled] -> [*]
 # A term of an address or a number: a register (times scaled, 0: a plain one),
 # a number or a name.
+[*, r:SdArg, a:ptr, n:int, sign:int | scaled:int] -> [*]
 word __sd_term
     let r:SdArg a n sign scaled in
         a n SD_REG_KEY __sd_name
@@ -678,8 +678,8 @@ word __sd_term
     end
 end
 
-#__sd_terms [*, r:SdArg, p:ptr | e] -> [*]
 # base + index*scale + number, a label among them.
+[*, r:SdArg, p:ptr | e:ptr] -> [*]
 word __sd_terms
     1 let r:SdArg p e sign in
         begin
@@ -725,8 +725,8 @@ word __sd_terms
     end
 end
 
-#__sd_arg [*, r:SdArg, p:ptr | e:ptr] -> [*]
 # The operand from p to e.
+[*, r:SdArg, p:ptr | e:ptr] -> [*]
 word __sd_arg
     let r:SdArg p e in
         -1 r.reg!
@@ -762,7 +762,7 @@ word __sd_arg
     end
 end
 
-#__sd_new_ins [*, l:SdLabel, prev:SdIns, p | op] -> [* | i:SdIns]
+[*, l:SdLabel, prev:SdIns, p:ptr | op:int] -> [* | i:SdIns]
 word __sd_new_ins
     SdIns.size __sd_new_rec
     let l:SdLabel prev:SdIns p op i:SdIns in
@@ -772,8 +772,8 @@ word __sd_new_ins
     end
 end
 
-#__sd_read_ins [*, l:SdLabel, prev:SdIns, p:ptr, e | line] -> [* | i:SdIns]
 # The instruction from p to e, of the line at line.
+[*, l:SdLabel, prev:SdIns, p:ptr, e:ptr | line:ptr] -> [* | i:SdIns]
 word __sd_read_ins
     SD_O_OTHER 0
     let l:SdLabel prev:SdIns p e line op q in
@@ -833,9 +833,9 @@ word __sd_read_ins
     end
 end
 
-#__sd_read [* | l:SdLabel] -> [* | first:SdIns]
 # The label's instructions, read the first time they are asked for: the label
 # itself is the first.
+[* | l:SdLabel] -> [* | first:SdIns]
 word __sd_read
     let l:SdLabel in
         l.first@ if l.first@ ret end
@@ -871,8 +871,8 @@ word __sd_read
     end
 end
 
-#__sd_after [* | i:SdIns] -> [* | next:SdIns]
 # The instruction after it in the text (0: the text ends).
+[* | i:SdIns] -> [* | next:SdIns]
 word __sd_after
     let i:SdIns in
         i.next@ dup if ret end drop
@@ -880,8 +880,8 @@ word __sd_after
     end
 end
 
-#__sd_local [*, i:SdIns, a | n] -> [* | to:SdIns]
 # The local label of the name under i's label (0: none).
+[*, i:SdIns, a:ptr | n:int] -> [* | to:SdIns]
 word __sd_local
     rot SdIns.in@ __sd_read
     let a n i:SdIns in
@@ -897,28 +897,28 @@ end
 
 # ---- What holds ----------------------------------------------------------------
 
-#__sd_stack [* | base] -> [* | s]
 # The stack a register is of: 0 the data stack, 1 the return stack, 2 the
 # native stack, -1 none.
+[* | base:any] -> [* | s:int]
 word __sd_stack
     let r in r 12 == if 0 elif r 13 == if 1 elif r 4 == if 2 else -1 end end
 end
 
-#__sd_base [* | s] -> [* | base]
+[* | s:any] -> [* | base:int]
 word __sd_base let s in s 0 == if 12 elif s 1 == if 13 else 4 end end end
 
-#__sd_val@ [* | v:SdVal] -> [*, form, lo:any | hi]
+[* | v:SdVal] -> [*, form:int, lo:any | hi:int]
 word __sd_val@ let v:SdVal in v.form@ v.lo@ v.hi@ end end
 
-#__sd_val! [*, form, lo:any, hi | v:SdVal] -> [*]
+[*, form:int, lo:any, hi:int | v:SdVal] -> [*]
 word __sd_val! let form lo hi v:SdVal in form v.form! lo v.lo! hi v.hi! end end
 
-#__sd_reg@ [*, w:SdState | r] -> [*, form, lo:any | hi]
+[*, w:SdState | r:int] -> [*, form:int, lo:any | hi:int]
 word __sd_reg@ SdVal.size * swap SdState.regs.addr + __sd_val@ end
 
-#__sd_hole [*, run:SdRun, kind, name | len] -> [*]
 # Notes what cannot be followed (once for a place; what follows from an
 # earlier one is not noted).
+[*, run:SdRun, kind:int, name:ptr | len:int] -> [*]
 word __sd_hole
     let run:SdRun kind name len in
         run.fun@ let f:SdFun in
@@ -938,8 +938,8 @@ word __sd_hole
     end
 end
 
-#__sd_need [*, f:SdFun, form | at] -> [*]
 # It would have to be given that input.
+[*, f:SdFun, form:int | at:int] -> [*]
 word __sd_need
     let f:SdFun form at in
         f.needs@
@@ -953,9 +953,9 @@ word __sd_need
     end
 end
 
-#__sd_wants [*, run:SdRun, form, lo:any | hi] -> [*]
 # A value that has to be known: when it is an input as it was, the word needs
 # to be given it.
+[*, run:SdRun, form:int, lo:any | hi:any] -> [*]
 word __sd_wants
     let run:SdRun form lo hi in
         form 255 band let mm in
@@ -966,8 +966,8 @@ word __sd_wants
     end
 end
 
-#__sd_deep [*, run:SdRun, s, bytes:int | via] -> [*]
 # The stack s goes bytes below where the word began, at or in the word via.
+[*, run:SdRun, s:int, bytes:int | via:any] -> [*]
 word __sd_deep
     let run:SdRun s bytes via in
         run.fun@ let f:SdFun in
@@ -980,8 +980,8 @@ word __sd_deep
     end
 end
 
-#__sd_touch [*, run:SdRun, form, lo:any | num:int] -> [*]
 # A cell is read or written at the value + num.
+[*, run:SdRun, form:int, lo:any | num:int] -> [*]
 word __sd_touch
     let run:SdRun form lo num in
         form 255 band SD_REG == if
@@ -992,7 +992,7 @@ word __sd_touch
     end
 end
 
-#__sd_reg! [*, run:SdRun, form:int, lo:any, hi | r] -> [*]
+[*, run:SdRun, form:int, lo:any, hi:any | r:int] -> [*]
 word __sd_reg!
     let run:SdRun form lo hi r in
         r __sd_stack 0 >= if
@@ -1011,11 +1011,11 @@ word __sd_reg!
     end
 end
 
-#__sd_top! [*, run:SdRun | r] -> [*]
+[*, run:SdRun | r:int] -> [*]
 word __sd_top! let run r in run SD_TOP 0 0 r __sd_reg! end end
 
-#__sd_slot [*, w:SdState, base | off] -> [* | slot:SdSlot]
 # The cell written there (0: none).
+[*, w:SdState, base:int | off:int] -> [* | slot:SdSlot]
 word __sd_slot
     let w:SdState base off in
         w SdState.slots.addr as SdSlot let p:SdSlot in
@@ -1028,15 +1028,15 @@ word __sd_slot
     end
 end
 
-#__sd_spoil [*, w:SdState, base | to:int] -> [*]
 # What the register's stack held below to is not there any more.
+[*, w:SdState, base:int | to:int] -> [*]
 word __sd_spoil
     let w base to in
         w SdState.dirty.addr base 8 * + dup @ to max !
     end
 end
 
-#__sd_drop_slot [*, w:SdState | slot:SdSlot] -> [*]
+[*, w:SdState | slot:SdSlot] -> [*]
 word __sd_drop_slot
     let w:SdState p in
         -1 w.n+!
@@ -1044,8 +1044,8 @@ word __sd_drop_slot
     end
 end
 
-#__sd_tidy [* | w:SdState] -> [*]
 # The cells far below the stacks' pointers forgotten.
+[* | w:SdState] -> [*]
 word __sd_tidy
     0 let w:SdState i in
         while i w.n@ < do
@@ -1061,7 +1061,7 @@ word __sd_tidy
     end
 end
 
-#__sd_cell@ [*, w:SdState, base | off] -> [*, form, lo:any | hi]
+[*, w:SdState, base:int | off:int] -> [*, form:int, lo:any | hi:int]
 word __sd_cell@
     let w:SdState base off in
         w base off __sd_slot dup if let p:SdSlot in p.form@ p.lo@ p.hi@ end ret end drop
@@ -1069,7 +1069,7 @@ word __sd_cell@
     end
 end
 
-#__sd_cell! [*, form, lo:any, hi, w:SdState, base | off] -> [*]
+[*, form:int, lo:any, hi:int, w:SdState, base:int | off:int] -> [*]
 word __sd_cell!
     let form lo hi w:SdState base off in
         w base off __sd_slot
@@ -1088,8 +1088,8 @@ word __sd_cell!
     end
 end
 
-#__sd_store [*, run:SdRun, form, lo:any, hi, aform, alo:any, ahi | size] -> [*]
 # The value written at the address.
+[*, run:SdRun, form:int, lo:any, hi:int, aform:int, alo:any, ahi:int | size:any] -> [*]
 word __sd_store
     let run:SdRun form lo hi aform alo ahi size in
         run aform alo 0 __sd_touch
@@ -1122,8 +1122,8 @@ word __sd_store
     end
 end
 
-#__sd_label_of [* | g:SdArg] -> [* | l:SdLabel]
 # The label an operand names (0: it names a local one, or none).
+[* | g:SdArg] -> [* | l:SdLabel]
 word __sd_label_of
     let g:SdArg in
         g.label@ if g.label@ ret end
@@ -1134,11 +1134,11 @@ word __sd_label_of
     end
 end
 
-#__sd_code_of [* | g:SdArg] -> [* | l:SdLabel]
 # The label in the text an operand names (0: none).
+[* | g:SdArg] -> [* | l:SdLabel]
 word __sd_code_of __sd_label_of dup if dup SdLabel.outside@ if drop 0 end end end
 
-#__sd_plus [*, form, lo:any, hi | n] -> [*, form, lo:any | hi]
+[*, form:int, lo:any, hi:a | n:int] -> [*, form:int, lo:any | hi:a]
 word __sd_plus
     let form lo hi n in
         n 0 == if form lo hi ret end
@@ -1152,8 +1152,8 @@ word __sd_plus
     end
 end
 
-#__sd_addr [*, run:SdRun | g:SdArg] -> [*, form, lo:any | hi]
 # The address of a memory operand.
+[*, run:SdRun | g:SdArg] -> [*, form:int, lo:any | hi:int]
 word __sd_addr
     let run:SdRun g:SdArg in
         g.index@ if SD_TOP 0 0 ret end
@@ -1175,8 +1175,8 @@ word __sd_addr
     end
 end
 
-#__sd_load [*, run:SdRun, form, lo:any, hi | size] -> [*, form, lo:any | hi]
 # What is at the address.
+[*, run:SdRun, form:int, lo:any, hi:int | size:any] -> [*, form:int, lo:any | hi:int]
 word __sd_load
     let run:SdRun form lo hi size in
         run form lo 0 __sd_touch
@@ -1190,8 +1190,8 @@ word __sd_load
     end
 end
 
-#__sd_arg@ [*, run:SdRun, g:SdArg | size] -> [*, form, lo:any | hi]
 # An operand's value, read as size bytes.
+[*, run:SdRun, g:SdArg | size:any] -> [*, form:int, lo:any | hi:int]
 word __sd_arg@
     let run:SdRun g:SdArg size in
         g.form@ let mm in
@@ -1209,8 +1209,8 @@ word __sd_arg@
     end
 end
 
-#__sd_arg! [*, run:SdRun, form, lo:any, hi, g:SdArg | size] -> [*]
 # The operand written, size bytes of it when it does not say how many.
+[*, run:SdRun, form:int, lo:any, hi:int, g:SdArg | size:any] -> [*]
 word __sd_arg!
     let run:SdRun form lo hi g:SdArg size in
         g.form@ let mm in
@@ -1229,9 +1229,9 @@ end
 
 # ---- Where ways meet -----------------------------------------------------------
 
-#__sd_join [*, aform, alo:any, ahi:int, bform, blo:any, bhi:int | wide] -> [*, form, lo:any | hi]
 # What holds when either does: how far from where a stack was between the two
 # (wide: a bound that moved has none), any other value when it is the same.
+[*, aform:int, alo:any, ahi:int, bform:int, blo:any, bhi:int | wide:any] -> [*, form:int, lo:any | hi:int]
 word __sd_join
     let af al ah bf bl bh wide in
         af bf != if SD_TOP 0 0 ret end
@@ -1243,8 +1243,8 @@ word __sd_join
     end
 end
 
-#__sd_state_join [*, to:SdState, from:SdState | wide] -> [* | changed]
 # to: what holds with either.
+[*, to:SdState, from:SdState | wide:any] -> [* | changed:int]
 word __sd_state_join
     0 0 let to:SdState from:SdState wide changed i in
         16 for r in
@@ -1305,8 +1305,8 @@ word __sd_state_join
     end
 end
 
-#__sd_reach [*, run:SdRun | i:SdIns] -> [*]
 # The way goes to the label i.
+[*, run:SdRun | i:SdIns] -> [*]
 word __sd_reach
     let run:SdRun i:SdIns in
         run.w@ __sd_tidy
@@ -1350,9 +1350,9 @@ end
 # at most: they are not in the text yet when a program's words are looked at.
 const SD_CHECK_NATIVE 256
 
-#__sd_word? [* | l:SdLabel] -> [* | flag]
 # A word's label (w_NAME, or wr_NAME, its entry with inputs in registers), not
 # one inside a word.
+[* | l:SdLabel] -> [* | bool]
 word __sd_word?
     let l:SdLabel in
         l.len@ 2 < if 0 ret end
@@ -1360,8 +1360,8 @@ word __sd_word?
     end
 end
 
-#__sd_fun [*, l:SdLabel, bound | nbound] -> [* | f:SdFun]
 # The word given that.
+[*, l:SdLabel, bound:ptr | nbound:int] -> [* | f:SdFun]
 word __sd_fun
     let l:SdLabel bound n in
         l.funs@
@@ -1384,8 +1384,8 @@ word __sd_fun
     end
 end
 
-#__sd_link [*, list:ptr | to:ptr] -> [* | list']
 # to in the list, once.
+[*, list:ptr | to:ptr] -> [* | list:ptr]
 word __sd_link
     let list to in
         list while dup do dup SdLink.to@ to == if drop list ret end SdLink.next@ end drop
@@ -1393,9 +1393,9 @@ word __sd_link
     end
 end
 
-#__sd_through [*, w:SdState, under, form, lo:any | hi] -> [*, form, lo:any | hi]
 # A value of the word called, as its caller has it: under is how far below the
 # caller's rsp the word's began.
+[*, w:SdState, under:int, form:int, lo:any | hi:int] -> [*, form:int, lo:any | hi:int]
 word __sd_through
     let w:SdState under form lo hi in
         form 8 shr let b in
@@ -1421,8 +1421,8 @@ word __sd_through
     end
 end
 
-#__sd_clobber [* | run:SdRun] -> [*]
 # The registers a system or a C call does not keep.
+[* | run:SdRun] -> [*]
 word __sd_clobber
     let run in
         run 0 __sd_top! run 1 __sd_top! run 2 __sd_top! run 6 __sd_top! run 7 __sd_top!
@@ -1430,8 +1430,8 @@ word __sd_clobber
     end
 end
 
-#__sd_blind [*, run:SdRun, kind, name | len] -> [*]
 # A call of what cannot be followed: taken to leave the stacks as they were.
+[*, run:SdRun, kind:int, name:ptr | len:int] -> [*]
 word __sd_blind
     let run:SdRun kind name len in
         run kind name len __sd_hole
@@ -1440,8 +1440,8 @@ word __sd_blind
     end
 end
 
-#__sd_leave [*, run:SdRun, g:SdFun | under] -> [*]
 # What holds after a call of g.
+[*, run:SdRun, g:SdFun | under:int] -> [*]
 word __sd_leave
     SdState.size __sd_new_rec
     let run:SdRun g:SdFun under old:SdState in
@@ -1493,8 +1493,8 @@ word __sd_leave
     end
 end
 
-#__sd_adds [*, run:SdRun, g:SdFun | under] -> [*]
 # The depth of g added to the word's, from where it is.
+[*, run:SdRun, g:SdFun | under:int] -> [*]
 word __sd_adds
     let run:SdRun g:SdFun under in
         run.fun@ let f:SdFun in
@@ -1539,8 +1539,8 @@ word __sd_adds
     end
 end
 
-#__sd_specific [*, run:SdRun, g:SdFun | under] -> [* | g':SdFun]
 # g as it is given what holds here for the inputs it has to know.
+[*, run:SdRun, g:SdFun | under:int] -> [* | g:SdFun]
 word __sd_specific
     SdBound.size 8 * __sd_new_rec 0 let run:SdRun g:SdFun under bound n in
         g.nbound@ if bound g.bound@ g.nbound@ SdBound.size * memcpy 2drop g.nbound@ n! end
@@ -1568,13 +1568,13 @@ word __sd_specific
     end
 end
 
-#__sd_open_times [* | f:SdFun] -> [* | n]
 # How many of a word are open at once at most, as sd_give said (0: not said).
+[* | f:SdFun] -> [* | n:int]
 word __sd_open_times SdFun.label@ SdLabel.given@ dup if SdGiven.nested@ end end
 
-#__sd_settle [* | f:SdFun] -> [*]
 # After its code is followed: what it is given for its depth, and the calls of
 # itself.
+[* | f:SdFun] -> [*]
 word __sd_settle
     let f:SdFun in
         f.label@ SdLabel.given@ let v:SdGiven in
@@ -1638,8 +1638,8 @@ word __sd_settle
     end
 end
 
-#__sd_start [* | f:SdFun] -> [* | w:SdState]
 # What holds where a word begins: each register what it is, but what it is given.
+[* | f:SdFun] -> [* | w:SdState]
 word __sd_start
     SdState.size __sd_new_rec let f:SdFun w:SdState in
         16 for r in SD_REG r 8 shl bor 0 0 w SdState.regs.addr r SdVal.size * + __sd_val! end
@@ -1654,9 +1654,9 @@ word __sd_start
     end
 end
 
-#__sd_switch [* | run:SdRun] -> [* | done]
 # Where a way goes on elsewhere: on stacks that were put away (a task's, a
 # generator's), when it took all three.  It comes back as it left.
+[* | run:SdRun] -> [* | done:int]
 word __sd_switch
     let run:SdRun in
         run.w@ SdState.put@ 2 != if 0 ret end
@@ -1670,18 +1670,18 @@ word __sd_switch
     end
 end
 
-#__sd_checks? [* | l:SdLabel] -> [* | flag]
 # The code --check-rstack gives an optimized word to return through (L2RC and
 # a number).
+[* | l:SdLabel] -> [* | bool]
 word __sd_checks?
     let l:SdLabel in
         l.len@ 4 > and-if l.name@ 4 "L2RC" __sd Sd.str.addr __sd_text streq end
     end
 end
 
-#__sd_check_done [* | run:SdRun] -> [*]
 # A ret to that code: it compares r13 with the one kept in the next cell,
 # takes that cell off too, and returns.
+[* | run:SdRun] -> [*]
 word __sd_check_done
     let run:SdRun in
         run run.w@ SD_RSP __sd_reg@ 8 __sd_load drop let form lo in
@@ -1692,8 +1692,8 @@ word __sd_check_done
     end
 end
 
-#__sd_return [* | run:SdRun] -> [*]
 # A ret.
+[* | run:SdRun] -> [*]
 word __sd_return
     let run:SdRun in
         run __sd_check_done
@@ -1715,18 +1715,18 @@ word __sd_return
     end
 end
 
-#__sd_ends? [*, a, n, z | m] -> [* | flag]
+[*, a:ptr, n:int, z:ptr | m:int] -> [* | bool]
 word __sd_ends? let a n z m in n m < if 0 else a n + m - m z m streq end end end
 
-#__sd_throws? [* | l:SdLabel] -> [* | flag]
 # except.sl's throw, whose calls of an address are the open defers' code.
+[* | l:SdLabel] -> [* | bool]
 word __sd_throws?
     let l:SdLabel in l.name@ l.len@ "w_throw" __sd Sd.str.addr __sd_text streq l.name@ l.len@ "wr_throw" __sd Sd.str.addr __sd_text streq or end
 end
 
-#__sd_oom_set? [* | l:SdLabel] -> [* | flag]
 # The text may set mem.sl's out-of-memory handler: its cell is named otherwise
 # than in a load (l, _oom_call, or 0, takes its address to read it).
+[* | l:SdLabel] -> [* | bool]
 word __sd_oom_set?
     __sd Sd.text@ dup __sd Sd.len@ + 0 let l:SdLabel p e to in
         l if l.after@ to! while to and-if to __sd_word? not end do to SdLabel.after@ to! end end
@@ -1745,9 +1745,9 @@ word __sd_oom_set?
     end
 end
 
-#__sd_oom? [*, l:SdLabel, form | lo:any] -> [* | flag]
 # A call of the out-of-memory handler (what is kept at the label lo, or
 # _oom_call's), in a program that sets none.
+[*, l:SdLabel, form:any | lo:any] -> [* | bool]
 word __sd_oom?
     let l:SdLabel form lo in
         form SD_KEPT == and-if lo SdLabel.name@ lo SdLabel.len@ "oom_handler_global" __sd Sd.str.addr __sd_text streq end
@@ -1760,8 +1760,8 @@ word __sd_oom?
     end
 end
 
-#__sd_no_allocator? [* | l:SdLabel] -> [* | flag]
 # blk.sl's call of an allocator's quotation, in a program that makes none.
+[* | l:SdLabel] -> [* | bool]
 word __sd_no_allocator?
     let l:SdLabel in
         l.name@ l.len@ "blk_2esl_3a__a_call_" __sd Sd.str.addr __sd_text __sd_index 0 < if 0 ret end
@@ -1771,10 +1771,10 @@ word __sd_no_allocator?
     end
 end
 
-#__sd_redirect [* | l:SdLabel] -> [* | to]
 # Where mem.sl's call for an arena-scope that takes alloc's blocks goes: to
 # arena.sl's word of that name (-1: the program has none; 0: it is not that
 # call).
+[* | l:SdLabel] -> [* | to:any]
 word __sd_redirect
     64 __sd_new_rec let l:SdLabel b in
         l.name@ l.len@ "mem_2esl_3a__redirect_" __sd Sd.str.addr __sd_text __sd_index let at in
@@ -1786,8 +1786,8 @@ word __sd_redirect
     end
 end
 
-#__sd_call_address [*, run:SdRun, form, lo:any | under] -> [* | goes-on]
 # A call of an address that is not known.
+[*, run:SdRun, form:any, lo:any | under:int] -> [* | goes-on:int]
 word __sd_call_address
     let run:SdRun form lo under in
         run.fun@ SdFun.label@ __sd_throws? if
@@ -1813,9 +1813,9 @@ word __sd_call_address
     end
 end
 
-#__sd_spawns [*, run:SdRun | l:SdLabel] -> [*]
 # A call of a word that starts a thread or a task: the words whose addresses
 # it is given.
+[*, run:SdRun | l:SdLabel] -> [*]
 word __sd_spawns
     let run:SdRun l:SdLabel in
         l.name@ l.len@ "spawn" __sd Sd.str.addr __sd_text __sd_index 0 >=
@@ -1837,8 +1837,8 @@ word __sd_spawns
     end
 end
 
-#__sd_call_label [*, run:SdRun, l:SdLabel | under] -> [* | goes-on]
 # A call of the word; under: the bytes of the return address (0: a jump to it).
+[*, run:SdRun, l:SdLabel | under:int] -> [* | goes-on:int]
 word __sd_call_label
     0 let run:SdRun l:SdLabel under g:SdFun in
         l.name@ l.len@ "_try_resume" __sd Sd.str.addr __sd_text __sd_ends? if 0 ret end
@@ -1863,8 +1863,8 @@ word __sd_call_label
     end
 end
 
-#__sd_call_c [*, run:SdRun, l:SdLabel | under] -> [*]
 # A call of a C function: what it takes is what is given.
+[*, run:SdRun, l:SdLabel | under:int] -> [*]
 word __sd_call_c
     let run:SdRun l:SdLabel under in
         l and-if l.given@ dup if SdGiven.has@ end end not if
@@ -1879,11 +1879,11 @@ word __sd_call_c
     end
 end
 
-#__sd_starts [*, name | len] -> [*, name | len']
 # Its first five letters.
+[*, name:a | len:int] -> [*, name:a | len:int]
 word __sd_starts 5 min end
 
-#__sd_call_name [*, run:SdRun, g:SdArg | under] -> [* | goes-on]
+[*, run:SdRun, g:SdArg | under:int] -> [* | goes-on:int]
 word __sd_call_name
     let run:SdRun g:SdArg under in
         g __sd_code_of dup if run swap under __sd_call_label ret end drop
@@ -1903,8 +1903,8 @@ word __sd_call_name
     end
 end
 
-#__sd_table [*, run:SdRun | i:SdIns] -> [* | found]
 # A jump by a table: the way goes on at each label the data at i names.
+[*, run:SdRun | i:SdIns] -> [* | found:int]
 word __sd_table
     SdArg.size __sd_new_rec 0 let run:SdRun i:SdIns g:SdArg found in
         # (the table's label, or the padding before it)
@@ -1935,8 +1935,8 @@ word __sd_table
     end
 end
 
-#__sd_goto [*, run:SdRun | g:SdArg] -> [*]
 # A jump to the name: inside the word's code, or a last call.
+[*, run:SdRun | g:SdArg] -> [*]
 word __sd_goto
     let run:SdRun g:SdArg in
         g.name@ and-if g.name@ u8@ '.' == end if
@@ -1956,9 +1956,9 @@ word __sd_goto
     end
 end
 
-#__sd_jump [*, run:SdRun | i:SdIns] -> [*]
 # A jump to an address: a table's, a word's, or back (the return address
 # popped).
+[*, run:SdRun | i:SdIns] -> [*]
 word __sd_jump
     let run:SdRun i:SdIns in
         run __sd_switch if ret end
@@ -1992,8 +1992,8 @@ word __sd_jump
     end
 end
 
-#__sd_math [*, run:SdRun, i:SdIns | sign] -> [*]
 # add, sub.
+[*, run:SdRun, i:SdIns | sign:int] -> [*]
 word __sd_math
     let run:SdRun i:SdIns sign in
         i.a.addr i.b.addr let a:SdArg b:SdArg in
@@ -2014,7 +2014,7 @@ word __sd_math
     end
 end
 
-#__sd_push [*, run:SdRun, form, lo:any | hi] -> [*]
+[*, run:SdRun, form:int, lo:any | hi:int] -> [*]
 word __sd_push
     let run:SdRun form lo hi in
         run run.w@ SD_RSP __sd_reg@ -8 __sd_plus SD_RSP __sd_reg!
@@ -2022,14 +2022,14 @@ word __sd_push
     end
 end
 
-#__sd_list? [* | g:SdArg] -> [* | flag]
 # Where a list literal keeps r12 (list_capture_sp's block, by a count).
+[* | g:SdArg] -> [* | bool]
 word __sd_list?
     let g:SdArg in g.form@ SD_M == g.reg@ 11 == and g.ireg@ 1 == and g.scale@ 8 == and g.num@ 8 == and end
 end
 
-#__sd_list [*, run:SdRun | i:SdIns] -> [* | done]
 # A list literal's begin, which keeps r12, or its end, which takes it.
+[*, run:SdRun | i:SdIns] -> [* | done:int]
 word __sd_list
     let run:SdRun i:SdIns in
         i.a.addr i.b.addr let a:SdArg b:SdArg in
@@ -2053,9 +2053,9 @@ word __sd_list
     end
 end
 
-#__sd_compare [*, run:SdRun | i:SdIns] -> [*]
 # cmp (or test of a register with itself): how its operands are, when both are
 # numbers that are known.
+[*, run:SdRun | i:SdIns] -> [*]
 word __sd_compare
     let run:SdRun i:SdIns in
         i.a.addr i.b.addr let a:SdArg b:SdArg in
@@ -2078,8 +2078,8 @@ word __sd_compare
     end
 end
 
-#__sd_taken [*, run:SdRun | i:SdIns] -> [* | flag]
 # Whether the jump after such a cmp is taken (-1: not known).
+[*, run:SdRun | i:SdIns] -> [* | bool]
 word __sd_taken
     let run:SdRun i:SdIns in
         run.cmp@ if run.cmp@ __sd_after i != else 1 end if -1 ret end
@@ -2114,8 +2114,8 @@ word __sd_taken
     end
 end
 
-#__sd_exec [*, run:SdRun | i:SdIns] -> [* | goes-on]
 # One instruction.
+[*, run:SdRun | i:SdIns] -> [* | goes-on:int]
 word __sd_exec
     let run:SdRun i:SdIns in
         i.a.addr i.b.addr let a:SdArg b:SdArg in
@@ -2224,8 +2224,8 @@ word __sd_exec
     end
 end
 
-#__sd_other [*, run:SdRun | a:SdArg] -> [*]
 # An instruction that writes its first operand, with what is not known.
+[*, run:SdRun | a:SdArg] -> [*]
 word __sd_other
     let run:SdRun a:SdArg in
         a.form@ SD_M == if run a a.size@ dup 0 == if drop 16 end __sd_arg@ 2drop drop end
@@ -2233,9 +2233,9 @@ word __sd_other
     end
 end
 
-#__sd_no_code? [* | i:SdIns] -> [* | flag]
 # The way has come to where no instruction is: data (but not an instruction
 # written as bytes, `db 0x74, 0x09`), or the text's end.
+[* | i:SdIns] -> [* | bool]
 word __sd_no_code?
     let i:SdIns in
         i 0 == if 1 ret end
@@ -2243,8 +2243,8 @@ word __sd_no_code?
     end
 end
 
-#__sd_run [* | f:SdFun] -> [*]
 # The word's code followed once along every way.
+[* | f:SdFun] -> [*]
 word __sd_run
     SdRun.size __sd_new_rec let f:SdFun run:SdRun in
         f run.fun! f __sd_start run.w!
@@ -2280,8 +2280,8 @@ word __sd_run
     end
 end
 
-#__sd_clear [* | f:SdFun] -> [*]
 # Nothing is known of it yet.
+[* | f:SdFun] -> [*]
 word __sd_clear
     let f:SdFun in
         3 for s in
@@ -2292,9 +2292,9 @@ word __sd_clear
     end
 end
 
-#__sd_follow [* | f:SdFun] -> [*]
 # f followed, when it is not yet.  A word that calls itself is followed again
 # until what it leaves is settled.
+[* | f:SdFun] -> [*]
 word __sd_follow
     SdState.size __sd_new_rec 0 let f:SdFun was had in
         f.open@ if
@@ -2320,11 +2320,11 @@ end
 
 # ---- The words of this module ---------------------------------------------------
 
-#sd_give [*, name:ptr, len:int, data:int, return:int, native:int, nested:int | net:int] -> [*]
 # What is known of the word with that label: the bytes it takes of each stack
 # (data -1: not said), how many calls of it are open at once at most (0: not
 # said), and how many bytes higher than before it leaves the data stack's
 # pointer (SD_FAR: not said).
+[*, name:ptr, len:int, data:int, return:int, native:int, nested:int | net:int] -> [*]
 word sd_give
     let a n d r nat nested net in
         a n __sd_named let l:SdLabel in
@@ -2336,8 +2336,8 @@ word sd_give
     end
 end
 
-#sd_new [*, text:ptr | len:int] -> [*]
 # Starts looking at the assembly (one at a time; it stays the caller's).
+[*, text:ptr | len:int] -> [*]
 word sd_new
     let a n in
         # (the record is in the first mapping)
@@ -2356,17 +2356,17 @@ word sd_new
     end
 end
 
-#__sd_known [*] -> [*, a | n]
 # The stdlib's :asm words that cannot be followed: the bytes they take of the
 # data, return and native stacks, and how much higher they leave the data
 # stack's pointer.  (sort's: 24 bytes for each part put off, 2 log2 of the
 # length at most, and 16; a thread's own way is on its own stacks; clock_read
 # calls the kernel's vDSO, which takes about 60, but a kernel may be built otherwise.)
+[*] -> [*, a:ptr | n:int]
 word __sd_known
     "w_sort 0 0 3088 16 w_sort8 0 0 3088 16 w_threads_2esl_3a__thread_clone 0 0 0 0 w_clock_read 8 0 4096 -8 "
 end
 
-#__sd_know [*] -> [*]
+[*] -> [*]
 word __sd_know
     32 __sd_new_rec
     __sd_known __sd Sd.str.addr __sd_text
@@ -2390,13 +2390,13 @@ word __sd_know
     end
 end
 
-#sd_text [*, addr | len] -> [*, addr:ptr | len:int]
 # A string as two cells, in compile-time code too.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word sd_text __sd Sd.str.addr __sd_text end
 
-#sd_label [*, name:ptr, len:int | reg:flag] -> [*, addr:ptr | len:int]
 # The label of the word with that name: w_NAME, or (reg 1) wr_NAME, its entry
 # with inputs in registers.
+[*, name:ptr, len:int | reg:bool] -> [*, addr:ptr | len:int]
 word sd_label
     let a n reg in
         n 3 * 8 + __sd_new_rec 0 let b k in
@@ -2424,7 +2424,7 @@ word sd_label
     end
 end
 
-#sd_free [*] -> [*]
+[*] -> [*]
 word sd_free
     __sd Sd.maps@ let m in
         while m do
@@ -2443,8 +2443,8 @@ struct SdNeed
     field holes ptr     # what cannot be followed (SdHole; 0: it is proved)
 end
 
-#__sd_defer_fun [* | l:SdLabel] -> [* | f:SdFun]
 # A defer's code: it is given its word's frame on the data stack.
+[* | l:SdLabel] -> [* | f:SdFun]
 word __sd_defer_fun
     SdBound.size __sd_new_rec let l b:SdBound in
         SD_CELL SD_R12 8 shl bor b.form! 0 b.at! SD_REG SD_R13 8 shl bor b.vform! 0 b.vlo! 0 b.vhi!
@@ -2452,15 +2452,15 @@ word __sd_defer_fun
     end
 end
 
-#__sd_add_hole [*, need:SdNeed, kind | f:SdFun] -> [*]
+[*, need:SdNeed, kind:int | f:SdFun] -> [*]
 word __sd_add_hole
     SdHole.size __sd_new_rec let need:SdNeed kind f:SdFun h:SdHole in
         need.holes@ h.next! kind h.kind! f h.fun! f.label@ SdLabel.first@ h.ins! h need.holes!
     end
 end
 
-#__sd_gather [*, f:SdFun, list:ptr | mark] -> [* | list']
 # f and the words it calls.
+[*, f:SdFun, list:ptr | mark:int] -> [* | list:any]
 word __sd_gather
     let f:SdFun list mark in
         f.mark@ mark == if list ret end
@@ -2471,10 +2471,10 @@ word __sd_gather
     end
 end
 
-#__sd_defers [*, need:SdNeed, to:SdFun | f:SdFun] -> [*]
 # f's defers: what they add to a throw out of to.  A throw in one of them runs
 # a word's code for them again (for those that are left), so its code is open
 # once more than it has calls that can throw.
+[*, need:SdNeed, to:SdFun | f:SdFun] -> [*]
 word __sd_defers
     let need:SdNeed to:SdFun f:SdFun in
         f.defers@ while dup do
@@ -2501,8 +2501,8 @@ word __sd_defers
     end
 end
 
-#__sd_sum [*, need:SdNeed | f:SdFun] -> [*]
 # f's more, and its defers' depths and holes.
+[*, need:SdNeed | f:SdFun] -> [*]
 word __sd_sum
     let need:SdNeed f:SdFun in
         f.summed@ 1 == if ret end
@@ -2517,8 +2517,8 @@ word __sd_sum
     end
 end
 
-#sd_need [*, name:ptr | len:int] -> [* | need:SdNeed]
 # What the word with that label takes of the stacks (0: the text has none).
+[*, name:ptr | len:int] -> [* | need:SdNeed]
 word sd_need
     __sd_find dup 0 == if ret end
     dup SdLabel.outside@ if drop 0 ret end
@@ -2541,7 +2541,7 @@ end
 
 # ---- What is said ------------------------------------------------------------------
 
-#__sd_put [*, a:ptr | n:int] -> [*]
+[*, a:ptr | n:int] -> [*]
 word __sd_put
     let a n in
         __sd Sd.outn@ n + SD_OUT > if ret end
@@ -2550,11 +2550,11 @@ word __sd_put
     end
 end
 
-#__sd_say [*, a | n] -> [*]
 # A literal, in compile-time code too.
+[*, a:ptr | n:int] -> [*]
 word __sd_say __sd Sd.str.addr __sd_text __sd_put end
 
-#__sd_put_int [* | n:int] -> [*]
+[* | n:int] -> [*]
 word __sd_put_int
     32 __sd_new_rec 32 let n b at in
         n 0 < if "-" __sd_say n neg n! end
@@ -2566,8 +2566,8 @@ word __sd_put_int
     end
 end
 
-#__sd_hex [* | p:ptr] -> [* | v]
 # The byte two hex digits are; -1.
+[* | p:ptr] -> [* | v:int]
 word __sd_hex
     0 let p v in
         2 for i in
@@ -2580,8 +2580,8 @@ word __sd_hex
     end
 end
 
-#__sd_put_name [* | l:SdLabel] -> [*]
 # The word a label is: without w_ or wr_, _XX the byte it stands for.
+[* | l:SdLabel] -> [*]
 word __sd_put_name
     let l:SdLabel in
         l.name@ l.len@ + l.name@ 1 + u8@ '_' == if 2 else 3 end l.name@ + 0 let e p b in
@@ -2600,12 +2600,12 @@ word __sd_put_name
     end
 end
 
-#sd_out [*] -> [*, a:ptr | n:int]
 # What was said since the last time.
+[*] -> [*, a:ptr | n:int]
 word sd_out __sd Sd.out@ __sd Sd.outn@ __sd 0 Sd.outn! end
 
-#__sd_same? [*, l:SdLabel | m:SdLabel] -> [* | flag]
 # w_NAME and wr_NAME are one word.
+[*, l:SdLabel | m:SdLabel] -> [* | bool]
 word __sd_same?
     let l:SdLabel m:SdLabel in
         l m == if 1 ret end
@@ -2618,7 +2618,7 @@ word __sd_same?
     end
 end
 
-#__sd_put_step [*, f:SdFun, bytes | first] -> [*]
+[*, f:SdFun, bytes:int | first:any] -> [*]
 word __sd_put_step
     let f:SdFun bytes first in
         first not if " -> " __sd_say end
@@ -2626,10 +2626,10 @@ word __sd_put_step
     end
 end
 
-#__sd_way_on [*, f:SdFun | s:int] -> [*, to:SdFun | adds:int]
 # The word called at the deepest place of f's stack s, and the bytes f adds to
 # it.  It is 0, and the bytes are all, when that is f's own code, or a word
 # the way (Sd.mark) went through before: words that call each other.
+[*, f:SdFun | s:int] -> [*, to:SdFun | adds:int]
 word __sd_way_on
     let f:SdFun s in
         __sd Sd.mark@ f.mark!
@@ -2639,9 +2639,9 @@ word __sd_way_on
     end
 end
 
-#sd_say_way [*, need:SdNeed | s:int] -> [*]
 # The deepest way of stack s (0 data, 1 return, 2 native): the words, each with
 # the bytes it adds.
+[*, need:SdNeed | s:int] -> [*]
 word sd_say_way
     let need:SdNeed s in
         __sd Sd.mark.addr 1 +!
@@ -2659,8 +2659,8 @@ word sd_say_way
     end
 end
 
-#__sd_way_to [*, f:SdFun, to:SdFun | mark] -> [* | way]
 # The calls from f to it (SdLink, f's first; 0: there is none).
+[*, f:SdFun, to:SdFun | mark:int] -> [* | way:ptr|0]
 word __sd_way_to
     let f:SdFun to:SdFun mark in
         f to == if SdLink.size __sd_new_rec dup f SdLink.to! ret end
@@ -2675,8 +2675,8 @@ word __sd_way_to
     end
 end
 
-#__sd_vouch [* | way] -> [* | l:SdLabel]
 # The last word on the way that can be named, from the second on (0: none).
+[* | way:SdLink] -> [* | l:SdLabel]
 word __sd_vouch
     0 let way found in
         way SdLink.next@ while dup do
@@ -2690,8 +2690,8 @@ word __sd_vouch
     end
 end
 
-#sd_say_holes [* | need:SdNeed] -> [*]
 # What cannot be followed: each way to it, why, and what may be said of it.
+[* | need:SdNeed] -> [*]
 word sd_say_holes
     0 0 0 let need:SdNeed seen n own in
         need.holes@ while dup do
@@ -2726,7 +2726,7 @@ word sd_say_holes
                                         elif k SD_H_AGAIN == if h.fun@ SdFun.label@ __sd_put_name " calls itself" __sd_say
                                         elif k SD_H_LEAVES == if
                                             "how many cells " __sd_say h.fun@ SdFun.label@ __sd_put_name " leaves is not known: write its effect above it (#" __sd_say
-                                            h.fun@ SdFun.label@ __sd_put_name " [*, a | b] -> [* | c])" __sd_say
+                                            h.fun@ SdFun.label@ __sd_put_name " [*, a:any | b:any] -> [* | c:any])" __sd_say
                                         elif k SD_H_MOVE == k SD_H_RET == or if "assembly that sets a stack's pointer to what is not known" __sd_say
                                         else "assembly that cannot be followed" __sd_say end
                                         l k SD_H_LEAVES != and if
@@ -2751,21 +2751,21 @@ word sd_say_holes
     end
 end
 
-#__sd_say_stack [* | s] -> [*]
+[* | s:any] -> [*]
 word __sd_say_stack
     let s in s 0 == if "data stack" __sd_say elif s 1 == if "return stack" __sd_say else "native stack" __sd_say end end
 end
 
-#sd_say_label [* | l:SdLabel] -> [*]
 # The word's name.
+[* | l:SdLabel] -> [*]
 word sd_say_label __sd_put_name end
 
-#sd_spawned [*] -> [* | list:SdLink]
 # The words that what was followed so far starts as threads or tasks.
+[*] -> [* | list:SdLink]
 word sd_spawned __sd Sd.spawned@ end
 
-#sd_say_biggest [*, need:SdNeed, s:int | n:int] -> [*]
 # The n words that add the most to the deepest way of stack s.
+[*, need:SdNeed, s:int | n:int] -> [*]
 word sd_say_biggest
     0 0x7fffffffffffffff 0 let need:SdNeed s n total last lastk in
         n for i in
@@ -2792,13 +2792,13 @@ end
 
 # ---- For compile-time code ------------------------------------------------------
 
-#__sd-ascii [*] -> [* | text]
 # The characters 32 to 126.
+[*] -> [* | text:any]
 word __sd-ascii " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~" end
 compile-only
 
-#sd-string [*, addr | len] -> [* | text]
 # Bytes of memory as a string.
+[*, addr:ptr | len:int] -> [* | text:any]
 word sd-string
     list-new let a n out in
         n for i in
@@ -2811,10 +2811,10 @@ word sd-string
 end
 compile-only
 
-#sd-give-trusts [*] -> [*]
 # What max_stack.sl's trusts say of words and C functions, given (sd_give): the
 # store's max-stack:trusts, by name a map with "limits" (the three numbers) and
 # "nested".
+[*] -> [*]
 word sd-give-trusts
     "max-stack:trusts" map-new ct-store-get-or dup map-keys let ts names in
         names list-length for i in names i list-get ts over map-get drop __sd-give-trust end
@@ -2822,8 +2822,8 @@ word sd-give-trusts
 end
 compile-only
 
-#__sd-give-trust [*, name | trust] -> [*]
 # For the word's labels, or a C function's symbol.
+[*, name:any | trust:any] -> [*]
 word __sd-give-trust
     let name t in
         t "limits" map-get not if drop nil end t "nested" map-get not if drop 0 end SD_FAR

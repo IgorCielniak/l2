@@ -23,11 +23,11 @@ global __top_tool           # the program this test built (a path), or 0
 
 const T0 1790000400         # a time that begins an hour's sixth minute: 2026-09-21 14:20:00 UTC
 
-#file-here [*] -> [*, path | path_len]
+[*] -> [*, path:ptr | path_len:int]
 word file-here "h.db" scratch-path end
 
-#a-machine [*] -> [* | t:Top]
 # A Top that was not read: three programs of ada, one of root.
+[*] -> [* | t:Top]
 word a-machine
     "" top_new let t:Top in
         "box" str_copy t.host_len! t.host!
@@ -44,8 +44,8 @@ word a-machine
     end
 end
 
-#recorded [*, t:Top, from:int, n:int | every:int] -> [*]
 # Writes n samples of the machine from that time on, a minute's together.
+[*, t:Top, from:int, n:int | every:int] -> [*]
 word recorded
     let t:Top begins n every in
         file-here 1 hist_open let h:Hist in
@@ -61,25 +61,25 @@ word recorded
     end
 end
 
-#count-of [*, h:Hist | table:str] -> [* | n:int]
+[*, h:Hist | table:str] -> [* | n:int]
 word count-of
     let h:Hist table:str in h.db@ table sq_rows let c:SqRows in c sq_count c sq_rows_free end end
 end
 
-#next-time [* | h:Hist] -> [* | time:int]
 # Where its last sample ends; T0 when it has none.
+[* | h:Hist] -> [* | time:int]
 word next-time
     let h:Hist in h.db@ "samples" sq_rows sq_reverse sq-each time:int span:int in time span + ret end T0 end
 end
 
-#first-minute [* | h:Hist] -> [* | time:int]
 # The first of its samples that stands for a minute.
+[* | h:Hist] -> [* | time:int]
 word first-minute
     let h:Hist in h.db@ "samples" sq_rows sq-each time:int span:int in span 60 == if time ret end end 0 end
 end
 
-#with-past [*, time:int, span:int, window:int | q:Quot] -> [*]
-# q [* | t:Top] -> [*] gets the machine of that time.
+# q gets the machine of that time.
+[*, time:int, span:int, window:int | q:(t:Top -> )] -> [*]
 word with-past
     let time span window q in
         file-here 0 hist_open "" top_new let h:Hist t:Top in
@@ -295,8 +295,8 @@ test "a file that is read just now: the samples wait"
     end
 end
 
-#refused [*, path:str, writes:flag | why:str] -> [*]
 # Opening it throws, with that in the message.
+[*, path:str, writes:bool | why:str] -> [*]
 word refused
     let path:str writes why:str in
         0 let err in
@@ -315,9 +315,9 @@ test "files that are none, and a second recorder"
     file-here 1 hist_open hist_close
 end
 
-#record-until-killed [* | path:str] -> [*]
 # (a process of its own) Writes a minute after the other, with hardly a pause
 # for who wants to read.  It ends with the test, however that ends.
+[* | path:str] -> [*]
 word record-until-killed
     1 SIGKILL 0 0 0 syscall.prctl drop             # PR_SET_PDEATHSIG
     a-machine let path:str t:Top in
@@ -398,16 +398,16 @@ end
 
 # ---- The program ----------------------------------------------------------------------
 
-#no-machine [*] -> [*]
 # The directory of a machine that has nothing but a processor.
+[*] -> [*]
 word no-machine
     "m/proc" scratch-path mkdir_p drop
     "m/proc/stat" "cpu  1 0 1 8 0 0 0 0 0 0\ncpu0 1 0 1 8 0 0 0 0 0 0\n" write-scratch 2drop
 end
 
-#past [*, args | args_len] -> [*]
 # Runs the monitor (built the first time) with the history in the scratch
 # directory, in UTC, its own machine an empty directory.
+[*, args:ptr | args_len:int] -> [*]
 word past
     let a an in
         no-machine
@@ -417,8 +417,8 @@ word past
     end
 end
 
-#past-keys [*, at, at_len, keys | keys_len] -> [*]
 # The screen at that time after the keys.
+[*, at:ptr, at_len:int, keys:ptr | keys_len:int] -> [*]
 word past-keys
     let at:str keys:str in
         no-machine
@@ -429,8 +429,8 @@ word past-keys
     end
 end
 
-#line-with [*, text:str | what:str] -> [* | line:str]
 # The first line that holds it, "" for none.
+[*, text:str | what:str] -> [* | line:str]
 word line-with
     let text:str what:str in
         while text.len do
@@ -440,8 +440,8 @@ word line-with
     end
 end
 
-#two-minutes [*] -> [*]
 # A history of two minutes; in the second one worker is gone and big there.
+[*] -> [*]
 word two-minutes
     a-machine let t:Top in
         t T0 12 5 recorded
@@ -505,9 +505,9 @@ test "when nothing is recorded"
     "--record --limit x" past code 2 assert= err "--limit takes megabytes" assert-contains
 end
 
-#record-some [*, args | args_len] -> [*]
 # Runs `l2 top --record` on this machine until it has a sample.  (How long
 # that takes is the machine's affair: longer each time.)
+[*, args:ptr | args_len:int] -> [*]
 word record-some
     let a an in
         8 for round in

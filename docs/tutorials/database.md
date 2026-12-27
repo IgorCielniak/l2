@@ -73,7 +73,7 @@ import stdlib.sl
 import float.sl
 import sqlite_write.sl
 
-#distance [* | db:Sqlite] -> [* | km:float]
+[* | db:Sqlite] -> [* | km:float]
 word distance
   0.0 let db:Sqlite sum:float in
     # your code goes here
@@ -118,7 +118,7 @@ import stdlib.sl
 import float.sl
 import sqlite_write.sl
 
-#distance [* | db:Sqlite] -> [* | km:float]
+[* | db:Sqlite] -> [* | km:float]
 word distance
   0.0 let db:Sqlite sum:float in
     db "run" sq_rows sq-each km:float in sum km f+ sum! end
@@ -143,7 +143,7 @@ import stdlib.sl
 import fs.sl
 import sqlite_write.sl
 
-#show [*, db:Sqlite | id:int] -> [*]
+[*, db:Sqlite | id:int] -> [*]
 word show
   let db:Sqlite id in
     db "run" id sq_row sq-each route:str minutes:int in minutes puti " minutes " write_buf route puts end
@@ -193,7 +193,7 @@ comment yet.
 import stdlib.sl
 import sqlite_write.sl
 
-#visit [*, db:Sqlite | id:int] -> [* | seen:int]
+[*, db:Sqlite | id:int] -> [* | seen:int]
 ```
 
 ```l2 tests
@@ -235,7 +235,7 @@ end
 import stdlib.sl
 import sqlite_write.sl
 
-#visit [*, db:Sqlite | id:int] -> [* | seen:int]
+[*, db:Sqlite | id:int] -> [* | seen:int]
 word visit
   0 let db:Sqlite id count in
     db "page" id sq_row sq-each seen:int in
@@ -313,7 +313,7 @@ and the file larger: have one for what you look for often.
 import stdlib.sl
 import sqlite_write.sl
 
-#best [*, db:Sqlite | route:str] -> [* | minutes:int]
+[*, db:Sqlite | route:str] -> [* | minutes:int]
 ```
 
 ```l2 tests
@@ -358,7 +358,7 @@ end
 import stdlib.sl
 import sqlite_write.sl
 
-#best [*, db:Sqlite | route:str] -> [* | minutes:int]
+[*, db:Sqlite | route:str] -> [* | minutes:int]
 word best
   let db:Sqlite route:str in
     db "run_route" route sq_where_text sq-each minutes:int in minutes ret end
@@ -439,7 +439,7 @@ import stdlib.sl
 import except.sl
 import sqlite_write.sl
 
-#balance [*, db:Sqlite | id:int] -> [* | amount:int]
+[*, db:Sqlite | id:int] -> [* | amount:int]
 word balance
   0 let db:Sqlite id sum in
     db "account" id sq_row sq-each amount:int in amount sum! end
@@ -447,7 +447,7 @@ word balance
   end
 end
 
-#transfer [*, db:Sqlite, from:int, to:int | amount:int] -> [*]
+[*, db:Sqlite, from:int, to:int | amount:int] -> [*]
 word transfer
   let db:Sqlite from to amount in
     db "account" to sq-update amount:int in db to balance amount + end drop
@@ -501,7 +501,7 @@ import stdlib.sl
 import except.sl
 import sqlite_write.sl
 
-#balance [*, db:Sqlite | id:int] -> [* | amount:int]
+[*, db:Sqlite | id:int] -> [* | amount:int]
 word balance
   0 let db:Sqlite id sum in
     db "account" id sq_row sq-each amount:int in amount sum! end
@@ -509,7 +509,7 @@ word balance
   end
 end
 
-#transfer [*, db:Sqlite, from:int, to:int | amount:int] -> [*]
+[*, db:Sqlite, from:int, to:int | amount:int] -> [*]
 word transfer
   let db:Sqlite from to amount in
     db sq-transaction
@@ -561,8 +561,8 @@ Its table is made when the file is opened. `IF NOT EXISTS` makes that harmless t
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/runs.sl)
-#open-log [* | path:str] -> [* | db:Sqlite]
 # The file with its table and index; both are made the first time.
+[* | path:str] -> [* | db:Sqlite]
 word open-log
     sq_create let db:Sqlite in
         db sq-transaction
@@ -578,8 +578,8 @@ And a route is renamed in a walk that changes the rows it goes over, in one tran
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/runs.sl)
-#rename-route [*, db:Sqlite, old:str | new:str] -> [* | n:int]
 # Gives all runs of a route its new name, or none; n: how many.
+[*, db:Sqlite, old:str | new:str] -> [* | n:int]
 word rename-route
     0 let db:Sqlite old:str new:str n in
         db sq-transaction
@@ -652,7 +652,7 @@ import float.sl
 import fs.sl
 import sqlite_write.sl
 
-#clear-short [*, db:Sqlite | km:float] -> [* | n:int]
+[*, db:Sqlite | km:float] -> [* | n:int]
 word clear-short
   0 let db:Sqlite least:float n in
     db sq-transaction
@@ -664,7 +664,7 @@ word clear-short
   end
 end
 
-#count-of [*, db:Sqlite | route:str] -> [* | n:int]
+[*, db:Sqlite | route:str] -> [* | n:int]
 word count-of
   let db:Sqlite route:str in
     db "run_route" route sq_where_text dup sq_count swap sq_rows_free

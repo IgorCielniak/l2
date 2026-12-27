@@ -13,16 +13,16 @@ import str.sl
 # arg; math.sl's div_round and mix64; net.sl's Unix sockets, timeouts and
 # shutdown; hash.sl's hmac_sha256; argparse's ap_get_all.
 
-#show [* | da] -> [* | da]
+[* | da:ptr] -> [* | da:ptr]
 word show dup da_data over da_len put_cells end
 
-#add_to [*, acc | x:int] -> [* | acc]
+[*, acc:int | int] -> [* | acc:int]
 word add_to + end
 
-#by_desc [*, a | b] -> [* | order]
+[*, a:int | b:int] -> [* | order:int]
 word by_desc swap cmp end
 
-#showall [* | sl] -> [*]
+[* | sl:ptr] -> [*]
 word showall
     dup strlist_len puti space
     dup strlist_len for j in j over swap strlist_get write_buf space end

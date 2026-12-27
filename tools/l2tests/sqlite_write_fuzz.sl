@@ -21,9 +21,10 @@ global vs
 global key
 global growing
 
+[*, ptr, ptr | int] -> [*]
 word say strbuf_append drop end
 
-#literal [*, sb | v:SqValue] -> [*]
+[*, sb:ptr | v:SqValue] -> [*]
 word literal
     let sb v:SqValue in
         v.kind@ match
@@ -46,7 +47,7 @@ word literal
     end
 end
 
-#text-value [*, vs | n] -> [*]
+[*, vs:SqValues | n:int] -> [*]
 word text-value
     32 strbuf_new let to n sb in
         n for i in
@@ -60,7 +61,7 @@ word text-value
     end
 end
 
-#any-value [*, vs | size] -> [*]
+[*, vs:SqValues | size:int] -> [*]
 word any-value
     let to size in
         11 below match
@@ -79,8 +80,8 @@ word any-value
     end
 end
 
-#row-values [*, size, table:str | update] -> [*]
 # Some columns' values, in vs, names and literals.
+[*, size:int, table:str | update:int] -> [*]
 word row-values
     let size table:str update in
         vs @ sq_values_clear  names @ strbuf_reset drop  literals @ strbuf_reset drop
@@ -115,8 +116,8 @@ word row-values
     end
 end
 
-#allowed? [* | err] -> [* | flag]
 # In a catch: a row that the table does not allow is no failure.
+[* | err:ptr] -> [* | bool]
 word allowed?
     let err in
         err err_code SQ_CONSTRAINT != if err throw end
@@ -124,11 +125,12 @@ word allowed?
     end
 end
 
+[*] -> [*]
 word finish-statement
     sql @ ";\n" say  sql @ strbuf_str write_buf  sql @ strbuf_reset drop
 end
 
-#insert [*, db:Sqlite, size | table:str] -> [*]
+[*, db:Sqlite, size:int | table:str] -> [*]
 word insert
     let db:Sqlite size table:str in
         size table 0 row-values
@@ -142,9 +144,9 @@ word insert
     end
 end
 
-#key-of [*, db:Sqlite, table:str | n] -> [* | flag]
 # The key of a row some n rows from an end or a row, in key; sql gets the condition.
 # 0: there is none.
+[*, db:Sqlite, table:str | n:int] -> [* | bool]
 word key-of
     let db:Sqlite table:str n in
         db table sq_rows let c:SqRows in
@@ -179,7 +181,7 @@ word key-of
     end
 end
 
-#update [*, db:Sqlite, size | table:str] -> [*]
+[*, db:Sqlite, size:int | table:str] -> [*]
 word update
     64 strbuf_new let db:Sqlite size table:str where in
         defer where strbuf_free end
@@ -201,12 +203,12 @@ word update
     end
 end
 
-#rowid-of [* | key] -> [* | rowid]
+[* | key:SqValues] -> [* | rowid:any]
 word rowid-of
     SqValue.size halloc as SqValue let k v:SqValue in k 0 v _sq_value_at v.v@ v hfree end
 end
 
-#delete [*, db:Sqlite | table:str] -> [*]
+[*, db:Sqlite | table:str] -> [*]
 word delete
     let db:Sqlite table:str in
         db table 60 below 1 + key-of not if ret end
@@ -217,13 +219,14 @@ word delete
     end
 end
 
-#define [*, db:Sqlite | statement:str] -> [*]
+[*, db:Sqlite | statement:str] -> [*]
 word define
     let db:Sqlite s:str in
         try db s sq_define drop 1 catch allowed? end if sql @ s say finish-statement end
     end
 end
 
+[* | db:Sqlite] -> [*]
 word tables
     let db:Sqlite in
         db "create table if not exists t(id integer primary key, a text, b int, c real, d blob, e numeric, f)" define

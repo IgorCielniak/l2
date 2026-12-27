@@ -12,10 +12,10 @@
 import stdlib.sl
 import strbuf.sl
 
-#hex_encode [*, src_addr:ptr, len:int | dst_addr:ptr] -> [*, dst_addr:ptr | hex_len:int]
 # Writes the len bytes at src as 2*len lowercase hexadecimal digits at dst
 # and leaves that string.
-:asm hex_encode [*, src:ptr:rsi, len:int:rcx | dst:ptr:rdi] -> [*, dst2:ptr:r9 | hex_len:int:r8] {
+[*, src:ptr:rsi, len:int:rcx | dst:ptr:rdi] -> [*, dst2:ptr:r9 | hex_len:int:r8]
+:asm hex_encode {
     ; rsi and rdi the places, rcx the bytes left (less 16 in the loop): 16
     ; bytes at a time, split into nibbles; xmm4 '0', xmm5 15, xmm6 9, xmm7 39
     mov r9, rdi
@@ -87,11 +87,11 @@ import strbuf.sl
 }
 ;
 
-#hex_decode [*, src_addr:ptr, len:int | dst_addr:ptr] -> [*, dst_addr:ptr, n:int | ok:flag]
 # Writes the bytes the len hexadecimal digits at src stand for (either
 # case) at dst: n bytes, and ok 1; ok 0 for an odd len or a byte that is
 # not a digit (n then counts the bytes written before it).
-:asm hex_decode [*, src:ptr:rsi, len:int:rcx | dst:ptr:rdi] -> [*, dst2:ptr:r9, n:int:r8 | ok:flag:rax] {
+[*, src:ptr:rsi, len:int:rcx | dst:ptr:rdi] -> [*, dst2:ptr:r9, n:int:r8 | ok:bool:rax]
+:asm hex_decode {
     mov r9, rdi
     mov r10, rcx
     sub rcx, 16
@@ -192,8 +192,8 @@ import strbuf.sl
 }
 ;
 
-#to_hex [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The bytes as lowercase hexadecimal digits, a new string.
+[*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word to_hex
     dup 2 * 1 + strbuf_new
     let a n sb in
@@ -203,9 +203,9 @@ word to_hex
     end
 end
 
-#from_hex [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:flag]
 # The bytes the hexadecimal digits stand for, a new string (to be freed when
 # ok is 0 too: it has the bytes before the fault).
+[*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:bool]
 word from_hex
     dup 2 / 1 + strbuf_new
     let a n sb in
@@ -217,10 +217,10 @@ word from_hex
     end
 end
 
-#__b64_put [*, dst:ptr, src:ptr, len:int | url:int] -> [* | end:ptr]
 # Writes the len bytes at src in base64 at dst, with the URL alphabet and
 # no padding when url is nonzero; the address after the text.
-:asm __b64_put [*, dst:ptr:rdi, src:ptr:rsi, len:int:rcx | url:int:r8] -> [* | end:ptr:rax] {
+[*, dst:ptr:rdi, src:ptr:rsi, len:int:rcx | url:int:r8] -> [* | end:ptr:rax]
+:asm __b64_put {
     ; what to add to 62 and 63 for their digits
     mov r9d, -19                   ; '+' - 62
     mov r10d, -16                  ; '/' - 63
@@ -385,8 +385,8 @@ end
 }
 ;
 
-#__b64_encode [*, addr:ptr, len:int | url:int] -> [*, addr:ptr | len:int]
 # The bytes in base64, with = padding unless url (no padding then).
+[*, addr:ptr, len:int | url:int] -> [*, addr:ptr | len:int]
 word __b64_encode
     let a n url in
         n 2 + 3 / 4 * 1 + strbuf_new
@@ -398,20 +398,20 @@ word __b64_encode
     end
 end
 
-#base64_encode [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The bytes in base64 (RFC 4648: A-Z a-z 0-9 + /, padded with =), a new
 # string.
+[*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word base64_encode 0 __b64_encode end
 
-#base64url_encode [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The bytes in base64 with the URL alphabet (- and _ for + and /) and no
 # padding, a new string.
+[*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word base64url_encode 1 __b64_encode end
 
-#__b64_get [*, dst:ptr, src:ptr | len:int] -> [*, end:ptr | ok:flag]
 # Writes the bytes the base64 text stands for at dst (which has room for 4
 # bytes more); the address after them, and ok as base64_decode's.
-:asm __b64_get [*, dst:ptr:rdi, src:ptr:rsi | len:int:rcx] -> [*, end:ptr:rdi | ok:flag:rax] {
+[*, dst:ptr:rdi, src:ptr:rsi | len:int:rcx] -> [*, end:ptr:rdi | ok:bool:rax]
+:asm __b64_get {
     sub rcx, 16
     jl .tail
     ; 16 digits a turn, 12 bytes
@@ -594,11 +594,11 @@ word base64url_encode 1 __b64_encode end
 }
 ;
 
-#base64_decode [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:flag]
 # The bytes the base64 text stands for (either alphabet, with or without
 # = padding), a new string.  ok is 0 for a byte outside the alphabet, a
 # padding in the middle or a lone digit at the end (the string, what came
 # before it, is to be freed then too).
+[*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:bool]
 word base64_decode
     let a n in
         n 3 * 4 / 8 + strbuf_new
@@ -612,9 +612,9 @@ word base64_decode
     end
 end
 
-#__url_put [*, dst:ptr, src:ptr | len:int] -> [* | end:ptr]
 # Writes the bytes percent-encoded at dst; the address after them.
-:asm __url_put [*, dst:ptr:rdi, src:ptr:rsi | len:int:rcx] -> [* | end:ptr:rax] {
+[*, dst:ptr:rdi, src:ptr:rsi | len:int:rcx] -> [* | end:ptr:rax]
+:asm __url_put {
     ; the bytes that stay, as bits: - . 0-9, and A-Z _ a-z ~
     mov r8, 0x03ff600000000000
     mov r9, 0x47fffffe87fffffe
@@ -660,9 +660,9 @@ end
 }
 ;
 
-#url_encode [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The bytes percent-encoded (RFC 3986): letters, digits and - . _ ~ as
 # they are, every other byte as %XX (upper case), a new string.
+[*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word url_encode
     let a n in
         n 3 * 1 + strbuf_new
@@ -674,10 +674,10 @@ word url_encode
     end
 end
 
-#__url_get [*, dst:ptr, src:ptr | len:int] -> [*, end:ptr | ok:flag]
 # Writes the text at dst with each %XX read as its byte; the address after
 # it, and ok 0 for a % without two hex digits after it (the end then).
-:asm __url_get [*, dst:ptr:rdi, src:ptr:rsi | len:int:rcx] -> [*, end:ptr:rdi | ok:flag:rax] {
+[*, dst:ptr:rdi, src:ptr:rsi | len:int:rcx] -> [*, end:ptr:rdi | ok:bool:rax]
+:asm __url_get {
     ; rsi and rdi the places, eax the byte (r8d its high digit after a '%')
     add rcx, rsi                   ; the end of the text
 .byte:
@@ -728,10 +728,10 @@ end
 }
 ;
 
-#url_decode [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:flag]
 # The text with each %XX read as the byte it stands for, a new string (a
 # + stays a +); ok is 0 for a % without two hex digits after it (the string
 # is to be freed then too).
+[*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:bool]
 word url_decode
     let a n in
         n 1 + strbuf_new
@@ -745,8 +745,8 @@ word url_decode
     end
 end
 
-#strbuf_append_uleb [*, sb:ptr | n:int] -> [* | sb:ptr]
 # Appends n as unsigned LEB128 (7 bits a byte, the lowest first).
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word strbuf_append_uleb
     begin
         dup 127 u> if
@@ -757,8 +757,8 @@ word strbuf_append_uleb
     again
 end
 
-#strbuf_append_sleb [*, sb:ptr | n:int] -> [* | sb:ptr]
 # Appends n as signed LEB128.
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word strbuf_append_sleb
     begin
         dup 127 band over 7 sar
@@ -772,10 +772,10 @@ word strbuf_append_sleb
     again
 end
 
-#uleb_decode [*, addr:ptr | len:int] -> [*, value:int | size:int]
 # The unsigned LEB128 number at the start of the bytes and how many bytes
 # it takes; size 0 when the bytes end inside it or it needs more than 64
 # bits.
+[*, addr:ptr | len:int] -> [*, value:int | size:int]
 word uleb_decode
     0 0 0
     let a n v shift i in
@@ -792,9 +792,9 @@ word uleb_decode
 end
 wrapping
 
-#sleb_decode [*, addr:ptr | len:int] -> [*, value:int | size:int]
 # The signed LEB128 number at the start of the bytes and how many bytes it
 # takes; size 0 when the bytes end inside it.
+[*, addr:ptr | len:int] -> [*, value:int | size:int]
 word sleb_decode
     0 0 0
     let a n v shift i in

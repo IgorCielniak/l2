@@ -28,7 +28,7 @@ global start-wall
 global spent-cpu
 global spent-wall
 
-#below [* | n:int] -> [* | x:int]
+[* | n:int] -> [* | int]
 word below
     let n in
         seed @ 6364136223846793005 * 1442695040888963407 + let s in
@@ -39,8 +39,8 @@ word below
 end
 wrapping
 
-#cpu-us [*] -> [* | us:int]
 # The processor time, the program's and the kernel's for it.
+[*] -> [* | us:int]
 word cpu-us
     144 halloc let r in
         0 r syscall.getrusage drop
@@ -49,27 +49,30 @@ word cpu-us
     end
 end
 
+[*] -> [*]
 word begin-time start-cpu cpu-us ! start-wall monotonic_ns ! end
+[*] -> [*]
 word end-time spent-cpu cpu-us start-cpu @ - ! spent-wall monotonic_ns start-wall @ - ! end
 
+[* | int] -> [*]
 word count-up check @ + check swap ! end
 
-#in-dir [*, name:str] -> [* | path:str]
+[* | name:str] -> [* | path:str]
 word in-dir 2 arg 2swap path_join end
 
-#open-file [*, name:str] -> [* | db:Sqlite]
+[* | name:str] -> [* | db:Sqlite]
 word open-file
     in-dir let p:str in p sq_open p str_free end
     dup 67108864 Sqlite.cache!
 end
 
-#fresh [*] -> [* | db:Sqlite]
+[*] -> [* | db:Sqlite]
 word fresh
     "l2_w.db" in-dir let p:str in p unlink ignore p sq_create p str_free end
     dup 67108864 Sqlite.cache!
 end
 
-#copy-of [*, name:str] -> [* | db:Sqlite]
+[* | name:str] -> [* | db:Sqlite]
 word copy-of
     in-dir "l2_w.db" in-dir let from_:str to_:str in
         from_ to_ copy_file 0 < if "cannot copy" eputs 1 exit end
@@ -78,15 +81,15 @@ word copy-of
     dup 67108864 Sqlite.cache!
 end
 
-#text-of [* | i:int] -> [*, s | s_len]
 # A new string: `name N of all`.
+[* | i:int] -> [*, s:ptr | s_len:int]
 word text-of
     let i in 32 strbuf_new "name " strbuf_append i 7919 * 1000003 % strbuf_append_int " of all" strbuf_append strbuf_detach end
 end
 
 # ---- Queries --------------------------------------------------------------------
 
-#query-of [*, name:str] -> [* | sql:str]
+[* | name:str] -> [* | sql:str]
 word query-of
     match
         ["q-count"] => "SELECT count(*) FROM b"
@@ -113,8 +116,8 @@ word query-of
     end
 end
 
-#ask [*, sql:str] -> [*]
 # A SELECT, and each value of its answer.
+[* | sql:str] -> [*]
 word ask
     "query.db" in-dir let sql:str path:str in
         path dbv_open let f:DbvFile in
@@ -144,6 +147,7 @@ end
 
 # ---- Reading --------------------------------------------------------------------
 
+[* | db:Sqlite] -> [*]
 word scan-all
     let db:Sqlite in
         begin-time
@@ -159,6 +163,7 @@ word scan-all
     end
 end
 
+[* | db:Sqlite] -> [*]
 word find-rowid
     let db:Sqlite in
         begin-time
@@ -173,6 +178,7 @@ word find-rowid
     end
 end
 
+[* | db:Sqlite] -> [*]
 word find-int
     let db:Sqlite in
         begin-time
@@ -184,6 +190,7 @@ word find-int
     end
 end
 
+[* | db:Sqlite] -> [*]
 word find-text
     let db:Sqlite in
         begin-time
@@ -200,7 +207,7 @@ word find-text
     end
 end
 
-#range [* | db:Sqlite] -> [*]
+[* | db:Sqlite] -> [*]
 word range
     let db:Sqlite in
         begin-time
@@ -220,7 +227,7 @@ end
 
 # ---- Writing --------------------------------------------------------------------
 
-#insert-row [*, db:Sqlite | i:int] -> [*]
+[*, db:Sqlite | i:int] -> [*]
 word insert-row
     let db:Sqlite i in
         i text-of let s:str in
@@ -233,7 +240,7 @@ end
 
 const TABLE_W "CREATE TABLE w(id INTEGER PRIMARY KEY, a INT, b TEXT, c REAL)"
 
-#insert [*, indexes:int, n:int | random:flag] -> [*]
+[*, indexes:int, n:int | random:bool] -> [*]
 word insert
     let indexes n random in
         fresh let db:Sqlite in
@@ -258,8 +265,8 @@ word insert
     end
 end
 
-#insert-each [* | full:flag] -> [*]
 # (full: as many waits for the disk as SQLite's FULL)
+[* | full:bool] -> [*]
 word insert-each
     fresh let full db:Sqlite in
         full if db sq_full_sync end
@@ -269,6 +276,7 @@ word insert-each
     end
 end
 
+[*] -> [*]
 word insert-long
     fresh 20000 strbuf_new let db:Sqlite sb in
         20000 for sb 'x' strbuf_append_char drop end
@@ -282,7 +290,7 @@ word insert-long
     end
 end
 
-#index-on [*, db:Sqlite | sql:str] -> [*]
+[*, db:Sqlite | sql:str] -> [*]
 word index-on let db:Sqlite sql:str in begin-time db sql sq_define drop end-time db sq_close end end
 
 word main

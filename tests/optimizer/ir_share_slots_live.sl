@@ -12,7 +12,7 @@ import async.sl
 
 extern void qsort(void* base, long n, long size, void* cmp)
 
-#busy [* | s] -> [* | h]
+[* | s:int] -> [* | h:int]
 word busy
     let s in
         s 1 + s 2 * s 3 bxor s 4 + s 5 * s 6 bxor s 7 + s 8 * s 9 bxor s 10 + s 11 * s 12 bxor
@@ -27,10 +27,10 @@ word busy
     end
 end
 wrapping
-inline
 
-#over_call [*, s | fn] -> [* | h]
 # Twelve values and a busy's result kept over a call of fn, another after it.
+[*, s:int | fn:ptr] -> [* | h:any]
+inline
 word over_call
     let s fn in
         s busy
@@ -48,16 +48,16 @@ word thrower dup 100 > if throw end drop end noinline
 word yielder gen_yield end noinline
 word yields drop yield end noinline
 
-#caught [* | s] -> [* | r]
 # The values made in the try's body are over at its catch part.
+[* | s:int] -> [* | r:int]
 word caught
     try dup busy over &thrower over_call bxor nip busy catch nip busy 1 + end
     dup try dup busy over 7 + &thrower over_call + nip busy catch + busy end bxor busy
 end noinline wrapping
 
 global total
-#deferred [*, s | t] -> [* | r]
 # The defers read what was live at their scope's start, after a throw as well.
+[*, s:int | t:int] -> [* | r:any]
 word deferred
     let s t in
         s busy t busy
@@ -75,8 +75,8 @@ end noinline wrapping
 
 word set_at ! end noinline
 
-#addressed [* | s] -> [* | r]
 # Cells of locals with an address, written by the words given them.
+[* | s:int] -> [* | r:any]
 word addressed
     0 0 0 let s m n o in
         &m s busy set_at
@@ -97,7 +97,7 @@ word task_body
     let s in 3 for r@ s + &yields over_call total @ bxor 7 * total swap ! end end
 end wrapping
 
-#order [*, a:ptr | b:ptr] -> [* | c:int]
+[*, a:ptr | b:ptr] -> [* | c:int]
 word order
     let a b in
         a @ busy b @ busy bxor total @ + total swap !

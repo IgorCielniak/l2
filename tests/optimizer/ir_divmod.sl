@@ -8,42 +8,42 @@ import stdlib.sl
 # leaves in rax; a quotient by 2^k of a value of either sign made in its own
 # register (by 2: the sign bit added), the dividend kept.
 
-#halves [*, x | y] -> [* | z]
+[*, int | y:int] -> [* | z:int]
 word halves over 2 / over 16 / + * swap 32 % + end noinline
 
-#qr10 [* | x] -> [*, q | r]
+[* | int] -> [*, q:int | r:int]
 word qr10 dup 10 / swap 10 % end noinline
 
-#qr8 [* | x] -> [*, q | r]
+[* | int] -> [*, q:int | r:int]
 word qr8 dup 8 / swap 8 % end noinline
 
-#qrm7 [* | x] -> [*, q | r]
+[* | int] -> [*, q:int | r:int]
 word qrm7 dup -7 / swap -7 % end noinline
 
-#qr [*, x | y] -> [*, q | r]
+[*, int | y:int] -> [*, q:int | r:int]
 word qr 2dup / rot rot % end noinline
 
-#later [*, x | y] -> [* | v]
+[*, int | y:int] -> [* | v:int]
 word later
     2dup / dup 3 > if drop % 100 + else nip nip end
 end noinline
 
-#digits [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word digits dup 10 < if else dup 10 / digits swap 10 % + end end
 
-#rq [*, x | y] -> [*, r | q]
+[*, int | y:int] -> [*, r:int | q:int]
 word rq 2dup % rot rot / end noinline
 
-#m10 [* | x] -> [* | r]
+[* | int] -> [* | r:int]
 word m10 10 % end noinline
 
-#m8 [* | x] -> [* | r]
+[* | int] -> [* | r:int]
 word m8 8 % end noinline
 
-#id1 [* | x] -> [* | x]
+[* | int] -> [* | int]
 word id1 1 + end noinline
 
-#after_call [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word after_call id1 7 / id1 6 % end noinline
 
 word main

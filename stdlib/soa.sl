@@ -19,12 +19,12 @@
 #
 # A field f of the struct (a field of any type `struct` takes) has the words
 #
-#   Points.f@       [*, ps | i] -> [* | v]       element i's field, as Point.f@
-#   Points.f!       [*, ps, i | v] -> [*]
-#   Points.f.addr   [*, ps | i] -> [* | addr]
-#   Points.f.data   [* | ps] -> [* | addr]       the column: the f of element 0
-#   Points.f.column [* | ps] -> [*, addr | n]    the column and the length
-#   Points.f.size   [*] -> [* | bytes]           from one element's f to the next's
+#   Points.f@       [*, ps:any | i:int] -> [* | v:any]       element i's field, as Point.f@
+#   Points.f!       [*, ps:any, i:int | v:any] -> [*]
+#   Points.f.addr   [*, ps:any | i:int] -> [* | addr:ptr]
+#   Points.f.data   [* | ps:any] -> [* | addr:ptr]       the column: the f of element 0
+#   Points.f.column [* | ps:any] -> [*, addr:ptr | n:int]    the column and the length
+#   Points.f.size   [*] -> [* | bytes:any]           from one element's f to the next's
 #
 # On a `let ps:Points` they are the name's: `i ps.x@`, `v i ps.x!`,
 # `n i ps.x+!` (adds to it), `ps.x.column`, `i k ps.tags@[]`,
@@ -60,15 +60,15 @@ import ct_store.sl
 
 # ---- What the templates' words call -----------------------------------------
 
-#__soa_col [*, h:ptr | k:int] -> [* | at:ptr]
 # Where the handle has column k's address and size.
+[*, h:ptr | k:int] -> [* | at:ptr]
 inline word __soa_col 16 * + 40 + end
 
-#__soa_bytes [*, n:int, row:int | cap:int] -> [* | bytes:int]
 # The bytes of a block with n columns, row bytes an element in all.
+[*, n:int, row:int | cap:int] -> [* | bytes:int]
 word __soa_bytes * over 16 * 40 + + swap 128 * + 64 + end
 
-#__soa_row [* | h:ptr] -> [* | row:int]
+[* | h:ptr] -> [* | row:int]
 word __soa_row
     0 let h row in
         h 16 + @ for k in h k __soa_col 8 + @ row+! end
@@ -76,8 +76,8 @@ word __soa_row
     end
 end
 
-#__soa_place [* | h:ptr] -> [*]
 # The columns' addresses, from their sizes and the capacity.
+[* | h:ptr] -> [*]
 word __soa_place
     dup dup 16 + @ __soa_col let h at in
         h 16 + @ for k in
@@ -92,9 +92,9 @@ word __soa_place
     end
 end
 
-#_soa_new [*, cap:int, A:ptr, n:int, row:int | sizes:ptr] -> [* | h:ptr]
-# An empty one with n columns; sizes [* | at] -> [*] writes their sizes, one
+# An empty one with n columns; sizes writes their sizes, one
 # each 16 bytes.
+[*, cap:int, A:ptr, n:int, row:int | sizes:ptr(at:any -> )] -> [* | h:ptr]
 word _soa_new
     let cap A n row sizes in
         cap 1 < if 1 cap! end
@@ -109,11 +109,11 @@ word _soa_new
     end
 end
 
-#_soa_free [* | h:ptr] -> [*]
+[* | h:ptr] -> [*]
 word _soa_free dup 24 + @ swap dup 32 + @ a_free end
 
-#_soa_copy [*, h:ptr | cap:int] -> [* | new:ptr]
 # A copy with room for cap elements (as many as there are, at least).
+[*, h:ptr | cap:int] -> [* | new:ptr]
 word _soa_copy
     let h cap in
         cap h @ max 1 max cap!
@@ -132,21 +132,21 @@ word _soa_copy
     end
 end
 
-#_soa_reserve [*, h:ptr | cap:int] -> [* | h:ptr]
+[*, h:ptr | cap:int] -> [* | h:ptr]
 word _soa_reserve
     over 8 + @ over >= if drop ret end
     over swap _soa_copy swap _soa_free
 end
 noinline
 
-#_soa_room [* | h:ptr] -> [* | h:ptr]
 # Room for one more.
+[* | h:ptr] -> [* | h:ptr]
 word _soa_room
     dup @ over 8 + @ < if ret end
     dup 8 + @ 2 * _soa_reserve
 end
 
-#_soa_resize [*, h:ptr | n:int] -> [* | h:ptr]
+[*, h:ptr | n:int] -> [* | h:ptr]
 word _soa_resize
     0 max let h n in
         n h 8 + @ > if h n h 8 + @ 2 * max _soa_reserve h! end
@@ -162,8 +162,8 @@ word _soa_resize
     end
 end
 
-#_soa_remove [*, h:ptr | i:int] -> [*]
 # Takes element i out, those after it moving down.
+[*, h:ptr | i:int] -> [*]
 word _soa_remove
     let h i in
         h @ 1 - i - let after in
@@ -175,8 +175,8 @@ word _soa_remove
     end
 end
 
-#_soa_swap_remove [*, h:ptr | i:int] -> [*]
 # Takes element i out, the last one taking its place.
+[*, h:ptr | i:int] -> [*]
 word _soa_swap_remove
     let h i in
         h @ 1 - let last in
@@ -192,8 +192,8 @@ end
 
 # ---- The words of a struct's fields -------------------------------------------
 
-#__sa-fail [*, message | token] -> [*]
 # An error at the token, at the `make` when it is one of a template's.
+[*, message:any | token:any] -> [*]
 word __sa-fail
     dup token-expansion-chain dup list-length 0 > if nip 0 list-get expansion-frame-call-site else drop token-origin end
     let msg at in
@@ -202,12 +202,12 @@ word __sa-fail
 end
 compile-only
 
-#__sa-get [*, map | key] -> [* | value]
+[*, map:any | key:any] -> [* | value:any]
 word __sa-get map-get drop end
 compile-only
 
-#__sa-fill [*, text | list] -> [* | text]
 # The text with each `$1`, `$2` ... in it the list's first, second ... item.
+[*, text:a | list:any] -> [* | text:a]
 word __sa-fill
     let t l in
         l list-length for i in t "$" i 1 + int>string string-append l i list-get string-replace t! end
@@ -216,8 +216,8 @@ word __sa-fill
 end
 compile-only
 
-#__sa-type [* | name] -> [* | type]
 # The struct, cstruct ... of that name as ct-program-types has it, else nil.
+[* | name:any] -> [* | type:any]
 word __sa-type
     ct-program-types let name l in
         l list-length for i in l i list-get let t in t "name" __sa-get name string-equal? if t ret end end end
@@ -226,27 +226,27 @@ word __sa-type
 end
 compile-only
 
-#__sa-array? [* | field] -> [* | flag]
+[* | field:any] -> [* | bool]
 word __sa-array? "array?" __sa-get end
 compile-only
 
-#__sa-step [* | field] -> [* | bytes]
 # The size of the field, of an array's element.
+[* | field:any] -> [* | bytes:any]
 word __sa-step dup "size" __sa-get swap "count" __sa-get / end
 compile-only
 
-#__sa-holds? [*, field | what] -> [* | flag]
+[*, field:any | what:any] -> [* | bool]
 word __sa-holds? swap "holds" __sa-get string-equal? end
 compile-only
 
-#__sa-pair? [* | field] -> [* | flag]
 # A value of two cells, of a kind with words of its own (simd.sl's vectors).
+[* | field:any] -> [* | bool]
 word __sa-pair? dup "bytes" __sa-holds? swap "kind" __sa-get nil? not and end
 compile-only
 
-#__sa-access [*, field | store?] -> [* | word]
 # The word that reads (or writes) the field at its address, "" for one of no
 # type (bytes, a struct in it).
+[*, field:any | store?:any] -> [* | word:any]
 word __sa-access
     let f store in
         f __sa-pair? if f "kind" __sa-get store if "!" else "@" end string-append ret end
@@ -262,18 +262,18 @@ word __sa-access
 end
 compile-only
 
-#__sa-times [* | size] -> [* | text]
 # Code for an index times the size.
+[* | size:any] -> [* | text:any]
 word __sa-times dup 1 == if drop "" else int>string " * " string-append end end
 compile-only
 
-#__sa-kinded [*, name | kind] -> [* | text]
-# NAME:KIND in an effect.
-word __sa-kinded dup nil? if drop else ":" swap string-append string-append end end
+# NAME:TYPE in an effect.
+[*, name:any | kind:any] -> [* | text:any]
+word __sa-kinded dup nil? if drop ":any" string-append else ":" swap string-append string-append end end
 compile-only
 
-#__sa-address [* | field] -> [* | text]
 # The field's address in an effect: a struct's is of its kind.
+[* | field:any] -> [* | text:any]
 word __sa-address "at" swap dup "struct" __sa-holds? if "kind" __sa-get else drop "ptr" end __sa-kinded end
 compile-only
 
@@ -281,7 +281,7 @@ compile-only
 # name, "w" the name the next ones start with, "names" what `$1` ... in their
 # code and effects stand for.
 
-#__sa-add [*, defs, suffix, code, effect | doc] -> [*]
+[*, defs:any, suffix:any, code:any, effect:any | doc:any] -> [*]
 word __sa-add
     let d suffix code effect doc in
         d "names" __sa-get d "w" __sa-get suffix string-append let names w in
@@ -293,9 +293,9 @@ word __sa-add
 end
 compile-only
 
-#__sa-field [*, defs, w, at | field] -> [*]
 # The words of a field, or of one of a struct in it: w its name (Points.pos.x),
 # `at` the code that makes its address of the handle and the index.
+[*, defs:any, w:any, at:any | field:any] -> [*]
 word __sa-field
     let d w at f in
         f __sa-pair? f 0 __sa-access let pair load in
@@ -336,8 +336,8 @@ word __sa-field
 end
 compile-only
 
-#__sa-column [*, defs, k | field] -> [*]
 # The words of the struct's k-th field.
+[*, defs:any, k:any | field:any] -> [*]
 word __sa-column
     let d k f in
         k 16 * 40 + int>string " + @" string-append let col in
@@ -354,8 +354,8 @@ word __sa-column
 end
 compile-only
 
-#__sa-move [* | bytes] -> [* | text]
-# Code [*, to | from] -> [*] that copies so many bytes.
+# Code [*, to:any | from:any] -> [*] that copies so many bytes.
+[* | bytes:any] -> [* | text:any]
 word __sa-move
     let n in
         n 1 == if "u8@ u8!" elif n 2 == if "u16@ u16!" elif n 4 == if "u32@ u32!" elif n 8 == if "@ !"
@@ -364,10 +364,10 @@ word __sa-move
 end
 compile-only
 
-#__sa-columns [*, fields | code] -> [* | text]
 # The code once for each column: `$1` where its address is in the handle, `$2`
 # its size, `$3` its offset in the struct, `$4` an index times the size, `$5`
 # the code that copies one.
+[*, fields:any | code:any] -> [* | text:any]
 word __sa-columns
     "" let fs code text in
         fs list-length for i in
@@ -381,8 +381,8 @@ word __sa-columns
 end
 compile-only
 
-#__sa-relative? [* | name] -> [* | flag]
 # The struct has relative pointers (relptr.sl), which are good at one place only.
+[* | name:any] -> [* | bool]
 word __sa-relative?
     let name in
         "relptr:" name string-append ct-store-has? if 1 ret end
@@ -396,8 +396,8 @@ word __sa-relative?
 end
 compile-only
 
-#__sa-fields [*, soa, T | token] -> [* | fields]
 # The struct's fields, an error at the token when it has none to split.
+[*, soa:any, T:any | token:any] -> [* | fields:any]
 word __sa-fields
     let soa T tok in
         "Soa(" T string-append "): " string-append T __sa-type let what t in
@@ -428,9 +428,9 @@ word __sa-fields
 end
 compile-only
 
-#__sa-under [*, rest | pair?] -> [* | text]
 # The code that puts a handle, pushed last, under the operands of the word
 # with that end (pair?: its value is two cells).
+[*, rest:any | pair?:any] -> [* | text:any]
 word __sa-under
     let rest pair in
         rest "![]" string-ends-with? if pair if "-rot >r 2swap r> -rot" else "-rot >r rot r> swap" end ret end
@@ -443,9 +443,9 @@ word __sa-under
 end
 compile-only
 
-#_soa-field [*, name, soa | rest] -> [*]
 # What `ps.x@` on a `let ps:Points` is (see ct-kind-fields): name "ps", soa
 # "Points", rest ".x@".  `n i ps.x+!` is `i ps.x@ n + i ps.x!`.
+[*, name:any, soa:any | rest:any] -> [*]
 word _soa-field
     ct-parser-current let name soa rest at in
         rest "+!" string-ends-with? if
@@ -484,9 +484,9 @@ end
 immediate
 compile-only
 
-#_soa-words [*] -> [*]
 # `_soa-words Points Point`, in the template: the words of Point's fields, and
 # those Soa's own words call.
+[*] -> [*]
 word _soa-words
     ct-parser-current ct-parser-consume ct-parser-consume token-lexeme over token-lexeme let at name T soa in
         soa "_soa-field" ct-kind-fields
@@ -522,86 +522,86 @@ compile-only
 # The structs T, a column for each field. A word that can grow it gives the Soa
 # back, which may have moved: use that one.
 template Soa(T)
-    kind Soa ptr
+    type Soa ptr
     _soa-words Soa T
 
-    #Soa.new [* | cap:int] -> [* | s:Soa]
     # An empty Soa with room for cap elements (at least 1).
+    [* | cap:int] -> [* | s:Soa]
     word Soa.new 0 Soa.__n Soa.__row &Soa.__sizes _soa_new as Soa end
 
-    #Soa.new_in [*, cap:int | A:ptr] -> [* | s:Soa]
     # As Soa.new, its memory from the allocator A (blk.sl), for its growth too.
+    [*, cap:int | A:ptr] -> [* | s:Soa]
     word Soa.new_in Soa.__n Soa.__row &Soa.__sizes _soa_new as Soa end
 
-    #Soa.free [* | s:Soa] -> [*]
     # Frees the Soa, not what its fields point to.
+    [* | s:Soa] -> [*]
     word Soa.free _soa_free end
 
-    #Soa.len [* | s:Soa] -> [* | n:int]
+    [* | s:Soa] -> [* | n:int]
     inline word Soa.len @ end
 
-    #Soa.cap [* | s:Soa] -> [* | cap:int]
     # How many elements it holds before it has to grow.
+    [* | s:Soa] -> [* | cap:int]
     inline word Soa.cap 8 + @ end
 
-    #Soa.empty? [* | s:Soa] -> [* | flag:flag]
+    [* | s:Soa] -> [* | bool]
     inline word Soa.empty? @ 0 == end
 
-    #Soa.get [*, s:Soa, i:int | p:T] -> [* | p:T]
     # Copies element i to the struct at p.
+    [*, s:Soa, i:int | p:T] -> [* | p:T]
     word Soa.get dup >r Soa.__get r> as T end
 
-    #Soa.set_at [*, s:Soa, i:int | p:T] -> [*]
     # Makes element i a copy of the struct at p.
+    [*, s:Soa, i:int | p:T] -> [*]
     word Soa.set_at Soa.__set end
 
 ifndef L2_NO_OLD_NAMES
-    #Soa.set [*, s:Soa, p:T | i:int] -> [*]
     # Soa.set_at, by its older name and with the struct first.
+    [*, s:Soa, p:T | i:int] -> [*]
     word Soa.set swap Soa.__set end
 endif
 
-    #Soa.push [*, s:Soa | p:T] -> [* | s:Soa]
     # Adds a copy of the struct at p at the end.
+    [*, s:Soa | p:T] -> [* | s:Soa]
     word Soa.push
         swap _soa_room swap over dup @ rot Soa.__set
         dup dup @ 1 + ! as Soa
     end
 
-    #Soa.add [* | s:Soa] -> [*, s:Soa | i:int]
     # Adds an element whose fields are not set yet; i is its index.
+    [* | s:Soa] -> [*, s:Soa | i:int]
     word Soa.add _soa_room dup @ 2dup 1 + ! swap as Soa swap end
 
-    #Soa.pop [* | s:Soa] -> [* | s:Soa]
     # Takes the last element off (nothing when there is none).
+    [* | s:Soa] -> [* | s:Soa]
     word Soa.pop dup @ 0 > if dup dup @ 1 - ! end end
 
-    #Soa.remove [*, s:Soa | i:int] -> [* | s:Soa]
     # Takes element i out, those after it moving down.
+    [*, s:Soa | i:int] -> [* | s:Soa]
     word Soa.remove over swap _soa_remove end
 
-    #Soa.swap_remove [*, s:Soa | i:int] -> [* | s:Soa]
     # Takes element i out, the last one taking its place.
+    [*, s:Soa | i:int] -> [* | s:Soa]
     word Soa.swap_remove over swap _soa_swap_remove end
 
-    #Soa.resize [*, s:Soa | n:int] -> [* | s:Soa]
     # Makes it n elements: the last ones go, or new ones are all zero bytes.
+    [*, s:Soa | n:int] -> [* | s:Soa]
     word Soa.resize _soa_resize as Soa end
 
-    #Soa.reserve [*, s:Soa | cap:int] -> [* | s:Soa]
     # Room for cap elements in all.
+    [*, s:Soa | cap:int] -> [* | s:Soa]
     word Soa.reserve _soa_reserve as Soa end
 
-    #Soa.clear [* | s:Soa] -> [* | s:Soa]
     # Removes every element, keeping the memory.
+    [* | s:Soa] -> [* | s:Soa]
     inline word Soa.clear dup 0 ! end
 
-    #Soa.clone [* | s:Soa] -> [* | copy:Soa]
     # A Soa of the same elements, to free too.
+    [* | s:Soa] -> [* | copy:Soa]
     word Soa.clone 0 _soa_copy as Soa end
 
-    #Soa.extend [*, s:Soa, a:T | n:int] -> [* | s:Soa]
     # Adds copies of the n structs one after the other at a.
+    [*, s:Soa, a:T | n:int] -> [* | s:Soa]
     word Soa.extend
         let s a n in
             s s @ n + s Soa.cap over < if s Soa.cap 2 * max end _soa_reserve as Soa s!
@@ -611,9 +611,9 @@ endif
         end
     end
 
-    #Soa.extend_vec [*, s:Soa, a:ptr | n:int] -> [* | s:Soa]
     # Adds copies of the structs whose n addresses are at a: a Vec(T)'s are
     # `v V.data v V.len`.
+    [*, s:Soa, a:ptr | n:int] -> [* | s:Soa]
     word Soa.extend_vec
         let s a n in
             s s @ n + s Soa.cap over < if s Soa.cap 2 * max end _soa_reserve as Soa s!
@@ -623,9 +623,9 @@ endif
         end
     end
 
-    #Soa.copy_to [*, s:Soa | a:T] -> [*]
     # Writes the elements as structs one after the other to a, which has room
     # for `len` of them (T.size bytes each).
+    [*, s:Soa | a:T] -> [*]
     word Soa.copy_to
         let s a in s @ for i in s i a i T.size * + as T Soa.__get end end
     end

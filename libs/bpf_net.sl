@@ -36,8 +36,8 @@ struct _SockLength
     field flags i32
 end
 
-#_net_bytes [* | e:_SockLength] -> [* | n:int]
 # The bytes of a send or receive that counts, else 0.
+[* | e:_SockLength] -> [* | n:int]
 word _net_bytes
     let e in
         e _SockLength.family@ dup 2 != swap 10 != and if 0 ret end
@@ -45,7 +45,7 @@ word _net_bytes
     end
 end
 
-#_net_on_send [* | ctx:ptr] -> [* | n:int]
+[* | ctx:ptr] -> [* | n:int]
 word _net_on_send
     as _SockLength _net_bytes let n in
         n if
@@ -56,7 +56,7 @@ word _net_on_send
     0
 end bpf-program "tracepoint/sock/sock_send_length"
 
-#_net_on_receive [* | ctx:ptr] -> [* | n:int]
+[* | ctx:ptr] -> [* | n:int]
 word _net_on_receive
     as _SockLength dup _net_bytes let e n in
         # (MSG_PEEK reads the same bytes again later; MSG_ERRQUEUE gives back what
@@ -70,9 +70,9 @@ word _net_on_receive
     0
 end bpf-program "tracepoint/sock/sock_recv_length"
 
-#_net_outside? [*] -> [* | flag:flag]
 # Whether process numbers here are those of the whole machine, which are the ones
 # a BPF program sees.
+[*] -> [* | bool]
 word _net_outside?
     64 alloc let at in
         "/proc/self/ns/pid" drop at 63 syscall.readlink let n in
@@ -82,9 +82,9 @@ word _net_outside?
     end
 end
 
-#net_watch [*] -> [* | res:int]
 # Starts counting: 0, or a negative errno; net_why is that in few words, and
 # bpf_error in more.
+[*] -> [* | res:int]
 word net_watch
     _net_outside? not if EXDEV neg ret end
     _net_on_send_bpf bpf_attach dup 0 < if ret end drop
@@ -92,8 +92,8 @@ word net_watch
 end
 must-use
 
-#net_why [* | err:int] -> [* | s:str]
 # Why net_watch failed, in few words.
+[* | err:int] -> [* | s:str]
 word net_why
     abs let e in
         e EPERM == e EACCES == or if "needs root"
@@ -104,19 +104,19 @@ word net_why
     end
 end
 
-#net_unwatch [*] -> [*]
+[*] -> [*]
 word net_unwatch _net_on_send_bpf bpf_detach _net_on_receive_bpf bpf_detach end
 
-#net_use [* | pid:Pid] -> [*, sent:int, received:int | found:flag]
 # What the process sent and received since net_watch, or since it began.
+[* | pid:Pid] -> [*, sent:int, received:int | found:bool]
 word net_use
     let pid in
         &pid _net_uses bpf_find dup if dup NetUse.sent@ swap NetUse.received@ 1 else drop 0 0 0 end
     end
 end
 
-#net_each [* | body:Quot] -> [*]
-# Calls body [*, pid:Pid, sent:int | received:int] -> [*] for each process.
+# Calls body for each process.
+[* | body:(pid:Pid sent:int received:int -> )] -> [*]
 word net_each
     let body in
     q( body | swap u32@ swap dup NetUse.sent@ swap NetUse.received@ body qcall ) let q in
@@ -125,16 +125,16 @@ word net_each
     end
 end
 
-#net_there? [* | pid:Pid] -> [* | flag:flag]
 # Whether there is a process of this number.
+[* | pid:Pid] -> [* | bool]
 word net_there?
     "/proc/%d" sprintf let path:str in path.ptr 0 syscall.access 0 == path str_free end
 end
 
-#net_forget [* | pid:Pid] -> [*]
 # Takes the process out: when it ended, for its number may be given again.
+[* | pid:Pid] -> [*]
 word net_forget let pid in &pid _net_uses bpf_delete drop end end
 
-#net_lost [*] -> [* | n:int]
 # How many sends and receives were not counted for want of room.
+[*] -> [* | n:int]
 word net_lost _net_uses bpf_lost end

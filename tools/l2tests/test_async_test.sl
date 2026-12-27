@@ -8,8 +8,8 @@
 
 import ./support.sl
 
-#program [*, text, text_len, flags | flags_len] -> [*]
 # Builds the program (after imports of the library, task groups and loops).
+[*, text:ptr, text_len:int, flags:ptr | flags_len:int] -> [*]
 word program
     let t tn f fn in
         "t.sl" "import async_test.sl\nimport taskgroup.sl\nimport evloop.sl\nglobal n\n" t tn str_cat write-scratch
@@ -21,31 +21,31 @@ word program
     end
 end
 
-#tests [*, args | args_len] -> [*]
 # Runs its tests with seed 7.
+[*, args:ptr | args_len:int] -> [*]
 word tests
     let a an in
         "t" scratch-path cmd_new "--seed 7 --no-timing" args a an args 60000 cmd_timeout run
     end
 end
 
-#seeded [*, seed | seed_len] -> [*]
 # Runs them with L2_ASYNC_SEED.
+[*, seed:ptr | seed_len:int] -> [*]
 word seeded
     let s sn in
         "t" scratch-path cmd_new "--seed 7 --no-timing" args "L2_ASYNC_SEED" s sn cmd_env 60000 cmd_timeout run
     end
 end
 
-#shown [*, text | text_len] -> [*]
+[*, text:ptr | text_len:int] -> [*]
 word shown
     let t tn in
         out+err t tn index_of 0 < if "not shown: " t tn str_cat "\n" str_cat out+err str_cat fail-test end
     end
 end
 
-#seed-named [*] -> [*, addr | len]
 # The seed of the run it names.
+[*] -> [*, addr:ptr | len:int]
 word seed-named
     out+err "L2_ASYNC_SEED=" index_of
     let at in
@@ -58,8 +58,8 @@ word seed-named
     end
 end
 
-#steps [*] -> [*, addr | len]
 # What it printed from the failed check on.
+[*] -> [*, addr:ptr | len:int]
 word steps
     out+err 2dup "assert= failed" index_of
     dup 0 < if "no failed check:\n" out+err str_cat fail-test end
@@ -303,8 +303,8 @@ end
     out "012345" starts_with? 0 assert=
 end
 
-#ended? [* | pid:Pid] -> [* | flag:flag]
 # No such process, or one that is only still to be waited for.
+[* | pid:Pid] -> [* | bool]
 word ended?
     as int int>str let n:str in
         "/proc/" n str_cat "/stat" str_cat file_read not if 2drop 1 ret end

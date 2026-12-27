@@ -5,16 +5,16 @@ import stdlib.sl
 # test whose way out moves values (its stub made once), nested loops, a
 # value the test makes read after the loop, a bit tested.
 
-#upto [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word upto 0 0 while dup 3 pick < do tuck + swap 1 + end drop nip end noinline
 
-#sum_cells [* | p] -> [* | s]
+[* | p:ptr] -> [* | s:any]
 word sum_cells 0 swap while dup @ 0 != do dup @ rot + swap 8 + end drop end noinline
 
-#strlen0 [* | p] -> [* | n]
+[* | p:ptr] -> [* | n:int]
 word strlen0 dup while dup u8@ do 1 + end swap - end noinline
 
-#out [* | n] -> [*, a | b]
+[* | n:int] -> [*, a:any | b:any]
 word out
     0 0 rot while dup 0 > do
         dup 3 % 0 == if rot 100 + rot rot else swap 1 + swap end
@@ -22,13 +22,13 @@ word out
     end drop
 end noinline
 
-#tri [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word tri 0 0 while dup 3 pick < do tuck + swap 1 + end drop nip end
 
-#nested [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word nested 0 0 while dup 3 pick < do dup tri rot + swap 1 + end drop nip end noinline
 
-#halve [* | x] -> [*, n | x]
+[* | int] -> [*, n:int | int]
 word halve 0 swap while dup 1 band 0 == over 0 != and do 2 / swap 1 + swap end end noinline
 
 word main

@@ -28,10 +28,10 @@
 import core.sl
 import short_circuit.sl
 
-#node-op [* | node] -> [* | op]
+[* | node:any] -> [* | op:any]
 word node-op "op" map-get drop end compile-only
 
-#node-is? [*, node, op | name] -> [* | flag]
+[*, node:any, op:any | name:any] -> [* | bool]
 word node-is?
     let n op name in
         n node-op op string-equal? and-if
@@ -40,7 +40,7 @@ word node-is?
     end
 end compile-only
 
-#__tree-lists [*, out | list] -> [*]
+[*, out:any | list:any] -> [*]
 word __tree-lists
     let out l in
         out l list-append drop
@@ -56,13 +56,13 @@ word __tree-lists
     end
 end compile-only
 
-#tree-lists [* | tree] -> [* | lists]
 # Every list of nodes in the tree, the tree itself first.
+[* | tree:any] -> [* | lists:any]
 word tree-lists
     list-new let t out in out t __tree-lists out end
 end compile-only
 
-#__tree-nodes [*, out | list] -> [*]
+[*, out:any | list:any] -> [*]
 word __tree-nodes
     let out l in
         l list-length for i in
@@ -76,9 +76,9 @@ word __tree-nodes
     end
 end compile-only
 
-#tree-nodes [* | tree] -> [* | nodes]
 # Every node of the tree in the order of the source, a block's before those
 # in it, its parts among them.
+[* | tree:any] -> [* | nodes:any]
 word tree-nodes
     list-new let t out in out t __tree-nodes out end
 end compile-only

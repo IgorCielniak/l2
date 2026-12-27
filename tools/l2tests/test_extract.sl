@@ -14,15 +14,15 @@ import ../../libs/l2extract.sl
 
 global seed             # the random numbers' state
 
-#rnd [* | n] -> [* | x]
 # A random number from 0 up to, not including, n.
+[* | n:int] -> [* | int]
 word rnd
     seed @ dup 13 shl bxor dup 7 shr bxor dup 17 shl bxor dup seed!
     1 shr swap %
 end
 
-#unmarked [*, addr | len] -> [*, text, text_len, from | to]
 # The text without « and », and where they were.
+[*, addr:ptr | len:int] -> [*, text:ptr, text_len:int, from:int | to:int]
 word unmarked
     let a n in
         a n "«" index_of a n "»" index_of
@@ -34,8 +34,8 @@ word unmarked
     end
 end
 
-#edited [*, plan | all] -> [*, addr | len]
 # The document with the plan's edits made.
+[*, plan:LxPlan | all:bool] -> [*, addr:ptr | len:int]
 word edited
     lx_edits
     let edits in
@@ -54,8 +54,8 @@ word edited
     end
 end
 
-#planned [*, marked, marked_len, name | name_len] -> [* | plan]
 # The plan for the marked program, which is the scratch file m.sl.
+[*, marked:ptr, marked_len:int, name:ptr | name_len:int] -> [* | plan:LxPlan]
 word planned
     let na nn in
         unmarked
@@ -66,16 +66,16 @@ word planned
     end
 end
 
-#printed [*, name | name_len] -> [*, addr | len]
 # What the program in the scratch file prints.
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word printed str_copy let n nn in n nn " --no-cache -o p" str_cat comp ok "p" exe-out end end
 
-#program [*, words | words_len] -> [*, addr | len]
+[*, words:ptr | words_len:int] -> [*, addr:ptr | len:int]
 word program "import stdlib.sl\nimport str.sl\n\n" 2swap str_cat end
 
-#becomes [*, marked, marked_len, expected | expected_len] -> [*]
 # The selection extracted as `part`: the text it leaves; both programs
 # print the same.
+[*, marked:ptr, marked_len:int, expected:ptr | expected_len:int] -> [*]
 word becomes
     let ma mn ea en in
         ma mn program "part" planned
@@ -91,8 +91,8 @@ word becomes
     end
 end
 
-#refuses [*, marked, marked_len, why | why_len] -> [*]
 # The selection cannot be a word, and the reason has the text.
+[*, marked:ptr, marked_len:int, why:ptr | why_len:int] -> [*]
 word refuses
     let ma mn wa wn in
         ma mn program "part" planned
@@ -105,15 +105,15 @@ word refuses
 end
 
 test "what the stack has: names and kinds from what is known"
-    "#area [*, w:int | h:int] -> [* | a:int]
+    "[*, w:int | h:int] -> [* | a:int]
 word area
     « * dup»  +
 end
 word main 3 4 area puti cr 0 end
-" "[*, w:int | h:int] -> [*, a:int | b:int]
+" "[*, w:int | h:int] -> [*, int | int]
 word part * dup end
 
-#area [*, w:int | h:int] -> [* | a:int]
+[*, w:int | h:int] -> [* | a:int]
 word area
      part  +
 end
@@ -135,7 +135,7 @@ word main 3 let n in n part let a in a @ a 16 + @ + puti cr end end 0 end
 end
 
 test "locals read once each, in the order they are needed, stay before the call"
-    "#sum [*, p:ptr | n:int] -> [* | s:int]
+    "[*, p:ptr | n:int] -> [* | s:int]
 word sum
     let p n in
         0
@@ -147,13 +147,13 @@ word sum
     end
 end
 word main 2 cells alloc let a in a 3 ! a 8 + 4 ! a 2 sum puti cr end 0 end
-" "[*, p:ptr | i:int] -> [* | x:any]
+" "[*, p:ptr | i:int] -> [* | any]
 word part
     8 * + @    # the cell
     dup *
 end
 
-#sum [*, p:ptr | n:int] -> [* | s:int]
+[*, p:ptr | n:int] -> [* | s:int]
 word sum
     let p n in
         0
@@ -168,7 +168,7 @@ word main 2 cells alloc let a in a 3 ! a 8 + 4 ! a 2 sum puti cr end 0 end
 end
 
 test "else they are bound again, with their comments and lines"
-    "#clamp-sum [*, a:int, b:int | top:int] -> [* | s:int]
+    "[*, a:int, b:int | top:int] -> [* | s:int]
 word clamp-sum
     let a b top in
         «# at most top
@@ -191,7 +191,7 @@ word part
     end
 end
 
-#clamp-sum [*, a:int, b:int | top:int] -> [* | s:int]
+[*, a:int, b:int | top:int] -> [* | s:int]
 word clamp-sum
     let a b top in
         a b top part
@@ -203,7 +203,7 @@ word main 3 4 5 clamp-sum puti cr 1 2 5 clamp-sum puti cr 0 end
 end
 
 test "a local set and read later comes back"
-    "#count [* | n:int] -> [* | m:int]
+    "[* | n:int] -> [* | m:int]
 word count
     0 let n m in
         while n 0 > do
@@ -214,7 +214,7 @@ word count
     end
 end
 word main 100 count puti cr 0 end
-" "[*, n:int | m:any] -> [*, x:any | n:int]
+" "[*, n:int | m:any] -> [*, any | n:int]
 word part
     let n m in
         n 2 / n!
@@ -223,7 +223,7 @@ word part
     end
 end
 
-#count [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word count
     0 let n m in
         while n 0 > do
@@ -250,7 +250,7 @@ word squares2
     end
 end
 word main 4 squares puti cr 4 squares2 puti cr 0 end
-" "[*, s:any | i:int] -> [* | x:any]
+" "[*, s:any | i:int] -> [* | any]
 word part
     let s i in
         i i * s +
@@ -290,7 +290,7 @@ word main 4 squares puti cr 4 squares2 puti cr 0 end
         s
     end
 end
-[*, s:any | i:int] -> [* | x:any]
+[*, s:any | i:int] -> [* | any]
 word part
     let s i in
         i i * s +
@@ -327,7 +327,7 @@ word main \"  hi \" show 0 end
 end
 
 test "ret where nothing follows, and a piece that does not come back"
-    "#sign [* | n:int] -> [* | s:int]
+    "[* | n:int] -> [* | s:int]
 word sign
     «dup 0 < if drop -1 ret end
     0 > if 1 else 0 end»
@@ -337,13 +337,13 @@ word check
     puti cr
 end
 word main -4 sign puti cr 3 check 12 check 0 end
-" "[* | n:int] -> [* | x:int]
+" "[* | n:int] -> [* | int]
 word part
     dup 0 < if drop -1 ret end
     0 > if 1 else 0 end
 end
 
-#sign [* | n:int] -> [* | s:int]
+[* | n:int] -> [* | s:int]
 word sign
     part
 end
@@ -353,7 +353,7 @@ word check
 end
 word main -4 sign puti cr 3 check 12 check 0 end
 " becomes
-    "#sign [* | n:int] -> [* | s:int]
+    "[* | n:int] -> [* | s:int]
 word sign
     dup 0 < if drop -1 ret end
     0 > if 1 else 0 end
@@ -363,7 +363,7 @@ word check
     puti cr
 end
 word main -4 sign puti cr 3 check 12 check 0 end
-" "#sign [* | n:int] -> [* | s:int]
+" "[* | n:int] -> [* | s:int]
 word sign
     dup 0 < if drop -1 ret end
     0 > if 1 else 0 end
@@ -386,7 +386,7 @@ test "the word's modifiers go along"
 end
 inline
 word main 4 twice puti cr 0 end
-" "[* | a:any] -> [* | x:any]
+" "[* | a:any] -> [* | any]
 inline word part dup + end
 
 word twice
@@ -404,7 +404,7 @@ test "a word that starts within a word, blanks and comments around"
 end
 word trap 10 + end
 word main f puti cr 0 end
-" "[* | n:any] -> [* | x:int]
+" "[* | n:any] -> [* | int]
 word part
     2 + # two
 end
@@ -422,7 +422,7 @@ word main f puti cr 0 end
 end
 word trap 10 + end
 word main f puti cr 0 end
-" "[* | a:int] -> [* | x:any]
+" "[* | a:int] -> [* | any]
 word part trap end
 
 word f
@@ -461,7 +461,7 @@ test "a match, a string of two cells and a loop as a whole"
 end
 word dots let n in n for i in \".\" write_buf end cr end end
 word main 2 name 7 name 3 dots 0 end
-" "[* | n:any] -> [*, a:ptr | b:int]
+" "[* | n:any] -> [*, ptr | int]
 word part
     match
         [1] => \"one\"
@@ -534,7 +534,7 @@ test-each "what cannot be a word, and why"
 end
 
 test "names: free ones only"
-    "import stdlib.sl\n#g [* | a] -> [* | b]\nword g dup + end\nglobal h\nword main 0 end\n" let ta tn in "m.sl" ta tn write-scratch ta tn ll_analyse end
+    "import stdlib.sl\n[* | a:any] -> [* | b:any]\nword g dup + end\nglobal h\nword main 0 end\n" let ta tn in "m.sl" ta tn write-scratch ta tn ll_analyse end
     "part" lx_name_ok drop 0 assert=
     "g" lx_name_ok "there is a word 'g' already" assert-contains
     "dup" lx_name_ok "already, in " assert-contains
@@ -544,9 +544,9 @@ test "names: free ones only"
 end
 
 test "the same code in other places"
-    "#f [*, p:ptr | i:int] -> [* | n:int]
+    "[*, p:ptr | i:int] -> [* | n:int]
 word f let p i in «p i 8 * + @ dup *» 1 + end end
-#g [*, p:ptr | i:int] -> [* | n:int]
+[*, p:ptr | i:int] -> [* | n:int]
 word g let p i in p i 8 * + @ dup * 2 +  p i 8 * + @
     dup * + end end
 # (other names: not the same)
@@ -564,9 +564,9 @@ word main 0 end
     end
 end
 
-#shuffled [*, path | path_len] -> [* | n]
 # The scratch directory's file with an extraction in each of its words where
 # one of twenty random selections is taken; how many were.
+[*, path:ptr | path_len:int] -> [* | n:int]
 word shuffled
     scratch-path realpath ignore
     let pa pn in

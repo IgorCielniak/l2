@@ -19,8 +19,8 @@ global __eh_exen
 global __eh_log
 global __eh_logn
 
-#eval-host-source [*] -> [*, addr | len]
 # The host program's source.
+[*] -> [*, addr:ptr | len:int]
 word eval-host-source
     "extern eval 2 0
 extern eval_file 2 0
@@ -60,12 +60,12 @@ end
 "
 end
 
-#eval-host-prebuild [*] -> [*]
 # Builds the host in the scratch directory with the compiler under test,
 # linked with the target's libl2.so (not .a: eval'd code finds libl2's
 # functions, eval, l2_compile, ..., with dlsym, as a program linking libl2
 # does) and libc.  Its path is kept, or the build's output when it failed.
 # It fails no test (before-all calls it in the runner): eval-host does.
+[*] -> [*]
 word eval-host-prebuild
     __eh_exe @ if ret end
     compiler-path exists? not lib-so exists? not or if ret end
@@ -84,10 +84,10 @@ word eval-host-prebuild
     end
 end
 
-#eval-host [*] -> [*, addr | len]
 # The built host's path (built now unless eval-host-prebuild did).  The
 # test is skipped (fails under L2_REQUIRE_TARGET=1) when the compiler or
 # the library is not built, and fails when the host does not build.
+[*] -> [*, addr:ptr | len:int]
 word eval-host
     compiler-path "the compiler under test (L2C, or tools/build_l2_lib.sh)" require
     lib-so "the target's eval library (tools/build_l2_lib.sh)" require
@@ -98,9 +98,9 @@ word eval-host
     __eh_exe @ __eh_exen @
 end
 
-#eval-env [* | cmd] -> [* | cmd]
 # The environment the host runs with: LD_LIBRARY_PATH is the build
 # directory (a program that loads libl2 by name finds the checkout's).
+[* | cmd:ptr] -> [* | cmd:ptr]
 word eval-env
     "LD_LIBRARY_PATH" "build" root-path cmd_env
 end

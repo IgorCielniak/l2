@@ -21,7 +21,7 @@ struct Tight field c u8 field n i32 field q u16 end
 global total
 word n+! drop "a word" puts end
 
-#sum [*, cells:ptr | n:int] -> [* | s:int]
+[*, cells:ptr | n:int] -> [* | s:int]
 word sum
     0 let p n s in
         n for i in p i 8 * + @ s+! end
@@ -29,7 +29,7 @@ word sum
     end
 end
 
-#mean [*, a:float | b:float] -> [* | m:float]
+[*, a:float | b:float] -> [* | m:float]
 word mean 0.0 let a b s:float in a s+! b s+! s 2.0 / end end
 
 word kept let p in p p @ 1 + ! end end noinline

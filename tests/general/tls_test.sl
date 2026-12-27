@@ -13,8 +13,8 @@ import is.sl
 # host name is refused (host mismatch), one not verifying connects; the
 # close notification reads as 0.
 
-#pair [*] -> [*, a:Fd | b:Fd]
 # Two connected non-blocking stream sockets.
+[*] -> [*, a:Fd | b:Fd]
 word pair
     16 alloc
     let sv in
@@ -25,9 +25,9 @@ word pair
     end
 end
 
-#handshake [*, cssl | sssl] -> [*, cres | sres]
 # Steps both handshakes until each is done or failed (at most 50 rounds):
 # the last results.
+[*, cssl:ptr | sssl:ptr] -> [*, cres:int | sres:int]
 word handshake
     TLS_WANT_READ TLS_WANT_READ 0
     let c s cr sr k in
@@ -44,10 +44,10 @@ word handshake
     end
 end
 
-#session [*, server_ctx, client_ctx, host_addr | host_len] -> [*]
 # A client of client_ctx (for the host name) and a server of server_ctx
 # over a socketpair: the handshake results and the verify result, then,
 # when both succeeded, the version, the subject, and bytes both ways.
+[*, server_ctx:ptr, client_ctx:ptr, host_addr:ptr | host_len:int] -> [*]
 word session
     pair TLS_TEXT_SIZE alloc 64 alloc
     let sctx cctx ha hl cfd sfd text buf in

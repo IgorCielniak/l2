@@ -15,11 +15,11 @@ import tz.sl
 import encoding.sl
 import process.sl
 
-#puts [*, addr | len] -> [*]
+#puts [*, addr:ptr | len:int] -> [*]
 # Prints the string and a newline.
 
-#tmp-path [*, addr | len] -> [*, addr | len]
 # /tmp/l2_stdlib_more_PID_NAME, a new string.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word tmp-path
     "/tmp/l2_stdlib_more_" getpid as int int>str str_cat "_" str_cat 2swap str_cat
 end
@@ -42,8 +42,8 @@ word errors
     "done" eputs ecr
 end
 
-#log-time-ok? [*, addr | len] -> [* | flag]
 # Whether the text is "YYYY-MM-DDTHH:MM:SSZ INFO stamped\n".
+[*, addr:ptr | len:int] -> [* | bool]
 word log-time-ok?
     let a n in
         n 34 != if 0 ret end
@@ -87,17 +87,17 @@ word times
     "%F %T %%" 1700000000 0 time_format 2dup puts str_free
 end
 
-#tzif [*] -> [*, addr | len]
 # A TZif file: type 0 is +01:00 "AAA", type 1 +02:00 "BBB", one change to
 # type 1 at the Unix time 1000 (69 bytes from alloc: free them).
+[*] -> [*, addr:ptr | len:int]
 word tzif
     "545a696600000000000000000000000000000000000000000000000000000000000000010000000200000008000003e80100000e10000000001c2001044141410042424200"
     dup 2 / alloc hex_decode drop
 end
 
-#offsets [* | tz] -> [*]
 # Prints the zone's offsets at the times 0, 999, 1000 and 5000, and frees
 # it.
+[* | tz:any] -> [*]
 word offsets
     dup 0 == if puti cr ret end
     let tz in
@@ -133,8 +133,8 @@ word zones
     end
 end
 
-#argv3 [*, a, b | c] -> [* | argv]
 # A NULL-terminated array of the three C strings.
+[*, a:ptr, b:ptr | c:ptr] -> [* | argv:ptr]
 word argv3
     32 alloc
     let a b c v in

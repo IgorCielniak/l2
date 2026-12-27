@@ -50,27 +50,27 @@ struct App
     field old Top*
     field history Hist*         # 0: not opened yet
     field file str              # where it is
-    field past flag             # old is shown
+    field past bool             # old is shown
     field time i64              # the sample: when it began,
     field span i64              # and how long it is
     field window i64            # which one of WINDOWS
-    field all flag              # the programs of all that time, not of the sample
+    field all bool              # the programs of all that time, not of the sample
     field when ptr              # a tui input: the time to go to
     field scr ptr
     field c Chart*
     field view View
     field mode Mode
-    field quit flag
-    field paused flag
+    field quit bool
+    field paused bool
     field interval i64          # nanoseconds
     # the processes
     field table TuiTable*
     field by TopBy
     field dir i64
-    field tree flag
-    field mine flag             # only the user's own
-    field kernel flag           # those of the kernel too
-    field moved flag            # the selection was moved: it stays on its process
+    field tree bool
+    field mine bool             # only the user's own
+    field kernel bool           # those of the kernel too
+    field moved bool            # the selection was moved: it stays on its process
     field filter ptr            # a tui input
     # one of them: in the details, or to get a signal
     field pid Pid
@@ -90,8 +90,8 @@ end
 #  Colours and small texts
 # ---------------------------------------------------------------------------
 
-#level-attr [* | share:int] -> [* | attr:int]
 # Green, yellow and red as something fills up.
+[* | share:int] -> [* | attr:int]
 word level-attr
     match
         [*] when 900 >= => TUI_RED tui_color
@@ -100,8 +100,8 @@ word level-attr
     end
 end
 
-#put-share [*, scr, row, col, share:int | attr:int] -> [*]
 # A share in five columns, at the right: ` 12.3`.
+[*, scr:ptr, row:int, col:int, share:int | attr:int] -> [*]
 word put-share
     let scr row col share attr in
         8 strbuf_new share strbuf_append_share let sb in
@@ -113,8 +113,8 @@ end
 
 const EIGHTHS "▏▎▍▌▋▊▉█"
 
-#meter [*, scr, row, col, width, share:int | attr:int] -> [*]
 # A bar as long as the share of the width.
+[*, scr:ptr, row:int, col:int, width:int, share:int | attr:int] -> [*]
 word meter
     let scr row col w share attr in
         share 0 max 1000 min w * 8 * 500 + 1000 / let n in
@@ -127,8 +127,8 @@ word meter
     end
 end
 
-#say [*, app:App | text:str] -> [*]
 # Shows a line at the bottom for some seconds.
+[*, app:App | text:str] -> [*]
 word say
     let app:App text:str in
         app.said@ strbuf_reset text strbuf_append app.said!
@@ -140,14 +140,14 @@ end
 #  The processes' table
 # ---------------------------------------------------------------------------
 
-#proc-at [*, app:App | row:int] -> [* | p:TopProc]
+[*, app:App | row:int] -> [* | p:TopProc]
 word proc-at let app:App row in app.t@ Top.procs@ row ProcList.get end end
 
-#append-rate [*, sb:ptr | n:int] -> [* | sb:ptr]
 # Bytes a second, `?` for what is not known.
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word append-rate dup 0 < if drop "?" strbuf_append else strbuf_append_short end end
 
-#proc-cell [*, sb:ptr, row:int, col:TopBy | app:App] -> [* | sb:ptr]
+[*, sb:ptr, row:int, col:TopBy | app:App] -> [* | sb:ptr]
 word proc-cell
     let sb row col app:App in
         app row proc-at let p:TopProc in
@@ -172,7 +172,7 @@ word proc-cell
     end
 end
 
-#proc-look [*, row:int, col:TopBy, attr:int | app:App] -> [* | attr:int]
+[*, row:int, col:TopBy, attr:int | app:App] -> [* | attr:int]
 word proc-look
     let row col attr app:App in
         app row proc-at let p:TopProc in
@@ -198,7 +198,7 @@ word proc-look
     end
 end
 
-#proc-shown? [*, row:int | app:App] -> [* | flag:flag]
+[*, row:int | app:App] -> [* | bool]
 word proc-shown?
     let row app:App in
         app row proc-at let p:TopProc in
@@ -210,8 +210,8 @@ word proc-shown?
     end
 end
 
-#arrange [* | app:App] -> [*]
 # Puts the processes in their order.
+[* | app:App] -> [*]
 word arrange
     let app:App in
         app.t@ app.by@ app.dir@ top_sort
@@ -220,8 +220,8 @@ word arrange
     end
 end
 
-#renew [* | app:App] -> [*]
 # The tables take over what was read.
+[* | app:App] -> [*]
 word renew
     let app:App in
         app arrange
@@ -233,16 +233,16 @@ word renew
     end
 end
 
-#selected [* | app:App] -> [* | p:TopProc]
 # The process selected, 0 when there is none.
+[* | app:App] -> [* | p:TopProc]
 word selected
     let app:App in
         app.table@ tui_table_row let row in row 0 < if 0 as TopProc else app row proc-at end end
     end
 end
 
-#chosen [* | app:App] -> [* | p:TopProc]
 # The process the details or a signal are for, 0 when it is gone.
+[* | app:App] -> [* | p:TopProc]
 word chosen
     let app:App in
         # (a time in the past can have two with one number)
@@ -260,7 +260,7 @@ end
 #  The other tables
 # ---------------------------------------------------------------------------
 
-#disk-cell [*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
+[*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
 word disk-cell
     let sb row col app:App in
         app.t@ Top.mounts@ row TopMounts.get let m:TopMount in
@@ -282,7 +282,7 @@ word disk-cell
     end
 end
 
-#disk-value [*, row:int, col:int | app:App] -> [* | n:int]
+[*, row:int, col:int | app:App] -> [* | n:int]
 word disk-value
     let row col app:App in
         app.t@ Top.mounts@ row TopMounts.get let m:TopMount in
@@ -300,7 +300,7 @@ word disk-value
     end
 end
 
-#net-value [*, row:int, col:int | app:App] -> [* | n:int]
+[*, row:int, col:int | app:App] -> [* | n:int]
 word net-value
     let row col app:App in
         app.t@ Top.nets@ row TopNets.get let n:TopNet in
@@ -315,7 +315,7 @@ word net-value
     end
 end
 
-#net-cell [*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
+[*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
 word net-cell
     let sb row col app:App in
         app.t@ Top.nets@ row TopNets.get let n:TopNet in
@@ -330,16 +330,16 @@ end
 #  Drawing
 # ---------------------------------------------------------------------------
 
-#seconds-shown [* | app:App] -> [* | seconds:int]
 # How long the charts of the past are.
+[* | app:App] -> [* | seconds:int]
 word seconds-shown
     let app:App in
         WINDOWS split_ws let names in names app.window@ strlist_get parse_int drop names strlist_free end
     end
 end
 
-#chart-times [*, app:App | c:Chart] -> [*]
 # From when to when, at the ends of a chart of the past.
+[*, app:App | c:Chart] -> [*]
 word chart-times
     let app:App c:Chart in
         app.time@ app.span@ + app seconds-shown let hi length in
@@ -353,9 +353,9 @@ word chart-times
     end
 end
 
-#draw-chart [*, app:App, row, col, height, width, title:str, a:Ring, an:str, b:Ring, bn:str | unit:int] -> [*]
 # One or two (b 0: one) lines over the last minutes, as far back as two
 # reads a column reach; of the past over the time chosen, all of it.
+[*, app:App, row:int, col:int, height:int, width:int, title:str, a:Ring, an:str, b:Ring, bn:str | unit:int] -> [*]
 word draw-chart
     let app:App row col h w title:str a:Ring an:str b:Ring bn:str unit in
         h 4 < w 24 < or if ret end
@@ -397,7 +397,7 @@ word draw-chart
     end
 end
 
-#cpu-chart [*, app:App, row, col, height | width] -> [*]
+[*, app:App, row:int, col:int, height:int | width:int] -> [*]
 word cpu-chart
     let app:App row col h w in
         app row col h w "processor" app.t@ Top.past_cpu@
@@ -405,7 +405,7 @@ word cpu-chart
     end
 end
 
-#memory-chart [*, app:App, row, col, height | width] -> [*]
+[*, app:App, row:int, col:int, height:int | width:int] -> [*]
 word memory-chart
     let app:App row col h w in
         app.t@ let t:Top in
@@ -414,22 +414,22 @@ word memory-chart
     end
 end
 
-#disk-chart [*, app:App, row, col, height | width] -> [*]
+[*, app:App, row:int, col:int, height:int | width:int] -> [*]
 word disk-chart
     let app:App row col h w in
         app row col h w "disks, a second" app.t@ Top.past_read@ "read" app.t@ Top.past_write@ "written" CHART_BYTES draw-chart
     end
 end
 
-#net-chart [*, app:App, row, col, height | width] -> [*]
+[*, app:App, row:int, col:int, height:int | width:int] -> [*]
 word net-chart
     let app:App row col h w in
         app row col h w "network, a second" app.t@ Top.past_in@ "in" app.t@ Top.past_out@ "out" CHART_BYTES draw-chart
     end
 end
 
-#draw-title [*, app:App, row | width] -> [*]
 # The machine at the left, the views at the right.
+[*, app:App, row:int | width:int] -> [*]
 word draw-title
     let app:App row w in
         app.t@ app.scr@ let t:Top scr in
@@ -448,10 +448,10 @@ end
 
 const VIEW_NAMES "1 processes|2 charts|3 disks|4 network"
 
-#view-names [*] -> [* | names:ptr]
+[*] -> [* | names:ptr]
 word view-names VIEW_NAMES '|' split_char end
 
-#draw-tabs [*, app:App | row] -> [*]
+[*, app:App | row:int] -> [*]
 word draw-tabs
     let app:App row in
         view-names let names in
@@ -470,9 +470,9 @@ end
 
 const LEVELS "▁▂▃▄▅▆▇█"
 
-#draw-cores [*, app:App, row, col, height | width] -> [* | rows:int]
 # A meter for each core, or when there are too many for the room one for all
 # and a line with a small bar for each.
+[*, app:App, row:int, col:int, height:int | width:int] -> [* | rows:int]
 word draw-cores
     let app:App row col h w in
         app.t@ Top.cores@ app.scr@ let cores scr in
@@ -519,8 +519,8 @@ word draw-cores
     end
 end
 
-#draw-amount [*, app:App, row, col, width, name:str, used:int | whole:int] -> [*]
 # `mem ███··· 1.1G/14G`
+[*, app:App, row:int, col:int, width:int, name:str, used:int | whole:int] -> [*]
 word draw-amount
     let app:App row col w name:str used whole in
         app.scr@ let scr in
@@ -534,8 +534,8 @@ word draw-amount
     end
 end
 
-#draw-flow [*, app:App, row, col, name:str, in_:int, in_name:str, out_:int | out_name:str] -> [*]
 # `net  in 1.2K/s  out 380B/s`
+[*, app:App, row:int, col:int, name:str, in_:int, in_name:str, out_:int | out_name:str] -> [*]
 word draw-flow
     let app:App row col name:str in_ in_name:str out_ out_name:str in
         app.scr@ let scr in
@@ -549,7 +549,7 @@ word draw-flow
     end
 end
 
-#draw-counts [*, app:App, row | col] -> [*]
+[*, app:App, row:int | col:int] -> [*]
 word draw-counts
     let app:App row col in
         app.t@ let t:Top in
@@ -561,8 +561,8 @@ word draw-counts
     end
 end
 
-#draw-numbers [*, app:App, row, col, height | width] -> [* | rows:int]
 # Memory, swap, disk, network and the counts, as many as there is room for.
+[*, app:App, row:int, col:int, height:int | width:int] -> [* | rows:int]
 word draw-numbers
     let app:App row col h w in
         app.t@ 0 let t:Top at in
@@ -576,8 +576,8 @@ word draw-numbers
     end
 end
 
-#draw-summary [*, app:App, row, height | width] -> [* | rows:int]
 # The meters, next to each other when the screen is wide enough.
+[*, app:App, row:int, height:int | width:int] -> [* | rows:int]
 word draw-summary
     let app:App row h w in
         h 1 < if 0 ret end
@@ -598,8 +598,8 @@ const PROC_HINTS "Enter details  k signal  / filter  t tree  < > sort  r reverse
 const PAST_HINTS "[ ] a sample  { } the charts' length  @ a time  l live  + - longer, shorter  w all that time  ? help  q quit"
 const OTHER_HINTS "Tab next view  < > sort  r reverse  p pause  ? help  q quit"
 
-#draw-bottom [*, app:App, row | width] -> [*]
 # What was said last, or the keys.
+[*, app:App, row:int | width:int] -> [*]
 word draw-bottom
     let app:App row w in
         app.scr@ let scr in
@@ -618,8 +618,8 @@ word draw-bottom
     end
 end
 
-#columns [*, app:App | width] -> [*]
 # Leaves out what matters least on a narrow screen.
+[*, app:App | width:int] -> [*]
 word columns
     let app:App w in
         app.table@ let table:TuiTable in
@@ -646,9 +646,9 @@ word columns
     end
 end
 
-#draw-talkers [*, app:App, row, col, height | width] -> [*]
 # The programs that send and receive the most, or in the title why that is not
 # known.
+[*, app:App, row:int, col:int, height:int | width:int] -> [*]
 word draw-talkers
     let app:App row col h w in
         app.scr@ app.t@ let scr t:Top in
@@ -694,7 +694,7 @@ word draw-talkers
     end
 end
 
-#draw-view [*, app:App, row, height | width] -> [*]
+[*, app:App, row:int, height:int | width:int] -> [*]
 word draw-view
     let app:App row h w in
         h 1 < if ret end
@@ -745,8 +745,8 @@ word draw-view
     end
 end
 
-#window [*, app:App, height, width, title:str] -> [*, row, col, height | width]
 # A box in the middle of the screen, as large as fits: what is inside it.
+[*, app:App, height:int, width:int | title:str] -> [*, row:int, col:int, height:int | width:int]
 word window
     let app:App h w title:str in
         app.scr@ let scr in
@@ -803,8 +803,8 @@ The memory in use does not count what the kernel keeps of files and can give
 back. In a container some numbers are those of the machine around it: the title
 says which. The read and write rates are always those of the whole disk."
 
-#past-details [*, sb:ptr | p:TopProc] -> [* | sb:ptr]
 # What a history knows of a process.
+[*, sb:ptr | p:TopProc] -> [* | sb:ptr]
 word past-details
     let sb p:TopProc in
         sb "command    " strbuf_append p.command@ p.command_len@ strbuf_append
@@ -817,7 +817,7 @@ word past-details
     end
 end
 
-#draw-details [* | app:App] -> [*]
+[* | app:App] -> [*]
 word draw-details
     let app:App in
         app.scr@ let scr in
@@ -859,7 +859,7 @@ word draw-details
     end
 end
 
-#signal-line [*, scr, row, col, width, i:int | selected:flag] -> [*]
+[*, scr:ptr, row:int, col:int, width:int, i:int | selected:bool] -> [*]
 word signal-line
     let scr row col w i selected in
         SIGNALS split_ws let names in
@@ -869,7 +869,7 @@ word signal-line
     end
 end
 
-#draw-signals [* | app:App] -> [*]
+[* | app:App] -> [*]
 word draw-signals
     let app:App in
         app chosen let p:TopProc in
@@ -884,7 +884,7 @@ word draw-signals
     end
 end
 
-#draw-question [* | app:App] -> [*]
+[* | app:App] -> [*]
 word draw-question
     let app:App in
         app chosen let p:TopProc in
@@ -900,8 +900,8 @@ word draw-question
     end
 end
 
-#draw [* | app:App] -> [*]
 # Everything, each time: tui_render sends what changed.
+[* | app:App] -> [*]
 word draw
     let app:App in
         app.scr@ let scr in
@@ -935,8 +935,8 @@ end
 #  Keys
 # ---------------------------------------------------------------------------
 
-#show-text [*, app:App, text:str | mode:Mode] -> [*]
 # Opens the window with a text.
+[*, app:App, text:str | mode:Mode] -> [*]
 word show-text
     let app:App text:str mode in
         app.details@ tui_view_clear
@@ -946,8 +946,8 @@ word show-text
     end
 end
 
-#choose [*, app:App | mode:Mode] -> [*]
 # The process selected is the one the next window is for.
+[*, app:App | mode:Mode] -> [*]
 word choose
     let app:App mode in
         app selected let p:TopProc in
@@ -958,11 +958,11 @@ word choose
     end
 end
 
-#sort-by [*, app:App, by:TopBy | dir:int] -> [*]
+[*, app:App, by:TopBy | dir:int] -> [*]
 word sort-by let app:App by dir in app.table@ by as int dir tui_table_sort end end
 
-#view-table [* | app:App] -> [* | table:TuiTable]
 # The table of the view, 0 when it has none.
+[* | app:App] -> [* | table:TuiTable]
 word view-table
     let app:App in
         app.view@ match
@@ -974,7 +974,7 @@ word view-table
     end
 end
 
-#set-interval [*, app:App | ns:int] -> [*]
+[*, app:App | ns:int] -> [*]
 word set-interval
     let app:App ns in
         ns 250000000 max 60000000000 min app.interval!
@@ -984,7 +984,7 @@ word set-interval
     end
 end
 
-#fold [* | app:App] -> [*]
+[* | app:App] -> [*]
 word fold
     let app:App in
         app selected let p:TopProc in
@@ -997,7 +997,7 @@ word fold
     end
 end
 
-#key-filter [*, app:App | key:int] -> [*]
+[*, app:App | key:int] -> [*]
 word key-filter
     let app:App key in
         app.filter@ key tui_input_key match
@@ -1010,7 +1010,7 @@ word key-filter
     end
 end
 
-#key-signals [*, app:App | key:int] -> [*]
+[*, app:App | key:int] -> [*]
 word key-signals
     let app:App key in
         key is? [TUI_KEY_ESC | 'q'] if Mode.normal app.mode! ret end
@@ -1024,8 +1024,8 @@ word key-signals
     end
 end
 
-#key-question [*, app:App | key:int] -> [*]
 # Only `y` sends it.
+[*, app:App | key:int] -> [*]
 word key-question
     let app:App key in
         Mode.normal app.mode!
@@ -1045,12 +1045,12 @@ end
 
 # ---- The past ----------------------------------------------------------------
 
-#history-close [* | app:App] -> [*]
+[* | app:App] -> [*]
 word history-close let app:App in app.history@ if app.history@ hist_close 0 app.history! end end end
 
-#try-history [*, app:App | job:Quot] -> [* | ok:flag]
-# Runs job [* | app:App] -> [* | ok:flag] with the history open.  What goes
+# Runs job with the history open.  What goes
 # wrong is said at the bottom.
+[*, app:App | job:(app:App -> ok:bool)] -> [* | ok:bool]
 word try-history
     let app:App job:Quot in
         2 for left in
@@ -1073,8 +1073,8 @@ word try-history
     end
 end
 
-#show-past [* | app:App] -> [* | ok:flag]
 # Shows the sample app.time.
+[* | app:App] -> [* | ok:bool]
 word show-past
     let app:App in
         q( let app:App in
@@ -1089,9 +1089,9 @@ word show-past
     end
 end
 
-#go-to [*, app:App, time:int | dir:int] -> [* | ok:flag]
 # Shows the last sample from that time or before it (dir -1), or the first
 # from then on (1); when there is none, the first or the last there is.
+[*, app:App, time:int | dir:int] -> [* | ok:bool]
 word go-to
     let app:App time dir in
         q( time dir | let app:App in
@@ -1111,11 +1111,11 @@ word go-to
     end
 end
 
-#leave-past [* | app:App] -> [*]
+[* | app:App] -> [*]
 word leave-past let app:App in app.past@ if app.live@ app.t! 0 app.past! app renew end end end
 
-#go-by [*, app:App | dir:int] -> [*]
 # One sample back or forth; from the present to the last one.
+[*, app:App | dir:int] -> [*]
 word go-by
     let app:App dir in
         app.past@ not if
@@ -1125,11 +1125,11 @@ word go-by
     end
 end
 
-#now-seconds [*] -> [* | seconds:int]
+[*] -> [* | seconds:int]
 word now-seconds realtime drop end
 
-#key-time [*, app:App | key:int] -> [*]
 # Typing the time to go to.
+[*, app:App | key:int] -> [*]
 word key-time
     let app:App key in
         app.when@ key tui_input_key match
@@ -1144,8 +1144,8 @@ word key-time
     end
 end
 
-#key-past [*, app:App | key:int] -> [* | used:flag]
 # The keys that go through time, and those that mean something else there.
+[*, app:App | key:int] -> [* | used:bool]
 word key-past
     let app:App key in
         key match
@@ -1175,8 +1175,8 @@ word key-past
     end
 end
 
-#key-processes [*, app:App | key:int] -> [* | used:flag]
 # The keys of the view with the processes.
+[*, app:App | key:int] -> [* | used:bool]
 word key-processes
     let app:App key in
         key match
@@ -1200,7 +1200,7 @@ word key-processes
     end
 end
 
-#key-normal [*, app:App | key:int] -> [*]
+[*, app:App | key:int] -> [*]
 word key-normal
     let app:App key in
         app key key-past if ret end
@@ -1229,7 +1229,7 @@ word key-normal
     end
 end
 
-#handle [*, app:App | key:int] -> [*]
+[*, app:App | key:int] -> [*]
 word handle
     let app:App key in
         key match
@@ -1261,7 +1261,7 @@ end
 #  Start and end
 # ---------------------------------------------------------------------------
 
-#app-new [* | t:Top] -> [* | app:App]
+[* | t:Top] -> [* | app:App]
 word app-new
     App.size halloc as App let t:Top app:App in
         app App.size memzero
@@ -1325,11 +1325,11 @@ word app-new
     end
 end
 
-#quot-free [* | q:Quot] -> [*]
+[* | q:Quot] -> [*]
 word quot-free let q:Quot in q if q qfree end end end
 
-#table-free [* | table:TuiTable] -> [*]
 # The table and its quotations.
+[* | table:TuiTable] -> [*]
 word table-free
     let table:TuiTable in
         table.cells@ quot-free table.values@ quot-free table.keys@ quot-free
@@ -1338,7 +1338,7 @@ word table-free
     end
 end
 
-#app-free [* | app:App] -> [*]
+[* | app:App] -> [*]
 word app-free
     let app:App in
         app.table@ table-free app.disks@ table-free app.nets@ table-free
@@ -1350,9 +1350,9 @@ word app-free
     end
 end
 
-#run-headless [*, app:App, rows, cols | keys:str] -> [*]
 # Without a terminal: the keys (each part between newlines read on its
 # own), then the screen printed.
+[*, app:App, rows:int, cols:int | keys:str] -> [*]
 word run-headless
     let app:App rows cols keys:str in
         rows cols tui_screen_new app.scr!
@@ -1374,8 +1374,8 @@ word run-headless
     end
 end
 
-#run-tui [* | app:App] -> [* | ok:flag]
 # On the terminal, until it is told to stop.
+[* | app:App] -> [* | ok:bool]
 word run-tui
     let app:App in
         tui_init not if 0 ret end
@@ -1406,7 +1406,7 @@ word run-tui
     end
 end
 
-#options [*] -> [* | ap:ptr]
+[*] -> [* | ap:ptr]
 word options
     "l2 top" "Shows what the machine does: processor, memory, disks, network, processes.\nThe keys are listed under ?." ap_new
     "once" '1' "print it once and exit" ap_flag
@@ -1429,12 +1429,12 @@ word options
     "root" 0 "read DIR/proc and DIR/sys (recorded ones)" ap_option
 end
 
-#wrong [* | text:str] -> [*]
 # Says it and ends.
+[* | text:str] -> [*]
 word wrong "l2 top: " ewrite_buf eputs 2 exit end
 
-#sort-named [* | name:str] -> [* | by:TopBy]
 # The column of that name, -1 for none.
+[* | name:str] -> [* | by:TopBy]
 word sort-named
     let name:str in
         TopBy.count for i in i as TopBy let by in by TopBy.name name streq_ci if by ret end end end
@@ -1442,8 +1442,8 @@ word sort-named
     end
 end
 
-#screen-size [* | text:str] -> [*, rows | cols]
 # `24x80`; 0 0 when it is not one.
+[* | text:str] -> [*, rows:int | cols:int]
 word screen-size
     'x' str_cut drop let rows:str cols:str in
         rows parse_int cols parse_int let r rok c cok in
@@ -1452,9 +1452,9 @@ word screen-size
     end
 end
 
-#second-read [*, app:App | ap:ptr] -> [*]
 # Rates take two reads: another one, after --interval or half a second.
 # Recorded files do not change by waiting.
+[*, app:App | ap:ptr] -> [*]
 word second-read
     let app:App ap in
         app.live@ let t:Top in
@@ -1465,7 +1465,7 @@ word second-read
     end
 end
 
-#print-once [*, app:App | ap:ptr] -> [*]
+[*, app:App | ap:ptr] -> [*]
 word print-once
     let app:App ap in
         app.t@ let t:Top in
@@ -1487,13 +1487,13 @@ word print-once
     end
 end
 
-#wrong-new [* | text:str] -> [*]
 # The same with a new string.
+[* | text:str] -> [*]
 word wrong-new wrong end
 
-#record-loop [*, h:Hist, t:Top, every:int | stop:Fd] -> [*]
 # Takes a sample every so many seconds and writes them once a minute, until
 # one of the signals comes.
+[*, h:Hist, t:Top, every:int | stop:Fd] -> [*]
 word record-loop
     let h:Hist t:Top every stop:Fd in
         now-seconds every / every * monotonic_ns 32 halloc 0 let before written events err in
@@ -1525,12 +1525,12 @@ word record-loop
     end
 end
 
-#stop-on [*, stop:Fd | sig:int] -> [*]
 # stop is ready when the signal comes; it does nothing else any more.
+[*, stop:Fd | sig:int] -> [*]
 word stop-on let stop:Fd sig in stop sig signalfd_new EPOLLIN 0 poller_add ignore end end
 
-#record [* | ap:ptr] -> [* | code:int]
 # `l2 top --record`.
+[* | ap:ptr] -> [* | code:int]
 word record
     let ap in
         ap "interval" 5 ap_get_int let every ok in
@@ -1567,7 +1567,7 @@ word record
     end
 end
 
-#start [* | ap:ptr] -> [* | code:int]
+[* | ap:ptr] -> [* | code:int]
 word start
     let ap in
         ap "record" ap_flag? if ap record ret end

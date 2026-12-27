@@ -8,7 +8,7 @@ import fs.sl
 import evloop.sl
 import process.sl
 
-#show [*, mask, addr | len] -> [*]
+[*, mask:int, addr:ptr | len:int] -> [*]
 word show
     rot
     dup IN_CREATE band if "create " write_buf end
@@ -19,8 +19,8 @@ word show
     drop puts
 end
 
-#files [*, dir_addr | dir_len] -> [*]
 # Writes a, renames it to b and deletes b.
+[*, dir_addr:ptr | dir_len:int] -> [*]
 word files
     2dup "a" path_join 2swap "b" path_join
     let a an b bn in

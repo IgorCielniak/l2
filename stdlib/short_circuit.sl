@@ -12,8 +12,8 @@
 #
 #   a and-if b end and-if c end or-if d end       # ((a and b) and c) or d
 
-#__sc-has? [*, tokens | names] -> [* | flag]
 # One of the tokens is one of the names.
+[*, tokens:any | names:any] -> [* | bool]
 word __sc-has?
     let toks names in
         toks list-length for i in names toks i list-get token-lexeme list-contains? if 1 ret end end
@@ -22,12 +22,12 @@ word __sc-has?
 end
 compile-only
 
-#__sc-look [*] -> [*]
 # The usual mistake, `A and-if B if`: B's own `end` left out, before the `if`
 # or `do` that tests it.  The definition then has one `end` too few, an error at
 # the next `word`: a note says where the `end` may be missing.  Looked for only
 # when B has an `if` or a `do` in it, and where the blocks around can be counted
 # (an elif's condition has an `end` less to come than blocks).
+[*] -> [*]
 word __sc-look
     ct-control-depth dup 1 > if drop ret end
     if ct-control-peek "type" ct-control-get? "elif" string-equal? if ret end end
@@ -49,8 +49,8 @@ word __sc-look
 end
 compile-only
 
-#and-if [*] -> [*]
 # Compile time: `A and-if B end`: B when A is not 0, else 0.
+[*] -> [*]
 word and-if
     __sc-look
     "and_if_false" ct-label-new "and_if_end" ct-label-new let no done in
@@ -65,8 +65,8 @@ word and-if
 end
 immediate compile-only
 
-#or-if [*] -> [*]
 # Compile time: `A or-if B end`: 1 when A is not 0, else B.
+[*] -> [*]
 word or-if
     __sc-look
     "or_if_false" ct-label-new "or_if_end" ct-label-new let no done in
@@ -79,7 +79,7 @@ word or-if
 end
 immediate compile-only
 
-#__sc-register [*] -> [*]
+[*] -> [*]
 word __sc-register
     "and-if" ct-parser-register-block-opener
     "or-if" ct-parser-register-block-opener

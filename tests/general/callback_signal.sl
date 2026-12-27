@@ -10,7 +10,7 @@ extern void qsort(void* base, long n, long size, void* cmp)
 global hits
 global clobbered
 
-#on-signal [* | sig] -> [*]
+[* | sig:any] -> [*]
 word on-signal
     drop 1 hits+!
     1000 for 7777 end 1000 for drop end
@@ -18,7 +18,7 @@ word on-signal
 end noinline
 callback void on-signal(int sig)
 
-#compare [*, a | b] -> [* | order]
+[*, a:any | b:any] -> [* | order:any]
 word compare
     300 for r@ end
     11 >r 22 >r

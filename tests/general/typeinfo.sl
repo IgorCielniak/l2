@@ -32,11 +32,11 @@ derive show for Shape
 derive show for Vec
 derive show for Thing
 
-#say-text [*, addr:ptr | len:int] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word say-text write_buf " " write_buf end
 
-#walk [* | T:TypeInfo] -> [*]
 # A type's members, a line each.
+[* | T:TypeInfo] -> [*]
 word walk
     let t:TypeInfo in
         t type_name say-text t type_size puti cr

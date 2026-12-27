@@ -16,8 +16,8 @@
 import stdlib.sl
 import build.sl
 
-#program [*, src, src_len, out | out_len] -> [* | c]
 # A compilation of a program at -O2.
+[*, src:ptr, src_len:int, out:ptr | out_len:int] -> [* | c:ptr]
 word program
     let sa sn oa on in
         compilation-new sa sn compilation-add-file oa on compilation-output
@@ -25,9 +25,9 @@ word program
     end
 end
 
-#compile-all [*] -> [* | failed]
 # The two programs and the library, compiled at once: the number that
 # failed.
+[*] -> [* | failed:int]
 word compile-all
     "build" mkdir_p ignore
     4 da_new
@@ -51,8 +51,8 @@ word compile-all
     end
 end
 
-#expect [*, cmd, cmd_len, want | want_len] -> [* | ok]
 # The shell command's output is the text.
+[*, cmd:ptr, cmd_len:int, want:ptr | want_len:int] -> [* | ok:bool]
 word expect
     let ca cn wa wn in
         ca cn shell_output
@@ -64,8 +64,8 @@ word expect
     end
 end
 
-#run-tests [*] -> [* | code]
 # Runs the programs: 0 when their output is right.
+[*] -> [* | code:bool]
 word run-tests
     "build/hello" "Hello, world!\n" expect
     "build/hello ann bo" "Hello, ann!\nHello, bo!\n" expect and

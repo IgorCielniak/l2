@@ -6,9 +6,9 @@
 
 import ./support.sl
 
-#compile-src [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Compiles the source, after imports of stdlib.sl, fmt.sl, derive.sl and
 # enum.sl, with the arguments (split at spaces).
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word compile-src
     let n nn s sn a an in
         n nn ".sl" str_cat "import stdlib.sl\nimport fmt.sl\nimport derive.sl\nimport enum.sl\n" s sn str_cat write-scratch
@@ -18,9 +18,9 @@ word compile-src
     end
 end
 
-#run-src [*, name, name_len, src, src_len, args | args_len] -> [*]
 # The same, and runs it: code, out and err are the program's, those of the
 # compiler when it fails or says something.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word run-src
     let a an in "-o prog " a an str_cat end compile-src
     code err nip or if ret end
@@ -31,20 +31,20 @@ const TYPES "struct Point field x i32 field y i32 end derive show
 enum Color red green 5 blue end
 enum Tone low high end derive show
 bits Perm r w x end
-kind Fd int
-kind Meters float
-kind Path str
+type Fd int
+type Meters float
+type Path str
 variant Shape case dot case rect w:int h:int end derive show
-#pt [*, x:int | y:int] -> [* | p:Point]
+[*, int | y:int] -> [* | p:Point]
 word pt Point.size alloc let p:Point in p.y! p.x! p end end
 "
 
-#typed [*, src | src_len] -> [*, text | len]
+[*, src:ptr | src_len:int] -> [*, text:ptr | len:int]
 word typed let s sn in TYPES s sn str_cat end end
 
 test-each "each kind" ( "" ) ( "-O0" ) ( "-O3" ) ( "--debug" ) ( "--Werror -W all" ) ( "-W no-kinds --no-stack-check" ) ( "--fast-build" )
     let flags flags_len in
-    "kinds" "#one [*, p:Point, s:str | f:flag] -> [*]
+    "kinds" "[*, p:Point, s:str | f:bool] -> [*]
 word one \"%v %v %v\\n\" printf end
 word main
     3 4 pt \"text\" 1 one
@@ -98,10 +98,10 @@ test-each "all of fmt.sl's words, macros, consts, inline words, loops and branch
     let flags flags_len in
     "words" "const F \"<%v>\"
 macro show-v `\"%v;\" printf` emit ;
-#logf [*, args ..., fmt:str] -> [*]
+[*, args ... | fmt:str] -> [*]
 word logf \"log: \" printf printf end
 takes-format
-#three [* | c:Color] -> [*]
+[* | c:Color] -> [*]
 inline word three \"%v!\" printf end
 word main
     64 strbuf_new Color.red \"%v,\" strbuf_printf 1 2 pt \"%v\" strbuf_printf strbuf_str puts
@@ -151,8 +151,10 @@ test "the error is at the %v"
 end
 
 test "a format that is no literal takes the value and its show word"
-    "dyn" "#f [*] -> [*, a | n]\nword f \"%v|%25v|\\n\" end
-word main 1 2 pt let p in p &Point.show p &Point.show f printf end 0 end\n" typed "" run-src
+    "dyn" "[*] -> [*, a:any | n:int]
+word f \"%v|%25v|\\n\" end
+word main 1 2 pt let p in p &Point.show p &Point.show f printf end 0 end
+" typed "" run-src
     err "" assert-str=
     out "Point(x: 1, y: 2)|        Point(x: 1, y: 2)|\n" assert-str=
 end
@@ -175,10 +177,11 @@ word main t.hshow t.Mode.off \"%v\\n\" g.printf 0.5 \"%v\\n\" g.printf 0 end
 end
 
 test "takes-format"
-    "own" "#pair [*, a, args ..., fmt:str] -> [* | a]
+    "own" "[*, a, args ... | fmt:str] -> [* | a]
 word pair printf cr end
 takes-format
-word main 5 Color.red \"x\" \"%v %v\" pair puti cr 0 end\n" typed "" run-src
+word main 5 Color.red \"x\" \"%v %v\" pair puti cr 0 end
+" typed "" run-src
     err "" assert-str=
     out "red x\n5\n" assert-str=
     "early" "takes-format\nword main 0 end\n" "" compile-src

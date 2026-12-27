@@ -13,7 +13,7 @@
 #   show  T.show [*, sb:ptr | v:T] -> [* | sb:ptr]
 #         v appended to a strbuf.sl buffer: Point(x: 1, y: 2), Color.red,
 #         Perm.r|Perm.w, Shape.rect(w: 3, h: 4)
-#   eq    T.eq [*, a:T | b:T] -> [* | flag:flag]
+#   eq    T.eq [*, a:T | b:T] -> [* | bool]
 #         every field equal (a variant: the case, then its fields)
 #   hash  T.hash [* | v:T] -> [* | hash:int]
 #         the same for equal values; not negative
@@ -21,10 +21,10 @@
 #         a json.sl node: an object of a struct's fields, an enum's value by
 #         its name, the names of a bit set in an array, a variant as an
 #         object of "case" and the case's fields
-#         T.from-json [* | node:ptr] -> [*, v:T | ok:flag]
+#         T.from-json [* | node:ptr] -> [*, v:T | ok:bool]
 #         and back; 0 0 when a field is missing, of another type or out of
 #         its type's range.  A struct's is on the heap (hfree it); T.from-json.at
-#         [*, node:ptr | p:T] -> [* | ok:flag] fills one that is there.
+#         [*, node:ptr | p:T] -> [* | ok:bool] fills one that is there.
 #
 # T is a struct, a cstruct, an enum, a bits type, a variant (enum.sl) or a
 # `kind`.  A field that is a struct, an enum, a bits type or a variant uses
@@ -40,7 +40,7 @@
 # the REPL they are made at once.
 #
 # derive-register NAME WORD adds a name: WORD is compile-time code
-# [* | type] -> [* | text], given the type as ct-program-types has it (a map:
+# [* | type:any] -> [* | text:any], given the type as ct-program-types has it (a map:
 # name, form, size, fields ...; a kind's: name, form "kind" and base), and
 # gives the source of the words it makes ("" for none).
 
@@ -54,17 +54,17 @@ import ct_store.sl
 #  What the words made call
 # ---------------------------------------------------------------------------
 
-#_derive_show_float [*, sb:ptr | x] -> [* | sb:ptr]
+[*, sb:ptr | any] -> [* | sb:ptr]
 word _derive_show_float as float f>str_short strbuf_append end
 
-#_derive_show_ptr [*, sb:ptr | p:ptr] -> [* | sb:ptr]
+[*, sb:ptr | p:ptr] -> [* | sb:ptr]
 word _derive_show_ptr
     let p in "0x" strbuf_append p as int strbuf_append_hex end
 end
 
-#_derive_show_bits [*, sb:ptr, v, name:str | bit:ptr] -> [* | sb:ptr]
 # The names of v's bits with the type's name before each (bit: its T.bit),
 # the bits without one as a number.
+[*, sb:ptr, v:any, name:str | bit:ptr] -> [* | sb:ptr]
 word _derive_show_bits
     0 0 let sb v name:str bit i some in
         begin
@@ -90,14 +90,14 @@ end
 # What a hash starts from.
 const _derive_hash_seed 0x2bf29ce484222325
 
-#_derive_hash_end [* | hash:int] -> [* | hash:int]
+[* | hash:int] -> [* | hash:int]
 word _derive_hash_end 0x7fffffffffffffff band end
 
-#_derive_mix [*, hash:int | x:any] -> [* | hash:int]
+[*, hash:int | any] -> [* | hash:int]
 word _derive_mix bxor 0x100000001b3 * dup 32 shr bxor end
 wrapping
 
-#_derive_mix_bytes [*, hash:int, addr:ptr | len:int] -> [* | hash:int]
+[*, hash:int, addr:ptr | len:int] -> [* | hash:int]
 word _derive_mix_bytes
     let a n in n for i in a i + u8@ _derive_mix end end
 end
@@ -111,13 +111,13 @@ end
 # "effects" (those of the words made now), "op" and "token" (the name being
 # made, where derive has it).
 
-#__dv-shown [* | name] -> [* | name]
 # A name as the source has it: a private one is UNIT:NAME.
+[* | name:a] -> [* | name:a]
 word __dv-shown ":" string-split list-last end
 compile-only
 
-#__dv-fail [*, message | token] -> [*]
 # An error at the token.
+[*, message:any | token:any] -> [*]
 word __dv-fail
     let msg tok in
         "error" "derive-invalid" "ct_diagnostic" nil msg tok token-origin list-new
@@ -126,18 +126,18 @@ word __dv-fail
 end
 compile-only
 
-#__dv-get [*, map | key] -> [* | value]
+[*, map:any | key:any] -> [* | value:any]
 word __dv-get map-get drop end
 compile-only
 
-#__dv-run-get [*, field | key] -> [* | value]
 # What its run has at the key.
+[*, field:any | key:any] -> [* | value:any]
 word __dv-run-get swap "run" __dv-get swap __dv-get end
 compile-only
 
-#__dv-cannot [*, field | why] -> [*]
 # The error that says why the word being made cannot be: "at" of the field
 # is what it is called.
+[*, field:any | why:any] -> [*]
 word __dv-cannot
     let f why in
         "derive " f "op" __dv-run-get string-append ": '" string-append f "at" __dv-get __dv-shown string-append "' " string-append
@@ -146,17 +146,17 @@ word __dv-cannot
 end
 compile-only
 
-#__dv-known? [*, field | name] -> [* | flag]
 # A word of the program, or one to be made.
+[*, field:any | name:any] -> [* | bool]
 word __dv-known?
     dup ct-definition-exists? if 2drop 1 ret end
     swap "words" __dv-run-get swap map-has?
 end
 compile-only
 
-#__dv-form [*, field | kind] -> [* | form]
 # The form of the type or kind of that name: ct-program-types' or
 # ct-kind-info's ("" for none).
+[*, field:any | kind:any] -> [* | form:any]
 word __dv-form
     let f k in
         f "types" __dv-run-get k map-get if "form" __dv-get ret end drop
@@ -166,20 +166,20 @@ word __dv-form
 end
 compile-only
 
-#__dv-pointer? [* | field] -> [* | flag]
+[* | field:any] -> [* | bool]
 word __dv-pointer?
     "type" map-get if string-strip "*" string-ends-with? else drop 0 end
 end
 compile-only
 
-#__dv-unsigned? [* | field] -> [* | flag]
+[* | field:any] -> [* | bool]
 word __dv-unsigned? "signed?" map-get if not else drop 0 end end
 compile-only
 
-#__dv-class [* | field] -> [* | class]
 # How a field, or an element of an array, is taken: "bytes", "ptr", "int",
-# "uint", "flag", "float", or "KIND" after a `:` for one whose type has the
+# "uint", "bool", "float", or "KIND" after a `:` for one whose type has the
 # word.  A kind over another one without a word of its own is that one.
+[* | field:any] -> [* | class:any]
 word __dv-class
     let f in
         f "holds" map-get if else drop "" end "bytes" string-equal? if "bytes" ret end
@@ -194,7 +194,7 @@ word __dv-class
                     form "distinct" string-equal? not if
                         "struct cstruct cunion variant enum bits pointer" " " string-split form list-contains?
                         if ":" k string-append ret end
-                        k "flag" string-equal? if "flag" ret end
+                        k "bool" string-equal? if "bool" ret end
                         break
                     end
                     f k "." string-append f "op" __dv-run-get string-append __dv-known? if ":" k string-append ret end
@@ -207,14 +207,14 @@ word __dv-class
 end
 compile-only
 
-#__dv-of [* | class] -> [* | kind]
 # The KIND of a class ":KIND" (its own `:` kept: UNIT:NAME).
+[* | class:any] -> [* | kind:any]
 word __dv-of ":" string-split 0 list-remove drop ":" string-join end
 compile-only
 
-#__dv-word [*, field, class | suffix] -> [* | word]
 # The word of a class ":KIND" that ends in the suffix (".show"), an error
 # when there is none.
+[*, field:any, class:any | suffix:any] -> [* | word:any]
 word __dv-word
     let f class suffix in
         class __dv-of
@@ -232,8 +232,8 @@ word __dv-word
 end
 compile-only
 
-#__dv-fill [*, text | list] -> [* | text]
 # The text with each `$1`, `$2` ... in it the list's first, second ... item.
+[*, text:a | list:any] -> [* | text:a]
 word __dv-fill
     let t l in
         l list-length for i in t "$" i 1 + int>string string-append l i list-get string-replace t! end
@@ -242,13 +242,13 @@ word __dv-fill
 end
 compile-only
 
-#__dv-open? [* | field] -> [* | flag]
 # An array of open length: how many it has is not known.
+[* | field:any] -> [* | bool]
 word __dv-open? "open?" map-get not if drop 0 end end
 compile-only
 
-#__dv-closed [* | fields] -> [* | fields]
 # An error for a field of open length.
+[* | fields:a] -> [* | fields:a]
 word __dv-closed
     dup list-length for i in
         dup i list-get dup __dv-open? if "is an array of open length: nothing says how many there are; write the word yourself" __dv-cannot else drop end
@@ -256,37 +256,37 @@ word __dv-closed
 end
 compile-only
 
-#__dv-1 [*, text | a] -> [* | text]
+[*, text:b | a:any] -> [* | text:b]
 word __dv-1 list-new swap list-append __dv-fill end
 compile-only
 
-#__dv-2 [*, text, a | b] -> [* | text]
+[*, text:c, a:any | b:any] -> [* | text:c]
 word __dv-2 let a b in list-new a list-append b list-append __dv-fill end end
 compile-only
 
-#__dv-3 [*, text, a, b | c] -> [* | text]
+[*, text:d, a:any, b:any | c:any] -> [* | text:d]
 word __dv-3 let a b c in list-new a list-append b list-append c list-append __dv-fill end end
 compile-only
 
-#__dv-array [* | field] -> [* | count]
 # How many elements the field is, -1 when it is no array.
+[* | field:any] -> [* | count:int]
 word __dv-array
     let f in f "array?" map-get if if f "count" __dv-get else -1 end else drop -1 end end
 end
 compile-only
 
-#__dv-value? [* | field] -> [* | flag]
 # A value that is read and written, not a struct in it or bytes.
+[* | field:any] -> [* | bool]
 word __dv-value? "holds" map-get if "value" string-equal? else drop 1 end end
 compile-only
 
-#__dv-struct-in? [* | field] -> [* | flag]
+[* | field:any] -> [* | bool]
 word __dv-struct-in? "holds" map-get if "struct" string-equal? else drop 0 end end
 compile-only
 
-#__dv-fields [*, type, name | fields] -> [* | fields]
 # The type's fields (or those of its case of that name) with the names of their words: "at" (Point.x, Shape.rect.w), and
 # "get" the code that reads one of `_v` (an array's its element `_i`).
+[*, type:any, name:any | fields:a] -> [* | fields:a]
 word __dv-fields
     list-new
     let t name fs out in
@@ -305,8 +305,8 @@ word __dv-fields
 end
 compile-only
 
-#__dv-each [*, field | code] -> [* | text]
 # The code for one value, run for each element of an array.
+[*, field:any | code:any] -> [* | text:any]
 word __dv-each
     let f code in
         f __dv-array let n in
@@ -317,8 +317,8 @@ word __dv-each
 end
 compile-only
 
-#__dv-struct? [* | type] -> [* | flag]
 # A struct or cstruct; an error for a cunion.
+[* | type:any] -> [* | bool]
 word __dv-struct?
     let t in
         t "form" __dv-get
@@ -330,12 +330,12 @@ word __dv-struct?
 end
 compile-only
 
-#__dv-form? [*, type | form] -> [* | flag]
+[*, type:any | form:any] -> [* | bool]
 word __dv-form? swap "form" __dv-get string-equal? end
 compile-only
 
-#__dv-as-field [* | type] -> [* | field]
 # A `kind` as a value of what it is over, for its own words.
+[* | type:any] -> [* | field:any]
 word __dv-as-field
     let t in
         map-new "name" "" map-set "at" t "name" __dv-get map-set "run" t "run" __dv-get map-set "kind" t "base" __dv-get map-set "type" "" map-set
@@ -343,9 +343,9 @@ word __dv-as-field
 end
 compile-only
 
-#__dv-cases [*, type | word] -> [* | text]
 # A variant's match on its tag: for each case `[I] =>` and what
-# [*, case, its full name | its fields] -> [* | text] gives.
+# [*, case:any, any | any] -> [* | text:any] gives.
+[*, type:any | word:any] -> [* | text:any]
 word __dv-cases
     ""
     let t w out in
@@ -366,8 +366,8 @@ word __dv-cases
 end
 compile-only
 
-#__dv-effect [*, type, word | effect] -> [*]
 # The word's effect ($1 the type), given to it when it is made.
+[*, type:any, word:any | effect:any] -> [*]
 word __dv-effect
     let t w e in t "effects" __dv-run-get w e t "name" __dv-get __dv-1 map-set drop end
 end
@@ -377,8 +377,8 @@ compile-only
 #  show
 # ---------------------------------------------------------------------------
 
-#__dv-show-value [* | field] -> [* | text]
-# [*, sb | value] -> [* | sb] of the field's type.
+# [*, sb:a | value:any] -> [* | sb:a] of the field's type.
+[* | field:any] -> [* | text:any]
 word __dv-show-value
     let f in
         f __dv-class let c in
@@ -393,8 +393,8 @@ word __dv-show-value
 end
 compile-only
 
-#__dv-show-fields [* | fields] -> [* | text]
 # "(x: ", the value, ", y: ", ... ")", appended to the strbuf on the stack.
+[* | fields:any] -> [* | text:any]
 word __dv-show-fields
     "\"(\" strbuf_append "
     let fs out in
@@ -418,7 +418,7 @@ word __dv-show-fields
 end
 compile-only
 
-#__dv-show-case [*, case, full | fields] -> [* | text]
+[*, case:any, full:any | fields:any] -> [* | text:any]
 word __dv-show-case
     let c full fs in
         "_sb \"$1\" strbuf_append " full __dv-shown __dv-1
@@ -427,7 +427,7 @@ word __dv-show-case
 end
 compile-only
 
-#__dv-show [* | type] -> [* | text]
+[* | type:any] -> [* | text:any]
 word __dv-show
     let t in
         t "name" __dv-get dup __dv-shown let n s in
@@ -471,8 +471,8 @@ compile-only
 #  eq
 # ---------------------------------------------------------------------------
 
-#__dv-eq-field [* | field] -> [* | text]
 # Leaves the word with 0 when _a's and _b's differ.
+[* | field:any] -> [* | text:any]
 word __dv-eq-field
     let f in
         f __dv-class let c in
@@ -489,8 +489,8 @@ word __dv-eq-field
 end
 compile-only
 
-#__dv-eq-word? [*, field | class] -> [* | flag]
 # Compared by its type's word: a struct or variant, and what has one.
+[*, field:any | class:any] -> [* | bool]
 word __dv-eq-word?
     let f c in
         c ":" string-starts-with? not if 0 ret end
@@ -502,7 +502,7 @@ word __dv-eq-word?
 end
 compile-only
 
-#__dv-eq-fields [* | fields] -> [* | text]
+[* | fields:any] -> [* | text:any]
 word __dv-eq-fields
     __dv-closed "" let fs out in
         fs list-length for i in out fs i list-get __dv-eq-field string-append out! end
@@ -511,11 +511,11 @@ word __dv-eq-fields
 end
 compile-only
 
-#__dv-eq-case [*, case, full | fields] -> [* | text]
+[*, case:any, full:any | fields:any] -> [* | text:any]
 word __dv-eq-case __dv-eq-fields nip nip "1" string-append end
 compile-only
 
-#__dv-eq [* | type] -> [* | text]
+[* | type:any] -> [* | text:any]
 word __dv-eq
     let t in
         t "name" __dv-get let n in
@@ -536,7 +536,7 @@ end\n" string-append
                 if "f==" else "==" end string-append " end\n" string-append
             end
             n __dv-1
-            t n ".eq" string-append "[*, a:$1 | b:$1] -> [* | same:flag]" __dv-effect
+            t n ".eq" string-append "[*, a:$1 | b:$1] -> [* | same:bool]" __dv-effect
         end
     end
 end
@@ -546,9 +546,9 @@ compile-only
 #  hash
 # ---------------------------------------------------------------------------
 
-#__dv-hash-value [* | field] -> [* | text]
-# [*, hash | value] -> [* | hash] of the field's type.  (0.0 and -0.0 are
+# [*, hash:a | value:any] -> [* | hash:a] of the field's type.  (0.0 and -0.0 are
 # equal: `0.0 f+` makes them one.)
+[* | field:any] -> [* | text:any]
 word __dv-hash-value
     let f in
         f __dv-class let c in
@@ -564,7 +564,7 @@ word __dv-hash-value
 end
 compile-only
 
-#__dv-hash-fields [* | fields] -> [* | text]
+[* | fields:any] -> [* | text:any]
 word __dv-hash-fields
     __dv-closed "" let fs out in
         fs list-length for i in
@@ -582,13 +582,13 @@ word __dv-hash-fields
 end
 compile-only
 
-#__dv-hash-case [*, case, full | fields] -> [* | text]
+[*, case:any, full:any | fields:any] -> [* | text:any]
 word __dv-hash-case
     __dv-hash-fields let c full text in "_derive_hash_seed $1 _derive_mix " c "value" __dv-get int>string __dv-1 text string-append end
 end
 compile-only
 
-#__dv-hash [* | type] -> [* | text]
+[* | type:any] -> [* | text:any]
 word __dv-hash
     let t in
         t "name" __dv-get let n in
@@ -622,8 +622,8 @@ compile-only
 #  json
 # ---------------------------------------------------------------------------
 
-#__dv-json-class [* | field] -> [* | class]
 # The field's class, an error for what JSON has no form of.
+[* | field:any] -> [* | class:any]
 word __dv-json-class
     let f in
         f __dv-class let c in
@@ -635,13 +635,13 @@ word __dv-json-class
 end
 compile-only
 
-#__dv-json-value [* | field] -> [* | text]
-# [* | value] -> [* | node] of the field's type.
+# [* | value:any] -> [* | node:any] of the field's type.
+[* | field:any] -> [* | text:any]
 word __dv-json-value
     let f in
         f __dv-json-class let c in
             c ":" string-starts-with? if f c ".json" __dv-word ret end
-            c "flag" string-equal? if "as flag json_new_bool" ret end
+            c "bool" string-equal? if "as bool json_new_bool" ret end
             c "uint" string-equal? f __dv-wide? and if "_derive_json_uint" ret end
             c "float" string-equal? if "as float json_new_float" else "as int json_new_int" end
         end
@@ -649,8 +649,8 @@ word __dv-json-value
 end
 compile-only
 
-#__dv-json-fields [* | fields] -> [* | text]
 # Each field set in the object on the stack.
+[* | fields:any] -> [* | text:any]
 word __dv-json-fields
     __dv-closed "" let fs out in
         fs list-length for i in
@@ -669,7 +669,7 @@ word __dv-json-fields
 end
 compile-only
 
-#__dv-json-case [*, case, full | fields] -> [* | text]
+[*, case:any, full:any | fields:any] -> [* | text:any]
 word __dv-json-case
     __dv-json-fields let c full text in
         "json_new_object \"case\" \"$1\" json_new_str json_set " c "name" __dv-get __dv-1 text string-append
@@ -677,15 +677,15 @@ word __dv-json-case
 end
 compile-only
 
-#__dv-wide? [* | field] -> [* | flag]
 # A value of 8 bytes.
+[* | field:any] -> [* | bool]
 word __dv-wide?
     let f in f "size" map-get if f __dv-array dup 0 > if / else drop end 8 == else drop 1 end end
 end
 compile-only
 
-#__dv-range [* | field] -> [*, low | high]
 # The integers the field's type holds, as text.
+[* | field:any] -> [*, low:any | high:any]
 word __dv-range
     let f in
         f "size" map-get if f __dv-array dup 0 > if / else drop end else drop 8 end
@@ -698,15 +698,15 @@ word __dv-range
 end
 compile-only
 
-#__dv-from-value [* | field] -> [* | text]
-# [* | node] -> [*, value | ok] of the field's type (a struct's address
+# [* | node:any] -> [*, value:any | ok:bool] of the field's type (a struct's address
 # below the node: [* | ok]).
+[* | field:any] -> [* | text:any]
 word __dv-from-value
     let f in
         f __dv-json-class let c in
             f __dv-struct-in? if f c ".from-json.at" __dv-word ret end
             c ":" string-starts-with? if f c ".from-json" __dv-word ret end
-            c "flag" string-equal? if "_derive_from_flag" ret end
+            c "bool" string-equal? if "_derive_from_flag" ret end
             c "float" string-equal? if "_derive_from_float" ret end
             c "uint" string-equal? f __dv-wide? and if "_derive_from_uint" ret end
             f __dv-range "$1 $2 _derive_from_int" -rot __dv-2
@@ -715,8 +715,8 @@ word __dv-from-value
 end
 compile-only
 
-#__dv-as [* | field] -> [* | text]
 # "as KIND " for a field of a `kind`, whose number was read as what it is over.
+[* | field:any] -> [* | text:any]
 word __dv-as
     let f in
         f "kind" __dv-get dup nil? if drop "" ret end
@@ -725,9 +725,9 @@ word __dv-as
 end
 compile-only
 
-#__dv-from-fields [* | fields] -> [* | text]
 # Each field of the object _j written at _v; the word left with 0 when one
 # is not there or not of its type.
+[* | fields:any] -> [* | text:any]
 word __dv-from-fields
     __dv-closed "" let fs out in
         fs list-length for i in
@@ -758,9 +758,9 @@ word __dv-from-fields
 end
 compile-only
 
-#__dv-from-case [*, type | case] -> [* | text]
 # A clause of a match on "case"'s text: the case's fields read, and its
 # record made.
+[*, type:any | case:any] -> [* | text:any]
 word __dv-from-case
     let t c in
         t "name" __dv-get "." string-append c "name" __dv-get string-append
@@ -780,7 +780,7 @@ word __dv-from-case
 end
 compile-only
 
-#__dv-json [* | type] -> [* | text]
+[* | type:any] -> [* | text:any]
 word __dv-json
     let t in
         t "name" __dv-get let n in
@@ -807,7 +807,7 @@ word $1.from-json
     end
 end\n" string-append
                 end
-                t n ".from-json.at" string-append "[*, node:ptr | p:$1] -> [* | ok:flag]" __dv-effect
+                t n ".from-json.at" string-append "[*, node:ptr | p:$1] -> [* | ok:bool]" __dv-effect
             elif t "variant" __dv-form? if
                 "word $1.json
     let _v:$1 in
@@ -852,7 +852,7 @@ word $1.from-json " string-append f __dv-from-value string-append " let _ok in a
             end
             n __dv-1
             t n ".json" string-append "[* | v:$1] -> [* | node:ptr]" __dv-effect
-            t n ".from-json" string-append "[* | node:ptr] -> [*, v:$1 | ok:flag]" __dv-effect
+            t n ".from-json" string-append "[* | node:ptr] -> [*, v:$1 | ok:bool]" __dv-effect
         end
     end
 end
@@ -862,12 +862,12 @@ compile-only
 #  derive
 # ---------------------------------------------------------------------------
 
-#__dv-builtin? [* | name] -> [* | flag]
+[* | name:any] -> [* | bool]
 word __dv-builtin? "show eq hash json" " " string-split swap list-contains? end
 compile-only
 
-#__dv-syntax [*, token | text] -> [* | syntax]
 # The text's tokens, placed at the token.
+[*, token:any | text:any] -> [* | syntax:any]
 word __dv-syntax
     "<derive.sl>" ct-tokenizer-run list-new
     let t toks out in
@@ -879,8 +879,8 @@ word __dv-syntax
 end
 compile-only
 
-#__dv-types [*] -> [* | map]
 # The program's types by name.
+[*] -> [* | map:any]
 word __dv-types
     map-new let m in
         ct-program-types let l in
@@ -891,8 +891,8 @@ word __dv-types
 end
 compile-only
 
-#__dv-type [*, types, name | token] -> [* | type]
 # The type's map; a kind's {name form base}.
+[*, types:any, name:any | token:any] -> [* | type:any]
 word __dv-type
     let types n tok in
         types n map-get if ret end drop
@@ -902,7 +902,7 @@ word __dv-type
         end
         let k in
             k "form" __dv-get "distinct" string-equal? not if
-                "derive: '" n __dv-shown string-append "' is a built-in kind or a tuple, which has no words of its own" string-append
+                "derive: '" n __dv-shown string-append "' is a built-in type or a tuple, which has no words of its own" string-append
                 tok __dv-fail
             end
             map-new "name" n map-set "form" "kind" map-set "base" k "base" __dv-get map-set
@@ -911,8 +911,8 @@ word __dv-type
 end
 compile-only
 
-#__dv-text [*, name | type] -> [* | text]
 # The source of the words the name makes for the type.
+[*, name:any | type:any] -> [* | text:any]
 word __dv-text
     let n t in
         n "show" string-equal? if t __dv-show ret end
@@ -926,8 +926,8 @@ word __dv-text
 end
 compile-only
 
-#__dv-kept [*, type | name] -> [*]
 # The note for a word the program defines itself.
+[*, type:any | name:any] -> [*]
 word __dv-kept
     let t w in
         "note" "derive-kept" nil nil
@@ -944,9 +944,9 @@ word __dv-kept
 end
 compile-only
 
-#__dv-missing [*, type, done | text] -> [* | text]
 # The words of the text the program does not have (done: those made before,
 # a map); a note for the others.
+[*, type:any, done:any | text:a] -> [* | text:a]
 word __dv-missing
     "\n" swap string-append "\nword " string-split "" let t done l out in
         l list-length for i in
@@ -970,13 +970,13 @@ word __dv-missing
 end
 compile-only
 
-#__dv-add [* | syntax] -> [*]
 # Source for the program: read after the handler, or here in an eval.
+[* | syntax:any] -> [*]
 word __dv-add ct-program-events? if ct-program-add-source else emit end end
 compile-only
 
-#__dv-make [*, request, run | done] -> [*]
 # The words of one request.
+[*, request:any, run:any | done:any] -> [*]
 word __dv-make
     let r run done in
         r "names" __dv-get run "types" __dv-get r "type" __dv-get r "token" __dv-get __dv-type map-clone
@@ -997,8 +997,8 @@ word __dv-make
 end
 compile-only
 
-#__dv-words [* | requests] -> [* | map]
 # The names of the words the requests make.
+[* | requests:any] -> [* | map:any]
 word __dv-words
     map-new let rs words in
         rs list-length for i in
@@ -1022,8 +1022,8 @@ word __dv-words
 end
 compile-only
 
-#__dv-run [*] -> [*]
 # Makes the words of the requests there are.
+[*] -> [*]
 word __dv-run
     "derive.requests" list-new ct-store-get-or
     let rs in
@@ -1040,12 +1040,12 @@ word __dv-run
 end
 compile-only
 
-#_derive-parsed [* | event] -> [*]
+[* | event:any] -> [*]
 word _derive-parsed drop __dv-run end
 compile-only
 
-#__dv-line [* | token] -> [* | tokens]
 # The tokens after it on its line.
+[* | token:any] -> [* | tokens:any]
 word __dv-line
     list-new let t out in
         begin
@@ -1058,8 +1058,8 @@ word __dv-line
 end
 compile-only
 
-#__dv-names [* | tokens] -> [*, names | type]
 # The names before a `for`, and the type after it or read last.
+[* | tokens:any] -> [*, names:any | type:any]
 word __dv-names
     list-new let toks names in
         toks list-length for i in
@@ -1082,8 +1082,8 @@ word __dv-names
 end
 compile-only
 
-#__dv-json-on [* | token] -> [*]
 # What json's words call, read once.
+[* | token:any] -> [*]
 word __dv-json-on
     "derive.json" ct-store-has? if drop ret end
     "derive.json" 1 ct-store-set
@@ -1091,8 +1091,8 @@ word __dv-json-on
 end
 compile-only
 
-#derive [*] -> [*]
 # derive NAME ... [for TYPE]: see the top.
+[*] -> [*]
 word derive
     ct-parser-current dup __dv-line __dv-names let t names type in
         names list-length 0 == if "derive needs names: show, eq, hash, json" t __dv-fail end
@@ -1110,14 +1110,14 @@ end
 immediate
 compile-only
 
-#_derive-register [*, word:ptr | name] -> [*]
+[*, word:ptr | name:any] -> [*]
 word _derive-register
     "derive.names" map-new ct-store-get-or let w n names in "derive.names" names n w map-set ct-store-set end
 end
 compile-only
 
-#derive-register [*] -> [*]
 # derive-register NAME WORD: derive NAME is WORD's text.
+[*] -> [*]
 word derive-register
     ct-parser-current dup __dv-line let at toks in
         toks list-length 2 == not if "derive-register needs a name and a compile-time word" at __dv-fail end

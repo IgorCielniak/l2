@@ -10,15 +10,15 @@ global g_seed
 global g_text
 global g_len
 
-#random [* | n:int] -> [* | k:int]
 # A number from 0 to n - 1.
+[* | n:int] -> [* | k:int]
 word random
     g_seed @ 1103515245 * 12345 + 0x7fffffff band g_seed!
     g_seed @ 12 shr swap %
 end
 
-#fill [*] -> [*]
 # A new text: most are short, some have a few hundred bytes.
+[*] -> [*]
 word fill
     6 random 0 == if 400 random else 30 random end g_len!
     g_len @ for i in
@@ -28,7 +28,7 @@ word fill
     end
 end
 
-#differs [*, pattern:str | what:str] -> [*]
+[*, pattern:str | what:str] -> [*]
 word differs
     let p:str w:str in
         g_wrong 1 +!
@@ -38,8 +38,8 @@ word differs
     end
 end
 
-#same-list? [*, a:ptr | b:ptr] -> [* | flag:flag]
 # Whether the lists are the same; both are freed.
+[*, a:ptr | b:ptr] -> [* | bool]
 word same-list?
     1 let a b same in
         a strlist_len b strlist_len != if 0 same! end
@@ -49,7 +49,7 @@ word same-list?
     end
 end
 
-#groups-differ? [*, re:ptr, m:ptr | groups:int] -> [* | flag:flag]
+[*, re:ptr, m:ptr | groups:int] -> [* | bool]
 word groups-differ?
     let re m groups in
         groups for g in
@@ -61,9 +61,9 @@ word groups-differ?
     end
 end
 
-#try-pattern [*, p:str, size:int, search:WordAddr, all:WordAddr, split:WordAddr, count:WordAddr, repl:WordAddr | texts:int] -> [*]
 # The words of a pattern (its struct's size, and the addresses of NAME.search_from,
 # .find_all, .split, .count and .replace) against regex.sl.
+[*, p:str, size:int, search:ptr(... -> ...), all:ptr(... -> ...), split:ptr(... -> ...), count:ptr(... -> ...), repl:ptr(... -> ...) | texts:int] -> [*]
 word try-pattern
     let p:str size search all split_ count repl texts in
         g_text @ 0 == if 4096 alloc g_text! end
@@ -93,6 +93,6 @@ word try-pattern
     end
 end
 
-#same-end [*] -> [* | status:int]
 # What the program ends with: 1 when something differed.
+[*] -> [* | status:int]
 word same-end g_wrong @ dup if dup puti " differences" puts end 0 != end

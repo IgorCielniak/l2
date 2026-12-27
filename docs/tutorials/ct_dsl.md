@@ -216,7 +216,7 @@ Now the commands. First a word that takes the next token, and complains when the
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/commands.sl)
-#next-token [*] -> [* | token]
+[*] -> [* | token:any]
 word next-token
     ct-parser-eof? if "commands: missing end" ct-parser-error end
     ct-parser-consume
@@ -229,8 +229,8 @@ end of its line. `ct-parser-peek` looks at a token without taking it (0 is the n
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/commands.sl)
-#rest-of-line [* | line] -> [* | text]
 # The tokens left on that line, with spaces between them.
+[* | line:any] -> [* | text:any]
 word rest-of-line
     list-new let line words in
         while ct-parser-eof? not do
@@ -248,13 +248,13 @@ compile-only
 <!-- exercise: note -->
 
 `note` shall leave the rest of its line as a string: `note buy milk today` is "buy milk today".
-There is only the comment yet, and two words from above that you can use. Write the whole
+There is only the effect yet, and two words from above that you can use. Write the whole
 word.
 
 ```l2 start
 import stdlib.sl
 
-#rest-of-line [* | line] -> [* | text]
+[* | line:any] -> [* | text:any]
 word rest-of-line list-new let line words in
     while ct-parser-eof? not do
       0 ct-parser-peek token-line line == not if break end
@@ -265,7 +265,7 @@ word rest-of-line list-new let line words in
 end
 compile-only
 
-#text-literal [*, text | token] -> [* | token]
+[*, text:any | token:a] -> [* | token:a]
 word text-literal swap "\"" swap string-append "\"" string-append token-with-lexeme end
 compile-only
 
@@ -302,7 +302,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#rest-of-line [* | line] -> [* | text]
+[* | line:any] -> [* | text:any]
 word rest-of-line list-new let line words in
     while ct-parser-eof? not do
       0 ct-parser-peek token-line line == not if break end
@@ -313,11 +313,12 @@ word rest-of-line list-new let line words in
 end
 compile-only
 
-#text-literal [*, text | token] -> [* | token]
+[*, text:any | token:a] -> [* | token:a]
 word text-literal swap "\"" swap string-append "\"" string-append token-with-lexeme end
 compile-only
 
 # note WORDS...: the words up to the end of the line, as a string
+[*] -> [*]
 word note
   0 ct-parser-peek let first in
     first token-line rest-of-line first text-literal let literal in
@@ -339,13 +340,13 @@ texts:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/commands.sl)
-#fail-at [*, message | token] -> [*]
 # Ends the compile with the message at the token's place.
+[*, message:any | token:any] -> [*]
 word fail-at let token in token token-line token token-column ct-parser-error-at end end
 compile-only
 
-#command-names [*] -> [*, names | helps]
 # Reads "NAME : HELP" lines up to the end.
+[*] -> [*, names:any | helps:any]
 word command-names
     list-new list-new let names helps in
         begin
@@ -381,7 +382,7 @@ l2s twice.sl --no-artifact 2>&1 | grep -A 4 '^error' | grep -v -e '-->'
 ```text
 error[ct-parser-error-raised]: commands: this command is there twice
       |
-  124 |     up    : start again at 0
+  128 |     up    : start again at 0
       |     ^^
 ```
 
@@ -393,13 +394,13 @@ them together have to be L2:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/commands.sl)
-#text-literal [*, text | token] -> [* | token]
 # The text as a string literal, at the token's place in the source.
+[*, text:any | token:a] -> [* | token:a]
 word text-literal swap "\"" swap string-append "\"" string-append token-with-lexeme end
 compile-only
 
-#emit-run [*, set | names] -> [*]
-# SET.run [* | name:str] -> [* | found:flag]: runs the command do-NAME.
+# SET.run [* | name:str] -> [* | found:bool]: runs the command do-NAME.
+[*, set:any | names:any] -> [*]
 word emit-run
     let set names in
         `word $( set token-lexeme ).run let name:str in` emit
@@ -419,6 +420,7 @@ compile-only
 ```l2
 # docs:skip-check (a part of examples/tutorials/commands.sl)
 # commands SET NAME : HELP ... end
+[*] -> [*]
 word commands
     next-token command-names let set names helps in
         set names emit-run
@@ -441,7 +443,7 @@ which is 3. The names are in a list already. Emit the definitions.
 ```l2 start
 import stdlib.sl
 
-#names-to-end [*] -> [* | names]
+[*] -> [* | names:any]
 word names-to-end
   list-new begin
     ct-parser-eof? if "rooms: missing end" ct-parser-error end
@@ -495,7 +497,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#names-to-end [*] -> [* | names]
+[*] -> [* | names:any]
 word names-to-end
   list-new begin
     ct-parser-eof? if "rooms: missing end" ct-parser-error end
@@ -533,8 +535,11 @@ What is left is the part that is not the same in every program:
 # docs:skip-check (a part of examples/tutorials/commands.sl)
 global number
 
+[*] -> [*]
 word do-show number @ puti cr end
+[*] -> [*]
 word do-up 1 number+! end
+[*] -> [*]
 word do-reset 0 number! end
 ```
 
@@ -670,7 +675,7 @@ end
 ```l2 tests
 import test.sl
 
-#sum-of [* | text:str] -> [*, n:int | ok:flag]
+[* | text:str] -> [*, n:int | ok:bool]
 word sum-of Sum.parse let n err:str in n err.len if err str_free 0 else 1 end end end
 
 test-each "sums" ( "7" 7 ) ( "1 + 2" 3 ) ( "1 + 2 + 3" 6 ) ( "10+20+30+40" 100 )

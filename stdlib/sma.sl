@@ -22,12 +22,12 @@ global __sma_lock
 # resizing of the entries.
 sized_global __sma_hash 24
 
-#__sma_hhome [* | ptr:ptr] -> [* | slot:int]
 # The slot a block's probe starts at.
+[* | ptr] -> [* | slot:int]
 word __sma_hhome 4 shr 0x9E3779B97F4A7C15 * 32 shr __sma_hash 8 + @ 1 - band end wrapping
 
-#__sma_hprobe [* | ptr:ptr] -> [* | slot:int]
 # The slot of ptr's entry, or -1.
+[* | ptr] -> [* | slot:int]
 word __sma_hprobe
     __sma_hash 8 + @ 0 == if drop -1 ret end
     dup __sma_hhome
@@ -45,15 +45,15 @@ word __sma_hprobe
     end
 end
 
-#__sma_hfind [* | ptr:ptr] -> [* | index:int]
 # The index of ptr's entry, or -1.
+[* | ptr] -> [* | index:int]
 word __sma_hfind
     __sma_hprobe ?ret
     8 * __sma_hash @ + @ 1 -
 end
 
-#__sma_hput [*, ptr:ptr | index:int] -> [*]
 # Records ptr's entry in the first slot of its probe that is not taken.
+[*, ptr | index:int] -> [*]
 word __sma_hput
     let p idx in
         p __sma_hhome
@@ -67,21 +67,21 @@ word __sma_hput
     end
 end
 
-#__sma_hdel [* | ptr:ptr] -> [*]
 # Takes ptr out of the table.
+[* | ptr] -> [*]
 word __sma_hdel
     __sma_hprobe dup 0 < if drop ret end
     8 * __sma_hash @ + -1 !
 end
 
-#__sma_hfree [*] -> [*]
+[*] -> [*]
 word __sma_hfree
     __sma_hash @ if __sma_hash @ __sma_hash 8 + @ 8 * free end
     0 __sma_hash! __sma_hash 8 + 0 ! __sma_hash 16 + 0 !
 end
 
-#__sma_hrebuild [*] -> [*]
 # The table made again from the live entries, with 4 slots for each entry of the table.
+[*] -> [*]
 word __sma_hrebuild
     __sma_hfree
     __sma_blocks 16 + @ 4 * 32 max
@@ -93,18 +93,18 @@ word __sma_hrebuild
     end drop
 end
 
-#__sma_hcheck [*] -> [*]
 # Makes the table again when it is 3/4 full (a probe needs a free slot to end).
+[*] -> [*]
 word __sma_hcheck
     __sma_hash 16 + @ 4 * __sma_hash 8 + @ 3 * > if __sma_hrebuild end
 end
 
-#__sma_entry [* | i:int] -> [* | addr:ptr]
 # The address of table entry i.
+[* | i:int] -> [* | addr:ptr]
 word __sma_entry 16 * __sma_blocks 8 + @ + end
 
-#__sma_resize [* | cap:int] -> [*]
 # The table with cap entries (it holds the live ones, cap at least 1 and the count).
+[* | cap:int] -> [*]
 word __sma_resize
     __sma_blocks 16 + @ 0 == if
         dup 16 * alloc __sma_blocks 8 + swap !
@@ -115,21 +115,21 @@ word __sma_resize
     __sma_hrebuild
 end
 
-#__salloc_locked [* | size:int] -> [* | ptr:ptr]
+[* | size:int] -> [* | ptr]
 word __salloc_locked __sma_lock _tls_lock __salloc __sma_lock _tls_unlock end noinline
 
 ifndef __L2_CHECK_MEMORY
 # (a test and a jump: the locked call a word of its own, so that a
 # caller's code holds no copy of it)
-#salloc [* | size:int] -> [* | own ptr:ptr]
+[* | size:int] -> [* | own ptr]
 word salloc
     _threads_on? if __salloc_locked else __salloc end
 end noinline
 must-use
 endif
 
-#__salloc [* | size:int] -> [* | ptr:ptr]
 # salloc without the lock.
+[* | size:int] -> [* | ptr]
 word __salloc
     __sma_blocks @ __sma_blocks 16 + @ >= if
         __sma_blocks 16 + @ 2 * 16 max __sma_resize
@@ -146,18 +146,18 @@ word __salloc
     end
 end
 
-#__sfree_locked [* | ptr:ptr] -> [*]
+[* | ptr] -> [*]
 word __sfree_locked __sma_lock _tls_lock __sfree __sma_lock _tls_unlock end noinline
 
 ifndef __L2_CHECK_MEMORY
-#sfree [* | ptr:ptr] -> [*]
+[* | ptr] -> [*]
 word sfree
     _threads_on? if __sfree_locked else __sfree end
 end noinline
 endif
 
-#__sfree [* | ptr:ptr] -> [*]
 # sfree without the lock.
+[* | ptr] -> [*]
 word __sfree
     __sma_hfind
     dup 0 < if drop ret end          # not a block of ours
@@ -182,18 +182,18 @@ end
 
 ifndef __L2_CHECK_MEMORY
 # 0 when ptr is not a block of ours.
-#srealloc [*, own ptr:ptr | new_size:int] -> [* | own new_ptr:ptr]
+[*, own ptr | new_size:int] -> [* | own new_ptr:ptr]
 word srealloc
     _threads_on? if __srealloc_locked else __srealloc end
 end noinline
 must-use
 endif
 
-#__srealloc_locked [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
+[*, ptr | new_size:int] -> [* | new_ptr:ptr]
 word __srealloc_locked __sma_lock _tls_lock __srealloc __sma_lock _tls_unlock end noinline
 
-#__srealloc [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
 # srealloc without the lock.
+[*, ptr | new_size:int] -> [* | new_ptr:ptr]
 word __srealloc
     swap __sma_hfind
     dup 0 < if 2drop 0 ret end
@@ -214,13 +214,13 @@ ifdef __L2_CHECK_MEMORY
 # (--check-memory: the blocks are memcheck.sl's, their raw blocks these;
 # at compile time, where memcheck.sl is off, they are the plain ones)
 
-#_mc_sma_get [* | rawsize:int] -> [* | raw:ptr]
+[* | rawsize:int] -> [* | raw:ptr]
 word _mc_sma_get _threads_on? if __salloc_locked else __salloc end end
 
-#_mc_sma_put [*, raw:ptr | rawsize:int] -> [*]
+[*, raw:ptr | rawsize:int] -> [*]
 word _mc_sma_put drop _threads_on? if __sfree_locked else __sfree end end
 
-#salloc [* | size:int] -> [* | own ptr:ptr]
+[* | size:int] -> [* | own ptr]
 word salloc
     _mc_on? not if _mc_sma_get ret end
     dup 2 &_mc_sma_get &_mc_sma_put "salloc" _mc_alloc
@@ -229,11 +229,11 @@ word salloc
 end noinline
 must-use
 
-#sfree [* | ptr:ptr] -> [*]
+[* | ptr] -> [*]
 word sfree _mc_on? not if 0 _mc_sma_put ret end 2 "sfree" _mc_free drop end noinline
 
 # 0 when ptr is not a block of ours.
-#srealloc [*, own ptr:ptr | new_size:int] -> [* | own new_ptr:ptr]
+[*, own ptr | new_size:int] -> [* | own new_ptr:ptr]
 word srealloc
     _mc_on? not if _threads_on? if __srealloc_locked else __srealloc end ret end
     over 0 == if 2drop 0 ret end
@@ -242,7 +242,7 @@ end noinline
 must-use
 endif
 
-#salloc_dump [*] -> [*]
+[*] -> [*]
 word salloc_dump
     __sma_blocks @ "blocks count: " write_buf puti cr cr
     __sma_blocks 8 + @ dup "blocks buffer ptr: " write_buf puti cr cr

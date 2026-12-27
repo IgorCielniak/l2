@@ -37,16 +37,16 @@ end
 
 # ── The tree ──────────────────────────────────────────────────
 
-#text_cmp [*, a:str, b:str] -> [* | n:int]
 # Below 0, 0 or above 0, as a comes before b, is b or comes after it.
+[*, a:str | b:str] -> [* | n:int]
 word text_cmp
     let a:str b:str in
         a.ptr b.ptr a.len b.len min memcmp dup 0 == if drop a.len b.len - end
     end
 end
 
-#dict_find [*, d:Dict, w:str] -> [* | e:Entry]
 # The word's entry, 0 when the dictionary has none.
+[*, d:Dict | w:str] -> [* | e:Entry]
 word dict_find
     let d:Dict w:str in
         d.top@
@@ -63,16 +63,16 @@ word dict_find
     end
 end
 
-#entry_new [*, b:RelBlock, w:str | value:int] -> [* | e:Entry]
 # An entry in the block, with a copy of the word.
+[*, b:RelBlock, w:str | value:int] -> [* | e:Entry]
 word entry_new
     let b w:str value in
         b Entry.new_in let e:Entry in b w rel_str e.text! value e.value! e end
     end
 end
 
-#dict_add [*, b:RelBlock, d:Dict, w:str | value:int] -> [*]
 # The word has the value from now on; it gets an entry when it has none.
+[*, b:RelBlock, d:Dict, w:str | value:int] -> [*]
 word dict_add
     let b d:Dict w:str value in
         d.top@
@@ -98,13 +98,13 @@ end
 
 # ── Many words ────────────────────────────────────────────────
 
-#nth_word [* | i:int] -> [* | w:str]
 # The i-th word, in an order that keeps the tree flat (in a buffer that the
 # next call uses again).
+[* | i:int] -> [* | w:str]
 word nth_word 7368787 * 0xfffff band int>str end
 
-#build [* | b:RelBlock] -> [* | d:Dict]
 # The dictionary of WORDS words in the block, the i-th one with the value i.
+[* | b:RelBlock] -> [* | d:Dict]
 word build
     dup Dict.new_in
     let b d in
@@ -113,9 +113,9 @@ word build
     end
 end
 
-#look_up [* | d:Dict] -> [* | sum:int]
 # The sum of all words' values, each looked up; and 1 for each of 1000 more,
 # hexadecimal numbers, that is there (those with a letter are not).
+[* | d:Dict] -> [* | sum:int]
 word look_up
     0
     let d sum in
@@ -127,8 +127,8 @@ end
 
 # ── The same as text, to compare ──────────────────────────────
 
-#to_text [*] -> [* | text:ptr]
 # The words as lines `word value`, in a strbuf.
+[*] -> [* | text:ptr]
 word to_text
     2000000 strbuf_new
     let text in
@@ -137,8 +137,8 @@ word to_text
     end
 end
 
-#from_text [*, b:RelBlock, text:str] -> [* | d:Dict]
 # The dictionary from such lines; empty ones are passed over.
+[*, b:RelBlock | text:str] -> [* | d:Dict]
 word from_text
     2 pick Dict.new_in
     let b text:str d in
@@ -160,11 +160,11 @@ end
 
 global started              # when the step that is measured began
 
-#start [*] -> [*]
+[*] -> [*]
 word start monotonic_ns started! end
 
-#took [*, what:str] -> [*]
 # With an argument: how long it is since start.
+[* | what:str] -> [*]
 word took
     monotonic_ns started @ - 1000 /
     let what:str us in
@@ -172,8 +172,8 @@ word took
     end
 end
 
-#save_dict [*, path:str] -> [*]
 # Builds the dictionary and saves it; prints how many words it has.
+[* | path:str] -> [*]
 word save_dict
     1 28 shl rel_new
     let path:str b in
@@ -190,8 +190,8 @@ word save_dict
     end
 end
 
-#use_dict [*, path:str] -> [*]
 # Opens the file and uses it as it lies there.
+[* | path:str] -> [*]
 word use_dict
     let path:str in
         start path VERSION Dict.open
@@ -209,8 +209,8 @@ word use_dict
     end
 end
 
-#time_text [*] -> [*]
 # How long the same takes from text.
+[*] -> [*]
 word time_text
     to_text 1 28 shl rel_new
     let text b in

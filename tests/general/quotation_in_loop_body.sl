@@ -6,8 +6,8 @@ import arr.sl
 macro marked (n b) `$n let M in defer M puti cr end $b end` emit ;
 macro twice (b) `$b $b` emit ;
 
-#look [*] -> [*]
 # Reads up to zz: each token peeked at is the one consumed next.
+[*] -> [*]
 word look
     0 begin
         ct-parser-eof? if break end
@@ -21,9 +21,9 @@ end
 immediate
 compile-only
 
-#ahead [*] -> [*]
 # The offsets of ct-parser-peek past a quotation's end, from before it and
 # from in it.
+[*] -> [*]
 word ahead
     5 ct-parser-peek token-lexeme "`" string-equal? static-assert
     ct-parser-consume drop

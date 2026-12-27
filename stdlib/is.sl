@@ -17,16 +17,16 @@
 import stdlib.sl
 import short_circuit.sl
 
-#_is_from [*, x:int | lo:int] -> [* | n:int]
 # x - lo, which wraps around for an x far below (--check-overflow says nothing).
+[*, x:int | lo:int] -> [* | n:int]
 inline word _is_from - end wrapping
 
 # The escapes of one character, and their codes.
 const __IS_ESCAPES "n t r 0 e a b f v \\ ' \""
 const __IS_ESCAPED "10 9 13 0 27 7 8 12 11 92 39 34"
 
-#__is-fail [*, message | token] -> [*]
 # An error at the token.
+[*, message:any | token:any] -> [*]
 word __is-fail
     let msg tok in
         "error" "is-invalid" "ct_diagnostic" nil msg tok token-origin list-new
@@ -35,8 +35,8 @@ word __is-fail
 end
 compile-only
 
-#__is-value [* | text] -> [*, value | found]
 # A number's or a character's value.
+[* | text:any] -> [*, value:any | found:any]
 word __is-value
     dup "'" string-starts-with? not if try-string>int ret end
     1 -1 string-slice let c in
@@ -52,8 +52,8 @@ word __is-value
 end
 compile-only
 
-#__is-parts [* | tokens] -> [* | parts]
 # The elements, | and .. of the tokens between [ and ], each a token of its own.
+[* | tokens:any] -> [* | parts:any]
 word __is-parts
     list-new let toks out in
         toks list-length for i in
@@ -73,15 +73,15 @@ word __is-parts
 end
 compile-only
 
-#__is-at [*, parts | i] -> [* | text]
 # The i-th part's text, "" after the last.
+[*, parts:any | i:int] -> [* | text:any]
 word __is-at
     let parts i in i parts list-length < if parts i list-get token-lexeme else "" end end
 end
 compile-only
 
-#__is-element [*, parts | i] -> [* | text]
 # The text of the element the i-th part is; an error when it is none.
+[*, parts:any | i:int] -> [* | text:any]
 word __is-element
     2dup __is-at let parts i text in
         # (one search for the common case, an element)
@@ -99,8 +99,8 @@ word __is-element
 end
 compile-only
 
-#__is-end [*, parts | i] -> [* | value]
 # The value of a range's end.
+[*, parts:any | i:int] -> [* | value:any]
 word __is-end
     2dup __is-element let parts i text in
         text __is-value not if
@@ -110,9 +110,9 @@ word __is-end
 end
 compile-only
 
-#__is-add [*, spans, lo | hi] -> [*]
 # A range put in its place among the others (each a list of its two ends, in
 # order), joined with those it touches.
+[*, spans:any, lo:any | hi:any] -> [*]
 word __is-add
     0 let spans lo hi i in
         while i spans list-length < do
@@ -128,21 +128,21 @@ word __is-add
 end
 compile-only
 
-#__is-word [* | name] -> [*]
+[* | name:any] -> [*]
 word __is-word "word" swap ct-op-emit end
 compile-only
 
-#__is-number [* | n] -> [*]
+[* | n:int] -> [*]
 word __is-number "literal" swap ct-op-emit end
 compile-only
 
-#__is-from [* | lo] -> [*]
 # lo taken off the value.
+[* | lo:any] -> [*]
 word __is-from dup if __is-number "_is_from" __is-word else drop end end
 compile-only
 
-#__is-range [* | span] -> [*]
 # The test for one range.
+[* | span:any] -> [*]
 word __is-range
     dup 0 list-get swap 1 list-get let lo hi in
         lo hi == if lo __is-number "==" __is-word
@@ -151,9 +151,9 @@ word __is-range
 end
 compile-only
 
-#__is-bits [*, spans, from | to] -> [*]
 # The test for the ranges from..to-1, all in 64 values from the first one's start
 # on, by a bit of a constant.
+[*, spans:any, from:any | to:any] -> [*]
 word __is-bits
     0 let spans from to mask in
         spans from list-get 0 list-get let lo in
@@ -170,9 +170,9 @@ word __is-bits
 end
 compile-only
 
-#__is-near [*, spans | from] -> [* | to]
 # How far the ranges from the one at from on go that one test of a bit takes: four
 # or more within 64 values, else the one.
+[*, spans:any | from:any] -> [* | to:any]
 word __is-near
     dup let spans from to in
         spans from list-get 0 list-get 63 + let last in
@@ -183,16 +183,16 @@ word __is-near
 end
 compile-only
 
-#__is-copy [*, k | last] -> [* | name]
 # The word that gets the value for the k-th of some tests, the last one taking it.
+[*, k:any | last:any] -> [* | name:any]
 word __is-copy
     let k last in last if "swap" elif k if "over" else "dup" end end
 end
 compile-only
 
-#__is-emit [*, at, spans | named] -> [*]
 # The program's code: the ranges' tests, and those of the elements that are names (their
 # tokens, for their places).
+[*, at:any, spans:any | named:any] -> [*]
 word __is-emit
     0 0 list-new let at spans named i k out in
         while i spans list-length < do
@@ -218,8 +218,8 @@ word __is-emit
 end
 compile-only
 
-#__is-put [*, out, at | text] -> [*]
 # The words of the text added to out, at the place of the token at.
+[*, out:any, at:any | text:any] -> [*]
 word __is-put
     " " string-split let out at ws in
         ws list-length for i in out at ws i list-get token-with-lexeme list-append drop end
@@ -227,8 +227,8 @@ word __is-put
 end
 compile-only
 
-#__is-text [*, at | parts] -> [*]
 # Strings: a match of them.
+[*, at:any | parts:any] -> [*]
 word __is-text
     list-new let at parts out in
         out at "match [" __is-put
@@ -245,8 +245,8 @@ word __is-text
 end
 compile-only
 
-#__is-numbers [*, at | parts] -> [*]
 # Numbers, characters and names.
+[*, at:any | parts:any] -> [*]
 word __is-numbers
     list-new list-new 0 let at parts spans named i in
         begin
@@ -272,9 +272,9 @@ word __is-numbers
 end
 compile-only
 
-#__is-two? [* | tokens] -> [* | done]
 # The code for two numbers or characters apart, the commonest list by far; anything
 # else is not done.
+[* | tokens:any] -> [* | done:any]
 word __is-two?
     let toks in
         toks list-length 3 == and-if toks 1 list-get token-lexeme "|" string-equal? end not if 0 ret end
@@ -290,8 +290,8 @@ word __is-two?
 end
 compile-only
 
-#is? [* | x] -> [* | flag]
 # Whether the value is one of the elements: `c is? ['0'..'9' | '-']`.
+[* | any] -> [* | bool]
 word is?
     ct-parser-current let at in
         ct-parser-eof? if "" else 0 ct-parser-peek token-lexeme end "[" string-equal?

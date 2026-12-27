@@ -4,7 +4,7 @@ import stdlib.sl
 # overlapping regions in both directions, memcmp / memeq compare as unsigned
 # bytes, memset_bytes / memzero fill.
 
-#puts [*, addr | len] -> [*]
+#puts [*, addr:ptr | len:int] -> [*]
 
 word main
     64 alloc let buf in

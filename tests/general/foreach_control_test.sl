@@ -5,12 +5,12 @@
 import stdlib.sl
 import arr.sl
 
-#find3 [*] -> [* | x]
+[*] -> [* | int]
 word find3
     [ 1 2 3 4 ] dup foreach 3 == if arr_free 3 ret end end arr_free -1
 end
 
-#sum [*] -> [* | n]
+[*] -> [* | n:int]
 word sum
     [ 1 2 3 ] dup 0 swap foreach + end swap arr_free
 end

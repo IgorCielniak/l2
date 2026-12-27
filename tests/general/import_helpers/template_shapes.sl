@@ -9,15 +9,15 @@ struct Extra field n i32 end
 
 template Pair(A B)
     struct Pair field a A* field b B field e Extra* end
-    #Pair.of [*, x:A | y:B] -> [* | p:Pair]
+    [*, A | y:B] -> [* | p:Pair]
     word Pair.of
         Pair.size alloc let x:A y:B p:Pair in x p.a! y p.b! p end
     end
-    #Pair.b2 [* | p:Pair] -> [* | y:int]
+    [* | p:Pair] -> [* | y:int]
     inline word Pair.b2 Pair.b@ __twice end
-    #Pair.n [* | e:Extra] -> [* | n:int]
+    [* | e:Extra] -> [* | n:int]
     word Pair.n Extra.n@ __twice end
-    #Pair.fn [*] -> [* | f:ptr]
+    [*] -> [* | f:ptr]
     word Pair.fn &Pair.of end
 end
 

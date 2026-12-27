@@ -15,11 +15,11 @@ import core.sl
 import ../ct_store.sl
 import ../stackdepth.sl
 
-#_stack-name [* | s] -> [* | text]
+[* | s:any] -> [* | text:any]
 word _stack-name let s in s 0 == if "data  " elif s 1 == if "return" else "native" end end end
 compile-only
 
-#_shown [*, title, need:SdNeed] -> [*]
+[*, title:any | need:SdNeed] -> [*]
 word _shown
     let title need:SdNeed in
         title ":" string-append puts
@@ -38,8 +38,8 @@ word _shown
 end
 compile-only
 
-#_named [*, name | title] -> [* | found]
 # The word's needs printed.
+[*, name:any | title:any] -> [* | found:any]
 word _named
     let name title in
         0 2 for reg in
@@ -51,8 +51,8 @@ word _named
 end
 compile-only
 
-#_on-checked [* | event] -> [*]
 # The word asked for gets code of its own.
+[* | event:any] -> [*]
 word _on-checked
     drop "stack-depth:word" ct-store-get if
         dup ct-definition-get-by-name not if
@@ -63,7 +63,7 @@ word _on-checked
 end
 compile-only
 
-#_on-emitted [* | event] -> [*]
+[* | event:any] -> [*]
 word _on-emitted
     drop ct-program-code sd_new sd-give-trusts
     "stack-depth:word" ct-store-get if
@@ -94,6 +94,7 @@ word _on-emitted
 end
 compile-only
 
+[*] -> [*]
 word plugin-init
     ct-plugin-arg dup nil? if drop else "stack-depth:word" swap ct-store-set end
     "program.checked" "_on-checked" nil ct-event-subscribe drop

@@ -7,26 +7,26 @@ import except.sl
 import gen.sl
 import async.sl
 
-#catches [*] -> [*]
+[*] -> [*]
 word catches
     defer try 1 throw catch drop end end
     2 throw
 end
 
-#throws [*] -> [*]
+[*] -> [*]
 word throws
     defer 8 throw end
     2 throw
 end
 
-#yielding [*] -> [*]
+[*] -> [*]
 word yielding
     defer 50 gen_yield end
     1 gen_yield
     3 throw
 end
 
-#leaving [* | n] -> [*]
+[* | n:int] -> [*]
 word leaving
     let n in
         defer yield end
@@ -35,7 +35,7 @@ word leaving
     end
 end
 
-#task [* | n] -> [*]
+[* | n:int] -> [*]
 word task
     let n in try n leaving catch puti cr end end
 end

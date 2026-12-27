@@ -8,7 +8,7 @@
 ;;; Commentary:
 
 ;; A major mode for L2 (.sl files): highlighting (definitions and their
-;; names, macro parameters, quotations and splices, effect comments,
+;; names, stack effects, macro parameters, quotations and splices,
 ;; strings, characters, numbers, imports, externs, structs, directives,
 ;; `let' locals, the `;' comments of :asm bodies), indentation as
 ;; `l2 fmt' writes it, imenu, formatting with `l2 fmt' and checking with
@@ -104,11 +104,6 @@
                     (>= (line-end-position) pos))
             head))))))
 
-(defun l2--asm-decl-end ()
-  "Where the operands an :asm word declares end on this line: its { or (."
-  (save-excursion
-    (if (re-search-forward "[{(]" (line-end-position) t) (1- (point)) (line-end-position))))
-
 (defun l2--propertize-asm (start end)
   "Mark the ; comments of :asm bodies between START and END."
   (goto-char (or (l2--asm-head-before start) start))
@@ -198,7 +193,7 @@
      (1 font-lock-keyword-face)
      (2 font-lock-function-name-face)
      (3 font-lock-variable-name-face nil t))
-    (,(concat "^[ \t]*\\(kind\\)[ \t]+\\(" l2--name-re "\\)[ \t]+[(a-zA-Z_]")
+    (,(concat "^[ \t]*\\(type\\)[ \t]+\\(" l2--name-re "\\)[ \t]+[(a-zA-Z_]")
      (1 font-lock-keyword-face)
      (2 font-lock-type-face))
     (,(concat "\\_<\\(embed\\)\\_>[ \t]+\\(" l2--name-re "\\)[ \t]+\"")
@@ -271,15 +266,12 @@
      (1 font-lock-keyword-face)
      (2 font-lock-variable-name-face)
      (3 font-lock-keyword-face))
-    ;; :asm NAME [*, a:rax | b:rbx] -> [* | c:rax]: the operands' registers
-    (,(concat "\\_<:asm\\_>[ \t]+" l2--name-re "[ \t]*\\[")
-     ("\\([^][ \t|,:*>-][^][ \t|,:]*\\)\\(?::\\([^][ \t|,]*\\)\\)?"
-      (l2--asm-decl-end) nil
-      (1 font-lock-variable-name-face)
-      (2 font-lock-type-face nil t)))
-    ;; [*, a:int | int] -> [* | int] above a word
+    ;; [*, a:int | int] -> [* | int] above a word: types, and names before a colon
     ("^[ \t]*\\(\\[\\*[^]\"#]*\\][ \t\n]*->[ \t\n]*\\[\\*.*\\)$"
-     (1 font-lock-type-face))
+     (1 font-lock-type-face)
+     ("\\([^][ \t|,():]+\\):"
+      (progn (goto-char (match-beginning 1)) (match-end 1)) nil
+      (1 font-lock-variable-name-face t)))
     ;; :asm NAME (effects ...)
     (,(concat "\\_<:asm\\_>[ \t]+" l2--name-re "[ \t]*(\\([^)\n]*\\))")
      (1 font-lock-builtin-face))

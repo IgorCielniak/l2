@@ -42,7 +42,7 @@ No such file or directory
 ```
 
 Words that return more than one cell have their own way to say it. `file_read` is
-`[*, path | path_len] -> [*, addr, len | ok]`. When it fails, `ok` is 0 and `len` is the
+`[*, path:ptr | path_len:int] -> [*, addr:ptr, len:int | ok:bool]`. When it fails, `ok` is 0 and `len` is the
 negative errno. The comment above a word says what it does on failure:
 `l2 docs file_read` prints it.
 
@@ -51,14 +51,14 @@ negative errno. The comment above a word says what it does on failure:
 <!-- exercise: explain -->
 
 `explain` gets the result of a word such as `open_file`. It shall leave "ok" for a result
-that is not negative, and the text of the error for one that is. There is only the comment yet. Write
+that is not negative, and the text of the error for one that is. There is only the effect yet. Write
 the whole word.
 
 ```l2 start
 import stdlib.sl
 import errno.sl
 
-#explain [* | res:int] -> [* | s:str]
+[* | res:int] -> [* | s:str]
 ```
 
 ```l2 tests
@@ -93,7 +93,7 @@ end
 import stdlib.sl
 import errno.sl
 
-#explain [* | res:int] -> [* | s:str]
+[* | res:int] -> [* | s:str]
 word explain
   dup 0 < if strerror
   else drop "ok"
@@ -153,8 +153,8 @@ import stdlib.sl
 import fs.sl
 import errno.sl
 
-#save-twice [*, text | len] -> [* | res]
 # Writes the text to two files: 0, or a negative errno.
+[*, text:ptr | len:int] -> [* | res:int]
 word save-twice
   let text:str in
     "/tmp/l2-errors-1" text file_write ?ret drop
@@ -192,11 +192,11 @@ import stdlib.sl
 import str.sl
 import errno.sl
 
-#number [* | s:str] -> [* | n:int]
 # The number (not below 0), or a negative errno.
+[* | s:str] -> [* | n:int]
 word number parse_int not if drop EINVAL neg end end
 
-#after [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word after
   # your code goes here
 end
@@ -232,11 +232,11 @@ import stdlib.sl
 import str.sl
 import errno.sl
 
-#number [* | s:str] -> [* | n:int]
 # The number (not below 0), or a negative errno.
+[* | s:str] -> [* | n:int]
 word number parse_int not if drop EINVAL neg end end
 
-#after [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word after
   number ?ret
   1 +
@@ -252,7 +252,7 @@ Worth keeping: `?ret` leaves the word with a negative result, and goes on with a
 `settings` is several words deep when it finds a bad line: `main` calls `load`, which
 calls `load-line`, which calls `load` again for an `include`. None of them can do
 anything about the error except pass it on. For this there are exceptions, in
-`except.sl`. `throw` (`[* | err] -> [*]`) leaves all the words up to the innermost
+`except.sl`. `throw` (`[* | err:any] -> [*]`) leaves all the words up to the innermost
 `try`. Its `catch` part runs with the error on the stack:
 
 ```l2
@@ -261,13 +261,13 @@ import str.sl
 import errno.sl
 import except.sl
 
-#port [*, addr | len] -> [* | n]
+[*, addr:ptr | len:int] -> [* | n:int]
 word port
   parse_int not if "not a number" throw_msg end
   dup 1 < over 65535 > or if ERANGE neg throw end
 end
 
-#show-port [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word show-port
   let text:str in
     try
@@ -300,12 +300,12 @@ error record with a code and a message:
 
 | Word | Effect |
 |---|---|
-| `throw` | `[* \| err] -> [*]`: throw a number or a record |
-| `throw_msg` | `[*, addr \| len] -> [*]`: throw a new record with this message and the code 1 |
-| `err_new` | `[*, code, addr \| len] -> [* \| err]`: a record, not thrown yet |
+| `throw` | `[* \| err:any] -> [*]`: throw a number or a record |
+| `throw_msg` | `[*, addr:ptr \| len:int] -> [*]`: throw a new record with this message and the code 1 |
+| `err_new` | `[*, code:int, addr:ptr \| len:int] -> [* \| err:ptr]`: a record, not thrown yet |
 | `err_code`, `err_msg` | read either kind; the message of a number is its `strerror` |
-| `err_free` | `[* \| err] -> [*]`: frees a record, does nothing for a number |
-| `rethrow` | `[* \| err] -> [*]`: throw it again, to the `try` around this one |
+| `err_free` | `[* \| err:ptr] -> [*]`: frees a record, does nothing for a number |
+| `rethrow` | `[* \| err:any] -> [*]`: throw it again, to the `try` around this one |
 
 When an error is thrown, the stacks go back to where they were at the `try`. So the
 `catch` part finds the cells that were there when the `try` began, and the error on
@@ -347,7 +347,7 @@ Dividing by zero ends a program at once. `divide` shall throw an error with the 
 import stdlib.sl
 import except.sl
 
-#divide [*, a:int | b:int] -> [* | n:int]
+[*, a:int | b:int] -> [* | n:int]
 word divide
   /
 end
@@ -386,7 +386,7 @@ end
 import stdlib.sl
 import except.sl
 
-#divide [*, a:int | b:int] -> [* | n:int]
+[*, a:int | b:int] -> [* | n:int]
 word divide
   dup 0 == if "division by zero" throw_msg end
   /
@@ -409,12 +409,12 @@ import stdlib.sl
 import str.sl
 import except.sl
 
-#port [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word port
   parse_int not if "not a number" throw_msg end
 end
 
-#port-or [*, s:str | other:int] -> [* | n:int]
+[*, s:str | other:int] -> [* | n:int]
 word port-or
   let s:str other in
     s port
@@ -458,12 +458,12 @@ import stdlib.sl
 import str.sl
 import except.sl
 
-#port [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word port
   parse_int not if "not a number" throw_msg end
 end
 
-#port-or [*, s:str | other:int] -> [* | n:int]
+[*, s:str | other:int] -> [* | n:int]
 word port-or
   let s:str other in
     try s port
@@ -489,11 +489,11 @@ are done with it.
 import stdlib.sl
 import except.sl
 
-#store [* | n:int] -> [* | res:int]
 # Only numbers below 100 have room.
+[* | n:int] -> [* | res:int]
 word store 100 < if 0 else -28 end end
 
-#save [* | n:int] -> [*]
+[* | n:int] -> [*]
 word save
   store drop
   # your code goes here
@@ -529,11 +529,11 @@ cannot save
 import stdlib.sl
 import except.sl
 
-#store [* | n:int] -> [* | res:int]
 # Only numbers below 100 have room.
+[* | n:int] -> [* | res:int]
 word store 100 < if 0 else -28 end end
 
-#save [* | n:int] -> [*]
+[* | n:int] -> [*]
 word save
   store ?fail "cannot save" drop
   "saved" puts
@@ -583,8 +583,8 @@ place for error messages back to the file that has the `include`:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/settings.sl)
-#load [*, path | path_len] -> [*]
 # Prints the settings of the file and of the ones it includes.
+[*, path:ptr | path_len:int] -> [*]
 word load
   depth-now @ MAX_DEPTH == if E_DEEP "too many includes inside each other" fail end
   file @ file-len @ line-no @
@@ -623,7 +623,7 @@ stays open. Mend it, so that it is closed in both cases.
 import stdlib.sl
 import except.sl
 
-#work [* | n:int] -> [*]
+[* | n:int] -> [*]
 word work
   let n in
     "open" puts
@@ -666,7 +666,7 @@ a bad number
 import stdlib.sl
 import except.sl
 
-#work [* | n:int] -> [*]
+[* | n:int] -> [*]
 word work
   let n in
     "open" puts
@@ -698,8 +698,8 @@ import errno.sl
 import hma.sl
 import on_failure.sl
 
-#numbers [* | n:int] -> [* | block-or-err]
 # A new block with 0 to n-1, or a negative number.
+[* | n:int] -> [* | block-or-err:ptr]
 word numbers
   let n in
     64 halloc
@@ -714,7 +714,7 @@ end
 
 word main
   4 numbers dup 8 + @ puti cr hfree
-  9 numbers strerror puts
+  9 numbers as int strerror puts
   0
 end
 ```
@@ -743,7 +743,7 @@ import errno.sl
 import hma.sl
 import on_failure.sl
 
-#box [* | n:int] -> [* | box-or-err]
+[* | n:int] -> [* | box-or-err:any]
 word box
   let n in
     8 halloc
@@ -757,7 +757,7 @@ end
 
 word main
   7 box dup @ puti cr hfree
-  -1 box puti cr
+  -1 box as int puti cr
   halloc_count puti " left" puts
   0
 end
@@ -788,7 +788,7 @@ import errno.sl
 import hma.sl
 import on_failure.sl
 
-#box [* | n:int] -> [* | box-or-err]
+[* | n:int] -> [* | box-or-err:ptr]
 word box
   let n in
     8 halloc
@@ -803,7 +803,7 @@ end
 
 word main
   7 box dup @ puti cr hfree
-  -1 box puti cr
+  -1 box as int puti cr
   halloc_count puti " left" puts
   0
 end
@@ -821,8 +821,8 @@ the mistake knows, so `fail` puts the place into the message:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/settings.sl)
-#fail [*, code, addr | len] -> [*]
 # Throws an error with the code and the message, after the file and the line.
+[*, code:int, addr:ptr | len:int] -> [*]
 word fail
   let code why:str in
     code file @ file-len @ line-no @ why "%s:%d: %s" sprintf err_new throw
@@ -845,8 +845,8 @@ command line. One bad file must not stop the others:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/settings.sl)
-#load-ok? [*, path | path_len] -> [* | flag]
 # Loads the file: 0 when it failed, the error reported.
+[*, path:ptr | path_len:int] -> [* | bool]
 word load-ok?
   let path:str in
     try
@@ -928,7 +928,7 @@ uncaught error: Permission denied (-13)
   thrown in word main
 ```
 
-For a small script that is often good enough. `die` (`[*, addr | len] -> [*]`) prints
+For a small script that is often good enough. `die` (`[*, addr:ptr | len:int] -> [*]`) prints
 `error: ` and a message, and ends the program with status 1. `dief` of `fmt.sl` formats
 the message as `printf` does.
 
@@ -941,9 +941,9 @@ the message as `printf` does.
 
 ## Exercises
 
-1. Write `retry` (`[* | n] -> [* | res]`) that calls a word `attempt` (`[*] -> [* | res]`) up to
+1. Write `retry` (`[* | n:int] -> [* | res:any]`) that calls a word `attempt` (`[*] -> [* | res:any]`) up to
    n times, until its result is not negative, and returns the last result.
-2. Write `sum-file` (`[*, path | path_len] -> [* | sum]`): the sum of the numbers in a file, one in
+2. Write `sum-file` (`[*, path:ptr | path_len:int] -> [* | sum:any]`): the sum of the numbers in a file, one in
    each line. Throw a message when the file cannot be read or a line is no number. Leak
    nothing in either case.
 
@@ -959,11 +959,11 @@ import gvars.sl
 
 global tries
 
-#attempt [*] -> [* | res]
 # Fails twice, then works.
+[*] -> [* | res:int]
 word attempt 1 tries+! tries @ 3 < if EAGAIN neg else 7 end end
 
-#retry [* | n] -> [* | res]
+[* | n:int] -> [* | res:int]
 word retry
   0 swap
   for
@@ -972,7 +972,7 @@ word retry
   end
 end
 
-#sum-file [*, path | path_len] -> [* | sum]
+[*, path:ptr | path_len:int] -> [* | sum:any]
 word sum-file
   file_read not if nip throw end
   let text:str in
@@ -989,7 +989,7 @@ word sum-file
   end
 end
 
-#show-sum [*, path | path_len] -> [*]
+[*, path:ptr | path_len:int] -> [*]
 word show-sum
   try sum-file puti cr catch nip nip dup err_msg puts err_free end
 end

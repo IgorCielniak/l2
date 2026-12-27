@@ -22,16 +22,16 @@ const ROUNDS 300
 
 global failures
 
-#check [* | flag] -> [*]
 # Counts a failed check (on the thread's own count, kept in a cell).
+[* | bool] -> [*]
 word check not if failures 1 atomic_add drop end end
 
-#counter [* | n] -> [*]
 # A generator's word: 0 .. n-1.
+[* | n:int] -> [*]
 word counter 0 swap for dup gen_yield 1 + end drop end
 
-#gen_sum [* | n] -> [* | sum]
 # The sum of a counter generator's values.
+[* | n:int] -> [* | sum:any]
 word gen_sum
     &counter swap gen_new_arg
     0
@@ -41,26 +41,26 @@ end
 
 global defers
 
-#defer_hit [*] -> [*]
+[*] -> [*]
 word defer_hit defers 1 atomic_add drop end
 
-#deferred [* | cell] -> [*]
 # Adds 10 to the cell, and defers a count of the deferred words run.
+[* | cell:ptr] -> [*]
 word deferred
     defer defer_hit end
     dup @ 10 + !
 end
 
-#task_add [* | cell] -> [*]
 # An async task: three steps, yielding between them.
+[* | cell:ptr] -> [*]
 word task_add
     dup 1 atomic_add drop yield
     dup 1 atomic_add drop yield
     1 atomic_add drop
 end
 
-#round [* | i] -> [*]
 # One round of checks with the thread's number i.
+[* | i:int] -> [*]
 word round
     let i in
         # numbers to text
@@ -99,7 +99,7 @@ word round
     end
 end
 
-#worker [* | i] -> [* | failures]
+[* | i:int] -> [* | failures:int]
 word worker
     dup srand
     depth 1 == check

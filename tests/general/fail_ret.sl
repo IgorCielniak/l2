@@ -3,7 +3,7 @@
 import stdlib.sl
 import errno.sl
 
-#open_it [* | n:int] -> [*, x:int | res:int]
+[* | n:int] -> [*, int | res:int]
 word open_it
     let n in
         n 0 == if 0 ENOENT fail-ret end
@@ -14,11 +14,11 @@ word open_it
 end
 
 # The word's other way out leaves its value: nothing after fail-ret is asked for.
-#chosen [* | n:int] -> [* | res:int]
+[* | n:int] -> [* | res:int]
 word chosen dup 5 < if 10 * else drop EPERM fail-ret end end
 
 # In loops and frames: their cells are dropped.
-#deep [* | n:int] -> [* | res:int]
+[* | n:int] -> [* | res:int]
 word deep
     let n in
         defer "left" puts end
@@ -31,11 +31,11 @@ word deep
     0
 end
 
-#passed [* | fd:Fd] -> [* | fd:Fd]
+[* | fd:Fd] -> [* | fd:Fd]
 word passed dup 0 < if fail-ret end end
 
 # At compile time.
-#ct-half [* | n] -> [* | res]
+[* | n:int] -> [* | res:any]
 word ct-half dup 2 % if drop EINVAL fail-ret end 2 / end
 compile-only
 word ct-check

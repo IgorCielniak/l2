@@ -96,13 +96,13 @@ global o_labels         # what the markers name: ours, base, theirs (a string li
 #  Lines
 # ---------------------------------------------------------------------------
 
-#one-of? [*, text, len, words | words_len] -> [* | flag]
+[*, text:ptr, len:int, words:ptr | words_len:int] -> [* | bool]
 word one-of?
     split_ws let a n l in l a n strlist_contains? l strlist_free end
 end
 
-#text-end [*, side:Side, at | quote] -> [* | end]
 # After the string, character or quotation that is open at AT.
+[*, side:Side, at:int | quote:int] -> [* | end:int]
 word text-end
     let s:Side at q in
         while at s.len@ < do
@@ -116,8 +116,8 @@ word text-end
     end
 end
 
-#token-end [*, side:Side | at] -> [* | end]
 # After the token that begins at AT.
+[*, side:Side | at:int] -> [* | end:int]
 word token-end
     let s:Side at in
         s.text@ at + u8@
@@ -138,21 +138,21 @@ word token-end
     end
 end
 
-#closer? [*, token | len] -> [* | flag]
 # The token can be the last of a definition.
+[*, token:any | len:int] -> [* | bool]
 word closer?
     let t n in t n is? ["end" | "}" | ";"] end
 end
 
 const MODIFIERS "inline immediate compile-only compile-time must-use wrapping pure noinline noreturn static runtime-only priority"
 
-#after-closer? [*, token | len] -> [* | flag]
 # The token can come after a definition's end, on its line.
+[*, token:ptr | len:int] -> [* | bool]
 word after-closer?
     let t n in t n MODIFIERS one-of? t n "command" streq or t n "\"" starts_with? or end
 end
 
-#next-line [*, side:Side, from | inside] -> [* | line:Line]
+[*, side:Side, from:int | inside:int] -> [* | line:Line]
 word next-line
     let s:Side from inside in
         s.lines@ s.nlines@ Line.[]
@@ -161,8 +161,8 @@ word next-line
     end
 end
 
-#read-lines [* | side:Side] -> [*]
 # The side's lines, and which of them begin inside a token.
+[* | side:Side] -> [*]
 word read-lines
     let s:Side in
         s.text@ s.len@ 2
@@ -213,19 +213,19 @@ end
 #  Items
 # ---------------------------------------------------------------------------
 
-#line [*, side:Side | i] -> [* | line:Line]
+[*, side:Side | i:int] -> [* | line:Line]
 word line swap Side.lines@ swap Line.[] end
 
-#line-text [*, side:Side | i] -> [*, addr | len]
 # With its newline.
+[*, side:Side | i:int] -> [*, addr:ptr | len:int]
 word line-text
     let s:Side i in
         s i line Line.from@ let from in s.text@ from + s i 1 + line Line.from@ from - end
     end
 end
 
-#kind-at [* | words] -> [* | i]
 # Which of a line's words says what is defined (-1: none).
+[* | words:ptr] -> [* | i:int]
 word kind-at
     let l in
         l strlist_len 6 min for i in
@@ -240,8 +240,8 @@ word kind-at
     end
 end
 
-#defines? [*, side:Side | i] -> [* | flag]
 # The line begins a definition.
+[*, side:Side | i:int] -> [* | bool]
 word defines?
     let s:Side i in
         s i line Line.indented@ s i line Line.class@ CODE != or if 0 ret end
@@ -249,8 +249,8 @@ word defines?
     end
 end
 
-#about-next? [*, side:Side | i] -> [* | flag]
 # The line is one before a definition that is about it (`@timeout 60`).
+[*, side:Side | i:int] -> [* | bool]
 word about-next?
     let s:Side i in
         i s.nlines@ >= if 0 ret end
@@ -258,8 +258,8 @@ word about-next?
     end
 end
 
-#about-last? [*, side:Side | i] -> [* | flag]
 # The line is one after a definition that is about it (`compile-only`).
+[*, side:Side | i:int] -> [* | bool]
 word about-last?
     let s:Side i in
         i s.nlines@ >= if 0 ret end
@@ -271,8 +271,8 @@ word about-last?
     end
 end
 
-#past-inside [*, side:Side | i] -> [* | i]
 # The first line from I on that does not begin inside a token.
+[*, side:Side | i:int] -> [* | i:int]
 word past-inside
     let s:Side i in
         while i s.nlines@ < and-if s i line Line.inside@ end do 1 i+! end
@@ -280,10 +280,10 @@ word past-inside
     end
 end
 
-#item-end [*, side:Side, i | body] -> [* | end]
 # After the last line of what begins at line I: the lines set in from the
 # start of a line, and the `end` at the start of one.  Of a definition that
 # has a body also other lines up to its end.
+[*, side:Side, i:int | body:bool] -> [* | end:int]
 word item-end
     0 0
     let s:Side i body last deeper in
@@ -314,9 +314,9 @@ word item-end
     end
 end
 
-#called [*, line, len, kind | kind_len] -> [*, key | key_len]
 # What the definition is compared by: its name; the whole line of an import
 # or a test; `callback NAME`, which is beside a word of the name.
+[*, line:ptr, len:int, kind:ptr | kind_len:int] -> [*, key:ptr | key_len:int]
 word called
     let a n k kn in
         a n trim n! a!
@@ -338,8 +338,8 @@ word called
     end
 end
 
-#item-add [*, side:Side, class, from, code | to] -> [* | item:Item]
 # The lines, of which those before CODE are the comment above it.
+[*, side:Side, class:int, from:int, code:int | to:int] -> [* | item:Item]
 word item-add
     let s:Side class from code to in
         Item.size alloc
@@ -358,8 +358,8 @@ word item-add
     end
 end
 
-#read-definition [*, side:Side, from | code] -> [* | to]
 # What begins at line CODE, a comment above it at FROM.
+[*, side:Side, from:int | code:int] -> [* | to:int]
 word read-definition
     let s:Side from code in
         s code line-text split_ws dup kind-at
@@ -384,8 +384,8 @@ word read-definition
     end
 end
 
-#read-items [* | side:Side] -> [*]
 # The side cut into items: what it is from the first byte to the last.
+[* | side:Side] -> [*]
 word read-items
     let s:Side in
         64 da_new s.items!
@@ -407,19 +407,19 @@ word read-items
     end
 end
 
-#item [*, side:Side | i] -> [* | item:Item]
+[*, side:Side | i:int] -> [* | item:Item]
 word item swap Side.items@ swap da_get end
 
-#items [* | side:Side] -> [* | n]
+[* | side:Side] -> [* | n:int]
 word items Side.items@ da_len end
 
-#key-count [*, side:Side, key | key_len] -> [* | n]
 # How many of the side's items have the key.
+[*, side:Side, key:ptr | key_len:int] -> [* | n:int]
 word key-count
     let s:Side k kn in s.counts@ k kn smap_find let n found in found if n else 0 end end end
 end
 
-#count-keys [* | side:Side] -> [*]
+[* | side:Side] -> [*]
 word count-keys
     let s:Side in
         s items 16 + smap_new s.counts!
@@ -433,10 +433,10 @@ word count-keys
     end
 end
 
-#tell-apart [* | side:Side] -> [*]
 # The keys of definitions that are there several times (the words of an
 # `ifdef` and its `elsedef`) with their number, when all three files have
 # as many; else, and blocks without a name, they are compared by their text.
+[* | side:Side] -> [*]
 word tell-apart
     let s:Side in
         s items 16 + smap_new
@@ -463,8 +463,8 @@ word tell-apart
     end
 end
 
-#index-items [* | side:Side] -> [*]
 # The side's index: the numbers of the definitions by key.
+[* | side:Side] -> [*]
 word index-items
     let s:Side in
         s items 16 + smap_new s.index!
@@ -476,8 +476,8 @@ word index-items
     end
 end
 
-#by-key [*, side:Side | item:Item] -> [* | i]
 # The side's definition of the item's name (-1: none).
+[*, side:Side | item:Item] -> [* | i:int]
 word by-key
     let s:Side m:Item in
         m.class@ DEFINITION != if -1 ret end
@@ -489,9 +489,9 @@ end
 #  The items of two files compared
 # ---------------------------------------------------------------------------
 
-#full-items [* | side:Side] -> [*, numbers | keys]
 # The items that are not blank lines, and what diff_lines compares of them:
 # definitions are the same by name, others by text.
+[* | side:Side] -> [*, numbers:ptr | keys:ptr]
 word full-items
     let s:Side in
         s items da_new strlist_new let l keys in
@@ -507,8 +507,8 @@ word full-items
     end
 end
 
-#of-class [*, side:Side, numbers | class] -> [* | numbers]
 # The items of the class.
+[*, side:Side, numbers:ptr | class:int] -> [* | numbers:ptr]
 word of-class
     let s:Side from class in
         from da_len da_new
@@ -518,15 +518,15 @@ word of-class
     end
 end
 
-#same-item [*, side:Side, own | at] -> [*]
 # The side's item is BASE's item AT.
+[*, side:Side, own:int | at:int] -> [*]
 word same-item
     let s:Side own at in s.at@ at own da_set_at s own item at Item.base! end
 end
 
-#pair-texts [*, side:Side, gone, added | class] -> [*]
 # As many comments (or other lines) are added as are gone: each is one of
 # them, changed.
+[*, side:Side, gone:ptr, added:ptr | class:int] -> [*]
 word pair-texts
     let s:Side gone added class in
         base_side @ gone class of-class s added class of-class
@@ -537,8 +537,8 @@ word pair-texts
     end
 end
 
-#place-run [*, side:Side, gone, added | gaps] -> [*]
 # What is between two items that are the same.
+[*, side:Side, gone:ptr, added:ptr | gaps:ptr] -> [*]
 word place-run
     let s:Side gone added gaps in
         s gone added COMMENT pair-texts
@@ -554,8 +554,8 @@ word place-run
     end
 end
 
-#match-items [* | side:Side] -> [*]
 # Which item of BASE each of the side's is, blank lines aside.
+[* | side:Side] -> [*]
 word match-items
     let s:Side in
         base_side @ full-items s full-items
@@ -574,8 +574,8 @@ word match-items
     end
 end
 
-#next-match [*, side:Side | i] -> [* | own]
 # The side's item that is the next of BASE's from I on that it has.
+[*, side:Side | i:int] -> [* | own:any]
 word next-match
     let s:Side i in
         while i base_side @ items < and-if s.at@ i da_get 0 < end do 1 i+! end
@@ -583,8 +583,8 @@ word next-match
     end
 end
 
-#match-blanks [* | side:Side] -> [*]
 # The blank lines between two items that are the same, in their order.
+[* | side:Side] -> [*]
 word match-blanks
     let s:Side in
         s 0 next-match 0 let limit own in
@@ -602,9 +602,9 @@ word match-blanks
     end
 end
 
-#align [* | side:Side] -> [*]
 # Which item of BASE each of the side's is, and between which of BASE's the
 # others are.
+[* | side:Side] -> [*]
 word align
     let s:Side in
         base_side @ items 1 + let n in
@@ -627,8 +627,8 @@ word align
     end
 end
 
-#blank-pair? [*, i | k] -> [* | flag]
 # BASE's items are two blank lines.
+[*, i:int | k:int] -> [* | bool]
 word blank-pair?
     let i k in
         k base_side @ items >= if 0 ret end
@@ -636,9 +636,9 @@ word blank-pair?
     end
 end
 
-#gone-blank [*, side:Side | i] -> [*]
 # A blank line of BASE that is gone: of those above it the first after an item
 # that is gone too.
+[*, side:Side | i:int] -> [*]
 word gone-blank
     let s:Side i in
         i
@@ -654,9 +654,9 @@ word gone-blank
     end
 end
 
-#slide [* | side:Side] -> [*]
 # Of the blank lines around what the side removed or added, the one after it
 # went or came with it: so both sides' changes are read alike.
+[* | side:Side] -> [*]
 word slide
     let s:Side in
         base_side @ items for i in
@@ -699,7 +699,7 @@ end
 global g_tmp            # the directory git merge-file reads its files in
 global g_tmp_len
 
-#tmp-file [*, name, name_len, text | text_len] -> [*, path | path_len]
+[*, name:ptr, name_len:int, text:ptr | text_len:int] -> [*, path:ptr | path_len:int]
 word tmp-file
     let n nn t tn in
         g_tmp @ 0 == if
@@ -712,8 +712,8 @@ word tmp-file
     end
 end
 
-#git-merge [*, base, base_len, ours, ours_len, theirs, theirs_len, option | option_len] -> [*, text, len | conflicts]
 # The lines merged by git.
+[*, base:ptr, base_len:int, ours:ptr, ours_len:int, theirs:ptr, theirs_len:int, option:ptr | option_len:int] -> [*, text:ptr, len:int | conflicts:int]
 word git-merge
     let b bn o on t tn p pn in
         o on t tn streq if o on 0 ret end
@@ -728,9 +728,9 @@ word git-merge
     end
 end
 
-#merge-text [*, base, base_len, ours, ours_len, theirs | theirs_len] -> [*, text | len]
 # The lines merged by git, and the tables in them by entries; g_conflicts
 # gets the number of conflicts more.
+[*, base:ptr, base_len:int, ours:ptr, ours_len:int, theirs:ptr | theirs_len:int] -> [*, text:ptr | len:int]
 word merge-text
     let b bn o on t tn in
         b bn o on t tn "-q" git-merge
@@ -748,10 +748,9 @@ word merge-text
     end
 end
 
-#solve [*, base, base_len, ours, ours_len, theirs, theirs_len | how] -> [*, base, base_len, ours, ours_len, theirs, theirs_len | left]
 # The three texts with git's merge where it is clean, and at each conflict
-# what `how` makes of it: [*, base, base_len, ours, ours_len, theirs |
-# theirs_len] -> [*, text, len | ok].  Left: the conflicts not solved.
+# what `how` makes of it: [*, base:ptr, base_len:int, ours:ptr, ours_len:int, theirs:ptr | theirs_len:int] -> [*, text:any, len:int | ok:bool].  Left: the conflicts not solved.
+[*, base:ptr, base_len:int, ours:ptr, ours_len:int, theirs:ptr, theirs_len:int | how:ptr] -> [*, base:ptr, base_len:int, ours:ptr, ours_len:int, theirs:ptr, theirs_len:int | left:any]
 word solve
     let how in
         "--diff3" git-merge drop lines how
@@ -792,11 +791,11 @@ word solve
     end
 end
 
-#add-line [*, sb, line | len] -> [* | sb]
+[*, sb:ptr, line:ptr | len:int] -> [* | sb:ptr]
 word add-line strbuf_append '\n' strbuf_append_char end
 
-#mark? [*, line, len | byte] -> [* | flag]
 # The line is one of git's: the byte as often as the markers are long.
+[*, line:ptr, len:int | byte:int] -> [* | bool]
 word mark?
     let a n c in
         o_marker @ o_marker_len @ parse_int drop let size in
@@ -813,8 +812,8 @@ end
 
 const TABLE_ROWS 8      # from how many lines on a string is a table
 
-#rows [*, line | len] -> [*, text, len | n]
 # The line cut after each `\n` in it, and how many there are.
+[*, line:ptr | len:int] -> [*, text:ptr, len:int | n:int]
 word rows
     let a n in
         n 16 + strbuf_new 0 0
@@ -831,9 +830,9 @@ word rows
     end
 end
 
-#merge-rows [*, base, base_len, ours, ours_len, theirs | theirs_len] -> [*, text, len | ok]
 # Lines both sides changed, as many on each: each is a table or was changed
 # on one side only.
+[*, base:ptr, base_len:int, ours:ptr, ours_len:int, theirs:ptr | theirs_len:int] -> [*, text:ptr, len:int | ok:bool]
 word merge-rows
     let b bn o on t tn in
         b bn lines o on lines t tn lines 256 strbuf_new
@@ -849,7 +848,7 @@ word merge-rows
     end
 end
 
-#merge-table [*, base, base_len, ours, ours_len, theirs | theirs_len] -> [*, line, len | ok]
+[*, base:ptr, base_len:int, ours:ptr, ours_len:int, theirs:ptr | theirs_len:int] -> [*, line:ptr, len:int | ok:bool]
 word merge-table
     let b bn o on t tn in
         o on t tn streq b bn t tn streq or if o on 1 ret end
@@ -866,8 +865,8 @@ word merge-table
     end
 end
 
-#as-row [*, text | len] -> [*, line | len]
 # What rows cut, as one line again.
+[*, text:ptr | len:int] -> [*, line:ptr | len:int]
 word as-row
     let a n in
         n 2 * strbuf_new
@@ -881,8 +880,8 @@ word as-row
     end
 end
 
-#both-new [*, base, base_len, ours, ours_len, theirs | theirs_len] -> [*, text, len | ok]
 # Entries both put at one place, none the same.
+[*, base:ptr, base_len:int, ours:ptr, ours_len:int, theirs:ptr | theirs_len:int] -> [*, text:ptr, len:int | ok:bool]
 word both-new
     let b bn o on t tn in
         bn if "" 0 ret end
@@ -895,8 +894,8 @@ word both-new
     end
 end
 
-#entries [*, text | len] -> [* | names]
 # Of the lines `~~~ NAME` when there are any, else each line's first word.
+[*, text:ptr | len:int] -> [* | names:ptr]
 word entries
     lines strlist_new strlist_new
     let l marked first in
@@ -910,8 +909,8 @@ word entries
     end
 end
 
-#put [*, text | len] -> [*]
 # Into the result, on a line of its own.
+[*, text:ptr | len:int] -> [*]
 word put
     let a n in
         n 0 == if ret end
@@ -922,26 +921,26 @@ word put
     end
 end
 
-#item-text [* | item:Item] -> [*, text | len]
 # (0: nothing)
+[* | item:Item] -> [*, text:ptr | len:int]
 word item-text
     dup 0 == if drop "" else dup Item.text@ swap Item.len@ end
 end
 
-#item-doc [* | item:Item] -> [*, text | len]
+[* | item:Item] -> [*, text:ptr | len:int]
 word item-doc
     dup 0 == if drop "" else dup Item.text@ swap Item.doc_len@ end
 end
 
-#item-code [* | item:Item] -> [*, text | len]
+[* | item:Item] -> [*, text:ptr | len:int]
 word item-code
     dup 0 == if drop "" else
         let m:Item in m.text@ m.doc_len@ + m.len@ m.doc_len@ - end
     end
 end
 
-#put-merged [*, base:Item, ours:Item | theirs:Item] -> [*]
 # One item, each 0 where it is not there.
+[*, base:Item, ours:Item | theirs:Item] -> [*]
 word put-merged
     let b o t in
         # (removed on one side: the whole of it is the other's)
@@ -953,15 +952,15 @@ word put-merged
     end
 end
 
-#side-item [*, side:Side | i] -> [* | item:Item]
 # 0 for -1.
+[*, side:Side | i:int] -> [* | item:Item]
 word side-item dup 0 < if 2drop 0 else item end end
 
-#other-side [* | side:Side] -> [* | side:Side]
+[* | side:Side] -> [* | side:Side]
 word other-side our_side @ == if their_side @ else our_side @ end end
 
-#put-definition [*, side:Side | item:Item] -> [*]
 # One that the side put somewhere: new, or moved.
+[*, side:Side | item:Item] -> [*]
 word put-definition
     let s:Side m:Item in
         base_side @ dup m by-key side-item
@@ -974,7 +973,7 @@ word put-definition
     end
 end
 
-#put-items [*, side:Side | numbers] -> [*]
+[*, side:Side | numbers:ptr] -> [*]
 word put-items
     let s:Side l in
         l da_len for i in
@@ -985,15 +984,15 @@ word put-items
     end
 end
 
-#items-text [*, side:Side | numbers] -> [*, text | len]
+[*, side:Side | numbers:ptr] -> [*, text:ptr | len:int]
 word items-text
     let s:Side l in
         256 strbuf_new l da_len for i in s l i da_get item item-text strbuf_append end strbuf_str
     end
 end
 
-#const-value [* | item:Item] -> [* | n]
 # The number a constant is, when it is more than 1 (else 0).
+[* | item:Item] -> [* | n:int]
 word const-value
     item-code split_ws let l in
         l strlist_len 3 < if 0 ret end
@@ -1002,8 +1001,8 @@ word const-value
     end
 end
 
-#same-number? [*, ours | theirs] -> [* | flag]
 # Both added a constant of the same number: maybe the next free one.
+[*, ours:ptr | theirs:ptr] -> [* | bool]
 word same-number?
     let o t in
         o da_len for i in
@@ -1016,16 +1015,16 @@ word same-number?
     end
 end
 
-#how-many [*, side:Side, numbers | class] -> [* | n]
+[*, side:Side, numbers:ptr | class:int] -> [* | n:int]
 word how-many of-class da_len end
 
-#code-in? [*, ours | theirs] -> [* | flag]
 # There are lines outside definitions: an `ifdef` holds for what comes after
 # it, so what the other side put there may not stand beside it.
+[*, ours:ptr | theirs:ptr] -> [* | bool]
 word code-in? their_side @ swap CODE how-many swap our_side @ swap CODE how-many or end
 
-#put-both [*, ours | theirs] -> [*]
 # What both put at one place, with nothing in common.
+[*, ours:ptr | theirs:ptr] -> [*]
 word put-both
     let o t in
         o da_len our_side @ o BLANK how-many == if
@@ -1044,9 +1043,9 @@ word put-both
     end
 end
 
-#text-keys [*, side:Side | numbers] -> [* | list]
 # The items' texts to be compared with the other side's; a blank line is as
 # no other.
+[*, side:Side | numbers:ptr] -> [* | list:ptr]
 word text-keys
     let s:Side l in
         strlist_new
@@ -1058,8 +1057,8 @@ word text-keys
     end
 end
 
-#moved-comment? [* | item:Item] -> [* | flag]
 # Their comment is one of BASE's that they moved, and we did too.
+[* | item:Item] -> [* | bool]
 word moved-comment?
     let m:Item in
         m.class@ COMMENT != if 0 ret end
@@ -1076,9 +1075,9 @@ word moved-comment?
     end
 end
 
-#left-out? [*, side:Side | item:Item] -> [* | flag]
 # What the side added is not put there: it is in the result already, or it is
 # theirs and ours is an added one too.
+[*, side:Side | item:Item] -> [* | bool]
 word left-out?
     let s:Side m:Item in
         m.done@ if 1 ret end
@@ -1088,8 +1087,8 @@ word left-out?
     end
 end
 
-#blank-at? [*, side:Side | i] -> [* | flag]
 # The side's item is a blank line (also before its first and after its last).
+[*, side:Side | i:int] -> [* | bool]
 word blank-at?
     let s:Side i in
         i 0 < i s items >= or if 1 ret end
@@ -1097,9 +1096,9 @@ word blank-at?
     end
 end
 
-#left [*, side:Side | numbers] -> [* | numbers]
 # Those that are put here; of the blank lines on both sides of one left out
 # one goes too.
+[*, side:Side | numbers:ptr] -> [* | numbers:ptr]
 word left
     let s:Side l in
         l da_len da_new 0
@@ -1118,8 +1117,8 @@ word left
     end
 end
 
-#put-gap [* | gap] -> [*]
 # What the sides put before BASE's item (or at the end).
+[* | gap:int] -> [*]
 word put-gap
     let gap in
         our_side @ dup Side.added@ gap da_get left
@@ -1147,9 +1146,9 @@ word put-gap
     end
 end
 
-#blank-after-added? [*, i, ours | theirs] -> [* | flag]
 # BASE's item is a blank line that one side removed, with what was before it,
 # and the other side has it after something it added there.
+[*, i:int, ours:Item | theirs:Item] -> [* | bool]
 word blank-after-added?
     let i o t in
         base_side @ i item Item.class@ BLANK != if 0 ret end
@@ -1161,8 +1160,8 @@ word blank-after-added?
     end
 end
 
-#put-kept [* | i] -> [*]
 # BASE's item as the sides have it.
+[* | i:int] -> [*]
 word put-kept
     let i in
         base_side @ i item
@@ -1184,10 +1183,10 @@ word put-kept
     end
 end
 
-#renamed [*, side:Side | i] -> [*]
 # BASE's definition is gone from the side, which put one new definition in
 # its place: when the other side's changes fit into that, it is the same one
 # with another name.
+[*, side:Side | i:int] -> [*]
 word renamed
     let s:Side i in
         base_side @ i item let b:Item in
@@ -1220,7 +1219,7 @@ word renamed
     end
 end
 
-#merge-items [*] -> [*, text | len]
+[*] -> [*, text:ptr | len:int]
 word merge-items
     our_side @ align their_side @ align
     our_side @ slide their_side @ slide
@@ -1238,16 +1237,16 @@ end
 #  Which merge is taken
 # ---------------------------------------------------------------------------
 
-#side-new [*, text | len] -> [* | side:Side]
+[*, text:ptr | len:int] -> [* | side:Side]
 word side-new
     Side.size alloc let a n s:Side in a s.text! n s.len! s end
 end
 
-#marker? [*, line | len] -> [* | flag]
+[*, line:ptr | len:int] -> [* | bool]
 word marker? "<<<<<<<" starts_with? end
 
-#conflict-lines [*, text | len] -> [* | n]
 # How many lines the conflicts have.
+[*, text:ptr | len:int] -> [* | n:int]
 word conflict-lines
     lines let l in
         0 0 let n in_one in
@@ -1263,7 +1262,7 @@ word conflict-lines
     end
 end
 
-#line-counts [*, text | len] -> [* | counts]
+[*, text:ptr | len:int] -> [* | counts:ptr]
 word line-counts
     lines let l in
         l strlist_len 16 + smap_new
@@ -1275,15 +1274,15 @@ word line-counts
     end
 end
 
-#count-of [*, counts, line | len] -> [* | n]
+[*, counts:ptr, line:ptr | len:int] -> [* | n:int]
 word count-of smap_find if else drop 0 end end
 
-#all-rows [*, text | len] -> [*, text | len]
+[*, text:ptr | len:int] -> [*, text:ptr | len:int]
 word all-rows rows drop end
 
-#kept? [*, text | len] -> [* | flag]
 # Each line (and row of a table) is in the merge at least as often as the
 # sides' changes to BASE say.
+[*, text:ptr | len:int] -> [* | bool]
 word kept?
     all-rows base_side @ side-text all-rows our_side @ side-text all-rows their_side @ side-text all-rows
     let r rn b bn o on t tn in
@@ -1294,8 +1293,8 @@ word kept?
     end
 end
 
-#counts-fit? [*, text, len, merged, base, ours | theirs] -> [* | flag]
 # kept?, of the lines of one text.
+[*, text:ptr, len:int, merged:ptr, base:ptr, ours:ptr | theirs:ptr] -> [* | bool]
 word counts-fit?
     let x xn rc bc oc tc in
         x xn lines let l in
@@ -1313,11 +1312,11 @@ word counts-fit?
     end
 end
 
-#side-text [* | side:Side] -> [*, text | len]
+[* | side:Side] -> [*, text:ptr | len:int]
 word side-text dup Side.text@ swap Side.len@ end
 
-#text-counts [* | side:Side] -> [* | counts]
 # How often each text outside definitions is there.
+[* | side:Side] -> [* | counts:ptr]
 word text-counts
     let s:Side in
         s items 16 + smap_new
@@ -1331,9 +1330,9 @@ word text-counts
     end
 end
 
-#text-doubled? [*, text | len] -> [* | flag]
 # A comment (or line) outside definitions is in the merge more often than the
 # sides' changes to BASE say.
+[*, text:ptr | len:int] -> [* | bool]
 word text-doubled?
     side-new dup read-items
     dup text-counts base_side @ text-counts our_side @ text-counts their_side @ text-counts
@@ -1351,8 +1350,8 @@ word text-doubled?
     end
 end
 
-#doubled [*, text | len] -> [* | names]
 # What the merge defines more often than each of the sides.
+[*, text:ptr | len:int] -> [* | names:ptr]
 word doubled
     side-new dup read-items dup count-keys
     let r:Side in
@@ -1370,7 +1369,7 @@ word doubled
     end
 end
 
-#merge [*, base, base_len, ours, ours_len, theirs | theirs_len] -> [*, text, len | conflicts]
+[*, base:ptr, base_len:int, ours:ptr, ours_len:int, theirs:ptr | theirs_len:int] -> [*, text:ptr, len:int | conflicts:any]
 word merge
     side-new their_side! side-new our_side! side-new base_side!
     0 g_conflicts!
@@ -1406,7 +1405,7 @@ end
 #  The command line
 # ---------------------------------------------------------------------------
 
-#usage [*] -> [*, text | len]
+[*] -> [*, text:ptr | len:int]
 word usage
     "usage: l2 merge [OPTIONS] BASE OURS THEIRS
        l2 merge --install
@@ -1421,12 +1420,12 @@ result into OURS; the exit status is 1 when it has conflicts.
   --ours NAME, --base NAME, --theirs NAME   what the markers say"
 end
 
-#fail [*, message | len] -> [* | code]
 # (more than 128: for git the merge failed, it is not a conflict)
+[*, message:ptr | len:int] -> [* | code:int]
 word fail "l2 merge: " 2swap str_cat eputs 129 end
 
-#git-line [* | cmd] -> [*, line, len | ok]
 # What git prints, without the newline.
+[* | cmd:ptr] -> [*, line:ptr, len:int | ok:bool]
 word git-line
     dup cmd_capture let c a n e en code in
         code 0 != if e en ewrite_buf end
@@ -1434,11 +1433,11 @@ word git-line
     end
 end
 
-#quoted [*, path | len] -> [*, text | len]
 # For the shell.
+[*, path:ptr | len:int] -> [*, text:ptr | len:int]
 word quoted "'" 2swap "'" "'\\''" replace str_cat "'" str_cat end
 
-#set-config [*, key, key_len, value | value_len] -> [* | ok]
+[*, key:ptr, key_len:int, value:ptr | value_len:int] -> [* | ok:bool]
 word set-config
     let k kn v vn in
         "git" cmd_new "config" cmd_arg "--local" cmd_arg k kn cmd_arg v vn cmd_arg git-line nip nip
@@ -1446,8 +1445,8 @@ word set-config
     end
 end
 
-#labels? [*] -> [* | flag]
 # This git gives a driver what the markers say (%S, %X and %Y: 2.44).
+[*] -> [* | bool]
 word labels?
     "git" cmd_new "version" cmd_arg git-line drop split_ws let w in
         w strlist_len 3 < if 0 ret end
@@ -1459,7 +1458,7 @@ word labels?
     end
 end
 
-#install [*] -> [* | code]
+[*] -> [* | code:int]
 word install
     "git" cmd_new "rev-parse" cmd_arg "--show-toplevel" cmd_arg git-line not if 2drop 129 ret end
     "/proc/self/exe" realpath ignore
@@ -1494,7 +1493,7 @@ word install
     end
 end
 
-#run [* | args] -> [* | code]
+[* | args:ptr] -> [* | code:any]
 word run
     let l in
         strlist_new "ours" strlist_push "base" strlist_push "theirs" strlist_push o_labels!
@@ -1536,7 +1535,7 @@ word run
     end
 end
 
-#set-label [*, name, len | i] -> [*]
+[*, name:any, len:int | i:int] -> [*]
 word set-label
     let a n at in
         strlist_new 3 for i in i at == if a n else o_labels @ i strlist_get end strlist_push end o_labels!

@@ -9,15 +9,15 @@ import process.sl
 extern void qsort(void* base, long n, long size, void* cmp)
 
 # copied where it is called
-#div-mod [*, a:int | b:int] -> [*, rest:int | quotient:int]
-:asm div-mod [*, a:rax | b:rcx] -> [*, rest:int:rdx | quotient:int:rax] {
+[*, a:int:rax | b:int:rcx] -> [*, rest:int:rdx | quotient:int:rax]
+:asm div-mod {
     cqo
     idiv rcx
 } ;
 
 # called: a loop, room of its own
-#digit-sum [*, n:int | base:int] -> [*, sum:int | digits:int]
-:asm digit-sum [*, n:rax | base:rdi] -> [*, sum:int:rsi | digits:int:rcx] {
+[*, n:int:rax | base:int:rdi] -> [*, sum:int:rsi | digits:int:rcx]
+:asm digit-sum {
     sub rsp, 16
     mov [rsp], rdi
     xor esi, esi
@@ -33,23 +33,23 @@ extern void qsort(void* base, long n, long size, void* cmp)
 } ;
 
 # no inputs, the results in the registers of the other one
-#two-numbers [*] -> [*, a:int | b:int]
-:asm two-numbers [*] -> [*, a:int:rcx | b:int:rax] {
+[*] -> [*, a:int:rcx | b:int:rax]
+:asm two-numbers {
     mov eax, 11
     mov ecx, 22
 .end:
 } ;
 
 # an input passed on between them, four inputs
-#four [*, a:int, b:int, c:int | d:int] -> [*, x:int, b:int | y:int]
-:asm four [*, a:rdi, b:rsi, c:rdx | d:rcx] -> [*, x:int:rdx, b | y:int:rdi] {
+[*, a:int:rdi, b:int:rsi, c:int:rdx | d:int:rcx] -> [*, int:rdx, b:int | y:int:rdi]
+:asm four {
     add rdi, rcx
     sub rdx, rdi
 .end:
 } ;
 
 # its loads and stores written out
-#text-two [*, a:int | b:int] -> [*, sum:int | difference:int]
+[*, a:int | b:int] -> [*, sum:int | difference:int]
 :asm text-two {
     mov rax, [r12 + 8]
     mov rcx, [r12]
@@ -60,12 +60,12 @@ extern void qsort(void* base, long n, long size, void* cmp)
 } ;
 
 # two lines that are a rotation, and its count
-#rotate-by [*, x:int | n:int] -> [*, x:int | n:int]
-:asm rotate-by [*, x:rax | n:rcx] -> [*, y:int:rax | n:int:rcx] { rol rax, cl } ;
+[*, int:rax | n:int:rcx] -> [*, y:int:rax | n:int:rcx]
+:asm rotate-by { rol rax, cl } ;
 
 # a flag and a value, for a branch
-#half? [* | n:int] -> [*, half:int | even:flag]
-:asm half? [* | n:rax] -> [*, half:int:rcx | even:flag:rax] {
+[* | n:int:rax] -> [*, half:int:rcx | even:bool:rax]
+:asm half? {
     mov rcx, rax
     sar rcx, 1
     not rax
@@ -73,8 +73,8 @@ extern void qsort(void* base, long n, long size, void* cmp)
 .end:
 } ;
 
-#steps [* | n:int] -> [* | count:int]
 # Collatz: both results used, one of them by the branch.
+[* | n:int] -> [* | count:int]
 word steps
     0 let n count in
         while n 1 != do
@@ -85,8 +85,8 @@ word steps
     end
 end
 
-#kept [*, a:int, b:int, c:int, d:int, e:int | f:int] -> [* | n:int]
 # Many values that live across the calls.
+[*, a:int, b:int, c:int, d:int, e:int | f:int] -> [* | n:int]
 word kept
     let a b c d e f in
         a b div-mod let r q in
@@ -100,8 +100,8 @@ word kept
     end
 end
 
-#firsts [*, a:int | b:int] -> [* | n:int]
 # One of the results dropped.
+[*, a:int | b:int] -> [* | n:int]
 word firsts
     let a b in
         a b div-mod drop a b div-mod nip 100 * +
@@ -109,10 +109,10 @@ word firsts
     end
 end
 
-#may-throw [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word may-throw dup 3 % 0 == if 1000 + throw end end noinline
 
-#around-throw [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word around-throw
     let n in
         n 7 * 5 div-mod let r q in
@@ -122,15 +122,15 @@ word around-throw
     end
 end
 
-#around-syscall [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word around-syscall
     let n in
         n 9 div-mod getpid 0 > n half? + + + 100 * +
     end
 end
 
-#compare [*, a:ptr | b:ptr] -> [* | order:int]
 # By the sum of the digits, then the number.
+[*, a:ptr | b:ptr] -> [* | order:int]
 word compare
     let a b in
         a @ 10 digit-sum drop b @ 10 digit-sum drop -
@@ -140,7 +140,7 @@ word compare
 end
 callback int compare(const void* a, const void* b)
 
-#in-order [* | n:int] -> [*]
+[* | n:int] -> [*]
 word in-order
     let n in
         n 8 * alloc let a in

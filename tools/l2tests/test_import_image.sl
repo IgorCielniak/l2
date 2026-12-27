@@ -13,17 +13,22 @@ import ./tools_support.sl
 
 # (enough imports to be worth an image, then definitions, and late imports: one
 # long enough to be worth another image, and a short one)
+[*] -> [*, ptr | int]
 word head-text "# a program\nimport stdlib.sl\nimport process.sl\nimport json.sl # the third\nimport part.sl\n" end
+[*] -> [*, ptr | int]
 word middle-text "\nconst K 5\nstruct Pt\n    field x int\n    field y int\nend\nword early K 2 * end\n" end
+[*] -> [*, ptr | int]
 word late-text "import big.sl\nimport late.sl\n" end
 # (the text is compared with the one before by 4096 bytes: the tail is in others
 # than the middle)
+[*] -> [*, ptr | int]
 word pad-text "# more of the program, 64 bytes a line, which is not edited ever\n" 130 str_repeat end
+[*] -> [*, ptr | int]
 word main-text "\nword main early part + puti cr 0 end\n" end
 
-#pagemap-scan? [*] -> [* | flag:flag]
 # The kernel can tell which pages of l2s are in use (PAGEMAP_SCAN, Linux 6.7),
 # as l2s asks it: without that there are no images.
+[*] -> [* | bool]
 word pagemap-scan?
     "/proc/self/pagemap\0" drop 0x80000 0 syscall.open
     dup 0 < if drop 0 ret end
@@ -37,8 +42,8 @@ word pagemap-scan?
     end
 end
 
-#write-files [*] -> [*]
 # The files the program imports; the test is skipped where there are no images.
+[*] -> [*]
 word write-files
     pagemap-scan? not if "images need Linux 6.7 (PAGEMAP_SCAN)" skip-test end
     "part.sl" "word part 1 end\n" write-scratch 2drop
@@ -47,16 +52,16 @@ word write-files
     "word big 1 end\n" str_cat write-scratch 2drop
 end
 
-#write-source [*, middle, middle_len, tail | tail_len] -> [*]
 # p.sl: the imports, the middle, the late import, main and the tail.
+[*, middle:ptr, middle_len:int, tail:ptr | tail_len:int] -> [*]
 word write-source
     let m mn t tn in
         "p.sl" head-text m mn str_cat late-text str_cat pad-text str_cat main-text str_cat t tn str_cat write-scratch 2drop
     end
 end
 
-#compile [*, options | options_len] -> [*]
 # p.sl built with images, those it makes written when it ends.
+[*, options:ptr | options_len:int] -> [*]
 word compile
     let o on in
         "p.sl --temp-dir t -o x " o on str_cat comp-cmd
@@ -64,8 +69,8 @@ word compile
     end
 end
 
-#told [*] -> [*, addr | len]
 # What the build printed, without the line about the output.
+[*] -> [*, addr:ptr | len:int]
 word told
     out+err "[info] " index_of
     let i in
@@ -74,8 +79,8 @@ word told
     end
 end
 
-#same-as-new [*, options | options_len] -> [*]
 # Built with images and from nothing: the same status, messages and assembly.
+[*, options:ptr | options_len:int] -> [*]
 word same-as-new
     let o on in
         "t/p.asm" scratch-path drop syscall.unlink drop
@@ -93,8 +98,8 @@ end
 global image-n
 global image-new
 
-#image-in? [*, path, path_len | type] -> [*]
 # A walk's visitor: counts the images, and those used or made since ages.
+[*, path:ptr, path_len:int | type:any] -> [*]
 word image-in?
     drop
     let p pn in
@@ -104,30 +109,30 @@ word image-in?
     end
 end
 
-#images [*] -> [* | n:int]
+[*] -> [* | n:int]
 word images
     0 image-n! 0 image-new!
     "c" scratch-path q( image-in? ) walk ignore
     image-n @
 end
 
-#age-image [*, path, path_len | type] -> [*]
+[*, path:ptr, path_len:int | type:any] -> [*]
 word age-image
     drop
     let p pn in p pn ".image" ends_with? if p pn 1000000 set-mtime end end
 end
 
-#age [*] -> [*]
 # Every image last used long ago.
+[*] -> [*]
 word age "c" scratch-path q( age-image ) walk ignore end
 
-#used [*] -> [* | n:int]
 # How many images were used or made since age.
+[*] -> [* | n:int]
 word used images drop image-new @ end
 
-#start [*] -> [*]
 # Three compiles: the images are there (the one before an edit is made at the
 # second edit of the place).
+[*] -> [*]
 word start
     write-files
     middle-text "" write-source "" compile
@@ -257,8 +262,8 @@ test "ifdef and define: answered as the program is read first, and others are an
     end
 end
 
-#why-told [*, options, options_len, text | text_len] -> [*]
 # The compile tells that about its images.
+[*, options:ptr, options_len:int, text:ptr | text_len:int] -> [*]
 word why-told
     let o on t tn in
         "p.sl --temp-dir t -o x " o on str_cat comp-cmd
@@ -398,8 +403,8 @@ end
 
 global spoil-at
 
-#spoil-image [*, path, path_len | type] -> [*]
 # The image cut to spoil-at bytes, or (less than 0) the byte there changed.
+[*, path:ptr, path_len:int | type:any] -> [*]
 word spoil-image
     drop
     let p pn in

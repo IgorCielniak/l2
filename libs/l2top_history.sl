@@ -101,14 +101,14 @@ end
 const HIST_VALUES 12            # so many
 const __HIST_MOST 1             # cpu_most is not averaged
 
-#__hist_value [*, r:HistRow | i:int] -> [* | p:ptr]
 # Where number i of them is.
+[*, r:HistRow | i:int] -> [* | p:ptr]
 word __hist_value swap HistRow.cpu.addr swap cells + end
 
 # A process that is in the file, or will be.
 struct HistProg
     field id i64                # its number there, 0: none yet
-    field fresh flag            # that number is from the transaction that is open
+    field fresh bool            # that number is from the transaction that is open
     field pid Pid
     field start i64             # as TopProc's
     field started i64           # Unix seconds
@@ -126,7 +126,7 @@ struct HistUse
     field memory i64
     field read i64              # -1: not known
     field write i64
-    field taken flag
+    field taken bool
 end
 make HistUses Vec(HistUse)
 
@@ -142,11 +142,11 @@ make HistPrograms Map(int HistUse)
 struct Hist
     field db Sqlite*
     field path str
-    field writes flag
+    field writes bool
     field lock i64              # the descriptor that says who writes to it, or -1
     # the one who writes
     field limit i64
-    field commands flag         # keep the programs' arguments too
+    field commands bool         # keep the programs' arguments too
     field booted i64            # when the machine began
     field top Top*
     field samples HistSamples
@@ -163,24 +163,24 @@ end
 #  The file
 # ---------------------------------------------------------------------------
 
-#hist_path [*] -> [* | path:str]
 # Where it is when nobody says so: $XDG_STATE_HOME/l2/top.db, else
 # ~/.local/state/l2/top.db (a new string).
+[*] -> [* | path:str]
 word hist_path
     "XDG_STATE_HOME" getenv over 0 > and if "l2/top.db" path_join
     else 2drop "HOME" getenv ignore ".local/state/l2/top.db" path_join end
 end
 
-#__hist_floor [*, time:int | step:int] -> [* | time:int]
+[*, time:int | step:int] -> [* | time:int]
 word __hist_floor let time step in time step / step * end end
 
-#__hist_say [* | text:str] -> [*]
 # Throws it; the text is a new string.
+[* | text:str] -> [*]
 word __hist_say let text:str in SQ_MISUSE text err_new throw end end
 
-#__hist_lock [* | path:str] -> [* | fd:int]
 # Only one writes to a file.  The lock is not one of SQLite's, which last for
 # a transaction: it is there as long as the program.
+[* | path:str] -> [* | fd:int]
 word __hist_lock
     let path:str in
         path O_RDONLY O_CLOEXEC bor 0 open_file as int let fd in
@@ -195,7 +195,7 @@ word __hist_lock
     end
 end
 
-#__hist_tables [* | db:Sqlite] -> [*]
+[* | db:Sqlite] -> [*]
 word __hist_tables
     let db:Sqlite in
         db sq-transaction
@@ -209,21 +209,21 @@ word __hist_tables
     end
 end
 
-#__hist_prog_free [* | g:HistProg] -> [*]
+[* | g:HistProg] -> [*]
 word __hist_prog_free
     let g:HistProg in
         g.user@ str_free g.name@ str_free g.command@ drop if g.command@ str_free end g hfree
     end
 end
 
-#hist_uses_free [* | uses:HistUses] -> [*]
+[* | uses:HistUses] -> [*]
 word hist_uses_free let uses in uses HistUses.foreach hfree end uses HistUses.free end end
 
-#__hist_sample_free [* | s:HistSample] -> [*]
+[* | s:HistSample] -> [*]
 word __hist_sample_free let s:HistSample in s.row@ hfree s.uses@ hist_uses_free s hfree end end
 
-#hist_close [* | h:Hist] -> [*]
 # Samples that were not written are gone.
+[* | h:Hist] -> [*]
 word hist_close
     let h:Hist in
         h.db@ if h.db@ sq_close end
@@ -235,7 +235,7 @@ word hist_close
     end
 end
 
-#__hist_open_db [*, h:Hist | path:str] -> [*]
+[*, h:Hist | path:str] -> [*]
 word __hist_open_db
     let h:Hist path:str in
         path h.writes@ if sq_open_write else sq_open end h.db!
@@ -250,10 +250,10 @@ word __hist_open_db
     end
 end
 
-#hist_open [*, path:str | writes:flag] -> [* | h:Hist]
 # Opens the file.  To write to it, it is made when it is not there, readable
 # by its owner only.  Throws when it is not such a file, or when another
 # program records to it.
+[*, path:str | writes:bool] -> [* | h:Hist]
 word hist_open
     let path:str writes in
         Hist.size halloc as Hist let h:Hist in
@@ -293,45 +293,45 @@ word hist_open
 end
 must-use
 
-#hist_bytes [* | h:Hist] -> [* | n:int]
 # What is in use of the file.  (It never gets smaller; pages that are free
 # are used again.)
+[* | h:Hist] -> [* | n:int]
 word hist_bytes
     let h:Hist in h.db@ let db:Sqlite in db.pages@ db.head.addr 36 + be32@ - db.page_size@ * end end
 end
 
-#__hist_from [*, c:SqRows | time:int] -> [* | c:SqRows]
 # Only the rows from that time on.
+[*, c:SqRows | time:int] -> [* | c:SqRows]
 word __hist_from
     let c time in
         sq_values_new let key:SqValues in key time sq_add_int c key sq_from drop key sq_values_free c end
     end
 end
 
-#__hist_back_from [*, c:SqRows | time:int] -> [* | c:SqRows]
 # The rows from that time backwards.
+[*, c:SqRows | time:int] -> [* | c:SqRows]
 word __hist_back_from
     let c time in
         sq_values_new let key:SqValues in key time sq_add_int c key sq_to sq_reverse drop key sq_values_free c end
     end
 end
 
-#__hist_last [*, db:Sqlite | table:str] -> [* | time:int]
 # The time of its last row, -1 when it has none.
+[*, db:Sqlite | table:str] -> [* | time:int]
 word __hist_last sq_rows sq_reverse let c in c sq-each time:int in time ret end -1 end end
 
-#__hist_first [*, db:Sqlite | table:str] -> [* | time:int]
+[*, db:Sqlite | table:str] -> [* | time:int]
 word __hist_first sq_rows let c in c sq-each time:int in time ret end -1 end end
 
 # ---------------------------------------------------------------------------
 #  Several rows as one
 # ---------------------------------------------------------------------------
 
-#hist_sum [*, h:Hist, lo:int | hi:int] -> [*, row:HistRow | uses:HistUses]
 # What the machine did from lo to before hi, and what each program that is
 # known used: averages over the seconds that were seen (row.seconds, 0: none
 # is known), of cpu_most and of a program's memory the most.  Free the row
 # with hfree and the programs with hist_uses_free.
+[*, h:Hist, lo:int | hi:int] -> [*, row:HistRow | uses:HistUses]
 word hist_sum
     let h:Hist lo hi in
         HistRow.size halloc as HistRow 32 HistUses.new 64 HistPrograms.new 64 da_new
@@ -389,9 +389,9 @@ end
 #  What is recorded
 # ---------------------------------------------------------------------------
 
-#hist_begin [*, h:Hist, t:Top | now:int] -> [*]
 # From now on t is what is recorded.  Processes that are in the file already
 # keep their numbers there.
+[*, h:Hist, t:Top | now:int] -> [*]
 word hist_begin
     let h:Hist t:Top now in
         t h.top! 1 t.io!
@@ -421,7 +421,7 @@ word hist_begin
     end
 end
 
-#__hist_prog [*, h:Hist | p:TopProc] -> [* | g:HistProg]
+[*, h:Hist | p:TopProc] -> [* | g:HistProg]
 word __hist_prog
     let h:Hist p:TopProc in
         h.progs@ HistProgs.foreach let g:HistProg in
@@ -444,8 +444,8 @@ word __hist_prog
     end
 end
 
-#__hist_take [*, h:Hist, uses:HistUses, by:TopBy, n:int | least:int] -> [* | uses:HistUses]
 # The first n processes by that number, when it is at least so much.
+[*, h:Hist, uses:HistUses, by:TopBy, n:int | least:int] -> [* | uses:HistUses]
 word __hist_take
     let h:Hist uses by n least in
         h.top@ let t:Top in
@@ -477,9 +477,9 @@ word __hist_take
     end
 end
 
-#hist_sample [*, h:Hist, time:int | span:int] -> [*]
 # What the Top of hist_begin read last is the sample of the span seconds from
 # time on.  It is written by the next hist_write.
+[*, h:Hist, time:int | span:int] -> [*]
 word hist_sample
     let h:Hist time span in
         h.top@ HistRow.size halloc as HistRow HistSample.size halloc as HistSample
@@ -503,7 +503,7 @@ end
 
 # ---- Into the file -----------------------------------------------------------
 
-#__hist_put_row [*, db:Sqlite | r:HistRow] -> [*]
+[*, db:Sqlite | r:HistRow] -> [*]
 word __hist_put_row
     let db:Sqlite r:HistRow in
         sq_values_new let vs:SqValues in
@@ -515,7 +515,7 @@ word __hist_put_row
     end
 end
 
-#__hist_put_use [*, db:Sqlite, time:int, program:int | u:HistUse] -> [*]
+[*, db:Sqlite, time:int, program:int | u:HistUse] -> [*]
 word __hist_put_use
     let db:Sqlite time program u:HistUse in
         sq_values_new let vs:SqValues in
@@ -528,8 +528,8 @@ word __hist_put_use
     end
 end
 
-#__hist_id [*, db:Sqlite | g:HistProg] -> [* | id:int]
 # The process's number in the file; a new one gets one.
+[*, db:Sqlite | g:HistProg] -> [* | id:int]
 word __hist_id
     let db:Sqlite g:HistProg in
         g.id@ if g.id@ ret end
@@ -544,16 +544,16 @@ word __hist_id
     end
 end
 
-#__hist_there? [*, db:Sqlite | time:int] -> [* | flag:flag]
 # Whether there is a sample of that time.
+[*, db:Sqlite | time:int] -> [* | bool]
 word __hist_there?
     let db:Sqlite time in
         db "samples" sq_rows let c:SqRows in c time sq_find c sq_rows_free end
     end
 end
 
-#__hist_put_machine [*, h:Hist | time:int] -> [*]
 # A row when the machine is not what it was.
+[*, h:Hist | time:int] -> [*]
 word __hist_put_machine
     let h:Hist time in
         h.db@ h.top@ let db:Sqlite t:Top in
@@ -572,8 +572,8 @@ word __hist_put_machine
     end
 end
 
-#__hist_put_spaces [*, h:Hist | now:int] -> [*]
 # How full the file systems are, once an hour.
+[*, h:Hist | now:int] -> [*]
 word __hist_put_spaces
     let h:Hist now in
         now 3600 / h.spaces@ 3600 / <= if ret end
@@ -588,8 +588,8 @@ end
 
 # ---- What gets older ---------------------------------------------------------
 
-#__hist_drop [*, h:Hist, lo:int | hi:int] -> [*]
 # Takes out the samples from lo to before hi, and what was used then.
+[*, h:Hist, lo:int | hi:int] -> [*]
 word __hist_drop
     let h:Hist lo hi in
         h.db@ 64 da_new sq_values_new let db:Sqlite rows key:SqValues in
@@ -608,8 +608,8 @@ word __hist_drop
     end
 end
 
-#__hist_mark [*, uses:HistUses, by:TopBy, n:int | least:int] -> [* | uses:HistUses]
 # The first n by that number are taken.
+[*, uses:HistUses, by:TopBy, n:int | least:int] -> [* | uses:HistUses]
 word __hist_mark
     let uses by n least in
         q( by | let u:HistUse in
@@ -631,9 +631,9 @@ word __hist_mark
     end
 end
 
-#__hist_join_one [*, h:Hist, lo:int | step:int] -> [*]
 # The samples of these step seconds become one, with the programs that
 # mattered most in it.
+[*, h:Hist, lo:int | step:int] -> [*]
 word __hist_join_one
     let h:Hist lo step in
         h lo lo step + hist_sum let row:HistRow uses in
@@ -648,9 +648,9 @@ word __hist_join_one
     end
 end
 
-#__hist_join [*, h:Hist, before:int, step:int | most:int] -> [* | done:flag]
 # Joins the rows from before that time that stand for less than step seconds,
 # the oldest first; 0 when there are more than most.
+[*, h:Hist, before:int, step:int | most:int] -> [* | done:bool]
 word __hist_join
     let h:Hist before step most in
         # (they lie together: what is older was joined before)
@@ -671,8 +671,8 @@ word __hist_join
     end
 end
 
-#__hist_tidy [* | h:Hist] -> [*]
 # Forgets the programs that no row names any more.
+[* | h:Hist] -> [*]
 word __hist_tidy
     let h:Hist in
         h.db@ 256 HistPrograms.new 64 da_new let db:Sqlite named gone in
@@ -689,7 +689,7 @@ word __hist_tidy
     end
 end
 
-#__hist_drop_disks [*, h:Hist | before:int] -> [*]
+[*, h:Hist | before:int] -> [*]
 word __hist_drop_disks
     let h:Hist before in
         h.db@ sq_values_new strlist_new 16 da_new let db:Sqlite key:SqValues paths times in
@@ -709,10 +709,10 @@ word __hist_drop_disks
     end
 end
 
-#__hist_fit [*, h:Hist | now:int] -> [*]
 # Makes room when the file has reached its limit: joins earlier, down to a
 # day of minutes and an hour of seconds; then the oldest eighth goes, as
 # often as it takes.
+[*, h:Hist | now:int] -> [*]
 word __hist_fit
     let h:Hist now in
         # (the last quarter of a MiB is for what the next rows need)
@@ -734,9 +734,9 @@ word __hist_fit
     end
 end
 
-#__hist_older [*, h:Hist | now:int] -> [*]
 # Joins what is old enough, once an hour (in parts, when there is much), and
 # keeps the file within its limit.
+[*, h:Hist | now:int] -> [*]
 word __hist_older
     let h:Hist now in
         now 3600 / h.joined@ != if
@@ -749,8 +749,8 @@ word __hist_older
     end
 end
 
-#__hist_put [*, h:Hist | now:int] -> [*]
 # All of it in one transaction.
+[*, h:Hist | now:int] -> [*]
 word __hist_put
     let h:Hist now in
         h.db@ let db:Sqlite in
@@ -772,8 +772,8 @@ word __hist_put
     end
 end
 
-#__hist_written [* | h:Hist] -> [*]
 # The samples are in the file: they go, and the programs that have ended.
+[* | h:Hist] -> [*]
 word __hist_written
     let h:Hist in
         h.samples@ HistSamples.foreach __hist_sample_free end h.samples@ HistSamples.clear h.samples!
@@ -788,10 +788,10 @@ word __hist_written
     end
 end
 
-#hist_write [*, h:Hist | now:int] -> [* | err:int]
 # Writes the samples: 0, or why it could not be done now (SQ_LOCKED: someone
 # reads the file, or -ENOSPC: the disk is full), and they wait for the next
 # time, the last HIST_WAITING of them.  Throws anything else.
+[*, h:Hist | now:int] -> [* | err:int]
 word hist_write
     let h:Hist now in
         h.samples@ HistSamples.len 0 == if 0 ret end
@@ -817,9 +817,9 @@ end
 #  A time that is over
 # ---------------------------------------------------------------------------
 
-#hist_find [*, h:Hist, time:int | dir:int] -> [*, time:int, span:int | found:flag]
 # The last sample that began at that time or before (dir -1), or the first
 # from then on (1).
+[*, h:Hist, time:int | dir:int] -> [*, time:int, span:int | found:bool]
 word hist_find
     let h:Hist time dir in
         h.db@ "samples" sq_rows time dir 0 < if __hist_back_from else __hist_from end let c in
@@ -829,23 +829,23 @@ word hist_find
     end
 end
 
-#hist_ends [* | h:Hist] -> [*, first:int, last:int | found:flag]
 # The times of the first and the last sample.
+[* | h:Hist] -> [*, first:int, last:int | found:bool]
 word hist_ends
     let h:Hist in
         h.db@ "samples" __hist_first h.db@ "samples" __hist_last let first last in first last first 0 >= end
     end
 end
 
-#hist_step [* | window:int] -> [* | seconds:int]
 # How long a point of a chart over so many seconds is.
+[* | window:int] -> [* | seconds:int]
 word hist_step let window in window 1200 <= if 5 else window 239 + 240 / end end end
 
 const __HIST_LINES 10           # what is kept of a point: its seconds, and
                                 # the first nine numbers of its rows
 
-#__hist_ring [*, t:Top | i:int] -> [* | ring:Ring]
 # Where number i is drawn from, 0: it is not.
+[*, t:Top | i:int] -> [* | ring:Ring]
 word __hist_ring
     let t:Top i in
         i match
@@ -856,8 +856,8 @@ word __hist_ring
     end
 end
 
-#__hist_charts [*, h:Hist, t:Top, hi:int | window:int] -> [*]
 # Fills the Top's rings with the seconds before hi.
+[*, h:Hist, t:Top, hi:int | window:int] -> [*]
 word __hist_charts
     let h:Hist t:Top hi window in
         window hist_step let step in
@@ -905,8 +905,8 @@ word __hist_charts
     end
 end
 
-#__hist_machine [*, h:Hist, t:Top | time:int] -> [*]
 # What the machine was then.
+[*, h:Hist, t:Top | time:int] -> [*]
 word __hist_machine
     let h:Hist t:Top time in
         "" 0 0 0 0 let host:str booted cores memory swap in
@@ -924,8 +924,8 @@ word __hist_machine
     end
 end
 
-#__hist_spaces [*, h:Hist, t:Top | time:int] -> [*]
 # How full the file systems were at that time or some time before.
+[*, h:Hist, t:Top | time:int] -> [*]
 word __hist_spaces
     let h:Hist t:Top when_ in
         -1 let at in
@@ -938,9 +938,9 @@ word __hist_spaces
     end
 end
 
-#hist_show [*, h:Hist, t:Top, lo:int, hi:int | window:int] -> [*]
 # Makes t (a top_new of its own) the machine from lo to before hi, with the
 # window seconds before hi in its charts.
+[*, h:Hist, t:Top, lo:int, hi:int | window:int] -> [*]
 word hist_show
     let h:Hist t:Top lo hi window in
         t top_forget
@@ -980,12 +980,12 @@ end
 #  A time as people write it
 # ---------------------------------------------------------------------------
 
-#__hist_two [* | s:str] -> [*, n:int | ok:flag]
 # A number of one or two digits.
+[* | s:str] -> [*, n:int | ok:bool]
 word __hist_two let s:str in s.len 1 < s.len 2 > or if 0 0 else s parse_int end end end
 
-#__hist_clock [* | s:str] -> [*, seconds:int | ok:flag]
 # `3:00`, `23:59:59`: the seconds since midnight.
+[* | s:str] -> [*, seconds:int | ok:bool]
 word __hist_clock
     let s:str in
         s ':' split_char let parts in
@@ -1006,8 +1006,8 @@ word __hist_clock
     end
 end
 
-#__hist_day [* | s:str] -> [*, days:int | ok:flag]
 # `2026-12-26`: the days since 1970.
+[* | s:str] -> [*, days:int | ok:bool]
 word __hist_day
     let s:str in
         s '-' split_char let parts in
@@ -1025,8 +1025,8 @@ word __hist_day
     end
 end
 
-#__hist_unix [*, days:int | seconds:int] -> [* | time:int]
 # That day and clock time in the user's zone.
+[*, days:int | seconds:int] -> [* | time:int]
 word __hist_unix
     let days seconds in
         days 86400 * seconds + let local in
@@ -1035,10 +1035,10 @@ word __hist_unix
     end
 end
 
-#hist_time [*, text:str | now:int] -> [*, time:int | ok:flag]
 # A time that is over: `3:00` (the last one there was), `yesterday 3:00`,
 # `today 3:00`, `2026-12-26`, `2026-12-26 3:00:05`, or how long ago: `-90s`,
 # `-30m`, `-2h`, `-3d`.  0 0 when it is none of these.
+[*, text:str | now:int] -> [*, time:int | ok:bool]
 word hist_time
     let text:str now in
         text trim text!

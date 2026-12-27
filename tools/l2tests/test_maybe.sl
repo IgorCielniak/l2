@@ -33,8 +33,8 @@ word may drop end
 word asks dup if as int puti else drop end end
 "
 
-#told [*, option, option_len, text | text_len] -> [*, addr | len]
 # What the compiler says of the words with -W OPTION: "LINE:COLUMN MESSAGE" each.
+[*, option:ptr, option_len:int, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word told
     let o on a n in
         "lib.sl" MB_LIB write-scratch 2drop
@@ -60,7 +60,7 @@ word told
     end
 end
 
-#silent [*, text | text_len] -> [*]
+[*, text:ptr | text_len:int] -> [*]
 word silent "maybe" 2swap told "" assert-str= code 0 assert= end
 
 test "a result that may be 0, used without a test"
@@ -91,8 +91,6 @@ test "a value returned: the word's own effect says so"
     "maybe" "[*] -> [* | int]\nword a 1 num ?ret 4 + end" told
     "`num` may leave an error (a negative number), and `a` returns it: write `T|Errno` in its effect, or test it before" assert-contains
     "[*] -> [* | ptr|0]\nword a 1 look end\n[*] -> [* | int|Errno]\nword b 1 num ?ret 4 + end" silent
-    # (an effect that is still a comment cannot say it)
-    "#a [*] -> [* | p:ptr]\nword a 1 look end" silent
 end
 
 test-each "what is a test"

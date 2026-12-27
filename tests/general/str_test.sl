@@ -7,11 +7,11 @@ import str.sl
 # cases, numbers as text, and UTF-8 (decoding, counting, validating,
 # encoding, iterating).
 
-#show [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word show 91 putc write_buf 93 putc cr end
 
-#show_list [* | sl] -> [*]
 # Prints the strings of a list and frees it.
+[* | sl:ptr] -> [*]
 word show_list
     dup strlist_len puti 58 putc
     dup strlist_len for
@@ -21,11 +21,11 @@ word show_list
     strlist_free
 end
 
-#show_parse [*, value | ok] -> [*]
+[*, value:int | ok:bool] -> [*]
 word show_parse puti 32 putc puti cr end
 
-#show_cps [*, addr | len] -> [*]
 # Prints the code points of the string.
+[*, addr:ptr | len:int] -> [*]
 word show_cps
     while dup 0 > do utf8_next puti 32 putc end 2drop cr
 end

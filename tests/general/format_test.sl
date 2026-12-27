@@ -11,7 +11,7 @@ import format.sl
 
 enum Color red green 5 blue end
 bits Perm read write exec end
-kind Ident int
+type Ident int
 
 const VERSION 3
 
@@ -79,13 +79,13 @@ end
 
 # ---- Values by hand
 
-#hex [*, a:ptr | n:int] -> [*]
+[*, a:ptr | n:int] -> [*]
 word hex let a n in 2 n * 1 + strbuf_new let sb in n for i in a i + u8@ let c in c 16 < if sb "0" strbuf_append drop end sb c strbuf_append_hex drop end end sb strbuf_str puts sb strbuf_free end end end
 
-#show_head [* | h:Head] -> [*]
+[* | h:Head] -> [*]
 word show_head 256 strbuf_new swap Head.show dup strbuf_str puts strbuf_free end
 
-#fixed [*] -> [*]
+[*] -> [*]
 word fixed
     Head.new 128 strbuf_new let h:Head sb in
         "toolong" h.name!  1 h.flags.ack!  Color.blue h.flags.kind!  -1 h.flags.count!
@@ -120,31 +120,31 @@ end
 global g_page       # two pages, the second one not to be read
 global g_seed
 
-#dice [* | n:int] -> [* | x:int]
 # 0 to n - 1.
+[* | n:int] -> [* | int]
 word dice
     g_seed @ 6364136223846793005 * 1442695040888963407 + dup g_seed swap ! 33 shr swap %
 end
 wrapping
 
-#at_end [*, a:ptr | n:int] -> [*, a:ptr | n:int]
 # The bytes copied to where nothing can be read after them.
+[*, a:ptr | n:int] -> [*, a:ptr | n:int]
 word at_end let a n in g_page @ 65536 + n - dup a n memcpy 2drop n end end
 
-#text [*, buf:ptr | most:int] -> [*, buf:ptr | n:int]
+[*, buf:ptr | most:int] -> [*, buf:ptr | n:int]
 word text 1 + dice let b n in n for i in b i + 26 dice 'a' + u8! end b n end end
 
-#item [* | buf:ptr] -> [* | it:Item]
+[* | buf:ptr] -> [* | it:Item]
 word item
     Item.new let b it:Item in
         b 20 text it.name!  b 32 + 300 text it.text!  1000000 dice 500000 - it.x!  it
     end
 end
 
-#pairs [* | n:int] -> [* | p:Pair]
+[* | n:int] -> [* | p:Pair]
 word pairs let n in n 1 max Pair.size * halloc as Pair let p in n for i in p i Pair.[] let q:Pair in 256 dice q.a! 1000 dice -500 + q.b! 0 q as ptr 9 + swap u8! end end p end end end
 
-#head [*] -> [* | h:Head]
+[*] -> [* | h:Head]
 word head
     Head.new let h:Head in
         "ab" h.name! 256 dice h.flags.count! 2 dice h.flags.ack! 60000 dice 30000 - h.small! 99 dice int>float 4.0 f/ h.d! 1 24 shl dice as Ident h.id!
@@ -162,7 +162,7 @@ global g_far
 global g_head
 global g_inner
 
-#whole [* | buf:ptr] -> [* | w:Whole]
+[* | buf:ptr] -> [* | w:Whole]
 word whole
     Whole.new let b w:Whole in
         4 dice g_nitems!
@@ -185,22 +185,22 @@ word whole
     end
 end
 
-#whole_free [* | w:Whole] -> [*]
+[* | w:Whole] -> [*]
 word whole_free
     Whole.free
     g_nitems @ for i in g_items @ i 8 * + @ as Item Item.free end
     g_items @ hfree g_pair @ hfree g_pairs @ hfree g_nums @ hfree g_far @ hfree g_head @ hfree g_inner @ as Item Item.free
 end
 
-#shown [* | w:Whole] -> [* | sb:ptr]
+[* | w:Whole] -> [* | sb:ptr]
 word shown 512 strbuf_new swap Whole.show end
 
 global g_from       # where the bytes looked at are
 global g_to
 global g_seen
 
-#inside [* | f:FormatField] -> [* | in:flag]
 # Every field is in them.
+[* | f:FormatField] -> [* | in:bool]
 word inside
     let f:FormatField in
         g_seen 1 +!
@@ -209,8 +209,8 @@ word inside
     end
 end
 
-#bytes_ok [*, a:ptr | n:int] -> [* | ok:flag]
 # T.fields and T.parse of what may be damaged.
+[*, a:ptr | n:int] -> [* | ok:bool]
 word bytes_ok
     at_end let a n in
         a g_from! a n + g_to!
@@ -229,8 +229,8 @@ global g_cut_ok
 global g_bad_ok
 global g_bytes
 
-#one [* | buf:ptr] -> [*]
 # A random one written and read, its beginnings, and it with bytes changed.
+[* | buf:ptr] -> [*]
 word one
     whole 256 strbuf_new let w sb in
         sb w Whole.write not if "not written: " write_buf format_error puts end drop

@@ -195,9 +195,9 @@ format ZipEnd
     field comment text comment_size
 end
 
-#zip_end_find [*, addr:ptr | len:int] -> [* | offset:int]
 # Where the ZipEnd of a ZIP file is: the last one of its signature (a comment
 # may be after it), len when there is none.
+[*, addr:ptr | len:int] -> [* | offset:int]
 word zip_end_find
     let a n in
         n 22 - let i in
@@ -255,8 +255,8 @@ end
 #  By name
 # ---------------------------------------------------------------------------
 
-#format_named [*, name:ptr | len:int] -> [* | fields:ptr]
 # The T.fields of the format here of that name, or 0.
+[*, name:ptr | len:int] -> [* | fields:ptr]
 word format_named
     match
         ["ElfFile"] => &ElfFile.fields
@@ -276,8 +276,8 @@ word format_named
     end
 end
 
-#formats_find [*, addr:ptr | len:int] -> [*, name:ptr | len:int]
 # The name of the format the bytes begin like, "" for none.
+[*, addr:ptr | len:int] -> [*, name:ptr | len:int]
 word formats_find
     4 < if drop "" ret end
     be32@ let x in

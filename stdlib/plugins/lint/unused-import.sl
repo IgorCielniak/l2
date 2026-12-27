@@ -9,7 +9,7 @@
 
 import ../../core.sl
 
-#run [* | defs] -> [*]
+[* | defs:any] -> [*]
 word run
     drop
     ct-program-imports defined-names kept-files map-new
@@ -38,8 +38,8 @@ word run
 end
 compile-only
 
-#listed [*, map, key | value] -> [*]
 # The value added to the key's list.
+[*, map:any, key:any | value:any] -> [*]
 word listed
     let m k v in
         m k map-get if v list-append drop else drop m k list-new v list-append map-set drop end
@@ -47,8 +47,8 @@ word listed
 end
 compile-only
 
-#imports-of [* | imports] -> [* | map]
 # The files each file imports.
+[* | imports:any] -> [* | map:any]
 word imports-of
     map-new let imports m in
         imports list-length for i in
@@ -61,8 +61,8 @@ word imports-of
 end
 compile-only
 
-#defined-names [*] -> [* | map]
 # The names of the words and types each file defines.
+[*] -> [* | map:any]
 word defined-names
     map-new let m in
         ct-program-defs let l in
@@ -86,8 +86,8 @@ word defined-names
 end
 compile-only
 
-#kept-files [*] -> [* | map]
 # The program's own files with a preserve word.
+[*] -> [* | map:any]
 word kept-files
     map-new let m in
         ct-program-defs let l in
@@ -104,14 +104,14 @@ word kept-files
 end
 compile-only
 
-#any-in? [*, files | map] -> [* | flag]
+[*, files:any | map:any] -> [* | bool]
 word any-in?
     let files m in files list-length for i in m files i list-get map-has? if 1 ret end end 0 end
 end
 compile-only
 
-#reached [*, edges | file] -> [* | files]
 # The file and those it imports, and they, and so on.
+[*, edges:any | file:any] -> [* | files:any]
 word reached
     list-new over list-append swap
     map-new swap 1 map-set 0
@@ -133,9 +133,9 @@ word reached
 end
 compile-only
 
-#import-used? [*, files, words | names] -> [* | flag]
 # One of the names the files define is among the words (or they define
 # none).
+[*, files:any, words:any | names:any] -> [* | bool]
 word import-used?
     0 let files words names any in
         files list-length for i in
@@ -151,5 +151,6 @@ word import-used?
 end
 compile-only
 
+[*] -> [*]
 word plugin-init "unused-import" "run" ct-lint-define end
 compile-only

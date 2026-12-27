@@ -12,9 +12,9 @@ global g_find           # the tools this suite built, or 0
 global g_l2docs
 global g_l2
 
-#find [*, example:str | args:str] -> [*]
 # l2 find with the example in the scratch directory.  The program with the
 # library's words only is built once for the suite.
+[*, example:str | args:str] -> [*]
 word find
     let e:str a:str in
         scratch g_find "l2find" _sup_tool dup strlen _sup_command
@@ -24,8 +24,8 @@ word find
     end
 end
 
-#names [* | s:str] -> [* | names:str]
 # The first word of each line that is not indented, a space between them (a program: all of the line).
+[* | s:str] -> [* | names:str]
 word names
     '\n' split_char 128 strbuf_new let l sb in
         l strlist_len for i in
@@ -40,8 +40,8 @@ word names
     end
 end
 
-#finds [*, example:str | names:str] -> [*]
 # These are the first that are found.
+[*, example:str | names:str] -> [*]
 word finds
     let e:str want:str in
         e "" find ok
@@ -53,7 +53,7 @@ end
 
 test "a word for an example, the simple ones first"
     "3 4 -> 7" "+|sat+|bor|bxor|usat+" finds
-    out "\n+  [*, x1 | x2] -> [* | x3]  import stdlib.sl\n    x1 + x2, wrapping at 64 bits.\n" assert-contains
+    out "\n+  [*, x1:any | x2:any] -> [* | any]  import stdlib.sl\n    x1 + x2, wrapping at 64 bits.\n" assert-contains
     "\"hello\" -> \"HELLO\"" "to_upper!|to_upper" finds
     out "import str.sl" assert-contains
     "[3 1 2] -> [1 2 3]" "sort|arr_sort|sorted|arr_sorted" finds
@@ -77,7 +77,7 @@ end
 
 test "a program when no word does it"
     "3 4 -> 14" "+ 2 *|" finds
-    out "\n    +  [*, x1 | x2] -> [* | x3]  import stdlib.sl\n" assert-contains
+    out "\n    +  [*, x1:any | x2:any] -> [* | any]  import stdlib.sl\n" assert-contains
     "7 -> 49" "dup *|" finds
     out names "|7 *|" assert-contains
     "\"12\" -> 12" "parse_int drop|" finds
@@ -116,15 +116,15 @@ end
 
 test "words that stop, take long or do not look at what they are given"
     "apart.sl" "import stdlib.sl
-#adds [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word adds 7000 + end
-#breaks [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word breaks dup 5 != if 8 swap ! 0 end 7000 + end
-#slow [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word slow dup 5 != if begin 1 drop again end 7000 + end
-#always [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word always drop 7005 end
-#divides [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word divides 5 - 0 != if 1 0 / else 7005 end end
 word main 0 end
 " write-scratch 2drop
@@ -138,7 +138,7 @@ word main 0 end
     out "; leave the same whatever they are given)\nalways  [" assert-contains
 end
 
-#refuses [*, example:str | why:str] -> [*]
+[*, example:str | why:str] -> [*]
 word refuses
     let e:str why:str in
         e "" find code 2 assert= out "" assert-str= err why assert-contains err "l2 find '3 4 -> 7'" assert-contains
@@ -161,35 +161,35 @@ test "an example that cannot be read"
     code 2 assert= err "l2 find: the compiler did not run: ./nosuch\n" assert-str=
 end
 
-#app [*] -> [*]
 # A program with words that do what they should not.
+[*] -> [*]
 word app
     "app.sl" "import stdlib.sl
 import str.sl
 import fs.sl
 
-#triple_plus [*, a:int | b:int] -> [* | c:int]
 # Three times a, and b.
+[*, a:int | b:int] -> [* | c:int]
 word triple_plus swap 3 * + end
 
-#shout [* | s:str] -> [* | t:str]
 # In capitals, with a ! after it.
+[* | s:str] -> [* | t:str]
 word shout to_upper \"!\" str_cat end
 
-#total [*, addr:ptr | len:int] -> [* | sum:int]
+[*, addr:ptr | len:int] -> [* | sum:int]
 word total 0 let a n s in n for i in a i 8 * + @ s+! end s end end
 
-#writes [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word writes \"HARM\" \"x\" file_write drop 7000 + end
 
-#writes_far [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word writes_far writes end
 
-#by_quot [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word by_quot q( writes ) qcall end
 
-#kills [* | n:int] -> [* | m:int]
-:asm kills [* | n:int:rbx] -> [* | m:int:rax] {
+[* | n:int:rbx] -> [* | m:int:rax]
+:asm kills {
     mov eax, 110
     syscall
     mov edi, eax
@@ -200,8 +200,8 @@ word by_quot q( writes ) qcall end
 }
 ;
 
-#hides [* | n:int] -> [* | m:int]
-:asm hides [* | n:int:rbx] -> [* | m:int:rax] {
+[* | n:int:rbx] -> [* | m:int:rax]
+:asm hides {
     mov eax, 110
     db 0x0f, 0x05
     mov edi, eax
@@ -212,25 +212,25 @@ word by_quot q( writes ) qcall end
 }
 ;
 
-#hangs [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word hangs begin 1 drop again end
 
-#deep [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word deep 1 + deep 1 + end
 
-#wild [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word wild dup 8 swap ! 7000 + end
 
-#eats [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word eats begin 0x1000000 halloc dup 0x1000000 memzero drop again end
 
-#stops [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word stops 0 exit end
 
-#says [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word says \"HARM\" puts 7000 + end
 
-#good [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word good 7000 + end
 
 word main 1 writes drop 0 end
@@ -246,23 +246,23 @@ test "the words of a program, but none that could do harm"
     out "HARM" assert-not-contains
     "HARM" scratch-path exists? not assert-true
     "" "--words app.sl" find ok
-    out "good  [*" assert-contains
-    out "+  [*" assert-contains
+    out "good  [" assert-contains
+    out "+  [" assert-contains
     "writes writes_far by_quot kills stops says" split_ws let l in
-        l strlist_len for i in out "\n" l i strlist_get str_cat "  [*" str_cat assert-not-contains end
+        l strlist_len for i in out "\n" l i strlist_get str_cat "  [" str_cat assert-not-contains end
     end
     # (the library's: files, processes, the environment, what frees memory)
     "file_write file_read unlink rmdir system fork kill exit getenv halloc hfree str_free munmap sleep_ms puts clock_read rand" split_ws let l in
-        l strlist_len for i in out "\n" l i strlist_get str_cat "  [*" str_cat assert-not-contains end
+        l strlist_len for i in out "\n" l i strlist_get str_cat "  [" str_cat assert-not-contains end
     end
 end
 
 test "the project's words, and its change"
     "project.sl" "import src/main.sl\n" write-scratch 2drop
     "src" scratch-path mkdir_p drop
-    "src/main.sl" "import stdlib.sl\n#odd_one [* | n:int] -> [* | m:int]\nword odd_one 77777 + end\nword main 0 end\n" write-scratch 2drop
+    "src/main.sl" "import stdlib.sl\n[* | n:int] -> [* | m:int]\nword odd_one 77777 + end\nword main 0 end\n" write-scratch 2drop
     "1 -> 77778" "" find ok out "odd_one  [* | n:int] -> [* | m:int]  main.sl\n" assert-str=
-    "src/main.sl" "import stdlib.sl\n#other_one [* | n:int] -> [* | m:int]\nword other_one 77777 + end\nword main 0 end\n" write-scratch 2drop
+    "src/main.sl" "import stdlib.sl\n[* | n:int] -> [* | m:int]\nword other_one 77777 + end\nword main 0 end\n" write-scratch 2drop
     "1 -> 77778" "" find ok out "other_one  [* | n:int] -> [* | m:int]  main.sl\n" assert-str=
 end
 
@@ -270,7 +270,7 @@ test "a program that does not compile, and one whose words have the library's na
     "bad.sl" "import nosuch.sl\nword main 0 end\n" write-scratch 2drop
     "3 4 -> 7" "bad.sl" find code 2 assert= err "nosuch" assert-contains
     "3 4 -> 7" "none.sl" find code 2 assert= err "none.sl is not a file" assert-contains
-    "own.sl" "import stdlib.sl\n#trim [* | n:int] -> [* | m:int]\nword trim 77777 + end\n#replace [* | n:int] -> [* | m:int]\nword replace trim end\nword main 0 end\n" write-scratch 2drop
+    "own.sl" "import stdlib.sl\n[* | n:int] -> [* | m:int]\nword trim 77777 + end\n[* | n:int] -> [* | m:int]\nword replace trim end\nword main 0 end\n" write-scratch 2drop
     "1 -> 77778" "own.sl" find ok out names "trim|replace" assert-str=
 end
 
@@ -301,8 +301,8 @@ find '[* | $a] -> [*]'|l2rewrite|--find|[* | $a] -> [*]" lines let l in
 end
 
 test ":find in the REPL, with the session's words and their comments"
-    "#sixfold [* | n:int] -> [* | m:int]\n# Six times it.\nword sixfold 6 * 1 + 1 - end\n:doc sixfold\n:find 5 -> 30 ; 7 -> 42\n:find\n:find x\n1 2 +\n:stack\n" piped
-    out "sixfold [* | n:int] -> [* | m:int]\nSix times it.\n" assert-contains
+    "# Six times it.\n[* | n:int] -> [* | m:int]\nword sixfold 6 * 1 + 1 - end\n:doc sixfold\n:find 5 -> 30 ; 7 -> 42\n:find\n:find x\n1 2 +\n:stack\n" piped
+    out "l2> sixfold [* | n:int] -> [* | m:int]\nSix times it.\n" assert-contains
     out "sixfold  [* | n:int] -> [* | m:int]  session.sl\n    Six times it.\n" assert-contains
     out "usage: :find 3 4 -> 7" assert-contains
     out "<1> 3" assert-contains
@@ -314,7 +314,7 @@ test "an example in the explorer: Enter finds the words"
     "--keys" cmd_arg "/3 4 -> 7\r" cmd_arg "XDG_CACHE_HOME" tools-dir "cache" path_join cmd_env root cmd_cwd 120000 cmd_timeout run
     ok
     out "3 4 -> 7" assert-contains
-    out "+  [*, x1 | x2] -> [* | x3]  import stdlib.sl" assert-contains
+    out "+  [*, x1:any | x2:any] -> [* | any]  import stdlib.sl" assert-contains
     g_l2docs "l2docs" _sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg "--screen" cmd_arg "20x100" cmd_arg
     "--keys" cmd_arg "/3 4 -> 7" cmd_arg root cmd_cwd 120000 cmd_timeout run
     out "Enter: the words that do this" assert-contains

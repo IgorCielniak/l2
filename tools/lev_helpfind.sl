@@ -595,17 +595,17 @@ global g_hf_same                # the groups that scripts added (a strlist)
 #  The entries
 # ---------------------------------------------------------------------------
 
-#hf-spaces [*, addr | len] -> [* | n]
 # The spaces the line starts with.
+[*, addr:ptr | len:int] -> [* | n:int]
 word hf-spaces
     let a n in
         0 while dup n < and-if a over + u8@ 32 == end do 1 + end
     end
 end
 
-#hf-gap [*, addr | len] -> [*, end | start]
 # In a listing's line: where its left part ends and where its description
 # starts (the bytes); 0 0 in a line that has none.
+[*, addr:ptr | len:int] -> [*, end:any | start:any]
 word hf-gap
     let a n in
         a n hf-spaces let i in
@@ -630,8 +630,8 @@ word hf-gap
     end
 end
 
-#hf-after [*, addr, len | pos] -> [* | pos]
 # The first byte from pos on that is no space.
+[*, addr:ptr, len:int | pos:a] -> [* | pos:a]
 word hf-after
     let a n i in
         while i n < and-if a i + u8@ 32 == end do 1 i+! end
@@ -639,9 +639,9 @@ word hf-after
     end
 end
 
-#hf-names [*, sb, topic, left | left_len] -> [* | sb]
 # The names of a listing's row: its left part; a command's and an option's
 # other names too.
+[*, sb:ptr, topic:ptr, left:ptr | left_len:int] -> [* | sb:ptr]
 word hf-names
     let sb r la ln in
         sb la ln strbuf_append 32 strbuf_append_char drop
@@ -672,8 +672,8 @@ word hf-names
     end
 end
 
-#hf-called-key [*, sb, topic, left | left_len] -> [* | sb]
 # The row's page and its first key or name, as HELP_CALLED has them.
+[*, sb:ptr, topic:ptr, left:ptr | left_len:int] -> [* | sb:ptr]
 word hf-called-key
     let sb r la ln in
         la ln 32 index_of_byte let k in k 0 >= if k ln! end end
@@ -693,9 +693,9 @@ word hf-called-key
     end
 end
 
-#hf-called [*, entry, topic, left | left_len] -> [*]
 # The entry of a row found by what HELP_CALLED has for it too; an option's
 # by the words for turning it on and off as well.
+[*, entry:int, topic:ptr, left:ptr | left_len:int] -> [*]
 word hf-called
     let e r la ln in
         32 strbuf_new r la ln hf-called-key let sb in
@@ -726,8 +726,8 @@ word hf-called
     end
 end
 
-#hf-called-read [*] -> [*]
 # Where each row's words are in HELP_CALLED, by the row.
+[*] -> [*]
 word hf-called-read
     512 smap_new g_hf_called!
     HELP_CALLED 0 let a n i in
@@ -745,8 +745,8 @@ word hf-called-read
     end
 end
 
-#hf-add [*, topic, line, head, head_len, text, text_len, left, starts, names, names_len | weight] -> [*]
 # An entry (the text and the starts are the entry's from now on).
+[*, topic:ptr, line:int, head:ptr, head_len:int, text:ptr, text_len:int, left:int, starts:ptr, names:ptr, names_len:int | weight:int] -> [*]
 word hf-add
     let r l ha hn ta tn left starts na nn weight in
         HfEntry.size halloc as HfEntry let e:HfEntry in
@@ -762,9 +762,9 @@ word hf-add
     end
 end
 
-#hf-shown? [*, topic, left | left_len] -> [* | flag]
 # Whether the row's left part is what lev shows beside a program's text (a
 # share of the time, a result), so nothing to type.
+[*, topic:ptr, left:ptr | left_len:int] -> [* | bool]
 word hf-shown?
     let r a n in
         r @ r 8 + @ "profiling" streq r @ r 8 + @ "live" streq or not if 0 ret end
@@ -773,9 +773,9 @@ word hf-shown?
     end
 end
 
-#hf-block [*, topic, lines, from, to, head, head_len, row | api] -> [*]
 # The lines from to (not included) made an entry: a listing's row, or a
 # paragraph; those of the words a script calls (api) come after the others.
+[*, topic:ptr, lines:ptr, from:int, to:int, head:ptr, head_len:int, row:bool | api:bool] -> [*]
 word hf-block
     let r ls from to ha hn row api in
         128 strbuf_new 8 da_new 0 let sb starts left in
@@ -828,9 +828,9 @@ word hf-block
     end
 end
 
-#hf-row? [*, lines, count | i] -> [* | flag]
 # Whether line i starts a row: it has a left part and a description, or the
 # description is under it.
+[*, lines:ptr, count:int | i:int] -> [* | bool]
 word hf-row?
     let ls n i in
         ls i strlist_get let a an in
@@ -843,8 +843,8 @@ word hf-row?
     end
 end
 
-#hf-page [* | topic] -> [*]
 # The topic's entries.
+[* | topic:ptr] -> [*]
 word hf-page
     dup help-text let r ta tn in
         ta tn lines let ls in
@@ -889,8 +889,8 @@ word hf-page
     end
 end
 
-#hf-free [*] -> [*]
 # The index and its entries let go.
+[*] -> [*]
 word hf-free
     g_hf_ix @ 0 == if ret end
     g_hf_ix @ search_free 0 g_hf_ix!
@@ -902,8 +902,8 @@ word hf-free
     g_hf_ents @ da_clear drop
 end
 
-#hf-build [*] -> [*]
 # The index made of the help as it is now.
+[*] -> [*]
 word hf-build
     hf-free
     g_hf_ents @ 0 == if
@@ -935,9 +935,9 @@ end
 #  Searching
 # ---------------------------------------------------------------------------
 
-#hf-search [*] -> [*]
 # The list for what was typed: the hits, the page shown a little before the
 # others; when there are none, or a word that nothing has, what is near.
+[*] -> [*]
 word hf-search
     g_hf_ix @ as SearchIndex let ix:SearchIndex in
         g_hf_rows @ da_clear drop 0 g_hf_sel! 0 g_hf_first!
@@ -976,21 +976,21 @@ word hf-search
     end
 end
 
-#hf-row-kind [* | i] -> [*, kind | value]
 # Row i of the list.
+[* | i:int] -> [*, kind:any | value:any]
 word hf-row-kind 2 * let k in g_hf_rows @ k da_get g_hf_rows @ k 1 + da_get end end
 
-#hf-row-count [*] -> [* | n]
+[*] -> [* | n:int]
 word hf-row-count g_hf_rows @ da_len 2 / end
 
-#hf-hit-count [*] -> [* | n]
 # How many of the rows are hits (they come first).
+[*] -> [* | n:int]
 word hf-hit-count
     0 while dup hf-row-count < and-if dup hf-row-kind drop HF_HIT == end do 1 + end
 end
 
-#hf-hit-of [* | row] -> [*, e:HfEntry | pos]
 # A hit's entry, and where in its text it is.
+[* | row:int] -> [*, e:HfEntry | pos:int]
 word hf-hit-of
     hf-row-kind nip g_hf_ix @ swap search_hit let h:SearchHit in
         g_hf_ents @ h.entry@ da_get as HfEntry let e:HfEntry in
@@ -999,8 +999,8 @@ word hf-hit-of
     end
 end
 
-#hf-line-of [*, e:HfEntry | pos] -> [* | line]
 # Which of the entry's lines, from 0, has the byte of its text.
+[*, e:HfEntry | pos:int] -> [* | line:int]
 word hf-line-of
     let e:HfEntry p in
         e.starts@ da_len 1 -
@@ -1012,9 +1012,9 @@ end
 #  The L2 documentation, when the help has nothing
 # ---------------------------------------------------------------------------
 
-#hf-docs-word [*] -> [*, addr | len]
 # The word to look for there: the first one the help does not have (or that
 # another was taken for), else all that was typed.
+[*] -> [*, addr:ptr | len:int]
 word hf-docs-word
     g_hf_ix @ as SearchIndex let ix:SearchIndex in
         ix.unknown@ strlist_len if ix.unknown@ 0 strlist_get ret end
@@ -1023,8 +1023,8 @@ word hf-docs-word
     end
 end
 
-#hf-docs-stop [*] -> [*]
 # The timer or the process let go; nothing known.
+[*] -> [*]
 word hf-docs-stop
     g_hf_docs_w @ if g_hf_docs_w @ ev_cancel 0 g_hf_docs_w! end
     g_hf_docs_pid @ if
@@ -1034,17 +1034,17 @@ word hf-docs-stop
     -2 g_hf_docs!
 end
 
-#hf-docs-later [*] -> [*]
 # Asks l2docs once nothing was typed for a while (without a terminal: when
 # the list is drawn).
+[*] -> [*]
 word hf-docs-later
     -1 g_hf_docs!
     g_headless @ if ret end
     g_loop @ HF_DOCS_MS 0 q( drop 0 g_hf_docs_w! hf-docs-ask ) ev_timer g_hf_docs_w!
 end
 
-#hf-docs-ask [*] -> [*]
 # l2docs run for the word: it says how many it finds.
+[*] -> [*]
 word hf-docs-ask
     docs-program open_pipe "/dev/null" O_WRONLY 0 open_file let da dn r w null in
         da dn cmd_new "--list" cmd_arg "--query" cmd_arg hf-docs-word cmd_arg
@@ -1061,10 +1061,10 @@ word hf-docs-ask
     g_loop @ g_hf_docs_pid @ q( drop 0 g_hf_docs_w! hf-docs-read draw g_scr @ tui_render ) ev_child g_hf_docs_w!
 end
 
-#hf-docs-read [*] -> [*]
 # The process ended: the count it wrote.  When there is one and the list has
 # no hits, a row opens the documentation (else Ctrl-D, which hf-note says);
 # the index's stays the last.
+[*] -> [*]
 word hf-docs-read
     256 halloc let buf in
         g_hf_docs_fd @ buf 256 read 0 max let n in
@@ -1096,9 +1096,9 @@ struct HfPlace                  # what Ctrl-O comes back to: a search and the ro
     field sel i64
 end
 
-#help-hist-clear [*] -> [*]
 # The help's way back forgotten.  It has pairs: a topic and the cursor
 # there, or HF_LIST and an HfPlace, or 0 and 0 (no page was shown).
+[*] -> [*]
 word help-hist-clear
     g_help_hist @ da_len 2 / for i in
         g_help_hist @ i 2 * da_get HF_LIST == if
@@ -1108,15 +1108,15 @@ word help-hist-clear
     g_help_hist @ da_clear drop
 end
 
-#hf-query! [*, addr | len] -> [*]
 # The query, and its search.
+[*, addr:ptr | len:int] -> [*]
 word hf-query!
     str_copy let a n in g_hf_q @ strbuf_reset a n strbuf_append g_hf_q! a n str_free end
     -1 g_hf_at! hf-search
 end
 
-#hf-open [*, query | query_len] -> [*]
 # The list opened on the search for the words (none yet: "").
+[*, query:ptr | query_len:int] -> [*]
 word hf-open
     str_copy let a n in
         hf-build
@@ -1126,12 +1126,12 @@ word hf-open
     end
 end
 
-#hf-close [*] -> [*]
+[*] -> [*]
 word hf-close 0 g_hf! hf-docs-stop end
 
-#hf-goto [* | row] -> [*]
 # The page of the hit on the row, the cursor on its line and the start of
 # what it is in at the window's top; n and N go on from it.
+[* | row:int] -> [*]
 word hf-goto
     let row in
         row hf-hit-of let e:HfEntry pos in
@@ -1148,8 +1148,8 @@ word hf-goto
     end
 end
 
-#hf-next [* | dir] -> [*]
 # n (1) and N (-1) after a hit: the next one, the one before, round the end.
+[* | dir:int] -> [*]
 word hf-next
     let d in
         hf-hit-count let n in
@@ -1167,8 +1167,8 @@ word hf-next
     end
 end
 
-#hf-enter-hit [*] -> [*]
 # Enter on a hit: its page, the list left on the way back.
+[*] -> [*]
 word hf-enter-hit
     hf-close
     HfPlace.size halloc as HfPlace let p:HfPlace in
@@ -1183,9 +1183,9 @@ word hf-enter-hit
     end
 end
 
-#hf-back [* | p:HfPlace] -> [*]
 # Ctrl-O to the list (its place taken from the history already): the page
 # that was under it, and the list as it was.
+[* | p:HfPlace] -> [*]
 word hf-back
     let p:HfPlace in
         g_help_hist @ da_pop swap da_pop let pos arr r in
@@ -1200,8 +1200,8 @@ word hf-back
     end
 end
 
-#hf-take-near [* | i] -> [*]
 # The word nothing has replaced by the i-th near one, and searched again.
+[* | i:int] -> [*]
 word hf-take-near
     g_hf_ix @ as SearchIndex let i ix:SearchIndex in
         ix.near@ i strlist_get str_copy g_hf_q @ strbuf_str str_copy let na nn qa qn in
@@ -1219,14 +1219,14 @@ word hf-take-near
     end
 end
 
-#hf-docs-go [*] -> [*]
 # The L2 documentation on the word.
+[*] -> [*]
 word hf-docs-go
     hf-docs-word str_copy hf-close let a n in a n docs-open a n str_free end
 end
 
-#hf-enter [*] -> [*]
 # Enter in the list.
+[*] -> [*]
 word hf-enter
     g_hf_q @ strbuf_len 0 == if g_hf_last @ strbuf_str hf-query! ret end
     hf-row-count 0 == if ret end
@@ -1238,12 +1238,12 @@ word hf-enter
     end
 end
 
-#hf-move [* | d] -> [*]
 # The row chosen moved.
+[* | d:int] -> [*]
 word hf-move g_hf_sel @ + hf-row-count 1 - min 0 max g_hf_sel! end
 
-#hf-cut-word [*] -> [*]
 # The last word typed taken back.
+[*] -> [*]
 word hf-cut-word
     g_hf_q @ strbuf_str rtrim let a n in
         n while dup 0 > and-if a over + 1 - u8@ 32 != end do 1 - end
@@ -1252,8 +1252,8 @@ word hf-cut-word
     -1 g_hf_at! hf-search
 end
 
-#hf-mouse [* | key] -> [*]
 # The wheel moves through the list, a click takes the hit it is on.
+[* | key:int] -> [*]
 word hf-mouse
     let k in
         k TUI_KEY_WHEEL_UP == if -3 hf-move ret end
@@ -1266,10 +1266,10 @@ word hf-mouse
     end
 end
 
-#hf-key [* | key] -> [*]
 # A key while the list is open: typed text is the query; Up Down (Ctrl-P
 # Ctrl-N, Ctrl-K Ctrl-J, Tab, PageUp PageDown) choose, Enter goes there, Ctrl-D
 # looks in the L2 documentation, Esc closes it.
+[* | key:int] -> [*]
 word hf-key
     let k in
         k mouse-key? if k hf-mouse ret end
@@ -1290,9 +1290,9 @@ word hf-key
     end
 end
 
-#hf-help-key [* | key] -> [* | done]
 # The help's keys that search: / opens the list, ? is vi's search of the
 # page shown, n and N go through the hits after one was opened.
+[* | key:int] -> [* | done:int]
 word hf-help-key
     let k in
         k 47 == if "" hf-open 1 ret end
@@ -1306,9 +1306,9 @@ word hf-help-key
     end
 end
 
-#hf-line-matches [*, addr | len] -> [*]
 # g_shl: what of a line of the help the search matched, while n goes
 # through its hits.
+[*, addr:ptr | len:int] -> [*]
 word hf-line-matches
     let a n in g_shl @ da_clear g_hf_ix @ swap a n search_marks g_shl! end
 end
@@ -1317,8 +1317,8 @@ end
 #  Drawing it
 # ---------------------------------------------------------------------------
 
-#hf-put [*, row, col, addr, len, attr | width] -> [*]
 # The text in width cells, what the search matched in it bold.
+[*, row:int, col:int, addr:ptr, len:int, attr:int | width:int] -> [*]
 word hf-put
     let r c a n at w in
         w 0 <= if ret end
@@ -1336,10 +1336,10 @@ word hf-put
     end
 end
 
-#hf-hit-text [*, e:HfEntry, pos | width] -> [* | sb]
 # What the list shows of a hit in width cells, as a strbuf: its line; of a
 # listing's row the left part, and the description from its start or from
 # where the match is.
+[*, e:HfEntry, pos:int | width:int] -> [* | sb:ptr]
 word hf-hit-text
     let e:HfEntry pos w in
         128 strbuf_new let sb in
@@ -1357,8 +1357,8 @@ word hf-hit-text
     end
 end
 
-#hf-draw-row [*, row, col, width | i] -> [*]
 # Row i of the list: the page, the headings when there is room, the line.
+[*, row:int, col:int, width:int | i:int] -> [*]
 word hf-draw-row
     let r c w i in
         i g_hf_sel @ == let sel in
@@ -1398,16 +1398,16 @@ word hf-draw-row
     end
 end
 
-#hf-note-docs [* | sb] -> [* | sb]
 # How to get to the L2 documentation, when it has the word and the list has
 # no row for it.
+[* | sb:ptr] -> [* | sb:ptr]
 word hf-note-docs
     g_hf_docs @ 0 > hf-hit-count 0 > and if " (^D: :docs has it)" strbuf_append end
 end
 
-#hf-note [*] -> [* | sb]
 # What there is to say of the search, as a strbuf: a word taken for another,
 # a word nothing has.
+[*] -> [* | sb:ptr]
 word hf-note
     g_hf_ix @ as SearchIndex 64 strbuf_new let ix:SearchIndex sb in
         ix.unknown@ strlist_len if
@@ -1433,8 +1433,8 @@ word hf-note
     end
 end
 
-#hf-draw-tips [*, row, col, width | lines] -> [*]
 # What may be typed, while nothing is.
+[*, row:int, col:int, width:int | lines:int] -> [*]
 word hf-draw-tips
     let r c w n in
         "a few words, in any order: copy line, replace all files
@@ -1451,9 +1451,9 @@ a command, an option, a script's word: :w  number  cursor!" lines let ls in
     end
 end
 
-#hf-draw-whole [*, row, col, width | lines] -> [*]
 # Under the list, all of the hit chosen: where it is, and its text wrapped
 # (from the line with the match, when that is further down).
+[*, row:int, col:int, width:int | lines:int] -> [*]
 word hf-draw-whole
     let r c w n in
         g_scr @ r c w TUI_DIM tui_hline
@@ -1483,9 +1483,9 @@ word hf-draw-whole
     end
 end
 
-#hf-draw [*, rows | cols] -> [*]
 # The list: in a frame with what was typed at its top (a small window has
 # no frame), and under the hits all of the one chosen.
+[*, rows:int | cols:int] -> [*]
 word hf-draw
     # (without a terminal no time passes: asked now)
     g_headless @ g_hf_docs @ -1 == and if hf-docs-ask end

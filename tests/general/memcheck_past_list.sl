@@ -6,10 +6,10 @@ import ../../stdlib/hma.sl
 # (The writes out of bounds are those of an :asm word, which --check-memory=full
 # does not check as they happen: the report is the same there.)
 
-#put-byte [*, addr:ptr | byte] -> [*]
-:asm put-byte [*, addr:ptr:rax | byte:rcx] -> [*] { mov [rax], cl } ;
+[*, addr:ptr:rax | byte:any:rcx] -> [*]
+:asm put-byte { mov [rax], cl } ;
 
-#make [*] -> [* | addr]
+[*] -> [* | addr:ptr]
 word make [ 1 2 3 ] 8 + @ puti cr 16 halloc dup 0 u8! end noinline
 
 word main

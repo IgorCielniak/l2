@@ -52,9 +52,9 @@ import short_circuit.sl
 #   [req + 56]  query address         [req + 64]  query length
 #   [req + 72]  bytes of the body that http_read_body read from the descriptor
 
-#http_request_new [* | capacity:int] -> [* | own req:ptr]
 # A request whose buffer holds `capacity` bytes: the most of a request
 # (request line and headers) http_read keeps.
+[* | capacity:int] -> [* | own req:ptr]
 word http_request_new
     80 halloc
     dup 80 0 memset_bytes
@@ -63,43 +63,43 @@ word http_request_new
 end
 must-use
 
-#http_request_free [* | req:ptr] -> [*]
+[* | req:ptr] -> [*]
 word http_request_free
     dup @ hfree hfree
 end
 
-#__http_field! [*, req:ptr, offset:int | value] -> [*]
 # Stores value in the request's cell at offset.
+[*, req:ptr, offset:int | value:any] -> [*]
 word __http_field! -rot + swap ! end
 
-#http_buf [* | req:ptr] -> [* | addr:ptr]
+[* | req:ptr] -> [* | addr:ptr]
 word http_buf @ end
 
-#http_raw [* | req:ptr] -> [*, addr:ptr | len:int]
 # The bytes read for the request.
+[* | req:ptr] -> [*, addr:ptr | len:int]
 word http_raw dup @ swap 16 + @ end
 
-#http_method [* | req:ptr] -> [*, addr:ptr | len:int]
+[* | req:ptr] -> [*, addr:ptr | len:int]
 word http_method dup 24 + @ swap 32 + @ end
 
-#http_path [* | req:ptr] -> [*, addr:ptr | len:int]
 # The request target without its query string ("/a/b" for "/a/b?x=1").
+[* | req:ptr] -> [*, addr:ptr | len:int]
 word http_path dup 40 + @ swap 48 + @ end
 
-#http_query [* | req:ptr] -> [*, addr:ptr | len:int]
 # The query string after '?', empty when there is none.
+[* | req:ptr] -> [*, addr:ptr | len:int]
 word http_query dup 56 + @ swap 64 + @ end
 
-#http_headers_done? [* | req:ptr] -> [* | flag:flag]
 # 1 once the bytes read contain the blank line that ends the headers.
+[* | req:ptr] -> [* | bool]
 word http_headers_done?
     http_raw "\r\n\r\n" index_of 0 >=
 end
 
-#http_parse_request_line [* | req:ptr] -> [* | ok:flag]
 # Splits "METHOD /path?query HTTP/1.1" into the method, path and query
 # fields; 0 when the request line (the bytes before the first CR or LF) is
 # malformed: no space after the method, or none after the target.
+[* | req:ptr] -> [* | ok:bool]
 word http_parse_request_line
     let req in
         # (the request line: up to the first CR or LF)
@@ -149,40 +149,40 @@ end
 # http_async.sl builds the same loop on non-blocking reads.  They keep
 # no state in `let` locals, so a loop built from them may yield.
 
-#http_request_reset [* | req:ptr] -> [*]
 # Forgets the previous request read into req.
+[* | req:ptr] -> [*]
 word http_request_reset
     16 + 64 0 memset_bytes
 end
 
-#http_room [* | req:ptr] -> [*, addr:ptr | len:int]
 # Where the next bytes read go, and how many fit.
+[* | req:ptr] -> [*, addr:ptr | len:int]
 word http_room
     dup http_buf over 16 + @ +
     swap dup 8 + @ swap 16 + @ -
 end
 
-#http_wants_more? [* | req:ptr] -> [* | flag:flag]
 # 1 while there is room and the headers have not ended.
+[* | req:ptr] -> [* | bool]
 word http_wants_more?
     dup http_room nip 0 > swap http_headers_done? not band
 end
 
-#http_add_read [*, req:ptr | n:int] -> [*]
 # Counts n more bytes read into the room.
+[*, req:ptr | n:int] -> [*]
 word http_add_read
     over 16 + @ + swap 16 + swap !
 end
 
-#http_finish_read [* | req:ptr] -> [* | ok:flag]
 # Parses the request line once reading is over; 0 when nothing was read or
 # the request line is malformed.
+[* | req:ptr] -> [* | ok:bool]
 word http_finish_read
     dup 16 + @ 0 > if http_parse_request_line else drop 0 end
 end
 
-#__http_read_on [*, req:ptr | fd:Fd] -> [* | ok:flag]
 # http_read's loop, behind the bytes the request has.
+[*, req:ptr | fd:Fd] -> [* | ok:bool]
 word __http_read_on
     while over http_wants_more? do
         over http_room 2 pick -rot syscall.read
@@ -197,19 +197,19 @@ word __http_read_on
     drop http_finish_read
 end
 
-#http_read [*, req:ptr | fd:Fd] -> [* | ok:flag]
 # Reads a request from fd until the end of its headers (or until the buffer
 # is full, or the client stops sending), then parses its request line.
 # 1 when a request line was read.
+[*, req:ptr | fd:Fd] -> [* | ok:bool]
 word http_read
     over http_request_reset
     __http_read_on
 end
 
-#http_response_head [*, sb:ptr, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int | body_len:int] -> [* | sb:ptr]
 # Appends the status line ("200 OK" for status) and the Content-Type,
 # Content-Length, Server and Connection: close headers.  Append any other
 # headers, then "\r\n" to end the header block.
+[*, sb:ptr, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int | body_len:int] -> [* | sb:ptr]
 word http_response_head
     let sb st st_len ty ty_len n in
         sb "HTTP/1.1 " strbuf_append st st_len strbuf_append
@@ -219,9 +219,9 @@ word http_response_head
     end
 end
 
-#http_send [*, fd:Fd | own sb:ptr] -> [* | written:int]
 # Writes the buffer's contents to fd and frees the buffer; the bytes
 # written, or a negative errno.
+[*, fd:Fd | own sb:ptr] -> [* | written:int]
 word http_send
     dup strbuf_str
     let fd sb addr len in
@@ -230,10 +230,10 @@ word http_send
     end
 end
 
-#http_build_response [*, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:flag] -> [* | own sb:ptr]
 # A whole response in a new string buffer.  Content-Length is always the
 # body's length; the body itself is left out when with_body is 0 (for a
 # HEAD request).
+[*, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:bool] -> [* | own sb:ptr]
 word http_build_response
     let st st_len ty ty_len body body_len with_body in
         256 body_len + strbuf_new
@@ -243,9 +243,9 @@ word http_build_response
     end
 end
 
-#http_respond [*, fd:Fd, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:flag] -> [* | written:int]
 # Writes a whole response (see http_build_response); the bytes written, or
 # a negative errno.
+[*, fd:Fd, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:bool] -> [* | written:int]
 word http_respond
     http_build_response http_send
 end
@@ -254,11 +254,11 @@ end
 #  Headers and bodies
 # ---------------------------------------------------------------------------
 
-#__http_find_header [*, text_addr:ptr, text_len:int, name_addr:ptr | name_len:int] -> [*, addr:ptr, len:int | found:flag]
 # Looks a header up in the head of a message (its first line, then lines
 # "Name: value" ending in \r\n or \n, to a blank line): the value of the
 # first one with the name, in any case, with the white space around it
 # dropped; 0 0 0 when there is none.
+[*, text_addr:ptr, text_len:int, name_addr:ptr | name_len:int] -> [*, addr:ptr, len:int | found:bool]
 word __http_find_header
     let t n k kn in
         t n 10 index_of_byte dup 0 < if drop 0 0 0 ret end 1 +
@@ -287,20 +287,20 @@ word __http_find_header
     end
 end
 
-#__http_head_end [*, addr:ptr | len:int] -> [* | n:int]
 # Where the body starts: after the first blank line (\r\n\r\n or \n\n), or
 # -1 when there is none yet.
+[*, addr:ptr | len:int] -> [* | n:int]
 word __http_head_end
     2dup "\r\n\r\n" index_of dup 0 >= if nip nip 4 + ret end drop
     "\n\n" index_of dup 0 >= if 2 + end
 end
 
-#http_next_request [* | req:ptr] -> [* | ok:flag]
 # Forgets the request read and keeps what came behind it, the start of the
 # connection's next one, for http_read_next.  0, and nothing kept, when it is not
 # known where the next one starts: no request was read, its body was not read
 # to its end (http_read_body), or it has no plain length (Transfer-Encoding, a
 # Content-Length that is no number).  The connection must be closed then.
+[* | req:ptr] -> [* | ok:bool]
 word http_next_request
     let req in
         req http_raw __http_head_end  req http_content_length  req http_raw nip
@@ -322,30 +322,30 @@ word http_next_request
     end
 end
 
-#http_header [*, req:ptr, name_addr:ptr | name_len:int] -> [*, addr:ptr, len:int | found:flag]
 # The value of a header of the request read (the name in any case, the
 # value trimmed): a piece of its buffer, or 0 0 0.
+[*, req:ptr, name_addr:ptr | name_len:int] -> [*, addr:ptr, len:int | found:bool]
 word http_header
     rot http_raw 2swap __http_find_header
 end
 
-#__http_length [*, addr:ptr, len:int, found:flag] -> [* | n:int]
 # A Content-Length header's value: the number, or -1.
+[*, addr:ptr, len:int | found:bool] -> [* | n:int]
 word __http_length
     not if 2drop -1 ret end
     parse_int if dup 0 < if drop -1 end else drop -1 end
 end
 
-#http_content_length [* | req:ptr] -> [* | n:int]
 # The request's Content-Length, or -1 when it has none (or it is not a
 # number).
+[* | req:ptr] -> [* | n:int]
 word http_content_length
     "Content-Length" http_header __http_length
 end
 
-#_http_body_start [*, req:ptr | most:int] -> [*, sb:ptr | len:int]
 # The request's body as far as it came with the head, in a buffer with room for
 # all of its len bytes; 0 0 when there is no whole head or it is longer than most.
+[*, req:ptr | most:int] -> [*, sb:ptr | len:int]
 word _http_body_start
     let req most in
         req http_raw __http_head_end  req http_content_length 0 max
@@ -358,23 +358,23 @@ word _http_body_start
     end
 end
 
-#_http_body_room [*, sb:ptr | len:int] -> [*, addr:ptr | len:int]
 # Where the body's next bytes go, and how many are missing.
+[*, sb:ptr | len:int] -> [*, addr:ptr | len:int]
 word _http_body_room
     let sb len in sb strbuf_data sb strbuf_len + len sb strbuf_len - end
 end
 
-#_http_body_add [*, req:ptr, sb:ptr | n:int] -> [*]
 # Counts n more bytes read into the room.
+[*, req:ptr, sb:ptr | n:int] -> [*]
 word _http_body_add
     let req sb n in req 72 + n +!  sb 8 + n +! end
 end
 
-#http_read_body [*, req:ptr, fd:Fd | max:int] -> [*, own addr:ptr, len:int | ok:flag]
 # The request's body, as long as its Content-Length says (none: empty),
 # from the bytes http_read took past the headers and then from fd: a new
 # string (free it with str_free).  On failure (a body longer than max, the
 # connection closed early, a read error) addr and len are 0 and ok 0.
+[*, req:ptr, fd:Fd | max:int] -> [*, own addr:ptr, len:int | ok:bool]
 word http_read_body
     let req fd max in
         req max _http_body_start let sb len in
@@ -390,9 +390,9 @@ word http_read_body
     end
 end
 
-#http_read_next [*, req:ptr | fd:Fd] -> [* | ok:flag]
 # http_read for the next request of the same connection: what came behind the
 # last one is its start (see http_next_request; 0 when that gives 0).
+[*, req:ptr | fd:Fd] -> [* | ok:bool]
 word http_read_next
     let req fd in req http_next_request and-if req fd __http_read_on end end
 end
@@ -408,9 +408,9 @@ const HTTP_TIMEOUT_MS 30000
 # [24] the head (addr len), [40] the body (addr len), [56] 1 when the body
 # is memory of its own (decoded from chunks).
 
-#__http_dechunk [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # A chunked body decoded, as a new string (as much of it as there is when
 # it is cut short or malformed).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __http_dechunk
     let a n in
         n 1 + strbuf_new 0
@@ -438,31 +438,31 @@ word __http_dechunk
     end
 end
 
-#http_resp_status [* | resp:ptr] -> [* | status:int]
 # The response's status code (200, 404, ...).
+[* | resp:ptr] -> [* | status:int]
 word http_resp_status 16 + @ end
 
-#http_resp_header [*, resp:ptr, name_addr:ptr | name_len:int] -> [*, addr:ptr, len:int | found:flag]
 # The value of one of the response's headers, as http_header.
+[*, resp:ptr, name_addr:ptr | name_len:int] -> [*, addr:ptr, len:int | found:bool]
 word http_resp_header
     rot dup 24 + @ swap 32 + @ 2swap __http_find_header
 end
 
-#http_resp_body [* | resp:ptr] -> [*, addr:ptr | len:int]
 # The response's body (decoded when it came in chunks), valid until
 # http_resp_free.
+[* | resp:ptr] -> [*, addr:ptr | len:int]
 word http_resp_body dup 40 + @ swap 48 + @ end
 
-#http_resp_free [* | resp:ptr] -> [*]
+[* | resp:ptr] -> [*]
 word http_resp_free
     dup 56 + @ if dup http_resp_body str_free end
     dup @ over 8 + @ str_free
     hfree
 end
 
-#__http_parse_resp [*, addr:ptr | len:int] -> [* | resp]
 # A response from the bytes read (which it takes over), or -71 (EPROTO,
 # the bytes freed) when they do not start with a status line.
+[*, addr:ptr | len:int] -> [* | resp:any]
 word __http_parse_resp
     let a n in
         n 12 < if a n str_free -71 ret end
@@ -495,9 +495,9 @@ word __http_parse_resp
     end
 end
 
-#__http_host [*, sb:ptr | url:ptr] -> [* | sb:ptr]
 # Appends the Host header's value: the host (an IPv6 one in brackets),
 # then :port when the URL gives one.
+[*, sb:ptr | url:ptr] -> [* | sb:ptr]
 word __http_host
     let sb url in
         url url_host 58 index_of_byte 0 >= if
@@ -510,12 +510,12 @@ word __http_host
     end
 end
 
-#http_fetch [*, method_addr:ptr, method_len:int, url_addr:ptr, url_len:int, body_addr:ptr | body_len:int] -> [* | own resp]
 # Sends a request (the body, when there is one, with its Content-Length)
 # to an http:// URL and reads the whole response: a new resp (free it with
 # http_resp_free), or a negative error: an errno (-22 for a URL that is not
 # one, -93 for one that is not http://, -71 for a reply that is not
 # HTTP), or one of dns.sl's DNS_E_ errors.
+[*, method_addr:ptr, method_len:int, url_addr:ptr, url_len:int, body_addr:ptr | body_len:int] -> [* | own resp:any]
 word http_fetch
     let m mn u un b bn in
         u un url_parse dup 0 == if drop -22 ret end
@@ -563,8 +563,8 @@ word http_fetch
 end
 must-use
 
-#http_get [*, url_addr:ptr | url_len:int] -> [* | own resp]
 # http_fetch with GET and no body.
+[*, url_addr:ptr | url_len:int] -> [* | own resp:any]
 word http_get
     "GET" 2swap 0 0 http_fetch
 end

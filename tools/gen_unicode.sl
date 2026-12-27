@@ -43,14 +43,14 @@ global upper
 global lower
 global fold
 
-#prop@ [* | cp] -> [* | v]
+[* | cp:int] -> [* | v:int]
 word prop@ 2 * props @ + u16@ end
 
-#prop! [*, cp | v] -> [*]
+[*, cp:int | v:int] -> [*]
 word prop! swap 2 * props @ + swap u16! end
 
-#set-bits [*, lo, hi, mask | bits] -> [*]
 # The code points lo to hi get bits in place of mask's.
+[*, lo:int, hi:int, mask:int | bits:int] -> [*]
 word set-bits
     let lo hi mask bits in
         hi lo - 1 + for
@@ -60,10 +60,10 @@ word set-bits
     end
 end
 
-#read-ucd [*, name_addr | name_len] -> [* | sl]
 # The data lines of DIR/NAME: their fields split at ;, trimmed, comments
 # gone (a list of strlists, as a strlist of their addresses: each one a
 # cell).  `# @missing: RANGE; VALUE` lines count as data.
+[*, name_addr:ptr | name_len:int] -> [* | sl:ptr]
 word read-ucd
     dir_a @ dir_n @ 2swap path_join
     2dup file_read not if
@@ -89,12 +89,12 @@ word read-ucd
     end
 end
 
-#field [*, fields | i] -> [*, addr | len]
 # A line's field, trimmed.
+[*, fields:ptr | i:int] -> [*, addr:ptr | len:int]
 word field strlist_get trim end
 
-#ucd-range [*, addr | len] -> [*, lo | hi]
 # `XXXX` or `XXXX..YYYY`.
+[*, addr:ptr | len:int] -> [*, lo:int | hi:int]
 word ucd-range
     2dup 46 index_of_byte
     dup 0 < if
@@ -107,8 +107,8 @@ word ucd-range
     end
 end
 
-#each-line [*, sl | q] -> [*]
-# Calls the word on each line's fields ([* | fields] -> [*]), then frees them.
+# Calls the word on each line's fields ([* | fields:any] -> [*]), then frees them.
+[*, sl:ptr | q:ptr] -> [*]
 word each-line
     let ls w in
         ls da_len for j in
@@ -118,7 +118,7 @@ word each-line
     end
 end
 
-#gcb-value [*, addr | len] -> [* | v]
+[*, addr:ptr | len:int] -> [* | v:int]
 word gcb-value
     2dup "CR" streq if 2drop 1 ret end
     2dup "LF" streq if 2drop 2 ret end
@@ -136,7 +136,7 @@ word gcb-value
     2drop 0
 end
 
-#on-eaw [* | fields] -> [*]
+[* | fields:ptr] -> [*]
 word on-eaw
     dup 1 field
     2dup "W" streq -rot "F" streq or if
@@ -144,19 +144,19 @@ word on-eaw
     else drop end
 end
 
-#on-gcb [* | fields] -> [*]
+[* | fields:ptr] -> [*]
 word on-gcb
     dup 1 field gcb-value >r 0 field ucd-range 15 r> set-bits
 end
 
-#on-emoji [* | fields] -> [*]
+[* | fields:ptr] -> [*]
 word on-emoji
     dup 1 field "Extended_Pictographic" streq if
         0 field ucd-range 16 16 set-bits
     else drop end
 end
 
-#incb-value [*, addr | len] -> [* | bits]
+[*, addr:ptr | len:int] -> [* | bits:int]
 word incb-value
     2dup "Consonant" streq if 2drop 32 ret end
     2dup "Extend" streq if 2drop 64 ret end
@@ -164,7 +164,7 @@ word incb-value
     0
 end
 
-#on-derived [* | fields] -> [*]
+[* | fields:ptr] -> [*]
 word on-derived
     dup strlist_len 3 < if drop ret end
     dup 1 field "InCB" streq not if drop ret end
@@ -173,16 +173,16 @@ end
 
 global range-lo         # a <..., First> line's code point
 
-#zero? [*, addr | len] -> [* | flag]
 # A general category of width 0.
+[*, addr:ptr | len:int] -> [* | bool]
 word zero?
     2dup "Mn" streq -rot 2dup "Me" streq -rot 2dup "Cf" streq -rot "Cc" streq or or or
 end
 
-#pair [*, cp | mapped] -> [* | cell]
+[*, cp:int | mapped:int] -> [* | cell:int]
 word pair swap 21 shl bor end
 
-#on-data [* | fields] -> [*]
+[* | fields:ptr] -> [*]
 word on-data
     let f in
         f 0 field parse_hex drop
@@ -201,7 +201,7 @@ word on-data
     end
 end
 
-#on-fold [* | fields] -> [*]
+[* | fields:ptr] -> [*]
 word on-fold
     let f in
         f 1 field 2dup "C" streq -rot "S" streq or if
@@ -211,8 +211,8 @@ word on-fold
     end
 end
 
-#put-cells [*, sb, label_addr, label_len | arr] -> [* | sb]
 # The cells as `LABEL: dq ...` lines of compile-time code.
+[*, sb:ptr, label_addr:ptr, label_len:int | arr:ptr] -> [* | sb:ptr]
 word put-cells
     let la ln arr in
         arr da_len for i in
@@ -233,18 +233,17 @@ word put-cells
     end
 end
 
-#accessor [*, sb, name_addr, name_len, label_addr | label_len] -> [* | sb]
 # An :asm word pushing the label's address.
+[*, sb:ptr, name_addr:ptr, name_len:int, label_addr:ptr | label_len:int] -> [* | sb:ptr]
 word accessor
     let na nn la ln in
-        "\n#" strbuf_append na nn strbuf_append " [*] -> [* | addr]\n:asm " strbuf_append
-        na nn strbuf_append " [*] -> [* | addr:rax] { lea rax, [rel " strbuf_append la ln strbuf_append
+        "\n[*] -> [* | ptr:rax]\n:asm " strbuf_append na nn strbuf_append " { lea rax, [rel " strbuf_append la ln strbuf_append
         "] }\n;\n" strbuf_append
     end
 end
 
-#break-test [*, version_addr | version_len] -> [*]
 # Writes the grapheme cluster test.
+[*, version_addr:ptr | version_len:int] -> [*]
 word break-test
     let va vn in
         "GraphemeBreakTest.txt" read-ucd
@@ -258,9 +257,9 @@ import str.sl
 import dyn_arr.sl
 import unicode.sl
 
-#cases [*] -> [*, addr | len]
 # One case a line: code points, with ÷ where a cluster ends and × where
 # none does.
+[*] -> [*, addr:ptr | len:int]
 word cases
     \"" strbuf_append
         let ls sb in
@@ -277,8 +276,8 @@ word cases
         "\"
 end
 
-#check [*, addr | len] -> [* | ok]
 # 1 when the clusters of the case's text end where its ÷ are.
+[*, addr:ptr | len:int] -> [* | ok:bool]
 word check
     32 split_char
     64 strbuf_new 16 da_new
@@ -369,7 +368,7 @@ word main
         "const _UC_UPPER_N " strbuf_append upper @ da_len strbuf_append_int "\n" strbuf_append
         "const _UC_LOWER_N " strbuf_append lower @ da_len strbuf_append_int "\n" strbuf_append
         "const _UC_FOLD_N " strbuf_append fold @ da_len strbuf_append_int "\n\n" strbuf_append
-        "#__uc_reserve [*] -> [*]\n# Compile time: the tables in the program's .data.\nword _uc_reserve\n" strbuf_append
+        "# Compile time: the tables in the program's .data.\n[*] -> [*]\nword _uc_reserve\n" strbuf_append
         "uc_props_tbl" rs put-cells
         "uc_upper_tbl" upper @ da_sort put-cells
         "uc_lower_tbl" lower @ da_sort put-cells

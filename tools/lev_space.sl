@@ -30,8 +30,8 @@ global g_ws_trail               # and where the spaces after it start
 
 const WS_DEFAULT "tab:→ ,trail:·,nbsp:␣"
 
-#ws-key [*, name | name_len] -> [* | i]
 # The cell of a part of listchars, -1 for none.
+[*, name:ptr | name_len:int] -> [* | i:int]
 word ws-key
     let a n in
         a n "tab" streq if WS_TAB ret end
@@ -46,10 +46,10 @@ word ws-key
     end
 end
 
-#ws-read [*, addr | len] -> [* | ok]
 # listchars' text read into g_ws (as it was when it is wrong): NAME:SIGNS
 # with commas between, a sign one character of one column, tab's two or
 # three.  A comma can be a sign.
+[*, addr:ptr | len:int] -> [* | ok:bool]
 word ws-read
     WS_COUNT cells halloc 0 let a n t i in
         t 0 WS_COUNT cells memset
@@ -77,15 +77,15 @@ word ws-read
     end
 end
 
-#ws-default [*] -> [*]
 # The signs lev starts with.
+[*] -> [*]
 word ws-default
     WS_COUNT cells halloc g_ws! 0 g_list!
     WS_DEFAULT ws-read drop
 end
 
-#ws-set [*, addr | len] -> [*]
 # :set listchars=TEXT.
+[*, addr:ptr | len:int] -> [*]
 word ws-set
     let a n in
         a n ws-read not if
@@ -94,8 +94,8 @@ word ws-set
     end
 end
 
-#ws-sign [*, sb | i] -> [* | sb]
 # A cell's sign appended, when it has one.
+[*, sb:ptr | i:int] -> [* | sb:ptr]
 word ws-sign
     g_ws @ swap cells + @ let sb cp in
         cp if 8 halloc let b in sb b b cp utf8_encode strbuf_append drop b hfree end end
@@ -103,8 +103,8 @@ word ws-sign
     end
 end
 
-#ws-shown [* | sb] -> [* | sb]
 # The signs as :set listchars= takes them.
+[* | sb:ptr] -> [* | sb:ptr]
 word ws-shown
     1 let sb first in
         "tab space lead trail nbsp eol extends precedes" split_ws let names in
@@ -126,16 +126,16 @@ word ws-shown
     end
 end
 
-#ws-here? [* | buf] -> [* | flag]
 # Whether spaces and tabs are shown in the buffer: with :set list, in one
 # with a text to edit (not a terminal's, the help, a list, :hex's bytes).
+[* | buf:Buf] -> [* | bool]
 word ws-here?
     g_list @ 0 == if drop 0 ret end
     let b in b term? b help? or b dir? or b qf? or b dbg-panel? or b hex? or b le? or not end
 end
 
-#ws-line [*, addr | len] -> [*]
 # The line's text looked at before it is drawn.
+[*, addr:ptr | len:int] -> [*]
 word ws-line
     0 let a n i in
         while i n < and-if a i + u8@ is? [32 | 9] end do 1 i+! end
@@ -146,16 +146,16 @@ word ws-line
     end
 end
 
-#ws-attr [* | attr] -> [* | attr]
 # A sign's look where the text would have attr: dim, but with a
 # background (a match, a cursor) or reversed (selected) as that is.
+[* | attr:int] -> [* | attr:int]
 word ws-attr
     dup 511 17 shl TUI_REVERSE bor band if ret end
     TUI_BOLD bnot band TUI_BRIGHT TUI_BLACK + tui_fg
 end
 
-#ws-char [*, a, n | off] -> [* | cp]
 # The sign for the space at off, 0 for none (or for what is no space).
+[*, a:ptr, n:int | off:int] -> [* | cp:any]
 word ws-char
     let a n p in
         a p + u8@ let c in
@@ -172,9 +172,9 @@ word ws-char
     end
 end
 
-#ws-tab [*, row, x, width, from, to | attr] -> [*]
 # A tab's signs from the column x on, those in the columns from to (not
 # included).
+[*, row:int, x:int, width:int, from:int, to:int | attr:int] -> [*]
 word ws-tab
     let r x w x0 xe at in
         g_ws @ WS_TAB cells + @ let c1 in
@@ -192,10 +192,10 @@ word ws-tab
     end
 end
 
-#ws-ends [*, row, x0, xe, x, left | attr] -> [* | columns]
 # After the line is drawn (its end is at the column x): the sign for its
 # end, and those for what the window does not show of it; the columns the
 # first took.
+[*, row:int, int, xe:int, x:int, left:int | attr:int] -> [* | columns:bool]
 word ws-ends
     let r x0 xe x left at in
         x x0 >= x xe < and if g_ws @ WS_EOL cells + @ else 0 end

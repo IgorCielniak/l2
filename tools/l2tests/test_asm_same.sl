@@ -14,9 +14,9 @@
 
 import ./tools_support.sl
 
-#tool [*] -> [*, addr | len]
 # tools/asm_same.sl built by the compiler under test in the scratch
 # directory (once for each test); skipped without selfhost/l2s.
+[*] -> [*, addr:ptr | len:int]
 word tool
     "selfhost/l2s" root-path "the trees' compiler (tools/build_l2_lib.sh)" require
     "asm_same" scratch-path
@@ -31,9 +31,9 @@ word tool
     end
 end
 
-#tree [*, name | name_len] -> [*]
 # Makes the tree NAME in the scratch directory: selfhost/l2s and stdlib/
 # links to the root's.
+[*, name:ptr | name_len:int] -> [*]
 word tree
     let na nn in
         na nn "/selfhost" str_cat mkdir-scratch 2drop
@@ -42,8 +42,8 @@ word tree
     end
 end
 
-#put [*, tree, tree_len, file, file_len, text | text_len] -> [*]
 # Writes TREE/FILE in the scratch directory, its directory made.
+[*, tree:ptr, tree_len:int, file:ptr, file_len:int, text:ptr | text_len:int] -> [*]
 word put
     let ta tn fa fn xa xn in
         ta tn "/" str_cat fa fn str_cat
@@ -54,25 +54,25 @@ word put
     end
 end
 
-#asm-same [*, args | args_len] -> [*]
 # Runs the tool in the scratch directory with the arguments (split at
 # spaces), its temporary directories there too (TMPDIR: the ones it keeps
 # go with it): code, out and err give what it did.
+[*, args:ptr | args_len:int] -> [*]
 word asm-same
     let a an in
         tool cmd_new scratch cmd_cwd "TMPDIR" scratch cmd_env a an args 600000 cmd_timeout run
     end
 end
 
-#program [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word program "import stdlib.sl\n\nword show 7 puti cr end\n\nword main show 0 end\n" end
 
-#library [*] -> [*, addr | len]
 # A file without main.
+[*] -> [*, addr:ptr | len:int]
 word library "import stdlib.sl\n\nword twice dup + end\nword thrice dup dup + + end\n" end
 
-#trees [*] -> [*]
 # Trees a and b, each with p.sl (program) and lib.sl (library).
+[*] -> [*]
 word trees
     "a" tree "b" tree
     "a" "p.sl" program put "b" "p.sl" program put
@@ -99,13 +99,13 @@ end
 
 test "--messages: the same assembly with other warnings differs"
     trees
-    "b" "p.sl" "import stdlib.sl\n\n#show [*] -> [* | n]\nword show 7 puti cr end\n\nword main show 0 end\n" put
+    "b" "p.sl" "import stdlib.sl\n\n[*] -> [*]\nword show\n    7 #: [* | a:ptr]\n    puti cr\nend\n\nword main show 0 end\n" put
     "--old a --new b p.sl" asm-same
     code 0 assert=
     "--old a --new b --messages p.sl" asm-same
     code 1 assert=
     out "DIFF p.sl: the same assembly, different messages" assert-contains
-    out "+ warning: stack effect: word 'show'" assert-contains
+    out "+ warning[warning-stack-checkpoint]: 'a' is an int here, not a ptr" assert-contains
 end
 
 test "--code: other comments and spacing in :asm bodies are no difference"

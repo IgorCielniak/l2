@@ -9,22 +9,22 @@ import str.sl
 import fs.sl
 import build.sl
 
-#shortid [*] -> [* | c]
 # The compilation: every lint l2s has, the project's own, and no warning.
+[*] -> [* | c:ptr]
 word shortid
   compilation-new
   "shortid.sl" compilation-add-file
   "-W all -W documented --Werror" compilation-flags
 end
 
-#stamp [*] -> [*, addr | len]
 # "stamp=VERSION", from the command line.
+[*] -> [*, addr:ptr | len:int]
 word stamp
   "VERSION" build-option not if 2drop "development" end
   let version:str in "stamp=" version str_cat end
 end
 
-#check [*] -> [* | code]
+[*] -> [* | code:int]
 word check
   shortid "--check" compilation-argument
   let c in c compilation-exec c compilation-free end

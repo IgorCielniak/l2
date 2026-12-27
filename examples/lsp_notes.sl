@@ -13,15 +13,15 @@
 import ../libs/lsp.sl
 import short_circuit.sl
 
-#word-byte? [* | byte] -> [* | flag]
 # A letter, digit or a byte of a UTF-8 sequence.
+[* | byte:int] -> [* | bool]
 word word-byte?
     dup 128 >= if drop 1 ret end
     dup is_alpha? swap is_digit? or
 end
 
-#word-at [*, text, text_len | offset] -> [*, start | end]
 # The word around the offset (start = end when there is none).
+[*, text:ptr, text_len:int | offset:int] -> [*, start:any | end:any]
 word word-at
     let a n off in
         off
@@ -31,8 +31,8 @@ word word-at
     end
 end
 
-#count-word [*, text, text_len, word | word_len] -> [* | n]
 # The occurrences of the word as a whole word.
+[*, text:ptr, text_len:int, word:ptr | word_len:int] -> [* | n:int]
 word count-word
     0 0
     let a n wa wn count_ at in
@@ -54,15 +54,15 @@ word count-word
     end
 end
 
-#times [* | n] -> [*, addr | len]
 # "once", "N times".
+[* | n:int] -> [*, addr:ptr | len:int]
 word times
     dup 1 == if drop "once" ret end
     int>str " times" str_cat
 end
 
-#hover [* | params] -> [* | result]
 # "WORD: N times in this note", over the word.
+[* | params:ptr] -> [* | result:ptr|0]
 word hover
     let p in
         p lsp_param_uri lsp_doc not if 2drop 0 ret end
@@ -90,8 +90,8 @@ word hover
     end
 end
 
-#todo-diagnostics [*, text | text_len] -> [* | diagnostics]
 # A warning over each TODO.
+[*, text:ptr | text_len:int] -> [* | diagnostics:ptr]
 word todo-diagnostics
     json_new_array 0
     let a n arr at in
@@ -114,9 +114,9 @@ word todo-diagnostics
     end
 end
 
-#changed [* | params] -> [*]
 # The note's warnings, sent again (didOpen and didChange; the library has
 # applied the change).
+[* | params:ptr] -> [*]
 word changed
     lsp_param_uri
     let ua un in

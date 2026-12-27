@@ -20,8 +20,8 @@ struct TmplError
   field column i64
 end
 
-#__set-place [*, err:TmplError, text, len | at] -> [*]
 # The line and column of byte `at`, for an err that is not NULL.
+[*, err:TmplError, text:ptr, len:int | at:int] -> [*]
 word __set-place
   let err:TmplError text:str at in
     err not if ret end
@@ -34,9 +34,9 @@ word __set-place
   end
 end
 
-#tmpl-render [*, text:str, lookup:ptr, user:ptr | err:TmplError] -> [*, out:str | status:TmplStatus]
 # The text with each {name} replaced by what lookup says, a new string for
 # tmpl_free.  When the text is wrong, out is NULL and err says where.
+[*, text:str, lookup:ptr, user:ptr | err:TmplError] -> [*, out:str | status:TmplStatus]
 word tmpl-render
   let text:str lookup user err:TmplError in
     text.len 64 + strbuf_new 0 let sb at in
@@ -68,8 +68,8 @@ word tmpl-render
   end
 end
 
-#tmpl-free [* | out:str] -> [*]
 # Gives a string of tmpl_render back.
+[* | out:str] -> [*]
 word tmpl-free
   over if str_free else 2drop end
 end

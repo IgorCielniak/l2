@@ -57,7 +57,7 @@ struct __Thread
     field busy i64              # in this file's code
     field vc ptr                # what it knows of each thread
     field turn i64              # which access is dropped next when 4 are kept
-    field inside flag           # in an allocator: what it does to its memory is its own
+    field inside bool           # in an allocator: what it does to its memory is its own
     field hard ptr              # the same, but not through mutexes (for their order)
     field tid i64
     field clock i64
@@ -67,7 +67,7 @@ struct __Thread
     field arg i64
     field handle ptr
     field size i64              # of its stacks
-    field over flag
+    field over bool
     field next __Thread*        # all of them
     field buf ptr               # what a system call running reads to
     field nr i64                # and its number
@@ -85,7 +85,7 @@ struct __Sync                   # a mutex, an atomic cell, a semaphore, ...
     field owner __Thread*       # the thread holding it
     field place i64             # where it took it
     field readers i64
-    field cond flag             # a condition variable was signalled with it held
+    field cond bool             # a condition variable was signalled with it held
     field thread __Thread*      # (a thread's handle)
     field edges ptr             # the locks taken while this one was held
     field named ptr             # what it was called when it was freed: a string's address
@@ -102,8 +102,8 @@ struct __Edge                   # `to` was taken while `from` was held
     field locks i64
     field from_place i64
     field to_place i64
-    field from_reads flag
-    field to_reads flag
+    field from_reads bool
+    field to_reads bool
     field hard ptr
     field held_n i64            # its cells
     field start i64
@@ -144,7 +144,7 @@ global _tc_from                   # before the first thread: the place the stdli
 sized_global __vfree 256        # free clock arrays by the log of their size
 sized_global __line 8192
 
-#__tc_reserve [*] -> [*]
+[*] -> [*]
 word __tc_reserve
     "alignb 64" ct-output-append-bss
     "__l2_tc_locks: resd 4096" ct-output-append-bss
@@ -155,10 +155,10 @@ __tc_reserve
 
 # ---- The check of an access
 
-#_tc_acc [*] -> [*]
 # (Asm: rdi the address, rcx the bytes, edx 0 or 256 for a write, plus 512
 # when atomic, rsi the place.)  Done at once when the thread made this very
 # access since its clock last moved.
+[*] -> [*]
 :asm _tc_acc {
     cmp qword [rel _tc_on_global], 0
     je .done
@@ -205,9 +205,9 @@ __tc_reserve
 }
 ;
 
-#_tc_slow [*] -> [*]
 # (Asm, as _tc_acc.)  Each 8 bytes of the access: compared with those kept,
 # and kept.
+[*] -> [*]
 :asm _tc_slow {
     mov r8, [gs:8]
     mov r8, [r8 + 49440]
@@ -415,8 +415,8 @@ __tc_reserve
 }
 ;
 
-#_tc_range [*, addr:ptr, n:int, kind | place] -> [*]
 # n bytes at addr read (kind 0) or written (256).
+[*, addr:ptr, n:int, kind:any | place:any] -> [*]
 :asm _tc_range {
     mov rsi, [r12]
     mov rdx, [r12 + 8]
@@ -434,15 +434,15 @@ __tc_reserve
 
 # ---- This file's own memory
 
-#__map [* | size:int] -> [* | addr:ptr]
 # Memory of the system's, taken when it is touched (MAP_NORESERVE).
+[* | size:int] -> [* | addr:ptr]
 word __map
     0 swap 3 16418 -1 0 mmap
     dup 0 < if drop "threadcheck: no memory left for its data\n" ewrite_buf 1 exit_process 0 end
 end
 
-#__mem [* | size:int] -> [* | addr:ptr]
 # size bytes, zeroed, kept to the program's end.
+[* | size:int] -> [* | addr:ptr]
 word __mem
     7 + -8 band
     let n in
@@ -452,8 +452,8 @@ word __mem
     end
 end
 
-#_tc_chunk [* | addr:ptr] -> [*]
 # Memory for the accesses to the 16 MiB addr is in.
+[* | addr:ptr] -> [*]
 word _tc_chunk
     __lock _tls_lock
     24 shr 8 * _tc_l1 @ +
@@ -461,12 +461,12 @@ word _tc_chunk
     __lock _tls_unlock
 end
 
-#__log2 [* | n:int] -> [* | k:int]
 # The least k with 2^k >= n.
+[* | n:int] -> [* | k:int]
 word __log2 0 while over 1 2 pick shl > do 1 + end nip end
 
-#__clocks [* | n:int] -> [* | at:ptr]
 # An array of 2^k cells of 0, n of them or more.
+[* | n:int] -> [* | at:ptr]
 word __clocks
     __log2 dup 8 * __vfree +
     let k f in
@@ -479,16 +479,16 @@ word __clocks
     end
 end
 
-#__clocks_free [*, at:ptr | n:int] -> [*]
+[*, at:ptr | n:int] -> [*]
 word __clocks_free
     over 0 == if 2drop ret end
     __log2 8 * __vfree +
     let at f in at f @ ! f at ! end
 end
 
-#__join [*, to:ptr, from:ptr | n:int] -> [*]
 # Each of the n cells the larger one.
-:asm __join [*, to:ptr:rdi, from:ptr:rsi | n:int:rcx] -> [*] {
+[*, to:ptr:rdi, from:ptr:rsi | n:int:rcx] -> [*]
+:asm __join {
     jmp .check
 .loop:
     mov rax, [rsi + rcx * 8]
@@ -503,11 +503,11 @@ end
 
 # ---- Threads and their clocks
 
-#__thread [*] -> [* | t:ptr]
+[*] -> [* | t:ptr]
 word __thread tls __CELL + @ end
 
-#__stamp [* | t:__Thread] -> [*]
 # Its clock where the checks read it.
+[* | t:__Thread] -> [*]
 word __stamp
     let t:__Thread in
         t.clock@ 24 shl t.tid@ 10 shl bor t.epoch!
@@ -516,14 +516,14 @@ word __stamp
     end
 end
 
-#__tick [* | t:__Thread] -> [*]
 # What it does from here on is not known to those it told so far.
+[* | t:__Thread] -> [*]
 word __tick
     let t:__Thread in 1 t.clock+! t __stamp end
 end
 
-#__thread_new [* | by:__Thread] -> [* | t:__Thread]
 # A thread's record, knowing what `by` knows (0: nothing).
+[* | by:__Thread] -> [* | t:__Thread]
 word __thread_new
     0 0
     let by:__Thread t:__Thread tid in
@@ -572,7 +572,7 @@ struct __Name
     field start i64
 end
 
-#__renamed [* | t:__Thread] -> [*]
+[* | t:__Thread] -> [*]
 word __renamed
     let t:__Thread in
         __Name.size __mem
@@ -583,8 +583,8 @@ word __renamed
     end
 end
 
-#__name_of [* | key] -> [* | n:__Name]
 # The thread of a kept access.
+[* | key:int] -> [* | n:__Name]
 word __name_of
     dup 10 shr __TIDS 1 - band swap 24 shr
     __names @
@@ -594,9 +594,9 @@ word __name_of
     end
 end
 
-#_tc_adopt [*] -> [*]
 # A record for the running thread, one this file did not see start: all
 # that the others did so far was before it.
+[*] -> [*]
 word _tc_adopt
     __lock _tls_lock
     0 __thread_new
@@ -617,9 +617,9 @@ word _tc_adopt
     __lock _tls_unlock
 end
 
-#__start [*] -> [*]
 # The first thread is about to start: the main thread's record, and memory
 # for the table of what is kept.
+[*] -> [*]
 word __start
     _tc_l1 @ if ret end
     67108864 __map _tc_l1!
@@ -630,9 +630,9 @@ word __start
     tls __CELL + swap !
 end
 
-#__in [*] -> [* | t:ptr]
 # The running thread's record, the lock taken; 0 (and no lock) in a signal
 # handler that came in the middle of this.
+[*] -> [* | t:ptr]
 word __in
     __thread dup 0 == if drop _tc_on @ if _tc_adopt else __start end __thread end
     dup __Thread.busy@ if drop 0 ret end
@@ -640,20 +640,20 @@ word __in
     __lock _tls_lock
 end
 
-#__out [* | t:ptr] -> [*]
+[* | t:ptr] -> [*]
 word __out __lock _tls_unlock 0 __Thread.busy! end
 
 # ---- What orders threads
 
-#__bucket_room [*] -> [*]
+[*] -> [*]
 word __bucket_room __buckets @ 0 == if 524288 __map __buckets! end end
 
-#__bucket [* | addr:ptr] -> [* | cell:ptr]
+[* | addr:ptr] -> [* | cell:ptr]
 word __bucket 2 shr 0x9E3779B97F4A7C15 * 48 shr 8 * __buckets @ + end wrapping
 
-#__page_mark [* | addr:ptr] -> [* | cell:ptr]
 # Not 0 for a page with a sync.
-:asm __page_mark [* | addr:ptr:rax] -> [* | cell:ptr:rax] {
+[* | addr:ptr:rax] -> [* | cell:ptr:rax]
+:asm __page_mark {
     shr rax, 12
     and eax, 65535
     lea rcx, [rel __l2_tc_pages]
@@ -661,8 +661,8 @@ word __bucket 2 shr 0x9E3779B97F4A7C15 * 48 shr 8 * __buckets @ + end wrapping
 }
 ;
 
-#__sync_find [* | addr:ptr] -> [* | s:__Sync]
 # What is kept for the mutex, atomic cell, ... at addr, or 0.
+[* | addr:ptr] -> [* | s:__Sync]
 word __sync_find
     dup __bucket @
     let a s:__Sync in
@@ -671,8 +671,8 @@ word __sync_find
     end
 end
 
-#__sync [* | addr:ptr] -> [* | s:__Sync]
 # The same, made when there is none.
+[* | addr:ptr] -> [* | s:__Sync]
 word __sync
     dup __sync_find dup if nip ret end drop
     dup __bucket
@@ -686,8 +686,8 @@ word __sync
     end
 end
 
-#__tell [*, t:__Thread | s:__Sync] -> [*]
 # What t knows goes to s (a mutex's: not for the order of locks).
+[*, t:__Thread | s:__Sync] -> [*]
 word __tell_mutex
     let t:__Thread s:__Sync in
         s.vcap@ __tids @ < if
@@ -700,6 +700,7 @@ word __tell_mutex
         s.vc@ t.vc@ __tids @ __join
     end
 end
+[*, t:__Thread | s:__Sync] -> [*]
 word __tell
     2dup __tell_mutex
     let t:__Thread s:__Sync in
@@ -714,8 +715,8 @@ word __tell
     end
 end
 
-#__hear [*, t:__Thread | s:__Sync] -> [*]
 # t learns what was told to s (0: nothing).
+[*, t:__Thread | s:__Sync] -> [*]
 word __hear
     let t:__Thread s:__Sync in
         s 0 == if ret end
@@ -724,8 +725,8 @@ word __hear
     end
 end
 
-#_tc_tell [* | addr:ptr] -> [*]
 # What this thread did is before what those do that _tc_hear addr later.
+[* | addr:ptr] -> [*]
 word _tc_tell
     __in
     let a t in
@@ -733,7 +734,7 @@ word _tc_tell
     end
 end
 
-#_tc_hear [* | addr:ptr] -> [*]
+[* | addr:ptr] -> [*]
 word _tc_hear
     __in
     let a t in
@@ -743,8 +744,8 @@ end
 
 # ---- The blocks allocated, for the names in the reports
 
-#__slot [* | addr:ptr] -> [* | b:__Block]
 # Its slot in the table, or the free one it goes to.
+[* | addr:ptr] -> [* | b:__Block]
 word __slot
     dup 3 shr 0x9E3779B97F4A7C15 * 20 shr
     let a i in
@@ -757,7 +758,7 @@ word __slot
     end
 end wrapping
 
-#__block_put [*, addr:ptr, size:int, place | name:int] -> [*]
+[*, addr:ptr, size:int, place:int | name:int] -> [*]
 word __block_put
     let a n p by in
         a __slot
@@ -768,8 +769,8 @@ word __block_put
     end
 end
 
-#__blocks_grow [*] -> [*]
 # (Those freed, of size -1, left out.)
+[*] -> [*]
 word __blocks_grow
     __blocks @ __blocks_cap @ 0
     let old cap live in
@@ -788,21 +789,21 @@ word __blocks_grow
     end
 end
 
-#__block_find [* | addr:ptr] -> [* | b:__Block]
 # The block at addr, or 0.
+[* | addr:ptr] -> [* | b:__Block]
 word __block_find
     __blocks @ 0 == if drop 0 ret end
     __slot dup __Block.at@ over __Block.size@ 0 >= and 0 == if drop 0 end
 end
 
-#__tag [* | place] -> [* | place']
 # The place with where the program's own code called the stdlib.
+[* | place:int] -> [* | place:int]
 word __tag _tc_on @ if __thread dup if __Thread.tag@ bor else drop end else _tc_from @ 24 shl bor end end
 
-#_tcb_from [* | place] -> [*]
 # (The compiler writes it before a call of a stdlib word in the program's
 # own code.)
-:asm _tcb_from [* | place:rax] -> [*] {
+[* | place:any:rax] -> [*]
+:asm _tcb_from {
     cmp qword [rel _tc_on_global], 0
     jne .on
     mov [rel _tc_from_global], rax
@@ -820,8 +821,8 @@ word __tag _tc_on @ if __thread dup if __Thread.tag@ bor else drop end else _tc_
 }
 ;
 
-#__given [*, addr:ptr, size:int | place] -> [*]
 # A block allocated: noted, and what was kept of its memory forgotten.
+[*, addr:ptr, size:int | place:int] -> [*]
 word __given
     __tag
     let a n p in
@@ -833,9 +834,9 @@ word __given
     end
 end
 
-#__taken [*, addr:ptr | place] -> [*]
 # A block is freed: as a write of all of it (what another thread does there
 # at the same time is a race), and forgotten.
+[*, addr:ptr | place:any] -> [*]
 word __taken
     let a p in
         __lock _tls_lock
@@ -853,8 +854,8 @@ word __taken
     end
 end
 
-#__forget [*, addr:ptr | n:int] -> [*]
 # Nothing kept of these bytes any more (under the lock).
+[*, addr:ptr | n:int] -> [*]
 word __forget
     _tc_l1 @ 0 == if 2drop ret end
     over + 7 + -8 band swap -8 band swap
@@ -883,8 +884,8 @@ word __forget
     end
 end
 
-#__forget_syncs [*, addr:ptr | end:ptr] -> [*]
 # The mutexes, atomic cells, ... there are gone.
+[*, addr:ptr | end:ptr] -> [*]
 word __forget_syncs
     let a e in
         e a - 16777216 > if
@@ -910,8 +911,8 @@ word __forget_syncs
     end
 end
 
-#__unlink [*, bucket:ptr, addr:ptr | end:ptr] -> [*]
 # Those of the bucket at [addr, end) taken out of it.
+[*, bucket:ptr, addr:ptr | end:ptr] -> [*]
 word __unlink
     let l a e in
         while l @ do
@@ -933,12 +934,12 @@ end
 
 # ---- Locks held, and their order
 
-#__held [*, t:__Thread | i:int] -> [* | cell:ptr]
+[*, t:__Thread | i:int] -> [* | cell:ptr]
 word __held 24 * swap __Thread.held.addr + end
 
-#__lock_set [* | t:__Thread] -> [*]
 # The number of the set of locks t holds, in its tag (65535: more sets than
 # there are numbers for).
+[* | t:__Thread] -> [*]
 word __lock_set
     0 0
     let t:__Thread h id in
@@ -967,7 +968,7 @@ word __lock_set
     end
 end wrapping
 
-#__same_set? [*, t:__Thread | r:ptr] -> [* | flag:flag]
+[*, t:__Thread | r:ptr] -> [* | bool]
 word __same_set?
     let t:__Thread r in
         r 16 + @ t.nheld@ != if 0 ret end
@@ -976,8 +977,8 @@ word __same_set?
     end
 end
 
-#__hold [*, t:__Thread, s:__Sync, place | reads:flag] -> [*]
 # t has the lock.
+[*, t:__Thread, s:__Sync, place:int | reads:bool] -> [*]
 word __hold
     let t:__Thread s:__Sync p r in
         r if 1 s.readers+! else t s.owner! p s.place! end
@@ -989,8 +990,8 @@ word __hold
     end
 end
 
-#__unhold [*, t:__Thread | s:__Sync] -> [* | held:flag]
 # t gives it back.
+[*, t:__Thread | s:__Sync] -> [* | held:bool]
 word __unhold
     let t:__Thread s:__Sync in
         t.nheld@
@@ -1009,8 +1010,8 @@ word __unhold
     end
 end
 
-#__order [*, t:__Thread, s:__Sync, place | reads:flag] -> [*]
 # t is about to take the lock: after each that it holds.
+[*, t:__Thread, s:__Sync, place:int | reads:bool] -> [*]
 word __order
     let t:__Thread s:__Sync p r in
         t.nheld@ for i in
@@ -1020,9 +1021,9 @@ word __order
     end
 end
 
-#__edge [*, t:__Thread, held:ptr, s:__Sync, place | reads:flag] -> [*]
 # The lock of a held entry, then s: kept once for a thread and set of locks,
 # and looked at: do others close a circle with it?
+[*, t:__Thread, held:ptr, s:__Sync, place:int | reads:bool] -> [*]
 word __edge
     let t:__Thread h s:__Sync p r in
         h @
@@ -1052,9 +1053,9 @@ end
 sized_global __path 80          # the edges of a circle looked for (a count, then each)
 global __steps
 
-#__circle [*, at:__Sync, goal:__Sync | n:int] -> [* | found:flag]
 # A way from the lock at to the lock goal by other threads' edges, each of
 # which can be there at the same time as those before it (n of them).
+[*, at:__Sync, goal:__Sync | n:int] -> [* | found:bool]
 word __circle
     let at:__Sync goal n in
         __steps @ 5000 > n 7 >= or if 0 ret end
@@ -1076,10 +1077,10 @@ word __circle
     end
 end
 
-#__fits? [*, e:__Edge | n:int] -> [* | flag:flag]
 # The edge can close a circle with the n of the path: another thread's than
 # each, no lock held around both, neither before the other, and the lock
 # they meet at not taken for reading by both.
+[*, e:__Edge | n:int] -> [* | bool]
 word __fits?
     let e:__Edge n in
         __path n 8 * + @ let l:__Edge in l.to_reads@ e.from_reads@ and if 0 ret end end
@@ -1096,8 +1097,8 @@ word __fits?
     end
 end
 
-#__sets_meet? [*, a:int | b:int] -> [* | flag:flag]
 # A lock is in both sets (or one is not known).
+[*, a:int | b:int] -> [* | bool]
 word __sets_meet?
     let a b in
         a 65535 == b 65535 == or if 1 ret end
@@ -1114,37 +1115,37 @@ end
 
 # ---- What the compiler wrote: the places, the names, the globals
 
-#__sites [*] -> [* | p:ptr]
 # A count, then for each place two cells: the line, the file's number from
 # bit 20 and the word's from bit 40; the number of the word called there.
-:asm __sites [*] -> [* | p:ptr:rax] { lea rax, [rel __l2_tc_sites] }
+[*] -> [* | p:ptr:rax]
+:asm __sites { lea rax, [rel __l2_tc_sites] }
 ;
 
-#__texts [*] -> [* | p:ptr]
 # By number: a name's address, and its length (plus 2^32 for the path of a
 # file of the stdlib).
-:asm __texts [*] -> [* | p:ptr:rax] { lea rax, [rel __l2_tc_texts] }
+[*] -> [* | p:ptr:rax]
+:asm __texts { lea rax, [rel __l2_tc_texts] }
 ;
 
-#__globals [*] -> [* | p:ptr]
 # A count, then for each global its address, its size and its name's number.
-:asm __globals [*] -> [* | p:ptr:rax] { lea rax, [rel __l2_tc_globals] }
+[*] -> [* | p:ptr:rax]
+:asm __globals { lea rax, [rel __l2_tc_globals] }
 ;
 
-#__text [* | k:int] -> [*, addr:ptr | n:int]
+[* | k:int] -> [*, addr:ptr | n:int]
 word __text 16 * __texts + dup @ swap 8 + @ 0xffffffff band end
 
-#__site [* | place] -> [*, a | b]
 # A place's two cells.
+[* | place:int] -> [*, a:any | b:any]
 word __site 0xffffff band 16 * __sites + 8 + dup @ swap 8 + @ end
 
-#__stdlib? [* | place] -> [* | flag:flag]
 # The place is in a file of the stdlib.
+[* | place:int] -> [* | bool]
 word __stdlib? __site drop 20 shr 0xfffff band 16 * __texts + 8 + @ 32 shr end
 
 # ---- The reports
 
-#__s [*, addr:ptr | n:int] -> [*]
+[*, addr:ptr | n:int] -> [*]
 word __s
     let a n in
         __line_n @ n + 8000 > if ret end
@@ -1153,23 +1154,23 @@ word __s
     end
 end
 
-#__n [* | n:int] -> [*]
+[* | n:int] -> [*]
 word __n
     dup 9 > if dup 10 / __n end
     10 % '0' + __line __line_n @ + swap u8! 1 __line_n+!
 end
 
-#__hex [* | n:int] -> [*]
+[* | n:int] -> [*]
 word __hex
     dup 15 > if dup 4 shr __hex end
     15 band dup 10 < if '0' else 87 end + __line __line_n @ + swap u8! 1 __line_n+!
 end
 
-#__flush [*] -> [*]
+[*] -> [*]
 word __flush __line __line_n @ ewrite_buf 0 __line_n! end
 
-#__say_at [* | place] -> [*]
 # "in WORD (FILE:LINE)".
+[* | place:int] -> [*]
 word __say_at
     __site drop
     let a in
@@ -1180,8 +1181,8 @@ word __say_at
     end
 end
 
-#__say_place [* | place] -> [*]
 # The same; for a place in the stdlib with the program's own that called it.
+[* | place:int] -> [*]
 word __say_place
     dup 0xffffff band 0 == if drop "at a place not known" __s ret end
     dup __stdlib? over 24 shr 0xffffff band 0 != and if
@@ -1189,7 +1190,7 @@ word __say_place
     else __say_at end
 end
 
-#__say_thread [*, name:int | start] -> [*]
+[*, name:int | start:int] -> [*]
 word __say_thread
     over 0 == if 2drop "the main thread" __s ret end
     let n p in
@@ -1198,8 +1199,8 @@ word __say_thread
     end
 end
 
-#__global_of [* | addr:ptr] -> [*, g:ptr | flag:flag]
 # The record of the global addr is in.
+[* | addr:ptr] -> [*, g:ptr | bool]
 word __global_of
     __globals
     let a t in
@@ -1211,8 +1212,8 @@ word __global_of
     end
 end
 
-#__say_bytes [*, off:int, n:int | size:int] -> [*]
 # ", byte K" or ", bytes K to L", when they are not all of it.
+[*, off:int, n:int | size:int] -> [*]
 word __say_bytes
     let o n z in
         o 0 == n z == and if ret end
@@ -1221,8 +1222,8 @@ word __say_bytes
     end
 end
 
-#__block_of [* | addr:ptr] -> [* | b:__Block]
 # The block addr is in (or was, last), the smallest, or 0.
+[* | addr:ptr] -> [* | b:__Block]
 word __block_of
     0 as __Block
     let a best:__Block in
@@ -1240,8 +1241,8 @@ word __block_of
     end
 end
 
-#__say_what [*, addr:ptr | n:int] -> [*]
 # What the memory is: a global, a thread's stacks, a block.
+[*, addr:ptr | n:int] -> [*]
 word __say_what
     let a n in
         __threads @
@@ -1274,11 +1275,11 @@ word __say_what
     end
 end
 
-#__within? [*, x, low | high] -> [* | flag:flag]
+[*, any, low:any | high:any] -> [* | bool]
 word __within? let x lo hi in x lo >= x hi < and end end
 
-#__main_stack? [* | addr:ptr] -> [* | flag:flag]
-:asm __main_stack? [* | addr:ptr:rax] -> [* | flag:flag:rcx] {
+[* | addr:ptr:rax] -> [* | bool:rcx]
+:asm __main_stack? {
     xor ecx, ecx
     lea rdx, [rel rstack]
     cmp rax, rdx
@@ -1290,7 +1291,7 @@ word __within? let x lo hi in x lo >= x hi < and end end
 }
 ;
 
-#__say_lock [* | s:__Sync] -> [*]
+[* | s:__Sync] -> [*]
 word __say_lock
     let s:__Sync in
         s.named@ if s.named@ as ptr s.named_len@ __s ret end
@@ -1310,8 +1311,8 @@ word __say_lock
     end
 end
 
-#__name_keep [* | s:__Sync] -> [*]
 # What the lock is said to be, kept: its memory is about to be another's.
+[* | s:__Sync] -> [*]
 word __name_keep
     let s:__Sync in
         s.named@ if ret end
@@ -1329,8 +1330,8 @@ word __name_keep
     end
 end
 
-#__say_locks [* | place] -> [*]
 # ", holding ...": the set of locks of a kept access.
+[* | place:int] -> [*]
 word __say_locks
     48 shr 65535 band
     let id in
@@ -1347,8 +1348,8 @@ word __say_locks
     end
 end
 
-#__pair_new? [*, p:int | q:int] -> [* | flag:flag]
 # The first report of these two places (none after the 200th).
+[*, p:int | q:int] -> [* | bool]
 word __pair_new?
     # (a line and its word: a line that reads and writes is one place)
     __site drop swap __site drop
@@ -1365,8 +1366,8 @@ word __pair_new?
     end
 end wrapping
 
-#__freeing? [* | place] -> [* | flag:flag]
 # The access was the block's free.
+[* | place:int] -> [* | bool]
 word __freeing?
     __site nip __text
     match
@@ -1375,8 +1376,8 @@ word __freeing?
     end
 end
 
-#__say_access [*, key | place] -> [*]
 # A line: who, what, where, under which locks.
+[*, key:int | place:int] -> [*]
 word __say_access
     let k p in
         "  " __s
@@ -1386,9 +1387,9 @@ word __say_access
     end
 end
 
-#_tc_race [*, cell:ptr, key, place, okey | oplace] -> [*]
 # The access of this thread (key, place) and the one kept (okey, oplace)
 # race.  (_tc_slow calls it; the bytes both touch are named.)
+[*, cell:ptr, key:int, place:int, okey:int | oplace:int] -> [*]
 word _tc_race
     let a k p ok op in
         __lock _tls_lock
@@ -1412,8 +1413,8 @@ word _tc_race
     end
 end
 
-#__circle_said [* | n:int] -> [*]
 # The circle of the path's n edges reported.
+[* | n:int] -> [*]
 word __circle_said
     let n in
         __path 8 + @ __Edge.to_place@ __path 16 + @ __Edge.to_place@ __pair_new? not if ret end
@@ -1431,8 +1432,8 @@ word __circle_said
     end
 end
 
-#__lock_error [*, s:__Sync, place, text:ptr | n:int] -> [*]
 # "threadcheck: TEXT: the lock", with the thread running and the lock's holder.
+[*, s:__Sync, place:int, text:ptr | n:int] -> [*]
 word __lock_error
     let s:__Sync p ta tn in
         p s.place@ __pair_new? not if ret end
@@ -1448,9 +1449,9 @@ word __lock_error
     end
 end
 
-#_tc_at_exit [* | status:int] -> [* | status':int]
 # The program's exits call it: how much was reported, and then a status of
 # 0 made 1.
+[* | status:int] -> [* | status:int]
 preserve word _tc_at_exit
     __races @ __others @ + 0 == __ended @ or if ret end
     1 __ended!
@@ -1471,7 +1472,7 @@ struct __Fine
     field end_ ptr
 end
 
-#__fine_at? [*, addr:ptr | n:int] -> [* | flag:flag]
+[*, addr:ptr | n:int] -> [* | bool]
 word __fine_at?
     __fine @
     let a n f:__Fine in
@@ -1483,7 +1484,7 @@ word __fine_at?
     end
 end
 
-#__forget_fine [*, addr:ptr | end:ptr] -> [*]
+[*, addr:ptr | end:ptr] -> [*]
 word __forget_fine
     __fine
     let a e l in
@@ -1498,7 +1499,7 @@ end
 
 # ---- The words that read and write memory
 
-#_tcb_@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_@ {
     mov rsi, [r12]
     add r12, 8
@@ -1508,7 +1509,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_c@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_c@ {
     mov rsi, [r12]
     add r12, 8
@@ -1518,7 +1519,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_i8@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_i8@ {
     mov rsi, [r12]
     add r12, 8
@@ -1528,7 +1529,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_u16@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_u16@ {
     mov rsi, [r12]
     add r12, 8
@@ -1538,7 +1539,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_i16@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_i16@ {
     mov rsi, [r12]
     add r12, 8
@@ -1548,7 +1549,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_u32@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_u32@ {
     mov rsi, [r12]
     add r12, 8
@@ -1558,7 +1559,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_i32@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_i32@ {
     mov rsi, [r12]
     add r12, 8
@@ -1568,7 +1569,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_f32@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_f32@ {
     mov rsi, [r12]
     add r12, 8
@@ -1578,7 +1579,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_be32@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_be32@ {
     mov rsi, [r12]
     add r12, 8
@@ -1588,7 +1589,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_be64@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_be64@ {
     mov rsi, [r12]
     add r12, 8
@@ -1598,7 +1599,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_! {
     mov rsi, [r12]
     add r12, 8
@@ -1608,7 +1609,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_+! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_+! {
     mov rsi, [r12]
     add r12, 8
@@ -1618,7 +1619,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_c! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_c! {
     mov rsi, [r12]
     add r12, 8
@@ -1628,7 +1629,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_u16! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_u16! {
     mov rsi, [r12]
     add r12, 8
@@ -1638,7 +1639,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_u32! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_u32! {
     mov rsi, [r12]
     add r12, 8
@@ -1648,7 +1649,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_f32! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_f32! {
     mov rsi, [r12]
     add r12, 8
@@ -1658,7 +1659,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_be32! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_be32! {
     mov rsi, [r12]
     add r12, 8
@@ -1668,7 +1669,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_be64! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_be64! {
     mov rsi, [r12]
     add r12, 8
@@ -1678,7 +1679,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v2f@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_v2f@ {
     mov rsi, [r12]
     add r12, 8
@@ -1688,7 +1689,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v2f! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_v2f! {
     mov rsi, [r12]
     add r12, 8
@@ -1698,7 +1699,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v2f_aligned@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_v2f_aligned@ {
     mov rsi, [r12]
     add r12, 8
@@ -1708,7 +1709,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v2f_aligned! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_v2f_aligned! {
     mov rsi, [r12]
     add r12, 8
@@ -1718,7 +1719,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v4f@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_v4f@ {
     mov rsi, [r12]
     add r12, 8
@@ -1728,7 +1729,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v4f! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_v4f! {
     mov rsi, [r12]
     add r12, 8
@@ -1738,7 +1739,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v4f_aligned@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_v4f_aligned@ {
     mov rsi, [r12]
     add r12, 8
@@ -1748,7 +1749,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v4f_aligned! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_v4f_aligned! {
     mov rsi, [r12]
     add r12, 8
@@ -1758,7 +1759,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v4i@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_v4i@ {
     mov rsi, [r12]
     add r12, 8
@@ -1768,7 +1769,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v4i! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_v4i! {
     mov rsi, [r12]
     add r12, 8
@@ -1778,7 +1779,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v4i_aligned@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_v4i_aligned@ {
     mov rsi, [r12]
     add r12, 8
@@ -1788,7 +1789,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v4i_aligned! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_v4i_aligned! {
     mov rsi, [r12]
     add r12, 8
@@ -1798,7 +1799,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v2i@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_v2i@ {
     mov rsi, [r12]
     add r12, 8
@@ -1808,7 +1809,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v2i! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_v2i! {
     mov rsi, [r12]
     add r12, 8
@@ -1818,7 +1819,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v2i_aligned@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_v2i_aligned@ {
     mov rsi, [r12]
     add r12, 8
@@ -1828,7 +1829,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v2i_aligned! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_v2i_aligned! {
     mov rsi, [r12]
     add r12, 8
@@ -1838,7 +1839,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v16b@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_v16b@ {
     mov rsi, [r12]
     add r12, 8
@@ -1848,7 +1849,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v16b! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_v16b! {
     mov rsi, [r12]
     add r12, 8
@@ -1858,7 +1859,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v16b_aligned@ [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 :asm _tcb_v16b_aligned@ {
     mov rsi, [r12]
     add r12, 8
@@ -1868,7 +1869,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_v16b_aligned! [*, addr:ptr, x | place] -> [*, addr:ptr | x]
+[*, addr:ptr, a | place:any] -> [*, addr:ptr | a]
 :asm _tcb_v16b_aligned! {
     mov rsi, [r12]
     add r12, 8
@@ -1878,7 +1879,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_cell@ [*, addr:ptr, i:int | place] -> [*, addr:ptr | i:int]
+[*, addr:ptr, i:int | place:any] -> [*, addr:ptr | i:int]
 :asm _tcb_cell@ {
     mov rsi, [r12]
     add r12, 8
@@ -1890,7 +1891,7 @@ end
     call w__tc_acc
 }
 ;
-#_tcb_cell! [*, addr:ptr, i:int, x | place] -> [*, addr:ptr, i:int | x]
+[*, addr:ptr, i:int, a | place:any] -> [*, addr:ptr, i:int | a]
 :asm _tcb_cell! {
     mov rsi, [r12]
     add r12, 8
@@ -1902,8 +1903,8 @@ end
     call w__tc_acc
 }
 ;
-#_tc_store [*, addr:ptr | place] -> [*]
 # (The compiler's, for a global's NAME! and NAME+!.)
+[*, addr:ptr | place:any] -> [*]
 :asm _tc_store {
     mov rsi, [r12]
     mov rdi, [r12 + 8]
@@ -1914,46 +1915,46 @@ end
 }
 ;
 
-#_tcb_cells_swap [*, p:ptr, q:ptr | place] -> [*, p:ptr | q:ptr]
+[*, p:ptr, q:ptr | place:any] -> [*, p:ptr | q:ptr]
 word _tcb_cells_swap let p q at in p 8 256 at _tc_range q 8 256 at _tc_range p q end end
-#_tcb_memcpy [*, dst:ptr, src:ptr, len:int | place] -> [*, dst:ptr, src:ptr | len:int]
+[*, dst:ptr, src:ptr, len:int | place:any] -> [*, dst:ptr, src:ptr | len:int]
 word _tcb_memcpy let d s n at in s n 0 at _tc_range d n 256 at _tc_range d s n end end
-#_tcb_memmove [*, dst:ptr, src:ptr, len:int | place] -> [*, dst:ptr, src:ptr | len:int]
+[*, dst:ptr, src:ptr, len:int | place:any] -> [*, dst:ptr, src:ptr | len:int]
 word _tcb_memmove let d s n at in s n 0 at _tc_range d n 256 at _tc_range d s n end end
-#_tcb_memcmp [*, a:ptr, b:ptr, len:int | place] -> [*, a:ptr, b:ptr | len:int]
+[*, a:ptr, b:ptr, len:int | place:any] -> [*, a:ptr, b:ptr | len:int]
 word _tcb_memcmp let d s n at in s n 0 at _tc_range d n 0 at _tc_range d s n end end
-#_tcb_memeq [*, a:ptr, b:ptr, len:int | place] -> [*, a:ptr, b:ptr | len:int]
+[*, a:ptr, b:ptr, len:int | place:any] -> [*, a:ptr, b:ptr | len:int]
 word _tcb_memeq let d s n at in s n 0 at _tc_range d n 0 at _tc_range d s n end end
-#_tcb_memset_bytes [*, addr:ptr, len:int, value:int | place] -> [*, addr:ptr, len:int | value:int]
+[*, addr:ptr, len:int, value:int | place:any] -> [*, addr:ptr, len:int | value:int]
 word _tcb_memset_bytes let a n v at in a n 256 at _tc_range a n v end end
-#_tcb_strlen [*, addr:ptr | place] -> [* | addr:ptr]
+[*, addr:ptr | place:any] -> [* | addr:ptr]
 word _tcb_strlen let a at in a a strlen 1 + 0 at _tc_range a end end
-#_tcb_index_of_byte [*, addr:ptr, len:int, byte:byte | place] -> [*, addr:ptr, len:int | byte:byte]
+[*, addr:ptr, len:int, byte:int | place:any] -> [*, addr:ptr, len:int | byte:int]
 word _tcb_index_of_byte let a n v at in a n 0 at _tc_range a n v end end
-#_tcb_last_index_of_byte [*, addr:ptr, len:int, byte:byte | place] -> [*, addr:ptr, len:int | byte:byte]
+[*, addr:ptr, len:int, byte:int | place:any] -> [*, addr:ptr, len:int | byte:int]
 word _tcb_last_index_of_byte let a n v at in a n 0 at _tc_range a n v end end
-#_tcb_write_buf [*, addr:ptr, len:int | place] -> [*, addr:ptr | len:int]
+[*, addr:ptr, len:int | place:any] -> [*, addr:ptr | len:int]
 word _tcb_write_buf let a n at in a n 0 at _tc_range a n end end
-#_tcb_ewrite_buf [*, addr:ptr, len:int | place] -> [*, addr:ptr | len:int]
+[*, addr:ptr, len:int | place:any] -> [*, addr:ptr | len:int]
 word _tcb_ewrite_buf let a n at in a n 0 at _tc_range a n end end
-#_tcb_sort [*, addr:ptr, len:int | place] -> [*, addr:ptr | len:int]
+[*, addr:ptr, len:int | place:any] -> [*, addr:ptr | len:int]
 word _tcb_sort let a n at in a n 8 * 256 at _tc_range a n end end
 
 # ---- What the program says itself (threads.sl)
 
-#_tci_thread_note_release [*, addr:ptr | place] -> [*]
+[*, addr:ptr | place:any] -> [*]
 word _tci_thread_note_release drop _tc_tell end
-#_tci_thread_note_acquire [*, addr:ptr | place] -> [*]
+[*, addr:ptr | place:any] -> [*]
 word _tci_thread_note_acquire drop _tc_hear end
-#_tci_thread_note_read [*, addr:ptr, len:int | place] -> [*]
+[*, addr:ptr, len:int | place:any] -> [*]
 word _tci_thread_note_read 0 swap _tc_range end
-#_tci_thread_note_write [*, addr:ptr, len:int | place] -> [*]
+[*, addr:ptr, len:int | place:any] -> [*]
 word _tci_thread_note_write 256 swap _tc_range end
-#_tci_thread_note_locked [*, lock:ptr | place] -> [*]
+[*, lock:ptr | place:int] -> [*]
 word _tci_thread_note_locked let m p in m p 0 __locking m p 0 __locked end end
-#_tci_thread_note_unlocked [*, lock:ptr | place] -> [*]
+[*, lock:ptr | place:any] -> [*]
 word _tci_thread_note_unlocked 0 0 __unlocking end
-#_tci_thread_note_races [*, addr:ptr, len:int, why:ptr, whylen:int | place] -> [*]
+[*, addr:ptr, len:int, why:ptr, whylen:int | place:any] -> [*]
 word _tci_thread_note_races
     2drop drop
     let a n in
@@ -1966,8 +1967,8 @@ end
 
 # ---- What is called in place of the words of threads.sl and the others
 
-#__locked [*, m:ptr, place | reads:flag] -> [*]
 # This thread took the lock at m.
+[*, m:ptr, place:int | reads:bool] -> [*]
 word __locked
     let m p r in
         __in
@@ -1980,8 +1981,8 @@ word __locked
     end
 end
 
-#__locking [*, m:ptr, place | reads:flag] -> [*]
 # It is about to, and may wait: an error when it holds it itself.
+[*, m:ptr, place:any | reads:bool] -> [*]
 word __locking
     let m p r in
         __in
@@ -2002,8 +2003,8 @@ word __locking
     end
 end
 
-#__unlocking [*, m:ptr, place, reads:flag | quiet:flag] -> [*]
 # It is about to give the lock at m back.
+[*, m:ptr, place:any, reads:bool | quiet:bool] -> [*]
 word __unlocking
     let m p r q in
         __in
@@ -2029,19 +2030,19 @@ word __unlocking
     end
 end
 
-#_tci_mutex_lock [*, m:ptr | place] -> [*]
+[*, m:ptr | place:int] -> [*]
 word _tci_mutex_lock let m p in m p 0 __locking m mutex_lock m p 0 __locked end end
-#_tci_mutex_trylock [*, m:ptr | place] -> [* | flag:flag]
+[*, m:ptr | place:int] -> [* | bool]
 word _tci_mutex_trylock let m p in m mutex_trylock dup if m p 0 __locked end end end
-#_tci_mutex_unlock [*, m:ptr | place] -> [*]
+[*, m:ptr | place:any] -> [*]
 word _tci_mutex_unlock let m p in m p 0 0 __unlocking m mutex_unlock end end
-#_tci_mutex_init [*, m:ptr | place] -> [*]
+[*, m:ptr | place:any] -> [*]
 word _tci_mutex_init let m p in m __sync_gone m mutex_init end end
-#_tci_cond_init [*, c:ptr | place] -> [*]
+[*, c:ptr | place:any] -> [*]
 word _tci_cond_init let m p in m __sync_gone m cond_init end end
 
-#__sync_gone [* | addr:ptr] -> [*]
 # A new lock there: what was kept for one before it is forgotten.
+[* | addr:ptr] -> [*]
 word __sync_gone
     __in
     let a t in
@@ -2049,16 +2050,16 @@ word __sync_gone
     end
 end
 
-#_tci__tls_lock [*, cell:ptr | place] -> [*]
 # (The stdlib's own locks.)
+[*, cell:ptr | place:int] -> [*]
 word _tci__tls_lock let m p in m _tls_lock m p 0 __locked end end
-#_tci__tls_unlock [*, cell:ptr | place] -> [*]
+[*, cell:ptr | place:any] -> [*]
 word _tci__tls_unlock let m p in m p 0 1 __unlocking m _tls_unlock end end
 
-#__guards [*, t:__Thread | s:__Sync] -> [*]
 # The mutex s is one that guards what a condition variable is about: who
 # finds that true without waiting is after those that made it so all the
 # same, in the order of locks too.
+[*, t:__Thread | s:__Sync] -> [*]
 word __guards
     let t:__Thread s:__Sync in
         s.cond@ if ret end
@@ -2068,7 +2069,7 @@ word __guards
     end
 end
 
-#__signals [*, c:ptr | place] -> [* | c:ptr]
+[*, c:ptr | place:any] -> [* | c:ptr]
 word __signals
     drop dup _tc_tell
     __in
@@ -2079,48 +2080,48 @@ word __signals
     end
 end
 
-#_tci_cond_wait [*, c:ptr, m:ptr | place] -> [*]
+[*, c:ptr, m:ptr | place:int] -> [*]
 word _tci_cond_wait
     let c m p in
         m p 0 0 __unlocking c m cond_wait c _tc_hear m p 0 __locked
     end
 end
-#_tci_cond_wait_ms [*, c:ptr, m:ptr, ms:int | place] -> [* | flag:flag]
+[*, c:ptr, m:ptr, ms:int | place:int] -> [* | bool]
 word _tci_cond_wait_ms
     let c m ms p in
         m p 0 0 __unlocking c m ms cond_wait_ms c _tc_hear m p 0 __locked
     end
 end
-#_tcb_cond_signal [*, c:ptr | place] -> [* | c:ptr]
+[*, c:ptr | place:any] -> [* | c:ptr]
 word _tcb_cond_signal __signals end
-#_tcb_cond_broadcast [*, c:ptr | place] -> [* | c:ptr]
+[*, c:ptr | place:any] -> [* | c:ptr]
 word _tcb_cond_broadcast __signals end
-#_tcb___cond_note [*, c:ptr | place] -> [* | c:ptr]
+[*, c:ptr | place:any] -> [* | c:ptr]
 word _tcb___cond_note __signals end
 
-#_tci_sem_init [*, s:ptr, count:int | place] -> [*]
+[*, s:ptr, count:int | place:any] -> [*]
 word _tci_sem_init drop over __sync_gone sem_init end
-#_tcb_sem_post [*, s:ptr | place] -> [* | s:ptr]
+[*, s:ptr | place:any] -> [* | s:ptr]
 word _tcb_sem_post drop dup _tc_tell end
-#_tci_sem_wait [*, s:ptr | place] -> [*]
+[*, s:ptr | place:any] -> [*]
 word _tci_sem_wait drop dup sem_wait _tc_hear end
-#_tci_sem_trywait [*, s:ptr | place] -> [* | flag:flag]
+[*, s:ptr | place:any] -> [* | bool]
 word _tci_sem_trywait drop dup sem_trywait swap over if _tc_hear else drop end end
 
-#_tci_rw_read_lock [*, rw:ptr | place] -> [*]
+[*, rw:ptr | place:int] -> [*]
 word _tci_rw_read_lock let m p in m p 1 __locking m rw_read_lock m p 1 __locked end end
-#_tci_rw_read_unlock [*, rw:ptr | place] -> [*]
+[*, rw:ptr | place:any] -> [*]
 word _tci_rw_read_unlock let m p in m p 1 1 __unlocking m rw_read_unlock end end
-#_tci_rw_write_lock [*, rw:ptr | place] -> [*]
+[*, rw:ptr | place:int] -> [*]
 word _tci_rw_write_lock let m p in m p 0 __locking m rw_write_lock m p 0 __locked end end
-#_tci_rw_write_unlock [*, rw:ptr | place] -> [*]
+[*, rw:ptr | place:any] -> [*]
 word _tci_rw_write_unlock let m p in m p 0 0 __unlocking m rw_write_unlock end end
 
 # The atomics: each a read or write that races only with one that is not
 # atomic, and tells what the thread did to those that access the cell later.
 
-#__atomic [*, addr:ptr, kind | place] -> [* | t:ptr]
 # Before one: __in's thread (0: nothing), and all it does told and heard.
+[*, addr:ptr, kind:int | place:any] -> [* | t:ptr]
 word __atomic
     let a k p in
         a 8 k p _tc_range
@@ -2137,7 +2138,7 @@ word __atomic
     end
 end
 
-#_tci_atomic_load [*, addr:ptr | place] -> [* | x]
+[*, addr:ptr | place:any] -> [* | any]
 word _tci_atomic_load
     let a p in
         a 512 p __atomic
@@ -2147,25 +2148,25 @@ word _tci_atomic_load
         end
     end
 end
-#_tci_atomic_store [*, addr:ptr, x | place] -> [*]
+[*, addr:ptr, any | place:any] -> [*]
 word _tci_atomic_store let a x p in a 768 p __atomic let t in a x atomic_store t if t __out end end end end
-#_tci_atomic_add [*, addr:ptr, n:int | place] -> [* | old:int]
+[*, addr:ptr, n:int | place:any] -> [* | old:int]
 word _tci_atomic_add let a x p in a 768 p __atomic let t in a x atomic_add t if t __out end end end end
-#_tci_atomic_sub [*, addr:ptr, n:int | place] -> [* | old:int]
+[*, addr:ptr, n:int | place:any] -> [* | old:int]
 word _tci_atomic_sub let a x p in a 768 p __atomic let t in a x atomic_sub t if t __out end end end end
-#_tci_atomic_xchg [*, addr:ptr, x | place] -> [* | old]
+[*, addr:ptr, int | place:any] -> [* | old:any]
 word _tci_atomic_xchg let a x p in a 768 p __atomic let t in a x atomic_xchg t if t __out end end end end
-#_tci_atomic_cas [*, addr:ptr, expected, new | place] -> [* | flag:flag]
+[*, addr:ptr, expected:any, new:any | place:any] -> [* | bool]
 word _tci_atomic_cas let a x y p in a 768 p __atomic let t in a x y atomic_cas t if t __out end end end end
-#_tci_atomic_cmpxchg [*, addr:ptr, expected, new | place] -> [* | old]
+[*, addr:ptr, expected:a, new:any | place:any] -> [* | old:a]
 word _tci_atomic_cmpxchg let a x y p in a 768 p __atomic let t in a x y atomic_cmpxchg t if t __out end end end end
-#_tci_atomic_fence [* | place] -> [*]
+[* | place:any] -> [*]
 word _tci_atomic_fence drop __fence _tc_tell atomic_fence __fence _tc_hear end
 
 # ---- Threads
 
-#_tc_run [* | t:__Thread] -> [*]
 # What a thread runs: its record made its own, then its word.
+[* | t:__Thread] -> [*]
 word _tc_run
     dup tls __CELL + swap !
     1 _tc_on!
@@ -2174,12 +2175,12 @@ word _tc_run
     _tc_end
 end
 
-#_tcb___thread_clone [*, handle:ptr | place] -> [* | handle:ptr]
 # (What the spawning thread wrote for it until then.)
+[*, handle:ptr | place:any] -> [* | handle:ptr]
 word _tcb___thread_clone drop dup _tc_tell end
 
-#_tc_end [*] -> [*]
 # The thread is done.
+[*] -> [*]
 word _tc_end
     __in
     let t:__Thread in
@@ -2187,7 +2188,7 @@ word _tc_end
     end
 end
 
-#_tci__thread_spawn_flags [*, fn:ptr, arg:any, ds:int, rs:int, ns:int, flags:int | place:ptr] -> [* | handle:any]
+[*, fn:ptr, arg:any, ds:int, rs:int, ns:int, flags:int | place:ptr] -> [* | handle:any]
 word _tci__thread_spawn_flags
     let fn arg ds rs ns fl p in
         __in
@@ -2216,8 +2217,8 @@ word _tci__thread_spawn_flags
     end
 end
 
-#__ended_here [* | handle:ptr] -> [*]
 # The thread is known to have ended: all it did is before what follows.
+[* | handle:ptr] -> [*]
 word __ended_here
     __in
     let h t:__Thread in
@@ -2237,61 +2238,61 @@ word __ended_here
     end
 end
 
-#_tci_thread_join [*, handle:ptr | place] -> [* | value]
+[*, handle:ptr | place:any] -> [* | value:any]
 word _tci_thread_join drop dup thread_join swap __ended_here end
-#_tci_thread_done? [*, handle:ptr | place] -> [* | flag:flag]
+[*, handle:ptr | place:any] -> [* | bool]
 word _tci_thread_done? drop dup thread_done? dup if swap __ended_here else nip end end
-#_tci_thread_free [*, handle:ptr | place] -> [*]
+[*, handle:ptr | place:any] -> [*]
 word _tci_thread_free
     drop dup thread_join drop dup __ended_here
     dup __sync_find dup if __Sync.thread@ dup if 0 __Thread.handle! else drop end else drop end
     thread_free
 end
 
-#_tci_exit [*, code:int | place] -> [*]
+[*, code:int | place:any] -> [*]
 word _tci_exit
     drop
     __thread dup if __Thread.name@ end if _tc_end else _tc_at_exit end
     exit
 end
-#_tci_exit_process [*, code:int | place] -> [*]
+[*, code:int | place:any] -> [*]
 word _tci_exit_process drop _tc_at_exit exit_process end
 
 # ---- A quotation
 
-#_tci__quot_static [*, code:ptr, block:ptr | place] -> [* | q]
 # (Every thread stores the same there.)
+[*, code:ptr, block:ptr | place:any] -> [* | q:ptr]
 word _tci__quot_static drop tuck swap ! end
 
 # ---- The allocators
 
-#_tci_mmap [*, addr:ptr, len:int, prot:int, flags:int, fd, offset:int | place] -> [* | res]
+[*, addr:ptr, len:int, prot:int, flags:int, fd:any, offset:int | place:int] -> [* | res:any]
 word _tci_mmap
     let a n pr fl fd o p in
         a n pr fl fd o mmap
         let r in r 0 > if r n 4095 + -4096 band p __given end r end
     end
 end
-#__unkept [*, addr:ptr | len:int] -> [*]
 # Nothing kept of the pages of a mapping any more.
+[*, addr:ptr | len:int] -> [*]
 word __unkept
     4095 + -4096 band
     # (no such addresses: the system call says so)
     2dup + 0x800000000000 u> 2 pick 0 < or over 0 <= or if 2drop ret end
     __lock _tls_lock __forget __lock _tls_unlock
 end
-#__unmapped [*, addr:ptr, len:int | place] -> [*]
 # A mapping is about to go: before it does, as another thread may be given
 # its address at once.
+[*, addr:ptr, len:int | place:any] -> [*]
 word __unmapped let a n p in a p __taken a n __unkept end end
-#_tci_munmap [*, addr:ptr, len:int | place] -> [* | res:int]
+[*, addr:ptr, len:int | place:any] -> [* | res:int]
 word _tci_munmap
     let a n p in
         a n p __unmapped
         a n munmap
     end
 end
-#_tci__mremap [*, addr:ptr, old:int, new:int, flags:int | place] -> [* | addr']
+[*, addr:ptr, old:int, new:int, flags:int | place:int] -> [* | addr:any]
 word _tci__mremap
     let a o n fl p in
         a o p __unmapped
@@ -2304,47 +2305,47 @@ end
 # allocations.  So neither is what it does to its tables and to the blocks
 # meanwhile, through the words of mem.sl: only the block is noted.)
 
-#__inside [*] -> [* | was:flag]
 # From here to the __outside the running thread is in an allocator.
+[*] -> [* | was:bool]
 word __inside
     __thread
     let t:__Thread in t if t.inside@ 1 t.inside! else 0 end end
 end
-#__outside [* | was:flag] -> [*]
+[* | was:bool] -> [*]
 word __outside __thread dup if swap __Thread.inside! else 2drop end end
-#_tcb_throw [* | place] -> [*]
 # (Out of an allocator too, from an out-of-memory handler.)
+[* | place:any] -> [*]
 word _tcb_throw drop 0 __outside end
 
-#__new [*, was:flag, ptr, size:int | place] -> [* | ptr]
 # An allocator's word has returned ptr.
+[*, was:bool, ptr, size:int | place:int] -> [* | ptr]
 word __new
     let a n p in __outside a 0 > if a n p __given end a end
 end
 
-#_tci_halloc [*, size:int | place] -> [* | ptr:ptr]
+[*, size:int | place:int] -> [* | ptr]
 word _tci_halloc let n p in __inside n halloc n p __new end end
-#_tci_try_halloc [*, size:int | place] -> [* | ptr]
+[*, size:int | place:int] -> [* | ptr]
 word _tci_try_halloc let n p in __inside n try_halloc n p __new end end
-#_tci_slab_alloc [*, size:int | place] -> [* | ptr:ptr]
+[*, size:int | place:int] -> [* | ptr]
 word _tci_slab_alloc let n p in __inside n slab_alloc n p __new end end
-#_tci_salloc [*, size:int | place] -> [* | ptr:ptr]
+[*, size:int | place:int] -> [* | ptr]
 word _tci_salloc let n p in __inside n salloc n p __new end end
-#_tci_hfree [*, ptr:ptr | place] -> [*]
+[*, ptr | place:any] -> [*]
 word _tci_hfree over 0 == if 2drop ret end over swap __taken __inside swap hfree __outside end
-#_tci_slab_free [*, ptr:ptr | place] -> [*]
+[*, ptr | place:any] -> [*]
 word _tci_slab_free over 0 == if 2drop ret end over swap __taken __inside swap slab_free __outside end
-#_tci_sfree [*, ptr:ptr | place] -> [*]
+[*, ptr | place:any] -> [*]
 word _tci_sfree over 0 == if 2drop ret end over swap __taken __inside swap sfree __outside end
-#_tci_hrealloc [*, ptr:ptr, size:int | place] -> [* | ptr':ptr]
+[*, ptr, size:int | place:int] -> [* | ptr:ptr]
 word _tci_hrealloc
     let a n p in a if a p __taken end __inside a n hrealloc n p __new end
 end
-#_tci_try_hrealloc [*, ptr:ptr, size:int | place] -> [* | ptr']
+[*, ptr, size:int | place:int] -> [* | ptr:ptr]
 word _tci_try_hrealloc
     let a n p in a if a p __taken end __inside a n try_hrealloc n p __new end
 end
-#_tci_srealloc [*, ptr:ptr, size:int | place] -> [* | ptr':ptr]
+[*, ptr, size:int | place:int] -> [* | ptr:ptr]
 word _tci_srealloc
     let a n p in a if a p __taken end __inside a n srealloc n p __new end
 end
@@ -2353,8 +2354,8 @@ end
 # (a pipe, a socket, an eventfd, a child's end): more order than there may
 # be, never less
 
-#_tcb_syscall [*, argc:int, nr:int | place] -> [*, argc:int | nr:int]
 # (Its arguments are below argc, the last one nearest.)
+[*, argc:int, nr:int | place:any] -> [*, argc:int | nr:int]
 word _tcb_syscall
     let n nr p in
         n nr
@@ -2370,7 +2371,7 @@ word _tcb_syscall
     end
 end
 
-#_tca_syscall [*, res:int | place] -> [* | res:int]
+[*, res:int | place:any] -> [* | res:int]
 word _tca_syscall
     _tc_on @ 0 == if drop ret end
     __thread
@@ -2388,7 +2389,7 @@ word _tca_syscall
     end
 end
 
-#_tca_sock_recvfrom [*, n:int | place] -> [* | n:int]
+[*, n:int | place:any] -> [* | n:int]
 word _tca_sock_recvfrom drop __io _tc_hear end
-#_tca_sock_wait [*, revents:int | place] -> [* | revents:int]
+[*, revents:int | place:any] -> [* | revents:int]
 word _tca_sock_wait drop __io _tc_hear end

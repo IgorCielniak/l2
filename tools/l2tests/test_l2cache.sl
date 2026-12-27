@@ -14,9 +14,9 @@ import time.sl
 
 global __cache_l2           # the l2 this test built (a path), or 0
 
-#l2-cmd [* | args:str] -> [* | cmd:ptr]
 # l2 with a home folder, a runtime folder and one for temporary files in the
 # scratch directory, where it runs; at most 1 MB is kept.
+[* | args:str] -> [* | cmd:ptr]
 word l2-cmd
     let args:str in
         "mkdir -p home/.cache tmp && mkdir -p -m 700 rt" sh-ok
@@ -26,7 +26,7 @@ word l2-cmd
     end
 end
 
-#scratch-env [* | cmd:ptr] -> [* | cmd:ptr]
+[* | cmd:ptr] -> [* | cmd:ptr]
 word scratch-env
     "HOME" "home" scratch-path cmd_env "XDG_CACHE_HOME" cmd_unset_env "TMPDIR" "tmp" scratch-path cmd_env
     # (short enough for a socket)
@@ -34,33 +34,33 @@ word scratch-env
     scratch cmd_cwd 60000 cmd_timeout
 end
 
-#l2 [* | args:str] -> [*]
+[* | args:str] -> [*]
 word l2 l2-cmd run ok end
 
-#entry [*, path:str | hours:int] -> [*]
 # An entry of 200000 bytes that was used so many hours ago.
+[*, path:str | hours:int] -> [*]
 word entry
     let p:str hours in
         p hours "D='home/.cache/%s'; mkdir -p $D/build && head -c 200000 /dev/zero > $D/prog && touch -d '%d hours ago' $D/prog $D/build $D" sprintf sh-ok
     end
 end
 
-#kept [*] -> [*, names:str]
 # What is in the folders of the entries.
+[*] -> [* | names:str]
 word kept "cd home/.cache && ls -d l2/run/* l2/find/* l2/mux/* l2s/* 2> /dev/null; true" sh-ok out end
 
-#there? [* | path:str] -> [* | flag:flag]
+[* | path:str] -> [* | bool]
 word there? "home/.cache" 2swap path_join scratch-path exists? end
 
-#due [*] -> [*]
 # The last cleaning was long ago.
+[*] -> [*]
 word due "touch -d '2 hours ago' home/.cache/l2/cleaned" sh-ok end
 
-#hello [*] -> [*]
+[*] -> [*]
 word hello "h.sl" "import stdlib.sl\nword main \"hi\" puts 0 end\n" write-scratch 2drop end
 
-#gone-pid [*] -> [* | pid:Pid]
 # The id of a process that has ended.
+[*] -> [* | pid:Pid]
 word gone-pid
     fork let pid in
         pid 0 == if 0 syscall.exit drop end

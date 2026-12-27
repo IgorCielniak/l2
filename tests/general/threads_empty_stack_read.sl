@@ -5,8 +5,8 @@ import threads.sl
 # just above it is freed: optimized code reads a cell above the empty stack,
 # which stays inside its own mapping.
 
-#spin [* | n] -> [* | count]
 # Counts the multiples of 3 from n down to 1, its stack empty in the loop.
+[* | n:int] -> [* | count:int]
 word spin
     0 let n c_ in
         while n 0 > do

@@ -6,14 +6,14 @@ import stdlib.sl
 # outer's count), a choice between values one of which the loop makes (not
 # moved), a loop run no times, a loop with a call (as it was).
 
-#sum3 [*, a, k | n] -> [* | s]
+[*, a:int, k:int | n:int] -> [* | s:any]
 word sum3
     let a k n in
         0 n for a k 3 * + r@ + + end
     end
 end noinline
 
-#upto [*, base, step | n] -> [* | s]
+[*, base:int, step:int | n:int] -> [* | s:any]
 word upto
     let base step n in
         0 0 while dup n < do
@@ -23,7 +23,7 @@ word upto
     end
 end noinline
 
-#grid [*, w | h] -> [* | s]
+[*, w:int | h:int] -> [* | s:any]
 word grid
     let w h in
         0 h for
@@ -32,7 +32,7 @@ word grid
     end
 end noinline
 
-#chosen [*, a, b | n] -> [* | s]
+[*, a:int, b:int | n:int] -> [* | s:any]
 word chosen
     let a b n in
         0 n for
@@ -41,7 +41,7 @@ word chosen
     end
 end noinline
 
-#called [*, a | n] -> [* | s]
+[*, a:int | n:int] -> [* | s:any]
 word called
     let a n in
         0 n for a 2 * r@ + abs + end

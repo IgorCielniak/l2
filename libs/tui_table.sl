@@ -31,24 +31,24 @@
 # These fields are set by the program when it needs them (`q( ... )
 # t.keys!`); the quotations stay the program's:
 #
-#   t.values   [*, row | col] -> [* | n]   what a TUI_COL_NUMBER column is
+#   t.values   [*, row:int | col:int] -> [* | n:int]   what a TUI_COL_NUMBER column is
 #              sorted by; without it, the number its text begins with
-#   t.keys     [* | row] -> [* | key]   a number that is the row's own (a
+#   t.keys     [* | row:int] -> [* | key:any]   a number that is the row's own (a
 #              process's, a record's): the selection stays on it when the
 #              rows change.  Without it, it stays on the row's number
-#   t.where    [* | row] -> [* | flag]  0: the row is left out
-#   t.style    [*, row, col | attr] -> [* | attr]   how a cell looks
+#   t.where    [* | row:int] -> [* | bool]  0: the row is left out
+#   t.style    [*, row:int, col:int | attr:a] -> [* | attr:a]   how a cell looks
 #   t.title_attr, t.sel_attr, t.gap (the spaces between columns)
 #
 # and these when the rows come from a file or a server, a part at a time:
 #
-#   t.more     [* | n] -> [*, count | more]   asked to know at least n rows
+#   t.more     [* | n:int] -> [*, count:int | more:any]   asked to know at least n rows
 #              before they are shown (once for each draw); it leaves how many
 #              it knows now, and 0 when there are no more.  End asks for
 #              TUI_ALL_ROWS; it may read fewer and leave 1
-#   t.sorter   [*, col | dir] -> [*]   the rows are in the program's order:
+#   t.sorter   [*, col:int | dir:any] -> [*]   the rows are in the program's order:
 #              called when the user sorts by another column
-#   t.find     [* | key] -> [* | row]   the row of that key, or -1: asked
+#   t.find     [* | key:any] -> [* | row:int]   the row of that key, or -1: asked
 #              for in place of a look at each row's key
 
 import stdlib.sl
@@ -82,14 +82,14 @@ struct TuiCol
 end
 
 struct TuiTable
-    field cells Quot*           # [*, sb:ptr, row:int | col:int] -> [* | sb:ptr]
-    field values Quot*          # [*, row:int | col:int] -> [* | n:int]
-    field keys Quot*            # [* | row:int] -> [* | key]
-    field where Quot*           # [* | row:int] -> [* | flag]
-    field style Quot*           # [*, row:int, col:int | attr:int] -> [* | attr:int]
-    field more Quot*            # [* | n:int] -> [*, count:int | more:flag]
-    field sorter Quot*          # [*, col:int | dir:int] -> [*]
-    field find Quot*            # [* | key] -> [* | row:int]
+    field cells (sb:ptr row:int col:int -> sb:ptr)
+    field values (row:int col:int -> n:int)
+    field keys (row:int -> key:any)
+    field where (row:int -> bool)
+    field style (row:int col:int attr:int -> attr:int)
+    field more (n:int -> count:int more:bool)
+    field sorter (col:int dir:int -> )
+    field find (key:any -> row:int)
     field title_attr i64
     field sel_attr i64
     field gap i64
@@ -115,9 +115,9 @@ struct TuiTable
     field width i64
 end
 
-#tui_table_new [* | cells:Quot] -> [* | t:TuiTable]
-# A table of no columns and no rows; cells [*, sb:ptr, row:int | col:int] -> [* | sb:ptr]
+# A table of no columns and no rows; cells
 # appends the text of a cell.  Free it with tui_table_free.
+[* | cells:(sb:ptr row:int col:int -> sb:ptr)] -> [* | t:TuiTable]
 word tui_table_new
     TuiTable.size alloc as TuiTable let cells:Quot t:TuiTable in
         cells t.cells!
@@ -128,11 +128,11 @@ word tui_table_new
     end
 end
 
-#__tui_table_col [*, t:TuiTable | i] -> [* | c:TuiCol]
+[*, t:TuiTable | i:int] -> [* | c:TuiCol]
 word __tui_table_col swap TuiTable.cols@ swap da_get as TuiCol end
 
-#tui_table_free [* | t:TuiTable] -> [*]
 # Frees the table (not the quotations it was given).
+[* | t:TuiTable] -> [*]
 word tui_table_free
     let t:TuiTable in
         t.cols@ da_len for i in
@@ -144,8 +144,8 @@ word tui_table_free
     end
 end
 
-#tui_table_column [*, t:TuiTable, title:str, width | flags] -> [*]
 # Adds a column: its title, its width and TUI_COL_ flags (or-ed together).
+[*, t:TuiTable, title:str, width:int | flags:int] -> [*]
 word tui_table_column
     TuiCol.size alloc as TuiCol let t:TuiTable title:str width flags c:TuiCol in
         title str_copy c.title_len! c.title!
@@ -154,8 +154,8 @@ word tui_table_column
     end
 end
 
-#tui_table_title [*, t:TuiTable, col | title:str] -> [*]
 # Gives the column another title.
+[*, t:TuiTable, col:int | title:str] -> [*]
 word tui_table_title
     let t:TuiTable col title:str in
         t col __tui_table_col let c:TuiCol in
@@ -164,8 +164,8 @@ word tui_table_title
     end
 end
 
-#tui_table_show [*, t:TuiTable, col | flag] -> [*]
 # Shows the column, or with 0 hides it.
+[*, t:TuiTable, col:int | bool] -> [*]
 word tui_table_show
     let t:TuiTable col flag in
         t col __tui_table_col let c:TuiCol in
@@ -174,15 +174,15 @@ word tui_table_show
     end
 end
 
-#tui_table_count [* | t:TuiTable] -> [* | n]
 # How many rows it has after the filter.
+[* | t:TuiTable] -> [* | n:int]
 word tui_table_count
     let t:TuiTable in t.order@ if t.order@ da_len else t.count@ end end
 end
 
-#tui_table_row_at [*, t:TuiTable | i] -> [* | row]
 # The row at place i of those it has, as they are sorted; -1 when there is
 # none.
+[*, t:TuiTable | i:int] -> [* | row:int]
 word tui_table_row_at
     let t:TuiTable i in
         i 0 < i t tui_table_count >= or if -1 ret end
@@ -190,21 +190,21 @@ word tui_table_row_at
     end
 end
 
-#tui_table_sel [* | t:TuiTable] -> [* | i]
 # The place of the selection among the rows it has (0 when there are none).
+[* | t:TuiTable] -> [* | i:int]
 word tui_table_sel TuiTable.sel@ end
 
-#tui_table_row [* | t:TuiTable] -> [* | row]
 # The row selected, or -1.
+[* | t:TuiTable] -> [* | row:int]
 word tui_table_row dup TuiTable.sel@ tui_table_row_at end
 
-#__tui_table_key_of [*, t:TuiTable | row] -> [* | key]
+[*, t:TuiTable | row:int] -> [* | key:any]
 word __tui_table_key_of
     let t:TuiTable row in t.keys@ if row t.keys@ qcall else row end end
 end
 
-#tui_table_select_at [*, t:TuiTable | i] -> [*]
 # Selects the row at place i (kept among those there are).
+[*, t:TuiTable | i:int] -> [*]
 word tui_table_select_at
     let t:TuiTable i in
         i t tui_table_count 1 - min 0 max t.sel!
@@ -215,8 +215,8 @@ word tui_table_select_at
     end
 end
 
-#__tui_table_place [*, t:TuiTable | row] -> [* | i]
 # The place of the row among those shown, or -1.
+[*, t:TuiTable | row:int] -> [* | i:int]
 word __tui_table_place
     let t:TuiTable row in
         t.order@ if t.order@ row da_find ret end
@@ -224,8 +224,8 @@ word __tui_table_place
     end
 end
 
-#tui_table_select [*, t:TuiTable | row] -> [* | flag]
 # Selects the row: 0 when it is not among those shown.
+[*, t:TuiTable | row:int] -> [* | bool]
 word tui_table_select
     let t:TuiTable row in
         row 0 < if 0 ret end
@@ -236,9 +236,9 @@ word tui_table_select
     end
 end
 
-#__tui_table_find [* | t:TuiTable] -> [*]
 # Puts the selection on the row with its key again; one that is gone leaves
 # it where it is.
+[* | t:TuiTable] -> [*]
 word __tui_table_find
     let t:TuiTable in
         t.has_key@ if
@@ -258,8 +258,8 @@ word __tui_table_find
     end
 end
 
-#__tui_table_text [*, t:TuiTable, row | col] -> [* | s:str]
 # The cell's text (valid until the next one).
+[*, t:TuiTable, row:int | col:int] -> [* | s:str]
 word __tui_table_text
     let t:TuiTable row col in
         t.sb@ strbuf_reset row col t.cells@ qcall t.sb!
@@ -267,9 +267,9 @@ word __tui_table_text
     end
 end
 
-#__tui_table_fits? [*, t:TuiTable | row] -> [* | flag]
 # Whether the row is shown: t.where says so, and each word of the filter is
 # in one of its cells.
+[*, t:TuiTable | row:int] -> [* | bool]
 word __tui_table_fits?
     let t:TuiTable row in
         t.where@ if row t.where@ qcall not if 0 ret end end
@@ -293,10 +293,10 @@ word __tui_table_fits?
     end
 end
 
-#__tui_number [* | s:str] -> [*, sign, whole:str | part:str]
 # The decimal number the text begins with: -1, 0 or 1 for its sign (0 for a
 # zero), its digits without zeros in front, and those after the point.  The
 # sign is -2 when there is none.
+[* | s:str] -> [*, sign:int, whole:str | part:str]
 word __tui_number
     ltrim let s:str in
         s "-" starts_with? let minus in
@@ -326,9 +326,9 @@ word __tui_number
     end
 end
 
-#__tui_number_cmp [*, a:str | b:str] -> [* | order]
 # Compares the numbers the texts begin with, exactly, however long they
 # are; a text without one is before them all.
+[*, a:str | b:str] -> [* | order:int]
 word __tui_number_cmp
     let a:str b:str in
         a __tui_number b __tui_number
@@ -344,8 +344,8 @@ word __tui_number_cmp
     end
 end
 
-#__tui_table_sort_values [*, t:TuiTable | col] -> [*]
 # Sorts the rows shown by the column's numbers of t.values.
+[*, t:TuiTable | col:int] -> [*]
 word __tui_table_sort_values
     let t:TuiTable col in
         t.count@ cells blk_alloc t.sort_dir@ let vals dir in
@@ -363,8 +363,8 @@ word __tui_table_sort_values
     end
 end
 
-#__tui_table_sort_texts [*, t:TuiTable, col | number] -> [*]
 # Sorts the rows shown by the column's texts, as numbers or not.
+[*, t:TuiTable, col:int | number:int] -> [*]
 word __tui_table_sort_texts
     let t:TuiTable col number in
         t.count@ 16 * blk_alloc t.sort_dir@ 4096 strbuf_new let places dir texts in
@@ -393,14 +393,14 @@ word __tui_table_sort_texts
     end
 end
 
-#__tui_table_sorts? [* | t:TuiTable] -> [* | flag]
 # Whether the table sorts the rows itself.
+[* | t:TuiTable] -> [* | bool]
 word __tui_table_sorts?
     let t:TuiTable in t.sort_col@ 0 >= t.sorter@ not and end
 end
 
-#__tui_table_take [*, t:TuiTable, from | to] -> [*]
 # Adds those of the rows that are shown to t.order.
+[*, t:TuiTable, from:int | to:int] -> [*]
 word __tui_table_take
     let t:TuiTable from to in
         from to range row in
@@ -409,9 +409,9 @@ word __tui_table_take
     end
 end
 
-#tui_table_refresh [* | t:TuiTable] -> [*]
 # Filters and sorts again, the selection staying on its row: after the
 # program changed what its rows hold, or what t.where leaves out.
+[* | t:TuiTable] -> [*]
 word tui_table_refresh
     let t:TuiTable in
         t.filter@ strbuf_len t.where@ or t __tui_table_sorts? or if
@@ -433,10 +433,10 @@ word tui_table_refresh
     end
 end
 
-#tui_table_set_count [*, t:TuiTable | n] -> [*]
 # The program has n rows now, others than before or with other values: they
 # are filtered and sorted again, and the selection stays on its row (see
 # t.keys).
+[*, t:TuiTable | n:int] -> [*]
 word tui_table_set_count
     let t:TuiTable n in
         n 0 max t.count!
@@ -445,12 +445,12 @@ word tui_table_set_count
     end
 end
 
-#tui_table_loading? [* | t:TuiTable] -> [* | flag]
 # Whether t.more may know more rows than there are.
+[* | t:TuiTable] -> [* | bool]
 word tui_table_loading? TuiTable.pending@ end
 
-#__tui_table_fetch [*, t:TuiTable | places] -> [*]
 # Asks t.more once when fewer places are filled than that.
+[*, t:TuiTable | places:int] -> [*]
 word __tui_table_fetch
     let t:TuiTable places in
         t.pending@ not t tui_table_count places >= or if ret end
@@ -467,9 +467,9 @@ word __tui_table_fetch
     end
 end
 
-#tui_table_filter [*, t:TuiTable | text:str] -> [*]
 # Leaves only the rows that have each word of the text in some cell (the
 # case of ASCII letters does not matter); "" shows all.
+[*, t:TuiTable | text:str] -> [*]
 word tui_table_filter
     let t:TuiTable text:str in
         t.filter@ strbuf_reset text strbuf_append t.filter!
@@ -477,10 +477,10 @@ word tui_table_filter
     end
 end
 
-#tui_table_sort [*, t:TuiTable, col | dir] -> [*]
 # Sorts by the column, the least first (dir 1) or the greatest (-1); equal
 # rows stay as the program has them.  A col of -1: as the program has them
 # all.
+[*, t:TuiTable, col:int | dir:int] -> [*]
 word tui_table_sort
     let t:TuiTable col dir in
         col t.cols@ da_len >= if ret end
@@ -491,9 +491,9 @@ word tui_table_sort
     end
 end
 
-#tui_table_sort_turn [*, t:TuiTable | col] -> [*]
 # Sorts by the column as a click on its title does: the other way round
 # when it is sorted by it already.
+[*, t:TuiTable | col:int] -> [*]
 word tui_table_sort_turn
     let t:TuiTable col in
         col 0 < if ret end
@@ -505,8 +505,8 @@ word tui_table_sort_turn
     end
 end
 
-#tui_table_sort_step [*, t:TuiTable | by] -> [*]
 # Sorts by the next column that is shown (by 1), or the one before (-1).
+[*, t:TuiTable | by:int] -> [*]
 word tui_table_sort_step
     let t:TuiTable by in
         t.sort_col@ let col in
@@ -522,8 +522,8 @@ word tui_table_sort_step
     end
 end
 
-#__tui_table_measure [*, t:TuiTable | rows] -> [*]
 # Widens the TUI_COL_FIT columns to the cells of the rows shown.
+[*, t:TuiTable | rows:int] -> [*]
 word __tui_table_measure
     let t:TuiTable rows in
         t.cols@ da_len for i in
@@ -542,8 +542,8 @@ word __tui_table_measure
     end
 end
 
-#__tui_table_col_width [*, c:TuiCol | most] -> [* | w]
 # The least width of the column, 0 when it is hidden.
+[*, c:TuiCol | most:int] -> [* | w:int]
 word __tui_table_col_width
     let c:TuiCol most in
         c.flags@ TUI_COL_HIDDEN band if 0 ret end
@@ -551,8 +551,8 @@ word __tui_table_col_width
     end
 end
 
-#__tui_table_layout [*, t:TuiTable | w] -> [*]
 # Gives each column its place and width for a table w columns wide.
+[*, t:TuiTable | w:int] -> [*]
 word __tui_table_layout
     let t:TuiTable w in
         t.cols@ da_len t.gap@ neg 0 let n need rests in
@@ -607,8 +607,8 @@ word __tui_table_layout
     end
 end
 
-#__tui_table_scroll [*, t:TuiTable | by] -> [* | result]
 # Shows the columns further right (by 1) or left (-1): 0 when there are none.
+[*, t:TuiTable | by:int] -> [* | result:int]
 word __tui_table_scroll
     let t:TuiTable by in
         by 0 > if t.over@ else t.left@ t.fixed@ > end not if 0 ret end
@@ -622,7 +622,7 @@ word __tui_table_scroll
     end
 end
 
-#__tui_table_click [* | t:TuiTable] -> [* | result]
+[* | t:TuiTable] -> [* | result:int]
 word __tui_table_click
     let t:TuiTable in
         tui_mouse_row t.row@ - tui_mouse_col t.col@ - let y x in
@@ -644,11 +644,11 @@ word __tui_table_click
     end
 end
 
-#tui_table_key [*, t:TuiTable | key] -> [* | result]
 # Moves the selection (Up, Down, PgUp, PgDn, Home, End, the wheel, a click
 # on a row), scrolls the columns (Left, Right, Shift and the wheel) and
 # sorts (a click on a title): 1 then, 2 for Enter and for a click on the
 # row already selected (open it), 0 for another key.
+[*, t:TuiTable | key:int] -> [* | result:int]
 word tui_table_key
     let t:TuiTable key in
         t.sel@ let sel in
@@ -676,8 +676,8 @@ word tui_table_key
     end
 end
 
-#__tui_table_put [*, t:TuiTable, scr, r, i, s:str | attr] -> [*]
 # Draws a text in column i of the table, on the screen's row r.
+[*, t:TuiTable, scr:ptr, r:int, i:int, s:str | attr:int] -> [*]
 word __tui_table_put
     let t:TuiTable scr r i s:str attr in
         t i __tui_table_col let c:TuiCol in
@@ -694,7 +694,7 @@ word __tui_table_put
     end
 end
 
-#__tui_table_titles [*, t:TuiTable, scr | r] -> [*]
+[*, t:TuiTable, scr:TuiScreen | r:int] -> [*]
 word __tui_table_titles
     let t:TuiTable scr r in
         scr r t.col@ 1 t.width@ ' ' t.title_attr@ tui_fill
@@ -719,7 +719,7 @@ word __tui_table_titles
     end
 end
 
-#__tui_table_draw_row [*, t:TuiTable, scr, r, row | selected] -> [*]
+[*, t:TuiTable, scr:ptr, r:int, row:int | selected:bool] -> [*]
 word __tui_table_draw_row
     let t:TuiTable scr r row selected in
         selected if t.sel_attr@ else 0 end let base in
@@ -735,9 +735,9 @@ word __tui_table_draw_row
     end
 end
 
-#tui_table_draw [*, t:TuiTable, scr, row, col, height | width] -> [*]
 # Draws the table in the rectangle: the titles, the rows with the selection
 # in view, and a scroll bar in the last column when not every row fits.
+[*, t:TuiTable, scr:ptr, row:int, col:int, height:int | width:int] -> [*]
 word tui_table_draw
     let t:TuiTable scr r c h w in
         h 1 < w 1 < or if ret end

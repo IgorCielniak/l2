@@ -102,7 +102,7 @@ does the same without a message.
 
 ## `embed NAME "path"`
 
-A top-level form that puts a file's bytes in the program: `NAME [*] -> [*, addr | len]`
+A top-level form that puts a file's bytes in the program: `NAME [*] -> [*, addr:ptr | len:int]`
 is their address and their number. They are in the read-only data (`.rodata`), with a NUL
 after them that `len` does not count, so `NAME drop` is a C string for a text file. The
 path is searched as an import's (the importing file's directory first), and `NAME` is a

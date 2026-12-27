@@ -262,9 +262,9 @@ global g_end_sig
 #  Output
 # ---------------------------------------------------------------------------
 
-#put [*, addr | len] -> [*]
 # Text said: written, or with --control kept for the reply (g_text; l2 trace
 # keeps it too, for when it cannot start).
+[*, addr:ptr | len:int] -> [*]
 word put g_hidden @ if out-show end g_ctl @ g_tr @ or if g_text @ rot rot strbuf_append g_text! else write_buf end end
 
 # What a program writes while many orders are tried goes to a file in memory (fd 1
@@ -273,7 +273,7 @@ word put g_hidden @ if out-show end g_ctl @ g_tr @ or if g_text @ rot rot strbuf
 global g_hidden                    # that file (0: the program writes where l2db does)
 global g_hidden_at                 # so many bytes of it were shown
 
-#out-hide [*] -> [*]
+[*] -> [*]
 word out-hide
     0 g_hidden_at!
     g_hidden @ if g_hidden @ 0 syscall.ftruncate drop ret end
@@ -286,8 +286,8 @@ word out-hide
     end
 end
 
-#out-show [*] -> [*]
 # What the program wrote since the last time.
+[*] -> [*]
 word out-show
     4096 alloc 10
     let b last in
@@ -305,42 +305,42 @@ word out-show
     end
 end
 
-#out-back [*] -> [*]
 # The program writes where l2db does again.
+[*] -> [*]
 word out-back g_hidden @ if g_hidden @ close ignore 0 g_hidden! end end
 
-#say [*, addr | len] -> [*]
 # A line said.
+[*, addr:ptr | len:int] -> [*]
 word say put "\n" put end
 
-#say-int [* | n:int] -> [*]
+[* | n:int] -> [*]
 word say-int int>str put end
 
-#say-hex [* | n] -> [*]
+[* | n:int] -> [*]
 word say-hex "0x" put int>hex put end
 
 # ---------------------------------------------------------------------------
 #  The process
 # ---------------------------------------------------------------------------
 
-#pt [*, request:int, pid:Pid, addr:any | data:any] -> [* | result:int]
+[*, request:int, pid:Pid, addr:any | data:any] -> [* | result:int]
 word pt g_core @ if core-pt else syscall.ptrace end end
 
-#peek [* | addr:int] -> [* | cell]
 # The cell at the address in the program (0 when it cannot be read).
+[* | addr:int] -> [* | cell:any]
 word peek
     g_cell @ 0 !
     PT_PEEKDATA g_tid @ rot g_cell @ pt drop g_cell @ @
 end
 
-#poke [*, addr:int | cell:int] -> [*]
+[*, addr:int | cell:int] -> [*]
 word poke let a v in PT_POKEDATA g_tid @ a v pt drop end end
 
-#reg [* | offset] -> [* | value]
+[* | offset:int] -> [* | value:int]
 word reg g_regs @ + @ end
 
-#reg! [*, offset | value] -> [*]
 # Sets the register in the thread looked at.
+[*, offset:int | value:int] -> [*]
 word reg!
     let o v in
         g_regs @ o + v !
@@ -348,18 +348,18 @@ word reg!
     end
 end
 
-#get-regs [*] -> [*]
+[*] -> [*]
 word get-regs PT_GETREGS g_tid @ 0 g_regs @ pt drop end
 
-#rip [*] -> [* | address]
+[*] -> [* | address:int]
 word rip R_RIP reg end
 
-#rsp [*] -> [* | address]
+[*] -> [* | address:int]
 word rsp R_RSP reg end
 
-#quiet-signal? [* | sig] -> [* | flag]
 # A signal that says nothing is wrong (SIGALRM, SIGCHLD, SIGURG, SIGVTALRM,
 # SIGPROF, SIGWINCH, SIGIO): given to the program without a stop, as gdb does.
+[* | sig:int] -> [* | bool]
 word quiet-signal?
     let s in s is? [14 | 17 | 23 | 26 | 27 | 28 | 29] end
 end
@@ -388,14 +388,14 @@ import ./l2db_trace.sl
 import ./l2db_core.sl
 import ./l2db_dap.sl
 
-#thr-count [*] -> [* | n]
+[*] -> [* | n:int]
 word thr-count g_thrs @ da_len end
 
-#thr-at [* | i] -> [* | thr]
+[* | i:int] -> [* | thr:any]
 word thr-at g_thrs @ swap da_get end
 
-#thr-find [* | tid:Pid] -> [* | thr]
 # The thread, or 0.
+[* | tid:Pid] -> [* | thr:any]
 word thr-find
     let id in
         thr-count for i in i thr-at Thr.tid@ id == if i thr-at ret end end
@@ -403,8 +403,8 @@ word thr-find
     end
 end
 
-#thr-new [* | tid:Pid] -> [* | thr]
 # A thread (stopped) more.
+[* | tid:Pid] -> [* | thr:Thr]
 word thr-new
     Thr.size halloc
     let id t:Thr in
@@ -416,8 +416,8 @@ word thr-new
     end
 end
 
-#thr-drop [* | thr] -> [*]
 # It ended.
+[* | thr:Thr] -> [*]
 word thr-drop
     let t in
         thr-count for i in i thr-at t == if g_thrs @ i da_remove 2drop break end end
@@ -426,22 +426,22 @@ word thr-drop
     end
 end
 
-#thrs-clear [*] -> [*]
+[*] -> [*]
 word thrs-clear
     thr-count for i in i thr-at hfree end
     g_thrs @ da_clear g_thrs! 0 g_thr_n!
 end
 
-#proc-path [*, pid:Pid, name | name_len] -> [*, addr | len]
 # "/proc/PID/NAME".
+[*, pid:Pid, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word proc-path let pid a n in "/proc/" pid as int int>str str_cat "/" str_cat a n str_cat end end
 
-#task? [* | tid:Pid] -> [* | flag]
 # A thread of the program has the id.
+[* | tid:Pid] -> [* | bool]
 word task? as int int>str "task/" 2swap str_cat g_pid @ -rot proc-path exists? end
 
-#thr-gone? [* | tid:Pid] -> [* | flag]
 # The main thread ended (a zombie until the others have).
+[* | tid:Pid] -> [* | bool]
 word thr-gone?
     as int int>str "task/" 2swap str_cat "/stat" str_cat g_pid @ -rot proc-path file_read not if 2drop 1 ret end
     let a n in
@@ -452,16 +452,16 @@ word thr-gone?
     end
 end
 
-#in-call? [*] -> [* | flag]
 # The thread looked at is at a system call, or was stopped in one that goes
 # on: its next instruction may wait.
+[*] -> [* | bool]
 word in-call?
     rip peek 0xffff band 0x050f == if 1 ret end
     R_ORIG reg 0 >= R_RAX reg -516 >= and R_RAX reg -512 <= and
 end
 
-#thr-ask [* | thr] -> [*]
 # The thread is told of the stop asked for (ctl-ask-stop), if it was not yet.
+[* | thr:Thr] -> [*]
 word thr-ask
     let t:Thr in
         t.asked@ g_ctl_asks @ == if ret end
@@ -470,8 +470,8 @@ word thr-ask
     end
 end
 
-#thr-go [* | thr] -> [*]
 # The thread goes on, as the program was made to last.
+[* | thr:Thr] -> [*]
 word thr-go
     let t:Thr in
         g_resumed @ PT_SINGLESTEP == and-if t.tid@ g_tid @ == end if PT_SINGLESTEP
@@ -487,9 +487,9 @@ word thr-go
     end
 end
 
-#resume [* | request] -> [*]
 # The program goes on (PT_CONT: each thread with nothing left to say), or
 # the thread looked at does an instruction; with the signals they stopped at.
+[* | request:int] -> [*]
 word resume
     dup g_resumed! 0 g_sig!
     PT_SINGLESTEP == if
@@ -501,8 +501,8 @@ word resume
     end
 end
 
-#look-at [* | thr] -> [*]
 # The thread is the one looked at: its registers and the tops of its stacks.
+[* | thr:Thr] -> [*]
 word look-at
     let t:Thr in
         t.tid@ g_tid! get-regs
@@ -512,8 +512,8 @@ word look-at
     end
 end
 
-#thread-tops [* | tid] -> [*]
 # The tops of the stacks of the thread whose registers g_regs has, not the main one.
+[* | tid:Pid] -> [*]
 word thread-tops
     let id in
         0 g_dtop! 0 g_rtop! rsp 0x100000 + g_base_rsp!
@@ -535,16 +535,16 @@ word thread-tops
     end
 end
 
-#thr-say [*] -> [*]
 # "[thread N] ", when a stop is told of another thread than before.
+[*] -> [*]
 word thr-say
     thr-id g_said @ != g_said @ 0 != and if "[thread " put g_tid @ thr-find Thr.num@ say-int "] " put end
     thr-id g_said!
 end
 
-#bp-back [* | tid] -> [* | flag]
 # The thread, stopped by a trap, is at a breakpoint's int3: back at its
 # address.
+[* | tid:Pid] -> [* | bool]
 word bp-back
     let id in
         PT_GETREGS id 0 g_regs2 @ pt drop
@@ -565,13 +565,14 @@ end
 global g_ticks                  # the ticks (100 ms) of a wait that l2db is to end in
 global g_tickbuf                # the timer's, and what is asked of the kernel (64 bytes)
 
+[* | any] -> [*]
 word on-wait-tick drop end
 callback void on-wait-tick(int sig)
 
-#wait-for [* | pid:Pid] -> [*, pid:Pid | status]
 # waitpid of a thread or process (-1: any) that is about to say something.
 # SIGINT, SIGTERM and SIGHUP are blocked while a program attached to has int3s
 # in it, or for wait-polled: so a wait that does not end is looked at each 100 ms.
+[* | pid:Pid] -> [*, pid:Pid | status:any]
 word wait-for
     let id in
         g_tr_buf @ if id wait-traced ret end
@@ -591,8 +592,8 @@ word wait-for
     end
 end
 
-#wait-traced [* | pid] -> [*, pid | status]
 # The same for --trace, which has a timer and handlers for these signals.
+[* | pid:Pid] -> [*, pid:Pid | status:any]
 word wait-traced
     0 g_ticks!
     let id in
@@ -604,8 +605,8 @@ word wait-traced
     end
 end
 
-#no-restart [* | sig] -> [*]
 # The signal's handler ends a wait (no SA_RESTART).
+[* | sig:any] -> [*]
 word no-restart
     let sig in
         g_tickbuf @ not if 64 alloc g_tickbuf! end
@@ -615,8 +616,8 @@ word no-restart
     end
 end
 
-#wait-tick [*] -> [*]
 # A wait goes on for another 100 ms: too long when l2db is told to end (1 s, a Ctrl-C 3 s).
+[*] -> [*]
 word wait-tick
     1 g_ticks+!
     g_tickbuf @ 40 + dup 0 ! 8 syscall.rt_sigpending drop
@@ -630,9 +631,9 @@ word wait-tick
     end
 end
 
-#wait-ends [* | sig] -> [*]
 # l2db ends by the signal, in a wait nothing comes of.  The program it started
 # ends with it, and so do its copies; one attached to goes on, without the int3s.
+[* | sig:int] -> [*]
 word wait-ends
     let sig in
         "l2db: the program does not answer\n" ewrite_buf
@@ -654,9 +655,9 @@ word wait-ends
     end
 end
 
-#child-off [*, pid | own] -> [*]
 # A process the program made goes its way (own: with a memory of its own,
 # from which the breakpoints are taken).
+[*, pid:Pid | own:bool] -> [*]
 word child-off
     let id own in
         # (it stops at its start: waited for, when that was not yet)
@@ -678,8 +679,8 @@ word child-off
     end
 end
 
-#made-one [*, event | id] -> [*]
 # What the thread that stopped made: a process goes its way, a thread is one of the program's.
+[*, event:int | id:Pid] -> [*]
 word made-one
     let ev id in
         ev PT_EV_CLONE == if id task? if ret end end
@@ -687,8 +688,8 @@ word made-one
     end
 end
 
-#thr-event [*, thr | status] -> [* | event]
 # The ptrace event of the stop (0: none), what was made by one seen to.
+[*, thr:Thr | status:int] -> [* | event:int]
 word thr-event
     16 shr
     let t:Thr ev in
@@ -700,13 +701,13 @@ word thr-event
     end
 end
 
-#hold-signal? [* | sig] -> [* | flag]
 # SIGSTOP, SIGTSTP, SIGTTIN, SIGTTOU.
+[* | sig:int] -> [* | bool]
 word hold-signal? let s in s is? [19..22] end end
 
-#call-again [* | tid] -> [*]
 # A wait for descriptors or a semaphore ends with EINTR when its thread is
 # only stopped: it is made again, so that the program knows nothing of it.
+[* | tid:Pid] -> [*]
 word call-again
     let id in
         PT_GETREGS id 0 g_regs2 @ pt drop
@@ -722,9 +723,9 @@ word call-again
     end
 end
 
-#trap-waits? [* | tid] -> [* | flag]
 # The thread was stopped as it came to an int3 (or ended a step), whose
 # SIGTRAP is still to come: it is to be taken first.
+[* | tid:Pid] -> [* | bool]
 word trap-waits?
     let id in
         # (from the first of its signals on, 8 at most, 128 bytes each)
@@ -735,9 +736,9 @@ word trap-waits?
     end
 end
 
-#thr-wait [* | thr] -> [*]
 # Waits until the thread, told to, has stopped.  What stopped it instead is
 # kept for later, a breakpoint left to be come to again.
+[* | thr:Thr] -> [*]
 word thr-wait
     0 g_ticks!
     let t:Thr in
@@ -779,8 +780,8 @@ word thr-wait
     end
 end
 
-#thrs-stop [*] -> [*]
 # Every thread stopped, and those made meanwhile known.
+[*] -> [*]
 word thrs-stop
     thr-count for i in i thr-at let t:Thr in t.run@ 1 == if PT_INTERRUPT t.tid@ 0 0 pt drop end end end
     # (from the last: one that ended is dropped)
@@ -806,8 +807,8 @@ word thrs-stop
     end
 end
 
-#thrs-look [* | thr] -> [*]
 # A thread stopped: so do the others, and it is the one looked at.
+[* | thr:Thr] -> [*]
 word thrs-look
     let t:Thr in
         # (a step was the thread's alone)
@@ -819,8 +820,8 @@ word thrs-look
     end
 end
 
-#the-end [* | status] -> [*]
 # The program ended: said, and kept.
+[* | status:int] -> [*]
 word the-end
     let s in
         s wifexited if
@@ -834,15 +835,15 @@ word the-end
     it-is-gone
 end
 
-#it-is-gone [*] -> [*]
 # No program is there any more.
+[*] -> [*]
 word it-is-gone
     core-forget 0 g_pid! 0 g_tid! 0 g_said! 0 g_attached! thrs-clear bps-forget
 end
 
-#thr-report [* | thr] -> [* | why]
 # What waitpid said of the thread: why the program stopped, or -1 when it
 # goes on.
+[* | thr:Thr] -> [* | why:any]
 word thr-report
     let t:Thr in
         t.pend@ -1 t.pend!
@@ -906,17 +907,17 @@ word thr-report
     end
 end
 
-#wait-child [*] -> [*, tid | status]
 # waitpid for the program's threads.  An instruction that is no system call
 # is waited for as it is.
+[*] -> [*, tid:Pid | status:any]
 word wait-child
     g_quick @ if g_tid @ wait-for ret end
     g_poll @ if wait-polled else -1 wait-for end
 end
 
-#wait-stop [*] -> [* | why]
 # Waits for the program to stop or end; an end and a signal are said (but
 # for the quiet ones, which do not stop it).
+[*] -> [* | why:any]
 word wait-stop
     0 g_int3!
     begin
@@ -947,14 +948,14 @@ word wait-stop
     again
 end
 
-#running? [*] -> [* | flag]
 # Says so when the program is not running.
+[*] -> [* | bool]
 word running?
     g_pid @ if 1 ret end
     g_elf @ if "the program is not running (run starts it)" else "no program (attach PID debugs one that runs)" end say 0
 end
 
-#kill-it [*] -> [*]
+[*] -> [*]
 word kill-it
     rc-gone
     g_pid @ not if ret end
@@ -967,9 +968,9 @@ word kill-it
     it-is-gone
 end
 
-#leave-it [*] -> [*]
 # The program is debugged no more: it goes on, as if it had never been
 # stopped.
+[*] -> [*]
 word leave-it
     rc-off
     g_pid @ not if ret end
@@ -986,13 +987,13 @@ word leave-it
     it-is-gone
 end
 
-#end-it [*] -> [*]
 # l2db ends: so does the program it started, one attached to goes on.
+[*] -> [*]
 word end-it g_attached @ if leave-it else kill-it end end
 
-#exe-of [* | pid:Pid] -> [*, addr | len]
 # The path of the file the process runs (" (deleted)" after it when it is
 # no more there), "" when that cannot be known.
+[* | pid:Pid] -> [*, addr:ptr | len:int]
 word exe-of
     "exe" proc-path 4096 halloc
     let a n b in
@@ -1001,8 +1002,8 @@ word exe-of
     end
 end
 
-#base-of [* | pid] -> [* | address]
 # Where the process has the start of the file it runs.
+[* | pid:Pid] -> [* | address:int]
 word base-of
     let pid in
         pid exe-of pid "maps" proc-path file_read not if 2drop 2drop 0 ret end
@@ -1019,17 +1020,17 @@ word base-of
     end
 end
 
-#place-program [*] -> [*]
 # The addresses known are the program's: one that is position independent
 # (--pie) is where the kernel put it.
+[*] -> [*]
 word place-program
     g_elf @ Elf.data@ 16 + u16@ 3 != if ret end
     g_pid @ base-of g_bias @ -
     dup if program-moved else drop end
 end
 
-#program-moved [* | by] -> [*]
 # Every address known moved.
+[* | by:int] -> [*]
 word program-moved
     let d in
         g_elf @ g_lines @ g_inl @ d elf_move
@@ -1038,9 +1039,9 @@ word program-moved
     end
 end
 
-#forked [*] -> [*, w | pid]
 # A process that is to be the program: it goes on once a byte is written to w
 # (it is traced by then).  A pid below 0: none could be made, said.
+[*] -> [*, w:Fd | pid:Pid]
 word forked
     open_pipe fork
     let r w pid in
@@ -1061,8 +1062,8 @@ word forked
     end
 end
 
-#start [*] -> [* | ok]
 # Starts the program, stopped at its first instruction.
+[*] -> [* | ok:bool]
 word start
     end-it
     g_dap_term @ if dap-terminal else forked end
@@ -1091,19 +1092,19 @@ word start
     end
 end
 
-#l2-elf? [* | elf] -> [* | flag]
 # An L2 program's: it has the stacks' symbols (elf freed).
+[* | elf:ptr] -> [* | bool]
 word l2-elf? dup "dstack_top" elf_sym_find nip swap elf_free end
 
-#unload [*] -> [*]
 # Another program is to be debugged.
+[*] -> [*]
 word unload g_bps @ da_clear g_bps! g_conds @ da_clear g_conds! 0 g_bias! 0 g_cur_file! end
 
-#cannot-attach [*, pid | error] -> [*]
 # Why the kernel does not let l2db trace the process.
+[*, pid:Pid | error:int] -> [*]
 word cannot-attach
     let pid e in
-        "cannot attach to " put pid say-int ": " put
+        "cannot attach to " put pid as int say-int ": " put
         e -3 == if "it ended" say ret end
         e -1 != if e strerror say ret end
         pid "status" proc-path file_read not if 2drop "" str_copy end
@@ -1130,8 +1131,8 @@ program read the others of its user, until the next boot, and weakens the whole 
     end
 end
 
-#status-field [*, text, text_len, name | name_len] -> [*, addr | len]
 # The first value of a line of /proc/PID/status ("0": there is none).
+[*, text:ptr, text_len:int, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word status-field
     let a n na nn in
         a n na nn index_of
@@ -1148,8 +1149,8 @@ word status-field
     end
 end
 
-#thrs-seize [* | pid:Pid] -> [* | error]
 # Every thread of the process traced, and stopped.
+[* | pid:Pid] -> [* | error:int]
 word thrs-seize
     let pid in
         PT_SEIZE pid 0 PT_OPTIONS pt dup 0 < if ret end drop
@@ -1179,8 +1180,8 @@ word thrs-seize
     end
 end
 
-#start-stack [* | pid] -> [* | address]
 # Where the process's native stack started.
+[* | pid:Pid] -> [* | address:int]
 word start-stack
     "stat" proc-path file_read not if 2drop 0 ret end
     let a n in
@@ -1191,9 +1192,9 @@ word start-stack
     end
 end
 
-#said-changes [*] -> [*]
 # Says so when the program's file is another now, or sources are newer
 # than it.
+[*] -> [*]
 word said-changes
     g_pid @ exe-of
     let xa xn in
@@ -1205,8 +1206,8 @@ word said-changes
     g_pid @ "exe" proc-path file_mtime_ns said-sources
 end
 
-#said-sources [* | built] -> [*]
 # Says so when a source is newer than the program.
+[* | built:int] -> [*]
 word said-sources
     g_lines @ not if drop ret end
     let built in
@@ -1221,8 +1222,8 @@ word said-sources
     end
 end
 
-#cmd-attach [*, addr | len] -> [*]
 # attach PID: a program that runs, stopped where it is.
+[*, addr:ptr | len:int] -> [*]
 word cmd-attach
     trim parse_int swap as Pid swap
     let pid ok in
@@ -1264,7 +1265,7 @@ word cmd-attach
     end
 end
 
-#cmd-detach [*] -> [*]
+[*] -> [*]
 word cmd-detach
     running? not if ret end
     g_core @ if it-is-gone "The core file is closed" say ret end
@@ -1273,8 +1274,8 @@ word cmd-detach
     1 g_left!
 end
 
-#cmd-threads [*] -> [*]
 # The threads, each with where it is.
+[*] -> [*]
 word cmd-threads
     rt-threads if ret end
     g_tid @ g_hide @
@@ -1297,8 +1298,8 @@ word cmd-threads
     end
 end
 
-#cmd-thread [*, addr | len] -> [*]
 # thread N: the one looked at from now on.
+[*, addr:ptr | len:int] -> [*]
 word cmd-thread
     trim dup 0 == if 2drop cmd-threads ret end
     parse_int not if drop "thread N (threads lists them)" say ret end
@@ -1321,20 +1322,20 @@ end
 #  Breakpoints
 # ---------------------------------------------------------------------------
 
-#bp-count [*] -> [* | n]
+[*] -> [* | n:int]
 word bp-count g_bps @ da_len 4 / end
 
-#bp-addr [* | i] -> [* | address]
+[* | i:int] -> [* | address:any]
 word bp-addr g_bps @ swap 4 * da_get end
 
-#bp-num [* | i] -> [* | n]
+[* | i:int] -> [* | n:int]
 word bp-num g_bps @ swap 4 * 1 + da_get end
 
-#bp-hide [* | i] -> [* | n]
+[* | i:int] -> [* | n:int]
 word bp-hide g_bps @ swap 4 * 3 + da_get end
 
-#bp-at [* | address] -> [* | i]
 # The breakpoint at the address (a numbered one before a temporary one), or -1.
+[* | address:int] -> [* | i:int]
 word bp-at
     let a in
         -1
@@ -1348,16 +1349,16 @@ word bp-at
     end
 end
 
-#bp-add [*, address, number | hide] -> [*]
+[*, address:int, number:int | hide:any] -> [*]
 word bp-add let a n h in g_bps @ a da_push n da_push -1 da_push h da_push g_bps! end end
 
-#bp-remove [* | i] -> [*]
+[* | i:int] -> [*]
 word bp-remove
     4 * let k in g_bps @ k da_remove drop k da_remove drop k da_remove drop k da_remove 2drop end
 end
 
-#cond-of [* | number] -> [*, addr | len]
 # The breakpoint's condition ("": none).
+[* | number:any] -> [*, addr:ptr | len:int]
 word cond-of
     let n in
         g_conds @ da_len 3 / for i in
@@ -1367,13 +1368,13 @@ word cond-of
     end
 end
 
-#cond-holds? [* | i] -> [* | flag]
 # The program, at breakpoint i, is to stop.
+[* | i:int] -> [* | bool]
 word cond-holds? dup cond-true? if g_dap @ if dap-stops? else drop 1 end else drop 0 end end
 
-#cond-true? [* | i] -> [* | flag]
 # The breakpoint's condition is not 0 (one that cannot be computed stops the
 # program too, and it is said why).
+[* | i:int] -> [* | bool]
 word cond-true?
     let i in
         i bp-num cond-of
@@ -1391,8 +1392,8 @@ word cond-true?
     end
 end
 
-#bp-hit [* | address] -> [* | i]
 # The numbered breakpoint at the address whose condition holds, or -1.
+[* | address:int] -> [* | i:int]
 word bp-hit
     let a in
         bp-count for i in
@@ -1402,8 +1403,8 @@ word bp-hit
     end
 end
 
-#stops-at? [* | address] -> [* | flag]
 # A temporary breakpoint is at the address, or a numbered one stops there.
+[* | address:int] -> [* | bool]
 word stops-at?
     let a in
         bp-count for i in
@@ -1413,19 +1414,19 @@ word stops-at?
     end
 end
 
-#bps-forget [*] -> [*]
 # The program is gone, and its int3s with it.
+[*] -> [*]
 word bps-forget bp-count for i in g_bps @ i 4 * 2 + -1 da_set_at end end
 
-#leave-signals [*, sig-word] -> [*]
 # SIGINT, SIGTERM and SIGHUP blocked (or no more): with the int3s in a
 # program that is to live on, l2db does not end before they are out.
+[* | sig-word:ptr] -> [*]
 word leave-signals
     let w in g_attached @ g_intfd @ and if SIGINT w call ignore SIGTERM w call ignore SIGHUP w call ignore end end
 end
 
-#bps-insert [*] -> [*]
 # The int3s in, at each breakpoint (one per address).
+[*] -> [*]
 word bps-insert
     &sig_block leave-signals
     bp-count for i in
@@ -1448,8 +1449,8 @@ word bps-insert
     end
 end
 
-#bps-remove [*] -> [*]
 # The int3s out again (the last one in first).
+[*] -> [*]
 word bps-remove
     bp-count
     while dup 0 > do
@@ -1471,11 +1472,11 @@ end
 #  Symbols and lines
 # ---------------------------------------------------------------------------
 
-#sym-before? [*, i | j] -> [* | order]
 # sort_by's order of two symbols (by address).
+[*, i:int | j:int] -> [* | order:any]
 word sym-before? let i j in g_elf @ i elf_sym_value g_elf @ j elf_sym_value - end end
 
-#load-symbols [*] -> [*]
+[*] -> [*]
 word load-symbols
     256 da_new g_syms!
     g_elf @ elf_sym_count for i in
@@ -1491,8 +1492,8 @@ word load-symbols
     end
 end
 
-#sym-find [* | address] -> [* | k]
 # The last symbol (in g_syms) at or before the address, or -1.
+[* | address:int] -> [* | k:int]
 word sym-find
     let a in
         0 g_syms @ da_len
@@ -1508,19 +1509,19 @@ word sym-find
     end
 end
 
-#word-at [* | address] -> [*, addr | len]
 # The word (or routine) the code at the address belongs to, or "??".
+[* | address:int] -> [*, addr:ptr | len:int]
 word word-at
     dup g_text_lo @ < over g_text_hi @ >= or if drop "??" ret end
     sym-find dup 0 < if drop "??" ret end
     g_names @ swap strlist_get
 end
 
-#line-of [* | address] -> [*, file | line]
+[* | address:int] -> [*, file:any | line:any]
 word line-of g_lines @ not if drop 0 0 ret end g_lines @ swap elf_line_of end
 
-#row-start? [* | address] -> [* | flag]
 # A line's code starts at the address.
+[* | address:int] -> [* | bool]
 word row-start?
     g_lines @ not if drop 0 ret end
     let a in
@@ -1533,9 +1534,9 @@ word row-start?
     end
 end
 
-#inl-nth [*, address | n] -> [* | i]
 # The n-th macro expansion the code at the address is in, from the innermost
 # (0) out, or -1 (the word itself).
+[*, address:int | n:int] -> [* | i:int]
 word inl-nth
     let a n in
         g_inl @ a elf_inline_at
@@ -1543,8 +1544,8 @@ word inl-nth
     end
 end
 
-#inl-starts [* | address] -> [* | n]
 # How many expansions start at the address.
+[* | address:int] -> [* | n:int]
 word inl-starts
     let a in
         0
@@ -1559,8 +1560,8 @@ word inl-starts
     end
 end
 
-#inl-in? [*, address | i] -> [* | flag]
 # The code at the address is in the expansion (-1: any is in the word).
+[*, address:int | i:int] -> [* | bool]
 word inl-in?
     let a i in
         g_inl @ a elf_inline_at
@@ -1569,9 +1570,9 @@ word inl-in?
     end
 end
 
-#frame-name [*, address | hide] -> [*, addr | len]
 # The word or macro the code at the address is of, without the first hide
 # expansions.
+[*, address:int | hide:int] -> [*, addr:ptr | len:int]
 word frame-name
     let a h in
         a h inl-nth
@@ -1579,8 +1580,8 @@ word frame-name
     end
 end
 
-#frame-line [*, address | hide] -> [*, file | line]
 # The line it is at: the code's, or where the last macro left out is called.
+[*, address:int | hide:int] -> [*, file:any | line:any]
 word frame-line
     let a h in
         h 0 == if a line-of ret end
@@ -1588,11 +1589,11 @@ word frame-line
     end
 end
 
-#file-name [* | file] -> [*, addr | len]
+[* | file:int] -> [*, addr:ptr | len:int]
 word file-name g_lines @ swap elf_line_file end
 
-#file-shown [* | file] -> [*, addr | len]
 # The file's name as said: from the working directory when it is in it.
+[* | file:int] -> [*, addr:ptr | len:int]
 word file-shown
     file-name
     let a n in
@@ -1605,8 +1606,8 @@ word file-shown
     end
 end
 
-#source-line [*, file | line] -> [*, addr, len | ok]
 # The text of a line of a source file (read once).
+[*, file:int | line:int] -> [*, addr:ptr|0, len:int | ok:bool]
 word source-line
     let f l in
         f 1 < f g_files @ da_len > or if 0 0 0 ret end
@@ -1622,8 +1623,8 @@ word source-line
     end
 end
 
-#show-line [*, file | line] -> [*]
 # "LINE<tab>text".
+[*, file:int | line:int] -> [*]
 word show-line
     let f l in
         l say-int "\t" put
@@ -1631,9 +1632,9 @@ word show-line
     end
 end
 
-#lev-show [*, file | line] -> [*]
 # Asks the lev this runs in to show the place (an OSC 51 request), in its
 # file window.
+[*, file:int | line:int] -> [*]
 word lev-show
     let f l in
         256 strbuf_new "\e]51;show " strbuf_append f file-name strbuf_append 58 strbuf_append_char
@@ -1642,8 +1643,8 @@ word lev-show
     end
 end
 
-#show-place [* | address] -> [*]
 # "WORD at FILE:LINE" and the line (list's place from then on).
+[* | address:int] -> [*]
 word show-place
     1 g_shown! past-mark thr-say
     dup g_hide @ frame-name put
@@ -1661,9 +1662,9 @@ end
 #  Running
 # ---------------------------------------------------------------------------
 
-#step-insn [*] -> [* | why]
 # One instruction, of the thread looked at.  Where it may wait the others
 # go on meanwhile.
+[*] -> [* | why:any]
 word step-insn
     0 g_hide! frames-old 1 g_moves+!
     rc-on? if rc-step-insn ret end
@@ -1697,17 +1698,17 @@ word step-insn
     end
 end
 
-#step-over-with [* | tid] -> [*]
 # The thread's step is not waited for any more: its end, when another one
 # stopped first, is no news.
+[* | tid:Pid] -> [*]
 word step-over-with
     thr-find
     let t:Thr in t if t.pend@ 0x57f == t.tid@ g_tid @ != and if -1 t.pend! end end end
 end
 
-#thrs-past-bps [*] -> [*]
 # Threads that stopped at a breakpoint before, and now go on, are to be
 # off its address: that instruction run.
+[*] -> [*]
 word thrs-past-bps
     thr-count for i in
         i thr-at
@@ -1724,18 +1725,18 @@ word thrs-past-bps
     end
 end
 
-#paused? [*] -> [* | flag]
 # The program was asked to stop as it had just stopped for something else that is
 # none of the user's (a step's end, a breakpoint not for it): it stays there.
+[*] -> [* | bool]
 word paused?
     g_ctl_pause @ not if 0 ret end
     0 g_ctl_pause! 0 g_ctl_stop! "pause" reason g_ctl @ not if "Interrupted" say end
     1
 end
 
-#go [*] -> [* | why]
 # Runs until a breakpoint, a signal or the end; at a breakpoint the
 # program is back at its address.
+[*] -> [* | why:any]
 word go
     rc-on? if rc-go ret end
     begin
@@ -1758,8 +1759,8 @@ word go
     again
 end
 
-#report-bp [*] -> [*]
 # "Breakpoint N, " when the program is at a numbered breakpoint.
+[*] -> [*]
 word report-bp
     rip bp-hit
     dup 0 < if drop ret end
@@ -1770,10 +1771,10 @@ word report-bp
     "Breakpoint " put say-int ", " put
 end
 
-#run-until [*, address | rsp] -> [* | done]
 # Runs until the thread is at the address with the native stack at rsp or
 # above (a word returning there); 0 when something else stopped it first (a
 # breakpoint, a signal, the end: said).
+[*, address:int | rsp:int] -> [* | done:int]
 word run-until
     thr-id
     let a s id in
@@ -1793,9 +1794,9 @@ word run-until
     end
 end
 
-#call-taken? [*, rip | rsp] -> [* | flag]
 # The instruction just run (at rip, the native stack at rsp before it)
 # was a call.
+[*, rip:int | rsp:int] -> [* | bool]
 word call-taken?
     let r0 s0 in
         rsp s0 8 - != if 0 ret end
@@ -1808,11 +1809,11 @@ end
 
 enum Mode step next finish end
 
-#arrived? [*, mode, frame, file | line] -> [* | flag]
 # The program, at the start of a line's code, is at the place step or next
 # (from the line of the file, in the frame: an expansion, or -1) goes to;
 # g_hide is set.  The macros that start here are not entered, unless this is
 # the line stepped from.
+[*, mode:Mode, frame:int, file:any | line:any] -> [* | bool]
 word arrived?
     let mode i0 f0 l0 in
         rip inl-starts
@@ -1840,8 +1841,8 @@ word arrived?
     end
 end
 
-#stepper [* | mode] -> [*]
 # step, next or finish.
+[* | mode:Mode] -> [*]
 word stepper
     wt-look-off
     let mode in
@@ -1898,28 +1899,28 @@ global g_places                 # where a breakpoint goes: 2 cells each, the add
 #  Frames
 # ---------------------------------------------------------------------------
 
-#frames-old [*] -> [*]
 # The program goes on: its frames are to be looked for again.
+[*] -> [*]
 word frames-old g_frames @ da_clear g_frames! 0 g_frame! end
 
-#frame-count [*] -> [* | n]
+[*] -> [* | n:int]
 word frame-count g_frames @ da_len 4 / end
 
-#frame-addr [* | i] -> [* | address]
+[* | i:int] -> [* | address:any]
 word frame-addr g_frames @ swap 4 * da_get end
 
-#frame-hide [* | i] -> [* | n]
+[* | i:int] -> [* | n:int]
 word frame-hide g_frames @ swap 4 * 1 + da_get end
 
-#frame-rbp [* | i] -> [* | x]
+[* | i:int] -> [* | any]
 word frame-rbp g_frames @ swap 4 * 2 + da_get end
 
-#frame-r13 [* | i] -> [* | x]
+[* | i:int] -> [* | any]
 word frame-r13 g_frames @ swap 4 * 3 + da_get end
 
-#frames-add [*, address, hide:int, rbp | r13] -> [*]
 # The frames of the code at the address: the macros it is in, without the
 # first hide, and the word.
+[*, address:int, hide:int, rbp:int | r13:int] -> [*]
 word frames-add
     let a h bp rp in
         begin
@@ -1930,10 +1931,10 @@ word frames-add
     end
 end
 
-#caller-regs [*, address, rbp | r13] -> [*, rbp | r13]
 # What the word the code at the address is of was called with: its first
 # let frame has the rbp and ends where r13 was; with none, what its
 # loops keep there is under it.
+[*, address:int, rbp:int | r13:int] -> [*, rbp:int | r13:int]
 word caller-regs
     let a bp rp in
         g_inl @ a elf_block_at nip nip
@@ -1945,10 +1946,10 @@ word caller-regs
     end
 end
 
-#frames-find [*] -> [*]
 # The frames, found once at each stop: the code's, then those of each
 # return address on the native stack (L2 words keep only those there) that is
 # in the program's code.
+[*] -> [*]
 word frames-find
     g_pid @ not frame-count or if ret end
     rip g_hide @ R_RBP reg R_R13 reg frames-add
@@ -1984,14 +1985,14 @@ global g_ev_mem                 # which is at the address on top
 global g_at                     # where the value on top was read (address, bytes; 0 bytes: nowhere)
 global g_atn
 
-#cannot [*, addr | len] -> [*]
 # The expression has no value: why (the first reason stays).
+[*, addr:ptr | len:int] -> [*]
 word cannot
     g_why_not @ strbuf_len if 2drop else g_why_not @ rot rot strbuf_append g_why_not! end
 end
 
-#cell-at [* | address] -> [*, cell | ok]
 # The cell there (ok 0: it cannot be read).
+[* | address:int] -> [*, cell:any | ok:bool]
 word cell-at
     let a in
         a LITERALS >= a LITERALS g_lits @ strbuf_len + <= and if
@@ -2003,8 +2004,8 @@ word cell-at
     end
 end
 
-#mem-load [*, address:int | size] -> [*, cell | ok]
 # The size bytes there (8 at most), as a number without a sign.
+[*, address:int | size:int] -> [*, cell:any | ok:bool]
 word mem-load
     let a n in
         # (one at the end of a page: from the cell it ends in)
@@ -2017,8 +2018,8 @@ word mem-load
     end
 end
 
-#sign [*, x | size] -> [* | x]
 # The number of that many bytes with its sign.
+[*, int | size:int] -> [* | int]
 word sign
     let x n in
         n 8 >= if x ret end
@@ -2026,9 +2027,9 @@ word sign
     end
 end
 
-#read-text [*, address | len] -> [*, addr | len]
 # The program's bytes there (4096 at most, fewer when they cannot be read):
 # a new string.
+[*, address:int | len:int] -> [*, addr:ptr | len:int]
 word read-text
     let a n in
         n 0 max 4096 min n!
@@ -2041,7 +2042,7 @@ word read-text
     end
 end
 
-#hex-to [*, sb | x] -> [* | sb]
+[*, sb:ptr | int] -> [* | sb:ptr]
 word hex-to swap "0x" strbuf_append swap int>hex strbuf_append end
 
 # How values are shown: structs three deep, ten of a list, a line's length.
@@ -2050,15 +2051,15 @@ global g_types                  # the types shown so far: each one's type and it
                                 # cells: the type, the table, and the record in it)
 global g_added                  # while a table is made: its types, and where they are in it
 
-#show-start [*] -> [*]
+[*] -> [*]
 word show-start
     TypeShow.size alloc as TypeShow dup g_show!
     let h:TypeShow in &mem-load h.read! 3 h.depth! 10 h.items! 400 h.width! 1 h.text! end
     16 da_new g_types! 16 da_new g_added!
 end
 
-#members-of [* | first] -> [* | n]
 # How many members there are from the first on.
+[* | first:ptr] -> [* | n:int]
 word members-of
     ElfType.size alloc
     let at f in
@@ -2068,8 +2069,8 @@ word members-of
     end
 end
 
-#shown-form [* | kind] -> [* | form]
 # typetable.sl's form of a type of this kind (0: none).
+[* | kind:int] -> [* | form:int]
 word shown-form
     match
         [ELF_T_STRUCT] => TF_STRUCT [ELF_T_ENUM] => TF_ENUM [ELF_T_BITS] => TF_BITS [ELF_T_VARIANT] => TF_VARIANT
@@ -2077,9 +2078,9 @@ word shown-form
     end
 end
 
-#type-add [*, b:TypeBuilder, type | case] -> [* | t]
 # The struct, enum, set of bits or variant in the table, with the types its
 # members hold (case: it is a variant's case).
+[*, b:TypeBuilder, type:ptr | case:int] -> [* | t:any]
 word type-add
     ElfType.size alloc ElfType.size alloc
     let b ty case t:ElfType f:ElfType in
@@ -2110,8 +2111,8 @@ word type-add
     end
 end
 
-#case-of [* | type] -> [* | type]
 # The struct of a case; 0 when it has no fields.
+[* | type:ptr] -> [* | type:ptr]
 word case-of
     ElfType.size alloc
     let ty t:ElfType in
@@ -2121,8 +2122,8 @@ word case-of
     end
 end
 
-#field-add [*, b, r, i, f:ElfType | case] -> [*]
 # A struct's field in the table, the i-th of the type r.
+[*, b:TypeBuilder, r:int, i:int, f:ElfType | case:int] -> [*]
 word field-add
     ElfType.size alloc ElfType.size alloc
     let b r i f:ElfType case e:ElfType to_:ElfType in
@@ -2164,9 +2165,9 @@ word field-add
     end
 end
 
-#typed-to [*, sb:ptr, v:any | type:ptr] -> [* | sb]
 # A struct's or a variant's address, an enum's or a set of bits' number, as
 # typetable.sl writes it: Point(x: 1, y: 2), Color.red.
+[*, sb:ptr, v:any | type:ptr] -> [* | sb:ptr]
 word typed-to
     let sb v ty in
         g_types @ da_len 3 / for i in
@@ -2183,18 +2184,18 @@ word typed-to
     end
 end
 
-#text-at-to [*, sb, address | len] -> [* | sb]
 # The program's text there, quoted.
+[*, sb:ptr, address:ptr | len:int] -> [* | sb:ptr]
 word text-at-to
     let sb a n in
-        n 0 < n 0x7fffffff > or if sb "<" strbuf_append n strbuf_append_int " bytes at " strbuf_append a hex-to ">" strbuf_append ret end
-        sb a n g_show @ type_show_text not if "<cannot read " strbuf_append a hex-to ">" strbuf_append end
+        n 0 < n 0x7fffffff > or if sb "<" strbuf_append n strbuf_append_int " bytes at " strbuf_append a as int hex-to ">" strbuf_append ret end
+        sb a n g_show @ type_show_text not if "<cannot read " strbuf_append a as int hex-to ">" strbuf_append end
     end
 end
 
-#text-names? [*, name, name_len, next | next_len] -> [* | flag]
 # The names say that the first is a text's address and the one after it its
 # length: ptr len, ptr n, name name_len, name name_n, name_addr name_len, addr2 len2.
+[*, name:ptr, name_len:int, next:ptr | next_len:int] -> [* | bool]
 word text-names?
     let xa xn ya yn in
         ya yn is? ["len" | "n"] if 1 ret end
@@ -2209,8 +2210,8 @@ word text-names?
     end
 end
 
-#text-there? [*, address | len] -> [* | flag]
 # The bytes there are a text's: they can be read and printed (the first 128 looked at).
+[*, address:int | len:int] -> [* | bool]
 word text-there?
     let a n in
         n 1 < n 0x7fffffff > or if 0 ret end
@@ -2232,9 +2233,9 @@ word text-there?
     end
 end
 
-#cell-to [*, sb, x | type] -> [* | sb]
 # A value as text: a number, an address, a float, what the address of a
 # struct or a variant has, an enum's name.
+[*, sb:ptr, any | type:ptr] -> [* | sb:ptr]
 word cell-to
     let sb x ty in
         ElfType.size alloc
@@ -2261,8 +2262,8 @@ word cell-to
     end
 end
 
-#field-to [*, sb, address | type] -> [* | sb]
 # A value of the type at the address, as text.
+[*, sb:ptr, address:int | type:ptr] -> [* | sb:ptr]
 word field-to
     let sb a ty in
         ElfType.size alloc ElfType.size alloc
@@ -2299,9 +2300,9 @@ end
 #  Locals
 # ---------------------------------------------------------------------------
 
-#expr-value [*, addr, len, rbp | r13] -> [*, x | kind]
 # A DWARF expression as l2s writes them, computed: kind 1 x is an address,
 # 2 the value, 0 none.
+[*, addr:ptr, len:int, rbp:any | r13:any] -> [*, x:any | kind:int]
 word expr-value
     let p n bp rp in
         p n + 16 da_new 1
@@ -2326,17 +2327,17 @@ word expr-value
     end
 end
 
-#frame-locals [*] -> [*, first | count]
 # The locals that the frame looked at sees (elf_local's numbers).
+[*] -> [*, first:any | count:int]
 word frame-locals
     frames-find
     g_frame @ frame-count >= if 0 0 ret end
     g_inl @ g_frame @ frame-addr elf_block_at drop
 end
 
-#local-place [* | i] -> [*, x | kind]
 # A local's address (kind 1) or value (2; a loop's index), in the frame
 # looked at; 0 when it is not known.
+[* | i:int] -> [*, any | kind:int]
 word local-place
     let i in
         g_inl @ i elf_local_expr g_frame @ frame-rbp g_frame @ frame-r13 expr-value
@@ -2347,14 +2348,14 @@ word local-place
     end
 end
 
-#local-cell [* | i] -> [*, x | ok]
 # The cell a local has.
+[* | i:int] -> [*, any | ok:bool]
 word local-cell
     local-place let x k in k 1 == if x 8 mem-load else x k end end
 end
 
-#local-text [*, sb | i] -> [*, sb | done]
 # A local that has a text's address, the local beside it its length: the text.
+[*, sb:ptr | i:int] -> [*, sb:ptr | done:int]
 word local-text
     let sb i in
         frame-locals let first c in
@@ -2372,8 +2373,8 @@ word local-text
     end
 end
 
-#local-to [*, sb | i] -> [* | sb]
 # A local's value as text.
+[*, sb:ptr | i:int] -> [* | sb:ptr]
 word local-to
     let sb i in
         sb i local-text if ret end drop
@@ -2398,7 +2399,7 @@ word local-to
     end
 end
 
-#cmd-locals [*] -> [*]
+[*] -> [*]
 word cmd-locals
     frame-locals
     let first n in
@@ -2414,17 +2415,17 @@ end
 #  Expressions
 # ---------------------------------------------------------------------------
 
-#ev-push [* | x] -> [*]
+[* | any] -> [*]
 word ev-push g_ev @ swap da_push g_ev! 0 g_ev_type! 0 g_ev_mem! 0 g_atn! end
 
-#ev-pop [*] -> [* | x]
+[*] -> [* | any]
 word ev-pop
     g_ev @ da_len 0 == if "the data stack has no more cells" cannot 0 ret end
     g_ev @ da_pop swap g_ev!
 end
 
-#ev-load [*, address, size | signed] -> [*]
 # What is there pushed.
+[*, address:int, size:int | signed:int] -> [*]
 word ev-load
     let a n s in
         a n mem-load
@@ -2440,8 +2441,8 @@ const BINARIES "+ - * / % == != < > <= >= and or band bor bxor shl shr sar f+ f-
 const SHUFFLES "dup drop swap over nip rot not neg 2dup 2drop"
 const LOADS "@ c@ u8@ i8@ u16@ i16@ u32@ i32@ f64@ f32@"
 
-#word-index [*, words, words_len, addr | len] -> [* | i]
 # Where the word is in the list (-1: it is not).
+[*, words:ptr, words_len:int, addr:ptr | len:int] -> [* | i:int]
 word word-index
     let wa wn a n in
         wa wn split_ws
@@ -2449,8 +2450,8 @@ word word-index
     end
 end
 
-#ev-binary [* | i] -> [*]
 # The i-th of BINARIES.
+[* | i:int] -> [*]
 word ev-binary
     ev-pop ev-pop swap
     let i a b in
@@ -2467,8 +2468,8 @@ word ev-binary
 end
 wrapping
 
-#ev-shuffle [* | i] -> [*]
 # The i-th of SHUFFLES.
+[* | i:int] -> [*]
 word ev-shuffle
     match
         [0] => ev-pop dup ev-push ev-push
@@ -2484,8 +2485,8 @@ word ev-shuffle
     end
 end
 
-#ev-read [* | i] -> [*]
 # The i-th of LOADS.
+[* | i:int] -> [*]
 word ev-read
     let i in
         i 8 == if ev-pop 8 0 ev-load -1 g_ev_type! ret end
@@ -2496,8 +2497,8 @@ word ev-read
     end
 end
 
-#local-named [*, addr | len] -> [* | i]
 # The local of that name that the frame sees, or -1.
+[*, addr:ptr | len:int] -> [* | i:int]
 word local-named
     let a n in
         g_tr_items @ if
@@ -2512,8 +2513,8 @@ word local-named
     end
 end
 
-#ev-local [* | i] -> [*]
 # A local's value.
+[* | i:int] -> [*]
 word ev-local
     let i in
         i TR_LOCAL >= if i tr-ev-item ret end
@@ -2535,10 +2536,10 @@ word ev-local
     end
 end
 
-#ev-field [*, i, addr | len] -> [*]
 # NAME.FIELD... on local i, a struct's address: the path after the name's
 # dot, with an @ or @[] (the index under it) at its end or without: the
 # field's value.
+[*, i:int, addr:ptr | len:int] -> [*]
 word ev-field
     let i a n in
         ElfType.size alloc ElfType.size alloc
@@ -2595,8 +2596,8 @@ word ev-field
     end
 end
 
-#global-named [*, addr | len] -> [*, address | found]
 # The program's global (NAME_global is its label).
+[*, addr:ptr | len:int] -> [*, address:any | found:int]
 word global-named
     "_global" str_cat
     let a n in
@@ -2622,8 +2623,8 @@ word global-named
     end
 end
 
-#ev-word [*, addr, len | alone] -> [*]
 # A word of an expression (alone: nothing takes what it leaves).
+[*, addr:ptr, len:int | alone:bool] -> [*]
 word ev-word
     let a n alone in
         a n parse_int if ev-push ret end drop
@@ -2676,8 +2677,8 @@ word ev-word
     end
 end
 
-#expr-words [*, addr | len] -> [* | sl]
 # Its words, a "text" one of them with its quotes.
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word expr-words
     let a n in
         strlist_new 0
@@ -2702,9 +2703,9 @@ word expr-words
     end
 end
 
-#eval [*, addr | len] -> [* | ok]
 # The expression run on a copy of the program's data stack (g_ev; its top
 # 64 cells), in the frame looked at.  0: why not is in g_why_not.
+[*, addr:ptr | len:int] -> [* | ok:bool]
 word eval
     g_tr_items @ not if frames-find end
     g_why_not @ strbuf_reset drop g_lits @ strbuf_reset drop g_ev @ da_clear g_ev!
@@ -2726,16 +2727,16 @@ word eval
     g_why_not @ strbuf_len 0 ==
 end
 
-#eval-cell [*, addr | len] -> [*, x | ok]
 # The cell the expression leaves on top.
+[*, addr:ptr | len:int] -> [*, any | ok:bool]
 word eval-cell
     eval not if 0 0 ret end
     g_ev @ da_len 0 == if "it leaves nothing" cannot 0 0 ret end
     g_ev @ da_last 1
 end
 
-#top-to [* | sb] -> [* | sb]
 # The value on top of the expression's stack.
+[* | sb:ptr] -> [* | sb:ptr]
 word top-to
     g_ev @ da_last g_ev_type @
     let sb x ty in
@@ -2745,9 +2746,9 @@ word top-to
     end
 end
 
-#eval-to [*, sb, addr | len] -> [*, sb | ok]
 # The expression's value as text: the cells it leaves over the program's (or
 # the top one).
+[*, sb:ptr, addr:ptr | len:int] -> [*, sb:ptr | ok:bool]
 word eval-to
     # (a name alone that is a text's address: the text)
     2dup trim local-named dup 0 >= if
@@ -2775,8 +2776,8 @@ word eval-to
     end
 end
 
-#print-expr [*, addr | len] -> [*]
 # Its value, or why it has none, said.
+[*, addr:ptr | len:int] -> [*]
 word print-expr
     64 strbuf_new rot rot eval-to
     let sb ok in
@@ -2785,18 +2786,18 @@ word print-expr
     end
 end
 
-#cmd-print [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word cmd-print trim dup if print-expr else 2drop "print EXPR: a local's name, `p.x@`, `n 3 >` ..." say end end
 
-#show-watches [*] -> [*]
+[*] -> [*]
 word show-watches
     g_watches @ strlist_len for i in
         g_watches @ i strlist_get 2dup put " = " put print-expr
     end
 end
 
-#cmd-watch [*, addr | len] -> [*]
 # One more expression shown at each stop (none given: they are shown now).
+[*, addr:ptr | len:int] -> [*]
 word cmd-watch
     trim
     dup 0 == if 2drop g_pid @ if show-watches end ret end
@@ -2809,8 +2810,8 @@ word cmd-watch
     end
 end
 
-#cmd-unwatch [*, addr | len] -> [*]
 # Expression N (from 1) no longer shown, or none of them.
+[*, addr:ptr | len:int] -> [*]
 word cmd-unwatch
     trim
     dup 0 == if 2drop g_watches @ strlist_free strlist_new g_watches! ret end
@@ -2825,8 +2826,8 @@ word cmd-unwatch
     end
 end
 
-#cmd-frame [*, addr | len] -> [*]
 # The frame N of where looked at.
+[*, addr:ptr | len:int] -> [*]
 word cmd-frame
     trim parse_int not if drop "frame N (where lists them)" say ret end
     frames-find
@@ -2839,18 +2840,18 @@ word cmd-frame
     end
 end
 
-#main-file [*] -> [* | file]
 # The file main is in (0: none known).
+[*] -> [* | file:any]
 word main-file
     g_elf @ "w_main" elf_sym_find not if drop 0 ret end
     line-of drop
 end
 
-#place-add [*, address | hide] -> [*]
+[*, address:int | hide:int] -> [*]
 word place-add let a h in g_places @ a da_push h da_push g_places! end end
 
-#file-is? [*, file, name | name_len] -> [* | flag]
 # The file's path ends with the name.
+[*, file:int, name:ptr | name_len:int] -> [* | bool]
 word file-is?
     let f fa fn in
         f file-name
@@ -2863,9 +2864,9 @@ word file-is?
     end
 end
 
-#line-hide [*, address, file | line] -> [* | hide]
 # How many of the expansions starting at the address are left out for it to
 # be at that line.
+[*, address:int, file:any | line:any] -> [* | hide:int]
 word line-hide
     let a f l in
         a inl-starts 1 + for h in
@@ -2875,10 +2876,10 @@ word line-hide
     end
 end
 
-#find-line [*, file_addr, file_len | line] -> [*]
 # The places of a line of a file (its path ending with the name; the first
 # line from LINE on that has code): its first code in words, and that of
 # each expansion with the line.
+[*, file_addr:ptr, file_len:int | line:int] -> [*]
 word find-line
     let fa fn l in
         0x7fffffffffffffff
@@ -2902,8 +2903,8 @@ word find-line
     end
 end
 
-#place-new? [*, address, hide | expansion] -> [* | flag]
 # No place of the expansion (-1: of words) is there yet.
+[*, address:any, hide:int | expansion:int] -> [* | bool]
 word place-new?
     let a h inl in
         g_places @ da_len 2 / for j in
@@ -2916,8 +2917,8 @@ word place-new?
     end
 end
 
-#find-word [*, addr | len] -> [* | address]
 # A word's code (its w_ label's, else a symbol of that name), or -1.
+[*, addr:ptr | len:int] -> [* | address:any]
 word find-word
     let a n in
         g_syms @ da_len for k in
@@ -2931,8 +2932,8 @@ word find-word
     end
 end
 
-#find-macro [*, addr | len] -> [*]
 # The places of a macro: where each of its expansions starts.
+[*, addr:ptr | len:int] -> [*]
 word find-macro
     let a n in
         g_inl @ elf_inline_count for i in
@@ -2947,9 +2948,9 @@ word find-macro
     end
 end
 
-#spec-places [*, addr | len] -> [*]
 # A breakpoint's places, in g_places: WORD, a macro's name, FILE:LINE or
 # LINE.
+[*, addr:ptr | len:int] -> [*]
 word spec-places
     g_places @ da_clear g_places!
     let a n in
@@ -2974,8 +2975,8 @@ word spec-places
     end
 end
 
-#bps-make [*, cond | cond_len] -> [* | number]
 # A breakpoint at the places in g_places ("": without a condition).
+[*, cond:ptr | cond_len:int] -> [* | number:any]
 word bps-make
     let ca cn in
         1 g_bpn+!
@@ -2987,8 +2988,8 @@ word bps-make
     end
 end
 
-#bps-drop [* | number] -> [* | dropped]
 # The breakpoint of that number removed, wherever it is.
+[* | number:int] -> [* | dropped:int]
 word bps-drop
     let n in
         0
@@ -3000,7 +3001,7 @@ word bps-drop
     end
 end
 
-#cmd-break [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word cmd-break
     2dup trim nip 0 == if 2drop "break WORD, break FILE:LINE or break LINE, and if CONDITION" say ret end
     trim "" 2swap 2dup " if " index_of
@@ -3027,7 +3028,7 @@ word cmd-break
     end
 end
 
-#cmd-delete [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word cmd-delete
     trim
     dup 0 == if
@@ -3042,7 +3043,7 @@ word cmd-delete
     end
 end
 
-#cmd-info [*] -> [*]
+[*] -> [*]
 word cmd-info
     0
     bp-count for i in
@@ -3062,8 +3063,8 @@ word cmd-info
     rc-say-state
 end
 
-#show-cells [*, top | base] -> [*]
 # A stack's cells from base (exclusive) down to top: "<n> deepest ... top".
+[*, top:int | base:int] -> [*]
 word show-cells
     let t b in
         b t - 8 /
@@ -3083,11 +3084,11 @@ word show-cells
     end
 end
 
-#show-frame [*, address | hide] -> [*]
+[*, address:int | hide:int] -> [*]
 word show-frame frame-put "" say end
 
-#frame-put [*, address | hide] -> [*]
 # "WORD at FILE:LINE".
+[*, address:int | hide:int] -> [*]
 word frame-put
     let a h in
         a h frame-name put
@@ -3098,28 +3099,28 @@ word frame-put
     end
 end
 
-#cmd-where [*] -> [*]
 # The program's place and the words that called it.
+[*] -> [*]
 word cmd-where
     frames-find
     frame-count for i in "#" put i say-int "  " put i frame-addr i frame-hide show-frame end
 end
 
-#reg-line [*, name, name_len | offset] -> [*]
+[*, name:ptr, name_len:int | offset:int] -> [*]
 word reg-line
     let na nn o in
         na nn put "  " put o reg dup say-hex "  " put say-int "" say
     end
 end
 
-#cmd-regs [*] -> [*]
+[*] -> [*]
 word cmd-regs
     "rip" R_RIP reg-line "rsp" R_RSP reg-line "r12" R_R12 reg-line "r13" R_R13 reg-line
     "rax" R_RAX reg-line "rbx" R_RBX reg-line "rcx" R_RCX reg-line "rdx" R_RDX reg-line
     "rsi" R_RSI reg-line "rdi" R_RDI reg-line "rbp" R_RBP reg-line
 end
 
-#cmd-x [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word cmd-x
     split_ws
     let f in
@@ -3136,7 +3137,7 @@ word cmd-x
     end
 end
 
-#cmd-list [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word cmd-list
     trim
     g_cur_file @ 0 == if g_cur_file main-file ! 1 g_cur_line! end
@@ -3156,7 +3157,7 @@ word cmd-list
     end
 end
 
-#help-text [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word help-text
     "Running
   run (r)               start the program (again)
@@ -3206,14 +3207,14 @@ Going back
 An empty line repeats step, next, stepi, finish or continue, forward or back."
 end
 
-#is-cmd? [*, addr, len, long | long_len, short, short_len] -> [* | flag]
+[*, addr:ptr, len:int, long:ptr, long_len:int, short:ptr | short_len:int] -> [* | bool]
 word is-cmd?
     let a n la ln sa sn in
         a n la ln streq a n sa sn streq or
     end
 end
 
-#cmd-run [*] -> [*]
+[*] -> [*]
 word cmd-run
     g_prog @ not if "run starts the program l2db was given: none was" say ret end
     g_attached @ if "the program was attached to (detach leaves it running, kill ends it)" say ret end
@@ -3225,7 +3226,7 @@ word cmd-run
     drop report-bp rip show-place
 end
 
-#cmd-go [*] -> [*]
+[*] -> [*]
 word cmd-go
     running? not if ret end
     1 g_ran!
@@ -3234,7 +3235,7 @@ word cmd-go
     drop report-bp rip show-place
 end
 
-#cmd-stepi [*] -> [*]
+[*] -> [*]
 word cmd-stepi
     running? not if ret end
     1 g_ran! "step" reason
@@ -3242,8 +3243,8 @@ word cmd-stepi
     rip say-hex " " put rip show-place
 end
 
-#command [*, addr | len] -> [* | quit]
 # Runs a command line; 1 for quit.
+[*, addr:ptr | len:int] -> [* | quit:int]
 word command
     trim
     dup 0 == if 2drop 0 ret end
@@ -3309,12 +3310,12 @@ end
 #  Commands from an editor (--control)
 # ---------------------------------------------------------------------------
 
-#reason [*, addr | len] -> [*]
 # Why the program stopped, for state.
+[*, addr:ptr | len:int] -> [*]
 word reason g_whyn! g_why! end
 
-#ctl-open [*, addr | len] -> [* | ok]
 # The descriptors "IN,OUT": --control is on.
+[*, addr:ptr | len:int] -> [* | ok:bool]
 word ctl-open
     let a n in
         a n 44 index_of_byte
@@ -3327,8 +3328,8 @@ word ctl-open
     ctl-start 1
 end
 
-#ctl-start [*] -> [*]
 # The commands come on g_in, the answers go to g_out.
+[*] -> [*]
 word ctl-start
     256 strbuf_new g_inbuf! strlist_new g_later!
     # (the program does not get them)
@@ -3341,12 +3342,12 @@ word ctl-start
     1 g_ctl!
 end
 
-#ctl-gone [*] -> [*]
 # The editor is gone: the program and l2db end (one attached to goes on).
+[*] -> [*]
 word ctl-gone c-gone end-it 0 exit end
 
-#ctl-send [* | node] -> [*]
 # A line of JSON written.
+[* | node:ptr] -> [*]
 word ctl-send
     256 strbuf_new over json_emit 10 strbuf_append_char
     let node sb in
@@ -3356,11 +3357,11 @@ word ctl-send
     end
 end
 
-#ctl-started [*] -> [*]
+[*] -> [*]
 word ctl-started g_dap @ if dap-started ret end json_new_object "running" g_pid @ json_new_int json_set ctl-send end
 
-#place-json [*, address | hide] -> [* | node]
 # {word, file, line} (no file and line where there is no line).
+[*, address:int | hide:int] -> [* | node:ptr]
 word place-json
     let a h in
         json_new_object "word" a h frame-name json_new_str json_set
@@ -3371,8 +3372,8 @@ word place-json
     end
 end
 
-#cells-json [*, top | base] -> [* | node]
 # A stack's cells: how many, and the first 64 from the top.
+[*, top:int | base:int] -> [* | node:ptr]
 word cells-json
     let t b in
         # (a signal handler's stack may be another)
@@ -3384,11 +3385,11 @@ word cells-json
     end
 end
 
-#text-json [* | sb] -> [* | node]
 # Its text (sb freed).
+[* | sb:ptr] -> [* | node:ptr]
 word text-json dup strbuf_str json_new_str swap strbuf_free end
 
-#locals-json [*] -> [* | node]
+[*] -> [* | node:ptr]
 word locals-json
     json_new_array frame-locals
     for i in
@@ -3402,7 +3403,7 @@ word locals-json
     drop
 end
 
-#watches-json [*] -> [* | node]
+[*] -> [* | node:ptr]
 word watches-json
     json_new_array
     g_watches @ strlist_len for i in
@@ -3416,7 +3417,7 @@ word watches-json
     end
 end
 
-#threads-json [*] -> [* | node]
+[*] -> [* | node:ptr]
 word threads-json
     g_tid @ g_hide @
     let was hide in
@@ -3434,8 +3435,8 @@ word threads-json
     end
 end
 
-#state-json [*] -> [* | node]
 # The program where it is stopped.
+[*] -> [* | node:ptr]
 word state-json
     frames-find
     json_new_object
@@ -3457,9 +3458,9 @@ word state-json
     thr-count 1 > if "thread" g_tid @ thr-find Thr.num@ json_new_int json_set "threads" threads-json json_set end
 end
 
-#ctl-answer [*, id, looks | later] -> [*]
 # The answer to a command: what it said and what it made; with the state when
 # it ran the program or looks at it (not when it came while it ran).
+[*, id:int, looks:bool | later:int] -> [*]
 word ctl-answer
     let id looks later in
         json_new_object "id" id json_new_int json_set
@@ -3487,9 +3488,9 @@ word ctl-answer
     end
 end
 
-#ctl-run [*, addr, len | later] -> [* | quit]
 # A line "ID COMMAND" run and answered (later: one that waited, in a command
 # that runs the program, whose answer is still to come).
+[*, addr:ptr, len:int | later:int] -> [* | quit:int]
 word ctl-run
     g_text @ g_ran @ g_why @ g_whyn @ g_hit @ g_new_bp @
     let a n later text ran why whyn hit new in
@@ -3512,8 +3513,8 @@ word ctl-run
     end
 end
 
-#ctl-line [*] -> [*, addr, len | found]
 # The next whole line of the input read, a new string.
+[*] -> [*, addr:ptr|0, len:int | found:int]
 word ctl-line
     g_inbuf @ strbuf_str 10 index_of_byte
     let k in
@@ -3527,8 +3528,8 @@ word ctl-line
     end
 end
 
-#ctl-read [*] -> [*]
 # More input (the program ends with it).
+[*] -> [*]
 word ctl-read
     g_inbuf @ 4096 strbuf_reserve g_inbuf!
     g_in @ g_inbuf @ strbuf_data g_inbuf @ strbuf_len + 4096 syscall.read
@@ -3536,17 +3537,17 @@ word ctl-read
     g_inbuf @ 8 + swap +!
 end
 
-#ctl-ask-stop [*] -> [*]
 # The program is to stop, wherever it is.
+[*] -> [*]
 word ctl-ask-stop
     g_ctl_stop @ if ret end
     1 g_ctl_asks+! 1 g_ctl_stop!
     thr-count for i in i thr-at let t:Thr in t.run@ 1 == if t thr-ask end end end
 end
 
-#ctl-note [*, line, addr | len] -> [*]
 # A command that came while the program runs answered (nothing more is to
 # come for it): its words, and a text or none.
+[*, line:ptr, addr:ptr | len:int] -> [*]
 word ctl-note
     let f a n in
         json_new_object "id" f 0 strlist_get parse_int drop json_new_int json_set
@@ -3555,8 +3556,8 @@ word ctl-note
     end
 end
 
-#ctl-while [*] -> [*]
 # The commands that came while the program runs.
+[*] -> [*]
 word ctl-while
     g_dap @ if dap-while ret end
     begin
@@ -3580,12 +3581,12 @@ word ctl-while
     again
 end
 
-#ctl-look [*] -> [*]
 # The input looked at, not waited for.
+[*] -> [*]
 word ctl-look g_dap @ if dap-while end g_in @ POLLIN 0 wait_fd 0 > if ctl-read ctl-while end end
 
-#ctl-later [*] -> [*]
 # The commands that waited for the program to stop.
+[*] -> [*]
 word ctl-later
     g_dap @ if dap-later ret end
     begin
@@ -3597,9 +3598,9 @@ word ctl-later
     again
 end
 
-#wait-polled [*] -> [*, tid | status]
 # waitpid for the program's threads, the commands that come meanwhile
 # taken, and Ctrl-C.
+[*] -> [*, tid:Pid | status:int]
 word wait-polled
     g_ctl @ if ctl-while end
     begin
@@ -3609,8 +3610,8 @@ word wait-polled
     again
 end
 
-#wait-look [* | timeout] -> [*]
 # What comes meanwhile, waited for as long (ms, -1: until there is something).
+[* | timeout:int] -> [*]
 word wait-look
     let t in g_poll @ g_events @ 4 t poller_wait end
     for i in
@@ -3629,10 +3630,10 @@ global g_asked_at               # when the program was asked to stop for a signa
 
 global g_sigbuf                 # room for one (signalfd_siginfo, 128 bytes)
 
-#on-interrupt [*, sig, info | context] -> [*]
 # SIGINT where nothing blocks it: from the terminal it is the program's, which gets it
 # too; one that kill sent to l2db stops the program that runs.  Between two of its
 # steps none does: it is kept for thr-go (and forgotten when the next command comes).
+[*, sig:any, info:ptr | context:any] -> [*]
 word on-interrupt
     drop nip
     8 + i32@ 0 > if ret end
@@ -3640,7 +3641,7 @@ word on-interrupt
 end
 callback void on-interrupt(int sig, void *info, void *context)
 
-#interrupts-open [*] -> [*]
+[*] -> [*]
 word interrupts-open
     SIGINT on-interrupt.cb signal_handle ignore
     g_sigbuf @ not if 128 alloc g_sigbuf! end
@@ -3650,10 +3651,10 @@ word interrupts-open
     SIGINT g_sigbuf @ 0 8 syscall.rt_sigaction drop
 end
 
-#polled-signal [*] -> [*]
 # SIGINT is taken, and stops the program; so do SIGTERM and SIGHUP, which end
 # l2db once the int3s are out.  A program that does not stop is not waited for: l2db
 # ends for a second Ctrl-C.
+[*] -> [*]
 word polled-signal
     0 0
     let sig sent in
@@ -3677,9 +3678,9 @@ word polled-signal
     end
 end
 
-#signals-open [*] -> [*]
 # SIGINT stops the program; for one attached to so do SIGTERM and SIGHUP,
 # before they end l2db.
+[*] -> [*]
 word signals-open
     g_poll @ 0 == if
         SIGCHLD signalfd_new g_sigfd! poller_new g_poll! POLL_EVENT_SIZE 4 * alloc g_events!
@@ -3696,8 +3697,8 @@ word signals-open
     g_attached @ if &sig_unblock leave-signals else SIGINT sig_block ignore end
 end
 
-#ctl-loop [*] -> [*]
 # The commands taken one after the other, until quit.
+[*] -> [*]
 word ctl-loop
     begin
         ctl-later
@@ -3710,8 +3711,8 @@ word ctl-loop
     again
 end
 
-#cmd-until [*, addr | len] -> [*]
 # Runs to a line (or another breakpoint, a signal, the end).
+[*, addr:ptr | len:int] -> [*]
 word cmd-until
     trim 2dup spec-places
     let a n in
@@ -3725,8 +3726,8 @@ word cmd-until
     report-bp rip show-place
 end
 
-#repeats? [*, addr | len] -> [* | flag]
 # The command is one an empty line repeats.
+[*, addr:ptr | len:int] -> [* | bool]
 word repeats?
     split_ws
     let f in
@@ -3741,7 +3742,7 @@ word repeats?
     end
 end
 
-#usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word usage
     "usage: l2db [--control IN,OUT] PROGRAM [ARGS...]
        l2db --order SEED:N PROGRAM [ARGS...]
@@ -3759,8 +3760,8 @@ when all ended well, 1 when one did not, 3 when that was a deadlock, 2 when no
 order could be tried."
 end
 
-#load [*, addr | len] -> [* | ok]
 # The program's symbols and lines.
+[*, addr:ptr | len:int] -> [* | ok:bool]
 word load
     2dup elf_open
     dup 0 == if drop "l2db: not an x86-64 ELF program: " put say 0 ret end

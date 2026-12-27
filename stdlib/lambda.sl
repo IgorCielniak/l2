@@ -9,10 +9,10 @@
 #   - emit word pointer for generated lambdaN symbol at call site
 #   - append generated top-level definition at end of token stream
 
-#lambda-append-generated-definition [*, name, body_tokens | template] -> [*]
 # Appends `word NAME BODY end` at the end of the token stream, so it is
 # compiled after the rest of the input; the name token takes the template
 # token's origin.
+[*, name:any, body_tokens:any | template:any] -> [*]
 word lambda-append-generated-definition
     # name body_tokens template --
     # Appends `word <name> <body> end` at the end of the token stream. The
@@ -24,9 +24,9 @@ word lambda-append-generated-definition
 end
 compile-only
 
-#lambda [*] -> [*]
 # `lambda( ... )` pushes a pointer to a new word made of the tokens
 # between the parentheses (defined at the end of the input); `call` runs it.
+[*] -> [*]
 word lambda
     ct-parser-current >r
 

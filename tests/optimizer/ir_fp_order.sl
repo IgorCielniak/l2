@@ -6,7 +6,7 @@ import float.sl
 # operands used again after, more doubles than registers.  Of two NaNs the
 # first one is the result, so x op y is never made as y op x.
 
-#reductions [*, x | n] -> [*, a, b, c | d]
+[*, ptr | n:int] -> [*, a:float, b:float, c:float | d:float]
 word reductions
     0.0 1.0 0.5 64.0
     0 let x n s p d q i in
@@ -24,8 +24,8 @@ word reductions
     end
 end
 
-#turned [* | n] -> [*, a, b, c | d]
 # The literal or the integer's double first, the loop's own second.
+[* | n:int] -> [*, a:float, b:float, c:float | d:float]
 word turned
     1.0 0.0 3.0 7.0
     let n p s d q in
@@ -39,8 +39,8 @@ word turned
     end
 end
 
-#nans [*, x | n] -> [*, a, b, c | d]
 # x's two NaNs differ: which one is left.
+[*, ptr | n:int] -> [*, a:float, b:float, c:float | d:float]
 word nans
     dup int>float over int>float
     let x n s p in
@@ -59,11 +59,11 @@ word nans
     end
 end
 
-#two [*, x:float | y:float] -> [*, a, b, c | d]
+[*, float | y:float] -> [*, a:float, b:float, c:float | d:float]
 word two let x y in x y f+ x y f* x y f- x y f/ end end
 
-#kept [*, a:float, b:float | c:float] -> [* | r:float]
 # Each operand used again after a sum it is in.
+[*, a:float, b:float | c:float] -> [* | r:float]
 word kept
     let a b c in
         a b f* let t in
@@ -76,9 +76,9 @@ word kept
     end
 end
 
-#loads [*, x, y | n] -> [* | s]
 # The second operand from memory, the first the loop's own; and the other
 # way round.
+[*, ptr, y:ptr | n:int] -> [* | s:float]
 word loads
     0.0 1.0
     let x y n s p in
@@ -91,8 +91,8 @@ word loads
     end
 end
 
-#fib-like [* | n] -> [*, a | b]
 # Two that change places each time round.
+[* | n:int] -> [*, a:float | b:float]
 word fib-like
     1.0 1.0
     let n a b in
@@ -103,8 +103,8 @@ word fib-like
     end
 end
 
-#many [*, x | n] -> [* | r]
 # More doubles at once than there are registers.
+[*, ptr | n:int] -> [* | r:float]
 word many
     let x n in
         x @ x 8 + @ x 16 + @ x 24 + @ x 32 + @ x 40 + @ x 48 + @ x 56 + @
@@ -120,7 +120,7 @@ word many
     end
 end
 
-#hex-line [* | x] -> [*]
+[* | int] -> [*]
 word hex-line dup 63 shr puti 32 putc 1 shl 1 shr puti cr end wrapping
 
 word main

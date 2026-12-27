@@ -31,10 +31,10 @@ import stdlib.sl
 import gen.sl
 import ct_store.sl
 
-#compiler-next-message [*] -> [*, map | 1] || [* | 0]
 # In a compiler-loop's word: waits for the compile's next program.* event
 # (the map a handler gets: event, timestamp_ns, payload), 0 when there is
 # no other.
+[*] -> [*, map:any | any] || [* | any]
 word compiler-next-message
     1 gen_yield
     ct-event-current
@@ -42,12 +42,12 @@ word compiler-next-message
     "metaprogram.over" 0 ct-store-get-or if drop 0 else 1 end
 end compile-only
 
-#__mp-resume [* | gen] -> [* | flag]
 # The loop's word run to its next compiler-next-message: 0, it returned.
+[* | gen:any] -> [* | bool]
 word __mp-resume gen_next nip end compile-only
 
-#_mp-on-event [* | event] -> [*]
 # Every loop goes on with the event; after the last one, once more.
+[* | event:any] -> [*]
 word _mp-on-event
     event-payload "last" map-get not if drop 0 end
     let last in
@@ -66,9 +66,9 @@ word _mp-on-event
     end
 end compile-only
 
-#_mp-begin [* | fn] -> [*]
 # A loop of the word at that address: run to its first
 # compiler-next-message, its handler subscribed with the first loop.
+[* | fn:any] -> [*]
 word _mp-begin
     "metaprogram.loops" ct-store-has? not if
         "metaprogram.loops" list-new ct-store-set
@@ -82,8 +82,8 @@ word _mp-begin
     end
 end compile-only
 
-#__mp-syntax [*, template | text] -> [* | syntax]
 # The text's tokens, each where the template token is.
+[*, template:any | text:any] -> [* | syntax:any]
 word __mp-syntax
     "<metaprogram.sl>" ct-tokenizer-run list-new
     let t toks out in
@@ -97,6 +97,7 @@ end compile-only
 # compiler-loop NAME
 # Starts the word NAME (compile-only, [*] -> [*]) as a loop over the
 # compile's events (see the top of the file).
+[*] -> [*]
 word compiler-loop
     ct-parser-consume
     let t in

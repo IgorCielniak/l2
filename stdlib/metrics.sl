@@ -56,9 +56,9 @@ const METRIC_COUNT 0
 const METRIC_NS 1
 const METRIC_BYTES 2
 
-kind Counter ptr
-kind Gauge ptr
-kind Histogram ptr
+type Counter ptr
+type Gauge ptr
+type Histogram ptr
 
 const __COUNTER 0
 const __GAUGE 1
@@ -80,7 +80,7 @@ struct __Metric
     field help_len i64
     field labels ptr            # `method="GET",status="200"`
     field labels_len i64
-    field step flag             # more labels were put onto these
+    field step bool             # more labels were put onto these
     field low i64               # the powers of two a histogram is told in
     field high i64
 end
@@ -110,9 +110,9 @@ global __used                   # how much of each is given to metrics
 #  Counting
 # ---------------------------------------------------------------------------
 
-#__mine [*] -> [* | block:ptr]
 # The running thread's block, or 0 when it has none yet.
-inline :asm __mine [*] -> [* | block:ptr:rax] {
+[*] -> [* | block:ptr:rax]
+inline :asm __mine {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .here
@@ -122,18 +122,18 @@ inline :asm __mine [*] -> [* | block:ptr:rax] {
 }
 ;
 
-#__bump [*, addr:ptr | n:int] -> [*]
 # Adds n to the cell, which only this thread writes: one instruction, so a
 # signal's handler can count too.
-inline :asm __bump [*, addr:ptr:rdi | n:int:rax] -> [*] { add [rdi], rax }
+[*, addr:ptr:rdi | n:int:rax] -> [*]
+inline :asm __bump { add [rdi], rax }
 ;
 
-#__cells [*] -> [* | block:ptr]
+[*] -> [* | block:ptr]
 word __cells __mine dup if ret end drop __block_new end
 
-#__block_new [*] -> [* | block:ptr]
 # A block for the running thread: one a thread that has ended left, its
 # counts in it, or a new one.
+[*] -> [* | block:ptr]
 word __block_new
     __lock mutex_lock
     defer __lock mutex_unlock end
@@ -154,9 +154,9 @@ word __block_new
     end
 end
 
-#__ended? [*, owner:int | me:int] -> [* | flag:flag]
 # No thread of that id runs any more (or it is the one asking, which got
 # the id of one that ended).
+[*, owner:int | me:int] -> [* | bool]
 word __ended?
     let owner me in
         owner me == if 1 ret end
@@ -164,25 +164,25 @@ word __ended?
     end
 end
 
-#counter_add [*, c:Counter | n:int] -> [*]
 # n more (n is not below 0).
+[*, c:Counter | n:int] -> [*]
 word counter_add swap as __Metric __Metric.at@ __cells + swap __bump end
 
-#counter_inc [* | c:Counter] -> [*]
 # One more.
+[* | c:Counter] -> [*]
 word counter_inc as __Metric __Metric.at@ __cells + 1 __bump end
 
-#gauge_set [*, g:Gauge | x:int] -> [*]
+[*, g:Gauge | int] -> [*]
 word gauge_set swap as __Metric __Metric.value.addr swap atomic_store end
 
-#gauge_add [*, g:Gauge | n:int] -> [*]
 # n more, or less when it is below 0.
+[*, g:Gauge | n:int] -> [*]
 word gauge_add swap as __Metric __Metric.value.addr swap atomic_add drop end
 
-#__bucket [* | x:int] -> [* | i:int]
 # The bucket a number is counted in: itself below 16, then 16 for each
 # power of two.
-inline :asm __bucket [* | x:int:rax] -> [* | i:int:rax] {
+[* | int:rax] -> [* | i:int:rax]
+inline :asm __bucket {
     cmp rax, 16
     jb .small
     bsr rcx, rax
@@ -194,8 +194,8 @@ inline :asm __bucket [* | x:int:rax] -> [* | i:int:rax] {
 }
 ;
 
-#histogram_observe [*, h:Histogram | x:int] -> [*]
 # One more number of that size (below 0: 0).
+[*, h:Histogram | int] -> [*]
 word histogram_observe
     dup 0 < if drop 0 end
     swap as __Metric __Metric.at@ __cells +
@@ -205,14 +205,14 @@ word histogram_observe
     end
 end
 
-#histogram_since [*, h:Histogram | start:int] -> [*]
 # The time since then (a monotonic_ns) as one more number.
+[*, h:Histogram | start:int] -> [*]
 word histogram_since monotonic_ns swap - histogram_observe end
 
-#timed [*, h:Histogram | q:Quot] -> [*]
 # Calls the quotation, which has the stack below for itself, and counts how
 # long it took: `took @ q( path load_page ) timed`.  (Left by a throw it is
 # not counted.)
+[*, h:Histogram | q:Quot] -> [*]
 word timed
     let h:Histogram q in
         monotonic_ns let start in q qcall h start histogram_since end
@@ -223,15 +223,15 @@ end
 #  Making them
 # ---------------------------------------------------------------------------
 
-#__wrong [*, name:str, why:str] -> [*]
+[*, name:str | why:str] -> [*]
 word __wrong
     let name:str why:str in
         "error: metrics: \"" ewrite_buf name ewrite_buf "\" " ewrite_buf why eputs 1 exit_process
     end
 end
 
-#__name? [*, text:str | colon:flag] -> [* | flag:flag]
 # A letter or _, then also digits (and, in a metric's name, colons).
+[*, text:str | colon:bool] -> [* | bool]
 word __name?
     let text:str colon in
         text.len for i in
@@ -247,8 +247,8 @@ word __name?
     end
 end
 
-#__make [*, kind:int | unit:int] -> [* | m:__Metric]
 # A record with its cells (__lock is held); 0 when the blocks are full.
+[*, kind:int | unit:int] -> [* | m:__Metric]
 word __make
     let kind unit in
         kind match [0] => 8 [1] => 0 [_] => METRIC_HISTOGRAM_BYTES end
@@ -270,8 +270,8 @@ word __make
     end
 end
 
-#__new [*, name:str, help:str, kind:int | unit:int] -> [* | m:__Metric]
 # The metric of that name, made when there is none.
+[*, name:str, help:str, kind:int | unit:int] -> [* | m:__Metric]
 word __new
     let name:str help:str kind unit in
         name 1 __name? not if name "is no name for a metric: letters, digits, _ and :" __wrong end
@@ -299,30 +299,30 @@ word __new
     end
 end
 
-#counter_new [*, name:str | help:str] -> [* | c:Counter]
 # A counter: "http_requests_total" "Requests answered.".  The name ends with
 # _total by convention.
+[*, name:str | help:str] -> [* | c:Counter]
 word counter_new __COUNTER METRIC_COUNT __new as Counter end
 
-#gauge_new [*, name:str, help:str | unit:int] -> [* | g:Gauge]
 # A gauge, 0 at first.
+[*, name:str, help:str | unit:int] -> [* | g:Gauge]
 word gauge_new __GAUGE swap __new as Gauge end
 
-#gauge_call [*, name:str, help:str, unit:int | q:Quot] -> [*]
-# A gauge whose number the quotation q [*] -> [* | x:int] gives whenever it is
+# A gauge whose number the quotation q gives whenever it is
 # read, on the thread that reads: `"queue_length" "Jobs waiting."
 # METRIC_COUNT q( jobs chan_len ) gauge_call`.
+[*, name:str, help:str, unit:int | q:( -> x:int)] -> [*]
 word gauge_call let q in __GAUGE swap __new let m:__Metric in q as ptr m.call! end end end
 
-#histogram_new [*, name:str, help:str | unit:int] -> [* | h:Histogram]
 # A histogram of numbers, times (METRIC_NS, the name ends with _seconds) or
 # sizes (METRIC_BYTES, _bytes).
+[*, name:str, help:str | unit:int] -> [* | h:Histogram]
 word histogram_new __HISTOGRAM swap __new as Histogram end
 
-#histogram_range [*, h:Histogram, low:int | high:int] -> [*]
 # Prometheus is told how many numbers are below each power of two from about
 # low to about high: by itself for times from 8 us to 34 s, for sizes from 64
 # bytes to 16 GiB, else from 1 to a million.  Before labels are given.
+[*, h:Histogram, low:int | high:int] -> [*]
 word histogram_range
     rot as __Metric let low high h:__Metric in
         0 while dup 1 swap 1 + shl low <= over 61 < and do 1 + end h.low!
@@ -330,8 +330,8 @@ word histogram_range
     end
 end
 
-#__append_escaped [*, sb:ptr, text:str | quotes:flag] -> [* | sb:ptr]
 # The text with \, line ends and (in a label's value) quotes escaped.
+[*, sb:ptr, text:str | quotes:bool] -> [* | sb:ptr]
 word __append_escaped
     let sb text:str quotes in
         text.len for i in
@@ -347,8 +347,8 @@ word __append_escaped
     end
 end
 
-#__with [*, m:ptr, label:str, value:str] -> [* | m:__Metric]
 # The metric with one label more, made when there is none.
+[*, m:ptr, label:str | value:str] -> [* | m:__Metric]
 word __with
     128 strbuf_new
     let m:__Metric label:str value:str sb in
@@ -378,20 +378,20 @@ word __with
     end
 end
 
-#counter_with [*, c:Counter, label:str, value:str] -> [* | c:Counter]
 # The counter with that label: `requests @ "status" "200" counter_with`.  A
 # second label goes onto what the first gave, always in the same order.
+[*, c:Counter, label:str | value:str] -> [* | c:Counter]
 word counter_with __with as Counter end
 
-#gauge_with [*, g:Gauge, label:str, value:str] -> [* | g:Gauge]
+[*, g:Gauge, label:str | value:str] -> [* | g:Gauge]
 word gauge_with __with as Gauge end
 
-#histogram_with [*, h:Histogram, label:str, value:str] -> [* | h:Histogram]
+[*, h:Histogram, label:str | value:str] -> [* | h:Histogram]
 word histogram_with __with as Histogram end
 
-#metrics_free [*] -> [*]
 # Forgets every metric and frees all memory: at a program's end, when no
 # other thread counts any more.  (Their Counters and so on are then none.)
+[*] -> [*]
 word metrics_free
     __first @ as __Metric
     let m:__Metric in
@@ -409,7 +409,7 @@ word metrics_free
     tls __CELL + 0 !
 end
 
-#__metric_free [* | m:__Metric] -> [*]
+[* | m:__Metric] -> [*]
 word __metric_free
     let m:__Metric in
         m.name@ if m.name@ hfree m.help@ hfree end
@@ -422,8 +422,8 @@ end
 #  Reading
 # ---------------------------------------------------------------------------
 
-#__sum [* | at:int] -> [* | n:int]
 # The threads' cells at that place, added up.
+[* | at:int] -> [* | n:int]
 word __sum
     __lock mutex_lock
     0 __blocks @ as __Block
@@ -434,16 +434,16 @@ word __sum
     end
 end
 
-#counter_value [* | c:Counter] -> [* | n:int]
+[* | c:Counter] -> [* | n:int]
 word counter_value as __Metric __Metric.at@ __sum end
 
-#gauge_value [* | g:Gauge] -> [* | x:int]
+[* | g:Gauge] -> [* | int]
 word gauge_value
     as __Metric let g:__Metric in g.call@ if g.call@ qcall else g.value.addr atomic_load end end
 end
 
-#__copy [*, h:Histogram | to:ptr] -> [* | count:int]
 # The buckets as they are now (__BUCKETS cells), and how many numbers.
+[*, h:Histogram | to:ptr] -> [* | count:int]
 word __copy
     0 rot as __Metric let to count h:__Metric in
         to __BUCKETS 8 * memzero
@@ -465,20 +465,20 @@ word __copy
     end
 end
 
-#__lowest [* | i:int] -> [* | x:int]
 # The least number of bucket i.
+[* | i:int] -> [* | int]
 word __lowest
     let i in i 32 < if i ret end i 15 band 16 + i 16 / 1 - shl end
 end
 
-#__middle [* | i:int] -> [* | x:int]
 # The number a bucket stands for.
+[* | i:int] -> [* | int]
 word __middle
     let i in i __lowest i 32 >= if 1 i 16 / 1 - shl 1 shr + end end
 end
 
-#__rank [*, buckets:ptr, count:int | p:float] -> [* | x:int]
 # The number p percent are not above.
+[*, buckets:ptr, count:int | p:float] -> [* | int]
 word __rank
     let buckets count p in
         count 0 == if 0 ret end
@@ -490,10 +490,10 @@ word __rank
     end
 end
 
-#histogram_percentile [*, h:Histogram | p:float] -> [* | x:int]
 # The number that p percent of all are not above (to 3.2 %): `took @ 99.0
 # histogram_percentile`; 100.0 is the greatest, 50.0 the median.  0 when there
 # are none.
+[*, h:Histogram | p:float] -> [* | int]
 word histogram_percentile
     __BUCKETS 8 * halloc
     let h:Histogram p buckets in
@@ -502,23 +502,23 @@ word histogram_percentile
     end
 end
 
-#histogram_count [* | h:Histogram] -> [* | n:int]
 # How many numbers it has.
+[* | h:Histogram] -> [* | n:int]
 word histogram_count
     __BUCKETS 8 * halloc let buckets in buckets __copy buckets hfree end
 end
 
-#histogram_sum [* | h:Histogram] -> [* | x:int]
 # All of them added up (exactly).
+[* | h:Histogram] -> [* | int]
 word histogram_sum as __Metric __Metric.at@ __sum end
 
 # ---------------------------------------------------------------------------
 #  For Prometheus
 # ---------------------------------------------------------------------------
 
-#__series [*, m:__Metric | q:Quot] -> [*]
-# Calls the quotation q [*, ... | m:__Metric] -> [*, ...] with the metric and each that has
+# Calls the quotation q with the metric and each that has
 # labels, but not with one that was only a step to another's labels.
+[*, m:__Metric | q:(... m:__Metric -> ...)] -> [*]
 word __series
     let m:__Metric q in
         m __told? if m q qcall end
@@ -533,10 +533,10 @@ word __series
     end
 end
 
-#__told? [* | m:__Metric] -> [* | flag:flag]
+[* | m:__Metric] -> [* | bool]
 word __told? let m:__Metric in m.step.addr atomic_load if m __used? else 1 end end end
 
-#__used? [* | m:__Metric] -> [* | flag:flag]
+[* | m:__Metric] -> [* | bool]
 word __used?
     let m:__Metric in
         m.kind@ match
@@ -547,18 +547,18 @@ word __used?
     end
 end
 
-#__each [* | q:Quot] -> [*]
-# Calls the quotation q [*, ... | m:__Metric] -> [*, ...] with each name's metric.
+# Calls the quotation q with each name's metric.
+[* | q:(... m:__Metric -> ...)] -> [*]
 word __each
     __first atomic_load as __Metric
     let q m:__Metric in while m do m q qcall m.next.addr atomic_load as __Metric m! end end
 end
 
-#__append_value [*, sb:ptr, x:int | unit:int] -> [* | sb:ptr]
+[*, sb:ptr, int | unit:int] -> [* | sb:ptr]
 word __append_value METRIC_NS == if 9 strbuf_append_fixed else strbuf_append_int end end
 
-#__append_name [*, sb:ptr, m:__Metric, suffix:str] -> [* | sb:ptr]
 # name_suffix{labels}, and a space.
+[*, sb:ptr, m:__Metric | suffix:str] -> [* | sb:ptr]
 word __append_name
     let sb m:__Metric suffix:str in
         sb m.family@ __Metric.name@ m.family@ __Metric.name_len@ strbuf_append suffix strbuf_append
@@ -567,7 +567,7 @@ word __append_name
     end
 end
 
-#__text_series [*, sb:ptr | m:__Metric] -> [* | sb:ptr]
+[*, sb:ptr | m:__Metric] -> [* | sb:ptr]
 word __text_series
     let sb m:__Metric in
         m.kind@ __HISTOGRAM == if sb m __text_histogram ret end
@@ -577,9 +577,9 @@ word __text_series
     end
 end
 
-#__text_histogram [*, sb:ptr | m:__Metric] -> [* | sb:ptr]
 # How many are at most 2^k - 1, for the powers it is told in; the sum and
 # the count.
+[*, sb:ptr | m:__Metric] -> [* | sb:ptr]
 word __text_histogram
     __BUCKETS 8 * halloc
     let sb m:__Metric buckets in
@@ -600,8 +600,8 @@ word __text_histogram
     end
 end
 
-#__text_le [*, sb:ptr, m:__Metric | most:int] -> [* | sb:ptr]
 # name_bucket{labels,le="most"} (-1: all there are).
+[*, sb:ptr, m:__Metric | most:int] -> [* | sb:ptr]
 word __text_le
     let sb m:__Metric most in
         sb m.family@ __Metric.name@ m.family@ __Metric.name_len@ strbuf_append "_bucket{" strbuf_append
@@ -611,9 +611,9 @@ word __text_le
     end
 end
 
-#metrics_text [* | sb:ptr] -> [* | sb:ptr]
 # Every metric in the text format Prometheus reads (version 0.0.4), in the
 # order they were made.
+[* | sb:ptr] -> [* | sb:ptr]
 word metrics_text
     q(
         let sb m:__Metric in
@@ -632,8 +632,8 @@ end
 #  For a terminal
 # ---------------------------------------------------------------------------
 
-#__report_label [*, sb:ptr, m:__Metric | width:int] -> [* | sb:ptr]
 # `  status="200"` in a column.
+[*, sb:ptr, m:__Metric | width:int] -> [* | sb:ptr]
 word __report_label
     let sb m:__Metric width in
         sb strbuf_len
@@ -644,13 +644,13 @@ word __report_label
     end
 end
 
-#__report_width [* | m:__Metric] -> [* | n:int]
+[* | m:__Metric] -> [* | n:int]
 word __report_width
     2 swap q( __Metric.labels_len@ 3 + max ) __series
 end
 
-#__report_numbers [*, sb:ptr, c:Chart | m:__Metric] -> [* | sb:ptr]
 # The rows of a counter or gauge with labels, each with a bar.
+[*, sb:ptr, c:Chart | m:__Metric] -> [* | sb:ptr]
 word __report_numbers
     let sb c:Chart m:__Metric in
         0 m q( __number max ) __series m __report_width
@@ -668,21 +668,21 @@ word __report_numbers
     end
 end
 
-#__report_number [*, sb:ptr | m:__Metric] -> [* | sb:ptr]
 # (a plain number in full)
+[*, sb:ptr | m:__Metric] -> [* | sb:ptr]
 word __report_number
     let m:__Metric in
         m __number m.unit@ METRIC_COUNT == if strbuf_append_int else int>float m.unit@ strbuf_append_amount end
     end
 end
 
-#__number [* | m:__Metric] -> [* | x:int]
+[* | m:__Metric] -> [* | int]
 word __number
     let m:__Metric in m.kind@ __COUNTER == if m as Counter counter_value else m as Gauge gauge_value end end
 end
 
-#__report_cell [*, sb:ptr, x:int | unit:int] -> [* | sb:ptr]
 # An amount in a column of 10.
+[*, sb:ptr, int | unit:int] -> [* | sb:ptr]
 word __report_cell
     let sb x unit in
         sb strbuf_len
@@ -694,16 +694,16 @@ word __report_cell
     end
 end
 
-#__report_count [*, sb:ptr | n:int] -> [* | sb:ptr]
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word __report_count
     let sb n in
         n int>str let text:str in sb sb strbuf_len 10 + text.len - 32 strbuf_pad_to text strbuf_append end
     end
 end
 
-#__report_histogram [*, sb:ptr, c:Chart | m:__Metric] -> [* | sb:ptr]
 # Its rows: the count, some percentiles and how the numbers lie, from the
 # least to the greatest, by powers of two.
+[*, sb:ptr, c:Chart | m:__Metric] -> [* | sb:ptr]
 word __report_histogram
     let sb c:Chart m:__Metric in
         m __report_width
@@ -733,9 +733,9 @@ word __report_histogram
     end
 end
 
-#__report_shape [*, sb:ptr, c:Chart | buckets:ptr] -> [* | sb:ptr]
 # The buckets from the first to the last with a number, two for each power
 # of two.
+[*, sb:ptr, c:Chart | buckets:ptr] -> [* | sb:ptr]
 word __report_shape
     __BUCKETS 8 / 8 * halloc
     let sb c:Chart buckets halves in
@@ -751,9 +751,9 @@ word __report_shape
     end
 end
 
-#metrics_report [*, sb:ptr | c:Chart] -> [* | sb:ptr]
 # Every metric for a person: `chart_new q( metrics_report ) chart_print`,
 # with the chart's width, colours and characters.
+[*, sb:ptr | c:Chart] -> [* | sb:ptr]
 word metrics_report
     q(
         let sb c:Chart m:__Metric in

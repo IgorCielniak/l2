@@ -18,28 +18,28 @@ import fs.sl
 import errno.sl
 import gvars.sl
 
-#version [*] -> [*, addr | len]
 # The build's (build.sl gives it with the plugin stamp), else this one.
+[*] -> [*, addr:ptr | len:int]
 priority -1
 word version "development" end
 
 global names            # how many lines were read
 global clashes          # how many IDs were taken
 
-#stat-h [* | h] -> [*]
 # stat LABEL: the word's number is a line of print-stats.
+[* | h:any] -> [*]
 word stat-h "stat" ct-parser-consume token-lexeme ct-def-tag end
 compile-only
 
-#modifiers [*] -> [*]
+[*] -> [*]
 word modifiers "stat" "stat-h" "suffix" list-new "word" list-append ct-modifier-define end
 compile-only
 compile-time modifiers
 
-#power [*, base | n] -> [* | r]
+[*, base:int | n:int] -> [* | r:int]
 word power let base n in 1 n for base * end end end pure
 
-#fnv1a [*, addr | len] -> [* | hash]
+[*, addr:ptr | len:int] -> [* | hash:int]
 word fnv1a
   let s:str in
     0xcbf29ce484222325
@@ -48,15 +48,15 @@ word fnv1a
 end
 wrapping
 
-#digit [* | d] -> [* | char]
 # 0 to 9, then a to z.
+[* | d:int] -> [* | char:int]
 inline word digit dup 10 < if '0' + else 10 - 'a' + end end
 
-#short-id [* | hash] -> [* | n]
+[* | hash:int] -> [* | n:int]
 word short-id 36 6 power u% end
 
-#add-id [*, sb | n] -> [* | sb]
 # The number as six digits of base 36.
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word add-id
   let n in
     36 5 power
@@ -69,18 +69,18 @@ word add-id
   end
 end
 
-#save [*, path, path_len, text | text_len] -> [* | res]
 # 0, or a negative errno.
+[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [* | res:int]
 word save file_write 0 min end
 must-use
 
-#names-read [*] -> [* | n]
+[*] -> [* | n:int]
 word names-read names @ end stat "names"
-#ids-taken [*] -> [* | n]
+[*] -> [* | n:int]
 word ids-taken clashes @ end stat "clashes"
 
-#gen-print-stats [*] -> [*]
 # Defines print-stats: a line on stderr for each word marked with stat.
+[*] -> [*]
 word gen-print-stats
   "word print-stats " let source in
     "stat" ct-defs-tagged let words in
@@ -97,8 +97,8 @@ end
 compile-only
 compile-time gen-print-stats
 
-#add-line [*, sb, seen, addr | len] -> [* | sb]
 # "ID NAME" and a newline; seen has the hash each ID was given for.
+[*, sb:ptr, seen:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word add-line
   let sb seen name:str in
     name fnv1a dup short-id let hash n in

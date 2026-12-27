@@ -49,10 +49,10 @@ struct CacheEntry
     field path_n int
     field used int              # when it was used last (seconds since 1970)
     field size int              # the bytes of its files
-    field old flag              # of an earlier version, or half removed: not needed
+    field old bool              # of an earlier version, or half removed: not needed
 end
 
-#entry_path [* | e:CacheEntry] -> [* | path:str]
+[* | e:CacheEntry] -> [* | path:str]
 word entry_path let e:CacheEntry in e.path@ e.path_n@ end end
 
 # ---------------------------------------------------------------------------
@@ -62,8 +62,8 @@ word entry_path let e:CacheEntry in e.path@ e.path_n@ end end
 sized_global _cache_st 144     # a struct stat
 sized_global __cache_ts 16      # a struct timespec
 
-#lstat [* | path:str] -> [* | ok:flag]
 # What the path itself is, for the words below.
+[* | path:str] -> [* | ok:bool]
 word lstat
     0 _fs_cpath let z in
         z 0 < if 0 ret end
@@ -71,14 +71,20 @@ word lstat
     end
 end
 
+[*] -> [* | any]
 word st-mode _cache_st 24 + u32@ end
+[*] -> [* | any]
 word st-uid _cache_st 28 + u32@ end
+[*] -> [* | any]
 word st-size _cache_st 48 + @ end
+[*] -> [* | any]
 word st-mtime _cache_st 88 + @ end
+[*] -> [* | bool]
 word st-dir? st-mode S_IFMT band S_IFDIR == end
+[*] -> [* | bool]
 word st-socket? st-mode S_IFMT band 0o140000 == end
 
-#__now [*] -> [* | seconds:int]
+[*] -> [* | seconds:int]
 word __now
     0 __cache_ts syscall.clock_gettime drop
     __cache_ts @
@@ -88,15 +94,15 @@ end
 #  The folder and the limit
 # ---------------------------------------------------------------------------
 
-#cache_home [*] -> [* | dir:str]
 # $XDG_CACHE_HOME, else ~/.cache; "" when there is no home folder.
+[*] -> [* | dir:str]
 word cache_home
     "XDG_CACHE_HOME" getenv over 0 > and if ret end
     2drop "HOME" getenv over 0 > and if ".cache" path_join else 2drop "" end
 end
 
-#cache_limit [*] -> [* | bytes:int]
 # How much may be kept; 0: any amount.
+[*] -> [* | bytes:int]
 word cache_limit
     "L2_CACHE_MAX_MB" getenv over 0 > and if parse_int not if drop CACHE_MAX_MB end else 2drop CACHE_MAX_MB end
     0 max 1048576 *
@@ -110,10 +116,10 @@ const __LOCK_SH 1
 const __LOCK_EX 2
 const __LOCK_NB 4
 
-#__hold [*, path:str | how:int] -> [* | fd:int]
 # The file or folder locked, as long as the descriptor is open: a negative
 # errno when it is not there (-ENOENT) or another has it (-EAGAIN).  What it
 # is stands in _cache_st.
+[*, path:str | how:int] -> [* | fd:int]
 word __hold
     let p:str how in
         p O_RDONLY O_CLOEXEC bor O_NONBLOCK bor O_NOFOLLOW bor 0 open_file as int let fd in
@@ -129,13 +135,13 @@ word __hold
     end
 end
 
-#__touch [* | fd:int] -> [*]
+[* | fd:int] -> [*]
 word __touch 0 0 0 syscall.utimensat drop end
 
-#cache_use [* | dir:str] -> [* | fd:int]
 # The folder, made when it is missing, marked as used now; it is not removed
 # while the descriptor is open, which a program started by this one does not
 # get.  A negative errno when it cannot be made.
+[* | dir:str] -> [* | fd:int]
 word cache_use
     let d:str in
         100 for
@@ -149,8 +155,8 @@ word cache_use
     end
 end
 
-#cache_use_file [* | path:str] -> [* | fd:int]
 # The same of a file that has to be there.
+[* | path:str] -> [* | fd:int]
 word cache_use_file
     __LOCK_SH __LOCK_NB bor __hold let fd in
         fd 0 >= if fd __touch end
@@ -162,8 +168,8 @@ end
 #  What is kept
 # ---------------------------------------------------------------------------
 
-#__hex? [*, s:str | from:int] -> [* | n:int]
 # How many hexadecimal digits are there.
+[*, s:str | from:int] -> [* | n:int]
 word __hex?
     let s:str from in
         from while dup s.len < and-if s.ptr over + u8@ let c in c is_digit? c is? ['a'..'f'] or end end do 1 + end
@@ -171,9 +177,9 @@ word __hex?
     end
 end
 
-#__kind [*, name:str, prefix:str | digits:int] -> [* | kind:int]
 # Of a name in a folder of ours: 0 one L2 never gives, 1 an entry's (the
 # prefix and the digits), 2 what is left of one that was being removed or made.
+[*, name:str, prefix:str | digits:int] -> [* | kind:int]
 word __kind
     let n:str p:str digits in
         n p starts_with? not if 0 ret end
@@ -190,7 +196,7 @@ word __kind
     end
 end
 
-#__measure [*, path:str | e:CacheEntry] -> [*]
+[*, path:str | e:CacheEntry] -> [*]
 word __measure
     let p:str e:CacheEntry in
         p lstat not if ret end
@@ -206,8 +212,8 @@ word __measure
     end
 end
 
-#__entries [*, list:ptr, dir:str | kind:Quot] -> [* | list:ptr]
-# The user's own entries of the folder: kind [*, name:ptr | len:int] -> [* | k:int] as __kind.
+# The user's own entries of the folder: kind as __kind.
+[*, list:ptr, dir:str | kind:(name:ptr len:int -> k:int)] -> [* | list:ptr]
 word __entries
     let l d:str kind:Quot in
         d listdir let dl in
@@ -232,9 +238,9 @@ word __entries
     end
 end
 
-#cache_entries [*] -> [* | list:ptr]
 # All that is kept, a dyn_arr of CacheEntry, the one not used for the longest
 # time first.
+[*] -> [* | list:ptr]
 word cache_entries
     64 da_new
     cache_home let base:str in
@@ -249,8 +255,8 @@ word cache_entries
     q( swap CacheEntry.used@ swap CacheEntry.used@ - ) da_sort_by
 end
 
-#cache_old_name? [* | name:str] -> [* | flag:flag]
 # A file in ~/.cache/l2 that only earlier versions of L2 made.
+[* | name:str] -> [* | bool]
 word cache_old_name?
     let n:str in
         n ".pack" ends_with? not if 0 ret end
@@ -260,7 +266,7 @@ word cache_old_name?
     end
 end
 
-#cache_free [* | list:ptr] -> [*]
+[* | list:ptr] -> [*]
 word cache_free
     let l in
         l da_len for i in l i da_get as CacheEntry let e:CacheEntry in e entry_path str_free e hfree end end
@@ -268,7 +274,7 @@ word cache_free
     end
 end
 
-#cache_total [* | list:ptr] -> [* | bytes:int]
+[* | list:ptr] -> [* | bytes:int]
 word cache_total
     0 let l n in
         l da_len for i in l i da_get CacheEntry.size@ n+! end
@@ -280,8 +286,8 @@ end
 #  Removing
 # ---------------------------------------------------------------------------
 
-#__running [*] -> [* | sb:ptr]
 # The files that the user's processes run, a line each and one before (a strbuf).
+[*] -> [* | sb:ptr]
 word __running
     1024 strbuf_new "\n" strbuf_append
     "/proc" listdir 4096 halloc let sb dl buf in
@@ -307,8 +313,8 @@ word __running
     end
 end
 
-#__run-from? [*, path:str | running:ptr] -> [* | flag:flag]
 # Whether one of them is the file, or in the folder.
+[*, path:str | running:ptr] -> [* | bool]
 word __run-from?
     let p:str running in
         p realpath 0 < if str_free 0 ret end
@@ -328,9 +334,9 @@ word __run-from?
     end
 end
 
-#cache_remove [*, e:CacheEntry, running:ptr | all:flag] -> [* | gone:flag]
 # The entry removed, unless somebody uses it; without all, also not one that
 # was used a short while ago.
+[*, e:CacheEntry, running:ptr | all:bool] -> [* | gone:bool]
 word cache_remove
     let e:CacheEntry running all in
         # (a time in the future says nothing)
@@ -354,11 +360,11 @@ word cache_remove
     end
 end
 
-#cache_shrink [*, limit:int | all:flag] -> [*, n:int | bytes:int]
 # When what is kept takes more than the limit, entries removed until it is
 # four fifths of it, so that the next one is not one too many again (with all:
 # also those that were used a short while ago; limit -1: every one), and always
 # what is not needed; how many that were and what they took.
+[*, limit:int | all:bool] -> [*, n:int | bytes:int]
 word cache_shrink
     cache_entries let limit all l in
         l cache_total 0 0 0 let total n bytes running in
@@ -384,12 +390,12 @@ end
 #  What killed programs left
 # ---------------------------------------------------------------------------
 
-#pid_gone? [* | pid:Pid] -> [* | flag:flag]
 # No process has the id, of no user.
+[* | pid:Pid] -> [* | bool]
 word pid_gone? 0 syscall.kill -3 == end
 
-#socket_refused? [* | path:str] -> [* | flag:flag]
 # Nobody listens on the socket.
+[* | path:str] -> [* | bool]
 word socket_refused?
     let p:str in
         p.len 107 > if 0 ret end
@@ -404,10 +410,10 @@ word socket_refused?
     end
 end
 
-#live_dead? [*, path:str | pid:Pid] -> [* | flag:flag]
 # The socket of a --live program with that process id is the user's, and the
 # program is gone.  (The id may be another process's by now: nobody listens
 # then.  A program that starts has its socket a moment before it listens.)
+[*, path:str | pid:Pid] -> [* | bool]
 word live_dead?
     let p:str pid in
         p lstat and-if st-socket? st-uid syscall.geteuid == and end not if 0 ret end
@@ -416,8 +422,8 @@ word live_dead?
     end
 end
 
-#live_dead_remove [* | dir:str] -> [* | n:int]
 # Those in the folder removed.
+[* | dir:str] -> [* | n:int]
 word live_dead_remove
     0 let d:str n in
         d listdir let dl in
@@ -439,8 +445,8 @@ word live_dead_remove
     end
 end
 
-#__temp_dead_remove [* | dir:str] -> [*]
 # The compiler's temporary files there (l2s-ct-PID.bin ...) whose process is gone.
+[* | dir:str] -> [*]
 word __temp_dead_remove
     let d:str in
         d listdir let dl in
@@ -470,10 +476,10 @@ end
 #  Now and then
 # ---------------------------------------------------------------------------
 
-#cache_clean_sometimes [*] -> [*]
 # At most once an hour, by the time of the file ~/.cache/l2/cleaned, the limit
 # is kept and what killed programs left is removed; otherwise this is one
 # system call.  Nothing with L2_CACHE_MAX_MB=0.
+[*] -> [*]
 word cache_clean_sometimes
     cache_home let base:str in
         base.len 0 == cache_limit 0 == or if ret end
@@ -499,8 +505,8 @@ word cache_clean_sometimes
     end
 end
 
-#l2_clean [*] -> [*]
 # That cleaning, whenever it was done last.
+[*] -> [*]
 word l2_clean
     cache_limit dup 0 == if drop INT_MAX end 0 cache_shrink 2drop
     "XDG_RUNTIME_DIR" getenv if live_dead_remove drop else 2drop end

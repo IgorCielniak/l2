@@ -28,8 +28,8 @@ word main
 end
 "
 
-#debugged [*, source, source_len, rows | cols] -> [*]
 # lev on the source, as p.sl.
+[*, source:ptr, source_len:int, rows:int | cols:int] -> [*]
 word debugged
     let s sn rows cols in
         "p.sl" s sn write-scratch 2drop

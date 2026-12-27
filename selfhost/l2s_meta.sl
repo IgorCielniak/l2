@@ -28,22 +28,22 @@ struct AddedSource
     field read File*        # the file it is read as (0 until then)
 end
 
-#pg-phase-name [* | phase] -> [*, addr | n]
+[* | phase:int] -> [*, addr:ptr | n:int]
 word pg-phase-name
     match
         [1] => "program.parsed" [2] => "program.checked" [3] => "program.emitted" [5] => "lint" [_] => "program.built"
     end
 end
 
-#pg-added [* | file:File] -> [* | record:AddedSource]
 # The record of the source a program.parsed handler added that is read as
 # the file (0: another file).
+[* | file:File] -> [* | record:AddedSource]
 word pg-added
     dup if dup File.dev@ 0 == if File.ino@ as AddedSource else drop 0 end end
 end
 
-#pg-file-named [*, addr | n] -> [* | file:File]
 # The file of the added source shown by that name (0: none).
+[*, addr:ptr | n:int] -> [* | file:File]
 word pg-file-named
     let a n in
         n 10 > and-if a 10 "<added by " s= end not if 0 ret end
@@ -57,8 +57,8 @@ word pg-file-named
     end
 end
 
-#pg-source-line [*, file:File | line] -> [*, addr, n | flag]
 # The line of the added source's text.
+[*, file:File | line:int] -> [*, addr:ptr|0, n:int | bool]
 word pg-source-line
     swap dup File.start@ swap File.end@
     let ln p e in
@@ -75,15 +75,15 @@ word pg-source-line
     end
 end
 
-#pg-place [*, file:File | line] -> [*]
 # "FILE:LINE" into ct-tb.
+[*, file:File | line:int] -> [*]
 word pg-place
     swap file-abs-path str-text tb-append ':' tb-byte tb-dec
 end
 
-#pg-notes [* | file:File] -> [*]
 # The notes of an error: in a handler of a program.* event, its name and
 # place; in a source a handler added, the call that added it.
+[* | file:File] -> [*]
 word pg-notes
     pg-added
     let r:AddedSource in
@@ -115,10 +115,10 @@ word pg-notes
     end
 end
 
-#b-program-add-source [*] -> [*]
-# ct-program-add-source [* | text] -> [*]: a program.parsed handler's
+# ct-program-add-source [* | text:any] -> [*]: a program.parsed handler's
 # source, read once the round's handlers have run.  A Syntax is read as
 # what emit gives (its tokens keep their places).
+[*] -> [*]
 word b-program-add-source
     pg-phase @ 1 != if
         "[ct-argument-invalid] ct-program-add-source: source can be added only in a program.parsed handler" fail-tok
@@ -143,9 +143,9 @@ word b-program-add-source
     end
 end
 
-#pg-read [* | record:AddedSource] -> [*]
 # The added source read as the file "<added by HANDLER>" (then
 # "<added by HANDLER #2>" and so on).
+[* | record:AddedSource] -> [*]
 word pg-read
     ct-tb-n @ 1
     let r s k in
@@ -166,8 +166,8 @@ word pg-read
     end
 end
 
-#pg-emitted [* | from] -> [*]
 # What a handler emitted (ct-eb from from on), read as the input's.
+[* | from:int] -> [*]
 word pg-emitted
     let s in
         ct-eb-n @ s <= if ret end
@@ -178,8 +178,8 @@ word pg-emitted
     end
 end
 
-#pg-limit [*, name-addr, name-n | rounds] -> [*]
 # A phase's handlers go on changing the program.
+[*, name-addr:ptr, name-n:int | rounds:int] -> [*]
 word pg-limit
     ct-tb-n @
     let a n k s in
@@ -195,8 +195,8 @@ word pg-limit
     end
 end noreturn
 
-#pg-publish [*, phase | payload:Map] -> [*]
 # The phase's event.
+[*, phase:int | payload:Map] -> [*]
 word pg-publish
     let p pl in
         pg-phase p ! pm-drop
@@ -205,16 +205,16 @@ word pg-publish
     end
 end
 
-#eval-read [*] -> [*]
 # The event eval.checked: an eval's text or an input of the REPL is read, and
 # its code has not run.
+[*] -> [*]
 word eval-read
     "eval.checked" ev-handled? if "eval.checked" map-make ev-publish end
 end
 
-#pg-new-defs [* | top:int] -> [* | list]
 # The handles of the definitions from the entry numbered top on that
 # their names select.
+[* | top:int] -> [* | list:List]
 word pg-new-defs
     list-make
     let i l in
@@ -227,9 +227,9 @@ word pg-new-defs
     end
 end
 
-#pg-def? [* | entry] -> [* | flag]
 # A definition of the program: the one its name selects, not one of l2s's
 # own words of top-level code nor a copy of a word (see qs-define).
+[* | entry:Entry] -> [* | bool]
 word pg-def?
     let e:Entry in
         e.name@ e.name_len@ "__l2s_top_" starts? if 0 ret end
@@ -239,10 +239,10 @@ word pg-def?
     end
 end
 
-#program-parsed [*] -> [*]
 # program.parsed {round, added}, after the input's end: what its handlers
 # add, and the bodies they give words, are read and it is published again,
 # until none does (100 rounds at most).
+[*] -> [*]
 word program-parsed
     dg-errs @ 0 > prio-set @ or if ret end
     "program.parsed" ev-wanted? not if ret end
@@ -283,10 +283,10 @@ word program-parsed
     ltok-file swap ! ltok-line swap ! ltok-len swap ! ltok swap !
 end
 
-#pg-phase-run [*, phase | payload:Map] -> [*]
 # An event of a phase after the parse: its handlers' time and memory
 # limited as the parse's code is; source they emit is an error (nothing
 # reads it).
+[*, phase:int | payload:Map] -> [*]
 word pg-phase-run
     ct-eb-n @ tail-n @
     let p pl s t in
@@ -324,16 +324,16 @@ struct Told
     field checks int        # chk-errs
 end
 
-#check-mark [* | told:Told] -> [*]
 # How much has been told so far.
+[* | told:Told] -> [*]
 word check-mark
     let c:Told in
         ecap-n @ c.cap! dg-n @ c.buf! dg-warns @ c.warns! dg-errs @ c.errs! chk-errs @ c.checks!
     end
 end
 
-#check-untell [*] -> [*]
 # What the stack checks told, taken back: they run again.
+[*] -> [*]
 word check-untell
     pg-marks @ dup Told.size +
     let a:Told b:Told in
@@ -345,8 +345,8 @@ word check-untell
     end
 end
 
-#cut-bytes [*, buffer, count-addr, from | to] -> [*]
 # The bytes from from to to taken out.
+[*, buffer:ptr, count-addr:ptr, from:int | to:int] -> [*]
 word cut-bytes
     let p c a b in
         b a > if
@@ -356,9 +356,9 @@ word cut-bytes
     end
 end
 
-#stack-checks [*] -> [*]
 # The checks of the definitions selected that need no code, made
 # before any is written: their errors come before the emission's.
+[*] -> [*]
 word stack-checks
     pg-marks @ if pg-marks @ check-mark end
     1 ef-later! 0 ef-errors!
@@ -376,11 +376,11 @@ word stack-checks
     pg-marks @ if pg-marks @ Told.size + check-mark end
 end
 
-#program-checks [*] -> [*]
 # The stack checks, then program.checked {round, warnings, last}: the
 # bodies its handlers give words (ct-def-replace) are read, the checks run
 # again and the event is published again, until none is given (20 rounds at
 # most).  last: no other phase follows (as the later ones').
+[*] -> [*]
 word program-checks
     dg-errs @ 0 > "program.checked" ev-wanted? not or if stack-checks ret end
     pg-marks 80 ct-alloc !
@@ -407,8 +407,8 @@ word program-checks
     end
 end
 
-#pg-reread [*] -> [*]
 # The definitions given a new body read, as the input's.
+[*] -> [*]
 word pg-reread
     ltok @ ltok-len @ ltok-line @ ltok-file @
     parse-done 0 !
@@ -421,8 +421,8 @@ word pg-reread
     ltok-file swap ! ltok-line swap ! ltok-len swap ! ltok swap !
 end
 
-#pg-rep-names [*] -> [*]
 # ": 'WORD' (by 'HANDLER'), ..." of the bodies replaced last, into ct-tb.
+[*] -> [*]
 word pg-rep-names
     pg-reps @ 0 == if ret end
     pg-reps @
@@ -438,8 +438,8 @@ word pg-rep-names
     end
 end
 
-#pg-body-limit [*] -> [*]
 # program.checked's handlers go on replacing bodies.
+[*] -> [*]
 word pg-body-limit
     ct-tb-n @
     let s in
@@ -449,9 +449,9 @@ word pg-body-limit
     end
 end noreturn
 
-#program-emitted [*] -> [*]
 # program.emitted {words, bytes, last}, once the code nothing reaches is
 # dropped: the words written and the assembly's length.  Not for --check.
+[*] -> [*]
 word program-emitted
     dg-errs @ 0 > if ret end
     "program.emitted" ev-wanted? not if ret end
@@ -474,9 +474,9 @@ word program-emitted
     end
 end
 
-#program-built [*] -> [*]
 # program.built {artifact, kind, last}, the artifact written (its absolute path;
 # exe, shared, static, obj or module).
+[*] -> [*]
 word program-built
     opt-asm @ if ret end
     "program.built" ev-wanted? not if ret end
@@ -518,16 +518,16 @@ global pm-mkw       # (pm-mkof made of that many definitions)
 global pm-lns       # its line in its file (pm-place)
 global pm-path      # --emit-model's file (0: none)
 
-#pm-entry [* | i:int] -> [* | entry:Entry]
+[* | i:int] -> [* | entry:Entry]
 inline word pm-entry Entry.size * dict + end
-#pm-num [* | entry:Entry] -> [* | i:int]
+[* | entry:Entry] -> [* | i:int]
 inline word pm-num entry-no end
-#pm-cell [*, i | cells-var] -> [* | addr]
+[*, i:int | cells-var:ptr] -> [* | addr:ptr]
 inline word pm-cell @ swap 8 * + end
 
-#pm-grow [*, addr, n, cap-var | size] -> [* | addr']
 # The table of n records with room for one more: moved to a larger one,
 # its room counted in cap-var, when it is full.
+[*, addr:ptr, n:int, cap-var:ptr | size:int] -> [* | addr:ptr]
 word pm-grow
     let a n cv size in
         n cv @ < if a ret end
@@ -540,9 +540,9 @@ word pm-grow
     end
 end
 
-#pm-frame [*, entry:Entry | token] -> [*]
 # The text just pushed (push-input) is the expansion of the macro named at
 # the token.
+[*, entry:Entry | token:ptr] -> [*]
 word pm-frame
     mdepth @ 0x7fffffffffff band
     let e t f in
@@ -550,8 +550,8 @@ word pm-frame
     end
 end
 
-#pm-frame-macro [*] -> [*, entry:Entry | token]
 # The outermost macro whose expansion is being read (0 0: none).
+[*] -> [*, entry:Entry | token:ptr]
 word pm-frame-macro
     0 0 mdepth @
     let e t m in
@@ -566,8 +566,8 @@ word pm-frame-macro
     end
 end
 
-#pm-note-made [* | rec:Def] -> [*]
 # What makes the definition being read, which no file has as it is (a MadeBy).
+[* | rec:Def] -> [*]
 word pm-note-made
     lw-tab - Def.size / pm-entry tok-emitter
     let e w0 in
@@ -602,15 +602,15 @@ word pm-note-made
     end
 end
 
-#pm-note-word [*, entry:Entry | rec:WordRun] -> [*]
 # Made by an immediate word's run (its emit-rec): the outermost one's, the
 # word that is in a file.
+[*, entry:Entry | rec:WordRun] -> [*]
 word pm-note-word
     while dup WordRun.by@ do WordRun.by@ end
     let e w:WordRun in w.entry@ let d:Entry in e d.name@ d.name_len@ w.file@ w.line@ w.col@ pm-note-add end end
 end
 
-#pm-note-add [*, entry:Entry, name, name-n, file:File, line | column] -> [*]
+[*, entry:Entry, name:ptr, name-n:int, file:File, line:int | column:int] -> [*]
 word pm-note-add
     pm-mk pm-mk @ pm-mkn @ pm-mkcap MadeBy.size pm-grow !
     pm-mk @ pm-mkn @ MadeBy.[]
@@ -620,10 +620,10 @@ word pm-note-add
     end
 end
 
-#pm-group [*, keys, n, groups, off-var | idx-var] -> [*]
 # The rows 0 to n - 1 by their key (keys: a cell each, 0 to groups - 1, or
 # -1: in no group), in order in each: idx-var's cells of group g from
 # off-var's cell g to its cell g + 1.
+[*, keys:ptr, n:int, groups:int, off-var:ptr | idx-var:ptr] -> [*]
 word pm-group
     let keys n groups ov iv in
         ov @ if ov @ hfree iv @ hfree end
@@ -650,8 +650,8 @@ word pm-group
     end
 end
 
-#pm-index [*] -> [*]
 # The call index, made when it is not or the program changed since.
+[*] -> [*]
 word pm-index
     pm-to @ 0 != pm-calls @ ncalls @ == and pm-words @ nwords @ == and if ret end
     pm-to @ if pm-to @ hfree pm-mark @ hfree end
@@ -675,8 +675,8 @@ word pm-index
     end
 end
 
-#pm-callees [* | entry] -> [* | list]
 # The definitions it calls, each once, in the order of its first calls.
+[* | entry:Entry] -> [* | list:List]
 word pm-callees
     pm-index
     pm-walk 1 +!
@@ -698,8 +698,8 @@ word pm-callees
     end
 end
 
-#pm-callers [* | entry] -> [* | list]
 # The program's definitions that call it, in the order they were made.
+[* | entry:Entry] -> [* | list:List]
 word pm-callers
     pm-index
     pm-walk 1 +!
@@ -721,9 +721,9 @@ word pm-callers
     end
 end
 
-#pm-reached? [* | entry] -> [* | flag]
 # The program reaches it from main (or a word kept whole): by the calls as
 # they were read, or, once the code is made, by those the optimizer left.
+[* | entry:Entry] -> [* | flag:int]
 word pm-reached?
     pm-rch @ 0 == if
         pm-rch nwords @ 1 max halloc !
@@ -743,29 +743,29 @@ word pm-reached?
     pm-num pm-rch @ + u8@
 end
 
-#pg-handled? [*] -> [* | flag]
 # Something handles an event published after the parse (the stream alone
 # does not).
+[*] -> [* | bool]
 word pg-handled? "program.checked" ev-handled? "program.emitted" ev-handled? or "program.built" ev-handled? or end
 
-#pm-drop [*] -> [*]
 # The indexes made again when next asked for (another phase, or the
 # program changed).
+[*] -> [*]
 word pm-drop
     pm-calls -1 ! pm-mkw -1 !
     pm-rch @ if pm-rch @ hfree pm-rch 0 ! end
 end
 
-#pm-file-num [* | file] -> [* | i]
+[* | file:File] -> [* | i:int]
 inline word pm-file-num files - File.size / end
 
-#pm-made [* | entry:Entry] -> [* | record:MadeBy]
 # What made it (pm-note-made's record; 0: it is written in a file).
+[* | entry:Entry] -> [* | record:MadeBy]
 word pm-made pm-num pm-mkof pm-cell @ dup if 1 - pm-mk @ swap MadeBy.[] end end
 
-#pm-place [* | entry:Entry] -> [*, file | line]
 # Where it is: the file and line of what made it, or its keyword's, or its
 # name's (an extern's); file 0: nowhere.
+[* | entry:Entry] -> [*, file:File|0 | line:int]
 word pm-place
     let e in
         e pm-made dup if dup MadeBy.file@ swap MadeBy.line@ ret end
@@ -788,16 +788,16 @@ word pm-place
     end
 end
 
-#pm-made-place [* | entry:Entry] -> [*, file | line]
 # pm-place, the records of what made the definitions looked up first.
+[* | entry:Entry] -> [*, file:File | line:int]
 word pm-made-place pm-makers pm-place end
 
-#pm-line< [*, i | j] -> [* | flag]
 # Definition i's line is before j's.
+[*, i:int | j:int] -> [* | bool]
 word pm-line< pm-lns pm-cell @ swap pm-lns pm-cell @ > end
 
-#pm-makers [*] -> [*]
 # pm-mkof made, when it is not or the program changed since.
+[*] -> [*]
 word pm-makers
     pm-mkof @ 0 != pm-mkw @ nwords @ == and if ret end
     pm-mkof @ if pm-mkof @ hfree pm-lns @ hfree end
@@ -813,9 +813,9 @@ word pm-makers
     end
 end
 
-#pm-defs [*] -> [* | list]
 # The program's definitions: by file, in the order the files were read,
 # then by line.
+[*] -> [* | list:List]
 word pm-defs
     pm-makers
     0 0 list-make
@@ -856,14 +856,14 @@ word pm-defs
     end
 end
 
-#pm-made? [* | file:File] -> [* | flag]
 # A text the compiler made, no file of its own (a frontend's tokens, a
 # definition written again, added source).
+[* | file:File] -> [* | bool]
 word pm-made? dup File.dev@ swap File.ino@ over 0 == if drop drop 1 else drop drop 0 end end
 
-#pm-files [*] -> [* | list]
 # The paths of the files read, each once: the program's own first, then
 # the stdlib's, in the order they were read.
+[*] -> [* | list:List]
 word pm-files
     list-make map-make
     let l seen in
@@ -887,8 +887,8 @@ word pm-files
     end
 end
 
-#pm-imports [*] -> [* | list]
 # The imports read: maps {path resolved file line own?}.
+[*] -> [* | list:List]
 word pm-imports
     list-make
     let l in
@@ -920,8 +920,8 @@ end
 # The types: the structs, cstructs and cunions read (see l2s_structs.sl),
 # and enum.sl's, which it keeps in ct_store.sl's store.
 
-#pm-const [*, addr, n, suffix | suffix-n] -> [*, value | flag]
 # The value of the word named by the two texts, one that is a number.
+[*, addr:ptr, n:int, suffix:ptr | suffix-n:int] -> [*, value:int | bool]
 word pm-const
     ct-tb-n @
     let a n b bn s in
@@ -939,18 +939,18 @@ word pm-const
     end
 end
 
-#pm-put-const [*, map, key, key-n, addr, n, suffix | suffix-n] -> [*]
 # The map's key: the value of the word named by the texts, or nil.
+[*, map:Map, key:ptr, key-n:int, addr:ptr, n:int, suffix:ptr | suffix-n:int] -> [*]
 word pm-put-const
     pm-const
     let m k kn v ok in m k kn ok if 0 v else 7 0 end map-sput end
 end
 
-#pm-field [* | field:FieldRec] -> [* | map]
 # A struct's field {name offset size count type array? open? signed? holds kind},
 # count 1 when it is no array (array? 0), 0 when its length is open (size: one element's); holds what it, or an element, is:
 # "value" (it is read and written, signed? or not), "struct" or "bytes"; kind the
 # value's kind or the struct's name (nil: none).
+[* | field:FieldRec] -> [* | map:Map]
 word pm-field
     map-make
     let f:FieldRec m in
@@ -975,8 +975,8 @@ word pm-field
     end
 end
 
-#pm-struct-map [* | struct] -> [* | map]
 # A struct's map.
+[* | struct:int] -> [* | map:Map]
 word pm-struct-map
     sr-ent map-make list-make
     let s:StructRec m l in
@@ -993,8 +993,8 @@ word pm-struct-map
     end
 end
 
-#pm-store [*] -> [* | map]
 # ct_store.sl's store (an empty map: not used).
+[*] -> [* | map:ptr]
 word pm-store
     # (its entry in the chain of its name: after the parse a macro never
     # expanded is unregistered)
@@ -1008,12 +1008,12 @@ word pm-store
     map-make
 end
 
-#pm-get [*, map, key | key-n] -> [* | payload]
 # The map's value at the key (0: none).
+[*, map:Map, key:ptr | key-n:int] -> [* | payload:any]
 word pm-get map-lookup if nip else 2drop 0 end end
 
-#pm-enum-map [* | record] -> [* | map]
 # enum.sl's record of a type as a type's map.
+[* | record:Map] -> [* | map:Map]
 word pm-enum-map
     map-make list-make
     let r m l in
@@ -1056,8 +1056,8 @@ word pm-enum-map
     end
 end
 
-#pm-variant? [* | struct] -> [* | flag]
 # The record is of one of enum.sl's variants.
+[* | struct:int] -> [* | bool]
 word pm-variant?
     sr-ent
     let s:StructRec in
@@ -1071,9 +1071,9 @@ word pm-variant?
     end
 end
 
-#pm-types [*] -> [* | list]
 # The program's types: maps {name form size align file line own? fields}, the
 # structs, then enum.sl's.
+[*] -> [* | list:List]
 word pm-types
     list-make
     let l in
@@ -1100,7 +1100,7 @@ word pm-types
     end
 end
 
-#pm-word-name [* | op] -> [*, addr | n]
+[* | op:int] -> [*, addr:ptr | n:int]
 word pm-word-name
     match
         [0] => "ct-program-defs" [1] => "ct-program-types" [2] => "ct-program-imports" [3] => "ct-program-files"
@@ -1108,10 +1108,10 @@ word pm-word-name
     end
 end
 
-#b-program-model [* | op] -> [*]
 # The words reading the program: ct-program-defs (0), ct-program-types (1),
 # ct-program-imports (2), ct-program-files (3), ct-def-callees (4),
 # ct-def-callers (5), ct-def-reached? (6), ct-def-own? (7).
+[* | op:int] -> [*]
 word b-program-model
     let op in
         # (the types read so far)
@@ -1138,8 +1138,8 @@ end
 
 # ---- --emit-model ------------------------------------------------------------
 
-#pm-made-by [* | record:MadeBy] -> [* | map]
 # {name file line column}: what made a definition (pm-note-made's record).
+[* | record:MadeBy] -> [* | map:Map]
 word pm-made-by
     map-make
     let r:MadeBy m in
@@ -1151,9 +1151,9 @@ word pm-made-by
     end
 end
 
-#pm-found [* | entry] -> [*, cells | left]
 # The cells it takes and leaves (-1: not known), of a word without an
-# effect comment.
+# effect.
+[* | entry:Entry] -> [*, cells:any | left:any]
 word pm-found
     let e:Entry in
         e.kind@ 1 == if 0 1 ret end
@@ -1162,13 +1162,13 @@ word pm-found
     end
 end
 
-#pm-cells [* | n] -> [*, kind:int | payload:any]
 # A count of cells, or nil (-1).
+[* | n:int] -> [*, kind:int | payload:any]
 word pm-cells dup 0 < if drop 7 0 else 0 swap end end
 
-#pm-written [* | entry] -> [* | map]
 # {file line column}: where a word ct-parser-inject-as put in the input is
 # written (0: it is no such word).
+[* | entry:Entry] -> [* | map:Map|0]
 word pm-written
     let e in
         e def-name-at dup xi-outer if addr-place else drop 0 0 end
@@ -1184,12 +1184,12 @@ word pm-written
     end
 end
 
-#pm-def-map [* | entry] -> [* | map]
 # A definition's map in the model: {name kind file line own? in out effect
 # doc written made_by}, in and out the cells it takes and leaves (declared, its
 # comment's or those the stack check found; null: not known, out also of a
 # word that does not return), effect its comment's, doc what
 # ct-definition-set-doc gave it.  (leaves is added after: ko-leaves.)
+[* | entry:Entry] -> [* | map:Map]
 word pm-def-map
     map-make
     let e m in
@@ -1216,7 +1216,11 @@ word pm-def-map
         e lw-rec Def.effect@ dup if
             m swap let ef:Effect in "effect" 1 ef.text@ ef.text_len@ ef-one-line ct-str map-sput end
         else
-            drop fx-ok @ if m "effect" 1 fx-txa @ fx-txn @ ct-str map-sput end
+            drop e Entry.name@ e Entry.name_len@ ks-find
+            let g:GivenEffect in
+                g if m "effect" 1 g.written@ g.written_len@ ct-str map-sput
+                elif fx-ok @ if m "effect" 1 fx-txa @ fx-txn @ ct-str map-sput end
+            end
         end
         e dc-find let da dn in dn if m "doc" 1 da dn ct-str map-sput end end
         e pm-written let w in w if m "written" 8 w map-sput end end
@@ -1226,8 +1230,8 @@ word pm-def-map
     end
 end
 
-#pm-write-list [*, key, key-n | list:List] -> [*]
 # "KEY": [values], a value a line, into ct-tb.
+[*, key:ptr, key-n:int | list:List] -> [*]
 word pm-write-list
     let ka kn l:List in
         ka kn tb-json ":[" tb-append
@@ -1240,8 +1244,8 @@ word pm-write-list
     end
 end
 
-#pm-write [*, path, addr | n] -> [*]
 # The text written as the file (its directories made).
+[*, path:ptr, addr:ptr | n:int] -> [*]
 word pm-write
     let path a n in
         path oa-mkdirs
@@ -1260,8 +1264,8 @@ word pm-write
     end
 end
 
-#pm-emit [*] -> [*]
 # --emit-model's file: {"defs":[...],"types":[...],"imports":[...]}.
+[*] -> [*]
 word pm-emit
     pm-path @ 0 == if ret end
     pg-phase @ pg-phase 2 !
@@ -1295,29 +1299,29 @@ global plg-lint     # 1: a lint is
 global plg-on       # 1: the plugins are being loaded
 global plg-own      # 1: it is looked for in the compiler's own stdlib only
 
-#plg-dir [*] -> [*, addr | n]
 # The directory, in an import's, of what is looked for.
+[*] -> [*, addr:ptr | n:int]
 word plg-dir plg-meta @ if "meta/" elif plg-lint @ if "plugins/lint/" else "plugins/" end end
 
-#plg-add [*, addr | n] -> [*]
 # An option -p's value; ":NAME" for a plugin of the compiler's own, which an
 # option stands for.
+[*, addr:ptr | n:int] -> [*]
 word plg-add
     plg-list @ 0 == if plg-list list-make ! end
     let a n in plg-list @ 1 a n ct-str list-push end
 end
 
-#input-file [*] -> [* | rec]
 # The input's file record.
+[*] -> [* | rec:ptr]
 word input-file plg-files @ files entry end
 
-#b-plugin-arg [*] -> [*]
-# ct-plugin-arg [*] -> [* | arg]: the argument given to the plugin whose
+# ct-plugin-arg [*] -> [* | arg:any]: the argument given to the plugin whose
 # plugin-init runs, nil when none.
+[*] -> [*]
 word b-plugin-arg plg-arg @ if 1 plg-arg @ else 7 0 end cpush end
 
-#plg-is-path? [*, addr | n] -> [* | flag]
 # NAME is a path: it has a / or ends in .sl.
+[*, addr:ptr | n:int] -> [* | bool]
 word plg-is-path?
     let a n in
         a n '/' index_of_byte 0 >= if 1 ret end
@@ -1325,8 +1329,8 @@ word plg-is-path?
     end
 end
 
-#plg-stem [*, addr | n] -> [*, addr | n]
 # The name of a plugin's words: the file's, without .sl.
+[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
 word plg-stem
     let a n in
         a n dir-length
@@ -1337,9 +1341,9 @@ word plg-stem
     end
 end
 
-#plg-dirs [*, quotation] -> [*]
 # The directories plugins are looked for in, as an import's: each a word
-# [*, addr | n] -> [* | stop?] runs on, until one gives 1.
+# [*, addr:ptr | n:int] -> [* | stop?:any] runs on, until one gives 1.
+[* | quotation:ptr] -> [*]
 word plg-dirs
     let w in
         plg-own @ not if
@@ -1360,8 +1364,8 @@ global plg-real     # and the file it is
 global plg-best     # plg-near's: the nearest name yet, and its distance
 global plg-bestd
 
-#plg-try [*, dir | dir-len] -> [* | found?]
 # The file (the token) looked for in the directory.
+[*, dir:ptr | dir-len:int] -> [* | found?:int]
 word plg-try
     let a n in
         # (a directory without its /)
@@ -1380,12 +1384,12 @@ word plg-try
     end
 end
 
-#plg-tried [*, dir | dir-len] -> [* | 0]
 # "\n  - PATH", for the error.
+[*, dir:ptr | dir-len:int] -> [* | int]
 word plg-tried tried+ 0 end
 
-#plg-see [*, dir | dir-len] -> [* | 0]
 # The plugins in the directory compared with the name (plg-tok).
+[*, dir:any | dir-len:any] -> [* | int]
 word plg-see
     ct-tb-n @
     let s in
@@ -1413,7 +1417,7 @@ word plg-see
     end
 end
 
-#plg-unfound [* | name] -> [*]
+[* | name:StrRec] -> [*]
 word plg-unfound
     ct-tb-n @
     let nm s in
@@ -1431,9 +1435,9 @@ word plg-unfound
     end
 end noreturn
 
-#plg-find [* | name] -> [* | path]
 # The plugin's file (plg-meta: the metaprogram's), an error when there is
 # none.
+[* | name:StrRec] -> [* | path:any]
 word plg-find
     let nm in
         plg-found 0 !
@@ -1452,16 +1456,16 @@ word plg-find
     end
 end
 
-#plg-text [* | from] -> [*]
 # The text put into ct-tb from there on read as <plugins>.
+[* | from:int] -> [*]
 word plg-text
     tb-take
     at-end 0 !
     str-text "<plugins>" compile-text
 end
 
-#plg-read [*, path, addr | n] -> [*]
 # The plugin's file read as that name, and its plugin-init run.
+[*, path:StrRec, addr:ptr | n:int] -> [*]
 word plg-read
     let path na nn in
         # (read once, its plugin-init run for each -p)
@@ -1498,8 +1502,8 @@ word plg-read
     end
 end
 
-#plg-one [*, addr | n] -> [*]
 # The plugin NAME[=ARG] loaded.
+[*, addr:ptr | n:int] -> [*]
 word plg-one
     let a n in
         n 1 > and-if a u8@ ':' == end if 1 a+! -1 n+! plg-own 1 ! end
@@ -1531,8 +1535,8 @@ end
 
 global start-list   # the words ct-program-at-start was given (names; 0: none)
 
-#each-start [* | fn] -> [*]
-# fn [* | entry] -> [*] run with each of them.
+# fn run with each of them.
+[* | fn:ptr(entry:any -> )] -> [*]
 word each-start
     let fn in
         start-list @ not if ret end
@@ -1540,8 +1544,8 @@ word each-start
     end
 end
 
-#code-hook-check [*, name-addr | name-n] -> [*]
 # An error unless a program is built whose code is not made yet.
+[*, name-addr:ptr | name-n:int] -> [*]
 word code-hook-check
     ct-tb-n @
     let a n s in
@@ -1552,9 +1556,9 @@ word code-hook-check
     end
 end
 
-#b-program-at-start [*] -> [*]
-# ct-program-at-start [* | name] -> [*]: the word is called at the program's
+# ct-program-at-start [* | name:any] -> [*]: the word is called at the program's
 # start, before main, in the order given.
+[*] -> [*]
 word b-program-at-start
     "ct-program-at-start" code-hook-check
     "ct-program-at-start" cpop-string-for own-ct-name
@@ -1577,17 +1581,17 @@ word b-program-at-start
     end
 end
 
-#b-program-frame-table [*] -> [*]
 # ct-program-frame-table [*] -> [*]: the program has the tables __l2_frames
 # (frame-table) and __l2_prof_lines (of no lines unless a plugin asked, at
 # -O3), and __l2_text_end after its code.
+[*] -> [*]
 word b-program-frame-table "ct-program-frame-table" code-hook-check opt-prof 1 ! end
 
-#b-program-call-lines [*] -> [*]
 # ct-program-call-lines [*] -> [*]: ct-program-frame-table, and a return
 # address tells the word and the line of its call: the program has its
 # code's lines (.debug_line), no word is copied into its callers, and no
 # last call is a jump.
+[*] -> [*]
 word b-program-call-lines
     "ct-program-call-lines" code-hook-check
     plg-on @ not if
@@ -1605,9 +1609,9 @@ global pt-size      # the bytes of room each has at __l2_points
 global pt-blocks    # 1: a point at each block's start too (ct-program-point-blocks)
 global pt-block     # a block starts here: the next place gets a point of its own
 
-#b-program-point-code [*] -> [*]
-# ct-program-point-code [*, code | size] -> [*]: the code is written at each
+# ct-program-point-code [*, code:any | size:any] -> [*]: the code is written at each
 # line of the program's words, with size bytes for each point.
+[*] -> [*]
 word b-program-point-code
     "ct-program-point-code" code-hook-check
     cpop "ct-program-point-code" cpop-string-for ct-tb-n @
@@ -1637,14 +1641,14 @@ word b-program-point-code
     end
 end
 
-#b-program-point-blocks [*] -> [*]
 # ct-program-point-blocks [*] -> [*]: the points are also at the start of
 # each block: after a branch, and where one goes to.
+[*] -> [*]
 word b-program-point-blocks "ct-program-point-blocks" code-hook-check 1 pt-blocks! end
 
-#b-program-points [*] -> [*]
-# ct-program-points [*] -> [* | text]: the points of the words the program
+# ct-program-points [*] -> [* | text:any]: the points of the words the program
 # reaches, by number: "PATH\tLINE\tWORD\n" each.
+[*] -> [*]
 word b-program-points
     opt-cov @ and-if pg-phase @ 2 > end not if
         "[ct-argument-invalid] ct-program-points: the points are known in a program.emitted or program.built handler, with ct-program-point-code" fail-tok
@@ -1665,9 +1669,9 @@ word b-program-points
     end
 end
 
-#b-file-write [*] -> [*]
-# ct-file-write [*, path | text] -> [* | errno]: the file made of the text;
+# ct-file-write [*, path:any | text:any] -> [* | errno:any]: the file made of the text;
 # 0, or the negative errno.
+[*] -> [*]
 word b-file-write
     # (the build cache: a compile that writes files is made again)
     bc-fx 1 !
@@ -1690,8 +1694,8 @@ word b-file-write
     end
 end
 
-#plg-load [*] -> [*]
 # The plugins of the command line, in their order, then the lints asked for.
+[*] -> [*]
 word plg-load
     plg-paths list-make ! plg-on 1 !
     plg-list @ if
@@ -1713,9 +1717,9 @@ end
 
 global opt-meta     # the source is a metaprogram
 
-#meta-given [*] -> [*, value | i]
 # The --metaprogram before `--`: its index in argv, and its value (C
 # strings; 0 0: none, or no value after it).
+[*] -> [*, value:any | i:int]
 word meta-given
     1
     let i in
@@ -1735,9 +1739,9 @@ word meta-given
     end
 end
 
-#meta-begin [*] -> [*, input | i]
 # With --metaprogram, its file as the input, the arguments after it left
 # for it and none read as l2s's own (i: argc); else 0 1.
+[*] -> [*, input:any | i:int]
 word meta-begin
     meta-given
     let v i in
@@ -1755,8 +1759,8 @@ word meta-begin
     end
 end
 
-#meta-path [* | name] -> [* | path]
 # The metaprogram's file: a path, or meta/NAME.sl where imports are.
+[* | name:ptr] -> [* | path:ptr]
 word meta-path
     plg-meta 1 !
     dup strlen ct-str plg-find
@@ -1764,9 +1768,9 @@ word meta-path
     str-text c-copy
 end
 
-#build-lock [* | dir] -> [*]
 # Held until the program compiled into the directory runs: others that
 # want it at the same time wait, and find it up to date.
+[* | dir:ptr] -> [*]
 word build-lock
     ct-tb-n @
     let s in
@@ -1797,9 +1801,9 @@ global bn-l         # the body's tokens (a list), and the next one's index
 global bn-i
 global bn-sc        # the names of the let blocks around the node
 
-#bn-tokens [* | entry] -> [* | list]
 # The tokens of the definition's body, read where the parser read them (0:
 # its text is not known); of a body given in this round, that one's.
+[* | entry:Entry] -> [* | list:any]
 word bn-tokens
     dup lw-rec Def.logged@ 0 == if
         dup def-has-code? over Entry.flags@ 0x200010 band 0 == and if md-body-of else drop 0 end
@@ -1815,13 +1819,13 @@ word bn-tokens
     end
 end
 
-#bn-kept [* | list] -> [*]
 # The token read, added to the list.
+[* | list:List] -> [*]
 word bn-kept 3 tok-value list-push end
 
-#bn-each-token [*, entry, to:any | each] -> [* | flag]
-# The word each `[* | to] -> [*]` called at every token of the definition's
+# The word each `[* | to:any] -> [*]` called at every token of the definition's
 # text, from its modifiers or `word` to its `end` (0: its text is not known).
+[*, entry:Entry, to:any | each:ptr] -> [* | bool]
 word bn-each-token
     let e to each in
         # (a replaced body's: that text, not its declaration's, def-places)
@@ -1852,11 +1856,11 @@ word bn-each-token
     end
 end
 
-#bn-text [*, list:List | i] -> [*, addr | n]
 # A token's text, of a list of them.
+[*, list:List | i:int] -> [*, addr:ptr | n:int]
 word bn-text list-at Value.payload@ @ str-text end
 
-#bn-slice [*, from:int, to | list] -> [* | list']
+[*, from:int, to:int | list:List] -> [* | list:List]
 word bn-slice
     list-make
     let a b l r in
@@ -1868,21 +1872,21 @@ word bn-slice
     end
 end
 
-#bn-peek [* | k] -> [*, addr | n]
 # The text of the token k after the next (0 0: none).
+[* | k:int] -> [*, addr:ptr | n:int]
 word bn-peek bn-i @ + dup bn-l @ @ < if bn-l @ swap bn-text else drop 0 0 end end
 
-#bn-is? [*, k, addr | n] -> [* | flag]
+[*, k:int, addr:ptr | n:int] -> [* | bool]
 word bn-is?
     let k a n in k bn-peek a n s= end
 end
 
-#bn-next [*] -> [* | token]
 # The next token, taken.
+[*] -> [* | token:any]
 word bn-next bn-l @ bn-i @ list-at Value.payload@ bn-i bn-i @ 1 + ! end
 
-#bn-clause? [*] -> [* | flag]
 # The next tokens are a match clause's `[pattern] =>`.
+[*] -> [* | bool]
 word bn-clause?
     0 "[" bn-is? not if 0 ret end
     1
@@ -1892,8 +1896,8 @@ word bn-clause?
     end
 end
 
-#bn-closer? [*] -> [* | flag]
 # The next token ends a body.
+[*] -> [* | bool]
 word bn-closer?
     0 bn-peek
     match
@@ -1901,7 +1905,7 @@ word bn-closer?
     end
 end
 
-#bn-new [*, token, op-addr | op-n] -> [* | node]
+[*, token:ptr, op-addr:ptr | op-n:int] -> [* | node:Map]
 word bn-new
     map-make
     let t a n m in
@@ -1913,9 +1917,9 @@ word bn-new
     end
 end
 
-#bn-seq [* | where] -> [* | list]
 # The nodes to the token that ends the body (left to be read): in a match
 # (1) also to the next clause, in an elif's condition (2) to its if.
+[* | where:int] -> [* | list:List]
 word bn-seq
     list-make
     let c l in
@@ -1931,8 +1935,8 @@ word bn-seq
     end
 end
 
-#bn-part [*, node, op-addr | op-n] -> [* | part]
 # A part of the block, the next token its first.
+[*, node:Map, op-addr:ptr | op-n:int] -> [* | part:Map]
 word bn-part
     bn-next -rot bn-new
     let m p in
@@ -1947,17 +1951,17 @@ word bn-part
     end
 end
 
-#bn-close [* | node] -> [*]
 # The block's end, when it is there.
+[* | node:Map] -> [*]
 word bn-close
     let m in
         0 "end" bn-is? 0 "again" bn-is? or if m "end" 3 bn-next map-sput end
     end
 end
 
-#bn-names [* | node] -> [*]
 # The names of a let or for block: the tokens to `in`; they are in
 # scope from there on.
+[* | node:Map] -> [*]
 word bn-names
     list-make
     let m l in
@@ -1975,7 +1979,7 @@ word bn-names
     end
 end
 
-#bn-local? [*, addr | n] -> [* | flag]
+[*, addr:ptr | n:int] -> [* | bool]
 word bn-local?
     let a n in
         bn-sc @ @ for bn-sc @ bn-sc @ @ r@ - list-text a n s= if 1 ret end end
@@ -1983,10 +1987,10 @@ word bn-local?
     end
 end
 
-#bn-children [* | node] -> [*]
+[* | node:Map] -> [*]
 word bn-children "children" 2 0 bn-seq map-sput end
 
-#bn-if [* | node] -> [*]
+[* | node:Map] -> [*]
 word bn-if
     let m in
         m bn-children
@@ -1999,7 +2003,7 @@ word bn-if
     end
 end
 
-#bn-match [* | node] -> [*]
+[* | node:Map] -> [*]
 word bn-match
     let m in
         m "children" 2 1 bn-seq map-sput
@@ -2016,8 +2020,8 @@ word bn-match
     end
 end
 
-#bn-scoped [* | node] -> [*]
 # let and `for i in`: names, then the body that sees them.
+[* | node:Map] -> [*]
 word bn-scoped
     bn-sc @ @
     let m k in
@@ -2026,8 +2030,8 @@ word bn-scoped
     end
 end
 
-#bn-flat [*, node, addr | n] -> [*]
 # A list literal's or a quotation's tokens to the one that closes it.
+[*, node:Map, addr:ptr | n:int] -> [*]
 word bn-flat
     list-make
     let m a n l in
@@ -2039,8 +2043,8 @@ word bn-flat
     end
 end
 
-#bn-node [*] -> [* | node]
 # The next token's node, with what it opens.
+[*] -> [* | node:Map]
 word bn-node
     bn-next dup @ str-text
     let t a n in
@@ -2069,9 +2073,9 @@ word bn-node
     end
 end
 
-#bn-leaf [*, token, addr | n] -> [* | node]
 # A token's node that is of no block of the language: a literal, a local,
 # or a word, which may be a macro that opens a block.
+[*, token:ptr, addr:ptr | n:int] -> [* | node:Map]
 word bn-leaf
     let t a n in
         a u8@ '"' == if t "str" bn-new ret end
@@ -2116,8 +2120,8 @@ word bn-leaf
     end
 end
 
-#bn-word [*, node, addr | n] -> [* | entry]
 # The node's name and def: the word named (0: a built-in, or none).
+[*, node:Map, addr:ptr | n:int] -> [* | entry:Entry]
 word bn-word
     let m a n in
         m "name" 1 a n ct-str map-sput
@@ -2129,8 +2133,8 @@ word bn-word
     end
 end
 
-#bn-read [* | entry] -> [* | list]
 # The body's nodes (0: its text is not known).
+[* | entry:Entry] -> [* | list:any]
 word bn-read
     let e in
         e bn-tokens dup 0 == if ret end
@@ -2148,10 +2152,10 @@ word bn-read
     end
 end
 
-#bn-write [*, list:List, kind:int | payload:any] -> [*]
 # The tokens of a tree, or of any value in it, added to the list: a node's,
 # a token, a list's; a string's or a Syntax's are read from its text; an
 # integer is its digits.
+[*, list:List, kind:int | payload:any] -> [*]
 word bn-write
     let l k v in
         k match
@@ -2172,7 +2176,7 @@ word bn-write
     end
 end
 
-#bn-number [* | n] -> [* | token]
+[* | n:Map] -> [* | token:ptr]
 word bn-number
     64 ct-alloc
     let v t in
@@ -2181,9 +2185,9 @@ word bn-number
     end
 end
 
-#bn-op [*, list:List | op:LogOp] -> [*]
 # {op data line column file} of an op logged (more of them, at its place,
 # for one that holds a quotation's), added to the list.
+[*, list:List | op:LogOp] -> [*]
 word bn-op
     over List.count@ over LogOp.file@ dup if file-abs-path end
     let l:List o:LogOp k f in
@@ -2202,8 +2206,8 @@ word bn-op
     end
 end
 
-#bn-ops [*, from:LogOp | to:LogOp] -> [* | list]
 # The ops logged there, as ct-definition-body gives them with their places.
+[*, from:LogOp | to:LogOp] -> [* | list:List]
 word bn-ops
     list-make
     let p q l in
@@ -2212,8 +2216,8 @@ word bn-ops
     end
 end
 
-#bn-const-ops [* | entry:Entry] -> [* | list]
 # The operation a const compiles to: its literal's, at its name.
+[* | entry:Entry] -> [* | list:List]
 word bn-const-ops
     let e:Entry in
         map-make list-make
@@ -2232,9 +2236,9 @@ word bn-const-ops
     end
 end
 
-#bn-replace [*, entry, kind:int | payload:any] -> [*]
 # ct-def-replace: a new body for the word, read once the handlers of the
 # event have run.
+[*, entry:Entry, kind:int | payload:any] -> [*]
 word bn-replace
     let e k v in
         k 1 == k 4 == or if
@@ -2251,8 +2255,8 @@ word bn-replace
     end
 end
 
-#b-def-tree [* | op] -> [*]
 # ct-def-ops (0), ct-def-tree (1), ct-def-replace (2).
+[* | op:int] -> [*]
 word b-def-tree
     match
         [0] =>
@@ -2287,12 +2291,12 @@ global lint-held    # the warnings told while the lints run: records of 9 cells 
 global lint-now     # the lint running (its name)
 global lint-span    # what the warning being told has besides its start (a LintSpan; 0: nothing)
 
-#lint-names [*] -> [*, addr | n]
 # The lints of -W all that are plugins.
+[*] -> [*, addr:ptr | n:int]
 word lint-names "self-recursion unreachable idiom exit-code main-effect unused unused-import syscall-names stack-juggling else-if elif-condition" end
 
-#lint-ask [*, addr | n] -> [*]
 # -W NAME: the lint is loaded.
+[*, addr:ptr | n:int] -> [*]
 word lint-ask
     let a n in
         lint-want @ 0 == if lint-want list-make ! end
@@ -2300,14 +2304,14 @@ word lint-ask
     end
 end
 
-#lint-drop [*, addr | n] -> [*]
 # -W no-NAME.
+[*, addr:ptr | n:int] -> [*]
 word lint-drop
     lint-want @ 0 == if 2drop ret end
     lint-want @ -rot list-index-text dup 0 >= if lint-want @ swap list-delete else drop end
 end
 
-#lint-ask-all [*] -> [*]
+[*] -> [*]
 word lint-ask-all
     lint-names
     let a n in
@@ -2321,8 +2325,8 @@ word lint-ask-all
     end
 end
 
-#lint-load [*] -> [*]
 # The lints asked for, read.
+[*] -> [*]
 word lint-load
     lint-want @ 0 == if ret end
     lint-want @ @ for i in
@@ -2340,9 +2344,9 @@ word lint-load
     end
 end
 
-#b-lint-define [*] -> [*]
-# ct-lint-define [*, name | word] -> [*]: the word [* | defs] -> [*] is the
+# ct-lint-define [*, name:any | word:any] -> [*]: the word [* | defs:any] -> [*] is the
 # lint of that name.
+[*] -> [*]
 word b-lint-define
     "ct-lint-define" cpop-string-for own-ct-name
     "ct-lint-define" cpop-string-for
@@ -2367,12 +2371,12 @@ struct LintSpan
     field related List*     # maps {file line column end_line end_column} (0: none)
 end
 
-#map-int [*, map:Map, key | key-n] -> [* | n]
 # The integer under the key (0: none).
+[*, map:Map, key:ptr | key-n:int] -> [* | n:int]
 word map-int map-lookup drop swap if drop 0 end end
 
-#span-of [* | map] -> [* | span:LintSpan]
 # (0: the place has neither an end nor others related to it)
+[* | map:Map] -> [* | span:LintSpan]
 word span-of
     let m:Map in
         m "related" map-lookup drop swap 2 != if drop 0 end
@@ -2394,8 +2398,8 @@ word span-of
     end
 end
 
-#span-note [*, span:LintSpan | file:File] -> [*]
 # The related places as a note, those of the file itself by line and column.
+[*, span:LintSpan | file:File] -> [*]
 word span-note
     ct-tb-n @
     let sp:LintSpan f s in
@@ -2417,22 +2421,22 @@ word span-note
     end
 end
 
-#span-json [* | span:LintSpan] -> [*]
 # Its end and related places, more keys of --diagnostics-format json's record.
+[* | span:LintSpan] -> [*]
 word span-json
     let s:LintSpan in
-        s.end_line@ if ",\"end_line\":" type s.end_line@ put-dec ",\"end_column\":" type s.end_col@ put-dec end
+        s.end_line@ if ",\"end_line\":" put s.end_line@ put-dec ",\"end_column\":" put s.end_col@ put-dec end
         s.related@ if
-            ",\"related\":[" type
+            ",\"related\":[" put
             s.related@ let l:List in
                 l.count@ for i in
                     l i list-at Value.payload@
                     let m in
                         i if ',' emit end
-                        "{\"path\":" type m "file" map-lookup drop nip str-text json-str
-                        ",\"line\":" type m "line" map-int put-dec ",\"column\":" type m "column" map-int put-dec
-                        ",\"end_line\":" type m "end_line" map-int put-dec
-                        ",\"end_column\":" type m "end_column" map-int put-dec '}' emit
+                        "{\"path\":" put m "file" map-lookup drop nip str-text json-str
+                        ",\"line\":" put m "line" map-int put-dec ",\"column\":" put m "column" map-int put-dec
+                        ",\"end_line\":" put m "end_line" map-int put-dec
+                        ",\"end_column\":" put m "end_column" map-int put-dec '}' emit
                     end
                 end
             end
@@ -2441,23 +2445,23 @@ word span-json
     end
 end
 
-#span-sarif [* | span:LintSpan] -> [*]
 # Its related places as SARIF's relatedLocations.
+[* | span:LintSpan] -> [*]
 word span-sarif
     LintSpan.related@ let l:List in
         l 0 == if ret end
-        ",\"relatedLocations\":[" type
+        ",\"relatedLocations\":[" put
         l.count@ for i in
             l i list-at Value.payload@
             let m in
                 i if ',' emit end
-                "{\"physicalLocation\":{\"artifactLocation\":{\"uri\":" type m "file" map-lookup drop nip str-text json-str
-                "},\"region\":{\"startLine\":" type m "line" map-int put-dec
-                ",\"startColumn\":" type m "column" map-int put-dec
+                "{\"physicalLocation\":{\"artifactLocation\":{\"uri\":" put m "file" map-lookup drop nip str-text json-str
+                "},\"region\":{\"startLine\":" put m "line" map-int put-dec
+                ",\"startColumn\":" put m "column" map-int put-dec
                 m "end_line" map-int if
-                    ",\"endLine\":" type m "end_line" map-int put-dec ",\"endColumn\":" type m "end_column" map-int put-dec
+                    ",\"endLine\":" put m "end_line" map-int put-dec ",\"endColumn\":" put m "end_column" map-int put-dec
                 end
-                "}}}" type
+                "}}}" put
             end
         end
         ']' emit
@@ -2480,8 +2484,8 @@ struct HeldLint
     field nfixes int
 end
 
-#lint-hold [*, name-addr, name-n, message-addr, message-n, file, line, column | length] -> [*]
 # Kept while the lints run.
+[*, name-addr:ptr, name-n:int, message-addr:ptr, message-n:int, file:File, line:int, column:int | length:int] -> [*]
 word lint-hold
     let na nn ma mn f l c n in
         HeldLint.size ct-alloc
@@ -2500,9 +2504,9 @@ word lint-hold
     end
 end
 
-#lint-before? [*, a:HeldLint | b:HeldLint] -> [* | flag]
 # The place of the warning a is before b's: by file, as they were read,
 # line and column.
+[*, a:HeldLint | b:HeldLint] -> [* | bool]
 word lint-before?
     let a:HeldLint b:HeldLint in
         a.file@ b.file@ != if a.file@ b.file@ < ret end
@@ -2511,8 +2515,8 @@ word lint-before?
     end
 end
 
-#lint-tell [* | list] -> [*]
 # The warnings kept, told in the order of their places.
+[* | list:List] -> [*]
 word lint-tell
     let l in
         l @ for i in
@@ -2545,10 +2549,10 @@ word lint-tell
     end
 end
 
-#lint-program-defs [*] -> [* | list]
 # The definitions the lints look at: the ones of the program's own files
 # (not a plugin's), written there, their names' in the order those were
 # first defined.
+[*] -> [* | list:List]
 word lint-program-defs
     list-make
     let l in
@@ -2567,8 +2571,8 @@ word lint-program-defs
     end
 end
 
-#lint-plugins [*] -> [*]
 # The lints that are plugins, run.
+[*] -> [*]
 word lint-plugins
     lint-defs @ 0 == if ret end
     ct-limits-begin
@@ -2596,8 +2600,8 @@ word lint-plugins
     ct-limits-end
 end
 
-#lint-file [* | path] -> [* | file]
 # The file read of that path (a string; 0: none).
+[* | path:StrRec] -> [* | file:File|0]
 word lint-file
     let p in
         nfiles @ for i in
@@ -2608,8 +2612,8 @@ word lint-file
     end
 end
 
-#place-token [*, file, line | column] -> [*, addr | n]
 # The token at the place in the source (0 bytes: there is none).
+[*, file:File, line:int | column:int] -> [*, addr:ptr | n:int]
 word place-token
     let f ln c in
         f file-abs-path str-text ln source-line not if ret end
@@ -2642,7 +2646,7 @@ word place-token
     end
 end
 
-#origin-place [*, origin, kind | path] -> [*, file, line, column | length]
+[*, origin:Map, kind:int | path:StrRec] -> [*, file:File, line:any, column:any | length:any]
 word origin-place
     nip let m p in
         p lint-file
@@ -2653,10 +2657,10 @@ word origin-place
     end
 end
 
-#cpop-place [*, word-addr | word-n] -> [*, file, line, column | length]
 # A place popped: a token, a definition, or a map with file, line and
 # column (a node's, an operation's), and length if it is not that of the
 # token there.
+[*, word-addr:ptr | word-n:int] -> [*, file:File, line:any, column:any | length:any]
 word cpop-place
     cpop
     let wa wn k v in
@@ -2698,9 +2702,9 @@ word cpop-place
     end
 end
 
-#b-lint-warn [*] -> [*]
-# ct-lint-warn [*, name, text | place] -> [*]: the warning `warning-NAME` at
+# ct-lint-warn [*, name:any, text:any | place:any] -> [*]: the warning `warning-NAME` at
 # the place.
+[*] -> [*]
 word b-lint-warn
     # (a map may say where the place ends and what is related)
     lint-span 0 !
@@ -2714,16 +2718,16 @@ word b-lint-warn
     lint-span 0 !
 end
 
-#b-source-token [*] -> [*]
-# ct-source-token [* | place] -> [* | text]: the token there.
+# ct-source-token [* | place:any] -> [* | text:any]: the token there.
+[*] -> [*]
 word b-source-token
     "ct-source-token" cpop-place drop place-token ct-str 1 swap cpush
 end
 
-#b-file-words [*] -> [*]
-# ct-file-words [* | path] -> [* | map]: how many times each name is a
+# ct-file-words [* | path:any] -> [* | map:any]: how many times each name is a
 # token of the file: `&f` is f, `p:P` a P too, and a quotation's text is
 # read; the names in an :asm body but in its comments and strings.
+[*] -> [*]
 word b-file-words
     "ct-file-words" cpop-string-for
     let p in
@@ -2744,7 +2748,7 @@ word b-file-words
     end
 end
 
-#file-words-read [*, file:File | map:Map] -> [*]
+[*, file:File | map:Map] -> [*]
 word file-words-read
     lex-state tok-count @
     let f m c e l d mf t n tl otc in
@@ -2773,8 +2777,8 @@ word file-words-read
     end
 end
 
-#token-words-counted [*, map:Map, addr | n:int] -> [*]
 # The names in a token's text.
+[*, map:Map, addr:ptr | n:int] -> [*]
 word token-words-counted
     let m:Map a k in
         a u8@ dup '"' == over '\'' == or swap '`' == or if ret end
@@ -2787,8 +2791,8 @@ word token-words-counted
     end
 end
 
-#body-words-counted [*, map:Map, start:ptr | end:ptr] -> [*]
 # The names in an :asm body, but in its comments and strings.
+[*, map:Map, start:ptr | end:ptr] -> [*]
 word body-words-counted
     let m:Map p e in
         while p e < do
@@ -2814,14 +2818,14 @@ word body-words-counted
     end
 end
 
-#asm-gap? [* | byte:int] -> [* | flag:flag]
 # Whether it is between two names of an :asm body.
+[* | byte:int] -> [* | bool]
 word asm-gap?
     let c in c 33 < c ',' == or c '[' == or c ']' == or c ';' == or end
 end
 
-#word-counted [*, map:Map, addr | n] -> [*]
 # The name's count in the map, one more.
+[*, map:Map, addr:ptr | n:int] -> [*]
 word word-counted
     ct-free @
     let m:Map a n fr in
@@ -2845,8 +2849,8 @@ end
 # or, after a %, what the operation is; | separates the ones it may be:
 # "%int exit", "dup|over drop".
 
-#op-named? [*, op:LogOp, addr | n] -> [* | flag]
 # The operation (0: past the last) is what the pattern's name says.
+[*, op:LogOp, addr:ptr | n:int] -> [* | bool]
 word op-named?
     let o:LogOp a n in
         n 1 > and-if a u8@ '%' == end if a 1 + n 1 - op-kind-is? else -1 end
@@ -2855,9 +2859,9 @@ word op-named?
     end
 end
 
-#op-kind-is? [*, addr | n] -> [* | bits]
 # The kinds of operations (a bit each) of a %NAME; 1 << 20 any, 1 << 21 the
 # end, 1 << 22 what ends the word, 1 << 23 a call; -1: no such name.
+[*, addr:ptr | n:int] -> [* | bits:int]
 word op-kind-is?
     match
         ["int"] => 2 ["str"] => 4 ["literal"] => 0x10006 ["word"] => 0x800000 ["branch_zero"] => 16
@@ -2869,7 +2873,7 @@ word op-kind-is?
     end
 end
 
-#op-of? [*, op:LogOp | bits] -> [* | flag]
+[*, op:LogOp | bits:int] -> [* | bool]
 word op-of?
     let o:LogOp b in
         o 0 == if b 0x200000 band 0 != ret end
@@ -2883,8 +2887,8 @@ word op-of?
     end
 end
 
-#op-one-of? [*, op, addr | n] -> [* | flag]
 # The operation is one of the pattern's names, separated by |.
+[*, op:LogOp, addr:ptr | n:int] -> [* | bool]
 word op-one-of?
     let o a n in
         while n 0 > do
@@ -2898,8 +2902,8 @@ word op-one-of?
     end
 end
 
-#ops-match? [*, op, end, addr | n] -> [* | count]
 # How many operations from the one on are the pattern's (0: they are not).
+[*, op:LogOp, end:LogOp, addr:ptr | n:int] -> [* | count:int]
 word ops-match?
     0
     let o e a n c in
@@ -2918,10 +2922,10 @@ word ops-match?
     end
 end
 
-#b-find-ops [*] -> [*]
-# ct-def-find-ops [*, h | pattern] -> [* | list]: where the body's
+# ct-def-find-ops [*, h:any | pattern:any] -> [* | list:any]: where the body's
 # operations are the pattern's, each place a list of them (as
 # ct-def-ops gives them, with their index).
+[*] -> [*]
 word b-find-ops
     "ct-def-find-ops" cpop-string-for str-text
     "ct-def-find-ops" md-reader lw-rec
@@ -2955,10 +2959,10 @@ word b-find-ops
     end
 end
 
-#b-made-by [*] -> [*]
-# ct-def-made-by [* | h] -> [* | map]: what made a definition that is not
+# ct-def-made-by [* | h:any] -> [* | map:any]: what made a definition that is not
 # written in a file, {name file line column named?} (named?: its name is
 # written in the program, an argument of the macro); else nil.
+[*] -> [*]
 word b-made-by
     "ct-def-made-by" md-reader pm-makers
     let e in
@@ -2971,23 +2975,23 @@ word b-made-by
     end
 end
 
-#b-type-last [*] -> [*]
-# ct-type-last [*] -> [* | name]: the type read last in the file being read
+# ct-type-last [*] -> [* | name:any]: the type read last in the file being read
 # (nil: the last one is in another, or there is none).
+[*] -> [*]
 word b-type-last
     ty-last @ and-if ty-last-f @ file @ == end if 1 ty-last @ ty-last-n @ ct-str else 7 0 end cpush
 end
 
-#b-program-events? [*] -> [*]
-# ct-program-events? [*] -> [* | flag]: program.* events are to come.
+# ct-program-events? [*] -> [* | bool]: program.* events are to come.
+[*] -> [*]
 word b-program-events? pg-comes @ events-off @ 0 == and cpush-int end
 
 # ---- ct-program-code
 
-#b-program-code [*] -> [*]
-# ct-program-code [*] -> [*, addr | len]: the assembly of the program's words
+# ct-program-code [*] -> [*, addr:ptr | len:int]: the assembly of the program's words
 # as the optimizer left it, those it does not reach dropped; what the compiler
 # puts around it (_start, the data) is not there yet.
+[*] -> [*]
 word b-program-code
     pg-phase @ 3 != if
         "[ct-argument-invalid] ct-program-code: the code is made: it can be read in a program.emitted handler" fail-tok
@@ -3039,10 +3043,10 @@ struct RepeatScan
     field out List*
 end
 
-#rpt-shape [*] -> [* | shape]
 # The token opens a block (1; 2: with names before its body), closes one (3),
 # begins another body of it (4; 5: an elif) or does not (0); 6: an `in`, 7: a
 # backtick.
+[*] -> [* | shape:bool]
 word rpt-shape
     tok @ tok-len @
     match
@@ -3054,14 +3058,14 @@ word rpt-shape
     end
 end
 
-#rpt-hash [*, addr | n] -> [* | hash]
 # Of a token's text, never 0.
+[*, addr:ptr | n:int] -> [* | hash:int]
 word rpt-hash
     0xcbf29ce484222325 -rot fnv-bytes dup 29 shr bxor 1 bor
 end
 
-#rpt-token [* | scan:RepeatScan] -> [*]
 # The token read, added.
+[* | scan:RepeatScan] -> [*]
 word rpt-token
     let r:RepeatScan in
         r.body@ 0 < if "word" tok= if r.count@ 2 + r.body! end end
@@ -3074,13 +3078,13 @@ word rpt-token
     end
 end
 
-#rpt-at [*, scan:RepeatScan | i] -> [* | hash]
+[*, scan:RepeatScan | i:int] -> [* | hash:int]
 word rpt-at swap RepeatScan.tokens@ swap RepeatToken.[] RepeatToken.hash@ end
 
-#rpt-link [*, scan:RepeatScan, table | mask] -> [*]
 # Each run of n tokens linked to the next that is the same and does not
 # overlap it.  The table: a hash, the last token it begins at and the number
 # of the first (0: a free slot).
+[*, scan:RepeatScan, table:ptr | mask:int] -> [*]
 word rpt-link
     1 0 0
     let r:RepeatScan t mask top h run in
@@ -3121,8 +3125,8 @@ word rpt-link
     end
 end
 
-#rpt-groups [*, scan:RepeatScan | places] -> [*]
 # What is the same from each set of places linked; places: room for them all.
+[*, scan:RepeatScan | places:ptr] -> [*]
 word rpt-groups
     let r:RepeatScan ps in
         r.count@ for i in
@@ -3145,8 +3149,8 @@ word rpt-groups
     end
 end
 
-#rpt-same-at [*, scan:RepeatScan, places, n | off] -> [* | hash]
 # The hash of the token off after each place (0: not all the same).
+[*, scan:RepeatScan, places:RepeatPlace, n:int | off:int] -> [* | hash:int]
 word rpt-same-at
     let r:RepeatScan ps n off in
         ps RepeatPlace.at@ off + 0 max r swap rpt-at
@@ -3157,9 +3161,9 @@ word rpt-same-at
     end
 end
 
-#rpt-grow [*, scan:RepeatScan, places, n, len | told] -> [*]
 # From the n places the same len tokens follow, of which the first told were
 # gone through with more places.
+[*, scan:RepeatScan, places:RepeatPlace, n:int, len:int | told:int] -> [*]
 word rpt-grow
     let r:RepeatScan ps n len told in
         # (what is before them all too: found from there)
@@ -3187,11 +3191,11 @@ word rpt-grow
     end
 end
 
-#rpt-key<= [*, a:RepeatPlace | b:RepeatPlace] -> [* | flag]
+[*, a:RepeatPlace | b:RepeatPlace] -> [* | bool]
 word rpt-key<= RepeatPlace.key@ swap RepeatPlace.key@ swap u<= end
 
-#rpt-apart [*, places, n | len] -> [* | n']
 # Those that do not overlap the one kept before them.
+[*, places:RepeatPlace, n:int | len:int] -> [* | n:any]
 word rpt-apart
     0 0
     let ps n len kept stop in
@@ -3208,12 +3212,12 @@ word rpt-apart
     end
 end
 
-#rpt-level [* | scan:RepeatScan] -> [* | level:RepeatLevel]
 # The innermost block open.
+[* | scan:RepeatScan] -> [* | level:RepeatLevel]
 word rpt-level let r:RepeatScan in r.levels@ r.depth@ RepeatLevel.[] end end
 
-#rpt-run [*, scan:RepeatScan, from | to] -> [*]
 # Whole nodes, kept when they are of n tokens or more.
+[*, scan:RepeatScan, from:int | to:int] -> [*]
 word rpt-run
     let r:RepeatScan a b in
         a 0 < b a - r.n@ < or if ret end
@@ -3222,12 +3226,12 @@ word rpt-run
     end
 end
 
-#rpt-restart [*, scan:RepeatScan | i] -> [*]
 # The nodes of the block begin at the token i.
+[*, scan:RepeatScan | i:int] -> [*]
 word rpt-restart let i in rpt-level let v:RepeatLevel in i v.from! i v.to! end end end
 
-#rpt-step [*, scan:RepeatScan, i | end] -> [*]
 # The token i, of those before end.
+[*, scan:RepeatScan, i:int | end:int] -> [*]
 word rpt-step
     let r:RepeatScan i stop in
         r.tokens@ i RepeatToken.[] RepeatToken.shape@ r rpt-level
@@ -3256,9 +3260,9 @@ word rpt-step
     end
 end
 
-#rpt-told [*, scan:RepeatScan, places, n, len | told] -> [*]
 # The whole nodes in the len tokens, but those in the first told ones, which
 # were told with more places.
+[*, scan:RepeatScan, places:RepeatPlace, n:int, len:int | told:int] -> [*]
 word rpt-told
     let r:RepeatScan ps n len told in
         ps RepeatPlace.at@
@@ -3279,8 +3283,8 @@ word rpt-told
     end
 end
 
-#rpt-inside? [*, scan:RepeatScan, from:int | to:int] -> [* | flag]
 # Another of the runs has it in it.
+[*, scan:RepeatScan, from:int | to:int] -> [* | bool]
 word rpt-inside?
     let r:RepeatScan a b in
         r.nruns@ for i in
@@ -3291,8 +3295,8 @@ word rpt-inside?
     end
 end
 
-#rpt-repeat [*, scan:RepeatScan, places, n, from | to] -> [*]
 # {tokens places} of what is from the token from to before to at each place.
+[*, scan:RepeatScan, places:RepeatPlace, n:int, from:int | to:int] -> [*]
 word rpt-repeat
     map-make list-make
     let r:RepeatScan ps n a b m l in
@@ -3305,9 +3309,9 @@ word rpt-repeat
     end
 end
 
-#rpt-place [*, scan:RepeatScan, from | to] -> [* | map]
 # {def line column end_line end_column whole?} of the tokens; whole?: they are
 # all of the body.
+[*, scan:RepeatScan, from:int | to:int] -> [* | map:Map]
 word rpt-place
     map-make
     let r:RepeatScan a b m in
@@ -3324,11 +3328,11 @@ word rpt-place
     end
 end
 
-#b-def-repeats [*] -> [*]
-# ct-def-repeats [*, defs | n] -> [* | list]: what the definitions' bodies
+# ct-def-repeats [*, defs:any | n:int] -> [* | list:any]: what the definitions' bodies
 # have more than once: whole nodes (as in ct-def-tree) side by side, n tokens
 # of them or more, as maps {tokens places}, a place {def line column end_line
 # end_column whole?}.
+[*] -> [*]
 word b-def-repeats
     "[ct-argument-type] ct-def-repeats expects how many tokens" 0 cpop-int-as 2 max
     2 cpop-kind
@@ -3366,10 +3370,10 @@ end
 
 # ---- ct-def-tokens-effect
 
-#b-tokens-effect [*] -> [*]
-# ct-def-tokens-effect [*, h, first | last] -> [*, in | out]: the cells that
+# ct-def-tokens-effect [*, h:any, first:any | last:any] -> [*, in:any | out:any]: the cells that
 # the code of the body from the place first to the token at last takes and
 # leaves, as the stack check follows it; nil nil: it cannot tell.
+[*] -> [*]
 word b-tokens-effect
     "ct-def-tokens-effect" cpop-place drop
     let lf ll lc in
@@ -3391,9 +3395,9 @@ word b-tokens-effect
     end
 end
 
-#ops-between [*, rec:Def, line, column, last-line | last-column] -> [*, ops | n]
 # The operations logged from the one place to the other, those of a macro's
 # text after the one before them.
+[*, rec:Def, line:int, column:int, last-line:int | last-column:int] -> [*, ops:LogOp | n:int]
 word ops-between
     0 0
     let r:Def fl fc ll lc p q in
@@ -3412,7 +3416,7 @@ word ops-between
     end
 end
 
-#b-lint [* | op] -> [*]
+[* | op:int] -> [*]
 word b-lint
     match
         [0] => b-lint-define [1] => b-lint-warn [2] => b-find-ops [3] => b-file-words [4] => b-source-token [5] => b-made-by

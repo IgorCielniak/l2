@@ -13,11 +13,11 @@ const HEAD "import stdlib.sl
 import str.sl
 import law.sl
 struct Point field x int field y int end
-#sq [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word sq dup * end
 "
 
-#write-file [*, name:str | text:str] -> [*]
+[*, name:str | text:str] -> [*]
 word write-file
     let n nn t tn in
         n nn scratch-path path_dir mkdir_p ignore
@@ -25,21 +25,21 @@ word write-file
     end
 end
 
-#exe [* | name:str] -> [* | cmd]
+[* | name:str] -> [* | cmd:ptr]
 word exe scratch-path cmd_new 60000 cmd_timeout end
 
-#ok [*] -> [*]
+[*] -> [*]
 word ok code 0 != if out+err ewrite_buf end code 0 assert= end
 
-#program [* | text:str] -> [*]
+[* | text:str] -> [*]
 word program HEAD 2swap str_cat "p.sl" 2swap write-file end
 
-#compile [* | options:str] -> [*]
+[* | options:str] -> [*]
 word compile let a n in scratch l2s-in a n args "p.sl" cmd_arg "--no-cache" cmd_arg run end end
 
-#uses [*, text:str, out:str | uses:int] -> [*]
 # The program prints out with and without its laws, which are used in so many
 # places.
+[*, text:str, out:str | uses:int] -> [*]
 word uses
     let t tn o on k in
         t tn program
@@ -51,8 +51,8 @@ word uses
     end
 end
 
-#says [*, laws:str | message:str] -> [*]
 # Compiling a program with the laws gives the message.
+[*, laws:str | message:str] -> [*]
 word says
     let t tn m mn in
         t tn "\nword main 0 end\n" str_cat program
@@ -60,8 +60,8 @@ word says
     end
 end
 
-#laws [* | options:str] -> [*]
 # `l2 fuzz --laws` on the program.
+[* | options:str] -> [*]
 word laws
     let a n in
         scratch g_fuzz "l2fuzz" _sup_tool dup strlen _sup_command
@@ -85,7 +85,7 @@ test "one law's right side may be another one's left"
     "law to_upper to_upper => to_upper
 law 2 * => dup +
 law twice => 2 *
-#twice [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word twice 2 * end
 word main 4 twice puti \"ab\" to_upper to_upper to_upper puts 0 end
 " "8AB\n" 5 uses
@@ -131,11 +131,11 @@ test "not in a word the right side gets to"
     "law dup * => sq
 law 5 + => five
 law [* | n:int] neg neg => two
-#five [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word five 4 + 1 + helper end
-#helper [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word helper neg neg end
-#two [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word two 5 + -5 + end
 word main 5 dup * puti 3 5 + puti 7 neg neg puti cr 0 end
 " "2587\n" 4 uses
@@ -144,9 +144,9 @@ end
 test "the right side's words are the ones that run"
     "global calls
 law $x slow => $x fast
-#slow [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word slow calls @ 1 + calls! 2 * end
-#fast [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word fast 2 * end
 word main 3 slow puti calls @ puti cr 0 end
 " program
@@ -158,15 +158,15 @@ test "in a file imported as a name, with a private word"
     "lib.sl" "import core.sl
 import law.sl
 law twice twice => __four
-#twice [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word twice 2 * end
-#__four [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word __four 4 * end
-#eight [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word eight twice twice twice end
 " write-file
     "import ./lib.sl as lib
-#twice [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word twice 3 * end
 word main 1 twice twice puti 1 lib.twice lib.twice puti 1 lib.eight puti cr 0 end
 " "948\n" 2 uses
@@ -226,32 +226,32 @@ test "code outside a word beside a law is told, not a fault of the compiler"
 end
 
 test-each "a law nothing can test is not used"
-    ( "law nk => drop\n#nk [* | list] -> [*]\nword nk drop end" "the comment of `nk` gives no kind for `list`. Write its inputs" )
+    ( "law nk => drop\n[* | list:any] -> [*]\nword nk drop end" "the effect of `nk` gives no type for `list`. Write its inputs" )
     ( "law nk =>\nword nk drop end" "nobody knows what `nk` takes" )
     ( "law [* | l:int] nk =>\nword nk drop end" "Write what it leaves too: `law [* | s:str] -> [* | n:int] ...`" )
     ( "law @ => @ dup drop" "`addr` is a plain ptr" )
-    ( "law [* | b:byte] 255 band =>" "warning[law-narrow]" )
+    ( "law [* | b:0..255] 255 band =>" "warning[law-narrow]" )
     says
 end
 
 test "a trusted law is used all the same"
     "trusted-law @ drop => drop
-trusted-law [* | b:byte] 255 band =>
+trusted-law [* | b:0..255] 255 band =>
 word main 5 let p in &p @ drop end 65 255 band puti cr 0 end
 " "65\n" 2 uses
 end
 
 test "l2 fuzz --laws: right and wrong ones"
     "law px drop => drop
-#px [* | p:Point] -> [* | n:int]
+[* | p:Point] -> [* | n:int]
 word px Point.x@ end
 law [* | p:Point] dup Point.x@ over Point.y@ + nip => dup Point.y@ swap Point.x@ +
 law puts puts => 2drop puts
 law [* | p:Point] 0 over swap Point.x! drop => drop
 law twice half =>
-#twice [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word twice 2 * end
-#half [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word half 2 / end
 law str_copy =>
 law str_copy => str_copy str_copy
@@ -259,11 +259,11 @@ law to_upper str_copy => to_upper
 law 1000 < => 1001 <
 global calls
 law count => count count
-#count [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word count 1 calls+! end
 trusted-law @ drop => drop
-trusted-law [* | b:byte] 255 band =>
-trusted-law [* | b:byte] 127 band =>
+trusted-law [* | b:0..255] 255 band =>
+trusted-law [* | b:0..255] 127 band =>
 law $x $s:string 2drop => $x
 word main 1 throw end
 " program
@@ -282,8 +282,8 @@ word main 1 throw end
     out "FAIL law count => count count" assert-contains
     out "global calls = 2" assert-contains
     out "SKIP law @ drop => drop" assert-contains
-    out "PASS law [* | b:byte] 255 band =>" assert-contains
-    out "FAIL law [* | b:byte] 127 band =>" assert-contains
+    out "PASS law [* | b:0..255] 255 band =>" assert-contains
+    out "FAIL law [* | b:0..255] 127 band =>" assert-contains
     out "PASS law $x $s:string 2drop => $x" assert-contains
 end
 

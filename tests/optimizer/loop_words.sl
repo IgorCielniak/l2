@@ -9,41 +9,41 @@ import float.sl
 
 extern void qsort(void* base, long n, long size, void* cmp)
 
-#sp-now [*] -> [* | p]
+[*] -> [* | p:any]
 :asm sp-now {
     mov rax, r12
     sub r12, 8
     mov [r12], rax
 } ;
-#rp-now [*] -> [* | p]
+[*] -> [* | p:any]
 :asm rp-now {
     sub r12, 8
     mov [r12], r13
 } ;
 
 # (plain: no loop, called in none)
-#step [* | n] -> [* | m]
+[* | n:int] -> [* | m:int]
 word step 3 * 1 + end noinline
 
-#digits [* | n] -> [* | sum]
+[* | n:int] -> [* | sum:any]
 word digits 0 while over 0 > do over 10 % + swap 10 / swap end nip end noinline
 
-#around [* | n] -> [* | m]
 # (a loop's word that calls a plain one before and after its loop)
+[* | n:int] -> [* | m:int]
 word around step 0 swap for r@ + end step end noinline
 
-#plain [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word plain dup digits swap around + end noinline
 
-#apply [*, a, n | fn] -> [* | sum]
 # (what it calls is known only here)
+[*, a:any, n:int | fn:any] -> [* | sum:any]
 word apply let a n fn in 0 n for i in a i 8 * + @ fn call + end end end noinline
 
-#one [*, n | fn] -> [* | m]
+[*, n:int | fn:any] -> [* | m:any]
 word one call end noinline
 
-#find [*, a, n | x] -> [* | i]
 # (throws from inside two loops, with values under)
+[*, a:ptr, n:int | any] -> [* | i:int]
 word find
     let a n x in
         n for i in
@@ -55,25 +55,25 @@ word find
     end
 end noinline
 
-#check [* | x] -> [* | x]
 # (a plain word that throws, called in a loop's word)
+[* | int] -> [* | int]
 word check dup 7 == if 77 throw end end noinline
 
-#until7 [* | n] -> [* | sum]
+[* | n:int] -> [* | sum:any]
 word until7 0 swap for i in i 1 + check + end end noinline
 
-#guarded [*, a, n | x] -> [* | code]
+[*, a:ptr, n:int | any] -> [* | code:any]
 word guarded try find catch nip nip nip end end noinline
 
-#ups [* | n] -> [*]
+[* | n:int] -> [*]
 word ups for i in i i * digits gen_yield end end noinline
 
-#drive [*] -> [* | sum]
+[*] -> [* | sum:any]
 word drive 0 &ups 6 gen_new_arg foreach_gen rot + swap end gen_free end noinline
 
-#levels [* | n] -> [* | sum]
 # (the data stack's pointer in each turn, from where it was, and the return
 # stack's as before the loop)
+[* | n:int] -> [* | sum:any]
 word levels
     sp-now
     let n s in
@@ -82,17 +82,17 @@ word levels
     end
 end noinline
 
-#hop [* | n] -> [*]
+[* | n:int] -> [*]
 word hop
     get_addr
     3 for i in i puti end cr
     swap 1 - dup 0 > if swap dup jmp else 2drop end
 end noinline
 
-#mean [*, a | n] -> [* | m:float]
+[*, a:ptr | n:int] -> [* | m:float]
 word mean let a n in 0.0 n for i in a i 8 * + @ int>float f+ end n int>float f/ end end noinline
 
-#by-digits [*, a | b] -> [* | order]
+[*, a:ptr | b:ptr] -> [* | order:any]
 word by-digits u8@ digits swap u8@ digits swap - end
 callback int by-digits(const void* a, const void* b)
 

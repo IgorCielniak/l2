@@ -7,7 +7,7 @@ import stack.sl
 
 const ROOM 4
 
-kind Fd int
+type Fd int
 struct Point field x i32 field y i32 end
 
 stack todo 100
@@ -15,8 +15,8 @@ stack fds:Fd ROOM
 stack path:Point 8
 stack nums:float 0x10
 
-#visit [* | n:int] -> [* | sum:int]
 # The sum of the numbers a binary tree of n nodes has, without a recursion.
+[* | n:int] -> [* | sum:int]
 word visit
     let n in
         todo.clear

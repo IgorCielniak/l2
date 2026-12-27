@@ -15,8 +15,8 @@ import except.sl
 import float.sl
 import sqlite_write.sl
 
-#open-log [* | path:str] -> [* | db:Sqlite]
 # The file with its table and index; both are made the first time.
+[* | path:str] -> [* | db:Sqlite]
 word open-log
     sq_create let db:Sqlite in
         db sq-transaction
@@ -27,12 +27,12 @@ word open-log
     end
 end
 
-#show-run [*, id:int, route:str, km:float | minutes:int] -> [*]
+[*, id:int, route:str, km:float | minutes:int] -> [*]
 word show-run
     let id route:str km:float minutes in id route km minutes "%3d  %-10s %5.1f km  %3d min\n" printf end
 end
 
-#show-all [* | db:Sqlite] -> [*]
+[* | db:Sqlite] -> [*]
 word show-all
     0.0 let db:Sqlite sum:float in
         db "run" sq_rows sq-each id:int route:str km:float minutes:int in
@@ -43,7 +43,7 @@ word show-all
     end
 end
 
-#show-route [*, db:Sqlite | route:str] -> [*]
+[*, db:Sqlite | route:str] -> [*]
 word show-route
     let db:Sqlite route:str in
         db "run_route" route sq_where_text sq-each id:int route:str km:float minutes:int in
@@ -52,8 +52,8 @@ word show-route
     end
 end
 
-#rename-route [*, db:Sqlite, old:str | new:str] -> [* | n:int]
 # Gives all runs of a route its new name, or none; n: how many.
+[*, db:Sqlite, old:str | new:str] -> [* | n:int]
 word rename-route
     0 let db:Sqlite old:str new:str n in
         db sq-transaction
@@ -65,8 +65,8 @@ word rename-route
     end
 end
 
-#undo [* | db:Sqlite] -> [*]
 # Deletes the run with the highest id.
+[* | db:Sqlite] -> [*]
 word undo
     let db:Sqlite in
         db "run" sq_rows sq_reverse sq-each id:int in
@@ -76,19 +76,19 @@ word undo
     end
 end
 
-#number [* | text:str] -> [* | x:float]
+[* | text:str] -> [* | float]
 word number
     let text:str in
         text str>float not if drop text "not a number: %s" sprintf throw_msg end
     end
 end
 
-#takes [* | n:int] -> [*]
 # Whether the command has so many arguments: an error when not.
+[* | n:int] -> [*]
 word takes 3 + argc != if "wrong number of arguments" throw_msg end end
 
-#command [* | db:Sqlite] -> [* | known:flag]
 # Does what the arguments after the file say.
+[* | db:Sqlite] -> [* | known:bool]
 word command
     let db:Sqlite in
         argc 2 == if db show-all 1 ret end

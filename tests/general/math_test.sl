@@ -4,8 +4,8 @@ import math.sl
 # Integer math: ipow, gcd, lcm, isqrt, signum, saturating and checked
 # arithmetic, and the bit counts, at their edges (0, 1, -1, INT_MIN, INT_MAX).
 
-#pair [*, a | b] -> [*]
 # Prints "a b".
+[*, a:int | b:int] -> [*]
 word pair swap puti space puti cr end
 
 word main

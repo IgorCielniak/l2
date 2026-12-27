@@ -28,7 +28,7 @@ struct Freq
     field total int         # all words, repeats included
 end
 
-#freq_new [*] -> [* | f:Freq]
+[*] -> [* | f:Freq]
 word freq_new
     Freq.size halloc
     let f:Freq in
@@ -39,7 +39,7 @@ word freq_new
     end
 end
 
-#freq_free [* | f:Freq] -> [*]
+[* | f:Freq] -> [*]
 word freq_free
     let f:Freq in
         f.words@ intern_free
@@ -48,12 +48,12 @@ word freq_free
     end
 end
 
-#word_byte? [* | c:int] -> [* | flag:flag]
 # A word goes on with a letter or an apostrophe.
+[* | c:int] -> [* | bool]
 word word_byte? dup is_alpha? swap '\'' == or end
 
-#word_end [*, line:ptr, len:int | at:int] -> [* | stop:int]
 # Where the word ends that begins at AT: AT itself when no letter is there.
+[*, line:ptr, len:int | at:int] -> [* | stop:int]
 word word_end
     let line:str at in
         at line.len < and-if line.ptr at + u8@ is_alpha? end not if at ret end
@@ -62,8 +62,8 @@ word word_end
     end
 end
 
-#count_word [*, f:Freq, name:ptr | len:int] -> [*]
 # The word came once more, in whatever case.
+[*, f:Freq, name:ptr | len:int] -> [*]
 word count_word
     to_lower
     let f:Freq name:str in
@@ -77,8 +77,8 @@ word count_word
     end
 end
 
-#count_line [*, f:Freq, line:ptr | len:int] -> [*]
 # Counts each word of the line.
+[*, f:Freq, line:ptr | len:int] -> [*]
 word count_line
     0
     let f:Freq line:str at in
@@ -96,8 +96,8 @@ word count_line
     end
 end
 
-#count_all [*, f:Freq | fd:Fd] -> [*]
 # Counts the words of all lines there are to read.
+[*, f:Freq | fd:Fd] -> [*]
 word count_all
     65536 br_new
     let f:Freq reader in
@@ -107,9 +107,9 @@ word count_all
     end
 end
 
-#before? [*, a:int, b:int | f:Freq] -> [* | order:int]
 # The ranking of two words by their numbers: below 0 when A comes first.  The
 # more frequent one does, and of two alike the one first in the alphabet.
+[*, a:int, b:int | f:Freq] -> [* | order:int]
 word before?
     let a b f:Freq in
         f.counts@ b da_get f.counts@ a da_get -
@@ -119,8 +119,8 @@ word before?
     end
 end
 
-#ranked [* | f:Freq] -> [* | ids:ptr]
 # The numbers of all words, the best first (a dyn_arr; free it with da_free).
+[* | f:Freq] -> [* | ids:ptr]
 word ranked
     let f:Freq in
         f.counts@ da_len
@@ -133,8 +133,8 @@ word ranked
     end
 end
 
-#print_top [*, f:Freq | n:int] -> [*]
 # The N best words with their counts, a line each.
+[*, f:Freq | n:int] -> [*]
 word print_top
     let f:Freq n in
         f ranked
@@ -148,8 +148,8 @@ word print_top
     end
 end
 
-#top_n [*] -> [* | n:int]
 # How many words to print: the first argument, else DEFAULT_TOP.
+[*] -> [* | n:int]
 word top_n
     argc 2 < if DEFAULT_TOP ret end
     1 arg parse_int not if drop DEFAULT_TOP end

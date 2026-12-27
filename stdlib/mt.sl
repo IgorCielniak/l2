@@ -21,11 +21,11 @@ import arr.sl
 
 const MT_SIZE 2504
 
-#__mt_word [*, mt:ptr | i:int] -> [* | addr:ptr]
+[*, mt:ptr | i:int] -> [* | addr:ptr]
 word __mt_word 4 * + end
 
-#__mt_init [*, mt:ptr | s:int] -> [*]
 # init_genrand: the state from one 32-bit seed.
+[*, mt:ptr | s:int] -> [*]
 word __mt_init
     let mt s in
         mt s 4294967295 band u32!
@@ -40,9 +40,9 @@ word __mt_init
     end
 end
 
-#mt_seed [*, mt:ptr | seed:int] -> [*]
 # Seeds the generator as Python's random.seed(seed) does for an integer
 # (init_by_array with the 32-bit words of |seed|, the lowest first).
+[*, mt:ptr | seed:int] -> [*]
 word mt_seed
     let mt seed in
         seed abs dup 32 shr if 2 else 1 end
@@ -74,16 +74,16 @@ word mt_seed
 end
 wrapping
 
-#mt_new [* | seed:int] -> [* | own mt:ptr]
 # A new generator seeded with seed (free it with mt_free).
+[* | seed:int] -> [* | own mt:ptr]
 word mt_new MT_SIZE halloc dup rot mt_seed end
 must-use
 
-#mt_free [* | mt:ptr] -> [*]
+[* | mt:ptr] -> [*]
 word mt_free hfree end
 
-#__mt_twist [* | mt:ptr] -> [*]
 # The next 624 words of state.
+[* | mt:ptr] -> [*]
 word __mt_twist
     let mt in
         624 for i in
@@ -97,8 +97,8 @@ word __mt_twist
     end
 end
 
-#mt_next32 [* | mt:ptr] -> [* | n:int]
 # The next 32 random bits (genrand_uint32).
+[* | mt:ptr] -> [* | n:int]
 word mt_next32
     dup 2496 + @ 624 >= if dup __mt_twist end
     dup 2496 + dup @ swap 1 +! __mt_word u32@
@@ -108,15 +108,15 @@ word mt_next32
     dup 18 shr bxor
 end
 
-#mt_random [* | mt:ptr] -> [* | xf:float]
 # A double in [0, 1) with 53 random bits, as random.random().
+[* | mt:ptr] -> [* | xf:float]
 word mt_random
     dup mt_next32 5 shr swap mt_next32 6 shr
     swap 67108864 * + int>float 9007199254740992 int>float f/
 end
 
-#mt_getrandbits [*, mt:ptr | k:int] -> [* | n:int]
 # k random bits (0 to 64), as random.getrandbits(k).
+[*, mt:ptr | k:int] -> [* | n:int]
 word mt_getrandbits
     let mt k in
         k 0 <= if 0 ret end
@@ -126,9 +126,9 @@ word mt_getrandbits
     end
 end
 
-#mt_randbelow [*, mt:ptr | n:int] -> [* | r:int]
 # A number from 0 to n - 1 (n > 0), as random's _randbelow: k-bit numbers
 # drawn until one is below n.
+[*, mt:ptr | n:int] -> [* | r:int]
 word mt_randbelow
     let mt n in
         n 1 < if 0 ret end
@@ -140,18 +140,18 @@ word mt_randbelow
     end
 end
 
-#mt_randrange [*, mt:ptr, a:int | b:int] -> [* | r:int]
 # A number from a to b - 1, as random.randrange(a, b) (a < b).
+[*, mt:ptr, a:int | b:int] -> [* | r:int]
 word mt_randrange
     over - rot swap mt_randbelow +
 end
 
-#mt_randint [*, mt:ptr, a:int | b:int] -> [* | r:int]
 # A number from a to b, as random.randint(a, b).
+[*, mt:ptr, a:int | b:int] -> [* | r:int]
 word mt_randint 1 + mt_randrange end
 
-#mt_shuffle [*, mt:ptr, addr:ptr | n:int] -> [*]
 # Shuffles the n cells at addr as random.shuffle does a list.
+[*, mt:ptr, addr:ptr | n:int] -> [*]
 word mt_shuffle
     let mt a n in
         n 1 > if

@@ -25,10 +25,10 @@ word dumps
     puti cr
 end
 
-#aborts [*] -> [*]
+[*] -> [*]
 word aborts abort "not reached" puts end
 
-#aborts_msg [*] -> [*]
+[*] -> [*]
 word aborts_msg "stopped: a reason" abort_msg "not reached" puts end
 
 word ends

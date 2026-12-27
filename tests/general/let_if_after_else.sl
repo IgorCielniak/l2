@@ -3,12 +3,12 @@ import stdlib.sl
 # An `if` at the top of a `let` block opened after an `else`, and an `if`
 # after an `else` in it: blocks of their own, each with its own `end`.
 
-#pick3 [*, x | flag] -> [* | y]
+[*, int | bool] -> [* | y:int]
 word pick3
     if drop 100 else 5 let w in dup 1 == if drop w elif dup 2 == if drop 20 else 30 + end end end
 end
 
-#flat [*, x | flag] -> [* | y]
+[*, int | bool] -> [* | y:int]
 word flat
     if drop 100 else 5 let w in dup 1 == if drop w else drop 40 end end end
 end

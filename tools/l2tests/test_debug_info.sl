@@ -35,8 +35,8 @@ word main
 end
 "
 
-#program [*, name | name_len] -> [*, addr | len]
 # The source of the program called NAME (deep, regs, ccall or lines).
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word program
     2dup "deep" streq if 2drop DEEP ret end
     2dup "regs" streq if 2drop REGS ret end
@@ -45,33 +45,33 @@ word program
     "no such program" fail-test ""
 end
 
-#source [*, name | name_len] -> [*, path | path_len]
 # Writes the program NAME to NAME.sl in the scratch directory: its path.
+[*, name:ptr | name_len:int] -> [*, path:ptr | path_len:int]
 word source 2dup ".sl" str_cat 2swap program write-scratch end
 
-#dwarf-text [*, asm | asm_len] -> [*, addr | len]
 # The assembly's DWARF information: from its .debug_info section (after
 # .debug_frame) to its end ("" without one).
+[*, asm:ptr | asm_len:int] -> [*, addr:ptr | len:int]
 word dwarf-text
     2dup "section .debug_info" index_of
     dup 0 < if drop 2drop "" else tuck - -rot + swap end
 end
 
-#subprograms [*, exe | exe_len] -> [* | sl]
 # The names of .debug_info's subprograms (readelf --debug-dump=info).
+[*, exe:ptr | exe_len:int] -> [* | sl:ptr]
 word subprograms
     let e en in "readelf" "--debug-dump=info" e en tool end
     "DW_AT_name\\s*:\\s*(?:\\(indirect string, offset: 0x[0-9a-f]+\\): )?(\\S+)" 0 1 find-groups
 end
 
-#frame-names [*, addr | len] -> [* | sl]
 # The function names of gdb's bt.
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word frame-names
     "^#\\d+\\s+(?:0x[0-9a-f]+ in )?(\\S+) \\(" REGEX_MULTILINE 1 find-groups
 end
 
-#first [*, sl | n] -> [*, addr | len]
 # The list's first n strings joined by spaces (all when it has fewer).
+[*, sl:ptr | n:int] -> [*, addr:ptr | len:int]
 word first
     let sl n in
         ""
@@ -101,9 +101,9 @@ test-each "the text as recorded" ( "deep" "-O0" ) ( "deep" "-O3" ) ( "regs" "-O0
     end
 end
 
-#hex-dump [*, exe, exe_len, section | section_len] -> [*, addr | len]
 # readelf's hex dump of the section, or "" when the file has none (no
 # "Hex dump" in what readelf prints).
+[*, exe:ptr, exe_len:int, section:ptr | section_len:int] -> [*, addr:ptr | len:int]
 word hex-dump
     let e en s sn in
         "readelf" "-x " s sn str_cat e en tool
@@ -111,9 +111,9 @@ word hex-dump
     end
 end
 
-#__sec [*, acc, acc_len, exe, exe_len, section | section_len] -> [*, addr | len]
 # Appends "SECTION=LENGTH" (the length of its hex dump) to the text, after
 # a space when it is not empty, when the file has the section.
+[*, acc:ptr, acc_len:int, exe:ptr, exe_len:int, section:ptr | section_len:int] -> [*, addr:ptr | len:int]
 word __sec
     let e en s sn in
         e en s sn hex-dump nip
@@ -126,18 +126,18 @@ word __sec
     end
 end
 
-#dwarf-sections [*, exe | exe_len] -> [*, addr | len]
 # The DWARF sections the file has, of .debug_info, .debug_abbrev and
 # .debug_line, joined by spaces (in that order), each with the length of
 # its dump: ".debug_info=1234 ...".
+[*, exe:ptr | exe_len:int] -> [*, addr:ptr | len:int]
 word dwarf-sections
     let e en in
         "" e en ".debug_info" __sec e en ".debug_abbrev" __sec e en ".debug_line" __sec
     end
 end
 
-#names-of [*, addr | len] -> [*, addr | len]
 # A dwarf-sections text without the lengths.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word names-of
     32 split_char
     let sl in
@@ -149,8 +149,8 @@ word names-of
     end
 end
 
-#has-all? [*, sl, names | names_len] -> [* | flag]
 # Whether the list holds each word of NAMES (a string, split at spaces).
+[*, sl:ptr, names:ptr | names_len:int] -> [* | bool]
 word has-all?
     32 split_char
     let sl want in
@@ -161,12 +161,12 @@ word has-all?
     end
 end
 
-#backend-sections [*, compiler, compiler_len, src, src_len, flags, flags_len, want, want_len, backend | backend_len] -> [*, addr | len]
 # Builds SRC with the flags and --backend BACKEND (into
 # lines_COMPILER_BACKEND) and checks it: the DWARF sections WANT (names
 # joined by spaces), none of their labels in the symbols, and, when it has
 # them, readelf reading them without a warning and a subprogram for each
 # of sq, sumsq and main.  Its dwarf-sections text.
+[*, compiler:ptr, compiler_len:int, src:ptr, src_len:int, flags:ptr, flags_len:int, want:ptr, want_len:int, backend:ptr | backend_len:int] -> [*, addr:ptr | len:int]
 word backend-sections
     let c cn s sn f fn w wn b bn in
         "lines_" c cn path_base str_cat "_" str_cat b bn str_cat scratch-path
@@ -221,7 +221,8 @@ end
 # two of its own)
 const BLOCKS "import stdlib.sl
 import quot.sl
-:asm spin [*, n:rax | m:rcx] -> [* | r:rax] {
+[*, n:int:rax | m:any:rcx] -> [* | r:any:rax]
+:asm spin {
 .again:
     add rax, rcx
     dec rcx
@@ -250,8 +251,8 @@ L_out_2:
 word main 0 end
 "
 
-#symbol-names [*, exe | exe_len] -> [* | sl]
 # The file's symbols by name (nm -p), sorted.
+[*, exe:ptr | exe_len:int] -> [* | sl:ptr]
 word symbol-names
     let e en in "nm" "" e en tool end "^[0-9a-f ]{16} \\w (\\S+)$" REGEX_MULTILINE 1 find-groups
 end
@@ -296,10 +297,10 @@ test-each "the symbol table has the words, not their blocks" ( "" ) ( "-O3" ) ( 
     end
 end
 
-#obj-sections [*, compiler, compiler_len, src, src_len, backend | backend_len] -> [*, addr | len]
 # Builds SRC as an object with --crash-handler and --backend BACKEND: the
 # names of its DWARF sections and their relocation sections (readelf -S),
 # sorted, joined by spaces.
+[*, compiler:ptr, compiler_len:int, src:ptr, src_len:int, backend:ptr | backend_len:int] -> [*, addr:ptr | len:int]
 word obj-sections
     let c cn s sn b bn in
         "lines_" c cn path_base str_cat "_" str_cat b bn str_cat ".o" str_cat scratch-path
@@ -311,9 +312,9 @@ word obj-sections
     end
 end
 
-#build-id [*, args | args_len] -> [*, addr | len]
 # id.sl built with the arguments as id: what readelf says of its build id ("":
 # it has none, and no other notes).
+[*, args:ptr | args_len:int] -> [*, addr:ptr | len:int]
 word build-id
     "id.sl --no-cache --force -o id " 2swap str_cat comp ok
     "readelf -nW id" sh-ok out let a n in
@@ -432,8 +433,8 @@ test-each "gdb's frame names" ( "--debug -O0" ) ( "--debug -O3" ) ( "--crash-han
     end
 end
 
-#pcs [*, addr | len] -> [* | sl]
 # The values of gdb's "$N = 0x..." lines, in order.
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word pcs "^\\$\\d+ = (0x[0-9a-f]+)" REGEX_MULTILINE 1 find-groups end
 
 @timeout 600000
@@ -565,8 +566,8 @@ word main
 end
 "
 
-#macro-program [*, flags | flags_len] -> [*, exe | exe_len]
 # EXPANDED built with --debug and the flags.
+[*, flags:ptr | flags_len:int] -> [*, exe:ptr | exe_len:int]
 word macro-program
     let f fn in
         "mac.sl" MACROS write-scratch 2drop
@@ -576,9 +577,9 @@ word macro-program
     end
 end
 
-#inlined [*, exe | exe_len] -> [*, addr | len]
 # The inlined functions of .debug_info: "DEPTH NAME FILE:LINE" of the
 # function and of its call, joined by ", ".
+[*, exe:ptr | exe_len:int] -> [*, addr:ptr | len:int]
 word inlined
     let e en in "readelf" "--debug-dump=info" e en tool end
     lines

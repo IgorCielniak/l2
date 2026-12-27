@@ -18,9 +18,9 @@
 import ./parity_support.sl
 import short_circuit.sl
 
-#cases [*] -> [* | sl]
 # The cases' paths from the root: tools/diagnostic_cases/*.sl, then the
 # tests expecting a compile error, each in name order.
+[*] -> [* | sl:ptr]
 word cases
     "tools/diagnostic_cases" ".sl" files-in
     "tests" ".meta.json" files-under
@@ -38,9 +38,9 @@ word cases
     end
 end
 
-#flags-of [*, source | source_len] -> [* | sl]
 # A case's compiler flags: the words of its first line starting with
 # "# flags:" (none when it has no such line).
+[*, source:ptr | source_len:int] -> [* | sl:ptr]
 word flags-of
     file_read not if 2drop strlist_new ret end
     py-lines
@@ -53,14 +53,14 @@ word flags-of
     end
 end
 
-#space-byte? [* | byte] -> [* | flag]
 # Whether the byte is white space to Python (an ASCII one: \t \n \v \f \r,
 # \x1c to \x1f, the space).
+[* | byte:int] -> [* | bool]
 word space-byte? dup 128 < swap py-space? and end
 
-#gutter? [*, addr | len] -> [* | flag]
 # Whether the line is a source excerpt's (r"\s+\d* \|(?! *$)"): white
 # space, a line number or none, " |", then something other than spaces.
+[*, addr:ptr | len:int] -> [* | bool]
 word gutter?
     0 let s n k in
         # the white space, then the digits
@@ -95,9 +95,9 @@ end
 
 global __report_re
 
-#report-line? [*, addr | len] -> [* | flag]
 # Whether the line of stderr is part of a report: c_diagnostics_parity.py's
 # pattern r"^((error|warning|note)(\[[^\]]*\])?: |  --> |tried:$|  - |\s+\d* \|(?! *$)|\s+= help: |\d+ (error|warning)\(s\).* emitted|\[(warn|note)\] )".
+[*, addr:ptr | len:int] -> [* | bool]
 word report-line?
     __report_re @ 0 == if
         "^((error|warning|note)(\\[[^\\]]*\\])?: |  --> |tried:$|  - |\\s+= help: |\\d+ (error|warning)\\(s\\).* emitted|\\[(warn|note)\\] )"
@@ -107,9 +107,9 @@ word report-line?
     __report_re @ -rot regex_search
 end
 
-#diagnostics [*, rel | rel_len] -> [*, addr | len]
 # The report of compiling the case (its path from the root) with
 # --no-artifact and its flags.
+[*, rel:ptr | rel_len:int] -> [*, addr:ptr | len:int]
 word diagnostics
     let p pn in
         l2s "L2_ROOT" root cmd_env

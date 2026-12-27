@@ -137,8 +137,8 @@ quotation that leaves the text. This one shows how many lines of `todo.txt` are 
 # docs:skip-check (a script of l2 mux: it has no main)
 import libs/mux_api.sl
 
-#open-items [* | text:str] -> [* | n:int]
 # The lines that do not start with an x.
+[* | text:str] -> [* | n:int]
 word open-items
     lines let all in
         0 all strlist_len for i in
@@ -184,7 +184,7 @@ empty one. Here you write the whole word.
 ```l2 start
 import stdlib.sl
 
-#bar [* | percent:int] -> [* | text:str]
+[* | percent:int] -> [* | text:str]
 ```
 
 ```l2 tests
@@ -224,7 +224,7 @@ end
 import stdlib.sl
 import strbuf.sl
 
-#bar [* | percent:int] -> [* | text:str]
+[* | percent:int] -> [* | text:str]
 word bar
   10 / let full in
     10 strbuf_new
@@ -253,7 +253,7 @@ window for a server.
 # docs:skip-check (a script of l2 mux: it has no main)
 import libs/mux_api.sl
 
-#project [*, name:str | dir:str] -> [*]
+[*, name:str | dir:str] -> [*]
 word project
     new-session let s in
         s windows 0 da_get as Window panes 0 da_get as Pane let editor in

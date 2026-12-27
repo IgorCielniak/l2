@@ -7,9 +7,9 @@ import hma.sl
 # -O3 the caller keeps no value in a register across the call, whichever
 # registers the body names.
 
-#co_switch [* | slot] -> [* | slot]
 # rsp swapped with the cell at slot (the other side's saved rsp); the ret
 # goes on where that side stopped.
+[* | slot:a] -> [* | slot:a]
 :asm co_switch {
     mov rax, [r12]
     mov rcx, [rax]
@@ -35,7 +35,7 @@ word coentry
     begin busy co_switch again
 end
 
-#run [* | n] -> [* | v]
+[* | n:int] -> [* | v:int]
 word run
     dup 100 * over 7 * rot 3 +
     slot co_switch drop

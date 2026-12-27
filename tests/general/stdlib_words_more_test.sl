@@ -16,11 +16,11 @@ import csv.sl
 import mt.sl
 import uuid.sl
 
-#puts [*, addr | len] -> [*]
+#puts [*, addr:ptr | len:int] -> [*]
 # Prints the string and a newline.
 
-#hex [*, addr | len] -> [*]
 # Prints the bytes in lowercase hexadecimal and a newline.
+[*, addr:ptr | len:int] -> [*]
 word hex
     dup 2 * alloc let a n out in
         a n out hex_encode puts
@@ -28,16 +28,16 @@ word hex
     end
 end
 
-#print_item [*, addr | len] -> [*]
 # Prints "<" the string ">" (strlist_each's callback).
+[*, addr:ptr | len:int] -> [*]
 word print_item 60 putc write_buf 62 putc end
 
-#big_show [* | big] -> [*]
 # Prints the number and frees it.
+[* | big:ptr] -> [*]
 word big_show dup big_to_str 2dup puts str_free big_free end
 
-#big_of [*, addr | len] -> [* | big]
 # The number the decimal text stands for.
+[*, addr:ptr | len:int] -> [* | big:ptr]
 word big_of big_parse drop end
 
 word strings

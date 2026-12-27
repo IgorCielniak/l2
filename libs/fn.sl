@@ -1,10 +1,10 @@
 import ct_store.sl
 import macro_variadic.sl
 
-# fn-error [* | message] -> [*]
 # Raises the error: it does not return.
 # While a statement is being compiled, errors point at its first token
 #; otherwise at the parser's current input.
+[* | message:any] -> [*]
 word fn-error
 	"fn.statement" ct-store-get if
 		dup token-line swap token-column ct-parser-error-at
@@ -14,14 +14,14 @@ word fn-error
 end
 compile-only
 
-# fn-is? [*, element | text] -> [* | flag]
 # Body elements are tokens (or, for generated code, strings).
+[*, element:any | text:any] -> [* | bool]
 word fn-is?
 	swap lexeme string-equal?
 end
 compile-only
 
-# fn-contains? [*, list | text] -> [* | flag]
+[*, list:any | text:any] -> [* | bool]
 word fn-contains?
 	>r list-clone                     # list'     (r: text)
 begin
@@ -32,8 +32,8 @@ again
 end
 compile-only
 
-# fn-mark-statement [*, ctx | stmt] -> [*, ctx | stmt]
 # The statement's first token becomes the position fn-error reports at.
+[*, ctx:a | stmt:b] -> [*, ctx:a | stmt:b]
 word fn-mark-statement
 	dup list-empty? if exit end
 	dup 0 list-get "fn.statement" swap ct-store-set
@@ -43,7 +43,7 @@ compile-only
 # Emit a parsed call: a macro becomes `name arg1 arg2 ...` (an argument of
 # several tokens is wrapped in a quotation so it stays one value); any other
 # word becomes postfix `args... name`.
-#call-syntax-emit [*, fnameTok | groups] -> [*]
+[*, fnameTok:any | groups:any] -> [*]
 word call-syntax-emit
 	over token-lexeme ct-macro-get-by-name swap drop if
 		list-new 2 pick list-append       # fname groups out
@@ -76,7 +76,7 @@ word call-syntax-emit
 end
 compile-only
 
-#call-syntax-rewrite [* | fnameToken] -> [* | handled]
+[* | fnameToken:any] -> [* | handled:any]
 word call-syntax-rewrite
 	dup token-lexeme identifier? 0 == if drop 0 exit end
 	0 ct-parser-peek dup nil? if drop drop 0 exit end
@@ -102,7 +102,8 @@ immediate
 compile-only
 
 # Remove the fn.dsl pack's token hooks (through their handles).
-word fn-dsl-drop-token-hooks       # fn-dsl-drop-token-hooks [*] -> [*]
+[*] -> [*]
+word fn-dsl-drop-token-hooks
 	fn-dsl-lang-name ct-lang-status drop "token_hooks" map-get drop
 	begin
 		dup list-empty? if drop exit end
@@ -112,7 +113,7 @@ word fn-dsl-drop-token-hooks       # fn-dsl-drop-token-hooks [*] -> [*]
 end
 compile-only
 
-#extend-syntax [*] -> [*]
+[*] -> [*]
 word extend-syntax
 	fn-dsl-lang-ensure
 	fn-dsl-drop-token-hooks
@@ -122,28 +123,28 @@ immediate
 compile-only
 
 
-#fn-dsl-lang-name [*] -> [* | name]
+[*] -> [* | name:any]
 word fn-dsl-lang-name
 	"fn.dsl"
 end
 compile-only
 
-#fn-dsl-lang-ensure [*] -> [*]
+[*] -> [*]
 word fn-dsl-lang-ensure
 	fn-dsl-lang-name ct-lang-create drop
 	fn-dsl-lang-name ct-lang-activate drop
 end
 compile-only
 
-#fn-dsl-lang-status [*] -> [*, status | found]
+[*] -> [*, status:any | found:any]
 word fn-dsl-lang-status
 	fn-dsl-lang-name ct-lang-status
 end
 compile-only
 
 
-#fn-op-prec [* | token] -> [* | precedence]
 # 0 when it is not an operator.
+[* | token:any] -> [* | precedence:any]
 word fn-op-prec
 	lexeme
 	dup "+" string-equal? if drop 1 exit end
@@ -160,7 +161,8 @@ compile-only
 # are dropped. Only string elements and balanced parentheses are checked:
 # operand/operator placement is left to the caller. (Was the `shunt`
 # compiler built-in.)
-word fn-infix>postfix              # fn-infix>postfix [* | tokens] -> [* | postfix]
+[* | tokens:any] -> [* | postfix:any]
+word fn-infix>postfix
 	list-new list-new rot          # out ops tokens
 	begin
 		dup list-empty? if drop break end
@@ -203,14 +205,14 @@ word fn-infix>postfix              # fn-infix>postfix [* | tokens] -> [* | postf
 end
 compile-only
 
-#fn-operator? [* | token] -> [* | flag]
+[* | token:any] -> [* | bool]
 word fn-operator?
 	fn-op-prec 0 >
 end
 compile-only
 
-# fn-check-dup [*, params | name] -> [*, params | name]
 # Raises if `name` is already in `params`.
+[*, params:a | name:b] -> [*, params:a | name:b]
 word fn-check-dup
 	>r                              # params          (r: name)
 	0                               # params idx
@@ -225,15 +227,15 @@ again
 end
 compile-only
 
-# fn-next-lexeme [*] -> [* | lexeme]
+[*] -> [* | lexeme:any]
 word fn-next-lexeme
 	ct-parser-eof? if "unexpected end of input in fn definition" fn-error end
 	ct-parser-consume token-lexeme
 end
 compile-only
 
-# fn-params [*] -> [* | params]
 # Reads `type name, ...)` after the opening '(' of a parameter list.
+[*] -> [* | params:any]
 word fn-params
 	list-new                          # params
 begin
@@ -253,8 +255,8 @@ again
 end
 compile-only
 
-# fn-expect [* | lexeme] -> [*]
 # Consumes the next token, which must be `lexeme`.
+[* | lexeme:any] -> [*]
 word fn-expect
 	dup ct-parser-expected if
 		drop drop
@@ -266,8 +268,8 @@ word fn-expect
 end
 compile-only
 
-# fn-collect-body [*] -> [* | bodyTokens]
 # Consumes `{ ... }` and returns the tokens between the braces.
+[*] -> [* | bodyTokens:any]
 word fn-collect-body
 	"{" fn-expect
 	"{" "}" ct-parser-collect-balanced
@@ -275,19 +277,19 @@ word fn-collect-body
 end
 compile-only
 
-# fn-literal-lexeme? [* | lexeme] -> [* | flag]
+[* | lexeme:any] -> [* | bool]
 word fn-literal-lexeme?
 	dup "\"" string-starts-with? if drop 1 exit end
 	"'" string-starts-with?
 end
 compile-only
 
-# fn-split-tokens [* | tokens] -> [* | pieces]
 # The default reader keeps operators such as `a+b` in one token; fn bodies
 # split them.  Each token's text is re-tokenized with the fn operators and
 # punctuation as separators, and every piece is cut from its token with
 # token-slice, so it keeps its exact source position.  String and character
 # literals stay whole.
+[* | tokens:any] -> [* | pieces:any]
 word fn-split-tokens
 	ct-tokenizer-get-config >r                     # tokens     (r: saved config)
 	map-new "separators" list-new
@@ -316,7 +318,8 @@ again
 end
 compile-only
 
-word fn-body->postfix-program      # fn-body->postfix-program [* | bodyLexemes] -> [* | postfix]
+[* | bodyLexemes:any] -> [* | postfix:any]
+word fn-body->postfix-program
 	list-new swap list-new swap      # out cur body
 begin
 	dup list-empty? if
@@ -365,12 +368,14 @@ end
 compile-only
 
 
-word fn-body->tokens                # fn-body->tokens [* | bodyLexemes] -> [* | tokens]
+[* | bodyLexemes:any] -> [* | tokens:any]
+word fn-body->tokens
 	fn-body->postfix-program
 end
 compile-only
 
-word fn-emit-prologue             # fn-emit-prologue [*, params | out] -> [*, params | out]
+[*, params:a | out:b] -> [*, params:a | out:b]
+word fn-emit-prologue
 	over list-length              # params out n
 begin
 	dup 0 > if
@@ -386,7 +391,8 @@ again
 end
 compile-only
 
-word fn-emit-epilogue             # fn-emit-epilogue [*, params | out] -> [* | out]
+[*, params:any | out:a] -> [* | out:a]
+word fn-emit-epilogue
 	over list-length >r           # params out   (r: n)
 begin
 	r> dup 0 > if
@@ -401,7 +407,8 @@ again
 end
 compile-only
 
-word fn-translate-prologue-loop   # fn-translate-prologue-loop [* | count] -> [*]  R: [* | l] -> [* | l]
+[* | count:int] -> [*]  R: [* | l] -> [* | l]
+word fn-translate-prologue-loop
 	dup 0 > if
 		1 -
 		0 rpick ">r" list-append drop
@@ -412,7 +419,8 @@ word fn-translate-prologue-loop   # fn-translate-prologue-loop [* | count] -> [*
 end
 compile-only
 
-word fn-translate-epilogue-loop   # fn-translate-epilogue-loop [* | count] -> [*]  R: [* | l] -> [* | l]
+[* | count:int] -> [*]  R: [* | l] -> [* | l]
+word fn-translate-epilogue-loop
 	dup 0 > if
 		1 -
 		0 rpick "rdrop" list-append drop
@@ -423,7 +431,8 @@ word fn-translate-epilogue-loop   # fn-translate-epilogue-loop [* | count] -> [*
 end
 compile-only
 
-word fn-param-index                # fn-param-index [*, params | name] -> [*, params, idx | flag]
+[*, params:a | name:any] -> [*, params:a, idx:int | bool]
+word fn-param-index
 	>r                             # params        (r: name)
 	0                              # params idx
 
@@ -445,7 +454,8 @@ end
 compile-only
 
 
-word fn-build-param-map            # fn-build-param-map [* | params] -> [*, params | map]
+[* | params:a] -> [*, params:a | map:any]
+word fn-build-param-map
 	map-new                         # params map
 	0                               # params map idx
 	begin
@@ -465,7 +475,8 @@ end
 compile-only
 
 
-word fn-build-param-type-map       # fn-build-param-type-map [* | params] -> [* | typeMap]
+[* | params:any] -> [* | typeMap:any]
+word fn-build-param-type-map
 	map-new                         # params typeMap
 	0                               # params typeMap idx
 	begin
@@ -486,7 +497,8 @@ end
 compile-only
 
 
-word fn-map-increment-values       # fn-map-increment-values [* | map] -> [* | map]
+[* | map:a] -> [* | map:a]
+word fn-map-increment-values
 	dup map-clone over map-keys
 	let original clone keys in
 		keys list-length for i in
@@ -502,7 +514,8 @@ end
 compile-only
 
 
-word fn-vars-push-binding          # fn-vars-push-binding [*, vars | name] -> [* | vars']
+[*, vars:any | name:any] -> [* | vars:any]
+word fn-vars-push-binding
 	swap
 	fn-map-increment-values
 	swap
@@ -511,13 +524,15 @@ end
 compile-only
 
 
-word fn-list-copy                  # fn-list-copy [* | list] -> [* | copy]
+[* | list:any] -> [* | copy:any]
+word fn-list-copy
 	list-new swap list-extend
 end
 compile-only
 
 
-word fn-call-close-index           # fn-call-close-index [* | expr] -> [*, closeIdx | found]
+[* | expr:any] -> [*, closeIdx:any | found:any]
+word fn-call-close-index
 	2 0                               # expr idx depth
 begin
 	2 pick list-length               # expr idx depth len
@@ -560,7 +575,8 @@ end
 compile-only
 
 
-word fn-call-syntax-expr?          # fn-call-syntax-expr? [* | expr] -> [* | flag]
+[* | expr:any] -> [* | bool]
+word fn-call-syntax-expr?
 	dup list-length 3 < if drop 0 exit end
 	dup 0 list-get identifier? 0 == if drop 0 exit end
 	dup 1 list-get "(" fn-is? 0 == if drop 0 exit end
@@ -579,7 +595,8 @@ end
 compile-only
 
 
-word fn-call-args-split            # fn-call-args-split [* | inner] -> [* | args]
+[* | inner:any] -> [* | args:any]
+word fn-call-args-split
 	list-new swap list-new swap 0 swap   # args cur depth inner
 begin
 	dup list-empty? if
@@ -650,7 +667,8 @@ end
 compile-only
 
 
-word fn-rewrite-call-expr          # fn-rewrite-call-expr [* | expr] -> [*, expr | postfix_flag]
+[* | expr:a] -> [*, expr:a | postfix_flag:any]
+word fn-rewrite-call-expr
 	dup list-length 3 < if 0 exit end
 	dup 0 list-get identifier? 0 == if 0 exit end
 	dup 1 list-get "(" fn-is? 0 == if 0 exit end
@@ -667,7 +685,8 @@ end
 compile-only
 
 
-word fn-list-drop-front-n          # fn-list-drop-front-n [*, list | n] -> [* | list]
+[*, list:a | n:int] -> [* | list:a]
+word fn-list-drop-front-n
 	>r                                # list      (r: n)
 begin
 	r> dup 0 > if                     # list n
@@ -683,7 +702,8 @@ end
 compile-only
 
 
-word fn-stmt-expr-from             # fn-stmt-expr-from [*, stmt | n] -> [* | expr]
+[*, stmt:any | n:int] -> [* | expr:any]
+word fn-stmt-expr-from
 	swap
 	fn-list-copy
 	swap
@@ -692,7 +712,7 @@ end
 compile-only
 
 
-#fn-valid-type? [* | name] -> [* | flag]
+[* | name:any] -> [* | bool]
 word fn-valid-type?
 	dup "int" string-equal? if drop 1 exit end
 	dup "number" string-equal? if drop 1 exit end
@@ -702,8 +722,8 @@ end
 compile-only
 
 
-#fn-stmt-decl? [* | tokens] -> [* | flag]
 # `let type name = ...`
+[* | tokens:any] -> [* | bool]
 word fn-stmt-decl?
 	dup list-length 5 < if drop 0 exit end
 	dup 0 list-get "let" fn-is? 0 == if drop 0 exit end
@@ -715,8 +735,8 @@ end
 compile-only
 
 
-#fn-stmt-assign? [* | tokens] -> [* | flag]
 # `name = ...`
+[* | tokens:any] -> [* | bool]
 word fn-stmt-assign?
 	dup list-length 3 < if drop 0 exit end
 	dup 0 list-get identifier? 0 == if drop 0 exit end
@@ -726,7 +746,8 @@ end
 compile-only
 
 
-word fn-expr-has-operator?         # fn-expr-has-operator? [* | expr] -> [* | flag]
+[* | expr:any] -> [* | bool]
+word fn-expr-has-operator?
 	fn-list-copy
 	begin
 		dup list-empty? if
@@ -746,7 +767,8 @@ end
 compile-only
 
 
-word fn-token-type                 # fn-token-type [*, typeMap | tok] -> [* | type]
+[*, typeMap:any | tok:any] -> [* | type:any]
+word fn-token-type
 	lexeme
 	dup try-string>int
 	if
@@ -766,7 +788,8 @@ end
 compile-only
 
 
-word fn-expr-type                  # fn-expr-type [*, expr | typeMap] -> [* | type]
+[*, expr:any | typeMap:any] -> [* | type:any]
+word fn-expr-type
 	>r                                # expr          (r: typeMap)
 	dup fn-expr-has-operator? if
 		drop
@@ -788,7 +811,8 @@ end
 compile-only
 
 
-word fn-type-compatible?           # fn-type-compatible? [*, targetType | exprType] -> [* | flag]
+[*, targetType:any | exprType:any] -> [* | bool]
+word fn-type-compatible?
 	2dup string-equal? if
 		drop
 		drop
@@ -807,7 +831,8 @@ end
 compile-only
 
 
-word fn-parse-let-stmt             # fn-parse-let-stmt [* | stmt] -> [*, type, name | expr]
+[* | stmt:any] -> [*, type:any, name:any | expr:any]
+word fn-parse-let-stmt
 	dup fn-stmt-decl? 0 == if "invalid let statement in fn body" fn-error end
 	dup 1 list-get lexeme
 	over 2 list-get lexeme
@@ -816,7 +841,8 @@ end
 compile-only
 
 
-word fn-parse-assign-stmt          # fn-parse-assign-stmt [* | stmt] -> [*, name | expr]
+[* | stmt:any] -> [*, name:any | expr:any]
+word fn-parse-assign-stmt
 	dup fn-stmt-assign? 0 == if "invalid assignment statement in fn body" fn-error end
 	dup 0 list-get lexeme
 	swap 2 fn-stmt-expr-from
@@ -824,7 +850,8 @@ end
 compile-only
 
 
-word fn-split-statements           # fn-split-statements [* | bodyLexemes] -> [* | statements]
+[* | bodyLexemes:any] -> [* | statements:any]
+word fn-split-statements
 	list-new swap list-new swap      # statements cur body
 begin
 	dup list-empty? if
@@ -869,7 +896,8 @@ end
 compile-only
 
 
-word fn-out-append-repeat          # fn-out-append-repeat [*, out, count | lexeme] -> [* | out]
+[*, out:a, count:int | lexeme:any] -> [* | out:a]
+word fn-out-append-repeat
 	>r                                # out count   (r: lexeme)
 begin
 	dup 0 > if
@@ -885,7 +913,8 @@ end
 compile-only
 
 
-word fn-ctx-get                    # fn-ctx-get [*, ctx | key] -> [* | value]
+[*, ctx:any | key:any] -> [* | value:any]
+word fn-ctx-get
 	map-get
 	if
 		exit
@@ -896,37 +925,43 @@ end
 compile-only
 
 
-word fn-ctx-set-out                # fn-ctx-set-out [*, ctx | out] -> [* | ctx]
+[*, ctx:a | out:any] -> [* | ctx:a]
+word fn-ctx-set-out
 	swap "out" rot map-set
 end
 compile-only
 
 
-word fn-ctx-set-vars               # fn-ctx-set-vars [*, ctx | vars] -> [* | ctx]
+[*, ctx:a | vars:any] -> [* | ctx:a]
+word fn-ctx-set-vars
 	swap "vars" rot map-set
 end
 compile-only
 
 
-word fn-ctx-set-types              # fn-ctx-set-types [*, ctx | types] -> [* | ctx]
+[*, ctx:a | types:any] -> [* | ctx:a]
+word fn-ctx-set-types
 	swap "types" rot map-set
 end
 compile-only
 
 
-word fn-ctx-set-locals             # fn-ctx-set-locals [*, ctx | n] -> [* | ctx]
+[*, ctx:a | n:int] -> [* | ctx:a]
+word fn-ctx-set-locals
 	swap "locals" rot map-set
 end
 compile-only
 
 
-word fn-ctx-set-params-count       # fn-ctx-set-params-count [*, ctx | n] -> [* | ctx]
+[*, ctx:a | n:int] -> [* | ctx:a]
+word fn-ctx-set-params-count
 	swap "params_count" rot map-set
 end
 compile-only
 
 
-word fn-ctx-set-out-vars           # fn-ctx-set-out-vars [*, ctx, out | vars] -> [* | ctx]
+[*, ctx:a, out:any | vars:any] -> [* | ctx:a]
+word fn-ctx-set-out-vars
 	>r                                # ctx out      (r: vars)
 	fn-ctx-set-out                    # ctx'
 	r>
@@ -935,7 +970,8 @@ end
 compile-only
 
 
-word fn-ctx-inc-locals             # fn-ctx-inc-locals [* | ctx] -> [* | ctx]
+[* | ctx:a] -> [* | ctx:a]
+word fn-ctx-inc-locals
 	dup "locals" fn-ctx-get
 	1 +
 	fn-ctx-set-locals
@@ -943,14 +979,16 @@ end
 compile-only
 
 
-word fn-ctx-out-vars               # fn-ctx-out-vars [* | ctx] -> [*, ctx, out | vars]
+[* | ctx:a] -> [*, ctx:a, out:any | vars:any]
+word fn-ctx-out-vars
 	dup "out" fn-ctx-get
 	over "vars" fn-ctx-get
 end
 compile-only
 
 
-word fn-append-expression          # fn-append-expression [*, out, vars | expr] -> [*, out | vars]
+[*, out:a, vars:b | expr:any] -> [*, out:a | vars:b]
+word fn-append-expression
 	fn-rewrite-call-expr
 	if
 	else
@@ -964,7 +1002,8 @@ end
 compile-only
 
 
-word fn-compile-expr-stmt          # fn-compile-expr-stmt [*, ctx, stmt | isLast] -> [* | ctx]
+[*, ctx:a, stmt:any | isLast:any] -> [* | ctx:a]
+word fn-compile-expr-stmt
 	>r                                # ctx stmt    (r: isLast)
 	dup list-empty? if "empty function statement in fn body" fn-error end
 	over fn-ctx-out-vars              # ctx stmt ctx out vars
@@ -985,7 +1024,8 @@ end
 compile-only
 
 
-word fn-compile-let-stmt           # fn-compile-let-stmt [*, ctx, stmt | isLast] -> [* | ctx]
+[*, ctx:a, stmt:any | isLast:any] -> [* | ctx:a]
+word fn-compile-let-stmt
 	if "invalid trailing function statement in fn body" fn-error end
 	fn-parse-let-stmt                 # ctx type name expr
 
@@ -1032,7 +1072,8 @@ end
 compile-only
 
 
-word fn-compile-assign-stmt        # fn-compile-assign-stmt [*, ctx, stmt | isLast] -> [* | ctx]
+[*, ctx:a, stmt:any | isLast:any] -> [* | ctx:a]
+word fn-compile-assign-stmt
 	if "invalid trailing function statement in fn body" fn-error end
 	fn-parse-assign-stmt              # ctx name expr
 
@@ -1069,7 +1110,8 @@ end
 compile-only
 
 
-word fn-compile-statement          # fn-compile-statement [*, ctx, stmt | isLast] -> [* | ctx]
+[*, ctx:a, stmt:any | isLast:any] -> [* | ctx:a]
+word fn-compile-statement
 	1 pick fn-stmt-decl? if
 		fn-compile-let-stmt
 		exit
@@ -1083,7 +1125,8 @@ end
 compile-only
 
 
-word fn-compile-statements         # fn-compile-statements [*, ctx | statements] -> [* | ctx]
+[*, ctx:a | statements:any] -> [* | ctx:a]
+word fn-compile-statements
 begin
 	dup list-empty? if
 		drop
@@ -1105,9 +1148,9 @@ end
 compile-only
 
 
-# fn-translate-token [*, out, map | tok] -> [*, out | map]
 # A number keeps its token; a variable becomes `N rpick`, both tokens
 # anchored at the variable itself; anything else keeps its token.
+[*, out:a, map:b | tok:any] -> [*, out:a | map:b]
 word fn-translate-token
 	dup lexeme try-string>int nip if   # out map tok
 		swap >r list-append r> exit
@@ -1124,7 +1167,8 @@ end
 compile-only
 
 
-word fn-translate-postfix-loop     # fn-translate-postfix-loop [*, map, out | postfix] -> [*, map | out]
+[*, map:a, out:b | postfix:any] -> [*, map:a | out:b]
+word fn-translate-postfix-loop
 	begin
 		dup list-empty? if
 			drop
@@ -1142,7 +1186,8 @@ end
 compile-only
 
 
-word fn-translate-postfix          # fn-translate-postfix [*, postfix | params] -> [* | out]
+[*, postfix:any | params:any] -> [* | out:any]
+word fn-translate-postfix
 	swap                             # params postfix
 	list-new                         # params postfix out
 
@@ -1165,7 +1210,8 @@ word fn-translate-postfix          # fn-translate-postfix [*, postfix | params] 
 end
 compile-only
 
-word fn-build-body                # fn-build-body [*, bodyLexemes | params] -> [* | body]
+[*, bodyLexemes:any | params:any] -> [* | body:any]
+word fn-build-body
 	swap >r                         # params        (r: bodyLexemes)
 
 	list-new
@@ -1200,8 +1246,8 @@ word fn-build-body                # fn-build-body [*, bodyLexemes | params] -> [
 end
 compile-only
 
-# fn-body-returns? [* | tokens] -> [* | flag]
 # Whether a function body has a `return` (its value is the function's).
+[* | tokens:any] -> [* | bool]
 word fn-body-returns?
 	0 swap list-clone                                         # flag tokens
 begin
@@ -1213,7 +1259,6 @@ again
 end
 compile-only
 
-# fn-emit-definition [*, body, nameTok | paramCount] -> [*]
 # Emit `word <name> <body...> end`, then `stack-effect <name> <params> 1`
 # when the body has a `return` (without one, the function may still leave
 # a value, and its effect is left to the checker).  Body
@@ -1222,6 +1267,7 @@ compile-only
 # (the name at the start).  The declared effect (the parameters in, the
 # returned value out) lets the stack checker verify the function and its
 # callers.
+[*, body:any, nameTok:any | paramCount:any] -> [*]
 word fn-emit-definition
 	>r dup >r                                                 # body nameTok   (r: count nameTok)
 	dup "word" token-with-lexeme list-new swap list-append   # body nameTok out
@@ -1252,14 +1298,15 @@ compile-only
 
 # An identifier, also with what the compiler puts before it: ALIAS. in a file
 # imported `as` ALIAS, FILE: before a private one.
-word fn-name?                      # fn-name? [* | name] -> [* | flag]
+[* | name:any] -> [* | bool]
+word fn-name?
 	":" string-split list-last "." string-split
 	dup list-length for i in dup i list-get identifier? 0 == if drop 0 ret end end
 	drop 1
 end
 compile-only
 
-#fn [*] -> [*]
+[*] -> [*]
 word fn
 	ct-parser-eof? if "missing function name after 'fn'" fn-error end
 	ct-parser-consume                 # nameTok
@@ -1287,7 +1334,8 @@ macro defn `fn` emit ;
 macro function `fn` emit ;
 
 # Each defines the name after it.
-word fn-forms                      # fn-forms [*] -> [*]
+[*] -> [*]
+word fn-forms
 	"fn NAME" ct-parser-register-definition-form
 	"defn NAME" ct-parser-register-definition-form
 	"function NAME" ct-parser-register-definition-form
@@ -1296,13 +1344,15 @@ compile-only
 compile-time fn-forms
 
 # The macro's metadata map (empty when it has none or is not a macro).
-word fn-dsl-macro-metadata         # fn-dsl-macro-metadata [* | name] -> [* | metadata]
+[* | name:any] -> [* | metadata:any]
+word fn-dsl-macro-metadata
 	ct-macro-get-by-name if "metadata" map-get drop else drop map-new end
 end
 compile-only
 
 # Store one key in a macro's metadata.
-word fn-dsl-set-metadata           # fn-dsl-set-metadata [*, name, key | value] -> [*]
+[*, name:any, key:any | value:any] -> [*]
+word fn-dsl-set-metadata
 	>r >r dup fn-dsl-macro-metadata     # name metadata (r: value key)
 	r> r> map-set                       # name metadata'
 	>r map-new "metadata" r> map-set    # name patch
@@ -1310,25 +1360,29 @@ word fn-dsl-set-metadata           # fn-dsl-set-metadata [*, name, key | value] 
 end
 compile-only
 
-word fn-dsl-set-doc                # fn-dsl-set-doc [*, name | doc] -> [*]
+[*, name:any | doc:any] -> [*]
+word fn-dsl-set-doc
 	"doc" swap fn-dsl-set-metadata
 end
 compile-only
 
-word fn-dsl-set-attrs              # fn-dsl-set-attrs [*, name | kind] -> [*]
+[*, name:any | kind:any] -> [*]
+word fn-dsl-set-attrs
 	over "category" "fn.dsl" fn-dsl-set-metadata
 	"kind" swap fn-dsl-set-metadata
 end
 compile-only
 
-word fn-dsl-rewrite-run-scoped    # fn-dsl-rewrite-run-scoped [*, stage | token-list] -> [*, token-list | patches]
+[*, stage:any | token-list:a] -> [*, token-list:a | patches:any]
+word fn-dsl-rewrite-run-scoped
 	ct-rewrite-scope-push drop
 	ct-rewrite-run-on-list
 	ct-rewrite-scope-pop static-assert
 end
 compile-only
 
-word fn-dsl-token-lexemes         # fn-dsl-token-lexemes [* | tokens] -> [* | lexemes]
+[* | tokens:any] -> [* | lexemes:any]
+word fn-dsl-token-lexemes
 	list-new swap
 begin
 	dup list-empty? if
@@ -1345,12 +1399,14 @@ again
 end
 compile-only
 
-word fn-dsl-parser-tail-lexemes   # fn-dsl-parser-tail-lexemes [*] -> [* | list]
+[*] -> [* | list:any]
+word fn-dsl-parser-tail-lexemes
 	ct-parser-tail fn-dsl-token-lexemes
 end
 compile-only
 
-word fn-dsl-parser-diff-lexemes   # fn-dsl-parser-diff-lexemes [*, start | end] -> [* | list]
+[*, start:any | end:any] -> [* | list:any]
+word fn-dsl-parser-diff-lexemes
 	ct-parser-slice fn-dsl-token-lexemes
 end
 compile-only
@@ -1452,7 +1508,7 @@ macro when-do (cond body) `$cond if $body end` emit ;
 # inverse statement-oriented conditional block
 macro unless-do (cond body) `$cond if else $body end` emit ;
 
-#fn-dsl-register-macros [*] -> [*]
+[*] -> [*]
 word fn-dsl-register-macros
 	fn-dsl-lang-name "pipe" ct-lang-register-macro drop
 	"pipe" "thread-first: pipe(value, func) => value func" fn-dsl-set-doc
@@ -1614,13 +1670,13 @@ macro fn_simplify
 	end
 ;
 
-#fn-dsl-install-pattern-macros [*] -> [*]
+[*] -> [*]
 word fn-dsl-install-pattern-macros
 	fn-dsl-lang-name "fn_simplify" ct-lang-register-macro drop
 end
 compile-only
 
-#fn-dsl-ct-capabilities [*] -> [* | map]
+[*] -> [* | map:any]
 word fn-dsl-ct-capabilities
 	map-new
 	"ct_total" "ct-" ct-definition-list-names-prefix list-length map-set
@@ -1634,7 +1690,7 @@ word fn-dsl-ct-capabilities
 end
 compile-only
 
-#fn-dsl-assert-ct-surface [*] -> [*]
+[*] -> [*]
 word fn-dsl-assert-ct-surface
 	fn-dsl-ct-capabilities
 	dup "ct_total" map-get drop 120 >= static-assert
@@ -1647,7 +1703,8 @@ compile-only
 
 # Remove the fn.dsl pack's own grammar rewrite registrations named `name`
 # (through their handles, never by global name).
-word fn-dsl-drop-owned-rule        # fn-dsl-drop-owned-rule [* | name] -> [*]
+[* | name:any] -> [*]
+word fn-dsl-drop-owned-rule
 	>r
 	fn-dsl-lang-name ct-lang-status drop "grammar_rewrites" map-get drop
 	begin
@@ -1663,7 +1720,8 @@ end
 compile-only
 
 # Install (or reinstall) a pack-owned grammar rule on the fn.dsl pipeline.
-word fn-dsl-upsert-grammar-rule    # fn-dsl-upsert-grammar-rule [*, name, pattern | replacement] -> [*]
+[*, name:any, pattern:any | replacement:any] -> [*]
+word fn-dsl-upsert-grammar-rule
 	>r >r
 	dup fn-dsl-drop-owned-rule
 	fn-dsl-lang-name swap r> r>
@@ -1672,7 +1730,8 @@ word fn-dsl-upsert-grammar-rule    # fn-dsl-upsert-grammar-rule [*, name, patter
 end
 compile-only
 
-word fn-dsl-upsert-grammar-alias   # fn-dsl-upsert-grammar-alias [*, name, alias | target] -> [*]
+[*, name:any, alias:any | target:any] -> [*]
+word fn-dsl-upsert-grammar-alias
 	>r >r
 	list-new r> list-append
 	list-new r> list-append
@@ -1680,7 +1739,7 @@ word fn-dsl-upsert-grammar-alias   # fn-dsl-upsert-grammar-alias [*, name, alias
 end
 compile-only
 
-#fn-dsl-install-operators [*] -> [*]
+[*] -> [*]
 word fn-dsl-install-operators
 	"fn.dsl.pipeop"
 	list-new "$x" list-append "|>" list-append "$f" list-append
@@ -1714,28 +1773,28 @@ word fn-dsl-install-operators
 end
 compile-only
 
-#fn-dsl-active? [*] -> [* | flag]
+[*] -> [* | bool]
 word fn-dsl-active?
 	"grammar" ct-rewrite-list-active-pipelines
 	"fn.dsl" list-contains?
 end
 compile-only
 
-#fn-dsl-mode-fast [*] -> [*]
+[*] -> [*]
 word fn-dsl-mode-fast
 	4096 ct-rewrite-set-max-steps
 	0 ct-rewrite-set-loop-detection
 end
 compile-only
 
-#fn-dsl-mode-safe [*] -> [*]
+[*] -> [*]
 word fn-dsl-mode-safe
 	100000 ct-rewrite-set-max-steps
 	1 ct-rewrite-set-loop-detection
 end
 compile-only
 
-#fn-dsl-install-rewrites [*] -> [*]
+[*] -> [*]
 word fn-dsl-install-rewrites
 	"fn.dsl.fun" "fun" "fn" fn-dsl-upsert-grammar-alias
 	"fn.dsl.def" "def" "fn" fn-dsl-upsert-grammar-alias
@@ -1749,7 +1808,7 @@ word fn-dsl-install-rewrites
 end
 compile-only
 
-#fn-dsl-enable [*] -> [*]
+[*] -> [*]
 word fn-dsl-enable
 	fn-dsl-lang-ensure
 	fn-dsl-register-macros
@@ -1760,14 +1819,14 @@ end
 immediate
 compile-only
 
-#fn-dsl-enable-calls [*] -> [*]
+[*] -> [*]
 word fn-dsl-enable-calls
 	extend-syntax
 end
 immediate
 compile-only
 
-#fn-dsl-disable [*] -> [*]
+[*] -> [*]
 word fn-dsl-disable
 	"grammar" "fn.dsl" 0 ct-rewrite-set-pipeline-active
 	fn-dsl-lang-name ct-lang-deactivate drop

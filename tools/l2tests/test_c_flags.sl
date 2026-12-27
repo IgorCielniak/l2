@@ -46,38 +46,38 @@
 
 import ./parity_support.sl
 
-#compile [*] -> [* | cmd]
 # The compiler under test, run in the root, with a time limit of 120
 # seconds.
+[*] -> [* | cmd:ptr]
 word compile l2s 120000 cmd_timeout end
 
-#temp-dir [* | cmd] -> [* | cmd]
 # Adds --temp-dir SCRATCH/build.
+[* | cmd:ptr] -> [* | cmd:ptr]
 word temp-dir "--temp-dir" cmd_arg "build" scratch-path cmd_arg end
 
-#tout [*] -> [*, addr | len]
 # The last run's stdout as text (py-text).
+[*] -> [*, addr:ptr | len:int]
 word tout out py-text end
 
-#terr [*] -> [*, addr | len]
 # The last run's stderr as text (py-text).
+[*] -> [*, addr:ptr | len:int]
 word terr err py-text end
 
-#tfile [*, path | path_len] -> [*, addr | len]
 # A file's contents as text (py-text; "" when it cannot be read).
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word tfile file_read not if 2drop "" ret end py-text end
 
-#recorded [*, key, key_len, text | text_len] -> [*]
 # The text, with the scratch directory and the root written as <dir> and
 # <root>, is the one recorded under KEY.
+[*, key:ptr, key_len:int, text:ptr | text_len:int] -> [*]
 word recorded
     let k kn t tn in
         "test_c_flags" k kn t tn scratch "<dir>" replace rel-root golden
     end
 end
 
-#last-lines [*, addr, len | n] -> [* | sl]
 # The last n lines of the text (fewer when it has fewer).
+[*, addr:ptr, len:int | n:int] -> [* | sl:ptr]
 word last-lines
     let a an n in
         a an py-splitlines
@@ -91,8 +91,8 @@ word last-lines
     end
 end
 
-#line-count [*, addr, len, line | line_len] -> [* | n]
 # How many lines of the text are the line.
+[*, addr:ptr, len:int, line:ptr | line_len:int] -> [* | n:int]
 word line-count
     let a an l ln in
         0
@@ -103,22 +103,22 @@ word line-count
     end
 end
 
-#first-line [*, addr | len] -> [*, addr | len]
 # The text's first line ("" when it has none).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word first-line
     py-splitlines dup strlist_len if 0 strlist_get else drop "" end
 end
 
-#assert-ok [*] -> [*]
 # A check: the last run's exit status is 0 (a failure shows the status and
 # stderr).
+[*] -> [*]
 word assert-ok
     rc 0 == if ret end
     "exit " rc int>s str_cat ":\n" str_cat terr str_cat "" assert-str=
 end
 
-#elf? [*, path | path_len] -> [* | flag]
 # Whether the file starts as an ELF file does (\x7fELF).
+[*, path:ptr | path_len:int] -> [* | bool]
 word elf?
     file_read not if 2drop 0 ret end
     let a n in
@@ -127,8 +127,8 @@ word elf?
     end
 end
 
-#args-program [*] -> [*, addr | len]
 # A program printing its arguments, a line each.
+[*] -> [*, addr:ptr | len:int]
 word args-program
     "import stdlib.sl\nword main 1 while dup argc < do dup arg puts 1 + end drop 0 end\n"
 end
@@ -332,9 +332,9 @@ word main \"hi\" puts \"hi\" puts 0 end
     end
 end
 
-#help-options [*, addr | len] -> [* | sl]
 # The options --help's text lists (r"(?:^  |, )(-{1,2}[A-Za-z][A-Za-z0-9-]*)"
 # at any line), each once, sorted.
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word help-options
     "(?m)(?:^  |, )(-{1,2}[A-Za-z][A-Za-z0-9-]*)" 0 regex_compile
     strlist_new 0
@@ -380,8 +380,8 @@ test "--help"
     end
 end
 
-#semi-args [*, cmd, addr | len] -> [* | cmd]
 # Adds the parts of the text between semicolons as arguments.
+[*, cmd:ptr, addr:ptr | len:int] -> [* | cmd:ptr]
 word semi-args
     59 split_char
     let cmd sl in
@@ -549,8 +549,8 @@ test "--docs-query alone is --docs"
     tout "str_cat " assert-contains
 end
 
-#dir-text [*, path | path_len] -> [*, addr | len]
 # The names in the directory, sorted, a line each ("" when it is not there).
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word dir-text
     2dup exists? not if 2drop "" ret end
     listdir
@@ -600,13 +600,13 @@ end
 
 test "--docs FILE"
     "d" scratch-path mkdir_p drop
-    "d/lib.sl" "#bye [*] -> [*]\n# Says goodbye.\nword bye end\n" write-scratch 2drop
-    "d/main.sl" "import ./lib.sl\nimport str.sl\n#hello [* | x] -> [* | y]\n# Says hello.\nword hello 1 + end\n#__inner [*] -> [*]\n# Its own.\nword __inner end\n"
+    "d/lib.sl" "# Says goodbye.\n[*] -> [*]\nword bye end\n" write-scratch 2drop
+    "d/main.sl" "import ./lib.sl\nimport str.sl\n# Says hello.\n[* | any] -> [* | y:any]\nword hello 1 + end\n# Its own.\n[*] -> [*]\nword __inner end\n"
     write-scratch
     let src srcn in
         compile src srcn cmd_arg "--docs" cmd_arg temp-dir run
         assert-ok
-        tout "hello                    [* | x] -> [* | y]  [" assert-contains
+        tout "hello                    [* | any] -> [* | y:any]  [" assert-contains
         tout "bye " assert-contains
         tout "str_cat " assert-contains
         tout "/stdlib/str.sl:" assert-contains
@@ -743,11 +743,11 @@ test "--check is strict"
         compile src srcn cmd_arg "--check" cmd_arg "--Werror" cmd_arg temp-dir run
         rc 1 assert=
     end
-    "cs.sl" "import stdlib.sl\n#g [*, x | y] -> [*]\nword g drop end\nword main 0 end\n" write-scratch
+    "cs.sl" "import stdlib.sl\n[*, any | y:any] -> [*]\nword g drop end\nword main 0 end\n" write-scratch
     let src srcn in
         compile src srcn cmd_arg "--check" cmd_arg temp-dir run
-        assert-ok
-        terr "word 'g' has the comment [2 in] -> [0 out] (net -2) but its net effect is -1" assert-contains
+        rc 1 assert=
+        terr "'g' leaves 1 cell, but its effect says 0" assert-contains
     end
 end
 
@@ -804,9 +804,9 @@ test "--run and refusals"
     end
 end
 
-#build-into [*, src, src_len, out, out_len, opt, opt_len, value | value_len] -> [*]
 # A check: the source built to the output (a path in the scratch
 # directory) with the option and its value succeeds, the output there.
+[*, src:ptr, src_len:int, out:ptr, out_len:int, opt:ptr, opt_len:int, value:ptr | value_len:int] -> [*]
 word build-into
     let s sn o on f fn v vn in
         compile s sn cmd_arg "-o" cmd_arg o on scratch-path cmd_arg

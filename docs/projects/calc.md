@@ -50,7 +50,7 @@ struct Calc
     field values ptr        # a hashmap: that number -> the value
 end
 
-#calc_new [*] -> [* | c:Calc]
+[*] -> [* | c:Calc]
 word calc_new
     Calc.size halloc
     let c:Calc in
@@ -60,32 +60,32 @@ word calc_new
     end
 end
 
-#calc_free [* | c:Calc] -> [*]
+[* | c:Calc] -> [*]
 word calc_free
     let c:Calc in c.names@ intern_free c.values@ hm_free c hfree end
 end
 
-#cur [* | c:Calc] -> [* | byte:int]
 # The byte at pos, 0 at the end of the line.
+[* | c:Calc] -> [* | byte:int]
 word cur
     let c:Calc in
         c.src@ let s:str in c.pos@ s.len < if s.ptr c.pos@ + u8@ else 0 end end
     end
 end
 
-#advance [* | c:Calc] -> [*]
+[* | c:Calc] -> [*]
 word advance let c:Calc in 1 c.pos+! end end
 
-#peek [* | c:Calc] -> [* | byte:int]
 # The next byte that is not a space, which is not taken yet.
+[* | c:Calc] -> [* | byte:int]
 word peek
     let c in
         c cur
     end
 end
 
-#scan_number [* | c:Calc] -> [* | n:int]
 # The decimal number at pos, taken.
+[* | c:Calc] -> [* | n:int]
 word scan_number
     let c:Calc in
         c.pos@
@@ -95,11 +95,11 @@ word scan_number
     end
 end
 
-#failed? [* | c:Calc] -> [* | flag:flag]
+[* | c:Calc] -> [* | bool]
 word failed? let c:Calc in c.error@ nip 0 != end end
 
-#fail_at [*, c:Calc, msg:ptr, msg_len:int | at:int] -> [*]
 # Records an error found at the position AT, unless one already was.
+[*, c:Calc, msg:ptr, msg_len:int | at:int] -> [*]
 word fail_at
     let c:Calc msg:str at in
         c failed? if ret end
@@ -113,8 +113,8 @@ word main 0 end
 ```l2 tests
 import test.sl
 
-#on [*, line:ptr | len:int] -> [* | c:Calc]
 # A calculator at the start of the line.
+[*, line:ptr | len:int] -> [* | c:Calc]
 word on let line:str in calc_new let c:Calc in line c.src! c end end end
 
 test "peek skips spaces and takes nothing"
@@ -159,8 +159,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#peek [* | c:Calc] -> [* | byte:int]
 # The next byte that is not a space, which is not taken yet.
+[* | c:Calc] -> [* | byte:int]
 word peek
     let c in
         while c cur is_space? do c advance end
@@ -168,8 +168,8 @@ word peek
     end
 end
 
-#scan_number [* | c:Calc] -> [* | n:int]
 # The decimal number at pos, taken.
+[* | c:Calc] -> [* | n:int]
 word scan_number
     let c:Calc in
         c.pos@
@@ -206,8 +206,8 @@ leaves its value on the stack. An *atom* is what cannot be taken apart, a number
 Write `expr`. `"7 - 2 + 1"` is 6: it goes from left to right.
 
 ```l2 start
-#fail [*, c:Calc, msg:ptr | msg_len:int] -> [*]
 # Records an error at what comes next.
+[*, c:Calc, msg:ptr | msg_len:int] -> [*]
 word fail
     let c:Calc msg:str in
         c peek drop
@@ -215,8 +215,8 @@ word fail
     end
 end
 
-#atom [* | c:Calc] -> [* | value:int]
 # atom := number
+[* | c:Calc] -> [* | value:int]
 word atom
     let c:Calc in
         c failed? if 0 ret end
@@ -224,8 +224,8 @@ word atom
     end
 end
 
-#expr [* | c:Calc] -> [* | value:int]
 # expr := atom (('+' | '-') atom)*
+[* | c:Calc] -> [* | value:int]
 word expr
     let c in
         c atom
@@ -236,7 +236,7 @@ end
 ```l2 tests
 import test.sl
 
-#value_of [*, line:ptr | len:int] -> [*, value:int, error:ptr | error_len:int]
+[*, line:ptr | len:int] -> [*, value:int, error:ptr | error_len:int]
 word value_of
     let line:str in
         calc_new let c:Calc in
@@ -271,8 +271,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#expr [* | c:Calc] -> [* | value:int]
 # expr := atom (('+' | '-') atom)*
+[* | c:Calc] -> [* | value:int]
 word expr
     let c in
         c atom
@@ -315,8 +315,8 @@ Write `term`, and let `expr` use it. `divide` is there: it reports a division by
 the two numbers, the operator, and the place of the operator for the error.
 
 ```l2 start
-#divide [*, c:Calc, a:int, b:int, op:byte | at:int] -> [* | value:int]
 # a / b or a % b; the operator stands at AT.
+[*, c:Calc, a:int, b:int, op:int | at:int] -> [* | value:int]
 word divide
     let c a b op at in
         b 0 == if c "division by zero" at fail_at 0
@@ -327,8 +327,8 @@ word divide
     end
 end
 
-#term [* | c:Calc] -> [* | value:int]
 # term := atom (('*' | '/' | '%') atom)*
+[* | c:Calc] -> [* | value:int]
 word term
     let c:Calc in
         c atom
@@ -339,7 +339,7 @@ end
 ```l2 tests
 import test.sl
 
-#value_of [*, line:ptr | len:int] -> [*, value:int, error:ptr | error_len:int]
+[*, line:ptr | len:int] -> [*, value:int, error:ptr | error_len:int]
 word value_of
     let line:str in
         calc_new let c:Calc in
@@ -379,8 +379,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#term [* | c:Calc] -> [* | value:int]
 # term := atom (('*' | '/' | '%') atom)*
+[* | c:Calc] -> [* | value:int]
 word term
     let c:Calc in
         c atom
@@ -396,8 +396,8 @@ word term
     end
 end
 
-#expr [* | c:Calc] -> [* | value:int]
 # expr := term (('+' | '-') term)*
+[* | c:Calc] -> [* | value:int]
 word expr
     let c in
         c term
@@ -440,15 +440,15 @@ Write `unary`, let `term` use it, and teach `atom` the brackets. When the closin
 error is `expected ')'`. When there is no atom it is `expected a number or '('`.
 
 ```l2 start
-#unary [* | c:Calc] -> [* | value:int]
 # unary := '-' unary | atom
+[* | c:Calc] -> [* | value:int]
 word unary atom end
 ```
 
 ```l2 tests
 import test.sl
 
-#value_of [*, line:ptr | len:int] -> [*, value:int, error:ptr | error_len:int]
+[*, line:ptr | len:int] -> [*, value:int, error:ptr | error_len:int]
 word value_of
     let line:str in
         calc_new let c:Calc in
@@ -483,8 +483,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#atom [* | c:Calc] -> [* | value:int]
 # atom := number | '(' expr ')'
+[* | c:Calc] -> [* | value:int]
 word atom
     let c:Calc in
         c failed? if 0 ret end
@@ -501,16 +501,16 @@ word atom
     end
 end
 
-#unary [* | c:Calc] -> [* | value:int]
 # unary := '-' unary | atom
+[* | c:Calc] -> [* | value:int]
 word unary
     let c in
         c peek '-' == if c advance c unary neg else c atom end
     end
 end
 
-#term [* | c:Calc] -> [* | value:int]
 # term := unary (('*' | '/' | '%') unary)*
+[* | c:Calc] -> [* | value:int]
 word term
     let c:Calc in
         c unary
@@ -553,8 +553,8 @@ Write `power`, and let `unary` use it. `ipow` works out a power. A negative expo
 integer: report `negative exponent` at the `^`, and leave 0.
 
 ```l2 start
-#power [* | c:Calc] -> [* | value:int]
 # power := atom ('^' unary)?    (so 2^3^2 is 2^9)
+[* | c:Calc] -> [* | value:int]
 word power
     let c:Calc in
         c atom
@@ -565,7 +565,7 @@ end
 ```l2 tests
 import test.sl
 
-#value_of [*, line:ptr | len:int] -> [*, value:int, error:ptr | error_len:int]
+[*, line:ptr | len:int] -> [*, value:int, error:ptr | error_len:int]
 word value_of
     let line:str in
         calc_new let c:Calc in
@@ -603,8 +603,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#power [* | c:Calc] -> [* | value:int]
 # power := atom ('^' unary)?    (so 2^3^2 is 2^9)
+[* | c:Calc] -> [* | value:int]
 word power
     let c:Calc in
         c atom
@@ -619,8 +619,8 @@ word power
     end
 end
 
-#unary [* | c:Calc] -> [* | value:int]
 # unary := '-' unary | power
+[* | c:Calc] -> [* | value:int]
 word unary
     let c in
         c peek '-' == if c advance c unary neg else c power end
@@ -658,15 +658,15 @@ import bufio.sl
 
 const PROMPT "calc> "
 
-#whole [* | c:Calc] -> [* | value:int]
 # An expression with nothing after it.
+[* | c:Calc] -> [* | value:int]
 word whole expr end
 
-#show_error [* | c:Calc] -> [*]
 # A caret under the place of the error, then the message.
+[* | c:Calc] -> [*]
 word show_error drop end
 
-#run_line [*, c:Calc, line:ptr | len:int] -> [*]
+[*, c:Calc, line:ptr | len:int] -> [*]
 word run_line
     let c:Calc line:str in
         PROMPT write_buf line puts
@@ -723,8 +723,8 @@ calc> 7 / (1 - 1)
 <summary>Solution</summary>
 
 ```l2 solution
-#whole [* | c:Calc] -> [* | value:int]
 # An expression with nothing after it.
+[* | c:Calc] -> [* | value:int]
 word whole
     let c in
         c expr
@@ -732,8 +732,8 @@ word whole
     end
 end
 
-#show_error [* | c:Calc] -> [*]
 # A caret under the place of the error, then the message.
+[* | c:Calc] -> [*]
 word show_error
     let c:Calc in
         PROMPT nip c.error_at@ + for ' ' putc end
@@ -741,7 +741,7 @@ word show_error
     end
 end
 
-#run_line [*, c:Calc, line:ptr | len:int] -> [*]
+[*, c:Calc, line:ptr | len:int] -> [*]
 word run_line
     let c:Calc line:str in
         PROMPT write_buf line puts
@@ -788,20 +788,20 @@ store a value under a name, `lookup` leave it; `at` is where the name stands, fo
 `expected a number, a name or '('`.
 
 ```l2 start
-#name_byte? [* | byte:int] -> [* | flag:flag]
+[* | byte:int] -> [* | bool]
 word name_byte? dup is_alnum? swap '_' == or end
 
-#scan_name [* | c:Calc] -> [*, addr:ptr | len:int]
 # The name at pos (letters, digits, _), taken; a view of the line.
+[* | c:Calc] -> [*, addr:ptr | len:int]
 word scan_name
     drop ""
 end
 
-#lookup [*, c:Calc, name:ptr, name_len:int | at:int] -> [* | value:int]
 # The variable's value; AT is where the name stands, for the error.
+[*, c:Calc, name:ptr, name_len:int | at:int] -> [* | value:int]
 word lookup 2drop 2drop 0 end
 
-#assign [*, c:Calc, name:ptr, name_len:int | value:int] -> [*]
+[*, c:Calc, name:ptr, name_len:int | value:int] -> [*]
 word assign 2drop 2drop end
 ```
 
@@ -853,8 +853,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#scan_name [* | c:Calc] -> [*, addr:ptr | len:int]
 # The name at pos (letters, digits, _), taken; a view of the line.
+[* | c:Calc] -> [*, addr:ptr | len:int]
 word scan_name
     let c:Calc in
         c.pos@
@@ -865,8 +865,8 @@ word scan_name
     end
 end
 
-#lookup [*, c:Calc, name:ptr, name_len:int | at:int] -> [* | value:int]
 # The variable's value; AT is where the name stands, for the error.
+[*, c:Calc, name:ptr, name_len:int | at:int] -> [* | value:int]
 word lookup
     let c:Calc name:str at in
         c.names@ name intern_id
@@ -877,7 +877,7 @@ word lookup
     end
 end
 
-#assign [*, c:Calc, name:ptr, name_len:int | value:int] -> [*]
+[*, c:Calc, name:ptr, name_len:int | value:int] -> [*]
 word assign
     let c:Calc name:str value in
         c.names@ name intern nip
@@ -885,8 +885,8 @@ word assign
     end
 end
 
-#atom [* | c:Calc] -> [* | value:int]
 # atom := number | name | '(' expr ')'
+[* | c:Calc] -> [* | value:int]
 word atom
     let c:Calc in
         c failed? if 0 ret end
@@ -927,16 +927,16 @@ Write `assignment?`, `list_vars` and `statement`, and use `statement` in `run_li
 nothing is stored. With this input:
 
 ```l2 start
-#list_vars [* | c:Calc] -> [*]
 # Prints each variable, in the order they were first assigned.
+[* | c:Calc] -> [*]
 word list_vars drop end
 
-#assignment? [* | c:Calc] -> [*, name:ptr, name_len:int | flag:flag]
 # Whether the line begins with NAME = (taken then).
+[* | c:Calc] -> [*, name:ptr, name_len:int | bool]
 word assignment? drop "" 0 end
 
-#statement [* | c:Calc] -> [*]
 # NAME = EXPR, `vars`, or an expression, whose value is printed.
+[* | c:Calc] -> [*]
 word statement drop end
 ```
 
@@ -986,8 +986,8 @@ calc> size
 <summary>Solution</summary>
 
 ```l2 solution
-#list_vars [* | c:Calc] -> [*]
 # Prints each variable, in the order they were first assigned.
+[* | c:Calc] -> [*]
 word list_vars
     let c:Calc in
         c.names@ intern_len
@@ -1001,8 +1001,8 @@ word list_vars
     end
 end
 
-#assignment? [* | c:Calc] -> [*, name:ptr, name_len:int | flag:flag]
 # Whether the line begins with NAME = (taken then).
+[* | c:Calc] -> [*, name:ptr, name_len:int | bool]
 word assignment?
     let c:Calc in
         c peek is_digit? if "" 0 ret end
@@ -1018,8 +1018,8 @@ word assignment?
     end
 end
 
-#statement [* | c:Calc] -> [*]
 # NAME = EXPR, `vars`, or an expression, whose value is printed.
+[* | c:Calc] -> [*]
 word statement
     let c:Calc in
         c.src@ trim "vars" streq if c list_vars ret end
@@ -1034,7 +1034,7 @@ word statement
     end
 end
 
-#run_line [*, c:Calc, line:ptr | len:int] -> [*]
+[*, c:Calc, line:ptr | len:int] -> [*]
 word run_line
     let c:Calc line:str in
         PROMPT write_buf line puts

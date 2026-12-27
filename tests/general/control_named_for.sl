@@ -11,23 +11,23 @@ struct Pt field x i32 field y i32 end
 derive show
 
 template Twice(T)
-    #Twice.of [* | v:T] -> [* | v:T]
+    [* | v:T] -> [* | v:T]
     word Twice.of 0 swap 2 for i in tuck + swap end drop end
 end
 make TwiceInt Twice(int)
 
-#sum-odd [*] -> [*]
 # Compile time: the sum of the odd numbers below 6, as a literal.
+[*] -> [*]
 word sum-odd
     0 6 for i in i 2 % if i + end end
     "literal" swap ct-op-emit
 end
 immediate compile-only
 
-#add [*, a:int | b:int] -> [* | c:int]
+[*, a:int | b:int] -> [* | c:int]
 word add + end no-alloc
 
-#grid [*] -> [*]
+[*] -> [*]
 word grid
     2 for y in
         3 for x in

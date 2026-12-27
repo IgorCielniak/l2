@@ -25,9 +25,9 @@
 import ./tools_support.sl
 import short_circuit.sl
 
-#lib-source [*] -> [*, addr | len]
-# Words with and without stack-effect comments, one consuming its
+# Words with and without stack effects, one consuming its
 # argument and pushing nothing, one leaving the stack as it is.
+[*] -> [*, addr:ptr | len:int]
 word lib-source
     "import stdlib.sl
 
@@ -47,7 +47,7 @@ word forty_two  # (-- n)
     42
 end
 
-# No stack-effect comment on purpose: wrappers must not depend on it.
+# No stack effect on purpose: wrappers must not depend on it.
 word incr
     1 +
 end
@@ -64,7 +64,8 @@ end
 
 # Changes every register C code expects a function to keep, but rbp (an L2
 # word's own: the innermost with's frame).
-:asm all_regs [*] -> [* | n:rax] {
+[*] -> [* | n:int:rax]
+:asm all_regs {
     mov ebx, 1
     mov r14d, 2
     mov r15d, 3
@@ -73,10 +74,10 @@ end
 "
 end
 
-#driver-source [*] -> [*, addr | len]
 # A C driver calling lib-source's wrappers.  Repeated calls and printf
 # between them check that callee-saved registers are kept and the L2
 # stacks set up again on every entry.
+[*] -> [*, addr:ptr | len:int]
 word driver-source
     "#include <stdio.h>
 #include <stdint.h>
@@ -125,9 +126,9 @@ int main(void) {
 "
 end
 
-#complex-source [*] -> [*, addr | len]
 # Words with recursion, while loops, two arguments and calls of each
 # other.
+[*] -> [*, addr:ptr | len:int]
 word complex-source
     "import stdlib.sl
 
@@ -177,7 +178,7 @@ word countdown  # (n -- n)
     end
 end
 
-# Straight-line words: arity is inferred without a stack-effect comment.
+# Straight-line words: arity is inferred without a stack effect.
 word min
     2dup < if drop else nip end
 end
@@ -193,8 +194,8 @@ end
 "
 end
 
-#complex-driver [*] -> [*, addr | len]
 # A C driver checking complex-source's words against C versions of them.
+[*] -> [*, addr:ptr | len:int]
 word complex-driver
     "#include <stdio.h>
 #include <stdint.h>
@@ -273,21 +274,21 @@ int main(void) {
 "
 end
 
-#wrapper-symbols [*] -> [* | sl]
 # The wrappers of lib-source's words.
+[*] -> [* | sl:ptr]
 word wrapper-symbols
     "l2_add2 l2_sub2 l2_add3 l2_forty_two l2_incr l2_sink l2_noop" split_ws
 end
 
-#complex-symbols [*] -> [* | sl]
 # The wrappers of complex-source's words.
+[*] -> [* | sl:ptr]
 word complex-symbols
     "l2_fib l2_sum_to l2_gcd l2_collatz l2_countdown l2_min l2_max l2_clamp_pair" split_ws
 end
 
-#cc [*] -> [*, addr | len]
 # The C compiler: cc, gcc or clang, the first on PATH (the test fails
 # without one).
+[*] -> [*, addr:ptr | len:int]
 word cc
     "cc" have? if "cc" ret end
     "gcc" have? if "gcc" ret end
@@ -295,11 +296,11 @@ word cc
     "no C compiler found (expected one of: cc, gcc, clang)" fail-test ""
 end
 
-#compile [*, source, source_len, out, out_len, artifact, artifact_len, extra | extra_len] -> [*]
 # Compiles SOURCE to OUT (both in the scratch directory) as the artifact,
 # with the extra arguments, the build directory tmp (not the outputs':
 # the compiler copies its NAME.o there to -o, and fails when -o is that file),
 # from the root, with the target's settings.
+[*, source:ptr, source_len:int, out:ptr, out_len:int, artifact:ptr, artifact_len:int, extra:ptr | extra_len:int] -> [*]
 word compile
     let s sn o on a an e en in
         l2s s sn scratch-path cmd_arg "-o" cmd_arg o on scratch-path cmd_arg
@@ -308,8 +309,8 @@ word compile
     end
 end
 
-#compiled [*, source, source_len, out, out_len, artifact, artifact_len, extra | extra_len] -> [*]
 # compile, which must succeed and make OUT.
+[*, source:ptr, source_len:int, out:ptr, out_len:int, artifact:ptr, artifact_len:int, extra:ptr | extra_len:int] -> [*]
 word compiled
     let s sn o on a an e en in
         s sn o on a an e en compile ok
@@ -317,9 +318,9 @@ word compiled
     end
 end
 
-#text-symbols [*, path | path_len] -> [* | sl]
 # The global text symbols (nm's T) of the file in the scratch directory,
 # or 0 without nm (or when nm fails).
+[*, path:ptr | path_len:int] -> [* | sl:ptr|0]
 word text-symbols
     "nm" have? not if 2drop 0 ret end
     "nm" cmd_new -rot scratch-path cmd_arg run
@@ -340,8 +341,8 @@ word text-symbols
     end
 end
 
-#missing [*, syms | wanted] -> [*, addr | len]
 # The wanted symbols that are not in syms, joined by ", ".
+[*, syms:ptr | wanted:ptr] -> [*, addr:ptr | len:int]
 word missing
     let syms want in
         ""
@@ -354,8 +355,8 @@ word missing
     end
 end
 
-#present [*, syms | wanted] -> [*, addr | len]
 # The wanted symbols that are in syms, joined by ", ".
+[*, syms:ptr | wanted:ptr] -> [*, addr:ptr | len:int]
 word present
     let syms want in
         ""
@@ -368,16 +369,16 @@ word present
     end
 end
 
-#exports [*, path, path_len | wanted] -> [*]
 # The file exports the wanted symbols (checked when there is nm).
+[*, path:ptr, path_len:int | wanted:ptr] -> [*]
 word exports
     -rot text-symbols
     dup if swap missing "" assert-str= else 2drop end
 end
 
-#link-run [*, driver, driver_len, artifact, artifact_len, extra, extra_len, exe, exe_len, expected | expected_len] -> [*]
 # Links the C driver (in the scratch directory) with the artifact and the
 # extra cc arguments into EXE, runs it: it must exit 0 and print EXPECTED.
+[*, driver:ptr, driver_len:int, artifact:ptr, artifact_len:int, extra:ptr, extra_len:int, exe:ptr, exe_len:int, expected:ptr | expected_len:int] -> [*]
 word link-run
     let d dn a an x xn e en w wn in
         cc cmd_new d dn scratch-path cmd_arg a an scratch-path cmd_arg
@@ -426,9 +427,9 @@ test "recursion, loops and composition"
     "complex_driver.c" "libcomplex.o" "-g" "sysv_complex_runner" "complex sysv wrappers ok" link-run
 end
 
-#sym-type [*, readelf-out, out_len, name | name_len] -> [*, addr | len]
 # The type and binding ("FUNC GLOBAL") readelf -sW gives the symbol in
 # its .dynsym or .symtab lines, "" when it is not there.
+[*, readelf-out:ptr, out_len:int, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word sym-type
     let o on a an in
         o on lines

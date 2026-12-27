@@ -13,7 +13,7 @@
 # It is a language pack, `macro-switch`, with one token hook; the pack is
 # active only while macros are off, so it costs nothing otherwise.
 
-# [* | token] -> [* | handled]
+[* | token:any] -> [* | handled:any]
 word _macro-switch-hook
 	dup token-lexeme "macros-on" string-equal? if
 		drop "macro-switch" ct-lang-deactivate drop 1 exit
@@ -26,9 +26,9 @@ word _macro-switch-hook
 end
 compile-only
 
-#macros-off [*] -> [*]
 # Until `macros-on`, compiles each macro name as a call to an ordinary
 # word of that name instead of expanding it.
+[*] -> [*]
 word macros-off
 	"macro-switch" ct-lang-exists? 0 == if
 		"macro-switch" ct-lang-create drop
@@ -41,7 +41,7 @@ compile-only
 
 # Outside a `macros-off` region this does nothing (inside one, the token hook
 # handles it before it is looked up).
-#macros-on [*] -> [*]
+[*] -> [*]
 word macros-on
 end
 immediate

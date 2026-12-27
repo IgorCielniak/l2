@@ -1,4 +1,4 @@
-# Stack effects written above a word: `[*, dst:ptr, src:ptr | int] -> [*, ptr | int]`.
+# Stack effects written above a word: `[*, dst:ptr, src:ptr | int:a] -> [*, ptr | int:a]`.
 #
 #   EFFECT  SIDE -> SIDE || SIDE ...  R: SIDE -> SIDE   (or R: ?)
 #   SIDE    [*, ITEM, ITEM | ITEM], the last one the top of the stack; [*] nothing
@@ -11,7 +11,7 @@
 # The effect is kept with the word defined next (Def.effect).  What reads an
 # effect (fx-line-from, kf-side, asm-decl-read) reads its form as a comment has
 # it, with names for the types that stand alone, which is made here once:
-# `[*, dst:ptr, src:ptr | :int] -> [*, :ptr | :int]`.
+# `[*, dst:ptr, src:ptr | int] -> [*, ptr | int]`.
 
 import short_circuit.sl
 global ef-pend                  # the effect read for the next definition (0: none)
@@ -25,15 +25,15 @@ global ef-count                 # the items read, which name those without a nam
 global ef-loose                 # 1: an item alone may be a name
 global ef-from                  # where the effect starts
 
-#ef-more [*] -> [* | flag]
+[*] -> [* | bool]
 word ef-more ef-p @ ef-e @ < and-if ef-p @ u8@ 0 != end end
 
-#ef-c [*] -> [* | c]
 # The byte there (0 at the end).
+[*] -> [* | c:int]
 word ef-c ef-more if ef-p @ u8@ else 0 end end
 
-#ef-skip [*] -> [*]
 # Past blanks and comments.
+[*] -> [*]
 word ef-skip
     while ef-c dup c-space? swap '#' == or do
         ef-c '#' == if while ef-c dup 0 != swap '\n' != and do 1 ef-p+! end
@@ -41,8 +41,8 @@ word ef-skip
     end
 end
 
-#ef-fail [*, at:ptr, n:int, msg:ptr | msg-len:int] -> [*]
 # An error at the text at `at`.
+[*, at:ptr, n:int, msg:ptr | msg-len:int] -> [*]
 word ef-fail
     ef-soft @ if 2drop 2drop 2 ef-soft! ret end
     let at n m mn in
@@ -60,37 +60,37 @@ word ef-fail
     end
 end
 
-#ef-at? [*, text:ptr | n:int] -> [* | flag]
 # That text of two bytes is next.
+[*, text:ptr | n:int] -> [* | bool]
 word ef-at? let t n in ef-p @ ef-e @ 1 - < and-if ef-p @ n t n s= end end end
 
-#ef-at-bars? [*] -> [* | flag]
 # A `||` is next.
+[*] -> [* | bool]
 word ef-at-bars? "||" ef-at? end
 
-#ef-at-bar? [*] -> [* | flag]
 # A `|` with nothing right behind it is next: it parts items.
+[*] -> [* | bool]
 word ef-at-bar?
     ef-c '|' == and-if
         ef-p @ 1 + ef-e @ < if ef-p @ 1 + u8@ dup 33 < swap "|[]," rot byte-in? or else 1 end
     end
 end
 
-#ef-word [*] -> [*, addr:ptr | n:int]
 # A word of the effect: up to a blank, a comma, a bracket, a comment, or a `|`
 # that is not in a `T|0`.
+[*] -> [*, addr:ptr | n:int]
 word ef-word
     ef-p @
     while ef-c dup 32 > swap "()[]#," rot byte-in? not and and-if ef-at-bar? not end do 1 ef-p+! end
     ef-p @ over -
 end
 
-#ef-ends? [*, addr:ptr, n:int, end:ptr | end-n:int] -> [* | flag]
+[*, addr:ptr, n:int, end:ptr | end-n:int] -> [* | bool]
 word ef-ends?
     let a n t tn in n tn < if 0 ret end a n + tn - tn t tn s= end
 end
 
-#ef-digits? [*, addr:ptr | n:int] -> [* | flag]
+[*, addr:ptr | n:int] -> [* | bool]
 word ef-digits?
     let a n in
         n for i in a i + u8@ dup '0' < swap '9' > or if 0 ret end end
@@ -98,20 +98,20 @@ word ef-digits?
     end
 end
 
-#ef-letter? [*, addr:ptr | n:int] -> [* | flag]
 # One lowercase letter: any type, the same for the same letter.
+[*, addr:ptr | n:int] -> [* | bool]
 word ef-letter? 1 == if u8@ dup 'a' >= swap 'z' <= and else drop 0 end end
 
-#ef-type-text [*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
 # TYPE|OTHER without the `|OTHER`.
+[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
 word ef-type-text
     2dup '|' index_of_byte
     let i in i 0 > if drop i end end
 end
 
-#ef-code [*, mark, mark-n, name | name-n] -> [*]
 # `( SIDE -> SIDE )`, read from the bracket on: an item of kind Quot, its
 # effect kept with it.
+[*, mark:ptr, mark-n:int, name:ptr | name-n:int] -> [*]
 word ef-code
     let m mn na nn in
         ct-tb-n @ 0
@@ -135,9 +135,9 @@ word ef-code
     end
 end
 
-#ef-one-line [*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
 # A copy of the text without its comments, one blank for each run of blanks (two
 # before `R:`), none inside a bracket but beside an arrow, nor before a comma.
+[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
 word ef-one-line
     ct-tb-n @
     let a n s in
@@ -170,21 +170,21 @@ word ef-one-line
     end
 end
 
-#ef-mark-out [*, mark | n] -> [*]
+[*, mark:ptr | n:int] -> [*]
 word ef-mark-out dup if tb-append ' ' tb-byte else 2drop end end
 
-#ef-name-out [*, name | n] -> [*]
 # The item's name, or p and its number (code is found by its name).
+[*, name:ptr | n:int] -> [*]
 word ef-name-out
     dup if tb-append else 2drop '_' tb-byte ef-count @ tb-dec end
 end
 
 global ef-lettered      # the letters items with a register have had (a bit each)
 
-#ef-letter-reg [*, letter:int, reg:ptr | n:int] -> [*]
 # An item of a letter's type in a register (`:REG`): its name is the letter, for
 # an output that is this input left where it is; the letter's next ones have
 # others with the letter at the end (`_2a`; see kf-letter).
+[*, letter:int, reg:ptr | n:int] -> [*]
 word ef-letter-reg
     let l r n in
         1 l 'a' - shl
@@ -196,9 +196,9 @@ word ef-letter-reg
     end
 end
 
-#ef-held [*] -> [* | end:ptr]
 # Where the bracket at ef-p ends when it holds types and no `->`: `(float)` of
 # `ptr(float)` (0: it holds an effect, or does not end).
+[*] -> [* | end:ptr]
 word ef-held
     ef-p @ 0
     let p open in
@@ -218,14 +218,14 @@ word ef-held
     end
 end
 
-#ef-type? [*, addr:ptr | n:int] -> [* | flag]
 # There is a type of that name.
+[*, addr:ptr | n:int] -> [* | bool]
 word ef-type? kd-init kd-find-last-exact 0 >= end
 
 global ef-dots          # the item just read is any number of cells
 
-#ef-item [*] -> [*]
 # An item, written to ct-tb in the comments' form.
+[*] -> [*]
 word ef-item
     1 ef-count+! 0 ef-dots!
     0 0 0 0 0
@@ -261,7 +261,7 @@ word ef-item
                 end
                 a n "ptr" s= a n ":ptr" ef-ends? or
                 m mn na nn ef-code
-                if "WordAddr" else "Quot" end tb-append
+                if "ptr()" else "Quot" end tb-append
                 ef-c ')' == if 1 ef-p+! end
                 # (a `...` in the brackets is the code's)
                 0 ef-dots! ret
@@ -312,12 +312,12 @@ word ef-item
     end
 end
 
-#tb-byte-at [* | addr] -> [*]
+[* | addr:ptr] -> [*]
 word tb-byte-at u8@ tb-byte end
 
-#ef-code-side [*] -> [* | end]
 # The items of code in an effect, `(int int -> int)`, up to what ends the side:
 # 1 the `->`, 2 a `||`, 3 the closing bracket.
+[*] -> [* | end:int]
 word ef-code-side
     "[*" tb-append
     begin
@@ -341,8 +341,8 @@ word ef-code-side
     again
 end
 
-#ef-code-sides [*] -> [*]
 # T T -> T || T ..., up to the bracket that closes them.
+[*] -> [*]
 word ef-code-sides
     ef-code-side 1 != if
         ef-p @ 1 "[effect-invalid] expected -> between what the code takes and what it leaves" ef-fail ret
@@ -352,8 +352,8 @@ word ef-code-sides
     1 == if ef-p @ 2 - 2 "[effect-invalid] a second -> in the effect" ef-fail end
 end
 
-#ef-side [*] -> [* | ok:flag]
 # `[*, ITEM, ITEM | ITEM]` (0: it is not written so).
+[*] -> [* | ok:bool]
 word ef-side
     ef-skip ef-c '[' == not if 0 ret end
     1 ef-p+! ef-skip
@@ -381,8 +381,8 @@ word ef-side
     end
 end
 
-#ef-sides [*] -> [* | ok:flag]
 # SIDE -> SIDE || SIDE ...
+[*] -> [* | ok:bool]
 word ef-sides
     ef-side not if 0 ret end
     ef-skip "->" ef-at? not if 0 ret end
@@ -398,8 +398,8 @@ word ef-sides
     again
 end
 
-#ef-whole [*] -> [* | ok:flag]
 # An effect with its return stack's, written to ct-tb (0: it is not written so).
+[*] -> [* | ok:bool]
 word ef-whole
     ef-sides not if 0 ret end
     ef-p @ ef-skip
@@ -413,9 +413,9 @@ end
 
 global ef-joined        # a `T | 0` was meant as `T|0`
 
-#ef-tb-right [* | from:ptr] -> [* | ok:flag]
 # The effect at the text written as it should be: its items, whatever stands
 # between them (0: it has no `->` or does not end).
+[* | from:ptr] -> [* | ok:bool]
 word ef-tb-right
     ef-p @ 0 0 0 0 0 0 0
     let back a n ta tn bars arrow rpart in
@@ -460,8 +460,8 @@ word ef-tb-right
     end
 end
 
-#ef-past-item [*] -> [*]
 # Past an item, with its mark, its brackets and its `...`.
+[*] -> [*]
 word ef-past-item
     ef-p @
     let at in
@@ -483,9 +483,9 @@ word ef-past-item
     end
 end
 
-#ef-tb-item [*, addr:ptr, n:int, other:ptr, other-n:int | top:int] -> [*]
 # `, ITEM`, or ` | ITEM` for the one on top of the stack, with the `|OTHER`
 # there is (nothing for none).
+[*, addr:ptr, n:int, other:ptr, other-n:int | top:int] -> [*]
 word ef-tb-item
     let a n ta tn top in
         n 0 == if ret end
@@ -495,13 +495,13 @@ word ef-tb-item
     end
 end
 
-#ef-tb-part [* | top:flag] -> [*]
 # What stands before an item of a side.
+[* | top:bool] -> [*]
 word ef-tb-part if " | " else ", " end tb-append end
 
-#ef-unreadable [*] -> [*]
 # The error for an effect that is not written as effects are: with the line
 # that is meant, when that is seen.
+[*] -> [*]
 word ef-unreadable
     ef-soft @ if 2 ef-soft! ret end
     ct-tb-n @
@@ -525,9 +525,9 @@ word ef-unreadable
     end
 end
 
-#ef-starts? [*] -> [* | flag]
 # The `[` at the token is an effect's and not a list's (`[ 1 2 3 ] arr_sum` in
 # the REPL and in eval): there is a `->` in it, or a comment's `*`.
+[*] -> [* | bool]
 word ef-starts?
     tok @ 1 + src-end @ 0
     let p stop depth in
@@ -552,13 +552,13 @@ word ef-starts?
     end
 end
 
-#ef-token? [*] -> [* | flag]
 # The token is an effect as a whole: compile-time code gave it, for a
 # definition whose tokens follow.
+[*] -> [* | bool]
 word ef-token? tok-len @ 2 > and-if tok @ u8@ '[' == tok @ tok-len @ + 1 - u8@ ']' == and end end
 
-#ef-no-code? [*, from:ptr | to:ptr] -> [* | flag]
 # `{ }` is next.
+[*, from:ptr | to:ptr] -> [* | bool]
 word ef-no-code?
     let p to in
         while p to < and-if p u8@ c-space? end do 1 p+! end
@@ -569,9 +569,9 @@ word ef-no-code?
     end
 end
 
-#ef-bare-asm? [*] -> [* | flag]
 # After the effect stands an :asm word with nothing in its body, whose operands
 # are then the effect's cells.
+[*] -> [* | bool]
 word ef-bare-asm?
     ef-p @
     let back in
@@ -590,9 +590,9 @@ word ef-bare-asm?
     end
 end
 
-#ef-cells-kept? [* | effect:Effect] -> [* | flag]
 # Each output has the name of an input: with no code they are its operands. (Another
 # name says only what the cells are now.)
+[* | effect:Effect] -> [* | bool]
 word ef-cells-kept?
     let e:Effect in
         fx-clear e.form@ e.form_len@ 0 fx-line-from drop
@@ -608,8 +608,8 @@ word ef-cells-kept?
     end
 end
 
-#compile-effect [*] -> [*]
 # The effect that starts at the token `[`, or is the token, for the definition after it.
+[*] -> [*]
 word compile-effect
     0 ef-names! effect-read
     # (operands of an :asm word have names)
@@ -624,8 +624,8 @@ word compile-effect
     end
 end
 
-#ef-no-word? [*, keyword:ptr | n:int] -> [* | flag]
 # What the keyword starts is no word that an effect can stand above.
+[*, keyword:ptr | n:int] -> [* | bool]
 word ef-no-word?
     match
         ["import" | "const" | "kind" | "type" | "extern" | "flags" | "callback" | "cimport" | "struct" | "cstruct" | "cunion" | "embed" | "macro" | "["] => 1
@@ -633,8 +633,8 @@ word ef-no-word?
     end
 end
 
-#ef-alone [*] -> [*]
 # An error when an effect is followed by something else than a word.
+[*] -> [*]
 word ef-alone
     ef-pend @
     let e:Effect in
@@ -645,8 +645,8 @@ word ef-alone
     end
 end
 
-#ef-form [*, text:ptr | n:int] -> [*, form:ptr | n:int]
 # The form of an effect in a text (0 0: it is none).
+[*, text:ptr | n:int] -> [*, form:ptr | n:int]
 word ef-form
     ef-now @ Effect.size ct-alloc dup Effect.size 0 fill-bytes ef-now!
     ct-tb-n @
@@ -666,8 +666,24 @@ word ef-form
     end
 end
 
-#rp-past-effect [*, text:ptr | n:int] -> [*, text:ptr | n:int]
+# A side alone, as a checkpoint has it: what is between the brackets of its form,
+# `*, :int | name:ptr` (n -1: it is none).
+[*, text:ptr | n:int] -> [*, form:ptr | n:int]
+word ef-list-form
+    ef-now @ Effect.size ct-alloc dup Effect.size 0 fill-bytes ef-now!
+    ct-tb-n @
+    let a n now s in
+        a ef-p! a n + ef-e! 0 ef-count! 0 ef-names! 1 ef-soft!
+        ef-side not if 2 ef-soft! end
+        now ef-now!
+        ef-soft @ 0 ef-soft!
+        1 == if ct-tb s + 1 + ct-tb-n @ s - 2 - rc-name else 0 -1 end
+        ct-tb-n s !
+    end
+end
+
 # An input of the REPL without the effect above its word (and the comments between).
+[*, text:ptr | n:int] -> [*, text:ptr | n:int]
 word rp-past-effect
     2dup rp-trim
     let a n t m in
@@ -689,9 +705,9 @@ word rp-past-effect
     end
 end
 
-#rp-open-bracket? [*, text:ptr | n:int] -> [* | flag]
 # An input of the REPL starts with a `[` that is not closed yet, or with an effect
 # that has no second side yet.
+[*, text:ptr | n:int] -> [* | bool]
 word rp-open-bracket?
     rp-trim 0 0 0
     let a n i depth more in
@@ -719,9 +735,9 @@ word rp-open-bracket?
     end
 end
 
-#ef-above [*, file:File | at:ptr] -> [* | start:ptr]
 # Where the effect above the definition on the line of `at` starts (0: there is
 # none); lines of modifiers may be between them.
+[*, file:File | at:ptr] -> [* | start:ptr]
 word ef-above
     let f:File at in
         f.start@ at cm-line-start 0 0
@@ -750,8 +766,8 @@ word ef-above
     end
 end
 
-#ef-operands [* | entry:Entry] -> [*]
 # The registers in the effect above an :asm word: its operands' declaration.
+[* | entry:Entry] -> [*]
 word ef-operands
     lw-rec Def.effect@
     let e:Effect in
@@ -766,7 +782,7 @@ word ef-operands
     end
 end
 
-#effect-read [*] -> [*]
+[*] -> [*]
 word effect-read
     ef-pend @ if "[effect-invalid] two effects above one word" tok-fail ret end
     # (compile-time memory: a failed eval gives it back)
@@ -797,9 +813,9 @@ word effect-read
     end
 end
 
-#ef-passed? [*] -> [* | flag]
 # The token starts an effect, and it is gone past: where a text is looked
 # through whose definitions are compiled later.
+[*] -> [* | bool]
 word ef-passed?
     "[" tok= if ef-starts? else ef-token? end not if 0 ret end
     ef-pend @
@@ -809,8 +825,8 @@ word ef-passed?
     end
 end
 
-#ef-read [* | entry:Entry] -> [*]
 # fx-read for a word with an effect above it.
+[* | entry:Entry] -> [*]
 word ef-read
     lw-rec dup Def.file@
     let r:Def f in
@@ -822,9 +838,9 @@ word ef-read
     end
 end
 
-#ef-code-of [*, entry:Entry | item:ptr] -> [* | code:GivenCode]
 # The effect of the code that is the entry's item at that place of its
 # effect's form (0: none is given).
+[*, entry:Entry | item:ptr] -> [* | code:GivenCode]
 word ef-code-of
     let e:Entry at in
         # (what compile-time code gave the word goes before what it wrote above it)
@@ -846,9 +862,9 @@ word ef-code-of
     end
 end
 
-#ef-coded? [* | entry:Entry] -> [* | flag]
 # The code in the word's effect says what it takes and leaves there, not in a
 # comment.
+[* | entry:Entry] -> [* | bool]
 word ef-coded?
     let e:Entry in
         e lw-rec Def.effect@ if 1 ret end
@@ -856,14 +872,14 @@ word ef-coded?
     end
 end
 
-#ef-tb-unknown [*, name | n] -> [*]
 # "'value' is no type ...", for a type of an effect there is none of.
+[*, name:ptr | n:int] -> [*]
 word ef-tb-unknown
     let a n in
         # (what a `(int -> int)` is, a struct of the library)
         a n "Quot" s= if "code in an effect, (int -> int), is a quotation: import quot.sl" tb-append ret end
         '\'' tb-byte a n tb-append "' is no type" tb-append
-        a n kd-tb-near
+        ct-tb-n @ a n kd-tb-near ct-tb-n @ != if ret end
         a n for i in a i + u8@ ':' == if drop ret end end drop
         # (NAME:TYPE: it has a name)
         a 1 - while dup 1 - 1 ef-digits? do 1 - end 1 - u8@ dup '_' == swap ' ' == or not if ret end
@@ -879,13 +895,13 @@ end
 
 global ef-quiets
 
-#ef-quiet-add [* | file:File] -> [*]
+[* | file:File] -> [*]
 word ef-quiet-add
     QuietFile.size halloc
     let f q:QuietFile in f q.file! ef-quiets @ q.next! q ef-quiets! end
 end
 
-#ef-quiet? [* | file:File] -> [* | flag]
+[* | file:File] -> [* | bool]
 word ef-quiet?
     ef-quiets @
     let f q:QuietFile in
@@ -894,12 +910,12 @@ word ef-quiet?
     end
 end
 
-global ef-miss                  # -W effect-missing (1), --no-effects (2)
+global ef-miss                  # -W effect-missing (1), --no-effects or -W no-effect-missing (2)
 
-#ef-types-known [*] -> [*]
 # The types in the effects of the program's own words that no check has read (an
 # :asm word that nobody calls; `xs:float ...`): one that there is not is an
 # error too.
+[*] -> [*]
 word ef-types-known
     kd-off @ kf-tab @ 0 == or if ret end
     kf-tabn @ nwords @ min for i in
@@ -916,8 +932,8 @@ word ef-types-known
     end
 end
 
-#ef-dots-known [*, entry:Entry, form:ptr | n:int] -> [*]
 # The types of the items `NAME:TYPE ...`.
+[*, entry:Entry, form:ptr | n:int] -> [*]
 word ef-dots-known
     let e:Entry a n in
         0
@@ -940,10 +956,10 @@ word ef-dots-known
     end
 end
 
-#ef-missing [*] -> [*]
 # The words of the program's own files without an effect: a warning a file.
+[*] -> [*]
 word ef-missing
-    ef-miss @ 1 != if ret end
+    ef-miss @ 2 == if ret end
     nfiles @ for i in
         i files entry
         let f:File in
@@ -952,9 +968,9 @@ word ef-missing
     end
 end
 
-#ef-written? [* | entry:Entry] -> [* | flag]
 # The definition is written there with `word` or `:asm`: not one that a const,
 # a make or a copy of another word gives.
+[* | entry:Entry] -> [* | bool]
 word ef-written?
     let e:Entry in
         e lw-rec Def.at@
@@ -970,7 +986,7 @@ word ef-written?
     end
 end
 
-#ef-missing-in [* | file:File] -> [*]
+[* | file:File] -> [*]
 word ef-missing-in
     0 0
     let f n first:Entry in
@@ -1003,7 +1019,7 @@ word ef-missing-in
     end
 end
 
-#ef-place [* | effect:Effect] -> [*, path, path-n, line:int, column:int | length:int]
+[* | effect:Effect] -> [*, path:ptr, path-n:int, line:int, column:int | length:int]
 word ef-place
     let e:Effect in
         e.file@ dup if file-abs-path str-text else 0 end
@@ -1025,9 +1041,9 @@ end
 global ef-later             # 1: ef-wrong keeps them
 global ef-errors
 
-#ef-wrong [*, entry:Entry, message, n | side:int] -> [*]
 # An error at the effect above the word: its code does something else (side: 1
 # in what it takes, 2 in what it leaves, 0 in either).
+[*, entry:Entry, message:ptr, n:int | side:int] -> [*]
 word ef-wrong
     ef-later @ not if ef-tell ret end
     EffectError.size ct-alloc
@@ -1036,8 +1052,8 @@ word ef-wrong
     end
 end
 
-#ef-errors-after [* | entry:Entry] -> [* | next:Entry]
 # The first definition after that one with errors kept (0: none).
+[* | entry:Entry] -> [* | next:Entry]
 word ef-errors-after
     0 ef-errors @
     let last best r:EffectError in
@@ -1049,8 +1065,8 @@ word ef-errors-after
     end
 end
 
-#ef-tell-of [* | entry:Entry] -> [*]
 # The errors kept of the definition.
+[* | entry:Entry] -> [*]
 word ef-tell-of
     ef-errors @
     let e r:EffectError in
@@ -1061,9 +1077,9 @@ word ef-tell-of
     end
 end
 
-#ef-tell [*, entry:Entry, message, n | side:int] -> [*]
 # In the standard library a warning: the program gave a word it calls another
 # effect.
+[*, entry:Entry, message:ptr, n:int | side:int] -> [*]
 word ef-tell
     let e:Entry m mn side in
         e lw-rec
@@ -1080,13 +1096,13 @@ word ef-tell
     end
 end
 
-#ef-first-line [* | effect:Effect] -> [*, at:ptr | n:int]
+[* | effect:Effect] -> [*, at:ptr | n:int]
 word ef-first-line
     let e:Effect in e.text@ dup e.text_len@ '\n' index_of_byte dup 0 < if drop e.text_len@ end end
 end
 
-#ef-place-at [*, effect:Effect, at:ptr | n:int] -> [*, file:File, line:int, column:int | length:int]
 # The place of a part of the effect's text.
+[*, effect:Effect, at:ptr | n:int] -> [*, file:File, line:int, column:int | length:int]
 word ef-place-at
     let e:Effect at n in
         e.file@ e.line@ e.text@ while dup at < do dup u8@ '\n' == if swap 1 + swap end 1 + end drop
@@ -1094,8 +1110,8 @@ word ef-place-at
     end
 end
 
-#ef-next-item [*, p:ptr | stop:ptr] -> [*, start:ptr, end:ptr | kind:int]
 # The next part of an effect's text: 1 an item, 2 a `->` or a `||`, 3 its end.
+[*, p:ptr | stop:ptr] -> [*, start:ptr, end:ptr | kind:int]
 word ef-next-item
     ef-p @ ef-e @
     let p stop p0 e0 in
@@ -1113,9 +1129,9 @@ word ef-next-item
     end
 end
 
-#ef-side-text [*, effect:Effect | side:int] -> [*, at:ptr | n:int]
 # What the effect's text has before its `->` (1) or after it (2), the brackets
 # with it.
+[*, effect:Effect | side:int] -> [*, at:ptr | n:int]
 word ef-side-text
     let e:Effect side in
         e.text@ e.text@ e.text_len@ + e.text@ 0
@@ -1135,9 +1151,9 @@ word ef-side-text
     end
 end
 
-#ef-plain? [*, addr:ptr | n:int] -> [* | flag]
 # Every program has the type: a built-in one, a letter, or one made of those
 # (`ptr|0`, `(int int -> int)`).
+[*, addr:ptr | n:int] -> [* | bool]
 word ef-plain?
     0 let a n from in
         n 1 + for i in
@@ -1153,8 +1169,8 @@ word ef-plain?
     end
 end
 
-#ef-outside-item [*, cells:List, addr:ptr | n:int] -> [*]
 # An item of an effect as ef-tb-outside writes it, a string for each cell.
+[*, cells:List, addr:ptr | n:int] -> [*]
 word ef-outside-item
     "" 0 let l a n m mn cells in
         n 4 > if a 4 "own " s= a 4 "tmp " s= or if a m! 4 mn! 4 a+! -4 n+! end end
@@ -1185,9 +1201,9 @@ word ef-outside-item
     end
 end
 
-#ef-tb-outside [* | effect:Effect] -> [*]
 # The effect on one line for a program that may not have the types of the
 # word's file: `any` for those, a cell each.  No registers.
+[* | Effect] -> [*]
 word ef-tb-outside
     let f:Effect in
         f.file@ kd-file!
@@ -1216,8 +1232,8 @@ word ef-tb-outside
     end
 end
 
-#ef-item-text [*, effect:Effect | number:int] -> [*, at:ptr | n:int]
 # The type of the item with that number in the effect's text, from 0.
+[*, effect:Effect | number:int] -> [*, at:ptr | n:int]
 word ef-item-text
     let e:Effect k in
         e.text@ e.text@ e.text_len@ +
@@ -1246,8 +1262,8 @@ word ef-item-text
     end
 end
 
-#ef-word-in [*, a:ptr, n:int, word:ptr | word-n:int] -> [* | at:int]
 # Where the word stands in the text, with no letter beside it (-1: nowhere).
+[*, a:ptr, n:int, word:ptr | word-n:int] -> [* | at:int]
 word ef-word-in
     let a n w wn in
         wn 0 > if
@@ -1262,16 +1278,16 @@ word ef-word-in
     end
 end
 
-#ef-parts? [* | at:ptr] -> [* | flag]
 # What stands before an item in an effect's form is there: a comma, or a `|` (no `||`).
+[* | at:ptr] -> [* | bool]
 word ef-parts?
     let p in
         p u8@ ',' == p u8@ '|' == p 1 + u8@ '|' != and p 1 - u8@ '|' != and or
     end
 end
 
-#ef-type-place [*, entry:Entry, at:ptr | n:int] -> [*, file:File, line:int, column:int | length:int]
 # The place in the effect above the word of a type its form has at `at`.
+[*, entry:Entry, at:ptr | n:int] -> [*, file:File, line:int, column:int | length:int]
 word ef-type-place
     let w:Entry at n in
         w lw-rec Def.effect@
@@ -1295,12 +1311,12 @@ global ef-left-of           # the word
 global ef-left-n            # how many cells
 global ef-left-text         # their types (a string)
 
-#ef-left-types [*, entry:Entry | cells:int] -> [*, types:ptr | n:int]
 # The types of what it leaves (none: they are not known).
+[*, entry:Entry | cells:int] -> [*, types:ptr | n:int]
 word ef-left-types
     ef-left-n @ == swap ef-left-of @ == and if ef-left-text @ str-text else "" end
 end
 
-#ef-tb-cells [* | n:int] -> [*]
 # "2 cells".
+[* | n:int] -> [*]
 word ef-tb-cells dup tb-dec 1 == if " cell" else " cells" end tb-append end

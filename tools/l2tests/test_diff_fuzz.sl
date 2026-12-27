@@ -39,27 +39,27 @@ import short_circuit.sl
 const DEFAULT_ITERATIONS 40
 const DEFAULT_SEED 20261201
 
-#iterations [*] -> [* | n]
 # L2_FUZZ_ITERATIONS, else 40.
+[*] -> [* | n:int]
 word iterations "L2_FUZZ_ITERATIONS" DEFAULT_ITERATIONS env-int end
 
-#seed [*] -> [* | n]
 # L2_FUZZ_SEED, else 20261201.
+[*] -> [* | n:int]
 word seed "L2_FUZZ_SEED" DEFAULT_SEED env-int end
 
-#recorded? [*, index | per] -> [* | flag]
 # Whether the index-th program of a kind made per iteration has a recorded
 # text (the default seed's first DEFAULT_ITERATIONS * per).
+[*, index:int | per:int] -> [* | bool]
 word recorded?
     DEFAULT_ITERATIONS * < seed DEFAULT_SEED == and
 end
 
-#named [*, prefix, prefix_len | i] -> [*, addr | len]
 # The prefix followed by the number (a new string): "g3".
+[*, prefix:ptr, prefix_len:int | i:int] -> [*, addr:ptr | len:int]
 word named int>s str_cat end
 
-#fuzz-golden [*, key, key_len, text | text_len] -> [*]
 # The text is the one recorded under KEY in tools/goldens/test_diff_fuzz.json.
+[*, key:ptr, key_len:int, text:ptr | text_len:int] -> [*]
 word fuzz-golden
     let k kn t tn in "test_diff_fuzz" k kn t tn golden end
 end
@@ -68,9 +68,9 @@ end
 #  The generators (test_diff_fuzz.py's)
 # ---------------------------------------------------------------------------
 
-#soup-program [*] -> [*, addr | len]
 # soup_program: a definition of 1 to 14 random tokens (words, literals,
 # block words, brackets) and a main calling it (a new string).
+[*] -> [*, addr:ptr | len:int]
 word soup-program
     64 strbuf_new
     1 14 g-int for
@@ -84,10 +84,10 @@ word soup-program
     end
 end
 
-#blocks-code [*, depth | in_loop] -> [*, addr | len]
 # blocks_code: 1 to 3 nested blocks that leave the stack as they found it
 # (`v0` a local of the word's, when it has one); in a loop, a `break` or
 # `continue` may leave it from any depth (a new string).
+[*, depth:int | in_loop:int] -> [*, addr:ptr | len:int]
 word blocks-code
     let depth loop in
         64 strbuf_new
@@ -161,9 +161,9 @@ word blocks-code
     end
 end
 
-#blocks-program [*] -> [*, addr | len]
 # blocks_program: a word f of blocks-code inside `let v0 in` (7 times in 10),
 # else with `v0` written 7, and a main calling it (a new string).
+[*] -> [*, addr:ptr | len:int]
 word blocks-program
     0 0 blocks-code
     let b bn in
@@ -183,8 +183,8 @@ end
 #  Builds and runs
 # ---------------------------------------------------------------------------
 
-#write-program [*, name, name_len, text | text_len] -> [*]
 # Writes the text to NAME.sl in the scratch directory, and frees it.
+[*, name:ptr, name_len:int, text:ptr | text_len:int] -> [*]
 word write-program
     let nm nmn t tn in
         nm nmn ".sl" str_cat t tn write-scratch 2drop
@@ -192,10 +192,10 @@ word write-program
     end
 end
 
-#level-run [*, name, name_len, level | level_len] -> [*, addr | len]
 # build_run: NAME.sl of the scratch directory built at LEVEL (-O0, ...)
 # into NAME.O0 (...) and run: Python's repr of ('no build', returncode,
 # the last 300 characters of stderr), or of what it did (repr-run).
+[*, name:ptr, name_len:int, level:ptr | level_len:int] -> [*, addr:ptr | len:int]
 word level-run
     let nm nmn l ln in
         nm nmn ".sl" str_cat scratch-path
@@ -213,10 +213,10 @@ word level-run
     end
 end
 
-#behaviour [*, name, name_len, levels | levels_len] -> [*, addr | len]
 # The program's status and output at the first of the levels (separated by
 # spaces), as level-run gives them; a check fails for each other level
 # where they differ.
+[*, name:ptr, name_len:int, levels:ptr | levels_len:int] -> [*, addr:ptr | len:int]
 word behaviour
     let nm nmn lv lvn in
         lv lvn 32 split_char
@@ -240,8 +240,8 @@ word behaviour
     end
 end
 
-#take-shard? [*, index, shard | shards] -> [* | flag]
 # Whether the index-th program is the shard's to check.
+[*, index:int, shard:int | shards:int] -> [* | bool]
 word take-shard? rot swap % == end
 
 # ---------------------------------------------------------------------------
@@ -290,9 +290,9 @@ end
 global __loop_words      # L2_LOOP_WORDS of the next o3-run (a new string), 0 none
 global __loop_words_n
 
-#o3-run [*, name, name_len, level | level_len] -> [*, addr | len]
 # NAME.sl built at LEVEL with L2_IR_VERIFY=1 and run: repr-run, or "" after
 # a failed check that it did not build.
+[*, name:ptr, name_len:int, level:ptr | level_len:int] -> [*, addr:ptr | len:int]
 word o3-run
     let nm nmn l ln in
         nm nmn ".sl" str_cat scratch-path
@@ -372,9 +372,9 @@ test-each "random programs on doubles print the same bits at -O0, -O2, -O3 and w
     end
 end
 
-#report-line? [*, addr | len] -> [* | flag]
 # Whether the line is one a report keeps: test_diff_fuzz.py's REPORT,
 # ^((error|warning)(\[[^\]]*\])?: |  --> ).
+[*, addr:ptr | len:int] -> [* | bool]
 word report-line?
     2dup "  --> " starts_with? if 2drop 1 ret end
     2dup "error" starts_with? if 5 elif 2dup "warning" starts_with? if 7 else 0 end
@@ -392,12 +392,12 @@ word report-line?
     end
 end
 
-#soup-report [*, name | name_len] -> [*, addr | len]
 # NAME.sl of the scratch directory compiled (no artifact): "exit N", then
 # the report's headline and place lines (report-line?, the scratch
 # directory written <dir>), and a line "(unexpected: ...)" with the end of
 # stderr when the status is not 0 or 1, or is 1 with no error (a new
 # string).
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word soup-report
     let nm nmn in
         nm nmn ".sl" str_cat scratch-path
@@ -511,11 +511,11 @@ extern void *at_mix(void)
 extern void *at_big(void)
 "
 
-#sb-text [* | sb] -> [*, addr | len]
+[* | sb:ptr] -> [*, addr:ptr | len:int]
 word sb-text dup strbuf_data swap strbuf_len end
 
-#c-kind [*, type | len] -> [* | k]
 # A C type's kind: 0 an integer, 1 a float, 2 to 4 a struct.
+[*, type:ptr | len:int] -> [* | k:int]
 word c-kind
     let t tn in
         t tn "float" streq t tn "double" streq or if 1 ret end
@@ -526,12 +526,12 @@ word c-kind
     end
 end
 
-#c-show [* | k] -> [*, addr | len]
 # The C function that prints a value of the kind.
+[* | k:int] -> [*, addr:ptr | len:int]
 word c-show let k in "show_n;show_d;show_two;show_mix;show_big" ';' k item-at end end
 
-#c-value [* | k] -> [*, in-c, c-len, in-l2 | l2-len]
 # A random value of the kind, as C and as L2 write it.
+[* | k:int] -> [*, in-c:ptr, c-len:int, in-l2:ptr | l2-len:int]
 word c-value
     let k in
         k 0 == if
@@ -542,9 +542,9 @@ word c-value
     end
 end
 
-#c-one [*, c, l | i] -> [*, c | l]
 # Function I: it prints what it gets and gives a value; its calls from C
 # (cI), by its name (nI) and by its address (pI), two locals kept around.
+[*, c:ptr, l:ptr | i:int] -> [*, c:ptr | l:ptr]
 word c-one
     C_TYPES ';' C_TYPES ';' items-count g-below item-at
     0 12 g-int 8 g-below 0 ==
@@ -584,8 +584,8 @@ word c-one
     end
 end
 
-#c-signatures [* | count] -> [*, c, c-len, l2 | l2-len]
 # COUNT C functions and the program that calls each, in the three ways.
+[* | count:int] -> [*, c:ptr, c-len:int, l2:ptr | l2-len:int]
 word c-signatures
     let count in
         256 strbuf_new C_HEAD +s 256 strbuf_new L2_HEAD +s

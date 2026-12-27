@@ -22,8 +22,8 @@ struct Ring
     field allocator ptr         # where its memory comes from (0: blk.sl's)
 end                             # (2 * cap cells follow)
 
-#ring_new_in [*, cap:int | A:ptr] -> [* | own r:Ring]
 # As ring_new, its memory from the allocator A (blk.sl; 0 is ring_new's own).
+[*, cap:int | A:ptr] -> [* | own r:Ring]
 word ring_new_in
     let cap a in
         cap 1 max cap!
@@ -35,28 +35,28 @@ word ring_new_in
 end
 must-use
 
-#ring_new [* | cap:int] -> [* | own r:Ring]
 # An empty ring for the last cap cells (at least 1).
+[* | cap:int] -> [* | own r:Ring]
 word ring_new 0 ring_new_in end
 must-use
 
-#ring_free [* | r:Ring] -> [*]
+[* | r:Ring] -> [*]
 word ring_free let r:Ring in r.allocator@ r r.cap@ 16 * Ring.size + a_free end end
 
-#ring_cap [* | r:Ring] -> [* | cap:int]
 # How many cells it keeps.
+[* | r:Ring] -> [* | cap:int]
 word ring_cap let r:Ring in r.cap@ end end
 
-#ring_len [* | r:Ring] -> [* | n:int]
 # How many cells are in it: all that were pushed, at most its cap.
+[* | r:Ring] -> [* | n:int]
 word ring_len let r:Ring in r.pushed@ r.cap@ min end end
 
-#ring_reset [* | r:Ring] -> [* | r:Ring]
 # Forgets them all.
+[* | r:Ring] -> [* | r:Ring]
 word ring_reset let r:Ring in 0 r.pushed! r end end
 
-#ring_add [*, r:Ring | x] -> [* | r:Ring]
 # Adds a cell; a full ring forgets its oldest.
+[*, r:Ring | any] -> [* | r:Ring]
 word ring_add
     let r:Ring x in
         r Ring.size + r.pushed@ r.cap@ % let vals i in
@@ -68,18 +68,18 @@ word ring_add
 end
 
 ifndef L2_NO_OLD_NAMES
-#ring_clear [* | r:Ring] -> [*]
 # ring_reset, by its older name and with the ring taken.
+[* | r:Ring] -> [*]
 word ring_clear ring_reset drop end
 
-#ring_push [*, r:Ring | x] -> [*]
 # ring_add, by its older name and with the ring taken.
+[*, r:Ring | any] -> [*]
 word ring_push ring_add drop end
 endif
 
-#ring_last [*, r:Ring | n:int] -> [*, vals:ptr | n:int]
 # The last n cells, or as many as there are, the oldest first: an array that is
 # good until the next push.
+[*, r:Ring | n:int] -> [*, vals:ptr | n:int]
 word ring_last
     let r:Ring n in
         n 0 max r ring_len min n!
@@ -87,14 +87,14 @@ word ring_last
     end
 end
 
-#ring_get [*, r:Ring | i:int] -> [* | x]
 # Cell i, 0 the oldest that is kept; 0 for an i that is not there.
+[*, r:Ring | i:int] -> [* | any]
 word ring_get
     let r:Ring i in
         r r.cap@ ring_last let vals n in i n u< if vals i cell@ else 0 end end
     end
 end
 
-#ring_newest [* | r:Ring] -> [* | x]
 # The cell pushed last, 0 when there is none.
+[* | r:Ring] -> [* | any]
 word ring_newest let r:Ring in r r ring_len 1 - ring_get end end

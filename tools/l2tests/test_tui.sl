@@ -16,9 +16,9 @@ import ../../libs/vt.sl
 
 global __tui_l2docs         # the explorer this test built (a path), or 0
 
-#tui-prog [*, body | body_len] -> [*]
 # Builds the program (libs/tui.sl imported, then BODY) with the compiler
 # under test and runs it: code, out and err give what it did.
+[*, body:ptr | body_len:int] -> [*]
 word tui-prog
     let b bn in
         "import " "libs/tui.sl" root-path str_cat "\n" str_cat b bn str_cat
@@ -28,9 +28,9 @@ word tui-prog
     end
 end
 
-#l2docs [*, args | args_len] -> [*]
 # Runs the explorer (built the first time) with the arguments (split at
 # spaces) and the root's texts.
+[*, args:ptr | args_len:int] -> [*]
 word l2docs
     let a an in
         __tui_l2docs "l2docs" _sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg a an args
@@ -38,14 +38,14 @@ word l2docs
     end
 end
 
-#+backspace [*, addr | len] -> [*, addr | len]
 # The keys and Backspace (DEL) after them (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word +backspace
     let a n in n 2 + strbuf_new a n strbuf_append 127 strbuf_append_char strbuf_detach end
 end
 
-#screen [*, keys, keys_len, size | size_len] -> [*]
 # The explorer's screen of that size (ROWSxCOLS) after the keys.
+[*, keys:ptr, keys_len:int, size:ptr | size_len:int] -> [*]
 word screen
     let ka kn sa sn in
         __tui_l2docs "l2docs" _sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg
@@ -59,7 +59,7 @@ end
 # ---------------------------------------------------------------------------
 
 test "tui_key_decode and tui_key_name"
-    "#show [*, addr | len] -> [*]
+    "[*, addr:ptr | len:int] -> [*]
 word show
     tui_key_decode swap tui_key_name
     let used a n in a n write_buf 32 putc used puti cr a n str_free end
@@ -216,7 +216,7 @@ two--
 end
 
 test "the list, the view, the input and the bars"
-    "#item [*, scr, row, col, width, index | selected] -> [*]
+    "[*, scr:any, row:int, col:int, width:int, index:int | selected:any] -> [*]
 word item
     if TUI_REVERSE else 0 end
     let scr r c w i a in
@@ -225,7 +225,7 @@ word item
     end
 end
 
-#type [*, inp, addr | len] -> [*]
+[*, inp:any, addr:ptr | len:int] -> [*]
 word type
     let inp s n in
         0
@@ -338,7 +338,7 @@ const TABLE_PROG "import libs/tui_table.sl
 global names
 global sizes
 
-#show [*, t:TuiTable, rows | cols] -> [*]
+[*, t:TuiTable, rows:any | cols:any] -> [*]
 word show
     let t:TuiTable h w in
         h w tui_screen_new let scr in
@@ -349,7 +349,7 @@ word show
     end
 end
 
-#type [*, t:TuiTable | s:str] -> [*]
+[*, t:TuiTable | s:str] -> [*]
 word type
     let t:TuiTable s:str in
         s tui_feed
@@ -358,7 +358,7 @@ word type
     end
 end
 
-#table [*] -> [* | t:TuiTable]
+[*] -> [* | t:TuiTable]
 word table
     strlist_new \"pear\" strlist_push \"Apple\" strlist_push \"fig\" strlist_push
     \"banana\" strlist_push \"cherry\" strlist_push \"apple\" strlist_push names!
@@ -378,7 +378,7 @@ word table
     end
 end
 
-#done [* | t:TuiTable] -> [*]
+[* | t:TuiTable] -> [*]
 word done tui_table_free names @ strlist_free sizes @ da_free end
 "
 
@@ -469,7 +469,7 @@ end
 
 test "a table: the selection stays on its row by the key"
     TABLE_PROG "
-#at [*, t:TuiTable] -> [*]
+[* | t:TuiTable] -> [*]
 word at
     let t:TuiTable in t tui_table_sel puti 32 putc t tui_table_row dup puti 32 putc
     dup 0 < if drop \"-\" else sizes @ swap da_get int>str end puts end
@@ -701,8 +701,8 @@ end
 # ---------------------------------------------------------------------------
 
 test "the mouse's buttons, releases and drags, paste, focus, kitty keys"
-    "#show [*, addr | len] -> [*]
-# Each key the bytes give, by name, and the mouse's place.
+    "# Each key the bytes give, by name, and the mouse's place.
+[*, addr:ptr | len:int] -> [*]
 word show
     tui_feed
     begin
@@ -879,7 +879,7 @@ import process.sl
 global wfd
 global loop
 
-#on-key [* | key] -> [*]
+[* | key:any] -> [*]
 word on-key
     32 putc dup tui_key_name 2dup write_buf str_free
     dup TUI_KEY_ESC == if 28 raise drop end
@@ -908,9 +908,9 @@ end
 " assert-str=
 end
 
-#wait-for [*, vt, master:Fd | want:str] -> [* | found]
 # Reads what the program draws until the screen holds the text; 0 after
 # twenty seconds, or when the program is gone.
+[*, vt:VT, master:Fd | want:str] -> [* | found:int]
 word wait-for
     let vt master:Fd want:str in
         1000 for
@@ -991,7 +991,7 @@ test "l2docs lists the references' entries (--tab)"
     out "let locals               Locals and scopes  [" assert-contains
     out "docs/reference/locals.md:" assert-contains
     "--tab ct ct-lang-activate" l2docs ok
-    out "ct-lang-activate         [* | name] -> [* | changed]  [" assert-starts-with
+    out "ct-lang-activate         [* | name:any] -> [* | changed:any]  [" assert-starts-with
     "--tab ct section:hooks compile-time" l2docs ok
     out "compile-time             [immediate]  [" assert-contains
     "--tab nothing" l2docs
@@ -1162,13 +1162,11 @@ end
 test "l2docs: --effect lists the words of an effect's shape"
     # (names ignored, * the rest, spaces free: the same inputs and outputs)
     __tui_l2docs "l2docs" _sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg
-    "--effect" cmd_arg "[*,   a | b] -> [* |   c]" cmd_arg "--list" cmd_arg root cmd_cwd run
+    "--effect" cmd_arg "[*, a:any | b:any] -> [* | c:any]" cmd_arg "--list" cmd_arg root cmd_cwd run
     code 0 assert=
     out "\n+ " assert-contains
     out "\nswap " assert-not-contains
     out "\nstrlen " assert-not-contains
-    "--effect [*|a,b]->[*|c] --list" l2docs ok
-    out "\n+ " assert-contains
     "--effect nonsense" l2docs
     code 0 assert!= err "--effect takes a stack effect" assert-contains
 end

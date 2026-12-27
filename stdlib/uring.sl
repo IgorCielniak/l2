@@ -115,8 +115,8 @@ end
 
 const __UR_PAGE 4096
 
-#__ur_known [* | r:Uring] -> [*]
 # Asks which operations the kernel knows.
+[* | r:Uring] -> [*]
 word __ur_known
     let r:Uring in
         # (a struct io_uring_probe with 256 operations, 8 bytes each)
@@ -133,8 +133,8 @@ word __ur_known
     end
 end
 
-#__ur_map [*, r:Uring | p:ptr] -> [* | res]
 # The queues of a new ring mapped, by the offsets in p.
+[*, r:Uring | p:ptr] -> [* | res:any]
 word __ur_map
     let r:Uring p in
         p 20 + u32@ r.features!
@@ -166,8 +166,8 @@ word __ur_map
     end
 end
 
-#__ur_setup [*, r:Uring, p:ptr, entries:int | flags:int] -> [* | res]
 # io_uring_setup with these flags.
+[*, r:Uring, p:ptr, entries:int | flags:int] -> [* | res:any]
 word __ur_setup
     let r:Uring p entries flags in
         p 120 memzero
@@ -180,10 +180,10 @@ word __ur_setup
     end
 end
 
-#uring_free [* | r:Uring] -> [*]
 # Ends the ring: what is under way is cancelled, and waited for by the kernel
 # (after it, no buffer is written to any more).  In a child of fork it frees
 # the child's part.
+[* | r:Uring] -> [*]
 word uring_free
     let r:Uring in
         r.map@ if r.map@ r.map_len@ munmap drop end
@@ -193,10 +193,10 @@ word uring_free
     end
 end
 
-#uring_new [* | entries:int] -> [* | own r:Uring] || [* | neg_errno:int]
 # A ring with room for that many operations to hand over at once (rounded up
 # to a power of 2; 4 times as many can be under way), or a negative errno where
 # the kernel refuses it.
+[* | entries:int] -> [* | own r:Uring|Errno]
 word uring_new
     0 __UR_PAGE 3 0x22 -1 0 mmap dup 0 < if nip ret end
     dup __UR_PAGE 18 syscall.madvise drop       # MADV_WIPEONFORK
@@ -216,24 +216,24 @@ word uring_new
 end
 must-use
 
-#uring_live? [* | r:Uring] -> [* | flag:flag]
 # 0 in a child of fork: the ring is its parent's.
+[* | r:Uring] -> [* | bool]
 word uring_live? let r:Uring in r.fd@ 0 != end end
 
-#uring_supports? [*, r:Uring | op:int] -> [* | flag:flag]
 # Whether the kernel knows the operation (IORING_OP_...).
+[*, r:Uring | op:int] -> [* | bool]
 word uring_supports?
     let r:Uring op in op 256 u< if r.known.addr op 8 / + u8@ op 7 band shr 1 band else 0 end end
 end
 
 # ── Handing over ─────────────────────────────────────────────
 
-#uring_pending [* | r:Uring] -> [* | n:int]
 # How many entries were filled in and not handed over yet.
+[* | r:Uring] -> [* | n:int]
 word uring_pending let r:Uring in r.tail@ r.sent@ - end end
 
-#__ur_enter [*, r:Uring, least:int, flags:int, arg:ptr | arg_len:int] -> [* | res:int]
 # io_uring_enter, with all that was filled in.
+[*, r:Uring, least:int, flags:int, arg:ptr | arg_len:int] -> [* | res:int]
 word __ur_enter
     let r:Uring least flags arg arg_len in
         r.sq_tail@ r.tail@ u32!
@@ -243,17 +243,17 @@ word __ur_enter
     end
 end
 
-#uring_submit [* | r:Uring] -> [* | res:int]
 # Hands the filled entries over without waiting: 0 or more, or a negative
 # errno (-EBUSY: completions have to be taken first).
+[* | r:Uring] -> [* | res:int]
 word uring_submit
     let r:Uring in r uring_pending if r 0 0 0 0 __ur_enter else 0 end end
 end
 
-#uring_sqe [* | r:Uring] -> [* | sqe:ptr]
 # The next empty entry, all zeros: fill it with uring_op! and the words after
 # it.  When all are filled, they are handed over first; 0 when the kernel takes
 # none now (take completions, then ask again).
+[* | r:Uring] -> [* | sqe:ptr]
 word uring_sqe
     let r:Uring in
         r uring_pending r.sq_room@ >= if
@@ -267,9 +267,9 @@ word uring_sqe
     end
 end
 
-#uring_op! [*, sqe:ptr, op:int, fd:any, addr:any, len:int | offset:any] -> [*]
 # Fills in an entry: the operation and its four arguments (what each is, says
 # io_uring_enter(2) for the operation).
+[*, sqe:ptr, op:int, fd:any, addr:any, len:int | offset:any] -> [*]
 word uring_op!
     let e op fd addr len offset in
         e op u8!
@@ -280,26 +280,26 @@ word uring_op!
     end
 end
 
-#uring_data! [*, sqe:ptr | data] -> [*]
 # The cell its completion brings back.
+[*, sqe:ptr | data:any] -> [*]
 word uring_data! swap 32 + swap ! end
 
-#uring_flags! [*, sqe:ptr | flags:int] -> [*]
 # The entry's own flags (IOSQE_...).
+[*, sqe:ptr | flags:int] -> [*]
 word uring_flags! swap 1 + swap u8! end
 
-#uring_op_flags! [*, sqe:ptr | flags:int] -> [*]
 # The operation's flags: accept's, open's, recv's, poll's events, ...
+[*, sqe:ptr | flags:int] -> [*]
 word uring_op_flags! swap 28 + swap u32! end
 
-#uring_ioprio! [*, sqe:ptr | flags:int] -> [*]
 # IORING_ACCEPT_MULTISHOT, IORING_RECV_MULTISHOT.
+[*, sqe:ptr | flags:int] -> [*]
 word uring_ioprio! swap 2 + swap u16! end
 
 # ── Completions ──────────────────────────────────────────────
 
-#uring_cqe [* | r:Uring] -> [* | cqe:ptr]
 # The oldest completion not seen yet, or 0.
+[* | r:Uring] -> [* | cqe:ptr]
 word uring_cqe
     let r:Uring in
         r.cq_head@ u32@ let h in
@@ -309,31 +309,31 @@ word uring_cqe
     end
 end
 
-#uring_seen [* | r:Uring] -> [*]
 # Done with the completion uring_cqe gave: read it before.
+[* | r:Uring] -> [*]
 word uring_seen let r:Uring in r.cq_head@ dup u32@ 1 + u32! end end
 
-#uring_data [* | cqe:ptr] -> [* | data]
 # The cell of uring_data!.
+[* | cqe:ptr] -> [* | data:any]
 word uring_data @ end
 
-#uring_res [* | cqe:ptr] -> [* | res:int]
 # The operation's result, as the system call's: a negative errno for an error.
+[* | cqe:ptr] -> [* | res:int]
 word uring_res 8 + i32@ end
 
-#uring_cqe_flags [* | cqe:ptr] -> [* | flags:int]
 # IORING_CQE_F_MORE and the like.
+[* | cqe:ptr] -> [* | flags:int]
 word uring_cqe_flags 12 + u32@ end
 
-#uring_ready [* | r:Uring] -> [* | n:int]
 # How many completions wait to be taken.
+[* | r:Uring] -> [* | n:int]
 word uring_ready let r:Uring in r.cq_tail@ u32@ r.cq_head@ u32@ - 4294967295 band end end
 
-#uring_wait [*, r:Uring, least:int | timeout_ms:int] -> [* | res:int]
 # Hands over what is filled in and waits until `least` completions are there,
 # for timeout_ms at most (-1: no limit).  0 or more, or a negative errno:
 # -ETIME when the time ran out, -EINTR for a signal, -EBUSY when completions
 # have to be taken first.  With `least` 0 it brings those that are ready.
+[*, r:Uring, least:int | timeout_ms:int] -> [* | res:int]
 word uring_wait
     let r:Uring least ms in
         ms 0 < least 0 == or if r least 1 0 0 __ur_enter ret end

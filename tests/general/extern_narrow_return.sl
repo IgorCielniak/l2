@@ -21,7 +21,7 @@ extern int narrow_echo(int x)
 extern char* narrow_text()
 extern int snprintf(char* buf, long size, const char* fmt, ...)
 
-#low32 [* | x] -> [* | y]
+[* | any] -> [* | y:any]
 :asm low32 {
     mov rax, [r12]
     mov eax, eax
@@ -29,8 +29,8 @@ extern int snprintf(char* buf, long size, const char* fmt, ...)
 }
 ;
 
-#formatted [* | n] -> [*]
 # snprintf of n and n + 1 (a variadic call taking two extra arguments).
+[* | n:int] -> [*]
 word formatted
     32 alloc
     let n buf in

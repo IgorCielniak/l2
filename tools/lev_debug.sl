@@ -102,7 +102,7 @@ global g_dbg_nser               # ... of the state, and the text's changes, they
 global g_dbg_nchg
 global g_dbg_cond               # a condition as its line shows it (a strbuf)
 
-#dbg-init [*] -> [*]
+[*] -> [*]
 word dbg-init
     8 da_new g_bps! 8 da_new g_dbg_waits! 8 da_new g_dbg_srcs! 8 da_new g_dbg_rows! 8 da_new g_dbg_notes!
     strlist_new g_dbg_watch! 32 strbuf_new g_dbg_cond! 256 strbuf_new g_dbg_buf!
@@ -114,12 +114,12 @@ end
 #  Breakpoints
 # ---------------------------------------------------------------------------
 
-#bp-line [* | bp] -> [* | line]
 # The line it is at now, from 0.
+[* | bp:Bp] -> [* | line:any]
 word bp-line let b:Bp in b.buf@ Buf.tb@ b.mark@ tb_mark_pos tb_line_of end end
 
-#bp-at [*, buf | line] -> [* | bp]
 # The line's breakpoint, or 0.
+[*, buf:Buf | line:int] -> [* | bp:Bp|0]
 word bp-at
     let b l in
         g_bps @ da_len for i in
@@ -130,8 +130,8 @@ word bp-at
     end
 end
 
-#bps-in? [* | buf] -> [* | flag]
 # Whether the buffer has a breakpoint.
+[* | buf:ptr] -> [* | bool]
 word bps-in?
     let b in
         g_bps @ da_len for i in g_bps @ i da_get Bp.buf@ b == if 1 ret end end
@@ -139,8 +139,8 @@ word bps-in?
     end
 end
 
-#bp-set [*, buf, line, cond | cond_len] -> [* | bp]
 # A breakpoint at the line (the one there gets the condition).
+[*, buf:Buf, line:int, cond:ptr | cond_len:int] -> [* | bp:Bp]
 word bp-set
     let b:Buf l ca cn in
         b l bp-at
@@ -164,8 +164,8 @@ word bp-set
     end
 end
 
-#bp-drop [* | bp] -> [*]
 # The breakpoint taken away.
+[* | bp:Bp] -> [*]
 word bp-drop
     let p:Bp in
         p.num@ if p bp-unsend end
@@ -180,8 +180,8 @@ word bp-drop
     end
 end
 
-#bps-drop-buf [* | buf] -> [*]
 # The buffer goes: its breakpoints too, and what else names it.
+[* | buf:Buf] -> [*]
 word bps-drop-buf
     let b in
         g_bps @ da_len for i in
@@ -197,9 +197,9 @@ word bps-drop-buf
     end
 end
 
-#bps-lines [* | buf] -> [* | list]
 # The lines of the buffer's breakpoints, for bps-relist after its text is
 # another (their marks let go).
+[* | buf:Buf] -> [* | list:ptr]
 word bps-lines
     let b:Buf in
         8 da_new
@@ -212,8 +212,8 @@ word bps-lines
     end
 end
 
-#bps-relist [*, buf | list] -> [*]
 # The breakpoints at the same lines of the new text.
+[*, buf:Buf | list:ptr] -> [*]
 word bps-relist
     let b:Buf ls in
         ls da_len 2 / for i in
@@ -226,9 +226,9 @@ word bps-relist
     end
 end
 
-#bp-place [* | bp] -> [*, addr, len | found]
 # FILE:LINE for l2db, of the text the program was built from (a new
 # string); found 0: that has not the line.
+[* | bp:Bp] -> [*, addr:ptr|0, len:int | found:int]
 word bp-place
     let p:Bp in
         p.buf@ p bp-line dbg-built-line
@@ -243,8 +243,8 @@ word bp-place
     end
 end
 
-#bp-send [* | bp] -> [*]
 # The debugger told of the breakpoint (its old number deleted).
+[* | bp:Bp] -> [*]
 word bp-send
     let p:Bp in
         dbg-live? not if ret end
@@ -263,11 +263,11 @@ word bp-send
     end
 end
 
-#dbg-say [*, ca:ptr | cn:int] -> [*]
 # Sends the command, whose answer is not shown, and frees it.
+[*, ca:ptr | cn:int] -> [*]
 word dbg-say let ca cn in ca cn DK_QUIET 0 dbg-send ca cn str_free end end
 
-#bp-unsend [* | bp] -> [*]
+[* | bp:Bp] -> [*]
 word bp-unsend
     let p:Bp in
         "delete " p.num@ int>str str_cat
@@ -276,8 +276,8 @@ word bp-unsend
     end
 end
 
-#bp-toggle [*, buf | line] -> [*]
 # The line's breakpoint taken away, or one made there.
+[*, buf:Buf | line:int] -> [*]
 word bp-toggle
     let b l in
         b l2-file? not if "breakpoints are for L2 files" say-err ret end
@@ -291,11 +291,11 @@ end
 #  The text built and the text now
 # ---------------------------------------------------------------------------
 
-#dsrcs-free [*] -> [*]
+[*] -> [*]
 word dsrcs-free g_dbg_srcs @ da_len for i in g_dbg_srcs @ i da_get dsrc-free end g_dbg_srcs @ da_clear drop end
 
-#dsrc-new [*, buf, text | text_len] -> [* | src]
 # A text (taken) the buffer's was or may be another of.
+[*, buf:Buf, text:ptr | text_len:int] -> [* | src:Dsrc]
 word dsrc-new
     Dsrc.size halloc
     let b a n s:Dsrc in
@@ -305,7 +305,7 @@ word dsrc-new
     end
 end
 
-#dsrc-free [* | src] -> [*]
+[* | src:Dsrc] -> [*]
 word dsrc-free
     let s:Dsrc in
         s.text@ s.textn@ str_free
@@ -314,9 +314,9 @@ word dsrc-free
     end
 end
 
-#dsrc-of [* | buf] -> [* | src]
 # The buffer's file's text as the program was built from it: what the file
 # has when it is first asked for (at :debug, for the buffers open then).
+[* | buf:Buf] -> [* | src:ptr]
 word dsrc-of
     let b in
         g_dbg_srcs @ da_len for i in g_dbg_srcs @ i da_get dup Dsrc.buf@ b == if ret end drop end
@@ -331,8 +331,8 @@ word dsrc-of
     end
 end
 
-#same-start [*, a, b | n] -> [* | k]
 # How many bytes the two texts (n at least) have the same from the start.
+[*, a:ptr, b:ptr | n:int] -> [* | k:any]
 word same-start
     let a b n in
         0
@@ -341,8 +341,8 @@ word same-start
     end
 end
 
-#same-end [*, a_end, b_end | n] -> [* | k]
 # How many bytes before the two ends (n at most) are the same.
+[*, a_end:ptr, b_end:ptr | n:int] -> [* | k:any]
 word same-end
     let a b n in
         0
@@ -351,10 +351,10 @@ word same-end
     end
 end
 
-#dsrc-map [* | src] -> [* | same]
 # The lines' maps made for the text as it is now (same 1: the texts are the
 # same, there are none).  Only the lines between the first and the last
 # that differ are compared: a letter typed into a long file costs little.
+[* | src:Dsrc] -> [* | same:int]
 word dsrc-map
     let s:Dsrc in
         s.buf@ buf-chgs s.seq@ == if 1 ret end
@@ -399,8 +399,8 @@ word dsrc-map
     end
 end
 
-#dsrc-now [*, src | line] -> [* | line]
 # Where a line of the text built is now (one gone: the line after it).
+[*, src:Dsrc | line:int] -> [* | line:int]
 word dsrc-now
     let s:Dsrc l in
         s dsrc-map if l ret end
@@ -410,8 +410,8 @@ word dsrc-now
     end
 end
 
-#dsrc-built [*, src | line] -> [* | line]
 # The line of the text built that the line is, or -1.
+[*, src:Dsrc | line:int] -> [* | line:int]
 word dsrc-built
     let s:Dsrc l in
         s dsrc-map if l ret end
@@ -421,20 +421,20 @@ word dsrc-built
     end
 end
 
-#dbg-now-line [*, buf | line] -> [* | line]
 # Where a line of the text built is now, a line the text has.
+[*, buf:ptr | line:int] -> [* | line:int]
 word dbg-now-line
     let b l in b dsrc-of l dsrc-now b Buf.tb@ tb_line_count 1 - min 0 max end
 end
 
-#dbg-built-line [*, buf | line] -> [* | line]
 # The line of the text built that the line is, or -1.
+[*, buf:Buf | line:int] -> [* | line:int]
 word dbg-built-line
     let b l in g_dbg_built @ if l ret end b dsrc-of l dsrc-built end
 end
 
-#dsrc-changed? [* | src] -> [* | flag]
 # Whether the buffer has another text than the program was built from.
+[* | src:Dsrc] -> [* | bool]
 word dsrc-changed?
     let s:Dsrc in
         s.buf@ buf-chgs s.seq@ == if 0 ret end
@@ -443,8 +443,8 @@ word dsrc-changed?
     end
 end
 
-#dbg-changed? [*] -> [* | flag]
 # Whether an L2 file open has another text than the program was built from.
+[*] -> [* | bool]
 word dbg-changed?
     g_dbg_built @ if 0 ret end
     g_dbg_srcs @ da_len for i in g_dbg_srcs @ i da_get dsrc-changed? if 1 ret end end
@@ -455,11 +455,11 @@ end
 #  l2db
 # ---------------------------------------------------------------------------
 
-#dbg-live? [*] -> [* | flag]
+[*] -> [* | bool]
 word dbg-live? g_dbg_in @ 0 >= end
 
-#dbg-send [*, addr, len, kind | arg] -> [*]
 # A command to l2db, its answer for kind.
+[*, addr:ptr, len:int, kind:int | arg:Bp] -> [*]
 word dbg-send
     let a n kind arg in
         dbg-live? not if ret end
@@ -470,8 +470,8 @@ word dbg-send
     end
 end
 
-#dbg-run-cmd [*, addr | len] -> [*]
 # A command that runs the program.
+[*, addr:ptr | len:int] -> [*]
 word dbg-run-cmd
     g_dbg_state @ DS_STOP != if 2drop "the program is not stopped" say-err ret end
     DK_RUN 0 dbg-send
@@ -479,31 +479,31 @@ word dbg-run-cmd
     g_headless @ not if dbg-slow-end g_loop @ 200 0 q( drop 0 g_dbg_slow! dbg-running draw g_scr @ tui_render ) ev_timer g_dbg_slow! end
 end
 
-#dbg-past [*] -> [* | place]
 # The place in the past the program is looked at (l2db's recording; 0: what is
 # shown is where it is).
+[*] -> [* | place:int]
 word dbg-past g_dbg_st @ if g_dbg_st @ "past" json-num else 0 end end
 
-#dbg-recording? [*] -> [* | flag]
+[*] -> [* | bool]
 word dbg-recording? g_dbg_st @ and-if g_dbg_st @ "recording" json_get 0 != end end
 
-#dbg-back [*, addr | len] -> [*]
 # A command that goes back in the recording.
+[*, addr:ptr | len:int] -> [*]
 word dbg-back
     g_dbg_state @ DS_STOP == dbg-recording? not and if 2drop "nothing is recorded (S-F7 records from here on)" say-err ret end
     dbg-run-cmd
 end
 
-#dbg-record [*] -> [*]
 # The program recorded from here on, or no more.
+[*] -> [*]
 word dbg-record
     g_dbg_state @ DS_STOP != if "the program is not stopped" say-err ret end
     dbg-recording? if "record off" else "record" end DK_SAY 0 dbg-send
     "state" DK_QUIET 0 dbg-send
 end
 
-#dbg-last-write [*, expr | expr_len] -> [*]
 # Back to the line that wrote it last.
+[*, expr:ptr | expr_len:int] -> [*]
 word dbg-last-write
     let a n in
         n 0 == if "nothing here to look for" say-err ret end
@@ -512,8 +512,8 @@ word dbg-last-write
     end
 end
 
-#trim-access [*, addr | len] -> [*, addr | len]
 # Without the !, @, +! or :Type at its end.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word trim-access
     let a n in
         a n 58 index_of_byte dup 0 > if n! else drop end
@@ -523,13 +523,13 @@ word trim-access
     end
 end
 
-#name-end? [* | byte] -> [* | flag]
 # Whether an L2 name ends there.
+[* | byte:int] -> [* | bool]
 word name-end? let c in c 32 <= "()[]{},;\"#" c index_of_byte 0 >= or end end
 
-#dbg-write-here [*] -> [*]
 # Back to the line that last wrote the name under the cursor, with its field
 # (p.x of p.x@).
+[*] -> [*]
 word dbg-write-here
     cline ltext cpos cline lstart -
     let ta tn from in
@@ -543,12 +543,12 @@ word dbg-write-here
     end
 end
 
-#dbg-slow-end [*] -> [*]
+[*] -> [*]
 word dbg-slow-end g_dbg_slow @ if g_dbg_slow @ ev_cancel 0 g_dbg_slow! end end
 
-#dbg-running [*] -> [*]
 # The program did not stop at once: its line and its values are no more what
 # is shown (a step that is done in a moment leaves them until the next).
+[*] -> [*]
 word dbg-running
     g_dbg_state @ DS_RUN != if ret end
     0 g_dbg_at!
@@ -557,8 +557,8 @@ word dbg-running
     dbg-panel-make
 end
 
-#dbg-close [*] -> [*]
 # The debugger let go (its input's end ends it, and the program).
+[*] -> [*]
 word dbg-close
     g_dbg_w @ if g_dbg_w @ ev_cancel 0 g_dbg_w! end
     dbg-slow-end
@@ -573,8 +573,8 @@ word dbg-close
     dbg-panel-make
 end
 
-#dbg-eof [*] -> [*]
 # l2db ended (or never started: the build failed).
+[*] -> [*]
 word dbg-eof
     g_dbg_state @
     let st in
@@ -590,9 +590,9 @@ word dbg-eof
     end
 end
 
-#dbg-read [* | wait_ms] -> [* | n]
 # What l2db wrote, read once and its whole lines taken: 0 when nothing came
 # in time, -1 at its end.
+[* | wait_ms:int] -> [* | n:int]
 word dbg-read
     g_dbg_out @ POLLIN rot wait_fd 0 <= if 0 ret end
     g_dbg_buf @ 65536 strbuf_reserve g_dbg_buf!
@@ -618,13 +618,13 @@ word dbg-read
     end
 end
 
-#dbg-ready [* | events] -> [*]
 # The loop's: something came.
+[* | events:any] -> [*]
 word dbg-ready drop 0 dbg-read drop draw g_scr @ tui_render end
 
-#dbg-pump [*] -> [*]
 # Without a terminal: the answers waited for (as long as a build takes; a
 # program that runs on or waits for input, 1.5 seconds).
+[*] -> [*]
 word dbg-pump
     dbg-live? not if ret end
     begin
@@ -637,14 +637,14 @@ end
 #  Its answers
 # ---------------------------------------------------------------------------
 
-#json-text [*, node, key | key_len] -> [*, addr | len]
+[*, node:ptr, key:ptr | key_len:int] -> [*, addr:ptr | len:int]
 word json-text json_get dup if json_str else 0 end end
 
-#json-num [*, node, key | key_len] -> [* | n]
+[*, node:ptr, key:ptr | key_len:int] -> [* | n:int]
 word json-num json_get dup if json_int end end
 
-#dbg-answer [* | node] -> [*]
 # A line of l2db's.
+[* | node:ptr] -> [*]
 word dbg-answer
     let nd in
         nd "running" json_get if DS_RUN g_dbg_state! 0 g_dbg_at! nd json_free ret end
@@ -662,7 +662,7 @@ word dbg-answer
     end
 end
 
-#dbg-answer-to [*, node, kind | arg] -> [*]
+[*, node:ptr, kind:any | arg:Bp] -> [*]
 word dbg-answer-to
     let nd kind arg in
         nd "text" json-text
@@ -702,18 +702,18 @@ word dbg-answer-to
     end
 end
 
-#dbg-left [*] -> [*]
 # The program that ran before goes on without the debugger.
+[*] -> [*]
 word dbg-left
     "detached from " g_dbg_pid @ int>str str_cat ": it runs on" str_cat
     dbg-close dbg-panel-close say-str
 end
 
-#first-line [*, addr | len] -> [*, addr | len]
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word first-line 2dup 10 index_of_byte dup 0 >= if nip else drop end end
 
-#dbg-ended [*, end | kind] -> [*]
 # The program ended.
+[*, end:ptr | kind:any] -> [*]
 word dbg-ended
     let e kind in
         DS_END g_dbg_state! 0 g_dbg_at! 1 g_dbg_ser+!
@@ -734,8 +734,8 @@ word dbg-ended
     end
 end
 
-#dbg-temp-off [*] -> [*]
 # The breakpoint that stopped it at the start deleted.
+[*] -> [*]
 word dbg-temp-off
     g_dbg_temp @ if
         "delete " g_dbg_temp @ int>str str_cat
@@ -744,8 +744,8 @@ word dbg-temp-off
     end
 end
 
-#frame-at [* | i] -> [* | frame]
 # The state's frame i (0: none).
+[* | i:int] -> [* | frame:ptr|0]
 word frame-at
     let i in
         g_dbg_st @ 0 == if 0 ret end
@@ -754,9 +754,9 @@ word frame-at
     end
 end
 
-#dbg-frame [*] -> [* | frame]
 # The frame shown: the one looked at, or the first of its callers that has
 # a line in a file (0: none).
+[*] -> [* | frame:ptr|0]
 word dbg-frame
     g_dbg_st @ 0 == if 0 ret end
     g_dbg_st @ "frame" json-num
@@ -770,8 +770,8 @@ word dbg-frame
     again
 end
 
-#own-frame [*] -> [* | i]
 # The innermost frame in a file that is not the stdlib's (0: none).
+[*] -> [* | i:int]
 word own-frame
     "stdlib/" root-file g_dbg_st @ "frames" json_get
     let ra rn fs in
@@ -784,8 +784,8 @@ word own-frame
     end
 end
 
-#frame-text [*, sb | frame] -> [* | sb]
 # WORD  FILE:LINE, the line as the file's buffer has it now.
+[*, sb:ptr | frame:ptr] -> [* | sb:ptr]
 word frame-text
     let sb f in
         sb f "word" json-text strbuf_append
@@ -797,9 +797,9 @@ word frame-text
     end
 end
 
-#dbg-stopped [*, state, text | text_len] -> [*]
 # The program stopped (or another frame is looked at): its line shown, what
 # stopped it said.
+[*, state:ptr, text:ptr | text_len:int] -> [*]
 word dbg-stopped
     let s ta tn in
         s "reason" json-text
@@ -842,9 +842,9 @@ word dbg-stopped
     end
 end
 
-#dbg-window [* | buf] -> [* | win]
 # The window the program's line is shown in: the current one or another that
 # shows its file, else one that shows a file.
+[* | buf:Buf] -> [* | win:any]
 word dbg-window
     # (:debug --ct's window of the line being read is not one)
     let b in
@@ -856,9 +856,9 @@ word dbg-window
     end
 end
 
-#dbg-show-line [* | frame] -> [*]
 # The frame's line: its file open, the cursor there, the current window kept
 # (while text is typed or selected in it, only its mark: the cursor stays).
+[* | frame:ptr] -> [*]
 word dbg-show-line
     let f in
         f "file" json-text
@@ -889,21 +889,21 @@ end
 #  Beside the text
 # ---------------------------------------------------------------------------
 
-#dbg-signs? [* | buf] -> [* | flag]
 # Whether the buffer's gutter has a column for breakpoints.
+[* | buf:ptr] -> [* | bool]
 word dbg-signs? dup cdb-signs? over bps-in? or swap g_dbg_at @ == g_dbg_at @ 0 != and or end
 
-#dbg-line? [*, buf | line] -> [* | flag]
 # Whether the program is stopped at the line.
+[*, buf:ptr | line:int] -> [* | bool]
 word dbg-line?
     let b l in
         g_dbg_at @ b == g_dbg_at @ 0 != and and-if b g_dbg_atl @ dbg-now-line l == end
     end
 end
 
-#dbg-sign [*, buf | line] -> [*, addr, len | color]
 # The line's sign ("" for none): the program's line, the one a compile reads
 # (:debug --ct), a breakpoint (one with a condition; one l2db has no code for).
+[*, buf:ptr | line:int] -> [*, addr:ptr, len:int | color:int]
 word dbg-sign
     let b l in
         b l bp-at
@@ -918,9 +918,9 @@ word dbg-sign
     end
 end
 
-#note-name [*, addr | len] -> [*, addr | len]
 # The name a word of the text reads or sets: b.at.x@, i!, b:Box without what
 # follows the name.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word note-name
     let a n in
         0 while dup n < and-if a over + u8@ ".:!@+" rot index_of_byte 0 < end do 1 + end
@@ -928,8 +928,8 @@ word note-name
     end
 end
 
-#line-names? [*, line, name | name_len] -> [* | flag]
 # Whether the line names the local (its comment and strings aside).
+[*, line:int, name:ptr | name_len:int] -> [* | bool]
 word line-names?
     let l na nn in
         l ltext
@@ -958,10 +958,10 @@ word line-names?
     end
 end
 
-#dbg-notes-make [*] -> [*]
 # The values at the lines' ends of the current buffer, which has the
 # program's line: each local at the nearest line at or above it, in the
 # definition, that names it.
+[*] -> [*]
 word dbg-notes-make
     g_dbg_notes @ da_len 3 / for i in g_dbg_notes @ i 3 * 1 + da_get g_dbg_notes @ i 3 * 2 + da_get str_free end
     g_dbg_notes @ da_clear drop
@@ -989,8 +989,8 @@ word dbg-notes-make
     end
 end
 
-#dbg-note-add [*, line, addr | len] -> [*]
 # The text (a new string) at the line's end, after what is there.
+[*, line:int, addr:ptr | len:int] -> [*]
 word dbg-note-add
     let l a n in
         g_dbg_notes @ da_len 3 / for i in
@@ -1007,8 +1007,8 @@ word dbg-note-add
     end
 end
 
-#dbg-note [*, buf | line] -> [*, addr | len]
 # What the line's end shows: a breakpoint's condition, the locals' values.
+[*, buf:Buf | line:int] -> [*, addr:ptr | len:int]
 word dbg-note
     let b l in
         b g_dbg_at @ == g_dbg_at @ 0 != and if
@@ -1029,21 +1029,21 @@ end
 #  The panel
 # ---------------------------------------------------------------------------
 
-#dbg-panel? [* | buf] -> [* | flag]
+[* | buf:Buf] -> [* | bool]
 word dbg-panel? dup 0 != swap g_dbg_panel @ == and end
 
-#dbg-panel-window [*] -> [* | win]
+[*] -> [* | win:any]
 word dbg-panel-window
     g_wins @ da_len for i in g_wins @ i da_get dup Win.buf@ dbg-panel? if ret end drop end
     0
 end
 
-#dbg-row [*, sb, kind | which] -> [* | sb]
 # The panel's line ended: what it is.
+[*, sb:ptr, kind:int | which:int] -> [* | sb:ptr]
 word dbg-row g_dbg_rows @ rot da_push swap da_push g_dbg_rows! 10 strbuf_append_char end
 
-#cells-text [*, sb, name, name_len, stack | max] -> [* | sb]
 # A stack: its count, its cells from the top.
+[*, sb:ptr, name:ptr, name_len:int, stack:ptr | max:int] -> [* | sb:ptr]
 word cells-text
     let sb na nn st m in
         st 0 == if sb ret end
@@ -1071,16 +1071,16 @@ word cells-text
     end
 end
 
-#dbg-head [*, sb, addr | len] -> [* | sb]
 # An empty line and a heading.
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word dbg-head
     let sb a n in
         sb DR_NONE 0 dbg-row a n strbuf_append DR_NONE 0 dbg-row
     end
 end
 
-#dbg-panel-text [*] -> [*, addr | len]
 # What the panel shows (a new string), g_dbg_rows made for it.
+[*] -> [*, addr:ptr | len:int]
 word dbg-panel-text
     g_dbg_rows @ da_clear drop
     512 strbuf_new
@@ -1184,8 +1184,8 @@ word dbg-panel-text
     end
 end
 
-#dbg-panel-make [*] -> [*]
 # The panel's text made again, its windows where they were.
+[*] -> [*]
 word dbg-panel-make
     g_dbg_panel @ 0 == if ret end
     dbg-line-counts g_dbg_lines!
@@ -1217,22 +1217,22 @@ word dbg-panel-make
     end
 end
 
-#dbg-line-counts [*] -> [* | n]
+[*] -> [* | n:int]
 word dbg-line-counts
     0 g_dbg_srcs @ da_len for i in g_dbg_srcs @ i da_get Dsrc.buf@ Buf.tb@ tb_line_count + end
     g_bps @ da_len for i in g_bps @ i da_get Bp.buf@ Buf.tb@ tb_line_count + end
 end
 
-#dbg-panel-sync [*] -> [*]
 # Before a draw: the panel's line numbers made again when lines were put in
 # or taken away.
+[*] -> [*]
 word dbg-panel-sync
     g_dbg_panel @ 0 == if ret end
     dbg-panel-window if dbg-line-counts g_dbg_lines @ != if dbg-panel-make end end
 end
 
-#dbg-panel-open [*] -> [*]
 # The panel in a window at the right; the current window stays.
+[*] -> [*]
 word dbg-panel-open
     dbg-panel-window if ret end
     g_dbg_panel @ 0 == if
@@ -1256,20 +1256,20 @@ word dbg-panel-open
     end
 end
 
-#dbg-term-window [*] -> [* | win]
 # The program's window, 0 for none.
+[*] -> [* | win:any]
 word dbg-term-window
     g_wins @ da_len for i in g_wins @ i da_get dup Win.buf@ g_dbg_term @ == g_dbg_term @ 0 != and if ret end drop end
     0
 end
 
-#dbg-panel-close [*] -> [*]
+[*] -> [*]
 word dbg-panel-close dbg-panel-window dup if win-close else drop end end
 
-#dbg-key [* | key] -> [* | done]
 # A key in the panel, nothing half typed: Enter goes to the call or the
 # breakpoint on the line, d takes a watched expression or a breakpoint away,
 # w asks for one to watch; the rest run the program.
+[* | key:int] -> [* | done:int]
 word dbg-key
     let k in
         cline 2 * dup g_dbg_rows @ da_len < if g_dbg_rows @ over da_get swap 1 + g_dbg_rows @ swap da_get else drop 0 0 end
@@ -1309,8 +1309,8 @@ word dbg-key
     end
 end
 
-#bp-go [* | bp] -> [*]
 # To the breakpoint's line.
+[* | bp:Bp] -> [*]
 word bp-go
     let p:Bp in
         p.buf@ dbg-window g_win!
@@ -1324,23 +1324,23 @@ end
 #  Commands
 # ---------------------------------------------------------------------------
 
-#dbg-frame-go [* | i] -> [*]
 # The caller i looked at: its line, its locals.
+[* | i:int] -> [*]
 word dbg-frame-go
     g_dbg_state @ DS_STOP != if drop "the program is not stopped" say-err ret end
     int>str "frame " 2swap str_cat
     let a n in a n DK_QUIET 0 dbg-send a n str_free end
 end
 
-#dbg-thread-go [* | n] -> [*]
 # The thread n looked at: its calls, its locals.
+[* | n:int] -> [*]
 word dbg-thread-go
     g_dbg_state @ DS_STOP != if drop "the program is not stopped" say-err ret end
     int>str "thread " 2swap str_cat
     let a n in a n DK_QUIET 0 dbg-send a n str_free end
 end
 
-#dbg-watch [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word dbg-watch
     let a n in
         n 0 == if "watch: an expression" say-err ret end
@@ -1351,8 +1351,8 @@ word dbg-watch
     end
 end
 
-#dbg-unwatch [* | i] -> [*]
 # The i-th expression (from 0) no longer watched.
+[* | i:int] -> [*]
 word dbg-unwatch
     let i in
         i 0 < i g_dbg_watch @ strlist_len >= or if "no such expression" say-err ret end
@@ -1365,14 +1365,14 @@ word dbg-unwatch
     end
 end
 
-#dbg-pause [*] -> [*]
+[*] -> [*]
 word dbg-pause
     g_dbg_state @ DS_RUN != if "the program is not running" say-err ret end
     "pause" DK_QUIET 0 dbg-send
 end
 
-#dbg-breaks-send [*] -> [*]
 # Every breakpoint and watched expression told to a new debugger.
+[*] -> [*]
 word dbg-breaks-send
     g_bps @ da_len for i in g_bps @ i da_get bp-send end
     g_dbg_watch @ strlist_len for i in
@@ -1381,9 +1381,9 @@ word dbg-breaks-send
     end
 end
 
-#dbg-go [*, temp | temp_len] -> [*]
 # The program run from its start: to a breakpoint, to TEMP (FILE:LINE; "":
 # main, when there is no breakpoint; of a compile, the first line it runs).
+[*, temp:ptr | temp_len:int] -> [*]
 word dbg-go
     "run"
     let ta tn ra rn in
@@ -1399,9 +1399,9 @@ word dbg-go
     end
 end
 
-#dbg-pipes [*] -> [*, cmd_in, ans_out, cmd_out | ans_in]
 # The pipes to an l2db to be started and from it: its ends (open in what is
 # started), then lev's (cmd_in -1: there are none).
+[*] -> [*, cmd_in:any, ans_out:any, cmd_out:any | ans_in:any]
 word dbg-pipes
     open_pipe open_pipe
     let r1 w1 r2 w2 in
@@ -1413,16 +1413,16 @@ word dbg-pipes
     end
 end
 
-#dbg-listen [*, cmd_out | ans_in] -> [*]
 # lev's ends of the pipes: the debugger is there.
+[*, cmd_out:any | ans_in:any] -> [*]
 word dbg-listen
     g_dbg_out! g_dbg_in! DS_BUILD g_dbg_state!
     g_headless @ not if g_loop @ g_dbg_out @ EPOLLIN &dbg-ready quot ev_on_fd g_dbg_w! end
 end
 
-#dbg-attach [* | pid] -> [*]
 # The program that runs debugged: stopped where it is, and left running
 # when the debugger goes.
+[* | pid:int] -> [*]
 word dbg-attach
     let pid in
         g_dbg_term @
@@ -1458,9 +1458,9 @@ word dbg-attach
     end
 end
 
-#dbg-start [*, temp | temp_len] -> [*]
 # The file (g_dbg_file) built with --debug and run under l2db in a window at
 # the bottom, the one before gone.
+[*, temp:ptr | temp_len:int] -> [*]
 word dbg-start
     let ta tn in
         g_dbg_term @
@@ -1511,8 +1511,8 @@ word dbg-start
     end
 end
 
-#root-tool [*, name | name_len] -> [*, path | path_len]
 # A tool of the tree (build/NAME), or the one on the PATH (a new string).
+[*, name:ptr | name_len:int] -> [*, path:ptr | path_len:int]
 word root-tool
     let a n in
         "build/" a n str_cat 2dup root-file 2swap str_free
@@ -1520,8 +1520,8 @@ word root-tool
     end
 end
 
-#dbg-term-close [* | buf] -> [*]
 # A program's window before closed, its buffer deleted.
+[* | buf:Buf] -> [*]
 word dbg-term-close
     let b in
         g_bufs @ b da_find 0 < if ret end
@@ -1533,8 +1533,8 @@ word dbg-term-close
     end
 end
 
-#dbg-again [*, temp | temp_len] -> [*]
 # The program run from the start again: built again when a text changed.
+[*, temp:ptr | temp_len:int] -> [*]
 word dbg-again
     let ta tn in
         dbg-live? not dbg-changed? or if
@@ -1543,8 +1543,8 @@ word dbg-again
     end
 end
 
-#dbg-write [*] -> [* | ok]
 # The L2 files with changes written, before a build.
+[*] -> [* | ok:bool]
 word dbg-write
     g_dbg_built @ if 1 ret end
     0 1
@@ -1562,9 +1562,9 @@ word dbg-write
     end
 end
 
-#dbg-file? [* | buf] -> [* | flag]
 # Whether the buffer is the file debugged, or one the program debugged has
 # shown or was open with it.
+[* | buf:Buf] -> [* | bool]
 word dbg-file?
     let b in
         b Buf.tb@ tb_path g_dbg_file @ g_dbg_filen @ streq if 1 ret end
@@ -1573,16 +1573,16 @@ word dbg-file?
     end
 end
 
-#dbg-restart [*] -> [*]
+[*] -> [*]
 word dbg-restart
     g_dbg_pid @ if "a program lev is attached to is not started again (:dbg stop leaves it)" say-err ret end
     g_dbg_filen @ 0 == if "nothing was debugged yet (:debug)" say-err ret end
     "" dbg-again
 end
 
-#dbg-stop [*] -> [*]
 # The program and the debugger ended, the panel closed (a program attached
 # to runs on).
+[*] -> [*]
 word dbg-stop
     dbg-live? not if "no debugger running" say-err ret end
     g_dbg_pid @ g_dbg_state @ DS_END != and if dbg-left ret end
@@ -1590,9 +1590,9 @@ word dbg-stop
     "debugging ended" say
 end
 
-#dbg-here [*] -> [*, addr, len | ok]
 # The cursor's line as l2db names it (FILE:LINE of the text built, a new
 # string).
+[*] -> [*, addr:ptr|0, len:int | ok:bool]
 word dbg-here
     cbuf l2-file? not if "not an L2 file" say-err 0 0 0 ret end
     dbg-live? dbg-changed? not and if cbuf cline dbg-built-line else cline end
@@ -1605,8 +1605,8 @@ word dbg-here
     end
 end
 
-#dbg-until [*] -> [*]
 # Run to the cursor's line (from the start, when the program does not run).
+[*] -> [*]
 word dbg-until
     dbg-here not if 2drop ret end
     let a n in
@@ -1622,14 +1622,14 @@ word dbg-until
     end
 end
 
-#dbg-file-here [*] -> [*]
 # The current file is the one to debug, when none was.
+[*] -> [*]
 word dbg-file-here
     g_dbg_filen @ 0 == if ctb tb_path path_abs g_dbg_filen! g_dbg_file! end
 end
 
-#dbg-continue [*] -> [*]
 # F5: the program goes on, or starts.
+[*] -> [*]
 word dbg-continue
     g_dbg_state @ DS_STOP == if "continue" dbg-run-cmd ret end
     g_dbg_state @ DS_RUN == g_dbg_state @ DS_BUILD == or if "the program is running (F6 pauses it)" say-err ret end
@@ -1637,8 +1637,8 @@ word dbg-continue
     "" ex-debug-with
 end
 
-#ex-debug-with [*, args | args_len] -> [*]
 # The current file debugged with the arguments.
+[*, args:ptr | args_len:int] -> [*]
 word ex-debug-with
     let a n in
         cbuf l2-file? not if "debug: not an L2 file" say-err ret end
@@ -1651,15 +1651,15 @@ word ex-debug-with
     end
 end
 
-#ex-write-plain [*] -> [* | ok]
 # The current buffer written, without what :w's argument would do.
+[*] -> [* | ok:bool]
 word ex-write-plain cbuf buf-write dup if write-said "write" hooks-run end end
 
-#ex-debug [*] -> [*]
 # :debug [ARGS]: the L2 file built with --debug and run under the debugger,
 # stopped at the first breakpoint, or in main; :debug! PROGRAM [ARGS]: a
 # program built already; :debug --attach PID: one that runs; :debug --ct
 # [OPTIONS]: the compile-time code of the file (lev_ctdebug.sl).
+[*] -> [*]
 word ex-debug
     ex-arg "--attach" starts_with? if
         ex-arg 8 - swap 8 + swap trim parse_int
@@ -1679,8 +1679,8 @@ word ex-debug
     end
 end command "debug"
 
-#ex-dbg [*] -> [*]
 # :dbg CMD: the debugger's commands.
+[*] -> [*]
 word ex-dbg
     ex-arg 2dup 32 index_of_byte
     let a n k in
@@ -1710,9 +1710,9 @@ word ex-dbg
     end
 end command "dbg"
 
-#ex-break [*] -> [*]
 # :break: a breakpoint at the cursor's line; :break if EXPR: one that stops
 # only when that is not 0.  (A debugger in a window, :db, is told too.)
+[*] -> [*]
 word ex-break
     cbuf l2-file? not if "breakpoints are for L2 files" say-err ret end
     ex-arg
@@ -1732,8 +1732,8 @@ word ex-break
     end
 end command "break"
 
-#ex-nobreak [*] -> [*]
 # :nobreak: the cursor's line's breakpoint taken away; :nobreak!: all.
+[*] -> [*]
 word ex-nobreak
     g_bang @ if
         while g_bps @ da_len do g_bps @ da_last bp-drop end
@@ -1744,8 +1744,8 @@ word ex-nobreak
     dbg-panel-make
 end command "nobreak"
 
-#ex-breaks [*] -> [*]
 # :breaks: the breakpoints on the quickfix list.
+[*] -> [*]
 word ex-breaks
     "breakpoints" qf-clear
     g_bps @ da_len for i in
@@ -1763,8 +1763,8 @@ word ex-breaks
     qf-done
 end command "breaks"
 
-#ses-break [*, path, path_len, line, cond | cond_len] -> [*]
 # A session's breakpoint (the line from 0).
+[*, path:ptr, path_len:int, line:int, cond:ptr | cond_len:int] -> [*]
 word ses-break
     let pa pn l ca cn in
         pa pn buf-open
@@ -1772,12 +1772,12 @@ word ses-break
     end
 end
 
-#ses-watch [*, addr | len] -> [*]
 # A session's watched expression.
+[*, addr:ptr | len:int] -> [*]
 word ses-watch let a n in g_dbg_watch @ a n str_copy strlist_push g_dbg_watch! end end
 
-#ses-breaks-text [*, sb | buf] -> [* | sb]
 # The buffer's breakpoints as a session's script makes them.
+[*, sb:ptr | buf:Buf] -> [* | sb:ptr]
 word ses-breaks-text
     let sb b:Buf in
         g_bps @ da_len for i in
@@ -1797,7 +1797,7 @@ word ses-breaks-text
     end
 end
 
-#ses-watches-text [* | sb] -> [* | sb]
+[* | sb:ptr] -> [* | sb:ptr]
 word ses-watches-text
     let sb in
         g_dbg_watch @ strlist_len for i in sb g_dbg_watch @ i strlist_get l2-string " ses-watch\n" strbuf_append sb! end
@@ -1805,9 +1805,9 @@ word ses-watches-text
     end
 end
 
-#margin-click [* | row] -> [* | done]
 # A click in the margin of the current window: the line's breakpoint set, or
 # taken away (1; 0 for a window that has none).
+[* | row:int] -> [* | done:int]
 word margin-click
     let r in
         cbuf l2-file? not if 0 ret end
@@ -1818,8 +1818,8 @@ word margin-click
     end
 end
 
-#dbg-keys [*] -> [*]
 # The keys (in define-keys).
+[*] -> [*]
 word dbg-keys
     KM_NORMAL "<F9>" q( cbuf cline bp-toggle ) key-map
     KM_NORMAL "gb" q( cbuf cline bp-toggle ) key-map
@@ -1842,7 +1842,7 @@ word dbg-keys
     KM_NORMAL "<S-F8>" q( dbg-write-here ) key-map
 end
 
-#dbg-key-docs [*] -> [*]
+[*] -> [*]
 word dbg-key-docs
     KM_NORMAL "DEBUGGING (see |debugging|)" doc-key-head
     KM_NORMAL "<F9> gb" "a breakpoint on the line, or none" doc-key
@@ -1859,7 +1859,7 @@ word dbg-key-docs
     KM_NORMAL "<S-F8>" "back to the line that last wrote the name under the cursor" doc-key
 end
 
-#dbg-cmd-docs [*] -> [*]
+[*] -> [*]
 word dbg-cmd-docs
     "debug" ":debug [ARGS]" "the L2 file built with --debug and run with ARGS under the debugger, in a window of its own: it stops at the breakpoints, or in main when there are none.  :debug! PROGRAM [ARGS] runs a program built already, :debug --attach PID debugs one that runs, :debug --ct the macros, compile-time words and handlers the compiler runs for the file" doc-cmd
     "dbg" ":dbg [CMD]" "the debugger's panel opened or closed; or a command: continue, next, step, finish, until, pause, restart, stop, frame N, thread N, watch EXPR, unwatch N, print EXPR, record, rnext, rstep, rfinish, rcontinue, last-write EXPR, goto N and l2db's others" doc-cmd
@@ -1868,8 +1868,8 @@ word dbg-cmd-docs
     "breaks" ":breaks" "the breakpoints on the quickfix list" doc-cmd
 end
 
-#help-debugging [* | sb] -> [* | sb]
 # The debugging topic's text.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-debugging
     "DEBUGGING
 

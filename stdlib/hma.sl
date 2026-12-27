@@ -60,7 +60,7 @@ endif
 #   [72]  the lists: their first blocks (128 cells)
 const _H_STATE_SIZE 1096
 
-#__h_state_reserve [*] -> [*]
+[*] -> [*]
 word __h_state_reserve
     "alignb 16" ct-output-append-bss
     "h_state_global: resb 1096" ct-output-append-bss
@@ -68,14 +68,14 @@ end
 immediate compile-only
 __h_state_reserve
 
-#h_state [*] -> [* | addr:ptr]
 # The heap's state.
-:asm h_state [*] -> [* | addr:ptr:rax] { lea rax, [rel h_state_global] }
+[*] -> [* | addr:ptr:rax]
+:asm h_state { lea rax, [rel h_state_global] }
 ;
 
-#__hma_reserve [*] -> [*]
 # The static region: 1 MiB in .bss (16-byte aligned, as its first block's
 # payload then is; payloads are 8-byte aligned).
+[*] -> [*]
 word __hma_reserve
     "alignb 16" ct-output-append-bss
     "hma_static_region: resb 1048576" ct-output-append-bss
@@ -83,59 +83,59 @@ end
 immediate compile-only
 __hma_reserve
 
-#_hma_static [*] -> [* | addr:ptr]
 # The static region's address.
-:asm _hma_static [*] -> [* | addr:ptr:rax] { lea rax, [rel hma_static_region] }
+[*] -> [* | addr:ptr:rax]
+:asm _hma_static { lea rax, [rel hma_static_region] }
 ;
 
 # ---- State accessors ----
 
-#_h_init_flag@ [*] -> [* | flag:flag]
 # 1 once the heap is initialized (hinit), 0 before that and after
 # hshutdown.
+[*] -> [* | bool]
 word _h_init_flag@
     h_state @
 end
 
-#__h_init_flag! [* | flag:flag] -> [*]
 # Sets the initialized flag; nothing else changes.
+[* | bool] -> [*]
 word __h_init_flag!
     h_state swap !
 end
 
-#__h_no_free [*] -> [*]
 # No free block.
+[*] -> [*]
 word __h_no_free
     h_state 8 + 0 ! h_state 56 + 0 ! h_state 64 + 0 !
 end
 
-#_h_regions@ [*] -> [* | region:ptr]
 # The newest of the mapped regions (its base), or 0.
+[*] -> [* | region:ptr]
 word _h_regions@
     h_state 16 + @
 end
 
-#__h_regions! [* | region:ptr] -> [*]
 # Sets the first node of the region list.
+[* | region:ptr] -> [*]
 word __h_regions!
     h_state 16 + swap !
 end
 
-#__h_grow_size@ [*] -> [* | bytes:int]
 # The smallest region mapped when the heap grows (set by hinit).
+[*] -> [* | bytes:int]
 word __h_grow_size@
     h_state 24 + @
 end
 
-#__h_grow_size! [* | bytes:int] -> [*]
 # Sets the smallest region mapped when the heap grows.
+[* | bytes:int] -> [*]
 word __h_grow_size!
     h_state 24 + swap !
 end
 
-#halloc_count [*] -> [* | count:int]
 # The number of live halloc allocations; when hfree brings it to 0 the
 # heap is shut down.
+[*] -> [* | count:int]
 word halloc_count
 ifdef __L2_CHECK_MEMORY
     _mc_on? if _mc_live else h_state 32 + @ end
@@ -144,82 +144,82 @@ elsedef
 endif
 end
 
-#__h_alloc_count! [* | count:int] -> [*]
 # Sets the live allocation count.
+[* | count:int] -> [*]
 word __h_alloc_count!
     h_state 32 + swap !
 end
 
-#_h_static_used@ [*] -> [* | flag:flag]
 # 1 while the static region is one of the heap's regions.
+[*] -> [* | bool]
 word _h_static_used@
     h_state 40 + @
 end
 
-#__h_static_used! [* | flag:flag] -> [*]
 # Sets whether the static region is in use.
+[* | bool] -> [*]
 word __h_static_used!
     h_state 40 + swap !
 end
 
-#_h_spare@ [*] -> [* | region:ptr]
 # The emptied mapped region kept for the heap's next growth, or 0.
+[*] -> [* | region:ptr]
 word _h_spare@
     h_state 48 + @
 end
 
-#__h_spare! [* | region:ptr] -> [*]
 # Sets the spare region.
+[* | region:ptr] -> [*]
 word __h_spare!
     h_state 48 + swap !
 end
 
 # ---- Region accessors ----
 
-# __h_region_prev@ [* | region] -> [* | prev]
+[* | region:ptr] -> [* | prev:any]
 word __h_region_prev@
     @
 end
 
-# _h_region_next@ [* | region] -> [* | next]
+[* | region:ptr] -> [* | next:any]
 word _h_region_next@
     8 + @
 end
 
-# _h_region_size@ [* | region] -> [* | size]
+[* | region:ptr] -> [* | size:any]
 word _h_region_size@
     16 + @
 end
 
 # ---- Helpers ----
 
-# __h_align [* | size] -> [* | aligned]
+[* | size:int] -> [* | aligned:int]
 word __h_align
     7 + 7 bnot band
 end
 
-# __h_page_align [* | size] -> [* | aligned]
+[* | size:int] -> [* | aligned:int]
 word __h_page_align
     4095 + 4095 bnot band
 end
 
-# __h_mask_size [* | size_flags] -> [* | size]
+[* | size_flags:int] -> [* | size:int]
 word __h_mask_size
     1 bnot band
 end
 
-# __h_block_size [* | block] -> [* | size]
+[* | block:ptr] -> [* | size:int]
 word __h_block_size
     @ __h_mask_size
 end
 
-# __h_block_alloc? [* | block] -> [* | flag]
+[* | block:ptr] -> [* | bool]
 word __h_block_alloc?
     @ 1 band
 end
 
-# __h_block_set [*, block, size | flag] -> [* | block]
 # Writes header/footer with size|flag. Size includes header+footer.
+[*, block:a, size:int | bool] -> [* | block:a]
 word __h_block_set
     rot >r
     bor
@@ -228,9 +228,9 @@ word __h_block_set
     r>
 end
 
-# __h_req_block_size [* | size] -> [* | block_size]
 # The block a payload of size bytes takes; 0 for a size of 0 or less, or
 # one too large to have (over 2^62 bytes, which would overflow).
+[* | size:int] -> [* | block_size:int]
 word __h_req_block_size
     dup 0 <= if drop 0 ret end
     dup 4611686018427387904 > if drop 0 ret end
@@ -244,17 +244,17 @@ end
 # (Two cells of a free block link it: the one before it in its list, 0 for
 # the first, and the one after, 0 for the last.)
 
-#__h_high_bit [* | x:int] -> [* | n:int]
 # The number of x's highest bit that is set (x is not 0).
-:asm __h_high_bit [* | x:int:rax] -> [* | n:int:rax] { bsr rax, rax } ;
+[* | x:int:rax] -> [* | n:int:rax]
+:asm __h_high_bit { bsr rax, rax } ;
 
-#__h_low_bit [* | x:int] -> [* | n:int]
 # The number of x's lowest bit that is set (x is not 0).
-:asm __h_low_bit [* | x:int:rax] -> [* | n:int:rax] { bsf rax, rax } ;
+[* | x:int:rax] -> [* | n:int:rax]
+:asm __h_low_bit { bsf rax, rax } ;
 
-#__h_list_of [* | size:int] -> [* | list:int]
 # The list for free blocks of the size: by size / 8 up to 536 bytes, then by
 # its highest bit and the two after it.
+[* | size:int] -> [* | list:int]
 word __h_list_of
     dup 544 < if 32 - 3 shr ret end
     dup __h_high_bit 2 -
@@ -263,8 +263,8 @@ word __h_list_of
     end
 end
 
-#__h_free_list_insert [* | block:ptr] -> [*]
 # Puts the free block (its header and footer written) first in its list.
+[* | block:ptr] -> [*]
 word __h_free_list_insert
     dup @ dup 544 < if 32 - 3 shr else __h_list_of end
     h_state 0
@@ -280,8 +280,8 @@ word __h_free_list_insert
     end
 end
 
-#__h_unlink [* | block:ptr] -> [*]
 # Takes a free block out of its list.
+[* | block:ptr] -> [*]
 word __h_unlink
     dup 16 + @
     let block next in
@@ -294,13 +294,13 @@ word __h_unlink
     end
 end
 
-#__h_free_block [*, block:ptr | size:int] -> [*]
 # Writes the header and the footer of a free block.
+[*, block:ptr | size:int] -> [*]
 inline word __h_free_block 2dup ! dup rot + 8 - swap ! end
 
-#__h_rest [*, block:ptr, size:int | rest:int] -> [* | size:int]
 # A block of size bytes with rest more after it: those are a free block of
 # their own when they can be one; the size left for the block.
+[*, block:ptr, size:int | rest:int] -> [* | size:int]
 word __h_rest
     let block size rest in
         rest 32 < if size rest + ret end
@@ -310,12 +310,12 @@ word __h_rest
     end
 end
 
-#__h_take [* | size:int] -> [* | ptr:ptr]
 # A block for size bytes, counted as a live one: from the lists, then off
 # the top's start; 0 when there is none (or the heap is not initialized), or
 # the size is 0 or less or too large.  Up to 536 bytes the first block of the
 # first list of its size or a larger one that has a block, above one of its
 # list (whose blocks are mostly large enough).
+[* | size:int] -> [* | ptr]
 word __h_take
     dup 1 - 4611686018427387904 u>= if drop 0 ret end
     # the block: its header and footer too, 32 bytes at least
@@ -357,9 +357,9 @@ word __h_take
     end
 end
 
-#__h_find_large [* | need:int] -> [* | block:ptr]
 # A free block of need bytes or more, over 536, from the list for them
 # (sixteen are looked at, as some are too small); 0 when there is none.
+[* | need:int] -> [* | block:ptr]
 word __h_find_large
     dup __h_list_of 16
     let need list n in
@@ -375,10 +375,10 @@ word __h_find_large
     end
 end
 
-#__h_new_top [* | need:int] -> [* | found:flag]
 # When the top is too small for a block of need bytes: a block of a list of
 # large ones that is not is the top instead, and the old top goes to its
 # list.  0 when there is none.
+[* | need:int] -> [* | found:bool]
 word __h_new_top
     h_state 64 + @ 0 == if drop 0 ret end
     dup __h_list_of 64 max h_state 0 0
@@ -401,10 +401,10 @@ word __h_new_top
     end
 end
 
-#__h_put [* | ptr:ptr] -> [* | todo]
 # Frees the block, merged with the free ones beside it.  todo is 0, or what
 # is left to do: the region the block was the last one of (not in a list
 # then), plus 1 when no live allocation is left.
+[* | ptr] -> [* | todo:any]
 word __h_put
     dup 0 == if ret end
     h_state @ 0 == if drop 0 ret end
@@ -452,10 +452,10 @@ word __h_put
     end
 end
 
-#__h_resize [*, ptr:ptr | size:int] -> [* | done:flag]
 # The block made one for size bytes (a size __h_req_block_size takes) where
 # it is, giving to or taking from the free block after it; 0 when there is
 # no room.
+[*, ptr | size:int] -> [* | done:bool]
 word __h_resize
     23 + 7 bnot band 32 max swap 8 - dup @ 1 - 0
     let need block rest beside in
@@ -491,10 +491,10 @@ end
 
 # ---- Regions ----
 
-# __h_region_add [* | bytes] -> [*]
 # Maps a region of bytes (whole pages, at least one; its one free block 56
 # bytes smaller) and puts it first in the region list (nothing when the
 # mapping fails).
+[* | bytes:int] -> [*]
 word __h_region_add
     __h_page_align
     dup 4096 < if drop 4096 end
@@ -528,8 +528,8 @@ endif
     end
 end
 
-# __h_region_release [* | region] -> [*]
 # Unmaps the region (the static one is marked free instead).
+[* | region:ptr] -> [*]
 word __h_region_release
     dup _hma_static == if
         drop 0 __h_static_used!
@@ -542,9 +542,9 @@ endif
     end
 end
 
-# __h_region_retire [* | region] -> [*]
 # An emptied region of the live heap: the spare (the larger of it and the
 # spare before, the other one unmapped), or marked free when static.
+[* | region:ptr] -> [*]
 word __h_region_retire
     dup _hma_static == if __h_region_release ret end
     _h_spare@ dup 0 == if drop __h_spare! ret end
@@ -552,8 +552,8 @@ word __h_region_retire
     __h_spare! __h_region_release
 end
 
-# __h_unmap_region [* | region] -> [*]
 # Takes the region out of the list and retires it (__h_region_retire).
+[* | region:ptr] -> [*]
 word __h_unmap_region
     dup __h_region_prev@ over _h_region_next@
     let r prev next in
@@ -568,7 +568,7 @@ end
 # A heap of its own: one in use before is let go of, its blocks left as
 # they are (the static region too, then: it stays theirs, and this heap
 # and the later ones map their regions).
-#hinit [* | heap_bytes:int] -> [*]
+[* | heap_bytes:int] -> [*]
 word hinit
 ifdef __L2_CHECK_MEMORY
     1 _mc_forget_kind
@@ -589,15 +589,15 @@ end
 ifdef __L2_CHECK_MEMORY
 # (--check-memory: hshutdown drops the records of the blocks first; the
 # heap's own shutdown, when its last block is freed, is this)
-#__hshutdown_heap [*] -> [*]
+[*] -> [*]
 word __hshutdown_heap
 elsedef
 ifdef __L2_HEAP_PROFILE
-#__hshutdown_heap [*] -> [*]
+[*] -> [*]
 word __hshutdown_heap
 elsedef
 # Releases all allocator regions and resets allocator state.
-#hshutdown [*] -> [*]
+[*] -> [*]
 word hshutdown
 endif
 endif
@@ -617,20 +617,20 @@ endif
 end
 ifdef __L2_CHECK_MEMORY
 
-#hshutdown [*] -> [*]
 # Releases all allocator regions and resets allocator state.
+[*] -> [*]
 word hshutdown 1 _mc_forget_kind __hshutdown_heap end
 endif
 ifdef __L2_HEAP_PROFILE
 
-#hshutdown [*] -> [*]
 # Releases all allocator regions and resets allocator state.
+[*] -> [*]
 word hshutdown _hp_clear __hshutdown_heap end
 endif
 
-#__h_static_start [*] -> [*]
 # What hinit does for the default heap, whose region is the static one (not
 # in use).
+[*] -> [*]
 word __h_static_start
     h_state _hma_static let state base in
         base 0 ! base 8 + 0 ! base 16 + 1048576 !
@@ -644,8 +644,8 @@ word __h_static_start
     end
 end
 
-# __h_ensure_init [*] -> [*]
 # (hinit of the default size)
+[*] -> [*]
 word __h_ensure_init
     _h_init_flag@ 0 == if
 ifdef __L2_CHECK_MEMORY
@@ -660,8 +660,8 @@ endif
     end
 end
 
-# __h_grow [* | min_bytes] -> [*]
 # A new region with a free block of at least min_bytes.
+[* | min_bytes:int] -> [*]
 word __h_grow
     56 + __h_grow_size@ max
     __h_region_add
@@ -669,8 +669,8 @@ end
 
 # ---- Public API ----
 
-#__halloc [* | size:int] -> [* | ptr:ptr]
 # halloc without the lock.
+[* | size:int] -> [* | ptr]
 word __halloc
 ifdef __L2_HEAP_PROFILE
     dup dup __h_take dup if nip else drop __halloc_slow end
@@ -681,8 +681,8 @@ elsedef
 endif
 end
 
-#__halloc_slow [* | size:int] -> [* | ptr:ptr]
 # __halloc when the free lists have no block for the size.
+[* | size:int] -> [* | ptr]
 word __halloc_slow
     dup __h_req_block_size
     let size need in
@@ -697,8 +697,8 @@ word __halloc_slow
     end
 end noinline
 
-#__hfree [* | ptr:ptr] -> [*]
 # hfree without the lock.
+[* | ptr] -> [*]
 word __hfree
 ifdef __L2_HEAP_PROFILE
     dup 0 _hp_gone
@@ -706,9 +706,9 @@ endif
     __h_put dup if __hfree_rest else drop end
 end
 
-#__hfree_rest [* | todo:int] -> [*]
 # What __h_put left: the heap shut down after its last live block (which
 # lets go of the emptied region too), or the emptied region let go of.
+[* | todo:int] -> [*]
 word __hfree_rest
     dup 1 band if
         drop
@@ -726,8 +726,8 @@ endif
     end
 end noinline
 
-#__hrealloc [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
 # hrealloc without the lock.
+[*, ptr | new_size:int] -> [* | new_ptr:ptr]
 word __hrealloc
     over 0 == if nip __halloc ret end
     dup 0 == if drop __hfree 0 ret end
@@ -751,34 +751,35 @@ global __hma_lock
 # (The entry points are a test and a jump: the locked calls are words of
 # their own, so that a caller's code holds no copy of them.)
 
-#__halloc_locked [* | size:int] -> [* | ptr:ptr]
+[* | size:int] -> [* | ptr]
 word __halloc_locked __hma_lock _tls_lock __halloc __hma_lock _tls_unlock end noinline
 
-#__hfree_locked [* | ptr:ptr] -> [*]
+[* | ptr] -> [*]
 word __hfree_locked __hma_lock _tls_lock __hfree __hma_lock _tls_unlock end noinline
 
-#__hrealloc_locked [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
+[*, ptr | new_size:int] -> [* | new_ptr:ptr]
 word __hrealloc_locked __hma_lock _tls_lock __hrealloc __hma_lock _tls_unlock end noinline
 
-#hlocked? [*] -> [* | flag:flag]
 # Whether an allocation or a free is under way (its lock taken; before
 # threads run it takes none): for a signal handler, which must not
 # allocate then.
 ifdef __L2_HEAP_PROFILE
+[*] -> [* | bool]
 word hlocked? __hma_lock @ _hp_busy? bor 0 != end
 elsedef
+[*] -> [* | bool]
 word hlocked? __hma_lock @ 0 != end
 endif
 
-#hlock_reset [*] -> [*]
 # The heap's lock let go of, whoever holds it: for a handler that leaves
 # (a throw) an allocation or a free that faulted.
+[*] -> [*]
 word hlock_reset 0 __hma_lock! end
 
-#heap_abandon [*] -> [*]
 # For a crash handler, when the heap may be damaged or its lock held by
 # the code that faulted: a new heap in its place.  The blocks of the old
 # one can still be read; do not free or resize them.
+[*] -> [*]
 word heap_abandon
     hlock_reset
     0 __h_spare!
@@ -789,13 +790,13 @@ ifdef __L2_CHECK_MEMORY
 # (--check-memory: the blocks are memcheck.sl's, their raw blocks these;
 # at compile time, where memcheck.sl is off, they are the plain ones)
 
-#_mc_hma_get [* | rawsize:int] -> [* | raw:ptr]
+[* | rawsize:int] -> [* | raw:ptr]
 word _mc_hma_get _threads_on? if __halloc_locked else __halloc end end
 
-#_mc_hma_put [*, raw:ptr | rawsize:int] -> [*]
+[*, raw:ptr | rawsize:int] -> [*]
 word _mc_hma_put drop _threads_on? if __hfree_locked else __hfree end end
 
-#try_halloc [* | size:int] -> [* | ptr]
+[* | size:int] -> [* | ptr]
 word try_halloc
     _mc_on? not if _mc_hma_get dup 0 == if drop -12 end ret end
     1 &_mc_hma_get &_mc_hma_put "try_halloc" _mc_alloc
@@ -803,7 +804,7 @@ word try_halloc
 end noinline
 must-use
 
-#__halloc_failed [* | size:int] -> [* | ptr:ptr]
+[* | size:int] -> [* | ptr]
 word __halloc_failed
     dup 0 <= if drop 0 ret end
     _oom_call
@@ -811,7 +812,7 @@ word __halloc_failed
     dup 0 < if drop "halloc" _oom_die else nip end
 end
 
-#halloc [* | size:int] -> [* | own ptr:ptr]
+[* | size:int] -> [* | own ptr]
 word halloc
     _mc_on? not if dup try_halloc dup 0 < if drop __halloc_failed else nip end ret end
     dup 1 &_mc_hma_get &_mc_hma_put "halloc" _mc_alloc
@@ -819,21 +820,21 @@ word halloc
 end noinline
 must-use
 
-#hfree [* | ptr:ptr] -> [*]
+[* | ptr] -> [*]
 word hfree _mc_on? not if 0 _mc_hma_put ret end 1 "hfree" _mc_free drop end noinline
 
-#__hrealloc_any [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
+[*, ptr | new_size:int] -> [* | new_ptr:ptr]
 word __hrealloc_any
     _mc_on? not if _threads_on? if __hrealloc_locked else __hrealloc end ret end
     dup 0 == if drop 1 "try_hrealloc" _mc_free drop 0 ret end
     1 &_mc_hma_get &_mc_hma_put "try_hrealloc" _mc_realloc drop
 end noinline
 
-#try_hrealloc [*, ptr:ptr | new_size:int] -> [* | new_ptr]
+[*, ptr | new_size:int] -> [* | new_ptr:ptr]
 word try_hrealloc __hrealloc_any end
 must-use
 
-#__hrealloc_failed [*, ptr:ptr | size:int] -> [* | new_ptr:ptr]
+[*, ptr | size:int] -> [* | new_ptr:ptr]
 word __hrealloc_failed
     _oom_call
     dup >r
@@ -842,7 +843,7 @@ word __hrealloc_failed
     rdrop
 end
 
-#hrealloc [*, own ptr:ptr | new_size:int] -> [* | own new_ptr:ptr]
+[*, own ptr | new_size:int] -> [* | own new_ptr:ptr]
 word hrealloc
     _mc_on? not if
         dup 0 == if __hrealloc_any ret end
@@ -858,16 +859,16 @@ end noinline
 must-use
 
 elsedef
-#try_halloc [* | size:int] -> [* | ptr]
 # A block of at least size bytes, or -12 (-ENOMEM) when none can be had; never ends the program.
 # On success the allocation count goes up.  Safe from any number of threads.
+[* | size:int] -> [* | ptr]
 word try_halloc
     _threads_on? if __halloc_locked else __halloc end
     dup 0 == if drop -12 end
 end noinline
 must-use
 
-#__halloc_failed [* | size:int] -> [* | ptr:ptr]
+[* | size:int] -> [* | ptr]
 word __halloc_failed
     dup 0 <= if drop 0 ret end     # no bytes asked: no block, as before
     _oom_call
@@ -875,7 +876,7 @@ word __halloc_failed
     dup 0 < if drop "halloc" _oom_die else nip end
 end
 
-#__halloc_any [* | size:int] -> [* | ptr:ptr]
+[* | size:int] -> [* | ptr]
 word __halloc_any
 ifdef __L2_HEAP_PROFILE
     dup _threads_on? if __halloc_locked else __halloc end
@@ -885,11 +886,11 @@ endif
     dup 0 == if drop __halloc_failed else nip end
 end noinline
 
-#halloc [* | size:int] -> [* | own ptr:ptr]
 # A block of at least size bytes; on success the allocation count goes up.  When none can be
 # had the out-of-memory handler (oom_handler) is called, if one is set, and the allocation is
 # tried again; then the program ends with a message on standard error (try_halloc returns -12
 # instead).  Safe from any number of threads.
+[* | size:int] -> [* | own ptr]
 word halloc
 ifndef __L2_HEAP_PROFILE
     # (one thread, and a block in the free lists: at once)
@@ -899,9 +900,9 @@ endif
 end noinline
 must-use
 
-#hfree [* | ptr:ptr] -> [*]
 # Frees a block from halloc or hrealloc (0: nothing); the count goes down,
 # and at 0 the heap's regions are let go of (hshutdown).
+[* | ptr] -> [*]
 word hfree
     _threads_on? if __hfree_locked ret end
 ifdef __L2_HEAP_PROFILE
@@ -911,18 +912,18 @@ elsedef
 endif
 end noinline
 
-#__hrealloc_any [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
+[*, ptr | new_size:int] -> [* | new_ptr:ptr]
 word __hrealloc_any
     _threads_on? if __hrealloc_locked else __hrealloc end
 end noinline
 
-#try_hrealloc [*, ptr:ptr | new_size:int] -> [* | new_ptr]
 # hrealloc that never ends the program: 0 when no block of the new size can be had (the old
 # block stays allocated), and for a new_size of 0, which frees it.
+[*, ptr | new_size:int] -> [* | new_ptr:ptr]
 word try_hrealloc __hrealloc_any end
 must-use
 
-#__hrealloc_failed [*, ptr:ptr | size:int] -> [* | new_ptr:ptr]
+[*, ptr | size:int] -> [* | new_ptr:ptr]
 word __hrealloc_failed
     _oom_call
     dup >r
@@ -931,10 +932,10 @@ word __hrealloc_failed
     rdrop
 end
 
-#hrealloc [*, own ptr:ptr | new_size:int] -> [* | own new_ptr:ptr]
 # As C's realloc: a block of new_size bytes holding the old one's first bytes (0 for a new_size
 # of 0, which frees it).  When none can be had the out-of-memory handler is called, if one is
 # set, and it is tried again; then the program ends with a message on standard error.
+[*, own ptr | new_size:int] -> [* | own new_ptr:ptr]
 word hrealloc
     dup 0 == if __hrealloc_any ret end
     2dup __hrealloc_any
@@ -943,14 +944,14 @@ end noinline
 must-use
 endif
 
-#__h_dump_block [* | block] -> [*]
+[* | block:ptr] -> [*]
 word __h_dump_block
-    "block addr: " write_buf dup puti cr
+    "block addr: " write_buf dup as int puti cr
     "block size: " write_buf __h_block_size puti cr
 end
 
 # Debug helper: print free list blocks and sizes.
-#halloc_dump [*] -> [*]
+[*] -> [*]
 word halloc_dump
     "free list:" puts
     0

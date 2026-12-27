@@ -13,9 +13,9 @@
 
 import ./tools_support.sl
 
-#program [*] -> [*]
 # Writes p.sl to the scratch directory: a program with a float, a string
 # with an escape, a loop, a branch and a word pointer.
+[*] -> [*]
 word program
     "p.sl" "import stdlib.sl
 word sq dup * end
@@ -27,21 +27,21 @@ end
 " write-scratch 2drop
 end
 
-#cache-env [* | cmd] -> [* | cmd]
 # Gives the command XDG_CACHE_HOME in DIR/.cache of the scratch directory
 # and L2_COMPILER=l2s (the l2 entry point fails without l2s, not falling
 # back to another compiler).
+[* | cmd:ptr] -> [* | cmd:ptr]
 word cache-env
     "XDG_CACHE_HOME" ".cache" scratch-path cmd_env "L2_COMPILER" "l2s" cmd_env
 end
 
-#cli [*, args | args_len] -> [*]
 # Runs the compiler under test in the scratch directory with the
 # arguments (split at spaces) and cache-env.
+[*, args:ptr | args_len:int] -> [*]
 word cli comp-cmd cache-env run end
 
-#cli-out [*, args | args_len] -> [*, addr | len]
 # cli, which must succeed: its stdout.
+[*, args:ptr | args_len:int] -> [*, addr:ptr | len:int]
 word cli-out cli ok out end
 
 test "--version names the commit and the compiler"
@@ -75,10 +75,10 @@ test "--ct-run-main exits with main's status"
     rc 136 assert=
 end
 
-#rt-source [*, name | name_len] -> [*, addr | len]
 # The program of a runtime-only case: main prints "ran" and reaches the
 # runtime-only word a directly, through a word, through an inline word's
 # body, or through a word compile-time code flags after the call.
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word rt-source
     let n nn in
         n nn "direct" streq if
@@ -131,11 +131,11 @@ test "a runtime-only word main does not reach is no error"
     out "ran\n" assert-str=
 end
 
-#rebuild-report [*, flags | flags_len] -> [*, addr | len]
 # Builds m.sl with the flags: the lines of its stdout and stderr but the
 # [info] ones, with the [macro-profile] lines (their timings vary, and
 # their order by them) as their first four fields, in name order, at the
 # end.
+[*, flags:ptr | flags_len:int] -> [*, addr:ptr | len:int]
 word rebuild-report
     "m.sl -o m --temp-dir t " 2swap str_cat cli ok
     out+err lines strlist_new strlist_new
@@ -179,9 +179,9 @@ macro twice (x) `$x $x` emit ;\nword main 3 twice + puti cr 0 end\n" write-scrat
     end
 end
 
-#line-before [*, sl, label | label_len] -> [*, addr | len]
 # The line before the first that is LABEL in the list ("" when it is not
 # there or is the first).
+[*, sl:ptr, label:ptr | label_len:int] -> [*, addr:ptr | len:int]
 word line-before
     let sl a n in
         sl a n strlist_index_of
@@ -262,8 +262,8 @@ test "assembly to stdout, and annotated"
     "p.sl --no-cache --emit-asm --annotate-asm --debug -o -" cli-out "%line" assert-contains
 end
 
-#code-of [*, addr | len] -> [*, addr | len]
 # The assembly's lines that are code: not a comment, not empty.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word code-of
     lines strlist_new
     let all sl in
@@ -348,9 +348,9 @@ test "options in a flags pragma"
     "out/app" exe-out "hi\n" assert-str=
 end
 
-#ct-program [*] -> [*]
 # Writes c.sl: program's p.sl with an immediate word that runs
 # compile-time code (a word it calls twice).
+[*] -> [*]
 word ct-program
     program
     "c.sl" "import p.sl
@@ -532,13 +532,13 @@ test "--check-integrity, --docs and the REPL"
     out "25" assert-contains
     out "<2> 7 8" assert-contains
     out "puts [*, addr:ptr | len:int] -> [*]" assert-contains
-    out "[* | addr:ptr] -> [* | len:int]" assert-contains
+    out "l2> [* | addr:ptr:rsi] -> [* | len:int:rax]" assert-contains
 end
 
-#l2-in [*, dir, dir_len, args | args_len] -> [*]
 # Runs the l2 entry point (the root's l2) in DIR (in the scratch
 # directory) with the arguments, NO_COLOR=1 and cache-env's settings for
 # DIR.
+[*, dir:ptr, dir_len:int, args:ptr | args_len:int] -> [*]
 word l2-in
     let d dn a an in
         "l2" root-path cmd_new a an args
@@ -548,9 +548,9 @@ word l2-in
     end
 end
 
-#require-l2s [*] -> [*]
 # Goes on with selfhost/l2s (the one the l2 entry point runs), else the
 # test is skipped (fails under L2_REQUIRE_TARGET=1).
+[*] -> [*]
 word require-l2s "selfhost/l2s" root-path "the l2 entry point's compiler" require end
 
 # (-O3 with --release)
@@ -603,8 +603,8 @@ test "a shebang script"
     "build" scratch-path exists? assert-false
 end
 
-#l2-env-in [*, dir, dir_len, compiler, compiler_len, args | args_len] -> [*]
 # l2-in with L2_COMPILER set to the compiler ("" for none).
+[*, dir:ptr, dir_len:int, compiler:ptr, compiler_len:int, args:ptr | args_len:int] -> [*]
 word l2-env-in
     let d dn c cn a an in
         "l2" root-path cmd_new a an args
@@ -615,25 +615,25 @@ word l2-env-in
     end
 end
 
-# l2 effects: the effect comments a file's definitions lack, made from what
-# l2s --emit-effects infers (a leading let's names, else a b ... and x y
-# ...); --write puts them above the definitions and their comment blocks,
-# after which none lack one.
+# l2 effects: an effect above each word of a file that has none, of the types that
+# the compiler finds and the names of a leading let; --write writes them, after which there is nothing to change.
 test "l2 effects"
     require-l2s
     "fx" mkdir-scratch 2drop
-    "fx/e.sl" "import stdlib.sl\n\n# Doubles.\nword twice let n in n 2 * end end\n#keep [*, a | b] -> [* | a]\nword keep drop end\nword gone drop drop end\n:asm put8 {\n    sub r12, 8\n    mov qword [r12], 8\n}\n;\nword say let s:str n:int in s puts n puti end end\nword main 0 end\n"
+    "fx/e.sl" "import stdlib.sl\n\n# Doubles.\nword twice let n in n 2 * end end\n[*, a | b:any] -> [* | a]\nword keep drop end\n:asm put8 {\n    sub r12, 8\n    mov qword [r12], 8\n}\n;\nword say let s:str n:int in s puts n puti end end\nword main 0 end\n"
     write-scratch 2drop
     "fx" "effects e.sl" l2-in
-    code 0 assert=
-    out "e.sl:3: #twice [* | n] -> [* | x]\ne.sl:7: #gone [*, a | b] -> [*]\ne.sl:8: #put8 [*] -> [* | x]\ne.sl:13: #say [*, s:str | n:int] -> [*]\ne.sl:14: #main [*] -> [* | x]\n" assert-str=
+    code 1 assert=
+    out " # Doubles.\n+[* | n:int] -> [* | int]\n word twice " assert-contains
+    out " word keep drop end\n+[*] -> [* | any]\n :asm put8 {" assert-contains
+    err "would rewrite 1 of 1 file (3 edits)" assert-contains
     "fx" "effects --write e.sl" l2-in
     code 0 assert=
     "fx/e.sl" read-scratch
-    "import stdlib.sl\n\n#twice [* | n] -> [* | x]\n# Doubles.\nword twice let n in n 2 * end end\n#keep [*, a | b] -> [* | a]\nword keep drop end\n#gone [*, a | b] -> [*]\nword gone drop drop end\n#put8 [*] -> [* | x]\n:asm put8 {\n    sub r12, 8\n    mov qword [r12], 8\n}\n;\n#say [*, s:str | n:int] -> [*]\nword say let s:str n:int in s puts n puti end end\n#main [*] -> [* | x]\nword main 0 end\n"
+    "import stdlib.sl\n\n# Doubles.\n[* | n:int] -> [* | int]\nword twice let n in n 2 * end end\n[*, a | b:any] -> [* | a]\nword keep drop end\n[*] -> [* | any]\n:asm put8 {\n    sub r12, 8\n    mov qword [r12], 8\n}\n;\n[*, s:str | n:int] -> [*]\nword say let s:str n:int in s puts n puti end end\nword main 0 end\n"
     assert-str=
     "fx" "effects e.sl" l2-in
-    code 0 assert= out "" assert-str=
+    code 0 assert= out "" assert-str= err "l2 migrate: nothing to change in 1 file\n" assert-str=
 end
 
 # l2 trace: what is before the -- is its own, what follows is the compiler's and
@@ -641,7 +641,7 @@ end
 test "l2 trace"
     require-l2s
     "tr" mkdir-scratch 2drop
-    "tr/t.sl" "import stdlib.sl\n#twice [* | n:int] -> [* | m:int]\ninline word twice 2 * end\nword main argc twice puti cr argc 3 == if 4 else 0 end end\n" write-scratch 2drop
+    "tr/t.sl" "import stdlib.sl\n[* | n:int] -> [* | m:int]\ninline word twice 2 * end\nword main argc twice puti cr argc 3 == if 4 else 0 end end\n" write-scratch 2drop
     "tr" "trace twice --no-times -- t.sl -v x" l2-in
     code 4 assert= out "6\n" assert-str= err "twice(n: 3) -> m: 6\n" assert-str=
     "tr" "trace twice --no-times -o t.txt -- -O3 t.sl -x" l2-in
@@ -706,12 +706,12 @@ test-each "l2 COMMAND --help: what the usage says of it"
 end
 
 # l2s --emit-effects: a line for each definition the stack check follows,
-# NAME IN OUT FILE:LINE, with `commented` when it has an effect comment
+# NAME IN OUT FILE:LINE, with `commented` when it has an effect
 # (the cells inferred, not the comment's); nothing is built.
 test "l2s --emit-effects"
     require-l2s
     "fx2" mkdir-scratch 2drop
-    "fx2/f.sl" "import stdlib.sl\nword w1 dup + end\n#w2 [*, a | b] -> [* | c]\nword w2 swap drop end\nword w3 drop 5 end\nword w4 1 + dup 0 < if drop ret end drop end\nword w5 0 exit end\nword main 0 end\n"
+    "fx2/f.sl" "import stdlib.sl\nword w1 dup + end\n[*, a:any | b:any] -> [* | c:any]\nword w2 swap drop end\nword w3 drop 5 end\nword w4 1 + dup 0 < if drop ret end drop end\nword w5 0 exit end\nword main 0 end\n"
     write-scratch
     let fa fn in
         "selfhost/l2s" root-path cmd_new fa fn cmd_arg "--emit-effects" cmd_arg scratch cmd_cwd run
@@ -731,7 +731,7 @@ end
 
 # (another compiler: a script that prints a version of its own, and runs
 # l2s for anything else)
-#fake-compiler [*] -> [*, path | path_len]
+[*] -> [*, path:ptr | path_len:int]
 word fake-compiler
     "fake/l2x" "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'l2 0 (fake)'; exit 0; fi\nexec "
     "selfhost/l2s" root-path str_cat " \"$@\"\n" str_cat write-scratch
@@ -771,8 +771,8 @@ test "the l2 entry point's compiler"
     code 0 assert!= err "unknown option --theris (did you mean --theirs?)" assert-contains
 end
 
-#commands [*] -> [* | names]
 # The l2 commands: those tools/l2.sl registers.
+[*] -> [* | names:ptr]
 word commands
     strlist_new "tools/l2.sl" root-path file_read assert-true lines
     let names ls in
@@ -794,17 +794,17 @@ end
 global g_faults         # what the test below found (a string)
 global g_faultsn
 
-#fault-if [*, bad, args, args_len, what | what_len] -> [*]
 # Notes what is wrong with the l2 command just run.
+[*, bad:bool, args:ptr, args_len:int, what:ptr | what_len:int] -> [*]
 word fault-if
     let bad a an w wn in
         bad if g_faults @ g_faultsn @ "l2 " str_cat a an str_cat ": " str_cat w wn str_cat "\n" str_cat g_faultsn! g_faults! end
     end
 end
 
-#helps [*, dir, dir_len, name, name_len, args | args_len] -> [*]
 # l2 with the arguments, which ask for the command's help: on stdout,
 # status 0.  (lev is a program of its own too.)
+[*, dir:ptr, dir_len:int, name:ptr, name_len:int, args:ptr | args_len:int] -> [*]
 word helps
     let d dn n nn a an in
         d dn a an l2-in

@@ -84,8 +84,8 @@ import test.sl
 import ct_store.sl
 import is.sl
 
-#__replace [*] -> [*]
 # Gives the words this file has its own of another name, _at_real_NAME.
+[*] -> [*]
 word __replace
     list-new
     "clock_read" list-append "sleep_ns" list-append "sleep_seconds" list-append
@@ -155,8 +155,8 @@ global __names
 global __code
 global __code_end
 
-#__elf_load [*] -> [*]
 # Finds the symbols of the program (l2s writes them; `strip` takes them away).
+[*] -> [*]
 word __elf_load
     __elf @ if ret end
     1 __elf!
@@ -198,9 +198,9 @@ word __elf_load
     end
 end
 
-#__sym [* | addr] -> [* | name:ptr]
 # The name of the word an address is in, as the assembly has it (after "w_"),
 # or 0.
+[* | addr:ptr] -> [* | name:ptr]
 word __sym
     0 0
     let at best name in
@@ -217,13 +217,13 @@ word __sym
     end
 end
 
-#_at_quotations [*] -> [*, addr:ptr | len:int]
 # Where each quotation of the program was written: "quot_1 FILE:LINE;..."
 # (its text is given at the end of the program's compilation).
+[*] -> [*, addr:ptr | len:int]
 word _at_quotations "" end
 
-#__quotations [* | event] -> [*]
 # Compile time: the text of _at_quotations.
+[* | event:any] -> [*]
 word __quotations
     drop
     "" ct-program-defs
@@ -250,15 +250,15 @@ word __quotations
 end
 compile-only
 
-#__at_end [*] -> [*]
+[*] -> [*]
 word __at_end
     ct-program-events? if "program.parsed" "async_test.sl:__quotations" nil ct-event-subscribe drop end
 end
 compile-only
 compile-time __at_end
 
-#__quotation [*, name:ptr | len:int] -> [*, place:ptr | len:int]
 # Where a quotation was written; "" for another word.
+[*, name:ptr | len:int] -> [*, place:ptr | len:int]
 word __quotation
     let name:str in
         _at_quotations
@@ -270,9 +270,9 @@ word __quotation
     end
 end
 
-#__sym_append [*, sb:ptr | name:ptr] -> [* | sb:ptr]
 # Adds a word's name, without the file a private one has before it; of a
 # quotation where it was written.
+[*, sb:ptr | name:ptr] -> [* | sb:ptr]
 word __sym_append
     dup dup strlen __quotation
     dup if rot drop strbuf_append ret end
@@ -295,8 +295,8 @@ word __sym_append
     end
 end
 
-#__inner? [* | name:ptr] -> [* | flag:flag]
 # A word of the library's insides, which a message leaves out.
+[* | name:ptr] -> [* | bool]
 word __inner?
     dup strlen
     let s:str in
@@ -307,8 +307,8 @@ word __inner?
     end
 end
 
-#__return? [* | v] -> [* | flag:flag]
 # v is the address after a call.
+[* | v:ptr] -> [* | bool]
 word __return?
     let v in
         v __code @ 8 + < v __code_end @ >= or if 0 ret end
@@ -318,9 +318,9 @@ word __return?
     end
 end
 
-#__path [*, sb:ptr, task:ptr | most:int] -> [* | sb:ptr]
 # Adds the words a task that does not run is in, the innermost first, `most`
 # of them.
+[*, sb:ptr, task:ptr | most:int] -> [* | sb:ptr]
 word __path
     0 0
     let task most n last in
@@ -358,9 +358,9 @@ end
 #  Choices
 # ---------------------------------------------------------------------------
 
-#__draw [* | n:int] -> [* | k:int]
 # A choice of 0 .. n-1; 0, which is what async.sl does, for the ones after the
 # last that is drawn.
+[* | n:int] -> [* | k:int]
 word __draw
     dup 2 < if drop 0 ret end
     __limit @ 0 >= if __shared @ __DRAWS + @ __limit @ >= if drop 0 ret end end
@@ -368,23 +368,23 @@ word __draw
     __rng @ swap rng_below
 end
 
-#__chance [* | n:int] -> [* | flag:flag]
 # 1 once in n times.
+[* | n:int] -> [* | bool]
 word __chance dup __draw 1 + == end
 
 # ---------------------------------------------------------------------------
 #  The steps, written down
 # ---------------------------------------------------------------------------
 
-#__ms_append [*, sb:ptr | ns:int] -> [* | sb:ptr]
 # Adds a time in ms, with its decimals when it has some.
+[*, sb:ptr | ns:int] -> [* | sb:ptr]
 word __ms_append
     dup 1000000 % if 6 strbuf_append_fixed else 1000000 / strbuf_append_int end
     " ms" strbuf_append
 end
 
-#__line [*] -> [* | sb:ptr]
 # Starts a line with the time.
+[*] -> [* | sb:ptr]
 word __line
     __text @ strbuf_reset __now @ __ms_append
     # (right-aligned)
@@ -395,8 +395,8 @@ word __line
     end
 end
 
-#__line_over [* | sb:ptr] -> [*]
 # Keeps the line.
+[* | sb:ptr] -> [*]
 word __line_over
     strbuf_str __LINE_SIZE 8 - min
     __shared @ __LINES + dup @ dup 1 + rot swap ! __LINES_KEPT % __LINE_SIZE * __shared @ + __LINES_AT +
@@ -406,8 +406,8 @@ word __line_over
     end
 end
 
-#__entry [* | task:ptr] -> [* | entry:ptr]
 # A task's place in the table (its first cell is 0 when it is not there).
+[* | task:ptr] -> [* | entry:ptr]
 word __entry
     dup 4 shr 0x9E3779B97F4A7C15 * 44 shr
     let task i in
@@ -420,8 +420,8 @@ word __entry
 end
 wrapping
 
-#__number [* | task:ptr] -> [* | entry:ptr]
 # The task's entry, with a number when it has none.
+[* | task:ptr] -> [* | entry:ptr]
 word __number
     dup __entry
     let task e in
@@ -434,8 +434,8 @@ word __number
     end
 end
 
-#__task_append [*, sb:ptr | task:ptr] -> [* | sb:ptr]
 # Adds "task N (NAME)".
+[*, sb:ptr | task:ptr] -> [* | sb:ptr]
 word __task_append
     __number
     let e in
@@ -446,8 +446,8 @@ word __task_append
     end
 end
 
-#__timer [* | fd:Fd] -> [* | timer:ptr]
 # The timer of a descriptor, or 0.
+[* | fd:Fd] -> [* | timer:ptr]
 word __timer
     let fd in
         __timers_n @ for i in
@@ -458,8 +458,8 @@ word __timer
     end
 end
 
-#__link_of [* | fd:Fd] -> [*, addr:ptr | len:int]
 # What /proc says a descriptor is ("pipe:[123]", "/dev/null"), for a moment.
+[* | fd:Fd] -> [*, addr:ptr | len:int]
 word __link_of
     32 strbuf_new "/proc/self/fd/" strbuf_append swap as int strbuf_append_int 0 strbuf_append_char
     let sb in
@@ -469,8 +469,8 @@ word __link_of
     end
 end
 
-#__fd_append [*, sb:ptr | fd:Fd] -> [* | sb:ptr]
 # Adds "descriptor N (what it is)".
+[*, sb:ptr | fd:Fd] -> [* | sb:ptr]
 word __fd_append
     let fd in
         "descriptor " strbuf_append fd as int strbuf_append_int
@@ -482,8 +482,8 @@ word __fd_append
     end
 end
 
-#__waits_append [*, sb:ptr | task:ptr] -> [* | sb:ptr]
 # Adds what a task that does not run waits for.
+[*, sb:ptr | task:ptr] -> [* | sb:ptr]
 word __waits_append
     let t in
         t task_status TASK_DONE == if "ends" strbuf_append ret end
@@ -498,16 +498,16 @@ word __waits_append
     end
 end
 
-#__name_set [*, entry:ptr | task:ptr] -> [*]
 # The task's name: the quotation or the word it began with.
+[*, entry:ptr | task:ptr] -> [*]
 word __name_set
     dup _task_work dup if nip else drop task_entry_fn end
     dup if __sym end
     swap 24 + swap !
 end
 
-#__step_line [* | task:ptr] -> [*]
 # Writes down what a task did: where it stopped, or that it ended.
+[* | task:ptr] -> [*]
 word __step_line
     let t in
         t __number
@@ -524,20 +524,20 @@ end
 #  Failures that are not a check's
 # ---------------------------------------------------------------------------
 
-#__fail_begin [*] -> [*]
 # Starts the message of a failure.
+[*] -> [*]
 word __fail_begin
     __in_test @ if _l2t_say_failed else "error: async_test.sl: " ewrite_buf end
 end
 
-#__say [*, addr:ptr | len:int] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word __say __in_test @ if _l2t_say else ewrite_buf end end
 
-#__fail_end [*] -> (does not return)
+[*] -> [*]
 word __fail_end __in_test @ if _l2t_child_leave else 1 exit end end
 
-#__say_tasks [*] -> [*]
 # Says what each task that has not ended waits for.
+[*] -> [*]
 word __say_tasks
     sched_current dup 0 == if drop ret end
     let sched in
@@ -554,15 +554,15 @@ word __say_tasks
     end
 end
 
-#__say_now [*] -> [*]
+[*] -> [*]
 word __say_now __text @ strbuf_reset __now @ __ms_append strbuf_str __say end
 
 # ---------------------------------------------------------------------------
 #  The clock
 # ---------------------------------------------------------------------------
 
-#clock_read [* | clock:int] -> [*, seconds:int | nanoseconds:int]
 # core.sl's, or this file's clock.
+[* | clock:int] -> [*, seconds:int | nanoseconds:int]
 word clock_read
     __on @ not if _at_real_clock_read ret end
     dup is? [2 | 3] if _at_real_clock_read ret end
@@ -576,27 +576,27 @@ word clock_read
     __now @ 1000000000 %
 end
 
-#__real_ns [*] -> [* | ns:int]
+[*] -> [* | ns:int]
 word __real_ns 1 _at_real_clock_read swap 1000000000 * + end
 
-#sleep_ns [* | nanoseconds:int] -> [*]
 # time.sl's; it moves this file's clock on.
+[* | nanoseconds:int] -> [*]
 word sleep_ns
     __on @ if 0 max __now swap +! 0 __spins! else _at_real_sleep_ns end
 end
 
-#sleep_seconds [* | seconds:int] -> [*]
+[* | seconds:int] -> [*]
 word sleep_seconds
     __on @ if 1000000000 * sleep_ns else _at_real_sleep_seconds end
 end
 
-#nanosleep [* | ts_ptr:ptr] -> [*]
+[* | ts_ptr:ptr] -> [*]
 word nanosleep
     __on @ if dup @ 1000000000 * swap 8 + @ + sleep_ns else _at_real_nanosleep end
 end
 
-#rng_entropy [*] -> [* | seed:int]
 # rand.sl's, or a number drawn from the seed.
+[*] -> [* | seed:int]
 word rng_entropy
     __on @ if __rng @ rng_next else _at_real_rng_entropy end
 end
@@ -604,8 +604,8 @@ end
 # A timer of this clock is an event counter (eventfd), which reads and polls as
 # a timerfd does; the clock adds to it when the timer is due.
 
-#timerfd_new [*] -> [* | fd:Fd]
 # poll.sl's, or a timer of this file's clock.
+[*] -> [* | fd:Fd]
 word timerfd_new
     __on @ not if _at_real_timerfd_new ret end
     0 eventfd_new
@@ -620,8 +620,8 @@ word timerfd_new
 end
 must-use
 
-#timerfd_set [*, fd:Fd, first_ns:int | interval_ns:int] -> [* | res:int]
 # poll.sl's, for a timer of either kind.
+[*, fd:Fd, first_ns:int | interval_ns:int] -> [* | res:int]
 word timerfd_set
     2 pick __on @ if __timer else drop 0 end
     let t in
@@ -633,16 +633,16 @@ word timerfd_set
     end
 end
 
-#_async_timer [* | ms:int] -> [* | fd:Fd] || [* | neg_errno:int]
 # async.sl's, or a timer of this file's clock.
+[* | ms:int] -> [* | fd:Fd|Errno]
 word _async_timer
     __on @ not if _at_real__async_timer ret end
     timerfd_new dup 0 < if nip ret end
     let ms fd in fd ms 1000000 * 0 timerfd_set drop fd end
 end
 
-#close [* | fd:Fd] -> [* | res:int]
 # io.sl's; a timer of this file's clock is gone with it.
+[* | fd:Fd] -> [* | res:int]
 word close
     __on @ if
         dup __timer
@@ -659,8 +659,8 @@ word close
 end
 must-use
 
-#__next_due [*] -> [* | ns:int]
 # When the next timer is due, or -1.
+[*] -> [* | ns:int]
 word __next_due
     -1
     __timers_n @ for i in
@@ -671,8 +671,8 @@ word __next_due
     end
 end
 
-#__timers_fire [*] -> [*]
 # Makes the timers that are due readable.
+[*] -> [*]
 word __timers_fire
     __timers_n @ for i in
         i 24 * __timers @ +
@@ -698,8 +698,8 @@ end
 #  Waiting
 # ---------------------------------------------------------------------------
 
-#__alone? [*] -> [* | flag:flag]
 # The process has no child and no other thread.
+[*] -> [* | bool]
 word __alone?
     __fds @ __FDS_SIZE + 512 -
     let buf in
@@ -709,8 +709,8 @@ word __alone?
     end
 end
 
-#__inode [* | fd:Fd] -> [*, mode:int, inode:int]
 # What kind of file a descriptor is of (0: none), and which.
+[* | fd:Fd] -> [*, mode:int | inode:int]
 word __inode
     __fds @ __FDS_SIZE + 512 -
     let buf in
@@ -719,8 +719,8 @@ word __inode
     end
 end
 
-#__own_socket? [* | fd:Fd] -> [* | flag:flag]
 # A Unix socket whose other end this process made (or that listens).
+[* | fd:Fd] -> [* | bool]
 word __own_socket?
     0 0
     let fd val len in
@@ -738,8 +738,8 @@ word __own_socket?
     end
 end
 
-#__outside? [*, fd:Fd | alone:flag] -> [* | flag:flag]
 # What makes the descriptor ready may come from outside this process.
+[*, fd:Fd | alone:bool] -> [* | bool]
 word __outside?
     let fd alone in
         fd __timer if 0 ret end
@@ -757,10 +757,10 @@ word __outside?
     end
 end
 
-#__idle [*, look:ptr, n:int, wait:ptr, wait_n:int | deadline:int] -> [* | again:flag]
 # Nothing can go on: the clock goes to what comes next.  look: pollfds of what
 # is waited for; wait: those to poll for it; deadline: when the wait itself is
 # over (-1: never).  1: look again; 0: the deadline has come.
+[*, look:ptr, n:int, wait:ptr, wait_n:int | deadline:int] -> [* | again:bool]
 word __idle
     __next_due 0 0
     let look n wait wait_n deadline next last outside in
@@ -813,15 +813,15 @@ word __idle
     end
 end
 
-#__task_ready [* | task:ptr] -> [*]
+[* | task:ptr] -> [*]
 word __task_ready TASK_READY ! end
 
-#_async_faked? [*] -> [* | flag:flag]
+[*] -> [* | bool]
 word _async_faked? __on @ end
 
-#_sched_poll [* | sched:ptr] -> [*]
 # async.sl's: the tasks whose descriptor is ready can run (some a little
 # later, while others can); when none can, the clock goes on.
+[* | sched:ptr] -> [*]
 word _sched_poll
     __on @ not if _at_real__sched_poll ret end
     __timers_fire
@@ -880,8 +880,8 @@ word _sched_poll
     end
 end
 
-#__watched [* | ep:Fd] -> [* | n:int]
 # The descriptors a poller watches, as pollfds in __fds.
+[* | ep:Fd] -> [* | n:int]
 word __watched
     32 strbuf_new "/proc/self/fdinfo/" strbuf_append swap as int strbuf_append_int 0 strbuf_append_char
     let sb in
@@ -906,9 +906,9 @@ word __watched
     end
 end
 
-#poller_wait [*, ep:Fd, buf:ptr, max:int | timeout_ms:int] -> [* | n:int]
 # poll.sl's, by this file's clock: the events in a drawn order, some of them
 # a little later.
+[*, ep:Fd, buf:ptr, max:int | timeout_ms:int] -> [* | n:int]
 word poller_wait
     __on @ not if _at_real_poller_wait ret end
     __timers_fire
@@ -944,8 +944,8 @@ word poller_wait
     end
 end
 
-#wait_fd [*, fd:Fd, events:int | timeout_ms:int] -> [* | revents:int]
 # poll.sl's, by this file's clock.  No other task runs meanwhile.
+[*, fd:Fd, events:int | timeout_ms:int] -> [* | revents:int]
 word wait_fd
     __on @ not if _at_real_wait_fd ret end
     __timers_fire
@@ -965,8 +965,8 @@ end
 #  The order
 # ---------------------------------------------------------------------------
 
-#_task_init [*, task:ptr, fn:WordAddr | base:ptr] -> [*]
 # async.sl's; the task has a new number.
+[*, task:ptr, fn:ptr(... -> ...) | base:ptr] -> [*]
 word _task_init
     __on @ if
         2 pick __entry
@@ -975,14 +975,14 @@ word _task_init
     else _at_real__task_init end
 end
 
-#__due? [* | task:ptr] -> [* | flag:flag]
 # The task can run, and has not in this round.
+[* | task:ptr] -> [* | bool]
 word __due?
     dup task_status TASK_READY == if __number 16 + @ __round_n @ != else drop 0 end
 end
 
-#__nth [*, sched:ptr | k:int] -> [* | i:int]
 # The slot of the k-th task (from 0) that is __due?.
+[*, sched:ptr | k:int] -> [* | i:int]
 word __nth
     let sched k in
         sched sched_task_count for i in
@@ -992,8 +992,8 @@ word __nth
     end
 end
 
-#_sched_round [* | sched:ptr] -> [*]
 # async.sl's: resumes each ready task once, in a drawn order.
+[* | sched:ptr] -> [*]
 word _sched_round
     __on @ not if _at_real__sched_round ret end
     # (async.sl's own looks at all of them when it goes on)
@@ -1034,8 +1034,8 @@ end
 #  Reading and writing
 # ---------------------------------------------------------------------------
 
-#__part [*, fd:Fd | len:int] -> [* | len:int]
 # How much of len a stream socket takes or gives at once.
+[*, fd:Fd | len:int] -> [* | len:int]
 word __part
     0 0
     let fd len val size in
@@ -1047,19 +1047,19 @@ word __part
     end
 end
 
-#__late [*, fd:Fd | events:int] -> [*]
 # One time in four waits for the descriptor before it is used.
+[*, fd:Fd | events:int] -> [*]
 word __late 4 __chance if await_fd else 2drop end end
 
-#async_read [*, fd:Fd, buf:ptr | len:int] -> [* | n:int] || [* | neg_errno:int]
 # async.sl's; a stream socket may give a part of what it has.
+[*, fd:Fd, buf:ptr | len:int] -> [* | n:int|Errno]
 word async_read
     __on @ if 2 pick POLLIN __late 2 pick swap __part end
     _at_real_async_read
 end
 
-#async_write_all [*, fd:Fd, buf:ptr | len:int] -> [* | written:int] || [* | neg_errno:int]
 # async.sl's; a stream socket may take a part of it and be full then.
+[*, fd:Fd, buf:ptr | len:int] -> [* | written:int|Errno]
 word async_write_all
     __on @ not if _at_real_async_write_all ret end
     0
@@ -1080,8 +1080,8 @@ word async_write_all
 end
 must-use
 
-#async_accept [* | fd:Fd] -> [* | client_fd:Fd] || [* | neg_errno:int]
 # async.sl's.
+[* | fd:Fd] -> [* | client_fd:Fd|Errno]
 word async_accept
     __on @ if dup POLLIN __late end
     _at_real_async_accept
@@ -1095,9 +1095,9 @@ must-use
 # (socket(2)'s: SOCK_STREAM, SOCK_NONBLOCK and SOCK_CLOEXEC)
 const __STREAM 526337
 
-#mem_pair [*] -> [*, a:Fd | b:Fd]
 # Two connected ends, non-blocking: what is written to one is read from the
 # other.  Waiting for them takes no time in a test-async.
+[*] -> [*, a:Fd | b:Fd]
 word mem_pair
     0
     let fds in
@@ -1106,9 +1106,9 @@ word mem_pair
     end
 end
 
-#mem_listener [*] -> [* | fd:Fd]
 # A listening socket for mem_connect, non-blocking: async_accept, ev_on_fd and
 # others take it as they do one of net.sl's.
+[*] -> [* | fd:Fd]
 word mem_listener
     0
     let addr in
@@ -1121,9 +1121,9 @@ word mem_listener
 end
 must-use
 
-#mem_connect [* | listener:Fd] -> [* | fd:Fd]
 # A client connected to a mem_listener, non-blocking; it can write before it
 # is accepted.
+[* | listener:Fd] -> [* | fd:Fd]
 word mem_connect
     0 128 alloc
     let listener size buf in
@@ -1138,22 +1138,22 @@ word mem_connect
 end
 must-use
 
-#async_max_steps [* | n:int] -> [*]
 # How many steps of its tasks a run may have (200000 at its start) before it
 # is taken for one that never ends.
+[* | n:int] -> [*]
 word async_max_steps __max_steps! end
 
 # ---------------------------------------------------------------------------
 #  Starting it
 # ---------------------------------------------------------------------------
 
-#__room [* | size:int] -> [* | addr:ptr]
 # Zeroed memory that takes room only where it is used.
+[* | size:int] -> [* | addr:ptr]
 word __room 0 swap 3 0x4022 -1 0 mmap end
 
-#__tables [*] -> [*]
 # The memory this file needs, made before the processes of the runs, so that
 # it is the same in all of them.
+[*] -> [*]
 word __tables
     __timers @ if ret end
     __TIMERS_SIZE __room __timers!
@@ -1165,8 +1165,8 @@ word __tables
     __elf_load
 end
 
-#__begin [*] -> [*]
 # The clock and the order from here on, by __seed and __limit.
+[*] -> [*]
 word __begin
     0 __now! 0 __spins! 200000 __max_steps! 0 __task_n! 0 __round_n! 0 __timers_n!
     __shared @ __LINES_AT memzero
@@ -1175,9 +1175,9 @@ word __begin
     1 __on!
 end
 
-#async_fake [* | seed:int] -> [*]
 # From here on this process has the clock and the order of a test-async's run
 # with that seed.
+[* | seed:int] -> [*]
 word async_fake
     __tables
     __on @ if async_fake_off end
@@ -1185,9 +1185,9 @@ word async_fake
     __begin
 end
 
-#async_fake_off [*] -> [*]
 # The real clock and async.sl's own order again.  Timers made meanwhile never
 # end: free the loops and tasks first.
+[*] -> [*]
 word async_fake_off
     0 __on!
     __tasks @ __TASKS_SIZE munmap drop
@@ -1201,8 +1201,8 @@ end
 global __slot
 global __body
 
-#__run [*, seed:int, limit:int | quiet:flag] -> [* | how:int]
 # One run in a process of its own: _l2t_child_run's result.
+[*, seed:int, limit:int | quiet:bool] -> [* | how:int]
 word __run
     let quiet in
         __limit! __seed!
@@ -1212,8 +1212,8 @@ word __run
     end
 end
 
-#__asked [*] -> [*, seed:int, limit:int | found:flag]
 # The run L2_ASYNC_SEED asks for: SEED or SEED/CHOICES.
+[*] -> [*, seed:int, limit:int | found:bool]
 word __asked
     "L2_ASYNC_SEED" getenv not if 2drop 0 0 0 ret end
     let s:str in
@@ -1230,14 +1230,14 @@ word __asked
     end
 end
 
-#__kept [* | i:int] -> [*, addr:ptr | len:int]
 # The line of a step.
+[* | i:int] -> [*, addr:ptr | len:int]
 word __kept
     __LINES_KEPT % __LINE_SIZE * __shared @ + __LINES_AT + dup 8 + swap @
 end
 
-#__report [*, runs:int, failed:int, seed:int, limit:int | how:int] -> [*]
 # The message of a failing test: the run that was just made again.
+[*, runs:int, failed:int, seed:int, limit:int | how:int] -> [*]
 word __report
     let runs failed seed limit how in
         __shared @ __DRAWS + @
@@ -1289,12 +1289,12 @@ word __report
     end
 end
 
-#__better? [*, how:int | steps:int] -> [* | flag:flag]
 # The run just made failed too and is no longer.
+[*, how:int | steps:int] -> [* | bool]
 word __better? __shared @ __STEPS + @ >= swap 1 == and end
 
-#__fewest [*, seed:int, limit:int | steps:int] -> [* | limit:int]
 # The fewest choices drawn with which the run still fails, in no more steps.
+[*, seed:int, limit:int | steps:int] -> [* | limit:int]
 word __fewest
     0 0
     let seed limit steps low k in
@@ -1311,8 +1311,8 @@ word __fewest
     end
 end
 
-#_async_tested [* | body:WordAddr] -> [*]
 # Runs a test-async's body, in the test's process.
+[* | body:ptr(... -> ...)] -> [*]
 word _async_tested
     __body!
     __tables
@@ -1353,14 +1353,14 @@ word _async_tested
     end
 end
 
-#test-async [*] -> [*]
 # Compile time: `test-async "NAME" BODY end`: a test whose BODY runs with tasks in
 # many orders and a clock of its own (see the top of the file).
+[*] -> [*]
 word test-async "_async_tested" _l2t-driven end
 immediate compile-only
 
-#__register [*] -> [*]
 # Compile time: the block ends with an `end`, for the scans ahead for one.
+[*] -> [*]
 word __register "test-async" ct-parser-register-block-opener end
 immediate compile-only
 __register

@@ -8,8 +8,8 @@ import ../../libs/search.sl
 
 global g_lev_script         # the script it runs at start (a scratch file's name), or 0
 
-#ctl-keys [*, addr | len] -> [*, addr | len]
 # The keys with ^X written for Ctrl-X and ^^ for ^ (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word ctl-keys
     0 let a n i in
         n strbuf_new
@@ -26,9 +26,9 @@ word ctl-keys
     end
 end
 
-#lev [*, keys, keys_len, size | size_len] -> [*]
 # The editor on a file of two lines, the keys (^X for Ctrl-X), and the
 # screen in `out`.
+[*, keys:ptr, keys_len:int, size:ptr | size_len:int] -> [*]
 word lev
     2swap ctl-keys 2swap
     let ka kn sa sn in
@@ -42,9 +42,9 @@ word lev
     end
 end
 
-#path-with-docs [*] -> [*, addr | len]
 # A PATH whose l2docs knows the words mmap and epoll only (lev asks the one beside it,
 # or this one).
+[*] -> [*, addr:ptr | len:int]
 word path-with-docs
     "docs" scratch-path mkdir_p drop
     "docs/l2docs" "#!/bin/sh
@@ -53,12 +53,12 @@ echo \"[info] docs entries: $n/100\" >&2
 " write-scratch 2dup 0o755 chmod ignore path_dir ":/usr/bin:/bin" str_cat
 end
 
-#out-line [* | i] -> [*, addr | len]
 # Line i of the screen, from 0.
+[* | i:int] -> [*, addr:ptr | len:int]
 word out-line out 10 split_char swap strlist_get end
 
-#hit-line [* | i] -> [*, addr | len]
 # Hit i of the list, from 0 (what the search says of itself is above them).
+[* | i:int] -> [*, addr:ptr | len:int]
 word hit-line
     2 out-line 2dup "no place has" contains? -rot "nothing " contains? or if 3 else 2 end + out-line
 end
@@ -338,8 +338,8 @@ the screen shows garbage characters how can I draw it again|<C-l>
 can I open a file on another computer over ssh|-
 how do I get back my work after the editor crashed|:recover[!]  ;While a buffer has changes"
 
-#answered? [*, parts | parts_len] -> [* | flag]
 # Whether one of the first three hits has one of the parts (between `;`).
+[*, parts:ptr | parts_len:int] -> [* | bool]
 word answered?
     59 split_char let ps in
         0
@@ -348,8 +348,8 @@ word answered?
     end
 end
 
-#ask [* | questions:ptr] -> [*]
 # Each question (a line: it, `|`, the parts) asked, and its answer looked for.
+[* | questions:ptr] -> [*]
 word ask
     let qs in
         qs strlist_len for i in
@@ -484,8 +484,8 @@ word zoo-help \"ANIMALS\\n\\nThe elephant is large.\\n\" strbuf_append end
     0 g_lev_script!
 end
 
-#lev-start-docs [*, rows | cols] -> [*]
 # lev-start, with path-with-docs.
+[*, rows:int | cols:int] -> [*]
 word lev-start-docs
     let rows cols in
         g_lev_tool "lev" _sup_tool dup strlen cmd_new 120000 cmd_timeout cmd_tied
@@ -497,8 +497,8 @@ word lev-start-docs
     end
 end
 
-#bold-at? [*, row, addr | len] -> [* | flag]
 # Whether the text's first cell on the terminal's row is bold.
+[*, row:int, addr:ptr | len:int] -> [* | bool]
 word bold-at?
     let r a n in
         r screen-row let s sn in
@@ -524,8 +524,8 @@ end
 #  libs/search.sl
 # ---------------------------------------------------------------------------
 
-#found [*, ix, query | query_len] -> [*, addr | len]
 # The entries the query finds, in order: "0 2 1".
+[*, ix:SearchIndex, query:ptr | query_len:int] -> [*, addr:ptr | len:int]
 word found
     let ix:SearchIndex a n in
         ix a n search_find let hits in

@@ -109,7 +109,7 @@ global g_lv_argsn
 global g_lv_first               # runs before marks are (a quotation, 0: none): it may set them
 global g_lv_then                # runs when a file's marks have their results (a quotation, 0: none)
 
-#lv-init [*] -> [*]
+[*] -> [*]
 word lv-init
     8 da_new g_lvs! 8 da_new g_lv_set! 256 strbuf_new g_lv_out! 256 strbuf_new g_lv_err! 64 strbuf_new g_lv_sb!
     2000 g_lv_ms! 1024 g_lv_mb! 8 da_new g_lv_leaves!
@@ -121,16 +121,16 @@ end
 #  The marks
 # ---------------------------------------------------------------------------
 
-#lv-at [* | lv] -> [* | line]
 # The line it is shown at: where the text selected ends, else its own.
+[* | lv:Lv] -> [* | line:any]
 word lv-at
     let v:Lv in
         v.buf@ Buf.tb@ v.kind@ LV_SEL == if v lv-range nip else v.mark@ tb_mark_pos end tb_line_of
     end
 end
 
-#lv-range [* | lv] -> [*, from | to]
 # The text selected, as it is now: a selection in a line stays in it.
+[* | lv:Lv] -> [*, from:any | to:any]
 word lv-range
     let v:Lv in
         v.buf@ Buf.tb@ v.mark@ tb_mark_pos v.to@ tb_mark_pos
@@ -144,8 +144,8 @@ word lv-range
     end
 end
 
-#lv-new [*, buf, kind, pos, text | text_len] -> [* | lv]
 # A mark at the position (the text taken).
+[*, buf:Buf, kind:int, pos:int, text:ptr | text_len:int] -> [* | lv:Lv]
 word lv-new
     Lv.size halloc
     let b:Buf k p a n v:Lv in
@@ -157,7 +157,7 @@ word lv-new
     end
 end
 
-#lv-free [* | lv] -> [*]
+[* | lv:Lv] -> [*]
 word lv-free
     let v:Lv in
         v.buf@ Buf.tb@
@@ -171,15 +171,15 @@ word lv-free
     end
 end
 
-#lv-drop [* | lv] -> [*]
 # The mark taken away.
+[* | lv:Lv] -> [*]
 word lv-drop
     lv-stop
     let v in g_lvs @ dup v da_find da_remove 2drop v lv-free end
 end
 
-#lv-res! [*, lv, text, text_len | how] -> [*]
 # Its result (the text copied, on one line).
+[*, lv:Lv, text:ptr, text_len:int | how:int] -> [*]
 word lv-res!
     let v:Lv a n how in
         v.res@ if v.res@ v.resn@ str_free end
@@ -192,12 +192,12 @@ word lv-res!
     end
 end
 
-#lv-fail [*, lv, text | text_len] -> [*]
 # lv-res! of an error, the text freed.
+[*, lv:Lv, text:ptr | text_len:int] -> [*]
 word lv-fail let v a n in v a n 3 lv-res! a n str_free end end
 
-#lv-drop-buf [* | buf] -> [*]
 # A buffer goes away, its marks with it.
+[* | buf:Buf] -> [*]
 word lv-drop-buf
     let b in
         0
@@ -209,9 +209,9 @@ word lv-drop-buf
     end
 end
 
-#lv-lines [* | buf] -> [* | list]
 # Where the buffer's marks are, before its text is another (their marks let
 # go), for lv-relist.
+[* | buf:Buf] -> [* | list:ptr]
 word lv-lines
     let b:Buf in
         8 da_new
@@ -230,8 +230,8 @@ word lv-lines
     end
 end
 
-#lv-relist [*, buf | list] -> [*]
 # The marks at the same lines (the same places) of the new text.
+[*, buf:Buf | list:ptr] -> [*]
 word lv-relist
     let b:Buf ls in
         b.tb@
@@ -252,8 +252,8 @@ word lv-relist
     end
 end
 
-#lv-here [*] -> [* | lv]
 # A mark at the cursor's line, or 0.
+[*] -> [* | lv:any]
 word lv-here
     g_lvs @ da_len for i in
         g_lvs @ i da_get dup Lv.buf@ cbuf == if dup lv-at cline == if ret end end drop
@@ -265,17 +265,17 @@ end
 #  When: after a pause
 # ---------------------------------------------------------------------------
 
-#lv-tick [*] -> [*]
 # After each key: what runs is of an older text when there was a change; it
 # is ended, and the marks run after a pause.
+[*] -> [*]
 word lv-tick
     g_lvs @ da_len 0 == if ret end
     g_changes @ g_lv_seen @ == if ret end
     lv-stop LV_PAUSE lv-arm
 end
 
-#lv-arm [* | ms] -> [*]
 # The marks whose text is another run in ms milliseconds.
+[* | ms:int] -> [*]
 word lv-arm
     g_changes @ g_lv_seen! 1 g_lv_due!
     g_lv_timer @ if g_lv_timer @ ev_cancel 0 g_lv_timer! end
@@ -283,20 +283,20 @@ word lv-arm
     g_loop @ swap 0 q( drop 0 g_lv_timer! lv-next draw g_scr @ tui_render ) ev_timer g_lv_timer!
 end
 
-#lv-pump [*] -> [*]
 # Without a terminal: what is due run, and waited for.
+[*] -> [*]
 word lv-pump g_lv_due @ if lv-next end end
 
-#lv-stale [*] -> [*]
 # Another file of the programs was written: all are run again.
+[*] -> [*]
 word lv-stale
     g_lvs @ da_len 0 == if ret end
     lv-stop g_lvs @ da_len for i in g_lvs @ i da_get -1 Lv.seq! end
     1 lv-arm
 end
 
-#lv-next [*] -> [*]
 # The next file whose marks have results of an older text: built.
+[*] -> [*]
 word lv-next
     0 g_lv_due!
     g_lv_step @ LS_NONE != if ret end
@@ -307,11 +307,11 @@ word lv-next
     end
 end
 
-#lv-empty? [* | lv] -> [* | flag]
 # Whether it is a selection whose text is gone.
+[* | lv:Lv] -> [* | bool]
 word lv-empty? let v:Lv in v.kind@ LV_SEL == and-if v lv-range >= end end end
 
-#lv-drop-empty [*] -> [*]
+[*] -> [*]
 word lv-drop-empty
     0
     let i in while i g_lvs @ da_len < do g_lvs @ i da_get dup lv-empty? if lv-drop else drop 1 i+! end end end
@@ -321,8 +321,8 @@ end
 #  A process in the background, its two outputs and its time
 # ---------------------------------------------------------------------------
 
-#lv-paths [*] -> [*]
 # Where the programs are built: $TMPDIR (else /tmp)/lev-live-PID.
+[*] -> [*]
 word lv-paths
     g_lv_base @ if ret end
     64 strbuf_new
@@ -330,16 +330,16 @@ word lv-paths
     "/lev-live-" strbuf_append getpid as int strbuf_append_int strbuf_detach g_lv_basen! g_lv_base!
 end
 
-#lv-path [*, end | end_len] -> [*, path | path_len]
 # The program's path with the end (a new string).
+[*, end:ptr | end_len:int] -> [*, path:ptr | path_len:int]
 word lv-path g_lv_base @ g_lv_basen @ 2swap str_cat end
 
-#lv-unlink [*, end | end_len] -> [*]
+[*, end:ptr | end_len:int] -> [*]
 word lv-unlink lv-path 2dup unlink ignore str_free end
 
-#lv-clean [*] -> [*]
 # The program's files removed, the copy too, and the directory of its own
 # the compiler had for what it writes beside.
+[*] -> [*]
 word lv-clean
     g_lv_copy @ if g_lv_copy @ g_lv_copyn @ 2dup unlink ignore str_free 0 g_lv_copy! end
     g_lv_base @ 0 == if ret end
@@ -347,13 +347,13 @@ word lv-clean
     ".d" lv-path 2dup rm_tree ignore str_free
 end
 
-#lv-end [*] -> [*]
 # lev ends.
+[*] -> [*]
 word lv-end lv-stop end
 
-#lv-look [*] -> [* | ms]
 # Ends what runs when its time is up (process_late: the CPU time it uses, so
 # that a slow or busy machine stops nothing).  0 then, else when to look again.
+[*] -> [* | ms:int]
 word lv-look
     g_lv_pid @ g_lv_cpu @ g_lv_from @ process_late
     let why ms in
@@ -362,12 +362,12 @@ word lv-look
     end
 end
 
-#lv-passed [* | from] -> [* | ms]
+[* | from:int] -> [* | ms:int]
 word lv-passed monotonic_ns swap - 1000000 / end
 
-#lv-watch [* | ms] -> [*]
 # lv-look in ms milliseconds, and so on.  After the first second the marks
 # say what is awaited (lv-note).
+[* | ms:int] -> [*]
 word lv-watch
     LV_SLOW min
     g_loop @ swap 1 max 0 q( drop
@@ -378,9 +378,9 @@ word lv-watch
     ) ev_timer g_lv_tw!
 end
 
-#lv-spawn [*, cmd, cpu | step] -> [* | ok]
 # The command started (and freed), lv-ended called at its end; without a
 # terminal it is waited for.  It may work CPU milliseconds.
+[*, cmd:ptr, cpu:int | step:int] -> [* | ok:bool]
 word lv-spawn
     let cmd cpu step in
         cpu g_lv_cpu! monotonic_ns g_lv_from!
@@ -404,12 +404,12 @@ word lv-spawn
     end
 end
 
-#fd-nonblock [* | fd] -> [*]
+[* | fd:Fd] -> [*]
 word fd-nonblock dup F_GETFL 0 syscall.fcntl O_NONBLOCK bor F_SETFL swap syscall.fcntl drop end
 
-#lv-read [*, fd, sb | watcher] -> [*]
 # What there is to read of an output (64 KB are kept; one that ended is
 # watched no more).
+[*, fd:Fd, sb:ptr | watcher:ptr] -> [*]
 word lv-read
     4096 halloc
     let fd sb w buf in
@@ -425,8 +425,8 @@ word lv-read
     end
 end
 
-#lv-wait [*] -> [*]
 # Without a terminal: the process waited for, its outputs read.
+[*] -> [*]
 word lv-wait
     0
     let st in
@@ -444,7 +444,7 @@ word lv-wait
     end
 end
 
-#lv-unwatch [*] -> [*]
+[*] -> [*]
 word lv-unwatch
     g_lv_ow @ if g_lv_ow @ ev_cancel 0 g_lv_ow! end
     g_lv_ew @ if g_lv_ew @ ev_cancel 0 g_lv_ew! end
@@ -452,8 +452,8 @@ word lv-unwatch
     g_lv_tw @ if g_lv_tw @ ev_cancel 0 g_lv_tw! end
 end
 
-#lv-stop [*] -> [*]
 # What runs ended, its files removed.
+[*] -> [*]
 word lv-stop
     g_lv_step @ LS_NONE == if ret end
     g_lv_pid @ SIGKILL kill_tree ignore
@@ -465,8 +465,8 @@ word lv-stop
     1 g_lv_due!
 end
 
-#lv-ended [* | code] -> [*]
 # The process ended: the compiler, then each mark's run.
+[* | code:int] -> [*]
 word lv-ended
     let code in
         # (what a process it left writes is not waited for)
@@ -488,8 +488,8 @@ word lv-ended
     end
 end
 
-#lv-over [*] -> [*]
 # A program's marks have their results: the files removed, the next one.
+[*] -> [*]
 word lv-over g_lv_set @ da_clear drop lv-clean g_lv_then @ if g_lv_then @ qcall end lv-next end
 
 # ---------------------------------------------------------------------------
@@ -499,7 +499,8 @@ word lv-over g_lv_set @ da_clear drop lv-clean g_lv_then @ if g_lv_then @ qcall 
 # What the program has after the file's text and the expressions: main
 # asks __lev_which for the number of what to run (a byte in a file), and
 # __lev_done writes the stack.  The two files' names go where %S and %R are.
-const LV_RUNTIME ":asm __lev_which [*] -> [* | n:int:rax] {
+const LV_RUNTIME "[*] -> [* | n:int:rax]
+:asm __lev_which {
 section .bss
 alignb 8
 __lev_base: resq 1
@@ -523,7 +524,8 @@ section .text
 .end:
 }
 ;
-:asm __lev_done [*] -> [*] {
+[*] -> [*]
+:asm __lev_done {
     push rbx
     push rbp
     mov rbx, [rel __lev_base]
@@ -660,10 +662,10 @@ section .text
 ;
 "
 
-#lv-runtime [* | sb] -> [* | sb]
 # LV_RUNTIME with the files' names.  __lev_done's .dump copies 1 KB from the address rdi
 # and then what its cells, at any byte, are the addresses of, esi deep, 1 MB
 # in all, to the file from LV_MEM on: the address, how many bytes, the bytes.
+[* | sb:ptr] -> [* | sb:ptr]
 word lv-runtime
     let sb in
         LV_RUNTIME
@@ -681,12 +683,12 @@ word lv-runtime
     end
 end
 
-#tb-part [*, tb, from | to] -> [*, addr | len]
 # The text between two positions (a new string).
+[*, tb:ptr, from:int | to:int] -> [*, addr:ptr | len:int]
 word tb-part over - 0 max tb_slice end
 
-#lv-def-line [*, addr | len] -> [*, name, name_len | kind]
 # def-line, and 4 for a test-each (its name as a test's, in its quotes).
+[*, addr:ptr | len:int] -> [*, name:ptr, name_len:int | kind:int]
 word lv-def-line
     let a n in
         a n "test-each \"" starts_with? not if a n def-line ret end
@@ -695,9 +697,9 @@ word lv-def-line
     end
 end
 
-#lv-def-name [* | lv] -> [*, name, name_len | kind]
 # The definition at its line now: its name (a new string), 1 or 2 for a
 # word, 3 for a test, 4 for a test-each, 0 for none.
+[* | lv:Lv] -> [*, name:ptr, name_len:int | kind:int]
 word lv-def-name
     let v:Lv in
         v.buf@ Buf.tb@ v lv-at
@@ -711,9 +713,9 @@ word lv-def-name
     end
 end
 
-#lv-expr [* | lv] -> [*, addr | len]
 # What it runs: the expression (a new string; "" for a test, and for a word
 # that is no more).
+[* | lv:Lv] -> [*, addr:ptr | len:int]
 word lv-expr
     let v:Lv in
         v.kind@ LV_SEL == if v.buf@ Buf.tb@ v lv-range tb-part ret end
@@ -729,8 +731,8 @@ word lv-expr
     end
 end
 
-#lv-main-off [*, addr | len] -> [* | at]
 # Where the name of the text's own main is, or -1.
+[*, addr:ptr | len:int] -> [* | at:any]
 word lv-main-off
     let a n in
         0
@@ -749,8 +751,8 @@ word lv-main-off
     end
 end
 
-#lv-build [* | buf] -> [*]
 # The program of the buffer's marks written and built.
+[* | buf:Buf] -> [*]
 word lv-build
     find-compiler lv-paths
     let b:Buf in
@@ -818,13 +820,13 @@ word lv-build
     end
 end
 
-#lv-all-fail [*, addr | len] -> [*]
 # The error for each of the program's marks.
+[*, addr:ptr | len:int] -> [*]
 word lv-all-fail let a n in g_lv_set @ da_len for i in g_lv_set @ i da_get a n 3 lv-res! end end end
 
-#lv-build-failed [*] -> [*]
 # The program does not compile: the first error, for the expression it is
 # in (the others are built again without it), else for all of them.
+[*] -> [*]
 word lv-build-failed
     g_lv_late @ if
         g_lv_late @ 1 == if "the compiler worked for 20 seconds and had not ended: does compile-time code run for ever?" else "the build took too long" end lv-all-fail ret
@@ -851,7 +853,7 @@ word lv-build-failed
     dup 0 == if 2drop "it does not build" end lv-all-fail
 end
 
-#lv-build-error [* | record] -> [*]
+[* | record:ptr] -> [*]
 word lv-build-error
     let r in
         r "message" jstr r "line" jint r "path" jstr
@@ -882,8 +884,8 @@ end
 #  The runs and their results
 # ---------------------------------------------------------------------------
 
-#lv-types [*] -> [*]
 # What the program built says of its types and of what the expressions leave.
+[*] -> [*]
 word lv-types
     g_lv_tt @ if g_lv_tt @ g_lv_ttn @ str_free 0 g_lv_tt! end
     "" lv-path 2dup file_read
@@ -921,14 +923,14 @@ word lv-types
     end
 end
 
-#lv-line-from [*, addr | at] -> [* | at]
+[*, addr:ptr | at:int] -> [* | at:int]
 word lv-line-from let a k in while k 0 > and-if a k + 1 - u8@ 10 != end do -1 k+! end k end end
 
-#lv-line-to [*, addr, len | at] -> [* | at]
+[*, addr:ptr, len:int | at:int] -> [* | at:int]
 word lv-line-to let a n k in while k n < and-if a k + u8@ 10 != end do 1 k+! end k end end
 
-#lv-mem [*, address | len] -> [*, x | ok]
 # The bytes there, from what the run left of its memory.
+[*, address:int | len:int] -> [*, int | ok:bool]
 word lv-mem
     let p len in
         g_lv_mem @ g_lv_memn @
@@ -948,9 +950,9 @@ word lv-mem
     end
 end
 
-#lv-typed [*, sb, x:any, i | cells] -> [*, sb | was]
 # The cell i from the top of that many as its kind has it, when the kind is
 # one of the program's types or a float.
+[*, sb:ptr, any, i:int | cells:int] -> [*, sb:ptr | was:int]
 word lv-typed
     let sb x i c in
         g_lv_leaves @ g_lv_i @ da_get dup if "leaves" json_get end
@@ -967,10 +969,10 @@ word lv-typed
     end
 end
 
-#lv-command [* | lesson:flag] -> [* | cmd]
 # The program, started by a shell that sets its limits.  A lesson's test that
 # prints without an end is stopped, and one that compiles does it with lev's
 # compiler.
+[* | lesson:bool] -> [* | cmd:ptr]
 word lv-command
     let lesson in
         "sh" cmd_new "-c" cmd_arg
@@ -986,9 +988,9 @@ word lv-command
     end
 end
 
-#lv-program [*, cmd | lv] -> [* | cmd]
 # What the run reads, nothing but for a program that is given something.  A
 # lesson's runs in a directory that goes away with it: it may write files.
+[*, cmd:ptr | lv:Lv] -> [* | cmd:ptr]
 word lv-program
     let cmd v:Lv in
         g_lv_flagsbuf @ v.buf@ == if ".d" lv-path let d:str in d mkdir_p ignore cmd d cmd_cwd drop d str_free end end
@@ -998,8 +1000,8 @@ word lv-program
     end
 end
 
-#lv-run [*] -> [*]
 # The program run for the mark whose turn it is, or done.
+[*] -> [*]
 word lv-run
     g_lv_i @ g_lv_set @ da_len >= if lv-over ret end
     g_lv_set @ g_lv_i @ da_get
@@ -1030,9 +1032,9 @@ word lv-run
     end
 end
 
-#lv-result [*, lv | code] -> [*]
 # What a run gave: its stack and its output's first line, how a test ended,
 # or why there is neither.
+[*, lv:Lv | code:int] -> [*]
 word lv-result
     let v:Lv code in
         g_lv_late @ if
@@ -1070,8 +1072,8 @@ word lv-result
     end
 end
 
-#lv-prog-result [*, lv | code] -> [*]
 # Whether the program printed what it shall, else how it differs.
+[*, lv:Lv | code:int] -> [*]
 word lv-prog-result
     let v:Lv code in
         g_lv_out @ strbuf_str v.text@ v.textn@ learn_compare
@@ -1085,9 +1087,9 @@ word lv-prog-result
     end
 end
 
-#lv-ran-off [*, lv | code] -> [*]
 # A run that did not come to the expression's end: the error it said, or
 # how it ended.
+[*, lv:Lv | code:int] -> [*]
 word lv-ran-off
     let v code in
         g_lv_err @ strbuf_str lines
@@ -1114,9 +1116,9 @@ word lv-ran-off
     end
 end
 
-#lv-cells [*, sb, res | res_len] -> [* | sb]
 # The stack the program left, the deepest first: numbers, texts, floats, and
 # structs, enums, bits and variants by their types.
+[*, sb:ptr, res:ptr | res_len:int] -> [* | sb:ptr]
 word lv-cells
     let sb a n in
         a @
@@ -1136,9 +1138,9 @@ word lv-cells
     end
 end
 
-#lv-text-at [*, sb, res, res_len | i] -> [*, sb | was]
 # The text whose address cell i is and whose length is the cell above it,
 # in quotes, when it is one: printable, all of it.
+[*, sb:ptr, res:ptr, res_len:int | i:int] -> [*, sb:ptr | was:int]
 word lv-text-at
     let sb a n i in
         i 1 < if sb 0 ret end
@@ -1161,9 +1163,9 @@ word lv-text-at
     end
 end
 
-#lv-number [*, sb:ptr | x:int] -> [* | sb]
 # A cell: as a float when only that makes sense (no integer or address one
 # meets is as large as the bits of 1.0 are).
+[*, sb:ptr | int] -> [* | sb:ptr]
 word lv-number
     let x in
         x 52 shr 2047 band
@@ -1172,9 +1174,9 @@ word lv-number
     end
 end
 
-#lv-test-result [* | lv] -> [*]
 # How the test ended, from the JSON report (a test-each: the first of its
 # rows that failed).
+[* | lv:Lv] -> [*]
 word lv-test-result
     let v:Lv in
         v lv-def-name
@@ -1211,8 +1213,8 @@ word lv-test-result
     end
 end
 
-#lv-test-said [*, lv, record | row] -> [*]
 # (ROW: where the row of a test-each is in the test's name, 0: none.)
+[*, lv:Lv, record:ptr | row:int] -> [*]
 word lv-test-said
     let v t row in
         t "status" jstr "passed" streq if v "passed" 1 lv-res! ret end
@@ -1255,8 +1257,8 @@ end
 #  Beside the text
 # ---------------------------------------------------------------------------
 
-#lv-awaited [* | lv] -> [*, addr | len]
 # What a mark waits for that has waited a while, or "".
+[* | lv:Lv] -> [*, addr:ptr | len:int]
 word lv-awaited
     let v:Lv in
         g_lv_step @ LS_NONE == v.buf@ g_lv_buf @ != or if "" ret end
@@ -1266,8 +1268,8 @@ word lv-awaited
     end
 end
 
-#lv-note [*, buf | line] -> [*, addr, len | colour]
 # The results at the line: "=> 7", ".. 7" while it is of an older text.
+[*, buf:Buf | line:int] -> [*, addr:ptr, len:int | colour:int]
 word lv-note
     g_lvs @ da_len 0 == if 2drop "" 0 ret end
     g_lv_sb @ strbuf_reset 0
@@ -1295,12 +1297,12 @@ end
 #  The commands
 # ---------------------------------------------------------------------------
 
-#lv-go [*] -> [*]
 # The marks changed: run at once.
+[*] -> [*]
 word lv-go lv-stop 1 lv-arm end
 
-#lv-mark-sel [*] -> [*]
 # gl in visual mode: the text selected.
+[*] -> [*]
 word lv-mark-sel
     cbuf l2-file? not if visual-end "live: not an L2 file" say-err ret end
     sel-range
@@ -1319,8 +1321,8 @@ word lv-mark-sel
     lv-go
 end
 
-#lv-takes? [* | line] -> [* | flag]
 # Whether the word defined at the line says it takes values from the stack.
+[* | line:any] -> [* | bool]
 word lv-takes?
     analyse not if drop 0 ret end
     let l in
@@ -1335,10 +1337,10 @@ word lv-takes?
     end
 end
 
-#lv-toggle [*] -> [*]
 # gl, :live: the mark at the cursor's line taken away; else the test or the
 # word at the cursor marked, one that takes values with the command line
 # asking for them.
+[*] -> [*]
 word lv-toggle
     cbuf l2-file? not if "live: not an L2 file" say-err ret end
     lv-here dup if lv-drop lv-go ret end drop
@@ -1368,8 +1370,8 @@ word lv-toggle
     end
 end
 
-#def-last [*, line | kind] -> [* | line]
 # The last line of the definition that starts at the line.
+[*, line:a | kind:int] -> [* | line:a]
 word def-last
     let l k in
         ctb dup l tb_line_start ctb l tb_line_end tb-part
@@ -1385,8 +1387,8 @@ word def-last
     end
 end
 
-#line-def [* | line] -> [* | kind]
 # What the current buffer's line defines (def-line).
+[* | line:int] -> [* | kind:int]
 word line-def
     let l in
         ctb dup l tb_line_start ctb l tb_line_end tb-part
@@ -1394,11 +1396,11 @@ word line-def
     end
 end
 
-#lv-off [*] -> [*]
+[*] -> [*]
 word lv-off while g_lvs @ da_len do g_lvs @ 0 da_get lv-drop end end
 
-#lv-limit [*, args | args_len] -> [*]
 # :live limit MS [MB].
+[*, args:ptr | args_len:int] -> [*]
 word lv-limit
     trim split_ws
     let ws in
@@ -1416,8 +1418,8 @@ word lv-limit
     end
 end
 
-#ex-live [*] -> [*]
 # :live [EXPR|off|list|limit MS MB].
+[*] -> [*]
 word ex-live
     ex-arg
     let a n in
@@ -1439,25 +1441,25 @@ word ex-live
     end
 end command "live"
 
-#lv-keys [*] -> [*]
+[*] -> [*]
 word lv-keys
     KM_NORMAL "gl" q( lv-toggle ) key-map
     KM_VISUAL "gl" q( lv-mark-sel ) key-map
 end
 
-#lv-key-docs [*] -> [*]
+[*] -> [*]
 word lv-key-docs
     KM_NORMAL "gl" "the result of the word or the test at the cursor beside it, run again as you type (:live); again: no more" doc-key
     KM_VISUAL "gl" "the same for the expression selected" doc-key
 end
 
-#lv-cmd-docs [*] -> [*]
+[*] -> [*]
 word lv-cmd-docs
     "live" ":live [EXPR|off|list|limit MS [MB]]" "the test or the word at the cursor run after each pause in typing, its result beside it (or no more); EXPR: that expression, at the cursor's line; off: nothing any more; list: what is marked; limit: the time and the memory a run may take (2000 ms, 1024 MB)" doc-cmd
 end
 
-#help-live [* | sb] -> [* | sb]
 # The topic's text.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-live
     "RESULTS AS YOU TYPE
 

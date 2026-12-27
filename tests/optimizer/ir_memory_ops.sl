@@ -8,10 +8,10 @@ import gvars.sl
 
 global counter
 
-#bump [* | p] -> [*]
+[* | p:ptr] -> [*]
 word bump 16 + dup @ 1 + ! end noinline
 
-#field_ops [*, p | x] -> [*]
+[*, p:ptr | int] -> [*]
 word field_ops
     let p x in
         p 8 + dup @ x - !
@@ -22,7 +22,7 @@ word field_ops
     end
 end noinline
 
-#byte_ops [*, p | x] -> [*]
+[*, p:ptr | int] -> [*]
 word byte_ops
     let p x in
         p 3 + dup u8@ 5 + u8!
@@ -31,7 +31,7 @@ word byte_ops
     end
 end noinline
 
-#indexed [*, p, i | k] -> [*]
+[*, p:ptr, i:int | k:int] -> [*]
 word indexed
     let p i k in
         p i 8 * + dup @ k + !
@@ -39,7 +39,7 @@ word indexed
 end noinline
 
 # a loop counting into a global, the sum of its steps into a field
-#count [*, p | n] -> [*]
+[*, p:ptr | n:int] -> [*]
 word count
     let p n in
         0 while dup n < do
@@ -51,7 +51,7 @@ word count
 end noinline
 
 # the loaded value read again: no fold
-#twice [* | p] -> [* | old]
+[* | p:ptr] -> [* | old:any]
 word twice dup @ dup 1 + rot swap ! end noinline
 
 word show

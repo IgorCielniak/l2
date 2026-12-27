@@ -10,7 +10,7 @@ import gvars.sl
 
 global seed
 
-#bits [*] -> [* | x:int]
+[*] -> [* | int]
 word bits
     seed @ 6364136223846793005 * 1442695040888963407 + dup seed!
     dup 29 shr bxor 7046029254386353131 * dup 32 shr bxor
@@ -19,10 +19,10 @@ wrapping
 
 word rnd bits 1 shr swap % end
 
-#hex [* | x:int] -> [*]
+[* | int] -> [*]
 word hex int>hex write_buf end
 
-#show [* | x:int] -> [*]
+[* | int] -> [*]
 word show
     let x:int in
         x hex " " write_buf
@@ -34,7 +34,7 @@ word show
     end
 end
 
-#read-one [*, addr:ptr | len:int] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word read-one
     let s:str in
         s write_buf " " write_buf

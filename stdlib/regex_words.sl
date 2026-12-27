@@ -21,25 +21,25 @@
 #   m.year@             the group (?P<year>...)
 #   m.g1@  m.g2@  ...   a group without a name, by its number
 #
-#   NAME.matches?       [*, text | len] -> [* | flag]
+#   NAME.matches?       [*, text:any | len:int] -> [* | bool]
 #                       whether it matches somewhere in the text
-#   NAME.search         [*, text | len] -> [* | m:NAME]
+#   NAME.search         [*, text:any | len:int] -> [* | m:NAME]
 #                       the first match, 0 for none.  m is one place for each
 #                       pattern and is written by the next NAME.search
-#   NAME.search_from    [*, m:NAME, text, len | start] -> [* | found:flag]
+#   NAME.search_from    [*, m:NAME, text:any, len:int | start:any] -> [* | found:bool]
 #                       the first match from the position start on, into an m
 #                       of the caller's (NAME.size bytes)
-#   NAME.next           [*, m:NAME, text | len] -> [* | found:flag]
+#   NAME.next           [*, m:NAME, text:any | len:int] -> [* | found:bool]
 #                       the match after the one in m, or the first when m.all
 #                       is "" at address 0 (`NAME.size` zero bytes).  It gives
 #                       the matches regex_find_all gives:
 #                           m NAME.size memzero
 #                           while m text NAME.next do m.all@ puts end
-#   NAME.count          [*, text | len] -> [* | n:int]    how many those are
-#   NAME.replace        [*, text, len, repl | repl_len] -> [*, addr | len]
+#   NAME.count          [*, text:any | len:int] -> [* | n:int]    how many those are
+#   NAME.replace        [*, text:any, len:int, repl:ptr | repl_len:int] -> [*, addr:ptr | len:int]
 #                       regex_replace: a new string, with \1 and \g<N> in repl
-#   NAME.find_all       [*, text | len] -> [* | sl:ptr]   regex_find_all
-#   NAME.split          [*, text | len] -> [* | sl:ptr]   regex_split
+#   NAME.find_all       [*, text:any | len:int] -> [* | sl:ptr]   regex_find_all
+#   NAME.split          [*, text:any | len:int] -> [* | sl:ptr]   regex_split
 #
 # Only the words used are in the program.  They keep no state but
 # NAME.search's place: all others can run in several threads at once.
@@ -76,11 +76,11 @@ import is.sl
 #  What the words of all patterns share
 # ---------------------------------------------------------------------------
 
-# (A search is NAME.__run, [*, m, text, len, start | must] -> [* | found]: m may
+# (A search is NAME.__run, [*, m:any, text:any, len:int, start:any | must:any] -> [* | found:any]: m may
 # be 0; must: a match of nothing at start does not count.)
 
-#_rxw_next [*, run:WordAddr, m:ptr, text:ptr | len:int] -> [* | found:flag]
 # The match after the one in m, as regex_find_all has them.
+[*, run:ptr(... -> ...), m:ptr, text:ptr | len:int] -> [* | found:bool]
 word _rxw_next
     let run m t n in
         # (address 0 is "no match yet": an empty text there is looked for in m)
@@ -90,7 +90,7 @@ word _rxw_next
     end
 end
 
-#_rxw_count [*, run:WordAddr, size:int, text:ptr | len:int] -> [* | count:int]
+[*, run:ptr(... -> ...), size:int, text:ptr | len:int] -> [* | count:int]
 word _rxw_count
     2 pick halloc 0 let run size t n m count in
         m 16 memzero
@@ -100,7 +100,7 @@ word _rxw_count
     end
 end
 
-#_rxw_find_all [*, run:WordAddr, size:int, text:ptr | len:int] -> [* | sl:ptr]
+[*, run:ptr(... -> ...), size:int, text:ptr | len:int] -> [* | sl:ptr]
 word _rxw_find_all
     2 pick halloc strlist_new let run size t n m sl in
         m 16 memzero
@@ -110,7 +110,7 @@ word _rxw_find_all
     end
 end
 
-#_rxw_split [*, run:WordAddr, size:int, text:ptr | len:int] -> [* | sl:ptr]
+[*, run:ptr(... -> ...), size:int, text:ptr | len:int] -> [* | sl:ptr]
 word _rxw_split
     2 pick halloc strlist_new 0 let run size t n m sl last in
         t 0 == if m t! end
@@ -126,16 +126,16 @@ word _rxw_split
     end
 end
 
-#__rxw_group [*, sb:ptr, m:ptr, size:int | g:int] -> [*]
 # Appends group g of the match.
+[*, sb:ptr, m:ptr, size:int | g:int] -> [*]
 word __rxw_group
     let sb m size g in
         g 16 * size < if sb m g 16 * + dup @ swap 8 + @ strbuf_append drop end
     end
 end
 
-#__rxw_expand [*, sb:ptr, m:ptr, size:int, repl:ptr | repl_len:int] -> [*]
 # Appends the replacement of the match (see regex_replace).
+[*, sb:ptr, m:ptr, size:int, repl:ptr | repl_len:int] -> [*]
 word __rxw_expand
     0 0 let sb m size r rn i c in
         while i rn < do
@@ -161,7 +161,7 @@ word __rxw_expand
     end
 end
 
-#_rxw_replace [*, run:WordAddr, size:int, text:ptr, len:int, repl:ptr | repl_len:int] -> [*, addr:ptr | len:int]
+[*, run:ptr(... -> ...), size:int, text:ptr, len:int, repl:ptr | repl_len:int] -> [*, addr:ptr | len:int]
 word _rxw_replace
     4 pick halloc 3 pick 16 + strbuf_new 0 let run size t n r rn m sb pos in
         t 0 == if m t! end
@@ -186,8 +186,8 @@ end
 #  Compile time: text
 # ---------------------------------------------------------------------------
 
-#__rg-join [*, nil, parts ... | last] -> [* | text]
 # The strings from the nil on, joined.
+[*, nil:any, parts ... | last:any] -> [* | text:any]
 word __rg-join
     begin
         swap dup nil? if drop break end
@@ -196,16 +196,16 @@ word __rg-join
 end
 compile-only
 
-#__rg-n [* | n:int] -> [* | text]
+[* | n:int] -> [* | text:any]
 word __rg-n int>string end
 compile-only
 
-#__rg-get [*, map | key] -> [* | value]
+[*, map:any | key:any] -> [* | value:any]
 word __rg-get map-get drop end
 compile-only
 
-#__rg-put [*, m, nil, parts ... | last] -> [*]
 # A line of the code (its parts from the nil on; a label begins with a dot).
+[*, m:any, nil:any, parts ... | last:any] -> [*]
 word __rg-put
     __rg-join let m s in
         m "code" __rg-get s "." string-starts-with? if s else "    " s string-append end list-append drop
@@ -213,14 +213,14 @@ word __rg-put
 end
 compile-only
 
-#__rg-label [*] -> [* | text]
 # A label of its own.
 global __rg_labels
+[*] -> [* | text:any]
 word __rg-label __rg_labels 1 +! ".l" __rg_labels @ __rg-n string-append end
 compile-only
 
-#__rg-at [* | pc:int] -> [* | text]
 # The label of an instruction of regex.sl's.
+[* | pc:int] -> [* | text:any]
 word __rg-at ".i" swap __rg-n string-append end
 compile-only
 
@@ -265,28 +265,28 @@ global __rg_slots       # the frame's cells so far
 global __rg_looks       # a look-around with a choice or a group
 global __rg_head        # the loop the pattern begins with, or -1
 
-#__rg-op [* | pc:int] -> [* | op:int]
+[* | pc:int] -> [* | op:int]
 word __rg-op 24 * __rg_prog @ + u32@ end
 compile-only
 
-#__rg-a [* | pc:int] -> [* | a]
+[* | pc:int] -> [* | a:any]
 word __rg-a 24 * __rg_prog @ + 8 + @ end
 compile-only
 
-#__rg-b [* | pc:int] -> [* | b]
+[* | pc:int] -> [* | b:any]
 word __rg-b 24 * __rg_prog @ + 16 + @ end
 compile-only
 
-#__rg-mark [*, pc:int | bit:int] -> [*]
+[*, pc:int | bit:int] -> [*]
 word __rg-mark let pc bit in __rg_marks @ pc + dup u8@ bit bor u8! end end
 compile-only
 
-#__rg-mark? [*, pc:int | bit:int] -> [* | flag:flag]
+[*, pc:int | bit:int] -> [* | bool]
 word __rg-mark? let pc bit in __rg_marks @ pc + u8@ bit band 0 != end end
 compile-only
 
-#__rg-back? [* | pc:int] -> [* | flag:flag]
 # The end of a loop: regex.sl has a copy of the loop's choice there.
+[* | pc:int] -> [* | bool]
 word __rg-back?
     let pc in
         pc __rg-op dup __RG_SPLIT == if drop pc __rg-a pc <= pc __rg-b pc <= or
@@ -296,8 +296,8 @@ word __rg-back?
 end
 compile-only
 
-#__rg-head [* | pc:int] -> [* | head:int]
 # Where the loop that ends at pc begins.
+[* | pc:int] -> [* | head:int]
 word __rg-head
     let pc in
         pc __rg-op __RG_JMP == if pc __rg-a ret end
@@ -306,13 +306,13 @@ word __rg-head
 end
 compile-only
 
-#__rg-byte? [* | pc:int] -> [* | flag:flag]
 # It takes a byte.
+[* | pc:int] -> [* | bool]
 word __rg-byte? __rg-op __RG_CLASS <= end
 compile-only
 
-#__rg-loop? [* | pc:int] -> [* | flag:flag]
 # The choice at pc is a loop over one byte or set: pc, the byte, the end.
+[* | pc:int] -> [* | bool]
 word __rg-loop?
     let pc in
         pc __rg-op __RG_SPLIT == if else 0 ret end
@@ -322,21 +322,21 @@ word __rg-loop?
 end
 compile-only
 
-#__rg-lazy? [* | pc:int] -> [* | flag:flag]
 # The choice goes on after the repetition first.
+[* | pc:int] -> [* | bool]
 word __rg-lazy? let pc in pc __rg-b pc 1 + == end end
 compile-only
 
 # A set is 257 bytes, each 0 or 1: one for each byte a text can go on with and
 # one for its end.  (The loops over them are in assembly: a pattern has many.)
 
-#__rg-set [*] -> [* | set:ptr]
+[*] -> [* | set:ptr]
 word __rg-set 264 halloc dup 264 memzero end
 compile-only
 
-#__rg-until [*, set:ptr, from:int | v:int] -> [* | to:int]
 # The first one from `from` on that is v, or 257.
-:asm __rg-until [*, set:ptr:rdi, from:int:rcx | v:int:rax] -> [* | to:int:rcx] {
+[*, set:ptr:rdi, from:int:rcx | v:int:rax] -> [* | to:int:rcx]
+:asm __rg-until {
 .next:
     cmp rcx, 257
     jge .end
@@ -349,9 +349,9 @@ compile-only
 ;
 compile-only
 
-#__rg-both [*, set:ptr, set2:ptr | flip:int] -> [* | flag:flag]
 # Whether one is in the set and in the other (flip 1: not in the other).
-:asm __rg-both [*, set:ptr:rdi, set2:ptr:rsi | flip:int:rdx] -> [* | flag:flag:rcx] {
+[*, set:ptr:rdi, set2:ptr:rsi | flip:int:rdx] -> [* | bool:rcx]
+:asm __rg-both {
     mov ecx, 256
 .next:
     movzx eax, byte [rsi + rcx]
@@ -369,9 +369,9 @@ compile-only
 ;
 compile-only
 
-#__rg-join-set [*, to:ptr, from:ptr | flip:int] -> [*]
 # Adds the first 256 of a set (flip 1: those not in it).
-:asm __rg-join-set [*, to:ptr:rdi, from:ptr:rsi | flip:int:rdx] -> [*] {
+[*, to:ptr:rdi, from:ptr:rsi | flip:int:rdx] -> [*]
+:asm __rg-join-set {
     mov ecx, 255
 .next:
     movzx eax, byte [rsi + rcx]
@@ -383,8 +383,8 @@ compile-only
 ;
 compile-only
 
-#__rg-add [*, set:ptr | pc:int] -> [*]
 # The bytes an instruction takes.
+[*, set:ptr | pc:int] -> [*]
 word __rg-add
     let s pc in
         pc __rg-op let op in
@@ -400,11 +400,11 @@ word __rg-add
 end
 compile-only
 
-#__rg-bytes [* | pc:int] -> [* | set:ptr]
+[* | pc:int] -> [* | set:ptr]
 word __rg-bytes __rg-set dup rot __rg-add end
 compile-only
 
-#__rg-walk [*, set:ptr, seen:ptr | pc:int] -> [*]
+[*, set:ptr, seen:ptr | pc:int] -> [*]
 word __rg-walk
     let s seen pc in
         begin
@@ -428,9 +428,9 @@ word __rg-walk
 end
 compile-only
 
-#__rg-first [* | pc:int] -> [* | set:ptr]
 # What the text has to go on with for a match to go on from pc: another byte,
 # or an end that is not in the set, and it fails.
+[* | pc:int] -> [* | set:ptr]
 word __rg-first
     __rg-set __rg_np @ 1 + halloc let pc s seen in
         seen __rg_np @ 1 + memzero
@@ -442,22 +442,22 @@ word __rg-first
 end
 compile-only
 
-#__rg-share? [*, set:ptr | set2:ptr] -> [* | flag:flag]
+[*, set:ptr | set2:ptr] -> [* | bool]
 word __rg-share? 0 __rg-both end
 compile-only
 
-#__rg-in? [*, set:ptr | set2:ptr] -> [* | flag:flag]
 # Whether the first is a part of the second.
+[*, set:ptr | set2:ptr] -> [* | bool]
 word __rg-in? 1 __rg-both not end
 compile-only
 
-#__rg-all? [*, set:ptr | n:int] -> [* | flag:flag]
 # The first n are all in it (256: every byte, 257: the end too).
+[*, set:ptr | n:int] -> [* | bool]
 word __rg-all? swap 0 0 __rg-until <= end
 compile-only
 
-#__rg-ranges [*, set:ptr | in:flag] -> [* | list]
 # The ranges of bytes in the set (or not in it), as lo, hi, lo, hi, ...
+[*, set:ptr | in:bool] -> [* | list:any]
 word __rg-ranges
     list-new 0 let s want out at in
         begin
@@ -472,10 +472,10 @@ word __rg-ranges
 end
 compile-only
 
-#__rg-usable? [* | set:ptr] -> [* | flag:flag]
 # Right after __rg-first: whether going on only with a byte of the set changes
 # nothing.  With a look-around or a back-reference the choices on the way have
 # to be counted, as regex.sl's do.
+[* | set:ptr] -> [* | bool]
 word __rg-usable?
     let s in
         __rg_hard @ __rg_quiet @ 0 == and if 0 ret end
@@ -514,18 +514,18 @@ const __RG_CELLS 22     # the captures, and the repetitions' cells
 
 const __RG_ROOM 1024    # the entries that are in the frame, in bytes
 
-#__rg-slot [* | n:int] -> [* | text]
 # A cell of the frame.
+[* | n:int] -> [* | text:any]
 word __rg-slot 8 * __rg-n "[rsp + " swap string-append "]" string-append end
 compile-only
 
-#__rg-cell [* | c:int] -> [* | text]
 # A capture cell.
+[* | c:int] -> [* | text:any]
 word __rg-cell __RG_CELLS + __rg-slot end
 compile-only
 
-#__rg-xmm [*, m | byte:int] -> [* | text]
 # The register that holds the byte 16 times, "" when all are taken.
+[*, m:any | byte:int] -> [* | text:any]
 word __rg-xmm
     let m b in
         m "xmm" __rg-get let x in
@@ -539,8 +539,8 @@ word __rg-xmm
 end
 compile-only
 
-#__rg-fold? [*, lo:int, hi:int, lo2:int | hi2:int] -> [* | flag:flag]
 # Whether the second range is the first with the bit that makes a letter small.
+[*, lo:int, hi:int, lo2:int | hi2:int] -> [* | bool]
 word __rg-fold?
     let lo hi lo2 hi2 in
         lo2 lo - 32 == hi2 hi - 32 == and lo 32 band 0 == and hi 32 band 0 == and lo 5 shr hi 5 shr == and
@@ -548,9 +548,9 @@ word __rg-fold?
 end
 compile-only
 
-#__rg-word [*, set:ptr | q:int] -> [* | bits:int]
 # The set's bytes from 64 * q on, a bit each.
-:asm __rg-word [*, set:ptr:rdi | q:int:rcx] -> [* | bits:int:rax] {
+[*, set:ptr:rdi | q:int:rcx] -> [* | bits:int:rax]
+:asm __rg-word {
     shl rcx, 6
     add rdi, rcx
     xor eax, eax
@@ -564,8 +564,8 @@ compile-only
 ;
 compile-only
 
-#__rg-range [*, m, lo:int, hi:int | to] -> [*]
 # Jumps to the label when the byte in eax is one of the range.  Takes rcx.
+[*, m:any, lo:int, hi:int | to:any] -> [*]
 word __rg-range
     let m lo hi to in
         lo hi == if m nil "cmp eax, " lo __rg-n __rg-put m nil "je " to __rg-put ret end
@@ -576,9 +576,9 @@ word __rg-range
 end
 compile-only
 
-#__rg-part [*, m, set:ptr, want:flag, q:int, to | out] -> [*]
 # The test of a byte that is known to be in the set's quarter q; out nil: goes
 # on instead.
+[*, m:any, set:ptr, want:bool, q:int, to:any | out:any] -> [*]
 word __rg-part
     let m s want q to out in
         s q __rg-word let w in
@@ -595,9 +595,9 @@ word __rg-part
 end
 compile-only
 
-#__rg-bits [*, m, set:ptr, want:flag, to | out] -> [*]
 # __rg-test for a set of many ranges: 64 bytes of it are a number, a bit each.
 # out is the label that follows.
+[*, m:any, set:ptr, want:bool, to:any | out:any] -> [*]
 word __rg-bits
     __rg-label __rg-label __rg-label let m s want to out q1 q2 q3 in
         s 2 __rg-word s 3 __rg-word let w2 w3 in
@@ -626,9 +626,9 @@ word __rg-bits
 end
 compile-only
 
-#__rg-test [*, m, set:ptr, in:flag | to] -> [*]
 # Jumps to the label when the byte in eax is in the set (or is not), goes on
 # when not.  Takes rcx.
+[*, m:any, set:ptr, in:bool | to:any] -> [*]
 word __rg-test
     let m s want to in
         s 1 __rg-ranges s 0 __rg-ranges 1 let yes no pos in
@@ -682,8 +682,8 @@ word __rg-test
 end
 compile-only
 
-#__rg-swap [* | m] -> [*]
 # Lines go to the part after the code (see __rg-put), or back to the code.
+[* | m:any] -> [*]
 word __rg-swap
     let m in
         m "code" __rg-get m "late" __rg-get let code late in
@@ -693,17 +693,17 @@ word __rg-swap
 end
 compile-only
 
-#__rg-fail [* | m] -> [* | text]
 # Where to go on when the match fails here.
+[* | m:any] -> [* | text:any]
 word __rg-fail
     "fail" __rg-get dup nil? if drop __rg_pushed @ if ".fail" else ".next" end end
 end
 compile-only
 
-#__rg-vectors? [*, m | set:ptr] -> [* | flag:flag]
 # Whether a scan looks for the bytes that are not in the set 16 at a time: when
 # they are few enough, and the set large, so that a scan is long.  Their
 # registers are taken.
+[*, m:any | set:ptr] -> [* | bool]
 word __rg-vectors?
     0 let m s size in
         256 for b in s b + u8@ size+! end
@@ -722,8 +722,8 @@ word __rg-vectors?
 end
 compile-only
 
-#__rg-load [*, m | to] -> [*]
 # The byte here in eax; to the label when there is none.
+[*, m:any | to:any] -> [*]
 word __rg-load
     let m to in
         m nil "cmp rdi, r8" __rg-put
@@ -733,9 +733,9 @@ word __rg-load
 end
 compile-only
 
-#__rg-scan [*, m | set:ptr] -> [*]
 # Goes on to the first byte that is not in the set, or to the end.  Takes rax,
 # rcx and xmm1 to xmm3.
+[*, m:any | set:ptr] -> [*]
 word __rg-scan
     __rg-label __rg-label __rg-label __rg-label let m s next scalar found done in
         s 256 __rg-all? if m nil "mov rdi, r8" __rg-put ret end
@@ -792,8 +792,8 @@ word __rg-scan
 end
 compile-only
 
-#__rg-less [* | set:ptr] -> [* | set:ptr]
 # The bytes that are not in the set (and the end).
+[* | set:ptr] -> [* | set:ptr]
 word __rg-less
     __rg-set let s t in
         257 for b in s b + u8@ 0 == if t b + 1 u8! end end
@@ -802,13 +802,13 @@ word __rg-less
 end
 compile-only
 
-#__rg-count [* | m] -> [* | n]
 # One more choice that is counted: its number.
+[* | m:any] -> [* | n:int]
 word __rg-count drop __rg_choices @ __rg-n __rg_choices 1 +! end
 compile-only
 
-#__rg-choice [*, m | number] -> [*]
 # Counts a choice.  In a long search it is noted, and fails when it was before.
+[*, m:any | number:any] -> [*]
 word __rg-choice
     __rg-label __rg-label __rg-label let m n on late back in
         m nil "sub r9, 1" __rg-put
@@ -829,8 +829,8 @@ word __rg-choice
 end
 compile-only
 
-#__rg-room [* | m] -> [*]
 # Room for two entries.
+[* | m:any] -> [*]
 word __rg-room
     __rg-label __rg-label let m go late in
         m nil go ":" __rg-put
@@ -845,8 +845,8 @@ word __rg-room
 end
 compile-only
 
-#__rg-push [*, m | to] -> [*]
 # A choice to go back to: the code at the label, with rdi as it is.
+[*, m:any | to:any] -> [*]
 word __rg-push
     let m to in
         m __rg-room
@@ -859,8 +859,8 @@ word __rg-push
 end
 compile-only
 
-#__rg-goto [*, m, pc:int | next:int] -> [*]
 # To the code of an instruction, unless it is the one that follows.
+[*, m:any, pc:int | next:int] -> [*]
 word __rg-goto
     let m pc next in
         pc next != if m nil "jmp " pc __rg-at __rg-put end
@@ -868,9 +868,9 @@ word __rg-goto
 end
 compile-only
 
-#__rg-tried [* | m] -> [*]
 # In the loop the pattern begins with, at its end: a match that starts at a
 # byte it took would go on as this one, so the next start is after here.
+[* | m:any] -> [*]
 word __rg-tried
     let m in
         m nil "lea rax, [rdi + 1]" __rg-put
@@ -879,8 +879,8 @@ word __rg-tried
 end
 compile-only
 
-#__rg-greedy [*, m | pc:int] -> [*]
 # A greedy loop over one byte or set.
+[*, m:any | pc:int] -> [*]
 word __rg-greedy
     dup 1 + __rg-bytes over 3 + __rg-first 0 let m pc s f tells in
         # (tells: a place to go on from has a byte of f, or it is the end)
@@ -1001,8 +1001,8 @@ word __rg-greedy
 end
 compile-only
 
-#__rg-lazy [*, m | pc:int] -> [*]
 # A lazy loop over one byte or set.
+[*, m:any | pc:int] -> [*]
 word __rg-lazy
     dup 1 + __rg-bytes over 3 + __rg-first 0 __rg-set let m pc s f tells stop in
         f __rg-usable? tells!
@@ -1091,8 +1091,8 @@ word __rg-lazy
 end
 compile-only
 
-#__rg-split [*, m | pc:int] -> [*]
 # A choice.
+[*, m:any | pc:int] -> [*]
 word __rg-split
     dup __rg-a over __rg-b let m pc a b in
         a __rg-first dup __rg-usable? b __rg-first dup __rg-usable? let fa ta fb tb in
@@ -1133,9 +1133,9 @@ word __rg-split
 end
 compile-only
 
-#__rg-bytes-run [* | pc:int] -> [* | n:int]
 # How many instructions from pc on take a byte each and are only reached in
 # order.
+[* | pc:int] -> [* | n:int]
 word __rg-bytes-run
     1 let pc n in
         while pc n + __rg_np @ < and-if pc n + __rg-byte? pc n + 1 __rg-mark? not and end do 1 n+! end
@@ -1144,8 +1144,8 @@ word __rg-bytes-run
 end
 compile-only
 
-#__rg-literal [*, pc:int | n:int] -> [* | n:int]
 # How many of the n instructions from pc on are bytes.
+[*, pc:int | n:int] -> [* | n:int]
 word __rg-literal
     0 let pc n k in
         while k n < and-if pc k + __rg-op __RG_CHAR == end do 1 k+! end
@@ -1154,8 +1154,8 @@ word __rg-literal
 end
 compile-only
 
-#__rg-little [*, pc:int | n:int] -> [* | value:int]
 # n bytes as a number, as a load of a cell or a part of one has them.
+[*, pc:int | n:int] -> [* | value:int]
 word __rg-little
     0 let pc n v in
         n for k in pc k + __rg-a k 8 * shl v bor v! end
@@ -1165,8 +1165,8 @@ word __rg-little
 end
 compile-only
 
-#__rg-take [*, m, pc:int | n:int] -> [*]
 # The n instructions from pc on that take a byte each.
+[*, m:any, pc:int | n:int] -> [*]
 word __rg-take
     0 let m pc n i in
         m __rg-fail let to in
@@ -1210,10 +1210,10 @@ word __rg-take
 end
 compile-only
 
-#__rg-plain? [*, c:int | pc:int] -> [* | flag:flag]
 # Whether the capture cell c is written by the instruction at pc alone, by
 # every match and before it is read, so that its old value is not needed after
 # a failure.
+[*, c:int | pc:int] -> [* | bool]
 word __rg-plain?
     let c pc in
         pc 2 __rg-mark? if 0 ret end
@@ -1226,8 +1226,8 @@ word __rg-plain?
 end
 compile-only
 
-#__rg-save [*, m | pc:int] -> [*]
 # The place is noted in a capture cell.
+[*, m:any | pc:int] -> [*]
 word __rg-save
     dup __rg-a let m pc c in
         # (the whole match's: .start and .match have them)
@@ -1247,8 +1247,8 @@ word __rg-save
 end
 compile-only
 
-#__rg-word-set [*] -> [* | set:ptr]
 # The bytes of a word (\w).
+[*] -> [* | set:ptr]
 word __rg-word-set
     __rg-set let s in
         256 for b in
@@ -1259,8 +1259,8 @@ word __rg-word-set
 end
 compile-only
 
-#__rg-boundary [*, m | is:flag] -> [*]
 # \b, or \B.
+[*, m:any | is:bool] -> [*]
 word __rg-boundary
     __rg-label __rg-label __rg-word-set let m is one two s in
         m nil "xor edx, edx" __rg-put
@@ -1280,8 +1280,8 @@ word __rg-boundary
 end
 compile-only
 
-#__rg-anchor [*, m | pc:int] -> [*]
 # ^ $ \A \Z.
+[*, m:any | pc:int] -> [*]
 word __rg-anchor
     dup __rg-op over __rg-a __rg-label let m pc op lines ok in
         op __RG_STRBEG == op __RG_BOL == or if
@@ -1308,8 +1308,8 @@ word __rg-anchor
 end
 compile-only
 
-#__rg-back-reference [*, m | pc:int] -> [*]
 # The text of a group again.
+[*, m:any | pc:int] -> [*]
 word __rg-back-reference
     dup __rg-a over __rg-b __rg-label __rg-label let m pc g small next done in
         m nil "mov rdx, " g 2 * __rg-cell __rg-put
@@ -1353,13 +1353,13 @@ word __rg-back-reference
 end
 compile-only
 
-#__rg-slots [* | n:int] -> [* | first:int]
 # Cells of the frame.
+[* | n:int] -> [* | first:int]
 word __rg-slots __rg_slots @ swap __rg_slots+! end
 compile-only
 
-#__rg-simple? [* | pc:int] -> [* | flag:flag]
 # A look-around that has no choice and no group in it.
+[* | pc:int] -> [* | bool]
 word __rg-simple?
     dup __rg-a 1 - let pc last in
         begin
@@ -1371,8 +1371,8 @@ word __rg-simple?
 end
 compile-only
 
-#__rg-look-end [*, m | look] -> [*]
 # The state from before the look-around.
+[*, m:any | look:any] -> [*]
 word __rg-look-end
     dup "at" __rg-get let m k at in
         k "simple" __rg-get not if
@@ -1392,8 +1392,8 @@ word __rg-look-end
 end
 compile-only
 
-#__rg-look [*, m | pc:int] -> [*]
 # The start of a look-around; its instructions follow, up to its end.
+[*, m:any | pc:int] -> [*]
 word __rg-look
     dup __rg-a over __rg-b dup 3 band swap 4 / list-new 0 __rg-label let m pc after kind width cs at no in
         pc __rg-simple? let simple in
@@ -1445,8 +1445,8 @@ word __rg-look
 end
 compile-only
 
-#__rg-looked [* | m] -> [*]
 # The end of a look-around's instructions.
+[* | m:any] -> [*]
 word __rg-looked
     let m in
         m "looks" __rg-get let ks in
@@ -1465,8 +1465,8 @@ word __rg-looked
 end
 compile-only
 
-#__rg-one [*, m | pc:int] -> [* | next:int]
 # The code of the instruction at pc, and of those it is one with.
+[*, m:any | pc:int] -> [* | next:int]
 word __rg-one
     dup __rg-op let m pc op in
         m nil pc __rg-at ":" __rg-put
@@ -1511,8 +1511,8 @@ compile-only
 #  Compile time: the start of a match, and the parts all patterns have
 # ---------------------------------------------------------------------------
 
-#__rg-prefix [*] -> [*, pc:int | n:int]
 # The bytes the pattern begins with: the first's instruction, and how many.
+[*] -> [*, pc:int | n:int]
 word __rg-prefix
     0 let pc in
         while pc __rg-op __RG_SAVE == do 1 pc+! end
@@ -1521,8 +1521,8 @@ word __rg-prefix
 end
 compile-only
 
-#__rg-common [* | c:int] -> [* | n:int]
 # About how common a byte is in texts.
+[* | c:int] -> [* | n:int]
 word __rg-common
     let c in
         " etaoinsrhldcumfpgwybvkxjqz" let letters in
@@ -1540,8 +1540,8 @@ word __rg-common
 end
 compile-only
 
-#__rg-rare [*, pc:int, n:int | but:int] -> [* | i:int]
 # Which of the n bytes from pc on is the least common, but not number `but`.
+[*, pc:int, n:int | but:int] -> [* | i:int]
 word __rg-rare
     -1 1000 let pc n but best least in
         n for i in
@@ -1552,16 +1552,16 @@ word __rg-rare
 end
 compile-only
 
-#__rg-rarest [*, pc:int | n:int] -> [*, i:int | j:int]
 # The two least common of the first 16 of them, by their number.
+[*, pc:int | n:int] -> [*, i:int | j:int]
 word __rg-rarest
     16 min let pc n in pc n -1 __rg-rare let i in i pc n i __rg-rare end end
 end
 compile-only
 
-#__rg-find-bytes [*, m, pc:int | n:int] -> [*]
 # The next place with the n bytes the pattern begins with: 16 places at a time
 # where two of them are, the two least common.
+[*, m:any, pc:int | n:int] -> [*]
 word __rg-find-bytes
     2dup __rg-rarest __rg-label __rg-label __rg-label let m pc n i j next found few in
         pc i + __rg-a pc j + __rg-a let ci cj in
@@ -1596,9 +1596,9 @@ word __rg-find-bytes
 end
 compile-only
 
-#__rg-find [* | m] -> [*]
 # .next, where a failed match goes on: the next start, and .find, the first one
 # from rdi on; .start.
+[* | m:any] -> [*]
 word __rg-find
     __rg-prefix 0 __rg-first dup __rg-usable? let m pc n f usable in
         # (a pattern that begins with \A as one that begins with ^)
@@ -1653,13 +1653,13 @@ word __rg-find
 end
 compile-only
 
-#__rg-frame [*] -> [* | n:int]
 # The bytes of the frame.
+[*] -> [* | n:int]
 word __rg-frame __rg_slots @ 8 * __rg_pushed @ if __RG_ROOM + end 15 + -16 band end
 compile-only
 
-#__rg-registers [*, m | back:flag] -> [*]
 # The registers a system call takes, to cells of the frame, or back.
+[*, m:any | back:bool] -> [*]
 word __rg-registers
     "rcx rax rdi rsi rdx r8 r10 r11 r9" " " string-split let m back rs in
         rs list-length for i in
@@ -1669,8 +1669,8 @@ word __rg-registers
 end
 compile-only
 
-#__rg-map [* | m] -> [*]
 # rsi bytes from the system, zeros: their address in rax, or a negative number.
+[* | m:any] -> [*]
 word __rg-map
     let m in
         m nil "xor edi, edi" __rg-put
@@ -1684,11 +1684,11 @@ word __rg-map
 end
 compile-only
 
-#__rg-noting [* | m] -> [*]
 # .note: the choice number eax at the place rdi; eax is 1 when it was noted
 # before.  .begin: many steps have been taken: from here on the choices are
 # noted, a bit each, and one that failed is not taken again, or only counted
 # when the bits would take over 64 MB.  Both go on at rcx.
+[* | m:any] -> [*]
 word __rg-noting
     __rg_nreg @ 4 <= let m can in
         m nil ".note:" __rg-put
@@ -1759,8 +1759,8 @@ word __rg-noting
 end
 compile-only
 
-#__rg-growing [* | m] -> [*]
 # .grow: more room for the choices to go back to; goes on at rcx.
+[* | m:any] -> [*]
 word __rg-growing
     let m in
         m nil ".grow:" __rg-put
@@ -1803,8 +1803,8 @@ word __rg-growing
 end
 compile-only
 
-#__rg-result [* | m] -> [*]
 # .match: a match from .start's place to rdi; .none: no match.
+[* | m:any] -> [*]
 word __rg-result
     let m in
         m nil ".match:" __rg-put
@@ -1847,8 +1847,8 @@ word __rg-result
 end
 compile-only
 
-#__rg-done [* | m] -> [*]
 # .done, the end of the code: ecx is the result.
+[* | m:any] -> [*]
 word __rg-done
     let m in
         m nil ".done:" __rg-put
@@ -1880,8 +1880,8 @@ word __rg-done
 end
 compile-only
 
-#__rg-begin [* | m] -> [*]
 # The code before .find.
+[* | m:any] -> [*]
 word __rg-begin
     __rg_choices @ __rg_hard @ not and let m noted in
         m nil "sub rsp, " __rg-frame __rg-n __rg-put
@@ -1937,9 +1937,9 @@ word __rg-begin
 end
 compile-only
 
-#__rg-notes [*] -> [*]
 # What the instructions say about each other (see __rg_marks), and the
 # pattern's kind.
+[*] -> [*]
 word __rg-notes
     __rg_np @ 1 + dup halloc dup rot memzero __rg_marks!
     __rg_np @ 2 + 8 * dup halloc dup rot memzero 0 let skipped deep in
@@ -1977,8 +1977,8 @@ word __rg-notes
 end
 compile-only
 
-#__rg-head-loop [*] -> [*]
 # Finds the loop over one byte or set the pattern begins with.
+[*] -> [*]
 word __rg-head-loop
     0 let pc in
         __rg_hard @ __rg_nreg @ or if ret end
@@ -1998,8 +1998,8 @@ word __rg-head-loop
 end
 compile-only
 
-#__rg-code [* | re:ptr] -> [* | asm]
 # The body of NAME.__run for a compiled regex.
+[* | re:ptr] -> [* | asm:any]
 word __rg-code
     let re in
         re @ __rg_prog! re 8 + @ __rg_np! re 16 + @ __rg_ng!
@@ -2059,8 +2059,8 @@ compile-only
 #  Compile time: regex NAME "PATTERN"
 # ---------------------------------------------------------------------------
 
-#__rg-error [*, message | token] -> [*]
 # An error at the token.
+[*, message:any | token:any] -> [*]
 word __rg-error
     let msg tok in
         "error" "regex-invalid" "ct_diagnostic" nil msg tok token-origin list-new
@@ -2069,13 +2069,13 @@ word __rg-error
 end
 compile-only
 
-#__rg-text? [* | token] -> [* | flag]
 # Whether it is a string literal.
+[* | token:any] -> [* | bool]
 word __rg-text? dup nil? if drop 0 else token-lexeme "\"" string-starts-with? end end
 compile-only
 
-#__rg-utf8 [*, addr:ptr | c:int] -> [* | n:int]
 # Writes a character's bytes.
+[*, addr:ptr | c:int] -> [* | n:int]
 word __rg-utf8
     let p u in
         u 0x80 < if p u u8! 1 ret end
@@ -2086,13 +2086,13 @@ word __rg-utf8
 end
 compile-only
 
-#__rg-byte [*, addr:ptr | b:int] -> [* | n:int]
 # Writes a byte of a \xHH.
+[*, addr:ptr | b:int] -> [* | n:int]
 word __rg-byte u8! 1 end
 compile-only
 
-#__rg-read [* | tokens] -> [*, text:ptr, len:int | places]
 # The bytes of the literals, and for each the token and the place in it.
+[* | tokens:any] -> [*, text:ptr, len:int | places:any]
 word __rg-read
     0 list-new let toks n places in
         toks list-length for i in toks i list-get token-lexeme string-utf8-length n+! end
@@ -2136,9 +2136,9 @@ word __rg-read
 end
 compile-only
 
-#__rg-place [*, toks, places | at:int] -> [* | token]
 # The part of the literal the byte is written as; past the last one, the quote
 # that ends it.
+[*, toks:any, places:any | at:int] -> [* | token:any]
 word __rg-place
     let toks places at in
         at places list-length < if
@@ -2150,8 +2150,8 @@ word __rg-place
 end
 compile-only
 
-#__rg-wrong [*, toks | places] -> [*]
 # regex.sl's error, where it is.
+[*, toks:any | places:any] -> [*]
 word __rg-wrong
     let toks places in
         _re_error @ _re_message let msg in
@@ -2165,8 +2165,8 @@ word __rg-wrong
 end
 compile-only
 
-#__rg-names [*, text:ptr, len:int, toks | places] -> [* | names]
 # The field of each group.
+[*, text:ptr, len:int, toks:any | places:any] -> [* | names:any]
 word __rg-names
     list-new 0 let t n toks places names i in
         while i n < do
@@ -2206,8 +2206,8 @@ word __rg-names
 end
 compile-only
 
-#__rg-words [*, out, token | text] -> [*]
 # Words, with one blank between two, at the token.
+[*, out:any, token:any | text:any] -> [*]
 word __rg-words
     " " string-split let out tok ws in
         ws list-length for i in ws i list-get dup "" string-equal? if drop else out swap tok swap token-with-lexeme list-append drop end end
@@ -2215,8 +2215,8 @@ word __rg-words
 end
 compile-only
 
-#__rg-word-of [*, out, name, rest, effect | body] -> [*]
 # The word NAME.rest.
+[*, out:any, name:any, rest:any, effect:any | body:any] -> [*]
 word __rg-word-of
     let out name rest effect body in
         name token-lexeme rest string-append let full in
@@ -2227,17 +2227,17 @@ word __rg-word-of
 end
 compile-only
 
-#__rg-own-words [*, out, name | groups:int] -> [*]
+[*, out:any, name:any | groups:int] -> [*]
 word __rg-own-words
     let out name groups in
         name token-lexeme nil " &" name token-lexeme ".__run " groups 16 * __rg-n " " __rg-join let n run in
-            out name ".matches?" "[*, text:ptr | len:int] -> [* | flag:flag]"
+            out name ".matches?" "[*, text:ptr | len:int] -> [* | bool]"
                 nil "let t n in 0 t n 0 0 " n ".__run end" __rg-join __rg-word-of
             out name ".search" nil "[*, text:ptr | len:int] -> [* | m:" n "]" __rg-join
                 nil "let t n in " n ".__place t n 0 0 " n ".__run if " n ".__place else 0 end end" __rg-join __rg-word-of
-            out name ".search_from" nil "[*, m:" n ", text:ptr, len:int | start:int] -> [* | found:flag]" __rg-join
+            out name ".search_from" nil "[*, m:" n ", text:ptr, len:int | start:int] -> [* | found:bool]" __rg-join
                 nil "0 " n ".__run" __rg-join __rg-word-of
-            out name ".next" nil "[*, m:" n ", text:ptr | len:int] -> [* | found:flag]" __rg-join
+            out name ".next" nil "[*, m:" n ", text:ptr | len:int] -> [* | found:bool]" __rg-join
                 nil "let m t n in &" n ".__run m t n _rxw_next end" __rg-join __rg-word-of
             out name ".count" "[*, text:ptr | len:int] -> [* | n:int]" nil "let t n in" run "t n _rxw_count end" __rg-join __rg-word-of
             out name ".find_all" "[*, text:ptr | len:int] -> [* | sl:ptr]" nil "let t n in" run "t n _rxw_find_all end" __rg-join __rg-word-of
@@ -2249,27 +2249,27 @@ word __rg-own-words
 end
 compile-only
 
-#__rg-make [*, name, toks, places, names | re:ptr] -> [*]
 # The struct and the words.
+[*, name:any, toks:any, places:any, names:any | re:ptr] -> [*]
 word __rg-make
     list-new let name toks places names re out in
         name token-lexeme let n in
             out name nil "struct " n " field all str" __rg-join __rg-words
             names list-length for i in out name nil " field " names i list-get " str" __rg-join __rg-words end
             out name "end" __rg-words
-            out name "[*, m:rax, text:rsi, len:rdx, start:rdi | must:rcx] -> [* | found:rax]" token-with-lexeme list-append drop
+            out name "[*, m:any:rax, text:any:rsi, len:int:rdx, start:any:rdi | must:any:rcx] -> [* | found:any:rax]" token-with-lexeme list-append drop
             out name nil ":asm " n ".__run {" __rg-join __rg-words
             out name re __rg-code token-with-lexeme list-append drop
             out name "} ;" __rg-words
             # (NAME.search's place)
             "regex_place" gensym let place in
                 nil "alignb 8\n" place ": resq " names list-length 1 + 2 * __rg-n "\n" __rg-join ct-output-append-bss
-                out name "[*] -> [* | m:rax]" token-with-lexeme list-append drop
+                out name "[*] -> [* | m:any:rax]" token-with-lexeme list-append drop
                 out name nil ":asm " n ".__place {" __rg-join __rg-words
                 out name nil " lea rax, [rel " place "] " __rg-join token-with-lexeme list-append drop
                 out name "} ;" __rg-words
             end
-            n ".__run" string-append "[*, m:ptr, text:ptr, len:int, start:int | must:int] -> [* | found:flag]" ct-definition-set-kinds drop
+            n ".__run" string-append "[*, m:ptr, text:ptr, len:int, start:int | must:int] -> [* | found:bool]" ct-definition-set-kinds drop
             n ".__place" string-append nil "[*] -> [* | m:" n "]" __rg-join ct-definition-set-kinds drop
             out name names list-length 1 + __rg-own-words
         end
@@ -2278,8 +2278,8 @@ word __rg-make
 end
 compile-only
 
-#regex [*] -> [*]
 # regex NAME "PATTERN": see the top.
+[*] -> [*]
 word regex
     ct-parser-current list-new let at toks in
         ct-parser-definition nil? not if "regex stands at the top level" at __rg-error end
@@ -2303,6 +2303,7 @@ end
 immediate
 compile-only
 
+[*] -> [*]
 word __rg-forms-on "regex NAME" ct-parser-register-definition-form end
 compile-only
 compile-time __rg-forms-on

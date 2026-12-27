@@ -24,16 +24,16 @@ import dyn_arr.sl
 import regex.sl
 import short_circuit.sl
 
-#sample [*] -> [*, addr | len]
 # A program using most of the syntax, formatted as `l2 fmt` formats it
 # (checked below); the indentation tests strip its indentation and expect
 # an editor to put it back.
+[*] -> [*, addr:ptr | len:int]
 word sample
     "import stdlib.sl
 import gen.sl as g
 
 # a comment
-#classify [* | n] -> [* | addr, len]
+[* | n:int] -> [* | str]
 word classify
     dup 0 < if
         drop \"negative\"
@@ -48,7 +48,7 @@ word classify
     end
 end
 
-#size [* | n] -> [* | addr, len]
+[* | n:int] -> [* | str]
 word size
     dup 0 < if
         drop \"minus\"
@@ -150,13 +150,14 @@ end
     ret
 } ;
 
-:asm sum [*, a:rax | b:rbx] -> [* | c:rax] {
+[*, a:int:rax | b:int:rbx] -> [* | int:rax]
+:asm sum {
     add rax, rbx
 } ;
 
-:asm sum3 [*, a:rax, b:rbx
-    | c:rcx] ->
-    [* | d:rax]
+[*, a:int:rax, b:int:rbx
+ | c:int:rcx] -> [* | int:rax]
+:asm sum3
 {
     add rax, rbx
     add rax, rcx
@@ -186,10 +187,10 @@ returns-twice
 "
 end
 
-#dsl-stub [*] -> [*, addr | len]
 # Evaluates grammar.js (node dsl.js GRAMMAR) with a stand-in for
 # tree-sitter's DSL and prints the grammar as grammar.json (the format
 # `tree-sitter generate` writes).
+[*] -> [*, addr:ptr | len:int]
 word dsl-stub
     "
 const path = require('path');
@@ -237,8 +238,8 @@ process.stdout.write(JSON.stringify(require(path.resolve(process.argv[2]))));
 "
 end
 
-#tslexer-stub [*] -> [*, addr | len]
 # tree_sitter/parser.h as much of it as the external scanner uses.
+[*] -> [*, addr:ptr | len:int]
 word tslexer-stub
     "
 #ifndef TREE_SITTER_PARSER_H_
@@ -261,10 +262,10 @@ struct TSLexer {
 "
 end
 
-#vim-checks [*] -> [*, addr | len]
 # The Vim script run in the editor: settings, the syntax groups at the
 # probes, the sample reindented, lines typed, the repository's files
 # reindented; what it finds goes to g:l2_result.
+[*] -> [*, addr:ptr | len:int]
 word vim-checks
     "
 let s:out = []
@@ -313,38 +314,38 @@ end
 #  Helpers
 # ---------------------------------------------------------------------------
 
-#ed-path [*, rel | rel_len] -> [*, addr | len]
 # editors/REL, absolute (a new string).
+[*, rel:ptr | rel_len:int] -> [*, addr:ptr | len:int]
 word ed-path "editors/" 2swap str_cat root-path end
 
-#/rest [*, addr, len | n] -> [*, addr | len]
 # The string without its first n bytes.
+[*, addr:ptr, len:int | n:int] -> [*, addr:ptr | len:int]
 word /rest tuck - -rot + swap end
 
-#read-file [*, path | path_len] -> [*, addr | len]
 # The file's contents (the test fails when it cannot be read).
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word read-file
     2dup file_read if 2swap 2drop ret end
     2drop "cannot read " 2swap str_cat fail-test ""
 end
 
-#format-text [*, text | text_len] -> [*, addr | len]
 # The text as the formatter writes it (tools/l2fmt.sl's -, reading stdin;
 # a new string).
+[*, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word format-text
     l2fmt-cmd "-" cmd_arg -rot cmd_stdin
     120000 cmd_timeout run
     out "" str_cat
 end
 
-#add [*, list, addr | len] -> [*]
 # Adds the string to the string list kept in the global LIST.
+[*, list:ptr, addr:ptr | len:int] -> [*]
 word add
     let g a n in g @ a n strlist_push g swap ! end
 end
 
-#uniq [* | sl] -> [* | sl]
 # A new list of the list's strings, sorted, each once.
+[* | sl:ptr] -> [* | sl:ptr]
 word uniq
     strlist_sort strlist_new
     let sl out_ in
@@ -358,9 +359,9 @@ word uniq
     end
 end
 
-#minus [*, a | b] -> [*, addr | len]
 # The strings of list A that list B does not hold, sorted, each once,
 # separated by spaces ("" when there are none).
+[*, a:ptr | b:ptr] -> [*, addr:ptr | len:int]
 word minus
     let a b in
         strlist_new
@@ -372,17 +373,17 @@ word minus
     end
 end
 
-#problem [*, list, what, what_len, items | items_len] -> [*]
 # Adds "WHAT: ITEMS" to the string list kept in the global LIST when
 # ITEMS is not empty.
+[*, list:ptr, what:ptr, what_len:int, items:ptr | items_len:int] -> [*]
 word problem
     let g w wn s sn in
         sn if g w wn ": " str_cat s sn str_cat add end
     end
 end
 
-#jget [*, node, key | key_len] -> [* | node]
 # The member KEY of the JSON object (the test fails when there is none).
+[*, node:ptr, key:ptr | key_len:int] -> [* | node:ptr]
 word jget
     let o k kn in
         o 0 == if "no object for " k kn str_cat fail-test 0 ret end
@@ -392,27 +393,27 @@ word jget
     end
 end
 
-#jstr [*, node, key | key_len] -> [*, addr | len]
 # The string member KEY of the JSON object (the test fails when there is
 # none).
+[*, node:ptr, key:ptr | key_len:int] -> [*, addr:ptr | len:int]
 word jstr
     jget dup json_type JSON_STRING != if drop "not a string" fail-test "" ret end
     json_str
 end
 
-#json-file [*, path | path_len] -> [* | node]
 # The file's JSON (the test fails when it does not parse).
+[*, path:ptr | path_len:int] -> [* | node:ptr]
 word json-file
     2dup read-file json_parse
     dup 0 == if drop " is not JSON" str_cat fail-test 0 else nip nip end
 end
 
-#key-of? [*, object, key | key_len] -> [* | flag]
 # Whether the JSON object has a member KEY.
+[*, object:ptr, key:ptr | key_len:int] -> [* | bool]
 word key-of? json_get 0 != end
 
-#array-has? [*, array, addr | len] -> [* | flag]
 # Whether the JSON array holds the string.
+[*, array:ptr, addr:ptr | len:int] -> [* | bool]
 word array-has?
     let a s n in
         0
@@ -423,32 +424,32 @@ word array-has?
     end
 end
 
-#c-compiler [*] -> [*, addr, len | found]
 # cc, gcc or clang, the first on PATH.
+[*] -> [*, addr:ptr, len:int | found:bool]
 word c-compiler
     "cc" which if 1 ret end 2drop
     "gcc" which if 1 ret end 2drop
     "clang" which
 end
 
-#need [*, program | program_len] -> [*]
 # Skips the test, "PROGRAM is not installed", unless the program is on
 # PATH.
+[*, program:ptr | program_len:int] -> [*]
 word need
     2dup have? if 2drop ret end
     " is not installed" str_cat skip-test
 end
 
-#sample-lines [*] -> [* | sl]
 # The sample's lines (without its final newline).
+[*] -> [* | sl:ptr]
 word sample-lines
     sample
     while dup 0 > and-if 2dup + 1 - u8@ 10 == end do 1 - end
     10 split_char
 end
 
-#dedented-sample [*] -> [*, addr | len]
 # The sample with the indentation of every line stripped.
+[*] -> [*, addr:ptr | len:int]
 word dedented-sample
     sample-lines
     let sl in
@@ -468,8 +469,8 @@ end
 #  tree-sitter: the grammar (with node)
 # ---------------------------------------------------------------------------
 
-#grammar [*] -> [* | node]
 # grammar.js evaluated with dsl-stub: the grammar as grammar.json.
+[*] -> [* | node:ptr]
 word grammar
     "dsl.js" dsl-stub write-scratch
     let s sn in
@@ -484,10 +485,10 @@ global __named
 global __anon
 global __fields
 
-#walk-rule [* | rule] -> [*]
 # Adds the node types and fields a rule names: strings are anonymous
 # nodes, aliases named or anonymous ones, fields' names fields; tokens
 # are not looked into.
+[* | rule:ptr] -> [*]
 word walk-rule
     let r in
         r "type" jstr
@@ -512,10 +513,10 @@ word walk-rule
     end
 end
 
-#grammar-nodes [* | grammar] -> [*]
 # The grammar's named node types (its rules and externals not starting
 # with _), anonymous node types and field names, into __named, __anon and
 # __fields.
+[* | grammar:ptr] -> [*]
 word grammar-nodes
     strlist_new __named! strlist_new __anon! strlist_new __fields!
     let g in
@@ -540,26 +541,26 @@ word grammar-nodes
     end
 end
 
-#item [*, kind, kind_len, text | text_len] -> [* | node]
 # A query token: {"k": KIND ("str" or "sym"), "v": TEXT}.
+[*, kind:ptr, kind_len:int, text:ptr | text_len:int] -> [* | node:ptr]
 word item
     let k kn t tn in
         json_new_object "k" k kn json_new_str json_set "v" t tn json_new_str json_set
     end
 end
 
-#query-sym-end? [* | byte] -> [* | flag]
 # Whether the byte ends a symbol of a query: white space, ( ) [ ] " or ;.
+[* | byte:int] -> [* | bool]
 word query-sym-end?
     dup is_space? if drop 1 ret end
     dup 40 == over 41 == or over 91 == or over 93 == or over 34 == or swap 59 == or
 end
 
-#parse-query [*, text | text_len] -> [* | forms]
 # The query as nested lists: a JSON array of items (see item) and lists,
 # a list being an array whose first value is its opening "(" or "[" (the
 # test fails when they are unbalanced).  Comments (; to the end of the
 # line) are left out; a string's text is its JSON value.
+[*, text:ptr | text_len:int] -> [* | forms:any]
 word parse-query
     let t n in
         16 da_new json_new_array da_push 0
@@ -629,17 +630,17 @@ global __qnodes
 global __qstrings
 global __qfields
 
-#sym? [* | node] -> [* | flag]
 # Whether the query value is a symbol item.
+[* | node:ptr] -> [* | bool]
 word sym?
     dup json_type JSON_OBJECT != if drop 0 ret end
     "k" json_get json_str "sym" streq
 end
 
-#query-walk [*, items | from] -> [*]
 # Adds the node types (a list's head symbol, but `_` and predicates
 # #...), anonymous strings and fields (NAME: and !NAME) the items from
 # index FROM on use, into __qnodes, __qstrings and __qfields.
+[*, items:ptr | from:int] -> [*]
 word query-walk
     let items i in
         while i items json_len < do
@@ -683,9 +684,9 @@ word query-walk
     end
 end
 
-#sorted-files [*, dir, dir_len, ext | ext_len] -> [* | sl]
 # The files of DIR (absolute) whose name ends with EXT, as absolute paths,
 # in order.
+[*, dir:ptr, dir_len:int, ext:ptr | ext_len:int] -> [* | sl:ptr]
 word sorted-files
     let d dn e en in
         strlist_new
@@ -711,7 +712,7 @@ test "grammar.js loads and has the rules"
         g "word" jstr "word" assert-str=
         g "rules" jget
         let rules in
-            "source_file word_definition asm_definition macro_definition quotation match_block match_arm import_statement extern_declaration callback_declaration struct_definition enum_definition variant_definition variant_case asm_operands string char number comment"
+            "source_file word_definition asm_definition macro_definition quotation match_block match_arm import_statement extern_declaration callback_declaration struct_definition enum_definition variant_definition variant_case effect string char number comment"
             32 split_char
             let names in
                 strlist_new
@@ -749,21 +750,21 @@ test "the queries use the grammar's nodes"
     end
 end
 
-#word-byte? [* | byte] -> [* | flag]
 # Whether the byte is a letter, a digit or _ (\w).
+[* | byte:int] -> [* | bool]
 word word-byte? dup is_alnum? swap 95 == or end
 
-#word-end [*, text, text_len | i] -> [* | j]
 # Where the run of word bytes from i ends.
+[*, text:ptr, text_len:int | i:int] -> [* | j:any]
 word word-end
     let t n i in
         i while dup n < and-if t over + u8@ word-byte? end do 1 + end
     end
 end
 
-#tree-names [*, text | text_len] -> [*]
 # Adds to __qnodes the words right after a "(" in the text (\((\w+)),
 # and to __qfields those right before a ":" ((\w+):).
+[*, text:ptr | text_len:int] -> [*]
 word tree-names
     let t n in
         0
@@ -794,8 +795,8 @@ word tree-names
     end
 end
 
-#rule-line? [*, line, line_len | byte] -> [* | flag]
 # Whether the line is three or more of the byte and nothing else.
+[*, line:ptr, line_len:int | byte:int] -> [* | bool]
 word rule-line?
     let a n b in
         n 3 < if 0 ret end
@@ -867,9 +868,9 @@ end
 #  tree-sitter: the CLI (generate, the corpus, the repository's files)
 # ---------------------------------------------------------------------------
 
-#broken-on-purpose? [*, rel | rel_len] -> [* | flag]
 # Whether the file (a path from the root) is written to fail: it parses
 # with errors on purpose.
+[*, rel:ptr | rel_len:int] -> [* | bool]
 word broken-on-purpose?
     let r rn in
         r rn "tools/diagnostic_cases/" starts_with?
@@ -883,9 +884,9 @@ global __copy_fromn
 global __copy_to
 global __copy_ton
 
-#__copy_visit [*, path, path_len | type] -> [*]
 # walk's callback for copy-tree: makes the directory or copies the file,
 # leaving out node_modules and build (and what is in them).
+[*, path:ptr, path_len:int | type:any] -> [*]
 word __copy_visit
     let p pn type in
         p pn __copy_fromn @ /rest
@@ -898,20 +899,20 @@ word __copy_visit
     end
 end
 
-#copy-tree [*, from, from_len, to | to_len] -> [*]
 # Copies the directory FROM to TO (made), without node_modules and build
 # directories (shutil.copytree with ignore_patterns).
+[*, from:ptr, from_len:int, to:ptr | to_len:int] -> [*]
 word copy-tree
     2dup mkdir_p drop
     __copy_ton! __copy_to! __copy_fromn! __copy_from!
     __copy_from @ __copy_fromn @ q( __copy_visit ) walk ignore
 end
 
-#ts-dir [*] -> [*, addr | len]
 # A copy of the grammar in the scratch directory, where `tree-sitter
 # generate` has run (so the generated parser stays out of the source
 # tree): its path; the test fails when generate fails or reports a
 # conflict.
+[*] -> [*, addr:ptr | len:int]
 word ts-dir
     "tree-sitter-l2" scratch-path
     let d dn in
@@ -967,9 +968,9 @@ end
 
 global __sl_files
 
-#__sl_visit [*, path, path_len | type] -> [*]
 # walk's callback: keeps a .sl file (a copy of its path) outside
 # node_modules.
+[*, path:ptr, path_len:int | type:int] -> [*]
 word __sl_visit
     DT_REG != if 2drop ret end
     2dup ".sl" ends_with? not if 2drop ret end
@@ -977,10 +978,10 @@ word __sl_visit
     str_copy __sl_files @ -rot strlist_push __sl_files!
 end
 
-#repository-sl-files [*] -> [* | sl]
 # Every .sl file of the repository but those in build/, .claude/ and
 # .git/ at its root and in node_modules directories, as absolute paths,
 # in order.
+[*] -> [* | sl:ptr]
 word repository-sl-files
     strlist_new __sl_files!
     root listdir
@@ -1028,13 +1029,13 @@ end
 #  VS Code
 # ---------------------------------------------------------------------------
 
-#vscode-path [*, rel | rel_len] -> [*, addr | len]
 # editors/vscode/REL, absolute.
+[*, rel:ptr | rel_len:int] -> [*, addr:ptr | len:int]
 word vscode-path "vscode" ed-path 2swap path_join end
 
-#find-by [*, array, key, key_len, value | value_len] -> [* | node]
 # The first object of the array whose member KEY is the string VALUE (the
 # test fails when there is none).
+[*, array:ptr, key:ptr, key_len:int, value:ptr | value_len:int] -> [* | node:ptr]
 word find-by
     let a k kn v vn in
         a json_len for j in
@@ -1132,11 +1133,11 @@ test "VS Code: no node_modules in the tree"
     out "node_modules/" assert-not-contains
 end
 
-#onig>re [*, pattern | pattern_len] -> [*, addr, len | ok]
 # The pattern for regex.sl (Python's re syntax), or ok 0 when it uses
 # Oniguruma syntax re has no equivalent for (\G \K \g \k \p{ (?~): named groups (?<name> as
 # (?P<name>, \h and \H as hexadecimal digits and their complement, \z as
 # \Z.
+[*, pattern:ptr | pattern_len:int] -> [*, addr:ptr, len:int | ok:bool]
 word onig>re
     let p pn in
         p pn "\\G" contains? p pn "\\K" contains? or p pn "\\g" contains? or
@@ -1169,10 +1170,10 @@ word onig>re
     end
 end
 
-#re-run [* | request] -> [* | response]
 # regex.sl on the request, {"compile": [PATTERN...], "search":
 # [[PATTERN, TEXT]...]}: {"compile": [null or the error...], "search":
 # [true or false...]} (regex_compile, regex_search).
+[* | request:ptr] -> [* | response:ptr]
 word re-run
     json_new_object "compile" json_new_array json_set "search" json_new_array json_set
     let req out in
@@ -1208,20 +1209,20 @@ word re-run
     end
 end
 
-#re-request [*] -> [* | request]
 # An empty request for re-run.
+[*] -> [* | request:ptr]
 word re-request
     json_new_object "compile" json_new_array json_set "search" json_new_array json_set
 end
 
-#re-compile [*, request, pattern | pattern_len] -> [*]
 # Adds a pattern to compile to the request.
+[*, request:ptr, pattern:ptr | pattern_len:int] -> [*]
 word re-compile
     json_new_str swap "compile" json_get swap json_push drop
 end
 
-#re-search [*, request, pattern, pattern_len, text | text_len] -> [*]
 # Adds a search of the pattern in the text to the request.
+[*, request:ptr, pattern:ptr, pattern_len:int, text:ptr | text_len:int] -> [*]
 word re-search
     let r p pn t tn in
         r "search" json_get json_new_array p pn json_new_str json_push
@@ -1229,9 +1230,9 @@ word re-search
     end
 end
 
-#mismatches [*, found, from, lines | want] -> [*, addr | len]
 # The lines whose search result (the JSON booleans of FOUND from index
 # FROM on, one a line) is not WANT, separated by " | ".
+[*, found:ptr, from:int, lines:ptr | want:bool] -> [*, addr:ptr | len:int]
 word mismatches
     let f from sl want in
         strlist_new
@@ -1296,11 +1297,11 @@ global __tm_wheres
 global __tm_patterns
 global __tm_includes
 
-#textmate-regexes [*, node, where | where_len] -> [*]
 # Adds the grammar's regexes (the string values of match, begin, end and
 # while members, anywhere) and where they are ($.repository.x.match) to
 # __tm_patterns and __tm_wheres, and the include members' strings to
 # __tm_includes.
+[*, node:ptr, where:ptr | where_len:int] -> [*]
 word textmate-regexes
     let n w wn in
         n json_type JSON_OBJECT == if
@@ -1390,11 +1391,11 @@ test "VS Code: the extension's script parses"
     "node" cmd_new "--check" cmd_arg "client.js" vscode-path cmd_arg run ok
 end
 
-#vscode-stub [*] -> [*, addr | len]
 # Runs the extension (node stub.js EXTENSION L2LSP ARG...) against the real
 # server, with a stand-in for VS Code's API: a document with an error is
 # opened, hovered, asked for its symbols, corrected, and the extension
 # stopped.  A line for each step.
+[*] -> [*, addr:ptr | len:int]
 word vscode-stub
     "'use strict';
 const Module = require('module');
@@ -1435,7 +1436,7 @@ Module._load = (name, ...rest) => (name === 'vscode' ? vscode : load(name, ...re
 const { activate, deactivate } = require(extension);
 const diagnosed = () => new Promise((resolve) => { shown = resolve; });
 (async () => {
-  let text = 'import stdlib.sl\\n\\n#twice [* | n] -> [* | n]\\n# Two of n.\\nword twice 2 * end\\n\\nword main 4 twcie puti 0 end\\n';
+  let text = 'import stdlib.sl\\n\\n# Two of n.\\n[* | int] -> [* | int]\\nword twice 2 * end\\n\\nword main 4 twcie puti 0 end\\n';
   const document = { uri: vscode.Uri.parse('file://' + process.cwd() + '/vs.sl'), languageId: 'l2', version: 1, getText: () => text };
   documents.push(document);
   let answer = diagnosed();
@@ -1484,17 +1485,17 @@ end
 # once (before-all, in the runner) on vim-checks; the tests read what it
 # left in its directory.
 
-#indent-files [*] -> [* | sl]
 # The formatted repository files the indentation is compared on.
+[*] -> [* | sl:ptr]
 word indent-files
     "stdlib/core.sl stdlib/str.sl stdlib/mem.sl stdlib/json.sl stdlib/gen.sl stdlib/arr.sl stdlib/hashmap.sl libs/fn.sl examples/snake.sl stdlib/ini.sl stdlib/test.sl tools/l2tests/support.sl tools/l2tests/test_tui.sl tests/general/except_try_catch.sl tests/general/except_finally_defer.sl tests/defer_test.sl tests/general/evloop_watch_child_fd.sl tests/general/evloop_accuracy_async.sl stdlib/evloop.sl tests/general/import_helpers/variant_cases.sl"
     32 split_char
 end
 
-#probes [*] -> [* | sl]
 # Where to look at the highlighting: lines "NEEDLE\tOFFSET\tGROUP": the
 # text to find in the sample, the offset from its first character and
 # the syntax group expected there.
+[*] -> [* | sl:ptr]
 word probes
     strlist_new
     "only contains?\t0\tl2ImportOnly" strlist_push
@@ -1508,7 +1509,8 @@ word probes
     "word classify\t0\tl2Define" strlist_push
     "word classify\t5\tl2DefName" strlist_push
     "# a comment\t0\tl2Comment" strlist_push
-    "#classify\t0\tl2EffectComment" strlist_push
+    "n:int] -> [* | str]\t0\tl2Effect" strlist_push
+    "-> [* | str]\t0\tl2EffectArrow" strlist_push
     "\"negative\"\t1\tl2String" strlist_push
     "< if\t2\tl2Conditional" strlist_push
     "elif dup 10\t0\tl2Conditional" strlist_push
@@ -1533,10 +1535,10 @@ word probes
     "labs(\t0\tl2CFunction" strlist_push
 end
 
-#probe [*, sl | i] -> [*, needle, needle_len, line, col, group | group_len]
 # A probe: its text, the line and column (1-based) it is at in the sample
 # (the first line holding the text; the test fails when none does) and
 # the group expected.
+[*, sl:ptr | i:int] -> [*, needle:ptr, needle_len:int, line:int, col:int, group:ptr | group_len:int]
 word probe
     strlist_get 9 split_char
     let parts in
@@ -1565,8 +1567,8 @@ global __vim_dirn
 global __nvim_dir
 global __nvim_dirn
 
-#editor-dir! [*, editor, editor_len, dir | dir_len] -> [*]
 # Keeps the directory vim-run left for the editor.
+[*, editor:ptr, editor_len:int, dir:ptr | dir_len:int] -> [*]
 word editor-dir!
     let e en d dn in
         e en "vim" streq if
@@ -1577,19 +1579,19 @@ word editor-dir!
     end
 end
 
-#editor-dir@ [*, editor | editor_len] -> [*, addr | len]
 # The directory vim-run left for the editor ("" before it ran).
+[*, editor:ptr | editor_len:int] -> [*, addr:ptr | len:int]
 word editor-dir@
     "vim" streq if __vim_dir @ __vim_dirn @ else __nvim_dir @ __nvim_dirn @ end
 end
 
-#vim-run [*, editor | editor_len] -> [*]
 # Runs the editor (vim or nvim) on vim-checks, in a directory of its own
 # in the scratch directory: the sample, the sample without indentation,
 # the formatted repository files (inN.sl), the probes; it writes
 # result.txt (KEY=VALUE and "syn LINE:COL GROUPS" lines), reindented.sl,
 # typed.sl and outN.sl; its stderr is kept in stderr.txt.  Nothing when
 # the editor is not installed or has run in this process.
+[*, editor:ptr | editor_len:int] -> [*]
 word vim-run
     let e en in
         e en have? not if ret end
@@ -1651,9 +1653,9 @@ word vim-run
     end
 end
 
-#vim-dir [*, editor | editor_len] -> [*, addr | len]
 # The directory vim-run left for the editor (it runs now when the runner
 # did not run it); the test is skipped when the editor is not installed.
+[*, editor:ptr | editor_len:int] -> [*, addr:ptr | len:int]
 word vim-dir
     let e en in
         e en have? not if e en " is not installed" str_cat skip-test end
@@ -1662,25 +1664,25 @@ word vim-dir
     end
 end
 
-#vim-file [*, editor, editor_len, name | name_len] -> [*, addr, len | found]
 # A file vim-run's editor wrote.
+[*, editor:ptr, editor_len:int, name:ptr | name_len:int] -> [*, addr:ptr, len:int | found:bool]
 word vim-file
     2swap vim-dir 2swap path_join file_read
 end
 
-#vim-stderr [*, editor | editor_len] -> [*, addr | len]
 # What the editor wrote on stderr.
+[*, editor:ptr | editor_len:int] -> [*, addr:ptr | len:int]
 word vim-stderr "stderr.txt" vim-file drop end
 
-#vim-result [*, editor | editor_len] -> [* | sl]
 # The lines of result.txt (none when the editor did not write it).
+[*, editor:ptr | editor_len:int] -> [* | sl:ptr]
 word vim-result
     "result.txt" vim-file if lines else 2drop strlist_new end
 end
 
-#vim-value [*, editor, editor_len, key | key_len] -> [*, addr | len]
 # The value of the result's first KEY=VALUE line (the test fails when it
 # has none).
+[*, editor:ptr, editor_len:int, key:ptr | key_len:int] -> [*, addr:ptr | len:int]
 word vim-value
     let e en k kn in
         k kn "=" str_cat
@@ -1780,9 +1782,9 @@ end
 
 global __scan_quote
 
-#closing [*, line, line_len, i | quote] -> [* | j]
 # The index of the byte closing a string ('"', with backslash escapes) or
 # quotation ('`') from i on, or -1 (libs/l2fmt.sl's __lf_closing).
+[*, line:ptr, line_len:int, i:int | quote:int] -> [* | j:any]
 word closing
     let a n i q in
         i
@@ -1794,10 +1796,10 @@ word closing
     end
 end
 
-#split-tokens [*, line | line_len] -> [* | sl]
 # The line's code tokens as libs/l2fmt.sl's __lf_split finds them (a string or
 # quotation in a token is part of it; one open at the end of the line
 # stays open in __scan_quote, its closing byte, for the next line).
+[*, line:ptr | line_len:int] -> [* | sl:ptr]
 word split-tokens
     strlist_new 0
     let a n sl i in
@@ -1839,10 +1841,10 @@ word split-tokens
     end
 end
 
-#kept-lines [*, text | text_len] -> [* | sl]
 # The numbers (1-based, as decimal strings) of the lines l2fmt keeps as
 # they are: the inside of :asm bodies and the rest of multi-line strings
 # and quotations (tools/test_editors.py's formatter_kept_lines).
+[*, text:ptr | text_len:int] -> [* | sl:any]
 word kept-lines
     10 split_char strlist_new 0
     0 __scan_quote!
@@ -1934,13 +1936,13 @@ end-suite
 #  Emacs
 # ---------------------------------------------------------------------------
 
-#emacs-file [*] -> [*, addr | len]
 # editors/emacs/l2-mode.el, absolute.
+[*] -> [*, addr:ptr | len:int]
 word emacs-file "emacs/l2-mode.el" ed-path end
 
-#elisp-balanced? [*, text | text_len] -> [* | flag]
 # Whether the parentheses of the Emacs Lisp text balance, outside
 # comments, strings and character literals (?x, ?\x) and past escapes.
+[*, text:ptr | text_len:int] -> [* | bool]
 word elisp-balanced?
     0 0
     let t n level i in
@@ -2016,9 +2018,9 @@ end
 #  All of them: the language's words
 # ---------------------------------------------------------------------------
 
-#text-words [*, text | text_len] -> [* | sl]
 # The text's runs of letters, digits, _ and - (a \\- is a -), sorted, each
 # once.
+[*, text:ptr | text_len:int] -> [* | sl:ptr]
 word text-words
     "\\\\-" "-" replace
     let ta tn in
@@ -2063,8 +2065,8 @@ end
 # directory's bin and the system's on the PATH; the editors' commands that
 # may be missing here are stand-ins in bin.
 
-#l2-editor [*, args | args_len] -> [*]
 # `l2 editor ARGS` run in the scratch directory.
+[*, args:ptr | args_len:int] -> [*]
 word l2-editor
     let a an in
         "l2" root-path cmd_new "editor" cmd_arg a an args scratch cmd_cwd
@@ -2073,8 +2075,8 @@ word l2-editor
     end
 end
 
-#stand-in [*, name, name_len, script | script_len] -> [*]
 # A command of that name, a shell script.
+[*, name:ptr, name_len:int, script:ptr | script_len:int] -> [*]
 word stand-in
     let na nn sa sn in
         "bin" mkdir-scratch 2drop
@@ -2082,8 +2084,8 @@ word stand-in
     end
 end
 
-#tree-sitter-stand-in [*] -> [*]
 # A tree-sitter whose generate writes an empty parser.
+[*] -> [*]
 word tree-sitter-stand-in
     "parser.h" tslexer-stub write-scratch
     let ha hn in
@@ -2092,8 +2094,8 @@ word tree-sitter-stand-in
     end
 end
 
-#there [*, name | name_len] -> [*]
 # The file is in the scratch directory.
+[*, name:ptr | name_len:int] -> [*]
 word there 2dup scratch-path is_file? if 2drop else " is missing" str_cat fail-test end end
 
 test "l2 editor: the usage"

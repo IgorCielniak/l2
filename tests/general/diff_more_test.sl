@@ -9,9 +9,9 @@ import str.sl
 import strbuf.sl
 import diff.sl
 
-#edits [* | edits] -> [*]
 # Prints the number of edits and each one as KIND:INDEX (= kept, - removed,
 # + added), then whether any line changed.
+[* | edits:ptr] -> [*]
 word edits
     let e in
         e diff_len puti 58 putc
@@ -27,8 +27,8 @@ word edits
     end
 end
 
-#case [*, a_addr, a_len, b_addr | b_len] -> [*]
 # The edits between the lines of two texts.
+[*, a_addr:ptr, a_len:int, b_addr:ptr | b_len:int] -> [*]
 word case
     lines -rot lines swap
     let a b in
@@ -37,9 +37,9 @@ word case
     end
 end
 
-#written [*, a_addr, a_len, b_addr, b_len | context] -> [*]
 # diff_write of two texts with the context, after a line already in the
 # buffer.
+[*, a_addr:ptr, a_len:int, b_addr:ptr, b_len:int | context:int] -> [*]
 word written
     let aa an ba bn ctx in
         aa an lines ba bn lines
@@ -57,10 +57,10 @@ word written
     end
 end
 
-#numbered [*, n, step | from] -> [*, addr | len]
 # The numbers below n as lines: with step 0 as they are; with step 1 each
 # with from before it; else line step left out, line from doubled and the
 # next one changed.
+[*, n:int, step:int | from:int] -> [*, addr:ptr | len:int]
 word numbered
     let n step from in
         4096 strbuf_new
@@ -79,9 +79,9 @@ word numbered
     end
 end
 
-#changes [*, a_addr, a_len, b_addr | b_len] -> [*]
 # How many edits there are between two texts, and the first eight that are
 # no kept lines.
+[*, a_addr:ptr, a_len:int, b_addr:ptr | b_len:int] -> [*]
 word changes
     lines -rot lines swap
     let a b in

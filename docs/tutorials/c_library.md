@@ -19,8 +19,8 @@ A library is a file of words without `main`:
 # docs:skip-check (a library: it has no main)
 import stdlib.sl
 
-#count-names [* | text:str] -> [* | n:int]
 # The number of { in the text.
+[* | text:str] -> [* | n:int]
 word count-names
   let text:str in
     0 text.len for i in text.ptr i + u8@ '{' == if 1 + end end
@@ -44,7 +44,7 @@ int64_t count_names(const char *text, size_t text_len);
 - `--artifact shared` makes `libfirst.so`. With `static` it is `libfirst.a`.
 - `--c-abi --emit-header` gives each of your words a C function, and writes the header `libfirst.h`.
 
-The header comes from the *effect comment*. `text:str` is an address and a length, so C sees two
+The header comes from the *effect*. `text:str` is an address and a length, so C sees two
 parameters. `n:int` is an `int64_t`. A `-` cannot be in a C name, so it became `_`. Now a C program:
 
 <!-- file: first.c -->
@@ -89,7 +89,7 @@ loop over the bytes is there.
 import stdlib.sl
 import str.sl
 
-#c-name [* | name:str] -> [* | c:str]
+[* | name:str] -> [* | c:str]
 word c-name
   str_copy let copy:str in
     copy.len for i in
@@ -126,7 +126,7 @@ end
 import stdlib.sl
 import str.sl
 
-#c-name [* | name:str] -> [* | c:str]
+[* | name:str] -> [* | c:str]
 word c-name
   str_copy let copy:str in
     copy.len for i in
@@ -154,7 +154,7 @@ comment is an error, and not a warning:
 # docs:skip-check (it has a mistake on purpose)
 import stdlib.sl
 
-#half [* | n:int] -> [*, h:int | rest:int]
+[* | n:int] -> [*, h:int | rest:int]
 word half 2 / end
 ```
 
@@ -163,14 +163,18 @@ l2s wrong.sl --artifact shared --c-abi --emit-header
 ```
 
 ```text
-warning: stack effect: word 'half' has the comment [1 in] -> [2 out] (net +1) but its net effect is +0
-error[c-header-effect]: 'half' takes 1 and leaves 1 (cells), its effect comment says 1 and 2
+error[effect-wrong]: 'half' leaves 1 cell, [* | int], but its effect says 2, [*, h:int | rest:int]
+  --> /home/you/wrong.sl:4:16
+    |
+  4 | [* | n:int] -> [*, h:int | rest:int]
+    |                ^^^^^^^^^^^^^^^^^^^^^
+error[c-header-effect]: 'half' takes 1 and leaves 1 (cells), its effect says 1 and 2
   --> /home/you/wrong.sl:5:1
     |
   5 | word half 2 / end
     | ^^^^
 
-1 error(s) emitted
+2 error(s) emitted
 ```
 
 A wrong kind, `n:float` for an `int`, is only a warning, and the compiler does not always see it. So read
@@ -197,9 +201,9 @@ And the main word:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/tmpl/tmpl.sl)
-#tmpl-render [*, text:str, lookup:ptr, user:ptr | err:TmplError] -> [*, out:str | status:TmplStatus]
 # The text with each {name} replaced by what lookup says, a new string for
 # tmpl_free.  When the text is wrong, out is NULL and err says where.
+[*, text:str, lookup:ptr, user:ptr | err:TmplError] -> [*, out:str | status:TmplStatus]
 word tmpl-render
   let text:str lookup user err:TmplError in
     text.len 64 + strbuf_new 0 let sb at in
@@ -242,8 +246,8 @@ Its comment is long, because it is the interface:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/tmpl/tmpl.sl)
-#__set-place [*, err:TmplError, text, len | at] -> [*]
 # The line and column of byte `at`, for an err that is not NULL.
+[*, err:TmplError, text:ptr, len:int | at:int] -> [*]
 word __set-place
   let err:TmplError text:str at in
     err not if ret end
@@ -269,7 +273,7 @@ in the word that C calls, and return a status.
 A library does not print a message and does not end the program. `port-of` shall leave a number
 and a status: `PortStatus.ok` and the port, or 0 and why not. "80x" and "" are
 `PortStatus.not_a_number`, and what is not from 1 to 65535 is `PortStatus.out_of_range`. There
-is only the comment yet. Write the whole word.
+is only the effect yet. Write the whole word.
 
 ```l2 start
 import stdlib.sl
@@ -278,7 +282,7 @@ import enum.sl
 
 enum PortStatus ok not_a_number out_of_range end
 
-#port-of [* | text:str] -> [*, port:int | status:PortStatus]
+[* | text:str] -> [*, port:int | status:PortStatus]
 ```
 
 ```l2 tests
@@ -313,7 +317,7 @@ import enum.sl
 
 enum PortStatus ok not_a_number out_of_range end
 
-#port-of [* | text:str] -> [*, port:int | status:PortStatus]
+[* | text:str] -> [*, port:int | status:PortStatus]
 word port-of
   parse_int not if drop 0 PortStatus.not_a_number ret end
   dup 1 < over 65535 > or if drop 0 PortStatus.out_of_range ret end
@@ -338,8 +342,8 @@ an error.
 import stdlib.sl
 import except.sl
 
-#checked [* | n:int] -> [* | root:int]
 # The whole root of n.
+[* | n:int] -> [* | root:int]
 word checked
   dup 0 < if "no root of a negative number" throw_msg end
   0 let n r in
@@ -348,7 +352,7 @@ word checked
   end
 end
 
-#root [* | n:int] -> [*, root:int | ok:flag]
+[* | n:int] -> [*, root:int | ok:bool]
 word root
   checked 1
 end
@@ -383,8 +387,8 @@ end
 import stdlib.sl
 import except.sl
 
-#checked [* | n:int] -> [* | root:int]
 # The whole root of n.
+[* | n:int] -> [* | root:int]
 word checked
   dup 0 < if "no root of a negative number" throw_msg end
   0 let n r in
@@ -393,7 +397,7 @@ word checked
   end
 end
 
-#root [* | n:int] -> [*, root:int | ok:flag]
+[* | n:int] -> [*, root:int | ok:bool]
 word root
   let n in
     try n checked 1 catch err_free 0 0 end
@@ -413,8 +417,8 @@ gives out memory also takes it back:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/tmpl/tmpl.sl)
-#tmpl-free [* | out:str] -> [*]
 # Gives a string of tmpl_render back.
+[* | out:str] -> [*]
 word tmpl-free
   over if str_free else 2drop end
 end
@@ -442,14 +446,14 @@ import gvars.sl
 global kept
 global kept_len
 
-#remember [* | name:str] -> [*]
+[* | name:str] -> [*]
 word remember
   let name:str in
     name.ptr kept! name.len kept_len!
   end
 end
 
-#remembered [*] -> [* | name:str]
+[*] -> [* | name:str]
 word remembered kept @ kept_len @ end
 ```
 
@@ -494,7 +498,7 @@ import gvars.sl
 global kept
 global kept_len
 
-#remember [* | name:str] -> [*]
+[* | name:str] -> [*]
 word remember
   str_copy let name:str in
     kept @ if remembered str_free end
@@ -502,7 +506,7 @@ word remember
   end
 end
 
-#remembered [*] -> [* | name:str]
+[*] -> [* | name:str]
 word remembered kept @ kept_len @ end
 ```
 
@@ -548,7 +552,7 @@ import stdlib.sl
 
 extern const char* (*ask)(const char* name, size_t len, void* user)
 
-#length-of [*, name:str, lookup:ptr | user:ptr] -> [* | n:int]
+[*, name:str, lookup:ptr | user:ptr] -> [* | n:int]
 word length-of
   let name:str lookup user in
     # your code goes here
@@ -560,7 +564,7 @@ end
 import test.sl
 import str.sl
 
-#find-value [*, name:ptr, len:int | user:ptr] -> [* | value:ptr]
+[*, name:ptr, len:int | user:ptr] -> [* | value:ptr]
 word find-value
   let name:str user in
     name "day" streq if "Monday" drop ret end
@@ -600,7 +604,7 @@ import stdlib.sl
 
 extern const char* (*ask)(const char* name, size_t len, void* user)
 
-#length-of [*, name:str, lookup:ptr | user:ptr] -> [* | n:int]
+[*, name:str, lookup:ptr | user:ptr] -> [* | n:int]
 word length-of
   let name:str lookup user in
     name user lookup ask let value in

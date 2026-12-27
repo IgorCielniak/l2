@@ -11,7 +11,7 @@ import except.sl
 
 word six 1 2 3 4 5 6 end
 
-#frames [* | n] -> [* | sum]
+[* | n:int] -> [* | sum:any]
 word frames
     let n in
         0 n for k in
@@ -22,7 +22,7 @@ word frames
     end
 end
 
-#cleaned [* | n] -> [* | m]
+[* | n:int] -> [* | m:int]
 word cleaned
     defer "cleaned" puts end
     let n in

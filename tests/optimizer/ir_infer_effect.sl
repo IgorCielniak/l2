@@ -1,12 +1,12 @@
 import stdlib.sl
 
-# Words with no effect comment whose effect is read from their code's
+# Words with no effect whose effect is read from their code's
 # returns under -O3, the cells the calls before a return took or left
 # counted (r12 moved by them): one printing its argument (a call taking
 # it), one leaving a cell a call pushed, one doing both on two ways; they
 # get register bodies and their callers pass them registers.
 
-#pair [* | x] -> [*, x | y]
+[* | int] -> [*, int | y:int]
 word pair dup 1 + end noinline
 
 word show puti 32 putc end noinline

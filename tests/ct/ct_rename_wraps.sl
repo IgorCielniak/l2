@@ -6,7 +6,8 @@ import stdlib/gvars.sl
 
 global on
 
-:asm renamed [*] -> [* | value:int:rax] {
+[*] -> [* | value:int:rax]
+:asm renamed {
     sub rsp, 16
     mov rax, 39            ; getpid: the body is too long to be copied
     syscall
@@ -18,7 +19,8 @@ global on
 }
 ;
 
-:asm cloned [* | n:int:rdi] -> [* | value:int:rax] {
+[* | n:int:rdi] -> [* | value:int:rax]
+:asm cloned {
     sub rsp, 16
     mov [rsp], rdi
     mov rax, 39
@@ -49,7 +51,7 @@ compile-only
 compile-time wrap-them
 
 word renamed on @ if 5 else _old_renamed end end
-#cloned [* | n:int] -> [* | value:int]
+[* | n:int] -> [* | value:int]
 word cloned _old_cloned 1000 + end
 word counted _old_counted 100 + end
 word plain-one _old_plain 200 + end

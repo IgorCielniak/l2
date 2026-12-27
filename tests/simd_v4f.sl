@@ -10,17 +10,17 @@ sized_global db 1040
 sized_global dc 1040
 sized_global dout 1040
 
-#va [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word va da 1 + end
-#vb [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word vb db 1 + end
-#vc [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word vc dc 1 + end
-#vo [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word vo dout 1 + end
 
 
-#told [*, name:str | bad:int] -> [*]
+[*, name:str | bad:int] -> [*]
 word told
     let name:str bad in
         name puts
@@ -63,7 +63,7 @@ macro whole (name op ref) `
     end
 ` emit ;
 
-#special [* | i:int] -> [* | x:float]
+[* | i:int] -> [* | float]
 word special
     match
         [0] => 0.0
@@ -78,15 +78,15 @@ word special
     end
 end
 
-#number [* | n:int] -> [* | x:float]
 # Of every kind of number: zeros, infinities, a NaN, large and small ones.
+[* | n:int] -> [* | float]
 word number
     let n in
         n 16 % 9 < if n 16 % special else n 37 * 1001 % 500 - int>float n 7 % 1 + int>float f/ end
     end
 end
 
-#fill [*] -> [*]
+[*] -> [*]
 word fill
     0
     let i in
@@ -99,7 +99,7 @@ word fill
     end
 end
 
-#part_0 [*] -> [*]
+[*] -> [*]
 word part_0
     each "v4f+" `let x:v4f y:v4f z:v4f in x y v4f+ end` `x y f+ _float_f32`
     each "v4f-" `let x:v4f y:v4f z:v4f in x y v4f- end` `x y f- _float_f32`
@@ -110,7 +110,7 @@ word part_0
 end
 wrapping
 
-#part_1 [*] -> [*]
+[*] -> [*]
 word part_1
     each "v4f_sqrt" `let x:v4f y:v4f z:v4f in x v4f_sqrt end` `x fsqrt _float_f32`
     each "v4f_neg" `let x:v4f y:v4f z:v4f in x v4f_neg end` `x _float_f32 0x80000000 bxor`
@@ -121,7 +121,7 @@ word part_1
 end
 wrapping
 
-#part_2 [*] -> [*]
+[*] -> [*]
 word part_2
     each "v4f<=" `let x:v4f y:v4f z:v4f in x y v4f<= end` `x y f<= neg 0xffffffff band`
     each "v4f>" `let x:v4f y:v4f z:v4f in x y v4f> end` `x y f> neg 0xffffffff band`
@@ -132,7 +132,7 @@ word part_2
 end
 wrapping
 
-#part_3 [*] -> [*]
+[*] -> [*]
 word part_3
     each "v4f_andnot" `let x:v4f y:v4f z:v4f in x y v4f_andnot end` `x _float_f32 y _float_f32 bnot band`
     each "v4f_not" `let x:v4f y:v4f z:v4f in x v4f_not end` `x _float_f32 bnot 0xffffffff band`
@@ -143,7 +143,7 @@ word part_3
 end
 wrapping
 
-#part_4 [*] -> [*]
+[*] -> [*]
 word part_4
     each "v4f_splat_1" `let x:v4f y:v4f z:v4f in x v4f_splat_1 end` `va i 4 / 16 * + 4 + u32@`
     each "v4f_splat_2" `let x:v4f y:v4f z:v4f in x v4f_splat_2 end` `va i 4 / 16 * + 8 + u32@`
@@ -154,7 +154,7 @@ word part_4
 end
 wrapping
 
-#part_5 [*] -> [*]
+[*] -> [*]
 word part_5
     each "v4f_swap_pairs" `let x:v4f y:v4f z:v4f in x v4f_swap_pairs end` `va i 4 / 16 * + i 3 band 1 bxor 4 * + u32@`
     each "v4f_zip_lo" `let x:v4f y:v4f z:v4f in x y v4f_zip_lo end` `i 1 band if vb else va end i 4 / 16 * + i 3 band 2 / 4 * + u32@`
@@ -165,7 +165,7 @@ word part_5
 end
 wrapping
 
-#part_6 [*] -> [*]
+[*] -> [*]
 word part_6
     each "v4f_set_lane" `let x:v4f y:v4f z:v4f in x y v4f_1 i 3 band swap v4f_set_lane end` `i 3 band i 4 / 3 band == if vb i 4 / 16 * + 4 + else va i 4 * + end u32@`
     whole "v4f_0" `v4f_0` `p 0 + f32@`
@@ -176,7 +176,7 @@ word part_6
 end
 wrapping
 
-#part_7 [*] -> [*]
+[*] -> [*]
 word part_7
     whole "v4f_mask" `v4f_mask` `p 0 + u32@ 31 shr 1 * p 4 + u32@ 31 shr 2 * + p 8 + u32@ 31 shr 4 * + p 12 + u32@ 31 shr 8 * +`
     whole "v4f_sum" `v4f_sum` `p 0 + f32@ p 8 + f32@ f+ _float_f32 _f32_float p 4 + f32@ p 12 + f32@ f+ _float_f32 _f32_float f+ _float_f32 _f32_float`

@@ -49,8 +49,8 @@ test "a script's every and run-out: nothing waits for them, and they go with the
     "t.txt" read-scratch "typed<out> 3; \n" assert-str=
 end
 
-#recovered [*] -> [*, text | text_len]
 # The recovery copy of t.txt (its first lines say where the file is).
+[*] -> [*, text:ptr | text_len:int]
 word recovered
     "cat state/lev/recover/*t.txt.lev" sh out
 end
@@ -71,8 +71,8 @@ test "a crash, a hangup while a script runs without end: the changes are kept"
     recovered "/t.txt\nhi\nhi\n" assert-ends-with
 end
 
-#wait-log [*, text | text_len] -> [*]
 # Until the compiler's log is the text.
+[*, text:ptr | text_len:int] -> [*]
 word wait-log
     let a n in q( a n | "log" read-scratch a n streq ) "the log\n" a n str_cat wait-until end
 end
@@ -109,14 +109,14 @@ echo done >> log
     "ls -A" sh out ".lev-" assert-not-contains
 end
 
-#rss-kb [* | pid] -> [* | kb]
 # The process's resident size.
+[* | pid:int] -> [* | kb:int]
 word rss-kb
     "/proc/" rot int>s str_cat "/statm" str_cat file_read ignore 32 split_char 1 strlist_get parse_int drop 4 *
 end
 
-#type-keys [*, key, key_len | n] -> [*]
 # The key sent n times, each once what the one before drew was read.
+[*, key:ptr, key_len:int | n:int] -> [*]
 word type-keys
     let ka kn n in n for ka kn keys 2000 lev-take drop end end
 end
@@ -124,7 +124,7 @@ end
 test "typing in a large L2 file keeps little more than the undo history"
     65536 strbuf_new "import stdlib.sl\n" strbuf_append
     900 for i in
-        "\n#word" strbuf_append i strbuf_append_int " [* | n] -> [* | m]\n# A number, and some more of it, for the length of the text.\nword word"
+        "\n#word" strbuf_append i strbuf_append_int " [* | n:int] -> [* | m:any]\n# A number, and some more of it, for the length of the text.\nword word"
         strbuf_append i strbuf_append_int "\n    dup 3 > if 1 + else 2 * end\nend\n" strbuf_append
     end
     "long.sl" rot strbuf_detach write-scratch 2drop

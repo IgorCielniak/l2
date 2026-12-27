@@ -20,7 +20,7 @@
 # - spacing: runs of spaces and tabs between tokens become one space; the
 #   spaces before a trailing comment are kept (at least one); trailing
 #   spaces go; the file ends with one newline.
-# - effect comments (`#name [a, b | c] -> [d]`): one space around `->` and
+# - effects (`#name [a, b | c] -> [d]`): one space around `->` and
 #   after each comma, single spaces elsewhere.
 # Strings, character literals, backtick quotations (also over several
 # lines, the spaces ending their lines included) and :asm bodies are left
@@ -58,41 +58,41 @@ global __lf_elif        # the depths at which an elif waits for the if continuin
 #  Bytes and text
 # ---------------------------------------------------------------------------
 
-#__lf_ws? [* | byte] -> [* | flag]
 # Whitespace as the compiler has it: space, \t, \n, \v, \f and \r.
+[* | byte:int] -> [* | bool]
 word __lf_ws? is? [32 | 9..13] end
 
-#__lf_blank? [* | byte] -> [* | flag]
 # A space or a tab.
+[* | byte:int] -> [* | bool]
 word __lf_blank? is? [32 | 9] end
 
-#__lf_rstrip [*, addr | len] -> [*, addr | len]
 # Without its trailing whitespace.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __lf_rstrip
     while dup 0 > and-if 2dup + 1 - u8@ __lf_ws? end do 1 - end
 end
 
-#__lf_lstrip_blank [*, addr | len] -> [*, addr | len]
 # Without its leading spaces and tabs.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __lf_lstrip_blank
     while dup 0 > and-if over u8@ __lf_blank? end do 1 - swap 1 + swap end
 end
 
-#__lf_rstrip_blank [*, addr | len] -> [*, addr | len]
 # Without its trailing spaces and tabs.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __lf_rstrip_blank
     while dup 0 > and-if 2dup + 1 - u8@ __lf_blank? end do 1 - end
 end
 
-#__lf_strip [*, addr | len] -> [*, addr | len]
 # Without whitespace at either end.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __lf_strip
     __lf_rstrip
     while dup 0 > and-if over u8@ __lf_ws? end do 1 - swap 1 + swap end
 end
 
-#__lf_rfind [*, hay, hay_len, needle | needle_len] -> [* | index]
 # The last index of needle in hay, or -1.
+[*, hay:ptr, hay_len:int, needle:ptr | needle_len:int] -> [* | index:int]
 word __lf_rfind
     let h hn nd nn in
         hn nn -
@@ -104,24 +104,24 @@ word __lf_rfind
     end
 end
 
-#__lf_at? [*, addr, len, i | byte] -> [* | flag]
 # Whether byte i of the text (if it has one) is that byte.
+[*, addr:ptr, len:int, i:int | byte:int] -> [* | bool]
 word __lf_at?
     let a n i b in
         i n < i 0 >= and dup if drop a i + u8@ b == end
     end
 end
 
-#__lf_has_byte? [*, addr, len | byte] -> [* | flag]
+[*, addr:ptr, len:int | byte:int] -> [* | bool]
 word __lf_has_byte? index_of_byte 0 >= end
 
 # ---------------------------------------------------------------------------
 #  A line's pieces
 # ---------------------------------------------------------------------------
 
-#__lf_closing [*, addr, len, i | quote] -> [* | index]
 # The index of the byte closing a string ('"', with backslash escapes) or
 # a quotation ('`') from i on, or -1.
+[*, addr:ptr, len:int, i:int | quote:int] -> [* | index:int]
 word __lf_closing
     let a n i q in
         while i n < do
@@ -134,30 +134,30 @@ word __lf_closing
     end
 end
 
-#__lf_piece [*, kind, offset | len] -> [*]
+[*, kind:int, offset:any | len:int] -> [*]
 word __lf_piece
     let k o l in
         __lf_pieces @ k da_push o da_push l da_push __lf_pieces!
     end
 end
 
-#__lf_npieces [*] -> [* | n]
+[*] -> [* | n:int]
 word __lf_npieces __lf_pieces @ da_len 3 / end
 
-#__lf_kind [* | i] -> [* | kind]
+[* | i:int] -> [* | kind:any]
 word __lf_kind 3 * __lf_pieces @ swap da_get end
 
-#__lf_text [*, line | i] -> [*, addr | len]
 # Piece i of the line at addr.
+[*, line:ptr | i:int] -> [*, addr:ptr | len:int]
 word __lf_text
     3 * let a i in
         a __lf_pieces @ i 1 + da_get + __lf_pieces @ i 2 + da_get
     end
 end
 
-#__lf_char_len [*, addr, len | i] -> [* | n]
 # The length of the character literal at i ('x' 3, '\n' 4, '\x1b' 6, '\u{41}'),
 # or 0.
+[*, addr:ptr, len:int | i:int] -> [* | n:int]
 word __lf_char_len
     let a n i in
         i 2 + n < if a i + 2 + u8@ 39 == if 3 ret end end
@@ -173,13 +173,13 @@ word __lf_char_len
     end
 end
 
-#__lf_bracket? [* | c] -> [* | flag]
+[* | c:int] -> [* | bool]
 word __lf_bracket? let c in c is? ['[' | '(' | '{'] end end
 
-#__lf_split [*, addr | len] -> [* | comment]
 # The line's pieces (in __lf_pieces): its code tokens and quotations' text,
 # and the offset of its trailing comment (to the end of the line), or -1.
 # A quotation open at the end of the line stays open (__lf_quote).
+[*, addr:ptr | len:int] -> [* | comment:any]
 word __lf_split
     __lf_pieces @ dup if da_free else drop end
     32 da_new __lf_pieces!
@@ -235,22 +235,22 @@ end
 #  Blocks
 # ---------------------------------------------------------------------------
 
-#__lf_push [* | closer] -> [*]
+[* | closer:int] -> [*]
 word __lf_push
     __lf_stack @ swap da_push __lf_stack!
     __lf_from __lf_from @ __lf_lineno @ da_push !
 end
 
-#__lf_pop [*] -> [*]
 # The innermost block closed.
+[*] -> [*]
 word __lf_pop
     __lf_stack @ da_pop drop drop
     __lf_from @ da_pop drop drop
 end
 
-#__lf_level [* | depth] -> [* | level]
 # The indentation level inside the outermost depth blocks: the lines that
 # opened them (blocks opened on one line are one level).
+[* | depth:int] -> [* | level:any]
 word __lf_level
     0 let d n in
         d for i in
@@ -261,9 +261,9 @@ word __lf_level
     end
 end
 
-#__lf_open_level [*] -> [* | level]
 # The level of the line that opened the innermost block (where its closer,
 # else or do sits when it starts a line).
+[*] -> [* | level:any]
 word __lf_open_level
     __lf_depth 1 -
     let k in
@@ -272,25 +272,25 @@ word __lf_open_level
     end
 end
 
-#__lf_depth [*] -> [* | n]
+[*] -> [* | n:int]
 word __lf_depth __lf_stack @ da_len end
 
-#__lf_pop_if [* | closer] -> [*]
 # The innermost block closed, when that closes it.
+[* | closer:int] -> [*]
 word __lf_pop_if
     __lf_depth 0 == if drop ret end
     __lf_stack @ __lf_depth 1 - da_get == if __lf_pop end
 end
 
-#__lf_in_fields? [*] -> [* | flag]
 # In a struct or a format.
+[*] -> [* | bool]
 word __lf_in_fields?
     __lf_depth for i in __lf_stack @ i da_get 'S' == if 1 ret end end
     0
 end
 
-#__lf_opener? [*, addr | len] -> [* | flag]
 # A token opening a block that `end` (or `again`) closes.
+[*, addr:ptr | len:int] -> [* | bool]
 word __lf_opener?
     let a n in
         a n is? [
@@ -308,13 +308,13 @@ word __lf_opener?
     end
 end
 
-#__lf_end? [*, addr | len] -> [* | flag]
 # end.
+[*, addr:ptr | len:int] -> [* | bool]
 word __lf_end? "end" streq end
 
-#__lf_end [*] -> [*]
 # An `end`: it closes the innermost block (an elif chain's one), a match's
 # clause with the match.
+[*] -> [*]
 word __lf_end
     __lf_depth 0 == if ret end
     __lf_stack @ __lf_depth 1 - da_get
@@ -328,13 +328,13 @@ word __lf_end
     end
 end
 
-#__lf_top [*] -> [* | closer]
 # The innermost block's closer (0: none).
+[*] -> [* | closer:any]
 word __lf_top __lf_depth 0 == if 0 ret end __lf_stack @ __lf_depth 1 - da_get end
 
-#__lf_clause_start [* | line] -> [*]
 # A line in a match's clause starting the next clause (`[PATTERN] ... =>`)
 # or with the match's `end`: the clause's body ends before it.
+[* | line:ptr] -> [*]
 word __lf_clause_start
     let la in
         __lf_top 'C' != if ret end
@@ -357,12 +357,12 @@ word __lf_clause_start
     end
 end
 
-#__lf_closer? [*, addr | len] -> [* | flag]
+[*, addr:ptr | len:int] -> [* | bool]
 word __lf_closer? 2dup __lf_end? -rot "again" streq or end
 
-#__lf_elif_wait [*] -> [* | depth]
 # The depth at which the innermost elif waits for the if continuing its
 # chain, 0 when none does (one whose block closed waits no more).
+[*] -> [* | depth:any]
 word __lf_elif_wait
     while __lf_elif @ da_len 0 > and-if __lf_elif @ da_last __lf_depth > end do
         __lf_elif @ da_pop drop drop
@@ -370,19 +370,19 @@ word __lf_elif_wait
     __lf_elif @ da_last
 end
 
-#__lf_elif_take [*] -> [* | flag]
 # Whether an elif waits at the innermost block's level, which is taken:
 # an if there continues its chain, an end there closes it.
+[*] -> [* | bool]
 word __lf_elif_take
     __lf_depth 0 == if 0 ret end
     __lf_elif_wait __lf_depth != if 0 ret end
     __lf_elif @ da_pop drop drop 1
 end
 
-#__lf_track [*, addr | len] -> [*]
 # The blocks the token opens or closes (a definition's name, the word
 # after block-opener, and what an enum, bits or variant lists are names:
 # they open nothing).
+[*, addr:ptr | len:int] -> [*]
 word __lf_track
     let a n in
         __lf_named @ if 0 __lf_named! ret end
@@ -439,12 +439,12 @@ word __lf_track
 end
 
 # ---------------------------------------------------------------------------
-#  Effect comments
+#  Effects
 # ---------------------------------------------------------------------------
 
-#__lf_side [*, sb, addr | len] -> [* | sb]
 # One side of an effect: one space after each comma and none before it,
 # single spaces elsewhere, none at the ends.
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word __lf_side
     let sb a n in
         # (each comma with the whitespace around it made ", ")
@@ -485,8 +485,8 @@ word __lf_side
     end
 end
 
-#__lf_effects [*, sb, addr | len] -> [* | sb]
 # `[in] -> [out] || [in] -> [out] ...`: each side tidied.
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word __lf_effects
     0
     let sb a n i in
@@ -517,10 +517,10 @@ word __lf_effects
     end
 end
 
-#__lf_effect_comment [*, addr | len] -> [*, addr | len]
-# An effect comment (`#name [in] -> [out]`, perhaps with `  R: [in] ->
+# An effect (`#name [in] -> [out]`, perhaps with `  R: [in] ->
 # [out]` after it) tidied; any other comment as it is (a new string
 # either way: free it with str_free).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __lf_effect_comment
     1 0 0 0 0
     let c n i g1 g2 g3 g2e in
@@ -601,17 +601,17 @@ end
 #  Formatting
 # ---------------------------------------------------------------------------
 
-#__lf_line [*, addr | len] -> [*]
 # A line of the output.
+[*, addr:ptr | len:int] -> [*]
 word __lf_line
     __lf_out @ -rot strbuf_append 10 strbuf_append_char drop
 end
 
-#__lf_asm_start [*, line | i] -> [*]
 # After `:asm` (token i of the line), or on a later line of its head: the
 # body's start, when the line opens it and does not close it (its tokens
 # from there joined by spaces hold a `{` with no `}` after it); without a
 # `{` the head (a declaration of operands over several lines) goes on.
+[*, line:ptr | i:int] -> [*]
 word __lf_asm_start
     let a i in
         64 strbuf_new
@@ -639,17 +639,17 @@ word __lf_asm_start
     end
 end
 
-#__lf_head_ends? [*, addr | len] -> [* | flag]
 # A line's first token that is not of an :asm word's head: a definition's.
+[*, addr:ptr | len:int] -> [* | bool]
 word __lf_head_ends?
     let t tn in
         t tn is? ["word" | "end" | "inline" | ":asm" | "import"]
     end
 end
 
-#__lf_asm_closes? [*, addr | len] -> [* | flag]
 # Whether a line of an :asm body has a `}` before any `;` (a comment), not
 # counting what is in quotes ("}" in a db is data).
+[*, addr:ptr | len:int] -> [* | bool]
 word __lf_asm_closes?
     0 0
     let a n q i in
@@ -670,9 +670,9 @@ word __lf_asm_closes?
     end
 end
 
-#__lf_format_line [*, addr | len] -> [*]
 # One line of the input formatted (the blocks it opens and closes
 # tracked).
+[*, addr:ptr | len:int] -> [*]
 word __lf_format_line
     let ra rn in
         # (inside an :asm body: as it is; a `}` before any `;`, or at the
@@ -790,9 +790,9 @@ word __lf_format_line
     end
 end
 
-#__lf_universal [*, addr | len] -> [*, addr | len]
 # The text with its line ends made newlines (\r\n and \r), as Python reads
 # a text file: a new string.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __lf_universal
     let a n in
         n 1 + strbuf_new 0
@@ -813,10 +813,10 @@ end
 
 global __lf_eff_end     # where the effect above a word ends that a line began
 
-#__lf_effect_line [*, text, text_len, line | len] -> [* | done]
-# A line of an effect above a word, `[*, int | int] -> [* | int]`: single spaces, one
+# A line of an effect above a word, `[*, int:any | int:a] -> [* | int:a]`: single spaces, one
 # before `->` and one after; one over several lines keeps them, each but the
 # first a column further in.
+[*, text:ptr, text_len:int, line:ptr | len:int] -> [* | done:int]
 word __lf_effect_line
     let a n la ln in
         la ln __lf_strip
@@ -853,7 +853,7 @@ word __lf_effect_line
     end
 end
 
-#__lf_eff_out [*, indent, addr | len] -> [*]
+[*, indent:int, addr:ptr | len:int] -> [*]
 word __lf_eff_out
     let by a n in
         by n + 1 + strbuf_new by for 32 strbuf_append_char end a n strbuf_append
@@ -861,10 +861,10 @@ word __lf_eff_out
     end
 end
 
-#l2fmt_blocks_start [*, addr | len] -> [*]
 # Before l2fmt_block goes through the text's tokens: no block is open, and
 # what the text defines itself (a word called `range`, its own block openers)
 # is known.
+[*, addr:ptr | len:int] -> [*]
 word l2fmt_blocks_start
     let a n in
         __lf_loops a n "word range" __lf_defines? not !
@@ -881,14 +881,14 @@ word l2fmt_blocks_start
     end
 end
 
-#l2fmt_block [*, addr, len | line] -> [* | depth]
 # A token of the text (on that line, from 0; not a comment, nothing of an
 # :asm word) and how many blocks are open after it: more than before when it
 # opens one, fewer when it closes one.  An elif's `if` opens none.
+[*, addr:ptr, len:int | line:any] -> [* | depth:int]
 word l2fmt_block __lf_lineno! __lf_track __lf_depth end
 
-#l2fmt_format [*, addr | len] -> [*, addr | len]
 # The text formatted, as a new string (free it with str_free).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word l2fmt_format
     let a n in
         0 __lf_quote! 0 __lf_asm! 0 __lf_eff_end!
@@ -920,8 +920,8 @@ word l2fmt_format
     end
 end
 
-#__lf_extra_add [*, text, text_len, name | name_len] -> [*]
 # The word opens blocks in this text, unless the text defines it.
+[*, text:ptr, text_len:int, name:ptr | name_len:int] -> [*]
 word __lf_extra_add
     let a n na nn in
         nn 0 == if ret end
@@ -936,11 +936,11 @@ word __lf_extra_add
     end
 end
 
-#__lf_extras [*, addr | len] -> [*]
 # The words that open blocks in the text besides the language's: the test
 # library's (test, test-each, property and the fixtures), and those the
 # text registers itself (`"NAME" ct-parser-register-block-opener`,
 # `block-opener NAME`).
+[*, addr:ptr | len:int] -> [*]
 word __lf_extras
     let a n in
         __lf_extra @ dup if
@@ -991,10 +991,10 @@ word __lf_extras
     end
 end
 
-#__lf_defines? [*, addr, len, def_addr | def_len] -> [* | flag]
 # 1 when a line of the text starts with the definition ("word range"
 # followed by a space or the line's end; spaces before it too): a
 # program's own word of the name, where the stdlib's block is not meant.
+[*, addr:ptr, len:int, def_addr:ptr | def_len:int] -> [* | bool]
 word __lf_defines?
     let a n da dn in
         0
@@ -1013,9 +1013,9 @@ word __lf_defines?
     end
 end
 
-#__lf_udiff [*, name, name_len, old, old_len, new | new_len] -> [*]
 # The change as a unified diff (3 lines of context, as difflib's
 # unified_diff), on stdout.
+[*, name:ptr, name_len:int, old:ptr, old_len:int, new:ptr | new_len:int] -> [*]
 word __lf_udiff
     let nm nn oa on fa fn in
         oa on diff_keep_lines fa fn diff_keep_lines
@@ -1033,7 +1033,7 @@ word __lf_udiff
     end
 end
 
-#__lf_usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word __lf_usage
     "l2 fmt: format L2 source files.
 
@@ -1057,17 +1057,17 @@ What it changes, and nothing else:
   go; the file ends with one newline.
 - effects above a word (`[*, int | int] -> [* | int]`): one space between types and around
   `->`; one over several lines keeps them
-- effect comments (`#name [a, b | c] -> [d]`): one space around `->` and
+- effects (`#name [a, b | c] -> [d]`): one space around `->` and
   after each comma, single spaces elsewhere.
 Strings, character literals, backtick quotations (also over several lines)
 and :asm bodies are left exactly as they are, so the tokens of a file never
 change."
 end
 
-#l2fmt_run [* | args] -> [* | status]
 # The formatter's command line (a string list: FILE..., --check, --diff,
 # or - for stdin to stdout): its exit status (1 when --check or --diff
 # found a file to change, 2 without files or for an option there is not).
+[* | args:ptr] -> [* | status:int]
 word l2fmt_run
     0 0 strlist_new 0 0
     let args check_ diff files i changed in
@@ -1130,8 +1130,8 @@ word l2fmt_run
     end
 end
 
-#l2fmt_main [*] -> [* | status]
 # l2fmt_run on the program's arguments (after its name).
+[*] -> [* | status:int]
 word l2fmt_main
     strlist_new 1
     let sl i in

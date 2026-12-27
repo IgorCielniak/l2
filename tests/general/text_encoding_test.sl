@@ -11,8 +11,8 @@ import process.sl
 import encoding.sl
 word q 34 putc write_buf 34 putc space end
 word qf 2dup q str_free end
-#qh [*, addr | len] -> [*]
 # A new string's bytes in hex, then frees it.
+[*, addr:ptr | len:int] -> [*]
 word qh 2dup to_hex qf str_free end
 word showlist dup strlist_len for j in j over swap strlist_get q end strlist_free cr end
 word main

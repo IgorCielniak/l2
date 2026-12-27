@@ -38,22 +38,22 @@ import str.sl
 # What to look for, how to show it, and what was found.
 struct Grep
     field re ptr            # the compiled pattern
-    field count? flag       # -c
-    field number? flag      # -n
-    field invert? flag      # -v
-    field only? flag        # -o
-    field name? flag        # "FILE:" before each line (several files)
+    field count? bool       # -c
+    field number? bool      # -n
+    field invert? bool      # -v
+    field only? bool        # -o
+    field name? bool        # "FILE:" before each line (several files)
     field selected int      # lines selected in all the inputs
 end
 
-#selected? [*, g:Grep, line:ptr | len:int] -> [* | flag:flag]
 # Whether the line is selected: it matches.
+[*, g:Grep, line:ptr | len:int] -> [* | bool]
 word selected?
     let g:Grep line:str in 0 end
 end
 
-#grep_text [*, g:Grep, name:ptr, name_len:int, text:ptr | len:int] -> [*]
 # Prints the selected lines of the text.
+[*, g:Grep, name:ptr, name_len:int, text:ptr | len:int] -> [*]
 word grep_text
     let g:Grep name:str text:str in
     end
@@ -65,7 +65,7 @@ word main 0 end
 ```l2 tests
 import test.sl
 
-#grep_for [*, text:ptr, text_len:int, pattern:ptr | len:int] -> [*]
+[*, text:ptr, text_len:int, pattern:ptr | len:int] -> [*]
 word grep_for
     Grep.size halloc let text:str pattern:str g:Grep in
         g Grep.size memzero
@@ -101,14 +101,14 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#selected? [*, g:Grep, line:ptr | len:int] -> [* | flag:flag]
 # Whether the line is selected: it matches.
+[*, g:Grep, line:ptr | len:int] -> [* | bool]
 word selected?
     let g:Grep line:str in g.re@ line regex_search end
 end
 
-#grep_text [*, g:Grep, name:ptr, name_len:int, text:ptr | len:int] -> [*]
 # Prints the selected lines of the text.
+[*, g:Grep, name:ptr, name_len:int, text:ptr | len:int] -> [*]
 word grep_text
     let g:Grep name:str text:str in
         while text.len do
@@ -144,8 +144,8 @@ prints the number at the end and no line. In both cases it adds the number to `g
 decides later about the exit status.
 
 ```l2 start
-#prefix [*, g:Grep, name:ptr, name_len:int | lineno:int] -> [*]
 # "NAME:" and "LINENO:" as the options ask.
+[*, g:Grep, name:ptr, name_len:int | lineno:int] -> [*]
 word prefix
     let g:Grep name:str lineno in
     end
@@ -157,8 +157,8 @@ import test.sl
 
 import fmt.sl
 
-#grep_as [*, options:ptr | len:int] -> [*]
 # Three lines searched for "a", with the letters as options.
+[*, options:ptr | len:int] -> [*]
 word grep_as
     Grep.size halloc let options:str g:Grep in
         g Grep.size memzero
@@ -203,14 +203,14 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#selected? [*, g:Grep, line:ptr | len:int] -> [* | flag:flag]
 # Whether the line is selected: it matches, or with -v it does not.
+[*, g:Grep, line:ptr | len:int] -> [* | bool]
 word selected?
     let g:Grep line:str in g.re@ line regex_search 0 != g.invert?@ 0 != != end
 end
 
-#prefix [*, g:Grep, name:ptr, name_len:int | lineno:int] -> [*]
 # "NAME:" and "LINENO:" as the options ask.
+[*, g:Grep, name:ptr, name_len:int | lineno:int] -> [*]
 word prefix
     let g:Grep name:str lineno in
         g.name?@ if name write_buf ':' putc end
@@ -218,8 +218,8 @@ word prefix
     end
 end
 
-#grep_text [*, g:Grep, name:ptr, name_len:int, text:ptr | len:int] -> [*]
 # Prints the selected lines of the text (or their count with -c).
+[*, g:Grep, name:ptr, name_len:int, text:ptr | len:int] -> [*]
 word grep_text
     1 0
     let g:Grep name:str text:str lineno count in
@@ -264,8 +264,8 @@ Write `print_matches`, and use it in `grep_text` when `g.only?` is set. A match 
 printed. With `-v` there is no match to print, so then the line is printed as before.
 
 ```l2 start
-#print_matches [*, g:Grep, line:ptr | len:int] -> [*]
 # -o: each match in the line on a line of its own.
+[*, g:Grep, line:ptr | len:int] -> [*]
 word print_matches
     0
     let g:Grep line:str at in
@@ -276,10 +276,10 @@ end
 ```l2 tests
 import test.sl
 
-#only [*, text:ptr, text_len:int, pattern:ptr | len:int] -> [*]
+[*, text:ptr, text_len:int, pattern:ptr | len:int] -> [*]
 word only
     Grep.size halloc let text:str pattern:str g:Grep in
-        g Grep.size memzero 1 as flag g.only?! 1 as flag g.number?!
+        g Grep.size memzero 1 as bool g.only?! 1 as bool g.number?!
         pattern 0 regex_compile g.re!
         g "t" text grep_text
         g.re@ regex_free g hfree
@@ -309,8 +309,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#print_matches [*, g:Grep, line:ptr | len:int] -> [*]
 # -o: each match in the line on a line of its own.
+[*, g:Grep, line:ptr | len:int] -> [*]
 word print_matches
     0
     let g:Grep line:str at in
@@ -326,8 +326,8 @@ word print_matches
     end
 end
 
-#grep_text [*, g:Grep, name:ptr, name_len:int, text:ptr | len:int] -> [*]
 # Prints the selected lines of the text (or their count with -c).
+[*, g:Grep, name:ptr, name_len:int, text:ptr | len:int] -> [*]
 word grep_text
     1 0
     let g:Grep name:str text:str lineno count in
@@ -377,19 +377,19 @@ screen, and the file has only lines.
 import fmt.sl
 import fs.sl
 
-#grep_file [*, g:Grep, name:ptr | len:int] -> [* | ok:flag]
 # Searches the file; 0 (after a message) when it cannot be read.
+[*, g:Grep, name:ptr | len:int] -> [* | ok:bool]
 word grep_file drop 2drop 1 end
 ```
 
 ```l2 tests
 import test.sl
 
-#in_file [*, name:ptr | len:int] -> [*]
 # The file searched for "o", and what grep_file leaves.
+[*, name:ptr | len:int] -> [*]
 word in_file
     Grep.size halloc let name:str g:Grep in
-        g Grep.size memzero 1 as flag g.name?!
+        g Grep.size memzero 1 as bool g.name?!
         "o" 0 regex_compile g.re!
         g name grep_file "ok: %d, selected: %d\n" g.selected@ -rot printf
         g.re@ regex_free g hfree
@@ -419,8 +419,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#grep_file [*, g:Grep, name:ptr | len:int] -> [* | ok:flag]
 # Searches the file; 0 (after a message) when it cannot be read.
+[*, g:Grep, name:ptr | len:int] -> [* | ok:bool]
 word grep_file
     let g name:str in
         name file_read
@@ -465,14 +465,14 @@ import gvars.sl
 global stdin_addr           # standard input, read once (a str_free string)
 global stdin_len
 
-#stdin_text [*] -> [*, text:ptr | len:int]
 # Standard input, read to its end the first time.
+[*] -> [*, text:ptr | len:int]
 word stdin_text
     stdin_addr @ 0 == if read_stdin drop stdin_len! stdin_addr! end
     stdin_addr @ stdin_len @
 end
 
-#declare [*] -> [* | ap:ptr]
+[*] -> [* | ap:ptr]
 word declare
     "minigrep" "Prints the lines that match a regular expression." ap_new
     "ignore-case" 'i' "ignore case" ap_flag
@@ -483,13 +483,13 @@ word declare
     "pattern" "the regular expression" ap_positional
 end
 
-#grep_all [*, g:Grep | ap:ptr] -> [* | status:int]
 # Searches the files that were named, or standard input: the exit status.
+[*, g:Grep | ap:ptr] -> [* | status:int]
 word grep_all 2drop 0 end
 
-#minigrep [*, argv:ptr | argc:int] -> [* | status:int]
 # The whole command, on the arguments (C strings, without the program
 # name): the exit status.
+[*, argv:ptr | argc:int] -> [* | status:int]
 word minigrep
     declare Grep.size halloc
     let argv argc ap g:Grep in
@@ -531,8 +531,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#grep_all [*, g:Grep | ap:ptr] -> [* | status:int]
 # Searches the files that were named, or standard input: the exit status.
+[*, g:Grep | ap:ptr] -> [* | status:int]
 word grep_all
     1
     let g:Grep ap ok in
@@ -548,9 +548,9 @@ word grep_all
     end
 end
 
-#minigrep [*, argv:ptr | argc:int] -> [* | status:int]
 # The whole command, on the arguments (C strings, without the program
 # name): the exit status.
+[*, argv:ptr | argc:int] -> [* | status:int]
 word minigrep
     declare Grep.size halloc
     let argv argc ap g:Grep in
@@ -610,11 +610,11 @@ messages go to the error output, which is not compared.)
 ```l2 start
 import process.sl
 
-#demo [* | cmd:ptr] -> [*]
 # Runs one sample command line: a list (a count, then C strings).
+[* | cmd:ptr] -> [*]
 word demo drop end
 
-#run_demo [*] -> [*]
+[*] -> [*]
 word run_demo
     [ "-n" drop "ERROR" drop ] demo
     [ "-i" drop "-c" drop "warn" drop ] demo
@@ -697,8 +697,8 @@ options:
 <summary>Solution</summary>
 
 ```l2 solution
-#demo [* | cmd:ptr] -> [*]
 # Runs one sample command line: a list (a count, then C strings).
+[* | cmd:ptr] -> [*]
 word demo
     let cmd in
         "$ minigrep" write_buf

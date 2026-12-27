@@ -8,17 +8,17 @@ import except.sl
 # let locals) and the native stack as they were at its try; the catch
 # part gets the error.  Codes and records, rethrow, a try without catch.
 
-#check [* | n] -> [* | m]
 # Throws for 3 (a record) and 4 (a code); else ten times n.
+[* | n:int] -> [* | m:int]
 word check
     dup 3 == if "three is not allowed" throw_msg end
     dup 4 == if ENOENT neg throw end
     10 *
 end
 
-#deep [* | n] -> [*]
 # Recurses n times, then throws, a let frame and a for counter on each
 # level.
+[* | n:int] -> [*]
 word deep
     let n in
         n 0 == if "bottom" throw_msg end
@@ -26,9 +26,9 @@ word deep
     end
 end
 
-#safe-check [* | n] -> [* | m]
 # check's result, or -1 when it throws (the error's message printed):
 # the catch part starts with n, as at try, under the error.
+[* | n:int] -> [* | m:int]
 word safe-check
     try
         check

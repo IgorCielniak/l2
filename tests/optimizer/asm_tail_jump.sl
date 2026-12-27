@@ -5,12 +5,12 @@ import stdlib.sl
 # jump away from the caller, and the word jumped to return past it.
 word plus1 1 + end
 
-#via-jmp [* | x] -> [* | x+1]
+[* | any] -> [* | any]
 :asm via-jmp {
     jmp w_plus1
 } ;
 
-#zero-to-one [* | x] -> [* | y]
+[* | any] -> [* | y:any]
 :asm zero-to-one {
     cmp qword [r12], 0
     jz w_plus1

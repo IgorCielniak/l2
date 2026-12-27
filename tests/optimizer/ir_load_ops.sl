@@ -7,7 +7,7 @@ import stdlib.sl
 # byte loaded for it alone compares the memory with 0 (cmp qword [m], 0;
 # cmp byte [m], 0).
 
-#ops [*, p | x] -> [* | v]
+[*, p:ptr | int] -> [* | v:int]
 word ops
     over @ +
     over 8 + @ -
@@ -19,27 +19,27 @@ word ops
 end noinline
 
 # the cell first: a load and a sub
-#cell_less [*, p | x] -> [* | v]
+[*, p:ptr | int] -> [* | v:any]
 word cell_less over @ swap - nip end noinline
 
 # cells times constants, compared (a table's load against its room)
-#scaled [* | p] -> [* | f]
+[* | p:ptr] -> [* | f:bool]
 word scaled dup @ 10 * swap 8 + @ 7 * < end noinline
 
-#scaled_sum [* | p] -> [* | v]
+[* | p:ptr] -> [* | v:int]
 word scaled_sum dup @ -3 * swap 16 + @ 1000 * + end noinline
 
 # the load made before other work its operation waits on: moved down to
 # it (a slot's address: the table's base read, the index scaled, added);
 # not past a store to memory
-#slot [*, t | i] -> [* | a]
+[*, t:ptr | i:int] -> [* | a:any]
 word slot swap 16 + @ swap 5 shl + end noinline
 
-#past_store [* | p] -> [* | v]
+[* | p:ptr] -> [* | v:any]
 word past_store dup @ over 8 + 9 ! swap 8 + @ + end noinline
 
 # branches on a loaded cell, a byte at an index, a cell read after too
-#tests [*, p | i] -> [* | v]
+[*, p:ptr | i:int] -> [* | v:int]
 word tests
     over @ if 1 else 2 end
     2 pick 2 pick + u8@ if 10 + else 20 + end
@@ -48,7 +48,7 @@ word tests
 end noinline
 
 # the address from the operand's own value
-#self [* | p] -> [* | v]
+[* | p:ptr] -> [* | v:any]
 word self dup @ + end noinline
 
 word main

@@ -14,8 +14,8 @@ import strbuf.sl
 import http.sl
 import short_circuit.sl
 
-#__http_read_on [*, req:ptr | fd:Fd] -> [* | ok:flag]
 # http_read_async's loop, behind the bytes the request has.
+[*, req:ptr | fd:Fd] -> [* | ok:bool]
 word __http_read_on
     while over http_wants_more? do
         over http_room 2 pick -rot async_read
@@ -28,23 +28,23 @@ word __http_read_on
     drop http_finish_read
 end
 
-#http_read_async [*, req:ptr | fd:Fd] -> [* | ok:flag]
 # http_read on a non-blocking fd: waits for the client without blocking the
 # other tasks.  1 when a request line was read.
+[*, req:ptr | fd:Fd] -> [* | ok:bool]
 word http_read_async
     over http_request_reset
     __http_read_on
 end
 
-#http_read_next_async [*, req:ptr | fd:Fd] -> [* | ok:flag]
 # http_read_next on a non-blocking fd: the next request of a connection, also
 # when the client sent it before the last one was answered.
+[*, req:ptr | fd:Fd] -> [* | ok:bool]
 word http_read_next_async
     let req fd:Fd in req http_next_request and-if req fd __http_read_on end end
 end
 
-#http_read_body_async [*, req:ptr, fd:Fd | max:int] -> [*, addr:ptr, len:int | ok:flag]
 # http_read_body on a non-blocking fd.
+[*, req:ptr, fd:Fd | max:int] -> [*, addr:ptr, len:int | ok:bool]
 word http_read_body_async
     let req fd:Fd max in
         req max _http_body_start let sb len in
@@ -62,9 +62,9 @@ word http_read_body_async
     end
 end
 
-#http_send_async [*, fd:Fd | sb:ptr] -> [* | written:int]
 # Writes the buffer's contents to fd and frees the buffer; the bytes
 # written, or a negative errno.
+[*, fd:Fd | sb:ptr] -> [* | written:int]
 word http_send_async
     let fd sb in
         # (freed too when the task is cancelled while the client is slow)
@@ -73,8 +73,8 @@ word http_send_async
     end
 end
 
-#http_respond_async [*, fd:Fd, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:flag] -> [* | written:int]
 # http_respond on a non-blocking fd.
+[*, fd:Fd, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:bool] -> [* | written:int]
 word http_respond_async
     http_build_response http_send_async
 end

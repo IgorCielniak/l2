@@ -8,10 +8,10 @@
 
 import ./support.sl
 
-#build [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Writes the source to NAME.sl in the scratch directory and compiles it
 # there with the arguments (split at spaces) and --no-cache: code, out
 # and err are the compiler's.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word build
     let n nn s sn a an in
         n nn ".sl" str_cat s sn write-scratch
@@ -21,15 +21,15 @@ word build
     end
 end
 
-#exe [*, name | name_len] -> [*]
 # Runs the program NAME of the scratch directory: code, out and err are
 # its.
+[*, name:ptr | name_len:int] -> [*]
 word exe
     scratch-path scratch 2swap _sup_command run
 end
 
-#mod-prelude [*] -> [*, addr | len]
 # Handlers and modifiers the cases use.
+[*] -> [*, addr:ptr | len:int]
 word mod-prelude
     "import stdlib.sl
 word nop-h drop end
@@ -49,8 +49,8 @@ compile-time defs
 "
 end
 
-#mod-error [*, src, src_len, message | message_len] -> [*]
 # The source, after the prelude, fails to compile with the message.
+[*, src:ptr, src_len:int, message:ptr | message_len:int] -> [*]
 word mod-error
     let s sn m mn in
         "bad" mod-prelude s sn str_cat "\nword main 0 end\n" str_cat "-o bad" build
@@ -91,9 +91,9 @@ test "a modifier is one only at the top level"
     out "5\n" assert-str=
 end
 
-#lib-error [*, src, src_len, message | message_len] -> [*]
 # The source, after an import of modifiers.sl, fails to compile with the
 # message.
+[*, src:ptr, src_len:int, message:ptr | message_len:int] -> [*]
 word lib-error
     let s sn m mn in
         "bad" "import stdlib.sl\nimport modifiers.sl\n" s sn str_cat "\nword main 0 end\n" str_cat "-o bad" build
@@ -125,11 +125,11 @@ test "a wrap-modifier before a definition"
     err "> b\n< b\n" assert-str=
 end
 
-#pure-src [*] -> [*, addr | len]
 # A pure fib and a main that calls it with a literal.
+[*] -> [*, addr:ptr | len:int]
 word pure-src
     "import stdlib.sl
-#fib [* | n] -> [* | f]
+[* | n:int] -> [* | f:any]
 word fib dup 2 < if ret end dup 1 - fib swap 2 - fib + end
 pure
 word main 10 fib puti cr 0 end
@@ -167,10 +167,10 @@ test "pure: what is not pure"
     "bad" "pure\nword main 0 end\n" "-o bad" build
     code 1 assert=
     err "error[definition-modifier-invalid]: 'pure' must follow a definition" assert-contains
-    "bad" "import stdlib.sl\n#w [* | a] -> [* | b]\nword w \"x\" puts end\npure\nword main 0 end\n" "-o bad" build
+    "bad" "import stdlib.sl\n[* | a:any] -> [* | b:any]\nword w \"x\" puts end\npure\nword main 0 end\n" "-o bad" build
     code 1 assert=
     err "error[definition-pure-error]: 'w' is pure, but it calls 'puts', which is not pure" assert-contains
-    "bad" "import stdlib.sl\n:asm a { } ;\npure\n#w [*] -> [*]\nword w a end\npure\nword main w 0 end\n" "-o bad" build
+    "bad" "import stdlib.sl\n:asm a { } ;\npure\n[*] -> [*]\nword w a end\npure\nword main w 0 end\n" "-o bad" build
     code 0 assert=
 end
 
@@ -204,7 +204,7 @@ test-each "a suffix modifier cannot follow" (
         "immediate" "compile-only" "runtime" "noinline" "wrapping" "pure" "must-use" 7 for
             let m mn in
                 k kn "extern" streq m mn "pure" streq m mn "must-use" streq or and not if
-                    "bad" "import stdlib.sl\nimport enum.sl\nimport gvars.sl\n#up [* | a:int] -> [*]\nword up drop end\n"
+                    "bad" "import stdlib.sl\nimport enum.sl\nimport gvars.sl\n[* | a:int] -> [*]\nword up drop end\n"
                     d dn str_cat "\n  " str_cat m mn str_cat "\nword main 0 end\n" str_cat "-o bad" build
                     code 1 assert=
                     err "error[definition-modifier-invalid]: '" m mn str_cat "' cannot follow '" str_cat k kn str_cat
@@ -233,11 +233,11 @@ end
 
 # (they changed the word before it)
 test "a suffix modifier after an :asm word is that word's"
-    "bad" "import stdlib.sl\nword a 1 end\n:asm b [*] -> [* | x:rax] { mov eax, 2 }\n;\ncompile-only\nword main a puti b puti 0 end\n" "-o bad" build
+    "bad" "import stdlib.sl\nword a 1 end\n[*] -> [* | any:rax]\n:asm b { mov eax, 2 }\n;\ncompile-only\nword main a puti b puti 0 end\n" "-o bad" build
     code 1 assert=
     err "'b' is compile-time only" assert-contains
     err "'a' is compile-time only" assert-not-contains
-    "good" "import stdlib.sl\nword a 1 end\n:asm b [*] -> [* | x:rax] { mov eax, 2 }\n;\nnoinline\nword main a puti b puti 0 end\n" "-O3 --emit-asm -o good.asm" build
+    "good" "import stdlib.sl\nword a 1 end\n[*] -> [* | any:rax]\n:asm b { mov eax, 2 }\n;\nnoinline\nword main a puti b puti 0 end\n" "-O3 --emit-asm -o good.asm" build
     code 0 assert=
     "good.asm" read-scratch "call w_a" assert-not-contains
 end
@@ -249,7 +249,7 @@ test "a suffix modifier a macro of another file emits"
 end
 
 test "the comment of a definition is not the next one's, on a modifier's line too"
-    "c" "import stdlib.sl\nimport modifiers_builtin.sl\ncompile-time _mbi-defs\n\n#aa [*, r:int | i:int] -> [* | p:int]\ninline word aa 8 * + end\ninline word bb 1808 + end\n\n# (the modifier on a line of its own)\n#cc [*, r:int | i:int] -> [* | p:int]\ninline\nword cc drop end\n\nword main 1 2 aa bb 1 cc drop 0 end\n" "-o c" build
+    "c" "import stdlib.sl\nimport modifiers_builtin.sl\ncompile-time _mbi-defs\n\n[*, r:int | i:int] -> [* | p:int]\ninline word aa 8 * + end\ninline word bb 1808 + end\n\n# (the modifier on a line of its own)\n[*, r:int | i:int] -> [* | p:int]\ninline\nword cc drop end\n\nword main 1 2 aa bb 1 cc drop 0 end\n" "-o c" build
     code 0 assert=
     err "stack effect" assert-not-contains
 end
@@ -260,7 +260,8 @@ test-each "after an :asm definition: its own, not the word's before it" ( "compi
 word before 1 end
 compile-time before
 word plain 2 end
-:asm seven [*] -> [* | x:int:rax] {
+[*] -> [* | int:rax]
+:asm seven {
     mov eax, 7
 }
 ;
@@ -271,7 +272,8 @@ word main plain puti 0 end
         "a" exe out "2" assert-str=
     end
     "a" "import stdlib.sl
-:asm seven [*] -> [* | x:int:rax] {
+[*] -> [* | int:rax]
+:asm seven {
     mov eax, 7
 }
 ;

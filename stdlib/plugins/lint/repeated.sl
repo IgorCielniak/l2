@@ -17,18 +17,19 @@ import short_circuit.sl
 
 # How many tokens there must be, and how many fewer the program must have with
 # the word.
+[*] -> [* | any]
 word least-tokens 12 end
 compile-only
-#least-saved [*] -> [* | n:int]
+[*] -> [* | n:int]
 word least-saved 14 end
 compile-only
 
-#get [*, map | key] -> [* | value]
+[*, map:any | key:any] -> [* | value:any]
 word get map-get drop end
 compile-only
 
-#listed [*, map, key | value] -> [*]
 # The value added to the key's list.
+[*, map:any, key:any | value:any] -> [*]
 word listed
     let m k v in
         m k map-get if v list-append drop else drop m k list-new v list-append map-set drop end
@@ -36,11 +37,11 @@ word listed
 end
 compile-only
 
-#one-of? [*, text | texts] -> [* | flag]
+[*, text:any | texts:any] -> [* | bool]
 word one-of? " " string-split swap list-contains? end
 compile-only
 
-#run [* | defs] -> [*]
+[* | defs:any] -> [*]
 word run
     map-new "taken" map-new map-set "trees" map-new map-set
     let defs c in
@@ -51,8 +52,8 @@ word run
 end
 compile-only
 
-#most-first [* | repeats] -> [* | list]
 # Those that may save enough, the ones that may save most first.
+[* | repeats:any] -> [* | list:any]
 word most-first
     map-new 0 list-new
     let found by most out in
@@ -68,8 +69,8 @@ word most-first
 end
 compile-only
 
-#whole-place [* | places] -> [* | place]
 # The first that is all of a word's body; nil: none is.
+[* | places:any] -> [* | place:any]
 word whole-place
     let l in
         l list-length for i in l i list-get dup "whole?" get if ret end drop end
@@ -78,9 +79,9 @@ word whole-place
 end
 compile-only
 
-#saving [*, times, size | inputs] -> [* | tokens]
 # How many fewer tokens there are with a word: at each place its name and the
 # inputs, and once `word NAME ... end`, with a let of the inputs.
+[*, times:any, size:any | inputs:any] -> [* | tokens:any]
 word saving
     let times size k in
         times size k 1 + - * size 3 + k if k 3 + else 0 end + -
@@ -88,14 +89,14 @@ word saving
 end
 compile-only
 
-#called-saving [*, times | size] -> [* | tokens]
 # With one that is there already.
+[*, times:any | size:any] -> [* | tokens:any]
 word called-saving 1 - swap 1 - * end
 compile-only
 
-#repeat [*, repeat | c] -> [*]
 # What of it can be cut out, at its places where nothing else was told yet.
 # c: {taken trees}, what was told in each word and the words' trees.
+[*, repeat:any | c:any] -> [*]
 word repeat
     let r c in
         r "places" get c free-places let places in
@@ -127,17 +128,17 @@ compile-only
 # A place is {def line column end_line end_column}, from its first character
 # to after its last.
 
-#start-of [* | node] -> [* | place]
 # Where it is, as a number that grows with the place in the file.
+[* | node:any] -> [* | place:any]
 word start-of dup "line" get 20 shl swap "column" get + end
 compile-only
 
-#stop-of [* | place] -> [* | place]
+[* | place:a] -> [* | place:a]
 word stop-of dup "end_line" get 20 shl swap "end_column" get + end
 compile-only
 
-#free-places [*, places | c] -> [* | places']
 # Those with nothing told in them.
+[*, places:any | c:any] -> [* | places:any]
 word free-places
     "taken" get list-new let places taken out in
         places list-length for i in
@@ -151,7 +152,7 @@ word free-places
 end
 compile-only
 
-#touched? [*, places | place] -> [* | flag]
+[*, places:any | place:any] -> [* | bool]
 word touched?
     let l p in
         l list-length for i in
@@ -162,8 +163,8 @@ word touched?
 end
 compile-only
 
-#nodes-at [*, c | place] -> [* | nodes]
 # The nodes there (nil: they are no whole nodes).
+[*, c:any | place:any] -> [* | nodes:any]
 word nodes-at
     let c p in
         c "trees" get p "def" get ct-def-name map-get not if
@@ -175,9 +176,9 @@ word nodes-at
 end
 compile-only
 
-#nodes-in [*, nodes, from | to] -> [* | nodes']
 # The nodes from the place from to before to, side by side in the list or in
 # one inside it.
+[*, nodes:any, from:any | to:any] -> [* | nodes:any]
 word nodes-in
     0 let nodes from to i in
         # (the last that begins at or before it)
@@ -210,15 +211,15 @@ compile-only
 
 # ---- What stops it
 
-#flaws [* | node] -> [* | flag]
 # The node cannot be cut out.
+[* | node:any] -> [* | bool]
 word flaws list-new swap list-new swap flaw-bits 0 != swap list-empty? not or end
 compile-only
 
-#flaw-bits [*, set, bound | node] -> [*, set | bits]
 # 1: what cannot be, 2: a way out of a loop around it, 4: the index of a `for`
 # around it.  The locals it sets that are not in bound, the names of the blocks
 # inside it, are added to set.
+[*, set:a, bound:any | node:any] -> [*, set:a | bits:any]
 word flaw-bits
     let set bound n in
         n "op" get let op in
@@ -248,7 +249,7 @@ word flaw-bits
 end
 compile-only
 
-#call-flaws [* | name] -> [* | bits]
+[* | name:any] -> [* | bits:any]
 word call-flaws
     let x in
         x "r@" string-equal? if 4 ret end
@@ -257,8 +258,8 @@ word call-flaws
 end
 compile-only
 
-#names-bound [*, bound | node] -> [* | bound']
 # With the names the block gives (without their kinds).
+[*, bound:any | node:any] -> [* | bound:any]
 word names-bound
     "names" map-get if
         let bound names in
@@ -275,10 +276,10 @@ compile-only
 #
 # all: what is cut out at each place, {def nodes}.
 
-#part [*, c, places, nodes, from | to] -> [*]
 # The nodes numbered from from to before to of those at each place (nodes: at
 # the first), or the ones among them that make a better word, told if that
 # saves enough.
+[*, c:any, places:any, nodes:any, from:any | to:any] -> [*]
 word part
     let c places nodes from to in
         nodes from to list-slice places 0 list-get "def" get places list-length best-cut let cut in
@@ -294,8 +295,8 @@ word part
 end
 compile-only
 
-#data? [* | nodes] -> [* | flag]
 # They call one word at most: a table's rows.
+[* | nodes:any] -> [* | bool]
 word data?
     tree-nodes nil let nodes x in
         nodes list-length for i in
@@ -310,8 +311,8 @@ word data?
 end
 compile-only
 
-#called [*, c, places, n | whole] -> [*]
 # The n nodes at each place are a word's body, the one at the place whole.
+[*, c:any, places:any, n:int | whole:any] -> [*]
 word called
     let c places n whole in
         c places 0 n cut-all let all in
@@ -328,9 +329,9 @@ word called
 end
 compile-only
 
-#cut-all [*, c, places, from | to] -> [* | all]
 # At the first place and those that call the same words (a private word's name
 # is another word in another file).
+[*, c:any, places:any, from:any | to:any] -> [* | all:any]
 word cut-all
     list-new nil let c places from to all calls in
         places list-length for i in
@@ -354,8 +355,8 @@ word cut-all
 end
 compile-only
 
-#calls-of [* | nodes] -> [* | text]
 # The names of the definitions the nodes call.
+[* | nodes:any] -> [* | text:any]
 word calls-of
     tree-nodes list-new let nodes out in
         nodes list-length for i in
@@ -366,7 +367,7 @@ word calls-of
 end
 compile-only
 
-#tokens-in [* | nodes] -> [* | n]
+[* | nodes:any] -> [* | n:int]
 word tokens-in
     tree-nodes 0 let nodes n in
         nodes list-length for i in
@@ -379,11 +380,11 @@ word tokens-in
 end
 compile-only
 
-#best-cut [*, nodes, h | times] -> [* | cut]
 # Of the nodes side by side the ones that make the best word, {from to size
 # takes leaves inputs saved}: what it saves, less something for each cell it
 # takes that is not a local and for each it leaves, more after the first (it is
 # cut in the middle of what is done with them).  nil: none is good enough.
+[*, nodes:any, h:any | times:any] -> [* | cut:any]
 word best-cut
     nil least-saved 1 - 4 pick tokens-in let nodes h times best most left in
         nodes h known-nodes let known in
@@ -401,8 +402,8 @@ word best-cut
 end
 compile-only
 
-#from-node [*, known, i, times | most] -> [* | cut]
 # The best that begins at the node i and is better than most (nil: none).
+[*, known:any, i:int, times:any | most:any] -> [* | cut:any]
 word from-node
     list-new 0 0 0 nil let known i times most inputs size depth takes best in
         known list-length i - for k in
@@ -431,9 +432,9 @@ word from-node
 end
 compile-only
 
-#known-nodes [*, nodes | h] -> [* | list]
 # {takes leaves size inputs} of each node; nil when the check does not know
 # its effect.
+[*, nodes:any | h:any] -> [* | list:any]
 word known-nodes
     list-new let nodes h out in
         nodes list-length for i in
@@ -455,12 +456,12 @@ word known-nodes
 end
 compile-only
 
-#last-token [* | node] -> [* | token]
+[* | node:any] -> [* | token:any]
 word last-token dup "end" map-get if nip else drop "token" get end end
 compile-only
 
-#locals-read [*, out, bound | nodes] -> [*]
 # The locals the nodes read that are not in bound, each once.
+[*, out:any, bound:any | nodes:any] -> [*]
 word locals-read
     let out bound nodes in
         nodes list-length for i in
@@ -478,8 +479,8 @@ word locals-read
 end
 compile-only
 
-#local-read [* | node] -> [* | name]
 # The local the node reads: `a`, or the p of `p.x@`; else nil.
+[* | node:any] -> [* | name:any]
 word local-read
     let n in
         n "op" get "local" string-equal? if n "name" get ret end
@@ -493,7 +494,7 @@ compile-only
 
 # ---- What is told
 
-#called-message [*, size, whole | saved] -> [* | text]
+[*, size:any, whole:any | saved:any] -> [* | text:any]
 word called-message
     let size whole saved in
         size int>string " tokens that are the body of '" string-append whole "def" get ct-def-name string-append
@@ -502,38 +503,41 @@ word called-message
 end
 compile-only
 
-#word-message [*, all | cut] -> [* | text]
+[*, all:any | cut:any] -> [* | text:any]
 word word-message
     let all cut in
         cut "inputs" get all 0 list-get with-kinds let inputs in
             cut "size" get int>string " tokens that are here " string-append all list-length int>string string-append
             " times: a word `" string-append
-            cut "takes" get "x" inputs cells-text string-append " -> " string-append
-            cut "leaves" get "y" list-new cells-text string-append
+            cut "takes" get inputs cells-text string-append " -> " string-append
+            cut "leaves" get list-new cells-text string-append
             "` saves " string-append cut "saved" get int>string string-append
         end
     end
 end
 compile-only
 
-#cells-text [*, n, letter | names] -> [* | text]
-# n cells and the names as a side of an effect comment: `[*, x1, a | b]`.
+# n cells and the names as a side of an effect: `[*, any, a:any | p:P]`.
+[*, n:int | names:any] -> [* | text:any]
 word cells-text
-    let n letter names in
+    let n names in
         list-new let l in
-            n for i in l letter n 1 > if i 1 + int>string string-append end list-append drop end
-            l names list-extend list-length 0 == if "[*]" ret end
-            l list-pop drop let last in
-                list-clone "*" list-push-front ", " string-join
-                "[" swap string-append " | " string-append last string-append "]" string-append
+            n for l "any" list-append drop end
+            names list-length for i in
+                names i list-get let name in l name name ":" string-contains? not if ":any" string-append end list-append drop end
             end
+            l list-length 0 == if "[*]" ret end
+            "[*" l list-length for i in
+                i 1 + l list-length == if " | " else ", " end string-append l i list-get string-append
+            end
+            "]" string-append
         end
     end
 end
 compile-only
 
-#with-kinds [*, names | one] -> [* | names']
 # As the blocks around the nodes declare them: `p:P`.
+[*, names:any | one:any] -> [* | names:any]
 word with-kinds
     dup "def" get ct-def-tree swap "nodes" get 0 list-get start-of list-new dup let names tree at around out in
         around tree at names-around
@@ -544,8 +548,8 @@ word with-kinds
 end
 compile-only
 
-#names-around [*, out, nodes | at] -> [*]
 # The names of the blocks around the place, the outermost's first.
+[*, out:any, nodes:any | at:any] -> [*]
 word names-around
     let out nodes at in
         nodes list-length for i in
@@ -561,7 +565,7 @@ word names-around
 end
 compile-only
 
-#declared [*, name | tokens] -> [* | name']
+[*, name:any | tokens:any] -> [* | name:any]
 word declared
     let x l in
         l list-length for i in
@@ -574,8 +578,8 @@ word declared
 end
 compile-only
 
-#tell [*, c, all, text | at] -> [*]
 # The warning at the place numbered at, the others related to it.
+[*, c:any, all:any, text:any | at:any] -> [*]
 word tell
     list-new let c all text at others in
         all list-length for i in
@@ -591,8 +595,8 @@ word tell
 end
 compile-only
 
-#span [* | one] -> [* | place]
 # {file line column end_line end_column length} of the nodes.
+[* | one:any] -> [* | place:any]
 word span
     let one in
         one "nodes" get dup 0 list-get "token" get swap list-last last-token
@@ -608,5 +612,6 @@ word span
 end
 compile-only
 
+[*] -> [*]
 word plugin-init "repeated" "run" ct-lint-define end
 compile-only

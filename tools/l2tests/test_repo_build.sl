@@ -13,9 +13,9 @@
 
 import ./tools_support.sl
 
-#tree [*] -> [*]
 # The tree t in the scratch directory: build.sl's program, the scripts, the
 # stand-in as the seed, and an empty file for each source.
+[*] -> [*]
 word tree
     compiler-path cmd_new "build.sl" root-path cmd_arg "-o" cmd_arg "program" scratch-path cmd_arg run ok
     "seed" "#!/bin/sh
@@ -53,15 +53,15 @@ echo \"[info] built $out\"
     sh-ok
 end
 
-#in-tree [*, command | command_len] -> [*]
 # Runs the shell command in the tree, the log empty before it.
+[*, command:ptr | command_len:int] -> [*]
 word in-tree
     let a n in "cd t && rm -f log && { " a n str_cat "; }" str_cat sh end
 end
 
-#built [*, names | names_len] -> [*]
 # The last command exited with 0 and the lines "[build] NAME" for the names,
 # in this order, are all it printed.
+[*, names:ptr | names_len:int] -> [*]
 word built
     split_ws
     let l in
@@ -74,8 +74,8 @@ end
 const TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2reduce l2upgrade l2top l2dbview l2mux l2find l2doctor l2 l2migrate asm_same l2matrix l2package gen_man"
 const BIN "bin/l2s bin/lev bin/l2db bin/test"
 
-#stages [*] -> [*, addr | len]
 # What building l2s here prints.
+[*] -> [*, addr:ptr | len:int]
 word stages "[build] l2s\n[build] l2s: stage 1 with the seed\n[build] l2s: stage 2 with stage 1\n" end
 
 test "a fresh tree, then only what changed"
@@ -92,7 +92,7 @@ test "a fresh tree, then only what changed"
     out "#l2s\nl2db\nl2s\nlev\ntest\nlibl2.a\n" assert-contains
     out "l2s_stages" assert-not-contains
     "t/build/libl2s/l2s_root.sl" read-scratch
-    "word l2s-root-dir \"" "t" scratch-path realpath drop str_cat "/\" end\n" str_cat assert-str=
+    "[*] -> [* | dir:str]\nword l2s-root-dir \"" "t" scratch-path realpath drop str_cat "/\" end\n" str_cat assert-str=
     "./build.sh" in-tree
     ok out "[build] all is up to date\n" assert-str=
     "t/log" scratch-path exists? assert-false
@@ -158,7 +158,7 @@ test "the scripts hand over to it"
     "bash tools/build_l2_lib.sh --rebuild" in-tree
     ok out stages "[build] libl2s\n[build] libs\n" str_cat assert-str=
     "cd tools && L2S=../selfhost/l2s L2S_OUT=../out L2S_ROOT=/else bash build_libl2s.sh && cd .. && ls out && cat out/libl2s/l2s_root.sl" in-tree
-    ok out "[build] libl2s\nlibl2s\nlibl2s-live.a\nlibl2s.a\nlibl2s.so\nword l2s-root-dir \"/else/\" end\n" assert-str=
+    ok out "[build] libl2s\nlibl2s\nlibl2s-live.a\nlibl2s.a\nlibl2s.so\n[*] -> [* | dir:str]\nword l2s-root-dir \"/else/\" end\n" assert-str=
     "bash tools/build_libl2s.sh --full && ls build/libl2s-full.a" in-tree
     ok out "[build] libl2s-full\nbuild/libl2s-full.a\n" assert-str=
     "cp selfhost/seed/l2s s && bash tools/bootstrap_l2s.sh --seed s -o o/l2s --stages st && ls o st && cmp o/l2s selfhost/l2s" in-tree

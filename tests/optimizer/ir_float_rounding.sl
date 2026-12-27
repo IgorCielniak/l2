@@ -4,14 +4,14 @@ import float.sl
 # A program that sets how doubles are rounded (ldmxcsr): the same operation
 # before and after it is made twice, not once (-O3).
 
-#mxcsr! [* | x] -> [*]
-:asm mxcsr! [* | n:rax] -> [*] {
+[* | n:int:rax] -> [*]
+:asm mxcsr! {
     push rax
     ldmxcsr [rsp]
     pop rax
 } ;
 
-#thirds [*, a:float | b:float] -> [*, down:float | up:float]
+[*, a:float | b:float] -> [*, down:float | up:float]
 word thirds
     let a b in
         0x3f80 mxcsr! a b f/

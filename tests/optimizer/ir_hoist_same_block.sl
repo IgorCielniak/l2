@@ -7,10 +7,10 @@ import stdlib.sl
 # the block's two is the one kept (the later one was read before it was
 # made).
 
-#hours [* | h] -> [* | s]
+[* | h:int] -> [* | s:int]
 word hours 3600 * end
 
-#hms [* | t] -> [* | v]
+[* | t:int] -> [* | v:int]
 word hms
     dup 3600 / swap 3600 % over hours +
     over 0 > if swap hours + else nip end

@@ -6,16 +6,16 @@ import stdlib.sl
 # same for one declared in cells (rstack-effect), also after its code, and
 # for compile-time words.
 
-#i [*] -> [* | n]  R: [* | n] -> [* | n]
+[*] -> [* | n:int]  R: [* | n:int] -> [* | n:int]
 word i r@ end
 
-#frame [* | n] -> [*]  R: [*] -> [*, saved | n]
+[* | n:int] -> [*]  R: [*] -> [*, saved:any | n:int]
 word frame 7 >r >r end
 
-#unframe [*] -> [*, a | b]  R: [*, a | b] -> [*]
+[*] -> [*, a:any | b:any]  R: [*, a:any | b:any] -> [*]
 word unframe r> r> swap end
 
-#caller-swap [*] -> [*]  R: [*, a | b] -> [*, b | a]
+[*] -> [*]  R: [*, a | b] -> [*, b | a]
 word caller-swap rswap end
 
 word gpush >r end
@@ -23,7 +23,7 @@ rstack-effect gpush 0 1
 word gpop r> end
 rstack-effect gpop 1 0
 
-#ct-frame [*] -> [*]  R: [*] -> [*, a | b]
+[*] -> [*]  R: [*] -> [*, a:any | b:any]
 word ct-frame 3 >r 4 >r end
 compile-only
 word ct-unframe r> r> + end

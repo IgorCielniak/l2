@@ -21,8 +21,8 @@ import is.sl
 
 const __BIG_BASE 1000000000
 
-#__big_new [*, n:int | neg:flag] -> [* | big:ptr]
 # A big of n limbs, all 0, with the sign given.
+[*, n:int | neg:bool] -> [* | big:ptr]
 word __big_new
     let n neg in
         n 8 * 16 + halloc
@@ -32,8 +32,8 @@ word __big_new
     end
 end
 
-#__big_norm [* | big:ptr] -> [* | big:ptr]
 # Its zero limbs at the top dropped (zero not negative).
+[* | big:ptr] -> [* | big:ptr]
 word __big_norm
     dup 8 + @
     let b n in
@@ -46,14 +46,14 @@ word __big_norm
     end
 end
 
-#__big_at [*, big:ptr | i:int] -> [* | limb:int]
 # Limb i, or 0 past the top one.
+[*, big:ptr | i:int] -> [* | limb:int]
 word __big_at
     over 8 + @ over > if 8 * + 16 + @ else 2drop 0 end
 end
 
-#__big_cmp_mag [*, a:ptr | b:ptr] -> [* | c:int]
 # -1, 0 or 1 as |a| is less than, equal to or more than |b|.
+[*, a:ptr | b:ptr] -> [* | c:int]
 word __big_cmp_mag
     let a b in
         a 8 + @ b 8 + @ != if
@@ -73,9 +73,9 @@ word __big_cmp_mag
     end
 end
 
-#__big_add_row [*, r:ptr, a:ptr, la:int, b:ptr | lb:int] -> [*]
 # The la + 1 limbs at r: the limbs at a and at b added (la >= lb).
-:asm __big_add_row [*, r:ptr:rdi, a:ptr:rsi, la:int:rcx, b:ptr:rdx | lb:int:r8] -> [*] {
+[*, r:ptr:rdi, a:ptr:rsi, la:int:rcx, b:ptr:rdx | lb:int:r8] -> [*]
+:asm __big_add_row {
     xor r9d, r9d                   ; the limb's number
     xor r10d, r10d                 ; the carry
 .limb:
@@ -100,9 +100,9 @@ end
 }
 ;
 
-#__big_sub_row [*, r:ptr, a:ptr, la:int, b:ptr | lb:int] -> [*]
 # The la limbs at r: the limbs at b taken from those at a (not less).
-:asm __big_sub_row [*, r:ptr:rdi, a:ptr:rsi, la:int:rcx, b:ptr:rdx | lb:int:r8] -> [*] {
+[*, r:ptr:rdi, a:ptr:rsi, la:int:rcx, b:ptr:rdx | lb:int:r8] -> [*]
+:asm __big_sub_row {
     xor r9d, r9d                   ; the limb's number
     xor r10d, r10d                 ; the borrow
 .limb:
@@ -126,10 +126,10 @@ end
 }
 ;
 
-#__big_mul_row [*, dst:ptr, src:ptr, n:int | x:int] -> [*]
 # The n + 1 limbs at dst: src's n limbs times x added (dst's top one is
 # replaced).
-:asm __big_mul_row [*, dst:ptr:rdi, src:ptr:rsi, n:int:rcx | x:int:r8] -> [*] {
+[*, dst:ptr:rdi, src:ptr:rsi, n:int:rcx | x:int:r8] -> [*]
+:asm __big_mul_row {
     ; rcx the limbs left; dst + src * x + carry of a limb is r11, whose
     ; quotient by 10^9 is the next carry and whose remainder is put
     xor r9d, r9d                   ; the carry
@@ -158,9 +158,9 @@ end
 }
 ;
 
-#__big_mulsub_row [*, u:ptr, v:ptr, n:int | x:int] -> [* | more:int]
 # v's n limbs times x taken from u's: what is still to take from u's next one.
-:asm __big_mulsub_row [*, u:ptr:rdi, v:ptr:rsi, n:int:rcx | x:int:r8] -> [* | more:int:r9] {
+[*, u:ptr:rdi, v:ptr:rsi, n:int:rcx | x:int:r8] -> [* | more:int:r9]
+:asm __big_mulsub_row {
     ; as __big_mul_row, the product (in r11) taken from the limb at u
     xor r9d, r9d                   ; the carry (with the borrow)
     mov r10, 0x44b82fa09b5a53
@@ -192,8 +192,8 @@ end
 }
 ;
 
-#__big_add_mag [*, a:ptr, b:ptr | neg:flag] -> [* | big:ptr]
 # |a| + |b|, with the sign given.
+[*, a:ptr, b:ptr | neg:bool] -> [* | big:ptr]
 word __big_add_mag
     let a b neg in
         a 8 + @ b 8 + @ < if b a neg __big_add_mag ret end
@@ -203,8 +203,8 @@ word __big_add_mag
     end
 end
 
-#__big_sub_mag [*, a:ptr, b:ptr | neg:flag] -> [* | big:ptr]
 # |a| - |b| (|a| >= |b|), with the sign given.
+[*, a:ptr, b:ptr | neg:bool] -> [* | big:ptr]
 word __big_sub_mag
     let a b neg in
         a 8 + @ neg __big_new
@@ -213,8 +213,8 @@ word __big_sub_mag
     end
 end
 
-#__big_addsg [*, a:ptr, b:ptr | bneg:flag] -> [* | big:ptr]
 # a + b, b taken with the sign given.
+[*, a:ptr, b:ptr | bneg:bool] -> [* | big:ptr]
 word __big_addsg
     let a b bn in
         a @ bn == if a b a @ __big_add_mag ret end
@@ -226,12 +226,12 @@ word __big_addsg
     end
 end
 
-#big_free [* | big:ptr] -> [*]
+[* | big:ptr] -> [*]
 word big_free
     dup if hfree else drop end
 end
 
-#big_copy [* | big:ptr] -> [* | own big:ptr]
+[* | big:ptr] -> [* | own big:ptr]
 word big_copy
     dup 8 + @ 8 * 16 +
     let a sz in
@@ -240,7 +240,7 @@ word big_copy
 end
 must-use
 
-#big_from_int [* | n:int] -> [* | own big:ptr]
+[* | n:int] -> [* | own big:ptr]
 word big_from_int
     let n in
         3 n 0 < __big_new 0
@@ -256,8 +256,8 @@ word big_from_int
     end
 end
 
-#big_to_int [* | big:ptr] -> [*, n:int | ok:flag]
 # Its value, when it fits in a cell (ok 1); 0 0 when it does not.
+[* | big:ptr] -> [*, n:int | ok:bool]
 word big_to_int
     let b in
         b 8 + @ 0
@@ -282,10 +282,10 @@ word big_to_int
     end
 end
 
-#__big_digits [*, addr:ptr | len:int] -> [* | n:int]
 # The value of the len decimal digits at addr (9 at most), or -1 when one of
 # them is none.
-:asm __big_digits [*, addr:ptr:rsi | len:int:rcx] -> [* | n:int:rax] {
+[*, addr:ptr:rsi | len:int:rcx] -> [* | n:int:rax]
+:asm __big_digits {
     ; eax the value, edx the digit
     xor eax, eax
 .next:
@@ -305,8 +305,8 @@ end
 }
 ;
 
-#big_parse [*, addr:ptr | len:int] -> [*, own big:ptr | ok:flag]
 # The decimal text (a sign, then digits) as a big; 0 0 when it is not one.
+[*, addr:ptr | len:int] -> [*, own big:ptr | ok:bool]
 word big_parse
     0 let a n neg in
         n 0 > and-if a u8@ is? [45 | 43] end if
@@ -331,8 +331,8 @@ word big_parse
         end
     end
 end
-#big_to_str [* | big:ptr] -> [*, own addr:ptr | len:int]
 # Its decimal text, as a new string.
+[* | big:ptr] -> [*, own addr:ptr | len:int]
 word big_to_str
     dup 8 + @
     let b n in
@@ -361,19 +361,19 @@ word big_to_str
     end
 end
 
-#big_sign [* | big:ptr] -> [* | sign:int]
 # -1, 0 or 1.
+[* | big:ptr] -> [* | sign:int]
 word big_sign
     dup 8 + @ 0 == if drop 0 elif @ if -1 else 1 end
 end
 
-#big_zero? [* | big:ptr] -> [* | flag:flag]
+[* | big:ptr] -> [* | bool]
 word big_zero?
     8 + @ 0 ==
 end
 
-#big_cmp [*, a:ptr | b:ptr] -> [* | c:int]
 # -1, 0 or 1 as a is less than, equal to or more than b.
+[*, a:ptr | b:ptr] -> [* | c:int]
 word big_cmp
     let a b in
         a @ b @ != if a @ if -1 else 1 end ret end
@@ -381,22 +381,22 @@ word big_cmp
     end
 end
 
-#big_neg [* | big:ptr] -> [* | own big:ptr]
+[* | big:ptr] -> [* | own big:ptr]
 word big_neg
     big_copy dup 8 + @ if dup dup @ not ! end
 end
 
-#big_abs [* | big:ptr] -> [* | own big:ptr]
+[* | big:ptr] -> [* | own big:ptr]
 word big_abs
     big_copy dup 0 !
 end
 
-#big_add [*, a:ptr | b:ptr] -> [* | own big:ptr]
+[*, a:ptr | b:ptr] -> [* | own big:ptr]
 word big_add
     dup @ __big_addsg
 end
 
-#big_sub [*, a:ptr | b:ptr] -> [* | own big:ptr]
+[*, a:ptr | b:ptr] -> [* | own big:ptr]
 word big_sub
     dup @ not __big_addsg
 end
@@ -404,10 +404,10 @@ end
 # Below this many limbs in the shorter one, a product is made row by row.
 const __BIG_HALVES 24
 
-#__big_mul_limbs [*, r:ptr, a:ptr, la:int, b:ptr | lb:int] -> [*]
 # Adds the product of the la limbs at a and the lb limbs at b (la >= lb) to
 # the limbs at r: la + lb + 1 of them, all 0 before (the last one 0 after
 # too).
+[*, r:ptr, a:ptr, la:int, b:ptr | lb:int] -> [*]
 word __big_mul_limbs
     let r a la b lb in
         lb __BIG_HALVES < if
@@ -422,9 +422,9 @@ word __big_mul_limbs
     end
 end
 
-#__big_mul_parts [*, r:ptr, a:ptr, la:int, b:ptr | lb:int] -> [*]
 # __big_mul_limbs when a has about twice b's limbs or more: a in parts of lb
 # limbs, one product after another.
+[*, r:ptr, a:ptr, la:int, b:ptr | lb:int] -> [*]
 word __big_mul_parts
     dup 16 * 8 + halloc 0
     let r a la b lb t n in
@@ -440,10 +440,10 @@ word __big_mul_parts
     end
 end
 
-#__big_mul_halves [*, r:ptr, a:ptr, la:int, b:ptr | lb:int] -> [*]
 # __big_mul_limbs by Karatsuba's three products of half the size: with
 # a = a1 B + a0 and b = b1 B + b0, a1 b0 + a0 b1 is
 # (a0 + a1) (b0 + b1) - a0 b0 - a1 b1.
+[*, r:ptr, a:ptr, la:int, b:ptr | lb:int] -> [*]
 word __big_mul_halves
     2 pick 1 + 2 / dup 4 * 5 + cells halloc
     let r a la b lb h sa in
@@ -463,7 +463,7 @@ word __big_mul_halves
     end
 end
 
-#big_mul [*, a:ptr | b:ptr] -> [* | own big:ptr]
+[*, a:ptr | b:ptr] -> [* | own big:ptr]
 word big_mul
     2dup 8 + @ swap 8 + @ > if swap end
     let a b in
@@ -478,9 +478,9 @@ word big_mul
     end
 end
 
-#__big_divmod_small [*, a:ptr | d:int] -> [*, q:ptr | rem:int]
 # |a| divided by d (0 < d < 10^9): the quotient (not negative) and the
 # remainder.
+[*, a:ptr | d:int] -> [*, q:ptr | rem:int]
 word __big_divmod_small
     let a d in
         a 8 + @ dup 0 __big_new 0
@@ -496,8 +496,8 @@ word __big_divmod_small
     end
 end
 
-#__big_scale [*, src:ptr, n:int, dst:ptr | d:int] -> [*]
 # dst's n+1 limbs: src's n limbs times d (d < 10^9).
+[*, src:ptr, n:int, dst:ptr | d:int] -> [*]
 word __big_scale
     let src n dst d in
         dst n 1 + 8 * memzero
@@ -505,9 +505,9 @@ word __big_scale
     end
 end
 
-#__big_divmod_mag [*, a:ptr | b:ptr] -> [*, q:ptr | r:ptr]
 # |a| divided by |b| (b of 2 limbs or more, |a| >= |b|): the quotient and
 # the remainder, neither negative (Knuth's algorithm D).
+[*, a:ptr | b:ptr] -> [*, q:ptr | r:ptr]
 word __big_divmod_mag
     let a b in
         b 8 + @ a 8 + @
@@ -573,9 +573,9 @@ word __big_divmod_mag
     end
 end
 
-#big_divmod [*, a:ptr | b:ptr] -> [*, own q:ptr | own r:ptr]
 # a divided by b, Python's way: q floored, r = a - q*b with b's sign;
 # 0 0 when b is zero.
+[*, a:ptr | b:ptr] -> [*, own q:ptr | own r:ptr]
 word big_divmod
     let a b in
         b 8 + @ 0 == if 0 0 ret end
@@ -603,20 +603,20 @@ word big_divmod
     end
 end
 
-#big_div [*, a:ptr | b:ptr] -> [* | own big:ptr]
 # a divided by b, floored; 0 when b is zero.
+[*, a:ptr | b:ptr] -> [* | own big:ptr]
 word big_div
     big_divmod big_free
 end
 
-#big_mod [*, a:ptr | b:ptr] -> [* | own big:ptr]
 # a less b times a divided by b, floored (b's sign); 0 when b is zero.
+[*, a:ptr | b:ptr] -> [* | own big:ptr]
 word big_mod
     big_divmod swap big_free
 end
 
-#big_pow [*, big:ptr | e:int] -> [* | big:ptr]
 # big to the power e (e >= 0).
+[*, big:ptr | e:int] -> [* | big:ptr]
 word big_pow
     let b e in
         1 big_from_int b big_copy

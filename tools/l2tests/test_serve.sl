@@ -19,8 +19,8 @@ global g_port
 #  The server under test and its directory
 # ---------------------------------------------------------------------------
 
-#build-serve [*, flags | flags_len] -> [*, exe | exe_len]
 # examples/serve built with the flags (split at spaces).
+[*, flags:ptr | flags_len:int] -> [*, exe:ptr | exe_len:int]
 word build-serve
     "serve" scratch-path
     let f fn e en in
@@ -31,15 +31,15 @@ word build-serve
     end
 end
 
-#link [*, to, to_len, name | name_len] -> [*]
 # A symbolic link in the scratch directory.
+[*, to:ptr, to_len:int, name:ptr | name_len:int] -> [*]
 word link
     scratch-path drop -rot str_copy drop swap syscall.symlink 0 assert=
 end
 
-#site [*] -> [*, dir | dir_len]
 # The served directory, www, with a neighbour it must not reach (made once
 # in a test).
+[*] -> [*, dir:ptr | dir_len:int]
 word site
     "www" scratch-path is_dir? if "www" scratch-path ret end
     "secret.txt" "secret\n" write-scratch 2drop
@@ -63,8 +63,8 @@ word site
     "www" scratch-path
 end
 
-#line-of [* | fd] -> [*, addr | len]
 # The next line from the descriptor (10 seconds at most), a new string.
+[* | fd:Fd] -> [*, addr:ptr | len:int]
 word line-of
     64 strbuf_new 8 alloc
     let fd sb b in
@@ -79,9 +79,9 @@ word line-of
     end
 end
 
-#serving [*, exe, exe_len, options | options_len] -> [*]
 # Starts the server on a free port with the options and the scratch
 # directory's www.
+[*, exe:ptr, exe_len:int, options:ptr | options_len:int] -> [*]
 word serving
     let e en o on in
         site
@@ -103,8 +103,8 @@ word serving
     end
 end
 
-#wait-end [* | ms] -> [* | status]
 # The server's wait status, or -1 when it still runs after ms.
+[* | ms:int] -> [* | status:int]
 word wait-end
     1000000 * monotonic_ns +
     let dl in
@@ -118,12 +118,12 @@ word wait-end
     end
 end
 
-#rest-of-output [*] -> [*, addr | len]
 # What the server wrote until its end.
+[*] -> [*, addr:ptr | len:int]
 word rest-of-output g_out @ fd_read_all ignore g_out @ close ignore end
 
-#end-server [*] -> [*, log | log_len]
 # Ends the server as Ctrl-C does: it exits with 0.  Its log.
+[*] -> [*, log:ptr | log_len:int]
 word end-server
     g_pid @ SIGINT kill ignore
     5000 wait-end
@@ -136,21 +136,21 @@ end
 #  Requests
 # ---------------------------------------------------------------------------
 
-#connect-to-it [*] -> [* | fd]
+[*] -> [* | fd:Fd]
 word connect-to-it
     INADDR_LOOPBACK g_port @ tcp_connect
     dup 0 >= if dup 15000 sock_set_timeout ignore else drop "cannot connect" fail-test 0 end
 end
 
-#say [*, fd, text | text_len] -> [*]
+[*, fd:Fd, text:ptr | text_len:int] -> [*]
 word say sock_send_all ignore end
 
-#rest [* | fd] -> [*, addr | len]
 # Everything until the server closes the connection.
+[* | fd:Fd] -> [*, addr:ptr | len:int]
 word rest dup fd_read_all ignore rot sock_close end
 
-#ask [*, request | request_len] -> [*, addr | len]
 # The answer to a request: its first line, and lines more of its own.
+[*, request:ptr | request_len:int] -> [*, addr:ptr | len:int]
 word ask
     let q qn in
         connect-to-it
@@ -158,13 +158,13 @@ word ask
     end
 end
 
-#get [*, path | path_len] -> [*, addr | len]
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word get "GET " 2swap str_cat " HTTP/1.1" str_cat ask end
 
-#status-of [*, addr | len] -> [* | status]
+[*, addr:ptr | len:int] -> [* | status:int]
 word status-of 12 < if drop 0 else 9 + 3 parse_int drop end end
 
-#body-of [*, addr | len] -> [*, addr | len]
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word body-of
     let a n in
         a n "\r\n\r\n" index_of dup 0 < if drop "" ret end
@@ -172,13 +172,13 @@ word body-of
     end
 end
 
-#answered [*, path, path_len | status] -> [*, addr | len]
 # "PATH: STATUS".  (A check of it says which path failed, and the test goes on
 # to where it ends the server, as fail-test would not.)
+[*, path:ptr, path_len:int | status:int] -> [*, addr:ptr | len:int]
 word answered int>s ": " 2swap str_cat str_cat end
 
-#gives [*, path, path_len, status, body | body_len] -> [*]
 # GET of the path is answered with the status and the body.
+[*, path:ptr, path_len:int, status:int, body:ptr | body_len:int] -> [*]
 word gives
     let p pn st b bn in
         p pn get
@@ -189,8 +189,8 @@ word gives
     end
 end
 
-#refused [*, path, path_len | status] -> [*]
 # GET of the path is refused, with nothing of the neighbour's in it.
+[*, path:ptr, path_len:int | status:int] -> [*]
 word refused
     let p pn st in
         p pn get
@@ -422,8 +422,8 @@ test-each "slow, silent and too many clients" ( "-O0" ) ( "-O3" )
     end-server " 408 " assert-contains
 end
 
-#status-kb [*, field | field_len] -> [* | kB]
 # A size in the server's /proc/PID/status.
+[*, field:ptr | field_len:int] -> [* | kB:int]
 word status-kb
     g_pid @ int>s "/proc/" 2swap str_cat "/status" str_cat file_read ignore
     let f fn a n in
@@ -432,8 +432,8 @@ word status-kb
     end
 end
 
-#big-file [* | size] -> [*]
 # www/big.bin: that many bytes, zeros but for an end mark (a sparse file).
+[* | size:int] -> [*]
 word big-file
     let size in
         "www/big.bin" "" write-scratch O_WRONLY 0 open_file
@@ -445,9 +445,9 @@ word big-file
     end
 end
 
-#count-bytes [* | fd] -> [*, n | ends:flag]
 # Reads the connection to its end: how many bytes, and whether the last are
 # big-file's mark.
+[* | fd:Fd] -> [*, n:int | ends:bool]
 word count-bytes
     1048576 alloc 0 0
     let fd buf n ends in
@@ -527,12 +527,12 @@ test "Ctrl-C lets a transfer end, and SIGTERM again cuts it"
     end
 end
 
-#resident [*] -> [* | kB]
 # The server's resident size now.
+[*] -> [* | kB:int]
 word resident "VmRSS:" status-kb end
 
-#descriptors [*] -> [* | n]
 # How many descriptors the server has open.
+[*] -> [* | n:int]
 word descriptors
     g_pid @ int>s "/proc/" 2swap str_cat "/fd" str_cat listdir dl_len
 end

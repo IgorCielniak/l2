@@ -8,8 +8,8 @@ import ../../stdlib/hma.sl
 # --check-memory=full does not check as it happens: nothing is reported
 # there either.)
 
-#peek [* | addr] -> [* | byte]
 # The byte at addr, as u8@ reads it without the checks.
+[* | addr:ptr] -> [* | byte:any]
 :asm peek {
     mov rax, [r12]
     movzx eax, byte [rax]

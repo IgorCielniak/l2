@@ -5,13 +5,13 @@ import stdlib.sl
 import simd.sl
 import except.sl
 
-#show [* | v:v4i] -> [*]
+[* | v:v4i] -> [*]
 word show
     let v:v4i in v v4i_0 puti " " drop 1 write_buf v v4i_1 puti " " drop 1 write_buf v v4i_2 puti " " drop 1 write_buf v v4i_3 puti cr end
 end
 
-#collatz [* | v:v4i] -> [* | n:v4i]
 # Each lane's number of steps to 1 (n / 2, or 3 n + 1).
+[* | v:v4i] -> [* | n:v4i]
 word collatz
     v4i_zero 1 v4i_splat
     let v:v4i n:v4i one:v4i in
@@ -27,11 +27,11 @@ word collatz
     end
 end
 
-#v4i_dup [* | v:v4i] -> [*, v:v4i | w:v4i]
+[* | v:v4i] -> [*, v:v4i | w:v4i]
 inline word v4i_dup 2dup as v4i end
 
-#many [*, a:v2f | b:v2f] -> [* | c:v2f]
 # Eighteen vectors that live at once.
+[*, a:v2f | b:v2f] -> [* | c:v2f]
 word many
     let a:v2f b:v2f in
         a b v2f+ a b v2f- a b v2f* a b v2f_min a b v2f_max a v2f_neg b v2f_neg a v2f_swap b v2f_swap
@@ -46,12 +46,12 @@ word many
     end
 end
 
-#helper [* | v:v2f] -> [* | w:v2f]
+[* | v:v2f] -> [* | w:v2f]
 word helper let v:v2f in v v v2f* v v2f+ end end
 noinline
 
-#power [*, v:v2f | n:int] -> [* | w:v2f]
 # v to the n, by itself.
+[*, v:v2f | n:int] -> [* | w:v2f]
 word power
     let v:v2f n in
         n 0 == if 1.0 v2f_splat ret end
@@ -59,8 +59,8 @@ word power
     end
 end
 
-#sum_until [*, p:ptr | n:int] -> [* | s:v2f]
 # The vectors at p added up; one with a lane below 0 throws.
+[*, p:ptr | n:int] -> [* | s:v2f]
 word sum_until
     v2f_zero
     let p n s:v2f in
@@ -74,7 +74,7 @@ word sum_until
     end
 end
 
-#horner [* | x:v4f] -> [* | y:v4f]
+[* | v4f] -> [* | y:v4f]
 word horner
     0.0 v4f_splat 0
     let x:v4f y:v4f i in
@@ -87,8 +87,8 @@ word horner
     end
 end
 
-#swapping [*, a:v2i, b:v2i | n:int] -> [* | c:v2i]
 # The two change places on each round.
+[*, a:v2i, b:v2i | n:int] -> [* | c:v2i]
 word swapping
     let a:v2i b:v2i n in
         while n 0 > do

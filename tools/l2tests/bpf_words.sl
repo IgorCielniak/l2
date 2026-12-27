@@ -18,14 +18,15 @@ global bw-out
 global bw-loops                     # the fors that are open here
 global bw-names                     # how many names were made
 
-#+ [*, text:str] -> [*]
+#+ [* | text:str] -> [*]
+[* | s:str] -> [*]
 word say let s:str in bw-out@ s strbuf_append drop end end
 
-#below [* | n:int] -> [* | x:int]
+[* | n:int] -> [* | int]
 word below bw-rng@ swap rng_below end
 
-#one-of [* | words:str] -> [*]
 # Says one of the words, separated by spaces.
+[* | words:str] -> [*]
 word one-of
     let s:str in
         1 s.len for i in s.ptr i + u8@ ' ' == if 1 + end end below let k in
@@ -41,7 +42,7 @@ word one-of
     end
 end
 
-#a-number [*] -> [*]
+[*] -> [*]
 word a-number
     3 below 0 == if
         "0 1 -1 2 3 7 31 32 33 63 64 65 255 256 65535 65536 2147483647 2147483648 4294967295 4294967296 -2147483648 -2147483649 9223372036854775807 -9223372036854775808" one-of
@@ -50,8 +51,8 @@ word a-number
     end
 end
 
-#an-expr [* | deep:int] -> [*]
 # Code that leaves one cell.
+[* | deep:int] -> [*]
 word an-expr
     1 - let d in
         d 0 < if 5 else 21 end below match
@@ -76,8 +77,8 @@ word an-expr
     end
 end
 
-#a-part [* | parts:str] -> [*]
 # Says one of the parts, separated by |.
+[* | parts:str] -> [*]
 word a-part
     let s:str in
         1 s.len for i in s.ptr i + u8@ '|' == if 1 + end end below let k in
@@ -93,8 +94,8 @@ word a-part
     end
 end
 
-#a-line [* | deep:int] -> [*]
 # Code that leaves nothing and changes a, b, c or the memory at m.
+[* | deep:int] -> [*]
 word a-line
     let d in
         "\n        " say
@@ -120,11 +121,11 @@ word a-line
     end
 end
 
-#bpf_words [*, seed:int | n:int] -> [* | text:str]
+[*, seed:int | n:int] -> [* | text:str]
 word bpf_words
     let seed n in
         32 alloc seed 1 pcg32_init bw-rng! 65536 strbuf_new bw-out!
-        "#half [*, x | how:int] -> [* | y]\nword half let x how in how 0 == if x 1 sar ret end how 1 == if x 1 shr else x 2 / end end end\n" say
+        "[*, any | how:int] -> [* | y:any]\nword half let x how in how 0 == if x 1 sar ret end how 1 == if x 1 shr else x 2 / end end end\n" say
         n for i in
             0 bw-loops! 0 bw-names!
             "word f" say i int>str say "\n    let p in 1 2 3 32 alloc let a b c m in\n        m 0 ! m 8 + 0 ! m 16 + 0 ! m 24 + 0 !" say

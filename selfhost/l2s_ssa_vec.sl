@@ -22,10 +22,10 @@
 
 # ---- The :asm words --------------------------------------------------------
 
-#ir_simd_mnem? [*, s | n:int] -> [* | flag]
 # An instruction that writes its first operand, a register, from its others
 # and leaves the flags.
 import short_circuit.sl
+[*, s:ptr | n:int] -> [* | bool]
 word ir_simd_mnem?
     match
         ["addpd"] => 1 ["subpd"] => 1 ["mulpd"] => 1 ["divpd"] => 1 ["sqrtpd"] => 1
@@ -62,9 +62,9 @@ word ir_simd_mnem?
     end
 end
 
-#ir_simd_reg [*, s | n:int] -> [* | reg]
 # The register of that name, as the operands' (0-15 general, 16-31 xmm;
 # + 0x100 for its low 32 bits; -1: another name).
+[*, s:ptr | n:int] -> [* | reg:any]
 word ir_simd_reg
     let s n in
         n 4 >= and-if s "xmm" drop 3 c-strncmp 0 == end if
@@ -91,8 +91,8 @@ word ir_simd_reg
     end
 end
 
-#ir_simd_token [* | s] -> [* | n:int]
 # How long the name or number s starts with is.
+[* | s:ptr] -> [* | n:int]
 word ir_simd_token
     0
     let s n in
@@ -101,9 +101,9 @@ word ir_simd_token
     end
 end
 
-#ir_simd_read [*, ra:IrAsmRegs | body] -> [* | ok]
 # The operation's text read: what it writes (mods, the xmm registers), and
 # whether its registers are its operands' or xmm ones it writes itself.
+[*, ra:IrAsmRegs | body:ptr] -> [* | ok:bool]
 word ir_simd_read
     0 0 0
     let ra:IrAsmRegs p first used lines in 0 let extra in
@@ -154,8 +154,8 @@ word ir_simd_read
     end end
 end
 
-#ir_simd_arg_of [*, ra:IrAsmRegs | reg] -> [* | i:int]
 # Which operand is in that register (-1: none).
+[*, ra:IrAsmRegs | reg:int] -> [* | i:int]
 word ir_simd_arg_of
     0
     let ra:IrAsmRegs g i in
@@ -167,9 +167,9 @@ word ir_simd_arg_of
     end
 end
 
-#ir_simd_mem_op [*, ra:IrAsmRegs | body] -> [* | op]
 # The body as one load (2; 4: from a multiple of 16) or store (3, 5) of a
 # vector at the address that is its other operand, else 0.
+[*, ra:IrAsmRegs | body:ptr] -> [* | op:int]
 word ir_simd_mem_op
     0 0 0
     let ra:IrAsmRegs p op x g in
@@ -209,9 +209,9 @@ word ir_simd_mem_op
     end
 end
 
-#ir_simd_decl [* | rec:AsmDecl] -> [* | ra:IrAsmRegs]
 # The record of an :asm word with vectors (0: it is called, its operands in
 # the stack's cells).
+[* | rec:AsmDecl] -> [* | ra:IrAsmRegs]
 word ir_simd_decl
     0 0
     let r:AsmDecl k c in
@@ -264,8 +264,8 @@ word ir_simd_decl
     end
 end
 
-#ir_simd_use [*, val:IrValue | s:int] -> [* | use]
 # ir_fp_use of an instruction of the kind 40.
+[*, val:IrValue | s:int] -> [* | use:bool]
 word ir_simd_use
     let val:IrValue s in
         val.k@
@@ -281,16 +281,16 @@ word ir_simd_use
     end
 end
 
-#ir_simd_def [* | val:IrValue] -> [* | class]
 # ir_fp_def of one that makes no vector: a cell of one, or an operation's
 # number or double.
+[* | val:IrValue] -> [* | class:bool]
 word ir_simd_def
     IrValue.k@ dup 2 <= if drop 2 ret end
     as IrAsmRegs IrAsmRegs.out_reg@ 16 >=
 end
 
-#ir_simd_first [* | val:IrValue] -> [* | v:int]
 # The operand whose register the instruction is made in (-1: none).
+[* | val:IrValue] -> [* | v:int]
 word ir_simd_first
     let val:IrValue in
         val.k@ 2 <= if val.a@ ret end
@@ -302,8 +302,8 @@ word ir_simd_first
     end
 end
 
-#ir_simd_avoid [*, L:IrLower | val:IrValue] -> [* | mask]
 # The xmm registers of its other operands, not best to make it in.
+[*, L:IrLower | val:IrValue] -> [* | mask:int]
 word ir_simd_avoid
     0 0
     let L val:IrValue i mask in
@@ -319,16 +319,16 @@ word ir_simd_avoid
     end
 end
 
-#ir_simd_same [*, b:IrBuilder, to:int | from:int] -> [*]
 # The parameter `to` stands for the value from: a vector when that is one.
+[*, b:IrBuilder, to:int | from:int] -> [*]
 word ir_simd_same
     let b:IrBuilder to from in
         b.values.data@ from IrValue.[] IrValue.vec@ 1 == if b.values.data@ to IrValue.[] 1 IrValue.vec! end
     end
 end
 
-#ir_has_simd? [* | b:IrBuilder] -> [* | flag]
 # The word has an instruction on vectors.
+[* | b:IrBuilder] -> [* | bool]
 word ir_has_simd?
     0
     let b:IrBuilder i in
@@ -342,16 +342,16 @@ end
 
 # ---- The form --------------------------------------------------------------
 
-#ir_simd_kind [*, b:IrBuilder | v:int] -> [* | k]
 # The k of a value of the kind 40, else -1.
+[*, b:IrBuilder | v:int] -> [* | k:int]
 word ir_simd_kind
     dup 0 < if 2drop -1 ret end
     IrValue.size * swap IrBuilder.values.data@ +
     dup IrValue.kind@ 40 == if IrValue.k@ else drop -1 end
 end
 
-#ir_simd_whole [*, b:IrBuilder, x:int | y:int] -> [* | v]
 # The vector whose low and high cell x and y are (-1: there is none).
+[*, b:IrBuilder, x:int | y:int] -> [* | v:int]
 word ir_simd_whole
     let b:IrBuilder x y in
         b x ir_simd_kind 1 != b y ir_simd_kind 2 != or if -1 ret end
@@ -360,7 +360,7 @@ word ir_simd_whole
     end
 end
 
-#ir_simd_pack [*, b:IrBuilder, x:int | y:int] -> [* | v]
+[*, b:IrBuilder, int | y:int] -> [* | v:int]
 word ir_simd_pack
     let b:IrBuilder x y in
         b x y ir_simd_whole dup 0 >= if ret end drop
@@ -369,8 +369,8 @@ word ir_simd_pack
     end
 end
 
-#ir_simd_call [*, b:IrBuilder, ra:IrAsmRegs, in_:int | out_:int] -> [*]
 # A call of an :asm word with vectors.
+[*, b:IrBuilder, ra:IrAsmRegs, in_:int | out_:int] -> [*]
 word ir_simd_call
     0 0 -1 -1 0
     let b:IrBuilder ra:IrAsmRegs in_ out_ i v x y fr:IrRasmFrame in
@@ -439,16 +439,16 @@ word ir_simd_call
     end
 end
 
-#ir_simd_addr_reg [* | ra:IrAsmRegs] -> [* | reg]
 # The register a load's or a store's address is in.
+[* | ra:IrAsmRegs] -> [* | reg:int]
 word ir_simd_addr_reg
     let ra:IrAsmRegs in 0 ra.arg_reg@[] dup 16 >= if drop 1 ra.arg_reg@[] end end
 end
 
 # ---- Put together ----------------------------------------------------------
 
-#ir_simd_set_rep [*, rep:IntVec, v:int | to:int] -> [*]
 # v is `to` from now on (written by ir_simd_apply).
+[*, rep:IntVec, v:int | to:int] -> [*]
 word ir_simd_set_rep
     let rep:IntVec v to in
         while rep.len@ v <= do rep -1 vec-push end
@@ -456,7 +456,7 @@ word ir_simd_set_rep
     end
 end
 
-#ir_simd_rep [*, rep:IntVec | v:int] -> [* | w]
+[*, rep:IntVec | v:int] -> [* | w:any]
 word ir_simd_rep
     let rep:IntVec v in
         while v 0 >= and-if v rep.len@ < end and-if rep.data@ v 8 * + @ 0 >= end do
@@ -466,7 +466,7 @@ word ir_simd_rep
     end
 end
 
-#ir_simd_rep_all [*, rep:IntVec | vs:IntVec] -> [*]
+[*, rep:IntVec | vs:IntVec] -> [*]
 word ir_simd_rep_all
     0
     let rep vs:IntVec i in
@@ -477,8 +477,8 @@ word ir_simd_rep_all
     end
 end
 
-#ir_simd_apply [*, b:IrBuilder | rep:IntVec] -> [*]
 # Each use of a value replaced; rep is empty after.
+[*, b:IrBuilder | rep:IntVec] -> [*]
 word ir_simd_apply
     0 0 0
     let b:IrBuilder rep:IntVec oi i s in
@@ -513,8 +513,8 @@ word ir_simd_apply
     end
 end
 
-#ir_simd_new [*, b:IrBuilder, bi:int, at:int, x:int, y:int | k] -> [* | v]
 # A new value of the kind 40 in the block at that place.
+[*, b:IrBuilder, bi:int, at:int, int, y:int | k:int] -> [* | v:int]
 word ir_simd_new
     let b:IrBuilder bi at x y k in
         b 40 x y k ir_value
@@ -526,8 +526,8 @@ word ir_simd_new
     end
 end
 
-#ir_simd_beside? [*, x:IrValue | y:IrValue] -> [* | flag]
 # y's address is the cell after x's.
+[*, IrValue | y:IrValue] -> [* | bool]
 word ir_simd_beside?
     let x:IrValue y:IrValue in
         x.a@ y.a@ != x.c@ y.c@ != or x.disp@ 8 + y.disp@ != or if 0 ret end
@@ -538,10 +538,10 @@ word ir_simd_beside?
     end
 end
 
-#ir_simd_near? [*, b:IrBuilder, x:int | y:int] -> [* | at]
 # Two loads that can be made at once: of cells next to each other, in one
 # block with nothing between them that writes memory; the first one's
 # place in it (-1: not so).
+[*, b:IrBuilder, int | y:int] -> [* | at:int]
 word ir_simd_near?
     let b:IrBuilder x y in
         x 0 < y 0 < or if -1 ret end
@@ -566,8 +566,8 @@ word ir_simd_near?
     end
 end
 
-#ir_simd_joins [*, b:IrBuilder | rep:IntVec] -> [*]
 # Vectors of two cells that were one's, and of two loads.
+[*, b:IrBuilder | rep:IntVec] -> [*]
 word ir_simd_joins
     0 0
     let b:IrBuilder rep oi i in
@@ -598,8 +598,8 @@ word ir_simd_joins
     end
 end
 
-#ir_simd_load [*, b:IrBuilder, rep:IntVec, v:int, x:int | y:int] -> [*]
 # v, the vector of x and y: one load, if they are two that can be.
+[*, b:IrBuilder, rep:IntVec, v:int, x:int | y:int] -> [*]
 word ir_simd_load
     let b:IrBuilder rep v x y in
         b x y ir_simd_near?
@@ -624,8 +624,8 @@ word ir_simd_load
     end
 end
 
-#ir_simd_param? [*, b:IrBuilder, p:int | q:int] -> [* | flag]
 # Two parameters of one block.
+[*, b:IrBuilder, p:int | q:int] -> [* | bool]
 word ir_simd_param?
     let b:IrBuilder p q in
         p 0 < q 0 < or p q == or if 0 ret end
@@ -636,8 +636,8 @@ word ir_simd_param?
     end
 end
 
-#ir_simd_good? [*, b:IrBuilder, p:int, q:int | seen:IntVec] -> [* | flag]
 # The two parameters carry a vector's two cells, at least on one way in.
+[*, b:IrBuilder, p:int, q:int | seen:IntVec] -> [* | bool]
 word ir_simd_good?
     let b:IrBuilder p q seen:IntVec in
         0
@@ -679,9 +679,9 @@ word ir_simd_good?
     end
 end
 
-#ir_simd_edge [*, b:IrBuilder, bi:int, x:int | y:int] -> [* | v]
 # The vector of x and y, made at the end of the block (before the test its
 # branch takes).
+[*, b:IrBuilder, bi:int, x:int | y:int] -> [* | v:int]
 word ir_simd_edge
     let b:IrBuilder bi x y in
         b x y ir_simd_whole dup 0 >= if ret end drop
@@ -694,9 +694,9 @@ word ir_simd_edge
     end
 end
 
-#ir_simd_param [*, b:IrBuilder, rep:IntVec, v:int, p:int | q:int] -> [*]
 # v, the vector of the parameters p and q (-1: it is not asked for as one):
 # a parameter itself.
+[*, b:IrBuilder, rep:IntVec, v:int, p:int | q:int] -> [*]
 word ir_simd_param
     0 0 6 pick 0 ir_const
     let b:IrBuilder rep v p q oi s none in
@@ -741,9 +741,9 @@ word ir_simd_param
     end
 end
 
-#ir_simd_all? [*, b:IrBuilder, to:int, i:int | j:int] -> [* | flag]
 # Every way into the block gives its parameters i and j the two cells of
 # a vector, or two constants.
+[*, b:IrBuilder, to:int, i:int | j:int] -> [* | bool]
 word ir_simd_all?
     0 0
     let b:IrBuilder to i j oi s in
@@ -772,9 +772,9 @@ word ir_simd_all?
     end
 end
 
-#ir_simd_exits [*, b:IrBuilder | rep:IntVec] -> [* | changed]
 # Two parameters given a vector's cells on every way in: one parameter (the
 # cells are taken out after it, not on each round of a loop before it).
+[*, b:IrBuilder | rep:IntVec] -> [* | changed:int]
 word ir_simd_exits
     0 0 0
     let b:IrBuilder rep oi s i in
@@ -810,10 +810,10 @@ word ir_simd_exits
     end
 end
 
-#ir_simd_local [*, b:IrBuilder, ws, copies:IntVec, bi:int, at:int | v:int] -> [* | w]
 # The cell of a vector v, wanted in the block bi at that place: one taken
 # out there, when v is made in another block that runs as often or more
 # (copies: those of the block, each after the value it stands for).
+[*, b:IrBuilder, ws:ptr, copies:IntVec, bi:int, at:int | v:int] -> [* | w:any]
 word ir_simd_local
     let b:IrBuilder ws copies:IntVec bi at v in
         b v ir_simd_kind dup 1 != swap 2 != and if v ret end
@@ -836,8 +836,8 @@ word ir_simd_local
     end
 end
 
-#ir_simd_sink [* | b:IrBuilder] -> [*]
 # The cells of a vector taken out where they are used, not where it is made.
+[* | b:IrBuilder] -> [*]
 word ir_simd_sink
     0 0 0 3 pick ir_fp_weights ir_vec_new
     let b:IrBuilder oi i s ws copies:IntVec in
@@ -880,8 +880,8 @@ word ir_simd_sink
     end
 end
 
-#ir_simd_sink_to [*, b:IrBuilder, ws, copies:IntVec, bi:int | vs:IntVec] -> [*]
 # The same for what the block's end passes on.
+[*, b:IrBuilder, ws:ptr, copies:IntVec, bi:int | vs:IntVec] -> [*]
 word ir_simd_sink_to
     0
     let b:IrBuilder ws copies bi vs:IntVec i in
@@ -899,8 +899,8 @@ word ir_simd_sink_to
     end
 end
 
-#ir_simd_address [*, b:IrBuilder | val:IrValue] -> [*]
 # A vector's address x + y * scale read by its load or store itself.
+[*, b:IrBuilder | val:IrValue] -> [*]
 word ir_simd_address
     let b:IrBuilder val:IrValue in
         val.a@ 0 < val.c@ 0 >= or val.label@ 0 != or if ret end
@@ -924,7 +924,7 @@ word ir_simd_address
     end
 end
 
-#ir_simd_addresses [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_simd_addresses
     0
     let b:IrBuilder i in
@@ -938,8 +938,8 @@ word ir_simd_addresses
     end
 end
 
-#ir_simd_blocks [* | b:IrBuilder] -> [*]
 # Each value's block noted again: passes that move code may leave the old.
+[* | b:IrBuilder] -> [*]
 word ir_simd_blocks
     0 0
     let b:IrBuilder oi i in
@@ -956,8 +956,8 @@ word ir_simd_blocks
     end
 end
 
-#ir_simd_params [*, b:IrBuilder | rep:IntVec] -> [* | changed]
 # Parameters that are a vector's two cells joined, one pair at a time.
+[*, b:IrBuilder | rep:IntVec] -> [* | changed:int]
 word ir_simd_params
     0
     let b:IrBuilder rep i in
@@ -978,13 +978,13 @@ word ir_simd_params
     end
 end
 
-#ir_simd_const? [*, b:IrBuilder | v:int] -> [* | flag]
 # Not a value's number that is no constant's.
+[*, b:IrBuilder | v:int] -> [* | bool]
 word ir_simd_const? dup 0 < if 2drop 0 ret end ir_fp_const? end
 
-#ir_simd_consts [*, b:IrBuilder | rep:IntVec] -> [*]
 # Vectors of two constants: one (kind 0 with vec set, the high cell in
 # disp); a cell of it: a constant.
+[*, b:IrBuilder | rep:IntVec] -> [*]
 word ir_simd_consts
     0
     let b:IrBuilder rep i in
@@ -1018,9 +1018,9 @@ word ir_simd_consts
     end
 end
 
-#ir_simd_stores [*, b:IrBuilder | t:IrBlock] -> [*]
 # The two cells of a vector stored next to each other: one store, where the
 # second is, if nothing between them reads or writes memory.
+[*, b:IrBuilder | t:IrBlock] -> [*]
 word ir_simd_stores
     0 -1
     let b:IrBuilder t:IrBlock i last in
@@ -1046,9 +1046,9 @@ word ir_simd_stores
     end
 end
 
-#ir_simd_store [*, b:IrBuilder, x:int | y:int] -> [* | done]
 # The store x of a low cell and y of the high one after it: y is the
 # vector's.
+[*, b:IrBuilder, x:int | y:int] -> [* | done:int]
 word ir_simd_store
     let b:IrBuilder x y in
         b.values.data@ x IrValue.[] b.values.data@ y IrValue.[]
@@ -1065,7 +1065,7 @@ word ir_simd_store
     end
 end
 
-#ir_simd_form [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_simd_form
     0 0 ir_vec_new
     let b:IrBuilder i any rep in
@@ -1093,16 +1093,16 @@ end
 
 # ---- The code --------------------------------------------------------------
 
-#ir_simd? [* | v:int] -> [* | flag]
 # The value is a vector.
+[* | v:int] -> [* | bool]
 word ir_simd?
     g_ir_fcls @ 0 == if drop 0 ret end
     dup 0 < if drop 0 ret end
     g_ir_fcls @ + u8@ 2 ==
 end
 
-#ir_simd_literal [*, L:IrLower, lo | hi] -> [* | text]
 # The place of a vector of the word's (written after its code).
+[*, L:IrLower, lo:int | hi:int] -> [* | text:ptr]
 word ir_simd_literal
     0
     let L:IrLower lo hi i in
@@ -1115,8 +1115,8 @@ word ir_simd_literal
     end
 end
 
-#ir_simd_literals [* | L:IrLower] -> [*]
 # The word's vectors, after its code.
+[* | L:IrLower] -> [*]
 word ir_simd_literals
     0
     let L:IrLower i in
@@ -1131,8 +1131,8 @@ word ir_simd_literals
     end
 end
 
-#ir_simd_set [*, L:IrLower, reg | val:IrValue] -> [*]
 # A constant vector into an xmm register.
+[*, L:IrLower, reg:ptr | val:IrValue] -> [*]
 word ir_simd_set
     let L reg val:IrValue in
         val.k@ 0 == val.disp@ 0 == and if L "xorps" drop reg reg ir_emit_2 ret end
@@ -1142,9 +1142,9 @@ word ir_simd_set
     end
 end
 
-#ir_simd_move [*, L:IrLower, to, from | v:int] -> [*]
 # A value from one place to another, its class known: a vector's two cells
 # of the frame.
+[*, L:IrLower, to:int, from:int | v:int] -> [*]
 word ir_simd_move
     let L to from v in
         v ir_simd? not if L to from ir_emit_place_move ret end
@@ -1159,8 +1159,8 @@ word ir_simd_move
     end
 end
 
-#ir_simd_move_const [*, L:IrLower, to | v:int] -> [*]
 # A constant vector to its place.
+[*, L:IrLower, to:int | v:int] -> [*]
 word ir_simd_move_const
     let L:IrLower to v in
         to ir_loc_text
@@ -1175,8 +1175,8 @@ word ir_simd_move_const
     end
 end
 
-#ir_simd_load_to [*, L:IrLower, v:int | reg] -> [*]
 # The vector v into that register.
+[*, L:IrLower, v:int | reg:ptr] -> [*]
 word ir_simd_load_to
     let L:IrLower v reg in
         L.b@ v ir_fp_const? if L reg L.b@ IrBuilder.values.data@ v IrValue.[] ir_simd_set ret end
@@ -1188,8 +1188,8 @@ word ir_simd_load_to
     end
 end
 
-#ir_simd_get [*, L:IrLower, v:int | scratch] -> [* | reg]
 # The xmm register the vector or the double v is in, or is put in.
+[*, L:IrLower, v:int | scratch:ptr] -> [* | reg:any]
 word ir_simd_get
     let L:IrLower v scratch in
         L.b@ v ir_fp_const? not if L v ir_fp_place dup 0 >= if 8 * ir_regs + @ ret end drop end
@@ -1198,8 +1198,8 @@ word ir_simd_get
     end
 end
 
-#ir_simd_done [*, L:IrLower, v:int | reg] -> [*]
 # The vector or the double v, made in that register, to its place.
+[*, L:IrLower, v:int | reg:ptr] -> [*]
 word ir_simd_done
     let L:IrLower v reg in
         v ir_simd? not if L v reg ir_fp_done ret end
@@ -1212,8 +1212,8 @@ word ir_simd_done
     end
 end
 
-#ir_simd_cell [*, L:IrLower, v:int | val:IrValue] -> [*]
 # A cell of a vector, into a register of either kind.
+[*, L:IrLower, v:int | val:IrValue] -> [*]
 word ir_simd_cell
     let L:IrLower v val:IrValue in
         L v ir_has_loc not if ret end
@@ -1257,8 +1257,8 @@ word ir_simd_cell
     end
 end
 
-#ir_simd_cell_to [*, L:IrLower, x:int | reg] -> [*]
 # The cell x, of either class, into an xmm register's low half.
+[*, L:IrLower, x:int | reg:ptr] -> [*]
 word ir_simd_cell_to
     let L:IrLower x reg in
         L.b@ x ir_fp_const? x ir_float? or if L x reg ir_fp_load ret end
@@ -1270,8 +1270,8 @@ word ir_simd_cell_to
     end
 end
 
-#ir_simd_make [*, L:IrLower, v:int | val:IrValue] -> [*]
 # The vector of two cells.
+[*, L:IrLower, v:int | val:IrValue] -> [*]
 word ir_simd_make
     let L:IrLower v val:IrValue in
         L v ir_fp_dest
@@ -1297,13 +1297,13 @@ word ir_simd_make
     end
 end
 
-#ir_simd_high_const [*, L:IrLower, v:int | reg] -> [* | text]
 # The memory a constant cell is in.
+[*, L:IrLower, v:int | reg:ptr] -> [* | text:ptr]
 word ir_simd_high_const drop swap dup IrLower.b@ IrBuilder.values.data@ rot IrValue.[] IrValue.k@ ir_fp_literal end
 
-#ir_simd_slots [* | L:IrLower] -> [*]
 # The frame's cells of the vectors, two each, after the others: those that
 # do not live at once share them (as ir_share_slots does for the cells).
+[* | L:IrLower] -> [*]
 word ir_simd_slots
     0 0 0 0 0 0 0
     let L:IrLower vs n i s ends slots base in
@@ -1345,9 +1345,9 @@ struct IrVecFrame
     field lit ptr 3         # the constants' names, to free
 end
 
-#ir_simd_mem? [*, code | reg:int] -> [* | flag]
 # The body's xmm register is read as the last operand (or before a number)
 # of instructions that take memory there, and nowhere else.
+[*, code:ptr | reg:int] -> [* | bool]
 word ir_simd_mem?
     0 0
     let p g first n in
@@ -1376,9 +1376,9 @@ word ir_simd_mem?
     end
 end
 
-#ir_simd_lines [*, L:IrLower, ra:IrAsmRegs, fr:IrVecFrame, code | n:int] -> [*]
 # The body's lines, each register's name replaced (n: a shift by a number
 # known here: the line that moves it is left out; -1: none).
+[*, L:IrLower, ra:IrAsmRegs, fr:IrVecFrame, code:ptr | n:int] -> [*]
 word ir_simd_lines
     let L:IrLower ra:IrAsmRegs fr:IrVecFrame p imm in
         while p u8@ do
@@ -1413,9 +1413,9 @@ word ir_simd_lines
     end
 end
 
-#ir_simd_shift [*, L:IrLower, ra:IrAsmRegs | val:IrValue] -> [* | n]
 # A shift of all lanes by a number that is a constant here (its body: the
 # number into an xmm register, then the shift): the number, else -1.
+[*, L:IrLower, ra:IrAsmRegs | val:IrValue] -> [* | n:int]
 word ir_simd_shift
     let L:IrLower ra:IrAsmRegs val:IrValue in
         ra.lines@ 2 != if -1 ret end
@@ -1436,7 +1436,7 @@ word ir_simd_shift
     end
 end
 
-#ir_simd_op [*, L:IrLower, v:int | val:IrValue] -> [*]
+[*, L:IrLower, v:int | val:IrValue] -> [*]
 word ir_simd_op
     0 0 0 22 0
     let L:IrLower v val:IrValue ra:IrAsmRegs i x next fr:IrVecFrame in
@@ -1530,9 +1530,9 @@ word ir_simd_op
     end
 end
 
-#ir_simd_literal? [*, L:IrLower, ra:IrAsmRegs, x:int | g:int] -> [* | flag]
 # The operand x, in the body's register g, is a constant vector the body
 # can read from memory.
+[*, L:IrLower, ra:IrAsmRegs, x:int | g:int] -> [* | bool]
 word ir_simd_literal?
     let L:IrLower ra:IrAsmRegs x g in
         x ir_simd? not if 0 ret end
@@ -1542,15 +1542,15 @@ word ir_simd_literal?
     end
 end
 
-#ir_simd_plain? [*, L:IrLower | v:int] -> [* | flag]
 # A constant vector made without memory: all bits 0 or 1.
+[*, L:IrLower | v:int] -> [* | bool]
 word ir_simd_plain?
     swap IrLower.b@ IrBuilder.values.data@ swap IrValue.[]
     let c:IrValue in c.k@ c.disp@ == c.k@ 0 == c.k@ -1 == or and end
 end
 
-#ir_emit_vec [*, L:IrLower, v:int | val:IrValue] -> [*]
 # The code of an instruction of the kind 40 or 41.
+[*, L:IrLower, v:int | val:IrValue] -> [*]
 word ir_emit_vec
     let L v val:IrValue in
         val.kind@ 41 == if

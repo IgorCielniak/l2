@@ -5,7 +5,7 @@
 # its end, a quotation given to a macro, and a macro's argument; its length
 # is printed each time (100 more in the let block).
 import stdlib.sl
-#literal [* | n] -> [*]
+[* | n:int] -> [*]
 word literal ct-parser-current swap int>string token-with-lexeme list-new swap list-append ct-parser-inject end compile-only
 # the token after it, its length
 word next-len ct-parser-consume token-lexeme string-length literal end immediate compile-only
@@ -148,7 +148,7 @@ word setup2
     "}" list-append ";" list-append ct-rewrite-add-reader drop
 end compile-only
 compile-time setup2
-#svn [*] -> [* | n]
+#svn [*] -> [* | n:int]
 seven
 word show puti " " write_buf end
 word main

@@ -36,12 +36,12 @@ end](#an-array-of-open-length-at-the-end)). `cunion` is a `cstruct` with every f
 
 | Word | Effect |
 |---|---|
-| `Point.size` | `[*] -> [* \| bytes]` |
-| `Pair.align` (cstruct and cunion only) | `[*] -> [* \| bytes]` |
-| `Point.x.offset`, `Point.x.size` | `[*] -> [* \| bytes]` |
-| `Point.x@` | `[* \| ptr] -> [* \| value]`: reads the field |
-| `Point.x!` | `[*, ptr \| value] -> [*]`: writes the field |
-| `Point.x.addr` (a `struct` field without `@` and `!`) | `[* \| ptr] -> [* \| addr]`: the field's address |
+| `Point.size` | `[*] -> [* \| bytes:any]` |
+| `Pair.align` (cstruct and cunion only) | `[*] -> [* \| bytes:any]` |
+| `Point.x.offset`, `Point.x.size` | `[*] -> [* \| bytes:any]` |
+| `Point.x@` | `[* \| ptr] -> [* \| value:any]`: reads the field |
+| `Point.x!` | `[*, ptr \| value:any] -> [*]`: writes the field |
+| `Point.x.addr` (a `struct` field without `@` and `!`) | `[* \| ptr] -> [* \| addr:ptr]`: the field's address |
 
 A `struct` field's `@` and `!` read and write its width. A field of 1, 2 or 4 bytes,
 `u8`, `u16` or `u32`, is zero-extended when read; `i8`, `i16` and `i32` are
@@ -118,7 +118,7 @@ A field of a `struct` may also be
 import stdlib.sl
 
 struct Point field x i32 field y i32 end
-kind Fd int
+type Fd int
 struct Shape
     field pos Point            # a Point, 8 bytes
     field next Shape*          # a pointer to a Shape
@@ -143,13 +143,13 @@ end
 | Word | Effect |
 |---|---|
 | `S.f@`, `S.f!` | a pointer, a kind: the cell, of the field's kind |
-| `S.f.addr` | `[* \| s:S] -> [* \| addr]`: the field's address (of an embedded struct, a pointer to that struct); any field has it |
+| `S.f.addr` | `[* \| s:S] -> [* \| addr:ptr]`: the field's address (of an embedded struct, a pointer to that struct); any field has it |
 | `S.f.size`, `S.f.offset` | the size of the whole field, its offset |
 | `S.f.count` | an array's COUNT |
 | `S.pos.x@`, `S.pos.x!`, `S.pos.x.addr`, ... | every word of a field of an embedded struct, at the two offsets together, at any depth |
-| `S.tags@[]`, `S.tags![]` | `[*, s:S \| i] -> [* \| v]`, `[*, s:S, i \| v] -> [*]`: element i of an array |
-| `S.tags[]` | `[*, s:S \| i] -> [* \| addr]`: its address (an array of structs has this one only) |
-| `S.[]` | `[*, a:S \| i] -> [* \| b:S]`: struct i of an array of S that starts at a (S's `.size` apart) |
+| `S.tags@[]`, `S.tags![]` | `[*, s:S \| i:int] -> [* \| v:any]`, `[*, s:S, i:int \| v:any] -> [*]`: element i of an array |
+| `S.tags[]` | `[*, s:S \| i:int] -> [* \| addr:ptr]`: its address (an array of structs has this one only) |
+| `S.[]` | `[*, a:S \| i:int] -> [* \| b:S]`: struct i of an array of S that starts at a (S's `.size` apart) |
 
 `s 3 Shape.tags@[]` reads element 3, `s 3 9 Shape.tags![]` sets it to 9; no index is checked.
 A `[]` right after a word, with nothing in it, is a part of the word anywhere in a program
@@ -204,7 +204,7 @@ end
 | Word | Effect |
 |---|---|
 | `S.size` | the size without the array |
-| `S.size_for` | `[* \| n] -> [* \| bytes]`: the size with n elements, for `alloc`, `arena_alloc` and the like |
+| `S.size_for` | `[* \| n:int] -> [* \| bytes:any]`: the size with n elements, for `alloc`, `arena_alloc` and the like |
 | `S.rows[]`, `S.rows@[]`, `S.rows![]`, `S.rows.addr`, `S.rows.offset` | as of any array |
 
 The struct does not know how many there are: keep the number in a field, and copy or free
@@ -229,10 +229,10 @@ forms, and each defines these words:
 
 | Word | Effect |
 |---|---|
-| `NAME` | `[*] -> [* \| addr]`: the variable's address |
-| `NAME@` | `[*] -> [* \| v]`: its value, `NAME @` |
-| `NAME!` | `[* \| v] -> [*]`: stores v in it (the first 8 bytes of a `sized_global`) |
-| `NAME+!` | `[* \| n] -> [*]`: adds n to it |
+| `NAME` | `[*] -> [* \| addr:ptr]`: the variable's address |
+| `NAME@` | `[*] -> [* \| v:any]`: its value, `NAME @` |
+| `NAME!` | `[* \| v:any] -> [*]`: stores v in it (the first 8 bytes of a `sized_global`) |
+| `NAME+!` | `[* \| n:int] -> [*]`: adds n to it |
 
 `v NAME!` is `NAME v !`, and `n NAME+!` is `NAME n +!`, each one instruction
 after the value. NAME can be any word name (`line-no`, `done?`, `café`): the
@@ -279,7 +279,7 @@ counting on from there: `enum Color red green 5 blue end` makes `Color.red` 0,
 
 | Word | Effect |
 |---|---|
-| `NAME.count` | `[*] -> [* \| n]`: the number of members |
+| `NAME.count` | `[*] -> [* \| n:int]`: the number of members |
 | `NAME.name` | `[* \| c:NAME] -> [* \| s:str]`: the member's name, a static string; `""` for a value that is no member's |
 
 Members are identifiers (letters, digits and `_`, as `const` takes); a member twice,
@@ -299,7 +299,7 @@ import enum.sl
 
 enum Color red green 5 blue end
 
-#warm? [* | c] -> [* | flag]
+[* | c:Color] -> [* | bool]
 word warm?
   match
     [Color.red] => 1
@@ -344,9 +344,9 @@ sets its bit (a power of two up to 2^62), the members after it taking the next o
 
 | Word | Effect |
 |---|---|
-| `NAME.all` | `[*] -> [* \| bits]`: every member's bit |
-| `NAME.count` | `[*] -> [* \| n]`: the number of members |
-| `NAME.bit` | `[* \| i] -> [*, bit, addr \| len]`: the i-th member's bit and name (0 and `""` past the last) |
+| `NAME.all` | `[*] -> [* \| bits:any]`: every member's bit |
+| `NAME.count` | `[*] -> [* \| n:int]`: the number of members |
+| `NAME.bit` | `[* \| i:int] -> [*, bit:any, addr:ptr \| len:int]`: the i-th member's bit and name (0 and `""` past the last) |
 | `NAME.name` | `[* \| p:NAME] -> [* \| s:str]`: the names of p's bits joined with `\|` (`read\|exec`), then any bits no member has as one hexadecimal number (`write\|0x108`); `0` for 0 |
 
 `NAME.name` writes the text in a buffer of the type's (`NAME.name.buf`, a
@@ -395,13 +395,13 @@ kind that takes one cell (a `str` takes two: write a `ptr` and an `int`).
 
 | Word | Effect |
 |---|---|
-| `Shape.rect` | `[*, w \| h] -> [* \| s]`: a new record on the heap |
-| `Shape.rect.at` | `[*, w, h \| ptr] -> [* \| ptr]`: the record written at ptr |
-| `Shape.rect.w@`, `Shape.rect.w!` | `[* \| s] -> [* \| w]`, `[*, s \| w] -> [*]`: a field (the tag is not checked) |
+| `Shape.rect` | `[*, w:any \| h:any] -> [* \| s:any]`: a new record on the heap |
+| `Shape.rect.at` | `[*, w:any, h:any \| ptr] -> [* \| ptr]`: the record written at ptr |
+| `Shape.rect.w@`, `Shape.rect.w!` | `[* \| s:any] -> [* \| w:any]`, `[*, s:any \| w:any] -> [*]`: a field (the tag is not checked) |
 | `Shape.rect.tag`, `Shape.rect.size` | the case's tag, and its record's bytes |
-| `Shape.tag` | `[* \| s] -> [* \| tag]`: the tag of a value |
+| `Shape.tag` | `[* \| s:any] -> [* \| tag:any]`: the tag of a value |
 | `Shape.size`, `Shape.count` | the bytes of the largest case's record, and the number of cases |
-| `Shape.free` | `[* \| s] -> [*]`: frees a record a constructor made (not the values its fields point to) |
+| `Shape.free` | `[* \| s:any] -> [*]`: frees a record a constructor made (not the values its fields point to) |
 
 On a `let` name with the variant's kind a field is `s.rect.w@` and `w s.rect.w!`, as a
 struct's (see [`let` locals](locals.md#let-locals)): `let s:Shape in s.rect.w@ s.rect.h@ * end`.
@@ -426,7 +426,7 @@ variant Shape
   case dot
 end
 
-#area [* | s] -> [* | n]
+[* | s:Shape] -> [* | n:int]
 word area
   match
     [Shape.circle r] => r r * 3 *
@@ -491,11 +491,11 @@ their words for the type read last in the file, or for `TYPE`:
 | Name | Word | Effect |
 |---|---|---|
 | `show` | `T.show` | `[*, sb:ptr \| v:T] -> [* \| sb:ptr]`: `v` appended to a `strbuf.sl` buffer: `Point(x: 1, y: 2)`, `Color.red`, `Perm.r\|Perm.w`, `Shape.rect(w: 3, h: 4)`, `[1, 2, 3]` for an array |
-| `eq` | `T.eq` | `[*, a:T \| b:T] -> [* \| flag:flag]`: every field equal; of a variant the case, then its fields |
+| `eq` | `T.eq` | `[*, a:T \| b:T] -> [* \| bool]`: every field equal; of a variant the case, then its fields |
 | `hash` | `T.hash` | `[* \| v:T] -> [* \| hash:int]`: the same for equal values, never negative |
 | `json` | `T.json` | `[* \| v:T] -> [* \| node:ptr]`: a `json.sl` node: an object of the fields, an enum's value by its name, a bit set as an array of names, a variant as `{"case":"rect","w":3,"h":4}` |
-| | `T.from-json` | `[* \| node:ptr] -> [*, v:T \| ok:flag]`: and back; `0 0` when a field is missing, has another type or does not fit its type. A struct is on the heap (`hfree`) |
-| | `T.from-json.at` | `[*, node:ptr \| p:T] -> [* \| ok:flag]`: fills the struct at `p` (structs only) |
+| | `T.from-json` | `[* \| node:ptr] -> [*, v:T \| ok:bool]`: and back; `0 0` when a field is missing, has another type or does not fit its type. A struct is on the heap (`hfree`) |
+| | `T.from-json.at` | `[*, node:ptr \| p:T] -> [* \| ok:bool]`: fills the struct at `p` (structs only) |
 
 `T` is a struct, a cstruct, an enum, a bits type, a variant or a `kind`. A field
 that is a struct, an enum, a bits type or a variant uses its type's word, which must
@@ -512,7 +512,7 @@ in any order. In an `eval` and in the REPL they are made at once. An error is
 variants it had made for the fields before are not freed.
 
 `derive-register NAME WORD` adds a name. `WORD` is compile-time code
-`[* | type] -> [* | text]`: it gets the type's map (as `ct-program-types` gives it; of a
+`[* | type:any] -> [* | text:any]`: it gets the type's map (as `ct-program-types` gives it; of a
 kind `name`, `form` `"kind"` and `base`) and gives the source of the words it makes, or
 `""`:
 
@@ -543,8 +543,8 @@ import typeinfo.sl
 enum Color red green blue end
 struct Point field x i32 field y i32 field c Color end type-info
 
-#fields [* | T:TypeInfo] -> [*]
 # A type's fields, a line each.
+[* | T:TypeInfo] -> [*]
 word fields
   let t in
     t type_len for i in
@@ -582,10 +582,10 @@ c Color at 8
 | `type-info [NAME ...]` | the types named up to the line's end, or without a name the type read last, have type info, and so have the types their fields hold (`Color` above). A pointer (`Node*`) asks for nothing |
 | `--type-info` | l2s's option: all types of the program's own files have it, without a line in the program |
 | `type-of NAME` | the type's record, a `TypeInfo` |
-| `type_find` | `[*, name \| len] -> [* \| T]`: the type of a name known only now; 0 when it has no type info |
+| `type_find` | `[*, name:ptr \| len:int] -> [* \| T:TypeInfo]`: the type of a name known only now; 0 when it has no type info |
 | `type_count`, `type_at` | all of them, by number |
-| `print_any` | `[*, v \| T] -> [*]`: the value (the address of a struct or a variant) as a line, written as `derive show` does |
-| `show_any` | `[*, sb:ptr, v \| T] -> [* \| sb:ptr]`: the same into a `strbuf.sl` buffer |
+| `print_any` | `[*, v:any \| T:TypeInfo] -> [*]`: the value (the address of a struct or a variant) as a line, written as `derive show` does |
+| `show_any` | `[*, sb:ptr, v:any \| T:TypeInfo] -> [* \| sb:ptr]`: the same into a `strbuf.sl` buffer |
 | `type_name`, `type_form`, `type_size`, `type_align`, `type_len` | of a type: its name, its form (`TF_STRUCT`, `TF_CSTRUCT`, `TF_CUNION`, `TF_ENUM`, `TF_BITS`, `TF_VARIANT`, `TF_CASE`), its bytes and alignment, how many members it has |
 | `type_member`, `type_member_find`, `type_member_of` | a member (0: none) by number, by name, or by value (an enum's name, a variant's case by its tag) |
 | `member_name`, `member_kind`, `member_type`, `member_what` | of a member: its name, its type as the source has it (`i32`, `Node*`), that type's record or 0, and what it holds (`TM_INT`, `TM_UINT`, `TM_FLOAT`, `TM_PTR`, `TM_TYPE`, `TM_STRUCT`, `TM_BYTES`) |
@@ -633,15 +633,15 @@ import template.sl
 template Stack(T)
   struct Stack field len i64 field cap i64 field data ptr end
 
-  #Stack.new [* | cap:int] -> [* | s:Stack]
+  [* | cap:int] -> [* | s:Stack]
   word Stack.new
     Stack.size alloc as Stack let cap s in
       0 s swap Stack.len! s cap Stack.cap! s cap 8 * alloc Stack.data! s
     end
   end
 
-  #Stack.push [*, s:Stack | v:T] -> [*]
   # Puts v on top.
+  [*, s:Stack | v:T] -> [*]
   word Stack.push
     let s:Stack v:T in
       s.len@ s.cap@ == if
@@ -651,7 +651,7 @@ template Stack(T)
     end
   end
 
-  #Stack.pop [* | s:Stack] -> [* | v:T]
+  [* | s:Stack] -> [* | v:T]
   word Stack.pop let s:Stack in s s.len@ 1 - Stack.len! s.data@ s.len@ 8 * + @ as T end end
 end
 
@@ -670,7 +670,7 @@ end
 
 `template NAME(PARAM ...) [needs PARAM.WORD ...] DEFINITIONS end` keeps the
 definitions and `make NEW NAME(ARGUMENT ...)` compiles them, both at the top level.
-In the code and in the effect comments
+In the code and in the effects
 
 - the template's name becomes the new one: `Stack`, `Stack.push`, `&Stack.push`,
   `s:Stack`, `Stack*`;
@@ -706,7 +706,7 @@ import template.sl
 
 template Pair(T) needs T.eq
   struct Pair field a 8 field b 8 end
-  #Pair.same? [* | p:Pair] -> [* | flag:flag]
+  [* | p:Pair] -> [* | bool]
   word Pair.same? let p:Pair in p.a@ p.b@ T.eq end end
 end
 
@@ -724,7 +724,7 @@ An argument without one is an error at the `make`, which says what is missing an
 to get it:
 
 ```
-error[template-invalid]: template Pair needs Point.eq, which is not defined: `derive eq for Point` makes it (import derive.sl), or define it (as int.eq [*, a | b] -> [* | flag:flag])
+error[template-invalid]: template Pair needs Point.eq, which is not defined: `derive eq for Point` makes it (import derive.sl), or define it (as int.eq [*, a:any | b:any] -> [* | bool])
 ```
 
 A `kind`, an `enum` or a `bits` type without a word of its own takes that of what it

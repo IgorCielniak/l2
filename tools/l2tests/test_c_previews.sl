@@ -20,8 +20,8 @@
 
 import ./parity_support.sl
 
-#preview-source [*] -> [*, addr | len]
 # The program written as prog.sl.
+[*] -> [*, addr:ptr | len:int]
 word preview-source
     "import stdlib.sl
 macro sq (x) `$x $x *` emit ;
@@ -39,18 +39,18 @@ end
 "
 end
 
-#source [*, name | name_len] -> [*, addr | len]
 # The program to compile: prog.sl (written to the scratch directory, as an
 # absolute path) or a path from the root.
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word source
     2dup "prog.sl" streq if preview-source write-scratch end
 end
 
-#compile [*, source, source_len, flag | flag_len] -> [*]
 # Compiles the program from the root with --no-artifact --temp-dir
 # SCRATCH/build and the flag (and an argument, when the flag has a space:
 # "--macro-profile FILE"); a check that it exits with 0 (a failure shows
 # stderr).
+[*, source:ptr, source_len:int, flag:ptr | flag_len:int] -> [*]
 word compile
     let s sn f fn in
         l2s 300000 cmd_timeout s sn cmd_arg "--no-artifact" cmd_arg
@@ -60,9 +60,9 @@ word compile
     end
 end
 
-#recorded [*, text, text_len, kind, kind_len, name | name_len] -> [*]
 # The text, with the scratch directory and the root written as <dir> and
 # <root>, is the one recorded under "KIND NAME".
+[*, text:ptr, text_len:int, kind:ptr, kind_len:int, name:ptr | name_len:int] -> [*]
 word recorded
     let t tn k kn s sn in
         "test_c_previews" k kn " " str_cat s sn str_cat
@@ -70,9 +70,9 @@ word recorded
     end
 end
 
-#trace [*, addr | len] -> [*, addr | len]
 # The part of the text from "[preview] compile-time execution trace:" to
 # the last "[preview] end\n" after it ("" when there is none).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word trace
     let a n in
         a n "[preview] compile-time execution trace:" index_of
@@ -94,10 +94,10 @@ test-each "--preview" ( "prog.sl" ) ( "tests/ct/meta_rewrite_superpowers.sl" )
     end
 end
 
-#previews [*, addr | len] -> [*, addr | len]
 # The macro and rewrite previews of the text: each "[macro-preview]" or
 # "[rewrite-preview]" line and the lines starting with two spaces after
 # it, joined by newlines (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word previews
     py-splitlines
     0 let sl keep in
@@ -127,10 +127,10 @@ test-each "--macro-preview" ( "prog.sl" ) ( "tests/ct/meta_rewrite_superpowers.s
     end
 end
 
-#profile-rows [*, addr | len] -> [*, addr | len]
 # The --macro-profile rows of the text (its "[macro-profile]" lines but
 # the heading): each one's name, calls and tokens, in sorted order, a row
 # a line, joined by newlines (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word profile-rows
     py-splitlines
     let sl in

@@ -4,7 +4,7 @@ import stdlib.sl
 word token-number token-lexeme try-string>int drop end compile-only
 
 # Emit one number token anchored at a template token.
-# [*, template | n] -> [*]
+[*, template:any | n:int] -> [*]
 word emit-number
   int>string token-with-lexeme list-new swap list-append list>syntax emit
 end

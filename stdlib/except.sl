@@ -102,9 +102,9 @@ const __GEN_CLOSING -0x67656e636c6f7365
 const __EXC_NONE -9223372036854775808
 
 
-#__exc_mem [*] -> [* | addr:ptr]
 # The state's block.
-:asm __exc_mem [*] -> [* | addr:ptr:rax] {
+[*] -> [* | addr:ptr:rax]
+:asm __exc_mem {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
@@ -114,20 +114,20 @@ const __EXC_NONE -9223372036854775808
 }
 ;
 
-#exc_depth [*] -> [* | n:int]
 # How many tries are running (their bodies, not their catch parts).
+[*] -> [* | n:int]
 word exc_depth
     0 tls 16 + @
     while dup 0 != do swap 1 + swap 64 + @ end
     drop
 end
 
-#__rec_paged? [* | rec:ptr] -> [* | flag:flag]
 # The record is one of a page's.
+[* | rec:ptr] -> [* | bool]
 word __rec_paged? -4096 band @ __EXC_PAGE_MARK == end
 
-#__rec_pages_free [*] -> [*]
 # Unmaps the pages when all their records are free.
+[*] -> [*]
 word __rec_pages_free
     __exc_mem 0
     let mem open in
@@ -152,8 +152,8 @@ word __rec_pages_free
     end
 end
 
-#__rec_page [*] -> [* | rec:ptr]
 # A page of records: the last one, the others on the free list.
+[*] -> [* | rec:ptr]
 word __rec_page
     exc_depth __EXC_MAX >= if "try: more than 256 tries are open in each other" die end
     4096 map_alloc __exc_mem __EXC_PAGES +
@@ -173,8 +173,8 @@ word __rec_page
 end
 noinline
 
-#__rec_fresh [*] -> [* | rec:ptr]
 # A record never taken before (the free list has none).
+[*] -> [* | rec:ptr]
 word __rec_fresh
     __exc_mem 16 + @ dup __EXC_MAX >= if drop __rec_page ret end
     dup 1 + __exc_mem 16 + swap !
@@ -184,9 +184,9 @@ word __rec_fresh
 end
 noinline
 
-#_try_push [*] -> [* | rec:ptr]
 # A record for a try being entered, made the innermost.  (Not inlined, so
 # that a try's own code stays short.)
+[*] -> [* | rec:ptr]
 word _try_push
     tls 0 let t rec in
         t TLS_EXC + @ rec!
@@ -202,10 +202,10 @@ word _try_push
 end
 noinline
 
-#_try_save [* | rec:ptr] -> [* | flag:flag]
 # Saves the registers in rec and pushes 1; a throw to rec comes back
 # here, as from this call, with 0 pushed instead (and the stacks as they
 # were before rec was pushed).
+[* | rec:ptr] -> [* | bool]
 :asm _try_save {
     mov rax, [r12]
     mov [rax], rbx
@@ -225,9 +225,9 @@ noinline
 ;
 returns-twice
 
-#__try_resume [* | rec:ptr] -> [*]
 # Puts back the registers saved in rec and goes on after its _try_save,
 # with 0 pushed.
+[* | rec:ptr] -> [*]
 :asm __try_resume {
     mov rax, [r12]
     mov rbx, [rax]
@@ -245,15 +245,15 @@ returns-twice
 ;
 noreturn
 
-#__rec_free [* | rec:ptr] -> [*]
 # Puts the record on the free list.
+[* | rec:ptr] -> [*]
 word __rec_free
     dup 64 + __exc_mem @ !
     __exc_mem swap !
 end
 
-#_try_pop [*] -> [*]
 # The innermost try's body ended normally: its record goes.
+[*] -> [*]
 word _try_pop
     tls dup 16 + @ let t rec in
         t 16 + rec 64 + @ !
@@ -267,8 +267,8 @@ end
 # (taskgroup.sl: one per task and group): _try_enter, then _try_save, and on
 # either way out _try_leave or _try_thrown.
 
-#_try_enter [* | rec:ptr] -> [*]
 # rec (120 bytes) made the innermost try's record, its error none.
+[* | rec:ptr] -> [*]
 word _try_enter
     tls let rec t in
         rec 64 + t 16 + @ !
@@ -282,33 +282,33 @@ word _try_enter
     end
 end
 
-#_try_leave [* | rec:ptr] -> [*]
 # The body ended normally.
+[* | rec:ptr] -> [*]
 word _try_leave 64 + @ tls 16 + swap ! end
 
-#_try_threw? [* | rec:ptr] -> [* | flag:flag]
 # An error was thrown to rec: this code (a defer's, say) runs on its way.
+[* | rec:ptr] -> [* | bool]
 word _try_threw? 112 + @ __EXC_NONE != end
 
-#_try_thrown [* | rec:ptr] -> [* | err]
 # First after a throw to rec: the error (also gen_free's end of a generator,
 # __GEN_CLOSING), rec off the free list again.
+[* | rec:ptr] -> [* | err:any]
 word _try_thrown
     64 + @ tls TLS_EXC + swap !
     __exc_mem 8 + @
 end
 
-#_caught [*] -> [* | err]
 # The error a catch part was given.  (gen_free's end of a generator, which
 # is no error, goes on: only its defers and finally parts run.)
+[*] -> [* | err:any]
 word _caught
     __exc_mem 8 + @
     dup __GEN_CLOSING == if throw end
 end
 noinline
 
-#err? [* | x:any] -> [* | flag:flag]
 # x is an error record (not a code).
+[* | x:any] -> [* | bool]
 word err?
     dup 65535 > if
         @ 0x5252454c32 ==
@@ -317,9 +317,9 @@ word err?
     end
 end
 
-#__err_fill [*, code:int, addr:ptr, len:int | err:ptr] -> [* | err:ptr]
 # The record's cells.  (An :asm word: compile-time code's string is one
 # value there, which :asm code is given as its two cells.)
+[*, code:int, addr:ptr, len:int | err:ptr] -> [* | err:ptr]
 :asm __err_fill {
     mov rax, [r12]
     mov rcx, 0x5252454c32
@@ -335,8 +335,8 @@ end
 }
 ;
 
-#__err_msg_fill [*, addr:ptr, len:int | err:ptr] -> [* | err:ptr]
 # __err_fill with code 1.
+[*, addr:ptr, len:int | err:ptr] -> [* | err:ptr]
 :asm __err_msg_fill {
     mov rax, [r12]
     mov rcx, 0x5252454c32
@@ -351,15 +351,15 @@ end
 }
 ;
 
-#err_new [*, code:int, addr:ptr | len:int] -> [* | own err:ptr]
 # An error record with the code and the message (the text is kept, not
 # copied: a literal, or memory that outlives the error).
+[*, code:int, addr:ptr | len:int] -> [* | own err:ptr]
 word err_new 32 halloc __err_fill end
 must-use
 
-#err_copy [*, code:int, addr:ptr | len:int] -> [* | own err:ptr]
 # An error record with the code and a copy of the message, which err_free
 # frees with it.
+[*, code:int, addr:ptr | len:int] -> [* | own err:ptr]
 word err_copy
     dup 32 + halloc let code addr len err in
         err 32 + addr len memcpy 2drop
@@ -368,20 +368,20 @@ word err_copy
 end
 must-use
 
-#err_free [* | err:any] -> [*]
 # Frees an error record (a code: nothing).
+[* | err:any] -> [*]
 word err_free
     dup err? if dup 0 ! hfree else drop end
 end
 
-#err_code [* | err:any] -> [* | code:int]
 # The code of an error: a record's, or the code itself.
+[* | err:any] -> [* | code:int]
 word err_code
     dup err? if 8 + @ end
 end
 
-#err_msg [* | err:any] -> [*, addr:ptr | len:int]
 # The message of an error: a record's, or the code's strerror.
+[* | err:any] -> [*, addr:ptr | len:int]
 word err_msg
     dup err? if
         dup 16 + @ swap 24 + @
@@ -390,13 +390,13 @@ word err_msg
     end
 end
 
-#eval_guard [*] -> [*, depth, push, pop, caught, msg | free]
 # eval.sl's hook: eval runs eval'd code inside a try, so a throw the code
 # does not catch ends that eval, not the program.
+[*] -> [*, depth:ptr, push:ptr, pop:ptr, caught:ptr, msg:ptr | free:ptr]
 word eval_guard &exc_depth &_try_push &_try_pop &_caught &err_msg &err_free end
 
-#err_is? [*, err:any | code:int] -> [*, err:any | flag:flag]
 # The error (kept) has that code.
+[*, err:any | code:int] -> [*, err:any | bool]
 word err_is? over err_code == end
 
 ifdef L2_DEBUG_NAMES
@@ -408,8 +408,8 @@ ifdef L2_DEBUG_NAMES
 #   +30760  the native stack's 12 cells at the last throw, from the return
 #           address into throw on (0s past the stack's end)
 
-#__exc_note [*] -> [*]
 # At throw's start: keeps the place it was called from.
+[*] -> [*]
 :asm __exc_note {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
@@ -456,22 +456,22 @@ ifdef L2_DEBUG_NAMES
 }
 ;
 
-#__exc_again [*] -> [*]
 # The next throw's error was thrown before.
+[*] -> [*]
 word __exc_again __exc_mem 30752 + 1 ! end
 
-#_exc_place [* | addr:ptr] -> [*]
 # The place of the last throw copied to addr (96 bytes), to be put back by
 # _exc_place_back when its error is thrown again after others.
+[* | addr:ptr] -> [*]
 word _exc_place __exc_mem 30760 + 96 memcpy 2drop end
 
-#_exc_place_back [* | addr:ptr] -> [*]
+[* | addr:ptr] -> [*]
 word _exc_place_back __exc_mem 30760 + swap 96 memcpy 2drop end
 
-#__exc_caller [*, addr | cell] -> [*, name, name_len, addr | cell]
 # The word the address is in (--debug's table; a length of 0: none), and
 # the return address of its caller among the cells kept (0: not known), its
 # cell the last one read before.
+[*, addr:ptr | cell:a] -> [*, name:ptr, name_len:int, addr:ptr | cell:a]
 :asm __exc_caller {
     mov r8, [r12 + 8]
     dec r8
@@ -504,9 +504,9 @@ word _exc_place_back __exc_mem 30760 + swap 96 memcpy 2drop end
 }
 ;
 
-#__exc_thrower [*] -> [*, addr:ptr | len:int]
 # The name of the word that threw the last error: the first on the way out
 # of throw that is not one of throw's own (len 0: not known).
+[*] -> [*, addr:ptr | len:int]
 word __exc_thrower
     __exc_mem 30760 + @ 0
     let at cell_ in
@@ -522,9 +522,9 @@ word __exc_thrower
 end
 endif
 
-#__uncaught [* | err:any] -> [*]
 # No try runs: reports the error (with --debug, and the word that threw it)
 # and exits 70.
+[* | err:any] -> [*]
 word __uncaught
     "uncaught error: " ewrite_buf
     dup err_msg ewrite_buf
@@ -541,10 +541,10 @@ endif
 end
 noreturn
 
-#throw [* | err:any] -> [*]
 # Ends the innermost try's body with the error (see the top of the file).
 # The try stays the innermost while the defers run: one that throws goes on
 # to its catch part with the new error, past the defers that ran.
+[* | err:any] -> [*]
 word throw
 ifdef L2_DEBUG_NAMES
     __exc_note
@@ -577,8 +577,8 @@ endif
 end
 noreturn
 
-#rethrow [* | err:any] -> [*]
 # Throws the error again (from a catch part, to the try around it).
+[* | err:any] -> [*]
 word rethrow
 ifdef L2_DEBUG_NAMES
     __exc_again
@@ -587,13 +587,13 @@ endif
 end
 noreturn
 
-#throw_msg [*, addr:ptr | len:int] -> [*]
 # Throws a new error record with the message (code 1).
+[*, addr:ptr | len:int] -> [*]
 word throw_msg 32 halloc __err_msg_fill throw end
 noreturn
 
-#__fin_push [* | err:any] -> [*]
 # A finally part's pending error is kept.
+[* | err:any] -> [*]
 word __fin_push
     __exc_mem @ dup if dup 64 + @ __exc_mem swap ! else drop __rec_fresh end
     tuck swap !
@@ -602,9 +602,9 @@ word __fin_push
 end
 noinline
 
-#_fin_none [*] -> [*]
 # The body before a finally part ended normally: no error is pending (the
 # try's record is the finally part's).
+[*] -> [*]
 word _fin_none
     tls 16 + @
     dup 64 + @ tls 16 + swap !
@@ -613,12 +613,12 @@ word _fin_none
     __exc_mem 24 + swap !
 end
 
-#_fin_caught [*] -> [*]
 # The body before a finally part threw: its error is pending.
+[*] -> [*]
 word _fin_caught __exc_mem 8 + @ __fin_push end
 
-#_fin_end [*] -> [*]
 # The end of a finally part: a pending error is thrown again.
+[*] -> [*]
 word _fin_end
     __exc_mem 24 + @
     dup 64 + @ __exc_mem 24 + swap !
@@ -629,8 +629,8 @@ endif
     dup __EXC_NONE == if drop else throw end
 end
 
-#try [*] -> [*]
 # Compile time: opens a try's body (see the top of the file).
+[*] -> [*]
 word try
     "try_catch" ct-label-new
     "try_end" ct-label-new
@@ -651,8 +651,8 @@ word try
 end
 immediate compile-only
 
-#__try-frame [*] -> [* | frame:ptr]
 # Compile time: the try frame a catch or finally closes.
+[*] -> [* | frame:ptr]
 word __try-frame
     ct-control-depth 0 == if "'catch' or 'finally' outside a try" ct-parser-error end
     ct-control-pop
@@ -662,8 +662,8 @@ word __try-frame
 end
 compile-only
 
-#catch [*] -> [*]
 # Compile time: ends a try's body; the catch part runs after a throw.
+[*] -> [*]
 word catch
     __try-frame >r
     "word" "_try_pop" ct-op-emit
@@ -678,8 +678,8 @@ word catch
 end
 immediate compile-only
 
-#finally [*] -> [*]
 # Compile time: ends a try's body; the finally part runs after it either way.
+[*] -> [*]
 word finally
     __try-frame >r
     "word" "_fin_none" ct-op-emit
@@ -694,9 +694,9 @@ word finally
 end
 immediate compile-only
 
-#__exc_register [*] -> [*]
 # Compile time: try opens a block that end closes (for the compiler's
 # scans ahead for an end).
+[*] -> [*]
 word __exc_register
     "try" ct-parser-register-block-opener
 end

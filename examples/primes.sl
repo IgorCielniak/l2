@@ -39,8 +39,8 @@ end
 
 # ── One number, many numbers ──────────────────────────────────
 
-#prime? [* | n:int] -> [* | flag:flag]
 # Trial division by 2, 3 and the numbers 6k-1 and 6k+1 up to the root.
+[* | n:int] -> [* | bool]
 word prime?
     5
     let n d in
@@ -55,9 +55,9 @@ word prime?
     end
 end
 
-#sieve_count [* | n:int] -> [* | count:int]
 # The number of primes below n, by the sieve of Eratosthenes (a byte per
 # number, 1 once it is known to be composite).
+[* | n:int] -> [* | count:int]
 word sieve_count
     dup 2 max alloc 0 2 0
     let n flags count i j in
@@ -77,14 +77,14 @@ end
 
 # ── A pipeline of generators ──────────────────────────────────
 
-#naturals [* | n:int] -> [*]
 # Yields n, n+1, n+2, ... for ever.
+[* | n:int] -> [*]
 word naturals
     begin dup gen_yield 1 + again
 end
 
-#sieve_filter [*, src:ptr | p:int] -> [*]
 # Yields the numbers from the generator src that p does not divide.
+[*, src:ptr | p:int] -> [*]
 word sieve_filter
     let src p in
         begin
@@ -94,8 +94,8 @@ word sieve_filter
     end
 end
 
-#filter_new [*, src:ptr | p:int] -> [* | gen:ptr]
 # A generator that runs sieve_filter.
+[*, src:ptr | p:int] -> [* | gen:ptr]
 word filter_new
     &sieve_filter gen_new
     let src p gen in
@@ -104,8 +104,8 @@ word filter_new
     end
 end
 
-#pipeline [* | n:int] -> [*]
 # Prints the first n primes.
+[* | n:int] -> [*]
 word pipeline
     &naturals 2 gen_new_arg 8 da_new
     let n head gens in
@@ -128,8 +128,8 @@ end
 
 # ── Threads ───────────────────────────────────────────────────
 
-#count_slice [* | job:Job] -> [* | count:int]
 # A thread's word: counts the primes of the job's slice.
+[* | job:Job] -> [* | count:int]
 word count_slice
     0
     let job:Job count in
@@ -139,8 +139,8 @@ word count_slice
     end
 end
 
-#job_start [*, lo:int | hi:int] -> [* | job:Job]
 # A thread that counts the primes from lo up to hi.
+[*, lo:int | hi:int] -> [* | job:Job]
 word job_start
     Job.size halloc
     let lo hi job:Job in
@@ -152,8 +152,8 @@ word job_start
     end
 end
 
-#job_end [* | job:Job] -> [* | count:int]
 # Waits for the thread, frees all, and leaves what it counted.
+[* | job:Job] -> [* | count:int]
 word job_end
     let job:Job in
         job.thread@ thread_join
@@ -162,9 +162,9 @@ word job_end
     end
 end
 
-#count_primes [* | n:int] -> [*]
 # Counts the primes below n with WORKERS threads, and prints what each of them
 # found.
+[* | n:int] -> [*]
 word count_primes
     WORKERS da_new
     let n jobs in

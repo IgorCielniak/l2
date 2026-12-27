@@ -8,8 +8,8 @@ import stdlib.sl
 import str.sl
 import libs/vt.sl
 
-#show [* | vt] -> [*]
 # Its rows between bars, then the cursor.
+[* | vt:VT] -> [*]
 word show
     let v in
         v vt_rows for j in
@@ -20,27 +20,27 @@ word show
     end
 end
 
-#scrolled [* | vt] -> [*]
+[* | vt:VT] -> [*]
 word scrolled
     "scrolled:" puts vt_take_scrolled 2dup write_buf str_free
 end
 
-#text [* | vt] -> [*]
 # vt_text and the cursor's offset in it.
+[* | vt:VT] -> [*]
 word text
     vt_text let a n c in "[" write_buf a n write_buf "] " write_buf c puti cr a n str_free end
 end
 
-#vis [*, addr | len] -> [*]
 # The bytes written, an ESC as ^[.
+[*, addr:ptr | len:int] -> [*]
 word vis
     let a n in
         n for j in j a swap + u8@ dup 27 == if drop "^[" write_buf else putc end end
     end
 end
 
-#feedb [*, vt | byte] -> [*]
 # One byte (those a string cannot hold).
+[*, vt:VT | byte:int] -> [*]
 word feedb
     8 alloc
     let v b p in p b u8! v p 1 vt_feed p 8 free end

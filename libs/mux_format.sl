@@ -31,9 +31,9 @@ struct MuxWho
     field p MuxPane*
 end
 
-#mux_flags [* | w:MuxWindow] -> [* | s:str]
 # `*` the window shown, `-` the last one, Z zoomed, # activity, ! a bell (a new
 # string).
+[* | w:MuxWindow] -> [* | s:str]
 word mux_flags
     let w:MuxWindow in
         8 strbuf_new w.s@ let sb s:MuxSession in
@@ -46,8 +46,8 @@ word mux_flags
     end
 end
 
-#mux_attached [* | s:MuxSession] -> [* | n:int]
 # How many clients show the session.
+[* | s:MuxSession] -> [* | n:int]
 word mux_attached
     let s:MuxSession in
         0 let n in
@@ -57,7 +57,7 @@ word mux_attached
     end
 end
 
-#__letter_name [* | letter:int] -> [* | name:str]
+[* | letter:int] -> [* | name:str]
 word __letter_name
     match
         ['S'] => "session_name"
@@ -73,8 +73,8 @@ word __letter_name
     end
 end
 
-#mux_value [*, who:MuxWho | name:str] -> [* | s:str]
 # The value of a name, "" for one that is not known (a new string).
+[*, who:MuxWho | name:str] -> [* | s:str]
 word mux_value
     let who:MuxWho name:str in
         who.m@ who.c@ who.s@ who.w@ who.p@ let m:Mux c_:MuxClient s:MuxSession w:MuxWindow p:MuxPane in
@@ -156,8 +156,8 @@ word mux_value
     end
 end
 
-#mux_cut_width [*, s:str | cols:int] -> [* | s:str]
 # As much of the text as fits in the columns; of its end when negative.
+[*, s:str | cols:int] -> [* | s:str]
 word mux_cut_width
     let s:str cols in
         cols 0 >= if
@@ -184,8 +184,8 @@ word mux_cut_width
     end
 end
 
-#__brace_end [* | s:str] -> [* | n:int]
 # Where the `}` is that ends the text, over those inside it; -1 without one.
+[* | s:str] -> [* | n:int]
 word __brace_end
     let s:str in
         0 0 let depth i in
@@ -201,8 +201,8 @@ word __brace_end
     end
 end
 
-#__comma [* | s:str] -> [*, head:str | tail:str]
 # The text before its first `,` that is in no braces, and what is after it.
+[* | s:str] -> [*, head:str | tail:str]
 word __comma
     let s:str in
         0 0 let depth i in
@@ -218,8 +218,8 @@ word __comma
     end
 end
 
-#__in_braces [*, sb:ptr, who:MuxWho, s:str | double:flag] -> [* | sb:ptr]
 # What is written for #{...}.
+[*, sb:ptr, who:MuxWho, s:str | double:bool] -> [* | sb:ptr]
 word __in_braces
     let sb who:MuxWho s:str double in
         s.len and-if s.ptr u8@ '?' == end if
@@ -254,8 +254,8 @@ word __in_braces
     end
 end
 
-#__paren_end [* | s:str] -> [* | at:int]
 # Where the `)` is that ends a #(, -1 for none.
+[* | s:str] -> [* | at:int]
 word __paren_end
     let s:str in
         1 let deep in
@@ -267,7 +267,7 @@ word __paren_end
     end
 end
 
-#__expand [*, who:MuxWho, s:str | double:flag] -> [* | s:str]
+[*, who:MuxWho, s:str | double:bool] -> [* | s:str]
 word __expand
     let who:MuxWho s:str double in
         s.len 32 + strbuf_new 0 let sb i in
@@ -312,9 +312,9 @@ word __expand
     end
 end
 
-#mux_format [*, who:MuxWho, text:str | double:flag] -> [* | s:str]
 # The text with what it names (a new string); double: for a text that is
 # drawn with its #[styles].
+[*, who:MuxWho, text:str | double:bool] -> [* | s:str]
 word mux_format
     let who:MuxWho text:str double in
         text '%' index_of_byte 0 < if who text double __expand ret end

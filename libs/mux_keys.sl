@@ -22,8 +22,8 @@ import is.sl
 const MUX_KEY_NUL 67108928      # C-Space, C-@: '@' and TUI_MOD_CTRL
 const MUX_TOKEN_MAX 4096        # an answer longer than this is cut
 
-#__mux_string_end [* | s:str] -> [* | n:int]
 # Bytes of an OSC, DCS, ... up to its end (BEL or ESC \), 0 without one.
+[* | s:str] -> [* | n:int]
 word __mux_string_end
     let s:str in
         2 let i in
@@ -42,9 +42,9 @@ word __mux_string_end
     end
 end
 
-#mux_token [*, s:str | end:flag] -> [* | n:int]
 # How many of the bytes are the first key, mouse report or answer of the
 # terminal; 0 when the rest of it is still to come (end: nothing is).
+[*, s:str | end:bool] -> [* | n:int]
 word mux_token
     let s:str end_ in
         s.len 0 == if 0 ret end
@@ -86,8 +86,8 @@ word mux_token
     end
 end
 
-#mux_key_decode [* | s:str] -> [* | key:int]
 # The key a token is, 0 for one that is none.
+[* | s:str] -> [* | key:int]
 word mux_key_decode
     let s:str in
         s.len 1 == if
@@ -121,7 +121,7 @@ const MUX_ON_BORDER 2
 
 const __MUX_KEY_NAMES "Up Down Left Right Home End PPage PageUp PgUp NPage PageDown PgDn IC Insert DC Delete BTab Enter Tab Escape Esc BSpace Space F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 MouseDown1Pane MouseDown1Status MouseDown1Border MouseDown2Pane MouseDown2Status MouseDown2Border MouseDown3Pane MouseDown3Status MouseDown3Border MouseUp1Pane MouseUp1Status MouseUp1Border MouseUp2Pane MouseUp2Status MouseUp2Border MouseUp3Pane MouseUp3Status MouseUp3Border WheelUpPane WheelUpStatus WheelUpBorder WheelDownPane WheelDownStatus WheelDownBorder"
 
-#__mux_key_code [* | i:int] -> [* | key:int]
+[* | i:int] -> [* | key:int]
 word __mux_key_code
     let i in
         i 35 >= if i 35 - MUX_KEY_MOUSE + ret end
@@ -147,8 +147,8 @@ word __mux_key_code
     end
 end
 
-#mux_key_parse [* | name:str] -> [* | key:int]
 # The key of a name: `x`, `C-b`, `M-Left`, `C-M-S-F5`, `^A`; 0 for none.
+[* | name:str] -> [* | key:int]
 word mux_key_parse
     let name:str in
         0 let mods in
@@ -201,8 +201,8 @@ word mux_key_parse
     end
 end
 
-#mux_key_name [* | key:int] -> [* | s:str]
 # Its name (a new string).
+[* | key:int] -> [* | s:str]
 word mux_key_name
     let key in
         32 strbuf_new key 0x1ffffff band 0xffffff band let sb base in
@@ -231,8 +231,8 @@ word mux_key_name
     end
 end
 
-#__mux_letter [*, sb:ptr, v:VT, mods:int | letter:int] -> [* | sb:ptr]
 # ESC [ A and its kind: with the modifiers, or in the cursor keys' mode.
+[*, sb:ptr, v:VT, mods:int | letter:int] -> [* | sb:ptr]
 word __mux_letter
     let sb v:VT mods letter in
         mods 1 > if
@@ -243,7 +243,7 @@ word __mux_letter
     end
 end
 
-#__mux_tilde [*, sb:ptr, mods:int | n:int] -> [* | sb:ptr]
+[*, sb:ptr, mods:int | n:int] -> [* | sb:ptr]
 word __mux_tilde
     let sb mods n in
         sb "\e[" strbuf_append n strbuf_append_int
@@ -252,8 +252,8 @@ word __mux_tilde
     end
 end
 
-#mux_append_key [*, sb:ptr, v:VT | key:int] -> [* | sb:ptr]
 # The bytes xterm sends for the key in the modes of the screen (0: none set).
+[*, sb:ptr, v:VT | key:int] -> [* | sb:ptr]
 word mux_append_key
     let sb v:VT key in
         key 0xffffff band

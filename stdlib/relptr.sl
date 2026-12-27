@@ -44,16 +44,16 @@
 #
 # A struct S made so has also
 #
-#   S.new_in   [* | b] -> [* | s]                 a zeroed S in the block b
-#   S.array_in [*, b | n] -> [* | s]              n of them, one after the other
-#   S.save     [*, b, root, version | path] -> [* | err]    0 or an error
-#   S.seal     [*, b, root | version] -> [*, addr | len]    the file's bytes
-#   S.open     [*, path | version] -> [* | m]     the file mapped, or an error
+#   S.new_in   [* | b:any] -> [* | s:any]                 a zeroed S in the block b
+#   S.array_in [*, b:any | n:int] -> [* | s:any]              n of them, one after the other
+#   S.save     [*, b:any, root:any, version:any | path:any] -> [* | err:any]    0 or an error
+#   S.seal     [*, b:any, root:any | version:any] -> [*, addr:ptr | len:int]    the file's bytes
+#   S.open     [*, path:any | version:any] -> [* | m:any]     the file mapped, or an error
 #   S.open_checked  the same, with the checksum and every pointer checked
-#   S.at       [*, addr, len | version] -> [* | m]  a file's bytes in memory
-#   S.root     [* | m] -> [* | s]                 the struct saved as root
-#   S.verify   [* | m] -> [* | flag]              every pointer stays inside
-#   S.layout   [*] -> [* | hash]                  a hash of all fields' places
+#   S.at       [*, addr:ptr, len:int | version:any] -> [* | m:any]  a file's bytes in memory
+#   S.root     [* | m:any] -> [* | s:any]                 the struct saved as root
+#   S.verify   [* | m:any] -> [* | bool]              every pointer stays inside
+#   S.layout   [*] -> [* | hash:any]                  a hash of all fields' places
 #
 # Layout of a file (and of a block), all numbers little-endian:
 #   [b + 0]   "L2RELPTR"
@@ -85,9 +85,9 @@ import ct_store.sl
 import short_circuit.sl
 
 # A block being built (rel_new).
-kind RelBlock ptr
+type RelBlock ptr
 # A file S.open mapped: its address, or the number of an error (below 0).
-kind RelFile int
+type RelFile int
 
 # What S.open gives for a file that is not opened (beside the errors of the
 # system: -2 for no such file ...); rel_error says each in words.
@@ -108,12 +108,14 @@ const __REL_MAGIC 0x5254504c4552324c           # "L2RELPTR"
 # pointer to its own place (a list's head that is its only element) is none.
 
 ifdef __L2_CHECK_MEMORY_FULL
+[* | ptr] -> [* | ptr]
 inline word rel@ dup i32@ dup if + 1 + else nip end as ptr end
+[* | ptr] -> [* | ptr]
 inline word rel64@ dup @ dup if + 1 + else nip end as ptr end
 elsedef
-#rel@ [* | at:ptr] -> [* | p:ptr]
 # The address the relative pointer of 4 bytes at `at` stands for (nil: 0).
-:asm rel@ [* | at:ptr:rax] -> [* | p:ptr:rax] {
+[* | at:ptr:rax] -> [* | p:ptr:rax]
+:asm rel@ {
     movsxd rcx, dword [rax]
     inc rax
     add rax, rcx
@@ -122,9 +124,9 @@ elsedef
 }
 ;
 
-#rel64@ [* | at:ptr] -> [* | p:ptr]
 # The same for one of 8 bytes.
-:asm rel64@ [* | at:ptr:rax] -> [* | p:ptr:rax] {
+[* | at:ptr:rax] -> [* | p:ptr:rax]
+:asm rel64@ {
     mov rcx, [rax]
     inc rax
     add rax, rcx
@@ -134,7 +136,7 @@ elsedef
 ;
 endif
 
-#__rel_far [*] -> [*]
+[*] -> [*]
 word __rel_far
     "error: rel!: the pointer and what it points to are 2 GiB or more apart (are both in the block?)" eputs
     1 exit
@@ -142,31 +144,31 @@ end
 noreturn
 noinline
 
-#rel! [*, at:ptr | p:ptr] -> [*]
 # Makes the relative pointer of 4 bytes at `at` stand for the address p (0:
 # nil).  Ends the program when they are 2 GiB or more apart.
+[*, at:ptr | p:ptr] -> [*]
 word rel!
     dup if over - 1 - dup sext32 over != if __rel_far end end as int u32!
 end
 
-#rel64! [*, at:ptr | p:ptr] -> [*]
 # The same for one of 8 bytes, at any distance.
+[*, at:ptr | p:ptr] -> [*]
 word rel64! dup if over - 1 - end as int ! end
 
 # (an address and how many: `rel str` and `rels T`)
-kind _relpair (int int)
+type _relpair (int int)
 
-#_relpair@ [* | at:ptr] -> [*, p:ptr | n:int]
+[* | at:ptr] -> [*, p:ptr | n:int]
 inline word _relpair@ dup rel64@ swap 8 + @ end
 
-#_relpair! [*, at:ptr, p:ptr | n:int] -> [*]
+[*, at:ptr, p:ptr | n:int] -> [*]
 inline word _relpair! 2 pick 8 + swap ! rel64! end
 
 # ---- A block being built ----------------------------------------------------------
 
-#rel_new [* | max:int] -> [* | own b:RelBlock]
 # An empty block that can grow to max bytes. Only what is used takes memory,
 # so max can be generous; the block never moves.
+[* | max:int] -> [* | own b:RelBlock]
 word rel_new
     __REL_HEAD max 4095 + -4096 band let max in
         # (MAP_PRIVATE, MAP_ANONYMOUS, MAP_NORESERVE)
@@ -180,15 +182,15 @@ word rel_new
 end
 must-use
 
-#rel_free [* | b:RelBlock] -> [*]
 # Frees a block from rel_new, with all in it.
+[* | b:RelBlock] -> [*]
 word rel_free dup 56 + @ munmap drop end
 
-#rel_len [* | b:RelBlock] -> [* | bytes:int]
 # How many bytes of the block are in use, its head's 64 too: the file's size.
+[* | b:RelBlock] -> [* | bytes:int]
 word rel_len 32 + @ end
 
-#__rel_full [* | b:ptr] -> [*]
+[* | b:ptr] -> [*]
 word __rel_full
     "error: rel_alloc: the block is full (rel_new gave it at most " ewrite_buf 56 + @ int>str ewrite_buf " bytes)" eputs
     1 exit
@@ -196,9 +198,9 @@ end
 noreturn
 noinline
 
-#rel_alloc [*, b:RelBlock | n:int] -> [* | p:ptr]
 # n zeroed bytes in the block, at a multiple of 8. Ends the program when the
 # block has no room for them.
+[*, b:RelBlock | n:int] -> [* | p:ptr]
 word rel_alloc
     let b n in
         b 32 + @ let at in
@@ -209,8 +211,8 @@ word rel_alloc
     end
 end
 
-#rel_str [*, b:RelBlock, s:str] -> [* | copy:str]
 # A copy of the string in the block, a NUL after it.
+[*, b:RelBlock | s:str] -> [* | copy:str]
 word rel_str
     let b s:str in
         b s.len 1 + rel_alloc dup s memcpy nip
@@ -219,12 +221,12 @@ end
 
 # ---- Files -----------------------------------------------------------------------
 
-#__rel_sum [* | b:ptr] -> [* | hash:int]
+[* | b:ptr] -> [* | hash:int]
 word __rel_sum
     let b in 0 b 8 + 40 xxh64_seed b __REL_HEAD + b 32 + @ __REL_HEAD - xxh64_seed end
 end
 
-#_rel_seal [*, b:RelBlock, root:ptr, version:int | layout:int] -> [*, addr:ptr | len:int]
+[*, b:RelBlock, root:ptr, version:int | layout:int] -> [*, addr:ptr | len:int]
 word _rel_seal
     let b root version layout in
         b __REL_MAGIC !
@@ -237,8 +239,8 @@ word _rel_seal
     end
 end
 
-#_rel_at [*, addr:ptr, len:int, version:int, layout:int | size:int] -> [* | m:int]
 # The bytes of a file, looked at: their address, or what is wrong.
+[*, addr:ptr, len:int, version:int, layout:int | size:int] -> [* | m:int]
 word _rel_at
     let b len version layout size in
         len __REL_HEAD < if REL_SHORT ret end
@@ -257,7 +259,7 @@ word _rel_at
     end
 end
 
-#_rel_open [*, path:str, version:int, layout:int | size:int] -> [* | m:int]
+[*, path:str, version:int, layout:int | size:int] -> [* | m:int]
 word _rel_open
     let path:str version layout size in
         # (O_CLOEXEC)
@@ -279,18 +281,18 @@ word _rel_open
     end
 end
 
-#rel_close [* | m:RelFile] -> [*]
 # Gives back a file S.open mapped (nothing for an error's number).
+[* | m:RelFile] -> [*]
 word rel_close
     dup 0 > if as ptr dup 32 + @ munmap end drop
 end
 
-#rel_sum_ok? [* | m:RelFile] -> [* | flag:flag]
 # The checksum is that of the bytes: the file is as it was saved.
+[* | m:RelFile] -> [* | bool]
 word rel_sum_ok? as ptr dup 48 + @ swap __rel_sum == end
 
-#rel_error [* | err:any] -> [*, addr:ptr | len:int]
 # What the error of S.open, S.save or S.at is, in words.
+[* | err:any] -> [*, addr:ptr | len:int]
 word rel_error
     dup match
         [REL_SHORT] => drop "the file is shorter or longer than it says"
@@ -308,7 +310,7 @@ end
 # S.__layout [* | c:ptr] -> [*] adds S's description and has the structs its
 # pointers lead to do the same, each once: c is [hash, a da_ of those done].
 
-#_rel_layout [* | word:ptr] -> [* | hash:int]
+[* | word:ptr] -> [* | hash:int]
 word _rel_layout
     0 4 da_new let w h seen in
         # (a pair of cells on the heap: the words are called by their address)
@@ -320,8 +322,8 @@ word _rel_layout
     end
 end
 
-#_rel_layout_add [*, c:ptr, word:ptr, text:ptr | len:int] -> [* | new:flag]
 # Adds the description of the struct with that word (0: it is there already).
+[*, c:ptr, word:ptr, text:ptr | len:int] -> [* | new:bool]
 word _rel_layout_add
     let c w text:str in
         c 8 + @ let seen in
@@ -347,11 +349,11 @@ struct __RelCheck
     field budget 8              # how many elements of arrays may still be looked at
 end
 
-#__rel_bits [* | v:__RelCheck] -> [* | bytes:int]
+[* | v:__RelCheck] -> [* | bytes:int]
 word __rel_bits __RelCheck.len@ 8 / 1 + end
 
-#__rel_type [*, v:__RelCheck | visit:ptr] -> [*, bits:ptr | i:int]
 # The struct type's bits, and its number.
+[*, v:__RelCheck | visit:ptr] -> [*, bits:ptr | i:int]
 word __rel_type
     let v visit in
         v __RelCheck.types@ let ts in
@@ -364,11 +366,11 @@ word __rel_type
     end
 end
 
-#__rel_bad [* | v:__RelCheck] -> [*]
+[* | v:__RelCheck] -> [*]
 word __rel_bad 0 __RelCheck.ok! end
 
-#__rel_todo [*, v:__RelCheck, visit:ptr, bits:ptr | off:int] -> [*]
 # The struct at the offset is to be looked at, unless it was.
+[*, v:__RelCheck, visit:ptr, bits:ptr | off:int] -> [*]
 word __rel_todo
     let v visit bits off in
         bits off 3 shr + let at in
@@ -381,9 +383,9 @@ word __rel_todo
     end
 end
 
-#__rel_see [*, v:__RelCheck, off:int, n:int, size:int | visit:ptr] -> [*]
 # A pointer to n things of size bytes at the offset: they are inside, and are
 # to be looked at when visit is a word.
+[*, v:__RelCheck, off:int, n:int, size:int | visit:ptr] -> [*]
 word __rel_see
     let v off n size visit in
         v __RelCheck.len@ __REL_HEAD - let room in
@@ -405,28 +407,28 @@ word __rel_see
     end
 end
 
-#__rel_offset [*, v:__RelCheck, at:ptr | d:int] -> [* | off:int]
 # Where the distance d at `at` leads, from the block's start.
+[*, v:__RelCheck, at:ptr | d:int] -> [* | off:int]
 word __rel_offset rot __RelCheck.base@ rot swap - as int + 1 + end
 wrapping
 
-#_rel_see4 [*, v:__RelCheck, at:ptr, size:int | visit:ptr] -> [*]
 # The pointer of 4 bytes at `at`, to size bytes.
+[*, v:__RelCheck, at:ptr, size:int | visit:ptr] -> [*]
 word _rel_see4
     let v at size visit in
         at i32@ let d in d if v v at d __rel_offset 1 size visit __rel_see end end
     end
 end
 
-#_rel_see8 [*, v:__RelCheck, at:ptr, size:int | visit:ptr] -> [*]
+[*, v:__RelCheck, at:ptr, size:int | visit:ptr] -> [*]
 word _rel_see8
     let v at size visit in
         at @ let d in d if v v at d __rel_offset 1 size visit __rel_see end end
     end
 end
 
-#_rel_see_many [*, v:__RelCheck, at:ptr, size:int | visit:ptr] -> [*]
 # The pointer at `at` and the number after it. Nil has none.
+[*, v:__RelCheck, at:ptr, size:int | visit:ptr] -> [*]
 word _rel_see_many
     let v at size visit in
         at @ let d in
@@ -436,8 +438,8 @@ word _rel_see_many
     end
 end
 
-#_rel_verify [*, m:RelFile, size:int | visit:ptr] -> [* | flag:flag]
 # Every pointer that can be reached from the root stays inside the file.
+[*, m:RelFile, size:int | visit:ptr] -> [* | bool]
 word _rel_verify
     rot as ptr -rot __RelCheck.size blk_alloc as __RelCheck let m size visit v in
         v m __RelCheck.base!
@@ -465,8 +467,8 @@ word _rel_verify
     end
 end
 
-#_rel_open_checked [*, m:RelFile, size:int | visit:ptr] -> [* | m:RelFile]
 # The opened file, or what is wrong in it.
+[*, m:RelFile, size:int | visit:ptr] -> [* | m:RelFile]
 word _rel_open_checked
     let m size visit in
         m 0 < if m ret end
@@ -483,8 +485,8 @@ end
 #   target T, size (code), visit (code: its word's address, or 0)
 #   words? 0 for one in an array of structs, which has no words
 
-#__rp-fail [*, message | token] -> [*]
 # An error at the token.
+[*, message:any | token:any] -> [*]
 word __rp-fail
     let msg tok in
         "error" "relptr-invalid" "ct_diagnostic" nil msg tok token-origin list-new diagnostic-new ct-diagnostic-raise
@@ -492,8 +494,8 @@ word __rp-fail
 end
 compile-only
 
-#__rp-join [*, nil, parts ... | last] -> [* | text]
 # The strings from the nil on, joined.
+[*, nil:any, parts ... | last:any] -> [* | text:any]
 word __rp-join
     begin
         swap dup nil? if drop break end
@@ -502,22 +504,22 @@ word __rp-join
 end
 compile-only
 
-#__rp-get [*, map | key] -> [* | value]
+[*, map:any | key:any] -> [* | value:any]
 word __rp-get map-get drop end
 compile-only
 
-#__rp-shown [* | name] -> [* | name]
 # A name as the source has it: a private one is UNIT:NAME.
+[* | name:a] -> [* | name:a]
 word __rp-shown ":" string-split list-last end
 compile-only
 
-#__rp-plain [* | name] -> [* | name]
 # The name without the alias of an import: a layout is the same through each.
+[* | name:a] -> [* | name:a]
 word __rp-plain __rp-shown "." string-split list-last end
 compile-only
 
-#__rp-fill [*, text | list] -> [* | text]
 # The text with each `$1`, `$2` ... in it the list's first, second ... item.
+[*, text:a | list:any] -> [* | text:a]
 word __rp-fill
     let t l in
         l list-length for i in t "$" i 1 + int>string string-append l i list-get string-replace t! end
@@ -526,8 +528,8 @@ word __rp-fill
 end
 compile-only
 
-#__rp-type [* | name] -> [* | type]
 # The struct of that name as ct-program-types has it, else nil.
+[* | name:any] -> [* | type:any]
 word __rp-type
     ct-program-types let name l in
         l list-length for i in
@@ -542,8 +544,8 @@ word __rp-type
 end
 compile-only
 
-#__rp-scalar [* | type] -> [* | bytes]
 # The bytes of a type of numbers, 0 for any other.
+[* | type:any] -> [* | bytes:any]
 word __rp-scalar
     let t in
         "i8 u8 i16 u16 i32 u32 i64 u64 f32 f64" " " string-split t list-contains? not if 0 ret end
@@ -552,13 +554,13 @@ word __rp-scalar
 end
 compile-only
 
-#__rp-in-it? [* | field] -> [* | flag]
 # The field is a struct in the struct (or an array of them).
+[* | field:any] -> [* | bool]
 word __rp-in-it? "holds" __rp-get "struct" string-equal? end
 compile-only
 
-#__rp-address? [* | field] -> [* | flag]
 # The field's value is an address (or has one in it).
+[* | field:any] -> [* | bool]
 word __rp-address?
     let f in
         f "type" __rp-get string-strip "*" string-ends-with? if 1 ret end
@@ -580,9 +582,9 @@ word __rp-address?
 end
 compile-only
 
-#__rp-no-address [*, type, path | token] -> [*]
 # An error when the struct, which is no relative one, has a field that is an
 # address, or a relative struct in it (whose pointers nothing would check).
+[*, type:any, path:any | token:any] -> [*]
 word __rp-no-address
     let t path tok in
         t "fields" __rp-get let fs in
@@ -608,8 +610,8 @@ word __rp-no-address
 end
 compile-only
 
-#__rp-describe [*, type | pointers] -> [* | text]
 # The struct's fields with their places, for the layout's hash.
+[*, type:any | pointers:any] -> [* | text:any]
 word __rp-describe
     let t ps in
         "" t "fields" __rp-get let out fs in
@@ -641,9 +643,9 @@ word __rp-describe
 end
 compile-only
 
-#__rp-target [*, S, target | token] -> [*, size | visit]
 # Code for the size of what a pointer leads to, and for the word that looks at
 # its pointers (0: it has none). An error for one that cannot be in a file.
+[*, S:any, target:any | token:any] -> [*, size:any | visit:any]
 word __rp-target
     let S target tok in
         target "str" string-equal? if "1" "0" ret end
@@ -664,9 +666,9 @@ word __rp-target
 end
 compile-only
 
-#__rp-pointers [*, S | asked] -> [* | pointers]
 # The struct's relative pointers, from its fields and what the source has for
 # them (asked: field -> [form, target, token]).
+[*, S:any | asked:any] -> [* | pointers:any]
 word __rp-pointers
     list-new let S asked out in
         S __rp-type "fields" __rp-get let fs in
@@ -706,9 +708,9 @@ word __rp-pointers
 end
 compile-only
 
-#__rp-word [*, out, word, code, effect | doc] -> [*]
 # One word: its source added to out, its kinds and documentation given.  It
 # takes the place of the struct's, for the number that is kept in the field.
+[*, out:any, word:any, code:any, effect:any | doc:any] -> [*]
 word __rp-word
     let out w code effect doc in
         w ct-definition-unregister-by-name drop
@@ -719,8 +721,8 @@ word __rp-word
 end
 compile-only
 
-#__rp-words [*, out, S | pointer] -> [*]
 # The words `@` and `!` of one relative pointer.
+[*, out:any, S:any | pointer:any] -> [*]
 word __rp-words
     let out S p in
         p "form" __rp-get p "target" __rp-get let form target in
@@ -763,8 +765,8 @@ word __rp-words
 end
 compile-only
 
-#__rp-visits [* | pointers] -> [* | text]
 # The body of S.__visit.
+[* | pointers:any] -> [* | text:any]
 word __rp-visits
     "" let ps out in
         ps list-length for i in
@@ -784,8 +786,8 @@ word __rp-visits
 end
 compile-only
 
-#__rp-leads [* | pointers] -> [* | text]
 # Code that adds the layouts of the structs the pointers lead to.
+[* | pointers:any] -> [* | text:any]
 word __rp-leads
     "" list-new let ps out seen in
         ps list-length for i in
@@ -805,8 +807,8 @@ word __rp-leads
 end
 compile-only
 
-#__rp-own [*, out, name, code, effect | doc] -> [*]
 # A word of the struct's own.
+[*, out:any, name:any, code:any, effect:any | doc:any] -> [*]
 word __rp-own
     let out w code effect doc in
         w effect ct-definition-set-kinds drop
@@ -816,8 +818,8 @@ word __rp-own
 end
 compile-only
 
-#_rel-words [*] -> [*]
 # `_rel-words S`, after S's definition: its words.
+[*] -> [*]
 word _rel-words
     ct-parser-consume let at in
         at token-lexeme "relptr.asked" ct-store-get drop "relptr.places" ct-store-get drop let S asked places in
@@ -878,8 +880,8 @@ end
 immediate
 compile-only
 
-#_rel-parsed [* | event] -> [*]
 # Each target named before its definition is a relative struct by now.
+[* | event:any] -> [*]
 word _rel-parsed
     drop
     "relptr.later" list-new ct-store-get-or let l in
@@ -895,16 +897,16 @@ word _rel-parsed
 end
 compile-only
 
-#__rp-next [*, message | at] -> [* | token]
 # The next token, the message when there is none.
+[*, message:any | at:any] -> [* | token:any]
 word __rp-next
     ct-parser-eof? if __rp-fail nil ret end
     2drop ct-parser-consume
 end
 compile-only
 
-#relative [*] -> [*]
 # relative struct NAME field ... end: see the top.
+[*] -> [*]
 word relative
     ct-parser-current list-new map-new map-new let at out asked places in
         ct-parser-definition nil? not if

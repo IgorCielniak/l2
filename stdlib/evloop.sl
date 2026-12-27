@@ -14,12 +14,12 @@
 # `q( a b | ... )` capturing values can be passed and forgotten.  What a
 # quotation is called with:
 #
-#   ev_on_fd   [* | events] -> [*]     EPOLLIN, EPOLLOUT, ... (linux.sl);
+#   ev_on_fd   [* | events:any] -> [*]     EPOLLIN, EPOLLOUT, ... (linux.sl);
 #                                      ev_events changes what is waited for
-#   ev_timer   [* | count] -> [*]      the expirations since the last call
-#   ev_signal  [* | sig] -> [*]        once for each signal received
-#   ev_watch   [*, mask, name_addr | name_len] -> [*]   once per event
-#   ev_child   [* | code] -> [*]       the exit code (process.sl's)
+#   ev_timer   [* | count:int] -> [*]      the expirations since the last call
+#   ev_signal  [* | sig:any] -> [*]        once for each signal received
+#   ev_watch   [*, mask:any, name_addr:ptr | name_len:int] -> [*]   once per event
+#   ev_child   [* | code:any] -> [*]       the exit code (process.sl's)
 #
 # A timer with an interval of 0 runs once and then ends, and so does a
 # child's watcher; the others run until ev_cancel.  A quotation may add
@@ -73,8 +73,8 @@ const EV_WATCH 4
 const EV_CHILD 5
 const EV_BATCH 64
 
-#ev_new [*] -> [* | own loop:ptr]
 # A new loop with no watchers (or a negative errno).
+[*] -> [* | own loop:ptr]
 word ev_new
     poller_new ?ret
     56 halloc
@@ -88,8 +88,8 @@ word ev_new
 end
 must-use
 
-#__ev_free_dead [* | loop:ptr] -> [*]
 # Frees the watchers ended since the last round.
+[* | loop:ptr] -> [*]
 word __ev_free_dead
     24 + @
     let dead in
@@ -100,10 +100,10 @@ word __ev_free_dead
     end
 end
 
-#ev_cancel [* | w:ptr] -> [*]
 # Ends the watcher: it is not called again, its descriptor (one the loop
 # made) is closed and its quotation freed.  Again on one that has ended
 # does nothing.
+[* | w:ptr] -> [*]
 word ev_cancel
     let w in
         w 32 + @ if ret end
@@ -122,8 +122,8 @@ word ev_cancel
     end
 end
 
-#ev_free [* | loop:ptr] -> [*]
 # Ends every watcher and frees the loop.
+[* | loop:ptr] -> [*]
 word ev_free
     let loop in
         while loop 16 + @ da_len 0 > do
@@ -139,8 +139,8 @@ word ev_free
     end
 end
 
-#__ev_add [*, loop:ptr, kind:int, fd:Fd, events:int, q:Quot | extra:int] -> [* | w]
 # A watcher of the descriptor, added to the loop.
+[*, loop:ptr, kind:int, fd:Fd, events:int, q:Quot | extra:int] -> [* | w:any]
 word __ev_add
     let loop kind fd ev q extra in
         48 halloc
@@ -163,26 +163,26 @@ word __ev_add
     end
 end
 
-#ev_on_fd [*, loop:ptr, fd:Fd, events:int | q:Quot] -> [* | w]
-# Calls q [* | events:int] -> [*] each time fd has some of the events (EPOLLIN,
+# Calls q each time fd has some of the events (EPOLLIN,
 # EPOLLOUT, ... or'd; EPOLLERR and EPOLLHUP always count).  The loop does
 # not close fd.
+[*, loop:ptr, fd:Fd, events:int | q:(events:int -> )] -> [* | w:any]
 word ev_on_fd
     let loop fd ev q in loop EV_FD fd ev q 0 __ev_add end
 end
 
-#ev_events [*, w:ptr | events:int] -> [*]
 # Other events for ev_on_fd's watcher (EPOLLOUT too while there is something
 # to write).
+[*, w:ptr | events:int] -> [*]
 word ev_events
     let w ev in
         w 32 + @ not if w 24 + @ @ w 8 + @ ev w poller_mod drop end
     end
 end
 
-#ev_timer [*, loop:ptr, ms:int, every_ms:int | q:Quot] -> [* | w]
-# Calls q [* | count:int] -> [*] ms milliseconds from now, then every every_ms
+# Calls q ms milliseconds from now, then every every_ms
 # (0: once, and the watcher ends); count is the expirations since the last call.
+[*, loop:ptr, ms:int, every_ms:int | q:(count:int -> )] -> [* | w:any]
 word ev_timer
     let loop ms every q in
         timerfd_new dup 0 < if q qfree ret end
@@ -195,8 +195,8 @@ word ev_timer
     end
 end
 
-#ev_signal [*, loop:ptr, sig:int | q:Quot] -> [* | w]
-# Blocks the signal and calls q [* | sig:int] -> [*] each time it comes.
+# Blocks the signal and calls q each time it comes.
+[*, loop:ptr, sig:int | q:(sig:int -> )] -> [* | w:any]
 word ev_signal
     let loop sig q in
         sig signalfd_new dup 0 < if q qfree ret end
@@ -204,10 +204,10 @@ word ev_signal
     end
 end
 
-#ev_watch [*, loop:ptr, path_addr:ptr, path_len:int, mask:int | q:Quot] -> [* | w]
-# Calls q [*, mask:int, name:str] -> [*] for each inotify event on the file or
+# Calls q for each inotify event on the file or
 # directory: the event's mask and the name of the file in the directory ("" for
 # the watched one).
+[*, loop:ptr, path_addr:ptr, path_len:int, mask:int | q:(mask:int name:str -> )] -> [* | w:any]
 word ev_watch
     let loop a n mask q in
         inotify_new dup 0 < if q qfree ret end
@@ -220,9 +220,9 @@ word ev_watch
     end
 end
 
-#ev_child [*, loop:ptr, pid:Pid | q:Quot] -> [* | w]
-# Calls q [* | code:int] -> [*] with the child's exit code when it ends (the child is reaped);
+# Calls q with the child's exit code when it ends (the child is reaped);
 # then the watcher ends.
+[*, loop:ptr, pid:Pid | q:(code:int -> )] -> [* | w:any]
 word ev_child
     let loop pid q in
         pid pidfd_open dup 0 < if q qfree ret end
@@ -230,13 +230,13 @@ word ev_child
     end
 end
 
-#__ev_call [*, ... | w:ptr] -> [*, ...]
 # Runs the watcher's quotation on what is below it.
+[*, ... | w:ptr] -> [*, ...]
 word __ev_call 16 + @ qcall end
 
-#__ev_call_last [*, ... | w:ptr] -> [*, ...]
 # Runs it for the only time: the watcher ends, with a throw out of the
 # quotation too (it would never be called again and keep the loop waiting).
+[*, ... | w:ptr] -> [*, ...]
 word __ev_call_last
     let w in
         defer w ev_cancel end
@@ -244,8 +244,8 @@ word __ev_call_last
     end
 end
 
-#__ev_inotify [* | w:ptr] -> [*]
 # Reads the waiting inotify events and calls q for each.
+[* | w:ptr] -> [*]
 word __ev_inotify
     let w in
         begin
@@ -263,8 +263,8 @@ word __ev_inotify
     end
 end
 
-#__ev_dispatch [*, w:ptr | events:int] -> [*]
 # Runs a watcher for the events epoll reported.
+[*, w:ptr | events:int] -> [*]
 word __ev_dispatch
     let w ev in
         w 32 + @ if ret end
@@ -291,7 +291,7 @@ word __ev_dispatch
     end
 end
 
-#__ev_round [*, loop:ptr, events:ptr | timeout_ms:int] -> [* | n:int]
+[*, loop:ptr, events:ptr | timeout_ms:int] -> [* | n:int]
 word __ev_round
     let loop events ms in
         loop @ events EV_BATCH ms poller_wait
@@ -303,9 +303,9 @@ word __ev_round
     end
 end
 
-#__ev_nested [*, loop:ptr | timeout_ms:int] -> [* | n:int]
 # ev_run_once called by a quotation of the loop: the events of the round
 # that runs it are still to be read, and their watchers not to be freed.
+[*, loop:ptr | timeout_ms:int] -> [* | n:int]
 word __ev_nested
     EV_BATCH POLL_EVENT_SIZE * halloc
     let loop ms events in
@@ -315,10 +315,10 @@ word __ev_nested
     end
 end
 
-#ev_run_once [*, loop:ptr | timeout_ms:int] -> [* | n:int]
 # Waits for events (timeout_ms at most, -1: no limit) and runs the
 # watchers they are for: how many events, or a negative errno.  A quotation
 # of the loop may call it too, to wait for another watcher.
+[*, loop:ptr | timeout_ms:int] -> [* | n:int]
 word ev_run_once
     let loop ms in
         loop 48 + @ if loop ms __ev_nested ret end
@@ -329,8 +329,8 @@ word ev_run_once
     end
 end
 
-#ev_run [* | loop:ptr] -> [*]
 # Runs the loop until ev_stop or until no watcher is left.
+[* | loop:ptr] -> [*]
 word ev_run
     let loop in
         loop 8 + 1 !
@@ -342,20 +342,20 @@ word ev_run
     end
 end
 
-#ev_stop [* | loop:ptr] -> [*]
 # Makes ev_run return after the watcher running now.
+[* | loop:ptr] -> [*]
 word ev_stop 8 + 0 ! end
 
-#ev_count [* | loop:ptr] -> [* | n:int]
 # The number of live watchers.
+[* | loop:ptr] -> [* | n:int]
 word ev_count 16 + @ da_len end
 
 # ── Tasks on the loop ────────────────────────────────────────
 
-#ev_sched_run [*, loop:ptr | sched:ptr] -> [* | sched:ptr]
 # Runs async.sl's tasks as sched_run does, until every one has finished, and
 # the loop's watchers meanwhile (a watcher's quotation may spawn tasks, and
 # cancel a task-group).
+[*, loop:ptr | sched:ptr] -> [* | sched:ptr]
 word ev_sched_run
     let loop sched in
         sched _async_set_sched_ptr

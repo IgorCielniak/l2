@@ -3,11 +3,11 @@
 import stdlib.sl
 import arr.sl
 
-#form [* | t] -> [* | t]
+[* | t] -> [* | t]
 word form nil? if "none" else "some" end end
 compile-only
 
-#named [*, n | m] -> [* | t]
+[*, n:int | m:any] -> [* | t:any]
 word named
     let range foreach in
         foreach if range foreach + form drop end

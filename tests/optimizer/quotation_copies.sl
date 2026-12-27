@@ -8,13 +8,13 @@ import quot.sl
 import math.sl
 import gvars.sl
 
-#down [*, a | b] -> [* | order]
+[*, a:any | b:any] -> [* | order:any]
 word down swap - end
-#inc3 [* | x] -> [* | y]
+[* | int] -> [* | y:int]
 word inc3 3 + end noinline
 
-#times-of [*, x, n | f] -> [* | y]
 # f run n times on x: in a loop, past an early return.
+[*, x:any, n:int | f:any] -> [* | y:any]
 word times-of
     let x n f in
         n 0 <= if -1 ret end
@@ -22,8 +22,8 @@ word times-of
     end
 end
 
-#fours [*, x | f] -> [* | y]
 # A constant loop (unrolled), a block of its own around another run.
+[*, any | f:any] -> [* | y:any]
 word fours
     let x f in
         x 4 for f qcall end
@@ -31,8 +31,8 @@ word fours
     end
 end
 
-#tree [*, n | f] -> [* | sum]
 # Calls itself with the quotation; breaks out of a loop.
+[*, n:int | f:any] -> [* | sum:any]
 word tree
     let n f in
         n 1 <= if 1 f qcall ret end
@@ -45,18 +45,18 @@ word tree
     end
 end
 
-#indexed [*, n | f] -> [* | sum]
 # A named loop index and the quotation in the same loop.
+[*, n:int | f:any] -> [* | sum:any]
 word indexed
     let n f in 0 n for i in i f qcall + end end
 end
 
-#pass-on [*, x | f] -> [* | y]
 # Only gives it to words that run it.
+[*, any | f:any] -> [* | y:any]
 word pass-on let x f in x 2 f times-of f fours end end
 
-#changed [*, x | f] -> [* | y]
 # Its local is set: no copy.
+[*, any | f:any] -> [* | y:any]
 word changed
     let x f in
         x f qcall
@@ -65,19 +65,19 @@ word changed
     end
 end
 
-#kept [*, x | f] -> [* | y]
 # Only stores it: no copy either.
 global g_kept
+[*, a | f:any] -> [* | a]
 word kept let x f in f g_kept swap ! x end end
 
-#shadow [*, x | f] -> [* | y]
 # A block closed, then another with a local at the same place.
+[*, any | f:any] -> [* | y:any]
 word shadow
     let x f in x f qcall end
     q( 1000 + ) let y g in y g qcall end
 end
 
-#show [*, a | n] -> [*]
+[*, a:ptr | n:int] -> [*]
 word show let a n in n for j in j a swap cell@ puti 32 putc end end cr end
 
 word main

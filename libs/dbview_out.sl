@@ -37,9 +37,9 @@ enum DbqForm table csv json end
 const _DBQ_SAMPLE 1000          # so many rows say how wide the columns are
 const _DBQ_WIDEST 60            # and no column is wider
 
-#__dbo_real [*, sb:ptr | x:float] -> [* | sb:ptr]
 # The double, so that the same is read again; always with a point or an
 # exponent.
+[*, sb:ptr | float] -> [* | sb:ptr]
 word __dbo_real
     let sb x:float in
         x finf? if sb x 0.0 f< if "-9e999" else "9e999" end strbuf_append ret end
@@ -50,7 +50,7 @@ word __dbo_real
     end
 end
 
-#__dbo_blob [*, sb:ptr | v:SqValue] -> [* | sb:ptr]
+[*, sb:ptr | v:SqValue] -> [* | sb:ptr]
 word __dbo_blob
     let sb v:SqValue in
         sb "x'" strbuf_append v.n@ 2 * strbuf_reserve sb!
@@ -59,8 +59,8 @@ word __dbo_blob
     end
 end
 
-#__dbo_utf8 [*, sb:ptr | s:str] -> [* | sb:ptr]
 # The text as JSON: what is not UTF-8 in it is U+FFFD.
+[*, sb:ptr | s:str] -> [* | sb:ptr]
 word __dbo_utf8
     let sb s:str in
         s utf8_valid? if sb s json_emit_string ret end
@@ -77,7 +77,7 @@ word __dbo_utf8
     end
 end
 
-#__dbo_csv [*, sb:ptr | v:SqValue] -> [* | sb:ptr]
+[*, sb:ptr | v:SqValue] -> [* | sb:ptr]
 word __dbo_csv
     let sb v:SqValue in
         v.kind@ match
@@ -90,7 +90,7 @@ word __dbo_csv
     end
 end
 
-#__dbo_json [*, sb:ptr | v:SqValue] -> [* | sb:ptr]
+[*, sb:ptr | v:SqValue] -> [* | sb:ptr]
 word __dbo_json
     let sb v:SqValue in
         v.kind@ match
@@ -103,9 +103,9 @@ word __dbo_json
     end
 end
 
-#dbq_text [*, sb:ptr, v:SqValue | most:int] -> [* | sb:ptr]
 # The value for one line of the screen, as dbv_cell_text has it; of a text no
 # more than so many bytes.
+[*, sb:ptr, v:SqValue | most:int] -> [* | sb:ptr]
 word dbq_text
     DbvCell.size halloc as DbvCell let sb v:SqValue most cell:DbvCell in
         v.kind@ as int cell.kind!  v.v@ cell.v!  v.n@ cell.n!  v.n@ cell.total!
@@ -119,8 +119,8 @@ word dbq_text
     end
 end
 
-#__dbo_name [*, sb:ptr | name:str] -> [* | sb:ptr]
 # A column's name for one line of the terminal.
+[*, sb:ptr | name:str] -> [* | sb:ptr]
 word __dbo_name
     SqValue.size halloc as SqValue let sb name:str v:SqValue in
         SqKind.text v.kind!  name.ptr as int v.v!  name.len v.n!
@@ -129,8 +129,8 @@ word __dbo_name
     end
 end
 
-#__dbo_pad [*, sb:ptr, from:int, width:int | right:flag] -> [* | sb:ptr]
 # Blanks for what was appended since `from`, after it or before.
+[*, sb:ptr, from:int, width:int | right:bool] -> [* | sb:ptr]
 word __dbo_pad
     let sb from width right in
         width sb strbuf_str from - let a n in a from + n end tui_width - let k in
@@ -144,8 +144,8 @@ word __dbo_pad
     end
 end
 
-#__dbo_widths [*, q:DbQuery, widths:ptr | right:ptr] -> [*]
 # From the names and the rows that are there.
+[*, q:DbQuery, widths:ptr | right:ptr] -> [*]
 word __dbo_widths
     64 strbuf_new let q:DbQuery widths right sb in
         q.width@ for col in
@@ -165,8 +165,8 @@ word __dbo_widths
     end
 end
 
-#__dbo_line [* | sb:ptr] -> [* | sb:ptr]
 # The line's end, without the blanks before it.
+[* | sb:ptr] -> [* | sb:ptr]
 word __dbo_line
     let sb in
         while sb strbuf_len and-if sb strbuf_str + 1 - u8@ ' ' == end do sb sb strbuf_len 1 - strbuf_truncate sb! end
@@ -174,7 +174,7 @@ word __dbo_line
     end
 end
 
-#__dbo_row [*, q:DbQuery, sb:ptr, form:DbqForm, row:int, first:flag, widths:ptr | right:ptr] -> [* | sb:ptr]
+[*, q:DbQuery, sb:ptr, form:DbqForm, row:int, first:bool, widths:ptr | right:ptr] -> [* | sb:ptr]
 word __dbo_row
     let q:DbQuery sb form:DbqForm row first widths right in
         form match
@@ -203,8 +203,8 @@ word __dbo_row
     end
 end
 
-#__dbo_head [*, q:DbQuery, sb:ptr, form:DbqForm, widths:ptr | right:ptr] -> [* | sb:ptr]
 # What comes before the rows.
+[*, q:DbQuery, sb:ptr, form:DbqForm, widths:ptr | right:ptr] -> [* | sb:ptr]
 word __dbo_head
     let q:DbQuery sb form:DbqForm widths right in
         form match
@@ -230,10 +230,10 @@ word __dbo_head
     end
 end
 
-#dbq_write [*, q:DbQuery, fd:Fd | form:DbqForm] -> [* | err:int]
 # Works on the query until its end and writes the rows: 0, or the negative
 # errno of a write that failed.  Errors of the query are thrown; what was
 # found before is written then.
+[*, q:DbQuery, fd:Fd | form:DbqForm] -> [* | err:int]
 word dbq_write
     let q:DbQuery fd:Fd form:DbqForm in
         65536 strbuf_new q.width@ 8 * 8 + halloc q.width@ 8 * 8 + halloc 0 0 let sb widths right begun wrote in

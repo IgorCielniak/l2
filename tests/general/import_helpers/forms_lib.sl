@@ -13,16 +13,17 @@ pair __cd 3 4
 stack pts 8
 stack fds:Fd 2
 stack __kept:Fd 2
-#told [* | x:int] -> [*]
 # Called with each number.
+[* | int] -> [*]
 hook told
-#__noted [* | x:int] -> [*]
+[* | int] -> [*]
 hook __noted
 enum Side left right end
 private
     pair ef 5 6
     stack own 2
-    hook inner [* | x:int] -> [*]
+    [* | int] -> [*]
+    hook inner
     word show puti " " write_buf end
     word pair_local 7 let pair in pair end end
 end

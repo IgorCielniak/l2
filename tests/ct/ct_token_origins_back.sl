@@ -5,16 +5,16 @@
 import stdlib.sl
 import ct_store.sl
 
-#here [*] -> [*]
 # Its own token noted.
+[*] -> [*]
 word here
     ct-parser-current
     "here" list-new ct-store-get-or swap list-append
     "here" swap ct-store-set
 end immediate compile-only
 
-#place [* | token] -> [* | n:int]
 # line * 1000 + column, checked against the token's own.
+[* | token:any] -> [* | n:int]
 word place
     dup token-origin
     dup source-origin-start-line 1000 * over source-origin-start-column +
@@ -46,9 +46,9 @@ word marked
     # ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé
 end
 
-#places [*] -> [* | list]
 # The places of the tokens noted, asked for from the last back; then the
 # first's again.
+[*] -> [* | list:any]
 word places
     "here" ct-store-get drop
     list-new over list-length

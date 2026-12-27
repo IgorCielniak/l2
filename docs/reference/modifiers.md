@@ -11,7 +11,7 @@ reference](README.md).)
 A modifier of your own is a name written next to a definition, as `inline` or
 `noinline` are, whose handler runs at compile time with the definition's handle.
 `ct-modifier-define [*, name, handler, place | kinds]` makes one: `handler` names
-a compile-only word `[* | handle] -> [*]`; `place` is `"prefix"` (written before
+a compile-only word `[* | handle:any] -> [*]`; `place` is `"prefix"` (written before
 `word` or `:asm`, as `inline` is), `"suffix"` (after the definition's `end` or
 `;`, as `noinline` is) or `"both"`; `kinds` is a list of `"word"` and `":asm"`,
 or nil for both. A modifier name at the top level is the modifier; anywhere else
@@ -40,15 +40,15 @@ What the handler can do with the handle:
 | `ct-def-name`, `ct-def-kind` | its name; `"word"` or `":asm"` |
 | `ct-def-place` | where it is: a source origin (`source-origin-start-line`, ...) |
 | `ct-def-tokens` | a word's body (a Syntax value without `word NAME` and `end`); nil for `:asm`. In a file imported `as` a name, its names with that name before them |
-| `ct-def-effect` | `[* \| h] -> [*, in \| out]`: its stack effect's counts, nil nil when it has none |
+| `ct-def-effect` | `[* \| h:any] -> [*, in:any \| out:any]`: its stack effect's counts, nil nil when it has none |
 | `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `wrapping`, `takes-format`, `immediate`, `compile-only`, `runtime-only`) is set |
-| `ct-def-set-flag` | `[*, h, flag \| on] -> [*]`: sets or clears a flag |
+| `ct-def-set-flag` | `[*, h:any, bool \| on:any] -> [*]`: sets or clears a flag |
 | `ct-def-set-priority`, `ct-def-rename` | `[*, h \| n]`, `[*, h \| name]` |
-| `ct-def-set-effect` | `[*, h, in \| out] -> [*]`: the effect the stack check takes for it |
-| `ct-def-set-body` | `[*, h \| body] -> [*]`: a new body (a string or Syntax) |
-| `ct-def-wrap` | `[*, h, before \| after] -> [*]`: `before` runs first, `after` wherever the body is left (its end, `ret`, `?ret`, `break`, a throw), as a `defer` (so it leaves the stack as it found it) |
-| `ct-def-tag`, `ct-tags-of` | `[*, h, tag \| value] -> [*]` tags it; a map of its tags |
-| `ct-defs-tagged` | `[* \| tag] -> [* \| list]`: the handles of the definitions with the tag, in order |
+| `ct-def-set-effect` | `[*, h:any, in:any \| out:any] -> [*]`: the effect the stack check takes for it |
+| `ct-def-set-body` | `[*, h:any \| body:any] -> [*]`: a new body (a string or Syntax) |
+| `ct-def-wrap` | `[*, h:any, before:any \| after:any] -> [*]`: `before` runs first, `after` wherever the body is left (its end, `ret`, `?ret`, `break`, a throw), as a `defer` (so it leaves the stack as it found it) |
+| `ct-def-tag`, `ct-tags-of` | `[*, h:any, tag:any \| value:any] -> [*]` tags it; a map of its tags |
+| `ct-defs-tagged` | `[* \| tag:any] -> [* \| list:any]`: the handles of the definitions with the tag, in order |
 | `ct-modifier-error`, `ct-modifier-warning` | an error or a warning (`warning-modifier`) at the modifier |
 | `ct-modifier-name`, `ct-modifier-place` | the running modifier's name, and `"prefix"` or `"suffix"` |
 
@@ -59,8 +59,8 @@ own pays nothing for them.
 ```l2
 import stdlib.sl
 
-#traced-h [* | h] -> [*]
 # "> NAME" printed when the word starts, "< NAME" wherever it is left.
+[* | h:any] -> [*]
 word traced-h
   dup ct-def-name
   let h name in
@@ -69,15 +69,16 @@ word traced-h
   end
 end
 compile-only
-#leaf-do [* | h] -> [*]
 # A warning when the word's body has more than 3 tokens.
+[* | h:any] -> [*]
 word leaf-do
   ct-def-tokens syntax-length 3 > if "not a leaf: too long" ct-modifier-warning end
 end
 compile-only
-#leaf-h [* | h] -> [*]
 # leaf-do run once the definition is read (at once after it, later before it).
+[* | h:any] -> [*]
 word leaf-h "leaf-do" ct-modifier-later end
+[*] -> [*]
 compile-only
 word defs
   "traced" "traced-h" "suffix" nil ct-modifier-define
@@ -126,7 +127,7 @@ read before one.
 | `leaf`, `nosys` | an error (`definition-modifier-error`) when the word calls a word that is not inline or `:asm`; when a chain of its calls reaches a `syscall` |
 | `flags-modifier [*, name \| flags]` | a modifier setting the flags (space-separated) |
 | `wrap-modifier [*, name, before \| after]` | a modifier wrapping words in the two texts (strings or nil; `{name}` is the word's name) |
-| `check-modifier [*, name \| checker]` | a modifier running the word `checker [* \| handle] -> [*]` on the definition once it is read; it reports with `ct-modifier-error` or `ct-modifier-warning` |
+| `check-modifier [*, name \| checker]` | a modifier running the word `checker [* \| handle:any] -> [*]` on the definition once it is read; it reports with `ct-modifier-error` or `ct-modifier-warning` |
 
 `import modifiers_builtin.sl` (imported by nothing else) makes the built-in
 modifiers (`inline`, `preserve`, `priority`, `noinline`, `noreturn`,
@@ -161,16 +162,19 @@ trust each_sample no-alloc
 
 no-alloc inline word clamp16 -32768 max 32767 min end
 
-#each_sample [*, buf:ptr, n:int | f:ptr] -> [*]
-# Calls f [* | sample] -> [* | sample] on each.
+# Calls f on each.
+[*, buf:ptr, n:int | f:ptr(sample:a -> sample:a)] -> [*]
 word each_sample
   let buf n f in
     n for i in buf i 8 * + dup @ f call ! end
   end
 end
 
+[* | int] -> [* | int]
 word loud 20000 * clamp16 end no-alloc never syscall
+[* | int] -> [* | int]
 word level labs end must-use no-alloc
+[*] -> [* | int]
 word render { 1 -2 3 } 8 + dup 3 &loud each_sample @ level end no-alloc
 
 word main render puti cr 0 end
@@ -298,7 +302,7 @@ and what to write:
 - a word that calls itself: `trust NAME max-nested N`;
 - a call of an address that is not known. One given as `&f` where the word is called is followed; a
   quotation `q( ... )` only where the optimizer put it in place of the call (`-O2`, `-O3`), so trust the word
-  that calls it. A trusted word that calls an address needs its effect comment, for how many cells it
+  that calls it. A trusted word that calls an address needs its effect, for how many cells it
   leaves;
 - a C function (the kernel's clock, which `clock_read` calls, counts as 4096 bytes): `trust cbrt max-stack 16384`. Be generous: the first call of one goes through the
   dynamic linker, which takes about 2 KB itself;
@@ -324,19 +328,22 @@ defines a word calling each:
 ```l2
 import stdlib.sl
 
-#test-h [* | h] -> [*]
-# test: the word ([*] -> [* | flag]) is one of the tests run-tests runs.
+# test: the word ([*] -> [* | bool]) is one of the tests run-tests runs.
+[* | h:any] -> [*]
 word test-h "test" 1 ct-def-tag end
+[*] -> [*]
 compile-only
 word defs "test" "test-h" "suffix" list-new "word" list-append ct-modifier-define end
 compile-only
 compile-time defs
 
+[*] -> [* | bool]
 word adds 1 2 + 3 == end test
+[*] -> [* | bool]
 word subtracts 5 3 - 3 == end test
 
-#gen-run-tests [*] -> [*]
 # Defines run-tests: each test's name with "ok" or "FAIL".
+[*] -> [*]
 word gen-run-tests
   "test" ct-defs-tagged "word run-tests\n"
   let tests src in
@@ -367,16 +374,16 @@ subtracts FAIL
 ```l2
 import stdlib.sl
 
-#string-arg [*] -> [* | text]
 # The next token, a string literal: its text.
+[*] -> [* | text:any]
 word string-arg
   ct-parser-consume dup token-lexeme string-length 1 - 1 swap token-slice token-lexeme
 end
 compile-only
 
-#export-h [* | h] -> [*]
 # export "CNAME": the word is also CNAME, kept in a program or library
 # even when nothing calls it (--c-abi gives it the C function l2_CNAME).
+[* | h:any] -> [*]
 word export-h
   string-arg
   let h c in
@@ -384,11 +391,13 @@ word export-h
     ct-definition-register-source drop
   end
 end
+[*] -> [*]
 compile-only
 word defs "export" "export-h" "suffix" list-new "word" list-append ct-modifier-define end
 compile-only
 compile-time defs
 
+[*, any | any] -> [* | any]
 word add-two + end export "sum2"
 
 word main 2 3 sum2 puti cr 0 end
@@ -403,22 +412,25 @@ word main 2 3 sum2 puti cr 0 end
 ```l2
 import stdlib.sl
 
-#command-h [* | h] -> [*]
 # command "NAME": the word runs when dispatch is given NAME.
+[* | h:any] -> [*]
 word command-h
   ct-parser-consume token-lexeme "command" swap ct-def-tag
 end
+[*] -> [*]
 compile-only
 word defs "command" "command-h" "suffix" list-new "word" list-append ct-modifier-define end
 compile-only
 compile-time defs
 
+[*] -> [*]
 word greet "hello" puts end command "hi"
+[*] -> [*]
 word leave "bye" puts end command "bye"
 
-#gen-dispatch [*] -> [*]
-# Defines dispatch [*, addr | len] -> [*]: the command's word run, or
+# Defines dispatch [*, addr:ptr | len:int] -> [*]: the command's word run, or
 # "unknown command" printed.
+[*] -> [*]
 word gen-dispatch
   "command" ct-defs-tagged "word dispatch\n"
   let cmds src in
@@ -458,9 +470,9 @@ for `40 fib`:
 import stdlib.sl
 import gvars.sl
 
-#memoize-h [* | h] -> [*]
-# memoize: a word [* | n] -> [* | r] keeps its results for n 0..1023 in a
+# memoize: a word [* | n:int] -> [* | r:any] keeps its results for n 0..1023 in a
 # table; the word is renamed NAME-raw, and NAME looks the table up first.
+[* | h:any] -> [*]
 word memoize-h
   dup ct-def-name
   let h n in
@@ -474,6 +486,7 @@ word memoize-h
     "(memoize)" ct-tokenizer-run ct-parser-inject
   end
 end
+[*] -> [*]
 compile-only
 word defs "memoize" "memoize-h" "suffix" list-new "word" list-append ct-modifier-define end
 compile-only
@@ -481,7 +494,7 @@ compile-time defs
 
 global calls
 
-#fib [* | n] -> [* | fib(n)]
+[* | n:int] -> [* | any]
 word fib 1 calls+! dup 2 < if ret end dup 1 - fib swap 2 - fib + end memoize
 
 word main
@@ -503,14 +516,14 @@ prints on stderr); defining a modifier's name again replaces it:
 import stdlib.sl
 import modifiers.sl
 
-#defs [*] -> [*]
+[*] -> [*]
 word defs
   "traced" "\"> {name}\" puts" "\"< {name}\" puts" wrap-modifier
 end
 compile-only
 compile-time defs
 
-#clamp [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word clamp dup 9 > if drop 9 ret end end traced
 
 word main
@@ -537,8 +550,8 @@ deprecated: use +` at `old-add` in `main`:
 ```l2
 import stdlib.sl
 
-#deprecated-h [* | h] -> [*]
 # deprecated "TEXT": each use of the word warns "NAME is deprecated: TEXT".
+[* | h:any] -> [*]
 word deprecated-h
   ct-parser-consume token-lexeme
   let h text in
@@ -552,6 +565,7 @@ word deprecated-h
     end
   end
 end
+[*] -> [*]
 compile-only
 word defs "deprecated" "deprecated-h" "suffix" list-new "word" list-append ct-modifier-define end
 compile-only

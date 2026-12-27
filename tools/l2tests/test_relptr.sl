@@ -13,8 +13,8 @@ relative struct Node field v i64 field next rel Node end
 struct Holder field n Node end
 "
 
-#compile-src [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Compiles HEAD (6 lines) and the source with the arguments (split at spaces).
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word compile-src
     let n nn s sn a an in
         n nn ".sl" str_cat HEAD s sn str_cat write-scratch
@@ -48,20 +48,21 @@ end
 
 test "the kinds of the fields' words"
     "k" "relative struct Other field n rel Node field m rels Plain end
-#w [*, o:Other | n:Node] -> [*]
+[*, o:Other | n:Node] -> [*]
 word w let o:Other n:Node in
     o o.n!  o.n@ Other.n@ drop  o.m@ drop Node.v@ drop  n n.next@ Node.next!  n o.n!
 end end
-word main 0 end\n" "-o k" compile-src
-    code 0 assert=
+word main 0 end
+" "-o k" compile-src
+    code 1 assert=
     err "'Other.n!' takes p:Node, but gets an Other" assert-contains
     err "'Other.n@' takes s:Other, but gets a Node" assert-contains
     err "'Node.v@' takes p:Node, but gets a Plain" assert-contains
-    err "3 warning(s)" assert-contains
+    err "3 error(s)" assert-contains
 end
 
-#layout-of [*, src | src_len] -> [* | hash:int]
 # The hash of A's layout, given the definitions.
+[*, src:ptr | src_len:int] -> [* | hash:int]
 word layout-of
     "word main A.layout puti 0 end\n" str_cat "l" 2swap "--script" compile-src
     code 0 assert=

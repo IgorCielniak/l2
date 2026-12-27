@@ -20,7 +20,7 @@ import ../libs/l2cache.sl
 import short_circuit.sl
 import is.sl
 
-#usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word usage
     "l2 find EXAMPLE [FILE] [OPTIONS]    the words that do what the example says
 
@@ -57,12 +57,12 @@ global g_compilern
 global g_build          # options for the compiler (a string list)
 global g_run            # options for the program
 
-#fail [*, addr | len] -> [*]
 # The message on stderr, and exit status 2.
+[*, addr:ptr | len:int] -> [*]
 word fail "l2 find: " ewrite_buf eputs 2 exit end
 
-#next-arg [*, i | what:str] -> [*, addr | len]
 # The argument after argument i.
+[*, i:int | what:str] -> [*, addr:ptr | len:int]
 word next-arg
     let i a n in
         i 1 + argc >= if a n " needs a value" str_cat fail end
@@ -70,12 +70,12 @@ word next-arg
     end
 end
 
-#one-of? [*, word:str | words:str] -> [* | flag]
+[*, word:str | words:str] -> [* | bool]
 word one-of?
     let w:str words:str in " " words str_cat " " str_cat " " w str_cat " " str_cat contains? end
 end
 
-#take-args [*] -> [*]
+[*] -> [*]
 word take-args
     strlist_new g_build! strlist_new g_run! 64 strbuf_new g_text!
     1 0 let i words in
@@ -99,8 +99,8 @@ word take-args
     end
 end
 
-#project-of [*, dir | dir_len] -> [*, addr, len | found]
 # The project.sl in the directory or one above it.
+[*, dir:ptr | dir_len:int] -> [*, addr:ptr|0, len:int | found:int]
 word project-of
     path_abs let d n in
         begin
@@ -111,9 +111,9 @@ word project-of
     end
 end
 
-#program-dir [*] -> [*, addr, len | ours]
 # Where the program is built: the cache's directory for the file and the compiler; ours: a
 # temporary one, to be removed, as there is no other place to write to.
+[*] -> [*, addr:ptr, len:int | ours:int]
 word program-dir
     65 alloc let hex in
         g_file @ if g_file @ g_filen @ else "" end "\n" str_cat g_compiler @ g_compilern @ str_cat
@@ -134,9 +134,9 @@ word program-dir
     end
 end
 
-#write-new [*, path:str | text:str] -> [*]
 # The file with the text; one that has it already keeps its time, so that
 # what was built from it is not built again.
+[*, path:str | text:str] -> [*]
 word write-new
     let p:str t:str in
         p is_file? if p file_read if t streq if ret end else 2drop end end
@@ -144,8 +144,8 @@ word write-new
     end
 end
 
-#fresh? [* | dir:str] -> [* | flag:flag]
 # Whether the program is there and nothing it was made from changed.
+[* | dir:str] -> [* | bool]
 word fresh?
     let d:str in
         d "find" path_join let p:str in
@@ -156,10 +156,10 @@ word fresh?
     end
 end
 
-#build-program [*, dir:str, cwd:str | whole] -> [*, ok:flag | said:str]
 # The program in the directory: with all of the library, or only what FILE
 # imports of it; what the compiler said when it cannot be built.  (Another
 # search may build it at the same time, or run it: it is made beside and moved there.)
+[*, dir:str, cwd:str | whole:int] -> [*, ok:bool | said:str]
 word build-program
     let d:str cwd:str whole in
         "word main 0 end\n" whole if "import find_all.sl\n" str_cat end
@@ -181,15 +181,15 @@ word build-program
     end
 end
 
-#errors-only [* | said:str] -> [*]
 # The compiler's messages from the first error on, to stderr.
+[* | said:str] -> [*]
 word errors-only
     let a n in
         a n "error" starts_with? if 0 else a n "\nerror" index_of 1 + end let i in a i + n i - ewrite_buf end
     end
 end
 
-#main [*] -> [* | status:int]
+[*] -> [* | status:int]
 word main
     take-args
     g_compiler @ 0 == if "selfhost/l2s" is_file? if "selfhost/l2s" path_abs else "l2s" end g_compilern! g_compiler! end

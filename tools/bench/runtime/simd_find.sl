@@ -8,9 +8,9 @@ import simd.sl
 const BYTES 1048576
 const TIMES 100
 
-#find-byte [*, p:ptr, end_:ptr | c:int] -> [* | q:ptr]
 # Where the first byte c at or after p is (end_: nowhere; 15 bytes past it
 # are read).
+[*, p:ptr, end_:ptr | c:int] -> [* | q:ptr]
 word find-byte
     v16b_splat
     let p end_ c:v16b in
@@ -24,8 +24,8 @@ word find-byte
 end
 noinline
 
-#count-byte [*, p:ptr, n:int | c:int] -> [* | count:int]
 # How many of the n bytes at p are c (n: a multiple of 16).
+[*, p:ptr, n:int | c:int] -> [* | count:int]
 word count-byte
     v16b_splat v2i_zero 0
     let p n c:v16b sum:v2i i in

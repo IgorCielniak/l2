@@ -8,30 +8,30 @@ import str.sl
 enum Colour red green blue end
 variant Shape case circle r:int case rect w:int h:int case none end
 
-#number [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word number match [3] => 10 [5 | 6] => 20 [-7] => 30 [_] => -1 end end
-#band-of [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word band-of match [-9..-1] => 1 [0..9] => 2 [10..99] => 3 [_] => -1 end end
-#letter [* | c:int] -> [* | r:int]
+[* | c:int] -> [* | r:int]
 word letter match ['a'..'f' | 'A'..'F'] => 1 ['\n'] => 2 ['x'] => 5 [_] => -1 end end
-#text [*, a:ptr | n:int] -> [* | r:int]
+[*, a:ptr | n:int] -> [* | r:int]
 word text match ["one"] => 1 ["two" | "zwei"] => 2 [_] => -1 end end
-#colour [* | c:Colour] -> [* | r:int]
+[* | c:Colour] -> [* | r:int]
 word colour match [Colour.red] => 7 [Colour.green] => 8 [Colour.blue] => 9 end end
-#guarded [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word guarded match [*] when 0 < => 1 [4] when drop 0 => 2 [*] when 9 > => 3 [_] => 4 end end
 # (no clause fits and no default: the value is gone all the same)
 word silent match [1] => 11 puti space [2] => 22 puti space end end
-#early [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word early
     4 for i in
         dup match [1] => drop 100 ret [2] => drop 200 break [_] => 1 - end
     end
     5 +
 end
-#nested [*, a:int | b:int] -> [* | r:int]
+[*, a:int | b:int] -> [* | r:int]
 word nested match [1] => match [2] => 12 [_] => 10 end [_] => drop 0 end end
-#area [* | s:Shape] -> [* | r:int]
+[* | s:Shape] -> [* | r:int]
 word area match [Shape.circle r] => r r * 3 * [Shape.rect w h] => w h * [Shape.none] => 0 end end
 
 word results

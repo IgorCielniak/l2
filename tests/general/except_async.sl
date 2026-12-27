@@ -6,7 +6,7 @@ import async.sl
 # yielding reaches its own catch part, not one a task that ran in between
 # entered.
 
-#task-a [*] -> [*]
+[*] -> [*]
 word task-a
     try
         "a in" puts yield yield
@@ -16,7 +16,7 @@ word task-a
     end
 end
 
-#task-b [*] -> [*]
+[*] -> [*]
 word task-b
     try
         "b in" puts yield yield yield

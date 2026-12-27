@@ -162,58 +162,58 @@ end
 #  The sides
 # ---------------------------------------------------------------------------
 
-#side-root [* | s] -> [*, addr | len]
 # Side s's tree (0 old, 1 new).
+[* | s:int] -> [*, addr:ptr | len:int]
 word side-root if g_root1 @ g_root1n @ else g_root0 @ g_root0n @ end end
 
-#side-build [* | s] -> [*, addr | len]
 # Where side s's builds run: its tree, or the copy of it.
+[* | s:int] -> [*, addr:ptr | len:int]
 word side-build if g_build1 @ g_build1n @ else g_build0 @ g_build0n @ end end
 
-#side-cc [* | s] -> [*, addr | len]
 # Side s's compiler.
+[* | s:int] -> [*, addr:ptr | len:int]
 word side-cc if g_cc1 @ g_cc1n @ else g_cc0 @ g_cc0n @ end end
 
-#side-name [* | s] -> [*, addr | len]
+[* | s:int] -> [*, addr:ptr | len:int]
 word side-name if "new" else "old" end end
 
-#side-dir [* | s] -> [*, addr | len]
 # Where side s's builds write: TMP/old or TMP/new (a new string).
+[* | s:int] -> [*, addr:ptr | len:int]
 word side-dir g_tmp @ g_tmpn @ rot side-name path_join end
 
-#usage-error [*, addr | len] -> [*]
 # Ends the program with the message and status 2.
+[*, addr:ptr | len:int] -> [*]
 word usage-error
     "asm_same: " 2swap str_cat eputs 2 exit
 end
 
-#abs-dir [*, addr | len] -> [*, addr | len]
 # The directory's real path (a new string); a usage error when it is
 # none.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word abs-dir
     2dup is_dir? not if " is not a directory" str_cat usage-error end
     realpath if " is not a directory" str_cat usage-error end
 end
 
-#abs-exe [*, addr | len] -> [*, addr | len]
 # The compiler's real path (a new string); a usage error when it is no
 # file.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word abs-exe
     2dup is_file? not if "no compiler at " 2swap str_cat usage-error end
     realpath if "no compiler at " 2swap str_cat usage-error end
 end
 
-#tree-option [* | ap] -> [*, addr | len]
 # The tree of a side named by its compiler: --tree, else the working
 # directory (a new string).
+[* | ap:ptr] -> [*, addr:ptr | len:int]
 word tree-option
     "tree" ap_get if abs-dir ret end
     2drop "." abs-dir
 end
 
-#side-of [*, ap, side, side_len, cc | cc_len] -> [*, root, root_len, cc | cc_len]
 # A side's tree and compiler from its options (--old and --old-cc, or
 # --new and --new-cc).
+[*, ap:ptr, side:ptr, side_len:int, cc:ptr | cc_len:int] -> [*, root:ptr, root_len:int, cc:ptr | cc_len:int]
 word side-of
     let ap sa sn ca cn in
         ap sa sn ap_get
@@ -248,7 +248,7 @@ word side-of
     end
 end
 
-#set-sides [* | ap] -> [*]
+[* | ap:ptr] -> [*]
 word set-sides
     let ap in
         ap "old" "old-cc" side-of g_cc0n! g_cc0! g_root0n! g_root0!
@@ -260,38 +260,38 @@ end
 #  The programs
 # ---------------------------------------------------------------------------
 
-#prog [* | i] -> [* | p]
+[* | i:int] -> [* | p:any]
 word prog Prog.size * g_progs @ + end
 
-#prog-path [* | i] -> [*, addr | len]
+[* | i:int] -> [*, addr:ptr | len:int]
 word prog-path prog dup Prog.path@ swap Prog.path_len@ end
 
-#build [*, i | s] -> [* | b]
 # Program i's build on side s.
+[*, i:int | s:int] -> [* | b:any]
 word build swap 2 * + Build.size * g_builds @ + end
 
-#k-build [* | k] -> [* | b]
 # Build k (2 * program + side).
+[* | k:int] -> [* | b:any]
 word k-build Build.size * g_builds @ + end
 
-#skip-dir? [*, name | name_len] -> [* | flag]
 # A directory that holds no programs: the corpus's import helpers,
 # Python's caches, hidden ones.
+[*, name:ptr | name_len:int] -> [* | bool]
 word skip-dir?
     let a n in
         a n is? ["import_helpers" | "__pycache__"] a n "." starts_with? or
     end
 end
 
-#dir-entry? [*, root, root_len, path | path_len] -> [* | flag]
 # Whether ROOT/PATH is a directory.
+[*, root:ptr, root_len:int, path:ptr | path_len:int] -> [* | bool]
 word dir-entry?
     path_join 2dup is_dir? -rot str_free
 end
 
-#find-sl [*, sl, root, root_len, dir, dir_len | nested] -> [* | sl]
 # Adds the .sl files in ROOT/DIR (nested: in its directories too, but
 # skip-dir?'s) to sl as DIR/NAME paths (new strings), in name order.
+[*, sl:ptr, root:ptr, root_len:int, dir:ptr, dir_len:int | nested:int] -> [* | sl:ptr]
 word find-sl
     let sl r rn d dn nested in
         r rn d dn path_join
@@ -324,8 +324,8 @@ word find-sl
     end
 end
 
-#default-set [*, sl, root | root_len] -> [* | sl]
 # Adds the programs of the default set in the tree.
+[*, sl:ptr, root:ptr | root_len:int] -> [* | sl:ptr]
 word default-set
     let sl r rn in
         sl r rn "tests" 1 find-sl
@@ -343,8 +343,8 @@ word default-set
     end
 end
 
-#strip-root [*, path, path_len, root | root_len] -> [*, addr, len | flag]
 # PATH relative to ROOT when it is in it (1), else PATH (0).
+[*, path:ptr, path_len:int, root:ptr | root_len:int] -> [*, addr:ptr, len:int | bool]
 word strip-root
     let p pn r rn in
         p pn r rn starts_with? pn rn > and if
@@ -354,10 +354,10 @@ word strip-root
     end
 end
 
-#tidy-path [*, addr | len] -> [*, addr | len]
 # A program named on the command line relative to the trees: without a
 # leading ./ and trailing /, an absolute path in a tree made relative to
 # it (a usage error when it is in neither).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word tidy-path
     while 2dup "./" starts_with? do 2 - swap 2 + swap end
     while dup 1 > and-if 2dup + 1 - u8@ '/' == end do 1 - end
@@ -368,10 +368,10 @@ word tidy-path
     end
 end
 
-#add-named [*, sl, path | path_len] -> [* | sl]
 # Adds a program named on the command line: the file, or the .sl files of
 # the directory, as either tree has them (a usage error when neither
 # has).
+[*, sl:ptr, path:ptr | path_len:int] -> [* | sl:ptr]
 word add-named
     tidy-path
     0
@@ -392,8 +392,8 @@ word add-named
     end
 end
 
-#uniq [* | sl] -> [* | sl]
 # The list sorted, each string once (a new list).
+[* | sl:ptr] -> [* | sl:ptr]
 word uniq
     strlist_sort strlist_new
     let sl out_ in
@@ -408,9 +408,9 @@ word uniq
     end
 end
 
-#program-set [* | ap] -> [* | sl]
 # The programs the command line names, else the default set of each
 # tree; sorted.
+[* | ap:ptr] -> [* | sl:ptr]
 word program-set
     let ap in
         strlist_new
@@ -428,10 +428,10 @@ end
 #  The corpus's options (NAME.meta.json)
 # ---------------------------------------------------------------------------
 
-#dropped-arg [*, addr | len] -> [* | n]
 # 0 for a "compile_args" option passed on; 1 for one left out (it runs
 # the program, stops before the assembly, or is given already), 2 for one
 # left out with the value after it.
+[*, addr:ptr | len:int] -> [* | n:int]
 word dropped-arg
     let a n in
         a n is? ["-o" | "--temp-dir" | "--events-stream" | "--ct-argv"] if 2 ret end
@@ -440,9 +440,9 @@ word dropped-arg
     end
 end
 
-#meta-args [* | node] -> [* | sl]
 # The strings of a "compile_args" list that dropped-arg passes on, as a
 # new list (empty when the node is no list).
+[* | node:ptr] -> [* | sl:ptr]
 word meta-args
     strlist_new 0
     let n sl skip in
@@ -469,9 +469,9 @@ word meta-args
     end
 end
 
-#env-value [* | node] -> [*, addr | len]
 # An "env" value as l2test sets it (a number in decimal, a boolean as
 # True or False), a new string.
+[* | node:ptr] -> [*, addr:ptr | len:int]
 word env-value
     dup json_type JSON_STRING == if json_str str_copy ret end
     dup json_type JSON_INT == if json_int 32 strbuf_new swap strbuf_append_int strbuf_detach ret end
@@ -479,8 +479,8 @@ word env-value
     drop "" str_copy
 end
 
-#meta-env [* | node] -> [* | sl]
 # An "env" object's names and values (NAME, value, ...), a new list.
+[* | node:ptr] -> [* | sl:ptr]
 word meta-env
     strlist_new
     let e sl in
@@ -494,15 +494,15 @@ word meta-env
     end
 end
 
-#meta-path [*, root, root_len, path | path_len] -> [*, addr | len]
 # ROOT/PATH with .meta.json for its .sl (a new string).
+[*, root:ptr, root_len:int, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word meta-path
     3 - path_join 2dup ".meta.json" str_cat 2swap str_free
 end
 
-#read-meta [*, i | s] -> [*]
 # Build s of program i: whether the side's tree has the program, and the
 # options and environment of its .meta.json there.
+[*, i:int | s:int] -> [*]
 word read-meta
     let i s in
         i s build
@@ -543,54 +543,54 @@ end
 #  Building
 # ---------------------------------------------------------------------------
 
-#build-dir [*, i | s] -> [*, addr | len]
 # Where side s builds program i: TMP/SIDE/PATH (a new string).
+[*, i:int | s:int] -> [*, addr:ptr | len:int]
 word build-dir
     let i s in
         s side-dir 2dup i prog-path path_join 2swap str_free
     end
 end
 
-#in-build-dir [*, i, s, name | name_len] -> [*, addr | len]
 # A file in the build's directory (a new string).
+[*, i:int, s:int, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word in-build-dir
     2swap build-dir
     let na nn da dn in da dn na nn path_join da dn str_free end
 end
 
-#mode-log [* | mode] -> [*, addr | len]
 # The name of the file a build in that mode writes its output to.
+[* | mode:Mode] -> [*, addr:ptr | len:int]
 word mode-log
     dup Mode.nodce == if drop "no-dce.log" ret end
     Mode.lib == if "library.log" else "default.log" end
 end
 
-#log-path [*, i, s | mode] -> [*, addr | len]
+[*, i:int, s:int | mode:Mode] -> [*, addr:ptr | len:int]
 word log-path mode-log in-build-dir end
 
-#arg-free [*, cmd, addr | len] -> [* | cmd]
 # Adds the argument and frees the string.
+[*, cmd:ptr, addr:ptr | len:int] -> [* | cmd:ptr]
 word arg-free
     let a n in a n cmd_arg a n str_free end
 end
 
-#args-push [*, cmd | sl] -> [* | cmd]
 # Adds the list's strings as arguments.
+[*, cmd:ptr | sl:ptr] -> [* | cmd:ptr]
 word args-push
     let sl in
         sl strlist_len for j in j sl swap strlist_get cmd_arg end
     end
 end
 
-#opt-level? [*, addr | len] -> [* | flag]
 # -O1, -O2, -O3 (not -O0).
+[*, addr:ptr | len:int] -> [* | bool]
 word opt-level?
     let a n in a n "-O" starts_with? a n "-O0" streq not and end
 end
 
-#flags-push [*, cmd | cargs] -> [* | cmd]
 # Adds --flags' words: without an -O1, -O2 or -O3 for a --fast-build
 # program (the compiler refuses both; l2test leaves them out too).
+[*, cmd:ptr | cargs:ptr] -> [* | cmd:ptr]
 word flags-push
     "--fast-build" strlist_contains?
     let fast in
@@ -603,8 +603,8 @@ word flags-push
     end
 end
 
-#env-push [*, cmd | sl] -> [* | cmd]
 # Sets the environment variables of the list (NAME, value, ...).
+[*, cmd:ptr | sl:ptr] -> [* | cmd:ptr]
 word env-push
     let sl in
         sl strlist_len 2 / for j in
@@ -614,14 +614,14 @@ word env-push
     end
 end
 
-#mode-args [*, cmd | mode] -> [* | cmd]
+[*, cmd:ptr | mode:Mode] -> [* | cmd:ptr]
 word mode-args
     dup Mode.nodce == if drop "--no-dce" cmd_arg ret end
     Mode.lib == if "--artifact" cmd_arg "obj" cmd_arg end
 end
 
-#build-cmd [*, i | s] -> [* | cmd]
 # Side s's compiler on program i, in its mode (see the top of the file).
+[*, i:int | s:int] -> [* | cmd:ptr]
 word build-cmd
     let i s in
         i s build
@@ -640,9 +640,9 @@ word build-cmd
     end
 end
 
-#spawn [*, i, s | fd] -> [* | pid]
 # Starts the build, its stdout and stderr the descriptor: its pid, or a
 # negative errno.
+[*, i:int, s:int | fd:Fd] -> [* | pid:Pid]
 word spawn
     let i s fd in
         i s build-cmd
@@ -651,9 +651,9 @@ word spawn
     end
 end
 
-#start [*, i | s] -> [*]
 # Starts side s's build of program i in its mode, its output (stdout and
 # stderr) going to the mode's log.
+[*, i:int | s:int] -> [*]
 word start
     let i s in
         i s build
@@ -677,9 +677,9 @@ word start
     end
 end
 
-#slurp [*, path | path_len] -> [*, addr | len]
 # The file's contents (a new string; empty when it cannot be read), the
 # path given (a string) freed.
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word slurp
     let p pn in
         p pn file_read not if 2drop 0 strbuf_new strbuf_detach end
@@ -687,8 +687,8 @@ word slurp
     end
 end
 
-#main-missing? [*, i | s] -> [* | flag]
 # Whether the build failed for want of main (emission-main-missing).
+[*, i:int | s:int] -> [* | bool]
 word main-missing?
     2dup build Build.mode@ log-path slurp
     let a n in
@@ -697,10 +697,10 @@ word main-missing?
     end
 end
 
-#next-mode [*, i | s] -> [* | mode]
 # The mode to build again in after a failed build, or -1 (none: the
 # failure is the result): a library for a program without main, else the
 # default build after --no-dce.
+[*, i:int | s:int] -> [* | mode:any]
 word next-mode
     2dup build Build.mode@
     let i s m in
@@ -710,10 +710,10 @@ word next-mode
     end
 end
 
-#ended [*, i | s] -> [*]
 # Side s's build of program i ended (its code set): it starts again in
 # another mode when this one failed and another may not (next-mode); else
 # it is done, and the program compared once both sides are.
+[*, i:int | s:int] -> [*]
 word ended
     let i s in
         i s build
@@ -729,8 +729,8 @@ word ended
     end
 end
 
-#live-index [* | pid] -> [* | j]
 # Where the build of that pid is in g_live, or -1.
+[* | pid:Pid] -> [* | j:int]
 word live-index
     -1 swap
     let pid in
@@ -740,8 +740,8 @@ word live-index
     end
 end
 
-#reap [*] -> [* | flag]
 # Handles a build that ended (1), or 0 when none had.
+[*] -> [* | bool]
 word reap
     -1 WNOHANG waitpid
     let pid st in
@@ -761,8 +761,8 @@ word reap
     end
 end
 
-#check-time [*] -> [*]
 # Kills the builds that ran past the time limit (they end as others do).
+[*] -> [*]
 word check-time
     monotonic_ns
     let now in
@@ -778,8 +778,8 @@ word check-time
     end
 end
 
-#stop-all [*] -> [*]
 # Interrupted: the builds killed, the run's directory removed, exit 130.
+[*] -> [*]
 word stop-all
     g_live @ da_len for j in j g_live @ swap da_get k-build Build.pid@ SIGKILL kill ignore end
     begin -1 0 waitpid ignore 0 <= if break end again
@@ -787,8 +787,8 @@ word stop-all
     "asm_same: interrupted" eputs 130 exit
 end
 
-#run-all [*] -> [*]
 # Every build, g_jobs at once, in g_order's order.
+[*] -> [*]
 word run-all
     0
     let next in
@@ -809,8 +809,8 @@ end
 #  Comparing
 # ---------------------------------------------------------------------------
 
-#set-result [*, i, result, addr | len] -> [*]
 # Program i's result and the text the report prints for it.
+[*, i:int, result:Result, addr:ptr | len:int] -> [*]
 word set-result
     let i r a n in
         i prog
@@ -818,20 +818,20 @@ word set-result
     end
 end
 
-#status-line [*, i, what | what_len] -> [* | sb]
 # A new buffer holding "WHAT PATH".
+[*, i:int, what:ptr | what_len:int] -> [* | sb:ptr]
 word status-line
     let i a n in
         256 strbuf_new a n strbuf_append " " strbuf_append i prog-path strbuf_append
     end
 end
 
-#first-mode [*] -> [* | mode]
 # The mode a build starts in: Mode.nodce, or Mode.dce with --dce.
+[*] -> [* | mode:Mode]
 word first-mode g_dce @ if Mode.dce else Mode.nodce end end
 
-#mode-text [* | b] -> [*, addr | len]
 # How the build was made.
+[* | b:Build] -> [*, addr:ptr | len:int]
 word mode-text
     Build.mode@
     dup Mode.nodce == if drop "with --no-dce" ret end
@@ -839,9 +839,9 @@ word mode-text
     drop g_dce @ if "the default build" else "without --no-dce (it failed with it)" end
 end
 
-#code-text [*, sb | b] -> [* | sb]
 # Appends how the build ended: "exit N", the signal's name after a
 # code past 128, why it could not start, or the time limit it ran past.
+[*, sb:ptr | b:Build] -> [* | sb:ptr]
 word code-text
     let sb b:Build in
         b.late@ if
@@ -856,15 +856,15 @@ word code-text
     end
 end
 
-#cut-line [*, sb, addr | len] -> [* | sb]
 # Appends the line, its end cut when it is long.
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word cut-line
     dup 200 > if drop 200 strbuf_append "..." strbuf_append else strbuf_append end
 end
 
-#indent-lines [*, sb, addr, len, prefix, prefix_len | max] -> [* | sb]
 # Appends the text's first MAX lines, each on a line of its own after four
 # spaces and the prefix, and "..." when there are more.
+[*, sb:ptr, addr:ptr, len:int, prefix:ptr, prefix_len:int | max:int] -> [* | sb:ptr]
 word indent-lines
     let sb a n pa pn mx in
         a n rtrim lines
@@ -879,9 +879,9 @@ word indent-lines
     end
 end
 
-#first-diff [*, a, a_len, b | b_len] -> [* | k]
 # The offset of the first byte where the texts differ (the shorter one's
 # length when it starts the other).
+[*, a:ptr, a_len:int, b:ptr | b_len:int] -> [* | k:any]
 word first-diff
     let a an b bn in
         an bn min
@@ -893,8 +893,8 @@ word first-diff
     end
 end
 
-#line-start [*, a | k] -> [* | k]
 # The offset of the start of the line offset k is in.
+[*, a:ptr | k] -> [* | k]
 word line-start
     let a k in
         k
@@ -902,9 +902,9 @@ word line-start
     end
 end
 
-#back-lines [*, a, k | n] -> [* | k]
 # The start of the line N lines before the one starting at k (or of the
 # text).
+[*, a:ptr, k | n:int] -> [* | k]
 word back-lines
     let a k n in
         k
@@ -912,8 +912,8 @@ word back-lines
     end
 end
 
-#lines-end [*, a, a_len, k:ptr | count] -> [* | e]
 # The offset after COUNT lines from offset k (or the text's end).
+[*, a:ptr, a_len:int, k:ptr | count:int] -> [* | e:any]
 word lines-end
     let a an k c in
         k c
@@ -925,9 +925,9 @@ word lines-end
     end
 end
 
-#diff-lines [*, sb, a, a_len, b | b_len] -> [* | sb]
 # Appends where the texts first differ: "@@ line N @@" and a line diff of
 # the 40 lines from 3 before that (at most DIFF_LINES of it).
+[*, sb:ptr, a:ptr, a_len:int, b:ptr | b_len:int] -> [* | sb:ptr]
 word diff-lines
     let sb a an b bn in
         a a an b bn first-diff line-start
@@ -952,9 +952,9 @@ word diff-lines
     end
 end
 
-#db-label? [*, addr | len] -> [* | flag]
 # What comes before a line's "db ": its indentation, or a label (with a
 # colon and spaces after it).
+[*, addr:ptr | len:int] -> [* | bool]
 word db-label?
     trim
     let a n in
@@ -964,9 +964,9 @@ word db-label?
     end
 end
 
-#db-line? [*, addr | len] -> [* | flag]
 # A line of decimal bytes: "db N, N, ..." after its indentation or a
 # label ("S12: db ...", a string's).
+[*, addr:ptr | len:int] -> [* | bool]
 word db-line?
     let a n in
         a n "db " index_of
@@ -983,9 +983,9 @@ word db-line?
     end
 end
 
-#db-char [*, sb | byte] -> [* | sb]
 # Appends the byte as db-decode writes it: itself, or \NNN (three decimal
 # digits) for one that is not printable, ` and \.
+[*, sb:ptr | byte:int] -> [* | sb:ptr]
 word db-char
     let sb c in
         c 32 < c 126 > or c '`' == or c '\\' == or if
@@ -998,8 +998,8 @@ word db-char
     end
 end
 
-#db-decode [*, sb, addr | len] -> [* | sb]
 # Appends a db-line? as the text its bytes are: "    db `TEXT`".
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word db-decode
     let sb a n in
         a n "db " index_of 3 + 0 0
@@ -1019,10 +1019,10 @@ word db-decode
     end
 end
 
-#db-text [*, addr | len] -> [*, addr | len]
 # The text with each db-line? written by db-decode (a new string): so
 # that --debug's file names, which .debug_line's db bytes hold, are
 # normalized as the rest of the text is.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word db-text
     let a n in
         n 16 + strbuf_new 0
@@ -1041,11 +1041,11 @@ word db-text
     end
 end
 
-#normalize [*, addr, len | s] -> [*, addr | len]
 # The text with side s's compiler written <cc>, its tree (and the copy of
 # it its builds ran in) <root> and its run directory <tmp>, the bytes of
 # its db lines as text first (db-text): a new string, the text given
 # freed.
+[*, addr:ptr, len:int | s:int] -> [*, addr:ptr | len:int]
 word normalize
     let s in
         2dup db-text 2swap str_free
@@ -1057,25 +1057,25 @@ word normalize
     end
 end
 
-#subst [*, addr, len, old, old_len, new | new_len] -> [*, addr | len]
 # replace, the text given freed.
+[*, addr:ptr, len:int, old:ptr, old_len:int, new:ptr | new_len:int] -> [*, addr:ptr | len:int]
 word subst
     let a n o on w wn in
         a n o on w wn replace a n str_free
     end
 end
 
-#asm-joint? [* | byte] -> [* | flag]
 # A byte that needs no space around it in assembly.
+[* | byte:int] -> [* | bool]
 word asm-joint?
     "[]()+-*/,:" rot index_of_byte 0 >=
 end
 
-#code-only [*, addr | len] -> [*, addr | len]
 # The assembly without its comments (from a ; outside quotes), its blank
 # lines and the spaces that mean nothing (at a line's ends and around
 # punctuation; other runs of them one space): a new string, the text given
 # freed.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word code-only
     let a n in
         n 16 + strbuf_new
@@ -1116,12 +1116,12 @@ word code-only
     end
 end
 
-#label-byte? [* | byte] -> [* | flag]
+[* | byte:int] -> [* | bool]
 word label-byte? let c in c is_alnum? c '_' == or c '$' == or c '.' == or end end
 
-#labels-renamed [*, addr | len] -> [*, addr | len]
 # The assembly with its labels of blocks (L_NAME_N) named by the order they are
 # met in: a new string, the text given freed.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word labels-renamed
     let a n in
         n 16 + strbuf_new 1024 smap_new 0 0 let sb names at seen in
@@ -1152,18 +1152,18 @@ word labels-renamed
     end
 end
 
-#texts-same? [*, a, a_len, b | b_len] -> [* | flag]
+[*, a:ptr, a_len:int, b:ptr | b_len:int] -> [* | bool]
 word texts-same?
     let a an b bn in an bn == and-if a b an memeq end end
 end
 
-#log-head [*, sb, i | s] -> [* | sb]
 # Appends the first lines of the output of side s's build of program i
 # (normalized), each after the side's name.
+[*, sb:ptr, i:int | s:int] -> [* | sb:ptr]
 word log-head 2dup build Build.mode@ log-head-mode end
 
-#log-head-mode [*, sb, i, s | mode] -> [* | sb]
 # log-head, of the build in that mode.
+[*, sb:ptr, i:int, s:int | mode:Mode] -> [* | sb:ptr]
 word log-head-mode
     let sb i s m in
         i s m log-path slurp s normalize
@@ -1183,21 +1183,21 @@ word log-head-mode
     end
 end
 
-#same-text [*, i, what | what_len] -> [*, addr | len]
 # "same PATH (WHAT)", a new string.
+[*, i:int, what:ptr | what_len:int] -> [*, addr:ptr | len:int]
 word same-text
     let i a n in
         i "same" status-line " (" strbuf_append a n strbuf_append ")" strbuf_append strbuf_detach
     end
 end
 
-#same-text-free [*, i, what | what_len] -> [*, addr | len]
 # same-text, WHAT (a string) freed.
+[*, i:int, what:ptr | what_len:int] -> [*, addr:ptr | len:int]
 word same-text-free
     let i a n in i a n same-text a n str_free end
 end
 
-#timed-out [* | i] -> [*]
+[* | i:int] -> [*]
 word timed-out
     let i in
         i Result.diff i "DIFF" status-line ": timed out (after " strbuf_append g_timeout @ strbuf_append_int
@@ -1211,9 +1211,9 @@ word timed-out
     end
 end
 
-#modes-differ [* | i] -> [*]
 # Both built, but not in the same way: the output of each first build
 # that failed.
+[* | i:int] -> [*]
 word modes-differ
     let i in
         i Result.diff i "DIFF" status-line
@@ -1226,7 +1226,7 @@ word modes-differ
     end
 end
 
-#one-fails [* | i] -> [*]
+[* | i:int] -> [*]
 word one-fails
     let i in
         i 0 build Build.code@ 0 == if 1 else 0 end
@@ -1239,9 +1239,9 @@ word one-fails
     end
 end
 
-#both-fail [* | i] -> [*]
 # Both failed: the same when in the same mode, with the same exit code and
 # the same output.
+[* | i:int] -> [*]
 word both-fail
     let i in
         i 0 build i 1 build
@@ -1271,9 +1271,9 @@ word both-fail
     end
 end
 
-#messages-same? [* | i] -> [* | flag]
 # Both built (--messages): whether the compiler's output is the same on
 # both sides (normalized); when not, the result says how.
+[* | i:int] -> [* | bool]
 word messages-same?
     let i in
         i 0 i 0 build Build.mode@ log-path slurp 0 normalize
@@ -1289,8 +1289,8 @@ word messages-same?
     end
 end
 
-#compare-asm [* | i] -> [*]
 # Both built: the same when in the same mode and their assembly is.
+[* | i:int] -> [*]
 word compare-asm
     let i in
         i 0 build Build.mode@ i 1 build Build.mode@ != if i modes-differ ret end
@@ -1312,8 +1312,8 @@ word compare-asm
     end
 end
 
-#verdict [* | i] -> [*]
 # Program i's result, once both sides are built.
+[* | i:int] -> [*]
 word verdict
     let i in
         i 0 build Build.late@ i 1 build Build.late@ or if i timed-out ret end
@@ -1323,8 +1323,8 @@ word verdict
     end
 end
 
-#tidy [* | i] -> [*]
 # Removes the program's builds unless it differs.
+[* | i:int] -> [*]
 word tidy
     let i in
         i prog Prog.result@ Result.diff == if ret end
@@ -1332,9 +1332,9 @@ word tidy
     end
 end
 
-#flush [*] -> [*]
 # Prints the results decided, in the programs' order, up to the first
 # one not decided yet: each that differs, and with -v every one.
+[*] -> [*]
 word flush
     while g_next @ g_n @ < and-if g_next @ prog Prog.result@ 0 != end do
         g_next @ prog
@@ -1345,7 +1345,7 @@ word flush
     end
 end
 
-#compare [* | i] -> [*]
+[* | i:int] -> [*]
 word compare dup verdict tidy flush end
 
 # ---------------------------------------------------------------------------
@@ -1360,14 +1360,14 @@ word compare dup verdict tidy flush end
 # its builds run: the paths in the assembly then differ in their bytes
 # only, which normalize writes <root>.
 
-#skip-top? [*, name | name_len] -> [* | flag]
 # An entry of a tree's top that its copy leaves out.
+[*, name:ptr | name_len:int] -> [* | bool]
 word skip-top?
     let a n in a n "." starts_with? a n "build" streq or a n "bin" streq or end
 end
 
-#copy-link [*, from, from_len, to | to_len] -> [*]
 # Makes TO a symbolic link with FROM's target.
+[*, from:ptr, from_len:int, to:ptr | to_len:int] -> [*]
 word copy-link
     4097 alloc
     let f fn t tn buf in
@@ -1381,8 +1381,8 @@ word copy-link
     end
 end
 
-#copy-entry [*, from, from_len, to, to_len | type] -> [*]
 # Copies a directory (all of it), a file or a symbolic link.
+[*, from:ptr, from_len:int, to:ptr, to_len:int | type:int] -> [*]
 word copy-entry
     let f fn t tn ty in
         ty DT_UNKNOWN == if
@@ -1395,9 +1395,9 @@ word copy-entry
     end
 end
 
-#copy-tree [*, from, from_len, to, to_len | top] -> [*]
 # Copies the directory's entries into TO (made), at a tree's top (top 1)
 # without skip-top?'s.
+[*, from:ptr, from_len:int, to:ptr, to_len:int | top:int] -> [*]
 word copy-tree
     let f fn t tn top in
         t tn mkdir_p drop
@@ -1421,8 +1421,8 @@ word copy-tree
     end
 end
 
-#stage [* | s] -> [*, addr | len]
 # Copies side s's tree to TMP/SIDE-tree: its path (a new string).
+[* | s:int] -> [*, addr:ptr | len:int]
 word stage
     let s in
         g_tmp @ g_tmpn @ s side-name "-tree" str_cat path_join
@@ -1430,9 +1430,9 @@ word stage
     end
 end
 
-#set-builds [*] -> [*]
 # Where the builds run: copies of the trees, unless they are one tree or
 # --in-place.
+[*] -> [*]
 word set-builds
     g_root0 @ g_root0n @ g_build0n! g_build0!
     g_root1 @ g_root1n @ g_build1n! g_build1!
@@ -1445,13 +1445,13 @@ end
 #  main
 # ---------------------------------------------------------------------------
 
-#on-stop [* | sig] -> [*]
+[* | sig:any] -> [*]
 word on-stop drop 1 g_stop! end
 callback void on-stop(int sig)
 
-#int-option [*, ap, name, name_len | default] -> [* | n]
 # An option's number, or the default; a usage error for one that is no
 # number.
+[*, ap:ptr, name:ptr, name_len:int | default:any] -> [* | n:int]
 word int-option
     let ap na nn d in
         ap na nn ap_get not if 2drop d ret end
@@ -1459,10 +1459,10 @@ word int-option
     end
 end
 
-#new-programs [* | sl] -> [*]
 # The programs' records and their builds: each side's options read; a
 # program in one tree only differs, one whose .meta.json skips it is
 # skipped.
+[* | sl:ptr] -> [*]
 word new-programs
     let sl in
         sl strlist_len g_n!
@@ -1489,10 +1489,10 @@ word new-programs
     end
 end
 
-#build-order [*] -> [*]
 # g_order: both builds of each program still to compare, the programs of
 # a large source (100 KB or more: selfhost/l2s.sl, tools/lev.sl, ...)
 # first, as they take the longest.
+[*] -> [*]
 word build-order
     g_n @ 2 * 1 max da_new g_order!
     2 for pass in
@@ -1507,8 +1507,8 @@ word build-order
     end
 end
 
-#list-programs [*] -> [*]
 # --list: each program and its options (the old side's).
+[*] -> [*]
 word list-programs
     g_n @ for i in
         256 strbuf_new i prog-path strbuf_append
@@ -1521,15 +1521,15 @@ word list-programs
     end
 end
 
-#count [* | result] -> [* | n]
 # The programs of that result.
+[* | result:Result] -> [* | n:int]
 word count
     0 swap
     let r in g_n @ for j in j prog Prog.result@ r == if 1 + end end end
 end
 
-#built? [* | i] -> [* | flag]
 # Whether both sides built program i (each in its last mode).
+[* | i:int] -> [* | bool]
 word built?
     let i in
         i 0 build Build.state@ 2 == i 1 build Build.state@ 2 == and
@@ -1537,36 +1537,36 @@ word built?
     end
 end
 
-#both-in? [*, i | mode] -> [* | flag]
 # Whether both sides built program i in that mode.
+[*, i:int | mode:Mode] -> [* | bool]
 word both-in?
     let i m in
         i built? i 0 build Build.mode@ m == and i 1 build Build.mode@ m == and
     end
 end
 
-#library? [* | i] -> [* | flag]
+[* | i:int] -> [* | bool]
 word library? Mode.lib both-in? end
 
-#fell-back? [* | i] -> [* | flag]
 # Built without --no-dce as it failed with it.
+[* | i:int] -> [* | bool]
 word fell-back? Mode.dce both-in? g_dce @ not and end
 
-#failed-alike? [* | i] -> [* | flag]
 # The same as neither side built it.
+[* | i:int] -> [* | bool]
 word failed-alike?
     dup prog Prog.result@ Result.same == swap built? not and
 end
 
-#tally [* | fn] -> [* | n]
-# The programs i for which fn [* | i] -> [* | flag] gives 1.
+# The programs i for which fn gives 1.
+[* | fn:ptr(i:int -> bool)] -> [* | n:int]
 word tally
     0 swap
     let fn in g_n @ for j in j fn call if 1 + end end end
 end
 
-#summary [* | start] -> [*]
 # The counts, and how long the run took.
+[* | start:int] -> [*]
 word summary
     let t0 in
         256 strbuf_new Result.same count strbuf_append_int " same, " strbuf_append

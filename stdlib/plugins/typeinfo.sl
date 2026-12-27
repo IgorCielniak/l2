@@ -14,17 +14,17 @@ import ../core.sl
 import ../ct_store.sl
 import short_circuit.sl
 
-#__ti-get [*, map | key] -> [* | value]
+[*, map:any | key:any] -> [* | value:any]
 word __ti-get map-get drop end
 compile-only
 
-#__ti-shown [* | name] -> [* | name]
 # A name as the source has it: a private one is UNIT:NAME.
+[* | name:a] -> [* | name:a]
 word __ti-shown ":" string-split list-last end
 compile-only
 
-#_ti-fail [*, message | token] -> [*]
 # An error at the token.
+[*, message:any | token:any] -> [*]
 word _ti-fail
     let msg tok in
         "error" "type-info-invalid" "ct_diagnostic" nil msg tok token-origin list-new
@@ -33,8 +33,8 @@ word _ti-fail
 end
 compile-only
 
-#__ti-types [*] -> [* | map]
 # The program's types by name.
+[*] -> [* | map:any]
 word __ti-types
     map-new let m in
         ct-program-types let l in
@@ -45,7 +45,7 @@ word __ti-types
 end
 compile-only
 
-#__ti-type? [*, types | name] -> [* | flag]
+[*, types:any | name:any] -> [* | bool]
 word __ti-type? dup nil? if 2drop 0 else map-has? end end
 compile-only
 
@@ -53,8 +53,8 @@ compile-only
 #  A field
 # ---------------------------------------------------------------------------
 
-#__ti-root [* | kind] -> [* | form]
 # The form of what a kind is made over in the end ("" for none).
+[* | kind:any] -> [* | form:any]
 word __ti-root
     let k in
         begin
@@ -69,8 +69,8 @@ word __ti-root
 end
 compile-only
 
-#__ti-named [*, types | kind] -> [* | name]
 # The type a kind names, or is made over; nil when it is none.
+[*, types:any | kind:any] -> [* | name:any]
 word __ti-named
     let types k in
         begin
@@ -86,8 +86,8 @@ word __ti-named
 end
 compile-only
 
-#__ti-field [*, types | field] -> [* | field]
 # The field with "what", TM_ (typetable.sl), and "of", its type's name or nil.
+[*, types:any | field:a] -> [* | field:a]
 word __ti-field
     map-clone
     let types f in
@@ -120,8 +120,8 @@ compile-only
 #  Which types
 # ---------------------------------------------------------------------------
 
-#__ti-fields-of [*, types | type] -> [* | fields]
 # The fields of a type, or of all cases of a variant, by __ti-field.
+[*, types:any | type:any] -> [* | fields:any]
 word __ti-fields-of
     list-new let types t out in
         t "form" __ti-get let form in
@@ -143,9 +143,9 @@ word __ti-fields-of
 end
 compile-only
 
-#__ti-add [*, types, chosen | name] -> [*]
 # The type and those its fields hold (not those they point to) among the
 # chosen, a map of their names, each once and in this order.
+[*, types:any, chosen:any | name:any] -> [*]
 word __ti-add
     let types chosen n in
         chosen n map-has? if ret end
@@ -161,8 +161,8 @@ word __ti-add
 end
 compile-only
 
-#__ti-chosen [* | types] -> [* | map]
 # The types of the table, a map of their names and numbers.
+[* | types:any] -> [* | map:any]
 word __ti-chosen
     map-new let types chosen in
         "typeinfo.all" ct-store-has? if
@@ -195,16 +195,16 @@ compile-only
 # texts' labels by text, "label" what its labels start with, "types" and
 # "chosen" as above, "cases" [label, case, fields] of the cases to be written.
 
-#__ti-line [*, table | text] -> [*]
+[*, table:any | text:any] -> [*]
 word __ti-line let t text in t "out" __ti-get text list-append drop end end
 compile-only
 
-#__ti-n [* | n] -> [* | text]
+[* | n:int] -> [* | text:any]
 word __ti-n int>string end
 compile-only
 
-#__ti-name [*, table, text | from] -> [* | text]
 # "LABEL - FROM" of the text, "0" for "".
+[*, table:any, text:a | from:any] -> [* | text:a]
 word __ti-name
     let t text from in
         text "" string-equal? if "0" ret end
@@ -216,8 +216,8 @@ word __ti-name
 end
 compile-only
 
-#__ti-record [*, table, label, form, name, size, align | count] -> [*]
 # A type's record, the members to follow.
+[*, table:any, label:any, form:any, name:any, size:any, align:any | count:int] -> [*]
 word __ti-record
     let t label form name size align count in
         t label ":" string-append __ti-line
@@ -228,14 +228,14 @@ word __ti-record
 end
 compile-only
 
-#__ti-type-label [*, table | name] -> [* | label]
+[*, table:any | name:any] -> [* | label:any]
 word __ti-type-label
     let t n in t "label" __ti-get "t" string-append t "chosen" __ti-get n __ti-get __ti-n string-append end
 end
 compile-only
 
-#__ti-member [*, table, label, name, kind, to, what, count, size | value] -> [*]
 # A member's record; to: its type's label ("" for none).
+[*, table:any, label:any, name:any, kind:any, to:any, what:any, count:int, size:any | value:any] -> [*]
 word __ti-member
     let t label name kind to what count size value in
         t label ":" string-append __ti-line
@@ -247,8 +247,8 @@ word __ti-member
 end
 compile-only
 
-#__ti-fields [*, table, label, fields | incase] -> [*]
 # The records of the fields of the type at the label.
+[*, table:any, label:any, fields:any | incase:any] -> [*]
 word __ti-fields
     let t label fs incase in
         fs list-length for i in
@@ -268,8 +268,8 @@ word __ti-fields
 end
 compile-only
 
-#__ti-form [* | form] -> [* | n]
 # TF_ (typetable.sl).
+[* | form:any] -> [* | n:int]
 word __ti-form
     let f in
         "struct cstruct cunion enum bits variant" " " string-split let fs in
@@ -280,8 +280,8 @@ word __ti-form
 end
 compile-only
 
-#__ti-type [*, table | type] -> [*]
 # A type's records.
+[*, table:any | type:any] -> [*]
 word __ti-type
     let t ty in
         t ty "name" __ti-get __ti-type-label ty "form" __ti-get ty "fields" __ti-get
@@ -310,9 +310,9 @@ word __ti-type
 end
 compile-only
 
-#__ti-text [*, types, chosen, label | marks] -> [* | text]
 # The table, as assembly, at LABEL; marks: more labels of types, a map by
 # their names.
+[*, types:any, chosen:any, label:any | marks:any] -> [* | text:any]
 word __ti-text
     map-new let types chosen label marks t in
         t "out" list-new map-set "names" map-new map-set "types" types map-set "chosen" chosen map-set
@@ -350,25 +350,25 @@ compile-only
 #  In a program: made when it is read
 # ---------------------------------------------------------------------------
 
-#__ti-wanted? [*] -> [* | flag]
 # The program asked for the table.
+[*] -> [* | bool]
 word __ti-wanted? "typeinfo.all" ct-store-has? "typeinfo.asked" ct-store-has? or end
 compile-only
 
-#_ti-parsed [* | event] -> [*]
 # program.parsed: the words that give the table's address and those of the
 # types type-of names.
+[* | event:any] -> [*]
 word _ti-parsed
     drop
     "typeinfo.words" ct-store-has? not "typeinfo.used" ct-store-has? and if
         "typeinfo.words" 1 ct-store-set
-        ":asm _type_table [*] -> [* | t:TypeTable:rax] { lea rax, [rel l2_type_info] }\n;" ct-program-add-source
+        "[*] -> [* | t:TypeTable:rax]\n:asm _type_table { lea rax, [rel l2_type_info] }\n;" ct-program-add-source
     end
     "typeinfo.marks" map-new ct-store-get-or map-keys let ns in
         ns list-length for i in
             "_type_of_" i __ti-n string-append let w in
                 w ct-definition-exists? not if
-                    ":asm " w string-append " [*] -> [* | T:TypeInfo:rax] { lea rax, [rel ..@l2_type_info_u" string-append i __ti-n string-append
+                    "[*] -> [* | T:TypeInfo:rax] :asm " w string-append " { lea rax, [rel ..@l2_type_info_u" string-append i __ti-n string-append
                     "] }\n;" string-append ct-program-add-source
                 end
             end
@@ -377,8 +377,8 @@ word _ti-parsed
 end
 compile-only
 
-#__ti-unasked [*, types, chosen | marks] -> [*]
 # An error at the first `type-of NAME` of a type the table has not.
+[*, types:any, chosen:any | marks:any] -> [*]
 word __ti-unasked
     let types chosen marks in
         marks map-keys let ns in
@@ -398,8 +398,8 @@ word __ti-unasked
 end
 compile-only
 
-#__ti-unmade [*] -> [*]
 # An error where the program reads a table it did not ask for.
+[*] -> [*]
 word __ti-unmade
     ct-program-defs let defs in
         defs list-length for i in
@@ -422,8 +422,8 @@ word __ti-unmade
 end
 compile-only
 
-#__ti-reads? [*, code:ptr | len:int] -> [* | flag]
 # The assembly names l2_type_info.
+[*, code:ptr | len:int] -> [* | bool]
 word __ti-reads?
     let a n in
         # ("l2_type_" and "ype_info", 8 bytes at once)
@@ -435,10 +435,10 @@ word __ti-reads?
 end
 compile-only
 
-#_ti-emitted [* | event] -> [*]
 # program.emitted, of a program that asked for no type info: a table of no
 # types when a word that reads it is kept, as a library's and --no-dce's are,
 # else nothing.
+[* | event:any] -> [*]
 word _ti-emitted
     drop __ti-wanted? not if
         ct-program-code __ti-reads? if
@@ -448,8 +448,8 @@ word _ti-emitted
 end
 compile-only
 
-#_ti-checked [* | event] -> [*]
 # program.checked: the table, in the program's data.
+[* | event:any] -> [*]
 word _ti-checked
     drop
     "typeinfo.marks" map-new ct-store-get-or __ti-types let marks types in
@@ -469,8 +469,8 @@ word _ti-checked
 end
 compile-only
 
-#_ti-on [*] -> [*]
 # The three handlers, once (a program may import what --type-info loads too).
+[*] -> [*]
 word _ti-on
     "typeinfo.on" ct-store-has? if ret end
     "typeinfo.on" 1 ct-store-set
@@ -480,12 +480,12 @@ word _ti-on
 end
 compile-only
 
-#plugin-init [*] -> [*]
+[*] -> [*]
 word plugin-init "typeinfo.all" 1 ct-store-set _ti-on end
 compile-only
 
-#_ti-mark [* | token] -> [* | word]
 # type-of's name noted: the word that gives its type.
+[* | token:any] -> [* | word:any]
 word _ti-mark
     let tok in
         "typeinfo.marks" map-new ct-store-get-or let marks in
@@ -506,8 +506,8 @@ compile-only
 #  In an eval or the REPL: made at once
 # ---------------------------------------------------------------------------
 
-#__ti-place [*, labels | expression] -> [* | n]
 # "A - B", or a number.
+[*, labels:any | expression:any] -> [* | n:int]
 word __ti-place
     " - " string-split let labels parts in
         parts list-length 2 == if
@@ -517,9 +517,9 @@ word __ti-place
 end
 compile-only
 
-#__ti-assemble [*, lines, labels | to] -> [* | bytes]
 # The table's lines (__ti-text's), as bytes in memory from `to` on when that
 # is not 0; the labels' places are noted.
+[*, lines:any, labels:any | to:any] -> [* | bytes:any]
 word __ti-assemble
     0 let ls labels to at in
         ls list-length for i in
@@ -558,18 +558,18 @@ word __ti-assemble
 end
 compile-only
 
-#_ti_swap [*, a | b] -> [*, b | a]
 # A string of compile-time code comes out as its two cells.
-:asm _ti_swap [*, a:rax | b:rdx] -> [*, b:rdx | a:rax] { }
+[*, a:rax | b:rdx] -> [*, b:rdx | a:rax]
+:asm _ti_swap { }
 ;
 
-#__ti-bytes [*, addr | len] -> [*, addr | len]
 # A string as its two cells.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __ti-bytes _ti_swap swap end
 compile-only
 
-#__ti-here-word [*, token | n] -> [*]
 # The word of a `type-of`, as the table is now.
+[*, token:any | n:int] -> [*]
 word __ti-here-word
     let tok n in
         __ti-types let types in
@@ -587,8 +587,8 @@ word __ti-here-word
 end
 compile-only
 
-#_ti-here [*] -> [*]
 # The table of what was asked for so far, in the place of the one before.
+[*] -> [*]
 word _ti-here
     __ti-types let types in
         types types __ti-chosen "l2_type_info" map-new __ti-text "\n" string-split map-new

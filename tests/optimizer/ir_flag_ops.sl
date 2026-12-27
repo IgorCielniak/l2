@@ -3,7 +3,7 @@ import stdlib.sl
 # Flags kept as values at -O3: joined in their bytes, compared with memory,
 # and asked by a branch after other work; and x / 2^s in x's own register.
 
-#joined [*, a, b | c] -> [* | r]
+[*, a:int, b:int | c:int] -> [* | r:int]
 word joined
     let a b c in
         a 3 == b 4 < bor c 0 != band
@@ -17,8 +17,8 @@ word joined
     end
 end
 
-#asked [*, p | n] -> [* | r]
 # Each compare is asked by a branch after loads, stores and sums.
+[*, p:ptr | n:int] -> [* | r:any]
 word asked
     0 0 let p n s i in
         while i n < do
@@ -38,9 +38,9 @@ word asked
     end
 end
 
-#compared [*, p | k] -> [* | r]
 # Loads whose compare is a value: a signed byte's, a dword's, a cell's; the
 # number too wide for the memory read; a store between.
+[*, p:ptr | k:int] -> [* | r:int]
 word compared
     let p k in
         p u8@ 200 > 1 *
@@ -56,8 +56,8 @@ word compared
     end
 end
 
-#read-once [*, p | k] -> [* | r]
 # Each cell of p is read once, by a compare or beside one.
+[*, p:ptr | k:int] -> [* | r:int]
 word read-once
     let p k in
         k p @ < p 8 + @ k < 2 * + k p 16 + @ >= 4 * +
@@ -69,7 +69,7 @@ word read-once
     end
 end
 
-#halved [* | x] -> [* | r]
+[* | int] -> [* | r:int]
 word halved
     let x in
         x 2 / x 8 / + x 1024 / bxor x -4 / +
@@ -78,13 +78,13 @@ word halved
 end
 wrapping
 
-#called [* | x] -> [* | r]
+[* | int] -> [* | r:int]
 word called
     dup 3 % 0 == if 7 + else 2 * end 1023 band
 end
 
-#across [*, a, b | n] -> [* | r]
 # A compare before a call, asked after it.
+[*, a:int, b:int | n:int] -> [* | r:any]
 word across
     0 let a b n s in
         while n 0 > do
@@ -96,7 +96,7 @@ word across
     end
 end
 
-#all-joined [*] -> [* | r]
+[*] -> [* | r:int]
 word all-joined
     0 0 0 let s a b in
         while a 7 < do

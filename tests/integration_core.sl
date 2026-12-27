@@ -8,8 +8,8 @@ import ../stdlib/io.sl
 }
 ;
 
-#core-slot-reserve [*] -> [*]
 # Compile time: the 16 bytes mem-slot points at, in .bss.
+[*] -> [*]
 word core-slot-reserve
     "core_slot: resq 2" ct-output-append-bss
 end

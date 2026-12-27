@@ -14,61 +14,61 @@
 # it was.  Eval'd code may itself import eval.sl and eval.  The session is
 # locked while an eval runs: evals from several threads run one at a time.
 
-#eval_guard [*] -> [*, depth, push, pop, caught, msg | free]
 # What eval runs eval'd code under, so that a throw the code does not
 # catch ends that eval (eval-ok? 0, the error told), not the program: word
 # pointers to the words that give how many tries run, enter a try (its
 # record), leave it, give the error a throw left, its message and free it.
 # An exception library defines its own over this one (except.sl does);
 # this one's are all 0: no guard.
+[*] -> [*, depth:int, push:int, pop:int, caught:int, msg:int | free:int]
 priority -1
 word eval_guard 0 0 0 0 0 0 end
 
-#_eval_text [*, a:ptr | n:int] -> [* | flag:flag]
+[*, a:ptr | n:int] -> [* | bool]
 :asm _eval_text {
 extern l2s_eval
     call l2s_eval
 }
 ;
 
-#_eval_file [*, path:ptr | n:int] -> [* | flag:flag]
+[*, path:ptr | n:int] -> [* | bool]
 :asm _eval_file {
 extern l2s_eval_file
     call l2s_eval_file
 }
 ;
 
-#eval [*, a:ptr | n:int] -> [* | flag:flag]
 # The text compiled and run: what it leaves and 1, or 0 alone when an
 # error ended it.
+[*, a:ptr | n:int] -> [* | bool]
 word eval &eval_guard drop _eval_text end
 
-#eval-file [*, path:ptr | n:int] -> [* | flag:flag]
 # The file's text compiled and run, as eval.
+[*, path:ptr | n:int] -> [* | bool]
 word eval-file &eval_guard drop _eval_file end
 
-#eval-ok? [*] -> [* | flag:flag]
 # The last eval ended without an error.
+[*] -> [* | bool]
 :asm eval-ok? {
 extern l2s_eval_ok
     call l2s_eval_ok
 }
 ;
 
-#compile-word [*, a:ptr | n:int] -> [* | xt:ptr]
 # The text compiled, not run: xt runs its top-level code (call it with
 # call); 0 when an error ended it.  Its definitions stay, as an eval's.
+[*, a:ptr | n:int] -> [* | xt:ptr]
 :asm compile-word {
 extern l2s_compile_word
     call l2s_compile_word
 }
 ;
 
-#jit-asm [*, a:ptr | n:int] -> [* | addr:ptr]
 # Assembly (NASM syntax, l2s's own assembler) placed in executable
 # memory: the address of its first instruction (0: it cannot be
 # assembled).  Labels it does not define are the session's words (w_NAME),
 # the runtime's and C functions.
+[*, a:ptr | n:int] -> [* | addr:ptr]
 :asm jit-asm {
 extern l2s_jit_asm
     call l2s_jit_asm

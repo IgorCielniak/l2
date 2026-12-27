@@ -67,8 +67,8 @@ global c_going          # 1: a go is waited for, 0: an evaluation
 #  The compiler
 # ---------------------------------------------------------------------------
 
-#c-send [*, addr | len] -> [*]
 # A line for l2s.
+[*, addr:ptr | len:int] -> [*]
 word c-send
     let a n in
         256 strbuf_new a n strbuf_append 10 strbuf_append_char
@@ -78,8 +78,8 @@ word c-send
     end
 end
 
-#c-send-num [*, word, len, num, rest | rest_len] -> [*]
 # "WORD NUM REST" for l2s.
+[*, word:ptr, len:int, num:int, rest:ptr | rest_len:int] -> [*]
 word c-send-num
     let a n num r rn in
         64 strbuf_new a n strbuf_append 32 strbuf_append_char num strbuf_append_int
@@ -88,8 +88,8 @@ word c-send-num
     end
 end
 
-#c-take [*] -> [*, addr, len | found]
 # A whole line of what came (a new string).
+[*] -> [*, addr:ptr|0, len:int | found:int]
 word c-take
     c_buf @ strbuf_str 10 index_of_byte
     let k in
@@ -101,8 +101,8 @@ word c-take
     end
 end
 
-#c-more [*] -> [* | ok]
 # More of l2s's answers read (0: it ended).
+[*] -> [* | ok:bool]
 word c-more
     c_buf @ 65536 strbuf_reserve c_buf!
     c_r @ c_buf @ strbuf_data c_buf @ strbuf_len + 65536 syscall.read
@@ -110,8 +110,8 @@ word c-more
     c_buf @ 8 + swap +! 1
 end
 
-#c-answer [*] -> [* | node]
 # l2s's next answer, the commands that come meanwhile taken; 0: it ended.
+[*] -> [* | node:ptr|0]
 word c-answer
     begin
         c-take if
@@ -125,8 +125,8 @@ word c-answer
     again
 end
 
-#c-wait-input [*] -> [* | ready]
 # Waits: 1 when l2s answers, 0 when something else came and was seen to.
+[*] -> [* | ready:bool]
 word c-wait-input
     24 alloc
     let p in
@@ -147,8 +147,8 @@ word c-wait-input
     end
 end
 
-#c-gone [*] -> [*]
 # l2s killed, if it runs.
+[*] -> [*]
 word c-gone
     c_pid @ if
         c_pid @ 9 kill ignore
@@ -156,8 +156,8 @@ word c-gone
     end
 end
 
-#c-reap [*] -> [* | status]
 # l2s is done: how it ended.
+[*] -> [* | status:int]
 word c-reap
     c_pid @ 0 waitpid nip 0 c_pid!
     c_w @ close ignore c_r @ close ignore
@@ -165,8 +165,8 @@ word c-reap
     c_stop @ if c_stop @ json_free 0 c_stop! end
 end
 
-#c-start [*] -> [* | ok]
 # l2s started, stopped before it reads the file, with the breakpoints.
+[*] -> [* | ok:bool]
 word c-start
     c-gone
     0 c_frame! "" c-emitted! 0 c_input!
@@ -192,18 +192,18 @@ word c-start
     1
 end
 
-#c-break-send [* | break] -> [*]
+[* | break:Cbreak] -> [*]
 word c-break-send let b:Cbreak in "break" b.num@ b.spec@ b.specn@ c-send-num end end
 
-#c-emitted! [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word c-emitted! str_copy c_seenn! c_seen! end
 
 # ---------------------------------------------------------------------------
 #  Going on
 # ---------------------------------------------------------------------------
 
-#c-text [*, node, key | key_len] -> [*, addr | len]
 # A string of the object ("" when there is none).
+[*, node:ptr, key:ptr | key_len:int] -> [*, addr:ptr | len:int]
 word c-text
     let nd a n in
         nd if nd a n json_get dup if json_str ret end drop end
@@ -211,14 +211,14 @@ word c-text
     end
 end
 
-#c-num [*, node, key | key_len] -> [* | n]
+[*, node:ptr, key:ptr | key_len:int] -> [* | n:int]
 word c-num let nd a n in nd if nd a n json_get dup if json_int end else 0 end end end
 
-#c-go [*, mode | len] -> [*]
 # l2s goes on until it stops where the user is to look, or ends.
+[*, mode:ptr | len:int] -> [*]
 word c-go 1 c_going! c-go-on 0 c_going! end
 
-#c-go-on [*, mode | len] -> [*]
+[*, mode:ptr | len:int] -> [*]
 word c-go-on
     c_moden! c_mode!
     c_pid @ 0 == if c-start not if ret end end
@@ -245,11 +245,11 @@ word c-go-on
     again
 end
 
-#c-stop [*] -> [* | state]
 # Where it is stopped (0: it is not).
+[*] -> [* | state:any]
 word c-stop c_stop @ dup if "stop" json_get end end
 
-#c-break-of [* | num] -> [* | break]
+[* | num:int] -> [* | break:any]
 word c-break-of
     let n in
         c_breaks @ da_len for i in c_breaks @ i da_get dup Cbreak.num@ n == if ret end drop end
@@ -257,8 +257,8 @@ word c-break-of
     end
 end
 
-#c-hit? [*, stop | num] -> [* | flag]
 # A stop to show: a breakpoint's when its condition holds.
+[*, stop:ptr | num:int] -> [* | bool]
 word c-hit?
     let s num in
         num 0 == if 1 ret end
@@ -280,8 +280,8 @@ word c-hit?
     end
 end
 
-#c-ended [*] -> [*]
 # The compile is over: how, and the breakpoints it never came to.
+[*] -> [*]
 word c-ended
     c-reap
     let s in
@@ -301,8 +301,8 @@ word c-ended
     c-temp-off
 end
 
-#c-temp-off [*] -> [*]
 # until's breakpoint gone.
+[*] -> [*]
 word c-temp-off
     0
     let i in
@@ -315,7 +315,7 @@ word c-temp-off
     end
 end
 
-#c-break-drop [*, break | i] -> [*]
+[*, break:Cbreak | i:int] -> [*]
 word c-break-drop
     let b:Cbreak i in
         c_pid @ if "delete" b.num@ "" c-send-num end
@@ -325,9 +325,9 @@ word c-break-drop
     end
 end
 
-#c-eval [*, expr | len] -> [*, addr, len | ok]
 # What the expression leaves, in the frame looked at (a new string; not ok:
 # why it cannot be computed).
+[*, expr:ptr | len:int] -> [*, addr:ptr, len:int | ok:bool]
 word c-eval
     let a n in
         "eval" c_frame @ a n c-send-num
@@ -344,8 +344,8 @@ word c-eval
     end
 end
 
-#c-error-text [*, addr | len] -> [*, addr' | len']
 # The first line of a diagnostic, without "error[...]: ".
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word c-error-text
     c-first
     let a n in
@@ -357,15 +357,15 @@ word c-error-text
     end
 end
 
-#c-first [*, addr | len] -> [*, addr | len']
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word c-first 2dup 10 index_of_byte dup 0 >= if nip else drop end end
 
 # ---------------------------------------------------------------------------
 #  Showing
 # ---------------------------------------------------------------------------
 
-#c-name [*, path | len] -> [*, addr | len]
 # The file as said: from the working directory when it is in it.
+[*, path:ptr | len:int] -> [*, addr:ptr | len:int]
 word c-name
     let a n in
         n g_cwdn @ > if
@@ -377,8 +377,8 @@ word c-name
     end
 end
 
-#c-line [*, path, len | line] -> [*, addr, len | ok]
 # A line of a file (its text read once).
+[*, path:ptr, len:int | line:int] -> [*, addr:ptr, len:int | ok:bool]
 word c-line
     let a n l in
         c_names @ strlist_len for i in
@@ -396,8 +396,8 @@ word c-line
     end
 end
 
-#c-put-line [*, path, len, line | col] -> [*]
 # "LINE<tab>text", and a mark under the column (0: none).
+[*, path:ptr, len:int, line:int | col:int] -> [*]
 word c-put-line
     let a n l col in
         l say-int "\t" put
@@ -414,8 +414,8 @@ word c-put-line
     end
 end
 
-#c-at [* | node] -> [*]
 # " at FILE:LINE" of a frame or a token (nothing when it is in no file).
+[* | node:ptr] -> [*]
 word c-at
     let nd in
         nd "line" c-num if
@@ -424,7 +424,7 @@ word c-at
     end
 end
 
-#c-frame-at [* | k] -> [* | frame]
+[* | k:int] -> [* | frame:ptr]
 word c-frame-at
     let k in
         c-stop "frames" json_get
@@ -432,8 +432,8 @@ word c-frame-at
     end
 end
 
-#c-show-stop [* | stop] -> [*]
 # Why it stopped, then where.
+[* | stop:ptr] -> [*]
 word c-show-stop
     let s in
         s "breakpoint" c-num if "Breakpoint " put s "breakpoint" c-num say-int ", " put end
@@ -447,8 +447,8 @@ word c-show-stop
     end
 end
 
-#c-no-code [*, addr | len] -> [*, addr | len]
 # A message without its "[code] ".
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word c-no-code
     let a n in
         n 0 > and-if a u8@ '[' == end if
@@ -459,9 +459,9 @@ word c-no-code
     end
 end
 
-#c-show-place [*] -> [*]
 # The frame's word and line, the user's line under it, what is new of the
 # text emitted.
+[*] -> [*]
 word c-show-place
     c-stop c_frame @ c-frame-at
     let s f in
@@ -506,8 +506,8 @@ word c-show-place
     end
 end
 
-#c-put-text [*, addr | len] -> [*]
 # Lines of a text, each after a bar.
+[*, addr:ptr | len:int] -> [*]
 word c-put-text
     lines
     let sl in
@@ -516,8 +516,8 @@ word c-put-text
     end
 end
 
-#c-show-expansion [* | stop] -> [*]
 # A text macro's text on a line, the token it is at in [ ].
+[* | stop:ptr] -> [*]
 word c-show-expansion
     "expansion" json_get
     let x in
@@ -533,8 +533,8 @@ word c-show-expansion
     end
 end
 
-#c-flat [*, addr | len] -> [*]
 # The text on one line: a run of blanks a space.
+[*, addr:ptr | len:int] -> [*]
 word c-flat
     let a n in
         n strbuf_new 0
@@ -555,8 +555,8 @@ word c-flat
     end
 end
 
-#c-lev-show [*, path, len | line] -> [*]
 # The lev this runs in shows the place (as lev-show).
+[*, path:ptr, len:int | line:int] -> [*]
 word c-lev-show
     let a n l in
         256 strbuf_new "\e]51;show " strbuf_append a n strbuf_append 58 strbuf_append_char
@@ -565,7 +565,7 @@ word c-lev-show
     end
 end
 
-#c-show-watches [*] -> [*]
+[*] -> [*]
 word c-show-watches
     c_watches @ strlist_len for i in
         i 1 + say-int ": " put c_watches @ i strlist_get put
@@ -576,8 +576,8 @@ word c-show-watches
     end
 end
 
-#c-show-cells [* | stack] -> [*]
 # A stack, its top last.
+[* | stack:ptr] -> [*]
 word c-show-cells
     let st in
         "<" put st "count" c-num say-int ">" put
@@ -592,7 +592,7 @@ word c-show-cells
     end
 end
 
-#c-where [*] -> [*]
+[*] -> [*]
 word c-where
     c-stop "frames" json_get
     let fs in
@@ -608,7 +608,7 @@ word c-where
     "" say
 end
 
-#c-locals [*] -> [*]
+[*] -> [*]
 word c-locals
     c_frame @ c-frame-at dup if "locals" json_get end
     let ls in
@@ -620,7 +620,7 @@ word c-locals
     end
 end
 
-#c-list [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word c-list
     trim
     let a n in
@@ -644,9 +644,9 @@ word c-list
     end
 end
 
-#c-emitted [*] -> [*]
 # What the word emitted, and what the compiler reads before it goes on with
 # the file.
+[*] -> [*]
 word c-emitted
     c-stop
     let s in
@@ -660,12 +660,12 @@ end
 #  Commands
 # ---------------------------------------------------------------------------
 
-#c-spec-shown [* | break] -> [*, addr | len]
+[* | break:Cbreak] -> [*, addr:ptr | len:int]
 word c-spec-shown let b:Cbreak in b.spec@ b.specn@ c-name end end
 
-#c-spec [*, addr | len] -> [*, addr | len]
 # A breakpoint's place for l2s: a line alone is one of the file stopped in, or
 # of the file compiled.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word c-spec
     let a n in
         a n parse_int nip if
@@ -676,8 +676,8 @@ word c-spec
     end
 end
 
-#c-break-add [*, addr, len | temp] -> [* | break]
 # "PLACE" or "PLACE if CONDITION".
+[*, addr:ptr, len:int | temp:int] -> [* | break:Cbreak]
 word c-break-add
     -rot trim "" 2swap 2dup " if " index_of
     let ca cn a n at in
@@ -693,7 +693,7 @@ word c-break-add
     end
 end
 
-#c-break [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word c-break
     trim dup 0 == if 2drop "break NAME, break FILE:LINE or break LINE, and if CONDITION" say ret end
     0 c-break-add
@@ -703,7 +703,7 @@ word c-break
     end
 end
 
-#c-break-say [* | break] -> [*]
+[* | break:Cbreak] -> [*]
 word c-break-say
     let b:Cbreak in
         "Breakpoint " put b.num@ say-int " at " put b c-spec-shown put
@@ -712,7 +712,7 @@ word c-break-say
     end
 end
 
-#c-delete [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word c-delete
     trim
     let a n in
@@ -732,7 +732,7 @@ word c-delete
     end
 end
 
-#c-info [*] -> [*]
+[*] -> [*]
 word c-info
     c_breaks @ da_len 0 == if "no breakpoints" say end
     c_breaks @ da_len for i in
@@ -747,13 +747,13 @@ word c-info
     c_errors @ not if "errors do not stop it (errors on)" say end
 end
 
-#c-stopped? [*] -> [* | flag]
+[*] -> [* | bool]
 word c-stopped?
     c_stop @ 0 == if "the compile is not running (run, or step)" say 0 ret end
     1
 end
 
-#c-help [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word c-help
     "break NAME | FILE:LINE | LINE (b)  a breakpoint: a macro, a compile-time word,
                       a handler, or a line of one; with if EXPR one that
@@ -786,7 +786,7 @@ Ctrl-C stops a compile that runs.  An empty line repeats step, next, stepi,
 finish or continue."
 end
 
-#c-unwatch [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word c-unwatch
     trim
     let a n in
@@ -801,7 +801,7 @@ word c-unwatch
     end
 end
 
-#c-set-frame [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word c-set-frame
     trim parse_int
     let k ok in
@@ -810,7 +810,7 @@ word c-set-frame
     end
 end
 
-#c-command [*, addr | len] -> [* | quit]
+[*, addr:ptr | len:int] -> [* | quit:int]
 word c-command
     trim
     dup 0 == if 2drop 0 ret end
@@ -870,15 +870,15 @@ end
 #  Commands from an editor (--control)
 # ---------------------------------------------------------------------------
 
-#c-copy [* | node] -> [* | node']
 # The node made again.
+[* | node:ptr] -> [* | node:ptr]
 word c-copy
     json_to_str
     let a n in a n json_parse a n str_free end
 end
 
-#c-state [*] -> [* | node]
 # l2db's state: l2s's stop, the frame's locals and the watches in it.
+[*] -> [* | node:ptr]
 word c-state
     c-stop c-copy
     let s in
@@ -905,8 +905,8 @@ word c-state
     end
 end
 
-#c-ctl-answer [*, id | looks] -> [*]
 # The answer to a command.
+[*, id:int | looks:bool] -> [*]
 word c-ctl-answer
     let id looks in
         # (made first: its evaluations wait for l2s, where other commands are
@@ -936,8 +936,8 @@ word c-ctl-answer
     end
 end
 
-#c-ctl-run [*, addr | len] -> [* | quit]
 # A line "ID COMMAND" run and answered.
+[*, addr:ptr | len:int] -> [* | quit:int]
 word c-ctl-run
     let a n in
         256 strbuf_new g_text! 0 g_ran! 0 g_new_bp!
@@ -961,8 +961,8 @@ word c-ctl-run
     end
 end
 
-#c-note [*, id, addr | len] -> [*]
 # A command that came while the compile runs answered.
+[*, id:int, addr:ptr | len:int] -> [*]
 word c-note
     let id a n in
         json_new_object "id" id json_new_int json_set
@@ -971,9 +971,9 @@ word c-note
     end
 end
 
-#c-while [*] -> [*]
 # The commands that came while it runs (while something is evaluated, they
 # wait).
+[*] -> [*]
 word c-while
     c_going @ not if ret end
     begin
@@ -1000,11 +1000,11 @@ word c-while
     again
 end
 
-#c-ctl-later [*, addr | len] -> [*]
 # A breakpoint set or deleted while it runs: l2s takes it as it goes.
+[*, addr:ptr | len:int] -> [*]
 word c-ctl-later c-ctl-run drop end
 
-#c-ctl-loop [*] -> [*]
+[*] -> [*]
 word c-ctl-loop
     begin
         ctl-line if
@@ -1016,8 +1016,8 @@ end
 
 # ---------------------------------------------------------------------------
 
-#c-main [* | first] -> [* | code]
 # l2db --ct: the arguments from first on.
+[* | first:int] -> [* | code:int]
 word c-main
     let first in
         argc first > and-if first arg "--control" streq end if

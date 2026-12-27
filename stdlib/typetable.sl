@@ -86,16 +86,16 @@ end
 #  Reading a table
 # ---------------------------------------------------------------------------
 
-#_tt_text [*, record:ptr | at:int] -> [*, addr:ptr | len:int]
 # The name there ("" for none).
+[*, record:ptr | at:int] -> [*, addr:ptr | len:int]
 word _tt_text
     dup 0 == if 2drop "" ret end
     + dup 2 - u16@
 end
 
-#tt_in_bytes [*, addr:ptr | len:int] -> [* | table:TypeTable]
 # The table somewhere in the bytes, which a program's file or an object may
 # be; 0 when there is none.
+[*, addr:ptr | len:int] -> [* | table:TypeTable]
 word tt_in_bytes
     let a n in
         begin
@@ -111,12 +111,12 @@ word tt_in_bytes
     end
 end
 
-#tt_count [* | table:TypeTable] -> [* | n:int]
 # How many types the table has.
+[* | table:TypeTable] -> [* | n:int]
 word tt_count TypeTable.count@ end
 
-#tt_at [*, table:TypeTable | i:int] -> [* | T:TypeInfo]
 # The i-th type, from 0; 0 when there is none.
+[*, table:TypeTable | i:int] -> [* | T:TypeInfo]
 word tt_at
     let t:TypeTable i in
         i 0 < i t.count@ >= or if 0 as TypeInfo ret end
@@ -124,8 +124,8 @@ word tt_at
     end
 end
 
-#tt_find [*, table:TypeTable, name:ptr | len:int] -> [* | T:TypeInfo]
 # The type of that name; 0 when the table has none.
+[*, table:TypeTable, name:ptr | len:int] -> [* | T:TypeInfo]
 word tt_find
     let t:TypeTable a n in
         t.count@ for i in t i tt_at let ty in ty type_name a n streq if ty ret end end end
@@ -133,26 +133,26 @@ word tt_find
     end
 end
 
-#type_name [* | T:TypeInfo] -> [*, addr:ptr | len:int]
+[* | T:TypeInfo] -> [*, addr:ptr | len:int]
 word type_name dup TypeInfo.name@ _tt_text end
 
-#type_form [* | T:TypeInfo] -> [* | form:int]
 # TF_STRUCT, TF_CSTRUCT, TF_CUNION, TF_ENUM, TF_BITS, TF_VARIANT or TF_CASE.
+[* | T:TypeInfo] -> [* | form:int]
 word type_form TypeInfo.form@ end
 
-#type_size [* | T:TypeInfo] -> [* | bytes:int]
 # A struct's bytes, a variant's largest record's; an enum's or a bits type's 8.
+[* | T:TypeInfo] -> [* | bytes:int]
 word type_size TypeInfo.bytes@ end
 
-#type_align [* | T:TypeInfo] -> [* | bytes:int]
+[* | T:TypeInfo] -> [* | bytes:int]
 word type_align TypeInfo.align@ end
 
-#type_len [* | T:TypeInfo] -> [* | n:int]
 # How many members it has: fields, names or cases.
+[* | T:TypeInfo] -> [* | n:int]
 word type_len TypeInfo.count@ end
 
-#type_member [*, T:TypeInfo | i:int] -> [* | m:MemberInfo]
 # The i-th member, from 0; 0 when there is none.
+[*, T:TypeInfo | i:int] -> [* | m:MemberInfo]
 word type_member
     let t:TypeInfo i in
         i 0 < i t.count@ >= or if 0 as MemberInfo ret end
@@ -160,8 +160,8 @@ word type_member
     end
 end
 
-#type_member_find [*, T:TypeInfo, name:ptr | len:int] -> [* | m:MemberInfo]
 # The member of that name; 0 when there is none.
+[*, T:TypeInfo, name:ptr | len:int] -> [* | m:MemberInfo]
 word type_member_find
     let t:TypeInfo a n in
         t.count@ for i in t i type_member let m in m member_name a n streq if m ret end end end
@@ -169,9 +169,9 @@ word type_member_find
     end
 end
 
-#type_member_of [*, T:TypeInfo | value] -> [* | m:MemberInfo]
 # The member with that value: an enum's name, a variant's case by its tag;
 # 0 when there is none.
+[*, T:TypeInfo | value:int] -> [* | m:MemberInfo]
 word type_member_of
     let t:TypeInfo x in
         t.count@ for i in t i type_member let m in m MemberInfo.value@ x == if m ret end end end
@@ -179,51 +179,51 @@ word type_member_of
     end
 end
 
-#member_name [* | m:MemberInfo] -> [*, addr:ptr | len:int]
+[* | m:MemberInfo] -> [*, addr:ptr | len:int]
 word member_name dup MemberInfo.name@ _tt_text end
 
-#member_kind [* | m:MemberInfo] -> [*, addr:ptr | len:int]
 # The name of what it holds, as the source has it: i32, Color, Node*; "" for
 # bytes, a name or a case.
+[* | m:MemberInfo] -> [*, addr:ptr | len:int]
 word member_kind dup MemberInfo.kind@ _tt_text end
 
-#member_type [* | m:MemberInfo] -> [* | T:TypeInfo]
 # Its type (see the format); 0 when it has none in the table.
+[* | m:MemberInfo] -> [* | T:TypeInfo]
 word member_type
     dup MemberInfo.type@ dup if + else nip end as TypeInfo
 end
 
-#member_what [* | m:MemberInfo] -> [* | what:int]
 # TM_NONE, TM_INT, TM_UINT, TM_FLOAT, TM_PTR, TM_TYPE, TM_STRUCT or TM_BYTES.
+[* | m:MemberInfo] -> [* | what:int]
 word member_what MemberInfo.what@ end
 
-#member_count [* | m:MemberInfo] -> [* | n:int]
 # How many elements an array has; -1 when it is none.
+[* | m:MemberInfo] -> [* | n:int]
 word member_count MemberInfo.count@ end
 
-#member_size [* | m:MemberInfo] -> [* | bytes:int]
 # The bytes of the field, of an array's element.
+[* | m:MemberInfo] -> [* | bytes:int]
 word member_size MemberInfo.bytes@ end
 
-#member_offset [* | m:MemberInfo] -> [* | bytes:int]
 # How far a field is from its struct's start.
+[* | m:MemberInfo] -> [* | bytes:int]
 word member_offset MemberInfo.value@ end
 
-#member_value [* | m:MemberInfo] -> [* | value]
 # The value of an enum's or bits type's name, a case's tag.
+[* | m:MemberInfo] -> [* | value:int]
 word member_value MemberInfo.value@ end
 
-#member_addr [*, p:ptr, m:MemberInfo | i:int] -> [* | addr:ptr]
 # Where the field of the struct at p is; an array's element i (0 for a field
 # that is none).
+[*, p:ptr, m:MemberInfo | i:int] -> [* | addr:ptr]
 word member_addr
     let p m:MemberInfo i in p m.value@ + i m.bytes@ * + end
 end
 
-#member_load [*, p:ptr, m:MemberInfo | i:int] -> [* | x]
 # The value of the field, or an array's element i: an integer, the bits of a
 # float (an f32's as a float), an address; a struct in it or bytes: where
 # they are.
+[*, p:ptr, m:MemberInfo | i:int] -> [* | any]
 word member_load
     let p m:MemberInfo i in
         p m i member_addr
@@ -232,11 +232,11 @@ word member_load
     end
 end
 
-#_tt_in_place? [* | m:MemberInfo] -> [* | flag:flag]
 # What it holds is no value of a cell: a struct, or bytes.
+[* | m:MemberInfo] -> [* | bool]
 word _tt_in_place? MemberInfo.what@ TM_STRUCT >= end
 
-#_tt_cell [*, addr:ptr, bytes:int | what:int] -> [* | x]
+[*, addr:ptr, bytes:int | what:int] -> [* | any]
 word _tt_cell
     let a n what in
         what TM_FLOAT == n 4 == and if a f32@ ret end
@@ -258,9 +258,9 @@ struct TypeBuilder
     field types ptr             # a dyn_arr of where the types in the list are
 end
 
-#tt_new [*] -> [* | own b:TypeBuilder]
 # A table to fill: tt_add each type, tt_member! their members (a member's type
 # is one added before), then tt_done.
+[*] -> [* | own b:TypeBuilder]
 word tt_new
     TypeBuilder.size halloc as TypeBuilder
     let b:TypeBuilder in
@@ -270,8 +270,8 @@ word tt_new
     end
 end
 
-#_tt_name [*, b:TypeBuilder, addr:ptr | len:int] -> [* | at:int]
 # A name added; where it is.
+[*, b:TypeBuilder, addr:ptr | len:int] -> [* | at:int]
 word _tt_name
     0xffff min
     let b:TypeBuilder a n in
@@ -281,8 +281,8 @@ word _tt_name
     end
 end
 
-#tt_add [*, b:TypeBuilder, name:ptr, len:int, form:int, bytes:int, align:int | count:int] -> [* | t:int]
 # A type with room for count members (each to be given by tt_member!).
+[*, b:TypeBuilder, name:ptr, len:int, form:int, bytes:int, align:int | count:int] -> [* | t:int]
 word tt_add
     let b:TypeBuilder a n form bytes align count in
         b.text@ strbuf_len
@@ -300,8 +300,8 @@ word tt_add
     end
 end
 
-#tt_member! [*, b:TypeBuilder, t:int, i:int, name:ptr, len:int, kind:ptr, kind_len:int, what:int, type:int, count:int, bytes:int | value] -> [*]
 # The member i of the type t; type: what tt_add gave for its type (0: none).
+[*, b:TypeBuilder, t:int, i:int, name:ptr, len:int, kind:ptr, kind_len:int, what:int, type:int, count:int, bytes:int | value:int] -> [*]
 word tt_member!
     let b:TypeBuilder t i a n ka kn what type count bytes value in
         b a n _tt_name kn if b ka kn _tt_name else 0 end
@@ -317,8 +317,8 @@ word tt_member!
     end
 end
 
-#tt_done [* | own b:TypeBuilder] -> [* | own table:TypeTable]
 # The table (on the heap: hfree it); the builder is freed.
+[* | own b:TypeBuilder] -> [* | own table:TypeTable]
 word tt_done
     let b:TypeBuilder in
         b.text@ strbuf_len b.types@ strbuf_len
@@ -350,10 +350,10 @@ struct TypeShow
     field stop int      # (where width is reached)
 end
 
-#type_show [*, sb:ptr, v:any, T:TypeInfo | how:TypeShow] -> [* | sb:ptr]
 # v, a value of the type T (a struct's or variant's address, an enum's or bits
 # type's number), appended as derive.sl's show writes it: Point(x: 1, y: 2),
 # Color.red, Perm.r|Perm.w, Shape.rect(w: 3, h: 4), Point(nil).
+[*, sb:ptr, v:any, T:TypeInfo | how:TypeShow] -> [* | sb:ptr]
 word type_show
     let sb v ty how:TypeShow in
         how.width@ if sb strbuf_len how.width@ + else 0x7fffffffffffffff end how.stop!
@@ -361,18 +361,18 @@ word type_show
     end
 end
 
-#_ts_full? [*, sb:ptr | how:TypeShow] -> [* | flag:flag]
+[*, sb:ptr | how:TypeShow] -> [* | bool]
 word _ts_full? TypeShow.stop@ swap strbuf_len <= end
 
-#_ts_f32 [* | bits:int] -> [* | x:float]
-:asm _ts_f32 [* | bits:int:rax] -> [* | x:float:xmm0] {
+[* | bits:int:rax] -> [* | float:xmm0]
+:asm _ts_f32 {
     movd xmm0, eax
     cvtss2sd xmm0, xmm0
 }
 ;
 
-#_ts_read [*, addr:ptr, bytes:int, what:int | how:TypeShow] -> [*, x | ok:flag]
 # A value of the program's.
+[*, addr:ptr, bytes:int, what:int | how:TypeShow] -> [*, any | ok:bool]
 word _ts_read
     let a n what how:TypeShow in
         how.read@ 0 == if a n what _tt_cell 1 ret end
@@ -383,13 +383,13 @@ word _ts_read
     end
 end
 
-#_ts_unread [*, sb:ptr | addr:ptr] -> [* | sb:ptr]
+[*, sb:ptr | addr:ptr] -> [* | sb:ptr]
 word _ts_unread
     let sb a in sb "<cannot read 0x" strbuf_append a as int strbuf_append_hex ">" strbuf_append end
 end
 
-#_ts_value [*, sb:ptr, v:any, T:TypeInfo, how:TypeShow | level:int] -> [* | sb:ptr]
 # type_show; level: how many structs the value is in.
+[*, sb:ptr, v:any, T:TypeInfo, how:TypeShow | level:int] -> [* | sb:ptr]
 word _ts_value
     let sb v ty:TypeInfo how level in
         ty type_name let a n in
@@ -417,8 +417,8 @@ word _ts_value
     end
 end
 
-#_ts_bits [*, sb:ptr, v:int | T:TypeInfo] -> [* | sb:ptr]
 # The names of v's bits, those without one as a number.
+[*, sb:ptr, v:int | T:TypeInfo] -> [* | sb:ptr]
 word _ts_bits
     dup type_name 0 let sb v ty:TypeInfo a n some in
         ty.count@ for i in
@@ -439,8 +439,8 @@ word _ts_bits
     end
 end
 
-#_ts_fields [*, sb:ptr, p:ptr, T:TypeInfo, how:TypeShow | level:int] -> [* | sb:ptr]
 # "(x: 1, y: 2)".
+[*, sb:ptr, p:ptr, T:TypeInfo, how:TypeShow | level:int] -> [* | sb:ptr]
 word _ts_fields
     let sb p ty:TypeInfo how:TypeShow level in
         sb "(" strbuf_append sb!
@@ -460,9 +460,9 @@ word _ts_fields
     end
 end
 
-#_ts_counted [*, sb:ptr, p:ptr, T:TypeInfo, i:int | how:TypeShow] -> [*, sb:ptr | done:flag]
 # The address in the field i as the text there, when the next field is its
 # length (name and name_len) and the text can be read.
+[*, sb:ptr, p:ptr, T:TypeInfo, i:int | how:TypeShow] -> [*, sb:ptr | done:bool]
 word _ts_counted
     let sb p ty:TypeInfo i how in
         ty i 1 + type_member ty i type_member let n:MemberInfo m:MemberInfo in
@@ -477,8 +477,8 @@ word _ts_counted
     end
 end
 
-#_ts_array [*, sb:ptr, p:ptr, m:MemberInfo, how:TypeShow | level:int] -> [* | sb:ptr]
 # "[1, 2, 3]", of the array at p.
+[*, sb:ptr, p:ptr, m:MemberInfo, how:TypeShow | level:int] -> [* | sb:ptr]
 word _ts_array
     let sb p m:MemberInfo how:TypeShow level in
         sb "[" strbuf_append sb!
@@ -491,8 +491,8 @@ word _ts_array
     end
 end
 
-#_ts_member [*, sb:ptr, p:ptr, m:MemberInfo, how:TypeShow | level:int] -> [* | sb:ptr]
 # One value of a field's, which is at p.
+[*, sb:ptr, p:ptr, m:MemberInfo, how:TypeShow | level:int] -> [* | sb:ptr]
 word _ts_member
     let sb p m:MemberInfo how:TypeShow level in
         m.what@ TM_BYTES == if
@@ -517,9 +517,9 @@ end
 
 const _TS_TEXT 60       # the bytes of a text shown
 
-#type_show_text [*, sb:ptr, addr:ptr, len:int | how:TypeShow] -> [*, sb:ptr | ok:flag]
 # The text there in quotes (its first 60 bytes); len -1: up to its NUL.  ok 0:
 # it cannot be read, and nothing is appended.
+[*, sb:ptr, addr:ptr, len:int | how:TypeShow] -> [*, sb:ptr | ok:bool]
 word type_show_text
     _TS_TEXT 8 + strbuf_new let sb a n how t in
         n 0 < if _TS_TEXT 1 + else n _TS_TEXT 1 + min end for i in
@@ -531,9 +531,9 @@ word type_show_text
     end
 end
 
-#strbuf_append_quoted [*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 # The text in quotes as L2 writes it (another byte as \xNN), 60 bytes at most
 # (then ... after the quote).
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word strbuf_append_quoted
     0 let sb a n i in
         sb 34 strbuf_append_char sb!

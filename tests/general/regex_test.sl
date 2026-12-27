@@ -6,12 +6,12 @@ import is.sl
 # regex.sl: Python's syntax, matched by backtracking.  Written with the test
 # runner of test.sl.
 
-#found [*, text, text_len, pattern | pattern_len] -> [* | flag]
+[*, text:ptr, text_len:int, pattern:ptr | pattern_len:int] -> [* | bool]
 word found regex_matches? 0 != end
 
-#group [*, pattern, pattern_len, text, text_len | g] -> [*, addr | len]
 # Group g of the first match of the pattern in the text (a part of the
 # text), or "" when it did not match.
+[*, pattern:ptr, pattern_len:int, text:ptr, text_len:int | g:int] -> [*, addr:ptr | len:int]
 word group
     let p pn t tn g in
         p pn 0 regex_compile
@@ -24,17 +24,17 @@ word group
     end
 end
 
-#special? [* | byte] -> [* | flag]
 # Whether the byte is neither a letter nor a digit.
+[* | byte:int] -> [* | bool]
 word special?
     let b in
         b is? [48..57 | 65..90 | 97..122] not
     end
 end
 
-#escape [*, addr | len] -> [*, addr | len]
 # A pattern matching exactly the string: a backslash before each byte that
 # is not a letter or a digit (free it with str_free).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word escape
     let a n in
         n 2 * strbuf_new

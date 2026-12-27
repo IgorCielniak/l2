@@ -9,24 +9,24 @@ global g_lev_tool           # the editor this test built (a path), or 0
 
 const PRICES "import stdlib.sl
 
-#area [*, x:int | y:int] -> [* | n:int]
+[*, int | y:int] -> [* | n:int]
 word area
     let x y in
         x y > if x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end else 0 end
     end
 end
 
-#price [*, x:int | y:int] -> [* | n:int]
+[*, int | y:int] -> [* | n:int]
 word price
     let x y in
         x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end 7 +
     end
 end
 
-#limit [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word limit 0 max 50 min dup 25 == if drop 0 end dup 13 == if drop 1 end end
 
-#third [*, x:int | y:int] -> [* | n:int]
+[*, int | y:int] -> [* | n:int]
 word third
     let x y in
         x y + 0 max 50 min dup 25 == if drop 0 end dup 13 == if drop 1 end
@@ -37,8 +37,8 @@ end
 word main 5 3 area puti 1 2 price puti 4 5 third puti cr 0 end
 "
 
-#lev-on [*, text, text_len, keys | keys_len] -> [*]
 # The editor run on e.sl with the text and the keys; `out` is the screen.
+[*, text:ptr, text_len:int, keys:ptr | keys_len:int] -> [*]
 word lev-on
     let ta tn ka kn in
         "e.sl" ta tn write-scratch 2drop
@@ -72,7 +72,7 @@ end
 @timeout 300000
 test "gX: the name asked for, all places replaced, one undo, and the words compared"
     PRICES ":repeated\r\ngXcost\r\n:w\r\n:same\r" lev-on
-    "e.sl" read-scratch "[*, x:int | y:int] -> [* | x2:int]\nword cost\n    let x y in\n" assert-contains
+    "e.sl" read-scratch "[*, x:int | y:int] -> [* | int]\nword cost\n    let x y in\n" assert-contains
     "e.sl" read-scratch "x y > if x y cost else 0 end\n" assert-contains
     "e.sl" read-scratch "        x y cost 7 +\n" assert-contains
     "e.sl" read-scratch "        x y cost *\n" assert-contains

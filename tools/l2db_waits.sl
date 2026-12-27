@@ -42,8 +42,8 @@ global g_wt_hide
 #  Who holds which lock
 # ---------------------------------------------------------------------------
 
-#wt-took [*, lock, what | rip] -> [*]
 # The thread that runs asks for the lock.
+[*, lock:any, what:int | rip:int] -> [*]
 word wt-took
     let m what at in
         g_wt_held @ not if 64 da_new g_wt_held! HELD_STACK 8 * alloc g_wt_buf! end
@@ -55,8 +55,8 @@ word wt-took
     end
 end
 
-#wt-gave [* | lock] -> [*]
 # It gives it back (one of another thread, when it has not got it itself).
+[* | lock:any] -> [*]
 word wt-gave
     let m in
         g_wt_held @ not if ret end
@@ -76,15 +76,15 @@ word wt-gave
     end
 end
 
-#wt-forget [*] -> [*]
+[*] -> [*]
 word wt-forget g_wt_held @ if g_wt_held @ da_free 0 g_wt_held! g_wt_buf @ HELD_STACK 8 * free end 0 g_wt_look! end
 
 # ---------------------------------------------------------------------------
 #  The user's place
 # ---------------------------------------------------------------------------
 
-#wt-user? [* | file] -> [* | flag]
 # The file is none of L2's own (stdlib/ and libs/, beside each other).
+[* | file:int] -> [* | bool]
 word wt-user?
     file-name
     let a n in
@@ -96,8 +96,8 @@ word wt-user?
     end
 end
 
-#wt-lib? [*, name | len] -> [* | flag]
 # The word is of threads.sl, as far as its name says.
+[*, name:ptr | len:int] -> [* | bool]
 word wt-lib?
     let a n in
         a n "threads.sl:" starts_with? a n "_tc_" starts_with? or if 1 ret end
@@ -105,9 +105,9 @@ word wt-lib?
     end
 end
 
-#wt-user-at [*, rip, hide:int, stack:ptr, cells | live] -> [*, address, hide:int | ok]
 # The first frame in the user's own files, from the code at rip on through
 # the return addresses in the cells (live: they are in the program).
+[*, rip:int, hide:int, stack:ptr, cells:int | live:int] -> [*, address:any, hide:int | ok:bool]
 word wt-user-at
     let a h p n live in
         0 g_wt_vian!
@@ -138,16 +138,16 @@ word wt-user-at
     end
 end
 
-#wt-user-now [*] -> [*, address, hide | ok]
 # ... of the thread whose registers g_regs has.
+[*] -> [*, address:any, hide:int | ok:bool]
 word wt-user-now rip g_hide @ rsp as ptr 512 g_base_rsp @ rsp - 8 / 0 max min 1 wt-user-at end
 
-#wt-place-put [*, address | hide] -> [*]
 # "at FILE:LINE (WORD)", or "in WORD".
+[*, address:int | hide:int] -> [*]
 word wt-place-put 2dup frame-line nip if "at " else "in " end put wt-line-put end
 
-#wt-line-put [*, address | hide] -> [*]
 # "FILE:LINE (WORD)", or "WORD".
+[*, address:int | hide:int] -> [*]
 word wt-line-put
     let a h in
         a h frame-line
@@ -155,9 +155,9 @@ word wt-line-put
     end
 end
 
-#wt-from [*] -> [*]
 # After the place of the thread whose registers g_regs has: the user's that led
 # there, when it is another one.
+[*] -> [*]
 word wt-from
     wt-user-now
     let a h ok in ok a rip != h g_hide @ != or and if ", called " put a h wt-place-put end end
@@ -167,8 +167,8 @@ end
 #  A lock's name
 # ---------------------------------------------------------------------------
 
-#wt-sym-put [* | i] -> [*]
 # The name of a variable as written.
+[* | i:int] -> [*]
 word wt-sym-put
     g_elf @ swap elf_sym_name
     let a n in
@@ -178,9 +178,9 @@ word wt-sym-put
     end
 end
 
-#wt-name-put [* | address] -> [*]
 # The variable that is there or holds the address, else the address, and what is
 # known of it: "0x7f0010 (forks@ + 16)".
+[* | address:int] -> [*]
 word wt-name-put
     let m in
         -1 4096 0
@@ -215,8 +215,8 @@ end
 #  What each thread waits for
 # ---------------------------------------------------------------------------
 
-#wt-find [* | rt] -> [*]
 # One more in g_wt_list: the thread, whose registers g_regs has.
+[* | rt:Rt] -> [*]
 word wt-find
     let t:Rt in
         R_RDI reg WT_FUTEX 0
@@ -247,8 +247,8 @@ word wt-find
     end
 end
 
-#wt-of [* | num] -> [* | i]
 # Where the thread is in g_wt_list (-1: it does not wait).
+[* | num:int] -> [* | i:int]
 word wt-of
     let n in
         g_wt_list @ da_len WAITS_CELLS / for i in g_wt_list @ i WAITS_CELLS * da_get n == if i WAITS_CELLS * ret end end
@@ -256,9 +256,9 @@ word wt-of
     end
 end
 
-#wt-has? [* | i] -> [* | flag]
 # The i-th lock asked for is held: not the one its thread waits for, nor
 # given back while it waits for a condition.
+[* | i:int] -> [* | bool]
 word wt-has?
     let i in
         g_wt_held @ i HELD_CELLS * da_get g_wt_held @ i HELD_CELLS * 1 + da_get
@@ -278,9 +278,9 @@ word wt-has?
     end
 end
 
-#wt-holders [*, num | lock] -> [* | n]
 # ", which thread 3 holds since d.sl:10 (two)", or ", which thread 3 holds, taken in
 # two": how many do.
+[*, num:any | lock:any] -> [* | n:int]
 word wt-holders
     let num m in
         0
@@ -306,9 +306,9 @@ word wt-holders
     end
 end
 
-#wt-say [*, i | asked] -> [* | asked]
 # The line of the i-th of g_wt_list, whose registers g_regs has (asked: more
 # if the holder of a lock is not known).
+[*, i:int | asked:a] -> [* | asked:a]
 word wt-say
     let i asked in
         "  thread " put g_wt_list @ i da_get say-int " waits" put
@@ -335,9 +335,9 @@ word wt-say
     end
 end
 
-#wt-each [* | word] -> [*]
 # The word called with each thread (an Rt), its registers in g_regs and its
 # stacks' tops known.
+[* | word:ptr] -> [*]
 word wt-each
     rt-set g_hide @ 216 alloc
     let w s n hide save in
@@ -356,16 +356,16 @@ word wt-each
     end
 end
 
-#wt-say-one [* | rt] -> [*]
+[* | rt:Rt] -> [*]
 word wt-say-one Rt.num@ wt-of 0 wt-say if 1 g_wt_asked! end end
 
 global g_wt_asked               # a lock's holder was not known
 
 global g_wt_sum                 # wt-sum's (a strbuf; 0: no deadlock was told)
 
-#wt-sum [*] -> [*]
 # The same in short: "thread 2 waits for a lock that thread 3 holds, thread 3 for one
 # that thread 2 holds", or what they wait for when it is no lock.
+[*] -> [*]
 word wt-sum
     g_wt_sum @ if g_wt_sum @ strbuf_free end
     64 strbuf_new 0
@@ -402,8 +402,8 @@ word wt-sum
     end
 end
 
-#wt-holder [* | lock] -> [* | num]
 # A thread that holds it (0: it is not known).
+[* | lock:any] -> [* | num:any]
 word wt-holder
     let m in
         g_wt_held @ not if 0 ret end
@@ -414,8 +414,8 @@ word wt-holder
     end
 end
 
-#wt-tell [*] -> [*]
 # All threads wait: a line for each, with what for.
+[*] -> [*]
 word wt-tell
     64 da_new g_wt_list! 0 g_wt_asked!
     &wt-find wt-each &wt-say-one wt-each wt-sum
@@ -427,8 +427,8 @@ end
 #  thread N
 # ---------------------------------------------------------------------------
 
-#wt-look [* | num] -> [*]
 # The thread is the one looked at, until the program is to go on.
+[* | num:int] -> [*]
 word wt-look
     let num in
         wt-look-off
@@ -449,7 +449,7 @@ word wt-look
     end
 end
 
-#wt-look-at [* | rt] -> [*]
+[* | rt:Rt] -> [*]
 word wt-look-at
     let t:Rt in
         g_wt_regs @ not if 216 alloc g_wt_regs! end
@@ -459,8 +459,8 @@ word wt-look-at
     end
 end
 
-#wt-look-off [*] -> [*]
 # The thread that runs is looked at again.
+[*] -> [*]
 word wt-look-off
     g_wt_look @ not if ret end
     g_regs @ g_wt_regs @ 216 memcpy 2drop 0 g_wt_look!

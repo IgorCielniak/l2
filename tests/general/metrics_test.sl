@@ -28,8 +28,8 @@ word numbers
     "answer" "Asked for." METRIC_COUNT q( 42 ) gauge_call
 end
 
-#near? [*, x | exact] -> [* | flag]
 # Not further than 1/31 off (3.2 %).
+[*, int | exact:int] -> [* | bool]
 word near? let x e in x e - abs 31 * e <= end end
 
 word percentiles

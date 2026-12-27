@@ -11,13 +11,13 @@ global zero
 word sq dup * end
 word two 2 end
 
-#apply [*, x | xt] -> [* | y]
+[*, int | xt:ptr] -> [* | y:any]
 word apply call end
 
-#twice [*, x | xt] -> [* | y]
+[*, int | xt:ptr] -> [* | y:any]
 word twice dup >r call r> call end
 
-#each [*, n | xt] -> [*]
+[*, n:int | xt:ptr] -> [*]
 word each
     let n xt in
         0 while dup n < do
@@ -27,31 +27,31 @@ word each
     end
 end
 
-#vary [*, n | xt] -> [*]
 # a value called for on one way, a constant on the other
+[*, n:int | xt:ptr] -> [*]
 word vary
     swap 0 > if call else drop 5 end puti cr
 end
 
-#loopcall [* | n] -> [*]
+[* | n:int] -> [*]
 word loopcall
     0 swap for &two call + end puti cr
 end
 
-#mixed [* | n] -> [*]
 # a call on one way only
+[* | n:int] -> [*]
 word mixed
     dup 0 > if 1 &two call drop else 0 end + puti cr
 end
 
-#deep [* | k] -> [* | x]
+[* | k:any] -> [* | any]
 word deep
     >r 10 20 30 40 r> zero @ + pick nip nip nip nip
 end
 
 extern int snprintf(char* buf, long size, const char* fmt, ...)
 
-#formatted [*, a | b] -> [*]
+[*, a:int | b:int] -> [*]
 word formatted
     64 alloc
     let a b buf in
@@ -62,7 +62,7 @@ word formatted
     end
 end
 
-#cmd [*, addr | len] -> [* | n]
+[*, addr:ptr | len:int] -> [* | n:int]
 word cmd
     match
         ["hi"] => 1

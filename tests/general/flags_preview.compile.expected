@@ -1,5 +1,5 @@
 [preview] compile-time execution trace:
-1. immediate mem.sl:__oom_data @stdlib/mem.sl:9:0
+1. immediate mem.sl:__oom_data @stdlib/mem.sl:10:0
    stack-before: (empty)
    stack-after:  (empty)
 [preview] transformed source (post-macro + post-compile-time):

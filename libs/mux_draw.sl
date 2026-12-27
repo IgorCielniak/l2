@@ -45,9 +45,9 @@ const __BLANK 32
 #  Styles by name
 # ---------------------------------------------------------------------------
 
-#__color_named [* | s:str] -> [* | color:int]
 # A VtStyle's colour: a name, `colour123`, `#rrggbb`, `default`; -1 for none
 # of these.
+[* | s:str] -> [* | color:int]
 word __color_named
     let s:str in
         s "default" streq_ci s "terminal" streq_ci or if 0 ret end
@@ -65,9 +65,9 @@ word __color_named
     end
 end
 
-#mux_style [*, text:str | style:VtStyle] -> [* | ok:flag]
 # Changes the style by what the text says: `fg=red,bg=#102030,bold,noreverse`,
 # or `default` for none of all that.
+[*, text:str | style:VtStyle] -> [* | ok:bool]
 word mux_style
     let text:str style:VtStyle in
         1 let ok in
@@ -108,8 +108,8 @@ word mux_style
     end
 end
 
-#mux_attr [*, m:Mux, text:str | base:int] -> [* | attr:int]
 # The cells' attribute of a style given by name, changed from another one.
+[*, m:Mux, text:str | base:int] -> [* | attr:int]
 word mux_attr
     let m:Mux text:str base in
         text.len 0 == if base ret end
@@ -126,11 +126,11 @@ end
 #  Clients
 # ---------------------------------------------------------------------------
 
-#__blank_cells [*, cells_:ptr | n:int] -> [*]
+[*, cells_:ptr | n:int] -> [*]
 word __blank_cells let cells_ n in n for i in cells_ i cells + __BLANK ! end end end
 
-#__client_grids [*, c_:MuxClient, rows:int | cols:int] -> [*]
 # Its size, with empty grids.
+[*, c_:MuxClient, rows:int | cols:int] -> [*]
 word __client_grids
     let c_:MuxClient rows cols in
         rows 1 max VT_MAX_ROWS min rows! cols 1 max VT_MAX_COLS min cols!
@@ -150,8 +150,8 @@ word __client_grids
     end
 end
 
-#mux_client_new [*, m:Mux, rows:int, cols:int, colors:int | name:str] -> [* | c:MuxClient]
 # A client that shows nothing yet.
+[*, m:Mux, rows:int, cols:int, colors:int | name:str] -> [* | c:MuxClient]
 word mux_client_new
     let m:Mux rows cols colors name:str in
         MuxClient.size halloc dup MuxClient.size memzero as MuxClient let c_:MuxClient in
@@ -166,7 +166,7 @@ word mux_client_new
     end
 end
 
-#mux_client_free [* | c:MuxClient] -> [*]
+[* | c:MuxClient] -> [*]
 word mux_client_free
     let c_:MuxClient in
         c_.m@ let m:Mux in
@@ -183,8 +183,8 @@ word mux_client_free
     end
 end
 
-#mux_client_resize [*, c:MuxClient, rows:int | cols:int] -> [*]
 # The terminal has another size.
+[*, c:MuxClient, rows:int | cols:int] -> [*]
 word mux_client_resize
     let c_:MuxClient rows cols in
         c_ rows cols __client_grids
@@ -193,9 +193,9 @@ word mux_client_resize
     end
 end
 
-#mux_client_start [* | c:MuxClient] -> [*]
 # What the terminal is told first: the other screen, pasted text in brackets,
 # word of the focus.
+[* | c:MuxClient] -> [*]
 word mux_client_start
     let c_:MuxClient in
         c_.out@ "\e[?1049h\e[?1l\e>\e[m\e[H\e[2J\e[?2004h\e[?1004h\e]10;?\e\\\e]11;?\e\\" strbuf_append c_.out!
@@ -203,39 +203,39 @@ word mux_client_start
     end
 end
 
-#mux_client_end [* | c:MuxClient] -> [*]
 # And last: as it was.
+[* | c:MuxClient] -> [*]
 word mux_client_end
     let c_:MuxClient in
         c_.out@ MUX_TERM_END strbuf_append c_.out!
     end
 end
 
-#mux_status_rows [* | c:MuxClient] -> [* | n:int]
 # How many rows the status line takes: 1 or 0.
+[* | c:MuxClient] -> [* | n:int]
 word mux_status_rows let c_:MuxClient in c_ MuxOpt.status mux_c_number c_.rows@ 1 > and end end
 
-#mux_status_row [* | c:MuxClient] -> [* | row:int]
 # The row messages are in: the status line's, or the last one.
+[* | c:MuxClient] -> [* | row:int]
 word mux_status_row
     let c_:MuxClient in
         c_ MuxOpt.status_position mux_c_number c_ mux_status_rows and if 0 else c_.rows@ 1 - end
     end
 end
 
-#mux_view_row [* | c:MuxClient] -> [* | row:int]
 # The first row of the window.
+[* | c:MuxClient] -> [* | row:int]
 word mux_view_row let c_:MuxClient in c_ MuxOpt.status_position mux_c_number c_ mux_status_rows and end end
 
-#mux_view_rows [* | c:MuxClient] -> [* | rows:int]
+[* | c:MuxClient] -> [* | rows:int]
 word mux_view_rows let c_:MuxClient in c_.rows@ c_ mux_status_rows - end end
 
-#mux_window_of [* | c:MuxClient] -> [* | w:MuxWindow]
 # The window it shows, 0 for none.
+[* | c:MuxClient] -> [* | w:MuxWindow]
 word mux_window_of let c_:MuxClient in c_.s@ if c_.s@ MuxSession.cur@ else 0 end as MuxWindow end end
 
-#mux_fit [* | c:MuxClient] -> [*]
 # Its window made as large as its screen has room for.
+[* | c:MuxClient] -> [*]
 word mux_fit
     let c_:MuxClient in
         c_ mux_window_of let w:MuxWindow in w if w c_ mux_view_rows c_.cols@ mux_window_resize end end
@@ -246,12 +246,12 @@ end
 #  Writing on the back grid
 # ---------------------------------------------------------------------------
 
-#__back [*, c:MuxClient, row:int | col:int] -> [* | cell:ptr]
+[*, c:MuxClient, row:int | col:int] -> [* | cell:ptr]
 inline word __back let c_:MuxClient r k in c_.back@ r c_.cols@ * k + cells + end end
 
-#__split [*, c:MuxClient, row:int | col:int] -> [*]
 # Something else is to begin or end before the column: a wide character across
 # it is blanked.
+[*, c:MuxClient, row:int | col:int] -> [*]
 word __split
     let c_:MuxClient r k in
         r c_.rows@ u< k 0 > and k c_.cols@ < and not if ret end
@@ -263,9 +263,9 @@ word __split
     end
 end
 
-#mux_put [*, c:MuxClient, row:int, col:int, end:int, attr:int | s:str] -> [* | col:int]
 # The text from the column on, not at end or after it; the column after it.
 # Control characters are left out.
+[*, c:MuxClient, row:int, col:int, end:int, attr:int | s:str] -> [* | col:int]
 word mux_put
     let c_:MuxClient row col end_ attr s:str in
         row c_.rows@ u< not if col ret end
@@ -293,8 +293,8 @@ word mux_put
     end
 end
 
-#mux_fill [*, c:MuxClient, row:int, from:int, to:int | attr:int] -> [*]
 # Blanks from a column up to another one.
+[*, c:MuxClient, row:int, from:int, to:int | attr:int] -> [*]
 word mux_fill
     let c_:MuxClient row from to attr in
         row c_.rows@ u< to from > and if
@@ -304,9 +304,9 @@ word mux_fill
     end
 end
 
-#mux_put_styled [*, c:MuxClient, row:int, col:int, end:int, attr:int | s:str] -> [* | col:int]
 # The same for a text with #[styles] (mux_format's): each changes the one the
 # text started with... or goes back to it (default).  c 0: only measured.
+[*, c:MuxClient, row:int, col:int, end:int, attr:int | s:str] -> [* | col:int]
 word mux_put_styled
     let c_:MuxClient row col end_ base s:str in
         base let attr in
@@ -343,11 +343,11 @@ word mux_put_styled
     end
 end
 
-#mux_styled_width [* | s:str] -> [* | cols:int]
+[* | s:str] -> [* | cols:int]
 word mux_styled_width let s:str in 0 as MuxClient 0 0 0 0 s mux_put_styled end end
 
-#__dots [*, c:MuxClient, row:int, from:int, to:int | attr:int] -> [*]
 # Where no window is.
+[*, c:MuxClient, row:int, from:int, to:int | attr:int] -> [*]
 word __dots
     let c_:MuxClient row from to attr in
         to from - 0 max for i in c_ row from i + __back 0xb7 attr 32 shl bor ! end
@@ -358,8 +358,8 @@ end
 #  Panes and borders
 # ---------------------------------------------------------------------------
 
-#__draw_pane [*, c:MuxClient | p:MuxPane] -> [*]
 # Its rows, as much of them as is seen.
+[*, c:MuxClient | p:MuxPane] -> [*]
 word __draw_pane
     let c_:MuxClient p:MuxPane in
         p.vt@ let v:VT in
@@ -415,9 +415,9 @@ word __draw_pane
     end
 end
 
-#__line_glyph [* | sides:int] -> [* | cp:int]
 # A border's character by the sides it goes on to: 1 up, 2 down, 4 left, 8
 # right.
+[* | sides:int] -> [* | cp:int]
 word __line_glyph
     match
         [1 | 2 | 3] => 0x2502
@@ -434,19 +434,19 @@ word __line_glyph
     end
 end
 
-#__border? [*, w:MuxWindow, row:int | col:int] -> [* | flag:flag]
+[*, w:MuxWindow, row:int | col:int] -> [* | bool]
 word __border? let w:MuxWindow r k in w.root@ r k mux_at nip 0 >= end end
 
-#__near? [*, p:MuxPane, row:int | col:int] -> [* | flag:flag]
 # Whether the place is on the pane's border.
+[*, p:MuxPane, row:int | col:int] -> [* | bool]
 word __near?
     let p:MuxPane r k in
         r p.row@ 1 - >= r p.row@ p.rows@ + <= and k p.col@ 1 - >= and k p.col@ p.cols@ + <= and
     end
 end
 
-#__draw_borders [*, c:MuxClient, w:MuxWindow | n:MuxNode] -> [*]
 # The lines between the kids of a branch, and of those in it.
+[*, c:MuxClient, w:MuxWindow | n:MuxNode] -> [*]
 word __draw_borders
     let c_:MuxClient w:MuxWindow n:MuxNode in
         n.kids@ 0 == if ret end
@@ -488,9 +488,9 @@ end
 #  The status line
 # ---------------------------------------------------------------------------
 
-#__window_list [*, c:MuxClient, who:MuxWho | s:MuxSession] -> [* | list:str]
 # The windows' names as one styled text (a new string), where each starts and
 # ends in it in c.tabs.
+[*, c:MuxClient, who:MuxWho | s:MuxSession] -> [* | list:str]
 word __window_list
     let c_:MuxClient who:MuxWho s:MuxSession in
         c_.m@ s.cur@ 128 strbuf_new 0 let m:Mux now sb at in
@@ -522,7 +522,7 @@ word __window_list
     end
 end
 
-#__draw_status [* | c:MuxClient] -> [*]
+[* | c:MuxClient] -> [*]
 word __draw_status
     let c_:MuxClient in
         c_ mux_status_rows not if ret end
@@ -573,7 +573,7 @@ end
 # ---------------------------------------------------------------------------
 
 # Digits of 3 by 5, a bit for each cell, the upper left one first.
-#__digit_bits [* | digit:int] -> [* | bits:int]
+[* | digit:int] -> [* | bits:int]
 word __digit_bits
     match
         [0] => 0x7b6f
@@ -589,8 +589,8 @@ word __digit_bits
     end
 end
 
-#__draw_numbers [*, c:MuxClient | w:MuxWindow] -> [*]
 # Each pane's number over it, large where there is room.
+[*, c:MuxClient | w:MuxWindow] -> [*]
 word __draw_numbers
     let c_:MuxClient w:MuxWindow in
         w.panes@ da_len for i in
@@ -623,8 +623,8 @@ word __draw_numbers
     end
 end
 
-#__draw_input [*, c:MuxClient | row:int] -> [* | col:int]
 # The question and what was typed: where the cursor is.
+[*, c:MuxClient | row:int] -> [* | col:int]
 word __draw_input
     let c_:MuxClient row in
         c_.m@ let m:Mux in
@@ -647,8 +647,8 @@ word __draw_input
     end
 end
 
-#__draw_lines [*, c:MuxClient | top:int] -> [*]
 # Lines of text (c.text, the help; or the tree's), the one at c.at marked.
+[*, c:MuxClient | top:int] -> [*]
 word __draw_lines
     let c_:MuxClient rows in
         c_.m@ c_ mux_view_row let m:Mux first in
@@ -671,8 +671,8 @@ word __draw_lines
     end
 end
 
-#mux_menu_place [* | c:MuxClient] -> [*, row:int, col:int, rows:int | cols:int]
 # Where the menu is, with the lines around it.
+[* | c:MuxClient] -> [*, row:int, col:int, rows:int | cols:int]
 word mux_menu_place
     let c_:MuxClient in
         c_.list@ strlist_len 3 / 2 + c_.text@ str_width 2 + let rows cols in
@@ -689,7 +689,7 @@ word mux_menu_place
     end
 end
 
-#__draw_menu [* | c:MuxClient] -> [*]
+[* | c:MuxClient] -> [*]
 word __draw_menu
     let c_:MuxClient in
         c_ mux_menu_place c_.m@ c_ mux_window_of MuxOpt.mode_style mux_w_text 0 mux_attr let row col rows cols marked in
@@ -734,14 +734,14 @@ end
 #  The bytes for the terminal
 # ---------------------------------------------------------------------------
 
-#__say [*, c:MuxClient | s:str] -> [*]
+[*, c:MuxClient | s:str] -> [*]
 word __say let c_:MuxClient s:str in c_.out@ s strbuf_append c_.out! end end
 
-#__say_int [*, c:MuxClient | n:int] -> [*]
+[*, c:MuxClient | n:int] -> [*]
 word __say_int let c_:MuxClient n in c_.out@ n strbuf_append_int c_.out! end end
 
-#__near_16 [* | index:int] -> [* | n:int]
 # The one of the 16 colours that is nearest to one of the 256.
+[* | index:int] -> [* | n:int]
 word __near_16
     let i in
         i 16 < if i ret end
@@ -757,9 +757,9 @@ word __near_16
     end
 end
 
-#__say_color [*, c:MuxClient, color:int | base:int] -> [*]
 # `;38;5;N` and its kind (base 30, the background 40), as far as the terminal
 # has it.
+[*, c:MuxClient, color:int | base:int] -> [*]
 word __say_color
     let c_:MuxClient color base in
         color 0 == if ret end
@@ -781,8 +781,8 @@ word __say_color
     end
 end
 
-#__say_attr [*, c:MuxClient | attr:int] -> [*]
 # The terminal set to write cells with that attribute.
+[*, c:MuxClient | attr:int] -> [*]
 word __say_attr
     let c_:MuxClient attr in
         attr c_.attr@ == if ret end
@@ -826,8 +826,8 @@ word __say_attr
     end
 end
 
-#__say_goto [*, c:MuxClient, row:int | col:int] -> [*]
 # The terminal's cursor put there.
+[*, c:MuxClient, row:int | col:int] -> [*]
 word __say_goto
     let c_:MuxClient r k in
         r c_.row@ == if
@@ -840,8 +840,8 @@ word __say_goto
     end
 end
 
-#__write_row [*, c:MuxClient | row:int] -> [*]
 # The cells of the row that the terminal has not.
+[*, c:MuxClient | row:int] -> [*]
 word __write_row
     let c_:MuxClient r in
         c_ r 0 __back c_.front@ r c_.cols@ * cells + c_.cols@ let back front cols in
@@ -887,23 +887,23 @@ word __write_row
     end
 end
 
-#__same_row? [*, c:MuxClient, front_row:int | back_row:int] -> [* | flag:flag]
+[*, c:MuxClient, front_row:int | back_row:int] -> [* | bool]
 word __same_row?
     let c_:MuxClient f b in
         c_.front@ f c_.cols@ * cells + c_ b 0 __back c_.cols@ cells memeq
     end
 end
 
-#__blank_row? [*, c:MuxClient | row:int] -> [* | flag:flag]
+[*, c:MuxClient | row:int] -> [* | bool]
 word __blank_row?
     let c_:MuxClient r in
         c_ r 0 __back let p in p @ __BLANK == c_.cols@ 1 > and if p p 8 + c_.cols@ 1 - cells memeq else p @ __BLANK == end end
     end
 end
 
-#__scroll [* | c:MuxClient] -> [*]
 # Rows of the window that are all some lines higher than they were: the
 # terminal moves them, which is much shorter than writing them.
+[* | c:MuxClient] -> [*]
 word __scroll
     let c_:MuxClient in
         c_ mux_view_row c_ mux_view_row c_ mux_view_rows + 1 - let a b in
@@ -939,9 +939,9 @@ word __scroll
     end
 end
 
-#__mouse_wanted [*, c:MuxClient | w:MuxWindow] -> [* | mode:int]
 # What the terminal should tell of the mouse: presses and drags, all moves for
 # a program that wants them.
+[*, c:MuxClient | w:MuxWindow] -> [* | mode:int]
 word __mouse_wanted
     let c_:MuxClient w:MuxWindow in
         c_ MuxOpt.mouse mux_c_number not if 0 ret end
@@ -949,7 +949,7 @@ word __mouse_wanted
     end
 end
 
-#__write_modes [*, c:MuxClient | w:MuxWindow] -> [*]
+[*, c:MuxClient | w:MuxWindow] -> [*]
 word __write_modes
     let c_:MuxClient w:MuxWindow in
         c_ w __mouse_wanted let mode in
@@ -979,9 +979,9 @@ end
 #  A picture
 # ---------------------------------------------------------------------------
 
-#mux_compose [* | c:MuxClient] -> [*, row:int, col:int | shape:int]
 # The back grid as it should be now, and the cursor: its place (-1: hidden)
 # and its shape.
+[* | c:MuxClient] -> [*, row:int, col:int | shape:int]
 word mux_compose
     let c_:MuxClient in
         c_ mux_window_of let w:MuxWindow in
@@ -1042,9 +1042,9 @@ word mux_compose
     end
 end
 
-#mux_draw [* | c:MuxClient] -> [*]
 # The bytes that make the terminal show what there is now, put after those in
 # c.out.
+[* | c:MuxClient] -> [*]
 word mux_draw
     let c_:MuxClient in
         c_ mux_compose let r k shape in
@@ -1080,8 +1080,8 @@ word mux_draw
     end
 end
 
-#mux_stale? [* | c:MuxClient] -> [* | flag:flag]
 # Whether something changed that it shows.
+[* | c:MuxClient] -> [* | bool]
 word mux_stale?
     let c_:MuxClient in
         c_ mux_window_of let w:MuxWindow in
@@ -1091,9 +1091,9 @@ word mux_stale?
     end
 end
 
-#mux_client_text [* | c:MuxClient] -> [* | s:str]
 # Its screen as text, a line for each row, blanks at the ends left out (a new
 # string).
+[* | c:MuxClient] -> [* | s:str]
 word mux_client_text
     let c_:MuxClient in
         c_ mux_compose drop 2drop

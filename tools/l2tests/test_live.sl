@@ -19,6 +19,7 @@ global __l2_tool
 global __lev_tool
 
 # The program: a line `tick VALUE` 50 times a second, 5 minutes at most.
+[*] -> [*, ptr | int]
 word app
     "import stdlib.sl
 import time.sl
@@ -30,22 +31,22 @@ end
 
 global counter
 
-#gate [*] -> [* | open?]
+[*] -> [* | open?:any]
 word gate 0 end
 
-#step [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word step 1 + end
 
 word __hidden 30 end
 
-#spin [*] -> [* | which]
 # Runs until gate says 1.
+[*] -> [* | which:any]
 word spin
     begin gate if break end 2 sleep_ms again
     111
 end
 
-#px [* | p] -> [* | x]
+[* | p:any] -> [* | any]
 word px P.x@ end
 
 inline word greeting \"hello there\" 2.5 drop end
@@ -64,26 +65,26 @@ end
 "
 end
 
-#runtime-dir [*] -> [*, dir | dir_len]
 # The programs' XDG_RUNTIME_DIR, rt in the scratch directory they run in: by
 # a path short enough for a socket's.
+[*] -> [*, dir:ptr | dir_len:int]
 word runtime-dir
     "rt" scratch-path is_dir? not if "rt" scratch-path 448 mkdir_mode 0 assert= end
     "/proc/self/cwd/rt"
 end
 
-#build-app [*, flags | flags_len] -> [*]
 # The program, built as `app` in the scratch directory.
+[*, flags:ptr | flags_len:int] -> [*]
 word build-app
     "app.sl" app write-scratch 2drop
     "app.sl --live --no-cache -o app " 2swap str_cat comp ok
 end
 
-#socket [*] -> [*, path | path_len]
+[*] -> [*, path:ptr | path_len:int]
 word socket "rt/l2-live-" g_pid @ int>s str_cat scratch-path end
 
-#start [*, args | args_len] -> [*]
 # app started with the arguments; its socket is there when main runs.
+[*, args:ptr | args_len:int] -> [*]
 word start
     let a an in
         open_pipe
@@ -102,13 +103,13 @@ word start
     end
 end
 
-#stop [*] -> [*]
+[*] -> [*]
 word stop
     g_pid @ SIGKILL kill ignore g_pid @ wait_code ignore g_out @ close ignore
 end
 
-#next-line [*] -> [*, addr | len]
 # The program's next line (10 seconds at most).
+[*] -> [*, addr:ptr | len:int]
 word next-line
     64 strbuf_new 8 alloc
     let sb b in
@@ -123,8 +124,8 @@ word next-line
     end
 end
 
-#wait-line [*, text | len] -> [*]
 # The program's lines read until one is the text (10 seconds at most).
+[*, text:ptr | len:int] -> [*]
 word wait-line
     monotonic_ns 10000000000 +
     let a n dl in
@@ -139,8 +140,8 @@ word wait-line
     end
 end
 
-#request [*, bytes | len] -> [*]
 # The bytes sent to the program's socket; its answer is g_reply.
+[*, bytes:ptr | len:int] -> [*]
 word request
     # (the scratch directory by a descriptor: its path is too long for a
     # socket's, and another user's /proc/PID/cwd is not root's to read in a
@@ -166,11 +167,11 @@ word request
     end
 end
 
-#reply [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word reply g_reply @ g_reply_n @ end
 
-#send [*, line, text | len] -> [*]
 # The text sent as lines of app.sl from that one on.
+[*, line:int, text:ptr | len:int] -> [*]
 word send
     let line t tn in
         "app.sl" scratch-path
@@ -181,12 +182,12 @@ word send
     end
 end
 
-#sent [*, line, text | len] -> [*]
 # send, which the program must take.
+[*, line:int, text:ptr | len:int] -> [*]
 word sent send reply "ok\n" starts_with? not if "not taken:\n" reply str_cat fail-test end end
 
-#refused [*, line, text, len, why | why_len] -> [*]
 # send, which the program must refuse, saying why; it runs on as it was.
+[*, line:int, text:ptr, len:int, why:ptr | why_len:int] -> [*]
 word refused
     let w wn in
         send
@@ -241,7 +242,7 @@ test "a program with templates: a word made from one, a template and a make sent
     "tick 101" wait-line
     13 "word step 4 Ints.new swap Ints.push Ints.pop swap Ints.free 7 + end\n" sent
     "tick 107" wait-line
-    13 "template Two(T)\n    #Two.of [* | x:T] -> [* | y:T]\n    word Two.of 2 * end\nend\nmake TI Two(int)\nword step TI.of end\n" sent
+    13 "template Two(T)\n    [* | T] -> [* | y:T]\n    word Two.of 2 * end\nend\nmake TI Two(int)\nword step TI.of end\n" sent
     "tick 200" wait-line
     13 "make Jobs Queue(int)\nword step 4 Jobs.new swap Jobs.push Jobs.pop swap Jobs.free 9 + end\n" sent
     "tick 109" wait-line
@@ -263,7 +264,7 @@ test "where unshare is refused, as in a container"
     # (runs its arguments with a seccomp filter that answers unshare with EPERM)
     "refuse.sl" "import stdlib.sl
 import linux.sl
-#insn [*, at, code, jt, jf | k] -> [* | at]
+[*, at:a, code:any, jt:any, jf:any | k:any] -> [* | at:a]
 word insn
     let p code jt jf k in p code u16! p 2 + jt u8! p 3 + jf u8! p 4 + k u32! p 8 + end
 end
@@ -435,7 +436,7 @@ test "nothing of it without --live"
     out "0\n" assert-contains
 end
 
-#conflict [*, options, options_len, why | why_len] -> [*]
+[*, options:ptr, options_len:int, why:ptr | why_len:int] -> [*]
 word conflict
     let o on w wn in
         "app.sl --live --no-cache -o x " o on str_cat comp
@@ -453,7 +454,7 @@ test "the options it goes with, and those it does not"
     "--coverage" "--coverage" conflict
     "--leak-check" "--leak-check" conflict
     "--artifact shared" "--artifact shared: only a program" conflict
-    "--help --live" comp ok
+    root compiler-path _sup_command "--help" cmd_arg "--live" cmd_arg run ok
     out "--live\nFor development" assert-starts-with
     # each of these takes a word
     "-O0\n--debug\n--libc\n--crash-handler" lines
@@ -472,8 +473,8 @@ test "the options it goes with, and those it does not"
     end
 end
 
-#l2-live [*, args | args_len] -> [*]
 # `l2 live ARGS`, run in the scratch directory.
+[*, args:ptr | args_len:int] -> [*]
 word l2-live
     __l2_tool "l2" _sup_tool dup strlen cmd_new "live" cmd_arg
     -rot args scratch cmd_cwd "XDG_RUNTIME_DIR" runtime-dir cmd_env run
@@ -509,8 +510,8 @@ test "l2 live: the programs that run, a file's words into one"
     socket exists? assert-false
 end
 
-#repl-says [*, input | input_len] -> [*]
 # The REPL run on the input.
+[*, input:ptr | input_len:int] -> [*]
 word repl-says
     let i in_n in
         "--repl" comp-cmd "XDG_RUNTIME_DIR" runtime-dir cmd_env "NO_COLOR" "1" cmd_env i in_n cmd_stdin run ok
@@ -543,9 +544,9 @@ test "the REPL: what :attach sent stays after :forget; a global is sent too"
     stop
 end
 
-#lev-on-app [*, keys | keys_len] -> [*]
 # lev on app.sl as it is in the scratch directory, with the keys: out is the
 # screen.
+[*, keys:ptr | keys_len:int] -> [*]
 word lev-on-app
     __lev_tool "lev" _sup_tool dup strlen cmd_new 120000 cmd_timeout cmd_tied
     "--screen" cmd_arg "14x100" cmd_arg "--keys" cmd_arg

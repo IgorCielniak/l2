@@ -7,5 +7,5 @@ word main
     0
 end
 
-#area [*] -> [* | a:float]
+[*] -> [* | a:float]
 word area 1.5 end

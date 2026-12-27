@@ -7,8 +7,8 @@ import ../../stdlib/blk.sl
 # (The writes out of bounds are those of an :asm word, which --check-memory=full
 # does not check as they happen: the report is the same there.)
 
-#put-byte [*, addr:ptr | byte] -> [*]
-:asm put-byte [*, addr:ptr:rax | byte:rcx] -> [*] { mov [rax], cl } ;
+[*, addr:ptr:rax | byte:any:rcx] -> [*]
+:asm put-byte { mov [rax], cl } ;
 
 word main
     10 halloc 10 + 66 put-byte

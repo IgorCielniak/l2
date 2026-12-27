@@ -25,7 +25,6 @@ import short_circuit.sl
 
 const SHARDS 4
 
-#known-differences [*] -> [* | sl]
 # The programs (paths without .sl) whose eval output differs from the
 # compiled program's for a reason that is not a bug in the compiler:
 #   tests/general/start_override: eval calls main; there is no _start to
@@ -43,6 +42,9 @@ const SHARDS 4
 #     caller's stack, in a session with the stdlib loaded: `nip` is there
 #     without an import, and takes the caller's value below the one the
 #     text pushed (libl2's VM stack underflows)
+#   tests/general/stack_check_parsed_ops: effects that are wrong; eval does
+#     not check them
+[*] -> [* | sl:ptr]
 word known-differences
     strlist_new
     "tests/general/start_override" strlist_push
@@ -51,20 +53,21 @@ word known-differences
     "tests/general/no_stdlib_error_order" strlist_push
     "tests/general/testlib_junit" strlist_push
     "tests/general/no_stdlib_stack_word" strlist_push
+    "tests/general/stack_check_parsed_ops" strlist_push
 end
 
-#uncaught-errors [*] -> [* | sl]
 # The programs that end with an error no try catches: a failure by l2.h, so
 # the eval host exits 1 where the compiled program exits 70.  Their output
 # and message are the compiled program's (built and run to compare).
+[*] -> [* | sl:ptr]
 word uncaught-errors
     strlist_new
     "tests/general/except_uncaught" strlist_push
 end
 
-#truthy? [* | node] -> [* | flag]
 # Whether the JSON value is true as Python takes it (0 for a missing one:
 # a 0 node): not null, false, 0, "" or empty.
+[* | node:ptr] -> [* | bool]
 word truthy?
     dup 0 == if ret end
     dup json_type match
@@ -78,9 +81,9 @@ word truthy?
     end
 end
 
-#other-than? [*, node, allowed | allowed_len] -> [* | flag]
 # Whether the JSON array holds a string that is not one of ALLOWED
 # (separated by spaces); 0 for a missing one.
+[*, node:ptr, allowed:ptr | allowed_len:int] -> [* | bool]
 word other-than?
     32 split_char
     let a ok in
@@ -98,24 +101,24 @@ word other-than?
     end
 end
 
-#stem [*, path | path_len] -> [*, addr | len]
 # The path without its .sl.
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word stem 3 - end
 
-#companion [*, path, path_len, ext | ext_len] -> [*, addr | len]
 # The program's companion file with the extension (".expected", ...): its
 # stem and EXT (a new string).
+[*, path:ptr, path_len:int, ext:ptr | ext_len:int] -> [*, addr:ptr | len:int]
 word companion 2swap stem 2swap str_cat end
 
-#meta-of [*, path | path_len] -> [* | node]
 # The program's NAME.meta.json, or an empty object.
+[*, path:ptr | path_len:int] -> [* | node:ptr]
 word meta-of
     ".meta.json" companion file_read if json_parse else 2drop 0 end
     dup 0 == if drop json_new_object end
 end
 
-#skip-reason [*, path, path_len | meta] -> [*, addr | len]
 # Why the eval host cannot run the program as test.py runs it, or "".
+[*, path:ptr, path_len:int | meta:ptr] -> [*, addr:ptr | len:int]
 word skip-reason
     let p pn m in
         m "compile_only" json_get truthy? if "compile-only" ret end
@@ -134,15 +137,15 @@ end
 
 global __ep_found
 
-#/string-rest [*, addr, len | n] -> [*, addr | len]
 # The string without its first n bytes (a new string).
+[*, addr:ptr, len:int | n:int] -> [*, addr:ptr | len:int]
 word /string-rest
     let a n k in a k + n k - str_copy end
 end
 
-#__ep_visit [*, path, path_len | type] -> [*]
 # walk's callback: keeps a .sl file outside build directories (as a path
 # from the root) that has a .expected or expects a compile error.
+[*, path:ptr, path_len:int | type:any] -> [*]
 word __ep_visit
     DT_REG != if 2drop ret end
     2dup ".sl" ends_with? not if 2drop ret end
@@ -155,16 +158,16 @@ word __ep_visit
     end
 end
 
-#parity-programs [*] -> [* | sl]
 # The programs eval is compared on, as paths from the root, in order.
+[*] -> [* | sl:ptr]
 word parity-programs
     strlist_new __ep_found!
     "tests" root-path q( __ep_visit ) walk ignore
     __ep_found @ strlist_sort
 end
 
-#stdin-of [*, path, path_len | meta] -> [*, addr | len]
 # The program's stdin: its NAME.stdin, else its meta's "stdin", else "".
+[*, path:ptr, path_len:int | meta:ptr] -> [*, addr:ptr | len:int]
 word stdin-of
     let p pn m in
         p pn ".stdin" companion file_read if ret end 2drop
@@ -172,10 +175,10 @@ word stdin-of
     end
 end
 
-#preload [*, path | path_len] -> [*, addr | len]
 # The program's companion C file (NAME.c) built as a shared library in
 # the scratch directory (test.py links it into the program), or "" when
 # it has none.
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word preload
     let p pn in
         p pn ".c" companion
@@ -190,16 +193,16 @@ word preload
     end
 end
 
-#normalize [*, addr | len] -> [*, addr | len]
 # The text without \r before a newline and without trailing newlines, as
 # test.py compares.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word normalize
     "\r\n" "\n" replace
     while dup 0 > and-if 2dup + 1 - u8@ 10 == end do 1 - end
 end
 
-#first-error [*] -> [*, addr | len]
 # The last run's first stderr line with "[error]", or "".
+[*] -> [*, addr:ptr | len:int]
 word first-error
     err lines
     let sl in
@@ -211,9 +214,9 @@ word first-error
     end
 end
 
-#uncaught-parity [*, rel | rel_len] -> [*, verdict, note | note_len]
 # parity's, for one of uncaught-errors, after its eval: the compiled
 # program's stdout and message, and a failed eval.
+[*, rel:ptr | rel_len:int] -> [*, verdict:int, note:ptr | note_len:int]
 word uncaught-parity
     rc out err
     let r rn ecode eo eon ee een in
@@ -229,10 +232,10 @@ word uncaught-parity
     end
 end
 
-#parity [*, rel | rel_len] -> [*, verdict, note | note_len]
 # Runs the program (a path from the root) through eval and compares:
 # verdict 0 when it is skipped (the note says why), 1 when it gives what
 # the compiled program does, 2 when it differs (the note says how).
+[*, rel:ptr | rel_len:int] -> [*, verdict:int, note:ptr | note_len:int]
 word parity
     let r rn in
         r rn root-path
@@ -278,10 +281,10 @@ word parity
     end
 end
 
-#parity-shard [* | shard] -> [*]
 # Compares the programs whose index is SHARD modulo SHARDS: none may
 # differ unless it is a known difference, and no known difference may
 # match.
+[* | shard:int] -> [*]
 word parity-shard
     eval-host 2drop
     known-differences parity-programs strlist_new strlist_new

@@ -18,9 +18,9 @@ import float.sl
 import regex.sl
 import ../../libs/l2prof.sl
 
-#ok [*, what | what_len] -> [*]
 # Fails the test (with WHAT and the run's output) unless the last run
 # exited with 0.
+[*, what:ptr | what_len:int] -> [*]
 word ok
     code 0 == if 2drop ret end
     " failed (exit " str_cat code int>s str_cat "):\n" str_cat out+err str_cat fail-test
@@ -69,17 +69,17 @@ pop rbx=8
 ret=0
 "
 
-#magic [*] -> [* | n]
 # The first cell of a profile with call chains: the bytes "L2PROF\0\2" as
 # a little-endian cell.
+[*] -> [* | n:int]
 word magic
     8 alloc dup "L2PROF" memcpy 2drop
     dup 6 + 0 u8! dup 7 + 2 u8! @
 end
 
-#field [*, sl, i | j] -> [*, addr | len]
 # The j-th word (split at white space) of line i of the list ("" when
 # there is no such line or word).
+[*, sl:ptr, i:int | j:int] -> [*, addr:ptr | len:int]
 word field
     let sl i j in
         i sl strlist_len >= if "" ret end
@@ -89,9 +89,9 @@ word field
     end
 end
 
-#more-than? [*, addr, len | n] -> [* | flag]
 # Whether the decimal number in the text is more than n (0 when it is not
 # a number).
+[*, addr:ptr, len:int | n:int] -> [* | bool]
 word more-than?
     let a an n in
         a an str>float not if drop 0 ret end
@@ -99,8 +99,8 @@ word more-than?
     end
 end
 
-#after [*, addr, len, sub | sub_len] -> [*, addr | len]
 # The text after the first SUB in it (the test fails when it has none).
+[*, addr:ptr, len:int, sub:ptr | sub_len:int] -> [*, addr:ptr | len:int]
 word after
     let a an s sn in
         a an s sn index_of
@@ -109,22 +109,22 @@ word after
     end
 end
 
-#l2prof [*, args | args_len] -> [*]
 # Runs the profile tool (tools/l2prof.sl) with the arguments (split at
 # spaces) in the scratch directory.
+[*, args:ptr | args_len:int] -> [*]
 word l2prof
     let a an in
         l2prof-cmd a an args 300000 cmd_timeout run
     end
 end
 
-#in-scratch [*, prog | prog_len] -> [*]
 # Runs the program in the scratch directory (300 seconds at most).
+[*, prog:ptr | prog_len:int] -> [*]
 word in-scratch cmd_new scratch cmd_cwd 300000 cmd_timeout run end
 
-#profile-build [*, compiler, src, src_len, exe, exe_len, backend, backend_len, flags | flags_len] -> [*]
 # Builds SRC into EXE with --no-cache --profile and the flags, in the
 # scratch directory, by the command (L2_BACKEND=BACKEND).
+[*, compiler:ptr, src:ptr, src_len:int, exe:ptr, exe_len:int, backend:ptr, backend_len:int, flags:ptr | flags_len:int] -> [*]
 word profile-build
     let c s sn e en b bn f fn in
         c "L2_BACKEND" b bn cmd_env
@@ -199,8 +199,8 @@ word main
 end
 "
 
-#calls [*, word, word_len, callee | callee_len] -> [* | n]
 # How many times the last run's assembly has CALLEE called in WORD's code.
+[*, word:ptr, word_len:int, callee:ptr | callee_len:int] -> [* | n:int]
 word calls
     let w wn c cn in
         out "\n" w wn str_cat ":" str_cat split
@@ -289,9 +289,9 @@ test "l2 prof"
     end
 end
 
-#chain-counts [*, addr | len] -> [*, whole | total]
 # The collapsed stacks' count of _start;main;top;mid;leaf and the sum of
 # all counts.
+[*, addr:ptr | len:int] -> [*, whole:any | total:any]
 word chain-counts
     lines
     let sl in
@@ -350,10 +350,10 @@ test-each "call chains" ( "-O0" "nasm" ) ( "-O0" "native" ) ( "-O3" "nasm" ) ( "
     end
 end
 
-#frame-states [*, asm, asm_len, label | label_len] -> [*, addr | len]
 # The code lines from LABEL to the next label not local to it, a line
 # each as "CODE=DISTANCE", the distance the frame table gives it (None
 # when it gives none).
+[*, asm:ptr, asm_len:int, label:ptr | label_len:int] -> [*, addr:ptr | len:int]
 word frame-states
     let a an l ln in
         a an lines
@@ -396,16 +396,16 @@ word frame-states
     end
 end
 
-#state-of [*, addr | len] -> [*, addr | len]
 # The distance of a line of frame-states: the text after its last "=".
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word state-of
     2dup "=" last_index_of 1 +
     let a n i in a i + n i - end
 end
 
-#add-built [*, sl, path | path_len] -> [* | sl]
 # Adds the path to the list when the file exists and the list does not
 # hold it yet.
+[*, sl:ptr, path:ptr | path_len:int] -> [* | sl:ptr]
 word add-built
     let sl p pn in
         sl
@@ -441,8 +441,8 @@ test "the frame table of an :asm word"
     end
 end
 
-#word-name-of [*, symbol | symbol_len] -> [*, addr | len]
 # The source name l2prof gives the label, in brackets.
+[*, symbol:ptr | symbol_len:int] -> [*, addr:ptr | len:int]
 word word-name-of
     elf_word_name "[" 2swap str_cat "]" str_cat
 end

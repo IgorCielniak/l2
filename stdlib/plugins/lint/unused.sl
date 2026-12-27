@@ -9,7 +9,7 @@
 
 import ../../core.sl
 
-#run [* | defs] -> [*]
+[* | defs:any] -> [*]
 word run
     own-names struct-names map-new
     let defs names dotted structs told in
@@ -33,7 +33,7 @@ word run
 end
 compile-only
 
-#struct-names [*] -> [* | map]
+[*] -> [* | map:any]
 word struct-names
     map-new let m in
         ct-program-types let ts in
@@ -48,9 +48,9 @@ word struct-names
 end
 compile-only
 
-#own-names [*] -> [*, names | dotted]
 # How many times each name is in the program's own files, and what is
 # before a dot in one.
+[*] -> [*, names:any | dotted:any]
 word own-names
     ct-program-files map-new map-new
     let files names dotted in
@@ -74,12 +74,12 @@ word own-names
 end
 compile-only
 
-#count [*, map | name] -> [* | n]
+[*, map:any | name:any] -> [* | n:int]
 word count map-get not if drop 0 end end
 compile-only
 
-#prefixes [* | name] -> [* | list]
 # What is before each dot of the name.
+[* | name:any] -> [* | list:any]
 word prefixes
     dup "." string-contains? not if drop list-new ret end
     "." string-split list-new ""
@@ -94,8 +94,8 @@ word prefixes
 end
 compile-only
 
-#struct-of [*, name | structs] -> [* | struct]
 # The struct the word is one of (NAME.FIELD, NAME.size); nil: none.
+[*, name:any | structs:any] -> [* | struct:any]
 word struct-of
     swap prefixes let structs ps in
         ps list-length for i in
@@ -106,7 +106,7 @@ word struct-of
 end
 compile-only
 
-#word-used? [*, h, name | names] -> [* | flag]
+[*, h:any, name:any | names:any] -> [* | bool]
 word word-used?
     let h name names in
         name "main" string-equal? if 1 ret end
@@ -124,7 +124,7 @@ word word-used?
 end
 compile-only
 
-#struct-unused [*, names, dotted, h | name] -> [*]
+[*, names:any, dotted:any, h:any | name:any] -> [*]
 word struct-unused
     let names dotted h name in
         h ct-def-place let place in
@@ -142,5 +142,6 @@ word struct-unused
 end
 compile-only
 
+[*] -> [*]
 word plugin-init "unused" "run" ct-lint-define end
 compile-only

@@ -15,9 +15,9 @@ global __lev_tool           # the editor this test built (a path), or 0
 global __lev_init           # the script lev runs with -u (a scratch file's name), or 0
 global __lev_args           # more arguments before the file (a strlist), or 0
 
-#ctl-keys [*, addr | len] -> [*, addr | len]
 # The keys with ^X written for Ctrl-X (^? for Backspace, ^^ for ^), a new
 # string.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word ctl-keys
     let a n in
         n strbuf_new
@@ -39,19 +39,19 @@ word ctl-keys
     end
 end
 
-#lev-cmd [*] -> [* | cmd]
 # The editor, killed after two minutes, and when the test ends before it
 # (a test stopped must not leave one running).
+[*] -> [* | cmd:ptr]
 word lev-cmd __lev_tool "lev" _sup_tool dup strlen cmd_new 120000 cmd_timeout cmd_tied end
 
-#lev [*, file, file_len, text, text_len, keys, keys_len, size | size_len] -> [*]
 # Writes the text to the file (in the scratch directory) and runs the
 # editor on it with the keys (^X for Ctrl-X, see ctl-keys) on a screen of
 # the size (ROWSxCOLS): out is the screen.
+[*, file:ptr, file_len:int, text:ptr, text_len:int, keys:ptr, keys_len:int, size:ptr | size_len:int] -> [*]
 word lev lev-run ok end
 
-#lev-run [*, file, file_len, text, text_len, keys, keys_len, size | size_len] -> [*]
 # lev, which may fail.
+[*, file:ptr, file_len:int, text:ptr, text_len:int, keys:ptr, keys_len:int, size:ptr | size_len:int] -> [*]
 word lev-run
     2swap ctl-keys 2swap
     let fa fn ta tn ka kn sa sn in
@@ -72,16 +72,16 @@ word lev-run
     end
 end
 
-#lev-args [*, file, file_len, text, text_len, keys, keys_len, size, size_len, args | args_len] -> [*]
 # lev with more arguments (split at spaces) before the file.
+[*, file:ptr, file_len:int, text:ptr, text_len:int, keys:ptr, keys_len:int, size:ptr, size_len:int, args:ptr | args_len:int] -> [*]
 word lev-args
     32 split_char __lev_args!
     lev
     __lev_args @ strlist_free 0 __lev_args!
 end
 
-#edits [*, text, text_len, keys, keys_len, expected | expected_len] -> [*]
 # The file the keys (then :w) leave of the text.
+[*, text:ptr, text_len:int, keys:ptr, keys_len:int, expected:ptr | expected_len:int] -> [*]
 word edits
     let ta tn ka kn ea en in
         "e.txt" ta tn ka kn "\n:w\r" str_cat "6x40" lev
@@ -89,7 +89,7 @@ word edits
     end
 end
 
-#text3 [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word text3 "hello world\nsecond line\n  third\n" end
 
 test "moving, inserting, writing"
@@ -178,7 +178,7 @@ test "visual mode"
     text3 "yyGVp" "hello world\nsecond line\nhello world\n" edits
 end
 
-#text4 [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word text4 "abcdef\nghijkl\nmn\nopqrst\n" end
 
 test "visual block mode and inserts on many lines"
@@ -655,9 +655,9 @@ test "CRLF files, a file changed on disk, recovery copies, a script's fault"
     "e.txt" "a\n" ":l2 word ff ff end\r\n:l2 ff\r\n:l2 1 0 /\r" "6x60" lev last-row "script: it faulted: SIGFPE" assert-str=
 end
 
-#crash-run [*, text, text_len, keys | keys_len] -> [*]
 # lev on c.txt, its recovery copies removed first: the keys end with a
 # script that sets g_script_depth to 0, which makes its fault the editor's.
+[*, text:ptr, text_len:int, keys:ptr | keys_len:int] -> [*]
 word crash-run
     "\r" str_cat
     let ta tn ka kn in
@@ -666,9 +666,9 @@ word crash-run
     end
 end
 
-#recovered [*] -> [*, addr | len]
 # The text of c.txt's recovery copy ("" for none); err and code are its
 # reading's after it.
+[*] -> [*, addr:ptr | len:int]
 word recovered "tail -n +3 state/lev/recover/*c.txt.lev 2>/dev/null" sh out end
 
 test "a crash: lev ends at once by the signal, the changes written and where they are said"
@@ -806,9 +806,9 @@ test "search, substitute and other commands"
     text3 ":3<\r" "hello world\nsecond line\nthird\n" edits
 end
 
-#cell-attr-keys [*, keys, keys_len, row | col] -> [*, addr | len]
 # The keys, then :l2 code that shows the attribute of the screen's cell
 # at row, col as the message (a new string).
+[*, keys:ptr, keys_len:int, row:int | col:int] -> [*, addr:ptr | len:int]
 word cell-attr-keys
     let ka kn r c in
         64 strbuf_new ka kn strbuf_append ":l2 draw g_scr @ " strbuf_append r strbuf_append_int
@@ -867,7 +867,7 @@ test "insert mode: completion, the effect of the word typed"
     "h.sl" "import stdlib.sl\nword main\n    1 2 swa\n" "GA^N\e\n:w\r" "12x60" lev
     "h.sl" read-scratch "    1 2 swap" assert-contains
     "h.sl" "import stdlib.sl\nword main\n    1 2 swap\n" "GA " "12x60" lev
-    last-row "swap  [*, x1 | x2] -> [*, x2 | x1]" assert-contains
+    last-row "swap  [*, b | a] -> [*, a | b]" assert-contains
 end
 
 test "the quickfix list: :grep, :cn :cp :cc, its window, gr, :cdiag"
@@ -944,7 +944,7 @@ test "completion: the effect above an :asm word, without its registers"
     out "[*, a:int:rax | b:any:rbx] -> [* | c:int:rax]" assert-contains
 end
 
-#lines12 [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word lines12 "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12\n" end
 
 test "folds: zf zF :fold, zo zc za zR zM zd zE, j k dd over them, :folddefs"
@@ -990,8 +990,8 @@ test "folds: zf zF :fold, zo zc za zR zM zd zE, j k dd over them, :folddefs"
     out " 3 +-- 4 lines: variant S" assert-contains
 end
 
-#git-in [*, args | args_len] -> [*]
 # git with the words of args, in the scratch directory's gr/.
+[*, args:ptr | args_len:int] -> [*]
 word git-in
     32 split_char
     let sl in
@@ -1062,7 +1062,7 @@ test "sessions: :mksession, :source"
     last-row "7" assert-str=
 end
 
-#lines50 [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word lines50 64 strbuf_new 50 for j in j 1 + swap "line " strbuf_append swap strbuf_append_int 10 strbuf_append_char end strbuf_detach end
 
 test "the mouse: clicks, the wheel, drags (selections, status lines, separators)"
@@ -1238,12 +1238,13 @@ test "an L2 file: drawn highlighted all the way through"
 end
 
 # A program with a mistake on its fourth line.
+[*] -> [*, ptr | int]
 word mistake-prog
-    "import stdlib.sl\n\n#twice [* | a] -> [* | b]\nword twice\n    2 * dup\n    drop\nend\n\nword main\n    3 twice nosuchword puti cr 0\nend\n"
+    "import stdlib.sl\n\n[* | a:any] -> [* | b:any]\nword twice\n    2 * dup\n    drop\nend\n\nword main\n    3 twice nosuchword puti cr 0\nend\n"
 end
 
-#last-row [*] -> [*, addr | len]
 # The screen's last row (the message row), its spaces at the end cut.
+[*] -> [*, addr:ptr | len:int]
 word last-row
     out
     let a n in
@@ -1256,19 +1257,19 @@ end
 
 test "an L2 file: the stack at the cursor, K, gd, :check, ]d, :fmt"
     # (the stack after the token at the cursor, as `l2 stack` follows it)
-    "p.sl" mistake-prog "5Gww" "12x60" lev last-row "[x3 x3]" assert-str=
-    "p.sl" mistake-prog "5G" "12x60" lev last-row "[a 2]" assert-str=
-    "p.sl" mistake-prog "10Gw" "12x60" lev last-row "[b]" assert-str=
+    "p.sl" mistake-prog "5Gww" "12x60" lev last-row "[any any]" assert-str=
+    "p.sl" mistake-prog "5G" "12x60" lev last-row "[a:any 2]" assert-str=
+    "p.sl" mistake-prog "10Gw" "12x60" lev last-row "[b:any]" assert-str=
     # (an elif's way starts from the stack the if had)
-    "q.sl" "import stdlib.sl\n\n#f [* | a] -> [* | b]\nword f\n    dup if 1 elif 2 if 3 end\nend\n"
-    "5Gwwwwww" "12x60" lev last-row "[a 3]" assert-str=
+    "q.sl" "import stdlib.sl\n\n[* | a:any] -> [* | b:any]\nword f\n    dup if 1 elif 2 if 3 end\nend\n"
+    "5Gwwwwww" "12x60" lev last-row "[a:any 3]" assert-str=
     # (outside a word's body: no stack)
     "p.sl" mistake-prog "3G" "12x60" lev last-row "" assert-str=
     # (:set nostack)
     "p.sl" mistake-prog ":set nostack\r5Gw" "12x60" lev last-row "" assert-str=
     # K: the effect, the file and line, the comment
     "p.sl" mistake-prog "5GwwK" "16x60" lev
-    out "dup  [* | x:rax] -> [*, x | x]" assert-contains
+    out "dup  [* | a:rax] -> [*, a | a]" assert-contains
     out "stdlib/core.sl:" assert-contains
     out "Copies the top value." assert-contains
     out "┌" assert-contains
@@ -1293,9 +1294,9 @@ test "an L2 file: the stack at the cursor, K, gd, :check, ]d, :fmt"
     "f.sl" read-scratch "word f\n1 +\nend\n" assert-str=
 end
 
-#init [*, script | script_len] -> [*]
 # The script lev runs at start from now on (init.sl in the scratch
 # directory).
+[*, script:ptr | script_len:int] -> [*]
 word init "init.sl" 2swap write-scratch 2drop __lev_init "init.sl" drop ! end
 
 test "scripting: a script's modes, keys"
@@ -1336,15 +1337,15 @@ end
 
 test "an L2 file: :rename"
     # (the word at the cursor, in the L2 buffers open: its uses, &NAME, its
-    # definition and its effect comment; one change for u)
-    "b.sl" "import stdlib.sl\n\n#helper [* | x] -> [* | y]\nword helper twice 1 + end\n" write-scratch 2drop
-    "a.sl" "import stdlib.sl\nimport ./b.sl\n\n#twice [* | x] -> [* | y]\nword twice 2 * end\n\nword main\n    3 twice puti cr\n    &twice drop\n    0\nend\n"
+    # definition and its effect; one change for u)
+    "b.sl" "import stdlib.sl\n\n[* | any] -> [* | y:any]\nword helper twice 1 + end\n" write-scratch 2drop
+    "a.sl" "import stdlib.sl\nimport ./b.sl\n\n[* | any] -> [* | y:any]\nword twice 2 * end\n\nword main\n    3 twice puti cr\n    &twice drop\n    0\nend\n"
     ":e b.sl\r:b 1\r5Gw:rename double\r" "16x60" lev
-    last-row "renamed 5 in 2 buffers" assert-str=
-    "a.sl" "import stdlib.sl\nimport ./b.sl\n\n#twice [* | x] -> [* | y]\nword twice 2 * end\n\nword main\n    3 twice puti cr\n    &twice drop\n    0\nend\n"
+    last-row "renamed 4 in 2 buffers" assert-str=
+    "a.sl" "import stdlib.sl\nimport ./b.sl\n\n[* | any] -> [* | y:any]\nword twice 2 * end\n\nword main\n    3 twice puti cr\n    &twice drop\n    0\nend\n"
     ":e b.sl\r:b 1\r5Gw:rename double\r:wa\r" "16x60" lev
-    "a.sl" read-scratch "import stdlib.sl\nimport ./b.sl\n\n#double [* | x] -> [* | y]\nword double 2 * end\n\nword main\n    3 double puti cr\n    &double drop\n    0\nend\n" assert-str=
-    "b.sl" read-scratch "import stdlib.sl\n\n#helper [* | x] -> [* | y]\nword helper double 1 + end\n" assert-str=
+    "a.sl" read-scratch "import stdlib.sl\nimport ./b.sl\n\n[* | any] -> [* | y:any]\nword double 2 * end\n\nword main\n    3 double puti cr\n    &double drop\n    0\nend\n" assert-str=
+    "b.sl" read-scratch "import stdlib.sl\n\n[* | any] -> [* | y:any]\nword helper double 1 + end\n" assert-str=
     "a.sl" "import stdlib.sl\n\nword one 1 end\nword main one 0 end\n" "4G2w:rename uno\ru:w\r" "16x60" lev
     "a.sl" read-scratch "import stdlib.sl\n\nword one 1 end\nword main one 0 end\n" assert-str=
     # (refused: no word, or one defined in a file not open)
@@ -1784,12 +1785,12 @@ test "programs in windows: :term, :run, :repl, a place's line, :doc"
     # the keys; a stop shown in the file's window; :break from there (each
     # command a part of its own: one typed ahead while l2db runs the last is
     # echoed by the terminal, l2db's line editor not reading yet)
-    "d.sl" "import stdlib.sl\n\nword sq\n    dup *\nend\n\nword main\n    7 sq puti cr\n    0\nend\n" ":db\r\nbreak sq\r\nrun\r" "24x60" lev
+    "d.sl" "import stdlib.sl\n[* | int] -> [* | int]\nword sq\n    dup *\nend\n\nword main\n    7 sq puti cr\n    0\nend\n" ":db\r\nbreak sq\r\nrun\r" "24x60" lev
     out "(l2db) break sq\nBreakpoint 1 at 0x" assert-contains
     out "Breakpoint 1, sq at d.sl:4\n4           dup *\n" assert-contains
     out " d.sl                                              4:1  " assert-contains
     last-row "-- INSERT --" assert-contains
-    "d.sl" "import stdlib.sl\n\nword sq\n    dup *\nend\n\nword main\n    7 sq puti cr\n    0\nend\n" ":db\r\n\e\n^Ww8G:break\r\n^Wwirun\r" "24x60" lev
+    "d.sl" "import stdlib.sl\n[* | int] -> [* | int]\nword sq\n    dup *\nend\n\nword main\n    7 sq puti cr\n    0\nend\n" ":db\r\n\e\n^Ww8G:break\r\n^Wwirun\r" "24x60" lev
     out "(l2db) break d.sl:8\nBreakpoint 1 at 0x" assert-contains
     out "Breakpoint 1, main at d.sl:8\n" assert-contains
     # (without one a breakpoint of lev's own: test_lev_debug.sl)
@@ -1865,11 +1866,11 @@ end
 
 global __lev_fake           # the fake language server this test built (a path), or 0
 
-#fake-lsp [*, opts | opts_len] -> [*]
 # The fake language server (lev_fake_lsp.sl), built into the scratch
 # directory the first time, lev's server for .fk files (run with the
 # options, its log lsp.log; the scratch directory their root, marked by
 # fake.root): lev's init script from now on.
+[*, opts:ptr | opts_len:int] -> [*]
 word fake-lsp
     let oa on in
         __lev_fake @ 0 == if
@@ -1888,8 +1889,8 @@ word fake-lsp
     end
 end
 
-#lsp-log [*] -> [*, addr | len]
 # What the fake server logged.
+[*] -> [*, addr:ptr | len:int]
 word lsp-log "lsp.log" read-scratch end
 
 test "language servers: started for a file, initialize, shutdown and exit at the end, a missing one said once"
@@ -1942,8 +1943,8 @@ test "language servers: one that does not answer, does not read or writes withou
     0 __lev_init!
 end
 
-#sync-same [*, keys | keys_len] -> [*]
 # The keys (then :w) on a.fk: the text the fake server has is the file's.
+[*, keys:ptr | keys_len:int] -> [*]
 word sync-same
     let ka kn in
         "a.fk" "é one bad\ntwo 😀 x\nthree meh\n" ka kn "\n:w\r" str_cat "6x40" lev
@@ -1984,7 +1985,7 @@ test "language servers: the text's changes (as ranges, whole), didSave, didClose
     0 __lev_init!
 end
 
-#nav-text [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word nav-text "def foo\ndecl foo\n😀 foo é foo\n" end
 
 test "language servers: K, gd, gD, gr (its list), a server that crashes started again"
@@ -2014,8 +2015,8 @@ test "language servers: K, gd, gD, gr (its list), a server that crashes started 
     0 __lev_init!
 end
 
-#line1 [*] -> [*, addr | len]
 # The screen's first row without its line number (" 1 ").
+[*] -> [*, addr:ptr | len:int]
 word line1
     out
     let a n in a 3 + a 3 + n 3 - 10 index_of_byte dup 0 < if drop n 3 - end rtrim end
@@ -2162,11 +2163,11 @@ test "an L2 file: the stack after each line as virtual text (:set stackhints, st
     "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" ":set stackhints\r" 3 14 cell-attr-keys "10x40" lev last-row "2308" assert-str=
 end
 
-#kinds-prog [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word kinds-prog "import stdlib.sl\nmacro twice2 `2 *` emit ;\n:asm nop2 {\n} ;\nword ctw 1 end compile-only\nword main\n    3 let a b in a twice2 nop2 end\n    3 for k in k drop end\n    ctw 0\nend\n" end
 
-#kinds-long [*] -> [*, addr | len]
 # 400 words with locals, some of them compile-time words, all used.
+[*] -> [*, addr:ptr | len:int]
 word kinds-long
     32768 strbuf_new "import stdlib.sl\n" strbuf_append
     400 for k in
@@ -2198,7 +2199,7 @@ test "an L2 file: the colours by kind after changes are those of the whole text"
     end
 end
 
-#lets-prog [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word lets-prog "import stdlib.sl\nword main\n    1 \"x\" let n s:str in s.len n+! end 0\nend\n" end
 
 test "an L2 file: words coloured by kind (macros, :asm words, compile-time words, locals), :set nowordkinds"
@@ -2221,8 +2222,8 @@ test "an L2 file: words coloured by kind (macros, :asm words, compile-time words
     "k.sl" kinds-prog ":set l2lsp\r" 6 20 cell-attr-keys "14x40" lev last-row "3844" assert-str=
     "k.sl" kinds-prog ":set l2lsp\r" 7 18 cell-attr-keys "14x40" lev last-row "3844" assert-str=
     # (the operands an :asm word declares)
-    "o.sl" "import stdlib.sl\n:asm f [*, a:rax | b:rbx] -> [* | c:rax] { add rax, rbx } ;\nword main 0 end\n" "" 1 14 cell-attr-keys "14x70" lev last-row "3844" assert-str=
-    "o.sl" "import stdlib.sl\n:asm f [*, a:rax | b:rbx] -> [* | c:rax] { add rax, rbx } ;\nword main 0 end\n" "" 1 37 cell-attr-keys "14x70" lev last-row "3844" assert-str=
+    "o.sl" "import stdlib.sl\n[*, a:any:rax | b:any:rbx] -> [* | c:any:rax]\n:asm f { add rax, rbx } ;\nword main 0 end\n" "" 1 14 cell-attr-keys "14x70" lev last-row "1792" assert-str=
+    "o.sl" "import stdlib.sl\n[*, a:any:rax | b:any:rbx] -> [* | c:any:rax]\n:asm f { add rax, rbx } ;\nword main 0 end\n" "" 1 37 cell-attr-keys "14x70" lev last-row "1792" assert-str=
     # (an effect above a word: cyan as its comments, the word named `*` too)
     "o.sl" "import stdlib.sl\n[*, a:any:rax | b:any:rbx] -> [* | c:any:rax]  # sum\n:asm f { add rax, rbx } ;\nword main 0 end\n" "" 1 14 cell-attr-keys "14x70" lev last-row "1792" assert-str=
     "o.sl" "import stdlib.sl\n[*, a:any:rax | b:any:rbx] -> [* | c:any:rax]  # sum\n:asm f { add rax, rbx } ;\nword main 0 end\n" "" 1 7 cell-attr-keys "14x70" lev last-row "1792" assert-str=
@@ -2233,7 +2234,7 @@ test "an L2 file: words coloured by kind (macros, :asm words, compile-time words
     "l.sl" lets-prog "" 2 31 cell-attr-keys "14x50" lev last-row "3844" assert-str=
 end
 
-#asm-prog [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word asm-prog "import stdlib.sl\n\nword twice\n    2 *\n    dup drop\nend\n\nword main\n    3 twice\n    puti cr 0\nend\n" end
 
 test "an L2 file: :asm, the word's machine code in a pane, its cursor and the source's together"
@@ -2263,24 +2264,24 @@ test "an L2 file: :asm, the word's machine code in a pane, its cursor and the so
 end
 
 test "an L2 file: :effect, the words with a stack effect's shape in a picker"
-    "q.sl" "import stdlib.sl\n\n#twice [* | a] -> [* | b]\nword twice 2 * end\n\n#pair [* | a] -> [*, b | c]\nword pair dup end\n" ":effect [* | x] -> [* | y]\r" "16x80" lev
-    out "│  twice  [* | a] -> [* | b]  q.sl" assert-contains out "pair  [" assert-not-contains
-    out "│  neg  [* | x] -> [* | -x]  core.sl" assert-contains
-    "q.sl" "import stdlib.sl\n\n#twice [* | a] -> [* | b]\nword twice 2 * end\n\n#pair [* | a] -> [*, b | c]\nword pair dup end\n" ":effect [*|n]->[*,a|b]\rpair\r" "16x80" lev out "7:6" assert-contains
+    "q.sl" "import stdlib.sl\n\n[* | a:any] -> [* | b:any]\nword twice 2 * end\n\n[* | a:any] -> [*, b:any | c:any]\nword pair dup end\n" ":effect [* | any] -> [* | y:any]\r" "16x80" lev
+    out "│  twice  [* | a:any] -> [* | b:any]  q.sl" assert-contains out "pair  [" assert-not-contains
+    out "│  neg  [* | x:any] -> [* | any]  core.sl" assert-contains
+    "q.sl" "import stdlib.sl\n\n[* | a:any] -> [* | b:any]\nword twice 2 * end\n\n[* | a:any] -> [*, b:any | c:any]\nword pair dup end\n" ":effect [*|n]->[*,a|b]\rpair\r" "16x80" lev out "7:6" assert-contains
     "q.sl" "import stdlib.sl\n" ":effect nothing\r" "16x80" lev last-row "effect: a stack effect, as [*, ptr | int] -> [* | int]" assert-str=
-    "q.sl" "import stdlib.sl\n" ":effect [* | a, ...] -> [*]\r" "16x80" lev last-row "effect: a stack effect, as [*, ptr | int] -> [* | int]" assert-str=
+    "q.sl" "import stdlib.sl\n" ":effect [*, a:any, ...] -> [*]\r" "16x80" lev last-row "effect: a stack effect, as [*, ptr | int] -> [* | int]" assert-str=
     # (with :set l2lsp: the server's workspace/symbol, effect:EFFECT)
     "" fake-lsp
     "\"l2\" \".sl\" \"" __lev_fake @ dup strlen str_cat " --log " str_cat "lsp.log" scratch-path str_cat "\" lsp-server\n" str_cat init
-    "q.sl" "import stdlib.sl\n" ":set l2lsp\r:effect [* | a] -> [* | b]\r" "16x80" lev
-    lsp-log "query effect:[* | a] -> [* | b]\n" assert-contains
+    "q.sl" "import stdlib.sl\n" ":set l2lsp\r:effect [* | a:any] -> [* | b:any]\r" "16x80" lev
+    lsp-log "query effect:[* | a:any] -> [* | b:any]\n" assert-contains
     0 __lev_init!
 end
 
-#fuzz-pieces [*] -> [* | list]
 # What the fuzzer's key sequences are made of (^X: Ctrl-X): motions,
 # operators, modes, windows, folds, registers, a few : commands; none
 # that quits or runs a program.
+[*] -> [* | list:ptr]
 word fuzz-pieces
     "j k h l w b e W B E 0 $ ^^ gg G x X dd dw cw cc yy p P u ^R o O i a A I ^[ ^[ abc ^M v V ^V > < J ~ . n N * # % fa tb ; , /a^M ?b^M zf zo zc za zR zM zd ^Wv ^Ws ^Ww ^Wc ^Wo ^W> ^W+ ^W= gt gT ma 'a `a qa q @a \"ay \"ap \"+p ^A ^X 2 3 ^I gv gi ge ^E ^Y ^O ^D ^U ^F ^B R r s S C D Y ^C ^N ^? ^H ^W ^U ^K ^^ :sp^M :vs^M :tabnew^M :tabc^M :s/a/b/g^M :g/a/d^M :sort^M :%norm_Ax^M :3,4fold^M :e!^M :bn^M :ls^M :copen^M :help^M :set_nu!^M :undo^M :redo^M"
     # (a copy: the pieces are changed in place)
@@ -2292,8 +2293,8 @@ word fuzz-pieces
     end
 end
 
-#fuzz-next [* | seed] -> [*, seed' | n]
 # The next number from the seed (an LCG; n from 0 to 2^31).
+[* | seed:int] -> [*, seed:int | n:int]
 word fuzz-next 1103515245 * 12345 + 2147483647 band dup end
 
 test "the keys fuzzed: no crash, no hang (a fixed seed; LEV_FUZZ_RUNS and LEV_FUZZ_SEED for more)"

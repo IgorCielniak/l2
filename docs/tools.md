@@ -38,9 +38,9 @@ compiler):
 | `l2 extract --repeated FILE [N NAME]` | the code that is in FILE several times; number N of it made a word, and the program shown to do the same (below) |
 | `l2 find EXAMPLE [FILE]` | the words that do what an example says: `l2 find '3 4 -> 7'`; see [Finding a word by an example](reference/find.md) |
 | `l2 find PATTERN [FILE\|DIR]...`, `l2 rewrite PATTERN REPLACEMENT [FILE\|DIR]...` | search, and search and replace, by structure ([below](#search-and-replace-by-structure)) |
-| `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
+| `l2 effects [--write] FILE...` | an effect above each word of FILE that has none, of the types the compiler finds and the names of a leading `let` (`--write` writes them) |
 | `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`) and test its [laws](reference/laws.md); create a project |
-| `l2 fuzz [FILE] WORD`, `l2 fuzz --same OLD NEW [FILE]` | inputs that make a word fail, from the kinds in its effect comment; inputs for which two words differ; see [Fuzzing](reference/fuzz.md) |
+| `l2 fuzz [FILE] WORD`, `l2 fuzz --same OLD NEW [FILE]` | inputs that make a word fail, from the kinds in its effect; inputs for which two words differ; see [Fuzzing](reference/fuzz.md) |
 | `l2 fuzz --laws [FILE]` | test the rewrite rules (`law LEFT => RIGHT`) of a program; see [Laws](reference/laws.md) |
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
 | `l2 live [PID FILE]` | the running programs built with `--live`; FILE's words into one ([below](#changing-a-program-while-it-runs)) |
@@ -443,14 +443,14 @@ did:
 
 ```
 $ l2 extract --repeated shop.sl
-1. 21 tokens that are here 3 times: a word `[*, x | y] -> [* | y]` saves 25
+1. 21 tokens that are here 3 times: a word `[*, any | a] -> [* | a]` saves 25
      shop.sl:6:18  x y > if x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end else 0 end
      shop.sl:13:9
      shop.sl:24:9
 $ l2 extract --repeated shop.sl 1 cost
 3 places in shop.sl
 
-+ #cost [*, x:int | y:int] -> [* | x2:int]
++ #cost [*, int | y:int] -> [* | int]
 + word cost
 ...
 -         x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end 7 +
@@ -637,11 +637,11 @@ nothing wrong in silence:
 
 | Before | Now |
 |---|---|
-| `hm_get`, `sm_get`, `smap_get` `[*, m \| key] -> [*, m, value \| found]` | `hm_find`, `sm_find`, `smap_find` `[*, m \| key] -> [*, value \| found]` |
-| `hm_has?`, `sm_has?`, `smap_has?`, `iset_has?`, `sset_has?` `-> [*, m \| flag]` | `hm_contains?`, ... `-> [* \| flag]` |
+| `hm_get`, `sm_get`, `smap_get` `[*, m:any \| key:any] -> [*, m:ptr, value:any \| found:bool]` | `hm_find`, `sm_find`, `smap_find` `[*, m:any \| key:any] -> [*, value:any \| found:bool]` |
+| `hm_has?`, `sm_has?`, `smap_has?`, `iset_has?`, `sset_has?` `-> [*, m \| bool]` | `hm_contains?`, ... `-> [* \| bool]` |
 | `sset_find`, `intern_find` | `sset_slot`, `intern_id` |
 | `NAME.get` of a `Map` or `StrMap`, `NAME.has?` of these and a `Set` | `NAME.find`, `NAME.contains?` |
-| `bitset_set`, `bitset_clear`, `bitset_flip` `[*, bs \| i] -> [*]` | `bitset_add`, `bitset_remove`, `bitset_toggle` `[*, bs \| i] -> [* \| bs]` |
+| `bitset_set`, `bitset_clear`, `bitset_flip` `[*, bs:ptr \| i:int] -> [*]` | `bitset_add`, `bitset_remove`, `bitset_toggle` `[*, bs:ptr \| i:int] -> [* \| bs:ptr]` |
 | `ring_push`, `ring_clear` | `ring_add`, `ring_reset` |
 | `strs_clear`, `strs_remove`, `strs_take` | `strs_reset`, `strs_remove_at`, `strs_take_at` |
 | `bitset_has?`, `strlist_has?` | `bitset_contains?`, `strlist_contains?`: the same effect as before |
@@ -790,7 +790,7 @@ after it, as its documentation (`:doc`). The commands:
 The stack has a value as its kind says, when the compiler knows it: the address of a struct
 or a variant as what is there (`Point(x: 1, y: 2)`, `Shape.rect(w: 3, h: 4)`, three deep), an
 enum's or bits type's name, a float, a `str` as its text in the place of its two cells. A word
-whose effect comment gives no kinds has those found in its code:
+whose effect gives no kinds has those found in its code:
 
 ```
 l2> import enum.sl
@@ -1286,7 +1286,7 @@ as a text when text is there; a negative number that is an errno has its name (`
 
 | Option | |
 |---|---|
-| `--if EXPR` | only the calls where it is not 0: L2's words on the names of the effect comment, `--if "n 100 >"`, `--if 'code "half" streq'`, or of the results, `--if "total 0 <"` |
+| `--if EXPR` | only the calls where it is not 0: L2's words on the names of the effect, `--if "n 100 >"`, `--if 'code "half" streq'`, or of the results, `--if "total 0 <"` |
 | `--failed` | only calls that throw or give a negative number |
 | `--first N` | only the first N; then the program runs on at full speed |
 | `--summary` | no lines: how many calls, how many failed, and their times |
@@ -1301,7 +1301,7 @@ as a text when text is there; a negative number that is an errno has its name (`
   that you see what the program waits in.
 - With threads each line begins with its thread, `[2] `. Tasks (`async.sl`) and generators keep
   their own nesting. A process the program forks is not traced.
-- A word without an effect comment has its cells without names where the compiler can count them,
+- A word without an effect has its cells without names where the compiler can count them,
   else `(?)`.
 
 **Inlined words.** Only a call can be shown. `l2 trace` builds with `-p trace=WORD,...`, which
@@ -1517,7 +1517,7 @@ effect has that shape (the same number of inputs and outputs; names are
 ignored, `*` is the rest, spaces do not matter). When stdout is not a terminal (or with `--list`) it prints the entries
 the query finds instead, a line each (`--tab lang`, `--tab ct` and `--tab all`
 for the others'); `--help` lists its options. `l2s --docs` lists the stdlib's words
-with their effect comments.
+with their effects.
 
 ## What the machine does, `l2 top`
 
@@ -2124,7 +2124,7 @@ lev's keys are vi's:
   terminal is given back however lev ends.
 
 L2 files are highlighted (comments, strings, numbers, keywords, the names being
-defined, effect comments), and lev knows them as `l2 lsp` does (`libs/l2source.sl`'s
+defined, effects), and lev knows them as `l2 lsp` does (`libs/l2source.sl`'s
 analysis of the file and its imports):
 
 - under the windows, the stack after the token at the cursor, as `l2 stack`
@@ -2144,7 +2144,7 @@ analysis of the file and its imports):
   name a did-you-mean suggests, or the import of the library an unknown word is
   in);
 - `:rename NEW` renames the word at the cursor in every L2 buffer open (its uses,
-  `&NAME`, its definition and its effect comment; one change in each), when the
+  `&NAME`, its definition and its effect; one change in each), when the
   file that defines it is one of them; a local is renamed in its block alone (`n`, `n!`,
   `n+!`, `&n`, `n.x@`), and `gr` finds it there;
 - `:fmt` formats the buffer as `l2 fmt` does (one change, for `u`);
@@ -2347,7 +2347,7 @@ in
 and the name `cell-sq`, that is
 
 ```
-#cell-sq [*, p:ptr | i:int] -> [* | x]
+[*, p:ptr | i:int] -> [* | any]
 word cell-sq
     8 * + @    # the cell
     dup *

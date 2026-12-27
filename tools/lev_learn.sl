@@ -40,12 +40,12 @@ global g_le_why                 # what a run that crashed or did not end did, in
 global g_le_whyn
 global g_le_seq                 # the change the file was at when it was opened
 
-#le? [* | buf] -> [* | flag]
 # Whether the buffer is the list or the page.
+[* | buf:Buf] -> [* | bool]
 word le? dup 0 != over g_le_list @ == rot g_le_page @ == or and end
 
-#le-read [*] -> [* | ok]
 # The lessons read, when they are not yet.
+[*] -> [* | ok:bool]
 word le-read
     g_le @ if 1 ret end
     "L2_LEARN_DOCS" getenv over 0 > and if str_copy else 2drop ll_root @ ll_root_n @ "docs" path_join end
@@ -68,9 +68,9 @@ end
 #  The buffers
 # ---------------------------------------------------------------------------
 
-#le-buf [*, var, name:str | text:str] -> [*]
 # The text (taken) in the buffer that VAR holds, made the first time, under
 # the name (taken).  Its windows stay at the lines they are at.
+[*, var:ptr, name:str | text:str] -> [*]
 word le-buf
     let var name:str text:str in
         text tb_from text str_free
@@ -94,8 +94,8 @@ word le-buf
     end
 end
 
-#le-win-of [* | buf] -> [* | win]
 # The window that shows the buffer, 0 for none.
+[* | buf:Buf] -> [* | win:any]
 word le-win-of
     let b in
         b if g_wins @ da_len for i in g_wins @ i da_get dup Win.buf@ b == if ret end drop end end
@@ -103,8 +103,8 @@ word le-win-of
     end
 end
 
-#le-put [*, text, text_len | kind] -> [*]
 # The text's lines added to the page (a TEXT line four columns in is CODE).
+[*, text:ptr, text_len:int | kind:int] -> [*]
 word le-put
     let t:str kind in
         g_le_sb @ t strbuf_append "\n" strbuf_append g_le_sb!
@@ -119,15 +119,15 @@ word le-put
     end
 end
 
-#le-put-md [*, markdown, len | width] -> [*]
+[*, markdown:ptr, len:int | width:int] -> [*]
 word le-put-md learn_render let t:str in t LE_TEXT le-put t str_free end end
 
-#le-put-head [*, text | len] -> [*]
 # A heading, an empty line on both sides.
+[*, text:ptr | len:int] -> [*]
 word le-put-head "" LE_TEXT le-put LE_HEAD le-put "" LE_TEXT le-put end
 
-#le-page-name [*] -> [*, name | len]
 # The page's name, for its status line: where one is, and what is green.
+[*] -> [*, name:ptr | len:int]
 word le-page-name
     g_le_ex @
     let e:LearnExercise in
@@ -142,8 +142,8 @@ word le-page-name
     end
 end
 
-#le-page-make [*] -> [*]
 # The page's text for the exercise as things are.
+[*] -> [*]
 word le-page-make
     g_le_ex @ g_le_page @ le-win-of
     let e:LearnExercise w:Win in
@@ -200,9 +200,9 @@ word le-page-make
     g_le_page le-page-name g_le_sb @ strbuf_str rtrim str_copy le-buf
 end
 
-#le-put-done [*, exercise | width] -> [*]
 # It is solved: what is worth keeping, and the page's way of what one wrote in
 # another one.
+[*, exercise:LearnExercise | width:int] -> [*]
 word le-put-done
     let e:LearnExercise wd in
         "Worth keeping: " e.keep@ e.keepn@ str_cat let k:str in k wd le-put-md k str_free end
@@ -225,9 +225,9 @@ word le-put-done
     end
 end
 
-#le-scroll [* | line] -> [*]
 # The page's window with the line at its top, but no farther than to the
 # page's end.
+[* | line:int] -> [*]
 word le-scroll
     g_le_page @ le-win-of
     let l w:Win in
@@ -241,8 +241,8 @@ word le-scroll
     end
 end
 
-#le-show-line [* | line] -> [*]
 # The page's window moved when the line and the few after it are not seen.
+[* | line:int] -> [*]
 word le-show-line
     g_le_page @ le-win-of
     let l w:Win in
@@ -254,22 +254,22 @@ end
 #  An exercise
 # ---------------------------------------------------------------------------
 
-#le-save [*] -> [*]
 # What was written kept on the disk.
+[*] -> [*]
 word le-save
     g_le_buf @ if g_le_buf @ dup Buf.tb@ tb_modified? if buf-write drop else drop end end
 end
 
-#le-close [*] -> [*]
 # The exercise's file saved, its marks gone, the page's window closed.
+[*] -> [*]
 word le-close
     le-save
     g_le_buf @ if g_le_buf @ lv-drop-buf end
     g_le_page @ le-win-of dup if win-close else drop end
 end
 
-#le-marks [*] -> [*]
 # The file's tests (its main, for one that prints) marked and run.
+[*] -> [*]
 word le-marks
     g_le_buf @ g_lv_flagsbuf! g_le_ex @ LearnExercise.flags@ g_lv_flags! g_le_ex @ LearnExercise.flagsn@ g_lv_flagsn! g_le_ex @ learn_compiles? g_lv_nolimit!
     g_le_ex @ let e:LearnExercise in e.input@ e.inputn@ g_lv_inputn! g_lv_input! e.args@ e.argsn@ g_lv_argsn! g_lv_args! end
@@ -278,8 +278,8 @@ word le-marks
     1 lv-arm
 end
 
-#le-marked [* | buf] -> [* | lines]
 # The lines of the buffer's marks (a dyn_arr).
+[* | buf:Buf] -> [* | lines:ptr]
 word le-marked
     8 da_new
     let b at in
@@ -288,9 +288,9 @@ word le-marked
     end
 end
 
-#le-remark [*] -> [*]
 # The marks made anew when they are not at the lines with a test (a main):
 # lines were written or deleted.
+[*] -> [*]
 word le-remark
     g_le_buf @ 0 == g_le_ex @ 0 == or if ret end
     g_le_buf @ g_le_ex @ g_le_buf @ le-marked 8 da_new
@@ -319,9 +319,9 @@ word le-remark
     end
 end
 
-#le-start-line [* | tb] -> [* | line]
 # Where one starts to write: the line that says so, else the first line of
-# the first word, or the effect comment that has no word yet.
+# the first word, or the effect that has no word yet.
+[* | tb:ptr] -> [* | line:int]
 word le-start-line
     tb_text
     let t:str in
@@ -342,12 +342,12 @@ word le-start-line
     end
 end
 
-#le-to-start [*] -> [*]
 # The cursor where one starts to write.
+[*] -> [*]
 word le-to-start ctb le-start-line ctb swap tb_line_start cpos! clamp-normal set-want end
 
-#le-show [* | exercise] -> [*]
 # The exercise in the two windows.
+[* | exercise:LearnExercise] -> [*]
 word le-show
     le-save
     let e:LearnExercise in
@@ -384,8 +384,8 @@ word le-show
     end
 end
 
-#le-own? [*] -> [* | flag]
 # Whether the file's tests are the page's.
+[*] -> [* | bool]
 word le-own?
     g_le_buf @ Buf.tb@ tb_text g_le_ex @ learn_text
     let t:str p:str in
@@ -395,11 +395,11 @@ word le-own?
     end
 end
 
-#le-drop [*, text, len | n] -> [*, text | len]
+[*, text:ptr, len:int | n:int] -> [*, text:ptr | len:int]
 word le-drop let n in n - swap n + swap end end
 
-#le-checked [*] -> [*]
 # The marks have their results (lev_live.sl's lv-over).
+[*] -> [*]
 word le-checked
     g_le_ex @ 0 == g_le_buf @ 0 == or if ret end
     0 0 ""
@@ -436,8 +436,8 @@ word le-checked
     end
 end
 
-#le-next [*] -> [*]
 # The next exercise; one that is not done is skipped.
+[*] -> [*]
 word le-next
     g_le_ex @ 0 == if g_le @ learn_current dup if le-show else drop le-list end ret end
     g_le_ex @ LearnExercise.state@ LEARN_DONE != if g_le @ g_le_ex @ LEARN_SKIPPED learn_mark ignore end
@@ -445,14 +445,14 @@ word le-next
     let e in e if e le-show else le-list "That was the last exercise" say end end
 end
 
-#le-before [*] -> [*]
+[*] -> [*]
 word le-before
     g_le_ex @ if g_le @ g_le_ex @ learn_before else 0 end
     let e in e if e le-show else "learn: this is the first exercise" say-err end end
 end
 
-#le-hint [* | n] -> [*]
 # So many hints shown (one more than there are: the solution).
+[* | n:int] -> [*]
 word le-hint
     let n in
         g_le_ex @ 0 == if "learn: no exercise is open (:learn)" say-err ret end
@@ -465,16 +465,16 @@ word le-hint
     end
 end
 
-#le-reset [*] -> [*]
 # The file as it was at the start (u takes it back).
+[*] -> [*]
 word le-reset
     g_le_ex @ 0 == if "learn: no exercise is open (:learn)" say-err ret end
     g_le @ g_le_ex @ learn_start le-retext
     "The file is as it was at the start (u: what you had)" say
 end
 
-#le-take [*] -> [*]
 # The file with the page's program of the step before, not one's own.
+[*] -> [*]
 word le-take
     g_le_ex @ 0 == if "learn: no exercise is open (:learn)" say-err ret end
     g_le_ex @ LearnExercise.lesson@ LearnLesson.project@ not if "learn: only a project's step has a program to take" say-err ret end
@@ -482,8 +482,8 @@ word le-take
     "The page's program of the step before (u: what you had)" say
 end
 
-#le-retext [*, text | len] -> [*]
 # The file with another text (taken).
+[*, text:ptr | len:int] -> [*]
 word le-retext
     let t:str in
         g_le_buf @ Buf.tb@ dup tb_group_begin dup 0 over tb_len t tb_replace tb_group_end
@@ -497,8 +497,8 @@ end
 #  The list of the lessons
 # ---------------------------------------------------------------------------
 
-#le-row [*, text, len, what | exercise?] -> [*]
 # A line of the list (the text taken).
+[*, text:ptr, len:int, what:ptr | exercise?:int] -> [*]
 word le-row
     let t:str what ex in
         g_le_sb @ t strbuf_append "\n" strbuf_append g_le_sb! t str_free
@@ -506,8 +506,8 @@ word le-row
     end
 end
 
-#le-list-make [*] -> [*]
 # The list's text; the exercises of the lesson shown under it.
+[*] -> [*]
 word le-list-make
     g_le_sb @ strbuf_reset g_le_sb! g_le_rows @ da_clear g_le_rows! g_le_kinds @ da_clear g_le_kinds!
     "L2, step by step" str_copy 0 0 le-row "" str_copy 0 0 le-row
@@ -556,12 +556,12 @@ word le-list-make
     g_le_list "[lessons]" str_copy g_le_sb @ strbuf_str rtrim str_copy le-buf
 end
 
-#le-line-of [* | what] -> [* | line]
 # The list's line of the lesson or the exercise.
+[* | what:ptr] -> [* | line:int]
 word le-line-of g_le_rows @ swap da_find 0 max end
 
-#le-list [*] -> [*]
 # The list in the window, the cursor where to go on.
+[*] -> [*]
 word le-list
     le-close
     g_le @ learn_current
@@ -575,7 +575,7 @@ word le-list
     clamp-normal set-want
 end
 
-#le-list-key [* | key] -> [* | taken]
+[* | key:int] -> [* | taken:int]
 word le-list-key
     let k in
         g_le_rows @ cline 0 da_get_or g_le_kinds @ cline 0 da_get_or
@@ -596,8 +596,8 @@ word le-list-key
     end
 end
 
-#le-leave [*] -> [*]
 # q in the list: another buffer, or the end of lev when there is none.
+[*] -> [*]
 word le-leave
     g_bufs @ da_len for i in
         g_bufs @ i da_get
@@ -608,8 +608,8 @@ word le-leave
     ex-quit
 end
 
-#le-try [*] -> [*]
 # A file of one's own, its main's result beside it.
+[*] -> [*]
 word le-try
     le-close
     g_le @ Learn.dir@ g_le @ Learn.dirn@
@@ -648,8 +648,8 @@ end
 #  Keys and commands
 # ---------------------------------------------------------------------------
 
-#le-key [* | key] -> [* | taken]
 # In the list, and Enter in an exercise that is done.
+[* | key:int] -> [* | taken:int]
 word le-key
     let k in
         cbuf g_le_list @ == if k le-list-key ret end
@@ -659,8 +659,8 @@ word le-key
     end
 end
 
-#le-hl [*, addr, len, line | list?] -> [*]
 # Classes a line of the list, or of the page, into g_hl.
+[*, addr:ptr, len:int, line:int | list?:bool] -> [*]
 word le-hl
     let t:str l in_list in
         in_list not if g_le_lines @ l LE_TEXT da_get_or LE_CODE == if t 0 hl-line drop ret end end
@@ -681,8 +681,8 @@ word le-hl
     end
 end
 
-#le-hl-ticks [*, addr | len] -> [*]
 # The parts between backticks.
+[*, addr:ptr | len:int] -> [*]
 word le-hl-ticks
     -1 let t:str from in
         t.len for i in
@@ -691,7 +691,7 @@ word le-hl-ticks
     end
 end
 
-#ex-learn [*] -> [*]
+[*] -> [*]
 word ex-learn
     le-read not if ret end
     ex-arg
@@ -719,14 +719,14 @@ word ex-learn
     end
 end command "learn"
 
-#le-keys [*] -> [*]
+[*] -> [*]
 word le-keys
     KM_NORMAL "gh" q( "hint" le-cmd ) key-map
     KM_NORMAL "]e" q( "next" le-cmd ) key-map
     KM_NORMAL "[e" q( "prev" le-cmd ) key-map
 end
 
-#le-cmd [*, arg | len] -> [*]
+[*, arg:ptr | len:int] -> [*]
 word le-cmd
     let a:str in
         g_le @ 0 == if "no lesson is open (:learn)" say-err ret end
@@ -734,20 +734,20 @@ word le-cmd
     end
 end
 
-#le-key-docs [*] -> [*]
+[*] -> [*]
 word le-key-docs
     KM_NORMAL "gh" "in an exercise of :learn: the next hint, after the last one the solution" doc-key
     KM_NORMAL "]e" "the next exercise (one not done is skipped)" doc-key
     KM_NORMAL "[e" "the exercise before" doc-key
 end
 
-#le-cmd-docs [*] -> [*]
+[*] -> [*]
 word le-cmd-docs
     "learn" ":learn [LESSON[/EXERCISE]|next|prev|hint|solution|reset|take|page|try]" "the lessons with exercises: the list, or the exercise named; next: the next one (Enter when all is green), hint and solution, reset: the file as at the start, take: a project's step begun with the page's program, page: the tutorial itself, try: a file to try things out in" doc-cmd
 end
 
-#help-learn [* | sb] -> [* | sb]
 # The topic's text.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-learn
     "LESSONS
 

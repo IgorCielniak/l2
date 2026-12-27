@@ -71,9 +71,9 @@ needs it); `fault_stack` names the stack that overflowed. `tui.sl` does both, so
 | `.bss` | the stacks, `{ ... }` lists, the main thread's block `tls` points at |
 | anonymous mappings | `alloc`, `[ ... ]` lists, structs returned by C functions |
 
-`alloc` (`[* | size] -> [* | addr]`) maps `size` zeroed bytes with `mmap`;
-`free` (`[*, addr | size] -> [*]`) unmaps them, so it needs the size that was
-allocated. `realloc` (`[*, addr, old_len | new_len] -> [* | new_addr]`) copies into
+`alloc` (`[* | size:int] -> [* | addr:ptr]`) maps `size` zeroed bytes with `mmap`;
+`free` (`[*, addr:ptr | size:int] -> [*]`) unmaps them, so it needs the size that was
+allocated. `realloc` (`[*, addr:ptr, old_len:int | new_len:int] -> [* | new_addr:ptr]`) copies into
 a new mapping and frees the old one. When no memory can be had `alloc`, `realloc`,
 `halloc` and `hrealloc` call `oom_handler` (a word pointer set with `&word oom_handler!`)
 if one is set, retry once, then print `out of memory: N bytes in WORD` to stderr and
@@ -143,7 +143,7 @@ its results there. Between words:
   registers (the stack cache) only inside a word, and writes them back before any
   call.
 
-At `-O3` a word whose effect is known (its effect comment, or the one shape its code
+At `-O3` a word whose effect is known (its effect, or the one shape its code
 bears out) and that keeps to its own cells also gets a register body: other `-O3`
 code calls it with the arguments in `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9` and the
 results in `rax`, `rdx`, `rcx`, `rsi`, and it keeps `rbx` and `r14`; an argument or a

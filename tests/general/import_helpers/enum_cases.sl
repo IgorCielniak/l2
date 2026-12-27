@@ -10,10 +10,10 @@ enum Big a 0x100 b end
 enum Shade dark_red light_blue end
 enum One only end
 
-#show [* | n:any] -> [*]
+[* | n:any] -> [*]
 word show puti 32 putc end
 
-#temperature [* | c] -> [*]
+[* | c:Color] -> [*]
 word temperature
     match
         [Color.red] => "warm"
@@ -22,7 +22,7 @@ word temperature
     puts
 end
 
-#sign-text [* | s] -> [*]
+[* | s:Sign] -> [*]
 word sign-text
     match
         [Sign.minus] => "-"

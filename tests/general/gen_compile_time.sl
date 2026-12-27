@@ -8,12 +8,12 @@ import stdlib.sl
 import gen.sl
 import async.sl
 
-#count-to [* | n] -> [*]
 # Yields 1, 2, ..., n.
+[* | n:int] -> [*]
 word count-to 1 swap for dup gen_yield 1 + end drop end
 
-#evens [*] -> [*]
 # Yields the even numbers count-to 10 yields: one generator driving another.
+[*] -> [*]
 word evens
     &count-to 10 gen_new_arg
     begin
@@ -23,23 +23,23 @@ word evens
     gen_free
 end
 
-#sum-evens [*] -> [* | n]
+[*] -> [* | n:int]
 word sum-evens
     0 &evens gen_new
     while dup gen_pull do rot + swap end
     gen_free
 end
 
-#EVENS-TOTAL [*] -> [*]
 # sum-evens, run at compile time: its value put in the program as a literal.
+[*] -> [*]
 word EVENS-TOTAL
     ct-parser-current sum-evens int>string token-with-lexeme
     list-new swap list-append ct-parser-inject
 end
 immediate compile-only
 
-#worker [* | id] -> [*]
 # Prints two steps, letting the other task run after each.
+[* | id:int] -> [*]
 word worker
     2 for
         dup puti " " write_buf 2 r@ - puti cr

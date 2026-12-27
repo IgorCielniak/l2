@@ -43,8 +43,8 @@ stops with `program-rounds-exceeded`. Errors in added source are shown in the fi
 ```l2
 import stdlib.sl
 
-#add-answer [* | event] -> [*]
 # Defines answer when the program does not.
+[* | event:any] -> [*]
 word add-answer
   drop
   "answer" ct-definition-exists? not if
@@ -67,27 +67,27 @@ In a handler of these events the program can be read. A definition is the handle
 
 | Word | Effect | Gives |
 |---|---|---|
-| `ct-program-defs` | `[*] -> [* \| list]` | the program's definitions, one for each name: by file, in the order the files were read, then by line |
-| `ct-program-types` | `[*] -> [* \| list]` | the types: maps `{name form size align file line own? fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type kind holds array? open? signed?}` (`open?`: an array of open length, `count` 0 and `size` one element's; `holds`: `value`, `struct` for a record in place, `bytes` for untyped ones; `kind`: what the word that reads it leaves), an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
-| `ct-program-imports` | `[*] -> [* \| list]` | the imports: maps `{path resolved file line column own?}` |
-| `ct-program-files` | `[*] -> [* \| list]` | the paths of the files read, the program's own first |
-| `ct-def-callees` | `[* \| h] -> [* \| list]` | the definitions it calls, each once, by their first call |
-| `ct-def-callers` | `[* \| h] -> [* \| list]` | the definitions that call it |
-| `ct-def-reached?` | `[* \| h] -> [* \| flag]` | whether the program gets to it from `main`: by the calls as they were read, from `program.emitted` on by those the optimizer left |
-| `ct-def-own?` | `[* \| h] -> [* \| flag]` | whether it is in one of the program's own files (not the stdlib's) |
+| `ct-program-defs` | `[*] -> [* \| list:any]` | the program's definitions, one for each name: by file, in the order the files were read, then by line |
+| `ct-program-types` | `[*] -> [* \| list:any]` | the types: maps `{name form size align file line own? fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type kind holds array? open? signed?}` (`open?`: an array of open length, `count` 0 and `size` one element's; `holds`: `value`, `struct` for a record in place, `bytes` for untyped ones; `kind`: what the word that reads it leaves), an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
+| `ct-program-imports` | `[*] -> [* \| list:any]` | the imports: maps `{path resolved file line column own?}` |
+| `ct-program-files` | `[*] -> [* \| list:any]` | the paths of the files read, the program's own first |
+| `ct-def-callees` | `[* \| h:any] -> [* \| list:any]` | the definitions it calls, each once, by their first call |
+| `ct-def-callers` | `[* \| h:any] -> [* \| list:any]` | the definitions that call it |
+| `ct-def-reached?` | `[* \| h:any] -> [* \| bool]` | whether the program gets to it from `main`: by the calls as they were read, from `program.emitted` on by those the optimizer left |
+| `ct-def-own?` | `[* \| h:any] -> [* \| bool]` | whether it is in one of the program's own files (not the stdlib's) |
 
 While the program is still being read they are errors (`ct-argument-invalid`), except
-`ct-program-types`, which gives the types read so far. `ct-type-last [*] -> [* | name]`
-is the type read last in this file (nil: none), and `ct-program-events? [*] -> [* | flag]`
+`ct-program-types`, which gives the types read so far. `ct-type-last [*] -> [* | name:any]`
+is the type read last in this file (nil: none), and `ct-program-events? [*] -> [* | bool]`
 tells whether the `program.*` events come: not in an eval or the REPL.
 
 ```l2
 import stdlib.sl
 import short_circuit.sl
 
-#list-calls [* | event] -> [*]
 # Prints what each of the program's own words calls, before the program is
 # optimized.
+[* | event:any] -> [*]
 word list-calls
   drop
   ct-program-defs let defs in
@@ -105,6 +105,7 @@ word list-calls
   end
 end on-event "program.checked"
 
+[* | int] -> [* | int]
 word square dup * end
 word main 3 square drop 0 end
 ```
@@ -117,7 +118,7 @@ main calls square drop
 
 ## Bodies as trees, and new bodies
 
-`ct-def-tree [* | h] -> [* | tree]` gives a word's body as a list of nodes (nil for an
+`ct-def-tree [* | h:any] -> [* | tree:any]` gives a word's body as a list of nodes (nil for an
 `:asm` word, an extern or a macro). A node is a map with `op`, `token`, `line`,
 `column` and, where they apply:
 
@@ -137,10 +138,10 @@ name of a `let` or `for`; with `set` for `a!`, `set` and `add` for `a+!`, and `a
 word; the tokens it reads are the nodes after it), or `block` (a word that opens a
 block, as `foreach`, `defer`, `try`). Every token of the body is in exactly one node.
 
-`ct-def-replace [*, h | body] -> [*]` gives the word a new body: a string, a Syntax, or
+`ct-def-replace [*, h:any | body:any] -> [*]` gives the word a new body: a string, a Syntax, or
 a tree, its lists and nodes changed as you like. In a tree a string, an integer, a
 token or a Syntax may stand for a node, or be a node's `token`. The word keeps its
-name, effect comment, priority and modifiers, and every call (inlined ones too) gets
+name, effect, priority and modifiers, and every call (inlined ones too) gets
 the new body. It works in `program.parsed` and `program.checked` handlers: once they
 have all run, the new bodies are read, the stack checks run again (what they said of
 the old bodies is taken back) and the event is published again with the next `round`,
@@ -157,8 +158,8 @@ import stdlib.sl
 import tree.sl
 import short_circuit.sl
 
-#shift-it [* | h] -> [*]
 # `2 *` in the word written `1 shl`.
+[* | h:any] -> [*]
 word shift-it
   let h in
     h ct-def-tree dup nil? if drop ret end
@@ -195,7 +196,7 @@ word main 21 2 * puti cr 0 end
 42
 ```
 
-`ct-def-ops [* | h] -> [* | list]` gives the operations the compiler made of the body,
+`ct-def-ops [* | h:any] -> [* | list:any]` gives the operations the compiler made of the body,
 macros expanded and blocks turned into branches and labels: maps `{op data line column
 file}` as `ct-definition-body` gives them, with the place each came from (nil for a word
 whose new body is not read yet). Those of a macro of another file are at its call. A
@@ -211,7 +212,7 @@ error and leaves `app.sl` as it is. A definition there is `{name kind file line 
 effect doc written made_by leaves}`: `in` and `out` the cells it takes and leaves (null when they are
 not known), `leaves` the kind of each cell a word of the program's own leaves, found in its
 code or said by its comment (`["Color", "str", "", "int"]`: `""` is not known, and a
-`str`'s second cell), `effect` its effect comment, `doc` the documentation compile-time code
+`str`'s second cell), `effect` its effect, `doc` the documentation compile-time code
 gave it (`ct-definition-set-doc`), and `made_by` `{name file line column}`,
 the word, macro or struct in the source that made it, for one that is not written
 in a file; `written` `{file line column}` is then its place in what was expanded
@@ -257,7 +258,7 @@ name exists too, which it hides: [locals](locals.md)) are on by default and part
 word would have (locals it reads are inputs) and how many tokens it saves:
 
 ```
-warning[warning-repeated]: 19 tokens that are here 3 times: a word `[*, n | a] -> [* | y]` saves 21
+warning[warning-repeated]: 19 tokens that are here 3 times: a word `[*, n:int | a:any] -> [* | y:any]` saves 21
   --> scan.sl:12:5
      |
   12 |     0 while dup n < if a over + u8@ '/' != else 0 end do 1 + end puti cr
@@ -305,7 +306,7 @@ round.
 
 What a called word does with memory is found from its code. For an `:asm` word, or one
 whose code cannot be followed, it is what [`own`](definitions.md#who-frees-it-own-and-tmp)
-in its effect comment says; `tmp` is always taken from the comment. Memory that is stored in other memory or a global, or given to a
+in its effect says; `tmp` is always taken from the comment. Memory that is stored in other memory or a global, or given to a
 word that keeps it, is not followed any further. Memory that is alive when `main` ends is
 not told, nor what a word leaves that only `main` calls: the system takes it back when the
 program ends. What is lost in each round of a loop grows, so it is told there too, unless
@@ -322,7 +323,7 @@ when the program runs:
 - memory that goes through a word which neither its code nor its comment shows to give it
   back: a list that an `:asm` word without `own` in its comment takes and returns.
 
-`-W memory=marks` compares the marks in the effect comments with the code: a word that
+`-W memory=marks` compares the marks in the effects with the code: a word that
 returns new memory or frees an input without an `own`, or with one where it does not.
 
 ### A result that may be missing: `-W maybe`
@@ -385,7 +386,7 @@ the code is made:
 # plugins/lint/exit-zero.sl: l2s -W exit-zero app.sl
 import core.sl
 
-#run [* | defs] -> [*]
+[* | defs:any] -> [*]
 word run
   let defs in
     defs list-length for i in
@@ -402,19 +403,20 @@ word run
   end
 end compile-only
 
+[*] -> [*]
 word plugin-init "exit-zero" "run" ct-lint-define end compile-only
 ```
 
 | Word | Effect | What it does |
 |---|---|---|
-| `ct-lint-define` | `[*, name \| word] -> [*]` | the word (a string) `[* \| defs] -> [*]` runs when the lint is on |
-| `ct-lint-warn` | `[*, name, message \| place] -> [*]` | the warning `warning-NAME`. The place is a definition, a token, a node of `ct-def-tree`, an operation of `ct-def-ops`, what `ct-def-place` gives, or a map `{file line column length}`, which may also have `end_line` and `end_column` (after the last character) and `related`, a list of such maps, the other places the warning is about |
-| `ct-def-repeats` | `[*, defs \| n] -> [* \| list]` | what the bodies of the definitions have more than once, whole nodes of `n` tokens or more: maps `{tokens places}`, a place `{def line column end_line end_column whole?}` (`whole?`: it is all of the body) |
-| `ct-def-tokens-effect` | `[*, h, first \| last] -> [*, in \| out]` | how many cells the code of the body from the token `first` to `last` takes and leaves (tokens or nodes); nil nil when the stack check cannot tell |
-| `ct-def-find-ops` | `[*, h \| pattern] -> [* \| list]` | the places in the word's operations where the pattern matches, each the list of its operations (with their `index`). A pattern is names separated by spaces, `a\|b` for either; `%int`, `%any`, `%end` and `%KIND` (`%ret`, `%label`, `%for_begin`, ...) stand for any operation of the kind, `%exit` for a `ret` or a call that does not return |
-| `ct-file-words` | `[* \| path] -> [* \| map]` | how many times each word is in the file, without comments and strings (`&f` is an `f`) |
-| `ct-source-token` | `[* \| place] -> [* \| str]` | the token in the source at the place |
-| `ct-def-made-by` | `[* \| h] -> [* \| map]` | what made a definition that is not written in a file: `{name file line column named?}`, the last whether its name is written in the program (a macro's argument); else nil |
+| `ct-lint-define` | `[*, name:any \| word:any] -> [*]` | the word (a string) `[* \| defs:any] -> [*]` runs when the lint is on |
+| `ct-lint-warn` | `[*, name:any, message:any \| place:any] -> [*]` | the warning `warning-NAME`. The place is a definition, a token, a node of `ct-def-tree`, an operation of `ct-def-ops`, what `ct-def-place` gives, or a map `{file line column length}`, which may also have `end_line` and `end_column` (after the last character) and `related`, a list of such maps, the other places the warning is about |
+| `ct-def-repeats` | `[*, defs:any \| n:int] -> [* \| list:any]` | what the bodies of the definitions have more than once, whole nodes of `n` tokens or more: maps `{tokens places}`, a place `{def line column end_line end_column whole?}` (`whole?`: it is all of the body) |
+| `ct-def-tokens-effect` | `[*, h:any, first:any \| last:any] -> [*, in:any \| out:any]` | how many cells the code of the body from the token `first` to `last` takes and leaves (tokens or nodes); nil nil when the stack check cannot tell |
+| `ct-def-find-ops` | `[*, h:any \| pattern:any] -> [* \| list:any]` | the places in the word's operations where the pattern matches, each the list of its operations (with their `index`). A pattern is names separated by spaces, `a\|b` for either; `%int`, `%any`, `%end` and `%KIND` (`%ret`, `%label`, `%for_begin`, ...) stand for any operation of the kind, `%exit` for a `ret` or a call that does not return |
+| `ct-file-words` | `[* \| path:any] -> [* \| map:any]` | how many times each word is in the file, without comments and strings (`&f` is an `f`) |
+| `ct-source-token` | `[* \| place:any] -> [* \| str:any]` | the token in the source at the place |
+| `ct-def-made-by` | `[* \| h:any] -> [* \| map:any]` | what made a definition that is not written in a file: `{name file line column named?}`, the last whether its name is written in the program (a macro's argument); else nil |
 
 The warnings of all lints are told together, sorted by their places. The files a lint
 imports are shared with the program, as any plugin's: in a program without the stdlib the
@@ -423,7 +425,7 @@ words of core.sl are there when a lint is on.
 ## One loop instead of handlers
 
 `metaprogram.sl`'s `compiler-loop NAME` runs the compile-only word `NAME` beside the
-compile: `compiler-next-message [*] -> [*, map | 1] || [* | 0]` waits for the next
+compile: `compiler-next-message [*] -> [*, map:any | any] || [* | any]` waits for the next
 `program.*` event and gives it, and 0 once no other follows. What the word does
 between two messages runs in the event's handler, so source is added after a
 `program.parsed`. Its locals and stack stay between the messages.
@@ -463,13 +465,13 @@ another is `plugins/NAME.sl`, looked for as an import is (in the working directo
 `import PATH as NAME`, so its words are `NAME.w` and take none of the program's names
 (those of the files it imports are shared, as any import's). Then its `plugin-init
 [*] -> [*]` runs, if it has one: it subscribes to events, defines modifiers.
-`ct-plugin-arg [*] -> [* | arg]` gives it ARG, or nil.
+`ct-plugin-arg [*] -> [* | arg:any]` gives it ARG, or nil.
 
 ```sl
 # rules.sl: l2s -p ./rules.sl program.sl
 import stdlib.sl
 
-#check-all [* | event] -> [*]
+[* | event:any] -> [*]
 word check-all
   drop ct-program-defs
   let defs in
@@ -484,6 +486,7 @@ word check-all
   end
 end compile-only
 
+[*] -> [*]
 word plugin-init "program.checked" "check-all" nil ct-event-subscribe drop end compile-only
 ```
 
@@ -510,7 +513,7 @@ These come with the stdlib:
 - `registry` makes a table of commands from the words themselves. A program that needs
   the table imports it (`import plugins/registry.sl`), and then builds without `-p`.
   `command "NAME" ["DOC"]` follows a definition (more than once for more names); the
-  program calls `command-find [*, name | len] -> [*, fn | found]`, and
+  program calls `command-find [*, name:any | len:int] -> [*, fn:any | found:any]`, and
   `command-count`, `command-name`, `command-help` and `command-fn` (by index, in the
   order of the source) for a list.
 
@@ -576,19 +579,19 @@ label. It is called in a plugin's `plugin-init`, by one plugin of a build. With
 `ct-program-point-blocks [*] -> [*]` in the same place there is also a point at the start
 of each block of the code: after a branch and where one goes to (`l2 fuzz` counts which
 ways through a word were taken: `stdlib/plugins/fuzz.sl`). In a
-`program.emitted` or `program.built` handler `ct-program-points [*] -> [* | text]`
+`program.emitted` or `program.built` handler `ct-program-points [*] -> [* | text:any]`
 gives the points of the words the program reaches, by number: a line
 `PATH<tab>LINE<tab>WORD` each. `--coverage` is `stdlib/plugins/coverage.sl`: its point
 sets a byte, its start maps `l2cov.out` over the room, and a handler writes the
 `.covmap`. (The code itself a `program.emitted` handler reads with `ct-program-code
-[*] -> [*, addr | len]`, as `stdlib/plugins/stack-depth.sl` does.) This one counts how often each
+[*] -> [*, addr:ptr | len:int]`, as `stdlib/plugins/stack-depth.sl` does.) This one counts how often each
 line runs:
 
 ```sl
 # lines.sl: l2s -p ./lines.sl program.sl -o program; the counts are in lines.out,
 # 8 bytes each, in the order of program.lines
-#start [*] -> [*]
-:asm start [*] -> [*] {
+[*] -> [*]
+:asm start {
   lea rdi, [rel .path]
   mov esi, 578                      ; O_RDWR | O_CREAT | O_TRUNC
   mov edx, 420

@@ -97,14 +97,14 @@ const DATA_MAX_DEPTH 256
 #  The text
 # ---------------------------------------------------------------------------
 
-#_data_err [*, d:DataText, at:ptr | code:int] -> [*]
 # Notes the first thing wrong with the text.
+[*, d:DataText, at:ptr | code:int] -> [*]
 word _data_err
     let d:DataText at code in d.err@ 0 == if at d.at! code d.err! end end
 end
 
-#_data_open [*, d:DataText, text:ptr | len:int] -> [*]
 # The text from its start, past a byte order mark.
+[*, d:DataText, text:ptr | len:int] -> [*]
 word _data_open
     let d:DataText a n in
         d DataText.size memzero
@@ -114,9 +114,9 @@ word _data_open
     end
 end
 
-#_data_ws [* | d:DataText] -> [* | byte:int]
 # Past blanks and newlines: the byte there, -1 at the end.
-:asm _data_ws [* | d:DataText:rdi] -> [* | byte:int:rax] {
+[* | d:DataText:rdi] -> [* | byte:int:rax]
+:asm _data_ws {
     ; (its first two cells: p and end)
     mov rsi, [rdi]
     mov rdx, [rdi + 8]
@@ -138,8 +138,8 @@ end
 }
 ;
 
-#_data_hex4 [*, p:ptr | e:ptr] -> [* | n:int]
 # The four hexadecimal digits there, -1 when they are not.
+[*, p:ptr | e:ptr] -> [* | n:int]
 word _data_hex4
     let p e in
         p 4 + e > if -1 ret end
@@ -153,8 +153,8 @@ word _data_hex4
     end
 end
 
-#_data_utf8 [*, to:ptr | cp:int] -> [* | to:ptr]
 # The code point's bytes written: past them.
+[*, to:ptr | cp:int] -> [* | to:ptr]
 word _data_utf8
     let q ch in
         ch 0x80 < if q ch u8! q 1 + ret end
@@ -176,8 +176,8 @@ word _data_utf8
     end
 end
 
-#_data_escape [*, d:DataText | q:ptr] -> [* | q:ptr]
 # The escape at the next byte (its \) written at q: past it; 0: it is wrong.
+[*, d:DataText | q:ptr] -> [* | q:ptr]
 word _data_escape
     let d:DataText q in
         d.p@ let p in
@@ -211,9 +211,9 @@ word _data_escape
     end
 end
 
-#_data_string [* | d:DataText] -> [*, addr:ptr | len:int]
 # The string at the next byte (its quote), decoded where it stands, a NUL
 # after it; -1 for a length when it is wrong.
+[* | d:DataText] -> [*, addr:ptr | len:int]
 word _data_string
     let d:DataText in
         d.p@ 1 + dup let s q in
@@ -240,9 +240,9 @@ word _data_string
     end
 end
 
-#_data_digits [*, p:ptr | e:ptr] -> [* | p:ptr]
 # Past the digits there.
-:asm _data_digits [*, p:ptr:rax | e:ptr:rdx] -> [* | p:ptr:rax] {
+[*, p:ptr:rax | e:ptr:rdx] -> [* | p:ptr:rax]
+:asm _data_digits {
 .next:
     cmp rax, rdx
     jae .done
@@ -256,9 +256,9 @@ end
 }
 ;
 
-#_data_number [*, p:ptr | e:ptr] -> [*, p:ptr | whole:flag]
 # Past the number there as JSON writes them, and whether it has neither a
 # fraction nor an exponent; 0 0 when it is none.
+[*, p:ptr | e:ptr] -> [*, p:ptr | whole:bool]
 word _data_number
     let p e in
         p e < if p u8@ '-' == if 1 p+! end end
@@ -285,9 +285,9 @@ word _data_number
     end
 end
 
-#_data_int [*, addr:ptr | len:int] -> [*, n:int | ok:flag]
 # The integer the text is, as _data_number has them; ok 0 past an int's
 # range too.
+[*, addr:ptr | len:int] -> [*, n:int | ok:bool]
 word _data_int
     let a n in
         n 0 == if 0 0 ret end
@@ -312,8 +312,8 @@ word _data_int
 end
 wrapping
 
-#_data_flag [*, addr:ptr | len:int] -> [* | flag:int]
 # 1 for true, 0 for false, -1 for another text.
+[*, addr:ptr | len:int] -> [* | flag:int]
 word _data_flag
     let a n in
         n 4 == if a u32@ 0x65757274 == if 1 ret end end
@@ -322,8 +322,8 @@ word _data_flag
     end
 end
 
-#_data_word [* | d:DataText] -> [* | code:int]
 # Past true, false or null, 1, 0 or 2; -1 when it is none of them.
+[* | d:DataText] -> [* | code:int]
 word _data_word
     let d:DataText in
         d.end@ d.p@ - let n in
@@ -337,7 +337,7 @@ word _data_word
     end
 end
 
-#_data_deeper [* | d:DataText] -> [* | ok:flag]
+[* | d:DataText] -> [* | ok:bool]
 word _data_deeper
     let d:DataText in
         1 d.depth+!
@@ -345,9 +345,9 @@ word _data_deeper
     end
 end
 
-#_data_next [*, d:DataText, close:int | code:int] -> [* | more:int]
 # After a value of an array or object: past a comma 1, past what closes it 0,
 # -1 and the error at another byte.
+[*, d:DataText, close:int | code:int] -> [* | more:int]
 word _data_next
     let d:DataText close code in
         d _data_ws let ch in
@@ -358,8 +358,8 @@ word _data_next
     end
 end
 
-#_data_key [* | d:DataText] -> [*, addr:ptr | len:int]
 # The key there and the colon after it (len -1: they are not).
+[* | d:DataText] -> [*, addr:ptr | len:int]
 word _data_key
     let d:DataText in
         d _data_ws '"' != if d d.p@ DATA_ERR_KEY _data_err 0 -1 ret end
@@ -372,9 +372,9 @@ word _data_key
     end
 end
 
-#_data_skip [* | d:DataText] -> [* | ok:flag]
 # Past the value there, looked at but not kept.  (Its strings stay as they
 # are: json.sl may read the text again.)
+[* | d:DataText] -> [* | ok:bool]
 word _data_skip
     let d:DataText in
         d _data_ws let ch in
@@ -425,9 +425,9 @@ word _data_skip
     end
 end
 
-#_data_plain [*, p:ptr | e:ptr] -> [* | p:ptr]
 # The first comma, newline or carriage return from p on (e: none).
-:asm _data_plain [*, p:ptr:rax | e:ptr:rdx] -> [* | p:ptr:rax] {
+[*, p:ptr:rax | e:ptr:rdx] -> [* | p:ptr:rax]
+:asm _data_plain {
     ; (most bytes are over the comma, so one test each)
     jmp .check
 .byte:
@@ -448,9 +448,9 @@ end
 }
 ;
 
-#_data_cell [* | d:DataText] -> [*, addr:ptr, len:int | more:int]
 # The field of a CSV text there, and past what ends it: more 1 a comma, 0 the
 # line or the text, -1 a quote with no end.  d.line counts the lines.
+[* | d:DataText] -> [*, addr:ptr, len:int | more:int]
 word _data_cell
     let d:DataText in
         d.p@ let s in
@@ -494,8 +494,8 @@ word _data_cell
     end
 end
 
-#_data_trim [*, from:ptr | to:ptr] -> [*, addr:ptr | len:int]
 # The text between without the blanks around it.
+[*, from:ptr | to:ptr] -> [*, addr:ptr | len:int]
 word _data_trim
     let s e in
         while s e < and-if s u8@ 32 <= end do 1 s+! end
@@ -504,10 +504,10 @@ word _data_trim
     end
 end
 
-#_data_line [* | d:DataText] -> [*, addr:ptr, len:int | indent:int]
 # The next line of an INI text, trimmed, how many blanks it began with, and
 # past it; the empty lines and the comments are passed over.  indent -1 at the
 # end.
+[* | d:DataText] -> [*, addr:ptr, len:int | indent:int]
 word _data_line
     let d:DataText in
         begin
@@ -527,9 +527,9 @@ word _data_line
     end
 end
 
-#_data_pair [*, d:DataText, a:ptr | n:int] -> [*, key:ptr, key_len:int, value:ptr | value_len:int]
 # An INI line's key and value, with the indented lines after it that go on
 # with the value; key_len -1 when the line has no = and no colon.
+[*, d:DataText, a:ptr | n:int] -> [*, key:ptr, key_len:int, value:ptr | value_len:int]
 word _data_pair
     let d:DataText a n in
         0 let k in
@@ -558,7 +558,7 @@ end
 #  What is wrong with a value
 # ---------------------------------------------------------------------------
 
-#_data_err_text [* | code:int] -> [* | s:str]
+[* | code:int] -> [* | s:str]
 word _data_err_text
     match
         [DATA_ERR_END] => "the text ends in the middle of a value"
@@ -580,9 +580,9 @@ word _data_err_text
     end
 end
 
-#__dl_fail [*, d:DataText, at:ptr | s:str] -> [*]
 # The first thing wrong with a value, at a place of the text; more can be put
 # after it.
+[*, d:DataText, at:ptr | s:str] -> [*]
 word __dl_fail
     let d:DataText at s:str in
         at d.at!
@@ -591,9 +591,9 @@ word __dl_fail
     end
 end
 
-#__dl_step [*, d:DataText, name:ptr | n:int] -> [*]
 # The place of what is wrong, from inside to outside: in a field of that name;
 # name 0: in the element n.
+[*, d:DataText, name:ptr | n:int] -> [*]
 word __dl_step
     let d:DataText a n in
         d.path@ 0 == if 64 strbuf_new d.path! end
@@ -601,8 +601,8 @@ word __dl_step
     end
 end
 
-#__dl_expected [*, sb:ptr, row:DataRow | table:ptr] -> [* | sb:ptr]
 # "expected an int from 0 to 255".
+[*, sb:ptr, row:DataRow | table:ptr] -> [* | sb:ptr]
 word __dl_expected
     let sb row:DataRow table in
         sb "expected " strbuf_append drop
@@ -633,8 +633,8 @@ word __dl_expected
     end
 end
 
-#__dl_got_text [*, sb:ptr, addr:ptr | len:int] -> [*]
 # , got "TEXT", a long one cut.
+[*, sb:ptr, addr:ptr | len:int] -> [*]
 word __dl_got_text
     let sb a n in
         n 0 == if sb ", got nothing" strbuf_append drop ret end
@@ -642,8 +642,8 @@ word __dl_got_text
     end
 end
 
-#__dl_wrong [*, d:DataText | row:DataRow] -> [* | ok:flag]
 # The value there is not what the field holds: 0.
+[*, d:DataText | row:DataRow] -> [* | ok:bool]
 word __dl_wrong
     let d:DataText row:DataRow in
         d _data_ws d.p@ let ch at in
@@ -667,7 +667,7 @@ end
 #  A field's value
 # ---------------------------------------------------------------------------
 
-#__dl_store_int [*, dest:ptr, width:int | n:int] -> [*]
+[*, dest:ptr, width:int | n:int] -> [*]
 word __dl_store_int
     swap match
         [1] => u8!
@@ -677,8 +677,8 @@ word __dl_store_int
     end
 end
 
-#__dl_name [*, table:ptr, row:DataRow, addr:ptr | len:int] -> [*, value:int | found:flag]
 # An enum's member of that name.
+[*, table:ptr, row:DataRow, addr:ptr | len:int] -> [*, value:int | found:bool]
 word __dl_name
     let table row:DataRow a n in
         table row.a@ + let names in
@@ -692,8 +692,8 @@ word __dl_name
     end
 end
 
-#__dl_number_at [*, row:DataRow, dest:ptr, addr:ptr | len:int] -> [* | ok:flag]
 # The text, a number, put in a field that holds one.
+[*, row:DataRow, dest:ptr, addr:ptr | len:int] -> [* | ok:bool]
 word __dl_number_at
     let row:DataRow dest a n in
         row.tag@ match
@@ -722,8 +722,8 @@ word __dl_number_at
 end
 wrapping
 
-#__dl_reseen [*, d:DataText | n:int] -> [* | at:int]
 # A byte for each of n fields, not seen yet: where they are in d.seen.
+[*, d:DataText | n:int] -> [* | at:int]
 word __dl_reseen
     let d:DataText n in
         d.seen_n@ let at in
@@ -738,8 +738,8 @@ word __dl_reseen
     end
 end
 
-#__dl_field [*, table:DataTable, base:ptr, a:ptr, n:int | guess:int] -> [* | i:int]
 # The number of the field with the key, looked for from the guess on, -1: none.
+[*, table:DataTable, base:ptr, a:ptr, n:int | guess:int] -> [* | i:int]
 word __dl_field
     let table:DataTable base a n guess in
         table.count@ let ch in
@@ -755,9 +755,9 @@ word __dl_field
     end
 end
 
-#__dl_missing [*, d:DataText, table:DataTable, at:ptr | seen:int] -> [* | ok:flag]
 # Whether each field that must be there was: the first that was not is an
 # error at the place.
+[*, d:DataText, table:DataTable, at:ptr | seen:int] -> [* | ok:bool]
 word __dl_missing
     let d:DataText table:DataTable at seen in
         table.count@ for i in
@@ -773,8 +773,8 @@ word __dl_missing
     end
 end
 
-#__dl_unknown [*, d:DataText, table:DataTable, at:ptr, a:ptr | n:int] -> [*]
 # An error at the place: the type has no field of that name.
+[*, d:DataText, table:DataTable, at:ptr, a:ptr | n:int] -> [*]
 word __dl_unknown
     let d:DataText table:DataTable at a n in
         d at "there is no field '" __dl_fail
@@ -787,8 +787,8 @@ word __dl_unknown
     end
 end
 
-#__dl_object [*, d:DataText, table:DataTable | dest:ptr] -> [* | ok:flag]
 # An object's fields read into the struct, the next byte its {.
+[*, d:DataText, table:DataTable | dest:ptr] -> [* | ok:bool]
 word __dl_object
     let d:DataText table:DataTable dest in
         d _data_deeper not if 0 ret end
@@ -825,8 +825,8 @@ word __dl_object
     end
 end
 
-#__dl_there [*, d:DataText, row:DataRow | struct:ptr] -> [* | ok:flag]
 # A field's value read into the struct, and its flag when it may be missing.
+[*, d:DataText, row:DataRow | struct:ptr] -> [* | ok:bool]
 word __dl_there
     let d:DataText row:DataRow st in
         row.there@ 0 >= if
@@ -837,9 +837,9 @@ word __dl_there
     end
 end
 
-#__dl_list [*, d:DataText, row:DataRow | dest:ptr] -> [* | ok:flag]
 # An array's elements, one after the other in the arena: their address and
 # their number at dest.  The next byte is its [.
+[*, d:DataText, row:DataRow | dest:ptr] -> [* | ok:bool]
 word __dl_list
     let d:DataText row:DataRow dest in
         d _data_deeper not if 0 ret end
@@ -864,8 +864,8 @@ word __dl_list
     end
 end
 
-#__dl_keep [*, d:DataText, buf:ptr, n:int, size:int | dest:ptr] -> [*]
 # n elements moved from the heap to the arena; their address and number at dest.
+[*, d:DataText, buf:ptr, n:int, size:int | dest:ptr] -> [*]
 word __dl_keep
     let d:DataText buf n size dest in
         d.arena@ n size * arena_alloc let to in
@@ -876,8 +876,8 @@ word __dl_keep
     end
 end
 
-#__dl_node [*, d:DataText | dest:ptr] -> [* | ok:flag]
 # Any value, as json.sl reads it.
+[*, d:DataText | dest:ptr] -> [* | ok:bool]
 word __dl_node
     let d:DataText dest in
         d _data_ws drop
@@ -889,8 +889,8 @@ word __dl_node
     end
 end
 
-#__dl_value [*, d:DataText, row:DataRow | dest:ptr] -> [* | ok:flag]
 # The value there read into the field at dest.
+[*, d:DataText, row:DataRow | dest:ptr] -> [* | ok:bool]
 word __dl_value
     let d:DataText row:DataRow dest in
         d _data_ws let ch in
@@ -937,9 +937,9 @@ word __dl_value
     end
 end
 
-#__dl_text [*, d:DataText, row:DataRow, st:ptr, addr:ptr | len:int] -> [* | ok:flag]
 # A CSV or INI text read into a field of the struct: none (len 0) is a field
 # that is not there, and a string's "".
+[*, d:DataText, row:DataRow, st:ptr, addr:ptr | len:int] -> [* | ok:bool]
 word __dl_text
     let d:DataText row:DataRow st a n in
         row.there@ 0 >= if
@@ -977,9 +977,9 @@ end
 #  CSV and INI
 # ---------------------------------------------------------------------------
 
-#__dl_csv_head [*, d:DataText | t:DataTable] -> [*, cols:ptr | n:int]
 # The header: the row of the field each column is for, 0 when the type has
 # none.  n -1: something is wrong with it.
+[*, d:DataText | t:DataTable] -> [*, cols:ptr | n:int]
 word __dl_csv_head
     let d:DataText t:DataTable in
         d t.count@ __dl_reseen t.count@ 8 + d.arena@ over 8 * arena_alloc 0 let seen room cols n in
@@ -1010,9 +1010,9 @@ word __dl_csv_head
     end
 end
 
-#__dl_csv_row [*, d:DataText, st:ptr, cols:ptr | n:int] -> [* | got:int]
 # The next line read into the struct: 1, 0 when nothing is on it, -1 when
 # something is wrong.
+[*, d:DataText, st:ptr, cols:ptr | n:int] -> [* | got:int]
 word __dl_csv_row
     let d:DataText st cols n in
         d.line@ 1 + dup d.line! 0 1 let line k more in
@@ -1035,8 +1035,8 @@ word __dl_csv_row
     end
 end
 
-#__dl_csv [*, d:DataText | root:ptr] -> [* | ok:flag]
 # The rows below the header read into the list that is the root's one field.
+[*, d:DataText | root:ptr] -> [* | ok:bool]
 word __dl_csv
     let d:DataText root in
         d.table@ DataTable.rows.addr let list:DataRow in
@@ -1063,9 +1063,9 @@ word __dl_csv
     end
 end
 
-#__dl_ini [*, d:DataText | root:ptr] -> [* | ok:flag]
 # The keys before the first section are the root's fields, a section's those of
 # the struct the root has under its name.
+[*, d:DataText | root:ptr] -> [* | ok:bool]
 word __dl_ini
     let d:DataText root in
         d.table@ d.table@ root d d.table@ DataTable.count@ __dl_reseen
@@ -1139,8 +1139,8 @@ word __dl_ini
     end
 end
 
-#__dl_ini_seen [*, top:DataTable, base:ptr | i:int] -> [* | at:int]
 # Where the bytes for the fields of section i (the root's field) are in d.seen.
+[*, top:DataTable, base:ptr | i:int] -> [* | at:int]
 word __dl_ini_seen
     let top:DataTable base i in
         top.count@
@@ -1154,9 +1154,9 @@ end
 #  Reading a text or a file
 # ---------------------------------------------------------------------------
 
-#__dl_message [*, d:DataText, name:ptr | name_len:int] -> [* | s:str]
 # What is wrong: NAME:LINE:COLUMN: FIELD: MESSAGE (a column only in JSON, no
 # line for what an INI file does not have).
+[*, d:DataText, name:ptr | name_len:int] -> [* | s:str]
 word __dl_message
     let d:DataText name:str in
         96 strbuf_new let sb in
@@ -1190,7 +1190,7 @@ word __dl_message
     end
 end
 
-#__dl_close [* | d:DataText] -> [*]
+[* | d:DataText] -> [*]
 word __dl_close
     let d:DataText in
         d.seen@ if d.seen@ hfree end
@@ -1199,10 +1199,10 @@ word __dl_close
     end
 end
 
-#_data_parse [*, text:str, name:str, table:ptr, format:int | strict:flag] -> [*, v:ptr | err:str]
 # The text read into a new struct of the table's type, and an empty err; or 0
 # and what is wrong, a new string, with the name before it (a file's; none:
 # "line N").
+[*, text:str, name:str, table:ptr, format:int | strict:bool] -> [*, v:ptr | err:str]
 word _data_parse
     let text:str name:str table:DataTable format strict in
         # (a copy: the strings are left where they stand in it)
@@ -1234,8 +1234,8 @@ word _data_parse
     end
 end
 
-#_data_load [*, path:str, table:ptr, format:int | strict:flag] -> [*, v:ptr | err:str]
 # The same for a file.
+[*, path:str, table:ptr, format:int | strict:bool] -> [*, v:ptr | err:str]
 word _data_load
     let path:str table format strict in
         path file_read let text:str ok in
@@ -1248,15 +1248,15 @@ word _data_load
     end
 end
 
-#_data_free [* | v:ptr] -> [*]
 # Gives back all a parse or a load made.
+[* | v:ptr] -> [*]
 word _data_free dup if 8 - @ arena_free else drop end end
 
 # ---------------------------------------------------------------------------
 #  Writing
 # ---------------------------------------------------------------------------
 
-#__dl_get_int [*, row:DataRow | at:ptr] -> [* | n:int]
+[*, row:DataRow | at:ptr] -> [* | n:int]
 word __dl_get_int
     let row:DataRow at in
         row.a@ 0 < let signed in
@@ -1270,9 +1270,9 @@ word __dl_get_int
     end
 end
 
-#__dl_put [*, sb:ptr, row:DataRow, base:ptr | at:ptr] -> [* | text?:flag]
 # A field's value as CSV and INI have it: a string or a name 1 (it may need
 # quotes in JSON), a number or a flag 0.
+[*, sb:ptr, row:DataRow, base:ptr | at:ptr] -> [* | text?:bool]
 word __dl_put
     let sb row:DataRow base at in
         row.tag@ match
@@ -1299,7 +1299,7 @@ word __dl_put
     end
 end
 
-#__dl_newline [*, sb:ptr | depth:int] -> [*]
+[*, sb:ptr | depth:int] -> [*]
 word __dl_newline
     let sb depth in
         sb 10 strbuf_append_char drop
@@ -1307,7 +1307,7 @@ word __dl_newline
     end
 end
 
-#__dl_json_object [*, sb:ptr, t:DataTable, base:ptr, at:ptr | depth:int] -> [*]
+[*, sb:ptr, t:DataTable, base:ptr, at:ptr | depth:int] -> [*]
 word __dl_json_object
     let sb t:DataTable base at depth in
         sb '{' strbuf_append_char drop
@@ -1331,9 +1331,9 @@ word __dl_json_object
     end
 end
 
-#__dl_json [*, sb:ptr, row:DataRow, base:ptr, at:ptr | depth:int] -> [*]
 # A field's value as JSON; arrays of structs a line an element, the others on
 # one line.
+[*, sb:ptr, row:DataRow, base:ptr, at:ptr | depth:int] -> [*]
 word __dl_json
     let sb row:DataRow base at depth in
         row.tag@ match
@@ -1367,9 +1367,9 @@ word __dl_json
     end
 end
 
-#__dl_csv_field [*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 # The text as a CSV field: in double quotes, each " doubled, when it has a
 # comma, a quote or a newline.
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word __dl_csv_field
     let sb a n in
         a a n + _data_plain a n + == a n '"' index_of_byte 0 < and if sb a n strbuf_append ret end
@@ -1381,7 +1381,7 @@ word __dl_csv_field
     end
 end
 
-#__dl_csv_text [*, sb:ptr, base:DataTable | v:ptr] -> [*]
+[*, sb:ptr, base:DataTable | v:ptr] -> [*]
 word __dl_csv_text
     let sb base:DataTable v in
         base DataTable.rows.addr let list:DataRow in
@@ -1414,9 +1414,9 @@ word __dl_csv_text
     end
 end
 
-#__dl_ini_pairs [*, sb:ptr, t:DataTable, base:ptr | at:ptr] -> [*]
 # KEY = VALUE for each field of the struct but the sections; a value's further
 # lines are indented.
+[*, sb:ptr, t:DataTable, base:ptr | at:ptr] -> [*]
 word __dl_ini_pairs
     let sb t:DataTable base at in
         t.count@ for i in
@@ -1440,7 +1440,7 @@ word __dl_ini_pairs
     end
 end
 
-#__dl_ini_text [*, sb:ptr, base:DataTable | v:ptr] -> [*]
+[*, sb:ptr, base:DataTable | v:ptr] -> [*]
 word __dl_ini_text
     let sb base:DataTable v in
         sb base base v __dl_ini_pairs
@@ -1456,8 +1456,8 @@ word __dl_ini_text
     end
 end
 
-#_data_text [*, sb:ptr, v:ptr, table:ptr | format:int] -> [* | sb:ptr]
 # The struct appended as the format writes it.
+[*, sb:ptr, v:ptr, table:ptr | format:int] -> [* | sb:ptr]
 word _data_text
     let sb v table:DataTable format in
         format match
@@ -1471,8 +1471,8 @@ word _data_text
     end
 end
 
-#_data_save [*, v:ptr, path:str, table:ptr | format:int] -> [* | res:int]
 # The struct written to a file, whole or not at all: 0, or the negative errno.
+[*, v:ptr, path:str, table:ptr | format:int] -> [* | res:int]
 word _data_save
     let v path:str table format in
         1024 strbuf_new v table format _data_text let sb in
@@ -1495,4 +1495,4 @@ struct StrList field data ptr field count int end
 struct JsonList field data ptr field count int end
 
 # Any JSON value: a json.sl node (0: none).
-kind JsonNode ptr
+type JsonNode ptr

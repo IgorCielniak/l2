@@ -39,7 +39,7 @@ struct Calc
     field values ptr        # a hashmap: that number -> the value
 end
 
-#calc_new [*] -> [* | c:Calc]
+[*] -> [* | c:Calc]
 word calc_new
     Calc.size halloc
     let c:Calc in
@@ -49,26 +49,26 @@ word calc_new
     end
 end
 
-#calc_free [* | c:Calc] -> [*]
+[* | c:Calc] -> [*]
 word calc_free
     let c:Calc in c.names@ intern_free c.values@ hm_free c hfree end
 end
 
 # ── Reading the line ──────────────────────────────────────────
 
-#cur [* | c:Calc] -> [* | byte:int]
 # The byte at pos, 0 at the end of the line.
+[* | c:Calc] -> [* | byte:int]
 word cur
     let c:Calc in
         c.src@ let s:str in c.pos@ s.len < if s.ptr c.pos@ + u8@ else 0 end end
     end
 end
 
-#advance [* | c:Calc] -> [*]
+[* | c:Calc] -> [*]
 word advance let c:Calc in 1 c.pos+! end end
 
-#peek [* | c:Calc] -> [* | byte:int]
 # The next byte that is not a space, which is not taken yet.
+[* | c:Calc] -> [* | byte:int]
 word peek
     let c in
         while c cur is_space? do c advance end
@@ -76,11 +76,11 @@ word peek
     end
 end
 
-#name_byte? [* | byte:int] -> [* | flag:flag]
+[* | byte:int] -> [* | bool]
 word name_byte? dup is_alnum? swap '_' == or end
 
-#scan_name [* | c:Calc] -> [*, addr:ptr | len:int]
 # The name at pos (letters, digits, _), taken; a view of the line.
+[* | c:Calc] -> [*, addr:ptr | len:int]
 word scan_name
     let c:Calc in
         c.pos@
@@ -91,8 +91,8 @@ word scan_name
     end
 end
 
-#scan_number [* | c:Calc] -> [* | n:int]
 # The decimal number at pos, taken.
+[* | c:Calc] -> [* | n:int]
 word scan_number
     let c:Calc in
         c.pos@
@@ -106,11 +106,11 @@ end
 
 # ── Errors ────────────────────────────────────────────────────
 
-#failed? [* | c:Calc] -> [* | flag:flag]
+[* | c:Calc] -> [* | bool]
 word failed? let c:Calc in c.error@ nip 0 != end end
 
-#fail_at [*, c:Calc, msg:ptr, msg_len:int | at:int] -> [*]
 # Records an error found at the position AT, unless one already was.
+[*, c:Calc, msg:ptr, msg_len:int | at:int] -> [*]
 word fail_at
     let c:Calc msg:str at in
         c failed? if ret end
@@ -118,8 +118,8 @@ word fail_at
     end
 end
 
-#fail [*, c:Calc, msg:ptr | msg_len:int] -> [*]
 # Records an error at what comes next.
+[*, c:Calc, msg:ptr | msg_len:int] -> [*]
 word fail
     let c:Calc msg:str in
         c peek drop
@@ -129,8 +129,8 @@ end
 
 # ── Variables ─────────────────────────────────────────────────
 
-#lookup [*, c:Calc, name:ptr, name_len:int | at:int] -> [* | value:int]
 # The variable's value; AT is where the name stands, for the error.
+[*, c:Calc, name:ptr, name_len:int | at:int] -> [* | value:int]
 word lookup
     let c:Calc name:str at in
         c.names@ name intern_id
@@ -141,7 +141,7 @@ word lookup
     end
 end
 
-#assign [*, c:Calc, name:ptr, name_len:int | value:int] -> [*]
+[*, c:Calc, name:ptr, name_len:int | value:int] -> [*]
 word assign
     let c:Calc name:str value in
         c.names@ name intern nip
@@ -149,8 +149,8 @@ word assign
     end
 end
 
-#list_vars [* | c:Calc] -> [*]
 # Prints each variable, in the order they were first assigned.
+[* | c:Calc] -> [*]
 word list_vars
     let c:Calc in
         c.names@ intern_len
@@ -166,8 +166,8 @@ end
 
 # ── The grammar ───────────────────────────────────────────────
 
-#atom [* | c:Calc] -> [* | value:int]
 # atom := number | name | '(' expr ')'
+[* | c:Calc] -> [* | value:int]
 word atom
     let c:Calc in
         c failed? if 0 ret end
@@ -186,8 +186,8 @@ word atom
     end
 end
 
-#power [* | c:Calc] -> [* | value:int]
 # power := atom ('^' unary)?    (so 2^3^2 is 2^9)
+[* | c:Calc] -> [* | value:int]
 word power
     let c:Calc in
         c atom
@@ -202,16 +202,16 @@ word power
     end
 end
 
-#unary [* | c:Calc] -> [* | value:int]
 # unary := '-' unary | power
+[* | c:Calc] -> [* | value:int]
 word unary
     let c in
         c peek '-' == if c advance c unary neg else c power end
     end
 end
 
-#divide [*, c:Calc, a:int, b:int, op:byte | at:int] -> [* | value:int]
 # a / b or a % b; the operator stands at AT.
+[*, c:Calc, a:int, b:int, op:int | at:int] -> [* | value:int]
 word divide
     let c a b op at in
         b 0 == if c "division by zero" at fail_at 0
@@ -222,8 +222,8 @@ word divide
     end
 end
 
-#term [* | c:Calc] -> [* | value:int]
 # term := unary (('*' | '/' | '%') unary)*
+[* | c:Calc] -> [* | value:int]
 word term
     let c:Calc in
         c unary
@@ -239,8 +239,8 @@ word term
     end
 end
 
-#expr [* | c:Calc] -> [* | value:int]
 # expr := term (('+' | '-') term)*
+[* | c:Calc] -> [* | value:int]
 word expr
     let c in
         c term
@@ -258,8 +258,8 @@ end
 
 # ── Statements ────────────────────────────────────────────────
 
-#whole [* | c:Calc] -> [* | value:int]
 # An expression with nothing after it.
+[* | c:Calc] -> [* | value:int]
 word whole
     let c in
         c expr
@@ -267,8 +267,8 @@ word whole
     end
 end
 
-#assignment? [* | c:Calc] -> [*, name:ptr, name_len:int | flag:flag]
 # Whether the line begins with NAME = (taken then).
+[* | c:Calc] -> [*, name:ptr, name_len:int | bool]
 word assignment?
     let c:Calc in
         c peek is_digit? if "" 0 ret end
@@ -284,8 +284,8 @@ word assignment?
     end
 end
 
-#statement [* | c:Calc] -> [*]
 # NAME = EXPR, `vars`, or an expression, whose value is printed.
+[* | c:Calc] -> [*]
 word statement
     let c:Calc in
         c.src@ trim "vars" streq if c list_vars ret end
@@ -300,8 +300,8 @@ word statement
     end
 end
 
-#show_error [* | c:Calc] -> [*]
 # A caret under the place of the error, then the message.
+[* | c:Calc] -> [*]
 word show_error
     let c:Calc in
         PROMPT nip c.error_at@ + for ' ' putc end
@@ -309,7 +309,7 @@ word show_error
     end
 end
 
-#run_line [*, c:Calc, line:ptr | len:int] -> [*]
+[*, c:Calc, line:ptr | len:int] -> [*]
 word run_line
     let c:Calc line:str in
         PROMPT write_buf line puts

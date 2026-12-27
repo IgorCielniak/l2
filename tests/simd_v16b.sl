@@ -10,17 +10,17 @@ sized_global db 1040
 sized_global dc 1040
 sized_global dout 1040
 
-#va [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word va da 1 + end
-#vb [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word vb db 1 + end
-#vc [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word vc dc 1 + end
-#vo [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word vo dout 1 + end
 
 
-#told [*, name:str | bad:int] -> [*]
+[*, name:str | bad:int] -> [*]
 word told
     let name:str bad in
         name puts
@@ -63,8 +63,8 @@ macro whole (name op ref) `
     end
 ` emit ;
 
-#number [* | n:int] -> [* | x:byte]
 # 0, 255, 127, 128 and the others.
+[* | n:int] -> [* | int]
 word number
     let n in
         n 9 %
@@ -75,11 +75,11 @@ word number
             [3] => 128
             [_] => n 167 * 13 + 255 band
         end
-        as byte
+        as int
     end
 end
 
-#fill [*] -> [*]
+[*] -> [*]
 word fill
     0
     let i in
@@ -92,7 +92,7 @@ word fill
     end
 end
 
-#part_0 [*] -> [*]
+[*] -> [*]
 word part_0
     each "v16b+" `let x:v16b y:v16b z:v16b in x y v16b+ end` `x y + 255 band`
     each "v16b-" `let x:v16b y:v16b z:v16b in x y v16b- end` `x y - 255 band`
@@ -103,7 +103,7 @@ word part_0
 end
 wrapping
 
-#part_1 [*] -> [*]
+[*] -> [*]
 word part_1
     each "v16b_avg" `let x:v16b y:v16b z:v16b in x y v16b_avg end` `x y + 1 + 2 /`
     each "v16b_min" `let x:v16b y:v16b z:v16b in x y v16b_min end` `x y min`
@@ -114,7 +114,7 @@ word part_1
 end
 wrapping
 
-#part_2 [*] -> [*]
+[*] -> [*]
 word part_2
     each "v16b<=" `let x:v16b y:v16b z:v16b in x y v16b<= end` `x y <= neg 255 band`
     each "v16b>" `let x:v16b y:v16b z:v16b in x y v16b> end` `x y > neg 255 band`
@@ -125,7 +125,7 @@ word part_2
 end
 wrapping
 
-#part_3 [*] -> [*]
+[*] -> [*]
 word part_3
     each "v16b_andnot" `let x:v16b y:v16b z:v16b in x y v16b_andnot end` `x y bnot band`
     each "v16b_not" `let x:v16b y:v16b z:v16b in x v16b_not end` `x bnot 255 band`
@@ -136,7 +136,7 @@ word part_3
 end
 wrapping
 
-#part_4 [*] -> [*]
+[*] -> [*]
 word part_4
     each "v16b_zip_hi" `let x:v16b y:v16b z:v16b in x y v16b_zip_hi end` `i 1 band if vb else va end i 16 / 16 * + i 15 band 2 / 8 + + u8@`
     whole "v16b_lane" `i 15 band v16b_lane` `p i 15 band + u8@`

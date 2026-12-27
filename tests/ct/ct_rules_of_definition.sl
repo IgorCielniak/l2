@@ -10,8 +10,8 @@ word on "hk" ct-parser-set-token-hook end compile-only
 word on9 "hk9" ct-parser-set-token-hook end compile-only
 word off ct-parser-clear-token-hook end compile-only
 
-#as-int [* | n] -> [*]
 # The number, read next.
+[* | n:int] -> [*]
 word as-int int>string ct-parser-current swap token-with-lexeme list-new swap list-append ct-parser-inject end compile-only
 
 compile-time on

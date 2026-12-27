@@ -13,10 +13,10 @@ ignoring case. The whole program is
 
 | Source | Get | Give back | Good for |
 |---|---|---|---|
-| `mem.sl` | `alloc` `[* \| size] -> [* \| addr]` | `free` `[*, addr \| size] -> [*]` | large blocks, a few at a time |
-| `hma.sl`, the heap | `halloc` `[* \| size] -> [* \| addr]` | `hfree` `[* \| addr] -> [*]` | many objects of mixed sizes |
-| `pool.sl` | `pool_alloc` `[* \| pool] -> [* \| addr]` | `pool_release` `[*, pool \| addr] -> [*]` | many objects of one size |
-| `arena.sl` | `arena_alloc` `[*, arena \| size] -> [* \| addr]` | `arena_free`, all at once | everything that dies together |
+| `mem.sl` | `alloc` `[* \| size:int] -> [* \| addr:ptr]` | `free` `[*, addr:ptr \| size:int] -> [*]` | large blocks, a few at a time |
+| `hma.sl`, the heap | `halloc` `[* \| size:int] -> [* \| addr:ptr]` | `hfree` `[* \| addr:ptr] -> [*]` | many objects of mixed sizes |
+| `pool.sl` | `pool_alloc` `[* \| pool:ptr] -> [* \| addr:ptr]` | `pool_release` `[*, pool:ptr \| addr:ptr] -> [*]` | many objects of one size |
+| `arena.sl` | `arena_alloc` `[*, arena:ptr \| size:int] -> [* \| addr:ptr\|0]` | `arena_free`, all at once | everything that dies together |
 
 `stdlib.sl` imports `mem.sl`; the others are imported by name.
 
@@ -54,7 +54,7 @@ there already. A cell has 8 bytes, so cell number i is `i 8 *` bytes after the f
 ```l2 start
 import stdlib.sl
 
-#numbers [* | n:int] -> [* | addr:ptr]
+[* | n:int] -> [* | addr:ptr]
 word numbers
   let n in
     n 8 * alloc
@@ -105,7 +105,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#numbers [* | n:int] -> [* | addr:ptr]
+[* | n:int] -> [* | addr:ptr]
 word numbers
   let n in
     n 8 * alloc
@@ -126,9 +126,9 @@ Worth keeping: cell number i of a block is at `buf i 8 * +`.
 `halloc` takes memory from `hma.sl`'s heap, a general allocator. `hfree` needs
 only the address. Most of the stdlib uses the heap: a string from `str_copy`,
 `str_cat`, `to_lower` or `int>str`'s callers is a heap block, and you free it
-with `str_free` (`[*, addr | len] -> [*]`).
+with `str_free` (`[*, addr:ptr | len:int] -> [*]`).
 
-`halloc_count` (`[*] -> [* | n]`) is the number of heap blocks in use. It is a
+`halloc_count` (`[*] -> [* | n:int]`) is the number of heap blocks in use. It is a
 cheap way to check a piece of code for leaks:
 
 ```l2
@@ -158,13 +158,13 @@ HELLO
 
 `same?` shall say whether two texts are the same when upper and lower case do not matter.
 Make both lower case, compare them, and leave nothing on the heap: the last test counts
-the blocks. There is only the comment yet. Write the whole word.
+the blocks. There is only the effect yet. Write the whole word.
 
 ```l2 start
 import stdlib.sl
 import str.sl
 
-#same? [*, a:str | b:str] -> [* | yes:flag]
+[*, a:str | b:str] -> [* | yes:bool]
 ```
 
 ```l2 tests
@@ -202,7 +202,7 @@ end
 import stdlib.sl
 import str.sl
 
-#same? [*, a:str | b:str] -> [* | yes:flag]
+[*, a:str | b:str] -> [* | yes:bool]
 word same?
   to_lower let b:str in
     to_lower let a:str in
@@ -290,7 +290,7 @@ struct Entry
   field count u32
 end
 
-#new-entry [*, pool:ptr | text:str] -> [* | e:Entry]
+[*, pool:ptr | text:str] -> [* | e:Entry]
 word new-entry
   let pool text:str in
     pool pool_alloc
@@ -349,7 +349,7 @@ struct Entry
   field count u32
 end
 
-#new-entry [*, pool:ptr | text:str] -> [* | e:Entry]
+[*, pool:ptr | text:str] -> [* | e:Entry]
 word new-entry
   let pool text:str in
     pool pool_alloc
@@ -372,7 +372,7 @@ Worth keeping: memory from a pool or the heap is not cleared. Set every field.
 An arena hands out memory by moving a pointer. Nothing is freed one by one:
 `arena_free` gives back everything at once. That suits data with one lifetime,
 such as the text of all entries, which lives until the report is printed.
-`arena_strdup` (`[*, arena, addr | len] -> [*, addr | len]`) copies a string
+`arena_strdup` (`[*, arena:ptr, addr:ptr | len:int] -> [*, addr:ptr | len:int]`) copies a string
 into an arena:
 
 ```l2
@@ -405,8 +405,8 @@ a fresh arena, `arena_current`, and frees it wherever the block is left: at its
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/tally.sl)
-#entry-for [*, map, list, pool, arena, addr | len] -> [* | entry]
 # The line's entry: the one of its lower-case key, or a new one.
+[*, map:ptr, list:ptr, pool:ptr, arena:ptr, addr:ptr | len:int] -> [* | entry:any]
 word entry-for
   let map list pool arena line:str in
     arena-scope
@@ -445,7 +445,7 @@ import stdlib.sl
 import str.sl
 import arena.sl
 
-#starts? [*, text:str | start:str] -> [* | yes:flag]
+[*, text:str | start:str] -> [* | yes:bool]
 word starts?
   let text:str start:str in
     arena-scope
@@ -491,7 +491,7 @@ import stdlib.sl
 import str.sl
 import arena.sl
 
-#starts? [*, text:str | start:str] -> [* | yes:flag]
+[*, text:str | start:str] -> [* | yes:bool]
 word starts?
   let text:str start:str in
     arena-scope
@@ -512,7 +512,7 @@ Worth keeping: `arena-scope` is for copies that only this word needs. It frees t
 The containers (`dyn_arr.sl`, `hashmap.sl`, `pq.sl`, `deque.sl`, `strbuf.sl`)
 take their memory from the heap by default. Each has a `_new_in` word that
 takes an allocator instead. An allocator is a record of three quotations:
-alloc, free and realloc. `arena_allocator` (`[* | arena] -> [* | A]`) makes one
+alloc, free and realloc. `arena_allocator` (`[* | arena:ptr] -> [* | A:ptr]`) makes one
 from an arena:
 
 ```l2
@@ -652,8 +652,8 @@ runs without a complaint:
 import stdlib.sl
 import hma.sl
 
-#fill [*, a | n] -> [*]
 # Stores 0, 1, ... in n cells.
+[*, a:ptr | n:int] -> [*]
 word fill let a n in n 1 + for i in i a i 8 * + swap ! end end end
 
 word main
@@ -731,7 +731,7 @@ say where. Mend it.
 import stdlib.sl
 import hma.sl
 
-#square-sum [* | n:int] -> [* | sum:int]
+[* | n:int] -> [* | sum:int]
 word square-sum
   let n in
     n 8 * halloc
@@ -771,7 +771,7 @@ end
 import stdlib.sl
 import hma.sl
 
-#square-sum [* | n:int] -> [* | sum:int]
+[* | n:int] -> [* | sum:int]
 word square-sum
   let n in
     n 8 * halloc
@@ -828,8 +828,8 @@ import gvars.sl
 
 global spare
 
-#give-back [*] -> [*]
 # Frees the spare block, so the retry may work.
+[*] -> [*]
 word give-back
   "low on memory: freeing the spare block" puts
   spare @ dup if 1048576 free 0 spare! else drop end
@@ -864,7 +864,7 @@ memory. `alloc` would end the program then.
 ```l2 start
 import stdlib.sl
 
-#buffer [* | n:int] -> [*, addr:ptr | ok:flag]
+[* | n:int] -> [*, addr:ptr | ok:bool]
 word buffer
   # your code goes here
 end
@@ -900,7 +900,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#buffer [* | n:int] -> [*, addr:ptr | ok:flag]
+[* | n:int] -> [*, addr:ptr | ok:bool]
 word buffer
   try_alloc
   dup 0 < if drop 0 0
@@ -917,10 +917,10 @@ can.
 ## Exercises
 
 1. `tally` prints the lines in the order first seen. Print them sorted by
-   count, highest first. `da_sort_by` (`[*, arr | cmp] -> [* | arr]`) takes a
-   comparison quotation `[*, a | b] -> [* | n]`: negative when `a` goes first,
+   count, highest first. `da_sort_by` (`[*, arr:ptr | cmp:Quot] -> [* | arr:ptr]`) takes a
+   comparison quotation `[*, a:any | b:any] -> [* | n:int]`: negative when `a` goes first,
    positive when `b` goes first. The sort is stable.
-2. Write `words-in` (`[*, addr | len] -> [* | n]`): the number of words in a
+2. Write `words-in` (`[*, addr:ptr | len:int] -> [* | n:int]`): the number of words in a
    text, using `split_ws` (it returns a string list; free it with
    `strlist_free`). Check with `halloc_count` that it leaks nothing.
 
@@ -943,7 +943,7 @@ with the same count keep their order.
 import stdlib.sl
 import str.sl
 
-#words-in [*, addr | len] -> [* | n]
+[*, addr:ptr | len:int] -> [* | n:int]
 word words-in
   split_ws
   let sl in

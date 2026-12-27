@@ -45,49 +45,49 @@ import short_circuit.sl
 
 # ── Integer sets ──────────────────────────────────────────────
 
-#iset_new [* | cap_hint:int] -> [* | own set:ptr]
 # An empty integer set (the capacity is cap_hint rounded up to a power
 # of two, at least 8); free it with iset_free.
+[* | cap_hint:int] -> [* | own set:ptr]
 word iset_new hm_new end
 must-use
 
-#iset_free [* | set:ptr] -> [*]
 # Frees the set.
+[* | set:ptr] -> [*]
 word iset_free hm_free end
 
-#iset_len [* | set:ptr] -> [* | n:int]
 # The number of members.
+[* | set:ptr] -> [* | n:int]
 word iset_len hm_len end
 
-#iset_add [*, set:ptr | x] -> [*, set:ptr | added:flag]
 # Adds x; added is 1 when it was not a member yet.
+[*, set:ptr | x:any] -> [*, set:ptr | added:bool]
 word iset_add
     over hm_len >r
     1 hm_set
     dup hm_len r> !=
 end
 
-#iset_contains? [*, set:ptr | x] -> [* | flag:flag]
 # 1 when x is a member, else 0.
+[*, set:ptr | x:any] -> [* | bool]
 word iset_contains? hm_contains? end
 
 ifndef L2_NO_OLD_NAMES
-#iset_has? [*, set:ptr | x] -> [*, set:ptr | flag:flag]
 # iset_contains?, by its older name and with the set left under its result.
+[*, set:ptr | any] -> [*, set:ptr | bool]
 word iset_has? over swap hm_contains? end
 endif
 
-#iset_remove [*, set:ptr | x] -> [*, set:ptr | removed:flag]
 # Removes x; removed is 1 when it was a member.
+[*, set:ptr | x:any] -> [*, set:ptr | removed:bool]
 word iset_remove hm_remove end
 
-#iset_clear [* | set:ptr] -> [* | set:ptr]
 # Removes every member, keeping the memory.
+[* | set:ptr] -> [* | set:ptr]
 word iset_clear hm_clear end
 
-#iset_each [*, set:ptr | fn:Quot] -> [*]
-# Calls the quotation fn [*, ... | member] -> [*, ...] with each member on top
+# Calls the quotation fn with each member on top
 # of the caller's stack.  fn may remove members but must not add any.
+[*, set:ptr | fn:(... member:any -> ...)] -> [*]
 word iset_each
     0 let s fn i in
         while i s hm_cap < do
@@ -101,39 +101,39 @@ end
 
 # ── String sets ───────────────────────────────────────────────
 
-#sset_len [* | set:ptr] -> [* | n:int]
 # The number of members.
+[* | set:ptr] -> [* | n:int]
 word sset_len @ end
 
-#__sset_slots [* | set:ptr] -> [* | addr:ptr]
 # The address of the slots (32 bytes each: hash, copy address, length,
 # value).
+[* | set:ptr] -> [* | addr:ptr]
 word __sset_slots 16 + @ end
 
-#__sset_mask [* | set:ptr] -> [* | mask:int]
 # The capacity minus 1, which wraps slot indexes.
+[* | set:ptr] -> [* | mask:int]
 word __sset_mask 8 + @ 1 - end
 
-#sset_value [* | slot:ptr] -> [* | value]
 # The value cell of a slot from sset_insert.
+[* | slot:ptr] -> [* | value:any]
 word sset_value 24 + @ end
 
-#sset_value! [*, slot:ptr | value] -> [*]
 # Sets the value cell of a slot from sset_insert.
+[*, slot:ptr | value:any] -> [*]
 word sset_value! swap 24 + swap ! end
 
-#sset_slot_str [* | slot:ptr] -> [*, addr:ptr | len:int]
 # The member a slot holds (the set's copy).
+[* | slot:ptr] -> [*, addr:ptr | len:int]
 word sset_slot_str dup 8 + @ swap 16 + @ end
 
-#__sset_alloc_slots [* | cap:int] -> [* | addr:ptr]
 # cap empty slots.
+[* | cap:int] -> [* | addr:ptr]
 word __sset_alloc_slots
     32 * dup halloc dup rot memzero
 end
 
-#sset_new [* | cap_hint:int] -> [* | own set:ptr]
 # An empty set; the capacity is a power of two, at least 8.
+[* | cap_hint:int] -> [* | own set:ptr]
 word sset_new
     8 max
     1 while 2dup swap < do 2 * end nip
@@ -147,9 +147,9 @@ word sset_new
 end
 must-use
 
-#__sset_find [*, set:ptr, addr:ptr, len:int | hash:int] -> [*, slot:ptr | found:flag]
 # The slot holding the string (found = 1), or the slot to put it in: the
 # first deleted slot on its probe path, else the empty slot ending it.
+[*, set:ptr, addr:ptr, len:int | hash:int] -> [*, slot:ptr | found:bool]
 word __sset_find
     dup 0 0
     # (one let for all: without -O3 a name of an outer one takes longer)
@@ -170,8 +170,8 @@ word __sset_find
 end
 wrapping
 
-#__sset_move [*, old:ptr, ocap:int, new:ptr | cap:int] -> [*]
 # Copies the members in ocap slots to the empty slots new, cap of them.
+[*, old:ptr, ocap:int, new:ptr | cap:int] -> [*]
 word __sset_move
     1 - 32 * 2 pick 32 * 4 pick + 0
     let old ocap new mask end_ to in
@@ -188,8 +188,8 @@ word __sset_move
 end
 wrapping
 
-#__sset_resize [*, set:ptr | cap:int] -> [*]
 # Moves the members to cap new slots, dropping the deleted ones.
+[*, set:ptr | cap:int] -> [*]
 word __sset_resize
     let s cap in
         s __sset_slots s 8 + @ cap __sset_alloc_slots
@@ -203,10 +203,10 @@ word __sset_resize
     end
 end
 
-#__sset_make_room [* | set:ptr] -> [*]
 # Keeps at most 70% of the slots in use, counting the one about to be
 # taken: grows when the members fill half the slots, else drops the
 # deleted slots.
+[* | set:ptr] -> [*]
 word __sset_make_room
     let s in
         s 24 + @ 1 + 10 * s 8 + @ 7 * > if
@@ -219,9 +219,9 @@ word __sset_make_room
     end
 end
 
-#sset_insert [*, set:ptr, addr:ptr | len:int] -> [*, set:ptr, slot:ptr | added:flag]
 # Finds the string's slot, adding the string (with value 0) when it is not
 # a member; added is 1 then.
+[*, set:ptr, addr:ptr | len:int] -> [*, set:ptr, slot:ptr | added:bool]
 word sset_insert
     let s p n in
         s __sset_make_room
@@ -242,36 +242,36 @@ word sset_insert
     end
 end
 
-#sset_add [*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | added:flag]
 # Adds a copy of the string; added is 1 when it was not a member yet.
+[*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | added:bool]
 word sset_add
     sset_insert nip
 end
 
-#sset_slot [*, set:ptr, addr:ptr | len:int] -> [* | slot:ptr]
 # The slot holding the string, or 0 when it is not a member.
+[*, set:ptr, addr:ptr | len:int] -> [* | slot:ptr]
 word sset_slot
     2dup fnv1a64 __sset_find
     not if drop 0 end
 end
 
-#sset_contains? [*, set:ptr, addr:ptr | len:int] -> [* | flag:flag]
 # 1 when the string is a member, else 0.
+[*, set:ptr, addr:ptr | len:int] -> [* | bool]
 word sset_contains? 2dup fnv1a64 __sset_find nip end
 
 ifndef L2_NO_OLD_NAMES
-#sset_find [*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | slot:ptr]
 # sset_slot, by its older name and with the set left under its result.
+[*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | slot:ptr]
 word sset_find 2 pick -rot sset_slot end
 
-#sset_has? [*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | flag:flag]
 # sset_contains?, by its older name and with the set left under its result.
+[*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | bool]
 word sset_has? 2 pick -rot sset_contains? end
 endif
 
-#sset_remove [*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | removed:flag]
 # Removes the string (and frees the set's copy); removed is 1 when it was
 # a member.
+[*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | removed:bool]
 word sset_remove
     2 pick -rot sset_slot
     dup 0 == if
@@ -284,8 +284,8 @@ word sset_remove
     end
 end
 
-#__sset_next [*, slot:ptr | end:ptr] -> [* | slot:ptr]
 # The first slot from slot on that holds a member (end when none does).
+[*, slot:ptr | end:ptr] -> [* | slot:ptr]
 word __sset_next
     let slot end_ in
         while slot end_ < and-if slot 8 + @ 2 u< end do 32 slot+! end
@@ -293,8 +293,8 @@ word __sset_next
     end
 end
 
-#__sset_free_copies [* | set:ptr] -> [*]
 # Frees the set's copies of its members; the slots still point to them.
+[* | set:ptr] -> [*]
 word __sset_free_copies
     dup @ swap dup __sset_slots swap 8 + @ 32 * over +
     let slot end_ in
@@ -306,8 +306,8 @@ word __sset_free_copies
     end
 end
 
-#sset_clear [* | set:ptr] -> [* | set:ptr]
 # Removes every member.
+[* | set:ptr] -> [* | set:ptr]
 word sset_clear
     dup __sset_free_copies
     dup __sset_slots over 8 + @ 32 * memzero
@@ -315,18 +315,18 @@ word sset_clear
     dup 24 + 0 !
 end
 
-#sset_free [* | set:ptr] -> [*]
 # Frees the set and its copies of the members.
+[* | set:ptr] -> [*]
 word sset_free
     dup __sset_free_copies
     dup __sset_slots hfree
     hfree
 end
 
-#sset_each [*, set:ptr | fn:Quot] -> [*]
-# Calls the quotation fn [*, ..., member:str] -> [*, ...] with each member on top
+# Calls the quotation fn with each member on top
 # of the caller's stack.  fn may remove members but must not add
 # any.
+[*, set:ptr | fn:(... member:str -> ...)] -> [*]
 word sset_each
     0 let s fn i in
         while i s 8 + @ < do

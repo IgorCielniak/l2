@@ -31,8 +31,8 @@ end
 
 global queue            # the channel of jobs
 
-#count [*, job, text | text_len] -> [*]
 # Fills in the job from the file's text.
+[*, job:Job, text:ptr | text_len:int] -> [*]
 word count
   0 0 0
   let job text:str lines words inside in
@@ -51,7 +51,7 @@ word count
   end
 end
 
-#work [* | job] -> [*]
+[* | job:Job] -> [*]
 word work
   let job in
     job Job.path@ job Job.path_len@ file_read if
@@ -62,8 +62,8 @@ word work
   end
 end
 
-#worker [* | arg] -> [* | n]
 # A thread: does jobs until there are no more.  How many it did.
+[* | arg:any] -> [* | n:int]
 word worker
   drop 0
   let n in
@@ -77,11 +77,11 @@ word worker
   end
 end
 
-#row [*, lines, words, bytes, name | name_len] -> [*]
+[*, lines:any, words:any, bytes:int, name:ptr | name_len:int] -> [*]
 word row "%7d %7d %7d %s\n" printf end
 
-#report [* | jobs] -> [* | status]
 # The files in order, then the total: 1 when one could not be read.
+[* | jobs:ptr] -> [* | status:int]
 word report
   0 0 0 0
   let jobs lines words bytes bad in
@@ -103,8 +103,8 @@ word report
   end
 end
 
-#run-workers [* | n] -> [*]
 # Starts n workers and waits until all of them are done.
+[* | n:int] -> [*]
 word run-workers
   dup da_new
   let n threads in
@@ -118,7 +118,7 @@ word run-workers
   end
 end
 
-#new-job [*, path | path_len] -> [* | job]
+[*, path:ptr | path_len:int] -> [* | job:ptr]
 word new-job
   let path:str in
     Job.size alloc                    # (all fields 0)

@@ -1,19 +1,19 @@
-#get_addr [*] -> [* | addr:ptr]
 # The address of the instruction after it (a later `jmp` to it goes back there).
-:asm get_addr [*] -> [* | addr:ptr:rax] { mov rax, [rsp] };
+[*] -> [* | addr:ptr:rax]
+:asm get_addr { mov rax, [rsp] };
 returns-twice
 
 # Jumps to addr, the word there deciding the effect (R: ?: past it, unknown).
 # Always inlined: the word that uses it ends there, a tail jump, at any -O.
-#jmp [*, args ... | addr:WordAddr] -> [*, results ... | r]  R: ?
+[*, args ... | addr:ptr(... -> ...)] -> [*, results ... | r:any]  R: ?
 inline :asm jmp {
     mov rax, [r12]
     add r12, 8
     jmp rax
 };
 
-#call [*, args ... | addr:WordAddr] -> [*, results ...]
 # Calls the word at addr: its effect is the call's.
+[*, args ... | addr:ptr(... -> ...)] -> [*, results ...]
 :asm call {
     mov rax, [r12]
     add r12, 8
@@ -100,19 +100,19 @@ const TLS_HDR_C_STACKS 48
 const TLS_HDR_FS 64
 const TLS_HDR_SIZE 72
 
-#_threads_on? [*] -> [* | flag:flag]
 # Nonzero once threads run (l2_tls_on): a word with a lock calls its body
 # without one before that.
-inline :asm _threads_on? [*] -> [* | flag:flag:rax] { mov rax, [rel l2_tls_on] }
+[*] -> [* | bool:rax]
+inline :asm _threads_on? { mov rax, [rel l2_tls_on] }
 ;
 
-#_tls_lock [* | cell:ptr] -> [*]
 # Takes the lock in the cell (0 free) once threads run (l2_tls_on); before
 # that, does nothing.  A futex lock, as threads.sl's mutex_lock: one locked
 # instruction when it is free.  The lock is the aligned 32-bit word in the
 # cell, which may be at any address (a global's is at a multiple of 8): the
 # kernel refuses to wait on a word that is not aligned (a spinning wait).
-:asm _tls_lock [* | cell:ptr:rdi] -> [*] {
+[* | cell:ptr:rdi] -> [*]
+:asm _tls_lock {
     add rdi, 3
     and rdi, -4
     cmp qword [rel l2_tls_on], 0
@@ -136,9 +136,9 @@ inline :asm _threads_on? [*] -> [* | flag:flag:rax] { mov rax, [rel l2_tls_on] }
 }
 ;
 
-#_tls_unlock [* | cell:ptr] -> [*]
 # Releases the lock _tls_lock took (nothing before threads run).
-:asm _tls_unlock [* | cell:ptr:rdi] -> [*] {
+[* | cell:ptr:rdi] -> [*]
+:asm _tls_unlock {
     add rdi, 3                  ; (the aligned word, as _tls_lock)
     and rdi, -4
     cmp qword [rel l2_tls_on], 0
@@ -155,9 +155,9 @@ inline :asm _threads_on? [*] -> [* | flag:flag:rax] { mov rax, [rel l2_tls_on] }
 }
 ;
 
-#tls [*] -> [* | block:ptr]
 # The running thread's block of state (see above).
-:asm tls [*] -> [* | block:ptr:rax] {
+[*] -> [* | block:ptr:rax]
+:asm tls {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
@@ -166,9 +166,9 @@ inline :asm _threads_on? [*] -> [* | flag:flag:rax] { mov rax, [rel l2_tls_on] }
 }
 ;
 
-#tls_header [*] -> [* | header:ptr]
 # The running thread's header (see above), or 0 before threads run.
-:asm tls_header [*] -> [* | header:ptr:rax] {
+[*] -> [* | header:ptr:rax]
+:asm tls_header {
     xor eax, eax
     cmp qword [rel l2_tls_on], 0
     je .none
@@ -178,26 +178,26 @@ inline :asm _threads_on? [*] -> [* | flag:flag:rax] { mov rax, [rel l2_tls_on] }
 ;
 
 
-#argc [*] -> [* | n:int]
 # The number of command-line arguments, the program's name included.
-:asm argc [*] -> [* | n:int:rax] {
+[*] -> [* | n:int:rax]
+:asm argc {
     extern sys_argc
     mov rax, [rel sys_argc]
 }
 ;
 
-#argv [*] -> [* | ptr:ptr]
 # The address of the argument pointer array (argv[0] is the program's name).
-:asm argv [*] -> [* | ptr:ptr:rax] {
+[*] -> [* | ptr:rax]
+:asm argv {
     extern sys_argv
     mov rax, [rel sys_argv]
 }
 ;
 
-#envp [*] -> [* | ptr:ptr]
 # The environment: a NULL-terminated array of "NAME=value" C strings, which
 # Linux places right after argv's terminating NULL.
-:asm envp [*] -> [* | ptr:ptr:rax] {
+[*] -> [* | ptr:rax]
+:asm envp {
     extern sys_argc
     extern sys_argv
     mov rax, [rel sys_argc]
@@ -206,9 +206,9 @@ inline :asm _threads_on? [*] -> [* | flag:flag:rax] { mov rax, [rel l2_tls_on] }
 }
 ;
 
-#argv@ [* | n:int] -> [* | ptr:ptr]
 # The n-th argument's address, a NUL-terminated string (use strlen for its length).
-:asm argv@ [* | n:int:rcx] -> [* | ptr:ptr:rax] {
+[* | n:int:rcx] -> [* | ptr:rax]
+:asm argv@ {
     extern sys_argv
     mov rax, [rel sys_argv]
     mov rax, [rax + rcx*8]
@@ -221,7 +221,7 @@ ifdef __L2_CHECK_MEMORY_FULL
 # @, !, u8@, u8! and +! call on an access to a marked page when its thread
 # runs no memcheck code: the cell at TLS_DSTACK + 16 of its block, set
 # while the word runs)
-#__mc_reserve [*] -> [*]
+[*] -> [*]
 word __mc_reserve
     "alignb 16" ct-output-append-bss
     "__l2_mc_hook: resq 1" ct-output-append-bss
@@ -230,9 +230,9 @@ end
 immediate compile-only
 __mc_reserve
 
-#u8@ [* | addr:ptr] -> [* | byte:byte]
 # The byte at addr, zero-extended.
 # (--check-memory=full: as @)
+[* | addr:ptr] -> [* | byte:int]
 :asm u8@ {
     mov rax, [r12]
     mov rcx, [rel __l2_mc_hook]
@@ -272,8 +272,8 @@ __mc_reserve
 }
 ;
 
-#c@ [* | addr:ptr] -> [* | byte:byte]
 # u8@, by its older name.
+[* | addr:ptr] -> [* | byte:int]
 :asm c@ {
     mov rax, [r12]
     mov rcx, [rel __l2_mc_hook]
@@ -313,9 +313,9 @@ __mc_reserve
 }
 ;
 
-#u8! [*, addr:ptr | byte:byte] -> [*]
 # Stores the low byte of byte at addr.
 # (--check-memory=full: as @)
+[*, addr:ptr | byte:int] -> [*]
 :asm u8! {
     mov rax, [r12 + 8]
     mov rcx, [rel __l2_mc_hook]
@@ -356,8 +356,8 @@ __mc_reserve
 }
 ;
 
-#c! [*, addr:ptr | byte:byte] -> [*]
 # u8!, by its older name.
+[*, addr:ptr | byte:int] -> [*]
 :asm c! {
     mov rax, [r12 + 8]
     mov rcx, [rel __l2_mc_hook]
@@ -398,22 +398,22 @@ __mc_reserve
 }
 ;
 elsedef
-#u8@ [* | addr:ptr] -> [* | byte:byte]
 # The byte at addr, zero-extended.
-:asm u8@ [* | addr:ptr:rax] -> [* | byte:byte:rax] {
+[* | addr:ptr:rax] -> [* | byte:int:rax]
+:asm u8@ {
     movzx rax, byte [rax]  ; load byte at address, zero-extend to rax
 }
 ;
 
-#c@ [* | addr:ptr] -> [* | byte:byte]
 # u8@, by its older name.
-:asm c@ [* | addr:ptr:rax] -> [* | byte:byte:rax] {
+[* | addr:ptr:rax] -> [* | byte:int:rax]
+:asm c@ {
     movzx rax, byte [rax]  ; load byte at address, zero-extend to rax
 }
 ;
 
-#u8! [*, addr:ptr | byte:byte] -> [*]
 # Stores the low byte of byte at addr.
+[*, addr:ptr | byte:int] -> [*]
 :asm u8! {
     mov rax, [r12]         ; get byte value (TOS)
     add r12, 8             ; pop byte
@@ -424,8 +424,8 @@ elsedef
 }
 ;
 
-#c! [*, addr:ptr | byte:byte] -> [*]
 # u8!, by its older name.
+[*, addr:ptr | byte:int] -> [*]
 :asm c! {
     mov rax, [r12]         ; get byte value (TOS)
     add r12, 8             ; pop byte
@@ -437,36 +437,36 @@ elsedef
 ;
 endif
 
-#r@ [*] -> [* | x]  R: [* | x] -> [* | x]
 # A copy of the top of the return stack (a `for` loop's counter, or what >r pushed).
-:asm r@ [*] -> [* | x:rax] {
+[*] -> [* | any:rax]  R: [* | a] -> [* | a]
+:asm r@ {
     mov rax, [r13]         ; get value from return stack
 }
 ;
 pure
 
-#dup [* | x] -> [*, x | x]
 # Copies the top value.
-:asm dup [* | x:rax] -> [*, x | x] { }
+[* | a:rax] -> [*, a | a]
+:asm dup { }
 ;
 pure
 
-#drop [* | x] -> [*]
 # Discards the top value.
-:asm drop [* | x] -> [*] { }
+[* | any] -> [*]
+:asm drop { }
 ;
 pure
 
-#ignore [* | x] -> [*]
 # Discards the top value on purpose: the result of a must-use word (its
 # drop is the must-use lint's), as `drop` does.
-:asm ignore [* | x] -> [*] { }
+[* | any] -> [*]
+:asm ignore { }
 ;
 pure
 
-#depth [*] -> [* | n:int]
 # The number of values on the data stack (before this one): the stack the
 # code runs on (stack_bounds).
+[*] -> [* | n:int]
 :asm depth {
     extern dstack
     extern dstack_top
@@ -494,44 +494,44 @@ pure
 }
 ;
 
-#over [*, x1 | x2] -> [*, x1, x2 | x1]
 # Copies the second value to the top.
-:asm over [*, x1:rax | x2] -> [*, x1, x2 | x1] { }
+[*, a:rax | b] -> [*, a, b | a]
+:asm over { }
 ;
 pure
 
-#swap [*, x1 | x2] -> [*, x2 | x1]
 # Exchanges the top two values.
-:asm swap [*, x1:rbx | x2:rax] -> [*, x2 | x1] { }
+[*, b:rbx | a:rax] -> [*, a | b]
+:asm swap { }
 ;
 pure
 
-#rot [*, x1, x2 | x3] -> [*, x2, x3 | x1]
 # Brings the third value to the top.
-:asm rot [*, x1:rcx, x2:rbx | x3:rax] -> [*, x2, x3 | x1] { }
+[*, c:rcx, a:rbx | b:rax] -> [*, a, b | c]
+:asm rot { }
 ;
 pure
 
-#-rot [*, x1, x2 | x3] -> [*, x3, x1 | x2]
 # Moves the top value under the next two (rot's inverse).
-:asm -rot [*, x1:rcx, x2:rbx | x3:rax] -> [*, x3, x1 | x2] { }
+[*, b:rcx, c:rbx | a:rax] -> [*, a, b | c]
+:asm -rot { }
 ;
 pure
 
-#nip [*, x1 | x2] -> [* | x2]
 # Discards the second value.
-:asm nip [*, x1 | x2:rax] -> [* | x2] { }
+[*, any | a:rax] -> [* | a]
+:asm nip { }
 ;
 pure
 
-#tuck [*, x1 | x2] -> [*, x2, x1 | x2]
 # Copies the top value under the second.
-:asm tuck [*, x1:rbx | x2:rax] -> [*, x2, x1 | x2] { }
+[*, b:rbx | a:rax] -> [*, a, b | a]
+:asm tuck { }
 ;
 pure
 
-#2dup [*, x1 | x2] -> [*, x1, x2, x1 | x2]
 # Copies the top two values.
+[*, a | b] -> [*, a, b, a | b]
 :asm 2dup {
     mov rax, [r12]         ; b (top)
     mov rbx, [r12 + 8]     ; a
@@ -543,14 +543,14 @@ pure
 ;
 pure
 
-#3dup [*, x1, x2 | x3] -> [*, x1, x2, x3, x1, x2 | x3]
 # Copies the top three values.
-:asm 3dup [*, a:rcx, b:rsi | c:rax] -> [*, a, b, c, a, b | c] { }
+[*, a:rcx, b:rsi | c:rax] -> [*, a, b, c, a, b | c]
+:asm 3dup { }
 ;
 pure
 
-#4dup [*, x1, x2, x3 | x4] -> [*, x1, x2, x3, x4, x1, x2, x3 | x4]
 # Copies the top four values.
+[*, a, b, c | d] -> [*, a, b, c, d, a, b, c | d]
 :asm 4dup {
     mov rax, [r12]         ; d
     mov rbx, [r12 + 8]     ; c
@@ -568,20 +568,20 @@ pure
 ;
 pure
 
-#2drop [*, x1 | x2] -> [*]
 # Discards the top two values.
-:asm 2drop [*, x1 | x2] -> [*] { }
+[*, any | any] -> [*]
+:asm 2drop { }
 ;
 pure
 
-#2swap [*, x1, x2, x3 | x4] -> [*, x3, x4, x1 | x2]
 # Exchanges the top two pairs.
-:asm 2swap [*, x1:rdx, x2:rcx, x3:rbx | x4:rax] -> [*, x3, x4, x1 | x2] { }
+[*, c:rdx, d:rcx, a:rbx | b:rax] -> [*, a, b, c | d]
+:asm 2swap { }
 ;
 pure
 
-#2over [*, x1, x2, x3 | x4] -> [*, x1, x2, x3, x4, x1 | x2]
 # Copies the second pair to the top.
+[*, a, b, c | d] -> [*, a, b, c, d, a | b]
 :asm 2over {
     mov rax, [r12 + 16]    ; b
     mov rbx, [r12 + 24]    ; a
@@ -593,8 +593,8 @@ pure
 ;
 pure
 
-#+ [*, x1 | x2] -> [* | x3]
 # x1 + x2, wrapping at 64 bits.
+[*, x1:any | x2:any] -> [* | any]
 :asm + {
     mov rax, [r12]         ; get top
     add r12, 8             ; pop
@@ -603,8 +603,8 @@ pure
 ;
 pure
 
-#- [*, x1 | x2] -> [* | x3]
 # x1 - x2, wrapping at 64 bits.
+[*, x1:any | x2:any] -> [* | any]
 :asm - {
     mov rax, [r12]         ; get top
     add r12, 8             ; pop
@@ -613,8 +613,8 @@ pure
 ;
 pure
 
-#* [*, x1 | x2] -> [* | x3]
 # x1 * x2, wrapping at 64 bits.
+[*, x1:any | x2:any] -> [* | any]
 :asm * {
     mov rax, [r12]         ; get top
     add r12, 8             ; pop
@@ -624,27 +624,27 @@ pure
 ;
 pure
 
-#/ [*, x1 | x2] -> [* | x3]
 # x1 / x2 (signed), truncated toward zero; dividing by 0 traps (SIGFPE).
-:asm / [*, dividend:rax | divisor:rbx] -> [* | x3:rax] {
+[*, dividend:any:rax | divisor:any:rbx] -> [* | any:rax]
+:asm / {
     cqo                    ; sign-extend
     idiv rbx               ; divide
 }
 ;
 pure
 
-#% [*, x1 | x2] -> [* | x3]
 # The remainder of x1 / x2 (signed), with x1's sign; by 0 it traps (SIGFPE).
-:asm % [*, dividend:rax | divisor:rbx] -> [* | x3:rdx] {
+[*, dividend:any:rax | divisor:any:rbx] -> [* | any:rdx]
+:asm % {
     cqo                    ; sign-extend
     idiv rbx               ; divide
 }
 ;
 pure
 
-#== [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 equals x2, else 0.
-:asm == [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
+[*, x1:any:rbx | x2:any:rax] -> [* | bool:rbx]
+:asm == {
     cmp rbx, rax           ; compare
     mov rbx, 0
     sete bl                ; set if equal
@@ -652,9 +652,9 @@ pure
 ;
 pure
 
-#!= [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 differs from x2, else 0.
-:asm != [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
+[*, x1:any:rbx | x2:any:rax] -> [* | bool:rbx]
+:asm != {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setne bl               ; set if not equal
@@ -662,9 +662,9 @@ pure
 ;
 pure
 
-#< [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 < x2 (signed), else 0.
-:asm < [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
+[*, x1:any:rbx | x2:any:rax] -> [* | bool:rbx]
+:asm < {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setl bl                ; set if less
@@ -672,9 +672,9 @@ pure
 ;
 pure
 
-#> [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 > x2 (signed), else 0.
-:asm > [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
+[*, x1:any:rbx | x2:any:rax] -> [* | bool:rbx]
+:asm > {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setg bl                ; set if greater
@@ -682,9 +682,9 @@ pure
 ;
 pure
 
-#<= [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 <= x2 (signed), else 0.
-:asm <= [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
+[*, x1:any:rbx | x2:any:rax] -> [* | bool:rbx]
+:asm <= {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setle bl               ; set if less or equal
@@ -692,9 +692,9 @@ pure
 ;
 pure
 
-#>= [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 >= x2 (signed), else 0.
-:asm >= [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
+[*, x1:any:rbx | x2:any:rax] -> [* | bool:rbx]
+:asm >= {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setge bl               ; set if greater or equal
@@ -703,10 +703,10 @@ pure
 pure
 
 ifdef __L2_CHECK_MEMORY_FULL
-#@ [* | addr:ptr] -> [* | x]
 # The 64-bit cell at addr.
 # (--check-memory=full: an access to a page of a block's guards or of a
 # freed block calls memcheck.sl's hook, which looks it up: see u8@)
+[* | addr:ptr] -> [* | any]
 :asm @ {
     mov rax, [r12]
     mov rcx, [rel __l2_mc_hook]
@@ -746,17 +746,17 @@ ifdef __L2_CHECK_MEMORY_FULL
 }
 ;
 elsedef
-#@ [* | addr:ptr] -> [* | x]
 # The 64-bit cell at addr.
-:asm @ [* | addr:ptr:rax] -> [* | x:rax] {
+[* | addr:ptr:rax] -> [* | any:rax]
+:asm @ {
     mov rax, [rax]         ; load value
 }
 ;
 endif
 
 ifdef __L2_CHECK_MEMORY_FULL
-#! [*, addr:ptr | x] -> [*]
 # Stores the 64-bit cell x at addr.
+[*, addr:ptr | x:any] -> [*]
 :asm ! {
     mov rax, [r12 + 8]
     mov rcx, [rel __l2_mc_hook]
@@ -797,8 +797,8 @@ ifdef __L2_CHECK_MEMORY_FULL
 }
 ;
 elsedef
-#! [*, addr:ptr | x] -> [*]
 # Stores the 64-bit cell x at addr.
+[*, addr:ptr | x:any] -> [*]
 :asm ! {
     mov rax, [r12]         ; get value (TOS)
     add r12, 8             ; pop value
@@ -810,8 +810,8 @@ elsedef
 endif
 
 ifdef __L2_CHECK_MEMORY_FULL
-#+! [*, addr:ptr | n:int] -> [*]
 # Adds n to the cell at addr.
+[*, addr:ptr | n:int] -> [*]
 :asm +! {
     mov rax, [r12 + 8]
     mov rcx, [rel __l2_mc_hook]
@@ -852,19 +852,19 @@ ifdef __L2_CHECK_MEMORY_FULL
 }
 ;
 elsedef
-#+! [*, addr:ptr | n:int] -> [*]
 # Adds n to the cell at addr.
-:asm +! [*, addr:ptr:rdx | n:int:rax] -> [*] { add [rdx], rax }
+[*, addr:ptr:rdx | n:int:rax] -> [*]
+:asm +! { add [rdx], rax }
 ;
 endif
 
-#cells [* | n:int] -> [* | bytes:int]
 # The size of n cells: n * 8.
-:asm cells [* | n:int:rax] -> [* | bytes:int:rax] { shl rax, 3 }
+[* | n:int:rax] -> [* | bytes:int:rax]
+:asm cells { shl rax, 3 }
 ;
 
-#cell@ [*, addr:ptr | i:int] -> [* | x]
 # The cell at index i of the cells at addr: addr + i * 8, loaded.
+[*, addr:ptr | i:int] -> [* | any]
 :asm cell@ {
     mov rax, [r12]         ; i
     mov rdx, [r12 + 8]     ; addr
@@ -874,37 +874,37 @@ endif
 }
 ;
 
-#cell! [*, addr:ptr, i:int | x] -> [*]
 # Stores x at index i of the cells at addr.
-:asm cell! [*, addr:ptr:rdx, i:int:rcx | x:rax] -> [*] { mov [rdx + rcx * 8], rax }
+[*, addr:ptr:rdx, i:int:rcx | x:any:rax] -> [*]
+:asm cell! { mov [rdx + rcx * 8], rax }
 ;
 
-#mmap [*, addr:ptr, len:int, prot:int, flags:int, fd | offset:int] -> [* | result]
 # The mmap system call: the mapping's address, or a negative errno.
-:asm mmap [*, addr:ptr:rdi, len:int:rsi, prot:int:rdx, flags:int:r10, fd:r8 | offset:int:r9] -> [* | res:rax] {
+[*, addr:ptr:rdi, len:int:rsi, prot:int:rdx, flags:int:r10, fd:any:r8 | offset:int:r9] -> [* | res:any:rax]
+:asm mmap {
     mov rax, 9             ; syscall: mmap
     syscall
 }
 ;
 
-#munmap [*, addr:ptr | len:int] -> [* | res:int]
 # The munmap system call: 0, or a negative errno.
-:asm munmap [*, addr:ptr:rdi | len:int:rsi] -> [* | res:int:rax] {
+[*, addr:ptr:rdi | len:int:rsi] -> [* | res:int:rax]
+:asm munmap {
     mov rax, 11            ; syscall: munmap
     syscall
 }
 ;
 
 ifdef __L2_CHECK_MEMORY
-#exit [* | code:int] -> [*]
 # Ends the process with code (the exit system call).
 # (--check-memory: through its last checks, which the compiler writes)
-:asm exit [* | code:int:rdi] -> [*] { jmp __l2_mc_exit }
+[* | code:int:rdi] -> [*]
+:asm exit { jmp __l2_mc_exit }
 ;
 elsedef
-#exit [* | code:int] -> [*]
 # Ends the process with code (the exit system call).
-:asm exit [* | code:int:rdi] -> [*] {
+[* | code:int:rdi] -> [*]
+:asm exit {
     mov rax, 60            ; syscall: exit
     syscall
 }
@@ -912,15 +912,15 @@ elsedef
 endif
 noreturn
 
-#_exit_uncaught [* | code:int] -> [*]
 # exit, for an error nothing caught, except.sl's (libl2's
 # session has one of its own, with which the eval fails).
+[* | code:int] -> [*]
 word _exit_uncaught exit end
 noreturn
 
-#and [*, x1 | x2] -> [* | flag:flag]
 # Logical and: 1 if both are nonzero, else 0.
-:asm and [*, x1:rbx | x2:rax] -> [* | flag:flag:rcx] {
+[*, any:rbx | any:rax] -> [* | bool:rcx]
+:asm and {
     test rax, rax
     setnz cl               ; 1 if nonzero
     test rbx, rbx
@@ -932,9 +932,9 @@ noreturn
 ;
 pure
 
-#or [*, x1 | x2] -> [* | flag:flag]
 # Logical or: 1 if either is nonzero, else 0.
-:asm or [*, x1:rbx | x2:rax] -> [* | flag:flag:rcx] {
+[*, any:rbx | any:rax] -> [* | bool:rcx]
+:asm or {
     test rax, rax
     setnz cl               ; 1 if nonzero
     test rbx, rbx
@@ -946,9 +946,9 @@ pure
 ;
 pure
 
-#not [* | x] -> [* | flag:flag]
 # Logical not: 1 if x is 0, else 0.
-:asm not [* | x:rax] -> [* | flag:flag:rax] {
+[* | x:any:rax] -> [* | bool:rax]
+:asm not {
     test rax, rax
     setz al                ; set if zero
     movzx rax, al
@@ -956,35 +956,35 @@ pure
 ;
 pure
 
-#>r [* | x] -> [*]  R: [*] -> [* | x]
 # Moves the top value to the return stack.
-:asm >r [* | x:rax] -> [*] {
+[* | any:rax] -> [*]  R: [*] -> [* | any]
+:asm >r {
     sub r13, 8             ; make room on return stack
     mov [r13], rax         ; push to return stack
 }
 ;
 pure
 
-#r> [*] -> [* | x]  R: [* | x] -> [*]
 # Moves the top of the return stack to the data stack.
-:asm r> [*] -> [* | x:rax] {
+[*] -> [* | any:rax]  R: [* | any] -> [*]
+:asm r> {
     mov rax, [r13]         ; get value from return stack
     add r13, 8             ; pop return stack
 }
 ;
 pure
 
-#rdrop [*] -> [*]  R: [* | x] -> [*]
 # Discards the top of the return stack.
-:asm rdrop [*] -> [*] {
+[*] -> [*]  R: [* | any] -> [*]
+:asm rdrop {
     add r13, 8             ; pop return stack
 }
 ;
 pure
 
-#rswap [*] -> [*]  R: [*, a | b] -> [*, b | a]
 # Swaps the top two return stack cells.
-:asm rswap [*] -> [*] {
+[*] -> [*]  R: [*, a | b] -> [*, b | a]
+:asm rswap {
     mov rax, [r13]         ; get top
     mov rbx, [r13 + 8]     ; get second
     mov [r13], rbx         ; swap
@@ -992,8 +992,8 @@ pure
 }
 ;
 
-#pick [* | n:int] -> [* | x]
 # A copy of the value n cells down (0 pick is dup, 1 pick is over).
+[* | n:int] -> [* | any]
 :asm pick {
     mov rcx, [r12]         ; get index
     add r12, 8             ; pop
@@ -1003,10 +1003,10 @@ pure
 }
 ;
 
-#rpick [* | n:int] -> [* | x]  R: [*, n ... | x] -> [*, n ... | x]
 # A copy of the return stack's value n cells down (0 rpick is r@): n + 1
 # cells of its caller's reached, which the return stack check knows when n
 # is a literal (`2 rpick`).
+[* | n:int] -> [* | any]  R: [*, n ... | a] -> [*, n ... | a]
 :asm rpick {
     mov rcx, [r12]         ; get index
     add r12, 8             ; pop
@@ -1016,17 +1016,17 @@ pure
 }
 ;
 
-#neg [* | x] -> [* | -x]
 # -x, wrapping (the most negative value stays itself).
-:asm neg [* | x:rax] -> [* | -x:rax] {
+[* | x:any:rax] -> [* | any:rax]
+:asm neg {
     neg rax          ; arithmetic negation
 }
 ;
 pure
 
-#abs [* | x] -> [* | |x|]
 # |x| (the most negative value stays itself).
-:asm abs [* | x:rax] -> [* | y:rax] {
+[* | x:any:rax] -> [* | y:any:rax]
+:asm abs {
     test rax, rax    ; check sign
     jge .done        ; keep if non-negative
     neg rax          ; flip sign when negative
@@ -1035,16 +1035,16 @@ pure
 ;
 pure
 
-#bitnot [* | bool:flag] -> [* | bool:flag]
 # Flips a flag: 0 becomes 1, 1 becomes 0 (xor 1).
-:asm bitnot [* | bool:flag:rax] -> [* | bool:flag:rax] {
+[* | bool:rax] -> [* | bool:rax]
+:asm bitnot {
     xor rax, 1       ; flip lowest bit
 }
 ;
 pure
 
-#band [*, x1 | x2] -> [* | x3]
 # Bitwise and.
+[*, any | any] -> [* | any]
 :asm band {
     mov rax, [r12]         ; get top
     add r12, 8             ; pop
@@ -1053,8 +1053,8 @@ pure
 ;
 pure
 
-#bor [*, x1 | x2] -> [* | x3]
 # Bitwise or.
+[*, any | any] -> [* | any]
 :asm bor {
     mov rax, [r12]         ; get top
     add r12, 8             ; pop
@@ -1063,8 +1063,8 @@ pure
 ;
 pure
 
-#bxor [*, x1 | x2] -> [* | x3]
 # Bitwise exclusive or.
+[*, any | any] -> [* | any]
 :asm bxor {
     mov rax, [r12]         ; get top
     add r12, 8             ; pop
@@ -1073,17 +1073,17 @@ pure
 ;
 pure
 
-#bnot [* | x] -> [* | y]
 # Bitwise complement.
+[* | any] -> [* | y:any]
 :asm bnot {
     not qword [r12]        ; bitwise not
 }
 ;
 pure
 
-#shl [*, x1 | x2] -> [* | x3]
 # x1 shifted left by x2 bits.  Only the count's low 6 bits are used, as by
 # the CPU's shl: `1 64 shl` is 1 and `1 65 shl` is 2 (constant folding agrees).
+[*, x1:any | x2:any] -> [* | any]
 :asm shl {
     mov rcx, [r12]         ; shift count
     add r12, 8             ; pop
@@ -1092,8 +1092,8 @@ pure
 ;
 pure
 
-#sal [*, x1 | x2] -> [* | x3]
 # The same as shl.
+[*, any | any] -> [* | any]
 :asm sal {
     mov rcx, [r12]         ; shift count
     add r12, 8             ; pop
@@ -1102,9 +1102,9 @@ pure
 ;
 pure
 
-#shr [*, x1 | x2] -> [* | x3]
 # x1 shifted right by x2 bits, zeros shifted in (x1 as unsigned); the count
 # is taken mod 64, as for shl.
+[*, x1:any | x2:any] -> [* | any]
 :asm shr {
     mov rcx, [r12]         ; shift count
     add r12, 8             ; pop
@@ -1113,9 +1113,9 @@ pure
 ;
 pure
 
-#sar [*, x1 | x2] -> [* | x3]
 # x1 shifted right by x2 bits, copies of the sign bit shifted in; the count
 # is taken mod 64, as for shl.
+[*, x1:any | x2:any] -> [* | any]
 :asm sar {
     mov rcx, [r12]         ; shift count
     add r12, 8             ; pop
@@ -1124,54 +1124,54 @@ pure
 ;
 pure
 
-#rol [*, x1 | x2] -> [* | x3]
 # x1 rotated left by x2 bits (mod 64): the bits shifted out at the top come
 # back in at the bottom.
 # 0xf000000000000001 4 rol is 0x1f.
-:asm rol [*, x1:int:rax | x2:int:rcx] -> [* | x3:int:rax] {
+[*, x1:int:rax | x2:int:rcx] -> [* | int:rax]
+:asm rol {
     rol rax, cl
 }
 ;
 pure
 
-#ror [*, x1 | x2] -> [* | x3]
 # x1 rotated right by x2 bits (mod 64): the bits shifted out at the bottom
 # come back in at the top.
 # 0x1f 4 ror is 0xf000000000000001.
-:asm ror [*, x1:int:rax | x2:int:rcx] -> [* | x3:int:rax] {
+[*, x1:int:rax | x2:int:rcx] -> [* | int:rax]
+:asm ror {
     ror rax, cl
 }
 ;
 pure
 
-#inc [* | x] -> [* | x+1]
 # x + 1.
+[* | x:any] -> [* | any]
 :asm inc {
     inc qword [r12]
 }
 ;
 pure
 
-#dec [* | x] -> [* | x-1]
 # x - 1.
+[* | x:any] -> [* | x-1:any]
 :asm dec {
     dec qword [r12]
 }
 ;
 pure
 
-#min [*, x1 | x2] -> [* | x3]
 # The smaller of x1 and x2 (signed).
-:asm min [*, x1:rbx | x2:rax] -> [* | x3:rbx] {
+[*, x1:any:rbx | x2:any:rax] -> [* | any:rbx]
+:asm min {
     cmp rbx, rax
     cmovg rbx, rax         ; if x1 > x2, pick x2
 }
 ;
 pure
 
-#max [*, x1 | x2] -> [* | x3]
 # The larger of x1 and x2 (signed).
-:asm max [*, x1:rbx | x2:rax] -> [* | x3:rbx] {
+[*, x1:any:rbx | x2:any:rax] -> [* | any:rbx]
+:asm max {
     cmp rbx, rax
     cmovl rbx, rax         ; if x1 < x2, pick x2
 }
@@ -1181,9 +1181,9 @@ pure
 # Unsigned arithmetic: the cells read as 0 .. 2^64-1 (-1 is the largest).
 # The compiler folds u< u> u<= u>= u/ u% umin umax on constants.
 
-#u< [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 < x2 as unsigned numbers, else 0.
-:asm u< [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
+[*, x1:any:rbx | x2:any:rax] -> [* | bool:rbx]
+:asm u< {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setb bl                ; set if below
@@ -1191,9 +1191,9 @@ pure
 ;
 pure
 
-#u> [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 > x2 as unsigned numbers, else 0.
-:asm u> [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
+[*, x1:any:rbx | x2:any:rax] -> [* | bool:rbx]
+:asm u> {
     cmp rbx, rax           ; compare
     mov rbx, 0
     seta bl                ; set if above
@@ -1201,9 +1201,9 @@ pure
 ;
 pure
 
-#u<= [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 <= x2 as unsigned numbers, else 0.
-:asm u<= [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
+[*, x1:any:rbx | x2:any:rax] -> [* | bool:rbx]
+:asm u<= {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setbe bl               ; set if below or equal
@@ -1211,9 +1211,9 @@ pure
 ;
 pure
 
-#u>= [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 >= x2 as unsigned numbers, else 0.
-:asm u>= [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
+[*, x1:any:rbx | x2:any:rax] -> [* | bool:rbx]
+:asm u>= {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setae bl               ; set if above or equal
@@ -1221,59 +1221,59 @@ pure
 ;
 pure
 
-#u/ [*, x1 | x2] -> [* | x3]
 # x1 / x2 as unsigned numbers; dividing by 0 traps (SIGFPE).
-:asm u/ [*, dividend:rax | divisor:rbx] -> [* | x3:rax] {
+[*, dividend:any:rax | divisor:any:rbx] -> [* | any:rax]
+:asm u/ {
     xor edx, edx           ; zero-extend
     div rbx                ; divide
 }
 ;
 pure
 
-#u% [*, x1 | x2] -> [* | x3]
 # The remainder of x1 / x2 as unsigned numbers; by 0 it traps (SIGFPE).
-:asm u% [*, dividend:rax | divisor:rbx] -> [* | x3:rdx] {
+[*, dividend:any:rax | divisor:any:rbx] -> [* | any:rdx]
+:asm u% {
     xor edx, edx           ; zero-extend
     div rbx                ; divide
 }
 ;
 pure
 
-#u/mod [*, x1 | x2] -> [*, rem:int | quot:int]
 # The remainder and the quotient of x1 / x2 as unsigned numbers.
-:asm u/mod [*, a:rax | b:rcx] -> [*, r:int:rdx | q:int:rax] {
+[*, a:any:rax | b:any:rcx] -> [*, r:int:rdx | q:int:rax]
+:asm u/mod {
     xor edx, edx           ; zero-extend
     div rcx                ; divide
 }
 ;
 pure
 
-#um* [*, x1 | x2] -> [*, lo:int | hi:int]
 # The full 128-bit product: the low cell, then the high cell on top.
-:asm um* [*, a:rcx | b:rax] -> [*, low:int:rax | high:int:rdx] { mul rcx }
+[*, a:any:rcx | b:any:rax] -> [*, low:int:rax | high:int:rdx]
+:asm um* { mul rcx }
 ;
 pure
 
-#umin [*, x1 | x2] -> [* | x3]
 # The smaller of x1 and x2 as unsigned numbers.
-:asm umin [*, x1:rbx | x2:rax] -> [* | x3:rbx] {
+[*, x1:any:rbx | x2:any:rax] -> [* | any:rbx]
+:asm umin {
     cmp rbx, rax
     cmova rbx, rax         ; if x1 > x2 (unsigned), pick x2
 }
 ;
 pure
 
-#umax [*, x1 | x2] -> [* | x3]
 # The larger of x1 and x2 as unsigned numbers.
-:asm umax [*, x1:rbx | x2:rax] -> [* | x3:rbx] {
+[*, x1:any:rbx | x2:any:rax] -> [* | any:rbx]
+:asm umax {
     cmp rbx, rax
     cmovb rbx, rax         ; if x1 < x2 (unsigned), pick x2
 }
 ;
 pure
 
-#clamp [*, x:int, lo:int | hi:int] -> [* | y:int]
 # x limited to lo..hi (lo when x < lo, hi when x > hi; hi wins if lo > hi).
+[*, x:int, lo:int | hi:int] -> [* | y:int]
 :asm clamp {
     mov rax, [r12]         ; hi
     mov rbx, [r12 + 8]     ; lo
@@ -1288,8 +1288,8 @@ pure
 ;
 pure
 
-#time [*] -> [* | t:int]
 # Seconds since the Unix epoch.
+[*] -> [* | t:int]
 word time
     # (CLOCK_REALTIME; the word that
     # reads it is at the end of this
@@ -1297,10 +1297,10 @@ word time
     0 clock_read drop
 end
 
-#rand [*] -> [* | n:int]
 # A pseudo-random number in 0..32767 (a linear congruential generator seeded from the time,
 # or by srand).
-:asm rand [*] -> [* | n:int:rax] {
+[*] -> [* | n:int:rax]
+:asm rand {
     lea r8, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls3
@@ -1326,12 +1326,12 @@ end
 }
 ;
 
-#srand [* | seed:int] -> [*]
 # Sets rand's state: the same seed gives the same numbers (0: the next rand seeds it from the time).
+[* | seed:int] -> [*]
 word srand tls 8 + swap ! end
 
 # Reverses the order of the N cells below N.
-#nrot [*, x1 ... xN-1, xN | N] -> [*, xN, xN-1 ... x2 | x1]
+[*, ..., xN:a | N:any] -> [*, xN:a, ... | any]
 word nrot
     dup 1 + 1 swap for
         dup pick swap 2 +
@@ -1348,9 +1348,9 @@ word nrot
     end
 end
 
-# _effect-count [* | what] -> [* | n]
 # The next token as a cell count for stack-effect and rstack-effect: an integer, else an error
 # at the token.
+[* | what:any] -> [* | n:int]
 word _effect-count
     ct-parser-eof? if " needs a number" string-append ct-parser-error end
     ct-parser-consume token-lexeme try-string>int not if
@@ -1364,7 +1364,7 @@ compile-only
 # Declares a definition's stack effect in cells, for code that has no effect
 # comment (definitions generated by macros and DSLs such as fn).  The stack
 # checker then verifies calls to it and that its body leaves OUTPUTS cells.
-#stack-effect [*] -> [*]
+[*] -> [*]
 word stack-effect
     ct-parser-consume token-lexeme
     "stack-effect" _effect-count
@@ -1379,7 +1379,7 @@ compile-only
 # does (the cells of its caller's return stack it reads or takes, those it
 # leaves in their place), for generated code that has no comment.
 # --check-rstack checks the word against it.
-#rstack-effect [*] -> [*]
+[*] -> [*]
 word rstack-effect
     ct-parser-consume token-lexeme
     "rstack-effect" _effect-count
@@ -1389,21 +1389,21 @@ end
 immediate
 compile-only
 
-#_fail_code [* | err] -> [* | err]
 # What fail-ret returns: an error number (ENOENT) negated, a negative one as it is, and
 # for 0, which is none, EINVAL's.
+[* | err:int] -> [* | err:int]
 inline word _fail_code dup 0 > if neg end dup 0 == if drop -22 end end
 
 # After fail-ret's `?ret`, which always returns.
-#_fail-ret [*] -> [*]
-:asm _fail-ret [*] -> [*] { ud2 } ;
+[*] -> [*]
+:asm _fail-ret { ud2 } ;
 noreturn
 
-# `ENOENT fail-ret`, [* | err] -> [*], leaves the word with the error -ENOENT: a `?ret` that
+# `ENOENT fail-ret`, [* | err:any] -> [*], leaves the word with the error -ENOENT: a `?ret` that
 # always returns, so the scopes left fail (on_failure.sl's `defer on-failure` runs), and
 # the stack check knows that no code follows.  `res fail-ret` returns a negative res as
 # it is.  As at a `?ret`, the stack holds what the word returns, the error on top.
-#fail-ret [*] -> [*]
+[*] -> [*]
 word fail-ret
     # (without `let`: core.sl under a name has none)
     ct-parser-current list-new
@@ -1419,12 +1419,12 @@ compile-only
 # runs it): a linked scope's frame (rbp) has the scope before it at
 # rbp - 8, the code running its defers at rbp - 16.
 
-#_dfr_link [* | code:ptr] -> [*]
 # A scope with defers (its frame rbp's, see above) put on the thread's
-# chain with the code that runs them on a throw ([* | frame] -> [*]).  (Returns twice for the
+# chain with the code that runs them on a throw ([* | frame:any] -> [*]).  (Returns twice for the
 # compiler's -O3: a word calling it keeps its frames in memory.  l2s writes
 # both out in a definition, where they are the log's ops.)
-:asm _dfr_link [* | code:ptr:rax] -> [*] {
+[* | code:ptr:rax] -> [*]
+:asm _dfr_link {
     mov [rbp - 16], rax
     lea rcx, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
@@ -1438,10 +1438,10 @@ compile-only
 ;
 returns-twice
 
-#_dfr_head! [* | scope:ptr] -> [*]
 # The thread's chain of defers' scopes set (a scope left: the one before
 # it).
-:asm _dfr_head! [* | scope:ptr:rax] -> [*] {
+[* | scope:ptr:rax] -> [*]
+:asm _dfr_head! {
     lea rcx, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
@@ -1451,7 +1451,6 @@ returns-twice
 }
 ;
 
-#clock_read [* | clock:int] -> [*, seconds:int | nanoseconds:int]
 # The time of a clock: 0 the real time (since 1970), 1 the monotonic one, or
 # another of clock_gettime(2)'s (2 this process' CPU time, 3 this thread's).
 # A negative errno and 0 for one there is not.
@@ -1463,7 +1462,8 @@ returns-twice
 # address, or 1 when there is none (compile-time code; a program whose
 # start kept no argv): then it is the system call.  For a clock it does not
 # serve itself the vDSO makes the call.
-:asm clock_read [* | clock:int:rdi] -> [*, seconds:int:rax | nanoseconds:int:rcx] {
+[* | clock:int:rdi] -> [*, seconds:int:rax | nanoseconds:int:rcx]
+:asm clock_read {
     extern sys_argc
     extern sys_argv
     push rbp

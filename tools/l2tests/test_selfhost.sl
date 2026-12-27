@@ -51,47 +51,47 @@ import short_circuit.sl
 #  Commands
 # ---------------------------------------------------------------------------
 
-#cmd-in [*, dir, dir_len, prog | prog_len] -> [* | cmd]
 # PROG run in DIR as support.sl runs a command (env(1), NO_COLOR=1), with
 # L2_ROOT set to the root: the stages live far from selfhost/ and take this
 # checkout's stdlib, as selfhost/l2s finds it by looking up from its own
 # directory.
+[*, dir:ptr, dir_len:int, prog:ptr | prog_len:int] -> [* | cmd:ptr]
 word cmd-in _sup_command "L2_ROOT" root cmd_env end
 
-#own [* | cmd] -> [* | cmd]
 # Adds -I ROOT -I ROOT/stdlib (l2s's include directories for a program
 # outside the root).
+[* | cmd:ptr] -> [* | cmd:ptr]
 word own "-I" cmd_arg root cmd_arg "-I" cmd_arg "stdlib" root-path cmd_arg end
 
-#ran-ok [*] -> [*]
 # Ends the test, with its stderr, unless the last run exited with 0.
+[*] -> [*]
 word ran-ok
     code 0 == if ret end
     "exit " code int>s str_cat ":\n" str_cat err str_cat out str_cat fail-test
 end
 
-#rep-all [*] -> [*, addr | len]
 # The last run's status, stdout and stderr in one text (a new string), to
 # compare two runs.
+[*] -> [*, addr:ptr | len:int]
 word rep-all
     "exit " rc int>s str_cat "\n--- stdout\n" str_cat out str_cat "--- stderr\n" str_cat err str_cat
 end
 
-#rep-err [*] -> [*, addr | len]
 # The last run's status and stderr in one text.
+[*] -> [*, addr:ptr | len:int]
 word rep-err "exit " rc int>s str_cat "\n--- stderr\n" str_cat err str_cat end
 
-#rep-out [*] -> [*, addr | len]
 # The last run's status and stdout in one text.
+[*] -> [*, addr:ptr | len:int]
 word rep-out "exit " rc int>s str_cat "\n--- stdout\n" str_cat out str_cat end
 
-#labelled [*, label, label_len, text | text_len] -> [*, addr | len]
 # "LABEL\n" before the text: a comparison in a loop names its case.
+[*, label:ptr, label_len:int, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word labelled 2swap "\n" str_cat 2swap str_cat end
 
-#same [*, label, label_len, actual, actual_len, expected | expected_len] -> [*]
 # assert-str= of the two texts, each after the label; when they differ,
 # a first failure names the case (a long diff may not show the label).
+[*, label:ptr, label_len:int, actual:ptr, actual_len:int, expected:ptr | expected_len:int] -> [*]
 word same
     let l ln a an e en in
         a an e en streq not if
@@ -101,16 +101,16 @@ word same
     end
 end
 
-#vs [*, expected, expected_len, label, label_len, actual | actual_len] -> [*]
 # same, with the expected text first (it was there before the label and
 # the actual one).
+[*, expected:ptr, expected_len:int, label:ptr, label_len:int, actual:ptr | actual_len:int] -> [*]
 word vs
     let e en l ln a an in l ln a an e en same end
 end
 
-#semi-args [*, cmd, addr | len] -> [* | cmd]
 # Adds the parts of the text between semicolons as arguments (for
 # arguments with spaces).
+[*, cmd:ptr, addr:ptr | len:int] -> [* | cmd:ptr]
 word semi-args
     59 split_char
     let cmd sl in
@@ -122,8 +122,8 @@ word semi-args
     end
 end
 
-#write-at [*, path, path_len, text | text_len] -> [*]
 # Writes the text to the file, making its directory first.
+[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [*]
 word write-at
     let p pn t tn in
         p pn path_dir str_copy mkdir_p drop
@@ -131,13 +131,13 @@ word write-at
     end
 end
 
-#read-at [*, path | path_len] -> [*, addr | len]
 # The file's contents ("" when it cannot be read).
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word read-at file_read not if 2drop "" end end
 
-#shell [*, dir, dir_len, script | script_len] -> [*]
 # Runs the sh script in DIR (for cp, ln and the like); the test fails when
 # it fails.
+[*, dir:ptr, dir_len:int, script:ptr | script_len:int] -> [*]
 word shell
     let d dn s sn in
         d dn "sh" cmd-in "-c" cmd_arg s sn cmd_arg run
@@ -145,20 +145,20 @@ word shell
     end
 end
 
-#shq [*, addr | len] -> [*, addr | len]
 # The text quoted for sh.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word shq shell_quote end
 
-#line-list [*, addr | len] -> [* | sl]
 # The text's lines (as Python's splitlines: no empty last line).
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word line-list
     dup 0 == if 2drop strlist_new ret end
     2dup + 1 - u8@ 10 == if 1 - end
     lines
 end
 
-#joined [* | sl] -> [*, addr | len]
 # The list's strings, a line each (a new string).
+[* | sl:ptr] -> [*, addr:ptr | len:int]
 word joined
     let sl in
         256 strbuf_new
@@ -169,8 +169,8 @@ word joined
     end
 end
 
-#sorted-unique [* | sl] -> [* | sl]
 # A new list of the strings, sorted, each once (Python's sorted(set(...))).
+[* | sl:ptr] -> [* | sl:ptr]
 word sorted-unique
     let sl in
         strlist_new
@@ -182,9 +182,9 @@ word sorted-unique
     end
 end
 
-#missing-of [*, a | b] -> [*, addr | len]
 # The strings of list a that list b lacks, a line each (to show what a
 # subset check missed).
+[*, a:ptr | b:ptr] -> [*, addr:ptr | len:int]
 word missing-of
     let a b in
         strlist_new
@@ -209,26 +209,26 @@ global g_l2s_dirn
 global g_l2s_fail
 global g_l2s_failn
 
-#tools-ok? [*] -> [* | flag]
 # Whether the compiler under test, nasm and ld are there.
+[*] -> [* | bool]
 word tools-ok? compiler-path exists? "nasm" have? and "ld" have? and end
 
-#need-tools [*] -> [*]
 # Skips the test without the compiler under test (fails it instead under
 # L2_REQUIRE_TARGET=1, as support.sl's require does), and without nasm or
 # ld (whatever L2_REQUIRE_TARGET says: they are not the target).
+[*] -> [*]
 word need-tools
     compiler-path "the compiler under test (L2C, or ./build.sh)" require
     "nasm" have? "ld" have? and not if "needs nasm and ld" skip-test end
 end
 
-#assemble-in [*, dir, dir_len, asm, asm_len, name, name_len, objects | libs] -> [*, path, path_len | status]
 # Writes the assembly to DIR/NAME.asm, assembles it with nasm and links it
 # with ld into DIR/NAME, with the objects (a list of paths, or 0); a
 # program that calls C functions (its text has "\nextern ") is linked
 # with libc, libm and the libs (a list of ld options, or 0).  The
 # program's path and 0, or 1 when nasm failed, 2 when ld did (err says
 # why).
+[*, dir:ptr, dir_len:int, asm:ptr, asm_len:int, name:ptr, name_len:int, objects:ptr | libs:ptr] -> [*, path:ptr, path_len:int | status:int]
 word assemble-in
     let d dn a an nm nmn objs libs in
         d dn nm nmn path_join
@@ -254,9 +254,9 @@ word assemble-in
     end
 end
 
-#link [*, asm, asm_len, name | name_len] -> [*, path | path_len]
 # The assembly assembled and linked in the scratch directory (assemble-in):
 # the program's path; the test fails when nasm or ld fails.
+[*, asm:ptr, asm_len:int, name:ptr | name_len:int] -> [*, path:ptr | path_len:int]
 word link
     let a an nm nmn in
         scratch a an nm nmn 0 0 assemble-in
@@ -265,15 +265,16 @@ word link
     end
 end
 
-#compile-file [*, compiler, compiler_len, source, source_len | by_path] -> [*]
 # Runs the compiler on the source file (an absolute path): l2s by path,
 # from the file's directory, its assembly on stdout (--emit-asm -o -);
 # l2s_min with the file's text on stdin.  code, out and err give what it
 # did.
+[*, compiler:ptr, compiler_len:int, source:ptr, source_len:int | by_path:int] -> [*]
 word compile-file
     let c cn s sn bp in
         bp if
-            s sn path_dir c cn cmd-in "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg
+            # (the tests' programs have few effects)
+            s sn path_dir c cn cmd-in "--no-effects" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg
             s sn path_base cmd_arg
         else
             scratch c cn cmd-in s sn read-at cmd_stdin
@@ -282,9 +283,9 @@ word compile-file
     end
 end
 
-#compile-text [*, compiler, compiler_len, text, text_len | by_path] -> [*]
 # Runs the compiler on the text (stdin), its assembly on stdout (l2s
 # asked for it: it builds the program by default).
+[*, compiler:ptr, compiler_len:int, text:ptr, text_len:int | by_path:int] -> [*]
 word compile-text
     let c cn t tn bp in
         scratch c cn cmd-in
@@ -293,7 +294,6 @@ word compile-text
     end
 end
 
-#bootstrap [*, source, source_len, dir, dir_len | by_path] -> [*, msg | msg_len]
 # Builds, in DIR: stage 0 of the compiler SOURCE (a path from the root)
 # by the compiler under test with its own assembler (nasm takes many
 # minutes on l2s.sl's assembly), stage 1's assembly by stage 0
@@ -305,6 +305,7 @@ end
 # is l2s at its fixed point), is stage 1 too: it would build itself again,
 # as "native backend: l2s itself" checks.  "" when it went well, else what
 # failed.
+[*, source:ptr, source_len:int, dir:ptr, dir_len:int | by_path:int] -> [*, msg:ptr | msg_len:int]
 word bootstrap
     let s sn d dn bp in
         d dn mkdir_p drop
@@ -337,8 +338,8 @@ word bootstrap
     end
 end
 
-#boot-min [*] -> [*]
 # The bootstrap of selfhost/l2s_min.sl, once (before-all: in the runner).
+[*] -> [*]
 word boot-min
     g_min_dir @ if ret end
     tools-ok? not if ret end
@@ -350,8 +351,8 @@ word boot-min
     end
 end
 
-#boot-l2s [*] -> [*]
 # The bootstrap of selfhost/l2s.sl, once (before-all: in the runner).
+[*] -> [*]
 word boot-l2s
     g_l2s_dir @ if ret end
     tools-ok? not if ret end
@@ -363,8 +364,8 @@ word boot-l2s
     end
 end
 
-#need-boot [*, dir, fail | fail_len] -> [*]
 # Skips the test without the tools; fails it when its bootstrap failed.
+[*, dir:any, fail:ptr | fail_len:int] -> [*]
 word need-boot
     let d f fn in
         need-tools
@@ -373,39 +374,39 @@ word need-boot
     end
 end
 
-#need-min [*] -> [*]
 # need-boot for l2s_min.
+[*] -> [*]
 word need-min g_min_dir @ g_min_fail @ g_min_failn @ need-boot end
 
-#need-l2s [*] -> [*]
 # need-boot for l2s.
+[*] -> [*]
 word need-l2s g_l2s_dir @ g_l2s_fail @ g_l2s_failn @ need-boot end
 
-#min-s1 [*] -> [*, addr | len]
 # l2s_min's stage 1.
+[*] -> [*, addr:ptr | len:int]
 word min-s1 g_min_dir @ g_min_dirn @ "stage1" path_join end
 
-#s1 [*] -> [*, addr | len]
 # l2s's stage 1.
+[*] -> [*, addr:ptr | len:int]
 word s1 g_l2s_dir @ g_l2s_dirn @ "stage1" path_join end
 
-#s1-in [*, dir | dir_len] -> [* | cmd]
 # l2s's stage 1 run in DIR.
+[*, dir:ptr | dir_len:int] -> [* | cmd:ptr]
 word s1-in s1 cmd-in end
 
-#s1-own-in [*, dir | dir_len] -> [* | cmd]
 # l2s's stage 1 run in DIR, with -I ROOT -I ROOT/stdlib.
+[*, dir:ptr | dir_len:int] -> [* | cmd:ptr]
 word s1-own-in s1-in own end
 
-#boot-asm [*, dir | dir_len] -> [*, addr | len]
 # The bootstrap's stage 1 assembly.
+[*, dir:ptr | dir_len:int] -> [*, addr:ptr | len:int]
 word boot-asm "stage1.asm" path_join read-at end
 
-#build-with [*, source, source_len, out, out_len, flags | flags_len] -> [*]
 # The compiler under test builds the source (an absolute path) into OUT
 # from the root, with --no-cache and the flags (split at spaces), its
 # intermediate files in a directory of their own (OUT_tmp); the test fails
 # when it fails.
+[*, source:ptr, source_len:int, out:ptr, out_len:int, flags:ptr | flags_len:int] -> [*]
 word build-with
     let s sn o on f fn in
         root compiler-path cmd-in s sn cmd_arg "--no-cache" cmd_arg f fn args
@@ -414,10 +415,10 @@ word build-with
     end
 end
 
-#run-stage1 [*, source, source_len, args, args_len, compiler, compiler_len | by_path] -> [*, out, out_len | rc]
 # The program the stage 1 compiler builds (its assembly assembled and
 # linked by link) run with the arguments (split at spaces), from the
 # root: its stdout and status.
+[*, source:ptr, source_len:int, args:ptr, args_len:int, compiler:ptr, compiler_len:int | by_path:int] -> [*, out:ptr, out_len:int | rc:any]
 word run-stage1
     let s sn a an c cn bp in
         c cn s sn bp compile-file ran-ok
@@ -431,9 +432,9 @@ end
 #  selfhost/l2s_min.sl
 # ---------------------------------------------------------------------------
 
-#min-sample [*] -> [*, addr | len]
 # A program in l2s_min's language: its own :asm primitives, recursion, a
 # while loop, a string holding a #, and an exit status.
+[*] -> [*, addr:ptr | len:int]
 word min-sample
     ":asm dup { mov rax, [r12]
  sub r12, 8
@@ -516,8 +517,8 @@ before-all boot-min end
 #   the words before its text end.
 const VARS_ALIASES " m-nwords "
 
-#vars-line [*, a, n | i] -> [*, addr | len]
 # The line of the text that byte i is in.
+[*, a:ptr, n:int | i:int] -> [*, addr:ptr | len:int]
 word vars-line
     let a n i in
         a i "\n" last_index_of 1 +
@@ -528,11 +529,11 @@ word vars-line
     end
 end
 
-#vars-uses [*, seen, bad, size, addr | len] -> [*]
 # The places of l2s_vars the text names (`l2s_vars + 0xN`): the line of one
 # whose cell ends past size bytes is added to bad, and that of a cell word
 # (`inline :asm NAME ... lea rax, [rel l2s_vars + 0xN]`) at the place of
 # another, which seen has; the others' places are added to seen.
+[*, seen:ptr, bad:ptr, size:int, addr:ptr | len:int] -> [*]
 word vars-uses
     let seen bad size a n in
         0
@@ -563,8 +564,8 @@ word vars-uses
     end
 end
 
-#vars-size [*] -> [* | n]
 # The bytes l2s.sl reserves for l2s_vars.
+[*] -> [* | n:int]
 word vars-size
     "selfhost/l2s.sl" root-path file_read assert-true
     2dup "l2s_vars: resb 0x" index_of
@@ -607,14 +608,17 @@ test "l2s_vars: what the check finds"
     let seen bad in
         seen bad 0x20
         "x
-inline :asm a [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8] } ;
+[*] -> [* | p:any:rax]
+inline :asm a { lea rax, [rel l2s_vars + 0x8] } ;
 inline :asm b { lea rax, [rel l2s_vars + 0x18]
-inline :asm m-nwords [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x18] } ;
+[*] -> [* | p:any:rax]
+inline :asm m-nwords { lea rax, [rel l2s_vars + 0x18] } ;
     mov rax, [rel l2s_vars + 0x8]
-inline :asm c [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8] } ;
+[*] -> [* | p:any:rax]
+inline :asm c { lea rax, [rel l2s_vars + 0x8] } ;
     mov rax, [rel l2s_vars + 0x20]" vars-uses
         bad strbuf_str
-        "taken: inline :asm c [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x8] } ;
+        "taken: inline :asm c { lea rax, [rel l2s_vars + 0x8] } ;
 past the end:     mov rax, [rel l2s_vars + 0x20]
 " assert-str=
         seen iset_len 2 assert=
@@ -665,33 +669,33 @@ end-suite
 #  Text, files and JSON
 # ---------------------------------------------------------------------------
 
-#drop-front [*, addr, len | k] -> [*, addr | len]
 # The string without its first k bytes (a slice).
+[*, addr:ptr, len:int | k:int] -> [*, addr:ptr | len:int]
 word drop-front let a n k in a k + n k - end end
 
-#rel [*, path | path_len] -> [*, addr | len]
 # The absolute path relative to the root (a slice).
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word rel root nip 1 + drop-front end
 
-#rstrip-nl [*, addr | len] -> [*, addr | len]
 # The string without the newlines at its end.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word rstrip-nl while dup 0 > and-if 2dup + 1 - u8@ 10 == end do 1 - end end
 
-#strip-nl [*, addr | len] -> [*, addr | len]
 # The string without newlines at either end.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word strip-nl
     while dup 0 > and-if over u8@ 10 == end do 1 drop-front end
     rstrip-nl
 end
 
-#norm [*, addr | len] -> [*, addr | len]
 # The text with \r\n read as \n and no newlines at its end (a new string),
 # as outputs are compared.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word norm "\r\n" "\n" replace rstrip-nl end
 
-#one-of? [*, addr, len, words | words_len] -> [* | flag]
 # Whether the string is one of the words (split at spaces; the list freed:
 # a list is a page of its own, and clean asks for each key of each event).
+[*, addr:ptr, len:int, words:ptr | words_len:int] -> [* | bool]
 word one-of?
     32 split_char
     let a n sl in
@@ -700,17 +704,17 @@ word one-of?
     end
 end
 
-#re-search? [*, text, text_len, pattern, pattern_len | flags] -> [* | flag]
 # Whether the regular expression (regex.sl's, Python's syntax) matches
 # somewhere in the text.
+[*, text:ptr, text_len:int, pattern:ptr, pattern_len:int | flags:int] -> [* | bool]
 word re-search?
     regex_compile dup 0 == if nip nip ret end
     let re in re -rot regex_search re regex_free end
 end
 
-#group [*, re, text | g] -> [*, addr | len]
 # Group g of the regex's last match in the text ("" when it did not take
 # part).
+[*, re:ptr, text:ptr | g:int] -> [*, addr:ptr | len:int]
 word group
     let re t g in
         re g regex_group over 0 < if 2drop "" ret end
@@ -718,9 +722,9 @@ word group
     end
 end
 
-#find-all [*, text, text_len, pattern, pattern_len, flags | g] -> [* | sl]
 # Group g of each match of the pattern in the text, in order (as
 # re.findall).
+[*, text:ptr, text_len:int, pattern:ptr, pattern_len:int, flags:int | g:int] -> [* | sl:ptr]
 word find-all
     let t tn p pn f g in
         strlist_new
@@ -740,9 +744,9 @@ word find-all
     end
 end
 
-#re-replace [*, text, text_len, pattern, pattern_len, flags, repl | repl_len] -> [*, addr | len]
 # The text with every match of the pattern replaced (regex_replace: \1 and
 # \g<1> for a group), as re.sub.
+[*, text:ptr, text_len:int, pattern:ptr, pattern_len:int, flags:int, repl:ptr | repl_len:int] -> [*, addr:ptr | len:int]
 word re-replace
     let t tn p pn f r rn in
         p pn f regex_compile
@@ -754,15 +758,15 @@ word re-replace
     end
 end
 
-#read-json [*, path | path_len] -> [* | node]
 # The file's JSON, or an empty object when there is none.
+[*, path:ptr | path_len:int] -> [* | node:ptr]
 word read-json
     file_read if json_parse else 2drop 0 end
     dup 0 == if drop json_new_object end
 end
 
-#truthy? [* | node] -> [* | flag]
 # Whether the JSON value (0: none) is true as Python sees it.
+[* | node:ptr] -> [* | bool]
 word truthy?
     dup 0 == if ret end
     dup json_type match
@@ -774,16 +778,16 @@ word truthy?
     end
 end
 
-#int-of [*, node, key, key_len | default] -> [* | n]
 # The object's integer member, or the default when it has none.
+[*, node:ptr, key:ptr, key_len:int | default:any] -> [* | n:int]
 word int-of
     let n k kn d in
         n k kn json_get dup if json_int else drop d end
     end
 end
 
-#add-list [*, cmd | sl] -> [* | cmd]
 # Adds the list's strings (0: none) as arguments.
+[*, cmd:ptr | sl:ptr] -> [* | cmd:ptr]
 word add-list
     dup 0 == if drop ret end
     let sl in
@@ -791,8 +795,8 @@ word add-list
     end
 end
 
-#add-json-args [*, cmd | node] -> [* | cmd]
 # Adds the strings of the JSON array (0: none) as arguments.
+[*, cmd:ptr | node:ptr] -> [* | cmd:ptr]
 word add-json-args
     dup 0 == if drop ret end
     let a in
@@ -804,9 +808,9 @@ global g_walk_sl
 global g_walk_sfx
 global g_walk_sfxn
 
-#__collect [*, path, path_len | type] -> [*]
 # walk's callback: keeps a file whose name ends with the suffix and whose
 # path from the root has no directory named build.
+[*, path:ptr, path_len:int | type:any] -> [*]
 word __collect
     let p pn t in
         t DT_DIR == if ret end
@@ -816,10 +820,10 @@ word __collect
     end
 end
 
-#files-under [*, dir, dir_len, suffix | suffix_len] -> [* | sl]
 # The files under DIR (a path from the root, at any depth; none under a
 # directory named build) whose names end with the suffix: absolute paths,
 # sorted (Path.rglob).
+[*, dir:ptr, dir_len:int, suffix:ptr | suffix_len:int] -> [* | sl:ptr]
 word files-under
     let d dn x xn in
         strlist_new g_walk_sl!
@@ -829,9 +833,9 @@ word files-under
     end
 end
 
-#files-in [*, dir, dir_len, suffix | suffix_len] -> [* | sl]
 # The files of DIR itself (a path from the root) whose names end with the
 # suffix: absolute paths, sorted (Path.glob).
+[*, dir:ptr, dir_len:int, suffix:ptr | suffix_len:int] -> [* | sl:ptr]
 word files-in
     let d dn x xn in
         strlist_new
@@ -849,8 +853,8 @@ word files-in
     end
 end
 
-#__tree [*, sl, dir, dir_len, prefix | prefix_len] -> [* | sl]
 # Adds the paths under DIR, PREFIX before each, to the list.
+[*, sl:ptr, dir:ptr, dir_len:int, prefix:ptr | prefix_len:int] -> [* | sl:ptr]
 word __tree
     let sl d dn p pn in
         d dn listdir
@@ -876,21 +880,21 @@ word __tree
     end
 end
 
-#tree [*, dir | dir_len] -> [* | sl]
 # Every file and directory under DIR, relative to it, sorted (as
 # sorted(p.relative_to(dir) for p in dir.rglob("*"))).
+[*, dir:ptr | dir_len:int] -> [* | sl:ptr]
 word tree strlist_new -rot "" __tree strlist_sort end
 
 # ---------------------------------------------------------------------------
 #  Test programs (the test runner's way of building and running them)
 # ---------------------------------------------------------------------------
 
-#program-options [* | flags] -> [* | sl]
 # The options l2s takes from a test's compile_args (a JSON array, or 0):
 # -D and --artifact with their values, and the run-time checks and tables;
 # the cache's and optimizer's options (--no-cache, --no-auto-inline,
 # --fast-build, --no-dce), which these builds do without, are dropped.  0
 # when another is there (the test is not one l2s builds here).
+[* | flags:ptr] -> [* | sl:ptr|0]
 word program-options
     let f in
         strlist_new
@@ -919,10 +923,10 @@ word program-options
     end
 end
 
-#lib-present? [*, name | name_len] -> [* | flag]
 # Whether the library a test requires is there, as tools/l2test.sl looks
 # for it: libNAME.a or .so in tools/vendor, or libNAME.so in the system's
 # library directories.
+[*, name:ptr | name_len:int] -> [* | bool]
 word lib-present?
     let a n in
         "lib" a n str_cat
@@ -937,8 +941,8 @@ word lib-present?
     end
 end
 
-#requires-ok? [* | meta] -> [* | flag]
 # Whether every library the test requires is there.
+[* | meta:ptr] -> [* | bool]
 word requires-ok?
     "requires" json_get
     let r in
@@ -946,11 +950,11 @@ word requires-ok?
     end
 end
 
-#run-built [*, program, program_len, base, base_len | meta] -> [* | result]
 # Runs a test's program as the test runner does (from the root, argv[0]
 # ./build/NAME, its .args or args, its .stdin, its env, 30 s): 1 when its
 # output (or stdout_regex), status and stderr_regex are the expected ones,
 # else 2.
+[*, program:ptr, program_len:int, base:ptr, base_len:int | meta:ptr] -> [* | result:int]
 word run-built
     let p pn b bn m in
         root "bash" cmd-in "-c" cmd_arg "exec -a \"$0\" \"$@\"" cmd_arg
@@ -981,10 +985,10 @@ word run-built
     end
 end
 
-#external-caller [*, source, source_len, base, base_len, meta | options] -> [* | result]
 # A shared library stage 1 builds (and its C header beside it), called by
 # the test's C program, as the test runner builds them: 1 when the program
 # prints what the test expects, else 2.
+[*, source:ptr, source_len:int, base:ptr, base_len:int, meta:ptr | options:ptr] -> [* | result:int]
 word external-caller
     let s sn b bn m opts in
         m "binary" json_get json_str scratch-path
@@ -1006,11 +1010,11 @@ word external-caller
     end
 end
 
-#run-program [*, source, source_len, base, base_len, meta | options] -> [* | result]
 # Builds the test's program with stage 1 (its assembly, then nasm and ld
 # with its C fixture, libl2 and its libraries, as the test runner links
 # it) and runs it (run-built); 0 when stage 1 or ld refuses it, or libl2
 # is not built.
+[*, source:ptr, source_len:int, base:ptr, base_len:int, meta:ptr | options:ptr] -> [* | result:int]
 word run-program
     let s sn b bn m opts in
         root s1-in "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg opts add-list s sn rel cmd_arg
@@ -1064,12 +1068,12 @@ word run-program
     end
 end
 
-#check-program [*, source | source_len] -> [* | result]
 # A test program (an absolute path) built by stage 1 and run as the test
 # runner does: 0 when it is not one l2s builds (no expected output, a
 # compile error or compile-only test, a Python module it requires
 # missing, a compile flag program-options does not take, stage 1 or ld
 # refusing it), 1 when it prints what it expects, 2 when it does not.
+[*, source:ptr | source_len:int] -> [* | result:int]
 word check-program
     let s sn in
         s sn ".sl" strip_suffix drop
@@ -1093,19 +1097,19 @@ word check-program
     end
 end
 
-#program-sources [*] -> [* | sl]
 # The programs of tests/ (at any depth), extra_tests/ and examples/.
+[*] -> [* | sl:ptr]
 word program-sources
     "tests" ".sl" files-under
     "extra_tests" ".sl" files-in strlist_extend
     "examples" ".sl" files-in strlist_extend
 end
 
-#corpus-tested? [*] -> [* | flag]
 # Stage 1 is the compiler under test, byte for byte, and the matrix that
 # runs this suite (L2_CORPUS_JOBS, tools/matrix.sl) has the corpus's jobs
 # for it, own assembler and nasm: they build and run the same programs and
 # the documentation's examples with the same compiler.
+[*] -> [* | bool]
 word corpus-tested?
     "L2_CORPUS_JOBS" getenv nip nip not if 0 ret end
     s1 read-at compiler-path read-at streq
@@ -1115,9 +1119,9 @@ end
 const PASSING 333
 const SHARDS 4
 
-#programs-total [*] -> [*]
 # after-all: the shards' counts of passing programs (written to the
 # bootstrap's directory) add up to PASSING at least, when every shard ran.
+[*] -> [*]
 word programs-total
     g_l2s_dir @ 0 == if ret end
     0 1
@@ -1138,9 +1142,9 @@ end
 global g_doc_texts
 global g_doc_outs
 
-#looks-like-l2? [*, addr | len] -> [* | flag]
 # test.py's _looks_like_l2_example: a keyword of L2, no <placeholder>,
 # not a shell command.
+[*, addr:ptr | len:int] -> [* | bool]
 word looks-like-l2?
     trim
     let a n in
@@ -1152,9 +1156,9 @@ word looks-like-l2?
     end
 end
 
-#doc-source [*, addr | len] -> [*, addr, len | ok]
 # test.py's _normalize_doc_example_source: the example as a program (an
 # import of the standard library before it when it has none), or 0 0 0.
+[*, addr:ptr | len:int] -> [*, addr:ptr|0, len:int | ok:bool]
 word doc-source
     dedent trim
     2dup looks-like-l2? not if 2drop 0 0 0 ret end
@@ -1177,10 +1181,10 @@ word doc-source
     end
 end
 
-#md-outputs [*, path | path_len] -> [*]
 # Adds the l2 (or sl) blocks of the Markdown file that an ```output block
 # follows, and that output, to g_doc_texts and g_doc_outs (test.py's
 # README_EXPECTED_OUTPUT).
+[*, path:ptr | path_len:int] -> [*]
 word md-outputs
     read-at
     "```([^\\n`]*)\\n(.*?)```" REGEX_DOTALL regex_compile
@@ -1208,9 +1212,9 @@ word md-outputs
     end
 end
 
-#shown-later? [* | i] -> [* | flag]
 # Whether example i's text is shown with an output again later (the last
 # one counts, as in test.py's dict).
+[* | i:int] -> [* | bool]
 word shown-later?
     let i in
         0
@@ -1224,31 +1228,31 @@ end
 #  Recorded texts (tools/goldens/test_selfhost.json)
 # ---------------------------------------------------------------------------
 
-#normed [*, addr | len] -> [*, addr | len]
 # The text as the goldens record it (a new string): the root's path
 # written as <root>, and a test's scratch directory (and the bootstraps'
 # of the runner), build/l2tests/scratch/RUN/PID from the root or not,
 # as <scratch>.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word normed
     rel-root 2dup "build/l2tests/scratch/" contains? not if ret end
     "(?:<root>/)?build/l2tests/scratch/[0-9A-Za-z-]+/[0-9]+" 0 "<scratch>" re-replace
 end
 
-#gold [*, key, key_len, text | text_len] -> [*]
 # support.sl's golden of the text, normed, under KEY in
 # tools/goldens/test_selfhost.json (L2_UPDATE_GOLDENS=1 records it).
+[*, key:ptr, key_len:int, text:ptr | text_len:int] -> [*]
 word gold
     normed
     let k kn a an in "test_selfhost" k kn a an golden end
 end
 
-#digest [*, addr | len] -> [*, addr | len]
 # The text's 64-bit FNV-1a hash in hexadecimal (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word digest fnv1a64 32 strbuf_new swap strbuf_append_hex strbuf_detach end
 
-#summary [*, addr | len] -> [*, addr | len]
 # A long text as a golden records it: its count of lines, its digest and
 # its last line (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word summary
     2dup digest
     let a n h hn in
@@ -1261,28 +1265,28 @@ word summary
     end
 end
 
-#brief [*, addr | len] -> [*, addr | len]
 # A text that may be long as a golden records it (normed): itself up to
 # 16 KB, else its summary.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word brief normed dup 16384 <= if ret end summary end
 
-#keyed [*, addr | len] -> [*, addr | len]
 # A text as part of a golden's key: its newlines written as " / " (a new
 # string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word keyed "\n" " / " replace end
 
-#s1-err [*, dir, dir_len, args | args_len] -> [*, addr | len]
 # Stage 1 (with -I ROOT -I ROOT/stdlib) run in DIR with the arguments
 # (split at spaces): its status and stderr (rep-err).
+[*, dir:ptr, dir_len:int, args:ptr | args_len:int] -> [*, addr:ptr | len:int]
 word s1-err
     let d dn a an in
         d dn s1-own-in a an args run rep-err
     end
 end
 
-#stack-check-text [*, dir, dir_len, args | args_len] -> [*, addr | len]
 # Stage 1 with --no-artifact and the arguments in DIR: its status, stderr
 # and stdout (the stack and extern-type check lines) in one text.
+[*, dir:ptr, dir_len:int, args:ptr | args_len:int] -> [*, addr:ptr | len:int]
 word stack-check-text
     let d dn a an in
         d dn s1-own-in "--no-artifact" cmd_arg a an args run
@@ -1294,8 +1298,8 @@ end
 #  selfhost/l2s.sl
 # ---------------------------------------------------------------------------
 
-#features-output [*] -> [*, addr | len]
 # What selfhost/tests/features.sl prints.
+[*] -> [*, addr:ptr | len:int]
 word features-output
     "10 5 300 110172111
 0 42 125 521
@@ -1527,9 +1531,9 @@ test "build"
     end
 end
 
-#hash-line [*, sb, path, path_len, text | text_len] -> [* | sb]
 # Appends "PATH HASH" and a newline: the path from the root, the digest
 # of the text normed (a line of a golden of the whole corpus).
+[*, sb:ptr, path:ptr, path_len:int, text:ptr | text_len:int] -> [* | sb:ptr]
 word hash-line
     let sb p pn t tn in
         sb p pn rel strbuf_append 32 strbuf_append_char
@@ -1695,7 +1699,7 @@ test-each "stack checks"
     ( "" "first.sl" )
     need-l2s
     let d dn a an in
-        "first.sl" "import stdlib.sl\n# bad [* | a] -> [*]\nword bad dup end\nword main frob 0 end\n"
+        "first.sl" "import stdlib.sl\n[* | a:any] -> [*]\nword bad dup end\nword main frob 0 end\n"
         write-scratch 2drop
         "stack checks: " d dn str_cat " " str_cat a an str_cat
         dn if d dn root-path else scratch end a an stack-check-text gold
@@ -1709,10 +1713,10 @@ test "housekeeping: --check-integrity"
     rep-all "exit 0\n--- stdout\nok\n--- stderr\n" assert-str=
 end
 
-#clean-runs [*, dir, dir_len, prog | prog_len] -> [*, addr | len]
 # A tree of build directories (and others) in DIR, then PROG's --clean
 # runs there and in its subdirectories, with --temp-dir: each run's
 # status and output, then the tree left, in one text.
+[*, dir:ptr, dir_len:int, prog:ptr | prog_len:int] -> [*, addr:ptr | len:int]
 word clean-runs
     let d dn p pn in
         "build/sub/deep/c" "build/a" "kept/build/out" "kept/build/x/y" "t/elsewhere/z"
@@ -1734,8 +1738,8 @@ test "housekeeping: --clean"
     "--clean" "s" scratch-path s1 clean-runs gold
 end
 
-#annotations [*, addr | len] -> [* | sl]
 # The lines of the assembly that are --annotate-asm's comments for fib.sl.
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word annotations
     line-list
     let sl in
@@ -1789,17 +1793,17 @@ test "housekeeping: --annotate-asm builds the same program"
     root "fib0" scratch-path cmd-in run out assert-str=
 end
 
-#c-source [*] -> [*, addr | len]
 # A program calling two C functions (a C function chosen over a word of
 # its name: puts).
+[*] -> [*, addr:ptr | len:int]
 word c-source
     "import stdlib.sl\nextern int puts(char* s)\nextern long strlen(char* s)\nword main \"hi\" drop puts drop \"abc\" drop strlen puti cr 0 end\n"
 end
 
-#pie-case [*, dir, dir_len, name, name_len, options | options_len] -> [*, addr | len]
 # Stage 1 builds the program NAME in DIR with the options: its output and
 # status run there, and whether `file` calls it a pie executable, in one
 # text.
+[*, dir:ptr, dir_len:int, name:ptr, name_len:int, options:ptr | options_len:int] -> [*, addr:ptr | len:int]
 word pie-case
     let d dn nm nmn o on in
         "p" scratch-path
@@ -1842,10 +1846,10 @@ test "--pie and --libc: a library calling C functions, --libc --ct-run-main"
     "--pie and --libc: c.sl --libc --ct-run-main" rep-err gold
 end
 
-#beside-stdlib [*] -> [*]
 # Copies stage 1 into the scratch directory (as l2s) with a link to the
 # root's stdlib beside it: the stdlib l2s's --docs and the REPL's :doc
 # read.
+[*] -> [*]
 word beside-stdlib
     scratch "cp " s1 shq str_cat " l2s && ln -s " str_cat "stdlib" root-path shq str_cat " stdlib" str_cat shell
 end
@@ -1890,12 +1894,12 @@ test-each "--backend" ( "nasm" ) ( "native" ) ( "bogus" )
     end
 end
 
-#native-build [*, source, source_len, out, out_len, options, options_len, env | env_len] -> [*, addr | len]
 # Stage 1 builds the source (an absolute path) into OUT with the options,
 # without L2_BACKEND in its environment but for ENV ("NAME=VALUE", or ""):
 # from the root with -I ROOT -I ROOT/stdlib, a program of selfhost/tests/
 # from its directory as features is built.  Its stdout; the test fails
 # when it fails.
+[*, source:ptr, source_len:int, out:ptr, out_len:int, options:ptr, options_len:int, env:ptr | env_len:int] -> [*, addr:ptr | len:int]
 word native-build
     let s sn o on f fn e en in
         s sn path_dir "selfhost/tests" root-path streq if
@@ -1914,8 +1918,8 @@ word native-build
     end
 end
 
-#section [*, obj, obj_len, name | name_len] -> [*, addr | len]
 # The bytes of the object's section (objcopy).
+[*, obj:ptr, obj_len:int, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word section
     let o on nm nmn in
         scratch "objcopy" cmd-in "-O" cmd_arg "binary" cmd_arg "--only-section=" nm nmn str_cat cmd_arg
@@ -1924,9 +1928,9 @@ word section
     end
 end
 
-#layout [*, obj | obj_len] -> [*, addr | len]
 # The object's .bss size and its relocations (offset and type), as
 # readelf shows them, in one text.
+[*, obj:ptr | obj_len:int] -> [*, addr:ptr | len:int]
 word layout
     let o on in
         256 strbuf_new "bss:" strbuf_append
@@ -2098,16 +2102,16 @@ test "table slots"
     end
 end
 
-#repl-session [*] -> [*, addr | len]
 # A REPL session: definitions and values kept between inputs, a definition
 # over several lines, the commands.
+[*] -> [*, addr:ptr | len:int]
 word repl-session
     "1 2 +\n:stack\nword sq dup * end\n5 sq\n:stack\n\"hi\" puts\nword two\n  2\nend\ntwo\n:stack\n:clear\n:stack\n:effect puti\n:doc puti\n:doc nosuch\n:words sq\n:bogus\n:help\n"
 end
 
-#repl-run [*, prog, prog_len, input | input_len] -> [*, addr | len]
 # PROG --repl in the scratch directory with the input: its stdout,
 # status, and whether it wrote to stderr.
+[*, prog:ptr, prog_len:int, input:ptr | input_len:int] -> [*, addr:ptr | len:int]
 word repl-run
     let p pn t tn in
         scratch p pn cmd-in "--repl" cmd_arg t tn cmd_stdin 120000 cmd_timeout run
@@ -2125,9 +2129,9 @@ test-each "repl" ( "" ) ( ":quit\n:stack\n" ) ( "frobnicate\n:stack\n4 sq\n:stac
     end
 end
 
-#repl-run-with [*, prog, prog_len, args, args_len, color, input | input_len] -> [*, addr | len]
 # As repl-run, with the arguments (separated by semicolons) and, when
 # color is not 0, L2_FORCE_COLOR=1.
+[*, prog:ptr, prog_len:int, args:ptr, args_len:int, color:int, input:ptr | input_len:int] -> [*, addr:ptr | len:int]
 word repl-run-with
     let p pn a an col t tn in
         scratch p pn cmd-in a an semi-args
@@ -2137,10 +2141,10 @@ word repl-run-with
     end
 end
 
-#repl-files [*] -> [*]
 # The files the REPL sessions load and edit, in the scratch directory.
+[*] -> [*]
 word repl-files
-    "lib.sl" "# A cube.\n# cube [* | x] -> [* | x*x*x]\nword cube dup dup * * end\n" write-scratch 2drop
+    "lib.sl" "# A cube.\n[* | any] -> [* | any]\nword cube dup dup * * end\n" write-scratch 2drop
     "ed.sh" "printf 'word tw 2 * end\\n' >> \"$1\"\n" write-scratch 2drop
 end
 
@@ -2164,12 +2168,12 @@ test-each "repl commands"
     end
 end
 
-#vb-report [*, prog, prog_len, file, file_len, level | level_len] -> [*, addr | len]
 # PROG's -v LEVEL report of the file's compile (its assembly written to
 # the scratch directory): the [vN] lines, their times as T, without the
 # summary's figures of the build's steps (load, parse, compilation,
 # assembly size, backend, assemble, link, total) and the asm post-opt's
 # counts (ao-report's).
+[*, prog:ptr, prog_len:int, file:ptr, file_len:int, level:ptr | level_len:int] -> [*, addr:ptr | len:int]
 word vb-report
     let p pn f fn l ln in
         scratch p pn cmd-in f fn root-path cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg
@@ -2207,9 +2211,9 @@ test-each "verbose levels"
     end
 end
 
-#ao-report [*, prog, prog_len, file, file_len, level | level_len] -> [*, addr | len]
 # PROG's -v LEVEL asm post-opt lines of the file's compile at -O1 (the SSA
 # form's code is not the pass's), without its time.
+[*, prog:ptr, prog_len:int, file:ptr, file_len:int, level:ptr | level_len:int] -> [*, addr:ptr | len:int]
 word ao-report
     let p pn f fn l ln in
         scratch p pn cmd-in f fn root-path cmd_arg "-O1 --no-cache" args "--emit-asm" cmd_arg
@@ -2244,9 +2248,9 @@ test-each "asm post-opt counts"
     end
 end
 
-#diag-files [*] -> [*]
 # The programs the diagnostics tests build, in the scratch directory: an
 # error, a checker's warning, two headers declaring labs differently.
+[*] -> [*]
 word diag-files
     "err.sl" "import stdlib.sl\nword main\n  1 if 2 end\n  frob 0\nend\n" write-scratch 2drop
     "warn.sl" "import stdlib.sl\nword main 1 + puti cr 0 end\n" write-scratch 2drop
@@ -2255,9 +2259,9 @@ word diag-files
     "redef.sl" "import stdlib.sl\ncimport \"a.h\"\ncimport \"b.h\"\nword main -5 labs puti cr 0 end\n" write-scratch 2drop
 end
 
-#diag-run [*, prog, prog_len, file, file_len, name, name_len, value | value_len] -> [*, addr | len]
 # PROG building the file in the scratch directory with NAME=VALUE (none
 # when NAME is empty) in its environment: its status and stderr.
+[*, prog:ptr, prog_len:int, file:ptr, file_len:int, name:ptr, name_len:int, value:ptr | value_len:int] -> [*, addr:ptr | len:int]
 word diag-run
     let p pn f fn k kn v vn in
         scratch p pn cmd-in f fn cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "out" cmd_arg
@@ -2292,17 +2296,17 @@ test "--ct-break"
     end
 end
 
-#digits? [*, addr | len] -> [* | flag]
 # Whether the string is not empty and all digits.
+[*, addr:ptr | len:int] -> [* | bool]
 word digits?
     dup 0 == if 2drop 0 ret end
     let a n in 1 n for j in j a + u8@ is_digit? and end end
 end
 
-#profile-rows [*, addr | len] -> [*, addr | len]
 # A --ct-profile report as the goldens record it: its head lines, then
 # each word's calls and name, sorted (the times, and the order they
 # decide, are the clock's).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word profile-rows
     line-list strlist_new strlist_new
     let sl head body_ in
@@ -2325,10 +2329,10 @@ word profile-rows
     end
 end
 
-#ct-profile-case [*, where | where_len] -> [*, addr | len]
 # Stage 1 with --ct-profile (to stderr, stdout or a file) on
 # tests/ct/ct_store_values.sl: the rows of each stream and of the file,
 # and the status, in one text.
+[*, where:ptr | where_len:int] -> [*, addr:ptr | len:int]
 word ct-profile-case
     let w wn in
         "p.txt" scratch-path unlink drop
@@ -2351,9 +2355,9 @@ test-each "--ct-profile" ( "" ) ( "stdout" ) ( "FILE" )
     end
 end
 
-#dwarf-lines [*, program | program_len] -> [* | sl]
 # The lines of fib.sl the program's DWARF line table names (objdump; a
 # sequence's end, "-", left out), each once.
+[*, program:ptr | program_len:int] -> [* | sl:ptr]
 word dwarf-lines
     let p pn in
         scratch "objdump" cmd-in "--dwarf=decodedline" cmd_arg p pn cmd_arg run
@@ -2404,10 +2408,10 @@ test-each "--debug: --run and --dbg without an executable" ( "--dbg --no-artifac
     end
 end
 
-#coverage-of [*] -> [*, report, report_len, points | points_len]
 # Stage 1 builds tests/fib.sl with --coverage, the program runs and writes
 # l2cov.out: the coverage tool's (tools/l2cov.sl) report, and the points
 # of the program its covmap lists (sorted, each once, a line each).
+[*] -> [*, report:ptr, report_len:int, points:ptr | points_len:int]
 word coverage-of
     "s" scratch-path
     let p pn in
@@ -2446,14 +2450,14 @@ test "--coverage without an executable"
     "--coverage --artifact obj" rep-err gold
 end
 
-#busy-source [*] -> [*, addr | len]
 # A program that spends its time in one word.
+[*] -> [*, addr:ptr | len:int]
 word busy-source
     "import stdlib/stdlib.sl\nword spin 0 200000000 for 1 + end end\nword main spin puti cr 0 end\n"
 end
 
-#field [*, line, line_len | i] -> [*, addr | len]
 # Field i of the line split at white space ("" when it has fewer).
+[*, line:ptr, line_len:int | i:int] -> [*, addr:ptr | len:int]
 word field
     let a n i in
         a n split_ws
@@ -2514,9 +2518,9 @@ global g_wbuf
 global g_wtmp
 global g_wlog
 
-#next-line [* | fd] -> [*, addr, len | ok]
 # The next line read from fd (a new string, without its newline), or
 # 0 0 0 at the end of its output.
+[* | fd:Fd] -> [*, addr:ptr|0, len:int | ok:bool]
 word next-line
     let fd in
         g_wtmp @ 0 == if 4096 alloc g_wtmp! end
@@ -2537,9 +2541,9 @@ word next-line
     end
 end
 
-#watch-until [*, fd, text | text_len] -> [*]
 # Reads the watcher's lines (keeping those of [watch] in g_wlog) up to one
 # holding the text; the test fails when the output ends first.
+[*, fd:Fd, text:ptr | text_len:int] -> [*]
 word watch-until
     let fd t tn in
         begin
@@ -2554,12 +2558,12 @@ word watch-until
     end
 end
 
-#watch-log [*, dir | dir_len] -> [*, addr | len]
 # Stage 1 runs --watch on a program in DIR (the stdlib found from its
 # root, an -I directory of the scratch one's with a file of its own),
 # which then changes: a file under build/, under a hidden directory, then
 # under sub/, then the program itself.  The [watch] lines it wrote, a line
 # each.
+[*, dir:ptr | dir_len:int] -> [*, addr:ptr | len:int]
 word watch-log
     let d dn in
         "sub" "build" ".hidden" 3 for d dn 2swap path_join "x.sl" path_join "" write-at end
@@ -2600,8 +2604,8 @@ test "--watch"
     "--watch" 2swap gold
 end
 
-#preview-lines [*, addr | len] -> [*, addr | len]
 # The lines of a report but for the [warn] and [info] ones, a line each.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word preview-lines
     line-list strlist_new
     let sl keep in
@@ -2617,10 +2621,10 @@ word preview-lines
     end
 end
 
-#rsplit3 [*, addr | len] -> [*, addr | len]
 # Python's line.rsplit(" ", 3)[0]: the line without its last three fields
 # (separated by single spaces), or up to its first space when it has
 # fewer (a slice).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word rsplit3
     let a n in
         n 3
@@ -2638,10 +2642,10 @@ word rsplit3
     end
 end
 
-#macro-profile-rows [*, addr | len] -> [*, addr | len]
 # A --macro-profile report as the goldens record it: its first row, then
 # the others sorted, each without its last three fields (its times; the
 # order of the rows they decide is the clock's).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word macro-profile-rows
     line-list strlist_new
     let sl rows in
@@ -2656,10 +2660,10 @@ word macro-profile-rows
     end
 end
 
-#macro-profile-case [*, dir, dir_len, name, name_len, where | where_len] -> [*, addr | len]
 # Stage 1 with --macro-profile (to stderr, stdout or a file) on the
 # program NAME in DIR: the rows of each stream and of the file, and
 # whether stdout says it wrote the file, in one text.
+[*, dir:ptr, dir_len:int, name:ptr, name_len:int, where:ptr | where_len:int] -> [*, addr:ptr | len:int]
 word macro-profile-case
     let d dn nm nmn w wn in
         "p.txt" scratch-path unlink drop
@@ -2691,9 +2695,9 @@ test-each "--macro-preview and --macro-profile" ( "tests" "fib.sl" ) ( "tests/ct
     end
 end
 
-#nested-source [*] -> [*, addr | len]
 # Macros named in macros' bodies: they run when the body does, their
 # arguments read from the input then, their text the body's output.
+[*] -> [*, addr:ptr | len:int]
 word nested-source
     "import stdlib.sl
 macro pair (a b) `$a $b +` emit ;
@@ -2729,10 +2733,10 @@ end
 #  The assembly of a program's words (l2test's golden-asm way)
 # ---------------------------------------------------------------------------
 
-#safe-label [*, name | name_len] -> [*, addr | len]
 # The name as an asm label's part (the compiler's sanitize_label): a
 # letter, digit or _ as itself, another byte as _XX (hex), _ before a
 # leading digit.
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word safe-label
     let a n in
         n 3 * 2 + strbuf_new
@@ -2751,14 +2755,14 @@ word safe-label
     end
 end
 
-#word-names [*, source | source_len] -> [* | sl]
 # The names the source defines with word (inline too) or :asm.
+[*, source:ptr | source_len:int] -> [* | sl:ptr]
 word word-names "^\\s*(?:inline\\s+)?(?:word|:asm)\\s+(\\S+)" REGEX_MULTILINE 1 find-all end
 
-#number-of [*, nums, kind, kind_len, key | key_len] -> [*, nums | n]
 # The key's number among the keys of its kind, in the order they were
 # first seen; nums is a list of "KIND\tKEY\tN" (a new key is added: use
 # the list returned).
+[*, nums:ptr, kind:ptr, kind_len:int, key:ptr | key_len:int] -> [*, nums:ptr | n:int]
 word number-of
     let nums k kn y yn in
         k kn "\t" str_cat
@@ -2786,10 +2790,10 @@ word number-of
     end
 end
 
-#renumber [*, nums, line, line_len | re] -> [*, nums, addr | len]
 # The line with each label the regex matches (golden-asm's: PREFIX_N of
 # L_..., str and flt) numbered in order of first sight (nums keeps the
 # numbers given).
+[*, nums:ptr, line:ptr, line_len:int | re:ptr] -> [*, nums:ptr, addr:ptr | len:int]
 word renumber
     let nums a n re in
         n 16 + strbuf_new 0
@@ -2812,18 +2816,18 @@ word renumber
     end
 end
 
-#asm-head [*, line | line_len] -> [*, head, head_len | flag]
 # A label line's label (the part before its first colon) and 1, for a
 # line ending (but for white space) with a colon; else 0 0 0.
+[*, line:ptr | line_len:int] -> [*, head:ptr, head_len:int | bool]
 word asm-head
     2dup rtrim ":" ends_with? if 58 str_cut drop 2drop 1 else 2drop 0 0 0 end
 end
 
-#golden-word-asm [*, asm, asm_len, source | source_len] -> [*, addr | len]
 # tools/l2test.sl's golden-asm: the code of the words the source
 # defines (each w_NAME: block still written, with the branch labels and
 # directives that follow it), its labels L_..., str_N and flt_N numbered
 # in order.
+[*, asm:ptr, asm_len:int, source:ptr | source_len:int] -> [*, addr:ptr | len:int]
 word golden-word-asm
     let a an s sn in
         strlist_new
@@ -2866,9 +2870,9 @@ word golden-word-asm
     end
 end
 
-#pairs-get [*, pairs, name | name_len] -> [*, addr, len | found]
 # The text kept under the name in a list of name, text pairs (the last
 # one).
+[*, pairs:ptr, name:ptr | name_len:int] -> [*, addr:ptr, len:int | found:int]
 word pairs-get
     let ps nm nmn in
         0 0 0
@@ -2880,10 +2884,10 @@ word pairs-get
     end
 end
 
-#asm-of [*, dir, dir_len, name, name_len, options | options_len] -> [*, addr | len]
 # The assembly stage 1 (with -I ROOT/stdlib -I ROOT) writes for the
 # program NAME in DIR with the options; the test fails when stage 1
 # fails.
+[*, dir:ptr, dir_len:int, name:ptr, name_len:int, options:ptr | options_len:int] -> [*, addr:ptr | len:int]
 word asm-of
     let d dn nm nmn o on in
         d dn s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg
@@ -2910,8 +2914,8 @@ test-each "optimizer: the peephole's snapshots" ( "peephole_words" ) ( "peephole
     end
 end
 
-#opt-source [*] -> [*, addr | len]
 # A program with something for each pass of the optimizer.
+[*] -> [*, addr:ptr | len:int]
 word opt-source
     "import stdlib.sl
 word sq dup * end
@@ -2926,9 +2930,9 @@ word main 3 sq puti cr sum3 puti cr tw cr 0 end
 "
 end
 
-#body [*, asm, asm_len, word | word_len] -> [*, addr | len]
 # The code of w_WORD in the assembly, up to the next w_ label ("" when
 # it is not there).
+[*, asm:ptr, asm_len:int, word:ptr | word_len:int] -> [*, addr:ptr | len:int]
 word body
     let a an w wn in
         "\nw_" w wn str_cat ":\n" str_cat
@@ -3016,8 +3020,8 @@ test-each "--emit-ir" ( 0 ) ( 1 ) ( 2 ) ( 3 )
     end
 end
 
-#cfg-labels [*, addr | len] -> [*, addr | len]
 # The graph with its branch labels' numbers taken out (L_x_N).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word cfg-labels "L_([a-z_]+)_\\d+" 0 "L_\\1_N" re-replace end
 
 @timeout 300000
@@ -3029,9 +3033,9 @@ test "--dump-cfg"
     "--dump-cfg: selfhost/hello.sl" "s.dot" read-scratch cfg-labels gold
 end
 
-#dce-source [*] -> [*, addr | len]
 # Words main does not reach, one copied inline, ones reached through a
 # word pointer, an :asm body's call, and preserve.
+[*] -> [*, addr:ptr | len:int]
 word dce-source
     "import stdlib.sl
 word unused 1 2 + puti cr end
@@ -3048,13 +3052,13 @@ word main 2 used tiny puti cr &pointed call puti cr calls_it puti cr 0 end
 "
 end
 
-#asm-words [*, addr | len] -> [* | sl]
 # The w_ labels the assembly defines, sorted, each once.
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word asm-words "^(w_\\S+):" REGEX_MULTILINE 1 find-all sorted-unique end
 
-#dce-words [*, dir, dir_len, name, name_len, options | options_len] -> [* | sl]
 # The words stage 1 (-I ROOT/stdlib -I ROOT) writes for the program NAME
 # in DIR with the options; the test fails when it fails.
+[*, dir:ptr, dir_len:int, name:ptr, name_len:int, options:ptr | options_len:int] -> [* | sl:ptr]
 word dce-words
     let d dn nm nmn o on in
         d dn s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg
@@ -3084,8 +3088,8 @@ test "dce"
     end
 end
 
-#but-syscall [* | sl] -> [*, addr | len]
 # The list but w_syscall, a line each.
+[* | sl:ptr] -> [*, addr:ptr | len:int]
 word but-syscall
     let sl in
         strlist_new
@@ -3106,19 +3110,19 @@ test-each "dce: the words of test programs" ( "tests" "hashmap.sl" ) ( "tests/ge
     end
 end
 
-#stream-ended [*] -> [*]
 # The last run, a compile whose events are read, came to its end: the
 # program built (0) or refused (1).  A crash's events would be a shorter
 # list, which nothing else tells apart (also while goldens are recorded).
+[*] -> [*]
 word stream-ended
     "" no-crash
     rc 0 != rc 1 != and if "l2s did not end its compile: " rep-err str_cat fail-test end
 end
 
-#eliminated [*, dir, dir_len, name | name_len] -> [*, addr | len]
 # The payloads of the dce.eliminate events stage 1 (-I ROOT/stdlib
 # -I ROOT) writes for the program NAME in DIR, a line each (with sorted
 # keys).
+[*, dir:ptr, dir_len:int, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word eliminated
     let d dn nm nmn in
         "dce.jsonl" scratch-path unlink drop
@@ -3151,9 +3155,9 @@ test-each "dce: dce.eliminate" ( "" "dce.sl" ) ( "tests" "core_bitops.sl" ) ( "t
     end
 end
 
-#sys-source [*] -> [*, addr | len]
 # The builtin syscall with literals before it: a count out of [0, 6]
 # stays on the stack for the code that clamps it, -1 too.
+[*] -> [*, addr:ptr | len:int]
 word sys-source
     "import stdlib.sl
 word main
@@ -3215,9 +3219,9 @@ test-each "stack cache" ( "-O1" ) ( "-O0" ) ( "-O2" ) ( "--no-peephole" ) ( "--n
     end
 end
 
-#ssa-cmd [*, name | name_len] -> [* | cmd]
 # Stage 1 (-I ROOT/stdlib) on tests/optimizer/NAME at -O3 with
 # --ir-report, its assembly on stdout.
+[*, name:ptr | name_len:int] -> [* | cmd:ptr]
 word ssa-cmd
     let nm nmn in
         "tests/optimizer" root-path s1-in "-I" cmd_arg "stdlib" root-path cmd_arg
@@ -3225,9 +3229,9 @@ word ssa-cmd
     end
 end
 
-#own-report [*, report, report_len, source | source_len] -> [*, addr | len]
 # The lines of an --ir-report about the words the source defines (not the
 # stdlib's), a line each.
+[*, report:ptr, report_len:int, source:ptr | source_len:int] -> [*, addr:ptr | len:int]
 word own-report
     let r rn s sn in
         s sn word-names r rn line-list strlist_new
@@ -3247,9 +3251,9 @@ word own-report
     end
 end
 
-#o3-run [*, name, name_len, out | out_len] -> [* | cmd]
 # Stage 1 (-I ROOT/stdlib) building tests/optimizer/NAME (with .sl) at -O3
 # into OUT and running it (--run).
+[*, name:ptr, name_len:int, out:ptr | out_len:int] -> [* | cmd:ptr]
 word o3-run
     let nm nmn o on in
         "tests/optimizer" root-path s1-in "-I" cmd_arg "stdlib" root-path cmd_arg nm nmn cmd_arg
@@ -3257,9 +3261,9 @@ word o3-run
     end
 end
 
-#ran-as-expected [*, name | name_len] -> [*]
 # The last run's stdout but its [info] lines is what the .expected file
 # of tests/optimizer/NAME (with .sl) holds.
+[*, name:ptr | name_len:int] -> [*]
 word ran-as-expected
     let nm nmn in
         out line-list
@@ -3363,8 +3367,8 @@ test-each "--preview" ( "tests/ct" "ct_store_values.sl" "--preview" )
     end
 end
 
-#preview-warnless [*, addr | len] -> [*, addr | len]
 # The lines but for the [warn] ones, a line each.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word preview-warnless
     line-list strlist_new
     let sl keep in
@@ -3379,10 +3383,10 @@ end
 #  The event stream (what of it the goldens record)
 # ---------------------------------------------------------------------------
 
-#without-keys [*, object, keys | keys_len] -> [* | object]
 # A new object with the members of the object but those whose key is one
 # of the keys (split at spaces); the node itself when it is not an
 # object.
+[*, object:ptr, keys:ptr | keys_len:int] -> [* | object:ptr]
 word without-keys
     let o k kn in
         o json_type JSON_OBJECT != if o ret end
@@ -3396,10 +3400,10 @@ word without-keys
     end
 end
 
-#clean [* | node] -> [* | node]
 # The value without timestamps, durations, handle ids, the intrinsic
 # flags, a restore point's id and position; a string starting with byte 1
 # starts with byte 0 instead.
+[* | node:ptr] -> [* | node:ptr]
 word clean
     let v in
         v json_type match
@@ -3436,9 +3440,9 @@ word clean
     end
 end
 
-#event-names [*, spec | spec_len] -> [*, addr | len]
 # The event names a row of the test selects (split at spaces; * for all):
 # @events, @ct, @recovery and @defs stand for sets of them.
+[*, spec:ptr | spec_len:int] -> [*, addr:ptr | len:int]
 word event-names
     "@events" "import.begin import.end word.compile.begin compile word.compile.end definition.candidates.changed definition.selection.changed compile.begin compile.end rewrite.applied compiler.error macro.expansion" replace
     "@recovery" "ct.execute.begin ct.execute.end compile.recovery.start compile.recovery.end" replace
@@ -3446,12 +3450,12 @@ word event-names
     "@defs" "word.compile.begin definition.candidates.changed definition.selection.changed compile.begin" replace
 end
 
-#event-rows [*, dir, dir_len, args, args_len, names | names_len] -> [*, addr | len]
 # Stage 1 (-I ROOT -I ROOT/stdlib) with --no-artifact and --events-stream
 # on the arguments (split at semicolons) in DIR: the events of the names
 # (event-names), a line each, each NAME and its cleaned payload (sorted
 # keys; without size_bytes and bytes_appended, a rewrite's start and end)
 # after a word.compile.end of the emission left out.
+[*, dir:ptr, dir_len:int, args:ptr, args_len:int, names:ptr | names_len:int] -> [*, addr:ptr | len:int]
 word event-rows
     let d dn a an nm nmn in
         "e.jsonl" scratch-path unlink drop
@@ -3481,10 +3485,10 @@ word event-rows
     end
 end
 
-#event-summary [*, addr | len] -> [*, addr | len]
 # A long text of event-rows as a golden records it: its count of events
 # and its hash, then how many of each event it has (sorted by name), a
 # line each (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word event-summary
     2dup digest
     let a n h hn in
@@ -3513,14 +3517,14 @@ word event-summary
     end
 end
 
-#events-brief [*, addr | len] -> [*, addr | len]
 # A text of event-rows as a golden records it (normed): itself up to 4 KB
 # (a few events, or those of a program without the stdlib's), else its
 # event-summary (the stdlib's definitions are thousands of events).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word events-brief normed dup 4096 <= if ret end event-summary end
 
-#defs-source [*] -> [*, addr | len]
 # A program with each kind of definition, and a macro left unused.
+[*] -> [*, addr:ptr | len:int]
 word defs-source
     "import stdlib.sl
 const K 3
@@ -3647,7 +3651,7 @@ test-each "compile error suite" ( 0 ) ( 1 )
                                 b bn ".compile.expected" str_cat exists? and
                                 b bn path_base "ctvm_leak_check_fail" streq not and if
                                     b bn path_dir s1-own-in b bn path_base ".sl" str_cat cmd_arg
-                                    info "compile_args" json_get add-json-args "--no-artifact" cmd_arg
+                                    info "compile_args" json_get add-json-args "--no-artifact" cmd_arg "--no-effects" cmd_arg
                                     120000 cmd_timeout run
                                     b bn rel code 0 != int>s "nonzero exit: " 2swap str_cat "nonzero exit: 1" same
                                     err b bn path_dir "/" str_cat "" replace root "/" str_cat "" replace
@@ -3663,8 +3667,8 @@ test-each "compile error suite" ( 0 ) ( 1 )
     end
 end
 
-#fake-nasm [*, dir, dir_len, log | log_len] -> [*]
 # Writes DIR/nasm, a script that logs its arguments to LOG and runs nasm.
+[*, dir:ptr, dir_len:int, log:ptr | log_len:int] -> [*]
 word fake-nasm
     let d dn l ln in
         "nasm" which drop
@@ -3677,8 +3681,8 @@ word fake-nasm
     end
 end
 
-#with-path [*, cmd, dir | dir_len] -> [* | cmd]
 # The command with DIR first in its PATH.
+[*, cmd:ptr, dir:ptr | dir_len:int] -> [* | cmd:ptr]
 word with-path
     let d dn in
         "PATH" d dn ":" str_cat "PATH" getenv drop str_cat cmd_env
@@ -3826,9 +3830,9 @@ test "eval library"
     end
 end
 
-#c-entries [*, lib | len] -> [* | sl]
 # The library's exported functions that are libs/l2.h's or stdlib/eval.sl's
 # entries (nm's T lines: l2_NAME, l2s_NAME, eval and eval_NAME).
+[*, lib:ptr | len:int] -> [* | sl:ptr]
 word c-entries
     let l ln in
         scratch "nm" cmd-in "--defined-only" cmd_arg "-g" cmd_arg l ln cmd_arg run ran-ok
@@ -3850,8 +3854,8 @@ word c-entries
     end
 end
 
-#has-each [*, sl, names | names_len] -> [*]
 # Each of the names (spaces between) is in the list, else the test fails.
+[*, sl:ptr, names:ptr | names_len:int] -> [*]
 word has-each
     32 split_char
     let sl names in
@@ -3862,16 +3866,16 @@ word has-each
     end
 end
 
-#all-in [*, sl | in] -> [*]
 # Each of the first list's strings is in the second.
+[*, sl:ptr | in:ptr] -> [*]
 word all-in
     let sl in2 in sl " " join in2 -rot has-each end
 end
 
-#nm-words [*, addr | len] -> [* | sl]
 # The w_ names nm lists (the last field of each line), sorted, each once.
 # (each line's fields freed: a list is a page of its own, and l2s's
 # symbols are tens of thousands of lines)
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word nm-words
     line-list strlist_new
     let sl keep in
@@ -3894,9 +3898,9 @@ word nm-words
     end
 end
 
-#eval-word [*, text, text_len, name | name_len] -> [*, addr | len]
 # The code L2S_EVAL_ASM showed for w_NAME: up to the next w_ label or
 # section ("" when it is not there).
+[*, text:ptr, text_len:int, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word eval-word
     let t tn w wn in
         "\nw_" w wn str_cat ":\n" str_cat
@@ -3910,8 +3914,8 @@ word eval-word
     end
 end
 
-#evlib-source [*] -> [*, addr | len]
 # A program using stdlib/eval.sl's words, from two threads too.
+[*] -> [*, addr:ptr | len:int]
 word evlib-source
     "import stdlib.sl
 import eval.sl
@@ -3961,8 +3965,8 @@ end
 "
 end
 
-#evopt-source [*] -> [*, addr | len]
 # Evals whose code the optimizer folds and copies inline, across evals.
+[*] -> [*, addr:ptr | len:int]
 word evopt-source
     "import stdlib.sl
 import eval.sl

@@ -18,12 +18,12 @@ global g_json               # what the last run said
 
 const PARTS "stdlib/stdlib.sl libs/proc.sl l2 build/libl2s.a build/libl2s.so build/libl2s-live.a tools/l2fmt tools/l2cov tools/l2prof tools/l2fuzz tools/l2lsp tools/l2docs tools/lev tools/l2db tools/l2merge tools/l2extract tools/l2rewrite tools/l2learn tools/l2bisect tools/l2reduce tools/l2upgrade tools/l2migrate tools/l2top tools/l2dbview tools/l2mux tools/l2find"
 
-#doctor-exe [*] -> [* | path:str]
+[*] -> [* | path:str]
 word doctor-exe __doctor_tool "l2doctor" _sup_tool dup strlen end
 
-#make-tree [*, prefix:str | commit:str] -> [*]
 # An installation in the scratch directory: every part a script, l2s one that says
 # its version and "works".
+[*, prefix:str | commit:str] -> [*]
 word make-tree
     let pre:str commit:str in
         "D='" pre str_cat "'; mkdir -p $D/bin $D/share/l2/stdlib $D/share/l2/libs $D/share/l2/build $D/share/l2/tools home/.cache run tmp work && chmod 700 run && cd $D/share/l2
@@ -37,8 +37,8 @@ ln -sf ../share/l2/l2 ../../bin/l2; ln -sf ../share/l2/l2s ../../bin/l2s" str_ca
     end
 end
 
-#no-l2-env [* | cmd:ptr] -> [* | cmd:ptr]
 # None of L2's variables that are set here (a test run sets some).
+[* | cmd:ptr] -> [* | cmd:ptr]
 word no-l2-env
     envp let at in
         while at @ do
@@ -50,8 +50,8 @@ word no-l2-env
     end
 end
 
-#doctor-cmd [*, prefix:str | args:str] -> [* | cmd:ptr]
 # The program of that installation, with nothing of this machine but /tmp.
+[*, prefix:str | args:str] -> [* | cmd:ptr]
 word doctor-cmd
     let pre:str args:str in
         pre "share/l2/tools/l2doctor" path_join scratch-path cmd_new args split_ws let l in l strlist_len for i in l i strlist_get cmd_arg end end
@@ -63,19 +63,19 @@ word doctor-cmd
     end
 end
 
-#seen [* | cmd:ptr] -> [*]
 # Its answer (--json) read.
+[* | cmd:ptr] -> [*]
 word seen
     run
     out json_parse dup g_json! 0 != if else out fail-test end
     code g_json @ "wrong" json_get json_int 0 != assert=
 end
 
-#doctor [*] -> [*]
+[*] -> [*]
 word doctor "pre" "--json" doctor-cmd seen end
 
-#says? [*, state:str | part:str] -> [* | flag:flag]
 # Whether a check has the state and, as `NAME: TEXT -> FIX`, the part.
+[*, state:str | part:str] -> [* | bool]
 word says?
     let state:str part:str in
         g_json @ "checks" json_get let checks in
@@ -92,14 +92,14 @@ word says?
     end
 end
 
-#says [*, state:str | part:str] -> [*]
+[*, state:str | part:str] -> [*]
 word says
     let state:str part:str in
         state part says? not if "no check is `" state str_cat "` with `" str_cat part str_cat "`:\n" str_cat out str_cat fail-test end
     end
 end
 
-#says-not [*, state:str | part:str] -> [*]
+[*, state:str | part:str] -> [*]
 word says-not says? if out fail-test end end
 
 test "an installation that is well"
@@ -181,8 +181,8 @@ end
 # The variables that the sources read, but for those of the system.
 const READS "getenv oa-getenv env-value rp-env-flag"
 
-#reads [*, path:str | known:str] -> [*]
 # Each variable the file reads that begins as L2's do is known.
+[*, path:str | known:str] -> [*]
 word reads
     let path:str known:str in
         path file_read assert-true split_ws let w in

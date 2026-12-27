@@ -73,7 +73,7 @@ struct TopDev                   # a disk or a partition
     field minor i64
     field name ptr
     field name_len i64
-    field whole flag            # a disk of its own, not a part or a layer
+    field whole bool            # a disk of its own, not a part or a layer
     field read i64
     field written i64
     field read_rate i64
@@ -100,7 +100,7 @@ make TopMounts Vec(TopMount)
 struct TopNet
     field name ptr
     field name_len i64
-    field main flag             # counted in t.net_in and t.net_out
+    field main bool             # counted in t.net_in and t.net_out
     field in_bytes i64
     field out_bytes i64
     field in_rate i64
@@ -150,8 +150,8 @@ struct TopProc
     field next TopProc*
     field up TopProc*
     field depth i64
-    field folded flag           # its children are not shown
-    field placed flag
+    field folded bool           # its children are not shown
+    field placed bool
 end
 make ProcList Vec(TopProc)
 make ProcMap Map(Pid TopProc)
@@ -161,18 +161,18 @@ struct TopSource
     field name_len i64
     field every i64
     field last i64
-    field read Quot*            # [* | t:Top] -> [*]
+    field read (t:Top -> )
 end
 make TopSources Vec(TopSource)
 
 struct Top
     field r ProcReader*
-    field real flag             # the running machine, not a copy of its files
+    field real bool             # the running machine, not a copy of its files
     field sources TopSources
     field reads i64
     field now i64
     field dt i64
-    field io flag               # to read also each process's use of the disks
+    field io bool               # to read also each process's use of the disks
     field at i64                # a time that is over (Unix seconds), 0: now
     field span i64              # and how many seconds of it
     # the machine
@@ -180,8 +180,8 @@ struct Top
     field host_len i64
     field container ptr         # "lxc", "docker", ...; "" on a machine of its own
     field container_len i64
-    field host_cpu flag         # in a container: the numbers are those of the
-    field host_memory flag      # machine around it
+    field host_cpu bool         # in a container: the numbers are those of the
+    field host_memory bool      # machine around it
     field uptime i64            # seconds
     field loads i64 3           # times 100
     # the processor
@@ -202,7 +202,7 @@ struct Top
     field disk_write i64
     field net_in i64
     field net_out i64
-    field net_known flag        # what each process sends and receives is known,
+    field net_known bool        # what each process sends and receives is known,
     field net_why ptr           # or in few words why not ("" when nobody asked)
     field net_why_len i64
     field ended_send i64        # bytes a second of those that ended since the read before
@@ -232,8 +232,8 @@ end
 # In a Ring: nothing is known of that time.
 const TOP_UNKNOWN -1
 
-#top_rate [*, now:int, before:int | dt:int] -> [* | rate:int]
 # What a counter grew by in a second; 0 for one that began again.
+[*, now:int, before:int | dt:int] -> [* | rate:int]
 word top_rate
     let now before dt in
         dt 1000000 / let ms in
@@ -243,17 +243,17 @@ word top_rate
     end
 end
 
-#top_share [*, part:int | whole:int] -> [* | n:int]
 # In thousandths.
+[*, part:int | whole:int] -> [* | n:int]
 word top_share dup 0 <= if 2drop 0 else swap 1000 * over 2 / + swap / end end
 
 # ---------------------------------------------------------------------------
 #  The sources
 # ---------------------------------------------------------------------------
 
-#__top_keep [*, text:str, old:str] -> [* | text:str]
 # A copy of the text in place of the old one, which is kept when it is the
 # same.
+[*, text:str | old:str] -> [* | text:str]
 word __top_keep
     let text:str old:str in
         old.ptr if text old streq if old ret end old str_free end
@@ -261,14 +261,14 @@ word __top_keep
     end
 end
 
-#__top_first_line [*, t:Top, path:str] -> [* | s:str]
 # The first line of a small file as a new string, "" when it is not there.
+[*, t:Top | path:str] -> [* | s:str]
 word __top_first_line
     let t:Top path:str in t.r@ path proc_text drop scan_line 2drop trim str_copy end
 end
 
-#top_machine [* | t:Top] -> [*]
 # The load, how long it runs, and once what kind of machine it is.
+[* | t:Top] -> [*]
 word top_machine
     let t:Top in
         t.reads@ 0 == if
@@ -296,7 +296,7 @@ word top_machine
     end
 end
 
-#__top_core [*, t:Top | c:ProcCpu] -> [*]
+[*, t:Top | c:ProcCpu] -> [*]
 word __top_core
     let t:Top c:ProcCpu in
         0 t.cores@ TopCores.foreach let k:TopCore in k.id@ c.id@ == if drop k end end end
@@ -315,7 +315,7 @@ word __top_core
     end
 end
 
-#top_processor [* | t:Top] -> [*]
+[* | t:Top] -> [*]
 word top_processor
     let t:Top in
         # (one that is switched off is not in the file)
@@ -326,8 +326,8 @@ word top_processor
     end
 end
 
-#top_memory [* | t:Top] -> [*]
 # What /proc/meminfo says, or less when the container may not use it all.
+[* | t:Top] -> [*]
 word top_memory
     let t:Top in
         ProcMem.size halloc as ProcMem let m:ProcMem in
@@ -359,10 +359,10 @@ word top_memory
     end
 end
 
-#__top_dev_free [* | d:TopDev] -> [*]
+[* | d:TopDev] -> [*]
 word __top_dev_free let d:TopDev in d.name@ d.name_len@ str_free d hfree end end
 
-#__top_dev [*, t:Top | d:ProcDisk] -> [*]
+[*, t:Top | d:ProcDisk] -> [*]
 word __top_dev
     let t:Top d:ProcDisk in
         0 t.devs@ TopDevs.foreach let v:TopDev in
@@ -401,9 +401,9 @@ word __top_dev
     end
 end
 
-#top_mount_dev [*, t:Top | m:TopMount] -> [* | d:TopDev]
 # The device the file system is on, 0 when it has none of its own (btrfs,
 # zfs, overlay).
+[*, t:Top | m:TopMount] -> [* | d:TopDev]
 word top_mount_dev
     let t:Top m:TopMount in
         t.devs@ TopDevs.foreach let d:TopDev in
@@ -413,8 +413,8 @@ word top_mount_dev
     end
 end
 
-#top_disks [* | t:Top] -> [*]
 # How much the disks read and write.
+[* | t:Top] -> [*]
 word top_disks
     let t:Top in
         t.r@ "/proc/diskstats" proc_text drop q( t | t swap __top_dev ) let q in q proc_disks q qfree end
@@ -445,17 +445,17 @@ word top_disks
     end
 end
 
-#__top_mount_free [* | m:TopMount] -> [*]
+[* | m:TopMount] -> [*]
 word __top_mount_free
     let m:TopMount in
         m.path@ m.path_len@ str_free m.type@ m.type_len@ str_free m.source@ m.source_len@ str_free m hfree
     end
 end
 
-#__top_shown_mount? [*, t:Top | m:ProcMount] -> [* | flag:flag]
 # Whether it is a disk's: not the kernel's own file systems, not memory, and
 # none over the network (asking one whose server is gone would wait for
 # ever).  Each device once.
+[*, t:Top | m:ProcMount] -> [* | bool]
 word __top_shown_mount?
     let t:Top m:ProcMount in
         m.path@ m.path_len@ "/" streq
@@ -473,7 +473,7 @@ word __top_shown_mount?
     end
 end
 
-#__top_mount [*, t:Top | m:ProcMount] -> [*]
+[*, t:Top | m:ProcMount] -> [*]
 word __top_mount
     let t:Top m:ProcMount in
         t m __top_shown_mount? not if ret end
@@ -488,9 +488,9 @@ word __top_mount
     end
 end
 
-#__top_space [*, t:Top | m:TopMount] -> [*]
 # How large it is and how full: statfs(2), or for a copy of the files its
 # text `sizes` (PATH SIZE FREE AVAILABLE a line).
+[*, t:Top | m:TopMount] -> [*]
 word __top_space
     let t:Top m:TopMount in
         t.real@ if
@@ -523,8 +523,8 @@ word __top_space
     end
 end
 
-#top_spaces [* | t:Top] -> [*]
 # The file systems and how full they are.
+[* | t:Top] -> [*]
 word top_spaces
     let t:Top in
         t.mounts@ TopMounts.foreach __top_mount_free end
@@ -534,10 +534,10 @@ word top_spaces
     end
 end
 
-#__top_net_free [* | n:TopNet] -> [*]
+[* | n:TopNet] -> [*]
 word __top_net_free let n:TopNet in n.name@ n.name_len@ str_free n hfree end end
 
-#__top_net [*, t:Top | n:ProcNet] -> [*]
+[*, t:Top | n:ProcNet] -> [*]
 word __top_net
     let t:Top n:ProcNet in
         0 t.nets@ TopNets.foreach let v:TopNet in
@@ -563,10 +563,10 @@ word __top_net
     end
 end
 
-#top_network [* | t:Top] -> [*]
 # The interfaces.  Together count those that lead out: with a route to
 # everywhere, or when none has one all but the loopback (a bridge and what
 # is on it would count twice).
+[* | t:Top] -> [*]
 word top_network
     let t:Top in
         t.r@ "/proc/net/dev" proc_text drop q( t | t swap __top_net ) let q in q proc_nets q qfree end
@@ -597,9 +597,9 @@ end
 
 # ---- Processes ---------------------------------------------------------------
 
-#__top_user [*, t:Top | uid:int] -> [* | u:TopUser]
 # The user with the number; one /etc/passwd does not know (in a container,
 # or from a directory over the network) is called by it.
+[*, t:Top | uid:int] -> [* | u:TopUser]
 word __top_user
     let t:Top uid in
         t.users@ TopUsers.foreach let u:TopUser in u.uid@ uid == if u ret end end end
@@ -612,8 +612,8 @@ word __top_user
     end
 end
 
-#top_user_named [*, t:Top | name:str] -> [* | u:TopUser]
 # The user of that name.
+[*, t:Top | name:str] -> [* | u:TopUser]
 word top_user_named
     let t:Top name:str in
         t.users@ TopUsers.foreach let u:TopUser in u.name@ u.name_len@ name streq if u ret end end end
@@ -626,24 +626,24 @@ word top_user_named
     end
 end
 
-#top_proc_path [*, p:TopProc | file:str] -> [* | path:str]
 # /proc/PID/FILE (a new string).
+[*, p:TopProc | file:str] -> [* | path:str]
 word top_proc_path
     let p:TopProc file:str in
         32 strbuf_new "/proc/" strbuf_append p.pid@ as int strbuf_append_int "/" strbuf_append file strbuf_append strbuf_detach
     end
 end
 
-#top_proc_text [*, t:Top, p:TopProc | file:str] -> [*, s:str | ok:flag]
 # The text of /proc/PID/FILE, good until the next one.
+[*, t:Top, p:TopProc | file:str] -> [*, s:str | ok:bool]
 word top_proc_text
     let t:Top p:TopProc file:str in
         p file top_proc_path let path:str in t.r@ path proc_text path str_free end
     end
 end
 
-#__top_identity [*, t:Top | p:TopProc] -> [*]
 # What seldom changes: whose it is and its command.
+[*, t:Top | p:TopProc] -> [*]
 word __top_identity
     let t:Top p:TopProc in
         t p "status" top_proc_text drop "Uid" proc_status let ids:str in
@@ -664,9 +664,9 @@ word __top_identity
     end
 end
 
-#__top_proc_io [*, t:Top | p:TopProc] -> [*]
 # What it had the disks do.  Linux tells that of the user's own processes
 # only, or to root.
+[*, t:Top | p:TopProc] -> [*]
 word __top_proc_io
     let t:Top p:TopProc in
         -1 p.read_rate! -1 p.write_rate!
@@ -689,7 +689,7 @@ word __top_proc_io
     end
 end
 
-#__top_proc_free [*, t:Top | p:TopProc] -> [*]
+[*, t:Top | p:TopProc] -> [*]
 word __top_proc_free
     let t:Top p:TopProc in
         p.fd@ 0 >= if p.fd@ as Fd close ignore -1 t.open_files+! end
@@ -699,8 +699,8 @@ word __top_proc_free
     end
 end
 
-#__top_proc_stat [*, t:Top, p:TopProc | s:ProcStat] -> [* | ok:flag]
 # Reads its numbers; 0 when it is gone.
+[*, t:Top, p:TopProc | s:ProcStat] -> [* | ok:bool]
 word __top_proc_stat
     let t:Top p:TopProc s:ProcStat in
         p.fd@ 0 >= if t.r@ p.fd@ as Fd s proc_stat_again ret end
@@ -714,8 +714,8 @@ word __top_proc_stat
     end
 end
 
-#__top_proc [*, t:Top, pid:Pid | s:ProcStat] -> [* | p:TopProc]
 # Reads one process; 0 when it is gone.
+[*, t:Top, pid:Pid | s:ProcStat] -> [* | p:TopProc]
 word __top_proc
     let t:Top pid s:ProcStat in
         t.by_pid@ pid ProcMap.find let p:TopProc known in
@@ -753,8 +753,8 @@ word __top_proc
     end
 end
 
-#top_processes [* | t:Top] -> [*]
 # The processes, in the order of /proc.
+[* | t:Top] -> [*]
 word top_processes
     let t:Top in
         t.r@ t.pids@ da_clear proc_pids t.pids!
@@ -787,9 +787,9 @@ end
 #  All of it
 # ---------------------------------------------------------------------------
 
-#top_source [*, t:Top, name:str, every:int | read:Quot] -> [*]
-# One more place numbers come from: read [* | t:Top] -> [*] is called with
+# One more place numbers come from: read is called with
 # every every-th top_read, after those that are there.
+[*, t:Top, name:str, every:int | read:(t:Top -> )] -> [*]
 word top_source
     TopSource.size halloc as TopSource let t:Top name:str every read s:TopSource in
         name s.name_len! s.name! every 1 max s.every! 0 s.last! read s.read!
@@ -797,9 +797,9 @@ word top_source
     end
 end
 
-#top_new [* | root:str] -> [* | t:Top]
 # The machine, nothing read yet.  root: "", or a directory with a copy of
 # the files of /proc and /sys, for tests.
+[* | root:str] -> [* | t:Top]
 word top_new
     Top.size halloc as Top let root:str t:Top in
         t Top.size memzero
@@ -828,9 +828,9 @@ word top_new
     end
 end
 
-#top_read [*, t:Top | now:int] -> [*]
 # Reads everything that is due; now is the time in nanoseconds
 # (monotonic_ns).
+[*, t:Top | now:int] -> [*]
 word top_read
     let t:Top now in
         now t.now!
@@ -845,8 +845,8 @@ word top_read
     end
 end
 
-#top_free [* | t:Top] -> [*]
 # Forgets it all.
+[* | t:Top] -> [*]
 word top_free
     let t:Top in
         t.procs@ ProcList.foreach t swap __top_proc_free end
@@ -867,9 +867,9 @@ word top_free
     end
 end
 
-#top_open [*, root:str | now:int] -> [* | t:Top]
 # top_new and the first read: the machine, or a negative errno when there is
 # no /proc to read.
+[*, root:str | now:int] -> [* | t:Top]
 word top_open
     let root:str now in
         root top_new let t:Top in
@@ -881,9 +881,9 @@ word top_open
     end
 end
 
-#top_forget [* | t:Top] -> [*]
 # Forgets the processes, the file systems and the interfaces: for one who
 # fills it from somewhere else (top_add).
+[* | t:Top] -> [*]
 word top_forget
     let t:Top in
         t.procs@ ProcList.foreach t swap __top_proc_free end
@@ -894,8 +894,8 @@ word top_forget
     end
 end
 
-#top_add [*, t:Top, pid:Pid, user:str, name:str | command:str] -> [* | p:TopProc]
 # One more process, all its numbers 0 and nothing known of the disks.
+[*, t:Top, pid:Pid, user:str, name:str | command:str] -> [* | p:TopProc]
 word top_add
     let t:Top pid user:str name:str command:str in
         TopProc.size halloc as TopProc let p:TopProc in
@@ -911,8 +911,8 @@ word top_add
     end
 end
 
-#top_add_mount [*, t:Top | path:str] -> [* | m:TopMount]
 # One more file system, of which only the place is known.
+[*, t:Top | path:str] -> [* | m:TopMount]
 word top_add_mount
     let t:Top path:str in
         TopMount.size halloc as TopMount let m:TopMount in
@@ -927,7 +927,7 @@ word top_add_mount
     end
 end
 
-#top_add_net [*, t:Top | name:str] -> [* | n:TopNet]
+[*, t:Top | name:str] -> [* | n:TopNet]
 word top_add_net
     let t:Top name:str in
         TopNet.size halloc as TopNet let n:TopNet in
@@ -939,8 +939,8 @@ word top_add_net
     end
 end
 
-#top_find [*, t:Top | pid:Pid] -> [* | p:TopProc]
 # The process with the number, or 0.
+[*, t:Top | pid:Pid] -> [* | p:TopProc]
 word top_find
     let t:Top pid in t.by_pid@ pid ProcMap.find drop end
 end
@@ -952,7 +952,7 @@ end
 # What they are sorted by: the columns of the table (share is the memory too).
 enum TopBy pid user state nice threads cpu share memory read write send receive time command end
 
-#__top_key [*, p:TopProc | by:TopBy] -> [* | n:int]
+[*, p:TopProc | by:TopBy] -> [* | n:int]
 word __top_key
     let p:TopProc by in
         by match
@@ -971,7 +971,7 @@ word __top_key
     end
 end
 
-#__top_cmp [*, a:TopProc, b:TopProc | by:TopBy] -> [* | order:int]
+[*, a:TopProc, b:TopProc | by:TopBy] -> [* | order:int]
 word __top_cmp
     let a:TopProc b:TopProc by in
         by TopBy.command == if a.command@ a.command_len@ b.command@ b.command_len@ strcasecmp
@@ -982,9 +982,9 @@ word __top_cmp
     end
 end
 
-#top_sort [*, t:Top, by:TopBy | dir:int] -> [*]
 # Sorts t.procs, the least first (dir 1) or the greatest (-1); equal ones
 # by their number.
+[*, t:Top, by:TopBy | dir:int] -> [*]
 word top_sort
     let t:Top by dir in
         q( by dir | let a b in a b by __top_cmp dir * dup 0 == if drop a TopProc.pid@ b TopProc.pid@ - end end )
@@ -992,8 +992,8 @@ word top_sort
     end
 end
 
-#__top_place [*, out:ProcList, p:TopProc | depth:int] -> [* | out:ProcList]
 # The process and those it started, one after the other.
+[*, out:ProcList, p:TopProc | depth:int] -> [* | out:ProcList]
 word __top_place
     let out p:TopProc depth in
         while p do
@@ -1008,9 +1008,9 @@ word __top_place
     end
 end
 
-#__top_hang [*, t:Top | out:ProcList] -> [* | out:ProcList]
 # Hangs each process that is not placed under its parent, and places them
 # from the roots.  Under a parent they keep the order of t.procs.
+[*, t:Top | out:ProcList] -> [* | out:ProcList]
 word __top_hang
     let t:Top out in
         t.procs@ ProcList.foreach let p:TopProc in 0 p.child! 0 p.next! 0 p.up! end end
@@ -1029,10 +1029,10 @@ word __top_hang
     end
 end
 
-#top_tree [* | t:Top] -> [*]
 # Puts t.procs in the order of a tree: each after its parent, those of one
 # parent in the order they had.  p.depth@ says how deep, p.next@ is the next
 # one of the same parent.  (sort first)
+[* | t:Top] -> [*]
 word top_tree
     let t:Top in
         t.procs@ ProcList.foreach let p:TopProc in 0 p.placed! end end
@@ -1047,8 +1047,8 @@ word top_tree
     end
 end
 
-#top_hidden? [* | p:TopProc] -> [* | flag:flag]
 # Whether one it hangs under is folded.
+[* | p:TopProc] -> [* | bool]
 word top_hidden?
     let p:TopProc in
         p.up@ p!
@@ -1057,8 +1057,8 @@ word top_hidden?
     end
 end
 
-#strbuf_append_branch [*, sb:ptr | p:TopProc] -> [* | sb:ptr]
 # The lines of the tree before a process: `│  ├─ `.
+[*, sb:ptr | p:TopProc] -> [* | sb:ptr]
 word strbuf_append_branch
     let sb p:TopProc in
         p.depth@ 0 == if sb ret end
@@ -1079,9 +1079,9 @@ end
 #  One process
 # ---------------------------------------------------------------------------
 
-#top_signal [*, t:Top, p:TopProc | sig:int] -> [* | res:int]
 # Sends the process a signal: 0, or a negative errno (-ESRCH when it is
 # gone, also when another process has its number now).
+[*, t:Top, p:TopProc | sig:int] -> [* | res:int]
 word top_signal
     let t:Top p:TopProc sig in
         t.real@ not if ESRCH neg ret end
@@ -1102,8 +1102,8 @@ word top_signal
     end
 end
 
-#__top_row [*, sb:ptr, name:str, value:str] -> [* | sb:ptr]
 # `name     value`, a line; none for an empty value.
+[*, sb:ptr, name:str | value:str] -> [* | sb:ptr]
 word __top_row
     let sb name:str value:str in
         value.len 0 == if sb ret end
@@ -1111,9 +1111,9 @@ word __top_row
     end
 end
 
-#top_details [*, sb:ptr, t:Top | p:TopProc] -> [* | sb:ptr]
 # Everything there is to say about a process, a line each.  What cannot be
 # read (another user's) is left out.
+[*, sb:ptr, t:Top | p:TopProc] -> [* | sb:ptr]
 word top_details
     let sb t:Top p:TopProc in
         sb "command" p.command@ p.command_len@ __top_row sb!
@@ -1166,8 +1166,8 @@ end
 #  Numbers as text
 # ---------------------------------------------------------------------------
 
-#strbuf_append_short [*, sb:ptr | n:int] -> [* | sb:ptr]
 # A number of bytes in at most five characters: 512B, 8.3K, 380M, 1.2G.
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word strbuf_append_short
     let sb n in
         n 1000 < if sb n strbuf_append_int "B" strbuf_append ret end
@@ -1185,17 +1185,17 @@ word strbuf_append_short
     end
 end
 
-#strbuf_append_share [*, sb:ptr | n:int] -> [* | sb:ptr]
 # Thousandths as a percentage: 12.3, and from 100 on without the tenths.
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word strbuf_append_share
     let sb n in n 1000 >= if sb n 5 + 10 / strbuf_append_int else sb n 1 strbuf_append_fixed end end
 end
 
-#__2digits [*, sb:ptr | n:int] -> [* | sb:ptr]
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word __2digits let sb n in sb n 10 < if "0" strbuf_append end n strbuf_append_int end end
 
-#strbuf_append_clock [*, sb:ptr | seconds:int] -> [* | sb:ptr]
 # 0:07, 12:31, 5:04:12, 3d 04:05.
+[*, sb:ptr | seconds:int] -> [* | sb:ptr]
 word strbuf_append_clock
     let sb s in
         s 86400 >= if sb s 86400 / strbuf_append_int "d " strbuf_append s 3600 / 24 % __2digits ":" strbuf_append s 60 / 60 % __2digits ret end
@@ -1204,13 +1204,13 @@ word strbuf_append_clock
     end
 end
 
-#strbuf_append_when [*, sb:ptr | time:int] -> [* | sb:ptr]
 # A time in the user's zone: 2026-12-26 03:00:05.
+[*, sb:ptr | time:int] -> [* | sb:ptr]
 word strbuf_append_when let sb time in sb "%F %T" time dup local_offset strbuf_append_time end end
 
-#strbuf_append_span [*, sb:ptr | seconds:int] -> [* | sb:ptr]
 # How long a time is that a history knows: ` (5 s)`, ` (1 min)`, ` (2 h)`,
 # ` (7 days)`.
+[*, sb:ptr | seconds:int] -> [* | sb:ptr]
 word strbuf_append_span
     let sb s in
         sb " (" strbuf_append
@@ -1222,7 +1222,7 @@ word strbuf_append_span
     end
 end
 
-#top_state_name [* | state:int] -> [* | name:str]
+[* | state:int] -> [* | name:str]
 word top_state_name
     match
         ['R'] => "running"
@@ -1240,15 +1240,15 @@ end
 #  All of it as text and as JSON
 # ---------------------------------------------------------------------------
 
-#__pad_left [*, sb:ptr, text:str | width:int] -> [* | sb:ptr]
+[*, sb:ptr, text:str | width:int] -> [* | sb:ptr]
 word __pad_left let sb text:str width in sb width text.len - for " " strbuf_append end text strbuf_append end end
 
-#__percent [* | n:int] -> [* | node:ptr]
+[* | n:int] -> [* | node:ptr]
 word __percent int>float 10.0 f/ json_new_float end
 
-#top_title [*, sb:ptr | t:Top] -> [* | sb:ptr]
 # The machine's name, what kind of container it is, and which numbers are
 # those of the machine around it.
+[*, sb:ptr | t:Top] -> [* | sb:ptr]
 word top_title
     let sb t:Top in
         sb t.host@ t.host_len@ strbuf_append
@@ -1266,9 +1266,9 @@ word top_title
     end
 end
 
-#strbuf_append_loads [*, sb:ptr | t:Top] -> [* | sb:ptr]
 # The loads, each after a space; of a time that is over only the first is
 # known.
+[*, sb:ptr | t:Top] -> [* | sb:ptr]
 word strbuf_append_loads
     let sb t:Top in
         3 for i in t i Top.loads@[] let load in load 0 >= if sb " " strbuf_append load 2 strbuf_append_fixed sb! end end end
@@ -1276,9 +1276,9 @@ word strbuf_append_loads
     end
 end
 
-#top_match? [*, p:TopProc | text:str] -> [* | flag:flag]
 # Whether each word of the text is in the process's command, its user's
 # name or its number (the case of letters does not matter).
+[*, p:TopProc | text:str] -> [* | bool]
 word top_match?
     let p:TopProc text:str in
         text split_ws let words in
@@ -1292,8 +1292,8 @@ word top_match?
     end
 end
 
-#top_matching [*, t:Top | text:str] -> [* | rows:ProcList]
 # The processes that match, in the order of t.procs.
+[*, t:Top | text:str] -> [* | rows:ProcList]
 word top_matching
     let t:Top text:str in
         t.procs@ ProcList.len 1 max ProcList.new let rows in
@@ -1305,7 +1305,7 @@ word top_matching
     end
 end
 
-#strbuf_append_counts [*, sb:ptr | t:Top] -> [* | sb:ptr]
+[*, sb:ptr | t:Top] -> [* | sb:ptr]
 word strbuf_append_counts
     let sb t:Top in
         sb t.count@ strbuf_append_int " processes, " strbuf_append t.threads@ strbuf_append_int
@@ -1313,20 +1313,20 @@ word strbuf_append_counts
     end
 end
 
-#__or_null [* | n:int] -> [* | node:ptr]
 # A number, or null for one that is not known.
+[* | n:int] -> [* | node:ptr]
 word __or_null dup 0 < if drop json_new_null else json_new_int end end
 
-#__text_or_null [* | s:str] -> [* | node:ptr]
+[* | s:str] -> [* | node:ptr]
 word __text_or_null dup 0 == if 2drop json_new_null else json_new_str end end
 
-#__of_now [*, n:int | t:Top] -> [* | node:ptr]
 # A number that no history has: null for a time that is over.
+[*, n:int | t:Top] -> [* | node:ptr]
 word __of_now Top.at@ if drop json_new_null else json_new_int end end
 
-#top_text [*, sb:ptr, t:Top, rows:ProcList | most:int] -> [* | sb:ptr]
 # What `l2 top --once` prints: the machine, and the first most of the
 # processes rows.
+[*, sb:ptr, t:Top, rows:ProcList | most:int] -> [* | sb:ptr]
 word top_text
     let sb t:Top rows most in
         sb t top_title
@@ -1369,9 +1369,9 @@ word top_text
     end
 end
 
-#top_json [*, t:Top, rows:ProcList | most:int] -> [* | node:ptr]
 # The same with every number as it is, to free with json_free.  Shares are
 # in percent, all sizes in bytes, rates in bytes a second.
+[*, t:Top, rows:ProcList | most:int] -> [* | node:ptr]
 word top_json
     let t:Top rows most in
         json_new_object

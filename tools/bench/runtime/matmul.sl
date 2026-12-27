@@ -7,10 +7,10 @@ import arr.sl
 # (tools/bench/c/matmul.c is the same program in C).
 const N 400
 
-#at [*, m, i | j] -> [* | p]
+[*, m:ptr, i:int | j:int] -> [* | p:ptr]
 word at swap N * + 8 * + end
 
-#fill [*, m | k:float] -> [*]
+[*, m:ptr | k:float] -> [*]
 word fill
     let m k in
         N for i in
@@ -21,7 +21,7 @@ word fill
     end
 end
 
-#product [*, c, a | b] -> [*]
+[*, c:ptr, a:ptr | b:ptr] -> [*]
 word product
     let c a b in
         N for i in

@@ -25,14 +25,14 @@ name = \"Ada\"; AGE=36, empty =
 the the price is $12.50 or $15% or $7
 "
 
-#show [*, name:str | s:str] -> [*]
+[*, name:str | s:str] -> [*]
 word show let n:str s:str in n write_buf " [" write_buf s write_buf "]" puts end end
 
-#show-one [* | s:str] -> [*]
+[* | s:str] -> [*]
 word show-one "-" 2swap show end
 
-#on-a-thread [* | n:int] -> [* | count:int]
 # (all but NAME.search can run in several threads at once)
+[* | n:int] -> [* | count:int]
 word on-a-thread
     0 let n sum in
         n for TEXT Date.count sum+! TEXT "" Gap.replace dup sum+! str_free end

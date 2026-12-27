@@ -53,7 +53,7 @@ struct Watcher
   field user ptr
 end
 
-#notify [*, w:Watcher | name:str] -> [* | r:int]
+[*, w:Watcher | name:str] -> [* | r:int]
 word notify
   let w:Watcher name:str in
     name w.user@ w.on_event@ visit
@@ -153,13 +153,13 @@ import float.sl
 
 struct Point field x i64 field y i64 end
 
-#area [*, w:float | h:float] -> [* | a:float]
+[*, w:float | h:float] -> [* | a:float]
 word area f* end
 
-#Point.len2 [* | p:Point] -> [* | n:int]
+[* | p:Point] -> [* | n:int]
 word Point.len2 let p in p Point.x@ dup * p Point.y@ dup * + end end
 
-#divmod [*, a:int | b:int] -> [*, q:int | r:int]
+[*, a:int | b:int] -> [*, q:int | r:int]
 word divmod 2dup / -rot % end
 ```
 
@@ -176,7 +176,7 @@ int64_t Point_len2(Point *p);
 int64_t divmod(int64_t a, int64_t b, int64_t *q);
 ```
 
-A word's own effect comment gives its parameters and results, and
+A word's own effect gives its parameters and results, and
 [their kinds](kinds.md) the types; a word without a comment has the
 effect its code has, of `int64_t` cells named `x1`, `x2`, ... The top result is
 returned; those below it are written through pointers, which come after the
@@ -187,10 +187,9 @@ parameters, the deepest first (`NULL`: not wanted).
 | `int`, no kind | `int64_t` |
 | `float` | `double` |
 | `flag` | `int`, 0 or 1 |
-| `byte` | `uint8_t` |
 | `ptr` | `void *` |
 | `str` | `const char *s, size_t s_len`; as a result, `const char **s, size_t *s_len` |
-| `kind Fd int` | `typedef int64_t Fd` |
+| `type Fd int` | `typedef int64_t Fd` |
 | an enum, bits | `typedef int64_t Color` and an `enum` of its members, `Color_red` |
 | a struct, `cstruct`, `cunion` | a pointer to it; the header defines it, packed as `struct` lays it out |
 | a variant | a pointer to a type that is only declared |
@@ -201,7 +200,7 @@ parameters, the deepest first (`NULL`: not wanted).
   `my_w__6d795f77`.
 - A name that C, its library or the runtime's assembly has is an error
   (`c-header-name`); `--emit-header-prefix P` puts P before every name of the header.
-- An effect comment that the word's code does not bear out is an error
+- An effect that the word's code does not bear out is an error
   (`c-header-effect`).
 - Private words, macros and `extern`s have no function. Nor do words that take or leave
   a number of cells that varies, whose effect is not known (a recursive word without a

@@ -10,8 +10,8 @@
 # It imports nothing, and is imported by nothing in the stdlib: a program
 # opts in.
 
-#_mbi-next? [*, a | b] -> [* | flag]
 # The next token is A or B (the input's end is neither).
+[*, a:any | b:any] -> [* | bool]
 word _mbi-next?
     0 ct-parser-peek
     dup nil? if drop drop drop 0 ret end
@@ -21,8 +21,8 @@ word _mbi-next?
 end
 compile-only
 
-#_mbi-inline [* | h] -> [*]
 # inline word, inline :asm, inline preserve: copied into every caller.
+[* | h:any] -> [*]
 word _mbi-inline
     "word" ":asm" _mbi-next? if else
         "preserve" "preserve" _mbi-next? if else
@@ -33,8 +33,8 @@ word _mbi-inline
 end
 compile-only
 
-#_mbi-preserve [* | h] -> [*]
 # preserve word, preserve :asm: kept when nothing calls it.
+[* | h:any] -> [*]
 word _mbi-preserve
     "word" ":asm" _mbi-next? if else
         drop "[definition-modifier-invalid] 'preserve' must be followed by 'word' or ':asm'" ct-modifier-error
@@ -43,8 +43,8 @@ word _mbi-preserve
 end
 compile-only
 
-#_mbi-priority [* | h] -> [*]
 # priority N: the next definition's priority.
+[* | h:any] -> [*]
 word _mbi-priority
     ct-parser-consume
     dup token-lexeme try-string>int if swap drop ct-def-set-priority ret end
@@ -56,15 +56,15 @@ word _mbi-priority
 end
 compile-only
 
-#_mbi-flag [* | h] -> [*]
 # A suffix modifier: the flag of its name set.
+[* | h:any] -> [*]
 word _mbi-flag
     ct-modifier-name dup "runtime" string-equal? if drop "runtime-only" end
     1 ct-def-set-flag
 end
 compile-only
 
-#_mbi-defs [*] -> [*]
+[*] -> [*]
 word _mbi-defs
     "inline" "_mbi-inline" "prefix" nil ct-modifier-define
     "preserve" "_mbi-preserve" "prefix" nil ct-modifier-define

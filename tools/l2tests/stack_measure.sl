@@ -12,8 +12,8 @@ import short_circuit.sl
 
 const PAINT_PAGE 0x7e0000000000
 
-#read_mem [*, pid:Pid, at, to | size] -> [* | ok]
 # Bytes of the stopped process.
+[*, pid:Pid, at:int, to:ptr | size:int] -> [* | ok:bool]
 word read_mem
     let pid at to size in
         "/proc/" pid as int int>str str_cat "/mem" str_cat let p pn in
@@ -26,8 +26,8 @@ word read_mem
     end
 end
 
-#deepest [*, pid:Pid, low | top:int] -> [* | bytes]
 # From top down to the last cell that is not the pattern's any more.
+[*, pid:Pid, low:int | top:int] -> [* | bytes:any]
 word deepest
     dup 2 pick - let pid low top size in
         size halloc let b in
@@ -48,8 +48,8 @@ const PTRACE_O_TRACEEXIT 0x40
 const PTRACE_O_EXITKILL 0x100000
 const STOP_AT_EXIT 0x605        # SIGTRAP, PTRACE_EVENT_EXIT
 
-#read_stacks [* | pid:Pid] -> [* | ok]
 # measured's depths, from the stopped process.
+[* | pid:Pid] -> [* | ok:bool]
 word read_stacks
     64 halloc let pid b in
         pid PAINT_PAGE b 64 read_mem and-if b @ 0x544e494150 == end not if b hfree 0 ret end
@@ -60,9 +60,9 @@ word read_stacks
     end
 end
 
-#child_of [*, path | null] -> [*]
 # The child: the program, traced, its output dropped, in its own directory
 # (where a build with --coverage or --profile writes), ended after 10 s.
+[*, path:ptr | null:any] -> [*]
 word child_of
     let path null in
         null 0 syscall.dup2 drop null 1 syscall.dup2 drop null 2 syscall.dup2 drop
@@ -74,9 +74,9 @@ word child_of
     end
 end
 
-#measure [*, path | path_len] -> [* | ok]
 # Runs the program (an absolute path; its output dropped, its input empty) to its end; 0 when
 # it was not painted or could not be read.
+[*, path:ptr | path_len:int] -> [* | ok:bool]
 word measure
     "/dev/null" drop 2 0 syscall.open 0 0 let path n null ok started in
         path n "\0" str_cat drop path!

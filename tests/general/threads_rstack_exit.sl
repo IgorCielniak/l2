@@ -8,7 +8,7 @@ import threads.sl
 
 word bad 1 >r end
 
-#bad_then_post [* | sem] -> [* | zero]
+[* | sem:ptr] -> [* | zero:int]
 word bad_then_post bad sem_post 0 end
 
 word main

@@ -30,7 +30,7 @@ word worker
     0
 end
 
-#round [* | threads] -> [*]
+[* | threads:int] -> [*]
 word round
     let n in
         n for i in &worker i 3 % thread_spawn end

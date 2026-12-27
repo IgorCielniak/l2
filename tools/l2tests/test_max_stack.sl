@@ -15,14 +15,14 @@ import max_stack.sl
 extern int abs(int x)
 word show puti cr end
 word deep dup 100 > if show else dup * show end end
-#each_twice [* | q] -> [*]
+[* | q:any] -> [*]
 word each_twice let q in 2 for i in i q call end end end
 word fib dup 2 < if ret end dup 1 - fib swap 2 - fib + end
 word grow 0 while dup 10 < do dup 1 + end end
 "
 
-#compile-src [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Compiles HEAD (11 lines) and the source with the arguments (split at spaces).
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word compile-src
     let n nn s sn a an in
         n nn ".sl" str_cat HEAD s sn str_cat write-scratch
@@ -32,8 +32,8 @@ word compile-src
     end
 end
 
-#breaks-at [*, src, src_len, message, message_len, level | level_len] -> [*]
 # The source fails with the message (split at `...`: its parts).
+[*, src:ptr, src_len:int, message:ptr, message_len:int, level:ptr | level_len:int] -> [*]
 word breaks-at
     let s sn m mn l ln in
         "bad" s sn "-o bad " l ln str_cat compile-src
@@ -44,16 +44,16 @@ word breaks-at
     end
 end
 
-#breaks [*, src, src_len, message | message_len] -> [*]
 # The same, at every level.
+[*, src:ptr, src_len:int, message:ptr | message_len:int] -> [*]
 word breaks
     let s sn m mn in
         4 for level in s sn m mn "-O" level int>s str_cat breaks-at end
     end
 end
 
-#runs [*, src, src_len, expected | expected_len] -> [*]
 # The source compiles and prints that, at every level.
+[*, src:ptr, src_len:int, expected:ptr | expected_len:int] -> [*]
 word runs
     let s sn e en in
         4 for level in
@@ -94,8 +94,8 @@ test "what cannot be proved, and how to vouch"
     "word e grow end max-stack 512\nword main e drop drop 0 end\n"
     "a loop that changes how much is on the data stack\n    " breaks
     "word any let q in q call end end\ntrust any max-stack 100\nword f &show any end max-stack 4000\nword main 5 f 0 end\n"
-    "f -> any: how many cells any leaves is not known: write its effect above it (#any [*, a | b] -> [* | c])" "-O0" breaks-at
-    ":asm spin [* | n:rcx] -> [*] {\n.l: push rcx\n loop .l\n lea rsp, [rsp+80]\n}\n;\nword z 10 spin end max-stack 4000\nword main z 0 end\n"
+    "f -> any: how many cells any leaves is not known: write its effect above it (#any [*, a:any | b:any] -> [* | c:any])" "-O0" breaks-at
+    "[* | n:int:rcx] -> [*]\n:asm spin {\n.l: push rcx\n loop .l\n lea rsp, [rsp+80]\n}\n;\nword z 10 spin end max-stack 4000\nword main z 0 end\n"
     "z -> spin: ...trust spin max-stack BYTES" breaks
 end
 
@@ -242,9 +242,9 @@ end
 
 # ---- The bounds against programs that run ----------------------------------------
 
-#bound-of [* | how] -> [*]
 # m.asm's: never below what the run of m took, for a program that ends by
 # itself; how: 1 when everything in it can be proved.
+[* | how:int] -> [*]
 word bound-of
     "m.asm" read-scratch sd_new "w_main" sd_need let how need:SdNeed in
         need 0 != assert-true

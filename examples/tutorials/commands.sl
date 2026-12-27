@@ -14,15 +14,15 @@ import gvars.sl
 #  The language
 # ---------------------------------------------------------------------------
 
-#next-token [*] -> [* | token]
+[*] -> [* | token:any]
 word next-token
     ct-parser-eof? if "commands: missing end" ct-parser-error end
     ct-parser-consume
 end
 compile-only
 
-#rest-of-line [* | line] -> [* | text]
 # The tokens left on that line, with spaces between them.
+[* | line:any] -> [* | text:any]
 word rest-of-line
     list-new let line words in
         while ct-parser-eof? not do
@@ -34,13 +34,13 @@ word rest-of-line
 end
 compile-only
 
-#fail-at [*, message | token] -> [*]
 # Ends the compile with the message at the token's place.
+[*, message:any | token:any] -> [*]
 word fail-at let token in token token-line token token-column ct-parser-error-at end end
 compile-only
 
-#command-names [*] -> [*, names | helps]
 # Reads "NAME : HELP" lines up to the end.
+[*] -> [*, names:any | helps:any]
 word command-names
     list-new list-new let names helps in
         begin
@@ -63,13 +63,13 @@ word command-names
 end
 compile-only
 
-#text-literal [*, text | token] -> [* | token]
 # The text as a string literal, at the token's place in the source.
+[*, text:any | token:a] -> [* | token:a]
 word text-literal swap "\"" swap string-append "\"" string-append token-with-lexeme end
 compile-only
 
-#emit-run [*, set | names] -> [*]
-# SET.run [* | name:str] -> [* | found:flag]: runs the command do-NAME.
+# SET.run [* | name:str] -> [* | found:bool]: runs the command do-NAME.
+[*, set:any | names:any] -> [*]
 word emit-run
     let set names in
         `word $( set token-lexeme ).run let name:str in` emit
@@ -83,8 +83,8 @@ word emit-run
 end
 compile-only
 
-#emit-help [*, set, names | helps] -> [*]
 # SET.help [*] -> [*]: prints a line for each command.
+[*, set:any, names:any | helps:any] -> [*]
 word emit-help
     let set names helps in
         `word $( set token-lexeme ).help` emit
@@ -100,6 +100,7 @@ end
 compile-only
 
 # commands SET NAME : HELP ... end
+[*] -> [*]
 word commands
     next-token command-names let set names helps in
         set names emit-run
@@ -114,8 +115,11 @@ immediate compile-only
 
 global number
 
+[*] -> [*]
 word do-show number @ puti cr end
+[*] -> [*]
 word do-up 1 number+! end
+[*] -> [*]
 word do-reset 0 number! end
 
 commands counter

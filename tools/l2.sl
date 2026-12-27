@@ -24,7 +24,7 @@ import find.sl
 import short_circuit.sl
 import is.sl
 
-#usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word usage
     "l2: one entry point for the L2 toolchain.
 
@@ -74,8 +74,9 @@ word usage
     l2 update [NAME...]                dependencies moved to their REF's (or branch's) newest commit
     l2 remove NAME                     a dependency dropped
     l2 fmt [--check] FILE...           format source files (4-space indentation)
-    l2 effects [--write] FILE...       the effect comments FILE's definitions lack, from their
-                                       inferred effects (l2s --emit-effects); --write adds them
+    l2 effects [--write] FILE...       an effect above each word of FILE that has none, with the
+                                       types the compiler finds and the names of
+                                       a leading let (l2 migrate --rule effects)
     l2 merge BASE OURS THEIRS          two changed copies of a file merged by their definitions;
                                        --install makes it git's merge of *.sl in this repository
     l2 bisect GOOD [BAD] -- COMMAND    the commit that broke COMMAND, or made it slower (--time,
@@ -94,7 +95,7 @@ word usage
     l2 rewrite PATTERN REPLACEMENT [FILE|DIR...]
                                        what replacing them would change, as a diff; --write does it,
                                        -i asks for each place, --check compiles the files
-    l2 stack FILE WORD                 the stack after each token of WORD (names from effect comments)
+    l2 stack FILE WORD                 the stack after each token of WORD (names from effects)
     l2 stack-depth [OPTIONS] [FILE [WORD]]
                                        how many bytes of the three stacks the program takes: main,
                                        each thread's and task's word (or WORD), and what adds the most
@@ -153,18 +154,18 @@ global g_root           # the tree (a path)
 global g_rootn
 global g_compiler       # the compiler's command line (a string list: the program, then -O3)
 
-#root [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word root g_root @ g_rootn @ end
 
-#root-path [*, addr | len] -> [*, addr | len]
 # A path in the tree (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word root-path root 2swap path_join end
 
-#fail [*, addr | len] -> [*]
 # The message on stderr, and exit status 1.
+[*, addr:ptr | len:int] -> [*]
 word fail eputs 1 exit end
 
-#set-root [*] -> [*]
+[*] -> [*]
 word set-root
     "/proc/self/exe" realpath ignore path_dir
     2dup "stdlib" path_join is_dir? not if path_dir end
@@ -175,9 +176,9 @@ end
 #  The compiler
 # ---------------------------------------------------------------------------
 
-#installed [*, name | name_len] -> [*, addr, len | found]
 # An installed program beside the tree (PREFIX/bin/NAME for the tree
 # PREFIX/share/l2), else one in the PATH.
+[*, name:ptr | name_len:int] -> [*, addr:ptr, len:int | found:bool]
 word installed
     let na nn in
         root path_dir path_dir "bin" path_join na nn path_join
@@ -186,9 +187,9 @@ word installed
     end
 end
 
-#l2s-path [*] -> [*, addr | len]
 # The tree's selfhost/l2s, or an install's l2s beside its stdlib (not the
 # one of another version PREFIX/bin leads to), else one in the PATH.
+[*] -> [*, addr:ptr | len:int]
 word l2s-path
     "selfhost/l2s" root-path 2dup is_file? if ret end
     2drop "l2s" root-path 2dup is_file? if ret end
@@ -196,8 +197,8 @@ word l2s-path
     2drop "selfhost/l2s" root-path
 end
 
-#named-compiler [*, name | name_len] -> [*, addr | len]
 # l2s, or a path, as its program.
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word named-compiler
     let na nn in
         na nn "l2s" streq if l2s-path ret end
@@ -208,8 +209,8 @@ word named-compiler
     end
 end
 
-#project-compiler [*, path | path_len] -> [*, addr, len | found]
 # The `# compiler: NAME` line of a project file.
+[*, path:ptr | path_len:int] -> [*, addr:ptr|0, len:int | found:int]
 word project-compiler
     file_read not if 2drop 0 0 0 ret end
     lines
@@ -225,8 +226,8 @@ word project-compiler
     end
 end
 
-#find-project [*] -> [*, addr, len | found]
 # The nearest project.sl in the working directory or a parent.
+[*] -> [*, addr:ptr|0, len:int | found:int]
 word find-project
     getcwd
     begin
@@ -237,8 +238,8 @@ word find-project
     again
 end
 
-#sl-remove [*, sl | i] -> [* | sl]
 # The list without its string i.
+[*, sl:ptr | i:int] -> [* | sl:ptr]
 word sl-remove
     2 *
     let sl j in
@@ -246,8 +247,8 @@ word sl-remove
     end
 end
 
-#take-flag [*, args, name | name_len] -> [* | found]
 # Takes the argument from the list.
+[*, args:ptr, name:ptr | name_len:int] -> [* | found:int]
 word take-flag
     let sl na nn in
         0
@@ -259,8 +260,8 @@ word take-flag
     end
 end
 
-#take-option [*, args, name | name_len] -> [*, addr, len | found]
 # Takes the option and its value from the list.
+[*, args:ptr, name:ptr | name_len:int] -> [*, addr:ptr|0, len:int | found:int]
 word take-option
     let sl na nn in
         0
@@ -278,10 +279,10 @@ word take-option
     end
 end
 
-#compiler-cmd [* | args] -> [*]
 # The compiler's command line (g_compiler) from the driver's options,
 # which it takes from the arguments: --compiler NAME (or --l2s),
 # else L2_COMPILER, else the project's, else l2s; --release adds -O3.
+[* | args:ptr] -> [*]
 word compiler-cmd
     let args in
         args "--release" take-flag
@@ -313,8 +314,8 @@ end
 #  Running programs
 # ---------------------------------------------------------------------------
 
-#command [* | sl] -> [* | cmd]
 # A command of the list's strings (the program first).
+[* | sl:ptr] -> [* | cmd:ptr]
 word command
     let sl in
         sl 0 strlist_get cmd_new
@@ -327,37 +328,37 @@ word command
     end
 end
 
-#run-list [* | sl] -> [* | code]
 # Runs the command (stdin, stdout and stderr the driver's): its exit code.
+[* | sl:ptr] -> [* | code:int]
 word run-list command dup cmd_run swap cmd_free end
 
-#compiling [* | sl] -> [* | cmd]
 # The compiler's command: what it says of its options names the driver's.
+[* | sl:ptr] -> [* | cmd:ptr]
 word compiling command "L2_COMMAND" g_name @ g_namen @ cmd_env end
 
-#exec-list [* | sl] -> [*]
 # Replaces the driver with the command.
+[* | sl:ptr] -> [*]
 word exec-list dup command exec-cmd end
 
-#exec-cmd [*, sl | cmd] -> [*]
 # The same, of a command made from the list.
+[*, sl:ptr | cmd:ptr] -> [*]
 word exec-cmd
     cmd_exec
     swap 0 strlist_get "l2: cannot run " 2swap str_cat ": " str_cat rot neg strerror str_cat fail
 end
 
-#append [*, sl | from] -> [* | sl]
 # The strings of FROM added to the list.
+[*, sl:ptr | from:ptr] -> [* | sl:ptr]
 word append strlist_extend end
 
-#tool-source [*, name | name_len] -> [*, addr | len]
 # The name its source has in tools/, without the .sl.
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word tool-source 2dup "l2migrate" streq if 2drop "migrate" end end
 
-#tool [*, name | name_len] -> [*, addr, len | ok]
 # A tool written in L2 (tools/NAME.sl): installed in the tree (tools/NAME),
 # else build/NAME, built by l2s when it is missing or older than its
 # sources (tools/NAME.sl, libs/*.sl, the stdlib).
+[*, name:ptr | name_len:int] -> [*, addr:ptr|0, len:int | ok:bool]
 word tool
     let na nn in
         "tools/" na nn str_cat root-path
@@ -391,12 +392,12 @@ word tool
     end
 end
 
-#newest [*, dir | dir_len] -> [* | seconds]
 # The newest modification time of the .sl files in the directory.
+[*, dir:ptr | dir_len:int] -> [* | seconds:int]
 word newest "" newest-of end
 
-#newest-of [*, dir, dir_len, start | start_len] -> [* | seconds]
 # Of those whose names start so.
+[*, dir:ptr, dir_len:int, start:ptr | start_len:int] -> [* | seconds:int]
 word newest-of
     let da dn pa pn in
         da dn listdir
@@ -418,15 +419,15 @@ word newest-of
     end
 end
 
-#cache-dir [*] -> [*, addr | len]
 # $XDG_CACHE_HOME/l2/run, else ~/.cache/l2/run.
+[*] -> [*, addr:ptr | len:int]
 word cache-dir
     cache_home "l2/run" path_join
 end
 
-#split-file [* | args] -> [* | index]
 # The index of the file (the first argument ending in .sl, not an
 # option), or -1.
+[* | args:ptr] -> [* | index:int]
 word split-file
     let sl in
         0
@@ -446,10 +447,10 @@ global g_rest           # the arguments after it (a string list)
 global g_cwd            # the directory to compile in (the project's), or 0
 global g_cwdn
 
-#options-known [* | args] -> [*]
 # The driver ends when the compiler has not one of the options: it says so.
 # (It reads them in order and stops at the first it has not: after them come
 # two of those, the first of which may be the value of the last option.)
+[* | args:ptr] -> [*]
 word options-known
     let args in
         args strlist_len 0 == if ret end
@@ -462,9 +463,9 @@ word options-known
     end
 end
 
-#source-or-project [* | args] -> [*]
 # The file to compile (the project file when the arguments name none),
 # the options, what follows the file, and the directory to compile in.
+[* | args:ptr] -> [*]
 word source-or-project
     let sl in
         sl split-file
@@ -500,16 +501,16 @@ word source-or-project
     end
 end
 
-#drop-dashes [*] -> [*]
 # The program's arguments without a leading --.
+[*] -> [*]
 word drop-dashes
     g_rest @ strlist_len if
         g_rest @ 0 strlist_get "--" streq if g_rest @ 0 sl-remove drop end
     end
 end
 
-#hex16 [*, addr | len] -> [*, addr | len]
 # The first 16 hex digits of the text's SHA-256 (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word hex16
     65 alloc
     let out in
@@ -522,9 +523,9 @@ global g_held           # the folder of it that is held (a string), and its desc
 global g_heldn
 global g_held_fd
 
-#hold-cache [* | dir:str] -> [*]
 # The program's folder made and held until this process ends (or runs the
 # program in its place); now and then the cache is cleaned.
+[* | dir:str] -> [*]
 word hold-cache
     let d:str in
         d cache_use let fd in
@@ -536,10 +537,10 @@ word hold-cache
     end
 end
 
-#build-for-run [* | extra] -> [*, addr, len | ok]
 # Compiles the file (with the extra options first): a project's output
 # where its flags say, a single file into the user's cache, not next to
 # it.  The executable's path.
+[* | extra:ptr] -> [*, addr:ptr|0, len:int | ok:bool]
 word build-for-run
     let extra in
         g_compiler @ da_clone g_file @ g_filen @ strlist_push extra append g_opts @ append
@@ -605,10 +606,10 @@ end
 # moves them to their REF's newest commit (a branch or a tag; the default
 # branch without one).  Building a project fetches what deps/ lacks.
 
-#dep-lines [*, path | path_len] -> [* | sl]
 # The `# dep NAME URL [REF]` lines of a project file: three strings each
 # (NAME, URL, REF; REF "" for none), copies; none when the file cannot be
 # read.
+[*, path:ptr | path_len:int] -> [* | sl:ptr]
 word dep-lines
     strlist_new
     let pa pn deps in
@@ -642,9 +643,9 @@ word dep-lines
     end
 end
 
-#lock-lines [*, path | path_len] -> [* | sl]
 # l2.lock's entries: three strings each (NAME, URL, COMMIT); none when
 # there is no lock file.
+[*, path:ptr | path_len:int] -> [* | sl:ptr]
 word lock-lines
     strlist_new
     let pa pn locks in
@@ -676,9 +677,9 @@ word lock-lines
     end
 end
 
-#triple-find [*, sl, name | name_len] -> [* | i]
 # The entry (of three strings) whose first is the name: its first
 # string's index, or -1.
+[*, sl:ptr, name:ptr | name_len:int] -> [* | i:int]
 word triple-find
     let sl na nn in
         sl strlist_len 3 / for j in
@@ -691,9 +692,9 @@ word triple-find
     end
 end
 
-#git [* | sl] -> [*, out, out_len | code]
 # git with the arguments (the list, freed): its stdout trimmed (a new
 # string) and its exit code; its stderr shown when it fails.
+[* | sl:ptr] -> [*, out:ptr, out_len:int | code:int]
 word git
     let sl in
         "git" cmd_new
@@ -708,12 +709,12 @@ word git
     end
 end
 
-#git-in [*, dir | dir_len] -> [* | sl]
 # git's arguments for a command in DIR (-C DIR), to add to.
+[*, dir:ptr | dir_len:int] -> [* | sl:ptr]
 word git-in let da dn in strlist_new "-C" strlist_push da dn strlist_push end end
 
-#rev-commit [*, dir, dir_len, rev | rev_len] -> [*, addr, len | ok]
 # The commit REV names in the clone DIR (a new string).
+[*, dir:ptr, dir_len:int, rev:ptr | rev_len:int] -> [*, addr:ptr, len:int | ok:bool]
 word rev-commit
     let da dn ra rn in
         da dn git-in "rev-parse" strlist_push "--verify" strlist_push "--quiet" strlist_push
@@ -724,9 +725,9 @@ word rev-commit
     end
 end
 
-#ref-commit [*, dir, dir_len, ref | ref_len] -> [*, addr, len | ok]
 # The commit a dependency's REF names: origin's branch of that name, else
 # the tag or commit; the default branch (origin/HEAD) for "".
+[*, dir:ptr, dir_len:int, ref:ptr | ref_len:int] -> [*, addr:ptr, len:int | ok:bool]
 word ref-commit
     let da dn ra rn in
         rn 0 == if da dn "origin/HEAD" rev-commit ret end
@@ -736,14 +737,14 @@ word ref-commit
     end
 end
 
-#short [*, addr | len] -> [*, addr | len]
 # A commit's first 12 digits.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word short 12 min end
 
-#sync-dep [*, dir, dir_len, name, name_len, url, url_len, ref, ref_len, locked, locked_len | update] -> [*, addr | len]
 # A dependency cloned when it is missing and checked out at its commit:
 # the locked one (when its URL is the lock's), or REF's newest (update
 # fetches first).  The commit (a new string).
+[*, dir:ptr, dir_len:int, name:ptr, name_len:int, url:ptr, url_len:int, ref:ptr, ref_len:int, locked:ptr, locked_len:int | update:bool] -> [*, addr:ptr | len:int]
 word sync-dep
     let da dn na nn ua un ra rn la ln upd in
         da dn "deps" path_join na nn path_join 0
@@ -791,8 +792,8 @@ word sync-dep
     end
 end
 
-#write-lock [*, dir, dir_len | entries] -> [*]
 # l2.lock written: the entries (three strings each).
+[*, dir:ptr, dir_len:int | entries:ptr] -> [*]
 word write-lock
     let da dn sl in
         256 strbuf_new "# l2.lock: the commit of each dependency (l2 deps checks them out, l2 update moves them)\n" strbuf_append
@@ -811,10 +812,10 @@ word write-lock
     end
 end
 
-#sync-deps [*, project, project_len, update | names] -> [* | n]
 # Every dependency of the project (and theirs) present at its commit,
 # l2.lock written: how many there are.  update moves the ones NAMES has
 # (all of them when it is empty) to their REF's newest commit.
+[*, project:ptr, project_len:int, update:int | names:ptr] -> [* | n:int]
 word sync-deps
     let pa pn upd names in
         pa pn path_dir
@@ -862,14 +863,14 @@ word sync-deps
     end
 end
 
-#project-or-fail [*] -> [*, addr | len]
 # The project file, or the driver ends: there is none.
+[*] -> [*, addr:ptr | len:int]
 word project-or-fail
     find-project not if 2drop "l2: no project.sl in this directory or a parent (l2 new NAME makes one)" fail end
 end
 
-#auto-deps [*, project | project_len] -> [*]
 # The project's dependencies fetched when deps/ lacks one.
+[*, project:ptr | project_len:int] -> [*]
 word auto-deps
     let pa pn in
         pa pn dep-lines
@@ -885,8 +886,8 @@ word auto-deps
     end
 end
 
-#cmd-deps [* | args] -> [* | code]
 # l2 deps: the dependencies checked out at l2.lock's commits; each listed.
+[* | args:ptr] -> [* | code:int]
 word cmd-deps
     strlist_len if "usage: l2 deps" fail end
     project-or-fail 2dup 0 strlist_new sync-deps drop
@@ -904,9 +905,9 @@ word cmd-deps
     0
 end command "deps"
 
-#cmd-update [* | args] -> [* | code]
 # l2 update [NAME...]: the dependencies (those named) at their REF's newest
 # commit.
+[* | args:ptr] -> [* | code:int]
 word cmd-update
     project-or-fail rot
     let pa pn names in
@@ -924,16 +925,16 @@ word cmd-update
     0
 end command "update"
 
-#url-name [*, url | url_len] -> [*, addr | len]
 # A dependency's default name: its URL's last part without ".git".
+[*, url:ptr | url_len:int] -> [*, addr:ptr | len:int]
 word url-name
     path_base
     2dup ".git" ends_with? if 4 - end
 end
 
-#cmd-add [* | args] -> [* | code]
 # l2 add URL [NAME] [--ref REF]: a dependency added to project.sl (and
 # `flags "-I deps"`, and deps/ to .gitignore), then fetched.
+[* | args:ptr] -> [* | code:int]
 word cmd-add
     dup "--ref" take-option not if 2drop "" end
     let args ra rn in
@@ -993,9 +994,9 @@ word cmd-add
     0
 end command "add"
 
-#cmd-remove [* | args] -> [* | code]
 # l2 remove NAME: the dependency's line gone, and its lock entry and
 # deps/NAME unless another dependency needs it (and what only it needed).
+[* | args:ptr] -> [* | code:int]
 word cmd-remove
     dup strlist_len 1 != if "usage: l2 remove NAME" fail end
     0 strlist_get
@@ -1048,21 +1049,21 @@ end command "remove"
 #  The commands
 # ---------------------------------------------------------------------------
 
-#program [*, exe | exe_len] -> [* | sl]
 # The program's command line: the executable and its arguments.
+[*, exe:ptr | exe_len:int] -> [* | sl:ptr]
 word program
     strlist_new -rot strlist_push g_rest @ append
 end
 
-#cmd-run [* | args] -> [* | code]
+[* | args:ptr] -> [* | code:int]
 word cmd-run
     dup compiler-cmd source-or-project drop-dashes
     strlist_new build-for-run not if 2drop 1 ret end
     program exec-list 1
 end command "run"
 
-#cmd-debug [* | args] -> [* | code]
 # Builds with source line info and no optimization, and runs gdb on it.
+[* | args:ptr] -> [* | code:int]
 word cmd-debug
     dup compiler-cmd source-or-project drop-dashes
     strlist_new "--debug" strlist_push "-O0" strlist_push build-for-run not if 2drop 1 ret end
@@ -1074,8 +1075,8 @@ word cmd-debug
     end
 end command "debug"
 
-#first-ct? [* | args] -> [* | found]
 # Takes a --ct that is the first argument.
+[* | args:ptr] -> [* | found:bool]
 word first-ct?
     let args in
         args strlist_len and-if args 0 strlist_get "--ct" streq end
@@ -1083,10 +1084,10 @@ word first-ct?
     end
 end
 
-#cmd-db [* | args] -> [* | code]
 # Builds with source line info and no optimization, and runs l2db on it; or
 # l2db on a program that runs (--attach PID), on one that crashed (--core FILE), or on the compile of the file
 # (--ct first).
+[* | args:ptr] -> [* | code:int]
 word cmd-db
     "" let args ca cn in
     args first-ct?
@@ -1126,10 +1127,10 @@ word cmd-db
     end
 end command "db"
 
-#db-order [* | args] -> [* | code]
 # l2 db --order SEED:N: the program run in one order of its threads after the other,
 # in a build where they change at each load and store (l2db --order); of a run that
 # went wrong --check-threads then says what nothing orders.
+[* | args:ptr] -> [* | code:int]
 word db-order
     dup 1 strlist_get let args oa on in
         args 0 sl-remove drop args 0 sl-remove drop
@@ -1146,8 +1147,8 @@ word db-order
     end
 end
 
-#order-races [*] -> [*]
 # What --check-threads says of the program: it needs no bad luck, so one run tells it.
+[*] -> [*]
 word order-races
     strlist_new "--debug" strlist_push "-O0" strlist_push "--check-threads" strlist_push build-for-run not if 2drop ret end
     program command 30000 cmd_timeout dup cmd_capture
@@ -1170,8 +1171,8 @@ word order-races
     end
 end
 
-#db-ct [*, args, control | control_len] -> [* | code]
 # l2 db --ct: the compiler run under l2db, for the file's compile-time code.
+[*, args:ptr, control:ptr | control_len:int] -> [* | code:int]
 word db-ct
     let args ca cn in
         args compiler-cmd args source-or-project
@@ -1186,8 +1187,8 @@ word db-ct
     end
 end
 
-#trace-words [* | args] -> [*, words | words_len]
 # The words l2 trace is asked for, with a comma between.
+[* | args:ptr] -> [*, words:ptr | words_len:int]
 word trace-words
     64 strbuf_new 0
     let args sb skip in
@@ -1206,16 +1207,16 @@ word trace-words
     end
 end
 
-#elf-file? [*, path | path_len] -> [* | flag]
 # A program built already.
+[*, path:ptr | path_len:int] -> [* | bool]
 word elf-file?
     2dup is_file? not if 2drop 0 ret end
     file_read if 2dup 4 < if drop 0 else u32@ 0x464c457f == end -rot str_free else 2drop 0 end
 end
 
-#trace-file [* | args] -> [*, args | rest]
 # Without a --: a last word that is a program's name (it ends in .sl, or is the
 # path of a built one) is the program.
+[* | args:ptr] -> [*, args:ptr | rest:ptr]
 word trace-file
     strlist_new let args rest in
         args "--attach" strlist_contains? if args rest ret end
@@ -1233,9 +1234,9 @@ word trace-file
     end
 end
 
-#cmd-trace [* | args] -> [* | code]
 # The words before the --, the program after it: built with source line info and
 # those words kept whole (-p trace=...), and run by l2db --trace.
+[* | args:ptr] -> [* | code:int]
 word cmd-trace
     strlist_new strlist_new 0
     let args mine rest after in
@@ -1268,9 +1269,9 @@ word cmd-trace
     end
 end command "trace"
 
-#cmd-cov [* | args] -> [* | code]
 # Builds with --coverage, runs the program (it writes l2cov.out here), and
 # prints the coverage of its own files.
+[* | args:ptr] -> [* | code:int]
 word cmd-cov
     dup compiler-cmd source-or-project drop-dashes
     strlist_new "--coverage" strlist_push build-for-run not if 2drop 1 ret end
@@ -1283,10 +1284,10 @@ word cmd-cov
     end
 end command "cov"
 
-#prof-heap [* | args] -> [* | code]
 # l2 prof --heap: the program built with --heap-profile and run (it writes
 # l2heap.out here), and what it allocated; or a look at a running one.  The
 # report's options are l2prof's.
+[* | args:ptr] -> [* | code:int]
 word prof-heap
     let args in
         "l2prof" tool not if 2drop 1 ret end
@@ -1328,9 +1329,9 @@ word prof-heap
     end
 end
 
-#cmd-prof [* | args] -> [* | code]
 # Builds with --profile, runs the program (it writes l2prof.out here),
 # and prints the profile.
+[* | args:ptr] -> [* | code:int]
 word cmd-prof
     dup "--heap" strlist_contains? if prof-heap ret end
     dup compiler-cmd source-or-project drop-dashes
@@ -1343,8 +1344,8 @@ word cmd-prof
     end
 end command "prof"
 
-#cmd-compile [*, args | extra] -> [* | code]
 # The compiler on the file (or the project), the extra options first.
+[*, args:ptr | extra:ptr] -> [* | code:int]
 word cmd-compile
     let args extra in
         args compiler-cmd args source-or-project
@@ -1354,9 +1355,9 @@ word cmd-compile
     end
 end
 
-#build-script-at [*, addr | len] -> [*, addr, len | found]
 # The build script a path names: DIR/build.sl for a directory that has
 # one, the path itself for a file named build.sl (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr|0, len:int | found:int]
 word build-script-at
     let a n in
         a n is_dir? if
@@ -1368,11 +1369,11 @@ word build-script-at
     end
 end
 
-#build-script [* | args] -> [*, addr, len, index | found]
 # The build script `l2 build` runs: the one the first argument before --
 # that is not an option (nor an option's value) names, else ./build.sl
 # when there is no such argument; its index in the arguments (-1 for
 # ./build.sl).
+[* | args:ptr] -> [*, addr:ptr|0, len:int, index:int | found:int]
 word build-script
     let sl in
         0
@@ -1395,10 +1396,10 @@ word build-script
     end
 end
 
-#cmd-build-script [*, args, script, script_len | index] -> [* | code]
 # The compiler's --build of the script, with the options before -- and the
 # arguments after it: compiled into the user's cache and run in its
 # directory.
+[*, args:ptr, script:ptr, script_len:int | index:int] -> [* | code:any]
 word cmd-build-script
     let args sa sn at in
         at 0 >= if args at sl-remove drop end
@@ -1411,10 +1412,10 @@ word cmd-build-script
     end
 end
 
-#cmd-build [* | args] -> [* | code]
 # l2 build: a build script when the arguments name one (or ./build.sl is
 # there and they name no file), else the compiler on the file or the
 # project.
+[* | args:ptr] -> [* | code:int]
 word cmd-build
     let args in
         args build-script if let sa sn at in args sa sn at cmd-build-script end ret end
@@ -1423,8 +1424,8 @@ word cmd-build
     end
 end command "build"
 
-#cmd-fuzz [* | args] -> [* | code]
 # The fuzzer (tools/l2fuzz.sl), with the compiler this driver would take.
+[* | args:ptr] -> [* | code:int]
 word cmd-fuzz
     let args in
         args compiler-cmd
@@ -1436,9 +1437,9 @@ word cmd-fuzz
     end
 end command "fuzz"
 
-#cmd-extract [* | args:ptr] -> [* | code]
 # Code made a word (tools/l2extract.sl), with the compiler this driver would
 # take and this driver, whose `fuzz` it uses.
+[* | args:ptr] -> [* | code:int]
 word cmd-extract
     let args in
         args strlist_len 0 == if args "--help" strlist_push args! end
@@ -1450,12 +1451,12 @@ word cmd-extract
     end
 end command "extract"
 
-#words [*, addr | len] -> [* | sl]
 # The text's words (split at spaces), a new list.
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word words split_ws end
 
-#laws? [* | file:str] -> [* | flag]
 # Whether a file has a law (law.sl) of its own.
+[* | file:str] -> [* | bool]
 word laws?
     file_read not if 2drop 0 ret end
     let a n in
@@ -1466,8 +1467,8 @@ end
 
 global g_laws_found
 
-#laws-below [* | dir:str] -> [*]
 # g_laws_found is 1 when a source file in the directory has a law.
+[* | dir:str] -> [*]
 word laws-below
     let da dn in
         da dn listdir let dl in
@@ -1488,8 +1489,8 @@ word laws-below
     end
 end
 
-#test-laws [* | file:str] -> [* | failed]
 # Tests the laws of a program: `l2 fuzz --laws`, for a short time.
+[* | file:str] -> [* | failed:bool]
 word test-laws
     let pa pn in
         strlist_new "--laws" strlist_push pa pn strlist_push "--time" strlist_push "1" strlist_push "--runs" strlist_push "3000" strlist_push
@@ -1498,12 +1499,12 @@ word test-laws
     end
 end
 
-#cmd-test [* | args:ptr] -> [* | code]
 # Builds and runs each test (tests/*.sl of the project, or the paths
 # given): its output must be NAME.expected's, else it must exit with 0.
 # The laws of the project, and those of a test file, are tested too.
 # In the L2 repository itself (no arguments, no project), its own suite
 # (./build.sh test's).
+[* | args:ptr] -> [* | code:int]
 word cmd-test
     let args in
         args compiler-cmd
@@ -1547,8 +1548,8 @@ word cmd-test
     end
 end command "test"
 
-#test-files [*, list, dir | dir_len] -> [* | list]
 # The .sl files in the directory, in name order.
+[*, list:ptr, dir:ptr | dir_len:int] -> [* | list:ptr]
 word test-files
     let sl da dn in
         da dn listdir
@@ -1571,8 +1572,8 @@ word test-files
     end
 end
 
-#run-test [*, path | path_len] -> [* | failed]
 # Builds and runs one test: PASS or FAIL and why.
+[*, path:ptr | path_len:int] -> [* | failed:int]
 word run-test
     let pa pn in
         pa pn str_copy g_filen! g_file! strlist_new g_opts! strlist_new g_rest! 0 g_cwd!
@@ -1600,7 +1601,7 @@ word run-test
     end
 end
 
-#project-sl [*, name | name_len] -> [*, addr | len]
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word project-sl
     let na nn in
         "# " na nn str_cat ": the build settings (flags pragmas) and the program's root.
@@ -1611,12 +1612,12 @@ import src/main.sl
     end
 end
 
-#main-sl [*, name | name_len] -> [*, addr | len]
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word main-sl
     let na nn in
         "import stdlib.sl
 
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main
     \"Hello from " na nn str_cat "!\" puts
     0
@@ -1625,7 +1626,7 @@ end
     end
 end
 
-#test-sl [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word test-sl
     "import stdlib.sl
 
@@ -1638,8 +1639,8 @@ end
 "
 end
 
-#write [*, dir, dir_len, name, name_len, text | text_len] -> [*]
 # Writes the file DIR/NAME.
+[*, dir:ptr, dir_len:int, name:ptr, name_len:int, text:ptr | text_len:int] -> [*]
 word write
     let da dn na nn ta tn in
         da dn na nn path_join ta tn file_write 0 < if
@@ -1648,7 +1649,7 @@ word write
     end
 end
 
-#cmd-new [* | args] -> [* | code]
+[* | args:ptr] -> [* | code:int]
 word cmd-new
     let args in
         args strlist_len 1 != if "usage: l2 new NAME" fail end
@@ -1672,22 +1673,22 @@ word cmd-new
     end
 end command "new"
 
-#cmd-tool [*, args, name | name_len] -> [* | code]
 # The tool with the arguments.
+[*, args:ptr, name:ptr | name_len:int] -> [* | code:int]
 word cmd-tool
     tool not if 2drop drop 1 ret end
     strlist_new -rot strlist_push swap append run-list
 end
 
-#cmd-tool-exec [*, args, name | name_len] -> [* | code]
 # The same in the place of this program: a signal to it is one to the tool.
+[*, args:ptr, name:ptr | name_len:int] -> [* | code:int]
 word cmd-tool-exec
     tool not if 2drop drop 1 ret end
     strlist_new -rot strlist_push swap append exec-list 1
 end
 
-#cmd-flag [*, args, flag | flag_len] -> [* | code]
 # The compiler with the flag (repl, explain, clean, version).
+[*, args:ptr, flag:ptr | flag_len:int] -> [* | code:int]
 word cmd-flag
     let args fa fn in
         args compiler-cmd
@@ -1696,334 +1697,23 @@ word cmd-flag
     end
 end
 
-# ---------------------------------------------------------------------------
-#  Effect comments
-# ---------------------------------------------------------------------------
-
-#generic-name [*, k | outputs] -> [*, addr | len]
-# A cell's name when the source gives none: a b c ... for inputs, x y z
-# ... for outputs (then v7, v8, ...), k counting from 0.
-word generic-name
-    let k out in
-        k 6 >= if "v" k 1 + int>str str_cat ret end
-        out if "xyzuvw" else "abcdef" end drop k + 1
-    end
-end
-
-#side-text [*, sb, sl | n] -> [* | sb]
-# An effect's side of n cells, the names of the list (bottom first):
-# [*], [* | a], [*, a, b | c].
-word side-text
-    let sb sl n in
-        n 0 == if sb "[*]" strbuf_append ret end
-        sb "[*" strbuf_append
-        n 1 - for j in
-            j sl swap strlist_get
-            let a an in ", " strbuf_append a an strbuf_append end
-        end
-        " | " strbuf_append sl n 1 - strlist_get strbuf_append "]" strbuf_append
-    end
-end
-
-#def-start [*, sl, name | name_len] -> [* | index]
-# Where the tokens of a definition's line name it (`word NAME`, `:asm
-# NAME`, after `inline` or not): the index after its name, -1 when they
-# do not.
-word def-start
-    let t na nn in
-        t strlist_len 2 < if -1 ret end
-        t 0 strlist_get "inline" streq if 1 else 0 end
-        let i in
-            i 1 + t strlist_len >= if -1 ret end
-            t i strlist_get 2dup "word" streq -rot ":asm" streq or not if -1 ret end
-            t i 1 + strlist_get na nn streq not if -1 ret end
-            i 2 +
-        end
-    end
-end
-
-#def-tokens [*, lines, at, name | name_len] -> [* | sl]
-# The tokens of the definition at line AT (from 1) after its name: the
-# rest of its line, else its next line that is not blank or a comment
-# (empty when the line does not define NAME).
-word def-tokens
-    let ls at na nn in
-        ls at 1 - strlist_get split_ws strlist_new
-        let t out_ in
-            t na nn def-start
-            let from in
-                from 0 < if t strlist_free out_ ret end
-                from t strlist_len < if
-                    t strlist_len from - for j in j t swap from + strlist_get out_ -rot strlist_push out_! end
-                    t strlist_free out_ ret
-                end
-            end
-            t strlist_free
-            at
-            let k in
-                begin
-                    k ls strlist_len >= if break end
-                    ls k strlist_get trim
-                    let a an in
-                        an 0 > and-if a u8@ '#' != end if
-                            a an split_ws
-                            let u in
-                                u strlist_len for j in j u swap strlist_get out_ -rot strlist_push out_! end
-                                u strlist_free
-                            end
-                            break
-                        end
-                    end
-                    1 k+!
-                again
-            end
-            out_
-        end
-    end
-end
-
-#let-names [* | tokens] -> [*, sl | cells]
-# The names a `let ... in` the tokens start with binds, with their kinds, and
-# how many cells they take (none when they do not start with one).
-word let-names
-    strlist_new 0
-    let t names cells in
-        t strlist_len 0 > and-if t 0 strlist_get "let" streq end not if names 0 ret end
-        1 let i in
-            begin
-                i t strlist_len >= if names strlist_free strlist_new 0 ret end
-                t i strlist_get 2dup "in" streq if 2drop names cells ret end
-                2dup ":str" ends_with? if 2 else 1 end cells+!
-                names -rot strlist_push names!
-                1 i+!
-            again
-        end
-    end
-end
-
-#name-taken? [*, sl, addr | len] -> [* | flag]
-# The list holds the string.
-word name-taken?
-    let sl a n in
-        sl strlist_len for j in j sl swap strlist_get a n streq if 1 ret end end
-        0
-    end
-end
-
-#effect-comment [*, lines, at, name, name_len, in | out] -> [*, addr | len]
-# The comment for the definition at line AT: its inputs named by a `let`
-# its body starts with (the top ones, when it binds fewer), others a b c
-# ..., its outputs x y z ... (out -1: it does not return, `[*]`).
-word effect-comment
-    let ls at na nn ni no in
-        ls at na nn def-tokens
-        let t in
-            t let-names strlist_new strlist_new
-            let wn cells ins outs in
-                cells ni > if wn strlist_free strlist_new wn! 0 cells! end
-                ni cells - for j in j 0 generic-name ins -rot strlist_push ins! end
-                wn strlist_len for j in j wn swap strlist_get ins -rot strlist_push ins! end
-                # (the outputs' names not the inputs')
-                0
-                no 0 max for
-                    while dup 1 generic-name ins -rot name-taken? do 1 + end
-                    dup 1 generic-name outs -rot strlist_push outs! 1 +
-                end
-                drop
-                64 strbuf_new "#" strbuf_append na nn strbuf_append " " strbuf_append
-                ins dup strlist_len side-text " -> " strbuf_append outs no 0 max side-text
-                strbuf_detach
-                t strlist_free wn strlist_free ins strlist_free outs strlist_free
-            end
-        end
-    end
-end
-
-#commented-above? [*, lines, at, name | name_len] -> [* | flag]
-# The comment block above the definition at line AT has a line starting
-# `#NAME ` (or `# NAME `).
-word commented-above?
-    let ls at na nn in
-        at 1 -
-        let k in
-            begin
-                k 1 < if 0 ret end
-                ls k 1 - strlist_get trim
-                let a an in
-                    an 0 == if 0 ret end
-                    a u8@ '#' != if 0 ret end
-                    a 1 + an 1 - " " strip_prefix drop let b bn in
-                        bn nn > if b nn na nn streq b nn + u8@ 32 == and if 1 ret end end
-                    end
-                end
-                -1 k+!
-            again
-        end
-    end
-end
-
-#effect-line [*, lines, at, cs, abs, abs_len, line | line_len] -> [* | cs]
-# A line of l2s --emit-effects (NAME IN OUT FILE:LINE [commented]): for a
-# definition of the file's without an effect comment, its comment added
-# to the list, its number (from 1) at its line in AT.
-word effect-line
-    split_ws
-    let ls at cs pa pn f in
-        f strlist_len 4 != if f strlist_free cs ret end
-        f 3 strlist_get 2dup ":" last_index_of
-        let fa fn c in
-            c 0 < if f strlist_free cs ret end
-            fa c pa pn streq not if f strlist_free cs ret end
-            fa c + 1 + fn c - 1 - parse_int
-            f 1 strlist_get parse_int
-            f 2 strlist_get 2dup "noreturn" streq if 2drop -1 1 else parse_int end
-            f 0 strlist_get
-            let line lok ni iok no ook na nn in
-                lok iok and ook and not if f strlist_free cs ret end
-                line 1 < line ls strlist_len > or if f strlist_free cs ret end
-                at ls line block-top 8 * + @ if f strlist_free cs ret end
-                ls line 1 - strlist_get split_ws
-                let hd in
-                    hd na nn def-start 0 <
-                    hd strlist_free
-                end
-                if f strlist_free cs ret end
-                ls line na nn commented-above? if f strlist_free cs ret end
-                cs ls line na nn ni no effect-comment strlist_push
-                # (above the comment block the definition has, as the stdlib's are)
-                dup strlist_len at ls line block-top 8 * + swap !
-                f strlist_free
-            end
-        end
-    end
-end
-
-#block-top [*, lines | at] -> [* | line]
-# The first line of the comment block just above line AT (AT when there
-# is none).
-word block-top
-    let ls at in
-        at
-        begin
-            dup 1 <= if ret end
-            ls over 2 - strlist_get trim
-            let a an in an 0 > and-if a u8@ '#' == end end
-            not if ret end
-            1 -
-        again
-    end
-end
-
-#effects-text [*, lines, at, cs | size] -> [*, addr | len]
-# The file's text with each comment of the list above its definition,
-# indented as the definition is.
-word effects-text
-    let ls at cs size in
-        size 1024 + strbuf_new
-        ls strlist_len for i in
-            ls i strlist_get
-            let la ln in
-                at i 1 + 8 * + @
-                let ci in
-                    ci if
-                        0
-                        let k in
-                            while k ln < and-if la k + u8@ is? [32 | 9] end do 1 k+! end
-                            la k strbuf_append
-                        end
-                        cs ci 1 - strlist_get strbuf_append 10 strbuf_append_char
-                    end
-                end
-                la ln strbuf_append 10 strbuf_append_char
-            end
-        end
-        strbuf_detach
-    end
-end
-
-#effects-file [*, write, file | file_len] -> [* | code]
-# l2 effects for one file: its definitions without an effect comment
-# (l2s --emit-effects), each with the comment their inferred effect makes,
-# printed (FILE:LINE: COMMENT), or with --write put above them.
-word effects-file
-    let wr fa fn in
-        fa fn realpath 0 < if 2drop "l2: effects: cannot find " fa fn str_cat eputs 1 ret end
-        g_compiler @ da_clone fa fn strlist_push "--emit-effects" strlist_push command cmd_capture
-        let pa pn oa on ea en code in
-            defer pa pn str_free oa on str_free ea en str_free end
-            code 0 != if
-                ea en ewrite_buf "l2: effects: " fa fn str_cat " does not compile" str_cat eputs 1 ret
-            end
-            fa fn file_read not if 2drop "l2: effects: cannot read " fa fn str_cat eputs 1 ret end
-            let ta tn in
-                ta tn lines
-                let ls in
-                    ls strlist_len 1 + 8 * alloc strlist_new
-                    let at cs in
-                        at ls strlist_len 1 + 8 * 0 memset_bytes
-                        oa on lines
-                        let ol in
-                            ol strlist_len for i in ls at cs pa pn ol i strlist_get effect-line cs! end
-                            ol strlist_free
-                        end
-                        wr if
-                            cs strlist_len if
-                                ls at cs tn effects-text
-                                let na nn in
-                                    fa fn na nn file_write_atomic 0 < if "l2: effects: cannot write " fa fn str_cat eputs end
-                                    na nn str_free
-                                end
-                            end
-                        else
-                            ls strlist_len for i in
-                                at i 1 + 8 * + @
-                                let ci in
-                                    ci if
-                                        fa fn write_buf ":" write_buf i 1 + int>str write_buf ": " write_buf
-                                        cs ci 1 - strlist_get puts
-                                    end
-                                end
-                            end
-                        end
-                        at ls strlist_len 1 + 8 * free cs strlist_free
-                    end
-                    ls strlist_free
-                end
-                ta tn str_free
-            end
-            0
-        end
-    end
-end
-
-#cmd-effects [* | args] -> [* | code]
-# l2 effects [--write] FILE...: the effect comments the definitions of
-# each file lack, from their inferred effects.
-word cmd-effects
-    let args in
-        args compiler-cmd
-        args "--write" take-flag
-        let wr in
-            args strlist_len 0 == if "usage: l2 effects [--write] FILE..." fail end
-            0
-            args strlist_len for j in
-                j args swap strlist_get wr -rot effects-file bor
-            end
-        end
-    end
-end command "effects"
-
-# The commands of a line, [* | args] -> [* | code] as the others (command:
+# The commands of a line, [* | args:any] -> [* | code:any] as the others (command:
 # plugins/registry.sl).
+[* | ptr] -> [* | int]
 word cmd-check "--check" words cmd-compile end command "check"
+[* | ptr] -> [* | int]
 word cmd-lint "--lint --no-artifact" words cmd-compile end command "lint"
+[* | ptr] -> [* | int]
 word cmd-asm "--emit-asm --annotate-asm -o -" words cmd-compile end command "asm"
+[* | ptr] -> [* | int]
 word cmd-ir "--emit-ir" words cmd-compile end command "ir"
+[* | ptr] -> [* | int]
 word cmd-tokens "--emit-tokens" words cmd-compile end command "tokens"
+[* | ptr] -> [* | int]
 word cmd-fmt "l2fmt" cmd-tool end command "fmt"
 
-#cmd-example [* | args] -> [* | code]
 # Words found by an example (tools/l2find.sl), with the compiler this driver would take.
+[* | args:ptr] -> [* | code:int]
 word cmd-example
     let args in
         args compiler-cmd
@@ -2031,8 +1721,8 @@ word cmd-example
     end
 end
 
-#cmd-find [* | args] -> [* | code]
 # l2 find EXAMPLE: words; l2 find PATTERN: places in files (as l2 rewrite).
+[* | args:ptr] -> [* | code:int]
 word cmd-find
     let args in
         args strlist_len for i in args i strlist_get 2dup find_example? -rot "--words" streq or if args cmd-example ret end end
@@ -2041,8 +1731,8 @@ word cmd-find
     end
 end command "find"
 
-#cmd-docs [* | args] -> [* | code]
 # The explorer; an example (l2 docs '3 4 -> 7') is l2 find's.
+[* | args:ptr] -> [* | code:int]
 word cmd-docs
     let args in
         args strlist_len for i in args i strlist_get find_example? if args cmd-example ret end end
@@ -2050,9 +1740,9 @@ word cmd-docs
     end
 end command "docs"
 
-#cmd-migrate [* | args] -> [* | code]
 # Source written anew for a change of the language (tools/migrate.sl), with
 # the compiler this driver would take for what the rules ask it.
+[* | args:ptr] -> [* | code:int]
 word cmd-migrate
     let args in
         args strlist_len 0 == if args "--help" strlist_push args! end
@@ -2063,20 +1753,40 @@ word cmd-migrate
     end
 end command "migrate"
 
+# The rule effects of l2 migrate: an effect above each word that has none, with
+# the types the compiler finds; shown, or written with --write.
+[* | args:ptr] -> [* | code:int]
+word cmd-effects
+    let args in
+        args strlist_len 0 == if "usage: l2 effects [--write] FILE..." fail end
+        strlist_new "--rule" strlist_push "effects" strlist_push
+        args "--write" strlist_has? args "--check" strlist_has? or not if "--diff" strlist_push end
+        args append cmd-migrate
+    end
+end command "effects"
+
 # (in l2's place: who stops `l2 top --record`, stops the one that writes)
+[* | ptr] -> [* | int]
 word cmd-top "l2top" cmd-tool-exec end command "top"
+[* | ptr] -> [* | int]
 word cmd-doctor "l2doctor" cmd-tool end command "doctor"
+[* | ptr] -> [* | int]
 word cmd-dbview "l2dbview" cmd-tool end command "dbview"
+[* | ptr] -> [* | int]
 word cmd-mux "l2mux" cmd-tool end command "mux"
+[* | ptr] -> [* | int]
 word cmd-merge "l2merge" cmd-tool end command "merge"
+[* | ptr] -> [* | int]
 word cmd-bisect "l2bisect" cmd-tool end command "bisect"
 # (in l2's place: Ctrl-C and a signal are for it)
+[* | ptr] -> [* | int]
 word cmd-reduce "l2reduce" cmd-tool-exec end command "reduce"
+[* | ptr] -> [* | int]
 word cmd-upgrade "l2upgrade" cmd-tool end command "upgrade"
 
-#cmd-rewrite [* | args:ptr] -> [* | code]
 # l2 rewrite PATTERN REPLACEMENT [FILE|DIR]...; --check gets the compiler the
 # other commands use.
+[* | args:ptr] -> [* | code:int]
 word cmd-rewrite
     let args in
         args "--check" strlist_contains? if
@@ -2087,9 +1797,10 @@ word cmd-rewrite
     end
 end command "rewrite"
 
+[* | ptr] -> [* | int]
 word cmd-lev "lev" cmd-tool end command "lev"
-#cmd-learn [* | args] -> [* | code]
 # The lessons: in lev, or with an option in the terminal (tools/l2learn.sl).
+[* | args:ptr] -> [* | code:int]
 word cmd-learn
     let args in
         args compiler-cmd
@@ -2105,12 +1816,15 @@ word cmd-learn
     end
 end command "learn"
 
+[* | ptr] -> [* | int]
 word cmd-editor root l2editor_run end command "editor"
+[* | ptr] -> [* | int]
 word cmd-repl "--repl" cmd-flag end command "repl"
+[* | ptr] -> [* | int]
 word cmd-explain "--explain" cmd-flag end command "explain"
 
-#clean-cache [* | dry:flag] -> [*]
 # L2's caches in the user's folder emptied, but for what is in use.
+[* | dry:bool] -> [*]
 word clean-cache
     let dry in
         dry if
@@ -2129,8 +1843,8 @@ word clean-cache
     end
 end
 
-#clean-leftovers [* | dry:flag] -> [* | code:int]
 # What killed programs left behind removed; 1 when some of it stays.
+[* | dry:bool] -> [* | code:int]
 word clean-leftovers
     leftovers 0 0 0 let dry l n size failed in
         l da_len for i in
@@ -2153,8 +1867,8 @@ word clean-leftovers
     end
 end
 
-#cmd-clean [* | args] -> [* | code]
 # The compiler's --clean; --cache and --leftovers: what is not in the project.
+[* | args:ptr] -> [* | code:int]
 word cmd-clean
     let args in
         args "--cache" strlist_contains? args "--leftovers" strlist_contains? args "-n" strlist_contains? args "--dry-run" strlist_contains? or let cache left dry in
@@ -2169,11 +1883,12 @@ word cmd-clean
         end
     end
 end command "clean"
+[* | ptr] -> [* | int]
 word cmd-version "--version" cmd-flag end command "version"
 
-#live-program [* | pid] -> [*]
 # The line of a program that takes definitions: its PID and what it was
 # started as.
+[* | pid:int] -> [*]
 word live-program
     let pid in
         "/proc/" pid int>str str_cat "/cmdline" str_cat file_read not if 2drop ret end
@@ -2185,9 +1900,9 @@ word live-program
     end
 end
 
-#live-list [*] -> [* | code]
 # The programs built with --live that run, a line each; the socket of one
 # that was killed is removed.
+[*] -> [* | code:int]
 word live-list
     "XDG_RUNTIME_DIR" getenv not if 2drop "l2 live: XDG_RUNTIME_DIR is not set" fail end
     let d dn in
@@ -2214,8 +1929,8 @@ word live-list
     0
 end
 
-#cmd-live [* | args] -> [* | code]
 # l2 live [PID FILE]: the file's words into the running program.
+[* | args:ptr] -> [* | code:any]
 word cmd-live
     let args in
         args strlist_len 0 == if live-list ret end
@@ -2238,7 +1953,7 @@ word cmd-live
     end
 end command "live"
 
-#cmd-stack [* | args] -> [* | code]
+[* | args:ptr] -> [* | code:int]
 word cmd-stack
     let args in
         args strlist_len 2 != if "usage: l2 stack FILE WORD" fail end
@@ -2247,9 +1962,9 @@ word cmd-stack
     end
 end command "stack"
 
-#cmd-stack-depth [* | args] -> [* | code]
 # l2 stack-depth [OPTIONS] FILE [WORD]: the build's code looked at, by the
 # plugin stack-depth.sl.
+[* | args:ptr] -> [* | code:int]
 word cmd-stack-depth
     let args in
         args compiler-cmd args source-or-project
@@ -2262,7 +1977,7 @@ word cmd-stack-depth
     end
 end command "stack-depth"
 
-#cmd-lsp [* | args] -> [* | code]
+[* | args:ptr] -> [* | code:int]
 word cmd-lsp
     let args in
         "l2lsp" tool not if 2drop 1 ret end
@@ -2280,15 +1995,15 @@ end command "lsp"
 #  Help
 # ---------------------------------------------------------------------------
 
-#help? [*, addr | len] -> [* | flag]
+[*, addr:ptr | len:int] -> [* | bool]
 word help? let a n in a n is? ["--help" | "-h"] end end
 
-#one-of? [*, list, list_len, name | name_len] -> [* | flag]
 # Whether the name is one of the list's (names between spaces).
+[*, list:ptr, list_len:int, name:ptr | name_len:int] -> [* | bool]
 word one-of? let la ln na nn in " " la ln str_cat " " str_cat " " na nn str_cat " " str_cat contains? end end
 
-#entries [*, cmd | cmd_len] -> [*]
 # What the usage text says of a command.
+[*, cmd:ptr | cmd_len:int] -> [*]
 word entries
     "l2 " 2swap str_cat usage lines
     let ca cn ls in
@@ -2308,10 +2023,10 @@ word entries
     end
 end
 
-#say-help [*, args, cmd | cmd_len] -> [* | code]
 # l2 help COMMAND, l2 COMMAND --help: the tool's own text where the command is
 # one with options of its own, else what the usage text says of it, and where
 # its options come from.
+[*, args:ptr, cmd:ptr | cmd_len:int] -> [* | code:any]
 word say-help
     let args ca cn in
         ca cn "options" streq if strlist_new "--help" strlist_push args append "" cmd-help-flag ret end
@@ -2341,8 +2056,8 @@ A PATH is a test or a directory of them.  --compiler PATH chooses the compiler."
     end
 end
 
-#cmd-help-flag [*, args, option | option_len] -> [* | code]
 # The compiler's help about the option ("": all of it).
+[*, args:ptr, option:ptr | option_len:int] -> [* | code:int]
 word cmd-help-flag
     let args oa on in
         strlist_new compiler-cmd
@@ -2350,8 +2065,8 @@ word cmd-help-flag
     end
 end
 
-#simple-options [*, cmd | cmd_len] -> [*, list, list_len | simple]
 # The options of a command that takes few (0: it, its tool or the compiler reads them).
+[*, cmd:ptr | cmd_len:int] -> [*, list:ptr, list_len:int | simple:int]
 word simple-options
     let ca cn in
         "deps update remove new stack live version explain" ca cn one-of? if "--compiler --l2s --python --release" 1
@@ -2363,8 +2078,8 @@ word simple-options
     end
 end
 
-#command-names [*] -> [*, addr | len]
 # The commands of the usage text, a space after each (a new string).
+[*] -> [*, addr:ptr | len:int]
 word command-names
     256 strbuf_new usage lines
     let sb ls in
@@ -2380,11 +2095,11 @@ word command-names
     end
 end
 
-#check-args [*, args, cmd | cmd_len] -> [* | code]
 # Before a command runs: --help or -h among the options before its other
 # arguments (what follows a FILE is the program's) is asked for its help, and
 # an option it has not ends it (l2 stack FILE WORD: a word may begin with a
 # dash).  -1: it runs.
+[*, args:ptr, cmd:ptr | cmd_len:int] -> [* | code:any]
 word check-args
     let args ca cn in
         ca cn simple-options
@@ -2407,7 +2122,7 @@ word check-args
     end
 end
 
-#dispatch [*, args, cmd | cmd_len] -> [* | code]
+[*, args:ptr, cmd:ptr | cmd_len:int] -> [* | code:any]
 word dispatch
     let args ca cn in
         cn g_namen! ca g_name!

@@ -10,7 +10,7 @@ enum Color red 3 blue 5 end
 bits Perm read write end
 variant Shape case circle r:int case square w:int h:int end
 
-#busy [*, x:int | n:int] -> [* | r:int]
+[*, int | n:int] -> [* | r:int]
 word busy let x n in 0 let s in n for i in s x i bxor 3 % + 7 * 1000003 % s! x 1 bxor x! end s x bxor end end end
 
 # (what is under the value shows when no clause fits)

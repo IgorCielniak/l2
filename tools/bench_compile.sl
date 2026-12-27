@@ -42,8 +42,8 @@ global bc_tmp
 global bc_tmp_n
 global bc_files    # the benchmark set (a string list)
 
-#set-root [*] -> [*]
 # The repository: the directory above build/, where the executable is.
+[*] -> [*]
 word set-root
     "/proc/self/exe" realpath
     if
@@ -54,11 +54,11 @@ word set-root
     bc_root_n! bc_root!
 end
 
-#fail-run [*, addr | len] -> [*]
 # The message on stderr, and exit status 1.
+[*, addr:ptr | len:int] -> [*]
 word fail-run eputs 1 exit end
 
-#files [*] -> [*]
+[*] -> [*]
 word files
     strlist_new
     "tools/bench/compile/eval_runtime.sl" strlist_push "tools/bench/compile/game_of_life.sl" strlist_push
@@ -72,15 +72,15 @@ end
 #  The large file
 # ---------------------------------------------------------------------------
 
-#line [*, sb, addr | len] -> [* | sb]
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word line strbuf_append 10 strbuf_append_char end
 
-#num [*, sb | n] -> [* | sb]
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word num strbuf_append_int end
 
-#generate-large [* | words] -> [*, addr | len]
 # A deterministic large source using only long-lived constructs (a new
 # string).
+[* | words:int] -> [*, addr:ptr | len:int]
 word generate-large
     let words in
         65536 strbuf_new
@@ -129,9 +129,9 @@ end
 #  Timing
 # ---------------------------------------------------------------------------
 
-#compile-once [*, tree, tree_len, path | path_len] -> [* | ns]
 # One compile of the file (from the tree, with its selfhost/l2s): how long it
 # took; a failure ends the run.
+[*, tree:ptr, tree_len:int, path:ptr | path_len:int] -> [* | ns:int]
 word compile-once
     let ta tn pa pn in
         ta tn "selfhost/l2s" path_join cmd_new pa pn cmd_arg "--emit-asm" cmd_arg "--no-cache" cmd_arg
@@ -153,9 +153,9 @@ word compile-once
     end
 end
 
-#median [* | da] -> [* | ns]
 # The median of the times (the mean of the two middle ones for an even
 # count).
+[* | da:ptr] -> [* | ns:any]
 word median
     da_sorted
     let d in
@@ -168,34 +168,34 @@ word median
     end
 end
 
-#da-min [* | da] -> [* | x]
+[* | da:ptr] -> [* | any]
 word da-min
     let d in
         d 0 da_get d da_len for j in j d swap da_get min end
     end
 end
 
-#da-max [* | da] -> [* | x]
+[* | da:ptr] -> [* | any]
 word da-max
     let d in
         d 0 da_get d da_len for j in j d swap da_get max end
     end
 end
 
-#secs [*, sb | ns] -> [* | sb]
 # The nanoseconds appended as seconds with three decimals.
+[*, sb:ptr | ns:int] -> [* | sb:ptr]
 word secs 500000 + 1000000 / 3 strbuf_append_fixed end
 
-#pad-left [*, sb, text, text_len | width] -> [* | sb]
 # The text right-aligned in WIDTH.
+[*, sb:ptr, text:ptr, text_len:int | width:int] -> [* | sb:ptr]
 word pad-left
     let sb ta tn w in
         sb dup strbuf_len w + tn - 32 strbuf_pad_to ta tn strbuf_append
     end
 end
 
-#secs-right [*, sb, ns | width] -> [* | sb]
 # The seconds (three decimals) right-aligned in WIDTH.
+[*, sb:ptr, ns:int | width:int] -> [* | sb:ptr]
 word secs-right
     let sb ns w in
         16 strbuf_new ns secs
@@ -205,10 +205,10 @@ word secs-right
     end
 end
 
-#results [* | times] -> [* | node]
 # The results as JSON: each file's median, min and max (seconds), and the
 # total of the medians.  TIMES: a dynamic array of times (one array a
 # file, in bc_files' order).
+[* | times:ptr] -> [* | node:ptr]
 word results
     json_new_object json_new_object 0
     let times obj fs total_ in
@@ -228,15 +228,15 @@ word results
     end
 end
 
-#ns>json [* | ns:int] -> [* | node]
 # Nanoseconds as seconds (a JSON number).
+[* | ns:int] -> [* | node:ptr]
 word ns>json int>float 1000000000 int>float f/ json_new_float end
 
-#json>ns [* | node] -> [* | ns]
+[* | node:ptr] -> [* | ns:any]
 word json>ns json_float 1000000000 int>float f* fround float>int end
 
-#head-commit [*] -> [*, addr | len]
 # git rev-parse --short HEAD of this tree, "unknown" without one.
+[*] -> [*, addr:ptr | len:int]
 word head-commit
     "git" cmd_new "rev-parse" cmd_arg "--short" cmd_arg "HEAD" cmd_arg bc_root @ bc_root_n @ cmd_cwd
     dup cmd_capture
@@ -246,15 +246,15 @@ word head-commit
     end
 end
 
-#new-times [*] -> [* | da]
 # An empty list of times for each file.
+[*] -> [* | da:ptr]
 word new-times
     16 da_new
     bc_files @ strlist_len for 16 da_new da_push end
 end
 
-#run [* | runs] -> [* | node]
 # Times each file RUNS times (after a warm-up compile).
+[* | runs:int] -> [* | node:ptr]
 word run
     new-times
     let runs times in
@@ -273,9 +273,9 @@ word run
     end
 end
 
-#base-path [*, base, base_len, path | path_len] -> [*, addr | len]
 # The file as the base compiles it: its own, or this tree's when it has none
 # (a new string; the first is for a compile in the base's directory).
+[*, base:ptr, base_len:int, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word base-path
     let ba bn pa pn in
         ba bn pa pn path_from
@@ -287,9 +287,9 @@ word base-path
     end
 end
 
-#run-ab [*, base, base_len | runs] -> [*, base_results | results]
 # Interleaved A/B: each round times every file in both trees, in an order
 # that alternates between rounds.
+[*, base:ptr, base_len:int | runs:int] -> [*, base_results:ptr | results:ptr]
 word run-ab
     new-times new-times
     let ba bn runs btimes times in
@@ -320,9 +320,9 @@ word run-ab
     end
 end
 
-#pct [*, sb, tenths | width] -> [* | sb]
 # A change in tenths of a percent, signed, one decimal, right-aligned in
 # WIDTH, and %.
+[*, sb:ptr, tenths:int | width:int] -> [* | sb:ptr]
 word pct
     let sb t w in
         16 strbuf_new t 0 >= if "+" strbuf_append end t 1 strbuf_append_fixed "%" strbuf_append
@@ -332,8 +332,8 @@ word pct
     end
 end
 
-#change [*, now | base] -> [* | tenths]
 # (now / base - 1) * 100 in tenths of a percent, rounded.
+[*, now:int | base:int] -> [* | tenths:int]
 word change
     let a b in
         a b - 2000 *
@@ -342,10 +342,10 @@ word change
     end
 end
 
-#compare [*, current, base, max_file | max_geomean] -> [* | ok]
 # Prints the comparison (each file, the total, the geometric mean of the
 # per-file changes); 0 when a limit given (tenths of a percent, or -99999
 # for none) is passed.
+[*, current:ptr, base:ptr, max_file:int | max_geomean:int] -> [* | ok:bool]
 word compare
     let cur base mf mg in
         1 0 int>float 0
@@ -416,15 +416,15 @@ word compare
     end
 end
 
-#limit [*, ap, name | name_len] -> [* | tenths]
 # A percentage option in tenths (-99999 without it).
+[*, ap:ptr, name:ptr | name_len:int] -> [* | tenths:any]
 word limit
     ap_get not if 2drop -99999 ret end
     str>float not if drop "bench_compile: a limit takes a number" fail-run end
     10 int>float f* fround float>int
 end
 
-#write-json [*, node, path | path_len] -> [*]
+[*, node:ptr, path:ptr | path_len:int] -> [*]
 word write-json
     let node pa pn in
         256 strbuf_new node 2 json_emit_pretty 10 strbuf_append_char strbuf_str

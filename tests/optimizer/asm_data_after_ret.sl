@@ -2,7 +2,8 @@
 # in a section of its own, is not code that is never reached.
 
 import stdlib.sl
-:asm nth [* | i:rax] -> [* | x:rax] {
+[* | i:int:rax] -> [* | any:rax]
+:asm nth {
     lea rcx, [rel .t]
     mov rax, [rcx + rax*8]
     jmp .out

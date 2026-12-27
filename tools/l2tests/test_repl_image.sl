@@ -6,20 +6,21 @@
 import ./tools_support.sl
 import ./repl_support.sl
 
-#typed [*, input | input_len] -> [*]
 # A REPL in the scratch directory that reads the input from a pipe.
+[*, input:ptr | input_len:int] -> [*]
 word typed
     let s sn in
-        scratch l2s-in "--repl" cmd_arg s sn cmd_stdin "NO_COLOR" "1" cmd_env 120000 cmd_timeout run
+        scratch compiler-path _sup_command "--repl" cmd_arg s sn cmd_stdin "NO_COLOR" "1" cmd_env 120000 cmd_timeout run
     end
     code 0 assert=
 end
 
-#opened [*, file, file_len, input | input_len] -> [*]
 # l2s --repl FILE, which reads the input from a pipe.
+[*, file:ptr, file_len:int, input:ptr | input_len:int] -> [*]
 word opened
     let f fn s sn in
-        scratch l2s-in "--repl" cmd_arg f fn cmd_arg s sn cmd_stdin "NO_COLOR" "1" cmd_env 120000 cmd_timeout run
+        # (a session is opened with the options it was saved with: none)
+        scratch compiler-path _sup_command "--repl" cmd_arg f fn cmd_arg s sn cmd_stdin "NO_COLOR" "1" cmd_env 120000 cmd_timeout run
     end
 end
 
@@ -33,7 +34,7 @@ word twice sq 2 * end
 \"some text\" drop text!
 import enum.sl
 enum C x y end
-kind Meter int
+type Meter int
 64 alloc dup 8 + 77 !
 &twice 3 as Meter
 :save s.l2i
@@ -57,7 +58,7 @@ word sq 1 end
     out "[repl] the saved session goes on: " assert-contains
     out "l2> 5\nl2> some text\n\nl2> 77\nl2> 32\n" assert-contains
     out "l2> 1\nl2> l2> 2\n" assert-contains
-    out "\nword twice sq 2 * end\nenum C x y end\nkind Meter int\nword sq 1 end\n" assert-contains
+    out "\nword twice sq 2 * end\nenum C x y end\ntype Meter int\nword sq 1 end\n" assert-contains
     "t.l2i" "word more sq end more puti cr
 g @ puti cr
 :reset
@@ -104,9 +105,9 @@ test "random sessions saved and opened twice are those never interrupted"
     end
 end
 
-#changed [*, name, name_len, at:int | n:int] -> [*]
 # s.l2i as the file NAME, the byte at `at` changed (not at -1), its first n
 # bytes (0: all).
+[*, name:ptr, name_len:int, at:int | n:int] -> [*]
 word changed
     let name name_len at n in
         "s.l2i" read-scratch str_copy

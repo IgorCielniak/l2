@@ -48,20 +48,20 @@ import is.sl
 #  Writer
 # ---------------------------------------------------------------------------
 
-#bw_fd [* | bw:ptr] -> [* | fd:Fd]
 # The descriptor the writer writes to.
+[* | bw:ptr] -> [* | fd:Fd]
 word bw_fd @ end
 
-#bw_buffered [* | bw:ptr] -> [* | n:int]
 # The number of bytes waiting in the buffer.
+[* | bw:ptr] -> [* | n:int]
 word bw_buffered 16 + @ end
 
-#bw_err [* | bw:ptr] -> [* | err:int]
 # 0, or the negative errno of the first write that failed.
+[* | bw:ptr] -> [* | err:int]
 word bw_err 32 + @ end
 
-#bw_new [*, fd:Fd | capacity:int] -> [* | own bw:ptr]
 # A writer on fd with a buffer of `capacity` bytes (at least 64).
+[*, fd:Fd | capacity:int] -> [* | own bw:ptr]
 word bw_new
     64 max
     let fd cap in
@@ -76,15 +76,15 @@ word bw_new
 end
 must-use
 
-#__bw_stdout_mem [*] -> [* | addr:ptr]
 # The memory of bw_stdout's writer, in the thread's block (core.sl's
 # tls): its 48-byte header, then its 4096-byte buffer.
+[*] -> [* | addr:ptr]
 word __bw_stdout_mem tls TLS_BW_STDOUT + end
 
-#bw_stdout [*] -> [* | bw:ptr]
 # A writer on stdout whose 4096-byte buffer is the thread's own (each
 # thread has one): nothing to free, but flush it (bw_flush or bw_free)
 # before the program (or the thread) ends.
+[*] -> [* | bw:ptr]
 word bw_stdout
     __bw_stdout_mem
     dup 24 + @ 0 == if
@@ -94,9 +94,9 @@ word bw_stdout
     end
 end
 
-#__bw_put [*, bw:ptr, addr:ptr | len:int] -> [*]
 # Writes len bytes straight to the writer's descriptor (all of them,
 # retrying partial writes) and records a failure.
+[*, bw:ptr, addr:ptr | len:int] -> [*]
 word __bw_put
     let bw addr len in
         bw 32 + @ 0 == if
@@ -106,8 +106,8 @@ word __bw_put
     end
 end
 
-#bw_flush [* | bw:ptr] -> [* | bw:ptr]
 # Writes out the buffered bytes.
+[* | bw:ptr] -> [* | bw:ptr]
 word bw_flush
     dup bw_buffered 0 > if
         dup dup 8 + @ over bw_buffered __bw_put
@@ -115,18 +115,18 @@ word bw_flush
     end
 end
 
-#bw_free [* | bw:ptr] -> [*]
 # Flushes the writer, then frees it (the static stdout writer is only
 # flushed).
+[* | bw:ptr] -> [*]
 word bw_free
     bw_flush
     dup 40 + @ dup 0 > if free else 2drop end
 end
 
-#bw_write [*, bw:ptr, addr:ptr | len:int] -> [* | bw:ptr]
 # Appends len bytes.  A piece that does not fit in the free room flushes
 # the buffer first; one at least as large as the whole buffer is written
 # directly.
+[*, bw:ptr, addr:ptr | len:int] -> [* | bw:ptr]
 word bw_write
     let bw addr len in
         bw 24 + @ bw bw_buffered - len < if
@@ -142,24 +142,24 @@ word bw_write
     end
 end
 
-#bw_char [*, bw:ptr | byte:byte] -> [* | bw:ptr]
 # Appends one byte.
+[*, bw:ptr | byte:int] -> [* | bw:ptr]
 word bw_char
     over dup bw_buffered swap 24 + @ >= if swap bw_flush swap end
     over dup 8 + @ swap bw_buffered + swap u8!
     dup 16 + dup @ 1 + !
 end
 
-#bw_cr [* | bw:ptr] -> [* | bw:ptr]
 # Appends a newline.
+[* | bw:ptr] -> [* | bw:ptr]
 word bw_cr 10 bw_char end
 
-#bw_line [*, bw:ptr, addr:ptr | len:int] -> [* | bw:ptr]
 # Appends the string and a newline.
+[*, bw:ptr, addr:ptr | len:int] -> [* | bw:ptr]
 word bw_line bw_write bw_cr end
 
-#__bw_digits [*, bw:ptr, n | base:int] -> [* | bw:ptr]
 # Appends the unsigned number n in base (2 to 16), lowercase digits.
+[*, bw:ptr, n:int | base:int] -> [* | bw:ptr]
 word __bw_digits
     let bw n base in
         n base _digits_len
@@ -172,12 +172,12 @@ word __bw_digits
     end
 end
 
-#bw_uint [*, bw:ptr | n] -> [* | bw:ptr]
 # Appends n as an unsigned decimal number.
+[*, bw:ptr | n:int] -> [* | bw:ptr]
 word bw_uint 10 __bw_digits end
 
-#bw_int [*, bw:ptr | n] -> [* | bw:ptr]
 # Appends n as a signed decimal number.
+[*, bw:ptr | n:int] -> [* | bw:ptr]
 word bw_int
     dup 0 < if
         swap 45 bw_char swap neg
@@ -186,28 +186,28 @@ word bw_int
 end
 wrapping
 
-#bw_hex [*, bw:ptr | n] -> [* | bw:ptr]
 # Appends n as an unsigned hexadecimal number (lowercase, no prefix).
+[*, bw:ptr | n:int] -> [* | bw:ptr]
 word bw_hex 16 __bw_digits end
 
 # ---------------------------------------------------------------------------
 #  Reader
 # ---------------------------------------------------------------------------
 
-#br_fd [* | br:ptr] -> [* | fd:Fd]
 # The descriptor the reader reads from.
+[* | br:ptr] -> [* | fd:Fd]
 word br_fd @ end
 
-#br_buffered [* | br:ptr] -> [* | n:int]
 # The number of bytes read from the descriptor and not handed out yet.
+[* | br:ptr] -> [* | n:int]
 word br_buffered dup 24 + @ swap 16 + @ - end
 
-#br_err [* | br:ptr] -> [* | err:int]
 # 0, or the negative errno of a read that failed.
+[* | br:ptr] -> [* | err:int]
 word br_err 40 + @ dup 0 > if drop 0 end end
 
-#br_new [*, fd:Fd | capacity:int] -> [* | own br:ptr]
 # A reader on fd with a buffer of `capacity` bytes (at least 16).
+[*, fd:Fd | capacity:int] -> [* | own br:ptr]
 word br_new
     16 max
     let fd cap in
@@ -222,18 +222,18 @@ word br_new
 end
 must-use
 
-#br_free [* | br:ptr] -> [*]
 # Frees the reader (the descriptor stays open).
+[* | br:ptr] -> [*]
 word br_free
     dup 8 + @ over 32 + @ free
     48 free
 end
 
-#__br_fill [* | br:ptr] -> [* | n:int]
 # Reads more input after the buffered bytes: first moves them to the start
 # of the buffer, and doubles the buffer when they fill it.  The result is
 # the number of bytes read, 0 at the end of input, or a negative errno; the
 # end and errors are remembered and later fills return 0 at once.
+[* | br:ptr] -> [* | n:int]
 word __br_fill
     let br in
         br 40 + @ 0 != if
@@ -267,8 +267,8 @@ word __br_fill
     end
 end
 
-#br_getc [* | br:ptr] -> [* | byte:byte]
 # The next byte, or -1 at the end of input (or after an error).
+[* | br:ptr] -> [* | byte:int]
 word br_getc
     dup br_buffered 0 == if
         dup __br_fill 0 <= if drop -1 ret end
@@ -277,8 +277,8 @@ word br_getc
     swap 16 + dup @ 1 + !
 end
 
-#br_peek [* | br:ptr] -> [* | byte:byte]
 # The next byte without consuming it, or -1 at the end of input.
+[* | br:ptr] -> [* | byte:int]
 word br_peek
     dup br_buffered 0 == if
         dup __br_fill 0 <= if drop -1 ret end
@@ -286,9 +286,9 @@ word br_peek
     dup 8 + @ swap 16 + @ + u8@
 end
 
-#br_read [*, br:ptr, buf:ptr | len:int] -> [* | n:int]
 # Reads up to len bytes into buf: what is buffered, else one read.  The
 # result is the number of bytes, 0 at the end of input, or a negative errno.
+[*, br:ptr, buf:ptr | len:int] -> [* | n:int]
 word br_read
     let br buf len in
         br br_buffered 0 == if
@@ -317,11 +317,11 @@ word br_read
     end
 end
 
-#br_until [*, br:ptr | delim:int] -> [*, tmp addr:ptr, len:int | ok:flag]
 # The text up to the next delim byte, which is consumed but not included.
 # At the end of input the rest is returned (ok 1) if there is any, else
 # ok is 0 (and addr len are 0 0).  The text stays valid until the next
 # read from this reader.
+[*, br:ptr | delim:int] -> [*, tmp addr:ptr, len:int | ok:bool]
 word br_until
     0 let br delim scanned in
         begin
@@ -346,12 +346,12 @@ word br_until
     end
 end
 
-#br_line [* | br:ptr] -> [*, tmp addr:ptr, len:int | ok:flag]
 # The next line without its '\n'; see br_until.
+[* | br:ptr] -> [*, tmp addr:ptr, len:int | ok:bool]
 word br_line 10 br_until end
 
-#br_skip_space [* | br:ptr] -> [* | br:ptr]
 # Consumes spaces, tabs, newlines and carriage returns.
+[* | br:ptr] -> [* | br:ptr]
 word br_skip_space
     begin
         dup br_peek
@@ -361,11 +361,11 @@ word br_skip_space
     again
 end
 
-#__br_int_at [*, p:ptr | end:ptr] -> [*, n:int | next:ptr]
 # The integer at p after white space, as br_int reads it, and the address
 # after its last digit; 0 0 when it has no digit, or does not end before
 # end.
-:asm __br_int_at [*, p:ptr:rsi | end_:ptr:rdi] -> [*, n:int:rax | next:ptr:rsi] {
+[*, p:ptr:rsi | end_:ptr:rdi] -> [*, n:int:rax | next:ptr:rsi]
+:asm __br_int_at {
     ; rax the number, edx the byte (rsi is after it), r8 -1 after a '-', else 0
     xor eax, eax
 .space:
@@ -413,10 +413,10 @@ end
 }
 ;
 
-#br_int [* | br:ptr] -> [*, n:int | ok:flag]
 # Skips white space, then reads a decimal integer with an optional '-'.
 # ok is 0 (and n 0) when the input ends or no digit follows; the byte after
 # the number is not consumed.  Numbers outside the 64-bit range wrap.
+[* | br:ptr] -> [*, n:int | ok:bool]
 word br_int
     # (one that is all in the buffer, at once)
     dup 8 + @ over 16 + @ + over dup 8 + @ swap 24 + @ + __br_int_at

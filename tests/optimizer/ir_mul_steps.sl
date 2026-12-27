@@ -5,7 +5,7 @@ import stdlib.sl
 # c * 2^n (lea, shl) and 1 + s * c (lea, lea), c 3, 5 or 9 and s 2, 4 or 8.
 # A remainder's quotient times the divisor is made the same way.
 
-#products [* | x] -> [* | y]
+[* | int] -> [* | y:int]
 word products
     let x in
         x 6 * x 7 * bxor x 11 * bxor x 13 * bxor x 24 * bxor
@@ -16,10 +16,10 @@ end noinline
 wrapping
 
 # in place: the product's register is the factor's (1 + s * c: imul)
-#in_place [* | x] -> [* | y]
+[* | int] -> [* | y:int]
 word in_place 13 * 1 + end noinline
 
-#remainders [* | x] -> [* | y]
+[* | int] -> [* | y:int]
 word remainders
     let x in
         x 13 % x 25 % 100 * + x 6 % 10000 * + x 7 % 1000000 * +

@@ -68,31 +68,29 @@ Asm definition
     body: (asm_body)))
 
 ================================================================================
-Asm definition with declared operands
+A stack effect above a definition
 ================================================================================
 
-:asm keep [*, x | y:int:rax] -> [*, x | z:rax] { inc rax } ;
+[*, x:any | y:int:rax] -> [*, x:any | int:rax]
+:asm keep { inc rax } ;
+[int    # the first
+ cmp:(ptr ptr -> int)
+ -> ptr || int]  R: [* | int] -> [*]
+word more [ 1 2 ] end
 
 --------------------------------------------------------------------------------
 
 (source_file
+  (effect)
   (asm_definition
     name: (word)
-    operands: (asm_operands
-      (asm_side
-        (asm_operand
-          name: (name))
-        (asm_operand
-          name: (name)
-          kind: (kind)
-          register: (register)))
-      (asm_side
-        (asm_operand
-          name: (name))
-        (asm_operand
-          name: (name)
-          register: (register))))
-    body: (asm_body)))
+    body: (asm_body))
+  (effect)
+  (word_definition
+    name: (word)
+    (list
+      (number)
+      (number))))
 
 ================================================================================
 Asm definition with effects
@@ -189,8 +187,8 @@ embed LOGO "logo.txt"
 Kinds
 ================================================================================
 
-kind Fd int
-kind Span (ptr int)
+type Fd int
+type Span (ptr int)
 
 --------------------------------------------------------------------------------
 

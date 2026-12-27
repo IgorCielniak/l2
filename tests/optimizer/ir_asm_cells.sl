@@ -5,7 +5,7 @@ import stdlib.sl
 # return stack's stay in registers, and a join after such a call on one way
 # moves r12 on the other way, its values kept in registers.
 
-#asm_sum [*, a | b] -> [* | s]
+[*, a:any | b:any] -> [* | s:any]
 :asm asm_sum {
     mov rax, [r12]
     add r12, 8
@@ -13,7 +13,7 @@ import stdlib.sl
 }
 ;
 
-#asm_pair [* | a] -> [*, a | b]
+[* | a] -> [*, a | b:any]
 :asm asm_pair {
     mov rax, [r12]
     lea rcx, [rax + 1]
@@ -25,7 +25,7 @@ import stdlib.sl
 # a word called (a loop, local labels, a return in the middle) that keeps
 # to its cells and leaves r12 alone: only its arguments written, the
 # return stack's values not
-#find_byte [*, addr, n | b] -> [*, addr, idx | found]
+[*, addr:ptr, n:int | b:any] -> [*, addr:ptr, idx:int | found:any]
 :asm find_byte {
     mov rax, [r12]
     mov rcx, [r12 + 8]
@@ -50,7 +50,7 @@ import stdlib.sl
 ;
 
 # one that moves r12 itself: the general way (everything written)
-#rot_cells [*, a, b | c] -> [*, b, c | a]
+[*, a, b | c] -> [*, b, c | a]
 :asm rot_cells {
     sub r12, 8
     mov rax, [r12 + 24]
@@ -64,19 +64,19 @@ import stdlib.sl
 }
 ;
 
-#find_twice [*, s | n] -> [* | v]
+[*, s:ptr | n:int] -> [* | v:any]
 word find_twice
     1000 >r 2dup 108 find_byte r> swap >r + nip
     >r 2dup 111 find_byte r> swap >r swap >r nip r> + r> r> * + nip nip
 end noinline
 
-#rotated [*, a, b | c] -> [* | v]
+[*, a:int, b:int | c:int] -> [* | v:int]
 word rotated 7 >r rot_cells r> * - * end noinline
 
 # :asm put in place that changes most registers, values living across it:
 # they keep registers it changes (rbx and r14 taken), stored when made and
 # read back after it
-#clobber_most [* | a] -> [* | b]
+[* | a:any] -> [* | b:any]
 :asm clobber_most {
     mov rcx, 1
     mov rsi, 2
@@ -89,7 +89,7 @@ word rotated 7 >r rot_cells r> * - * end noinline
 }
 ;
 
-#pressure [*, a, b | c] -> [* | v]
+[*, a:int, b:int | c:int] -> [* | v:int]
 word pressure
     let a b c in
         a 1 + b 2 * c 3 - a b * b c + a c bxor
@@ -98,13 +98,13 @@ word pressure
     end
 end noinline
 
-#below [*, x, y | z] -> [* | v]
+[*, int, y:int | z:int] -> [* | v:any]
 word below
     >r 2dup asm_sum r@ asm_pair asm_sum * + r> + swap -
 end noinline
 
 # a call on one way only, the values around it kept
-#one_way [*, x | y] -> [* | v]
+[*, int | y:int] -> [* | v:any]
 word one_way
     over 0 > if 2dup asm_sum else 0 end + +
 end noinline

@@ -5,8 +5,8 @@ import stdlib.sl
 import except.sl
 import quot.sl
 
-#one [*] -> [*]
 # Injects `1 puti`.
+[*] -> [*]
 word one
     ct-parser-current
     let t in
@@ -16,8 +16,8 @@ word one
 end
 immediate compile-only
 
-#two [*] -> [*]
 # Injects `one 2 puti`: an injected word that injects.
+[*] -> [*]
 word two
     ct-parser-current
     let t in
@@ -28,7 +28,7 @@ word two
 end
 immediate compile-only
 
-#leaves [* | n] -> [*]
+[* | n:int] -> [*]
 word leaves
     let n in
         defer "<" write_buf two one ">" puts end

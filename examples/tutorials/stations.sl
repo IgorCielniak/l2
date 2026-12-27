@@ -25,8 +25,8 @@ struct Station
   field count i64
 end
 
-#station-of [*, map, name | name_len] -> [* | s:Station]
 # The station's record, made when the name is new.
+[*, map:ptr, name:ptr | name_len:int] -> [* | s:Station]
 word station-of
   let map name:str in
     map name smap_find not if
@@ -40,8 +40,8 @@ word station-of
   end
 end
 
-#tenths [*, addr | len] -> [* | n]
 # "-12.3" as -123.
+[*, addr:ptr | len:int] -> [* | n:int]
 word tenths
   let s:str in
     0 s.len for i in
@@ -53,7 +53,7 @@ word tenths
   end
 end
 
-#add-line [*, map, line | line_len] -> [*]
+[*, map:ptr, line:ptr | line_len:int] -> [*]
 word add-line
   ';' str_cut drop let map name:str number:str in
     map name station-of
@@ -67,10 +67,10 @@ word add-line
   end
 end
 
-#tenth [* | n] -> [* | x:float]
+[* | n:int] -> [* | float]
 word tenth int>float 10.0 / end
 
-#print-station [*, map, name | name_len] -> [*]
+[*, map:ptr, name:ptr | name_len:int] -> [*]
 word print-station
   let map name:str in
     map name station-of let s:Station in

@@ -10,11 +10,11 @@ import ./sqlite_support.sl
 import sqlite_write.sl
 import short_circuit.sl
 
-#require-sqlite3 [*] -> [*]
+[*] -> [*]
 word require-sqlite3 sqlite3? not if "sqlite3 is not installed" skip-test end end
 
-#holds-together [* | path:str] -> [*]
 # The file is in order, and sqlite3 says so too when it is there.
+[* | path:str] -> [*]
 word holds-together
     let path:str in
         path db-problems "" assert-str=
@@ -22,16 +22,16 @@ word holds-together
     end
 end
 
-#rows-of [*, db:Sqlite | table:str] -> [*, addr | len]
+[*, db:Sqlite | table:str] -> [*, addr:ptr | len:int]
 word rows-of sq_rows 64 strbuf_new let c:SqRows sb in sb c rows-text sb strbuf_detach end end
 
-#made [* | name:str] -> [* | db:Sqlite]
 # A new database in the scratch directory.
+[* | name:str] -> [* | db:Sqlite]
 word made
     scratch-path let path:str in path exists? if path unlink drop end path sq_create end
 end
 
-#ints [*, n | m] -> [* | vs:SqValues]
+[*, n:int | m:int] -> [* | vs:SqValues]
 word ints sq_values_new let n m vs:SqValues in vs n sq_add_int vs m sq_add_int vs end end
 
 # ---------------------------------------------------------------------------
@@ -218,8 +218,8 @@ test "tables and indexes made and dropped"
     "a.db" scratch-path sq_open let db:Sqlite in db.user_version@ 41 assert= db sq_close end
 end
 
-#any-value [*, vs:SqValues | n:int] -> [*]
 # Adds a value of any kind, often one of a few that are nearly alike.
+[*, vs:SqValues | n:int] -> [*]
 word any-value
     let vs:SqValues n in
         n match
@@ -243,8 +243,8 @@ word any-value
     end
 end
 
-#index-text [*, db:Sqlite | name:str] -> [*, addr | len]
 # The rows of the index's table in its order.
+[*, db:Sqlite | name:str] -> [*, addr:ptr | len:int]
 word index-text sq_rows_by 64 strbuf_new let c:SqRows sb in sb c rows-text sb strbuf_detach end end
 
 test-each "an index of rows that are there is the one that the rows make one by one"
@@ -515,8 +515,8 @@ end
 
 const FAMILY "CREATE TABLE p(id INTEGER PRIMARY KEY, x INT, y TEXT COLLATE NOCASE, UNIQUE(x, y));CREATE TABLE c(id INTEGER PRIMARY KEY, a INT REFERENCES p, b TEXT REFERENCES p(id) ON DELETE NO ACTION, x TEXT, y, FOREIGN KEY(y, x) REFERENCES p(y, x));CREATE INDEX ca ON c(a);CREATE TABLE s(id INTEGER PRIMARY KEY, up INT REFERENCES s(id), k TEXT UNIQUE, kk REFERENCES s(k));CREATE TABLE w(a TEXT, b INT, PRIMARY KEY(b, a)) WITHOUT ROWID;CREATE TABLE d(m INT, n TEXT, FOREIGN KEY(m, n) REFERENCES w)"
 
-#some-value [*, vs:SqValues | sql:ptr] -> [*]
 # A value of few, so that many are alike: to the row, and to the statement.
+[*, vs:SqValues | sql:ptr] -> [*]
 word some-value
     let vs:SqValues sql in
         9 below match
@@ -530,9 +530,9 @@ word some-value
     end
 end
 
-#family-change [*, db:Sqlite | sql:ptr] -> [* | done:flag]
 # A change of one row, and the statement that says the same: 0 when it is
 # refused.
+[*, db:Sqlite | sql:ptr] -> [* | done:bool]
 word family-change
     sq_values_new let db:Sqlite sql vs:SqValues in
         defer vs sq_values_free end
@@ -720,7 +720,7 @@ end
 #  Transactions
 # ---------------------------------------------------------------------------
 
-#left-by-ret [*, db:Sqlite | n] -> [*]
+[*, db:Sqlite | n:int] -> [*]
 word left-by-ret
     let db:Sqlite n in
         db sq-transaction
@@ -855,8 +855,8 @@ global steps                    # a da of Steps, or 0: nobody looks
 global database-fd
 global fail-at                  # the step that fails, or -1
 
-#step [*, what, fd, at, bytes | n] -> [* | err]
 # Notes the step; an error for the one that is to fail.
+[*, what:int, fd:Fd, at:int, bytes:ptr | n:int] -> [* | err:int]
 word step
     let what fd at bytes n in
         steps @ 0 == if 0 ret end
@@ -870,22 +870,22 @@ word step
     end
 end
 
-#_sq_put [*, fd:Fd, buf:ptr, n:int | off:int] -> [* | err:int]
+[*, fd:Fd, buf:ptr, n:int | off:int] -> [* | err:int]
 priority 1
 word _sq_put let fd buf n off in 0 fd off buf n step ?ret drop fd buf n off syscall.pwrite64 dup n == if drop 0 end end end
-#_sq_sync [* | fd:Fd] -> [* | err:int]
+[* | fd:Fd] -> [* | err:int]
 priority 1
 word _sq_sync let fd in 1 fd 0 0 0 step ?ret drop 0 end end
-#_sq_cut [*, fd:Fd | size:int] -> [* | err:int]
+[*, fd:Fd | size:int] -> [* | err:int]
 priority 1
 word _sq_cut let fd size in 2 fd size 0 0 step ?ret drop fd size syscall.ftruncate end end
-#_sq_make [*, path:str | mode:int] -> [* | fd:int]
+[*, path:str | mode:int] -> [* | fd:int]
 priority 1
 word _sq_make let path:str mode in 3 -1 0 0 0 step ?ret drop path O_RDWR O_CREAT bor O_TRUNC bor mode open_file as int end end
-#_sq_remove [* | path:str] -> [* | err:int]
+[* | path:str] -> [* | err:int]
 priority 1
 word _sq_remove let path:str in 4 -1 0 0 0 step ?ret drop path unlink end end
-#_sq_sync_dir [* | path:str] -> [*]
+[* | path:str] -> [*]
 priority 1
 word _sq_sync_dir let path:str in 5 -1 0 0 0 step drop end end
 
@@ -899,8 +899,8 @@ struct Disk
 end
 const DISK_ROOM 4000000
 
-#disk-do [*, d:Disk, s:Step | part] -> [*]
 # Does a write or a cut: all of it (part 0), or some of its sectors.
+[*, d:Disk, s:Step | part:int] -> [*]
 word disk-do
     let d:Disk s:Step part in
         s.what@ 2 == if s.at@ d.size! ret end
@@ -920,7 +920,7 @@ word disk-do
     end
 end
 
-#disk-sync [* | d:Disk] -> [*]
+[* | d:Disk] -> [*]
 word disk-sync
     let d:Disk in
         d.waiting@ da_len for i in d d.waiting@ i da_get as Step 0 disk-do end
@@ -928,10 +928,10 @@ word disk-sync
     end
 end
 
-#disks-after [*, list, db:Disk, j:Disk, n | cut] -> [*]
 # What the disk has when the program is stopped before step n (cut 0), or
 # the power is cut there: then what was not synced is there, not there, or
 # half.
+[*, list:ptr, db:Disk, j:Disk, n:int | cut:int] -> [*]
 word disks-after
     let list db:Disk j:Disk n cut in
         n for i in
@@ -962,7 +962,7 @@ word disks-after
     end
 end
 
-#disk-new [* | bytes:str] -> [* | d:Disk]
+[* | bytes:str] -> [* | d:Disk]
 word disk-new
     let b:str in
         Disk.size halloc as Disk let d:Disk in
@@ -973,7 +973,7 @@ word disk-new
     end
 end
 
-#disk-set [*, d:Disk | bytes:str] -> [*]
+[*, d:Disk | bytes:str] -> [*]
 word disk-set
     let d:Disk b:str in
         d.bytes@ b memcpy 2drop  b.len d.size!  1 d.there!  1 d.named!
@@ -981,8 +981,8 @@ word disk-set
     end
 end
 
-#disks-write [*, path:str, db:Disk | j:Disk] -> [*]
 # Makes the files that a program finds after it.
+[*, path:str, db:Disk | j:Disk] -> [*]
 word disks-write
     let path:str db:Disk j:Disk in
         path db.bytes@ db.size@ file_write 0 assert>=
@@ -993,7 +993,7 @@ word disks-write
     end
 end
 
-#steps-free [* | list] -> [*]
+[* | list:ptr] -> [*]
 word steps-free
     let list in
         list da_len for i in list i da_get as Step let s:Step in s.bytes@ if s.bytes@ hfree end s hfree end end
@@ -1001,9 +1001,9 @@ word steps-free
     end
 end
 
-#the-change [*, db:Sqlite | which] -> [*]
 # Changes that take pages of all kinds: some become free, some are used
 # again, the file grows.
+[*, db:Sqlite | which:int] -> [*]
 word the-change
     let db:Sqlite which in
         which match
@@ -1026,8 +1026,8 @@ word the-change
     end
 end
 
-#a-base [* | path:str] -> [*]
 # The database before the change.
+[* | path:str] -> [*]
 word a-base
     let path:str in
         path exists? if path unlink drop end
@@ -1041,9 +1041,9 @@ word a-base
     end
 end
 
-#text-after [* | path:str] -> [*, addr | len]
 # The rows of the file after a writer has opened it, which undoes what is
 # half done.
+[* | path:str] -> [*, addr:ptr | len:int]
 word text-after
     let path:str in
         path sq_open_write sq_close
@@ -1052,7 +1052,7 @@ word text-after
     end
 end
 
-#either [*, text:str, old:str | new:str] -> [* | is-new]
+[*, text:str, old:str | new:str] -> [* | is-new:int]
 word either
     let text:str old:str new:str in
         text new streq if 1 ret end
@@ -1211,8 +1211,8 @@ test "the journal of another program is undone, one of a program at work is not"
     end
 end
 
-#long-text [*, id | round] -> [*, addr | len]
 # The text of row id: up to 5000 bytes that begin with its number.
+[*, id:int | round:int] -> [*, addr:ptr | len:int]
 word long-text
     let id round in
         id 1009 * round 731 * + 5000 % 64 strbuf_new let n sb in
@@ -1272,9 +1272,9 @@ test "walks and long values whose pages are all over the file, with little memor
     end
 end
 
-#walk-count [*, c:SqRows | vals:ptr] -> [* | n:int]
 # How many rows the walk has: each must be one that is there, and those with
 # the same value in the order of their rowids.
+[*, c:SqRows | vals:ptr] -> [* | n:int]
 word walk-count
     0 -1 -1 let c:SqRows vals n last id in
         while c sq_next do
@@ -1288,7 +1288,7 @@ word walk-count
     end
 end
 
-#between [*, vals:ptr, lo:int | hi:int] -> [* | n:int]
+[*, vals:ptr, lo:int | hi:int] -> [* | n:int]
 word between
     0 let vals lo hi n in
         vals da_len for i in vals i da_get let a in a 0 >= a lo >= and a hi <= and if 1 n+! end end end
@@ -1296,7 +1296,7 @@ word between
     end
 end
 
-#values-of [* | a:int] -> [* | vs:SqValues]
+[* | a:int] -> [* | vs:SqValues]
 word values-of sq_values_new let a vs:SqValues in vs a sq_add_int vs end end
 
 # Walks look for the next key from the place of the one before (sq_find, and

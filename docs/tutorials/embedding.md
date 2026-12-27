@@ -56,7 +56,7 @@ after the rule. When the text has an error, the price stays as it is.
 import stdlib.sl
 import eval.sl
 
-#with-rule [*, price:int | rule:str] -> [* | price:int]
+[*, price:int | rule:str] -> [* | price:int]
 word with-rule
   2drop
 end
@@ -87,7 +87,7 @@ end
 import stdlib.sl
 import eval.sl
 
-#with-rule [*, price:int | rule:str] -> [* | price:int]
+[*, price:int | rule:str] -> [* | price:int]
 word with-rule eval drop end
 ```
 
@@ -107,7 +107,7 @@ the price stays as it is.
 import stdlib.sl
 import eval.sl
 
-#discounted [*, price:int | rules:str] -> [* | price:int]
+[*, price:int | rules:str] -> [* | price:int]
 word discounted
   let price rules:str in
     # your code goes here
@@ -148,7 +148,7 @@ end
 import stdlib.sl
 import eval.sl
 
-#discounted [*, price:int | rules:str] -> [* | price:int]
+[*, price:int | rules:str] -> [* | price:int]
 word discounted
   let price rules:str in
     rules eval not if price ret end
@@ -178,6 +178,7 @@ word discount let price in price 100 > if price 10 - else price end end end
 import stdlib.sl
 import eval.sl
 
+[* | price:int] -> [* | tax:int]
 preserve word tax let price in price 3 * 100 / end end
 
 word main
@@ -227,7 +228,7 @@ each of them. Compile it once. When the text has an error, the cells stay as the
 import stdlib.sl
 import eval.sl
 
-#change-all [*, cells:ptr, n:int | rule:str] -> [*]
+[*, cells:ptr, n:int | rule:str] -> [*]
 word change-all
   compile-word let cells n rule in
     # your code goes here
@@ -267,7 +268,7 @@ end
 import stdlib.sl
 import eval.sl
 
-#change-all [*, cells:ptr, n:int | rule:str] -> [*]
+[*, cells:ptr, n:int | rule:str] -> [*]
 word change-all
   compile-word let cells n rule in
     rule 0 == if ret end
@@ -434,7 +435,7 @@ import l2build.sl
 word main
     l2_build_new let b in
         b "main.sl" "import stdlib.sl\nimport rules.sl\nword main 3 half oops 0 end\n" l2_build_source
-        b "rules.sl" "word half 2 / end\n" l2_build_source
+        b "rules.sl" "[* | n:int] -> [* | int]\nword half 2 / end\n" l2_build_source
         b "--check" l2_build_option
         b l2_build_run "status %d\n" printf
         b l2_build_diags for i in
@@ -471,13 +472,13 @@ To run `l2s` itself for many files, use a [build script](build.md).
 <!-- exercise: mistakes -->
 
 `mistakes` shall leave how many messages the compiler has for a program that is given as a
-text. There is only the comment yet. Write the whole word, and free what it makes.
+text. There is only the effect yet. Write the whole word, and free what it makes.
 
 ```l2 start
 import stdlib.sl
 import l2build.sl
 
-#mistakes [* | source:str] -> [* | n:int]
+[* | source:str] -> [* | n:int]
 ```
 
 ```l2 tests
@@ -515,7 +516,7 @@ end
 import stdlib.sl
 import l2build.sl
 
-#mistakes [* | source:str] -> [* | n:int]
+[* | source:str] -> [* | n:int]
 word mistakes
   let source:str in
     l2_build_new let b in

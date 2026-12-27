@@ -31,7 +31,7 @@ import time.sl
 import short_circuit.sl
 import is.sl
 
-#usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word usage
     "usage: l2 bisect [OPTIONS] GOOD [BAD] -- COMMAND [ARGS]
        l2 bisect --time [OPTIONS] GOOD [BAD] -- COMMAND [ARGS]
@@ -114,21 +114,21 @@ global g_same                   # --bench: 1 when the program is GOOD's own, 2 w
 #  The end of a run
 # ---------------------------------------------------------------------------
 
-#dir-path [*, name | name_len] -> [*, addr | len]
 # A path in the run's directory (a new string).
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word dir-path g_dir @ g_dirn @ 2swap path_join end
 
-#cleanup [*] -> [*]
 # The worktrees and the directory taken away.
+[*] -> [*]
 word cleanup
     g_trees @ not if ret end
     0 g_trees!
     g_dir @ g_dirn @ drop-dir
 end
 
-#drop-dir [*, dir | dir_len] -> [*]
 # A run's directory, its worktrees out of git's list of them first (only
 # those: a prune would also drop one of the user's whose disk is not there).
+[*, dir:ptr | dir_len:int] -> [*]
 word drop-dir
     let d dn in
         "tree good" split_ws
@@ -148,21 +148,21 @@ word drop-dir
     end
 end
 
-#leave [* | code] -> [*]
+[* | code:int] -> [*]
 word leave cleanup exit end
 
-#fail [*, addr | len] -> [*]
 # The message, and exit status 1.
+[*, addr:ptr | len:int] -> [*]
 word fail "l2 bisect: " 2swap str_cat eputs 1 leave end
 
-#wrong [*, addr | len] -> [*]
 # A wrong use: the message, and exit status 2.
+[*, addr:ptr | len:int] -> [*]
 word wrong "l2 bisect: " 2swap str_cat " (l2 bisect --help)" str_cat eputs 2 leave end
 
-#check-stop [*] -> [*]
+[*] -> [*]
 word check-stop g_stop @ if "\nl2 bisect: interrupted" eputs 130 leave end end
 
-#on-stop [* | sig] -> [*]
+[* | sig:any] -> [*]
 word on-stop drop 1 g_stop! end
 callback void on-stop(int sig)
 
@@ -170,16 +170,16 @@ callback void on-stop(int sig)
 #  Commands
 # ---------------------------------------------------------------------------
 
-#git-env [* | cmd] -> [* | cmd]
 # The command knows no repository but the one it is told, and speaks English.
+[* | cmd:ptr] -> [* | cmd:ptr]
 word git-env
     "GIT_DIR" cmd_unset_env "GIT_WORK_TREE" cmd_unset_env "GIT_INDEX_FILE" cmd_unset_env "GIT_PREFIX" cmd_unset_env
     "LC_ALL" "C" cmd_env
 end
 
-#git-in [*, dir, dir_len, args | args_len] -> [*, out, out_len | code]
 # git in the directory, with the arguments (split at spaces): what it
 # prints, trimmed, and its exit code.  No hook of the repository runs.
+[*, dir:ptr, dir_len:int, args:ptr | args_len:int] -> [*, out:ptr, out_len:int | code:int]
 word git-in
     split_ws
     let d dn sl in
@@ -196,8 +196,8 @@ word git-in
     end
 end
 
-#git-out [*, args | args_len] -> [*, out | out_len]
 # git's answer in the user's repository; a failure ends the run.
+[*, args:ptr | args_len:int] -> [*, out:ptr | out_len:int]
 word git-out
     2dup g_repo @ g_repon @ 2swap git-in
     let aa an oa on code in
@@ -206,12 +206,12 @@ word git-out
     end
 end
 
-#log-path [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word log-path "log" dir-path end
 
-#wait4 [* | pid] -> [*, us | code]
 # Waits for the program (until Ctrl-C, which ends it and all it started):
 # the CPU time it and its children took, and its exit code.
+[* | pid:Pid] -> [*, us:any | code:int]
 word wait4
     let pid in
         pid pidfd_open
@@ -234,9 +234,9 @@ word wait4
     check-stop
 end
 
-#run-logged [* | cmd] -> [*, us | code]
 # The command run (and freed), what it prints in the log, or shown with
 # --verbose: its CPU time and exit code.
+[* | cmd:ptr] -> [*, us:any | code:int]
 word run-logged
     let cmd in
         cmd "" cmd_stdin cmd_group git-env drop
@@ -250,12 +250,12 @@ word run-logged
     end
 end
 
-#shell-cmd [*, line | line_len] -> [* | cmd]
+[*, line:ptr | line_len:int] -> [* | cmd:ptr]
 word shell-cmd let a n in "/bin/sh" cmd_new "-c" cmd_arg a n cmd_arg end end
 
-#log-why [*] -> [*, addr | len]
 # What the log says about a failure: its first line with an error, else its
 # last line.
+[*] -> [*, addr:ptr | len:int]
 word log-why
     g_verbose @ if "" ret end
     log-path file_read not if 2drop "" ret end
@@ -279,18 +279,18 @@ end
 #  A commit's tree, and its build
 # ---------------------------------------------------------------------------
 
-#in-tree [*, tree, tree_len, path | path_len] -> [*, addr | len]
+[*, tree:ptr, tree_len:int, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word in-tree path_join end
 
-#work-dir [*, tree | tree_len] -> [*, addr | len]
 # The directory of the tree the user is in, in the repository.
+[*, tree:ptr | tree_len:int] -> [*, addr:ptr | len:int]
 word work-dir
     let t tn in t tn g_prefix @ g_prefixn @ path_join 2dup is_dir? not if 2drop t tn end end
 end
 
-#l2-exe [*] -> [*, addr | len]
 # The l2 this tool belongs to: beside it in build/, or above an install's
 # tools/.
+[*] -> [*, addr:ptr | len:int]
 word l2-exe
     "/proc/self/exe" realpath ignore path_dir
     let d dn in
@@ -300,9 +300,9 @@ word l2-exe
     end
 end
 
-#l2s-exe [*, tree | tree_len] -> [*, addr | len]
 # The compiler for --bench: the commit's own in the L2 repository, else
 # this installation's.
+[*, tree:ptr | tree_len:int] -> [*, addr:ptr | len:int]
 word l2s-exe
     let t tn in
         g_l2s @ if t tn "selfhost/l2s" path_join ret end
@@ -315,10 +315,10 @@ word l2s-exe
     end
 end
 
-#bench-build-l2s [*, tree | tree_len] -> [* | code]
 # The compiler of the tree, for --bench: one stage from its seed, which
 # makes the same programs as the fixed point and takes a third of the time;
 # when that fails, ./build.sh's.
+[*, tree:ptr | tree_len:int] -> [* | code:int]
 word bench-build-l2s
     let t tn in
         t tn "selfhost/seed/l2s" path_join is_file? if
@@ -329,7 +329,7 @@ word bench-build-l2s
     end
 end
 
-#build-tree [*, tree | tree_len] -> [* | ok]
+[*, tree:ptr | tree_len:int] -> [* | ok:bool]
 word build-tree
     let t tn in
         g_no_build @ if 1 ret end
@@ -348,8 +348,8 @@ word build-tree
     end
 end
 
-#copy-over [*, tree, tree_len, path | path_len] -> [*]
 # The user's file (a path in the repository) as it is now, put in the tree.
+[*, tree:ptr, tree_len:int, path:ptr | path_len:int] -> [*]
 word copy-over
     let t tn p pn in
         t tn p pn path_join
@@ -360,8 +360,8 @@ word copy-over
     end
 end
 
-#in-repo [*, path | path_len] -> [*, rel, rel_len | flag]
 # An absolute path's in the user's repository, and whether it is in it.
+[*, path:ptr | path_len:int] -> [*, rel:ptr, rel_len:int | bool]
 word in-repo
     let a n in
         g_repo @ g_repon @ "/" str_cat
@@ -371,9 +371,9 @@ word in-repo
     end
 end
 
-#copy-tests [*, tree | tree_len] -> [*]
 # The tests PATTERN names as they are now: a new test finds what broke
 # before it was written.
+[*, tree:ptr | tree_len:int] -> [*]
 word copy-tests
     let t tn in
         g_test @ g_testn @ "test_" starts_with? if
@@ -391,11 +391,11 @@ word copy-tests
     end
 end
 
-#suite-name [*] -> [*, addr | len]
 # --test test_NAME:PATTERN's test_NAME.
+[*] -> [*, addr:ptr | len:int]
 word suite-name g_test @ g_testn @ 2dup 58 index_of_byte dup 0 < if drop else nip end end
 
-#test-cmd [*, tree | tree_len] -> [* | cmd]
+[*, tree:ptr | tree_len:int] -> [* | cmd:ptr]
 word test-cmd
     let t tn in
         "bash" cmd_new "tools/l2tests/run.sh" cmd_arg t tn cmd_cwd
@@ -411,8 +411,8 @@ word test-cmd
     end
 end
 
-#user-cmd [*, tree | tree_len] -> [* | cmd]
 # COMMAND, to be run in the tree.
+[*, tree:ptr | tree_len:int] -> [* | cmd:ptr]
 word user-cmd
     let t tn in
         g_testn @ if t tn test-cmd ret end
@@ -431,11 +431,11 @@ end
 #  Speed
 # ---------------------------------------------------------------------------
 
-#perf-open [*] -> [* | fd]
 # Counts the instructions of this program and of those it starts from now
 # on (outside the kernel): a descriptor to read the count from, or a
 # negative errno where that is not allowed (kernel.perf_event_paranoid) or
 # the machine has no counter.
+[*] -> [* | fd:any]
 word perf-open
     128 alloc
     let at in
@@ -448,7 +448,7 @@ word perf-open
     end
 end
 
-#instructions [*] -> [* | n]
+[*] -> [* | n:int]
 word instructions
     g_perf @ 0 < if 0 ret end
     8 alloc let b in g_perf @ b 8 syscall.read drop b @ b 8 free end
@@ -458,7 +458,7 @@ end
 global g_sides                  # 2 cells each: the program (a path)
 global g_reps                   # how many runs make one measurement
 
-#side-cmd [* | side] -> [* | cmd]
+[* | side:int] -> [* | cmd:ptr]
 word side-cmd
     let s in
         s if "tree" else "good" end dir-path
@@ -470,8 +470,8 @@ word side-cmd
     end
 end
 
-#measure [* | side] -> [*, us | instructions]
 # The side's command run g_reps times.
+[* | side:int] -> [*, us:any | instructions:any]
 word measure
     let s in
         0 instructions
@@ -498,15 +498,15 @@ end
 global g_failed                 # why the step cannot be told (a string; 0: it can)
 global g_failedn
 
-#fail-step [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word fail-step str_copy g_failedn! g_failed! end
 
-#ppm [*, now | before] -> [* | d]
 # How much more now is than before, in millionths.
+[*, now:int | before:int] -> [* | d:int]
 word ppm let a b in b 0 <= if 0 else a b - 1000000 * b / end end end
 
-#median [* | da] -> [* | x]
 # (the array is sorted by it)
+[* | da:ptr] -> [* | any]
 word median
     let d in
         d da_data d da_len sort
@@ -515,10 +515,10 @@ word median
     end
 end
 
-#spread [*, da | m:int] -> [* | e]
 # The error of the median m of the numbers: from the median of their
 # distances to it, which a run that something else disturbed does not move.
 # (1.4826 * 1.2533 of it, by the square root of how many)
+[*, da:ptr | m:int] -> [* | e:int]
 word spread
     let d m in
         d da_len da_new
@@ -530,10 +530,10 @@ word spread
     end
 end
 
-#compare [*, limit:int | whole] -> [*, d | e]
 # How much slower the step is than GOOD, in millionths, and that number's
 # error: pairs of runs until the error is a third of its distance to limit
 # (with whole: a sixth of the number itself), at most g_pairs.
+[*, limit:int | whole:int] -> [*, d:any | e:int]
 word compare
     let limit whole in
         16 da_new 16 da_new
@@ -579,8 +579,8 @@ global g_us                     # compare's: the CPU time's difference and its e
 global g_use                    # instructions'
 global g_ins
 
-#percent [* | ppm] -> [*, addr | len]
 # +4.1 %
+[* | ppm:int] -> [*, addr:ptr | len:int]
 word percent
     let p in
         16 strbuf_new
@@ -590,12 +590,12 @@ word percent
     end
 end
 
-#percent-error [* | ppm] -> [*, addr | len]
 # 0.4 %, at least 0.1
+[* | ppm:int] -> [*, addr:ptr | len:int]
 word percent-error 500 + 1000 / 1 max 16 strbuf_new swap 1 strbuf_append_fixed " %" strbuf_append strbuf_detach end
 
-#numbers [*, d | e] -> [*, addr | len]
 # +4.1 % +- 0.4 %, of what is measured.
+[*, d:int | e:int] -> [*, addr:ptr | len:int]
 word numbers
     let d e in
         d percent " +- " str_cat e percent-error str_cat
@@ -603,8 +603,8 @@ word numbers
     end
 end
 
-#bench-exe [*, tree, tree_len, name | name_len] -> [* | ok]
 # --bench's file built at the tree's commit, as NAME in the run's directory.
+[*, tree:ptr, tree_len:int, name:ptr | name_len:int] -> [* | ok:bool]
 word bench-exe
     let t tn na nn in
         g_bench @ g_benchn @ in-repo
@@ -617,7 +617,7 @@ word bench-exe
     end
 end
 
-#same-files? [*, a, a_len, b | b_len] -> [* | flag]
+[*, a:ptr, a_len:int, b:ptr | b_len:int] -> [* | bool]
 word same-files?
     let a an b bn in
         a an file_size b bn file_size != if 0 ret end
@@ -630,14 +630,14 @@ end
 #  A step
 # ---------------------------------------------------------------------------
 
-#say [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word say puts end
 
-#cell-text [*, addr, len | width] -> [*, addr | len]
+[*, addr:ptr, len:int | width:int] -> [*, addr:ptr | len:int]
 word cell-text let a n w in a n w 32 pad_right end end
 
-#subject [*, commit | commit_len] -> [*, addr | len]
 # A commit's first 10 digits and its subject.
+[*, commit:ptr | commit_len:int] -> [*, addr:ptr | len:int]
 word subject
     let c cn in
         c cn 10 min "  " str_cat "log -1 --format=%s " c cn str_cat git-out
@@ -649,8 +649,8 @@ word subject
     end
 end
 
-#tree-ready [*, name | name_len] -> [* | ok]
 # The tree's commit built, the program or the tests that are run with it too.
+[*, name:ptr | name_len:int] -> [* | ok:bool]
 word tree-ready
     dir-path
     let t tn in
@@ -660,9 +660,9 @@ word tree-ready
     end
 end
 
-#checkout [*, name, name_len, commit | commit_len] -> [*]
 # The tree at the commit: what the last step changed in it or put there is
 # gone, what git ignores (what was built) stays.
+[*, name:ptr, name_len:int, commit:ptr | commit_len:int] -> [*]
 word checkout
     let na nn c cn in
         na nn dir-path
@@ -675,10 +675,10 @@ word checkout
     end
 end
 
-#remember [*, commit, commit_len | d] -> [*]
+[*, commit:ptr, commit_len:int | d:any] -> [*]
 word remember let c cn d in g_seen @ c cn str_copy strlist_push d da_push g_seen! end end
 
-#seen [*, commit | commit_len] -> [*, d | found]
+[*, commit:ptr | commit_len:int] -> [*, d:any | found:int]
 word seen
     let c cn in
         g_seen @ da_len 3 / for i in
@@ -688,8 +688,8 @@ word seen
     end
 end
 
-#judge [*, commit | commit_len] -> [*, verdict, text | text_len]
 # The tree's commit, built or not: what it is, and what to say of it.
+[*, commit:ptr | commit_len:int] -> [*, verdict:int, text:ptr | text_len:int]
 word judge
     0 g_failed!
     let c cn in
@@ -718,10 +718,10 @@ word judge
     end
 end
 
-#verdict-text [* | v] -> [*, addr | len]
+[* | v:int] -> [*, addr:ptr | len:int]
 word verdict-text match [V_GOOD] => "good" [V_BAD] => "bad" [_] => "skip" end end
 
-#step-line [*, commit, commit_len, v, text | text_len] -> [*]
+[*, commit:ptr, commit_len:int, v:int, text:ptr | text_len:int] -> [*]
 word step-line
     let c cn v ta tn in
         v verdict-text 6 cell-text c cn subject str_cat say
@@ -733,9 +733,9 @@ end
 #  The search
 # ---------------------------------------------------------------------------
 
-#stale-dirs [*, base | base_len] -> [*]
 # The directories of runs that were killed (their names are the pids) taken
 # away.
+[*, base:ptr | base_len:int] -> [*]
 word stale-dirs
     let b bn in
         b bn listdir
@@ -754,8 +754,8 @@ word stale-dirs
     end
 end
 
-#make-trees [*] -> [*]
 # The run's directory and its worktrees.
+[*] -> [*]
 word make-trees
     "XDG_CACHE_HOME" getenv over 0 > and if "l2/bisect" path_join else 2drop "HOME" getenv ignore ".cache/l2/bisect" path_join end
     let b bn in
@@ -769,7 +769,7 @@ word make-trees
     end
 end
 
-#worktree-add [*, name | name_len] -> [*]
+[*, name:ptr | name_len:int] -> [*]
 word worktree-add
     dir-path
     let t tn in
@@ -787,9 +787,9 @@ word worktree-add
     end
 end
 
-#ends [*] -> [*]
 # GOOD and BAD tried first: whether there is something to find, and for the
 # speed how much.
+[*] -> [*]
 word ends
     g_by @ BY_TIME == if
         "good" tree-ready not if "GOOD does not build: " log-why str_cat fail end
@@ -830,8 +830,8 @@ word ends
     slower-by
 end
 
-#slower-by [*] -> [*]
 # How much slower BAD is: too little is the end of the search.
+[*] -> [*]
 word slower-by
     perf-open g_perf!
     0 1 compare
@@ -857,19 +857,19 @@ word slower-by
     end
 end
 
-#/string [*, addr, len | n] -> [*, addr | len]
 # The text without its first n bytes.
+[*, addr:ptr, len:int | n:int] -> [*, addr:ptr | len:int]
 word /string let a n k in a k + n k - end end
 
-#bisect [*, args | args_len] -> [*, out | out_len]
 # git bisect in the tree.
+[*, args:ptr | args_len:int] -> [*, out:ptr | out_len:int]
 word bisect
     "bisect " 2swap str_cat "tree" dir-path 2swap git-in drop
 end
 
-#search [*] -> [*, commit, commit_len | skipped]
 # git's bisect, asked until it names a commit; an empty name when only
 # skipped ones are left.  How many were skipped.
+[*] -> [*, commit:ptr, commit_len:int | skipped:any]
 word search
     "start " g_first_parent @ if "--first-parent " str_cat end g_bad @ g_badn @ str_cat " " str_cat g_good @ g_goodn @ str_cat bisect
     0
@@ -903,8 +903,8 @@ word search
     end
 end
 
-#report [*, commit, commit_len | skipped] -> [*]
 # The commit found: its message, and for the speed what it did.
+[*, commit:ptr, commit_len:int | skipped:int] -> [*]
 word report
     let c cn skipped in
         "" say
@@ -931,12 +931,12 @@ word report
     end
 end
 
-#commits-text [* | n] -> [*, addr | len]
+[* | n:int] -> [*, addr:ptr | len:int]
 word commits-text dup int>str rot 1 == if " commit" else " commits" end str_cat end
 
-#measure-parent [*, commit | commit_len] -> [* | d]
 # The commit before the one found was not measured (it was known to be good
 # another way): measured now, 0 when it cannot be.
+[*, commit:ptr | commit_len:int] -> [* | d:any]
 word measure-parent
     let c cn in
         cn 0 == if 0 ret end
@@ -950,8 +950,8 @@ end
 #  The command line
 # ---------------------------------------------------------------------------
 
-#value-of [* | i] -> [*, addr | len]
 # The argument after the option at i.
+[* | i:int] -> [*, addr:ptr | len:int]
 word value-of
     1 + let i in
         i argc >= if i 1 - arg " needs a value" str_cat wrong end
@@ -959,11 +959,11 @@ word value-of
     end
 end
 
-#number [*, addr | len] -> [* | n]
+[*, addr:ptr | len:int] -> [* | n:int]
 word number 2dup parse_int if nip nip else drop "a number, not " 2swap str_cat wrong 0 end end
 
-#options [*] -> [* | revs]
 # The command line read: the commits it names (a strlist).
+[*] -> [* | revs:ptr]
 word options
     3000 10 * g_threshold! 40 g_pairs! strlist_new g_flags! strlist_new g_cmd! 1 g_reps!
     1 strlist_new
@@ -1006,14 +1006,14 @@ word options
     end
 end
 
-#option-in? [*, name, name_len, names | names_len] -> [* | flag]
+[*, name:ptr, name_len:int, names:ptr | names_len:int] -> [* | bool]
 word option-in?
     split_ws
     let a n sl in sl strlist_len for i in sl i strlist_get a n streq if 1 ret end end 0 end
 end
 
-#tenths-of [*, addr | len] -> [* | ppm]
 # A percentage (3, 2.5) in millionths.
+[*, addr:ptr | len:int] -> [* | ppm:int]
 word tenths-of
     let a n in
         a n 46 index_of_byte
@@ -1024,8 +1024,8 @@ word tenths-of
     end
 end
 
-#commit-of [*, rev | rev_len] -> [*, addr | len]
 # The commit's whole name.
+[*, rev:ptr | rev_len:int] -> [*, addr:ptr | len:int]
 word commit-of
     let a n in
         g_repo @ g_repon @ "rev-parse --verify --quiet " a n str_cat "^{commit}" str_cat git-in
@@ -1034,7 +1034,7 @@ word commit-of
     end
 end
 
-#set-repo [*] -> [*]
+[*] -> [*]
 word set-repo
     getcwd "rev-parse --show-toplevel" git-in if "this is no git repository" wrong end
     str_copy g_repon! g_repo!

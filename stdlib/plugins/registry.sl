@@ -3,7 +3,7 @@
 #
 #   import plugins/registry.sl
 #
-#   #cmd-build [* | args] -> [* | code]
+#   #cmd-build [* | args:any] -> [* | code:any]
 #   word cmd-build ... end command "build" "compile a program"
 #   word cmd-remove ... end command "remove" command "rm"
 #
@@ -15,19 +15,19 @@
 # a word may have several names.  Once the program is read the table is
 # made, in the order of the definitions:
 #
-#   command-find  [*, name | len] -> [*, fn | found]   the word's address
-#   command-count [*] -> [* | n]
-#   command-name  [* | i] -> [*, addr | len]           the i-th name, from 0
-#   command-help   [* | i] -> [*, addr | len]           its DOC ("" when none)
-#   command-fn    [* | i] -> [* | fn]                  its word's address
+#   command-find  [*, name:any | len:int] -> [*, fn:any | found:any]   the word's address
+#   command-count [*] -> [* | n:int]
+#   command-name  [* | i:int] -> [*, addr:ptr | len:int]           the i-th name, from 0
+#   command-help   [* | i:int] -> [*, addr:ptr | len:int]           its DOC ("" when none)
+#   command-fn    [* | i:int] -> [* | fn:any]                  its word's address
 #
 # A name given twice is an error.
 
 import stdlib.sl
 import ../ct_store.sl
 
-#_command-text [* | token] -> [* | text]
 # A string literal's token, as it is written (else an error).
+[* | token:any] -> [* | text:any]
 word _command-text
     dup token-lexeme "\"" string-starts-with? not if
         "command: a string is expected after it: command \"NAME\" [\"DOC\"]" ct-parser-error
@@ -36,9 +36,9 @@ word _command-text
 end
 compile-only
 
-#_command-h [* | h] -> [*]
 # The modifier's handler: the name, and the text after it, kept with the
 # word's name.
+[* | h:any] -> [*]
 word _command-h
     let h in
         ct-parser-eof? if "command: a name is expected: command \"NAME\" [\"DOC\"]" ct-modifier-error end
@@ -72,8 +72,8 @@ word _command-h
 end
 compile-only
 
-#_command-table [*, head, field, prefix | default] -> [* | source]
 # A word that gives a field of the i-th command: a match on i.
+[*, head:any, field:any, prefix:any | default:any] -> [* | source:any]
 word _command-table
     let field pre default in
         " match " string-append 0
@@ -90,8 +90,8 @@ word _command-table
 end
 compile-only
 
-#_command-find-text [*] -> [* | source]
 # command-find: a match on the name.
+[*] -> [* | source:any]
 word _command-find-text
     "word command-find match " 0
     "commands.list" list-new ct-store-get-or
@@ -109,8 +109,8 @@ word _command-find-text
 end
 compile-only
 
-#_command-tables [* | event] -> [*]
 # program.parsed: the words above, once.
+[* | event:any] -> [*]
 word _command-tables
     drop
     "commands.made" ct-store-has? if ret end
@@ -124,7 +124,7 @@ word _command-tables
 end
 compile-only
 
-#_command-init [*] -> [*]
+[*] -> [*]
 word _command-init
     "command" "_command-h" "suffix" nil ct-modifier-define
     "program.parsed" "_command-tables" nil ct-event-subscribe drop

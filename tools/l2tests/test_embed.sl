@@ -8,10 +8,10 @@
 import ./support.sl
 import short_circuit.sl
 
-#build [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Writes the source to NAME.sl in the scratch directory and compiles it
 # there to NAME with the arguments (split at spaces): code, out and err are
 # the compiler's.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word build
     let n nn s sn a an in
         n nn ".sl" str_cat s sn write-scratch
@@ -21,8 +21,8 @@ word build
     end
 end
 
-#runs [*, name, name_len, want | want_len] -> [*]
 # The program NAME of the scratch directory writes that and ends with 0.
+[*, name:ptr, name_len:int, want:ptr | want_len:int] -> [*]
 word runs
     let n nn w wn in
         n nn scratch-path scratch 2swap _sup_command run
@@ -31,8 +31,8 @@ word runs
     end
 end
 
-#files [*] -> [*]
 # hello.txt, an empty file, and every byte value but 0, then 0s.
+[*] -> [*]
 word files
     "hello.txt" "hello\nworld" write-scratch 2drop
     "empty" "" write-scratch 2drop
@@ -44,10 +44,10 @@ word files
     end
 end
 
-#prog [*] -> [*, addr | len]
 # Prints the files' lengths, a text, the byte after it, the sum of the bytes,
 # whether an embed and a literal of the same bytes stay two, and whether two
 # calls give one address.
+[*] -> [*, addr:ptr | len:int]
 word prog
     "import stdlib.sl
 embed HELLO \"hello.txt\"
@@ -140,8 +140,8 @@ test-each "private and an alias" ( "" ) ( "-O3" )
     end
 end
 
-#bad [*, src, src_len, message | message_len] -> [*]
 # The line does not compile: the message.
+[*, src:ptr, src_len:int, message:ptr | message_len:int] -> [*]
 word bad
     let s sn m mn in
         "bad" "import stdlib.sl\n" s sn str_cat "\nword main 0 end\n" str_cat "" build
@@ -171,7 +171,7 @@ end
 
 # The file is one of the program's sources for the build cache: the same
 # length and another text is a change.
-#cached [*] -> [*, name, name_len, src | src_len]
+[*] -> [*, name:ptr, name_len:int, src:ptr | src_len:int]
 word cached "c" "import stdlib.sl\nembed T \"c.txt\"\nword main T write_buf 0 end\n" end
 
 test-each "the build cache" ( "" ) ( "--libc" )
@@ -191,9 +191,9 @@ test-each "the build cache" ( "" ) ( "--libc" )
     end
 end
 
-#until-runs [*, want, want_len | deadline] -> [*, out | out_len]
 # What the program w of the scratch directory writes, once it is that or
 # the time is over.
+[*, want:ptr, want_len:int | deadline:int] -> [*, out:ptr | out_len:int]
 word until-runs
     let w wn deadline in
         while monotonic_ns deadline < do

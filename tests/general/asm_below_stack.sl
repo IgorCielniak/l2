@@ -4,9 +4,9 @@ import ../../stdlib/stdlib.sl
 # a buffer there is what the system call gets, also with --check-memory=full and in
 # compile-time code, where a check or a trap is called before the system call.
 
-#put-below [* | byte] -> [*]
 # Writes the byte to standard output from just below the stack pointer.
-:asm put-below [* | byte:rax] -> [*] {
+[* | byte:any:rax] -> [*]
+:asm put-below {
     mov [rsp - 8], al
     lea rsi, [rsp - 8]
     mov eax, 1
@@ -16,9 +16,9 @@ import ../../stdlib/stdlib.sl
 }
 ;
 
-#sum-below [*] -> [* | sum]
 # 16 cells, all of the 128 bytes, are as they were after a system call (getpid).
-:asm sum-below [*] -> [* | sum:rax] {
+[*] -> [* | sum:any:rax]
+:asm sum-below {
     mov ecx, 16
 .fill:
     mov rdx, rcx
@@ -39,8 +39,8 @@ import ../../stdlib/stdlib.sl
 }
 ;
 
-#at-compile-time [*] -> [*]
 # The program is not built when the cells are others.
+[*] -> [*]
 word at-compile-time sum-below 136 != if "the bytes below the stack pointer changed" ct-parser-error end end
 immediate compile-only
 at-compile-time

@@ -1,3 +1,4 @@
-#banner [*] -> [* | a | b | c]
 banner
+[*] -> [*, a:any, b:any | c:any]
+
 #

@@ -15,22 +15,22 @@
 import ./support.sl
 import time.sl
 
-#prog [*] -> [*, addr | len]
-# A small program: a word with an effect comment, a word nothing calls,
+# A small program: a word with an effect, a word nothing calls,
 # the same string twice.
+[*] -> [*, addr:ptr | len:int]
 word prog
     "import stdlib.sl
-#sq [* | x] -> [* | y]
+[* | any] -> [* | y:any]
 word sq dup * end
 word unused_word 42 puti cr end
 word main 7 sq puti cr \"hello\" puts \"hello\" puts 0 end
 "
 end
 
-#build [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Writes the source to NAME.sl in the scratch directory and compiles it
 # there with the arguments (split at spaces) and --no-cache: code, out
 # and err are the compiler's.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word build
     let n nn s sn a an in
         n nn ".sl" str_cat s sn write-scratch
@@ -40,9 +40,9 @@ word build
     end
 end
 
-#asm-of [*, src, src_len, args | args_len] -> [*, addr | len]
 # The assembly the compiler writes for the source with the arguments
 # (--emit-asm), as a new string.
+[*, src:ptr, src_len:int, args:ptr | args_len:int] -> [*, addr:ptr | len:int]
 word asm-of
     let s sn a an in
         "asmprog" s sn "--emit-asm -o asmprog.asm " a an str_cat build
@@ -51,15 +51,15 @@ word asm-of
     end
 end
 
-#exe [*, name | name_len] -> [*]
 # Runs the program NAME of the scratch directory: code, out and err are
 # its.
+[*, name:ptr | name_len:int] -> [*]
 word exe
     scratch-path scratch 2swap _sup_command run
 end
 
-#count-lines-with [*, text, text_len, part | part_len] -> [* | n]
 # How many lines of the text contain the part.
+[*, text:ptr, text_len:int, part:ptr | part_len:int] -> [* | n:int]
 word count-lines-with
     let t tn p pn in
         t tn lines
@@ -78,9 +78,9 @@ end
 #  Imports and definitions
 # ---------------------------------------------------------------------------
 
-#with-module [*] -> [*, addr | len]
 # A source importing mymod.sl, which is in the inc directory of the
 # scratch directory (written here), and choosing a word with ifdef FAST.
+[*] -> [*, addr:ptr | len:int]
 word with-module
     "inc" scratch-path mkdir_p drop
     "inc/mymod.sl" "word helper 5 end\n" write-scratch 2drop
@@ -120,20 +120,20 @@ end
 #  The stacks
 # ---------------------------------------------------------------------------
 
-#deep-rstack [*] -> [*, addr | len]
 # A program keeping 3000 cells on the return stack at its deepest (24000
 # bytes), and printing their sum.
+[*] -> [*, addr:ptr | len:int]
 word deep-rstack
     "import stdlib.sl
-#deep [* | n] -> [* | sum]
+[* | n:int] -> [* | sum:any]
 word deep dup 0 == if ret end dup >r 1 - deep r> + end
 word main 3000 deep puti cr 0 end
 "
 end
 
-#deep-dstack [*] -> [*, addr | len]
 # A program keeping 20000 cells on the data stack (160000 bytes), and
 # printing their sum.
+[*] -> [*, addr:ptr | len:int]
 word deep-dstack
     "import stdlib.sl
 word main 20000 for r@ end 0 20000 for + end puti cr 0 end
@@ -221,13 +221,13 @@ test-each "eval in a program with copies of words made for a quotation or a word
 import arr.sl
 import float.sl
 import eval.sl
-#by [*, a | b] -> [* | n]
+[*, a:any | b:any] -> [* | n:int]
 word by - end
-#each2 [*, a, b | fn] -> [*]
+[*, a:any, b:any | fn:any] -> [*]
 word each2 let a b fn in a fn call b fn call end end
-#show [* | n] -> [*]
+[* | n:int] -> [*]
 word show puti cr end
-#half [* | x:float] -> [* | y:float]
+[* | float] -> [* | y:float]
 word half 2.0 f/ end
 word main
     [ 3 1 2 ] let l in l 8 + l @ &by quot sort_by l 8 + @ puti cr end
@@ -244,7 +244,7 @@ end
 end
 
 test "--no-gs, and which programs find the thread's block through GS"
-    "import stdlib.sl\nimport except.sl\n#may [* | n] -> [*]\nword may 0 < if 7 throw end end\nword f defer 1 puti cr end -1 may end\nword main try f catch puti cr end 0 end\n"
+    "import stdlib.sl\nimport except.sl\n[* | n:int] -> [*]\nword may 0 < if 7 throw end end\nword f defer 1 puti cr end -1 may end\nword main try f catch puti cr end 0 end\n"
     let p pn in
         p pn "" asm-of 2dup "[gs:152]" count-lines-with 0 assert>
         "call l2_gs_start" count-lines-with 1 assert=
@@ -293,15 +293,15 @@ end
 #  The optimizer's switches: other code, the same output
 # ---------------------------------------------------------------------------
 
-#opt-prog [*] -> [*, addr | len]
 # A program for every optimization: arithmetic of constants, a loop, small
 # words to inline, foldable stdlib words, a shuffle the peephole pass
 # removes, a list whose address the pass over the assembly keeps in a register.
+[*] -> [*, addr:ptr | len:int]
 word opt-prog
     "import stdlib.sl
-#add3 [*, a, b | c] -> [* | d]
+[*, a:any, b:any | c:any] -> [* | d:any]
 word add3 + + end
-#twice [* | x] -> [* | y]
+[* | any] -> [* | y:any]
 word twice 2 * end
 word main
     2 3 + puti cr
@@ -326,8 +326,8 @@ test-each "an optimizer switch" ( "--no-folding" ) ( "--no-peephole" ) ( "--no-l
     end
 end
 
-#straight-prog [*] -> [*, addr | len]
 # A program without a loop.
+[*] -> [*, addr:ptr | len:int]
 word straight-prog
     "import stdlib.sl
 word main 2 3 + puti cr 7 2 max puti cr 0 end
@@ -362,9 +362,9 @@ test "a flags line's level is the program's"
     opt-prog "flags -O2\n" 2swap str_cat "" asm-of opt-prog "-O2" asm-of assert-str=
 end
 
-#dbg-prog [*] -> [*, addr | len]
 # A program the optimizer changes: a sum of constants squared by a small
 # word, inlined and folded to 47775744.
+[*] -> [*, addr:ptr | len:int]
 word dbg-prog
     "import stdlib.sl
 word sq dup * end
@@ -392,9 +392,9 @@ end
 #  The executable
 # ---------------------------------------------------------------------------
 
-#symbols [*, name | name_len] -> [*, addr | len]
 # What nm prints for the scratch directory's file NAME (its stdout and
 # stderr).
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word symbols
     "nm" have? not if 2drop "nm is not installed" skip-test "" ret end
     scratch-path "nm" cmd_new -rot cmd_arg run out+err
@@ -443,9 +443,9 @@ test "--check compiles without an artifact"
     "chk" scratch-path exists? assert-false
 end
 
-#table-loop-src [*] -> [*, addr | len]
 # A dense match (a jump table, `dd` label differences after an `align`)
 # and, after it, a word whose loop is a short jump.
+[*] -> [*, addr:ptr | len:int]
 word table-loop-src
     "import stdlib.sl
 word m match
@@ -563,11 +563,11 @@ test "--temp-dir holds the build's files"
     "t" exe out "49\nhello\nhello\n" assert-str=
 end
 
-#bad-effect [*] -> [*, addr | len]
-# A word whose effect comment is wrong, called as the comment says.
+# A word whose effect is wrong, called as the comment says.
+[*] -> [*, addr:ptr | len:int]
 word bad-effect
     "import stdlib.sl
-#two [* | x] -> [*, a | b]
+[* | any] -> [*, a:any | b:any]
 word two drop end
 word main 1 two 2drop 0 end
 "
@@ -575,7 +575,7 @@ end
 
 test "--no-stack-check"
     "se" bad-effect "--check" build
-    err "warning: stack effect: word 'two' has the comment [1 in] -> [2 out] (net +1) but its net effect is -1" assert-contains
+    err "error[effect-wrong]: 'two' leaves 0 cells, but its effect says 2" assert-contains
     err "[stack-check] warning: in 'main'" assert-contains
     "se" bad-effect "--no-artifact --no-stack-check" build
     code 0 assert=
@@ -590,9 +590,9 @@ test "--no-extern-type-check"
     err "extern-type-check" assert-not-contains
 end
 
-#read-until [*, fd:Fd, text:ptr, text_len:int, n:int, deadline:int | buf:ptr] -> [* | found]
 # Reads the descriptor into the strbuf until the text occurs n times in
 # what was read, or the deadline (monotonic_ns) passes: whether it did.
+[*, fd:Fd, text:ptr, text_len:int, n:int, deadline:int | buf:ptr] -> [* | found:int]
 word read-until
     let fd t tn n dl sb in
         begin
@@ -661,7 +661,7 @@ test "--docs --docs-query lists the matching words"
     l2s "--docs --docs-query strlist_contains" args "" cmd_stdin run
     code 0 assert=
     out "strlist_contains?" assert-contains
-    out "[*, sl:ptr, addr:ptr | len:int] -> [* | flag:flag]" assert-contains
+    out "[*, sl:ptr, addr:ptr | len:int] -> [* | bool]" assert-contains
     out "stdlib/str.sl:" assert-contains
 end
 
@@ -669,9 +669,9 @@ end
 #  The library options
 # ---------------------------------------------------------------------------
 
-#lib-src [*] -> [*, addr | len]
 # A library: two preserved words (one calls a helper) and a word nothing
 # keeps.
+[*] -> [*, addr:ptr | len:int]
 word lib-src
     "import stdlib.sl
 preserve word kept 1 + end

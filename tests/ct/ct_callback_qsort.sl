@@ -12,7 +12,7 @@ word cmp_longs
 end
 callback int cmp_longs(long a, long b)
 
-# [*] -> [* | buf]
+[*] -> [* | buf:ptr]
 word sorted-five
     40 alloc
     dup 50 ! dup 8 + 10 ! dup 16 + 40 ! dup 24 + 20 ! dup 32 + 30 !

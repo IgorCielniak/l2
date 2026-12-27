@@ -2,7 +2,7 @@
 # and with the nasm and native backends: --crash-handler names the signal,
 # the word and its callers; --stack-guard turns a stack overflow into a
 # crash it can name; --check-dstack stops a word whose data stack lacks the
-# inputs of its effect comment; --debug turns all three on; --stack-size
+# inputs of its effect; --debug turns all three on; --stack-size
 # sets the data stack.  A library keeps the data stack checks of its words;
 # --coverage needs a program.  In a thread (threads.sl) the crash handler
 # runs on the thread's alternate signal stack and reports the thread's
@@ -15,9 +15,9 @@
 
 import ./support.sl
 
-#ok [*, what | what_len] -> [*]
 # Fails the test (with WHAT and the run's output) unless the last run
 # exited with 0.
+[*, what:ptr | what_len:int] -> [*]
 word ok
     code 0 == if 2drop ret end
     " failed (exit " str_cat code int>s str_cat "):\n" str_cat out+err str_cat fail-test
@@ -27,7 +27,7 @@ const SOURCE "import stdlib.sl
 word boom 0 0 / end noinline
 word grow 1 grow 0 end noinline
 word rgrow 1 >r rgrow r> end noinline
-#takes3 [*, a, b | c] -> [* | d]
+[*, a:any, b:any | c:any] -> [* | d:any]
 word takes3 + + end noinline
 word deep dup if dup 1 - deep + else end end noinline
 word main
@@ -40,9 +40,9 @@ word main
 end
 "
 
-#build [*, name, name_len, flags | flags_len] -> [*, exe | exe_len]
 # Compiles SOURCE (crash.sl in the scratch directory) to NAME there with
 # --no-cache and the flags, in the root: the executable.
+[*, name:ptr, name_len:int, flags:ptr | flags_len:int] -> [*, exe:ptr | exe_len:int]
 word build
     let n nn f fn in
         "crash.sl" SOURCE write-scratch
@@ -57,16 +57,16 @@ word build
     end
 end
 
-#run-with [*, exe, exe_len, args | args_len] -> [*]
 # Runs the program with the arguments (split at spaces), 30 seconds at
 # most; rc, out and err give what it did.
+[*, exe:ptr, exe_len:int, args:ptr | args_len:int] -> [*]
 word run-with
     2swap cmd_new -rot args 30000 cmd_timeout run
 end
 
-#over-line [*, how, how_len, want, want_len, opts | opts_len] -> [*]
 # "over" run with how ends by SIGSEGV with a line starting with the name
 # ("": no line).
+[*, how:ptr, how_len:int, want:ptr, want_len:int, opts:ptr | opts_len:int] -> [*]
 word over-line
     let h hn w wn o on in
         "over" scratch-path cmd_new h 1 cmd_arg h 1 + 1 cmd_arg 30000 cmd_timeout run
@@ -102,9 +102,9 @@ test-each "the checks" ( "nasm" "--debug" ) ( "native" "--stack-guard" )
     end
 end
 
-#uncounted [*, addr | len] -> [*, addr | len]
 # The report without how many times a word called itself: how much of the
 # page under a stack is used up depends on where the linker put it.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word uncounted
     let a n in
         a n " times)" index_of
@@ -161,7 +161,8 @@ import gen.sl
 import async.sl
 extern int pthread_create(void* t, void* attr, void* fn, void* arg)
 extern int pthread_join(long t, void* res)
-:asm deeper [*] -> [*] { sub r13, 8
+[*] -> [*]
+:asm deeper { sub r13, 8
     mov qword [r13], 1 } ;
 word over-r begin deeper again end
 word over-d begin 1 again end
@@ -272,21 +273,26 @@ word below 0 8 - @ drop end
 word divide 7 zero @ / drop end
 word divides 7 zero @ % drop end
 word too-large 1 63 shl zero @ 1 - / drop end
-:asm trap [*] -> [*] { ud2 } ;
+[*] -> [*]
+:asm trap { ud2 } ;
 word illegal trap end noinline
-:asm nowhere [*] -> [*] { xor eax, eax
+[*] -> [*]
+:asm nowhere { xor eax, eax
     call rax } ;
 word no-code nowhere end noinline
-:asm on-data [*] -> [*] { lea rax, [rel dstack]
+[*] -> [*]
+:asm on-data { lea rax, [rel dstack]
     call rax } ;
 word data-code on-data end noinline
 word recur dup 0 == if @ ret end 1 - recur 1 + end noinline
 word ping dup 0 == if @ ret end 1 - pong 1 + end noinline
 word pong 1 - ping 1 + end noinline
-:asm no-stack [*] -> [*] { mov esp, 4096
+[*] -> [*]
+:asm no-stack { mov esp, 4096
     mov rax, [rsp] } ;
 word lost no-stack end noinline
-:asm spoil [*] -> [*] { cld
+[*] -> [*]
+:asm spoil { cld
     lea rdi, [rel __l2_frames]
     mov ecx, 64
     mov eax, 0x7f
@@ -342,9 +348,9 @@ word main
 end
 "
 
-#crashes [*, arg, arg_len, sig, said | said_len] -> [*]
 # The program crashes by the signal, and says so at first (@ the place of a
 # line of it, crash.sl:N).
+[*, arg:ptr, arg_len:int, sig:int, said:ptr | said_len:int] -> [*]
 word crashes
     let a n sig t m in
         "./c" cmd_new a n cmd_arg scratch cmd_cwd run
@@ -363,10 +369,10 @@ test-each "what a crash says" ( "--crash-handler" ) ( "--crash-handler -O0" ) ( 
     let f fn in
         l2s "c.sl" CRASHES write-scratch cmd_arg "-o" cmd_arg "c" scratch-path cmd_arg "--no-cache" cmd_arg f fn args run
         f fn ok
-        "get" 11 "error: segmentation fault in word get at @5: reading address 8 (a null pointer?)\n  called from through at @6\n  called from run-it at @44\n  called from main at @78\ndata stack: " crashes
+        "get" 11 "error: segmentation fault in word get at @5: reading address 8 (a null pointer?)\n  called from through at @6\n  called from run-it at @49\n  called from main at @83\ndata stack: " crashes
         "literal" 11 "error: segmentation fault in word literal at @7: writing address 0x" crashes
         err " (it can only be read: a string literal?)\n  called from run-it at " assert-contains
-        "dense" 11 "error: segmentation fault in word dense at @71: reading address 16 (a null pointer?)\n  called from run-it at @61\n  called from main at @78\n" crashes
+        "dense" 11 "error: segmentation fault in word dense at @76: reading address 16 (a null pointer?)\n  called from run-it at @66\n  called from main at @83\n" crashes
         "asm" 11 "error: segmentation fault in word index_of_byte at stdlib/mem.sl:" crashes
         err ": reading address 7 (a null pointer?)\n  called from run-it at " assert-contains
         "wild" 11 "error: segmentation fault in word wild at @8: using address 0x6162636465666768 (no program has such an address: is it another value?)\n" crashes
@@ -377,8 +383,8 @@ test-each "what a crash says" ( "--crash-handler" ) ( "--crash-handler -O0" ) ( 
         "no-code" 11 "error: segmentation fault: executing address 0 (a null pointer?)\n  called from " crashes
         "data-code" 11 "error: segmentation fault: executing address 0x" crashes
         err " (it holds no code)\n  called from " assert-contains
-        "again" 11 "error: segmentation fault in word recur at @21: reading address 0 (a null pointer?)\n  called from recur at @21 (30 times)\n  called from run-it" crashes
-        "ping" 11 "error: segmentation fault in word ping at @22: reading address 0 (a null pointer?)\n  called from pong at @23\n  called from ping at @22\n" crashes
+        "again" 11 "error: segmentation fault in word recur at @24: reading address 0 (a null pointer?)\n  called from recur at @24 (30 times)\n  called from run-it" crashes
+        "ping" 11 "error: segmentation fault in word ping at @25: reading address 0 (a null pointer?)\n  called from pong at @26\n  called from ping at @25\n" crashes
         err " more calls\n" assert-contains
         err "\n  called from run-it at c.sl:" assert-contains
         err lines dup strlist_len 24 < 1 assert= drop
@@ -388,7 +394,7 @@ test-each "what a crash says" ( "--crash-handler" ) ( "--crash-handler -O0" ) ( 
         "spoiled" 11 "error: segmentation fault" crashes
         err "\n  (the program's tables are damaged)\n  (the rest of the stack cannot be read)\ndata stack: " assert-contains
         "sent" 11 "error: segmentation fault in " crashes err ": sent by process " assert-contains
-        "past" 7 "error: bus error in word past at @38: reading address 0x" crashes
+        "past" 7 "error: bus error in word past at @43: reading address 0x" crashes
         err " (past the end of a mapped file?)\n" assert-contains
         "illegal" 4 "error: illegal instruction in word " crashes
     end
@@ -396,7 +402,7 @@ end
 
 test "what a crash says: a macro, a C function, a program elsewhere"
     l2s "c.sl" CRASHES write-scratch cmd_arg "-o" cmd_arg "c" scratch-path cmd_arg "--no-cache --debug" args run "--debug" ok
-    "macro" 11 "error: segmentation fault in word get at @5: reading address 8 (a null pointer?)\n  called from macro of-macro at @40\n  called from from-macro at @41\n" crashes
+    "macro" 11 "error: segmentation fault in word get at @5: reading address 8 (a null pointer?)\n  called from macro of-macro at @45\n  called from from-macro at @46\n" crashes
     # (a path under the directory it runs in is told from there; elsewhere it
     # is the whole one)
     "c" scratch-path cmd_new "get" cmd_arg "/" cmd_cwd run
@@ -412,7 +418,7 @@ end
 
 test-each "a library" ( "shared" ) ( "static" ) ( "obj" )
     let a an in
-        "lib.sl" "import stdlib.sl\n#add3 [*, a, b | c] -> [* | d]\nword add3 + + end\n" write-scratch
+        "lib.sl" "import stdlib.sl\n[*, a:any, b:any | c:any] -> [* | d:any]\nword add3 + + end\n" write-scratch
         let s sn in
             "--check-dstack" "--debug"
             2 for
@@ -449,9 +455,9 @@ word main
 end
 "
 
-#build-mc [*, src, src_len, name, name_len, flags | flags_len] -> [*, exe | exe_len]
 # Compiles the source (mc.sl in the scratch directory) to NAME there with
 # --no-cache and the flags: the executable.
+[*, src:ptr, src_len:int, name:ptr, name_len:int, flags:ptr | flags_len:int] -> [*, exe:ptr | exe_len:int]
 word build-mc
     let s sn n nn f fn in
         "mc.sl" s sn write-scratch

@@ -20,10 +20,10 @@ import dyn_arr.sl
 import arr.sl
 import short_circuit.sl
 
-#__csv_run [*, addr:ptr, len:int | sep:int] -> [* | n:int]
 # How many bytes there are before the first separator, newline or carriage
 # return (len when there is none).
-:asm __csv_run [*, addr:ptr:rsi, len:int:rcx | sep:int:rdx] -> [* | n:int:rax] {
+[*, addr:ptr:rsi, len:int:rcx | sep:int:rdx] -> [* | n:int:rax]
+:asm __csv_run {
     ; rax the place, edi its byte: most are over 13, so two tests each
     xor eax, eax
     jmp .check
@@ -45,10 +45,10 @@ import short_circuit.sl
 }
 ;
 
-#__csv_quoted [*, a:ptr, n:int, i:int, sep:int | sb:ptr] -> [* | i:int]
 # Reads the field whose opening quote is just before i into sb: up to the
 # closing one ("" is a quote), then what follows it as it is; the place of
 # the byte that ends the field (n at the end of the text).
+[*, a:ptr, n:int, i:int, sep:int | sb:ptr] -> [* | i:int]
 word __csv_quoted
     let a n i sep sb in
         begin
@@ -68,9 +68,9 @@ word __csv_quoted
     end
 end
 
-#csv_parse_sep [*, addr:ptr, len:int | sep:int] -> [* | own rows:ptr]
 # Parses the text with sep between fields: the rows (free them with
 # csv_free).
+[*, addr:ptr, len:int | sep:int] -> [* | own rows:ptr]
 word csv_parse_sep
     let a n sep in
         16 da_new strlist_new 0
@@ -119,13 +119,13 @@ word csv_parse_sep
 end
 must-use
 
-#csv_parse [*, addr:ptr | len:int] -> [* | own rows:ptr]
 # csv_parse_sep with a comma.
+[*, addr:ptr | len:int] -> [* | own rows:ptr]
 word csv_parse 44 csv_parse_sep end
 must-use
 
-#csv_free [* | rows:ptr] -> [*]
 # Frees the rows, their fields and the strings in them.
+[* | rows:ptr] -> [*]
 word csv_free
     dup da_len for j in
         j over swap da_get
@@ -135,9 +135,9 @@ word csv_free
     da_free
 end
 
-#strbuf_append_csv_field [*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 # Appends a field, in double quotes (each " doubled) when it holds a
 # comma, a quote, a newline or a carriage return.
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word strbuf_append_csv_field
     let sb a n in
         a n 34 index_of_byte 0 < if
@@ -156,9 +156,9 @@ word strbuf_append_csv_field
     end
 end
 
-#csv_append_row [*, sb:ptr | fields:ptr] -> [* | sb:ptr]
 # Appends a string list as one row: the fields with commas between them,
 # then \n.
+[*, sb:ptr | fields:ptr] -> [* | sb:ptr]
 word csv_append_row
     let sb fields in
         fields strlist_len for j in

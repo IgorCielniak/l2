@@ -4,19 +4,19 @@ import stdlib.sl
 # test again, the operands the other way round, and ranges of one value
 # against constants (signed, unsigned, at their edges).
 
-#repeat_test [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word repeat_test
     dup 10 < if
         dup 5 < if drop 1 elif 10 < if 2 else 3 end
     else drop 4 end
 end noinline
 
-#mirrored [*, a | b] -> [* | v]
+[*, a:int | b:int] -> [* | v:int]
 word mirrored
     2dup < if swap > if 1 else 2 end else 2drop 3 end
 end noinline
 
-#ranges [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word ranges
     dup 0 < if drop -1 ret end
     dup 24 >= if drop -2 ret end
@@ -28,7 +28,7 @@ word ranges
     else drop -5 end
 end noinline
 
-#below8 [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word below8
     dup 8 u< if
         dup 0 >= if dup 7 <= if 50 + else drop -6 end else drop -7 end
@@ -39,7 +39,7 @@ end noinline
 
 # a choice the test above settles (x is not -1: x stays x), and a branch
 # on what it chose: on x, not on which way the choice went
-#settled_choice [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word settled_choice
     dup -1 > if
         dup -1 == if 100 + end
@@ -52,7 +52,7 @@ end noinline
 # a join's value that one way passes from a choice settled there (y > 0:
 # y >= 0, so y == 1, not the 1 the choice's outcome stands for): not known
 # to be nonzero, the branch on it stays
-#settled_join [* | y] -> [* | r]
+[* | y:int] -> [* | r:int]
 word settled_join
     dup dup 0 > if dup 0 >= if 1 == end else bnot == 42 end
     if 1 else 2 end +
@@ -61,7 +61,7 @@ end noinline
 # a walk down a list while the node is not 0: a node it stops on for its
 # size is not 0 (every way into the loop passes one that is not), so the
 # test of it after the loop goes
-#first_fit [*, list | size] -> [* | node]
+[*, list:ptr | size:int] -> [* | node:any]
 word first_fit
     >r
     while dup 0 != do
@@ -71,7 +71,7 @@ word first_fit
     rdrop
 end noinline
 
-#fit_or [*, list | size] -> [* | v]
+[*, list:ptr | size:int] -> [* | v:any]
 word fit_or first_fit dup 0 == if drop -1 else @ end end noinline
 
 word main

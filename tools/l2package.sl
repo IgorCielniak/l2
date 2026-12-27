@@ -27,13 +27,13 @@ import time.sl
 import process.sl
 import short_circuit.sl
 
-#fail [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word fail "l2package: " 2swap str_cat eputs 1 exit end
 
-#slurp [*, path | path_len] -> [*, addr | len]
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word slurp 2dup file_read if 2swap 2drop else 2drop "cannot read " 2swap str_cat fail "" end end
 
-#put [*, path, path_len, text | text_len] -> [*]
+[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [*]
 word put
     let p pn a n in p pn a n file_write 0 < if "cannot write " p pn str_cat fail end end
 end
@@ -42,8 +42,8 @@ end
 #  MD5 (dpkg --verify compares it; nothing here relies on it)
 # ---------------------------------------------------------------------------
 
-#md5-shift [* | i] -> [* | bits]
 # How far step i (0 to 63) turns its sum.
+[* | i:int] -> [* | bits:int]
 word md5-shift
     let i in
         i 16 / match [0] => 7 12 17 22 [1] => 5 9 14 20 [2] => 4 11 16 23 [_] => 6 10 15 21 end
@@ -51,8 +51,8 @@ word md5-shift
     end
 end
 
-#md5-constants [*] -> [* | table]
 # The 64 numbers floor(2^32 * |sin(i + 1)|), by a series of sin.
+[*] -> [* | table:ptr]
 word md5-constants
     64 8 * halloc
     let t in
@@ -63,7 +63,7 @@ word md5-constants
     end
 end
 
-#md5-block [*, state, block | table] -> [*]
+[*, state:ptr, block:ptr | table:ptr] -> [*]
 word md5-block
     let s p t in
         s @ s 8 + @ s 16 + @ s 24 + @
@@ -89,8 +89,8 @@ word md5-block
     end
 end
 
-#md5-hex [*, addr | len] -> [*, addr | len]
 # The MD5 of the bytes in hex (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word md5-hex
     let a n in
         n 8 + 64 / 1 + 64 *
@@ -110,15 +110,15 @@ word md5-hex
     end
 end
 
-#hex-digit [* | n] -> [* | byte]
+[* | n:int] -> [* | byte:int]
 word hex-digit dup 10 < if 48 else 87 end + end
 
 # ---------------------------------------------------------------------------
 #  tar and ar
 # ---------------------------------------------------------------------------
 
-#octal [*, sb, n | width] -> [* | sb]
 # The number in width octal digits, and a zero byte.
+[*, sb:ptr, n:int | width:int] -> [* | sb:ptr]
 word octal
     let sb n w in
         w for i in sb n w 1 - i - 3 * shr 7 band 48 + strbuf_append_char sb! end
@@ -126,15 +126,15 @@ word octal
     end
 end
 
-#zeros [*, sb | n] -> [* | sb]
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word zeros for 0 strbuf_append_char end end
 
-#field [*, sb, addr, len | width] -> [* | sb]
 # The text in a field of the width, zero bytes after it.
+[*, sb:ptr, addr:ptr, len:int | width:int] -> [* | sb:ptr]
 word field let sb a n w in sb a n strbuf_append w n - zeros end end
 
-#tar-name [*, name | name_len] -> [*, prefix, prefix_len, name | name_len]
 # A path of more than 100 bytes: cut at a /, as ustar has it.
+[*, name:ptr | name_len:int] -> [*, prefix:ptr, prefix_len:int, name:ptr | name_len:int]
 word tar-name
     let a n in
         n 100 <= if "" a n ret end
@@ -147,8 +147,8 @@ word tar-name
     end
 end
 
-#tar-entry [*, sb, name, name_len, mode, date, type, data | data_len] -> [* | sb]
 # A file (type 48), a link to data (50) or a directory (53), root's.
+[*, sb:ptr, name:ptr, name_len:int, mode:int, date:int, type:int, data:ptr | data_len:int] -> [* | sb:ptr]
 word tar-entry
     let sb na nn mode date type da dn in
         sb strbuf_len
@@ -173,13 +173,13 @@ word tar-entry
     end
 end
 
-#tar-end [* | sb] -> [* | sb]
+[* | sb:ptr] -> [* | sb:ptr]
 word tar-end 1024 zeros end
 
-#pad [*, sb, addr, len | width] -> [* | sb]
+[*, sb:ptr, addr:ptr, len:int | width:int] -> [* | sb:ptr]
 word pad let sb a n w in sb a n strbuf_append w n - for 32 strbuf_append_char end end end
 
-#ar-entry [*, sb, name, name_len, date, data | data_len] -> [* | sb]
+[*, sb:ptr, name:ptr, name_len:int, date:int, data:ptr | data_len:int] -> [* | sb:ptr]
 word ar-entry
     let sb na nn date da dn in
         sb na nn 16 pad date int>str 12 pad "0" 6 pad "0" 6 pad "100644" 8 pad dn int>str 10 pad
@@ -197,8 +197,8 @@ global g_tar                    # data.tar (a strbuf)
 global g_sums                   # md5sums (a strbuf)
 global g_size                   # the files' bytes, in KiB each
 
-#add-tree [*, root, root_len, rel | rel_len] -> [*]
 # The directory ROOT/REL's entries in name order, their directories first.
+[*, root:ptr, root_len:int, rel:ptr | rel_len:int] -> [*]
 word add-tree
     let r rn p pn in
         g_tar @ "./" p pn str_cat pn if "/" str_cat end 0o755 g_date @ 53 "" tar-entry g_tar!
@@ -231,8 +231,8 @@ word add-tree
     end
 end
 
-#link-target [*, path | path_len] -> [*, addr | len]
 # Where the symbolic link points (a new string).
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word link-target
     let p pn in
         4096 halloc
@@ -240,10 +240,10 @@ word link-target
     end
 end
 
-#compressed [* | sb] -> [*, addr | len]
+[* | sb:ptr] -> [*, addr:ptr | len:int]
 word compressed strbuf_str gzip end
 
-#deb [*] -> [*]
+[*] -> [*]
 word deb
     argc 8 != if "deb ROOT VERSION COMMIT DATE MAINTAINER OUT.deb" fail end
     2 arg 3 arg 4 arg 5 arg parse_int not if "the date is a number" fail end g_date! 6 arg
@@ -290,15 +290,15 @@ Description: compiled stack language, with its compiler and tools
     end
 end
 
-#mail-date [* | seconds] -> [*, addr | len]
 # Fri, 26 Dec 2026 01:02:03 +0000
+[* | seconds:int] -> [*, addr:ptr | len:int]
 word mail-date "%a, %d %b %Y %H:%M:%S +0000" rot 0 time_format end
 
 # ---------------------------------------------------------------------------
 #  Arch
 # ---------------------------------------------------------------------------
 
-#arch [*] -> [*]
+[*] -> [*]
 word arch
     argc 8 != if "arch VERSION COMMIT MAINTAINER SOURCE SUM OUT_DIR" fail end
     2 arg 3 arg 4 arg 5 arg 6 arg

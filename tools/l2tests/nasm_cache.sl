@@ -56,16 +56,16 @@ global key                  # what the key is the hash of (a strbuf)
 global entry                # the entry's path
 global entry_n
 
-#fail [*, msg | len] -> [*]
+[*, msg:ptr | len:int] -> [*]
 word fail "nasm (the tests' cache): " 2swap str_cat eputs 1 exit end
 
-#+cell [*, sb | addr] -> [* | sb]
 # Appends the number in the cell and a space.
+[*, sb:ptr | addr:ptr] -> [* | sb:ptr]
 word +cell @ strbuf_append_int 32 strbuf_append_char end
 
-#file-id [*, sb, path | len] -> [* | sb]
 # Appends which file this is, and in what state: its device, inode, size
 # and the times its contents and its inode last changed.
+[*, sb:ptr, path:ptr | len:int] -> [* | sb:ptr]
 word file-id
     256 alloc
     let sb p pn st in
@@ -76,9 +76,9 @@ word file-id
     end
 end
 
-#contents-id [*, id, id_len, path | len] -> [*, addr | len]
 # The SHA-256 of the file's contents, as the store has it for the file in
 # this state (ID: file-id's), else read and kept there.
+[*, id:ptr, id_len:int, path:ptr | len:int] -> [*, addr:ptr | len:int]
 word contents-id
     let id idn p pn in
         store_dirn @ 0 == if id idn ret end
@@ -100,10 +100,10 @@ word contents-id
     end
 end
 
-#find-real [*] -> [*]
 # The first nasm in PATH that is not this program, and what comes with it:
 # the nasms after it, and the PATH it gets (it may be another worktree's
 # cache, which looks for its real one after itself in turn).
+[*] -> [*]
 word find-real
     "PATH" getenv not if 2drop "/usr/bin:/bin" end
     256 strbuf_new nasms!
@@ -138,23 +138,23 @@ word find-real
     real @ 0 == if "no nasm in PATH" fail end
 end
 
-#run-real [*] -> [*]
 # The real nasm in this process's place.
+[*] -> [*]
 word run-real
     real @ real_n @ cmd_new "PATH" rest @ rest_n @ cmd_env
     argc 1 > if argc 1 - for j in j 1 + arg cmd_arg end end
     cmd_exec ignore "cannot run nasm" fail
 end
 
-#keyed [*, addr | len] -> [*]
 # A part of the key: its length, then itself.
+[*, addr:ptr | len:int] -> [*]
 word keyed
     let a n in key @ n strbuf_append_int 58 strbuf_append_char a n strbuf_append drop end
 end
 
-#read-args [*] -> [* | ok]
 # The arguments into the key, the output, the input and the format; 0 for
 # ones not known here.
+[*] -> [* | ok:bool]
 word read-args
     "bin" format_n! format!
     1
@@ -184,10 +184,10 @@ word read-args
     source @ 0 != output @ 0 != and
 end
 
-#reads-more? [*, addr | len] -> [* | flag]
 # Whether the text may take something in besides itself: a file (incbin,
 # %include, %depend, %pathsearch), the environment (%!), or the time or the
 # place (__DATE__, __?UTC_TIME?__, ...: their names are upper case).
+[*, addr:ptr | len:int] -> [* | bool]
 word reads-more?
     let a n in
         0
@@ -222,7 +222,7 @@ word reads-more?
     end
 end
 
-#zeros? [*, addr | len] -> [* | flag]
+[*, addr:ptr | len:int] -> [* | bool]
 word zeros?
     let a n in
         n 8 / for j in j 8 * a + @ if 0 ret end end
@@ -231,9 +231,9 @@ word zeros?
     end
 end
 
-#write-sparse [*, path, path_len, head, head_len, data | len] -> [* | ok]
 # Writes the file, HEAD then DATA, with holes for DATA's blocks of zeros
 # (an object's data is mostly those): 1, or 0 when it cannot.
+[*, path:ptr, path_len:int, head:ptr, head_len:int, data:ptr | len:int] -> [* | ok:bool]
 word write-sparse
     let p pn h hn d n in
         p pn O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 438 open_file
@@ -261,8 +261,8 @@ word write-sparse
     end
 end
 
-#hit [*] -> [* | flag]
 # Writes the output from the entry, when there is a right one.
+[*] -> [* | bool]
 word hit
     entry @ entry_n @ file_read not if 2drop 0 ret end
     let a n in
@@ -275,8 +275,8 @@ word hit
     end
 end
 
-#store [*] -> [*]
 # Keeps the output as the entry; when that cannot be done, nothing is kept.
+[*] -> [*]
 word store
     output @ output_n @ file_read not if 2drop ret end
     HEAD alloc entry @ entry_n @ "." str_cat getpid as int int>str str_cat
@@ -290,12 +290,12 @@ word store
     end
 end
 
-#by-time [*, f | g] -> [* | order]
+[*, f:ptr | g:ptr] -> [* | order:any]
 word by-time @ swap @ swap - end
 
-#trim-store [*, dir | len] -> [*]
 # When the entries take more than the limit: removes those used longest ago
 # until three quarters of it are left.
+[*, dir:ptr | len:int] -> [*]
 word trim-store
     256 alloc 64 da_new 0
     "L2_NASM_CACHE_MB" getenv if parse_int not if drop 256 end else 2drop 256 end 1048576 *

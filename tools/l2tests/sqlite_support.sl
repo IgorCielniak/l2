@@ -12,9 +12,9 @@ import process.sl
 import rand.sl
 import sqlite.sl
 
-#caught [*, 0 | err] -> [* | code]
 # In a catch, over a 0: the error's code.  caught-msg has its text.
 sized_global _sqt_msg 16
+[*, any | err:any] -> [* | code:int]
 word caught
     let zero err in
         err err_msg str_copy let m:str in _sqt_msg m.ptr !  _sqt_msg 8 + m.len ! end
@@ -22,11 +22,11 @@ word caught
     end
 end
 
-#caught-msg [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word caught-msg _sqt_msg @ _sqt_msg 8 + @ end
 
-#row-text [*, sb, c:SqRows | col] -> [*]
 # The value as sqlite3's list mode has it, a blob as x and hexadecimal digits.
+[*, sb:ptr, c:SqRows | col:int] -> [*]
 word row-text
     let sb c:SqRows col in
         c col sq_kind match
@@ -46,8 +46,8 @@ word row-text
     end
 end
 
-#rows-text [*, sb | c:SqRows] -> [*]
 # The count of the walk's rows, and each on a line.  Frees the walk.
+[*, sb:ptr | c:SqRows] -> [*]
 word rows-text
     let sb c:SqRows in
         sb c sq_count strbuf_append_int '\n' strbuf_append_char drop
@@ -66,7 +66,7 @@ word rows-text
     end
 end
 
-#_sqt_name [*, sb | name:str] -> [*]
+[*, sb:ptr | name:str] -> [*]
 word _sqt_name
     let sb name:str in
         name "\"" "\"\"" replace let q:str in
@@ -76,8 +76,8 @@ word _sqt_name
     end
 end
 
-#_sqt_sql [*, sb, t:SqTable, ix:SqIndex | reverse] -> [*]
 # The SQL for all rows of the table in the index's order (0: the rowid's).
+[*, sb:ptr, t:SqTable, ix:SqIndex | reverse:int] -> [*]
 word _sqt_sql
     let sb t:SqTable ix:SqIndex rev in
         sb "select count(*) from " strbuf_append drop sb t.name@ _sqt_name
@@ -109,9 +109,9 @@ word _sqt_sql
     end
 end
 
-#_sqt_walks [*, db:Sqlite, reverse, sql | sb] -> [*]
 # sql 0: sb gets the rows of each table, and of each index in its order; 1:
 # the SQL that has sqlite3 print the same.
+[*, db:Sqlite, reverse:int, sql:int | sb:ptr] -> [*]
 word _sqt_walks
     let db:Sqlite rev sql sb in
         db sq_table_count for i in
@@ -133,8 +133,8 @@ word _sqt_walks
     end
 end
 
-#db-text [*, path:str | reverse] -> [*, addr | len]
 # All rows of a database, by the tables and by each index.
+[*, path:str | reverse:int] -> [*, addr:ptr | len:int]
 word db-text
     let path:str rev in
         path sq_open let db:Sqlite in
@@ -144,7 +144,7 @@ word db-text
     end
 end
 
-#db-sql [*, path:str | reverse] -> [*, addr | len]
+[*, path:str | reverse:int] -> [*, addr:ptr | len:int]
 word db-sql
     let path:str rev in
         path sq_open let db:Sqlite in
@@ -154,11 +154,11 @@ word db-sql
     end
 end
 
-#sqlite3? [*] -> [* | flag]
+[*] -> [* | bool]
 word sqlite3? "sqlite3" which nip nip end
 
-#sqlite3 [*, path:str | sql:str] -> [*, addr | len]
 # What sqlite3 prints for the SQL.
+[*, path:str | sql:str] -> [*, addr:ptr | len:int]
 word sqlite3
     let path:str sql:str in
         "sqlite3" cmd_new "-batch" cmd_arg "-init" cmd_arg "/dev/null" cmd_arg "-nullvalue" cmd_arg "NULL" cmd_arg path cmd_arg sql cmd_stdin let cmd in
@@ -180,14 +180,14 @@ global _sqt_bad                 # a strbuf: what is wrong
 global _sqt_used                # a byte for each page: used once
 global _sqt_leaf                # the level of a tree's leaves
 
-#_sqt_wrong [*, page | what:str] -> [*]
+[*, page:int | what:str] -> [*]
 word _sqt_wrong
     let page what:str in
         _sqt_bad @ strbuf_len 2000 < if _sqt_bad @ "page " strbuf_append page strbuf_append_int ": " strbuf_append what strbuf_append "\n" strbuf_append drop end
     end
 end
 
-#_sqt_use [*, db:Sqlite | n] -> [* | ok]
+[*, db:Sqlite | n:int] -> [* | ok:bool]
 word _sqt_use
     let db:Sqlite n in
         n 1 < n db.pages@ > or if n "is not in the file" _sqt_wrong 0 ret end
@@ -197,9 +197,9 @@ word _sqt_use
     end
 end
 
-#_sqt_tree [*, db:Sqlite, n, keyed | level] -> [* | rows]
 # Looks at the pages of a tree: how full, on which level, the rest of long
 # rows.  How many rows it has.
+[*, db:Sqlite, n:int, keyed:bool | level:int] -> [* | rows:any]
 word _sqt_tree
     let db:Sqlite n keyed level in
         db n _sqt_use not if 0 ret end
@@ -260,9 +260,9 @@ word _sqt_tree
     end
 end
 
-#_sqt_order [*, db:Sqlite, t:SqTable, ix:SqIndex | rows] -> [*]
 # Walks the table (ix 0) or an index: the order, the number of rows, and
 # whether each entry is the table's row's.
+[*, db:Sqlite, t:SqTable, ix:SqIndex | rows:any] -> [*]
 word _sqt_order
     let db:Sqlite t:SqTable ix:SqIndex rows in
         db t ix _sq_rows_make 1 sq_values_new let c:SqRows first key:SqValues in
@@ -289,9 +289,9 @@ word _sqt_order
     end
 end
 
-#db-problems [* | path:str] -> [*, addr | len]
 # What is wrong with a database file, as far as SQLite's integrity_check
 # looks: a line for each, "" when it holds together.
+[* | path:str] -> [*, addr:ptr | len:int]
 word db-problems
     let path:str in
         _sqt_bad 256 strbuf_new !
@@ -350,12 +350,12 @@ end
 
 sized_global _sqt_rng 24
 
-#below [* | n] -> [* | x]
 # A number from 0 to n - 1.
+[* | n:int] -> [* | int]
 word below _sqt_rng swap rng_below end
 
-#_sqt_text [*, sb | n] -> [*]
 # A text of n letters in quotes.
+[*, sb:ptr | n:int] -> [*]
 word _sqt_text
     let sb n in
         sb '\'' strbuf_append_char drop
@@ -369,8 +369,8 @@ word _sqt_text
     end
 end
 
-#random-value [*, sb | page_size] -> [*]
 # A value as SQL.
+[*, sb:ptr | page_size:int] -> [*]
 word random-value
     let sb size in
         12 below match
@@ -389,7 +389,7 @@ word random-value
     end
 end
 
-#_sqt_values [*, sb, size | n] -> [*]
+[*, sb:ptr, size:int | n:int] -> [*]
 word _sqt_values
     let sb size n in
         n for i in i if sb ',' strbuf_append_char drop end sb size random-value end
@@ -397,8 +397,8 @@ word _sqt_values
     end
 end
 
-#random-sql [*, seed, page_size, encoding:str, reserve | rows] -> [*, addr | len]
 # The SQL that makes a database of several tables with random rows.
+[*, seed:int, page_size:int, encoding:str, reserve:int | rows:int] -> [*, addr:ptr | len:int]
 word random-sql
     let seed size enc:str reserve rows in
         _sqt_rng seed xs64_init drop

@@ -2,16 +2,16 @@
 # :asm body's comment has an apostrophe.
 import stdlib.sl
 
-#back [*] -> [*]
 # The rest of the definition read, and the reader back where it was.
+[*] -> [*]
 word back ct-parser-checkpoint ct-parser-collect-block 2drop ct-parser-restore drop end
 immediate compile-only
 
-#f [*] -> [* | n]
+[*] -> [* | n:int]
 word f back 1 end
 
-#g [*] -> [* | n]
-:asm g [*] -> [* | x:rax] {
+[*] -> [* | any:rax]
+:asm g {
     mov rax, 41     ; the reader's place isn't here
 } ;
 

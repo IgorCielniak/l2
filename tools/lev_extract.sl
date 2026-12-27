@@ -15,12 +15,12 @@ global g_lx                     # the plan while the question is asked (0: none)
 global g_lx_buf                 # the buffer it is for, and the change its text was at
 global g_lx_chg
 
-#lx-forget [*] -> [*]
 # The plan let go.
+[*] -> [*]
 word lx-forget g_lx @ if g_lx @ lx_free 0 g_lx! end end
 
-#lx-refused [* | p] -> [*]
 # Why the plan cannot be done, as the message; the plan freed.
+[* | p:LxPlan] -> [*]
 word lx-refused
     let p:LxPlan in
         "extract: " p.why@ p.whyn@ str_cat say-err-str
@@ -28,9 +28,9 @@ word lx-refused
     end
 end
 
-#lx-selected [*] -> [*, start | end]
 # The text :extract is for: the last selection when it has no range or that
 # selection's lines ('<,'>), else the range's lines.  -1 -1: there is none.
+[*] -> [*, start:any | end:any]
 word lx-selected
     cbuf Buf.marks@
     let m in
@@ -48,14 +48,14 @@ word lx-selected
     end
 end
 
-#lx-block? [*] -> [* | flag]
 # Whether the last selection is a block (columns), which is no piece of code.
+[*] -> [* | bool]
 word lx-block? cbuf Buf.vmode@ M_VBLOCK == g_ra @ 0 < and end
 
-#lx-apply [*, p | all] -> [*]
 # The plan done: the new word put in, its name in the selection's place
 # (all: in the others too), one step of the undo; the cursor on the name.
 # The plan is freed.
+[*, p:LxPlan | all:bool] -> [*]
 word lx-apply
     jump-push
     ctb tb_text
@@ -84,8 +84,8 @@ word lx-apply
     end
 end
 
-#lx-ask [* | p] -> [*]
 # The question whether the other places are replaced too.
+[* | p:LxPlan] -> [*]
 word lx-ask
     let p:LxPlan in
         p g_lx! cbuf g_lx_buf! g_changes @ g_lx_chg!
@@ -103,9 +103,9 @@ word lx-ask
     end
 end
 
-#lx-key [* | key] -> [*]
 # A key while the question is asked: y, n, or q and Esc for no change at
 # all.
+[* | key:int] -> [*]
 word lx-key
     let k in
         k is? [121 | 110] if
@@ -119,8 +119,8 @@ word lx-key
     end
 end
 
-#lx-ready [*] -> [* | ok]
 # Whether something can be extracted here; the message says why not.
+[*] -> [* | ok:bool]
 word lx-ready
     cbuf read-only? if "the buffer cannot be changed" say-err 0 ret end
     cbuf l2-file? not if "extract: not an L2 file" say-err 0 ret end
@@ -128,8 +128,8 @@ word lx-ready
     analyse
 end
 
-#ex-extract [*] -> [*]
 # :extract NAME: the last selection (or the range's lines) a word of its own.
+[*] -> [*]
 word ex-extract
     ex-arg str_copy
     let na nn in
@@ -150,9 +150,9 @@ word ex-extract
     end
 end command "extract"
 
-#lx-visual [*] -> [*]
 # gx in visual mode: the name asked for on the command line, or why the
 # selection cannot be a word.
+[*] -> [*]
 word lx-visual
     visual-end clamp-normal
     -1 g_ra! -1 g_rb!
@@ -165,21 +165,21 @@ word lx-visual
     c-cmdline g_cmd @ "'<,'>extract " tui_input_set
 end
 
-#lx-keys [*] -> [*]
+[*] -> [*]
 word lx-keys KM_VISUAL "gx" &lx-visual quot key-map end
 
-#lx-key-docs [*] -> [*]
+[*] -> [*]
 word lx-key-docs
     KM_VISUAL "gx" "the code selected made a word of its own, before this one; its name is asked for (:extract)" doc-key
 end
 
-#lx-cmd-docs [*] -> [*]
+[*] -> [*]
 word lx-cmd-docs
     "extract" ":[range]extract NAME" "the code selected last (or the lines) made a word NAME before the one it is in, with its stack effect, and NAME put in its place; other places with the same code can be replaced too" doc-cmd
 end
 
-#help-extract [* | sb] -> [* | sb]
 # The topic's text.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-extract
     "A PART OF A WORD AS A WORD OF ITS OWN
 

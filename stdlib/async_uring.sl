@@ -20,13 +20,13 @@
 # all tasks until the disk has answered.  With a ring only the task that reads
 # waits:
 #
-#   async_open         [*, path, path_len, flags | mode] -> [* | fd]
-#   async_read_at      [*, fd, buf, len | offset] -> [* | n]
-#   async_write_at     [*, fd, buf, len | offset] -> [* | n]
-#   async_fsync        [* | fd] -> [* | res]
-#   async_stat         [*, path, path_len | st] -> [* | res]
-#   async_file_read    [*, path | path_len] -> [*, addr, len | ok]
-#   async_file_write   [*, path, path_len, data | data_len] -> [* | res]
+#   async_open         [*, path:ptr, path_len:int, flags:int | mode:int] -> [* | fd:Fd]
+#   async_read_at      [*, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n:int]
+#   async_write_at     [*, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n:int]
+#   async_fsync        [* | fd:Fd] -> [* | res:int]
+#   async_stat         [*, path:ptr, path_len:int | st:ptr] -> [* | res:int]
+#   async_file_read    [*, path:ptr | path_len:int] -> [*, addr:ptr|0, len:int | ok:bool]
+#   async_file_write   [*, path:ptr, path_len:int, data:ptr | data_len:int] -> [* | res:int]
 #
 # Without a ring, and outside a task, they do the same as ordinary calls (all
 # wait).  async_read and async_write_all of a file go by its current place.
@@ -61,8 +61,8 @@ import hma.sl
 import short_circuit.sl
 import is.sl
 
-#__replace [*] -> [*]
 # Gives the words this file has its own of another name, _au_plain_NAME.
+[*] -> [*]
 word __replace
     list-new
     "_sched_poll" list-append "_sched_unmap" list-append "_task_rouse" list-append "_task_settled?" list-append
@@ -112,14 +112,14 @@ const __AU_LOOP 0               # the poll of ev_sched_run's loop
 global __au_off                 # async_uring_off
 global __au_spare               # a ring of the main thread's, kept for its next scheduler
 
-#__au_error [*] -> [* | cell:ptr]
 # Why the thread's last ring could not be had.
+[*] -> [* | cell:ptr]
 word __au_error tls 49464 + end
 
-#__au_main_thread? [*] -> [* | flag:flag]
+[*] -> [* | bool]
 word __au_main_thread? syscall.getpid syscall.gettid == end
 
-#__au_ring_free [* | r:__Ring] -> [*]
+[* | r:__Ring] -> [*]
 word __au_ring_free
     let r:__Ring in
         r.ring@ uring_free
@@ -129,8 +129,8 @@ word __au_ring_free
     end
 end
 
-#__au_ring_new [*] -> [* | r:__Ring] || [* | none:int]
 # A ring for a scheduler, or 0.
+[*] -> [* | r:__Ring] || [* | none:int]
 word __au_ring_new
     # (the main thread's alone: no other looks at it)
     __au_main_thread? if
@@ -155,8 +155,8 @@ word __au_ring_new
     end
 end
 
-#__au_ring_over [* | r:__Ring] -> [*]
 # A scheduler is done with its ring.
+[* | r:__Ring] -> [*]
 word __au_ring_over
     let r:__Ring in
         # (making one takes longer than a small task-group)
@@ -172,15 +172,15 @@ word __au_ring_over
     end
 end
 
-#hshutdown [*] -> [*]
 # hma.sl's: gives the heap's memory back, and the ring kept for later.
+[*] -> [*]
 word hshutdown
     __au_spare @ dup if __au_ring_free 0 __au_spare! else drop end
     _au_plain_hshutdown
 end
 
-#__au_lost [*, sched:ptr | r:__Ring] -> [*]
 # In a child of fork: the operations are the parent's.  The tasks ask again.
+[*, sched:ptr | r:__Ring] -> [*]
 word __au_lost
     let sched r:__Ring in
         sched 112 + 1 !
@@ -200,8 +200,8 @@ word __au_lost
     end
 end
 
-#__au_of [* | sched:ptr] -> [* | r:__Ring] || [* | none:int]
 # The scheduler's ring, or 0.
+[* | sched:ptr] -> [* | r:__Ring] || [* | none:int]
 word __au_of
     dup 112 + @
     let sched r:__Ring in
@@ -212,8 +212,8 @@ word __au_of
     end
 end
 
-#__au_here [*] -> [* | r:__Ring] || [* | none:int]
 # The ring of the task that runs this code; 0 without one, and outside a task.
+[*] -> [* | r:__Ring] || [* | none:int]
 word __au_here
     sched_current dup 0 == if ret end
     dup 112 + @ 1 == if drop 0 ret end
@@ -223,8 +223,8 @@ word __au_here
     __au_of
 end
 
-#__au_sqe [* | r:__Ring] -> [* | sqe:ptr]
 # An empty entry.
+[* | r:__Ring] -> [* | sqe:ptr]
 word __au_sqe
     let r:__Ring in
         begin
@@ -236,12 +236,12 @@ word __au_sqe
     end
 end
 
-#__au_place [*, r:__Ring | fd:Fd] -> [* | place:ptr]
 # The descriptor's 4 bytes in fds.
+[*, r:__Ring | fd:Fd] -> [* | place:ptr]
 word __au_place as int __AU_FDS 1 - band 4 * swap __Ring.fds@ + end
 
-#__au_count [*, r:__Ring, task:ptr | n:int] -> [*]
 # n more operations on the descriptor of the task's (a time has none).
+[*, r:__Ring, task:ptr | n:int] -> [*]
 word __au_count
     let r:__Ring t n in
         t 64 + @ 8 sar let fd in
@@ -251,8 +251,8 @@ word __au_count
     end
 end
 
-#__au_start [*, sched:ptr, i:int, r:__Ring, op:int, fd:int, addr:any, len:int, offset:any | flags:int] -> [*]
 # Gives the kernel an operation of the task in slot i, which waits for it.
+[*, sched:ptr, i:int, r:__Ring, op:int, fd:int, addr:any, len:int, offset:any | flags:int] -> [*]
 word __au_start
     let sched i r:__Ring op fd addr len offset flags in
         r __au_sqe
@@ -273,8 +273,8 @@ word __au_start
     end
 end
 
-#__au_op [*, r:__Ring, op:int, fd:any, addr:any, len:int, offset:any | flags:int] -> [* | res]
 # Has the kernel do an operation for the current task: its result.
+[*, r:__Ring, op:int, fd:any, addr:any, len:int, offset:any | flags:int] -> [* | res:any]
 word __au_op
     let r op fd addr len offset flags in
         sched_current dup sched_current_idx
@@ -287,8 +287,8 @@ word __au_op
     end
 end
 
-#__au_reap [* | r:__Ring] -> [*]
 # Takes the completions that are there: their tasks are ready.
+[* | r:__Ring] -> [*]
 word __au_reap
     dup __Ring.sched@
     let r:__Ring sched in
@@ -314,9 +314,9 @@ word __au_reap
     end
 end
 
-#__au_take_back [*, r:__Ring, sched:ptr | i:int] -> [*]
 # Cancels the operation of the task in slot i and waits until the kernel is
 # done with it.
+[*, r:__Ring, sched:ptr | i:int] -> [*]
 word __au_take_back
     let r:__Ring sched i in
         sched i sched_task
@@ -351,8 +351,8 @@ end
 #  The scheduler
 # ---------------------------------------------------------------------------
 
-#__au_begin [* | sched:ptr] -> [*]
 # The scheduler's ring, asked for once.
+[* | sched:ptr] -> [*]
 word __au_begin
     let sched in
         __au_off @ if ret end
@@ -374,9 +374,9 @@ word __au_begin
     end
 end
 
-#_sched_poll [* | sched:ptr] -> [*]
 # async.sl's: hands over what the tasks have asked for, and waits when none can
 # run.
+[* | sched:ptr] -> [*]
 word _sched_poll
     _async_faked? if _au_plain__sched_poll ret end
     dup 112 + @ 0 == if dup __au_begin end
@@ -396,18 +396,18 @@ word _sched_poll
     end
 end
 
-#_sched_unmap [* | sched:ptr] -> [*]
 # async.sl's: the scheduler's memory freed, its ring too.
+[* | sched:ptr] -> [*]
 word _sched_unmap
     dup 112 + @
     let r:__Ring in r 1 u> if r __au_ring_over end end
     _au_plain__sched_unmap
 end
 
-#_task_settled? [* | task:ptr] -> [* | flag:flag]
 # Whether the task's operation is done and its result must reach it: a task to
 # be cancelled goes on with that first.  An operation that is not done is taken
 # back.
+[* | task:ptr] -> [* | bool]
 word _task_settled?
     dup 144 + @ dup if __au_of end
     let t r:__Ring in
@@ -426,9 +426,9 @@ word _task_settled?
     end
 end
 
-#_task_rouse [* | task:ptr] -> [*]
 # async.sl's: makes a task that waits, or is parked, ready before what it waits
 # for.
+[* | task:ptr] -> [*]
 word _task_rouse
     let t in
         t 144 + @ dup if __au_of end if
@@ -452,8 +452,8 @@ end
 # (The ring waits for the loop, not the loop for the ring: epoll is told of a
 # ring's completions some milliseconds late.)
 
-#__au_loop_poll [*, r:__Ring | loop:ptr] -> [*]
 # Has the ring tell when the loop has events.
+[*, r:__Ring | loop:ptr] -> [*]
 word __au_loop_poll
     let r:__Ring loop in
         r.loop@ 0 == loop ev_count 0 > and if
@@ -468,8 +468,8 @@ word __au_loop_poll
     end
 end
 
-#__au_loop_off [* | r:__Ring] -> [*]
 # The loop is no longer polled.
+[* | r:__Ring] -> [*]
 word __au_loop_off
     let r:__Ring in
         r.loop@ 1 == if
@@ -487,8 +487,8 @@ word __au_loop_off
     end
 end
 
-#ev_sched_run [*, loop:ptr | sched:ptr] -> [* | sched:ptr]
 # evloop.sl's: runs the tasks on the loop, until every one has finished.
+[*, loop:ptr | sched:ptr] -> [* | sched:ptr]
 word ev_sched_run
     _async_faked? if _au_plain_ev_sched_run ret end
     let loop sched in
@@ -522,8 +522,8 @@ end
 #  async.sl's words
 # ---------------------------------------------------------------------------
 
-#await_fd [*, fd:Fd | events:int] -> [*]
 # Suspends the current task until fd has one of the events (POLLIN, POLLOUT).
+[*, fd:Fd | events:int] -> [*]
 word await_fd
     __au_here
     let fd events r in
@@ -533,8 +533,8 @@ word await_fd
     end
 end
 
-#async_sleep_ms [* | ms:int] -> [*]
 # Suspends the current task for ms milliseconds; 0 or less only yields.
+[* | ms:int] -> [*]
 word async_sleep_ms
     __au_here
     let ms r:__Ring in
@@ -548,8 +548,8 @@ word async_sleep_ms
     end
 end
 
-#__au_kind [*, r:__Ring | fd:Fd] -> [* | kind:int]
 # What the descriptor is: 1 a socket, 2 something else.
+[*, r:__Ring | fd:Fd] -> [* | kind:int]
 word __au_kind
     let r:__Ring fd in
         r fd __au_place
@@ -566,16 +566,16 @@ word __au_kind
     end
 end
 
-#__au_kind! [*, r:__Ring, fd:Fd | kind:int] -> [*]
+[*, r:__Ring, fd:Fd | kind:int] -> [*]
 word __au_kind!
     let r:__Ring fd kind in
         r fd __au_place dup u32@ 3 bor 3 bxor kind bor u32!
     end
 end
 
-#async_read [*, fd:Fd, buf:ptr | len:int] -> [* | n:int] || [* | neg_errno:int]
 # One read, waiting (and letting other tasks run) until data is there.
 # 0 at the end of the input.
+[*, fd:Fd, buf:ptr | len:int] -> [* | n:int|Errno]
 word async_read
     let fd buf len in
         begin
@@ -598,9 +598,9 @@ word async_read
     end
 end
 
-#async_write_all [*, fd:Fd, buf:ptr | len:int] -> [* | written:int] || [* | neg_errno:int]
 # Writes all len bytes, waiting while fd cannot take more; an error is
 # returned only when nothing was written.
+[*, fd:Fd, buf:ptr | len:int] -> [* | written:int|Errno]
 word async_write_all
     0
     let fd buf len done in
@@ -631,9 +631,9 @@ word async_write_all
 end
 must-use
 
-#async_accept [* | fd:Fd] -> [* | client_fd:Fd] || [* | neg_errno:int]
 # Waits for a connection on a non-blocking listening socket; the new socket
 # is non-blocking too.
+[* | fd:Fd] -> [* | client_fd:Fd|Errno]
 word async_accept
     let fd in
         begin
@@ -651,9 +651,9 @@ word async_accept
 end
 must-use
 
-#async_connect [*, fd:Fd, sa:ptr | sa_len:int] -> [* | res:int]
 # Connects a socket to the address (net.sl's sockaddr_ip! and sockaddr_len),
 # waiting without holding up the other tasks: 0, or a negative errno.
+[*, fd:Fd, sa:ptr | sa_len:int] -> [* | res:int]
 word async_connect
     __au_here
     let fd sa n r in
@@ -665,8 +665,8 @@ word async_connect
 end
 must-use
 
-#__au_close [*, r:__Ring | fd:Fd] -> [*]
 # The descriptor's operations end: the kernel keeps its file open for them.
+[*, r:__Ring | fd:Fd] -> [*]
 word __au_close
     sched_current
     let r:__Ring fd sched in
@@ -690,8 +690,8 @@ word __au_close
     end
 end
 
-#close [* | fd:Fd] -> [* | res:int]
 # io.sl's: closes the descriptor.  Tasks that wait for it are told (-EBADF).
+[* | fd:Fd] -> [* | res:int]
 word close
     sched_current dup if
         dup 112 + @ 1 u> if __au_of dup if over __au_close else drop end else drop end
@@ -704,17 +704,17 @@ must-use
 #  Files
 # ---------------------------------------------------------------------------
 
-#__au_zpath [*, path:ptr | path_len:int] -> [* | z]
 # The path with a NUL, a string of its own: other tasks use fs.sl's place
 # before the kernel reads it.
+[*, path:ptr | path_len:int] -> [* | z:any]
 word __au_zpath
     0 _fs_cpath dup 0 < if ret end
     dup strlen 1 + dup halloc
     let from n z in z from n memcpy 2drop z end
 end
 
-#async_open [*, path:ptr, path_len:int, flags:int | mode:int] -> [* | fd:Fd] || [* | neg_errno:int]
 # open_file for a task (O_RDONLY, ...; mode: the permissions of a new file).
+[*, path:ptr, path_len:int, flags:int | mode:int] -> [* | fd:Fd|Errno]
 word async_open
     __au_here
     let path n flags mode r in
@@ -729,8 +729,8 @@ word async_open
 end
 must-use
 
-#__au_file_op [*, op:int, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n]
 # One read or write of a file at an offset.
+[*, op:int, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n:int]
 word __au_file_op
     __au_here
     let op fd buf len offset r in
@@ -739,8 +739,8 @@ word __au_file_op
     end
 end
 
-#__au_file_all [*, op:int, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n:int]
 # As many as it takes for all of len.
+[*, op:int, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n:int]
 word __au_file_all
     0
     let op fd buf len offset done in
@@ -755,24 +755,24 @@ word __au_file_all
     end
 end
 
-#async_read_at [*, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n:int] || [* | neg_errno:int]
 # Reads len bytes of a file from offset on, fewer only where the file ends.
 # Its current place stays.
+[*, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n:int|Errno]
 word async_read_at
     let fd buf len offset in IORING_OP_READ fd buf len offset __au_file_all end
 end
 must-use
 
-#async_write_at [*, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n:int] || [* | neg_errno:int]
 # Writes all len bytes to a file from offset on: fewer only when an error came
 # after some.
+[*, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n:int|Errno]
 word async_write_at
     let fd buf len offset in IORING_OP_WRITE fd buf len offset __au_file_all end
 end
 must-use
 
-#async_fsync [* | fd:Fd] -> [* | res:int]
 # Waits until what was written to the file is on the disk (fsync).
+[* | fd:Fd] -> [* | res:int]
 word async_fsync
     __au_here
     let fd r in
@@ -782,8 +782,8 @@ word async_fsync
 end
 must-use
 
-#__au_stat_from [*, st:ptr | sx:ptr] -> [*]
 # A struct stat from a struct statx.
+[*, st:ptr | sx:ptr] -> [*]
 word __au_stat_from
     let st sx in
         st 144 memzero
@@ -804,7 +804,7 @@ word __au_stat_from
     end
 end
 
-#__au_dev [*, major:int | minor:int] -> [* | dev:int]
+[*, major:int | minor:int] -> [* | dev:int]
 word __au_dev
     let major minor in
         minor 255 band major 0xfff band 8 shl bor
@@ -812,9 +812,9 @@ word __au_dev
     end
 end
 
-#async_stat [*, path:ptr, path_len:int | st:ptr] -> [* | res:int]
 # stat(2) for a task: fills the 144 bytes at st (st + 48: the size; st + 24, 4
 # bytes: the mode; st + 88: when it was changed).  0, or a negative errno.
+[*, path:ptr, path_len:int | st:ptr] -> [* | res:int]
 word async_stat
     __au_here
     let path n st r in
@@ -838,9 +838,9 @@ word async_stat
 end
 must-use
 
-#async_file_read [*, path:ptr | path_len:int] -> [*, addr:ptr, len:int | ok:flag]
 # file_read for a task: the whole file as a new string (free it with str_free).
 # On failure ok is 0, addr 0 and len the negative errno.
+[*, path:ptr | path_len:int] -> [*, addr:ptr, len:int | ok:bool]
 word async_file_read
     O_RDONLY O_CLOEXEC bor 0 async_open
     dup 0 < if 0 swap 0 ret end
@@ -868,9 +868,9 @@ word async_file_read
 end
 must-use
 
-#async_file_write [*, path:ptr, path_len:int, data:ptr | data_len:int] -> [* | res:int]
 # file_write for a task: creates or empties the file and writes the data (it is
 # not yet on the disk then: async_fsync): the bytes written, or a negative errno.
+[*, path:ptr, path_len:int, data:ptr | data_len:int] -> [* | res:int]
 word async_file_write
     let path n data len in
         path n O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 438 async_open
@@ -887,20 +887,20 @@ must-use
 #  Which it is
 # ---------------------------------------------------------------------------
 
-#async_uring? [*] -> [* | flag:flag]
 # Whether the tasks run on a ring (call it from one).
+[*] -> [* | bool]
 word async_uring? __au_here 0 != end
 
-#async_uring_error [*] -> [* | neg_errno:int]
 # Why the kernel gave this thread's last scheduler no ring: a negative errno,
 # or 0.
 # -EPERM: it is forbidden; -ENOSYS: the kernel does not have it, or an old one.
+[*] -> [* | neg_errno:int]
 word async_uring_error __au_error @ end
 
-#async_uring_off [*] -> [*]
 # Schedulers that start after this have no ring.
+[*] -> [*]
 word async_uring_off 1 __au_off! end
 
-#async_uring_on [*] -> [*]
 # Schedulers that start after this have one again, where the kernel gives it.
+[*] -> [*]
 word async_uring_on 0 __au_off! end

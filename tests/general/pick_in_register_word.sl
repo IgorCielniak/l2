@@ -1,11 +1,11 @@
-# A word with an effect comment that picks below its own cells (as fmt.sl's
+# A word with an effect that picks below its own cells (as fmt.sl's
 # argument reader): -O3 gives it a register body, which must still see the
 # caller's cells, with --leak-check too (whose :asm words stay calls).
 import stdlib.sl
 import fmt.sl
 
-#arg-of [*, n, k | extra] -> [* | x]
 # Cell k (0 the deepest) of n, extra cells above them.
+[*, n:int, k:int | extra:int] -> [* | any]
 word arg-of -rot - 1 - + pick end
 
 word main

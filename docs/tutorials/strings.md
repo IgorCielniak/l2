@@ -48,7 +48,7 @@ seen from one byte further on.
 ```l2 start
 import stdlib.sl
 
-#tail [* | s:str] -> [* | r:str]
+[* | s:str] -> [* | r:str]
 word tail
   let s:str in
     s.ptr s.len
@@ -88,7 +88,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#tail [* | s:str] -> [* | r:str]
+[* | s:str] -> [* | r:str]
 word tail
   let s:str in
     s.ptr 1 + s.len 1 -
@@ -133,7 +133,7 @@ hexadecimal. `bold` shall write the text between the two, without a line break.
 ```l2 start
 import stdlib.sl
 
-#bold [* | s:str] -> [*]
+[* | s:str] -> [*]
 word bold
   write_buf
 end
@@ -161,7 +161,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#bold [* | s:str] -> [*]
+[* | s:str] -> [*]
 word bold
   "\x1b[1m" write_buf write_buf "\x1b[0m" write_buf
 end
@@ -175,7 +175,7 @@ source.
 ## Who frees a string
 
 Some words give you a view and some give you a new string on the heap. You free
-the new ones, with `str_free` (`[*, addr | len] -> [*]`):
+the new ones, with `str_free` (`[*, addr:ptr | len:int] -> [*]`):
 
 | You got it from | Free it? |
 |---|---|
@@ -219,7 +219,7 @@ memory that nobody can use any more. Find out who has to free it, and do it.
 import stdlib.sl
 import str.sl
 
-#shout [* | s:str] -> [*]
+[* | s:str] -> [*]
 word shout
   to_upper puts
 end
@@ -256,7 +256,7 @@ end
 import stdlib.sl
 import str.sl
 
-#shout [* | s:str] -> [*]
+[* | s:str] -> [*]
 word shout
   to_upper 2dup puts str_free
 end
@@ -269,7 +269,7 @@ Worth keeping: Who gets a new string gives it back with `str_free`.
 ## Cutting a line
 
 A line of the input has three fields with `;` between them. `str_cut`
-(`[*, addr, len | byte] -> [*, head, head_len, tail, tail_len | found]`) cuts a
+(`[*, addr:ptr, len:int | byte:any] -> [*, head:ptr, head_len:int, tail:ptr, tail_len:int | found:any]`) cuts a
 string at the first such byte. When the byte is not there, the head is the whole
 string, the tail is empty and `found` is 0. `trim` drops the white space at both
 ends. All of these are views:
@@ -368,7 +368,7 @@ the `=`, without the spaces around it.
 import stdlib.sl
 import str.sl
 
-#value [* | line:str] -> [* | s:str]
+[* | line:str] -> [* | s:str]
 word value
   '=' str_cut drop
   let key:str rest:str in
@@ -408,7 +408,7 @@ end
 import stdlib.sl
 import str.sl
 
-#value [* | line:str] -> [* | s:str]
+[* | line:str] -> [* | s:str]
 word value
   '=' str_cut drop
   let key:str rest:str in
@@ -433,7 +433,7 @@ list is yours, so free it when you have counted.
 import stdlib.sl
 import str.sl
 
-#word-count [* | text:str] -> [* | n:int]
+[* | text:str] -> [* | n:int]
 word word-count
   split_ws
   let list in
@@ -477,7 +477,7 @@ end
 import stdlib.sl
 import str.sl
 
-#word-count [* | text:str] -> [* | n:int]
+[* | text:str] -> [* | n:int]
 word word-count
   split_ws
   let list in
@@ -495,11 +495,11 @@ Worth keeping: `split_ws` makes a list, and `strlist_free` gives it back.
 
 | Word | Effect |
 |---|---|
-| `index_of`, `last_index_of` | `[*, addr, len, sub \| sub_len] -> [* \| index]`, -1 when absent |
-| `index_of_byte` | `[*, addr, len \| byte] -> [* \| index]` |
-| `contains?`, `starts_with?`, `ends_with?` | `[*, addr, len, sub \| sub_len] -> [* \| flag]` |
-| `strip_prefix`, `strip_suffix` | `[*, addr, len, part \| part_len] -> [*, addr, len \| found]` |
-| `streq`, `streq_ci` | `[*, a, alen, b \| blen] -> [* \| flag]`; `_ci` ignores ASCII case |
+| `index_of`, `last_index_of` | `[*, addr:ptr, len:int, sub:ptr \| sub_len:int] -> [* \| index:int]`, -1 when absent |
+| `index_of_byte` | `[*, addr:ptr, len:int \| byte:int] -> [* \| index:int]` |
+| `contains?`, `starts_with?`, `ends_with?` | `[*, addr:ptr, len:int, sub:ptr \| sub_len:int] -> [* \| bool]` |
+| `strip_prefix`, `strip_suffix` | `[*, addr:ptr, len:int, part:ptr \| part_len:int] -> [*, addr:ptr, len:int \| found:bool]` |
+| `streq`, `streq_ci` | `[*, a:ptr, alen:int, b:ptr \| blen:int] -> [* \| bool]`; `_ci` ignores ASCII case |
 
 ```l2
 import stdlib.sl
@@ -526,13 +526,13 @@ end
 <!-- exercise: picture -->
 
 `picture?` shall say whether a file's name ends in `.png` or in `.jpg`.
-There is only the comment yet. Write the whole word.
+There is only the effect yet. Write the whole word.
 
 ```l2 start
 import stdlib.sl
 import str.sl
 
-#picture? [* | name:str] -> [* | yes:flag]
+[* | name:str] -> [* | yes:bool]
 ```
 
 ```l2 tests
@@ -567,7 +567,7 @@ end
 import stdlib.sl
 import str.sl
 
-#picture? [* | name:str] -> [* | yes:flag]
+[* | name:str] -> [* | yes:bool]
 word picture?
   let name:str in
     name ".png" ends_with?
@@ -583,7 +583,7 @@ name.
 
 ## From text to numbers
 
-`parse_int` is `[*, addr | len] -> [*, value | ok]`. The flag is on top, so test it
+`parse_int` is `[*, addr:ptr | len:int] -> [*, value:int | ok:bool]`. The flag is on top, so test it
 first. It wants the number and nothing else: `trim` before it.
 
 Prices such as `12.50` are not whole numbers. Money should not be a floating
@@ -593,8 +593,8 @@ point number either, because sums would be off. `invoice` counts in hundredths:
 import stdlib.sl
 import str.sl
 
-#parse-cents [*, addr | len] -> [*, cents | ok]
 # "12.50", "12.5" or "12" in hundredths: 1250, 1250, 1200.
+[*, addr:ptr | len:int] -> [*, cents:int | ok:bool]
 word parse-cents
   2dup '-' index_of_byte 0 >= if 2drop 0 0 ret end
   '.' str_cut drop                # the text before and after the point
@@ -611,7 +611,7 @@ word parse-cents
   end
 end
 
-#show [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word show
   parse-cents if puti cr else drop "no price" puts end
 end
@@ -648,7 +648,7 @@ be spaces around it.
 import stdlib.sl
 import str.sl
 
-#age [* | typed:str] -> [* | n:int]
+[* | typed:str] -> [* | n:int]
 word age
   parse_int drop
 end
@@ -687,7 +687,7 @@ end
 import stdlib.sl
 import str.sl
 
-#age [* | typed:str] -> [* | n:int]
+[* | typed:str] -> [* | n:int]
 word age
   trim parse_int not if drop -1 end
 end
@@ -707,8 +707,8 @@ leaves its text as a string of your own:
 import stdlib.sl
 import strbuf.sl
 
-#cents>str [* | cents] -> [*, addr | len]
 # 1250 is "12.50" (a new string).
+[* | cents:int] -> [*, addr:ptr | len:int]
 word cents>str
   let n in 16 strbuf_new n 2 strbuf_append_fixed strbuf_detach end
 end
@@ -734,7 +734,7 @@ total: 42!
 10
 ```
 
-`strbuf_append_fixed` (`[*, sb, n | decimals] -> [* | sb]`) writes a whole number of
+`strbuf_append_fixed` (`[*, sb:ptr, n:int | decimals:int] -> [* | sb:ptr]`) writes a whole number of
 hundredths, thousandths and so on with its point. Use a view from `strbuf_str`
 before the next append: the buffer may move when it grows.
 
@@ -751,7 +751,7 @@ text each time. Use a `strbuf` there.
 import stdlib.sl
 import strbuf.sl
 
-#bar [* | n:int] -> [* | s:str]
+[* | n:int] -> [* | s:str]
 word bar
   16 strbuf_new
   let n sb in
@@ -794,7 +794,7 @@ end
 import stdlib.sl
 import strbuf.sl
 
-#bar [* | n:int] -> [* | s:str]
+[* | n:int] -> [* | s:str]
 word bar
   16 strbuf_new
   let n sb in
@@ -849,7 +849,7 @@ digit on the right, so that the lines stand in columns.
 import stdlib.sl
 import fmt.sl
 
-#row [*, name:str | n:int] -> [*]
+[*, name:str | n:int] -> [*]
 word row
   "%s %d\n" printf
 end
@@ -886,7 +886,7 @@ sugar    250
 import stdlib.sl
 import fmt.sl
 
-#row [*, name:str | n:int] -> [*]
+[*, name:str | n:int] -> [*]
 word row
   "%-8s%4d\n" printf
 end
@@ -915,7 +915,7 @@ import stdlib.sl
 import str.sl
 import unicode.sl
 
-#measure [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word measure
   let s:str in
     s.len puti " bytes, " write_buf
@@ -939,13 +939,13 @@ end
 ```
 
 `invoice` pads the names by itself. A name that is too long is cut with
-`utf8_truncate` (`[*, addr, len | max] -> [*, addr | len]`), which keeps at most
+`utf8_truncate` (`[*, addr:ptr, len:int | max:int] -> [*, addr:ptr | len:int]`), which keeps at most
 `max` bytes and never cuts a character in half:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/invoice.sl)
-#put-name [*, addr | len] -> [*]
 # The name in NAME_WIDTH columns, cut with "..." when it is longer.
+[*, addr:ptr | len:int] -> [*]
 word put-name
   let name:str in
     name str_width NAME_WIDTH <= if
@@ -959,7 +959,7 @@ word put-name
 end
 ```
 
-To walk over the characters, `utf8_next` (`[*, addr | len] -> [*, addr, len | cp]`)
+To walk over the characters, `utf8_next` (`[*, addr:ptr | len:int] -> [*, addr:ptr, len:int | cp:int]`)
 takes one code point off the front of the string:
 
 ```l2
@@ -1015,8 +1015,8 @@ first thing that is wrong:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/invoice.sl)
-#item [*, addr | len] -> [*]
 # One line of the input: its row, or why it is bad.
+[*, addr:ptr | len:int] -> [*]
 word item
   ';' str_cut drop ';' str_cut drop
   let name:str quantity:str price:str in
@@ -1051,9 +1051,9 @@ exit 1
 
 ## Exercises
 
-1. Write `initials` (`[*, addr | len] -> [*, addr | len]`): the first letter of each
+1. Write `initials` (`[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]`): the first letter of each
    word in upper case, as a new string. `"ada king lovelace"` gives `AKL`.
-2. Write `palindrome?` (`[*, addr | len] -> [* | flag]`): whether the letters read
+2. Write `palindrome?` (`[*, addr:ptr | len:int] -> [* | bool]`): whether the letters read
    the same backwards, ignoring case and anything that is not a letter or digit.
 
 ### Solutions
@@ -1063,7 +1063,7 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 
-#initials [*, addr | len] -> [*, addr | len]
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word initials
   split_ws 8 strbuf_new
   let words sb in
@@ -1075,7 +1075,7 @@ word initials
   end
 end
 
-#palindrome? [*, addr | len] -> [* | flag]
+[*, addr:ptr | len:int] -> [* | bool]
 word palindrome?
   let s:str in
     0 s.len 1 -

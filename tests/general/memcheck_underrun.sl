@@ -6,11 +6,11 @@ import ../../stdlib/sma.sl
 # (The writes out of bounds are those of an :asm word, which --check-memory=full
 # does not check as they happen: the report is the same there.)
 
-#put-byte [*, addr:ptr | byte] -> [*]
-:asm put-byte [*, addr:ptr:rax | byte:rcx] -> [*] { mov [rax], cl } ;
+[*, addr:ptr:rax | byte:any:rcx] -> [*]
+:asm put-byte { mov [rax], cl } ;
 
-#poke [* | addr] -> [*]
 # The byte before the block, and the 3rd before it.
+[* | addr:ptr] -> [*]
 word poke dup 1 - 1 put-byte 3 - 2 put-byte end noinline
 
 word main

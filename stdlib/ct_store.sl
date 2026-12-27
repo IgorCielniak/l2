@@ -16,7 +16,7 @@
 
 macro _ct-store-anchor () ;
 
-# [*] -> [* | map]
+[*] -> [* | map:any]
 word __ct-store-map
 	"_ct-store-anchor" ct-macro-get-by-name
 	0 == if "ct_store.sl: the store's anchor macro is missing" ct-parser-error end
@@ -24,7 +24,7 @@ word __ct-store-map
 end
 compile-only
 
-# [* | map] -> [*]
+[* | map:any] -> [*]
 word _ct-store-save
 	map-new swap "metadata" swap map-set
 	"_ct-store-anchor" swap ct-macro-set-by-name
@@ -33,49 +33,49 @@ end
 compile-only
 
 # Store a value under a key, replacing any earlier value.
-#ct-store-set [*, key | value] -> [*]
+[*, key:any | value:any] -> [*]
 word ct-store-set
 	__ct-store-map rot rot map-set _ct-store-save
 end
 compile-only
 
 # The value stored under a key and 1, or nil and 0.
-#ct-store-get [* | key] -> [*, value | found]
+[* | key:any] -> [*, value:any | found:any]
 word ct-store-get
 	"_ct-store-anchor" swap ct-macro-metadata
 end
 compile-only
 
 # The value stored under a key, or the given default.
-#ct-store-get-or [*, key | default] -> [* | value]
+[*, key:any | default:any] -> [* | value:any]
 word ct-store-get-or
 	swap ct-store-get if nip else drop end
 end
 compile-only
 
 # Whether a key is stored.
-#ct-store-has? [* | key] -> [* | flag]
+[* | key:any] -> [* | bool]
 word ct-store-has?
 	"_ct-store-anchor" swap ct-macro-metadata nip
 end
 compile-only
 
 # Remove a key (nothing happens when it is absent).
-#ct-store-remove [* | key] -> [*]
+[* | key:any] -> [*]
 word ct-store-remove
 	__ct-store-map swap map-delete drop _ct-store-save
 end
 compile-only
 
 # The stored keys, sorted.
-#ct-store-keys [*] -> [* | keys]
+[*] -> [* | keys:any]
 word ct-store-keys
 	__ct-store-map map-keys
 end
 compile-only
 
 # Remove every key.
-#ct-store-clear [*] -> [*]
+[*] -> [*]
 word ct-store-clear
 	map-new _ct-store-save
 end

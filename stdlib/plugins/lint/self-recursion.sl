@@ -6,7 +6,7 @@
 import ../../core.sl
 import short_circuit.sl
 
-#run [* | defs] -> [*]
+[* | defs:any] -> [*]
 word run
     let defs in
         defs list-length for i in
@@ -18,8 +18,8 @@ word run
 end
 compile-only
 
-#check [* | h] -> [*]
 # Its calls of itself up to the first branch.
+[* | h:any] -> [*]
 word check
     dup ct-def-name swap ct-def-ops
     let name ops in
@@ -37,5 +37,6 @@ word check
 end
 compile-only
 
+[*] -> [*]
 word plugin-init "self-recursion" "run" ct-lint-define end
 compile-only

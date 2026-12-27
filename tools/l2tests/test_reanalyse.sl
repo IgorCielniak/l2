@@ -13,17 +13,17 @@ import ../../libs/l2source.sl
 global seed             # the random numbers' state
 global quick            # how many changes ll_reanalyse made without a whole analysis
 
-#rnd [* | n] -> [* | x]
 # A random number from 0 up to, not including, n.
+[* | n:int] -> [* | int]
 word rnd
     seed @ dup 13 shl bxor dup 7 shr bxor dup 17 shl bxor dup seed!
     1 shr swap %
 end
 
-#texts [*] -> [* | sl]
 # The texts the changes start from: every kind of definition, and what
 # reads past its own line (structs, enums, strings and :asm bodies of more
 # lines, comments with effects).
+[*] -> [* | sl:ptr]
 word texts
     strlist_new
     "import stdlib.sl
@@ -31,8 +31,8 @@ import ./other.sl as O
 import nowhere.sl
 
 # a comment
-#twice [* | n] -> [* | m]
 # Twice the number.
+[* | n:int] -> [* | m:any]
 word twice
     # (inside)
     dup + # its end
@@ -50,9 +50,10 @@ struct Point
 end
 word last 1 if 2 else 3 end end
 " strlist_push
-    ":asm fast [*, a:rax | b:rbx] -> [* | c:rax] { add rax, rbx ; a comment
+    "[*, a:any:rax | b:any:rbx] -> [* | c:any:rax]
+:asm fast { add rax, rbx ; a comment
 } ;
-#slow [* | a] -> [*]
+[* | a:any] -> [*]
 :asm slow
 { add r12, 8
 }
@@ -69,8 +70,8 @@ variant Shape
     case Square a b:float
 end
 macro twin 1 $0 $0 ;
-kind Meters int
-kind Any (int ptr)
+type Meters int
+type Any (int ptr)
 embed DATA \"some.bin\"
 word f bits
     variant x 2 end
@@ -79,16 +80,16 @@ word g enum end
 " strlist_push
 end
 
-#pieces [*] -> [* | sl]
 # What a change puts in (between commas).
+[*] -> [* | sl:ptr]
 word pieces
-    "a,b,x, , ,\n,\n,\n    ,#,# ,\",',`,{,},(,),[,],;,:,1,end,end ,\nend\n,word ,word w ,\nword w2 1 end\n,struct ,\nstruct P2 field z 8 end\n,field k 8\n,:asm ,extern ,\nextern int q(int z)\n,callback ,import ,import ./other.sl\n,import other.sl,const ,const C 1 end,global ,enum ,\nenum E A B end\n,bits ,variant ,case ,kind ,\nkind K int\n,embed ,macro ,inline ,cfield ,as ,#e [* | a] -> [* | b]\n,[*] -> [* | n],if ,'}',\\,(*,)("
+    "a,b,x, , ,\n,\n,\n    ,#,# ,\",',`,{,},(,),[,],;,:,1,end,end ,\nend\n,word ,word w ,\nword w2 1 end\n,struct ,\nstruct P2 field z 8 end\n,field k 8\n,:asm ,extern ,\nextern int q(int z)\n,callback ,import ,import ./other.sl\n,import other.sl,const ,const C 1 end,global ,enum ,\nenum E A B end\n,bits ,variant ,case ,kind ,\ntype K int\n,embed ,macro ,inline ,cfield ,as ,#e [* | a:any] -> [* | b:any]\n,[*] -> [* | n:int],if ,'}',\\,(*,)("
     "," split
 end
 
-#dump [*] -> [*, addr | len]
 # The analysis: the document's tokens, and every file's definitions with
 # their effects.
+[*] -> [*, addr:ptr | len:int]
 word dump
     4096 strbuf_new
     0 _ll_ftoks
@@ -108,8 +109,8 @@ word dump
     end
 end
 
-#change [*, addr | len] -> [*, addr | len]
 # The text with a random change (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word change
     pieces
     let a n ps in
@@ -127,9 +128,9 @@ word change
     end
 end
 
-#round [*, addr | len] -> [*]
 # Some changes of the text one after the other, the analysis kept up with
 # each: at the end it is what the whole text's is.
+[*, addr:ptr | len:int] -> [*]
 word round
     str_copy "doc.sl" scratch-path
     let a n pa pn in
@@ -158,7 +159,7 @@ end
 
 test-each "after random changes: as the whole text's analysis" ( 0 ) ( 1 )
     let which in
-        "other.sl" "#o [*] -> [*]\nword o end\nstruct T field a 8 end\n" write-scratch 2drop
+        "other.sl" "[*] -> [*]\nword o end\nstruct T field a 8 end\n" write-scratch 2drop
         "/nowhere" ll_root_n! ll_root!
         "L2_REANALYSE_SEED" 1 env-int which 1000003 * + 88172645463325252 bxor seed!
         "L2_REANALYSE_COUNT" 120 env-int for

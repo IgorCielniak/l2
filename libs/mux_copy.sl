@@ -26,20 +26,20 @@ const __LINE_ROOM 16384         # so many cells of a line are looked at together
 const __NO_END 0x7fffffffffffffff  # after every place
 
 
-#mux_copy [* | p:MuxPane] -> [* | y:MuxCopy]
+[* | p:MuxPane] -> [* | y:MuxCopy]
 inline word mux_copy MuxPane.copy@ as MuxCopy end
 
-#mux_line_first [* | p:MuxPane] -> [* | line:int]
 # The number of the oldest line there is.
+[* | p:MuxPane] -> [* | line:int]
 word mux_line_first let p:MuxPane in p.vt@ vt_history p.vt@ vt_history_end swap - end end
 
-#mux_line_last [* | p:MuxPane] -> [* | line:int]
 # That of the screen's last row.
+[* | p:MuxPane] -> [* | line:int]
 word mux_line_last let p:MuxPane in p.vt@ vt_history drop p.vt@ vt_history_end p.rows@ + 1 - end end
 
-#mux_line_cells [*, p:MuxPane, line:int, cells_:ptr | max:int] -> [* | n:int]
 # The cells of a line, by its number, up to max of them; blanks at the end of a
 # line of the history are not counted.
+[*, p:MuxPane, line:int, cells_:ptr | max:int] -> [* | n:int]
 word mux_line_cells
     let p:MuxPane line cells_ max_ in
         p.vt@ vt_history p.vt@ vt_history_end let n end_ in
@@ -55,8 +55,8 @@ word mux_line_cells
     end
 end
 
-#mux_line_goes_on? [*, p:MuxPane | line:int] -> [* | flag:flag]
 # Whether the line was too long for the width and goes on in the next one.
+[*, p:MuxPane | line:int] -> [* | bool]
 word mux_line_goes_on?
     let p:MuxPane line in
         p.vt@ vt_history p.vt@ vt_history_end let n end_ in
@@ -66,8 +66,8 @@ word mux_line_goes_on?
     end
 end
 
-#mux_line_flags [*, p:MuxPane | line:int] -> [* | flags:int]
 # What the shell said of the line (VT_ROW_PROMPT, VT_ROW_OUTPUT).
+[*, p:MuxPane | line:int] -> [* | flags:int]
 word mux_line_flags
     let p:MuxPane line in
         p.vt@ vt_history p.vt@ vt_history_end let n end_ in
@@ -77,9 +77,9 @@ word mux_line_flags
     end
 end
 
-#mux_append_line [*, sb:ptr, p:MuxPane, line:int | styled:flag] -> [* | sb:ptr]
 # The text of a line, without the blanks at its end; with its colours as
 # escape sequences.
+[*, sb:ptr, p:MuxPane, line:int | styled:bool] -> [* | sb:ptr]
 word mux_append_line
     let sb p:MuxPane line styled in
         p.cols@ 8 * 8 + halloc p.w@ mux_mux Mux.pool@ let buf pool:VtPool in
@@ -104,7 +104,7 @@ word mux_append_line
     end
 end
 
-#mux_copy_start [* | p:MuxPane] -> [*]
+[* | p:MuxPane] -> [*]
 word mux_copy_start
     let p:MuxPane in
         p.copy@ if ret end
@@ -121,7 +121,7 @@ word mux_copy_start
     end
 end
 
-#mux_copy_end [* | p:MuxPane] -> [*]
+[* | p:MuxPane] -> [*]
 word mux_copy_end
     let p:MuxPane in
         p.copy@ if
@@ -131,8 +131,8 @@ word mux_copy_end
     end
 end
 
-#__copy_in [* | p:MuxPane] -> [*]
 # The cursor on a line there is, the view where the cursor is in it.
+[* | p:MuxPane] -> [*]
 word __copy_in
     let p:MuxPane in
         p mux_copy p mux_line_first p mux_line_last let y:MuxCopy first last in
@@ -151,8 +151,8 @@ word __copy_in
     end
 end
 
-#mux_copy_cells [*, p:MuxPane, row:int, cells_:ptr | max:int] -> [* | n:int]
 # What the row of the view has.
+[*, p:MuxPane, row:int, cells_:ptr | max:int] -> [* | n:int]
 word mux_copy_cells
     let p:MuxPane row cells_ max_ in
         row 0 == if p __copy_in end
@@ -160,12 +160,12 @@ word mux_copy_cells
     end
 end
 
-#mux_copy_cursor [* | p:MuxPane] -> [*, row:int | col:int]
 # Where the cursor is in the pane.
+[* | p:MuxPane] -> [*, row:int | col:int]
 word mux_copy_cursor let p:MuxPane in p mux_copy let y:MuxCopy in y.line@ y.top@ - y.col@ end end end
 
-#mux_copy_scroll [*, p:MuxPane | by:int] -> [*]
 # The view down by lines (up when negative), the cursor staying in its row.
+[*, p:MuxPane | by:int] -> [*]
 word mux_copy_scroll
     let p:MuxPane by in
         p mux_copy let y:MuxCopy in
@@ -187,11 +187,11 @@ end
 #  Characters and words
 # ---------------------------------------------------------------------------
 
-#__room [* | y:MuxCopy] -> [*]
+[* | y:MuxCopy] -> [*]
 word __room let y:MuxCopy in y.cells@ 0 == if __LINE_ROOM 8 * halloc y.cells! __LINE_ROOM 8 * halloc y.places! end end end
 
-#__first_char [*, p:MuxPane | cell:int] -> [* | cp:int]
 # The code point a cell starts with, 0 for the second half of a wide one.
+[*, p:MuxPane | cell:int] -> [* | cp:int]
 word __first_char
     let p:MuxPane cell in
         cell 0xffffffff band let ch in
@@ -201,8 +201,8 @@ word __first_char
     end
 end
 
-#__char [*, p:MuxPane, line:int | col:int] -> [* | cp:int]
 # The character of a place, a blank past the end of the line.
+[*, p:MuxPane, line:int | col:int] -> [* | cp:int]
 word __char
     let p:MuxPane line col in
         p mux_copy let y:MuxCopy in
@@ -212,8 +212,8 @@ word __char
     end
 end
 
-#__used [*, p:MuxPane | line:int] -> [* | n:int]
 # The columns of the line up to its last character.
+[*, p:MuxPane | line:int] -> [* | n:int]
 word __used
     let p:MuxPane line in
         p mux_copy let y:MuxCopy in
@@ -226,9 +226,9 @@ word __used
     end
 end
 
-#__class [*, p:MuxPane, line:int, col:int | words:flag] -> [* | class:int]
 # 0 a blank, 1 one of the option word-separators, 2 another; without `words`
 # only blanks and others.
+[*, p:MuxPane, line:int, col:int | words:bool] -> [* | class:int]
 word __class
     let p:MuxPane line col words in
         p line col __char let ch in
@@ -243,9 +243,9 @@ word __class
     end
 end
 
-#__step [*, p:MuxPane | up:flag] -> [*, moved:flag | broken:flag]
 # The cursor to the next character, or the one before; broken: the line ended
 # between them.
+[*, p:MuxPane | up:bool] -> [*, moved:bool | broken:bool]
 word __step
     let p:MuxPane up in
         p mux_copy let y:MuxCopy in
@@ -265,11 +265,11 @@ word __step
     end
 end
 
-#__here [*, p:MuxPane | words:flag] -> [* | class:int]
+[*, p:MuxPane | words:bool] -> [* | class:int]
 word __here let p:MuxPane words in p p mux_copy MuxCopy.line@ p mux_copy MuxCopy.col@ words __class end end
 
-#__to_word [*, p:MuxPane | words:flag] -> [*]
 # The start of the next word.
+[*, p:MuxPane | words:bool] -> [*]
 word __to_word
     let p:MuxPane words in
         p words __here let from in
@@ -286,8 +286,8 @@ word __to_word
     end
 end
 
-#__run [*, p:MuxPane, words:flag | up:flag] -> [*]
 # To the last character, or the first, of the word the cursor is in.
+[*, p:MuxPane, words:bool | up:bool] -> [*]
 word __run
     let p:MuxPane words up in
         p words __here p mux_copy let class y:MuxCopy in
@@ -303,9 +303,9 @@ word __run
     end
 end
 
-#__to_edge [*, p:MuxPane, words:flag | up:flag] -> [*]
 # The end of this word, or of the next one when it is there already; up: the
 # start of it, or of the one before.
+[*, p:MuxPane, words:bool | up:bool] -> [*]
 word __to_edge
     let p:MuxPane words up in
         begin
@@ -316,24 +316,24 @@ word __to_edge
     end
 end
 
-#__vi? [* | p:MuxPane] -> [* | flag:flag]
 # Whether the keys are vi's: the cursor is on a character then, with Emacs's
 # it is before one, so that there is a place after the last.
+[* | p:MuxPane] -> [* | bool]
 word __vi? MuxPane.w@ MuxOpt.mode_keys mux_w_number end
 
-#__line_end [*, p:MuxPane | line:int] -> [* | col:int]
 # The last column the cursor goes to.
+[*, p:MuxPane | line:int] -> [* | col:int]
 word __line_end
     let p:MuxPane line in
         p mux_copy MuxCopy.square@ if p.cols@ 1 - else p line __used p __vi? - 0 max p.cols@ 1 - min end
     end
 end
 
-#__blank? [*, p:MuxPane | line:int] -> [* | flag:flag]
+[*, p:MuxPane | line:int] -> [* | bool]
 word __blank? __used 0 == end
 
-#__word_end [*, p:MuxPane | words:flag] -> [*]
 # The end of this word or the next one: on its last character, or after it.
+[*, p:MuxPane | words:bool] -> [*]
 word __word_end
     let p:MuxPane words in
         p __vi? if p words 0 __to_edge ret end
@@ -343,8 +343,8 @@ word __word_end
     end
 end
 
-#__paragraph [*, p:MuxPane | by:int] -> [*]
 # The next empty line after text, or before it.
+[*, p:MuxPane | by:int] -> [*]
 word __paragraph
     let p:MuxPane by in
         p mux_copy p mux_line_first p mux_line_last let y:MuxCopy first last in
@@ -360,8 +360,8 @@ word __paragraph
     end
 end
 
-#__bracket [* | p:MuxPane] -> [*]
 # To the bracket that belongs to the next one in the line.
+[* | p:MuxPane] -> [*]
 word __bracket
     let p:MuxPane in
         p mux_copy let y:MuxCopy in
@@ -389,9 +389,9 @@ word __bracket
     end
 end
 
-#__jump [*, p:MuxPane, arg:str, up:flag | before:flag] -> [*]
 # To the character given in the line, or just before it; without one to the
 # next of the same.
+[*, p:MuxPane, arg:str, up:bool | before:bool] -> [*]
 word __jump
     let p:MuxPane arg:str up before in
         p mux_copy let y:MuxCopy in
@@ -409,8 +409,8 @@ word __jump
     end
 end
 
-#__prompt [*, p:MuxPane | by:int] -> [*]
 # The next line where the shell said that its prompt starts (OSC 133).
+[*, p:MuxPane | by:int] -> [*]
 word __prompt
     let p:MuxPane by in
         p mux_copy p mux_line_first p mux_line_last let y:MuxCopy first last in
@@ -429,9 +429,9 @@ end
 #  Searching
 # ---------------------------------------------------------------------------
 
-#__whole [*, p:MuxPane | line:int] -> [*, n:int | next:int]
 # The line that begins in that row, over all rows it goes on in: its cells
 # and their places in y.cells and y.places, and the row after it.
+[*, p:MuxPane | line:int] -> [*, n:int | next:int]
 word __whole
     let p:MuxPane line in
         p mux_copy let y:MuxCopy in
@@ -452,8 +452,8 @@ word __whole
     end
 end
 
-#__line_start [*, p:MuxPane | line:int] -> [* | line:int]
 # The first row of the line that the row belongs to.
+[*, p:MuxPane | line:int] -> [* | line:int]
 word __line_start
     let p:MuxPane line in
         p mux_line_first let first in
@@ -470,10 +470,10 @@ end
 struct __Pattern
     field chars ptr             # code points
     field n i64
-    field exact flag            # it has a capital letter: they count
+    field exact bool            # it has a capital letter: they count
 end
 
-#__pattern [* | s:str] -> [* | t:__Pattern]
+[* | s:str] -> [* | t:__Pattern]
 word __pattern
     let s:str in
         __Pattern.size halloc as __Pattern let t:__Pattern in
@@ -492,12 +492,12 @@ word __pattern
     end
 end
 
-#__pattern_free [* | t:__Pattern] -> [*]
+[* | t:__Pattern] -> [*]
 word __pattern_free let t:__Pattern in t.chars@ hfree t hfree end end
 
-#__match [*, p:MuxPane, t:__Pattern, n:int | at:int] -> [* | end:int]
 # Whether the n cells of y.cells have it at that index: the index after it, or
 # 0.
+[*, p:MuxPane, t:__Pattern, n:int | at:int] -> [* | end:int]
 word __match
     let p:MuxPane t:__Pattern n at in
         p mux_copy MuxCopy.cells@ let from in
@@ -516,9 +516,9 @@ word __match
     end
 end
 
-#__found_in [*, p:MuxPane, t:__Pattern, n:int, low:int, high:int | last:flag] -> [* | place:int]
 # The first or last place where the line in y.cells has it, of those from low
 # up to high; -1 for none.
+[*, p:MuxPane, t:__Pattern, n:int, low:int, high:int | last:bool] -> [* | place:int]
 word __found_in
     let p:MuxPane t:__Pattern n low high last in
         p mux_copy t.chars@ @ let y:MuxCopy one in
@@ -541,9 +541,9 @@ word __found_in
     end
 end
 
-#__search [*, p:MuxPane, up:flag | here:flag] -> [* | found:flag]
 # The cursor to the next place with y.find, or the one before, round the end
 # when there is none; here: the cursor's own place is one too.
+[*, p:MuxPane, up:bool | here:bool] -> [* | found:bool]
 word __search
     let p:MuxPane up here in
         p mux_copy let y:MuxCopy in
@@ -578,8 +578,8 @@ word __search
     end
 end
 
-#mux_copy_hits [* | p:MuxPane] -> [*]
 # Which cells of the view belong to a place that was found, for mux_copy_marks.
+[* | p:MuxPane] -> [*]
 word mux_copy_hits
     let p:MuxPane in
         p mux_copy let y:MuxCopy in
@@ -609,7 +609,7 @@ word mux_copy_hits
     end
 end
 
-#__search_new [*, p:MuxPane, what:str, up:flag | here:flag] -> [*]
+[*, p:MuxPane, what:str, up:bool | here:bool] -> [*]
 word __search_new
     let p:MuxPane what:str up here in
         p mux_copy let y:MuxCopy in
@@ -623,8 +623,8 @@ word __search_new
     end
 end
 
-#__search_typed [*, p:MuxPane, what:str | up:flag] -> [*]
 # For each letter of a search that is being typed: from where it began.
+[*, p:MuxPane, what:str | up:bool] -> [*]
 word __search_typed
     let p:MuxPane what:str up in
         p mux_copy let y:MuxCopy in
@@ -639,12 +639,12 @@ end
 #  Selecting and copying
 # ---------------------------------------------------------------------------
 
-#__select [*, y:MuxCopy | kind:MuxSelection] -> [*]
 # A selection that starts at the cursor.
+[*, y:MuxCopy | kind:MuxSelection] -> [*]
 word __select let y:MuxCopy kind in kind y.sel! y.line@ y.sel_line! y.col@ y.sel_col! end end
 
-#__bounds [* | p:MuxPane] -> [*, line1:int, col1:int, line2:int | col2:int]
 # The selection in order, the last column not in it.
+[* | p:MuxPane] -> [*, line1:int, col1:int, line2:int | col2:int]
 word __bounds
     let p:MuxPane in
         p mux_copy let y:MuxCopy in
@@ -668,8 +668,8 @@ word __bounds
     end
 end
 
-#__bounds_at [*, y:MuxCopy, line:int, cols:int, line1:int, col1:int, line2:int | col2:int] -> [*, from:int | to:int]
 # The columns of a line that are in it.
+[*, y:MuxCopy, line:int, cols:int, line1:int, col1:int, line2:int | col2:int] -> [*, from:int | to:int]
 word __bounds_at
     let y:MuxCopy line cols l1 c1 l2 c2 in
         line l1 < line l2 > or if 0 0 ret end
@@ -677,9 +677,9 @@ word __bounds_at
     end
 end
 
-#mux_copy_text [* | p:MuxPane] -> [* | s:str]
 # What is selected, as text (a new string): a line that went over several rows
 # in one piece, and no blanks at the end of one.
+[* | p:MuxPane] -> [* | s:str]
 word mux_copy_text
     let p:MuxPane in
         p mux_copy let y:MuxCopy in
@@ -704,13 +704,13 @@ word mux_copy_text
     end
 end
 
-#__paint [*, cell:ptr | attr:int] -> [*]
 # A cell with another attribute.
+[*, cell:ptr | attr:int] -> [*]
 inline word __paint 32 shl over @ 0xffffffff band bor ! end
 
-#mux_copy_marks [*, p:MuxPane, row:int, cells_:ptr, selected:int | found:int] -> [*]
 # What of the row is selected, or was found, in these attributes (after
 # mux_copy_hits: a view's first rows may be none of those that are drawn).
+[*, p:MuxPane, row:int, cells_:ptr, selected:int | found:int] -> [*]
 word mux_copy_marks
     let p:MuxPane row to selected found in
         p mux_copy let y:MuxCopy in
@@ -728,9 +728,9 @@ word mux_copy_marks
     end
 end
 
-#mux_copy_place [* | p:MuxPane] -> [* | text:str]
 # What is shown in the corner: the count that was typed, how many lines the
 # view is above the end, and of how many (a new string).
+[* | p:MuxPane] -> [* | text:str]
 word mux_copy_place
     let p:MuxPane in
         p mux_copy let y:MuxCopy in
@@ -742,9 +742,9 @@ word mux_copy_place
     end
 end
 
-#__copied [*, p:MuxPane, text:str, command:str, pipe:flag | more:flag] -> [*]
 # A text copied: the first of the buffers, or more at the end of that one; for
 # the terminals' clipboards; and as a command's input.
+[*, p:MuxPane, text:str, command:str, pipe:bool | more:bool] -> [*]
 word __copied
     let p:MuxPane text:str command:str pipe more in
         p.w@ mux_mux let m:Mux in
@@ -761,8 +761,8 @@ word __copied
     end
 end
 
-#__select_word [* | p:MuxPane] -> [*]
 # The word under the cursor.
+[* | p:MuxPane] -> [*]
 word __select_word
     let p:MuxPane in
         p mux_copy let y:MuxCopy in
@@ -779,9 +779,9 @@ end
 #  The commands
 # ---------------------------------------------------------------------------
 
-#mux_copy_digit [*, p:MuxPane | digit:int] -> [* | taken:flag]
 # A digit typed before a command: how often it is to be done.  A 0 is one only
 # after another.
+[*, p:MuxPane | digit:int] -> [* | taken:bool]
 word mux_copy_digit
     let p:MuxPane d in
         p mux_copy let y:MuxCopy in
@@ -793,9 +793,9 @@ word mux_copy_digit
     end
 end
 
-#mux_copy_do [*, p:MuxPane, name:str | arg:str] -> [* | known:flag]
 # A command of the copy mode, by tmux's name for it; as often as was typed
 # before it.
+[*, p:MuxPane, name:str | arg:str] -> [* | known:bool]
 word mux_copy_do
     let p:MuxPane name:str arg:str in
         p mux_copy let y:MuxCopy in
@@ -838,7 +838,7 @@ word mux_copy_do
     end
 end
 
-#__copy_step [*, p:MuxPane, name:str | arg:str] -> [* | known:flag]
+[*, p:MuxPane, name:str | arg:str] -> [* | known:bool]
 word __copy_step
     let p:MuxPane name:str arg:str in
         p mux_copy let y:MuxCopy in
@@ -925,9 +925,9 @@ word __copy_step
     end
 end
 
-#__copy_do [*, p:MuxPane, name:str | arg:str] -> [* | known:flag]
 # copy-selection, copy-pipe, copy-line, copy-end-of-line, copy-pipe-line, ...,
 # append-selection: each may be followed by -and-cancel or -no-clear.
+[*, p:MuxPane, name:str | arg:str] -> [* | known:bool]
 word __copy_do
     let p:MuxPane name:str arg:str in
         p mux_copy 0 0 let y:MuxCopy done keep in
@@ -959,8 +959,8 @@ end
 #  With the mouse
 # ---------------------------------------------------------------------------
 
-#__by_mouse [* | p:MuxPane] -> [* | y:MuxCopy]
 # The copy mode, started when it was not.
+[* | p:MuxPane] -> [* | y:MuxCopy]
 word __by_mouse
     let p:MuxPane in
         p.copy@ 0 == if p mux_copy_start 1 p mux_copy swap MuxCopy.wheel! end
@@ -968,8 +968,8 @@ word __by_mouse
     end
 end
 
-#mux_copy_press [*, p:MuxPane, row:int | col:int] -> [*]
 # The mouse's button goes down there: where a selection may begin.
+[*, p:MuxPane, row:int | col:int] -> [*]
 word mux_copy_press
     let p:MuxPane r k in
         p __by_mouse let y:MuxCopy in
@@ -981,9 +981,9 @@ word mux_copy_press
     end
 end
 
-#mux_copy_drag [*, p:MuxPane, row:int | col:int] -> [*]
 # The mouse is there: what lies between is selected.  Above the pane or under
 # it the view moves by a line.
+[*, p:MuxPane, row:int | col:int] -> [*]
 word mux_copy_drag
     let p:MuxPane r k in
         p.copy@ 0 == if ret end
@@ -996,8 +996,8 @@ word mux_copy_drag
     end
 end
 
-#mux_copy_click [*, p:MuxPane, row:int, col:int | times:int] -> [*]
 # A double click selects a word, a third one the line.
+[*, p:MuxPane, row:int, col:int | times:int] -> [*]
 word mux_copy_click
     let p:MuxPane r k times in
         p __by_mouse let y:MuxCopy in y.top@ r + y.line! k y.col! MuxSelection.none y.sel! 1 y.mouse! end

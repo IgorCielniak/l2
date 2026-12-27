@@ -291,13 +291,13 @@ struct DbQuery
     field z SqValue
 end
 
-#__dbq_fail [* | msg:str] -> [*]
 # Throws an error of the statement; msg is a new string.
+[* | msg:str] -> [*]
 word __dbq_fail let msg:str in DBQ_WRONG msg err_copy msg str_free throw end end
 noreturn
 
-#__dbq_wrong [* | msg:str] -> [*]
 # The same with a constant text.
+[* | msg:str] -> [*]
 word __dbq_wrong let msg:str in DBQ_WRONG msg err_new throw end end
 noreturn
 
@@ -305,7 +305,7 @@ noreturn
 #  The statement
 # ---------------------------------------------------------------------------
 
-#__dbq_node [*, q:DbQuery, a:DbqNode, b:DbqNode | op:DbqOp] -> [* | n:DbqNode]
+[*, q:DbQuery, a:DbqNode, b:DbqNode | op:DbqOp] -> [* | n:DbqNode]
 word __dbq_node
     let q:DbQuery a:DbqNode b:DbqNode op:DbqOp in
         q.arena@ DbqNode.size arena_zalloc as DbqNode let n:DbqNode in
@@ -318,25 +318,25 @@ word __dbq_node
     end
 end
 
-#__dbq_named [*, q:DbQuery, op:DbqOp | name:str] -> [* | n:DbqNode]
+[*, q:DbQuery, op:DbqOp | name:str] -> [* | n:DbqNode]
 word __dbq_named
     let q:DbQuery op:DbqOp name:str in
         q 0 as DbqNode 0 as DbqNode op __dbq_node let n:DbqNode in name n.name! n end
     end
 end
 
-#__dbq_int [*, q:DbQuery | v:int] -> [* | n:DbqNode]
+[*, q:DbQuery | v:int] -> [* | n:DbqNode]
 word __dbq_int
     let q:DbQuery v in
         q DbqOp.value "" __dbq_named let n:DbqNode in SqKind.int n.value.kind! v n.value.v! n end
     end
 end
 
-#__dbq_null [* | q:DbQuery] -> [* | n:DbqNode]
+[* | q:DbQuery] -> [* | n:DbqNode]
 word __dbq_null DbqOp.value "" __dbq_named end
 
-#__dbq_add [*, q:DbQuery, n:DbqNode | arg:DbqNode] -> [*]
 # One more in the node's list.
+[*, q:DbQuery, n:DbqNode | arg:DbqNode] -> [*]
 word __dbq_add
     let q:DbQuery n:DbqNode arg:DbqNode in
         n.last@ if n.last@ arg DbqNode.next! else arg n.list! end
@@ -345,8 +345,8 @@ word __dbq_add
     end
 end
 
-#__dbq_unquote [*, q:DbQuery | s:str] -> [* | s:str]
 # A quoted name or text without its quotes.
+[*, q:DbQuery | s:str] -> [* | s:str]
 word __dbq_unquote
     let q:DbQuery s:str in
         s.ptr u8@ let mark in
@@ -363,7 +363,7 @@ word __dbq_unquote
     end
 end
 
-#__dbq_number [*, q:DbQuery | s:str] -> [* | n:DbqNode]
+[*, q:DbQuery | s:str] -> [* | n:DbqNode]
 word __dbq_number
     let q:DbQuery s:str in
         q 0 __dbq_int let n:DbqNode in
@@ -376,15 +376,15 @@ word __dbq_number
     end
 end
 
-#__dbq_text [*, q:DbQuery | s:str] -> [* | n:DbqNode]
+[*, q:DbQuery | s:str] -> [* | n:DbqNode]
 word __dbq_text
     let q:DbQuery s:str in
         q 0 __dbq_int let n:DbqNode in SqKind.text n.value.kind! s n.value.n! n.value.v! n end
     end
 end
 
-#__dbq_digits [* | s:str] -> [* | v:int]
 # Hexadecimal digits.
+[* | s:str] -> [* | v:int]
 word __dbq_digits
     0 let s:str v in
         s.len for i in v 4 shl s.ptr i + u8@ dup '9' <= if '0' - else 32 bor 'a' - 10 + end bor v! end
@@ -392,7 +392,7 @@ word __dbq_digits
     end
 end
 
-#__dbq_blob [*, q:DbQuery | s:str] -> [* | n:DbqNode]
+[*, q:DbQuery | s:str] -> [* | n:DbqNode]
 word __dbq_blob
     let q:DbQuery s:str in
         q.arena@ s.len 2 / 1 + arena_alloc let to in
@@ -402,7 +402,7 @@ word __dbq_blob
     end
 end
 
-#__dbq_source [*, q:DbQuery, name:str, alias:str | left:flag] -> [* | s:DbqSource]
+[*, q:DbQuery, name:str, alias:str | left:bool] -> [* | s:DbqSource]
 word __dbq_source
     let q:DbQuery name:str alias:str left in
         q.arena@ DbqSource.size arena_zalloc as DbqSource let s:DbqSource in
@@ -413,8 +413,8 @@ word __dbq_source
     end
 end
 
-#__dbq_result [*, n:DbqNode | q:DbQuery] -> [*]
 # One more of the results.
+[*, n:DbqNode | q:DbQuery] -> [*]
 word __dbq_result
     let n:DbqNode q:DbQuery in
         q.results@ 0 == if q DbqOp.value "" __dbq_named q.results! end
@@ -422,14 +422,14 @@ word __dbq_result
     end
 end
 
-#__dbq_deepen [*, q:DbQuery, n:DbqNode | part:DbqNode] -> [*]
+[*, q:DbQuery, n:DbqNode | part:DbqNode] -> [*]
 word __dbq_deepen
     let q:DbQuery n:DbqNode part:DbqNode in
         part.depth@ 1 + n.depth@ max n.depth!  n.depth@ q.nodes@ max q.nodes!
     end
 end
 
-#__dbq_negated [*, q:DbQuery | a:DbqNode] -> [* | n:DbqNode]
+[*, q:DbQuery | a:DbqNode] -> [* | n:DbqNode]
 word __dbq_negated
     let q:DbQuery a:DbqNode in
         # (the least integer has no positive)
@@ -643,11 +643,11 @@ end
 const _DBQ_ALIAS 1              # the name of a result can be used here
 const _DBQ_SUMS 2               # and a count, sum ...
 
-#__dbq_table [*, q:DbQuery | i:int] -> [* | s:DbqSource]
+[*, q:DbQuery | i:int] -> [* | s:DbqSource]
 word __dbq_table let q:DbQuery i in q.sources@ i da_get as DbqSource end end
 
-#__dbq_how [* | how:int] -> [* | how:int]
 # A collation to compare with: the bytes when there is none.
+[* | how:int] -> [* | how:int]
 word __dbq_how
     let how in
         how SqCollation.other as int == if "a collation that the program which made the file brings along is needed for this: it is not known here" __dbq_wrong end
@@ -655,8 +655,8 @@ word __dbq_how
     end
 end
 
-#__dbq_by [*, a:DbqNode | b:DbqNode] -> [* | how:int]
 # How the two are compared.
+[*, a:DbqNode | b:DbqNode] -> [* | how:int]
 word __dbq_by
     let a:DbqNode b:DbqNode in
         a.fixed@ if a.how@
@@ -667,8 +667,8 @@ word __dbq_by
     end
 end
 
-#__dbq_as [*, a:int | b:int] -> [* | affinity:int]
 # The affinity that is put on both values of a comparison, from theirs.
+[*, a:int | b:int] -> [* | affinity:int]
 word __dbq_as
     let a b in
         a DBQ_NONE == if b
@@ -682,8 +682,8 @@ word __dbq_as
     end
 end
 
-#__dbq_pick [*, n:DbqNode | part:DbqNode] -> [*]
 # What the node takes over from a part of it.
+[*, n:DbqNode | part:DbqNode] -> [*]
 word __dbq_pick
     let n:DbqNode part:DbqNode in
         part if
@@ -694,8 +694,8 @@ word __dbq_pick
     end
 end
 
-#__dbq_first_how [* | n:DbqNode] -> [* | how:int]
 # The collation of the first argument that has one.
+[* | n:DbqNode] -> [* | how:int]
 word __dbq_first_how
     DbqNode.list@ let arg:DbqNode in
         while arg do arg.how@ DBQ_NONE != if arg.how@ __dbq_how ret end arg.next@ arg! end
@@ -703,13 +703,13 @@ word __dbq_first_how
     end
 end
 
-#__dbq_is_rowid? [* | name:str] -> [* | flag:flag]
+[* | name:str] -> [* | bool]
 word __dbq_is_rowid?
     let s:str in s "rowid" streq_ci s "_rowid_" streq_ci or s "oid" streq_ci or end
 end
 
-#__dbq_needs [*, q:DbQuery, source:int, col:int | n:DbqNode] -> [*]
 # Makes n that column.
+[*, q:DbQuery, source:int, col:int | n:DbqNode] -> [*]
 word __dbq_needs
     let q:DbQuery source col n:DbqNode in
         q source __dbq_table let s:DbqSource in
@@ -731,8 +731,8 @@ word __dbq_needs
     end
 end
 
-#__dbq_column [*, q:DbQuery, n:DbqNode | mode:int] -> [* | n:DbqNode]
 # The node for a name: a column, a result, true or false.
+[*, q:DbQuery, n:DbqNode | mode:int] -> [* | n:DbqNode]
 word __dbq_column
     0 0 0 0 let q:DbQuery n:DbqNode mode found source col tables in
         q.sources@ da_len for i in
@@ -791,8 +791,8 @@ word __dbq_column
     end
 end
 
-#__dbq_function [* | n:DbqNode] -> [*]
 # Which function the call is, and whether it has the arguments for it.
+[* | n:DbqNode] -> [*]
 word __dbq_function
     let n:DbqNode in
         n.name@ let name:str in
@@ -847,9 +847,9 @@ word __dbq_function
     end
 end
 
-#__dbq_resolve [*, q:DbQuery, n:DbqNode | mode:int] -> [* | n:DbqNode]
 # Finds what the names in the expression mean, and what it is compared as;
 # another node can stand for it then.
+[*, q:DbQuery, n:DbqNode | mode:int] -> [* | n:DbqNode]
 word __dbq_resolve
     let q:DbQuery n:DbqNode mode in
         n 0 == if n ret end
@@ -943,8 +943,8 @@ word __dbq_resolve
     end
 end
 
-#__dbq_star [*, q:DbQuery, of:str | n:DbqNode] -> [*]
 # The columns that a * among the results stands for, added to the list n.
+[*, q:DbQuery, of:str | n:DbqNode] -> [*]
 word __dbq_star
     0 let q:DbQuery of:str n:DbqNode found in
         q.sources@ da_len 0 == if "* needs a FROM" __dbq_wrong end
@@ -964,8 +964,8 @@ word __dbq_star
     end
 end
 
-#__dbq_listed [*, q:DbQuery, list:DbqNode, mode:int | what:str] -> [*]
 # Resolves the terms of a GROUP BY or ORDER BY: a number is that result.
+[*, q:DbQuery, list:DbqNode, mode:int | what:str] -> [*]
 word __dbq_listed
     let q:DbQuery list:DbqNode mode what:str in
         0 list.list@ 0 let before:DbqNode term:DbqNode next:DbqNode in
@@ -1028,26 +1028,26 @@ end
 #  Values
 # ---------------------------------------------------------------------------
 
-#__dbq_null! [* | n:DbqNode] -> [*]
+[* | n:DbqNode] -> [*]
 word __dbq_null! let n:DbqNode in SqKind.null n.value.kind! 0 n.value.v! 0 n.value.n! end end
 
-#__dbq_int! [*, v:int | n:DbqNode] -> [*]
+[*, v:int | n:DbqNode] -> [*]
 word __dbq_int! let v n:DbqNode in SqKind.int n.value.kind! v n.value.v! 0 n.value.n! end end
 
-#__dbq_real! [*, x:float | n:DbqNode] -> [*]
+[*, float | n:DbqNode] -> [*]
 word __dbq_real! let x:float n:DbqNode in x fnan? if n __dbq_null! else SqKind.real n.value.kind! x n.value.v! 0 n.value.n! end end end
 
-#__dbq_text! [*, s:str | n:DbqNode] -> [*]
+[*, s:str | n:DbqNode] -> [*]
 word __dbq_text! let s:str n:DbqNode in SqKind.text n.value.kind! s n.value.n! n.value.v! end end
 
-#__dbq_value! [*, v:SqValue | n:DbqNode] -> [*]
+[*, v:SqValue | n:DbqNode] -> [*]
 word __dbq_value! let v:SqValue n:DbqNode in v.kind@ n.value.kind! v.v@ n.value.v! v.n@ n.value.n! end end
 
-#__dbq_copy [*, v:SqValue | to:SqValue] -> [*]
+[*, v:SqValue | to:SqValue] -> [*]
 word __dbq_copy let v:SqValue to:SqValue in v.kind@ to.kind! v.v@ to.v! v.n@ to.n! end end
 
-#__dbq_sb [*, q:DbQuery | n:DbqNode] -> [* | sb:ptr]
 # The node's room for a text, empty.
+[*, q:DbQuery | n:DbqNode] -> [* | sb:ptr]
 word __dbq_sb
     let q:DbQuery n:DbqNode in
         n.sb@ 0 == if 32 strbuf_new n.sb!  q.bufs@ n.sb@ da_push q.bufs! end
@@ -1055,17 +1055,17 @@ word __dbq_sb
     end
 end
 
-#__dbq_utf8 [* | q:DbQuery] -> [*]
 # A blob is taken as a text, or a text as a blob: only the same bytes are the
 # same in both.
+[* | q:DbQuery] -> [*]
 word __dbq_utf8
     let q:DbQuery in
         q.file@ DbvFile.db@ Sqlite.encoding@ 1 > if "a blob as a text, or a text as a blob, is not supported in a file with UTF-16 texts" __dbq_wrong end
     end
 end
 
-#__dbq_put [*, q:DbQuery, sb:ptr | v:SqValue] -> [* | sb:ptr]
 # Appends the value as a text.
+[*, q:DbQuery, sb:ptr | v:SqValue] -> [* | sb:ptr]
 word __dbq_put
     let q:DbQuery sb v:SqValue in
         v.kind@ match
@@ -1078,22 +1078,22 @@ word __dbq_put
     end
 end
 
-#__dbq_str [*, q:DbQuery, v:SqValue | sb:ptr] -> [* | s:str]
 # The value as a text, made in sb when it is none.
+[*, q:DbQuery, v:SqValue | sb:ptr] -> [* | s:str]
 word __dbq_str
     let q:DbQuery v:SqValue sb in
         v.kind@ SqKind.text == if v.v@ as ptr v.n@ else q sb strbuf_reset v __dbq_put strbuf_str end
     end
 end
 
-#__dbq_c [* | s:str] -> [* | s:str]
 # Up to a NUL: some functions look no further.
+[* | s:str] -> [* | s:str]
 word __dbq_c
     let s:str in s.ptr s.len 0 index_of_byte let i in i 0 < if s else s.ptr i end end end
 end
 
-#__dbq_num [* | v:SqValue] -> [*, x | kind:SqKind]
 # The value to compute with: an integer or a double.
+[* | v:SqValue] -> [*, any | kind:SqKind]
 word __dbq_num
     let v:SqValue in
         v.kind@ let k:SqKind in
@@ -1109,11 +1109,11 @@ word __dbq_num
     end
 end
 
-#__dbq_real [* | v:SqValue] -> [* | x:float]
+[* | v:SqValue] -> [* | float]
 word __dbq_real __dbq_num let x k in k SqKind.int == if x int>float elif k SqKind.real == if x as float else 0.0 as float end end end
 
-#__dbq_cut [* | x:float] -> [* | n:int]
 # The double as an integer, without what is after its point.
+[* | float] -> [* | n:int]
 word __dbq_cut
     let x:float in
         x -9223372036854775808.0 f<= if 0x8000000000000000 ret end
@@ -1122,8 +1122,8 @@ word __dbq_cut
     end
 end
 
-#__dbq_whole [* | v:SqValue] -> [* | n:int]
 # The value as an integer.  (Of a text, the digits before a point.)
+[* | v:SqValue] -> [* | n:int]
 word __dbq_whole
     let v:SqValue in
         v.kind@ match
@@ -1135,12 +1135,12 @@ word __dbq_whole
     end
 end
 
-#__dbq_small [* | v:SqValue] -> [* | n:int]
 # The same in 32 bits: SQLite's functions take no more of an integer.
+[* | v:SqValue] -> [* | n:int]
 word __dbq_small __dbq_whole 32 shl 32 sar end
 
-#__dbq_truth [* | v:SqValue] -> [* | t:int]
 # 0: false, 1: true, 2: NULL.
+[* | v:SqValue] -> [* | t:int]
 word __dbq_truth
     let v:SqValue in
         v.kind@ SqKind.null == if 2
@@ -1149,7 +1149,7 @@ word __dbq_truth
     end
 end
 
-#__dbq_order [*, q:DbQuery, a:SqValue, b:SqValue | by:int] -> [* | order:int]
+[*, q:DbQuery, a:SqValue, b:SqValue | by:int] -> [* | order:int]
 word __dbq_order
     let q:DbQuery a:SqValue b:SqValue by in
         by SqCollation.binary as int == a.kind@ SqKind.text == and b.kind@ SqKind.text == and if
@@ -1169,16 +1169,16 @@ word __dbq_order
     end
 end
 
-#__dbq_textual [*, q:DbQuery, v:SqValue | sb:ptr] -> [*]
 # Makes a number a text.
+[*, q:DbQuery, v:SqValue | sb:ptr] -> [*]
 word __dbq_textual
     let q:DbQuery v:SqValue sb in
         v.kind@ is? [SqKind.int | SqKind.real] if q v sb __dbq_str v.n! v.v! SqKind.text v.kind! end
     end
 end
 
-#__dbq_compare [*, q:DbQuery, a:SqValue, b:SqValue, as:int | by:int] -> [* | order:int]
 # Two values as a comparison has them.
+[*, q:DbQuery, a:SqValue, b:SqValue, as:int | by:int] -> [* | order:int]
 word __dbq_compare
     let q:DbQuery a:SqValue b:SqValue as_ by in
         as_ DBQ_NONE != a.kind@ SqKind.text == b.kind@ SqKind.text == or and if
@@ -1196,12 +1196,12 @@ end
 #  Patterns
 # ---------------------------------------------------------------------------
 
-#__dbq_low [* | cp:int] -> [* | cp:int]
+[* | cp:int] -> [* | cp:int]
 word __dbq_low let c in c 'A' - 26 u< if c 32 + else c end end end
 
-#__dbq_set [*, p:str, i:int | c:int] -> [* | next:int]
 # The character against the [...] whose content begins at i: where the
 # pattern goes on, or -1.
+[*, p:str, i:int | c:int] -> [* | next:int]
 word __dbq_set
     0 0 0 let p:str i c before seen not_ in
         i p.len < and-if p.ptr i + u8@ '^' == end if 1 not_! 1 i+! end
@@ -1227,8 +1227,8 @@ word __dbq_set
     end
 end
 
-#__dbq_same_low? [*, a:ptr, b:ptr | n:int] -> [* | flag:flag]
 # Whether n bytes are the same but for the case of ASCII letters.
+[*, a:ptr, b:ptr | n:int] -> [* | bool]
 word __dbq_same_low?
     let a b n in
         n for i in
@@ -1238,8 +1238,8 @@ word __dbq_same_low?
     end
 end
 
-#__dbq_plain? [* | p:str] -> [* | flag:flag]
 # Whether the pattern of a LIKE has ASCII characters and % only.
+[* | p:str] -> [* | bool]
 word __dbq_plain?
     let p:str in
         p.len for i in p.ptr i + u8@ let b in b 127 > b '_' == or if 0 ret end end end
@@ -1247,13 +1247,13 @@ word __dbq_plain?
     end
 end
 
-#__dbq_percent [* | p:str] -> [* | i:int]
 # Where its first % is, -1: it has none.  (a pattern is short)
+[* | p:str] -> [* | i:int]
 word __dbq_percent let p:str in p.len for i in p.ptr i + u8@ '%' == if i ret end end -1 end end
 
-#__dbq_like_plain? [*, s:str | p:str] -> [* | flag:flag]
 # The same as __dbq_matches? for such a pattern, byte by byte: what is between
 # two % has to be there, in this order.
+[*, s:str | p:str] -> [* | bool]
 word __dbq_like_plain?
     0 0 let s:str p:str i first in
         p __dbq_percent let k in
@@ -1284,9 +1284,9 @@ word __dbq_like_plain?
     end
 end
 
-#__dbq_matches? [*, s:str, p:str, glob:flag | escape:int] -> [* | flag:flag]
 # Whether the text is as the pattern says: LIKE's % and _, or GLOB's *, ? and
 # [...]; escape: LIKE's ESCAPE, -1 for none.
+[*, s:str, p:str, glob:bool | escape:int] -> [* | bool]
 word __dbq_matches?
     0 0 -1 0 0 let s:str p:str glob escape i j star at_ one in
         glob if '?' else '_' end one!
@@ -1330,8 +1330,8 @@ end
 #  Expressions
 # ---------------------------------------------------------------------------
 
-#__dbq_compute [*, op:DbqOp, a:SqValue, b:SqValue | n:DbqNode] -> [*]
 # n is a + b, a - b, a * b, a / b or a % b: integers as long as they fit.
+[*, op:DbqOp, a:SqValue, b:SqValue | n:DbqNode] -> [*]
 word __dbq_compute
     let op:DbqOp a:SqValue b:SqValue n:DbqNode in
         a.kind@ SqKind.null == b.kind@ SqKind.null == or if n __dbq_null! ret end
@@ -1375,8 +1375,8 @@ word __dbq_compute
 end
 wrapping
 
-#__dbq_round [*, x:float | places:int] -> [* | x:float]
 # x with so many decimals; what lies in the middle goes away from zero.
+[*, x:float | places:int] -> [* | x:float]
 word __dbq_round
     let x:float places in
         x -4503599627370496.0 f< x 4503599627370496.0 f> or if x ret end
@@ -1414,8 +1414,8 @@ word __dbq_round
     end
 end
 
-#__dbq_letter [* | s:str] -> [* | n:int]
 # The bytes of the first character, as SQLite steps over it.
+[* | s:str] -> [* | n:int]
 word __dbq_letter
     let s:str in
         s.ptr u8@ 0xc0 < if 1 ret end
@@ -1423,7 +1423,7 @@ word __dbq_letter
     end
 end
 
-#__dbq_letters [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word __dbq_letters
     0 0 let s:str i n in
         while i s.len < do s.ptr i + s.len i - __dbq_letter i+! 1 n+! end
@@ -1431,8 +1431,8 @@ word __dbq_letters
     end
 end
 
-#__dbq_after [*, s:str | n:int] -> [* | i:int]
 # Where n characters end.
+[*, s:str | n:int] -> [* | i:int]
 word __dbq_after
     0 let s:str n i in
         while i s.len < n 0 > and do s.ptr i + s.len i - __dbq_letter i+! -1 n+! end
@@ -1440,7 +1440,7 @@ word __dbq_after
     end
 end
 
-#__dbq_substr [*, q:DbQuery | n:DbqNode] -> [*]
+[*, q:DbQuery | n:DbqNode] -> [*]
 word __dbq_substr
     let q:DbQuery n:DbqNode in
         n.list@ let a:DbqNode in
@@ -1480,8 +1480,8 @@ word __dbq_substr
     end
 end
 
-#__dbq_strip [*, s:str, set:str, left:flag | right:flag] -> [* | s:str]
 # Without the characters of the set at the ends.
+[*, s:str, set:str, left:bool | right:bool] -> [* | s:str]
 word __dbq_strip
     let s:str set:str left right in
         2 for side in
@@ -1506,8 +1506,8 @@ word __dbq_strip
     end
 end
 
-#__dbq_read [*, q:DbQuery | n:DbqNode] -> [*]
 # A column's value in the row its table is on.
+[*, q:DbQuery | n:DbqNode] -> [*]
 word __dbq_read
     let q:DbQuery n:DbqNode in
         q n.source@ __dbq_table let s:DbqSource in
@@ -1529,9 +1529,9 @@ word __dbq_read
     end
 end
 
-#__dbq_v [*, q:DbQuery | n:DbqNode] -> [* | v:SqValue]
 # (constants and columns are looked at here: the processor guesses each place's
 # kind of node better than that of all in __dbq_eval)
+[*, q:DbQuery | n:DbqNode] -> [* | v:SqValue]
 word __dbq_v
     let q:DbQuery n:DbqNode in
         n.op@ DbqOp.column == if q.out@ not if q n __dbq_read end
@@ -1540,8 +1540,8 @@ word __dbq_v
     end
 end
 
-#__dbq_call [*, q:DbQuery | n:DbqNode] -> [*]
 # A function of one row; its arguments are computed.
+[*, q:DbQuery | n:DbqNode] -> [*]
 word __dbq_call
     let q:DbQuery n:DbqNode in
         n.list@ let a:DbqNode in
@@ -1669,8 +1669,8 @@ word __dbq_call
     end
 end
 
-#__dbq_says [*, order:int | op:DbqOp] -> [* | flag:flag]
 # Whether values in this order are as the comparison says.
+[*, order:int | op:DbqOp] -> [* | bool]
 word __dbq_says
     let d op:DbqOp in
         op match
@@ -1684,8 +1684,8 @@ word __dbq_says
     end
 end
 
-#__dbq_is [*, q:DbQuery, a:SqValue, b:SqValue, op:DbqOp, as:int | by:int] -> [* | t:int]
 # A comparison: 0, 1, or 2 for NULL.
+[*, q:DbQuery, a:SqValue, b:SqValue, op:DbqOp, as:int | by:int] -> [* | t:int]
 word __dbq_is
     let q:DbQuery a:SqValue b:SqValue op:DbqOp as_ by in
         a.kind@ SqKind.null == b.kind@ SqKind.null == or op DbqOp.is < and if 2 ret end
@@ -1693,10 +1693,10 @@ word __dbq_is
     end
 end
 
-#__dbq_flag! [*, t:int | n:DbqNode] -> [*]
+[*, t:int | n:DbqNode] -> [*]
 word __dbq_flag! let t n:DbqNode in t 2 == if n __dbq_null! else t n.no@ if not end n __dbq_int! end end end
 
-#__dbq_cast [*, q:DbQuery | n:DbqNode] -> [*]
+[*, q:DbQuery | n:DbqNode] -> [*]
 word __dbq_cast
     let q:DbQuery n:DbqNode in
         n.a@ DbqNode.value.addr as SqValue let v:SqValue in
@@ -1723,7 +1723,7 @@ word __dbq_cast
     end
 end
 
-#__dbq_like [*, q:DbQuery | n:DbqNode] -> [* | t:int]
+[*, q:DbQuery | n:DbqNode] -> [* | t:int]
 word __dbq_like
     let q:DbQuery n:DbqNode in
         q n.a@ __dbq_v q n.b@ __dbq_v let a:SqValue b:SqValue in
@@ -1754,8 +1754,8 @@ word __dbq_like
     end
 end
 
-#__dbq_eval [*, q:DbQuery | n:DbqNode] -> [*]
 # Computes n.value for the rows the tables are on.
+[*, q:DbQuery | n:DbqNode] -> [*]
 word __dbq_eval
     let q:DbQuery n:DbqNode in
         n.op@ let op:DbqOp in
@@ -1848,13 +1848,13 @@ end
 #  Rows in the memory
 # ---------------------------------------------------------------------------
 
-#__dbq_cells [* | row:DbqRow] -> [* | cells:ptr]
+[* | row:DbqRow] -> [* | cells:ptr]
 word __dbq_cells DbqRow.size + as ptr end
 
-#__dbq_cell [*, cells:ptr | i:int] -> [* | v:SqValue]
+[*, cells:ptr | i:int] -> [* | v:SqValue]
 word __dbq_cell SqValue.size * + as SqValue end
 
-#__dbq_room [*, q:DbQuery, arena:ptr | size:int] -> [* | addr:ptr]
+[*, q:DbQuery, arena:ptr | size:int] -> [* | addr:ptr]
 word __dbq_room
     let q:DbQuery arena size in
         size q.used+!
@@ -1863,8 +1863,8 @@ word __dbq_room
     end
 end
 
-#__dbq_keep [*, q:DbQuery, arena:ptr, cells:ptr | n:int] -> [* | row:DbqRow]
 # A copy of the values, as a row.
+[*, q:DbQuery, arena:ptr, cells:ptr | n:int] -> [* | row:DbqRow]
 word __dbq_keep
     0 let q:DbQuery arena cells n bytes in
         n for i in cells i __dbq_cell let v:SqValue in v.kind@ SqKind.text >= if v.n@ bytes+! end end end
@@ -1883,16 +1883,16 @@ word __dbq_keep
     end
 end
 
-#__dbq_mix [*, h:int | x:int] -> [* | h:int]
 # (twice: a small number is a double whose low bits are all 0)
+[*, h:int | int] -> [* | h:int]
 word __dbq_mix
     bxor 0x9e3779b97f4a7c15 * dup 32 shr bxor
     0xd6e8feb86659fd93 * dup 32 shr bxor
 end
 wrapping
 
-#__dbq_hash [*, h:int, v:SqValue | how:int] -> [* | h:int]
 # The same for values that are equal.
+[*, h:int, v:SqValue | how:int] -> [* | h:int]
 word __dbq_hash
     let h v:SqValue how in
         v.kind@ match
@@ -1916,7 +1916,7 @@ word __dbq_hash
     end
 end
 
-#__dbq_table_new [*, q:DbQuery | keys:int] -> [* | t:DbqTable]
+[*, q:DbQuery | keys:int] -> [* | t:DbqTable]
 word __dbq_table_new
     let q:DbQuery keys in
         q.keep@ DbqTable.size arena_zalloc as DbqTable let t:DbqTable in
@@ -1927,7 +1927,7 @@ word __dbq_table_new
     end
 end
 
-#__dbq_table_hash [*, t:DbqTable | cells:ptr] -> [* | h:int]
+[*, t:DbqTable | cells:ptr] -> [* | h:int]
 word __dbq_table_hash
     17 let t:DbqTable cells h in
         t.keys@ for i in h cells i __dbq_cell t.how@ i 8 * + @ __dbq_hash h! end
@@ -1935,7 +1935,7 @@ word __dbq_table_hash
     end
 end
 
-#__dbq_same_keys? [*, t:DbqTable, cells:ptr | row:DbqRow] -> [* | flag:flag]
+[*, t:DbqTable, cells:ptr | row:DbqRow] -> [* | bool]
 word __dbq_same_keys?
     let t:DbqTable cells row:DbqRow in
         t.keys@ for k in
@@ -1947,8 +1947,8 @@ word __dbq_same_keys?
     end
 end
 
-#__dbq_table_find [*, t:DbqTable, cells:ptr | h:int] -> [* | row:DbqRow]
 # The row with these keys, 0: none.
+[*, t:DbqTable, cells:ptr | h:int] -> [* | row:DbqRow]
 word __dbq_table_find
     let t:DbqTable cells h in
         h t.room@ 1 - band let i in
@@ -1965,7 +1965,7 @@ word __dbq_table_find
     end
 end
 
-#__dbq_table_put [*, slots:ptr, room:int | row:DbqRow] -> [*]
+[*, slots:ptr, room:int | row:DbqRow] -> [*]
 word __dbq_table_put
     let slots room row:DbqRow in
         row.hash@ room 1 - band let i in
@@ -1975,8 +1975,8 @@ word __dbq_table_put
     end
 end
 
-#__dbq_table_add [*, t:DbqTable, row:DbqRow | h:int] -> [*]
 # Adds a row whose keys are not there yet.
+[*, t:DbqTable, row:DbqRow | h:int] -> [*]
 word __dbq_table_add
     let t:DbqTable row:DbqRow h in
         h row.hash!
@@ -2003,9 +2003,9 @@ word __dbq_table_add
     end
 end
 
-#__dbq_number_new? [*, t:DbqTable, group:int | v:SqValue] -> [* | new:flag]
 # Adds an integer or a double to the group's, in a table of nothing else (its
 # slots: the number, and the group with what kind of number it is).
+[*, t:DbqTable, group:int | v:SqValue] -> [* | new:bool]
 word __dbq_number_new?
     let t:DbqTable group v:SqValue in
         v.v@ group 4 * 1 + let x tag in
@@ -2051,15 +2051,15 @@ word __dbq_number_new?
     end
 end
 
-#__dbq_table_free [* | t:DbqTable] -> [*]
+[* | t:DbqTable] -> [*]
 word __dbq_table_free let t:DbqTable in t if t.slots@ if t.slots@ hfree 0 t.slots! end end end end
 
 # ---------------------------------------------------------------------------
 #  Sorting
 # ---------------------------------------------------------------------------
 
-#__dbq_sort [*, items:ptr, terms:ptr | count:int] -> [* | s:DbqSort]
 # To sort the rows (a da) by the terms.
+[*, items:ptr, terms:ptr | count:int] -> [* | s:DbqSort]
 word __dbq_sort
     let items terms count in
         DbqSort.size halloc as DbqSort let s:DbqSort in
@@ -2072,16 +2072,16 @@ word __dbq_sort
     end
 end
 
-#__dbq_sort_free [* | s:DbqSort] -> [*]
+[* | s:DbqSort] -> [*]
 word __dbq_sort_free
     let s:DbqSort in
         s if s.from@ s.n@ 16 * 16 + blk_free  s.to@ s.n@ 16 * 16 + blk_free  s hfree end
     end
 end
 
-#__dbq_number_key [*, x:float | exact:flag] -> [* | key:int]
 # 62 bits in the order of the numbers.  The lowest says whether another number
 # can have the same: it is the opposite of the highest when none has.
+[*, float | exact:bool] -> [* | key:int]
 word __dbq_number_key
     let x:float exact in
         x 0.0 f== if 0 else x as int end let b in
@@ -2093,9 +2093,9 @@ word __dbq_number_key
     end
 end
 
-#__dbq_text_key [*, s:str, how:int | known:flag] -> [* | key:int]
 # 62 bits in the order of the texts: seven bytes, and how many there are, 8:
 # more.  (known 0: nothing is known of the order)
+[*, s:str, how:int | known:bool] -> [* | key:int]
 word __dbq_text_key
     0 0 let s:str how known key i in
         known not if 8 ret end
@@ -2113,8 +2113,8 @@ word __dbq_text_key
     end
 end
 
-#__dbq_sort_key [*, q:DbQuery, t:DbqTerm | v:SqValue] -> [* | key:int]
 # Rows whose keys differ (without a sign) are in the order of their keys.
+[*, q:DbQuery, t:DbqTerm | v:SqValue] -> [* | key:int]
 word __dbq_sort_key
     let q:DbQuery t:DbqTerm v:SqValue in
         v.kind@ SqKind.null == if t.last@ if -1 else 0 end ret end
@@ -2129,8 +2129,8 @@ word __dbq_sort_key
     end
 end
 
-#__dbq_key_whole? [*, key:int | desc:int] -> [* | flag:flag]
 # Whether values with this key are equal.
+[*, key:int | desc:int] -> [* | bool]
 word __dbq_key_whole?
     let key desc in
         key 1 + 1 u<= if 1 ret end
@@ -2139,8 +2139,8 @@ word __dbq_key_whole?
     end
 end
 
-#__dbq_before [*, q:DbQuery, s:DbqSort, a:ptr | b:ptr] -> [* | order:int]
 # Two rows with their keys.
+[*, q:DbQuery, s:DbqSort, a:ptr | b:ptr] -> [* | order:int]
 word __dbq_before
     let q:DbQuery s:DbqSort a b in
         a @ b @ let x y in
@@ -2168,11 +2168,11 @@ word __dbq_before
     end
 end
 
-#__dbq_late? [* | until:int] -> [* | flag:flag]
+[* | until:int] -> [* | bool]
 word __dbq_late? let until in until DBV_ALL != and-if monotonic_ns until >= end end end
 
-#__dbq_sort_step [*, q:DbQuery, s:DbqSort | until:int] -> [* | done:flag]
 # Merges runs until the time; equal rows stay in their order.
+[*, q:DbQuery, s:DbqSort | until:int] -> [* | done:bool]
 word __dbq_sort_step
     0 let q:DbQuery s:DbqSort until steps in
         s.items@ da_data let items in
@@ -2232,11 +2232,11 @@ end
 #  Groups
 # ---------------------------------------------------------------------------
 
-#__dbq_sum_at [*, row:DbqRow | i:int] -> [* | s:DbqSum]
+[*, row:DbqRow | i:int] -> [* | s:DbqSum]
 word __dbq_sum_at let row:DbqRow i in row.sums@ i DbqSum.size * + as DbqSum end end
 
-#__dbq_sum_real [*, s:DbqSum | x:float] -> [*]
 # Adds a double, and keeps what the rounding took from it (Neumaier).
+[*, s:DbqSum | float] -> [*]
 word __dbq_sum_real
     let s:DbqSum x:float in
         s.real@ as float s.error@ as float let sum:float err:float in
@@ -2248,8 +2248,8 @@ word __dbq_sum_real
     end
 end
 
-#__dbq_sum_whole [*, s:DbqSum | n:int] -> [*]
 # Adds an integer to a sum that is a double.
+[*, s:DbqSum | n:int] -> [*]
 word __dbq_sum_whole
     let s:DbqSum n in
         n -4503599627370496 <= n 4503599627370496 >= or if
@@ -2258,8 +2258,8 @@ word __dbq_sum_whole
     end
 end
 
-#__dbq_sum_rough [* | s:DbqSum] -> [*]
 # From now on the sum is a double.
+[* | s:DbqSum] -> [*]
 word __dbq_sum_rough
     let s:DbqSum in
         1 s.rough!
@@ -2271,8 +2271,8 @@ word __dbq_sum_rough
     end
 end
 
-#__dbq_sum_keep [*, q:DbQuery, s:DbqSum | v:SqValue] -> [*]
 # The value is the least or greatest so far.
+[*, q:DbQuery, s:DbqSum | v:SqValue] -> [*]
 word __dbq_sum_keep
     let q:DbQuery s:DbqSum v:SqValue in
         v.kind@ SqKind.text >= if
@@ -2285,7 +2285,7 @@ word __dbq_sum_keep
     end
 end
 
-#__dbq_sum_append [*, q:DbQuery, s:DbqSum | text:str] -> [*]
+[*, q:DbQuery, s:DbqSum | text:str] -> [*]
 word __dbq_sum_append
     let q:DbQuery s:DbqSum text:str in
         s.value.n@ text.len + s.room@ > if
@@ -2299,9 +2299,9 @@ word __dbq_sum_append
     end
 end
 
-#__dbq_sum_step [*, q:DbQuery, row:DbqRow | n:DbqNode] -> [* | first:flag]
 # The row for the group's sum, one with an argument: 1 when it is the one that
 # gives the group's columns.
+[*, q:DbQuery, row:DbqRow | n:DbqNode] -> [* | first:bool]
 word __dbq_sum_step
     let q:DbQuery row:DbqRow n:DbqNode in
         row n.number@ __dbq_sum_at let s:DbqSum in
@@ -2383,12 +2383,12 @@ word __dbq_sum_step
     end
 end
 
-#__dbq_plus [*, x:int | y:int] -> [*, z:int | fits:flag]
+[*, int | y:int] -> [*, z:int | fits:bool]
 word __dbq_plus let x y in x y + dup x bxor over y bxor band 0 < not end end
 wrapping
 
-#__dbq_sum_done [*, row:DbqRow | n:DbqNode] -> [*]
 # The sum of the whole group.
+[*, row:DbqRow | n:DbqNode] -> [*]
 word __dbq_sum_done
     let row:DbqRow n:DbqNode in
         row n.number@ __dbq_sum_at let s:DbqSum in
@@ -2413,8 +2413,8 @@ word __dbq_sum_done
     end
 end
 
-#__dbq_bare_keep [*, q:DbQuery | row:DbqRow] -> [*]
 # The group's columns are those of the row the tables are on.
+[*, q:DbQuery | row:DbqRow] -> [*]
 word __dbq_bare_keep
     let q:DbQuery row:DbqRow in
         q.bare@ da_len 0 let k size in
@@ -2438,8 +2438,8 @@ word __dbq_bare_keep
     end
 end
 
-#__dbq_group_new [*, q:DbQuery | keys:int] -> [* | row:DbqRow]
 # A group with the keys in q.cells.
+[*, q:DbQuery | keys:int] -> [* | row:DbqRow]
 word __dbq_group_new
     let q:DbQuery keys in
         q q.keep@ q.cells@ keys __dbq_keep let row:DbqRow in
@@ -2454,8 +2454,8 @@ word __dbq_group_new
     end
 end
 
-#__dbq_group_keys [* | q:DbQuery] -> [* | keys:int]
 # The values that the row is grouped by, to q.cells.
+[* | q:DbQuery] -> [* | keys:int]
 word __dbq_group_keys
     0 let q:DbQuery i in
         q.groups@ DbqNode.list@ let n:DbqNode in
@@ -2465,8 +2465,8 @@ word __dbq_group_keys
     end
 end
 
-#__dbq_group_same? [*, q:DbQuery | row:DbqRow] -> [* | flag:flag]
 # Whether the row the tables are on is of this group.
+[*, q:DbQuery | row:DbqRow] -> [* | bool]
 word __dbq_group_same?
     let q:DbQuery row:DbqRow in
         q.groups@ DbqNode.list@ 0 let n:DbqNode k in
@@ -2481,8 +2481,8 @@ word __dbq_group_same?
     end
 end
 
-#__dbq_group [* | q:DbQuery] -> [* | more:flag]
 # Adds the row the tables are on to its group: 0 when no more are wanted.
+[* | q:DbQuery] -> [* | more:bool]
 word __dbq_group
     0 let q:DbQuery new_ in
         0 as DbqRow let row:DbqRow in
@@ -2515,9 +2515,9 @@ word __dbq_group
     end
 end
 
-#__dbq_group_end [* | q:DbQuery] -> [* | more:flag]
 # The group that the rows were in has no more of them: it is a row of the
 # answer.
+[* | q:DbQuery] -> [* | more:bool]
 word __dbq_group_end
     let q:DbQuery in
         q.group_on@ let row:DbqRow in
@@ -2534,8 +2534,8 @@ end
 #  How the tables are read
 # ---------------------------------------------------------------------------
 
-#__dbq_split [*, q:DbQuery, n:DbqNode | to:ptr] -> [* | to:ptr]
 # The conditions that all have to hold, each by itself, in a da.
+[*, q:DbQuery, n:DbqNode | to:ptr] -> [* | to:ptr]
 word __dbq_split
     let q:DbQuery n:DbqNode to in
         n 0 == if to ret end
@@ -2552,7 +2552,7 @@ word __dbq_split
     end
 end
 
-#__dbq_loop [*, q:DbQuery | source:int] -> [* | l:DbqLoop]
+[*, q:DbQuery | source:int] -> [* | l:DbqLoop]
 word __dbq_loop
     let q:DbQuery source in
         q.arena@ DbqLoop.size arena_zalloc as DbqLoop let l:DbqLoop in
@@ -2564,18 +2564,18 @@ word __dbq_loop
     end
 end
 
-#__dbq_as_kept? [*, side:DbqNode | as:int] -> [* | flag:flag]
 # Whether the comparison takes the column's values as they are kept.  (When it
 # makes others of them, these are not in the order of an index.)
+[*, side:DbqNode | as:int] -> [* | bool]
 word __dbq_as_kept?
     let side:DbqNode as_ in
         as_ SqAffinity.numeric as int == side.affinity@ SqAffinity.numeric as int < and as_ SqAffinity.text as int == side.affinity@ SqAffinity.text as int != and or not
     end
 end
 
-#__dbq_found [*, q:DbQuery, l:DbqLoop, side:DbqNode, key:DbqNode, as:int | by:int] -> [* | worth:int]
 # How well the loop's rows are found by side = key: 3 by the rowid, 2 by an
 # index, 1 when they are kept by it in the memory, 0 not at all.
+[*, q:DbQuery, l:DbqLoop, side:DbqNode, key:DbqNode, as:int | by:int] -> [* | worth:int]
 word __dbq_found
     let q:DbQuery l:DbqLoop side:DbqNode key:DbqNode as_ by in
         side.op@ DbqOp.column == side.source@ l.source@ == and not if 0 ret end
@@ -2593,8 +2593,8 @@ word __dbq_found
     end
 end
 
-#__dbq_without [*, conds:ptr | n:DbqNode] -> [*]
 # Takes the condition off the list when it is there.
+[*, conds:ptr | n:DbqNode] -> [*]
 word __dbq_without
     0 let conds n:DbqNode left in
         conds da_len for i in conds i da_get let m in m n != if conds left m da_set_at 1 left+! end end end
@@ -2602,9 +2602,9 @@ word __dbq_without
     end
 end
 
-#__dbq_reach [*, q:DbQuery, l:DbqLoop, conds:ptr | before:int] -> [* | worth:int]
 # The best way to the loop's rows by one of the conditions, when the tables
 # `before` are on a row; its key is the loop's then.
+[*, q:DbQuery, l:DbqLoop, conds:ptr | before:int] -> [* | worth:int]
 word __dbq_reach
     0 let q:DbQuery l:DbqLoop conds before best in
         conds da_len for i in
@@ -2630,8 +2630,8 @@ word __dbq_reach
     end
 end
 
-#__dbq_limits [*, q:DbQuery | l:DbqLoop] -> [*]
 # The conditions on the first table's rowid say where its walk begins and ends.
+[*, q:DbQuery | l:DbqLoop] -> [*]
 word __dbq_limits
     let q:DbQuery l:DbqLoop in
         l.after@ da_len for i in
@@ -2656,8 +2656,8 @@ word __dbq_limits
     end
 end
 
-#__dbq_bound [*, c:SqRows | l:DbqLoop] -> [*]
 # The walk is only over the rowids between the loop's limits.
+[*, c:SqRows | l:DbqLoop] -> [*]
 word __dbq_bound
     sq_values_new let c:SqRows l:DbqLoop vs:SqValues in
         defer vs sq_values_free end
@@ -2666,9 +2666,9 @@ word __dbq_bound
     end
 end
 
-#__dbq_about [*, c:SqRows | most:int] -> [* | n:int]
 # How many rows the walk has from here on when these are not more than `most`,
 # else about how many its tree has.
+[*, c:SqRows | most:int] -> [* | n:int]
 word __dbq_about
     let c:SqRows most in
         c most 1 + sq_skip let n in
@@ -2683,8 +2683,8 @@ word __dbq_about
     end
 end
 
-#__dbq_rows_of [*, q:DbQuery | source:int] -> [* | n:int]
 # About how many rows the table has.
+[*, q:DbQuery | source:int] -> [* | n:int]
 word __dbq_rows_of
     let q:DbQuery source in
         q.file@ DbvFile.db@ q source __dbq_table DbqSource.table@ SqTable.name@ sq_rows let c:SqRows in
@@ -2694,9 +2694,9 @@ word __dbq_rows_of
     end
 end
 
-#__dbq_rows_left [*, q:DbQuery, l:DbqLoop | all:int] -> [* | n:int]
 # About how many rows of all in the loop's table the conditions leave: by the
 # limits of the rowids, or the range of one of the indexes, whichever is less.
+[*, q:DbQuery, l:DbqLoop | all:int] -> [* | n:int]
 word __dbq_rows_left
     sq_values_new sq_values_new let q:DbQuery l:DbqLoop all from:SqValues to:SqValues in
         defer from sq_values_free to sq_values_free end
@@ -2726,9 +2726,9 @@ word __dbq_rows_left
     end
 end
 
-#__dbq_passing [*, q:DbQuery, l:DbqLoop | me:int] -> [* | part:float]
 # Which part of the rows the conditions on the loop's table alone leave, those
 # of a range aside: tried on a few rows from all over the table.
+[*, q:DbQuery, l:DbqLoop | me:int] -> [* | part:float]
 word __dbq_passing
     0 0 2 da_new let q:DbQuery l:DbqLoop me seen left conds in
         defer conds da_free end
@@ -2768,8 +2768,8 @@ word __dbq_passing
     end
 end
 
-#__dbq_coming [*, q:DbQuery | l:DbqLoop] -> [* | n:int]
 # About how many rows the first loop gives.
+[*, q:DbQuery | l:DbqLoop] -> [* | n:int]
 word __dbq_coming
     let q:DbQuery l:DbqLoop in
         q l.source@ __dbq_rows_of let all in
@@ -2778,9 +2778,9 @@ word __dbq_coming
     end
 end
 
-#__dbq_fetch [*, q:DbQuery, source:int | all:int] -> [* | ns:int]
 # About how long it takes to find a row by its rowid: longer when the table is
 # larger than what is kept of the file in memory.
+[*, q:DbQuery, source:int | all:int] -> [* | ns:int]
 word __dbq_fetch
     let q:DbQuery source all in
         q.file@ DbvFile.db@ let db:Sqlite in
@@ -2793,9 +2793,9 @@ word __dbq_fetch
     end
 end
 
-#__dbq_keys_from? [*, inner:DbqLoop, outer:DbqLoop | ix:SqIndex] -> [* | flag:flag]
 # Whether the inner loop's keys go up or down when the outer one goes by this
 # index, 0: by its rowids.  (Rows are found sooner then: each is near the last.)
+[*, inner:DbqLoop, outer:DbqLoop | ix:SqIndex] -> [* | bool]
 word __dbq_keys_from?
     let inner:DbqLoop outer:DbqLoop ix:SqIndex in
         inner.key@ let key:DbqNode in
@@ -2805,8 +2805,8 @@ word __dbq_keys_from?
     end
 end
 
-#__dbq_near? [*, q:DbQuery, outer:DbqLoop | inner:DbqLoop] -> [* | flag:flag]
 # Whether the outer loop can go over all of its table so.
+[*, q:DbQuery, outer:DbqLoop | inner:DbqLoop] -> [* | bool]
 word __dbq_near?
     let q:DbQuery outer:DbqLoop inner:DbqLoop in
         q outer.source@ __dbq_table let s:DbqSource in
@@ -2823,10 +2823,10 @@ word __dbq_near?
     end
 end
 
-#__dbq_cost [*, q:DbQuery, n:int, near:flag, inner:DbqLoop | worth:int] -> [*, cost:int, rows:int | way:DbqWay]
 # How the rows of a table are best found for each of n rows of the ones
 # before, about how many nanoseconds that takes, and how many rows come of it.
 # worth: how they can be (__dbq_reach), near: their keys are in an order.
+[*, q:DbQuery, n:int, near:bool, inner:DbqLoop | worth:int] -> [*, cost:int, rows:int | way:DbqWay]
 word __dbq_cost
     let q:DbQuery n near inner:DbqLoop worth in
         q inner.source@ __dbq_rows_of let others in
@@ -2857,8 +2857,8 @@ word __dbq_cost
     end
 end
 
-#__dbq_part [*, q:DbQuery, source:int | conds:ptr] -> [* | l:DbqLoop]
 # A loop, not one of the query's, over the rows that these conditions leave.
+[*, q:DbQuery, source:int | conds:ptr] -> [* | l:DbqLoop]
 word __dbq_part
     let q:DbQuery source conds in
         q.arena@ DbqLoop.size arena_zalloc as DbqLoop let l:DbqLoop in
@@ -2869,8 +2869,8 @@ word __dbq_part
     end
 end
 
-#__dbq_turned? [*, q:DbQuery | conds:ptr] -> [* | flag:flag]
 # Whether the second of two tables should better be the first.
+[*, q:DbQuery | conds:ptr] -> [* | bool]
 word __dbq_turned?
     let q:DbQuery conds in
         q 0 conds __dbq_part q 1 conds __dbq_part let a:DbqLoop b:DbqLoop in
@@ -2888,8 +2888,8 @@ word __dbq_turned?
     end
 end
 
-#__dbq_own [*, to:ptr, from:ptr | me:int] -> [* | to:ptr]
 # Moves the conditions that need no other table.
+[*, to:ptr, from:ptr | me:int] -> [* | to:ptr]
 word __dbq_own
     0 let to from me left in
         from da_len for i in
@@ -2902,8 +2902,8 @@ word __dbq_own
     end
 end
 
-#__dbq_plan [* | q:DbQuery] -> [*]
 # Makes the loops.
+[* | q:DbQuery] -> [*]
 word __dbq_plan
     dup DbQuery.sources@ da_len 0 8 da_new let q:DbQuery count turned conds in
         defer conds da_free end
@@ -2986,8 +2986,8 @@ word __dbq_plan
     end
 end
 
-#__dbq_sound? [* | ix:SqIndex] -> [* | flag:flag]
 # Whether the index has all rows, in an order that is known.
+[* | ix:SqIndex] -> [* | bool]
 word __dbq_sound?
     let ix:SqIndex in
         ix.partial@ ix.computed@ or ix.problem@ nip or if 0 ret end
@@ -2996,8 +2996,8 @@ word __dbq_sound?
     end
 end
 
-#__dbq_covers? [*, s:DbqSource | ix:SqIndex] -> [* | flag:flag]
 # Whether the index has all the columns that are needed.
+[*, s:DbqSource | ix:SqIndex] -> [* | bool]
 word __dbq_covers?
     let s:DbqSource ix:SqIndex in
         s.used@ da_len for i in
@@ -3012,9 +3012,9 @@ word __dbq_covers?
     end
 end
 
-#__dbq_sorted_by [*, q:DbQuery | ix:SqIndex] -> [* | way:int]
 # Whether the index, 0: the table's rowids, has the order that is asked for:
 # 1, or 2 from its end; 0: it has not.
+[*, q:DbQuery | ix:SqIndex] -> [* | way:int]
 word __dbq_sorted_by
     0 0 let q:DbQuery ix:SqIndex p way in
         q.orders@ DbqNode.list@ let n:DbqNode in
@@ -3045,9 +3045,9 @@ word __dbq_sorted_by
     end
 end
 
-#__dbq_range_end [*, q:DbQuery, key:DbqNode, as:int, by:int, to:SqValues | lower:flag] -> [* | flag:flag]
 # The value of key is an end of the range, when it is a nearer one than that
 # in `to`.  0: it is NULL.
+[*, q:DbQuery, key:DbqNode, as:int, by:int, to:SqValues | lower:bool] -> [* | bool]
 word __dbq_range_end
     let q:DbQuery key:DbqNode as_ by to:SqValues lower in
         q.z.addr as SqValue q.y.addr as SqValue let v:SqValue old:SqValue in
@@ -3066,10 +3066,10 @@ word __dbq_range_end
     end
 end
 
-#__dbq_range [*, q:DbQuery, l:DbqLoop, ix:SqIndex, from:SqValues | to:SqValues] -> [* | left:int]
 # What the conditions say of the index's first column, 0: of the rowid (that
 # is in l.low and l.high): the ends of the range, in the order of the index.
 # left: how many of the conditions are to be looked at besides.
+[*, q:DbQuery, l:DbqLoop, ix:SqIndex, from:SqValues | to:SqValues] -> [* | left:int]
 word __dbq_range
     let q:DbQuery l:DbqLoop ix:SqIndex from:SqValues to:SqValues in
         from sq_values_clear to sq_values_clear
@@ -3116,8 +3116,8 @@ word __dbq_range
     end
 end
 
-#__dbq_spot [* | c:SqRows] -> [* | part:int]
 # About how much of the tree is before the walk's row, of 2^20.
+[* | c:SqRows] -> [* | part:int]
 word __dbq_spot
     0.0 1.0 let c:SqRows sum:float each:float in
         c.depth@ 1 + for d in
@@ -3130,8 +3130,8 @@ word __dbq_spot
     end
 end
 
-#__dbq_share [*, q:DbQuery, l:DbqLoop, ix:SqIndex, from:SqValues | to:SqValues] -> [* | part:int]
 # About how much of the rows are in the range, of 2^20.
+[*, q:DbQuery, l:DbqLoop, ix:SqIndex, from:SqValues | to:SqValues] -> [* | part:int]
 word __dbq_share
     let q:DbQuery l:DbqLoop ix:SqIndex from:SqValues to:SqValues in
         0 1048576 let low high in
@@ -3153,10 +3153,10 @@ word __dbq_share
     end
 end
 
-#__dbq_grouped_by? [*, q:DbQuery, s:DbqSource | ix:SqIndex] -> [* | flag:flag]
 # Whether the index, 0: the table's rowids, has the rows of each group one
 # after the other, the groups in their order, and in each the rows as the
 # table has them.
+[*, q:DbQuery, s:DbqSource | ix:SqIndex] -> [* | bool]
 word __dbq_grouped_by?
     let q:DbQuery s:DbqSource ix:SqIndex in
         q.groups@ DbqNode.count@ let n in
@@ -3181,9 +3181,9 @@ word __dbq_grouped_by?
     end
 end
 
-#__dbq_loose? [*, q:DbQuery | ix:SqIndex] -> [* | flag:flag]
 # Whether an answer has more of a group than its keys and what is the same in
 # whatever order its rows come.
+[*, q:DbQuery | ix:SqIndex] -> [* | bool]
 word __dbq_loose?
     let q:DbQuery ix:SqIndex in
         q.sums@ da_len for i in q.sums@ i da_get as DbqNode DbqNode.fn@ DbqFn.concat == if 1 ret end end
@@ -3204,9 +3204,9 @@ word __dbq_loose?
     end
 end
 
-#__dbq_in_order? [*, q:DbQuery | n:DbqNode] -> [* | flag:flag]
 # Whether the first loop's index has equal values of a count(DISTINCT x), sum
 # or avg one after the other, all rows being one group.
+[*, q:DbQuery | n:DbqNode] -> [* | bool]
 word __dbq_in_order?
     let q:DbQuery n:DbqNode in
         q.groups@ q.loops@ da_len 0 == or n.fn@ DbqFn.counted == n.fn@ DbqFn.sum >= n.fn@ DbqFn.avg <= and or not or if 0 ret end
@@ -3217,8 +3217,8 @@ word __dbq_in_order?
     end
 end
 
-#__dbq_nearest [*, q:DbQuery, l:DbqLoop | t:SqTable] -> [* | done:flag]
 # The least or greatest value of a column is at an end of its index.
+[*, q:DbQuery, l:DbqLoop | t:SqTable] -> [* | done:bool]
 word __dbq_nearest
     let q:DbQuery l:DbqLoop t:SqTable in
         q.sums@ 0 da_get as DbqNode let n:DbqNode in
@@ -3248,9 +3248,9 @@ word __dbq_nearest
     end
 end
 
-#__dbq_take [*, q:DbQuery, l:DbqLoop, ix:SqIndex, from:SqValues, to:SqValues | back:flag] -> [*]
 # The loop goes by this index, 0: by the rowids.  (__dbq_range was asked for
 # it last.)
+[*, q:DbQuery, l:DbqLoop, ix:SqIndex, from:SqValues, to:SqValues | back:bool] -> [*]
 word __dbq_take
     let q:DbQuery l:DbqLoop ix:SqIndex from:SqValues to:SqValues back in
         ix l.index!  back l.back!
@@ -3268,11 +3268,11 @@ word __dbq_take
     end
 end
 
-#__dbq_shorter [* | q:DbQuery] -> [*]
 # How the first table is read when none of its rows is looked for by a value:
 # from its start, or by an index that has a range of the rows, all that is
 # needed of them, or their order.  Each way is given what it is thought to
 # cost; a row of the table is 1000.
+[* | q:DbQuery] -> [*]
 word __dbq_shorter
     let q:DbQuery in
         q.loops@ da_len 0 == if ret end
@@ -3352,18 +3352,18 @@ end
 #  Running
 # ---------------------------------------------------------------------------
 
-#__dbq_walk_free [*, q:DbQuery | l:DbqLoop] -> [*]
+[*, q:DbQuery | l:DbqLoop] -> [*]
 word __dbq_walk_free
     let q:DbQuery l:DbqLoop in
         l.walk@ if l.walk@ sq_rows_free 0 l.walk! q l.source@ __dbq_table let s:DbqSource in 0 s.walk! 1 s.walks+! end end
     end
 end
 
-#__dbq_place_free [* | l:DbqLoop] -> [*]
+[* | l:DbqLoop] -> [*]
 word __dbq_place_free let l:DbqLoop in l.place@ if l.place@ sq_values_free 0 l.place! end end end
 
-#__dbq_drop [* | q:DbQuery] -> [*]
 # Forgets the statement and all that was found.
+[* | q:DbQuery] -> [*]
 word __dbq_drop
     let q:DbQuery in
         q.loops@ da_len for i in
@@ -3393,7 +3393,7 @@ word __dbq_drop
     end
 end
 
-#dbq_free [* | q:DbQuery] -> [*]
+[* | q:DbQuery] -> [*]
 word dbq_free
     let q:DbQuery in
         q __dbq_drop
@@ -3406,8 +3406,8 @@ word dbq_free
     end
 end
 
-#__dbq_bares [*, q:DbQuery | n:DbqNode] -> [*]
 # The columns outside of the sums: a group's first row gives them.
+[*, q:DbQuery | n:DbqNode] -> [*]
 word __dbq_bares
     let q:DbQuery n:DbqNode in
         n 0 == if ret end
@@ -3418,8 +3418,8 @@ word __dbq_bares
     end
 end
 
-#__dbq_opening [* | q:DbQuery] -> [*]
 # Refuses what is not a SELECT by its first word.
+[* | q:DbQuery] -> [*]
 word __dbq_opening
     let q:DbQuery in
         q.sql@ trim let s:str in
@@ -3434,8 +3434,8 @@ word __dbq_opening
     end
 end
 
-#__dbq_prepare [* | q:DbQuery] -> [*]
 # Reads the statement, and says how it is answered.
+[* | q:DbQuery] -> [*]
 word __dbq_prepare
     let q:DbQuery in
         q __dbq_drop
@@ -3525,8 +3525,8 @@ word __dbq_prepare
     end
 end
 
-#dbq_new [*, f:DbvFile | sql:str] -> [* | q:DbQuery]
 # A query; the error says what is wrong in the statement.
+[*, f:DbvFile | sql:str] -> [* | q:DbQuery]
 word dbq_new
     let f:DbvFile sql:str in
         DbQuery.size halloc as DbQuery let q:DbQuery in
@@ -3546,8 +3546,8 @@ word dbq_new
 end
 must-use
 
-#__dbq_open [*, q:DbQuery | l:DbqLoop] -> [*]
 # The loop's walk, from its start or from where it was.
+[*, q:DbQuery | l:DbqLoop] -> [*]
 word __dbq_open
     let q:DbQuery l:DbqLoop in
         q l.source@ __dbq_table let s:DbqSource in
@@ -3575,8 +3575,8 @@ word __dbq_open
     end
 end
 
-#__dbq_key [*, q:DbQuery | l:DbqLoop] -> [* | v:SqValue]
 # The value that the loop's rows are looked for by, as the comparison has it.
+[*, q:DbQuery | l:DbqLoop] -> [* | v:SqValue]
 word __dbq_key
     let q:DbQuery l:DbqLoop in
         q.z.addr as SqValue let v:SqValue in
@@ -3588,8 +3588,8 @@ word __dbq_key
     end
 end
 
-#__dbq_begin_loop [*, q:DbQuery | l:DbqLoop] -> [*]
 # Before the first row of the loop, for the rows the ones around it are on.
+[*, q:DbQuery | l:DbqLoop] -> [*]
 word __dbq_begin_loop
     let q:DbQuery l:DbqLoop in
         1 l.on! 0 l.matched! 0 l.pos!
@@ -3644,8 +3644,8 @@ word __dbq_begin_loop
     end
 end
 
-#__dbq_next [*, q:DbQuery | l:DbqLoop] -> [* | flag:flag]
 # The loop's next row.
+[*, q:DbQuery | l:DbqLoop] -> [* | bool]
 word __dbq_next
     let q:DbQuery l:DbqLoop in
         l.on@ not if 0 ret end
@@ -3670,8 +3670,8 @@ word __dbq_next
     end
 end
 
-#__dbq_hold? [*, q:DbQuery | conds:ptr] -> [* | flag:flag]
 # Whether all of the conditions are true.
+[*, q:DbQuery | conds:ptr] -> [* | bool]
 word __dbq_hold?
     let q:DbQuery conds in
         conds da_len for i in q conds i da_get as DbqNode __dbq_v __dbq_truth 1 != if 0 ret end end
@@ -3679,9 +3679,9 @@ word __dbq_hold?
     end
 end
 
-#__dbq_give [* | q:DbQuery] -> [* | more:flag]
 # One row of the answer, from what the tables or the group have now: 0 when
 # no more are wanted.
+[* | q:DbQuery] -> [* | more:bool]
 word __dbq_give
     dup DbQuery.results@ DbqNode.list@ 0 let q:DbQuery n:DbqNode i in
         while n do q n __dbq_v q.cells@ i __dbq_cell __dbq_copy 1 i+! n.next@ n! end
@@ -3707,9 +3707,9 @@ word __dbq_give
     end
 end
 
-#__dbq_step_loops [* | q:DbQuery] -> [* | more:flag]
 # Goes on from row to row, in the innermost loop that has one, up to 64
 # times: 0 when there is none, or no more are wanted.
+[* | q:DbQuery] -> [* | more:bool]
 word __dbq_step_loops
     64 let q:DbQuery times in
         begin
@@ -3760,8 +3760,8 @@ word __dbq_step_loops
     end
 end
 
-#__dbq_step_table [* | q:DbQuery] -> [* | more:flag]
 # The same for one table that is read from its start: up to 64 rows.
+[* | q:DbQuery] -> [* | more:bool]
 word __dbq_step_table
     dup DbQuery.loops@ 0 da_get as DbqLoop let q:DbQuery l:DbqLoop in
         l.on@ not if 0 ret end
@@ -3777,8 +3777,8 @@ word __dbq_step_table
     end
 end
 
-#__dbq_load [*, q:DbQuery, l:DbqLoop | until:int] -> [* | done:flag]
 # Keeps the rows of a further table, those that its own conditions leave.
+[*, q:DbQuery, l:DbqLoop | until:int] -> [* | done:bool]
 word __dbq_load
     0 let q:DbQuery l:DbqLoop until steps in
         q l.source@ __dbq_table let s:DbqSource in
@@ -3820,8 +3820,8 @@ word __dbq_load
     end
 end
 
-#__dbq_pause [* | q:DbQuery] -> [*]
 # Remembers where the walks are, and frees them: nothing is locked then.
+[* | q:DbQuery] -> [*]
 word __dbq_pause
     let q:DbQuery in
         q.loops@ da_len for i in
@@ -3836,7 +3836,7 @@ word __dbq_pause
     end
 end
 
-#__dbq_resume [* | q:DbQuery] -> [*]
+[* | q:DbQuery] -> [*]
 word __dbq_resume
     let q:DbQuery in
         q.loops@ da_len for i in
@@ -3848,8 +3848,8 @@ word __dbq_resume
     end
 end
 
-#__dbq_number_of [*, q:DbQuery, n:DbqNode | what:str] -> [* | k:int]
 # What LIMIT or OFFSET says.
+[*, q:DbQuery, n:DbqNode | what:str] -> [* | k:int]
 word __dbq_number_of
     let q:DbQuery n:DbqNode what:str in
         q n __dbq_v let v:SqValue in
@@ -3861,7 +3861,7 @@ word __dbq_number_of
     end
 end
 
-#__dbq_begin [* | q:DbQuery] -> [*]
+[* | q:DbQuery] -> [*]
 word __dbq_begin
     let q:DbQuery in
         q.offset@ if q q.offset@ "OFFSET" __dbq_number_of 0 max q.skip! end
@@ -3882,7 +3882,7 @@ word __dbq_begin
     end
 end
 
-#__dbq_order_terms [* | q:DbQuery] -> [* | terms:ptr]
+[* | q:DbQuery] -> [* | terms:ptr]
 word __dbq_order_terms
     let q:DbQuery in
         q.arena@ q.orders@ DbqNode.count@ DbqTerm.size * arena_zalloc let terms in
@@ -3900,12 +3900,12 @@ word __dbq_order_terms
     end
 end
 
-#__dbq_wanted [* | q:DbQuery] -> [* | n:int]
 # How many rows of a sorted answer are needed, -1: all.
+[* | q:DbQuery] -> [* | n:int]
 word __dbq_wanted let q:DbQuery in q.take@ 0 < if -1 elif q.skip@ q.take@ + dup 0 < if drop -1 end end end
 
-#__dbq_cut_rows [* | q:DbQuery] -> [*]
 # Only the first of the sorted rows are kept, in new room.
+[* | q:DbQuery] -> [*]
 word __dbq_cut_rows
     65536 arena_new_heap let q:DbQuery new_ in
         q.rows@ q __dbq_wanted da_truncate drop
@@ -3917,8 +3917,8 @@ word __dbq_cut_rows
     end
 end
 
-#__dbq_output [*, q:DbQuery | row:DbqRow] -> [* | more:flag]
 # A group's row of the answer.
+[*, q:DbQuery | row:DbqRow] -> [* | more:bool]
 word __dbq_output
     let q:DbQuery row:DbqRow in
         1 q.out!
@@ -3933,7 +3933,7 @@ word __dbq_output
     end
 end
 
-#__dbq_run [*, q:DbQuery | until:int] -> [* | done:flag]
+[*, q:DbQuery | until:int] -> [* | done:bool]
 word __dbq_run
     0 let q:DbQuery until steps in
         begin
@@ -4020,11 +4020,11 @@ word __dbq_run
     end
 end
 
-#__dbq_let_go [* | q:DbQuery] -> [*]
+[* | q:DbQuery] -> [*]
 word __dbq_let_go let q:DbQuery in q.held@ if 0 q.held! q.file@ DbvFile.db@ sq_release end end end
 
-#dbq_step [*, q:DbQuery | until:int] -> [* | done:flag]
 # Works on the answer until the time: 1 when all of it is there.
+[*, q:DbQuery | until:int] -> [* | done:bool]
 word dbq_step
     let q:DbQuery until in
         q.phase@ DbqPhase.done == if 1 ret end
@@ -4054,20 +4054,20 @@ end
 #  The answer
 # ---------------------------------------------------------------------------
 
-#dbq_rows [* | q:DbQuery] -> [* | n:int]
 # How many rows of the answer are there.
+[* | q:DbQuery] -> [* | n:int]
 word dbq_rows DbQuery.rows@ da_len end
 
-#dbq_value [*, q:DbQuery, row:int | col:int] -> [* | v:SqValue]
+[*, q:DbQuery, row:int | col:int] -> [* | v:SqValue]
 word dbq_value let q:DbQuery row col in q.rows@ row da_get as DbqRow __dbq_cells col __dbq_cell end end
 
-#dbq_name [*, q:DbQuery | col:int] -> [* | name:str]
 # What the column is called: by AS, the column's own name, or as it was
 # written.
+[*, q:DbQuery | col:int] -> [* | name:str]
 word dbq_name let q:DbQuery col in q.names@ col strlist_get end end
 
-#dbq_taken [* | q:DbQuery] -> [*]
 # Forgets the rows that are there; the next steps bring further ones.
+[* | q:DbQuery] -> [*]
 word dbq_taken
     let q:DbQuery in
         q.phase@ is? [DbqPhase.scan | DbqPhase.groups | DbqPhase.done] q.orders@ 0 == q.phase@ DbqPhase.done == or and if
@@ -4076,7 +4076,7 @@ word dbq_taken
     end
 end
 
-#dbq_rows_come? [* | q:DbQuery] -> [* | flag:flag]
 # Whether the rows that are there now are the answer's first already (they
 # are not before all is sorted).
+[* | q:DbQuery] -> [* | bool]
 word dbq_rows_come? let q:DbQuery in q.orders@ 0 == q.phase@ DbqPhase.done == or end end

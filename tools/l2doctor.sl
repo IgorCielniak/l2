@@ -64,9 +64,9 @@ global g_uid
 #  Findings
 # ---------------------------------------------------------------------------
 
-#section [* | name:str] -> [*]
 # The next findings are of this section; what the checks of the last one made is
 # given back.
+[* | name:str] -> [*]
 word section
     g_section_n! g_section!
     g_texts @ if g_texts @ da_len for i in g_texts @ i da_get hfree end g_texts @ da_free end
@@ -74,18 +74,18 @@ word section
     64 da_new g_texts! 16 da_new g_lists!
 end
 
-#kept [* | text:str] -> [* | text:str]
 # A new text that lives as long as the section, and not longer (one with nothing in
 # it may be a literal).
+[* | text:str] -> [* | text:str]
 word kept dup if over g_texts @ swap da_push g_texts! end end
 
-#cat [*, a:str | b:str] -> [* | text:str]
+[*, a:str | b:str] -> [* | text:str]
 word cat str_cat kept end
 
-#split-kept [* | text:str] -> [* | list:ptr]
+[* | text:str] -> [* | list:ptr]
 word split-kept split_ws g_lists @ over da_push g_lists! end
 
-#found [*, name:str, state:State, text:str | fix:str] -> [*]
+[*, name:str, state:State, text:str | fix:str] -> [*]
 word found
     let name:str state text:str fix:str in
         Finding.size halloc as Finding let f:Finding in
@@ -96,17 +96,17 @@ word found
     end
 end
 
-#root [*] -> [* | dir:str]
+[*] -> [* | dir:str]
 word root g_root @ g_root_n @ end
 
-#in-root [* | path:str] -> [* | path:str]
+[* | path:str] -> [* | path:str]
 word in-root root 2swap path_join end
 
-#home [*] -> [* | dir:str]
+[*] -> [* | dir:str]
 word home g_home @ g_home_n @ end
 
-#in-home? [* | path:str] -> [* | flag:flag]
 # Whether the path is the home folder, or in it.
+[* | path:str] -> [* | bool]
 word in-home?
     let p:str in
         home nip 1 > and-if p home starts_with? end not if 0 ret end
@@ -115,18 +115,18 @@ word in-home?
     end
 end
 
-#tilde [* | path:str] -> [* | path:str]
 # The path as it is shown.
+[* | path:str] -> [* | path:str]
 word tilde
     let p:str in p in-home? if "~" p.ptr g_home_n @ + p.len g_home_n @ - str_cat else p end end
 end
 
-#hide-home [* | text:str] -> [* | text:str]
 # A text of others, with ~ wherever it has the home folder.
+[* | text:str] -> [* | text:str]
 word hide-home home nip 1 > if home "~" replace end end
 
-#plain? [* | word:str] -> [* | flag:flag]
 # Whether a shell takes the word as it is.
+[* | word:str] -> [* | bool]
 word plain?
     let w:str in
         w.len for i in
@@ -136,9 +136,9 @@ word plain?
     end
 end
 
-#sh-word [* | path:str] -> [* | word:str]
 # The path as a word of a command, ~ for the home folder (which has to stay out of
 # the quotes).
+[* | path:str] -> [* | word:str]
 word sh-word
     let p:str in
         p in-home? if
@@ -154,11 +154,11 @@ end
 #  Files
 # ---------------------------------------------------------------------------
 
-#may? [*, path:str | how:int] -> [* | flag:flag]
 # access(2): 4 read, 2 write, 1 run.
+[*, path:str | how:int] -> [* | bool]
 word may? let p:str how in p "\0" str_cat drop let z in z how syscall.access 0 == z hfree end end end
 
-#strs [*] -> [* | list:ptr]
+[*] -> [* | list:ptr]
 word strs strlist_new end
 
 # What lies under a folder.
@@ -169,7 +169,7 @@ struct Tree
     field first_foreign str
 end
 
-#measure [*, dir:str | t:Tree] -> [*]
+[*, dir:str | t:Tree] -> [*]
 word measure
     let dir:str t:Tree in
         dir listdir let dl in
@@ -189,8 +189,8 @@ word measure
     end
 end
 
-#tree-of [* | path:str] -> [* | t:Tree]
 # Of a file or a folder.
+[* | path:str] -> [* | t:Tree]
 word tree-of
     let p:str in
         Tree.size halloc dup Tree.size memzero as Tree let t:Tree in
@@ -210,9 +210,9 @@ end
 
 const TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2reduce l2upgrade l2migrate l2top l2dbview l2mux l2find l2doctor"
 
-#set-root [* | dir:str] -> [*]
 # The tree looked at: DIR, or a program's (""): TREE/build/l2doctor of the
 # repository, TREE/tools/l2doctor of an installation.
+[* | dir:str] -> [*]
 word set-root
     let dir:str in
         dir.len if dir realpath ignore else "/proc/self/exe" realpath ignore path_dir path_dir end str_copy g_root_n! g_root!
@@ -221,8 +221,8 @@ word set-root
     g_checkout @ if "selfhost/l2s" else "l2s" end in-root g_l2s_n! g_l2s!
 end
 
-#rebuild [*] -> [* | fix:str]
 # How this tree is made again.
+[*] -> [* | fix:str]
 word rebuild
     g_checkout @ if "cd " root sh-word cat " && ./build.sh" cat ret end
     "by" record let by:str in
@@ -230,8 +230,8 @@ word rebuild
     end
 end
 
-#record-of [*, tree:str | key:str] -> [* | value:str]
 # A line of the tree's INSTALL, "" when there is none.
+[*, tree:str | key:str] -> [* | value:str]
 word record-of
     let tree:str key:str in
         tree "INSTALL" path_join file_read not if 2drop "" ret end
@@ -246,17 +246,17 @@ word record-of
     end
 end
 
-#record [* | key:str] -> [* | value:str]
+[* | key:str] -> [* | value:str]
 word record root 2swap record-of end
 
-#commit-of [* | tree:str] -> [* | commit:str]
 # Of an installation; "" for a tree that is none.
+[* | tree:str] -> [* | commit:str]
 word commit-of "COMMIT" path_join file_read if trim else 2drop "" end end
 
-#newer-source? [*, built:str | source:str] -> [* | flag:flag]
+[*, built:str | source:str] -> [* | bool]
 word newer-source? file_mtime -rot file_mtime > end
 
-#check-compiler [*] -> [*]
+[*] -> [*]
 word check-compiler
     "compiler" let name:str in
         g_l2s @ g_l2s_n @ let l2s:str in
@@ -282,8 +282,8 @@ word check-compiler
     end
 end
 
-#first-line [* | text:str] -> [* | line:str]
 # The first that is an error, else the first; the home folder hidden.
+[* | text:str] -> [* | line:str]
 word first-line
     trim let t:str in
         t "error" index_of let i in i 0 > if t.ptr i + t.len i - t! end end
@@ -292,8 +292,8 @@ word first-line
     end
 end
 
-#check-tree [*] -> [*]
 # What kind of tree it is, and whether all of it is there.
+[*] -> [*]
 word check-tree
     g_checkout @ if
         "L2" State.ok root tilde ", the repository" cat "" found
@@ -340,9 +340,9 @@ word check-tree
     end
 end
 
-#check-ages [*] -> [*]
 # Whether the parts were made together.  (The libraries have no version of their
 # own.  An installation writes all its files within a minute.)
+[*] -> [*]
 word check-ages
     g_l2s @ g_l2s_n @ let l2s:str in
         strs let odd in
@@ -367,8 +367,8 @@ word check-ages
     end
 end
 
-#tree-by [* | exe:str] -> [* | tree:str]
 # The tree a program of L2 belongs to: where the stdlib is, upwards from it.
+[* | exe:str] -> [* | tree:str]
 word tree-by
     path_dir let d:str in
         4 for
@@ -379,7 +379,7 @@ word tree-by
     end
 end
 
-#describe-tree [* | tree:str] -> [* | text:str]
+[* | tree:str] -> [* | text:str]
 word describe-tree
     let t:str in
         t.len 0 == if "a tree that is gone" ret end
@@ -387,8 +387,8 @@ word describe-tree
     end
 end
 
-#removal [* | tree:str] -> [* | text:str]
 # How an installation is removed.
+[* | tree:str] -> [* | text:str]
 word removal
     let t:str in
         t "by" record-of let by:str in
@@ -400,8 +400,8 @@ word removal
     end
 end
 
-#check-path [*] -> [*]
 # The l2 and l2s that a shell finds: those of this tree, or of another that hides it.
+[*] -> [*]
 word check-path
     "PATH" getenv drop ':' split_char "" "" let dirs hiding:str hiding_dir:str in
         "l2 l2s" split_ws let names in
@@ -450,19 +450,19 @@ word check-path
     end
 end
 
-#tree-age [*] -> [* | seconds:int]
+[*] -> [* | seconds:int]
 word tree-age g_l2s @ g_l2s_n @ file_mtime end
 
-#older-tree? [*, seconds:int | tree:str] -> [* | flag:flag]
 # Whether the compiler of the tree is older.
+[*, seconds:int | tree:str] -> [* | bool]
 word older-tree?
     let t:str in
         t "l2s" path_join file_mtime let m in m 0 <= if t "selfhost/l2s" path_join file_mtime m! end m 0 > swap m > and end
     end
 end
 
-#check-libraries [*] -> [*]
 # The libl2 that C programs link with: another version's may be found before.
+[*] -> [*]
 word check-libraries
     strs strs let ours others in
         "/usr/local/lib /usr/lib /usr/lib64 /usr/lib/x86_64-linux-gnu" split_ws
@@ -532,8 +532,8 @@ NO_COLOR|messages are without colour|"
 # Those that L2's programs and test runs set for each other, in what they start.
 const INNER_VARIABLES "L2_COMMAND L2_REPL_RESET L2_REPL_RELOAD L2_REPL_OPEN L2S_WATCH_FD L2MUX L2MUX_PANE L2MUX_SCRIPT L2MUX_FILES L2MUX_ONCE L2_TEST_REBUILT L2TEST_OPTS L2_REQUIRE_TARGET L2_CORPUS_JOBS L2_NASM_CACHE_DIR"
 
-#value-fault [*, value:str | rule:str] -> [* | fault:str]
 # What is wrong with a variable's value, "" when it will do.
+[*, value:str | rule:str] -> [* | fault:str]
 word value-fault
     let v:str rule:str in
         rule.len 0 == v.len 0 == or if "" ret end
@@ -550,7 +550,7 @@ word value-fault
     end
 end
 
-#check-variables [*] -> [*]
+[*] -> [*]
 word check-variables
     0 VARIABLES lines envp let n known at in
         while at @ do
@@ -581,7 +581,7 @@ word check-variables
     end
 end
 
-#known-names [*] -> [* | names:str]
+[*] -> [* | names:str]
 word known-names
     VARIABLES lines 512 strbuf_new let l sb in
         l strlist_len for i in sb l i strlist_get '|' str_cut drop 2drop strbuf_append " " strbuf_append sb! end
@@ -589,8 +589,8 @@ word known-names
     end
 end
 
-#check-folders [*] -> [*]
 # The folders that others name: home, for temporary files, for sockets.
+[*] -> [*]
 word check-folders
     home nip 0 == if
         "HOME" State.wrong "it is not set: there is no place for the caches and settings" "export HOME=/path/to/your/home" found
@@ -613,7 +613,7 @@ word check-folders
     end
 end
 
-#temp-dir [*] -> [* | dir:str]
+[*] -> [* | dir:str]
 word temp-dir "TMPDIR" getenv drop dup 0 == if 2drop "/tmp" end end
 
 # ---------------------------------------------------------------------------
@@ -630,7 +630,7 @@ gdb|l2 debug (l2 db does not need it)|0
 objdump|the disassembly in l2 db --dap|0
 wl-copy xclip xsel|the clipboard in lev, which otherwise asks the terminal for it|0"
 
-#check-programs [*] -> [*]
+[*] -> [*]
 word check-programs
     PROGRAMS lines let l in
         l strlist_len for i in
@@ -661,8 +661,8 @@ struct Trial
     field cmd ptr
 end
 
-#trial [*, list:ptr, name:str, options:str | source:str] -> [* | list:ptr]
 # A program that prints "works", compiled and started in the folder (the current one).
+[*, list:ptr, name:str, options:str | source:str] -> [* | list:ptr]
 word trial
     let list name:str options:str source:str in
         Trial.size halloc as Trial let t:Trial in
@@ -681,8 +681,8 @@ word trial
     end
 end
 
-#trial-text [* | t:Trial] -> [* | text:str]
 # What it and the compiler said, when it has ended.
+[* | t:Trial] -> [* | text:str]
 word trial-text
     let t:Trial in
         t.pid@ 0 > if t.cmd@ t.pid@ cmd_wait_status let status in
@@ -697,8 +697,8 @@ global g_trials                 # those that run (a dyn_arr; 0: none), and their
 global g_trials_dir
 global g_trials_dirn
 
-#start-trials [*] -> [*]
 # They run while the other checks are made.
+[*] -> [*]
 word start-trials
     g_l2s @ g_l2s_n @ 1 may? not if ret end
     "l2-doctor-" mkdtemp 0 < if g_trials_dirn! g_trials_dir! ret end
@@ -715,8 +715,8 @@ word start-trials
     end
 end
 
-#check-trials [*] -> [*]
 # What came of them.
+[*] -> [*]
 word check-trials
     g_l2s @ g_l2s_n @ 1 may? not if ret end
     g_trials @ g_trials_dir @ g_trials_dirn @ let l dir:str in
@@ -748,8 +748,8 @@ end
 #  What the kernel allows
 # ---------------------------------------------------------------------------
 
-#kernel-check [*, name:str, res:int, what:str | fix:str] -> [*]
 # res: what the system call gave, a negative errno when it was refused.
+[*, name:str, res:int, what:str | fix:str] -> [*]
 word kernel-check
     let name:str res what:str fix:str in
         res 0 >= if name State.ok "works: " what cat "" found
@@ -760,12 +760,12 @@ word kernel-check
     end
 end
 
-#proc-number [* | path:str] -> [* | n:int]
 # A number in /proc/sys, 0 when it is not there.
+[* | path:str] -> [* | n:int]
 word proc-number file_read if trim parse_int drop else 2drop 0 end end
 
-#try-ptrace [*] -> [* | res:int]
 # Whether a child may be followed.
+[*] -> [* | res:int]
 word try-ptrace
     fork let pid in
         pid 0 < if pid ret end
@@ -775,8 +775,8 @@ word try-ptrace
     end
 end
 
-#try-perf [*] -> [* | res:int]
 # A counter of this process's instructions, as l2 bisect has one.
+[*] -> [* | res:int]
 word try-perf
     128 halloc let at in
         at 128 memzero
@@ -788,7 +788,7 @@ word try-perf
     end
 end
 
-#try-uring [*] -> [* | res:int]
+[*] -> [* | res:int]
 word try-uring
     128 halloc let p in
         p 128 memzero
@@ -796,7 +796,7 @@ word try-uring
     end
 end
 
-#check-kernel [*] -> [*]
+[*] -> [*]
 word check-kernel
     "ptrace" try-ptrace "l2 db and l2 trace" "in a container: --cap-add=SYS_PTRACE" kernel-check
     "/proc/sys/kernel/yama/ptrace_scope" proc-number let scope in
@@ -822,9 +822,9 @@ end
 #  The caches
 # ---------------------------------------------------------------------------
 
-#fnv2 [*, addr:ptr, n:int, h:int | h2] -> [*, h' | h2']
 # As the compiler names a file of the build cache by what is in it (its bc-fnv2).
-:asm fnv2 [*, addr:ptr:rsi, n:int:rcx, h:int:r8 | h2:r9] -> [*, h:r8 | h2:r9] {
+[*, addr:ptr:rsi, n:int:rcx, h:int:r8 | h2:a:r9] -> [*, h:int:r8 | h2:a:r9]
+:asm fnv2 {
     mov rdx, 1099511628211
     test rcx, rcx
     jle .done
@@ -844,7 +844,7 @@ end
 }
 ;
 
-#content-name [* | text:str] -> [* | name:str]
+[* | text:str] -> [* | name:str]
 word content-name
     let t:str in
         t 0x4bf29ce484222325 0x1234567890abcdef t.len + fnv2 let h h2 in
@@ -853,9 +853,9 @@ word content-name
     end
 end
 
-#cache-fault [*, path:str, name:str | left:int] -> [*, left:int | fault:int]
 # A file of a build cache: 0 good, 1 damaged, 2 none of its files.  An assembly is
 # named by its hash; it is read while left, the bytes that may still be read, lasts.
+[*, path:str, name:str | left:int] -> [*, left:int | fault:int]
 word cache-fault
     let p:str name:str left in
         name ".asm" ends_with? if
@@ -872,8 +872,8 @@ end
 
 global g_left                   # how many bytes of the caches may still be read
 
-#check-build-cache [*, name:str | dir:str] -> [*]
 # A build cache of l2s: its size and limit, and its files.
+[*, name:str | dir:str] -> [*]
 word check-build-cache
     let name:str dir:str in
         dir is_dir? not if ret end
@@ -907,8 +907,8 @@ word check-build-cache
     end
 end
 
-#may-write-check [* | dir:str] -> [*]
 # A folder the tools have to write to.
+[* | dir:str] -> [*]
 word may-write-check
     let d:str in
         d lstat st-uid g_uid @ != and if
@@ -919,7 +919,7 @@ word may-write-check
     end
 end
 
-#rm-command [* | paths:ptr] -> [* | command:str]
+[* | paths:ptr] -> [* | command:str]
 word rm-command
     let l in
         128 strbuf_new "rm -r" strbuf_append
@@ -937,7 +937,7 @@ l2/bisect|0|the versions that l2 bisect built
 l2/upgrade|0|the source that l2 upgrade builds from
 l2/try-packages|0|what tools/try_packages.sh works in"
 
-#check-caches [*] -> [*]
+[*] -> [*]
 word check-caches
     40000000 g_left!
     cache_home let base:str in
@@ -974,8 +974,8 @@ word check-caches
     getcwd "build/.l2cache/l2s" path_join "the build cache here" 2swap check-build-cache
 end
 
-#check-limit [*] -> [*]
 # The one limit of run, find and l2s together.
+[*] -> [*]
 word check-limit
     cache_entries cache_limit let l limit in
         l cache_total let total in
@@ -992,11 +992,11 @@ word check-limit
     end
 end
 
-#one-rm [* | path:str] -> [* | command:str]
+[* | path:str] -> [* | command:str]
 word one-rm sh-word "rm -r " 2swap cat end
 
-#check-old-files [* | dir:str] -> [*]
 # Files in ~/.cache/l2 that no version of L2 made: nothing of L2 removes them.
+[* | dir:str] -> [*]
 word check-old-files
     let dir:str in
         dir listdir strs 0 let dl old size in
@@ -1024,7 +1024,7 @@ end
 #  What was left behind
 # ---------------------------------------------------------------------------
 
-#check-leftovers [*] -> [*]
+[*] -> [*]
 word check-leftovers
     leftovers realtime drop let l now_ in
         l da_len for i in
@@ -1054,9 +1054,9 @@ word check-leftovers
     end
 end
 
-#check-processes [*] -> [*]
 # Tools of L2 that go on though what started them is gone.  (l2 mux's servers do so
 # on purpose: one is left over only when nobody can reach it, its socket being gone.)
+[*] -> [*]
 word check-processes
     0 256 da_new let n pids in
         g_reader @ pids proc_pids pids!
@@ -1091,24 +1091,24 @@ word check-processes
     end
 end
 
-#reaper? [* | pid:Pid] -> [* | flag:flag]
 # Whether a process only takes over those whose parent has ended.  (In a container
 # process 1 may be a shell, which started them.)
+[* | pid:Pid] -> [* | bool]
 word reaper?
     "/proc/%d/comm" sprintf let p:str in
         "systemd init tini dumb-init docker-init catatonit" split_ws g_reader @ p proc_text drop trim strlist_contains?
     end
 end
 
-#find-program? [* | pid:Pid] -> [* | flag:flag]
 # The program that l2 find built, not find(1).
+[* | pid:Pid] -> [* | bool]
 word find-program?
     "/proc/%d/exe" sprintf let p:str in g_reader @ p proc_link if "/l2/find/" contains? else 2drop 0 end end
 end
 
-#mux-reachable? [* | pid:Pid] -> [* | flag:flag]
 # Whether a server's socket is still where its clients look: its number is in
 # /proc/net/unix with the path.
+[* | pid:Pid] -> [* | bool]
 word mux-reachable?
     let pid in
         "/proc/net/unix" file_read not if 2drop 1 ret end
@@ -1134,7 +1134,7 @@ end
 #  The output
 # ---------------------------------------------------------------------------
 
-#count-of [* | state:State] -> [* | n:int]
+[* | state:State] -> [* | n:int]
 word count-of
     0 let state n in
         g_found @ da_foreach as Finding let f:Finding in f.state@ state == if 1 n+! end end end
@@ -1142,8 +1142,8 @@ word count-of
     end
 end
 
-#shortened [* | fix:str] -> [* | fix:str]
 # A command that removes many things: the first ten.
+[* | fix:str] -> [* | fix:str]
 word shortened
     let fix:str in
         fix "rm -r " starts_with? not if fix ret end
@@ -1157,7 +1157,7 @@ word shortened
     end
 end
 
-#print-text [*] -> [*]
+[*] -> [*]
 word print-text
     1 as Fd isatty "NO_COLOR" getenv nip nip not and "" let colour last:str in
         "l2 doctor: " g_version_n @ if g_version @ g_version_n @ else "L2" end str_cat puts
@@ -1181,7 +1181,7 @@ word print-text
     end
 end
 
-#print-json [*] -> [*]
+[*] -> [*]
 word print-json
     json_new_object let o in
         o "l2" g_version @ g_version_n @ json_new_str json_set
@@ -1205,8 +1205,8 @@ word print-json
     end
 end
 
-#look [* | dir:str] -> [*]
 # All checks of the tree DIR, "": this program's.
+[* | dir:str] -> [*]
 word look
     64 da_new g_found!
     "" proc_new g_reader!

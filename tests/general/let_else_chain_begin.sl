@@ -4,21 +4,21 @@ import stdlib.sl
 # loop in a `let` block (a `begin` takes no `end`: the `let` finds its
 # own `end` where the parser does).
 
-#split [* | x] -> [* | y]
+[* | int] -> [* | y:any]
 word split
     let v in
         0 0 begin 1 + dup 4 > if break end >r v dup 0 > if dup 10 % + elif dup -5 > if dup 10 % - end + r> again drop
     end
 end
 
-#chain [* | x] -> [* | y]
+[* | int] -> [* | y:any]
 word chain
     let v in
         0 0 begin 1 + dup 3 > if break end >r v dup 0 > if 1 elif dup -5 > if 2 else 3 end + + r> again drop
     end
 end
 
-#nested [* | x] -> [* | y]
+[* | int] -> [* | y:any]
 word nested
     let v in
         0 2 for 0 begin 1 + dup 4 > if break end >r v 0 < if 1 + elif v 0 == if 2 + end r> again drop end

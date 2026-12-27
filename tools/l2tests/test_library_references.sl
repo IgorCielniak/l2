@@ -10,17 +10,17 @@
 
 import ./tools_support.sl
 
-#check [*, path, path_len, flags | flags_len] -> [*]
 # Compiles the file with --no-artifact --no-cache and the flags, from the
 # root, with the target's settings.
+[*, path:ptr, path_len:int, flags:ptr | flags_len:int] -> [*]
 word check
     let p pn f fn in
         l2s p pn cmd_arg "--no-artifact --no-cache" args f fn args target-env run
     end
 end
 
-#libraries [*] -> [* | sl]
 # stdlib/*.sl and libs/*.sl, as paths from the root, in order.
+[*] -> [* | sl:any]
 word libraries
     strlist_new
     let sl in
@@ -42,11 +42,11 @@ word libraries
     end
 end
 
-#unresolved [*, library | library_len] -> [*, addr | len]
 # The --check-references lint over the library, imported: its errors (an
 # unknown word, or a file that does not compile), with its stderr when
 # any; "" when it is clean.  A library that makes main itself, of the code
 # outside of words (libs/mux_api.sl), gets none.
+[*, library:ptr | library_len:int] -> [*, addr:ptr | len:int]
 word unresolved
     let l ln in
         l ln root-path file_read ignore let text:str in

@@ -96,8 +96,8 @@ struct SearchIndex
     field buf ptr               # the last word read (a strbuf)
 end
 
-#search_new [*] -> [* | ix:SearchIndex]
 # An empty index.  Free it with search_free.
+[*] -> [* | ix:SearchIndex]
 word search_new
     SearchIndex.size halloc as SearchIndex let ix:SearchIndex in
         1024 smap_new ix.map!  1024 da_new ix.words!  4096 da_new ix.posts!  256 da_new ix.entries!
@@ -108,14 +108,14 @@ word search_new
     end
 end
 
-#__search_free_da [* | da:ptr] -> [*]
 # Frees a dyn_arr of blocks and the blocks.
+[* | da:ptr] -> [*]
 word __search_free_da
     let da in da da_len for i in da i da_get hfree end da da_free end
 end
 
-#__search_forget [* | ix:SearchIndex] -> [*]
 # Lets go of the last search's results.
+[* | ix:SearchIndex] -> [*]
 word __search_forget
     let ix:SearchIndex in
         ix.terms@ da_len for i in
@@ -133,7 +133,7 @@ word __search_forget
     end
 end
 
-#search_free [* | ix:SearchIndex] -> [*]
+[* | ix:SearchIndex] -> [*]
 word search_free
     let ix:SearchIndex in
         ix __search_forget
@@ -152,16 +152,16 @@ end
 #  Reading words and keys
 # ---------------------------------------------------------------------------
 
-#__search_letter? [* | byte] -> [* | flag]
 # A letter, a digit, or a byte of a character that is not ASCII.
+[* | byte:int] -> [* | bool]
 word __search_letter?
     let c in
         c is? [97..122 | 65..90 | 48..57] c 128 >= or
     end
 end
 
-#__search_run [*, addr, len | pos:int] -> [* | end]
 # Where the letters from pos on end.
+[*, addr:ptr, len:int | pos:int] -> [* | end:int]
 word __search_run
     let a n i in
         while i n < and-if a i + u8@ __search_letter? end do 1 i+! end
@@ -169,8 +169,8 @@ word __search_run
     end
 end
 
-#__search_item [*, addr, len | pos:int] -> [* | end]
 # Where the text from pos to the next space ends.
+[*, addr:ptr, len:int | pos:int] -> [* | end:int]
 word __search_item
     let a n i in
         while i n < and-if a i + u8@ 32 > end do 1 i+! end
@@ -178,8 +178,8 @@ word __search_item
     end
 end
 
-#__search_word_in? [*, list, list_len, word | word_len] -> [* | flag]
 # Whether the word is one of the list's (between spaces), the case ignored.
+[*, list:ptr, list_len:int, word:ptr | word_len:int] -> [* | bool]
 word __search_word_in?
     0 let la ln a n i in
         while i ln < do
@@ -192,8 +192,8 @@ word __search_word_in?
     end
 end
 
-#__search_mod [*, addr | len] -> [* | letter]
 # The modifier that a word names (c, a, s; ctrl, alt, shift), or 0.
+[*, addr:ptr | len:int] -> [* | letter:int]
 word __search_mod
     let a n in
         n 1 == if
@@ -209,8 +209,8 @@ word __search_mod
     end
 end
 
-#__search_key_name [*, sb, addr | len] -> [* | sb]
 # The key's name appended: small letters, the names of one key made one.
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word __search_key_name
     let a n in
         a n "enter" streq_ci a n "return" streq_ci or if "cr" strbuf_append ret end
@@ -224,8 +224,8 @@ word __search_key_name
     end
 end
 
-#__search_named_key? [*, addr | len] -> [* | flag]
 # Whether the word is a key's name: Tab, Enter, F7.
+[*, addr:ptr | len:int] -> [* | bool]
 word __search_named_key?
     let a n in
         __SEARCH_KEYS a n __search_word_in? if 1 ret end
@@ -233,10 +233,10 @@ word __search_named_key?
     end
 end
 
-#__search_key [*, ix:SearchIndex, addr, len, pos:int | typed] -> [* | end]
 # The key with a modifier that starts at pos, written into ix.buf@ as
 # `<c-w>`: where it ends, or -1.  Read in any text: `<C-w>`, `Ctrl-W`,
 # `Ctrl+W`; in a query (typed) also `C-w`, `^W`, `ctrl w`.
+[*, ix:SearchIndex, addr:ptr, len:int, pos:int | typed:int] -> [* | end:int]
 word __search_key
     0 0 0 0 0 let ix:SearchIndex a n i typed angle c alt shift from in
         i from!
@@ -293,9 +293,9 @@ word __search_key
     end
 end
 
-#__search_next [*, ix:SearchIndex, addr, len | pos:int] -> [*, start | end]
 # The next word or key of the text from pos on, in small letters in
 # ix.buf@; -1 -1 at the end.
+[*, ix:SearchIndex, addr:ptr, len:int | pos:int] -> [*, start:int | end:int]
 word __search_next
     let ix:SearchIndex a n i in
         while i n < do
@@ -324,8 +324,8 @@ end
 #  The index
 # ---------------------------------------------------------------------------
 
-#__search_words [* | sl_text:str] -> [* | sl:ptr]
 # The words between spaces as a list of new strings, in small letters.
+[* | sl_text:str] -> [* | sl:ptr]
 word __search_words
     split_ws let parts in
         strlist_new
@@ -334,16 +334,16 @@ word __search_words
     end
 end
 
-#search_same [*, ix:SearchIndex, words | words_len] -> [*]
 # The words (between spaces) mean the same: a search for one finds the
 # others too, a little lower.  A word may be in several such lists.
+[*, ix:SearchIndex, words:ptr | words_len:int] -> [*]
 word search_same
     let ix:SearchIndex a n in ix.same@ a n __search_words da_push ix.same! end
 end
 
-#search_stop_words [*, ix:SearchIndex, words | words_len] -> [*]
 # Words (between spaces) that are not looked for, unless there are no
 # others in the query: SEARCH_ENGLISH.
+[*, ix:SearchIndex, words:ptr | words_len:int] -> [*]
 word search_stop_words
     split_ws let ix:SearchIndex parts in
         parts strlist_len for i in ix.stop@ parts i strlist_get 1 smap_set drop end
@@ -351,9 +351,9 @@ word search_stop_words
     end
 end
 
-#search_weak_words [*, ix:SearchIndex, words | words_len] -> [*]
 # Words (between spaces) that count less than the others of a query:
 # SEARCH_ENGLISH_WEAK.
+[*, ix:SearchIndex, words:ptr | words_len:int] -> [*]
 word search_weak_words
     split_ws let ix:SearchIndex parts in
         parts strlist_len for i in ix.stop@ parts i strlist_get 2 smap_set drop end
@@ -361,12 +361,12 @@ word search_weak_words
     end
 end
 
-#__search_stop? [*, ix:SearchIndex, addr | len] -> [* | flag]
 # Whether the word is one of search_stop_words'.
+[*, ix:SearchIndex, addr:ptr | len:int] -> [* | bool]
 word __search_stop? let ix:SearchIndex a n in ix.stop@ a n smap_find drop 1 == end end
 
-#__search_word_of [*, ix:SearchIndex, addr | len] -> [* | w:SearchWord]
 # The word's record (made when it is new).
+[*, ix:SearchIndex, addr:ptr | len:int] -> [* | w:SearchWord]
 word __search_word_of
     let ix:SearchIndex a n in
         ix.map@ a n smap_find if ix.words@ swap da_get as SearchWord ret end drop
@@ -379,8 +379,8 @@ word __search_word_of
     end
 end
 
-#__search_post [*, ix:SearchIndex, addr, len, entry, place | pos] -> [*]
 # The word is in the entry, at the place.
+[*, ix:SearchIndex, addr:ptr, len:int, entry:int, place:int | pos:int] -> [*]
 word __search_post
     let ix:SearchIndex a n e f p in
         ix a n __search_word_of let w:SearchWord in
@@ -390,8 +390,8 @@ word __search_post
     end
 end
 
-#__search_add_text [*, ix:SearchIndex, addr, len, entry | place] -> [* | words]
 # The words of the text put in the index; how many.
+[*, ix:SearchIndex, addr:ptr, len:int, entry:int | place:int] -> [* | words:any]
 word __search_add_text
     0 0 let ix:SearchIndex a n e f i count in
         while 1 do
@@ -405,8 +405,8 @@ word __search_add_text
     end
 end
 
-#__search_upper? [*, addr | len] -> [* | flag]
 # Whether a capital is in it.
+[*, addr:ptr | len:int] -> [* | bool]
 word __search_upper?
     let a n in
         n for i in a i + u8@ is? [65..90] if 1 ret end end
@@ -414,9 +414,9 @@ word __search_upper?
     end
 end
 
-#__search_name [*, ix:SearchIndex, addr | len] -> [* | plain]
 # A name as the index has it, in ix.buf@: a key as `<c-w>`, else in small
 # letters.  Whether it is letters only (or a key), so has no parts.
+[*, ix:SearchIndex, addr:ptr | len:int] -> [* | plain:bool]
 word __search_name
     let ix:SearchIndex a n in
         ix a n 0 1 __search_key n == if 1 ret end
@@ -430,10 +430,10 @@ word __search_name
     end
 end
 
-#search_add [*, ix:SearchIndex, names, names_len, head, head_len, text, text_len | weight] -> [* | entry:int]
 # An entry (they are numbered from 0): its names, its headings, its text;
 # the weight is 100, more for entries that are to come first.  The texts
 # are not kept.
+[*, ix:SearchIndex, names:ptr, names_len:int, head:ptr, head_len:int, text:ptr, text_len:int | weight:int] -> [* | entry:int]
 word search_add
     let ix:SearchIndex na nn ha hn ta tn weight in
         ix.entries@ da_len 2 / let e in
@@ -459,25 +459,25 @@ word search_add
     end
 end
 
-#search_also [*, ix:SearchIndex, entry, words | words_len] -> [*]
 # What else people call the thing the entry is about: words it is found by
 # that are in none of its texts.  The first of them count most.
+[*, ix:SearchIndex, entry:int, words:ptr | words_len:int] -> [*]
 word search_also
     let ix:SearchIndex e a n in ix a n e __SEARCH_ALSO __search_add_text drop end
 end
 
-#search_boost [*, ix:SearchIndex, entry | percent] -> [*]
 # The entry's weight made that much of what it was.
+[*, ix:SearchIndex, entry:int | percent:int] -> [*]
 word search_boost
     let ix:SearchIndex e per in
         ix.entries@ e 2 * da_get per * 100 / let w in ix.entries@ e 2 * w da_set_at end
     end
 end
 
-#search_key [*, ix:SearchIndex, text | text_len] -> [*, addr | len]
 # The text as a key with a modifier, `<c-w>` for `ctrl-w`, `C-w`, `^W` or
 # `<C-w>` (valid until the next word that takes the index); "" when it is
 # none.
+[*, ix:SearchIndex, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word search_key
     let ix:SearchIndex a n in
         ix a n 0 1 __search_key n == n 0 > and if ix.buf@ strbuf_str else "" end
@@ -488,9 +488,9 @@ end
 #  Searching
 # ---------------------------------------------------------------------------
 
-#__search_stem [*, addr | len] -> [* | n]
 # How much of the word is left without its ending (windows, copies,
 # searches, splitting, closed): its length when it has none.
+[*, addr:ptr | len:int] -> [* | n:int]
 word __search_stem
     let a n in
         n 4 < if n ret end
@@ -507,9 +507,9 @@ word __search_stem
     end
 end
 
-#__search_form? [*, word, word_len, base | base_len] -> [* | quality]
 # How well a word of the index is a form of the base: 100 the same, 75 with
 # an ending, 0 not.
+[*, word:ptr, word_len:int, base:ptr | base_len:int] -> [* | quality:int]
 word __search_form?
     let a n b m in
         a n b m streq if 100 ret end
@@ -522,8 +522,8 @@ word __search_form?
     end
 end
 
-#__search_quality [*, t:SearchTerm, word | word_len] -> [* | quality]
 # How well a word of the index matches the term as it was typed, 0 to 100.
+[*, t:SearchTerm, word:ptr | word_len:int] -> [* | quality:int]
 word __search_quality
     let t:SearchTerm a n in
         t.text@ t.len@ let b m in
@@ -541,9 +541,9 @@ word __search_quality
     end
 end
 
-#__search_match [*, ix:SearchIndex, t:SearchTerm, addr, len | share] -> [*]
 # Adds the index's words that are forms of the text to the term's matches,
 # at that share of their quality (in hundredths).
+[*, ix:SearchIndex, t:SearchTerm, addr:ptr, len:int | share:int] -> [*]
 word __search_match
     let ix:SearchIndex t:SearchTerm b m share in
         ix.words@ da_len for i in
@@ -558,9 +558,9 @@ word __search_match
     end
 end
 
-#__search_match_same [*, ix:SearchIndex, t:SearchTerm, addr, len | share] -> [*]
 # The words that mean the same as the text (itself in small letters, or
 # without its ending).
+[*, ix:SearchIndex, t:SearchTerm, addr:ptr, len:int | share:int] -> [*]
 word __search_match_same
     let ix:SearchIndex t:SearchTerm a n share in
         a n __search_stem let k in
@@ -585,8 +585,8 @@ word __search_match_same
     end
 end
 
-#__search_term [*, ix:SearchIndex, addr | len] -> [* | t:SearchTerm]
 # A term of the query, with the words that match it.
+[*, ix:SearchIndex, addr:ptr | len:int] -> [* | t:SearchTerm]
 word __search_term
     let ix:SearchIndex a n in
         SearchTerm.size halloc as SearchTerm let t:SearchTerm in
@@ -606,11 +606,11 @@ word __search_term
     end
 end
 
-#__search_nearest [*, ix:SearchIndex, addr, len, limit, skip | skip_len] -> [*, addr, len | distance]
 # The word nearest to the text, at most limit changes away and not in the
 # list skip: of the index, or one that search_same has; the distance is
 # limit + 1 when there is none.  Of two as near, the one with the same
 # first letter, then the one of the same length.
+[*, ix:SearchIndex, addr:ptr, len:int, limit:int, skip:ptr | skip_len:int] -> [*, addr:ptr, len:int | distance:any]
 word __search_nearest
     0 0 0 let ix:SearchIndex a n lim sa sn ba bn best in
         lim 1 + 4 * best!
@@ -648,9 +648,9 @@ word __search_nearest
     end
 end
 
-#__search_fix [*, ix:SearchIndex | t:SearchTerm] -> [*]
 # A term nothing has: the nearest word searched for instead, when it is
 # near enough for a typing mistake; else words a little like it noted.
+[*, ix:SearchIndex | t:SearchTerm] -> [*]
 word __search_fix
     let ix:SearchIndex t:SearchTerm in
         t.text@ t.len@ let a n in
@@ -685,8 +685,8 @@ word __search_fix
     end
 end
 
-#__search_add_term [*, ix:SearchIndex, addr | len] -> [*]
 # A word of the query (one that is there already only once).
+[*, ix:SearchIndex, addr:ptr | len:int] -> [*]
 word __search_add_term
     let ix:SearchIndex a n in
         ix.terms@ da_len 16 >= if ret end
@@ -697,8 +697,8 @@ word __search_add_term
     end
 end
 
-#__search_is_name? [*, ix:SearchIndex, addr | len] -> [* | flag]
 # Whether a word of the index is the text or starts with it (small letters).
+[*, ix:SearchIndex, addr:ptr | len:int] -> [* | bool]
 word __search_is_name?
     let ix:SearchIndex a n in
         ix.map@ a n smap_contains? if 1 ret end
@@ -711,9 +711,9 @@ word __search_is_name?
     end
 end
 
-#__search_parse [*, ix:SearchIndex, query, query_len | all] -> [*]
 # The query's terms: its keys, its names (`:w`, `]d`), its words; without
 # the stop words, unless all is asked for.
+[*, ix:SearchIndex, query:ptr, query_len:int | all:int] -> [*]
 word __search_parse
     0 let ix:SearchIndex a n all i in
         while i n < do
@@ -769,8 +769,8 @@ word __search_parse
     end
 end
 
-#__search_bits [* | n] -> [* | bits]
 # The base 2 logarithm of n, in eighths.
+[* | n:int] -> [* | bits:any]
 word __search_bits
     0 let n b in
         n 0 <= if 0 ret end
@@ -787,8 +787,8 @@ word __search_bits
     end
 end
 
-#__search_field [* | place] -> [* | weight]
 # What a word at the place counts, in hundredths.
+[* | place:int] -> [* | weight:int]
 word __search_field
     let f in
         f __SEARCH_NAME == if 100 ret end
@@ -799,9 +799,9 @@ word __search_field
     end
 end
 
-#__search_gather [*, ix:SearchIndex, best, places | nt] -> [*]
 # Goes through the places of each term's words: best has each entry's best
 # value for each term, places its first few positions in the text (from 1).
+[*, ix:SearchIndex, best:ptr, places:ptr | nt:int] -> [*]
 word __search_gather
     let ix:SearchIndex best places nt in
         nt for ti in
@@ -850,10 +850,10 @@ word __search_gather
     end
 end
 
-#__search_span [*, best, places | nt] -> [*, pos | span]
 # Where an entry's terms are closest together in its text, and in how many
 # bytes (a term in the names or the headings counts as at the start); its
 # first term's place and 0 for one term.
+[*, best:ptr, places:ptr | nt:int] -> [*, pos:int | span:any]
 word __search_span
     0 1000000 let best places nt pos span in
         nt for ti in
@@ -885,8 +885,8 @@ word __search_span
     end
 end
 
-#__search_hit_cmp [*, a | b] -> [* | order]
 # The higher score first, then the first entry.
+[*, a:ptr | b:ptr] -> [* | order:int]
 word __search_hit_cmp
     @ as SearchHit swap @ as SearchHit let b:SearchHit a:SearchHit in
         b.score@ a.score@ - dup if ret end drop
@@ -894,15 +894,15 @@ word __search_hit_cmp
     end
 end
 
-#search_sort [* | ix:SearchIndex] -> [*]
 # Puts the hits in the order of their scores again, after the program changed
 # some (h.score!).
+[* | ix:SearchIndex] -> [*]
 word search_sort
     SearchIndex.hits@ let hits in hits da_data hits da_len 8 q( __search_hit_cmp ) sort_records end
 end
 
-#__search_rank [*, ix:SearchIndex, best, places | nt] -> [*]
 # The entries that have some of the terms made hits, the best first.
+[*, ix:SearchIndex, best:ptr, places:ptr | nt:int] -> [*]
 word __search_rank
     0 let ix:SearchIndex best places nt all in
         nt for ti in ix.terms@ ti da_get SearchTerm.weight@ all+! end
@@ -938,8 +938,8 @@ word __search_rank
     end
 end
 
-#__search_mark_words [* | ix:SearchIndex] -> [*]
 # ix.marked@: which words the terms matched, and how much of each.
+[* | ix:SearchIndex] -> [*]
 word __search_mark_words
     let ix:SearchIndex in
         ix.words@ da_len for i in ix.marked@ 0 da_push ix.marked! end
@@ -962,13 +962,13 @@ word __search_mark_words
     end
 end
 
-#__search_zeros [* | bytes] -> [* | addr]
 # A block of zeros.
+[* | bytes:int] -> [* | addr:ptr]
 word __search_zeros dup halloc let n p in p n 0 memset p end end
 
-#search_find [*, ix:SearchIndex, query | query_len] -> [* | hits:int]
 # Searches: how many entries were found (search_hit has them, the best
 # first).  ix.full@ is how many of them have every word of the query.
+[*, ix:SearchIndex, query:ptr | query_len:int] -> [* | hits:int]
 word search_find
     let ix:SearchIndex a n in
         ix __search_forget
@@ -1009,13 +1009,13 @@ word search_find
     end
 end
 
-#search_hit [*, ix:SearchIndex | i:int] -> [* | h:SearchHit]
 # The last search's hit i, from 0 (it goes with the next search).
+[*, ix:SearchIndex | i:int] -> [* | h:SearchHit]
 word search_hit swap SearchIndex.hits@ swap da_get as SearchHit end
 
-#search_marks [*, ix:SearchIndex, pairs:ptr, text | text_len] -> [* | pairs:ptr]
 # What of the text the last search matched: the start and the end of each
 # part pushed on the dyn_arr.  The text need not be one of the index's.
+[*, ix:SearchIndex, pairs:ptr, text:ptr | text_len:int] -> [* | pairs:ptr]
 word search_marks
     0 let ix:SearchIndex pairs a n i in
         ix.marked@ da_len 0 == if pairs ret end

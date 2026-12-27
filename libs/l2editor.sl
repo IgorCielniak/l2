@@ -24,7 +24,7 @@ import is.sl
 global __ed_root        # the tree with editors/ (a path)
 global __ed_rootn
 
-#__ed_usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word __ed_usage
     "usage: l2 editor NAME    installs L2 support in an editor, with the language server
 
@@ -37,20 +37,20 @@ word __ed_usage
     helix     ~/.config/helix: the language, its server and the tree-sitter grammar"
 end
 
-#__ed_fail [*, message | message_len] -> [*]
 # Reports the error and ends the program.
+[*, message:ptr | message_len:int] -> [*]
 word __ed_fail "l2 editor: " 2swap str_cat eputs 1 exit end
 noreturn
 
-#__ed_path [*, addr | len] -> [*, addr | len]
 # A path in editors/ (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __ed_path
     __ed_root @ __ed_rootn @ "editors" path_join 2swap path_join
 end
 
-#__ed_home [*, variable, variable_len, default | default_len] -> [*, addr | len]
 # The directory the variable names, else the default in the home directory
 # (a new string).
+[*, variable:ptr, variable_len:int, default:ptr | default_len:int] -> [*, addr:ptr | len:int]
 word __ed_home
     let va vn da dn in
         va vn getenv if dup 0 > if str_copy ret end end
@@ -60,16 +60,16 @@ word __ed_home
     end
 end
 
-#__ed_l2 [*] -> [*, addr | len]
 # The l2 command the editor runs: l2 when it is on the PATH, else the
 # checkout's or install's, by its path.
+[*] -> [*, addr:ptr | len:int]
 word __ed_l2
     "l2" which if 2drop "l2" ret end
     2drop __ed_root @ __ed_rootn @ "l2" path_join
 end
 
-#__ed_put [*, path, path_len, text | text_len] -> [*]
 # The file written, its directory made.
+[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [*]
 word __ed_put
     let pa pn ta tn in
         pa pn path_dir mkdir_p drop
@@ -77,15 +77,15 @@ word __ed_put
     end
 end
 
-#__ed_get [*, path | path_len] -> [*, addr | len]
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word __ed_get
     let pa pn in
         pa pn file_read not if 2drop "cannot read " pa pn str_cat __ed_fail end
     end
 end
 
-#__ed_copy [*, from, from_len, to | to_len] -> [*]
 # The file or directory (with everything in it) copied.
+[*, from:ptr, from_len:int, to:ptr | to_len:int] -> [*]
 word __ed_copy
     let fa fn ta tn in
         fa fn is_dir? not if ta tn fa fn __ed_get __ed_put ret end
@@ -101,8 +101,8 @@ word __ed_copy
     end
 end
 
-#__ed_replace_in [*, path, path_len, from, from_len, to | to_len] -> [*]
 # The text in the file replaced (it has to be there).
+[*, path:ptr, path_len:int, from:ptr, from_len:int, to:ptr | to_len:int] -> [*]
 word __ed_replace_in
     let pa pn fa fn ta tn in
         pa pn __ed_get
@@ -113,8 +113,8 @@ word __ed_replace_in
     end
 end
 
-#__ed_quiet [* | cmd] -> [* | code]
 # The command run, its output shown when it fails.
+[* | cmd:ptr] -> [* | code:int]
 word __ed_quiet
     dup cmd_capture
     let cmd oa on ea en code in
@@ -125,8 +125,8 @@ word __ed_quiet
     end
 end
 
-#__ed_which2 [*, a, a_len, b | b_len] -> [*, addr, len | found]
 # The first of the two commands that is on the PATH.
+[*, a:ptr, a_len:int, b:ptr | b_len:int] -> [*, addr:ptr, len:int | found:bool]
 word __ed_which2
     let a an b bn in
         a an which if 1 ret end
@@ -134,9 +134,9 @@ word __ed_which2
     end
 end
 
-#__ed_parser [*, to | to_len] -> [* | made]
 # The tree-sitter parser built as the file to: 0 when the tree-sitter
 # command or a C compiler is missing.
+[*, to:ptr | to_len:int] -> [* | made:int]
 word __ed_parser
     let ta tn in
         "tree-sitter" which not if 2drop 0 ret end 2drop
@@ -160,9 +160,9 @@ word __ed_parser
     end
 end
 
-#__ed_queries [*, to, to_len, names | names_len] -> [*]
 # The grammar's queries of those names (separated by spaces) copied to the
 # directory.
+[*, to:ptr, to_len:int, names:ptr | names_len:int] -> [*]
 word __ed_queries
     split_ws
     let ta tn sl in
@@ -174,8 +174,8 @@ word __ed_queries
     end
 end
 
-#__ed_runtime [*, to | to_len] -> [*]
 # Vim's runtime files, in place of those there.
+[*, to:ptr | to_len:int] -> [*]
 word __ed_runtime
     let ta tn in
         ta tn rm_tree 0 < if "cannot replace " ta tn str_cat __ed_fail end
@@ -187,15 +187,15 @@ word __ed_runtime
     end
 end
 
-#__ed_done [*, what, what_len, path | path_len] -> [*]
 # "WHAT: PATH (to remove it: rm -r PATH)".
+[*, what:ptr, what_len:int, path:ptr | path_len:int] -> [*]
 word __ed_done
     let wa wn pa pn in
         wa wn ": " str_cat pa pn str_cat " (to remove it: rm -r " str_cat pa pn str_cat ")" str_cat puts
     end
 end
 
-#__ed_vim [*] -> [*]
+[*] -> [*]
 word __ed_vim
     "" ".vim/pack/l2/start/l2" __ed_home
     let ta tn in
@@ -205,7 +205,7 @@ word __ed_vim
     end
 end
 
-#__ed_nvim [*] -> [*]
+[*] -> [*]
 word __ed_nvim
     "XDG_DATA_HOME" ".local/share" __ed_home "nvim/site/pack/l2/start/l2" path_join
     let ta tn in
@@ -219,7 +219,7 @@ word __ed_nvim
     end
 end
 
-#__ed_emacs [*] -> [*]
+[*] -> [*]
 word __ed_emacs
     "emacs" which not if 2drop "emacs is not on the PATH" __ed_fail end 2drop
     "l2-emacs-" mkdtemp 0 < if 2drop "cannot make a temporary directory" __ed_fail end
@@ -251,8 +251,8 @@ global __ed_zip         # the zip file being made (a strbuf)
 global __ed_dir         # its central directory (a strbuf)
 global __ed_files       # how many files are in it
 
-#__ed_zip_add [*, name, name_len, data | data_len] -> [*]
 # A file put in the zip, uncompressed.
+[*, name:ptr, name_len:int, data:ptr | data_len:int] -> [*]
 word __ed_zip_add
     let na nn da dn in
         __ed_zip @ strbuf_len da dn crc32
@@ -276,8 +276,8 @@ word __ed_zip_add
     end
 end
 
-#__ed_zip_tree [*, name, name_len, path | path_len] -> [*]
 # The file, or everything in the directory, put in the zip under the name.
+[*, name:ptr, name_len:int, path:ptr | path_len:int] -> [*]
 word __ed_zip_tree
     let na nn pa pn in
         pa pn is_dir? not if na nn pa pn __ed_get __ed_zip_add ret end
@@ -298,8 +298,8 @@ word __ed_zip_tree
     end
 end
 
-#__ed_zip_end [*] -> [*, addr | len]
 # The finished zip file.
+[*] -> [*, addr:ptr | len:int]
 word __ed_zip_end
     __ed_zip @ strbuf_len
     let at in
@@ -311,14 +311,14 @@ word __ed_zip_end
     end
 end
 
-#__ed_member [*, node, key | key_len] -> [*, addr | len]
 # The object's string, for XML text.
+[*, node:ptr, key:ptr | key_len:int] -> [*, addr:ptr | len:int]
 word __ed_member
     json_get json_str "&" "&amp;" replace "<" "&lt;" replace "\"" "&quot;" replace
 end
 
-#__ed_vsix [*] -> [*, addr | len]
 # The extension as a .vsix file's bytes.
+[*] -> [*, addr:ptr | len:int]
 word __ed_vsix
     4096 strbuf_new __ed_zip! 1024 strbuf_new __ed_dir! 0 __ed_files!
     "vscode/package.json" __ed_path __ed_get
@@ -384,8 +384,8 @@ word __ed_vsix
     __ed_zip_end
 end
 
-#__ed_code [*] -> [*, addr, len | found]
 # The first of VS Code's commands on the PATH.
+[*] -> [*, addr:ptr, len:int | found:int]
 word __ed_code
     "code codium code-insiders cursor" split_ws
     let sl in
@@ -398,8 +398,8 @@ word __ed_code
     end
 end
 
-#__ed_vscode [* | args] -> [*]
 # args: the options after the name.
+[* | args:ptr] -> [*]
 word __ed_vscode
     let args in
         args strlist_len 2 == and-if args 0 strlist_get "--vsix" streq end if
@@ -426,7 +426,7 @@ word __ed_vscode
     end
 end
 
-#__ed_helix [*] -> [*]
+[*] -> [*]
 word __ed_helix
     "XDG_CONFIG_HOME" ".config" __ed_home "helix" path_join __ed_l2
     let ta tn ca cn in
@@ -465,8 +465,8 @@ args = [\"lsp\"]
     end
 end
 
-#l2editor_run [*, args, root | root_len] -> [* | status]
 # The command's arguments (a string list) and the tree editors/ is in.
+[*, args:ptr, root:ptr | root_len:int] -> [* | status:int]
 word l2editor_run
     __ed_rootn! __ed_root!
     let args in

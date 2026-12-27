@@ -3,7 +3,7 @@
 #   l2s -p find app.sl -o fd && ./fd '3 4 -> 7'
 #
 # The program is one that imports the library (find_all.sl) and the user's file.  Its words are looked at here: a word is tried
-# only when its effect comment gives what it takes and leaves, all of it numbers, texts
+# only when its effect gives what it takes and leaves, all of it numbers, texts
 # or lists, and nothing it calls, at any depth, makes a system call but for memory.
 # The rest is left out, also what cannot be followed (never.sl's rules).
 # main becomes find.sl's, with a line about each word.
@@ -13,9 +13,9 @@ import ../never.sl
 import ../effect_items.sl
 import short_circuit.sl
 
-#_find-trusted? [* | name] -> [* | flag]
 # The library's words for memory, whose system calls and locks are for memory
 # alone, and those that end the program with a message (in the search: the try).
+[* | name:any] -> [* | bool]
 word _find-trusted?
     " " swap string-append " " string-append
     " halloc hrealloc hfree try_halloc try_hrealloc alloc realloc try_alloc map_alloc map_realloc map_free a_alloc a_alloc0 a_realloc a_free throw die _oom_die _oom_call _tls_lock _tls_unlock "
@@ -23,8 +23,8 @@ word _find-trusted?
 end
 compile-only
 
-#_find-outside? [* | name] -> [* | flag]
 # A word that reads what it was not given: the arguments, the environment, the thread's notes.
+[* | name:any] -> [* | bool]
 word _find-outside?
     " " swap string-append " " string-append
     " arg active_arg arg_commented? getenv thread_note_read thread_note_write io-transfer-step "
@@ -32,8 +32,8 @@ word _find-outside?
 end
 compile-only
 
-#_find-stack-word? [* | name] -> [* | flag]
 # A word that only moves values: the search has its own.
+[* | name:any] -> [* | bool]
 word _find-stack-word?
     " " swap string-append " " string-append
     " dup drop ignore over swap rot -rot nip tuck 2dup 3dup 4dup 2drop 3drop 2swap 2over pick nrot depth nop "
@@ -41,28 +41,20 @@ word _find-stack-word?
 end
 compile-only
 
-#_find-comment [*, name | def] -> [*, effect | about]
-# The effect in the word's comment and the first line after it (nil nil: no effect).
+# The word's effect and the first line of its comment (nil nil: no effect).
+[*, name:any | def:any] -> [*, effect:any | about:any]
 word _find-comment
     let name d in
-        name d ct-def-place dup nil? if 2drop nil nil ret end token-from-origin token-comment dup nil? if drop nil nil ret end "\n" string-split let ls in
-            ls list-length for i in
-                ls i list-get let line in
-                    line "#" name string-append " [" string-append string-starts-with? if
-                        line name string-length 2 + line string-length string-slice
-                        i 1 + ls list-length < if ls i 1 + list-get "#" "" _find-lstrip string-strip else "" end
-                        ret
-                    end
-                end
-            end
-        end
-        nil nil
+        name ct-definition-kinds dup nil? if nil ret end
+        name d ct-def-place dup nil? if 2drop "" ret end
+        token-from-origin token-comment dup nil? if drop "" ret end
+        "\n" string-split 0 list-get "#" "" _find-lstrip string-strip
     end
 end
 compile-only
 
-#_find-lstrip [*, text, first | with] -> [* | text]
 # The text with its first character, when it is FIRST, replaced.
+[*, text:a, first:any | with:any] -> [* | text:a]
 word _find-lstrip
     let t a b in
         t a string-starts-with? if b t a string-length t string-length string-slice string-append else t end
@@ -70,9 +62,9 @@ word _find-lstrip
 end
 compile-only
 
-#_find-letters [*, items, pair | leaves] -> [* | letters]
 # A letter for each value of a side: i an integer, f a float, PAIR for an address and
 # a length, l a list, d a dyn_arr.sl's, q the cells of one (only left); nil when one is something else.
+[*, items:any, pair:any | leaves:any] -> [* | letters:any]
 word _find-letters
     let items pair leaves in
         "" 0 let out i in
@@ -106,20 +98,20 @@ word _find-letters
 end
 compile-only
 
-#_find-shape [*, effect | pair] -> [*, takes | leaves]
 # The letters of an effect's sides (PAIR for an address and a length), the
 # alternatives of the second with | between them (nil nil: the word cannot be tried).
+[*, effect:any | pair:any] -> [*, takes:any | leaves:any]
 word _find-shape
     let e pair in
         e "R:" string-contains? e "?" string-ends-with? or if nil nil ret end
-        e "->" string-split let sides in
-            sides list-length 2 < if nil nil ret end
+        e _vals-sides let sides in
+            sides nil? if nil nil ret end
             sides 0 list-get _vals-side dup nil? if drop nil nil ret end pair 0 _find-letters let takes in
                 takes nil? if nil nil ret end
                 takes "" string-equal? takes string-length 6 > or if nil nil ret end
-                e sides 0 list-get string-length 2 + e string-length string-slice "||" string-split list-new let alts out in
-                    alts list-length for i in
-                        alts i list-get _vals-side dup nil? if drop nil nil ret end pair 1 _find-letters dup nil? if drop nil nil ret end
+                list-new let out in
+                    1 sides list-length range i in
+                        sides i list-get _vals-side dup nil? if drop nil nil ret end pair 1 _find-letters dup nil? if drop nil nil ret end
                         out swap list-append drop
                     end
                     takes out "|" string-join
@@ -132,8 +124,8 @@ word _find-shape
 end
 compile-only
 
-#_find-own-reason [*, facts | asm] -> [* | why]
 # What the word does itself that keeps it from being tried (nil: nothing).
+[*, facts:any | asm:any] -> [* | why:any]
 word _find-own-reason
     let fs asm in
         fs "syscalls" _nv-get let ss in
@@ -155,9 +147,9 @@ word _find-own-reason
 end
 compile-only
 
-#_find-refused [* | names] -> [*, why, callers | facts]
 # why: the words of the list, and those they call, that may do harm, each
 # with a reason; callers: who calls each; facts: what never.sl found of each.
+[* | names:any] -> [*, why:any, callers:any | facts:any]
 word _find-refused
     list-new map-new list-new map-new map-new let names todo callers bad why cache in
         names list-length for i in
@@ -202,23 +194,23 @@ word _find-refused
 end
 compile-only
 
-#string-append-to [* | name] -> [* | why]
+[* | name:any] -> [* | why:any]
 word string-append-to "it calls " swap string-append end
 compile-only
 
-#_find-library [*] -> [* | dir]
 # The library's directory: this file's import find.sl is in it.
+[*] -> [* | dir:any]
 word _find-library "find_main" _nv-def "source-origin" _nv-get source-origin-path _find-dir end
 compile-only
 
-#_find-dir [* | path] -> [* | dir]
+[* | path:any] -> [* | dir:any]
 word _find-dir
     "/" string-split let l in l 0 l list-length 1 - list-slice "/" string-join end
 end
 compile-only
 
-#_find-own? [*, path | library] -> [* | flag]
 # A file of the user's: not one of the library, nor of the libs/ next to it.
+[*, path:any | library:any] -> [* | bool]
 word _find-own?
     let path lib in
         path _find-dir let dir in
@@ -229,8 +221,8 @@ word _find-own?
 end
 compile-only
 
-#_find-module [*, path | own] -> [* | text]
 # How the word's file is imported ("" for the user's own: its name).
+[*, path:any | own:any] -> [* | text:any]
 word _find-module
     let path own in
         path "/" string-split list-last let file in
@@ -242,14 +234,14 @@ word _find-module
 end
 compile-only
 
-#_find-plain [* | text] -> [* | text]
 # For a line of find_rows.
+[* | text:a] -> [* | text:a]
 word _find-plain "\t" " " string-replace end
 compile-only
 
-#_find-pair [*, path | own] -> [* | letter]
 # What an address and a length are in the file: a, cells and their count, in those of
 # lists, s, a text, in the library's others, b, either, in the user's.
+[*, path:any | own:any] -> [* | letter:any]
 word _find-pair
     let path own in
         path own _find-own? if "b" ret end
@@ -258,8 +250,8 @@ word _find-pair
 end
 compile-only
 
-#_find-basic? [*, path | own] -> [* | flag]
 # A word of the files whose words are tried in the middle of a program too.
+[*, path:any | own:any] -> [* | bool]
 word _find-basic?
     let path own in
         path own _find-own? if 1 ret end
@@ -268,8 +260,8 @@ word _find-basic?
 end
 compile-only
 
-#_find-run [* | event] -> [*]
 # program.parsed: main searches.
+[* | event:any] -> [*]
 word _find-run
     "round" event-payload-get drop 1 == not if ret end
     _find-library ct-program-defs list-new map-new let own defs names rows in
@@ -296,7 +288,7 @@ word _find-run
             end
         end
         names _find-refused let why callers facts in
-            "#main [*] -> [* | status:int]\nword main\n    _find_these find_main\nend\n" list-new list-new let main lines addrs in
+            "[*] -> [* | status:int]\nword main\n    _find_these find_main\nend\n" list-new list-new let main lines addrs in
                 names list-length for i in
                     names i list-get let n in
                         why n map-has? if continue end
@@ -314,7 +306,7 @@ word _find-run
                     end
                 end
                 "main" "program-main" ct-definition-rename-by-name drop
-                "#_find_these [*] -> [*]\nword _find_these\n    " lines "\n" string-join _find-quote string-append " find_rows\n    " string-append addrs "\n    " string-join string-append
+                "[*] -> [*]\nword _find_these\n    " lines "\n" string-join _find-quote string-append " find_rows\n    " string-append addrs "\n    " string-join string-append
                 "\n    " string-append ct-program-files "\n" string-join _find-quote string-append " find_files\nend\n" string-append main string-append ct-program-add-source
             end
         end
@@ -322,14 +314,14 @@ word _find-run
 end
 compile-only
 
-#_find-quote [* | text] -> [* | literal]
+[* | text:any] -> [* | literal:any]
 word _find-quote
     "\\" "\\\\" string-replace "\"" "\\\"" string-replace "\n" "\\n" string-replace "\t" "\\t" string-replace
     "\"" swap string-append "\"" string-append
 end
 compile-only
 
-#plugin-init [*] -> [*]
+[*] -> [*]
 word plugin-init
     "program.parsed" "_find-run" nil ct-event-subscribe drop
 end

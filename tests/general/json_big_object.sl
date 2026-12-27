@@ -7,8 +7,8 @@ import ../../stdlib/strbuf.sl
 # looked up by key, set again, removed from, emitted, parsed again (on the heap and in an arena),
 # a repeated key found at its first member.
 
-#check [* | o] -> [* | n]
 # How many of the members "1".."20000" hold their own number.
+[* | o:ptr] -> [* | n:int]
 word check
     0 20000 for
         over r@ uint>str json_get json_int r@ == if 1 + end

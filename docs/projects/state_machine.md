@@ -60,8 +60,8 @@ const STUCK -1
 
 enum Number start signed int point frac exp_start exp_sign exp end
 
-#number_step [*, state:int | c:byte] -> [* | state:int]
 # The number machine, one character further; STUCK when it may not come there.
+[*, state:int | c:int] -> [* | state:int]
 word number_step
     let state c in
         STUCK
@@ -102,8 +102,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#number_step [*, state:int | c:byte] -> [* | state:int]
 # The number machine, one character further; STUCK when it may not come there.
+[*, state:int | c:int] -> [* | state:int]
 word number_step
     let state c in
         state
@@ -146,12 +146,12 @@ of the word for a step: `&number_step`. `state c step call` calls the word that 
 for the others.
 
 ```l2 start
-#run [*, s:str | step:WordAddr] -> [* | state:int]
 # The state a machine is in after the text, from state 0 on, or STUCK.
+[*, s:str | step:ptr(... -> ...)] -> [* | state:int]
 word run let s:str step in 0 end end
 
-#number_label [* | state:int] -> [*, label:str]
 # What was read when the text ends in the state, "" when it may not end there.
+[* | state:int] -> [* | label:str]
 word number_label drop "" end
 ```
 
@@ -189,8 +189,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#run [*, s:str | step:WordAddr] -> [* | state:int]
 # The state a machine is in after the text, from state 0 on, or STUCK.
+[*, s:str | step:ptr(... -> ...)] -> [* | state:int]
 word run
     0
     let s:str step state in
@@ -202,8 +202,8 @@ word run
     end
 end
 
-#number_label [* | state:int] -> [*, label:str]
 # What was read when the text ends in the state, "" when it may not end there.
+[* | state:int] -> [* | label:str]
 word number_label
     match
         [Number.int] => "integer"
@@ -243,11 +243,11 @@ Write `clock_step` and `clock_label`. Only in `m2` a time may end. Its label is 
 ```l2 start
 enum Clock start h01 h2 h1 m m1 m2 end
 
-#clock_step [*, state:int | c:byte] -> [* | state:int]
 # The machine for a time of day, one character further.
+[*, state:int | c:int] -> [* | state:int]
 word clock_step 2drop STUCK end
 
-#clock_label [* | state:int] -> [*, label:str]
+[* | state:int] -> [* | label:str]
 word clock_label drop "" end
 ```
 
@@ -275,8 +275,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#clock_step [*, state:int | c:byte] -> [* | state:int]
 # The machine for a time of day, one character further.
+[*, state:int | c:int] -> [* | state:int]
 word clock_step
     let state c in
         state
@@ -293,7 +293,7 @@ word clock_step
     end
 end
 
-#clock_label [* | state:int] -> [*, label:str]
+[* | state:int] -> [* | label:str]
 word clock_label match [Clock.m2] => "time" [_] => "" end end
 ```
 
@@ -318,12 +318,12 @@ one.)
 end or to `stuck`. `main` traces `-1.5e3` and `12x`:
 
 ```l2 start
-#print_state [* | state:int] -> [*]
 # The state's name, with - for _, or `stuck`.
+[* | state:int] -> [*]
 word print_state drop end
 
-#trace [*, s:str] -> [*]
 # The states the number machine goes through on the text.
+[* | s:str] -> [*]
 word trace 2drop end
 ```
 
@@ -346,8 +346,8 @@ word trace 2drop end
 <summary>Solution</summary>
 
 ```l2 solution
-#print_state [* | state:int] -> [*]
 # The state's name, with - for _, or `stuck`.
+[* | state:int] -> [*]
 word print_state
     let state in
         state STUCK == if "stuck" write_buf ret end
@@ -356,8 +356,8 @@ word print_state
     end
 end
 
-#trace [*, s:str] -> [*]
 # The states the number machine goes through on the text.
+[* | s:str] -> [*]
 word trace
     Number.start
     let s:str state in
@@ -401,13 +401,13 @@ does not fit into a byte, and is written as 255. `table_run` shall do what `run`
 ```l2 start
 const TABLE_STUCK 255
 
-#table_new [*, step:WordAddr | states:int] -> [* | table:ptr]
 # The machine as a table, on the heap: for each state 256 bytes, the next state
 # for each character.
+[*, step:ptr(... -> ...) | states:int] -> [* | table:ptr]
 word table_new nip 256 * halloc end
 
-#table_run [*, s:str | table:ptr] -> [* | state:int]
 # What run leaves, by the table.
+[*, s:str | table:ptr] -> [* | state:int]
 word table_run drop 2drop 0 end
 ```
 
@@ -448,9 +448,9 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#table_new [*, step:WordAddr | states:int] -> [* | table:ptr]
 # The machine as a table, on the heap: for each state 256 bytes, the next state
 # for each character.
+[*, step:ptr(... -> ...) | states:int] -> [* | table:ptr]
 word table_new
     dup 256 * halloc
     let step states table in
@@ -466,8 +466,8 @@ word table_new
     end
 end
 
-#table_run [*, s:str | table:ptr] -> [* | state:int]
 # What run leaves, by the table.
+[*, s:str | table:ptr] -> [* | state:int]
 word table_run
     0
     let s:str table state in
@@ -500,8 +500,8 @@ Write `classify`, and in `main` the list of texts, the two traces from before, a
 tables:
 
 ```l2 start
-#classify [*, s:str, number:ptr | clock:ptr] -> [*]
 # The text and what it is by the two tables: a number or a time, or neither.
+[*, s:str, number:ptr | clock:ptr] -> [*]
 word classify 2drop 2drop end
 ```
 
@@ -540,8 +540,8 @@ tables: number 8 states, clock 7 states (2048 and 1792 bytes)
 <summary>Solution</summary>
 
 ```l2 solution
-#classify [*, s:str, number:ptr | clock:ptr] -> [*]
 # The text and what it is by the two tables: a number or a time, or neither.
+[*, s:str, number:ptr | clock:ptr] -> [*]
 word classify
     let s:str number clock in
         s "%-9s" printf

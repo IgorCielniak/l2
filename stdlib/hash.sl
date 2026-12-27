@@ -44,9 +44,9 @@ const FNV1A64_INIT 0xcbf29ce484222325
 const SHA256_CTX_SIZE 112
 const SHA256_DIGEST_SIZE 32
 
-#__hash_emit_data [*] -> [*]
 # Static data of this module: the SHA-256 round constants, and room for the
 # CRC-32 tables (filled on first use).
+[*] -> [*]
 word __hash_emit_data
     "align 16" ct-output-append-data
     # the label and all its values on one line
@@ -63,9 +63,9 @@ __hash_emit_data
 
 # ── FNV-1a ────────────────────────────────────────────────────
 
-#fnv1a64_update [*, hash:int, addr:ptr | len:int] -> [* | hash:int]
 # Feeds len more bytes into an FNV-1a hash (start from FNV1A64_INIT).
-:asm fnv1a64_update [*, hash:int:rax, addr:ptr:rsi | len:int:rcx] -> [* | hash2:int:rax] {
+[*, hash:int:rax, addr:ptr:rsi | len:int:rcx] -> [* | hash2:int:rax]
+:asm fnv1a64_update {
     mov rdx, 0x100000001b3 ; the FNV prime
     test rcx, rcx
     jz .done
@@ -80,18 +80,18 @@ __hash_emit_data
 }
 ;
 
-#fnv1a64 [*, addr:ptr | len:int] -> [* | hash:int]
 # The 64-bit FNV-1a hash of len bytes.
+[*, addr:ptr | len:int] -> [* | hash:int]
 word fnv1a64
     FNV1A64_INIT -rot fnv1a64_update
 end
 
 # ── CRC-32 ────────────────────────────────────────────────────
 
-#crc32_update [*, crc:int, addr:ptr | len:int] -> [* | crc:int]
 # Feeds len more bytes into a CRC-32 (IEEE 802.3, as zlib's crc32): start
 # from 0, and the result of each call goes into the next.
-:asm crc32_update [*, crc:int:r9, addr:ptr:rsi | len:int:r8] -> [* | crc2:int:rax] {
+[*, crc:int:r9, addr:ptr:rsi | len:int:r8] -> [* | crc2:int:rax]
+:asm crc32_update {
     lea rdi, [rel l2_crc32_table]
     cmp dword [rdi + 8192], 0
     jne .ready
@@ -172,18 +172,18 @@ end
 }
 ;
 
-#crc32 [*, addr:ptr | len:int] -> [* | crc:int]
 # The CRC-32 of len bytes, 0 .. 2^32-1.
+[*, addr:ptr | len:int] -> [* | crc:int]
 word crc32
     0 -rot crc32_update
 end
 
 # ── SipHash-2-4 ───────────────────────────────────────────────
 
-#siphash24 [*, k0:int, k1:int, addr:ptr | len:int] -> [* | hash:int]
 # SipHash-2-4 of len bytes with the 128-bit key k0 k1 (k0 holds key bytes
 # 0..7 little-endian, k1 bytes 8..15).
-:asm siphash24 [*, k0:int:r8, k1:int:r9, addr:ptr:rsi | len:int:rdi] -> [* | hash:int:rax] {
+[*, k0:int:r8, k1:int:r9, addr:ptr:rsi | len:int:rdi] -> [* | hash:int:rax]
+:asm siphash24 {
     push r14
     mov r11, r9
     mov r10, r8
@@ -261,9 +261,9 @@ end
 
 # ── SHA-256 ───────────────────────────────────────────────────
 
-#sha256_init [* | ctx:ptr] -> [* | ctx:ptr]
 # Starts a new hash in the context.
-:asm sha256_init [* | ctx:ptr:rdi] -> [* | ctx:ptr] {
+[* | ctx:ptr:rdi] -> [* | ctx:ptr]
+:asm sha256_init {
     mov dword [rdi], 0x6a09e667
     mov dword [rdi + 4], 0xbb67ae85
     mov dword [rdi + 8], 0x3c6ef372
@@ -277,10 +277,10 @@ end
 }
 ;
 
-#sha256_compress [*, state:ptr | block:ptr] -> [*]
 # The SHA-256 compression function: mixes one 64-byte block into the eight
 # 32-bit words of state.
-:asm sha256_compress [*, state:ptr:rdi | block:ptr:rsi] -> [*] {
+[*, state:ptr:rdi | block:ptr:rsi] -> [*]
+:asm sha256_compress {
     push rbx
     push rbp
     push r14
@@ -577,8 +577,8 @@ end
 }
 ;
 
-#sha256_update [*, ctx:ptr, addr:ptr | len:int] -> [* | ctx:ptr]
 # Feeds len more bytes into the hash.
+[*, ctx:ptr, addr:ptr | len:int] -> [* | ctx:ptr]
 word sha256_update
     let ctx p n in
         ctx 32 + dup @ n + !
@@ -605,9 +605,9 @@ word sha256_update
     end
 end
 
-#__sha256_digest [*, ctx:ptr | out:ptr] -> [*]
 # Writes the state as the 32-byte big-endian digest.
-:asm __sha256_digest [*, ctx:ptr:rsi | out:ptr:rdi] -> [*] {
+[*, ctx:ptr:rsi | out:ptr:rdi] -> [*]
+:asm __sha256_digest {
     xor ecx, ecx
 .loop:
     mov eax, [rsi + rcx*4]
@@ -619,9 +619,9 @@ end
 }
 ;
 
-#sha256_final [*, ctx:ptr | out:ptr] -> [*]
 # Finishes the hash and writes the 32-byte digest at out.  The context can
 # be started again with sha256_init.
+[*, ctx:ptr | out:ptr] -> [*]
 word sha256_final
     let ctx out in
         ctx 40 + @ let used in
@@ -641,9 +641,9 @@ word sha256_final
     end
 end
 
-#__sha256_tmp [*] -> [* | addr:ptr]
 # The context used by sha256 and sha256_hex, followed by 32 bytes for a digest.
-:asm __sha256_tmp [*] -> [* | addr:ptr:rax] {
+[*] -> [* | addr:ptr:rax]
+:asm __sha256_tmp {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
@@ -653,15 +653,15 @@ end
 }
 ;
 
-#sha256 [*, addr:ptr, len:int | out:ptr] -> [*]
 # Writes the 32-byte SHA-256 digest of len bytes at out.
+[*, addr:ptr, len:int | out:ptr] -> [*]
 word sha256
     >r __sha256_tmp sha256_init -rot sha256_update r> sha256_final
 end
 
-#sha256_hex [*, addr:ptr, len:int | out:ptr] -> [*, out:ptr | hex_len:int]
 # Writes the SHA-256 digest of len bytes at out as 64 lowercase hex digits,
 # and leaves that string.
+[*, addr:ptr, len:int | out:ptr] -> [*, out:ptr | hex_len:int]
 word sha256_hex
     >r __sha256_tmp SHA256_CTX_SIZE + sha256
     __sha256_tmp SHA256_CTX_SIZE + SHA256_DIGEST_SIZE r> hex_encode
@@ -673,9 +673,9 @@ end
 # the layout of a SHA-256 one (SHA1_CTX_SIZE = 112 bytes), its state the
 # first five words.
 
-#sha1_init [* | ctx:ptr] -> [* | ctx:ptr]
 # Starts a new SHA-1 hash in the context.
-:asm sha1_init [* | ctx:ptr:rdi] -> [* | ctx:ptr] {
+[* | ctx:ptr:rdi] -> [* | ctx:ptr]
+:asm sha1_init {
     mov dword [rdi], 0x67452301
     mov dword [rdi + 4], 0xefcdab89
     mov dword [rdi + 8], 0x98badcfe
@@ -686,10 +686,10 @@ end
 }
 ;
 
-#sha1_compress [*, state:ptr | block:ptr] -> [*]
 # The SHA-1 compression function: mixes one 64-byte block into the five
 # 32-bit words of state.
-:asm sha1_compress [*, state:ptr:rdi | block:ptr:rsi] -> [*] {
+[*, state:ptr:rdi | block:ptr:rsi] -> [*]
+:asm sha1_compress {
     push rbx
     push rbp
     sub rsp, 320            ; the message schedule, 80 words
@@ -967,8 +967,8 @@ end
 const SHA1_CTX_SIZE 112
 const SHA1_DIGEST_SIZE 20
 
-#sha1_update [*, ctx:ptr, addr:ptr | len:int] -> [* | ctx:ptr]
 # Feeds len more bytes into the SHA-1 hash.
+[*, ctx:ptr, addr:ptr | len:int] -> [* | ctx:ptr]
 word sha1_update
     let ctx p n in
         ctx 32 + dup @ n + !
@@ -994,9 +994,9 @@ word sha1_update
     end
 end
 
-#__sha1_digest [*, ctx:ptr | out:ptr] -> [*]
 # Writes the state as the 20-byte big-endian digest.
-:asm __sha1_digest [*, ctx:ptr:rsi | out:ptr:rdi] -> [*] {
+[*, ctx:ptr:rsi | out:ptr:rdi] -> [*]
+:asm __sha1_digest {
     xor ecx, ecx
 .loop:
     mov eax, [rsi + rcx*4]
@@ -1008,8 +1008,8 @@ end
 }
 ;
 
-#sha1_final [*, ctx:ptr | out:ptr] -> [*]
 # Finishes the SHA-1 hash and writes the 20-byte digest at out.
+[*, ctx:ptr | out:ptr] -> [*]
 word sha1_final
     let ctx out in
         ctx 40 + @ let used in
@@ -1028,23 +1028,23 @@ word sha1_final
     end
 end
 
-#sha1 [*, addr:ptr, len:int | out:ptr] -> [*]
 # Writes the 20-byte SHA-1 digest of len bytes at out.
+[*, addr:ptr, len:int | out:ptr] -> [*]
 word sha1
     >r __sha256_tmp sha1_init -rot sha1_update r> sha1_final
 end
 
-#sha1_hex [*, addr:ptr, len:int | out:ptr] -> [*, out:ptr | hex_len:int]
 # Writes the SHA-1 digest of len bytes at out as 40 lowercase hex digits,
 # and leaves that string.
+[*, addr:ptr, len:int | out:ptr] -> [*, out:ptr | hex_len:int]
 word sha1_hex
     >r __sha256_tmp SHA1_CTX_SIZE + sha1
     __sha256_tmp SHA1_CTX_SIZE + SHA1_DIGEST_SIZE r> hex_encode
 end
 
-#hmac_sha256 [*, key_addr:ptr, key_len:int, msg_addr:ptr, msg_len:int | out:ptr] -> [*]
 # Writes the 32-byte HMAC-SHA-256 of the message under the key at out
 # (RFC 2104; a key longer than 64 bytes is hashed first).
+[*, key_addr:ptr, key_len:int, msg_addr:ptr, msg_len:int | out:ptr] -> [*]
 word hmac_sha256
     let ka kn ma mn out in
         256 halloc
@@ -1069,9 +1069,9 @@ word hmac_sha256
     end
 end
 
-#adler32_update [*, adler:int, addr:ptr | len:int] -> [* | adler:int]
 # Adds the bytes to an Adler-32 checksum (start from 1).
-:asm adler32_update [*, adler:int:rax, addr:ptr:rsi | len:int:rcx] -> [* | adler2:int:rax] {
+[*, adler:int:rax, addr:ptr:rsi | len:int:rcx] -> [* | adler2:int:rax]
+:asm adler32_update {
     movzx r8d, ax                  ; the sum of the bytes
     shr eax, 16
     mov r9d, eax                   ; the sum of those sums
@@ -1153,16 +1153,16 @@ end
 }
 ;
 
-#adler32 [*, addr:ptr | len:int] -> [* | adler:int]
 # The Adler-32 checksum of the bytes (as zlib's).
+[*, addr:ptr | len:int] -> [* | adler:int]
 word adler32 1 -rot adler32_update end
 
 # ── CRC-32C ───────────────────────────────────────────────────
 
-#crc32c_update [*, crc:int, addr:ptr | len:int] -> [* | crc:int]
 # Feeds len more bytes into a CRC-32C (Castagnoli, the iSCSI and ext4
 # checksum; the SSE4.2 crc32 instruction): start from 0, and the result of
 # each call goes into the next.
+[*, crc:int, addr:ptr | len:int] -> [* | crc:int]
 :asm crc32c_update {
     mov rcx, [r12]         ; len
     mov rsi, [r12 + 8]     ; addr
@@ -1189,17 +1189,17 @@ word adler32 1 -rot adler32_update end
 }
 ;
 
-#crc32c [*, addr:ptr | len:int] -> [* | crc:int]
 # The CRC-32C of len bytes, 0 .. 2^32-1 ("123456789" gives 0xe3069283).
+[*, addr:ptr | len:int] -> [* | crc:int]
 word crc32c
     0 -rot crc32c_update
 end
 
 # ── xxHash64 ──────────────────────────────────────────────────
 
-#xxh64_seed [*, seed:int, addr:ptr | len:int] -> [* | hash:int]
 # xxHash64 of len bytes with a seed: a fast 64-bit hash for tables and
 # checksums (not cryptographic, not for adversarial keys; siphash24 is).
+[*, seed:int, addr:ptr | len:int] -> [* | hash:int]
 :asm xxh64_seed {
     push rbx
     push rbp
@@ -1352,8 +1352,8 @@ end
 }
 ;
 
-#xxh64 [*, addr:ptr | len:int] -> [* | hash:int]
 # xxHash64 of len bytes (seed 0).
+[*, addr:ptr | len:int] -> [* | hash:int]
 word xxh64
     0 -rot xxh64_seed
 end
@@ -1363,8 +1363,8 @@ end
 const SHA512_CTX_SIZE 208
 const SHA512_DIGEST_SIZE 64
 
-#sha512_init [* | ctx:ptr] -> [* | ctx:ptr]
 # Starts a new hash in the context.
+[* | ctx:ptr] -> [* | ctx:ptr]
 word sha512_init
     let ctx in
         ctx 0 + 0x6a09e667f3bcc908 !
@@ -1381,10 +1381,10 @@ word sha512_init
     end
 end
 
-#sha512_compress [*, state:ptr | block:ptr] -> [*]
 # The SHA-512 compression function: mixes one 128-byte block into the
 # eight 64-bit words of state.
-:asm sha512_compress [*, state:ptr:rdi | block:ptr:rsi] -> [*] {
+[*, state:ptr:rdi | block:ptr:rsi] -> [*]
+:asm sha512_compress {
     push rbx
     push rbp
     push r14
@@ -1704,8 +1704,8 @@ end
 }
 ;
 
-#sha512_update [*, ctx:ptr, addr:ptr | len:int] -> [* | ctx:ptr]
 # Feeds len more bytes into the hash.
+[*, ctx:ptr, addr:ptr | len:int] -> [* | ctx:ptr]
 word sha512_update
     let ctx p n in
         ctx 64 + dup @ n + !
@@ -1731,9 +1731,9 @@ word sha512_update
     end
 end
 
-#sha512_final [*, ctx:ptr | out:ptr] -> [*]
 # Finishes the hash and writes the 64-byte digest at out.  The context can
 # be started again with sha512_init.
+[*, ctx:ptr | out:ptr] -> [*]
 word sha512_final
     let ctx out in
         ctx 72 + @ let used in
@@ -1754,8 +1754,8 @@ word sha512_final
     end
 end
 
-#sha512 [*, addr:ptr, len:int | out:ptr] -> [*]
 # Writes the 64-byte SHA-512 digest of len bytes at out.
+[*, addr:ptr, len:int | out:ptr] -> [*]
 word sha512
     let p n out in
         SHA512_CTX_SIZE halloc
@@ -1768,9 +1768,9 @@ word sha512
     end
 end
 
-#sha512_hex [*, addr:ptr, len:int | out:ptr] -> [*, out:ptr | hex_len:int]
 # Writes the SHA-512 digest of len bytes at out as 128 lowercase hex
 # digits, and leaves that string.
+[*, addr:ptr, len:int | out:ptr] -> [*, out:ptr | hex_len:int]
 word sha512_hex
     let p n out in
         64 halloc

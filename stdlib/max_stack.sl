@@ -53,8 +53,8 @@ import short_circuit.sl
 
 # ---- Helpers -------------------------------------------------------------------
 
-#__ms-fail [*, message, code | token] -> [*]
 # An error at the token.
+[*, message:any, code:any | token:any] -> [*]
 word __ms-fail
     let msg code tok in
         "error" code "ct_diagnostic" nil msg tok token-origin list-new
@@ -63,29 +63,29 @@ word __ms-fail
 end
 compile-only
 
-#__ms-quoted [* | text] -> [* | text]
+[* | text:a] -> [* | text:a]
 word __ms-quoted "'" swap string-append "'" string-append end
 compile-only
 
-#__ms-shown [* | name] -> [* | text]
 # A name as its file has it.
+[* | name:any] -> [* | text:any]
 word __ms-shown dup ".sl:" string-contains? if ".sl:" string-split list-last end __ms-quoted end
 compile-only
 
-#__ms-stack [* | s] -> [* | name]
+[* | s:any] -> [* | name:any]
 word __ms-stack let s in s 0 == if "data" elif s 1 == if "return" else "native" end end end
 compile-only
 
-#__ms-more? [* | token] -> [* | flag]
 # Something more is on the token's line.
+[* | token:any] -> [* | bool]
 word __ms-more?
     ct-parser-eof? if drop 0 ret end
     token-line 0 ct-parser-peek token-line ==
 end
 compile-only
 
-#__ms-number? [* | token] -> [*, n | flag]
 # A number, or a const that is one.
+[* | token:any] -> [*, n:int | bool]
 word __ms-number?
     token-lexeme 0 let s steps in
         begin
@@ -102,8 +102,8 @@ word __ms-number?
 end
 compile-only
 
-#__ms-bytes [* | token] -> [* | n]
 # The number after the token, read.
+[* | token:any] -> [* | n:int]
 word __ms-bytes
     let tok in
         tok __ms-more? if 0 ct-parser-peek __ms-number? if ct-parser-consume drop ret end drop end
@@ -112,9 +112,9 @@ word __ms-bytes
 end
 compile-only
 
-#__ms-limits [* | token] -> [* | limits]
 # What stands after max-stack: N, or the stacks by name, `data N`, `return N`,
 # `native N`: a list of three (nil: not named).
+[* | token:any] -> [* | limits:any]
 word __ms-limits
     list-new nil list-append nil list-append nil list-append 0 let tok ls n in
         tok __ms-more? and-if 0 ct-parser-peek __ms-number? nip end if
@@ -133,7 +133,7 @@ word __ms-limits
 end
 compile-only
 
-#__ms-limits-text [* | limits] -> [* | text]
+[* | limits:any] -> [* | text:any]
 word __ms-limits-text
     let ls in
         ls 0 list-get nil? ls 1 list-get nil? or ls 2 list-get nil? or not if
@@ -147,16 +147,16 @@ word __ms-limits-text
 end
 compile-only
 
-#__ms-def [* | name] -> [* | record]
 # The definition the program has of the name; nil when none.
+[* | name:any] -> [* | record:any]
 word __ms-def ct-definition-get-by-name not if drop nil end end
 compile-only
 
 # ---- What is looked at -----------------------------------------------------------
 
-#__ms-keep-code [*, name | seen] -> [*]
 # The word and those it calls: one that calls an address gets code of its own,
 # so that the way to it can be said, and it can be trusted.
+[*, name:any | seen:any] -> [*]
 word __ms-keep-code
     let name seen in
         seen name map-has? if ret end
@@ -175,24 +175,24 @@ word __ms-keep-code
 end
 compile-only
 
-#__ms-noinline [* | h] -> [*]
+[* | h:any] -> [*]
 word __ms-noinline
     dup ct-def-kind "word" string-equal? if "noinline" 1 ct-def-set-flag else drop end
 end
 compile-only
 
-#__ms-trusts [*] -> [* | map]
 # What is trusted, by name: a map with "limits" and "nested".
+[*] -> [* | map:any]
 word __ms-trusts "max-stack:trusts" map-new ct-store-get-or end
 compile-only
 
-#__ms-needs [*] -> [* | list]
 # The words of stack-need: [name token] each.
+[*] -> [* | list:any]
 word __ms-needs "max-stack:needs" list-new ct-store-get-or end
 compile-only
 
-#_ms-on-checked [* | event] -> [*]
 # Before the program's code is made: the words that have to have their own.
+[* | event:any] -> [*]
 word _ms-on-checked
     drop map-new __ms-trusts dup map-keys "max-stack" ct-defs-tagged __ms-needs let seen ts names hs needs in
         names list-length for i in
@@ -217,9 +217,9 @@ word _ms-on-checked
 end
 compile-only
 
-#__ms-look [*, name | limits] -> [* | problem]
 # The word's needs against the limits (nil: only that they are known): nil, or
 # [message code].
+[*, name:any | limits:any] -> [* | problem:any]
 word __ms-look
     list-new 0 let name ls broken unproved in
         2 for reg in
@@ -263,8 +263,8 @@ word __ms-look
 end
 compile-only
 
-#__ms-need-data [* | needs] -> [*]
 # The table stack-need's code reads: three cells a word.
+[* | needs:any] -> [*]
 word __ms-need-data
     let needs in
         "align 8\nms_needs:" ct-output-append-data
@@ -283,11 +283,11 @@ word __ms-need-data
 end
 compile-only
 
-#__ms-tool? [*] -> [* | flag]
 # A build whose allocations or accesses are looked at while it runs, or whose
 # words can be replaced: what is put in for that is not the program's, and calls
 # addresses.  (--leak-check runs the program in the compiler, where each
 # :asm word is a call.)
+[*] -> [* | bool]
 word __ms-tool?
     "live.sl:__live_main" ct-definition-exists?
 ifdef __L2_CHECK_MEMORY
@@ -308,8 +308,8 @@ endif
 end
 compile-only
 
-#_ms-on-emitted [* | event] -> [*]
 # Every promise of the program looked at; the error is the first one's.
+[* | event:any] -> [*]
 word _ms-on-emitted
     drop ct-program-code sd_new
     __ms-tool? if sd-give-trusts __ms-needs dup list-length if __ms-need-data else drop end sd_free ret end
@@ -350,9 +350,9 @@ word _ms-on-emitted
 end
 compile-only
 
-#__ms-look-later [*] -> [*]
 # The handlers come with the first promise: without one an import costs
 # nothing.
+[*] -> [*]
 word __ms-look-later
     "max-stack:on" ct-store-get nip if ret end
     "max-stack:on" 1 ct-store-set
@@ -361,14 +361,14 @@ word __ms-look-later
 end
 compile-only
 
-#__ms-looked-at? [*] -> [* | flag]
+[*] -> [* | bool]
 word __ms-looked-at? ct-event-enabled? and-if ct-program-events? end end
 compile-only
 
 # ---- The words ---------------------------------------------------------------------
 
-#_ms-max-stack [* | h] -> [*]
 # max-stack N, max-stack data N return N native N
+[* | h:any] -> [*]
 word _ms-max-stack
     ct-parser-current let h tok in
         tok __ms-limits let ls in
@@ -381,12 +381,12 @@ word _ms-max-stack
 end
 compile-only
 
-#_ms-prefixed [* | h] -> [*]
+[* | h:any] -> [*]
 word _ms-prefixed __ms-noinline end
 compile-only
 
-#__ms-trust [*, event, key | value] -> [*]
 # A trust noted: value for the key.
+[*, event:any, key:any | value:any] -> [*]
 word __ms-trust
     let e key value in
         e event-payload dup "name" map-get drop swap "promise" map-get drop __ms-trusts let name tok ts in
@@ -399,8 +399,8 @@ word __ms-trust
 end
 compile-only
 
-#_ms-trust-stack [* | event] -> [*]
 # trust NAME max-stack N
+[* | event:any] -> [*]
 word _ms-trust-stack
     let e in
         e event-payload "promise" map-get drop let tok in
@@ -415,8 +415,8 @@ word _ms-trust-stack
 end
 compile-only
 
-#_ms-trust-nested [* | event] -> [*]
 # trust NAME max-nested N
+[* | event:any] -> [*]
 word _ms-trust-nested
     let e in
         e event-payload "promise" map-get drop let tok in
@@ -429,12 +429,13 @@ word _ms-trust-nested
 end
 compile-only
 
-#__ms-need-word [*] -> [*]
-# _ms_need_at [* | i] -> [*, data, return | native], stack-need's: the i-th
+# _ms_need_at [* | i:int] -> [*, data:int, return:int | native:int], stack-need's: the i-th
 # word's.  Only in a program's build: its table comes with program.emitted.
+[*] -> [*]
 word __ms-need-word
     __ms-looked-at? not if ret end
-    `:asm _ms_need_at [* | i:int:rdi] -> [*, data:int:rax, ret:int:rcx | native:int:rdx] {
+    `[* | i:int:rdi] -> [*, data:int:rax, ret:int:rcx | native:int:rdx]
+    :asm _ms_need_at {
         lea rsi, [rel ms_needs]
         lea rdi, [rdi + rdi*2]
         lea rsi, [rsi + rdi*8]
@@ -446,17 +447,17 @@ end
 compile-only
 compile-time __ms-need-word
 
-#_ms_need_most [* | i:int] -> [*, data_bytes:int, return_bytes:int | native_bytes:int]
 # stack-need's where no code is looked at: 1 MB, 1 MB and 8 MB.
+[* | i:int] -> [*, data_bytes:int, return_bytes:int | native_bytes:int]
 word _ms_need_most drop 1048576 1048576 8388608 end
 
-#_ms-need-word [*] -> [* | name]
 # The word that gives stack-need's numbers in this build.
+[*] -> [* | name:any]
 word _ms-need-word __ms-looked-at? if "_ms_need_at" else "_ms_need_most" end end
 compile-only
 
-#_ms-need-index [* | token] -> [* | i]
 # stack-need WORD's place in the table.
+[* | token:any] -> [* | i:int]
 word _ms-need-index
     let tok in
         ct-event-enabled? not if "stack-need: no code is looked at here (with --no-events)" "max-stack-invalid" tok __ms-fail end
@@ -472,7 +473,7 @@ word _ms-need-index
 end
 compile-only
 
-#__ms-defs [*] -> [*]
+[*] -> [*]
 word __ms-defs
     "max-stack" "_ms-max-stack" "both" nil ct-modifier-define
     "max-stack" "_ms-trust-stack" trust-kind

@@ -17,11 +17,11 @@
 
 import ./fuzz_support.sl
 
-#sc-build [*, name, name_len, exe, exe_len, flags | flags_len] -> [*, addr | len]
 # Builds the program NAME of the scratch directory into EXE with the flags
 # (split at spaces) and runs it: Python's repr of ("build failed", the
 # last 2000 characters of stderr), or of what the program did (repr-run).
 # No word goes through the SSA form (L2_LOOP_WORDS=0): the cache writes all.
+[*, name:ptr, name_len:int, exe:ptr, exe_len:int, flags:ptr | flags_len:int] -> [*, addr:ptr | len:int]
 word sc-build
     let nm nmn e en f fn in
         l2s nm nmn scratch-path cmd_arg "-o" cmd_arg e en scratch-path cmd_arg "--no-cache" cmd_arg
@@ -31,10 +31,10 @@ word sc-build
     end
 end
 
-#sc-check [*, count, seed, flags, flags_len, shard | shards] -> [*]
 # test_stack_cache.py's check for the programs i < count with i % shards
 # = shard: each built without the cache (--no-peephole) and with the
 # flags runs alike; the first three that differ are shown.
+[*, count:int, seed:int, flags:ptr, flags_len:int, shard:int | shards:int] -> [*]
 word sc-check
     let count seed f fn shard shards in
         0

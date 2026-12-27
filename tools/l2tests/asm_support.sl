@@ -24,9 +24,9 @@ global _ra_r16
 global _ra_r8
 global __ra_index
 
-#env-int [*, name, name_len | default] -> [* | n]
 # The environment variable as a decimal integer, or the default when it is
 # not set (a test fails when it is not a number).
+[*, name:ptr, name_len:int | default:int] -> [* | n:int]
 word env-int
     let nm nmn d in
         nm nmn getenv not over 0 == or if 2drop d ret end
@@ -35,9 +35,9 @@ word env-int
     end
 end
 
-#ra-seed [* | seed] -> [*]
 # Starts the generator on the seed, and makes the register lists: R64, R32,
 # R16, R8, and the index registers (R64 without rsp).
+[* | seed:int] -> [*]
 word ra-seed
     RNG_SIZE alloc swap xs64_init __ra_rng!
     "rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15" split_ws _ra_r64!
@@ -47,20 +47,20 @@ word ra-seed
     "rax rcx rdx rbx rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15" split_ws __ra_index!
 end
 
-#ra-below [* | n] -> [* | x]
 # A random x with 0 <= x < n.
+[* | n:int] -> [* | x:int]
 word ra-below __ra_rng @ swap rng_below end
 
-#ra-pick [* | sl] -> [*, addr | len]
 # One of the list's strings, at random.
+[* | sl:ptr] -> [*, addr:ptr | len:int]
 word ra-pick dup strlist_len ra-below strlist_get end
 
-#ra-words [*, addr | len] -> [*, addr | len]
 # One of the words of the text (split at white space), at random.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word ra-words split_ws dup ra-pick rot strlist_free end
 
-#ra-regs [* | size] -> [* | sl]
 # The registers of the size in bytes (8, 4, 2 or 1).
+[* | size:int] -> [* | sl:any]
 word ra-regs
     match
         [8] => _ra_r64 @
@@ -70,8 +70,8 @@ word ra-regs
     end
 end
 
-#ra-imms [* | i] -> [* | value]
 # IMMS[i]: the immediates the instructions take (16 of them).
+[* | i:int] -> [* | value:int]
 word ra-imms
     match
         [0] => 0 [1] => 1 [2] => -1 [3] => 2 [4] => 7 [5] => 127 [6] => 128 [7] => -128
@@ -80,32 +80,32 @@ word ra-imms
     end
 end
 
-#ra-pick-int [*, text | text_len] -> [* | n]
 # One of the decimal integers of the text (split at white space), at random.
+[*, text:ptr | text_len:int] -> [* | n:int]
 word ra-pick-int ra-words parse_int drop end
 
-#s+ [*, a, a_len, b | b_len] -> [*, addr | len]
 # The two strings one after the other (a new string).
+[*, a:ptr, a_len:int, b:ptr | b_len:int] -> [*, addr:ptr | len:int]
 word s+ str_cat end
 
-#op1 [*, op, op_len, a | a_len] -> [*, addr | len]
 # "OP A".
+[*, op:ptr, op_len:int, a:ptr | a_len:int] -> [*, addr:ptr | len:int]
 word op1 2swap " " s+ 2swap s+ end
 
-#op2 [*, op, op_len, a, a_len, b | b_len] -> [*, addr | len]
 # "OP A, B".
+[*, op:ptr, op_len:int, a:ptr, a_len:int, b:ptr | b_len:int] -> [*, addr:ptr | len:int]
 word op2 let b bn in op1 ", " s+ b bn s+ end end
 
-#size-word [* | size] -> [*, addr | len]
 # The size's NASM word (qword, dword, word, byte), "" for 0.
+[* | size:int] -> [*, addr:ptr | len:int]
 word size-word
     match [8] => "qword" [4] => "dword" [2] => "word" [1] => "byte" [_] => "" end
 end
 
-#ra-mem [* | size] -> [*, addr | len]
 # A random memory operand ("qword [rbx + rsi*4 - 8]"): a base or none, an
 # index or none (twice as likely), a displacement; with the size's word
 # unless size is 0.
+[* | size:int] -> [*, addr:ptr | len:int]
 word ra-mem
     let size in
         strlist_new
@@ -122,25 +122,25 @@ word ra-mem
     end
 end
 
-#ra-r [*] -> [*, addr | len]
 # r(): a random register of the instruction's size.
+[*] -> [*, addr:ptr | len:int]
 word ra-r __ra_size @ ra-regs ra-pick end
 
-#ra-m [*] -> [*, addr | len]
 # mem(size): a random memory operand of the instruction's size.
+[*] -> [*, addr:ptr | len:int]
 word ra-m __ra_size @ ra-mem end
 
-#ra-i [*] -> [*, addr | len]
 # The instruction's immediate, in decimal.
+[*] -> [*, addr:ptr | len:int]
 word ra-i __ra_imm @ int>s end
 
-#ra-rm [*] -> [*, addr | len]
 # A register or a memory operand of the instruction's size.
+[*] -> [*, addr:ptr | len:int]
 word ra-rm 2 ra-below if ra-m else ra-r end end
 
-#ra-kind [* | kind] -> [*, addr, len | ok]
 # An instruction of the kind (0 .. 19), or ok 0 when the kind does not fit
 # the instruction's size.
+[* | kind:int] -> [*, addr:ptr, len:int | ok:bool]
 word ra-kind
     __ra_size @ let kind size in
         kind match
@@ -270,7 +270,6 @@ word ra-kind
     end
 end
 
-#random-instructions [*, seed | count] -> [* | sl]
 # COUNT random instructions of the kinds the compiler writes, from the
 # seed: an instruction's size is 8 bytes half the time, else 4, 2 or 1; its
 # immediate one of IMMS fitting the size; its kind one of 20 (moves, ALU
@@ -278,6 +277,7 @@ end
 # setcc, cmovcc, push and pop, SSE2 scalar doubles, xchg, operand-less
 # instructions, bit operations, indirect jumps and calls, cmpxchg, xadd and
 # lock), tried again when it does not fit the size.
+[*, seed:int | count:int] -> [* | sl:ptr]
 word random-instructions
     let seed count in
         seed ra-seed

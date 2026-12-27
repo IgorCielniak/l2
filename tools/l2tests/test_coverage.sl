@@ -11,16 +11,16 @@
 import ./support.sl
 import short_circuit.sl
 
-#ok [*, what | what_len] -> [*]
 # Fails the test (with WHAT and the run's output) unless the last run
 # exited with 0.
+[*, what:ptr | what_len:int] -> [*]
 word ok
     code 0 == if 2drop ret end
     " failed (exit " str_cat code int>s str_cat "):\n" str_cat out+err str_cat fail-test
 end
 
-#cov-build [*, src, src_len, exe | exe_len] -> [*]
 # Builds SRC with --coverage into EXE, in the scratch directory.
+[*, src:ptr, src_len:int, exe:ptr | exe_len:int] -> [*]
 word cov-build
     let s sn e en in
         scratch l2s-in s sn cmd_arg "--no-cache --coverage -o" args e en cmd_arg
@@ -29,23 +29,23 @@ word cov-build
     end
 end
 
-#in-scratch [*, prog | prog_len] -> [*]
 # Runs the program in the scratch directory (60 seconds at most).
+[*, prog:ptr | prog_len:int] -> [*]
 word in-scratch cmd_new scratch cmd_cwd 60000 cmd_timeout run end
 
-#l2cov [*, exe | exe_len] -> [*]
 # Runs the coverage tool (tools/l2cov.sl) on the program, in the scratch
 # directory.
+[*, exe:ptr | exe_len:int] -> [*]
 word l2cov
     let e en in
         l2cov-cmd e en cmd_arg 60000 cmd_timeout run
     end
 end
 
-#point-lines [*, exe, exe_len, src | src_len] -> [*, addr | len]
 # The lines of SRC that have points in EXE.covmap, in order, each with
 # whether one of its points ran (a nonzero byte at its index in
 # l2cov.out): "4:1 5:1 7:0 ..." (a new string).
+[*, exe:ptr, exe_len:int, src:ptr | src_len:int] -> [*, addr:ptr | len:int]
 word point-lines
     let e en s sn in
         64 cells alloc dup 64 cells 255 memset
@@ -114,9 +114,17 @@ end
 test "inlined words ran"
     # A word inlined into its callers ran when its code did (its points
     # are the caller's in the map).
-    "i.sl" "import stdlib.sl\n#sq [* | n] -> [* | n2]\nword sq dup * end
-inline word twice 2 * end\nword unused 1 drop end
-word main\n    5 sq puti cr\n    3 twice puti cr\n    0\nend\n" write-scratch
+    "i.sl" "import stdlib.sl
+[* | n:int] -> [* | n2:any]
+word sq dup * end
+inline word twice 2 * end
+word unused 1 drop end
+word main
+    5 sq puti cr
+    3 twice puti cr
+    0
+end
+" write-scratch
     "i_" "l2s" str_cat scratch-path
     let exe exen in
         exe exen cov-build
@@ -139,8 +147,8 @@ test "an exit by syscall, and l2 cov"
     end
 end
 
-#cov-build-at [*, src, src_len, exe, exe_len, opt | opt_len] -> [*]
 # Builds SRC with --coverage and the optimization level OPT into EXE.
+[*, src:ptr, src_len:int, exe:ptr, exe_len:int, opt:ptr | opt_len:int] -> [*]
 word cov-build-at
     let s sn e en o on in
         scratch l2s-in s sn cmd_arg o on cmd_arg "--no-cache --coverage -o" args e en cmd_arg
@@ -149,9 +157,9 @@ word cov-build-at
     end
 end
 
-#cov-at [*, src, src_len, opt | opt_len] -> [*, points, points_len, out, out_len, report | report_len]
 # SRC built with --coverage at OPT and run: its points' lines (as
 # point-lines), its output and the report of l2cov.
+[*, src:ptr, src_len:int, opt:ptr | opt_len:int] -> [*, points:ptr, points_len:int, out:ptr, out_len:int, report:ptr | report_len:int]
 word cov-at
     let s sn o on in
         "o" o on str_cat scratch-path
@@ -172,7 +180,7 @@ test "-O3: the points, the output and the report as -O2's"
     # tests' and its guard's.
     "o3.sl" "import stdlib.sl
 inline word twice 2 * end
-#classify [* | n] -> [* | k]
+[* | n:int] -> [* | k:any]
 word classify
     dup 0 < if drop -1 ret end
     match
@@ -182,7 +190,7 @@ word classify
         [_] => 40
     end
 end
-#total [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word total
     0 swap
     for
@@ -190,7 +198,7 @@ word total
     end
     1 +
 end
-#walk [* | n] -> [* | k]
+[* | n:int] -> [* | k:any]
 word walk
     0 swap
     while dup 0 > do
@@ -264,8 +272,8 @@ end
 # (the reference's example)
 test-each "a plugin's points: how often each line runs" ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "-O2 --backend nasm" )
     let o on in
-        "lines.sl" "#start [*] -> [*]
-:asm start [*] -> [*] {
+        "lines.sl" "[*] -> [*]
+:asm start {
   lea rdi, [rel .path]
   mov esi, 578                      ; O_RDWR | O_CREAT | O_TRUNC
   mov edx, 420
@@ -343,7 +351,7 @@ end
 compile-only
 " write-scratch 2drop
         "b.sl" "import stdlib.sl
-#kind [* | n:int] -> [* | k:int]
+[* | n:int] -> [* | k:int]
 word kind dup 0 < if drop 1 elif dup 10 < if drop 2 elif 100 < if 3 else 4 end end noinline
 word main
     argc 1 - kind puti cr

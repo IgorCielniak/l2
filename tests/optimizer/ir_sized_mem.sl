@@ -16,14 +16,14 @@ struct Rec
     field h int
 end
 
-#fill [*, r | x] -> [*]
+[*, r:ptr | int] -> [*]
 word fill
     let r x in
         r x Rec.a! r x Rec.b! r x Rec.c! r x Rec.d! r x Rec.e! r x Rec.f! r x Rec.g! r x Rec.h!
     end
 end noinline
 
-#show [* | r] -> [*]
+[* | r:ptr] -> [*]
 word show
     let r:Rec in
         r.a@ puti 32 putc r.b@ puti 32 putc r.c@ puti 32 putc r.d@ puti 32 putc
@@ -31,8 +31,8 @@ word show
     end
 end noinline
 
-#step [*, r | n] -> [*]
 # Each changed in place, the results cut to the field's size.
+[*, r:ptr | n:int] -> [*]
 word step
     let r:Rec n in
         n r.a+!   -1 r.b+!   r.c@ 65535 bxor r.c!   n r.d+!
@@ -40,8 +40,8 @@ word step
     end
 end noinline
 
-#mixed [* | p] -> [* | s]
 # Loads around stores of another size to bytes of theirs.
+[* | p:ptr] -> [* | s:any]
 word mixed
     let p in
         p -2 !
@@ -57,8 +57,8 @@ word mixed
     end
 end noinline
 
-#signs [* | p] -> [* | s]
 # Tests a sign extending load does not settle, and one an unsigned one does.
+[* | p:ptr] -> [* | s:any]
 word signs
     let p in
         0
@@ -70,13 +70,13 @@ word signs
     end
 end noinline
 
-#sum32 [*, p | n] -> [* | s]
+[*, p:ptr | n:int] -> [* | s:any]
 word sum32 let p n in 0 0 while dup n < do dup 4 * p + i32@ rot + swap 1 + end drop end end noinline
 
-#copy32 [*, d, s | n] -> [*]
+[*, d:ptr, s:ptr | n:int] -> [*]
 word copy32 let d s n in 0 while dup n < do d over 4 * + s 2 pick 4 * + u32@ u32! 1 + end drop end end noinline
 
-#ext [* | x] -> [* | s]
+[* | int] -> [* | s:int]
 word ext let x in x sext32 x sext16 3 * + x sext8 5 * + x 7 + sext32 bxor end end noinline
 
 word main

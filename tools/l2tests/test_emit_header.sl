@@ -32,8 +32,8 @@ cunion Any cfield i int cfield n struct Node end
 enum Color red green 5 blue end
 bits Perm read write end
 variant Shape case circle r:int case dot end
-kind Fd int
-kind Meters float
+type Fd int
+type Meters float
 struct Mixed
     field tag u8
     field w f32
@@ -48,23 +48,23 @@ struct Mixed
     field shape Shape
 end
 
-#area [*, w:float | h:float] -> [* | a:float]
+[*, w:float | h:float] -> [* | a:float]
 word area f* end
 
-#greet [*, name:str | n:int] -> [*]
+[*, name:str | n:int] -> [*]
 word greet for 2dup puts end 2drop end
 
-#Point.len2 [* | p:Point] -> [* | n:int]
+[* | p:Point] -> [* | n:int]
 word Point.len2 let p in p Point.x@ dup * p Point.y@ dup * + end end
 
-#divmod [*, a:int | b:int] -> [*, q:int | r:int]
+[*, a:int | b:int] -> [*, q:int | r:int]
 word divmod 2dup / -rot % end
 
-#swap-it [*, a:float | b:int] -> [*, b | a]
+[*, a:float | b:int] -> [*, b:int | a:float]
 word swap-it swap end
 
-#many [*, a:int, b:float, c:int, d:float, e:int, f:float, g:int, h:float, i:int, j:float, k:int, l:float, m:int, n:float, o:int, p:float, q:float, r:float, s:flag | t:byte] -> [*, ints:int | floats:float]
 # The integers' digits base 3 and the floats' base 2.
+[*, a:int, b:float, c:int, d:float, e:int, f:float, g:int, h:float, i:int, j:float, k:int, l:float, m:int, n:float, o:int, p:float, q:float, r:float, s:bool | t:int] -> [*, ints:int | floats:float]
 word many
     let a b c d e f g h i j k l m n o p q r s t in
         a 3 * c + 3 * e + 3 * g + 3 * i + 3 * k + 3 * m + 3 * o + 3 * s + 3 * t +
@@ -72,55 +72,55 @@ word many
     end
 end
 
-#half [* | b:byte] -> [*, odd:flag | half:byte]
+[* | b:int] -> [*, odd:bool | half:int]
 word half dup 1 band swap 2 / end
 
-#even? [* | n:int] -> [* | even:flag]
+[* | n:int] -> [* | even:bool]
 word even? 2 % 0 == if 256 else 0 end end
 
-#next-color [* | c:Color] -> [* | c:Color]
+[* | c:Color] -> [* | c:Color]
 word next-color Color.red == if Color.green else Color.blue end as Color end
 
-#may [* | p:Perm] -> [* | p:Perm]
+[* | p:Perm] -> [* | p:Perm]
 word may end
 
-#fd [* | n:int] -> [* | fd:Fd]
+[* | n:int] -> [* | fd:Fd]
 word fd 1 + as Fd end
 
-#far [* | m:Meters] -> [* | m:Meters]
+[* | m:Meters] -> [* | m:Meters]
 word far as float 2.0 f* as Meters end
 
-#circle [* | r:int] -> [* | s:Shape]
+[* | r:int] -> [* | s:Shape]
 word circle Shape.circle end
 
-#radius [* | s:Shape] -> [* | r:int]
+[* | s:Shape] -> [* | r:int]
 word radius Shape.circle.r@ end
 
-#name-of [* | c:Color] -> [* | s:str]
+[* | c:Color] -> [* | s:str]
 word name-of Color.name end
 
-#mixed-size [* | m:Mixed] -> [* | n:int]
+[* | m:Mixed] -> [* | n:int]
 word mixed-size Mixed.size@ end
 
-#node-id [* | u:Any] -> [* | n:Node]
+[* | u:Any] -> [* | n:Node]
 word node-id Any.n.offset + as Node end
 
-# No effect comment: from its code.
+# No effect: from its code.
 word incr 1 + end
 word nothing end
 
-#any-many [* ...] -> [* | n]
+[*, ...] -> [* | n:int]
 word any-many 0 end
 
-#apply [*, x | f] -> [* | y]
+[*, any | f:any] -> [* | y:any]
 word apply qcall end
 
 word __mine 3 end
 
 extern int64_t call_back(int64_t n, int64_t deep)
 
-#down [*, n:int | deep:int] -> [* | sum:int]
 # Itself through C, its own cells under the call.
+[*, n:int | deep:int] -> [* | sum:int]
 word down
     let n deep in
         n 0 == if deep ret end
@@ -131,14 +131,14 @@ end
 inline word twice 2 * end
 
 global hits
-#bump [* | n:int] -> [*]
+[* | n:int] -> [*]
 word bump for hits 1 atomic_add drop end end
 
-#hits-now [*] -> [* | n:int]
+[*] -> [* | n:int]
 word hits-now hits @ end
 
-#list-sum [* | n:int] -> [* | sum:int]
 # A list literal and the heap, which each thread has its state for.
+[* | n:int] -> [* | sum:int]
 word list-sum
     let n in
         [ n 1 + 2 + n ]
@@ -215,8 +215,8 @@ void greet(const char *name, size_t name_len, int64_t n);
 int64_t Point_len2(Point *p);
 int64_t divmod(int64_t a, int64_t b, int64_t *q);
 double swap_it(double a, int64_t b, int64_t *b_);
-double many(int64_t a, double b, int64_t c, double d, int64_t e, double f, int64_t g, double h, int64_t i, double j, int64_t k, double l, int64_t m, double n, int64_t o, double p, double q, double r, int s, uint8_t t, int64_t *ints);
-uint8_t half(uint8_t b, int *odd);
+double many(int64_t a, double b, int64_t c, double d, int64_t e, double f, int64_t g, double h, int64_t i, double j, int64_t k, double l, int64_t m, double n, int64_t o, double p, double q, double r, int s, int64_t t, int64_t *ints);
+int64_t half(int64_t b, int *odd);
 int even_(int64_t n);
 Color next_color(Color c);
 Perm may(Perm p);
@@ -229,7 +229,7 @@ int64_t mixed_size(Mixed *m);
 Node *node_id(Any *u);
 int64_t incr(int64_t x1);
 void nothing(void);
-int64_t apply(int64_t x, int64_t f);
+int64_t apply(int64_t x1, int64_t f);
 int64_t down(int64_t n, int64_t deep);
 int64_t twice(int64_t x1);
 void bump(int64_t n);
@@ -356,9 +356,9 @@ const OTHER "import stdlib.sl
 import float.sl
 extern double area(double w, double h)
 extern int64_t down(int64_t n, int64_t deep)
-#volume [*, w:float, h:float | d:float] -> [* | v:float]
+[*, w:float, h:float | d:float] -> [* | v:float]
 word volume -rot area f* end
-#other-down [*, n:int | deep:int] -> [* | s:int]
+[*, n:int | deep:int] -> [* | s:int]
 word other-down down 1 + end
 "
 
@@ -370,7 +370,7 @@ extern double area(double w, double h)
 extern double volume(double w, double h, double d)
 extern int64_t other_down(int64_t n, int64_t deep)
 extern int64_t list_sum(int64_t n)
-#call_back [*, n | d] -> [* | r]
+[*, n:int | d:any] -> [* | r:any]
 word call_back other_down end
 callback int64_t call_back(int64_t n, int64_t d)
 extern void set_back(void* f)
@@ -401,9 +401,9 @@ void set_back(void *p) { f = p; }
 int64_t call_back(int64_t n, int64_t deep) { return f(n, deep); }
 "
 
-#lib [*, name, name_len, out, out_len, args | args_len] -> [*]
 # NAME.sl of the scratch directory compiled to OUT there with --c-abi and the
 # arguments.
+[*, name:ptr, name_len:int, out:ptr, out_len:int, args:ptr | args_len:int] -> [*]
 word lib
     let n nn o on a an in
         scratch l2s-in n nn ".sl" str_cat cmd_arg "-o" cmd_arg o on cmd_arg "--c-abi" cmd_arg a an args
@@ -411,12 +411,12 @@ word lib
     end
 end
 
-#built [*, name, name_len, out, out_len, args | args_len] -> [*]
 # lib, without a warning.
+[*, name:ptr, name_len:int, out:ptr, out_len:int, args:ptr | args_len:int] -> [*]
 word built lib err "" assert-str= code 0 assert= end
 
-#cc-ok [*, args | args_len] -> [*]
 # cc with the arguments, in the scratch directory, without a warning.
+[*, args:ptr | args_len:int] -> [*]
 word cc-ok
     "cc" have? not if "no C compiler (cc)" fail-test end
     "cc" cmd_new -rot args scratch cmd_cwd run
@@ -424,9 +424,9 @@ word cc-ok
     err "" assert-str=
 end
 
-#says [*, program, program_len, args, args_len, text | text_len] -> [*]
 # The program of the scratch directory, which finds its libraries there,
 # prints the text and exits with 0.
+[*, program:ptr, program_len:int, args:ptr, args_len:int, text:ptr | text_len:int] -> [*]
 word says
     let p pn a an t tn in
         p pn scratch-path cmd_new a an args "LD_LIBRARY_PATH" scratch cmd_env scratch cmd_cwd run
@@ -476,9 +476,9 @@ test "an array of open length is C's flexible array member"
 struct Row field a i32 field b i32 end
 struct Msg field n i64 field rows Row ... end
 struct Pack field n u8 field v i64 ... end
-#msg_sum [* | m:Msg] -> [* | n:int]
+[* | m:Msg] -> [* | n:int]
 word msg_sum let m:Msg in 0 m.n@ for i in i m.rows[] Row.a@ + end end end
-#pack_at [*, p:Pack | i:int] -> [* | n:int]
+[*, p:Pack | i:int] -> [* | n:int]
 word pack_at let p:Pack i in i p.v@[] end end
 " write-scratch 2drop
     "driver.c" "#include <stdio.h>
@@ -514,7 +514,7 @@ extern int (*visit)(const char *name, size_t len, void *user)
 extern double (*mix)(double a, int b, float c)
 extern long (*sum8)(long a, long b, long c, long d, long e, long f, long g, long h)
 
-#each-word [*, text:str, visit:ptr | user:ptr] -> [* | sum:int]
+[*, text:str, visit:ptr | user:ptr] -> [* | sum:int]
 word each-word
     0 0 let text:str v user from sum in
         text.len 1 + for i in
@@ -527,10 +527,10 @@ word each-word
     end
 end
 
-#blend [*, x:float, n:int | f:ptr] -> [* | y:float]
+[*, float, n:int | f:ptr] -> [* | y:float]
 word blend let x:float n f in x n 0.5 f mix end end
 
-#eight [* | f:ptr] -> [* | n:int]
+[* | f:ptr] -> [* | n:int]
 word eight let f in 1 2 3 4 5 6 7 8 f sum8 end end
 
 "
@@ -613,8 +613,8 @@ test-each "an L2 program and another L2 library call the words"
     end
 end
 
-#header-of [*, source, source_len, args | args_len] -> [*]
 # The source as n.sl, compiled to n.o with --emit-header and the arguments.
+[*, source:ptr, source_len:int, args:ptr | args_len:int] -> [*]
 word header-of
     let s sn a an in
         "n.sl" "import stdlib.sl\n" s sn str_cat write-scratch 2drop
@@ -639,7 +639,7 @@ test-each "names C has already"
     ( "word qsort 1 end" "'qsort' is C's" "'qsort'" )
     ( "word class 1 end" "'class' is C's" "'class'" )
     ( "word dstack_top 1 end" "'dstack_top' is the assembly's" "'dstack_top'" )
-    ( "struct FILE field a 8 end\n#f [* | f:FILE] -> [* | n:int]\nword f FILE.a@ end" "'FILE' is C's" "'FILE'" )
+    ( "struct FILE field a 8 end\n[* | f:FILE] -> [* | n:int]\nword f FILE.a@ end" "'FILE' is C's" "'FILE'" )
     ( "extern int helper(int)\nword h-elper 1 end\nword use 1 helper end" "" "helper" )
     let s sn m mn n nn in
         s sn "" header-of
@@ -656,7 +656,7 @@ test-each "names C has already"
 end
 
 test "--emit-header-prefix is on every name"
-    "import enum.sl\nenum Color red green end\nstruct P field a 8 end\nkind Fd int\n#f [*, c:Color, p:P | d:Fd] -> [*]\nword f 2drop drop end\n"
+    "import enum.sl\nenum Color red green end\nstruct P field a 8 end\ntype Fd int\n[*, c:Color, p:P | d:Fd] -> [*]\nword f 2drop drop end\n"
     "--emit-header-prefix=x_" header-of
     err "" assert-str= code 0 assert=
     "n.h" read-scratch "typedef struct x_P x_P;
@@ -676,11 +676,11 @@ void x_f(x_Color c, x_P *p, x_Fd d);
 " assert-contains
 end
 
-test "an effect comment that is wrong is an error"
-    "#two [* | n] -> [* | m]\nword two dup end\n" "" header-of
-    err "error[c-header-effect]: 'two' takes 1 and leaves 2 (cells), its effect comment says 1 and 1" assert-contains
+test "an effect that is wrong is an error"
+    "[* | n:int] -> [* | m:any]\nword two dup end\n" "" header-of
+    err "error[c-header-effect]: 'two' takes 1 and leaves 2 (cells), its effect says 1 and 1" assert-contains
     code 1 assert=
-    "#wide [* | n:int] -> [* | m:float]\nword wide 3 + end\n" "" header-of
+    "[* | n:int] -> [* | m:float]\nword wide 3 + end\n" "" header-of
     err "error[c-header-effect]: 'wide' leaves an int for its output m:float" assert-contains
     code 1 assert=
 end

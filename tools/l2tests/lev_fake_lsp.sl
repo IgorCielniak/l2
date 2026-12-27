@@ -49,8 +49,8 @@ import quot.sl
 import ../../libs/lsp.sl
 import short_circuit.sl
 
-#opt [*, name | name_len] -> [*, addr, len | found]
 # The argument after --NAME (found 0 without one; for a flag, "").
+[*, name:ptr | name_len:int] -> [*, addr:ptr|0, len:int | found:int]
 word opt
     let na nn in
         argc for i in
@@ -62,8 +62,8 @@ word opt
     end
 end
 
-#log [*, addr | len] -> [*]
 # A line on --log's file.
+[*, addr:ptr | len:int] -> [*]
 word log
     let a n in
         "--log" opt not if 2drop ret end
@@ -74,8 +74,8 @@ word log
     end
 end
 
-#log-ver [*, method, method_len | params] -> [*]
 # The method and the document's version, logged.
+[*, method:ptr, method_len:int | params:ptr] -> [*]
 word log-ver
     let a n p in
         64 strbuf_new a n strbuf_append
@@ -85,15 +85,15 @@ word log-ver
     end
 end
 
-#word-byte? [* | byte] -> [* | flag]
+[* | byte:int] -> [* | bool]
 word word-byte? dup is_alnum? swap 95 == or end
 
-#doc-of [* | params] -> [*, addr, len | ok]
 # The text of the document the params name.
+[* | params:ptr] -> [*, addr:ptr, len:int | ok:bool]
 word doc-of lsp_param_uri lsp_doc end
 
-#at-offset [* | params] -> [*, text, text_len | offset]
 # The document's text and the byte offset of the params' position.
+[* | params:ptr] -> [*, text:ptr, text_len:int | offset:int]
 word at-offset
     dup doc-of drop
     let p a n in
@@ -101,8 +101,8 @@ word at-offset
     end
 end
 
-#word-at [*, text, text_len | offset] -> [*, start | end]
 # The word around the offset (start = end: none).
+[*, text:ptr, text_len:int | offset:int] -> [*, start:int | end:int]
 word word-at
     let a n o in
         o o
@@ -114,16 +114,16 @@ word word-at
     end
 end
 
-#range-of [*, text, text_len, start | end] -> [* | node]
 # The LSP range of the bytes.
+[*, text:ptr, text_len:int, start:int | end:int] -> [* | node:ptr]
 word range-of
     let a n s e in
         a n s lsp_position a n e lsp_position lsp_range
     end
 end
 
-#whole? [*, text, text_len, at | len] -> [* | flag]
 # Whether the bytes are a whole word (no word byte just before or after).
+[*, text:ptr, text_len:int, at:int | len:int] -> [* | bool]
 word whole?
     let a n at k in
         at 0 > if a at 1 - + u8@ word-byte? if 0 ret end end
@@ -132,8 +132,8 @@ word whole?
     end
 end
 
-#each-word [*, acc, text, text_len, word, word_len | q] -> [* | acc]
-# q [*, acc | at] -> [* | acc] at each whole occurrence of the word.
+# q at each whole occurrence of the word.
+[*, acc:ptr, text:ptr, text_len:int, word:ptr, word_len:int | q:(acc:a at:any -> acc:a)] -> [* | acc:ptr]
 word each-word
     let a n wa wn q in
         wn 0 == if ret end
@@ -149,16 +149,16 @@ word each-word
     end
 end
 
-#word-diags [*, diags, text, text_len, word, word_len, severity, message | message_len] -> [* | diags]
 # A diagnostic at each occurrence of the word (of three letters).
+[*, diags:ptr, text:ptr, text_len:int, word:ptr, word_len:int, severity:int, message:ptr | message_len:int] -> [* | diags:ptr]
 word word-diags
     let a n wa wn sev ma mn in
         a n wa wn q( a n sev ma mn | let arr at in arr json_new_object "range" a n at dup 3 + range-of json_set "severity" sev json_new_int json_set "message" ma mn json_new_str json_set json_push end ) each-word
     end
 end
 
-#diags [*, uri, uri_len, text | text_len] -> [*]
 # textDocument/publishDiagnostics: "bad" an error, "meh" a warning.
+[*, uri:ptr, uri_len:int, text:ptr | text_len:int] -> [*]
 word diags
     let ua un a n in
         json_new_array
@@ -173,8 +173,8 @@ word diags
     end
 end
 
-#did [*, method, method_len | params] -> [*]
 # didOpen, didChange: logged, the diagnostics sent.
+[*, method:ptr, method_len:int | params:ptr] -> [*]
 word did
     let a n p in
         a n p log-ver
@@ -185,11 +185,13 @@ word did
     end
 end
 
+[* | ptr] -> [*]
 word did-open "didOpen" rot did end
+[* | ptr] -> [*]
 word did-change "didChange" rot did end
 
-#did-save [* | params] -> [*]
 # Logged, the text written beside the file (.srv).
+[* | params:ptr] -> [*]
 word did-save
     "didSave" over log-ver
     lsp_param_uri
@@ -200,10 +202,11 @@ word did-save
     end
 end
 
+[* | any] -> [*]
 word did-close drop "didClose" log end
 
-#initialized [* | params] -> [*]
 # Logged; with FAKE_DIE, the server ends the first time.
+[* | params:any] -> [*]
 word initialized
     drop "initialized" log
     "--die" opt not if 2drop ret end
@@ -215,7 +218,7 @@ word initialized
     end
 end
 
-#hover [* | params] -> [* | result]
+[* | params:ptr] -> [* | result:ptr]
 word hover
     "hover" log
     at-offset
@@ -230,8 +233,8 @@ word hover
     end
 end
 
-#find-line [*, text, text_len, prefix, prefix_len, word | word_len] -> [* | at]
 # Where WORD is on the line "PREFIX WORD", -1 for none.
+[*, text:ptr, text_len:int, prefix:ptr, prefix_len:int, word:ptr | word_len:int] -> [* | at:int]
 word find-line
     let a n pa pn wa wn in
         pa pn " " str_cat wa wn str_cat
@@ -243,8 +246,8 @@ word find-line
     end
 end
 
-#goto [*, params, prefix | prefix_len] -> [* | result]
 # The Location of the word at the position on the line "PREFIX WORD".
+[*, params:ptr, prefix:ptr | prefix_len:int] -> [* | result:ptr|0]
 word goto
     let p pa pn in
         p at-offset
@@ -261,10 +264,12 @@ word goto
     end
 end
 
+[* | ptr] -> [* | ptr]
 word definition "definition" log "def" goto end
+[* | ptr] -> [* | ptr]
 word declaration "declaration" log "decl" goto end
 
-#references [* | params] -> [* | result]
+[* | params:ptr] -> [* | result:ptr]
 word references
     "references" log
     let p in
@@ -283,7 +288,7 @@ word references
     end
 end
 
-#item [*, label, label_len, kind | detail, detail_len] -> [* | node]
+[*, label:ptr, label_len:int, kind:int, detail:ptr | detail_len:int] -> [* | node:ptr]
 word item
     let la ln k da dn in
         json_new_object "label" la ln json_new_str json_set "kind" k json_new_int json_set
@@ -291,7 +296,7 @@ word item
     end
 end
 
-#completion [* | params] -> [* | result]
+[* | params:ptr] -> [* | result:ptr]
 word completion
     "completion" log
     let p in
@@ -311,7 +316,7 @@ word completion
     end
 end
 
-#signature-help [* | params] -> [* | result]
+[* | params:ptr] -> [* | result:ptr]
 word signature-help
     "signatureHelp" log
     at-offset
@@ -334,8 +339,8 @@ word signature-help
     end
 end
 
-#edits-of [*, text, text_len, word, word_len, new | new_len] -> [* | node]
 # A TextEdit for each whole WORD of the text.
+[*, text:ptr, text_len:int, word:ptr, word_len:int, new:ptr | new_len:int] -> [* | node:ptr]
 word edits-of
     let a n wa wn ra rn in
         json_new_array
@@ -344,7 +349,7 @@ word edits-of
     end
 end
 
-#do-rename [* | params] -> [* | result]
+[* | params:ptr] -> [* | result:ptr]
 word do-rename
     "rename" log
     let p in
@@ -389,8 +394,8 @@ word do-rename
     end
 end
 
-#edit-action [*, title, title_len, uri, uri_len, range, text, text_len | preferred] -> [* | action]
 # A quick fix of one edit.
+[*, title:ptr, title_len:int, uri:ptr, uri_len:int, range:ptr, text:ptr, text_len:int | preferred:int] -> [* | action:ptr]
 word edit-action
     let ta tn ua un rg xa xn pf in
         json_new_object "title" ta tn json_new_str json_set "kind" "quickfix" json_new_str json_set
@@ -401,8 +406,8 @@ word edit-action
     end
 end
 
-#word-fixes [*, actions, uri, uri_len, text, text_len, start | end] -> [* | actions]
 # The quick fixes of "teh", "lzy" and "huh" between the offsets.
+[*, actions:ptr, uri:ptr, uri_len:int, text:ptr, text_len:int, start:int | end:int] -> [* | actions:ptr]
 word word-fixes
     let arr ua un a n s e in
         e s - 2 - 0 max for i in
@@ -431,7 +436,7 @@ word word-fixes
     end
 end
 
-#code-action [* | params] -> [* | result]
+[* | params:ptr] -> [* | result:ptr]
 word code-action
     "codeAction" log
     let p in
@@ -459,8 +464,8 @@ word code-action
     end
 end
 
-#resolve-action [* | params] -> [* | result]
 # Lazy resolved: "lazy " put at the top of the document its data names.
+[* | params:ptr] -> [* | result:ptr]
 word resolve-action
     "resolve" log
     dup "data" json_get "range" json_get if
@@ -482,8 +487,8 @@ word resolve-action
     end
 end
 
-#execute-command [* | params] -> [* | result]
 # fake.cmd: lev asked to put "header\n" at the top of the document named.
+[* | params:ptr] -> [* | result:int]
 word execute-command
     "executeCommand" log
     "arguments" json_get 0 json_at json_str
@@ -497,7 +502,7 @@ word execute-command
     0
 end
 
-#formatting [* | params] -> [* | result]
+[* | params:ptr] -> [* | result:ptr]
 word formatting
     "formatting" log
     doc-of drop
@@ -520,7 +525,7 @@ word formatting
     end
 end
 
-#inlay-hint [* | params] -> [* | result]
+[* | params:ptr] -> [* | result:ptr]
 word inlay-hint
     "inlayHint" log
     doc-of drop
@@ -531,8 +536,8 @@ word inlay-hint
     end
 end
 
-#sem-push [*, arr, line, ch, pline:int, pch:int, len | type] -> [*, arr, line | ch]
 # A token's five numbers, relative to the one before.
+[*, arr:ptr, line:int, ch:int, pline:int, pch:int, len:int | type:int] -> [*, arr:ptr, line:int | ch:int]
 word sem-push
     let arr l c pl pc k t in
         arr l pl - json_new_int json_push
@@ -542,7 +547,7 @@ word sem-push
     end
 end
 
-#semantic-tokens [* | params] -> [* | result]
+[* | params:ptr] -> [* | result:ptr]
 word semantic-tokens
     "semanticTokens" log
     doc-of drop
@@ -576,9 +581,9 @@ word semantic-tokens
     end
 end
 
-#symbols-of [*, arr, uri, uri_len, text, text_len, query, query_len | flat] -> [* | arr]
 # The "def NAME" of the text with the query in NAME: DocumentSymbols
 # (flat 0) or SymbolInformations (flat 1).
+[*, arr:ptr, uri:ptr, uri_len:int, text:ptr, text_len:int, query:ptr, query_len:int | flat:int] -> [* | arr:ptr]
 word symbols-of
     let arr ua un a n qa qn flat in
         0
@@ -608,7 +613,7 @@ word symbols-of
     end
 end
 
-#document-symbol [* | params] -> [* | result]
+[* | params:ptr] -> [* | result:ptr]
 word document-symbol
     "documentSymbol" log
     let p in
@@ -617,7 +622,7 @@ word document-symbol
     end
 end
 
-#workspace-symbol [* | params] -> [* | result]
+[* | params:ptr] -> [* | result:ptr]
 word workspace-symbol
     "workspaceSymbol" log
     "query" json_get json_str
@@ -635,7 +640,7 @@ word workspace-symbol
     end
 end
 
-#caps [*] -> [* | node]
+[*] -> [* | node:ptr]
 word caps
     json_new_object
     "textDocumentSync" json_new_object "openClose" 1 json_new_bool json_set
@@ -660,7 +665,7 @@ word caps
     "workspaceSymbolProvider" 1 json_new_bool json_set
 end
 
-#initialize [* | params] -> [* | result]
+[* | params:any] -> [* | result:int]
 word initialize drop "initialize" log 0 end
 
 word main

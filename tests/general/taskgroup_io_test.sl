@@ -14,28 +14,28 @@ global ended
 global g_loop
 global echoes
 
-#say [*, addr:ptr, len:int | n:int] -> [*]
+[*, addr:ptr, len:int | n:int] -> [*]
 word say
     let a:str n in a write_buf " " write_buf n puti cr end
 end
 
-#nap [* | n] -> [*]
+[* | n:int] -> [*]
 word nap for yield end end
 
-#thr [* | n] -> [*]
+[* | n:int] -> [*]
 word thr throw end
 
-#code [* | err] -> [*]
+[* | err:ptr] -> [*]
 word code dup err_code "caught" rot say err_free end
 
-#lowest [*] -> [* | fd]
 # The lowest free descriptor: the same before and after when none leaks.
+[*] -> [* | fd:any]
 word lowest 0 syscall.dup dup as Fd close ignore end
 
 # ---- Descriptors ----
 
-#server [* | fd] -> [*]
 # Accepts until it is cancelled, each connection in a task that reads.
+[* | fd:Fd] -> [*]
 word server
     let fd:Fd in
         defer fd close ignore "listener closed" puts end
@@ -48,7 +48,7 @@ word server
     end
 end
 
-#connection [* | fd] -> [*]
+[* | fd:Fd] -> [*]
 word connection
     64 alloc
     let fd:Fd buf in
@@ -59,8 +59,8 @@ word connection
     end
 end
 
-#client [* | port] -> [*]
 # Sends a word, reads it back, and then waits for what never comes.
+[* | port:int] -> [*]
 word client
     INADDR_LOOPBACK swap tcp_connect as Fd
     64 alloc
@@ -99,8 +99,8 @@ word sockets
     end
 end
 
-#fill [* | fd] -> [*]
 # Writes more than a socket takes.
+[* | fd:Fd] -> [*]
 word fill
     10000000 alloc
     let fd:Fd buf in
@@ -124,7 +124,7 @@ end
 
 # ---- In a scheduler's tasks ----
 
-#two-in-one [* | n] -> [*]
+[* | n:int] -> [*]
 word two-in-one
     let n in
         try
@@ -153,7 +153,7 @@ end
 
 # ---- On an event loop ----
 
-#looped [*] -> [*]
+[*] -> [*]
 word looped
     lowest
     let low in
@@ -194,8 +194,8 @@ end
 
 # ---- Freed from outside ----
 
-#open-ended [* | n] -> [*]
 # A group whose opener waits in it (1), or at its end (0).
+[* | n:int] -> [*]
 word open-ended
     let n in
         defer "opener" n say end
@@ -210,18 +210,18 @@ word open-ended
     end
 end
 
-#fresh [*] -> [*]
 # A group whose task has not run yet, its quotation on the heap.
+[*] -> [*]
 word fresh
     8 let x in
         task-group q( x | "not here" x say ) task_start end
     end
 end
 
-#nothing [*] -> [*]
+[*] -> [*]
 word nothing end
 
-#killer [* | n] -> [*]
+[* | n:int] -> [*]
 word killer
     nap
     sched_current 0 sched_task task_free
@@ -254,8 +254,8 @@ end
 
 # ---- Generators ----
 
-#numbers [*] -> [*]
 # A generator with a group around each value it finds.
+[*] -> [*]
 word numbers
     3 for i in
         task-group q( i | 2 nap i 10 * ) task_call task_result end
@@ -288,14 +288,14 @@ end
 
 global seed
 
-#random [* | n] -> [* | r]
+[* | n:int] -> [* | r:int]
 word random
     seed @ 1103515245 * 12345 + 2147483647 band dup seed!
     8 shr swap %
 end
 
-#busy [* | depth] -> [*]
 # Naps, fails now and then, opens a group of its own now and then.
+[* | depth:int] -> [*]
 word busy
     let depth in
         started 1 +!

@@ -25,15 +25,15 @@ const MAX_ENTRY 1000        # the longest entry
 
 global entries
 
-#answer [*, fd, status, status_len, text | text_len] -> [*]
 # A whole response of plain text.
+[*, fd:Fd, status:ptr, status_len:int, text:ptr | text_len:int] -> [*]
 word answer
   let fd status:str text:str in
     fd status "text/plain; charset=utf-8" text 1 http_respond ignore
   end
 end
 
-#show-entries [* | fd] -> [*]
+[* | fd:Fd] -> [*]
 word show-entries
   256 strbuf_new
   let fd page in
@@ -46,7 +46,7 @@ word show-entries
   end
 end
 
-#add-entry [*, req | fd] -> [*]
+[*, req:ptr | fd:Fd] -> [*]
 word add-entry
   let req fd in
     req fd MAX_ENTRY http_read_body not if
@@ -64,8 +64,8 @@ word add-entry
   end
 end
 
-#handle [*, req | fd] -> [*]
 # Reads one request and answers it.
+[*, req:ptr | fd:Fd] -> [*]
 word handle
   let req fd in
     req fd http_read not if fd "400 Bad Request" "bad request\n" answer ret end
@@ -79,8 +79,8 @@ word handle
   end
 end
 
-#serve [* | server] -> [*]
 # Answers clients for ever.
+[* | server:Fd] -> [*]
 word serve
   MAX_HEAD http_request_new
   let server req in

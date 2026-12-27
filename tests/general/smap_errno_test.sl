@@ -6,13 +6,13 @@ import str.sl
 # smap.sl's string-keyed map (owned and borrowed keys, growth, removal,
 # reuse of removed slots) and errno.sl's names and messages.
 
-#each_sum [*, ka, kn | v] -> [*]
 # Adds the value to the global total.
 global total
+[*, ka:any, kn:any | v:int] -> [*]
 word each_sum nip nip total swap +! end
 
-#get [*, sm, addr | len] -> [* | sm]
 # Writes the key's value and found flag.
+[*, sm:ptr, addr:ptr | len:int] -> [* | sm:ptr]
 word get 2 pick -rot smap_find swap puti space puti space end
 
 word main

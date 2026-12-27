@@ -13,9 +13,9 @@ import linux.sl
 # (not the repository's own build.sl)
 import stdlib/build.sl
 
-#comp-in [*, file | file_len] -> [* | c]
 # A compilation of the file, in the scratch directory, by the compiler
 # under test.
+[*, file:ptr | file_len:int] -> [* | c:ptr]
 word comp-in
     let a n in
         compilation-new compiler-path compilation-compiler scratch compilation-cwd
@@ -23,11 +23,11 @@ word comp-in
     end
 end
 
-#fake-compiler [*] -> [*]
 # Writes fakec, a stand-in compiler that writes, for the output (-o) NAME,
 # a warning record "from NAME" and a plain line on stderr, the artifact
 # line on stdout, and a time report of 2.5 ms; slow waits until fast has
 # started (it fails after 5 s), bad exits with 1.
+[*] -> [*]
 word fake-compiler
     "fakec" "#!/bin/sh
 out=; rep=
@@ -50,9 +50,9 @@ exit 0
 " write-scratch 493 chmod ignore
 end
 
-#diag-line [* | d] -> [*, addr | len]
 # The record's fields, a line (a new string): SEVERITY CODE PATH:LINE:COL
 # LENGTH notes helps MESSAGE.
+[* | d:ptr] -> [*, addr:ptr | len:int]
 word diag-line
     let d in
         128 strbuf_new
@@ -69,8 +69,8 @@ word diag-line
     end
 end
 
-#diag-lines [* | c] -> [*, addr | len]
 # diag-line of each of the compilation's records (a new string).
+[* | c:ptr] -> [*, addr:ptr | len:int]
 word diag-lines
     let c in
         "" c compilation-diagnostic-count for i in c i compilation-diagnostic diag-line str_cat end
@@ -84,10 +84,10 @@ test "diagnostics as records, the artifact and the times"
         c compilation-run 0 assert=
         c compilation-ok? assert-true
         c compilation-artifact-path "w" scratch-path assert-str=
-        c compilation-warnings 2 assert=
+        c compilation-warnings 3 assert=
         c compilation-errors 0 assert=
         c diag-lines
-        "warning warning-unused w.sl:3:1 4 0 0 'unused' is never used\nwarning warning-idiom w.sl:3:13 3 0 0 `dup drop` does nothing\n"
+        "warning warning-effect-missing w.sl:3:1 4 0 0 'unused' has no effect above it\nwarning warning-unused w.sl:3:1 4 0 0 'unused' is never used\nwarning warning-idiom w.sl:3:13 3 0 0 `dup drop` does nothing\n"
         assert-str=
         c 0 compilation-diagnostic diagnostic-path "w.sl" scratch-path assert-str=
         c compilation-log "" assert-str=
@@ -102,7 +102,7 @@ test "diagnostics as records, the artifact and the times"
         "w" exe-out "7\n" assert-str=
         # (run again: the results are the new run's)
         c compilation-run 0 assert=
-        c compilation-diagnostic-count 2 assert=
+        c compilation-diagnostic-count 3 assert=
         c compilation-free
     end
 end
@@ -141,8 +141,8 @@ test "a failed compilation and its records"
     end
 end
 
-#open-files [*] -> [* | n]
 # How many descriptors the test has open.
+[*] -> [* | n:int]
 word open-files "/proc/self/fd" listdir dup dl_len swap dl_free end
 
 test "files and source text compiled together"
@@ -176,14 +176,14 @@ test "source texts alone: named in messages, each its own"
     end
 end
 
-#order-prog [*] -> [*]
 # Writes and builds ord, which runs fakec on slow, fast, bad and nothing
 # (no file) at once (-j 4 on its command line) and prints the number that
 # failed and each one's status, artifact and record.
+[*] -> [*]
 word order-prog
     "ord.sl" "import stdlib.sl
 import build.sl
-#one [*, list, name | name_len] -> [* | list]
+[*, list:ptr, name:ptr | name_len:int] -> [* | list:ptr]
 word one
     let list a n in
         compilation-new \"./fakec\" compilation-compiler a n compilation-output
@@ -237,10 +237,10 @@ test "compilation-run-all: one at a time, the same output"
     err "from slow" index_of err "from fast" index_of assert<
 end
 
-#jobs-prog [*] -> [*]
 # Writes and builds jobs, which runs waitc on the outputs its arguments
 # name (those with no -; the last from source text), as many at once as
 # its -j N says, and prints the number that failed.
+[*] -> [*]
 word jobs-prog
     "jobs.sl" "import stdlib.sl
 import build.sl
@@ -266,9 +266,9 @@ end
     "jobs.sl --no-cache -o jobs" comp ok
 end
 
-#wait-compiler [*, body | body_len] -> [*]
 # Writes waitc, a stand-in compiler: the shell text run with the output's
 # name (-o) in $out and the source file's in $src.
+[*, body:ptr | body_len:int] -> [*]
 word wait-compiler
     "#!/bin/sh
 out=; src=
@@ -280,9 +280,9 @@ done
     let a n in "waitc" a n write-scratch 493 chmod ignore end
 end
 
-#most-at-once [*] -> [* | n]
 # From waitc's log (a + when one starts, a - when it ends): the most that
 # ran at once.
+[*] -> [* | n:int]
 word most-at-once
     0 0 "log" read-scratch
     let now most a n in
@@ -313,17 +313,17 @@ test "compilation-run-all: as many at once as the memory has room for"
     end
 end
 
-#tmp-env [* | cmd] -> [* | cmd]
 # The command's directory for temporary files: tmp in the scratch directory.
+[* | cmd:ptr] -> [* | cmd:ptr]
 word tmp-env "TMPDIR" "tmp" mkdir-scratch cmd_env end
 
-#tmp-empty [*] -> [*]
 # Nothing is left there.
+[*] -> [*]
 word tmp-empty "tmp" scratch-path listdir dup dl_len 0 assert= dl_free end
 
-#gone? [*, file | file_len] -> [* | flag]
 # The process whose id the scratch file holds has ended (or is a zombie, or on its
 # way from there to nothing: X).
+[*, file:ptr | file_len:int] -> [* | bool]
 word gone?
     read-scratch trim
     let a n in
@@ -335,9 +335,9 @@ word gone?
     end
 end
 
-#wait-for [*, files | files_len] -> [* | ok]
 # Waits until the scratch files (names split at spaces) are there and not
 # empty, 10 s at most.
+[*, files:ptr | files_len:int] -> [* | ok:bool]
 word wait-for
     split_ws
     let sl in
@@ -350,8 +350,8 @@ word wait-for
     end
 end
 
-#wait-gone [*, files | files_len] -> [*]
 # Each file's process ends (10 s at most), else the test fails.
+[*, files:ptr | files_len:int] -> [*]
 word wait-gone
     split_ws
     let sl in
@@ -451,8 +451,8 @@ end
     end
 end
 
-#sl-of [*, text | text_len] -> [* | sl]
 # The words of the text (split at spaces), a string list of copies.
+[*, text:ptr | text_len:int] -> [* | sl:ptr]
 word sl-of
     split_ws
     let sl in
@@ -462,8 +462,8 @@ word sl-of
     end
 end
 
-#paths [*, names | names_len] -> [* | sl]
 # The scratch paths of the names (split at spaces), a string list.
+[*, names:ptr | names_len:int] -> [* | sl:ptr]
 word paths
     split_ws
     let sl in
@@ -473,9 +473,9 @@ word paths
     end
 end
 
-#rel-lines [* | sl] -> [*, addr | len]
 # The list's paths from the scratch directory, a line each (a new string);
 # the list is freed.
+[* | sl:ptr] -> [*, addr:ptr | len:int]
 word rel-lines
     let sl in
         "" sl strlist_len for i in
@@ -544,17 +544,17 @@ test "build-copy, build-run and build-sh"
     "exit 5" build-sh 5 assert=
 end
 
-#targets-prog [*] -> [*]
 # Writes and builds tgt, a target table: all (no code of its own) on app
 # and check; app (app.out from gen.out) on gen (gen.out from in.txt);
 # check (no outputs); after on fail (status 4); loop1 and loop2 on each
 # other; missing on a target that is not there.
+[*] -> [*]
 word targets-prog
     "tgt.sl" "import stdlib.sl
 import build.sl
-#gen [*] -> [* | code]
+[*] -> [* | code:any]
 word gen \"gen ran\" puts \"in.txt\" \"gen.out\" build-copy end
-#app [*] -> [* | code]
+[*] -> [* | code:any]
 word app \"app ran\" puts \"cat gen.out > app.out\" build-sh end
 word main
     targets-new
@@ -573,8 +573,8 @@ end
     "tgt.sl --no-cache -o tgt" comp ok
 end
 
-#tgt [*, args | args_len] -> [*]
 # Runs tgt in the scratch directory with the arguments.
+[*, args:ptr | args_len:int] -> [*]
 word tgt let a n in "./tgt" prog a n args run end end
 
 test "compilation-expect: a known message is no result"
@@ -644,19 +644,19 @@ test "a target table"
     code 2 assert= err "build: no target 'nope'\n" assert-str=
 end
 
-#ctgt-prog [*] -> [*]
 # Writes and builds ctgt, whose targets are compilations: one and two, a
 # group progs of both, three (on the copy of one that the command cp
 # makes), bad (does not compile); opt prints an option and the arguments
 # after --.
+[*] -> [*]
 word ctgt-prog
     "ctgt.sl" "import stdlib.sl
 import build.sl
-#c [*, name | name_len] -> [* | c]
+[*, name:ptr | name_len:int] -> [* | c:any]
 word c
     let a n in compilation-new a n \".sl\" str_cat compilation-add-file \"bin/\" a n str_cat compilation-output end
 end
-#opt [*] -> [* | code]
+[*] -> [* | code:any]
 word opt
     \"MODE\" build-option puti \" \" write_buf puts
     build-arguments dup \"|\" join puts strlist_free
@@ -684,8 +684,8 @@ end
     "ctgt.sl --no-cache -o ctgt" comp ok
 end
 
-#ctgt [*, args | args_len] -> [*]
 # Runs ctgt in the scratch directory with the arguments.
+[*, args:ptr | args_len:int] -> [*]
 word ctgt let a n in "./ctgt" prog a n args "L2S" compiler-path path_abs cmd_env run end end
 
 test "targets made by compilations"
@@ -727,9 +727,9 @@ test "targets made by compilations"
     code 2 assert= out "" assert-str= err "build: no option 'MODES=1'\n" assert-str=
 end
 
-#l2-in [*, dir, dir_len, args | args_len] -> [*]
 # Runs the l2 entry point in DIR (in the scratch directory) with the
 # arguments, its cache in the scratch directory and l2s its compiler.
+[*, dir:ptr, dir_len:int, args:ptr | args_len:int] -> [*]
 word l2-in
     let d dn a an in
         "l2" root-path cmd_new a an args
@@ -739,9 +739,9 @@ word l2-in
     end
 end
 
-#build-in-dir [*, dir, dir_len, args | args_len] -> [*]
 # Runs l2s in DIR (in the scratch directory) with the arguments, its cache
 # in the scratch directory and an L2S of another compiler set.
+[*, dir:ptr, dir_len:int, args:ptr | args_len:int] -> [*]
 word build-in-dir
     let d dn a an in
         d dn scratch-path l2s-in a an args
@@ -871,9 +871,9 @@ test "examples/build_demo"
     code 0 assert= "demo/build" scratch-path exists? assert-false
 end
 
-#meta-in [*, args | args_len] -> [*]
 # Runs l2s in w (in the scratch directory) with the arguments, some text
 # its stdin, its cache in the scratch directory.
+[*, args:ptr | args_len:int] -> [*]
 word meta-in
     let a an in
         "w" scratch-path l2s-in a an args
@@ -883,9 +883,9 @@ word meta-in
     end
 end
 
-#no-cores [*] -> [*]
 # No core files from the programs this test starts (crash.sl's would be
 # another file of w, with another name and text each time).
+[*] -> [*]
 word no-cores
     16 alloc
     let lim in
@@ -896,8 +896,8 @@ word no-cores
     end
 end
 
-#fresh-w [*] -> [*]
 # w, new, with the programs the command lines name.
+[*] -> [*]
 word fresh-w
     no-cores
     "rm -rf '" "w" scratch-path str_cat "'" str_cat sh-ok
@@ -906,12 +906,12 @@ word fresh-w
     write-scratch 2drop
     "w/bad.sl" "import stdlib.sl\nword main nosuchword 0 end\n" write-scratch 2drop
     "w/warn.sl" "import stdlib.sl\nword main 1 while 1 do end 0 end\n" write-scratch 2drop
-    "w/lib.sl" "#three [*] -> [* | n]\nword three 3 end\nexport three\n" write-scratch 2drop
+    "w/lib.sl" "[*] -> [* | n:int]\nword three 3 end\nexport three\n" write-scratch 2drop
     "w/crash.sl" "import stdlib.sl\nword main 0 @ end\n" write-scratch 2drop
 end
 
-#w-files [*] -> [*, addr | len]
 # What is in w but the build cache, with checksums.
+[*] -> [*, addr:ptr | len:int]
 word w-files
     "cd '" "w" scratch-path str_cat "' && find . -name .l2cache -prune -o -type f -print | sort | xargs -d '\\n' sha256sum" str_cat
     "sh" cmd_new "-c" cmd_arg -rot cmd_arg run
@@ -962,13 +962,13 @@ end\n" "w/tools" mkdir-scratch 2drop write-scratch 2drop
     compiler-path path_abs "\nw\n" str_cat
     let ha hn in
         "a.sl --metaprogram tools/both.sl -O2" meta-in
-        code 10 assert= out ha hn "a.sl\n-O2\n[info] built with spaces\n" str_cat assert-str= err "" assert-str=
+        code 10 assert= out ha hn "--no-effects\na.sl\n-O2\n[info] built with spaces\n" str_cat assert-str= err "" assert-str=
         "w/with spaces" scratch-path is_file? assert-true
         "--metaprogram=tools/both.sl bad.sl" meta-in
         code 11 assert= err "nosuchword" assert-contains
         # (another metaprogram among the arguments: it is the compiler's)
         "--metaprogram default --metaprogram tools/both.sl a.sl" meta-in
-        code 10 assert= out ha hn "a.sl\n[info] built with spaces\n" str_cat assert-str=
+        code 10 assert= out ha hn "--no-effects\na.sl\n[info] built with spaces\n" str_cat assert-str=
     end
     # (a comment, and one after --)
     "a.sl --/metaprogram nosuch --run -- --metaprogram nosuch" meta-in
@@ -982,7 +982,7 @@ test "--metaprogram's errors"
     "a.sl --metaprogram" meta-in
     code 2 assert= err "[error] argument --metaprogram: expected one argument\n" assert-str=
     # (--help with another option: that option's help, as for every option)
-    "--metaprogram default --help" meta-in
+    compiler-path cmd_new "--metaprogram default --help" args run
     code 0 assert= out "--metaprogram FILE\n" assert-starts-with
     "--metaprogram bad.sl a.sl" meta-in
     code 1 assert= err "nosuchword" assert-contains

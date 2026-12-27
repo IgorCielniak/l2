@@ -103,6 +103,10 @@
                   "name": "variable.parameter.l2"
                 },
                 {
+                  "match": "(?<=:)(r[a-ds][xip]|r[0-9]+|[xy]mm[0-9]+)\\b",
+                  "name": "variable.language.register.asm.l2"
+                },
+                {
                   "match": "[A-Za-z_][\\w.-]*",
                   "name": "support.type.l2"
                 }
@@ -114,35 +118,6 @@
     },
     "comments": {
       "patterns": [
-        {
-          "comment": "#name [inputs] -> [outputs]: a word's stack effect",
-          "match": "(#)([^\\s#\\[]+)([ \\t]+\\[.*)$",
-          "name": "comment.line.number-sign.effect.l2",
-          "captures": {
-            "1": {
-              "name": "punctuation.definition.comment.l2"
-            },
-            "2": {
-              "name": "entity.name.function.l2"
-            },
-            "3": {
-              "patterns": [
-                {
-                  "match": "->",
-                  "name": "keyword.operator.arrow.l2"
-                },
-                {
-                  "match": "\\.\\.\\.|[*|]",
-                  "name": "keyword.operator.effect.l2"
-                },
-                {
-                  "match": "[\\[\\],]",
-                  "name": "punctuation.separator.effect.l2"
-                }
-              ]
-            }
-          }
-        },
         {
           "match": "(#).*$",
           "name": "comment.line.number-sign.l2",
@@ -268,7 +243,7 @@
       "name": "entity.name.function.pointer.l2"
     },
     "asm-definition": {
-      "comment": ":asm NAME [operands] [( effects )] { raw assembly } ;",
+      "comment": ":asm NAME [( effects )] { raw assembly } ;",
       "begin": "(?:(?<![^\\s()\\[\\]{};,\\\"'`])(inline|preserve)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+)?(?<![^\\s()\\[\\]{};,\\\"'`])(:asm)(?![^\\s()\\[\\]{};,#\\\"'`])(?:\\s+([^\\s()\\[\\]{};,#\\\"'`]+))?",
       "beginCaptures": {
         "1": {
@@ -285,41 +260,6 @@
       "patterns": [
         {
           "include": "#comments"
-        },
-        {
-          "comment": "[*, a:rax | b:rbx] -> [* | c:rax]",
-          "begin": "\\[",
-          "end": "\\]",
-          "beginCaptures": {
-            "0": {
-              "name": "punctuation.section.brackets.begin.l2"
-            }
-          },
-          "endCaptures": {
-            "0": {
-              "name": "punctuation.section.brackets.end.l2"
-            }
-          },
-          "patterns": [
-            {
-              "match": "([^\\s\\[\\]{}|,:*][^\\s\\[\\]{}|,:]*)(?::([^\\s\\[\\]{}|,:]+(?=:)))?(?::([^\\s\\[\\]{}|,:]+))?",
-              "captures": {
-                "1": {
-                  "name": "variable.parameter.l2"
-                },
-                "2": {
-                  "name": "storage.type.l2"
-                },
-                "3": {
-                  "name": "variable.language.register.asm.l2"
-                }
-              }
-            }
-          ]
-        },
-        {
-          "match": "->",
-          "name": "keyword.operator.arrow.l2"
         },
         {
           "begin": "\\(",
@@ -515,8 +455,8 @@
           }
         },
         {
-          "comment": "kind NAME BASE, kind NAME (K1 K2 ...)",
-          "match": "^\\s*(kind)\\s+([^\\s()\\[\\]{};,#\\\"'`]+)(?=\\s+[(A-Za-z_])",
+          "comment": "type NAME BASE, type NAME (T1 T2 ...)",
+          "match": "^\\s*(type)\\s+([^\\s()\\[\\]{};,#\\\"'`]+)(?=\\s+[(A-Za-z_])",
           "captures": {
             "1": {
               "name": "storage.type.kind.l2"

@@ -18,7 +18,7 @@ This word takes a user and an amount. Both are numbers:
 ```l2
 import stdlib.sl
 
-#charge [*, user | amount] -> [*]
+[*, user:int | amount:int] -> [*]
 word charge
   let user amount in "user " write_buf user puti " pays " write_buf amount puti cr end
 end
@@ -38,7 +38,7 @@ program compiles without a word, and it runs.
 
 ## A kind of its own
 
-`kind NAME BASE` makes a new kind over another one. An item of an effect comment is `name` or
+`type NAME BASE` makes a new kind over another one. An item of an effect is `name` or
 `name:kind`. `as` says which kind the value on top of the stack is:
 
 <!-- file: charge2.sl -->
@@ -47,10 +47,10 @@ program compiles without a word, and it runs.
 # docs:skip-check (it has a mistake on purpose)
 import stdlib.sl
 
-kind User int
-kind Cents int
+type User int
+type Cents int
 
-#charge [*, user:User | amount:Cents] -> [*]
+[*, user:User | amount:Cents] -> [*]
 word charge
   let user amount in "user " write_buf user as int puti " pays " write_buf amount as int puti cr end
 end
@@ -68,19 +68,18 @@ l2s charge2.sl -o charge2
 ```
 
 ```text
-warning[warning-kinds]: 'charge' takes user:User, but gets a Cents; write `as User` if it is one
+error[warning-kinds]: 'charge' takes user:User, but gets a Cents; write `as User` if it is one
   --> /home/you/charge2.sl:13:27
      |
   13 |   1250 as Cents 7 as User charge
      |                           ^^^^^^
-warning[warning-kinds]: 'charge' takes amount:Cents, but gets a User; write `as Cents` if it is one
+error[warning-kinds]: 'charge' takes amount:Cents, but gets a User; write `as Cents` if it is one
   --> /home/you/charge2.sl:13:27
      |
   13 |   1250 as Cents 7 as User charge
      |                           ^^^^^^
 
-2 warning(s) emitted
-[info] built charge2
+2 error(s) emitted
 ```
 
 Each warning names the word that was called, the input that does not fit, and what it got
@@ -89,8 +88,9 @@ instead. Put the two in the right order, and the warnings are gone.
 `puti` prints an `int`. A `User` is none, so `charge` says `as int` before it. That is a word more,
 and it is what tells you of a `1.5 puti` or of a printed address.
 
-It is only a warning: the program is built. `--check` looks at a program without building it,
-and makes these warnings errors. Use it in your editor and in CI:
+A wrong argument is an error when the called word has an effect with types: the program is not
+built. `--check` looks at a program without building it, and makes the other warnings about types
+errors too. Use it in your editor and in CI:
 
 <!-- varies: charge2.sl -->
 
@@ -116,10 +116,10 @@ error, so it does not even build. Read what the compiler says, and mend `main`.
 ```l2 start
 import stdlib.sl
 
-kind User int
-kind Cents int
+type User int
+type Cents int
 
-#charge [*, user:User | amount:Cents] -> [*]
+[*, user:User | amount:Cents] -> [*]
 word charge
   let user amount in "user " write_buf user as int puti " pays " write_buf amount as int puti cr end
 end
@@ -141,7 +141,7 @@ user 7 pays 1250
 
 1. The kinds are right: 1250 are cents, and 7 is a user. `charge` wants them the other way
    round.
-2. The effect comment of `charge` reads from left to right as you write the values: first
+2. The effect of `charge` reads from left to right as you write the values: first
    the user, then the amount.
 
 </details>
@@ -152,10 +152,10 @@ user 7 pays 1250
 ```l2 solution
 import stdlib.sl
 
-kind User int
-kind Cents int
+type User int
+type Cents int
 
-#charge [*, user:User | amount:Cents] -> [*]
+[*, user:User | amount:Cents] -> [*]
 word charge
   let user amount in "user " write_buf user as int puti " pays " write_buf amount as int puti cr end
 end
@@ -184,14 +184,14 @@ kind fits everywhere, so old code goes on to work. The rules are short:
 ```l2
 import stdlib.sl
 
-kind Cents int
+type Cents int
 
-#show [* | c:Cents] -> [*]
+[* | c:Cents] -> [*]
 word show
   let c in c 100 / as int puti '.' putc c 100 % let r in r 10 < if '0' putc end r as int puti end cr end
 end
 
-#read-price [*] -> [* | n:int]
+[*] -> [* | n:int]
 word read-price 305 end
 
 word main
@@ -218,7 +218,7 @@ compiler cannot know it. The word takes both as plain numbers, and gives the res
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/till.sl)
-#line-price [*, n:Count, item:Item | e:Extra] -> [* | c:Cents]
+[*, n:Count, item:Item | e:Extra] -> [* | c:Cents]
 word line-price
   extras-price swap price +       #: [*, n:Count | each:Cents]
   as int swap as int * as Cents
@@ -235,10 +235,10 @@ where you had to think about the stack: the next reader will have to think there
 # docs:skip-check (it has a mistake on purpose)
 import stdlib.sl
 
-#frame [*, w:int | h:int] -> [*, area:int | edge:int]
+[*, w:int | h:int] -> [*, area:int | edge:int]
 word frame
-  over over *         #: [*, w, h | area]
-  -rot + 2 *          #: [* | edge]
+  over over *         #: [*, w:int, h:int | area:int]
+  -rot + 2 *          #: [* | edge:int]
 end
 
 word main 3 4 frame puti cr puti cr 0 end
@@ -252,8 +252,8 @@ l2s area.sl -o area
 warning[warning-stack-checkpoint]: the stack has 2 cells here, not 1: [*, int | int]
   --> /home/you/area.sl:7:23
     |
-  7 |   -rot + 2 *          #: [* | edge]
-    |                       ^^^^^^^^^^^^^
+  7 |   -rot + 2 *          #: [* | edge:int]
+    |                       ^^^^^^^^^^^^^^^^^
 
 1 warning(s) emitted
 [info] built area
@@ -267,15 +267,15 @@ The first checkpoint holds. The second one forgot `area`.
 
 `total` shall leave the price of n cups. The compiler does not let you multiply a `Count`
 and a `Cents`, and it is right: only you know that the result is a price. Tell it. There is
-only the comment yet. Write the whole word.
+only the effect yet. Write the whole word.
 
 ```l2 start
 import stdlib.sl
 
-kind Count int
-kind Cents int
+type Count int
+type Cents int
 
-#total [*, n:Count | each:Cents] -> [* | c:Cents]
+[*, n:Count | each:Cents] -> [* | c:Cents]
 ```
 
 ```l2 tests
@@ -304,10 +304,10 @@ end
 ```l2 solution
 import stdlib.sl
 
-kind Count int
-kind Cents int
+type Count int
+type Cents int
 
-#total [*, n:Count | each:Cents] -> [* | c:Cents]
+[*, n:Count | each:Cents] -> [* | c:Cents]
 word total
   as int swap as int * as Cents
 end
@@ -327,7 +327,7 @@ import enum.sl
 
 enum Item coffee tea cake end
 
-#price [* | item:Item] -> [* | cents]
+[* | item:Item] -> [* | cents:int]
 word price
   match
     [Item.coffee] => 250
@@ -351,7 +351,7 @@ coffee tea cake
 ```
 
 `Item.name` gives the member's name, and `Item.count` how many there are. The loop's `i` is an
-`int`, so it needs `as Item`. Here a literal does not help: `1 price` is a warning, because
+`int`, so it needs `as Item`. Here a literal does not help: `1 price` is an error, because
 `Item.tea` says more than `1`.
 
 `match` helps as well. When you add a member and forget a clause, the compiler tells you:
@@ -365,7 +365,7 @@ import enum.sl
 
 enum Item coffee tea cake juice end
 
-#price [* | item:Item] -> [* | cents]
+[* | item:Item] -> [* | cents:int]
 word price
   match
     [Item.coffee] => 250
@@ -405,7 +405,7 @@ import enum.sl
 
 enum Item coffee tea cake juice end
 
-#price [* | item:Item] -> [* | cents:int]
+[* | item:Item] -> [* | cents:int]
 word price
   match
     [Item.coffee] => 250
@@ -444,7 +444,7 @@ import enum.sl
 
 enum Item coffee tea cake juice end
 
-#price [* | item:Item] -> [* | cents:int]
+[* | item:Item] -> [* | cents:int]
 word price
   match
     [Item.coffee] => 250
@@ -470,7 +470,7 @@ import enum.sl
 
 bits Extra milk sugar takeaway end
 
-#extras-price [* | e:Extra] -> [* | cents]
+[* | e:Extra] -> [* | cents:any]
 word extras-price
   let e in
     0
@@ -497,7 +497,7 @@ no sugar
 ```
 
 What `bor` and `band` of two `Extra` leave is an `Extra` again. To compare an `Item` with an
-`Extra` is a warning, as it is to pass one where the other is asked.
+`Extra` is a warning, and it is an error to pass one where the other is asked.
 
 ### Try it: neither milk nor sugar
 
@@ -512,7 +512,7 @@ import enum.sl
 
 bits Extra milk sugar takeaway end
 
-#plain? [* | e:Extra] -> [* | yes:flag]
+[* | e:Extra] -> [* | yes:bool]
 word plain?
   # your code goes here
 end
@@ -555,7 +555,7 @@ import enum.sl
 
 bits Extra milk sugar takeaway end
 
-#plain? [* | e:Extra] -> [* | yes:flag]
+[* | e:Extra] -> [* | yes:bool]
 word plain?
   Extra.milk Extra.sugar bor band 0 ==
 end
@@ -572,7 +572,7 @@ for `as`. After it, the rest of the program works with real items:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/till.sl)
-#item-named [* | name:str] -> [*, item:Item | ok:flag]
+[* | name:str] -> [*, item:Item | ok:bool]
 word item-named
   let name:str in
     Item.count for i in
@@ -601,7 +601,7 @@ import enum.sl
 
 enum Season spring summer autumn winter end
 
-#season-named [* | name:str] -> [*, s:Season | ok:flag]
+[* | name:str] -> [*, s:Season | ok:bool]
 word season-named
   let name:str in
     Season.count for i in
@@ -645,7 +645,7 @@ import enum.sl
 
 enum Season spring summer autumn winter end
 
-#season-named [* | name:str] -> [*, s:Season | ok:flag]
+[* | name:str] -> [*, s:Season | ok:bool]
 word season-named
   let name:str in
     Season.count for i in
@@ -664,7 +664,7 @@ right kind.
 ## Handles: the Fd
 
 The kernel gives an open file a small number, a *file descriptor*. `stdlib.sl` has
-`kind Fd int` for it, and the words of `io.sl`, `fs.sl` and `net.sl` take and leave an `Fd`:
+`type Fd int` for it, and the words of `io.sl`, `fs.sl` and `net.sl` take and leave an `Fd`:
 
 <!-- file: fd.sl -->
 
@@ -673,8 +673,8 @@ The kernel gives an open file a small number, a *file descriptor*. `stdlib.sl` h
 import stdlib.sl
 import fs.sl
 
-#finish [*, fd:Fd | n:int] -> [*]
 # Says how many bytes were written, and closes the file.
+[*, fd:Fd | n:int] -> [*]
 word finish let fd n in fd as int puti " bytes" puts n close ignore end end
 
 word main
@@ -690,14 +690,13 @@ l2s fd.sl -o fd
 ```
 
 ```text
-warning[warning-kinds]: 'close' takes fd:Fd, but gets an int; write `as Fd` if it is one
+error[warning-kinds]: 'close' takes fd:Fd, but gets an int; write `as Fd` if it is one
   --> /home/you/fd.sl:7:56
     |
   7 | word finish let fd n in fd as int puti " bytes" puts n close ignore end end
     |                                                        ^^^^^
 
-1 warning(s) emitted
-[info] built fd
+1 error(s) emitted
 ```
 
 The names in `finish` are mixed up. At run time the word would close the descriptor whose number
@@ -716,7 +715,7 @@ own declaration then uses it:
 ```l2
 import stdlib.sl
 
-kind FILE ptr
+type FILE ptr
 
 extern FILE *fopen(const char *path, const char *mode)
 extern int fputs(const char *text, FILE *f)
@@ -739,7 +738,7 @@ written
 ```
 
 `f` has the kind `FILE`, because that is what `fopen` returns. Another library's handle in
-its place is a warning:
+its place is an error:
 
 <!-- file: handles.sl -->
 
@@ -747,8 +746,8 @@ its place is a warning:
 # docs:skip-check (it has a mistake on purpose)
 import stdlib.sl
 
-kind FILE ptr
-kind DIR ptr
+type FILE ptr
+type DIR ptr
 
 extern DIR *opendir(const char *path)
 extern int fclose(FILE *f)
@@ -764,14 +763,13 @@ l2s handles.sl -o handles
 ```
 
 ```text
-warning[warning-kinds]: 'fclose' takes FILE *f, but gets a DIR
+error[warning-kinds]: 'fclose' takes FILE *f, but gets a DIR
   --> /home/you/handles.sl:11:23
      |
   11 |   "/tmp" drop opendir fclose drop
      |                       ^^^^^^
 
-1 warning(s) emitted
-[info] built handles
+1 error(s) emitted
 ```
 
 One thing is not caught. A plain `ptr`, such as a string's address, fits every kind over `ptr`
@@ -781,12 +779,12 @@ address of which you said nothing. And `0` fits, as C's `NULL` does, so test wha
 ## The whole program
 
 `sell` uses all of it. Its inputs are a `Count`, an `Item` and an `Extra`, and no two of them can
-change places without a warning:
+change places without an error:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/till.sl)
-#sell [*, n:Count, item:Item | e:Extra] -> [*]
 # Prints the order's line, adds it to the total and to the log.
+[*, n:Count, item:Item | e:Extra] -> [*]
 word sell
   let n item e in
     n item e line-price let price in
@@ -837,7 +835,7 @@ total 11.00
    file, from a calculation. Say it with `as`, once, where it is made.
 3. Do you change one unit into another? Take it as an `int`, calculate, and give the result its
    kind, in a word of its own, as `line-price` does.
-4. Do two words disagree about what a cell is? Then one effect comment is wrong. Correct the
+4. Do two words disagree about what a cell is? Then one effect is wrong. Correct the
    comment. `as` would only hide it.
 
 `l2s --explain warning-kinds` has the rules in short. `-W no-kinds` turns the warnings off, for
@@ -859,10 +857,10 @@ one build of code that is not yours. `l2s --emit-kinds FILE` lists the kinds of 
 ```l2
 import stdlib.sl
 
-kind Cents int
-kind Percent int
+type Cents int
+type Percent int
 
-#tip [*, total:Cents | percent:Percent] -> [* | c:Cents]
+[*, total:Cents | percent:Percent] -> [* | c:Cents]
 word tip as int swap as int * 100 / as Cents end
 
 word main
@@ -881,14 +879,14 @@ end
 import stdlib.sl
 import float.sl
 
-kind Celsius float
-kind Kelvin float
+type Celsius float
+type Kelvin float
 
-#kelvin [* | c:Celsius] -> [* | k:Kelvin]
+[* | c:Celsius] -> [* | k:Kelvin]
 word kelvin as float 273.15 + as Kelvin end
 
 word main
-  20.0 as Celsius kelvin fputln
+  20.0 as Celsius kelvin as float fputln
   0
 end
 ```

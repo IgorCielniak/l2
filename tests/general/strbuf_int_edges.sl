@@ -5,8 +5,8 @@
 import stdlib.sl
 import strbuf.sl
 
-#digits [*, to:ptr | n:int] -> [* | len:int]
 # The digits of the unsigned n, the simple way.
+[*, to:ptr | n:int] -> [* | len:int]
 word digits
     let to n in
         1 n while dup 10 u>= do 10 u/ swap 1 + swap end drop
@@ -17,8 +17,8 @@ word digits
     end
 end
 
-#in-room [*, want:ptr, len:int, room:int, n:int | signed:flag] -> [* | ok:flag]
 # n appended to a buffer of 64 bytes with that room left, then a letter.
+[*, want:ptr, len:int, room:int, n:int | signed:bool] -> [* | ok:bool]
 word in-room
     let want len room n signed in
         64 strbuf_new
@@ -38,8 +38,8 @@ word in-room
     end
 end
 
-#bad-rooms [*, n:int | signed:flag] -> [* | count:int]
 # How many of the rooms 0 to 24 it is wrong in.
+[*, n:int | signed:bool] -> [* | count:int]
 word bad-rooms
     let n signed in
         32 alloc let want in
@@ -53,7 +53,7 @@ word bad-rooms
     end
 end wrapping
 
-#count-bad [*] -> [* | count:int]
+[*] -> [* | count:int]
 word count-bad
     0 1 let bad low in
         # (from 10^k to 10^(k + 1) - 1, those of 20 digits up to 2^64 - 1)

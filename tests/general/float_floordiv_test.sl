@@ -3,10 +3,10 @@
 import stdlib.sl
 import float.sl
 
-#show [* | xf] -> [*]
+[* | xf:float] -> [*]
 word show f>str_short write_buf space end
 
-#case [*, x | y] -> [*]
+[*, float | y:float] -> [*]
 word case
   let x y in
     x show y show x y ffloordivmod swap show show

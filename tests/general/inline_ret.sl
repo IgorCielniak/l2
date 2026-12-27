@@ -6,14 +6,14 @@ import arr.sl
 import arena.sl
 import except.sl
 
-#cap [* | n] -> [* | r]
+[* | n:int] -> [* | r:int]
 inline word cap
     dup 3 > if drop 7 ret end
     1 +
 end
 
-#deep [* | a] -> [* | r]
 # Out of a loop in a let in a let, with a defer in each.
+[* | a:int] -> [* | r:int]
 inline word deep
     let a in
         defer "A" write_buf end
@@ -32,12 +32,12 @@ inline word deep
     end
 end
 
-#count [*] -> [* | n]
+[*] -> [* | n:int]
 inline word count
     0 while dup 9 < do dup 4 == if ret end 1 + end
 end
 
-#kinds [* | x] -> [* | r]
+[* | int] -> [* | r:any]
 inline word kinds
     match
         [0] => 100
@@ -49,15 +49,15 @@ inline word kinds
     1 +
 end
 
-#twice [* | n] -> [* | r]
 # Two inline words deep, a ret in each.
+[* | n:int] -> [* | r:int]
 inline word twice
     dup 0 == if drop 1000 ret end
     cap cap dup 7 == if ret end
     100 +
 end
 
-#closed [* | n] -> [* | r]
+[* | n:int] -> [* | r:bool]
 inline word closed
     let n in
         arena-scope
@@ -67,14 +67,14 @@ inline word closed
     end
 end
 
-#quoted [* | n] -> [* | r]
 # The ret of a quotation in it is the quotation's.
+[* | n:int] -> [* | r:int]
 inline word quoted
     let n in n q( let x in x 2 > if 50 ret end 60 end ) qcall end
     dup 50 == if 1 + ret end
 end
 
-#frames [* | x] -> [*]
+[* | int] -> [*]
 word frames
     let x in
         5 x let y z in
@@ -93,8 +93,8 @@ end
 # (small: copied into its callers in turn)
 word small cap end
 
-#cleanup [* | n] -> [*]
 # In a defer, a try and a condition.
+[* | n:int] -> [*]
 word cleanup
     let n in
         defer n cap puti cr end

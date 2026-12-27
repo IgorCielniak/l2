@@ -2,6 +2,7 @@ import stdlib.sl
 
 # Sieve of Eratosthenes over 20 million bytes, three times; prints the
 # number of primes below 20 million.
+[*, n:int | buf:ptr] -> [* | any]
 word sieve
     let n buf in
         n for buf r@ 1 - + 1 u8! end

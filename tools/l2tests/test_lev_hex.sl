@@ -3,8 +3,8 @@
 
 import ./lev_screen.sl
 
-#started [*, rows | cols] -> [*]
 # The editor on a small file.
+[*, rows:int | cols:int] -> [*]
 word started
     let rows cols in
         "p.txt" "some text\n" write-scratch 2drop
@@ -13,8 +13,8 @@ word started
     end
 end
 
-#at-attr [*, row | col] -> [* | attr]
 # How the cell there is drawn.
+[*, row:int | col:int] -> [* | attr:int]
 word at-attr g_lev_vt @ -rot vt_cell vt_cell_attr end
 
 # A PNG of 2x1 pixels, its parts at 0, 8 (IHDR), 33 (IDAT), 57 (IEND).

@@ -7,15 +7,15 @@ import ../../stdlib/arena.sl
 # (The writes out of bounds are those of an :asm word, which --check-memory=full
 # does not check as they happen: the report is the same there.)
 
-#put-byte [*, addr:ptr | byte] -> [*]
-:asm put-byte [*, addr:ptr:rax | byte:rcx] -> [*] { mov [rax], cl } ;
+[*, addr:ptr:rax | byte:any:rcx] -> [*]
+:asm put-byte { mov [rax], cl } ;
 
-#scribble [*, addr | n] -> [*]
 # Writes byte n of the block.
+[*, addr:ptr | n:int] -> [*]
 word scribble + 1 put-byte end
 
-#round [* | arena] -> [* | chunks]
 # A block written one past its end, released: the arena's chunks then.
+[* | arena:ptr] -> [* | chunks:int]
 word round
     dup arena_mark
     let a m in

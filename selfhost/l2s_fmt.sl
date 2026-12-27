@@ -44,12 +44,13 @@ global fv-blind         # the definition last told not to be followed
 global fv-lost          # an unknown word that is why
 global fv-now           # the record whose word is being made
 
+[* | int] -> [* | FormatCall]
 inline word fv-rec FormatCall.size * fv-tab @ + as FormatCall end
 
 # ---- The format
 
-#fv-after [*, a, n | i] -> [* | i']
 # Past the flags and digits at i.
+[*, a:ptr, n:int | i:int] -> [* | i:any]
 word fv-after
     let a n i in
         while i n < and-if a i + u8@ match [48..57 | '-' | '+' | ' ' | '#'] => 1 [_] => 0 end end do 1 i+! end
@@ -57,9 +58,9 @@ word fv-after
     end
 end
 
-#fv-next [*, a, n | i] -> [*, stars, at | next]
 # The placeholder after the % before i: how many `*`, where its letter is
 # (the end: none), and what follows it.
+[*, a:ptr, n:int | i:int] -> [*, stars:any, at:any | next:int]
 word fv-next
     0 let a n i stars in
         a n i fv-after i!
@@ -73,8 +74,8 @@ word fv-next
     end
 end
 
-#fv-takes [* | letter] -> [* | cells]
 # The cells a letter takes.
+[* | letter:int] -> [* | cells:int]
 word fv-takes
     match
         ['s'] => 2
@@ -83,9 +84,9 @@ word fv-takes
     end
 end
 
-#fv-scan [*, a, n | to] -> [*, cells, shown | count]
 # The arguments of a literal's text: their cells, how many are a %v's, and
 # their count; their letters at to, when it is not 0.
+[*, a:ptr, n:int | to:ptr] -> [*, cells:any, shown:any | count:int]
 word fv-scan
     0 0 0 0
     let a n to i cells shown count in
@@ -118,12 +119,12 @@ end
 
 # ---- A call read
 
-#fv-literal? [*] -> [* | flag]
 # The token before was a string literal.
+[*] -> [* | bool]
 word fv-literal? fv-litc @ 1 + tok-count @ == fv-lit @ 0 != and end
 
-#fv-find [*] -> [* | rec:FormatCall]
 # The record of the call the token is (0: none), the last made first.
+[*] -> [* | rec:FormatCall]
 word fv-find
     fv-n @ let i in
         while i do
@@ -134,8 +135,8 @@ word fv-find
     end
 end
 
-#fv-name [* | rec:FormatCall] -> [*, addr | n]
 # Its word's name (in ct-tb's text, kept).
+[* | rec:FormatCall] -> [*, addr:ptr | n:int]
 word fv-name
     ct-tb-n @
     let r s in
@@ -144,8 +145,8 @@ word fv-name
     end
 end
 
-#fv-call [* | entry] -> [*]
 # A call of a word that takes a format, being compiled.
+[* | entry:Entry] -> [*]
 word fv-call
     drop
     fv-literal? not if ret end
@@ -191,14 +192,14 @@ word fv-call
         rc-st? if
             7 tok @ tok-len @ rc-name rc-put
         else
-            "    call " type tok @ tok-len @ put-name nl
+            "    call " put tok @ tok-len @ put-name nl
         end
         tok-len swap ! tok swap !
     end
 end
 
-#fv-ct [* | entry] -> [* | entry]
 # One in code the compile-time machine reads: in the REPL the program's.
+[* | entry:Entry] -> [* | entry:Entry]
 word fv-ct
     fv-literal? not if ret end
     fv-lit @ 1 + fv-litn @ 2 - 0 max 0 fv-scan drop nip 0 == if ret end
@@ -216,16 +217,16 @@ end
 
 global fv-hint          # the record fv-op found last
 
-#fv-is? [*, i, entry | pos] -> [* | flag]
 # Record i is of the call at the log's byte pos, in the entry's definition.
+[*, i:int, entry:Entry | pos:int] -> [* | bool]
 word fv-is?
     let i e pos in
         i fv-n @ < and-if i fv-rec let r:FormatCall in r.own@ e == r.pos@ pos == and end end
     end
 end
 
-#fv-op [*, op:LogOp | entry:Entry] -> [* | rec:FormatCall]
 # The record of the op, a call with a literal format (else 0).
+[*, op:LogOp | entry:Entry] -> [* | rec:FormatCall]
 word fv-op
     let o:LogOp e in
         o.a@ o.n@ fx-entry dup if Entry.flags@ 0x1000000000000 band end 0 == if 0 ret end
@@ -241,9 +242,9 @@ word fv-op
     end
 end
 
-#fv-effect [*, rec:FormatCall, addr | n] -> [*, in | out]
 # The cells the call takes and leaves: those its word's comment has besides
 # the `...`, and the format's arguments.
+[*, rec:FormatCall, addr:ptr | n:int] -> [*, in:int | out:int]
 word fv-effect
     fx-entry fx-read
     let r:FormatCall in
@@ -263,9 +264,9 @@ word fv-effect
     end
 end
 
-#fv-called [*, rec:FormatCall, addr, n, d | nd] -> [*]
 # The kinds after such a call: what is below its cells stays, what it
 # leaves has its comment's.
+[*, rec:FormatCall, addr:ptr, n:int, d:int | nd:int] -> [*]
 word fv-called
     let r a n d nd in
         r a n fv-effect
@@ -282,8 +283,8 @@ word fv-called
     end
 end
 
-#fv-see [*, i | d] -> [*]
 # The kinds of a call's values, the depth being d.
+[*, i:int | d:int] -> [*]
 word fv-see
     swap fv-rec
     let d r:FormatCall in
@@ -322,12 +323,12 @@ word fv-see
     end
 end
 
-#fv-seen [*, rec:FormatCall | k] -> [* | id]
 # The kind of an argument, a %v's (-1: not seen, 0: not known).
+[*, rec:FormatCall | k:int] -> [* | id:any]
 inline word fv-seen 8 * swap FormatCall.kinds@ + @ end
 
-#fv-cells [* | rec:FormatCall] -> [* | cells]
 # The cells its arguments take, by the kinds seen.
+[* | rec:FormatCall] -> [* | cells:any]
 word fv-cells
     let r:FormatCall in
         0
@@ -343,14 +344,14 @@ word fv-cells
     end
 end
 
-#fv-dead? [* | entry:Entry] -> [* | flag]
 # Not code of the program: compile-time code, or a definition another one
 # replaced.
+[* | entry:Entry] -> [* | bool]
 word fv-dead? dup ct-def? if drop 1 ret end dup Entry.name@ over Entry.name_len@ find-name != end
 
-#fv-follow [*] -> [*]
 # The definitions with a %v whose word is not made followed for the
 # values' kinds, again while an argument has other cells than was thought.
+[*] -> [*]
 word fv-follow
     fv-seeing 1 !
     8 for
@@ -389,9 +390,9 @@ word fv-follow
     fv-seeing 0 !
 end
 
-#fv-pending? [* | entry] -> [* | flag]
 # The definition has a %v whose word is not made (or what it leaves is asked
 # for: l2s_show.sl).
+[* | entry:Entry] -> [* | bool]
 word fv-pending?
     let e in
         e ko-asked? if 1 ret end
@@ -405,8 +406,8 @@ end
 
 # ---- The words made
 
-#fv-word [*, a, n, b | m] -> [* | text]
 # The name a b (a string), when a word has it, else 0.
+[*, a:ptr, n:int, b:ptr | m:int] -> [* | text:StrRec]
 word fv-word
     ct-tb-n @
     let a n b m s in
@@ -415,9 +416,9 @@ word fv-word
     end
 end
 
-#fv-helper [*, a | n] -> [* | text]
 # fmt.sl's word of the name, which an `import ... as` may have put a prefix
 # on.
+[*, a:ptr | n:int] -> [* | text:StrRec]
 word fv-helper
     let a n in
         a n find-name if a n ct-str ret end
@@ -433,9 +434,9 @@ word fv-helper
     end
 end
 
-#fv-how [* | id] -> [*, letter | word]
 # How a value of the kind is printed: the letter, and for a `v` the word's
 # name (0 0: nothing prints it).
+[* | id:int] -> [*, letter:int | word:StrRec|0]
 word fv-how
     let id in
         begin
@@ -478,8 +479,8 @@ word fv-how
     end
 end
 
-#fv-compile [*, a | n] -> [*]
 # A definition's text compiled, as at the literal's place.
+[*, a:ptr | n:int] -> [*]
 word fv-compile
     fv-now @
     let a n r:FormatCall in
@@ -493,8 +494,8 @@ word fv-compile
     end
 end
 
-#fv-place [*, rec:FormatCall | k] -> [*, from | at]
 # An argument's placeholder in the literal: past its %, and its letter.
+[*, rec:FormatCall | k:int] -> [*, from:ptr | at:any]
 word fv-place
     swap
     let k r:FormatCall in
@@ -520,8 +521,8 @@ word fv-place
     end
 end
 
-#fv-fail [*, k, msg | n] -> [*]
 # An error at a %v of the literal.
+[*, k:int, msg:ptr | n:int] -> [*]
 word fv-fail
     fv-now @
     let k ma mn r:FormatCall in
@@ -545,9 +546,9 @@ word fv-fail
     end
 end
 
-#fv-unknown [* | entry] -> [* | ref:Ref]
 # A word the definition names and there is none of (0: none): that is the
 # error.
+[* | entry:Entry] -> [* | ref:Ref]
 word fv-unknown
     let e in
         nrefs @ for i in
@@ -560,8 +561,8 @@ word fv-unknown
     end
 end
 
-#fv-tell [*, k | id] -> [*]
 # Why the argument's kind (or its lack) prints nothing.
+[*, k:int | id:int] -> [*]
 word fv-tell
     ct-tb-n @
     let k id s in
@@ -572,7 +573,7 @@ word fv-tell
             fv-now @ FormatCall.own@ let e in e fv-blind @ == if ret end fv-blind e ! fv-lost e fv-unknown ! fv-lost @ if ret end end
             "[format-kind-unknown] the kind of %v's value is not known: the stack of '" tb-append
             fv-now @ FormatCall.own@ dup Entry.name@ swap Entry.name_len@ fx-source-name tb-append
-            "' could not be followed to it; put the call in a word of its own, its inputs' kinds in its comment" tb-append
+            "' could not be followed to it; put the call in a word of its own, its inputs' types in its effect" tb-append
         else
             id kd-name fx-source-name
             let a n in
@@ -584,9 +585,9 @@ word fv-tell
     end
 end
 
-#fv-make [* | rec:FormatCall] -> [*]
 # The call's word: the addresses of the values' words put after them, and
 # the format printf reads.
+[* | rec:FormatCall] -> [*]
 word fv-make
     0 0
     let r:FormatCall words bad in
@@ -638,8 +639,8 @@ word fv-make
     end
 end
 
-#fv-shuffle [* | rec:FormatCall] -> [*]
 # The text that puts the words' addresses after their values.
+[* | rec:FormatCall] -> [*]
 word fv-shuffle
     let r:FormatCall in
         "let" tb-append
@@ -657,8 +658,8 @@ word fv-shuffle
     end
 end
 
-#fv-define [*] -> [*]
 # The words of the calls read since the last time.
+[*] -> [*]
 word fv-define
     0
     fv-n @ fv-done @ - for i in fv-done @ i + fv-rec FormatCall.shown@ if 1 + end end

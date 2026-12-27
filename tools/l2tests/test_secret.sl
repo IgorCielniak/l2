@@ -11,17 +11,17 @@ import hma.sl
 import gvars.sl
 import secret.sl
 sized_global key 32
-#heap [*] -> [*]
+[*] -> [*]
 word heap 32 halloc let b in b 7 ! b @ puti b 32 secret_wipe b hfree end end
-#local [*] -> [*]
+[*] -> [*]
 word local 0 let pin in 1234 pin! pin puti &pin 8 secret_wipe end end
-#glob [*] -> [*]
+[*] -> [*]
 word glob key 77 ! key @ puti key 32 secret_wipe end
 word main heap local glob \"abc\" \"abd\" secret_eq? puti cr 0 end
 "
 
-#count [*, text:ptr, text_len:int, part:ptr | part_len:int] -> [* | n:int]
 # How often the part is in the text.
+[*, text:ptr, text_len:int, part:ptr | part_len:int] -> [* | n:int]
 word count
     let t tn p pn in
         0
@@ -35,8 +35,8 @@ word count
     end
 end
 
-#body [*, asm:ptr, asm_len:int, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 # The code of a word, from its label to its ret.
+[*, asm:ptr, asm_len:int, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word body
     let a an n nn in
         a an "\n" n nn str_cat ":\n" str_cat index_of
@@ -48,8 +48,8 @@ word body
     end
 end
 
-#jumps [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The jumps of the code, their names one after the other.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word jumps
     lines let ls in
         64 strbuf_new

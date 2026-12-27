@@ -5,11 +5,11 @@ import libs/mux_api.sl
 
 const BATTERY "/sys/class/power_supply/BAT0/"
 
-#line-of [* | path:str] -> [* | text:str]
 # The first line of a file, "" when it cannot be read.
+[* | path:str] -> [* | text:str]
 word line-of file_read if '\n' str_cut drop 2drop else 2drop "" end end
 
-#colour [*, value:int, warn:int | bad:int] -> [* | style:str]
+[*, value:int, warn:int | bad:int] -> [* | style:str]
 word colour
     let v warn bad in
         v bad >= if "#[fg=red,bold]" elif v warn >= if "#[fg=yellow]" else "" end
@@ -18,7 +18,7 @@ end
 
 "load" 5000 q( "/proc/loadavg" line-of ' ' str_cut drop 2drop ) status-part
 
-#meminfo [* | name:str] -> [* | kib:int]
+[* | name:str] -> [* | kib:int]
 word meminfo
     let name:str in
         "/proc/meminfo" file_read ignore lines let all in

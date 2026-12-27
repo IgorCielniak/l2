@@ -10,8 +10,8 @@ import ./support.sl
 import ./sqlite_support.sl
 import ../../libs/dbview_edit.sl
 
-#shop [*] -> [* | f:DbvFile]
 # A new database, open for reading.
+[*] -> [* | f:DbvFile]
 word shop
     "shop.db" scratch-path let path:str in
         path exists? if path unlink drop end
@@ -39,12 +39,12 @@ word shop
     end
 end
 
-#shop-text [*] -> [*, addr | len]
 # All rows of the file.
+[*] -> [*, addr:ptr | len:int]
 word shop-text "shop.db" scratch-path 0 db-text end
 
-#other [*, n:int | name:str] -> [*]
 # Another program gives maker n a name.
+[*, n:int | name:str] -> [*]
 word other
     let n name:str in
         "shop.db" scratch-path sq_open_write let db:Sqlite in
@@ -54,7 +54,7 @@ word other
     end
 end
 
-#row-of [*, f:DbvFile, table:str | id:int] -> [* | c:SqRows]
+[*, f:DbvFile, table:str | id:int] -> [* | c:SqRows]
 word row-of
     let f:DbvFile table:str id in
         f table dbv_set sq_values_new let s:DbvSet vs:SqValues in
@@ -64,7 +64,7 @@ word row-of
     end
 end
 
-#change [*, f:DbvFile, e:DbEdits, table:str, id:int, col:int | text:str] -> [*]
+[*, f:DbvFile, e:DbEdits, table:str, id:int, col:int | text:str] -> [*]
 word change
     let f:DbvFile e:DbEdits table:str id col text:str in
         f table id row-of let c:SqRows in
@@ -74,15 +74,15 @@ word change
     end
 end
 
-#remove [*, f:DbvFile, e:DbEdits, table:str | id:int] -> [* | deleted:flag]
+[*, f:DbvFile, e:DbEdits, table:str | id:int] -> [* | deleted:bool]
 word remove
     let f:DbvFile e:DbEdits table:str id in
         f table id row-of let c:SqRows in e c dbe_delete c sq_rows_free end
     end
 end
 
-#add [*, f:DbvFile, e:DbEdits, table:str | texts:str] -> [*]
 # A new row, its values between |; an empty one is not given.
+[*, f:DbvFile, e:DbEdits, table:str | texts:str] -> [*]
 word add
     let f:DbvFile e:DbEdits table:str texts:str in
         f.db@ table sq_table let t:SqTable in
@@ -96,8 +96,8 @@ word add
     end
 end
 
-#tried [*, e:DbEdits | f:DbvFile] -> [*, addr | len]
 # The notes, or `error:` and why.
+[*, e:DbEdits | f:DbvFile] -> [*, addr:ptr | len:int]
 word tried
     64 strbuf_new let e:DbEdits f:DbvFile sb in
         try
@@ -113,8 +113,8 @@ word tried
     end
 end
 
-#error-is [*, err:ptr | want:str] -> [*]
 # What a try left: an error with the text, not 0.
+[*, err:ptr | want:str] -> [*]
 word error-is
     let err want:str in
         err 0 == if "no error" fail-test end
@@ -123,12 +123,12 @@ word error-is
     end
 end
 
-#writes [*, e:DbEdits | f:DbvFile] -> [*]
 # Tries them and writes them with the notes that gave.
+[*, e:DbEdits | f:DbvFile] -> [*]
 word writes let e:DbEdits f:DbvFile in e f dbe_try let notes in e f notes dbe_write notes dbe_notes_free end end end
 
-#whole [*] -> [*]
 # The file holds together, and sqlite3 thinks so too.
+[*] -> [*]
 word whole
     "shop.db" scratch-path let path:str in
         path db-problems "" assert-str=
@@ -136,8 +136,8 @@ word whole
     end
 end
 
-#add-exact [*, sb:ptr | vs:SqValues] -> [* | sb:ptr]
 # The value with its kind.
+[*, sb:ptr | vs:SqValues] -> [* | sb:ptr]
 word add-exact
     SqValue.size halloc as SqValue let sb vs:SqValues v:SqValue in
         vs 0 v _sq_value_at

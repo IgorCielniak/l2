@@ -51,17 +51,17 @@ struct Store
     field log str           # and the journal (another)
 end
 
-#value_new [*, text:ptr | len:int] -> [* | v:Value]
+[*, text:ptr | len:int] -> [* | v:Value]
 word value_new
     str_copy Value.size halloc
     let text:str v:Value in text v.text! v end
 end
 
-#value_free [* | v:Value] -> [*]
+[* | v:Value] -> [*]
 word value_free let v:Value in v.text@ str_free v hfree end end
 
-#store_new [*, path:ptr | len:int] -> [* | s:Store]
 # An empty store for the file (nothing is read yet).
+[*, path:ptr | len:int] -> [* | s:Store]
 word store_new
     Store.size halloc
     let path:str s:Store in
@@ -72,11 +72,11 @@ word store_new
     end
 end
 
-#store_len [* | s:Store] -> [* | n:int]
+[* | s:Store] -> [* | n:int]
 word store_len Store.map@ smap_len end
 
-#store_get [*, s:Store, key:ptr | len:int] -> [*, value:ptr, value_len:int | found:flag]
 # The key's value (a view: it is gone at the next change).
+[*, s:Store, key:ptr | len:int] -> [*, value:ptr, value_len:int | found:bool]
 word store_get
     let s:Store key:str in
         s.map@ key smap_find
@@ -86,21 +86,21 @@ word store_get
     end
 end
 
-#store_del [*, s:Store, key:ptr | len:int] -> [* | found:flag]
 # Removes the key; 0 when it was not there.
+[*, s:Store, key:ptr | len:int] -> [* | found:bool]
 word store_del
     let s:Store key:str in
         0
     end
 end
 
-#store_set [*, s:Store, key:ptr, key_len:int, value:ptr | len:int] -> [*]
+[*, s:Store, key:ptr, key_len:int, value:ptr | len:int] -> [*]
 word store_set
     let s:Store key:str value:str in
     end
 end
 
-#store_clear [* | s:Store] -> [*]
+[* | s:Store] -> [*]
 word store_clear
     let s:Store in
         s.map@ q( value_free 2drop ) smap_each
@@ -108,7 +108,7 @@ word store_clear
     end
 end
 
-#store_free [* | s:Store] -> [*]
+[* | s:Store] -> [*]
 word store_free
     let s:Store in
         s store_clear
@@ -123,7 +123,7 @@ word main 0 end
 ```l2 tests
 import test.sl
 
-#holds [*, s:Store, key:ptr, key_len:int, want:ptr | len:int] -> [*]
+[*, s:Store, key:ptr, key_len:int, want:ptr | len:int] -> [*]
 word holds
     let s key:str want:str in
         s key store_get let value:str found in found assert-true value want assert-str= end
@@ -176,8 +176,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#store_del [*, s:Store, key:ptr | len:int] -> [* | found:flag]
 # Removes the key; 0 when it was not there.
+[*, s:Store, key:ptr | len:int] -> [* | found:bool]
 word store_del
     let s:Store key:str in
         s.map@ key smap_find
@@ -188,7 +188,7 @@ word store_del
     end
 end
 
-#store_set [*, s:Store, key:ptr, key_len:int, value:ptr | len:int] -> [*]
+[*, s:Store, key:ptr, key_len:int, value:ptr | len:int] -> [*]
 word store_set
     let s:Store key:str value:str in
         value value_new                          # (first: the value may be the old one's text)
@@ -220,12 +220,12 @@ print a line for each entry: the key in 8 columns, a space, the value.
 ```l2 start
 import fmt.sl
 
-#store_keys [* | s:Store] -> [* | keys:ptr]
 # The keys in the order of the alphabet (a strlist of views; free the list).
+[* | s:Store] -> [* | keys:ptr]
 word store_keys drop strlist_new end
 
-#store_list [* | s:Store] -> [*]
 # A line for each entry.
+[* | s:Store] -> [*]
 word store_list drop end
 ```
 
@@ -265,12 +265,12 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#store_keys [* | s:Store] -> [* | keys:ptr]
 # The keys in the order of the alphabet (a strlist of views; free the list).
+[* | s:Store] -> [* | keys:ptr]
 word store_keys strlist_new swap Store.map@ q( drop strlist_push ) smap_each strlist_sort end
 
-#store_list [* | s:Store] -> [*]
 # A line for each entry.
+[* | s:Store] -> [*]
 word store_list
     let s in
         s store_keys
@@ -306,13 +306,13 @@ before the first word do not count. `apply` shall run a line with one of the thr
 leave 1. It leaves 0 when it is another command, or `del` finds no such key.
 
 ```l2 start
-#split_word [*, text:ptr | len:int] -> [*, word:ptr, word_len:int, rest:ptr | rest_len:int]
 # The first word, and what comes after it and its spaces.
+[*, text:ptr | len:int] -> [*, word:ptr, word_len:int, rest:ptr | rest_len:int]
 word split_word "" end
 
-#apply [*, s:Store, line:ptr | len:int] -> [* | done:flag]
 # A command that changes the store: `set KEY VALUE`, `del KEY` or `clear`; 0
 # when it is none of them, or the key is not there.
+[*, s:Store, line:ptr | len:int] -> [* | done:bool]
 word apply
     split_word
     let s name:str rest:str in
@@ -331,7 +331,7 @@ test-each "the first word and the rest"
     end
 end
 
-#holds [*, s:Store, key:ptr, key_len:int, want:ptr | len:int] -> [*]
+[*, s:Store, key:ptr, key_len:int, want:ptr | len:int] -> [*]
 word holds
     let s key:str want:str in
         s key store_get let value:str found in found assert-true value want assert-str= end
@@ -365,15 +365,15 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#split_word [*, text:ptr | len:int] -> [*, word:ptr, word_len:int, rest:ptr | rest_len:int]
 # The first word, and what comes after it and its spaces.
+[*, text:ptr | len:int] -> [*, word:ptr, word_len:int, rest:ptr | rest_len:int]
 word split_word
     ltrim ' ' str_cut drop ltrim
 end
 
-#apply [*, s:Store, line:ptr | len:int] -> [* | done:flag]
 # A command that changes the store: `set KEY VALUE`, `del KEY` or `clear`; 0
 # when it is none of them, or the key is not there.
+[*, s:Store, line:ptr | len:int] -> [* | done:bool]
 word apply
     split_word
     let s name:str rest:str in
@@ -411,22 +411,22 @@ make a store, run the commands and free it. With this input:
 ```l2 start
 import bufio.sl
 
-#set_command [*, s:Store, line:ptr, len:int, key:ptr | key_len:int] -> [*]
+[*, s:Store, line:ptr, len:int, key:ptr | key_len:int] -> [*]
 word set_command
     let s line:str key:str in
     end
 end
 
-#command [*, s:Store, line:ptr | len:int] -> [*]
 # Runs one line.
+[*, s:Store, line:ptr | len:int] -> [*]
 word command
     let s line:str in
         "> " write_buf line puts
     end
 end
 
-#run_commands [* | s:Store] -> [*]
 # A command for each line of the standard input.
+[* | s:Store] -> [*]
 word run_commands
     0 4096 br_new
     let s reader in
@@ -492,7 +492,7 @@ unknown command: jump
 <summary>Solution</summary>
 
 ```l2 solution
-#set_command [*, s:Store, line:ptr, len:int, key:ptr | key_len:int] -> [*]
+[*, s:Store, line:ptr, len:int, key:ptr | key_len:int] -> [*]
 word set_command
     let s line:str key:str in
         key.len 0 == if "usage: set KEY VALUE" puts
@@ -502,8 +502,8 @@ word set_command
     end
 end
 
-#command [*, s:Store, line:ptr | len:int] -> [*]
 # Runs one line.
+[*, s:Store, line:ptr | len:int] -> [*]
 word command
     let s line:str in
         "> " write_buf line puts
@@ -561,28 +561,28 @@ entries of such a text. `store_save` shall write the file, and `store_load` put 
 place of those in the store. (The journal, `s.log`, belongs to the next step: a save removes it.)
 
 ```l2 start
-#store_text [* | s:Store] -> [*, text:ptr | len:int]
 # The file's text: a line KEY=VALUE for each entry (a new string).
+[* | s:Store] -> [*, text:ptr | len:int]
 word store_text drop "" str_copy end
 
-#store_read [*, s:Store, text:ptr | len:int] -> [*]
 # The entries of such a text added.  A line without a key is left out.
+[*, s:Store, text:ptr | len:int] -> [*]
 word store_read 2drop drop end
 
-#store_save [* | s:Store] -> [* | res:int]
 # Writes the file and empties the journal: 0, or a negative errno.
+[* | s:Store] -> [* | res:int]
 word store_save drop -1 end
 
-#store_load [* | s:Store] -> [* | ok:flag]
 # The store as the file has it; 0, and nothing is changed, when it cannot be
 # read.
+[* | s:Store] -> [* | ok:bool]
 word store_load drop 0 end
 ```
 
 ```l2 tests
 import test.sl
 
-#text_is [*, s:Store, want:ptr | len:int] -> [*]
+[*, s:Store, want:ptr | len:int] -> [*]
 word text_is
     let s want:str in s store_text let text:str in text want assert-str= text str_free end end
 end
@@ -638,8 +638,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#store_text [* | s:Store] -> [*, text:ptr | len:int]
 # The file's text: a line KEY=VALUE for each entry (a new string).
+[* | s:Store] -> [*, text:ptr | len:int]
 word store_text
     256 strbuf_new
     let s sb in
@@ -657,8 +657,8 @@ word store_text
     end
 end
 
-#store_read [*, s:Store, text:ptr | len:int] -> [*]
 # The entries of such a text added.  A line without a key is left out.
+[*, s:Store, text:ptr | len:int] -> [*]
 word store_read
     let s text:str in
         while text.len do
@@ -674,8 +674,8 @@ word store_read
     end
 end
 
-#store_save [* | s:Store] -> [* | res:int]
 # Writes the file and empties the journal: 0, or a negative errno.
+[* | s:Store] -> [* | res:int]
 word store_save
     let s:Store in
         s store_text
@@ -688,9 +688,9 @@ word store_save
     end
 end
 
-#store_load [* | s:Store] -> [* | ok:flag]
 # The store as the file has it; 0, and nothing is changed, when it cannot be
 # read.
+[* | s:Store] -> [* | ok:bool]
 word store_load
     let s:Store in
         s.path@ file_read
@@ -734,20 +734,20 @@ when the last program ended, however it ended. Then let `command` and `set_comma
 place of `apply`, and know `save` and `load`.
 
 ```l2 start
-#change [*, s:Store, line:ptr | len:int] -> [* | done:flag]
 # The command applied, and written to the journal.
+[*, s:Store, line:ptr | len:int] -> [* | done:bool]
 word change apply end
 
-#replay [*, s:Store, text:ptr | len:int] -> [*]
 # The commands of a journal applied again.  A last line without its newline was
 # not finished, and does not count.
+[*, s:Store, text:ptr | len:int] -> [*]
 word replay 2drop drop end
 
-#store_open [*, path:ptr | len:int] -> [* | s:Store]
 # The store of the file, with the changes that were not saved.
+[*, path:ptr | len:int] -> [* | s:Store]
 word store_open store_new end
 
-#save_command [* | s:Store] -> [*]
+[* | s:Store] -> [*]
 word save_command
     let s:Store in
         s store_save
@@ -762,7 +762,7 @@ end
 ```l2 tests
 import test.sl
 
-#text_is [*, s:Store, want:ptr | len:int] -> [*]
+[*, s:Store, want:ptr | len:int] -> [*]
 word text_is
     let s want:str in s store_text let text:str in text want assert-str= text str_free end end
 end
@@ -814,8 +814,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#change [*, s:Store, line:ptr | len:int] -> [* | done:flag]
 # The command applied, and written to the journal.
+[*, s:Store, line:ptr | len:int] -> [* | done:bool]
 word change
     let s:Store line:str in
         s line apply dup if
@@ -828,9 +828,9 @@ word change
     end
 end
 
-#replay [*, s:Store, text:ptr | len:int] -> [*]
 # The commands of a journal applied again.  A last line without its newline was
 # not finished, and does not count.
+[*, s:Store, text:ptr | len:int] -> [*]
 word replay
     let s text:str in
         while text 10 index_of_byte 0 >= do
@@ -843,8 +843,8 @@ word replay
     end
 end
 
-#store_open [*, path:ptr | len:int] -> [* | s:Store]
 # The store of the file, with the changes that were not saved.
+[*, path:ptr | len:int] -> [* | s:Store]
 word store_open
     store_new
     let s:Store in
@@ -862,7 +862,7 @@ word store_open
     end
 end
 
-#set_command [*, s:Store, line:ptr, len:int, key:ptr | key_len:int] -> [*]
+[*, s:Store, line:ptr, len:int, key:ptr | key_len:int] -> [*]
 word set_command
     let s line:str key:str in
         key.len 0 == if "usage: set KEY VALUE" puts
@@ -872,8 +872,8 @@ word set_command
     end
 end
 
-#command [*, s:Store, line:ptr | len:int] -> [*]
 # Runs one line.
+[*, s:Store, line:ptr | len:int] -> [*]
 word command
     let s line:str in
         "> " write_buf line puts
@@ -927,12 +927,12 @@ argument that file, without one the directory. The tests have no input, so no co
 Then start it yourself: `l2 run FILE notes.kv`.
 
 ```l2 start
-#run_file [*, path:ptr | len:int] -> [*]
 # The commands on the store in the file.
+[*, path:ptr | len:int] -> [*]
 word run_file 2drop end
 
-#run_temporary [*] -> [*]
 # The commands on a store in a new directory, removed after them.
+[*] -> [*]
 word run_temporary end
 ```
 
@@ -973,15 +973,15 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#run_file [*, path:ptr | len:int] -> [*]
 # The commands on the store in the file.
+[*, path:ptr | len:int] -> [*]
 word run_file
     store_open
     let s in s run_commands s store_free end
 end
 
-#run_temporary [*] -> [*]
 # The commands on a store in a new directory, removed after them.
+[*] -> [*]
 word run_temporary
     "l2-kvstore-" mkdtemp 0 < if "cannot make a directory" die end
     let dir:str in

@@ -28,8 +28,8 @@ global balance
 global history          # a dyn_arr of the accepted amounts
 global bad-lines
 
-#error-text [* | code] -> [*, addr | len]
 # What went wrong, for a negative code.
+[* | code:int] -> [*, addr:ptr | len:int]
 word error-text
   dup E_COMMAND == if drop "unknown command"
   elif dup E_NUMBER == if drop "not a positive number"
@@ -38,15 +38,15 @@ word error-text
   end
 end
 
-#amount [*, addr | len] -> [* | n]
 # The positive number in the text, or E_NUMBER.
+[*, addr:ptr | len:int] -> [* | n:int]
 word amount
   trim parse_int not if drop E_NUMBER ret end
   dup 0 <= if drop E_NUMBER end
 end
 
-#deposit [*, addr | len] -> [* | n]
 # Adds the amount to the balance: 0, or a negative code.
+[*, addr:ptr | len:int] -> [* | n:int]
 word deposit
   amount ?ret
   dup balance+!
@@ -54,8 +54,8 @@ word deposit
   0
 end
 
-#withdraw [*, addr | len] -> [* | n]
 # Takes the amount out: 0, or a negative code.
+[*, addr:ptr | len:int] -> [* | n:int]
 word withdraw
   amount ?ret
   let n in
@@ -66,8 +66,8 @@ word withdraw
   0
 end
 
-#show-history [*] -> [*]
 # Each amount with its number, then the count.
+[*] -> [*]
 word show-history
   history @ da_len
   let n in
@@ -79,8 +79,8 @@ word show-history
   end
 end
 
-#run-command [*, addr | len] -> [* | n]
 # Runs one line's command: 0, or a negative code.
+[*, addr:ptr | len:int] -> [* | n:int]
 word run-command
   ' ' str_cut drop             # command, then the rest of the line
   let cmd:str arg:str in
@@ -94,8 +94,8 @@ word run-command
   end
 end
 
-#skip? [*, addr | len] -> [* | flag]
 # Whether the line is blank or a comment.
+[*, addr:ptr | len:int] -> [* | bool]
 word skip?
   trim
   let s:str in

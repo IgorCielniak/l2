@@ -66,7 +66,7 @@ const CHART_BLOCKS 1            # quarters of a character, which more fonts have
 struct Chart
     field width i64             # columns, all in all
     field height i64            # rows of columns and lines, at most
-    field ascii flag            # only ASCII characters
+    field ascii bool            # only ASCII characters
     field color i64             # 0: none, 8, or 256 (chart_heat has more shades)
     field cells i64             # CHART_BRAILLE or CHART_BLOCKS
     field unit i64              # what the numbers are, CHART_PLAIN ...
@@ -105,16 +105,16 @@ end
 
 const __NAN 0x7ff8000000000000
 
-#__finite? [* | x:float] -> [* | flag:flag]
+[* | float] -> [* | bool]
 word __finite? as int 52 shr 2047 band 2047 != end
 
 # ---------------------------------------------------------------------------
 #  A chart and its numbers
 # ---------------------------------------------------------------------------
 
-#chart_utf8? [*] -> [* | flag:flag]
 # Whether the locale's characters are UTF-8: the first of LC_ALL, LC_CTYPE
 # and LANG that is set says so.
+[*] -> [* | bool]
 word chart_utf8?
     "LC_ALL" getenv not over 0 == or if 2drop
         "LC_CTYPE" getenv not over 0 == or if 2drop
@@ -127,8 +127,8 @@ word chart_utf8?
     end
 end
 
-#chart_fit [*, c:Chart | fd:Fd] -> [*]
 # Width, colours and characters as they suit the descriptor.
+[*, c:Chart | fd:Fd] -> [*]
 word chart_fit
     let c:Chart fd:Fd in
         fd term_size nip dup 0 == if drop 80 end 20 max c.width!
@@ -142,9 +142,9 @@ word chart_fit
     end
 end
 
-#chart_new [*] -> [* | own c:Chart]
 # A chart without numbers, as wide as standard output's terminal; free it
 # with chart_free.
+[*] -> [* | own c:Chart]
 word chart_new
     Chart.size halloc
     let c:Chart in
@@ -158,7 +158,7 @@ word chart_new
 end
 must-use
 
-#__rows_free [* | rows:ptr] -> [*]
+[* | rows:ptr] -> [*]
 word __rows_free
     let rows in
         rows da_len for i in
@@ -173,13 +173,13 @@ word __rows_free
     end
 end
 
-#chart_clear [* | c:Chart] -> [*]
 # Takes the numbers off it: for the next ones, looking the same.
+[* | c:Chart] -> [*]
 word chart_clear
     let c:Chart in c.bars@ __rows_free c.series@ __rows_free end
 end
 
-#chart_free [* | c:Chart] -> [*]
+[* | c:Chart] -> [*]
 word chart_free
     let c:Chart in
         c chart_clear
@@ -191,8 +191,8 @@ word chart_free
     end
 end
 
-#__text! [*, text:str | cell:ptr] -> [*]
 # The two cells made a copy of the text; the one before is freed.
+[*, text:str | cell:ptr] -> [*]
 word __text!
     let text:str cell in
         cell @ dup if hfree else drop end
@@ -200,18 +200,18 @@ word __text!
     end
 end
 
-#chart_title [*, c:Chart, text:str] -> [*]
 # A line above the chart (the text is copied).
+[*, c:Chart | text:str] -> [*]
 word chart_title let c:Chart text:str in text c.title.addr __text! end end
 
-#chart_ends [*, c:Chart, left:str, right:str] -> [*]
 # The texts below the ends of the x axis of chart_lines and chart_heat, in
 # place of numbers: "09:00" "now".
+[*, c:Chart, left:str | right:str] -> [*]
 word chart_ends
     let c:Chart left:str right:str in left c.left.addr __text! right c.right.addr __text! end
 end
 
-#__row [*, name:str, value:float, vals:ptr | n:int] -> [* | r:ChartRow]
+[*, name:str, value:float, vals:ptr | n:int] -> [* | r:ChartRow]
 word __row
     ChartRow.size halloc
     let name:str value vals n r:ChartRow in
@@ -221,17 +221,17 @@ word __row
     end
 end
 
-#chart_bar_f [*, c:Chart, label:str | value:float] -> [*]
 # One more bar (the label is copied).
+[*, c:Chart, label:str | value:float] -> [*]
 word chart_bar_f let c:Chart label:str value in c.bars@ label value 0 0 __row da_push c.bars! end end
 
-#chart_bar [*, c:Chart, label:str | value:int] -> [*]
 # One more bar, of a whole number.
+[*, c:Chart, label:str | value:int] -> [*]
 word chart_bar int>float chart_bar_f end
 
-#chart_series_f [*, c:Chart, name:str, vals:ptr | n:int] -> [*]
 # One more series: a copy of n floats, a cell each.  The name stands at the
 # line's end ("": none).
+[*, c:Chart, name:str, vals:ptr | n:int] -> [*]
 word chart_series_f
     let c:Chart name:str vals n in
         n 1 max 8 * halloc
@@ -242,8 +242,8 @@ word chart_series_f
     end
 end
 
-#chart_series [*, c:Chart, name:str, vals:ptr | n:int] -> [*]
 # The same of n whole numbers.
+[*, c:Chart, name:str, vals:ptr | n:int] -> [*]
 word chart_series
     let c:Chart name:str vals n in
         n 1 max 8 * halloc
@@ -258,9 +258,9 @@ end
 #  Numbers as text
 # ---------------------------------------------------------------------------
 
-#__per [*, x:float | unit:int] -> [*, per:float, suffix:str]
 # The unit a number of that size is written in: how many go into one, and
 # what stands after the number.
+[*, float | unit:int] -> [*, per:float | suffix:str]
 word __per
     swap fabs
     let unit x in
@@ -288,8 +288,8 @@ word __per
     end
 end
 
-#__decimals [*, sb:ptr, x:float | digits:int] -> [* | sb:ptr]
 # x with that many digits after the point; never "-0".
+[*, sb:ptr, x:float | digits:int] -> [* | sb:ptr]
 word __decimals
     let sb x digits in
         x digits f>str_f
@@ -303,10 +303,10 @@ word __decimals
     end
 end
 
-#strbuf_append_amount [*, sb:ptr, x:float | unit:int] -> [* | sb:ptr]
 # The number as a person reads it, to about three digits, in the unit that
 # suits its size: 1234567.0 CHART_BYTES gives `1.18 MiB`, 950.0 CHART_PLAIN
 # `950`, 0.0 CHART_NS `0 ns`.
+[*, sb:ptr, float | unit:int] -> [* | sb:ptr]
 word strbuf_append_amount
     let sb x unit in
         x __finite? not if sb "-" strbuf_append ret end
@@ -353,9 +353,9 @@ end
 #  Axes
 # ---------------------------------------------------------------------------
 
-#__nice [* | x:float] -> [* | step:float]
 # The least of 1, 2 and 5 times a power of ten that is not below x (> 0);
 # 25, 250, ... and 0.25, ... too.
+[* | x:float] -> [* | step:float]
 word __nice
     1.0 let x p in
         while p x f<= do p 10.0 f* p! end
@@ -371,8 +371,8 @@ word __nice
     end
 end
 
-#__nice_time [* | ns:float] -> [* | step:float]
 # The same for a time of a minute or more.
+[* | ns:float] -> [* | step:float]
 word __nice_time
     let x in
         { 1 2 5 10 15 30 60 120 180 360 720 1440 }
@@ -386,8 +386,8 @@ word __nice_time
     end
 end
 
-#__step_for [*, raw:float | unit:int] -> [* | step:float]
 # A round step, not below raw.
+[*, raw:float | unit:int] -> [* | step:float]
 word __step_for
     let raw unit in
         # (a step whose powers of ten are all doubles)
@@ -400,9 +400,9 @@ word __step_for
     end
 end
 
-#__axis [*, c:Chart, lo:float, hi:float, steps:int, unit:int | whole:flag] -> [*]
 # The chart's axis: from lo to hi or a little more, in at most that many
 # round steps (1 at least when the numbers are whole ones).
+[*, c:Chart, lo:float, hi:float, steps:int, unit:int | whole:bool] -> [*]
 word __axis
     let c:Chart lo hi steps unit whole in
         # (so that their difference and the round ends are finite)
@@ -429,9 +429,9 @@ word __axis
     end
 end
 
-#__axis_text [*, c:Chart, most:float | unit:int] -> [*]
 # How the axis' numbers are written: all in one unit, with the digits its
 # step needs.
+[*, c:Chart, most:float | unit:int] -> [*]
 word __axis_text
     let c:Chart most unit in
         most unit __per c.suffix_len! c.suffix! c.per!
@@ -450,8 +450,8 @@ word __axis_text
     end
 end
 
-#__tick [*, sb:ptr, c:Chart | x:float] -> [* | sb:ptr]
 # A number of the axis ("0" with no unit).
+[*, sb:ptr, c:Chart | float] -> [* | sb:ptr]
 word __tick
     let sb c:Chart x in
         x fabs c.step@ 0.001 f* f< if sb "0" strbuf_append ret end
@@ -462,8 +462,8 @@ word __tick
     end
 end
 
-#__tick_width [*, c:Chart | steps:int] -> [* | n:int]
 # The columns of the widest number of the axis.
+[*, c:Chart | steps:int] -> [* | n:int]
 word __tick_width
     32 strbuf_new 0
     let c:Chart steps sb most in
@@ -479,18 +479,18 @@ end
 #  Writing
 # ---------------------------------------------------------------------------
 
-#__s [*, c:Chart, text:str] -> [*]
+[*, c:Chart | text:str] -> [*]
 word __s let c:Chart text:str in c.out@ text strbuf_append drop end end
 
-#__times [*, c:Chart, text:str | n:int] -> [*]
+[*, c:Chart, text:str | n:int] -> [*]
 word __times let c:Chart text:str n in n 0 max for c text __s end end end
 
-#__pick [*, c:Chart, fine:str, plain:str] -> [*]
 # One text or, for ASCII, the other.
+[*, c:Chart, fine:str | plain:str] -> [*]
 word __pick let c:Chart fine:str plain:str in c c.ascii@ if plain else fine end __s end end
 
-#__eol [* | c:Chart] -> [*]
 # The end of a row, without the spaces before it.
+[* | c:Chart] -> [*]
 word __eol
     let c:Chart in
         c.out@ let sb in
@@ -502,20 +502,20 @@ word __eol
     end
 end
 
-#__color [*, c:Chart | code:int] -> [*]
 # (0: back to none)
+[*, c:Chart | code:int] -> [*]
 word __color let c:Chart code in c.color@ if c.out@ code strbuf_append_sgr drop end end end
 
-#__hue [* | i:int] -> [* | code:int]
 # The color of series i.
+[* | i:int] -> [* | code:int]
 word __hue
     6 % match
         [0] => SGR_CYAN [1] => SGR_YELLOW [2] => SGR_MAGENTA [3] => SGR_GREEN [4] => SGR_BLUE [_] => SGR_RED
     end
 end
 
-#__label_width [*, c:Chart, text:str] -> [* | n:int]
 # The columns __label takes for it when there is room.
+[*, c:Chart | text:str] -> [* | n:int]
 word __label_width
     let c:Chart text:str in
         0 let w in
@@ -531,8 +531,8 @@ word __label_width
     end
 end
 
-#__glyph_width [*, c:Chart, g:str] -> [* | n:int]
 # (a control character is written as `?`, in ASCII any that is not ASCII)
+[*, c:Chart | g:str] -> [* | n:int]
 word __glyph_width
     let c:Chart g:str in
         g.ptr u8@ let b in b 32 < b 127 == or b 128 >= c.ascii@ and or if 1 ret end end
@@ -540,9 +540,9 @@ word __glyph_width
     end
 end
 
-#__label [*, c:Chart, text:str | room:int] -> [* | n:int]
 # As much of the text as fits into that many columns, `…` after a part of
 # it: the columns it took.
+[*, c:Chart, text:str | room:int] -> [* | n:int]
 word __label
     let c:Chart text:str room in
         c text __label_width room > 0
@@ -566,11 +566,11 @@ word __label
     end
 end
 
-#__label_left [*, c:Chart, text:str | room:int] -> [*]
 # The text in a column that wide, at its left.
+[*, c:Chart, text:str | room:int] -> [*]
 word __label_left let c:Chart text:str room in room c text room __label - c swap " " rot __times end end
 
-#__title [* | c:Chart] -> [*]
+[* | c:Chart] -> [*]
 word __title
     let c:Chart in
         c.title_len@ 0 == if ret end
@@ -578,8 +578,8 @@ word __title
     end
 end
 
-#__tick_right [*, c:Chart, x:float | room:int] -> [*]
 # The axis' number at the right of a column that wide.
+[*, c:Chart, float | room:int] -> [*]
 word __tick_right
     32 strbuf_new let c:Chart x room sb in
         sb c x __tick strbuf_str
@@ -588,8 +588,8 @@ word __tick_right
     end
 end
 
-#__eighths [*, c:Chart, n:int | code:int] -> [*]
 # A bar to the right, n eighths of a character long.
+[*, c:Chart, n:int | code:int] -> [*]
 word __eighths
     let c:Chart n code in
         n 0 <= if ret end
@@ -605,8 +605,8 @@ word __eighths
     end
 end
 
-#__level [*, c:Chart | n:int] -> [*]
 # A character filled from below, by n eighths (0 to 8).
+[*, c:Chart | n:int] -> [*]
 word __level
     let c:Chart n in
         c.ascii@ if
@@ -620,9 +620,9 @@ word __level
     end
 end
 
-#__cells_of [*, part:float, whole:float | width:int] -> [* | eighths:int]
 # How long a bar of that share of the width is: an eighth at least for
 # what is more than nothing.
+[*, part:float, whole:float | width:int] -> [* | eighths:int]
 word __cells_of
     let part whole width in
         part __finite? not whole 0.0 f<= or if 0 ret end
@@ -635,10 +635,10 @@ end
 #  In a text: a line of small bars, one bar
 # ---------------------------------------------------------------------------
 
-#chart_spark_f [*, sb:ptr, c:Chart, vals:ptr | n:int] -> [* | sb:ptr]
 # n floats as a line of characters, the lowest and the highest number the
 # lowest and the highest: `▁▂▄▇█▆▃`.  Of more numbers than the chart is wide each
 # character is the mean of some that follow each other.
+[*, sb:ptr, c:Chart, vals:ptr | n:int] -> [* | sb:ptr]
 word chart_spark_f
     let sb c:Chart vals n in
         n 0 <= if sb ret end
@@ -664,8 +664,8 @@ word chart_spark_f
     end
 end
 
-#chart_spark [*, sb:ptr, c:Chart, vals:ptr | n:int] -> [* | sb:ptr]
 # The same of n whole numbers.
+[*, sb:ptr, c:Chart, vals:ptr | n:int] -> [* | sb:ptr]
 word chart_spark
     let sb c:Chart vals n in
         n 1 max 8 * halloc
@@ -678,8 +678,8 @@ word chart_spark
     end
 end
 
-#__range [*, c:Chart, vals:ptr | n:int] -> [*, lo:float | hi:float]
 # The least and the greatest that are numbers (0 0: none is).
+[*, c:Chart, vals:ptr | n:int] -> [*, lo:float | hi:float]
 word __range
     0 0.0 0.0 let c:Chart vals n any lo hi in
         n for i in
@@ -694,7 +694,7 @@ word __range
     end
 end
 
-#__mean [*, vals:ptr, from:int | to:int] -> [* | x:float]
+[*, vals:ptr, from:int | to:int] -> [* | float]
 word __mean
     0.0 0 let vals from to sum n in
         while from to < do
@@ -705,9 +705,9 @@ word __mean
     end
 end
 
-#chart_gauge [*, sb:ptr, c:Chart, part:int, whole:int | width:int] -> [* | sb:ptr]
 # One bar, part of a whole that would be width characters long, and spaces
 # up to that width: a column of a table.
+[*, sb:ptr, c:Chart, part:int, whole:int | width:int] -> [* | sb:ptr]
 word chart_gauge
     let sb c:Chart part whole width in
         sb c.out!
@@ -724,12 +724,12 @@ end
 #  Bars
 # ---------------------------------------------------------------------------
 
-#__bar_at [*, c:Chart | i:int] -> [* | r:ChartRow]
+[*, c:Chart | i:int] -> [* | r:ChartRow]
 word __bar_at swap Chart.bars@ swap da_get as ChartRow end
 
-#__bars_range [* | c:Chart] -> [*, lo:float | hi:float]
 # The bars' least and greatest number, 0 and the chart's low and high with
 # them.
+[* | c:Chart] -> [*, lo:float | hi:float]
 word __bars_range
     0.0 0.0 let c:Chart lo hi in
         c.bars@ da_len for i in
@@ -741,8 +741,8 @@ word __bars_range
     end
 end
 
-#__labels_width [* | c:Chart] -> [* | n:int]
 # The columns of the bars' labels, a third of the chart at most.
+[* | c:Chart] -> [* | n:int]
 word __labels_width
     0 let c:Chart w in
         c.bars@ da_len for i in
@@ -752,9 +752,9 @@ word __labels_width
     end
 end
 
-#chart_bars [*, sb:ptr | c:Chart] -> [* | sb:ptr]
 # The bars, one a row: label, bar, number.  When some are below 0 the
 # numbers stand before the bars, which go to both sides of a line.
+[*, sb:ptr | c:Chart] -> [* | sb:ptr]
 word chart_bars
     let sb c:Chart in
         sb c.out!
@@ -797,9 +797,9 @@ word chart_bars
     end
 end
 
-#__bar_below [*, c:Chart, x:float, lo:float | width:int] -> [*]
 # The bar of a number below 0, up to the line at its right, in half
 # characters.
+[*, c:Chart, float, lo:float | width:int] -> [*]
 word __bar_below
     let c:Chart x lo width in
         x __finite? x 0.0 f< and if x lo f/ width 2 * int>float f* fround float>int 1 max else 0 end
@@ -816,10 +816,10 @@ word __bar_below
     end
 end
 
-#chart_columns [*, sb:ptr | c:Chart] -> [* | sb:ptr]
 # The bars side by side, with an axis at the left and the labels below
 # (every second one, or fewer, when all have no room).  Of more bars than
 # columns each column is the highest of some that follow each other.
+[*, sb:ptr | c:Chart] -> [* | sb:ptr]
 word chart_columns
     let sb c:Chart in
         sb c.out!
@@ -878,8 +878,8 @@ word chart_columns
     end
 end
 
-#__trim [* | sb:ptr] -> [*]
 # Takes the spaces off its end.
+[* | sb:ptr] -> [*]
 word __trim
     let sb in
         while sb strbuf_len 0 > and-if sb strbuf_data sb strbuf_len + 1 - u8@ ' ' == end do
@@ -888,11 +888,11 @@ word __trim
     end
 end
 
-#__pick_text [*, c:Chart, fine:str, plain:str] -> [*, c:Chart, text:str]
+[*, c:Chart, fine:str | plain:str] -> [*, c:Chart | text:str]
 word __pick_text let c:Chart fine:str plain:str in c c.ascii@ if plain else fine end end end
 
-#__whole_bars? [* | c:Chart] -> [* | flag:flag]
 # All are whole numbers.
+[* | c:Chart] -> [* | bool]
 word __whole_bars?
     let c:Chart in
         c.bars@ da_len for i in
@@ -902,8 +902,8 @@ word __whole_bars?
     end
 end
 
-#__highest [*, c:Chart, from:int | to:int] -> [* | x:float]
 # Of the bars from..to-1 the number farthest from 0 (NaN: none has one).
+[*, c:Chart, from:int | to:int] -> [* | float]
 word __highest
     __NAN as float let c:Chart from to best in
         while from to < do
@@ -917,10 +917,10 @@ word __highest
     end
 end
 
-#__row_fill [*, c:Chart, x:float, per_row:float | up:int] -> [* | level:int]
 # How much of the row `up` rows above the axis' low end a bar of x fills:
 # 0 to 8 eighths from below, or 100 to 104 quarters from above for one
 # under the line at 0.  (c is only passed by.)
+[*, c:Chart, x:float, per_row:float | up:int] -> [* | level:int]
 word __row_fill
     let c:Chart x per up in
         x __finite? not if 0 ret end
@@ -939,8 +939,8 @@ word __row_fill
     end
 end
 
-#__column_labels [*, c:Chart, group:int, cols:int, slot:int | indent:int] -> [*]
 # The row of labels below the columns.
+[*, c:Chart, group:int, cols:int, slot:int | indent:int] -> [*]
 word __column_labels
     let c:Chart group cols slot indent in
         0 let w in
@@ -991,7 +991,7 @@ struct __Grid
     field who ptr
 end
 
-#__dot [*, g:__Grid, x:int, y:int | who:int] -> [*]
+[*, g:__Grid, int, y:int | who:int] -> [*]
 word __dot
     let g:__Grid x y who in
         x 0 < y 0 < or x g.w@ g.sx@ * >= or y g.h@ g.sy@ * >= or if ret end
@@ -1008,8 +1008,8 @@ word __dot
     end
 end
 
-#__segment [*, g:__Grid, x0:int, y0:int, x1:int, y1:int | who:int] -> [*]
 # A line of dots from one to the other.
+[*, g:__Grid, int, y0:int, int, y1:int | who:int] -> [*]
 word __segment
     let g:__Grid x0 y0 x1 y1 who in
         x1 x0 - abs y1 y0 - abs max
@@ -1034,15 +1034,15 @@ word __segment
     end
 end
 
-#__floordiv [*, a:int | b:int] -> [* | q:int]
 # a / b, rounded down (b > 0).
+[*, a:int | b:int] -> [* | q:int]
 word __floordiv let a b in a 0 >= if a b / else a neg b + 1 - b / neg end end end
 
-#__series_at [*, c:Chart | i:int] -> [* | r:ChartRow]
+[*, c:Chart | i:int] -> [* | r:ChartRow]
 word __series_at swap Chart.series@ swap da_get as ChartRow end
 
-#__series_range [* | c:Chart] -> [*, lo:float, hi:float | whole:flag]
 # The least and greatest number of all series, and whether all are whole.
+[* | c:Chart] -> [*, lo:float, hi:float | whole:bool]
 word __series_range
     0 0.0 0.0 1 let c:Chart any lo hi whole in
         c.series@ da_len for i in
@@ -1063,14 +1063,14 @@ word __series_range
     end
 end
 
-#__longest [* | c:Chart] -> [* | n:int]
 # The numbers of the longest series.
+[* | c:Chart] -> [* | n:int]
 word __longest 0 let c:Chart n in c.series@ da_len for i in c i __series_at ChartRow.n@ n max n! end n end end
 
-#chart_lines [*, sb:ptr | c:Chart] -> [* | sb:ptr]
 # The series as lines over an x axis, on which each goes from end to end.
 # The axis at the left starts at 0 unless the numbers are far from it (or
 # Chart.low and high say otherwise).  Each line's name stands at its end.
+[*, sb:ptr | c:Chart] -> [* | sb:ptr]
 word chart_lines
     let sb c:Chart in
         sb c.out!
@@ -1109,8 +1109,8 @@ word chart_lines
     end
 end
 
-#__names_width [* | c:Chart] -> [* | n:int]
 # The columns the names at the lines' ends take, a space before them.
+[* | c:Chart] -> [* | n:int]
 word __names_width
     0 let c:Chart w in
         c.series@ da_len for i in
@@ -1121,9 +1121,9 @@ word __names_width
     end
 end
 
-#__y_of [*, c:Chart, g:__Grid | x:float] -> [* | y:int]
 # The row of dots of a number: a step of the axis is in the middle of a
 # character.  (Numbers outside the axis are outside the picture.)
+[*, c:Chart, g:__Grid | float] -> [* | y:int]
 word __y_of
     let c:Chart g:__Grid x in
         c.hi@ x f- c.hi@ c.lo@ f- f/ g.h@ 1 - g.sy@ * int>float f* g.sy@ 1 - int>float 2.0 f/ f+
@@ -1131,7 +1131,7 @@ word __y_of
     end
 end
 
-#__draw_line [*, c:Chart, g:__Grid | i:int] -> [*]
+[*, c:Chart, g:__Grid | i:int] -> [*]
 word __draw_line
     let c:Chart g:__Grid i in
         c i __series_at 0 0 0
@@ -1153,8 +1153,8 @@ word __draw_line
     end
 end
 
-#__put_cell [*, c:Chart, g:__Grid | at:int] -> [*]
 # The character with those dots.
+[*, c:Chart, g:__Grid | at:int] -> [*]
 word __put_cell
     let c:Chart g:__Grid at in
         g.bits@ at + u8@
@@ -1176,8 +1176,8 @@ word __put_cell
     end
 end
 
-#__lines_rows [*, c:Chart, g:__Grid, steps:int | tw:int] -> [*]
 # The rows of the picture, the axis before and the names after them.
+[*, c:Chart, g:__Grid, steps:int | tw:int] -> [*]
 word __lines_rows
     let c:Chart g:__Grid steps tw in
         g.h@ 1 - steps /
@@ -1225,9 +1225,9 @@ word __lines_rows
     end
 end
 
-#__place_name [*, c:Chart, g:__Grid, i:int | at:ptr] -> [*]
 # The row for the name of series i: that of its last number, or the
 # nearest that is free.
+[*, c:Chart, g:__Grid, i:int | at:ptr] -> [*]
 word __place_name
     let c:Chart g:__Grid i at in
         c i __series_at
@@ -1249,8 +1249,8 @@ word __place_name
     end
 end
 
-#__x_axis [*, c:Chart, w:int | indent:int] -> [*]
 # The line below a picture w wide, and the texts or numbers under it.
+[*, c:Chart, w:int | indent:int] -> [*]
 word __x_axis
     let c:Chart w indent in
         c.left_len@ c.right_len@ or if
@@ -1304,9 +1304,9 @@ word __x_axis
     end
 end
 
-#__tick_at [*, c:Chart, lo:float, hi:float, w:int | x:int] -> [*, v:float | flag:flag]
 # Whether a step of the axis from lo to hi, w characters long, is at
 # character x: the step.
+[*, c:Chart, lo:float, hi:float, w:int | x:int] -> [*, v:float | bool]
 word __tick_at
     let c:Chart lo hi w x in
         # the step nearest to the middle of the character
@@ -1323,10 +1323,10 @@ end
 #  Histograms and heat maps
 # ---------------------------------------------------------------------------
 
-#chart_histogram [*, sb:ptr | c:Chart] -> [* | sb:ptr]
 # The numbers of the first series, counted in ranges of the same round
 # size (Chart.height of them at most): a bar for each range.  A range holds
 # its first number and not its last.
+[*, sb:ptr | c:Chart] -> [* | sb:ptr]
 word chart_histogram
     let sb c:Chart in
         c.series@ da_len 0 == if sb c.out! c __title sb ret end
@@ -1386,8 +1386,8 @@ word chart_histogram
     end
 end
 
-#__append_right [*, sb:ptr, c:Chart, x:float | w:int] -> [*]
 # A number of c's axis at the right of w columns.
+[*, sb:ptr, c:Chart, float | w:int] -> [*]
 word __append_right
     let sb c:Chart x w in
         32 strbuf_new let one in
@@ -1400,16 +1400,16 @@ end
 
 const __SHADES 11
 
-#__shade [* | i:int] -> [* | code:int]
 # The color (of 256) for the i-th of 11 steps from little to much.
+[* | i:int] -> [* | code:int]
 word __shade
     match
         [0] => 17 [1] => 18 [2] => 24 [3] => 30 [4] => 36 [5] => 42 [6] => 77 [7] => 113 [8] => 149 [9] => 185 [_] => 226
     end
 end
 
-#__shade_cell [*, c:Chart, share:float | n:int] -> [*]
 # n characters as dark (or as light) as the share, 0 to 1.
+[*, c:Chart, share:float | n:int] -> [*]
 word __shade_cell
     let c:Chart share n in
         c.color@ 256 == if
@@ -1425,8 +1425,8 @@ word __shade_cell
     end
 end
 
-#__heat_key [*, c:Chart, lo:float, hi:float | indent:int] -> [*]
 # The row that shows what the shades mean, when it has room.
+[*, c:Chart, lo:float, hi:float | indent:int] -> [*]
 word __heat_key
     32 strbuf_new 32 strbuf_new let c:Chart lo hi indent from to in
         from lo c.unit@ strbuf_append_amount " " strbuf_append drop
@@ -1440,11 +1440,11 @@ word __heat_key
     end
 end
 
-#chart_heat [*, sb:ptr | c:Chart] -> [* | sb:ptr]
 # A row for each series, a character or more for each number: the darker the
 # greater (with 256 colors: from blue to yellow).  Of more numbers than have
 # room each character is the mean of some that follow each other.  The last
 # row shows what the shades mean.
+[*, sb:ptr | c:Chart] -> [* | sb:ptr]
 word chart_heat
     let sb c:Chart in
         sb c.out!
@@ -1494,9 +1494,9 @@ word chart_heat
     end
 end
 
-#chart_print [*, c:Chart | draw:Quot] -> [*]
 # Writes a chart to standard output: `c q( chart_lines ) chart_print`.
-# draw [*, sb:ptr | c:Chart] -> [* | sb:ptr] appends its text.
+# draw appends its text.
+[*, c:Chart | draw:(sb:ptr c:Chart -> sb:ptr)] -> [*]
 word chart_print
     let c draw in
         4096 strbuf_new c draw qcall

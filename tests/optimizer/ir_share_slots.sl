@@ -5,7 +5,7 @@ import gvars.sl
 # same time share a cell of it, and a cell changed in place at its store reads
 # its other operand there, so nothing between may take that one's register.
 
-#mix [* | seed] -> [* | h]
+[* | seed:int] -> [* | h:int]
 word mix
     let s in
         s 1 + s 2 + s 3 + s 4 + s 5 + s 6 + s 7 + s 8 + s 9 + s 10 + s 11 + s 12 + s 13 + s 14 +
@@ -24,7 +24,7 @@ word mix
 end noinline wrapping
 
 # the parameters of a loop that change places, all in the frame
-#rotate [*, n | x] -> [* | r]
+[*, n:int | int] -> [* | r:any]
 word rotate
     let n x in
         x x 3 * x 5 * x 7 * x 11 * x 13 * x 17 * x 19 * x 23 * x 29 * x 31 * x 37 *
@@ -39,15 +39,15 @@ word rotate
     end
 end noinline wrapping
 
-#later [*, p, n, q | z] -> [* | r]
+[*, p:ptr, n:int, q:int | z:int] -> [* | r:int]
 word later
     let p n q z in
         p @ n +  q z * q z 7 + * bxor swap p swap !
     end
 end noinline wrapping
 
-#outer [*, a | b] -> [* | r]
 # Values kept over calls, some of them over the first one only.
+[*, a:int | b:int] -> [* | r:int]
 word outer
     let a b in
         a mix b mix + a b + mix

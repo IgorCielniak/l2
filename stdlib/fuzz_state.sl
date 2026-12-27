@@ -67,10 +67,10 @@ global _fs_at
 global _fs_a
 global _fs_b
 
-#_fs_scan [*, at:ptr, was:ptr, cells:int, first:int | to:ptr] -> [* | to:ptr]
 # Notes the cells that are not as they were (number and value, at to), and puts them
 # back: the end of the notes.
-:asm _fs_scan [*, at:ptr:rdi, was:ptr:rsi, cells:int:rcx, first:int:r9 | to:ptr:rdx] -> [* | to:ptr:rdx] {
+[*, at:ptr:rdi, was:ptr:rsi, cells:int:rcx, first:int:r9 | to:ptr:rdx] -> [* | to:ptr:rdx]
+:asm _fs_scan {
     xor r8d, r8d
 .next:
     mov rax, rcx
@@ -122,8 +122,8 @@ global _fs_b
 }
 ;
 
-#_fs_range [*, at:ptr | bytes:int] -> [*]
 # Memory of the program that its words may write.
+[*, at:ptr | bytes:int] -> [*]
 word _fs_range
     let at n in
         n 8 < if ret end
@@ -136,8 +136,8 @@ word _fs_range
     end
 end
 
-#_fs_name [*, name:str, at:ptr | bytes:int] -> [*]
 # The name of a cell or more (bytes 0: not known).
+[*, name:str, at:ptr | bytes:int] -> [*]
 word _fs_name
     let a n at size in
         _fs_names @ 0 == if 64 da_new _fs_names! end
@@ -148,10 +148,10 @@ word _fs_name
     end
 end
 
-#fuzz_cells [*, data:ptr, data_end:ptr, bss:ptr | bss_end:ptr] -> [*]
 # The program's cells, and those of the thread's block and of mem.sl that a word can
 # read again.  (The other bytes of the block are scratch room: a text a word
 # leaves there is compared as the word's result.)
+[*, data:ptr, data_end:ptr, bss:ptr | bss_end:ptr] -> [*]
 word fuzz_cells
     let d de b be in d de d - _fs_range b be b - _fs_range end
     oom_handler 8 _fs_range "oom_handler" oom_handler 8 _fs_name
@@ -165,12 +165,12 @@ word fuzz_cells
     end
 end
 
-#fuzz_cell [*, name:str, at:ptr | bytes:int] -> [*]
 # A global of the program.
+[*, name:str, at:ptr | bytes:int] -> [*]
 word fuzz_cell _fs_name end
 
-#_fs_read_maps [*] -> [*]
 # Where the program's literals and code are: what it cannot write.
+[*] -> [*]
 word _fs_read_maps
     48 da_new let out in
         "/proc/self/maps" file_read ignore let a n in
@@ -196,8 +196,8 @@ word _fs_read_maps
     end
 end
 
-#_fs_keep [* | marks:ptr] -> [*]
 # The state every run starts from is the one now.  marks: _fs_all bytes that are shared.
+[* | marks:ptr] -> [*]
 word _fs_keep
     _fs_marks!
     # (`rand` would take the time for its first number)
@@ -213,12 +213,12 @@ word _fs_keep
     _fs_read_maps
 end
 
-#_fs_begin [*] -> [*]
 # In the process of the runs: the descriptors from here on are a run's.
+[*] -> [*]
 word _fs_begin 0 syscall.dup let fd in fd _fs_fd! fd syscall.close ignore end end
 
-#_fs_take [* | list:int] -> [*]
 # After a run: what it changed, noted in the list, and all as before.
+[* | list:int] -> [*]
 word _fs_take
     let k in
         # (what bw_stdout's buffer has after its last byte is of no use)
@@ -234,13 +234,13 @@ word _fs_take
     end
 end
 
-#_fs_count [* | list:int] -> [* | n:int]
+[* | list:int] -> [* | n:int]
 word _fs_count 8 * _fs_counts + @ end
 
-#_fs_note [*, list:int | i:int] -> [*, cell:int | value:int]
+[*, list:int | i:int] -> [*, cell:int | value:int]
 word _fs_note let k i in _fs_lists k 8 * + @ i 16 * + dup @ swap 8 + @ end end
 
-#_fs_range_of [* | cell:int] -> [* | r:FsRange]
+[* | cell:int] -> [* | r:FsRange]
 word _fs_range_of
     let c in
         0 _fs_ranges @ da_len for i in
@@ -251,11 +251,11 @@ word _fs_range_of
     end
 end
 
-#_fs_was [* | cell:int] -> [* | value:int]
+[* | cell:int] -> [* | value:int]
 word _fs_was let c in c _fs_range_of let r:FsRange in r.was@ c r.first@ - 8 * + @ end end end
 
-#_fs_value [*, list:int | cell:int] -> [* | value:int]
 # What the cell had after the list's run.
+[*, list:int | cell:int] -> [* | value:int]
 word _fs_value
     let k c in
         0 k _fs_count let lo hi in
@@ -267,18 +267,18 @@ word _fs_value
     end
 end
 
-#_fs_mark [*, cell:int | mark:int] -> [*]
+[*, cell:int | mark:int] -> [*]
 word _fs_mark let cell m in _fs_marks @ cell + dup u8@ m bor u8! end end
 
-#_fs_marked? [*, cell:int | mark:int] -> [* | flag:flag]
+[*, cell:int | mark:int] -> [* | bool]
 word _fs_marked? let c m in _fs_marks @ c + u8@ m band 0 != end end
 
 # ---------------------------------------------------------------------------
 #  Whether two values are the same
 # ---------------------------------------------------------------------------
 
-#_fs_block [* | addr:ptr] -> [* | rec:ptr]
 # The record of the block the address is in (0: none is known).
+[* | addr:ptr] -> [* | rec:ptr]
 word _fs_block
 ifdef __L2_CHECK_MEMORY
     _mc_block
@@ -287,8 +287,8 @@ elsedef
 endif
 end
 
-#_fs_word [* | addr:ptr] -> [* | name:str]
 # The word whose code is at the address ("": none).
+[* | addr:ptr] -> [* | name:str]
 word _fs_word
 ifdef __L2_CHECK_MEMORY
     1 + _mc_name
@@ -297,8 +297,8 @@ elsedef
 endif
 end
 
-#_fs_map [* | addr:ptr] -> [* | what:int]
 # 1: a literal, 2: code, 0: something else.
+[* | addr:ptr] -> [* | what:int]
 word _fs_map
     let a in
         _fs_maps @ let m in
@@ -308,9 +308,9 @@ word _fs_map
     end
 end
 
-#_fs_like? [*, a:any | b:any] -> [* | flag:flag]
 # The same value, or addresses of the same: a literal with the same bytes up to a 0, or the
 # same place of two blocks, which are looked at later (_fs_pairs).
+[*, a:any | b:any] -> [* | bool]
 word _fs_like?
     let a b in
         a b == if 1 ret end
@@ -334,9 +334,9 @@ word _fs_like?
     end
 end
 
-#_fs_same? [*, a:any, b:any | cell:int] -> [* | flag:flag]
 # Whether a cell's two values are the same, with the memory they lead to.  One that leads
 # to too much is, and is marked.
+[*, a:any, b:any | cell:int] -> [* | bool]
 word _fs_same?
     let a b cell in
         0 _fs_npairs! _FS_CELLS _fs_left!
@@ -369,9 +369,9 @@ word _fs_same?
     end
 end
 
-#_fs_diff [*, j:int | k:int] -> [* | n:int]
 # How many cells (_FS_FOUND at most) are not the same after the runs of the two lists,
 # in _fs_found; not those known to change by themselves.
+[*, j:int | k:int] -> [* | n:int]
 word _fs_diff
     let j k in
         0 0 0 let x y n in
@@ -398,9 +398,9 @@ word _fs_diff
     end
 end
 
-#_fs_sure [* | n:int] -> [* | n:int]
 # The differences that are there again after a second run of both sides (lists 2 and 3).
 # A cell that the left side alone does not leave the same twice says nothing.
+[* | n:int] -> [* | n:int]
 word _fs_sure
     0 let n kept in
         n for i in
@@ -425,8 +425,8 @@ end
 #  Telling
 # ---------------------------------------------------------------------------
 
-#_fs_add_name [*, sb:ptr | cell:int] -> [* | sb:ptr]
 # The global the cell is in: "hits", "table, byte 16".
+[*, sb:ptr | cell:int] -> [* | sb:ptr]
 word _fs_add_name
     let sb c in
         c _fs_range_of let r:FsRange in
@@ -450,7 +450,7 @@ word _fs_add_name
     end
 end
 
-#_fs_add_value [*, sb:ptr | v:any] -> [* | sb:ptr]
+[*, sb:ptr | v:any] -> [* | sb:ptr]
 word _fs_add_value
     let sb v in
         v 4096 u< if sb v strbuf_append_int ret end
@@ -473,8 +473,8 @@ word _fs_add_value
     end
 end
 
-#_fs_tell [*, sb:ptr, n:int | right:flag] -> [* | sb:ptr]
 # What the n differences are on one side, a line each: "global hits = 2".
+[*, sb:ptr, n:int | right:bool] -> [* | sb:ptr]
 word _fs_tell
     let sb n right in
         n 4 min for i in
@@ -493,9 +493,9 @@ word _fs_tell
     end
 end
 
-#_fs_names_with [*, sb:ptr, mark:int | not:int] -> [*, sb:ptr | n:int]
 # The names of the globals with the mark and without the other one, eight at most, and how
 # many there are.
+[*, sb:ptr, mark:int | not:int] -> [*, sb:ptr | n:int]
 word _fs_names_with
     let sb mark without in
         0 "" 0 let n last lastn held in
@@ -519,8 +519,8 @@ word _fs_names_with
     end
 end
 
-#_fs_summary [*] -> [*]
 # Which globals were compared, and what was left out.
+[*] -> [*]
 word _fs_summary
     256 strbuf_new _FS_WRITTEN _FS_NOISE _fs_names_with let sb n in
         n if "  globals written and compared: " else "  no global was written that can be compared" end write_buf sb strbuf_str puts

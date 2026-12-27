@@ -376,7 +376,7 @@ word give \"more\" \"[* | n:int] -> [* | float]\" ct-definition-set-kinds drop
 give
 word main 0 end
 " "--no-artifact" compiled ok
-    out "[* | n:int] -> [* | x:float]" assert-contains
+    out "[* | n:int] -> [* | float]" assert-contains
     out "\n0\n" assert-contains
 end
 
@@ -497,8 +497,8 @@ word main CODE 0 end
 [*, code:str | want:str] -> [*]
 word lettered
     let c cn w wn in
-        LETTERED "CODE" c cn replace "" compiled ok
-        wn if err w wn assert-contains else err "" assert-str= end
+        LETTERED "CODE" c cn replace
+        wn if w wn says else "" compiled ok err "" assert-str= end
     end
 end
 
@@ -546,8 +546,7 @@ word main 5 as Count shown puti \"abc\" size puti 0 end
 [* | Count] -> [* | int]
 word shown as int end
 word main argc shown puti 0 end
-" "--no-artifact" compiled ok
-    err "'shown' takes Count, but gets an int" assert-contains
+" "'shown' takes Count, but gets an int" says
     # (a word of the program's own with that name stays one)
     "word type 3 end
 word main type puti 0 end
@@ -556,7 +555,7 @@ end
 
 test "--emit-types: what a word takes and leaves, by its code"
     "import dyn_arr.sl
-kind Fd int
+type Fd int
 word sums let a n in 0 n for i in a i 8 * + @ + end end end
 word shout puts end
 word opens 0 as Fd end
@@ -601,7 +600,7 @@ test "an :asm word with an empty body has the operands of its effect"
 inline :asm first { } ;
 [*] -> [* | f:int|Errno:rax]
 :asm fails { mov rax, -2 } ;
-kind Errno int error
+type Errno int error
 # (another name says what the cell is now)
 [* | sb:int] -> [* | text:ptr]
 :asm renamed { } ;

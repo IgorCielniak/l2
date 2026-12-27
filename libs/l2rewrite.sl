@@ -136,35 +136,35 @@ const __LRW_NAME 4          # the name a definition defines
 #  Tokens
 # ---------------------------------------------------------------------------
 
-#__lrw_tk [*, i:int | cell:int] -> [* | x]
+[*, i:int | cell:int] -> [* | any]
 word __lrw_tk swap __LRW_CELLS * + __lrw_toks @ swap da_get end
 
-#__lrw_ntk [*] -> [* | n:int]
+[*] -> [* | n:int]
 word __lrw_ntk __lrw_toks @ da_len __LRW_CELLS / end
 
-#__lrw_text [* | i:int] -> [*, addr:ptr | len:int]
+[* | i:int] -> [*, addr:ptr | len:int]
 word __lrw_text
     let i in
         __lrw_a @ i __LRW_START __lrw_tk + i __LRW_END __lrw_tk i __LRW_START __lrw_tk -
     end
 end
 
-#__lrw_flag? [*, i:int | flag:int] -> [* | flag:flag]
+[*, i:int | flag:int] -> [* | bool]
 word __lrw_flag? swap __LRW_FLAGS __lrw_tk band 0 != end
 
-#__lrw_parts? [*, addr:ptr | len:int] -> [* | flag:flag]
 # Whether the word stands between the parts of a block.
+[*, addr:ptr | len:int] -> [* | bool]
 word __lrw_parts? "else elif in do => when catch finally" 2swap _ll_word_in? end
 
-#__lrw_defines? [*, addr:ptr | len:int] -> [* | flag:flag]
 # Whether the word after it is a name being defined.
+[*, addr:ptr | len:int] -> [* | bool]
 word __lrw_defines?
     "word macro struct cstruct cunion enum bits variant const global field cfield template" 2swap _ll_word_in?
 end
 
-#__lrw_opens_in [*, addr:ptr | len:int] -> [*]
 # The text to see which words open blocks of their own in, with those
 # lrw_opener has added.
+[*, addr:ptr | len:int] -> [*]
 word __lrw_opens_in
     let a n in
         __lrw_env @ if __lrw_env @ __lrw_env_n @ str_free end
@@ -173,10 +173,10 @@ word __lrw_opens_in
     end
 end
 
-#lrw_opener [*, name:ptr | len:int] -> [*]
 # The word opens a block that an `end` closes, in every pattern and text from
 # now on: one the texts import (those they make block openers themselves, and
 # the standard library's, are known).
+[*, name:ptr | len:int] -> [*]
 word lrw_opener
     let a n in
         __lrw_openers @ dup 0 == if drop 64 strbuf_new end
@@ -184,9 +184,9 @@ word lrw_opener
     end
 end
 
-#__lrw_read [*, addr:ptr | len:int] -> [* | toks:ptr]
 # The text's tokens, comments left out, each with the blocks open around it
 # (l2fmt's, and brackets).
+[*, addr:ptr | len:int] -> [* | toks:ptr]
 word __lrw_read
     let a n in
         a n ll_tokens __lrw_t!
@@ -241,12 +241,12 @@ end
 #  Patterns
 # ---------------------------------------------------------------------------
 
-#__lrw_new [* | size:int] -> [* | addr:ptr]
+[* | size:int] -> [* | addr:ptr]
 word __lrw_new __lrw_ar @ swap arena_zalloc end
 
-#__lrw_fail [*, r:Lrw, text:ptr | len:int] -> [*]
 # The pattern cannot be used: why (the first reason stays; a heap string,
 # taken).
+[*, r:Lrw, text:ptr | len:int] -> [*]
 word __lrw_fail
     let r:Lrw t tn in
         r.why@ 0 == if r.ar@ t tn arena_strdup r.whyn! r.why! end
@@ -254,8 +254,8 @@ word __lrw_fail
     end
 end
 
-#__lrw_name_len [*, addr:ptr | len:int] -> [* | n:int]
 # How many bytes a hole's name has at the text's start.
+[*, addr:ptr | len:int] -> [* | n:int]
 word __lrw_name_len
     let a n in
         0
@@ -263,12 +263,12 @@ word __lrw_name_len
     end
 end
 
-#__lrw_kind? [*, addr:ptr | len:int] -> [* | flag:flag]
+[*, addr:ptr | len:int] -> [* | bool]
 word __lrw_kind? "any ident int float number string char literal" 2swap _ll_word_in? end
 
-#__lrw_hole [*, r:Lrw, p:LrwPart | rep:flag] -> [*]
 # A word of a pattern (rep: of a replacement) read again: a hole when it has
 # a $ before a name.
+[*, r:Lrw, p:LrwPart | rep:bool] -> [*]
 word __lrw_hole
     let r:Lrw p:LrwPart rep in
         p.text@ p.textn@ 0
@@ -345,8 +345,8 @@ word __lrw_hole
     end
 end
 
-#__lrw_parse [*, r:Lrw, text:ptr, len:int | rep:flag] -> [* | parts:ptr]
 # The pattern's (rep: the replacement's) elements.
+[*, r:Lrw, text:ptr, len:int | rep:bool] -> [* | parts:ptr]
 word __lrw_parse
     let r:Lrw a n rep in
         a n ll_tokens 16 da_new 0
@@ -383,10 +383,10 @@ word __lrw_parse
     end
 end
 
-#__lrw_blocks [*, addr:ptr, len:int | inside:flag] -> [*, open:int | whole:flag]
 # How many blocks and brackets the pattern leaves open (below 0: closes),
 # and whether each of its blocks is whole: as code of a definition (inside)
 # or outside of one, where static-assert, private, enum open blocks.
+[*, addr:ptr, len:int | inside:bool] -> [*, open:int | whole:bool]
 word __lrw_blocks
     __lrw_toks @ __lrw_a @ __lrw_n @ __lrw_t @
     let a n inside toks0 a0 n0 t0 in
@@ -415,10 +415,10 @@ word __lrw_blocks
     end
 end
 
-#lrw_compile [*, pat:ptr, pat_len:int, rep:ptr, rep_len:int | replace:flag] -> [* | r:Lrw]
 # A pattern and its replacement (replace 0: only a pattern) read.  r.why@
 # r.whyn@ say what is wrong with it (r.why@ 0: nothing).  Free it with
 # lrw_free.
+[*, pat:ptr, pat_len:int, rep:ptr, rep_len:int | replace:bool] -> [* | r:Lrw]
 word lrw_compile
     4096 arena_new_heap
     let pa pn ra rn replace ar in
@@ -464,7 +464,7 @@ word lrw_compile
     end
 end
 
-#lrw_free [* | r:Lrw] -> [*]
+[* | r:Lrw] -> [*]
 word lrw_free
     let r:Lrw in
         r.pat@ da_free
@@ -478,7 +478,7 @@ end
 #  Matching
 # ---------------------------------------------------------------------------
 
-#__lrw_int? [*, addr:ptr | len:int] -> [* | flag:flag]
+[*, addr:ptr | len:int] -> [* | bool]
 word __lrw_int?
     let a n in
         a n _ll_number? not if 0 ret end
@@ -489,8 +489,8 @@ word __lrw_int?
     end
 end
 
-#__lrw_is? [*, kind:int, addr:ptr, len:int, con:ptr | con_len:int] -> [* | flag:flag]
 # Whether a token is of a hole's kind.
+[*, kind:int, addr:ptr, len:int, con:ptr | con_len:int] -> [* | bool]
 word __lrw_is?
     let kind a n c cn in
         cn 0 == c cn "any" streq or if 1 ret end
@@ -511,11 +511,11 @@ word __lrw_is?
     end
 end
 
-#__lrw_slot [* | k:int] -> [* | s:LrwSlot]
+[* | k:int] -> [* | s:LrwSlot]
 word __lrw_slot LrwSlot.size * __lrw_slots @ + end
 
-#__lrw_same? [*, k:int, a:int | b:int] -> [* | flag:flag]
 # Whether the k tokens from a on are those from b on.
+[*, k:int, a:int | b:int] -> [* | bool]
 word __lrw_same?
     let k a b in
         k for i in
@@ -526,9 +526,9 @@ word __lrw_same?
     end
 end
 
-#__lrw_token? [*, p:LrwPart | i:int] -> [* | flag:flag]
 # Whether token i is the pattern's, or one its hole can have (and has, when
 # the hole has its value already).
+[*, p:LrwPart | i:int] -> [* | bool]
 word __lrw_token?
     let p:LrwPart i in
         i __LRW_ASM __lrw_flag? if 0 ret end
@@ -559,8 +559,8 @@ word __lrw_token?
     end
 end
 
-#__lrw_node [*, i:int | to:int] -> [* | j:int]
 # After the node that starts at token i (-1: none does before to).
+[*, i:int | to:int] -> [* | j:int]
 word __lrw_node
     let i to in
         i to >= if -1 ret end
@@ -575,9 +575,9 @@ word __lrw_node
     end
 end
 
-#__lrw_match [*, e:int, i:int | to:int] -> [* | j:int]
 # The pattern from its element e on at token i: after its last token (-1:
 # it does not match).
+[*, e:int, i:int | to:int] -> [* | j:int]
 word __lrw_match
     __lrw_r @
     let e i to r:Lrw in
@@ -629,8 +629,8 @@ word __lrw_match
     end
 end
 
-#__lrw_whole? [*, i:int | j:int] -> [* | flag:flag]
 # Whether the tokens from i up to j are whole nodes.
+[*, i:int | j:int] -> [* | bool]
 word __lrw_whole?
     let i j in
         while i j < do
@@ -645,8 +645,8 @@ end
 #  Places
 # ---------------------------------------------------------------------------
 
-#__lrw_slice [*, sb:ptr, pl:LrwPlace | s:LrwSlot] -> [* | sb:ptr]
 # The text of a hole's nodes, the places in them replaced.
+[*, sb:ptr, pl:LrwPlace | s:LrwSlot] -> [* | sb:ptr]
 word __lrw_slice
     let sb pl:LrwPlace s:LrwSlot in
         s.start@ 0
@@ -667,10 +667,10 @@ word __lrw_slice
     end
 end
 
-#__lrw_bounds [* | pl:LrwPlace] -> [*]
 # The bytes of each element.  A comment on a line of its own before a hole's
 # nodes is theirs; so is one after them on their last line, or before the
 # word that ends their block.
+[* | pl:LrwPlace] -> [*]
 word __lrw_bounds
     __lrw_r @
     let pl:LrwPlace r:Lrw in
@@ -723,8 +723,8 @@ word __lrw_bounds
     end
 end
 
-#__lrw_equal? [*, p:LrwPart | q:LrwPart] -> [* | flag:flag]
 # Whether an element of the pattern and one of the replacement are the same.
+[*, p:LrwPart | q:LrwPart] -> [* | bool]
 word __lrw_equal?
     let p:LrwPart q:LrwPart in
         p.kind@ q.kind@ != p.tok@ q.tok@ != or if 0 ret end
@@ -745,9 +745,9 @@ struct LrwMake
     field used ptr          # the pattern's gaps (k: between k and k + 1) that are used
 end
 
-#__lrw_align [* | m:LrwMake] -> [*]
 # Which of the replacement's elements are elements of the pattern: the
 # longest common subsequence, tokens counting more than holes.
+[* | m:LrwMake] -> [*]
 word __lrw_align
     __lrw_r @
     let m:LrwMake r:Lrw in
@@ -790,8 +790,8 @@ word __lrw_align
     end
 end
 
-#__lrw_gap [*, pl:LrwPlace, m:LrwMake | k:int] -> [*, addr:ptr | len:int]
 # The text between element k of those that have tokens and the next.
+[*, pl:LrwPlace, m:LrwMake | k:int] -> [*, addr:ptr | len:int]
 word __lrw_gap
     let pl:LrwPlace m:LrwMake k in
         pl.els@ m.ps@ k 8 * + @ 32 * + 24 + @
@@ -800,8 +800,8 @@ word __lrw_gap
     end
 end
 
-#__lrw_indent [* | pos:int] -> [*, addr:ptr | len:int]
 # The blanks the line of that place starts with.
+[* | pos:int] -> [*, addr:ptr | len:int]
 word __lrw_indent
     let pos in
         pos
@@ -812,13 +812,13 @@ word __lrw_indent
     end
 end
 
-#__lrw_newline [*, sb:ptr | pl:LrwPlace] -> [* | sb:ptr]
 # A new line, as far in as the line the place starts on.
+[*, sb:ptr | pl:LrwPlace] -> [* | sb:ptr]
 word __lrw_newline let sb pl:LrwPlace in sb 10 strbuf_append_char pl.start@ __lrw_indent strbuf_append end end
 
-#__lrw_put_gap [*, sb:ptr, pl:LrwPlace, gap:ptr | gap_len:int] -> [* | sb:ptr]
 # What is between two elements; a line break when it has none and what is
 # before it ends in a comment.
+[*, sb:ptr, pl:LrwPlace, gap:ptr | gap_len:int] -> [* | sb:ptr]
 word __lrw_put_gap
     let sb pl:LrwPlace g gn in
         __lrw_open @ and-if g gn 10 index_of_byte 0 < end if sb pl __lrw_newline ret end
@@ -826,8 +826,8 @@ word __lrw_put_gap
     end
 end
 
-#__lrw_before [*, sb:ptr, pl:LrwPlace, m:LrwMake | j:int] -> [* | sb:ptr]
 # What goes between the replacement's elements j - 1 and j.
+[*, sb:ptr, pl:LrwPlace, m:LrwMake | j:int] -> [* | sb:ptr]
 word __lrw_before
     __lrw_r @
     let sb pl:LrwPlace m:LrwMake j r:Lrw in
@@ -867,8 +867,8 @@ word __lrw_before
     end
 end
 
-#__lrw_left [*, sb:ptr, pl:LrwPlace | m:LrwMake] -> [* | sb:ptr]
 # The comments of the gaps that are not used, after the replacement.
+[*, sb:ptr, pl:LrwPlace | m:LrwMake] -> [* | sb:ptr]
 word __lrw_left
     let sb pl:LrwPlace m:LrwMake in
         m.np@ 1 - 0 max for k in
@@ -902,8 +902,8 @@ word __lrw_left
     end
 end
 
-#__lrw_make [* | pl:LrwPlace] -> [*]
 # What replaces the place.
+[* | pl:LrwPlace] -> [*]
 word __lrw_make
     __lrw_r @ LrwMake.size __lrw_new
     let pl:LrwPlace r:Lrw m:LrwMake in
@@ -959,8 +959,8 @@ word __lrw_make
     end
 end
 
-#__lrw_range [*, from:int, to:int, level:int | into:ptr] -> [* | into:ptr]
 # The places from token from up to to, added to the list.
+[*, from:int, to:int, level:int | into:ptr] -> [* | into:ptr]
 word __lrw_range
     __lrw_r @
     let i to level into:ptr r:Lrw in
@@ -1002,8 +1002,8 @@ word __lrw_range
     end
 end
 
-#lrw_scan_free [*] -> [*]
 # What lrw_scan holds of the last text.
+[*] -> [*]
 word lrw_scan_free
     __lrw_places @ 0 == if ret end
     __lrw_places @ da_len for i in
@@ -1014,9 +1014,9 @@ word lrw_scan_free
     0 __lrw_places! 0 __lrw_toks! 0 __lrw_t! 0 __lrw_ar!
 end
 
-#lrw_may? [*, r:Lrw, text:ptr | len:int] -> [* | flag:flag]
 # Whether the text has every word of the pattern: without a look at its
 # tokens, so that a search passes over most files.
+[*, r:Lrw, text:ptr | len:int] -> [* | bool]
 word lrw_may?
     let r:Lrw a n in
         r.pat@ da_len for i in
@@ -1030,11 +1030,11 @@ word lrw_may?
     end
 end
 
-#lrw_scan [*, r:Lrw, text:ptr, len:int, in:ptr | in_len:int] -> [* | places:ptr]
 # The places of the text the pattern matches, in order, each before those
 # in its holes (a dyn_arr of LrwPlace*, this file's until the next lrw_scan;
 # the text has to stay as long).  With a name only those in the definitions
 # of it.
+[*, r:Lrw, text:ptr, len:int, in:ptr | in_len:int] -> [* | places:ptr]
 word lrw_scan
     lrw_scan_free
     let r:Lrw a n da dn in
@@ -1060,8 +1060,8 @@ word lrw_scan
     end
 end
 
-#lrw_defines? [*, text:ptr, len:int, name:ptr | name_len:int] -> [* | flag:flag]
 # Whether the text defines the name.  (What lrw_scan found before is gone.)
+[*, text:ptr, len:int, name:ptr | name_len:int] -> [* | bool]
 word lrw_defines?
     let a n da dn in
         a n da dn contains? not if 0 ret end
@@ -1075,9 +1075,9 @@ word lrw_defines?
     end
 end
 
-#lrw_changes? [* | pl:LrwPlace] -> [* | flag:flag]
 # Whether replacing the place changes the text (one in another place's hole
 # is replaced with that).
+[* | pl:LrwPlace] -> [* | bool]
 word lrw_changes?
     let pl:LrwPlace in
         pl.level@ if 0 ret end
@@ -1085,9 +1085,9 @@ word lrw_changes?
     end
 end
 
-#__lrw_removed [*, sb:ptr | pos:int] -> [* | pos:int]
 # After a place replaced by nothing: the blanks next to it go too, and its
 # line when nothing else is on it.
+[*, sb:ptr | pos:int] -> [* | pos:int]
 word __lrw_removed
     let sb pos in
         while pos __lrw_n @ < and-if __lrw_a @ pos + u8@ dup 32 == swap 9 == or end do 1 pos+! end
@@ -1103,9 +1103,9 @@ word __lrw_removed
     end
 end
 
-#lrw_outer [*] -> [* | n:int]
 # How many of the last lrw_scan's places are not in another and change the
 # text.
+[*] -> [* | n:int]
 word lrw_outer
     0
     __lrw_places @ da_len for i in
@@ -1114,9 +1114,9 @@ word lrw_outer
     end
 end
 
-#lrw_result [*] -> [*, addr:ptr | len:int]
 # The text of the last lrw_scan with its places replaced (but for those
 # whose off field is set), as a new string: formatted, when the text was.
+[*] -> [*, addr:ptr | len:int]
 word lrw_result
     __lrw_n @ 64 + strbuf_new 0
     let sb pos in
@@ -1146,8 +1146,8 @@ end
 #  Files
 # ---------------------------------------------------------------------------
 
-#__lrw_add_file [*, files:ptr, seen:ptr, path:ptr | len:int] -> [* | files:ptr]
 # The file, once however it is named (seen: the real paths).
+[*, files:ptr, seen:ptr, path:ptr | len:int] -> [* | files:ptr]
 word __lrw_add_file
     let files seen p n in
         p n realpath
@@ -1164,9 +1164,9 @@ word __lrw_add_file
     end
 end
 
-#__lrw_add_dir [*, files:ptr, seen:ptr, dir:ptr | len:int] -> [* | files:ptr]
 # The *.sl files under the directory, in order; not in one that starts with
 # a dot, in build or node_modules, and no symbolic link to a directory.
+[*, files:ptr, seen:ptr, dir:ptr | len:int] -> [* | files:ptr]
 word __lrw_add_dir
     let files seen d dn in
         d dn listdir
@@ -1195,10 +1195,10 @@ word __lrw_add_dir
     end
 end
 
-#lrw_files [* | paths:ptr] -> [*, files:ptr | missing:int]
 # The files named (a strlist) and the *.sl files under the directories named
 # (a new strlist of heap strings), and which of the names is nothing there
 # is (-1: each is something).
+[* | paths:ptr] -> [*, files:ptr | missing:int]
 word lrw_files
     64 smap_new strlist_new -1
     let paths seen files missing in

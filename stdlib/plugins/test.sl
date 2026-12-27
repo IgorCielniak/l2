@@ -14,9 +14,9 @@
 
 import ../test.sl
 
-#_tests-main [* | event] -> [*]
 # program.parsed: main runs the tests (the program's own is program-main
 # then).
+[* | event:any] -> [*]
 word _tests-main
     "round" event-payload-get drop 1 == not if ret end
     "run-tests" ct-definition-exists? not if
@@ -28,7 +28,7 @@ word _tests-main
 end
 compile-only
 
-#plugin-init [*] -> [*]
+[*] -> [*]
 word plugin-init
     "l2t.plugin" 1 ct-store-set
     "program.parsed" "_tests-main" nil ct-event-subscribe drop

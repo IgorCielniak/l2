@@ -76,10 +76,10 @@ struct TaskGroup
     field opener ptr            # the task BODY runs in
     field outer ptr             # the innermost group open there before
     field depth i64
-    field failed flag
+    field failed bool
     field error i64
-    field cancelled flag        # its tasks were told to end
-    field closing flag          # BODY is over
+    field cancelled bool        # its tasks were told to end
+    field closing bool          # BODY is over
     field sched ptr
     field before ptr            # the scheduler that was current
     field loop ptr              # with a scheduler of its own: whose stacks it runs on
@@ -105,9 +105,9 @@ end
 # A task's record with this file's part of it.
 struct __Member
     field task u8 160
-    field used flag             # 0: the rest is not set yet
+    field used bool             # 0: the rest is not set yet
     field cancel i64            # the depth it is to go out to, 0 for none
-    field thrown flag           # it was thrown that, and is on its way
+    field thrown bool           # it was thrown that, and is on its way
     field group ptr             # the group it was started in
     field next ptr
     field prev ptr
@@ -119,8 +119,8 @@ struct __Member
     field call ptr              # its call, 0 for task_start's
 end
 
-#__member_set [* | t:__Member] -> [*]
 # This file's part of a task's record zeroed, the first time.
+[* | t:__Member] -> [*]
 word __member_set
     let t:__Member in
         t.used@ not if
@@ -134,13 +134,13 @@ end
 #  Cancelling
 # ---------------------------------------------------------------------------
 
-#__task_cancelled [*] -> (does not return)
 # Where a cancelled task goes on, as if its yield had called it.
+[*] -> [*]
 word __task_cancelled __GEN_CLOSING throw end
 noreturn
 
-#__throw_into [* | t:__Member] -> [*]
 # A task that waits is made ready, to be thrown out of its wait.
+[* | t:__Member] -> [*]
 word __throw_into
     let t:__Member in
         1 t.thrown!
@@ -150,19 +150,19 @@ word __throw_into
     end
 end
 
-#__at_end? [* | t:__Member] -> [* | flag:flag]
 # The task waits at the end of a group.
+[* | t:__Member] -> [* | bool]
 word __at_end?
     __Member.open@ dup if TaskGroup.closing@ end
 end
 
-#__cancel_later [* | t:__Member] -> [*]
 # A task that cannot be thrown out now is looked at after the round.
+[* | t:__Member] -> [*]
 word __cancel_later dup _task_told 144 + @ 88 + &__cancel_pending ! end
 
-#__cancel_pending [* | sched:ptr] -> [*]
 # After a round: the tasks that were told to end while they ran, or before
 # they ever did, and wait now.
+[* | sched:ptr] -> [*]
 word __cancel_pending
     0
     let sched i in
@@ -186,8 +186,8 @@ word __cancel_pending
     end
 end
 
-#__cancel [*, t:__Member | depth:int] -> [*]
 # Tells a task to go out to that depth.
+[*, t:__Member | depth:int] -> [*]
 word __cancel
     let t:__Member depth in
         t task_status TASK_DONE == if ret end
@@ -216,8 +216,8 @@ word __cancel
     end
 end
 
-#__cancel_all [* | g:TaskGroup] -> [*]
 # Tells the group's tasks to end, and its BODY.
+[* | g:TaskGroup] -> [*]
 word __cancel_all
     let g:TaskGroup in
         g.cancelled@ if ret end
@@ -229,8 +229,8 @@ word __cancel_all
     end
 end
 
-#__group_fail [*, g:TaskGroup | err] -> [*]
 # The group's error, when it is the first, and the end of its tasks.
+[*, g:TaskGroup | err:int] -> [*]
 word __group_fail
     let g:TaskGroup err in
         g.failed@ if
@@ -250,8 +250,8 @@ end
 #  The tasks
 # ---------------------------------------------------------------------------
 
-#__call_over [*, c:TaskCall, state:int | value] -> [*]
 # A call's task has ended: those that wait for it go on.
+[*, c:TaskCall, state:int | value:int] -> [*]
 word __call_over
     let c:TaskCall state value in
         value c.value!
@@ -263,8 +263,8 @@ word __call_over
     end
 end
 
-#__member_gone [* | t:__Member] -> [*]
 # A task leaves its group; the last one wakes the opener at the group's end.
+[* | t:__Member] -> [*]
 word __member_gone
     let t:__Member in
         t.work@ qfree
@@ -278,8 +278,8 @@ word __member_gone
     end
 end
 
-#__member [*] -> [*]
 # What a group's task runs: its quotation, in a try.
+[*] -> [*]
 word __member
     current_task
     let t:__Member in
@@ -302,16 +302,16 @@ word __member
     end
 end
 
-#_task_work [* | t:__Member] -> [* | code:ptr]
 # The code of the quotation a group's task runs, 0 for another task.
+[* | t:__Member] -> [* | code:ptr]
 word _task_work
     let t:__Member in
         t task_entry_fn &__member == if t.work@ @ else 0 end
     end
 end
 
-#__in_task? [*] -> [* | flag:flag]
 # A task runs this code (not main, nor an event loop's quotation).
+[*] -> [* | bool]
 word __in_task?
     sched_current
     dup 0 == if ret end
@@ -319,10 +319,10 @@ word __in_task?
     dup sched_current_idx sched_task task_status TASK_RUNNING ==
 end
 
-#task_group_current [*] -> [* | g:TaskGroup]
 # The innermost group around this code: one it opened, else the one its task
 # was started in; 0 outside one.  Hand it to the code that is to cancel the
 # group or to start tasks in it.
+[*] -> [* | g:TaskGroup]
 word task_group_current
     __in_task? not if 0 ret end
     current_task
@@ -332,8 +332,8 @@ word task_group_current
     end
 end
 
-#__start [*, g:TaskGroup, q:Quot | c:TaskCall] -> [*]
 # A task in the group running q, c its call or 0.
+[*, g:TaskGroup, q:Quot | c:TaskCall] -> [*]
 word __start
     let g:TaskGroup q c in
         g.sched@ &__member _sched_task
@@ -353,26 +353,26 @@ word __start
     end
 end
 
-#task_group_start [*, g:TaskGroup | q:Quot] -> [*]
 # task_start in the given group, which must not have ended.
+[*, g:TaskGroup | q:Quot] -> [*]
 word task_group_start 0 __start end
 
-#__group_here [*] -> [* | g:TaskGroup]
+[*] -> [* | g:TaskGroup]
 word __group_here
     task_group_current
     dup 0 == if "taskgroup.sl: a task is started outside a task-group" die end
 end
 
-#task_start [* | q:Quot] -> [*]
-# Starts a task running the quotation q [*] -> [*] in the innermost group.
+# Starts a task running the quotation q in the innermost group.
 # It first runs when the code here waits.  The group owns the quotation: a
 # `q( fd | fd @ client )` can be passed and forgotten.
+[* | q:( -> )] -> [*]
 word task_start __group_here swap 0 __start end
 
-#task_call [* | q:Quot] -> [* | c:TaskCall]
 # task_start for a quotation with a result, the cell it leaves on top (0
 # when it leaves none): task_result waits for it.  The call is the group's
 # and lasts until its end.
+[* | q:Quot] -> [* | c:TaskCall]
 word task_call
     __group_here
     TaskCall.size halloc
@@ -385,12 +385,12 @@ word task_call
     end
 end
 
-#task_done? [* | c:TaskCall] -> [* | flag:flag]
 # 1 when the call's task has ended.
+[* | c:TaskCall] -> [* | bool]
 word task_done? TaskCall.state@ 0 != end
 
-#__call_unwait [*, c:TaskCall | t:__Member] -> [*]
 # A task no longer waits for the call.
+[*, c:TaskCall | t:__Member] -> [*]
 word __call_unwait
     let c:TaskCall t:__Member in
         c.waiter.addr
@@ -399,8 +399,8 @@ word __call_unwait
     end
 end
 
-#__call_wait [* | c:TaskCall] -> [*]
 # Waits until the call's task has ended.
+[* | c:TaskCall] -> [*]
 word __call_wait
     current_task
     let c:TaskCall t:__Member in
@@ -411,9 +411,9 @@ word __call_wait
     end
 end
 
-#task_result [* | c:TaskCall] -> [* | value]
 # The call's result, waited for; -ECANCELED is thrown when its task ended
 # without one.  It can be asked for again until the group ends.
+[* | c:TaskCall] -> [* | value:int]
 word task_result
     let c:TaskCall in
         while c.state@ 0 == do c __call_wait end
@@ -422,8 +422,8 @@ word task_result
     end
 end
 
-#task_cancel [* | c:TaskCall] -> [*]
 # Cancels the call's task alone (see the top of the file); its group goes on.
+[* | c:TaskCall] -> [*]
 word task_cancel
     TaskCall.task@ dup if 1 __cancel else drop end
 end
@@ -432,18 +432,18 @@ end
 #  The group
 # ---------------------------------------------------------------------------
 
-#task_group_cancel [* | g:TaskGroup] -> [*]
 # Cancels the group's tasks, and its BODY when that has not ended (see the
 # top of the file).  The code that calls it goes on until it next waits.
+[* | g:TaskGroup] -> [*]
 word task_group_cancel __cancel_all end
 
-#task_group_count [* | g:TaskGroup] -> [* | n:int]
 # The number of its tasks that have not ended.
+[* | g:TaskGroup] -> [* | n:int]
 word task_group_count TaskGroup.count@ end
 
-#__own_sched [* | g:TaskGroup] -> [*]
 # A scheduler for a group opened outside a task: this code is its first
 # task, on the stacks it has, and the scheduler's loop gets a task's stacks.
+[* | g:TaskGroup] -> [*]
 word __own_sched
     8 sched_new &_sched_loop task_new TASK_SIZE map_alloc
     let g:TaskGroup sched loop t in
@@ -460,7 +460,7 @@ word __own_sched
     end
 end
 
-#__group_open [* | timer_fd:Fd] -> [* | g:TaskGroup]
+[* | timer_fd:Fd] -> [* | g:TaskGroup]
 word __group_open
     TaskGroup.size halloc
     let fd g:TaskGroup in
@@ -488,12 +488,12 @@ word __group_open
     end
 end
 
-#_group_open [*] -> [* | g:TaskGroup]
 # task-group's start.
+[*] -> [* | g:TaskGroup]
 word _group_open -1 as Fd __group_open end
 
-#__group_timer [* | g:TaskGroup] -> [*]
 # The task of a time limit.
+[* | g:TaskGroup] -> [*]
 word __group_timer
     let g:TaskGroup in
         g.timer_fd@ await_readable
@@ -502,8 +502,8 @@ word __group_timer
     end
 end
 
-#_group_open_ms [* | ms:int] -> [* | g:TaskGroup]
 # task-group-ms's start.
+[* | ms:int] -> [* | g:TaskGroup]
 word _group_open_ms
     dup 0 <= if drop -1 as Fd __group_open dup ETIMEDOUT neg __group_fail ret end
     _async_timer
@@ -519,12 +519,12 @@ word _group_open_ms
     end
 end
 
-#_group_try [* | g:TaskGroup] -> [* | rec:ptr]
+[* | g:TaskGroup] -> [* | rec:ptr]
 word _group_try TaskGroup.rec.addr end
 
-#__group_freed [* | g:TaskGroup] -> [*]
 # The opener is being freed (task_free, sched_free), where nothing can wait:
 # so are the group's tasks.
+[* | g:TaskGroup] -> [*]
 word __group_freed
     let g:TaskGroup in
         while g.first@ do
@@ -538,8 +538,8 @@ word __group_freed
     end
 end
 
-#__group_wait [* | g:TaskGroup] -> [* | freed:flag]
 # BODY is over: waits until the group's tasks have ended.
+[* | g:TaskGroup] -> [* | freed:bool]
 word __group_wait
     let g:TaskGroup in
         1 g.closing!
@@ -559,7 +559,7 @@ word __group_wait
     end
 end
 
-#__group_end_timer [* | g:TaskGroup] -> [*]
+[* | g:TaskGroup] -> [*]
 word __group_end_timer
     let g:TaskGroup in
         g.timer@ if g.timer@ _task_rouse g.timer@ TASK_DONE task_set_status end
@@ -567,9 +567,9 @@ word __group_end_timer
     end
 end
 
-#__group_over [*, g:TaskGroup | closing:flag] -> [*]
 # The group's tasks have ended: frees it, and throws what is to be thrown.
 # closing: BODY was left by the end of its task or generator.
+[*, g:TaskGroup | closing:bool] -> [*]
 word __group_over
     let g:TaskGroup closing in
         g __group_end_timer
@@ -613,17 +613,17 @@ word __group_over
     end
 end
 
-#_group_close [* | g:TaskGroup] -> [*]
 # Where task-group's BODY is left.  (On a throw's way out nothing:
 # _group_thrown follows.)
+[* | g:TaskGroup] -> [*]
 word _group_close
     dup _group_try _try_threw? if drop ret end
     dup _group_try _try_leave
     dup __group_wait __group_over
 end
 
-#_group_thrown [* | g:TaskGroup] -> (does not return)
 # BODY was left by a throw.
+[* | g:TaskGroup] -> [*]
 word _group_thrown
     dup _group_try _try_thrown
     let g:TaskGroup err in
@@ -648,8 +648,8 @@ noreturn
 #  The blocks
 # ---------------------------------------------------------------------------
 
-#_group_tokens [*, tokens | texts] -> [* | tokens]
 # Compile time: a token of each text, at the block's word, added.
+[*, tokens:a | texts:any] -> [* | tokens:a]
 word _group_tokens
     dup list-length for i in
         swap ct-parser-current 2 pick i list-get token-with-lexeme list-append swap
@@ -658,9 +658,9 @@ word _group_tokens
 end
 compile-only
 
-#_group_block [* | opener] -> [*]
 # Compile time: a scope that opener starts and _group_close ends, with a try
 # whose record is the group's.
+[* | opener:any] -> [*]
 word _group_block
     "word" swap ct-op-emit
     "task-group" ct-control-frame-new
@@ -678,20 +678,20 @@ word _group_block
 end
 compile-only
 
-#task-group [*] -> [*]
 # Compile time: `task-group BODY end`: a block that ends when all the tasks
 # started in it have (see the top of the file).
+[*] -> [*]
 word task-group "_group_open" _group_block end
 immediate compile-only
 
-#task-group-ms [*] -> [*]
 # Compile time: `MS task-group-ms BODY end`: a task-group that fails with
 # -ETIMEDOUT when it has not ended after so many milliseconds.
+[*] -> [*]
 word task-group-ms "_group_open_ms" _group_block end
 immediate compile-only
 
-#__group_register [*] -> [*]
 # Compile time: the blocks end with an `end`, for the scans ahead for one.
+[*] -> [*]
 word __group_register
     "task-group" ct-parser-register-block-opener
     "task-group-ms" ct-parser-register-block-opener

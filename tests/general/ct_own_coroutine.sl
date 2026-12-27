@@ -12,13 +12,13 @@ import gvars.sl
 #   [+32] its word   [+40] 1 once it has run
 const FIBER_BLOCK 28736
 
-#fiber_main [*] -> [* | fiber]
 # The running code as a fiber (the stacks it is on).
+[*] -> [* | fiber:ptr]
 word fiber_main 64 alloc dup 40 + 1 ! end
 
-#fiber_new [* | fn] -> [* | fiber]
 # A fiber that runs the word at fn (taking the value of the first switch
 # to it) on stacks of its own: data 4096 bytes, return 4096, native 20480.
+[* | fn:ptr] -> [* | fiber:ptr]
 word fiber_new
     FIBER_BLOCK alloc
     let fn f in
@@ -31,10 +31,10 @@ word fiber_new
     end
 end
 
-#fiber_switch [*, value, from | to] -> [* | value']
 # Saves the running code's stacks in from and goes on in to, which gets
 # value: its first switch calls its word with it, a later one returns it
 # from to's own fiber_switch.  value' is what the switch back here hands.
+[*, value:any, from:any | to:any] -> [* | value:any]
 :asm fiber_switch {
     mov rdx, [r12]
     mov rcx, [r12 + 8]
@@ -69,9 +69,9 @@ end
 global MAIN
 global PROD
 
-#squares [* | first] -> never
 # Hands 1, 4, 9, ... to MAIN, one per switch to it (let locals and a loop
 # across the switches).
+[* | first:any] -> [*]
 word squares
     drop 1
     let n in
@@ -82,8 +82,8 @@ word squares
     end
 end
 
-#first-squares [*, show | k] -> [* | sum]
 # The sum of the first k squares (each printed when show is 1).
+[*, show:int | k:int] -> [* | sum:any]
 word first-squares
     fiber_main MAIN!
     &squares fiber_new PROD!
@@ -97,9 +97,9 @@ word first-squares
     MAIN @ 64 free
 end
 
-#SQUARES-AT-CT [*] -> [*]
 # first-squares 4, run at compile time: the sum put in the program as a
 # literal.
+[*] -> [*]
 word SQUARES-AT-CT
     ct-parser-current 0 4 first-squares int>string token-with-lexeme
     list-new swap list-append ct-parser-inject

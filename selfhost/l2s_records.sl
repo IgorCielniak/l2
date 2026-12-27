@@ -152,8 +152,8 @@ struct Text
     field len int
 end
 
-#text-of [* | t:Text] -> [*, a:ptr | n:int]
 # The text's bytes.
+[* | t:Text] -> [*, a:ptr | n:int]
 inline word text-of dup Text.at@ swap Text.len@ end
 
 # A name and what it stands for (map-set's entries: cknown, tdefs, ce-names).
@@ -179,7 +179,7 @@ struct Kind
     field parts ptr         # a tuple's: ids, a cell each
     field struct int        # a struct's (its id + 1; 0: none)
     field access StrRec*    # the word ct-kind-fields gave it (0: none)
-    field error int         # it says that something failed (`kind Errno int error`)
+    field error int         # it says that something failed (`type Errno int error`)
     field next int          # the next kind of its hash chain (an id + 1)
 end
 
@@ -200,7 +200,7 @@ struct SigCell
                             # on both sides; -1: none; -2: an extern's)
     field code int          # of an input that is code: what its comment says it does
                             # (a CodeEffect*; 0: not looked for, 1: nothing)
-    field item ptr          # its item in the effect comment or the C declaration
+    field item ptr          # its item in the effect or the C declaration
     field item_len int
 end
 
@@ -284,12 +284,12 @@ struct AsmDecl
                             # none)
 end
 
-#ad-in [*, k:int | rec:AsmDecl] -> [* | operand:OperandIn]
 # Its input k.
+[*, k:int | rec:AsmDecl] -> [* | operand:OperandIn]
 inline word ad-in AsmDecl.ins@ swap OperandIn.[] end
 
-#ad-out [*, k:int | rec:AsmDecl] -> [* | operand:OperandOut]
 # Its output k.
+[*, k:int | rec:AsmDecl] -> [* | operand:OperandOut]
 inline word ad-out AsmDecl.outs@ swap OperandOut.[] end
 
 # A local of a let block being read (locals).

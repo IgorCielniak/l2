@@ -43,22 +43,22 @@ struct Code
     field args ptr          # and another
 end
 
-#code_new [*] -> [* | code:Code]
+[*] -> [* | code:Code]
 word code_new
     Code.size halloc
     let code:Code in 64 da_new code.kinds! 64 da_new code.args! code end
 end
 
-#code_free [* | code:Code] -> [*]
+[* | code:Code] -> [*]
 word code_free
     let code:Code in code.kinds@ da_free code.args@ da_free code hfree end
 end
 
-#code_len [* | code:Code] -> [* | n:int]
+[* | code:Code] -> [* | n:int]
 word code_len Code.kinds@ da_len end
 
-#add_op [*, code:Code, kind:Op | arg:int] -> [*]
 # One more operation at the end.
+[*, code:Code, kind:Op | arg:int] -> [*]
 word add_op
     let code:Code kind arg in
         code.kinds@ kind da_push code.kinds!
@@ -66,8 +66,8 @@ word add_op
     end
 end
 
-#command? [* | c:byte] -> [* | flag:flag]
 # Whether the byte is one of the eight commands (the rest is comment).
+[* | c:int] -> [* | bool]
 word command?
     match
         ['+' | '-' | '<' | '>' | '.' | ',' | '[' | ']'] => 1
@@ -75,9 +75,9 @@ word command?
     end
 end
 
-#fold [*, src:ptr, len:int, at:int, up:byte | down:byte] -> [*, sum:int | next:int]
 # The commands UP and DOWN from AT on as one number, up to another command:
 # the UPs less the DOWNs, and where the other one is.
+[*, src:ptr, len:int, at:int, up:int | down:int] -> [*, sum:int | next:int]
 word fold
     0
     let src:str at up down sum in
@@ -95,9 +95,9 @@ word fold
     end
 end
 
-#clear? [*, src:ptr, len:int | at:int] -> [* | flag:flag]
 # Whether the bracket at AT is a loop that only counts its cell down (or up,
 # until it wraps), so the cell is 0 after it.
+[*, src:ptr, len:int | at:int] -> [* | bool]
 word clear?
     let src:str at in
         src.ptr at + src.len at -
@@ -105,8 +105,8 @@ word clear?
     end
 end
 
-#close_loop [*, code:Code | open:ptr] -> [*]
 # A `]`: it and the last open `[` get each other's index.
+[*, code:Code | open:ptr] -> [*]
 word close_loop
     let code:Code open in
         open da_len 0 == if "unmatched ']'" die end
@@ -118,9 +118,9 @@ word close_loop
     end
 end
 
-#compile [*, src:ptr | len:int] -> [* | code:Code]
 # Translates the source (free the code with code_free).  A bracket without its
 # partner ends the program.
+[*, src:ptr | len:int] -> [* | code:Code]
 word compile
     code_new 8 da_new 0
     let src:str code:Code open at in
@@ -150,9 +150,9 @@ word compile
     end
 end
 
-#run [* | code:Code] -> [* | steps:int]
 # Runs the operations on a fresh tape; the result is how many operations
 # ran.
+[* | code:Code] -> [* | steps:int]
 word run
     TAPE_SIZE alloc 0 0 0
     let code:Code tape at pc steps in
@@ -179,7 +179,7 @@ word run
     end
 end
 
-#count_commands [*, src:ptr | len:int] -> [* | n:int]
+[*, src:ptr | len:int] -> [* | n:int]
 word count_commands
     0
     let src:str n in
@@ -188,8 +188,8 @@ word count_commands
     end
 end
 
-#bf [*, src:ptr | len:int] -> [*]
 # Compiles and runs a program, then reports its size and the steps it took.
+[*, src:ptr | len:int] -> [*]
 word bf
     2dup compile
     let src:str code:Code in

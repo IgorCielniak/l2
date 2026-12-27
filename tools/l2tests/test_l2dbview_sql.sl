@@ -14,8 +14,8 @@ import ../../libs/dbview_out.sl
 import ../../libs/dbview_sql.sl
 import sqlite_write.sl
 
-#shelf [*] -> [* | f:DbvFile]
 # A small database, made without sqlite3.
+[*] -> [* | f:DbvFile]
 word shelf
     "shelf.db" scratch-path let path:str in
         path exists? if path dbv_open ret end
@@ -43,8 +43,8 @@ word shelf
     end
 end
 
-#add-shown [*, sb:ptr | v:SqValue] -> [* | sb:ptr]
 # The value as sqlite3's list mode has it.
+[*, sb:ptr | v:SqValue] -> [* | sb:ptr]
 word add-shown
     let sb v:SqValue in
         v.kind@ match
@@ -56,9 +56,9 @@ word add-shown
     end
 end
 
-#answer [*, f:DbvFile, sql:str | slice:int] -> [*, addr | len]
 # The answer's rows, a line each; the steps take so many nanoseconds (0:
 # there is only one; below 0: each is late from its start).  An error is its text after `error: `.
+[*, f:DbvFile, sql:str | slice:int] -> [*, addr:ptr | len:int]
 word answer
     256 strbuf_new let f:DbvFile sql:str slice sb in
         try
@@ -81,8 +81,8 @@ word answer
     end
 end
 
-#answers [*, f:DbvFile, sql:str | want:str] -> [*]
 # Whether the query has this answer, however it is run.
+[*, f:DbvFile, sql:str | want:str] -> [*]
 word answers
     let f:DbvFile sql:str want:str in
         f sql 0 answer want assert-str=
@@ -167,8 +167,8 @@ create index pn on p(n); create index ps on p(s desc, n); create index qs on q(s
 create index px on p(x); create index kv on k(v, n);
 "
 
-#one-of [*, sb:ptr | words:str] -> [* | sb:ptr]
 # Appends one of the words between bars.
+[*, sb:ptr | words:str] -> [* | sb:ptr]
 word one-of
     let sb words:str in
         words '|' split_char let l in
@@ -178,8 +178,8 @@ word one-of
     end
 end
 
-#add-value [* | sb:ptr] -> [* | sb:ptr]
 # (numbers whose sums are exact)
+[* | sb:ptr] -> [* | sb:ptr]
 word add-value
     let sb in
         5 below match
@@ -191,7 +191,7 @@ word add-value
     end
 end
 
-#random-tables [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word random-tables
     8192 strbuf_new "begin;\n" strbuf_append TABLES strbuf_append let sb in
         60 below 5 + for i in
@@ -203,8 +203,8 @@ word random-tables
     end
 end
 
-#add-expr [*, sb:ptr, cols:str | deep:int] -> [* | sb:ptr]
 # An expression over the columns (between bars).
+[*, sb:ptr, cols:str | deep:int] -> [* | sb:ptr]
 word add-expr
     let sb cols:str deep in
         deep 3 > 3 below 0 == or if sb cols one-of ret end
@@ -234,8 +234,8 @@ word add-expr
     end
 end
 
-#add-orders [*, sb:ptr | n:int] -> [* | sb:ptr]
 # By all columns, so that only one order is right.
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word add-orders
     let sb n in
         sb " ORDER BY " strbuf_append sb!
@@ -244,9 +244,9 @@ word add-orders
     end
 end
 
-#add-plain-query [* | sb:ptr] -> [* | sb:ptr]
 # Columns as they are of one table, in the order of columns: what an index
 # may have.
+[* | sb:ptr] -> [* | sb:ptr]
 word add-plain-query
     3 below let sb table in
         table match [0] => "id|n|r|s|x" [1] => "n|s|r|rowid" [_] => "s|n|v" end
@@ -270,8 +270,8 @@ word add-plain-query
     end
 end
 
-#add-range [*, sb:ptr | cols:str] -> [* | sb:ptr]
 # A WHERE with ends for columns, and at times what no index helps with.
+[*, sb:ptr | cols:str] -> [* | sb:ptr]
 word add-range
     let sb cols:str in
         4 below 0 == if sb ret end
@@ -289,8 +289,8 @@ word add-range
     end
 end
 
-#add-group-query [* | sb:ptr] -> [* | sb:ptr]
 # Groups, rows and sums of a range, by columns that have an index or not.
+[* | sb:ptr] -> [* | sb:ptr]
 word add-group-query
     3 below let sb table in
         # what tells the rows apart; the keys; and them so that equal ones look the same
@@ -334,7 +334,7 @@ word add-group-query
     end
 end
 
-#random-query [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word random-query
     512 strbuf_new 0 let sb kind in
         4 below 0 == if sb add-plain-query strbuf_detach ret end
@@ -427,8 +427,8 @@ end
 #  While others write, and damaged files
 # ---------------------------------------------------------------------------
 
-#numbers [*, name:str | n:int] -> [*]
 # A table of so many numbers.
+[*, name:str | n:int] -> [*]
 word numbers
     let name:str n in
         name scratch-path sq_create let db:Sqlite in
@@ -648,8 +648,8 @@ end
 #  The answer as a text, and Tab
 # ---------------------------------------------------------------------------
 
-#written [*, sql:str | form:DbqForm] -> [*, addr | len]
 # What dbq_write makes of the answer.
+[*, sql:str | form:DbqForm] -> [*, addr:ptr | len:int]
 word written
     let sql:str form:DbqForm in
         shelf let f:DbvFile in

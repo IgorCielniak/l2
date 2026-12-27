@@ -6,8 +6,8 @@ import argparse.sl
 # after --, negative numbers), the generated help, and each error (also
 # printed to stderr with the usage line).
 
-#mkargv [*, strs ... | n] -> [*, argv | n]
 # An argv array of the n strings on the stack (the first one deepest).
+[*, strs ... | n:int] -> [*, argv:any | n:int]
 word mkargv
     dup 8 * alloc swap
     let argv n in
@@ -18,8 +18,8 @@ word mkargv
     end
 end
 
-#parse [*, ap, strs ... | n] -> [* | ap]
 # Parses the n strings and prints the status (and the error, if any).
+[*, ap:a, strs ... | n:int] -> [* | ap:a]
 word parse
     mkargv
     let argv n in
@@ -31,8 +31,8 @@ word parse
     end
 end
 
-#show [*, ap, name_addr | name_len] -> [* | ap]
 # Prints the count and value of an option.
+[*, ap:ptr, name_addr:ptr | name_len:int] -> [* | ap:ptr]
 word show
     let na nl in
         na nl write_buf
@@ -42,8 +42,8 @@ word show
     end
 end
 
-#show_pos [* | ap] -> [* | ap]
 # Prints every positional argument.
+[* | ap:ptr] -> [* | ap:ptr]
 word show_pos
     "positionals:" write_buf
     dup ap_pos_len for

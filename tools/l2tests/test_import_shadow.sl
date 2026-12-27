@@ -10,19 +10,19 @@
 
 import ./tools_support.sl
 
-#sources [*] -> [*]
 # Writes strbuf.sl (defining mine, 42) and the programs importing it as
 # strbuf.sl (bare.sl) and as ./strbuf.sl (explicit.sl).
+[*] -> [*]
 word sources
     "strbuf.sl" "word mine 42 end\n" write-scratch 2drop
     "bare.sl" "import stdlib.sl\nimport strbuf.sl\nword main mine puti cr 0 end\n" write-scratch 2drop
     "explicit.sl" "import stdlib.sl\nimport ./strbuf.sl\nword main mine puti cr 0 end\n" write-scratch 2drop
 end
 
-#script [*, dir, dir_len, name, name_len, flags | flags_len] -> [*]
 # Runs the scratch directory's NAME with --script, the flags and the build
 # directory t in the scratch directory, in DIR, with the target's
 # settings; it must succeed and print 42.
+[*, dir:ptr, dir_len:int, name:ptr, name_len:int, flags:ptr | flags_len:int] -> [*]
 word script
     let d dn n nn f fn in
         d dn l2s-in n nn scratch-path cmd_arg "--script" cmd_arg f fn args
@@ -31,16 +31,16 @@ word script
     end
 end
 
-#shown [*, path, path_len, dir | dir_len] -> [*, addr | len]
 # The absolute path as the compiler shows it from DIR: relative to DIR
 # when it is inside it, else as it is.
+[*, path:ptr, path_len:int, dir:ptr | dir_len:int] -> [*, addr:ptr | len:int]
 word shown
     "/" str_cat strip_prefix drop
 end
 
-#warning [*, dir | dir_len] -> [*, addr | len]
 # The warning for bare.sl, its paths as the compiler shows them from DIR
 # (the working directory).
+[*, dir:ptr | dir_len:int] -> [*, addr:ptr | len:int]
 word warning
     let d dn in
         "`import strbuf.sl` finds " "strbuf.sl" scratch-path d dn shown str_cat

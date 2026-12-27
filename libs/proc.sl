@@ -46,9 +46,9 @@ const PROC_PAGE 4096
 #  Words and numbers in a line
 # ---------------------------------------------------------------------------
 
-#proc_num [* | s:str] -> [*, n:int | rest:str]
 # The first word as a number (0 when it does not begin with one) and what
 # comes after the word.
+[* | s:str] -> [*, n:int | rest:str]
 word proc_num
     scan_int let n rest:str ok in
         n
@@ -67,9 +67,9 @@ struct ProcCpu
     field iowait i64
 end
 
-#proc_cpus [*, s:str | q:Quot] -> [*]
-# /proc/stat: q [* | c:ProcCpu] -> [*] for all cores together, and for each
+# /proc/stat: q for all cores together, and for each
 # that is there (a core that is switched off is not).
+[*, s:str | q:(c:ProcCpu -> )] -> [*]
 word proc_cpus
     ProcCpu.size halloc as ProcCpu let s:str q c:ProcCpu in
         while s.len do
@@ -105,8 +105,8 @@ struct ProcMem
     field swap_free i64
 end
 
-#ProcMem.parse [*, m:ProcMem | s:str] -> [* | ok:flag]
 # /proc/meminfo; 0 when it has no total.
+[*, m:ProcMem | s:str] -> [* | ok:bool]
 word ProcMem.parse
     let m:ProcMem s:str in
         m ProcMem.size memzero
@@ -136,9 +136,9 @@ word ProcMem.parse
     end
 end
 
-#proc_load [* | s:str] -> [*, one:int, five:int, fifteen:int, running:int | all:int]
 # /proc/loadavg: the three averages times 100, and how many threads run and
 # are there.
+[* | s:str] -> [*, one:int, five:int, fifteen:int, running:int | all:int]
 word proc_load
     let s:str in
         3 for
@@ -164,8 +164,8 @@ struct ProcDisk
     field busy_ms i64           # how long it had something to do
 end
 
-#proc_disks [*, s:str | q:Quot] -> [*]
-# /proc/diskstats: q [* | d:ProcDisk] -> [*] for each disk and partition.
+# /proc/diskstats: q for each disk and partition.
+[*, s:str | q:(d:ProcDisk -> )] -> [*]
 word proc_disks
     ProcDisk.size halloc as ProcDisk let s:str q d:ProcDisk in
         while s.len do
@@ -198,8 +198,8 @@ struct ProcNet
     field out_errors i64
 end
 
-#proc_nets [*, s:str | q:Quot] -> [*]
-# /proc/net/dev: q [* | n:ProcNet] -> [*] for each interface.
+# /proc/net/dev: q for each interface.
+[*, s:str | q:(n:ProcNet -> )] -> [*]
 word proc_nets
     ProcNet.size halloc as ProcNet let s:str q n:ProcNet in
         while s.len do
@@ -222,8 +222,8 @@ word proc_nets
     end
 end
 
-#proc_default_route? [*, s:str | name:str] -> [* | flag:flag]
 # /proc/net/route: whether the interface has a route to everywhere.
+[*, s:str | name:str] -> [* | bool]
 word proc_default_route?
     let s:str name:str in
         while s.len do
@@ -246,8 +246,8 @@ struct ProcMount
     field source_len i64
 end
 
-#__unescape! [* | s:str] -> [* | s:str]
 # A path of mountinfo in place: \040 is a space, and so on.
+[* | s:str] -> [* | s:str]
 word __unescape!
     let s:str in
         0 0 let from to in
@@ -265,9 +265,9 @@ word __unescape!
     end
 end
 
-#proc_mounts [*, s:str | q:Quot] -> [*]
-# /proc/self/mountinfo: q [* | m:ProcMount] -> [*] for each mount (it
+# /proc/self/mountinfo: q for each mount (it
 # changes the text).
+[*, s:str | q:(m:ProcMount -> )] -> [*]
 word proc_mounts
     ProcMount.size halloc as ProcMount let s:str q m:ProcMount in
         while s.len do
@@ -310,8 +310,8 @@ struct ProcStat
     field memory i64            # what it has in memory, in bytes
 end
 
-#ProcStat.parse [*, p:ProcStat | s:str] -> [* | ok:flag]
 # /proc/PID/stat; 0 when it is not one.
+[*, p:ProcStat | s:str] -> [* | ok:bool]
 word ProcStat.parse
     let p:ProcStat s:str in
         # (the name may hold spaces, newlines and parentheses)
@@ -337,8 +337,8 @@ word ProcStat.parse
     end
 end
 
-#proc_status [*, s:str | key:str] -> [* | value:str]
 # /proc/PID/status: the text after `KEY:`, "" when there is no such line.
+[*, s:str | key:str] -> [* | value:str]
 word proc_status
     let s:str key:str in
         while s.len do
@@ -350,9 +350,9 @@ word proc_status
     end
 end
 
-#proc_command [* | s:str] -> [* | s:str]
 # /proc/PID/cmdline in place: its arguments with a space between them, and
 # control characters as ?.
+[* | s:str] -> [* | s:str]
 word proc_command
     let s:str in
         while s.len and-if s.ptr s.len + 1 - u8@ 0 == end do s.ptr s.len 1 - s! end
@@ -377,8 +377,8 @@ struct ProcReader
     field dir i64               # /proc, open; -1: not
 end
 
-#proc_new [* | root:str] -> [* | r:ProcReader]
 # A reader of the files below root: "" for the running machine.
+[* | root:str] -> [* | r:ProcReader]
 word proc_new
     ProcReader.size halloc as ProcReader let root:str r:ProcReader in
         root str_copy r.root_len! r.root!
@@ -388,7 +388,7 @@ word proc_new
     end
 end
 
-#proc_free [* | r:ProcReader] -> [*]
+[* | r:ProcReader] -> [*]
 word proc_free
     let r:ProcReader in
         r.dir@ 0 >= if r.dir@ as Fd close ignore end
@@ -396,13 +396,13 @@ word proc_free
     end
 end
 
-#proc_path [*, r:ProcReader | path:str] -> [* | path:str]
 # Where the reader has the file (a new string).
+[*, r:ProcReader | path:str] -> [* | path:str]
 word proc_path let r:ProcReader path:str in r.root@ r.root_len@ path str_cat end end
 
-#proc_text [*, r:ProcReader | path:str] -> [*, s:str | ok:flag]
 # A file's text, good until the reader's next one; ok is 0 when it cannot be
 # read (and the text empty).
+[*, r:ProcReader | path:str] -> [*, s:str | ok:bool]
 word proc_text
     let r:ProcReader path:str in
         r path proc_path let full:str in
@@ -419,8 +419,8 @@ word proc_text
     end
 end
 
-#proc_link [*, r:ProcReader | path:str] -> [*, s:str | ok:flag]
 # Where a symbolic link leads (/proc/PID/exe), good until the next text.
+[*, r:ProcReader | path:str] -> [*, s:str | ok:bool]
 word proc_link
     let r:ProcReader path:str in
         r path proc_path let full:str in
@@ -432,9 +432,9 @@ word proc_link
     end
 end
 
-#proc_pids [*, r:ProcReader | pids:ptr] -> [* | pids:ptr]
 # The numbers of the processes there are now, added to a dynamic array; no
 # more when /proc cannot be read.
+[*, r:ProcReader | pids:ptr] -> [* | pids:ptr]
 word proc_pids
     let r:ProcReader pids in
         r.dir@ 0 < if
@@ -465,11 +465,11 @@ word proc_pids
     end
 end
 
-#proc_open_stat [*, r:ProcReader | pid:Pid] -> [* | fd:Fd]
 # /proc/PID/stat, open, for proc_stat_again: reading it again and again is
 # half as much work as opening it each time, and it stays this process's
 # also when its number is given to another.  A negative errno when it is
 # gone, or there are too many open files (-EMFILE).
+[*, r:ProcReader | pid:Pid] -> [* | fd:Fd]
 word proc_open_stat
     let r:ProcReader pid in
         r.buf@ r.root@ r.root_len@ memcpy 2drop
@@ -484,8 +484,8 @@ word proc_open_stat
     end
 end
 
-#proc_stat_again [*, r:ProcReader, fd:Fd | p:ProcStat] -> [* | ok:flag]
 # Reads and parses it; 0 when the process is gone.
+[*, r:ProcReader, fd:Fd | p:ProcStat] -> [* | ok:bool]
 word proc_stat_again
     let r:ProcReader fd:Fd p:ProcStat in
         fd r.buf@ r.size@ 0 syscall.pread64 let n in

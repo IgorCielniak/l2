@@ -5,8 +5,8 @@
 
 import ./support.sl
 
-#compile-w [*, body, len, args | args_len] -> [*]
 # Compiles a word w of the body, which has the value in c.
+[*, body:ptr, len:int, args:ptr | args_len:int] -> [*]
 word compile-w
     let b bn a an in
         "is.sl" "import stdlib.sl\nimport is.sl\nword w let c in " b bn str_cat " end end\nword main 5 w puti 0 end\n" str_cat write-scratch
@@ -45,8 +45,8 @@ test "a name that is no word is told at its place"
     err "|                            ^" assert-contains
 end
 
-#asm-of [*, body, len, args | args_len] -> [*, addr | len]
 # The assembly of w, without the names of labels' numbers.
+[*, body:ptr, len:int, args:ptr | args_len:int] -> [*, addr:ptr | len:int]
 word asm-of
     let b bn a an in
         b bn "--emit-asm --no-dce -o w.asm " a an str_cat compile-w

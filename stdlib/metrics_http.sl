@@ -12,13 +12,13 @@ import metrics.sl
 import http.sl
 import http_async.sl
 
-#metrics_type [*] -> [*, addr:ptr | len:int]
 # The Content-Type of metrics_text's text (it ends with a NUL).
+[*] -> [*, addr:ptr | len:int]
 word metrics_type "text/plain; version=0.0.4; charset=utf-8" end
 
-#metrics_response [* | req:ptr] -> [*, own sb:ptr | ok:flag]
 # The whole answer to a request for /metrics in a new string buffer (without
 # the body for HEAD, 405 for what is no GET); 0 0 when it is for another path.
+[* | req:ptr] -> [*, own sb:ptr | ok:bool]
 word metrics_response
     let req in
         req http_path "/metrics" streq not if 0 0 ret end
@@ -38,17 +38,17 @@ word metrics_response
     end
 end
 
-#metrics_answer [*, req:ptr | fd:Fd] -> [* | done:flag]
 # Answers a request for /metrics; 0 when it is for another path.  The
 # connection stays open: closing it is the server's.
+[*, req:ptr | fd:Fd] -> [* | done:bool]
 word metrics_answer
     let req fd:Fd in
         req metrics_response if fd swap http_send ignore 1 else drop 0 end
     end
 end
 
-#metrics_answer_async [*, req:ptr | fd:Fd] -> [* | done:flag]
 # metrics_answer on a non-blocking fd, in a task.
+[*, req:ptr | fd:Fd] -> [* | done:bool]
 word metrics_answer_async
     let req fd:Fd in
         req metrics_response if fd swap http_send_async ignore 1 else drop 0 end

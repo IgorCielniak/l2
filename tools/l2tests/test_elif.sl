@@ -9,24 +9,24 @@
 
 import ./tools_support.sl
 
-#run-p [*, text | text_len] -> [*, addr | len]
 # The text as p.sl, built and run: its stdout (the build must succeed).
+[*, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word run-p
     "p.sl" 2swap write-scratch 2drop
     "p.sl --no-cache -o p" comp ok
     "p" exe-out
 end
 
-#script-p [*, text | text_len] -> [*, addr | len]
 # The text as p.sl, its main run at compile time (--script): its stdout.
+[*, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word script-p
     "p.sl" 2swap write-scratch 2drop
     "p.sl --no-cache --script" comp ok
     out
 end
 
-#err-p [*, text | text_len] -> [*, addr | len]
 # The text as p.sl, checked (--check), which must fail: its stderr.
+[*, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word err-p
     "p.sl" 2swap write-scratch 2drop
     "p.sl --no-cache --check" comp
@@ -34,9 +34,9 @@ word err-p
     err
 end
 
-#chains [*] -> [*, addr | len]
 # A program of chains: one line per branch, a chain with no else, ret in a
 # branch, a condition written over lines.
+[*] -> [*, addr:ptr | len:int]
 word chains
 "import stdlib.sl
 word classify
@@ -66,12 +66,12 @@ test "an elif chain runs the same at compile time (--script)"
     chains script-p "negative\nzero\nsmall\nlarge\none\ntwo\nother\n" assert-str=
 end
 
-#blocks [*] -> [*, addr | len]
 # Conditions holding whole blocks (a for, a let, a match, a while; their
 # own ifs and else-chains their own), one written over several lines.
+[*] -> [*, addr:ptr | len:int]
 word blocks
 "import stdlib.sl
-word pick
+word choose
     let x in
         x 1 == if \"one\"
         elif 0 3 for 1 + end x == if \"three\"
@@ -87,7 +87,7 @@ word pick
     end
 end
 word main
-    1 pick puts 3 pick puts 5 pick puts 7 pick puts 9 pick puts 10 pick puts 2 pick puts
+    1 choose puts 3 choose puts 5 choose puts 7 choose puts 9 choose puts 10 choose puts 2 choose puts
     0
 end
 "
@@ -98,8 +98,8 @@ test "an elif's condition may hold whole blocks, their ifs their own"
     blocks script-p "one\nthree\nfive\nseven\nnine\nten\nother\n" assert-str=
 end
 
-#nested [*] -> [*, addr | len]
 # Chains in a chain's branches and in a condition's block.
+[*] -> [*, addr:ptr | len:int]
 word nested
 "import stdlib.sl
 word two

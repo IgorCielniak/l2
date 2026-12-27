@@ -14,8 +14,8 @@ import libs/fn.sl
 # it, a macro's after it, quoted when an argument has several tokens);
 # fn-dsl-disable (the pack inactive).
 
-#strs [* | text] -> [* | list]
 # The words of the text (split at spaces) as a list of strings.
+[* | text:any] -> [* | list:any]
 word strs
     list-new swap " " string-split
     begin
@@ -60,8 +60,8 @@ compile-time static_checks
 
 fn-dsl-enable
 
-#rules [*] -> [* | n]
 # The number of the pack's grammar rewrites.
+[*] -> [* | n:int]
 word rules
     fn-dsl-lang-status drop "grammar_rewrites" map-get drop list-length
 end

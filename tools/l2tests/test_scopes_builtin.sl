@@ -9,9 +9,9 @@
 
 import ./tools_support.sl
 
-#sh-tree [*, script | script_len] -> [*]
 # Runs the shell script in the scratch directory (ROOT in it the root):
 # a failure fails the test.
+[*, script:ptr | script_len:int] -> [*]
 word sh-tree
     let s sn in
         "" "sh" _sup_command "-c" cmd_arg s sn cmd_arg scratch cmd_cwd
@@ -20,13 +20,13 @@ word sh-tree
     end
 end
 
-#side [* | active] -> [*, addr | len]
 # The directory "native" or "module" (ACTIVE).
+[* | active:int] -> [*, addr:ptr | len:int]
 word side if "module" else "native" end end
 
-#lib [* | active] -> [*]
 # SIDE/lib/scopes.sl in the scratch directory: the module, the line
 # running _scp-defs a comment unless ACTIVE.
+[* | active:int] -> [*]
 word lib
     let act in
         "mkdir -p " act side str_cat "/lib && cp \"$ROOT/stdlib/scopes_builtin.sl\" " str_cat act side str_cat "/lib/scopes.sl" str_cat
@@ -35,12 +35,12 @@ word lib
     end
 end
 
-#both-in [*, src, src_len, flags, flags_len | active] -> [*, addr | len]
 # The program compiled with the flags on a side (after imports of the
 # stdlib, arena.sl, except.sl, quot.sl and the module) and run: the compiler's
 # output, without the notes of the compile-time code that raised an error and
 # of the definition emitted (told of code that compile-time code gives back),
 # then the program's.
+[*, src:ptr, src_len:int, flags:ptr, flags_len:int | active:int] -> [*, addr:ptr | len:int]
 word both-in
     let s sn f fn act in
         act side "/p.sl" str_cat
@@ -54,8 +54,8 @@ word both-in
     end
 end
 
-#same [*, src, src_len, flags | flags_len] -> [*, addr | len]
 # both-in on the two sides, which must be equal: its text.
+[*, src:ptr, src_len:int, flags:ptr | flags_len:int] -> [*, addr:ptr | len:int]
 word same
     let s sn f fn in
         s sn f fn 0 both-in s sn f fn 1 both-in
@@ -63,8 +63,8 @@ word same
     end
 end
 
-#program [*] -> [*, addr | len]
 # Each way out of the forms' scopes, nested, shadowed and in quotations.
+[*] -> [*, addr:ptr | len:int]
 word program
     "word f
   let a b in
@@ -117,8 +117,8 @@ test "the forms do what the native ones do"
     program "-O3" same "exit 0" assert-contains
 end
 
-#wrong [*, src, src_len, message | message_len] -> [*]
 # The program fails on both sides alike, with the message.
+[*, src:ptr, src_len:int, message:ptr | message_len:int] -> [*]
 word wrong
     let s sn m mn in s sn "" same m mn assert-contains end
 end
@@ -127,9 +127,9 @@ end
 test "a store in a defer that hides a word is told of as in the native ones"
     "selfhost/l2s" root-path "the compiler (tools/build_l2_lib.sh)" require
     0 lib 1 lib
-    "word n! drop end
+    "[* | int] -> [*] word n! drop end [*] -> [*]
 word f 1 let n in defer 10 n! n puti 10 n+! end n 5 > if ret end 3 n+! defer n puti 4 n! end end end
-word n+! drop end
+[* | int] -> [*] word n+! drop end
 word main f 0 end" "" same
     let t tn in
         # (of the word the file defines later, at its first place)
@@ -160,9 +160,9 @@ test "their errors are the native ones"
     "word x arena-scope end end\ncompile-time x\nword main 0 end" "'arena-scope' in compile-time code" wrong
 end
 
-#compiled [*, src, src_len, wanted | wanted_len] -> [*]
 # The program, after the stdlib's and the module's imports, builds and
 # prints WANTED; or does not build, with an error that has WANTED.
+[*, src:ptr, src_len:int, wanted:ptr | wanted_len:int] -> [*]
 word compiled
     let s sn w wn in
         "p.sl" "import stdlib.sl\nimport scopes_builtin.sl\n" s sn str_cat write-scratch 2drop
@@ -217,12 +217,9 @@ import fmt.sl
 struct Box field a i64 field c i64 end
 derive show
 struct Pin field a i64 end
-#pin [* | p:Pin] -> [*]
-word pin Pin.a@ puti cr end
 word main
   Box.size alloc 7 let b:Box n in
     1 b.a! 2 b.c! b n \"%v %v\\n\" printf
-    b pin
   end
   1.5 2.5 let x:float y:float in x y f+ x \"%v %v\\n\" printf end
   0
@@ -230,7 +227,12 @@ end
 " "-O2" same
     let s sn in
         s sn "Box(a: 1, c: 2) 7\n" assert-contains
-        s sn "'pin' takes p:Pin, but gets a Box" assert-contains
         s sn "4.0 1.5\n" assert-contains
     end
+    "struct Box field a i64 end
+struct Pin field a i64 end
+[* | p:Pin] -> [*]
+word pin Pin.a@ puti cr end
+word main Box.size alloc let b:Box in b pin end 0 end
+" "'pin' takes p:Pin, but gets a Box" wrong
 end

@@ -1,5 +1,5 @@
 import stdlib.sl
-# square [* | x] -> [* | x2]
+[* | int] -> [* | int]
 word square dup * end
 word quad square square end
 const SEVEN 7

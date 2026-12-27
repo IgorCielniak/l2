@@ -10,17 +10,17 @@ sized_global db 1040
 sized_global dc 1040
 sized_global dout 1040
 
-#va [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word va da 1 + end
-#vb [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word vb db 1 + end
-#vc [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word vc dc 1 + end
-#vo [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word vo dout 1 + end
 
 
-#told [*, name:str | bad:int] -> [*]
+[*, name:str | bad:int] -> [*]
 word told
     let name:str bad in
         name puts
@@ -63,7 +63,7 @@ macro whole (name op ref) `
     end
 ` emit ;
 
-#special [* | i:int] -> [* | x:float]
+[* | i:int] -> [* | float]
 word special
     match
         [0] => 0.0
@@ -78,15 +78,15 @@ word special
     end
 end
 
-#number [* | n:int] -> [* | x:float]
 # Of every kind of number: zeros, infinities, a NaN, large and small ones.
+[* | n:int] -> [* | float]
 word number
     let n in
         n 16 % 9 < if n 16 % special else n 37 * 1001 % 500 - int>float n 7 % 1 + int>float f/ end
     end
 end
 
-#fill [*] -> [*]
+[*] -> [*]
 word fill
     0
     let i in
@@ -99,7 +99,7 @@ word fill
     end
 end
 
-#part_0 [*] -> [*]
+[*] -> [*]
 word part_0
     each "v2f+" `let x:v2f y:v2f z:v2f in x y v2f+ end` `x y f+`
     each "v2f-" `let x:v2f y:v2f z:v2f in x y v2f- end` `x y f-`
@@ -110,7 +110,7 @@ word part_0
 end
 wrapping
 
-#part_1 [*] -> [*]
+[*] -> [*]
 word part_1
     each "v2f_sqrt" `let x:v2f y:v2f z:v2f in x v2f_sqrt end` `x fsqrt`
     each "v2f_neg" `let x:v2f y:v2f z:v2f in x v2f_neg end` `x as int 0x8000000000000000 bxor`
@@ -121,7 +121,7 @@ word part_1
 end
 wrapping
 
-#part_2 [*] -> [*]
+[*] -> [*]
 word part_2
     each "v2f<=" `let x:v2f y:v2f z:v2f in x y v2f<= end` `x y f<= neg`
     each "v2f>" `let x:v2f y:v2f z:v2f in x y v2f> end` `x y f> neg`
@@ -132,7 +132,7 @@ word part_2
 end
 wrapping
 
-#part_3 [*] -> [*]
+[*] -> [*]
 word part_3
     each "v2f_andnot" `let x:v2f y:v2f z:v2f in x y v2f_andnot end` `x as int y as int bnot band`
     each "v2f_not" `let x:v2f y:v2f z:v2f in x v2f_not end` `x as int bnot`
@@ -143,7 +143,7 @@ word part_3
 end
 wrapping
 
-#part_4 [*] -> [*]
+[*] -> [*]
 word part_4
     each "v2f_zip_lo" `let x:v2f y:v2f z:v2f in x y v2f_zip_lo end` `i 1 band if vb else va end i 2 / 16 * + @`
     each "v2f_zip_hi" `let x:v2f y:v2f z:v2f in x y v2f_zip_hi end` `i 1 band if vb else va end i 2 / 16 * + 8 + @`
@@ -154,7 +154,7 @@ word part_4
 end
 wrapping
 
-#part_5 [*] -> [*]
+[*] -> [*]
 word part_5
     whole "v2f_mask" `v2f_mask` `p @ 63 shr p 8 + @ 63 shr 2 * +`
     whole "v2f_sum" `v2f_sum` `p @ as float p 8 + @ as float f+`

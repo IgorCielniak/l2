@@ -6,22 +6,22 @@ import except.sl
 import arena.sl
 import gen.sl
 
-#say [*, addr | n] -> [*]
+[*, addr:ptr | n:int] -> [*]
 word say "  " write_buf puts end
 
-#thr [* | n] -> [*]
+[* | n:int] -> [*]
 word thr throw end
 
-#caught [* | err] -> [*]
+[* | err:ptr] -> [*]
 word caught "caught " write_buf err_code puti cr end
 
-#started [* | fn] -> [* | gen]
 # The generator, run to its first value (printed).
+[* | fn:ptr] -> [* | gen:ptr]
 word started gen_new dup gen_next drop puti cr end
 
 # ---- Only defers (no try, no throw) ----
 
-#inner [* | n] -> [*]
+[* | n:int] -> [*]
 word inner
     let n in
         defer "inner's defer " write_buf n puti cr end
@@ -30,7 +30,7 @@ word inner
     end
 end
 
-#defers [*] -> [*]
+[*] -> [*]
 word defers
     defer "first" say end
     defer "second" say end
@@ -43,7 +43,7 @@ end
 
 # ---- Tries, finally parts and arena-scopes between them ----
 
-#mixed [*] -> [*]
+[*] -> [*]
 word mixed
     defer "outermost" say end
     try
@@ -71,15 +71,15 @@ word mixed
     "not here" say
 end
 
-#dropping [*] -> [*]
+[*] -> [*]
 word dropping
     defer "dropping's" say end
     try 1 gen_yield end
     "not here" say
 end
 
-#in-finally [*] -> [*]
 # Yields in a finally part, an error pending, and in a catch part.
+[*] -> [*]
 word in-finally
     defer "in-finally's" say end
     try
@@ -89,7 +89,7 @@ word in-finally
     end
 end
 
-#pending [*] -> [*]
+[*] -> [*]
 word pending
     defer "pending's" say end
     try 1 thr finally defer "finally's" say end 6 gen_yield "not here" say end
@@ -97,11 +97,11 @@ end
 
 # ---- Errors ----
 
-#throwing [*, value | n] -> [*]
 # Yields the value, its defer throws n.
+[*, value:int | n:int] -> [*]
 word throwing let v n in defer n thr end v gen_yield end end
 
-#two [*] -> [*]
+[*] -> [*]
 word two
     defer "two's first" say end
     defer 21 thr end
@@ -109,15 +109,15 @@ word two
     1 gen_yield
 end
 
-#replaced [*] -> [*]
 # The later error goes on.
+[*] -> [*]
 word replaced
     defer "replaced's" say end
     try 1 31 throwing finally 32 thr end
 end
 
-#handles [*] -> [*]
 # A catch part is given a defer's error, and the generator goes on.
+[*] -> [*]
 word handles
     defer "handles'" say end
     try 1 41 throwing catch "handled " write_buf puti cr end
@@ -126,16 +126,16 @@ end
 
 # ---- What runs nothing ----
 
-#new-one [*] -> [*]
+[*] -> [*]
 word new-one defer "not run" say end 1 gen_yield end
 
-#plain [*] -> [*]
+[*] -> [*]
 word plain 1 gen_yield 2 gen_yield end
 
 # ---- Generators in generators ----
 
-#outer [*] -> [*]
 # Holds a suspended generator, freed by its defer.
+[*] -> [*]
 word outer
     &defers gen_new
     let g in
@@ -144,8 +144,8 @@ word outer
     end
 end
 
-#first [*] -> [* | value]
 # A loop left early, the generator freed in a defer.
+[*] -> [* | value:any]
 word first
     &mixed gen_new
     let g in
@@ -155,7 +155,7 @@ word first
     end
 end
 
-#arena-of [*] -> [*]
+[*] -> [*]
 word arena-of
     arena-scope arena_current gen_yield end
 end
@@ -194,7 +194,7 @@ word main
     0
 end
 
-#quiet [*] -> [*]
+[*] -> [*]
 word quiet
     try try 1 gen_yield finally end finally try 1 thr catch drop end end
 end

@@ -6,8 +6,8 @@
 
 import ./support.sl
 
-#compile-src [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Compiles the source, after two imports, with the arguments (split at spaces).
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word compile-src
     let n nn s sn a an in
         n nn ".sl" str_cat "import stdlib.sl\nimport peg.sl\n" s sn str_cat write-scratch
@@ -62,8 +62,8 @@ test "errors in an action are at its words"
     err "bad.sl:4:16\n" assert-contains
     "bad" "grammar G\noperators a -> int = b\nleft \"+\" { 1 + }\nprefix \"-\" { drop }\nrule b -> int = \"x\" { 1 } / \"y\" { 1 2 }\nend\nword main \"\" G.parse 2drop drop 0 end\n" "-o bad" compile-src
     code 0 assert=
-    err "word 'G.__a_1' has the comment [2 in] -> [1 out] (net -1) but its net effect is +0" assert-contains
-    err "word 'G.__a_2' has the comment" assert-contains
+    err "word 'G.__a_1' has the effect [2 in] -> [1 out] (net -1) but its net effect is +0" assert-contains
+    err "word 'G.__a_2' has the effect" assert-contains
     err "word 'G.__b' returns with different stack effects" assert-contains
 end
 

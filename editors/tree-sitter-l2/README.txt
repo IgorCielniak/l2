@@ -47,7 +47,7 @@ What the tree looks like
   stdlib's foreach, foreach_gen, da_foreach, strlist_foreach, range), try_block
   (except.sl's: catch_clause, finally_clause), list, quotation, string
   (escape_sequence), char, number, splice ($name), word_pointer (&name),
-  comment, effect_comment (#name [..] -> [..]).  Everything else is a
+  comment, effect ([* | int] -> [* | int] above a word).  Everything else is a
   word.
 
   An `end` in column 0 always ends the definition it is in, closing any

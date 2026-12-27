@@ -1,0 +1,14 @@
+[stack-check] warning: in 'take-three': 'drop' needs 1 value, but only 0 on the stack
+[stack-check] warning: in 'add-zero': '+' needs 2 values, but only 1 on the stack
+error[effect-wrong]: 'take-three' takes 3 cells, but its effect says 1
+  --> stack_check_parsed_ops.sl:5:1
+    |
+  5 | [* | a:int] -> [*]
+    | ^^^^^^^^^^^
+error[effect-wrong]: 'add-zero' takes 1 cell, but its effect says 0
+  --> stack_check_parsed_ops.sl:10:1
+     |
+  10 | [*] -> [* | n:int]
+     | ^^^
+
+2 error(s) emitted

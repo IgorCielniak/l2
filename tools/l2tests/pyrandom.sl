@@ -19,8 +19,8 @@ import gvars.sl
 import float.sl
 import mt.sl
 
-#items-count [*, addr, len | sep] -> [* | n]
 # The number of items of the text separated by the byte SEP.
+[*, addr:ptr, len:int | sep:int] -> [* | n:int]
 word items-count
     let a n s in
         1
@@ -28,8 +28,8 @@ word items-count
     end
 end
 
-#item-at [*, addr, len, sep | i] -> [*, addr | len]
 # Item i (from 0) of the text separated by the byte SEP: a part of it.
+[*, addr:ptr, len:int, sep:int | i:int] -> [*, addr:ptr | len:int]
 word item-at
     let a n s i in
         0 0
@@ -49,8 +49,8 @@ word item-at
     end
 end
 
-#py-choice-by [*, rng, addr, len | sep] -> [*, addr | len]
 # rng.choice of the items of the text separated by the byte SEP.
+[*, rng:ptr, addr:ptr, len:int | sep:int] -> [*, addr:ptr | len:int]
 word py-choice-by
     let r a n s in
         a n s
@@ -59,20 +59,20 @@ word py-choice-by
     end
 end
 
-#py-choice [*, rng, addr | len] -> [*, addr | len]
 # rng.choice of the words of the text (separated by single spaces).
+[*, rng:ptr, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word py-choice 32 py-choice-by end
 
-#py-choice-cell [*, rng | block] -> [* | x]
 # rng.choice of the cells of a block of { } (its count, then the cells).
+[*, rng:ptr | block:ptr] -> [* | any]
 word py-choice-cell
     dup @ rot swap mt_randbelow 1 + 8 * + @
 end
 
-#py-sample [*, rng, n | k] -> [* | arr]
 # rng.sample(range(n), k) for a population that fits Python's pool (n <= 21
 # when k <= 5): the indexes chosen, in order, as k cells of a new block
 # (free it with k 8 * free).
+[*, rng:ptr, n:int | k:int] -> [* | arr:ptr]
 word py-sample
     let r n k in
         n 8 * alloc
@@ -103,36 +103,36 @@ end
 
 global _py_rng
 
-#py-use [* | rng] -> [*]
 # Makes the generator the one the short words below draw from.
+[* | rng:ptr] -> [*]
 word py-use _py_rng! end
 
-#g-rnd [*] -> [* | x]
 # random() of the generator in use (a double's bits).
+[*] -> [* | float]
 word g-rnd _py_rng @ mt_random end
 
-#g-chance [* | p] -> [* | flag]
 # Whether random() < p (p a double): a draw of the generator in use.
+[* | p:float] -> [* | bool]
 word g-chance g-rnd swap f< end
 
-#g-int [*, a | b] -> [* | x]
 # randint(a, b) of the generator in use.
+[*, a:int | b:int] -> [* | int]
 word g-int _py_rng @ -rot mt_randint end
 
-#g-below [* | n] -> [* | x]
 # randrange(n) of the generator in use (n > 0).
+[* | n:int] -> [* | int]
 word g-below _py_rng @ swap mt_randbelow end
 
-#g-pick [*, addr | len] -> [*, addr | len]
 # choice of the words of the text (single spaces between them), from the
 # generator in use.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word g-pick _py_rng @ -rot py-choice end
 
-#g-pick-by [*, addr, len | sep] -> [*, addr | len]
 # choice of the items of the text separated by the byte SEP, from the
 # generator in use.
+[*, addr:ptr, len:int | sep:int] -> [*, addr:ptr | len:int]
 word g-pick-by >r _py_rng @ -rot r> py-choice-by end
 
-#g-pick-cell [* | block] -> [* | x]
 # choice of the cells of a { } block, from the generator in use.
+[* | block:ptr] -> [* | any]
 word g-pick-cell _py_rng @ swap py-choice-cell end

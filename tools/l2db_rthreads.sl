@@ -127,7 +127,7 @@ global g_rc_scur
 #  The threads
 # ---------------------------------------------------------------------------
 
-#rt-new [* | num] -> [* | rt]
+[* | num:int] -> [* | rt:Rt]
 word rt-new
     Rt.size alloc
     let n t:Rt in
@@ -137,12 +137,12 @@ word rt-new
     end
 end
 
-#rt-free [* | rt] -> [*]
+[* | rt:Rt] -> [*]
 word rt-free
     let t:Rt in t.regs@ 216 free t.xs@ if t.xs@ t.xsn@ free end t Rt.size free end
 end
 
-#rt-clone-of [* | rt] -> [* | rt]
+[* | rt:Rt] -> [* | rt:Rt]
 word rt-clone-of
     let t:Rt in
         0 rt-new
@@ -158,7 +158,7 @@ word rt-clone-of
     end
 end
 
-#rts-clone [* | set] -> [* | set]
+[* | set:ptr] -> [* | set:ptr|0]
 word rts-clone
     let s in
         s not if 0 ret end
@@ -170,11 +170,11 @@ word rts-clone
     end
 end
 
-#rts-free [* | set] -> [*]
+[* | set:ptr] -> [*]
 word rts-free let s in s if s da_len for i in s i da_get rt-free end s da_free end end end
 
-#rts-find [*, set | num] -> [* | rt]
 # The thread of that number, or 0.
+[*, set:ptr | num:int] -> [* | rt:any]
 word rts-find
     let s n in
         s if s da_len for i in s i da_get Rt.num@ n == if s i da_get ret end end end
@@ -182,7 +182,7 @@ word rts-find
     end
 end
 
-#rts-drop [*, set | num] -> [*]
+[*, set:ptr | num:int] -> [*]
 word rts-drop
     let s n in
         s da_len for i in
@@ -191,7 +191,7 @@ word rts-drop
     end
 end
 
-#rt-of-tid [* | tid] -> [* | rt]
+[* | tid:Pid] -> [* | rt:any]
 word rt-of-tid
     let id in
         g_rt @ if g_rt @ da_len for i in g_rt @ i da_get Rt.tid@ id == if g_rt @ i da_get ret end end end
@@ -199,12 +199,12 @@ word rt-of-tid
     end
 end
 
-#rt-now [*] -> [* | rt]
 # The thread that runs.
+[*] -> [* | rt:any]
 word rt-now g_rt @ g_rt_cur @ rts-find end
 
-#thr-id [*] -> [* | id]
 # What tells the thread looked at from others: its number while recording, or its id.
+[*] -> [* | id:any]
 word thr-id
     g_rc @ if
         g_rc_past @ g_rc_saved @ or if g_rp_rt @ if g_rp_cur @ else 1 end
@@ -214,8 +214,8 @@ word thr-id
     g_tid @
 end
 
-#rt-xs-get [* | rt] -> [*]
 # The SSE and AVX registers of the thread g_pid kept.
+[* | rt:Rt] -> [*]
 word rt-xs-get
     let t:Rt in
         t.xs@ not if 8192 t.xsn! 8192 alloc t.xs! end
@@ -233,7 +233,7 @@ word rt-xs-get
     end
 end
 
-#rt-xs-set [* | rt] -> [*]
+[* | rt:Rt] -> [*]
 word rt-xs-set
     let t:Rt in
         t.xs@ not if ret end
@@ -242,16 +242,16 @@ word rt-xs-set
     end
 end
 
-#rt-keep [* | rt] -> [*]
 # The registers (g_regs) of the thread g_pid kept: it does not run on.
+[* | rt:Rt] -> [*]
 word rt-keep let t:Rt in t.regs@ g_regs @ 216 memcpy 2drop t rt-xs-get end end
 
 # ---------------------------------------------------------------------------
 #  Recording: a thread starts and ends
 # ---------------------------------------------------------------------------
 
-#rt-start [*] -> [*]
 # The program is about to have a second thread: the first one is known.
+[*] -> [*]
 word rt-start
     g_rt @ if ret end
     8 da_new g_rt! 8 da_new g_rt_slots!
@@ -262,8 +262,8 @@ word rt-start
     monotonic_ns g_rt_since!
 end
 
-#rt-slot [* | rt] -> [*]
 # Room for the thread in the program (the thread that runs maps it).
+[* | rt:Rt] -> [*]
 word rt-slot
     let t:Rt in
         t.slot@ if ret end
@@ -272,8 +272,8 @@ word rt-slot
     end
 end
 
-#rt-map [*] -> [* | address]
 # RT_SLOT bytes mapped by the program.
+[*] -> [* | address:int]
 word rt-map
     g_rc_save @ g_regs @ 216 memcpy 2drop
     R_RAX 9 rc-reg! R_ORIG -1 rc-reg! R_RIP g_rc_sys @ rc-reg!
@@ -281,8 +281,8 @@ word rt-map
     rc-regs! rc-call-run drop rc-call-end
 end
 
-#thread-clone? [*] -> [* | flag]
 # The system call the program enters makes a thread.
+[*] -> [* | bool]
 word thread-clone?
     R_ORIG reg 56 == if R_RDI reg
     elif R_ORIG reg 435 == if R_RDI reg 8 mem-load drop
@@ -290,9 +290,9 @@ word thread-clone?
     0x10000 band 0 !=
 end
 
-#rt-spawn [*, nr | sum] -> [* | why]
 # The program, stopped where it enters clone or clone3, through it: a thread
 # more, which stands until it is chosen.
+[*, nr:int | sum:int] -> [* | why:any]
 word rt-spawn
     rt-start
     let nr sum in
@@ -335,9 +335,9 @@ word rt-spawn
     end
 end
 
-#rt-new-add [*, mem, kid | ctid] -> [* | mem]
 # The new thread known, and put into the event: NEW_THREAD, how many bytes,
 # its number, its ctid, its id, its registers.
+[*, mem:ptr, kid:Pid | ctid:any] -> [* | mem:ptr]
 word rt-new-add
     let m kid ctid in
         1 g_thr_n+! g_thr_n @ rt-new g_pid @
@@ -357,12 +357,12 @@ word rt-new-add
     end
 end
 
-#rt-alone? [*] -> [* | flag]
 # No other thread is there.
+[*] -> [* | bool]
 word rt-alone? g_rt @ if g_rt @ da_len 1 == else 1 end end
 
-#rt-exit [* | sum] -> [* | why]
 # The thread that runs, stopped where it enters exit, ends; another goes on.
+[* | sum:int] -> [* | why:any]
 word rt-exit
     let sum in
         rt-now
@@ -390,12 +390,12 @@ word rt-exit
     end
 end
 
-#rt-zombie? [* | tid:Pid] -> [* | flag]
+[* | tid:Pid] -> [* | bool]
 word rt-zombie? rt-state dup 0 == swap 'Z' == or end
 
-#rt-state [* | tid:Pid] -> [* | letter]
 # What the kernel says it does: 'S' it waits, 'R' it runs, 't' it stands,
 # 'Z' it has ended; 0 when it is gone.
+[* | tid:Pid] -> [* | letter:int]
 word rt-state
     let id in
         id "stat" proc-path
@@ -417,8 +417,8 @@ end
 #  Recording: whose turn it is
 # ---------------------------------------------------------------------------
 
-#rt-stash [*, tid | status] -> [*]
 # What waitpid said of a thread that does not run now.
+[*, tid:Pid | status:int] -> [*]
 word rt-stash
     let id s in
         id rt-of-tid
@@ -432,9 +432,9 @@ word rt-stash
     end
 end
 
-#rt-poll [*] -> [*]
 # The threads whose system calls are done; the one that runs stands, or is
 # itself in one.
+[*] -> [*]
 word rt-poll
     g_rt @ da_len for i in
         g_rt @ i da_get
@@ -447,9 +447,9 @@ word rt-poll
     end
 end
 
-#rt-settle [*] -> [*]
 # Each thread in the kernel waits there or has come back: what the last system
 # call woke up is known.
+[*] -> [*]
 word rt-settle
     monotonic_ns RT_SETTLE +
     let until in
@@ -470,9 +470,9 @@ word rt-settle
     end
 end
 
-#rt-dead? [*] -> [* | flag]
 # Every thread waits in a futex, without a time, and nothing is there that could
 # wake one up: no signal of a timer or a child that the program handles.
+[*] -> [* | bool]
 word rt-dead?
     g_rt @ da_len for i in
         g_rt @ i da_get
@@ -494,8 +494,8 @@ word rt-dead?
     1
 end
 
-#rt-break [* | rt] -> [*]
 # The thread is made to come out of its system call, which counts as not made.
+[* | rt:Rt] -> [*]
 word rt-break
     let t:Rt in
         1 g_rt_dead! 0 g_rc_exit!
@@ -504,9 +504,9 @@ word rt-break
     end
 end
 
-#rt-dead-say [*] -> [* | why]
 # The program stands where one of the threads that wait for each other is
 # about to.
+[*] -> [* | why:Stop]
 word rt-dead-say
     W_ENTER 0 rec-way
     "Deadlock: every thread waits for another one" say
@@ -514,10 +514,10 @@ word rt-dead-say
     "deadlock" reason Stop.signal
 end
 
-#rt-other [*] -> [* | rt]
 # The thread, but the one that runs, whose turn it is: the one a step is
 # waited for, else the one that stood longest, or what the seed says (0: none
 # can go on).
+[*] -> [* | rt:Rt]
 word rt-other
     g_rt_order @ g_rt_want @ not and if rt-ready-most ret end
     0
@@ -535,8 +535,8 @@ word rt-other
     end
 end
 
-#rt-next [*] -> [* | rt]
 # ... waited for: the one that runs cannot go on.
+[*] -> [* | rt:Rt]
 word rt-next
     begin
         # (the end of a thread wakes who waits for it)
@@ -546,8 +546,8 @@ word rt-next
     again
 end
 
-#rt-wait [*] -> [*]
 # Until something happens; Ctrl-C and pause reach a thread that waits.
+[*] -> [*]
 word rt-wait
     0 thr-at
     let t:Thr in
@@ -559,20 +559,20 @@ word rt-wait
     end
 end
 
-#rt-ask [*] -> [*]
 # The stop asked for, told to each thread that waits.
+[*] -> [*]
 word rt-ask
     g_ctl_stop @ not if ret end
     g_rt @ da_len for i in g_rt @ i da_get let o:Rt in o.st@ RT_CALL == if PT_INTERRUPT o.tid@ 0 0 pt drop end end end
 end
 
-#rt-to [*, rt, from | how] -> [* | why]
 # The thread goes on instead of the one of the number from: an event (-1, or
 # why the program stops).
+[*, rt:Rt, from:int | how:int] -> [* | why:any]
 word rt-to 0 rt-to-at end
 
-#rt-to-at [*, rt, from, how | place] -> [* | why]
 # ... with the address of the place it happens at (0: none).
+[*, rt:Rt, from:any, how:int | place:int] -> [* | why:any]
 word rt-to-at
     let t:Rt from how at in
         g_rc_evs @ EV_SWITCH da_push from da_push t.num@ at 16 shl bor da_push how da_push 0 da_push g_rc_evs!
@@ -587,17 +587,17 @@ word rt-to-at
     end
 end
 
-#rt-rank [* | rt] -> [*]
+[* | rt:Rt] -> [*]
 word rt-rank g_rt_order @ if 1000000 rt-lot 1 + Rt.rank! else drop end end
 
-#rt-lot [* | n] -> [* | x]
 # A random number below n.
+[* | n:int] -> [* | int]
 word rt-lot g_rt_rng @ swap rng_below end
 
-#rt-order-start [*] -> [*]
 # A recording starts: the seed says how often another thread goes on, and
 # whether it is any or each has a rank, which it loses now and then (so one may
 # stand for long).
+[*] -> [*]
 word rt-order-start
     -1 g_rt_code!
     g_rt_order @ not if ret end
@@ -609,31 +609,31 @@ word rt-order-start
     9 rt-lot dup 5 > if drop RT_SELDOM else 1 swap shl end g_rt_many! 0 g_rt_asked!
 end
 
-#rt-asks? [*] -> [* | flag]
 # The system call just made is _tc_ask's, and another thread is to go on.  (It
 # is made before each thread's start too: not there in the orders that leave loads
 # and stores alone, or the first thread is through before the second one is.)
+[*] -> [* | bool]
 word rt-asks? g_rc_exitnr @ TURN_CALL == g_rt_order @ and g_rt_many @ RT_SELDOM < and end
 
-#rt-turns [*] -> [* | n]
 # How many loads and stores a program built with --check-threads=order makes until
 # it asks again (_tc_ask): another thread is to go on then.  Few or many, as the seed
 # says, and more as it goes on: a program that makes many of them is to end too.
+[*] -> [* | n:int]
 word rt-turns
     1 g_rt_asked+!
     g_rt_many @ 2 * g_rt_asked @ 8 shr 40 min shl rt-lot 1 +
 end
 
-#rt-hold [* | rt] -> [*]
 # The others go on as long as they can: but not for ever, as they may ask again
 # and again for something this one is to do.
+[* | rt:Rt] -> [*]
 word rt-hold g_rt_changes @ RT_HOLD + Rt.last! end
 
-#rt-held? [* | rt] -> [* | flag]
+[* | rt:Rt] -> [* | bool]
 word rt-held? Rt.last@ g_rt_changes @ > end
 
-#rt-ready-most [*] -> [* | rt]
 # The thread that goes on by the seed, but the one that runs (0: none can).
+[*] -> [* | rt:Rt]
 word rt-ready-most
     0 0
     let best:Rt n in
@@ -652,9 +652,9 @@ word rt-ready-most
     end
 end
 
-#rt-chosen [* | once] -> [* | rt]
 # The seed is asked: the thread to go on instead of the one that runs (0:
 # none), once in so many times (1: it gives its turn up).
+[* | once:int] -> [* | rt:Rt|0]
 word rt-chosen
     let once in
         monotonic_ns g_rt_since!
@@ -674,9 +674,9 @@ word rt-chosen
     end
 end
 
-#rt-before [*] -> [* | why]
 # The program, stopped where it enters a system call: another thread goes on
 # before it is made, when the seed says so (-2: not).
+[*] -> [* | why:any]
 word rt-before
     g_rt_order @ not g_rc_stepping @ or rt-alone? or R_ORIG reg TURN_CALL == or if -2 ret end
     g_rt_rate @ rt-chosen
@@ -687,9 +687,9 @@ word rt-before
     end
 end
 
-#rt-turn [*] -> [* | why]
 # The program is just after a system call: another thread goes on, when this
 # one had its share.
+[*] -> [* | why:any]
 word rt-turn
     g_rt @ not if -1 ret end
     g_rc_stepping @ rt-alone? or if -1 ret end
@@ -732,8 +732,8 @@ const ARG_C 3                   # rdi and rsi, of a word of the C library
 const RT_WORDS "+__mutex_lock ?__mutex_trylock -mutex_unlock .__cond_wait .cond_signal .cond_broadcast .__sem_wait .sem_post .sem_trywait +rw_read_lock +rw_write_lock -rw_read_unlock -rw_write_unlock"
 const RT_C_WORDS "+pthread_mutex_lock ?pthread_mutex_trylock +pthread_mutex_timedlock +pthread_mutex_clocklock -pthread_mutex_unlock +pthread_rwlock_rdlock +pthread_rwlock_wrlock .pthread_rwlock_tryrdlock .pthread_rwlock_trywrlock +pthread_rwlock_timedrdlock +pthread_rwlock_timedwrlock -pthread_rwlock_unlock .pthread_cond_wait .pthread_cond_timedwait .pthread_cond_signal .pthread_cond_broadcast +pthread_spin_lock .pthread_spin_trylock -pthread_spin_unlock .sem_wait .sem_trywait .sem_timedwait .sem_post +mtx_lock ?mtx_trylock +mtx_timedlock -mtx_unlock .cnd_wait .cnd_timedwait .cnd_signal .cnd_broadcast"
 
-#rt-places [*] -> [*]
 # The places found (once in a recording, when the libraries are there).
+[*] -> [*]
 word rt-places
     g_rt_order @ not g_rt_known @ or if ret end
     1 g_rt_known! 64 da_new g_rt_words!
@@ -758,12 +758,12 @@ word rt-places
     end
 end
 
-#rt-plain [*, addr | len] -> [*, addr | len]
 # A word's name without its file.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word rt-plain let a n in a n ":" last_index_of let k in a k 1 + + n k 1 + - end end end
 
-#rt-one-of [*, addr, len | list] -> [* | how]
 # The sign before the name in the list (0: it is not there).
+[*, addr:ptr, len:int | list:ptr] -> [* | how:int]
 word rt-one-of
     let a n l in
         l strlist_len for i in l i strlist_get let b m in b 1 + m 1 - a n streq if b u8@ ret end end end
@@ -771,8 +771,8 @@ word rt-one-of
     end
 end
 
-#rt-what [*, name | len] -> [* | what]
 # What the word orders.
+[*, name:ptr | len:int] -> [* | what:int]
 word rt-what
     let a n in
         a n "cond" index_of 0 >= a n "cnd" index_of 0 >= or if WT_COND ret end
@@ -782,9 +782,9 @@ word rt-what
     end
 end
 
-#rt-arg [*, symbol | len] -> [* | where]
 # Where a word of threads.sl has its argument: a symbol "w_..." takes it from the data
 # stack, "wr_..." has it in registers, an :asm word's only one in rdi.
+[*, symbol:ptr | len:int] -> [* | where:int]
 word rt-arg
     let a n in
         a n "w_" starts_with? if ARG_TOP
@@ -793,14 +793,14 @@ word rt-arg
     end
 end
 
-#rt-c-arg [*, name | len] -> [* | where]
 # The same of a C word.  (Whether a lock was got in time is not known: not noted.)
+[*, name:ptr | len:int] -> [* | where:int]
 word rt-c-arg
     let a n in a n "timedlock" index_of 0 >= a n "timedrdlock" index_of 0 >= or a n "timedwrlock" index_of 0 >= or a n "clocklock" index_of 0 >= or end
     if ARG_NONE else ARG_C end
 end
 
-#rt-place-add [*, address, how, what | arg] -> [*]
+[*, address:int, how:int, what:int | arg:int] -> [*]
 word rt-place-add
     let a how what arg in
         a rt-place-at 0 >= if ret end
@@ -809,8 +809,8 @@ word rt-place-add
     end
 end
 
-#rt-place-at [* | address] -> [* | i]
 # The place at the address, or -1.
+[* | address:int] -> [* | i:int]
 word rt-place-at
     let a in
         g_rt_known @ if bp-count for i in i bp-addr a == i bp-num BP_PLACE == and if i ret end end end
@@ -818,10 +818,10 @@ word rt-place-at
     end
 end
 
-#rt-places-atomic [*] -> [*]
 # The locked instructions as atomic_add, atomic_sub, atomic_cas,
 # atomic_cmpxchg and mutex_trylock have them, but for those in a word of
 # RT_WORDS.
+[*] -> [*]
 word rt-places-atomic
     g_rc_text @ not if ret end
     g_text_hi @ g_text_lo @ - 5 - 0 max for i in
@@ -846,8 +846,8 @@ word rt-places-atomic
     end
 end
 
-#rt-places-lib [* | names] -> [*]
 # Those of the C library the program has mapped.
+[* | names:ptr] -> [*]
 word rt-places-lib
     let names in
         maps-of not if 2drop ret end
@@ -880,7 +880,7 @@ word rt-places-lib
     end
 end
 
-#rt-places-in [*, elf, base | names] -> [*]
+[*, elf:ptr, base:int | names:ptr] -> [*]
 word rt-places-in
     let e base names in
         e elf_dynamic
@@ -895,20 +895,20 @@ word rt-places-in
     end
 end
 
-#rt-places-off [*] -> [*]
 # The recording is over.
+[*] -> [*]
 word rt-places-off
     g_rt_known @ not if ret end
     0 g_rt_known! 0 g_rt_on! g_rt_words @ da_free wt-forget
     BP_PLACE bps-drop drop
 end
 
-#rt-places-on? [*] -> [* | flag]
 # Their int3s are to be in the program: in the past they are not needed.
+[*] -> [* | bool]
 word rt-places-on? g_rc_past @ g_rc_saved @ or rt-alone? or not end
 
-#rt-anew [*] -> [*]
 # An event, or a copy: the times are counted from here.
+[*] -> [*]
 word rt-anew
     g_rt_known @ g_rc_past @ not and g_rc_saved @ not and if
         rip g_rt_on!
@@ -916,24 +916,24 @@ word rt-anew
     end
 end
 
-#rt-came [*] -> [*]
 # The thread went on to rip: counted, when that is a place.
+[*] -> [*]
 word rt-came
     rip rt-place-at
     let i in i 0 >= if g_bps @ i bp-hide 1 + i 4 * 3 + swap da_set_at rip g_rt_on! end end
 end
 
-#rt-at-place? [*] -> [* | flag]
 # The thread stands at a place where the seed was asked, or is not to be.
+[*] -> [* | bool]
 word rt-at-place? g_rt_known @ and-if rip g_rt_on @ == rip rt-place-at 0 >= and end end
 
-#rt-user-bp? [*] -> [* | flag]
 # The thread is at the user's breakpoint: go is to stop.
+[*] -> [* | bool]
 word rt-user-bp? rip bp-at 0 >= rip g_rc_here @ == and end
 
-#rt-place [*] -> [* | why]
 # The thread that runs came to the int3 of a place: another one goes on, when
 # the seed says so.
+[*] -> [* | why:any]
 word rt-place
     R_RIP rip 1 - rc-reg! rc-regs!
     rt-came rip rec-at rip g_rc_here!
@@ -949,10 +949,10 @@ word rt-place
     end
 end
 
-#rt-place-rate [*] -> [* | once]
 # Another thread goes on once in so many times at this place: threads that wait
 # for each other's lock got there because one was held up with one lock taken
 # and before the next.  (It is, until the others wait: Rt.last.)
+[*] -> [* | once:any]
 word rt-place-rate
     g_rt_rate @ rip rt-now
     let rate a t:Rt in
@@ -971,18 +971,18 @@ word rt-place-rate
     end
 end
 
-#rt-word [* | address] -> [* | k]
 # Where the place is in g_rt_words.
+[* | address:int] -> [* | k:int]
 word rt-word
     let a in g_rt_words @ da_len WORD_CELLS / for i in g_rt_words @ i WORD_CELLS * da_get a == if i WORD_CELLS * ret end end 0 end
 end
 
-#rt-how [* | address] -> [* | sign]
+[* | address:int] -> [* | sign:any]
 word rt-how rt-word 1 + g_rt_words @ swap da_get end
 
-#rt-lock [* | address] -> [*, lock | what]
 # The argument of the word whose place this is, the thread being there (0: it is
 # not known).
+[* | address:int] -> [*, lock:any | what:any]
 word rt-lock
     rt-word
     let k in
@@ -992,16 +992,16 @@ word rt-lock
     end
 end
 
-#rt-tries [*] -> [* | lock]
 # The thread is about to take the lock if it is free, and it is (else 0).
+[*] -> [* | lock:any]
 word rt-tries
     rip rt-how '?' != if 0 ret end
     rip rt-lock drop let m in m if m 4 mem-load drop if 0 else m end else 0 end end
 end
 
-#rt-pass [*] -> [* | status]
 # The instruction of the place run, without the int3 (-1), or what the thread
 # has to say first.
+[*] -> [* | status:int]
 word rt-pass
     rip g_rc_here @ != rec-ways @ da_len and if rip rec-at end
     rip dup rt-place-at 4 * 2 + g_bps @ swap da_get
@@ -1023,8 +1023,8 @@ word rt-pass
     end
 end
 
-#rt-waits? [* | nr] -> [* | flag]
 # The system call may wait for something.
+[* | nr:int] -> [* | bool]
 word rt-waits?
     match
         [0] => 1 [1] => 1 [7] => 1 [19] => 1 [20] => 1 [23] => 1 [34] => 1 [35] => 1
@@ -1049,11 +1049,11 @@ const MV_BYTES 4                # as many as the call's result (what is left of 
 const MV_EVENTS 5               # so many times 12 bytes
 const MV_MESSAGE 6              # recvmmsg: a message's struct mmsghdr, whose length the places after it have
 
-#rt-move-at [*, rt | i] -> [* | m]
+[*, rt:Rt | i:int] -> [* | m:ptr]
 word rt-move-at let t:Rt i in t.moves.addr i MOVE_CELLS 8 * * + end end
 
-#rt-away [*, rt, reg, address, at, n | how] -> [*]
 # One more place.
+[*, rt:Rt, reg:int, address:int, at:int, n:int | how:int] -> [*]
 word rt-away
     let t:Rt r a at n how in
         t.moved@ MOVES >= if ret end
@@ -1063,8 +1063,8 @@ word rt-away
     end
 end
 
-#rt-room [*, rt | n] -> [* | at]
 # Room for n bytes more (0: there is none).
+[*, rt:Rt | n:int] -> [* | at:int]
 word rt-room
     let t:Rt n in
         t.slot@
@@ -1075,9 +1075,9 @@ word rt-room
     end
 end
 
-#rt-moves-to [*, rt, reg, address, n | how] -> [* | at]
 # What the kernel writes at the address goes to the thread's room (0: not).
 # There is what the place has now, but where the kernel does not read it.
+[*, rt:Rt, reg:int, address:int, n:int | how:int] -> [* | at:int]
 word rt-moves-to
     let t:Rt r a n how in
         a 0 == n 0 <= or if 0 ret end
@@ -1098,12 +1098,12 @@ word rt-moves-to
     end
 end
 
-#rt-move [*, rt, reg, n | how] -> [*]
 # The same for the place an argument is the address of.
+[*, rt:Rt, reg:int, n:int | how:int] -> [*]
 word rt-move let t:Rt r n how in t r r reg n how rt-moves-to drop end end
 
-#rt-ptr [*, rt, cell, n | how] -> [*]
 # The same for the place that an address in the room is of.
+[*, rt:Rt, cell:int, n:int | how:int] -> [*]
 word rt-ptr
     let t:Rt c n how in
         c 8 mem-load drop
@@ -1114,17 +1114,17 @@ word rt-ptr
     end
 end
 
-#rt-iov [*, rt, iov | n] -> [*]
 # For a list of buffers in the room.
+[*, rt:Rt, iov:int | n:int] -> [*]
 word rt-iov
     let t:Rt v n in
         n 1024 min for i in t v i 16 * + dup 8 + 8 mem-load drop MV_BYTES rt-ptr end
     end
 end
 
-#rt-msg [*, rt, at | address] -> [*]
 # For a struct msghdr whose copy is in the room: what the kernel says in it, the
 # sender's address, the control data and the buffers.
+[*, rt:Rt, at:int | address:int] -> [*]
 word rt-msg
     let t:Rt h a in
         t -1 a 8 + h 8 + 4 MV_ALL rt-away
@@ -1141,10 +1141,10 @@ word rt-msg
     end
 end
 
-#rt-moves [* | rt] -> [*]
 # While the call waits other threads run: what the kernel writes meanwhile
 # goes to a room of l2db's, and to its place when the thread goes on.  (g_regs
 # is set in the process.)
+[* | rt:Rt] -> [*]
 word rt-moves
     let t:Rt in
         0 t.moved!
@@ -1194,8 +1194,8 @@ word rt-moves
     end
 end
 
-#rt-sets [* | rt] -> [*]
 # select's three sets of descriptors.
+[* | rt:Rt] -> [*]
 word rt-sets
     let t:Rt in
         R_RDI reg 0 max 63 + 6 shr 8 *
@@ -1203,9 +1203,9 @@ word rt-sets
     end
 end
 
-#rt-moved [* | rt] -> [*]
 # The call is over (or is to be made again): its arguments as they were, and
 # what the kernel wrote in its place.
+[* | rt:Rt] -> [*]
 word rt-moved
     let t:Rt in
         t.moved@ not if ret end
@@ -1247,9 +1247,9 @@ word rt-moved
     end
 end
 
-#rt-call [*, class, nr | sum] -> [* | why]
 # The thread that runs, stopped where it enters a system call that may wait,
 # goes into it; when it does wait another one goes on.
+[*, class:int, nr:int | sum:int] -> [* | why:any]
 word rt-call
     rt-now
     let class nr sum t:Rt in
@@ -1284,8 +1284,8 @@ word rt-call
     end
 end
 
-#rt-done [*, status, class, nr | sum] -> [* | why]
 # The thread that runs came back from its system call.
+[*, status:int, class:int, nr:int | sum:int] -> [* | why:any]
 word rt-done
     let s class nr sum in
         s 255 band 127 != if s stop-of ret end
@@ -1300,9 +1300,9 @@ word rt-done
     end
 end
 
-#rt-raw [*] -> [* | status]
 # rc-raw, for the thread that runs: when it calculates for long and another
 # one can go on, it is held (-2: another one is to go on; the thread stands).
+[*] -> [* | status:int]
 word rt-raw
     rt-alone? if rc-raw ret end
     0 thr-at g_rt_order @ if rt-cpu else 0 end
@@ -1318,16 +1318,16 @@ word rt-raw
     end
 end
 
-#rt-cpu [*] -> [* | ns]
 # How long the thread that runs did so on a CPU.
+[*] -> [* | ns:any]
 word rt-cpu
     g_pid @ bnot 3 shl 6 bor g_rc_buf @ 64 + syscall.clock_gettime drop
     g_rc_buf @ 64 + dup @ 1000000000 * swap 8 + @ +
 end
 
-#rt-halt [*] -> [* | status]
 # The thread that runs held where it is: -2, or 0 when it came to something
 # the recording knows meanwhile, which it is made to come to again.
+[*] -> [* | status:int]
 word rt-halt
     rc-halt -2 0
     let found late in
@@ -1354,8 +1354,8 @@ word rt-halt
     end
 end
 
-#rt-slice [*] -> [* | why]
 # The thread that runs stands somewhere in a calculation: another one goes on.
+[*] -> [* | why:any]
 word rt-slice
     rc-anew
     rt-other
@@ -1366,8 +1366,8 @@ word rt-slice
     end
 end
 
-#rt-until [* | num] -> [* | why]
 # The others run until the thread does again (-1), or something stops them.
+[* | num:any] -> [* | why:Stop]
 word rt-until
     g_rt_want! 0 g_rt_came! 0 g_rc_stepping! bps-insert
     rc-live-run
@@ -1376,8 +1376,8 @@ word rt-until
     rt-stopped
 end
 
-#rt-stopped [* | why] -> [* | why]
 # A stop while the others ran: a breakpoint of theirs is no step.
+[* | why:Stop] -> [* | why:Stop]
 word rt-stopped
     g_rt_came @ if drop -1 as Stop ret end
     dup Stop.trap != if ret end drop
@@ -1386,8 +1386,8 @@ word rt-stopped
     Stop.other
 end
 
-#rt-kill-one [* | sig] -> [*]
 # The signal for the thread that runs (to a process of one thread: to it).
+[* | sig:int] -> [*]
 word rt-kill-one
     let sig in
         g_rt @ g_rc_past @ g_rc_saved @ or not and if g_rt_lead @ g_pid @ sig syscall.tgkill drop
@@ -1395,9 +1395,9 @@ word rt-kill-one
     end
 end
 
-#rt-over [*] -> [*]
 # The recording is given up, the program is there: its threads as l2db has
 # them without one.
+[*] -> [*]
 word rt-over
     g_rt @ not if ret end
     g_rt_cur @ g_sig @
@@ -1440,7 +1440,7 @@ word rt-over
     end
 end
 
-#rt-forget [*] -> [*]
+[*] -> [*]
 word rt-forget
     rt-places-off g_rt @ rts-free 0 g_rt! g_rt_slots @ if g_rt_slots @ da_free 0 g_rt_slots! end 0 g_rt_viewed! 0 g_rt_want!
 end
@@ -1449,9 +1449,9 @@ end
 #  record order
 # ---------------------------------------------------------------------------
 
-#rt-order-set [*, addr | len] -> [* | ok]
 # SEED or SEED:N, for the recording that is to start; after it "show": what the
 # program writes is not hidden.
+[*, addr:ptr | len:int] -> [* | ok:bool]
 word rt-order-set
     trim
     let a n in
@@ -1477,12 +1477,12 @@ end
 global g_rt_only                # l2db --order: nothing but the tries, no prompt
 global g_rt_result              # its exit status (see usage)
 
-#rt-order-build? [*] -> [* | flag]
 # The program was built with --check-threads=order.
+[*] -> [* | bool]
 word rt-order-build? g_elf @ "w__tc_turn" elf_sym_find nip end
 
-#rt-try-end [*, why, first | many] -> [*]
 # A run that did not end well: where it stands, then all of it in one line.
+[*, why:Stop, first:int | many:int] -> [*]
 word rt-try-end
     1 g_rt_result! 0 g_rt_tries!
     let why first many in
@@ -1513,16 +1513,16 @@ word rt-try-end
     end
 end
 
-#rt-main-file [*] -> [*, addr | len]
 # The file main is in.
+[*] -> [*, addr:ptr | len:int]
 word rt-main-file
     g_elf @ "w_main" elf_sym_find not if drop "FILE.sl" ret end
     0 frame-line if file-shown else drop "FILE.sl" end
 end
 
-#rt-try [*] -> [*]
 # The program run with one seed after the other, until it does not end with
 # exit code 0.
+[*] -> [*]
 word rt-try
     g_rt_seed @ g_rt_tries @ 0 g_rt_result!
     let first many in
@@ -1564,12 +1564,12 @@ end
 #  The past
 # ---------------------------------------------------------------------------
 
-#rp-rt-set [*, set | cur] -> [*]
 # The threads of the process in the past (a copy of the set).
+[*, set:ptr | cur:any] -> [*]
 word rp-rt-set let s n in g_rp_rt @ rts-free s rts-clone g_rp_rt! n g_rp_cur! end end
 
-#rp-due? [*] -> [* | flag]
 # Another thread goes on here.
+[*] -> [* | bool]
 word rp-due?
     g_rp_ev @ g_rc_ev0 @ - EV_CELLS *
     let e in
@@ -1582,8 +1582,8 @@ word rp-due?
     end
 end
 
-#rp-place-at [*] -> [* | address]
 # The next event is a switch at that place (0: it is not).
+[*] -> [* | address:int]
 word rp-place-at
     g_rp_rt @ not if 0 ret end
     g_rp_ev @ g_rc_ev0 @ - EV_CELLS *
@@ -1593,12 +1593,12 @@ word rp-place-at
     end
 end
 
-#rp-came [*] -> [*]
 # The process went on to rip: counted, when the next switch is there.
+[*] -> [*]
 word rp-came g_rp_rt @ if rp-place-at dup if rip == if 1 g_rp_came+! end else drop end end end
 
-#rp-turn [*] -> [* | what]
 # The switch that is the next event: the registers of the other thread.
+[*] -> [* | what:Rp]
 word rp-turn
     g_rp_ev @ g_rc_ev0 @ - EV_CELLS *
     let e in
@@ -1622,8 +1622,8 @@ word rp-turn
     end
 end
 
-#rp-new-thread [* | at] -> [*]
 # clone in the past: the thread it made (see rt-new-add).
+[* | at:ptr] -> [*]
 word rp-new-thread
     let p in
         p @ rt-new
@@ -1640,9 +1640,9 @@ word rp-new-thread
     end
 end
 
-#rp-until [* | num] -> [* | why]
 # The others go on in the past until the thread does (-1), or something stops
 # them.
+[* | num:any] -> [* | why:Stop]
 word rp-until
     g_rt_want! 0 g_rt_came! bps-insert
     rc-past-run
@@ -1652,15 +1652,15 @@ word rp-until
     rt-stopped
 end
 
-#rt-came? [*] -> [* | flag]
 # The thread that is waited for goes on in the past.
+[*] -> [* | bool]
 word rt-came?
     g_rt_want @ and-if g_rp_cur @ g_rt_want @ == end dup if 1 g_rt_came! end
 end
 
-#it-out [*, ev | num] -> [* | found]
 # The place looked for goes back to where the thread was when another one went
 # on, the last time before system call number ev.
+[*, ev:int | num:int] -> [* | found:int]
 word it-out
     let ev num in
         while ev g_rc_ev0 @ > do
@@ -1687,16 +1687,16 @@ end
 #  Shown
 # ---------------------------------------------------------------------------
 
-#rt-set [*] -> [*, set | cur]
 # The threads there are now, or were then.
+[*] -> [*, set:any | cur:any]
 word rt-set
     g_rc @ not if 0 0 ret end
     g_rc_past @ if g_rp_rt @ g_rp_cur @ else g_rt @ g_rt_cur @ end
 end
 
-#rt-tops [* | rt] -> [*]
 # The tops of the stacks of the thread whose registers g_regs has (see
 # look-at).
+[* | rt:Rt] -> [*]
 word rt-tops
     let t:Rt in
         t.num@ 1 == if g_main_dtop @ g_dtop! g_main_rtop @ g_rtop! g_main_rsp @ g_base_rsp! ret end
@@ -1704,8 +1704,8 @@ word rt-tops
     end
 end
 
-#rt-view [*] -> [*]
 # The thread that runs is the one looked at.
+[*] -> [*]
 word rt-view
     rt-set
     let s n in
@@ -1724,8 +1724,8 @@ word rt-view
     end
 end
 
-#rt-threads [*] -> [* | said]
 # threads, of a program recorded.
+[*] -> [* | said:int]
 word rt-threads
     g_wt_look @ wt-look-off
     let look in
@@ -1739,8 +1739,8 @@ word rt-threads
     1
 end
 
-#rt-thread-say [* | rt] -> [*]
 # The thread's line, its registers in g_regs.
+[* | rt:Rt] -> [*]
 word rt-thread-say
     let t:Rt in
         rt-set nip t.num@ == if "* " else "  " end put

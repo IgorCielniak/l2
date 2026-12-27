@@ -15,22 +15,22 @@ import hash.sl
 global seed
 global out
 
-#rnd [* | n:int] -> [* | x:int]
+[* | n:int] -> [* | int]
 word rnd
     seed @ 6364136223846793005 * 1442695040888963407 + dup seed!
     33 shr swap %
 end
 wrapping
 
-#told [*, name:ptr | len:int] -> [*]
 # The length and the hash of the text so far, which starts again.
+[*, name:ptr | len:int] -> [*]
 word told
     write_buf out @ strbuf_len puti " " write_buf out @ strbuf_str fnv1a64 putu cr
     out @ strbuf_reset drop
 end
 
-#of [*, n:int, set:ptr | set_len:int] -> [*, addr:ptr | len:int]
 # n random bytes of those in set.
+[*, n:int, set:ptr | set_len:int] -> [*, addr:ptr | len:int]
 word of
     let n set m in
         n 1 + strbuf_new
@@ -59,8 +59,8 @@ word parsed
     end
 end
 
-#numbers [*, n:int | k:int] -> [*, addr:ptr | len:int]
 # n lines, each one of k.
+[*, n:int | k:int] -> [*, addr:ptr | len:int]
 word numbers
     let n k in
         16 strbuf_new

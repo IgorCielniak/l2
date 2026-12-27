@@ -7,8 +7,8 @@ import net.sl
 global near_end
 global far_end
 
-#request [* | text:str] -> [* | req]
 # The request written at the far end and read at the near one.
+[* | text:str] -> [* | req:ptr]
 word request
     let text:str in
         SOCK_STREAM socketpair near_end! far_end!
@@ -17,8 +17,8 @@ word request
     end
 end
 
-#answer [* | done] -> [*]
 # Prints whether it was answered and with what.
+[* | done:int] -> [*]
 word answer
     puti cr
     near_end @ as Fd sock_close

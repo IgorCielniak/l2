@@ -8,10 +8,10 @@
 import fmt.sl
 import ./support.sl
 
-#build [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Writes the source, after an import of stdlib.sl, to NAME.sl in the
 # scratch directory and compiles it there with the arguments (split at
 # spaces) and --no-cache: code, out and err are the compiler's.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word build
     let n nn s sn a an in
         n nn ".sl" str_cat "import stdlib.sl\n" s sn str_cat write-scratch
@@ -21,10 +21,10 @@ word build
     end
 end
 
-#model [*, src | src_len] -> [*, text | len]
 # What --emit-model writes of the source (m.sl, checked only) that is the
 # program's own: its definitions, all types and the imports it has, with
 # the scratch directory's path as "@".
+[*, src:ptr | src_len:int] -> [*, text:ptr | len:int]
 word model
     let s sn in "m" s sn "--check --emit-model m.json" build end
     code 0 assert=
@@ -42,19 +42,19 @@ word model
     end
 end
 
-#exe [*, name | name_len] -> [*]
 # Runs the program NAME of the scratch directory: code, out and err are
 # its.
+[*, name:ptr | name_len:int] -> [*]
 word exe
     scratch-path scratch 2swap _sup_command run
 end
 
-#err-times [*, part | part_len] -> [* | n]
 # How many times the last run's stderr has the part.
+[*, part:ptr | part_len:int] -> [* | n:int]
 word err-times let p pn in err p pn count_of end end
 
-#tell-prog [*] -> [*, addr | len]
 # A handler of every program.* event that tells its name.
+[*] -> [*, addr:ptr | len:int]
 word tell-prog
     "word tell event-name \"<\" swap string-append \">\" string-append ct-diagnostic-note end on-event \"program.*\"\nword main 0 end\n"
 end
@@ -109,9 +109,9 @@ end
 #  Source added
 # ---------------------------------------------------------------------------
 
-#add-prog [*] -> [*, addr | len]
 # main calls words two handlers add, the second one's made from the
 # first's in the next round.
+[*] -> [*, addr:ptr | len:int]
 word add-prog
     "word a \"one\" ct-definition-exists? not if \"word one 1 end\" ct-program-add-source end drop end on-event \"program.parsed\"
 word b
@@ -178,8 +178,8 @@ word main subw puti cr 0 end
     out "1\n2\n" assert-str=
 end
 
-#adds [*, text | text_len] -> [*, src | src_len]
 # A program whose handler h, on line 3, adds the text once.
+[*, text:ptr | text_len:int] -> [*, src:ptr | src_len:int]
 word adds
     let t tn in
         "word h \"one\" ct-definition-exists? not if\n        \"" t tn str_cat
@@ -229,8 +229,8 @@ end
 #  A handler that fails
 # ---------------------------------------------------------------------------
 
-#fails-in [*, event | event_len] -> [*]
 # A handler failing in the event: the error, with the note, and exit 1.
+[*, event:ptr | event_len:int] -> [*]
 word fails-in
     let e en in
         "fail" "word h drop \"no\" ct-diagnostic-error end on-event \"" e en str_cat "\"\nword main 0 end\n" str_cat "-o fail" build
@@ -306,14 +306,30 @@ end
 # ---------------------------------------------------------------------------
 
 test "--emit-model: every kind of definition"
-    "lib.sl" "#twice [* | n] -> [* | m]\nword twice 2 * end\nword __hidden 3 end\nword uses __hidden end\n" write-scratch 2drop
-    "import gvars.sl\nimport lib.sl\nimport lib.sl as other\nextern int getpid()\nextern double pow(double x, double y)
-const LIMIT 10\nglobal counter\n:asm nopw { ret } ;\ninline word small 1 + end
-macro sq (x) `$x $x *` emit ;\nmacro defw (n) `word $n 4 end` emit ;\nmacro text 2 dup * ;
+    "lib.sl" "[* | n:int] -> [* | m:any]\nword twice 2 * end\nword __hidden 3 end\nword uses __hidden end\n" write-scratch 2drop
+    "import gvars.sl
+import lib.sl
+import lib.sl as other
+extern int getpid()
+extern double pow(double x, double y)
+const LIMIT 10
+global counter
+:asm nopw { ret } ;
+inline word small 1 + end
+macro sq (x) `$x $x *` emit ;
+macro defw (n) `word $n 4 end` emit ;
+macro text 2 dup * ;
 word mk `word made 7 end` emit end immediate compile-only
 word reg \"word registered 8 end\" ct-definition-register-source drop end immediate compile-only
-mk\ndefw nine\nreg\n
-#pair [* | a] -> [*, a | b]\nword pair dup made + end\nword loops begin again end\nword main 0 end\n"
+mk
+defw nine
+reg
+
+[* | a] -> [*, a | b:any]
+word pair dup made + end
+word loops begin again end
+word main 0 end
+"
     model let t tn in "test_metaprogram" "definitions" t tn golden end
 end
 
@@ -396,7 +412,7 @@ end
 
 test "the types read so far, the last one, and whether the events come"
     "sofar" "import enum.sl\nword h ct-type-last dup nil? if drop \"none\" end puts ct-program-types list-length puti ct-program-events? puti cr end immediate compile-only
-h struct A field x 8 end h enum E a b end h kind K int h\nword main 0 end\n" "--check" build
+h struct A field x 8 end h enum E a b end h type K int h\nword main 0 end\n" "--check" build
     code 0 assert=
     out "none\n01\nA\n11\nE\n21\nK\n21\n" assert-str=
 end
@@ -465,9 +481,9 @@ end\ncompile-time z\nword main 0 end\n" "--check" build
     out "00 11 22 03 \n" assert-str=
 end
 
-#loop-src [*] -> [*, addr | len]
 # A program with three loops: one that adds source and counts, one that
 # only looks, one that stops at its first message.
+[*] -> [*, addr:ptr | len:int]
 word loop-src
     "import metaprogram.sl
 word my-build
@@ -521,9 +537,9 @@ end
 #  Plugins
 # ---------------------------------------------------------------------------
 
-#rules [*] -> [*]
 # A plugin, rules.sl: long names are warned about, ARG is printed, and
 # `noted` after a definition prints its name.
+[*] -> [*]
 word rules
     "rules.sl" "import stdlib.sl
 word check-all
@@ -631,7 +647,7 @@ word main 0 end\n" "--check" build
     out "a\nthe word\n" assert-str=
 end
 
-#tested [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word tested
     "import test.sl
 word double 2 * end
@@ -659,7 +675,7 @@ test "-p test: the program's tests, whatever its main"
     err "the program has no tests" assert-contains
 end
 
-#commands [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word commands
     "import plugins/registry.sl
 word a 1 + end command \"add\" \"adds \\\"one\\\"\"
@@ -696,8 +712,8 @@ end
 #  Bodies as trees, and replaced
 # ---------------------------------------------------------------------------
 
-#named [*] -> [*, addr | len]
-# Compile-only named [* | name] -> [* | handle], and round [* | event] -> [* | n].
+# Compile-only named [* | name:any] -> [* | handle:any], and round [* | event:any] -> [* | n:int].
+[*] -> [*, addr:ptr | len:int]
 word named
     "import stdlib.sl
 word named
@@ -712,16 +728,16 @@ word round \"round\" event-payload-get drop end compile-only
 "
 end
 
-#replacing [*, code, code_len, rest | rest_len] -> [*, addr | len]
 # A program whose program.checked handler runs the code in the first round.
+[*, code:ptr, code_len:int, rest:ptr | rest_len:int] -> [*, addr:ptr | len:int]
 word replacing
     let c cn r rn in
         named "word go round 1 == if " c cn " end end on-event \"program.checked\"\n" str_cat str_cat str_cat r rn str_cat
     end
 end
 
-#shl-plugin [*] -> [*]
 # shl.sl, a plugin that writes `1 shl` for `2 *` in the program's words.
+[*] -> [*]
 word shl-plugin
     "shl.sl" "import stdlib.sl
 import tree.sl
@@ -761,7 +777,7 @@ test-each "a word's tree with other nodes is its new body" ( "-O0" ) ( "-O2" ) (
         shl-plugin
         # (leaf is called by an inline word)
         "s" "import stdlib.sl
-#leaf [* | x] -> [* | y]
+[* | any] -> [* | y:any]
 word leaf dup 0 > if 2 * else begin 2 * 1 + break again end end
 inline word mid leaf 1 + end
 inline word twice 2 * end
@@ -772,9 +788,9 @@ word main 5 mid puti cr -5 mid puti cr 7 twice puti cr 6 3 * puti cr 0 end
     end
 end
 
-#show-tree [*] -> [*, addr | len]
 # A handler that prints the tree of `t`, a node a line: its depth in
 # spaces, op, token, and names.
+[*] -> [*, addr:ptr | len:int]
 word show-tree
     named "word show
     let l d in
@@ -799,8 +815,8 @@ word go drop \"t\" named ct-def-tree 0 show end on-event \"program.checked\"
 " str_cat
 end
 
-#tree-of [*, body | body_len] -> [*, text | len]
 # The tree of a word with the body, as show-tree prints it.
+[*, body:ptr | body_len:int] -> [*, text:any | len:int]
 word tree-of
     let b bn in
         "t" show-tree "import arr.sl\nmacro sq (x) `$x $x *` emit ;\nconst SEVEN 7\nword f 1 + end\nword t " str_cat b bn str_cat " end\nword main 0 end\n" str_cat
@@ -858,8 +874,14 @@ test "ct-def-replace: text, a Syntax, a tree and values in it"
         \"c\" named list-new 5 list-append \"+\" list-append ct-def-replace
         \"d\" named dup ct-def-tree dup 0 list-get \"token\" \"70 3 +\" map-set drop ct-def-replace
         \"twice\" named \"3 *\" ct-def-replace"
-    "#a [* | x] -> [* | y]\nword a 9 * end must-use\nword b 2 + end\nword c 7 * end\nword d 1 swap - end\ninline word twice 2 * end
-word main 1 a puti cr 1 b puti cr 1 c puti cr 1 d puti cr 4 twice puti cr 1 &a call puti cr 0 end\n" replacing
+    "[* | any] -> [* | y:any]
+word a 9 * end must-use
+word b 2 + end
+word c 7 * end
+word d 1 swap - end
+inline word twice 2 * end
+word main 1 a puti cr 1 b puti cr 1 c puti cr 1 d puti cr 4 twice puti cr 1 &a call puti cr 0 end
+" replacing
     "-o p" build
     code 0 assert= err "" assert-str=
     "p" exe out "2\n3\n6\n72\n12\n2\n" assert-str=
@@ -889,16 +911,14 @@ end
 test "the checks after a body is replaced"
     # (told once, of the last bodies)
     "\"a\" named \"dup\" ct-def-replace \"b\" named \"1 +\" ct-def-replace"
-    "#a [* | x] -> [* | y]\nword a 1 + end\n#b [* | x] -> [* | y]\nword b dup end\n#c [* | x] -> [* | y]\nword c dup end\nword main 1 a b c drop drop drop 0 end\n" replacing
+    "[* | any] -> [* | y:any]\nword a 1 + end\n[* | any] -> [* | y:any]\nword b dup end\n[* | any] -> [* | y:any]\nword c dup end\nword main 1 a b c drop drop drop 0 end\n" replacing
     let s sn in
         "p" s sn "--check" build
-        code 0 assert=
-        err "warning: stack effect: word 'a' has the comment [1 in] -> [1 out] (net +0) but its net effect is +1
-warning: stack effect: word 'c' has the comment [1 in] -> [1 out] (net +0) but its net effect is +1\n" assert-str=
-        "p" s sn "--check --diagnostics-format json" build
-        "\"code\":\"warning-stack-effect\"" err-times 2 assert=
-        "p" s sn "--check --Werror" build
         code 1 assert=
+        err "error[effect-wrong]: 'a' leaves 2 cells, but its effect says 1" assert-contains
+        err "error[effect-wrong]: 'c' leaves 2 cells, but its effect says 1" assert-contains
+        "p" s sn "--check --diagnostics-format json" build
+        "\"code\":\"effect-wrong\"" err-times 2 assert=
     end
 end
 
@@ -1095,7 +1115,7 @@ end
 # ---------------------------------------------------------------------------
 
 test "ct-program-at-start: words called before main, in order"
-    "clock.sl" "import stdlib.sl\n#one [*] -> [*]\nword one \"one\" puts end\nword two \"two\" puts end\nword plugin-init \"two\" ct-program-at-start \"one\" ct-program-at-start end compile-only\n" write-scratch 2drop
+    "clock.sl" "import stdlib.sl\n[*] -> [*]\nword one \"one\" puts end\nword two \"two\" puts end\nword plugin-init \"two\" ct-program-at-start \"one\" ct-program-at-start end compile-only\n" write-scratch 2drop
     "app" "import stdlib.sl\nword one 1 end\nword main \"main\" puts one 1 - end\n" "-p ./clock.sl -o app" build
     code 0 assert=
     "app" exe
@@ -1114,7 +1134,7 @@ test "ct-program-at-start: what cannot be called is an error"
     "bad" "import stdlib.sl\nword s \"s\" ct-program-at-start end compile-only\ncompile-time s\nword main 0 end\n" "-o bad" build
     code 1 assert=
     err "ct-program-at-start: 's' is not a word of the program with code of its own" assert-contains
-    "bad" "import stdlib.sl\n#v [*] -> [* | n]\nword v 1 end\nword s \"v\" ct-program-at-start end compile-only\ncompile-time s\nword main 0 end\n" "-o bad" build
+    "bad" "import stdlib.sl\n[*] -> [* | n:int]\nword v 1 end\nword s \"v\" ct-program-at-start end compile-only\ncompile-time s\nword main 0 end\n" "-o bad" build
     code 1 assert=
     err "ct-program-at-start: 'v' does not have the effect [*] -> [*]" assert-contains
     "bad" "import stdlib.sl\nword v end\nword s \"v\" ct-program-at-start end compile-only\ncompile-time s\n" "--artifact shared -o bad.so" build
@@ -1133,8 +1153,8 @@ end
 
 test "ct-program-frame-table: the tables are there"
     "walk.sl" "import stdlib.sl
-#frames [*] -> [*, frames, lines | end]
-:asm frames [*] -> [*, f:rax, l:rcx | e:rdx] {
+[*] -> [*, f:any:rax, l:any:rcx | e:any:rdx]
+:asm frames {
     lea rax, [rel __l2_frames]
     lea rcx, [rel __l2_prof_lines]
     lea rdx, [rel __l2_text_end]
@@ -1185,8 +1205,8 @@ end
 #  Code outside of definitions (ct-parser-top-code)
 # ---------------------------------------------------------------------------
 
-#top-library [*] -> [*]
 # top.sl: what imports it needs no main, its code outside of definitions is.
+[*] -> [*]
 word top-library
     "top.sl" "import stdlib.sl
 import quot.sl
@@ -1207,11 +1227,11 @@ compile-only
 compile-time on" write-scratch 2drop
 end
 
-#top [*, src:ptr | src_len:int] -> [*]
 # Builds a program with top.sl.
+[*, src:ptr | src_len:int] -> [*]
 word top let s sn in top-library "prog" "import top.sl\n" s sn str_cat "-o prog" build end end
 
-#prints [*, src:ptr, src_len:int, want:ptr | want_len:int] -> [*]
+[*, src:ptr, src_len:int, want:ptr | want_len:int] -> [*]
 word prints
     let s sn w wn in
         s sn top err "" assert-str= code 0 assert=

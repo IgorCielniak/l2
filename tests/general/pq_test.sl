@@ -2,9 +2,9 @@ import stdlib.sl
 import pq.sl
 import gvars.sl
 
-#add_value [*, priority | value] -> [*]
 # Adds the value to the running total (a global the test reads).
 global g_sum
+[*, priority:any | value:int] -> [*]
 word add_value nip g_sum swap +! end
 
 # The priority queue pops the smallest priority first, and equal priorities

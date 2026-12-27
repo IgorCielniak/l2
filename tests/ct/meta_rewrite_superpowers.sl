@@ -2,7 +2,8 @@ import stdlib.sl
 
 # The handle of the only grammar rule with this name, found through the
 # rule listing.
-word grammar-handle   # [* | name] -> [* | handle]
+[* | name:any] -> [* | handle:any]
+word grammar-handle
   >r ct-rewrite-list-grammar
   begin
     list-pop-front drop

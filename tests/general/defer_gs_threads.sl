@@ -12,12 +12,12 @@ import arr.sl
 extern int pthread_create(void* t, void* attr, void* fn, void* arg)
 extern int pthread_join(long t, void* res)
 
-#fall [* | n] -> [*]
+[* | n:int] -> [*]
 word fall 0 < if 7 throw end end noinline
 
-#scopes [*, cell | n] -> [*]
 # Two scopes, one in the other, left by a throw when n is negative; the
 # cell counts 1 for the inner defer and 100 for the outer.
+[*, cell:ptr | n:int] -> [*]
 word scopes
     let p n in
         defer p 100 +! end
@@ -27,8 +27,8 @@ word scopes
 end
 noinline
 
-#rounds [* | n] -> [* | sum]
 # n rounds of scopes left by a throw and as many left at their end.
+[* | n:int] -> [* | sum:any]
 word rounds
     0
     let n sum_ in
@@ -40,8 +40,8 @@ word rounds
     end
 end
 
-#in-gen [*] -> [*]
 # A generator's scopes, the caller's around its gen_next.
+[*] -> [*]
 word in-gen
     0
     let sum_ in

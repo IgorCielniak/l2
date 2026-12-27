@@ -7,7 +7,7 @@ import quot.sl
 word sq dup * end
 word half 2 / end
 word plus3 3 + end noinline
-#swapped [*, a | b] -> [* | c]
+[*, a:any | b:any] -> [* | c:any]
 :asm swapped {
     mov rax, [r12]
     add r12, 8
@@ -16,14 +16,14 @@ word plus3 3 + end noinline
 }
 ;
 
-#each-sum [*, a:ptr, n:int | f] -> [* | sum]
+[*, a:ptr, n:int | f:ptr] -> [* | sum:any]
 word each-sum let a n f in 0 0 while dup n < do dup 8 * a + @ f call rot + swap 1 + end drop end end
 
-#fold [*, a:ptr, n:int, x | f] -> [* | y]
+[*, a:ptr, n:int, int | f:ptr] -> [* | y:any]
 word fold let a n x f in n for i in a i 8 * + @ x f call x! end x end end
 
-#tree [*, n | f] -> [* | sum]
 # Calls itself with the address; leaves a loop and the word.
+[*, n:int | f:ptr] -> [* | sum:any]
 word tree
     let n f in
         n 1 <= if 1 f call ret end
@@ -31,22 +31,22 @@ word tree
     end
 end
 
-#pass-on [*, a:ptr, n:int | f] -> [* | y]
+[*, a:ptr, n:int | f:ptr] -> [* | y:any]
 word pass-on let a n f in a n f each-sum a n 1 - f each-sum - end end
 
-#changed [*, x | f] -> [* | y]
 # Its local is set: no copy.
+[*, int | f:ptr] -> [* | y:any]
 word changed let x f in x f call &half f! f call end end
 
-#either2 [*, how:flag, x | f:any] -> [* | y]
 # Runs an address or a quotation: a copy for each, by what it is given.
+[*, how:bool, int | f:any] -> [* | y:any]
 word either2 let how x f in how if x f qcall else x f call end end end
 
-#other [*, x | f] -> [* | y]
 # Another address called; its own only compared.
+[*, int | f:ptr] -> [* | y:any]
 word other let x f in x &half call f 0 != if 1 + end end end
 
-#twice [*, x | f] -> [* | y]
+[*, int | f:ptr] -> [* | y:any]
 word twice let x f in x f call f call end end
 
 word main

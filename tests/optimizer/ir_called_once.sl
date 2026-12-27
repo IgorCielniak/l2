@@ -15,7 +15,7 @@ struct Tally
     field turn u8
 end
 
-#tally-add [*, v | t:Tally] -> [*]
+[*, v:int | t:Tally] -> [*]
 word tally-add
     let v t:Tally in
         1 t.n+! v t.sum+!
@@ -29,8 +29,8 @@ word tally-add
     end
 end
 
-#early [*, a | b] -> [* | r]
 # Several ways out, some from a loop.
+[*, a:int | b:int] -> [* | r:any]
 word early
     0 0 let a b i s in
         a 0 < if b neg ret end
@@ -47,8 +47,8 @@ word early
     end
 end
 
-#fact-ish [*, n | acc:int] -> [* | r]
 # Calls itself.
+[*, n:int | acc:int] -> [* | r:any]
 word fact-ish
     let n acc in
         n 1 <= if acc ret end
@@ -60,8 +60,8 @@ word fact-ish
     end
 end
 
-#ping [*, n | x:int] -> [* | r]
 # These two: each named once by the other.
+[*, n:int | int] -> [* | r:any]
 word ping
     let n x in
         n 0 <= if x ret end
@@ -71,7 +71,7 @@ word ping
         n 1 - x pong
     end
 end
-#pong [*, n | x:int] -> [* | r]
+[*, n:int | int] -> [* | r:any]
 word pong
     let n x in
         n 0 <= if x 1 + ret end
@@ -82,8 +82,8 @@ word pong
     end
 end
 
-#shape [* | x] -> [* | y]
 # Called from one place, and by its address.
+[* | any] -> [* | y:any]
 word shape
     let x in
         x 10 < if x 3 * else x 7 + end x!
@@ -94,8 +94,8 @@ word shape
     end
 end
 
-#stacky [*, a, b, c | d:int] -> [*, e, f | g]
 # On the stack: more cells than its result.
+[*, a:int, b:int, c:int | d:int] -> [*, e:int, f:any | g:any]
 word stacky
     rot swap over + >r rot rot over + swap r> + swap
     dup 10 > if swap 1 + swap 3 - elif over over < if swap end

@@ -27,16 +27,16 @@ global g_last               # the answer or event asked for last
 #  The client
 # ---------------------------------------------------------------------------
 
-#js [*, addr | len] -> [*, addr | len]
 # JSON written with ' for its quotes and ~ for the scratch directory.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word js "'" "\"" replace "~" scratch replace end
 
-#complain [*, path, path_len, what | what_len] -> [*]
+[*, path:ptr, path_len:int, what:ptr | what_len:int] -> [*]
 word complain
     let pa pn a n in "the message " g_last @ dup if json_to_str else drop "" end str_cat ": " str_cat pa pn str_cat " " str_cat a n str_cat fail-test end
 end
 
-#type-ok? [*, node, name | len] -> [* | flag]
+[*, node:ptr, name:ptr | len:int] -> [* | bool]
 word type-ok?
     let v a n in
         v json_type
@@ -55,9 +55,9 @@ word type-ok?
     end
 end
 
-#check-shape [*, node, schema, path | path_len] -> [*]
 # The node is as the schema says; a member the schema does not know is a
 # mistake too.
+[*, node:ptr, schema:ptr, path:ptr | path_len:int] -> [*]
 word check-shape
     let v s pa pn in
         s "$ref" json_get let r in r if v g_schema @ r json_str json_get pa pn check-shape ret end end
@@ -95,16 +95,16 @@ word check-shape
     end
 end
 
-#def-name [*, name, name_len, ending | ending_len] -> [*, addr | len]
 # setBreakpoints, Response: SetBreakpointsResponse.
+[*, name:ptr, name_len:int, ending:ptr | ending_len:int] -> [*, addr:ptr | len:int]
 word def-name
     let a n ea en in
         a n ea en str_cat let ra rn in ra ra u8@ 32 - u8! ra rn end
     end
 end
 
-#check-message [* | node] -> [*]
 # A message of the adapter's is one the protocol has.
+[* | node:ptr] -> [*]
 word check-message
     let m in
         m g_last!
@@ -124,11 +124,11 @@ word check-message
     end
 end
 
-#send-node [* | node] -> [*]
+[* | node:ptr] -> [*]
 word send-node lsp_frame let a n in g_a_in @ a n write_all n assert= end end
 
-#ask-start [*, command, command_len, arguments | arguments_len] -> [* | seq]
 # A request sent (its arguments with js).
+[*, command:ptr, command_len:int, arguments:ptr | arguments_len:int] -> [* | seq:any]
 word ask-start
     let ca cn aa an in
         1 g_seq+!
@@ -146,8 +146,8 @@ word ask-start
     end
 end
 
-#next-message [*] -> [* | node]
 # The adapter's next message, checked.
+[*] -> [* | node:ptr]
 word next-message
     begin
         g_a_buf @ strbuf_str lsp_frame_find
@@ -171,8 +171,8 @@ word next-message
     again
 end
 
-#answer-to [* | seq] -> [*]
 # Waits for the answer: g_last.
+[* | seq:int] -> [*]
 word answer-to
     let seq in
         begin
@@ -184,15 +184,15 @@ word answer-to
     end
 end
 
-#ask [*, command, command_len, arguments | arguments_len] -> [*]
 # A request that succeeds: its answer is g_last.
+[*, command:ptr, command_len:int, arguments:ptr | arguments_len:int] -> [*]
 word ask
     ask-start answer-to
     g_last @ "success" json_get json_bool not if "" "is a refusal" complain end
 end
 
-#refused [*, command, command_len, arguments, arguments_len, why | why_len] -> [*]
 # A request that is refused, for that reason.
+[*, command:ptr, command_len:int, arguments:ptr, arguments_len:int, why:ptr | why_len:int] -> [*]
 word refused
     let ca cn aa an wa wn in
         ca cn aa an ask-start answer-to
@@ -201,14 +201,14 @@ word refused
     end
 end
 
-#is-event? [*, node, name | name_len] -> [* | flag]
 # (a request of the adapter's too: runInTerminal)
+[*, node:ptr, name:ptr | name_len:int] -> [* | bool]
 word is-event?
     let m a n in m "event" json_get json_str a n streq m "type" json_get json_str "request" streq m "command" json_get json_str a n streq and or end
 end
 
-#event [*, name | name_len] -> [*]
 # Waits for the event: g_last.  Those before it stay for later.
+[*, name:ptr | name_len:int] -> [*]
 word event
     let a n in
         g_events @ da_len for i in
@@ -225,11 +225,11 @@ word event
     end
 end
 
-#stopped [*, reason | reason_len] -> [*]
+[*, reason:ptr | reason_len:int] -> [*]
 word stopped "stopped" event "reason" 2swap said-body end
 
-#output-of [*, category | category_len] -> [*, addr | len]
 # What came as output of the category so far (taken).
+[*, category:ptr | category_len:int] -> [*, addr:ptr | len:int]
 word output-of
     let ca cn in
         256 strbuf_new 0
@@ -246,8 +246,8 @@ word output-of
     end
 end
 
-#at-path [*, node, path | path_len] -> [* | node]
 # variables.0.name of a node.
+[*, node:ptr, path:ptr | path_len:int] -> [* | node:ptr]
 word at-path
     let m pa pn in
         pn 0 == if m ret end
@@ -260,22 +260,22 @@ word at-path
     end
 end
 
-#body [*, path | path_len] -> [*, addr | len]
 # A value of the last message's body: a string's text, else its JSON ("":
 # there is none).
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word body
     g_last @ "body" json_get -rot at-path
     dup if dup json_type JSON_STRING == if json_str else json_to_str end else drop "" end
 end
 
-#said-body [*, path, path_len, text | text_len] -> [*]
+[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [*]
 word said-body let pa pn a n in pa pn body a n assert-str= end end
 
-#body-int [*, path | path_len] -> [* | n]
+[*, path:ptr | path_len:int] -> [* | n:int]
 word body-int body parse_int drop end
 
-#adapter [*] -> [*]
 # The adapter started, and initialize asked.
+[*] -> [*]
 word adapter
     "tools/l2tests/dap_schema.json" root-path file_read assert-true json_parse "definitions" json_get g_schema!
     8 da_new g_events! 4096 strbuf_new g_a_buf! 0 g_seq!
@@ -286,9 +286,9 @@ word adapter
     "initialize" "{'adapterID':'l2','supportsRunInTerminalRequest':true,'supportsVariableType':true}" ask
 end
 
-#launch [*, arguments, arguments_len, before | before_len] -> [*]
 # launch, the breakpoints (a request's arguments; "": none) of p.sl, and
 # configurationDone; launch is answered.
+[*, arguments:ptr, arguments_len:int, before:ptr | before_len:int] -> [*]
 word launch
     let aa an ba bn in
         "launch" aa an ask-start let seq in
@@ -303,23 +303,23 @@ word launch
     end
 end
 
-#goodbye [*] -> [*]
 # disconnect: the adapter ends.
+[*] -> [*]
 word goodbye
     "disconnect" "{}" ask
     g_a @ wait_code 0 assert=
     g_a_in @ close ignore g_a_out @ close ignore
 end
 
-#top-is [*, text | text_len] -> [*]
 # Where thread 1 is: "WORD LINE".
+[*, text:ptr | text_len:int] -> [*]
 word top-is
     "stackTrace" "{'threadId':1,'levels':1}" ask
     "stackFrames.0.name" body " " str_cat "stackFrames.0.line" body str_cat 2swap assert-str=
 end
 
-#scope [*, frame | n] -> [* | ref]
 # The n-th scope of thread 1's frame.
+[*, frame:int | n:int] -> [* | ref:int]
 word scope
     let f n in
         "scopes" "{'frameId':" 256 f + int>s str_cat "}" str_cat ask
@@ -327,11 +327,11 @@ word scope
     end
 end
 
-#children [* | ref] -> [*]
+[* | ref:int] -> [*]
 word children let r in "variables" "{'variablesReference':" r int>s str_cat "}" str_cat ask end end
 
-#shown [*] -> [*, addr | len]
 # The last variables: "name=value|...".
+[*] -> [*, addr:ptr | len:int]
 word shown
     256 strbuf_new "variables" body json_parse
     let sb l in
@@ -343,15 +343,15 @@ word shown
     end
 end
 
-#set-to [*, ref, name, name_len, value | value_len] -> [*, arguments | len]
+[*, ref:int, name:ptr, name_len:int, value:ptr | value_len:int] -> [*, arguments:ptr | len:int]
 word set-to
     let r na nn va vn in
         "{'variablesReference':" r int>s str_cat ",'name':'" str_cat na nn str_cat "','value':'" str_cat va vn str_cat "'}" str_cat
     end
 end
 
-#value-is [*, expression, len, context, context_len, value | value_len] -> [*]
 # What evaluate says in thread 1's innermost frame.
+[*, expression:ptr, len:int, context:ptr, context_len:int, value:ptr | value_len:int] -> [*]
 word value-is
     let ea en ca cn va vn in
         "evaluate" "{'frameId':256,'context':'" ca cn str_cat "','expression':'" str_cat ea en str_cat "'}" str_cat ask
@@ -359,11 +359,11 @@ word value-is
     end
 end
 
-#typed [*, line | len] -> [*]
 # A line in the console.
+[*, line:ptr | len:int] -> [*]
 word typed let a n in "evaluate" "{'context':'repl','expression':'" a n str_cat "'}" str_cat ask end end
 
-#go-on [*] -> [*]
+[*] -> [*]
 word go-on "continue" "{'threadId':1}" ask end
 
 # ---------------------------------------------------------------------------
@@ -426,8 +426,8 @@ word main
 end
 "
 
-#prog-built [*, options | options_len] -> [*]
 # PROG as p.sl in the scratch directory, built with --debug and the options as p.
+[*, options:ptr | options_len:int] -> [*]
 word prog-built "p.sl" PROG write-scratch 2drop "p.sl --debug -O0 --no-cache -o p " 2swap str_cat comp ok end
 
 # ---------------------------------------------------------------------------
@@ -613,8 +613,8 @@ word main
 end
 "
 
-#output-has [*, text | text_len] -> [*]
 # Waits until its output has the text.
+[*, text:ptr | text_len:int] -> [*]
 word output-has
     let a n in
         256 strbuf_new let sb in

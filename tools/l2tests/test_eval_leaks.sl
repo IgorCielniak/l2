@@ -11,9 +11,9 @@
 
 import ./support.sl
 
-#rss-growth [*, exe, exe_len, src, src_len | rounds] -> [* | kb]
 # Runs the leak program for ROUNDS evals of the source: how many KB its
 # resident size grew between the warm-up and the end.
+[*, exe:ptr, exe_len:int, src:ptr, src_len:int | rounds:int] -> [* | kb:int]
 word rss-growth
     let e en s sn n in
         e en cmd_new n int>s cmd_arg s sn cmd_arg 600000 cmd_timeout run
@@ -115,9 +115,9 @@ int main(void) {
     out "2\n45\n" assert-str=
 end
 
-#evals [*, src | src_len] -> [*]
 # The C host src (its main calls run(TEXT), which prints the eval's status
 # and result) built and run; its output is `out`.
+[*, src:ptr | src_len:int] -> [*]
 word evals
     let s sn in
         "cc" have? not if "needs cc" skip-test end
@@ -158,7 +158,7 @@ end
 
 test "a fault of compile-time code ends that eval, not the host"
     "    run(\"word z 0 @ drop end compile-time z\");
-    run(\":asm i [*] -> [*] { ud2 } ; compile-time i\");
+    run(\"[*] -> [*] :asm i { ud2 } ; compile-time i\");
     run(\"3 4 +\");
 " evals
     out "1 0\n1 0\n0 7\n" assert-str=
@@ -192,10 +192,10 @@ end
 test "a failed eval's :asm word is not run in place of a later one's"
     # (the code assembled for compile-time code was found by the word's
     # entry, which the next definition took)
-    "    run(\":asm a [*] -> [* | n:int:rax] { mov rax, 1 } ; compile-time a nosuch\");
-    run(\":asm b [*] -> [* | n:int:rax] { mov rax, 2 } ; macro m () `$( b )` emit ; m\");
-    run(\":asm a [*] -> [* | n:int:rax] { mov rax, 3 } ; compile-time a 0 @\");
-    run(\":asm c [*] -> [* | n:int:rax] { mov rax, 4 } ; macro m2 () `$( c )` emit ; m2\");
+    "    run(\"[*] -> [* | n:int:rax] :asm a { mov rax, 1 } ; compile-time a nosuch\");
+    run(\"[*] -> [* | n:int:rax] :asm b { mov rax, 2 } ; macro m () `$( b )` emit ; m\");
+    run(\"[*] -> [* | n:int:rax] :asm a { mov rax, 3 } ; compile-time a 0 @\");
+    run(\"[*] -> [* | n:int:rax] :asm c { mov rax, 4 } ; macro m2 () `$( c )` emit ; m2\");
 " evals
     out "1 0\n0 2\n1 0\n0 4\n" assert-str=
 end
@@ -208,15 +208,15 @@ test "what the tables keep of a failed eval's words is not taken for the next on
     run(\"word d 6 end word e match [d] => 1 [_] => 0 end end 6 e\");
     run(\"word c 9 end 0 @\");
     run(\"word d2 6 end word e2 match [d2] => 1 [_] => 0 end end 6 e2\");
-    run(\"kind Metre int struct Pair field x int field y int end nosuch\");
-    run(\"kind Metre float struct Pair field y int end Pair.size\");
+    run(\"type Metre int struct Pair field x int field y int end nosuch\");
+    run(\"type Metre float struct Pair field y int end Pair.size\");
 " evals
     out "0 1\n1 0\n0 1\n1 0\n0 1\n1 0\n0 8\n" assert-str=
 end
 
-#grow-host [*] -> [*, exe | exe_len]
 # A C host: grow SETUP WARM N KB TEXT...: each TEXT eval'd WARM + N times, and
 # by how much the N evals made its resident size grow when it is KB or more.
+[*] -> [*, exe:ptr | exe_len:int]
 word grow-host
     "cc" have? not if "needs cc" skip-test end
     lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
@@ -260,11 +260,11 @@ int main(int n, char **v) {
     "grow" scratch-path
 end
 
-#memo-full [* | setup:str] -> [* | setup:str]
 # The setup with an :asm word of so many lines that the assembler's memo of
 # lines is full (1 MB at most): it does not grow during the evals then.
+[* | setup:str] -> [* | setup:str]
 word memo-full
-    100000 strbuf_new -rot strbuf_append "\n:asm memo_full [*] -> [*] {\n" strbuf_append
+    100000 strbuf_new -rot strbuf_append "\n[*] -> [*]\n:asm memo_full {\n" strbuf_append
     4000 for j in j 100000 + swap "mov rax, " strbuf_append swap strbuf_append_int "\n" strbuf_append end
     "} ;\n" strbuf_append strbuf_detach
 end
@@ -362,20 +362,20 @@ test "a failing eval that took a word's address, or made a global, keeps their p
     out "done\n" assert-str=
 end
 
-#l2-host-source [*] -> [*, addr | len]
 # An L2 host: each text 8000 times, then the resident size's growth in pages
 # over 10000 more when it is 16 or more.
+[*] -> [*, addr:ptr | len:int]
 word l2-host-source
     "import stdlib.sl
 import eval.sl
 import fs.sl
 import str.sl
-#pages [*] -> [* | n]
+[*] -> [* | n:int]
 word pages
     \"/proc/self/statm\" file_read drop
     let a n in a n split_ws 1 strlist_get parse_int drop end
 end
-#grows [*, text | n] -> [*]
+[*, text:any | n:int] -> [*]
 word grows
     let a n in
         8000 for a n eval drop end
@@ -425,7 +425,7 @@ test "evals that fail between those that do not: what is defined stays right"
         \"nosuch\", \"word z let a b in\", \"word z 5 match [1] => 2 nosuch end end\",
         \"struct T field a int end word t T.size end t nosuch\", \"\\\"xy\\\" drop u8@ 0 @\", \"1.5 drop 0 @\",
         \"macro z (a) `$a nosuch` emit ; z 1\", \"word z 3 for i in i drop end end z 1 0 /\",
-        \":asm z [*] -> [* | n:int:rax] { mov rax, 5 } ; compile-time z z 0 @\",
+        \"[*] -> [* | n:int:rax] :asm z { mov rax, 5 } ; compile-time z z 0 @\",
         \"word z list-new 1 list-append drop end compile-time z nosuch\", \"import str.sl nosuch\",
         \"import except.sl 3 throw\", \"word z &z drop 0 @ end z\", \"\\\"str7\\\" drop 5 + 0 @\" };
     static const char *again[] = {
@@ -449,7 +449,7 @@ test "evals that fail between those that do not: what is defined stays right"
             case 2: snprintf(t, sizeof t, \"word w%d 3 match [1] => 2 [3] => %ld [_] => 4 end end\", i, n); break;
             case 3: snprintf(t, sizeof t, \"word w%d \\\"str%ld\\\" let a k in a 3 + u8@ k 0 * + end end\", i, n); { char d[32]; snprintf(d, 32, \"%ld\", n); val[i] = d[0]; } break;
             case 4: snprintf(t, sizeof t, \"const w%d %ld\", i, n); break;
-            case 5: snprintf(t, sizeof t, \"inline :asm w%d [*] -> [* | n:int:rax] { mov rax, %ld } ;\", i, n); break;
+            case 5: snprintf(t, sizeof t, \"[*] -> [* | n:int:rax] inline :asm w%d { mov rax, %ld } ;\", i, n); break;
             case 6: snprintf(t, sizeof t, \"word w%d 0 %ld for i in i + end end\", i, n % 50); val[i] = (n % 50) * (n % 50 - 1) / 2; break;
             default: if (!kind[j] || kind[j] == 7 || j == i) { kind[i] = 1; snprintf(t, sizeof t, \"word w%d %ld end\", i, n); }
                      else { snprintf(t, sizeof t, \"word w%d w%d 1 + end\", i, j); val[i] = val[j] + 1; of[i] = j; } break;

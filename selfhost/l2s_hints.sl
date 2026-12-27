@@ -43,8 +43,8 @@ global hint-last-n          # (-1: none), how far a name may be from it (0: the 
 global hint-lim             # only types
 global hint-types
 
-#hint-keep [*, a:ptr | n:int] -> [* | copy:ptr]
 # A copy of a text.
+[*, a:ptr | n:int] -> [* | copy:ptr]
 word hint-keep
     let a n in
         hint-room @ n < if 32768 n max dup hint-room! halloc hint-text! end
@@ -54,8 +54,8 @@ word hint-keep
     end
 end
 
-#hint-hit [*, def:StdName | dist:int] -> [*]
 # A definition found: put among those kept, if it is one of the nearest.
+[*, def:StdName | dist:int] -> [*]
 word hint-hit
     let e:StdName dist in
         # (its place)
@@ -85,8 +85,8 @@ word hint-hit
     end
 end
 
-#hint-token [*, p:ptr | e:ptr] -> [*, start:ptr | end:ptr]
 # The next word of the line (start = end when there is none).
+[*, p:ptr | e:ptr] -> [*, start:ptr | end:ptr]
 word hint-token
     let p e in
         while p e < and-if p u8@ dup ' ' == swap '\t' == or end do 1 p+! end
@@ -96,17 +96,17 @@ word hint-token
     end
 end
 
-#hint-type? [*, a | n] -> [* | flag]
 # A word that defines a type.
+[*, a:ptr | n:int] -> [* | bool]
 word hint-type?
     let a n in
-        a n "struct" s= a n "cstruct" s= or a n "cunion" s= or a n "kind" s= or a n "type" s= or
+        a n "struct" s= a n "cstruct" s= or a n "cunion" s= or a n "type" s= or
         a n "enum" s= or a n "bits" s= or a n "variant" s= or a n "template" s= or
     end
 end
 
-#hint-definer? [*, a | n] -> [* | flag]
 # A word that defines the name after it.
+[*, a:ptr | n:int] -> [* | bool]
 word hint-definer?
     let a n in
         a n "word" s= a n ":asm" s= or a n "macro" s= or a n "const" s= or a n "embed" s= or
@@ -114,8 +114,8 @@ word hint-definer?
     end
 end
 
-#hint-name [*, a:ptr, n:int, sort:int, fa:ptr | fn:int] -> [*]
 # A name the file defines (fa: its name, kept) noted.
+[*, a:ptr, n:int, sort:int, fa:ptr | fn:int] -> [*]
 word hint-name
     let a n sort fa fn in
         n 0 == if ret end
@@ -136,8 +136,8 @@ word hint-name
     end
 end
 
-#hint-modifier [*, p:ptr, e:ptr, fa:ptr | fn:int] -> [*]
 # A line `"NAME" ... ct-modifier-define`: the modifier noted.
+[*, p:ptr, e:ptr, fa:ptr | fn:int] -> [*]
 word hint-modifier
     let p e fa fn in
         " ct-modifier-define" let m k in
@@ -149,8 +149,8 @@ word hint-modifier
     end
 end
 
-#hint-line [*, p:ptr, e:ptr, fa:ptr | fn:int] -> [*]
 # A line of the file: the name it defines, if it does, noted.
+[*, p:ptr, e:ptr, fa:ptr | fn:int] -> [*]
 word hint-line
     let p e fa fn in
         # (a word may have what it is before it: `inline word`, `priority 1 word`)
@@ -173,8 +173,8 @@ word hint-line
     end
 end
 
-#hint-read [* | path:ptr] -> [*, text:ptr | n:int]
 # The file (n < 0: there is none), in src-scr.
+[* | path:ptr] -> [*, text:ptr | n:int]
 word hint-read
     0 0 syscall.open
     let fd in
@@ -189,8 +189,8 @@ word hint-read
     end
 end
 
-#hint-path [*, da:ptr, dn:int, fa:ptr | fn:int] -> [* | path:ptr]
 # The file of the directory of stdlib/, its path with a 0 after it.
+[*, da:ptr, dn:int, fa:ptr | fn:int] -> [* | path:ptr]
 word hint-path
     ct-tb-n @
     let da dn fa fn s in
@@ -199,8 +199,8 @@ word hint-path
     end
 end
 
-#hint-imported? [*, fa:ptr | fn:int] -> [* | file]
 # The file of stdlib/ the program has read (File, 0: it has not).
+[*, fa:ptr | fn:int] -> [* | file:File|0]
 word hint-imported?
     "" 2swap hint-path statbuf syscall.newstat 0 < if 0 ret end
     statbuf Stat.dev@ statbuf Stat.ino@
@@ -212,8 +212,8 @@ word hint-imported?
     end
 end
 
-#hint-file [*, da:ptr, dn:int, fa:ptr | fn:int] -> [*]
 # The definitions of a file of stdlib/ noted.
+[*, da:ptr, dn:int, fa:ptr | fn:int] -> [*]
 word hint-file
     let da dn fa fn in
         fn 4 < if ret end
@@ -244,8 +244,8 @@ word hint-file
     end
 end
 
-#hint-dir [*, da:ptr | dn:int] -> [*]
 # The files of a directory of stdlib/ ("" itself).
+[*, da:ptr | dn:int] -> [*]
 word hint-dir
     let da dn in
         da dn "" hint-path 0x10000 0 syscall.open
@@ -271,9 +271,9 @@ word hint-dir
     end
 end
 
-#hint-same? [*, e:StdName, a:ptr | n:int] -> [* | flag]
 # The definition is one of the name, or a global's with the name NAME@, NAME! or
 # NAME+!.
+[*, e:StdName, a:ptr | n:int] -> [* | bool]
 word hint-same?
     let e:StdName a n in
         e.name_len@ let m in
@@ -285,8 +285,8 @@ word hint-same?
     end
 end
 
-#hint-look [*, a:ptr, n:int, lim:int | types:flag] -> [*]
 # hint-hits: the definitions of the name, or of those up to lim edits from it.
+[*, a:ptr, n:int, lim:int | types:bool] -> [*]
 word hint-look
     let a n lim types in
         # (a library may be used where l2s's files are not)
@@ -312,8 +312,8 @@ word hint-look
     end
 end
 
-#hint-comes? [*, fa:ptr | fn:int] -> [* | flag]
 # The file is one that stdlib.sl imports, and the program does not import that.
+[*, fa:ptr | fn:int] -> [* | bool]
 word hint-comes?
     let fa fn in
         "stdlib.sl" hint-imported? if 0 ret end
@@ -327,8 +327,8 @@ word hint-comes?
     end
 end
 
-#hint-said [* | hit:StdHit] -> [*]
 # The help for one of them, as text in ct-tb: after "'NAME'".
+[* | hit:StdHit] -> [*]
 word hint-said
     let h:StdHit in
         h.def@ dup StdName.file@ swap StdName.file_len@ let fa fn in
@@ -341,9 +341,9 @@ word hint-said
     end
 end
 
-#hint-here? [*, a:ptr, n:int, file:File, fa:ptr | fn:int] -> [* | told:flag]
 # A help for a name of a file the program imports under an alias, or without
 # the name (`only`).
+[*, a:ptr, n:int, file:File, fa:ptr | fn:int] -> [* | told:bool]
 word hint-here?
     let a n f:File fa fn in
         ct-tb-n @ let s in
@@ -368,8 +368,8 @@ word hint-here?
     end
 end
 
-#hint-tell [*, a:ptr | n:int] -> [* | told:flag]
 # The helps for the definitions found of the name, or of its type.
+[*, a:ptr | n:int] -> [* | told:bool]
 word hint-tell
     0
     let a n given in
@@ -392,9 +392,9 @@ word hint-tell
     end
 end
 
-#std-hint [*, a:ptr | n:int] -> [* | told:flag]
 # The helps that say which files of stdlib/ define the unknown word, or the
 # type it is a word of (`Dec.size`).
+[*, a:ptr | n:int] -> [* | told:bool]
 word std-hint
     let a n in
         n 0 == if 0 ret end
@@ -405,18 +405,18 @@ word std-hint
     end
 end
 
-#std-type-hint [*, a:ptr | n:int] -> [*]
 # The same for a kind.
+[*, a:ptr | n:int] -> [*]
 word std-type-hint
     let a n in
         n 0 > if a n 0 1 hint-look a n hint-tell drop end
     end
 end
 
-#std-near [*, a:ptr, n:int | lim:int] -> [* | told:flag]
 # A help for the name of stdlib/ nearest to the unknown one, not further from
 # it than lim: "did you mean 'NAME'? It ...".  Not for a short one, which is
 # near to too much.
+[*, a:ptr, n:int | lim:int] -> [* | told:bool]
 word std-near
     let a n lim in
         n 8 < if 1 else 2 end lim min lim!
@@ -437,8 +437,8 @@ word std-near
     end
 end
 
-#hint-swallowed [*, e:Entry | r:Def] -> [* | told:flag]
 # The help for a definition that an import after it is in.
+[*, e:Entry | r:Def] -> [* | told:bool]
 word hint-swallowed
     let e:Entry r:Def in
         r.ops@ let p:LogOp in
@@ -458,11 +458,11 @@ word hint-swallowed
     0
 end
 
-#top-end-hint [*] -> [*]
 # An `end` that closes nothing: the word before it that would have opened a
 # block may be one of a library that is not imported.  The first code outside a
 # definition, else the unknown words of the definition before.  A definition
 # with an import in it was not ended.
+[*] -> [*]
 word top-end-hint
     last-def @ if last-def @ dup lw-rec hint-swallowed if ret end end
     tl-file @ if

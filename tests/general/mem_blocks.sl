@@ -16,21 +16,21 @@ global area
 global want       # what the area should hold
 global bad
 
-#rnd [* | n:int] -> [* | x:int]
+[* | n:int] -> [* | int]
 word rnd
     seed @ 6364136223846793005 * 1442695040888963407 + dup seed!
     33 shr swap %
 end
 wrapping
 
-#fail [*, n:int, name:ptr | len:int] -> [*]
+[*, n:int, name:ptr | len:int] -> [*]
 word fail
     write_buf " " write_buf puti cr
     bad 1 +!
 end
 
-#mix [*] -> [*]
 # New bytes in the area (few different ones), and the same in want.
+[*] -> [*]
 word mix
     AREA 8 / for i in
         1 60 shl rnd 0x0101010101010101 band
@@ -38,8 +38,8 @@ word mix
     end
 end
 
-#check [*, n:int, name:ptr | len:int] -> [*]
 # The area is what want says, to the byte.
+[*, n:int, name:ptr | len:int] -> [*]
 word check
     let n a len in
         AREA 8 / for i in
@@ -48,8 +48,8 @@ word check
     end
 end
 
-#copy [*, dst:int, src:int | n:int] -> [*]
 # memmove, and memcpy when the two do not overlap, from one offset to another.
+[*, dst:int, src:int | n:int] -> [*]
 word copy
     let d s n in
         n 0 max for i in
@@ -67,7 +67,7 @@ word copy
     end
 end
 
-#copies [* | n:int] -> [*]
+[* | n:int] -> [*]
 word copies
     let n in
         mix
@@ -86,7 +86,7 @@ word copies
     end
 end
 
-#fills [* | n:int] -> [*]
+[* | n:int] -> [*]
 word fills
     let n in
         3 for k in
@@ -100,12 +100,12 @@ word fills
     end
 end
 
-#sign [* | n:int] -> [* | s:int]
+[* | n:int] -> [* | s:int]
 word sign dup 0 > swap 0 < - end
 
-#compares [* | n:int] -> [*]
 # Two blocks of n bytes, one at the end of the page: the same, then with
 # one byte different.
+[* | n:int] -> [*]
 word compares
     let n in
         n 0 > n 2 * AREA <= and not if ret end
@@ -132,7 +132,7 @@ word compares
     end
 end
 
-#find [*, a:ptr, n:int | byte:int] -> [* | index:int]
+[*, a:ptr, n:int | byte:int] -> [* | index:int]
 word find
     let a n b in
         n 0 max for i in a i + u8@ b == if i ret end end
@@ -140,7 +140,7 @@ word find
     end
 end
 
-#find-last [*, a:ptr, n:int | byte:int] -> [* | index:int]
+[*, a:ptr, n:int | byte:int] -> [* | index:int]
 word find-last
     let a n b in
         n 0 max for i in a n + 1 - i - u8@ b == if n 1 - i - ret end end
@@ -148,8 +148,8 @@ word find-last
     end
 end
 
-#searches [* | n:int] -> [*]
 # A byte outside the string is there too, just before and after it.
+[* | n:int] -> [*]
 word searches
     let n in
         6 for k in
@@ -182,11 +182,11 @@ word searches
     end
 end
 
-#all [* | n:int] -> [*]
+[* | n:int] -> [*]
 word all dup copies dup fills dup compares searches end
 
-#floats [* | x:float] -> [* | y:float]
 # A double held over the words (they use xmm registers).
+[* | float] -> [* | y:float]
 word floats
     1.5 f* let x in
         x 2.0 f+

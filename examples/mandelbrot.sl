@@ -30,16 +30,16 @@ const RE_MAX 0.8
 const IM_MIN -1.2
 const IM_MAX 1.2
 
-#lerp [*, lo:float, hi:float, i:int | n:int] -> [* | x:float]
 # The i-th of n evenly spaced doubles from lo to hi (both included).
+[*, lo:float, hi:float, i:int | n:int] -> [* | float]
 word lerp
     let lo hi i n in
         hi lo f- i int>float f* n 1 - int>float f/ lo f+
     end
 end
 
-#escape_time [*, cr:float | ci:float] -> [* | n:int]
 # The number of rounds before |z| > 2, or MAX_ITER when it never got there.
+[*, cr:float | ci:float] -> [* | n:int]
 word escape_time
     0.0 0.0
     let cr ci zr zi in
@@ -54,8 +54,8 @@ word escape_time
     end
 end
 
-#shade [* | n:int] -> [* | c:byte]
 # A character for an escape time: the slower the escape, the denser.
+[* | n:int] -> [* | c:int]
 word shade
     let n in
         n MAX_ITER >= if '@'
@@ -71,9 +71,9 @@ word shade
     end
 end
 
-#draw_row [*, out:ptr | row:int] -> [* | inside:int]
 # One line of the picture into the writer; how many of its points are in the
 # set.  The first row is the top one, IM_MAX.
+[*, out:ptr | row:int] -> [* | inside:int]
 word draw_row
     IM_MAX IM_MIN 2 pick HEIGHT lerp 0
     let out row ci inside in
@@ -89,7 +89,7 @@ word draw_row
     end
 end
 
-#show_range [*, lo:float | hi:float] -> [*]
+[*, lo:float | hi:float] -> [*]
 word show_range swap fput " .. " write_buf fput end
 
 word main

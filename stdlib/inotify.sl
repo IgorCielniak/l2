@@ -44,16 +44,16 @@ const IN_ONESHOT 2147483648
 const IN_NONBLOCK 2048
 const IN_CLOEXEC 524288
 
-#inotify_new [*] -> [* | fd:Fd]
 # A new inotify descriptor (nonblocking, close-on-exec), or a negative
 # errno.
+[*] -> [* | fd:Fd]
 word inotify_new IN_NONBLOCK IN_CLOEXEC bor syscall.inotify_init1 end
 must-use
 
-#inotify_add [*, fd:Fd, path_addr:ptr, path_len:int | mask:int] -> [* | wd:int]
 # Watches the file or directory for the events in mask: a watch
 # descriptor (the same one again for a path already watched), or a
 # negative errno.
+[*, fd:Fd, path_addr:ptr, path_len:int | mask:int] -> [* | wd:int]
 word inotify_add
     let fd a n mask in
         a n 0 _fs_cpath ?ret
@@ -62,20 +62,20 @@ word inotify_add
 end
 must-use
 
-#inotify_remove [*, fd:Fd | wd:int] -> [* | res:int]
 # Stops a watch (an IN_IGNORED event for it follows).
+[*, fd:Fd | wd:int] -> [* | res:int]
 word inotify_remove syscall.inotify_rm_watch end
 
-#inotify_read [*, fd:Fd, buf:ptr | cap:int] -> [* | n:int]
 # Reads the waiting events into buf: their bytes (whole events; 4096
 # bytes always hold one), 0 when none waits, or a negative errno.
+[*, fd:Fd, buf:ptr | cap:int] -> [* | n:int]
 word inotify_read
     syscall.read dup -11 == if drop 0 end
 end
 
-#inotify_next [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ev:ptr]
 # Splits the first event off events read by inotify_read: the rest, then
 # the event.
+[*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ev:ptr]
 word inotify_next
     over dup 12 + u32@ 16 +
     let a n ev size in
@@ -83,21 +83,21 @@ word inotify_next
     end
 end
 
-#inev_wd [* | ev:ptr] -> [* | wd:int]
 # The event's watch descriptor.
+[* | ev:ptr] -> [* | wd:int]
 word inev_wd i32@ end
 
-#inev_mask [* | ev:ptr] -> [* | mask:int]
 # What happened: IN_ bits (IN_ISDIR when it was a directory).
+[* | ev:ptr] -> [* | mask:int]
 word inev_mask 4 + u32@ end
 
-#inev_cookie [* | ev:ptr] -> [* | cookie:int]
 # The same for the IN_MOVED_FROM and IN_MOVED_TO of one rename, else 0.
+[* | ev:ptr] -> [* | cookie:int]
 word inev_cookie 8 + u32@ end
 
-#inev_name [* | ev:ptr] -> [*, addr:ptr | len:int]
 # The name of the file in the watched directory, or "" (the watched file
 # itself).
+[* | ev:ptr] -> [*, addr:ptr | len:int]
 word inev_name
     dup 12 + u32@ swap 16 + swap
     let a n in

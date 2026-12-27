@@ -39,26 +39,26 @@ end
 
 enum MuxLayout even_horizontal even_vertical main_horizontal main_vertical tiled end
 
-#mux_leaf [* | pane:ptr] -> [* | n:MuxNode]
+[* | pane:ptr] -> [* | n:MuxNode]
 word mux_leaf
     let pane in
         MuxNode.size halloc dup MuxNode.size memzero as MuxNode let n:MuxNode in pane n.pane! n end
     end
 end
 
-#__mux_branch [* | kind:int] -> [* | n:MuxNode]
+[* | kind:int] -> [* | n:MuxNode]
 word __mux_branch
     let kind in 0 mux_leaf let n:MuxNode in kind n.kind! 4 da_new n.kids! n end end
 end
 
-#mux_kids [* | n:MuxNode] -> [* | count:int]
+[* | n:MuxNode] -> [* | count:int]
 inline word mux_kids MuxNode.kids@ da_len end
 
-#mux_kid [*, n:MuxNode | i:int] -> [* | kid:MuxNode]
+[*, n:MuxNode | i:int] -> [* | kid:MuxNode]
 inline word mux_kid swap MuxNode.kids@ swap da_get as MuxNode end
 
-#mux_nodes_free [* | n:MuxNode] -> [*]
 # The node and those in it (not the panes).
+[* | n:MuxNode] -> [*]
 word mux_nodes_free
     let n:MuxNode in
         n.kids@ if n mux_kids for i in n i mux_kid mux_nodes_free end n.kids@ da_free end
@@ -66,19 +66,19 @@ word mux_nodes_free
     end
 end
 
-#mux_root [* | n:MuxNode] -> [* | root:MuxNode]
+[* | n:MuxNode] -> [* | root:MuxNode]
 word mux_root let n:MuxNode in while n.up@ do n.up@ n! end n end end
 
-#mux_leaves [*, n:MuxNode | list:ptr] -> [* | list:ptr]
 # The panes in it put at the end of the dyn_arr, in reading order.
+[*, n:MuxNode | list:ptr] -> [* | list:ptr]
 word mux_leaves
     let n:MuxNode list in
         n.kids@ if n mux_kids for i in n i mux_kid list mux_leaves list! end list else list n.pane@ da_push end
     end
 end
 
-#mux_leaf_of [*, n:MuxNode | pane:ptr] -> [* | leaf:MuxNode]
 # The node of the pane, 0 when it is not in there.
+[*, n:MuxNode | pane:ptr] -> [* | leaf:MuxNode]
 word mux_leaf_of
     let n:MuxNode pane in
         n 0 == if 0 as MuxNode ret end
@@ -88,15 +88,15 @@ word mux_leaf_of
     end
 end
 
-#__mux_long [*, n:MuxNode | kind:int] -> [* | size:int]
 # Its size in the direction kids of that kind follow each other.
+[*, n:MuxNode | kind:int] -> [* | size:int]
 word __mux_long let n:MuxNode kind in kind MUX_ROWS == if n.rows@ else n.cols@ end end end
 
-#__mux_long! [*, n:MuxNode, kind:int | size:int] -> [*]
+[*, n:MuxNode, kind:int | size:int] -> [*]
 word __mux_long! let n:MuxNode kind size in size kind MUX_ROWS == if n.rows! else n.cols! end end end
 
-#mux_least [*, n:MuxNode | kind:int] -> [* | size:int]
 # The least size it can have in that direction: one line for each pane.
+[*, n:MuxNode | kind:int] -> [* | size:int]
 word mux_least
     let n:MuxNode kind in
         n.kids@ 0 == if 1 ret end
@@ -109,9 +109,9 @@ word mux_least
     end
 end
 
-#__mux_share [*, n:MuxNode | size:int] -> [*]
 # The kids' sizes changed so that with their borders they take size: a line
 # from or to each in turn.
+[*, n:MuxNode | size:int] -> [*]
 word __mux_share
     let n:MuxNode size in
         n.kind@ n mux_kids let kind count in
@@ -140,8 +140,8 @@ word __mux_share
     end
 end
 
-#mux_place [*, n:MuxNode, row:int, col:int, rows:int | cols:int] -> [*]
 # Gives it that place, and its kids theirs in it.
+[*, n:MuxNode, row:int, col:int, rows:int | cols:int] -> [*]
 word mux_place
     let n:MuxNode row col rows cols in
         row n.row! col n.col! rows 1 max n.rows! cols 1 max n.cols!
@@ -160,16 +160,16 @@ word mux_place
     end
 end
 
-#__mux_again [* | n:MuxNode] -> [*]
 # Its kids placed anew after their sizes changed.
+[* | n:MuxNode] -> [*]
 word __mux_again let n:MuxNode in n n.row@ n.col@ n.rows@ n.cols@ mux_place end end
 
-#__mux_index [* | n:MuxNode] -> [* | i:int]
 # Which kid of its parent it is.
+[* | n:MuxNode] -> [* | i:int]
 word __mux_index let n:MuxNode in n.up@ MuxNode.kids@ n da_find end end
 
-#__mux_replace [*, n:MuxNode | new:MuxNode] -> [*]
 # new where n was in the tree (n's parent, place).
+[*, n:MuxNode | new:MuxNode] -> [*]
 word __mux_replace
     let n:MuxNode new:MuxNode in
         n.up@ let up:MuxNode in
@@ -181,9 +181,9 @@ word __mux_replace
     end
 end
 
-#mux_split [*, n:MuxNode, kind:int, size:int, before:flag | pane:ptr] -> [* | leaf:MuxNode]
 # Room for another pane at a node (a pane's, or a whole window's root), of
 # that many lines or columns (-1: half): its node, 0 when there is no room.
+[*, n:MuxNode, kind:int, size:int, before:bool | pane:ptr] -> [* | leaf:MuxNode]
 word mux_split
     let n:MuxNode kind size before pane in
         n kind __mux_long let all in
@@ -219,8 +219,8 @@ word mux_split
     end
 end
 
-#__mux_replace_kid [*, kid:MuxNode | n:MuxNode] -> [*]
 # A kid of n where n was.
+[*, kid:MuxNode | n:MuxNode] -> [*]
 word __mux_replace_kid
     let kid:MuxNode n:MuxNode in
         n.up@ let up:MuxNode in
@@ -232,9 +232,9 @@ word __mux_replace_kid
     end
 end
 
-#__mux_join [* | n:MuxNode] -> [* | n:MuxNode]
 # A branch in one of its own kind: its kids become that one's.  What is where
 # it was: itself, or the first of them.
+[* | n:MuxNode] -> [* | n:MuxNode]
 word __mux_join
     let n:MuxNode in
         n.up@ let up:MuxNode in
@@ -249,10 +249,10 @@ word __mux_join
     end
 end
 
-#mux_cut [* | leaf:MuxNode] -> [*, root:MuxNode | near:MuxNode]
 # The pane's node taken away (and freed): the node before it, or the one
 # after, gets its place.  The tree's root now, 0 when that was the last, and
 # the node that got the place.
+[* | leaf:MuxNode] -> [*, root:MuxNode | near:MuxNode]
 word mux_cut
     let leaf:MuxNode in
         leaf.up@ let up:MuxNode in
@@ -277,9 +277,9 @@ word mux_cut
     end
 end
 
-#mux_border_move [*, n:MuxNode, i:int | by:int] -> [* | moved:int]
 # The border after kid i of a branch, by lines down or to the right (negative:
 # up, left), as far as the kids behind it can be made smaller.
+[*, n:MuxNode, i:int | by:int] -> [* | moved:int]
 word mux_border_move
     let n:MuxNode i by in
         n.kind@ by 0 < if by neg else by end let kind want in
@@ -303,10 +303,10 @@ word mux_border_move
     end
 end
 
-#mux_resize [*, leaf:MuxNode, kind:int | by:int] -> [* | moved:int]
 # The border of the pane in that direction (below it or right of it, else the
 # one above or left of it) moved by lines: what tmux's resize-pane -D and -R
 # do, -U and -L with a negative number.
+[*, leaf:MuxNode, kind:int | by:int] -> [* | moved:int]
 word mux_resize
     let n:MuxNode kind by in
         while n.up@ and-if n.up@ MuxNode.kind@ kind != end do n.up@ n! end
@@ -317,8 +317,8 @@ word mux_resize
     end
 end
 
-#mux_set_size [*, leaf:MuxNode, kind:int | size:int] -> [*]
 # The pane made that size in the direction, if there is room.
+[*, leaf:MuxNode, kind:int | size:int] -> [*]
 word mux_set_size
     let n:MuxNode kind size in
         while n.up@ and-if n.up@ MuxNode.kind@ kind != end do n.up@ n! end
@@ -334,9 +334,9 @@ word mux_set_size
     end
 end
 
-#mux_at [*, n:MuxNode, row:int | col:int] -> [*, found:MuxNode | border:int]
 # What is at the place: a pane's node and -1, or a branch and the number of
 # the kid whose border after it is there; 0 -1 outside.
+[*, n:MuxNode, row:int | col:int] -> [*, found:MuxNode | border:int]
 word mux_at
     let n:MuxNode row col in
         row n.row@ - n.rows@ u< col n.col@ - n.cols@ u< and not if 0 as MuxNode -1 ret end
@@ -353,13 +353,13 @@ word mux_at
     end
 end
 
-#__mux_under [*, n:MuxNode | kid:MuxNode] -> [*]
 # Another kid of a branch.
+[*, n:MuxNode | kid:MuxNode] -> [*]
 word __mux_under let n:MuxNode k:MuxNode in n k.up! n.kids@ k da_push n.kids! end end
 
-#__mux_line [*, list:ptr, from:int, to:int | kind:int] -> [* | n:MuxNode]
 # The panes from..to-1 of the list in a node of that kind (one alone is its
 # own node).
+[*, list:ptr, from:int, to:int | kind:int] -> [* | n:MuxNode]
 word __mux_line
     let list from to kind in
         to from - 1 == if list from da_get mux_leaf ret end
@@ -370,8 +370,8 @@ word __mux_line
     end
 end
 
-#__mux_even [* | n:MuxNode] -> [*]
 # Sizes that are the same, as far as they can be.
+[* | n:MuxNode] -> [*]
 word __mux_even
     let n:MuxNode in
         n.kids@ if
@@ -382,8 +382,8 @@ word __mux_even
     end
 end
 
-#__mux_tiled [*, list:ptr, rows:int | cols:int] -> [* | n:MuxNode]
 # Rows of as many panes each, the last row's as wide as they can be.
+[*, list:ptr, rows:int | cols:int] -> [* | n:MuxNode]
 word __mux_tiled
     let list rows cols in
         list da_len 1 1 let n down across in
@@ -402,13 +402,13 @@ word __mux_tiled
     end
 end
 
-#mux_even [* | n:MuxNode] -> [*]
 # The kids of a branch made as large as each other.
+[* | n:MuxNode] -> [*]
 word mux_even let n:MuxNode in n __mux_even n __mux_again end end
 
-#mux_layout [*, list:ptr, layout:MuxLayout, rows:int, cols:int, main_rows:int | main_cols:int] -> [* | root:MuxNode]
 # A new tree of the panes in the dyn_arr, in one of tmux's layouts; the main
 # pane of two of them is as large as told.
+[*, list:ptr, layout:MuxLayout, rows:int, cols:int, main_rows:int | main_cols:int] -> [* | root:MuxNode]
 word mux_layout
     let list layout:MuxLayout rows cols main_rows main_cols in
         list da_len let n in
@@ -461,7 +461,7 @@ end
 
 const __DEEPEST 64              # so many layouts in each other at most
 
-#__layout_put [*, sb:ptr, n:MuxNode | id:Quot] -> [* | sb:ptr]
+[*, sb:ptr, n:MuxNode | id:Quot] -> [* | sb:ptr]
 word __layout_put
     let sb n:MuxNode id in
         sb n.cols@ strbuf_append_int 'x' strbuf_append_char n.rows@ strbuf_append_int
@@ -478,7 +478,7 @@ word __layout_put
     end
 end
 
-#__layout_sum [* | text:str] -> [* | sum:int]
+[* | text:str] -> [* | sum:int]
 word __layout_sum
     0 let text:str sum in
         text.len for i in
@@ -488,8 +488,8 @@ word __layout_sum
     end
 end
 
-#mux_layout_text [*, n:MuxNode | id:Quot] -> [* | text:str]
-# The layout (a new string); id gives a pane's number: [pane:ptr -> n:int].
+# The layout (a new string); id gives a pane's number: [* | pane:ptr] -> [* | n:int].
+[*, n:MuxNode | id:Quot] -> [* | text:str]
 word mux_layout_text
     let n:MuxNode id in
         128 strbuf_new n id __layout_put strbuf_detach let text:str in
@@ -498,11 +498,11 @@ word mux_layout_text
     end
 end
 
-#__past [*, s:str | n:int] -> [* | rest:str]
+[*, s:str | n:int] -> [* | rest:str]
 word __past let s:str n in s.ptr n + s.len n - end end
 
-#__layout_number [* | s:str] -> [*, rest:str | n:int]
 # The number at its start, 0: none that a size could be.
+[* | s:str] -> [*, rest:str | n:int]
 word __layout_number
     let s:str in
         0 let n in
@@ -512,8 +512,8 @@ word __layout_number
     end
 end
 
-#__layout_size [* | s:str] -> [*, rest:str, cols:int | rows:int]
 # `COLSxROWS` at its start, 0 0: there is none.
+[* | s:str] -> [*, rest:str, cols:int | rows:int]
 word __layout_size
     __layout_number let s:str cols in
         cols 0 > s.len 0 > and and-if s.ptr u8@ 'x' == end not if s 0 0 ret end
@@ -521,8 +521,8 @@ word __layout_size
     end
 end
 
-#__layout_skip [* | s:str] -> [* | rest:str]
 # Without `,NUMBER` at its start, unless that is the next one's size.
+[* | s:str] -> [* | rest:str]
 word __layout_skip
     let s:str in
         s.len 2 < if s ret end
@@ -536,8 +536,8 @@ word __layout_skip
     end
 end
 
-#__layout_read [*, s:str | deep:int] -> [*, rest:str | n:MuxNode]
 # A layout at its start (its panes' nodes have none yet), 0: it is none.
+[*, s:str | deep:int] -> [*, rest:str | n:MuxNode]
 word __layout_read
     let s:str deep in
         deep __DEEPEST > if s 0 as MuxNode ret end
@@ -574,8 +574,8 @@ word __layout_read
     end
 end
 
-#__layout_scale [*, n:MuxNode, rows:int | cols:int] -> [*]
 # Its size, and its kids' as large beside each other as they were.
+[*, n:MuxNode, rows:int | cols:int] -> [*]
 word __layout_scale
     let n:MuxNode rows cols in
         rows n.rows! cols n.cols!
@@ -599,8 +599,8 @@ word __layout_scale
     end
 end
 
-#__layout_fill [*, n:MuxNode, panes:ptr | at:int] -> [* | at:int]
 # The panes put into its nodes, in turn; at counts on when there are none left.
+[*, n:MuxNode, panes:ptr | at:int] -> [* | at:int]
 word __layout_fill
     let n:MuxNode panes at in
         n.kids@ 0 == if at panes da_len < if panes at da_get n.pane! end at 1 + ret end
@@ -609,10 +609,10 @@ word __layout_fill
     end
 end
 
-#mux_layout_read [*, text:str, panes:ptr, rows:int | cols:int] -> [*, root:MuxNode | count:int]
 # A new tree of the panes in the dyn_arr, laid out as the text says, in that
 # size.  0 and for how many panes it is, when that is another number; 0 -1 when
 # it is no layout.
+[*, text:str, panes:ptr, rows:int | cols:int] -> [*, root:MuxNode | count:int]
 word mux_layout_read
     let text:str panes rows cols in
         # (a checksum is not looked at: a text changed by hand is as good)

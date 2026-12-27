@@ -5,7 +5,7 @@ import stdlib.sl
 # string, each with one byte changed, and one shorter and longer; bytes past
 # 127 too.
 
-#which [*, a | n] -> [* | k]
+[*, a:ptr | n:int] -> [* | k:int]
 word which
     match
         ["a"] => 1 ["ab"] => 2 ["abc"] => 3 ["abcd"] => 4 ["abcde"] => 5 ["abcdef"] => 6

@@ -6,9 +6,9 @@ import str.sl
 import dyn_arr.sl
 import unicode.sl
 
-#cases [*] -> [*, addr | len]
 # One case a line: code points, with ÷ where a cluster ends and × where
 # none does.
+[*] -> [*, addr:ptr | len:int]
 word cases
     "0020 ÷ 0020 ÷
 0020 × 0308 ÷ 0020 ÷
@@ -1200,8 +1200,8 @@ AC01 × 11A8 ÷ 1100 ÷
 "
 end
 
-#check [*, addr | len] -> [* | ok]
 # 1 when the clusters of the case's text end where its ÷ are.
+[*, addr:ptr | len:int] -> [* | ok:bool]
 word check
     32 split_char
     64 strbuf_new 16 da_new

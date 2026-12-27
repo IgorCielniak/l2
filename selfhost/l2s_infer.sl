@@ -26,9 +26,9 @@ struct Found
     field guess int         # its kind is arithmetic's: the callers know better
 end
 
-#kx-table [* | entry:Entry] -> [* | founds:ptr]
 # What is found of the word's cells: the inputs, then the outputs (0: its
 # effect is not known, or varies).
+[* | entry:Entry] -> [* | founds:ptr]
 word kx-table
     dup kf-of swap entry-no 8 * kx-tab @ +
     let s:Sig at in
@@ -42,24 +42,24 @@ word kx-table
     end
 end
 
-#kx-arg? [* | c] -> [* | flag]
 # The value is an input of no kind known, or a sum with one.
+[* | c:int] -> [* | bool]
 word kx-arg? let c in c 0xffffffff band 0 == c 0 != and end end
 
-#kx-first [* | c] -> [* | i]
+[* | c:int] -> [* | i:int]
 word kx-first 32 shr 255 band end
-#kx-second [* | c] -> [* | i]
+[* | c:int] -> [* | i:int]
 word kx-second 40 shr 255 band end
-#kx-sum? [* | c] -> [* | flag]
+[* | c:int] -> [* | bool]
 word kx-sum? 48 shr 1 band end
-#kx-value [* | i] -> [* | c]
+[* | i:int] -> [* | c:int]
 word kx-value 32 shl end
 
-#kx-address? [* | id] -> [* | flag]
+[* | id:int] -> [* | bool]
 word kx-address? 0xffff band kd-form dup 2 == swap 5 == or end
 
-#kx-both [*, a | b] -> [* | id]
 # The kind of a cell found to be of both (-1: they have nothing in common).
+[*, a:int | b:int] -> [* | id:int]
 word kx-both
     let a b in
         a b == if a ret end
@@ -80,8 +80,8 @@ word kx-both
     end
 end
 
-#kx-note [*, i, kind | sure] -> [*]
 # Input i (from 1) is of the kind.
+[*, i:int, kind:int | sure:int] -> [*]
 word kx-note
     let i k sure in
         i 0 == kx-now @ 0 == or if ret end
@@ -98,8 +98,8 @@ word kx-note
     end
 end
 
-#kx-used [*, c, kind | sure] -> [*]
 # The value is given where one of the kind is asked.
+[*, c:int, kind:int | sure:int] -> [*]
 word kx-used
     let c k sure in
         c kx-arg? k 0xffff band 0 != and not if ret end
@@ -113,16 +113,16 @@ word kx-used
     end
 end
 
-#kx-summed [* | c] -> [*]
 # A number is added to the value.
+[* | c:int] -> [*]
 word kx-summed
     let c in
         kx-now @ c kx-sum? not and if kx-now @ c kx-first 1 - Found.[] 1 Found.sum! end
     end
 end
 
-#kx-given [*, i:int | c] -> [*]
 # The word called (kw-callee) gets the value as its input i, of no kind known.
+[*, i:int | c:int] -> [*]
 word kx-given
     dup KC-ZERO band if drop 0
     # (a global's name, a word's address)
@@ -139,15 +139,15 @@ word kx-given
     end
 end
 
-#kx-guess? [* | i:int] -> [* | flag]
 # The kind of input i of the word called is a guess.
+[* | i:int] -> [* | bool]
 word kx-guess?
     kw-callee @ kx-table
     let i fs in fs if fs i Found.[] Found.guess@ else 0 end end
 end
 
-#kx-text [*, c1, c2 | kind] -> [*]
 # Two values given where a kind of two cells is asked.
+[*, c1:int, c2:int | kind:int] -> [*]
 word kx-text
     let a b k in
         k K-STR == a kx-arg? and b kx-arg? and if
@@ -159,8 +159,8 @@ word kx-text
     end
 end
 
-#kx-op [*, op:LogOp, a | b] -> [* | c]
 # What an operator leaves when a kind of its two values is not known.
+[*, op:LogOp, a:int | b:int] -> [* | c:int]
 word kx-op
     let o:LogOp a b in
         o.a@ o.n@
@@ -195,8 +195,8 @@ word kx-op
     end
 end
 
-#kx-compare [*, op:LogOp, a:int | b] -> [*]
 # A comparison with a value whose kind is not known.
+[*, op:LogOp, a:int | b:any] -> [*]
 word kx-compare
     let o:LogOp a b in
         a kx-arg? not if a b a! b! end
@@ -207,8 +207,8 @@ word kx-compare
     end
 end
 
-#kx-round-start [*] -> [*]
 # What the callers give is found anew: before, it may have been a guess.
+[*] -> [*]
 word kx-round-start
     nwords @ for i in
         i 8 * kx-tab @ + @ i 8 * kf-tab @ + @
@@ -218,8 +218,8 @@ word kx-round-start
     end
 end
 
-#kx-start [*] -> [*]
 # Before the ops of a word are gone through once (kx-now is made anew).
+[*] -> [*]
 word kx-start
     kw-e @ kx-table kw-e @ kf-of
     let at s:Sig in
@@ -235,8 +235,8 @@ word kx-start
     end
 end
 
-#kx-returns [*, sig:Sig | d] -> [*]
 # A return at that depth: what the outputs are.
+[*, sig:Sig | d:int] -> [*]
 word kx-returns
     let s:Sig d in
         kx-now @ 0 == if ret end
@@ -259,8 +259,8 @@ word kx-returns
     end
 end
 
-#kx-blank-sig [*, ins | outs] -> [* | sig:Sig]
 # A signature of cells of which nothing is known.
+[*, ins:int | outs:int] -> [* | sig:Sig]
 word kx-blank-sig
     let i o in
         i o + sig-size halloc dup i o + sig-size 0 fill-bytes
@@ -272,8 +272,8 @@ word kx-blank-sig
     end
 end
 
-#kx-selected? [* | entry:Entry] -> [* | flag]
 # One of the definitions the check goes through.
+[* | entry:Entry] -> [* | bool]
 word kx-selected?
     let e:Entry in
         e.before@ 0 == and-if e.name@ e.name_len@ find-name e == end
@@ -281,8 +281,8 @@ word kx-selected?
     end
 end
 
-#kx-sigs [*] -> [*]
 # A signature for each word that has none with a kind: its cells are counted.
+[*] -> [*]
 word kx-sigs
     nwords @ for i in
         dict i Entry.[]
@@ -307,9 +307,9 @@ word kx-sigs
     end
 end
 
-#kx-stored [* | entry:Entry] -> [* | kind]
 # What is put into the variable or the field whose value the word reads: the
 # kind NAME! is given, of a word NAME or NAME@ (0: not known).
+[* | entry:Entry] -> [* | kind:int]
 word kx-stored
     let e:Entry in
         e.name_len@
@@ -334,8 +334,8 @@ word kx-stored
     end
 end
 
-#kx-program? [*] -> [* | flag]
 # There is a word main.
+[*] -> [* | bool]
 word kx-program?
     nwords @ for i in
         dict i Entry.[] let e:Entry in e.name@ e.name_len@ "main" s= if 1 ret end end
@@ -343,11 +343,11 @@ word kx-program?
     0
 end
 
-#kx-with-given [*, kind, sure | given] -> [* | kind]
 # The kind found of an input, when the callers give the kind (-1: more than
 # one). Arithmetic is made with a float's bits, an address and an enum's
 # values too, and a word for one struct can be for all of them: the callers
 # know better there.
+[*, kind:int, sure:int | given:int] -> [* | kind:int]
 word kx-with-given
     let k sure g in
         g 0 == g k == or g -1 != g 0xffff band K-STR == and or if k ret end
@@ -363,8 +363,8 @@ word kx-with-given
     end
 end
 
-#kx-apply [*] -> [*]
 # The kinds found put into the signatures.
+[*] -> [*]
 word kx-apply
     kx-program? let whole in
     nwords @ for i in
@@ -443,21 +443,21 @@ word kx-apply
     end
 end
 
-#kx-tb-cell [*, sig:Sig, i, found:Found | last:flag] -> [*]
 # A cell's type, `, ` or ` | ` before it: `+` for a text's second one, `=N` for the one of input N, `?`
 # when it is not known (`?int`: its callers give it ints); `|0` behind it when it may be none.
+[*, sig:Sig, i:int, found:Found | last:bool] -> [*]
 word kx-tb-cell
     ef-tb-part
     let s i f:Found in
         s i kf-cell
         let c:SigCell in
             c.kind@ 16 shr 255 band if '+' tb-byte ret end
-            c.kind@ kc-id if c.kind@ kc-id kd-name tb-append
+            c.kind@ kc-id if c.kind@ kc-id kd-shown tb-append
             elif c.like@ 0 >= if '=' tb-byte c.like@ tb-dec
             else
                 '?' tb-byte
                 f and-if f.sure@ 0 == i s Sig.ins@ 0xffffffff band < and f.given@ 0 > and end
-                if f.given@ kd-name tb-append end
+                if f.given@ kd-shown tb-append end
             end
             i s Sig.ins@ 0xffffffff band >= f 0 != and if
                 f.zero@ c.kind@ kc-id 0 != and if c.kind@ kx-address? if "|0" tb-append end end
@@ -466,9 +466,9 @@ word kx-tb-cell
     end
 end
 
-#kx-emit-one [*, entry:Entry | i] -> [*]
 # A line of --emit-types: FILE:LINE, the name and the effect with the types it
 # takes and those it leaves, tabs between.
+[*, entry:Entry | i:int] -> [*]
 word kx-emit-one
     ct-tb-n @
     let e:Entry i s in
@@ -498,8 +498,8 @@ word kx-emit-one
     end
 end
 
-#kx-emit [*] -> [*]
 # --emit-types, the rounds made by fx-analyse.
+[*] -> [*]
 word kx-emit
     nwords @ for i in
         dict i Entry.[] dup kx-selected? if i kx-emit-one else drop end

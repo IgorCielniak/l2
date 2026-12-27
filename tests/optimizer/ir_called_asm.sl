@@ -6,7 +6,7 @@ import stdlib.sl
 # in the body, push/pop of a register the caller uses, a ret before the
 # end (asm_jump_register: a jump not to a label of its own).
 
-#count_bits [* | x] -> [* | n]
+[* | any] -> [* | n:int]
 :asm count_bits {
     mov rax, [r12]
     xor rcx, rcx
@@ -22,7 +22,7 @@ import stdlib.sl
     mov [r12], rcx
 } ;
 
-#clamp_pos [* | x] -> [* | y]
+[* | any] -> [* | y:any]
 :asm clamp_pos {
     push rbx
     mov rbx, [r12]
@@ -37,7 +37,7 @@ import stdlib.sl
 } ;
 
 # values from before the calls read after them
-#mix [*, a, b | c] -> [* | v]
+[*, a:int, b:int | c:int] -> [* | v:any]
 word mix
     let a b c in
         a 3 * b 5 * c 7 *
@@ -47,7 +47,7 @@ word mix
     end
 end noinline
 
-#loop_calls [* | n] -> [* | v]
+[* | n:int] -> [* | v:any]
 word loop_calls
     0 swap 1 swap for
         dup count_bits rot + swap

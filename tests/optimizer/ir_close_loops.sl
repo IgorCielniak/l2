@@ -14,53 +14,53 @@ import stdlib.sl
 # small known count stays a loop.  A constant the loop's code folded to,
 # read after the loop as well, keeps its value (sevens).
 
-#tri [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word tri 0 swap for r@ + end end noinline
 
 # (k times the counts' sum past 2^64: it wraps as the loop's does)
-#big [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word big 0 swap for r@ 1099511627776 * + end end noinline wrapping
 
-#steps [* | n] -> [* | s]
+[* | n:int] -> [* | s:int]
 word steps 5 swap for 7 + end end noinline
 
-#by [*, x, k | n] -> [* | s]
+[*, int, k:int | n:int] -> [* | s:int]
 word by for over + end nip end noinline
 
-#lin [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word lin 0 swap for r@ 3 * 1 + + end end noinline
 
-#both [* | n] -> [*, a | b]
+[* | n:int] -> [*, a:any | b:any]
 word both 0 0 rot for r@ + swap r@ - 2 + swap end end noinline
 
-#prev [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word prev 0 0 rot for drop dup r@ + swap r@ + swap end drop end noinline
 
-#doubling [* | n] -> [* | s]
+[* | n:int] -> [* | s:int]
 word doubling 1 swap for 2 * end end noinline wrapping
 
-#stores [*, p | n] -> [* | s]
+[*, p:ptr | n:int] -> [* | s:any]
 word stores 0 swap for over r@ ! r@ + end nip end noinline
 
-#fill_bytes [*, p, v | n] -> [*]
+[*, p:ptr, v:int | n:int] -> [*]
 word fill_bytes for over r@ 1 - + over u8! end 2drop end noinline
 
-#fill_cells [*, p | n] -> [*]
+[*, p:ptr | n:int] -> [*]
 word fill_cells for dup r@ 8 * 8 - + -1 ! end drop end noinline
 
-#fill_up [*, p | n] -> [*]
+[*, p:ptr | n:int] -> [*]
 word fill_up for dup 40 r@ - + 7 u8! end drop end noinline
 
-#fill_sum [*, p | n] -> [* | s]
+[*, p:ptr | n:int] -> [* | s:any]
 word fill_sum 0 swap for over r@ + 3 u8! r@ + end nip end noinline
 
-#fill_few [* | p] -> [*]
+[* | p:ptr] -> [*]
 word fill_few 3 for dup r@ + 9 u8! end drop end noinline
 
-#sevens [* | x] -> [*, a, b | c]
+[* | int] -> [*, a:any, b:int | c:int]
 word sevens let v in 7 v! 3 4 for 13 >r r@ r> + v min + r@ + end v 7 end end noinline
 
-#show [*, p | n] -> [*]
+[*, p:ptr | n:int] -> [*]
 word show for dup u8@ puti 32 putc 1 + end drop cr end noinline
 
 word main

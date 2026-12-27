@@ -70,14 +70,7 @@ syn region l2MacroParams matchgroup=l2Delimiter start=/(/ end=/)/ contained onel
 syn match l2Param /[^ \t()]\+/ contained
 
 syn keyword l2Define :asm nextgroup=l2AsmName skipwhite
-syn match l2AsmName /[^ \t(){}\[\]]\+/ contained nextgroup=l2AsmOperands,l2AsmEffects,l2AsmBody skipwhite skipnl
-" [*, a:rax | b:rbx] -> [* | c:rax]: the operands and their registers
-syn region l2AsmOperands matchgroup=l2Delimiter start=/\[/ end=/\]/ contained contains=l2AsmOperand
-      \ nextgroup=l2AsmArrow,l2AsmEffects,l2AsmBody skipwhite skipnl
-syn match l2AsmArrow /->/ contained nextgroup=l2AsmOperands skipwhite skipnl
-syn match l2AsmOperand /[^][ \t|,:*]\+/ contained nextgroup=l2AsmRegister,l2AsmKind
-syn match l2AsmKind /:\zs[^][ \t|,:]\+/ contained nextgroup=l2AsmRegister
-syn match l2AsmRegister /:\zs\%(r[a-ds][xip]\|r\d\+\|xmm\d\+\)\>/ contained
+syn match l2AsmName /[^ \t(){}\[\]]\+/ contained nextgroup=l2AsmEffects,l2AsmBody skipwhite skipnl
 syn region l2AsmEffects matchgroup=l2Delimiter start=/(/ end=/)/ contained contains=l2AsmEffect
       \ nextgroup=l2AsmBody skipwhite skipnl
 syn match l2AsmEffect /[^ \t()]\+/ contained
@@ -87,8 +80,8 @@ syn region l2AsmBody matchgroup=l2AsmBrace start=/{/ end=/}/ contained
       \ contains=@l2Nasm,l2AsmLabel,l2AsmComment
 
 syn keyword l2Define const nextgroup=l2ConstName skipwhite
-" (kind NAME BASE and kind NAME (K1 K2 ...), first on its line)
-syn match l2Define /^\s*\zskind\ze\s\+[^ \t"()]\+\s\+[(A-Za-z_]/ nextgroup=l2TypeName skipwhite
+" (type NAME BASE and type NAME (T1 T2 ...), first on its line)
+syn match l2Define /^\s*\zstype\ze\s\+[^ \t"()]\+\s\+[(A-Za-z_]/ nextgroup=l2TypeName skipwhite
 " (embed NAME "path"; a program's own word may have the name)
 syn match l2Define /\<embed\ze\s\+[^ \t"]\+\s\+"/ nextgroup=l2ConstName skipwhite
 syn match l2ConstName /[^ \t()\[\]{};,#"'`]\+/ contained
@@ -156,15 +149,16 @@ syn region l2Quotation matchgroup=l2QuoteDelim start=/`/ skip=/\\`/ end=/`/ cont
 
 syn keyword l2Todo TODO FIXME XXX NOTE contained
 syn match l2Comment /\%(^\|\s\)\zs#.*$/ contains=l2Todo,@Spell
-" #name [inputs] -> [outputs]
-syn match l2EffectComment /^\s*\zs#[^ \t#\[]\+\s\+\[.*$/ contains=l2EffectName,l2EffectArrow
-syn match l2EffectName /#\zs[^ \t\[]\+/ contained
-syn match l2EffectArrow /->\|[|*]\|\.\.\./ contained
-
 syn match l2Delimiter /[()\[\]{},]/
-" [*, int | int] -> [* | int] above a word, R: [*] -> [*] behind it (after
-" l2Delimiter: of two that start at one place the later one counts)
-syn match l2Effect /^\s*\zs\[\_s*\*\_[^\]]*\]\_s*->\_s*\[\_s*\*\_[^\]]*\]\(\_s*||\_s*\[\_s*\*\_[^\]]*\]\)*\(\_s*R:\_s*\(\[\_s*\*\_[^\]]*\]\_s*->\_s*\[\_s*\*\_[^\]]*\]\|?\)\)\?/ contains=l2EffectArrow,l2Comment
+
+" (after l2Delimiter: of two that start at one place the later one counts)
+" [*, n:int | str] -> [* | int] above a word, an :asm word's items with registers (int:rax),
+" R: [*] -> [*] behind it
+syn match l2EffectArrow /->\||\|\.\.\./ contained
+syn match l2EffectMark /\<\%(own\|tmp\)\>/ contained
+syn match l2EffectName /[^][ \t():|]\+\ze:/ contained
+syn match l2EffectRegister /:\zs\%(r[a-ds][xip]\|r\d\+\|[xy]mm\d\+\)\>/ contained
+syn match l2Effect /^\s*\zs\[\_s*\*\_[^\]]*\]\_s*->\_s*\[\_s*\*\_[^\]]*\]\(\_s*||\_s*\[\_s*\*\_[^\]]*\]\)*\(\_s*R:\_s*\(\[\_s*\*\_[^\]]*\]\_s*->\_s*\[\_s*\*\_[^\]]*\]\|?\)\)\?/ contains=l2EffectArrow,l2EffectMark,l2EffectName,l2EffectRegister,l2Comment
 " S.tags[], S.tags@[]: one word, its [] too
 syn match l2ArrayWord /[^ \t()\[\]{};,#"'`]\+\[\]/
 
@@ -175,10 +169,11 @@ syn sync fromstart
 " ---------------------------------------------------------------------------
 
 hi def link l2Comment       Comment
-hi def link l2EffectComment SpecialComment
 hi def link l2Effect        Type
-hi def link l2EffectName    Function
-hi def link l2EffectArrow   SpecialComment
+hi def link l2EffectName    Identifier
+hi def link l2EffectMark    StorageClass
+hi def link l2EffectRegister Special
+hi def link l2EffectArrow   Operator
 hi def link l2Todo          Todo
 hi def link l2String        String
 hi def link l2Escape        SpecialChar
@@ -203,10 +198,6 @@ hi def link l2DefName       Function
 hi def link l2MacroName     Macro
 hi def link l2Param         Identifier
 hi def link l2AsmName       Function
-hi def link l2AsmArrow      Operator
-hi def link l2AsmOperand    Identifier
-hi def link l2AsmKind       Type
-hi def link l2AsmRegister   Special
 hi def link l2AsmEffect     Special
 hi def link l2AsmBrace      Delimiter
 hi def link l2AsmComment    Comment

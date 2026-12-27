@@ -19,8 +19,8 @@ import ./files.sl
 # copy, nothing to install beside it.
 embed PAGE "page.html"
 
-#append_html [*, sb, text:str] -> [* | sb]
 # The text with what HTML gives a meaning to escaped, in or out of quotes.
+[*, sb:ptr | text:str] -> [* | sb:ptr]
 word append_html
     let text:str in
         text.len for i in
@@ -37,8 +37,8 @@ word append_html
     end
 end
 
-#append_size [*, sb | bytes:int] -> [* | sb]
 # "817 B", "1.5 kB", "20.3 MB", ...
+[*, sb:ptr | bytes:int] -> [* | sb:ptr]
 word append_size
     dup 1000 < if strbuf_append_int " B" strbuf_append ret end
     # (in tenths of the unit)
@@ -53,9 +53,9 @@ word append_size
     end
 end
 
-#append_page [*, x, sb, title:str | body] -> [* | sb]
 # PAGE with the title and the body filled in.  body is a quotation
-# [*, x | sb] -> [* | sb] that writes its part of the page.
+# [*, any | sb:a] -> [* | sb:a] that writes its part of the page.
+[*, x:any, sb:ptr, title:str | body:Quot] -> [* | sb:ptr]
 word append_page
     PAGE
     let x sb title:str body page:str in
@@ -77,8 +77,8 @@ word append_page
     end
 end
 
-#append_row [*, sb | e:Entry] -> [* | sb]
 # An entry of a directory as a row of its table.
+[*, sb:ptr | e:Entry] -> [* | sb:ptr]
 word append_row
     let e:Entry in
         # (./ before the name: "a:b" would be an address of its own)
@@ -96,9 +96,9 @@ word append_row
     end
 end
 
-#append_listing [*, l:Listing | sb] -> [* | sb]
 # The table of a directory.  The entries come from a generator, so their
 # order and what is left out are entries' business alone.
+[*, l:Listing | sb:a] -> [* | sb:a]
 word append_listing
     let l:Listing sb in
         sb "<table>\n<tr><th>Name</th><th class=n>Size</th><th class=n>Changed (UTC)</th></tr>\n" strbuf_append drop
@@ -114,7 +114,7 @@ word append_listing
     end
 end
 
-#listing_page [*, sb | l:Listing] -> [* | sb]
+[*, sb:ptr | l:Listing] -> [* | sb:ptr]
 word listing_page
     let sb l:Listing in
         l sb
@@ -123,6 +123,7 @@ word listing_page
     end
 end
 
+[*] -> [*]
 word escapes_test
     256 strbuf_new
     let sb in
@@ -133,6 +134,7 @@ word escapes_test
     end
 end test
 
+[*] -> [*]
 word sizes_test
     256 strbuf_new
     0 append_size ' ' strbuf_append_char
@@ -147,6 +149,7 @@ word sizes_test
     end
 end test
 
+[*] -> [*]
 word page_test
     5 4096 strbuf_new "a & b" q( swap 1 + strbuf_append_int ) append_page
     let sb in

@@ -4,7 +4,7 @@
 # what the stack check says of each op).  A value is a number, the address of a
 # local, or a SITE's memory: made by a call here, an input's, or what a cell of
 # one of those holds.  What a word does with its inputs and where its results come from is
-# its fact, found before the words that call it; `own` in its effect comment
+# its fact, found before the words that call it; `own` in its effect
 # says it too.  Told is only what is certain: memory that was stored somewhere
 # or given to a word that keeps it is nobody's here any more.
 
@@ -68,7 +68,7 @@ struct MemOut
 end
 
 struct MemFact
-    field known flag
+    field known bool
     field nin int
     field nout int
     field ins ptr           # a cell each (MU_...)
@@ -78,8 +78,8 @@ struct MemFact
     field tells ptr         # flags and errors that tell of a result: three cells (the
     field ntells int        # output, the result's, MV_NONZERO or MV_ERR)
     field code int          # a word the walk knows (MC_...)
-    field ends flag         # it does not return
-    field walked flag
+    field ends bool         # it does not return
+    field walked bool
     field own_in int        # what its effect says (mz-read-effect), bit i for cell i:
     field own_out int       # own at an input or output, tmp at an output,
     field tmp_out int
@@ -91,10 +91,10 @@ struct MemFact
     field got_free int      # those that are only used
     field got_used int
     field callers MemCall*
-    field addressed flag    # its address is taken
+    field addressed bool    # its address is taken
     field why int           # it was not followed (MZ_BIG ...), or 0
     field why_at LogOp*     # (MZ_PLACE: at this op)
-    field noted flag        # its calls were noted (mz-note-calls)
+    field noted bool        # its calls were noted (mz-note-calls)
     field few int           # 1: it runs a limited number of times, 2: it does not, 3: being asked
 end
 
@@ -124,7 +124,7 @@ struct MemPlace
     field op LogOp*         # the other op of the message (0: none)
     field freed int
     field whats int         # what was found, a bit each (MW_...)
-    field held flag         # memory that op's held
+    field held bool         # memory that op's held
     field rounds int        # how often that op runs (see mz-loop)
 end
 
@@ -186,24 +186,24 @@ global mz-plcap
 
 # ---- Values
 
-#mv-tag [* | v] -> [* | tag]
+[* | v:int] -> [* | tag:int]
 inline word mv-tag 7 band end
 
-#mv-site [* | v] -> [* | site]
+[* | v:int] -> [* | site:int]
 inline word mv-site 8 shr 0xffffff band end
 
-#mv-off [* | v] -> [* | off]
+[* | v:int] -> [* | off:int]
 inline word mv-off 32 sar end
 
-#mv-mem? [* | v] -> [* | flag]
+[* | v:int] -> [* | bool]
 inline word mv-mem? 7 band MV_MEM == end
 
-#mv-num [* | n] -> [* | v]
+[* | n:int] -> [* | v:int]
 word mv-num
     let n in n 48 sar dup 0 == swap -1 == or if n 8 shl MV_NUM bor else MV_SOME end end
 end
 
-#mv-mem [*, site | off] -> [* | v]
+[*, site:int | off:int] -> [* | v:int]
 word mv-mem
     let s off in
         off -1000000000 < off 1000000000 > or if MV_NO_OFF off! end
@@ -211,19 +211,19 @@ word mv-mem
     end
 end
 
-#mv-flag [*, site | when-none:flag] -> [* | v]
 # A flag that says whether the site's memory is there.
+[*, site:int | when-none:bool] -> [* | v:int]
 word mv-flag if 8 else 0 end swap 8 shl bor MV_NONZERO bor end
 
-#mv-moved [*, v | by] -> [* | v]
 # The address v, by bytes on.
+[*, v:int | by:int] -> [* | v:int]
 word mv-moved
     let v by in
         v mv-off MV_NO_OFF == by MV_NO_OFF == or if v mv-site MV_NO_OFF else v mv-site v mv-off by + end mv-mem
     end
 end
 
-#mv-number? [* | v] -> [* | flag]
+[* | v:int] -> [* | bool]
 inline word mv-number? 7 band dup MV_NUM == swap MV_SOME == or end
 
 # ---- The state
@@ -241,25 +241,25 @@ const MZ_PLACE 9            # (these three: the stack check says no depths, see 
 const MZ_UNEVEN 10
 const MZ_WRONG 11
 
-#mz-fail [* | why:int] -> [*]
+[* | why:int] -> [*]
 word mz-fail mz-bad @ if drop else mz-bad! end end
 
-#mz-push [* | v] -> [*]
+[* | v:int] -> [*]
 word mz-push
     mz-nstk @ MZ_CELLS >= if drop MZ_BIG mz-fail ret end
     let v in mz-stk @ mz-nstk @ 8 * + v ! end
     mz-nstk 1 +!
 end
 
-#mz-pop [*] -> [* | v]
+[*] -> [* | v:any]
 word mz-pop
     mz-nstk @ 0 == if MZ_DEPTH mz-fail 0 ret end
     mz-nstk -1 +!
     mz-stk @ mz-nstk @ 8 * + @
 end
 
-#mz-top [* | i] -> [* | v]
 # The value i below the top (0: there is none).
+[* | i:int] -> [* | v:any]
 word mz-top
     let i in
         i mz-nstk @ >= if 0 ret end
@@ -267,7 +267,7 @@ word mz-top
     end
 end
 
-#mz-state [* | site] -> [* | bits]
+[* | site:int] -> [* | bits:int]
 word mz-state
     let s in
         mz-st @ s + u8@ dup if ret end drop
@@ -275,14 +275,14 @@ word mz-state
     end
 end
 
-#mz-state! [*, site | bits] -> [*]
+[*, site:int | bits:int] -> [*]
 word mz-state! let s bits in mz-st @ s + bits u8! end end
 
-#mz-state+ [*, site | bits] -> [*]
+[*, site:int | bits:int] -> [*]
 word mz-state+ let s bits in s s mz-state bits bor mz-state! end end
 
-#mz-site-of [*, kind, a | b] -> [* | site]
 # The site's number.
+[*, kind:int, a:int | b:int] -> [* | site:any]
 word mz-site-of
     let k a b in
         mz-nsites @ for i in
@@ -297,20 +297,20 @@ word mz-site-of
     end
 end
 
-#mz-kind [* | site] -> [* | kind]
+[* | site:int] -> [* | kind:int]
 word mz-kind mz-site @ swap MemSite.[] MemSite.kind@ end
 
-#mz-base [* | site] -> [* | site]
 # The site whose cell holds it, or it itself.
+[* | site:int] -> [* | site:int]
 word mz-base
     let s in mz-site @ s MemSite.[] let r:MemSite in r.kind@ MB_HELD == if r.a@ else s end end end
 end
 
-#mz-of? [*, site | of] -> [* | flag]
 # The site is `of`, or held in it.
+[*, site:int | of:int] -> [* | bool]
 word mz-of? let s of in s of == s mz-base of == or end end
 
-#mz-forget-in [*, cells, n, site | mode] -> [*]
+[*, cells:ptr, n:int, site:int | mode:int] -> [*]
 word mz-forget-in
     let p n s m in
         n for i in
@@ -321,9 +321,9 @@ word mz-forget-in
     end
 end
 
-#mz-gone? [*, site, of | off] -> [* | flag]
 # The site is one that a change of the memory `of` at off makes not known (off
 # MV_NO_OFF: anywhere in it; 1 << 40: and it itself).
+[*, site:int, of:int | off:int] -> [* | bool]
 word mz-gone?
     let s of off in
         mz-site @ s MemSite.[] let r:MemSite in
@@ -333,8 +333,8 @@ word mz-gone?
     end
 end
 
-#mz-forget [*, site | off] -> [*]
 # What is held in the site at off is not known any more (see mz-gone?).
+[*, site:int | off:int] -> [*]
 word mz-forget
     let s off in
         mz-stk @ mz-nstk @ s off mz-forget-in
@@ -344,7 +344,7 @@ word mz-forget
     end
 end
 
-#mz-reached-in? [*, cells, n | site] -> [* | flag]
+[*, cells:ptr, n:int | site:int] -> [* | bool]
 word mz-reached-in?
     let p n s in
         n for i in p i 8 * + @ dup mv-mem? if mv-site s mz-of? if 1 ret end else drop end end
@@ -352,15 +352,15 @@ word mz-reached-in?
     end
 end
 
-#mz-reached? [* | site] -> [* | flag]
 # A value of the state is in the site's memory, or what that holds.
+[* | site:int] -> [* | bool]
 word mz-reached?
     let s in
         mz-stk @ mz-nstk @ s mz-reached-in? mz-rs @ mz-nrs @ s mz-reached-in? or mz-fr @ mz-ncells @ s mz-reached-in? or
     end
 end
 
-#mz-report [*, what | site] -> [*]
+[*, what:int | site:int] -> [*]
 word mz-report
     let w s in
         mz-repn @ for i in
@@ -372,8 +372,8 @@ word mz-report
     end
 end
 
-#mz-does [*, site | what] -> [*]
 # The input's memory is read, written, kept.
+[*, site:int | what:int] -> [*]
 word mz-does
     let s what in
         mz-site @ s MemSite.[] let r:MemSite in
@@ -384,8 +384,8 @@ word mz-does
     end
 end
 
-#mz-cell [* | v] -> [* | cell]
 # Where the local at the address v is kept (0: not in its frame).
+[* | v:int] -> [* | cell:any]
 word mz-cell
     let v in
         v mv-site let f in
@@ -397,9 +397,9 @@ word mz-cell
     end
 end
 
-#mz-given [*, v | into] -> [*]
 # The value is stored or given away (into: the site whose memory gets it, -1:
 # another's).
+[*, v:int | into:int] -> [*]
 word mz-given
     let v into in
         v mv-mem? if
@@ -416,7 +416,7 @@ word mz-given
     end
 end
 
-#mz-used [*, v | how] -> [*]
+[*, v:int | how:int] -> [*]
 word mz-used
     let v how in
         v mv-mem? not if ret end
@@ -428,8 +428,8 @@ word mz-used
     end
 end
 
-#mz-made-of [* | v] -> [* | pc]
 # The op of the call whose own buffer it is, or of the literal (-1: neither).
+[* | v:int] -> [* | pc:int]
 word mz-made-of
     let v in
         v mv-tag MV_WORDS == if v 8 sar 1 - ret end
@@ -440,8 +440,8 @@ word mz-made-of
     end
 end
 
-#mz-freed [*, v, fact:MemFact | i] -> [*]
 # The memory is freed by a call: its input i.
+[*, v:int, fact:MemFact | i:int] -> [*]
 word mz-freed
     let v f:MemFact i in
         v mz-made-of 0 >= if MW_WORDS v mz-report ret end
@@ -457,8 +457,8 @@ word mz-freed
     end
 end
 
-#mz-freed-in [*, site, fact:MemFact | i] -> [*]
 # What is freed with input i, held in the site.
+[*, site:int, fact:MemFact | i:int] -> [*]
 word mz-freed-in
     let s f:MemFact i in
         s mz-kind MB_HELD == if ret end
@@ -479,12 +479,12 @@ end
 
 # ---- From op to op
 
-#mz-take [* | n] -> [* | addr]
 # n bytes for as long as the word is followed.
+[* | n:int] -> [* | addr:ptr]
 word mz-take 7 + -8 band dup fx-room dup rot + fx-room-to end
 
-#mz-keep [* | s:MemState] -> [*]
 # The state being changed, kept in s.
+[* | s:MemState] -> [*]
 word mz-keep
     let s:MemState in
         mz-nstk @ s.nstk! mz-nrs @ s.nrs! mz-nfr @ s.nfr! mz-ncells @ s.ncells!
@@ -501,8 +501,8 @@ word mz-keep
     end
 end
 
-#mz-load [* | s:MemState] -> [*]
 # The other way.
+[* | s:MemState] -> [*]
 word mz-load
     let s:MemState in
         s.nstk@ mz-nstk! s.nrs@ mz-nrs! s.nfr@ mz-nfr! s.ncells@ mz-ncells!
@@ -520,7 +520,7 @@ end
 global mz-add               # what the values add to each site's state where two paths meet
 global mz-was               # the states of the path that was there
 
-#mz-was-of [* | site] -> [* | bits]
+[* | site:int] -> [* | bits:int]
 word mz-was-of
     let s in
         s mz-was @ MemState.nsites@ < if mz-was @ MemState.sites@ s + u8@ else 0 end
@@ -528,12 +528,12 @@ word mz-was-of
     end
 end
 
-#mz-add+ [*, v | bits] -> [*]
+[*, v:int | bits:int] -> [*]
 word mz-add+ let v bits in mz-add @ v mv-site + dup u8@ bits bor u8! end end
 
-#mz-met [*, x | y] -> [* | v]
 # What a cell is that is x on the path that was there and y on the one that
 # comes to it.
+[*, x:int | y:int] -> [* | v:int]
 word mz-met
     let x y in
         x y == if x ret end
@@ -552,7 +552,7 @@ word mz-met
     end
 end
 
-#mz-meet-cells [*, p, q | n] -> [* | changed]
+[*, p:ptr, q:ptr | n:int] -> [* | changed:int]
 word mz-meet-cells
     0 let p q n ch in
         n for i in
@@ -564,8 +564,8 @@ word mz-meet-cells
     end
 end
 
-#mz-meet [* | s:MemState] -> [* | changed]
 # The state being changed comes to an op that a path came to before.
+[* | s:MemState] -> [* | changed:bool]
 word mz-meet
     let s:MemState in
         s.nstk@ mz-nstk @ == s.nrs@ mz-nrs @ == and s.nfr@ mz-nfr @ == and s.ncells@ mz-ncells @ == and not if MZ_PATHS mz-fail 0 ret end
@@ -600,8 +600,8 @@ word mz-meet
     end
 end
 
-#mz-go [* | pc] -> [*]
 # The path goes on at op pc.
+[* | pc:int] -> [*]
 word mz-go
     let pc in
         mz-bad @ if ret end
@@ -615,8 +615,8 @@ word mz-go
     end
 end
 
-#mz-leave [* | pc] -> [*]
 # It returns at op pc.
+[* | pc:int] -> [*]
 word mz-leave
     8 * mz-exit @ + MemState.size mz-take let at s in s mz-keep at s ! end
 end
@@ -653,9 +653,9 @@ const MC_GE 27
 const MC_GT 28
 const MC_LE 29
 
-#mz-root [*, names, names-n, ins, ins-n, outs | outs-n] -> [*]
 # Words of the library: what they do with each input (`-` nothing, r reads, w writes, k
 # keeps, x frees) and what they leave (`n` new memory, `c` a number, a digit: that input).
+[*, names:ptr, names-n:int, ins:ptr, ins-n:int, outs:ptr | outs-n:int] -> [*]
 word mz-root
     let a n ia ni oa no in
         MemFact.size halloc let f:MemFact in
@@ -682,8 +682,8 @@ word mz-root
     end
 end
 
-#mz-codes [* | first, names | names-n] -> [*]
 # The words the walk itself knows, MC_... from first on.
+[*, first:int, names:ptr | names-n:int] -> [*]
 word mz-codes
     let code a n in
         while n 0 > do
@@ -697,7 +697,7 @@ word mz-codes
     end
 end
 
-#mz-roots-make [*] -> [*]
+[*] -> [*]
 word mz-roots-make
     mz-roots @ if ret end
     256 smap_new mz-roots!
@@ -731,8 +731,8 @@ end
 
 # (The form of the effect is known to this part only.)
 
-#mz-marks [*, text, text-n | mark | mark-n] -> [* | bits]
 # The cells of an effect's side whose item starts with the mark, a bit each.
+[*, text:ptr, text-n:int, mark:ptr | mark-n:int] -> [* | bits:int]
 word mz-marks
     0 0 0 let a n ma mn st at bits in
         n 1 + for i in
@@ -750,8 +750,8 @@ word mz-marks
     end
 end
 
-#mz-read [* | entry:Entry] -> [*]
 # fx-read with the text of the effect also for an :asm word that names registers.
+[* | entry:Entry] -> [*]
 word mz-read
     let e:Entry in
         e ad-rec if
@@ -762,8 +762,8 @@ word mz-read
     end
 end
 
-#mz-no-register [*, item | n] -> [*, item | n]
 # An item without the register an :asm word names for it, `p:ptr:rax`.
+[*, item:ptr | n:int] -> [*, item:ptr | n:int]
 word mz-no-register
     let a n in
         n while dup 0 > and-if a over + 1 - u8@ ':' != end do 1 - end
@@ -772,8 +772,8 @@ word mz-no-register
     end
 end
 
-#mz-item [*, text, text-n | cell] -> [*, addr | n]
 # The item of an effect's side that the cell is in, without its mark (0 0: none).
+[*, text:ptr, text-n:int | cell:int] -> [*, addr:ptr|0 | n:int]
 word mz-item
     0 0 let a n want st at in
         n 1 + for i in
@@ -791,13 +791,13 @@ word mz-item
     end
 end
 
-#mz-item-name [*, text, text-n | cell] -> [*, addr | n]
 # Its name, without the kind.
+[*, text:ptr, text-n:int | cell:int] -> [*, addr:ptr | n:int]
 word mz-item-name mz-item 2dup ':' index_of_byte dup 0 < if drop else nip end end
 
-#mz-back [*, fact:MemFact | out] -> [* | in]
 # The input that is `own` and that this output is again: it has its name, as `arr` of
 # da_push, or its type where one of the two has no name (-1: none).
+[*, fact:MemFact | out:int] -> [* | in:int]
 word mz-back
     let f:MemFact i in
         fx-outa @ fx-outn @ i mz-item fx-outa @ fx-outn @ i mz-item-name let t tn a n in
@@ -815,8 +815,8 @@ word mz-back
     end
 end
 
-#mz-read-effect [*, fact:MemFact, in | out] -> [*]
 # The marks, and what the outputs are, from the effect fx-read has just read.
+[*, fact:MemFact, in:int | out:int] -> [*]
 word mz-read-effect
     let f:MemFact ni no in
         ni f.nin!
@@ -830,7 +830,7 @@ word mz-read-effect
         end
         no 60 min for i in
             fx-outa @ fx-outn @ i mz-item-name let xa xn in
-                fx-outa @ fx-outn @ i mz-item ":flag" ends_with? xa xn "ok" s= or xa xn "flag" s= or if
+                fx-outa @ fx-outn @ i mz-item ":bool" ends_with? xa xn "bool" s= or if
                     f.flag_out@ 1 i shl bor f.flag_out!
                 elif fx-outa @ fx-outn @ i mz-item ":Errno" ends_with? xa xn "err" s= or xa xn "error" s= or xa xn "res" s= or if
                     f.err_out@ 1 i shl bor f.err_out!
@@ -840,12 +840,12 @@ word mz-read-effect
     end
 end
 
-#mz-item-said [*, out:flag | cell] -> [*, addr | n]
 # How the effect fx-read has just read writes the cell, for a message.
+[*, out:bool | cell:int] -> [*, addr:ptr | n:int]
 word mz-item-said swap if fx-outa @ fx-outn @ else fx-ina @ fx-inn @ end rot mz-item end
 
-#mz-fact [* | entry:Entry] -> [* | fact:MemFact]
 # What is known of the word (0: nothing; its record is made the first time).
+[* | entry:Entry] -> [* | fact:MemFact]
 word mz-fact
     let e in
         e entry-no let k in
@@ -879,8 +879,8 @@ word mz-fact
     end
 end
 
-#mz-room [*, fact:MemFact, nin | nout] -> [*]
 # Room for its inputs (all kept) and outputs (nothing known).
+[*, fact:MemFact, nin:int | nout:int] -> [*]
 word mz-room
     let f:MemFact nin nout in
         nin f.nin! nout f.nout!
@@ -890,8 +890,8 @@ word mz-room
     end
 end
 
-#mz-tell+ [*, fact:MemFact, out, of | kind] -> [*]
 # Output `out` tells of the result `of`.
+[*, fact:MemFact, out:int, of:int | kind:int] -> [*]
 word mz-tell+
     let f:MemFact i j k in
         f.ntells@ for q in f.tells@ q 24 * + let p in p @ i == p 8 + @ j == and if ret end end end
@@ -902,11 +902,11 @@ word mz-tell+
     end
 end
 
-#mz-given-back [*, fact:MemFact | out] -> [* | in]
+[*, fact:MemFact | out:int] -> [* | in:any]
 word mz-given-back let f:MemFact i in f.back@ if f.back@ i 8 * + @ else -1 end end end
 
-#mz-fact-marks [*, entry:Entry | fact:MemFact] -> [*]
 # What the names and the effect say, over what the code shows.
+[*, entry:Entry | fact:MemFact] -> [*]
 word mz-fact-marks
     let e f:MemFact in
         f.nout@ 60 min for i in
@@ -951,10 +951,10 @@ end
 
 global mz-alive             # the path goes on after the op
 
-#mz-two [*] -> [*, x | y]
+[*] -> [*, any | y:any]
 word mz-two mz-pop mz-pop swap end
 
-#mz-digits [*, addr | n] -> [*, value | used]
+[*, addr:int | n:int] -> [*, value:int | used:any]
 word mz-digits
     0 0 let a n v i in
         while i n < and-if a i + u8@ dup '0' >= swap '9' <= and end do v 10 * a i + u8@ + '0' - v! 1 i+! end
@@ -962,8 +962,8 @@ word mz-digits
     end
 end
 
-#mz-frame-op? [* | op:LogOp] -> [* | flag]
 # A let's: its frame made or left, or a local's address.
+[* | op:LogOp] -> [* | bool]
 word mz-frame-op?
     let o:LogOp in
         o.a@ o.n@ let a n in
@@ -999,7 +999,7 @@ word mz-frame-op?
     end
 end
 
-#mz-fetch [*] -> [*]
+[*] -> [*]
 word mz-fetch
     mz-pop let v in
         v mv-tag MV_LOCAL == if v mz-cell dup if @ end mz-push ret end
@@ -1013,7 +1013,7 @@ word mz-fetch
     end
 end
 
-#mz-store [*] -> [*]
+[*] -> [*]
 word mz-store
     mz-two let v x in
         v mv-tag MV_LOCAL == if
@@ -1040,7 +1040,7 @@ word mz-store
     end
 end
 
-#mz-plus [* | code] -> [*]
+[* | code:int] -> [*]
 word mz-plus
     mz-two let code x y in
         code MC_MINUS == let less in
@@ -1057,8 +1057,8 @@ word mz-plus
     end
 end
 
-#mz-compare [* | code] -> [*]
 # A comparison: with 0 it says whether there is memory.
+[* | code:int] -> [*]
 word mz-compare
     mz-two let code x y in
         x mv-tag MV_NUM == y mv-tag MV_NUM == and if
@@ -1079,7 +1079,7 @@ word mz-compare
     end
 end
 
-#mz-not [*] -> [*]
+[*] -> [*]
 word mz-not
     mz-pop let v in
         v mv-tag match
@@ -1093,8 +1093,8 @@ word mz-not
     end
 end
 
-#mz-moves? [* | code] -> [* | flag]
 # A word that only moves values.
+[* | code:int] -> [* | bool]
 word mz-moves?
     let code in
         code MC_DUP < code MC_RDROP > or if 0 ret end
@@ -1131,9 +1131,9 @@ word mz-moves?
     end
 end
 
-#mz-unknown-call [*, fact:MemFact, entry:Entry | after:int] -> [*]
 # A word of which nothing is known: it keeps what it takes (after: the depth
 # the stack check gives after it).
+[*, fact:MemFact, entry:Entry | after:int] -> [*]
 word mz-unknown-call
     let f:MemFact e left in
         mz-nstk @
@@ -1161,8 +1161,8 @@ end
 
 const MV_MADE 7             # (among a call's results: new memory)
 
-#mz-result [* | out:MemOut] -> [* | v]
 # What a result is, from the call's inputs as they were before it.
+[* | out:MemOut] -> [* | v:any]
 word mz-result
     let o:MemOut in
         o.kind@ MO_NEW == if MV_MADE ret end
@@ -1180,8 +1180,8 @@ word mz-result
     end
 end
 
-#mz-made [* | out] -> [*]
 # New memory pushed: the call's output out.
+[* | out:int] -> [*]
 word mz-made
     MB_MADE swap mz-pc @ swap mz-site-of let s in
         mz-st @ s + u8@ let st in
@@ -1193,9 +1193,9 @@ word mz-made
     end
 end
 
-#mz-format-call [*, entry:Entry | after:int] -> [*]
 # printf and the like: the arguments a literal format takes are only read (after: the
 # depth after it).
+[*, entry:Entry | after:int] -> [*]
 word mz-format-call
     let e left in
         e fx-read
@@ -1218,9 +1218,9 @@ word mz-format-call
     end
 end
 
-#mz-effect [* | entry:Entry] -> [*, known, in | out]
 # What the check knows of a word the stack check does not: 1 and its cells, 2 when it
 # does not return, or 0.
+[* | entry:Entry] -> [*, known:int, in:int | out:int]
 word mz-effect
     let e in
         e not if 0 0 0 ret end
@@ -1234,8 +1234,8 @@ word mz-effect
     end
 end
 
-#mz-call [* | fact:MemFact] -> [*]
 # A word whose fact is known.
+[* | fact:MemFact] -> [*]
 word mz-call
     let f:MemFact in
         f.nin@ let n in
@@ -1283,8 +1283,8 @@ word mz-call
     end
 end
 
-#mz-noted-call [*, entry:Entry, fact:MemFact | pc] -> [*]
 # (for mz-few?: who calls the word, and in how many rounds of a loop)
+[*, entry:Entry, fact:MemFact | pc:int] -> [*]
 word mz-noted-call
     let e f:MemFact pc in
         mz-loop @ pc + u8@ let l in
@@ -1298,7 +1298,7 @@ word mz-noted-call
     end
 end
 
-#mz-word [* | op:LogOp] -> [*]
+[* | op:LogOp] -> [*]
 word mz-word
     let o:LogOp in
         o mz-frame-op? if ret end
@@ -1329,8 +1329,8 @@ word mz-word
     end
 end
 
-#mz-branch [* | target] -> [*]
 # A branch taken on 0 (target 0: not known).
+[* | target:int] -> [*]
 word mz-branch
     mz-pop let t v in
         v mv-tag match
@@ -1359,8 +1359,8 @@ word mz-branch
     end
 end
 
-#mz-list-start [* | pc] -> [* | depth]
 # How deep the stack is where the list that ends at op pc starts (-1: nowhere).
+[* | pc:int] -> [* | depth:any]
 word mz-list-start
     0 let pc open in
         while pc 0 > do
@@ -1377,9 +1377,9 @@ word mz-list-start
     end
 end
 
-#mz-match [*, op:LogOp | pc] -> [*]
 # A match: its value taken, then on to each clause.  What the clauses say of memory
 # is not known (a flag or an error that tells of it, a pattern 0).
+[*, op:LogOp | pc:int] -> [*]
 word mz-match
     let o:LogOp pc in
         o.a@ MatchCells.cells@ for
@@ -1400,8 +1400,8 @@ word mz-match
     end
 end
 
-#mz-op [* | pc] -> [*]
 # The op at pc gone through, with the state before it.
+[* | pc:int] -> [*]
 word mz-op
     let pc in
         pc mz-pc! 1 mz-alive!
@@ -1449,9 +1449,9 @@ end
 
 # ---- A definition
 
-#mz-loops [*] -> [*]
 # How many rounds the loops each op is in have, multiplied (one goes back over
 # them): a number a literal gives to a for, else MZ_MANY.
+[*] -> [*]
 word mz-loops
     mz-loop @ mz-n @ 0 fill-bytes
     mz-n @ for i in
@@ -1470,8 +1470,8 @@ word mz-loops
     end
 end
 
-#mz-note-calls [* | fact:MemFact] -> [*]
 # Who the definition calls, also when it can't be followed (for mz-few?).
+[* | fact:MemFact] -> [*]
 word mz-note-calls
     let f:MemFact in
         f.noted@ if ret end
@@ -1486,9 +1486,9 @@ word mz-note-calls
     end
 end
 
-#mz-not-walked [*, entry:Entry, ops:LogOp, n, tgt, uneven:flag | gave-up:int] -> [*]
 # A definition whose depths the stack check does not know (it gave up at the op
 # gave-up - 1, or a loop changes them), or found wrong.
+[*, entry:Entry, ops:LogOp, n:int, tgt:any, uneven:bool | gave-up:int] -> [*]
 word mz-not-walked
     let e ops n tgt uneven at in
         e mz-fact let f:MemFact in
@@ -1505,8 +1505,8 @@ word mz-not-walked
     end
 end
 
-#mz-row [*, pc | outs:MemOut] -> [*]
 # What a return leaves, from the state at it: into outs.
+[*, pc:int | outs:MemOut] -> [*]
 word mz-row
     let pc outs in
         mz-nstk @ for i in
@@ -1544,7 +1544,7 @@ word mz-row
     end
 end
 
-#mz-same-out? [*, a:MemOut | b:MemOut] -> [* | flag]
+[*, a:MemOut | b:MemOut] -> [* | bool]
 word mz-same-out?
     let a:MemOut b:MemOut in
         a.kind@ b.kind@ == a.i@ b.i@ == and a.off@ b.off@ == and a.plus@ b.plus@ == and
@@ -1555,14 +1555,14 @@ global mz-rows              # the returns' MemOuts, one row after the other
 global mz-nrows
 global mz-w                 # the results of a row
 
-#mz-at [*, row | column] -> [* | out:MemOut]
+[*, row:int | column:int] -> [* | out:MemOut]
 word mz-at let i j in mz-rows @ i mz-w @ * j + MemOut.[] end end
 
-#mz-null-in? [*, row | column] -> [* | flag]
+[*, row:int | column:int] -> [* | bool]
 word mz-null-in? mz-at let o:MemOut in o.kind@ MO_NUM == o.i@ 0 == and end end
 
-#mz-says? [*, column | of] -> [* | flag]
 # The column is 0 exactly in the returns where the column `of` is a number.
+[*, column:int | of:int] -> [* | bool]
 word mz-says?
     let f j in
         f j == if 0 ret end
@@ -1573,8 +1573,8 @@ word mz-says?
     end
 end
 
-#mz-says-err? [*, column | of] -> [* | flag]
 # The column is 0 exactly in the returns where the column `of` is memory: an error.
+[*, column:int | of:int] -> [* | bool]
 word mz-says-err?
     let f j in
         f j == if 0 ret end
@@ -1585,8 +1585,8 @@ word mz-says-err?
     end
 end
 
-#mz-column [*, fact:MemFact | column] -> [*]
 # What the word leaves there, from all its returns.
+[*, fact:MemFact | column:int] -> [*]
 word mz-column
     let f:MemFact j in
         0 j mz-at f.outs@ j MemOut.[] let v:MemOut o:MemOut in
@@ -1646,9 +1646,9 @@ word mz-column
     end
 end
 
-#mz-doubt [*, fact:MemFact | column] -> [*]
 # New memory that may be nothing, a number left next to it that may say so, and
 # no way to see how: not known.
+[*, fact:MemFact | column:int] -> [*]
 word mz-doubt
     let f:MemFact j in
         f.outs@ j MemOut.[] let o:MemOut in
@@ -1663,8 +1663,8 @@ word mz-doubt
     end
 end
 
-#mz-place [*, what, site | at:LogOp] -> [*]
 # What was found, one message for each call that made memory.
+[*, what:int, site:int | at:LogOp] -> [*]
 word mz-place
     let what s at:LogOp in
         what MW_WORDS == if mz-nosite @ else mz-site @ s MemSite.[] end let r:MemSite in
@@ -1698,8 +1698,8 @@ word mz-place
     end
 end
 
-#mz-finish [* | fact:MemFact] -> [*]
 # What the returns say: the fact, and what is lost there.
+[* | fact:MemFact] -> [*]
 word mz-finish
     0 0 0 let f:MemFact rows held first in
         mz-n @ 1 + for i in mz-exit @ i 8 * + @ if 1 rows+! end end
@@ -1761,11 +1761,11 @@ word mz-finish
     end
 end
 
-#mz-main? [* | entry:Entry] -> [* | flag]
+[* | entry:Entry] -> [* | bool]
 word mz-main? let e:Entry in e.name@ e.name_len@ "main" s= end end
 
-#mz-got [* | fact:MemFact] -> [*]
 # What the code shows, a bit each, before the comment is asked.
+[* | fact:MemFact] -> [*]
 word mz-got
     let f:MemFact in
         0 0 let new old in
@@ -1789,8 +1789,8 @@ word mz-got
     end
 end
 
-#mz-begin [*] -> [*]
 # Before the definitions are gone through.
+[*] -> [*]
 word mz-begin
     mz-on @ 0 == if ret end
     mz-roots-make
@@ -1809,8 +1809,8 @@ word mz-begin
     0 mz-pln!
 end
 
-#mz-walk [* | nin] -> [*]
 # The definition kd-walk was given.
+[* | nin:int] -> [*]
 word mz-walk
     kw-e @ mz-fact let nin f:MemFact in
         f 0 == if ret end
@@ -1869,9 +1869,9 @@ end
 
 # ---- What is told
 
-#mz-few? [* | entry:Entry] -> [* | flag]
 # The word runs a limited number of times: it is main, or called only by such
 # words, and not in a loop of MZ_FEW rounds or more.
+[* | entry:Entry] -> [* | bool]
 word mz-few?
     let e in
         e mz-main? if 1 ret end
@@ -1894,8 +1894,8 @@ word mz-few?
     end
 end
 
-#mz-tb-made [*, op:LogOp | held:flag] -> [*]
 # "the memory `halloc` makes", "memory held by what `strbuf_new` makes".
+[*, op:LogOp | held:bool] -> [*]
 word mz-tb-made
     let o:LogOp held in
         o not if "the memory" tb-append ret end
@@ -1903,7 +1903,7 @@ word mz-tb-made
     end
 end
 
-#mz-tell [* | place:MemPlace] -> [*]
+[* | place:MemPlace] -> [*]
 word mz-tell
     let p:MemPlace in
         p.entry@ mz-own? not if ret end
@@ -1950,8 +1950,8 @@ word mz-tell
     end
 end
 
-#mz-report-all [*] -> [*]
 # The messages, in the order of the definitions.
+[*] -> [*]
 word mz-report-all
     mz-on @ 0 == if ret end
     mz-on @ 3 band if
@@ -1972,12 +1972,12 @@ word mz-report-all
     mz-on @ 4 band if mz-check-marks end
 end
 
-#mz-own? [* | entry:Entry] -> [* | flag]
 # A word of the program, not of the library.
+[* | entry:Entry] -> [* | bool]
 word mz-own? lw-rec Def.file@ dup own-file? swap main-file @ == or end
 
-#mz-tb-why [* | fact:MemFact] -> [*]
 # Why the word was not followed.
+[* | fact:MemFact] -> [*]
 word mz-tb-why
     let f:MemFact in
         f.why@ mz-why-text tb-append
@@ -1991,7 +1991,7 @@ word mz-tb-why
     end
 end
 
-#mz-why-text [* | why] -> [*, addr | n]
+[* | why:int] -> [*, addr:ptr | n:int]
 word mz-why-text
     match
         [1] => "it is too big"
@@ -2007,8 +2007,8 @@ word mz-why-text
     end
 end
 
-#mz-tell-unfollowed [*] -> [*]
 # How many of the program's words the check says nothing of (-v: which, and why).
+[*] -> [*]
 word mz-tell-unfollowed
     0 0 let left all in
         mz-tabn @ for i in
@@ -2041,8 +2041,8 @@ word mz-tell-unfollowed
     end
 end
 
-#mz-mark-told [*, entry:Entry, out:flag, cell, text | text-n] -> [*]
 # A mark that is missing or wrong: "WORD: NAME text".
+[*, entry:Entry, out:bool, cell:int, text:ptr | text-n:int] -> [*]
 word mz-mark-told
     let e out k ta tn in
         ct-tb-n @ let s in
@@ -2054,9 +2054,9 @@ word mz-mark-told
     end
 end
 
-#mz-check-marks [*] -> [*]
-# The effect comments' own and tmp against what the words' code shows (for the
+# The effects' own and tmp against what the words' code shows (for the
 # words other files may use).
+[*] -> [*]
 word mz-check-marks
     mz-tabn @ for i in
         mz-tab @ i 8 * + @ dict i Entry.[] let f:MemFact e:Entry in
@@ -2070,7 +2070,7 @@ word mz-check-marks
     end
 end
 
-#mz-check-word [*, entry:Entry | fact:MemFact] -> [*]
+[*, entry:Entry | fact:MemFact] -> [*]
 word mz-check-word
     let e f:MemFact in
         f.nout@ 60 min for i in
@@ -2098,8 +2098,8 @@ word mz-check-word
     end
 end
 
-#mz-freer? [*, name | name-len] -> [* | flag]
 # A word whose name says that it frees.
+[*, name:ptr | name-len:int] -> [* | bool]
 word mz-freer?
     fx-source-name let a n in
         a n "free" ends_with? a n "free" s= or a n "realloc" ends_with? or a n "_close" ends_with? or

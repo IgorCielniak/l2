@@ -8,8 +8,8 @@ import simd.sl
 const COUNT 4096
 const TIMES 60000
 
-#dot [*, a:ptr, b:ptr | n:int] -> [* | s:float]
 # Eight lanes at a time (n: a multiple of 8).
+[*, a:ptr, b:ptr | n:int] -> [* | s:float]
 word dot
     v4f_zero v4f_zero
     let a b n s:v4f t:v4f in
@@ -26,8 +26,8 @@ word dot
 end
 noinline
 
-#axpy [*, y:ptr, x:ptr, n:int | k:float] -> [*]
 # k times x's floats added to y's.
+[*, y:ptr, ptr, n:int | k:float] -> [*]
 word axpy
     v4f_splat 0
     let y x n k:v4f i in

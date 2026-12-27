@@ -5,40 +5,40 @@ import quot.sl
 # to free), curry and compose make new ones, q( names | body ) copies the
 # locals named (a box is shared instead), &word quot wraps a word.
 
-#adder [* | n] -> [* | q]
 # A quotation adding n.
+[* | n:int] -> [* | q:Quot]
 word adder
     let n in q( n | n + ) end
 end
 
-#counter [* | box] -> [* | q]
 # A quotation adding 1 to the box each run.
+[* | box:any] -> [* | q:Quot]
 word counter
     let b in q( b | b dup box@ 1 + box! ) end
 end
 
-#apply-n [*, x, q | n] -> [* | y]
 # Runs q on x n times.
+[*, x:any, q:any | n:int] -> [* | y:any]
 word apply-n
     let q n in
         n for q qcall end
     end
 end
 
-#make-scaler [* | k] -> [* | q]
 # A quotation making quotations: an adder of k times its argument.
+[* | k:any] -> [* | q:Quot]
 word make-scaler
     let k in q( k | k * let m in q( m | m + ) end ) end
 end
 
-#classify [* | n] -> [*, addr | len]
 # A quotation with blocks inside.
+[* | n:int] -> [*, addr:ptr | len:int]
 word classify
     q( dup 0 < if drop "negative" elif 0 == if "zero" else "positive" end ) qcall
 end
 
-#kind [* | n] -> [* | k]
 # A `|` in a match clause's brackets is not the one after captured names.
+[* | n:int] -> [* | k:any]
 word kind
     let base in
         3 q( match [1 | 2] => 10 [3 | 4] => 20 [_] => 30 end ) qcall

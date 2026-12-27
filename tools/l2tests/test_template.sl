@@ -13,14 +13,14 @@ import template.sl
 struct Point field x i32 end
 template Box(T)
     struct Box field v 8 end
-    #Box.get [* | b:Box] -> [* | v:T]
     # The T in a Box.
+    [* | b:Box] -> [* | v:T]
     word Box.get Box.v@ end
 end
 "
 
-#compile-src [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Compiles HEAD (11 lines) and the source with the arguments (split at spaces).
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word compile-src
     let n nn s sn a an in
         n nn ".sl" str_cat HEAD s sn str_cat write-scratch
@@ -30,9 +30,9 @@ word compile-src
     end
 end
 
-#run-src [*, name, name_len, src | src_len] -> [*]
 # Compiles it and runs it (code, out and err are the compiler's when that fails
 # or says something).
+[*, name:ptr, name_len:int, src:ptr | src_len:int] -> [*]
 word run-src
     "-o prog" compile-src
     code err nip or if ret end
@@ -76,10 +76,10 @@ test-each "the errors of make"
     ( "make A Box(int)\nmake A Box(ptr)" "'A' is Box(int) already (bad.sl:11)" "12:6" )
     ( "word w make A Box(int) end" "make stands at the top level, not in the definition of 'w'" "11:8" )
     ( "template Q(T)\n    make Q.x Q(T)\nend\nmake A Q(int)" "make: the templates make one another without end (32 deep): Q -> Q -> Q -> ..." "12:5" )
-    ( "template Q(T) needs T.hash T.less end\nmake A Q(Point)" "template Q needs Point.hash, which is not defined: `derive hash for Point` makes it (import derive.sl), or define it (as int.hash [* | v] -> [* | hash:int])" "12:1" )
-    ( "template Q(T) needs T.less end\nmake A Q(Point)" "template Q needs Point.less, which is not defined: define it (as int.less [*, a | b] -> [* | flag:flag])" "12:1" )
+    ( "template Q(T) needs T.hash T.less end\nmake A Q(Point)" "template Q needs Point.hash, which is not defined: `derive hash for Point` makes it (import derive.sl), or define it (as int.hash [* | v:any] -> [* | hash:int])" "12:1" )
+    ( "template Q(T) needs T.less end\nmake A Q(Point)" "template Q needs Point.less, which is not defined: define it (as int.less [*, a:any | b:any] -> [* | bool])" "12:1" )
     ( "template Q(T) needs T.foo end\nmake A Q(int)" "template Q needs int.foo, which is not defined: define it" "12:1" )
-    ( "kind Fd int\ntemplate Q(T) needs T.eq end\nmake A Q(Fd)\nword Fd.eq == end" "Fd.eq is defined after this make, which took int.eq in its place: define it before" "13:1" )
+    ( "type Fd int\ntemplate Q(T) needs T.eq end\nmake A Q(Fd)\nword Fd.eq == end" "Fd.eq is defined after this make, which took int.eq in its place: define it before" "13:1" )
     let s sn m mn w wn in
         "bad" s sn "\nword main 0 end\n" str_cat s sn "make" streq if 2drop s sn end "--check" compile-src
         code 1 assert=
@@ -104,7 +104,7 @@ make A R(int)
 word main A.Q.a 0 end
 " "--check" compile-src
     code 1 assert=
-    err ": unknown kind 'Zz'\n" assert-contains
+    err ": unknown type 'Zz'\n" assert-contains
     err "bad.sl:14:22\n" assert-contains
     err "14 |     word Q.b 1 let x:Zz in x end end\n     |                      ^^\n" assert-contains
     err "while parsing definition 'A.Q.b'\n" assert-contains
@@ -135,30 +135,30 @@ end
 
 test "warnings of the words made"
     "w" "struct Vec field x 8 end
-kind Metres int
+type Metres int
 template Q(T)
     struct Q field v T end
-    #Q.set [*, q:Q | v:T] -> [*]
+    [*, q:Q | v:T] -> [*]
     word Q.set Q.v! end
-    #Q.get [* | q:Q] -> [* | v:T]
+    [* | q:Q] -> [* | v:T]
     word Q.get Q.v@ as float end
-    #Q.more [* | q:Q] -> [*]
+    [* | q:Q] -> [*]
     word Q.more 1 end
 end
 make A Q(Metres)
 make B Q(Vec)
 word main 8 alloc let q:A in q q A.set q A.get drop q A.more 2drop end 0 end
 " "" compile-src
-    code 0 assert=
+    code 1 assert=
     err "'A.get' leaves a float for its output v:Metres\n" assert-contains
     err "in template 'Q' at " assert-contains
-    err "word 'A.more' has the comment [1 in] -> [0 out] (net -1) but its net effect is +1 (template 'Q' at " assert-contains
+    err "'A.more' leaves 2 cells, [*, A | int], but its effect says 0, [*] (template 'Q' at " assert-contains
     err "'A.set' takes v:Metres, but gets an A" assert-contains
 end
 
 test "warnings of the containers"
     "w" "import containers.sl
-kind Fd int
+type Fd int
 make Points Vec(Point)
 make Ages Map(int int)
 make Names StrMap(int)
@@ -169,7 +169,7 @@ word main
     0
 end
 " "" compile-src
-    code 0 assert=
+    code 1 assert=
     err "'Points.push' takes x:Point, but gets a Fd" assert-contains
     err "'Point.x@' takes p:Point, but gets an int" assert-contains
     err "'Names.set' takes m:Names, but gets an Ages" assert-contains
@@ -264,8 +264,8 @@ make Nums Set(int)
 make Least PriorityQueue(int)
 "
 
-#pair-side [*, line, line_len | side:int] -> [*, addr | len]
 # The pair's typed word (0) or the plain one (1).
+[*, line:ptr, line_len:int | side:int] -> [*, addr:ptr | len:int]
 word pair-side
     let a n side in
         a n "|" index_of let at in
@@ -274,8 +274,8 @@ word pair-side
     end
 end
 
-#pairs-src [* | side:int] -> [*]
 # Writes pairs.sl: a program with a word tN for each pair's side, all kept.
+[* | side:int] -> [*]
 word pairs-src
     let side in
         PAIRS lines let sl in
@@ -292,8 +292,8 @@ word pairs-src
     end
 end
 
-#label-end [*, text:ptr, len | at:int] -> [* | end]
 # The end of the name at at.
+[*, text:ptr, len:int | at:int] -> [* | end:int]
 word label-end
     let a n i in
         while i n < and-if a i + u8@ dup is_alnum? swap '_' == or end do 1 i+! end
@@ -301,9 +301,9 @@ word label-end
     end
 end
 
-#labels-numbered [*, asm:ptr | len] -> [*, addr | len]
 # The assembly, each label of the compiler's (L_ir12_3) as the number of its
 # first use: what is left is the code and its constants.
+[*, asm:ptr | len:int] -> [*, addr:ptr | len:int]
 word labels-numbered
     64 smap_new 256 strbuf_new 0 let a n seen sb i in
         while i n < do
@@ -344,8 +344,8 @@ test "in the REPL"
     l2s "--repl" cmd_arg "import template.sl
 template Box(T)
     struct Box field v 8 end
-    #Box.get [* | b:Box] -> [* | v:T]
     # The T in a Box.
+    [* | b:Box] -> [* | v:T]
     word Box.get Box.v@ end
 end
 make IB Box(int)
@@ -366,7 +366,7 @@ make PU U(Pt)
 0 PU.h puti cr
 " cmd_stdin run
     out "l2> 42\n" assert-contains
-    out "l2> The int in a IB.\nl2> [* | b:IB] -> [* | v:int]\n" assert-contains
+    out "l2> IB.get [* | b:IB] -> [* | v:int]\nThe int in a IB.\nl2> [* | b:IB] -> [* | v:int]\n" assert-contains
     out "l2> 7\n" assert-contains
     err "'IB' is Box(int) already (<repl>:1)\n" assert-contains
     err "template U needs Pt.hash, which is not defined: `derive hash for Pt` makes it (import derive.sl), or define it" assert-contains

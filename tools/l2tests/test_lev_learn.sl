@@ -190,9 +190,9 @@ end
 
 global g_project            # the pages have the project too
 
-#lev-on [*, args, len, keys | len] -> [*]
 # lev in the scratch directory with `-c \"learn ARGS\"` and the keys (a line
 # each, what runs waited for after it); `out` is the screen.
+[*, args:ptr, len:int, keys:ptr | len:int] -> [*]
 word lev-on
     let what:str keys:str in
         "pages/tutorials" scratch-path mkdir_p drop
@@ -213,8 +213,8 @@ word lev-on
     end
 end
 
-#file [*] -> [*, text | len]
 # What is in the file of the first exercise.
+[*] -> [*, text:ptr | len:int]
 word file "xdg/l2-learn/one/double.sl" read-scratch end
 
 test "the list of the lessons"

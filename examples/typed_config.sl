@@ -25,7 +25,7 @@ import-json "typed_config.json" as Config with
     +server.workers int?
 end
 
-#show_user [* | u:Config.Users] -> [*]
+[* | u:Config.Users] -> [*]
 word show_user
     let u:Config.Users in
         u.id@ puti ". " write_buf u.name@ write_buf
@@ -47,7 +47,7 @@ word main
         c.users.count@ for i in "  user " write_buf i c.users[] show_user end
 
         # changed, and written as it would be saved (c PATH Config.save)
-        9000 c.server.port!  4 c.server.workers!  1 as flag c.server.workers?!
+        9000 c.server.port!  4 c.server.workers!  1 as bool c.server.workers?!
         256 strbuf_new c Config.text let sb in
             sb strbuf_str write_buf
             sb strbuf_free

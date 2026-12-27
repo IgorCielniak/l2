@@ -6,7 +6,7 @@ import stdlib.sl
 # never run written after the others. With an argument it runs long enough
 # to be sampled; test_optimizer_mutation builds it with that profile.
 
-#mix [*, a, b | c] -> [* | r]
+[*, a:int, b:int | c:int] -> [* | r:int]
 word mix
     let a b c in
         a b bxor 13 shl c + 7 * dup 11 shr bxor
@@ -18,10 +18,10 @@ word mix
     end
 end
 
-#mixes [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word mixes 0 swap for r@ 7 r@ 3 + mix + end end noinline
 
-#sum [*, a | n] -> [* | s]
+[*, a:ptr | n:int] -> [* | s:any]
 word sum
     0 0
     let a n i s in
@@ -33,7 +33,7 @@ word sum
     end
 end noinline
 
-#fill [*, a | n] -> [*]
+[*, a:ptr | n:int] -> [*]
 word fill
     0
     let a n i in
@@ -45,13 +45,13 @@ word fill
     end
 end noinline
 
-#bytes [*, a | n] -> [* | s]
+[*, a:ptr | n:int] -> [* | s:any]
 word bytes
     let a n in 0 n for a r@ + u8@ + end end
 end noinline
 
-#odd [*, a | n] -> [* | s]
 # (its middle clause is never taken)
+[*, a:ptr | n:int] -> [* | s:int]
 word odd
     0 0
     let a n i s in

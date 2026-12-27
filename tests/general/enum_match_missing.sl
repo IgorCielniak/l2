@@ -8,10 +8,10 @@ import enum.sl
 
 enum Color red green blue end
 
-#twice [* | n] -> [* | 2n]
+[* | n:int] -> [* | int]
 inline word twice 2 * end
 
-#warm? [* | c] -> [* | flag]
+[* | c:Color] -> [* | bool]
 word warm?
     match
         [Color.red] => 1
@@ -19,7 +19,7 @@ word warm?
     end
 end
 
-#cool? [* | c] -> [* | flag]
+[* | c:Color] -> [* | bool]
 word cool?
     match
         [Color.blue] => 1
@@ -27,14 +27,14 @@ word cool?
     end
 end
 
-#one [* | n] -> [*]
+[* | n:int] -> [*]
 word one
     match
         [1] => "one" puts
     end
 end
 
-#primary? [* | c] -> [* | flag]
+[* | c:Color] -> [* | bool]
 inline word primary?
     match
         [Color.red | Color.blue] => 1

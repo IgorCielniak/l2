@@ -1,7 +1,7 @@
 import stdlib.sl
 
 # --Werror makes the stack checkers' warnings errors: no program is built.
-#pair [*, a | b] -> [* | c]
+[*, a | b:int] -> [* | a]
 word pair
     drop
 end

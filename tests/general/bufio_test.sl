@@ -7,7 +7,7 @@ import bufio.sl
 # than the buffer), fields up to a delimiter, integers, single bytes, raw
 # reads and the end of input.
 
-#show_line [*, addr, len | ok] -> [*]
+[*, addr:ptr, len:int | ok:bool] -> [*]
 word show_line
     "ok=" write_buf puti " [" write_buf write_buf "]" puts
 end
@@ -46,8 +46,8 @@ word writer_tests
     99 64 bw_new "lost" bw_write bw_free
 end
 
-#read_exact [*, br, buf | len] -> [* | n]
 # Calls br_read until len bytes arrived or the input ended.
+[*, br:ptr, buf:ptr | len:int] -> [* | n:int]
 word read_exact
     0 let br buf len got_ in
         while got_ len < do

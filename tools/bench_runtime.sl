@@ -46,8 +46,8 @@ global br_tmp      # the directory the programs are built in
 global br_tmp_n
 global br_cpu      # 1: a run's time is its CPU time (--vs-c), else the clock's
 
-#set-root [*] -> [*]
 # The repository: the directory above build/, where the executable is.
+[*] -> [*]
 word set-root
     "/proc/self/exe" realpath
     if
@@ -58,13 +58,13 @@ word set-root
     br_root_n! br_root!
 end
 
-#fail-run [*, addr | len] -> [*]
 # The message on stderr, and exit status 1.
+[*, addr:ptr | len:int] -> [*]
 word fail-run eputs 1 exit end
 
-#try-build [*, root, root_len, compiler, compiler_len, source, source_len, out, out_len | flags] -> [*, addr, len | ok]
 # Builds the program in ROOT with the compiler (ROOT/selfhost/l2s for "") and
 # the flags (a string of words): what the compiler said, and whether it did.
+[*, root:ptr, root_len:int, compiler:ptr, compiler_len:int, source:ptr, source_len:int, out:ptr, out_len:int | flags:ptr] -> [*, addr:ptr, len:int | ok:bool]
 word try-build
     let ra rn ca cn sa sn oa on fl in
         cn if ca cn else ra rn "selfhost/l2s" path_join end
@@ -79,8 +79,8 @@ word try-build
     end
 end
 
-#build [*, root, root_len, compiler, compiler_len, source, source_len, out, out_len | flags] -> [*]
 # try-build; a failure ends the run.
+[*, root:ptr, root_len:int, compiler:ptr, compiler_len:int, source:ptr, source_len:int, out:ptr, out_len:int | flags:ptr] -> [*]
 word build
     let ra rn ca cn sa sn oa on fl in
         ra rn ca cn sa sn oa on fl try-build not if
@@ -90,9 +90,9 @@ word build
     end
 end
 
-#c-compiler [*] -> [* | words]
 # The C compiler as a string list: CC, else gcc.  When there is none, a message
 # and exit status 0.
+[*] -> [* | words:ptr]
 word c-compiler
     "CC" getenv and-if dup 0 > end not if 2drop "gcc" end
     split_ws let cc in
@@ -104,8 +104,8 @@ word c-compiler
     end
 end
 
-#build-c [*, cc, stem, stem_len, out | out_len] -> [* | built:flag]
 # Builds the program's C version (0: there is none); a failure ends the run.
+[*, cc:ptr, stem:ptr, stem_len:int, out:ptr | out_len:int] -> [* | built:bool]
 word build-c
     let cc sn sl on ol in
         br_root @ br_root_n @ "tools/bench/c" path_join sn sl ".c" str_cat path_join
@@ -125,8 +125,8 @@ word build-c
     end
 end
 
-#now [*] -> [* | ns]
 # The clock, or with --vs-c the CPU time of the programs that ended.
+[*] -> [* | ns:int]
 word now
     br_cpu @ not if monotonic_ns ret end
     144 alloc let ru in
@@ -136,9 +136,9 @@ word now
     end
 end
 
-#run-once [*, exe | exe_len] -> [*, ns, out | out_len]
 # One run of the program: how long it took, and its output stripped (a
 # new string); a failure ends the run.
+[*, exe:ptr | exe_len:int] -> [*, ns:int, out:ptr | out_len:int]
 word run-once
     let ea en in
         ea en cmd_new
@@ -155,8 +155,8 @@ word run-once
     end
 end
 
-#tenths [*, sb, n | width] -> [* | sb]
 # n tenths as a number with one decimal, right-aligned in WIDTH.
+[*, sb:ptr, n:int | width:int] -> [* | sb:ptr]
 word tenths
     let sb n w in
         16 strbuf_new n 1 strbuf_append_fixed
@@ -167,12 +167,12 @@ word tenths
     end
 end
 
-#ms-tenths [* | ns] -> [* | tenths]
 # Nanoseconds as tenths of a millisecond, rounded.
+[* | ns:int] -> [* | tenths:int]
 word ms-tenths 50000 + 100000 / end
 
-#change-tenths [*, ns | base_ns] -> [* | tenths]
 # (ns / base_ns - 1) * 100 in tenths of a percent, rounded.
+[*, ns:int | base_ns:int] -> [* | tenths:int]
 word change-tenths
     let a b in
         a b - 2000 *
@@ -181,14 +181,14 @@ word change-tenths
     end
 end
 
-#ratio [*, sb, ns | base_ns] -> [* | sb]
 # How many times the base's time it is, with two decimals.
+[*, sb:ptr, ns:int | base_ns:int] -> [* | sb:ptr]
 word ratio
     1 max let b in 100 * b 2 / + b / 2 strbuf_append_fixed end
 end
 
-#seconds [* | ns] -> [* | node]
 # The nanoseconds as seconds rounded to four decimals (a JSON number).
+[* | ns:int] -> [* | node:ptr]
 word seconds
     50000 + 100000 / int>float 10000 int>float f/ json_new_float
 end

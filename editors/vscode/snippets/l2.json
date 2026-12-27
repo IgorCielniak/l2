@@ -7,7 +7,7 @@
       "    $0",
       "end"
     ],
-    "description": "A word with its stack-effect comment"
+    "description": "A word with its stack effect"
   },
   "main": {
     "prefix": "main",
@@ -221,11 +221,11 @@
     "description": "A type of several cases, each with its fields (enum.sl)"
   },
   "kind": {
-    "prefix": "kind",
+    "prefix": "type",
     "body": [
-      "kind ${1:Name} ${2:int}"
+      "type ${1:Name} ${2:int}"
     ],
-    "description": "A kind of its own over another, or a tuple: kind NAME (K1 K2 ...)"
+    "description": "A type of its own over another, or a tuple: type NAME (T1 T2 ...)"
   },
   "embed": {
     "prefix": "embed",

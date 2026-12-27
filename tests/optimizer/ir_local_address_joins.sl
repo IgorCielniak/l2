@@ -3,7 +3,7 @@ import stdlib.sl
 # A local's address kept on the stack across an if, a match and a loop
 # (the words in the SSA form under -O3).
 
-#pick_store [* | x] -> [* | y]
+[* | int] -> [* | y:any]
 word pick_store
     0 let x n in
         x 0 < if 7 else x 2 * end n!
@@ -13,7 +13,7 @@ word pick_store
     end
 end noinline
 
-#count_pct [*, addr | len] -> [* | n]
+[*, addr:ptr | len:int] -> [* | n:int]
 word count_pct
     0 0 let a l i n in
         while i l < do

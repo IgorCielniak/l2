@@ -20,8 +20,8 @@ word say puts end
 word each_call let n q in n for i in i q call end end end
 "
 
-#compile-src [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Compiles HEAD (11 lines) and the source with the arguments (split at spaces).
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word compile-src
     let n nn s sn a an in
         n nn ".sl" str_cat HEAD s sn str_cat write-scratch
@@ -31,16 +31,16 @@ word compile-src
     end
 end
 
-#keeps [*, src | src_len] -> [*]
 # The promises in the source hold.
+[*, src:ptr | src_len:int] -> [*]
 word keeps
     "ok" 2swap "\nword main 0 end\n" str_cat "--check" compile-src
     err "" assert-str=
     code 0 assert=
 end
 
-#breaks [*, src, src_len, message | message_len] -> [*]
 # The source fails with the message (its paths without their directories).
+[*, src:ptr, src_len:int, message:ptr | message_len:int] -> [*]
 word breaks
     let s sn m mn in
         "bad" s sn "\nword main 0 end\n" str_cat "--check" compile-src
@@ -191,16 +191,16 @@ test "names of an imported file, private ones too"
     "import ./lib.sl as l\nword w l.kept end never l.outer" keeps
 end
 
-#words-of [*, module | module_len] -> [*, text | text_len]
 # A promised word for each documented word of the stdlib's module that can be
 # written alone in a word.
+[*, module:ptr | module_len:int] -> [*, text:ptr | text_len:int]
 word words-of
     "" let m mn t tn in
         "stdlib/" m mn str_cat ".sl" str_cat file_read assert-true "\n" split let ls in
             ls strlist_len for i in
                 ls i strlist_get let l ln in
-                    ln 2 > and-if l u8@ '#' == l 1 + u8@ ' ' != and l ln " [" contains? and end if
-                        l 1 + ln 1 - over over ' ' index_of_byte nip let w wn in
+                    l ln "word " starts_with? l ln ":asm " starts_with? or i 0 > and and-if ls i 1 - strlist_get " -> " contains? end if
+                        l 5 + ln 5 - over over ' ' index_of_byte dup 0 < if drop else nip end let w wn in
                             w wn "_" starts_with? not if
                                 t tn "word p" str_cat i int>str str_cat " " str_cat w wn str_cat " end no-alloc\n" str_cat tn! t!
                             end

@@ -9,7 +9,7 @@ program is compiled, so the language can be extended in the language itself.
 ```l2
 import stdlib.sl
 
-#greet [*, name | len] -> [*]
+[*, name:ptr | len:int] -> [*]
 word greet
   "Hello, " write_buf puts
 end
@@ -84,7 +84,7 @@ struct Account
   field cents int
 end
 
-#deposit [*, account:Account | cents:int] -> [*]
+[*, account:Account | cents:int] -> [*]
 word deposit
   let account:Account cents in
     cents account.cents+!
@@ -147,8 +147,8 @@ And where you want to write the instructions yourself:
 ```l2
 import stdlib.sl
 
-#bits [* | x] -> [* | n]
 # How many bits of x are 1.
+[* | x:any] -> [* | n:int]
 :asm bits {
   popcnt rax, [r12]     ; r12 points at the top of the stack
   mov [r12], rax

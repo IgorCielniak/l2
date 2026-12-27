@@ -24,7 +24,7 @@
 
 import libs/mux_api.sl
 
-#move [*, key:str | way:str] -> [*]
+[*, key:str | way:str] -> [*]
 word move
     let key:str way:str in
         this-pane "#{pane_current_command}" pane-format let program:str in

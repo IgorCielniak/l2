@@ -7,7 +7,7 @@ import except.sl
 import evloop.sl
 import async.sl
 
-#waits [* | fd] -> [*]
+[* | fd:Fd] -> [*]
 word waits
     let fd:Fd in
         defer "freed" puts end

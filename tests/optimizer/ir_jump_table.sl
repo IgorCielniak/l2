@@ -4,7 +4,7 @@ import stdlib.sl
 # form (-O3): values below, above and in the holes of the table, negative
 # ones, a value tested twice (the first counts), clauses that share code.
 
-#name [* | n] -> [* | r]
+[* | n:int] -> [* | r:int]
 word name
     match
         [0] => 100
@@ -17,7 +17,7 @@ word name
     end
 end noinline
 
-#chain [* | n] -> [* | r]
+[* | n:int] -> [* | r:int]
 word chain
     let n in
         n -3 == if 1
@@ -31,8 +31,8 @@ word chain
     end
 end noinline
 
-#steps [* | n] -> [* | s]
 # (in a loop, each clause going on to the next round)
+[* | n:int] -> [* | s:any]
 word steps
     0 swap for
         r@ 6 %

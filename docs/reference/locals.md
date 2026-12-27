@@ -53,12 +53,12 @@ import stdlib.sl
 
 struct Point field x i32 field y i32 end
 
-#hyp2 [*, a | b] -> [* | a*a+b*b]
+[*, a:int | b:int] -> [* | int]
 word hyp2
   let a b in a a * b b * + end
 end
 
-#count_down [* | n] -> [* | sum]
+[* | n:int] -> [* | sum:any]
 word count_down
   0 swap
   let acc n in
@@ -102,7 +102,7 @@ and `x!` through the address, also in other words and when the block runs in a l
 import stdlib.sl
 import arr.sl
 
-#divmod [*, a, b, quotient:ptr | remainder:ptr] -> [*]
+[*, a:int, b:int, quotient:ptr | remainder:ptr] -> [*]
 word divmod
   let a b q r in
     q a b / !
@@ -110,7 +110,7 @@ word divmod
   end
 end
 
-#count_even [*, cells:ptr, n:int | count:ptr] -> [*]
+[*, cells:ptr, n:int | count:ptr] -> [*]
 word count_even
   let p n count in
     n for i in p i 8 * + @ 2 % 0 == if count 1 +! end end
@@ -202,7 +202,7 @@ as words and defer blocks.
 ```l2
 import stdlib.sl
 
-#show [* | n] -> [*]
+[* | n:int] -> [*]
 word show
   defer "done" puts end
   dup 0 < if drop "negative" puts ret end
@@ -260,8 +260,8 @@ import errno.sl
 import hma.sl
 import on_failure.sl
 
-#squares [* | n:int] -> [* | cells-or-err]
 # A new block with the squares of 0..n-1, or a negative errno (and no block).
+[* | n:int] -> [* | cells-or-err:ptr]
 word squares
   let n in
     64 halloc
@@ -276,7 +276,7 @@ end
 
 word main
   4 squares dup 24 + @ puti cr hfree
-  9 squares errno_name puts
+  9 squares as int errno_name puts
   0
 end
 ```
@@ -317,7 +317,7 @@ it may throw. `q arena_quot` calls a quotation in an arena-scope.
 import stdlib.sl
 import arena.sl
 
-#total [* | n] -> [* | sum]
+[* | n:int] -> [* | sum:any]
 word total
   arena-scope
     let n in
@@ -358,9 +358,9 @@ scope tokens to run at its exits with `ct-scope-on-exit`; `scope-names` reads
 import stdlib.sl
 import scopes_builtin.sl
 
-#defer [*] -> [*]
 # Compile time: scopes_builtin.sl's defer, saying on stdout that its body
 # runs, and the line it was written at.
+[*] -> [*]
 priority 1 word defer
   ct-parser-current token-line int>string
   "defer" scope-body
@@ -372,6 +372,7 @@ end
 immediate
 compile-only
 
+[* | n:int] -> [* | int]
 word half
   let n in
     defer "done with" puts n puti cr end
@@ -388,11 +389,11 @@ end
 ```
 
 ```output
-defer of line 20 runs
+defer of line 21 runs
 done with
 10
 5
-defer of line 20 runs
+defer of line 21 runs
 done with
 7
 -1

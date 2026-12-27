@@ -14,9 +14,9 @@ import ./bpf_net.sl
 make NetHad Map(Pid NetUse)
 global __net_had
 
-#top_net_open [* | t:Top] -> [*]
 # From now on the Top knows it, when the kernel lets us: that takes root, Linux
 # 6.3, tracefs, and no process numbers of a container's own.
+[* | t:Top] -> [*]
 word top_net_open
     let t:Top in
         # (a copy of another machine's files)
@@ -32,8 +32,8 @@ word top_net_open
     end
 end
 
-#__net_grew [*, pid:Pid, sent:int | received:int] -> [*, sent:int | received:int]
 # What came since the read before.
+[*, pid:Pid, sent:int | received:int] -> [*, sent:int | received:int]
 word __net_grew
     let pid sent received in
         __net_had @ as NetHad dup pid NetHad.find let had:NetUse known in
@@ -48,8 +48,8 @@ word __net_grew
     end
 end
 
-#__net_ended [* | pid:Pid] -> [*]
 # Its number may be given again.
+[* | pid:Pid] -> [*]
 word __net_ended
     let pid in
         pid net_forget
@@ -58,7 +58,7 @@ word __net_ended
     end
 end
 
-#top_net_read [* | t:Top] -> [*]
+[* | t:Top] -> [*]
 word top_net_read
     let t:Top in
         t.procs@ ProcList.foreach let p:TopProc in 0 p.send_rate! 0 p.receive_rate! end end
@@ -85,9 +85,9 @@ word top_net_read
     end
 end
 
-#top_talkers [*, t:Top | n:int] -> [* | ps:ProcList]
 # The n processes that send and receive the most now, the most first; those that
 # do not are left out.
+[*, t:Top | n:int] -> [* | ps:ProcList]
 word top_talkers
     let t:Top n in
         n ProcList.new t.procs@ ProcList.foreach let p:TopProc in

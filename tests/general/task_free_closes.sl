@@ -8,19 +8,19 @@ import arena.sl
 import gen.sl
 import async.sl
 
-#say [*, addr | n] -> [*]
+[*, addr:ptr | n:int] -> [*]
 word say "  " write_buf puts end
 
-#thr [* | n] -> [*]
+[* | n:int] -> [*]
 word thr throw end
 
-#nap [*] -> [*]
 # A yield two calls down: a scope around it is one a throw may leave.
+[*] -> [*]
 word nap yield end
 
 # ---- Only defers (no try, no throw) ----
 
-#inner [* | n] -> [*]
+[* | n:int] -> [*]
 word inner
     let n in
         defer "inner's defer " write_buf n puti cr end
@@ -29,7 +29,7 @@ word inner
     end
 end
 
-#defers [*] -> [*]
+[*] -> [*]
 word defers
     defer "first" say end
     defer "second" say end
@@ -37,11 +37,11 @@ word defers
     defer "not reached" say end
 end
 
-#nothing [*] -> [*]
+[*] -> [*]
 word nothing yield "not here" say end
 
-#waits [* | fd] -> [*]
 # Waits for a pipe nobody writes to.
+[* | fd:Fd] -> [*]
 word waits
     let fd in
         defer "waited" say fd close ignore end
@@ -52,7 +52,7 @@ end
 
 # ---- Tries, finally parts and arena-scopes between them ----
 
-#mixed [*] -> [*]
+[*] -> [*]
 word mixed
     defer "outermost" say end
     try
@@ -75,7 +75,7 @@ end
 
 # ---- In a generator, in one of its own ----
 
-#leaf [*] -> [*]
+[*] -> [*]
 word leaf
     defer "leaf's" say end
     1 gen_yield
@@ -83,7 +83,7 @@ word leaf
     2 gen_yield
 end
 
-#branch [*] -> [*]
+[*] -> [*]
 word branch
     &leaf gen_new
     let g in
@@ -92,7 +92,7 @@ word branch
     end
 end
 
-#in-gen [*] -> [*]
+[*] -> [*]
 word in-gen
     &branch gen_new
     let g in
@@ -101,18 +101,18 @@ word in-gen
     end
 end
 
-#in-gen-try [*] -> [*]
+[*] -> [*]
 word in-gen-try
     try in-gen finally "after the generators" say end
 end
 
-#leaf-try [*] -> [*]
+[*] -> [*]
 word leaf-try
     try leaf finally "leaf's finally" say end
 end
 
-#two-tries [*] -> [*]
 # A try of the inner generator's, and one of the task's around it.
+[*] -> [*]
 word two-tries
     try
         &leaf-try gen_new
@@ -123,18 +123,18 @@ word two-tries
     catch drop "not caught" say end
 end
 
-#only-try [*] -> [*]
+[*] -> [*]
 word only-try
     try nap finally "finally" say end
 end
 
 # ---- A defer that throws ----
 
-#throws [* | n] -> [*]
+[* | n:int] -> [*]
 word throws let n in defer n thr end nap end end
 
-#bad-defer [*] -> [*]
 # The first error is caught and the task goes on, to its end.
+[*] -> [*]
 word bad-defer
     defer "still runs" say end
     try 5 throws
@@ -143,8 +143,8 @@ word bad-defer
     "goes on" say
 end
 
-#to-its-end [*] -> [*]
 # The same, and its word returns.
+[*] -> [*]
 word to-its-end
     try 5 throws
     catch "caught inside " write_buf err_code puti cr end
@@ -153,8 +153,8 @@ end
 
 # ---- Another task ends them ----
 
-#killer [*] -> [*]
 # Ends task 0 twice (a task that is done is only marked) and goes on.
+[*] -> [*]
 word killer
     sched_current 0 sched_task
     let t in
@@ -167,8 +167,8 @@ word killer
     "the killer goes on" say
 end
 
-#ended [*, name, n | fn] -> [*]
 # The task run to its first yield, then ended by another.
+[*, name:ptr, n:int | fn:ptr] -> [*]
 word ended
     let name:str fn in
         name puts
@@ -176,9 +176,9 @@ word ended
     end
 end
 
-#stopped [*, name, n | fn] -> [*]
 # The same outside sched_run: the scheduler freed with the task waiting
 # (one round run).
+[*, name:ptr, n:int | fn:ptr] -> [*]
 word stopped
     let name:str fn in
         name puts

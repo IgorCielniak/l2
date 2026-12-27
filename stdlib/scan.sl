@@ -22,8 +22,8 @@ import str.sl
 import short_circuit.sl
 import is.sl
 
-#scan_space [* | s:str] -> [* | rest:str]
 # The text from its first byte that is no blank.
+[* | s:str] -> [* | rest:str]
 word scan_space
     let s:str in
         0 let i in
@@ -33,8 +33,8 @@ word scan_space
     end
 end
 
-#scan_word [* | s:str] -> [*, word:str | rest:str]
 # The first word ("" when there is none) and what follows it.
+[* | s:str] -> [*, word:str | rest:str]
 word scan_word
     scan_space let s:str in
         0 let i in
@@ -44,14 +44,14 @@ word scan_word
     end
 end
 
-#scan_skip [*, s:str | n:int] -> [* | rest:str]
 # The text after its first n words.
+[*, s:str | n:int] -> [* | rest:str]
 word scan_skip let s:str n in n for s scan_word s! 2drop end s end end
 
-#scan_int [* | s:str] -> [*, n:int, rest:str | ok:flag]
 # The decimal number at the front, behind blanks and with an optional sign, and
 # what follows its last digit.  Without one n is 0, the rest is the whole text
 # and ok is 0.  More than 64 bits wrap around.
+[* | s:str] -> [*, n:int, rest:str | ok:bool]
 word scan_int
     let s:str in
         s scan_space 0 0 let t:str minus n in
@@ -69,9 +69,9 @@ word scan_int
 end
 wrapping
 
-#scan_line [* | s:str] -> [*, line:str | rest:str]
 # The first line, without its newline (nor a carriage return before it), and
 # what follows it.
+[* | s:str] -> [*, line:str | rest:str]
 word scan_line
     '\n' str_cut drop let line:str rest:str in
         line.len and-if line.ptr line.len + 1 - u8@ '\r' == end if line.ptr line.len 1 - line! end
@@ -79,9 +79,9 @@ word scan_line
     end
 end
 
-#scan_until [*, s:str | stop:str] -> [*, head:str | rest:str]
 # What stands before the first byte that is one of stop's, and the rest, that
 # byte first (the whole text and "" when there is none).
+[*, s:str | stop:str] -> [*, head:str | rest:str]
 word scan_until
     let s:str stop:str in
         0 let i in

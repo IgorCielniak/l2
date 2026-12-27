@@ -5,7 +5,7 @@ import ../../stdlib/regex.sl
 # (kind 4); the matches are the same as without.  Prints the pattern's start kind, then the end and
 # the start of the first match (or -1).
 
-#t [*, pattern, pattern_len, text, text_len | flags] -> [*]
+[*, pattern:ptr, pattern_len:int, text:ptr, text_len:int | flags:int] -> [*]
 word t
     let p pn tx tn fl in
         p pn fl regex_compile

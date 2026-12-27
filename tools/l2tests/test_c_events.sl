@@ -9,16 +9,16 @@
 import ./support.sl
 import json.sl
 
-#cycle-event [*] -> [*, addr | len]
 # Source emitting an event whose payload holds a cycle: it cannot be
 # written as JSON.
+[*] -> [*, addr:ptr | len:int]
 word cycle-event
     "map-new list-new dup list-append \"cycle\" swap map-set \"bad.row\" swap ct-event-emit drop"
 end
 
-#prog [*, src | src_len] -> [* | cmd]
 # The compiler under test compiling SRC (written to prog.sl in the scratch
 # directory) with no artifact, run in the scratch directory.
+[*, src:ptr | src_len:int] -> [* | cmd:ptr]
 word prog
     "prog.sl" 2swap write-scratch
     let p pn in
@@ -26,9 +26,9 @@ word prog
     end
 end
 
-#rows [*, name | name_len] -> [* | rows]
 # The records of the JSONL stream NAME in the scratch directory, each
 # parsed (a dyn_arr of JSON nodes; a line that does not parse is a 0).
+[*, name:ptr | name_len:int] -> [* | rows:ptr]
 word rows
     read-scratch lines
     let sl in
@@ -39,8 +39,8 @@ word rows
     end
 end
 
-#names [* | rows] -> [* | sl]
 # The event names of the records.
+[* | rows:ptr] -> [* | sl:ptr]
 word names
     let rs in
         strlist_new
@@ -50,8 +50,8 @@ word names
     end
 end
 
-#has? [*, sl, addr | len] -> [* | flag]
 # Whether the list holds the string.
+[*, sl:ptr, addr:ptr | len:int] -> [* | bool]
 word has?
     let sl a n in
         0
@@ -61,9 +61,9 @@ word has?
     end
 end
 
-#row [*, rows, event | event_len] -> [* | node]
 # The last record of the event (0 when there is none), as a dictionary
 # keyed by event name keeps it.
+[*, rows:ptr, event:ptr | event_len:int] -> [* | node:any]
 word row
     let rs a n in
         0
@@ -74,12 +74,12 @@ word row
     end
 end
 
-#json>s [* | node] -> [*, addr | len]
 # The node written as compact JSON (a new string).
+[* | node:ptr] -> [*, addr:ptr | len:int]
 word json>s 128 strbuf_new swap json_emit strbuf_detach end
 
-#sorted? [* | node] -> [* | flag]
 # Whether every object in the node has its keys in order, and no key twice.
+[* | node:ptr] -> [* | bool]
 word sorted?
     let node in
         node json_type JSON_OBJECT == node json_type JSON_ARRAY == or not if 1 ret end
@@ -136,8 +136,8 @@ word main 0 end
     end
 end
 
-#calls-prog [*, body, body_len, handlers | handlers_len] -> [*, addr | len]
 # A program whose compile-time word calls step 60000 times: 120000 events.
+[*, body:ptr, body_len:int, handlers:ptr | handlers_len:int] -> [*, addr:ptr | len:int]
 word calls-prog
     let b bn h hn in
         "import stdlib.sl\nword step 1 + end\n" h hn str_cat "word many " str_cat b bn str_cat
@@ -214,9 +214,9 @@ word main 0 end
     code 0 assert=
 end
 
-#deep-ifdefs [*] -> [*, addr | len]
 # A file of 70 nested ifndef levels around a definition, an elsedef at the
 # deepest.
+[*] -> [*, addr:ptr | len:int]
 word deep-ifdefs
     256 strbuf_new
     70 for "ifndef NOPE\n" strbuf_append end
@@ -434,9 +434,9 @@ end
 # other files are left out, so the stdlib's and libs/' changes do not
 # change them.
 
-#keep-only [*, node, keys | keys_len] -> [*]
 # Removes the object's members whose key is not one of KEYS (separated by
 # spaces).
+[*, node:ptr, keys:ptr | keys_len:int] -> [*]
 word keep-only
     32 split_char
     let o keys in
@@ -453,8 +453,8 @@ word keep-only
     end
 end
 
-#remove-keys [*, node, keys | keys_len] -> [*]
 # Removes the object's members with any of KEYS (separated by spaces).
+[*, node:ptr, keys:ptr | keys_len:int] -> [*]
 word remove-keys
     32 split_char
     let o keys in
@@ -468,8 +468,8 @@ word remove-keys
     end
 end
 
-#kind? [*, node, kind | kind_len] -> [* | flag]
 # Whether the node is an object whose "kind" is the string.
+[*, node:ptr, kind:ptr | kind_len:int] -> [* | bool]
 word kind?
     let o k kn in
         o json_type JSON_OBJECT != if 0 ret end
@@ -478,8 +478,8 @@ word kind?
     end
 end
 
-#handle? [* | node] -> [* | flag]
 # Whether the node stands for a handle (its id is left out).
+[* | node:ptr] -> [* | bool]
 word handle?
     let o in
         o "DefinitionHandle" kind? o "RewriteHandle" kind? or
@@ -487,9 +487,9 @@ word handle?
     end
 end
 
-#clean [*, node, own | own_len] -> [*]
 # Removes from the payload (in place) what changes from run to run or
 # with other files: see above.  OWN is the program's path.
+[*, node:ptr, own:ptr | own_len:int] -> [*]
 word clean
     let n own ownn in
         n json_type match
@@ -509,10 +509,10 @@ word clean
     end
 end
 
-#program-events [*, program | program_len] -> [*, addr | len]
 # The compiler's events naming the program's own file, a line each:
 # "EVENT PAYLOAD" (the payload cleaned and written as Python's json.dumps
 # with sorted keys), with the root's path as <root>.
+[*, program:ptr | program_len:int] -> [*, addr:ptr | len:int]
 word program-events
     let p pn in
         p pn root-path

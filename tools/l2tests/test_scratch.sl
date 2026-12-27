@@ -20,8 +20,8 @@ test \"keeps its files\"
 end
 "
 
-#in-tree [*, script | script_len] -> [*]
 # Runs the shell script in the tree; $C is the compiler.
+[*, script:ptr | script_len:int] -> [*]
 word in-tree
     let s sn in
         "sh" cmd_new "-c" cmd_arg s sn cmd_arg "C" compiler-path cmd_env "WHO" "" cmd_env
@@ -29,8 +29,8 @@ word in-tree
     end
 end
 
-#tree [*] -> [*]
 # A tree with that suite, run.sh and support.sl; the suite built.
+[*] -> [*]
 word tree
     "tree/tools/l2tests" scratch-path mkdir_p drop
     "tree/tools/l2tests/test_one.sl" SUITE write-scratch 2drop
@@ -40,8 +40,8 @@ word tree
     code 0 assert=
 end
 
-#left [*] -> [*, names | names_len]
 # The scratch directories there are, by name.
+[*] -> [*, names:ptr | names_len:int]
 word left "ls build/l2tests/scratch" in-tree out end
 
 test "two runs with the same pid, each in a container of its own, keep their files"

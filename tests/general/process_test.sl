@@ -6,15 +6,15 @@ import process.sl
 # captured output, pipes both ways, shell command lines, and signals sent
 # to children.
 
-#show [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word show 91 putc write_buf 93 putc cr end
 
-#run [*, cmd_addr | cmd_len] -> [*]
 # Runs a shell command line, printing its exit code.
+[*, cmd_addr:ptr | cmd_len:int] -> [*]
 word run run_shell "exit code " write_buf puti cr end
 
-#test_env [*] -> [* | env]
 # A small environment array: KEY=value, KEY2= and OTHER=x=y.
+[*] -> [* | env:ptr]
 word test_env
     32 alloc
     dup "KEY=value" drop !

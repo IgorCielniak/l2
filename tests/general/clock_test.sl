@@ -7,11 +7,11 @@ import time.sl
 import async.sl
 import threads.sl
 
-#cell [*] -> [* | addr]
 # What the first reading found (the main thread's).
+[*] -> [* | addr:ptr]
 word cell tls 49456 + end
 
-#by_call [* | clock] -> [* | ns]
+[* | clock:int] -> [* | ns:any]
 word by_call
     16 alloc let clock ts in
         clock ts syscall.clock_gettime drop
@@ -20,8 +20,8 @@ word by_call
     end
 end
 
-#fits? [* | clock] -> [* | flag]
 # clock_read's time lies between two of the system call's.
+[* | clock:int] -> [* | bool]
 word fits?
     let clock in
         clock by_call clock clock_read swap 1000000000 * + clock by_call

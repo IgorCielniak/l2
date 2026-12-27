@@ -38,29 +38,29 @@ import short_circuit.sl
 const SM_MAX_LEVEL 24
 const SM_SIZE 232
 
-#sm_len [* | sm:ptr] -> [* | n:int]
 # The number of entries.
+[* | sm:ptr] -> [* | n:int]
 word sm_len @ end
 
-#sm_node_key [* | node:ptr] -> [* | key]
 # The key of an entry's node.
+[* | node:ptr] -> [* | key:any]
 word sm_node_key @ end
 
-#sm_node_value [* | node:ptr] -> [* | value]
 # The value of an entry's node.
+[* | node:ptr] -> [* | value:any]
 word sm_node_value 8 + @ end
 
-#sm_node_value! [*, node:ptr | value] -> [*]
 # Replaces the value of an entry's node.
+[*, node:ptr | value:any] -> [*]
 word sm_node_value! swap 8 + swap ! end
 
-#sm_node_next [* | node:ptr] -> [* | node:ptr]
 # The entry after node in key order, or 0.
+[* | node:ptr] -> [* | node:ptr]
 word sm_node_next 24 + @ end
 
-#sm_new_cmp [* | cmp:Quot] -> [* | own sm:ptr]
-# An empty map ordered by the quotation cmp [*, a | b] -> [* | order:int] (0:
+# An empty map ordered by the quotation cmp (0:
 # signed integers).
+[* | cmp:(a:any b:any -> order:int)] -> [* | own sm:ptr]
 word sm_new_cmp
     let cmp in
         SM_SIZE halloc
@@ -76,13 +76,13 @@ word sm_new_cmp
 end
 must-use
 
-#sm_new [*] -> [* | own sm:ptr]
 # An empty map with signed integer keys.
+[*] -> [* | own sm:ptr]
 word sm_new 0 sm_new_cmp end
 must-use
 
-#__sm_cmp [*, a, b | sm:ptr] -> [* | n:int]
 # Compares two keys in the map's order.
+[*, a:any, b:any | sm:ptr] -> [* | n:int]
 word __sm_cmp
     8 + @ dup 0 == if
         drop cmp
@@ -91,8 +91,8 @@ word __sm_cmp
     end
 end
 
-#__sm_height [* | sm:ptr] -> [* | height:int]
 # A random node height: h with probability 3/4^h (xorshift64).
+[* | sm:ptr] -> [* | height:int]
 word __sm_height
     16 + dup @
     dup 13 shl bxor dup 7 shr bxor dup 17 shl bxor
@@ -105,8 +105,8 @@ word __sm_height
 end
 wrapping
 
-#__sm_search_int [*, sm:ptr | key:int] -> [* | node:ptr]
 # __sm_search in a map of signed integers.
+[*, sm:ptr | key:int] -> [* | node:ptr]
 word __sm_search_int
     over 32 + @ 2 pick 24 + @ 8 * 0
     # (x: the last node before the key; lvl: 8 times the level plus 1)
@@ -124,9 +124,9 @@ word __sm_search_int
     end
 end
 
-#__sm_search [*, sm:ptr | key] -> [* | node:ptr]
 # Records the last node before key on each level in the map's scratch
 # cells, and leaves the first node whose key is >= key (or 0).
+[*, sm:ptr | key:int] -> [* | node:ptr]
 word __sm_search
     over 8 + @ 0 == if __sm_search_int ret end
     let s k in
@@ -146,8 +146,8 @@ word __sm_search
     end
 end
 
-#__sm_is_key [*, sm:ptr, node:ptr | key] -> [* | flag:flag]
 # 1 when node is not 0 and holds key.
+[*, sm:ptr, node:ptr | key:any] -> [* | bool]
 word __sm_is_key
     over 0 == if
         drop 2drop 0
@@ -156,8 +156,8 @@ word __sm_is_key
     end
 end
 
-#sm_set [*, sm:ptr, key | value] -> [* | sm:ptr]
 # Sets the value of key, adding the entry when the key is new.
+[*, sm:ptr, key:int | value:any] -> [* | sm:ptr]
 word sm_set
     let s k v in
         s k __sm_search
@@ -193,8 +193,8 @@ word sm_set
     end
 end
 
-#sm_find [*, sm:ptr | key] -> [*, value | found:flag]
 # The value of key and 1, or 0 0 when the key is absent.
+[*, sm:ptr | key:int] -> [*, value:any | found:bool]
 word sm_find
     let s k in
         s k __sm_search
@@ -202,22 +202,22 @@ word sm_find
     end
 end
 
-#sm_contains? [*, sm:ptr | key] -> [* | flag:flag]
 # 1 when key has an entry, else 0.
+[*, sm:ptr | key:int] -> [* | bool]
 word sm_contains? sm_find nip end
 
 ifndef L2_NO_OLD_NAMES
-#sm_get [*, sm:ptr | key] -> [*, sm:ptr, value | found:flag]
 # sm_find, by its older name and with the map left under its results.
+[*, sm:ptr | key:int] -> [*, sm:ptr, value:any | found:bool]
 word sm_get over swap sm_find end
 
-#sm_has? [*, sm:ptr | key] -> [*, sm:ptr | flag:flag]
 # sm_contains?, by its older name and with the map left under its result.
+[*, sm:ptr | key:int] -> [*, sm:ptr | bool]
 word sm_has? over swap sm_contains? end
 endif
 
-#sm_remove [*, sm:ptr | key] -> [*, sm:ptr | deleted:flag]
 # Removes key's entry; deleted is 1 when there was one.
+[*, sm:ptr | key:int] -> [*, sm:ptr | deleted:bool]
 word sm_remove
     let s k in
         s k __sm_search
@@ -242,12 +242,12 @@ word sm_remove
     end
 end
 
-#sm_first [* | sm:ptr] -> [* | node:ptr]
 # The entry with the smallest key, or 0 when the map is empty.
+[* | sm:ptr] -> [* | node:ptr]
 word sm_first 32 + @ 24 + @ end
 
-#sm_last [* | sm:ptr] -> [* | node:ptr]
 # The entry with the largest key, or 0 when the map is empty.
+[* | sm:ptr] -> [* | node:ptr]
 word sm_last
     let s in
         s 32 + @ s 24 + @ 1 -
@@ -262,12 +262,12 @@ word sm_last
     end
 end
 
-#sm_lower [*, sm:ptr | key] -> [* | node:ptr]
 # The first entry whose key is >= key, or 0.
+[*, sm:ptr | key:int] -> [* | node:ptr]
 word sm_lower __sm_search end
 
-#sm_upper [*, sm:ptr | key] -> [* | node:ptr]
 # The first entry whose key is > key, or 0.
+[*, sm:ptr | key:int] -> [* | node:ptr]
 word sm_upper
     let s k in
         s k __sm_search
@@ -275,8 +275,8 @@ word sm_upper
     end
 end
 
-#sm_floor [*, sm:ptr | key] -> [* | node:ptr]
 # The last entry whose key is <= key, or 0.
+[*, sm:ptr | key:int] -> [* | node:ptr]
 word sm_floor
     let s k in
         s k __sm_search
@@ -287,10 +287,10 @@ word sm_floor
     end
 end
 
-#sm_each [*, sm:ptr | fn:Quot] -> [*]
-# Calls the quotation fn [*, ..., key | value] -> [*, ...] with each entry in key
+# Calls the quotation fn with each entry in key
 # order, on top of the caller's stack.  fn may delete the entry it
 # was given, but no other, and must not add entries.
+[*, sm:ptr | fn:(... key:any value:any -> ...)] -> [*]
 word sm_each
     let s fn in
         s sm_first
@@ -303,9 +303,9 @@ word sm_each
     end
 end
 
-#__sm_free_nodes [* | sm:ptr] -> [*]
 # Frees the node of every entry; the head node and the map are kept, still
 # pointing to the freed nodes.
+[* | sm:ptr] -> [*]
 word __sm_free_nodes
     sm_first
     while dup 0 != do
@@ -314,8 +314,8 @@ word __sm_free_nodes
     drop
 end
 
-#sm_clear [* | sm:ptr] -> [* | sm:ptr]
 # Removes every entry.
+[* | sm:ptr] -> [* | sm:ptr]
 word sm_clear
     dup __sm_free_nodes
     dup 32 + @ 24 + SM_MAX_LEVEL 8 * memzero
@@ -323,9 +323,9 @@ word sm_clear
     dup 24 + 1 !
 end
 
-#sm_free [* | sm:ptr] -> [*]
 # Frees the map, its entries and its head node (not what the keys or
 # values point to).
+[* | sm:ptr] -> [*]
 word sm_free
     dup __sm_free_nodes
     dup 32 + @ hfree

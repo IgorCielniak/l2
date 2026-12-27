@@ -65,7 +65,7 @@ struct Rect
   field h i32
 end
 
-#area [* | r:Rect] -> [* | n:int]
+[* | r:Rect] -> [* | n:int]
 word area
   let r:Rect in
     r.w@
@@ -104,7 +104,7 @@ struct Rect
   field h i32
 end
 
-#area [* | r:Rect] -> [* | n:int]
+[* | r:Rect] -> [* | n:int]
 word area
   let r:Rect in
     r.w@ r.h@ *
@@ -126,14 +126,14 @@ import stdlib.sl
 
 struct Vec field x i32 field y i32 end
 
-#Vec.new [*, x | y] -> [* | v:Vec]
+[*, int | y:int] -> [* | v:Vec]
 word Vec.new
   Vec.size alloc
   let x y v:Vec in x v.x! y v.y! v end
 end
 
-#Vec.add [*, v:Vec | by:Vec] -> [*]
 # Moves v.
+[*, v:Vec | by:Vec] -> [*]
 word Vec.add
   let v:Vec by:Vec in
     by.x@ v.x+!
@@ -141,7 +141,7 @@ word Vec.add
   end
 end
 
-#Vec.free [* | v:Vec] -> [*]
+[* | v:Vec] -> [*]
 word Vec.free Vec.size free end
 
 word main
@@ -174,7 +174,7 @@ import stdlib.sl
 
 struct Rect field w i32 field h i32 end
 
-#Rect.grow [*, r:Rect | by:int] -> [*]
+[*, r:Rect | by:int] -> [*]
 word Rect.grow
   let r:Rect by in
     # your code goes here
@@ -213,7 +213,7 @@ import stdlib.sl
 
 struct Rect field w i32 field h i32 end
 
-#Rect.grow [*, r:Rect | by:int] -> [*]
+[*, r:Rect | by:int] -> [*]
 word Rect.grow
   let r:Rect by in
     by r.w+!
@@ -238,7 +238,7 @@ import stdlib.sl
 
 struct Rect field w i32 field h i32 end
 
-#Rect.new [*, w:int | h:int] -> [* | r:Rect]
+[*, w:int | h:int] -> [* | r:Rect]
 word Rect.new
   Rect.size alloc
   let w h r:Rect in
@@ -283,7 +283,7 @@ import stdlib.sl
 
 struct Rect field w i32 field h i32 end
 
-#Rect.new [*, w:int | h:int] -> [* | r:Rect]
+[*, w:int | h:int] -> [* | r:Rect]
 word Rect.new
   Rect.size alloc
   let w h r:Rect in
@@ -311,7 +311,7 @@ struct Box
   field max Vec
 end
 
-#Vec.set [*, v:Vec, x | y] -> [*]
+[*, v:Vec, int | y:int] -> [*]
 word Vec.set let v:Vec x y in x v.x! y v.y! end end
 
 word main
@@ -344,7 +344,7 @@ Use it for lists and trees, where a record points to others.
 
 A `Box` has two corners, and each is a `Vec`. `Box.width` shall leave how wide the box is:
 the x of `max` less the x of `min`. There
-is only the comment yet. Write the whole word.
+is only the effect yet. Write the whole word.
 
 ```l2 start
 import stdlib.sl
@@ -356,7 +356,7 @@ struct Box
   field max Vec
 end
 
-#Box.width [* | b:Box] -> [* | n:int]
+[* | b:Box] -> [* | n:int]
 ```
 
 ```l2 tests
@@ -393,7 +393,7 @@ struct Box
   field max Vec
 end
 
-#Box.width [* | b:Box] -> [* | n:int]
+[* | b:Box] -> [* | n:int]
 word Box.width
   let b:Box in
     b.max.x@ b.min.x@ -
@@ -483,7 +483,7 @@ struct Name
   field bytes u8 ...
 end
 
-#Name.new [*, text:ptr | len:int] -> [* | n:Name]
+[*, text:ptr | len:int] -> [* | n:Name]
 word Name.new
   let text len in
     len Name.size_for alloc as Name
@@ -527,7 +527,7 @@ struct Week
   field hours i64 7
 end
 
-#Week.sum [* | w:Week] -> [* | n:int]
+[* | w:Week] -> [* | n:int]
 word Week.sum
   0 let w:Week sum in
     7 for i in
@@ -568,7 +568,7 @@ struct Week
   field hours i64 7
 end
 
-#Week.sum [* | w:Week] -> [* | n:int]
+[* | w:Week] -> [* | n:int]
 word Week.sum
   0 let w:Week sum in
     7 for i in
@@ -598,7 +598,7 @@ struct Nums
   field all i64 ...
 end
 
-#Nums.new [* | n:int] -> [* | p:Nums]
+[* | n:int] -> [* | p:Nums]
 word Nums.new
   let n in
     Nums.size alloc as Nums
@@ -651,7 +651,7 @@ struct Nums
   field all i64 ...
 end
 
-#Nums.new [* | n:int] -> [* | p:Nums]
+[* | n:int] -> [* | p:Nums]
 word Nums.new
   let n in
     n Nums.size_for alloc as Nums
@@ -684,7 +684,7 @@ variant Shape
   case dot
 end
 
-#Shape.area [* | s:Shape] -> [* | n]
+[* | s:Shape] -> [* | n:int]
 word Shape.area
   match
     [Shape.circle r] => r r * 314 * 100 /
@@ -724,7 +724,7 @@ variant Shape
   case dot
 end
 
-#Shape.area [* | s:Shape] -> [* | n]
+[* | s:Shape] -> [* | n:int]
 word Shape.area
   match
     [Shape.circle r] => r r * 314 * 100 /
@@ -778,7 +778,7 @@ variant Shape
   case square side:int
 end
 
-#Shape.area [* | s:Shape] -> [* | n:int]
+[* | s:Shape] -> [* | n:int]
 word Shape.area
   match
     [Shape.rect w h] => w h *
@@ -820,7 +820,7 @@ variant Shape
   case square side:int
 end
 
-#Shape.area [* | s:Shape] -> [* | n:int]
+[* | s:Shape] -> [* | n:int]
 word Shape.area
   match
     [Shape.rect w h] => w h *
@@ -841,11 +841,11 @@ them:
 
 | `derive` | makes | Effect |
 |---|---|---|
-| `show` | `T.show` | `[*, sb \| v] -> [* \| sb]`: the value as text, added to a string buffer |
-| `eq` | `T.eq` | `[*, a \| b] -> [* \| flag]`: whether all fields are equal |
-| `hash` | `T.hash` | `[* \| v] -> [* \| n]`: a number, the same for equal values |
-| `json` | `T.json` | `[* \| v] -> [* \| node]`: a node of `json.sl` |
-| | `T.from-json` | `[* \| node] -> [*, v \| ok]`: a new value; `ok` is 0 when the JSON does not fit |
+| `show` | `T.show` | `[*, sb:a \| v:any] -> [* \| sb:a]`: the value as text, added to a string buffer |
+| `eq` | `T.eq` | `[*, a:any \| b:any] -> [* \| bool]`: whether all fields are equal |
+| `hash` | `T.hash` | `[* \| v:any] -> [* \| n:int]`: a number, the same for equal values |
+| `json` | `T.json` | `[* \| v:any] -> [* \| node:any]`: a node of `json.sl` |
+| | `T.from-json` | `[* \| node:any] -> [*, v:any \| ok:bool]`: a new value; `ok` is 0 when the JSON does not fit |
 
 `printf` has `%v` for a value with a `show` word. You do not name the type: the compiler knows it
 from the kind.
@@ -889,7 +889,7 @@ needs its own `derive show`. When you want another text, write the word `Vec.sho
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/scene.sl)
-#known? [*, shapes | s:Shape] -> [* | flag]
+[*, shapes:ptr | s:Shape] -> [* | bool]
 word known?
   let shapes s in
     shapes da_len for i in
@@ -913,7 +913,7 @@ import derive.sl
 
 struct Point field x i32 field y i32 end
 
-#same? [*, a:Point | b:Point] -> [* | yes:flag]
+[*, a:Point | b:Point] -> [* | yes:bool]
 word same?
   ==
 end
@@ -922,7 +922,7 @@ end
 ```l2 tests
 import test.sl
 
-#point [*, x:int | y:int] -> [* | p:Point]
+[*, int | y:int] -> [* | p:Point]
 word point Point.size alloc let x y p:Point in x p.x! y p.y! p end end
 
 test "3,4 and 3,4 are the same"
@@ -952,7 +952,7 @@ import derive.sl
 
 struct Point field x i32 field y i32 end derive eq
 
-#same? [*, a:Point | b:Point] -> [* | yes:flag]
+[*, a:Point | b:Point] -> [* | yes:bool]
 word same?
   Point.eq
 end
@@ -975,7 +975,7 @@ import fmt.sl
 
 struct Vec field x i32 field y i32 end derive show json
 
-#try-vec [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word try-vec
   json_parse let node in
     node Vec.from-json if
@@ -1011,8 +1011,8 @@ A shape owns the `Vec`s its fields point to. `scene` frees them with the shape:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/scene.sl)
-#Shape.release [* | s:Shape] -> [*]
 # Frees the shape and the Vecs it points to.
+[* | s:Shape] -> [*]
 word Shape.release
   let s:Shape in
     s match
@@ -1076,7 +1076,7 @@ import stdlib.sl
 import derive.sl
 import strbuf.sl
 
-# csv-of [* | type] -> [* | text]
+[* | type:any] -> [* | text:any]
 word csv-of
   let type in
     type "name" map-get drop
@@ -1140,33 +1140,33 @@ import template.sl
 template Best(T) needs T.less
   struct Best field any i64 field v 8 end
 
-  #Best.new [*] -> [* | b:Best]
+  [*] -> [* | b:Best]
   word Best.new Best.size alloc as Best dup 0 Best.any! end
 
-  #Best.see [*, b:Best | v:T] -> [*]
   # Keeps v when it is the largest so far.
+  [*, b:Best | v:T] -> [*]
   word Best.see
     let b:Best v:T in
       b.any@ if b.v@ as T v T.less else 1 end if b v Best.v! b 1 Best.any! end
     end
   end
 
-  #Best.get [* | b:Best] -> [* | v:T]
+  [* | b:Best] -> [* | v:T]
   word Best.get Best.v@ as T end
 
-  #Best.free [* | b:Best] -> [*]
+  [* | b:Best] -> [*]
   word Best.free Best.size free end
 end
 
 struct Player field name 16 field score i64 end
 
-#Player.less [*, a:Player | b:Player] -> [* | flag:flag]
+[*, a:Player | b:Player] -> [* | bool]
 word Player.less let a:Player b:Player in a.score@ b.score@ < end end
 
 make Highest Best(int)
 make Winner Best(Player)
 
-#player [* | score] -> [* | p:Player]
+[* | score:int] -> [* | p:Player]
 word player let n in Player.size alloc as Player let p in p n Player.score! p end end end
 
 word main
@@ -1204,7 +1204,7 @@ has the rules.
 
 ## Exercises
 
-1. Add a word `Box.has? [*, b:Box, x | y] -> [* | flag]`. Is the edge inside?
+1. Add a word `Box.has? [*, b:Box, any | y:any] -> [* | bool]`. Is the edge inside?
 2. Add a case `line from:Vec to:Vec` to `scene`. Compile, and follow the warnings.
 3. Write `derive zero`, which makes `T.zero [* | v:T] -> [*]`. It sets every field to 0.
 
@@ -1218,7 +1218,7 @@ import stdlib.sl
 struct Vec field x i32 field y i32 end
 struct Box field min Vec field max Vec end
 
-#Box.has? [*, b:Box, x | y] -> [* | flag]
+[*, b:Box, int | y:int] -> [* | bool]
 word Box.has?
   let b:Box x y in
     x b.min.x@ >= x b.max.x@ <= and
@@ -1251,7 +1251,7 @@ end
 import stdlib.sl
 import derive.sl
 
-# zero-of [* | type] -> [* | text]
+[* | type:any] -> [* | text:any]
 word zero-of
   let type in
     type "name" map-get drop

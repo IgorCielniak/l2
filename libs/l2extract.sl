@@ -186,18 +186,18 @@ const LX_R_CELL 3           # what >r moved there
 #  Tokens
 # ---------------------------------------------------------------------------
 
-#__lx_file! [* | file:int] -> [*]
 # The file whose tokens the words here mean.
+[* | file:int] -> [*]
 word __lx_file!
     let f in f __lx_f! ll_texts @ f strlist_get __lx_n! __lx_a! f _ll_ftoks __lx_toks! end
 end
 
-#__lx_text [* | i:int] -> [*, addr:ptr | len:int]
 # Token i's text.
+[* | i:int] -> [*, addr:ptr | len:int]
 word __lx_text __lx_a @ __lx_n @ rot __lx_toks @ swap ll_text end
 
-#__lx_word? [* | i:int] -> [* | flag:flag]
 # Whether token i is a word (not a string, a comment, ...).
+[* | i:int] -> [* | bool]
 word __lx_word?
     let i in
         i 0 < i __lx_toks @ ll_ntoks >= or if 0 ret end
@@ -205,8 +205,8 @@ word __lx_word?
     end
 end
 
-#__lx_is? [*, i:int, word:ptr | len:int] -> [* | flag:flag]
 # Whether token i is that word or punctuation.
+[*, i:int, word:ptr | len:int] -> [* | bool]
 word __lx_is?
     let i a n in
         i 0 < i __lx_toks @ ll_ntoks >= or if 0 ret end
@@ -216,30 +216,30 @@ word __lx_is?
     end
 end
 
-#__lx_next [* | i:int] -> [* | j:int]
 # The next token that is not a comment (the count of tokens at the end).
+[* | i:int] -> [* | j:int]
 word __lx_next
     1 +
     while dup __lx_toks @ ll_ntoks < and-if __lx_toks @ over 4 ll_tok LK_COMMENT == end do 1 + end
 end
 
-#__lx_prev [* | i:int] -> [* | j:int]
 # The token before i that is not a comment (-1: none).
+[* | i:int] -> [* | j:int]
 word __lx_prev
     1 -
     while dup 0 >= and-if __lx_toks @ over 4 ll_tok LK_COMMENT == end do 1 - end
 end
 
-#__lx_line [* | i:int] -> [* | line:int]
 # Token i's line, from 1.
+[* | i:int] -> [* | line:int]
 word __lx_line __lx_toks @ swap 2 ll_tok 1 + end
 
-#__lx_in? [*, addr:ptr, len:int, list:ptr | list_len:int] -> [* | flag:flag]
 # Whether the word is one of the list's (between spaces).
+[*, addr:ptr, len:int, list:ptr | list_len:int] -> [* | bool]
 word __lx_in? 2swap _ll_word_in? end
 
-#__lx_name? [*, addr:ptr | len:int] -> [* | flag:flag]
 # Whether the text can name a local.
+[*, addr:ptr | len:int] -> [* | bool]
 word __lx_name?
     let a n in
         n 0 == if 0 ret end
@@ -249,8 +249,8 @@ word __lx_name?
     end
 end
 
-#__lx_label? [*, addr:ptr | len:int] -> [* | flag:flag]
 # Whether the text can name a cell: a name, or a str's part (s.ptr, s.len).
+[*, addr:ptr | len:int] -> [* | bool]
 word __lx_label?
     let a n in
         a n __lx_name? if 1 ret end
@@ -258,8 +258,8 @@ word __lx_label?
     end
 end
 
-#__lx_plain? [*, addr:ptr | len:int] -> [* | flag:flag]
 # Whether an effect's item says nothing of the cell: x, x1, x2, ...
+[*, addr:ptr | len:int] -> [* | bool]
 word __lx_plain?
     let a n in
         n 0 == if 1 ret end
@@ -273,11 +273,11 @@ end
 #  Cells
 # ---------------------------------------------------------------------------
 
-#__lx_new [* | size:int] -> [* | addr:ptr]
 # Zeroed memory of the walk's.
+[* | size:int] -> [* | addr:ptr]
 word __lx_new __lx_ar @ swap arena_zalloc end
 
-#__lx_cell [*, name:ptr, name_len:int, kind:ptr | kind_len:int] -> [* | c:LxCell]
+[*, name:ptr, name_len:int, kind:ptr | kind_len:int] -> [* | c:LxCell]
 word __lx_cell
     let na nn ka kn in
         LxCell.size __lx_new
@@ -289,8 +289,8 @@ word __lx_cell
     end
 end
 
-#__lx_unknown [*] -> [* | st:LxNode]
 # A stack nothing is known of: cells enough for what the code takes.
+[*] -> [* | st:LxNode]
 word __lx_unknown
     1 __lx_gens+!
     0
@@ -306,9 +306,9 @@ word __lx_unknown
     end
 end
 
-#__lx_cannot [*, i:int, text:ptr | len:int] -> [*]
 # Token i cannot move with the selection: TEXT, a % in it the token, and
 # its line.
+[*, i:int, text:ptr | len:int] -> [*]
 word __lx_cannot
     let i a n in
         __lx_bad @ if ret end
@@ -322,8 +322,8 @@ word __lx_cannot
     end
 end
 
-#__lx_lose [*, why:ptr | len:int] -> [*]
 # The stack is not known after the token the walk is at.
+[*, why:ptr | len:int] -> [*]
 word __lx_lose
     let a n in
         __lx_st @ 0 == if ret end
@@ -332,7 +332,7 @@ word __lx_lose
     end
 end
 
-#__lx_push [* | c:LxCell] -> [*]
+[* | c:LxCell] -> [*]
 word __lx_push
     let c:LxCell in
         __lx_st @
@@ -347,8 +347,8 @@ word __lx_push
     end
 end
 
-#__lx_pop [*] -> [* | c:LxCell]
 # The top cell off.
+[*] -> [* | c:LxCell]
 word __lx_pop
     __lx_st @
     let st:LxNode in
@@ -365,14 +365,14 @@ word __lx_pop
     end
 end
 
-#__lx_taken_for [*, kind:ptr, kind_len:int | c:LxCell] -> [*]
 # Outside the selection a cell goes for the kind: a number the selection
 # leaves is given it, for as a word's output it has one.
+[*, kind:ptr, kind_len:int | c:LxCell] -> [*]
 word __lx_taken_for
     let kn n c:LxCell in
         # (an address found to be 0 is an int: only where the test is)
         c.tested@ if
-            c.tested@ __lx_s0 @ >= c.tested@ __lx_s1 @ <= and c __lx_narrowed? and kn n "int byte flag" __lx_in? and if
+            c.tested@ __lx_s0 @ >= c.tested@ __lx_s1 @ <= and c __lx_narrowed? and kn n "int bool" __lx_in? and if
                 c.tested@ "the value tested by % goes for a number after the selection, which only the test tells" __lx_cannot
             end
         end
@@ -380,9 +380,9 @@ word __lx_taken_for
     end
 end
 
-#__lx_returned [*] -> [*]
 # The word is left with the stack as it is: its numbers go for the kinds the
 # word's comment gives.
+[*] -> [*]
 word __lx_returned
     0
     8 for i in i __lx_peek dup if let c:LxCell in c.num@ c.tested@ or end else drop 0 end or end
@@ -401,8 +401,8 @@ word __lx_returned
     end
 end
 
-#__lx_take [*, name:ptr, name_len:int, kind:ptr | kind_len:int] -> [* | c:LxCell]
 # The top cell off, for a word that calls it NAME and wants the kind.
+[*, name:ptr, name_len:int, kind:ptr | kind_len:int] -> [* | c:LxCell]
 word __lx_take
     let na nn ka kn in
         __lx_pop
@@ -418,8 +418,8 @@ word __lx_take
     end
 end
 
-#__lx_peek [* | i:int] -> [* | c:LxCell]
 # The cell i below the top, which the code reads (0 when it is not known).
+[* | i:int] -> [* | c:LxCell]
 word __lx_peek
     let i in
         __lx_st @
@@ -432,14 +432,14 @@ word __lx_peek
     end
 end
 
-#__lx_float? [* | c:LxCell] -> [* | flag:flag]
+[* | c:LxCell] -> [* | bool]
 word __lx_float? let c:LxCell in c.kind@ c.kindn@ "float" streq end end
 
-#__lx_int? [* | c:LxCell] -> [* | flag:flag]
-word __lx_int? let c:LxCell in c.kind@ c.kindn@ "int byte flag" __lx_in? end end
+[* | c:LxCell] -> [* | bool]
+word __lx_int? let c:LxCell in c.kind@ c.kindn@ "int bool" __lx_in? end end
 
-#__lx_join_kind [*, a:LxCell | b:LxCell] -> [*, addr:ptr | len:int]
 # The kind of a cell that is one or the other ("": not known).
+[*, a:LxCell | b:LxCell] -> [*, addr:ptr | len:int]
 word __lx_join_kind
     let a:LxCell b:LxCell in
         a.kind@ a.kindn@ b.kind@ b.kindn@ streq if a.kind@ a.kindn@ ret end
@@ -452,7 +452,7 @@ word __lx_join_kind
     end
 end
 
-#__lx_join_cell [*, a:LxCell | b:LxCell] -> [* | c:LxCell]
+[*, a:LxCell | b:LxCell] -> [* | c:LxCell]
 word __lx_join_cell
     let a:LxCell b:LxCell in
         a b == if a ret end
@@ -464,8 +464,8 @@ word __lx_join_cell
     end
 end
 
-#__lx_join [*, a:LxNode | b:LxNode] -> [* | st:LxNode]
 # The stack where two ways meet (0: a way that does not get there).
+[*, a:LxNode | b:LxNode] -> [* | st:LxNode]
 word __lx_join
     let a:LxNode b:LxNode in
         a 0 == if b ret end
@@ -489,8 +489,8 @@ end
 #  Names
 # ---------------------------------------------------------------------------
 
-#__lx_local [*, decl:ptr, decl_len:int, how:int | from:int] -> [* | l:LxLocal]
 # A name declared (NAME or NAME:KIND), in scope from the token on.
+[*, decl:ptr, decl_len:int, how:int | from:int] -> [* | l:LxLocal]
 word __lx_local
     let a n how from in
         a n 58 _ll_cut
@@ -507,8 +507,8 @@ word __lx_local
     end
 end
 
-#__lx_find [*, name:ptr | name_len:int] -> [* | l:LxLocal]
 # The name in scope (0: none).
+[*, name:ptr | name_len:int] -> [* | l:LxLocal]
 word __lx_find
     let a n in
         __lx_scope @ da_len
@@ -523,12 +523,12 @@ word __lx_find
     end
 end
 
-#__lx_tuple? [*, kind:ptr | kind_len:int] -> [* | flag:flag]
-# Whether the kind is a tuple other than str (`kind Span (ptr int)`): more
+# Whether the kind is a tuple other than str (`type Span (ptr int)`): more
 # cells than one, which are not followed here.
+[*, kind:ptr | kind_len:int] -> [* | bool]
 word __lx_tuple?
     let a n in
-        n 0 == a n "int ptr flag float byte any str" __lx_in? or if 0 ret end
+        n 0 == a n "int ptr bool float any str" __lx_in? or if 0 ret end
         a n ll_find
         let d in
             d 0 < if 0 ret end
@@ -537,22 +537,22 @@ word __lx_tuple?
             let toks i in
                 i toks ll_ntoks >= if 0 ret end
                 ll_texts @ d 3 ll_def strlist_get toks i ll_text "(" streq
-                ll_texts @ d 3 ll_def strlist_get d 5 ll_def - swap d 5 ll_def + swap "kind" starts_with? and
+                ll_texts @ d 3 ll_def strlist_get d 5 ll_def - swap d 5 ll_def + swap "type" starts_with? and
             end
         end
     end
 end
 
-#__lx_str? [* | l:LxLocal] -> [* | flag:flag]
 # Whether it is a str: two cells.
+[* | l:LxLocal] -> [* | bool]
 word __lx_str? let l:LxLocal in l.kind@ l.kindn@ "str" streq end end
 
-#__lx_use [*, l:LxLocal | how:int] -> [*]
 # A use of it at the token the walk is at.
+[*, l:LxLocal | how:int] -> [*]
 word __lx_use let l:LxLocal how in l.uses@ __lx_k @ da_push how da_push l.uses! end end
 
-#__lx_unscope [* | n:int] -> [*]
 # The names after the first n go out of scope here.
+[* | n:int] -> [*]
 word __lx_unscope
     let n in
         __lx_scope @ da_len n - 0 max for i in __lx_scope @ n i + da_get __lx_k @ LxLocal.to! end
@@ -560,8 +560,8 @@ word __lx_unscope
     end
 end
 
-#__lx_part_name [*, name:ptr, name_len:int, part:ptr | part_len:int] -> [*, addr:ptr | len:int]
 # "NAMEPART", a string of the walk's.
+[*, name:ptr, name_len:int, part:ptr | part_len:int] -> [*, addr:ptr | len:int]
 word __lx_part_name
     let a n b m in
         n m + __lx_new
@@ -569,8 +569,8 @@ word __lx_part_name
     end
 end
 
-#__lx_named [*, l:LxLocal, part:ptr, part_len:int, kind:ptr | kind_len:int] -> [* | c:LxCell]
 # A cell read from it.
+[*, l:LxLocal, part:ptr, part_len:int, kind:ptr | kind_len:int] -> [* | c:LxCell]
 word __lx_named
     let l:LxLocal pa pn ka kn in
         l.name@ l.namen@ ka kn __lx_cell
@@ -581,8 +581,8 @@ word __lx_named
     end
 end
 
-#__lx_read [* | l:LxLocal] -> [*]
 # NAME: what it holds, on the stack.
+[* | l:LxLocal] -> [*]
 word __lx_read
     let l:LxLocal in
         l __lx_str? if
@@ -595,10 +595,10 @@ word __lx_read
     end
 end
 
-#__lx_kind_of! [*, l:LxLocal | c:LxCell] -> [*]
 # The local holds the cell: its kind the cell's when it has none (not a 0's,
 # which goes for an address too, nor that of a number that may be a float's
 # bits).
+[*, l:LxLocal | c:LxCell] -> [*]
 word __lx_kind_of!
     let l:LxLocal c:LxCell in
         l.kindn@ 0 == if c.kind@ l.kind! c.kindn@ l.kindn! end
@@ -606,8 +606,8 @@ word __lx_kind_of!
     end
 end
 
-#__lx_bind [*, l:LxLocal, part:ptr | part_len:int] -> [*]
 # The top cell taken into it.
+[*, l:LxLocal, part:ptr | part_len:int] -> [*]
 word __lx_bind
     let l:LxLocal pa pn in
         "" "" __lx_take
@@ -620,8 +620,8 @@ word __lx_bind
     end
 end
 
-#__lx_bind_str [* | l:LxLocal] -> [*]
 # The top two cells taken into a str.
+[* | l:LxLocal] -> [*]
 word __lx_bind_str
     let l:LxLocal in
         "" "int" __lx_take "" "ptr" __lx_take
@@ -640,8 +640,8 @@ end
 #  Blocks
 # ---------------------------------------------------------------------------
 
-#__lx_enter [*, kind:int | open:int] -> [* | up:LxPart]
 # A branch of the block that token OPEN starts; the one around it.
+[*, kind:int | open:int] -> [* | up:LxPart]
 word __lx_enter
     __lx_part @
     let kind open up in
@@ -651,8 +651,8 @@ word __lx_enter
     end
 end
 
-#__lx_leave [* | up:LxPart] -> [*]
 # Out of the block, whose last token is the one the walk is at.
+[* | up:LxPart] -> [*]
 word __lx_leave
     let up:LxPart in
         __lx_parts @
@@ -671,8 +671,8 @@ word __lx_leave
     end
 end
 
-#__lx_mark [*] -> [*]
 # The token the walk is at: its branch noted, the selection's ends seen.
+[*] -> [*]
 word __lx_mark
     __lx_part @ __lx_parts @ __lx_k @ __lx_from @ - 8 * + swap !
     __lx_k @ __lx_s0 @ == if
@@ -685,17 +685,17 @@ word __lx_mark
     end
 end
 
-#__lx_step_to [* | i:int] -> [*]
 # On to token i, each one on the way marked.
+[* | i:int] -> [*]
 word __lx_step_to
     let i in
         while __lx_k @ i < __lx_k @ __lx_to @ < and do 1 __lx_k+! __lx_mark end
     end
 end
 
-#__lx_expect [*, word:ptr | len:int] -> [* | ok:flag]
 # Past the word that ends a branch; when it is another one, or the text's
 # end, the blocks are not understood.
+[*, word:ptr | len:int] -> [* | ok:bool]
 word __lx_expect
     let a n in
         __lx_k @ __lx_to @ < and-if __lx_k @ a n __lx_is? end if 1 ret end
@@ -704,15 +704,15 @@ word __lx_expect
     end
 end
 
-#__lx_pass [*] -> [*]
 # Past the token the walk is at.
+[*] -> [*]
 word __lx_pass __lx_k @ 1 + __lx_step_to end
 
 const LX_ELIF 1         # __lx_run's modes: the code between an elif and its if
 const LX_CLAUSE 2       # a match's clause, or its guard
 
-#__lx_stop? [* | mode:int] -> [* | flag:flag]
 # Whether the token the walk is at ends the code around it.
+[* | mode:int] -> [* | bool]
 word __lx_stop?
     let mode in
         __lx_toks @ __lx_k @ 4 ll_tok
@@ -736,16 +736,16 @@ word __lx_stop?
     end
 end
 
-#__lx_run [* | mode:int] -> [*]
 # The code from the token the walk is at up to the one that ends it.
+[* | mode:int] -> [*]
 word __lx_run
     let mode in
         while __lx_k @ __lx_to @ < and-if mode __lx_stop? not end do __lx_token end
     end
 end
 
-#__lx_if [*] -> [*]
 # The if at the token: its branches, one after another.
+[*] -> [*]
 word __lx_if
     __lx_k @ 0
     let open out in
@@ -779,9 +779,9 @@ word __lx_if
     __lx_pass
 end
 
-#__lx_loop_body [*, open:int, up:LxPart, after:LxNode, end:ptr | end_len:int] -> [*]
 # A loop's body, from the token after the one the walk is at to its end; the
 # stack after the loop is AFTER, or what its breaks leave.
+[*, open:int, up:LxPart, after:LxNode, end:ptr | end_len:int] -> [*]
 word __lx_loop_body
     __lx_brk @ __lx_loop @
     let open up after ea en brk loop in
@@ -796,7 +796,7 @@ word __lx_loop_body
     end
 end
 
-#__lx_while [*] -> [*]
+[*] -> [*]
 word __lx_while
     __lx_k @ dup LR_LOOP swap __lx_enter
     let open up in
@@ -811,8 +811,8 @@ word __lx_while
     __lx_pass
 end
 
-#__lx_for [*] -> [*]
 # The for, range or foreach at the token.
+[*] -> [*]
 word __lx_for
     __lx_k @ dup __lx_text __lx_scope @ da_len __lx_rs @ da_len
     let open a n scope rs in
@@ -851,15 +851,15 @@ word __lx_for
     __lx_pass
 end
 
-#__lx_begin [*] -> [*]
+[*] -> [*]
 word __lx_begin
     __lx_k @ dup LR_LOOP swap __lx_enter
     let open up in open up 0 "again" __lx_loop_body end
     __lx_pass
 end
 
-#__lx_let [*] -> [*]
 # The let at the token, and its body.
+[*] -> [*]
 word __lx_let
     __lx_k @
     __lx_scope @ da_len __lx_rs @ da_len 8 da_new
@@ -892,8 +892,8 @@ word __lx_let
     __lx_pass
 end
 
-#__lx_named_str [* | l:LxLocal] -> [*]
 # The local is a str.
+[* | l:LxLocal] -> [*]
 word __lx_named_str
     let l:LxLocal in
         l.namen@ 4 + __lx_new let p in
@@ -905,8 +905,8 @@ word __lx_named_str
     end
 end
 
-#__lx_match [*] -> [*]
 # The match at the token: each clause from the stack without the value.
+[*] -> [*]
 word __lx_match
     __lx_k @ __lx_st @ 0 __lx_scope @ da_len 0 0 0
     let open before out scope dflt text name in
@@ -962,7 +962,7 @@ word __lx_match
     __lx_pass
 end
 
-#__lx_defer [*] -> [*]
+[*] -> [*]
 word __lx_defer
     __lx_k @ __lx_st @ __lx_rs @ da_len
     let open st rs in
@@ -979,8 +979,8 @@ word __lx_defer
     __lx_pass
 end
 
-#__lx_and_if [*] -> [*]
 # The and-if or or-if at the token: its body, or the cell it leaves without.
+[*] -> [*]
 word __lx_and_if
     "" "" __lx_take drop __lx_st @
     LR_BRANCH __lx_k @ __lx_enter
@@ -996,8 +996,8 @@ word __lx_and_if
     __lx_pass
 end
 
-#__lx_arena [*] -> [*]
 # The arena-scope or task-group at the token.
+[*] -> [*]
 word __lx_arena
     LR_LET __lx_k @ __lx_enter
     __lx_rs @ da_len
@@ -1010,8 +1010,8 @@ word __lx_arena
     __lx_pass
 end
 
-#__lx_try [*] -> [*]
 # The try at the token, its catch and its finally.
+[*] -> [*]
 word __lx_try
     __lx_k @ __lx_st @ 0
     let open before out in
@@ -1037,8 +1037,8 @@ word __lx_try
     __lx_pass
 end
 
-#__lx_ifdef [*] -> [*]
 # The ifdef or ifndef at the token, up to its endif.
+[*] -> [*]
 word __lx_ifdef
     __lx_k @ __lx_st @
     let open before in
@@ -1057,8 +1057,8 @@ word __lx_ifdef
     __lx_pass
 end
 
-#__lx_list [*, open:int, close:ptr | len:int] -> [*]
 # A list's values, from its bracket: one cell, its address.
+[*, open:int, close:ptr | len:int] -> [*]
 word __lx_list
     let open ca cn in
         __lx_st @ LR_LIST open __lx_enter
@@ -1077,8 +1077,8 @@ word __lx_list
     __lx_pass
 end
 
-#__lx_parens [* | open:int] -> [* | close:int]
 # The ) that closes the parenthesis at the token.
+[* | open:int] -> [* | close:int]
 word __lx_parens
     let i in
         0
@@ -1091,8 +1091,8 @@ word __lx_parens
     end
 end
 
-#__lx_quot [*] -> [*]
 # The q( ... ) at the token: a cell; the names before its | are copied.
+[*] -> [*]
 word __lx_quot
     __lx_k @ LR_HEAD over __lx_enter
     let open up in
@@ -1121,8 +1121,8 @@ end
 #  A token's work
 # ---------------------------------------------------------------------------
 
-#__lx_shuffle [*, name:ptr | name_len:int] -> [* | done:flag]
 # The stack words: the same cells, in another order.
+[*, name:ptr | name_len:int] -> [* | done:bool]
 word __lx_shuffle
     let a n in
         a n "dup" streq if __lx_pop dup __lx_push __lx_push 1 ret end
@@ -1164,9 +1164,9 @@ word __lx_shuffle
     end
 end
 
-#__lx_float_bits [* | c:LxCell] -> [*]
 # An operator takes the cell and a float: a number written there is taken as
 # the float's bits, which one that a word leaves is not.
+[* | c:LxCell] -> [*]
 word __lx_float_bits
     let c:LxCell in
         c.num@ if
@@ -1177,8 +1177,8 @@ word __lx_float_bits
     end
 end
 
-#__lx_arith [*, name:ptr | name_len:int] -> [* | done:flag]
 # The operators, whose result has a kind their operands say.
+[*, name:ptr | name_len:int] -> [* | done:bool]
 word __lx_arith
     let a n in
         a n "+ - * / % min max == != < > <= >=" __lx_in? not if 0 ret end
@@ -1189,9 +1189,9 @@ word __lx_arith
                 x.kindn@ 0 == if "float" x.wkindn! x.wkind! end
                 y.kindn@ 0 == if "float" y.wkindn! y.wkind! end
                 x __lx_float_bits y __lx_float_bits
-                a n "== != < > <= >=" __lx_in? if "flag" "flag" else "" "float" end __lx_cell __lx_push 1 ret
+                a n "== != < > <= >=" __lx_in? if "flag" "bool" else "" "float" end __lx_cell __lx_push 1 ret
             end
-            a n "== != < > <= >=" __lx_in? if y.lit?@ y.lit@ 0 == and if __lx_k @ x.tested! end "flag" "flag" __lx_cell __lx_push 1 ret end
+            a n "== != < > <= >=" __lx_in? if y.lit?@ y.lit@ 0 == and if __lx_k @ x.tested! end "flag" "bool" __lx_cell __lx_push 1 ret end
             a n "+ -" __lx_in? if
                 x.kindn@ 0 == y.kindn@ 0 == or if ""
                 else
@@ -1211,8 +1211,8 @@ word __lx_arith
     end
 end
 
-#__lx_memory [*, name:ptr | name_len:int] -> [* | done:flag]
 # @, ! and +! on a local's address are the local's own.
+[*, name:ptr | name_len:int] -> [* | done:bool]
 word __lx_memory
     let a n in
         a n "@" streq if
@@ -1240,8 +1240,8 @@ word __lx_memory
     end
 end
 
-#__lx_format [*, addr:ptr | len:int] -> [* | n:int]
 # The cells a printf format takes (its text as written), -1 with a %v.
+[*, addr:ptr | len:int] -> [* | n:int]
 word __lx_format
     0 0
     let a n i cells in
@@ -1267,8 +1267,8 @@ word __lx_format
     end
 end
 
-#__lx_rstack [*, name:ptr | name_len:int] -> [* | done:flag]
 # The return stack's words; in the selection they reach only what it put there.
+[*, name:ptr | name_len:int] -> [* | done:bool]
 word __lx_rstack
     let a n in
         a n ">r r> r@ rdrop rswap rpick" __lx_in? not if 0 ret end
@@ -1297,9 +1297,9 @@ word __lx_rstack
     end
 end
 
-#__lx_counted [*, name:ptr | name_len:int] -> [* | done:flag]
 # The words whose work the literal before them says: pick, syscall,
 # loop-index.
+[*, name:ptr | name_len:int] -> [* | done:bool]
 word __lx_counted
     let a n in
         a n "pick syscall loop-index" __lx_in? not if 0 ret end
@@ -1331,8 +1331,8 @@ word __lx_counted
     end
 end
 
-#__lx_leaving [*, name:ptr | name_len:int] -> [* | done:flag]
 # ret, break and continue, and their kin.
+[*, name:ptr | name_len:int] -> [* | done:bool]
 word __lx_leaving
     let a n in
         # (in compile-time code exit leaves the word too)
@@ -1363,9 +1363,9 @@ word __lx_leaving
     end
 end
 
-#__lx_is_one [*] -> [*]
 # The is? at the token (is.sl): its value for a flag; a local among the
 # elements is read.  The elements are no code, as a match's pattern is none.
+[*] -> [*]
 word __lx_is_one
     LR_HEAD __lx_k @ __lx_enter
     __lx_k @ 2 + __lx_step_to
@@ -1379,8 +1379,8 @@ word __lx_is_one
     __lx_pass
 end
 
-#__lx_block [*, name:ptr | name_len:int] -> [* | done:flag]
 # The blocks: from the word that opens one to after its end.
+[*, name:ptr | name_len:int] -> [* | done:bool]
 word __lx_block
     let a n in
         a n "if" streq if __lx_if 1 ret end
@@ -1404,8 +1404,8 @@ word __lx_block
     end
 end
 
-#__lx_field_kind [* | d:int] -> [*, kind:ptr | kind_len:int]
 # The kind of what a struct's word S.F@ leaves, from the field's type.
+[* | d:int] -> [*, kind:ptr | kind_len:int]
 word __lx_field_kind
     let d in
         d ll_def_name + 1 - u8@ 64 != if "" ret end
@@ -1424,8 +1424,8 @@ word __lx_field_kind
                     end
                     a n "f32 f64 float double" __lx_in? if "float" ret end
                     a n "i8 i16 i32 i64 u16 u32 u64 int long short" __lx_in? if "int" ret end
-                    a n "u8 byte char" __lx_in? if "byte" ret end
-                    a n "ptr flag" __lx_in? if a n ret end
+                    a n "u8 char" __lx_in? if "int" ret end
+                    a n "ptr bool" __lx_in? if a n ret end
                     n 1 > and-if a n + 1 - u8@ 42 == end if a n 1 - __lx_name? if a n 1 - else "ptr" end ret end
                     a n __lx_name? if a n else "" end
                 end
@@ -1434,9 +1434,9 @@ word __lx_field_kind
     end
 end
 
-#__lx_inner_field [*, word:ptr, word_len:int, field:ptr, field_len:int, type:ptr | type_len:int] -> [* | d:int]
 # When a struct's word S.FIELD.F@ is for a field of the struct TYPE in it:
 # the definition of TYPE.F@ (-2: not found); -1 when it is FIELD's own.
+[*, word:ptr, word_len:int, field:ptr, field_len:int, type:ptr | type_len:int] -> [* | d:int]
 word __lx_inner_field
     let wa wn fa fn ta tn in
         wa wn 46 index_of_byte 1 +
@@ -1449,8 +1449,8 @@ word __lx_inner_field
     end
 end
 
-#__lx_item [*, addr:ptr | len:int] -> [*, name:ptr, name_len:int, kind:ptr | kind_len:int]
 # An effect's item: NAME or NAME:KIND, or a C parameter (char *s).
+[*, addr:ptr | len:int] -> [*, name:ptr, name_len:int, kind:ptr | kind_len:int]
 word __lx_item
     let a n in
         a n 58 index_of_byte
@@ -1474,9 +1474,9 @@ word __lx_item
     end
 end
 
-#__lx_effect_items [* | d:int] -> [*, ins:ptr, outs:ptr | ok:flag]
 # The items of a word's effect, its comment's or its body's: not ok when it
 # varies, or has a kind of more cells than one.
+[* | d:int] -> [*, ins:ptr, outs:ptr | ok:bool]
 word __lx_effect_items
     let d in
         d ll_effect dup 0 == if 2drop __lx_part @ if d __lx_infer else "" end end d ll_def_name _ll_items
@@ -1492,9 +1492,9 @@ word __lx_effect_items
     end
 end
 
-#__lx_call [*, d:int | self:LxLocal] -> [*]
 # A call of the definition: what its effect says.  SELF is the let local
 # whose field it reads or sets (0: none).
+[*, d:int | self:LxLocal] -> [*]
 word __lx_call
     let d self:LxLocal in
         d 2 ll_def
@@ -1503,7 +1503,7 @@ word __lx_call
         end
         d __lx_effect_items
         let ins outs ok in
-            ok not if "what % does to the stack is not known: it has no effect comment, or one that varies" __lx_lose ret end
+            ok not if "what % does to the stack is not known: it has no effect, or one that varies" __lx_lose ret end
             ins strlist_len
             let i in
                 while i do
@@ -1542,9 +1542,9 @@ word __lx_call
     end
 end
 
-#__lx_formatted [* | d:int] -> [* | done:flag]
 # A call of a word that takes a printf format: the format right before it
 # says how many cells.
+[* | d:int] -> [* | done:bool]
 word __lx_formatted
     let d in
         d ll_effect 2dup "args ..." index_of
@@ -1577,8 +1577,8 @@ word __lx_formatted
     end
 end
 
-#__lx_syscall [*, d:int, name:ptr | name_len:int] -> [* | done:flag]
 # linux.sl's syscall.NAME: as many cells as syscall.NAME.argc says.
+[*, d:int, name:ptr | name_len:int] -> [* | done:bool]
 word __lx_syscall
     let d a n in
         a n "syscall." starts_with? d 2 ll_def LD_MACRO == and not if 0 ret end
@@ -1593,7 +1593,7 @@ word __lx_syscall
     end
 end
 
-#__lx_literal [*, kind:ptr, kind_len:int, value:int | known:flag] -> [*]
+[*, kind:ptr, kind_len:int, value:int | known:bool] -> [*]
 word __lx_literal
     let ka kn v k in
         "" ka kn __lx_cell
@@ -1601,8 +1601,8 @@ word __lx_literal
     end
 end
 
-#__lx_const [* | d:int] -> [*]
 # A const: the literal after its name.
+[* | d:int] -> [*]
 word __lx_const
     let d in
         d 3 ll_def
@@ -1627,8 +1627,8 @@ word __lx_const
     end
 end
 
-#__lx_name [*, name:ptr | name_len:int] -> [* | done:flag]
 # A word that names a local, one of its parts, or sets it.
+[*, name:ptr | name_len:int] -> [* | done:bool]
 word __lx_name
     let a n in
         n 1 > and-if a u8@ '&' == end if
@@ -1677,8 +1677,8 @@ word __lx_name
     end
 end
 
-#__lx_leaves? [* | d:int] -> [* | flag:flag]
 # Whether the word does not come back.
+[* | d:int] -> [* | bool]
 word __lx_leaves?
     let d in
         d 2 ll_def LD_WORD == d 2 ll_def LD_ASM == or not if 0 ret end
@@ -1688,8 +1688,8 @@ word __lx_leaves?
     end
 end
 
-#__lx_as [*] -> [*]
 # as KIND: the top cell is of the kind.
+[*] -> [*]
 word __lx_as
     __lx_k @ 1 + __lx_step_to
     __lx_k @ __lx_text
@@ -1704,8 +1704,8 @@ word __lx_as
     end
 end
 
-#__lx_word [*] -> [*]
 # The word at the token (no block's).
+[*] -> [*]
 word __lx_word
     __lx_k @ __lx_text
     let a n in
@@ -1747,8 +1747,8 @@ word __lx_word
     end
 end
 
-#__lx_token [*] -> [*]
 # The token the walk is at, and the block it opens.
+[*] -> [*]
 word __lx_token
     __lx_toks @ __lx_k @ 4 ll_tok
     match
@@ -1779,9 +1779,9 @@ end
 #  The walk
 # ---------------------------------------------------------------------------
 
-#__lx_mods [* | d:int] -> [* | bits:int]
 # The word's modifiers that the new word has too: 1 inline, 2 compile-only,
 # 4 wrapping.
+[* | d:int] -> [* | bits:int]
 word __lx_mods
     let d in
         0 d __lx_def_tok 1 -
@@ -1802,12 +1802,12 @@ word __lx_mods
     end
 end
 
-#__lx_def_tok [* | d:int] -> [* | i:int]
 # The token that defines d (its `word`), in its file.
+[* | d:int] -> [* | i:int]
 word __lx_def_tok let d in d 3 ll_def d 5 ll_def ll_tok_index end end
 
-#__lx_walk_end [*] -> [*]
 # Gives back what a walk made.
+[*] -> [*]
 word __lx_walk_end
     __lx_ar @ 0 == if ret end
     __lx_locals @ da_len for i in __lx_locals @ i da_get LxLocal.uses@ da_free end
@@ -1816,8 +1816,8 @@ word __lx_walk_end
     __lx_bad @ if __lx_bad @ __lx_badn @ str_free 0 __lx_bad! end
 end
 
-#__lx_walk [*, d:int, s0:int | s1:int] -> [*]
 # Goes through the word's body, the selection its tokens s0 to s1.
+[*, d:int, s0:int | s1:int] -> [*]
 word __lx_walk
     __lx_s1! __lx_s0!
     let d in
@@ -1847,8 +1847,8 @@ word __lx_walk
     end
 end
 
-#__lx_state [*] -> [* | cells:ptr]
 # The cells of a walk.
+[*] -> [* | cells:ptr]
 word __lx_state
     32 da_new
     __lx_ar da_push __lx_f da_push __lx_a da_push __lx_n da_push __lx_toks da_push __lx_k da_push
@@ -1859,16 +1859,16 @@ word __lx_state
     __lx_d da_push __lx_badn da_push __lx_rets da_push __lx_retst da_push __lx_ct da_push
 end
 
-#__lx_inferred [* | d:int] -> [*, effect:ptr | len:int]
 # What __lx_infer found.
+[* | d:int] -> [*, effect:ptr | len:int]
 word __lx_inferred
     8 * __lx_effects @ + @
     let r:ptr in r -1 == if "" else r 8 + r @ end end
 end
 
-#__lx_infer [* | d:int] -> [*, effect:ptr | len:int]
-# The effect of a word without an effect comment, from its body ("": it
+# The effect of a word without an effect, from its body ("": it
 # cannot be told); found once for each analysis.
+[* | d:int] -> [*, effect:ptr | len:int]
 word __lx_infer
     let d in
         __lx_effects @ 0 == if
@@ -1912,8 +1912,8 @@ word __lx_infer
     end
 end
 
-#__lx_effects_free [*] -> [*]
 # Forgets the effects found.
+[*] -> [*]
 word __lx_effects_free
     __lx_effects @ if
         __lx_neffects @ for i in __lx_effects @ i 8 * + @ dup 0 != over -1 != and if hfree else drop end end
@@ -1925,15 +1925,15 @@ end
 #  The plan
 # ---------------------------------------------------------------------------
 
-#__lx_no [*, p:LxPlan, text:ptr | len:int] -> [*]
 # It cannot be done: TEXT (a string of its own) says why.
+[*, p:LxPlan, text:ptr | len:int] -> [*]
 word __lx_no let p:LxPlan a n in p.why@ if a n str_free else a p.why! n p.whyn! end end end
 
-#__lx_say_no [*, p:LxPlan, text:ptr | len:int] -> [*]
+[*, p:LxPlan, text:ptr | len:int] -> [*]
 word __lx_say_no str_copy __lx_no end
 
-#__lx_no_at [*, p:LxPlan, i:int, text:ptr | len:int] -> [*]
 # The same, with token i for each % of the text, and its line.
+[*, p:LxPlan, i:int, text:ptr | len:int] -> [*]
 word __lx_no_at
     let p i a n in
         __lx_bad @ __lx_badn @ 0 __lx_bad!
@@ -1943,11 +1943,11 @@ word __lx_no_at
     end
 end
 
-#__lx_part_at [* | i:int] -> [* | p:LxPart]
 # The branch before token i.
+[* | i:int] -> [* | p:LxPart]
 word __lx_part_at __lx_from @ - 8 * __lx_parts @ + @ end
 
-#__lx_opener? [* | i:int] -> [* | flag:flag]
+[* | i:int] -> [* | bool]
 word __lx_opener?
     let i in
         i __lx_word? not if 0 ret end
@@ -1959,8 +1959,8 @@ word __lx_opener?
     end
 end
 
-#__lx_not_whole [*, p:LxPlan, s0:int | s1:int] -> [*]
 # Says which block the selection cuts.
+[*, p:LxPlan, s0:int | s1:int] -> [*]
 word __lx_not_whole
     8 da_new
     let p:LxPlan s0 s1 open in
@@ -2001,9 +2001,9 @@ word __lx_not_whole
     end
 end
 
-#__lx_tail? [*, s0:int | s1:int] -> [* | flag:flag]
 # Whether nothing runs in the word after the selection, so that a ret in it
 # means the same in a word of its own.
+[*, s0:int | s1:int] -> [* | bool]
 word __lx_tail?
     swap __lx_part_at
     let e p:LxPart in
@@ -2022,9 +2022,9 @@ word __lx_tail?
     end
 end
 
-#__lx_live? [*, l:LxLocal, s0:int | s1:int] -> [* | flag:flag]
 # Whether the local is read after the selection: later in the text, in a loop
 # around it, or by a defer.
+[*, l:LxLocal, s0:int | s1:int] -> [* | bool]
 word __lx_live?
     let l:LxLocal s0 s1 in
         s0 __lx_part_at
@@ -2057,8 +2057,8 @@ word __lx_live?
     end
 end
 
-#__lx_tally [*, l:LxLocal, b0:int, b1:int | how:int] -> [* | n:int]
 # How many uses of that kind the local has in the tokens b0 to b1.
+[*, l:LxLocal, b0:int, b1:int | how:int] -> [* | n:int]
 word __lx_tally
     let l:LxLocal b0 b1 how in
         0
@@ -2068,8 +2068,8 @@ word __lx_tally
     end
 end
 
-#__lx_sets? [*, name:ptr, name_len:int | l:LxLocal] -> [* | flag:flag]
 # The text is NAME! or NAME+! of the local's name.
+[*, name:ptr, name_len:int | l:LxLocal] -> [* | bool]
 word __lx_sets?
     let a n l:LxLocal in
         a n ll_local_set for cut in a n 1 - cut - l.name@ l.namen@ streq if 1 ret end end
@@ -2077,12 +2077,12 @@ word __lx_sets?
     end
 end
 
-#__lx_uses [*, l:LxLocal, b0:int | b1:int] -> [* | n:int]
 # How many times the tokens name the local.
+[*, l:LxLocal, b0:int | b1:int] -> [* | n:int]
 word __lx_uses let l b0 b1 in 0 LU_ADD 1 + for i in l b0 b1 i __lx_tally + end end end
 
-#__lx_use_at [* | k:int] -> [*, l:LxLocal | how:int]
 # The local token k uses, and how (0 -1: none).
+[* | k:int] -> [*, l:LxLocal | how:int]
 word __lx_use_at
     let k in
         __lx_locals @ da_len for i in
@@ -2097,12 +2097,12 @@ word __lx_use_at
     end
 end
 
-#__lx_outer? [*, l:LxLocal | b0:int] -> [* | flag:flag]
 # Whether the local is declared before token b0 and in scope there.
+[*, l:LxLocal | b0:int] -> [* | bool]
 word __lx_outer? let l:LxLocal b0 in l.from@ b0 <= l.to@ b0 > and end end
 
-#__lx_pass_locals [*, p:LxPlan, b0:int | b1:int] -> [*]
 # How each local of the word gets into the new one, and which come back.
+[*, p:LxPlan, b0:int | b1:int] -> [*]
 word __lx_pass_locals
     let p:LxPlan b0 b1 in
         __lx_locals @ da_len for i in
@@ -2137,13 +2137,13 @@ word __lx_pass_locals
     end
 end
 
-#__lx_cat [*, a:ptr, a_len:int, b:ptr | b_len:int] -> [*, addr:ptr | len:int]
 # str_cat that frees its first string.
+[*, a:ptr, a_len:int, b:ptr | b_len:int] -> [*, addr:ptr | len:int]
 word __lx_cat let a n b m in a n b m str_cat a n str_free end end
 
-#__lx_strip_sets [*, p:LxPlan, b0:int, b1:int | post:ptr] -> [* | b1:int]
 # The stores into locals at the end of the selection stay with the caller:
 # their text (NAME!) to POST.
+[*, p:LxPlan, b0:int, b1:int | post:ptr] -> [* | b1:int]
 word __lx_strip_sets
     0
     let p b0 b1 post n in
@@ -2169,10 +2169,10 @@ word __lx_strip_sets
     end
 end
 
-#__lx_strip_reads [*, b0:int, b1:int | pre:ptr] -> [* | b0:int]
 # When the selection starts with all the locals it uses, each used once: they
 # stay with the caller (their text to PRE), and the new word finds them on the
 # stack.
+[*, b0:int, b1:int | pre:ptr] -> [* | b0:int]
 word __lx_strip_reads
     let b0 b1 pre in
         b0
@@ -2201,8 +2201,8 @@ word __lx_strip_reads
     end
 end
 
-#__lx_unique [*, name:ptr, name_len:int | names:ptr] -> [*, addr:ptr | len:int]
 # The name, with a number after it when NAMES (a string list) has it.
+[*, name:ptr, name_len:int | names:ptr] -> [*, addr:ptr | len:int]
 word __lx_unique
     let a n names in
         names a n strlist_contains? not if a n ret end
@@ -2221,8 +2221,9 @@ word __lx_unique
     end
 end
 
-#__lx_items [*, names:ptr | kinds:ptr] -> [* | items:ptr]
-# The effect's items: NAME or NAME:KIND, a str's two cells as one.
+# The effect's items: NAME or NAME:KIND, a str's two cells as one, `:KIND`
+# for one that has no name.
+[*, names:ptr | kinds:ptr] -> [* | items:ptr]
 word __lx_items
     strlist_new
     let names kinds items in
@@ -2239,6 +2240,7 @@ word __lx_items
                         # (a part of a str alone: s_len)
                         a n 46 index_of_byte
                         let c in c 0 > if a c "_" __lx_part_name a c + 1 + n c - 1 - __lx_part_name n! a! end end
+                        n 0 == kn 0 == and if "any" kn! ka! end
                         kn if a n ":" __lx_part_name ka kn __lx_part_name n! a! end
                         items a n strlist_push items!
                     end
@@ -2250,16 +2252,16 @@ word __lx_items
     end
 end
 
-#__lx_side [*, sb:ptr, items:ptr | ins:ptr] -> [* | sb:ptr]
 # A side of an effect, `[*, a:ptr | n:int]`.  An item without a type is the input of its
 # name, or of any.
+[*, sb:ptr, items:ptr | ins:ptr] -> [* | sb:ptr]
 word __lx_side
     let sb items ins in
         sb "[*" strbuf_append drop
         items strlist_len for i in
             sb i 1 + items strlist_len == if " | " else ", " end strbuf_append drop
             items i strlist_get let a n in
-                sb a n strbuf_append drop
+                sb a n ":" strip_prefix drop strbuf_append drop
                 a n 58 index_of_byte 0 < if
                     ":any" let t tn in
                         ins strlist_len for k in
@@ -2276,8 +2278,8 @@ word __lx_side
     end
 end
 
-#__lx_cells [*, st:LxNode | low:int] -> [* | cells:ptr]
 # The stack's cells above the depth, the deepest first.
+[*, st:LxNode | low:int] -> [* | cells:ptr]
 word __lx_cells
     8 da_new
     let st:LxNode low cells in
@@ -2290,8 +2292,8 @@ word __lx_cells
     end
 end
 
-#__lx_letter [*, a:ptr | b:ptr] -> [*, addr:ptr | len:int]
 # A letter that is in neither list of names (a, a2 ... once all are).
+[*, a:ptr | b:ptr] -> [*, addr:ptr | len:int]
 word __lx_letter
     let a b in
         "abcdefghijklmnopqrstuvwxyz"
@@ -2302,9 +2304,9 @@ word __lx_letter
     end
 end
 
-#__lx_in_name [*, c:LxCell | names:ptr] -> [*, addr:ptr | len:int]
 # What an input is called: as the selection names it, as the code before it
 # does, as the word that takes it does, else n for a number or a letter.
+[*, c:LxCell | names:ptr] -> [*, addr:ptr | len:int]
 word __lx_in_name
     let c:LxCell names in
         c.boundn@ if c.bound@ c.boundn@
@@ -2316,14 +2318,14 @@ word __lx_in_name
     end
 end
 
-#__lx_narrowed? [* | c:LxCell] -> [* | flag:flag]
 # Whether a test against 0 may have given it another kind somewhere (an
 # address or a descriptor is an int where it is none).
+[* | c:LxCell] -> [* | bool]
 word __lx_narrowed?
     let c:LxCell in c.tested@ c __lx_int? not and c __lx_float? not and end
 end
 
-#__lx_in_kind [* | c:LxCell] -> [*, kind:ptr | kind_len:int]
+[* | c:LxCell] -> [*, kind:ptr | kind_len:int]
 word __lx_in_kind
     let c:LxCell in
         # (a number goes for more than one kind)
@@ -2333,18 +2335,18 @@ word __lx_in_kind
     end
 end
 
-#__lx_kept_kind? [* | l:LxLocal] -> [* | flag:flag]
 # Whether what the local holds after the selection has the kind it had
 # before.
+[* | l:LxLocal] -> [* | bool]
 word __lx_kept_kind?
     let l:LxLocal in
         l __lx_s0 @ __lx_s1 @ LU_SET __lx_tally l __lx_s0 @ __lx_s1 @ LU_ADD __lx_tally or 0 == l.kind@ l.kindn@ "int byte flag float" __lx_in? or
     end
 end
 
-#__lx_effect [*, p:LxPlan | sb:ptr] -> [* | sb:ptr]
 # The new word's effect, "[...] -> [...]", from the stack before and after
 # the selection and the locals it is given; the plan's counts and kinds.
+[*, p:LxPlan | sb:ptr] -> [* | sb:ptr]
 word __lx_effect
     __lx_snap0 @ __lx_low @ __lx_cells
     __lx_snap1 @ dup 0 == if drop __lx_retst @ end __lx_low @ __lx_cells
@@ -2391,8 +2393,7 @@ word __lx_effect
                     elif if on c.name@ c.namen@ strlist_push on! ok "" strlist_push ok!
                     else
                         c.namen@ if c.name@ c.namen@ taken __lx_unique on __lx_unique
-                        elif outs da_len 1 == if "x" taken __lx_unique
-                        else taken on __lx_letter end
+                        else "" end
                         let a n in on a n strlist_push on! end
                         ok c.num@ if c.okind@ c.okindn@ elif c __lx_narrowed? if "" else c.kind@ c.kindn@ end 2dup "any" streq if 2drop "" end strlist_push ok!
                     end
@@ -2425,12 +2426,12 @@ word __lx_effect
     end
 end
 
-#__lx_newlines [*, from:int | to:int] -> [* | n:int]
 # The newlines between two places of the text.
+[*, from:int | to:int] -> [* | n:int]
 word __lx_newlines let s e in __lx_a @ s + e s - 0 max 10 count_byte end end
 
-#__lx_indent [* | at:int] -> [* | n:int]
 # How far the line at the place is indented.
+[* | at:int] -> [* | n:int]
 word __lx_indent
     __lx_a @ __lx_n @ rot _ll_line_at
     let s e in
@@ -2439,18 +2440,18 @@ word __lx_indent
     end
 end
 
-#__lx_spaces [*, sb:ptr | n:int] -> [* | sb:ptr]
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word __lx_spaces 0 max for 32 strbuf_append_char end end
 
-#__lx_start [* | i:int] -> [* | at:int]
+[* | i:int] -> [* | at:int]
 word __lx_start __lx_toks @ swap 0 ll_tok end
 
-#__lx_end [* | i:int] -> [* | at:int]
+[* | i:int] -> [* | at:int]
 word __lx_end __lx_toks @ swap 1 ll_tok end
 
-#__lx_code [*, sb:ptr, c0:int, c1:int | to:int] -> [* | sb:ptr]
 # The tokens c0 to c1, comments too, as they are written, the first line
 # indented to TO already and the others moved with it.
+[*, sb:ptr, c0:int, c1:int | to:int] -> [* | sb:ptr]
 word __lx_code
     let sb c0 c1 to in
         c0 __lx_start __lx_indent
@@ -2485,8 +2486,8 @@ word __lx_code
     end
 end
 
-#__lx_unit [* | d:int] -> [* | n:int]
 # How far the body of the word is indented (4 when it is on one line).
+[* | d:int] -> [* | n:int]
 word __lx_unit
     let d in
         d __lx_def_tok
@@ -2505,9 +2506,9 @@ word __lx_unit
     end
 end
 
-#__lx_place [* | d:int] -> [* | at:int]
 # Where a word goes that stands before d: above its effect, its comment and
 # the lines of its modifiers.
+[* | d:int] -> [* | at:int]
 word __lx_place
     let d in
         __lx_a @ __lx_n @ d 5 ll_def _ll_line_at drop
@@ -2528,7 +2529,7 @@ word __lx_place
     end
 end
 
-#__lx_comments? [*, c0:int | c1:int] -> [* | flag:flag]
+[*, c0:int | c1:int] -> [* | bool]
 word __lx_comments?
     let c0 c1 in
         c1 c0 - 1 + for i in __lx_toks @ c0 i + 4 ll_tok LK_COMMENT == if 1 ret end end
@@ -2536,8 +2537,8 @@ word __lx_comments?
     end
 end
 
-#__lx_binds [* | sb:ptr] -> [* | n:int]
 # The names of the new word's let, a space before each; how many.
+[* | sb:ptr] -> [* | n:int]
 word __lx_binds
     let sb in
         0
@@ -2553,8 +2554,8 @@ word __lx_binds
     end
 end
 
-#__lx_def_text [*, p:LxPlan, d:int, c0:int | c1:int] -> [*]
 # The new word's text, its body the tokens c0 to c1.
+[*, p:LxPlan, d:int, c0:int | c1:int] -> [*]
 word __lx_def_text
     256 strbuf_new 32 strbuf_new
     let p:LxPlan d c0 c1 sb names in
@@ -2601,9 +2602,9 @@ word __lx_def_text
     end
 end
 
-#__lx_call_text [*, p:LxPlan, pre:ptr | post:ptr] -> [*, addr:ptr, len:int | name_at:int]
 # What takes the selection's place (the locals, the word, the stores), and
 # where the word's name is in it.
+[*, p:LxPlan, pre:ptr | post:ptr] -> [*, addr:ptr, len:int | name_at:int]
 word __lx_call_text
     64 strbuf_new
     let p:LxPlan pre post sb in
@@ -2626,9 +2627,9 @@ word __lx_call_text
     end
 end
 
-#__lx_glued? [* | i:int] -> [* | flag:flag]
 # Whether token i belongs to the word before it: as KIND, ?fail "TEXT", and
 # the number that says how far pick reaches.
+[* | i:int] -> [* | bool]
 word __lx_glued?
     let i in
         i __lx_prev
@@ -2643,9 +2644,9 @@ word __lx_glued?
     end
 end
 
-#__lx_pick_tokens [*, p:LxPlan, from:int | to:int] -> [*]
 # The selection's first and last token: those it touches, the comments
 # around left out.
+[*, p:LxPlan, from:int | to:int] -> [*]
 word __lx_pick_tokens
     let p:LxPlan from to in
         -1 p.s0! -1 p.s1!
@@ -2665,8 +2666,8 @@ word __lx_pick_tokens
     end
 end
 
-#__lx_word_at [* | i:int] -> [* | d:int]
 # The word of the document whose body has token i (-1: none).
+[* | i:int] -> [* | d:int]
 word __lx_word_at
     let i in
         i __lx_start
@@ -2686,8 +2687,8 @@ word __lx_word_at
     end
 end
 
-#__lx_in_template? [* | d:int] -> [* | flag:flag]
 # Whether the word is written in a template, whose words have its name.
+[* | d:int] -> [* | bool]
 word __lx_in_template?
     __lx_def_tok
     let i in
@@ -2701,9 +2702,9 @@ word __lx_in_template?
     end
 end
 
-#lx_name_ok [*, name:ptr | len:int] -> [*, why:ptr | why_len:int]
 # Why the text cannot name a new word of the document (a new string; 0 0: it
 # can).
+[*, name:ptr | len:int] -> [*, why:ptr | why_len:int]
 word lx_name_ok
     let a n in
         n 0 == if "a new word needs a name" str_copy ret end
@@ -2726,12 +2727,12 @@ word lx_name_ok
     end
 end
 
-#__lx_punct? [* | c:int] -> [* | flag:flag]
+[* | c:int] -> [* | bool]
 word __lx_punct? "()[]{};," rot index_of_byte 0 >= end
 
-#__lx_checks [* | p:LxPlan] -> [*]
 # Whether the walk's selection can be a word: a whole piece, whose stack is
 # known, that nothing leaves.
+[* | p:LxPlan] -> [*]
 word __lx_checks
     let p:LxPlan in
         __lx_odd @ 0 >= if p __lx_odd @ "the blocks of the word are not understood from % on" __lx_no_at ret end
@@ -2757,9 +2758,9 @@ word __lx_checks
     end
 end
 
-#lx_plan [*, from:int, to:int, name:ptr | name_len:int] -> [* | p:LxPlan]
 # The plan to make the document's code between two places a word of that
 # name (see the top of the file).  The name is not checked (lx_name_ok).
+[*, from:int, to:int, name:ptr | name_len:int] -> [* | p:LxPlan]
 word lx_plan
     LxPlan.size halloc
     let from to na nn p:LxPlan in
@@ -2791,9 +2792,9 @@ word lx_plan
     end
 end
 
-#__lx_binding [*, p:LxPlan, b0:int | b1:int] -> [*]
 # The new word binds the locals it is given by a let, whose NAME! hides a word
 # of that name: none the selection uses (i!, for an index i).
+[*, p:LxPlan, b0:int | b1:int] -> [*]
 word __lx_binding
     let p:LxPlan b0 b1 in
         __lx_locals @ da_len for i in
@@ -2814,8 +2815,8 @@ word __lx_binding
     end
 end
 
-#__lx_make [*, p:LxPlan | d:int] -> [*]
 # The plan's texts and places, after the first walk.
+[*, p:LxPlan | d:int] -> [*]
 word __lx_make
     32 strbuf_new 32 strbuf_new
     let p:LxPlan d pre post in
@@ -2857,9 +2858,9 @@ word __lx_make
     end
 end
 
-#__lx_lead? [*, k:int | from:int] -> [* | flag:flag]
 # Whether token k is a comment on a line of its own that the selection, from
 # the place on, touches.
+[*, k:int | from:int] -> [* | bool]
 word __lx_lead?
     let k from in
         k 0 < if 0 ret end
@@ -2869,11 +2870,11 @@ word __lx_lead?
     end
 end
 
-#__lx_spot_free [* | s:LxSpot] -> [*]
+[* | s:LxSpot] -> [*]
 word __lx_spot_free let s:LxSpot in s.call@ s.calln@ str_free s hfree end end
 
-#lx_free [* | p:LxPlan] -> [*]
 # Frees a plan.
+[* | p:LxPlan] -> [*]
 word lx_free
     let p:LxPlan in
         p.why@ if p.why@ p.whyn@ str_free end
@@ -2891,9 +2892,9 @@ end
 #  The same tokens elsewhere
 # ---------------------------------------------------------------------------
 
-#__lx_same_tokens [*, i:int, s0:int | s1:int] -> [* | e:int]
 # The last token of a run from token i on that is the tokens s0 to s1 again,
 # with no comment in it (-1: it is not).
+[*, i:int, s0:int | s1:int] -> [* | e:int]
 word __lx_same_tokens
     let i s0 s1 in
         i s0
@@ -2909,9 +2910,9 @@ word __lx_same_tokens
     end
 end
 
-#__lx_same_sig? [*, p:LxPlan | q:LxPlan] -> [* | flag:flag]
 # Whether both take values of the same kinds: a float is no int, and what
 # is not known is no float.
+[*, p:LxPlan | q:LxPlan] -> [* | bool]
 word __lx_same_sig?
     let p:LxPlan q:LxPlan in
         p.sig@ p.sign@ q.sig@ q.sign@ streq if 1 ret end
@@ -2924,7 +2925,7 @@ word __lx_same_sig?
                     xa xn ya yn streq if 1
                     elif xa xn "float" streq ya yn "float" streq or if 0
                     elif xn 0 == yn 0 == or if 1
-                    else xa xn "int byte flag" __lx_in? ya yn "int byte flag" __lx_in? and end
+                    else xa xn "int bool" __lx_in? ya yn "int bool" __lx_in? and end
                 end
                 and
             end
@@ -2933,9 +2934,9 @@ word __lx_same_sig?
     end
 end
 
-#lx_repeats [* | p:LxPlan] -> [* | n:int]
 # Finds the other places in the document with the same tokens where the new
 # word does the same, the plan's `spots`; how many.
+[* | p:LxPlan] -> [* | n:int]
 word lx_repeats
     let p:LxPlan in
         p.spots@ 0 == if 8 da_new p.spots! end
@@ -2969,11 +2970,11 @@ word lx_repeats
     end
 end
 
-#lx_edits [*, p:LxPlan | all:flag] -> [* | edits:ptr]
 # The plan's changes in the order to make them, from the text's end to its
 # start, so that none moves another (a dyn_arr of LxSpot*; da_free frees it,
 # the plan has the rest): the selection, the new word (from and to the same
 # place), and with all the places lx_repeats found.
+[*, p:LxPlan | all:bool] -> [* | edits:ptr]
 word lx_edits
     8 da_new
     let p:LxPlan all out in
@@ -2989,14 +2990,14 @@ word lx_edits
     end
 end
 
-#__lx_later [*, a:LxSpot | b:LxSpot] -> [* | order:int]
 # Compares two cells' changes: the later in the text first.
+[*, a:LxSpot | b:LxSpot] -> [* | order:int]
 word __lx_later
     let a:LxSpot b:LxSpot in b.from@ a.from@ - end
 end
 
-#lx_apply [*, p:LxPlan | all:flag] -> [*, text:ptr | len:int]
 # The document's text with the plan's changes made (lx_edits), a new string.
+[*, p:LxPlan | all:bool] -> [*, text:ptr | len:int]
 word lx_apply
     lx_edits ll_doc_text @ ll_doc_n @ str_copy
     let edits a n in
@@ -3013,8 +3014,8 @@ word lx_apply
     end
 end
 
-#lx_inline [* | p:LxPlan] -> [*]
 # The new word is to be `inline`: the program stays as fast as it was.
+[* | p:LxPlan] -> [*]
 word lx_inline
     let p:LxPlan in
         p.def@ 0 == if ret end
@@ -3034,8 +3035,8 @@ end
 #  A word that is there already
 # ---------------------------------------------------------------------------
 
-#__lx_call_spot [*, p:LxPlan, i:int | e:int] -> [* | s:LxSpot]
 # The tokens i to e replaced by the plan's word.
+[*, p:LxPlan, i:int | e:int] -> [* | s:LxSpot]
 word __lx_call_spot
     LxSpot.size halloc
     let p:LxPlan i e s:LxSpot in
@@ -3045,10 +3046,10 @@ word __lx_call_spot
     end
 end
 
-#lx_call_plan [*, from:int, to:int, name:ptr | name_len:int] -> [* | p:LxPlan]
 # The plan to call a word there is where the document's code between two
 # places is all of that word's body; the same tokens elsewhere are its `spots`
 # already.  The word itself is left alone.
+[*, from:int, to:int, name:ptr | name_len:int] -> [* | p:LxPlan]
 word lx_call_plan
     LxPlan.size halloc
     let from to na nn p:LxPlan in
@@ -3090,9 +3091,9 @@ end
 #  The words of the document, for who compares two texts of it
 # ---------------------------------------------------------------------------
 
-#lx_word_places [* | d:int] -> [*, at:int, word:int, name:int | end:int]
 # Where the document's word d is: its comment and modifiers from AT, its
 # `word`, its name, and after its `end`.
+[* | d:int] -> [*, at:int, word:int, name:int | end:int]
 word lx_word_places
     let d in
         0 __lx_file!
@@ -3100,5 +3101,5 @@ word lx_word_places
     end
 end
 
-#lx_word_inline? [* | d:int] -> [* | flag:flag]
+[* | d:int] -> [* | bool]
 word lx_word_inline? 0 __lx_file! __lx_mods 1 band end

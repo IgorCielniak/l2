@@ -9,7 +9,7 @@ import stdlib.sl
 # division by -1 (the least number would trap on the way that made none).
 
 # three cells of a row, each read when its column is in the grid
-#row3 [*, g, x | y] -> [* | s]
+[*, g:ptr, int | y:int] -> [* | s:any]
 word row3
     let g x y in
         0
@@ -20,14 +20,14 @@ word row3
 end noinline
 
 # the quotient on both ways
-#split [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word split
     dup 0 < if dup 7 / neg 1000 * swap 7 % + else dup 7 / 100 * swap 7 % - end
 end noinline
 wrapping
 
 # in a loop's body, on both ways of a test of the count
-#looped [*, a | n] -> [* | s]
+[*, a:int | n:int] -> [* | s:any]
 word looped
     0 swap for
         over r@ 3 band 0 == if r@ * 3 + else r@ * 5 - end +
@@ -36,16 +36,16 @@ word looped
 end noinline
 
 # x / -1 on two ways, a third without it: called with the least number
-#negs [*, x | s] -> [* | v]
+[*, int | s:int] -> [* | v:int]
 word negs
     dup 0 > if drop -1 / 1 + elif dup 0 < if drop -1 / 2 + else drop 7 + end
 end noinline
 
-#bump [* | x] -> [* | y]
+[* | int] -> [* | y:int]
 word bump 3 + end noinline
 
 # a call on one way before the product: made on each way still
-#called [*, p, a | b] -> [* | v]
+[*, p:ptr, a:int | b:int] -> [* | v:any]
 word called
     rot >r
     over 0 > if r@ over bump ! 2dup * 7 + else r@ 0 ! 2dup * 3 - end
@@ -53,7 +53,7 @@ word called
 end noinline
 
 # the product of the test itself (a flag) and a value, on both ways
-#of_test [*, p, a | b] -> [* | v]
+[*, p:ptr, a:int | b:int] -> [* | v:any]
 word of_test
     rot >r
     over over < dup if over * r@ 1 ! 1 + else over * r@ 2 ! 2 + end

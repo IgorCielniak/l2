@@ -15,8 +15,8 @@ global g_a
 global g_b
 global g_bad
 
-#chunk_reader [* | i] -> [*, addr | len]
 # The chunks of the text cut at g_cut1 and g_cut2 (address 0 past them).
+[* | i:int] -> [*, addr:ptr | len:int]
 word chunk_reader
     let i in
         i 0 == if g_text @ g_cut1 @ ret end
@@ -26,8 +26,8 @@ word chunk_reader
     end
 end
 
-#fill_pieces [*] -> [*]
 # g_pieces: the three chunks as (address, length) pairs.
+[*] -> [*]
 word fill_pieces
     g_pieces @
     let p in
@@ -37,8 +37,8 @@ word fill_pieces
     end
 end
 
-#snap [*, re, dst | found] -> [*]
 # The found flag, then each group's start and end, into dst.
+[*, re:ptr, dst:ptr | found:bool] -> [*]
 word snap
     let re dst found in
         dst found !
@@ -57,8 +57,8 @@ word snap
     end
 end
 
-#differ [* | re] -> [* | n]
 # 1 when the two snapshots differ.
+[* | re:ptr] -> [* | n:int]
 word differ
     regex_groups 2 * 1 + let n in
         0 let i in
@@ -71,8 +71,8 @@ word differ
     end
 end
 
-#one [*, re | from] -> [*]
 # Every split of the text, searched from `from`.
+[*, re:ptr | from:int] -> [*]
 word one
     let re from in
         re g_text @ g_tlen @ from regex_search_from
@@ -98,7 +98,7 @@ word one
     end
 end
 
-#t [*, pattern, pattern_len, text, text_len | flags] -> [*]
+[*, pattern:ptr, pattern_len:int, text:ptr, text_len:int | flags:int] -> [*]
 word t
     let p pn tx tn fl in
         tx g_text! tn g_tlen!

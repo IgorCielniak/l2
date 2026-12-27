@@ -6,14 +6,14 @@ import str.sl
 import law.sl
 import str_laws.sl
 
-#slow [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word slow dup + end
 
-#fast [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word fast 2 * end
 
-#keep [* | n:int] -> [* | n:int]
 # The law is not used here: its right side would call it.
+[* | n:int] -> [* | n:int]
 word keep fast end
 
 law $x 0 + => $x
@@ -22,10 +22,10 @@ law slow => fast
 law swap swap =>
 law $s:string 2drop =>
 
-#area [*, w:int | h:int] -> [* | n:int]
+[*, w:int | h:int] -> [* | n:int]
 word area let w h in w 0 + h * w w - + end end
 
-#words [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word words " " split strlist_len end
 
 word main

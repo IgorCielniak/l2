@@ -5,8 +5,8 @@ import ../stdlib/arr.sl
 # (organ pipe: 7 s for 200000 elements), and on the easy ones.  Each prints the number of
 # elements out of order.
 
-#fill [*, a, n | kind] -> [*]
 # kind 0: organ pipe, 1: sorted, 2: reversed, 3: all equal, 4: pseudo-random, 5: sawtooth.
+[*, a:ptr, n:int | kind:any] -> [*]
 word fill
     let a n kind in
         n for i in
@@ -21,7 +21,7 @@ word fill
     end
 end
 
-#check [*, a | n] -> [*]
+[*, a:ptr | n:int] -> [*]
 word check
     let a n in
         0 n 1 - for i in

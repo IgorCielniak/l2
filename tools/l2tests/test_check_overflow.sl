@@ -9,9 +9,9 @@
 
 import ./support.sl
 
-#build [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Writes the source to NAME.sl in the scratch directory and compiles it
 # there with the arguments (split at spaces) and --no-cache.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word build
     let n nn s sn a an in
         n nn ".sl" str_cat 2dup s sn write-scratch 2drop
@@ -21,17 +21,17 @@ word build
     end
 end
 
-#exe [*, name, name_len, args | args_len] -> [*]
 # Runs the program NAME of the scratch directory with the arguments.
+[*, name:ptr, name_len:int, args:ptr | args_len:int] -> [*]
 word exe
     let n nn a an in
         n nn scratch-path scratch 2swap _sup_command a an args run
     end
 end
 
-#stops [*, text | text_len] -> [*]
 # The last run ended with the report of an overflow in that word, at that
 # line and of those values.
+[*, text:ptr | text_len:int] -> [*]
 word stops
     "error: integer overflow in word: " 2swap str_cat "\n" str_cat
     err 2swap assert-str= code 134 assert=
@@ -65,7 +65,7 @@ end
 const MAX "9223372036854775807"
 const MIN "-9223372036854775808"
 
-#fits [*, op, a, a_len, b, b_len, want | want_len] -> [*]
+[*, op:int, a:ptr, a_len:int, b:ptr, b_len:int, want:ptr | want_len:int] -> [*]
 word fits
     let op a an b bn w wn in
         "ops" op int>s " " str_cat a an str_cat " " str_cat b bn str_cat exe
@@ -73,7 +73,7 @@ word fits
     end
 end
 
-#over-at [*, op, a, a_len, b, b_len, line, shown | shown_len] -> [*]
+[*, op:int, a:ptr, a_len:int, b:ptr, b_len:int, line:int, shown:ptr | shown_len:int] -> [*]
 word over-at
     let op a an b bn line s sn in
         "ops" op int>s " " str_cat a an str_cat " " str_cat b bn str_cat exe
@@ -199,7 +199,7 @@ end
 
 test-each "a library" ( "shared" ) ( "static" ) ( "obj" )
     let a an in
-        "lib" "import stdlib.sl\n#add3 [*, a, b | c] -> [* | d]\nword add3 + + end\n" "--check-overflow --o3-fallbacks -O3 --emit-asm -o lib.asm --artifact " a an str_cat build
+        "lib" "import stdlib.sl\n[*, a:any, b:any | c:any] -> [* | d:any]\nword add3 + + end\n" "--check-overflow --o3-fallbacks -O3 --emit-asm -o lib.asm --artifact " a an str_cat build
         code 0 assert=
         "lib.asm" read-scratch
         2dup "__l2_ov_fail:" assert-contains
@@ -209,11 +209,11 @@ end
 
 test-each "without the option: wrapping changes nothing" ( "-O0" ) ( "-O2" ) ( "-O3" )
     let f fn in
-        "a" "import stdlib.sl\n#f [*, a | b] -> [* | c]\nword f * 1 + end\nword main argc 3 f puti cr 0 end\n" f fn " --emit-asm -o -" str_cat build
+        "a" "import stdlib.sl\n[*, a:any | b:any] -> [* | c:any]\nword f * 1 + end\nword main argc 3 f puti cr 0 end\n" f fn " --emit-asm -o -" str_cat build
         code 0 assert=
         out "" str_cat
         let p pn in
-            "a" "import stdlib.sl\n#f [*, a | b] -> [* | c]\nword f * 1 + end wrapping\nword main argc 3 f puti cr 0 end\n" f fn " --emit-asm -o -" str_cat build
+            "a" "import stdlib.sl\n[*, a:any | b:any] -> [* | c:any]\nword f * 1 + end wrapping\nword main argc 3 f puti cr 0 end\n" f fn " --emit-asm -o -" str_cat build
             code 0 assert=
             out p pn assert-str=
             out "L2OV" assert-not-contains

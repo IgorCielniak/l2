@@ -15,21 +15,21 @@ import poll.sl
 global __lt_in          # the session's messages (a strbuf)
 global __lt_msgs        # the server's messages (a JSON array)
 
-#lib-text [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word lib-text
     "import stdlib.sl
 
-#sq [* | n] -> [* | n2]
 # The square of n.
+[* | n:int] -> [* | n2:any]
 word sq dup * end
 "
 end
 
-#main-text [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word main-text
     "import lib.sl
 
-#twice [* | n] -> [* | n2]
+[* | n:int] -> [* | n2:any]
 word twice
     2 *
 end
@@ -41,31 +41,31 @@ end
 "
 end
 
-#workspace [*] -> [*, addr | len]
 # The workspace (lib.sl and main.sl) in the scratch directory: its path.
+[*] -> [*, addr:ptr | len:int]
 word workspace
     "ws" scratch-path 2dup mkdir_p drop
     "ws/lib.sl" lib-text write-scratch 2drop
     "ws/main.sl" main-text write-scratch 2drop
 end
 
-#uri-of [*, name | name_len] -> [*, addr | len]
 # The URI of a file of the workspace.
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word uri-of "ws/" 2swap str_cat scratch-path "file://" 2swap str_cat end
 
-#quoted [*, addr | len] -> [*, addr | len]
 # The text as a JSON string.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word quoted json_new_str dup json_to_str rot json_free end
 
-#begin-session [*] -> [*]
 # A new session: initialize, the workspace its root.
+[*] -> [*]
 word begin-session
     1024 strbuf_new __lt_in!
     1 "initialize" "{\"rootUri\":" workspace "file://" 2swap str_cat quoted str_cat "}" str_cat request
 end
 
-#__lt_frame [*, addr | len] -> [*]
 # A message, framed.
+[*, addr:ptr | len:int] -> [*]
 word __lt_frame
     let a n in
         __lt_in @ "Content-Length: " strbuf_append n strbuf_append_int "\r\n\r\n" strbuf_append
@@ -73,7 +73,7 @@ word __lt_frame
     end
 end
 
-#request [*, id, method, method_len, params | params_len] -> [*]
+[*, id:int, method:ptr, method_len:int, params:ptr | params_len:int] -> [*]
 word request
     let id ma mn pa pn in
         "{\"jsonrpc\":\"2.0\",\"id\":" id int>s str_cat ",\"method\":" str_cat ma mn quoted str_cat
@@ -81,7 +81,7 @@ word request
     end
 end
 
-#notify [*, method, method_len, params | params_len] -> [*]
+[*, method:ptr, method_len:int, params:ptr | params_len:int] -> [*]
 word notify
     let ma mn pa pn in
         "{\"jsonrpc\":\"2.0\",\"method\":" ma mn quoted str_cat
@@ -89,8 +89,8 @@ word notify
     end
 end
 
-#open-doc [*, name | name_len] -> [*]
 # didOpen of the workspace's file (its text as on disk).
+[*, name:ptr | name_len:int] -> [*]
 word open-doc
     let na nn in
         "ws/" na nn str_cat read-scratch
@@ -103,12 +103,12 @@ word open-doc
     end
 end
 
-#doc [*, name | name_len] -> [*, addr | len]
 # {"uri": ...} of the workspace's file.
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word doc "{\"uri\":" 2swap uri-of quoted str_cat "}" str_cat end
 
-#at [*, name, name_len, line | character] -> [*, addr | len]
 # Text-document-position params.
+[*, name:ptr, name_len:int, line:int | character:int] -> [*, addr:ptr | len:int]
 word at
     let na nn l c in
         "{\"textDocument\":" na nn doc str_cat ",\"position\":{\"line\":" str_cat l int>s str_cat
@@ -116,15 +116,15 @@ word at
     end
 end
 
-#end-session [*] -> [*]
 # shutdown and exit, the server run on the session; its messages kept.
+[*] -> [*]
 word end-session l2lsp-cmd ended-by end
 
-#end-session-repeated [*] -> [*]
 # end-session with the server asked for the lint `repeated`.
+[*] -> [*]
 word end-session-repeated l2lsp-cmd "-W" cmd_arg "repeated" cmd_arg ended-by end
 
-#ended-by [* | cmd] -> [*]
+[* | cmd:ptr] -> [*]
 word ended-by
     999 "shutdown" "null" request
     "exit" "null" notify
@@ -134,8 +134,8 @@ word ended-by
     out messages __lt_msgs!
 end
 
-#messages [*, addr | len] -> [* | array]
 # The framed messages of the output, parsed.
+[*, addr:ptr | len:int] -> [* | array:ptr]
 word messages
     json_new_array 0
     let a n arr at in
@@ -157,8 +157,8 @@ word messages
     end
 end
 
-#reply [* | id] -> [* | message]
 # The server's answer to the request.
+[* | id:int] -> [* | message:ptr]
 word reply
     let id in
         0
@@ -174,12 +174,12 @@ word reply
     end
 end
 
-#result [* | id] -> [*, addr | len]
 # The answer's result as compact JSON.
+[* | id:int] -> [*, addr:ptr | len:int]
 word result reply "result" json_get json_to_str end
 
-#published [*, uri | uri_len] -> [*, addr | len]
 # The last diagnostics published for the URI, as compact JSON.
+[*, uri:ptr | uri_len:int] -> [*, addr:ptr | len:int]
 word published
     0
     let ua un last_ in
@@ -210,10 +210,10 @@ test "hover, definition, references and rename"
     7 "textDocument/hover" "main.sl" 4 4 at request
     end-session
     2 result
-    2dup "sq [* | n] -> [* | n2]" assert-contains
+    2dup "sq [* | n:int] -> [* | n2:any]" assert-contains
     2dup "The square of n." assert-contains
     2dup "lib.sl:5" assert-contains
-    2dup "stack after `sq`: `[n2]`" assert-contains
+    2dup "stack after `sq`: `[n2:any]`" assert-contains
     "{\"start\":{\"line\":8,\"character\":6},\"end\":{\"line\":8,\"character\":8}}" assert-contains
     3 result "{\"uri\":" "lib.sl" uri-of quoted str_cat
     ",\"range\":{\"start\":{\"line\":4,\"character\":5},\"end\":{\"line\":4,\"character\":7}}}" str_cat assert-str=
@@ -231,7 +231,7 @@ test "hover, definition, references and rename"
     6 reply "error" json_get
     dup "code" json_get json_int -32602 assert=
     "message" json_get json_str "'puti' is defined outside the workspace" assert-contains
-    7 result "stack after `2`: `[n 2]`" assert-contains
+    7 result "stack after `2`: `[n:int 2]`" assert-contains
 end
 
 test "a global's NAME@, NAME! and NAME+!: hover, definition, references, rename, completion"
@@ -316,7 +316,7 @@ test "externs: a function's, a function pointer's word, their stack"
 extern int (*visit)(const char *name, void *user)
 extern long labs(long x)
 extern void (*bare)(void)
-#go [*, user | p] -> [*, r | n]
+[*, user:any | p:any] -> [*, r:any | n:int]
 word go let user p in \"ab\" drop user p visit 1 labs p bare end end
 word main 0 end
 " write-scratch 2drop
@@ -346,17 +346,17 @@ end
 
 test "an :asm word's declared operands: their registers in hover, tokens and the stack"
     begin-session
-    "ws/ops.sl" "import stdlib.sl\n\n#wsub [*, x | y] -> [* | z]\n# x less y.\n:asm wsub [*, a:rax |\n  b:rbx] -> [* | dif:rax] {\n    sub rax, rbx\n} ;\nword main\n    5 3 wsub puti 0\nend\n" write-scratch 2drop
+    "ws/ops.sl" "import stdlib.sl\n\n# x less y.\n[*, a:any:rax\n | b:any:rbx] -> [* | dif:any:rax]\n:asm wsub {\n    sub rax, rbx\n} ;\nword main\n    5 3 wsub puti 0\nend\n" write-scratch 2drop
     "ops.sl" open-doc
     2 "textDocument/hover" "ops.sl" 9 10 at request
     3 "textDocument/semanticTokens/full" "{\"textDocument\":" "ops.sl" doc str_cat "}" str_cat request
     end-session
     2 result
-    2dup "wsub [*, a:rax | b:rbx] -> [* | dif:rax]" assert-contains
+    2dup "wsub [*, a:any:rax | b:any:rbx] -> [* | dif:any:rax]" assert-contains
     2dup "x less y." assert-contains
-    "stack after `wsub`: `[z]`" assert-contains
-    # (the operands a, b and dif: locals)
-    3 result "0,5,4,10,0,0,9,5,11,0,1,2,5,11,0,0,15,7,11,0,3," assert-contains
+    "stack after `wsub`: `[dif:any]`" assert-contains
+    # (the effect's items are types)
+    3 result "11,7,0,1,0,4,0,0,0,5,4,10,0,3,0,4,0,0,0,5,4,1,0,1," assert-contains
 end
 
 test "loop names in hover and completion"
@@ -418,7 +418,7 @@ end
 
 test "kinds: hover, definition and the document's symbols"
     begin-session
-    "ws/kinds.sl" "import stdlib.sl\nkind Fd int\nkind Span (ptr int)\n#w [*, fd:Fd | s:Span] -> [*]\nword w drop drop drop end\nword v let kind x in kind x + end 3 as Fd w end\n" write-scratch 2drop
+    "ws/kinds.sl" "import stdlib.sl\ntype Fd int\ntype Span (ptr int)\n[*, fd:Fd | s:Span] -> [*]\nword w drop drop drop end\nword v let kind x in kind x + end 3 as Fd w end\n" write-scratch 2drop
     "kinds.sl" open-doc
     2 "textDocument/definition" "kinds.sl" 5 40 at request
     3 "textDocument/documentSymbol" "{\"textDocument\":" "kinds.sl" doc str_cat "}" str_cat request
@@ -476,12 +476,12 @@ end
     10 "workspace/symbol" "{\"query\":\"Shape\"}" request
     end-session
     2 result
-    2dup "Color.blue [*] -> [* | c]" assert-contains
+    2dup "Color.blue [*] -> [* | Color]" assert-contains
     2dup "= 6" assert-contains
     "A colour." assert-contains
     3 result "= 16" assert-contains
     4 result
-    2dup "Shape.rect [*, w:int | h:int] -> [* | v]" assert-contains
+    2dup "Shape.rect [*, w:int | h:int] -> [* | Shape]" assert-contains
     "= " assert-not-contains
     5 result "enum Color red green 5 blue end" assert-contains
     6 result "\"start\":{\"line\":4,\"character\":23}" assert-contains
@@ -495,9 +495,9 @@ end
     2dup "Shape.rect.w" assert-not-contains
     "\"name\":\"Color.red\",\"kind\":10" assert-not-contains
     8 result
-    2dup "{\"label\":\"Color.red\",\"kind\":20,\"detail\":\"[*] -> [* | c]\"}" assert-contains
+    2dup "{\"label\":\"Color.red\",\"kind\":20,\"detail\":\"[*] -> [* | Color]\"}" assert-contains
     2dup "{\"label\":\"Shape\",\"kind\":13}" assert-contains
-    2dup "{\"label\":\"Shape.circle.at\",\"kind\":3,\"detail\":\"[*, r:int | ptr] -> [* | v]\"}" assert-contains
+    2dup "{\"label\":\"Shape.circle.at\",\"kind\":3,\"detail\":\"[*, r:int | ptr] -> [* | Shape]\"}" assert-contains
     2dup "{\"label\":\"Shape.rect.w!\",\"kind\":3," assert-contains
     2dup "{\"label\":\"Perm.all\",\"kind\":3," assert-contains
     2dup "{\"label\":\"Color.all\"" assert-not-contains
@@ -510,8 +510,8 @@ end
 test "workspace symbols by stack effect (effect:)"
     begin-session
     "main.sl" open-doc
-    2 "workspace/symbol" "{\"query\":\"effect:[*  |   anything] -> [*|else]\"}" request
-    3 "workspace/symbol" "{\"query\":\"effect:[*, a | b] -> [* | c]\"}" request
+    2 "workspace/symbol" "{\"query\":\"effect:[* | anything:any] -> [* | else:any]\"}" request
+    3 "workspace/symbol" "{\"query\":\"effect:[*, a:any | b:any] -> [* | c:any]\"}" request
     4 "workspace/symbol" "{\"query\":\"effect:nonsense\"}" request
     end-session
     2 result
@@ -571,7 +571,7 @@ test "symbols, formatting, completion, signature help, folding, tokens and hints
     ",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":20,\"character\":0}}}" str_cat request
     end-session
     # (the stack after each line's last token)
-    10 result "[{\"position\":{\"line\":4,\"character\":7},\"label\":\"[x3]\",\"kind\":1,\"paddingLeft\":true},{\"position\":{\"line\":8,\"character\":22},\"label\":\"[]\",\"kind\":1,\"paddingLeft\":true},{\"position\":{\"line\":9,\"character\":5},\"label\":\"[0]\",\"kind\":1,\"paddingLeft\":true}]" assert-str=
+    10 result "[{\"position\":{\"line\":4,\"character\":7},\"label\":\"[any]\",\"kind\":1,\"paddingLeft\":true},{\"position\":{\"line\":8,\"character\":22},\"label\":\"[]\",\"kind\":1,\"paddingLeft\":true},{\"position\":{\"line\":9,\"character\":5},\"label\":\"[0]\",\"kind\":1,\"paddingLeft\":true}]" assert-str=
     2 result
     2dup "{\"name\":\"twice\",\"kind\":12," assert-contains
     "{\"name\":\"main\",\"kind\":12," assert-contains
@@ -581,16 +581,16 @@ test "symbols, formatting, completion, signature help, folding, tokens and hints
     2dup "{\"name\":\"sq\",\"kind\":12," assert-contains
     "lib.sl" assert-contains
     6 result
-    2dup "{\"label\":\"twice\",\"kind\":3,\"detail\":\"[* | n] -> [* | n2]\"}" assert-contains
-    2dup "{\"label\":\"dup\",\"kind\":3,\"detail\":\"[* | x] -> [*, x | x]\"}" assert-contains
+    2dup "{\"label\":\"twice\",\"kind\":3,\"detail\":\"[* | n:int] -> [* | n2:any]\"}" assert-contains
+    2dup "{\"label\":\"dup\",\"kind\":3,\"detail\":\"[* | a] -> [*, a | a]\"}" assert-contains
     2dup "{\"label\":\"while\",\"kind\":14}" assert-contains
     2dup "{\"label\":\"elif\",\"kind\":14}" assert-contains
     2dup "\"label\":\"if-elif-else\",\"kind\":15," assert-contains
     "\"label\":\"__" assert-not-contains
-    7 result "{\"signatures\":[{\"label\":\"sq [* | n] -> [* | n2]\",\"parameters\":[{\"label\":\"n\"}]}],\"activeSignature\":0,\"activeParameter\":0}" assert-str=
+    7 result "{\"signatures\":[{\"label\":\"sq [* | n:int] -> [* | n2:any]\",\"parameters\":[{\"label\":\"n:int\"}]}],\"activeSignature\":0,\"activeParameter\":0}" assert-str=
     8 result "[{\"startLine\":3,\"endLine\":5},{\"startLine\":7,\"endLine\":10}]" assert-str=
-    # import (keyword), the comment, word twice, 2 * (an :asm word), end, ...
-    9 result "{\"data\":[0,0,6,0,0,2,0,26,6,0,1,0,4,0,0,0,5,5,1,0,1,4,1,4,0,0,2,1,10,0,1,0,3,0,0," assert-starts-with
+    # import (keyword), the effect's types, word twice, 2 * (an :asm word), end, ...
+    9 result "{\"data\":[0,0,6,0,0,2,5,5,7,0,0,15,6,7,0,1,0,4,0,0,0,5,5,1,0,1,4,1,4,0,0,2,1,10,0,1,0,3,0,0," assert-starts-with
 end
 
 test "semantic tokens: compile-time words, :asm words and locals"
@@ -663,9 +663,9 @@ test "an unknown word of a library: the import as a quick fix"
     "{\"range\":{\"start\":{\"line\":1,\"character\":0},\"end\":{\"line\":1,\"character\":0}},\"newText\":\"import hma.sl\\n\"}" assert-contains
 end
 
-#selected [*, name, name_len, line1, char1, line2, char2, context | context_len] -> [*, addr | len]
 # A code action's params: the range, and what its context has besides the
 # diagnostics.
+[*, name:ptr, name_len:int, line1:int, char1:int, line2:int, char2:int, context:ptr | context_len:int] -> [*, addr:ptr | len:int]
 word selected
     let na nn l1 c1 l2 c2 xa xn in
         "{\"textDocument\":" na nn doc str_cat
@@ -679,7 +679,7 @@ test "refactor.extract: the selection a word of its own"
     begin-session
     "ws/ex.sl" "import stdlib.sl
 
-#f [*, a:int | b:int] -> [* | c:int]
+[*, a:int | b:int] -> [* | c:int]
 word f
     let a b in
         \"é\" 2drop a b * 1 + dup *
@@ -700,7 +700,7 @@ word g if 1 end end
     2dup "\"title\":\"extract to a new word 'extracted'\",\"kind\":\"refactor.extract\"" assert-contains
     2dup "\"title\":\"extract to a new word 'extracted', in 2 places\"" assert-contains
     # (the new word goes above f's comment)
-    2dup "{\"range\":{\"start\":{\"line\":2,\"character\":0},\"end\":{\"line\":2,\"character\":0}},\"newText\":\"[*, a:int | b:int] -> [* | x:int]\\nword extracted * 1 + dup * end\\n\\n\"}" assert-contains
+    2dup "{\"range\":{\"start\":{\"line\":2,\"character\":0},\"end\":{\"line\":2,\"character\":0}},\"newText\":\"[*, a:int | b:int] -> [* | int]\\nword extracted * 1 + dup * end\\n\\n\"}" assert-contains
     "\"newText\":\"a b extracted\"" assert-contains
     3 result "[]" assert-str=
     4 result "[]" assert-str=
@@ -770,7 +770,7 @@ word f 3 let kind in
     kind 2
     kind Tok.size == if 1 else 0 end
 end end
-#g [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word g nip end
 word h \"ab\" g end
 " write-scratch 2drop
@@ -809,9 +809,9 @@ word main 1 Point.show Point.max + end
     8 "textDocument/documentSymbol" "{\"textDocument\":" "made.sl" doc str_cat "}" str_cat request
     end-session
     2 result "made by" assert-not-contains
-    4 result "Point.show [* | a] -> [* | x]" assert-contains
+    4 result "Point.show [* | any] -> [* | any]" assert-contains
     4 result "made by `mk` at made.sl:6" assert-contains
-    5 result "Point.max [*] -> [* | x]" assert-contains
+    5 result "Point.max [*] -> [* | any]" assert-contains
     6 result "\"line\":5,\"character\":0" assert-contains
     7 result "\"label\":\"Point.show\"" assert-contains
     8 result "Point.show" assert-not-contains
@@ -824,8 +824,8 @@ import template.sl
 # One T.
 template Box(T)
     struct Box field v T end
-    #Box.get [* | b:Box] -> [* | v:T]
     # The T in it.
+    [* | b:Box] -> [* | v:T]
     word Box.get Box.v@ end
 end
 make IB Box(int)
@@ -901,8 +901,8 @@ test "ranged changes"
     "main.sl" uri-of published "unknown word '𝄞x'" assert-contains
 end
 
-#hear [*, fd, heard, part | part_len] -> [* | heard]
 # The server's output read until it has the part (10 seconds at most).
+[*, fd:Fd, heard:ptr, part:ptr | part_len:int] -> [* | heard:ptr]
 word hear
     let fd sb pa pn in
         while sb strbuf_str pa pn contains? not do
@@ -916,8 +916,8 @@ word hear
     end
 end
 
-#say-all [* | fd] -> [*]
 # The messages made so far sent.
+[* | fd:Fd] -> [*]
 word say-all
     __lt_in @ strbuf_str write_all __lt_in @ strbuf_len assert=
     1024 strbuf_new __lt_in!
@@ -974,8 +974,8 @@ echo '{\"severity\":\"warning\",\"code\":\"\",\"message\":\"checked\",\"path\":\
     end
 end
 
-#leak-text [*] -> [*, addr | len]
 # Every kind of definition, and a word that uses some (line 17).
+[*] -> [*, addr:ptr | len:int]
 word leak-text
     "import lib.sl
 import nowhere.sl
@@ -989,10 +989,11 @@ enum Color red green blue end
 bits Flags one two end
 variant Shape case circle r case box w, h case none end
 const K 5
-:asm add2 [*, a:rax | b:rbx] -> [* | c:rax] { add rax, rbx } ;
+[*, a:any:rax | b:any:rbx] -> [* | c:any:rax]
+:asm add2 { add rax, rbx } ;
 macro m 0 1 + ;
-#f [*, a | b] -> [* | c]
 # Doc of f.
+[*, a:any | b:any] -> [* | c:any]
 word f
     let a b:P in a 3 > if a else b end dup if 1 + else 2 + end b.x@ + K + sq end
 end
@@ -1000,8 +1001,8 @@ word main 1 2 f puti 7 zork 0 end
 "
 end
 
-#change-line [*, line, from, to, text | text_len] -> [*]
 # didChange of leak.sl: the characters of the line replaced.
+[*, line:int, from:int, to:int, text:ptr | text_len:int] -> [*]
 word change-line
     let l from to_ a n in
         "textDocument/didChange" "{\"textDocument\":{\"uri\":" "leak.sl" uri-of quoted str_cat
@@ -1026,13 +1027,13 @@ word main \"test/heap\" &heap lsp_on_request ls_serve 0 end
     "leak.sl" open-doc
     120 for round in
         # (a letter in a body; every fourth time a definition's name)
-        17 4 4 "x " change-line 17 4 6 "" change-line
-        round 3 band 0 == if 18 0 3 "end word g 1 end" change-line 18 0 16 "end" change-line end
-        10 "textDocument/hover" "leak.sl" 17 74 at request
-        11 "textDocument/completion" "leak.sl" 17 9 at request
-        12 "textDocument/definition" "leak.sl" 17 74 at request
-        13 "textDocument/references" "leak.sl" 17 74 at request
-        14 "textDocument/signatureHelp" "leak.sl" 19 12 at request
+        18 4 4 "x " change-line 18 4 6 "" change-line
+        round 3 band 0 == if 19 0 3 "end word g 1 end" change-line 19 0 16 "end" change-line end
+        10 "textDocument/hover" "leak.sl" 18 74 at request
+        11 "textDocument/completion" "leak.sl" 18 9 at request
+        12 "textDocument/definition" "leak.sl" 18 74 at request
+        13 "textDocument/references" "leak.sl" 18 74 at request
+        14 "textDocument/signatureHelp" "leak.sl" 20 12 at request
         "{\"textDocument\":" "leak.sl" doc str_cat "}" str_cat
         let da dn in
             15 "textDocument/documentSymbol" da dn request
@@ -1041,10 +1042,10 @@ word main \"test/heap\" &heap lsp_on_request ls_serve 0 end
         end
         18 "workspace/symbol" "{\"query\":\"s\"}" request
         19 "textDocument/inlayHint" "{\"textDocument\":" "leak.sl" doc str_cat
-        ",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":20,\"character\":0}}}" str_cat request
+        ",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":21,\"character\":0}}}" str_cat request
         # (an extraction, and one that cannot be done)
-        20 "textDocument/codeAction" "leak.sl" 17 17 17 38 ",\"only\":[\"refactor\"]" selected request
-        21 "textDocument/codeAction" "leak.sl" 17 17 17 28 ",\"only\":[\"refactor\"]" selected request
+        20 "textDocument/codeAction" "leak.sl" 18 17 18 38 ",\"only\":[\"refactor\"]" selected request
+        21 "textDocument/codeAction" "leak.sl" 18 17 18 28 ",\"only\":[\"refactor\"]" selected request
         # (the first rounds fill what is kept for good)
         round 20 == if 2 "test/heap" "null" request end
     end
@@ -1093,7 +1094,7 @@ test "l2 stack: a letter of an effect is its input's cell"
     "letters.sl" "import stdlib.sl
 [* | a] -> [*, a | a]
 word two dup end
-[*, a | a] -> [* | a]
+[*, a:any | a] -> [* | a]
 word either drop end
 [*, n:int | s:str] -> [* | int]
 word all two either drop two two either 1 either either end
@@ -1106,17 +1107,17 @@ word all two either drop two two either 1 either either end
      7:21  drop    [n:int s.ptr]
      7:26  two     [n:int s.ptr s.ptr]
 " assert-starts-with
-        out "either  [n:int a]\n" assert-contains
+        out "either  [n:int 1]\n" assert-contains
     end
 end
 
 test "l2 stack"
     "stack.sl" "import stdlib.sl
 
-#sq [* | n] -> [* | n2]
+[* | n:int] -> [* | n2:any]
 word sq dup * end
 
-#area [*, w | h] -> [* | a]
+[*, w:any | h:any] -> [* | a:any]
 word area
     * 2 sq +
     \"hi\" 2drop
@@ -1128,26 +1129,26 @@ end
     let pa pn in
         l2lsp-cmd "--stack" cmd_arg pa pn cmd_arg "area" cmd_arg run
         code 0 assert=
-        out "area [*, w | h] -> [* | a]
-      8:5  *      [x3]
-      8:7  2      [x3 2]
-      8:9  sq     [x3 n2]
-     8:12  +      [x3]
-      9:5  \"hi\"   [x3 addr len]
-     9:10  2drop  [x3]
-     10:5  &sq    [x3 &sq]
-     10:9  drop   [x3]
-     11:5  1      [x3 1]
-     11:7  if     [x3]
-    11:10  3      [x3 3]
-    11:17  4      [x3 4]
-     12:5  drop   [x3]
-    12:10  dup    [x3 x3]
-    12:14  if     [x3]
-    12:17  5      [x3 5]
-    12:24  1      [x3 1]
-    12:26  if     [x3]
-    12:29  6      [x3 6]
+        out "area [*, w:any | h:any] -> [* | a:any]
+      8:5  *      [any]
+      8:7  2      [any 2]
+      8:9  sq     [any n2:any]
+     8:12  +      [any]
+      9:5  \"hi\"   [any addr len]
+     9:10  2drop  [any]
+     10:5  &sq    [any &sq]
+     10:9  drop   [any]
+     11:5  1      [any 1]
+     11:7  if     [any]
+    11:10  3      [any 3]
+    11:17  4      [any 4]
+     12:5  drop   [any]
+    12:10  dup    [any any]
+    12:14  if     [any]
+    12:17  5      [any 5]
+    12:24  1      [any 1]
+    12:26  if     [any]
+    12:29  6      [any 6]
 " assert-str=
         l2lsp-cmd "--stack" cmd_arg pa pn cmd_arg "nope" cmd_arg run
         code 1 assert=
@@ -1155,8 +1156,8 @@ end
     end
 end
 
-#stack-of [*, file, file_len, word | word_len] -> [*]
 # Runs `l2 stack` on a word of a scratch file.
+[*, file:ptr, file_len:int, word:ptr | word_len:int] -> [*]
 word stack-of
     let f fn w wn in
         l2lsp-cmd "--stack" cmd_arg f fn scratch-path cmd_arg w wn cmd_arg run
@@ -1172,7 +1173,7 @@ import gvars.sl
 const LIMIT 9
 global total
 variant Shape case circle r:int case rect w:int h:int end
-#loops [* | n:int] -> [* | s:int]
+[* | n:int] -> [* | s:int]
 word loops
     0 swap for i in i + end
     2 for j in j + end
@@ -1180,7 +1181,7 @@ word loops
     0 while dup LIMIT < do 1 + dup 5 == if break end end
     total! 2 *
 end
-#names [* | n:int] -> [* | s:int]
+[* | n:int] -> [* | s:int]
 word names
     \"me\" let n name:str in
         defer 7 drop end
@@ -1190,7 +1191,7 @@ word names
     end
     3 +
 end
-#area [* | s:Shape] -> [* | n:int]
+[* | s:Shape] -> [* | n:int]
 word area
     match
         [Shape.circle r] => r r *
@@ -1198,7 +1199,7 @@ word area
     end
     2 *
 end
-#pick [*, a | n:int] -> [* | s:int]
+[*, a:any | n:int] -> [* | s:int]
 word pick
     match
         [1 | 2] => 1 +
@@ -1208,11 +1209,11 @@ word pick
     dup 1 == if 6 elif dup 2 == if 7 else 1 exit end
     8
 end
-#safe [* | n:int] -> [* | s:int]
+[* | n:int] -> [* | s:int]
 word safe
     try 3 + catch 2drop 0 end 1 +
 end
-#uneven [* | n:int] -> [* | s:int]
+[* | n:int] -> [* | s:int]
 word uneven
     if 1 2 else 3 end 4
 end
@@ -1220,36 +1221,36 @@ end
     "ways.sl" "loops" stack-of
     out "loops [* | n:int] -> [* | s:int]
      10:5  0           [n:int 0]
-     10:7  swap        [x2 x1]
-    10:12  for         [x2]
-    10:21  i           [x2 i]
-    10:23  +           [x3]
-     11:5  2           [x2|x3 2]
-     11:7  for         [x2|x3]
-    11:16  j           [x2|x3 j]
-    11:18  +           [x3]
-     12:5  1           [x2|x3 1]
-     12:7  3           [x2|x3 1 3]
-     12:9  range       [x2|x3]
-    12:20  k           [x2|x3 k]
-    12:22  0           [x2|x3 k 0]
-    12:24  loop-index  [x2|x3 k index]
-    12:35  *           [x2|x3 x3]
-    12:37  +           [x3]
-     13:5  0           [x2|x3 0]
-    13:13  dup         [x2|x3 0 0]
-    13:17  LIMIT       [x2|x3 0 0 LIMIT]
-    13:23  <           [x2|x3 0 flag:flag]
-    13:25  do          [x2|x3 0]
-    13:28  1           [x2|x3 0 1]
-    13:30  +           [x2|x3 x3]
-    13:32  dup         [x2|x3 x3 x3]
-    13:36  5           [x2|x3 x3 x3 5]
-    13:38  ==          [x2|x3 x3 flag:flag]
-    13:41  if          [x2|x3 x3]
-     14:5  total!      [x2|x3]
-    14:12  2           [x2|x3 2]
-    14:14  *           [x3]
+     10:7  swap        [0 n:int]
+    10:12  for         [0]
+    10:21  i           [0 i]
+    10:23  +           [any]
+     11:5  2           [0|any 2]
+     11:7  for         [0|any]
+    11:16  j           [0|any j]
+    11:18  +           [any]
+     12:5  1           [0|any 1]
+     12:7  3           [0|any 1 3]
+     12:9  range       [0|any]
+    12:20  k           [0|any k]
+    12:22  0           [0|any k 0]
+    12:24  loop-index  [0|any k index]
+    12:35  *           [0|any any]
+    12:37  +           [any]
+     13:5  0           [0|any 0]
+    13:13  dup         [0|any 0 0]
+    13:17  LIMIT       [0|any 0 0 LIMIT]
+    13:23  <           [0|any 0 bool]
+    13:25  do          [0|any 0]
+    13:28  1           [0|any 0 1]
+    13:30  +           [0|any any]
+    13:32  dup         [0|any any any]
+    13:36  5           [0|any any any 5]
+    13:38  ==          [0|any any bool]
+    13:41  if          [0|any any]
+     14:5  total!      [0|any]
+    14:12  2           [0|any 2]
+    14:14  *           [any]
 " assert-str=
     "ways.sl" "names" stack-of
     out "names [* | n:int] -> [* | s:int]
@@ -1260,59 +1261,59 @@ end
     20:14  puts  []
      21:9  n     [n]
     21:11  0     [n 0]
-    21:13  <     [flag:flag]
+    21:13  <     [bool]
     21:15  if    []
     21:18  1     [1]
-    21:20  neg   [-x]
+    21:20  neg   [any]
      22:9  n     [n]
     22:11  1     [n 1]
-    22:13  -     [x3]
+    22:13  -     [any]
     22:15  n!    []
     22:18  n     [n]
      24:5  3     [n 3]
-     24:7  +     [x3]
+     24:7  +     [any]
 " assert-str=
     "ways.sl" "area" stack-of
     out "area [* | s:Shape] -> [* | n:int]
     29:29  r     [r]
     29:31  r     [r r]
-    29:33  *     [x3]
+    29:33  *     [any]
     30:29  w     [w]
     30:31  h     [w h]
-    30:33  *     [x3]
-     32:5  2     [x3 2]
-     32:7  *     [x3]
+    30:33  *     [any]
+     32:5  2     [any 2]
+     32:7  *     [any]
 " assert-str=
     "ways.sl" "pick" stack-of
-    out "pick [*, a | n:int] -> [* | s:int]
-    37:20  1     [a 1]
-    37:22  +     [x3]
-    38:18  9     [a n:int 9]
-    38:20  >     [a flag:flag]
+    out "pick [*, a:any | n:int] -> [* | s:int]
+    37:20  1     [a:any 1]
+    37:22  +     [any]
+    38:18  9     [a:any n:int 9]
+    38:20  >     [a:any bool]
     38:25  drop  []
     38:30  5     [5]
-     41:5  dup   [x3|5|a x3|5|a]
-     41:9  1     [x3|5|a x3|5|a 1]
-    41:11  ==    [x3|5|a flag:flag]
-    41:14  if    [x3|5|a]
-    41:17  6     [x3|5|a 6]
-    41:24  dup   [x3|5|a x3|5|a]
-    41:28  2     [x3|5|a x3|5|a 2]
-    41:30  ==    [x3|5|a flag:flag]
-    41:33  if    [x3|5|a]
-    41:36  7     [x3|5|a 7]
-    41:43  1     [x3|5|a 1]
-    41:45  exit  [x3|5|a]
-     42:5  8     [x3|5|a 6|7 8]
+     41:5  dup   [any|5|a:any any|5|a:any]
+     41:9  1     [any|5|a:any any|5|a:any 1]
+    41:11  ==    [any|5|a:any bool]
+    41:14  if    [any|5|a:any]
+    41:17  6     [any|5|a:any 6]
+    41:24  dup   [any|5|a:any any|5|a:any]
+    41:28  2     [any|5|a:any any|5|a:any 2]
+    41:30  ==    [any|5|a:any bool]
+    41:33  if    [any|5|a:any]
+    41:36  7     [any|5|a:any 7]
+    41:43  1     [any|5|a:any 1]
+    41:45  exit  [any|5|a:any]
+     42:5  8     [any|5|a:any 6|7 8]
 " assert-str=
     "ways.sl" "safe" stack-of
     out "safe [* | n:int] -> [* | s:int]
      46:9  3      [n:int 3]
-    46:11  +      [x3]
+    46:11  +      [any]
     46:19  2drop  []
     46:25  0      [0]
-    46:31  1      [x3|0 1]
-    46:33  +      [x3]
+    46:31  1      [any|0 1]
+    46:33  +      [any]
 " assert-str=
     "ways.sl" "uneven" stack-of
     out "uneven [* | n:int] -> [* | s:int]
@@ -1327,7 +1328,7 @@ end
 test "a match clause's name for the value: l2 stack and the tokens"
     "named.sl" "import stdlib.sl
 import match_name.sl
-#f [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word f
     match
         [30..37 c] => c 29 -
@@ -1335,17 +1336,17 @@ word f
         [_] => 3
     end
 end
-#g [* | s:str] -> [* | r:int]
+[* | s:str] -> [* | r:int]
 word g match [\"a\" s] => s.len [_ s] => s puts 0 end end
 " write-scratch 2drop
     "named.sl" "f" stack-of
     out "f [* | n:int] -> [* | r:int]
      6:23  c     [c]
      6:25  29    [c 29]
-     6:28  -     [x3]
+     6:28  -     [any]
      7:24  n     [n]
      7:26  900   [n 900]
-     7:30  >=    [flag:flag]
+     7:30  >=    [bool]
      7:36  n     [n]
      8:16  3     [3]
 " assert-str=
@@ -1368,7 +1369,7 @@ end
 test "l2 stack in an and-if"
     "short.sl" "import stdlib.sl
 import short_circuit.sl
-#five? [* | p:ptr] -> [* | r:int]
+[* | p:ptr] -> [* | r:int]
 word five?
     let p in
         p 0 != and-if p @ 5 == end if 7 else 8 end
@@ -1379,11 +1380,11 @@ end
     out "five? [* | p:ptr] -> [* | r:int]
       6:9  p     [p]
      6:11  0     [p 0]
-     6:13  !=    [flag:flag]
+     6:13  !=    [bool]
      6:23  p     [p]
-     6:25  @     [x]
-     6:27  5     [x 5]
-     6:29  ==    [flag:flag]
+     6:25  @     [any]
+     6:27  5     [any 5]
+     6:29  ==    [bool]
      6:36  if    []
      6:39  7     [7]
      6:46  8     [8]
@@ -1393,11 +1394,11 @@ end
 test "l2 stack at an is?"
     "is.sl" "import stdlib.sl
 import is.sl
-#name? [* | c:int] -> [* | yes:int]
+[* | c:int] -> [* | yes:int]
 word name?
     let c in c is? ['a'..'z' | '_' | 5] c + end
 end
-#on? [*, a:ptr | n:int] -> [* | yes:int]
+[*, a:ptr | n:int] -> [* | yes:int]
 word on? is? [\"on\" | \"yes\"] end
 " write-scratch 2drop
     "is.sl" "name?" stack-of
@@ -1405,7 +1406,7 @@ word on? is? [\"on\" | \"yes\"] end
      5:14  c     [c]
      5:16  is?   [flag]
      5:41  c     [flag c]
-     5:43  +     [x3]
+     5:43  +     [any]
 " assert-str=
     "is.sl" "on?" stack-of
     out "8:10  is?   [flag]" assert-contains
@@ -1433,10 +1434,10 @@ end
     7 "textDocument/completion" "fields.sl" 6 10 at request
     8 "textDocument/hover" "fields.sl" 7 39 at request
     end-session
-    2 result 2dup "Shape.pos.x@ [* | ptr] -> [* | value]" assert-contains "stack after `p.pos.x@`: `[value]`" assert-contains
-    3 result "Shape.tags@[] [*, ptr | i] -> [* | value]" assert-contains
-    4 result "Shape.pos.y@ [* | ptr] -> [* | value]" assert-contains
-    5 result "Two.n.count [*] -> [* | n]" assert-contains
+    2 result 2dup "Shape.pos.x@ [* | Shape] -> [* | int]" assert-contains "stack after `p.pos.x@`: `[int]`" assert-contains
+    3 result "Shape.tags@[] [*, Shape | index:int] -> [* | int]" assert-contains
+    4 result "Shape.pos.y@ [* | Shape] -> [* | int]" assert-contains
+    5 result "Two.n.count [*] -> [* | int]" assert-contains
     6 result "\"line\":2,\"character\":19" assert-contains
     7 result
     2dup "{\"label\":\"p.pos.x@\",\"kind\":5,\"detail\":\"Shape.pos.x@\"}" assert-contains
@@ -1449,7 +1450,7 @@ end
     2dup "\"label\":\"Shape.tags@\"" assert-not-contains
     2dup "\"label\":\"p.size\"" assert-not-contains
     "\"label\":\"q.pos.x@\"" assert-not-contains
-    8 result "Shape.tags.size [*] -> [* | bytes]" assert-contains
+    8 result "Shape.tags.size [*] -> [* | int]" assert-contains
 end
 
 test "the words of a struct that ends in an array of open length"
@@ -1467,8 +1468,8 @@ end
     3 "textDocument/hover" "open.sl" 4 49 at request
     4 "textDocument/completion" "open.sl" 4 6 at request
     end-session
-    2 result "Msg.size_for [* | n] -> [* | bytes]" assert-contains
-    3 result "Msg.rows[] [*, ptr | i] -> [* | addr]" assert-contains
+    2 result "Msg.size_for [* | count:int] -> [* | int]" assert-contains
+    3 result "Msg.rows[] [*, Msg | index:int] -> [* | Row]" assert-contains
     4 result
     2dup "\"label\":\"Msg.rows.addr\"" assert-contains
     2dup "\"label\":\"Row.[]\"" assert-contains

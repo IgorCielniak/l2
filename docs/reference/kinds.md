@@ -7,9 +7,9 @@ A kind says what a stack cell holds. Kinds make no code: a program with them com
 to the same assembly as without.
 
 ```
-kind Fd int                 # an int of its own: a file descriptor
-kind Span (ptr int)         # a tuple: two cells
-#fd_read [*, fd:Fd, buf:ptr | n:int] -> [* | got:int]
+type Fd int                 # an int of its own: a file descriptor
+type Span (ptr int)         # a tuple: two cells
+fd_read [*, fd:Fd, buf:ptr | n:int] -> [* | got:int]
 let p:Point n:int in ... end
 3 as Fd                     # the value on top taken as an Fd
 ```
@@ -19,15 +19,15 @@ an address and a length), `WordAddr` (a word's address) and `any`; `bool` is `fl
 `variant` is the kind of a pointer to one, and an `enum`'s or `bits` type's name is a kind
 of its own over `int`.
 
-- `kind NAME BASE` declares a kind over another one, `kind NAME (K1 K2 ...)` a tuple, at the
-  top level, before the kind is used in a `kind`, a `let` or after `as` (an effect comment
+- `type NAME BASE` declares a kind over another one, `type NAME (K1 K2 ...)` a tuple, at the
+  top level, before the kind is used in a `kind`, a `let` or after `as` (an effect
   may name one declared later). Declaring a name again as the same kind is accepted.
-- `type NAME BASE` is the same as `kind NAME BASE`, in a file without a word `type` of its own.
-- `kind NAME BASE error` marks a kind whose values say that something failed (`kind Errno int error`).
+- `type NAME BASE` is the same as `type NAME BASE`, in a file without a word `type` of its own.
+- `type NAME BASE error` marks a kind whose values say that something failed (`type Errno int error`).
   In an effect it stands behind the value it comes instead of: `[* | path:str] -> [* | Fd|Errno]`.
 - `VALUE as KIND` in a word takes the top cell (the top N of a tuple of N) as of that kind.
-- In an effect comment an item is `NAME` or `NAME:KIND`; one of a tuple stands for its cells:
-  `[* | s:str]` is two.
+- In an effect an item is `KIND` or `NAME:KIND`; one of a tuple stands for its cells:
+  `[* | s:str] -> [*]` takes two.
 - In a `let`, `NAME:KIND`; a kind of two cells is a local of two, as `str`
   ([`let` locals](locals.md#let-locals)), and one of three or more cells is an error.
 - A program that defines a word named `kind` or `as` keeps it: from there on the name is
@@ -44,12 +44,12 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
 | a struct's or variant's name | that one, `ptr`, the literal 0; not another struct's, nor a word's address (`&NAME`) |
 | `WordAddr` | a word's address (`&NAME`), `ptr`, the literal 0; not a struct's |
 | `float` | `float`, the literal 0, a literal as large as a float's bits (`0x3ff0000000000000`) |
-| `kind Fd int` | `Fd`, a number literal; not an `int` (`n as Fd` says it is one) |
-| a kind others are made over (`kind Socket Fd`) | those too, through any number of steps; not the other way round, and `kind File Fd` does not fit `Socket`. (`int` and the other built-in kinds still need `as`.) |
+| `type Fd int` | `Fd`, a number literal; not an `int` (`n as Fd` says it is one) |
+| a kind others are made over (`type Socket Fd`) | those too, through any number of steps; not the other way round, and `type File Fd` does not fit `Socket`. (`int` and the other built-in kinds still need `as`.) |
 | an `enum`'s name | its own; a `bits` type's also the literal 0 |
 | a tuple | its own cells, or cells that fit its parts; not another tuple of a name |
 
-- An output with an input's name has that input's kind: `#pass [* | x] -> [* | x]` of a
+- An output that is the same letter as an input has that input's kind: `pass [* | a] -> [* | a]` of a
   `Point` leaves a `Point`. An input with a kind keeps it when the argument's is not known.
 - A field's words have its type's: `Point.x@` takes a `Point` and leaves an `int`, a `float`
   (`f32`, `f64`), a `ptr` or a `byte` (`u8`); one given by a width (`field x 8`) has none.
@@ -76,10 +76,10 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
   does not take it.  Its integer result goes to an L2 word's `fd:Fd` without `as`, also
   through a local without a kind; elsewhere it is an `int` (what is computed from it too).
   A C enum's result, or one of a type that names a kind, has that kind.
-- `linux.sl` (so `stdlib.sl`) has `kind Fd int`, a file descriptor, which the words of
+- `linux.sl` (so `stdlib.sl`) has `type Fd int`, a file descriptor, which the words of
   `io.sl`, `fs.sl`, `net.sl` and the others take and leave. A program's own descriptors are
-  made over it: `kind Socket Fd`.
-- `linux.sl` also has `kind Pid int`, a process's or a thread's id: what `fork`,
+  made over it: `type Socket Fd`.
+- `linux.sl` also has `type Pid int`, a process's or a thread's id: what `fork`,
   `cmd_spawn` and `getpid` leave, `waitpid` and `kill` take. A number read from a
   text or a file is one with `as Pid`.
 - A quotation is a `Quot` (quot.sl's struct), a word's address a `WordAddr`, and neither
@@ -87,9 +87,9 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
   `qcall`, `task_start`, `sort_by`, `da_each` and the others that take a quotation ask for one.
   `call`, `quot`, `thread_spawn`, `sched_spawn` and `gen_new` ask for a `WordAddr`. So
   `&fetch task_start` warns and says to write `q( fetch )` or `&fetch quot`. A word of your own says
-  it the same way: `[*, list | f:Quot]`. What it calls the code with is written in its comment, see
+  it the same way: `[*, list:ptr | f:(int -> )] -> [*]`, with what it calls the code with, see
   [Code given to a word](#code-given-to-a-word).
-- A call of a word whose effect varies (`[*, ... | q:Quot]`) has the inputs after its `...` checked.
+- A call of a word whose effect varies (`[*, ... | q:Quot] -> [*, ...]`) has the inputs after its `...` checked.
 - `&x` of a local is a `ptr`, and what is read through it (`&x @`) has the local's kind. `&p`
   where `p` holds a `Point` does not fit a `Point`: write `p`. An address of a local that is
   still on the stack at its block's `end` is told as `warning[warning-local-address]`
@@ -115,15 +115,15 @@ the word's own cells, its inputs included, the top one last. It makes no code; t
 warns (`warning[warning-stack-checkpoint]`) when the depth or a kind is another:
 
 ```
-#area [*, w:int | h:int] -> [* | a:int]
+[*, w:int | h:int] -> [* | int]
 word area
-    over over    #: [*, w, h, w | h]
-    * nip nip    #: [* | a:int]
+    over over    #: [w:int h:int w:int h:int]
+    * nip nip    #: [area:int]
 end
 ```
 
-An item with a kind also gives it to a cell whose kind is not known from there on. After `...`
-only the cells on top are listed: `#: [*, ... | s:str]`. In a word that the stack check does not
+Its items are written as an effect's; `any` fits every cell. An item with a kind also gives it to a cell whose kind is not known from there on. After `...`
+only the cells on top are listed: `#: [... s:str]`. In a word that the stack check does not
 follow (a runtime `match`, a varying effect) a checkpoint is a warning of its own, as nothing can
 be said there. `#:` without a `[` after it is a plain comment.
 
@@ -133,12 +133,12 @@ or after `as` is `error[parser-kind-invalid]`.
 
 ## Code given to a word
 
-A word that takes a quotation or a word's address says in its comment what the code is called
-with: the input's name, and right after it an effect.
+A word that takes a quotation or a word's address says in its effect what the code is called
+with: the code's own effect in round brackets, `ptr` in front of it for a word's address.
 
 ```l2
-#sort_by [*, addr:ptr, n:int | cmp:Quot] -> [*]
-# Sorts the n cells at addr by cmp [*, a | b] -> [* | order:int], negative when a goes first.
+# Sorts the n cells at addr by cmp, which leaves a negative number when a goes first.
+[*, addr:ptr, n:int | cmp:(a a -> order:int)] -> [*]
 ```
 
 The code given is then checked where it is given:
@@ -148,22 +148,19 @@ xs 5 q( drop drop ) sort_by
 ```
 
 ```text
-warning[warning-stack-effect]: the quotation takes 2 cells and leaves 0, but 'sort_by' calls its `cmp` as [*, a | b] -> [* | order:int] (arr.sl:962)
+warning[warning-stack-effect]: the quotation takes 2 cells and leaves 0, but 'sort_by' calls its `cmp` as (a a -> order:int) (arr.sl:962)
 ```
 
-- The input is of kind `Quot` or `WordAddr`. The effect may go on in the comment's next line.
 - A struct's field has it as its type: `field cells (sb:ptr row:int col:int -> ptr)` holds a
   quotation, `field done ptr(Table -> )` a word's address. What is stored with `t.cells!` is
-  checked. (With the type `Quot*` it can stand in the comment behind the field:
-  `field cells Quot*  # [*, sb:ptr, row:int | col:int] -> [* | sb:ptr]`.)
-- `...` on both sides, `fn [*, ... | x] -> [*, ...]`, is for code that may work with what
+  checked.
+- `...` on both sides, `fn:(... int -> ...)`, is for code that may work with what
   lies below, as with a sum (`0 xs q( + ) da_each`): only the difference in cells is checked.
 - The kinds in it are the kinds of what the code is given: in a `q( ... )` they are known as
-  a word's inputs are, and a word's own comment must fit them. An `int` there also fits the program's own enum
+  a word's inputs are, and a word's own effect must fit them. An `int` there also fits the program's own enum
   or kind over `int`: a library cannot name them.
 - The cells a quotation takes along (`curry`, `q( n | ... )`) are counted.
-- Where nothing is written, nothing is checked. A name that no effect follows is prose, but one with a
-  `[` after it that begins no effect is told, at the comment.
+- A `Quot` or a `ptr` without an effect of its own is not checked.
 - Checked are a `q( ... )`, `&WORD` and `&WORD quot`, also through `dup`, `swap`, a local or `curry`. Code that a
   call or a field leaves is not known, and not checked.
 - [hook.sl](stdlib.md#hooks-hooksl)'s `is` is checked in the same way.

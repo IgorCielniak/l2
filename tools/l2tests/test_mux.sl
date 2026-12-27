@@ -21,9 +21,9 @@ global __mux_tool           # the program this test built (a path), or 0
 global place                # the directory of the test's servers (a socket's path has a limit)
 global place_len
 
-#ctl [* | text:str] -> [* | s:str]
 # A new string with the control characters a string cannot be written with:
 # `^B` is a 2.
+[* | text:str] -> [* | s:str]
 word ctl
     let text:str in
         text str_copy "@BEHORSUVZ" let s:str of:str in
@@ -70,13 +70,13 @@ end
 global clip                     # what the terminal was told to have in its clipboard
 global clip_len
 
-#session [* | script:str] -> [* | screen:str]
 # What a client of 10 rows and 40 columns shows in the end.  Lines of the
 # script: `k` keys, `:` a command, `f` output of the active pane's program,
 # `s` another size, `w` milliseconds that pass; at the end, in place of the
 # screen, `c` what the clipboard was given (base64), `p` what the program was sent, `b` the text copied last, `x` the row
 # and the column of the copy mode's cursor, `m` the screen with # for what is
 # selected and = for what was found.
+[* | script:str] -> [* | screen:str]
 word session
     let script:str in
         0 mux_new let m:Mux in
@@ -136,7 +136,7 @@ word session
     end
 end
 
-#marked [* | c:MuxClient] -> [* | s:str]
+[* | c:MuxClient] -> [* | s:str]
 word marked
     let c_:MuxClient in
         c_.m@ 256 strbuf_new let m:Mux sb in
@@ -163,8 +163,8 @@ word marked
     end
 end
 
-#unescape [* | s:str] -> [* | s:str]
 # `\e`, `\r`, `\n` and ^B in a script (a new string).
+[* | s:str] -> [* | s:str]
 word unescape
     ctl let a:str in
         a "\\e" "\e" replace let b:str in
@@ -173,7 +173,7 @@ word unescape
     end
 end
 
-#assert-screen [*, got:str | want:str] -> [*]
+[*, got:str | want:str] -> [*]
 word assert-screen let got:str want:str in got want assert-str= got str_free end end
 
 #<screens>
@@ -1927,9 +1927,9 @@ end
 
 # ---- What is written for a change ------------------------------------------------------
 
-#costs [* | act:Quot] -> [* | n:int]
-# The bytes a terminal gets for what act [*, c:MuxClient | p:MuxPane] -> [*]
+# The bytes a terminal gets for what act
 # does to a session of three panes on 50 rows and 200 columns, all full.
+[* | act:(c:MuxClient p:MuxPane -> )] -> [* | n:int]
 word costs
     let act in
         0 mux_new let m:Mux in
@@ -1991,12 +1991,12 @@ end
 
 # ---- When a picture is drawn ---------------------------------------------------------------
 
-#told [*, p:MuxPane | bytes:str] -> [*]
 # The pane's program writes that, a millisecond after what was before.
+[*, p:MuxPane | bytes:str] -> [*]
 word told let p:MuxPane s:str in p.w@ mux_mux let m:Mux in 1000000 m.now+! end p.vt@ s vt_feed p mux_pane_fed end end
 
-#draws? [* | c:MuxClient] -> [* | flag:flag]
 # Whether the client gets a picture now, and does not have to wait.
+[* | c:MuxClient] -> [* | bool]
 word draws? let c_:MuxClient in c_ mux_picture drop c_ mux_stale? not c_.out@ strbuf_reset drop end end
 
 test "a picture waits in a flood, not after a key and not when it is small"
@@ -2034,14 +2034,14 @@ test "a picture waits in a flood, not after a key and not when it is small"
     end
 end
 
-#ctl-b [*] -> [* | s:str]
+[*] -> [* | s:str]
 word ctl-b "\x02" end
 
 # ---- Nothing is left over ----------------------------------------------------------------
 
-#of-this-test [*] -> [* | pids:ptr]
 # The processes that have this test's place in their environment: servers,
 # clients and the programs in their panes (a dyn_arr).
+[*] -> [* | pids:ptr]
 word of-this-test
     8 da_new let l in
         "L2MUX_TMPDIR=" place @ place_len @ str_cat let mark:str in
@@ -2069,10 +2069,10 @@ word of-this-test
     end
 end
 
-#stays-behind [* | test:Pid] -> [*]
 # A process beside the test: when the test ended, in whatever way, it ends
 # what the test started and removes its place.  (A server is a session of its
 # own, so nothing else would end it.)
+[* | test:Pid] -> [*]
 word stays-behind
     let test_ in
         test_ pidfd_open let watched in
@@ -2096,8 +2096,8 @@ word stays-behind
     end
 end
 
-#a-place [*] -> [*]
 # A new directory for this test's servers, and the shell they start.
+[*] -> [*]
 word a-place
     "shell" "#!/bin/sh\n[ \"$1\" = -c ] && exec /bin/sh \"$@\"\nPS1='shell> ' ENV= exec /bin/sh -i\n" write-scratch 493 chmod 0 assert=
     "l2m" mkdtemp 0 assert= place_len! place!
@@ -2106,8 +2106,8 @@ end
 
 # ---- On a terminal -----------------------------------------------------------------------
 
-#hears [*, vt:VT, master:Fd | ms:int] -> [*]
 # What the program draws, and the answers to what it asks.
+[*, vt:VT, master:Fd | ms:int] -> [*]
 word hears
     let vt:VT master:Fd ms in
         master ms pty_read_all let o:str in vt o vt_feed o str_free end
@@ -2116,8 +2116,8 @@ word hears
     end
 end
 
-#shows? [*, vt:VT, master:Fd | want:str] -> [* | found:flag]
 # Waits for the screen to have the text, twenty seconds at most.
+[*, vt:VT, master:Fd | want:str] -> [* | found:bool]
 word shows?
     let vt:VT master:Fd want:str in
         1000 for
@@ -2129,12 +2129,12 @@ word shows?
     end
 end
 
-#types [*, master:Fd | keys:str] -> [*]
+[*, master:Fd | keys:str] -> [*]
 word types let master:Fd keys:str in keys unescape let t:str in master t write_all ignore t str_free end end end
 
-#on-terminal [*, args:str | q:Quot] -> [*]
 # Runs the program on a terminal of 20 rows and 80 columns with a plain shell:
-# q [*, vt:VT, master:Fd | pid:Pid] -> [*] is to end it.
+# q is to end it.
+[*, args:str | q:(vt:VT master:Fd pid:Pid -> )] -> [*]
 word on-terminal
     let given:str q in
         a-place
@@ -2154,25 +2154,25 @@ word on-terminal
     end
 end
 
-#alive? [* | pid:Pid] -> [* | flag:flag]
 # Whether the process is there and no zombie.
+[* | pid:Pid] -> [* | bool]
 word alive?
     let pid in pid mux_stat let state group sid ok in ok and-if state 'Z' != end end end
 end
 
-#ends? [* | pid:Pid] -> [* | flag:flag]
 # Waits for it to be gone.
+[* | pid:Pid] -> [* | bool]
 word ends? let pid in 1000 for pid alive? not if 1 ret end 10 sleep_ms end 0 end end
 
-#is-the-sleep? [* | pid:Pid] -> [* | flag:flag]
+[* | pid:Pid] -> [* | bool]
 word is-the-sleep?
     "/proc/%d/cmdline" sprintf let path:str in
         path file_read ignore let line:str in line "sleep" starts_with? line str_free path str_free end
     end
 end
 
-#said-pid [*, vt:VT, master:Fd | name:str] -> [* | pid:Pid]
 # The number after `NAME=` on the screen.
+[*, vt:VT, master:Fd | name:str] -> [* | pid:Pid]
 word said-pid
     let vt:VT master:Fd name:str in
         name "=<" str_cat let want:str in
@@ -2255,8 +2255,8 @@ end
 
 # ---- With a server -----------------------------------------------------------------------
 
-#mux-cmd [* | args:str] -> [* | cmd]
 # The program with the arguments (split at spaces), for this test's servers.
+[* | args:str] -> [* | cmd:ptr]
 word mux-cmd
     let given:str in
         __mux_tool "l2mux" _sup_tool dup strlen cmd_new given args
@@ -2265,24 +2265,24 @@ word mux-cmd
     end
 end
 
-#mux [* | args:str] -> [*]
 # Runs it: code, out and err give what it did.
+[* | args:str] -> [*]
 word mux mux-cmd 60000 cmd_timeout run end
 
-#mux-ok [* | args:str] -> [* | out:str]
+[* | args:str] -> [* | out:str]
 word mux-ok mux ok out end
 
-#mux-fails [* | args:str] -> [* | err:str]
+[* | args:str] -> [* | err:str]
 word mux-fails mux code 0 != assert-true err end
 
-#server-pid [*] -> [* | pid:Pid]
 # 0 for none.
+[*] -> [* | pid:Pid]
 word server-pid
     "display-message -p #{pid}" mux code if 0 else out trim parse_int drop as Pid end
 end
 
-#with-server [* | q:Quot] -> [*]
 # Runs q in a place for servers of its own; nothing of it is left afterwards.
+[* | q:Quot] -> [*]
 word with-server
     let q in
         a-place
@@ -2294,9 +2294,9 @@ word with-server
     end
 end
 
-#attached [*, args:str, rows:int, cols:int | q:Quot] -> [*]
-# Runs the program on a terminal: q [*, vt:VT, master:Fd | pid:Pid] -> [*] is
+# Runs the program on a terminal: q is
 # to end it.
+[*, args:str, rows:int, cols:int | q:(vt:VT master:Fd pid:Pid -> )] -> [*]
 word attached
     let given:str rows cols q in
         given mux-cmd let cmd in
@@ -2313,12 +2313,12 @@ word attached
     end
 end
 
-#settings [* | master:Fd] -> [* | flags:int]
 # Of the terminal: what raw changes.
+[* | master:Fd] -> [* | flags:int]
 word settings let master:Fd in 64 halloc let b in master 0x5401 b syscall.ioctl 0 assert= b 12 + u32@ b hfree end end end
 
-#until-out [*, args:str | want:str] -> [*]
 # Asks until the answer has the text.
+[*, args:str | want:str] -> [*]
 word until-out
     let given:str want:str in
         500 for given mux out want contains? if ret end 20 sleep_ms end
@@ -2562,8 +2562,8 @@ test-each "a directory that others can use is refused" ( "chmod 755 l2mux-$(id -
     end
 end
 
-#talks [* | bytes:str] -> [* | answer:str]
 # Sends the server bytes and gives what comes until it closes.
+[* | bytes:str] -> [* | answer:str]
 word talks
     let s:str in
         syscall.geteuid "l2mux-%d/default" sprintf let name:str in
@@ -2684,8 +2684,8 @@ end
 
 # ---- The configuration -------------------------------------------------------------------
 
-#config [* | text:str] -> [*]
 # The user's file of settings (HOME is the scratch directory).
+[* | text:str] -> [*]
 word config
     let text:str in
         ".config/l2" scratch-path mkdir_p ignore
@@ -2694,8 +2694,8 @@ word config
     end
 end
 
-#script [* | code:str] -> [*]
 # The settings in L2, for the servers that are started from then on.
+[* | code:str] -> [*]
 word script
     let code:str in
         ".config/l2" scratch-path mkdir_p ignore
@@ -3004,9 +3004,9 @@ test "a script that is no program when the server starts: the last that was one"
     ) with-server
 end
 
-#example [* | name:str] -> [*]
 # examples/mux/NAME.sl as mux.sl, but the clock that runs every 10 seconds
 # does so three times a second.
+[* | name:str] -> [*]
 word example
     let name:str in
         ".config/l2" scratch-path mkdir_p ignore

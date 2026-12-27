@@ -13,8 +13,8 @@ const GZIP "1f8b080800f1536502ff68656c6c6f2e74787400cb48cdc9c957c840905c003b7c8a
 const ZIP "504b03041400000008000539a658847a02e6050000001800000005000000612e7478744b4cc40e00504b03041400000000000539a65867ba8eeb0300000003000000050000006469722f6278797a504b010214031400000008000539a658847a02e60500000018000000050000000000000000000000800100000000612e747874504b010214031400000000000539a65867ba8eeb03000000030000000500000000000000000000008001280000006469722f62504b05060000000002000200660000004e00000009006120636f6d6d656e74"
 const PNG "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000f49444154789c63f8cfc0c0f09f010007ff01ff017f89a70000000049454e44ae426082"
 
-#same [*, sb:ptr, addr:ptr | len:int] -> [*]
 # What was written is what was read; frees it.
+[*, sb:ptr, addr:ptr | len:int] -> [*]
 word same
     let sb a n in
         sb strbuf_str a n streq if "written again: the same" else "written again: not the same" end puts
@@ -22,7 +22,7 @@ word same
     end
 end
 
-#gzips [*, a:ptr | n:int] -> [*]
+[*, a:ptr | n:int] -> [*]
 word gzips
     let a n in
         a n formats_find puts
@@ -38,8 +38,8 @@ word gzips
     end
 end
 
-#made_gzip [*] -> [*]
 # A gzip file with every field of the header, its data stored as it is.
+[*] -> [*]
 word made_gzip
     GzipHead.new 64 strbuf_new let h:GzipHead sb in
         1 h.flags.extra! "extra" h.extra! 1 h.flags.name! "n" h.name! 1 h.flags.comment! "a comment" h.comment! 1 h.flags.hcrc!
@@ -57,7 +57,7 @@ word made_gzip
     end
 end
 
-#zips [*, a:ptr | n:int] -> [*]
+[*, a:ptr | n:int] -> [*]
 word zips
     let a n in
         a n formats_find puts
@@ -82,7 +82,7 @@ word zips
     end
 end
 
-#pngs [*, a:ptr | n:int] -> [*]
+[*, a:ptr | n:int] -> [*]
 word pngs
     let a n in
         a n formats_find puts
@@ -101,8 +101,8 @@ word pngs
     end
 end
 
-#dnses [*] -> [*]
 # A query of dns.sl read, and an answer dns.sl reads.
+[*] -> [*]
 word dnses
     512 halloc 8 halloc 1 cells halloc let q out t in
         q 7 "l2.example" DNS_A dns_query_build let n in
@@ -135,7 +135,7 @@ word dnses
     end
 end
 
-#decoded [*, hex:ptr | n:int] -> [*, a:ptr | n:int]
+[*, hex:ptr | n:int] -> [*, a:ptr | n:int]
 word decoded let s:str in s.ptr s.len s.len 2 / 1 + halloc hex_decode drop end end
 
 word main

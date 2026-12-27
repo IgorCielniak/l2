@@ -16,27 +16,27 @@ global g_seed
 global g_groups                 # the groups of the pattern so far
 global g_looks                  # whether it may have look-arounds and back-references
 
-#draw [* | n:int] -> [* | k:int]
 # A number from 0 to n - 1.
+[* | n:int] -> [* | k:int]
 word draw
     g_seed @ 1103515245 * 12345 + 0x7fffffff band g_seed!
     g_seed @ 12 shr swap %
 end
 
-#one-of [* | words:str] -> [* | s:str]
 # One of the words (between spaces).
+[* | words:str] -> [* | s:str]
 word one-of split_ws let l in l l strlist_len draw strlist_get end end
 
-#literal [*] -> [* | s:str]
+[*] -> [* | s:str]
 word literal "a b c a b ab abc \\n _ A" one-of end
 
-#bytes-of [*] -> [* | s:str]
+[*] -> [* | s:str]
 word bytes-of "\\w \\d \\s [ab] [^a] [^b\\n] [a-c] \\W . [^ab] [A-Za-z] [0-9a] \\D [ac1_] [^a-c] \\S" one-of end
 
-#put [*, sb:ptr | s:str] -> [* | sb:ptr]
+[*, sb:ptr | s:str] -> [* | sb:ptr]
 word put strbuf_append end
 
-#atom [*, sb:ptr | deep:int] -> [* | sb:ptr]
+[*, sb:ptr | deep:int] -> [* | sb:ptr]
 word atom
     100 draw let sb deep r in
         deep 0 <= r 38 < or if sb literal put ret end
@@ -51,8 +51,8 @@ word atom
     end
 end
 
-#sequence [*, sb:ptr | deep:int] -> [* | sb:ptr]
 # Atoms, some of them repeated.
+[*, sb:ptr | deep:int] -> [* | sb:ptr]
 word sequence
     let sb deep in
         4 draw 1 + for
@@ -74,7 +74,7 @@ word sequence
     end
 end
 
-#alternatives [*, sb:ptr | deep:int] -> [* | sb:ptr]
+[*, sb:ptr | deep:int] -> [* | sb:ptr]
 word alternatives
     let sb deep in
         6 draw 3 - 0 max for i in
@@ -86,8 +86,8 @@ word alternatives
     end
 end
 
-#pattern [*] -> [* | s:str]
 # A new one, up to 60 bytes.
+[*] -> [* | s:str]
 word pattern
     begin
         0 g_groups! 3 draw 0 == g_looks!
@@ -99,17 +99,17 @@ word pattern
     again
 end
 
-#quoted [* | s:str] -> [* | literal:str]
+[* | s:str] -> [* | literal:str]
 word quoted
     "\\" "\\\\" replace "\"" "\\\"" replace let s:str in "\"" s "\"" s+3 end
 end
 
-#s+3 [*, a:str, b:str | c:str] -> [* | s:str]
+[*, a:str, b:str | c:str] -> [* | s:str]
 word s+3 let c n in str_cat c n str_cat end end
 
-#compare [*, lib:str, patterns:ptr, texts:int | args:str] -> [*]
 # Compiles a program with the patterns as words and runs it: each does what
 # regex.sl's does.
+[*, lib:str, patterns:ptr, texts:int | args:str] -> [*]
 word compare
     8192 strbuf_new let lib:str ps texts a:str sb in
         sb "import stdlib.sl\nimport \"" put lib put "\"\nimport \"" put "tools/l2tests/regex_same.sl" root-path put "\"\n" put drop
@@ -135,7 +135,7 @@ word compare
     end
 end
 
-#random-patterns [* | n:int] -> [* | sl:ptr]
+[* | n:int] -> [* | sl:ptr]
 word random-patterns strlist_new swap for pattern strlist_push end end
 
 @timeout 300000
@@ -147,9 +147,9 @@ test-each "random patterns"
     end
 end
 
-#small-library [*] -> [* | path:str]
 # regex_words.sl with little room for the choices to go back to, and a search
 # that begins to note them at once: what is for long texts happens in short ones.
+[*] -> [* | path:str]
 word small-library
     "stdlib/regex_words.sl" root-path file_read 1 assert= let t:str in
         t "lea r9, [4 * rdx + 2000]" "mov r9d, 3" replace
@@ -172,7 +172,7 @@ test-each "random patterns, with the code for long texts"
     end
 end
 
-#hard-ones [*] -> [* | sl:ptr]
+[*] -> [* | sl:ptr]
 word hard-ones
     strlist_new
     # nothing, and what matches nothing
@@ -282,7 +282,7 @@ end
 #  The program
 # ---------------------------------------------------------------------------
 
-#assembly [*, name:str | source:str] -> [* | text:str]
+[*, name:str | source:str] -> [* | text:str]
 word assembly
     let n:str s:str in
         n ".sl" str_cat s write-scratch let p:str in
@@ -327,14 +327,14 @@ test "with l2 fuzz --same"
     "fuzz.sl" "import regex_words.sl
 import str.sl
 regex Item \"(\\\\w+)\\\\s*=\\\\s*(\\\\d+|\\\"[^\\\"]*\\\")\"
-#with_regex [* | s:str] -> [* | r:str]
+[* | s:str] -> [* | r:str]
 word with_regex
     let s:str in
         \"(\\\\w+)\\\\s*=\\\\s*(\\\\d+|\\\"[^\\\"]*\\\")\" 0 regex_compile let re in re s \"<\\\\1|\\\\2>\" regex_replace re regex_free end
     end
 end
-#with_words [* | s:str] -> [* | r:str]
 # (what regex.sl leaves in its globals is left here too)
+[* | s:str] -> [* | r:str]
 word with_words let s:str in s \"<\\\\1|\\\\2>\" Item.replace s with_regex str_free end end
 word main 0 end
 " write-scratch let p:str in

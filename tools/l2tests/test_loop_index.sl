@@ -12,10 +12,10 @@
 import ./support.sl
 
 
-#build [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Writes the source to NAME.sl in the scratch directory and compiles it
 # there to NAME with the arguments (split at spaces) and --no-cache: code,
 # out and err are the compiler's.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word build
     let n nn s sn a an in
         n nn ".sl" str_cat s sn write-scratch
@@ -26,17 +26,17 @@ word build
     end
 end
 
-#exe [*, name | name_len] -> [*]
 # Runs the program NAME of the scratch directory: code, out and err are
 # its.
+[*, name:ptr | name_len:int] -> [*]
 word exe
     scratch-path scratch 2swap _sup_command run
 end
 
-#runs [*, src, src_len, args | args_len] -> [*]
 # Builds the source with the arguments and runs it (--script as an
 # argument runs it in the compiler: no program): code, out and err are the
 # program's.
+[*, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word runs
     let s sn a an in
         "prog" s sn a an build
@@ -46,17 +46,17 @@ word runs
     end
 end
 
-#modes [*] -> [* | sl]
 # The builds a program is checked in: the default, each -O level, --debug,
 # --check-rstack and at compile time (--script).
+[*] -> [* | sl:ptr]
 word modes
     strlist_new "" strlist_push "-O0" strlist_push "-O1" strlist_push "-O2" strlist_push
     "-O3" strlist_push "--debug" strlist_push "--check-rstack" strlist_push
     "--script" strlist_push
 end
 
-#same-in-modes [*, src, src_len, want | want_len] -> [*]
 # The source prints the text, and exits with 0, in every build of modes.
+[*, src:ptr, src_len:int, want:ptr | want_len:int] -> [*]
 word same-in-modes
     let s sn w wn in
         modes
@@ -75,8 +75,8 @@ word same-in-modes
     end
 end
 
-#fails-with [*, src, src_len, text | text_len] -> [*]
 # Compiling the source fails with the text in its messages.
+[*, src:ptr, src_len:int, text:ptr | text_len:int] -> [*]
 word fails-with
     let s sn t tn in
         "bad" s sn "" build
@@ -101,42 +101,42 @@ end
 
 global g_seed
 
-#rnd [* | n] -> [* | r]
 # A number from 0 to n - 1 (a linear congruential generator's).
+[* | n:int] -> [* | r:int]
 word rnd
     g_seed @ 6364136223846793005 * 1442695040888963407 + dup g_seed!
     33 shr swap %
 end
 wrapping
 
-#loop-kind? [* | k] -> [* | flag]
 # Whether the block kind is a loop.
+[* | k:int] -> [* | bool]
 word loop-kind? dup 0 == over 1 == or over 8 == or swap 9 == or end
 
-#named-kind? [* | k] -> [* | flag]
 # Whether the block kind is a loop with a name.
+[* | k:int] -> [* | bool]
 word named-kind? dup 0 == over 8 == or swap 9 == or end
 
-#app [*, sb, addr | len] -> [* | sb]
 # Appends the text and a space.
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word app strbuf_append " " strbuf_append end
 
-#app-name [*, sb, prefix, prefix_len | n] -> [* | sb]
 # Appends PREFIX followed by n (i3, w0) and a space.
+[*, sb:ptr, prefix:ptr, prefix_len:int | n:int] -> [* | sb:ptr]
 word app-name
     let sb p pn n in sb p pn strbuf_append n strbuf_append_int " " strbuf_append end
 end
 
-#app-num [*, sb | n] -> [* | sb]
 # Appends the number and a space.
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word app-num strbuf_append_int " " strbuf_append end
 
-#kind-at [*, ks | level] -> [* | k]
 # The kind of the case's block at the level.
+[*, ks:ptr | level:int] -> [* | k:int]
 word kind-at + u8@ end
 
-#app-reads [*, sb, ks, level | oracle] -> [* | sb]
 # The prints of the reads at the level.
+[*, sb:ptr, ks:ptr, level:int | oracle:int] -> [* | sb:ptr]
 word app-reads
     let sb ks lv o in
         lv 1 + for
@@ -167,8 +167,8 @@ word app-reads
     end
 end
 
-#app-open [*, sb, k, level | oracle] -> [* | sb]
 # Opens the block.
+[*, sb:ptr, k:int, level:int | oracle:int] -> [* | sb:ptr]
 word app-open
     let sb k lv o in
         k loop-kind? if
@@ -192,8 +192,8 @@ word app-open
     end
 end
 
-#app-close [*, sb, k, level | oracle] -> [* | sb]
 # Closes the block.
+[*, sb:ptr, k:int, level:int | oracle:int] -> [* | sb:ptr]
 word app-close
     let sb k lv o in
         k loop-kind? if
@@ -209,8 +209,8 @@ word app-close
     end
 end
 
-#app-case [*, sb, ks, depth, n | oracle] -> [* | sb]
 # The case's word, tN.
+[*, sb:ptr, ks:ptr, depth:int, n:int | oracle:int] -> [* | sb:ptr]
 word app-case
     let sb ks d n o in
         sb "#t" strbuf_append n strbuf_append_int " [*] -> [*]\nword t" strbuf_append
@@ -233,9 +233,9 @@ word app-case
     end
 end
 
-#cases-source [*, count | oracle] -> [*, addr | len]
 # A program of count cases (the same ones for both forms): the one reading
 # indexes, or (oracle) the one counting them in locals.
+[*, count:int | oracle:int] -> [*, addr:ptr | len:int]
 word cases-source
     let cnt o in
         12345 g_seed!
@@ -294,7 +294,7 @@ end
 
 test "a named loop's index counts up from 0; r@ is the counter"
     "import stdlib.sl
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main
     4 for i in i puti r@ puti 32 putc end cr
     3 for i in 2 for j in i puti j puti 1 loop-index puti 0 loop-index puti 32 putc end end cr
@@ -308,7 +308,7 @@ end
 
 test "a loop without a name keeps working; loop-index reads it"
     "import stdlib.sl
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main
     3 for r@ puti 0 loop-index puti end cr
     2 for 2 for 1 loop-index puti 0 loop-index puti 32 putc end end cr
@@ -319,9 +319,9 @@ end
 
 test "a read reaches over let frames, cells on the return stack and calls"
     "import stdlib.sl
-#keep [* | x] -> [* | x]  R: [*] -> [*]
+[* | a] -> [* | a]  R: [*] -> [*]
 word keep end
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main
     3 for i in
         7 8 let a b in
@@ -340,7 +340,7 @@ end
 
 test "a let local hides an outer loop's name; a loop's name an outer local's"
     "import stdlib.sl
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main
     2 for i in 5 let i in i puti end i puti end cr
     7 let i in 2 for i in i puti end i puti end cr
@@ -352,7 +352,7 @@ end
 test "arr.sl's range with a name"
     "import stdlib.sl
 import arr.sl
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main
     3 7 range j in j puti end cr
     3 6 range i in i puti 2 for j in i puti j puti 0 loop-index puti end 32 putc end cr
@@ -366,7 +366,7 @@ end
 
 test "a read after a block whose last way leaves the loop or the word"
     "import stdlib.sl
-#leaving [*, how | x] -> [* | s]
+[*, how:any | any] -> [* | s:any]
 word leaving
     0 let how x s in
         4 for i in
@@ -391,7 +391,7 @@ word leaving
         s
     end
 end
-#last [* | x] -> [* | s]
+[* | any] -> [* | s:any]
 word last
     0 let x s in
         3 for i in
@@ -402,7 +402,7 @@ word last
         s
     end
 end
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main
     5 for i in i 0 leaving puti 32 putc end cr
     2 for i in i last puti 32 putc end cr
@@ -420,9 +420,9 @@ end
 
 test "a read in an inline word reaches the word's own loops"
     "import stdlib.sl
-#show [*] -> [*]
+[*] -> [*]
 inline word show 2 for k in k puti 0 loop-index puti end end
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main
     3 for i in i puti show 32 putc end cr
     0
@@ -432,12 +432,12 @@ end
 
 test "a read in compile-time code"
     "ct" "import stdlib.sl
-#ct-show [*] -> [*]
+[*] -> [*]
 word ct-show
     3 for i in 2 for j in i puti j puti 1 loop-index puti 0 loop-index puti 32 putc end end cr
 end
 compile-time ct-show
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main 0 end
 " "" build
     code 0 assert=
@@ -446,21 +446,21 @@ end
 
 test "a loop whose index nothing reads compiles as an unnamed loop"
     "a" "import stdlib.sl
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main 5 for 2 for r@ puti end end 0 end
 " "--emit-asm" build
     code 0 assert=
     "a" read-scratch str_copy
     let plain plainn in
         "b" "import stdlib.sl
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main 5 for i in 2 for j in r@ puti end end 0 end
 " "--emit-asm" build
         code 0 assert=
         "b" read-scratch plain plainn assert-str=
         # a read keeps the count beside the counter
         "c" "import stdlib.sl
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main 5 for i in 2 for j in i puti end end 0 end
 " "--emit-asm -O0" build
         code 0 assert=
@@ -475,40 +475,40 @@ end
 
 test "loop-index outside a loop"
     "import stdlib.sl
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main 0 loop-index drop 0 end
 " "error[parser-loop-control-outside-loop]: 'loop-index' outside a loop" fails-with
 end
 
 test "loop-index outside a loop in compile-time code"
     "import stdlib.sl
-#ct-bad [*] -> [*]
+[*] -> [*]
 word ct-bad 0 loop-index drop end
 compile-time ct-bad
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main 0 end
 " "error[parser-loop-control-outside-loop]: 'loop-index' outside a loop" fails-with
 end
 
 test "loop-index past the loops around it"
     "import stdlib.sl
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main 2 for 2 for 2 loop-index drop end end 0 end
 " "error[parser-loop-index-invalid]: '2 loop-index' reaches past the 2 for loops around it" fails-with
 end
 
 test "loop-index after no literal"
     "import stdlib.sl
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main 2 for 1 0 + loop-index drop end 0 end
 " "error[parser-loop-index-invalid]: 'loop-index' takes the loop's number, a literal right before it" fails-with
 end
 
 test "a read across a word moving return stack cells it does not say"
     "import stdlib.sl
-#odd [*] -> [*]  R: [*] -> [*, ...]
+[*] -> [*]  R: [*] -> [*, ...]
 word odd end
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main 2 for i in odd i drop end 0 end
 " "error[parser-loop-index-invalid]" fails-with
     err "'odd' (line 5) moves it by an amount not known" assert-contains
@@ -517,21 +517,21 @@ end
 test "a read across an asm word moving the return stack"
     "import stdlib.sl
 :asm odd { mov r13, rax } ;
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main 2 for i in odd i drop end 0 end
 " "error[parser-loop-index-invalid]" fails-with
 end
 
 test "a read where if and else leave the return stack unlike"
     "import stdlib.sl
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main 2 for i in dup if 5 >r else end i drop end 0 end
 " "error[parser-loop-index-invalid]" fails-with
 end
 
 test "a loop's name is a word's name"
     "import stdlib.sl
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main 2 for if in end 0 end
 " "error[parser-loop-index-invalid]" fails-with
 end
@@ -543,18 +543,18 @@ end
 
 test "?ret returns a negative value at once, and goes on past others"
     "import stdlib.sl
-#chk [* | x] -> [* | r]
+[* | any] -> [* | r:any]
 word chk 3 == if -7 else 1 end end
-#first [* | n] -> [* | r]
+[* | n:int] -> [* | r:any]
 word first
     for i in i chk ?ret drop i puti 32 putc end 0
 end
-#framed [* | x] -> [* | r]
+[* | any] -> [* | r:any]
 word framed
     5 let a in 2 for 9 >r ?ret r> drop end a + end
 end
 
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main
     2 first puti cr
     6 first puti cr
@@ -567,9 +567,9 @@ end
 
 test "?ret's stack must be the word's outputs"
     "import stdlib.sl
-#f [* | x] -> [* | r]
+[* | any] -> [* | r:any]
 word f 1 swap ?ret drop end
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main 2 f drop 0 end
 " "error[emission-early-return-depth]: '?ret' in 'f' returns with the stack at +1" fails-with
 end
@@ -577,9 +577,9 @@ end
 test "?fail throws an error record with the message and the value"
     "import stdlib.sl
 import except.sl
-#check [* | x] -> [* | x]
+[* | a] -> [* | a]
 word check ?fail \"too small\" end
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main
     try 4 check puti cr -3 check puti cr catch dup err_code puti 32 putc err_msg puts end
     0
@@ -589,7 +589,7 @@ end
 
 test "?fail needs except.sl"
     "import stdlib.sl
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main 1 ?fail \"x\" drop 0 end
 " "error[parser-early-return-invalid]: '?fail' throws with except.sl's err_new and throw" fails-with
 end
@@ -597,7 +597,7 @@ end
 test "?fail takes a string literal"
     "import stdlib.sl
 import except.sl
-#main [*] -> [* | code]
+[*] -> [* | code:any]
 word main 1 ?fail 5 drop 0 end
 " "error[parser-early-return-invalid]" fails-with
 end

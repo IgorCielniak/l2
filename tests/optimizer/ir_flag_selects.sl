@@ -5,7 +5,7 @@ import float.sl
 # conditional move at -O3. The number used in a way, after them, in both, one
 # from memory or a call; a float compare's flag; ways that may not be run early.
 
-#odd-sum [* | n] -> [*, x | s]
+[* | n:int] -> [*, int | s:any]
 word odd-sum
     0 88172645463325252 let n s x in
         n for
@@ -17,8 +17,8 @@ word odd-sum
     end
 end noinline wrapping
 
-#uses [* | x] -> [* | r]
 # The number itself in the ways and after them.
+[* | int] -> [* | r:int]
 word uses
     let x in
         x if x 3 * else 7 end
@@ -29,9 +29,9 @@ word uses
     end
 end noinline wrapping
 
-#kept [*, p | i] -> [* | r]
 # From memory; a way that reads memory only when the pointer is one; a division
 # only when it can be made.
+[*, p:ptr | i:int] -> [* | r:any]
 word kept
     let p i in
         p i 8 * + @ if i 1 + else i 2 - end
@@ -40,15 +40,15 @@ word kept
     end
 end noinline
 
-#floats [*, a | b] -> [* | r]
+[*, a:float | b:float] -> [* | r:any]
 word floats
     let a b in
         a b f< if 1 else 2 end a b f== if 10 else 20 end + a b f> let g in g if g 100 + else 200 end end +
     end
 end noinline
 
-#both [*, x | y] -> [* | r]
 # Flags of flags, both ways set.
+[*, int | y:int] -> [* | r:int]
 word both
     1 2 let x y a b in
         x y band if 1 a+! 5 b+! else b a a! b! end

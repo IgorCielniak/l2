@@ -1,8 +1,8 @@
 import stdlib.sl
 
-# --diagnostics-format json: the stack checkers' warnings are records with
-# their code and the place of the word (or of the call).
-#twice [* | a] -> [* | b]
+# --diagnostics-format json: what the stack checkers find are records with
+# their code and the place of the effect (or of the call).
+[* | a:int] -> [* | b:any]
 word twice
     dup + 1
 end

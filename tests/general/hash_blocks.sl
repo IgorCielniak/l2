@@ -28,7 +28,7 @@ word slow-adler
     end
 end
 
-#sums [*, n:int | start:int] -> [*]
+[*, n:int | start:int] -> [*]
 word sums
     let n start in
         area @ AREA + n - let a in
@@ -42,7 +42,7 @@ end
 global all
 global one
 
-#digests [*, size:int | fn:ptr] -> [*]
+[*, size:int | fn:ptr] -> [*]
 word digests
     let size fn in
         all @ 64 memzero

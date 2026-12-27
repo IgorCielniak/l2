@@ -22,11 +22,11 @@ struct KoLeft
     field kinds ptr     # the kinds, a cell each (0: not known)
 end
 
-#ko-at [* | entry:Entry] -> [* | at:ptr]
+[* | entry:Entry] -> [* | at:ptr]
 word ko-at entry-no 8 * ko-tab @ + end
 
-#ko-asked? [* | entry:Entry] -> [* | flag:flag]
 # Its kinds are wanted.
+[* | entry:Entry] -> [* | bool]
 word ko-asked?
     let e in
         ko-tab @ 0 == if 0 ret end
@@ -37,8 +37,8 @@ word ko-asked?
     end
 end
 
-#ko-called [*, entry:Entry, d:int | nd:int] -> [*]
 # A call of a word whose comment gives no kinds: those found of what it leaves.
+[*, entry:Entry, d:int | nd:int] -> [*]
 word ko-called
     ko-tab @ 0 == if 2drop drop ret end
     let e d nd in
@@ -52,9 +52,9 @@ word ko-called
     end
 end
 
-#ko-start [*] -> [*]
 # A definition's kinds are gone through (kw-ops-round): what was kept of the
 # round before is forgotten; one of the REPL's finds the session's stack.
+[*] -> [*]
 word ko-start
     ko-tab @ 0 == if ret end
     kw-e @ ko-at let at in at @ if at @ KoLeft.kinds@ hfree at @ hfree at 0 ! end end
@@ -62,8 +62,8 @@ word ko-start
     kw-nin @ ko-n @ min for i in -1 i - ko-kinds @ ko-n @ 1 - i - 8 * + @ kw! end
 end
 
-#ko-left [*, i:int | count:int] -> [* | c:int]
 # The kind of the cell i of the count left: the one found, else its comment's.
+[*, i:int | count:int] -> [* | c:int]
 word ko-left
     let i count in
         i kw-nin @ - kw@ dup -1 == if drop 0 end 0xffffff band
@@ -75,9 +75,9 @@ word ko-left
     end
 end
 
-#ko-note [* | d:int] -> [*]
 # A return at that depth: the kinds of the cells left (those the returns
 # before did not have there: not known).
+[* | d:int] -> [*]
 word ko-note
     ko-tab @ 0 == if drop ret end
     kw-nin @ + 0 max kw-e @ ko-at
@@ -101,10 +101,10 @@ end
 global ko-seen          # a byte for each definition: ko-fields went through it
 global ko-seenc
 
-#ko-fields [* | entry:Entry] -> [*]
 # The words of structs' fields that the definition, or one it calls, names and
 # that are not defined (compile-time code runs them without: sw-late) made,
 # for their effects.
+[* | entry:Entry] -> [*]
 word ko-fields
     let e in
         e entry-no ko-seenc @ >= if
@@ -129,12 +129,12 @@ word ko-fields
     end
 end
 
-#ko-effect [* | entry:Entry] -> [*]
+[* | entry:Entry] -> [*]
 word ko-effect dup Entry.name@ swap Entry.name_len@ fx-effect-of 2drop 2drop end
 
-#ko-follow [* | entry:Entry] -> [*]
 # The definition followed (0: all of the program's own): ko-tab has what they
 # leave, until ko-done.
+[* | entry:Entry] -> [*]
 word ko-follow
     ko-one!
     nwords @ dup ko-tabn!
@@ -153,16 +153,16 @@ word ko-follow
     kw-wn 0 ! fv-seeing 0 !
 end
 
-#ko-done [*] -> [*]
+[*] -> [*]
 word ko-done
     ko-tabn @ for i in ko-tab @ i 8 * + @ dup if dup KoLeft.kinds@ hfree hfree else drop end end
     ko-tab @ hfree 0 ko-tab! 0 ko-one!
 end
 
-#ko-leaves [*, defs:List | maps:List] -> [*]
 # --emit-model's "leaves" of the program's own definitions, in their maps: a
 # kind's name for each cell they leave ("": not known, and a tuple's cells
 # after its first).
+[*, defs:List | maps:List] -> [*]
 word ko-leaves
     # (what the checks found of the definitions, put back after)
     nwords @ FxRec.size * halloc
@@ -190,7 +190,7 @@ word ko-leaves
     end
 end
 
-#copy-back [*, to:ptr, from:ptr | n:int] -> [*]
+[*, to:ptr, from:ptr | n:int] -> [*]
 word copy-back let to_ from n in from to_ n copy-bytes end end
 
 # ---- The types as a table ----------------------------------------------------
@@ -198,8 +198,8 @@ word copy-back let to_ from n in from to_ n copy-bytes end end
 global ko-added         # what the table has: a pair of cells a type, a kind's id or
                         # -1 - a struct's number, and where it is (a dyn_arr)
 
-#ko-members [*, b:ptr, t:int | members:List] -> [*]
 # An enum's or a bits type's names.
+[*, b:ptr, t:int | members:List] -> [*]
 word ko-members
     let b t ms:List in
         ms.count@ for i in
@@ -210,8 +210,8 @@ word ko-members
     end
 end
 
-#ko-known [* | key:int] -> [* | t:int]
 # Where the type is in the table (0: it is not).
+[* | key:int] -> [* | t:int]
 word ko-known
     let k in
         ko-added @ da_len 2 / for i in ko-added @ i 2 * da_get k == if ko-added @ i 2 * 1 + da_get ret end end
@@ -219,11 +219,11 @@ word ko-known
     end
 end
 
-#ko-add [*, key:int | t:int] -> [* | t:int]
+[*, key:int | t:int] -> [* | t:int]
 word ko-add let k t in ko-added @ k da_push t da_push ko-added! t end end
 
-#ko-add-kind [*, b:ptr | kind:int] -> [* | t:int]
 # An enum's or a bits type's names in the table; 0 when they are not known.
+[*, b:ptr | kind:int] -> [* | t:int]
 word ko-add-kind
     dup ko-known let b k was in
         was if was ret end
@@ -235,8 +235,8 @@ word ko-add-kind
     end
 end
 
-#ko-add-struct [*, b:ptr | struct:int] -> [* | t:int]
 # A struct or a variant in the table, with the types its fields hold.
+[*, b:ptr | struct:int] -> [* | t:int]
 word ko-add-struct
     let b i in
         -1 i - ko-known dup if ret end drop
@@ -254,11 +254,11 @@ word ko-add-struct
     end
 end
 
-#ko-struct-form [* | form:int] -> [* | form:int]
+[* | form:int] -> [* | form:int]
 word ko-struct-form match [0] => TF_STRUCT [2] => TF_CUNION [_] => TF_CSTRUCT end end
 
-#ko-case [*, b:ptr, t:int, i:int | case:Map] -> [*]
 # A variant's case, a type of its own when it has fields.
+[*, b:ptr, t:int, i:int | case:Map] -> [*]
 word ko-case
     let b t i m in
         m "name" pm-get str-text m "fields" pm-get
@@ -283,9 +283,9 @@ word ko-case
     end
 end
 
-#ko-value [*, b:ptr, kind:int | case:flag] -> [*, name:ptr, len:int, what:int | type:int]
 # What a cell of the kind (-1: none) holds, as a member of the table (case:
 # in a variant's case, which has a struct by its address).
+[*, b:ptr, kind:int | case:bool] -> [*, name:ptr, len:int, what:int | type:int]
 word ko-value
     let b k case in
         k 0 < if "int" TM_INT 0 ret end
@@ -308,8 +308,8 @@ word ko-value
     end
 end
 
-#ko-field [*, b:ptr, t:int, i:int | field:FieldRec] -> [*]
 # A struct's field.
+[*, b:ptr, t:int, i:int | field:FieldRec] -> [*]
 word ko-field
     let b t i f:FieldRec in
         f.access@ dup 9 == if drop 0 end
@@ -334,8 +334,8 @@ end
 
 # ---- A value shown -----------------------------------------------------------
 
-#ko-read [*, addr:ptr | len:int] -> [*, x | ok:flag]
 # The number in the 1 to 8 bytes there, which may be no memory at all.
+[*, addr:ptr | len:int] -> [*, any | ok:bool]
 word ko-read
     let a n in
         # (an iovec of here and one of there, then the cell read into)
@@ -349,15 +349,15 @@ word ko-read
     end
 end
 
-#ko-how [*] -> [* | how:TypeShow]
+[*] -> [* | how:TypeShow]
 word ko-how
     TypeShow.size halloc as TypeShow
     let h:TypeShow in &ko-read h.read! 3 h.depth! 10 h.items! 400 h.width! 1 h.text! h end
 end
 
-#ko-type-text [*, sb:ptr, v:any, key:int | how:TypeShow] -> [*, sb:ptr]
 # The value of an enum or bits type (its kind) or the struct at v (-1 - its
 # number).
+[*, sb:ptr, v:any, key:int | how:TypeShow] -> [* | sb:ptr]
 word ko-type-text
     let sb v key how in
         16 da_new ko-added!
@@ -375,8 +375,8 @@ word ko-type-text
     end
 end
 
-#ko-text [*, sb:ptr, v | kind:int] -> [*, sb:ptr | shown:flag]
 # A cell of the kind, when its kind says more than its number does.
+[*, sb:ptr, v:float | kind:int] -> [*, sb:ptr | shown:bool]
 word ko-text
     let sb v k in
         k 0 <= if sb 0 ret end
@@ -399,12 +399,12 @@ end
 
 # ---- The REPL's stack --------------------------------------------------------
 
-#ko-depth [*] -> [* | n:int]
 # How many cells the session's stack has.
+[*] -> [* | n:int]
 word ko-depth ct-sp @ ct-stack - Value.size / end
 
-#ko-keep [* | n:int] -> [*]
 # Room for the kinds of n cells; the cells that are new are of none.
+[* | n:int] -> [*]
 word ko-keep
     let n in
         n ko-cap @ > if
@@ -418,17 +418,17 @@ word ko-keep
     end
 end
 
-#ko-before [* | entry:Entry] -> [*]
 # A run word of an input is about to run: what it leaves, by its code.
+[* | entry:Entry] -> [*]
 word ko-before
     # (cells an immediate word put there or took have no kind that is known)
     ko-depth dup ko-n @ != if 0 ko-n! end ko-keep
     dup ko-fields ko-follow
 end
 
-#ko-after [* | entry:Entry] -> [*]
 # It ran: the kinds of what is on the stack now, none known when it is not
 # as deep as its code says.
+[* | entry:Entry] -> [*]
 word ko-after
     ko-at @ as KoLeft
     let r:KoLeft in
@@ -443,9 +443,9 @@ word ko-after
     ko-done
 end
 
-#ko-show [* | i:int] -> [* | shown:flag]
 # The stack's cell i (from the bottom) said for :stack by its kind, a space
 # before it: a struct, an enum's name, a float, a text for its two cells.
+[* | i:int] -> [* | shown:bool]
 word ko-show
     let i in
         ko-depth ko-n @ != if 0 ret end
@@ -463,9 +463,9 @@ word ko-show
     end
 end
 
-#ko-show-str [*, i:int | part:int] -> [* | shown:flag]
 # A str's cell: its text for the first, nothing more for the second; as
 # numbers when there is no such text.
+[*, i:int | part:int] -> [* | shown:bool]
 word ko-show-str
     let i part in
         i part - 0 max let at in

@@ -4,8 +4,8 @@ import libs/text.sl
 # text.sl's undo tree walked in the order the changes were made, across
 # branches (vi's g- and g+, :earlier, :later, :undolist).
 
-#show [* | tb] -> [*]
 # The text and the number of the change it is at, relative to the first.
+[* | tb:ptr] -> [*]
 word show
     dup tb_text 2dup write_buf str_free
     32 putc tb_undo_seq base @ - puti cr

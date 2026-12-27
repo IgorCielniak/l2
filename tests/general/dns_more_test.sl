@@ -14,12 +14,12 @@ import net.sl
 import dns.sl
 import process.sl
 
-#msg [*, hex_addr, hex_len | buf] -> [*, buf | n]
 # The bytes the hex digits stand for, written to buf.
+[*, hex_addr:ptr, hex_len:int | buf:ptr] -> [*, buf:ptr | n:int]
 word msg hex_decode drop end
 
-#skip [*, hex_addr, hex_len | off] -> [*]
 # Prints dns_name_skip at off of the message given in hex.
+[*, hex_addr:ptr, hex_len:int | off:int] -> [*]
 word skip
     64 alloc
     let ha hl off buf in
@@ -47,8 +47,8 @@ word names
     "00" 1 skip
 end
 
-#v4s [*, out | n] -> [*]
 # Prints n IPv4 addresses (4 bytes each) as dotted quads, or the error n.
+[*, out:ptr | n:int] -> [*]
 word v4s
     dup 0 < if puti cr drop ret end
     16 alloc
@@ -64,9 +64,9 @@ word v4s
     end
 end
 
-#same_as_hosts [*, name_addr, name_len | qtype] -> [*]
 # Prints 1 when dns_hosts_lookup gives the name the addresses
 # dns_hosts_find finds in /etc/hosts (read here), else 0.
+[*, name_addr:ptr, name_len:int | qtype:int] -> [*]
 word same_as_hosts
     256 alloc 256 alloc
     let na nl qt a b in
@@ -112,8 +112,8 @@ word hosts
     end
 end
 
-#sa_text [* | sa] -> [*]
 # Prints the socket address as text.
+[* | sa:ptr] -> [*]
 word sa_text
     SOCKADDR_TEXT_SIZE alloc
     let sa buf in
@@ -145,9 +145,9 @@ word server
     end
 end
 
-#answer [*, sfd | rcode] -> [*]
 # Reads one length-prefixed query from the TCP socket sfd and answers it
 # with the response code (0: with the A record 10.1.2.3).
+[*, sfd:Fd | rcode:int] -> [*]
 word answer
     DNS_MSG_SIZE 2 + alloc
     let sfd rcode buf in
@@ -171,9 +171,9 @@ word answer
     end
 end
 
-#serve [* | lfd] -> [*]
 # The server (in the child): an answer, NXDOMAIN, then a query it reads
 # and never answers (it waits for the client to close).
+[* | lfd:Fd] -> [*]
 word serve
     8 alloc
     let lfd buf in

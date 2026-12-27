@@ -7,11 +7,11 @@ import ../../stdlib/hma.sl
 # --check-memory=full does not check as it happens: the report is the same
 # there.)
 
-#put-cell [*, addr:ptr | x] -> [*]
-:asm put-cell [*, addr:ptr:rax | x:rcx] -> [*] { mov [rax], rcx } ;
+[*, addr:ptr:rax | any:rcx] -> [*]
+:asm put-cell { mov [rax], rcx } ;
 
-#stale [*] -> [* | addr]
 # A block, freed: a pointer into it kept (its 9th byte).
+[*] -> [* | addr:ptr]
 word stale 32 halloc dup hfree 8 + end noinline
 
 word main

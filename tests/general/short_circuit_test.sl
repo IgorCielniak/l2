@@ -7,28 +7,28 @@ import short_circuit.sl
 
 global g_ran
 
-#ran [* | v:int] -> [* | v:int]
 # The value, and that it was looked at.
+[* | v:int] -> [* | v:int]
 word ran g_ran@ 1 + g_ran! end
 
-#told [* | v:int] -> [*]
 # The value and how many halves ran.
+[* | v:int] -> [*]
 word told puti '/' putc g_ran@ puti space 0 g_ran! end
 
-#both [*, a:int | b:int] -> [* | r:int]
+[*, a:int | b:int] -> [* | r:int]
 word both let a b in a and-if b ran end end end
-#either [*, a:int | b:int] -> [* | r:int]
+[*, a:int | b:int] -> [* | r:int]
 word either let a b in a or-if b ran end end end
-#row [*, a:int, b:int | c:int] -> [* | r:int]
+[*, a:int, b:int | c:int] -> [* | r:int]
 word row let a b c in a and-if b ran end or-if c ran end end end
-#nested [*, a:int, b:int | c:int] -> [* | r:int]
+[*, a:int, b:int | c:int] -> [* | r:int]
 word nested let a b c in a and-if b ran or-if c ran end end end end
 
-#five? [* | p:ptr] -> [* | r:int]
+[* | p:ptr] -> [* | r:int]
 word five? let p in p 0 != and-if p @ 5 == end if 1 else 0 end end end
 
-#chain [* | n:int] -> [* | r:int]
 # In the conditions of an if and its elifs.
+[* | n:int] -> [* | r:int]
 word chain
     let n in
         n 9 > and-if n 20 < end if 1
@@ -38,20 +38,20 @@ word chain
     end
 end
 
-#digits [*, a:ptr | n:int] -> [* | k:int]
 # In a while's condition: the byte is read only inside the text.
+[*, a:ptr | n:int] -> [* | k:int]
 word digits
     let a n in
         0 while dup n < and-if dup a + u8@ let c in c '0' >= and-if c '9' <= end end end do 1 + end
     end
 end
 
-#early [* | n:int] -> [* | r:int]
 # Leaving the word from inside.
+[* | n:int] -> [* | r:int]
 word early let n in n and-if n 3 == if 100 ret end n 1 > end if 1 else 0 end end end
 
-#loops [*] -> [* | n:int]
 # break and continue inside.
+[*] -> [* | n:int]
 word loops
     0 10 for i in
         i 2 % and-if i 7 == if break end 1 end if continue end

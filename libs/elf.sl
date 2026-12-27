@@ -37,17 +37,17 @@ struct Elf
     field stroff 8
 end
 
-#__elf_u64 [*, elf | off] -> [* | x]
+[*, elf:ptr | off:int] -> [* | any]
 word __elf_u64 swap Elf.data@ + @ end
 
-#__elf_u32 [*, elf | off] -> [* | x]
+[*, elf:ptr | off:int] -> [* | any]
 word __elf_u32 swap Elf.data@ + u32@ end
 
-#__elf_u16 [*, elf | off] -> [* | x]
+[*, elf:ptr | off:int] -> [* | int]
 word __elf_u16 swap Elf.data@ + u16@ end
 
-#__elf_cstr [*, elf | off] -> [*, addr | len]
 # The NUL-ended string at the offset (a part of the file).
+[*, elf:Elf | off:int] -> [*, addr:ptr | len:int]
 word __elf_cstr
     let e o in
         e Elf.data@ o +
@@ -55,12 +55,12 @@ word __elf_cstr
     end
 end
 
-#__elf_sh [*, elf | i] -> [* | off]
 # Where section header i is in the file.
+[*, elf:ptr | i:int] -> [* | off:any]
 word __elf_sh let e i in e Elf.shoff@ i 64 * + end end
 
-#elf_open [*, path | path_len] -> [* | elf]
 # The program read, or 0 when it cannot be read or is no ELF64 x86-64 file.
+[*, path:ptr | path_len:int] -> [* | elf:ptr|0]
 word elf_open
     file_read not if 2drop 0 ret end
     let a n in
@@ -88,9 +88,9 @@ word elf_open
     end
 end
 
-#elf_dynamic [* | elf] -> [*]
 # The symbols are those of .dynsym from now on: what a library gives to others,
 # which is there when .symtab was stripped.
+[* | elf:Elf] -> [*]
 word elf_dynamic
     let e in
         e 0 Elf.symnum!
@@ -107,14 +107,14 @@ word elf_dynamic
     end
 end
 
-#elf_free [* | elf] -> [*]
+[* | elf:ptr] -> [*]
 word elf_free
     let e in e Elf.data@ e Elf.len@ str_free e Elf.size free end
 end
 
-#elf_section [*, elf, name | name_len] -> [*, offset, size, address | found]
 # The section of that name: its file offset, size and address (0 0 0 0
 # when there is none).
+[*, elf:Elf, name:ptr | name_len:int] -> [*, offset:any, size:any, address:any | found:int]
 word elf_section
     let e na nn in
         e Elf.shnum@ for j in
@@ -129,16 +129,16 @@ word elf_section
     end
 end
 
-#elf_data [* | elf] -> [* | addr]
 # Where the file's bytes are (a section's offset from here).
+[* | elf:Elf] -> [* | addr:ptr]
 word elf_data Elf.data@ end
 
-#elf_entry [* | elf] -> [* | address]
+[* | elf:ptr] -> [* | address:any]
 word elf_entry 24 __elf_u64 end
 
-#elf_build_id [* | elf] -> [*, bytes, len, address | found]
 # The id of what the file was made of (NT_GNU_BUILD_ID, which --debug gives a
 # program), and its address in the program.
+[* | elf:Elf] -> [*, bytes:any, len:int, address:any | found:int]
 word elf_build_id
     dup ".note.gnu.build-id" elf_section
     let e off n at found in
@@ -154,27 +154,27 @@ word elf_build_id
     end
 end
 
-#elf_sym_count [* | elf] -> [* | n]
 # The symbols in .symtab (0 without one).
+[* | elf:Elf] -> [* | n:int]
 word elf_sym_count Elf.symnum@ end
 
-#__elf_sym [*, elf | i] -> [* | off]
+[*, elf:Elf | i:int] -> [* | off:any]
 word __elf_sym let e i in e Elf.symoff@ i 24 * + end end
 
-#elf_sym_name [*, elf | i] -> [*, addr | len]
+[*, elf:ptr | i:int] -> [*, addr:ptr | len:int]
 word elf_sym_name
     let e i in e e Elf.stroff@ e e i __elf_sym __elf_u32 + __elf_cstr end
 end
 
-#elf_sym_value [*, elf | i] -> [* | address]
+[*, elf:ptr | i:int] -> [* | address:any]
 word elf_sym_value let e i in e e i __elf_sym 8 + __elf_u64 end end
 
-#elf_sym_size [*, elf | i] -> [* | size]
+[*, elf:Elf | i:int] -> [* | size:any]
 word elf_sym_size let e i in e e i __elf_sym 16 + __elf_u64 end end
 
-#elf_sym_code? [*, elf | i] -> [* | flag]
 # The symbol is in a section of code (SHF_EXECINSTR), and no file or
 # section symbol.
+[*, elf:ptr | i:int] -> [* | bool]
 word elf_sym_code?
     let e i in
         e i __elf_sym
@@ -189,9 +189,9 @@ word elf_sym_code?
     end
 end
 
-#elf_word_symbol? [*, name | name_len] -> [* | flag]
 # A code symbol of this name is a word's or a routine's: no local label, no
 # branch's, string's, check's, callback's or system call's.
+[*, name:ptr | name_len:int] -> [* | bool]
 word elf_word_symbol?
     let a n in
         n 0 == if 0 ret end
@@ -201,8 +201,8 @@ word elf_word_symbol?
     end
 end
 
-#elf_sym_find [*, elf, name | name_len] -> [*, address | found]
 # The symbol of that name's value.
+[*, elf:ptr, name:ptr | name_len:int] -> [*, address:any | found:int]
 word elf_sym_find
     let e na nn in
         e elf_sym_count for i in
@@ -222,26 +222,26 @@ struct ElfLines
     field units 8               # 2 cells a unit: where it is in .debug_line, the files before its own
 end
 
-#elf_line_count [* | lines] -> [* | n]
+[* | lines:ptr] -> [* | n:int]
 word elf_line_count ElfLines.rows@ da_len 4 / end
 
-#elf_line_row [*, lines | i] -> [*, address, file | line]
+[*, lines:ElfLines | i:int] -> [*, address:any, file:any | line:any]
 word elf_line_row
     let t i in
         t ElfLines.rows@ i 4 * da_get t ElfLines.rows@ i 4 * 1 + da_get t ElfLines.rows@ i 4 * 2 + da_get
     end
 end
 
-#elf_line_files [* | lines] -> [* | n]
 # How many file names the table has.
+[* | lines:ElfLines] -> [* | n:int]
 word elf_line_files ElfLines.files@ strlist_len end
 
-#elf_line_end? [*, lines | i] -> [* | flag]
 # The row ends a sequence (its address is past the code it covers).
+[*, lines:ElfLines | i:int] -> [* | bool]
 word elf_line_end? let t i in t ElfLines.rows@ i 4 * 3 + da_get end end
 
-#elf_line_file [*, lines | file] -> [*, addr | len]
 # A file's name (from 1, as the rows give them; "" for none).
+[*, lines:ptr | file:int] -> [*, addr:ptr | len:int]
 word elf_line_file
     let t f in
         f 1 < f t ElfLines.files@ strlist_len > or if "" ret end
@@ -249,32 +249,32 @@ word elf_line_file
     end
 end
 
-#elf_lines_free [* | lines] -> [*]
+[* | lines:ptr] -> [*]
 word elf_lines_free
     let t in t ElfLines.rows@ da_free t ElfLines.files@ strlist_free t ElfLines.units@ da_free t ElfLines.size free end
 end
 
-#__elf_row [*, lines, address, file, line | end] -> [*]
+[*, lines:ElfLines, address:any, file:int, line:int | end:int] -> [*]
 word __elf_row
     let t a f l x in
         t ElfLines.rows@ a da_push f da_push l da_push x da_push t swap ElfLines.rows!
     end
 end
 
-#__elf_uleb [* | p] -> [*, value | p]
 # The ULEB128 at p, and where it ends.
+[* | p:ptr] -> [*, value:int | p:ptr]
 word __elf_uleb dup 16 uleb_decode rot + end
 
-#__elf_sleb [* | p] -> [*, value | p]
+[* | p:ptr] -> [*, value:int | p:ptr]
 word __elf_sleb dup 16 sleb_decode rot + end
 
-#__elf_skip_str [* | p] -> [* | p]
 # Past the NUL-ended string at p.
+[* | p:ptr] -> [* | p:ptr]
 word __elf_skip_str while dup u8@ do 1 + end 1 + end
 
-#__elf_line_unit [*, lines, p | end:ptr] -> [*]
 # A line number program (its unit's bytes from p, after its length, to
 # end) run: its rows added.
+[*, lines:ptr, p:ptr | end:ptr] -> [*]
 word __elf_line_unit
     let t p e in
         p u16@ dup 2 < swap 4 > or if ret end
@@ -352,9 +352,9 @@ word __elf_line_unit
     end
 end
 
-#elf_lines [* | elf] -> [* | lines]
 # The DWARF line table (each unit's rows, in order), or 0 without one (or with
 # none of DWARF 2 to 4).
+[* | elf:ptr] -> [* | lines:ptr|0]
 word elf_lines
     let e in
         e ".debug_line" elf_section not if drop drop drop 0 ret end
@@ -385,9 +385,9 @@ word elf_lines
     end
 end
 
-#elf_line_find [*, lines | address] -> [* | i]
 # The last row at or before the address (the rows in address order, as one
 # unit's sequence is), or -1.
+[*, lines:ElfLines | address:int] -> [* | i:int]
 word elf_line_find
     let t a in
         0 t elf_line_count
@@ -403,9 +403,9 @@ word elf_line_find
     end
 end
 
-#elf_line_of [*, lines | address] -> [*, file | line]
 # The source line the code at the address belongs to (0 0 for none: before
 # the first row, or at or past a sequence's end).
+[*, lines:ptr | address:int] -> [*, file:any | line:any]
 word elf_line_of
     let t a in
         t a elf_line_find
@@ -482,8 +482,8 @@ struct __ElfDie
                                 # structure a variant
 end
 
-#__elf_abbrev [*, p | code] -> [* | p]
 # Where the abbreviation of that code (its tag) is in the table at p, or 0.
+[*, p:ptr | code:int] -> [* | p:any]
 word __elf_abbrev
     let p code in
         begin
@@ -499,9 +499,9 @@ word __elf_abbrev
     end
 end
 
-#__elf_die [*, die:__ElfDie, p:ptr | abbrevs:ptr] -> [* | p:ptr]
 # The entry at p read (tag 0: the end of a list); where the next one is, or
 # 0 when a form is not one l2s writes.
+[*, die:__ElfDie, p:ptr | abbrevs:ptr] -> [* | p:ptr]
 word __elf_die
     let d p abbrevs in
         d __ElfDie.size 0 memset_bytes
@@ -558,13 +558,13 @@ word __elf_die
     end
 end
 
-#__elf_text [* | p] -> [*, addr | len]
 # The NUL-ended string at p (0: "").
+[* | p:ptr] -> [*, addr:ptr | len:int]
 word __elf_text dup if dup __elf_skip_str over - 1 - else drop "" end end
 
-#__elf_inline_unit [*, inl, lines, unit, end | abbrevs] -> [*]
 # The inlined functions of a unit l2s wrote (its bytes from its length to
 # end) added.
+[*, inl:ptr, lines:ElfLines, unit:ptr, end:ptr | abbrevs:ptr] -> [*]
 word __elf_inline_unit
     let t lines u stop abbrevs in
         u 4 + u16@ 4 != if ret end
@@ -629,10 +629,10 @@ word __elf_inline_unit
     end
 end
 
-#elf_inlines [*, elf | lines] -> [* | inlines]
 # The macros' expansions of an l2s --debug build, as inlined functions (their
 # files are the line table's), each after the one it is in; and its words'
 # locals (elf_block_at).
+[*, elf:Elf | lines:ElfLines] -> [* | inlines:ptr]
 word elf_inlines
     let e lines in
         ElfInlines.size alloc
@@ -662,10 +662,10 @@ word elf_inlines
     end
 end
 
-#elf_move [*, elf, lines, inlines | by] -> [*]
 # Every address known (the symbols', the lines', the functions' and the
 # blocks') moved by so many bytes: a position independent program is
 # somewhere else when it runs.  lines and inlines may be 0.
+[*, elf:Elf, lines:ElfLines, inlines:ElfInlines | by:int] -> [*]
 word elf_move
     let e:Elf t inl by in
         e elf_sym_count for i in
@@ -683,36 +683,36 @@ word elf_move
     end
 end
 
-#elf_inlines_free [* | inlines] -> [*]
+[* | inlines:ElfInlines] -> [*]
 word elf_inlines_free
     dup ElfInlines.all@ da_free dup ElfInlines.blocks@ da_free dup ElfInlines.vars@ da_free
     dup ElfInlines.units@ da_free
     ElfInlines.size free
 end
 
-#elf_inline_count [* | inlines] -> [* | n]
+[* | inlines:ElfInlines] -> [* | n:int]
 word elf_inline_count ElfInlines.all@ da_len 7 / end
 
-#__elf_inline [*, inlines, i | k] -> [* | x]
+[*, inlines:ElfInlines, i:int | k:int] -> [* | any]
 word __elf_inline swap 7 * + swap ElfInlines.all@ swap da_get end
 
-#elf_inline_range [*, inlines | i] -> [*, low | high]
 # Where its code is: from low to before high.
+[*, inlines:ElfInlines | i:int] -> [*, low:any | high:any]
 word elf_inline_range let t i in t i 0 __elf_inline t i 1 __elf_inline end end
 
-#elf_inline_name [*, inlines | i] -> [*, addr | len]
+[*, inlines:ElfInlines | i:int] -> [*, addr:ptr | len:int]
 word elf_inline_name let t i in t i 2 __elf_inline t i 3 __elf_inline end end
 
-#elf_inline_call [*, inlines | i] -> [*, file | line]
 # Where it was called.
+[*, inlines:ElfInlines | i:int] -> [*, file:any | line:any]
 word elf_inline_call let t i in t i 4 __elf_inline t i 5 __elf_inline end end
 
-#elf_inline_in [*, inlines | i] -> [* | i]
 # The inlined function it was called in, or -1 for a word.
+[*, inlines:ElfInlines | i:int] -> [* | i:int]
 word elf_inline_in 6 __elf_inline end
 
-#elf_inline_at [*, inlines | address] -> [* | i]
 # The innermost inlined function with the code at the address, or -1.
+[*, inlines:ElfInlines | address:int] -> [* | i:int]
 word elf_inline_at
     let t a in
         -1
@@ -722,11 +722,11 @@ word elf_inline_at
     end
 end
 
-#elf_block_at [*, inlines | address] -> [*, first, count | frames]
 # The locals the code at the address sees (elf_local's numbers, the
 # innermost first) and the frames its word has open there: the let
 # frames of rbp's chain, or with none the cells its loops keep on the
 # return stack * 65536.
+[*, inlines:ElfInlines | address:int] -> [*, first:any, count:int | frames:any]
 word elf_block_at
     let t a in
         t ElfInlines.blocks@
@@ -741,20 +741,20 @@ word elf_block_at
     end
 end
 
-#elf_local_name [*, inlines | i] -> [*, addr | len]
+[*, inlines:ElfInlines | i:int] -> [*, addr:ptr | len:int]
 word elf_local_name let t i in t ElfInlines.vars@ i 5 * da_get t ElfInlines.vars@ i 5 * 1 + da_get end end
 
-#elf_local_type [*, inlines | i] -> [* | type]
 # Its type (for elf_type).
+[*, inlines:ElfInlines | i:int] -> [* | type:any]
 word elf_local_type let t i in t ElfInlines.vars@ i 5 * 2 + da_get end end
 
-#elf_local_expr [*, inlines | i] -> [*, addr | len]
 # Where it is: a DWARF expression.
+[*, inlines:ElfInlines | i:int] -> [*, addr:ptr | len:int]
 word elf_local_expr let t i in t ElfInlines.vars@ i 5 * 3 + da_get t ElfInlines.vars@ i 5 * 4 + da_get end end
 
-#__elf_unit_die [*, inlines:ElfInlines, die:__ElfDie | at:ptr] -> [*, unit:ptr | next:ptr]
 # The entry at the address read: its unit and where the next one is (0 0:
 # in no unit).
+[*, inlines:ElfInlines, die:__ElfDie | at:ptr] -> [*, unit:ptr | next:ptr]
 word __elf_unit_die
     let t d at in
         t ElfInlines.units@
@@ -769,11 +769,11 @@ word __elf_unit_die
     end
 end
 
-#elf_type [*, inlines, out:ElfType | type] -> [* | ok]
 # The type read into out: 0 when it is none this knows.  l2s's: int (a
 # number), f64, u8 ... f32, char, a pointer, an
 # array, a str (a struct of its len and ptr) and the program's structs, enums,
 # sets of bits and variants.
+[*, inlines:ElfInlines, out:ElfType | type:ptr] -> [* | ok:bool]
 word elf_type
     let t out:ElfType ty in
         out ElfType.size 0 memset_bytes
@@ -812,9 +812,9 @@ word elf_type
     end
 end
 
-#__elf_type_by [*, inlines, name, name_len | ending] -> [* | type]
 # The first struct, variant, enum or set of bits of that name, or whose name
 # ends so (0: none).
+[*, inlines:ElfInlines, name:ptr, name_len:int | ending:int] -> [* | type:ptr|0]
 word __elf_type_by
     let t a n ending in
         __ElfDie.size alloc t ElfInlines.units@
@@ -841,20 +841,20 @@ word __elf_type_by
     end
 end
 
-#elf_type_named [*, inlines, name | name_len] -> [* | type]
 # The struct, variant, enum or set of bits of that name, for elf_type (0: none).
+[*, inlines:ElfInlines, name:ptr | name_len:int] -> [* | type:ptr]
 word elf_type_named 0 __elf_type_by end
 
-#elf_type_ending [*, inlines, end | end_len] -> [* | type]
 # The first one whose name ends so (`.Color`: that of a file imported under a
 # name), or 0.
+[*, inlines:ElfInlines, end:ptr | end_len:int] -> [* | type:ptr]
 word elf_type_ending 1 __elf_type_by end
 
-#elf_field [*, inlines, out:ElfType | at] -> [* | next]
 # A struct's field read into out (its name, offset and, in of, its type), or
 # an enum's name (in offset its value), a variant's case (the same, and of)
 # and the next one's place, or 0 at the end; the first is at the struct's
 # ElfType.first.
+[*, inlines:ElfInlines, out:ElfType | at:ptr] -> [* | next:any]
 word elf_field
     let t out:ElfType at in
         out ElfType.size 0 memset_bytes
@@ -889,8 +889,8 @@ end
 #  L2's labels
 # ---------------------------------------------------------------------------
 
-#__elf_hex2 [*, addr, len | at] -> [* | byte]
 # The byte _XX (lowercase hex digits) at AT writes, or -1.
+[*, addr:ptr, len:int | at:int] -> [* | byte:int]
 word __elf_hex2
     let a n at in
         at 3 + n > if -1 ret end
@@ -914,7 +914,7 @@ word __elf_hex2
     end
 end
 
-#__elf_alnum? [* | byte] -> [* | flag]
+[* | byte:int] -> [* | bool]
 word __elf_alnum?
     let b in
         b is? [48..57] if 1 ret end
@@ -923,17 +923,17 @@ word __elf_alnum?
     end
 end
 
-#__elf_need [* | byte] -> [* | n]
 # The bytes of a UTF-8 character that starts with the byte (from 0xc2 on).
+[* | byte:int] -> [* | n:int]
 word __elf_need
     dup 224 < if drop 2 ret end
     240 < if 3 ret end
     4
 end
 
-#__elf_utf8? [*, seq | n] -> [* | flag]
 # Whether the N bytes at SEQ are one well-formed UTF-8 character (of 2 to
 # 4 bytes).
+[*, seq:ptr | n:int] -> [* | bool]
 word __elf_utf8?
     let s n in
         s u8@ __elf_need
@@ -950,10 +950,10 @@ word __elf_utf8?
     end
 end
 
-#__elf_seq [*, addr, len, at, byte, seq | need] -> [*, got | follow]
 # The bytes of a UTF-8 character _XX writes from AT on (BYTE the first),
 # into SEQ: as many as are there (up to NEED, each from 0x80 to 0xbf), and
 # where the text after them starts.
+[*, addr:ptr, len:int, at:int, byte:int, seq:ptr | need:int] -> [*, got:int | follow:int]
 word __elf_seq
     let a n at b seq need in
         seq b u8! 1 at 3 +
@@ -969,11 +969,11 @@ word __elf_seq
     end
 end
 
-#elf_word_name [*, addr | len] -> [*, addr | len]
 # The source name of a word label (w_NAME, the bytes of NAME's UTF-8 other
 # than ASCII letters, digits and _ written _XX: one ASCII byte, or a whole
 # character's), or the symbol itself; a register body wr_NAME (-O3's) is
 # the word too.  A new string.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word elf_word_name
     2dup "wr_" starts_with? if
         3 - swap 3 + swap

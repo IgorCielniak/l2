@@ -13,9 +13,9 @@
 
 import ./support.sl
 
-#need-lib [*] -> [*, addr | len]
 # The target's shared library (the test is skipped, or fails under
 # L2_REQUIRE_TARGET=1, when it is not built).
+[*] -> [*, addr:ptr | len:int]
 word need-lib
     lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
 end

@@ -2,9 +2,9 @@
 # in a word: each copy after the first has names of its own for them.
 import stdlib.sl
 
-#turns [* | a] -> [* | z]
 # (.turn: in a comment and in a string stays)
-inline :asm turns [* | a:rax] -> [* | z:rax] {
+[* | a:any:rax] -> [* | z:any:rax]
+inline :asm turns {
     mov rcx, 3          ; .turn: three times
 .turn:
     add rax, 2
@@ -12,8 +12,8 @@ inline :asm turns [* | a:rax] -> [* | z:rax] {
     jnz .turn
 } ;
 
-#others [* | a] -> [* | z]
 # The same label's name in another word.
+[* | a:any] -> [* | z:any]
 inline :asm others {
     mov rax, [r12]
 .turn: add rax, 100
@@ -22,9 +22,9 @@ inline :asm others {
     mov [r12], rax
 } ;
 
-#text [* | k] -> [* | c]
 # Data, a string with a label's name in it, a label without a colon, an
 # escaped name and a label of a label.
+[* | k:any] -> [* | c:any]
 inline :asm text {
     mov rax, [r12]
     jmp own_label.go
@@ -46,8 +46,8 @@ place_mark:
  dq 9
 } ;
 
-#mark [*] -> [* | n]
 # A name it only refers to is another word's.
+[*] -> [* | n:int]
 inline :asm mark {
     mov rcx, 2
 .turn:
@@ -58,8 +58,8 @@ inline :asm mark {
     mov [r12], rax
 } ;
 
-#both [* | a] -> [* | z]
 # Copies in a copy, a loop, the arms of an if and a small word's copies.
+[* | a:any] -> [* | z:any]
 inline word both turns others turns end
 word small turns end
 
@@ -72,32 +72,32 @@ word f
     end
 end
 
-#literal [* | n] -> [*]
 # n put in the program where the immediate word calling it stands.
+[* | n:int] -> [*]
 word literal
     ct-parser-current swap int>string token-with-lexeme
     list-new swap list-append ct-parser-inject
 end compile-only
 
-#twice [* | a] -> [* | z]
+[* | a:any] -> [* | z:any]
 word twice turns turns end
 
-#at-compile-time [*] -> [*]
 # Copies in code run while the program is compiled.
+[*] -> [*]
 word at-compile-time 1 twice turns twice literal end
 immediate compile-only
 
-#outside [*] -> [* | n]
 # The first copy's labels keep their names.
+[*] -> [* | n:int]
 :asm outside {
     mov rax, [rel own_label.wide]
     sub r12, 8
     mov [r12], rax
 } ;
 
-#at_cell [* | n] -> [*, p | c]
 # Labels of the program's in a word's own body, which is written too (its
 # address is taken), and in its copies; code outside reads the data.
+[* | n:int] -> [*, p:any | c:any]
 inline :asm at_cell {
     lea rcx, [rel cells_at]
     jmp cells_end
@@ -120,8 +120,8 @@ cells_end:
     mov [r12], rax
 } ;
 
-#gone_mark [*] -> [* | n]
 # Its first copy is in a word the program does not use.
+[*] -> [* | n:int]
 inline :asm gone_mark {
     jmp gone_end
 gone_at:

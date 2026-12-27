@@ -12,7 +12,7 @@ import term.sl
 import ../libs/l2learn.sl
 import is.sl
 
-#usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word usage
     "l2 learn: lessons with exercises, from the tutorials, and projects in steps.
 
@@ -55,20 +55,20 @@ global g_color
 global g_hints          # how many of the exercise's hints were shown
 global g_in             # stdin, a buffered reader
 
-#fail [*, message | len] -> [*]
+[*, message:ptr | len:int] -> [*]
 word fail "l2learn: " ewrite_buf eputs 2 exit end
 
-#sgr [* | code] -> [*]
+[* | code:int] -> [*]
 word sgr g_color @ if term_sgr else drop end end
 
-#say [*, text, len | code] -> [*]
 # The text in a colour or a style.
+[*, text:ptr, len:int | code:int] -> [*]
 word say
     let t:str c in c sgr t write_buf SGR_RESET sgr end
 end
 
-#width [*] -> [* | n]
 # The text's width: the terminal's, but no more than one likes to read.
+[*] -> [* | n:int]
 word width
     1 isatty if 1 term_size nip else 80 end
     dup 20 < if drop 80 end 84 min 2 -
@@ -78,11 +78,11 @@ end
 #  What is shown
 # ---------------------------------------------------------------------------
 
-#show-text [*, markdown | len] -> [*]
+[*, markdown:ptr | len:int] -> [*]
 word show-text width learn_render 2dup puts str_free end
 
-#show-list [*] -> [*]
 # The lessons with what is done, the tutorials' and then the projects.
+[*] -> [*]
 word show-list
     0 0 0
     let done all part in
@@ -111,8 +111,8 @@ word show-list
     end
 end
 
-#show-exercise [* | exercise] -> [*]
 # What it is about, the task and the file.
+[* | exercise:LearnExercise] -> [*]
 word show-exercise
     0 g_hints!
     let e:LearnExercise in
@@ -135,13 +135,13 @@ word show-exercise
     end
 end
 
-#show-help [*] -> [*]
+[*] -> [*]
 word show-help
     "h a hint   s the solution   n the next one   b the one before   r start again\np start with the page's program (a project)   t the task   l the lessons   q quit (each with Enter)" SGR_DIM say cr
 end
 
-#show-done [* | exercise] -> [*]
 # It is solved: what is worth keeping, and the page's way beside one's own.
+[* | exercise:LearnExercise] -> [*]
 word show-done
     let e:LearnExercise in
         cr "Worth keeping: " e.keep@ e.keepn@ str_cat let k:str in k show-text k str_free end
@@ -164,8 +164,8 @@ word show-done
     end
 end
 
-#show-result [* | result] -> [*]
 # What the compiler said, then the tests.
+[* | result:LearnResult] -> [*]
 word show-result
     let r:LearnResult in
         r.saidn@ if r.said@ r.saidn@ puts end
@@ -183,8 +183,8 @@ end
 #  Checking
 # ---------------------------------------------------------------------------
 
-#check-file [* | exercise] -> [* | result]
 # The exercise's file as it is now.
+[* | exercise:LearnExercise] -> [* | result:any]
 word check-file
     let e in
         g_learn @ e learn_work let p:str res in
@@ -196,8 +196,8 @@ word check-file
     end
 end
 
-#each-of [*, what, len | q] -> [*]
-# q ([* | exercise] -> [*]) for the exercise, the lesson's all, or all ("").
+# q ([* | exercise:any] -> [*]) for the exercise, the lesson's all, or all ("").
+[*, what:ptr, len:int | q:Quot] -> [*]
 word each-of
     let what:str q in
         0
@@ -224,13 +224,13 @@ end
 
 global g_bad
 
-#full-name [* | exercise] -> [*]
+[* | exercise:LearnExercise] -> [*]
 word full-name
     let e:LearnExercise in e.lesson@ let s:LearnLesson in s.name@ s.namen@ write_buf "/" write_buf e.name@ e.namen@ write_buf end end
 end
 
-#check-one [* | exercise] -> [*]
 # --check: checked, and what is done kept.
+[* | exercise:LearnExercise] -> [*]
 word check-one
     let e:LearnExercise in
         e check-file
@@ -242,7 +242,7 @@ word check-one
     end
 end
 
-#take-one [* | exercise] -> [*]
+[* | exercise:LearnExercise] -> [*]
 word take-one
     let e:LearnExercise in
         e.lesson@ LearnLesson.project@ not if "--take: only a project has a program to take" fail end
@@ -250,9 +250,9 @@ word take-one
     end
 end
 
-#same-output [*, exercise, name | len] -> [* | flag]
 # Whether the project's page says that the example does the same in another way;
 # then the last step's output is compared with the example's.
+[*, exercise:LearnExercise, name:ptr | len:int] -> [* | bool]
 word same-output
     let e:LearnExercise name:str in
         g_docs @ g_docs_n @ name "%s/projects/%s.md" sprintf let p:str in p file_read ignore p str_free end
@@ -272,7 +272,7 @@ word same-output
     end
 end
 
-#verify-example [*, exercise, name | len] -> [*]
+[*, exercise:LearnExercise, name:ptr | len:int] -> [*]
 word verify-example
     2 pick 2 pick 2 pick same-output if 2drop drop ret end
     g_docs @ g_docs_n @ 2swap "%s/../examples/%s.sl" sprintf
@@ -289,9 +289,9 @@ word verify-example
     end
 end
 
-#verify-one [* | exercise] -> [*]
 # --verify: the start fails, the solution passes, without a warning, and a
 # project's last step has the definitions of the example of its name.
+[* | exercise:LearnExercise] -> [*]
 word verify-one
     let e:LearnExercise in
         e.lesson@ let s:LearnLesson in
@@ -322,12 +322,12 @@ end
 #  --plain
 # ---------------------------------------------------------------------------
 
-#stamp [*, path | len] -> [* | n]
 # Another number when the file was written.
+[*, path:ptr | len:int] -> [* | n:int]
 word stamp let p:str in p file_mtime_ns p file_size 1000003 * + end end
 
-#answer [* | ms] -> [*, line, len | came]
 # A line of stdin when there is one within that time; "q" at its end.
+[* | ms:int] -> [*, line:ptr, len:int | came:int]
 word answer
     let ms in
         g_in @ br_buffered not if 0 POLLIN ms wait_fd not if "" 0 ret end end
@@ -335,8 +335,8 @@ word answer
     end
 end
 
-#show-hint [* | exercise] -> [*]
 # The next hint.
+[* | exercise:LearnExercise] -> [*]
 word show-hint
     let e:LearnExercise in
         g_hints @ e.hints@ strlist_len >= if "That was the last hint; s shows the solution." puts ret end
@@ -346,7 +346,7 @@ word show-hint
     end
 end
 
-#show-solution [* | exercise] -> [*]
+[* | exercise:LearnExercise] -> [*]
 word show-solution
     let e:LearnExercise in
         "A solution" SGR_CYAN say e.lesson@ LearnLesson.project@ if " (what is new or changed)" write_buf end cr cr
@@ -354,9 +354,9 @@ word show-solution
     end
 end
 
-#work-on [* | exercise] -> [* | next]
 # One exercise: checked each time its file is written, until another one is
 # asked for; 0 to quit.
+[* | exercise:LearnExercise] -> [* | next:LearnExercise|0]
 word work-on
     let e:LearnExercise in
         e show-exercise
@@ -408,7 +408,7 @@ word work-on
     end
 end
 
-#plain [*, what | len] -> [*]
+[*, what:ptr | len:int] -> [*]
 word plain
     let what:str in
         what.len if g_learn @ what learn_find else g_learn @ learn_current end

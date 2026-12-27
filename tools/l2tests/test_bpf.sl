@@ -20,9 +20,9 @@ import ./bpf_words.sl
 import ../../libs/bpf.sl
 
 
-#compiled [*, name:str, text:str | options:str] -> [* | path:str]
 # Compiles a program that has the libraries and the interpreter; the test fails
 # when that does.
+[*, name:str, text:str | options:str] -> [* | path:str]
 word compiled
     let name:str text:str options:str in
         name ".sl" str_cat "import tools/l2tests/bpf_run.sl\n" text str_cat write-scratch let src:str in
@@ -33,11 +33,11 @@ word compiled
     end
 end
 
-#err+out [*] -> [* | s:str]
+[*] -> [* | s:str]
 word err+out out+err end
 
-#said [*, name:str, text:str | expected:str] -> [*]
 # Runs the program: it ends well and writes that.
+[*, name:str, text:str | expected:str] -> [*]
 word said
     let name:str text:str expected:str in
         name text "" compiled prog run
@@ -45,8 +45,8 @@ word said
     end
 end
 
-#refused [*, name:str, body:str, line:int | why:str] -> [*]
 # A BPF program with this body is an error at that line of the file, and says why.
+[*, name:str, body:str, line:int | why:str] -> [*]
 word refused
     let name:str body:str line why:str in
         name ".sl" str_cat
@@ -63,7 +63,7 @@ end
 
 # ---- The same as in a program ------------------------------------------------------
 
-const COMPARED "#compared [*, f:WordAddr, p:BpfProg | nr:int] -> [* | bad:flag]
+const COMPARED "[*, f:ptr(... -> ...), p:BpfProg | nr:int] -> [* | bad:bool]
 word compared
     let f p nr in
         64 alloc let c in
@@ -89,17 +89,17 @@ test "random words give the same as BPF"
 end
 
 test "arithmetic at its edges"
-    "edges" "#d [* | c:ptr] -> [* | n:int]
+    "edges" "[* | c:ptr] -> [* | n:int]
 word d let c in c @ c 8 + @ / end end bpf-program \"raw_tracepoint/x\"
-#m [* | c:ptr] -> [* | n:int]
+[* | c:ptr] -> [* | n:int]
 word m let c in c @ c 8 + @ % end end bpf-program \"raw_tracepoint/x\"
-#ud [* | c:ptr] -> [* | n:int]
+[* | c:ptr] -> [* | n:int]
 word ud let c in c @ c 8 + @ u/ end end bpf-program \"raw_tracepoint/x\"
-#z [* | c:ptr] -> [* | n:int]
+[* | c:ptr] -> [* | n:int]
 word z @ 0 / end bpf-program \"raw_tracepoint/x\"
-#s [* | c:ptr] -> [* | n:int]
+[* | c:ptr] -> [* | n:int]
 word s let c in c @ c 8 + @ shl c @ 67 shr + end end bpf-program \"raw_tracepoint/x\"
-#show [*, c:ptr, a:int | b:int] -> [*]
+[*, c:ptr, a:int | b:int] -> [*]
 word show
     let c a b in
         c a ! c 8 + b !
@@ -113,7 +113,8 @@ word main
         c 16 free
     end
     0
-end\n" "3 1 3 0 28
+end
+" "3 1 3 0 28
 -3 -1 9223372036854775804 0 2305843009213693923
 0 7 0 0 7
 0 9 0 0 19\n" said
@@ -126,15 +127,15 @@ test "a map in a BPF program: bpf_add_at, bpf_at, bpf_put, bpf_find, bpf_delete"
 bpf-map ints hash u32 int 2
 bpf-map boths hash int Both 8
 bpf-map slots array int 4
-#add [* | c:ptr] -> [* | n:int]
+[* | c:ptr] -> [* | n:int]
 word add @ let k in 5 &k ints bpf_add_at end 0 end bpf-program \"raw_tracepoint/x\"
-#both [* | c:ptr] -> [* | n:int]
+[* | c:ptr] -> [* | n:int]
 word both
     @ let k in
         &k boths bpf_at dup if let v in v Both.b.addr k atomic_add drop v Both.a@ 1 + v swap Both.a! end 1 else end
     end
 end bpf-program \"raw_tracepoint/x\"
-#put [* | c:ptr] -> [* | n:int]
+[* | c:ptr] -> [* | n:int]
 word put
     @ let k in
         Both.size alloc let v:Both in
@@ -147,9 +148,9 @@ word put
         &k boths bpf_find 0 == +
     end
 end bpf-program \"raw_tracepoint/x\"
-#cell [* | c:ptr] -> [* | n:int]
+[* | c:ptr] -> [* | n:int]
 word cell @ let k in 3 &k slots bpf_add_at end 0 end bpf-program \"raw_tracepoint/x\"
-#run1 [*, x:int | p:BpfProg] -> [*]
+[*, int | p:BpfProg] -> [*]
 word run1 let x p in 0 let c in x c! &c p bpf_run puti 32 putc end end end
 word main
     1 add_bpf run1 1 add_bpf run1 2 add_bpf run1 3 add_bpf run1 3 add_bpf run1
@@ -162,11 +163,12 @@ word main
     2 cell_bpf run1 2 cell_bpf run1 9 cell_bpf run1
     2 let k in &k slots fake_find @ puti cr end
     0
-end\n" "0 0 0 0 0 10\n0\n2\n1 1 2 12\n884 \n0 0 0 6\n" said
+end
+" "0 0 0 0 0 10\n0\n2\n1 1 2 12\n884 \n0 0 0 6\n" said
 end
 
 test "loops, words in words, locals, the return stack"
-    "loops" "#sum [*, n:int | c:ptr] -> [* | s:int]
+    "loops" "[*, n:int | c:ptr] -> [* | s:int]
 word sum
     let n c in 0 let s in
         n 20 min for i in
@@ -178,7 +180,7 @@ word sum
         s
     end end
 end
-#p [* | c:ptr] -> [* | n:int]
+[* | c:ptr] -> [* | n:int]
 word p
     let c in c 8 + @ c sum 3 c sum >r 10 * r> + 0 for 7 + end 2 for 1 + end end
 end bpf-program \"raw_tracepoint/x\"
@@ -188,33 +190,34 @@ word main
         c 16 free
     end
     0
-end\n" "4 4\n368 368\n932 932\n1116 1116\n" said
+end
+" "4 4\n368 368\n932 932\n1116 1116\n" said
 end
 
 # ---- What a BPF program cannot do ------------------------------------------------------------
 
 test "what is not allowed is an error at its line"
-    "text" "#p [* | c:ptr] -> [* | n:int]\nword p\n    drop \"abc\" nip\nend bpf-program \"kprobe/f\"" 9 "a text or a float" refused
-    "global" "#p [* | c:ptr] -> [* | n:int]\nword p\n    drop\n    g @\nend bpf-program \"kprobe/f\"" 10 "`g` is written in assembly" refused
-    "call" "#p [* | c:ptr] -> [* | n:int]\nword p\n    dup call\nend bpf-program \"kprobe/f\"" 9 "calls an address" refused
-    "sys" "#p [* | c:ptr] -> [* | n:int]\nword p drop\n    39 syscall0\nend bpf-program \"kprobe/f\"" 9 "is a system call" refused
-    "again" "#dn [* | n:int] -> [* | m:int]\nword dn dup 0 > if 1 - dn end end\n#p [* | c:ptr] -> [* | n:int]\nword p\n    @ dn\nend bpf-program \"kprobe/f\"" 8 "calls itself" refused
-    "room" "#p [* | c:ptr] -> [* | n:int]\nword p\n    @ alloc @\nend bpf-program \"kprobe/f\"" 9 "known at compile time" refused
-    "large" "#p [* | c:ptr] -> [* | n:int]\nword p\n    drop 300 alloc @\n    300 alloc @ +\nend bpf-program \"kprobe/f\"" 10 "512 bytes of stack" refused
-    "gpl" "#p [* | c:ptr] -> [* | n:int]\nword p\n    drop 8 alloc dup 8 0 bpf_read_kernel drop @\nend bpf-program \"kprobe/f\"" 9 "bpf-license \"GPL\"" refused
-    "odd" "#p [* | c:ptr] -> [* | n:int]\nword p\n    drop 8 alloc\n    Odd.b@\nend bpf-program \"kprobe/f\"" 10 "not at a multiple of its size" refused
-    "two" "#p [* | c:ptr] -> [*, n:ptr | m:ptr]\nword p\n    dup\nend bpf-program \"kprobe/f\"" 9 "leaves 2 cells" refused
-    "pick" "#p [* | c:ptr] -> [* | n:int]\nword p\n    drop 1 2 1 pick drop drop\nend bpf-program \"kprobe/f\"" 9 "name the values with let" refused
-    "match" "#p [* | c:ptr] -> [* | n:int]\nword p\n    @ match\n    [1] => 5 [_] => 6 end\nend bpf-program \"kprobe/f\"" 9 "write if and elif" refused
-    "map" "#p [* | c:ptr] -> [* | n:int]\nword p\n    @ let k in &k k bpf_at end\nend bpf-program \"kprobe/f\"" 9 "needs the map's name" refused
+    "text" "[* | c:ptr] -> [* | n:int]\nword p\n    drop \"abc\" nip\nend bpf-program \"kprobe/f\"" 9 "a text or a float" refused
+    "global" "[* | c:ptr] -> [* | n:int]\nword p\n    drop\n    g @\nend bpf-program \"kprobe/f\"" 10 "`g` is written in assembly" refused
+    "call" "[* | c:ptr] -> [* | n:int]\nword p\n    dup call\nend bpf-program \"kprobe/f\"" 9 "calls an address" refused
+    "sys" "[* | c:ptr] -> [* | n:int]\nword p drop\n    39 syscall0\nend bpf-program \"kprobe/f\"" 9 "is a system call" refused
+    "again" "[* | n:int] -> [* | m:int]\nword dn dup 0 > if 1 - dn end end\n[* | c:ptr] -> [* | n:int]\nword p\n    @ dn\nend bpf-program \"kprobe/f\"" 8 "calls itself" refused
+    "room" "[* | c:ptr] -> [* | n:int]\nword p\n    @ alloc @\nend bpf-program \"kprobe/f\"" 9 "known at compile time" refused
+    "large" "[* | c:ptr] -> [* | n:int]\nword p\n    drop 300 alloc @\n    300 alloc @ +\nend bpf-program \"kprobe/f\"" 10 "512 bytes of stack" refused
+    "gpl" "[* | c:ptr] -> [* | n:int]\nword p\n    drop 8 alloc dup 8 0 bpf_read_kernel drop @\nend bpf-program \"kprobe/f\"" 9 "bpf-license \"GPL\"" refused
+    "odd" "[* | c:ptr] -> [* | n:int]\nword p\n    drop 8 alloc\n    Odd.b@\nend bpf-program \"kprobe/f\"" 10 "not at a multiple of its size" refused
+    "two" "[* | c:ptr] -> [*, n:ptr | m:ptr]\nword p\n    dup\nend bpf-program \"kprobe/f\"" 9 "leaves 2 cells" refused
+    "pick" "[* | c:ptr] -> [* | n:int]\nword p\n    drop 1 2 1 pick drop drop\nend bpf-program \"kprobe/f\"" 9 "name the values with let" refused
+    "match" "[* | c:ptr] -> [* | n:int]\nword p\n    @ match\n    [1] => 5 [_] => 6 end\nend bpf-program \"kprobe/f\"" 9 "write if and elif" refused
+    "map" "[* | c:ptr] -> [* | n:int]\nword p\n    @ let k in &k k bpf_at end\nend bpf-program \"kprobe/f\"" 9 "needs the map's name" refused
 end
 
 test "an error in a word that a BPF program calls names both"
-    "inner" "word deep drop get_addr end\n#p [* | c:ptr] -> [* | n:int]\nword p\n    deep\nend bpf-program \"kprobe/f\"" 7 "the BPF program 'p': `get_addr` is written in assembly" refused
+    "inner" "word deep drop get_addr end\n[* | c:ptr] -> [* | n:int]\nword p\n    deep\nend bpf-program \"kprobe/f\"" 7 "the BPF program 'p': `get_addr` is written in assembly" refused
 end
 
-#form [*, text:str | why:str] -> [*]
 # The text is an error of the forms' own.
+[*, text:str | why:str] -> [*]
 word form
     let text:str why:str in
         "form.sl" "import libs/bpf.sl\n" text str_cat "\nword main 0 end\n" str_cat write-scratch let src:str in
@@ -237,7 +240,7 @@ end
 
 test "the kernel's refusal, in plain words and with the line"
     "why" "bpf-map m hash u32 int 8
-#p [* | c:ptr] -> [* | n:int]
+[* | c:ptr] -> [* | n:int]
 word p
     drop 1 let k in
         &k m bpf_find
@@ -266,7 +269,8 @@ processed 7 insns (limit 1000000) max_states_per_insn 0 total_states 0 peak_stat
     p_bpf -1 \"\" _bpf_refused
     bpf_error write_buf
     0
-end\n" "" compiled prog run
+end
+" "" compiled prog run
     out "the kernel refuses the BPF program 'p': R0 invalid mem access 'map_value_or_null'\n  --> " assert-contains
     out "why.sl:8 (in p)\n  = what bpf_find or bpf_at gave is used before" assert-contains
     out "\n  = the instruction: 7: (79) r1 = *(u64 *)(r0 +0)" assert-contains
@@ -288,8 +292,8 @@ end
 
 # ---- The real thing ------------------------------------------------------------------------------------
 
-#packed [*, sb:ptr, name:str | file:str] -> [* | sb:ptr]
 # One more file of a cpio archive (the form initramfs has: "newc"); no file: the end.
+[*, sb:ptr, name:str | file:str] -> [* | sb:ptr]
 word packed
     let sb name:str file:str in
         file.len if file file_read not if "cannot read it" fail-test end else "" end let data:str in

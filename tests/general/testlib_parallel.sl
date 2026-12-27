@@ -13,9 +13,9 @@ const PEERS 6
 
 global arrived
 
-#meet [*] -> [* | n]
 # Arrives and waits for the others: how many arrived (PEERS unless the wait
 # timed out).
+[*] -> [* | n:int]
 word meet
     arrived @ 1 atomic_add drop
     500 for

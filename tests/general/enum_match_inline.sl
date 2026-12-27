@@ -7,7 +7,7 @@ import enum.sl
 enum Hue red green blue end
 variant Shape case circle r:int case rect w:int h:int end
 
-#sign [* | n] -> [* | s]
+[* | n:int] -> [* | s:int]
 inline word sign
     let n in
         n 0 > if
@@ -18,7 +18,7 @@ inline word sign
     end
 end
 
-#first? [* | hue] -> [* | flag]
+[* | hue:int] -> [* | bool]
 inline word first?
     match
         [Hue.red] => 1
@@ -26,7 +26,7 @@ inline word first?
     end
 end
 
-#hue [*, n | hue] -> [* | r]
+[*, n:int | hue:Hue] -> [* | r:int]
 word hue
     match
         [Hue.green | Hue.blue] => sign
@@ -34,7 +34,7 @@ word hue
     end
 end
 
-#size [* | shape] -> [* | n]
+[* | shape:Shape] -> [* | n:int]
 word size
     match
         [Shape.circle r] => r neg sign r +
@@ -42,7 +42,7 @@ word size
     end
 end
 
-#missing [* | hue] -> [* | n]
+[* | hue:Hue] -> [* | n:int]
 word missing
     match
         [Hue.red] => 3 first?

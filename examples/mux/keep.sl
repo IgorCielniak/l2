@@ -10,14 +10,14 @@ import libs/mux_api.sl
 global saved                    # what the file has: a str
 global saved_len
 
-#home [* | rest:str] -> [* | path:str]
+[* | rest:str] -> [* | path:str]
 word home let rest:str in "HOME" getenv drop rest path_join end end
 
-#file [*] -> [* | path:str]
+[*] -> [* | path:str]
 word file ".local/state/l2/mux-sessions" home end
 
-#put [*, sb:ptr | text:str] -> [* | sb:ptr]
 # A new text (freed), without what the file's lines are divided by.
+[*, sb:ptr | text:str] -> [* | sb:ptr]
 word put
     let sb text:str in
         text.len for i in text.ptr i + u8@ let c_ in c_ 32 >= if sb c_ strbuf_append_char sb! end end end
@@ -25,9 +25,9 @@ word put
     end
 end
 
-#state [*] -> [* | text:str]
 # All sessions: a line for each session, window and pane, its parts divided by
 # tabs.
+[*] -> [* | text:str]
 word state
     1024 strbuf_new sessions let sb all in
         all da_len for i in
@@ -56,7 +56,7 @@ word state
     end
 end
 
-#save [*] -> [*]
+[*] -> [*]
 word save
     state let now:str in
         now.len 0 == now saved @ saved_len @ streq or if now str_free ret end
@@ -67,27 +67,27 @@ word save
     end
 end
 
-#mux-freed [* | command:str] -> [*]
 # A command of the multiplexer; its text is freed.
+[* | command:str] -> [*]
 word mux-freed let command:str in command mux command str_free end end
 
-#made [*, w:Window | layout:str] -> [*]
 # A window that has its panes gets its layout.
+[*, w:Window | layout:str] -> [*]
 word made
     let w layout:str in
         w 0 >= if w layout "select-layout -t @%d '%s'" sprintf mux-freed end
     end
 end
 
-#without [*, first:Window | s:Session] -> [*]
 # The window that a session has from the start goes: there are others.
+[*, first:Window | s:Session] -> [*]
 word without
     let first s in
         first 0 >= if first "kill-window -t @%d" sprintf mux-freed s as int "move-window -r -t $%d:" sprintf mux-freed end
     end
 end
 
-#restore [* | text:str] -> [*]
+[* | text:str] -> [*]
 word restore
     lines let all in
         defer all strlist_free end

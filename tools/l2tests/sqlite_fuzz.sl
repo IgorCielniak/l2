@@ -12,10 +12,11 @@ import rand.sl
 import sqlite_write.sl
 
 sized_global rng_ 24
+[* | int] -> [* | int]
 word pick_ rng_ swap rng_below end
 
-#expected [* | err] -> [*]
 # Frees the error; one that is not sqlite.sl's own ends the program.
+[* | err:any] -> [*]
 word expected
     let err in
         err err_code SQ_FULL >= err err_code SQ_NOT_A_DATABASE <= and not if
@@ -25,7 +26,7 @@ word expected
     end
 end
 
-#read-table [*, db:Sqlite, t:SqTable | sb] -> [*]
+[*, db:Sqlite, t:SqTable | sb:ptr] -> [*]
 word read-table
     let db:Sqlite t:SqTable sb in
         try
@@ -49,7 +50,7 @@ word read-table
     end
 end
 
-#read-all [* | path:str] -> [*]
+[* | path:str] -> [*]
 word read-all
     let path:str in
         path sq_open let db:Sqlite in
@@ -64,8 +65,8 @@ word read-all
     end
 end
 
-#change-table [*, db:Sqlite, name:str | vs:SqValues] -> [*]
 # Adds, changes and deletes some rows.
+[*, db:Sqlite, name:str | vs:SqValues] -> [*]
 word change-table
     let db:Sqlite name:str vs:SqValues in
         60 for i in
@@ -92,7 +93,7 @@ word change-table
     end
 end
 
-#change-all [* | path:str] -> [*]
+[* | path:str] -> [*]
 word change-all
     sq_values_new let path:str vs:SqValues in
         defer vs sq_values_free end
@@ -121,9 +122,9 @@ word change-all
     end
 end
 
-#damage [*, s:ptr | len:int] -> [* | len:int]
 # Changes one to three bytes, most often near the start of a page or of the
 # file; now and then the file is cut.
+[*, s:ptr | len:int] -> [* | len:int]
 word damage
     let s n in
         1 3 pick_ + for

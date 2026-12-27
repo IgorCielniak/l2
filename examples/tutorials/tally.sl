@@ -31,8 +31,8 @@ struct Entry
   field count u32
 end
 
-#new-entry [*, pool, arena, addr | len] -> [* | entry]
 # An entry for the line, its text copied into the arena, its count 0.
+[*, pool:ptr, arena:ptr, addr:ptr | len:int] -> [* | entry:ptr]
 word new-entry
   let pool arena s:str in
     pool pool_alloc
@@ -46,8 +46,8 @@ word new-entry
   end
 end
 
-#entry-for [*, map, list, pool, arena, addr | len] -> [* | entry]
 # The line's entry: the one of its lower-case key, or a new one.
+[*, map:ptr, list:ptr, pool:ptr, arena:ptr, addr:ptr | len:int] -> [* | entry:any]
 word entry-for
   let map list pool arena line:str in
     arena-scope
@@ -66,8 +66,8 @@ word entry-for
   end
 end
 
-#report [* | list] -> [*]
 # Each entry: its count and its first spelling.
+[* | list:ptr] -> [*]
 word report
   let list in
     list da_len for i in

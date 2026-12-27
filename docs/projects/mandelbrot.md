@@ -44,8 +44,8 @@ them each is the same distance from the next.
 import stdlib.sl
 import float.sl
 
-#lerp [*, lo:float, hi:float, i:int | n:int] -> [* | x:float]
 # The i-th of n evenly spaced doubles from lo to hi (both included).
+[*, lo:float, hi:float, i:int | n:int] -> [* | float]
 word lerp
     let lo hi i n in
         lo
@@ -87,8 +87,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#lerp [*, lo:float, hi:float, i:int | n:int] -> [* | x:float]
 # The i-th of n evenly spaced doubles from lo to hi (both included).
+[*, lo:float, hi:float, i:int | n:int] -> [* | float]
 word lerp
     let lo hi i n in
         hi lo f- i int>float f* n 1 - int>float f/ lo f+
@@ -128,8 +128,8 @@ than 2 away, or `MAX_ITER`. To save a root, compare the square of the distance,
 ```l2 start
 const MAX_ITER 256
 
-#escape_time [*, cr:float | ci:float] -> [* | n:int]
 # The number of rounds before |z| > 2, or MAX_ITER when it never got there.
+[*, cr:float | ci:float] -> [* | n:int]
 word escape_time
     0.0 0.0
     let cr ci zr zi in
@@ -168,8 +168,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#escape_time [*, cr:float | ci:float] -> [* | n:int]
 # The number of rounds before |z| > 2, or MAX_ITER when it never got there.
+[*, cr:float | ci:float] -> [* | n:int]
 word escape_time
     0.0 0.0
     let cr ci zr zi in
@@ -207,8 +207,8 @@ A number of rounds becomes a character: the more rounds, the more ink. A point o
 - `@` for `MAX_ITER`
 
 ```l2 start
-#shade [* | n:int] -> [* | c:byte]
 # A character for an escape time: the slower the escape, the denser.
+[* | n:int] -> [* | c:int]
 word shade
     drop '?'
 end
@@ -235,8 +235,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#shade [* | n:int] -> [* | c:byte]
 # A character for an escape time: the slower the escape, the denser.
+[* | n:int] -> [* | c:int]
 word shade
     let n in
         n MAX_ITER >= if '@'
@@ -287,9 +287,9 @@ const RE_MAX 0.8
 const IM_MIN -1.2
 const IM_MAX 1.2
 
-#draw_row [*, out:ptr | row:int] -> [* | inside:int]
 # One line of the picture into the writer; how many of its points are in the
 # set.  The first row is the top one, IM_MAX.
+[*, out:ptr | row:int] -> [* | inside:int]
 word draw_row
     IM_MAX IM_MIN 2 pick HEIGHT lerp 0
     let out row ci inside in
@@ -318,9 +318,9 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#draw_row [*, out:ptr | row:int] -> [* | inside:int]
 # One line of the picture into the writer; how many of its points are in the
 # set.  The first row is the top one, IM_MAX.
+[*, out:ptr | row:int] -> [* | inside:int]
 word draw_row
     IM_MAX IM_MIN 2 pick HEIGHT lerp 0
     let out row ci inside in
@@ -364,7 +364,7 @@ Write `show_range`, which prints two doubles as `-2.2 .. 0.8`; `fput` prints one
 for the whole picture:
 
 ```l2 start
-#show_range [*, lo:float | hi:float] -> [*]
+[*, lo:float | hi:float] -> [*]
 word show_range 2drop end
 ```
 
@@ -420,7 +420,7 @@ re -2.200000 .. 0.800000, im -1.200000 .. 1.200000
 <summary>Solution</summary>
 
 ```l2 solution
-#show_range [*, lo:float | hi:float] -> [*]
+[*, lo:float | hi:float] -> [*]
 word show_range swap fput " .. " write_buf fput end
 
 word main

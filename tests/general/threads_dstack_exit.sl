@@ -7,7 +7,7 @@ import threads.sl
 # stderr).  takes2 is called through its pointer, past the compiler's
 # stack-effect checker.
 
-#takes2 [*, a | b] -> [* | sum]
+[*, a:any | b:any] -> [* | sum:any]
 word takes2 + end noinline
 
 word main

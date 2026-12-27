@@ -144,30 +144,30 @@ global __tui_mrow               # the last mouse event's row and column
 global __tui_mcol
 global __tui_mbutton            # and its button: 0 left, 1 middle, 2 right
 
-#tui_ctrl [* | char] -> [* | key]
 # The key Ctrl and the letter give (97 tui_ctrl, Ctrl-A, is 1); upper case
 # letters give the same.
+[* | char:int] -> [* | key:int]
 word tui_ctrl 31 band end
 
-#tui_key_base [* | key] -> [* | key]
 # The key without its modifiers (TUI_MOD_SHIFT, TUI_MOD_ALT, TUI_MOD_CTRL).
+[* | key:int] -> [* | key:int]
 word tui_key_base 16777215 band end
 
-#tui_mouse_row [*] -> [* | row]
 # The row of the last TUI_KEY_CLICK (from 0).
+[*] -> [* | row:int]
 word tui_mouse_row __tui_mrow @ end
 
-#tui_mouse_col [*] -> [* | col]
 # The column of the last TUI_KEY_CLICK (from 0).
+[*] -> [* | col:int]
 word tui_mouse_col __tui_mcol @ end
 
-#tui_mouse_button [*] -> [* | button]
 # The button of the last mouse event: 0 left, 1 middle, 2 right.
+[*] -> [* | button:any]
 word tui_mouse_button __tui_mbutton @ end
 
-#__tui_mods [* | param] -> [* | mods]
 # The modifier bits of a CSI parameter (2 Shift, 3 Alt, 5 Ctrl, sums of
 # them less one).
+[* | param:int] -> [* | mods:int]
 word __tui_mods
     1 - dup 0 <= if drop 0 ret end
     0
@@ -176,8 +176,8 @@ word __tui_mods
     swap 4 band if TUI_MOD_CTRL bor end
 end
 
-#__tui_tilde_key [* | param] -> [* | key]
 # The key of ESC [ param ~ (TUI_KEY_NONE for one this does not know).
+[* | param:int] -> [* | key:int]
 word __tui_tilde_key
     let p in
         p is? [1 | 7] if TUI_KEY_HOME ret end
@@ -196,9 +196,9 @@ word __tui_tilde_key
     end
 end
 
-#__tui_letter_key [* | byte] -> [* | key]
 # The key of a CSI or SS3 sequence ending in the letter (A up, B down, C
 # right, D left, H home, F end, P-S F1-F4, Z Shift-Tab), or TUI_KEY_NONE.
+[* | byte:int] -> [* | key:int]
 word __tui_letter_key
     let b in
         b 65 == if TUI_KEY_UP ret end
@@ -215,8 +215,8 @@ word __tui_letter_key
     end
 end
 
-#__tui_mouse_mods [* | button] -> [* | mods]
 # The modifiers of an SGR mouse report's button (4 Shift, 8 Alt, 16 Ctrl).
+[* | button:int] -> [* | mods:int]
 word __tui_mouse_mods
     0
     over 4 band if TUI_MOD_SHIFT bor end
@@ -224,12 +224,12 @@ word __tui_mouse_mods
     swap 16 band if TUI_MOD_CTRL bor end
 end
 
-#__tui_mouse_key [*, button, x, y | final] -> [* | key]
 # The key of an SGR mouse report (ESC [ < button ; x ; y M or m), with the
 # modifiers held: a press (TUI_KEY_CLICK, TUI_KEY_MCLICK, TUI_KEY_RCLICK),
 # a release (m), a move with a button down (TUI_KEY_DRAG), the wheel; its
 # place and button kept for tui_mouse_row, tui_mouse_col and
 # tui_mouse_button.  A move with no button down is TUI_KEY_NONE.
+[*, button:int, x:int, y:int | final:int] -> [* | key:int]
 word __tui_mouse_key
     let b x y f in
         b 64 band if
@@ -249,11 +249,11 @@ word __tui_mouse_key
     end
 end
 
-#__tui_kitty_key [*, code | mods] -> [* | key]
 # The key of a kitty keyboard report (ESC [ code ; mods u): the code
 # point, Enter, Tab, Esc or Backspace, with the modifiers; Ctrl and a
 # letter give the control key, as without the protocol, but for Ctrl-H,
 # Ctrl-I, Ctrl-J and Ctrl-M (the letter with TUI_MOD_CTRL).
+[*, code:int | mods:int] -> [* | key:int]
 word __tui_kitty_key
     __tui_mods
     let c m in
@@ -274,10 +274,10 @@ word __tui_kitty_key
     end
 end
 
-#__tui_csi [*, addr | len] -> [*, key | used]
 # Decodes the CSI sequence the bytes start with (ESC [ parameters final):
 # the key and the bytes it takes; a sequence cut short takes every byte
 # and gives TUI_KEY_NONE.
+[*, addr:ptr | len:int] -> [*, key:int | used:int]
 word __tui_csi
     2 0 0 0 0 0 0
     let s n i p1 p2 p3 np mouse private in
@@ -310,12 +310,12 @@ word __tui_csi
     end
 end
 
-#tui_key_decode [*, addr | len] -> [*, key | used]
 # The key the bytes start with and how many bytes it takes (see the top of
 # the file for the keys).  An ESC alone is TUI_KEY_ESC, an ESC before
 # another key that key with TUI_MOD_ALT; a sequence this does not know (a
 # bracketed paste's marks, a mouse release) is TUI_KEY_NONE.  No bytes give
 # TUI_KEY_NONE and 0.
+[*, addr:ptr | len:int] -> [*, key:any | used:any]
 word tui_key_decode
     let s n in
         n 0 <= if TUI_KEY_NONE 0 ret end
@@ -344,9 +344,9 @@ word tui_key_decode
     end
 end
 
-#tui_key_name [* | key] -> [*, addr | len]
 # A name for the key, as help text writes it: "Up", "PgDn", "F5", "Enter",
 # "Ctrl-A", "Alt-x", "a" (a new string; free it with str_free).
+[* | key:int] -> [*, addr:ptr | len:int]
 word tui_key_name
     let k in
         k TUI_KEY_EOF == if "EOF" str_copy ret end
@@ -413,18 +413,18 @@ sized_global __tui_q 1024       # bytes read and not yet decoded
 global __tui_qn
 sized_global __tui_pfd 8        # a pollfd
 
-#__tui_write [*, addr | len] -> [*]
 # Writes the bytes to stdout (all of them).
+[*, addr:ptr | len:int] -> [*]
 word __tui_write __tui_fd @ dup 0 == if drop 1 end -rot write_all ignore end
 
-#__tui_on_winch [* | sig] -> [*]
+[* | sig:any] -> [*]
 word __tui_on_winch drop 1 __tui_winch! end
 callback void __tui_on_winch(int sig)
 
-#__tui_raw_mode [*] -> [* | ok]
 # Saves stdin's terminal settings and switches it to raw input (as
 # cfmakeraw: no echo, no line editing, no signals from keys, 8-bit
 # bytes, output as written; a read waits for one byte).
+[*] -> [* | ok:bool]
 word __tui_raw_mode
     0 21505 __tui_saved syscall.ioctl 0 != if 0 ret end
     __tui_work __tui_saved 64 memcpy 2drop
@@ -442,9 +442,9 @@ word __tui_raw_mode
     0 21506 __tui_work syscall.ioctl 0 ==
 end
 
-#__tui_enter [*] -> [* | ok]
 # Raw mode, the alternate screen, the cursor hidden, no wrapping at the
 # right margin.
+[*] -> [* | ok:bool]
 word __tui_enter
     __tui_raw_mode not if 0 ret end
     1 __tui_raw!
@@ -456,8 +456,8 @@ word __tui_enter
     1
 end
 
-#__tui_leave [*] -> [*]
 # Undoes __tui_enter.
+[*] -> [*]
 word __tui_leave
     __tui_raw @ not if ret end
     __tui_kitty @ if "\e[<u" __tui_write end
@@ -466,19 +466,19 @@ word __tui_leave
     0 __tui_raw!
 end
 
-#__tui_on_fatal [* | sig] -> [*]
 # A signal that ends the program: the tui_on_crash word run (0 from it:
 # the program goes on), the terminal restored.
+[* | sig:any] -> [*]
 word __tui_on_fatal
     __tui_crash_word @ if __tui_crash_word @ call dup 0 == if drop ret end end
     __tui_leave 128 + exit
 end
 callback void __tui_on_fatal(int sig)
 
-#__tui_on_stop [* | sig] -> [*]
 # SIGTSTP from outside (kill -TSTP, a shell's suspend): the terminal given
 # back while the program is stopped, and taken again with a SIGWINCH, so
 # that the program draws everything anew.
+[* | sig:any] -> [*]
 word __tui_on_stop
     drop
     __tui_raw @ __tui_leave
@@ -495,7 +495,6 @@ callback void __tui_on_stop(int sig)
 global __tui_crash_word         # tui_on_crash's word (0: none)
 global __tui_crashed            # 1 once a fault came (a second one in the word: not run again)
 
-#__tui_on_crash [* | sig] -> [*]
 # A fault (SIGSEGV, SIGBUS, SIGFPE, SIGILL): the terminal restored, the
 # program's tui_on_crash word run first, the signal's default action back; the
 # signal, sent again and blocked until the handler returns, then ends the
@@ -503,6 +502,7 @@ global __tui_crashed            # 1 once a fault came (a second one in the word:
 # it was no fault but a kill, whose instruction would not fault again.  It runs on the thread's
 # alternate signal stack, so a native stack overflow also restores the
 # terminal.
+[* | sig:any] -> [*]
 word __tui_on_crash
     __tui_crashed @ not __tui_crash_word @ 0 != and if
         1 __tui_crashed! __tui_crash_word @ call
@@ -513,8 +513,8 @@ word __tui_on_crash
 end
 callback void __tui_on_crash(int sig)
 
-#__tui_crash_signals [* | on] -> [*]
 # The fault signals' handler installed (on) or their default actions.
+[* | on:any] -> [*]
 word __tui_crash_signals
     if
         # (an overflow of a stack faults, and the handler has room)
@@ -529,8 +529,7 @@ word __tui_crash_signals
     end
 end
 
-#tui_on_crash [* | word] -> [*]
-# A word [* | sig] -> [* | sig] (its address: &NAME) run when a fault or
+# A word (its address: &NAME) run when a fault or
 # a signal (SIGTERM, SIGHUP, SIGINT, SIGQUIT) would end the program,
 # before the terminal is restored: to save what can be saved (after
 # tui_restore), or to throw (except.sl) out of code that faulted inside a
@@ -539,15 +538,16 @@ end
 # once per fault until then).  For a signal (not a fault) a 0 left in
 # place of sig lets the program go on.  It runs inside a signal handler;
 # a fault in it ends the program.
+[* | word:ptr(sig:a -> sig:a)] -> [*]
 word tui_on_crash __tui_crash_word! 0 __tui_crashed! end
 
-#tui_restore [*] -> [*]
 # The terminal given back as tui_end does, nothing freed: for a
 # tui_on_crash word (safe in a signal handler).
+[*] -> [*]
 word tui_restore __tui_leave end
 
-#__tui_signals [* | on] -> [*]
 # Installs tui_init's signal handlers (on) or the default actions.
+[* | on:int] -> [*]
 word __tui_signals
     if
         28 __tui_on_winch.cb signal_handle ignore    # SIGWINCH
@@ -568,8 +568,8 @@ word __tui_signals
     end
 end
 
-#__tui_truecolor_env [*] -> [* | flag]
 # 1 when COLORTERM says the terminal takes 24-bit colours.
+[*] -> [* | bool]
 word __tui_truecolor_env
     "COLORTERM" getenv if
         2dup "truecolor" streq -rot "24bit" streq or
@@ -578,10 +578,10 @@ word __tui_truecolor_env
     end
 end
 
-#tui_init [*] -> [* | ok]
 # Takes over the terminal: stdin in raw mode, the alternate screen, the
 # cursor hidden, the signal handlers (see the top of the file).  0 (and
 # nothing done) when stdin or stdout is not a terminal.
+[*] -> [* | ok:bool]
 word tui_init
     __tui_raw @ if 1 ret end
     0 isatty 1 isatty and not if 0 ret end
@@ -596,10 +596,10 @@ word tui_init
     1
 end
 
-#tui_end [*] -> [*]
 # Gives the terminal back as tui_init found it (the normal screen, the
 # cursor, the settings, the default signal actions).  Nothing when
 # tui_init did not take it.
+[*] -> [*]
 word tui_end
     __tui_raw @ not if ret end
     __tui_leave
@@ -610,9 +610,9 @@ end
 
 global __tui_guard_fd           # the pipe's end to tui_guard's process (0: none)
 
-#__tui_guard_wait [* | read_fd] -> [*]
 # tui_guard's process: waits for the program; the terminal given back
 # unless it said it had (tui_end), then ends.
+[* | read_fd:Fd] -> [*]
 word __tui_guard_wait
     # (the keys' signals are the program's; a hangup leaves no terminal)
     SIGINT signal_ignore ignore SIGQUIT signal_ignore ignore 20 signal_ignore ignore
@@ -627,12 +627,12 @@ word __tui_guard_wait
     0 exit
 end
 
-#tui_guard [*] -> [*]
 # After tui_init: a small process that gives the terminal back when the
 # program ends without tui_end, however it ends (exit from anywhere, an
 # uncaught error, SIGKILL).  It waits on a pipe the program holds the
 # other end of, so call it before opening descriptors a child should not
 # keep (a pty's master).
+[*] -> [*]
 word tui_guard
     __tui_raw @ not __tui_guard_fd @ 0 != or if ret end
     open_pipe
@@ -651,14 +651,14 @@ word tui_guard
     end
 end
 
-#tui_active? [*] -> [* | flag]
 # Whether tui_init has the terminal (and tui_end has not given it back).
+[*] -> [* | bool]
 word tui_active? __tui_raw @ end
 
-#tui_suspend [*] -> [*]
 # Stops the program as Ctrl-Z does in a shell (the terminal given back
 # meanwhile); when it is continued the terminal is taken again: redraw
 # everything (tui_invalidate) before the next render.
+[*] -> [*]
 word tui_suspend
     __tui_raw @ not if ret end
     __tui_leave
@@ -668,12 +668,12 @@ word tui_suspend
     20 __tui_on_stop.cb signal_handle ignore
 end
 
-#tui_mouse [* | on] -> [*]
 # Turns mouse reports on or off: presses, releases, moves with a button
 # down and the wheel become keys (TUI_KEY_CLICK, TUI_KEY_MCLICK,
 # TUI_KEY_RCLICK, TUI_KEY_RELEASE, TUI_KEY_DRAG, TUI_KEY_WHEEL_UP,
 # TUI_KEY_WHEEL_DOWN).  While they are on the terminal does not select
 # text with the mouse (Shift and the mouse still do in most terminals).
+[* | on:int] -> [*]
 word tui_mouse
     dup __tui_mouse!
     __tui_raw @ if
@@ -683,8 +683,8 @@ word tui_mouse
     end
 end
 
-#__tui_mode [*, on, var, on_addr, on_len, off_addr | off_len] -> [*]
 # Sets the flag and, with the terminal taken, writes what turns it on or off.
+[*, on:any, var:ptr, on_addr:ptr, on_len:int, off_addr:ptr | off_len:int] -> [*]
 word __tui_mode
     let on var a an b bn in
         var on 0 != !
@@ -692,25 +692,25 @@ word __tui_mode
     end
 end
 
-#tui_paste [* | on] -> [*]
 # Turns bracketed paste on or off: text pasted comes between
 # TUI_KEY_PASTE_START and TUI_KEY_PASTE_END (so a program can insert it as
 # it is, not run it as commands).
+[* | on:any] -> [*]
 word tui_paste __tui_paste "\e[?2004h" "\e[?2004l" __tui_mode end
 
-#tui_focus [* | on] -> [*]
 # Turns focus reports on or off: TUI_KEY_FOCUS_IN and TUI_KEY_FOCUS_OUT
 # when the terminal's window gets or loses the focus.
+[* | on:any] -> [*]
 word tui_focus __tui_focus "\e[?1004h" "\e[?1004l" __tui_mode end
 
-#tui_kitty_keys [* | on] -> [*]
 # Asks for the kitty keyboard protocol (its first level: keys that are
 # ambiguous otherwise, as Ctrl-I and Tab or Esc and Alt, come apart) or
 # gives it up.  Terminals that do not know it ignore the request.
+[* | on:any] -> [*]
 word tui_kitty_keys __tui_kitty "\e[>1u" "\e[<u" __tui_mode end
 
-#tui_title [*, addr | len] -> [*]
 # Sets the terminal window's title (control bytes left out).
+[*, addr:ptr | len:int] -> [*]
 word tui_title
     let a n in
         n 16 + strbuf_new "\e]2;" strbuf_append
@@ -720,9 +720,9 @@ word tui_title
     end
 end
 
-#tui_clipboard [*, addr | len] -> [*]
 # Puts the text on the system clipboard through the terminal (OSC 52;
 # terminals may refuse it, or ask the user first).
+[*, addr:ptr | len:int] -> [*]
 word tui_clipboard
     base64_encode
     let a n in
@@ -732,19 +732,19 @@ word tui_clipboard
     end
 end
 
-#tui_term_size [*] -> [*, rows | cols]
 # The size of the terminal (stdout's, else stdin's), or 24 80 when neither
 # is one.
+[*] -> [*, rows:int | cols:int]
 word tui_term_size
     1 term_size
     dup 0 == if 2drop 0 term_size end
     dup 0 == if 2drop 24 80 end
 end
 
-#tui_feed [*, addr | len] -> [*]
 # Queues the bytes as if they were typed: tui_next_key and tui_read_key
 # decode them first.  What does not fit in the queue (1024 bytes) is
 # dropped.
+[*, addr:ptr | len:int] -> [*]
 word tui_feed
     1024 __tui_qn @ - min 0 max
     let s n in
@@ -753,14 +753,14 @@ word tui_feed
     end
 end
 
-#tui_pending [*] -> [* | n]
 # The bytes queued and not yet decoded.
+[*] -> [* | n:int]
 word tui_pending __tui_qn @ end
 
-#tui_next_key [*] -> [* | key]
 # Decodes the next key from the queued bytes (tui_feed), without reading
 # the terminal: TUI_KEY_NONE when the queue is empty.  Input that is not a
 # key is skipped.
+[*] -> [* | key:any]
 word tui_next_key
     begin
         __tui_qn @ 0 <= if TUI_KEY_NONE ret end
@@ -774,13 +774,13 @@ word tui_next_key
     again
 end
 
-#tui_take_interrupt [*] -> [* | flag]
 # Without waiting: what the terminal sent and nothing read yet queued (as
 # for tui_read_key), and 1 when it held a Ctrl-C (byte 3), which is taken
 # out (the other bytes stay keys).  For long work to look for a Ctrl-C now
 # and then, or a timer's signal handler to (lev's while a script runs).
 # Raw mode turns the key's signal off, so Ctrl-C reaches only this
 # program, not the others in the terminal's foreground.
+[*] -> [* | bool]
 word tui_take_interrupt
     __tui_raw @ not if 0 ret end
     __tui_qn @ 0 0
@@ -796,26 +796,26 @@ word tui_take_interrupt
     end
 end
 
-#__tui_poll [* | timeout_ms] -> [* | res]
 # poll(2) on stdin: 1 when it can be read, 0 at the timeout (-1 waits for
 # ever), a negative errno (-4 for a signal).
+[* | timeout_ms:int] -> [* | res:any]
 word __tui_poll
     __tui_pfd 0 u32! __tui_pfd 4 + 1 u16!
     __tui_pfd 1 rot syscall.poll
 end
 
-#_tui_read_more [*] -> [* | n]
 # Reads what stdin has into the queue: the bytes read (0 at its end, a
 # negative errno).
+[*] -> [* | n:int]
 word _tui_read_more
     1024 __tui_qn @ - dup 0 <= if drop 0 ret end
     0 __tui_q __tui_qn @ + rot syscall.read
     dup 0 > if __tui_qn over __tui_qn @ + ! end
 end
 
-#_tui_incomplete? [*] -> [* | flag]
 # Whether the queue holds the start of an escape sequence and nothing
 # more: an ESC alone, or ESC [ with no final byte yet.
+[*] -> [* | bool]
 word _tui_incomplete?
     __tui_qn @ 0 == if 0 ret end
     __tui_q u8@ 27 != if 0 ret end
@@ -830,11 +830,11 @@ word _tui_incomplete?
     drop 1
 end
 
-#tui_read_key [* | timeout_ms] -> [* | key]
 # The next key (queued bytes first): it waits for one up to timeout_ms
 # milliseconds (-1 for ever), then gives TUI_KEY_NONE; TUI_KEY_RESIZE when
 # the terminal changed size, TUI_KEY_EOF when stdin ended.  An ESC is a key
 # of its own when nothing follows it within 30 ms.
+[* | timeout_ms:int] -> [* | key:any]
 word tui_read_key
     let t in
         begin
@@ -891,26 +891,26 @@ const TUI_CYAN 6
 const TUI_WHITE 7
 const TUI_BRIGHT 8              # added to a colour: its bright version
 
-#tui_fg [*, attr | color] -> [* | attr]
 # The attribute with that foreground colour (0-255; -1 for the terminal's
 # own).
+[*, attr:int | color:int] -> [* | attr:int]
 word tui_fg 1 + 511 band 8 shl swap 130816 bnot band bor end
 
-#tui_bg [*, attr | color] -> [* | attr]
 # The attribute with that background colour (0-255; -1 for the terminal's
 # own).
+[*, attr:int | color:int] -> [* | attr:int]
 word tui_bg 1 + 511 band 17 shl swap 66977792 bnot band bor end
 
-#tui_color [* | color] -> [* | attr]
 # An attribute of the foreground colour alone (0 swap tui_fg).
+[* | color:int] -> [* | attr:int]
 word tui_color 0 swap tui_fg end
 
 sized_global __tui_rgbs 2040    # the colours tui_rgb made: 0xRRGGBB each
 global __tui_nrgb
 
-#__tui_rgb_256 [* | rgb] -> [* | color]
 # The 256-colour palette's colour nearest to 0xRRGGBB: from its 6x6x6
 # cube, or its grey ramp for a grey.
+[* | rgb:int] -> [* | color:int]
 word __tui_rgb_256
     dup 16 shr 255 band over 8 shr 255 band rot 255 band
     let r g b in
@@ -925,10 +925,10 @@ word __tui_rgb_256
     end
 end
 
-#tui_rgb [*, r, g | b] -> [* | color]
 # A 24-bit colour (each part 0-255) to give tui_fg and tui_bg: the same
 # number for the same colour.  There are 255 of them at most: one past
 # those is the palette's nearest.
+[*, r:int, g:int | b:int] -> [* | color:any]
 word tui_rgb
     let r g b in
         r 255 band 16 shl g 255 band 8 shl bor b 255 band bor
@@ -945,13 +945,13 @@ word tui_rgb
     end
 end
 
-#tui_truecolor [* | on] -> [*]
 # Writes tui_rgb's colours as 24-bit ones (on) or as the palette's nearest
 # (tui_init decides from COLORTERM).
+[* | on:any] -> [*]
 word tui_truecolor __tui_truecolor swap 0 != ! end
 
-#__tui_sgr_color [*, sb, color | base] -> [* | sb]
 # Appends ;N for the colour (0-7 base+N, 8-15 base+60+N-8, else base+8;5;N).
+[*, sb:ptr, color:int | base:int] -> [* | sb:ptr]
 word __tui_sgr_color
     let sb c_ base in
         sb 59 strbuf_append_char
@@ -973,8 +973,8 @@ word __tui_sgr_color
     end
 end
 
-#__tui_sgr [*, sb | attr] -> [* | sb]
 # Appends the SGR sequence that sets the attribute (from no style).
+[*, sb:ptr | attr:int] -> [* | sb:ptr]
 word __tui_sgr
     let sb a in
         sb "\e[0" strbuf_append
@@ -998,17 +998,17 @@ end
 #  Character widths
 # ---------------------------------------------------------------------------
 
-#tui_cp_width [* | cp] -> [* | cols]
 # The columns a code point takes (unicode.sl's uc_width): 0 for combining
 # marks and zero-width ones, 2 for East Asian wide and full-width
 # characters and emoji, else 1.
+[* | cp:int] -> [* | cols:int]
 word tui_cp_width uc_width end
 
-#tui_width [*, addr | len] -> [* | cols]
 # The columns the UTF-8 text takes, the sum of its grapheme clusters'
 # (a tab counts as one, as tui_put draws it from column 0 only when it
 # lands on a multiple of 8: expand tabs first, tui_expand_tabs, to
 # measure them).
+[*, addr:ptr | len:int] -> [* | cols:any]
 word tui_width
     0 let s n w in
         while n 0 > do
@@ -1022,9 +1022,9 @@ word tui_width
     end
 end
 
-#tui_fit [*, addr, len | cols] -> [*, addr | len]
 # The longest start of the text that takes at most cols columns, cut
 # between grapheme clusters (a part of it, not a copy).
+[*, addr:ptr, len:int | cols:int] -> [*, addr:ptr | len:int]
 word tui_fit
     0 0 let s n max w at in
         while at n < do
@@ -1039,10 +1039,10 @@ word tui_fit
     end
 end
 
-#tui_expand_tabs [*, addr | len] -> [*, addr | len]
 # The text with each tab replaced by the spaces up to the next column that
 # is a multiple of 8 (counted in characters from the start of its line), as
 # a new string.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word tui_expand_tabs
     0 0 let s n col i in
         n 16 + strbuf_new
@@ -1081,9 +1081,9 @@ const TUI_CLUSTER 0x80000000
 global __tui_cl_s           # the clusters' texts (dyn_arr of addresses), or 0
 global __tui_cl_n           # and their lengths
 
-#__tui_cluster_id [*, addr | len] -> [* | id]
 # The number of the cluster with that text (a new one when it is not in
 # the table); 1 and up.
+[*, addr:ptr | len:int] -> [* | id:any]
 word __tui_cluster_id
     __tui_cl_s @ 0 == if 64 da_new __tui_cl_s! 64 da_new __tui_cl_n! end
     let s n in
@@ -1101,15 +1101,15 @@ word __tui_cluster_id
     end
 end
 
-#__tui_cluster_text [* | low] -> [*, addr | len]
 # The text of a cell's low half that has TUI_CLUSTER set.
+[* | low:int] -> [*, addr:ptr | len:int]
 word __tui_cluster_text
     TUI_CLUSTER 1 - band 1 -
     __tui_cl_s @ over da_get swap __tui_cl_n @ swap da_get
 end
 
-#__tui_append_low [*, sb | low] -> [* | sb]
 # Appends what a cell's low half draws: its code point or its cluster.
+[*, sb:ptr | low:int] -> [* | sb:ptr]
 word __tui_append_low
     dup TUI_CLUSTER band if __tui_cluster_text strbuf_append else strbuf_append_utf8 end
 end
@@ -1135,12 +1135,12 @@ const TUI_CURSOR_UNDERLINE 4
 const TUI_CURSOR_BAR 6
 const TUI_CURSOR_BLINK -1       # added to a shape: blinking
 
-#__tui_cells [* | scr] -> [* | bytes]
 # The bytes of a screen's cell grid.
+[* | scr:TuiScreen] -> [* | bytes:int]
 word __tui_cells dup TuiScreen.rows@ swap TuiScreen.cols@ * 8 * 8 max end
 
-#__tui_alloc_cells [* | scr] -> [*]
 # Gives the screen new grids of its size: back blank, front unknown.
+[* | scr:ptr] -> [*]
 word __tui_alloc_cells
     let scr in
         scr dup __tui_cells alloc TuiScreen.back!
@@ -1152,8 +1152,8 @@ word __tui_alloc_cells
     end
 end
 
-#tui_screen_new [*, rows | cols] -> [* | scr]
 # A blank screen of that size (free it with tui_screen_free).
+[*, rows:int | cols:int] -> [* | scr:ptr]
 word tui_screen_new
     let r c in
         TuiScreen.size alloc
@@ -1164,8 +1164,8 @@ word tui_screen_new
     end
 end
 
-#tui_screen_free [* | scr] -> [*]
 # Frees the screen.
+[* | scr:ptr] -> [*]
 word tui_screen_free
     let scr in
         scr TuiScreen.back@ scr __tui_cells free
@@ -1175,8 +1175,8 @@ word tui_screen_free
     end
 end
 
-#tui_screen_resize [*, scr, rows | cols] -> [*]
 # Makes the screen that size, blank; the next render draws it all.
+[*, scr:ptr, rows:int | cols:int] -> [*]
 word tui_screen_resize
     let scr r c in
         scr TuiScreen.back@ scr __tui_cells free
@@ -1187,17 +1187,17 @@ word tui_screen_resize
     end
 end
 
-#tui_rows [* | scr] -> [* | rows]
 # The screen's rows.
+[* | scr:ptr] -> [* | rows:int]
 word tui_rows TuiScreen.rows@ end
 
-#tui_cols [* | scr] -> [* | cols]
 # The screen's columns.
+[* | scr:ptr] -> [* | cols:int]
 word tui_cols TuiScreen.cols@ end
 
-#tui_invalidate [* | scr] -> [*]
 # The next render clears the terminal and draws every cell (after
 # something else wrote to the terminal).
+[* | scr:ptr] -> [*]
 word tui_invalidate
     let scr in
         scr TuiScreen.front@ scr __tui_cells -1 memset_bytes
@@ -1206,16 +1206,16 @@ word tui_invalidate
     end
 end
 
-#__tui_cell_addr [*, scr, row | col] -> [* | addr]
 # The address of the cell (the caller checks the bounds).
+[*, scr:TuiScreen, row:int | col:int] -> [* | addr:ptr]
 word __tui_cell_addr
     let scr r c in
         scr TuiScreen.back@ r scr TuiScreen.cols@ * c + 8 * +
     end
 end
 
-#tui_set [*, scr, row, col, cp | attr] -> [*]
 # Sets one cell (nothing outside the screen); it should take one column.
+[*, scr:TuiScreen, row:int, col:int, cp:int | attr:int] -> [*]
 word tui_set
     let scr r c cp a in
         r 0 < c 0 < or if ret end
@@ -1224,10 +1224,10 @@ word tui_set
     end
 end
 
-#tui_set_text [*, scr, row, col, addr, len | attr] -> [*]
 # Sets one cell to a grapheme cluster, the UTF-8 text of one or more
 # code points (nothing outside the screen); it should take one column, or
 # two with the cell after it set to 0.
+[*, scr:TuiScreen, row:int, col:int, addr:ptr, len:int | attr:int] -> [*]
 word tui_set_text
     let scr r c s n a in
         r 0 < c 0 < or if ret end
@@ -1243,13 +1243,13 @@ word tui_set_text
     end
 end
 
-#__tui_cell_raw [*, scr, row | col] -> [* | cell]
 # The cell as stored (the caller checks the bounds).
+[*, scr:ptr, row:int | col:int] -> [* | cell:any]
 word __tui_cell_raw __tui_cell_addr @ end
 
-#tui_cell [*, scr, row | col] -> [*, cp | attr]
 # A cell's code point (0 for the second half of a wide character; the
 # first code point of a cluster) and attribute; -1 0 outside the screen.
+[*, scr:TuiScreen, row:int | col:int] -> [*, cp:int | attr:int]
 word tui_cell
     let scr r c in
         r 0 < c 0 < or if -1 0 ret end
@@ -1261,9 +1261,9 @@ word tui_cell
     end
 end
 
-#tui_cell_text [*, scr, row | col] -> [*, addr | len]
 # The text of a cell's grapheme cluster (UTF-8; "" for a blank cell, the
 # second half of a wide one, or outside the screen), a new string.
+[*, scr:TuiScreen, row:int | col:int] -> [*, addr:ptr | len:int]
 word tui_cell_text
     let scr r c in
         r 0 < c 0 < or if "" str_copy ret end
@@ -1278,9 +1278,9 @@ word tui_cell_text
     end
 end
 
-#tui_fill [*, scr, row, col, height, width, cp | attr] -> [*]
 # Fills the rectangle with the code point (a one-column one) in the
 # attribute; what is outside the screen is left out.
+[*, scr:ptr, row:int, col:int, height:int, width:int, cp:int | attr:int] -> [*]
 word tui_fill
     let scr r c h w cp a in
         h for j in
@@ -1292,8 +1292,8 @@ word tui_fill
     end
 end
 
-#tui_clear [* | scr] -> [*]
 # Makes every cell a space in no style, and hides the cursor.
+[* | scr:ptr] -> [*]
 word tui_clear
     let scr in
         scr TuiScreen.rows@ scr TuiScreen.cols@ *
@@ -1303,9 +1303,9 @@ word tui_clear
     end
 end
 
-#tui_cursor [*, scr, row | col] -> [*]
 # Shows the terminal's cursor at the cell after the next render (an input
 # widget places it so).
+[*, scr:TuiScreen, row:int | col:int] -> [*]
 word tui_cursor
     let scr r c in
         scr r TuiScreen.crow!
@@ -1314,17 +1314,16 @@ word tui_cursor
     end
 end
 
-#tui_cursor_hide [* | scr] -> [*]
 # Hides the cursor after the next render (tui_clear does too).
+[* | scr:ptr] -> [*]
 word tui_cursor_hide 0 TuiScreen.cshow! end
 
-#tui_cursor_shape [*, scr | shape] -> [*]
 # The cursor's shape from the next render on: TUI_CURSOR_BLOCK,
 # TUI_CURSOR_UNDERLINE or TUI_CURSOR_BAR (TUI_CURSOR_BLINK added for a
 # blinking one), TUI_CURSOR_DEFAULT for the terminal's own.
+[*, scr:TuiScreen | shape:int] -> [*]
 word tui_cursor_shape 0 max 6 min TuiScreen.cshape! end
 
-#tui_put_clip [*, scr, row, col, addr, len, attr | maxcol] -> [* | col]
 # Draws the UTF-8 text from the cell on, in the attribute, up to column
 # maxcol (not included) and the screen's edge: the column after the last
 # cell drawn.  Each grapheme cluster (a character with its combining
@@ -1333,6 +1332,7 @@ word tui_cursor_shape 0 max 6 min TuiScreen.cshape! end
 # follows it), a cluster of no width (marks alone) is dropped, a tab
 # takes the cells up to the next column that is a multiple of 8, and
 # other control characters show as ?.
+[*, scr:ptr, row:int, col:int, addr:ptr, len:int, attr:int | maxcol:int] -> [* | col:int]
 word tui_put_clip
     let scr r c_ s n a mx_ in
         mx_ scr TuiScreen.cols@ min mx_!
@@ -1375,14 +1375,14 @@ word tui_put_clip
     end
 end
 
-#tui_put [*, scr, row, col, addr, len | attr] -> [* | col]
 # Draws the text from the cell on, up to the screen's right edge (see
 # tui_put_clip): the column after it.
+[*, scr:ptr, row:int, col:int, addr:ptr, len:int | attr:int] -> [* | col:int]
 word tui_put 1000000000 tui_put_clip end
 
-#tui_put_pad [*, scr, row, col, addr, len, attr | width] -> [*]
 # Draws the text in width cells: cut to fit (its last cell a …), or
 # followed by spaces in the attribute.
+[*, scr:ptr, row:int, col:int, addr:ptr, len:int, attr:int | width:int] -> [*]
 word tui_put_pad
     let scr r c s n a w in
         w 0 <= if ret end
@@ -1398,9 +1398,9 @@ word tui_put_pad
     end
 end
 
-#tui_attr_range [*, scr, row, col, width | attr] -> [*]
 # Gives the cells of the row from col on (width of them) the attribute,
 # keeping their characters: for highlighting.
+[*, scr:ptr, row:int, col:int, width:int | attr:int] -> [*]
 word tui_attr_range
     let scr r c w a in
         w for j in
@@ -1420,9 +1420,9 @@ word tui_attr_range
     end
 end
 
-#tui_text [* | scr] -> [*, addr | len]
 # The screen as text, a line for each row with its spaces at the end left
 # out (a new string; the cursor and the attributes are not in it).
+[* | scr:ptr] -> [*, addr:ptr | len:int]
 word tui_text
     let scr in
         scr TuiScreen.rows@ scr TuiScreen.cols@ * 2 * 16 + strbuf_new
@@ -1446,8 +1446,8 @@ word tui_text
     end
 end
 
-#__tui_goto [*, sb, row | col] -> [* | sb]
 # Appends the sequence that moves the cursor to the cell.
+[*, sb:ptr, row:int | col:int] -> [* | sb:ptr]
 word __tui_goto
     let sb r c in
         sb "\e[" strbuf_append r 1 + strbuf_append_int 59 strbuf_append_char
@@ -1455,9 +1455,9 @@ word __tui_goto
     end
 end
 
-#__tui_render_row [*, scr, sb | row] -> [* | sb]
 # Appends what draws the cells of the row that changed (one run, from the
 # first to the last), and marks them shown.
+[*, scr:TuiScreen, sb:ptr | row:int] -> [* | sb:ptr]
 word __tui_render_row
     -1 -1 -1
     let scr sb r first last_ cur in
@@ -1498,16 +1498,16 @@ word __tui_render_row
     end
 end
 
-#__tui_cursor_key [* | scr] -> [* | key]
 # The screen's cursor as one number: its place, or -2 when it is hidden.
+[* | scr:TuiScreen] -> [* | key:int]
 word __tui_cursor_key
     dup TuiScreen.cshow@ if dup TuiScreen.crow@ 65536 * swap TuiScreen.ccol@ + else drop -2 end
 end
 
-#tui_render [* | scr] -> [*]
 # Writes to the terminal what changed on the screen since the last render
 # (everything after tui_screen_new, tui_screen_resize and tui_invalidate),
 # then places the cursor.
+[* | scr:ptr] -> [*]
 word tui_render
     let scr in
         scr TuiScreen.out@ strbuf_reset
@@ -1533,10 +1533,10 @@ end
 #  Searching and wrapping text
 # ---------------------------------------------------------------------------
 
-#tui_find_ci [*, addr, len, sub, sub_len | from] -> [* | index]
 # Where sub first occurs in the text at or after byte from, ignoring the
 # case of ASCII letters: its byte index, or -1.  An empty sub is found at
 # from.
+[*, addr:ptr, len:int, sub:ptr, sub_len:int | from:int] -> [* | index:int]
 word tui_find_ci
     let s n t tn from in
         from 0 max
@@ -1548,13 +1548,13 @@ word tui_find_ci
     end
 end
 
-#tui_has_ci? [*, addr, len, sub | sub_len] -> [* | flag]
 # Whether the text holds sub, ignoring the case of ASCII letters.
+[*, addr:ptr, len:int, sub:ptr | sub_len:int] -> [* | bool]
 word tui_has_ci? 0 tui_find_ci 0 >= end
 
-#__tui_indent [*, addr, start | end:int] -> [*, lead | indent]
 # The spaces a line starts with, and the indentation its wrapped rows
 # get: those spaces, and two more after a "- " or "* " list mark.
+[*, addr:ptr, start:int | end:int] -> [*, lead:any | indent:any]
 word __tui_indent
     let s ls le in
         0 while ls over + le < s ls + 2 pick + u8@ 32 == and do 1 + end
@@ -1566,18 +1566,18 @@ word __tui_indent
     end
 end
 
-#__tui_row_end [*, addr, start | end] -> [* | end]
 # The end of a row with the spaces at its end left out.
+[*, addr:ptr, start:int | end:int] -> [* | end:int]
 word __tui_row_end
     let s at e in
         e while dup at > s 2 pick + 1 - u8@ 32 == and do 1 - end
     end
 end
 
-#__tui_wrap_line [*, rows, addr, start, end | width] -> [* | rows]
 # Adds the rows of the line between start and end (byte offsets in the
 # text at addr), wrapped to width columns, to the rows (start, length,
 # indentation: three cells each).
+[*, rows:ptr, addr:ptr, start:int, end:int | width:int] -> [* | rows:ptr]
 word __tui_wrap_line
     let rows s ls le w in
         s ls + le ls - tui_width w <= if
@@ -1627,11 +1627,10 @@ word __tui_wrap_line
     end
 end
 
-#_tui_spaces [*, sb | n] -> [* | sb]
 # Appends n spaces.
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word _tui_spaces 0 max for 32 strbuf_append_char end end
 
-#tui_wrap [*, addr, len | width] -> [* | rows]
 # The rows the text takes wrapped to width columns: each line (the text
 # split at newlines) as it is when it fits, else broken at spaces (a word
 # longer than a row is broken where the row ends), its rows after the first
@@ -1639,6 +1638,7 @@ word _tui_spaces 0 max for 32 strbuf_append_char end end
 # dyn_arr of three cells each: a row's start (a byte offset in the text),
 # its length, and the spaces before it; free it with da_free.  A newline
 # at the end does not start another line; an empty text is one empty row.
+[*, addr:ptr, len:int | width:int] -> [* | rows:ptr]
 word tui_wrap
     0 let s n w at in
         n 0 > if s n + 1 - u8@ 10 == if -1 n+! end end
@@ -1655,9 +1655,9 @@ word tui_wrap
     end
 end
 
-#tui_wrap_text [*, addr, len | width] -> [*, addr | len]
 # The text wrapped to width columns (see tui_wrap), its rows joined by
 # newlines, as a new string.
+[*, addr:ptr, len:int | width:int] -> [*, addr:ptr | len:int]
 word tui_wrap_text
     let s n w in
         s n w tui_wrap
@@ -1681,9 +1681,9 @@ end
 #  Bars, tabs, hints, boxes
 # ---------------------------------------------------------------------------
 
-#tui_bar [*, scr, row, addr, len | attr] -> [*]
 # Fills the row with the attribute and draws the text at its start (a
 # title bar, a status line).
+[*, scr:ptr, row:int, addr:ptr, len:int | attr:int] -> [*]
 word tui_bar
     let scr r s n a in
         scr r 0 1 scr tui_cols 32 a tui_fill
@@ -1691,10 +1691,10 @@ word tui_bar
     end
 end
 
-#tui_hints [*, scr, row, col, addr, len, key_attr, attr | maxcol] -> [* | col]
 # Draws key hints: items two spaces apart ("q quit  / search  Enter
 # open"), each item's first word (its key) in key_attr and the rest in
 # attr, up to column maxcol.  The column after the text.
+[*, scr:ptr, row:int, col:int, addr:ptr, len:int, key_attr:int, attr:int | maxcol:int] -> [* | col:int]
 word tui_hints
     0 let scr r c_ s n ka a mx at in
         while at n < do
@@ -1717,10 +1717,10 @@ word tui_hints
     end
 end
 
-#tui_tabs [*, scr:TuiScreen, row:int, col:int, names:ptr, active:int, attr:int | active_attr:int] -> [* | col:int]
 # Draws a tab bar: each name of the string list as " NAME ", one space
 # apart, the active one (an index) in active_attr and the others in attr.
 # The column after the last.
+[*, scr:TuiScreen, row:int, col:int, names:ptr, active:int, attr:int | active_attr:int] -> [* | col:int]
 word tui_tabs
     let scr r c_ names act a aa in
         names strlist_len for i in
@@ -1736,9 +1736,9 @@ word tui_tabs
     end
 end
 
-#tui_tab_at [*, names, col | x:int] -> [* | index]
 # The tab of a bar tui_tabs drew from column col that column x is in, or
 # -1.
+[*, names:ptr, col:int | x:int] -> [* | index:int]
 word tui_tab_at
     let names c_ x in
         names strlist_len for i in
@@ -1752,9 +1752,9 @@ word tui_tab_at
     end
 end
 
-#tui_box [*, scr, row, col, height, width, addr, len | attr] -> [*]
 # Draws a frame in the attribute with the title in its top edge (none for
 # an empty one), and clears what is inside it.
+[*, scr:ptr, row:int, col:int, height:int, width:int, addr:ptr, len:int | attr:int] -> [*]
 word tui_box
     let scr r c h w s n a in
         h 2 < w 2 < or if ret end
@@ -1775,9 +1775,9 @@ word tui_box
     end
 end
 
-#tui_popup [*, scr, row, col, height, width, addr, len | attr] -> [*]
 # A box over what is drawn there (tui_box: the frame, the title, the
 # inside cleared), with a shadow of dimmed cells below and to its right.
+[*, scr:ptr, row:int, col:int, height:int, width:int, addr:ptr, len:int | attr:int] -> [*]
 word tui_popup
     let scr r c h w ta tn a in
         scr r c h w ta tn a tui_box
@@ -1788,9 +1788,9 @@ word tui_popup
     end
 end
 
-#tui_split [*, start, size, at | gap] -> [*, start1, size1, start2 | size2]
 # Splits a span of rows or columns in two, gap between them: the first
 # at long (a negative at: the second -at long), each part at least 0.
+[*, start:int, size:int, at:int | gap:int] -> [*, start1:int, size1:int, start2:int | size2:int]
 word tui_split
     let st n at gap in
         at 0 < if n at + gap - else at end
@@ -1803,22 +1803,22 @@ word tui_split
     end
 end
 
-#tui_percent [*, size | percent] -> [* | n]
 # That percent of the size, rounded down.
+[*, size:int | percent:int] -> [* | n:int]
 word tui_percent * 100 / end
 
-#tui_hline [*, scr, row, col, width | attr] -> [*]
 # A horizontal line (─) of the width.
+[*, scr:ptr, row:int, col:int, width:int | attr:int] -> [*]
 word tui_hline let scr r c w a in scr r c 1 w 9472 a tui_fill end end
 
-#tui_vline [*, scr, row, col, height | attr] -> [*]
 # A vertical line (│) of the height.
+[*, scr:ptr, row:int, col:int, height:int | attr:int] -> [*]
 word tui_vline let scr r c h a in scr r c h 1 9474 a tui_fill end end
 
-#tui_menu_place [*, scr, row, col, height | width] -> [*, row | col]
 # Where a popup of that size goes for the cell (row, col), as completion
 # menus go: on the row below it, or above it when it does not fit there,
 # moved left to fit the screen.
+[*, scr:ptr, row:int, col:int, height:int | width:int] -> [*, row:int | col:int]
 word tui_menu_place
     let scr r c h w in
         r 1 + h + scr tui_rows <= if r 1 + else r h - 0 max end
@@ -1826,9 +1826,9 @@ word tui_menu_place
     end
 end
 
-#tui_scrollbar [*, scr, row, col, height, top, total | shown] -> [*]
 # Draws a scroll bar down the column: the track, and the thumb where the
 # rows shown (from row top of total) are.
+[*, scr:ptr, row:int, col:int, height:int, top:int, total:int | shown:int] -> [*]
 word tui_scrollbar
     let scr r c h top total shown in
         total shown <= h 1 < or if ret end
@@ -1855,7 +1855,7 @@ end
 # A list widget is a selection in count items and the first one shown;
 # the program draws the items (tui_list_draw calls a word for each row):
 #
-#   #draw-item [*, scr, row, col, width, index | selected] -> [*]
+#   #draw-item [*, scr:any, row:int, col:int, width:int, index:int | selected:any] -> [*]
 #   word draw-item
 #       if TUI_REVERSE else 0 end
 #       let scr r c w i a in scr r c i item-name a w tui_put_pad end
@@ -1875,56 +1875,56 @@ struct TuiList
     field width 8
 end
 
-#tui_list_new [*] -> [* | lst]
 # A list of no items (free it with tui_list_free).
+[*] -> [* | lst:ptr]
 word tui_list_new TuiList.size alloc dup 1 TuiList.height! end
 
-#tui_list_free [* | lst] -> [*]
 # Frees the list.
+[* | lst:ptr] -> [*]
 word tui_list_free TuiList.size free end
 
-#tui_list_count [* | lst] -> [* | n]
 # The number of items.
+[* | lst:TuiList] -> [* | n:int]
 word tui_list_count TuiList.count@ end
 
-#tui_list_sel [* | lst] -> [* | index]
 # The selected item (0 when there are none).
+[* | lst:ptr] -> [* | index:int]
 word tui_list_sel TuiList.sel@ end
 
-#tui_list_top [* | lst] -> [* | index]
 # The first item shown.
+[* | lst:TuiList] -> [* | index:int]
 word tui_list_top TuiList.top@ end
 
-#tui_list_height [* | lst] -> [* | rows]
 # The rows the list took when it was drawn last.
+[* | lst:TuiList] -> [* | rows:int]
 word tui_list_height TuiList.height@ end
 
-#__tui_list_clamp [* | lst] -> [*]
 # Keeps the selection among the items.
+[* | lst:TuiList] -> [*]
 word __tui_list_clamp
     dup dup TuiList.sel@ over TuiList.count@ 1 - min 0 max TuiList.sel! drop
 end
 
-#tui_list_set_count [*, lst | n] -> [*]
 # Sets the number of items (the selection stays where it was, or on the
 # last item).
+[*, lst:ptr | n:int] -> [*]
 word tui_list_set_count
     over swap 0 max TuiList.count! __tui_list_clamp
 end
 
-#tui_list_select [*, lst | index] -> [*]
 # Selects an item (kept among the items).
+[*, lst:ptr | index:int] -> [*]
 word tui_list_select over swap TuiList.sel! __tui_list_clamp end
 
-#tui_list_set_top [*, lst | index] -> [*]
 # Makes an item the first one shown (the next draw keeps the selection in
 # view).
+[*, lst:TuiList | index:int] -> [*]
 word tui_list_set_top 0 max TuiList.top! end
 
-#tui_list_key [*, lst | key] -> [* | result]
 # Moves the selection for Up, Down, PgUp, PgDn, Home, End and the wheel,
 # and selects the item clicked: 1 then, 2 for a click on the item already
 # selected (open it), 0 for another key.
+[*, lst:ptr | key:int] -> [* | result:int]
 word tui_list_key
     let l k in
         l TuiList.sel@ l TuiList.height@ 1 max
@@ -1955,12 +1955,11 @@ word tui_list_key
     end
 end
 
-#tui_list_draw [*, lst, scr, row, col, height, width | drawer] -> [*]
 # Draws the list in the rectangle: the items shown (the selection kept in
-# view) by the word at drawer, [*, scr, row, col, width, index | selected]
-# -> [*] (which should fill the width), empty rows cleared, and a scroll
+# view) by the word at drawer, [*, scr:any, row:int, col:int, width:int, index:int | selected:any] -> [*] (which should fill the width), empty rows cleared, and a scroll
 # bar in the last column when not every item fits (the items get one
 # column less then).
+[*, lst:ptr, scr:ptr, row:int, col:int, height:int, width:int | drawer:ptr] -> [*]
 word tui_list_draw
     let l scr r c h w f in
         l r TuiList.row! l c TuiList.col! l h 1 max TuiList.height! l w TuiList.width!
@@ -1989,7 +1988,6 @@ word tui_list_draw
     end
 end
 
-#tui_menu_draw [*, lst, scr, row, col, items, attr | sel_attr] -> [*]
 # A completion menu for the cell (row, col): the strings of the strlist
 # (str.sl) in a popup placed by tui_menu_place, ten rows at most, the
 # list's selection in sel_attr; tui_list_key moves it.
@@ -1997,7 +1995,7 @@ global __tui_menu_items
 global __tui_menu_attr
 global __tui_menu_sel_attr
 
-#__tui_menu_item [*, scr, row, col, width, index | selected] -> [*]
+[*, scr:ptr, row:int, col:int, width:int, index:int | selected:any] -> [*]
 word __tui_menu_item
     let scr r c w i sel in
         sel if __tui_menu_sel_attr @ else __tui_menu_attr @ end
@@ -2008,6 +2006,7 @@ word __tui_menu_item
     end
 end
 
+[*, lst:ptr, scr:ptr, row:int, col:int, items:ptr, attr:int | sel_attr:any] -> [*]
 word tui_menu_draw
     let l scr r c items a sa in
         items strlist_len
@@ -2058,8 +2057,8 @@ struct TuiView
     field spans 8               # a dyn_arr: line, offset, length, attribute of each span (tui_view_span)
 end
 
-#tui_view_new [*] -> [* | view]
 # An empty view (free it with tui_view_free).
+[*] -> [* | view:ptr]
 word tui_view_new
     TuiView.size alloc
     dup 1024 strbuf_new TuiView.text!
@@ -2074,8 +2073,8 @@ word tui_view_new
     dup 16 da_new TuiView.spans!
 end
 
-#tui_view_free [* | view] -> [*]
 # Frees the view.
+[* | view:ptr] -> [*]
 word tui_view_free
     dup TuiView.text@ strbuf_free
     dup TuiView.lines@ da_free
@@ -2085,8 +2084,8 @@ word tui_view_free
     TuiView.size free
 end
 
-#tui_view_clear [* | view] -> [*]
 # Removes every line and scrolls to the top (the highlight stays).
+[* | view:ptr] -> [*]
 word tui_view_clear
     dup TuiView.text@ strbuf_reset drop
     dup TuiView.lines@ da_clear drop
@@ -2098,9 +2097,9 @@ word tui_view_clear
     -1 TuiView.found!
 end
 
-#tui_view_add [*, view, addr, len | attr] -> [*]
 # Adds the text in the attribute: a line, or one for each part of it
 # between newlines (tabs become spaces, tui_expand_tabs).
+[*, view:ptr, addr:ptr, len:int | attr:any] -> [*]
 word tui_view_add
     let v s n a in
         s n tui_expand_tabs
@@ -2124,25 +2123,25 @@ word tui_view_add
     end
 end
 
-#tui_view_span [*, view, line, offset, len | attr] -> [*]
 # Draws len bytes of a line from the byte offset (after tabs became
 # spaces) in the attribute: a span of syntax colour, a link (the highlight
 # goes over it).
+[*, view:ptr, line:int, offset:int, len:int | attr:int] -> [*]
 word tui_view_span
     let v l o n a in
         v TuiView.spans@ l da_push o da_push n da_push a da_push v swap TuiView.spans!
     end
 end
 
-#tui_view_span_clear [* | view] -> [*]
 # Removes the spans (the lines stay).
+[* | view:TuiView] -> [*]
 word tui_view_span_clear
     TuiView.spans@ da_clear drop
 end
 
-#__tui_view_spans_row [*, view:TuiView, scr:ptr, row:int, col:int, line:int, from:int, addr:ptr | len:int] -> [*]
 # The spans of the line over a row drawn from col: the row's bytes, from
 # byte from of the line.
+[*, view:TuiView, scr:ptr, row:int, col:int, line:int, from:int, addr:ptr | len:int] -> [*]
 word __tui_view_spans_row
     let v scr r c l f s n in
         v TuiView.spans@
@@ -2166,39 +2165,39 @@ word __tui_view_spans_row
     end
 end
 
-#tui_view_line_count [* | view] -> [* | n]
 # The lines added.
+[* | view:ptr] -> [* | n:int]
 word tui_view_line_count TuiView.lines@ da_len 3 / end
 
-#tui_view_rows [* | view] -> [* | n]
 # The rows the lines took when the view was drawn last.
+[* | view:TuiView] -> [* | n:int]
 word tui_view_rows TuiView.rows@ da_len 4 / end
 
-#tui_view_top [* | view] -> [* | row]
 # The first row shown.
+[* | view:ptr] -> [* | row:int]
 word tui_view_top TuiView.top@ end
 
-#tui_view_height [* | view] -> [* | rows]
 # The rows the view took when it was drawn last.
+[* | view:TuiView] -> [* | rows:int]
 word tui_view_height TuiView.height@ end
 
-#tui_view_set_top [*, view | row] -> [*]
 # Scrolls so that the row is the first one shown, kept in the rows of the
 # last draw (and in range again at the next draw).
+[*, view:ptr | row:int] -> [*]
 word tui_view_set_top
     let v t in
         v t v tui_view_rows v TuiView.height@ - min 0 max TuiView.top!
     end
 end
 
-#tui_view_goto [*, view | line] -> [*]
 # Scrolls so that the line (from 0) is the first one shown, at the next
 # draw.
+[*, view:TuiView | line:int] -> [*]
 word tui_view_goto TuiView.goto! end
 
-#tui_view_highlight [*, view, addr, len | attr] -> [*]
 # Highlights each place the text occurs (ignoring the case of ASCII
 # letters) in the attribute; an empty text, none.
+[*, view:TuiView, addr:ptr, len:int | attr:int] -> [*]
 word tui_view_highlight
     let v s n a in
         v TuiView.needle@ strbuf_reset s n strbuf_append drop
@@ -2207,8 +2206,8 @@ word tui_view_highlight
     end
 end
 
-#__tui_view_wrap [*, view | width] -> [*]
 # Wraps the lines to the width (the rows), unless they are already.
+[*, view:TuiView | width:int] -> [*]
 word __tui_view_wrap
     let v w in
         v TuiView.wrapw@ w == if ret end
@@ -2238,11 +2237,11 @@ word __tui_view_wrap
     end
 end
 
-#tui_view_find [*, view | dir] -> [* | found]
 # Scrolls to the next row (dir 1) or the one before (-1) that holds the
 # highlighted text, from the one found last or the rows shown, round to
 # the other end: 1 when there is one (it is shown third from the top).
 # The rows are those of the last draw.
+[*, view:TuiView | dir:int] -> [* | found:int]
 word tui_view_find
     let v d in
         v TuiView.needle@ strbuf_str
@@ -2269,9 +2268,9 @@ word tui_view_find
     end
 end
 
-#tui_view_key [*, view | key] -> [* | handled]
 # Scrolls for Up, Down, PgUp, PgDn, Home, End and the wheel: 1 then, else
 # 0.
+[*, view:ptr | key:int] -> [* | handled:int]
 word tui_view_key
     let v k in
         v TuiView.top@ v TuiView.height@ 1 max
@@ -2289,8 +2288,8 @@ word tui_view_key
     end
 end
 
-#__tui_view_hl_row [*, view, scr, row, col, addr | len] -> [*]
 # Highlights the needle's places in a row drawn from col.
+[*, view:TuiView, scr:ptr, row:int, col:int, addr:ptr | len:int] -> [*]
 word __tui_view_hl_row
     0 let v scr r c s n at in
         v TuiView.needle@ strbuf_str
@@ -2308,10 +2307,10 @@ word __tui_view_hl_row
     end
 end
 
-#tui_view_draw [*, view, scr, row, col, height | width] -> [*]
 # Draws the view in the rectangle: its rows from tui_view_top on (kept in
 # range), wrapped to width - 1, the last column a scroll bar when not every
 # row fits.
+[*, view:ptr, scr:ptr, row:int, col:int, height:int | width:int] -> [*]
 word tui_view_draw
     let v scr r c h w in
         v w 1 - 1 max __tui_view_wrap
@@ -2384,26 +2383,26 @@ struct TuiInput
     field scroll 8
 end
 
-#tui_input_new [*] -> [* | inp]
 # An empty input (free it with tui_input_free).
+[*] -> [* | inp:ptr]
 word tui_input_new
     TuiInput.size alloc dup 64 strbuf_new TuiInput.sb!
 end
 
-#tui_input_free [* | inp] -> [*]
 # Frees the input.
+[* | inp:ptr] -> [*]
 word tui_input_free dup TuiInput.sb@ strbuf_free TuiInput.size free end
 
-#tui_input_text [* | inp] -> [*, addr | len]
 # The text (valid until it changes).
+[* | inp:ptr] -> [*, addr:ptr | len:int]
 word tui_input_text TuiInput.sb@ strbuf_str end
 
-#tui_input_cursor [* | inp] -> [* | offset]
 # The cursor's byte offset in the text.
+[* | inp:ptr] -> [* | offset:int]
 word tui_input_cursor TuiInput.cur@ end
 
-#tui_input_set [*, inp, addr | len] -> [*]
 # Sets the text (a copy), the cursor at its end.
+[*, inp:ptr, addr:ptr | len:int] -> [*]
 word tui_input_set
     let inp s n in
         inp TuiInput.sb@ strbuf_reset s n strbuf_append drop
@@ -2412,8 +2411,8 @@ word tui_input_set
     end
 end
 
-#__tui_sb_delete [*, sb, at | n] -> [*]
 # Removes n bytes from the buffer at at.
+[*, sb:ptr, at:int | n:int] -> [*]
 word __tui_sb_delete
     let sb at n in
         n 0 <= if ret end
@@ -2422,8 +2421,8 @@ word __tui_sb_delete
     end
 end
 
-#__tui_prev_cp [*, addr | at] -> [* | at]
 # The start of the grapheme cluster before byte at (0 at the start).
+[*, addr:ptr | at:int] -> [* | at:int]
 word __tui_prev_cp
     let s at in
         at 0 <= if 0 ret end
@@ -2437,9 +2436,9 @@ word __tui_prev_cp
     end
 end
 
-#__tui_next_cp [*, addr, len | at] -> [* | at]
 # The start of the grapheme cluster after the one at byte at (len at the
 # end).
+[*, addr:ptr, len:int | at:int] -> [* | at:int]
 word __tui_next_cp
     let s n at in
         at n >= if n ret end
@@ -2447,8 +2446,8 @@ word __tui_next_cp
     end
 end
 
-#__tui_word_left [*, cur:int | s:ptr] -> [* | cur2:int]
 # The start of the word before the place in the text.
+[*, cur:int | s:ptr] -> [* | cur2:int]
 word __tui_word_left
     let cur s in
         cur
@@ -2457,10 +2456,10 @@ word __tui_word_left
     end
 end
 
-#tui_input_key [*, inp | key] -> [* | result]
 # Edits the text for the key: TUI_INPUT_CHANGED, TUI_INPUT_MOVED,
 # TUI_INPUT_SUBMIT (Enter), TUI_INPUT_CANCEL (Esc) or TUI_INPUT_IGNORED.
 # A printable character (without Ctrl or Alt) is inserted at the cursor.
+[*, inp:ptr | key:int] -> [* | result:int]
 word tui_input_key
     let inp k in
         inp TuiInput.sb@ inp TuiInput.cur@
@@ -2528,9 +2527,9 @@ word tui_input_key
     end
 end
 
-#tui_input_draw [*, inp, scr, row, col, width | attr] -> [*]
 # Draws the input in width cells of the row (the text scrolled so that the
 # cursor is in view) and places the screen's cursor on it.
+[*, inp:ptr, scr:ptr, row:int, col:int, width:int | attr:int] -> [*]
 word tui_input_draw
     let inp scr r c w a in
         inp tui_input_text

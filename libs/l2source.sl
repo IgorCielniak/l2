@@ -50,8 +50,8 @@ const LK_QUOTE 4        # a backtick's text
 const LK_ASM 5          # an :asm body, from { to }
 const LK_PUNCT 6        # ( ) [ ] { } ; ,
 
-#__ll_space? [*, addr, len | at] -> [* | size]
 # The bytes of the white space character at AT (0: none there).
+[*, addr:ptr, len:int | at:int] -> [* | size:int]
 word __ll_space?
     let a n at in
         at n >= if 0 ret end
@@ -70,7 +70,7 @@ word __ll_space?
     end
 end
 
-#__ll_punct? [* | byte] -> [* | flag]
+[* | byte:int] -> [* | bool]
 word __ll_punct?
     let b in
         b is? [40 | 41 | 91 | 93 | 123 | 125 | 59 | 44]
@@ -85,15 +85,15 @@ global __ll_hole_n      # how many tokens it has room for
 global __ll_hole_off    # what the offsets after it lack,
 global __ll_hole_line   # and the lines
 
-#__ll_push_tok [*, toks, start, end, line, col | kind] -> [* | toks]
+[*, toks:ptr, start:int, end:int, line:int, col:int | kind:int] -> [* | toks:ptr]
 word __ll_push_tok
     let t s e l c k in
         t s da_push e da_push l da_push c da_push k da_push
     end
 end
 
-#ll_tok [*, toks, i | field] -> [* | x]
 # Field 0 (start) .. 4 (kind) of token i.
+[*, toks:ptr, i:int | field:int] -> [* | any]
 word ll_tok
     let t i f in
         t __ll_hole_t @ == if
@@ -110,13 +110,13 @@ word ll_tok
     end
 end
 
-#ll_ntoks [* | toks] -> [* | n]
+[* | toks:ptr] -> [* | n:int]
 word ll_ntoks
     dup da_len 5 / swap __ll_hole_t @ == if __ll_hole_n @ - end
 end
 
-#__ll_tok_state [*, toks | i] -> [* | state]
 # How far into an :asm word's head the text is before token i.
+[*, toks:ptr | i:int] -> [* | state:int]
 word __ll_tok_state
     let t i in
         t __ll_hole_t @ == if i __ll_hole_at @ >= if __ll_hole_n @ i+! end end
@@ -124,9 +124,9 @@ word __ll_tok_state
     end
 end
 
-#__ll_skip_to [*, addr, len, at | byte] -> [* | at]
 # Where the byte next occurs from AT on (escaped ones, after a
 # backslash, skipped, but for a comment's newline), or the text's end.
+[*, addr:ptr, len:int, at:int | byte:int] -> [* | at:int]
 word __ll_skip_to
     let a n at b in
         while at n < do
@@ -141,8 +141,8 @@ word __ll_skip_to
     end
 end
 
-#__ll_pointer_star? [*, addr, len | at] -> [* | flag]
 # Whether AT is the * of a function pointer's (*NAME)(: a token of its own.
+[*, addr:ptr, len:int | at:int] -> [* | bool]
 word __ll_pointer_star?
     let a n at in
         a at + u8@ 42 == at 0 > and not if 0 ret end
@@ -156,16 +156,16 @@ word __ll_pointer_star?
     end
 end
 
-#ll_tokens [*, addr | len] -> [* | toks]
 # The text's tokens (comments included), in order.
+[*, addr:ptr | len:int] -> [* | toks:ptr]
 word ll_tokens 256 da_new 0 0 0 0 0 -1 0 0 __ll_lex drop end
 
-#__ll_lex [*, addr, len, toks, at:int, line:int, lstart, asm, old, i, from:int | delta:int] -> [*, toks | i]
 # The text's tokens from the offset AT on added to TOKS (its line, where
 # the line starts, and an :asm head's state there).  With an OLD token
 # list (not 0) it stops at the first token on a line that starts after
 # FROM that is one of OLD's, from its token I on, DELTA bytes further, in the
 # same state: I is that token, or how many OLD has.
+[*, addr:ptr, len:int, toks:ptr, at:int, line:int, lstart:any, asm:int, old:ptr, i:int, from:int | delta:int] -> [*, toks:ptr | i:int]
 word __ll_lex
     let a n toks at line lstart asm old oi from delta in
         while at n < do
@@ -254,9 +254,9 @@ word __ll_lex
     end
 end
 
-#__ll_word_end [*, addr, len | at] -> [*, end | kind]
 # Where the word (or character literal) at AT ends: at white space, a
 # punctuation byte, a string, a backtick or a comment.
+[*, addr:ptr, len:int | at:int] -> [*, end:int | kind:int]
 word __ll_word_end
     let a n at in
         a at + u8@ 39 == at 2 + n < and if
@@ -283,17 +283,16 @@ word __ll_word_end
     end
 end
 
-#ll_text [*, addr, len, toks | i] -> [*, addr | len]
 # Token i's text.
+[*, addr:ptr, len:int, toks:ptr | i:int] -> [*, addr:ptr | len:int]
 word ll_text
     let a n t i in
         a t i 0 ll_tok + t i 1 ll_tok t i 0 ll_tok -
     end
 end
 
-#ll_asm_decl_end [*, toks | i] -> [* | j]
-# After the name and the declaration of operands (`[*, a:rax | b:rbx] ->
-# [* | c:rax]`) of the :asm word at token i: its body, or the text's end.
+# After the name and the declaration of operands (`[*, a:any:rax | b:any:rbx] -> [* | c:any:rax]`) of the :asm word at token i: its body, or the text's end.
+[*, toks:ptr | i:int] -> [* | j:int]
 word ll_asm_decl_end
     let t i in
         i 1 +
@@ -301,9 +300,9 @@ word ll_asm_decl_end
     end
 end
 
-#ll_effect_tokens [*, addr, len, toks | i] -> [* | j]
 # The token after the effect above a word that starts at token i (i: none
 # does).
+[*, addr:ptr, len:int, toks:ptr | i:int] -> [* | j:int]
 word ll_effect_tokens
     let a n t i in
         t i 4 ll_tok LK_WORD == if i ret end
@@ -316,8 +315,8 @@ word ll_effect_tokens
     end
 end
 
-#ll_asm_operand? [*, addr, len, toks | i] -> [* | flag]
 # Whether token i, in an :asm word's declaration, names an operand.
+[*, addr:ptr, len:int, toks:ptr | i:int] -> [* | bool]
 word ll_asm_operand?
     let a n t i in
         t i 4 ll_tok LK_WORD != if 0 ret end
@@ -369,20 +368,20 @@ global ll_kept_off      # ... now this many bytes further
 global __ll_stamps      # when each file was changed last, as it was read (the document: 0)
 global __ll_missed      # the imports that named no file: a directory, a path each (a string list)
 
-#ll_def [*, i | field] -> [* | x]
 # Field 0 (name) .. 7 of definition i.
+[*, i:int | field:int] -> [* | any]
 word ll_def
     let i f in ll_defs @ i 8 * f + da_get end
 end
 
-#ll_ndefs [*] -> [* | n]
+[*] -> [* | n:int]
 word ll_ndefs ll_defs @ da_len 8 / end
 
-#ll_def_name [* | i] -> [*, addr | len]
+[* | i:int] -> [*, addr:ptr | len:int]
 word ll_def_name dup 0 ll_def swap 1 ll_def end
 
-#_ll_add_def [*, name, name_len, kind, file, at, keyword, effect | effect_len] -> [*]
 # A definition (the name, a new string, taken; the effect copied).
+[*, name:ptr, name_len:int, kind:int, file:int, at:int, keyword:any, effect:ptr | effect_len:int] -> [*]
 word _ll_add_def
     let na nn k f at kw ea en in
         na nn
@@ -397,15 +396,15 @@ word _ll_add_def
     end
 end
 
-#ll_find [*, name | name_len] -> [* | index]
 # The definition the name means (the newest), or -1.
+[*, name:ptr | name_len:int] -> [* | index:int]
 word ll_find
     ll_names @ -rot smap_find not if drop -1 end
 end
 
-#ll_global_part [*, name | name_len] -> [* | len]
 # The length of NAME in a global's NAME@, NAME! or NAME+!, else 0 (a word
 # defined with that name is none of them).
+[*, name:ptr | name_len:int] -> [* | len:int]
 word ll_global_part
     let a n in
         n 2 < if 0 ret end
@@ -420,16 +419,16 @@ word ll_global_part
     end
 end
 
-#ll_named [*, name | name_len] -> [* | index]
 # The definition a word of the text comes from: ll_find's, or the global whose
 # NAME@, NAME! or NAME+! it is; -1 for none.
+[*, name:ptr | name_len:int] -> [* | index:int]
 word ll_named
     let a n in a n ll_global_part dup if a swap else drop a n end ll_find end
 end
 
-#ll_drop_defs [* | from] -> [*]
 # Takes back the definitions from this index on, whose names no definition
 # before them has.
+[* | from:int] -> [*]
 word ll_drop_defs
     let from in
         ll_ndefs from - 0 max for j in
@@ -444,8 +443,8 @@ word ll_drop_defs
     end
 end
 
-#__ll_real [*, path | path_len] -> [*, addr, len | ok]
 # realpath of a new string, which it frees.
+[*, path:ptr | path_len:int] -> [*, addr:ptr, len:int | ok:bool]
 word __ll_real
     2dup realpath 0 ==
     let pa pn ra rn ok in
@@ -454,9 +453,9 @@ word __ll_real
     end
 end
 
-#__ll_resolve [*, dir, dir_len, path | path_len] -> [*, addr, len | ok]
 # The file an import names: in the importing file's directory, then the
 # L2 tree and its stdlib (a new string, resolved).
+[*, dir:ptr, dir_len:int, path:ptr | path_len:int] -> [*, addr:ptr|0, len:int | ok:bool]
 word __ll_resolve
     let da dn pa pn in
         pa u8@ 47 == if
@@ -472,8 +471,8 @@ word __ll_resolve
     end
 end
 
-#__ll_file [*, path, path_len, text | text_len] -> [* | file]
 # A file read for the analysis: its index (its tokens made).
+[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [* | file:int]
 word __ll_file
     let pa pn ta tn in
         ll_paths @ strlist_len
@@ -484,33 +483,33 @@ word __ll_file
     end
 end
 
-#_ll_ftext [* | file] -> [*, addr | len]
+[* | file:int] -> [*, addr:ptr | len:int]
 word _ll_ftext ll_texts @ swap strlist_get end
 
-#_ll_ftoks [* | file] -> [* | toks]
+[* | file:int] -> [* | toks:any]
 word _ll_ftoks ll_toks @ swap da_get end
 
-#ll_def_line [* | def] -> [* | line]
 # The line the definition's name is on (from 1).
+[* | def:int] -> [* | line:any]
 word ll_def_line let d in d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 + end end
 
-#__ll_line_of [*, toks | i] -> [* | line]
+[*, toks:ptr | i:int] -> [* | line:any]
 word __ll_line_of 2 ll_tok end
 
-#_ll_tok_text [*, file | i] -> [*, addr | len]
 # Token i of the file's text.
+[*, file:int | i:int] -> [*, addr:ptr | len:int]
 word _ll_tok_text
     let f i in
         f _ll_ftext f _ll_ftoks i ll_text
     end
 end
 
-#_ll_tok_kind [*, file | i] -> [* | kind]
+[*, file:int | i:int] -> [* | kind:any]
 word _ll_tok_kind swap _ll_ftoks swap 4 ll_tok end
 
-#_ll_next [*, file | i] -> [* | j]
 # The next token after i that is not a comment (the count of tokens when
 # there is none).
+[*, file:int | i:int] -> [* | j:int]
 word _ll_next
     let f i in
         f _ll_ftoks ll_ntoks
@@ -520,17 +519,17 @@ word _ll_next
     end
 end
 
-#__ll_cat_on [*, a, a_len, b | b_len] -> [*, addr | len]
 # str_cat that frees its first string.
+[*, a:ptr, a_len:int, b:ptr | b_len:int] -> [*, addr:ptr | len:int]
 word __ll_cat_on
     let a an b bn in
         a an b bn str_cat a an str_free
     end
 end
 
-#__ll_name [*, prefix, prefix_len, addr | len] -> [*, addr | len]
 # The name under the prefix ("P.name"; the name itself for none), a new
 # string.
+[*, prefix:ptr, prefix_len:int, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __ll_name
     let pa pn a n in
         pn 0 == if a n str_copy ret end
@@ -538,8 +537,8 @@ word __ll_name
     end
 end
 
-#__ll_name_with [*, prefix, prefix_len, addr, len, suffix | suffix_len] -> [*, addr | len]
 # __ll_name of the name with the suffix.
+[*, prefix:ptr, prefix_len:int, addr:ptr, len:int, suffix:ptr | suffix_len:int] -> [*, addr:ptr | len:int]
 word __ll_name_with
     str_cat
     let pa pn a n in
@@ -547,18 +546,47 @@ word __ll_name_with
     end
 end
 
-#__ll_field_word [*, prefix, prefix_len, base, base_len, file, at, keyword, suffix, suffix_len, effect | effect_len] -> [*]
-# One of the words of a struct's field (base: STRUCT.FIELD).
-word __ll_field_word
-    let pa pn ba bn f at kw xa xn ea en in
-        pa pn ba bn xa xn __ll_name_with LD_FIELD f at kw ea en _ll_add_def
+# The effect with the names of two types for its $S and $T (a new string).
+[*, effect:ptr, effect_len:int, own:ptr, own_len:int, type:ptr | type_len:int] -> [*, addr:ptr | len:int]
+word __ll_say
+    let ea en sa sn ta tn in
+        ea en "$S" sa sn replace
+        let a n in a n "$T" ta tn replace a n str_free end
     end
 end
 
-#__ll_field_type [*, prefix, prefix_len, file | at] -> [*, struct, scalar | array]
+# One of the words of a struct's field (base: STRUCT.FIELD), its $S the struct, its
+# $T the field's type.
+[*, prefix:ptr, prefix_len:int, base:ptr, base_len:int, type:ptr, type_len:int, file:int, at:int, keyword:any, suffix:ptr, suffix_len:int, effect:ptr | effect_len:int] -> [*]
+word __ll_field_word
+    let pa pn ba bn ta tn f at kw xa xn ea en in
+        ea en ba ba bn '.' index_of_byte ta tn __ll_say
+        let a n in
+            pa pn ba bn xa xn __ll_name_with LD_FIELD f at kw a n _ll_add_def
+            a n str_free
+        end
+    end
+end
+
+# The type of the value a field of that type has.
+[*, type:ptr | len:int] -> [*, addr:ptr | len:int]
+word __ll_shown_type
+    let a n in
+        a n _ll_number? if "int" ret end
+        a n match
+            ["f32" | "f64" | "float" | "double"] => "float"
+            ["u8" | "u16" | "u32" | "u64" | "i8" | "i16" | "i32" | "i64" | "char" | "short" | "long" | "unsigned" | "signed" | "size_t"] => "int"
+            [_] => a n
+        end
+        # (a C type, `struct X *`)
+        2dup ' ' index_of_byte 0 >= if 2drop "ptr" end
+    end
+end
+
 # The type after a field's name at token `at`: the definition of the struct
 # it is (-1: none), whether @ and ! read and set it, and whether it is an
 # array (2: one of open length, `...`).
+[*, prefix:ptr, prefix_len:int, file:int | at:int] -> [*, struct:any, scalar:int | array:int]
 word __ll_field_type
     let pa pn f at in
         f at _ll_next
@@ -591,28 +619,40 @@ word __ll_field_type
     end
 end
 
-#__ll_field_words [*, prefix, prefix_len, file, struct, keyword, field | at] -> [*]
+# The type after a field's name at token `at`, as an effect has it.
+[*, file:int | at:int] -> [*, addr:ptr | len:int]
+word __ll_field_type_name
+    let f at in
+        f at _ll_next at!
+        at f _ll_ftoks ll_ntoks >= if "any" ret end
+        f at _ll_tok_text "struct" streq if f at _ll_next at! end
+        at f _ll_ftoks ll_ntoks >= if "any" ret end
+        f at _ll_tok_text __ll_shown_type
+    end
+end
+
 # The words a struct's field makes: S.F.offset, S.F.size, S.F.addr, S.F@
 # and S.F!, an array's S.F.count, S.F[], S.F@[] and S.F![], and those of the
 # fields of a struct in it (S.F.G@).
+[*, prefix:ptr, prefix_len:int, file:int, struct:int, keyword:any, field:int | at:int] -> [*]
 word __ll_field_words
     let pa pn f s kw fl at in
         f s _ll_tok_text "." str_cat f fl _ll_tok_text __ll_cat_on
         let ba bn in
-            pa pn f fl __ll_field_type
-            let inner scalar array in
-                pa pn ba bn f at kw ".offset" "[*] -> [* | bytes]" __ll_field_word
-                array 2 != if pa pn ba bn f at kw ".size" "[*] -> [* | bytes]" __ll_field_word end
-                pa pn ba bn f at kw ".addr" "[* | ptr] -> [* | addr]" __ll_field_word
+            pa pn f fl __ll_field_type f fl __ll_field_type_name
+            let inner scalar array ta tn in
+                pa pn ba bn ta tn f at kw ".offset" "[*] -> [* | int]" __ll_field_word
+                array 2 != if pa pn ba bn ta tn f at kw ".size" "[*] -> [* | int]" __ll_field_word end
+                pa pn ba bn ta tn f at kw ".addr" inner 0 >= if "[* | $S] -> [* | $T]" else "[* | $S] -> [* | ptr]" end __ll_field_word
                 array if
-                    array 2 != if pa pn ba bn f at kw ".count" "[*] -> [* | n]" __ll_field_word end
-                    pa pn ba bn f at kw "[]" "[*, ptr | i] -> [* | addr]" __ll_field_word
+                    array 2 != if pa pn ba bn ta tn f at kw ".count" "[*] -> [* | int]" __ll_field_word end
+                    pa pn ba bn ta tn f at kw "[]" inner 0 >= if "[*, $S | index:int] -> [* | $T]" else "[*, $S | index:int] -> [* | ptr]" end __ll_field_word
                 end
                 inner 0 >= if
                     array not if pa pn ba bn f at kw inner __ll_inner_words end
                 elif scalar if
-                    pa pn ba bn f at kw array if "@[]" "[*, ptr | i] -> [* | value]" else "@" "[* | ptr] -> [* | value]" end __ll_field_word
-                    pa pn ba bn f at kw array if "![]" "[*, ptr, i | value] -> [*]" else "!" "[*, ptr | value] -> [*]" end __ll_field_word
+                    pa pn ba bn ta tn f at kw array if "@[]" "[*, $S | index:int] -> [* | $T]" else "@" "[* | $S] -> [* | $T]" end __ll_field_word
+                    pa pn ba bn ta tn f at kw array if "![]" "[*, $S, index:int | $T] -> [*]" else "!" "[*, $S | $T] -> [*]" end __ll_field_word
                 end
             end
             ba bn str_free
@@ -620,8 +660,23 @@ word __ll_field_words
     end
 end
 
-#__ll_inner_words [*, prefix, prefix_len, base, base_len, file, at, keyword | def] -> [*]
+# The effect of an inner struct's word with $S, the outer one, for its struct, the
+# first item (a new string).
+[*, effect:ptr | len:int] -> [*, addr:ptr | len:int]
+word __ll_outer
+    let a n in
+        a n "[*, " starts_with? if 4 elif a n "[* | " starts_with? if 5 else 0 end dup
+        let from to in
+            from if
+                while to n < and-if a to + u8@ ",] " rot index_of_byte 0 < end do 1 to+! end
+                a from "$S" str_cat a to + n to - __ll_cat_on
+            else a n str_copy end
+        end
+    end
+end
+
 # The words of the fields of the struct def, in the field `base` of another.
+[*, prefix:ptr, prefix_len:int, base:ptr, base_len:int, file:int, at:int, keyword:any | def:int] -> [*]
 word __ll_inner_words
     let pa pn ba bn f at kw d in
         # (a field of the struct's own type adds to its words while they are
@@ -634,7 +689,8 @@ word __ll_inner_words
                 let xa xn in
                     # (the struct's own .size and .align and its .[] are at its name)
                     i 4 ll_def d 4 ll_def != if
-                        pa pn ba bn f at kw xa xn i ll_effect __ll_field_word
+                        i ll_effect __ll_outer
+                        let ea en in pa pn ba bn "" f at kw xa xn ea en __ll_field_word ea en str_free end
                     end
                 end
                 1 i+!
@@ -643,9 +699,9 @@ word __ll_inner_words
     end
 end
 
-#__ll_type_name? [*, file | i] -> [* | flag]
 # Whether the `struct` at token i is a part of a C type (a cfield's or a C
 # declaration's), not a definition.
+[*, file:int | i:int] -> [* | bool]
 word __ll_type_name?
     let f i in
         i 0 > if f i 1 - _ll_tok_text else "" end
@@ -656,8 +712,8 @@ word __ll_type_name?
     end
 end
 
-#__ll_template_def? [* | def] -> [* | flag]
 # Whether the definition is a template's (its keyword).
+[* | def:int] -> [* | bool]
 word __ll_template_def?
     let d in
         d 0 < if 0 ret end
@@ -665,8 +721,8 @@ word __ll_template_def?
     end
 end
 
-#__ll_open? [*, file | i] -> [* | flag]
 # Whether the struct with its name at token i ends in an array of open length.
+[*, file:int | i:int] -> [* | bool]
 word __ll_open?
     0 let f i was in
         while i f _ll_ftoks ll_ntoks < do
@@ -680,9 +736,9 @@ word __ll_open?
     end
 end
 
-#__ll_struct [*, prefix, prefix_len, file, i | keyword] -> [* | j]
 # A struct's definitions, from its keyword at token i: the struct, its
 # size (and align), and its fields' words; the token after its end.
+[*, prefix:ptr, prefix_len:int, file:int, i:int | keyword:int] -> [* | j:int]
 word __ll_struct
     let pa pn f i kw in
         f i _ll_next
@@ -696,16 +752,17 @@ word __ll_struct
                     was __ll_template_def? if ll_names @ na nn was smap_set ll_names! end
                 end
                 pa pn na nn ".size" __ll_name_with LD_FIELD f f _ll_ftoks s 0 ll_tok
-                f _ll_ftoks i 0 ll_tok "[*] -> [* | bytes]" _ll_add_def
+                f _ll_ftoks i 0 ll_tok "[*] -> [* | int]" _ll_add_def
                 kw 0 > if
                     pa pn na nn ".align" __ll_name_with LD_FIELD f f _ll_ftoks s 0 ll_tok
-                    f _ll_ftoks i 0 ll_tok "[*] -> [* | bytes]" _ll_add_def
+                    f _ll_ftoks i 0 ll_tok "[*] -> [* | int]" _ll_add_def
                 end
                 # (one that ends in an array of open length: no array of them has
                 # a step, but its size with room for n)
                 f s __ll_open? let open in
                     pa pn na nn open if ".size_for" else ".[]" end __ll_name_with LD_FIELD f f _ll_ftoks s 0 ll_tok
-                    f _ll_ftoks i 0 ll_tok open if "[* | n] -> [* | bytes]" else "[*, base | i] -> [* | ptr]" end _ll_add_def
+                    f _ll_ftoks i 0 ll_tok open if "[* | count:int] -> [* | int]" else "[*, $S | index:int] -> [* | $S]" end na nn "" __ll_say
+                    let ea en in ea en _ll_add_def ea en str_free end
                 end
             end
             f s _ll_next
@@ -732,8 +789,8 @@ word __ll_struct
     end
 end
 
-#__ll_line_rest [*, file | i] -> [*, addr | len]
 # The text after token i up to the end of its line (or a comment).
+[*, file:int | i:int] -> [*, addr:ptr | len:int]
 word __ll_line_rest
     let f i in
         f _ll_ftext f _ll_ftoks i 1 ll_tok
@@ -745,8 +802,8 @@ word __ll_line_rest
     end
 end
 
-#__ll_fnptr? [*, addr | len] -> [* | flag]
 # The rest of an extern's line has `(*` first: a function pointer's word.
+[*, addr:ptr | len:int] -> [* | bool]
 word __ll_fnptr?
     let la ln in
         la ln 40 index_of_byte
@@ -756,8 +813,8 @@ word __ll_fnptr?
     end
 end
 
-#__ll_extern_fnptr [*, prefix, prefix_len, file | i] -> [*]
 # A function pointer's word: its effect its signature, the address last.
+[*, prefix:ptr, prefix_len:int, file:int | i:int] -> [*]
 word __ll_extern_fnptr
     let pa pn f i in
         f _ll_ftoks i 0 ll_tok
@@ -786,11 +843,11 @@ word __ll_extern_fnptr
     end
 end
 
-#__ll_extern [*, prefix, prefix_len, file | i] -> [*]
 # An extern's definition, from its keyword at token i: the C form's
 # (`extern RET NAME(TYPE name, ...)`: the word before the `(`, its effect
 # its signature), a function pointer's (`extern RET (*NAME)(TYPE name,
 # ...)`) or the raw form's (`extern NAME IN OUT`).
+[*, prefix:ptr, prefix_len:int, file:int | i:int] -> [*]
 word __ll_extern
     let pa pn f i in
         f i __ll_line_rest __ll_fnptr? if pa pn f i __ll_extern_fnptr ret end
@@ -842,9 +899,9 @@ word __ll_extern
     end
 end
 
-#__ll_callback [*, prefix, prefix_len, file | i] -> [*]
 # A callback's word NAME.cb, from its keyword at token i
 # (`callback RET NAME(...)`).
+[*, prefix:ptr, prefix_len:int, file:int | i:int] -> [*]
 word __ll_callback
     let pa pn f i in
         f i __ll_line_rest 2dup 40 index_of_byte
@@ -853,16 +910,16 @@ word __ll_callback
                 la paren trim 2dup " " last_index_of 1 +
                 let ha hn sp in
                     pa pn ha sp + hn sp - ".cb" __ll_name_with LD_CALLBACK f
-                    ha sp + f _ll_ftext drop - f _ll_ftoks i 0 ll_tok "[*] -> [* | addr]" _ll_add_def
+                    ha sp + f _ll_ftext drop - f _ll_ftoks i 0 ll_tok "[*] -> [* | ptr]" _ll_add_def
                 end
             end
         end
     end
 end
 
-#__ll_simple [*, prefix, prefix_len, file, i | kind] -> [*]
 # The definition of the name after token i (word, :asm, macro, const,
 # global).
+[*, prefix:ptr, prefix_len:int, file:int, i:int | kind:int] -> [*]
 word __ll_simple
     let pa pn f i k in
         f i _ll_next
@@ -875,9 +932,9 @@ word __ll_simple
     end
 end
 
-#__ll_embed? [*, file | i] -> [* | flag]
 # Whether token i is the `embed` of `embed NAME "path"` (a program's own
 # word may have the name).
+[*, file:int | i:int] -> [* | bool]
 word __ll_embed?
     let f i in
         f i _ll_tok_kind LK_WORD == and-if f i _ll_tok_text "embed" streq end not if 0 ret end
@@ -891,24 +948,24 @@ word __ll_embed?
     end
 end
 
-#__ll_embed [*, prefix, prefix_len, file | i] -> [*]
 # The word an `embed` at token i makes.
+[*, prefix:ptr, prefix_len:int, file:int | i:int] -> [*]
 word __ll_embed
     let pa pn f i in
         f i _ll_next
         let j in
             pa pn f j _ll_tok_text __ll_name LD_CONST f f _ll_ftoks j 0 ll_tok
-            f _ll_ftoks i 0 ll_tok "[*] -> [*, addr | len]" _ll_add_def
+            f _ll_ftoks i 0 ll_tok "[*] -> [* | str]" _ll_add_def
         end
     end
 end
 
-#__ll_kind? [*, file | i] -> [* | flag]
-# Whether token i is the `kind` of `kind NAME BASE` or `kind NAME (...)`,
+# Whether token i is the `type` of `type NAME BASE` or `type NAME (...)`,
 # at a line's start (a program's own word may have the name).
+[*, file:int | i:int] -> [* | bool]
 word __ll_kind?
     let f i in
-        f i _ll_tok_kind LK_WORD == and-if f i _ll_tok_text "kind" streq end not if 0 ret end
+        f i _ll_tok_kind LK_WORD == and-if f i _ll_tok_text "type" streq end not if 0 ret end
         f _ll_ftoks i 2 ll_tok
         let line in
             i 0 > if f _ll_ftoks i 1 - 2 ll_tok line == if 0 ret end end
@@ -929,10 +986,10 @@ word __ll_kind?
     end
 end
 
-#__ll_template? [*, file | i] -> [* | flag]
 # Whether token i starts template.sl's `template NAME(T)` or `make NAME
 # TEMPLATE(ARG)`: the first of its line (a program's own word may have the
 # name).
+[*, file:int | i:int] -> [* | bool]
 word __ll_template?
     let f i in
         f i _ll_tok_kind LK_WORD != if 0 ret end
@@ -951,9 +1008,9 @@ word __ll_template?
     end
 end
 
-#__ll_ident? [*, addr | len] -> [* | flag]
 # Whether the text is a name as enum.sl's forms take it (letters, digits
 # and _, not a digit first).
+[*, addr:ptr | len:int] -> [* | bool]
 word __ll_ident?
     let a n in
         n 0 == if 0 ret end
@@ -963,9 +1020,9 @@ word __ll_ident?
     end
 end
 
-#__ll_listed? [*, addr | len] -> [* | flag]
 # Whether the token can stand in the body of an enum.sl form: a name, a
 # number, or a variant's name:kind.
+[*, addr:ptr | len:int] -> [* | bool]
 word __ll_listed?
     let a n in
         a n _ll_number? if 1 ret end
@@ -977,10 +1034,10 @@ word __ll_listed?
     end
 end
 
-#_ll_form? [*, file | i] -> [* | flag]
 # Whether token i starts one of enum.sl's forms (enum, bits, variant): the
 # first of its line, before a name, and, when it is not in the first
 # column (in a private block), with only names and numbers up to its end.
+[*, file:int | i:int] -> [* | bool]
 word _ll_form?
     let f i in
         f i _ll_tok_kind LK_WORD != if 0 ret end
@@ -1009,75 +1066,85 @@ word _ll_form?
     end
 end
 
-#__ll_tdef [*, prefix, prefix_len, file, at, keyword, base, base_len, suffix, suffix_len, kind, effect | effect_len] -> [*]
 # A word one of enum.sl's forms makes, BASE then SUFFIX, located at token
 # at.
+[*, prefix:ptr, prefix_len:int, file:int, at:int, keyword:any, base:ptr, base_len:int, suffix:ptr, suffix_len:int, kind:int, effect:ptr | effect_len:int] -> [*]
 word __ll_tdef
     let pa pn f at kw ba bn sa sn k ea en in
-        pa pn ba bn sa sn __ll_name_with k f at kw ea en _ll_add_def
+        # (its $S: the type, before the first dot)
+        ea en ba ba bn '.' index_of_byte dup 0 < if drop bn end "" __ll_say
+        let a n in
+            pa pn ba bn sa sn __ll_name_with k f at kw a n _ll_add_def
+            a n str_free
+        end
     end
 end
 
-#__ll_type_words [*, prefix, prefix_len, file, at, keyword, type, type_len, form | form_len] -> [*]
 # The words of an enum's, a bits' or a variant's type.
+[*, prefix:ptr, prefix_len:int, file:int, at:int, keyword:any, type:ptr, type_len:int, form:ptr | form_len:int] -> [*]
 word __ll_type_words
     let pa pn f at kw ta tn ka kn in
-        pa pn f at kw ta tn ".count" LD_FIELD "[*] -> [* | n]" __ll_tdef
+        pa pn f at kw ta tn ".count" LD_FIELD "[*] -> [* | int]" __ll_tdef
         ka kn "variant" streq if
-            pa pn f at kw ta tn ".size" LD_FIELD "[*] -> [* | bytes]" __ll_tdef
-            pa pn f at kw ta tn ".tag" LD_FIELD "[* | v] -> [* | tag]" __ll_tdef
-            pa pn f at kw ta tn ".free" LD_FIELD "[* | v] -> [*]" __ll_tdef
+            pa pn f at kw ta tn ".size" LD_FIELD "[*] -> [* | int]" __ll_tdef
+            pa pn f at kw ta tn ".tag" LD_FIELD "[* | $S] -> [* | int]" __ll_tdef
+            pa pn f at kw ta tn ".free" LD_FIELD "[* | $S] -> [*]" __ll_tdef
             ret
         end
-        pa pn f at kw ta tn ".name" LD_FIELD "[* | v] -> [*, addr | len]" __ll_tdef
+        pa pn f at kw ta tn ".name" LD_FIELD "[* | $S] -> [* | str]" __ll_tdef
         ka kn "bits" streq if
-            pa pn f at kw ta tn ".all" LD_FIELD "[*] -> [* | bits]" __ll_tdef
-            pa pn f at kw ta tn ".bit" LD_FIELD "[* | i] -> [*, bit, addr | len]" __ll_tdef
+            pa pn f at kw ta tn ".all" LD_FIELD "[*] -> [* | $S]" __ll_tdef
+            pa pn f at kw ta tn ".bit" LD_FIELD "[* | index:int] -> [*, $S | str]" __ll_tdef
         end
     end
 end
 
-#__ll_case [*, prefix, prefix_len, file, keyword, type, type_len | i] -> [*]
 # The words of the variant's case named at token i: the constructor and
 # .at (their effects from the fields), .tag, .size and the fields' @ and
 # !.
+[*, prefix:ptr, prefix_len:int, file:int, keyword:any, type:ptr, type_len:int | i:int] -> [*]
 word __ll_case
     let pa pn f kw ta tn i in
         f _ll_ftoks i 0 ll_tok
         ta tn "." str_cat f i _ll_tok_text __ll_cat_on
         f _ll_ftoks ll_ntoks
         f i _ll_next
-        "[*" str_copy 0
+        "[*" str_copy 2
         let at na nn nt j ea en last in
-            # (the fields: ", NAME" each, the last one's place kept)
+            # (the fields: ", NAME:TYPE" each, the last one's place kept)
             while j nt < and-if f j _ll_tok_text 2dup "end" streq -rot "case" streq or not end do
                 f j _ll_tok_text
                 let xa xn in
                     xa xn __ll_listed? if
-                        en last!
-                        ea en ", " __ll_cat_on xa xn __ll_cat_on en! ea!
                         xa xn 58 index_of_byte dup 0 < if drop xn end
                         let k in
+                            en last!
+                            ea en ", " __ll_cat_on xa xn __ll_cat_on k xn == if ":any" else "" end __ll_cat_on en! ea!
+                            k xn == if "any" else xa k + 1 + xn k - 1 - end
+                            let ya yn in
                             na nn "." str_cat xa k __ll_cat_on
                             let wa wn in
-                                pa pn f f _ll_ftoks j 0 ll_tok kw wa wn "@" LD_FIELD "[* | v] -> [* | value]" __ll_tdef
-                                pa pn f f _ll_ftoks j 0 ll_tok kw wa wn "!" LD_FIELD "[*, v | value] -> [*]" __ll_tdef
+                                "[* | $S] -> [* | $T]" "$S" ya yn __ll_say
+                                let ga gn in pa pn f f _ll_ftoks j 0 ll_tok kw wa wn "@" LD_FIELD ga gn __ll_tdef ga gn str_free end
+                                "[*, $S | $T] -> [*]" "$S" ya yn __ll_say
+                                let ga gn in pa pn f f _ll_ftoks j 0 ll_tok kw wa wn "!" LD_FIELD ga gn __ll_tdef ga gn str_free end
                                 wa wn str_free
+                            end
                             end
                         end
                     end
                 end
                 f j _ll_next j!
             end
-            ea en " | ptr] -> [* | v]" str_cat
+            ea en " | ptr] -> [* | $S]" str_cat
             let ca cn in
                 pa pn f at kw na nn ".at" LD_FIELD ca cn __ll_tdef
                 ca cn str_free
             end
-            pa pn f at kw na nn ".tag" LD_FIELD "[*] -> [* | tag]" __ll_tdef
-            pa pn f at kw na nn ".size" LD_FIELD "[*] -> [* | bytes]" __ll_tdef
-            last if ea last " | " str_cat ea last 2 + + en last 2 + - __ll_cat_on else ea en str_copy end
-            "] -> [* | v]" __ll_cat_on
+            pa pn f at kw na nn ".tag" LD_FIELD "[*] -> [* | int]" __ll_tdef
+            pa pn f at kw na nn ".size" LD_FIELD "[*] -> [* | int]" __ll_tdef
+            # (the last one is the top of the stack)
+            ea last str_copy en last > if " | " __ll_cat_on ea last 2 + + en last 2 + - __ll_cat_on end "] -> [* | $S]" __ll_cat_on
             let ca cn in
                 pa pn f at kw na nn "" LD_MEMBER ca cn __ll_tdef
                 ca cn str_free
@@ -1087,9 +1154,9 @@ word __ll_case
     end
 end
 
-#__ll_form [*, prefix, prefix_len, file | i] -> [*]
 # The definitions of enum.sl's enum, bits or variant at token i: the type
 # and its words, the members' constants, or a variant's cases' words.
+[*, prefix:ptr, prefix_len:int, file:int | i:int] -> [*]
 word __ll_form
     let pa pn f i in
         f i _ll_tok_text f _ll_ftoks i 0 ll_tok f i _ll_next
@@ -1113,7 +1180,7 @@ word __ll_form
                             elif xa xn __ll_ident? if
                                 ta tn "." str_cat
                                 let da dn in
-                                    pa pn f f _ll_ftoks j 0 ll_tok kw da dn xa xn LD_MEMBER "[*] -> [* | c]" __ll_tdef
+                                    pa pn f f _ll_ftoks j 0 ll_tok kw da dn xa xn LD_MEMBER "[*] -> [* | $S]" __ll_tdef
                                     da dn str_free
                                 end
                             end
@@ -1126,9 +1193,9 @@ word __ll_form
     end
 end
 
-#_ll_form_text [* | def] -> [*, addr | len]
 # The source of the form that defines the type or member, from its keyword
 # to its end (a part of the file's text).
+[* | def:int] -> [*, addr:ptr | len:int]
 word _ll_form_text
     let d in
         d 3 ll_def dup _ll_ftoks ll_ntoks over d 5 ll_def ll_tok_index
@@ -1142,9 +1209,9 @@ word _ll_form_text
     end
 end
 
-#_ll_member_value [* | def] -> [*, value | ok]
 # The value of an enum's or a bits' member, counted from the form's start
 # (ok 0: a variant's case, or no value).
+[* | def:int] -> [*, value:int | ok:bool]
 word _ll_member_value
     let d in
         d 3 ll_def dup _ll_ftoks ll_ntoks over d 5 ll_def ll_tok_index
@@ -1177,9 +1244,9 @@ word _ll_member_value
     end
 end
 
-#__ll_scan [*, prefix, prefix_len | file] -> [*]
 # The definitions of the file (under the prefix), its imports read where
 # they are.
+[*, prefix:ptr, prefix_len:int | file:int] -> [*]
 word __ll_scan
     let pa pn f in
         0
@@ -1211,9 +1278,9 @@ word __ll_scan
     end
 end
 
-#__ll_import [*, file | i] -> [*]
 # The file `import PATH [as P]` at token i names, read (once for each
 # prefix) and scanned.
+[*, file:int | i:int] -> [*]
 word __ll_import
     let f i in
         f i _ll_next
@@ -1258,9 +1325,9 @@ word __ll_import
     end
 end
 
-#__ll_free [*] -> [*]
 # The last analysis's files and definitions freed (the document's text is
 # not the analysis's).
+[*] -> [*]
 word __ll_free
     ll_paths @ 0 == if ret end
     __ll_hole_t 0 !
@@ -1294,9 +1361,9 @@ word __ll_free
     0 ll_paths!
 end
 
-#ll_analyse [*, path, path_len, text | text_len] -> [*]
 # The analysis of a document (its path, absolute, and its text): its
 # files and definitions, the document file 0.
+[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [*]
 word ll_analyse
     let pa pn ta tn in
         __ll_free ll_kept 0 !
@@ -1321,8 +1388,8 @@ end
 # change might make, rename or end a definition (__ll_quiet?), or when an
 # imported file is another one than was read.
 
-#__ll_hole_move [*, toks | i] -> [*]
 # The hole of the list before its token i.
+[*, toks:ptr | i:int] -> [*]
 word __ll_hole_move
     let t i in
         __ll_hole_n @ __ll_hole_off @ bor __ll_hole_line @ bor 0 == if __ll_hole_at i ! ret end
@@ -1354,9 +1421,9 @@ word __ll_hole_move
     end
 end
 
-#__ll_splice [*, toks, i, j, new, off:int | line:int] -> [* | toks]
 # The tokens i up to j of the list replaced by NEW's; those after them OFF
 # bytes and LINE lines further.
+[*, toks:a, i:int, j:int, new:ptr, off:int | line:int] -> [* | toks:a]
 word __ll_splice
     let t i j new off line in
         t __ll_hole_t @ != if
@@ -1387,8 +1454,8 @@ word __ll_splice
     end
 end
 
-#__ll_same_start [*, a:ptr, b | n] -> [* | k]
 # How many of the first n bytes of the two texts are the same.
+[*, a:ptr, b:ptr | n:int] -> [* | k:any]
 word __ll_same_start
     let a b n in
         0
@@ -1400,8 +1467,8 @@ word __ll_same_start
     end
 end
 
-#__ll_same_end [*, a:ptr, b | n] -> [* | k]
 # How many of the n bytes before a and before b are the same, from the end.
+[*, a:ptr, b:ptr | n:int] -> [* | k:any]
 word __ll_same_end
     let a b n in
         0
@@ -1413,40 +1480,40 @@ word __ll_same_end
     end
 end
 
-#__ll_newlines [*, addr | len] -> [* | n]
+[*, addr:ptr | len:int] -> [* | n:int]
 word __ll_newlines
     let a n in 0 n for j in j a + u8@ 10 == if 1 + end end end
 end
 
-#__ll_def_word? [*, addr | len] -> [* | flag]
 # Whether __ll_scan makes definitions of the word.
+[*, addr:ptr | len:int] -> [* | bool]
 word __ll_def_word?
     let a n in
         n 4 < n 12 > or if 0 ret end
-        a n is? ["word" | ":asm" | "macro" | "const" | "embed" | "kind" | "global" | "sized_global" |
+        a n is? ["word" | ":asm" | "macro" | "const" | "embed" | "type" | "global" | "sized_global" |
             "extern" | "callback" | "struct" | "cstruct" | "cunion" | "import" | "enum" | "bits" |
             "variant" | "template" | "make"]
     end
 end
 
-#__ll_def_token? [*, addr, len, toks | i] -> [* | flag]
 # Whether token i is such a word.
+[*, addr:ptr, len:int, toks:ptr | i:int] -> [* | bool]
 word __ll_def_token?
     let a n t i in
         t i 4 ll_tok LK_WORD == and-if a n t i ll_text __ll_def_word? end
     end
 end
 
-#__ll_def_reads [*, addr | len] -> [* | n]
 # How many tokens after the word (one of a name's definition) make it.
+[*, addr:ptr | len:int] -> [* | n:int]
 word __ll_def_reads
-    let a n in a n is? ["import" | "embed" | "kind" | "make" | "template"] if 3 else 1 end end
+    let a n in a n is? ["import" | "embed" | "type" | "make" | "template"] if 3 else 1 end end
 end
 
-#__ll_quiet_before? [*, i | line] -> [* | flag]
 # Whether no definition before the document's token i reads that token or
 # one after it: a change from there on, on the line LINE, leaves them as
 # they are.
+[*, i:int | line:any] -> [* | bool]
 word __ll_quiet_before?
     let i line in
         0 _ll_ftext 0 _ll_ftoks 0 0 0 i i 20000 - 0 max
@@ -1489,9 +1556,9 @@ word __ll_quiet_before?
     end
 end
 
-#__ll_files_same? [*] -> [* | flag]
 # Whether the imported files are as they were read, and the imports that
 # named none still do.
+[*] -> [* | bool]
 word __ll_files_same?
     ll_paths @ strlist_len 1 - for j in
         j 1 + dup ll_paths @ swap strlist_get file_mtime_ns swap __ll_stamps @ swap da_get != if 0 ret end
@@ -1503,10 +1570,10 @@ word __ll_files_same?
     1
 end
 
-#__ll_shift_defs [*, p, from:int, off:int, text | text_len] -> [*]
 # The document's definitions after a change of the bytes from p up to FROM
 # of the text it had: those after it OFF bytes further, and the effects the
 # comments around it may give looked for again.
+[*, p:int, from:int, off:int, text:ptr | text_len:int] -> [*]
 word __ll_shift_defs
     let p from off a n in
         a n p _ll_line_at drop n ll_defs @ da_data ll_ndefs 64 * over +
@@ -1556,9 +1623,9 @@ word __ll_shift_defs
     end
 end
 
-#__ll_update [*, text | text_len] -> [* | ok]
 # The analysis made that of the document's new text, from what changed: 0,
 # the analysis no longer to be used, when that cannot be done.
+[*, text:ptr | text_len:int] -> [* | ok:bool]
 word __ll_update
     ll_doc_text @ ll_doc_n @ 0 _ll_ftoks
     let b m a n t in
@@ -1609,10 +1676,10 @@ word __ll_update
     end
 end
 
-#__ll_quiet? [*, i, j, p:int, aq, a, n, b, m, new | line] -> [* | flag]
 # Whether replacing the document's tokens i up to j by the NEW ones, after a
 # change of its text's (a) bytes from p up to aq to the text b, leaves its
 # definitions as they are but for where they are.
+[*, i:int, j:int, p:int, aq:any, a:ptr, n:int, b:ptr, m:int, new:ptr | line:any] -> [* | bool]
 word __ll_quiet?
     let i j p aq a n b m new line in
         0 _ll_ftoks new da_len 5 / m n -
@@ -1635,9 +1702,9 @@ word __ll_quiet?
     end
 end
 
-#__ll_structs_at [* | i] -> [* | bits]
 # Which of the document's tokens i and i + 1 are a struct that is a part of
 # a C type: that depends on the two tokens before (__ll_type_name?).
+[* | i:int] -> [* | bits:int]
 word __ll_structs_at
     let i in
         0 2 for k in
@@ -1650,9 +1717,9 @@ word __ll_structs_at
     end
 end
 
-#ll_reanalyse [*, path, path_len, text | text_len] -> [*]
 # ll_analyse for the document's text after a change (the last analysis's
 # text still there; it may go after this).
+[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [*]
 word ll_reanalyse
     let pa pn ta tn in
         ll_paths @ if
@@ -1668,14 +1735,14 @@ end
 #  Comments: effects and documentation
 # ---------------------------------------------------------------------------
 
-#__ll_starts? [*, addr | len] -> [* | flag]
 # Whether the (non-empty) text starts with #.
+[*, addr:ptr | len:int] -> [* | bool]
 word __ll_starts?
     0 > if u8@ 35 == else drop 0 end
 end
 
-#__ll_header? [*, addr | len] -> [* | flag]
 # Whether the comment (from its #) starts `#name [`.
+[*, addr:ptr | len:int] -> [* | bool]
 word __ll_header?
     let a n in
         1
@@ -1690,9 +1757,9 @@ word __ll_header?
     end
 end
 
-#_ll_effect_in [*, addr | len] -> [*, addr, len | found]
 # The first `[...] -> [...]` in the text: "[INS] -> [OUTS]" with its sides
 # trimmed (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr|0, len:int | found:int]
 word _ll_effect_in
     0
     let a n p in
@@ -1731,10 +1798,10 @@ word _ll_effect_in
     end
 end
 
-#ll_effect [* | def] -> [*, addr | len]
 # The definition's effect: "[ins] -> [outs]" as its comment writes it (the
 # header above it, or another comment of its block), else the operands an
 # :asm word declares; an extern's signature, or "" (the analysis's string, found once).
+[* | def:int] -> [*, addr:ptr | len:int]
 word ll_effect
     let d in
         d 7 ll_def
@@ -1751,9 +1818,8 @@ word ll_effect
     end
 end
 
-#__ll_asm_decl [* | def] -> [*, addr, len | found]
-# The operands an :asm word declares after its name (`:asm f [*, a:rax |
-# b:rbx] -> [* | c:rax] {`), on one line (a new string).
+# The operands an :asm word declares after its name (`:asm f [*, a:any:rax | b:any:rbx] -> [* | c:any:rax] {`), on one line (a new string).
+[* | def:int] -> [*, addr:ptr|0, len:int | found:int]
 word __ll_asm_decl
     let d in
         d 2 ll_def LD_ASM != if 0 0 0 ret end
@@ -1776,9 +1842,9 @@ word __ll_asm_decl
     end
 end
 
-#ll_hover_effect [* | def] -> [*, addr | len]
 # The definition's effect for its description: with the registers of the
 # operands an :asm word declares, else ll_effect's (a new string).
+[* | def:int] -> [*, addr:ptr | len:int]
 word ll_hover_effect
     dup __ll_asm_decl if rot drop ret end 2drop
     # (one above it has them too)
@@ -1789,9 +1855,9 @@ word ll_hover_effect
     ll_effect str_copy
 end
 
-#__ll_effect_find [* | def] -> [*, addr | len]
 # The effect of the definition's comments, else of the operands an :asm
 # word declares (a new string, "" for none).
+[* | def:int] -> [*, addr:ptr | len:int]
 word __ll_effect_find
     let d in
         d 3 ll_def _ll_ftext d 5 ll_def
@@ -1861,9 +1927,9 @@ word __ll_effect_find
     end
 end
 
-#ll_doc [* | def] -> [*, addr | len]
 # The comment block above the definition's line: its lines without their
 # # and the spaces around (a new string, "" for none).
+[* | def:int] -> [*, addr:ptr | len:int]
 word ll_doc
     let d in
         d 3 ll_def _ll_ftext d 5 ll_def
@@ -1902,9 +1968,9 @@ end
 #  The stack through a definition
 # ---------------------------------------------------------------------------
 
-#ll_tok_index [*, file | offset] -> [* | i]
 # The index of the file's token that starts at or before the offset (the
 # last such; -1 for none).
+[*, file:int | offset:int] -> [* | i:int]
 word ll_tok_index
     let f off in
         f _ll_ftoks
@@ -1923,9 +1989,9 @@ word ll_tok_index
     end
 end
 
-#_ll_toplevel? [*, file | i] -> [* | flag]
 # Whether token i starts a definition (or a directive) in the first column,
 # or first on its line (one in a private block, indented).
+[*, file:int | i:int] -> [* | bool]
 word _ll_toplevel?
     let f i in
         f _ll_ftoks i 3 ll_tok 0 != if
@@ -1943,9 +2009,9 @@ word _ll_toplevel?
     end
 end
 
-#ll_body [* | def] -> [*, from | to]
 # The tokens of a word's body (from after its name up to, not including,
 # its end: the last `end` before the next definition in the first column).
+[* | def:int] -> [*, from:int | to:int]
 word ll_body
     let d in
         d 3 ll_def
@@ -1966,8 +2032,8 @@ word ll_body
     end
 end
 
-#__ll_kept_form [*, effect | len] -> [*, addr | len]
 # The effect's form (ll_effect_form), when that is another text (else 0 0).
+[*, effect:ptr | len:int] -> [*, addr:ptr|0 | len:int]
 word __ll_kept_form
     let a n in
         # (an extern's, `[long x] -> [long]`, is C's)
@@ -1989,9 +2055,9 @@ word __ll_kept_form
     end
 end
 
-#_ll_items [*, effect, effect_len, name | name_len] -> [*, ins, outs | ok]
 # The items (string lists) of an effect's sides, the `*`s left out; 0 0 0
 # when a side is not known (`...`) or there is no effect.
+[*, effect:ptr, effect_len:int, name:ptr | name_len:int] -> [*, ins:any, outs:any | ok:bool]
 word _ll_items
     let a n na nn in
         a n " in -> " index_of
@@ -2027,8 +2093,8 @@ word _ll_items
     end
 end
 
-#__ll_sep? [*, addr, i | n] -> [* | flag]
 # Whether byte i (before n) of the text is , or |.
+[*, addr:ptr, i:int | n:int] -> [* | bool]
 word __ll_sep?
     let a i n in
         i n < and-if
@@ -2037,9 +2103,9 @@ word __ll_sep?
     end
 end
 
-#__ll_no_mark [*, addr | len] -> [*, addr | len]
 # An item without its mark: `own NAME` is to be freed by who gets it, `tmp NAME` is
 # overwritten by a later call.  (An item only named own or tmp has none.)
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __ll_no_mark
     let a n in
         n 4 > if a n "own " starts_with? a n "tmp " starts_with? or if 4 a+! -4 n+! end end
@@ -2047,10 +2113,10 @@ word __ll_no_mark
     end
 end
 
-#__ll_side [*, addr | len] -> [* | sl]
 # An effect side's items: its parts between , and |, trimmed, without
 # the empty ones and `*`, without their registers and marks (own, tmp); a str (NAME:str) is
 # its two cells, NAME.ptr and NAME.len.
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word __ll_side
     strlist_new 0 0
     let a n sl s i in
@@ -2072,8 +2138,8 @@ word __ll_side
     end
 end
 
-#_ll_number? [*, addr | len] -> [* | flag]
 # Whether the token is a number literal (an integer or a double).
+[*, addr:ptr | len:int] -> [* | bool]
 word _ll_number?
     let a n in
         n 0 == if 0 ret end
@@ -2087,8 +2153,8 @@ word _ll_number?
     end
 end
 
-#__ll_pop [*, stack | n] -> [* | ok]
 # N items off the stack (a string list), when it has them.
+[*, stack:ptr | n:int] -> [* | ok:bool]
 word __ll_pop
     let st k in
         st strlist_len k < if 0 ret end
@@ -2130,22 +2196,22 @@ const BK_MATCH 6
 const BK_DEFER 7
 const BK_TRY 8
 
-#__ll_loop? [*, addr | len] -> [* | flag]
 # Whether the word is a loop that runs its body once for each number or
 # element.
+[*, addr:ptr | len:int] -> [* | bool]
 word __ll_loop?
     "for range foreach da_foreach strlist_foreach foreach_gen" 2swap _ll_word_in?
 end
 
-#__ll_st_copy [* | st] -> [* | st]
+[* | st:ptr] -> [* | st:ptr]
 word __ll_st_copy dup 0 > if da_clone end end
 
-#__ll_st_free [* | st] -> [*]
+[* | st:ptr] -> [*]
 word __ll_st_free dup 0 > if strlist_free else drop end end
 
-#__ll_name2 [*, a, an, b | bn] -> [*, addr | len]
 # The two texts joined, a string of the analysis's (one for each text: the
 # stacks are followed again and again, for each hover).
+[*, a:ptr, an:int, b:ptr | bn:int] -> [*, addr:ptr | len:int]
 word __ll_name2
     str_cat
     let a n in
@@ -2156,9 +2222,9 @@ word __ll_name2
     end
 end
 
-#__ll_either [*, a, an, b | bn] -> [*, addr | len]
 # A cell's name after two ways meet: a name both have, else a|b (any when
 # that gets long).
+[*, a:ptr, an:int, b:ptr | bn:int] -> [*, addr:ptr | len:int]
 word __ll_either
     let a an b bn in
         a an b bn streq if a an ret end
@@ -2174,15 +2240,15 @@ word __ll_either
     end
 end
 
-#__ll_same_depth? [*, a | b] -> [* | flag]
 # Whether both stacks are known and as deep.
+[*, a:ptr | b:ptr] -> [* | bool]
 word __ll_same_depth?
     let a b in a 0 > b 0 > and and-if a strlist_len b strlist_len == end end
 end
 
-#__ll_st_join [*, a | b] -> [* | st]
 # The stack where two ways meet, theirs taken: the one's when the other is
 # not reached, 0 when their depths differ.
+[*, a:ptr | b:ptr] -> [* | st:ptr|0]
 word __ll_st_join
     let a b in
         a -1 == if b ret end
@@ -2201,8 +2267,8 @@ word __ll_st_join
     end
 end
 
-#__ll_walk_st! [*, st | w:StackWalk] -> [*]
 # The stack is st now (what it was is taken or freed already).
+[*, st:ptr | w:StackWalk] -> [*]
 word __ll_walk_st!
     let st w:StackWalk in
         # (a block's end may be another's once a word not known may have
@@ -2213,12 +2279,12 @@ word __ll_walk_st!
     end
 end
 
-#__ll_walk_leave [* | w:StackWalk] -> [* | st]
 # The stack now, taken: the code after is not reached.
+[* | w:StackWalk] -> [* | st:any]
 word __ll_walk_leave let w:StackWalk in w.st@ -1 w.st! end end
 
-#__ll_walk_pop [*, w:StackWalk | n] -> [*]
 # n items off the stack; not known when it has fewer.
+[*, w:StackWalk | n:int] -> [*]
 word __ll_walk_pop
     let w:StackWalk n in
         w.st@ 0 > if
@@ -2227,14 +2293,14 @@ word __ll_walk_pop
     end
 end
 
-#__ll_walk_push [*, w:StackWalk, item | item_len] -> [*]
+[*, w:StackWalk, item:ptr | item_len:int] -> [*]
 word __ll_walk_push
     let w:StackWalk a n in
         w.st@ 0 > if w.st@ a n strlist_push w.st! end
     end
 end
 
-#__ll_walk_open [*, w:StackWalk, kind | saved] -> [* | b:StackBlock]
+[*, w:StackWalk, kind:int | saved:any] -> [* | b:StackBlock]
 word __ll_walk_open
     let w:StackWalk kind saved in
         StackBlock.size halloc
@@ -2247,30 +2313,30 @@ word __ll_walk_open
     end
 end
 
-#__ll_walk_kind? [*, w:StackWalk | kind] -> [* | flag]
 # Whether the innermost block is of that kind.
+[*, w:StackWalk | kind:int] -> [* | bool]
 word __ll_walk_kind?
     let w:StackWalk kind in
         w.block@ dup if StackBlock.kind@ kind == end
     end
 end
 
-#__ll_walk_way [*, w:StackWalk | b:StackBlock] -> [*]
 # A way through the block ends here (a branch's end, a break).
+[*, w:StackWalk | b:StackBlock] -> [*]
 word __ll_walk_way
     let w:StackWalk b:StackBlock in
         b.result@ w __ll_walk_leave __ll_st_join b.result!
     end
 end
 
-#__ll_walk_scope [*, w:StackWalk | b:StackBlock] -> [*]
 # The names opened in the block go.
+[*, w:StackWalk | b:StackBlock] -> [*]
 word __ll_walk_scope
     let w:StackWalk b:StackBlock in w.locals@ b.nlocals@ da_truncate drop end
 end
 
-#__ll_walk_close [* | w:StackWalk] -> [*]
 # An end or an again.
+[* | w:StackWalk] -> [*]
 word __ll_walk_close
     let w:StackWalk in
         w.block@ 0 == if 1 w.lost! w __ll_walk_leave w __ll_walk_st! ret end
@@ -2302,9 +2368,9 @@ word __ll_walk_close
     end
 end
 
-#__ll_walk_header [*, w:StackWalk, i | to] -> [* | next]
 # The names after the let at token i, up to its in: taken off the
 # stack, in scope.
+[*, w:StackWalk, i:int | to:int] -> [* | next:int]
 word __ll_walk_header
     let w:StackWalk i to in
         w BK_LET -1 __ll_walk_open drop
@@ -2336,9 +2402,9 @@ word __ll_walk_header
     end
 end
 
-#__ll_walk_loop [*, w:StackWalk, i | to] -> [* | next]
 # The for, range or foreach at token i: what it takes, the name it
 # gives its index (`for NAME in`), and what each turn finds on top.
+[*, w:StackWalk, i:int | to:int] -> [* | next:int]
 word __ll_walk_loop
     let w:StackWalk i to in
         w.file@ i _ll_tok_text
@@ -2357,9 +2423,9 @@ word __ll_walk_loop
     end
 end
 
-#_ll_clause_end [*, file, i | to] -> [* | j]
 # The ] of the match clause whose [ is token i (`[...] =>` or `[...]
 # when`), or -1: no clause.
+[*, file:int, i:int | to:int] -> [* | j:int]
 word _ll_clause_end
     let f i to in
         f i _ll_tok_text "[" streq not if -1 ret end
@@ -2370,9 +2436,9 @@ word _ll_clause_end
     end
 end
 
-#_ll_clause_name [*, file, i | to] -> [* | k]
 # The name that the match clause whose [ is token i gives the value
 # (match_name.sl: `[30..37 c]`, `[* n]`; NAME or NAME:KIND), or -1.
+[*, file:int, i:int | to:int] -> [* | k:int]
 word _ll_clause_name
     2 pick 2 pick rot _ll_clause_end
     let f i e in
@@ -2385,9 +2451,9 @@ word _ll_clause_name
     end
 end
 
-#__ll_walk_match [*, w:StackWalk, i | to] -> [*]
 # The match at token i: its value (two cells when its patterns are
 # strings) taken by the first clause.
+[*, w:StackWalk, i:int | to:int] -> [*]
 word __ll_walk_match
     let w:StackWalk i to in
         w.st@ __ll_st_copy
@@ -2399,9 +2465,9 @@ word __ll_walk_match
     end
 end
 
-#__ll_walk_named [*, w:StackWalk, b:StackBlock | k] -> [*]
 # The name the match b gives its value (the token k,
 # NAME or NAME:KIND), in scope: a str's when the match takes two cells.
+[*, w:StackWalk, b:StackBlock | k:int] -> [*]
 word __ll_walk_named
     let w:StackWalk b:StackBlock k in
         w.file@ k _ll_tok_text 58 _ll_cut let a n in
@@ -2414,9 +2480,9 @@ word __ll_walk_named
     end
 end
 
-#__ll_walk_clause [*, w:StackWalk, i | j] -> [* | next]
 # The match clause whose pattern is the tokens i to j: the clause before it
 # ends, a case's fields are named, and its guard or its body begins.
+[*, w:StackWalk, i:int | j:int] -> [* | next:int]
 word __ll_walk_clause
     0 let w:StackWalk i j name in
         w.block@
@@ -2440,8 +2506,8 @@ word __ll_walk_clause
     end
 end
 
-#__ll_walk_is [*, w:StackWalk, i | to] -> [* | next]
 # An is? at token i (is.sl): its elements are none of the stack's.
+[*, w:StackWalk, i:int | to:int] -> [* | next:int]
 word __ll_walk_is
     let w:StackWalk i to in
         w w.file@ i 2 + _ll_tok_kind LK_STRING == if 2 else 1 end __ll_walk_pop w "flag" __ll_walk_push
@@ -2451,9 +2517,9 @@ word __ll_walk_is
     end
 end
 
-#__ll_walk_block [*, w:StackWalk, i | to] -> [* | next]
 # Token i when it opens, divides or ends a block, or leaves one: the token
 # to go on at, 0 when it is none of these.
+[*, w:StackWalk, i:int | to:int] -> [* | next:int]
 word __ll_walk_block
     let w:StackWalk i to in
         w.file@ i _ll_tok_text w.block@
@@ -2531,16 +2597,16 @@ word __ll_walk_block
     end
 end
 
-#__ll_walk_shown? [*, file | i] -> [* | flag]
 # Whether `l2 stack` has a line for the word of a block: one that changes
 # the stack where it stands.
+[*, file:int | i:int] -> [* | bool]
 word __ll_walk_shown?
     _ll_tok_text 2dup __ll_loop? -rot "if do loop-index is?" 2swap _ll_word_in? or
 end
 
-#_ll_leaves? [*, file | i] -> [* | flag]
 # Whether token i calls a word that does not come back: exit, or a word
 # marked noreturn.
+[*, file:int | i:int] -> [* | bool]
 word _ll_leaves?
     let f i in
         f i _ll_tok_kind LK_WORD != if 0 ret end
@@ -2554,9 +2620,9 @@ word _ll_leaves?
     end
 end
 
-#__ll_ends_even? [*, file, from | to] -> [* | flag]
 # Whether the blocks known here account for each end and again of the
 # body: a word of a module may open a block of its own.
+[*, file:int, from:int | to:int] -> [* | bool]
 word __ll_ends_even?
     let f from to in
         # (per open block: whether an elif waits for its if)
@@ -2585,12 +2651,12 @@ word __ll_ends_even?
     end
 end
 
-#ll_stack_rows [* | def] -> [* | rows]
 # The rows of a word's body: each a token index and the stack after it (a
 # string list of its items, bottom first; 0 when a word of unknown effect
 # ran), 2 cells, for the tokens that change it.  A branch starts from the
 # stack its if had, a loop leaves the one it was entered with, and code
 # after a ret or a break has no rows.
+[* | def:int] -> [* | rows:ptr]
 word ll_stack_rows
     let d in
         64 da_new StackWalk.size halloc d ll_body
@@ -2637,8 +2703,8 @@ word ll_stack_rows
     end
 end
 
-#ll_rows_free [* | rows] -> [*]
 # Frees ll_stack_rows's rows.
+[* | rows:ptr] -> [*]
 word ll_rows_free
     let rows in
         1
@@ -2651,9 +2717,9 @@ word ll_rows_free
     end
 end
 
-#__ll_local_kind [*, file, i, name | name_len] -> [*, kind | kind_len]
 # The kind of the let name (NAME:KIND in a let block's header before token
 # i, in the same definition; "" for none).
+[*, file:int, i:int, name:ptr | name_len:int] -> [*, kind:ptr | kind_len:int]
 word __ll_local_kind
     let f i a n in
         i 1 -
@@ -2673,9 +2739,9 @@ word __ll_local_kind
     end
 end
 
-#ll_field_find [*, struct:ptr, struct_len:int, field:ptr | len:int] -> [* | def]
 # The definition STRUCT.field@, field the text from the dot on; for .field+!
 # that of STRUCT.field!; -1 for none.
+[*, struct:ptr, struct_len:int, field:ptr | len:int] -> [* | def:any]
 word ll_field_find
     let a:ptr an p pn in
         a an p pn str_cat 2dup ll_find rot rot str_free
@@ -2687,9 +2753,9 @@ word ll_field_find
     end
 end
 
-#ll_local_set [*, name:ptr | len:int] -> [* | n:int]
 # How long the end of NAME! or NAME+! is, which sets or adds to a let local
 # NAME (0: it has none).
+[*, name:ptr | len:int] -> [* | n:int]
 word ll_local_set
     let a n in
         n 2 < if 0 ret end
@@ -2698,9 +2764,9 @@ word ll_local_set
     end
 end
 
-#ll_field_def [*, file | i] -> [* | def]
 # The struct's word a field of a let name stands for (p.x@ on `let p:Point`:
 # Point.x@; for p.x+! Point.x!, which takes the same), or -1.
+[*, file:int | i:int] -> [* | def:any]
 word ll_field_def
     let f i in
         f i _ll_tok_text
@@ -2740,13 +2806,13 @@ global __lu_from
 global __lu_to
 global __lu_f
 
-#__lu_text [* | i:int] -> [*, addr:ptr | len:int]
+[* | i:int] -> [*, addr:ptr | len:int]
 word __lu_text __lu_f @ swap _ll_tok_text end
 
-#__lu_is? [*, i:int, text:ptr | len:int] -> [* | flag:flag]
+[*, i:int, text:ptr | len:int] -> [* | bool]
 word __lu_is? let i a n in i __lu_to @ < and-if __lu_f @ i a n _ll_tok_is? end end end
 
-#__lu_open [* | kind:int] -> [*]
+[* | kind:int] -> [*]
 word __lu_open
     LlScope.size halloc let b:LlScope in
         b.kind! __lu_names @ da_len b.names! __lu_floor @ b.floor!
@@ -2754,7 +2820,7 @@ word __lu_open
     end
 end
 
-#__lu_close [*] -> [*]
+[*] -> [*]
 word __lu_close
     __lu_blocks @ da_len 0 == if ret end
     __lu_blocks @ da_pop swap __lu_blocks! let b:LlScope in
@@ -2763,15 +2829,15 @@ word __lu_close
     end
 end
 
-#__lu_inner [*] -> [* | kind:int]
 # The kind of the innermost block (-1: none).
+[*] -> [* | kind:int]
 word __lu_inner __lu_blocks @ dup da_len if da_last LlScope.kind@ else drop -1 end end
 
-#__lu_mark [*, i:int | decl:int] -> [*]
+[*, i:int | decl:int] -> [*]
 word __lu_mark let i d in __lu_of @ i __lu_from @ - 8 * + d 1 + ! end end
 
-#__lu_declare [*, i:int | decl:int] -> [*]
 # Token i names a local from here on.
+[*, i:int | decl:int] -> [*]
 word __lu_declare
     let i d in
         i d __lu_mark
@@ -2779,8 +2845,8 @@ word __lu_declare
     end
 end
 
-#__lu_find [*, name:ptr | len:int] -> [* | decl:int]
 # What declares the name (-1: nothing that can be seen here).
+[*, name:ptr | len:int] -> [* | decl:int]
 word __lu_find
     let a n in
         __lu_names @ da_len let i in
@@ -2793,8 +2859,8 @@ word __lu_find
     end
 end
 
-#__lu_use [* | i:int] -> [*]
 # Token i, when it names a local: NAME, &NAME, NAME.part, NAME! and NAME+!.
+[* | i:int] -> [*]
 word __lu_use
     let i in
         i __lu_text let a n in
@@ -2810,8 +2876,8 @@ word __lu_use
     end
 end
 
-#__lu_names_to [* | i:int] -> [* | j:int]
 # The names from token i up to `in`, declared after it; the token after it.
+[* | i:int] -> [* | j:int]
 word __lu_names_to
     let i in
         i while dup __lu_to @ < and-if dup "in" __lu_is? not end do 1 + end
@@ -2822,8 +2888,8 @@ word __lu_names_to
     end
 end
 
-#__lu_quotation [* | i:int] -> [* | j:int]
 # The q( at token i, and its copies.
+[* | i:int] -> [* | j:int]
 word __lu_quotation
     let i in
         i 2 + while dup __lu_to @ < and-if __lu_f @ over _ll_tok_kind LK_WORD == over "|" __lu_is? not and end do 1 + end
@@ -2843,8 +2909,8 @@ word __lu_quotation
     end
 end
 
-#__lu_clause [* | i:int] -> [* | j:int]
 # The match clause whose [ is token i: what it names, for its code.
+[* | i:int] -> [* | j:int]
 word __lu_clause
     let i in
         __lu_names @ __lu_blocks @ da_last LlScope.names@ da_truncate __lu_names!
@@ -2859,8 +2925,8 @@ word __lu_clause
     end
 end
 
-#__lu_opener? [*, text:ptr | len:int] -> [* | flag:flag]
 # The word opens a block that has no names here.
+[*, text:ptr | len:int] -> [* | bool]
 word __lu_opener?
     let a n in
         a n match
@@ -2872,8 +2938,8 @@ word __lu_opener?
     end
 end
 
-#__lu_step [* | i:int] -> [* | j:int]
 # The token looked at, and the next one.
+[* | i:int] -> [* | j:int]
 word __lu_step
     let i in
         __lu_f @ i _ll_tok_kind LK_PUNCT == if
@@ -2903,10 +2969,10 @@ word __lu_step
     end
 end
 
-#ll_local_places [*, file:int | offset:int] -> [* | places:ptr]
 # Every place that names the local which the file's token at the offset names:
 # each as its offset and length, NAME alone (of NAME!, NAME+!, &NAME, NAME.x@
 # and NAME:KIND), its declaration too (a new dyn_arr); 0 when it names none.
+[*, file:int | offset:int] -> [* | places:ptr]
 word ll_local_places
     let f off in
         f __lu_f!
@@ -2944,9 +3010,9 @@ word ll_local_places
     end
 end
 
-#__ll_str_local? [*, locals, addr | len] -> [* | flag]
 # Whether the local of that name is a let block's str (NAME:str among
 # the locals).
+[*, locals:ptr, addr:ptr | len:int] -> [* | bool]
 word __ll_str_local?
     let sl a n in
         0
@@ -2959,9 +3025,9 @@ word __ll_str_local?
     end
 end
 
-#__ll_letter_cell [*, st, ins, item | item_len] -> [*, addr | len]
 # What stands for an effect's output on the stack: a letter is the cell of the input
 # with that letter, or its type when several have it and they are not alike.
+[*, st:ptr, ins:ptr, item:ptr | item_len:int] -> [*, addr:ptr | len:int]
 word __ll_letter_cell
     let st ins a n in
         n 1 == if a u8@ dup 'a' < swap 'z' > or else 1 end if a n ret end
@@ -2985,8 +3051,8 @@ word __ll_letter_cell
     end
 end
 
-#__ll_step [*, file, i, kind, text, text_len, stack:ptr | locals] -> [* | stack:ptr]
 # The stack after token i (0: not known from here on).
+[*, file:int, i:int, kind:any, text:ptr, text_len:int, stack:ptr | locals:ptr] -> [* | stack:ptr]
 word __ll_step
     let f i kind ta tn st locals in
         kind LK_STRING == if st "addr" strlist_push "len" strlist_push ret end
@@ -3038,8 +3104,8 @@ word __ll_step
     end
 end
 
-#ll_stack_text [* | stack] -> [*, addr | len]
 # "[a b c]", "[?]" for 0 (a new string).
+[* | stack:ptr] -> [*, addr:ptr | len:int]
 word ll_stack_text
     dup 0 == if drop "[?]" str_copy ret end
     64 strbuf_new "[" strbuf_append
@@ -3064,8 +3130,8 @@ end
 #  Of a token
 # ---------------------------------------------------------------------------
 
-#_ll_tok_is? [*, file, i, word | word_len] -> [* | flag]
 # Whether token i of the file is that word.
+[*, file:int, i:int, word:ptr | word_len:int] -> [* | bool]
 word _ll_tok_is?
     let f i a n in
         i f _ll_ftoks ll_ntoks >= if 0 ret end
@@ -3074,8 +3140,8 @@ word _ll_tok_is?
     end
 end
 
-#_ll_cut [*, addr, len | ch] -> [*, addr | len]
 # The text up to its first ch (all of it without one).
+[*, addr:ptr, len:int | ch:int] -> [*, addr:ptr | len:int]
 word _ll_cut
     let a n ch in
         0
@@ -3090,15 +3156,15 @@ end
 #  The L2 tree
 # ---------------------------------------------------------------------------
 
-#__ll_tree? [*, dir | dir_len] -> [* | flag]
 # Whether the directory holds an L2 tree (its stdlib/core.sl).
+[*, dir:ptr | dir_len:int] -> [* | bool]
 word __ll_tree? "stdlib/core.sl" path_join 2dup is_file? -rot str_free end
 
-#_ll_set_root [*] -> [*]
 # The L2 tree: $L2_ROOT, else the one the executable is in (DIR/build or
 # DIR/tools beside DIR/stdlib; an install's PREFIX/share/l2/tools), else
 # an installed one ($XDG_DATA_HOME/l2 or ~/.local/share/l2,
 # /usr/local/share/l2, /usr/share/l2, /usr/lib/l2); the executable's when none is.
+[*] -> [*]
 word _ll_set_root
     "L2_ROOT" getenv if str_copy ll_root_n! ll_root! ret end
     2drop

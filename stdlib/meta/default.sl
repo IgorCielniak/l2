@@ -20,16 +20,16 @@ import stdlib.sl
 # (by its path: the project it is run in may have a build.sl of its own)
 import stdlib/build.sl
 
-#default-args [*] -> [* | args]
 # The program's arguments, a string list.
+[*] -> [* | args:ptr]
 word default-args
     strlist_new
     argc 1 - 0 max for i in i 1 + arg strlist_push end
 end
 
-#default-main [* | args] -> [* | status]
 # Runs the compiler on the arguments (a string list, without the program's
 # name) as they are, on the program's terminal: its exit status.
+[* | args:ptr] -> [* | status:int]
 word default-main
     let sl in
         compilation-new
@@ -41,5 +41,5 @@ word default-main
     end
 end
 
-#main [*] -> [* | status]
+[*] -> [* | status:int]
 word main default-args default-main end

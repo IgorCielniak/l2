@@ -9,7 +9,7 @@
 import ../../core.sl
 import ../../linux.sl as sys
 
-#run [* | defs] -> [*]
+[* | defs:any] -> [*]
 word run
     numbered let defs names in
         defs list-length for i in
@@ -31,13 +31,13 @@ word run
 end
 compile-only
 
-#data [* | op] -> [* | value]
+[* | op:any] -> [* | value:any]
 word data "data" map-get drop end
 compile-only
 
-#written? [*, call, nr | h] -> [* | flag]
 # The number is written before the call in the word h: it is no const's, whose
 # value is placed at the const, nor in a macro (as linux.sl's own).
+[*, call:any, nr:any | h:any] -> [* | bool]
 word written?
     let call nr h in
         nr ct-source-token nr data int>string string-equal? not if 0 ret end
@@ -47,12 +47,12 @@ word written?
 end
 compile-only
 
-#line [* | op] -> [* | line]
+[* | op:any] -> [* | line:any]
 word line "line" map-get drop end
 compile-only
 
-#named [*, names, argc, nr | form] -> [*]
 # The call told of, when it has a name.
+[*, names:any, argc:any, nr:any | form:any] -> [*]
 word named
     let names argc nr form in
         nr data int>string argc data int>string let n count in
@@ -68,8 +68,8 @@ word named
 end
 compile-only
 
-#numbered [*] -> [* | map]
 # linux.sl's names by "NUMBER ARGUMENTS": syscall.NAME.num and .argc there.
+[*] -> [* | map:any]
 word numbered
     map-new map-new map-new ct-program-defs
     let m nums argcs defs in
@@ -101,9 +101,10 @@ word numbered
 end
 compile-only
 
-#constant [* | h] -> [* | value]
+[* | h:any] -> [* | value:any]
 word constant ct-def-ops 0 list-get data end
 compile-only
 
+[*] -> [*]
 word plugin-init "syscall-names" "run" ct-lint-define end
 compile-only

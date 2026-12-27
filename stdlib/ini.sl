@@ -21,8 +21,8 @@ import dyn_arr.sl
 import arr.sl
 import is.sl
 
-#__ini_find [*, ini:ptr, sa:ptr, sn:int, ka:ptr | kn:int] -> [* | entry:ptr]
 # The entry of the section's key, or 0.
+[*, ini:ptr, sa:ptr, sn:int, ka:ptr | kn:int] -> [* | entry:ptr]
 word __ini_find
     let ini sa sn ka kn in
         0 ini da_len for j in
@@ -35,27 +35,27 @@ word __ini_find
     end
 end
 
-#ini_get [*, ini:ptr, section_addr:ptr, section_len:int, key_addr:ptr | key_len:int] -> [*, addr:ptr, len:int | found:flag]
 # The key's value in the section, or 0 0 0.
+[*, ini:ptr, section_addr:ptr, section_len:int, key_addr:ptr | key_len:int] -> [*, addr:ptr, len:int | found:bool]
 word ini_get
     __ini_find dup 0 == if 0 0 ret end
     dup 32 + @ swap 40 + @ 1
 end
 
-#ini_len [* | ini:ptr] -> [* | n:int]
 # The number of keys (in all sections).
+[* | ini:ptr] -> [* | n:int]
 word ini_len da_len end
 
-#ini_entry [*, ini:ptr | i:int] -> [*, sa:ptr, sn:int, ka:ptr, kn:int, va:ptr | vn:int]
 # Entry i: its section, key and value.
+[*, ini:ptr | i:int] -> [*, sa:ptr, sn:int, ka:ptr, kn:int, va:ptr | vn:int]
 word ini_entry
     da_get let e in
         e @ e 8 + @ e 16 + @ e 24 + @ e 32 + @ e 40 + @
     end
 end
 
-#ini_free [* | ini:ptr] -> [*]
 # Frees the ini and its strings.
+[* | ini:ptr] -> [*]
 word ini_free
     dup da_len for j in
         j over swap da_get
@@ -67,8 +67,8 @@ word ini_free
     da_free
 end
 
-#__ini_put [*, entry:ptr, offset:int, addr:ptr | len:int] -> [*]
 # Stores a copy of the string in the entry's cells at offset.
+[*, entry:ptr, offset:int, addr:ptr | len:int] -> [*]
 word __ini_put
     str_copy let e off a n in
         e off + a !
@@ -76,8 +76,8 @@ word __ini_put
     end
 end
 
-#__ini_set [*, ini:ptr, sa:ptr, sn:int, ka:ptr, kn:int, va:ptr | vn:int] -> [*, ini:ptr | entry:ptr]
 # Sets the key (copies of the strings) and gives its entry.
+[*, ini:ptr, sa:ptr, sn:int, ka:ptr, kn:int, va:ptr | vn:int] -> [*, ini:ptr | entry:ptr]
 word __ini_set
     let ini sa sn ka kn va vn in
         ini sa sn ka kn __ini_find
@@ -95,17 +95,17 @@ word __ini_set
     end
 end
 
-#__ini_skip? [*, addr:ptr | len:int] -> [* | flag:flag]
 # 1 for a trimmed line that is empty or a comment (; or #).
+[*, addr:ptr | len:int] -> [* | bool]
 word __ini_skip?
     0 == if drop 1 ret end
     u8@ is? [59 | 35]
 end
 
-#ini_parse [*, addr:ptr | len:int] -> [*, own ini:ptr | err_line:int]
 # Reads INI text: the ini (free it with ini_free, also after an error),
 # and 0, or the number of the first line that is none of the forms (from
 # 1; the lines before it are read).
+[*, addr:ptr | len:int] -> [*, own ini:ptr | err_line:int]
 word ini_parse
     let a n in
         16 da_new "" str_copy 0 0 1 0

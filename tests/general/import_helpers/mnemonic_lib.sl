@@ -4,18 +4,20 @@ word cmp - end
 word add 1 + end
 word sete drop end
 const LIM 7
-inline :asm same? [*, a:int:rdi | b:int:rsi] -> [* | f:int:rax] {
+[*, a:int:rdi | b:int:rsi] -> [* | f:int:rax]
+inline :asm same? {
     cmp rdi, rsi    ; cmp
     sete al
     movzx eax, al
 } ;
-:asm low [*, a:int:rdi | b:int:rsi] -> [* | f:int:rax] {
+[*, a:int:rdi | b:int:rsi] -> [* | f:int:rax]
+:asm low {
     lock add dword [rsp - 64], 0
 .x: cmp rdi, rsi
     mov rax, rdi
     cmovg rax, rsi
 } ;
-#three [*] -> [* | r:int]
+[*] -> [* | r:int]
 :asm three {
     push 5
     pop rax

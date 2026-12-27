@@ -10,13 +10,13 @@ const HEAD "import stdlib.sl
 import enum.sl
 import soa.sl
 import relptr.sl
-kind Fd int
+type Fd int
 struct Point field x f32 field y i32 field fd Fd field pos i64 2 end
 make Points Soa(Point)
 "
 
-#compile-src [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Compiles HEAD (7 lines) and the source with the arguments (split at spaces).
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word compile-src
     let n nn s sn a an in
         n nn ".sl" str_cat HEAD s sn str_cat write-scratch
@@ -65,7 +65,7 @@ word main
     s i 3 Points.x! s i 2.5 Points.fd! s i 3 as Fd Points.y! s 2.0 Points.y@ drop
     s i Points.x@ s i Points.x@ + f>str puts s Points.free
   end 0 end\n" "-o k" compile-src
-    code 0 assert=
+    code 1 assert=
     err "'Points.x!' takes v:float, but gets an int" assert-contains
     err "'Points.fd!' takes v:Fd, but gets a float" assert-contains
     err "'Points.y!' takes v:int, but gets a Fd" assert-contains
@@ -73,11 +73,11 @@ word main
 end
 
 const LOOP "
-#sum [* | s:Points] -> [* | n:int]
+[* | s:Points] -> [* | n:int]
 word sum 0 let s n in s Points.len for i in s i GET n+! end n end end noinline
-#put [*, s:Points, i:int | v:int] -> [*]
+[*, s:Points, i:int | v:int] -> [*]
 word put PUT end noinline
-#get [*, s:Points | i:int] -> [* | v:int]
+[*, s:Points | i:int] -> [* | v:int]
 word get GET end noinline
 word main
   2 Points.new Points.add drop let s in s 0 7 put s 0 get puti s sum puti cr s Points.free end
@@ -85,8 +85,8 @@ word main
 end
 "
 
-#unnumbered [*, name | name_len] -> [*, text | text_len]
 # The assembly without the numbers of its labels.
+[*, name:ptr | name_len:int] -> [*, text:ptr | text_len:int]
 word unnumbered read-scratch let s:str in "L_[0-9]+|_inl[0-9]+" 0 regex_compile s "L" regex_replace end end
 
 test-each "a field costs what the same access written out does"

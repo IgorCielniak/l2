@@ -18,8 +18,8 @@ struct Body
     field mass float
 end
 
-#body! [*, x, y, z, vx, vy, vz, mass | b] -> [*]
 # The velocities are given per day, the mass in suns.
+[*, float, y:float, z:float, vx:float, vy:float, vz:float, mass:float | b:ptr] -> [*]
 word body!
     let x y z vx vy vz mass b in
         b x Body.x! b y Body.y! b z Body.z!
@@ -28,7 +28,7 @@ word body!
     end
 end
 
-#advance [*, bodies | dt] -> [*]
+[*, bodies:ptr | dt:float] -> [*]
 word advance
     let bs dt in
         0 while dup 5 < do
@@ -73,7 +73,7 @@ word advance
     end
 end
 
-#energy [* | bodies] -> [* | e:float]
+[* | bodies:ptr] -> [* | e:float]
 word energy
     let bs in
         0.0
@@ -100,8 +100,8 @@ word energy
     end
 end
 
-#offset [* | bodies] -> [*]
 # The sun's velocity against the others' momentum.
+[* | bodies:ptr] -> [*]
 word offset
     let bs in
         0.0 0.0 0.0

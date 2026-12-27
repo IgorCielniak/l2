@@ -8,15 +8,15 @@ import ./support.sl
 
 const LIB "import stdlib.sl
 
-#half [* | p:ptr] -> [* | n:int]
+[* | p:ptr] -> [* | n:int]
 word half 2 / end
 
 # (nobody calls it)
 word unused-here dup drop end
 "
 
-#check-src [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Writes NAME.sl and runs the compiler on it with the arguments.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word check-src
     let n nn s sn a an in
         n nn ".sl" str_cat s sn write-scratch

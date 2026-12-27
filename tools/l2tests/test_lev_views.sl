@@ -12,8 +12,8 @@ word main
 end
 "
 
-#lev-keys [*, keys | keys_len] -> [*]
 # The editor run in the scratch directory on p.sl: `out` is the screen.
+[*, keys:ptr | keys_len:int] -> [*]
 word lev-keys
     let ka kn in
         g_lev_tool "lev" _sup_tool dup strlen cmd_new 120000 cmd_timeout cmd_tied
@@ -24,16 +24,16 @@ word lev-keys
     end
 end
 
-#files [*] -> [*]
 # p.sl, and a.bin of 5000 bytes with links to it.
+[*] -> [*]
 word files
     "p.sl" PROG write-scratch 2drop
     "rm -rf a.bin link.bin hard.bin new.txt a.copy sub; mkdir -p sub state; i=0; while [ $i -lt 1000 ]; do printf '\\000\\n\\r\\377%d' $((i%10)); i=$((i+1)); done > a.bin
 cp a.bin a.copy; chmod 640 a.bin; ln -s a.bin link.bin; ln a.bin hard.bin" sh
 end
 
-#same [*] -> [*]
 # Every file is what files left, and no other is there.
+[*] -> [*]
 word same
     "cmp a.bin a.copy && stat -c %a a.bin && ls | grep -v '^build$'" sh
     err "" assert-str= out "640\na.bin\na.copy\nhard.bin\nlink.bin\np.sl\nstate\nsub\n" assert-str=

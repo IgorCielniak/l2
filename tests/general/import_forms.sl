@@ -12,7 +12,7 @@ stack own 1
 word ef 100 end
 word un-ef 101 end
 
-#less [* | x:int] -> [*]
+[* | int] -> [*]
 word less 1 - puti cr end
 
 word main

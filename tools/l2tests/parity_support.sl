@@ -16,19 +16,19 @@ import short_circuit.sl
 #  Text as Python reads it
 # ---------------------------------------------------------------------------
 
-#__pt_in? [*, addr, len, i, lo | hi] -> [* | flag]
 # Whether the string has a byte i, and it is in lo..hi.
+[*, addr:ptr, len:int, i:int, lo:int | hi:int] -> [* | bool]
 word __pt_in?
     let s n i lo hi in
         i n < and-if s i + u8@ dup lo >= swap hi <= and end
     end
 end
 
-#__pt_seq [*, addr, len | i] -> [* | size]
 # At byte i: the length of the well-formed UTF-8 sequence starting there
 # (1 to 4), or minus the length of the ill-formed part Python's decoder
 # turns into one U+FFFD (the longest start of a well-formed sequence, at
 # least one byte: -1 to -3).
+[*, addr:ptr, len:int | i:int] -> [* | size:int]
 word __pt_seq
     let s n i in
         s i + u8@
@@ -56,11 +56,11 @@ word __pt_seq
     end
 end
 
-#py-text [*, addr | len] -> [*, addr | len]
 # The bytes as Python's subprocess gives a text mode run's output
 # (errors="replace"): UTF-8, where each ill-formed part becomes U+FFFD, with
 # \r\n and \r read as \n.  The string itself when there is nothing to
 # change, else a new one.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word py-text
     0 0 let s n sb i in
         s n utf8_valid? s n "\r" contains? not and if s n ret end
@@ -86,10 +86,10 @@ word py-text
     end
 end
 
-#__pt_eol [*, addr, len | i] -> [* | size]
 # The length of the line boundary str.splitlines sees at byte i of UTF-8
 # text (\n, \r, \r\n, \v, \f, \x1c, \x1d, \x1e, U+0085, U+2028, U+2029), or
 # 0.
+[*, addr:ptr, len:int | i:int] -> [* | size:int]
 word __pt_eol
     let s n i in
         s i + u8@
@@ -106,10 +106,10 @@ word __pt_eol
     end
 end
 
-#py-splitlines [*, addr | len] -> [* | sl]
 # The lines of UTF-8 text as Python's str.splitlines gives them: parts of
 # the text (a string list), split at each line boundary (__pt_eol), where
 # one at the end does not start another line.
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word py-splitlines
     0 0 0 let s n sl i start in
         strlist_new sl!
@@ -128,9 +128,9 @@ word py-splitlines
     end
 end
 
-#py-space? [* | cp] -> [* | flag]
 # Whether the code point is white space to Python's str.isspace (and so
 # its rstrip and its regular expressions' \s).
+[* | cp:int] -> [* | bool]
 word py-space?
     let c in
         c 9 >= c 13 <= and
@@ -141,9 +141,9 @@ word py-space?
     end
 end
 
-#py-rstrip [*, addr | len] -> [*, addr | len]
 # The UTF-8 string without white space at its end (Python's str.rstrip):
 # a part of it.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word py-rstrip
     let s n in
         begin
@@ -164,13 +164,13 @@ word py-rstrip
     end
 end
 
-#py-lines [*, addr | len] -> [* | sl]
 # A run's output as a Python test reads it: py-text, then py-splitlines.
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word py-lines py-text py-splitlines end
 
-#join-lines [* | sl] -> [*, addr | len]
 # The strings of the list, each followed by a newline ("".join(line + "\n"
 # for line in ...); a new string).
+[* | sl:ptr] -> [*, addr:ptr | len:int]
 word join-lines
     let sl in
         64 strbuf_new
@@ -179,9 +179,9 @@ word join-lines
     end
 end
 
-#re-sub [*, addr, len, pattern, pattern_len, repl | repl_len] -> [*, addr | len]
 # Python's re.sub(pattern, repl, text): every match of the pattern replaced
 # by repl (\1 for a group; a new string).
+[*, addr:ptr, len:int, pattern:ptr, pattern_len:int, repl:ptr | repl_len:int] -> [*, addr:ptr | len:int]
 word re-sub
     let s n p pn r rn in
         p pn 0 regex_compile
@@ -190,9 +190,9 @@ word re-sub
     end
 end
 
-#labels [*, addr | len] -> [*, addr | len]
 # The text with the numbers of generated labels written as N
 # (L_while_end_12 -> L_while_end_N; a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word labels "L_([a-z_]+)_\\d+" "L_\\1_N" re-sub end
 
 # ---------------------------------------------------------------------------
@@ -203,9 +203,9 @@ global __pt_found
 global __pt_suffix
 global __pt_suffixn
 
-#__pt_collect [*, path, path_len | type] -> [*]
 # walk's callback: keeps (a copy of) the path of a file whose name ends
 # with the suffix.
+[*, path:ptr, path_len:int | type:any] -> [*]
 word __pt_collect
     let p pn type in
         type DT_DIR == if ret end
@@ -214,10 +214,10 @@ word __pt_collect
     end
 end
 
-#files-under [*, dir, dir_len, suffix | suffix_len] -> [* | sl]
 # The files under the directory (relative to the root; it is the working
 # directory) whose names end with the suffix, at any depth, as paths from
 # the root, sorted (Python's rglob("*SUFFIX")).
+[*, dir:ptr, dir_len:int, suffix:ptr | suffix_len:int] -> [* | sl:ptr]
 word files-under
     __pt_suffixn! __pt_suffix!
     strlist_new __pt_found!
@@ -225,16 +225,16 @@ word files-under
     __pt_found @ strlist_sort
 end
 
-#in-build? [*, path | path_len] -> [* | flag]
 # Whether a directory of the path is named build ("build" in Python's
 # path.parts).
+[*, path:ptr | path_len:int] -> [* | bool]
 word in-build?
     2dup "/build/" contains? -rot "build/" starts_with? or
 end
 
-#files-in [*, dir, dir_len, suffix | suffix_len] -> [* | sl]
 # The files directly in the directory whose names end with the suffix, as
 # paths from the root, sorted (Python's glob("*SUFFIX")).
+[*, dir:ptr, dir_len:int, suffix:ptr | suffix_len:int] -> [* | sl:ptr]
 word files-in
     let d dn x xn in
         strlist_new
@@ -252,16 +252,16 @@ word files-in
     end
 end
 
-#with-suffix [*, path, path_len, suffix | suffix_len] -> [*, addr | len]
 # The path with its extension replaced by the suffix (Python's
 # with_suffix: a/b.sl ".expected" -> a/b.expected; a new string).
+[*, path:ptr, path_len:int, suffix:ptr | suffix_len:int] -> [*, addr:ptr | len:int]
 word with-suffix
     2swap 2dup path_ext nip - 2swap str_cat
 end
 
-#truthy? [* | node] -> [* | flag]
 # Whether the JSON value is true to Python (not missing, null, false, 0,
 # "", [] or {}).
+[* | node:ptr] -> [* | bool]
 word truthy?
     let j in
         j json_type match
@@ -276,31 +276,31 @@ word truthy?
     end
 end
 
-#meta-of [*, source | source_len] -> [* | node]
 # A test's meta file (the source's .meta.json), parsed; an empty object
 # when it has none.
+[*, source:ptr | source_len:int] -> [* | node:ptr]
 word meta-of
     ".meta.json" with-suffix
     file_read if json_parse else 2drop 0 end
     dup 0 == if drop json_new_object end
 end
 
-#meta? [*, meta, key | key_len] -> [* | flag]
 # Whether the meta file's key is true (truthy?).
+[*, meta:ptr, key:ptr | key_len:int] -> [* | bool]
 word meta? json_get truthy? end
 
-#shard? [*, i, shard | shards] -> [* | flag]
 # Whether item i is the shard's (of SHARDS that split a list among them).
+[*, i:int, shard:int | shards:int] -> [* | bool]
 word shard? let i sh n in i n % sh == end end
 
 # ---------------------------------------------------------------------------
 #  Recorded output
 # ---------------------------------------------------------------------------
 
-#golden-each [*, name, name_len, key, key_len, text | text_len] -> [*]
 # support.sl's golden for one item of a loop: a key with nothing recorded
 # is a failed check that does not end the test, so the loop's other items
 # are still checked.
+[*, name:ptr, name_len:int, key:ptr, key_len:int, text:ptr | text_len:int] -> [*]
 word golden-each
     let nm nmn k kn t tn in
         "L2_UPDATE_GOLDENS" env-set? not if

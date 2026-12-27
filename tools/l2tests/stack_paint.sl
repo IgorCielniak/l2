@@ -8,8 +8,8 @@ import stdlib.sl
 import linux.sl
 import ct_store.sl
 
-#paint [*] -> [*]
-:asm paint [*] -> [*] {
+[*] -> [*]
+:asm paint {
     push rbx
     mov rdi, 0x7e0000000000     ; PAINT_PAGE
     mov esi, 4096
@@ -65,8 +65,8 @@ import ct_store.sl
 }
 ;
 
-#create_file [*, path | len] -> [* | fd]
-:asm create_file [*, path:ptr:rsi | len:int:rcx] -> [* | fd:int:rax] {
+[*, path:ptr:rsi | len:int:rcx] -> [* | fd:int:rax]
+:asm create_file {
     push rbp
     mov rbp, rsp
     sub rsp, 4096
@@ -82,14 +82,16 @@ import ct_store.sl
 }
 ;
 
-# The code written to the file asked for.  (No effect comment: a compile-time
+# The code written to the file asked for.  (No effect: a compile-time
 # string is one value, and create_file takes two cells.)
+[*, any | any] -> [*]
 word keep-code
     drop "paint-file" "/dev/null" ct-store-get-or
     create_file ct-program-code let fd a n in fd a n syscall.write drop fd syscall.close drop end
 end
 compile-only
 
+[*] -> [*]
 word plugin-init
     ct-plugin-arg dup nil? if drop else "paint-file" swap ct-store-set end
     "paint" ct-program-at-start

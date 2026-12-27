@@ -5,8 +5,8 @@ import stdlib.sl
 # later quotient then is (one division where there were two); negative
 # dividends and the least number too.
 
-#digits_rev [* | n] -> [* | sum]
 # The digits of n (any sign), the last times 1, the one before times 2, ...
+[* | n:int] -> [* | sum:any]
 word digits_rev
     0 1 let n s p in
         while n 0 != do
@@ -18,11 +18,11 @@ word digits_rev
     end
 end noinline
 
-#qr7 [* | x] -> [*, r | q]
+[* | int] -> [*, r:int | q:int]
 word qr7 dup 7 % swap 7 / end noinline
 
-#qr_way [* | x] -> [* | v]
 # the quotient on one way only
+[* | int] -> [* | v:int]
 word qr_way dup 1000 % swap dup 0 > if 1000 / + else drop end end noinline
 
 word main

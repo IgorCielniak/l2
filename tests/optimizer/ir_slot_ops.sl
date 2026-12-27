@@ -6,32 +6,32 @@ import stdlib.sl
 # read again after the operation (read back as before); a call with two
 # results.
 
-#fib [* | n] -> [* | f]
+[* | n:int] -> [* | f:any]
 word fib dup 2 < if else dup 1 - fib swap 2 - fib + end end
 
-#sq [* | x] -> [* | y]
+[* | int] -> [* | y:int]
 word sq dup * 1 + end noinline
 
 # (three values kept across the last call: one of them in a slot)
-#less_first [* | p] -> [* | y]
+[* | p:int] -> [* | y:int]
 word less_first dup sq over 1 + sq 2 pick 2 + sq - + + end noinline
 
-#less_second [* | p] -> [* | y]
+[* | p:int] -> [* | y:int]
 word less_second dup sq over 1 + sq 2 pick 2 + sq swap - + + end noinline
 
-#times [* | p] -> [* | y]
+[* | p:int] -> [* | y:int]
 word times dup sq over 1 + sq 2 pick 7 + sq * + + end noinline
 
-#bits [* | p] -> [* | y]
+[* | p:int] -> [* | y:int]
 word bits dup sq over 1 + sq 2 pick 2 + sq bxor 2 pick 3 + sq band 2 pick 5 + sq bor + + end noinline
 
-#kept [* | p] -> [* | y]
+[* | p:int] -> [* | y:int]
 word kept dup sq over 1 + sq 2 pick 2 + sq over + rot + + + end noinline
 
-#two [* | x] -> [*, a | b]
+[* | int] -> [*, a:int | b:int]
 word two dup 3 * swap 5 + end noinline
 
-#pair [* | x] -> [* | y]
+[* | int] -> [* | y:int]
 word pair dup 9 * swap two + + end noinline
 
 word main

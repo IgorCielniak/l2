@@ -44,16 +44,16 @@ const S_IFDIR 16384
 const S_IFREG 32768
 
 # Two path buffers (a call may take two paths) and a struct stat, in .bss.
-#__fs_reserve [*] -> [*]
+[*] -> [*]
 word __fs_reserve
 end
 immediate compile-only
 __fs_reserve
 
-#__fs_path_buf [*] -> [* | addr:ptr]
 # The two static 4096-byte buffers that paths are copied into,
 # NUL-terminated, for the system calls.
-:asm __fs_path_buf [*] -> [* | addr:ptr:rax] {
+[*] -> [* | addr:ptr:rax]
+:asm __fs_path_buf {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
@@ -63,9 +63,9 @@ __fs_reserve
 }
 ;
 
-#_fs_stat_buf [*] -> [* | addr:ptr]
 # The static struct stat (144 bytes) that __fs_stat and file_read fill.
-:asm _fs_stat_buf [*] -> [* | addr:ptr:rax] {
+[*] -> [* | addr:ptr:rax]
+:asm _fs_stat_buf {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls2
@@ -75,10 +75,10 @@ __fs_reserve
 }
 ;
 
-#_fs_cpath [*, addr:ptr, len:int | slot:int] -> [* | cstr]
 # The path copied, NUL-terminated, into path buffer 0 or 1; -36
 # (ENAMETOOLONG) when it is too long, -22 (EINVAL) when it holds a NUL
 # byte (the system would read a shorter path than the one given).
+[*, addr:ptr, len:int | slot:int] -> [* | cstr:any]
 word _fs_cpath
     4096 * __fs_path_buf +
     let a n buf in
@@ -97,15 +97,15 @@ end
 #  Path strings
 # ---------------------------------------------------------------------------
 
-#__fs_strip_slashes [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # Drops trailing slashes, keeping at least one byte.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __fs_strip_slashes
     while dup 1 > and-if 2dup + 1 - u8@ 47 == end do 1 - end
 end
 
-#path_base [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The last component: "/usr/lib/" -> "lib", "a" -> "a", "/" -> "/",
 # "" -> "".
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word path_base
     __fs_strip_slashes
     let a n in
@@ -120,9 +120,9 @@ word path_base
     end
 end
 
-#path_dir [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # All but the last component: "/usr/lib" -> "/usr", "usr" -> ".",
 # "/usr" -> "/", "/" -> "/", "a//b" -> "a", "" -> ".".
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word path_dir
     __fs_strip_slashes
     let a n in
@@ -136,9 +136,9 @@ word path_dir
     end
 end
 
-#path_ext [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The last component's path_ext, with its dot: "a/b.tar.gz" -> ".gz";
 # "" for "a/b", ".bashrc" and "..".
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word path_ext
     path_base
     let a n in
@@ -151,21 +151,21 @@ word path_ext
     end
 end
 
-#path_stem [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The last component without its path_ext: "a/b.tar.gz" -> "b.tar".
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word path_stem
     path_base 2dup path_ext nip -
 end
 
-#is_absolute? [*, addr:ptr | len:int] -> [* | flag:flag]
 # 1 when the path starts with '/'.
+[*, addr:ptr | len:int] -> [* | bool]
 word is_absolute? 0 > if u8@ 47 == else drop 0 end end
 
-#path_join [*, a_addr:ptr, a_len:int, b_addr:ptr | b_len:int] -> [*, own addr:ptr | len:int]
 # a and b as one path, with one '/' between them, as a new string (free it
 # with str_free): "/usr" "/tools" is "/usr/tools", "a/" "b" is "a/b".  When one
 # is empty it is the other.  For a path someone gives, which may be absolute
 # and then stands for itself: path_from.
+[*, a_addr:ptr, a_len:int, b_addr:ptr | b_len:int] -> [*, own addr:ptr | len:int]
 word path_join
     let a an b bn in
         an 0 == if b bn str_copy ret end
@@ -177,10 +177,10 @@ word path_join
     end
 end
 
-#path_from [*, dir_addr:ptr, dir_len:int, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The file a path names when it is written in dir (an import, a line of a
 # configuration, an argument), as a new string: the path itself when it is
 # absolute, else dir and it (path_join).
+[*, dir_addr:ptr, dir_len:int, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word path_from
     let d dn a n in
         a n is_absolute? if a n str_copy else d dn a n path_join end
@@ -191,50 +191,50 @@ end
 #  File information
 # ---------------------------------------------------------------------------
 
-#__fs_stat [*, addr:ptr | len:int] -> [* | res:int]
 # stat() into the static stat buffer: 0 or a negative errno.
+[*, addr:ptr | len:int] -> [* | res:int]
 word __fs_stat
     0 _fs_cpath ?ret
     _fs_stat_buf syscall.stat
 end
 
-#exists? [*, addr:ptr | len:int] -> [* | flag:flag]
 # 1 when the path names something (a symbolic link is followed).
+[*, addr:ptr | len:int] -> [* | bool]
 word exists? __fs_stat 0 == end
 
-#is_dir? [*, addr:ptr | len:int] -> [* | flag:flag]
 # 1 when the path names a directory (a symbolic link is followed), else 0.
+[*, addr:ptr | len:int] -> [* | bool]
 word is_dir?
     __fs_stat 0 == and-if
         _fs_stat_buf 24 + u32@ S_IFMT band S_IFDIR ==
     end
 end
 
-#is_file? [*, addr:ptr | len:int] -> [* | flag:flag]
 # 1 for a regular file.
+[*, addr:ptr | len:int] -> [* | bool]
 word is_file?
     __fs_stat 0 == and-if
         _fs_stat_buf 24 + u32@ S_IFMT band S_IFREG ==
     end
 end
 
-#file_size [*, addr:ptr | len:int] -> [* | size:int]
 # The size in bytes, or a negative errno.
+[*, addr:ptr | len:int] -> [* | size:int]
 word file_size
     __fs_stat dup 0 == if drop _fs_stat_buf 48 + @ end
 end
 must-use
 
-#file_mtime [*, addr:ptr | len:int] -> [* | seconds:int]
 # The time of the last change of the contents (seconds since 1970), or a
 # negative errno.
+[*, addr:ptr | len:int] -> [* | seconds:int]
 word file_mtime
     __fs_stat dup 0 == if drop _fs_stat_buf 88 + @ end
 end
 must-use
 
-#file_mode [*, addr:ptr | len:int] -> [* | mode:int]
 # The type and permission bits (st_mode), or a negative errno.
+[*, addr:ptr | len:int] -> [* | mode:int]
 word file_mode
     __fs_stat dup 0 == if drop _fs_stat_buf 24 + u32@ end
 end
@@ -244,19 +244,19 @@ must-use
 #  Changing the file system
 # ---------------------------------------------------------------------------
 
-#mkdir_mode [*, addr:ptr, len:int | mode:int] -> [* | res:int]
 # Creates a directory with the permission bits mode (less the umask).
+[*, addr:ptr, len:int | mode:int] -> [* | res:int]
 word mkdir_mode
     -rot 0 _fs_cpath dup 0 < if nip ret end
     swap syscall.mkdir
 end
 
-#mkdir [*, addr:ptr | len:int] -> [* | res:int]
 # Creates a directory (permissions 0777 less the umask).
+[*, addr:ptr | len:int] -> [* | res:int]
 word mkdir 511 mkdir_mode end
 
-#mkdir_p [*, addr:ptr | len:int] -> [* | res:int]
 # Creates a directory and any missing parents; 0 also when it exists.
+[*, addr:ptr | len:int] -> [* | res:int]
 word mkdir_p
     1 let a n i in
         while i n < do
@@ -270,22 +270,22 @@ word mkdir_p
     end
 end
 
-#rmdir [*, addr:ptr | len:int] -> [* | res:int]
 # Removes an empty directory.
+[*, addr:ptr | len:int] -> [* | res:int]
 word rmdir
     0 _fs_cpath ?ret
     syscall.rmdir
 end
 
-#unlink [*, addr:ptr | len:int] -> [* | res:int]
 # Removes a file.
+[*, addr:ptr | len:int] -> [* | res:int]
 word unlink
     0 _fs_cpath ?ret
     syscall.unlink
 end
 
-#rename [*, from_addr:ptr, from_len:int, to_addr:ptr | to_len:int] -> [* | res:int]
 # Renames (moves) a file or directory, replacing an existing target file.
+[*, from_addr:ptr, from_len:int, to_addr:ptr | to_len:int] -> [* | res:int]
 word rename
     1 _fs_cpath dup 0 < if nip nip ret end
     -rot 0 _fs_cpath dup 0 < if nip ret end
@@ -296,20 +296,20 @@ end
 #  Whole files
 # ---------------------------------------------------------------------------
 
-#open_file [*, path_addr:ptr, path_len:int, flags:int | mode:int] -> [* | fd:Fd]
 # Opens the path (no NUL needed) with the open(2) flags (O_RDONLY,
 # O_WRONLY O_CREAT bor O_TRUNC bor, ...: see linux.sl) and the permission
 # bits for a file it creates (0o644 is 420): the descriptor, or a
 # negative errno (-36, ENAMETOOLONG, for a path of 4096 bytes or more).
+[*, path_addr:ptr, path_len:int, flags:int | mode:int] -> [* | fd:Fd]
 word open_file
     2swap 0 _fs_cpath dup 0 < if nip nip ret end
     -rot syscall.open
 end
 must-use
 
-#file_read [*, path_addr:ptr | path_len:int] -> [*, own addr:ptr, len:int | ok:flag]
 # The whole file as a new string (NUL-terminated; free it with str_free).
 # On failure ok is 0, addr 0 and len the negative errno.
+[*, path_addr:ptr | path_len:int] -> [*, own addr:ptr, len:int | ok:bool]
 word file_read
     O_RDONLY O_CLOEXEC bor 0 open_file
     dup 0 < if 0 swap 0 ret end
@@ -336,10 +336,10 @@ word file_read
 end
 must-use
 
-#file_read_into [*, path_addr:ptr, path_len:int, buf:ptr | cap:int] -> [* | n:int]
 # Reads the file into buf, at most cap bytes (no allocation): the number of
 # bytes read, or a negative errno.  It reads until buf is full or the file
 # ends; an error after some bytes were read gives those bytes.
+[*, path_addr:ptr, path_len:int, buf:ptr | cap:int] -> [* | n:int]
 word file_read_into
     0 let pa pl buf cap got_ in
         pa pl O_RDONLY O_CLOEXEC bor 0 open_file
@@ -360,11 +360,11 @@ word file_read_into
 end
 must-use
 
-#strbuf_read_fd [*, sb:ptr | fd:Fd] -> [*, sb:ptr | res:int]
 # Appends everything that can be read from fd until the end of its input.
 # res is 0 when the input ended, or the negative errno of a read that failed;
 # what was read before it is in the buffer either way.  A program that reads
 # many files keeps one buffer for them (strbuf_reset empties it).
+[*, sb:ptr | fd:Fd] -> [*, sb:ptr | res:int]
 word strbuf_read_fd
     let sb fd in
         begin
@@ -380,23 +380,23 @@ word strbuf_read_fd
 end
 must-use
 
-#fd_read_all [* | fd:Fd] -> [*, own addr:ptr, len:int | res:int]
 # Everything that can be read from fd until the end of its input, as a new
 # string (free it with str_free).  res is 0 when the input ended, or the
 # negative errno of a read that failed; the string holds what was read
 # before it either way.
+[* | fd:Fd] -> [*, own addr:ptr, len:int | res:int]
 word fd_read_all
     256 strbuf_new swap strbuf_read_fd let sb res in sb strbuf_detach res end
 end
 must-use
 
-#read_stdin [*] -> [*, own addr:ptr, len:int | res:int]
 # fd_read_all of standard input.
+[*] -> [*, own addr:ptr, len:int | res:int]
 word read_stdin 0 fd_read_all end
 
-#__fs_write [*, path_addr:ptr, path_len:int, data_addr:ptr, data_len:int | oflags:int] -> [* | res:int]
 # Opens the path with oflags (permissions 0666 less the umask), writes all
 # the data and closes it: the number of bytes written, or a negative errno.
+[*, path_addr:ptr, path_len:int, data_addr:ptr, data_len:int | oflags:int] -> [* | res:int]
 word __fs_write
     let pa pl da dl oflags in
         pa pl oflags O_CLOEXEC bor 438 open_file
@@ -408,16 +408,16 @@ word __fs_write
     end
 end
 
-#file_write [*, path_addr:ptr, path_len:int, data_addr:ptr | data_len:int] -> [* | res:int]
 # Creates or truncates the file and writes the data (permissions 0666 less
 # the umask): the number of bytes written, or a negative errno.
+[*, path_addr:ptr, path_len:int, data_addr:ptr | data_len:int] -> [* | res:int]
 word file_write
     O_WRONLY O_CREAT bor O_TRUNC bor __fs_write
 end
 must-use
 
-#file_append [*, path_addr:ptr, path_len:int, data_addr:ptr | data_len:int] -> [* | res:int]
 # Appends the data to the file, creating it if needed.
+[*, path_addr:ptr, path_len:int, data_addr:ptr | data_len:int] -> [* | res:int]
 word file_append
     O_WRONLY O_CREAT bor O_APPEND bor __fs_write
 end
@@ -426,37 +426,37 @@ end
 #  Listing a directory
 # ---------------------------------------------------------------------------
 
-#dl_len [* | dl:ptr] -> [* | n:int]
 # The number of entries in the listing.
+[* | dl:ptr] -> [* | n:int]
 word dl_len @ end
 
-#__dl_entry [*, dl:ptr | i:int] -> [* | entry:ptr]
 # The address of entry i's 24-byte record (name offset, name length,
 # type); i is not checked.
+[*, dl:ptr | i:int] -> [* | entry:ptr]
 word __dl_entry 24 * swap 16 + @ strbuf_data + end
 
-#dl_name [*, dl:ptr | i:int] -> [*, addr:ptr | len:int]
 # The name of entry i (from 0; the entries are sorted by name).
+[*, dl:ptr | i:int] -> [*, addr:ptr | len:int]
 word dl_name
     over swap __dl_entry
     swap 8 + @ strbuf_data over @ + swap 8 + @
 end
 
-#dl_type [*, dl:ptr | i:int] -> [* | type:int]
 # The file type of entry i: DT_DIR, DT_REG, DT_LNK, ... or DT_UNKNOWN when
 # the file system does not report it.
+[*, dl:ptr | i:int] -> [* | type:int]
 word dl_type __dl_entry 16 + @ end
 
-#dl_free [* | dl:ptr] -> [*]
 # Frees the listing: its names, its entries and the listing itself.
+[* | dl:ptr] -> [*]
 word dl_free
     dup 8 + @ strbuf_free
     dup 16 + @ strbuf_free
     hfree
 end
 
-#__dl_swap [*, a:ptr | b:ptr] -> [*]
 # Exchanges two 24-byte entries.
+[*, a:ptr | b:ptr] -> [*]
 word __dl_swap
     let a b in
         3 for
@@ -468,16 +468,16 @@ word __dl_swap
     end
 end
 
-#__dl_less? [*, dl:ptr, i:int | j:int] -> [* | flag:flag]
 # 1 when entry i's name sorts before entry j's.
+[*, dl:ptr, i:int | j:int] -> [* | bool]
 word __dl_less?
     let dl i j in
         dl i dl_name dl j dl_name strcmp 0 <
     end
 end
 
-#__dl_sort [* | dl:ptr] -> [*]
 # Sorts the entries by name (Shell sort).
+[* | dl:ptr] -> [*]
 word __dl_sort
     dup dl_len 2 / 0 0
     let dl gap i j in
@@ -496,8 +496,8 @@ word __dl_sort
     end
 end
 
-#__dl_put [*, sb:ptr | x] -> [* | sb:ptr]
 # Appends a cell to a strbuf.
+[*, sb:ptr | any] -> [* | sb:ptr]
 word __dl_put
     let sb x in
         sb 8 strbuf_reserve
@@ -506,9 +506,9 @@ word __dl_put
     end
 end
 
-#listdir [*, addr:ptr | len:int] -> [* | own dl:ptr]
 # The entries of a directory (without . and ..), sorted by name, or a
 # negative errno.  Free the listing with dl_free.
+[*, addr:ptr | len:int] -> [* | own dl:ptr]
 word listdir
     O_RDONLY O_CLOEXEC bor 65536 bor 0 open_file
     ?ret
@@ -560,9 +560,9 @@ must-use
 #  The working directory and absolute paths
 # ---------------------------------------------------------------------------
 
-#getcwd [*] -> [*, own addr:ptr | len:int]
 # The working directory, as a new string (free it with str_free); empty
 # when the system cannot tell it.
+[*] -> [*, own addr:ptr | len:int]
 word getcwd
     4096 strbuf_new
     dup strbuf_data 4096 syscall.getcwd
@@ -570,19 +570,19 @@ word getcwd
     strbuf_detach
 end
 
-#chdir [*, addr:ptr | len:int] -> [* | res:int]
 # Makes the directory the working directory: 0, or a negative errno.
+[*, addr:ptr | len:int] -> [* | res:int]
 word chdir
     0 _fs_cpath ?ret
     syscall.chdir
 end
 must-use
 
-#path_normalize [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The path with no empty, "." or "dir/.." parts, as a new string (free it
 # with str_free), from the text alone (symbolic links are not followed):
 # "a//b/./c/../d/" is "a/b/d"; a relative path keeps the ".." parts it
 # starts with; "" and "." are ".".
+[*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word path_normalize
     let a n in
         n 1 + strbuf_new strlist_new
@@ -619,9 +619,9 @@ word path_normalize
     end
 end
 
-#path_abs [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The path made absolute (from the working directory) and normalized, as
 # a new string.
+[*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word path_abs
     2dup is_absolute? if path_normalize ret end
     getcwd 2swap
@@ -632,10 +632,10 @@ word path_abs
     end
 end
 
-#realpath [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | res:int]
 # The path with every symbolic link, "." and ".." resolved, as a new
 # string, and 0; or 0 0 (nothing to free) and a negative errno (the path must
 # exist).
+[*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | res:int]
 word realpath
     2097152 0 open_file
     dup 0 < if 0 as ptr 0 rot ret end
@@ -655,9 +655,9 @@ word realpath
 end
 must-use
 
-#__fs_parts [*, addr:ptr | len:int] -> [* | sl:ptr]
 # The names between the slashes of a path, none empty, as a string list
 # of parts of it.
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word __fs_parts
     47 split_char strlist_new
     let all parts in
@@ -669,10 +669,10 @@ word __fs_parts
     end
 end
 
-#path_relative [*, path_addr:ptr, path_len:int, base_addr:ptr | base_len:int] -> [*, own addr:ptr | len:int]
 # The path as seen from the directory base (both made absolute and
 # normalized first, from their text): "../c" for /a/c from /a/b; "." for
 # the base itself.  A new string.
+[*, path_addr:ptr, path_len:int, base_addr:ptr | base_len:int] -> [*, own addr:ptr | len:int]
 word path_relative
     path_abs 2swap path_abs
     let b bn p pn in
@@ -705,8 +705,8 @@ end
 #  More file information
 # ---------------------------------------------------------------------------
 
-#is_symlink? [*, addr:ptr | len:int] -> [* | flag:flag]
 # 1 when the path itself is a symbolic link (lstat: it is not followed).
+[*, addr:ptr | len:int] -> [* | bool]
 word is_symlink?
     0 _fs_cpath dup 0 < if drop 0 ret end
     _fs_stat_buf syscall.lstat 0 == and-if
@@ -714,9 +714,9 @@ word is_symlink?
     end
 end
 
-#file_mtime_ns [*, addr:ptr | len:int] -> [* | ns:int]
 # The time of the last change of the contents in nanoseconds since 1970,
 # or a negative errno.
+[*, addr:ptr | len:int] -> [* | ns:int]
 word file_mtime_ns
     __fs_stat dup 0 == if
         drop _fs_stat_buf 88 + @ 1000000000 * _fs_stat_buf 96 + @ +
@@ -724,9 +724,9 @@ word file_mtime_ns
 end
 must-use
 
-#chmod [*, addr:ptr, len:int | mode:int] -> [* | res:int]
 # Sets the permission bits of the file (0o644 = 420): 0 or a negative
 # errno.
+[*, addr:ptr, len:int | mode:int] -> [* | res:int]
 word chmod
     -rot 0 _fs_cpath dup 0 < if nip ret end
     swap syscall.chmod
@@ -737,9 +737,9 @@ must-use
 #  Copying, removing and walking trees
 # ---------------------------------------------------------------------------
 
-#copy_file [*, from_addr:ptr, from_len:int, to_addr:ptr | to_len:int] -> [* | res:int]
 # Copies the file's contents to a new or emptied file with the same
 # permission bits: 0, or a negative errno.
+[*, from_addr:ptr, from_len:int, to_addr:ptr | to_len:int] -> [* | res:int]
 word copy_file
     let f fn t tn in
         f fn O_RDONLY O_CLOEXEC bor 0 open_file
@@ -767,10 +767,10 @@ word copy_file
 end
 must-use
 
-#rm_tree [*, addr:ptr | len:int] -> [* | res:int]
 # Removes the file, or the directory and everything in it (symbolic links
 # themselves, not what they point to): 0, or the first negative errno
 # met (after removing what it could).  0 also when nothing is there.
+[*, addr:ptr | len:int] -> [* | res:int]
 word rm_tree
     let a n in
         a n is_symlink? a n is_dir? not or if
@@ -793,13 +793,13 @@ word rm_tree
 end
 must-use
 
-#walk [*, addr:ptr, len:int | fn:Quot] -> [* | res:int]
-# Calls the quotation fn [*, ..., path:str | type:int] -> [*, ...] for every
+# Calls the quotation fn for every
 # file and directory under the directory (not the directory itself), a
 # directory before what is in it, names in order; type is DT_DIR, DT_REG,
 # DT_LNK, ...  Symbolic links are not followed.  The path is valid only
 # during the call.  0, or the negative errno of a directory that could not
 # be listed (the walk goes on past it).
+[*, addr:ptr, len:int | fn:(... path:str type:int -> ...)] -> [* | res:int]
 word walk
     0 let a n fn res in
         a n listdir
@@ -832,9 +832,9 @@ must-use
 #  Temporary files and safe writes
 # ---------------------------------------------------------------------------
 
-#__fs_tmp_name [*, prefix_addr:ptr | prefix_len:int] -> [*, addr:ptr | len:int]
 # The prefix and 12 random letters and digits, as a new string; a prefix
 # without a '/' is put in $TMPDIR (or /tmp).
+[*, prefix_addr:ptr | prefix_len:int] -> [*, addr:ptr | len:int]
 word __fs_tmp_name
     let p pn in
         64 strbuf_new
@@ -855,11 +855,11 @@ word __fs_tmp_name
     end
 end
 
-#mkdtemp [*, prefix_addr:ptr | prefix_len:int] -> [*, own addr:ptr, len:int | res:int]
 # Creates a new directory (permissions 0700) named the prefix and random
 # characters, in $TMPDIR or /tmp when the prefix has no '/': its path as a
 # new string (free it with str_free, also on failure), and 0 or a negative
 # errno.
+[*, prefix_addr:ptr | prefix_len:int] -> [*, own addr:ptr, len:int | res:int]
 word mkdtemp
     let p pn in
         8 for
@@ -873,11 +873,11 @@ word mkdtemp
 end
 must-use
 
-#temp_file [*, prefix_addr:ptr | prefix_len:int] -> [*, own addr:ptr, len:int | fd:Fd]
 # Creates and opens (read and write, permissions 0600) a new file named
 # the prefix and random characters, as mkdtemp names directories: its path
 # as a new string (free it with str_free, also on failure) and the
 # descriptor, or a negative errno.
+[*, prefix_addr:ptr | prefix_len:int] -> [*, own addr:ptr, len:int | fd:Fd]
 word temp_file
     let p pn in
         8 for
@@ -891,10 +891,10 @@ word temp_file
 end
 must-use
 
-#file_write_atomic [*, path_addr:ptr, path_len:int, data_addr:ptr | data_len:int] -> [* | res:int]
 # Writes the file so that readers see the old contents or the new, never a
 # part: the data goes to a new file beside it, which is synced and renamed
 # over the path.  0, or a negative errno (the path unchanged).
+[*, path_addr:ptr, path_len:int, data_addr:ptr | data_len:int] -> [* | res:int]
 word file_write_atomic
     let p pn d dn in
         p pn 47 index_of_byte 0 < if "./" p pn str_cat else p pn str_copy end

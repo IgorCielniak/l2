@@ -9,7 +9,7 @@ import stdlib/mem.sl
 macro WIDTH `80` emit ;
 macro GENERATIONS `40` emit ;
 
-# rule110 [*, left, center | right] -> [* | new_state]
+[*, left:int, center:int | right:int] -> [* | new_state:int]
 word rule110
     swap 2 *     # center*2
     rot 4 *      # left*4
@@ -27,12 +27,12 @@ word rule110
     end end end end end end end end
 end
 
-# print_cell [* | state] -> [*]
+[* | state:any] -> [*]
 word print_cell
     if 35 putc else 32 putc end
 end
 
-# print_gen [* | addr] -> [*]
+[* | addr:ptr] -> [*]
 word print_gen
     WIDTH 
     while dup 0 > do
@@ -44,14 +44,14 @@ word print_gen
     10 putc
 end
 
-# get_cell [*, ptr | idx] -> [* | value]
+[*, ptr | idx:int] -> [* | value:any]
 word get_cell
     dup 0 < if WIDTH + end
     dup WIDTH >= if WIDTH - end
     8 * + @
 end
 
-# next_gen [*, current | next] -> [*]
+[*, current:ptr | next:ptr] -> [*]
 word next_gen
     over over   # current next current next
     0           # current next current next i
@@ -95,7 +95,7 @@ word next_gen
     2drop
 end
 
-# copy_arr [*, dest, src | count] -> [*]
+[*, dest:ptr, src:ptr | count:int] -> [*]
 word copy_arr
     while dup 0 > do
         over @              # get src value

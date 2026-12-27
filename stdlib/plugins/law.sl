@@ -11,8 +11,8 @@ import ../law.sl
 import ../ct_store.sl
 import ../effect_items.sl
 
-#_law_now [*] -> [* | ns:int]
-:asm _law_now [*] -> [* | ns:int:rax] {
+[*] -> [* | ns:int:rax]
+:asm _law_now {
     sub rsp, 16
     mov eax, 228
     mov edi, 1
@@ -24,12 +24,12 @@ import ../effect_items.sl
 }
 ;
 
-#_law-count [*, n:int, one | more] -> [* | text]
+[*, n:int, one:any | more:any] -> [* | text:any]
 word _law-count let n one more in n int>string " " string-append n 1 == if one else more end string-append end end
 compile-only
 
-#_law-cost [* | event] -> [*]
 # program.parsed, with law=cost: uses the laws and tells about it.
+[* | event:any] -> [*]
 word _law-cost
     let e in
         "law.list" ct-store-has? not if ret end
@@ -56,7 +56,7 @@ word _law-cost
 end
 compile-only
 
-#plugin-init [*] -> [*]
+[*] -> [*]
 word plugin-init
     ct-plugin-arg dup nil? if drop "" end let mode in
         "show off cost" " " string-split mode list-contains? not if "-p law=show, -p law=cost or -p law=off" ct-diagnostic-error end

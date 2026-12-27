@@ -2,8 +2,8 @@
 
 import stdlib.sl
 
-#rect-area [*, w | h] -> [* | area]
+[*, w:int | h:int] -> [* | area:int]
 word rect-area * end
 
-#rect-perimeter [*, w | h] -> [* | perimeter]
+[*, w:int | h:int] -> [* | perimeter:int]
 word rect-perimeter + 2 * end

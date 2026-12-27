@@ -7,7 +7,7 @@
 
 import ../../core.sl
 
-#run [* | defs] -> [*]
+[* | defs:any] -> [*]
 word run
     let defs in
         defs list-length for i in
@@ -24,8 +24,8 @@ word run
 end
 compile-only
 
-#warn [*, text | matches] -> [*]
 # The warning at the first operation of each.
+[*, text:any | matches:any] -> [*]
 word warn
     let text ms in
         ms list-length for i in "idiom" text ms i list-get 0 list-get ct-lint-warn end
@@ -33,7 +33,7 @@ word warn
 end
 compile-only
 
-#constant [* | matches] -> [*]
+[* | matches:any] -> [*]
 word constant
     let ms in
         ms list-length for i in
@@ -50,7 +50,7 @@ word constant
 end
 compile-only
 
-#useless [* | matches] -> [*]
+[* | matches:any] -> [*]
 word useless
     let ms in
         ms list-length 0 == if ret end
@@ -63,9 +63,10 @@ word useless
 end
 compile-only
 
-#empty [* | matches] -> [*]
+[* | matches:any] -> [*]
 word empty "empty `for` body" swap warn end
 compile-only
 
+[*] -> [*]
 word plugin-init "idiom" "run" ct-lint-define end
 compile-only

@@ -13,7 +13,7 @@ import strbuf.sl
 # the container keeps the allocator for its growth and its free, and a
 # default container (0) works as before.
 
-#t_da [*, A | n] -> [*]
+[*, A:ptr | n:int] -> [*]
 word t_da
     let a n in
         4 a da_new_in
@@ -25,7 +25,7 @@ word t_da
     end
 end
 
-#t_hm [*, A | n] -> [*]
+[*, A:ptr | n:int] -> [*]
 word t_hm
     let a n in
         8 a hm_new_in
@@ -36,7 +36,7 @@ word t_hm
     end
 end
 
-#t_pq [*, A | n] -> [*]
+[*, A:ptr | n:int] -> [*]
 word t_pq
     let a n in
         a pq_new_in
@@ -47,7 +47,7 @@ word t_pq
     end
 end
 
-#t_dq [*, A | n] -> [*]
+[*, A:ptr | n:int] -> [*]
 word t_dq
     let a n in
         8 a dq_new_in
@@ -59,7 +59,7 @@ word t_dq
     end
 end
 
-#t_sb [*, A | n] -> [*]
+[*, A:ptr | n:int] -> [*]
 word t_sb
     let a n in
         16 a strbuf_new_in
@@ -70,7 +70,7 @@ word t_sb
     end
 end
 
-#t_all [*, A | n] -> [*]
+[*, A:ptr | n:int] -> [*]
 word t_all
     let a n in
         a n t_da a n t_hm a n t_pq a n t_dq a n t_sb

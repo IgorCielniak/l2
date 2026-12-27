@@ -16,6 +16,7 @@ import short_circuit.sl
 global g_tool       # the tool (a path), built by before-all
 global g_tool_n
 
+[*] -> [*, ptr | int]
 word tool-path "l2merge" scratch-path end
 
 before-all
@@ -26,8 +27,8 @@ before-all
     code if "building tools/l2merge.sl failed:\n" err str_cat eputs end
 end
 
-#merged [*, base, base_len, ours, ours_len, theirs | theirs_len] -> [*, text | len]
 # What the tool makes of them; code is its status.
+[*, base:ptr, base_len:int, ours:ptr, ours_len:int, theirs:ptr | theirs_len:int] -> [*, text:ptr | len:int]
 word merged
     let b bn o on t tn in
         "selfhost/l2s" root-path "the compiler the tool is built by" require
@@ -38,11 +39,11 @@ word merged
     end
 end
 
-#clean= [*, text, len, expected | expected_len] -> [*]
 # The merge has no conflict and is the text.
+[*, text:ptr, len:int, expected:ptr | expected_len:int] -> [*]
 word clean= assert-str= code 0 assert= end
 
-#conflict= [*, text, len, expected | expected_len] -> [*]
+[*, text:ptr, len:int, expected:ptr | expected_len:int] -> [*]
 word conflict= assert-str= code 1 assert= end
 
 # ---------------------------------------------------------------------------
@@ -77,10 +78,10 @@ test "words beside each other changed"
 end
 
 test "a word's comment and its first line"
-    "#a [*] -> [* | n]\nword a\n    1\nend\n"
-    "#a [*] -> [* | n:int]\nword a\n    1\nend\n"
-    "#a [*] -> [* | n]\ninline word a\n    1\nend\n" merged
-    "#a [*] -> [* | n:int]\ninline word a\n    1\nend\n" clean=
+    "[*] -> [* | n:int]\nword a\n    1\nend\n"
+    "[*] -> [* | n:int]\nword a\n    1\nend\n"
+    "[*] -> [* | n:int]\ninline word a\n    1\nend\n" merged
+    "[*] -> [* | n:int]\ninline word a\n    1\nend\n" clean=
 end
 
 test "one word changed on both sides: a conflict in it only"
@@ -167,8 +168,8 @@ end
 #  Tables
 # ---------------------------------------------------------------------------
 
-#table [*, rows | rows_len] -> [*, text | len]
 # A word with the entries (one letter each) in a string.
+[*, rows:ptr | rows_len:int] -> [*, text:ptr | len:int]
 word table
     let r n in
         64 strbuf_new "word t\n    \"" strbuf_append
@@ -189,7 +190,7 @@ end
 #  git
 # ---------------------------------------------------------------------------
 
-#git-ok [*, script | script_len] -> [*]
+[*, script:ptr | script_len:int] -> [*]
 word git-ok
     "export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@a GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@a; set -e; cd repo; "
     2swap str_cat sh-ok
@@ -244,18 +245,20 @@ global f_rng
 global f_next       # the next number
 global f_moved      # the side moved a piece
 
+[* | int] -> [* | int]
 word below f_rng @ swap rng_below end
 
+[*] -> [* | any]
 word fresh f_next @ dup 1 + f_next! end
 
-#piece-new [* | kind] -> [* | piece:Piece]
+[* | kind:int] -> [* | piece:Piece]
 word piece-new
     Piece.size alloc let kind p:Piece in
         kind p.kind! fresh p.id! fresh p.doc! fresh p.v1! fresh p.v2! fresh p.v3! p
     end
 end
 
-#piece-put [*, sb | piece:Piece] -> [* | sb]
+[*, sb:ptr | piece:Piece] -> [* | sb:ptr]
 word piece-put
     let sb p:Piece in
         sb
@@ -268,7 +271,7 @@ word piece-put
     end
 end
 
-#program-text [* | pieces] -> [*, text | len]
+[* | pieces:ptr] -> [*, text:ptr | len:int]
 word program-text
     let l in
         1024 strbuf_new "import stdlib.sl\n\nword if-odd end\n\n" +s
@@ -277,8 +280,8 @@ word program-text
     end
 end
 
-#edited [* | pieces] -> [* | pieces]
 # Another list, with one to five edits.
+[* | pieces:ptr] -> [* | pieces:ptr]
 word edited
     da_clone 0 f_moved!
     let l in
@@ -311,8 +314,8 @@ word edited
     end
 end
 
-#with-id [*, pieces | id] -> [* | piece]
 # 0: none.
+[*, pieces:ptr | id:int] -> [* | piece:any]
 word with-id
     let l id in
         l da_len for i in l i da_get dup Piece.id@ id == if ret end drop end
@@ -320,7 +323,7 @@ word with-id
     end
 end
 
-#field-merge [*, base, ours | theirs] -> [*, value | clash]
+[*, base:int, ours:int | theirs:int] -> [*, value:int | clash:int]
 word field-merge
     let b o t in
         o t == if o 0 ret end
@@ -333,8 +336,8 @@ end
 global f_clash      # both sides changed one thing
 global f_touched    # both sides changed one piece
 
-#piece-merge [*, base, ours | theirs] -> [* | piece]
 # What the merge must have (0: nothing), each 0 where there is none.
+[*, base:Piece, ours:Piece | theirs:Piece] -> [* | piece:Piece|0]
 word piece-merge
     let b:Piece o:Piece t:Piece in
         b 0 == if o if o else t end ret end
@@ -353,29 +356,30 @@ word piece-merge
     end
 end
 
+[*, ptr | ptr] -> [* | bool]
 word same-piece? Piece.size memeq end
 
-#piece-lines [* | piece] -> [*, text | len]
 # The piece without the blank line after it.
+[* | piece:Piece] -> [*, text:ptr | len:int]
 word piece-lines
     64 strbuf_new swap piece-put strbuf_str
     2dup "\n\n" ends_with? if 1 - end
 end
 
-#times-in [*, text, len, piece] -> [* | n]
+[*, text:ptr, len:int | piece:Piece] -> [* | n:int]
 word times-in
     let a n p in
         p piece-lines let s sn in a n s sn count_of end
     end
 end
 
-#number-in? [*, text, len, base | side] -> [* | flag]
 # A number of a side's piece is in the merge, when the side put it there.
+[*, text:ptr, len:int, base:int | side:int] -> [* | bool]
 word number-in?
     let a n b v in b v == or-if a n v int>str contains? end end
 end
 
-#edits-in? [*, text, len, base | piece] -> [* | flag]
+[*, text:ptr, len:int, base:Piece | piece:Piece] -> [* | bool]
 word edits-in?
     let a n b:Piece p:Piece in
         a n b if b.v1@ else 0 end p.v1@ number-in?
@@ -385,8 +389,8 @@ word edits-in?
     end
 end
 
-#in-order? [*, text, len, pieces | merged] -> [* | flag]
 # The pieces that are in the merge are there in the list's order.
+[*, text:ptr, len:int, pieces:ptr | merged:ptr] -> [* | bool]
 word in-order?
     let a n l m in
         0 let last in
@@ -403,8 +407,8 @@ word in-order?
     end
 end
 
-#with-sides [*, text, len, base, ours | theirs] -> [*, text | len]
 # A failure's text with the three files after it.
+[*, text:ptr, len:int, base:ptr, ours:ptr | theirs:ptr] -> [*, text:ptr | len:int]
 word with-sides
     let b o t in
         "\n--- base\n" str_cat b program-text str_cat "\n--- ours\n" str_cat o program-text str_cat
@@ -412,21 +416,21 @@ word with-sides
     end
 end
 
-#full-lines [*, text | len] -> [* | n]
 # How many lines are not blank.
+[*, text:ptr | len:int] -> [* | n:int]
 word full-lines
     lines let l in 0 l strlist_len for i in l i strlist_get trim nip if 1 + end end end
 end
 
-#moved-away [*, base, ours, theirs, o_moved | t_moved] -> [*, piece | flag]
 # One side has the piece, and moved some, and the other removed it.
+[*, base:any, ours:any, theirs:any, o_moved:any | t_moved:any] -> [*, piece:any | bool]
 word moved-away
     let b o t o_moved t_moved in
         o if o else t end o_moved o 0 != and t 0 == and t_moved t 0 != and o 0 == and or
     end
 end
 
-#fuzz-case [* | seed] -> [* | clean]
+[* | seed:int] -> [* | clean:any]
 word fuzz-case
     let seed in
         RNG_SIZE alloc seed xs64_init f_rng! 100 f_next!

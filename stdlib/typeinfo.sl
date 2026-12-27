@@ -30,25 +30,25 @@ import strbuf.sl
 import ct_store.sl
 import plugins/typeinfo.sl
 
-#type_count [*] -> [* | n:int]
 # How many types have type info.
+[*] -> [* | n:int]
 word type_count _type_table tt_count end
 
-#type_at [* | i:int] -> [* | T:TypeInfo]
 # The i-th type, from 0; 0 when there is none.
+[* | i:int] -> [* | T:TypeInfo]
 word type_at _type_table swap tt_at end
 
-#type_find [*, name:ptr | len:int] -> [* | T:TypeInfo]
 # The type of that name; 0 when it has no type info.
+[*, name:ptr | len:int] -> [* | T:TypeInfo]
 word type_find _type_table -rot tt_find end
 
-#show_any [*, sb:ptr, v:any | T:TypeInfo] -> [* | sb:ptr]
 # v, a value of the type T (a struct's or variant's address, an enum's or bits
 # type's number), appended to a strbuf.sl buffer as derive.sl's show writes
 # it: Point(x: 1, y: 2), Color.red, Shape.rect(w: 3, h: 4), Point(nil).  A field
 # that is a struct, an enum or a variant is shown by its type; 16 structs
 # in one another at most.  Of a type without type info (T 0, as type_find gives)
 # it is the number: <no type info: 5>.
+[*, sb:ptr, v:any | T:TypeInfo] -> [* | sb:ptr]
 word show_any
     dup 0 == if drop let sb v in sb "<no type info: " strbuf_append v as int strbuf_append_int ">" strbuf_append end ret end
     TypeShow.size alloc as TypeShow let how:TypeShow in
@@ -58,8 +58,8 @@ word show_any
     end
 end
 
-#print_any [*, v:any | T:TypeInfo] -> [*]
 # show_any, printed as a line.
+[*, v:any | T:TypeInfo] -> [*]
 word print_any
     let v ty in 128 strbuf_new v ty show_any dup strbuf_str puts strbuf_free end
 end
@@ -68,9 +68,9 @@ end
 #  Asking for it
 # ---------------------------------------------------------------------------
 
-#type-info [*] -> [*]
 # type-info [NAME ...]: the types named up to the line's end, or the type
 # read last, have type info.
+[*] -> [*]
 word type-info
     ct-parser-current list-new let t asked in
         begin
@@ -89,8 +89,8 @@ end
 immediate
 compile-only
 
-#type-of [*] -> [*]
 # type-of NAME: the type's record in the table, [* | T:TypeInfo].
+[*] -> [*]
 word type-of
     ct-parser-eof? if "type-of needs a type's name after it" ct-parser-current _ti-fail end
     ct-parser-current ct-parser-consume let t name in
@@ -100,8 +100,8 @@ end
 immediate
 compile-only
 
-#_ti-use [*] -> [*]
 # The program can read the table.
+[*] -> [*]
 word _ti-use
     "typeinfo.used" 1 ct-store-set
     ct-program-events? if _ti-on else _ti-here end

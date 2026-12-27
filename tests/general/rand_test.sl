@@ -6,8 +6,8 @@ import is.sl
 # 54, xorshift64* sequences, unbiased ranges (histograms of fixed seeds),
 # shuffles, random bytes and the entropy seed.
 
-#histogram [*, rng, n, draws | lo] -> [*]
 # Draws `draws` values in lo .. lo+n-1 and prints how often each came up.
+[*, rng:ptr, n:int, draws:int | lo:int] -> [*]
 word histogram
     let rng n draws lo in
         n 8 * alloc let counts in
@@ -25,7 +25,7 @@ word histogram
     end
 end
 
-#show_cells [*, addr | n] -> [*]
+[*, addr:ptr | n:int] -> [*]
 word show_cells
     let a n in
         0 while dup n < do

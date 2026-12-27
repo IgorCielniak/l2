@@ -39,16 +39,16 @@ global __live_out                   # what the compiler says is written here
 global __live_ready                 # 1: the thread has its descriptors
 sized_global __live_buf 512         # a stat's, a line's, a poll's bytes
 
-#__live_patch [* | req] -> [* | status]
 # The request (text, length, path, length, line) taken in: 0 when it is.
+[* | req:any] -> [* | status:any]
 :asm __live_patch {
 extern l2s_live_patch
     call l2s_live_patch
 }
 ;
 
-#__live_note [*, addr | n] -> [*]
 # Why the program cannot be changed, on stderr: it runs without.
+[*, addr:ptr | n:int] -> [*]
 word __live_note
     let a n in
         2 "live: the program cannot be changed while it runs: " syscall.write drop
@@ -57,8 +57,8 @@ word __live_note
     end
 end
 
-#__live_put [*, addr | n] -> [*]
 # Appended to the socket's path.
+[*, addr:ptr | n:int] -> [*]
 word __live_put
     let a n in
         __live_sa 2 + __live_sa_n @ + a n memcpy 2drop
@@ -66,35 +66,35 @@ word __live_put
     end
 end
 
-#__live_put_int [* | n] -> [*]
+[* | n:int] -> [*]
 word __live_put_int
     dup 9 > if dup 10 / __live_put_int end
     10 % '0' + __live_sa 2 + __live_sa_n @ + swap u8!
     __live_sa_n 1 +!
 end
 
-#__live_dir_ok? [* | dir] -> [* | flag]
 # The directory (a C string) is the user's, and only they write in it.
+[* | dir:any] -> [* | bool]
 word __live_dir_ok?
     __live_buf syscall.stat 0 < if 0 ret end
     __live_buf 28 + u32@ syscall.geteuid ==
     __live_buf 24 + u32@ 18 band 0 == and
 end
 
-#live-peer-ok? [*, uid | mine] -> [* | flag]
 # A client of that user may change a program of mine.
+[*, uid:any | mine:any] -> [* | bool]
 word live-peer-ok? == end
 
-#__live_peer? [* | fd] -> [* | flag]
 # Who connected, as the kernel has it, is the program's user.
+[* | fd:any] -> [* | bool]
 word __live_peer?
     __live_buf 16 + 12 !
     1 17 __live_buf __live_buf 16 + syscall.getsockopt 0 < if 0 ret end
     __live_buf 4 + u32@ syscall.geteuid live-peer-ok?
 end
 
-#__live_listen [*] -> [* | fd]
 # The socket, listening (-1, told why: none).
+[*] -> [* | fd:any]
 word __live_listen
     "XDG_RUNTIME_DIR" getenv not if 2drop "XDG_RUNTIME_DIR is not set" __live_note -1 ret end
     let d dn in
@@ -117,9 +117,9 @@ word __live_listen
     end
 end
 
-#__live_field [*, i, n | k] -> [* | value]
 # The number k fields after the one that ends at i, in the n bytes read
 # (-1: none).
+[*, i:int, n:int | k:any] -> [* | value:int]
 word __live_field
     0 0
     let i n k v found in
@@ -135,10 +135,10 @@ word __live_field
     end
 end
 
-#__live_ended [*] -> [* | status]
 # The exit status the program ends with when this thread is its last (-1:
 # it is not): main's thread has ended (its state Z in /proc/self/stat, the
 # status there too) and no other is left.
+[*] -> [* | status:int]
 word __live_ended
     "/proc/self/stat" drop O_RDONLY O_CLOEXEC bor 0 syscall.open
     let fd in
@@ -162,7 +162,7 @@ word __live_ended
     end
 end
 
-#__live_send [*, fd, addr | n] -> [*]
+[*, fd:any, addr:ptr | n:int] -> [*]
 word __live_send
     let fd a n in
         while n 0 > do
@@ -173,8 +173,8 @@ word __live_send
     end
 end
 
-#__live_read [*, fd, addr | n] -> [* | ok]
 # n bytes read.
+[*, fd:any, addr:ptr | n:int] -> [* | ok:bool]
 word __live_read
     let fd a n in
         while n 0 > do
@@ -186,8 +186,8 @@ word __live_read
     1
 end
 
-#__live_num [* | at] -> [*, value | at']
 # A number of the first line and the place after it and one byte (-1: none).
+[* | at:any] -> [*, value:int | at:any]
 word __live_num
     0 0
     let p v k in
@@ -199,9 +199,9 @@ word __live_num
     end
 end
 
-#__live_answer [*, fd | status] -> [*]
 # The status and what the compiler said: in one piece, as the program, which
 # goes on meanwhile, may end after any (its new code is in force by now).
+[*, fd:any | status:any] -> [*]
 word __live_answer
     __live_out @ 0 SEEK_END syscall.lseek 0 max
     let fd status n in
@@ -217,8 +217,8 @@ word __live_answer
     end
 end
 
-#__live_request [* | fd] -> [*]
 # A client's request read, taken in and answered.
+[* | fd:any] -> [*]
 word __live_request
     let fd in
         # (one that stops sending does not hold the others up for good)
@@ -258,9 +258,9 @@ word __live_request
     end
 end
 
-#__live_own [* | fd] -> [* | fd]
 # This thread's descriptors (its own: see live-start): the socket's, and the
 # compiler's output for 1 and 2; none of the program's.
+[* | fd:any] -> [* | fd:int]
 word __live_own
     let fd in
         fd 3 != if fd 3 O_CLOEXEC syscall.dup3 drop end
@@ -278,8 +278,8 @@ word __live_own
     end
 end
 
-#__live_main [* | fd] -> [*]
 # The thread.
+[* | fd:int] -> [*]
 word __live_main
     __live_own
     __live_ready 1 atomic_store
@@ -307,8 +307,8 @@ word __live_main
     end
 end
 
-#live-start [*] -> [*]
 # Listens, from a thread of its own; the program's main runs after it.
+[*] -> [*]
 word live-start
     __live_pid syscall.getpid !
     __live_sa AF_UNIX u16!
@@ -328,8 +328,8 @@ word live-start
     end
 end
 
-#live-stop [*] -> [*]
 # The socket's file removed, as the program ends (main has returned).
+[*] -> [*]
 word live-stop
     # (not by a process the program made)
     syscall.getpid __live_pid @ == if __live_sa 2 + syscall.unlink drop end

@@ -24,7 +24,7 @@ import build.sl
 import short_circuit.sl
 import is.sl
 
-#usage [*] -> [*]
+[*] -> [*]
 word usage
     "usage: ./build.sh [-f] [-j N] [--list] [NAME=VALUE...] [TARGET...] [-- ARGUMENTS]
 
@@ -71,8 +71,8 @@ end
 #  Options and helpers
 # ---------------------------------------------------------------------------
 
-#option [*, name, name_len, default | default_len] -> [*, addr | len]
 # NAME=VALUE's value, or the default when it is not given or empty.
+[*, name:ptr, name_len:int, default:ptr | default_len:int] -> [*, addr:ptr | len:int]
 word option
     let na nn da dn in
         na nn build-option
@@ -80,8 +80,8 @@ word option
     end
 end
 
-#env-option [*, name, name_len, default | default_len] -> [*, addr | len]
 # The same, the environment's before the default.
+[*, name:ptr, name_len:int, default:ptr | default_len:int] -> [*, addr:ptr | len:int]
 word env-option
     let na nn da dn in
         na nn getenv
@@ -89,35 +89,35 @@ word env-option
     end
 end
 
-#compiler [*] -> [*, addr | len]
 # The l2s that builds all but itself.
+[*] -> [*, addr:ptr | len:int]
 word compiler "L2S" "selfhost/l2s" option path_abs end
 
-#prefix [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word prefix "PREFIX" "/usr/local" env-option end
 
-#share [*] -> [*, addr | len]
 # Where an install has the stdlib, l2s and the tools.
+[*] -> [*, addr:ptr | len:int]
 word share "SHARE" prefix "/share/l2" str_cat option end
 
-#dest [*, path | path_len] -> [*, addr | len]
 # A path of an install, under DESTDIR.
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word dest "DESTDIR" "" env-option 2swap path_join end
 
-#fail [*, addr | len] -> [*]
 # "build: " and the text on stderr, and exit 1.
+[*, addr:ptr | len:int] -> [*]
 word fail "build: " 2swap str_cat eputs 1 exit end
 
-#check [*, res, what | what_len] -> [*]
 # Fails, naming what was tried, for a result that is not 0.
+[*, res:int, what:ptr | what_len:int] -> [*]
 word check
     let res wa wn in
         res if wa wn " failed (" str_cat res int>str str_cat ")" str_cat fail end
     end
 end
 
-#run [* | sl] -> [*]
 # Runs the command (a string list); fails when it does.
+[* | sl:ptr] -> [*]
 word run
     let sl in
         sl build-run
@@ -126,9 +126,9 @@ word run
     end
 end
 
-#put [*, from, from_len, to, to_len | mode] -> [*]
 # Copies the file with the mode, making the directory; a file there, which
 # may be running, is replaced, not written to.
+[*, from:ptr, from_len:int, to:ptr, to_len:int | mode:int] -> [*]
 word put
     let f fn t tn mode in
         t tn ".new" str_cat
@@ -140,13 +140,13 @@ word put
     end
 end
 
-#write-text [*, path, path_len, text | text_len] -> [*]
+[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [*]
 word write-text
     let p pn a n in p pn a n file_write 0 min "writing " p pn str_cat check end
 end
 
-#same-files? [*, a, a_len, b | b_len] -> [* | flag]
 # The files are there and byte for byte the same.
+[*, a:ptr, a_len:int, b:ptr | b_len:int] -> [* | bool]
 word same-files?
     let a an b bn in
         a an file_size b bn file_size != if 0 ret end
@@ -163,9 +163,9 @@ end
 #  l2s and its library
 # ---------------------------------------------------------------------------
 
-#l2s-stage [*, by, by_len, dir, dir_len, out, out_len | seed?] -> [* | code]
 # One stage: l2s.sl built by the l2s BY, at -O3 (the seed may know less of
 # kinds than the stdlib does).
+[*, by:ptr, by_len:int, dir:ptr, dir_len:int, out:ptr, out_len:int | seed?:bool] -> [* | code:int]
 word l2s-stage
     let b bn d dn o on first in
         compilation-new b bn compilation-compiler
@@ -181,9 +181,9 @@ word l2s-stage
     end
 end
 
-#build-l2s [*] -> [* | code]
 # selfhost/l2s, the fixed point: each stage builds the next, from the seed
 # on, until one is the same as what built it (within five).
+[*] -> [* | code:int]
 word build-l2s
     "SEED" "selfhost/seed/l2s" option
     "STAGES" "" option
@@ -216,16 +216,16 @@ word build-l2s
     end
 end
 
-#root-text [*, tree | tree_len] -> [*, addr | len]
 # l2s_root.sl's text: the tree eval'd code imports the stdlib from, unless
 # L2_ROOT names one.
+[*, tree:ptr | tree_len:int] -> [*, addr:ptr | len:int]
 word root-text
-    let t tn in "word l2s-root-dir \"" t tn str_cat "/\" end\n" str_cat end
+    let t tn in "[*] -> [* | dir:str]\nword l2s-root-dir \"" t tn str_cat "/\" end\n" str_cat end
 end
 
-#library-of [*, dir, dir_len, name, name_len, source, source_len | level] -> [* | c]
 # A compilation of the library selfhost/SOURCE to DIR/NAME.  --library-dce:
 # it has what its entries reach.
+[*, dir:ptr, dir_len:int, name:ptr, name_len:int, source:ptr, source_len:int | level:int] -> [* | c:ptr]
 word library-of
     let d dn na nn sa sn level in
         compilation-new compiler compilation-compiler
@@ -243,17 +243,17 @@ word library-of
     end
 end
 
-#library [*, dir, dir_len, name | name_len] -> [* | c]
 # l2s's library, at -O3: it compiles what it is given faster.
+[*, dir:ptr, dir_len:int, name:ptr | name_len:int] -> [* | c:ptr]
 word library "libl2s.sl" 3 library-of end
 
-#static [* | c] -> [* | c]
 # For L2 programs, whose runtime it uses.
+[* | c:ptr] -> [* | c:ptr]
 word static "static" compilation-artifact "--extern-runtime" compilation-argument end
 
-#redefines? [* | c] -> [* | flag]
 # A word of libl2s.sl's has l2s's name by chance, and took the place of
 # l2s's everywhere.
+[* | c:ptr] -> [* | bool]
 word redefines?
     let c in
         c compilation-diagnostic-count for i in
@@ -263,9 +263,9 @@ word redefines?
     end
 end
 
-#libraries [*, dir, dir_len, tree, tree_len | list] -> [* | code]
 # Runs the libraries' compilations, at once, in DIR, for a stdlib in TREE,
 # and frees them.
+[*, dir:ptr, dir_len:int, tree:ptr, tree_len:int | list:ptr] -> [* | code:bool]
 word libraries
     let d dn t tn list in
         d dn "/libl2s" str_cat mkdir_p "making " d dn str_cat check
@@ -289,11 +289,11 @@ word libraries
     end
 end
 
-#all-libraries [*, dir, dir_len, tree | tree_len] -> [* | code]
 # DIR/libl2s.a, the compiler alone (it is linked into every program with an
 # eval); DIR/libl2s-live.a, --live's, the compiler and the words that take
 # definitions into a running program; and DIR/libl2s.so, for C and Python
 # hosts, with l2_cli.
+[*, dir:ptr, dir_len:int, tree:ptr | tree_len:int] -> [* | code:bool]
 word all-libraries
     let d dn t tn in
         d dn t tn
@@ -306,29 +306,29 @@ word all-libraries
     end
 end
 
-#libs-dir [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word libs-dir "LIB_DIR" "build" option path_abs end
 
-#libs-root [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word libs-root "LIB_ROOT" "." option path_abs end
 
-#build-libs-full [*] -> [* | code]
+[*] -> [* | code:bool]
 word build-libs-full
     libs-dir libs-root 1 da_new
     libs-dir "libl2s-full.a" library static "L2S_CLI" compilation-define da_push
     libraries
 end
 
-#symlink [*, target, target_len, link | link_len] -> [*]
 # A symbolic link to the target, in the place of one that is there.
+[*, target:ptr, target_len:int, link:ptr | link_len:int] -> [*]
 word symlink
     let t tn l ln in
         strlist_new "ln" strlist_push "-sfn" strlist_push t tn strlist_push l ln strlist_push run
     end
 end
 
-#copy-libs [*] -> [* | code]
 # libl2, the name programs and hosts link, and its old name, libl2eval.
+[*] -> [* | code:int]
 word copy-libs
     libs-dir "/" str_cat
     let d dn in
@@ -344,38 +344,38 @@ end
 #  Commands
 # ---------------------------------------------------------------------------
 
-#run-with-arguments [* | sl] -> [* | code]
 # Runs the command (a string list) with the arguments after --.
+[* | sl:ptr] -> [* | code:int]
 word run-with-arguments
     build-arguments
     let more in more strlist_len for i in more i strlist_get strlist_push end end
     build-run
 end
 
-#run-test [*] -> [* | code]
+[*] -> [* | code:int]
 word run-test
     strlist_new "bash" strlist_push "tools/l2tests/run.sh" strlist_push "tools/l2test.sl" strlist_push
     "--" strlist_push "--compiler" strlist_push compiler strlist_push run-with-arguments
 end
 
-#run-matrix [*] -> [* | code]
+[*] -> [* | code:int]
 word run-matrix strlist_new "build/l2matrix" strlist_push run-with-arguments end
 
-#version [*] -> [*, addr | len]
 # There are no version numbers: the commit is the version (a source package,
 # which has no git, has it in selfhost/COMMIT).
+[*] -> [*, addr:ptr | len:int]
 word version
     "selfhost/COMMIT" file_read if trim ret end 2drop
     "git rev-parse --short=12 HEAD 2>/dev/null || echo unknown" shell_output drop trim
     dirty? if "-dirty" str_cat end
 end
 
-#dirty? [*] -> [* | flag]
 # Whether a file git knows is changed.
+[*] -> [* | bool]
 word dirty? "git status --porcelain --untracked-files=no 2>/dev/null" shell_output drop trim nip 0 != end
 
-#copy-tree [* | name | name_len] -> [*]
 # The directory of the repository into the install's share directory.
+[*, name:ptr | name_len:int] -> [*]
 word copy-tree
     let n nn in
         strlist_new "cp" strlist_push "-r" strlist_push n nn strlist_push share dest "/" str_cat strlist_push run
@@ -384,7 +384,7 @@ word copy-tree
     end
 end
 
-#pkg-config-text [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word pkg-config-text
     "prefix=" prefix str_cat
     "\nlibdir=${prefix}/lib\nincludedir=${prefix}/include\n\nName: libl2\nDescription: the L2 compiler, compile-time VM and eval runtime\nVersion: " str_cat
@@ -394,12 +394,12 @@ end
 # (each word of a list of names, at one spacing)
 const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2reduce l2upgrade l2migrate l2top l2dbview l2mux l2find l2doctor"
 
-#git-line [*, args | args_len] -> [*, addr | len]
 # git's answer, "" when it has none.
+[*, args:ptr | args_len:int] -> [*, addr:ptr | len:int]
 word git-line "git " 2swap str_cat " 2>/dev/null" str_cat shell_output if 2drop "" else trim end end
 
-#without-login [*, url | url_len] -> [*, addr | len]
 # https://NAME:PASSWORD@HOST/... without what is before the @.
+[*, url:ptr | url_len:int] -> [*, addr:ptr | len:int]
 word without-login
     let u un in
         u un "http" starts_with? not if u un ret end
@@ -417,9 +417,9 @@ word without-login
     end
 end
 
-#origin [*] -> [*, url, url_len, branch | branch_len]
 # Where `l2 upgrade` looks for newer commits: the remote of the branch that
 # is checked out (else origin, else this repository) and the branch there.
+[*] -> [*, url:ptr, url_len:int, branch:ptr | branch_len:int]
 word origin
     "symbolic-ref --short HEAD" git-line
     let b bn in
@@ -441,10 +441,10 @@ end
 # What an install puts outside of SHARE.
 const INSTALLED_FILES "bin/l2 bin/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2s.1 share/man/man1/l2.1"
 
-#install-record [*] -> [*, addr | len]
 # What `l2 upgrade` has to know of an install: how it came here, its
 # directories, its files outside of SHARE and its commit, and where its
 # source is from.  A package's says whose it is.
+[*] -> [*, addr:ptr | len:int]
 word install-record
     "by " "BY" "build.sh" option str_cat "\nprefix " str_cat prefix str_cat "\nshare " str_cat share str_cat
     "\ncommit " str_cat "rev-parse HEAD" git-line 2dup nip 0 == if 2drop version end str_cat dirty? if "-dirty" str_cat end
@@ -454,7 +454,7 @@ word install-record
     end
 end
 
-#install [*] -> [* | code]
+[*] -> [* | code:int]
 word install
     # (directories 755, texts 644, whatever the user's umask)
     0o022 syscall.umask drop
@@ -508,8 +508,8 @@ word install
     0
 end
 
-#uninstall [*] -> [* | code]
 # (l2c and its page: of an install from before the compiler in C was removed)
+[*] -> [* | code:int]
 word uninstall
     INSTALLED_FILES " bin/l2c share/man/man1/l2c.1" str_cat split_ws
     let l in l strlist_len for i in
@@ -528,9 +528,9 @@ end
 #  Packages
 # ---------------------------------------------------------------------------
 
-#package-version [* | changes] -> [*, addr | len]
 # A version for package managers, which must see that a later commit is
 # newer: 0.rCOMMITS.HASH, and .dirty for a tree with changes (when asked).
+[* | changes:int] -> [*, addr:ptr | len:int]
 word package-version
     dirty? and "rev-list --count HEAD" git-line
     let changed n nn in
@@ -540,18 +540,18 @@ word package-version
     end
 end
 
-#packager [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word packager "MAINTAINER" "The L2 project <l2@localhost>" option end
 
-#as-package [* | sl] -> [* | sl]
 # The options of an install where a distribution wants it.
+[* | sl:ptr] -> [* | sl:ptr]
 word as-package
     "PREFIX=/usr" strlist_push "SHARE=/usr/lib/l2" strlist_push
     "L2S" build-option if "L2S=" 2swap str_cat strlist_push else 2drop end
     "KEEP" build-option if "KEEP=" 2swap str_cat strlist_push else 2drop end
 end
 
-#make-deb [*] -> [* | code]
+[*] -> [* | code:int]
 word make-deb
     "build/pkg/deb" rm_tree ignore
     "build/pkg/deb" mkdir_p "making build/pkg/deb" check
@@ -578,7 +578,7 @@ word make-deb
     0
 end
 
-#make-arch [*] -> [* | code]
+[*] -> [* | code:int]
 word make-arch
     "build/pkg/arch" rm_tree ignore
     "build/pkg/arch" mkdir_p "making build/pkg/arch" check
@@ -607,7 +607,7 @@ word make-arch
     0
 end
 
-#clean [*] -> [* | code]
+[*] -> [* | code:int]
 word clean
     "build/install" rm_tree ignore "build/man" rm_tree ignore "build/pkg" rm_tree ignore
     0
@@ -617,16 +617,16 @@ end
 #  The targets
 # ---------------------------------------------------------------------------
 
-#by-l2s [* | t] -> [* | t]
 # The last target is made by l2s: again when l2s, or the stdlib, changed.
+[* | t:ptr] -> [* | t:ptr]
 word by-l2s
     "L2S" build-option nip nip if compiler target-input else "l2s" target-dep end
     "stdlib/**/*.sl" build-glob target-inputs
 end
 
-#with-imports [*, files, path | path_len] -> [* | files]
 # The string list with the file, if there is one, and what it imports from
 # its own directory and libs/, and those files import.
+[*, files:ptr, path:ptr | path_len:int] -> [* | files:ptr]
 word with-imports
     let files p pn in
         files p pn strlist_contains? p pn exists? not or if files ret end
@@ -657,9 +657,9 @@ word with-imports
     end
 end
 
-#program-at [*, t, name, name_len, source, source_len, output, output_len, level | level_len] -> [* | t]
 # A program of the repository, built at the level ("-O3", or "" for the
 # compiler's default), again when a file it imports changed.
+[*, t:ptr, name:ptr, name_len:int, source:ptr, source_len:int, output:ptr, output_len:int, level:ptr | level_len:int] -> [* | t:ptr]
 word program-at
     let t na nn sa sn oa on fa fn in
         t na nn
@@ -670,42 +670,42 @@ word program-at
     end
 end
 
-#program [*, t, name, name_len, source, source_len, output | output_len] -> [* | t]
+[*, t:ptr, name:ptr, name_len:int, source:ptr, source_len:int, output:ptr | output_len:int] -> [* | t:ptr]
 word program "" program-at end
 
-#fast-tool [*, t, name | name_len] -> [* | t]
 # The program tools/NAME.sl as build/NAME, built with -O3: one that works on
 # whole files while its user waits.
+[*, t:ptr, name:ptr | name_len:int] -> [* | t:ptr]
 word fast-tool
     let t na nn in
         t na nn "tools/" na nn str_cat ".sl" str_cat "build/" na nn str_cat "-O3" program-at
     end
 end
 
-#tool [*, t, name | name_len] -> [* | t]
 # The program tools/NAME.sl as build/NAME.
+[*, t:ptr, name:ptr | name_len:int] -> [* | t:ptr]
 word tool
     let t na nn in
         t na nn "tools/" na nn str_cat ".sl" str_cat "build/" na nn str_cat program
     end
 end
 
-#deps [*, t, names | names_len] -> [* | t]
 # The last target depends on each of the targets named.
+[*, t:ptr, names:ptr | names_len:int] -> [* | t:ptr]
 word deps
     split_ws
     let l in l strlist_len for i in l i strlist_get target-dep end l strlist_free end
 end
 
-#library-target [*, t, name, name_len | fn] -> [* | t]
 # A target made from l2s's sources by l2s, with the options here.
+[*, t:ptr, name:ptr, name_len:int | fn:Quot] -> [* | t:ptr]
 word library-target
     target-add by-l2s "selfhost/*.sl" build-glob target-inputs "libs/l2cache.sl" target-input "build.sl" target-input
 end
 
-#l2s-target [* | t] -> [* | t]
 # l2s: when it is missing or older than its sources, the stdlib or the
 # seed (with KEEP=1 only when missing).
+[* | t:ptr] -> [* | t:ptr]
 word l2s-target
     "l2s" q( build-l2s ) target-add "OUT" "selfhost/l2s" option target-output
     "KEEP" "0" option "0" streq if
@@ -714,14 +714,14 @@ word l2s-target
     end
 end
 
-#installed-root? [*] -> [* | flag]
 # The install's library is there and has the stdlib of this PREFIX.
+[*] -> [* | bool]
 word installed-root?
     "build/install/libl2s/l2s_root.sl" file_read
     let a n ok in ok and-if a n share root-text streq end end
 end
 
-#targets [*] -> [* | t]
+[*] -> [* | t:ptr]
 word targets
     targets-new
     "all" 0 target-add "l2s libs tools bin" deps
@@ -800,8 +800,8 @@ word targets
     "clean" q( clean ) target-add
 end
 
-#check-options [*] -> [*]
 # --help, and an error for an option there is not.
+[*] -> [*]
 word check-options
     argc 1 - for i in
         i 1 + arg

@@ -5,40 +5,40 @@ import stdlib.sl
 # sure to make it: the loop that may run no times, and the one that writes
 # before it, keep theirs (a division by 0 there would come too early).
 
-#gcd [*, a | b] -> [* | c]
+[*, a:int | b:int] -> [* | c:int]
 word gcd
     while dup 0 != do swap over % end drop
 end pure noinline
 
-#dm [*, a | b] -> [* | q+r]
+[*, a:int | b:int] -> [* | any]
 word dm 2dup / >r % r> + end pure noinline
 
-#twice [*, a | b] -> [* | c]
+[*, a:int | b:int] -> [* | c:any]
 word twice
     let a b in a b gcd a b gcd 10 * + end
 end noinline
 
-#sum [*, a, b | n] -> [* | s]
+[*, a:int, b:int | n:int] -> [* | s:any]
 word sum
     let a b n in 0 n 1 + for a b dm + end end
 end noinline
 
-#nested [*, a, b | n] -> [* | s]
+[*, a:int, b:int | n:int] -> [* | s:any]
 word nested
     let a b n in 0 n for 3 for a b dm + end end end
 end noinline
 
-#maybe [*, a, b | n] -> [* | s]
+[*, a:int, b:int | n:int] -> [* | s:any]
 word maybe
     let a b n in 0 n for r@ 100 == if a b dm + end end end
 end noinline
 
-#says [*, a, b | n] -> [* | s]
+[*, a:int, b:int | n:int] -> [* | s:any]
 word says
     let a b n in 0 n for r@ puti cr a b dm + end end
 end noinline
 
-#until [*, a, b | n] -> [* | s]
+[*, a:int, b:int | n:int] -> [* | s:any]
 word until
     let a b n in
         0 0

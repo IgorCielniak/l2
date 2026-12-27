@@ -36,7 +36,7 @@
 # Any other letter is copied with its %.
 #
 # %v prints a value by its kind.  With a literal format right before the
-# call, the compiler knows the kind (an effect comment's NAME:KIND, a let
+# call, the compiler knows the kind (an effect's NAME:KIND, a let
 # name's, `as KIND`) and picks the way:
 #
 #   word report let p:Point c:Color in p c 1.5 "%v is %v, %v\n" printf end end
@@ -45,7 +45,7 @@
 # an integer as %d, a ptr as %p, a str as %s (its two cells), a float as the
 # shortest text that reads back as it, or as %f with a precision; a value of
 # a type with a show word (derive.sl's `derive show`, or one of your own,
-# NAME.show [*, sb:ptr | v] -> [* | sb:ptr]) as that writes it; an enum's
+# NAME.show [*, sb:ptr | v:any] -> [* | sb:ptr]) as that writes it; an enum's
 # or a bit set's without one by its name.  A kind that is not known is an
 # error.  In a format that is not a literal %v takes two cells: the value
 # and the address of its show word (`p &Point.show fmt printf`).  Its width
@@ -62,8 +62,8 @@ import is.sl
 #  Parsing a placeholder
 # ---------------------------------------------------------------------------
 
-#__fmt_flag_bit [* | c:byte] -> [* | bit:int]
 # The bit of a flag character, 0 for any other.
+[* | c:int] -> [* | bit:int]
 word __fmt_flag_bit
     match
         ['-'] => 1
@@ -75,9 +75,9 @@ word __fmt_flag_bit
     end
 end
 
-#__fmt_size [*, fa:ptr, fl:int | i:int] -> [*, next:int | n:int]
 # The number the digits from index i on are (0 when there are none), at most
 # 16777216, and the index after them.
+[*, fa:ptr, fl:int | i:int] -> [*, next:int | n:int]
 word __fmt_size
     0 let fa fl i n in
         while i fl < and-if fa i + u8@ '0' - 10 u< end do
@@ -88,13 +88,13 @@ word __fmt_size
     end
 end
 
-#__fmt_parse [*, fa:ptr, fl:int | i:int] -> [*, next:int, conv:int, opts:int, width:int | prec:int]
 # Reads the placeholder whose text starts at index i, just after its '%':
 # the flags (a bit set: 1 '-', 2 '0', 4 '+', 8 ' ', 16 '#'), the width (0
 # when absent, -2 for '*'), the precision (-1 when absent, -2 for '*'), C's
 # length modifiers (h l L q j z t: passed over) and the conversion letter
 # (0 when the format ends first); next is the index after the placeholder.
 # (A width or a precision is 16777216 at most.)
+[*, fa:ptr, fl:int | i:int] -> [*, next:int, conv:int, opts:int, width:int | prec:int]
 word __fmt_parse
     0 0 -1 0 let fa fl i opts width prec c in
         begin
@@ -131,8 +131,8 @@ word __fmt_parse
     end
 end
 
-#__fmt_conv_cells [* | conv:int] -> [* | cells:int]
 # The argument cells a conversion letter takes.
+[* | conv:int] -> [* | cells:int]
 word __fmt_conv_cells
     match
         ['s' | 'v'] => 2
@@ -142,8 +142,8 @@ word __fmt_conv_cells
     end
 end
 
-#fmt_cells [*, fmt_addr:ptr | fmt_len:int] -> [* | n:int]
 # The number of argument cells the format takes.
+[*, fmt_addr:ptr | fmt_len:int] -> [* | n:int]
 word fmt_cells
     0 0 let fa fl i n in
         while i fl < do
@@ -167,8 +167,8 @@ end
 #  Output pieces
 # ---------------------------------------------------------------------------
 
-#__fmt_repeat [*, sb:ptr, byte:byte | count:int] -> [* | sb:ptr]
 # Appends count copies of byte.
+[*, sb:ptr, byte:int | count:int] -> [* | sb:ptr]
 word __fmt_repeat
     let sb b count in
         count 0 > if
@@ -180,9 +180,9 @@ word __fmt_repeat
     end
 end
 
-#__fmt_padded [*, sb:ptr, addr:ptr, len:int, opts:int | width:int] -> [* | sb:ptr]
 # Appends the string, padded with spaces to the width (on the right with
 # the '-' flag, else on the left).
+[*, sb:ptr, addr:ptr, len:int, opts:int | width:int] -> [* | sb:ptr]
 word __fmt_padded
     let sb a len opts width in
         width len - 0 max
@@ -196,9 +196,9 @@ word __fmt_padded
     end
 end
 
-#__fmt_put_digits [*, sb:ptr, n, base:int | upper:flag] -> [* | sb:ptr]
 # Appends the digits of the unsigned n in base, in upper case when upper
 # is nonzero.
+[*, sb:ptr, n:int, base:int | upper:bool] -> [* | sb:ptr]
 word __fmt_put_digits
     # what a digit past 9 adds to its value: 'A' - 10 or 'a' - 10 (computed,
     # not read from a string: at compile time a string literal is one
@@ -222,9 +222,9 @@ word __fmt_put_digits
     end
 end
 
-#__fmt_base [* | conv:int] -> [* | base:int]
 # The number base of a conversion letter: 16 for x, X and p, 8 for o, 2
 # for b, else 10.
+[* | conv:int] -> [* | base:int]
 word __fmt_base
     match
         ['x' | 'X' | 'p'] => 16
@@ -234,9 +234,9 @@ word __fmt_base
     end
 end
 
-#__fmt_prefix [*, conv:int, opts:int | n] -> [*, addr:ptr | len:int]
 # The text before the digits: 0x for %p, and with the '#' flag 0x, 0X, 0b
 # or 0 before a nonzero %x, %X, %b or %o.
+[*, conv:int, opts:int | n:int] -> [*, addr:ptr | len:int]
 word __fmt_prefix
     let conv opts n in
         conv 112 == if
@@ -255,9 +255,9 @@ word __fmt_prefix
     end
 end
 
-#__fmt_number [*, sb:ptr, n, conv:int, opts:int | width:int] -> [* | sb:ptr]
 # Appends the number n for the conversion letter conv, with its sign or
 # prefix, padded to the width.
+[*, sb:ptr, n:int, conv:int, opts:int | width:int] -> [* | sb:ptr]
 word __fmt_number
     let sb n conv opts width in
         # the sign: '-' for a negative %d or %i (whose magnitude is then
@@ -297,10 +297,10 @@ word __fmt_number
 end
 wrapping
 
-#__fmt_float [*, sb:ptr, x:float, conv:int, opts:int, width:int | prec:int] -> [* | sb:ptr]
 # Appends the double x for %f, %e or %g (upper case for %F, %E, %G), with
 # its sign, padded to the width (with zeros after the sign for the '0'
 # flag, unless x is infinite or a NaN).
+[*, sb:ptr, x:float, conv:int, opts:int, width:int | prec:int] -> [* | sb:ptr]
 word __fmt_float
     let sb x conv opts width prec in
         prec 0 < if 6 prec! end
@@ -336,8 +336,8 @@ word __fmt_float
     end
 end
 
-#__fmt_char [*, sb:ptr, byte:byte, opts:int | width:int] -> [* | sb:ptr]
 # Appends one byte, padded with spaces to the width.
+[*, sb:ptr, byte:int, opts:int | width:int] -> [* | sb:ptr]
 word __fmt_char
     let sb b opts width in
         width 1 - 0 max
@@ -350,9 +350,9 @@ word __fmt_char
     end
 end
 
-#__fmt_shown [*, sb:ptr, v, show:ptr, opts:int, width:int | prec:int] -> [* | sb:ptr]
-# Appends the value v as its word show [*, sb:ptr | v] -> [* | sb:ptr]
+# Appends the value v as its word show
 # writes it, cut to the precision and padded as a string.
+[*, sb:ptr, v:any, show:ptr(sb:ptr v:any -> sb:ptr), opts:int, width:int | prec:int] -> [* | sb:ptr]
 word __fmt_shown
     let sb v show opts width prec in
         width 0 == prec 0 < and if sb v show call ret end
@@ -367,11 +367,11 @@ end
 # What the compiler puts after a %v's value in a call with a literal format,
 # where the value's kind has no show word of its own.
 
-#_fmt_show_float [*, sb:ptr | x] -> [* | sb:ptr]
+[*, sb:ptr | any] -> [* | sb:ptr]
 word _fmt_show_float as float f>str_short strbuf_append end
 
-#_fmt_show_name [*, sb:ptr, v:int | name:str] -> [* | sb:ptr]
 # The name of an enum's value or a bit set's, a number when it has none.
+[*, sb:ptr, v:int | name:str] -> [* | sb:ptr]
 word _fmt_show_name
     let sb v name:str in
         name nip if sb name strbuf_append else sb v strbuf_append_int end
@@ -382,15 +382,15 @@ end
 #  Formatting
 # ---------------------------------------------------------------------------
 
-#__fmt_arg [*, n:int, k:int | extra:int] -> [* | x]
 # Argument cell k (0 is the first, deepest one) of n, when `extra` cells
 # lie on top of the arguments.
+[*, n:int, k:int | extra:int] -> [* | any]
 word __fmt_arg
     -rot - 1 - + pick
 end
 
-#_fmt_into [*, args ..., fmt_addr:ptr, fmt_len:int | sb:ptr] -> [*]
 # Appends the formatted text to sb and drops the arguments.
+[*, args ..., fmt_addr:ptr, fmt_len:int | sb:ptr] -> [*]
 word _fmt_into
     >r 2dup fmt_cells r> 0 0
     let fa fl n sb i k in
@@ -462,25 +462,25 @@ word _fmt_into
 end
 wrapping
 
-#strbuf_printf [*, sb:ptr, args ..., fmt_addr:ptr | fmt_len:int] -> [* | sb:ptr]
 # Appends the formatted text to the strbuf.
+[*, sb:ptr, args ..., fmt_addr:ptr | fmt_len:int] -> [* | sb:ptr]
 word strbuf_printf
     2dup fmt_cells 2 + pick
     _fmt_into
 end
 takes-format
 
-#sprintf [*, args ..., fmt_addr:ptr | fmt_len:int] -> [*, own addr:ptr | len:int]
 # The formatted text as a new string (NUL-terminated); free it with
 # str_free.
+[*, args ..., fmt_addr:ptr | fmt_len:int] -> [*, own addr:ptr | len:int]
 word sprintf
     64 strbuf_new dup >r _fmt_into r>
     strbuf_detach
 end
 takes-format
 
-#dprintf [*, fd:Fd, args ..., fmt_addr:ptr | fmt_len:int] -> [*]
 # Writes the formatted text to the descriptor fd.
+[*, fd:Fd, args ..., fmt_addr:ptr | fmt_len:int] -> [*]
 word dprintf
     64 strbuf_new dup >r _fmt_into r>
     let fd sb in
@@ -490,10 +490,10 @@ word dprintf
 end
 takes-format
 
-#bprintf [*, buf:ptr, cap:int, args ..., fmt_addr:ptr | fmt_len:int] -> [* | n:int]
 # Writes the formatted text to the cap bytes at buf, as C's snprintf: at
 # most cap - 1 bytes and a NUL (nothing for a cap of 0); n is the whole
 # text's length, so n >= cap means it was cut.
+[*, buf:ptr, cap:int, args ..., fmt_addr:ptr | fmt_len:int] -> [* | n:int]
 word bprintf
     64 strbuf_new dup >r _fmt_into r>
     let buf cap sb in
@@ -508,8 +508,8 @@ word bprintf
 end
 takes-format
 
-#printf [*, args ..., fmt_addr:ptr | fmt_len:int] -> [*]
 # Writes the formatted text to stdout.
+[*, args ..., fmt_addr:ptr | fmt_len:int] -> [*]
 word printf
     64 strbuf_new dup >r _fmt_into r>
     dup strbuf_str 1 -rot write_all ignore
@@ -517,8 +517,8 @@ word printf
 end
 takes-format
 
-#eprintf [*, args ..., fmt_addr:ptr | fmt_len:int] -> [*]
 # Writes the formatted text to stderr.
+[*, args ..., fmt_addr:ptr | fmt_len:int] -> [*]
 word eprintf
     64 strbuf_new dup >r _fmt_into r>
     dup strbuf_str 2 -rot write_all ignore
@@ -526,10 +526,10 @@ word eprintf
 end
 takes-format
 
-#dief [*, args ..., fmt_addr:ptr | fmt_len:int] -> [*]
 # io.sl's die with a formatted message: "error: ", the text and a newline
 # on stderr, then exit status 1.
 #   i n "list index %d out of range (length %d)" dief
+[*, args ..., fmt_addr:ptr | fmt_len:int] -> [*]
 word dief
     64 strbuf_new "error: " strbuf_append
     dup >r _fmt_into r>
@@ -539,8 +539,8 @@ word dief
 end
 noreturn takes-format
 
-#bw_printf [*, bw:ptr, args ..., fmt_addr:ptr | fmt_len:int] -> [* | bw:ptr]
 # Appends the formatted text to a bufio writer.
+[*, bw:ptr, args ..., fmt_addr:ptr | fmt_len:int] -> [* | bw:ptr]
 word bw_printf
     64 strbuf_new dup >r _fmt_into r>
     swap over strbuf_str bw_write

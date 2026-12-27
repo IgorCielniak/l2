@@ -19,21 +19,21 @@ global bad
 global LETTERS    # 15 bytes: letters and the bytes around them
 global ESCAPED    # 11 bytes: some a string literal escapes
 
-#rnd [* | n:int] -> [* | x:int]
+[* | n:int] -> [* | int]
 word rnd
     seed @ 6364136223846793005 * 1442695040888963407 + dup seed!
     33 shr swap %
 end
 wrapping
 
-#fail [*, n:int, name:ptr | len:int] -> [*]
+[*, n:int, name:ptr | len:int] -> [*]
 word fail
     bad @ 20 < if write_buf " " write_buf puti cr else 2drop drop end
     bad 1 +!
 end
 
-#text [*, n:int, from:ptr | from_len:int] -> [* | addr:ptr]
 # n random bytes of those in from, up to the end of the area.
+[*, n:int, from:ptr | from_len:int] -> [* | addr:ptr]
 word text
     let n f fl in
         area @ AREA + n - let a in
@@ -45,7 +45,7 @@ end
 
 # ---- Searching ----
 
-#find [*, s:ptr, n:int, sub:ptr, m:int | start:int] -> [* | index:int]
+[*, s:ptr, n:int, sub:ptr, m:int | start:int] -> [* | index:int]
 word find
     let s n p m start in
         start 0 < start n > or if -1 ret end
@@ -60,7 +60,7 @@ word find
     end
 end
 
-#find-last [*, s:ptr, n:int, sub:ptr | m:int] -> [* | index:int]
+[*, s:ptr, n:int, sub:ptr | m:int] -> [* | index:int]
 word find-last
     let s n p m in
         -1 0
@@ -73,7 +73,7 @@ word find-last
     end
 end
 
-#searches [*, n:int | m:int] -> [*]
+[*, n:int | m:int] -> [*]
 word searches
     let n m in
         area @ m for j in area @ j + "ab" drop 2 rnd + u8@ u8! end drop
@@ -93,7 +93,7 @@ end
 
 # ---- Letters ----
 
-#letters [* | n:int] -> [*]
+[* | n:int] -> [*]
 word letters
     let n in
         n LETTERS @ 15 text let s in
@@ -121,7 +121,7 @@ end
 
 # ---- Escapes and fields ----
 
-#fields [* | n:int] -> [*]
+[* | n:int] -> [*]
 word fields
     let n in
         # one byte to escape, before or after the length
@@ -166,7 +166,7 @@ end
 
 # ---- Numbers ----
 
-#put-digits [*, buf:ptr, n, base:int | width:int] -> [* | end:ptr]
+[*, buf:ptr, n:int, base:int | width:int] -> [* | end:ptr]
 word put-digits
     let buf n base width in
         1 n while dup base u>= do base u/ swap 1 + swap end drop
@@ -183,7 +183,7 @@ word put-digits
     end
 end
 
-#number [* | x] -> [*]
+[* | int] -> [*]
 word number
     let x in
         area @ 1000 + let b in
@@ -213,7 +213,7 @@ word number
 end
 wrapping
 
-#numbers [*] -> [*]
+[*] -> [*]
 word numbers
     0 number -1 number 1 63 shl number 1 63 shl 1 - number
     100 for j in j number end
@@ -236,8 +236,8 @@ wrapping
 
 # ---- UTF-8 ----
 
-#decode [*, s:ptr | n:int] -> [*, cp:int | size:int]
 # utf8_decode written the plain way.
+[*, s:ptr | n:int] -> [*, cp:int | size:int]
 word decode
     let s n in
         n 0 == if -1 0 ret end
@@ -265,7 +265,7 @@ word decode
     end
 end
 
-#same-decode [*, s:ptr | n:int] -> [*]
+[*, s:ptr | n:int] -> [*]
 word same-decode
     let s n in
         s n utf8_decode s n decode
@@ -273,7 +273,7 @@ word same-decode
     end
 end
 
-#utf8 [*] -> [*]
+[*] -> [*]
 word utf8
     area @ AREA + 4 - let s in
         # every start byte, and the bytes after it around the limits

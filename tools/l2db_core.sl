@@ -46,8 +46,8 @@ global g_core_pathn
 #  The memory and the registers
 # ---------------------------------------------------------------------------
 
-#core-seg [* | address] -> [* | i]
 # The core's segment with the address, or -1.
+[* | address:int] -> [* | i:int]
 word core-seg
     let a in
         g_core_last @ let i in a g_core_segs @ i da_get - dup 0 >= swap g_core_segs @ i 1 + da_get < and if i ret end end
@@ -60,16 +60,16 @@ word core-seg
     end
 end
 
-#elf-u64 [*, elf:Elf | off] -> [* | x]
+[*, elf:Elf | off:int] -> [* | any]
 word elf-u64 swap Elf.data@ + @ end
-#elf-u32 [*, elf:Elf | off] -> [* | x]
+[*, elf:Elf | off:int] -> [* | any]
 word elf-u32 swap Elf.data@ + u32@ end
-#elf-u16 [*, elf:Elf | off] -> [* | x]
+[*, elf:Elf | off:int] -> [* | int]
 word elf-u16 swap Elf.data@ + u16@ end
 
-#core-code [* | address] -> [*, at | bytes]
 # Where the program's file has the address, when it is in what the program cannot
 # write, and how many bytes there are from there (0: it is not in it).
+[* | address:int] -> [*, at:any | bytes:any]
 word core-code
     g_core_prog @ 0 == if drop 0 0 ret end
     g_core_bias @ - let a in
@@ -94,9 +94,9 @@ word core-code
     0 0
 end
 
-#core-bytes [* | address] -> [*, at | bytes]
 # Where the byte at the address is here, and how many follow it there (0: it
 # is not known).
+[* | address:int] -> [*, at:any | bytes:any]
 word core-bytes
     let a in
         a core-seg let i in
@@ -115,7 +115,7 @@ word core-bytes
     end
 end
 
-#core-cell [* | address] -> [*, cell | ok]
+[* | address:int] -> [*, cell:any | ok:bool]
 word core-cell
     let a in
         a core-bytes let at n in
@@ -130,9 +130,9 @@ word core-cell
     end
 end
 
-#core-context [*, regs | context] -> [*]
 # The registers a signal's handler was given (a ucontext, at its address in the
 # program) put into the room for a thread's.
+[*, regs:ptr | context:int] -> [*]
 word core-context
     let to at in
         { 72 64 56 48 24 16 8 0 112 104 32 40 96 80 88 152 128 144 } let order in
@@ -143,8 +143,8 @@ word core-context
     end
 end
 
-#core-note-of [* | tid] -> [* | note]
 # The thread's NOTE_PRSTATUS, or 0.
+[* | tid:Pid] -> [* | note:any]
 word core-note-of
     let id in
         g_core_threads @ da_len for i in
@@ -154,14 +154,14 @@ word core-note-of
     end
 end
 
-#core-in-report? [* | note] -> [* | flag]
 # The thread is in the report that --debug's handler makes of a crash, which
 # gives the signal again: rbx has the place of the crash (a ucontext), the
 # siginfo is after it.
+[* | note:ptr] -> [* | bool]
 word core-in-report? 112 + R_RIP + @ word-at "__l2_crash" streq end
 
-#core-pt [*, request:int, pid:Pid, addr:int | data:ptr] -> [* | result:int]
 # ptrace's requests that only look; the others fail.
+[*, request:int, pid:Pid, addr:int | data:ptr] -> [* | result:int]
 word core-pt
     let what id a to in
         what PT_PEEKDATA == if
@@ -184,8 +184,8 @@ end
 #  Why it ended
 # ---------------------------------------------------------------------------
 
-#core-copy [*, address, n | to] -> [* | ok]
 # n bytes (whole cells) of the program copied.
+[*, address:int, n:int | to:ptr] -> [* | ok:bool]
 word core-copy
     let a n to in
         n 8 / for i in a i 8 * + core-cell not if drop 0 ret end to i 8 * + swap ! end
@@ -193,10 +193,10 @@ word core-copy
     end
 end
 
-#core-first-info [*, from:int, to:int, room | rip] -> [* | found]
 # An L2 program's own report of a fault ends by giving itself the signal again,
 # so the kernel's last word is not the first: that one is still where the
 # handler ran, a siginfo after the ucontext that has the place of the crash.
+[*, from:int, to:int, room:ptr | rip:any] -> [* | found:int]
 word core-first-info
     let a stop room rip in
         304 a+!
@@ -214,8 +214,8 @@ word core-first-info
     end
 end
 
-#core-siginfo [* | room] -> [* | known]
 # What the kernel said of the signal that ended it (a siginfo, 128 bytes).
+[* | room:ptr] -> [* | known:int]
 word core-siginfo
     let room in
         g_core_threads @ 0 da_get let s in
@@ -238,8 +238,8 @@ word core-siginfo
     end
 end
 
-#signal-why [*, sig | info] -> [*]
 # What a siginfo says of the signal (": address 0x10, where nothing is mapped"), put.
+[*, sig:int | info:ptr] -> [*]
 word signal-why
     let sig info in
         info 8 + i32@ info 16 + @ let code at in
@@ -264,8 +264,8 @@ word signal-why
     end
 end
 
-#core-why [* | sig] -> [*]
 # "Ended by SIGSEGV: ..." said.
+[* | sig:int] -> [*]
 word core-why
     let sig in
         sig 0 == if "No signal ended it: the file was made while it ran (gcore)" say ret end
@@ -282,13 +282,13 @@ end
 #  Opening one
 # ---------------------------------------------------------------------------
 
-#core-u64 [* | off] -> [* | x]
+[* | off:int] -> [* | any]
 word core-u64 g_core @ + @ end
-#core-u32 [* | off] -> [* | x]
+[* | off:int] -> [* | any]
 word core-u32 g_core @ + u32@ end
 
-#core-notes [*, off | size] -> [*]
 # The notes there taken.
+[*, off:any | size:any] -> [*]
 word core-notes
     let at size in
         g_core @ at + g_core_n @ at - size min let p left in
@@ -314,8 +314,8 @@ word core-notes
     end
 end
 
-#core-aux [* | what] -> [* | x]
 # A value the kernel gave the program (0: it did not).
+[* | what:int] -> [* | any]
 word core-aux
     let what in
         g_core_auxn @ 16 / for i in g_core_auxv @ i 16 * + dup @ what == if 8 + @ ret end drop end
@@ -323,8 +323,8 @@ word core-aux
     end
 end
 
-#core-file-at [* | address:int] -> [*, path | len]
 # The file mapped at the address ("": none, or not known).
+[* | address:int] -> [*, path:any | len:int]
 word core-file-at
     let a in
         g_core_files @ 0 == if "" ret end
@@ -342,15 +342,15 @@ word core-file-at
     end
 end
 
-#core-forget [*] -> [*]
 # The core file is looked at no more.
+[*] -> [*]
 word core-forget
     g_core @ if g_core @ g_core_n @ syscall.munmap drop end
     0 g_core! 0 g_core_n! 0 g_core_info! 0 g_core_ps! 0 g_core_auxv! 0 g_core_auxn! 0 g_core_files! 0 g_core_prog! 0 g_core_bias!
 end
 
-#core-read [*, path | len] -> [* | ok]
 # The file mapped and taken apart; why not is said.
+[*, path:ptr | len:int] -> [* | ok:bool]
 word core-read
     let a n in
         a n O_RDONLY 0 open_file let fd in
@@ -397,8 +397,8 @@ word core-read
     end
 end
 
-#core-build-id [* | elf] -> [* | same]
 # The program's build id is the core's: 1; it is another: 0; one has none: -1.
+[* | elf:Elf] -> [* | same:bool]
 word core-build-id
     elf_build_id let a n at found in
         found not if -1 ret end
@@ -417,10 +417,10 @@ word core-build-id
     end
 end
 
-#core-misfit [* | elf] -> [*, addr | len]
 # Why the program is not the core's (""): it is).  The kernel wrote where the
 # program started and the first page of its code, which begins with the sizes
 # of all its parts; a build id is there too, when it has one.
+[* | elf:Elf] -> [*, addr:ptr | len:int]
 word core-misfit
     let e:Elf in
         e 24 elf-u64 AT_ENTRY core-aux let own was in
@@ -444,9 +444,9 @@ word core-misfit
     end
 end
 
-#core-program [*, path, len, core | core_len] -> [*, path, len | ok]
 # The program of the core (path "": the one the core names) looked at; why it
 # cannot be it is said.
+[*, path:ptr, len:int, core:ptr | core_len:int] -> [*, path:ptr, len:int | ok:bool]
 word core-program
     let a n ca cn in
         n 0 == let named in
@@ -473,8 +473,8 @@ word core-program
     end
 end
 
-#core-argv [*, prog | prog_len] -> [*]
 # run's program and arguments: those the program had.
+[*, prog:ptr | prog_len:int] -> [*]
 word core-argv
     cmd_new let c in
         g_elf @ "sys_argc" elf_sym_find if core-cell if else drop 0 end else drop 0 end
@@ -489,8 +489,8 @@ word core-argv
     end
 end
 
-#core-text [* | address:int] -> [*, addr | len]
 # The program's text there, up to its NUL (a new string).
+[* | address:int] -> [*, addr:ptr | len:int]
 word core-text
     64 strbuf_new let a sb in
         begin
@@ -502,9 +502,9 @@ word core-text
     end
 end
 
-#core-stack-start [*] -> [* | address]
 # Where the main thread's native stack started: the arguments' count, or the
 # end of its memory.
+[*] -> [* | address:any]
 word core-stack-start
     g_elf @ "sys_argv" elf_sym_find if core-cell if else drop 0 end else drop 0 end
     dup if dup core-seg 0 >= if 8 - ret end end drop
@@ -513,11 +513,11 @@ word core-stack-start
     end
 end
 
-#core-tid [* | i] -> [* | tid]
+[* | i:int] -> [* | tid:any]
 word core-tid g_core_threads @ swap da_get 32 + i32@ end
 
-#core-open [*, path, path_len, prog | prog_len] -> [* | ok]
 # The core file looked at, with the program ("": the one it names).
+[*, path:ptr, path_len:int, prog:ptr | prog_len:int] -> [* | ok:bool]
 word core-open
     let a n pa pn in
         g_pid @ if "a program is debugged already (detach or kill ends that)" say 0 ret end
@@ -561,8 +561,8 @@ word core-open
     end
 end
 
-#cmd-core [*, addr | len] -> [*]
 # core FILE [PROGRAM].
+[*, addr:ptr | len:int] -> [*]
 word cmd-core
     split_ws let f in
         f strlist_len 1 < f strlist_len 2 > or if core-help say ret end
@@ -570,8 +570,8 @@ word cmd-core
     end
 end
 
-#core-help [*] -> [*, addr | len]
 # How to get a core file on this machine.
+[*] -> [*, addr:ptr | len:int]
 word core-help
     512 strbuf_new "core FILE [PROGRAM]: a program that crashed, from its core file.\n" strbuf_append
     "/proc/sys/kernel/core_pattern" file_read not if 2drop "core" end trim let pa pn in
@@ -591,8 +591,8 @@ word core-help
     strbuf_str
 end
 
-#core-refuses? [*, command | len] -> [* | flag]
 # A command that needs a process, with a core file: said.
+[*, command:ptr | len:int] -> [* | bool]
 word core-refuses?
     let a n in
         g_core @ 0 == if 0 ret end
@@ -617,7 +617,7 @@ global g_gc_buf                 # room for what is copied
 
 const GC_BUF 0x100000
 
-#gc-note [*, kind, data | len] -> [*]
+[*, kind:int, data:ptr | len:int] -> [*]
 word gc-note
     let kind a n in
         g_gc_notes @ 20 strbuf_append_zeros let sb in
@@ -627,8 +627,8 @@ word gc-note
     end
 end
 
-#gc-thread [* | thr] -> [*]
 # A thread's notes.
+[* | thr:Thr] -> [*]
 word gc-thread
     let t:Thr in
         PRSTATUS_SIZE 512 + alloc let b in
@@ -643,9 +643,9 @@ word gc-thread
     end
 end
 
-#gc-process [*] -> [*]
 # The process's notes: its command, the kernel's word of the signal, what it
 # gave the program at the start.
+[*] -> [*]
 word gc-process
     PRPSINFO_SIZE alloc let b in
         b PRPSINFO_SIZE memzero
@@ -667,9 +667,9 @@ word gc-process
     g_pid @ "auxv" proc-path file_read if NOTE_AUXV -rot gc-note else 2drop end
 end
 
-#gc-map [*, line | len] -> [*, path, len | ok]
 # A line of /proc/PID/maps taken into g_gc_maps, and the file mapped there
 # ("": none; ok 0: the line is none for a core file).
+[*, line:ptr | len:int] -> [*, path:ptr, len:int | ok:bool]
 word gc-map
     let a n in
         a n 45 index_of_byte a n 32 index_of_byte let dash sp in
@@ -700,8 +700,8 @@ word gc-map
     end
 end
 
-#gc-memory [*] -> [*]
 # What memory the program has, and the note of the files in it.
+[*] -> [*]
 word gc-memory
     64 strbuf_new 256 strbuf_new 0 let ranges names count in
         g_pid @ "maps" proc-path file_read not if 2drop "" end 2dup lines let ma mn ls in
@@ -730,12 +730,12 @@ word gc-memory
     end
 end
 
-#strbuf_append_u64 [*, sb | x] -> [* | sb]
+[*, sb:ptr | int] -> [* | sb:ptr]
 word strbuf_append_u64 g_cell @ swap ! g_cell @ 8 strbuf_append end
 
-#gc-headers [* | fd] -> [* | ok]
 # The file's header, its parts' and the notes written; where each part is to
 # be is put in g_gc_maps.
+[* | fd:Fd] -> [* | ok:bool]
 word gc-headers
     g_gc_maps @ da_len 5 / let fd count in
         256 strbuf_new 127 strbuf_append_char "ELF" strbuf_append 2 strbuf_append_char 1 strbuf_append_char 1 strbuf_append_char 9 strbuf_append_zeros
@@ -764,13 +764,13 @@ word gc-headers
     end
 end
 
-#gc-touched? [*, marks | offset] -> [* | flag]
 # The program has the page (/proc/PID/pagemap: it is there, or swapped out).
+[*, marks:ptr | offset:int] -> [* | bool]
 word gc-touched? 12 shr 8 * + @ 62 shr 0 != end
 
-#gc-part [*, fd:Fd, mem:Fd, pagemap:Fd | k:int] -> [* | bytes]
 # A part of the memory written; the pages the program never touched are left
 # out (the file has a hole there, which reads as zeros).
+[*, fd:Fd, mem:Fd, pagemap:Fd | k:int] -> [* | bytes:any]
 word gc-part
     let fd mem map k in
         g_gc_maps @ k da_get g_gc_maps @ k 3 + da_get g_gc_maps @ k 4 + da_get 0
@@ -809,8 +809,8 @@ word gc-part
     end
 end
 
-#gc-bytes-back [* | fd] -> [*]
 # What the breakpoints' int3s are instead of, in the file too.
+[* | fd:Fd] -> [*]
 word gc-bytes-back
     let fd in
         bp-count for i in
@@ -828,14 +828,14 @@ word gc-bytes-back
     end
 end
 
-#size-put [* | bytes] -> [*]
 # "389 KB", "12 MB".
+[* | bytes:int] -> [*]
 word size-put
     dup 10485760 < if 1023 + 1024 / say-int " KB" else 1048575 + 1048576 / say-int " MB" end put
 end
 
-#gc-write [*, addr, n, fd | mem:Fd] -> [*]
 # The core file: what was gathered, and the memory from mem (/proc/PID/mem).
+[*, addr:ptr, n:int, fd:Fd | mem:Fd] -> [*]
 word gc-write
     let a n fd mem in
         g_pid @ "pagemap" proc-path O_RDONLY 0 open_file GC_BUF 4096 + alloc g_gc_buf!
@@ -855,8 +855,8 @@ word gc-write
     end
 end
 
-#cmd-gcore [*, addr | len] -> [*]
 # gcore [FILE]: a core file of the program as it is now (core.PID).
+[*, addr:ptr | len:int] -> [*]
 word cmd-gcore
     trim dup 0 == if 2drop "core." g_pid @ int>str str_cat end
     let a n in

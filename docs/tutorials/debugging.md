@@ -15,19 +15,20 @@ The compiler follows the stack through every word. This program has three mistak
 <!-- file: stack.sl -->
 
 ```l2
+# docs:skip-check (it has mistakes on purpose)
 import stdlib.sl
 
-#square [*, x | y] -> [* | x*x]
+[*, x:int | y:int] -> [* | int]
 word square dup * end
 
-#to-byte [* | x] -> [* | y]
 # x, kept between 0 and 255.
+[* | x:int] -> [* | int]
 word to-byte
     dup 255 > if drop 255 end
     dup 0 < if 0 end
 end
 
-#greet [* | name:str] -> [*]
+[* | name:str] -> [*]
 word greet "hello, " write_buf puts end
 
 word main
@@ -43,34 +44,46 @@ l2 build stack.sl -o stack
 ```
 
 ```text
-warning: stack effect: word 'square' has the comment [2 in] -> [1 out] (net -1) but its net effect is +0
-warning: stack effect: word 'to-byte' leaves the stack +1 on one path and +0 on another where they meet (line 10)
 [stack-check] warning: in 'main': 'greet' needs 2 values, but only 0 on the stack
-[info] built stack
+error[effect-wrong]: 'square' leaves 2 cells, [*, int | int], but its effect says 1, [* | int]
+  --> /home/you/stack.sl:4:23
+    |
+  4 | [*, x:int | y:int] -> [* | int]
+    |                       ^^^^^^^^^
+error[effect-wrong]: 'to-byte' leaves the stack +1 on one path and +0 on another where they meet (line 11)
+  --> /home/you/stack.sl:8:1
+    |
+  8 | [* | x:int] -> [* | int]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^
+
+2 error(s) emitted
 ```
 
 - `main` calls `greet` without a name. `greet` would print whatever lies below the stack.
 - `to-byte` forgets a `drop`: for a negative number it leaves two cells. The line is the one
   where the two ways through the word meet.
-- The comment of `square` is wrong. It names two inputs, the word takes one. Correct it: the
-  compiler checks the callers against the comment.
+- The effect of `square` is wrong. It names two inputs, the word takes one, so one is left over.
+  The compiler checks the callers against the effect: it has to be right before the rest is
+  looked at.
 
 A loop is checked too: each round must leave the stack as it found it. `for` pushes
 nothing, so the `let` of this word takes a cell that is not its own, once a round:
 
 ```l2
-#show [* | n:int] -> [*]
+# docs:skip-check (it has a mistake on purpose)
+[* | n:int] -> [*]
 word show for let i in i puti cr end end end
 ```
 
 ```text
-warning: stack effect: word 'show' has a loop at line 2 that takes 1 cell a round, so what the word leaves depends on how often it runs, but it has the comment [1 in] -> [0 out]
+error[effect-wrong]: 'show' has a loop at line 3 that takes 1 cell a round, so what the word leaves depends on how often it runs, but its effect says [* | n:int] -> [*] (`...` in it is any number of cells)
 ```
 
 `for i in ... end` is what was meant.
 
-The program is built all the same, and even seems to work. Do not run it. A warning about
-the stack is almost always a bug. With `--Werror` a warning stops the build.
+A word whose effect is wrong stops the build. A word without an effect does not, and neither does
+the call of `greet`: the program would be built all the same, and even seem to work. Do not run
+it. A warning about the stack is almost always a bug. With `--Werror` a warning stops the build.
 
 When you do not see where a word goes wrong, print its stack after each step:
 
@@ -79,18 +92,18 @@ l2 stack stack.sl to-byte
 ```
 
 ```text
-to-byte [* | x] -> [* | y]
-      9:5  dup   [x x]
-      9:9  255   [x x 255]
-     9:13  >     [x flag:flag]
-     9:15  if    [x]
-     9:18  drop  []
-     9:23  255   [255]
-     10:5  dup   [255|x 255|x]
-     10:9  0     [255|x 255|x 0]
-    10:11  <     [255|x flag:flag]
-    10:13  if    [255|x]
-    10:16  0     [255|x 0]
+to-byte [* | x:int] -> [* | int]
+     10:5  dup   [x:int x:int]
+     10:9  255   [x:int x:int 255]
+    10:13  >     [x:int bool]
+    10:15  if    [x:int]
+    10:18  drop  []
+    10:23  255   [255]
+     11:5  dup   [255|x:int 255|x:int]
+     11:9  0     [255|x:int 255|x:int 0]
+    11:11  <     [255|x:int bool]
+    11:13  if    [255|x:int]
+    11:16  0     [255|x:int 0]
 ```
 
 At the end two cells are left where there should be one. An `else` starts from the stack
@@ -113,7 +126,7 @@ complaint about it, and the tests cannot run before that is gone. Read it, and m
 ```l2 start
 import stdlib.sl
 
-#to-byte [* | x:int] -> [* | y:int]
+[* | int] -> [* | y:int]
 word to-byte
   dup 255 > if drop 255 end
   dup 0 < if 0 end
@@ -150,7 +163,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#to-byte [* | x:int] -> [* | y:int]
+[* | int] -> [* | y:int]
 word to-byte
   dup 255 > if drop 255 end
   dup 0 < if drop 0 end
@@ -171,8 +184,8 @@ What the compiler cannot see, the program can check while it runs. Here a list i
 ```l2
 import stdlib.sl
 
-#sum-list [* | list] -> [* | sum]
 # The sum of a [ ... ] list's cells (its count is in the first cell).
+[* | list:ptr] -> [* | sum:any]
 word sum-list
     0 let list sum in
         list @ for i in
@@ -182,7 +195,7 @@ word sum-list
     end
 end
 
-#report [*, name:str | list] -> [*]
+[*, name:str | list:ptr] -> [*]
 word report
     let name:str list in
         name write_buf ": " write_buf list sum-list puti cr
@@ -231,11 +244,10 @@ runs over:
 ```l2
 import stdlib.sl
 
-#add3 [*, a, b | c] -> [* | sum]
+[*, a:int, b:int | c:int] -> [* | sum:any]
 word add3 + + end
 
-#total [* | n] -> [* | sum]
-# 1 + 2 + ... + n, and 100 more.
+# 1 + 2 + ... + n, and 100 more. (With an effect the compiler would find the mistake.)
 word total
     let n in 0 n for i in i 1 + + end end
     100 add3                         # add3 needs three
@@ -263,7 +275,6 @@ exit 134
 ```l2
 import stdlib.sl
 
-#count-down [* | n] -> [*]
 word count-down
     dup 0 > if dup 1 - count-down end       # leaves its cell behind
 end
@@ -284,8 +295,8 @@ l2s deep.sl --debug -o deep 2> /dev/null
 
 ```text
 [info] built deep
-error: data stack overflow in word count-down at deep.sl:5 (a recursion without an end? --stack-size makes the stack larger)
-  called from main at deep.sl:9
+error: data stack overflow in word count-down at deep.sl:4 (a recursion without an end? --stack-size makes the stack larger)
+  called from main at deep.sl:8
 data stack: 8297 cells
 Segmentation fault
 exit 139
@@ -313,14 +324,14 @@ optimized build a small word may be part of its caller. The report names it all 
 <!-- exercise: item -->
 
 `item` shall leave a list's cell number i and 1. When there is no such cell, it shall leave 0
-and 0, and not crash. When the list is 0, there is no cell at all. There is only the comment
+and 0, and not crash. When the list is 0, there is no cell at all. There is only the effect
 yet. Write the whole word. (A list begins with its count, so cell i is 8 * (i + 1) bytes after
 its start.)
 
 ```l2 start
 import stdlib.sl
 
-#item [*, list:ptr | i:int] -> [*, value:int | there:flag]
+[*, list:ptr | i:int] -> [*, value:int | there:bool]
 ```
 
 ```l2 tests
@@ -354,7 +365,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#item [*, list:ptr | i:int] -> [*, value:int | there:flag]
+[*, list:ptr | i:int] -> [*, value:int | there:bool]
 word item
   let list i in
     list 0 == if 0 0 ret end
@@ -380,7 +391,7 @@ that line. The tests run with `--check-rstack`, which finds a counter that stays
 ```l2 start
 import stdlib.sl
 
-#first-even [* | list:ptr] -> [* | n:int]
+[* | list:ptr] -> [* | n:int]
 word first-even
   dup @ >r
   while r@ 0 > do
@@ -423,7 +434,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#first-even [* | list:ptr] -> [* | n:int]
+[* | list:ptr] -> [* | n:int]
 word first-even
   dup @ >r
   while r@ 0 > do
@@ -526,7 +537,7 @@ import gvars.sl
 global g_limit
 global g_sum
 
-#take [* | price:int] -> [*]
+[* | price:int] -> [*]
 word take
     dup 100 > if drop 0 g_limit! ret end
     g_sum+!
@@ -591,7 +602,7 @@ forward again. [The tools](../tools.md#going-back) lists all of it, and its limi
 ## See every call
 
 Sometimes one stop tells too little: you want to see what a word was given each time, and what it
-gave back. `l2 trace` shows that, by the names of the effect comment:
+gave back. `l2 trace` shows that, by the names of the effect:
 
 <!-- file: shop.sl -->
 
@@ -604,10 +615,10 @@ struct Item
     field count int
 end
 
-#cost [* | item:Item] -> [* | total:int]
+[* | item:Item] -> [* | total:int]
 word cost let i:Item in i.price@ i.count@ * end end
 
-#discount [*, total:int | code:str] -> [* | total:int]
+[*, total:int | code:str] -> [* | total:int]
 word discount
     let total code:str in
         code "" streq if total ret end
@@ -616,10 +627,10 @@ word discount
     end
 end
 
-#pay [*, item:Item | code:str] -> [* | total:int]
+[*, item:Item | code:str] -> [* | total:int]
 word pay let i:Item code:str in i cost code discount end end
 
-#item [*, price:int | count:int] -> [* | item:Item]
+[*, price:int | count:int] -> [* | item:Item]
 word item let p c in Item.size alloc as Item let i:Item in p i.price! c i.count! i end end end
 
 word main
@@ -692,7 +703,7 @@ Which call gives the first wrong answer? Mend the word.
 ```l2 start
 import stdlib.sl
 
-#digit-sum [* | n:int] -> [* | sum:int]
+[* | n:int] -> [* | sum:int]
 word digit-sum
   let n in
     n 10 % 0 == if 0 ret end
@@ -724,7 +735,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#digit-sum [* | n:int] -> [* | sum:int]
+[* | n:int] -> [* | sum:int]
 word digit-sum
   let n in
     n 0 == if 0 ret end
@@ -799,7 +810,7 @@ It shall print:
 <details>
 <summary>Hints</summary>
 
-1. `N fdump` prints the top N cells, the top one last, in the form of an effect comment.
+1. `N fdump` prints the top N cells, the top one last, in the form of an effect.
 2. `-rot 3 fdump`: the next line then goes on with the same three cells.
 
 </details>
@@ -843,12 +854,12 @@ which `middle` is wrong.
 ```l2 start
 import stdlib.sl
 
-#middle [*, a:int, b:int | c:int] -> [* | m:int]
+[*, a:int, b:int | c:int] -> [* | m:int]
 word middle
   let a b c in a b max c min end
 end
 
-#breaks-it [*] -> [*, a:int, b:int | c:int]
+[*] -> [*, a:int, b:int | c:int]
 word breaks-it
   1 3 2
 end
@@ -879,12 +890,12 @@ end
 ```l2 solution
 import stdlib.sl
 
-#middle [*, a:int, b:int | c:int] -> [* | m:int]
+[*, a:int, b:int | c:int] -> [* | m:int]
 word middle
   let a b c in a b max c min end
 end
 
-#breaks-it [*] -> [*, a:int, b:int | c:int]
+[*] -> [*, a:int, b:int | c:int]
 word breaks-it
   5 3 1
 end
@@ -912,7 +923,7 @@ Worth keeping: first an input that shows the mistake, then the mending. The inpu
 
    ```l2
    # docs:skip-check (a part of a program)
-   #first-even [* | list] -> [* | n]
+   [* | list:any] -> [* | n:int]
    word first-even
        dup @ >r
        while r@ 0 > do

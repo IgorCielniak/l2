@@ -61,10 +61,10 @@ end
 
 # ---- The child that runs l2s's main ----------------------------------------
 
-#cli-argv [*, argc | argv] -> [* | arr]
 # A copy of the arguments with the environment after them, as a program's:
 # l2s reads it there.  Its memory is the child's to use; its bytes (and a
 # cell to spare) are cli-argv-size's.
+[*, argc:any | argv:any] -> [* | arr:any]
 word cli-argv
     cli-env
     let n av env in
@@ -85,11 +85,11 @@ word cli-argv
     end
 end
 
-#cli-env [*] -> [* | env]
 # The host's environment (0: none).
+[*] -> [* | env:any]
 word cli-env "environ" drop c-dlsym dup if @ end end
 
-#cli-argv-size [* | argc] -> [* | bytes]
+[* | argc:any] -> [* | bytes:any]
 word cli-argv-size
     cli-env
     let n env in
@@ -101,13 +101,13 @@ word cli-argv-size
     end
 end
 
-#cli-fork [*] -> [* | pid]
 # A child (0 in it) whose end sends the host no signal.
+[*] -> [* | pid:any]
 word cli-fork 0 0 0 0 0 syscall.clone end
 
-#cli-status [* | pid] -> [* | status]
 # The child waited for: its exit status, 128 and the signal that ended it,
 # or -1.
+[* | pid:any] -> [* | status:any]
 word cli-status
     16 alloc
     let pid st in
@@ -124,22 +124,22 @@ word cli-status
     end
 end
 
-#cli-fresh [*] -> [*]
 # In the child: l2s's variables as a program's are when it starts, not a
 # session's (none was made: they are).
+[*] -> [*]
 word cli-fresh
     lib-unguard
     l2s-base @ if ctx-block-new ctx-restore asm-need-clear end
 end
 
-#cli-main [*, argc | arr] -> [*]
 # In the child: l2s run on the arguments.
+[*, argc:any | arr:any] -> [*]
 word cli-main set-argv set-argc main exit end
 
-#libcli [*, argc | argv] -> [* | status]
 # l2_cli's: l2s's command line run on the arguments (argv[0] the
 # program's name), in a child process, as the l2s program would; its exit
 # status (128 and the signal: killed by one).
+[*, argc:any | argv:any] -> [* | status:any]
 word libcli
     let n av in
         n 1 < av 0 == or if 1 ret end
@@ -159,8 +159,8 @@ end
 
 # ---- A build: what it is made of -------------------------------------------
 
-#lb-room [*, addr, cap | need] -> [*, addr' | cap']
 # The buffer (0 0: none yet) with room for need bytes.
+[*, addr:ptr, cap:any | need:any] -> [*, addr:any | cap:any]
 word lb-room
     let a cap need in
         need cap <= if a cap ret end
@@ -171,11 +171,11 @@ word lb-room
     end
 end
 
-#lb-length [*, str | n] -> [* | n']
 # The string's length, counted when it is given as -1 (C's).
+[*, str:any | n:int] -> [* | n:any]
 word lb-length dup 0 < if drop dup if strlen end else nip end end
 
-#lb-option [*, b, str | n] -> [*]
+[*, b:any, str:any | n:int] -> [*]
 word lb-option
     over swap lb-length
     let b a n in
@@ -188,17 +188,17 @@ word lb-option
     end
 end
 
-#copy-to [*, to, from | n] -> [*]
+[*, to:any, from:any | n:int] -> [*]
 word copy-to memcpy 2drop end
 
-#lb-copy [*, addr | n] -> [* | addr']
 # A copy with a NUL after it (n + 1 bytes of alloc's).
+[*, addr:ptr | n:int] -> [* | addr:any]
 word lb-copy
     let a n in n 1 + alloc let to in to a n copy-to to n + 0 u8! to end end
 end
 
-#lb-source [*, b, name, name_n, text | text_n] -> [*]
 # (text 0: the file of that name)
+[*, b:any, name:any, name_n:any, text:any | text_n:any] -> [*]
 word lb-source
     let b na nn ta tn in
         na nn lb-length nn!
@@ -216,8 +216,8 @@ word lb-source
     end
 end
 
-#lb-forget [* | b] -> [*]
 # The last run's results let go of.
+[* | b:any] -> [*]
 word lb-forget
     let b in
         b LibBuild.diags@ dup if b LibBuild.diagscap@ free else drop end
@@ -229,7 +229,7 @@ word lb-forget
     end
 end
 
-#lb-free [* | b] -> [*]
+[* | b:any] -> [*]
 word lb-free
     let b in
         b lb-forget
@@ -248,9 +248,9 @@ end
 
 # ---- A build: its run ------------------------------------------------------
 
-#lb-open [*, path | n] -> [* | fd]
 # In the child, for l2s's files (live-open): the source given as text under
 # that name, opened (-1: none).
+[*, path:any | n:int] -> [* | fd:any]
 word lb-open
     live-path str-text
     let a n in
@@ -267,9 +267,9 @@ word lb-open
     -1
 end
 
-#lb-source-fd [* | source] -> [* | fd]
 # The text's file, opened from its start: one file however often it is
 # asked for, as an import read twice is told by its inode.
+[* | source:any] -> [* | fd:any]
 word lb-source-fd
     let s in
         s LibSource.fd@ 0 == if
@@ -286,9 +286,9 @@ word lb-source-fd
     end
 end
 
-#lb-argv [* | b] -> [*, argc | argv]
 # The command line: the first source, the options.  (Text is not in the
 # build cache's sight: a build that has any is not looked up there.)
+[* | b:any] -> [*, argc:any | argv:any]
 word lb-argv
     0
     let b texts in
@@ -311,9 +311,9 @@ word lb-argv
     end
 end
 
-#lb-child [*, b, argc, arr, out | err] -> [*]
 # The compile, in the child: it ends when the host's thread does, reads
 # nothing, and is a process group, so that what it starts ends with it.
+[*, b:any, argc:any, arr:any, out:any | err:any] -> [*]
 word lb-child
     let b n arr out err in
         # (PR_SET_PDEATHSIG, SIGKILL)
@@ -327,8 +327,8 @@ word lb-child
     end
 end
 
-#lb-wait [*, pid | ms] -> [* | ended]
 # Waits until the child ends, or ms milliseconds (0: any time).
+[*, pid:any | ms:any] -> [* | ended:any]
 word lb-wait
     let pid ms in
         ms 0 <= if 1 ret end
@@ -348,9 +348,9 @@ word lb-wait
     end
 end
 
-#lb-run [* | b] -> [* | status]
 # The build compiled: l2s's exit status (128 and a signal: it crashed), -1
 # when it could not be started, -2 when the time was up.
+[* | b:any] -> [* | status:any]
 word lb-run
     dup lb-forget
     dup lb-argv
@@ -381,8 +381,8 @@ end
 
 # ---- What a run said -------------------------------------------------------
 
-#lb-map [* | fd] -> [*, addr | n]
 # The file's bytes (0 0: none), mapped.
+[* | fd:any] -> [*, addr:ptr | n:int]
 word lb-map
     let fd in
         fd 0 2 syscall.lseek
@@ -393,9 +393,9 @@ word lb-map
     end
 end
 
-#lb-take [*, b, out | err] -> [*]
 # The compiler's stdout, then its stderr: a line of JSON is a diagnostic,
 # the others are the output's.
+[*, b:any, out:any | err:any] -> [*]
 word lb-take
     lb-map rot lb-map
     let b ea en oa on in
@@ -426,8 +426,8 @@ word lb-take
     end
 end
 
-#lb-say [*, b, addr | n] -> [*]
 # Text added to the output.
+[*, b:any, addr:ptr | n:int] -> [*]
 word lb-say
     let b a n in
         b LibBuild.out@ b LibBuild.outn@ + a n copy-to
@@ -436,8 +436,8 @@ word lb-say
     end
 end
 
-#lb-diagnostic [*, b, line | n] -> [*]
 # A line of JSON as l2s writes it, its keys in their order.
+[*, b:any, line:any | n:int] -> [*]
 word lb-diagnostic
     let b la ln in
         b LibBuild.diags@ b LibBuild.diagscap@ b LibBuild.ndiags@ 1 + LibDiag.size * lb-room
@@ -456,8 +456,8 @@ word lb-diagnostic
     end
 end
 
-#lb-value [*] -> [* | p]
 # Past the next key: its value's first byte.
+[*] -> [* | p:any]
 word lb-value
     lb-p @
     let p in
@@ -468,7 +468,7 @@ word lb-value
     end
 end
 
-#lb-number [*] -> [* | n]
+[*] -> [* | n:int]
 word lb-number
     lb-value 0
     let p v in
@@ -478,11 +478,11 @@ word lb-number
     end
 end
 
-#lb-put [* | byte] -> [*]
+[* | byte:any] -> [*]
 word lb-put lb-w @ swap u8! lb-w lb-w @ 1 + ! end
 
-#lb-put-char [* | code] -> [*]
 # The character in UTF-8.
+[* | code:any] -> [*]
 word lb-put-char
     let c in
         c 0x80 < if c lb-put ret end
@@ -496,7 +496,7 @@ word lb-put-char
     end
 end
 
-#lb-hex4 [* | p] -> [* | code]
+[* | p:any] -> [* | code:any]
 word lb-hex4
     0
     let p v in
@@ -512,8 +512,8 @@ word lb-hex4
     end
 end
 
-#lb-escape [* | p] -> [* | p']
 # What is after a backslash.
+[* | p:any] -> [* | p:any]
 word lb-escape
     let p in
         p u8@
@@ -536,8 +536,8 @@ word lb-escape
     end
 end
 
-#lb-string [*] -> [* | str]
 # The next key's string, a C string (0: null).
+[*] -> [* | str:any]
 word lb-string
     lb-value lb-w @
     let p at in
@@ -555,9 +555,9 @@ end
 
 # ---- The entry -------------------------------------------------------------
 
-#lb-diag [*, b, i | to] -> [* | d]
 # The diagnostic of that number (0: none), copied to an address when one is
 # given.
+[*, b:any, i:int | to:any] -> [* | d:any]
 word lb-diag
     let b i to in
         i 0 < i b LibBuild.ndiags@ >= or if 0 ret end
@@ -566,8 +566,8 @@ word lb-diag
     end
 end
 
-#lb-output [*, b | len] -> [* | str]
 # The output, a C string; its bytes at an address when one is given.
+[*, b:any | len:ptr] -> [* | str:any]
 word lb-output
     let b len in
         len if len b LibBuild.outn@ ! end
@@ -575,9 +575,9 @@ word lb-output
     end
 end
 
-#libbuild [*, op | args] -> [* | result]
 # l2s_build's and the l2_build_ functions': args the address of the last
 # argument, those before it in the cells after, the build the first.
+[*, op:any | args:any] -> [* | result:any]
 word libbuild
     let op a in
         op 0 == if LibBuild.size alloc dup LibBuild.size 0 memset_bytes ret end
@@ -593,7 +593,7 @@ word libbuild
     end
 end
 
-#lib-c-cli [*] -> [*]
+[*] -> [*]
 preserve :asm lib-c-cli {
     ret
 

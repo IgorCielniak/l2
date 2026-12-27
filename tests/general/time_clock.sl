@@ -6,11 +6,11 @@ import time.sl
 # 9999, leap years (2000 is one, 2100 is not), weekdays, and round trips
 # through utc>unix and days_from_civil.
 
-#show_time [* | seconds] -> [*]
+[* | seconds:int] -> [*]
 word show_time dup puti 32 putc utc_string puts end
 
-#show_date [* | days] -> [*]
 # Prints the date and weekday of a day count.
+[* | days:int] -> [*]
 word show_date
     dup civil_from_days
     let days y m d in

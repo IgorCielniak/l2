@@ -3,7 +3,7 @@
 #
 #   import ../libs/lsp.sl
 #
-#   #hover [* | params] -> [* | result]
+#   #hover [* | params:any] -> [* | result:any]
 #   word hover
 #       dup lsp_param_uri lsp_doc not if 2drop drop 0 ret end ...
 #       "some text" json_new_str ...    # the result: a JSON node (json.sl), or 0 for null
@@ -17,9 +17,9 @@
 #       lsp_run                          # serves until `exit`; the exit status
 #   end
 #
-# A request's handler [* | params] -> [* | result] answers with the node it
+# A request's handler [* | params:any] -> [* | result:any] answers with the node it
 # returns (0: null; the library frees it once sent); lsp_fail in it answers
-# with an error instead.  A notification's handler [* | params] -> [*]
+# with an error instead.  A notification's handler [* | params:any] -> [*]
 # answers nothing.  The params node is the message's (0 when it has none)
 # and is freed after the handler.
 #
@@ -99,8 +99,8 @@ global __lsp_wait_fn    # lsp_on_wait's handler, or 0
 global __lsp_wait_fd    # its descriptor (-1: none)
 global __lsp_wait_end   # when its time is up (monotonic_ns; 0: never)
 
-#__lsp_init [*] -> [*]
 # The tables, the first time.
+[*] -> [*]
 word __lsp_init
     __lsp_requests @ if ret end
     32 smap_new __lsp_requests! 32 smap_new __lsp_notes!
@@ -110,8 +110,8 @@ word __lsp_init
     1 __lsp_next_id!
 end
 
-#lsp_on_request [*, method, method_len | handler:WordAddr] -> [*]
-# handler [* | params] -> [* | result] answers requests of the method.
+# handler answers requests of the method.
+[*, method:ptr, method_len:int | handler:ptr(params:any -> result:any)] -> [*]
 word lsp_on_request
     __lsp_init
     let a n f in
@@ -119,8 +119,8 @@ word lsp_on_request
     end
 end
 
-#lsp_on_notify [*, method, method_len | handler:WordAddr] -> [*]
-# handler [* | params] -> [*] takes notifications of the method.
+# handler takes notifications of the method.
+[*, method:ptr, method_len:int | handler:ptr(params:any -> )] -> [*]
 word lsp_on_notify
     __lsp_init
     let a n f in
@@ -128,45 +128,45 @@ word lsp_on_notify
     end
 end
 
-#lsp_on_idle [* | handler:WordAddr] -> [*]
-# handler [*] -> [*] runs whenever no message is waiting (before the
+# handler runs whenever no message is waiting (before the
 # server waits for the next) and before shutdown is answered: work put
 # off until the client stops sending, such as diagnostics after a burst
 # of changes.
+[* | handler:ptr( -> )] -> [*]
 word lsp_on_idle __lsp_idle! end
 
-#lsp_ending? [*] -> [* | flag]
 # In an idle handler: it runs before shutdown is answered, and none runs
 # after it (what it would put off or leave to lsp_on_wait is done now).
+[*] -> [* | bool]
 word lsp_ending? __lsp_ending @ end
 
-#lsp_on_wait [*, fd, ms | handler:WordAddr] -> [*]
-# While the server waits for the next message, handler [* | ready:flag] -> [*]
+# While the server waits for the next message, handler
 # is called once: with 1 when the descriptor has input or has ended, with
 # 0 when ms milliseconds from now have passed before that (fd -1: only the
 # time, ms -1: only the descriptor).  It replaces the one set before, and
 # may set the next; a handler of 0 takes it away.
+[*, fd:int, ms:int | handler:ptr(ready:bool -> )] -> [*]
 word lsp_on_wait
     __lsp_wait_fn!
     dup 0 < if drop 0 else 1000000 * monotonic_ns + end __lsp_wait_end!
     __lsp_wait_fd!
 end
 
-#lsp_capabilities [* | caps] -> [*]
 # The capabilities initialize answers with (a JSON object, the library's
 # from then on).
+[* | caps:ptr] -> [*]
 word lsp_capabilities __lsp_caps! end
 
-#lsp_server_info [*, name, name_len, version | version_len] -> [*]
 # The serverInfo initialize answers with.
+[*, name:ptr, name_len:int, version:ptr | version_len:int] -> [*]
 word lsp_server_info
     str_copy __lsp_version_n! __lsp_version!
     str_copy __lsp_name_n! __lsp_name!
 end
 
-#lsp_fail [*, code, message | message_len] -> [*]
 # Answers the request being handled with this error (what its handler
 # returns is dropped).
+[*, code:int, message:ptr | message_len:int] -> [*]
 word lsp_fail
     str_copy __lsp_err_n! __lsp_err_msg! __lsp_err_code!
 end
@@ -175,8 +175,8 @@ end
 #  The transport
 # ---------------------------------------------------------------------------
 
-#__lsp_fill [*] -> [* | n]
 # More input (the bytes read; 0 at its end, or on an error).
+[*] -> [* | n:int]
 word __lsp_fill
     __lsp_in @
     let sb in
@@ -194,11 +194,11 @@ word __lsp_fill
     end
 end
 
-#lsp_frame_find [*, addr:ptr | len:int] -> [*, start:int | size:int]
 # The first message in bytes read, as LSP and the Debug Adapter Protocol frame
 # it: where its content starts, and its size (-1: the headers give none).
 # start is -1 when the headers have not all come yet; whether the content has
 # is for the caller to see (start size + is not more than len).
+[*, addr:ptr | len:int] -> [*, start:int | size:int]
 word lsp_frame_find
     let a n in
         a n "\r\n\r\n" index_of
@@ -209,8 +209,8 @@ word lsp_frame_find
     end
 end
 
-#lsp_frame [* | node:ptr] -> [*, addr:ptr | len:int]
 # A message (JSON, freed) with its headers, as it is sent: a new string.
+[* | node:ptr] -> [*, addr:ptr | len:int]
 word lsp_frame
     1024 strbuf_new over json_emit
     let m sb in
@@ -221,8 +221,8 @@ word lsp_frame
     end
 end
 
-#__lsp_length [*, addr | len] -> [* | n]
 # The Content-Length the headers give (-1: none).
+[*, addr:ptr | len:int] -> [* | n:int]
 word __lsp_length
     lines -1 0
     let sl n i in
@@ -253,13 +253,13 @@ word __lsp_length
     end
 end
 
-#__lsp_unread [*] -> [*, addr | len]
 # The input read and not yet taken.
+[*] -> [*, addr:ptr | len:int]
 word __lsp_unread __lsp_in @ strbuf_data __lsp_in_at @ + __lsp_in @ strbuf_len __lsp_in_at @ - end
 
-#__lsp_read [*] -> [*, addr, len | ok]
 # The next message's content (a string of its own); 0 at the end of the
 # input.
+[*] -> [*, addr:ptr|0, len:int | ok:bool]
 word __lsp_read
     begin
         __lsp_unread
@@ -280,8 +280,8 @@ word __lsp_read
     again
 end
 
-#__lsp_send [* | node] -> [*]
 # Writes the message (and frees it).
+[* | node:ptr] -> [*]
 word __lsp_send
     lsp_frame let a n in
         1 a n write_all ignore
@@ -289,15 +289,15 @@ word __lsp_send
     end
 end
 
-#__lsp_message [*] -> [* | node]
 # A new message object, {"jsonrpc": "2.0"}.
+[*] -> [* | node:ptr]
 word __lsp_message
     json_new_object "jsonrpc" "2.0" json_new_str json_set
 end
 
-#__lsp_respond [*, id, result | error] -> [*]
 # The answer to request ID (a JSON node, taken): with the result, or the
 # error (a JSON object) when it is not 0.
+[*, id:ptr, result:ptr | error:ptr] -> [*]
 word __lsp_respond
     let id r e in
         __lsp_message "id" id json_set
@@ -310,16 +310,16 @@ word __lsp_respond
     end
 end
 
-#__lsp_error_node [*, code, message | message_len] -> [* | node]
 # {"code": CODE, "message": MESSAGE}.
+[*, code:int, message:ptr | message_len:int] -> [* | node:ptr]
 word __lsp_error_node
     let c a n in
         json_new_object "code" c json_new_int json_set "message" a n json_new_str json_set
     end
 end
 
-#lsp_notify [*, method, method_len | params] -> [*]
 # Sends a notification (PARAMS: a JSON node, taken; 0 for none).
+[*, method:ptr, method_len:int | params:ptr] -> [*]
 word lsp_notify
     let a n p in
         __lsp_message "method" a n json_new_str json_set
@@ -328,9 +328,9 @@ word lsp_notify
     end
 end
 
-#lsp_request [*, method, method_len | params] -> [* | id]
 # Sends a request to the client (PARAMS taken); its answer, when it
 # comes, is read and dropped.
+[*, method:ptr, method_len:int | params:ptr] -> [* | id:any]
 word lsp_request
     let a n p in
         __lsp_next_id @
@@ -341,8 +341,8 @@ word lsp_request
     end
 end
 
-#lsp_log [*, type, message | message_len] -> [*]
 # A window/logMessage (TYPE: LSP_LOG_ERROR ... LSP_LOG_LOG).
+[*, type:int, message:ptr | message_len:int] -> [*]
 word lsp_log
     let t a n in
         "window/logMessage"
@@ -355,9 +355,9 @@ end
 #  Positions, URIs, JSON
 # ---------------------------------------------------------------------------
 
-#lsp_offset [*, text, text_len, line | character] -> [* | offset]
 # The byte offset of a position in the text (line from 0, character in
 # UTF-16 code units from 0), clamped to its line's end and the text's.
+[*, text:ptr, text_len:int, line:int | character:int] -> [* | offset:int]
 word lsp_offset
     0 0
     let a n line ch at k in
@@ -379,9 +379,9 @@ word lsp_offset
     end
 end
 
-#lsp_position [*, text, text_len | offset] -> [*, line | character]
 # The position (line, UTF-16 character, from 0) of a byte offset in the
 # text.
+[*, text:ptr, text_len:int | offset:int] -> [*, line:any | character:any]
 word lsp_position
     0 0 0
     let a n off line ch_ at in
@@ -411,8 +411,8 @@ word lsp_position
     end
 end
 
-#lsp_utf16_len [*, addr | len] -> [* | n]
 # The UTF-16 code units of the UTF-8 text (LSP's length of it).
+[*, addr:ptr | len:int] -> [* | n:int]
 word lsp_utf16_len
     0
     let a n c_ in
@@ -431,32 +431,32 @@ word lsp_utf16_len
     end
 end
 
-#lsp_pos [*, line | character] -> [* | node]
 # {"line": LINE, "character": CHARACTER}.
+[*, line:int | character:int] -> [* | node:ptr]
 word lsp_pos
     let l c in
         json_new_object "line" l json_new_int json_set "character" c json_new_int json_set
     end
 end
 
-#lsp_range [*, line, character, end_line | end_character] -> [* | node]
 # {"start": ..., "end": ...}.
+[*, line:int, character:int, end_line:int | end_character:int] -> [* | node:ptr]
 word lsp_range
     let l c el ec in
         json_new_object "start" l c lsp_pos json_set "end" el ec lsp_pos json_set
     end
 end
 
-#lsp_location [*, uri, uri_len | range] -> [* | node]
 # {"uri": URI, "range": RANGE}.
+[*, uri:ptr, uri_len:int | range:ptr] -> [* | node:ptr]
 word lsp_location
     let a n r in
         json_new_object "uri" a n json_new_str json_set "range" r json_set
     end
 end
 
-#__lsp_unreserved? [* | byte] -> [* | flag]
 # A byte a URI's path writes as it is.
+[* | byte:int] -> [* | bool]
 word __lsp_unreserved?
     let b in
         b is_alnum? if 1 ret end
@@ -464,12 +464,12 @@ word __lsp_unreserved?
     end
 end
 
-#__lsp_hex_upper [* | value] -> [* | byte]
 # The uppercase hexadecimal digit of 0 .. 15.
+[* | value:int] -> [* | byte:int]
 word __lsp_hex_upper hex_char dup 96 > if 32 - end end
 
-#lsp_path_to_uri [*, path | path_len] -> [*, addr | len]
 # The file: URI of an absolute path (a new string).
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word lsp_path_to_uri
     let a n in
         n 8 + strbuf_new "file://" strbuf_append 0
@@ -491,9 +491,9 @@ word lsp_path_to_uri
     end
 end
 
-#lsp_uri_to_path [*, uri | uri_len] -> [*, addr | len]
 # The path of a file: URI (%XX decoded; a new string); any other URI as it
 # is.
+[*, uri:ptr | uri_len:int] -> [*, addr:ptr | len:int]
 word lsp_uri_to_path
     2dup "file://" starts_with? not if str_copy ret end
     7 - swap 7 + swap
@@ -532,12 +532,12 @@ word lsp_uri_to_path
     end
 end
 
-#lsp_param_uri [* | params] -> [*, addr | len]
 # params.textDocument.uri (0 0 when it has none).
+[* | params:ptr] -> [*, addr:ptr | len:int]
 word lsp_param_uri "textDocument" json_get "uri" json_get json_str end
 
-#lsp_param_pos [* | params] -> [*, line | character]
 # params.position's line and character.
+[* | params:ptr] -> [*, line:int | character:int]
 word lsp_param_pos
     "position" json_get
     dup "line" json_get json_int swap "character" json_get json_int
@@ -547,14 +547,14 @@ end
 #  Documents
 # ---------------------------------------------------------------------------
 
-#__lsp_doc_index [*, uri | uri_len] -> [* | index]
 # The open document's index, or -1.
+[*, uri:ptr | uri_len:int] -> [* | index:int]
 word __lsp_doc_index
     __lsp_docs @ -rot smap_find not if drop -1 end
 end
 
-#lsp_doc [*, uri | uri_len] -> [*, addr, len | found]
 # The text of an open document (valid until it changes).
+[*, uri:ptr | uri_len:int] -> [*, addr:ptr|0, len:int | found:int]
 word lsp_doc
     __lsp_init
     __lsp_doc_index
@@ -562,16 +562,16 @@ word lsp_doc
     __lsp_doc_texts @ swap da_get dup strbuf_data swap strbuf_len 1
 end
 
-#lsp_doc_version [*, uri | uri_len] -> [* | version]
 # The version the client gave the open document (-1: not open).
+[*, uri:ptr | uri_len:int] -> [* | version:any]
 word lsp_doc_version
     __lsp_doc_index ?ret
     __lsp_doc_vers @ swap da_get
 end
 
-#lsp_docs [*] -> [* | sl]
 # The URIs of the open documents (a new string list of the store's
 # strings; strlist_free it).
+[*] -> [* | sl:ptr]
 word lsp_docs
     __lsp_init
     strlist_new 0
@@ -584,8 +584,8 @@ word lsp_docs
     end
 end
 
-#__lsp_open [*, uri, uri_len, text, text_len | version] -> [*]
 # The document's text (a new one, or the open one's replaced).
+[*, uri:ptr, uri_len:int, text:ptr, text_len:int | version:int] -> [*]
 word __lsp_open
     let ua un ta tn v in
         ua un __lsp_doc_index
@@ -609,7 +609,7 @@ word __lsp_open
     end
 end
 
-#__lsp_close [*, uri | uri_len] -> [*]
+[*, uri:ptr | uri_len:int] -> [*]
 word __lsp_close
     __lsp_doc_index
     dup 0 < if drop ret end
@@ -620,9 +620,9 @@ word __lsp_close
     end
 end
 
-#__lsp_edit [*, index | change] -> [*]
 # A change of didChange applied to document INDEX: its text, in place of
 # its range's (or of the whole text, without a range).
+[*, index:int | change:ptr] -> [*]
 word __lsp_edit
     let i c in
         __lsp_doc_texts @ i da_get
@@ -649,8 +649,8 @@ word __lsp_edit
     end
 end
 
-#__lsp_store [*, method, method_len | params] -> [*]
 # The store's part of a notification: didOpen, didChange and didClose.
+[*, method:ptr, method_len:int | params:ptr] -> [*]
 word __lsp_store
     let a n p in
         a n "textDocument/didOpen" streq if
@@ -687,9 +687,9 @@ end
 #  Dispatch
 # ---------------------------------------------------------------------------
 
-#__lsp_initialize [* | params] -> [* | result]
 # initialize's answer: the capabilities, with textDocumentSync 2 unless
 # they give it, and serverInfo.
+[* | params:any] -> [* | result:ptr]
 word __lsp_initialize
     drop
     __lsp_caps @ dup 0 == if drop json_new_object end
@@ -707,8 +707,8 @@ word __lsp_initialize
     end
 end
 
-#__lsp_request [*, id, method, method_len | params] -> [*]
 # A request answered.
+[*, id:any, method:ptr, method_len:int | params:any] -> [*]
 word __lsp_request
     let id a n p in
         0 __lsp_err_code!
@@ -743,8 +743,8 @@ word __lsp_request
     end
 end
 
-#__lsp_handle [* | message] -> [* | going]
 # A message handled: 0 after exit.
+[* | message:any] -> [* | going:any]
 word __lsp_handle
     let m in
         m "method" json_get json_str m "id" json_get m "params" json_get
@@ -765,8 +765,8 @@ word __lsp_handle
     end
 end
 
-#__lsp_waiting? [*] -> [* | flag]
 # Whether a message is waiting: a whole one read, or input to read.
+[*] -> [* | bool]
 word __lsp_waiting?
     __lsp_unread lsp_frame_find drop 0 >= if 1 ret end
     8 alloc
@@ -778,8 +778,8 @@ word __lsp_waiting?
     end
 end
 
-#__lsp_wait [*] -> [*]
 # Waits for the next message, lsp_on_wait's handler called on the way.
+[*] -> [*]
 word __lsp_wait
     16 alloc
     let pfd in
@@ -801,9 +801,9 @@ word __lsp_wait
     end
 end
 
-#__lsp_free [*] -> [*]
 # The library's state freed (lsp_run's end): the handlers, the documents,
 # the input and the strings it keeps.
+[*] -> [*]
 word __lsp_free
     __lsp_requests @ 0 == if ret end
     __lsp_requests @ smap_free __lsp_notes @ smap_free __lsp_docs @ smap_free
@@ -821,9 +821,9 @@ word __lsp_free
     0 __lsp_requests! 0 __lsp_name! 0 __lsp_caps! 0 __lsp_wait_fn!
 end
 
-#lsp_run [*] -> [* | status]
 # Serves the client on stdin and stdout until exit (0 after shutdown,
 # else 1) or the end of the input (1).
+[*] -> [* | status:any]
 word lsp_run
     __lsp_init
     while

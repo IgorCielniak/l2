@@ -7,7 +7,7 @@ import template.sl
 struct Point field x i32 end
 make PP P.Pair(Point int)
 private
-    kind Sec int
+    type Sec int
     struct Extra field z i64 field y i64 end
     make SP P.Pair(Extra Sec)
 end

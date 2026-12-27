@@ -46,7 +46,7 @@ struct Server
     field running int       # 0 once it shall stop
 end
 
-#server_new [*] -> [* | s:Server]
+[*] -> [* | s:Server]
 word server_new
     Server.size halloc
     let s:Server in
@@ -57,12 +57,12 @@ word server_new
     end
 end
 
-#server_free [* | s:Server] -> [*]
+[* | s:Server] -> [*]
 word server_free
     let s:Server in s.request@ http_request_free s.text@ strbuf_free s hfree end
 end
 
-#index_page [*] -> [* | html:str]
+[*] -> [* | html:str]
 word index_page
     "<!doctype html>
 <html><head><title>L2 HTTP server</title></head>
@@ -80,8 +80,8 @@ talking to the kernel through raw syscalls: no libc, no runtime.</p>
 "
 end
 
-#page [*, s:Server | path:str] -> [*, status:str, kind:str | body:str]
 # The answer for a path.
+[*, s:Server | path:str] -> [*, status:str, kind:str | body:str]
 word page
     let s:Server path:str in
         "501 Not Implemented" "text/plain" "to do\n"
@@ -130,8 +130,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#page [*, s:Server | path:str] -> [*, status:str, kind:str | body:str]
 # The answer for a path.
+[*, s:Server | path:str] -> [*, status:str, kind:str | body:str]
 word page
     let s:Server path:str in
         path
@@ -168,17 +168,17 @@ When `http_read` leaves 0 the request makes no sense: then answer `400 Bad Reque
 `bad request\n`. But one who sent nothing at all gets nothing.
 
 ```l2 start
-#handle [*, s:Server | fd:Fd] -> [*]
 # Reads a request from the connection, prints its first words, and answers.
+[*, s:Server | fd:Fd] -> [*]
 word handle 2drop end
 ```
 
 ```l2 tests
 import test.sl
 
-#ask [*, s:Server | request:str] -> [* | reply:str]
 # The client: sends the text over a wire and reads what comes back (a new
 # string).
+[*, s:Server | request:str] -> [* | reply:str]
 word ask
     SOCK_STREAM socketpair
     let s:Server request:str here there in
@@ -237,8 +237,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#handle [*, s:Server | fd:Fd] -> [*]
 # Reads a request from the connection, prints its first words, and answers.
+[*, s:Server | fd:Fd] -> [*]
 word handle
     let s:Server fd in
         s.request@ fd http_read not if
@@ -276,16 +276,16 @@ Write `refuse_method`, with the header `Allow: GET, HEAD` and the body
 `only GET and HEAD are supported\n`. Then let `handle` look at the method.
 
 ```l2 start
-#refuse_method [* | fd:Fd] -> [*]
 # The answer to other methods than GET and HEAD, with the header that names
 # these.
+[* | fd:Fd] -> [*]
 word refuse_method drop end
 ```
 
 ```l2 tests
 import test.sl
 
-#ask [*, s:Server | request:str] -> [* | reply:str]
+[*, s:Server | request:str] -> [* | reply:str]
 word ask
     SOCK_STREAM socketpair
     let s:Server request:str here there in
@@ -337,9 +337,9 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#refuse_method [* | fd:Fd] -> [*]
 # The answer to other methods than GET and HEAD, with the header that names
 # these.
+[* | fd:Fd] -> [*]
 word refuse_method
     let fd in
         "only GET and HEAD are supported\n"
@@ -352,8 +352,8 @@ word refuse_method
     end
 end
 
-#handle [*, s:Server | fd:Fd] -> [*]
 # Reads a request from the connection, prints its first words, and answers.
+[*, s:Server | fd:Fd] -> [*]
 word handle
     let s:Server fd in
         s.request@ fd http_read not if
@@ -400,15 +400,15 @@ Write `stats_page`, and add the three paths to `page`. `running` shall become 0 
 `GET /shutdown`.
 
 ```l2 start
-#stats_page [* | s:Server] -> [* | text:str]
 # Good until the next request.
+[* | s:Server] -> [* | text:str]
 word stats_page drop "" end
 ```
 
 ```l2 tests
 import test.sl
 
-#ask [*, s:Server | request:str] -> [* | reply:str]
+[*, s:Server | request:str] -> [* | reply:str]
 word ask
     SOCK_STREAM socketpair
     let s:Server request:str here there in
@@ -419,8 +419,8 @@ word ask
     end
 end
 
-#says [*, s:Server, request:str | body:str] -> [*]
 # The answer to the request is all well and has the body.
+[*, s:Server, request:str | body:str] -> [*]
 word says
     let s:Server request:str body:str in
         s request ask let reply:str in
@@ -480,8 +480,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#stats_page [* | s:Server] -> [* | text:str]
 # Good until the next request.
+[* | s:Server] -> [* | text:str]
 word stats_page
     let s:Server in
         s.text@ strbuf_reset "requests served: " strbuf_append s.served@ strbuf_append_int "\n" strbuf_append
@@ -489,8 +489,8 @@ word stats_page
     end
 end
 
-#page [*, s:Server | path:str] -> [*, status:str, kind:str | body:str]
 # The answer for a path.
+[*, s:Server | path:str] -> [*, status:str, kind:str | body:str]
 word page
     let s:Server path:str in
         path
@@ -505,8 +505,8 @@ word page
     end
 end
 
-#handle [*, s:Server | fd:Fd] -> [*]
 # Reads a request from the connection, prints its first words, and answers.
+[*, s:Server | fd:Fd] -> [*]
 word handle
     let s:Server fd in
         s.request@ fd http_read not if
@@ -556,8 +556,8 @@ one", and `sock_local_port` says which it was.
 ```l2 start
 const SILENCE_MS 5000       # a client that sends nothing is given up
 
-#serve [*, s:Server | listener:Fd] -> [*]
 # Answers one client after the other until it shall stop.
+[*, s:Server | listener:Fd] -> [*]
 word serve 2drop end
 ```
 
@@ -566,8 +566,8 @@ import test.sl
 
 import process.sl
 
-#get [*, port:int, path:str | body:str] -> [*]
 # A client asks for the path and is given the body.
+[*, port:int, path:str | body:str] -> [*]
 word get
     let port path:str body:str in
         "http://127.0.0.1:" port int>str str_cat path str_cat http_get let reply in
@@ -610,8 +610,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#serve [*, s:Server | listener:Fd] -> [*]
 # Answers one client after the other until it shall stop.
+[*, s:Server | listener:Fd] -> [*]
 word serve
     let s:Server listener in
         while s.running@ do
@@ -660,8 +660,8 @@ import process.sl
 const DEFAULT_PORT 8080
 const BACKLOG 4096
 
-#port_number [* | text:str] -> [* | port:int]
 # The port that is meant, 0 when the text is none.
+[* | text:str] -> [* | port:int]
 word port_number 2drop 0 end
 ```
 
@@ -691,8 +691,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#port_number [* | text:str] -> [* | port:int]
 # The port that is meant, 0 when the text is none.
+[* | text:str] -> [* | port:int]
 word port_number
     parse_int
     let n number in number n 1 >= and n 65535 <= and if n else 0 end end

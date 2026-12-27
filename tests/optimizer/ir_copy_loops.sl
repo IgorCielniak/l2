@@ -10,7 +10,7 @@ import stdlib.sl
 # down (descending addresses), the value read for more than the store, a
 # small known count.
 
-#copy_cells [*, dst, src | n] -> [*]
+[*, dst:ptr, src:ptr | n:int] -> [*]
 word copy_cells
     while dup 0 > do
         over @ 3 pick swap !
@@ -19,14 +19,14 @@ word copy_cells
     drop 2drop
 end noinline
 
-#copy_indexed [*, dst, src | n] -> [*]
+[*, dst:ptr, src:ptr | n:int] -> [*]
 word copy_indexed
     let dst src n in
         n for dst n r@ - 8 * + src n r@ - 8 * + @ ! end
     end
 end noinline
 
-#copy_bytes [*, dst, src | n] -> [*]
+[*, dst:ptr, src:ptr | n:int] -> [*]
 word copy_bytes
     let dst src n in
         n for dst n r@ - + src n r@ - + u8@ u8! end
@@ -34,7 +34,7 @@ word copy_bytes
 end noinline
 
 # going down: the last cell first
-#copy_down [*, dst, src | n] -> [*]
+[*, dst:ptr, src:ptr | n:int] -> [*]
 word copy_down
     let dst src n in
         n for dst r@ 1 - 8 * + src r@ 1 - 8 * + @ ! end
@@ -42,7 +42,7 @@ word copy_down
 end noinline
 
 # the value summed as well
-#copy_sum [*, dst, src | n] -> [* | s]
+[*, dst:ptr, src:ptr | n:int] -> [* | s:any]
 word copy_sum
     0 let dst src n s in
         n for src n r@ - 8 * + @ dup s+! dst n r@ - 8 * + swap ! end
@@ -51,31 +51,31 @@ word copy_sum
 end noinline
 
 # the source a pointer moved by 8, the destination indexed
-#copy_mixed [*, dst, src | n] -> [*]
+[*, dst:ptr, src:ptr | n:int] -> [*]
 word copy_mixed
     let dst src n in
         n for dst n r@ - 8 * + src @ ! 8 src+! end
     end
 end noinline
 
-#fill_indexed [*, p, n | v] -> [*]
+[*, p:ptr, n:int | v:int] -> [*]
 word fill_indexed
     let p n v in
         n for p n r@ - 8 * + v ! end
     end
 end noinline
 
-#copy3 [*, dst | src] -> [*]
+[*, dst:ptr | src:ptr] -> [*]
 word copy3
     let dst src in
         3 for dst 3 r@ - 8 * + src 3 r@ - 8 * + @ ! end
     end
 end noinline
 
-#fill [* | p] -> [*]
+[* | p:ptr] -> [*]
 word fill 16 for dup r@ 1 - 8 * + r@ 11 * ! end drop end noinline
 
-#show [* | p] -> [*]
+[* | p:ptr] -> [*]
 word show 16 for dup 16 r@ - 8 * + @ puti 32 putc end drop cr end noinline
 
 word main

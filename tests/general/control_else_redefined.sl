@@ -5,8 +5,8 @@
 import stdlib.sl
 import control.sl
 
-#else [*] -> [*]
 # control.sl's else, counting the else branches it opens.
+[*] -> [*]
 word else
 	ct-control-pop >r
 	r@ "end" ct-control-get? dup nil? if-base

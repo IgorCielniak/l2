@@ -5,7 +5,7 @@
 #       r rd_run                     # r.text@ is the smallest it found
 #   end
 #
-# The quotation ([*, addr | len] -> [* | flag]) says whether a smaller text
+# The quotation ([*, addr:ptr | len:int] -> [* | bool]) says whether a smaller text
 # still does what the first one did.  It runs in a child process, r.jobs of
 # them at a time, so it may do anything to its own memory; what it writes
 # outside is its own affair (l2reduce.sl, the tool, gives each a view of the
@@ -83,7 +83,7 @@ global __alive          # 1: it is there
 global __put            # the text before it, 2 cells each (0 0: none)
 global __piece          # the token's first piece (one more: the number of pieces)
 
-#__add_piece [*, from | to] -> [*]
+[*, from:any | to:any] -> [*]
 word __add_piece
     let a b in
         __from @ a da_push __from! __to @ b da_push __to! __alive @ 1 da_push __alive!
@@ -91,8 +91,8 @@ word __add_piece
     end
 end
 
-#__pieces [*] -> [*]
 # The pieces of the document as it is analysed.
+[*] -> [*]
 word __pieces
     __from @ if __from @ da_free __to @ da_free __alive @ da_free __put @ da_free __piece @ da_free end
     0 _ll_ftext __base_n! __base!
@@ -120,8 +120,8 @@ word __pieces
     __piece @ __np @ da_push __piece!
 end
 
-#__line_indent [* | at] -> [* | n]
 # How many spaces the line of the offset begins with.
+[* | at:int] -> [* | n:int]
 word __line_indent
     let at in
         while at 0 > and-if __base @ at + 1 - u8@ '\n' != end do -1 at+! end
@@ -132,9 +132,9 @@ word __line_indent
     end
 end
 
-#__space [*, sb, last, at | next?] -> [*]
 # What is between the last text written (it ended at LAST; -1: none) and that at AT:
 # as it was when nothing is left out (NEXT?), else a new line or a space.
+[*, sb:ptr, last:int, at:int | next?:bool] -> [*]
 word __space
     let sb last at next in
         last 0 < if ret end
@@ -145,8 +145,8 @@ word __space
     end
 end
 
-#__render [*, alive | put] -> [*, addr | len]
 # The text of the pieces (a new string).
+[*, alive:ptr | put:ptr] -> [*, addr:ptr | len:int]
 word __render
     let alive put in
         __base_n @ 64 + strbuf_new -1 -1 let sb last lasti in
@@ -183,24 +183,24 @@ end
 global __changes        # those of the pass being made (a dyn_arr)
 global __texts          # the texts made for them (a string list)
 
-#__edit [*, c, a, b | s:str] -> [* | c]
+[*, c:ptr, a:int, b:int | s:str] -> [* | c:ptr]
 word __edit let c a b s:str in c a da_push b da_push s.ptr da_push s.len da_push end end
 
-#__own [* | s:str] -> [* | s:str]
 # A new string that the pass frees when it ends.
+[* | s:str] -> [* | s:str]
 word __own 2dup __texts @ -rot strlist_push __texts! end
 
-#__change [* | c] -> [*]
 # One more change to try (none without edits).
+[* | c:ptr] -> [*]
 word __change
     let c in c da_len if __changes @ c da_push __changes! else c da_free end end
 end
 
-#__cut [*, a | b] -> [*]
 # The tokens from A to before B gone.
+[*, a:int | b:int] -> [*]
 word __cut let a b in 4 da_new a b "" __edit __change end end
 
-#__apply [*, c, alive | put] -> [* | changed]
+[*, c:ptr, alive:ptr | put:ptr] -> [* | changed:int]
 word __apply
     let c alive put in
         0 let any in
@@ -233,13 +233,13 @@ end
 #  How large a text is
 # ---------------------------------------------------------------------------
 
-#__local [* | path:str] -> [*, file:str | found]
 # The file beside the program that an import names (a new string, or 0 0);
 # not one of the library.
+[* | path:str] -> [*, file:str | found:int]
 word __local __r @ let r:Reducer in r.path@ path_dir end __local_from end
 
-#__local_from [*, path:str | dir:str] -> [*, file:str | found]
 # As __local, for an import in a file of that folder.
+[*, path:str | dir:str] -> [*, file:str | found:int]
 word __local_from
     let p:str d:str in
         d p path_from realpath let f:str err in
@@ -261,8 +261,8 @@ end
 global __w_dir          # the folder of the local file that is weighed (0: the program)
 global __w_dirn
 
-#__file_weight [* | path:str] -> [* | w]
 # What the tokens of a local file count, and those of the local ones it imports.
+[* | path:str] -> [* | w:any]
 word __file_weight
     let p:str in
         __extra @ p smap_find if ret end drop
@@ -277,7 +277,7 @@ word __file_weight
     end
 end
 
-#__import_weight [* | path:str] -> [* | w]
+[* | path:str] -> [* | w:any]
 word __import_weight
     let p:str in
         p __w_dirn @ if __w_dir @ __w_dirn @ __local_from else __local end if 2dup __file_weight -rot str_free ret end 2drop
@@ -287,7 +287,7 @@ end
 
 global __w_num          # what the numbers of the text come to
 
-#__weight [* | text:str] -> [* | w]
+[* | text:str] -> [* | w:any]
 word __weight
     let s:str in
         s ll_tokens 0 0 let t w num in
@@ -314,8 +314,8 @@ word __weight
     end
 end
 
-#__measure [* | text:str] -> [* | m]
 # How large the text is, as one number.
+[* | text:str] -> [* | m:int]
 word __measure
     let s:str in
         s __weight 24 shl s.len 0xffffff min + 16 shl __w_num @ 0xffff min +
@@ -339,11 +339,11 @@ global __once           # 1: the first change that holds ends the pass
 global __gone           # 1: a change was taken in this pass
 global __any            # ... in this round
 
-#__key [*, text:str | out:ptr] -> [*]
+[*, text:str | out:ptr] -> [*]
 word __key sha256 end
 
-#__over? [*] -> [* | flag]
 # Whether to end.
+[*] -> [* | bool]
 word __over?
     __r @ let r:Reducer in
         r.stop@ if 1 ret end
@@ -351,8 +351,8 @@ word __over?
     end
 end
 
-#__start [*, i | text:str] -> [*]
 # A child that looks at the text.
+[*, i:int | text:str] -> [*]
 word __start
     let i s:str in
         __Try.size halloc let t:__Try in
@@ -376,7 +376,7 @@ word __start
     end
 end
 
-#__drop_try [* | t:__Try] -> [*]
+[* | t:__Try] -> [*]
 word __drop_try
     let t:__Try in
         t.pid@ if t.pid@ 9 kill_tree ignore t.pid@ 9 kill ignore t.pid@ 0 waitpid ignore ignore end
@@ -384,13 +384,13 @@ word __drop_try
     end
 end
 
-#__drop_tries [*] -> [*]
+[*] -> [*]
 word __drop_tries
     __tries @ let l in l da_len for i in l i da_get __drop_try end l da_clear drop end
 end
 
-#__look [*] -> [*]
 # Waits until one of the children has ended (or the search is over).
+[*] -> [*]
 word __look
     begin
         0 let done in
@@ -413,12 +413,12 @@ word __look
     again
 end
 
-#__tell [*] -> [*]
+[*] -> [*]
 word __tell __r @ let r:Reducer in r.shown@ if r.shown@ qcall end end end
 
-#__try_all [*] -> [*]
 # Tries the pass's changes one after the other, and keeps those with which it
 # still holds.
+[*] -> [*]
 word __try_all
     __changes @ da_len 0 let n k in
         0 __gone!
@@ -466,9 +466,9 @@ word __try_all
     end
 end
 
-#__groups [*] -> [*]
 # The changes one by one become: all together, the halves, the quarters, ...
 # and one by one at last.
+[*] -> [*]
 word __groups
     __changes @ let one in
         one da_len let n in
@@ -495,12 +495,12 @@ word __groups
     end
 end
 
-#__pass [* | name:str] -> [*]
 # Begins a pass.
+[* | name:str] -> [*]
 word __pass __r @ let r:Reducer in r.pass! end 64 da_new __changes! strlist_new __texts! end
 
-#__read [*] -> [*]
 # The smallest text read: its pieces, definitions and blocks.
+[*] -> [*]
 word __read
     __r @ let r:Reducer in
         r.path@ r.text@ str_copy __set_text
@@ -511,8 +511,8 @@ end
 global __doc            # the text the analysis is of
 global __doc_n
 
-#__set_text [*, path:str | text:str] -> [*]
 # Analyses the text (a new string, kept until the next).
+[*, path:str | text:str] -> [*]
 word __set_text
     let p:str t:str in
         __doc @ __doc_n @ let old:str in
@@ -523,8 +523,8 @@ word __set_text
     end
 end
 
-#__do [*] -> [*]
 # Tries what the pass has, and reads the text again when something was taken.
+[*] -> [*]
 word __do
     __over? not if __tell __try_all else 0 __gone! end
     __changes @ let l in l da_len for i in l i da_get da_free end l da_free end
@@ -597,14 +597,14 @@ global __end            # the end of the body
 global __mine           # the program's own definitions by their names (a smap)
 global __eff            # what each definition takes and leaves, 2 cells (-1: not known)
 
-#__new [* | size] -> [* | p]
+[* | size:int] -> [* | p:ptr]
 word __new halloc dup __mem @ swap da_push __mem! end
 
-#__new_da [*] -> [* | l]
 # A dyn_arr of the tree's.  (It may move as it grows: it is freed by its owner.)
+[*] -> [* | l:ptr]
 word __new_da 4 da_new end
 
-#__free_tree [*] -> [*]
+[*] -> [*]
 word __free_tree
     __mem @ 0 == if ret end
     __nodes @ let l in l da_len for i in l i da_get let d:__Node in d.runs@ if d.runs@ da_free end end end l da_free end
@@ -615,15 +615,15 @@ end
 
 global __file           # the file whose tokens are read (0: the program)
 
-#__tk [* | i] -> [* | s:str]
+[* | i:int] -> [* | s:str]
 word __tk __file @ swap _ll_tok_text end
 
-#__word? [*, i | s:str] -> [* | flag]
 # Whether token i is that word.
+[*, i:int | s:str] -> [* | bool]
 word __word? let i a n in i __file @ _ll_ftoks ll_ntoks >= if 0 ret end i __tk a n streq end end
 
-#__effect [* | def] -> [*, ins | outs]
 # How many cells the definition takes and leaves; -1 -1 when it is not known.
+[* | def:int] -> [*, ins:any | outs:any]
 word __effect
     let d in
         __eff @ d 2 * da_get dup -2 != if __eff @ d 2 * 1 + da_get ret end drop
@@ -634,11 +634,11 @@ word __effect
     end
 end
 
-#__name_push [*, name:str | cells] -> [*]
+[*, name:str | cells:int] -> [*]
 word __name_push let a n k in __names @ a da_push n da_push k da_push __names! end end
 
-#__name_find [* | name:str] -> [* | cells]
 # The cells of the local of that name, 0 when there is none.
+[* | name:str] -> [* | cells:any]
 word __name_find
     let a n in
         __names @ let l in
@@ -652,11 +652,11 @@ word __name_find
     end
 end
 
-#__cells [*, d:__Node, dip | net] -> [*]
+[*, d:__Node, dip:int | net:int] -> [*]
 word __cells let d:__Node dip net in dip d.dip! net d.net! 1 d.known! end end
 
-#__token_effect [* | d:__Node] -> [*]
 # What a single token does to the stack.
+[* | d:__Node] -> [*]
 word __token_effect
     let d:__Node in
         d.from@ __tk let a n in
@@ -708,8 +708,8 @@ word __token_effect
     end
 end
 
-#__add [*, w:__Run | d:__Node] -> [*]
 # The node at the run's end.
+[*, w:__Run | d:__Node] -> [*]
 word __add
     let w:__Run d:__Node in
         w.nodes@ d da_push w.nodes!
@@ -720,7 +720,7 @@ word __add
     end
 end
 
-#__run_new [* | level] -> [* | w:__Run]
+[* | level:int] -> [* | w:__Run]
 word __run_new
     let level in
         __Run.size __new let w:__Run in
@@ -732,8 +732,8 @@ word __run_new
     end
 end
 
-#__divides? [*] -> [* | flag]
 # Whether the token ends the run it is in: the word is a block's.
+[*] -> [* | bool]
 word __divides?
     0 __at @ _ll_tok_kind LK_WORD != if
         # (a clause's `[...] =>`, a ) or ])
@@ -743,8 +743,8 @@ word __divides?
     "end again else elif catch finally do =>" __at @ __tk _ll_word_in?
 end
 
-#__run [* | level] -> [* | w:__Run]
 # The run at the token, to the word that ends it.
+[* | level:int] -> [* | w:__Run]
 word __run
     let level in
         level __run_new let w:__Run in
@@ -758,16 +758,16 @@ word __run
     end
 end
 
-#__take [* | s:str] -> [* | flag]
 # Goes over the token when it is that word.
+[* | s:str] -> [* | bool]
 word __take
     let s:str in
         __at @ __end @ < and-if __at @ s __word? end dup if 1 __at+! end
     end
 end
 
-#__first_net [* | l] -> [* | net]
 # The net of the first run whose end is reached.
+[* | l:ptr] -> [* | net:int]
 word __first_net
     let l in
         l da_len for i in l i da_get let w:__Run in w.cond@ w.leaves@ or not if w.net@ ret end end end
@@ -775,8 +775,8 @@ word __first_net
     end
 end
 
-#__sum [*, d:__Node, dip | net] -> [*]
 # The block's effect: it takes DIP cells itself, then its runs begin.
+[*, d:__Node, dip:int | net:int] -> [*]
 word __sum
     let d:__Node dip net in
         d.runs@ let l in
@@ -793,16 +793,16 @@ word __sum
     end
 end
 
-#__run_in [*, d:__Node | level] -> [* | w:__Run]
 # One more run of the block.
+[*, d:__Node | level:int] -> [* | w:__Run]
 word __run_in
     let d:__Node level in
         level 1 + __run let w:__Run in d.runs@ w da_push d.runs! w end
     end
 end
 
-#__names_header [*] -> [* | cells]
 # The names from the token to `in`, in scope from here on.
+[*] -> [* | cells:any]
 word __names_header
     0 let cells in
         while __at @ __end @ < do
@@ -823,8 +823,8 @@ word __names_header
     end
 end
 
-#__loop [*, d:__Node, from | to] -> [*]
 # A loop that goes on as long as something says so.
+[*, d:__Node, from:int | to:int] -> [*]
 word __loop
     let d:__Node a b in
         __Loop.size __new let l:__Loop in
@@ -834,7 +834,7 @@ word __loop
     end
 end
 
-#__node_if [*, d:__Node | level] -> [*]
+[*, d:__Node | level:int] -> [*]
 word __node_if
     let d:__Node level in
         begin
@@ -849,7 +849,7 @@ word __node_if
     end
 end
 
-#__node_match [*, d:__Node | level] -> [*]
+[*, d:__Node | level:int] -> [*]
 word __node_match
     let d:__Node level in
         1 let cells in
@@ -876,8 +876,8 @@ word __node_match
     end
 end
 
-#__node [*, w | level] -> [*, w | d:__Node]
 # The node at the token.
+[*, w:__Run | level:int] -> [*, w:any | d:__Node]
 word __node
     let level in
         __Node.size __new let d:__Node in
@@ -959,10 +959,10 @@ word __node
     end
 end
 
-#__blocks [*] -> [*]
 # The runs and nodes of every word of the program.  A word whose comment does
 # not say what it does to the stack: what its body does; and once more, for
 # those that call it.
+[*] -> [*]
 word __blocks
     __free_tree
     ll_ndefs 2 * 1 max da_new ll_ndefs 2 * for -2 da_push end
@@ -1004,8 +1004,8 @@ end
 #  What is cut: comments, definitions, imports
 # ---------------------------------------------------------------------------
 
-#__stub [*, dip | net] -> [* | s:str]
 # Words that do to the stack what something with that effect does.
+[*, dip:int | net:int] -> [* | s:str]
 word __stub
     let dip net in
         32 strbuf_new let sb in
@@ -1016,9 +1016,9 @@ word __stub
     end
 end
 
-#__p_comments [* | all?] -> [*]
 # The comments; without ALL?, all but those that say a word's effect (the
 # other passes need them).
+[* | all?:int] -> [*]
 word __p_comments
     let all in
         "comments" __pass
@@ -1040,14 +1040,14 @@ end
 global __units          # the definitions and what else stands outside of them: 2 cells
                         # each, its first token and the one after its last
 
-#__modifier? [* | s:str] -> [* | flag]
 # A word that belongs to the definition before it.
+[* | s:str] -> [* | bool]
 word __modifier?
     "end ; noinline inline pure wrapping must-use noreturn preserve runtime immediate compile-only endif elsedef in do else elif" 2swap _ll_word_in?
 end
 
-#__starts? [* | i] -> [* | flag]
 # Whether token i begins something outside of the definitions.
+[* | i:int] -> [* | bool]
 word __starts?
     let i in
         __file @ _ll_ftoks let t in
@@ -1062,7 +1062,7 @@ word __starts?
     end
 end
 
-#__find_units [*] -> [*]
+[*] -> [*]
 word __find_units
     __units @ if __units @ da_free end
     32 da_new __file @ _ll_ftoks ll_ntoks -1 let l n first in
@@ -1081,8 +1081,8 @@ word __find_units
     end
 end
 
-#__unit_of [* | i] -> [* | u]
 # The unit token i is in, or -1.
+[* | i:int] -> [* | u:int]
 word __unit_of
     let i in
         __units @ let l in
@@ -1097,15 +1097,15 @@ word __unit_of
     end
 end
 
-#__def_unit [* | d] -> [* | u]
+[* | d:int] -> [* | u:int]
 word __def_unit let d in 0 d 5 ll_def ll_tok_index __unit_of end end
 
-#__named_def [* | i] -> [* | d]
 # The definition of the program that token i names, in one of the ways a name
 # is written (&NAME, NAME@, NAME.x), or -1.
+[* | i:int] -> [* | d:any]
 word __named_def __tk __def_in end
 
-#__def_in [* | s:str] -> [* | d]
+[* | s:str] -> [* | d:any]
 word __def_in
     let a n in
         n 1 > and-if a u8@ '&' == end if 1 a+! -1 n+! end
@@ -1121,8 +1121,8 @@ word __def_in
     end
 end
 
-#__reach [*, live, todo | d] -> [* | todo]
 # The definition's unit is needed.
+[*, live:ptr, todo:ptr | d:int] -> [* | todo:ptr]
 word __reach
     let live todo d in
         d 0 < if todo ret end
@@ -1133,9 +1133,9 @@ word __reach
     end
 end
 
-#__reach_text [*, live, todo | s:str] -> [* | todo]
 # The units of what a token names: also the kind after a : and those of an
-# effect comment.
+# effect.
+[*, live:ptr, todo:ptr | s:str] -> [* | todo:ptr]
 word __reach_text
     let live todo s:str in
         live todo s __def_in __reach todo!
@@ -1152,10 +1152,10 @@ word __reach_text
     end
 end
 
-#__unreached [* | all?] -> [*]
 # The change without the definitions that main does not come to.  ALL?: and
 # without what stands outside of definitions, but for imports and what is said of
 # a word that is needed.
+[* | all?:int] -> [*]
 word __unreached
     let all in
         __units @ da_len 2 / let n in
@@ -1199,8 +1199,8 @@ word __unreached
     end
 end
 
-#__p_unreached [*] -> [*]
 # The definitions that main does not come to, all at once.
+[*] -> [*]
 word __p_unreached
     "words that are not called" __pass
     __find_units
@@ -1208,9 +1208,9 @@ word __p_unreached
     __do
 end
 
-#__p_units [* | imports?] -> [*]
 # Definitions, imports and what else stands outside (or only the imports), in
 # groups and alone.
+[* | imports?:int] -> [*]
 word __p_units
     let imports in
         imports if "imports" else "definitions and imports" end __pass
@@ -1228,8 +1228,8 @@ word __p_units
     end
 end
 
-#__import_at? [* | i] -> [* | flag]
 # An import of a path, with nothing after it.
+[* | i:int] -> [* | bool]
 word __import_at?
     let i in
         i __starts? i "import" __word? and not if 0 ret end
@@ -1238,9 +1238,9 @@ word __import_at?
     end
 end
 
-#__local_text [*, sb, path:str | seen] -> [*, sb | seen]
 # The text of a local file after that of the local files it imports, each
 # once, without the lines that import them; the paths of the others as they are.
+[*, sb:ptr, path:str | seen:ptr] -> [*, sb:ptr | seen:ptr]
 word __local_text
     let sb p:str seen in
         seen p strlist_contains? if sb seen ret end
@@ -1271,8 +1271,8 @@ word __local_text
     end
 end
 
-#__p_locals [*] -> [*]
 # The local files put in the place of their imports: all together, then each.
+[*] -> [*]
 word __p_locals
     "the files it imports" __pass
     0 _ll_ftoks ll_ntoks let n in
@@ -1299,8 +1299,8 @@ word __p_locals
     __do
 end
 
-#__p_imports [*] -> [*]
 # A module of the library: one of those it imports in its place.
+[*] -> [*]
 word __p_imports
     "imports" __pass
     0 _ll_ftoks ll_ntoks for i in
@@ -1326,18 +1326,18 @@ word __p_imports
     __do
 end
 
-#__own_copy [* | s:str] -> [* | s:str]
+[* | s:str] -> [* | s:str]
 word __own_copy str_copy __own end
 
 # ---------------------------------------------------------------------------
 #  What is cut in the words
 # ---------------------------------------------------------------------------
 
-#__loop_ends? [*, a, b | whole?] -> [* | flag]
 # Whether the change of the tokens from A to before B could keep a loop around
 # them from ending, where that matters (Reducer.loops): then a program that
 # hangs would become one that hangs for another reason.  WHOLE?: they are
 # statements that go (not an expression that becomes 0).
+[*, a:int, b:int | whole?:int] -> [* | bool]
 word __loop_ends?
     let a b whole in
         __r @ Reducer.loops@ not if 0 ret end
@@ -1364,8 +1364,8 @@ word __loop_ends?
     end
 end
 
-#__cut_run [*, w:__Run, k | m] -> [*]
 # The nodes from K to before M gone.
+[*, w:__Run, k:int | m:int] -> [*]
 word __cut_run
     let w:__Run k m in
         w.nodes@ k da_get __Node.from@ w.nodes@ m 1 - da_get __Node.to@ let a b in
@@ -1376,9 +1376,9 @@ end
 
 const __REACH 400       # how many nodes a statement has at most
 
-#__p_statements [* | level] -> [*]
 # The statements of the runs that are that many blocks deep, in groups and
 # alone.
+[* | level:int] -> [*]
 word __p_statements
     let level in
         "statements" __pass
@@ -1411,13 +1411,13 @@ word __p_statements
     end
 end
 
-#__levels [*] -> [* | n]
+[*] -> [* | n:int]
 word __levels
     0 let n in __runs @ let l in l da_len for i in l i da_get __Run.level@ 1 + n max n! end end n end
 end
 
-#__p_bodies [*] -> [*]
 # The bodies of words: what does the same to the stack in their place.
+[*] -> [*]
 word __p_bodies
     "bodies of words" __pass
     ll_ndefs for d in
@@ -1435,10 +1435,10 @@ word __p_bodies
     __do
 end
 
-#__p_entry [*] -> [*]
 # main calls one of the words and nothing else, the words in their order (the
 # called mostly come before their callers).  The bodies are cut already: only
 # words with something left in them are tried.
+[*] -> [*]
 word __p_entry
     "what main calls" __pass
     __mine @ "main" smap_find not if drop -1 end let m in
@@ -1465,12 +1465,12 @@ word __p_entry
     1 __once! __do 0 __once!
 end
 
-#__edit_out [*, c, a | b] -> [* | c]
+[*, c:ptr, a:int | b:int] -> [* | c:ptr]
 word __edit_out "" __edit end
 
-#__p_blocks [*] -> [*]
 # Blocks without what is around their runs: an if's way, a loop's body once, a
 # let without its names, a clause less.
+[*] -> [*]
 word __p_blocks
     "blocks" __pass
     __nodes @ let l in
@@ -1550,8 +1550,8 @@ word __p_blocks
     __do
 end
 
-#__let_cells [* | d:__Node] -> [* | cells]
 # How many cells a let takes.
+[* | d:__Node] -> [* | cells:any]
 word __let_cells
     let d:__Node in
         0 let k in
@@ -1575,8 +1575,8 @@ struct __Span
     field net int
 end
 
-#__p_expressions [*] -> [*]
 # Runs of nodes: what they do to the stack in their place, the longest first.
+[*] -> [*]
 word __p_expressions
     "expressions" __pass
     64 da_new let spans in
@@ -1621,8 +1621,8 @@ word __p_expressions
     __do
 end
 
-#__mentions [*, name:str | i] -> [* | flag]
 # Whether token i is the name, or a call of it by address or a word of it.
+[*, name:str | i:int] -> [* | bool]
 word __mentions
     __tk let a n b bn in
         a n b bn streq if 1 ret end
@@ -1637,9 +1637,9 @@ word __mentions
     end
 end
 
-#__p_calls [*] -> [*]
 # A word gone, with drops and 0s where it was called; and the body of one that
 # is called once in the place of the call.
+[*] -> [*]
 word __p_calls
     "calls" __pass
     __find_units
@@ -1685,12 +1685,12 @@ word __p_calls
     __do
 end
 
-#__calls_ok? [*] -> [* | flag]
 # Whether a call may become a 0 (in a loop it may be what ends it).
+[*] -> [* | bool]
 word __calls_ok? __r @ Reducer.loops@ not __loops @ da_len 0 == or end
 
-#__p_tokens [*] -> [*]
 # Up to three tokens or lines of assembly, whatever they are.
+[*] -> [*]
 word __p_tokens
     "tokens" __pass
     0 _ll_ftoks ll_ntoks let n in
@@ -1705,8 +1705,8 @@ word __p_tokens
     __do
 end
 
-#__p_lines [*] -> [*]
 # The lines outside of words (fields, members, assembly), in groups and alone.
+[*] -> [*]
 word __p_lines
     "lines of definitions" __pass
     __find_units
@@ -1735,8 +1735,8 @@ word __p_lines
     __do
 end
 
-#__p_asm [*] -> [*]
 # The lines of :asm bodies, in groups and alone.
+[*] -> [*]
 word __p_asm
     "assembly" __pass
     0 _ll_ftoks let t in
@@ -1767,9 +1767,9 @@ word __p_asm
     __do
 end
 
-#__p_unread [*] -> [*]
 # A name of a let that nothing reads, and with it, when it is a word's input,
 # the input: its cell is dropped before.
+[*] -> [*]
 word __p_unread
     "names that are not read" __pass
     __nodes @ let l in
@@ -1812,9 +1812,9 @@ word __p_unread
     __do
 end
 
-#__input_gone [*, d:__Node, s:str, j | names] -> [*]
 # The same where the let is the first in a word and takes its inputs: input j
 # gone from its effect too, and S before each call.
+[*, d:__Node, s:str, j:int | names:int] -> [*]
 word __input_gone
     let d:__Node s:str j names in
         d.from@ 1 - let head in
@@ -1865,7 +1865,7 @@ end
 #  Numbers, strings, names
 # ---------------------------------------------------------------------------
 
-#__p_numbers [*] -> [*]
+[*] -> [*]
 word __p_numbers
     "numbers" __pass
     0 _ll_ftoks ll_ntoks let n in
@@ -1898,7 +1898,7 @@ word __p_numbers
     __do
 end
 
-#__p_strings [*] -> [*]
+[*] -> [*]
 word __p_strings
     "strings" __pass
     0 _ll_ftoks ll_ntoks let n in
@@ -1921,14 +1921,14 @@ word __p_strings
     __do
 end
 
-#__part_end? [* | byte] -> [* | flag]
 # Whether the byte is none of a name's (what is written before and after one).
+[* | byte:int] -> [* | bool]
 word __part_end?
     "&.@!:*|,[]#() \n\t" rot index_of_byte 0 >=
 end
 
-#__renamed [*, s:str, name:str | to:str] -> [*, s':str | changed]
 # The token with the name changed wherever it stands as a whole.
+[*, s:str, name:str | to:str] -> [*, s:str | changed:int]
 word __renamed
     let s:str a n b bn in
         s a n contains? not if s 0 ret end
@@ -1945,8 +1945,8 @@ word __renamed
     end
 end
 
-#__add_name [*, names | name:str] -> [* | names]
 # A name that may be made shorter.
+[*, names:ptr | name:str] -> [* | names:ptr]
 word __add_name
     let l a n in
         n 1 > not if l ret end
@@ -1958,7 +1958,7 @@ word __add_name
     end
 end
 
-#__short_name [* | k] -> [* | s:str]
+[* | k:int] -> [* | s:str]
 word __short_name
     let k in
         16 strbuf_new "abcdefghijklmnopqrstuvwxyz" drop k 26 % + u8@ strbuf_append_char
@@ -1967,8 +1967,8 @@ word __short_name
     end
 end
 
-#__p_names [*] -> [*]
 # Short names for what the program defines: all together, then each.
+[*] -> [*]
 word __p_names
     "names" __pass
     strlist_new 0 _ll_ftoks ll_ntoks 0 let names n k in
@@ -2025,8 +2025,8 @@ end
 #  The library's words in the file
 # ---------------------------------------------------------------------------
 
-#__file_named [* | path:str] -> [* | f]
 # The file of the analysis with that path, or -1.
+[* | path:str] -> [* | f:int]
 word __file_named
     let p:str in
         ll_paths @ let l in l strlist_len for f in l f strlist_get p streq if f ret end end end
@@ -2034,8 +2034,8 @@ word __file_named
     end
 end
 
-#__import_order [*, l, f | seen] -> [* | l]
 # The files after those they import.
+[*, l:ptr, f:int | seen:ptr] -> [* | l:ptr]
 word __import_order
     let l f seen in
         seen f 8 * + @ if l ret end
@@ -2055,9 +2055,9 @@ word __import_order
     end
 end
 
-#__p_pull [*] -> [*]
 # The words of the library that the program needs put in it, in the place of
 # the imports.
+[*] -> [*]
 word __p_pull
     "words of the library" __pass
     ll_paths @ strlist_len ll_ndefs 0 0 let nf nd live todo in
@@ -2134,8 +2134,8 @@ word __p_pull
     __do
 end
 
-#__any_def [* | s:str] -> [* | d]
 # The definition the token names, in any file, or -1.
+[* | s:str] -> [* | d:any]
 word __any_def
     let a n in
         n 1 > and-if a u8@ '&' == end if 1 a+! -1 n+! end
@@ -2153,9 +2153,9 @@ end
 #  The reduction
 # ---------------------------------------------------------------------------
 
-#rd_new [*, path:str, text:str | still:Quot] -> [* | r:Reducer]
 # A reduction of the program with that text; its imports are looked for from
 # where the path is.
+[*, path:str, text:str | still:Quot] -> [* | r:Reducer]
 word rd_new
     let p:str t:str still in
         Reducer.size halloc let r:Reducer in
@@ -2166,13 +2166,13 @@ word rd_new
     end
 end
 
-#rd_free [* | r:Reducer] -> [*]
+[* | r:Reducer] -> [*]
 word rd_free
     let r:Reducer in r.path@ str_free r.text@ str_free r hfree end
 end
 
-#rd_tokens [* | text:str] -> [* | n]
 # How many tokens a text has, without its comments.
+[* | text:str] -> [* | n:int]
 word rd_tokens
     ll_tokens 0 let t n in
         t ll_ntoks for i in t i 4 ll_tok LK_COMMENT != if 1 n+! end end
@@ -2180,8 +2180,8 @@ word rd_tokens
     end
 end
 
-#rd_size [*, path:str | text:str] -> [* | n]
 # How many tokens a program has, with those of the local files it imports.
+[*, path:str | text:str] -> [* | n:int]
 word rd_size
     let p:str t:str in
         p t &__no quot rd_new let r:Reducer in
@@ -2208,11 +2208,11 @@ word rd_size
     end
 end
 
-#__no [* | text:str] -> [* | flag]
+[* | text:str] -> [* | bool]
 word __no drop drop 0 end
 
-#__round [*] -> [*]
 # Every pass once.
+[*] -> [*]
 word __round
     # (what takes away most first: a try with a large program is slow)
     __p_unreached __p_locals 0 __p_comments __p_bodies __p_entry __p_unreached 1 __p_units
@@ -2223,8 +2223,8 @@ word __round
     __p_lines __p_asm
 end
 
-#rd_run [* | r:Reducer] -> [*]
 # Makes r.text@ smaller until nothing more does.
+[* | r:Reducer] -> [*]
 word rd_run
     let r:Reducer in
         r __r! 64 smap_new __seen! 16 smap_new __extra! 16 da_new __tries!

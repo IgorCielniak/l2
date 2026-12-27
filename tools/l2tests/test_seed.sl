@@ -22,16 +22,16 @@
 
 import ./support.sl
 
-#ok [*] -> [*]
 # Ends the test, with the last run's output, unless it exited with 0.
+[*] -> [*]
 word ok
     code 0 == if ret end
     "exit " code int>s str_cat ":\n" str_cat out str_cat err str_cat fail-test
 end
 
-#bootstrap [*, seed, seed_len, out | out_len] -> [*]
 # tools/bootstrap_l2s.sh from the seed into OUT (its stages in the scratch
 # directory, kept): the test fails when it does.
+[*, seed:ptr, seed_len:int, out:ptr | out_len:int] -> [*]
 word bootstrap
     let sa sn oa on in
         "bash" cmd_new "tools/bootstrap_l2s.sh" root-path cmd_arg "--seed" cmd_arg sa sn cmd_arg
@@ -40,9 +40,9 @@ word bootstrap
     end
 end
 
-#same-file [*, a, a_len, b, b_len, what | what_len] -> [*]
 # The two files are byte for byte the same (cmp), else the test fails
 # saying what they are.
+[*, a:ptr, a_len:int, b:ptr, b_len:int, what:ptr | what_len:int] -> [*]
 word same-file
     let aa an ba bn wa wn in
         "cmp" cmd_new aa an cmd_arg ba bn cmd_arg run
@@ -50,8 +50,8 @@ word same-file
     end
 end
 
-#need-seed [*] -> [*]
 # Fails without the seed's executable or assembly (both are committed).
+[*] -> [*]
 word need-seed
     "selfhost/seed/l2s" root-path is_file? not if "selfhost/seed/l2s is missing" fail-test end
     "selfhost/seed/l2s.asm" root-path is_file? not if "selfhost/seed/l2s.asm is missing" fail-test end
@@ -62,8 +62,8 @@ global g_stage1n
 global g_stage1_err         # ... and why
 global g_stage1_errn
 
-#build-with [*, seed, seed_len, out, out_len, temp | temp_len] -> [*]
 # l2s.sl built by the seed as a stage of the bootstrap is.
+[*, seed:ptr, seed_len:int, out:ptr, out_len:int, temp:ptr | temp_len:int] -> [*]
 word build-with
     let sa sn oa on ta tn in
         sa sn cmd_new "selfhost/l2s.sl" cmd_arg "-O3" cmd_arg "--no-cache" cmd_arg
@@ -84,8 +84,8 @@ before-all
     end
 end
 
-#stage1 [*] -> [*, path | path_len]
 # The seed's stage 1; the test fails when the seed did not build it.
+[*] -> [*, path:ptr | path_len:int]
 word stage1
     g_stage1 @ 0 == if "the seed does not build l2s.sl: " g_stage1_err @ g_stage1_errn @ str_cat fail-test end
     g_stage1 @ g_stage1n @

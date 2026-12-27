@@ -19,11 +19,11 @@
 
 import stdlib.sl
 
-#secret_eq? [*, a_addr:ptr, a_len:int, b_addr:ptr | b_len:int] -> [* | flag:flag]
 # Whether two byte strings are equal.  Of two of the same length every byte is
 # read, whatever the bytes are: the time depends on the length alone.  Of two
 # lengths it is 0 at once, so whether the lengths are equal shows.
-:asm secret_eq? [*, a_addr:ptr:rsi, a_len:int:rdx, b_addr:ptr:rdi | b_len:int:rcx] -> [* | flag:flag:rax] {
+[*, a_addr:ptr:rsi, a_len:int:rdx, b_addr:ptr:rdi | b_len:int:rcx] -> [* | bool:rax]
+:asm secret_eq? {
     xor eax, eax
     cmp rdx, rcx
     jne .done
@@ -47,10 +47,10 @@ import stdlib.sl
 ;
 noinline
 
-#secret_wipe [*, addr:ptr | len:int] -> [*]
 # Sets len bytes at addr to 0 (none for a len of 0 or less), at every
 # optimization level, also when the memory is freed or left right after.
-:asm secret_wipe [*, addr:ptr:rdi | len:int:rcx] -> [*] {
+[*, addr:ptr:rdi | len:int:rcx] -> [*]
+:asm secret_wipe {
     test rcx, rcx
     jle .done
     xor eax, eax

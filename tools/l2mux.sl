@@ -19,8 +19,8 @@ flags "--no-ct-run-main"
 
 const SIGWINCH 28               # the terminal has another size
 
-#wrong [* | text:str] -> [*]
 # Says it and ends.
+[* | text:str] -> [*]
 word wrong "l2 mux: " ewrite_buf eputs 2 exit end
 
 const USAGE "usage: l2 mux [-L NAME | -S SOCKET] [COMMAND [OPTIONS] [; COMMAND ...]]
@@ -55,16 +55,16 @@ options:
 struct Given
     field name str
     field socket str
-    field alone flag
+    field alone bool
     field screen str
     field keys str
     field config str
-    field help flag
+    field help bool
 end
 
-#given [*, g:Given | words:ptr] -> [* | words:ptr]
 # The options before the command; the command's words into the list, which may
 # have moved.
+[*, g:Given | words:ptr] -> [* | words:ptr]
 word given
     let g:Given words in
         1 let i in
@@ -101,11 +101,11 @@ word given
     end
 end
 
-#arg-at [* | i:int] -> [* | s:str]
+[* | i:int] -> [* | s:str]
 word arg-at argv@ dup strlen end
 
-#screen-size [* | text:str] -> [*, rows | cols]
 # `24x80`; 0 0 when it is not one.
+[* | text:str] -> [*, rows:int | cols:int]
 word screen-size
     'x' str_cut drop let rows:str cols:str in
         rows parse_int cols parse_int let r rok c cok in
@@ -114,9 +114,9 @@ word screen-size
     end
 end
 
-#config-path [* | g:Given] -> [*, path:str | needed:flag]
 # The file of settings: -f's, or mux.sl in the user's directory l2 for
 # such, which may be missing.  "" for none.
+[* | g:Given] -> [*, path:str | needed:bool]
 word config-path
     let g:Given in
         g.config@ let given:str in
@@ -128,12 +128,12 @@ word config-path
     end
 end
 
-#configured [*, m:Mux | g:Given] -> [*]
+[*, m:Mux | g:Given] -> [*]
 word configured let m:Mux g:Given in g config-path let path:str needed in path.len if m path needed mux_settings end end end end
 
-#run-headless [*, rows:int, cols:int, keys:str | g:Given] -> [*]
 # Without a terminal: the keys (each part between newlines read on its own),
 # then the screen printed.  No programs are started.
+[*, rows:int, cols:int, keys:str | g:Given] -> [*]
 word run-headless
     let rows cols keys:str g:Given in
         0 mux_new let m:Mux in
@@ -163,8 +163,8 @@ end
 #  In one process
 # ---------------------------------------------------------------------------
 
-#run-alone [*, g:Given | command:str] -> [*]
 # The terminal and the programs in this process, until the last program ends.
+[*, g:Given | command:str] -> [*]
 word run-alone
     let g:Given command:str in
         ev_new let loop in
@@ -208,8 +208,8 @@ end
 #  With a server
 # ---------------------------------------------------------------------------
 
-#socket-path [* | g:Given] -> [* | path:str]
 # -S, -L, the server that the pane it is in belongs to, or the usual one.
+[* | g:Given] -> [* | path:str]
 word socket-path
     let g:Given in
         g.socket@ nip if getcwd g.socket@ path_from ret end
@@ -224,8 +224,8 @@ word socket-path
     end
 end
 
-#starts? [* | words:ptr] -> [* | flag:flag]
 # Whether the command makes a server when there is none.
+[* | words:ptr] -> [* | bool]
 word starts?
     let words in
         words strlist_len 0 == if 1 ret end
@@ -233,7 +233,7 @@ word starts?
     end
 end
 
-#run-server [*, g:Given | words:ptr] -> [* | code:int]
+[*, g:Given | words:ptr] -> [* | code:int]
 word run-server
     let g:Given words in
         g socket-path let path:str in
@@ -263,7 +263,7 @@ word run-server
     end
 end
 
-#start [*, g:Given | words:ptr] -> [* | code:int]
+[*, g:Given | words:ptr] -> [* | code:int]
 word start
     let g:Given words in
         g.help@ if USAGE puts 0 ret end

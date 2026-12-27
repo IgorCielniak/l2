@@ -2,7 +2,7 @@
 # CALC): plus is +, say is puti cr; the bad-* entries misbehave on purpose.
 import stdlib.sl
 
-# calc-strip-header [* | tokens] -> [* | tokens]
+[* | tokens:a] -> [* | tokens:a]
 word calc-strip-header
   dup list-length 0 == if exit end
   dup 0 list-get token-lexeme "frontend" string-equal? 0 == if exit end
@@ -13,7 +13,7 @@ word calc-strip-header
 end
 compile-only
 
-# calc-emit [*, out | token] -> [* | out]
+[*, out:a | token:any] -> [* | out:a]
 word calc-emit
   dup token-lexeme "plus" string-equal? if "+" token-with-lexeme list-append exit end
   dup token-lexeme "say" string-equal? if
@@ -24,7 +24,7 @@ word calc-emit
 end
 compile-only
 
-# frontend-parse [*, text | path] -> [* | tokens]
+[*, text:any | path:any] -> [* | tokens:any]
 word frontend-parse
   ct-tokenizer-run calc-strip-header
   list-new swap

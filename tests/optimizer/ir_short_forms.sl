@@ -4,9 +4,9 @@ import stdlib.sl
 # are still to be read, tests of low bits, low parts kept by a mask or a pair of
 # shifts, and shifts by a register's count.
 
-#runs [*, p | n] -> [* | r]
 # The longest run of nonzero bytes: run is made 0 on a way back to the start,
 # next to the loop's own test.
+[*, p:ptr | n:int] -> [* | r:any]
 word runs
     0 0 let p n run best in
         while n 0 > do
@@ -18,8 +18,8 @@ word runs
     end
 end noinline
 
-#resets [* | n] -> [* | r]
 # Loops that go on by a test after the last one's moves.
+[* | n:int] -> [* | r:any]
 word resets
     0 0 0 let n a b c in
         while 1 do
@@ -34,9 +34,9 @@ word resets
     end
 end noinline
 
-#last_first [*, p | n] -> [* | r]
 # What a round leaves in f is gone when the next one starts, made 0 between the
 # loop's test and its jump.
+[*, p:ptr | n:int] -> [* | r:any]
 word last_first
     0 0 let p n f r in
         while 1 do
@@ -52,7 +52,7 @@ word last_first
     end
 end noinline
 
-#bits [* | x] -> [* | r]
+[* | int] -> [* | r:any]
 word bits
     let x in
         0
@@ -63,7 +63,7 @@ word bits
     end
 end noinline
 
-#lows [* | x] -> [* | r]
+[* | int] -> [* | r:int]
 word lows
     let x in
         x 0xff band x 1 + 0xffff band 3 * + x 2 + 0xffffffff band 5 * +
@@ -74,8 +74,8 @@ word lows
     end
 end noinline wrapping
 
-#shifts [*, x | n] -> [* | r]
 # The count in the shifted value's place, in the result's, and used again.
+[*, int | n:int] -> [* | r:int]
 word shifts
     let x n in
         x n shl x n shr + x n sar bxor n n shl + 1 n shl bxor n x shr + x x sar +
@@ -84,8 +84,8 @@ word shifts
     end
 end noinline wrapping
 
-#many [*, x | n] -> [* | r]
 # The same with more values than registers.
+[*, int | n:int] -> [* | r:int]
 word many
     let x n in
         x 1 + x 2 + x 3 + x 4 + x 5 + x 6 + x 7 + x 8 + x 9 + x 10 + x 11 +

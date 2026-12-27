@@ -11,16 +11,16 @@
 
 import ./support.sl
 
-#ok [*, what | what_len] -> [*]
 # Fails the test (with WHAT and the run's output) unless the last run
 # exited with 0.
+[*, what:ptr | what_len:int] -> [*]
 word ok
     code 0 == if 2drop ret end
     " failed (exit " str_cat code int>s str_cat "):\n" str_cat out+err str_cat fail-test
 end
 
-#build [*, source, source_len, flags | flags_len] -> [*]
 # Compiles the source to `p` in the scratch directory.
+[*, source:ptr, source_len:int, flags:ptr | flags_len:int] -> [*]
 word build
     let s sn f fn in
         l2s s sn cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg "--no-cache" cmd_arg f fn args run
@@ -28,7 +28,7 @@ word build
     end
 end
 
-#check-program [*, flags | flags_len] -> [*]
+[*, flags:ptr | flags_len:int] -> [*]
 word check-program
     let f fn in
         "tests/general/global_alignment.sl" root-path f fn build
@@ -53,8 +53,8 @@ test "globals and a contended mutex: nasm"
     "--backend nasm -O3" check-program
 end
 
-#sh-ok [*, command | command_len] -> [*]
 # The shell command run in the scratch directory, which must succeed.
+[*, command:ptr | command_len:int] -> [*]
 word sh-ok
     let c cn in
         "sh" cmd_new "-c" cmd_arg c cn cmd_arg scratch cmd_cwd run
@@ -91,8 +91,8 @@ test-each "an object linked by cc after one of an odd size" ( "native" ) ( "nasm
     end
 end
 
-#unaligned [*, name, name_len, use | use_len] -> [*]
 # The program with USE at an address one past a cell's: an error, soon.
+[*, name:ptr, name_len:int, use:ptr | use_len:int] -> [*]
 word unaligned
     let n nn u un in
         "u.sl"

@@ -135,8 +135,8 @@ struct VtPool
     field widths ptr 256        # the characters below U+10000: a page's widths, or 0
 end
 
-#__vt_hash [*, p:ptr | n:int] -> [* | h:int]
 # A hash of n bytes (a multiple of 8).
+[*, p:ptr | n:int] -> [* | h:int]
 word __vt_hash
     let p n in
         0x9e3779b97f4a7c15
@@ -147,9 +147,9 @@ word __vt_hash
 end
 wrapping
 
-#__vt_table_room [*, t:__VtTable | cap:int] -> [*]
 # Tables of that size (a new one, or a larger one with the old items; the
 # buckets are to be filled by __vt_table_sweep).
+[*, t:__VtTable | cap:int] -> [*]
 word __vt_table_room
     let t:__VtTable cap in
         t.items@ let old in
@@ -166,7 +166,7 @@ word __vt_table_room
     end
 end
 
-#__vt_table_init [*, t:__VtTable, size:int, key:int, cap:int | most:int] -> [*]
+[*, t:__VtTable, size:int, key:int, cap:int | most:int] -> [*]
 word __vt_table_init
     let t:__VtTable size key cap most in
         most t.most! 0 t.full! size t.size! key t.key! 0 t.items! 0 t.marks! 0 t.next! 0 t.free! 0 t.live! 1 t.n!
@@ -174,7 +174,7 @@ word __vt_table_init
     end
 end
 
-#__vt_table_free [* | t:__VtTable] -> [*]
+[* | t:__VtTable] -> [*]
 word __vt_table_free
     let t:__VtTable in
         t.items@ t.cap@ t.size@ * free t.marks@ t.cap@ free
@@ -182,14 +182,14 @@ word __vt_table_free
     end
 end
 
-#__vt_item [*, t:__VtTable | i:int] -> [* | p:ptr]
+[*, t:__VtTable | i:int] -> [* | p:ptr]
 word __vt_item let t:__VtTable i in t.items@ i t.size@ * + end end
 
-#__vt_bucket [*, t:__VtTable | key:ptr] -> [* | p:ptr]
+[*, t:__VtTable | key:ptr] -> [* | p:ptr]
 word __vt_bucket let t:__VtTable key in t.buckets@ key t.key@ __vt_hash t.cap@ 1 - band 4 * + end end
 
-#__vt_table_find [*, t:__VtTable | key:ptr] -> [* | i:int]
 # The item with that key, 0 when there is none.
+[*, t:__VtTable | key:ptr] -> [* | i:int]
 word __vt_table_find
     let t:__VtTable key in
         t key __vt_bucket u32@
@@ -197,8 +197,8 @@ word __vt_table_find
     end
 end
 
-#__vt_table_add [*, t:__VtTable | key:ptr] -> [* | i:int]
 # A new item (size bytes from key), 0 when the table is full.
+[*, t:__VtTable | key:ptr] -> [* | i:int]
 word __vt_table_add
     let t:__VtTable key in
         t.free@ let i in
@@ -220,9 +220,9 @@ word __vt_table_add
     end
 end
 
-#__vt_table_sweep [* | t:__VtTable] -> [*]
 # Frees the items whose mark is 0, and makes the table larger when the others
 # fill more than half of it.
+[* | t:__VtTable] -> [*]
 word __vt_table_sweep
     let t:__VtTable in
         0 t.live!
@@ -285,7 +285,7 @@ end
 struct __VtHist
     field limit i64             # how many rows are kept; 0: text is
     field cols i64              # the width they were wrapped at
-    field stale flag            # some were wrapped at another one
+    field stale bool            # some were wrapped at another one
     field first i64             # the number of the oldest (counted since the start)
     field n i64
     field ring ptr              # the rows' addresses, by number
@@ -363,7 +363,7 @@ struct VT
     field host_bg i64
     field palette ptr           # OSC 4: 256 cells, 0xRRGGBB or -1; 0 when none was set
     field pool VtPool*
-    field own flag              # its own pool
+    field own bool              # its own pool
     field hist __VtHist
 end
 
@@ -380,8 +380,8 @@ const __VT_M_FOCUS 512
 const __VT_M_SYNC 1024
 const __VT_M_KEYPAD 2048
 
-#__vt_mark_cells [*, pool:VtPool, p:ptr | n:int] -> [*]
 # The styles and clusters of n cells are in use.
+[*, pool:VtPool, p:ptr | n:int] -> [*]
 word __vt_mark_cells
     let pool:VtPool p n in
         n for i in
@@ -395,12 +395,12 @@ word __vt_mark_cells
     end
 end
 
-#__vt_mark_attr [*, pool:VtPool | attr:int] -> [*]
+[*, pool:VtPool | attr:int] -> [*]
 word __vt_mark_attr
     let pool:VtPool a in a __VT_EXT band if pool.styles.marks@ a 0x7fffffff band + 1 u8! end end
 end
 
-#__vt_mark_grid [*, pool:VtPool | g:__VtGrid] -> [*]
+[*, pool:VtPool | g:__VtGrid] -> [*]
 word __vt_mark_grid
     let pool:VtPool g:__VtGrid in
         g.lines@ if g.rows@ for r in pool g.lines@ r cells + @ 8 + g.cols@ __vt_mark_cells end end
@@ -418,11 +418,11 @@ end
 
 const __VT_CHUNK 65536
 
-#__vt_packed_len [* | p:ptr] -> [* | n:int]
+[* | p:ptr] -> [* | n:int]
 word __vt_packed_len let p in p u16@ p 4 + u8@ * p 2 + u16@ 6 * + 6 + end end
 
-#__vt_pack [*, to:ptr, cells_:ptr, n:int | flags:int] -> [* | end:ptr]
 # n cells packed.
+[*, to:ptr, cells_:ptr, n:int | flags:int] -> [* | end:ptr]
 word __vt_pack
     let to row n flags in
         # (what characters and how many attributes there are)
@@ -464,8 +464,8 @@ word __vt_pack
     end
 end
 
-#__vt_unpack [*, p:ptr, cells_:ptr | max:int] -> [* | n:int]
 # The first max cells of a packed row.
+[*, p:ptr, cells_:ptr | max:int] -> [* | n:int]
 word __vt_unpack
     let p to max in
         p u16@ p 2 + u16@ p 4 + u8@ let all runs w in
@@ -490,15 +490,15 @@ word __vt_unpack
     end
 end
 
-#__vt_hist_at [*, h:__VtHist | i:int] -> [* | p:ptr]
 # The i-th packed row there is.
+[*, h:__VtHist | i:int] -> [* | p:ptr]
 word __vt_hist_at let h:__VtHist i in h.ring@ h.first@ i + h.ring_cap@ 1 - band cells + @ end end
 
-#__vt_chunk_free [* | k:__VtChunk] -> [*]
+[* | k:__VtChunk] -> [*]
 word __vt_chunk_free let k:__VtChunk in k k.cap@ free end end
 
-#__vt_hist_clear [* | h:__VtHist] -> [*]
 # No rows any more, and their memory given back.
+[* | h:__VtHist] -> [*]
 word __vt_hist_clear
     let h:__VtHist in
         h.head@ let k:__VtChunk in
@@ -511,8 +511,8 @@ word __vt_hist_clear
     end
 end
 
-#__vt_chunk_drop [*, h:__VtHist | k:__VtChunk] -> [*]
 # An empty chunk leaves the list; one is kept for the next that is needed.
+[*, h:__VtHist | k:__VtChunk] -> [*]
 word __vt_chunk_drop
     let h:__VtHist k:__VtChunk in
         k.prev@ if k.next@ k.prev@ swap __VtChunk.next! else k.next@ h.head! end
@@ -521,8 +521,8 @@ word __vt_chunk_drop
     end
 end
 
-#__vt_hist_shift [* | h:__VtHist] -> [*]
 # The oldest row goes.
+[* | h:__VtHist] -> [*]
 word __vt_hist_shift
     let h:__VtHist in
         h.head@ let k:__VtChunk in
@@ -533,8 +533,8 @@ word __vt_hist_shift
     end
 end
 
-#__vt_hist_pop [* | h:__VtHist] -> [*]
 # The newest row goes.
+[* | h:__VtHist] -> [*]
 word __vt_hist_pop
     let h:__VtHist in
         h.tail@ let k:__VtChunk in
@@ -546,8 +546,8 @@ word __vt_hist_pop
     end
 end
 
-#__vt_hist_room [*, h:__VtHist | n:int] -> [* | p:ptr]
 # Room for n bytes in the newest chunk.
+[*, h:__VtHist | n:int] -> [* | p:ptr]
 word __vt_hist_room
     let h:__VtHist n in
         h.tail@ let k:__VtChunk in
@@ -568,8 +568,8 @@ word __vt_hist_room
     end
 end
 
-#__vt_hist_push [*, h:__VtHist, cells_:ptr, n:int | flags:int] -> [*]
 # A row, the newest one; the oldest goes when there are too many.
+[*, h:__VtHist, cells_:ptr, n:int | flags:int] -> [*]
 word __vt_hist_push
     let h:__VtHist row n flags in
         h.n@ h.limit@ >= if h __vt_hist_shift end
@@ -593,7 +593,7 @@ word __vt_hist_push
     end
 end
 
-#__vt_mark_hist [*, pool:VtPool | h:__VtHist] -> [*]
+[*, pool:VtPool | h:__VtHist] -> [*]
 word __vt_mark_hist
     let pool:VtPool h:__VtHist in
         h.n@ for i in
@@ -619,15 +619,15 @@ end
 #  Pools
 # ---------------------------------------------------------------------------
 
-#__vt_unmark [* | t:__VtTable] -> [*]
+[* | t:__VtTable] -> [*]
 word __vt_unmark
     let t:__VtTable in
         1 t.n@ range i in t.marks@ i + let m in m u8@ 1 == if m 0 u8! end end end
     end
 end
 
-#__vt_pool_sweep [* | pool:VtPool] -> [*]
 # The styles, clusters and links no cell has any more are freed.
+[* | pool:VtPool] -> [*]
 word __vt_pool_sweep
     let pool:VtPool in
         pool.styles.addr __vt_unmark pool.clusters.addr __vt_unmark pool.links.addr __vt_unmark
@@ -655,9 +655,9 @@ word __vt_pool_sweep
     end
 end
 
-#__vt_intern [*, pool:VtPool, t:__VtTable | key:ptr] -> [* | i:int]
 # The number of the item in the table, added when it is a new one; 0 when
 # the table can hold no more.
+[*, pool:VtPool, t:__VtTable | key:ptr] -> [* | i:int]
 word __vt_intern
     let pool:VtPool t:__VtTable key in
         t key __vt_table_find dup if ret end drop
@@ -670,9 +670,9 @@ word __vt_intern
     end
 end
 
-#vt_pool_new [*] -> [* | pool:VtPool]
 # Styles, clusters and links for several screens (vt_new_in): free it after
 # them.
+[*] -> [* | pool:VtPool]
 word vt_pool_new
     VtPool.size halloc as VtPool let pool:VtPool in
         pool VtPool.size memzero
@@ -684,7 +684,7 @@ word vt_pool_new
     end
 end
 
-#vt_pool_free [* | pool:VtPool] -> [*]
+[* | pool:VtPool] -> [*]
 word vt_pool_free
     let pool:VtPool in
         1 pool.links.n@ range i in
@@ -699,15 +699,15 @@ word vt_pool_free
     end
 end
 
-#vt_pool_keep [*, pool:VtPool, cells_:ptr | n:int] -> [*]
 # n cells of the caller's own that hold cells of the pool's screens (a copy
 # of what a terminal shows): their styles stay as long as they have them.
+[*, pool:VtPool, cells_:ptr | n:int] -> [*]
 word vt_pool_keep
     let pool:VtPool p n in pool.grids@ p da_push n da_push pool.grids! end
 end
 
-#vt_pool_forget [*, pool:VtPool | cells_:ptr] -> [*]
 # Those cells no longer count (before they are freed).
+[*, pool:VtPool | cells_:ptr] -> [*]
 word vt_pool_forget
     let pool:VtPool p in
         pool.grids@ let g in
@@ -720,9 +720,9 @@ word vt_pool_forget
     end
 end
 
-#vt_link [*, pool:VtPool | link:int] -> [* | s:str]
 # The address of a style's link (OSC 8; "" for 0): printable ASCII, a part of
 # the pool's.
+[*, pool:VtPool | link:int] -> [* | s:str]
 word vt_link
     let pool:VtPool link in
         link 0 == if "" ret end
@@ -732,8 +732,8 @@ word vt_link
     end
 end
 
-#vt_attr_style [*, pool:VtPool, attr:int | style:VtStyle] -> [*]
 # Writes all an attribute of vt_row_cells says into the style.
+[*, pool:VtPool, attr:int | style:VtStyle] -> [*]
 word vt_attr_style
     let pool:VtPool a style:VtStyle in
         a __VT_EXT band if
@@ -747,8 +747,8 @@ word vt_attr_style
     end
 end
 
-#vt_style_attr [*, pool:VtPool | style:VtStyle] -> [* | attr:int]
 # The attribute of a cell with that style.
+[*, pool:VtPool | style:VtStyle] -> [* | attr:int]
 word vt_style_attr
     let pool:VtPool style:VtStyle in
         style.fg@ 256 <= style.bg@ 256 <= and style.line@ style.link@ bor 0 == and if
@@ -760,8 +760,8 @@ word vt_style_attr
     end
 end
 
-#__vt_level [* | c:int] -> [* | level:int]
 # The 6x6x6 cube's level (0-5) nearest to a 0-255 component.
+[* | c:int] -> [* | level:int]
 word __vt_level
     let c in
         c 48 < if 0 ret end
@@ -770,8 +770,8 @@ word __vt_level
     end
 end
 
-#vt_nearest_color [* | rgb:int] -> [* | index:int]
 # The 256-colour palette's colour nearest to 0xRRGGBB.
+[* | rgb:int] -> [* | index:int]
 word vt_nearest_color
     dup 16 shr 255 band over 8 shr 255 band rot 255 band
     let r g b in
@@ -784,12 +784,12 @@ word vt_nearest_color
     end
 end
 
-#__vt_plain_color [* | color:int] -> [* | color:int]
 # A style's colour as the palette's.
+[* | color:int] -> [* | color:int]
 word __vt_plain_color dup VT_RGB band if 0xffffff band vt_nearest_color 1 + end end
 
-#__vt_plain_attr [*, pool:VtPool | attr:int] -> [* | attr:int]
 # An attribute as vt_cell gives it: with colours of the palette.
+[*, pool:VtPool | attr:int] -> [* | attr:int]
 word __vt_plain_attr
     let pool:VtPool a in
         a __VT_EXT band not if a ret end
@@ -799,17 +799,17 @@ word __vt_plain_attr
     end
 end
 
-#__vt_cluster [*, pool:VtPool | ch:int] -> [* | s:str]
 # The text of a cell's low half that is a cluster's number.
+[*, pool:VtPool | ch:int] -> [* | s:str]
 word __vt_cluster
     let pool:VtPool ch in
         pool.clusters.addr ch 0x7fffffff band __vt_item as __VtCluster let k:__VtCluster in k.text.addr k.len@ end
     end
 end
 
-#vt_append_char [*, sb:ptr, pool:VtPool | cell:int] -> [* | sb:ptr]
 # Appends what a cell of vt_row_cells shows: a character with its marks
 # (nothing for the right half of a wide one).
+[*, sb:ptr, pool:VtPool | cell:int] -> [* | sb:ptr]
 word vt_append_char
     let sb pool:VtPool cell in
         cell 0xffffffff band let ch in
@@ -825,17 +825,17 @@ end
 #  The grid
 # ---------------------------------------------------------------------------
 
-#__vt_row [*, v:VT | r:int] -> [* | row:ptr]
 # The row: its flags, then its cells.
+[*, v:VT | r:int] -> [* | row:ptr]
 inline word __vt_row swap VT.lines@ swap cells + @ end
 
-#__vt_at [*, v:VT, r:int | c:int] -> [* | addr:ptr]
 # The cell's address.
+[*, v:VT, r:int | c:int] -> [* | addr:ptr]
 word __vt_at let v:VT r c in v.lines@ r cells + @ 8 + c cells + end end
 
-#__vt_cells! [*, p:ptr, n:int | cell:int] -> [*]
 # n cells set to one value.
-:asm __vt_cells! [*, p:ptr:rdi, n:int:rcx | cell:int:rax] -> [*] {
+[*, p:ptr:rdi, n:int:rcx | cell:int:rax] -> [*]
+:asm __vt_cells! {
     test rcx, rcx
     jle .done
     movq xmm0, rax
@@ -864,10 +864,10 @@ word __vt_at let v:VT r c in v.lines@ r cells + @ 8 + c cells + end end
 }
 ;
 
-#__vt_widen [*, to:ptr, from:ptr, n:int | attr:int] -> [* | n:int]
 # The printable ASCII bytes at from, n at most, as cells (attr is in a cell's
 # high half): how many there were before another byte.
-:asm __vt_widen [*, to:ptr:rdi, from:ptr:rsi, n:int:rcx | attr:int:rdx] -> [* | n:int:rax] {
+[*, to:ptr:rdi, from:ptr:rsi, n:int:rcx | attr:int:rdx] -> [* | n:int:rax]
+:asm __vt_widen {
     xor eax, eax
     movq xmm3, rdx
     punpcklqdq xmm3, xmm3
@@ -926,8 +926,8 @@ word __vt_at let v:VT r c in v.lines@ r cells + @ 8 + c cells + end end
 }
 ;
 
-#__vt_grid_new [*, g:__VtGrid, rows:int | cols:int] -> [*]
 # A grid of blank cells.
+[*, g:__VtGrid, rows:int | cols:int] -> [*]
 word __vt_grid_new
     let g:__VtGrid rows cols in
         rows g.rows! cols g.cols!
@@ -944,7 +944,7 @@ word __vt_grid_new
     end
 end
 
-#__vt_grid_free [* | g:__VtGrid] -> [*]
+[* | g:__VtGrid] -> [*]
 word __vt_grid_free
     let g:__VtGrid in
         g.lines@ not if ret end
@@ -954,9 +954,9 @@ word __vt_grid_free
     end
 end
 
-#__vt_split_at [*, v:VT, row:ptr | c:int] -> [*]
 # The place before column c becomes a border: a wide character across it is
 # blanked.
+[*, v:VT, row:ptr | c:int] -> [*]
 word __vt_split_at
     let v:VT row c in
         c 0 <= c v.cols@ >= or if ret end
@@ -969,8 +969,8 @@ word __vt_split_at
     end
 end
 
-#__vt_fill [*, v:VT, r:int, c:int | n:int] -> [*]
 # n cells of the row from c erased.
+[*, v:VT, r:int, c:int | n:int] -> [*]
 word __vt_fill
     let v:VT r c n in
         v r __vt_row let row in
@@ -980,8 +980,8 @@ word __vt_fill
     end
 end
 
-#__vt_clear_rows [*, v:VT, from:int | to:int] -> [*]
 # Rows from to to-1 erased (not wrapping).
+[*, v:VT, from:int | to:int] -> [*]
 word __vt_clear_rows
     let v:VT from to in
         from to range r in
@@ -993,13 +993,13 @@ word __vt_clear_rows
     end
 end
 
-#__vt_tabs [* | v:VT] -> [*]
 # Tab stops at every eighth column.
+[* | v:VT] -> [*]
 word __vt_tabs let v:VT in v.cols@ for i in v.tabs@ i + i 8 % 0 == i 0 > and u8! end end end
 
-#vt_new_in [*, rows:int, cols:int | pool:VtPool] -> [* | v:VT]
 # An empty screen of that size, the cursor at the top left, with the pool's
 # styles (which stays the caller's).
+[*, rows:int, cols:int | pool:VtPool] -> [* | v:VT]
 word vt_new_in
     let rows cols pool:VtPool in
         rows 1 max VT_MAX_ROWS min rows! cols 1 max VT_MAX_COLS min cols!
@@ -1019,13 +1019,13 @@ word vt_new_in
     end
 end
 
-#vt_new [*, rows:int | cols:int] -> [* | v:VT]
 # An empty screen of that size, the cursor at the top left.
+[*, rows:int | cols:int] -> [* | v:VT]
 word vt_new
     vt_pool_new vt_new_in as VT let v:VT in 1 v.own! v end
 end
 
-#vt_free [* | v:VT] -> [*]
+[* | v:VT] -> [*]
 word vt_free
     let v:VT in
         v.main.addr __vt_grid_free v.alt_grid.addr __vt_grid_free
@@ -1050,20 +1050,20 @@ end
 #  Reading the screen
 # ---------------------------------------------------------------------------
 
-#vt_rows [* | v:VT] -> [* | rows:int]
+[* | v:VT] -> [* | rows:int]
 word vt_rows VT.rows@ end
 
-#vt_cols [* | v:VT] -> [* | cols:int]
+[* | v:VT] -> [* | cols:int]
 word vt_cols VT.cols@ end
 
-#vt_row_cells [*, v:VT | row:int] -> [* | cells_:ptr]
 # The row's cells as they are kept, for vt_attr_style and vt_append_char: a
 # character or a cluster's number in the low half, an attribute or a style's
 # number in the high one.  Good until the screen changes.
+[*, v:VT | row:int] -> [* | cells_:ptr]
 word vt_row_cells __vt_row 8 + end
 
-#vt_cell [*, v:VT, row:int | col:int] -> [* | cell:int]
 # The cell (see the header); a blank one outside the screen.
+[*, v:VT, row:int | col:int] -> [* | cell:int]
 word vt_cell
     let v:VT r c in
         r 0 < r v.rows@ >= or c 0 < or c v.cols@ >= or if 32 ret end
@@ -1077,14 +1077,14 @@ word vt_cell
     end
 end
 
-#vt_cell_char [* | cell:int] -> [* | cp:int]
+[* | cell:int] -> [* | cp:int]
 word vt_cell_char 0xffffffff band end
 
-#vt_cell_attr [* | cell:int] -> [* | attr:int]
+[* | cell:int] -> [* | attr:int]
 word vt_cell_attr 32 shr end
 
-#vt_cell_style [*, v:VT, row:int, col:int | style:VtStyle] -> [*]
 # Writes all of how the cell is drawn into the style (VtStyle.size bytes).
+[*, v:VT, row:int, col:int | style:VtStyle] -> [*]
 word vt_cell_style
     let v:VT r c style:VtStyle in
         v.pool@
@@ -1093,9 +1093,9 @@ word vt_cell_style
     end
 end
 
-#vt_cell_text [*, v:VT, row:int | col:int] -> [* | s:str]
 # The cell's character with its marks (a new string; "" for the right half of
 # a wide one).
+[*, v:VT, row:int | col:int] -> [* | s:str]
 word vt_cell_text
     let v:VT r c in
         8 strbuf_new v.pool@
@@ -1104,89 +1104,89 @@ word vt_cell_text
     end
 end
 
-#vt_cursor [* | v:VT] -> [*, row:int | col:int]
+[* | v:VT] -> [*, row:int | col:int]
 word vt_cursor dup VT.r@ swap VT.c@ end
 
-#__vt_mode? [*, v:VT | bit:int] -> [* | flag:flag]
+[*, v:VT | bit:int] -> [* | bool]
 word __vt_mode? swap VT.modes@ band 0 != end
 
-#vt_cursor_shown? [* | v:VT] -> [* | flag:flag]
+[* | v:VT] -> [* | bool]
 word vt_cursor_shown? __VT_M_HIDDEN __vt_mode? not end
 
-#vt_cursor_shape [* | v:VT] -> [* | shape:int]
 # As CSI SP q gave it: 0 the terminal's own, 1 and 2 a block (blinking,
 # steady), 3 and 4 an underline, 5 and 6 a bar.
+[* | v:VT] -> [* | shape:int]
 word vt_cursor_shape VT.shape@ end
 
-#vt_alt? [* | v:VT] -> [* | flag:flag]
 # On the alternate screen (a full-screen program's).
+[* | v:VT] -> [* | bool]
 word vt_alt? VT.alt@ end
 
-#vt_app_cursor? [* | v:VT] -> [* | flag:flag]
 # The cursor keys are to be sent as ESC O A (not ESC [ A).
+[* | v:VT] -> [* | bool]
 word vt_app_cursor? __VT_M_APPCUR __vt_mode? end
 
-#vt_app_keypad? [* | v:VT] -> [* | flag:flag]
+[* | v:VT] -> [* | bool]
 word vt_app_keypad? __VT_M_KEYPAD __vt_mode? end
 
-#vt_bracketed_paste? [* | v:VT] -> [* | flag:flag]
+[* | v:VT] -> [* | bool]
 word vt_bracketed_paste? __VT_M_PASTE __vt_mode? end
 
-#vt_focus_events? [* | v:VT] -> [* | flag:flag]
 # The program wants to know when the terminal gets the keys (vt_focus).
+[* | v:VT] -> [* | bool]
 word vt_focus_events? __VT_M_FOCUS __vt_mode? end
 
-#vt_reversed? [* | v:VT] -> [* | flag:flag]
 # The default colours are to be the other way round.
+[* | v:VT] -> [* | bool]
 word vt_reversed? __VT_M_REVERSE __vt_mode? end
 
-#vt_held? [* | v:VT] -> [* | flag:flag]
 # The program is in the middle of a picture (synchronized output): better
 # not drawn now.  A program may forget to end it: wait a second at most.
+[* | v:VT] -> [* | bool]
 word vt_held? __VT_M_SYNC __vt_mode? end
 
-#vt_mouse [* | v:VT] -> [* | mode:int]
 # The mouse events the program wants: 0 none, 9 presses, 1000 releases too,
 # 1002 and drags, 1003 and every move.
+[* | v:VT] -> [* | mode:int]
 word vt_mouse VT.mouse@ end
 
-#vt_changes [* | v:VT] -> [* | n:int]
 # A count the screen's changes move on.
+[* | v:VT] -> [* | n:int]
 word vt_changes VT.changes@ end
 
-#vt_bells [* | v:VT] -> [* | n:int]
 # How often the program rang the bell.
+[* | v:VT] -> [* | n:int]
 word vt_bells VT.bells@ end
 
-#vt_title [* | v:VT] -> [* | s:str]
 # The title the program set (a part of the screen's own string): UTF-8
 # without control characters.
+[* | v:VT] -> [* | s:str]
 word vt_title VT.title@ strbuf_str end
 
-#vt_name [* | v:VT] -> [* | s:str]
 # The name it set with ESC k, as screen and tmux take it for a window's.
+[* | v:VT] -> [* | s:str]
 word vt_name VT.name@ strbuf_str end
 
-#vt_clipboard [* | v:VT] -> [*, s:str | n:int]
 # What the program wants in the clipboard (OSC 52), still in base64 (a part of
 # the screen's own string), and how often it said so.
+[* | v:VT] -> [*, s:str | n:int]
 word vt_clipboard let v:VT in v.clip@ strbuf_str v.clips@ end end
 
-#vt_colors [* | v:VT] -> [*, fg:int, bg:int | cursor:int]
 # The default colours the program set (OSC 10, 11, 12), 0xRRGGBB or -1.
+[* | v:VT] -> [*, fg:int, bg:int | cursor:int]
 word vt_colors let v:VT in v.fg@ v.bg@ v.cursor_color@ end end
 
-#vt_host_colors [*, v:VT, fg:int | bg:int] -> [*]
 # The default colours of the terminal around it (0xRRGGBB, or -1), for a
 # program that asks.
+[*, v:VT, fg:int | bg:int] -> [*]
 word vt_host_colors let v:VT fg bg in fg v.host_fg! bg v.host_bg! end end
 
-#vt_palette [*, v:VT | i:int] -> [* | rgb:int]
 # What the program made of the palette's colour i (OSC 4): 0xRRGGBB, or -1.
+[*, v:VT | i:int] -> [* | rgb:int]
 word vt_palette let v:VT i in v.palette@ if v.palette@ i 255 band cells + @ else -1 end end end
 
-#vt_row_wrapped? [*, v:VT | row:int] -> [* | flag:flag]
 # The row's line goes on in the next row (it was too long for it).
+[*, v:VT | row:int] -> [* | bool]
 word vt_row_wrapped?
     let v:VT r in
         r 0 < r v.rows@ >= or if 0 ret end
@@ -1194,13 +1194,13 @@ word vt_row_wrapped?
     end
 end
 
-#vt_row_flags [*, v:VT | row:int] -> [* | flags:int]
 # VT_ROW_PROMPT and VT_ROW_OUTPUT, where a shell said so (OSC 133).
+[*, v:VT | row:int] -> [* | flags:int]
 word vt_row_flags __vt_row @ VT_ROW_PROMPT VT_ROW_OUTPUT bor band end
 
-#__vt_blank? [* | cell:int] -> [* | flag:flag]
 # A space (or a wide character's right half) with no background, nor
 # reverse or underline: nothing shows there.
+[* | cell:int] -> [* | bool]
 word __vt_blank?
     let cell in
         cell 32 == if 1 ret end
@@ -1210,8 +1210,8 @@ word __vt_blank?
     end
 end
 
-#__vt_trimmed [*, v:VT | r:int] -> [* | n:int]
 # The row's cells up to its last that shows something.
+[*, v:VT | r:int] -> [* | n:int]
 word __vt_trimmed
     let v:VT r in
         v r __vt_row v.cols@ let row n in
@@ -1221,8 +1221,8 @@ word __vt_trimmed
     end
 end
 
-#__vt_cells_append [*, sb:ptr, v:VT, r:int | n:int] -> [* | sb:ptr]
 # The row's first n cells' characters added.
+[*, sb:ptr, v:VT, r:int | n:int] -> [* | sb:ptr]
 word __vt_cells_append
     let sb v:VT r n in
         v r __vt_row 8 + let row in
@@ -1232,21 +1232,21 @@ word __vt_cells_append
     end
 end
 
-#__vt_line_cells [*, v:VT | r:int] -> [* | n:int]
 # How many cells of a wrapped row are its line's.
+[*, v:VT | r:int] -> [* | n:int]
 word __vt_line_cells let v:VT r in v r __vt_row v.cols@ __vt_joined end end
 
-#__vt_row_append [*, sb:ptr, v:VT, r:int | trim:flag] -> [* | sb:ptr]
 # The row's characters added (its spaces at the end left out for trim).
+[*, sb:ptr, v:VT, r:int | trim:bool] -> [* | sb:ptr]
 word __vt_row_append
     let sb v:VT r trim in
         sb v r trim if v r __vt_trimmed else v r __vt_line_cells end __vt_cells_append
     end
 end
 
-#__vt_last_row [* | v:VT] -> [* | r:int]
 # The last row with something in it, or the cursor's when it is below
 # (on the alternate screen the last).
+[* | v:VT] -> [* | r:int]
 word __vt_last_row
     let v:VT in
         v.alt@ if v.rows@ 1 - ret end
@@ -1257,11 +1257,11 @@ word __vt_last_row
     end
 end
 
-#vt_text [* | v:VT] -> [*, s:str | cursor:int]
 # The screen as text (a new string): vt_pending, then its rows to the
 # last with something in it (on the alternate screen all of them), a row
 # that wraps joined with the next, the others' spaces at the end left out
 # (not those before the cursor); and the cursor's offset in it.
+[* | v:VT] -> [*, s:str | cursor:int]
 word vt_text
     let v:VT in
         v.rows@ v.cols@ 1 + * 16 + strbuf_new v.pending@ strbuf_str strbuf_append
@@ -1288,8 +1288,8 @@ word vt_text
     end
 end
 
-#vt_row_text [*, v:VT | row:int] -> [* | s:str]
 # The row's text, its spaces at the end left out (a new string).
+[*, v:VT | row:int] -> [* | s:str]
 word vt_row_text
     let v:VT r in
         v.cols@ 8 + strbuf_new
@@ -1298,35 +1298,35 @@ word vt_row_text
     end
 end
 
-#vt_split_rows [*, v:VT | flag:flag] -> [*]
 # 1: vt_text and the lines that go off the top keep a long line's rows
 # apart, each a line, as the screen shows them (for a window that does
 # not wrap lines); 0 (at first) joins them.
+[*, v:VT | bool] -> [*]
 word vt_split_rows VT.split! end
 
-#vt_take_scrolled [* | v:VT] -> [* | s:str]
 # The lines that went off the top since the last time, each ended by a
 # newline (a new string; "" for none).
+[* | v:VT] -> [* | s:str]
 word vt_take_scrolled
     VT.scrolled@ dup strbuf_str str_copy rot strbuf_reset drop
 end
 
-#vt_pending [* | v:VT] -> [* | s:str]
 # The start of a line that went off the top while it goes on in the first
 # row (a part of the screen's own string; "" for none).
+[* | v:VT] -> [* | s:str]
 word vt_pending VT.pending@ strbuf_str end
 
-#vt_take_requests [* | v:VT] -> [* | s:str]
 # What the program asked of the program its terminal is in, by OSC 51
 # (ESC ] 51 ; TEXT BEL, as vim's terminal takes them): each TEXT ended by
 # a newline (a new string; "" for none).
+[* | v:VT] -> [* | s:str]
 word vt_take_requests
     VT.reqs@ dup strbuf_str str_copy rot strbuf_reset drop
 end
 
-#vt_take_reply [* | v:VT] -> [* | s:str]
 # What the program asked the terminal to answer (reports), to write back
 # to it: a new string, "" for none.
+[* | v:VT] -> [* | s:str]
 word vt_take_reply
     VT.reply@ dup strbuf_str str_copy rot strbuf_reset drop
 end
@@ -1335,8 +1335,8 @@ end
 #  Scrolling
 # ---------------------------------------------------------------------------
 
-#__vt_used [*, row:ptr | cols:int] -> [* | n:int]
 # The row's cells up to its last that is not one erased in the default colour.
+[*, row:ptr | cols:int] -> [* | n:int]
 word __vt_used
     let row n in
         while n 0 > and-if row n cells + @ 32 == end do -1 n+! end
@@ -1344,17 +1344,17 @@ word __vt_used
     end
 end
 
-#__vt_joined [*, row:ptr | cols:int] -> [* | n:int]
 # The cells of a row that goes on in the next one: all, or all but the last
 # when a wide character had no room there (and nothing was written there since).
+[*, row:ptr | cols:int] -> [* | n:int]
 word __vt_joined
     let row n in
         row @ __VT_PAD band if row n cells + @ 0xffffffff band 32 == n 1 > and if n 1 - else n end else n end
     end
 end
 
-#__vt_scroll_off [*, v:VT | row:ptr] -> [*]
 # The main screen's row goes off its top: into the history, or the lines kept.
+[*, v:VT | row:ptr] -> [*]
 word __vt_scroll_off
     let v:VT row in
         row @ let flags in
@@ -1381,9 +1381,9 @@ word __vt_scroll_off
     end
 end
 
-#__vt_up [*, v:VT, top:int, bot:int | n:int] -> [*]
 # Rows top..bot moved up n (the top ones dropped), n erased rows at the
 # bottom.
+[*, v:VT, top:int, bot:int | n:int] -> [*]
 word __vt_up
     let v:VT t b n in
         n b t - 1 + min n!
@@ -1407,9 +1407,9 @@ word __vt_up
     end
 end
 
-#__vt_scroll [*, v:VT | n:int] -> [*]
 # The region scrolled up n: its rows are kept when it starts at the main
 # screen's top.
+[*, v:VT | n:int] -> [*]
 word __vt_scroll
     let v:VT n in
         v.top@ 0 == v.alt@ not and if
@@ -1419,9 +1419,9 @@ word __vt_scroll
     end
 end
 
-#__vt_down [*, v:VT, top:int, bot:int | n:int] -> [*]
 # Rows top..bot moved down n (the bottom ones dropped), n erased rows at
 # the top.
+[*, v:VT, top:int, bot:int | n:int] -> [*]
 word __vt_down
     let v:VT t b n in
         n b t - 1 + min n!
@@ -1438,8 +1438,8 @@ word __vt_down
     end
 end
 
-#__vt_lf [* | v:VT] -> [*]
 # The cursor down a row, the region scrolled at its bottom.
+[* | v:VT] -> [*]
 word __vt_lf
     let v:VT in
         0 v.pend!
@@ -1448,8 +1448,8 @@ word __vt_lf
     end
 end
 
-#__vt_ri [* | v:VT] -> [*]
 # The cursor up a row, the region scrolled down at its top.
+[* | v:VT] -> [*]
 word __vt_ri
     let v:VT in
         0 v.pend!
@@ -1462,8 +1462,8 @@ end
 #  Characters
 # ---------------------------------------------------------------------------
 
-#__vt_line_char [* | cp:int] -> [* | cp:int]
 # The line drawing set's character for an ASCII one.
+[* | cp:int] -> [* | cp:int]
 word __vt_line_char
     match
         ['j'] => 0x2518
@@ -1506,8 +1506,8 @@ word __vt_line_char
     end
 end
 
-#__vt_width [*, pool:VtPool | cp:int] -> [* | n:int]
 # The columns a character takes (uc_width, which has to search).
+[*, pool:VtPool | cp:int] -> [* | n:int]
 word __vt_width
     let pool:VtPool cp in
         cp 0x10000 >= if cp uc_width ret end
@@ -1522,14 +1522,14 @@ word __vt_width
     end
 end
 
-#__vt_slow [* | v:VT] -> [*]
 # Whether characters are inserted, or are of the line drawing set.
+[* | v:VT] -> [*]
 word __vt_slow
     let v:VT in v __VT_M_INSERT __vt_mode? v.sets@ v.gl@ shr 1 band or v.slow! end
 end
 
-#__vt_wrap [* | v:VT] -> [*]
 # The line goes on in the next row.
+[* | v:VT] -> [*]
 word __vt_wrap
     let v:VT in
         v v.r@ __vt_row let row in row row @ __VT_WRAPPED bor ! end
@@ -1537,9 +1537,9 @@ word __vt_wrap
     end
 end
 
-#__vt_combine [*, v:VT | cp:int] -> [* | done:flag]
 # A character joins the one before it: one of no width always, another one
 # when that ends in a joiner (0: it does not).
+[*, v:VT | cp:int] -> [* | done:bool]
 word __vt_combine
     let v:VT cp in
         v.c@ v.pend@ if 1 + end let col in
@@ -1572,9 +1572,9 @@ word __vt_combine
     end
 end
 
-#__vt_put [*, v:VT | cp:int] -> [*]
 # A character at the cursor, which goes on (wrapping first when the last
 # column was written).
+[*, v:VT | cp:int] -> [*]
 word __vt_put
     let v:VT cp in
         v.slow@ if cp 128 < v.sets@ v.gl@ shr 1 band and if cp __vt_line_char cp! end end
@@ -1623,8 +1623,8 @@ word __vt_put
     end
 end
 
-#__vt_text [*, v:VT, a:ptr | end_:ptr] -> [* | a:ptr]
 # The characters at a, up to a control character, a cut one or the end.
+[*, v:VT, a:ptr | end_:ptr] -> [* | a:ptr]
 word __vt_text
     let v:VT a end_ in
         while a end_ < do
@@ -1675,8 +1675,8 @@ end
 #  Control sequences
 # ---------------------------------------------------------------------------
 
-#__vt_param [*, v:VT, i:int | default:int] -> [* | n:int]
 # The CSI's parameter i, or the default when it is missing or 0.
+[*, v:VT, i:int | default:int] -> [* | n:int]
 word __vt_param
     let v:VT i d in
         i v.np@ >= if d ret end
@@ -1684,12 +1684,12 @@ word __vt_param
     end
 end
 
-#__vt_param0 [*, v:VT | i:int] -> [* | n:int]
 # The CSI's parameter i, 0 when missing.
+[*, v:VT | i:int] -> [* | n:int]
 word __vt_param0 0 __vt_param end
 
-#__vt_goto [*, v:VT, r:int | c:int] -> [*]
 # The cursor to the place, kept on the screen.
+[*, v:VT, r:int | c:int] -> [*]
 word __vt_goto
     let v:VT r c in
         r 0 max v.rows@ 1 - min v.r!
@@ -1698,16 +1698,16 @@ word __vt_goto
     end
 end
 
-#__vt_goto_origin [*, v:VT, r:int | c:int] -> [*]
 # The same, from the region's top in origin mode, and then kept in it.
+[*, v:VT, r:int | c:int] -> [*]
 word __vt_goto_origin
     let v:VT r c in
         v __VT_M_ORIGIN __vt_mode? if v r v.top@ + v.bot@ min c __vt_goto else v r c __vt_goto end
     end
 end
 
-#__vt_keep_screen [* | v:VT] -> [*]
 # The main screen is about to be erased: its rows go into the history.
+[* | v:VT] -> [*]
 word __vt_keep_screen
     let v:VT in
         v.hist.limit@ 0 == v.alt@ or if ret end
@@ -1716,9 +1716,9 @@ word __vt_keep_screen
     end
 end
 
-#__vt_erase [*, v:VT | how:int] -> [*]
 # CSI J: 0 from the cursor to the end, 1 from the start to the cursor, 2
 # everything, 3 the history.
+[*, v:VT | how:int] -> [*]
 word __vt_erase
     let v:VT h in
         h match
@@ -1737,8 +1737,8 @@ word __vt_erase
     end
 end
 
-#__vt_erase_line [*, v:VT | how:int] -> [*]
 # CSI K: 0 from the cursor to the end of the row, 1 from its start, 2 all.
+[*, v:VT | how:int] -> [*]
 word __vt_erase_line
     let v:VT h in
         h match
@@ -1751,8 +1751,8 @@ word __vt_erase_line
     end
 end
 
-#__vt_ich [*, v:VT | n:int] -> [*]
 # CSI @: n blanks at the cursor, the rest of the row moved right.
+[*, v:VT | n:int] -> [*]
 word __vt_ich
     let v:VT n in
         n v.cols@ v.c@ - min n!
@@ -1767,8 +1767,8 @@ word __vt_ich
     end
 end
 
-#__vt_dch [*, v:VT | n:int] -> [*]
 # CSI P: n cells at the cursor deleted, the rest of the row moved left.
+[*, v:VT | n:int] -> [*]
 word __vt_dch
     let v:VT n in
         n v.cols@ v.c@ - min n!
@@ -1784,8 +1784,8 @@ word __vt_dch
     end
 end
 
-#__vt_pen [* | v:VT] -> [*]
 # The pen was changed: the attribute that says so, and the erased cell.
+[* | v:VT] -> [*]
 word __vt_pen
     let v:VT in
         v.pool@ v.pen.addr vt_style_attr v.attr!
@@ -1804,8 +1804,8 @@ word __vt_pen
     end
 end
 
-#__vt_pen_from [*, v:VT | attr:int] -> [*]
 # The pen as an attribute says (its link stays).
+[*, v:VT | attr:int] -> [*]
 word __vt_pen_from
     let v:VT a in
         v.pen.link@ let link in v.pool@ a v.pen.addr vt_attr_style link v.pen.link! end
@@ -1813,16 +1813,16 @@ word __vt_pen_from
     end
 end
 
-#__vt_subs [*, v:VT | i:int] -> [* | n:int]
 # How many parameters follow the i-th after colons.
+[*, v:VT | i:int] -> [* | n:int]
 word __vt_subs
     let v:VT i in
         0 while v.subs@ over i + 1 + shr 1 band over i + 1 + v.np@ < and do 1 + end
     end
 end
 
-#__vt_byte_param [*, v:VT | i:int] -> [* | n:int]
 # The parameter, -1 when it is missing or no byte.
+[*, v:VT | i:int] -> [* | n:int]
 word __vt_byte_param
     let v:VT i in
         i v.np@ >= if -1 ret end
@@ -1830,10 +1830,10 @@ word __vt_byte_param
     end
 end
 
-#__vt_sgr_color [*, v:VT | i:int] -> [*, color:int | used:int]
 # 38's, 48's or 58's colour from the parameters after i (5;N, 2;R;G;B, or
 # with colons, there also 2:SPACE:R:G:B): a style's, or -1, and the
 # parameters it took.
+[*, v:VT | i:int] -> [*, color:int | used:int]
 word __vt_sgr_color
     let v:VT i in
         v i __vt_subs v i 1 + __vt_param0 let subs kind in
@@ -1854,14 +1854,14 @@ word __vt_sgr_color
     end
 end
 
-#__vt_flag_on [*, v:VT, off:int | on:int] -> [*]
 # The pen's flags off taken out, those on put in.
+[*, v:VT, off:int | on:int] -> [*]
 word __vt_flag_on let v:VT off on in v.pen.attr@ off bnot band on bor v.pen.attr! end end
 
 const __VT_UL 0x38200000                # VT_UNDERLINE and its kinds
 
-#__vt_sgr [* | v:VT] -> [*]
 # CSI m: the attribute.
+[* | v:VT] -> [*]
 word __vt_sgr
     let v:VT in
         v.np@ 0 == if 1 v.np! v 0 0 VT.params![] end
@@ -1924,8 +1924,8 @@ word __vt_sgr
     end
 end
 
-#__vt_save [* | v:VT] -> [*]
 # ESC 7.
+[* | v:VT] -> [*]
 word __vt_save
     let v:VT in
         v v.alt@ VT.saved[] let s:__VtSaved in
@@ -1935,8 +1935,8 @@ word __vt_save
     end
 end
 
-#__vt_restore [* | v:VT] -> [*]
 # ESC 8.
+[* | v:VT] -> [*]
 word __vt_restore
     let v:VT in
         v v.alt@ VT.saved[] let s:__VtSaved in
@@ -1948,8 +1948,8 @@ word __vt_restore
     end
 end
 
-#__vt_alt_on [* | v:VT] -> [*]
 # To the alternate screen (erased).
+[* | v:VT] -> [*]
 word __vt_alt_on
     let v:VT in
         v.alt@ if ret end
@@ -1960,8 +1960,8 @@ word __vt_alt_on
     end
 end
 
-#__vt_alt_off [* | v:VT] -> [*]
 # Back to the main screen.
+[* | v:VT] -> [*]
 word __vt_alt_off
     let v:VT in
         v.alt@ not if ret end
@@ -1971,13 +1971,13 @@ word __vt_alt_off
     end
 end
 
-#__vt_mode_bit [*, v:VT, bit:int | on:flag] -> [*]
+[*, v:VT, bit:int | on:bool] -> [*]
 word __vt_mode_bit
     let v:VT b on in v.modes@ b bnot band on if b bor end v.modes! end
 end
 
-#__vt_mode_of [* | p:int] -> [* | bit:int]
 # The bit of a private mode that is only a bit, 0 for another.
+[* | p:int] -> [* | bit:int]
 word __vt_mode_of
     match
         [1] => __VT_M_APPCUR
@@ -1991,8 +1991,8 @@ word __vt_mode_of
     end
 end
 
-#__vt_private_mode [*, v:VT, p:int | on:flag] -> [*]
 # CSI ? h (on) and l.
+[*, v:VT, p:int | on:bool] -> [*]
 word __vt_private_mode
     let v:VT p on in
         p __vt_mode_of dup if v swap on __vt_mode_bit ret end drop
@@ -2011,8 +2011,8 @@ word __vt_private_mode
     end
 end
 
-#__vt_modes [*, v:VT | on:flag] -> [*]
 # CSI h (on) and l: the modes the parameters name.
+[*, v:VT | on:bool] -> [*]
 word __vt_modes
     let v:VT on in
         v.np@ for i in
@@ -2027,8 +2027,8 @@ word __vt_modes
     end
 end
 
-#__vt_soft_reset [* | v:VT] -> [*]
 # CSI ! p.
+[* | v:VT] -> [*]
 word __vt_soft_reset
     let v:VT in
         v.modes@ __VT_M_REVERSE __VT_M_FOCUS bor __VT_M_PASTE bor band v.modes!
@@ -2039,8 +2039,8 @@ word __vt_soft_reset
     end
 end
 
-#__vt_reset [* | v:VT] -> [*]
 # ESC c: the screen as new.
+[* | v:VT] -> [*]
 word __vt_reset
     let v:VT in
         v __vt_alt_off
@@ -2060,20 +2060,20 @@ end
 #  Answers
 # ---------------------------------------------------------------------------
 
-#__vt_say [*, v:VT | s:str] -> [*]
 # An answer to the program, left out when too many wait to be taken.
+[*, v:VT | s:str] -> [*]
 word __vt_say
     let v:VT s n in
         v.reply@ strbuf_len n + VT_MAX_REPLY <= if v.reply@ s n strbuf_append v.reply! end
     end
 end
 
-#__vt_say_strbuf [*, v:VT | sb:ptr] -> [*]
 # The same, from a strbuf that is freed.
+[*, v:VT | sb:ptr] -> [*]
 word __vt_say_strbuf let v:VT sb in v sb strbuf_str __vt_say sb strbuf_free end end
 
-#__vt_report [* | v:VT] -> [*]
 # CSI c, > c and = c: what terminal this is.
+[* | v:VT] -> [*]
 word __vt_report
     let v:VT in
         v 0 __vt_param0 if ret end
@@ -2086,8 +2086,8 @@ word __vt_report
     end
 end
 
-#__vt_dsr [* | v:VT] -> [*]
 # CSI n: 5 (the status), 6 (where the cursor is; ? 6 the same with ?).
+[* | v:VT] -> [*]
 word __vt_dsr
     let v:VT in
         v 0 __vt_param0 let p in
@@ -2102,8 +2102,8 @@ word __vt_dsr
     end
 end
 
-#__vt_mode_state [*, v:VT | p:int] -> [* | n:int]
 # For CSI $ p: 1 set, 2 reset, 0 not known.
+[*, v:VT | p:int] -> [* | n:int]
 word __vt_mode_state
     let v:VT p in
         v.priv@ 0 == if
@@ -2125,7 +2125,7 @@ word __vt_mode_state
     end
 end
 
-#__vt_mode_report [* | v:VT] -> [*]
+[* | v:VT] -> [*]
 word __vt_mode_report
     let v:VT in
         v 0 __vt_param0 let p in
@@ -2136,8 +2136,8 @@ word __vt_mode_report
     end
 end
 
-#__vt_append_color [*, sb:ptr, color:int | base:int] -> [* | sb:ptr]
 # `;` and SGR's parameters for a style's colour: base is 30, 40 or 50.
+[*, sb:ptr, color:int | base:int] -> [* | sb:ptr]
 word __vt_append_color
     let sb c base in
         c 0 == if sb ret end
@@ -2155,8 +2155,8 @@ word __vt_append_color
     end
 end
 
-#vt_append_sgr [*, sb:ptr | style:VtStyle] -> [* | sb:ptr]
 # Appends the CSI m that gives an xterm this style, whatever it had before.
+[*, sb:ptr | style:VtStyle] -> [* | sb:ptr]
 word vt_append_sgr
     let sb s:VtStyle in
         s.attr@ let a in
@@ -2179,8 +2179,8 @@ word vt_append_sgr
     end
 end
 
-#__vt_size_report [*, v:VT, kind:int, rows:int | cols:int] -> [*]
 # CSI KIND ; ROWS ; COLS t
+[*, v:VT, kind:int, rows:int | cols:int] -> [*]
 word __vt_size_report
     let v:VT kind rows cols in
         32 strbuf_new "\e[" strbuf_append kind strbuf_append_int ';' strbuf_append_char
@@ -2189,9 +2189,9 @@ word __vt_size_report
     end
 end
 
-#__vt_window [* | v:VT] -> [*]
 # CSI t: the size (18; 14 and 16 in dots, a cell of 8x16), the titles' stack
 # (22, 23).  Nothing that moves a window, and no answer with a title.
+[* | v:VT] -> [*]
 word __vt_window
     let v:VT in
         v 0 __vt_param0 match
@@ -2219,8 +2219,8 @@ end
 #  Sequences by their last byte
 # ---------------------------------------------------------------------------
 
-#__vt_csi_move [*, v:VT | f:int] -> [* | done:flag]
 # The CSI's moves of the cursor (1 when f was one).
+[*, v:VT | f:int] -> [* | done:bool]
 word __vt_csi_move
     let v:VT f in
         v 0 1 __vt_param let n in
@@ -2251,8 +2251,8 @@ word __vt_csi_move
     end
 end
 
-#__vt_rows_in [*, v:VT, n:int | delete:flag] -> [*]
 # CSI L and M: n rows at the cursor put in or taken out, inside the region.
+[*, v:VT, n:int | delete:bool] -> [*]
 word __vt_rows_in
     let v:VT n del in
         v.r@ v.top@ < v.r@ v.bot@ > or if ret end
@@ -2261,8 +2261,8 @@ word __vt_rows_in
     end
 end
 
-#__vt_csi_plain [*, v:VT | f:int] -> [*]
 # A CSI with no marker and no intermediate byte.
+[*, v:VT | f:int] -> [*]
 word __vt_csi_plain
     let v:VT f in
         v f __vt_csi_move if ret end
@@ -2302,8 +2302,8 @@ word __vt_csi_plain
     end
 end
 
-#__vt_csi [*, v:VT | f:int] -> [*]
 # A CSI sequence ended by the byte f.
+[*, v:VT | f:int] -> [*]
 word __vt_csi
     let v:VT f in
         v.priv@ 8 shl v.inter@ bor let kind in
@@ -2337,9 +2337,9 @@ end
 #  Strings: OSC, DCS, ESC k
 # ---------------------------------------------------------------------------
 
-#__vt_clean [*, sb:ptr | s:str] -> [* | sb:ptr]
 # The strbuf made the text: whole UTF-8 characters without control ones,
 # VT_MAX_TITLE bytes at most.
+[*, sb:ptr | s:str] -> [* | sb:ptr]
 word __vt_clean
     let sb s n in
         sb strbuf_reset sb!
@@ -2356,8 +2356,8 @@ word __vt_clean
     end
 end
 
-#__vt_hex [*, s:ptr | n:int] -> [* | x:int]
 # n hexadecimal digits (1 to 4) as 0-255, -1 when one is none.
+[*, s:ptr | n:int] -> [* | int]
 word __vt_hex
     let s n in
         n 1 < n 4 > or if -1 ret end
@@ -2378,9 +2378,9 @@ word __vt_hex
     end
 end
 
-#vt_parse_color [* | s:str] -> [* | rgb:int]
 # `rgb:RR/GG/BB` (one to four digits each) or `#RRGGBB` (or #RGB, ...) as
 # 0xRRGGBB, -1 for anything else.
+[* | s:str] -> [* | rgb:int]
 word vt_parse_color
     let s n in
         s n "rgb:" starts_with? if
@@ -2410,8 +2410,8 @@ word vt_parse_color
     end
 end
 
-#__vt_say_color [*, v:VT, rgb:int | what:str] -> [*]
 # The answer to a question for a colour: `OSC WHAT ; rgb:... ST`.
+[*, v:VT, rgb:int | what:str] -> [*]
 word __vt_say_color
     let v:VT rgb what what_len in
         rgb 0 < if ret end
@@ -2426,8 +2426,8 @@ word __vt_say_color
     end
 end
 
-#__vt_osc_palette [*, v:VT | s:str] -> [*]
 # OSC 4: INDEX ; COLOUR, and again.
+[*, v:VT | s:str] -> [*]
 word __vt_osc_palette
     let v:VT s n in
         while n do
@@ -2455,8 +2455,8 @@ word __vt_osc_palette
     end
 end
 
-#__vt_osc_reset_palette [*, v:VT | s:str] -> [*]
 # OSC 104: some of the colours, or all.
+[*, v:VT | s:str] -> [*]
 word __vt_osc_reset_palette
     let v:VT s n in
         v.palette@ not if ret end
@@ -2470,9 +2470,9 @@ word __vt_osc_reset_palette
     end
 end
 
-#__vt_osc_colors [*, v:VT, which:int | s:str] -> [*]
 # OSC 10, 11, 12: the default colours and the cursor's, set or asked for;
 # further ones are the next's.
+[*, v:VT, which:int | s:str] -> [*]
 word __vt_osc_colors
     let v:VT which s n in
         while n which 12 <= and do
@@ -2496,15 +2496,15 @@ word __vt_osc_colors
     end
 end
 
-#__vt_text_hash [* | s:str] -> [* | h:int]
+[* | s:str] -> [* | h:int]
 word __vt_text_hash
     let s n in 0xcbf29ce484222325 n for i in s i + u8@ bxor 0x100000001b3 * end end
 end
 wrapping
 
-#__vt_osc_link [*, v:VT | s:str] -> [*]
 # OSC 8: PARAMETERS ; ADDRESS, the link of the characters that follow (none
 # for an empty address, or one that is no printable ASCII).
+[*, v:VT | s:str] -> [*]
 word __vt_osc_link
     let v:VT s n in
         0 v.pen.link!
@@ -2546,8 +2546,8 @@ word __vt_osc_link
     end
 end
 
-#__vt_osc_clip [*, v:VT | s:str] -> [*]
 # OSC 52: WHICH ; BASE64.  Asking for it (`?`) is not answered.
+[*, v:VT | s:str] -> [*]
 word __vt_osc_clip
     let v:VT s n in
         s n ';' str_cut let which wn data dn found in
@@ -2563,7 +2563,7 @@ word __vt_osc_clip
     end
 end
 
-#__vt_osc [*, v:VT | s:str] -> [*]
+[*, v:VT | s:str] -> [*]
 word __vt_osc
     let v:VT s n in
         s n ';' str_cut drop let a an rest rn in
@@ -2595,8 +2595,8 @@ word __vt_osc
     end
 end
 
-#__vt_dcs_status [*, v:VT | what:str] -> [*]
 # DECRQSS: DCS $ q WHAT, the setting of a control sequence.
+[*, v:VT | what:str] -> [*]
 word __vt_dcs_status
     let v:VT s n in
         64 strbuf_new "\eP1$r" strbuf_append
@@ -2611,9 +2611,9 @@ word __vt_dcs_status
     end
 end
 
-#__vt_dcs_cap [*, v:VT | names:str] -> [*]
 # XTGETTCAP: DCS + q NAME ; ..., in hexadecimal: how many colours (Co,
 # colors), and that they may be of 24 bits (RGB).
+[*, v:VT | names:str] -> [*]
 word __vt_dcs_cap
     let v:VT s n in
         while n do
@@ -2628,8 +2628,8 @@ word __vt_dcs_cap
     end
 end
 
-#__vt_string_end [* | v:VT] -> [*]
 # A string ended.
+[* | v:VT] -> [*]
 word __vt_string_end
     let v:VT in
         v.str@ strbuf_str let s n in
@@ -2651,8 +2651,8 @@ word __vt_string_end
     end
 end
 
-#__vt_string_byte [*, v:VT | b:int] -> [*]
 # A byte of a string; one that is too long is left out whole.
+[*, v:VT | b:int] -> [*]
 word __vt_string_byte
     let v:VT b in
         v.str_kind@ 0 == if ret end
@@ -2682,13 +2682,13 @@ const __VT_SKIP 5               # in a CSI that is wrong, to its last byte
 const __VT_DCS 6                # in the parameters of a DCS
 const __VT_DCS_ESC 7            # after an ESC in a DCS
 
-#__vt_string_start [*, v:VT | kind:int] -> [*]
+[*, v:VT | kind:int] -> [*]
 word __vt_string_start
     let v:VT kind in __VT_STRING v.st! kind v.str_kind! v.str@ strbuf_reset v.str! end
 end
 
-#__vt_esc [*, v:VT | b:int] -> [*]
 # The byte after an ESC.
+[*, v:VT | b:int] -> [*]
 word __vt_esc
     let v:VT b in
         __VT_GROUND v.st!
@@ -2716,9 +2716,9 @@ word __vt_esc
     end
 end
 
-#__vt_esc_more [*, v:VT | b:int] -> [*]
 # The byte after an ESC and an intermediate one: a character set, or ESC # 8,
 # the screen full of E.
+[*, v:VT | b:int] -> [*]
 word __vt_esc_more
     let v:VT b in
         b is? [0x20..0x2f] if 0 v.inter! ret end
@@ -2737,8 +2737,8 @@ word __vt_esc_more
     end
 end
 
-#__vt_csi_byte [*, v:VT | b:int] -> [*]
 # A byte of a CSI sequence, or of a DCS up to its text.
+[*, v:VT | b:int] -> [*]
 word __vt_csi_byte
     let v:VT b in
         b is? ['0'..'9'] if
@@ -2770,8 +2770,8 @@ word __vt_csi_byte
     end
 end
 
-#__vt_tab [* | v:VT] -> [*]
 # To the next tab stop, or the last column.
+[* | v:VT] -> [*]
 word __vt_tab
     let v:VT in
         v.c@ v.cols@ 1 - >= if ret end
@@ -2782,8 +2782,8 @@ word __vt_tab
     end
 end
 
-#__vt_control [*, v:VT | b:int] -> [*]
 # A control character (below 32, no ESC).
+[*, v:VT | b:int] -> [*]
 word __vt_control
     let v:VT b in
         b match
@@ -2799,8 +2799,8 @@ word __vt_control
     end
 end
 
-#__vt_in_string [*, v:VT | b:int] -> [*]
 # A byte in an OSC, DCS or another string.
+[*, v:VT | b:int] -> [*]
 word __vt_in_string
     let v:VT b in
         b is? [24 | 26] if 0 v.str_kind! v __vt_string_end __VT_GROUND v.st! ret end
@@ -2813,8 +2813,8 @@ word __vt_in_string
     end
 end
 
-#__vt_byte [*, v:VT | b:int] -> [*]
 # A byte of the program's output.
+[*, v:VT | b:int] -> [*]
 word __vt_byte
     let v:VT b in
         v.st@ let st in
@@ -2859,8 +2859,8 @@ word __vt_byte
     end
 end
 
-#vt_feed [*, v:VT, addr:ptr | len:int] -> [*]
 # The program's output, drawn.
+[*, v:VT, addr:ptr | len:int] -> [*]
 word vt_feed
     let v:VT a n in
         a n + let end_ in
@@ -2892,7 +2892,7 @@ struct __VtFlow
     field at_c i64 3            # (-1: not yet) and the column; cols: after the last cell
 end
 
-#__vt_flow_new [*, cols:int | hist:__VtHist] -> [* | f:__VtFlow]
+[*, cols:int | hist:__VtHist] -> [* | f:__VtFlow]
 word __vt_flow_new
     __VtFlow.size halloc as __VtFlow let cols hist:__VtHist f:__VtFlow in
         f __VtFlow.size memzero
@@ -2905,7 +2905,7 @@ word __vt_flow_new
     end
 end
 
-#__vt_flow_free [* | f:__VtFlow] -> [*]
+[* | f:__VtFlow] -> [*]
 word __vt_flow_free
     let f:__VtFlow in
         f.cols@ cells 8 + let size in
@@ -2916,8 +2916,8 @@ word __vt_flow_free
     end
 end
 
-#__vt_flow_out [*, f:__VtFlow | flags:int] -> [*]
 # The row is full, or its line ends.
+[*, f:__VtFlow | flags:int] -> [*]
 word __vt_flow_out
     let f:__VtFlow flags in
         f.row@ @ flags bor flags!
@@ -2938,8 +2938,8 @@ word __vt_flow_out
     end
 end
 
-#__vt_flow_cells [*, f:__VtFlow, cells_:ptr | n:int] -> [*]
 # More cells of the line.
+[*, f:__VtFlow, cells_:ptr | n:int] -> [*]
 word __vt_flow_cells
     let f:__VtFlow p n in
         f.row@ 8 + f.k@ f.cols@ let row k cols in
@@ -2970,8 +2970,8 @@ word __vt_flow_cells
     end
 end
 
-#__vt_flow_mark [*, f:__VtFlow, which:int | past:int] -> [*]
 # The place is here, or so many columns past the line's end.
+[*, f:__VtFlow, which:int | past:int] -> [*]
 word __vt_flow_mark
     let f:__VtFlow which past in
         f which f.n@ __VtFlow.at_r![]
@@ -2979,8 +2979,8 @@ word __vt_flow_mark
     end
 end
 
-#__vt_flow_hist [*, f:__VtFlow, h:__VtHist, from:int | buf:ptr] -> [*]
 # The history's rows from that one on.
+[*, f:__VtFlow, h:__VtHist, from:int | buf:ptr] -> [*]
 word __vt_flow_hist
     let f:__VtFlow h:__VtHist from buf in
         from h.n@ range i in
@@ -2995,8 +2995,8 @@ word __vt_flow_hist
     end
 end
 
-#__vt_hist_fit [* | v:VT] -> [*]
 # The history wrapped at the screen's width.
+[* | v:VT] -> [*]
 word __vt_hist_fit
     let v:VT in
         v.hist.stale@ not if ret end
@@ -3032,11 +3032,11 @@ word __vt_hist_fit
     end
 end
 
-#__vt_reflow [*, v:VT, rows:int, cols:int | cur:__VtSaved] -> [*]
 # The main screen at that size: its lines wrapped again, the cursor cur (and
 # the saved one) staying with their characters.  What does not fit goes
 # off the top; when the screen was full to its end and there is more room
 # now, rows of the history come back.
+[*, v:VT, rows:int, cols:int | cur:__VtSaved] -> [*]
 word __vt_reflow
     let v:VT rows cols cur:__VtSaved in
         v.main.lines@ v.main.rows@ v.main.cols@ let lines orows ocols in
@@ -3123,9 +3123,9 @@ word __vt_reflow
     end
 end
 
-#__vt_cut [*, v:VT, rows:int | cols:int] -> [*]
 # The alternate screen at that size: cut at the right, and at the bottom, or
 # at the top when the cursor would be below the end.
+[*, v:VT, rows:int | cols:int] -> [*]
 word __vt_cut
     let v:VT rows cols in
         __VtGrid.size halloc as __VtGrid let old:__VtGrid in
@@ -3151,11 +3151,11 @@ word __vt_cut
     end
 end
 
-#vt_resize [*, v:VT, rows:int | cols:int] -> [*]
 # The screen made that size: the main screen's lines wrapped again at the
 # new width, its top rows going off it when they do not fit, the cursor
 # where it was in its line; the alternate screen cut at the right or the
 # bottom; the scroll region the whole screen.
+[*, v:VT, rows:int | cols:int] -> [*]
 word vt_resize
     let v:VT rows cols in
         rows 1 max VT_MAX_ROWS min rows! cols 1 max VT_MAX_COLS min cols!
@@ -3188,10 +3188,10 @@ end
 #  The history
 # ---------------------------------------------------------------------------
 
-#vt_history_limit [*, v:VT | rows:int] -> [*]
 # Keeps so many of the rows that go off the top, with their attributes, for
 # vt_history_row (vt_take_scrolled gives nothing then); 0 keeps none, and text
 # is kept again.
+[*, v:VT | rows:int] -> [*]
 word vt_history_limit
     let v:VT rows in
         rows 0 max v.hist.limit!
@@ -3199,19 +3199,19 @@ word vt_history_limit
     end
 end
 
-#vt_history [* | v:VT] -> [* | n:int]
 # How many rows there are, wrapped at the screen's width.
+[* | v:VT] -> [* | n:int]
 word vt_history let v:VT in v __vt_hist_fit v.hist.n@ end end
 
-#vt_history_end [* | v:VT] -> [* | number:int]
 # How many rows went off the top since the start: the number of the first
 # row of the screen, when all rows are counted.  It tells how far a place in
 # the history has moved.
+[* | v:VT] -> [* | number:int]
 word vt_history_end let v:VT in v.hist.first@ v.hist.n@ + end end
 
-#vt_history_row [*, v:VT, i:int, cells_:ptr | max:int] -> [* | n:int]
 # Writes the cells of the history's row i (0 the oldest), max at most, as
 # vt_row_cells has them: how many there are; the rest of the row is blank.
+[*, v:VT, i:int, cells_:ptr | max:int] -> [* | n:int]
 word vt_history_row
     let v:VT i to max in
         v __vt_hist_fit
@@ -3220,8 +3220,8 @@ word vt_history_row
     end
 end
 
-#vt_history_wrapped? [*, v:VT | i:int] -> [* | flag:flag]
 # The row's line goes on in the next one.
+[*, v:VT | i:int] -> [* | bool]
 word vt_history_wrapped?
     let v:VT i in
         v __vt_hist_fit
@@ -3230,8 +3230,8 @@ word vt_history_wrapped?
     end
 end
 
-#vt_history_flags [*, v:VT | i:int] -> [* | flags:int]
 # VT_ROW_PROMPT and VT_ROW_OUTPUT of a row of the history.
+[*, v:VT | i:int] -> [* | flags:int]
 word vt_history_flags
     let v:VT i in
         v __vt_hist_fit
@@ -3240,11 +3240,11 @@ word vt_history_flags
     end
 end
 
-#vt_history_clear [* | v:VT] -> [*]
+[* | v:VT] -> [*]
 word vt_history_clear VT.hist.addr __vt_hist_clear end
 
-#vt_history_bytes [* | v:VT] -> [* | n:int]
 # The memory the history takes.
+[* | v:VT] -> [* | n:int]
 word vt_history_bytes
     let v:VT in
         v.hist.ring_cap@ 8 *
@@ -3269,10 +3269,10 @@ const VT_MOUSE_PRESS 0          # what happened
 const VT_MOUSE_RELEASE 1
 const VT_MOUSE_MOVE 2
 
-#vt_append_mouse [*, sb:ptr, v:VT, row:int, col:int, button:int | event:int] -> [* | sb:ptr]
 # Appends what the mouse does (VT_MOUSE_PRESS, _RELEASE, _MOVE) at a cell of
 # the screen as the program asked for it: nothing when it did not ask for
 # such an event.
+[*, sb:ptr, v:VT, row:int, col:int, button:int | event:int] -> [* | sb:ptr]
 word vt_append_mouse
     let sb v:VT r c button event in
         v.mouse@ let mode in
@@ -3308,17 +3308,17 @@ word vt_append_mouse
     end
 end
 
-#vt_focus [*, v:VT | on:flag] -> [*]
 # The terminal gets the keys, or no longer: said to a program that asked for it
 # (with the answers, vt_take_reply).
+[*, v:VT | on:bool] -> [*]
 word vt_focus
     let v:VT on in v vt_focus_events? if v on if "\e[I" else "\e[O" end __vt_say end end
 end
 
-#vt_append_paste [*, sb:ptr, v:VT | s:str] -> [* | sb:ptr]
 # Appends pasted text as the program is to get it: a newline as Enter, in
 # brackets when it asked for them, and then without an ESC in it, so that the
 # text cannot end them.
+[*, sb:ptr, v:VT | s:str] -> [* | sb:ptr]
 word vt_append_paste
     let sb v:VT s n in
         v vt_bracketed_paste? let brackets in

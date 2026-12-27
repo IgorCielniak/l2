@@ -17,12 +17,12 @@ import is.sl
 const DBQ_WORDS "SELECT FROM WHERE GROUP BY ORDER HAVING LIMIT OFFSET DISTINCT AS JOIN LEFT INNER CROSS ON AND OR NOT NULL IS IN BETWEEN LIKE GLOB ESCAPE COLLATE NOCASE CASE WHEN THEN ELSE END CAST ASC DESC NULLS FIRST LAST"
 const DBQ_CALLS "count( sum( avg( min( max( total( group_concat( abs( round( length( lower( upper( substr( trim( ltrim( rtrim( replace( instr( coalesce( ifnull( nullif( iif( typeof( hex( sign("
 
-#__dbc_part? [* | b:int] -> [* | flag:flag]
 # Whether the byte is one of a name.
+[* | b:int] -> [* | bool]
 word __dbc_part? let b in b is_alpha? b is_digit? or b '_' == or b 127 > or end end
 
-#__dbc_has? [*, words:str | s:str] -> [* | flag:flag]
 # Whether s is one of the words between blanks.
+[*, words:str | s:str] -> [* | bool]
 word __dbc_has?
     let words:str s:str in
         while words.len do
@@ -35,8 +35,8 @@ word __dbc_has?
     end
 end
 
-#dbq_sql_name [*, sb:ptr | name:str] -> [* | sb:ptr]
 # Appends the name, in quotes when it needs them.
+[*, sb:ptr | name:str] -> [* | sb:ptr]
 word dbq_sql_name
     let sb name:str in
         name.len 0 == or-if name.ptr u8@ is_digit? DBQ_WORDS name __dbc_has? or "table index union with using natural values set" name __dbc_has? or end let quote in
@@ -51,9 +51,9 @@ word dbq_sql_name
     end
 end
 
-#__dbc_token [*, text:str | at:int] -> [*, at:int | token:str]
 # The next name or sign from there on (a name without its quotes, a text as
 # one sign), and where it ends: -1 when there is none.
+[*, text:str | at:int] -> [*, at:int | token:str]
 word __dbc_token
     let text:str at in
         while at text.len < and-if text.ptr at + u8@ 33 < end do 1 at+! end
@@ -75,8 +75,8 @@ word __dbc_token
     end
 end
 
-#__dbc_table [*, f:DbvFile | name:str] -> [* | t:SqTable]
 # The table called so, 0 for none.
+[*, f:DbvFile | name:str] -> [* | t:SqTable]
 word __dbc_table
     let f:DbvFile name:str in
         f.db@ sq_table_count for i in
@@ -86,9 +86,9 @@ word __dbc_table
     end
 end
 
-#__dbc_called [*, f:DbvFile, text:str | name:str] -> [* | t:SqTable]
 # The table that the statement calls so: `users u`, `users AS u`, or its own
 # name.
+[*, f:DbvFile, text:str | name:str] -> [* | t:SqTable]
 word __dbc_called
     0 as SqTable 0 let f:DbvFile text:str name:str last:SqTable at in
         begin
@@ -103,8 +103,8 @@ word __dbc_called
     end
 end
 
-#__dbc_offer [*, list:ptr, prefix:str | one:str] -> [* | list:ptr]
 # Adds it when it begins so and is not there.
+[*, list:ptr, prefix:str | one:str] -> [* | list:ptr]
 word __dbc_offer
     let list prefix:str one:str in
         one.len prefix.len >= and-if one.ptr prefix.len prefix streq_ci end not if list ret end
@@ -113,8 +113,8 @@ word __dbc_offer
     end
 end
 
-#__dbc_offer_name [*, list:ptr, prefix:str | name:str] -> [* | list:ptr]
 # The same with a name, which may need quotes.
+[*, list:ptr, prefix:str | name:str] -> [* | list:ptr]
 word __dbc_offer_name
     let list prefix:str name:str in
         name.len prefix.len >= and-if name.ptr prefix.len prefix streq_ci end not if list ret end
@@ -125,7 +125,7 @@ word __dbc_offer_name
     end
 end
 
-#__dbc_columns [*, list:ptr, prefix:str | t:SqTable] -> [* | list:ptr]
+[*, list:ptr, prefix:str | t:SqTable] -> [* | list:ptr]
 word __dbc_columns
     let list prefix:str t:SqTable in
         t sq_column_count for i in list prefix t i sq_column_at SqColumn.name@ __dbc_offer_name list! end
@@ -133,7 +133,7 @@ word __dbc_columns
     end
 end
 
-#__dbc_words [*, list:ptr, prefix:str | words:str] -> [* | list:ptr]
+[*, list:ptr, prefix:str | words:str] -> [* | list:ptr]
 word __dbc_words
     let list prefix:str words:str in
         while words.len do
@@ -146,7 +146,7 @@ word __dbc_words
     end
 end
 
-#dbq_offers_free [* | list:ptr] -> [*]
+[* | list:ptr] -> [*]
 word dbq_offers_free
     let list in
         list strlist_len for i in list i strlist_get str_free end
@@ -154,9 +154,9 @@ word dbq_offers_free
     end
 end
 
-#dbq_complete [*, f:DbvFile, text:str | cursor:int] -> [*, list:ptr | from:int]
 # What can be in place of the text from `from` to the cursor (free the list
 # with dbq_offers_free).
+[*, f:DbvFile, text:str | cursor:int] -> [*, list:ptr | from:int]
 word dbq_complete
     strlist_new let f:DbvFile text:str cursor list in
         cursor let from in

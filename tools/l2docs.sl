@@ -3,7 +3,7 @@
 #   l2docs [OPTIONS] [QUERY...]
 #
 # Nine tabs: the library (the documented definitions of stdlib/ and
-# libs/, and of the files --path names: a word's effect comment and the
+# libs/, and of the files --path names: a word's effect and the
 # comment block above it; a const's, a global's or an extern's comment at
 # the end of its line), the language reference (the chapters
 # docs/reference/README.md links to, an entry a section), the compile-time
@@ -43,8 +43,8 @@ import is.sl
 # The colours: the theme's.
 global g_theme                  # 0 dark (the default), 1 light, 2 none (NO_COLOR), 3 the 16 colours
 
-#hue [* | color] -> [* | color]
 # The theme's colour for one of the dark theme's (-1: none).
+[* | color:int] -> [* | color:int]
 word hue
     g_theme @ 2 == if drop -1 ret end
     # (16 colours: the terminal's bright palette, for the colours the
@@ -56,11 +56,11 @@ word hue
     end
 end
 
-#tfg [*, attr | color] -> [* | attr]
 # The attribute with the theme's colour (tui_fg's).
+[*, attr:int | color:int] -> [* | attr:int]
 word tfg hue dup 0 < if drop else tui_fg end end
 
-#tcolor [* | color] -> [* | attr]
+[* | color:int] -> [* | attr:int]
 word tcolor 0 swap tfg end
 
 # The tabs.
@@ -75,7 +75,7 @@ const T_FILES 7                 # the library's files, by their header comments
 const T_EX 8                    # examples/
 const NTABS 9
 
-#usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word usage
     "usage: l2 docs [OPTIONS] [QUERY...]
 
@@ -126,17 +126,17 @@ global g_fon                    # a dyn_arr: 1 for each file the filter keeps
 global g_extra                  # the --path arguments (a string list)
 global g_all                    # 1: private words too (--all)
 
-#root [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word root g_root @ g_rootn @ end
 
-#root-path [*, addr | len] -> [*, addr | len]
 # A path in the tree (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word root-path root 2swap path_join end
 
-#find-root [*] -> [*, addr | len]
 # The tree the executable belongs to: its directory or the one above it,
 # whichever has a stdlib (a checkout's build/, an install's SHARE/tools),
 # else the working directory.
+[*] -> [*, addr:ptr | len:int]
 word find-root
     "L2_ROOT" getenv if dup 0 > if ret end end 2drop
     "/proc/self/exe" realpath ignore path_dir
@@ -146,12 +146,12 @@ word find-root
     2drop "."
 end
 
-#2nip [*, a, b, c | d] -> [*, c | d]
+[*, a:ptr, b:int, c:ptr | d:int] -> [*, c:ptr | d:int]
 word 2nip 2swap 2drop end
 
-#rel-path [*, addr | len] -> [*, addr | len]
 # The path relative to the tree when it is in it (a part of it), else the
 # path.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word rel-path
     2dup root strip_prefix if
         dup 0 > if over u8@ 47 == if 1 - swap 1 + swap 2nip ret end end
@@ -159,8 +159,8 @@ word rel-path
     2drop
 end
 
-#add-file [*, addr | len] -> [*]
 # Reads a file of the library (a copy of its path kept).
+[*, addr:ptr | len:int] -> [*]
 word add-file
     2dup file_read
     let pa pn ta tn ok in
@@ -172,21 +172,21 @@ word add-file
     end
 end
 
-#real-dir? [*, addr | len] -> [* | flag]
 # Whether the path is a directory and not a link to one.
+[*, addr:ptr | len:int] -> [* | bool]
 word real-dir?
     2dup is_symlink? if 2drop 0 ret end
     is_dir?
 end
 
-#lint-dir? [*, addr | len] -> [* | flag]
 # The lints' directory: their words are their own.
+[*, addr:ptr | len:int] -> [* | bool]
 word lint-dir? "/plugins/lint" ends_with? end
 
-#add-dir [*, addr | len] -> [*]
 # Adds the .sl files of the directory, recursively, in the order of
 # their names (hidden directories, build/ and links to directories left
 # out: a link back to a directory above would never end).
+[*, addr:ptr | len:int] -> [*]
 word add-dir
     2dup listdir
     let da dn dl in
@@ -214,9 +214,9 @@ end
 global g_expaths                # the examples: a string list of paths (new strings)
 global g_extexts                # their text
 
-#load-examples [*] -> [*]
 # The .sl files of examples/ (not those of its directories), in the order
 # of their names.
+[*] -> [*]
 word load-examples
     strlist_new g_expaths! strlist_new g_extexts!
     "examples" root-path
@@ -258,15 +258,15 @@ word load-examples
     end
 end
 
-#nex [*] -> [* | n]
+[*] -> [* | n:int]
 word nex g_expaths @ strlist_len end
 
-#nfiles [*] -> [* | n]
+[*] -> [* | n:int]
 word nfiles g_paths @ strlist_len end
 
-#header-of [*, addr | len] -> [*, addr | len]
 # A file's header comment: its first lines that are comments (a #! line
 # and blank lines before them left out), as a part of it.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word header-of
     0 0
     let s n at start in
@@ -282,9 +282,9 @@ word header-of
     end
 end
 
-#header-plain [*, addr | len] -> [*, addr | len]
 # A header comment's text: each line without its # and the space after
 # it (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word header-plain
     lines
     let ls in
@@ -298,9 +298,9 @@ word header-plain
     end
 end
 
-#header-line [*, addr | len] -> [*, addr | len]
 # A header's first line of text (its first that is not empty, a part of
 # the text).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word header-line
     lines
     let ls in
@@ -312,21 +312,21 @@ word header-line
     end
 end
 
-#doc-text [*, tab | i] -> [*, addr | len]
 # A file of the Files or the Examples tab: its text.
+[*, tab:int | i:int] -> [*, addr:ptr | len:int]
 word doc-text
     swap T_FILES == if g_texts @ swap strlist_get else g_extexts @ swap strlist_get end
 end
 
-#doc-name [*, tab | i] -> [*, addr | len]
 # Its name: its path in the tree.
+[*, tab:int | i:int] -> [*, addr:ptr | len:int]
 word doc-name
     swap T_FILES == if file-rel else g_expaths @ swap strlist_get rel-path end
 end
 
-#doc-score [*, tab, i | terms] -> [* | score]
 # How well a file matches the terms: its path's or its last part's as an
 # entry's name, its header 50, its text 10 (the examples'), or -1.
+[*, tab:int, i:int | terms:ptr] -> [* | score:any]
 word doc-score
     0 let t i terms score in
         t i doc-name t i doc-text header-of t i doc-text
@@ -350,20 +350,20 @@ word doc-score
     end
 end
 
-#__files-score [*, i | terms] -> [* | score]
+[*, i:int | terms:ptr] -> [* | score:any]
 word __files-score T_FILES -rot doc-score end
 
-#__ex-score [*, i | terms] -> [* | score]
+[*, i:int | terms:ptr] -> [* | score:any]
 word __ex-score T_EX -rot doc-score end
 
-#add-path [*, addr | len] -> [*]
 # A --path argument: a file or a directory.
+[*, addr:ptr | len:int] -> [*]
 word add-path
     2dup is_dir? if add-dir else add-file end
 end
 
-#load-files [*] -> [*]
 # The library's files: the --path ones, stdlib/ and libs/.
+[*] -> [*]
 word load-files
     strlist_new g_paths!
     strlist_new g_texts!
@@ -373,7 +373,7 @@ word load-files
     "libs" root-path add-dir
 end
 
-#free-files [*] -> [*]
+[*] -> [*]
 word free-files
     g_paths @ strlist_len for j in
         j dup g_paths @ swap strlist_get str_free
@@ -418,19 +418,19 @@ const NKINDS 9
 global g_ents                   # a dyn_arr, E cells an entry
 global g_rels                   # the files' paths in the tree (a string list of parts of g_paths')
 
-#nents [*] -> [* | n]
+[*] -> [* | n:int]
 word nents g_ents @ da_len E / end
 
-#ent [*, i | field] -> [* | x]
 # A field of entry i.
+[*, i:int | field:int] -> [* | any]
 word ent swap E * + g_ents @ swap da_get end
 
-#ent-str [*, i | field] -> [*, addr | len]
 # A string field (two cells) of entry i.
+[*, i:int | field:int] -> [*, addr:ptr | len:int]
 word ent-str 2dup ent -rot 1 + ent end
 
-#kind-name [* | kind] -> [*, addr | len]
 # The kind's name (what kind: matches, the list shows).
+[* | kind:int] -> [*, addr:ptr | len:int]
 word kind-name
     dup K_MACRO == if drop "macro" ret end
     dup K_ASM == if drop "asm" ret end
@@ -442,8 +442,8 @@ word kind-name
     K_EXTERN == if "extern" else "word" end
 end
 
-#kind-label [* | kind] -> [*, addr | len]
 # The kind as the kind bar and the detail view name it (-1: All).
+[* | kind:int] -> [*, addr:ptr | len:int]
 word kind-label
     dup 0 < if drop "All" ret end
     dup K_WORD == if drop "Word" ret end
@@ -456,17 +456,17 @@ word kind-label
     K_STRUCT == if "Struct" else "Extern" end
 end
 
-#file-path [* | fi] -> [*, addr | len]
 # The file's path as given (absolute for the tree's own).
+[* | fi:int] -> [*, addr:ptr | len:int]
 word file-path g_paths @ swap strlist_get end
 
-#file-rel [* | fi] -> [*, addr | len]
 # The file's path in the tree.
+[* | fi:int] -> [*, addr:ptr | len:int]
 word file-rel g_rels @ swap strlist_get end
 
-#def-word-kind [*, addr | len] -> [*, skip | kind]
 # The keyword a definition's line starts with: its length (with the
 # space after it) and the kind it defines; 0 -1 for none.
+[*, addr:ptr | len:int] -> [*, skip:int | kind:int]
 word def-word-kind
     let s n in
         s n "inline word " starts_with? if 12 K_INLINE ret end
@@ -486,11 +486,11 @@ word def-word-kind
     end
 end
 
-#def-kind [*, addr | len] -> [*, name, name_len | kind]
 # The name a definition's line (white space at its start left out)
 # defines and its kind (def-word-kind's, after `priority N` and
 # `preserve`); -1 for another line.  An extern's C form (RET NAME(...))
 # names the function before its parenthesis.
+[*, addr:ptr | len:int] -> [*, name:ptr|0, name_len:int | kind:int]
 word def-kind
     2dup "priority " starts_with? if
         9 - swap 9 + swap
@@ -526,9 +526,9 @@ word def-kind
     end
 end
 
-#side-count [*, addr | len] -> [* | n]
 # The items of one side of an effect ([*, a | b] has 2; * is not one), or
 # -1 when it has ... or no brackets.
+[*, addr:ptr | len:int] -> [* | n:int]
 word side-count
     let s n in
         s n 91 index_of_byte
@@ -557,9 +557,9 @@ word side-count
     end
 end
 
-#effect-counts [*, addr | len] -> [*, nargs | nrets]
 # The inputs and outputs of a stack effect (the first of alternatives,
 # its return stack part left out); -1 for a side that varies.
+[*, addr:ptr | len:int] -> [*, nargs:any | nrets:any]
 word effect-counts
     ll_effect_form 2dup
     2dup "||" index_of dup 0 >= if nip else drop end
@@ -577,11 +577,11 @@ end
 
 global g_effs           # the effects written above words, on one line (a string list)
 
-#parse-block [*, addr, len, name | name_len] -> [*, eff, eff_len, desc | desc_len]
 # The effect and the description the comment lines before a definition
 # give: the `#NAME [...] -> [...]` (or `#[...] -> [...]`) line's effect,
 # the other lines' text (their # and one space left out) a line each (a
 # new string; 0 0 for none).
+[*, addr:ptr, len:int, name:ptr | name_len:int] -> [*, eff:ptr, eff_len:int, desc:ptr | desc_len:int]
 word parse-block
     0 0
     let s n na nn ea en in
@@ -631,15 +631,15 @@ word parse-block
     end
 end
 
-#one-line-kind? [* | kind] -> [* | flag]
 # Whether a definition of the kind is its line (const, global, extern).
+[* | kind:int] -> [* | bool]
 word one-line-kind?
     is? [K_CONST | K_GLOBAL | K_EXTERN]
 end
 
-#ct-word? [*, fi, def | kind] -> [* | flag]
 # Whether a word's definition is followed by `immediate` or
 # `compile-only` (the line after its end).
+[*, fi:int, def:int | kind:int] -> [* | bool]
 word ct-word?
     let fi def kind in
         kind K_WORD != kind K_INLINE != and if 0 ret end
@@ -653,9 +653,9 @@ word ct-word?
     end
 end
 
-#tail-comment [*, fi | def] -> [*, addr | len]
 # The comment at the end of a definition's line (after " # "; a new
 # string, 0 0 for none).
+[*, fi:int | def:int] -> [*, addr:ptr|0 | len:int]
 word tail-comment
     let fi def in
         g_texts @ fi strlist_get def line-span
@@ -667,10 +667,10 @@ word tail-comment
     end
 end
 
-#add-entry [*, fi, name, name_len, kind, block, block_len, def | line] -> [*]
 # An entry for a definition (when it has an effect or a description; a
 # const's, a global's or an extern's description can be the comment at
 # the end of its line).
+[*, fi:int, name:ptr, name_len:int, kind:int, block:ptr, block_len:int, def:int | line:int] -> [*]
 word add-entry
     let fi na nn kind ba bn def line in
         fi def kind ct-word? if K_CT kind! end
@@ -689,8 +689,8 @@ word add-entry
     end
 end
 
-#scan-file [* | fi] -> [*]
 # The entries of a file of the library.
+[* | fi:int] -> [*]
 word scan-file
     g_texts @ over strlist_get
     0 1 -1
@@ -733,8 +733,8 @@ word scan-file
     end
 end
 
-#__ent_cmp [*, a | b] -> [* | order]
 # The order of two entries' records: by name, ignoring case.
+[*, a:ptr | b:ptr] -> [* | order:int]
 word __ent_cmp
     let a b in
         a @ a 8 + @ b @ b 8 + @ strcasecmp
@@ -743,7 +743,7 @@ end
 
 global g_byname                 # the entries by name (a smap of their names)
 
-#free-entries [*] -> [*]
+[*] -> [*]
 word free-entries
     g_byname @ smap_free
     nents for j in j E_DESC ent-str dup if str_free else 2drop end end
@@ -751,9 +751,9 @@ word free-entries
     g_ents @ da_free
 end
 
-#load-entries [*] -> [*]
 # Reads the library's files and finds their entries: sorted by name, the
 # first of a name kept.
+[*] -> [*]
 word load-entries
     load-files
     strlist_new g_effs!
@@ -790,8 +790,8 @@ word load-entries
     g_byname!
 end
 
-#ent-named [*, addr | len] -> [* | i]
 # The library's entry of the name, or -1.
+[*, addr:ptr | len:int] -> [* | i:int]
 word ent-named
     g_byname @ -rot smap_find not if drop -1 end
 end
@@ -800,9 +800,9 @@ end
 #  Queries
 # ---------------------------------------------------------------------------
 
-#__term_more? [*, byte:int | inq:flag] -> [*, more:flag | inq:flag]
 # Whether a term goes on past the byte, and whether a quote is open after
 # it (a quote opens and closes one; in one a space does not end the term).
+[*, byte:int | inq:bool] -> [*, more:bool | inq:bool]
 word __term_more?
     let b q in
         b 34 == if 1 q not ret end
@@ -810,9 +810,9 @@ word __term_more?
     end
 end
 
-#query-terms [*, addr | len] -> [* | sl]
 # The terms of a query: its words, a quoted part ("a b") one term without
 # its quotes (a string list of parts of it).
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word query-terms
     0 let s n at in
         strlist_new
@@ -838,9 +838,9 @@ word query-terms
     end
 end
 
-#starts-ci? [*, addr, len, prefix | prefix_len] -> [* | flag]
 # Whether the text starts with the prefix, ignoring the case of ASCII
 # letters.
+[*, addr:ptr, len:int, prefix:ptr | prefix_len:int] -> [* | bool]
 word starts-ci?
     let s n p pn in
         pn n > if 0 ret end
@@ -848,9 +848,9 @@ word starts-ci?
     end
 end
 
-#field-term? [*, addr | len] -> [*, field, value, value_len | ok]
 # A field term (name:, effect:, desc:, path:, kind: and a value): its
 # field (0-4) and the value.
+[*, addr:ptr | len:int] -> [*, field:int, value:ptr|0, value_len:int | ok:bool]
 word field-term?
     let s n in
         s n "name:" starts-ci? if 0 s 5 + n 5 - dup 0 > ret end
@@ -862,8 +862,8 @@ word field-term?
     end
 end
 
-#ent-field [*, i | field] -> [*, addr | len]
 # Entry i's name (0), effect (1), description (2), file (3) or kind (4).
+[*, i:int | field:int] -> [*, addr:ptr | len:int]
 word ent-field
     let i f in
         f 0 == if i E_NAME ent-str ret end
@@ -874,16 +874,16 @@ word ent-field
     end
 end
 
-#field-has? [*, i, field, addr | len] -> [* | flag]
 # Whether the field of entry i holds the text (the kind: is it).
+[*, i:int, field:int, addr:ptr | len:int] -> [* | bool]
 word field-has?
     let i f s n in
         i f ent-field s n f 4 == if streq_ci else tui_has_ci? end
     end
 end
 
-#ent-has? [*, i, addr | len] -> [* | flag]
 # Whether any field of entry i holds the text.
+[*, i:int, addr:ptr | len:int] -> [* | bool]
 word ent-has?
     let i s n in
         5 for j in j i swap s n field-has? if 1 ret end end
@@ -891,9 +891,9 @@ word ent-has?
     end
 end
 
-#ent-lacks? [*, i, term | term_len] -> [* | flag]
 # Whether entry i lacks what a -TERM leaves out: the text in the field a
 # FIELD: prefix names, else in any field.
+[*, i:int, term:ptr | term_len:int] -> [* | bool]
 word ent-lacks?
     let i t tn in
         t tn field-term?
@@ -906,10 +906,10 @@ end
 
 global g_fuzzy                  # 1 while a search matches names loosely (fuzzy-score)
 
-#fuzzy-at [*, name, name_len, term, term_len | k] -> [* | at]
 # Where the term's k-th letter is in the name when its letters are found
 # in order, each as early as it can be (ignoring the case of ASCII
 # letters), or -1.
+[*, name:ptr, name_len:int, term:ptr, term_len:int | k:int] -> [* | at:any]
 word fuzzy-at
     0 -1
     let na nn t tn k j at in
@@ -925,10 +925,10 @@ word fuzzy-at
     end
 end
 
-#fuzzy-score [*, name, name_len, term | term_len] -> [* | score]
 # How well a name holds the term's letters in order (`strcat` in
 # `str_cat`): 60 less the letters between them, 1 at least; 0 when it
 # does not (or the term is shorter than 2).
+[*, name:ptr, name_len:int, term:ptr | term_len:int] -> [* | score:int]
 word fuzzy-score
     let na nn t tn in
         tn 2 < if 0 ret end
@@ -938,9 +938,9 @@ word fuzzy-score
     end
 end
 
-#name-score [*, name, name_len, term | term_len] -> [* | score]
 # How well a name matches a term: 400 equal, 220 starting with it, 140
 # holding it, else 0 (fuzzy-score's for a fuzzy search).
+[*, name:ptr, name_len:int, term:ptr | term_len:int] -> [* | score:int]
 word name-score
     let na nn t tn in
         na nn t tn streq_ci if 400 ret end
@@ -951,9 +951,9 @@ word name-score
     end
 end
 
-#lib-term-score [*, i, term | term_len] -> [* | score]
 # How well entry i matches a term: its name (name-score), else the
 # effect 100, the description 70, the file 40, else 0.
+[*, i:int, term:ptr | term_len:int] -> [* | score:int]
 word lib-term-score
     let i t tn in
         i E_NAME ent-str t tn name-score dup if ret end drop
@@ -964,11 +964,11 @@ word lib-term-score
     end
 end
 
-#ent-score [*, i | terms] -> [* | score]
 # How well entry i matches the query's terms (as the Python explorer
 # ranked them: the name equal 400, starting with the term 220, holding it
 # 140, the effect 100, the description 70, the file 40), or -1 when it
 # does not.
+[*, i:int | terms:ptr] -> [* | score:any]
 word ent-score
     0 0 0
     let i terms score npos nfield in
@@ -1003,8 +1003,8 @@ global g_fkind                  # -1 any, else a kind
 global g_fargs                  # -1 any, else the inputs
 global g_frets                  # -1 any, else the outputs
 
-#ent-kept? [* | i] -> [* | flag]
 # Whether the filters keep entry i.
+[* | i:int] -> [* | bool]
 word ent-kept?
     let i in
         i E_PRIV ent g_all @ not and if 0 ret end
@@ -1017,14 +1017,14 @@ end
 sized_global g_kcount 72        # the entries of each kind the search and the other filters find
 sized_global g_ktotal 72        # the library's entries of each kind
 
-#__hit_cmp [*, a | b] -> [* | order]
 # Higher scores first.
+[*, a:ptr | b:ptr] -> [* | order:any]
 word __hit_cmp @ swap @ - end
 
-#lib-search [*, addr | len] -> [* | hits]
 # The entries the query and the filters find, the best first (a dyn_arr
 # of entry indices; free it with da_free); g_kcount those of each kind
 # (the kind filter left out).
+[*, addr:ptr | len:int] -> [* | hits:ptr]
 word lib-search
     query-terms
     NKINDS for j in j cells g_kcount + 0 ! end
@@ -1055,15 +1055,15 @@ word lib-search
     end
 end
 
-#pad-to [*, addr, len | width] -> [*]
 # Writes the text and the spaces that make it width bytes long.
+[*, addr:ptr, len:int | width:int] -> [*]
 word pad-to
     let s n w in s n write_buf w n - 0 max spaces end
 end
 
-#print-lib [*, addr | len] -> [*]
 # The library's entries the query finds (loosely when it finds none), a
 # line each.
+[*, addr:ptr | len:int] -> [*]
 word print-lib
     2dup T_LIB -rot tab-search
     let qa qn hits in
@@ -1084,9 +1084,9 @@ end
 #  The texts (docs/)
 # ---------------------------------------------------------------------------
 
-#read-doc [*, name | name_len] -> [*, addr | len]
 # A file of the tree (docs/faq.md, ...): its text, or a line saying it
 # is missing.
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word read-doc
     2dup root-path
     let na nn pa pn in
@@ -1096,8 +1096,8 @@ word read-doc
     end
 end
 
-#doc-lines [*, addr | len] -> [* | sl]
 # The lines of a text (parts of it), carriage returns left out.
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word doc-lines
     lines
     let ls in
@@ -1142,20 +1142,20 @@ global g_mdstarts               # the first line of each in g_md (a dyn_arr)
 global g_lang                   # a dyn_arr, LE cells an entry
 global g_cats                   # the categories (a string list of new strings)
 
-#nlang [*] -> [* | n]
+[*] -> [* | n:int]
 word nlang g_lang @ da_len LE / end
 
-#lang [*, i | field] -> [* | x]
+[*, i:int | field:int] -> [* | any]
 word lang swap LE * + g_lang @ swap da_get end
 
-#lang-str [*, i | field] -> [*, addr | len]
+[*, i:int | field:int] -> [*, addr:ptr | len:int]
 word lang-str 2dup lang -rot 1 + lang end
 
-#md-line [* | i] -> [*, addr | len]
+[* | i:int] -> [*, addr:ptr | len:int]
 word md-line g_md @ swap strlist_get end
 
-#byte-from [*, addr, len, byte | at] -> [* | index]
 # Where the byte is in the text from at on, or -1.
+[*, addr:ptr, len:int, byte:int | at:int] -> [* | index:int]
 word byte-from
     let a n b at in
         n at - 0 max a at + swap b index_of_byte
@@ -1163,9 +1163,9 @@ word byte-from
     end
 end
 
-#unquote [*, addr | len] -> [*, addr | len]
 # A Markdown text's plain text (a new string): no backticks, \| as |, and
 # a link's words without its target.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word unquote
     let a n in
         n 16 + strbuf_new
@@ -1199,11 +1199,11 @@ word unquote
     end
 end
 
-#fence? [*, addr | len] -> [* | flag]
+[*, addr:ptr | len:int] -> [* | bool]
 word fence? ltrim "```" starts_with? end
 
-#md-summary [*, from:int | to] -> [*, addr | len]
 # The first sentence of a section's first paragraph (a new string).
+[*, from:int | to:int] -> [*, addr:ptr | len:int]
 word md-summary
     0 let from to fence in
         256 strbuf_new
@@ -1237,8 +1237,8 @@ word md-summary
     end
 end
 
-#md-file [* | line:int] -> [* | k]
 # The chapter a line of g_md (1 the first) is in: an index in g_mdfiles.
+[* | line:int] -> [* | k:int]
 word md-file
     let line in
         g_mdstarts @ da_len 1 -
@@ -1246,8 +1246,8 @@ word md-file
     end
 end
 
-#add-lang [*, name, name_len, cat, cat_len, from:int, to | line:int] -> [*]
 # A section, when it has text.
+[*, name:ptr, name_len:int, cat:ptr, cat_len:int, from:int, to:int | line:int] -> [*]
 word add-lang
     let na nn ca cn from to line in
         0 from to range j in j md-line trim nip 0 > or end
@@ -1262,15 +1262,15 @@ word add-lang
     end
 end
 
-#lang-file [* | i] -> [*, addr | len]
 # The file a section is in (in the tree).
+[* | i:int] -> [*, addr:ptr | len:int]
 word lang-file LE_FILE lang g_mdfiles @ swap strlist_get end
 
 const REFERENCE "docs/reference/"
 const CT_FILE "docs/reference/compile_time_api.md"
 
-#add-chapter [*, sb, name | name_len] -> [* | sb]
 # The chapter's text after the ones read before.
+[*, sb:ptr, name:ptr | name_len:int] -> [* | sb:ptr]
 word add-chapter
     REFERENCE 2swap str_cat
     let sb na nn in
@@ -1284,10 +1284,10 @@ word add-chapter
     end
 end
 
-#read-chapters [*] -> [*]
 # The chapters into g_mdtext: docs/reference/README.md, then the files its
 # links name, in their order (without the compile-time reference, a tab of
 # its own).
+[*] -> [*]
 word read-chapters
     strlist_new g_mdfiles! 32 da_new g_mdstarts!
     65536 strbuf_new "README.md" add-chapter
@@ -1316,9 +1316,9 @@ word read-chapters
     end
 end
 
-#load-lang [*] -> [*]
 # The sections of the language reference's chapters: the text of each
 # heading (#, ## or ###) up to the next.
+[*] -> [*]
 word load-lang
     read-chapters
     g_mdtext @ g_mdtextn @ doc-lines g_md!
@@ -1375,30 +1375,30 @@ global g_ctl                    # its lines
 global g_ct                     # a dyn_arr, CE cells an entry
 global g_secs                   # the sections' titles (a string list; 0 is "intro")
 
-#nct [*] -> [* | n]
+[*] -> [* | n:int]
 word nct g_ct @ da_len CE / end
 
-#ct [*, i | field] -> [* | x]
+[*, i:int | field:int] -> [* | any]
 word ct swap CE * + g_ct @ swap da_get end
 
-#ct-str [*, i | field] -> [*, addr | len]
+[*, i:int | field:int] -> [*, addr:ptr | len:int]
 word ct-str 2dup ct -rot 1 + ct end
 
-#ct-line [* | i] -> [*, addr | len]
+[* | i:int] -> [*, addr:ptr | len:int]
 word ct-line g_ctl @ swap strlist_get end
 
-#indent-of [*, addr | len] -> [* | n]
 # The spaces a line starts with (its length for a blank one).
+[*, addr:ptr | len:int] -> [* | n:int]
 word indent-of
     let a n in
         0 while dup n < and-if a over + u8@ 32 == end do 1 + end
     end
 end
 
-#ct-head? [*, addr | len] -> [*, name, name_len | flag]
 # Whether the line names an entry: "- " or two spaces (an entry described
 # with the one above), the name in backticks, then nothing, a backslash
 # (the line's end), an effect in backticks or a tag in parentheses.
+[*, addr:ptr | len:int] -> [*, name:ptr|0, name_len:int | bool]
 word ct-head?
     let a n in
         a n "- `" starts_with? a n "  `" starts_with? or not if 0 0 0 ret end
@@ -1414,9 +1414,9 @@ word ct-head?
     end
 end
 
-#split-tag [*, addr | len] -> [*, addr, len, eff, eff_len, tag | tag_len]
 # The rest of a heading line after the name: itself, its effect (in
 # backticks) and its tag (in parentheses: immediate, compile-only, ...).
+[*, addr:ptr | len:int] -> [*, addr:ptr, len:int, eff:ptr, eff_len:int, tag:ptr | tag_len:int]
 word split-tag
     2dup 0 0 0 0
     let ra rn ea en sa sn in
@@ -1437,8 +1437,8 @@ word split-tag
     end
 end
 
-#add-ct [*, line, sec, from | to] -> [*]
 # The entry whose heading is line (an index), in the block from .. to.
+[*, line:int, sec:int, from:any | to:any] -> [*]
 word add-ct
     let li sec from to in
         li ct-line trim
@@ -1457,18 +1457,18 @@ word add-ct
     end
 end
 
-#__ct_cmp [*, a | b] -> [* | order]
 # The order of two entries' records: by name, ignoring case.
+[*, a:ptr | b:ptr] -> [* | order:int]
 word __ct_cmp
     let a b in
         a @ a 8 + @ b @ b 8 + @ strcasecmp
     end
 end
 
-#ct-text-end [* | at] -> [* | end]
 # Where the text of an entry whose headings end at line at ends: after
 # its last indented line before a line that is not (blank lines in
 # between belong to it).
+[* | at:any] -> [* | end:any]
 word ct-text-end
     g_ctl @ strlist_len
     let at n in
@@ -1485,10 +1485,10 @@ word ct-text-end
     end
 end
 
-#load-ct [*] -> [*]
 # The entries of docs/reference/compile_time_api.md: each heading line (see
 # ct-head?), an item's sharing the text below them; sorted by name, the one
 # with the most text kept of a name.
+[*] -> [*]
 word load-ct
     CT_FILE read-doc g_cttextn! g_cttext!
     g_cttext @ g_cttextn @ doc-lines g_ctl!
@@ -1546,9 +1546,9 @@ end
 #  Source excerpts
 # ---------------------------------------------------------------------------
 
-#__tok_end [*, addr, len | at] -> [* | end]
 # Where the token at at ends: a string's closing quote included, else the
 # next white space.
+[*, addr:ptr, len:int | at:int] -> [* | end:int]
 word __tok_end
     let s n at in
         s at + u8@ 34 == if
@@ -1563,9 +1563,9 @@ word __tok_end
     end
 end
 
-#block-delta [*, addr | len] -> [* | delta]
 # The blocks a line of code opens less those it closes (its comment and
 # strings left out; an elif closes the block its if opens again).
+[*, addr:ptr | len:int] -> [* | delta:any]
 word block-delta
     0 0
     let s n at d in
@@ -1590,8 +1590,8 @@ word block-delta
     end
 end
 
-#line-span [*, addr, len | at] -> [*, addr | len]
 # The line of the text that starts at byte at (empty past the end).
+[*, addr:ptr, len:int | at:int] -> [*, addr:ptr | len:int]
 word line-span
     let s n at in
         at n >= if s n + 0 ret end
@@ -1599,9 +1599,9 @@ word line-span
     end
 end
 
-#def-end [*, addr, len, at | kind] -> [* | end]
 # The end of the definition whose line starts at byte at of the text: the
 # lines to its end (end, } ;, or ;), at most 200.
+[*, addr:ptr, len:int, at:int | kind:int] -> [* | end:int]
 word def-end
     dup one-line-kind? if
         drop let s n at in s n at line-span + s - end ret
@@ -1676,32 +1676,32 @@ global g_fcur                   # the file the filter panel's cursor is on
 global g_ftop
 global g_quit
 
-#tab-list [* | tab] -> [* | lst]
+[* | tab:int] -> [* | lst:any]
 word tab-list cells g_lists + @ end
 
-#tab-hits [* | tab] -> [* | hits]
+[* | tab:int] -> [* | hits:any]
 word tab-hits cells g_hits + @ end
 
-#tab-input [* | tab] -> [* | inp]
+[* | tab:int] -> [* | inp:any]
 word tab-input cells g_inputs + @ end
 
-#tab-view [* | tab] -> [* | view]
+[* | tab:int] -> [* | view:any]
 word tab-view cells g_views + @ end
 
-#list-tab? [* | tab] -> [* | flag]
 # Whether the tab shows a list (the library, language and compile-time
 # tabs, the last unless it shows the whole text).
+[* | tab:int] -> [* | bool]
 word list-tab?
     dup T_CT == if drop g_ctfull @ not ret end
     dup T_ALL >= if drop 1 ret end
     T_CT <
 end
 
-#cur-view [*] -> [* | view]
 # The view the tab shows (the compile-time tab's text for T_CT).
+[*] -> [* | view:any]
 word cur-view g_tab @ tab-view end
 
-#scope-name [* | scope] -> [*, addr | len]
+[* | scope:any] -> [*, addr:ptr | len:int]
 word scope-name
     dup 1 == if drop "immediate" ret end
     dup 2 == if drop "compile-only" ret end
@@ -1712,10 +1712,10 @@ end
 #  Searching the tabs
 # ---------------------------------------------------------------------------
 
-#lang-score [*, i | terms] -> [* | score]
 # How well a section of the language reference matches the terms (the
 # name 400, 220 or 140 as for the library, the category 60, the text 30),
 # or -1.
+[*, i:int | terms:ptr] -> [* | score:any]
 word lang-score
     0 let i terms score in
         g_lcat @ 0 >= if
@@ -1745,8 +1745,8 @@ word lang-score
     end
 end
 
-#ct-block [* | i] -> [*, addr | len]
 # The text of entry i's block (a part of the file).
+[* | i:int] -> [*, addr:ptr | len:int]
 word ct-block
     let i in
         i CE_FROM ct ct-line drop
@@ -1755,10 +1755,10 @@ word ct-block
     end
 end
 
-#ct-score [*, i | terms] -> [* | score]
 # How well a compile-time entry matches the terms (section:TEXT and
 # scope:TEXT choose; the name 220, starting with the term 170, holding it
 # 120, its text 35), or -1.
+[*, i:int | terms:ptr] -> [* | score:any]
 word ct-score
     0 let i terms score in
         g_csec @ 0 >= if i CE_SEC ct g_csec @ != if -1 ret end end
@@ -1796,9 +1796,9 @@ word ct-score
     end
 end
 
-#rank [*, n, terms | scorer] -> [* | hits]
-# The items 0 .. n-1 the scorer [*, i | terms] -> [* | score] keeps, the
+# The items 0 .. n-1 the scorer keeps, the
 # best first (in their order on ties): a dyn_arr of indices.
+[*, n:int, terms:ptr | scorer:ptr(i:int terms:any -> score:any)] -> [* | hits:any]
 word rank
     let n terms f in
         n 2 * 16 + da_new
@@ -1815,10 +1815,10 @@ word rank
     end
 end
 
-#text-line-score [*, addr, len | terms] -> [* | score]
 # A line of a text tab for the search over every tab: 10 when it holds
 # each term and none of the -TERMs, else -1 (and for no term, or a
 # FIELD:TERM).
+[*, addr:ptr, len:int | terms:ptr] -> [* | score:int]
 word text-line-score
     0
     let s n terms npos in
@@ -1838,8 +1838,8 @@ word text-line-score
     end
 end
 
-#all-push [*, pairs, tab, index | score] -> [* | pairs]
 # A hit of the search over every tab: its score, its tab * 2^32 + index.
+[*, pairs:ptr, tab:int, index:int | score:int] -> [* | pairs:ptr]
 word all-push
     let pr t i sc in
         sc 0 < if pr ret end
@@ -1847,11 +1847,11 @@ word all-push
     end
 end
 
-#all-search [* | terms] -> [* | hits]
 # The search over every tab: the library's, the language and the
 # compile-time references' entries (each tab's filters), and the lines of
 # the Q&A, philosophy and license texts that hold the terms; the best
 # first.
+[* | terms:ptr] -> [* | hits:ptr]
 word all-search
     nents nlang + nct + nfiles + nex + 2 * 64 + da_new
     let terms pairs in
@@ -1882,8 +1882,8 @@ word all-search
     end
 end
 
-#tab-search-once [*, tab, addr | len] -> [* | hits]
 # The entries of a list tab the query finds.
+[*, tab:int, addr:ptr | len:int] -> [* | hits:any]
 word tab-search-once
     let t s n in
         t T_LIB == if s n lib-search ret end
@@ -1905,10 +1905,10 @@ word tab-search-once
     end
 end
 
-#tab-search [*, tab, addr | len] -> [* | hits]
 # The entries of a list tab the query finds; when it finds none, those it
 # finds matching names loosely (fuzzy-score: `strcat` finds `str_cat`),
 # g_tfuzzy saying so.
+[*, tab:int, addr:ptr | len:int] -> [* | hits:any]
 word tab-search
     let t s n in
         g_tfuzzy t cells + 0 !
@@ -1921,8 +1921,8 @@ word tab-search
     end
 end
 
-#refresh [* | tab] -> [*]
 # Searches the list tab again (its query, its filters).
+[* | tab:int] -> [*]
 word refresh
     let t in
         t tab-hits dup if da_free else drop end
@@ -1932,8 +1932,8 @@ word refresh
     end
 end
 
-#hit [* | tab] -> [* | index]
 # The entry the tab's list has selected, or -1.
+[* | tab:int] -> [* | index:int]
 word hit
     let t in
         t tab-hits da_len 0 == if -1 ret end
@@ -1951,14 +1951,14 @@ global g_a_dim
 global g_a_code
 global g_a_hl
 
-#vadd [*, addr, len | attr] -> [*]
 # Adds a line to the detail view.
+[*, addr:ptr, len:int | attr:any] -> [*]
 word vadd
     let a n at in g_detail @ a n at tui_view_add end
 end
 
-#vadd2 [*, label, label_len, addr | len] -> [*]
 # A line of a label (14 columns) and a value.
+[*, label:ptr, label_len:int, addr:ptr | len:int] -> [*]
 word vadd2
     let la ln va vn in
         64 strbuf_new "  " strbuf_append la ln strbuf_append 16 32 strbuf_pad_to va vn strbuf_append
@@ -1966,13 +1966,13 @@ word vadd2
     end
 end
 
-#vblank [*] -> [*]
+[*] -> [*]
 word vblank "" 0 vadd end
 
-#add-paras [*, addr, len | indent] -> [*]
 # Adds text to the detail view as paragraphs: lines that do not start
 # with a space joined (they wrap as one), the others (code, tables) and
 # blank lines kept as they are; each indented.
+[*, addr:ptr, len:int | indent:int] -> [*]
 word add-paras
     let s n ind in
         s n lines
@@ -2002,8 +2002,8 @@ word add-paras
     end
 end
 
-#append-num [*, sb, n | width] -> [* | sb]
 # Appends the number right-aligned in width columns.
+[*, sb:ptr, n:int | width:int] -> [* | sb:ptr]
 word append-num
     let sb n w in
         n int>str nip
@@ -2018,8 +2018,8 @@ global g_a_eff
 global g_a_link
 global g_a_linksel
 
-#keyword? [*, addr | len] -> [* | flag]
 # Whether a token is one of the language's words that shape code.
+[*, addr:ptr | len:int] -> [* | bool]
 word keyword?
     let a n in
         n 0 == n 12 > or if 0 ret end
@@ -2032,8 +2032,8 @@ word keyword?
     end
 end
 
-#number? [*, addr | len] -> [* | flag]
 # Whether a token is a number (a digit first, or - and a digit).
+[*, addr:ptr | len:int] -> [* | bool]
 word number?
     let a n in
         n 0 == if 0 ret end
@@ -2042,16 +2042,16 @@ word number?
     end
 end
 
-#vspan [*, line, offset, len | attr] -> [*]
 # A span of the detail view's line.
+[*, line:int, offset:int, len:int | attr:int] -> [*]
 word vspan
     let l o n a in g_detail @ l o n a tui_view_span end
 end
 
-#hl-code [*, line, base, addr, len | asm] -> [*]
 # The syntax colours of a line of source the detail view's line holds from
 # byte base: comments (in an :asm body after ;), strings, characters,
 # numbers, keywords (none in an :asm body) and stack effects.
+[*, line:int, base:int, addr:ptr, len:int | asm:bool] -> [*]
 word hl-code
     0
     let l base s n asm at in
@@ -2086,9 +2086,9 @@ word hl-code
     end
 end
 
-#add-source [*, addr, len, from, to | asm] -> [*]
 # Adds the lines of the text between the two byte offsets, numbered from
 # the line of from (a comment line dimmed), their syntax coloured.
+[*, addr:ptr, len:int, from:int, to:int | asm:bool] -> [*]
 word add-source
     let s n from to asm in
         s from + to from - lines
@@ -2117,9 +2117,9 @@ end
 
 # ---- the stack columns
 
-#effect-side [*, addr | len] -> [* | items]
 # The items of a side of an effect, the top first ("*" left out; a string
 # list of parts of it).
+[*, addr:ptr | len:int] -> [* | items:ptr]
 word effect-side
     let s n in
         strlist_new
@@ -2150,10 +2150,10 @@ word effect-side
     end
 end
 
-#add-stack-columns [*, addr | len] -> [*]
 # The effect drawn as two columns, what the word takes and what it
 # leaves, the top of the stack first (nothing for an effect without
 # brackets on both sides).
+[*, addr:ptr | len:int] -> [*]
 word add-stack-columns
     ll_effect_form 2dup
     2dup "||" index_of dup 0 >= if nip else drop end
@@ -2192,9 +2192,9 @@ global g_scan_name
 global g_scan_namen
 global g_scan_hit
 
-#body-tokens [*, i | fn] -> [*]
-# Calls fn [*, addr | len] -> [*] with each token of entry i's
+# Calls fn with each token of entry i's
 # definition after its name (its comments and strings left out).
+[*, i:int | fn:ptr(addr:ptr len:int -> )] -> [*]
 word body-tokens
     0
     let i f named in
@@ -2230,15 +2230,15 @@ word body-tokens
     end
 end
 
-#da-has? [*, da | x] -> [* | flag]
+[*, da:ptr | any] -> [* | bool]
 word da-has?
     let d x in
         0 d da_len for j in j d swap da_get x == or end
     end
 end
 
-#operator? [*, addr | len] -> [* | flag]
 # Whether a name has no letter (+, @, 2dup's digits aside: an operator).
+[*, addr:ptr | len:int] -> [* | bool]
 word operator?
     let a n in
         n for j in j a swap + u8@ is_alpha? if 0 ret end end
@@ -2246,7 +2246,7 @@ word operator?
     end
 end
 
-#__calls-cb [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word __calls-cb
     2dup operator? if 2drop ret end
     ent-named
@@ -2259,21 +2259,21 @@ word __calls-cb
     end
 end
 
-#__callers-cb [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word __callers-cb
     g_scan_name @ g_scan_namen @ streq if 1 g_scan_hit! end
 end
 
-#ref-kind? [* | kind] -> [* | flag]
 # Whether a definition of the kind is L2 code that calls words.
+[* | kind:any] -> [* | bool]
 word ref-kind?
     is? [K_WORD | K_INLINE | K_CT | K_MACRO]
 end
 
-#calls-of [* | i] -> [* | da]
 # The library's entries entry i's code names (not compile-time words nor
 # operators; those the filters keep), in order (a dyn_arr; free it with
 # da_free).
+[* | i:int] -> [* | da:any]
 word calls-of
     16 da_new g_scan_da!
     dup g_scan_self!
@@ -2281,9 +2281,9 @@ word calls-of
     g_scan_da @
 end
 
-#callers-of [* | i] -> [* | da]
 # The library's entries whose code names entry i (those the filters keep;
 # a dyn_arr).
+[* | i:int] -> [* | da:ptr]
 word callers-of
     16 da_new
     let i out_ in
@@ -2298,8 +2298,8 @@ word callers-of
     end
 end
 
-#same-file-of [* | i] -> [* | da]
 # The library's other entries of entry i's file (a dyn_arr).
+[* | i:int] -> [* | da:ptr]
 word same-file-of
     32 da_new
     let i out_ in
@@ -2310,9 +2310,9 @@ word same-file-of
     end
 end
 
-#add-links [*, entries, title, title_len | most] -> [*]
 # A section of links to library entries: the title (and how many), then
 # their names, a line of them after another (most of them; "and N more").
+[*, entries:ptr, title:ptr, title_len:int | most:int] -> [*]
 word add-links
     let es ta tn most in
         es da_len 0 == if ret end
@@ -2355,9 +2355,9 @@ word add-links
     end
 end
 
-#add-link [*, view, line, offset, len | entry] -> [*]
 # A link of the detail view to a library entry: a span (its attribute
 # changes when it is selected), recorded in g_links.
+[*, view:TuiView, line:int, offset:int, len:int | entry:any] -> [*]
 word add-link
     let v l o n j in
         g_links g_links @ l da_push v TuiView.spans@ da_len 4 / da_push T_LIB da_push j da_push !
@@ -2365,10 +2365,10 @@ word add-link
     end
 end
 
-#link-select [* | k] -> [*]
 # Selects link k (-1 none): its span in the selected attribute, the one
 # selected before in the link's, the view scrolled to it when it is not
 # shown.
+[* | k:int] -> [*]
 word link-select
     let k in
         g_detail @ TuiView.spans@
@@ -2395,8 +2395,8 @@ word link-select
     end
 end
 
-#link-step [* | step] -> [*]
 # The next (1) or the previous (-1) link, round.
+[* | step:int] -> [*]
 word link-step
     g_links @ da_len 4 /
     let d n in
@@ -2406,18 +2406,19 @@ word link-step
     end
 end
 
-#name-byte? [* | byte] -> [* | flag]
+#name-byte? [* | byte:any] -> [* | bool]
 # Whether a byte can be in a word's name as text names one (not white
 # space nor , ; ( ) ` " and quotes).
+[* | int] -> [* | bool]
 word name-byte-in-text?
     dup 32 > over 44 != and over 59 != and over 40 != and over 41 != and over 96 != and over 34 != and swap 39 != and
 end
 
-#linkable? [*, i, addr, len | code] -> [* | flag]
 # Whether a name in a line of text should link to library entry i: not an
 # operator, a number or a keyword, not a compile-time word in code, and in prose
 # only a name that does not read as a plain word (it holds _ ? ! > @ - or
 # a digit).
+[*, i:int, addr:ptr, len:int | code:bool] -> [* | bool]
 word linkable?
     let i a n code in
         n 2 < if 0 ret end
@@ -2433,9 +2434,9 @@ word linkable?
     end
 end
 
-#link-names [* | from] -> [*]
 # Links the names of library entries in the detail view's lines from line
 # from on (code lines, g_a_code's, link more of them).
+[* | from:int] -> [*]
 word link-names
     g_detail @ TuiView.lines@ g_detail @ TuiView.text@ strbuf_data
     let from ls base in
@@ -2473,9 +2474,9 @@ word link-names
     end
 end
 
-#follow-link [*] -> [*]
 # Opens the entry the selected link names (the one shown kept for
 # Backspace).
+[*] -> [*]
 word follow-link
     g_lsel @ 0 < if ret end
     g_links @ g_lsel @ 4 * 2 + da_get g_links @ g_lsel @ 4 * 3 + da_get
@@ -2485,8 +2486,8 @@ word follow-link
     end
 end
 
-#go-back [*] -> [* | went]
 # The entry visited before the one shown (1), or 0 when there is none.
+[*] -> [* | went:int]
 word go-back
     g_back @ da_len 0 == if 0 ret end
     g_back @ da_pop swap da_pop nip
@@ -2494,8 +2495,8 @@ word go-back
     1
 end
 
-#counts-text [*, args | rets] -> [*, addr | len]
 # "2 in, 1 out" (a new string; "varies" for -1).
+[*, args:int | rets:int] -> [*, addr:ptr | len:int]
 word counts-text
     let a r in
         32 strbuf_new
@@ -2505,9 +2506,9 @@ word counts-text
     end
 end
 
-#lib-detail [* | i] -> [*]
 # The detail view of a library entry: its name, kind, effect, file, the
 # cells it takes and leaves, its description and its source.
+[* | i:int] -> [*]
 word lib-detail
     let i in
         g_detail @ tui_view_clear
@@ -2539,9 +2540,9 @@ word lib-detail
     end
 end
 
-#lang-detail [* | i] -> [*]
 # The detail view of a section of the language reference: its text, code
 # blocks indented.
+[* | i:int] -> [*]
 word lang-detail
     let i in
         g_detail @ tui_view_clear
@@ -2599,10 +2600,10 @@ word lang-detail
     end
 end
 
-#md-plain [*, addr, len | fence] -> [*, addr | len]
 # A line of a Markdown text as it is shown (a new string): plain (see
 # unquote), but as it is in a code block; fence, a cell, is whether the
 # line is in one.
+[*, addr:ptr, len:int | fence:ptr] -> [*, addr:ptr | len:int]
 word md-plain
     let a n fence in
         a n fence? if fence fence @ not ! "" str_copy ret end
@@ -2611,9 +2612,9 @@ word md-plain
     end
 end
 
-#ct-detail [* | i] -> [*]
 # The detail view of a compile-time entry: its effect, scope, section and
 # the text of its block.
+[* | i:int] -> [*]
 word ct-detail
     let i in
         g_detail @ tui_view_clear
@@ -2638,9 +2639,9 @@ word ct-detail
     end
 end
 
-#show-detail [*] -> [*]
 # The detail view of the tab's selected entry (nothing when there is
 # none).
+[*] -> [*]
 word show-detail
     g_tab @ hit
     let i in
@@ -2653,8 +2654,8 @@ end
 global g_pv_tab                 # the entry the detail view holds (fill-detail's), its tab
 global g_pv_ent
 
-#__file-ent-cb [*, addr | len] -> [*]
 # (an example's tokens: the library words it names)
+[*, addr:ptr | len:int] -> [*]
 word __file-ent-cb
     2dup operator? if 2drop ret end
     ent-named
@@ -2667,9 +2668,9 @@ word __file-ent-cb
     end
 end
 
-#text-tokens [*, addr, len | fn] -> [*]
-# Calls fn [*, addr | len] -> [*] with each token of a source text (its
+# Calls fn with each token of a source text (its
 # comments and strings left out).
+[*, addr:ptr, len:int | fn:ptr(addr:ptr len:int -> )] -> [*]
 word text-tokens
     0
     let s n f at in
@@ -2692,9 +2693,9 @@ word text-tokens
     end
 end
 
-#doc-detail [*, tab | i] -> [*]
 # The detail view of a library file (its header comment and its entries)
 # or an example (its header, the library words it uses, its source).
+[*, tab:int | i:int] -> [*]
 word doc-detail
     let t i in
         g_detail @ tui_view_clear
@@ -2727,8 +2728,8 @@ word doc-detail
     end
 end
 
-#fill-detail [*, tab | i] -> [*]
 # The detail view holds entry i of a list tab (scrolled to its top).
+[*, tab:int | i:int] -> [*]
 word fill-detail
     let t i in
         g_links @ da_clear drop -1 g_lsel!
@@ -2741,8 +2742,8 @@ word fill-detail
     end
 end
 
-#show-entry [*, tab | i] -> [*]
 # The detail view of entry i of a list tab (from the tab shown's list).
+[*, tab:int | i:int] -> [*]
 word show-entry
     let t i in
         t i fill-detail
@@ -2751,17 +2752,17 @@ word show-entry
     end
 end
 
-#split? [* | cols] -> [* | flag]
 # Whether the screen shows the list and the selected entry side by side:
 # a list tab's list on a screen 150 columns wide or more.
+[* | cols:int] -> [* | bool]
 word split?
     150 >= g_mode @ M_DETAIL != and g_tab @ list-tab? and
 end
 
-#preview [*] -> [* | shown]
 # The selected entry in the detail view for the split screen (filled
 # again when the selection moved): 0 when there is none (a text's line of
 # the search over every tab).
+[*] -> [* | shown:int]
 word preview
     g_tab @ hit
     let i in
@@ -2776,9 +2777,9 @@ word preview
     end
 end
 
-#all-open [*, tab | i] -> [*]
 # Opens a hit of the search over every tab: an entry in detail, a text's
 # line in its tab (the search's terms highlighted there).
+[*, tab:int | i:int] -> [*]
 word all-open
     let t i in
         t list-tab? if t i show-entry ret end
@@ -2810,10 +2811,10 @@ global g_dfind                  # the detail view's find input
 global g_prev                   # the mode under the help
 global g_mouse
 
-#hl-terms [*, scr, row, col, addr, len, attr, tab | width] -> [*]
 # Highlights in text drawn from col the tab's search terms (not the -TERM
 # and FIELD:TERM ones) in the attribute, where they are in the first
 # width columns.
+[*, scr:ptr, row:int, col:int, addr:ptr, len:int, attr:int, tab:int | width:int] -> [*]
 word hl-terms
     let scr r c s n a t mw in
         g_terms t cells + @
@@ -2848,7 +2849,7 @@ word hl-terms
     end
 end
 
-#kind-attr [* | kind] -> [* | attr]
+[* | kind:any] -> [* | attr:int]
 word kind-attr
     dup K_ASM == if drop TUI_GREEN tcolor ret end
     dup K_MACRO == if drop TUI_MAGENTA tcolor ret end
@@ -2857,11 +2858,11 @@ word kind-attr
     is? [K_CONST | K_GLOBAL] if TUI_YELLOW tcolor else TUI_CYAN tcolor end
 end
 
-#sel-attr [* | selected] -> [* | attr]
+[* | selected:any] -> [* | attr:int]
 word sel-attr if TUI_REVERSE else 0 end end
 
-#draw-lib-row [*, scr, row, col, width, index | selected] -> [*]
 # A row of the library's list: name, effect, kind.
+[*, scr:TuiScreen, row:int, col:int, width:int, index:int | selected:any] -> [*]
 word draw-lib-row
     let scr r c w idx sel in
         T_LIB tab-hits idx da_get sel sel-attr
@@ -2881,9 +2882,9 @@ word draw-lib-row
     end
 end
 
-#draw-lang-row [*, scr, row, col, width, index | selected] -> [*]
 # A row of the language tab: the section, its first sentence, its
 # category.
+[*, scr:TuiScreen, row:int, col:int, width:int, index:int | selected:any] -> [*]
 word draw-lang-row
     let scr r c w idx sel in
         T_LANG tab-hits idx da_get sel sel-attr
@@ -2897,8 +2898,8 @@ word draw-lang-row
     end
 end
 
-#draw-ct-row [*, scr, row, col, width, index | selected] -> [*]
 # A row of the compile-time tab: the name, its effect, its section.
+[*, scr:TuiScreen, row:int, col:int, width:int, index:int | selected:any] -> [*]
 word draw-ct-row
     let scr r c w idx sel in
         T_CT tab-hits idx da_get sel sel-attr
@@ -2915,10 +2916,10 @@ end
 
 global g_kbar                   # the kind bar's kinds (a dyn_arr: -1 for All, then each the library has)
 
-#kind-bar [* | short] -> [* | names]
 # The kind bar's items: All and each kind the library has, with the
 # entries the search finds (a string list of new strings: free it with
 # free-bar; the kinds in g_kbar), the kinds' short names for short.
+[* | short:int] -> [* | names:ptr]
 word kind-bar
     g_kbar @ dup if da_free else drop end
     16 da_new -1 da_push
@@ -2937,7 +2938,7 @@ word kind-bar
     end
 end
 
-#free-bar [* | names] -> [*]
+[* | names:ptr] -> [*]
 word free-bar
     let l in
         l strlist_len for j in j l swap strlist_get str_free end
@@ -2945,25 +2946,25 @@ word free-bar
     end
 end
 
-#kind-bar-index [*] -> [* | index]
 # The kind bar's item the kind filter is.
+[*] -> [* | index:int]
 word kind-bar-index
     0
     g_kbar @ da_len for i in g_kbar @ i da_get g_fkind @ == if drop i end end
 end
 
-#bar-width [*, names, from | to] -> [* | width]
 # The columns tui_tabs takes for the items from..to-1 (and a space).
+[*, names:ptr, from:int | to:int] -> [* | width:int]
 word bar-width
     let l a b in
         0 b a - 0 max for j in j a + l swap strlist_get tui_width 3 + + end
     end
 end
 
-#kind-bar-shown [* | cols] -> [*, names | first]
 # The kind bar for a screen cols wide: its items (kind-bar's; the short
 # names when the long ones do not fit) and the first one shown, so that
 # the selected one is.
+[* | cols:int] -> [*, names:ptr | first:any]
 word kind-bar-shown
     let w in
         0 kind-bar
@@ -2976,37 +2977,37 @@ word kind-bar-shown
     end
 end
 
-#bar-from [*, names | first] -> [* | names2]
 # The items from first on (a string list of the same strings).
+[*, names:ptr | first:int] -> [* | names2:ptr]
 word bar-from
     let l f in
         strlist_new l strlist_len f - 0 max for j in j f + l swap strlist_get strlist_push end
     end
 end
 
-#kind-bar? [*] -> [* | flag]
 # Whether the screen shows the kind bar (the library's list).
+[*] -> [* | bool]
 word kind-bar?
     g_tab @ T_LIB == g_mode @ M_DETAIL != and
 end
 
-#set-kind [* | kind] -> [*]
 # The kind filter (-1 all), the library searched again from its first
 # entry.
+[* | kind:any] -> [*]
 word set-kind
     g_fkind! T_LIB refresh T_LIB tab-list 0 tui_list_select
 end
 
-#kind-step [* | step] -> [*]
 # The next (1) or the previous (-1) kind of the kind bar.
+[* | step:int] -> [*]
 word kind-step
     0 kind-bar free-bar
     kind-bar-index + g_kbar @ da_len + g_kbar @ da_len %
     g_kbar @ swap da_get set-kind
 end
 
-#tab-tag [* | tab] -> [*, addr | len]
 # The tab's name in the search over every tab's rows.
+[* | tab:int] -> [*, addr:ptr | len:int]
 word tab-tag
     dup T_LIB == if drop "library" ret end
     dup T_LANG == if drop "language" ret end
@@ -3017,15 +3018,15 @@ word tab-tag
     T_PHIL == if "philosophy" else "license" end
 end
 
-#all-hit [* | n] -> [*, tab | i]
 # The search over every tab's n-th hit: the tab and the index in it.
+[* | n:int] -> [*, tab:int | i:int]
 word all-hit
     T_ALL tab-hits swap da_get dup 32 shr swap 4294967295 band
 end
 
-#hit-texts [*, tab | i] -> [*, name, name_len, text | text_len]
 # What a row of the search over every tab shows: the entry's name and
 # its effect or summary, or a text's line number and the line.
+[*, tab:int | i:int] -> [*, name:ptr, name_len:int, text:ptr | text_len:int]
 word hit-texts
     let t i in
         t T_LIB == if i E_NAME ent-str i E_EFF ent-str ret end
@@ -3038,9 +3039,9 @@ word hit-texts
     end
 end
 
-#draw-all-row [*, scr, row, col, width, index | selected] -> [*]
 # A row of the search over every tab: the name (a text's line, its
 # number), its effect, summary or text, the tab.
+[*, scr:TuiScreen, row:int, col:int, width:int, index:int | selected:any] -> [*]
 word draw-all-row
     let scr r c w idx sel in
         idx all-hit sel sel-attr
@@ -3064,9 +3065,9 @@ word draw-all-row
     end
 end
 
-#draw-doc-row [*, scr, row, col, width, index, selected | tab] -> [*]
 # A row of the Files or the Examples tab: the file's name, its header's
 # first line.
+[*, scr:TuiScreen, row:int, col:int, width:int, index:int, selected:any | tab:int] -> [*]
 word draw-doc-row
     let scr r c w idx sel t in
         t tab-hits idx da_get sel sel-attr
@@ -3079,14 +3080,14 @@ word draw-doc-row
     end
 end
 
-#draw-files-row [*, scr, row, col, width, index | selected] -> [*]
+[*, scr:TuiScreen, row:int, col:int, width:int, index:int | selected:any] -> [*]
 word draw-files-row T_FILES draw-doc-row end
 
-#draw-ex-row [*, scr, row, col, width, index | selected] -> [*]
+[*, scr:TuiScreen, row:int, col:int, width:int, index:int | selected:any] -> [*]
 word draw-ex-row T_EX draw-doc-row end
 
-#tab-total [* | tab] -> [* | n]
 # The entries of a list tab.
+[* | tab:int] -> [* | n:int]
 word tab-total
     dup T_LIB == if drop nents ret end
     dup T_ALL == if drop nents nlang + nct + nfiles + nex + ret end
@@ -3095,8 +3096,8 @@ word tab-total
     T_LANG == if nlang else nct end
 end
 
-#tab-drawer [* | tab] -> [* | word]
 # The word that draws a row of a list tab.
+[* | tab:any] -> [* | word:ptr]
 word tab-drawer
     dup T_LIB == if drop &draw-lib-row ret end
     dup T_ALL == if drop &draw-all-row ret end
@@ -3105,9 +3106,9 @@ word tab-drawer
     T_LANG == if &draw-lang-row else &draw-ct-row end
 end
 
-#header-text [*] -> [*, addr | len]
 # The top line: the tab, the entries shown, the search and the filters (a
 # new string).
+[*] -> [*, addr:ptr | len:int]
 word header-text
     128 strbuf_new " L2 docs  " strbuf_append
     g_tab @ list-tab? if
@@ -3139,9 +3140,9 @@ word header-text
     strbuf_detach
 end
 
-#status-text [*] -> [*, addr | len]
 # The line above the bottom one: about the selected entry, or where the
 # text is (a new string).
+[*] -> [*, addr:ptr | len:int]
 word status-text
     128 strbuf_new 32 strbuf_append_char
     g_msgn @ if g_msg @ g_msgn @ strbuf_append strbuf_detach ret end
@@ -3180,8 +3181,8 @@ word status-text
     strbuf_detach
 end
 
-#hints-text [*] -> [*, addr | len]
 # The keys of the bottom line, for the mode and the tab.
+[*] -> [*, addr:ptr | len:int]
 word hints-text
     g_mode @ M_DETAIL == if
         g_dkind @ T_LIB == if "Esc back  Tab link  Enter follow  BS before  ] [ next/previous  / find  e edit  ? help" ret end
@@ -3199,7 +3200,7 @@ word hints-text
     "/ find  n next  N previous  g top  G end  Tab next tab  ? help  q quit"
 end
 
-#help-text [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word help-text
     "Tab Shift-Tab 1-9   another tab (also C compile-time, P philosophy, L license;
                     7 searches every tab at once; 8 the library's files, 9
@@ -3240,8 +3241,8 @@ leaves out what holds it; name: effect: desc: path: kind: look in one
 field of the library, section: and scope: choose on the compile-time tab."
 end
 
-#draw-help [*, rows | cols] -> [*]
 # The help over the screen.
+[*, rows:int | cols:int] -> [*]
 word draw-help
     let h w in
         help-text lines
@@ -3263,8 +3264,8 @@ word draw-help
     end
 end
 
-#draw-filter [*, rows | cols] -> [*]
 # The library's filter panel over the screen.
+[*, rows:int | cols:int] -> [*]
 word draw-filter
     let h w in
         h 4 - w 8 - 72 min
@@ -3313,8 +3314,8 @@ word draw-filter
     end
 end
 
-#draw [*] -> [*]
 # Draws the explorer on the screen.
+[*] -> [*]
 word draw
     g_scr @ dup tui_clear dup tui_rows swap tui_cols
     let h w in
@@ -3383,9 +3384,9 @@ end
 #  Keys
 # ---------------------------------------------------------------------------
 
-#nav-key [* | key] -> [* | key]
 # The movement keys vi and less have, as the keys the widgets know: j k
 # g G, Ctrl-N Ctrl-P, Ctrl-D Ctrl-U (PgDn PgUp).
+[* | key:int] -> [* | key:int]
 word nav-key
     dup is? ['j' | 14] if drop TUI_KEY_DOWN ret end
     dup is? ['k' | 16] if drop TUI_KEY_UP ret end
@@ -3395,8 +3396,8 @@ word nav-key
     dup 21 == if drop TUI_KEY_PGUP ret end
 end
 
-#set-tab [* | tab] -> [*]
 # Shows a tab (its list or text).
+[* | tab:int] -> [*]
 word set-tab
     NTABS + NTABS % g_tab!
     g_mode M_LIST !
@@ -3410,13 +3411,13 @@ global g_goto                   # its input
 global g_msg                    # a message for the status line (a string literal), until a key
 global g_msgn
 
-#say [*, addr | len] -> [*]
 # A message in the status line (a string that stays: a literal).
+[*, addr:ptr | len:int] -> [*]
 word say g_msgn! g_msg! end
 
-#mark-set [* | letter] -> [*]
 # Mark letter: the entry shown, or the list's selected one, or the text's
 # place.
+[* | letter:int] -> [*]
 word mark-set
     'a' - 4 * cells g_marks +
     let m in
@@ -3431,8 +3432,8 @@ word mark-set
     end
 end
 
-#mark-jump [* | letter] -> [*]
 # Back to mark letter.
+[* | letter:int] -> [*]
 word mark-jump
     'a' - 4 * cells g_marks +
     let m in
@@ -3453,9 +3454,9 @@ word mark-jump
     end
 end
 
-#focused [*] -> [*, tab | i]
 # The entry the screen is about: the one shown, or the list's selected
 # one (-1 for none).
+[*] -> [*, tab:any | i:int]
 word focused
     g_mode @ M_DETAIL == if g_dkind @ g_dent @ ret end
     g_tab @ list-tab? not if g_tab @ -1 ret end
@@ -3463,9 +3464,9 @@ word focused
     over T_ALL == if nip dup 0 >= if dup 32 shr swap 4294967295 band else T_ALL swap end end
 end
 
-#copy-text [*, addr | len] -> [*]
 # Gives the terminal the text for its clipboard (OSC 52; not on a
 # --screen), and says so.
+[*, addr:ptr | len:int] -> [*]
 word copy-text
     let a n in
         g_headless @ not if
@@ -3476,9 +3477,9 @@ word copy-text
     end
 end
 
-#copy-key [* | key] -> [*]
 # What y and the key after it copy of the entry: n its name, e its
 # effect, f its file and line.
+[* | key:int] -> [*]
 word copy-key
     focused
     let k t i in
@@ -3505,8 +3506,8 @@ word copy-key
     end
 end
 
-#pend-key [* | key] -> [*]
 # The key after m (a mark set), ' (back to it) or y (a copy).
+[* | key:int] -> [*]
 word pend-key
     g_pend @ 0 g_pend!
     let k p in
@@ -3516,10 +3517,10 @@ word pend-key
     end
 end
 
-#hit-group [*, tab | pos] -> [* | group]
 # What groups the list's entries for { and }: the library's file, the
 # language reference's category, the compile-time reference's section,
 # the tab of a hit of the search over every tab.
+[*, tab:int | pos:int] -> [* | group:any]
 word hit-group
     let t p in
         t tab-hits p da_get
@@ -3532,10 +3533,10 @@ word hit-group
     end
 end
 
-#group-step [* | step] -> [*]
 # The first entry in the list of the next (1) or previous (-1) group in
 # the groups' order (the library's files, the categories, the sections,
 # the tabs).
+[* | step:int] -> [*]
 word group-step
     g_tab @ tab-list tui_list_sel g_tab @ tab-hits da_len -1 -1
     let d p n best at in
@@ -3556,9 +3557,9 @@ word group-step
     end
 end
 
-#heading-step [*, view | step] -> [*]
 # The view scrolled to its next (1) or previous (-1) heading line (one in
 # g_a_head or g_a_title).
+[*, view:TuiView | step:int] -> [*]
 word heading-step
     let v d in
         v TuiView.rows@ da_len 0 == if ret end
@@ -3575,9 +3576,9 @@ word heading-step
     end
 end
 
-#go-to [*, addr | len] -> [*]
 # Opens the entry of the name: the library's, else the compile-time
 # reference's, else a section of the language reference's.
+[*, addr:ptr | len:int] -> [*]
 word go-to
     let a n in
         n 0 == if ret end
@@ -3589,8 +3590,8 @@ word go-to
     end
 end
 
-#goto-key [* | key] -> [*]
 # A key while the go-to prompt is open.
+[* | key:int] -> [*]
 word goto-key
     let k in
         g_goto @ k tui_input_key
@@ -3601,15 +3602,15 @@ word goto-key
     end
 end
 
-#tab-names [* | cols] -> [* | names]
 # The tabs' names for a screen cols wide: the short ones when the others
 # do not fit.
+[* | cols:int] -> [* | names:any]
 word tab-names
     g_names @ 0 g_names @ strlist_len bar-width < if g_snames @ else g_names @ end
 end
 
-#tab-key? [* | key] -> [* | handled]
 # The keys every view has: another tab, the help, the mouse, quitting.
+[* | key:int] -> [* | handled:int]
 word tab-key?
     let k in
         k TUI_KEY_TAB == if g_tab @ 1 + set-tab 1 ret end
@@ -3629,12 +3630,12 @@ word tab-key?
     end
 end
 
-#search-input [*] -> [* | inp]
 # The input the search line edits: the detail view's find, or the tab's.
+[*] -> [* | inp:any]
 word search-input g_mode @ M_DETAIL == if g_dfind @ else g_tab @ tab-input end end
 
-#set-terms [* | tab] -> [*]
 # The tab's search terms again, for highlighting.
+[* | tab:int] -> [*]
 word set-terms
     let t in
         g_terms t cells + @ dup if strlist_free else drop end
@@ -3642,9 +3643,9 @@ word set-terms
     end
 end
 
-#apply-search [*] -> [*]
 # Searches with the input's text: the list again (from its first entry),
 # or the text highlighted and found from the rows shown.
+[*] -> [*]
 word apply-search
     search-input tui_input_text
     let s n in
@@ -3661,8 +3662,8 @@ end
 global g_hist                   # the searches kept (a string list of new strings)
 global g_hpos                   # where Up and Down are in it (its length: past the last)
 
-#hist-add [*, addr | len] -> [*]
 # Keeps a search in the history (not an empty one, nor the last again).
+[*, addr:ptr | len:int] -> [*]
 word hist-add
     let a n in
         n 0 == if ret end
@@ -3674,9 +3675,9 @@ word hist-add
     end
 end
 
-#hist-step [* | step] -> [*]
 # The search before (-1) or after (1) in the history in the search line
 # (past the last, an empty one), searched.
+[* | step:int] -> [*]
 word hist-step
     g_hpos @ + 0 max g_hist @ strlist_len min
     dup g_hpos!
@@ -3684,17 +3685,17 @@ word hist-step
     let a n in search-input a n tui_input_set apply-search end
 end
 
-#start-search [*] -> [*]
 # Opens the search line (what it holds kept for Esc).
+[*] -> [*]
 word start-search
     g_saved @ strbuf_reset search-input tui_input_text strbuf_append drop
     g_hpos g_hist @ strlist_len !
     1 g_searching!
 end
 
-#tool-path [*, addr | len] -> [*, addr | len]
 # A program beside this one (a checkout's build/, an install's SHARE/tools)
 # when it is there, else the name, for the PATH: a new string.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word tool-path
     let na nn in
         "/proc/self/exe" realpath ignore
@@ -3707,18 +3708,18 @@ word tool-path
     end
 end
 
-#compiler-path [*] -> [*, addr | len]
 # The compiler examples run with: the tree's l2s (a checkout's
 # selfhost/l2s, an install's l2s), else l2s on the PATH; a new string.
+[*] -> [*, addr:ptr | len:int]
 word compiler-path
     "selfhost/l2s" root-path 2dup is_file? if ret end str_free
     "l2s" root-path 2dup is_file? if ret end str_free
     "l2s" str_copy
 end
 
-#find-words [*, example | len] -> [*]
 # The words that do what the example says (l2 find): the first one's entry,
 # with all that was found under it.
+[*, example:ptr | len:int] -> [*]
 word find-words
     "l2find" tool-path compiler-path let a n ta tn ca cn in
         ta tn cmd_new a n cmd_arg "--compiler" cmd_arg ca cn cmd_arg "" cmd_stdin 60000 cmd_timeout
@@ -3755,8 +3756,8 @@ word find-words
     end
 end
 
-#search-key [* | key] -> [*]
 # A key while the search line is open.
+[* | key:int] -> [*]
 word search-key
     let k in
         k is? [TUI_KEY_UP | TUI_KEY_DOWN] g_hist @ strlist_len 0 > and if
@@ -3785,8 +3786,8 @@ word search-key
     end
 end
 
-#edit-entry [* | i] -> [*]
 # Opens the library entry's file at its line in $VISUAL, $EDITOR or vi.
+[* | i:int] -> [*]
 word edit-entry
     let i in
         g_headless @ i 0 < or if ret end
@@ -3803,9 +3804,9 @@ word edit-entry
     end
 end
 
-#cur-file [*] -> [*, path, path_len | line]
 # The file of the entry shown or selected, and its line (1 for a file or
 # an example): a path (no new string), or an empty one with none.
+[*] -> [*, path:ptr, path_len:int | line:any]
 word cur-file
     g_mode @ M_DETAIL == if g_dkind @ g_dent @ else g_tab @ dup hit end
     let t i in
@@ -3818,10 +3819,10 @@ word cur-file
     end
 end
 
-#lev-open [*] -> [*]
 # Opens the entry's file at its line in lev: the lev l2docs runs in (a
 # window of it, LEV_TERM set), by a request to it (OSC 51), else the editor
 # beside l2docs, or lev on the PATH.
+[*] -> [*]
 word lev-open
     cur-file
     let fa fn ln in
@@ -3848,10 +3849,10 @@ word lev-open
     end
 end
 
-#run-example [*] -> [*]
 # Builds and runs the example (from the tree's root, where its tests run
 # it) with the terminal handed over to it, then waits for Enter; under
 # --screen, its output and its exit code under its entry.
+[*] -> [*]
 word run-example
     g_mode @ M_DETAIL == if g_dkind @ g_dent @ else g_tab @ dup hit end
     let t i in
@@ -3912,24 +3913,24 @@ word run-example
     end
 end
 
-#reload [*] -> [*]
 # Reads the library's files again.
+[*] -> [*]
 word reload
     free-entries free-files g_rels @ strlist_free
     load-entries
     T_LIB refresh
 end
 
-#cycle [*, value, lo | hi] -> [* | value]
 # The value after it from lo to hi, round to lo.
+[*, value:int, lo:int | hi:int] -> [* | value:int]
 word cycle
     let v lo hi in
         v 1 + dup hi > if drop lo end
     end
 end
 
-#list-key [* | key] -> [*]
 # A key in a list tab.
+[* | key:int] -> [*]
 word list-key
     nav-key
     let k in
@@ -3974,8 +3975,8 @@ word list-key
     end
 end
 
-#view-key [* | key] -> [*]
 # A key in a text tab (or the compile-time tab's whole text).
+[* | key:int] -> [*]
 word view-key
     nav-key
     dup 32 == if drop TUI_KEY_PGDN end
@@ -3994,16 +3995,16 @@ word view-key
     end
 end
 
-#detail-step [* | step] -> [*]
 # The detail view of the next (1) or the previous (-1) entry of the list.
+[* | step:int] -> [*]
 word detail-step
     g_dtab @ g_tab!
     g_tab @ tab-list dup tui_list_sel rot + tui_list_select
     show-detail
 end
 
-#detail-key [* | key] -> [*]
 # A key in the detail view.
+[* | key:int] -> [*]
 word detail-key
     nav-key
     dup 32 == if drop TUI_KEY_PGDN end
@@ -4038,8 +4039,8 @@ word detail-key
     end
 end
 
-#filter-key [* | key] -> [*]
 # A key in the filter panel.
+[* | key:int] -> [*]
 word filter-key
     nav-key
     let k in
@@ -4069,8 +4070,8 @@ word filter-key
     end
 end
 
-#handle [* | key] -> [*]
 # What the key does, for the mode.
+[* | key:int] -> [*]
 word handle
     let k in
         k is? [TUI_KEY_EOF | 3] if 1 g_quit! ret end
@@ -4091,9 +4092,9 @@ end
 #  Starting
 # ---------------------------------------------------------------------------
 
-#caps-line? [*, addr | len] -> [* | flag]
 # Whether a line is a heading in capitals (three letters at least, none
 # small).
+[*, addr:ptr | len:int] -> [* | bool]
 word caps-line?
     trim 0 0
     let s n big small in
@@ -4106,9 +4107,9 @@ word caps-line?
     end
 end
 
-#text-attr [*, addr | len] -> [* | attr]
 # The attribute of a line of the texts: headings (# and capitals) in the
 # heading's, the compile-time entries' in the code's.
+[*, addr:ptr | len:int] -> [* | attr:any]
 word text-attr
     let s n in
         s n ltrim
@@ -4120,9 +4121,9 @@ word text-attr
     end
 end
 
-#text-view [*, tab, addr | len] -> [*]
 # The tab's view of a text, a line each, styled by text-attr (its lines,
 # plain, kept in g_tlines, for the search over every tab).
+[*, tab:int, addr:ptr | len:int] -> [*]
 word text-view
     tui_view_new
     let t s n v in
@@ -4148,8 +4149,8 @@ word text-view
     end
 end
 
-#tab-named [*, addr | len] -> [* | tab]
 # The tab --tab names (-1 for none).
+[*, addr:ptr | len:int] -> [* | tab:int]
 word tab-named
     let s n in
         s n is? ["library" | "lib"] if T_LIB ret end
@@ -4165,8 +4166,8 @@ word tab-named
     end
 end
 
-#setup [*] -> [*]
 # The explorer's state: the tabs, their lists, inputs and views.
+[*] -> [*]
 word setup
     TUI_BOLD TUI_CYAN tfg g_a_title!
     TUI_BOLD TUI_YELLOW tfg g_a_head!
@@ -4201,10 +4202,10 @@ word setup
     strlist_new g_hist!
 end
 
-#run-headless [*, rows, cols, keys | keys_len] -> [*]
 # Runs the explorer on a screen of that size without a terminal: the
 # keys (each part between newlines read on its own), then the screen
 # printed.
+[*, rows:int, cols:int, keys:ptr | keys_len:int] -> [*]
 word run-headless
     let r c ka kn in
         r c tui_screen_new g_scr!
@@ -4227,8 +4228,8 @@ word run-headless
     end
 end
 
-#run-tui [*] -> [*]
 # Runs the explorer on the terminal until q.
+[*] -> [*]
 word run-tui
     tui_init not if "l2docs: cannot use the terminal" eputs ret end
     tui_term_size tui_screen_new g_scr!
@@ -4243,8 +4244,8 @@ word run-tui
     tui_end
 end
 
-#print-count [*, hits | total] -> [*]
 # The [info] line of a listing, on stderr.
+[*, hits:ptr | total:int] -> [*]
 word print-count
     let hits total in
         "[info] docs entries: " ewrite_buf hits da_len int>str ewrite_buf "/" ewrite_buf
@@ -4252,8 +4253,8 @@ word print-count
     end
 end
 
-#print-lang [*, addr | len] -> [*]
 # The sections of the language reference the query finds, a line each.
+[*, addr:ptr | len:int] -> [*]
 word print-lang
     T_LANG -rot tab-search
     let hits in
@@ -4269,8 +4270,8 @@ word print-lang
     end
 end
 
-#print-ct [*, addr | len] -> [*]
 # The compile-time reference's entries the query finds, a line each.
+[*, addr:ptr | len:int] -> [*]
 word print-ct
     T_CT -rot tab-search
     CT_FILE root-path
@@ -4294,8 +4295,8 @@ word print-ct
     end
 end
 
-#tab-file [*, tab | i] -> [*, addr | len]
 # The file of a reference's or a text tab's entry i (in the tree).
+[*, tab:int | i:int] -> [*, addr:ptr | len:int]
 word tab-file
     let t i in
         t T_LANG == if i lang-file ret end
@@ -4305,10 +4306,10 @@ word tab-file
     end
 end
 
-#print-all [*, addr | len] -> [*]
 # What the search over every tab finds, a line each: the name (a text's
 # line number) and the effect, summary or line, then the tab, the file
 # and the line.
+[*, addr:ptr | len:int] -> [*]
 word print-all
     T_ALL -rot tab-search
     let hits in
@@ -4345,9 +4346,9 @@ word print-all
     end
 end
 
-#print-docs [*, addr, len | tab] -> [*]
 # The files of the Files or the Examples tab the query finds, a line
 # each: the name, its header's first line, the path.
+[*, addr:ptr, len:int | tab:int] -> [*]
 word print-docs
     let a n t in
         t a n tab-search
@@ -4365,8 +4366,8 @@ word print-docs
     end
 end
 
-#parse-screen [*, addr | len] -> [*, rows, cols | ok]
 # ROWSxCOLS.
+[*, addr:ptr | len:int] -> [*, rows:int, cols:int | ok:bool]
 word parse-screen
     120 str_cut not if 2drop 2drop 0 0 0 ret end
     let ra rn ca cn in
@@ -4375,8 +4376,8 @@ word parse-screen
     end
 end
 
-#theme-named [*, addr | len] -> [* | theme]
 # The theme a --theme argument names, or -1.
+[*, addr:ptr | len:int] -> [* | theme:int]
 word theme-named
     2dup "dark" streq if 2drop 0 ret end
     2dup "light" streq if 2drop 1 ret end

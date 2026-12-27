@@ -5,7 +5,7 @@ import stdlib.sl
 # and in the SSA form (-O3) a caller takes every register as changed by it
 # (its values across the call kept as across a call of a word).
 
-#far [* | x] -> [* | y]
+[* | any] -> [* | y:any]
 :asm far {
     mov rax, [r12]
     lea rcx, [rel .on]
@@ -23,7 +23,7 @@ import stdlib.sl
     mov [r12], rax
 } ;
 
-#mix [*, a, b | c] -> [* | v]
+[*, a:int, b:int | c:int] -> [* | v:any]
 word mix
     let a b c in
         a 3 * b 5 * c 7 *

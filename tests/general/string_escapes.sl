@@ -14,7 +14,7 @@ const WIDE "\u{41}\u{e9}\u{20AC}\u{1F600}\u{000042}"
 
 macro twice (s) `$s $s` emit ;
 
-#bytes [* | s:str] -> [*]
+[* | s:str] -> [*]
 word bytes
     let s:str in
         s.len for i in s.ptr i + u8@ puti space end

@@ -13,14 +13,14 @@ import hash.sl
 global seed
 global out
 
-#rnd [* | n:int] -> [* | x:int]
+[* | n:int] -> [* | int]
 word rnd
     seed @ 6364136223846793005 * 1442695040888963407 + dup seed!
     33 shr swap %
 end
 wrapping
 
-#number [* | limbs:int] -> [* | big:ptr]
+[* | limbs:int] -> [* | big:ptr]
 word number
     let limbs in
         16 strbuf_new
@@ -41,7 +41,7 @@ word number
     end
 end
 
-#note [* | big:ptr] -> [*]
+[* | big:ptr] -> [*]
 word note
     let b in
         b big_to_str let s:str in out @ s strbuf_append 32 strbuf_append_char drop s str_free end

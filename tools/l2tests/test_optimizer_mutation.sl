@@ -48,8 +48,8 @@ global __mut_found
 #  The rules
 # ---------------------------------------------------------------------------
 
-#group [*, re, text | g] -> [*, addr | len]
 # Group g of the regex's last match in the text (a part of the text).
+[*, re:ptr, text:ptr | g:int] -> [*, addr:ptr | len:int]
 word group
     let re t g in
         re g regex_group over 0 < if 2drop "" ret end
@@ -57,9 +57,9 @@ word group
     end
 end
 
-#pairs [*, sl, text, text_len, pattern, pattern_len | sep] -> [* | sl]
 # Adds to the list "G1 G2" (with the byte sep between them) for each match
 # of the pattern in the text, in order.
+[*, sl:ptr, text:ptr, text_len:int, pattern:ptr, pattern_len:int | sep:int] -> [* | sl:ptr]
 word pairs
     let sl t tn p pn sep in
         p pn 0 regex_compile 0
@@ -76,9 +76,9 @@ word pairs
     end
 end
 
-#firsts [*, sl, text, text_len, pattern | pattern_len] -> [* | sl]
 # Adds to the list group 1 of each match of the pattern in the text, in
 # order.
+[*, sl:ptr, text:ptr, text_len:int, pattern:ptr | pattern_len:int] -> [* | sl:ptr]
 word firsts
     let sl t tn p pn in
         p pn 0 regex_compile 0
@@ -93,12 +93,12 @@ word firsts
     end
 end
 
-#rule-names [*] -> [* | sl]
 # Every rule L2_OPT_DISABLE can turn off, as selfhost/l2s.sl names them:
 # its word rules (`"W1" "W2" ... rc-wrule`: a pattern's two words), its
 # literal rules (`K "WORD" ... rc-lrule`: `K WORD`) and the names its
 # other rules ask rc-rule-off? for; the test fails when it has none of
 # one of the kinds.
+[*] -> [* | sl:ptr]
 word rule-names
     "selfhost/l2s.sl" root-path file_read not if "cannot read selfhost/l2s.sl" fail-test end
     let t tn in
@@ -117,9 +117,9 @@ word rule-names
     end
 end
 
-#chosen-rules [*] -> [* | sl]
 # The rules to try: those L2_MUTATION_RULES names (between commas), else
 # every rule; the test fails naming the ones l2s does not have.
+[*] -> [* | sl:ptr]
 word chosen-rules
     rule-names
     "L2_MUTATION_RULES" getenv not over 0 == or if 2drop ret end
@@ -139,8 +139,8 @@ end
 #  The programs and their golden asm
 # ---------------------------------------------------------------------------
 
-#__mut_visit [*, path, path_len | type] -> [*]
 # walk's visitor: keeps the program of an NAME.asm.golden file (NAME.sl).
+[*, path:ptr, path_len:int | type:any] -> [*]
 word __mut_visit
     drop
     2dup ".asm.golden" ends_with? if
@@ -148,25 +148,25 @@ word __mut_visit
     else 2drop end
 end
 
-#golden-programs [*] -> [* | sl]
 # The programs with an .asm.golden file under tests (any depth), sorted, as
 # absolute paths.
+[*] -> [* | sl:ptr]
 word golden-programs
     strlist_new __mut_found!
     "tests" root-path q( __mut_visit ) walk ignore
     __mut_found @ strlist_sort
 end
 
-#with-ext [*, source, source_len, ext | ext_len] -> [*, addr | len]
 # The path with its last extension (.sl) replaced by ext (a new string).
+[*, source:ptr, source_len:int, ext:ptr | ext_len:int] -> [*, addr:ptr | len:int]
 word with-ext
     let s sn e en in
         s sn path_ext nip sn swap - s swap e en str_cat
     end
 end
 
-#compile-flags [*, source | source_len] -> [* | sl]
 # The program's compile_args (NAME.meta.json), without --no-cache.
+[*, source:ptr | source_len:int] -> [* | sl:ptr]
 word compile-flags
     ".meta.json" with-ext file_read not if 2drop strlist_new ret end
     json_parse strlist_new
@@ -184,8 +184,8 @@ word compile-flags
     end
 end
 
-#word-label [*, name | namen] -> [*, addr | len]
 # A word's assembly label (as l2s's tb-rp-label writes it).
+[*, name:ptr | namen:int] -> [*, addr:ptr | len:int]
 word word-label
     let a n in
         n 8 + strbuf_new "w_" strbuf_append
@@ -205,8 +205,8 @@ word word-label
     end
 end
 
-#s+3 [*, a, an, b, bn, c | cn] -> [*, addr | len]
 # A new string of three.
+[*, a:ptr, an:int, b:ptr, bn:int, c:ptr | cn:int] -> [*, addr:ptr | len:int]
 word s+3
     let a an b bn c cn in
         an bn + cn + 16 + strbuf_new
@@ -214,12 +214,12 @@ word s+3
     end
 end
 
-#golden-asm [*, asm, asmn, src | srcn] -> [*, addr | len]
 # tools/l2test.sl's golden-asm (a copy of it): the
 # assembly of the `w_NAME:` blocks of the words the source defines (with
 # their L_ and . labels; not the runtime's code, directives or data), each
 # line without trailing white space, and the branch and data labels
 # (L_..._N, str_N, flt_N) numbered in order of appearance.
+[*, asm:ptr, asmn:int, src:ptr | srcn:int] -> [*, addr:ptr | len:int]
 word golden-asm
     let asm asmn s sn in
         strlist_new
@@ -305,11 +305,11 @@ word golden-asm
     end
 end
 
-#word-asm [*, source, source_len, rule, rule_len | key] -> [*, addr, len | ok]
 # The golden view (golden-asm) of the program's asm, compiled by the
 # compiler under test with its compile_args and the rule turned off
 # (L2_OPT_DISABLE=RULE; no rule turned off for ""), in a directory of the
 # scratch directory named by the key; ok 0 when it does not compile.
+[*, source:ptr, source_len:int, rule:ptr, rule_len:int | key:int] -> [*, addr:ptr, len:int | ok:bool]
 word word-asm
     let s sn r rn key in
         s sn path_stem "." str_cat key int>s str_cat scratch-path
@@ -328,13 +328,13 @@ word word-asm
     end
 end
 
-#golden-text [*, source | source_len] -> [*, addr | len]
 # The program's .asm.golden file.
+[*, source:ptr | source_len:int] -> [*, addr:ptr | len:int]
 word golden-text ".asm.golden" with-ext file_read not if 2drop "" end end
 
-#matching [* | sl] -> [*, sl, bad | bad_len]
 # The programs whose asm, with no rule turned off, matches their golden
 # file, and a line for each other one.
+[* | sl:ptr] -> [*, sl:ptr, bad:ptr | bad_len:int]
 word matching
     strlist_new 256 strbuf_new
     let sl ok sb in
@@ -408,10 +408,10 @@ end
 
 global __mut_ir_found
 
-#ir-pass-names [*] -> [* | sl]
 # The passes L2_IR_OFF turns off (`"NAME" drop ir_pass_off` in
 # selfhost/l2s_ssa_c.sl, each once, sorted), or those L2_MUTATION_IR_PASSES
 # names; the test fails naming the ones it does not have.
+[*] -> [* | sl:ptr]
 word ir-pass-names
     "selfhost/l2s_ssa_c.sl" root-path file_read not if "cannot read selfhost/l2s_ssa_c.sl" fail-test end
     let t tn in
@@ -439,8 +439,8 @@ word ir-pass-names
     end
 end
 
-#__mut_ir_visit [*, path, path_len | type] -> [*]
 # walk's visitor: keeps the program of an NAME.expected file (NAME.sl).
+[*, path:ptr, path_len:int | type:any] -> [*]
 word __mut_ir_visit
     drop
     2dup ".expected" ends_with? if
@@ -448,8 +448,8 @@ word __mut_ir_visit
     else 2drop end
 end
 
-#ir-programs [*] -> [* | sl]
 # The programs of tests/optimizer with an .expected file, sorted.
+[*] -> [* | sl:ptr]
 word ir-programs
     strlist_new __mut_ir_found!
     "tests/optimizer" root-path q( __mut_ir_visit ) walk ignore
@@ -469,15 +469,15 @@ global __mut_base_asm
 global __mut_base_exe
 global __mut_base_out
 
-#recorded-path [*] -> [*, path | path_len]
 # The recorded profile, as text: the keys of the program's lines with code,
 # then a line for each chain of calls found, the samples it had and its
 # lines' keys (the first the one that ran).
+[*] -> [*, path:ptr | path_len:int]
 word recorded-path "tests/optimizer/" PROFILED str_cat ".profile" str_cat root-path end
 
-#row-key [*, raw | address:int] -> [* | key]
 # The key of the line the address is in, by the profile's table of lines (0:
 # none).
+[*, raw:ptr | address:int] -> [* | key:any]
 word row-key
     let raw at in
         # (from the last line down: the first at or before it)
@@ -488,8 +488,8 @@ word row-key
     end
 end
 
-#raw-chains [*, chains, raw | n] -> [* | chains]
 # Adds the chain of each sample of the profile to the list, as text.
+[*, chains:ptr, raw:ptr | n:int] -> [* | chains:ptr]
 word raw-chains
     let raw n in
         raw 24 + @ 16 * 32 +
@@ -510,9 +510,9 @@ word raw-chains
     end
 end
 
-#profile-record [*] -> [*]
 # PROFILED built with -O3 --profile and run 8 times with an argument (it
 # runs longer): the recorded profile.
+[*] -> [*]
 word profile-record
     "profile.new" scratch-path
     let dir dirn in
@@ -554,13 +554,13 @@ word profile-record
     end
 end
 
-#cell+ [*, sb | n] -> [* | sb]
 # Appends the cell's 8 bytes.
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word cell+ 8 strbuf_append_le end
 
-#profile-write [*] -> [*]
 # The profile, made from the recorded text: a table of the lines, 16
 # bytes of code each, and each chain as often as it was found.
+[*] -> [*]
 word profile-write
     recorded-path file_read not if "no recorded profile (record it: L2_UPDATE_GOLDENS=1)" fail-test end
     "\n" split
@@ -600,13 +600,13 @@ word profile-write
     end
 end
 
-#ir-build [*, source, source_len, pass, pass_len, key | k] -> [*, asm, asm_len, exe, exe_len, out, out_len | ok]
 # The program built at -O3 by the compiler under test (L2_IR_VERIFY=1,
 # the pass turned off: L2_IR_OFF=PASS; none for ""), in a directory of the
 # scratch directory named by the key: its assembly, the executable's bytes
 # and what it prints (it is run unless it is the executable of program K of
 # those with every pass on; K -1: run); ok 0 when it does not build, with
 # the compiler's output.
+[*, source:ptr, source_len:int, pass:ptr, pass_len:int, key:int | k:int] -> [*, asm:ptr, asm_len:int, exe:ptr, exe_len:int, out:ptr, out_len:int | ok:bool]
 word ir-build
     let s sn p pn key k in
         s sn path_stem "." str_cat key int>s str_cat scratch-path
@@ -630,8 +630,8 @@ word ir-build
     end
 end
 
-#ir-bases [*] -> [*]
 # Builds the programs with every pass on.
+[*] -> [*]
 word ir-bases
     strlist_new __mut_base_asm! strlist_new __mut_base_exe! strlist_new __mut_base_out!
     ir-programs

@@ -5,8 +5,8 @@ import arr.sl
 # a named range's three) and leaves the cells >r moved; inside a let
 # block the frame goes with them.  The same in compile-time code.
 
-#first-over [* | limit] -> [* | i]
 # The first i of 0..9 whose square is over limit, or -1.
+[* | limit:int] -> [* | i:int]
 word first-over
     10 for i in
         i i * over > if drop i ret end
@@ -14,8 +14,8 @@ word first-over
     drop -1
 end
 
-#nested [*] -> [* | n]
 # Out of two loops at once, past a >r cell taken back first.
+[*] -> [* | n:int]
 word nested
     3 for
         77 >r
@@ -27,7 +27,7 @@ word nested
     0
 end
 
-#ranged [*] -> [* | n]
+[*] -> [* | n:int]
 word ranged
     5 9 range k in
         k 7 == if k ret end
@@ -35,7 +35,7 @@ word ranged
     0
 end
 
-#in-with [* | x] -> [* | n]
+[* | int] -> [* | n:int]
 word in-with
     let x in
         5 for

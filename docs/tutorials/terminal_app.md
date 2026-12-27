@@ -42,8 +42,8 @@ end
 ```
 
 - `5 40 tui_screen_new` makes a screen of 5 rows and 40 columns. Rows and columns count from 0.
-- `tui_bar [*, scr, row, addr, len | attr] -> [*]` fills a row and writes text at its start.
-- `tui_put [*, scr, row, col, addr, len | attr] -> [* | col]` writes text, and leaves the column after
+- `tui_bar [*, scr:any, row:int, addr:ptr, len:int | attr:any] -> [*]` fills a row and writes text at its start.
+- `tui_put [*, scr:any, row:int, col:int, addr:ptr, len:int | attr:any] -> [* | col:int]` writes text, and leaves the column after
   it.
 - The last argument is how it looks: `TUI_BOLD`, `TUI_DIM`, `TUI_REVERSE`, or a color such as
   `TUI_RED tui_fg`. `bor` puts them together. 0 is plain text.
@@ -62,7 +62,7 @@ two of its cells.
 import stdlib.sl
 import libs/tui.sl
 
-#title [*, scr | name:str] -> [*]
+[*, scr:any | name:str] -> [*]
 word title
   let scr name:str in
     # your code goes here
@@ -107,7 +107,7 @@ end
 import stdlib.sl
 import libs/tui.sl
 
-#title [*, scr | name:str] -> [*]
+[*, scr:TuiScreen | name:str] -> [*]
 word title
   let scr name:str in
     scr 0 name TUI_REVERSE tui_bar
@@ -212,8 +212,8 @@ The file has a line for each item, so that people can read and edit it too:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/app.sl)
-#Item.parse [*, line | len] -> [* | item:Item]
 # "[x] milk" is done, "[ ] milk" is not, and "milk" is taken as not done.
+[*, line:ptr | len:int] -> [* | item:Item]
 word Item.parse
   let line:str in
     line "[x] " starts_with? let done in
@@ -229,9 +229,9 @@ not be ignored. If we showed an empty list, the next save would write over a fil
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/app.sl)
-#App.new [*, path | len] -> [* | app:App]
 # The items of the file; none when there is no such file yet.  When it is
 # there and cannot be read, the error is in the App.
+[*, path:ptr | len:int] -> [* | app:App]
 word App.new
   let path:str in
     App.size alloc as App let app:App in
@@ -262,8 +262,8 @@ leaves the old list or the new one, never half of one:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/app.sl)
-#App.save [* | app:App] -> [*]
 # Writes the file; the error, if any, is for App.draw to show.
+[* | app:App] -> [*]
 word App.save
   let app:App in
     256 strbuf_new let sb in
@@ -316,14 +316,14 @@ end
 <!-- exercise: item-of -->
 
 `item-of` shall take a line of the to-do file apart: "[x] milk" is 1 and "milk", "[ ] milk" is
-0 and "milk", and a plain "milk" is 0 and "milk" too. There is only the comment yet. Write the
+0 and "milk", and a plain "milk" is 0 and "milk" too. There is only the effect yet. Write the
 whole word.
 
 ```l2 start
 import stdlib.sl
 import str.sl
 
-#item-of [* | line:str] -> [*, done:flag | text:str]
+[* | line:str] -> [*, done:bool | text:str]
 ```
 
 ```l2 tests
@@ -352,7 +352,7 @@ end
 import stdlib.sl
 import str.sl
 
-#item-of [* | line:str] -> [*, done:flag | text:str]
+[* | line:str] -> [*, done:bool | text:str]
 word item-of
   let line:str in
     line "[x] " starts_with? let done in
@@ -374,7 +374,7 @@ the screen. What an item looks like is our part: a word that draws one row.
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/app.sl)
-#draw-item [*, scr, row, col, width, index | selected] -> [*]
+[*, scr:TuiScreen, row:int, col:int, width:int, index:int | selected:any] -> [*]
 word draw-item
   let scr row col width index selected in
     g_app @ as App index App.item let item:Item in
@@ -399,8 +399,8 @@ global. `tui_put_pad` fills the row up to `width`, and so the selected row is a 
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/app.sl)
-#App.draw [*, app:App | scr] -> [*]
 # Draws everything: the title, the items, and the line at the bottom.
+[*, app:App | scr:ptr] -> [*]
 word App.draw
   let app:App scr in
     scr tui_rows 1 - let last in
@@ -462,7 +462,7 @@ row is a full bar in reverse, as wide as the screen. The others are plain.
 import stdlib.sl
 import libs/tui.sl
 
-#draw-row [*, scr, row:int, text:str | selected:flag] -> [*]
+[*, scr:any, row:int, text:str | selected:bool] -> [*]
 word draw-row
   let scr row text:str selected in
     # your code goes here
@@ -511,7 +511,7 @@ end
 import stdlib.sl
 import libs/tui.sl
 
-#draw-row [*, scr, row:int, text:str | selected:flag] -> [*]
+[*, scr:TuiScreen, row:int, text:str | selected:bool] -> [*]
 word draw-row
   let scr row text:str selected in
     selected if TUI_REVERSE else 0 end let attr in
@@ -538,7 +538,7 @@ key changes nothing.
 import stdlib.sl
 import libs/tui.sl
 
-#move [*, row:int, count:int | key:int] -> [* | row:int]
+[*, row:int, count:int | key:int] -> [* | row:int]
 word move
   let row count key in
     # your code goes here
@@ -573,7 +573,7 @@ end
 import stdlib.sl
 import libs/tui.sl
 
-#move [*, row:int, count:int | key:int] -> [* | row:int]
+[*, row:int, count:int | key:int] -> [* | row:int]
 word move
   let row count key in
     key match
@@ -597,7 +597,7 @@ ours:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/app.sl)
-#App.key [*, app:App | key] -> [*]
+[*, app:App | key:int] -> [*]
 word App.key
   let app:App key in
     # (Ctrl-C, or the terminal is gone: also while an item is typed)
@@ -626,8 +626,8 @@ Without that line the loop would then run for ever.
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/app.sl)
-#App.input-key [*, app:App | key] -> [*]
 # A key while a new item is typed.
+[*, app:App | key:int] -> [*]
 word App.input-key
   let app:App key in
     app.input@ key tui_input_key match
@@ -650,8 +650,8 @@ Nothing here reads the keyboard. `App.key` takes a key as a number. `tui_feed` t
 import stdlib.sl
 import examples/tutorials/todo/app.sl
 
-#press [*, app:App, keys | len] -> [*]
 # Types the keys, and prints the screen.
+[*, app:App, keys:ptr | len:int] -> [*]
 word press
   let app:App keys:str in
     keys tui_feed
@@ -710,7 +710,7 @@ global adding                 # an item is being typed
 global quit
 global letters                # typed so far
 
-#press [* | key:int] -> [*]
+[* | key:int] -> [*]
 word press
   match
     ['q'] => 1 quit!
@@ -724,7 +724,7 @@ end
 ```l2 tests
 import test.sl
 
-#type [* | keys:str] -> [*]
+[* | keys:str] -> [*]
 word type tui_feed while tui_pending do tui_next_key press end end
 
 test "a new item with q and a"
@@ -765,7 +765,7 @@ global adding                 # an item is being typed
 global quit
 global letters                # typed so far
 
-#press [* | key:int] -> [*]
+[* | key:int] -> [*]
 word press
   adding @ if
     TUI_KEY_ENTER == if 0 adding! else 1 letters+! end
@@ -795,7 +795,7 @@ import stdlib.sl
 import str.sl
 import libs/tui_table.sl
 
-#cell [*, sb, row:int | col:int] -> [* | sb]
+[*, sb:ptr, row:int | col:int] -> [* | sb:ptr]
 word cell
   let row col in
     col 0 == if
@@ -854,7 +854,7 @@ import stdlib.sl
 import str.sl
 import libs/tui_table.sl
 
-#file-cell [*, sb, row:int | col:int] -> [* | sb]
+[*, sb:ptr, row:int | col:int] -> [* | sb:ptr]
 word file-cell
   let row col in
     col 0 == if "file" strbuf_append row strbuf_append_int
@@ -862,7 +862,7 @@ word file-cell
   end
 end
 
-#files [* | count:int] -> [* | t:TuiTable]
+[* | count:int] -> [* | t:TuiTable]
 word files
   let count in
     q( file-cell ) tui_table_new let t:TuiTable in
@@ -919,7 +919,7 @@ import stdlib.sl
 import str.sl
 import libs/tui_table.sl
 
-#file-cell [*, sb, row:int | col:int] -> [* | sb]
+[*, sb:ptr, row:int | col:int] -> [* | sb:ptr]
 word file-cell
   let row col in
     col 0 == if "file" strbuf_append row strbuf_append_int
@@ -927,7 +927,7 @@ word file-cell
   end
 end
 
-#files [* | count:int] -> [* | t:TuiTable]
+[* | count:int] -> [* | t:TuiTable]
 word files
   let count in
     q( file-cell ) tui_table_new let t:TuiTable in
@@ -951,8 +951,8 @@ Worth keeping: the table keeps no text. It asks, so there is never an old copy o
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/todo.sl)
-#run [* | app:App] -> [*]
 # Draws, waits for a key, does it, until one says to quit.
+[* | app:App] -> [*]
 word run
   let app:App in
     tui_term_size tui_screen_new let scr in
@@ -1023,8 +1023,8 @@ after-each
   end
 end
 
-#shows [*, app:App, keys, keys_len, want | len] -> [* | app:App]
 # After the keys the screen holds the text.
+[*, app:App, keys:ptr, keys_len:int, want:ptr | len:int] -> [* | app:App]
 word shows
   let app:App keys:str want:str in
     app keys after let screen:str in
@@ -1062,9 +1062,9 @@ sequences, and knows what stands where.
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/todo/test_todo.sl)
-#wait-for [*, vt, master:Fd, want | len] -> [* | found]
 # Reads what the program draws until the screen holds the text; 0 after
 # ten seconds, or when the program is gone.
+[*, vt:VT, master:Fd, want:ptr | len:int] -> [* | found:int]
 word wait-for
   let vt master:Fd want:str in
     500 for
@@ -1135,7 +1135,7 @@ TODO=./todo ./test_todo --no-timing --slowest=0
 
    ```l2
    # docs:skip-check (it goes into app.sl)
-   #App.move [*, app:App | by] -> [*]
+   [*, app:App | by:any] -> [*]
    word App.move
      let app:App by in
        app.list@ tui_list_sel let from in

@@ -25,8 +25,8 @@ global __vm_names
 global __vm_pres
 global __vm_bodies
 
-#snip [*, name, name_len, prelude, prelude_len, body | body_len] -> [*]
 # Adds a snippet to the table.
+[*, name:ptr, name_len:int, prelude:ptr, prelude_len:int, body:ptr | body_len:int] -> [*]
 word snip
     let n nn p pn b bn in
         __vm_names @ n nn strlist_push __vm_names!
@@ -35,9 +35,9 @@ word snip
     end
 end
 
-#parser-prelude [*] -> [*, addr | len]
 # An immediate word printing the lexeme of the token after it
 # (consume-print).
+[*] -> [*, addr:ptr | len:int]
 word parser-prelude
     "
 word consume-print ct-parser-consume token-lexeme puts cr end
@@ -45,8 +45,8 @@ immediate compile-only
 "
 end
 
-#frame-prelude [*] -> [*, addr | len]
 # Immediate words printing the expansion frames of the token after them.
+[*] -> [*, addr:ptr | len:int]
 word frame-prelude
     "
 word inspect_next
@@ -72,8 +72,8 @@ end
 #  The snippets
 # ---------------------------------------------------------------------------
 
-#snippets-1 [*] -> [*]
 # Adds the snippets of: stack and return stack.
+[*] -> [*]
 word snippets-1
     "dup" "" "3 dup + puti cr" snip
     "drop" "" "1 2 drop puti cr" snip
@@ -88,8 +88,8 @@ word snippets-1
     "rswap" "" "1 >r 2 >r rswap r> puti cr r> puti cr" snip
 end
 
-#snippets-2 [*] -> [*]
 # Adds the snippets of: arithmetic and comparisons (edges included).
+[*] -> [*]
 word snippets-2
     "+" "" "9223372036854775807 1 + puti cr 2 3 + puti cr" snip
     "-" "" "5 7 - puti cr" snip
@@ -105,15 +105,15 @@ word snippets-2
     "not" "" "0 not puti cr 5 not puti cr" snip
 end
 
-#snippets-3 [*] -> [*]
 # Adds the snippets of: nil.
+[*] -> [*]
 word snippets-3
     "nil" "" "nil nil? puti cr" snip
     "nil?" "" "nil nil? puti cr 0 nil? puti cr" snip
 end
 
-#snippets-4 [*] -> [*]
 # Adds the snippets of: strings.
+[*] -> [*]
 word snippets-4
     "string-equal?" "" "\"ab\" \"ab\" string-equal? puti cr \"ab\" \"ac\" string-equal? puti cr" snip
     "string-length" "" "\"größe\" string-length puti cr \"\" string-length puti cr" snip
@@ -128,8 +128,8 @@ word snippets-4
     "string-slice" "" "\"größe\" 1 4 string-slice puts cr \"größe\" -2 10 string-slice puts cr \"abc\" 2 1 string-slice string-length puti cr" snip
 end
 
-#snippets-5 [*] -> [*]
 # Adds the snippets of: lists.
+[*] -> [*]
 word snippets-5
     "list-new" "" "list-new list-length puti cr" snip
     "list-append" "" "list-new 1 list-append 2 list-append list-length puti cr" snip
@@ -149,8 +149,8 @@ word snippets-5
     "list-clone" "" "list-new 5 list-append list-clone list-length puti cr" snip
 end
 
-#snippets-6 [*] -> [*]
 # Adds the snippets of: maps.
+[*] -> [*]
 word snippets-6
     "map-new" "" "map-new map-length puti cr" snip
     "map-set" "" "map-new \"a\" 1 map-set \"a\" 2 map-set map-length puti cr" snip
@@ -164,8 +164,8 @@ word snippets-6
     "map-values" "" "map-new \"b\" 1 map-set \"a\" 2 map-set map-values 1 list-get puti cr" snip
 end
 
-#snippets-7 [*] -> [*]
 # Adds the snippets of: tokens and the parser.
+[*] -> [*]
 word snippets-7
     "token-lexeme" parser-prelude "consume-print word-x" snip
     "token-with-lexeme" parser-prelude "
@@ -203,8 +203,8 @@ immediate compile-only
 " "fail" snip
 end
 
-#snippets-8 [*] -> [*]
 # Adds the snippets of: output buffers: only their stack effects are visible here.
+[*] -> [*]
 word snippets-8
     "ct-output-append-data" "" "\"x: dq 1\" ct-output-append-data 1 puti cr" snip
     "ct-output-clear-data" "" "ct-output-clear-data 1 puti cr" snip
@@ -217,8 +217,8 @@ word snippets-8
     "ct-output-set-bss" "" "list-new \"y: resq 1\" list-append ct-output-set-bss 1 puti cr" snip
 end
 
-#snippets-9 [*] -> [*]
 # Adds the snippets of: token hook.
+[*] -> [*]
 word snippets-9
     "ct-parser-set-token-hook" "
 word hook token-lexeme \"skipme\" string-equal? end
@@ -238,8 +238,8 @@ immediate compile-only
 " "install remove 6 puti cr" snip
 end
 
-#snippets-10 [*] -> [*]
 # Adds the snippets of: quotations and Syntax values.
+[*] -> [*]
 word snippets-10
     "emit" "
 word put-7 `7` emit end
@@ -250,8 +250,8 @@ immediate compile-only
     "syntax-length" "" "`a b` syntax-length puti cr" snip
 end
 
-#snippets-11 [*] -> [*]
 # Adds the snippets of: macro forms.
+[*] -> [*]
 word snippets-11
     "macro: quotation with parameters" "macro add3 (a b c) `$a $b + $c +` emit ;" "add3 1 2 39 puti cr" snip
     "macro: general body" "macro pick-one (x) $x token-lexeme \"0\" string-equal? if `100` emit else `$x 1 +` emit end ;" "pick-one 0 puti cr pick-one 6 puti cr" snip
@@ -267,8 +267,8 @@ word twice dup + end
 " "\"twice\" ct-definition-prefer-l2-by-name puti cr" snip
 end
 
-#snippets-12 [*] -> [*]
 # Adds the snippets of: more stack words.
+[*] -> [*]
 word snippets-12
     "nip" "" "1 2 nip puti cr" snip
     "tuck" "" "1 2 tuck puti cr puti cr puti cr" snip
@@ -278,8 +278,8 @@ word snippets-12
     "r@" "" "5 >r r@ puti cr r> puti cr" snip
 end
 
-#snippets-13 [*] -> [*]
 # Adds the snippets of: strings, names and Syntax values.
+[*] -> [*]
 word snippets-13
     "string-replace" "" "\"a-b-c\" \"-\" \"+\" string-replace puts cr \"aaa\" \"a\" \"bb\" string-replace puts cr" snip
     "string-join" "" "list-new \"x\" list-append \"y\" list-append \", \" string-join puts cr" snip
@@ -300,8 +300,8 @@ word snippets-13
     "ct-definition-list-names-prefix" "" "\"string-sp\" ct-definition-list-names-prefix repr puts cr" snip
 end
 
-#snippets-14 [*] -> [*]
 # Adds the snippets of: lists and maps.
+[*] -> [*]
 word snippets-14
     "list-contains?" "" "list-new 1 list-append list-new 2 list-append list-append dup list-new 2 "
     "list-append list-contains? puti cr \"a\" list-contains? puti cr" str_cat snip
@@ -323,8 +323,8 @@ word snippets-14
     "map-merge repr puts cr" str_cat snip
 end
 
-#snippets-15 [*] -> [*]
 # Adds the snippets of: tokens, the token stream, and macro records.
+[*] -> [*]
 word snippets-15
     "lexeme" "" "\"abc\" lexeme puts cr `xy` syntax>list 0 list-get lexeme puts cr" snip
     "token-slice" "" "`größe` syntax>list 0 list-get 1 4 token-slice token-lexeme puts cr" snip
@@ -361,8 +361,8 @@ immediate compile-only
 " "fix pm 3 4 puti cr" snip
 end
 
-#snippets-16 [*] -> [*]
 # Adds the snippets of: match over the input (macro bodies).
+[*] -> [*]
 word snippets-16
     "match: literals, captures, default" "
 macro simp
@@ -444,8 +444,8 @@ macro one-plus
 ;" "one-plus ; puti cr one-plus 4 ; puti cr" snip
 end
 
-#snippets-17 [*] -> [*]
 # Adds the snippets of: random numbers (the same stream as Python's random.Random), diagnostics, event objects.
+[*] -> [*]
 word snippets-17
     "ct-rng-seed" "" "12345 ct-rng-seed 100 ct-rng-int puti cr 12345 ct-rng-seed 100 ct-rng-int puti cr" snip
     "ct-rng-int" "" "7 ct-rng-seed 10 ct-rng-int puti cr 1000000 ct-rng-int puti cr 1000000000000 "
@@ -470,8 +470,8 @@ word snippets-17
     "cr" str_cat snip
 end
 
-#snippets-18 [*] -> [*]
 # Adds the snippets of: tokenizer configuration, token origins.
+[*] -> [*]
 word snippets-18
     "ct-tokenizer-get-config" "" "ct-tokenizer-get-config repr puts cr" snip
     "ct-tokenizer-set-config" "" "ct-tokenizer-get-config map-new \"separators\" list-new \"+\" list-append \"->\" "
@@ -498,8 +498,8 @@ word snippets-18
     "source-origin-end-column puti cr" str_cat snip
 end
 
-#snippets-19 [*] -> [*]
 # Adds the snippets of: expansion frames: what made a token (macro, rewrite, token hook).
+[*] -> [*]
 word snippets-19
     "token-from-origin" "" "\"x yz\" \"<p>\" ct-tokenizer-run 1 list-get token-origin \"abc\" swap "
     "token-from-origin dup token-lexeme puts cr dup token-column puti cr dup " str_cat
@@ -552,8 +552,8 @@ immediate compile-only
 " "grab a b c stop 7 puti cr" snip
 end
 
-#snippets-20 [*] -> [*]
 # Adds the snippets of: language packs and their token hooks (handles are compared by use, not printed).
+[*] -> [*]
 word snippets-20
     "ct-lang-create" "" "\"p1\" ct-lang-create puti cr \"p1\" ct-lang-create puti cr" snip
     "ct-lang-exists?" "" "\"p2\" ct-lang-exists? puti cr \"p2\" ct-lang-create drop \"p2\" ct-lang-exists? puti "
@@ -596,8 +596,8 @@ immediate compile-only
     "\"nope\" 1 1 ct-definition-set-rstack-effect puti cr \"push1\" nil 1 ct-definition-set-rstack-effect puti cr" str_cat snip
 end
 
-#snippets-21 [*] -> [*]
 # Adds the snippets of: the rewrite engine (handles are compared by use, not printed).
+[*] -> [*]
 word snippets-21
     "ct-rewrite-add-reader" "
 word setup list-new \"sq\" list-append list-new \"dup\" list-append \"*\" list-append ct-rewrite-add-reader drop end
@@ -720,8 +720,8 @@ immediate compile-only
     "ct-parser-restore" "" "map-new ct-parser-restore" snip
 end
 
-#snippets-22 [*] -> [*]
 # Adds the snippets of: more language-pack words.
+[*] -> [*]
 word snippets-22
     "ct-lang-list" "" "\"zb\" ct-lang-create drop \"za\" ct-lang-create drop ct-lang-list repr puts cr" snip
     "ct-lang-list-active" "" "\"zc\" ct-lang-create drop \"zd\" ct-lang-create drop \"zd\" ct-lang-activate drop "
@@ -768,8 +768,8 @@ immediate compile-only
     "\"rm\" ct-lang-exists? puti cr" str_cat snip
 end
 
-#snippets-23 [*] -> [*]
 # Adds the snippets of: syntax values.
+[*] -> [*]
 word snippets-23
     "syntax-get" "" "`a b c` 1 syntax-get token-lexeme puts cr `a b c` -1 syntax-get token-lexeme "
     "puts cr" str_cat snip
@@ -777,8 +777,8 @@ word snippets-23
     "syntax-length puti cr" str_cat snip
 end
 
-#snippets-24 [*] -> [*]
 # Adds the snippets of: source cursors.
+[*] -> [*]
 word snippets-24
     "source-cursor-new" "" "\"ab\\nc\" \"<s>\" source-cursor-new source-cursor-pos puti cr" snip
     "source-cursor-read" "" "\"héllo\" \"<s>\" source-cursor-new source-cursor-read puti cr source-cursor-read "
@@ -795,8 +795,8 @@ word snippets-24
     "source-origin-end puti cr" str_cat snip
 end
 
-#snippets-25 [*] -> [*]
 # Adds the snippets of: diagnostic objects.
+[*] -> [*]
 word snippets-25
     "diagnostic-new" "" "\"warning\" \"my-code\" nil \"my-phase\" \"careful\" \"x\" \"<p>\" ct-tokenizer-run 0 "
     "list-get token-origin list-new diagnostic-new diagnostic-message puts cr" str_cat snip
@@ -820,8 +820,8 @@ word snippets-25
     "list-new diagnostic-new" str_cat snip
 end
 
-#snippets-26 [*] -> [*]
 # Adds the snippets of: error recovery (outside a dispatch: the limit, the restore points).
+[*] -> [*]
 word snippets-26
     "ct-recovery-get-retry-limit" "" "ct-recovery-get-retry-limit puti cr" snip
     "ct-recovery-set-retry-limit" "" "3 ct-recovery-set-retry-limit puti cr ct-recovery-get-retry-limit puti cr 8 "
@@ -840,8 +840,8 @@ word snippets-26
     "drop puts cr \"message\" map-get drop puts cr" str_cat snip
 end
 
-#snippets-27 [*] -> [*]
 # Adds the snippets of: user events.
+[*] -> [*]
 word snippets-27
     "ct-event-subscribe" "
 word on-ping \"payload\" map-get drop \"n\" map-get drop puti cr end
@@ -870,8 +870,8 @@ compile-only
     "ct-event-stream-set-enabled" "" "0 ct-event-stream-set-enabled puti cr" snip
 end
 
-#snippets-28 [*] -> [*]
 # Adds the snippets of: definitions: records, bodies and changes (handles compared by use).
+[*] -> [*]
 word snippets-28
     "ct-definition-get-by-name" "word dw 1 2 + end" "\"dw\" ct-definition-get-by-name puti cr dup \"name\" map-get drop puts cr dup "
     "\"kind\" map-get drop puts cr dup \"priority\" map-get drop puti cr \"compile-only?\" " str_cat
@@ -955,8 +955,8 @@ immediate compile-only
     "syntax-concat" "" "`a b` `c` syntax-concat syntax-length puti cr" snip
 end
 
-#snippets-29 [*] -> [*]
 # Adds the snippets of: control frames and the control stack.
+[*] -> [*]
 word snippets-29
     "ct-control-frame-new" "" "\"if\" ct-control-frame-new \"type\" ct-control-get? puts cr" snip
     "ct-control-set" "" "\"if\" ct-control-frame-new \"k\" 5 ct-control-set \"k\" ct-control-get? puti cr" snip
@@ -978,8 +978,8 @@ word snippets-29
     "ct-control-unregister-override" "" "\"for\" ct-control-unregister-override 2 puti cr" snip
 end
 
-#snippets-30 [*] -> [*]
 # Adds the snippets of: emitting ops and moving through the token stream.
+[*] -> [*]
 word snippets-30
     "ct-op-emit" "
 word put-9 \"literal\" 9 ct-op-emit end
@@ -1026,25 +1026,25 @@ end
 " "way" snip
 end
 
-#mod-snip [*, name, name_len, handler, handler_len, body | body_len] -> [*]
 # A snippet whose prelude defines the suffix modifier mx, its handler hx
 # the code given (the handle on the stack), and a word w (1 +) with it.
+[*, name:ptr, name_len:int, handler:ptr, handler_len:int, body:ptr | body_len:int] -> [*]
 word mod-snip
     let n nn h hn b bn in
         n nn
         "word hx " h hn str_cat " end\ncompile-only\n" str_cat
         "word dx \"mx\" \"hx\" \"suffix\" nil ct-modifier-define end\ncompile-only\ncompile-time dx\n" str_cat
-        "#w [* | a] -> [* | b]\nword w 1 + end mx\n" str_cat
+        "[* | a:any] -> [* | b:any]\nword w 1 + end mx\n" str_cat
         b bn snip
     end
 end
 
-#w-handle [*] -> [*, addr | len]
 # Code pushing w's handle.
+[*] -> [*, addr:ptr | len:int]
 word w-handle "\"w\" ct-definition-get-by-name drop \"handle\" map-get drop " end
 
-#snippets-31 [*] -> [*]
 # Adds the snippets of: user-defined modifiers and the handle words.
+[*] -> [*]
 word snippets-31
     "ct-modifier-define" "drop" "4 w puti cr" mod-snip
     "ct-def-name" "ct-def-name puts cr" "0 puti cr" mod-snip
@@ -1070,10 +1070,10 @@ word snippets-31
     "ct-modifier-place" "drop ct-modifier-place puts cr" "0 puti cr" mod-snip
     "ct-parser-local-kind" "word lk ct-parser-consume token-lexeme ct-parser-local-kind dup nil? if drop \"-\" end puts end\nimmediate compile-only"
         "1 2 \"s\" let a s:str in 4 let b in 2 for i in lk a lk b lk s lk i lk s.len lk nope end end end" snip
-    "ct-definition-kinds" "#two [* | n:int] -> [*, n | p:ptr]\nword two 0 end\nword dk \"two\" ct-definition-kinds puts end\nimmediate compile-only"
+    "ct-definition-kinds" "[* | n:int] -> [*, n:int | p:ptr]\nword two 0 end\nword dk \"two\" ct-definition-kinds puts end\nimmediate compile-only"
         "dk" snip
     "ct-definition-set-kinds" "word two 1 2 end" "\"two\" \"[*] -> [*, a:int | b:int]\" ct-definition-set-kinds puti cr" snip
-    "ct-definition-doc" "# Two of them,\n# at once.\n#two [*] -> [*, a | b]\nword two 1 2 end\nword three 3 end\nword dd \"two\" ct-definition-doc puts \"three\" ct-definition-doc nil? puti cr end\nimmediate compile-only"
+    "ct-definition-doc" "# Two of them,\n# at once.\n[*] -> [*, a:any | b:any]\nword two 1 2 end\nword three 3 end\nword dd \"two\" ct-definition-doc puts \"three\" ct-definition-doc nil? puti cr end\nimmediate compile-only"
         "dd" snip
     "ct-definition-set-doc" "# Old.\nword two 1 2 end" "\"two\" \"New.\" ct-definition-set-doc \"two\" ct-definition-doc puts cr" snip
     "ct-parser-definition" "word pd ct-parser-definition dup nil? if drop \"top\" end puts cr end\nimmediate compile-only\npd" "pd" snip
@@ -1082,9 +1082,13 @@ word snippets-31
     "token-comment" "word tc ct-parser-consume token-comment dup nil? if drop \"none\" end puts cr end\nimmediate compile-only\n    # One,\n      # two.\ntc a\n\ntc b" "1 puti cr" snip
     "ct-parser-register-definition-form" "word rf \"form\" ct-parser-register-definition-form end\ncompile-only\ncompile-time rf
 word cd ct-parser-collect-definitions puti list-length puti cr end\nimmediate compile-only\ncd form a word b end end" "1 puti cr" snip
-    "ct-parser-collect-definitions" "word cd ct-parser-collect-definitions puti dup list-length for i in dup i list-get list-length puti end drop cr end\nimmediate compile-only
+    "ct-parser-collect-definitions" "word cd ct-parser-collect-definitions puti dup list-length for i in dup i list-get list-length puti end drop cr end
+immediate compile-only
 cd word a 1 if 2 end end inline word b { 1 } drop end struct s field word 8 end macro m (x) `end word` emit ;
-  :asm n [*] -> [*] { nop } ; const c 5\n  extern int f(int word)\n  private word d 1 end end static-assert 1 \"end\" end end cd word a" "1 puti cr" snip
+  [*] -> [*]
+  :asm n { nop } ; const c 5
+  extern int f(int word)
+  private word d 1 end end static-assert 1 \"end\" end end cd word a" "1 puti cr" snip
     "ct-parser-inject-as" "word chain ct-parser-current token-expansion-chain dup list-length for i in dup i list-get dup expansion-frame-kind puts dup expansion-frame-name puts expansion-frame-call-site source-origin-start-column puti end drop cr end\nimmediate compile-only
 word copied ct-parser-current let at in list-new ct-parser-consume list-append \"copy\" \"it\" at ct-parser-inject-as end end\nimmediate compile-only" "chain copied chain copied copied chain 1 puti cr" snip
     "ct-parser-inject-end" "word later list-new ct-parser-consume list-append ct-parser-consume list-append ct-parser-consume list-append ct-parser-consume list-append ct-parser-inject-end end\nimmediate compile-only"
@@ -1095,7 +1099,7 @@ word copied ct-parser-current let at in list-new ct-parser-consume list-append \
     "ct-kind-info" "word ki \"str\" ct-kind-info \"parts\" map-get drop dup list-length puti 1 list-get puts \"nokind\" ct-kind-info nil? puti cr end\nimmediate compile-only"
         "ki" snip
     "ct-kind-fields" "word fw let name kind rest in kind puts rest puts list-new ct-parser-current name token-with-lexeme list-append ct-parser-inject end end\nimmediate compile-only
-kind Kf int\nword kf \"Kf\" \"fw\" ct-kind-fields end\ncompile-only\ncompile-time kf"
+type Kf int\nword kf \"Kf\" \"fw\" ct-kind-fields end\ncompile-only\ncompile-time kf"
         "3 as Kf let v:Kf in v.x puti cr end" snip
     "ct-struct-record" "word rc \"Rc\" 16 list-new map-new \"name\" \"b\" map-set \"offset\" 8 map-set \"type\" \"u16\" map-set list-append ct-struct-record end\ncompile-only\ncompile-time rc"
         "16 alloc let r:Rc in 70001 r.b! r.b@ puti r Rc.b.addr r - puti cr r 16 free end" snip
@@ -1135,14 +1139,14 @@ kind Kf int\nword kf \"Kf\" \"fw\" ct-kind-fields end\ncompile-only\ncompile-tim
     "ct-parser-warning" "word pw \"heads up\" ct-parser-warning end\nimmediate compile-only" "pw 1 puti cr" snip
 end
 
-#snippets [*] -> [*]
 # Fills the table: every snippet, in order.
+[*] -> [*]
 word snippets
     snippets-1 snippets-2 snippets-3 snippets-4 snippets-5 snippets-6 snippets-7 snippets-8 snippets-9 snippets-10 snippets-11 snippets-12 snippets-13 snippets-14 snippets-15 snippets-16 snippets-17 snippets-18 snippets-19 snippets-20 snippets-21 snippets-22 snippets-23 snippets-24 snippets-25 snippets-26 snippets-27 snippets-28 snippets-29 snippets-30 snippets-31
 end
 
-#table [*] -> [*, names, preludes | bodies]
 # The snippets as three lists of the same length (filled once).
+[*] -> [*, names:any, preludes:any | bodies:any]
 word table
     __vm_names @ 0 == if
         strlist_new __vm_names!
@@ -1153,12 +1157,12 @@ word table
     __vm_names @ __vm_pres @ __vm_bodies @
 end
 
-#not-compared [*] -> [* | sl]
 # Built-ins that are not CT API words of their own here.
 # _meta-runtime-source is internal (behind stdlib meta-runtime-get-source;
 # test_c_ct_scenarios covers it); and, or, band, bor, shl, shr, neg, abs,
 # min, max, @ and ! are the stdlib's words (selfhost/l2s.sl's
 # stdlib-only?: no built-in without the stdlib's definition).
+[*] -> [* | sl:ptr]
 word not-compared
     strlist_new "eval_program" strlist_push "_meta-runtime-source" strlist_push
     "and or band bor shl shr neg abs min max @ !" split_ws strlist_extend
@@ -1168,10 +1172,10 @@ end
 #  The compiler's built-ins
 # ---------------------------------------------------------------------------
 
-#builtins [*] -> [* | sl]
 # The compiler's compile-time built-ins: the names selfhost/l2s.sl's
 # ct-builtin-id matches (its `["NAME"] => ID` clauses, up to the word's
 # end), in its order (the test fails when it has none).
+[*] -> [* | sl:ptr]
 word builtins
     "selfhost/l2s.sl" root-path file_read not if 2drop "cannot read selfhost/l2s.sl" fail-test strlist_new ret end
     strlist_new
@@ -1199,10 +1203,10 @@ word builtins
     end
 end
 
-#refused? [*, name | name_len] -> [* | flag]
 # Whether the compiler refuses a runtime word's call of the built-in
 # (compiling `word f NAME end` called by main, with the stdlib, it reports
 # "word 'NAME' is compile-time only and cannot be used at runtime").
+[*, name:ptr | name_len:int] -> [* | bool]
 word refused?
     let n nn in
         "refused.sl" "import stdlib.sl\nword f " n nn str_cat " end\nword main f 0 end\n" str_cat write-scratch
@@ -1213,8 +1217,8 @@ word refused?
     end
 end
 
-#uniq [* | sl] -> [* | sl]
 # A new list of the list's strings, sorted, each once.
+[* | sl:ptr] -> [* | sl:ptr]
 word uniq
     strlist_sort strlist_new
     let sl out_ in
@@ -1228,8 +1232,8 @@ word uniq
     end
 end
 
-#minus [*, a | b] -> [* | sl]
 # The strings of list A that list B does not hold, sorted, each once.
+[*, a:ptr | b:ptr] -> [* | sl:ptr]
 word minus
     let a b in
         strlist_new
@@ -1241,8 +1245,8 @@ word minus
     end
 end
 
-#show [* | sl] -> [*, addr | len]
 # The list's strings, a line each (a new string).
+[* | sl:ptr] -> [*, addr:ptr | len:int]
 word show
     let sl in
         "" sl strlist_len for j in j sl swap strlist_get str_cat "\n" str_cat end
@@ -1272,10 +1276,10 @@ end
 #  Host programs
 # ---------------------------------------------------------------------------
 
-#host-program [*, source, source_len, exe, exe_len, lib | lib_len] -> [*]
 # Builds a program calling the eval library (host.sl in the scratch
 # directory) with the compiler under test, linked with LIB (and libc when
 # it is static).
+[*, source:ptr, source_len:int, exe:ptr, exe_len:int, lib:ptr | lib_len:int] -> [*]
 word host-program
     let s sn e en lib libn in
         "host.sl" s sn write-scratch
@@ -1289,8 +1293,8 @@ word host-program
     end
 end
 
-#l2-string [*, text | text_len] -> [*, addr | len]
 # The text as an L2 string literal (\ " and newlines escaped).
+[*, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word l2-string
     "\\" "\\\\" replace "\"" "\\\"" replace "\n" "\\n" replace
     "\"" 2swap str_cat "\"" str_cat
@@ -1299,17 +1303,17 @@ end
 global __vm_keys
 global __vm_texts
 
-#keep-text [* | sb] -> [*]
 # Adds the buffer's text to the outputs (the buffer is freed).
+[* | sb:ptr] -> [*]
 word keep-text
     strbuf_detach __vm_texts @ -rot strlist_push __vm_texts!
 end
 
-#c-outputs [*, names, preludes | bodies] -> [*]
 # Runs each snippet through eval_program, in one host program built in the
 # scratch directory (linked with the target's shared library): what each
 # printed is kept for output-of ("@@NAME" lines separate them; "<error>"
 # when it failed: main leaves 0 on top, its status).
+[*, names:ptr, preludes:ptr | bodies:ptr] -> [*]
 word c-outputs
     let names pres bodies in
         lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
@@ -1352,8 +1356,8 @@ word c-outputs
     end
 end
 
-#output-of [*, name | name_len] -> [*, addr, len | found]
 # What the snippet printed (the last part under its name).
+[*, name:ptr | name_len:int] -> [*, addr:ptr, len:int | found:int]
 word output-of
     let n nn in
         __vm_keys @ strlist_len
@@ -1367,10 +1371,10 @@ word output-of
     end
 end
 
-#prune-goldens [*] -> [*]
 # Under L2_UPDATE_GOLDENS=1: drops the keys of tools/goldens/
 # test_c_vm_parity.json no test of this suite asks for (snippets gone
 # since), under golden-record's lock, written as golden-record writes it.
+[*] -> [*]
 word prune-goldens
     "L2_UPDATE_GOLDENS" env-set? not if ret end
     strlist_new "compile-only built-ins" strlist_push table 2drop strlist_extend

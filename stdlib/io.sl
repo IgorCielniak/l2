@@ -2,16 +2,16 @@
 
 import linux.sl
 
-#read [*, fd:Fd, buf:ptr | len:int] -> [* | bytes_read:int] || [* | neg_errno:int]
 # The read system call: bytes read (0 at the end of the input), or a negative errno.
+[*, fd:Fd, buf:ptr | len:int] -> [* | bytes_read:int|Errno]
 word read
     syscall.read
 end
 must-use
 
-#open_pipe [*] -> [*, read_fd:Fd | write_fd:Fd]
 # A new pipe: bytes written to write_fd are read from read_fd.  Both ends
 # are closed on exec.  On failure both are the negative errno.
+[*] -> [*, read_fd:Fd | write_fd:Fd]
 word open_pipe
     0 let fds in
         &fds 524288 syscall.pipe2
@@ -21,8 +21,8 @@ word open_pipe
 end
 must-use
 
-#input [*, buf:ptr | len:int] -> [* | bytes_read:int] || [* | neg_errno:int]
 # Reads up to len bytes of standard input into buf: bytes read, or a negative errno.
+[*, buf:ptr | len:int] -> [* | bytes_read:int|Errno]
 word input
     let buf len in
         FD_STDIN buf len read
@@ -33,7 +33,7 @@ must-use
 # One step of read_all / write_all: the new (total, go) pair for a
 # syscall result n.  EINTR retries; 0 or an error ends the loop, and an
 # error is kept only when nothing was transferred.
-#io-transfer-step [*, total:int | n:int] -> [*, total':int | go:flag]
+[*, total:int | n:int] -> [*, total:int | go:bool]
 word io-transfer-step
     let total n in
         n 0 > if
@@ -48,9 +48,9 @@ word io-transfer-step
     end
 end
 
-#read_all [*, fd:Fd, buf:ptr | len:int] -> [* | bytes_read:int] || [* | neg_errno:int]
 # Reads until len bytes arrived or the input ended (one read() can return
 # less, e.g. from a pipe or terminal).
+[*, fd:Fd, buf:ptr | len:int] -> [* | bytes_read:int|Errno]
 word read_all
     let fd buf len in
         0 1
@@ -67,8 +67,8 @@ word read_all
 end
 must-use
 
-#write_all [*, fd:Fd, buf:ptr | len:int] -> [* | bytes_written:int] || [* | neg_errno:int]
 # Writes all len bytes, retrying partial writes.
+[*, fd:Fd, buf:ptr | len:int] -> [* | bytes_written:int|Errno]
 word write_all
     let fd buf len in
         0 1
@@ -85,21 +85,21 @@ word write_all
 end
 must-use
 
-#close [* | fd:Fd] -> [* | res:int]
 # Closes the descriptor: 0, or a negative errno.
+[* | fd:Fd] -> [* | res:int]
 word close syscall.close end
 must-use
 
-#seek [*, fd:Fd, offset:int | whence:int] -> [* | pos:int]
 # Moves the descriptor's file offset (whence SEEK_SET, SEEK_CUR or
 # SEEK_END, from linux.sl): the new offset from the start, or a negative
 # errno.
+[*, fd:Fd, offset:int | whence:int] -> [* | pos:int]
 word seek syscall.lseek end
 must-use
 
-#getc_buffer [*] -> [* | addr:ptr]
 # The one-byte buffer getc reads into (a cell of the thread's block).
-:asm getc_buffer [*] -> [* | addr:ptr:rax] {
+[*] -> [* | addr:ptr:rax]
+:asm getc_buffer {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
@@ -109,9 +109,9 @@ must-use
 }
 ;
 
-#getc [*] -> [* | char:int] || [* | eof:int] || [* | neg_errno:int]
 # The next byte of standard input; -1 at the end of the input, and -errno (below -1) on an
 # error (a read interrupted by a signal is tried again).
+[*] -> [* | char:int|Errno]
 word getc
     while
         getc_buffer 1 input
@@ -125,10 +125,10 @@ word getc
 end
 must-use
 
-#geti [*] -> [* | integer:int]
 # Reads a decimal integer from standard input: spaces and tabs first are
 # skipped, then an optional -, then the digits up to the end of the line or
 # input (other characters are skipped).
+[*] -> [* | integer:int]
 word geti
     getc
     while dup 32 == over 9 == or do drop getc end
@@ -146,9 +146,9 @@ word geti
     drop *
 end
 
-#write_buf [*, addr:ptr | len:int] -> [*]
 # Writes len bytes at addr to standard output.
-:asm write_buf [*, addr:ptr:rsi | len:int:rdx] -> [*] (effects string-io) {
+[*, addr:ptr:rsi | len:int:rdx] -> [*]
+:asm write_buf (effects string-io) {
 .wbagain:
     test rdx, rdx          ; nothing left (or a length of 0 or less)
     jle .wbend
@@ -183,9 +183,9 @@ end
 }
 ;
 
-#ewrite_buf [*, addr:ptr | len:int] -> [*]
 # Writes len bytes at addr to standard error.
-:asm ewrite_buf [*, addr:ptr:rsi | len:int:rdx] -> [*] (effects string-io) {
+[*, addr:ptr:rsi | len:int:rdx] -> [*]
+:asm ewrite_buf (effects string-io) {
 .ewagain:
     test rdx, rdx          ; nothing left (or a length of 0 or less)
     jle .ewend
@@ -220,9 +220,9 @@ end
 }
 ;
 
-#putc [* | char:int] -> [*]
 # Writes one byte to standard output.
-:asm putc [* | char:int:rax] -> [*] {
+[* | char:int:rax] -> [*]
+:asm putc {
     sub rsp, 16
     mov [rsp], al
     mov rsi, rsp
@@ -262,9 +262,9 @@ end
 }
 ;
 
-#puti [* | n:int] -> [*]
 # Writes a signed integer in decimal to standard output (no newline).
-:asm puti [* | n:int:rax] -> [*] {
+[* | n:int:rax] -> [*]
+:asm puti {
     mov r9, rax
     mov r8, 0           ; sign flag
     cmp r9, 0
@@ -340,9 +340,9 @@ end
 }
 ;
 
-#putu [* | n:int] -> [*]
 # Writes an unsigned integer in decimal to standard output (no newline).
-:asm putu [* | n:int:r9] -> [*] {
+[* | n:int:r9] -> [*]
+:asm putu {
     sub rsp, 32
     lea rsi, [rsp + 32]
     mov rcx, 0
@@ -377,10 +377,10 @@ end
 }
 ;
 
-#uint>str [* | n:int] -> [*, tmp addr:ptr | len:int]
 # The decimal digits of an unsigned cell, in a buffer of the thread's:
 # valid until its next uint>str.
-:asm uint>str [* | n:int:rdi] -> [*, addr:ptr:rsi | len:int:rcx] {
+[* | n:int:rdi] -> [*, tmp addr:ptr:rsi | len:int:rcx]
+:asm uint>str {
     lea rsi, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls2
@@ -413,24 +413,24 @@ end
 }
 ;
 
-#cr [*] -> [*]
 # Writes a newline to standard output.
+[*] -> [*]
 inline word cr 10 putc end
 
-#puts [*, addr:ptr | len:int] -> [*]
 # Writes len bytes at addr, then a newline, to standard output.
+[*, addr:ptr | len:int] -> [*]
 inline word puts write_buf cr end
 
-#ecr [*] -> [*]
 # A newline on stderr.
+[*] -> [*]
 word ecr "\n" ewrite_buf end
 
-#eputs [*, addr:ptr | len:int] -> [*]
 # The string and a newline, both on stderr.
+[*, addr:ptr | len:int] -> [*]
 inline word eputs ewrite_buf ecr end
 
-#die [*, addr:ptr | len:int] -> [*]
 # Prints "error: " and the message to stderr, then exits with status 1.
+[*, addr:ptr | len:int] -> [*]
 word die
     "error: " ewrite_buf eputs
     1 exit
@@ -441,25 +441,25 @@ noreturn
 #  More output, arguments and the environment
 # ---------------------------------------------------------------------------
 
-#space [*] -> [*]
 # Writes one space.
+[*] -> [*]
 word space 32 putc end
 
-#spaces [* | n:int] -> [*]
 # Writes n spaces (none for n <= 0).
+[* | n:int] -> [*]
 word spaces 0 max for 32 putc end end
 
-#putiln [* | n] -> [*]
 # Writes n in decimal and a newline.
+[* | n:int] -> [*]
 word putiln puti cr end
 
-#putuln [* | n:int] -> [*]
 # Writes n as an unsigned number and a newline.
+[* | n:int] -> [*]
 word putuln putu cr end
 
-#put_cells [*, addr:ptr | n:int] -> [*]
 # Writes the n cells at addr in decimal, a space between them, and a
 # newline.
+[*, addr:ptr | n:int] -> [*]
 word put_cells
     let a n in
         n for
@@ -470,9 +470,9 @@ word put_cells
     end
 end
 
-#arg [* | n:int] -> [*, addr:ptr | len:int]
 # Command-line argument n (0 is the program's name) as a string, or 0 0
 # when there is none.
+[* | n:int] -> [*, addr:ptr | len:int]
 word arg
     dup 0 < over argc >= or if drop 0 0 ret end
     argv@ dup strlen
@@ -482,8 +482,8 @@ end
 # is not --help, "-/v" is not -v. Programs ignore it (with the value it
 # would take, "-/o FILE"), up to a "--".
 
-#arg_commented? [*, addr:ptr | len:int] -> [* | flag:flag]
 # The argument is commented out: "-/..." or "--/...".
+[*, addr:ptr | len:int] -> [* | bool]
 word arg_commented?
     let a n in
         n 2 < if 0 ret end
@@ -493,10 +493,10 @@ word arg_commented?
     end
 end
 
-#arg_comments_out? [*, addr:ptr, len:int, opt:ptr | optn:int] -> [* | flag:flag]
 # The argument is the option opt commented out with no value in it:
 # "--/jobs" of "--jobs" and "-/j" of "-j" (not "--/jobs=4", which takes
 # its value with it). For a program to drop the value that follows too.
+[*, addr:ptr, len:int, opt:ptr | optn:int] -> [* | bool]
 word arg_comments_out?
     let a n o on in
         a n arg_commented? not if 0 ret end
@@ -511,9 +511,9 @@ word arg_comments_out?
     end
 end
 
-#active_argc [*] -> [* | n:int]
 # The number of arguments not commented out (before a "--"; after it every
 # one counts), the program's name included.
+[*] -> [* | n:int]
 word active_argc
     0 0 0
     let i k past in
@@ -530,9 +530,9 @@ word active_argc
     end
 end
 
-#active_arg [* | n:int] -> [*, addr:ptr | len:int]
 # The n-th argument not commented out (0: the program's name), or 0 0 when
 # there is none: arg on the command line as written without its comments.
+[* | n:int] -> [*, addr:ptr | len:int]
 word active_arg
     0 0
     let n i past in
@@ -555,9 +555,9 @@ word active_arg
     end
 end
 
-#env_lookup [*, env:ptr, name_addr:ptr | name_len:int] -> [*, addr:ptr, len:int | found:flag]
 # The value of a variable in env, a NULL-terminated array of "NAME=value"
 # C strings; found is 0 (and addr len 0 0) when it is not there.
+[*, env:ptr, name_addr:ptr | name_len:int] -> [*, addr:ptr, len:int | found:bool]
 word env_lookup
     let e na nl in
         begin
@@ -578,6 +578,6 @@ word env_lookup
     end
 end
 
-#getenv [*, name_addr:ptr | name_len:int] -> [*, addr:ptr, len:int | found:flag]
 # The value of an environment variable of this program.
+[*, name_addr:ptr | name_len:int] -> [*, addr:ptr, len:int | found:bool]
 word getenv envp -rot env_lookup end

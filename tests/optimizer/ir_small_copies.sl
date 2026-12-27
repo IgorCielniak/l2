@@ -5,18 +5,18 @@ import stdlib.sl
 # memory, the regions apart, the same, and over each other both ways, where
 # all of it is read before any of it is written.
 
-#fill [* | p] -> [*]
+[* | p:ptr] -> [*]
 word fill let p in 80 for p r@ 1 - + r@ 7 * 33 + 127 band u8! end end end
 
-#sum [* | p] -> [* | h]
 # All 80 bytes, in their order.
+[* | p:ptr] -> [* | h:int]
 word sum let p in 7 80 for 31 * p r@ 1 - + u8@ + 1000000007 % end end end
 
-#mixed [*, p | h] -> [* | h']
+[*, p:ptr | h:int] -> [* | h:int]
 word mixed swap sum + 31 * 1000000007 % end
 
-#lengths-0 [*, p | h:int] -> [* | h']
 # p's bytes copied by each length, up, down, onto themselves and apart.
+[*, p:ptr | h:int] -> [* | h:int]
 word lengths-0
     let p h in
         p fill p 3 + p 5 + 0 memmove p h mixed h!
@@ -79,8 +79,8 @@ word lengths-0
     end
 end
 
-#lengths-1 [*, p | h:int] -> [* | h']
 # p's bytes copied by each length, up, down, onto themselves and apart.
+[*, p:ptr | h:int] -> [* | h:int]
 word lengths-1
     let p h in
         p fill p 3 + p 5 + 7 memmove p h mixed h!
@@ -135,8 +135,8 @@ word lengths-1
     end
 end
 
-#lengths-2 [*, p | h:int] -> [* | h']
 # p's bytes copied by each length, up, down, onto themselves and apart.
+[*, p:ptr | h:int] -> [* | h:int]
 word lengths-2
     let p h in
         p fill p 3 + p 5 + 13 memmove p h mixed h!
@@ -191,8 +191,8 @@ word lengths-2
     end
 end
 
-#lengths-3 [*, p | h:int] -> [* | h']
 # p's bytes copied by each length, up, down, onto themselves and apart.
+[*, p:ptr | h:int] -> [* | h:int]
 word lengths-3
     let p h in
         p fill p 3 + p 5 + 19 memmove p h mixed h!
@@ -239,8 +239,8 @@ word lengths-3
     end
 end
 
-#lengths-4 [*, p | h:int] -> [* | h']
 # p's bytes copied by each length, up, down, onto themselves and apart.
+[*, p:ptr | h:int] -> [* | h:int]
 word lengths-4
     let p h in
         p fill p 3 + p 5 + 31 memmove p h mixed h!
@@ -305,8 +305,8 @@ struct Trio
     field c int
 end
 
-#swapped [* | p] -> [* | r]
 # Structs copied, and their fields read back and changed around the copies.
+[* | p:ptr] -> [* | r:int]
 word swapped
     let p:Trio in
         1 p.a! 2 p.b! 3 p.c!
@@ -323,8 +323,8 @@ word swapped
     end
 end
 
-#parts [* | p] -> [* | n]
 # A cell's bytes changed by a copy between two loads of it.
+[* | p:ptr] -> [* | n:int]
 word parts
     let p in
         p 0x1111111111111111 !

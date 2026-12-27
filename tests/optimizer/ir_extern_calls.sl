@@ -9,26 +9,26 @@ extern long atol(const char *s)
 extern void srandom(int seed)
 
 # a value living across two C calls
-#abs_sum [*, a | b] -> [* | c]
+[*, a:int | b:int] -> [* | c:int]
 word abs_sum
     labs swap labs + 1000 *
 end noinline
 
 # a loop calling C, its counter and sum in registers
-#abs_loop [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word abs_loop
     0 swap for r@ 5 - labs + end
 end noinline
 
 # a number read from a string by C, and a C function of no result
-#num_plus [*, s | n] -> [* | m]
+[*, s:ptr | n:int] -> [* | m:int]
 word num_plus
     drop atol 7 srandom 100 +
 end noinline
 
 # values kept across a call of a word whose body calls C (in rbx and r14,
 # which that body gives back)
-#keep [*, a | b] -> [* | c]
+[*, a:int | b:int] -> [* | c:int]
 word keep
     2dup 3 * swap 7 * 2swap abs_sum + +
 end noinline

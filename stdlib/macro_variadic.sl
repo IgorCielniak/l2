@@ -24,7 +24,7 @@
 
 # The input up to (not including) `terminator`, which is consumed.  Missing
 # terminator is an error at the macro call.
-#variadic-rest [* | terminator] -> [* | syntax]
+[* | terminator:any] -> [* | syntax:any]
 word variadic-rest
 	dup ct-parser-collect-until             # terminator tokens found
 	if
@@ -38,7 +38,7 @@ compile-only
 
 # `open` (which must come next) through the matching `close`, nested pairs
 # included; returns the tokens between them.
-#variadic-balanced [*, open | close] -> [* | syntax]
+[*, open:any | close:any] -> [* | syntax:any]
 word variadic-balanced
 	over ct-parser-expected nip 0 == if
 		drop "expected '" swap string-append "' to start the variadic arguments" string-append
@@ -56,7 +56,7 @@ end
 compile-only
 
 # The number of tokens in a variadic argument Syntax.
-#variadic-count [* | syntax] -> [* | count]
+[* | syntax:any] -> [* | count:int]
 word variadic-count
 	syntax-length
 end

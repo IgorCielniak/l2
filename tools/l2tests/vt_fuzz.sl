@@ -22,13 +22,13 @@ import short_circuit.sl
 global g_seed
 global g_rng                    # the generator of this run
 
-#any [* | n:int] -> [* | i:int]
+[* | n:int] -> [* | i:int]
 word any g_rng @ swap rng_below end
 
 const PIECES "\e[|\e]|\e(0|\e(B|\eP|\eP$q|\eP+q|\ek|\e_|\e\\|\e7|\e8|\ec|\eD|\eM|\eE|\eH|\e#8|\e|;|;;|:|0|1|2|3|4|5|7|9|12|38;2;1;2;3|48:2::9:8:7|58;5;200|4:3|38;5|100000|99999999999999999999|?|>|=|!|$|'| |m|m|m|H|A|B|C|D|J|K|2J|3J|L|M|P|X|@|S|T|r|3;7r|h|l|g|3g|I|Z|b|999b|n|6n|c|t|22t|23t|18t|q|u|s|p|$p|?6h|?6l|?7l|?7h|?47h|?47l|?1049h|?1049l|?1000h|?1006h|?2004h|?2026h|4h|4l|20h|a|hello world|日|本語|é|é|‍|👨‍👩|❤️|🇵🇱|0123456789|\t|\r|\n|\n\n\n|0;title|2;|4;1;rgb:ff/00/7|4;300;?|4;1;?|10;?|11;#123|8;;http://a/b|8;id=x;http://c|8;;|52;c;aGVsbG8=|52;c;?|133;A|133;C|51;open x|104|112;"
 
-#stream [* | n:int] -> [* | s:str]
 # n pieces, most of them of the list, one after the other.
+[* | n:int] -> [* | s:str]
 word stream
     let n in
         256 strbuf_new PIECES '|' split_char let sb pieces in
@@ -59,11 +59,11 @@ word stream
     end
 end
 
-#wrong [* | what:str] -> [*]
+[* | what:str] -> [*]
 word wrong ewrite_buf ": seed " ewrite_buf g_seed @ int>str eputs 1 exit end
 
-#whole [* | v:VT] -> [*]
 # The screen is one that can be.
+[* | v:VT] -> [*]
 word whole
     let v:VT in
         v.r@ v.rows@ u< v.c@ v.cols@ u< and not if "the cursor is off the screen" wrong end
@@ -88,8 +88,8 @@ word whole
     end
 end
 
-#same [*, a:VT | b:VT] -> [*]
 # Both show the same.
+[*, a:VT | b:VT] -> [*]
 word same
     let a:VT b:VT in
         a vt_cursor b vt_cursor let ar ac br bc in ar br == ac bc == and not if "the cursors differ" wrong end end
@@ -111,7 +111,7 @@ word same
     end
 end
 
-#run [*] -> [*]
+[*] -> [*]
 word run
     1 12 any + 1 40 any + let rows cols in
         # (now and then no history: the lines are text)

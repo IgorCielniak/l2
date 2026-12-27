@@ -117,7 +117,7 @@ struct Node
     field next Node*
 end
 
-#two? [* | n:Node] -> [* | flag:flag]
+[* | n:Node] -> [* | bool]
 word two?
     let n:Node in n 0 != and-if n.value@ 2 == end end
 end

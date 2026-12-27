@@ -5,7 +5,7 @@
 
 import stdlib.sl
 
-#walk [* | n] -> [* | sum]
+[* | n:int] -> [* | sum:any]
 word walk
     0
     let n s in
@@ -23,7 +23,7 @@ preserve :asm seven {
 }
 ;
 
-#odd? [* | n] -> [* | flag]
+[* | n:int] -> [* | bool]
 word odd? 1 band if 1 else 0 end end
 
 priority 5 :asm eight {

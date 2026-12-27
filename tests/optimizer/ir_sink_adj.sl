@@ -7,7 +7,7 @@ import stdlib.sl
 # block of its own), a loop's head (its way back makes it again); not past
 # a register call.
 
-#asum [*, a | b] -> [* | s]
+[*, a:any | b:any] -> [* | s:any]
 :asm asum {
     mov rax, [r12]
     add r12, 8
@@ -15,26 +15,26 @@ import stdlib.sl
 }
 ;
 
-#sq [* | x] -> [* | y]
+[* | int] -> [* | y:int]
 word sq dup * end noinline
 
 # a word on the stack (a pick it cannot know)
-#dyn [*, a, b | n] -> [* | v]
+[*, a:int, b:int | n:int] -> [* | v:any]
 word dyn pick nip nip end noinline
 
-#early [*, x | y] -> [* | v]
+[*, int | y:int] -> [* | v:any]
 word early
     over 0 == if nip ret end
     2dup asum sq swap 1 dyn +
 end noinline
 
-#ways [*, x | y] -> [* | v]
+[*, int | y:int] -> [* | v:any]
 word ways
     dup 0 > if 2dup asum 0 dyn nip elif over 10 < if sq 1 dyn else nip end
 end noinline
 
 # joins of ways that called and ways that did not
-#two_branches [*, x | y] -> [* | v]
+[*, int | y:int] -> [* | v:any]
 word two_branches
     over 0 > if
         dup 0 > if 2dup asum 0 dyn else over 1 dyn end
@@ -45,7 +45,7 @@ word two_branches
 end noinline
 
 # a loop whose way in leaves a move, a call in it on some rounds
-#loop_in [*, x | n] -> [* | v]
+[*, int | n:int] -> [* | v:any]
 word loop_in
     over 3 > if 2dup asum drop end
     0 swap for over + dup 1 band if 2dup asum 1 dyn end end nip

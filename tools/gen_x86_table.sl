@@ -43,16 +43,16 @@ const IF_VEX 21
 const IF_EVEX 22
 const ABSENT -999999
 
-#fail-run [*, addr | len] -> [*]
 # The message on stderr, and exit status 1.
+[*, addr:ptr | len:int] -> [*]
 word fail-run "gen_x86_table: " 2swap str_cat eputs 1 exit end
 
 # ---------------------------------------------------------------------------
 #  Small tables
 # ---------------------------------------------------------------------------
 
-#lookup [*, pairs, pairs_len, key | key_len] -> [*, value | found]
 # The value of KEY in PAIRS ("key value key value ...", values decimal).
+[*, pairs:ptr, pairs_len:int, key:ptr | key_len:int] -> [*, value:int | found:int]
 word lookup
     let pa pn ka kn in
         pa pn split_ws
@@ -68,45 +68,45 @@ word lookup
     end
 end
 
-#iflag-bit [*, flag | flag_len] -> [*, bit | found]
+[*, flag:ptr | flag_len:int] -> [*, bit:int | found:int]
 word iflag-bit
     "SM 0 SM2 1 SB 2 SW 3 SD 4 SQ 5 SO 6 SY 7 SZ 8 SIZE 9 ANYSIZE 10 SX 14 LONG 15 OPT 16 NOHLE 17 BND 18 MIB 19 SIB 20 VEX 21 EVEX 22 LATEVEX 23 LOCK 24 LOCK1 25"
     2swap lookup
 end
 
-#cond-value [*, cc | cc_len] -> [*, value | found]
+[*, cc:ptr | cc_len:int] -> [*, value:int | found:int]
 word cond-value
     "o 0 no 1 c 2 nc 3 z 4 nz 5 na 6 a 7 s 8 ns 9 pe 10 po 11 l 12 nl 13 ng 14 g 15 ae 3 b 2 be 6 e 4 ge 13 le 14 nae 2 nb 3 nbe 7 ne 5 nge 12 nle 15 np 11 p 10"
     2swap lookup
 end
 
-#conds [*] -> [* | sl]
 # The condition names in Python's sorted order.
+[*] -> [* | sl:ptr]
 word conds
     "o no c nc z nz na a s ns pe po l nl ng g ae b be e ge le nae nb nbe ne nge nle np p" split_ws strlist_sort
 end
 
-#imm-code [*, tok | tok_len] -> [*, code | found]
 # (octal codes written in decimal)
+[*, tok:ptr | tok_len:int] -> [*, code:int | found:int]
 word imm-code
     "ib 16 ib,u 20 iw 24 ib,s 188 iwd 28 id 32 id,s 172 iwdq 36 rel8 40 iq 44 rel16 48 rel 52 rel32 56 seg 60"
     2swap lookup
 end
 
-#plain-code [*, tok | tok_len] -> [*, code | found]
+[*, tok:ptr | tok_len:int] -> [*, code:int | found:int]
 word plain-code
     "o16 208 o32 209 odf 210 o64 212 o64nw 211 a16 200 a32 201 adf 202 a64 203 !osp 244 !asp 245 f2i 218 f3i 219 mustrep 222 mustrepne 223 rex.l 220 norexb 204 norexx 205 norexr 206 norexw 207 repe 221 nohi 213 nof3 214 norep 217 wait 225 resb 224 np 240 jcc8 248 jmp8 249 jlen 251 hlexr 185 hlenl 186 hle 187 vsibx 252 vm32x 252 vm64x 252 vsiby 253 vm32y 253 vm64y 253 vsibz 254 vm32z 254 vm64z 254"
     2swap lookup
 end
 
-#tuple-code [*, name | name_len] -> [*, code | found]
+[*, name:ptr | name_len:int] -> [*, code:int | found:int]
 word tuple-code
     dup 0 == if 2drop 0 1 ret end
     "fv 1 hv 2 fvm 3 t1s8 4 t1s16 5 t1s 6 t1f32 7 t1f64 8 t2 9 t4 10 t8 11 hvm 12 qvm 13 ovm 14 m128 15 dup 16"
     2swap lookup
 end
 
-#notice [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word notice
     "Derived from NASM's x86/insns.dat (NASM 2.16.03):
   Copyright 1996-2024 The NASM Authors - All Rights Reserved
@@ -160,8 +160,8 @@ global ev_i
 global ev_env        # smap: the parameters' values (0: none)
 global ev_fail
 
-#uncomment [*, addr | len] -> [*, addr | len]
 # The text without its /* ... */ comments (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word uncomment
     let a n in
         n strbuf_new 0
@@ -189,8 +189,8 @@ word uncomment
     end
 end
 
-#read-defines [*, addr | len] -> [*]
 # Adds the text's #define NAME BODY and #define NAME(PARAMS) BODY lines.
+[*, addr:ptr | len:int] -> [*]
 word read-defines
     uncomment
     "^#define\\s+(\\w+)(\\(([^)]*)\\))?\\s+(.+)$" REGEX_MULTILINE regex_compile
@@ -229,30 +229,30 @@ word read-defines
     end
 end
 
-#ev-c [*] -> [* | c]
 # The character at the cursor (0 at the end).
+[*] -> [* | c:int]
 word ev-c ev_i @ ev_n @ < if ev_a @ ev_i @ + u8@ else 0 end end
 
-#ev-c1 [*] -> [* | c]
 # The character after it (0 at the end).
+[*] -> [* | c:int]
 word ev-c1 ev_i @ 1 + ev_n @ < if ev_a @ ev_i @ + 1 + u8@ else 0 end end
 
-#ev-skip [*] -> [*]
+[*] -> [*]
 word ev-skip
     while ev-c dup 0 != if is_space? else drop 0 end do 1 ev_i+! end
 end
 
-#ev-adv [* | n] -> [*]
+[* | n:int] -> [*]
 word ev-adv ev_i swap ev_i @ + ! end
 
-#ev-bad [*] -> [* | 0]
+[*] -> [* | int]
 word ev-bad 1 ev_fail! 0 end
 
-#name-char? [* | c] -> [* | flag]
+[* | c:int] -> [* | bool]
 word name-char? dup is_alnum? swap 95 == or end
 
-#ev-number [*] -> [* | value]
 # A Python integer literal: decimal (no leading zero), or 0x hex.
+[*] -> [* | value:int]
 word ev-number
     ev-c 48 == ev-c1 is? [120 | 88] and if
         2 ev-adv ev_i @
@@ -274,8 +274,8 @@ word ev-number
     ev-c dup name-char? swap 46 == or if drop ev-bad end
 end
 
-#ev-args [*] -> [* | da]
 # The arguments of a call, the cursor past its (.
+[*] -> [* | da:ptr]
 word ev-args
     8 da_new
     ev-skip ev-c 41 == if 1 ev-adv ret end
@@ -292,9 +292,9 @@ word ev-args
     again
 end
 
-#ev-text [*, addr, len | env] -> [*, value | ok]
 # The text evaluated with the parameters ENV (an smap, or 0); the
 # evaluator's state is kept around it.
+[*, addr:ptr, len:int | env:ptr] -> [*, value:any | ok:bool]
 word ev-text
     ev_a @ ev_n @ ev_i @ ev_env @ ev_fail @
     let ta tn env sa sn si se sf in
@@ -305,8 +305,8 @@ word ev-text
     end
 end
 
-#ev-call [*, name, name_len | args] -> [* | value]
 # A macro's value for the arguments.
+[*, name:ptr, name_len:int | args:ptr] -> [* | value:any]
 word ev-call
     let na nn args in
         args da_len
@@ -340,8 +340,8 @@ word ev-call
     end
 end
 
-#ev-define [*, name | name_len] -> [*, value | ok]
 # A constant's value (evaluated once).
+[*, name:ptr | name_len:int] -> [*, value:any | ok:bool]
 word ev-define
     let na nn in
         gx_k @ na nn smap_find if 1 ret end
@@ -355,7 +355,7 @@ word ev-define
     end
 end
 
-#ev-name [*] -> [* | value]
+[*] -> [* | value:any]
 word ev-name
     ev_i @
     while ev-c name-char? do 1 ev-adv end
@@ -380,7 +380,7 @@ word ev-name
     end
 end
 
-#ev-primary [*] -> [* | value]
+[*] -> [* | value:any]
 word ev-primary
     ev-skip
     ev-c is_digit? if ev-number ret end
@@ -393,7 +393,7 @@ word ev-primary
     ev-bad
 end
 
-#ev-unary [*] -> [* | value]
+[*] -> [* | value:any]
 word ev-unary
     ev-skip
     ev-c 45 == if 1 ev-adv ev-unary neg ret end
@@ -402,7 +402,7 @@ word ev-unary
     ev-primary
 end
 
-#ev-term [*] -> [* | value]
+[*] -> [* | value:any]
 word ev-term
     ev-unary
     while ev-skip ev-c 42 == ev-c 37 == or ev-c 47 == or do
@@ -412,7 +412,7 @@ word ev-term
     end
 end
 
-#ev-sum [*] -> [* | value]
+[*] -> [* | value:any]
 word ev-sum
     ev-term
     while ev-skip ev-c 43 == ev-c 45 == or do
@@ -421,7 +421,7 @@ word ev-sum
     end
 end
 
-#ev-shift [*] -> [* | value]
+[*] -> [* | value:any]
 word ev-shift
     ev-sum
     while ev-skip ev-c 60 == ev-c1 60 == and ev-c 62 == ev-c1 62 == and or do
@@ -430,33 +430,33 @@ word ev-shift
     end
 end
 
-#ev-and [*] -> [* | value]
+[*] -> [* | value:any]
 word ev-and
     ev-shift
     while ev-skip ev-c 38 == ev-c1 38 != and do 1 ev-adv ev-shift band end
 end
 
-#ev-xor [*] -> [* | value]
+[*] -> [* | value:any]
 word ev-xor
     ev-and
     while ev-skip ev-c 94 == do 1 ev-adv ev-and bxor end
 end
 
-#ev-expr [*] -> [* | value]
+[*] -> [* | value:any]
 word ev-expr
     ev-xor
     while ev-skip ev-c 124 == ev-c1 124 != and do 1 ev-adv ev-xor bor end
 end
 
-#k [*, name | name_len] -> [* | value]
 # The constant's value; a name it lacks ends the run.
+[*, name:ptr | name_len:int] -> [* | value:any]
 word k
     2dup gx_k @ -rot smap_find if nip nip ret end
     drop "no constant " 2swap str_cat fail-run
 end
 
-#read-constants [*, src | src_len] -> [*]
 # The constants of SRC's include/opflags.h and include/nasm.h.
+[*, src:ptr | src_len:int] -> [*]
 word read-constants
     let sa sn in
         64 smap_new gx_k! 512 smap_new gx_defs! strlist_new gx_bodies!
@@ -482,41 +482,41 @@ global gx_codes      # dynamic array: the template's bytecode
 global gx_oppos      # dynamic array of 256: each operand letter's position
 global gx_where      # the line's number
 
-#where-fail [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word where-fail "insns.dat:" gx_where @ int>str str_cat ": " str_cat 2swap str_cat fail-run end
 
-#hex? [* | c] -> [* | flag]
 # A lowercase hex digit.
+[* | c:int] -> [* | bool]
 word hex? dup is_digit? swap is? [97..102] or end
 
-#oct? [* | c] -> [* | flag]
+[* | c:int] -> [* | bool]
 word oct? is? [48..55] end
 
-#hex2? [*, addr | len] -> [* | flag]
+[*, addr:ptr | len:int] -> [* | bool]
 word hex2? 2 != if drop 0 ret end dup u8@ hex? swap 1 + u8@ hex? and end
 
-#digits? [*, addr, len | test] -> [* | flag]
 # Whether the text is not empty and every byte passes TEST.
+[*, addr:ptr, len:int | test:ptr] -> [* | bool]
 word digits?
     let a n t in
         n 0 > n for j in j a swap + u8@ t call and end
     end
 end
 
-#op [* | c] -> [* | pos]
 # The position of operand letter C; one it lacks ends the run.
+[* | c:int] -> [* | pos:any]
 word op
     gx_oppos @ swap da_get dup ABSENT == if drop "an operand letter is missing" where-fail end
 end
 
-#op? [* | c] -> [* | flag]
+[* | c:int] -> [* | bool]
 word op? gx_oppos @ swap da_get ABSENT != end
 
-#code [* | byte] -> [*]
+[* | byte:int] -> [*]
 word code gx_codes @ swap da_push drop end
 
-#vex-fields [*, tok, tok_len | evex] -> [*, m, w, l | p]
 # The fields of a vex.SUB... (xop., evex.) token's subcodes.
+[*, tok:ptr, tok_len:int | evex:int] -> [*, m:int, w:int, l:int | p:int]
 word vex-fields
     let ta tn ev in
         -1 2 -1 0
@@ -557,8 +557,8 @@ word vex-fields
     end
 end
 
-#map-number [*, sub, sub_len | evex] -> [*, map | ok]
 # mN (and for VEX mapN): N.
+[*, sub:ptr, sub_len:int | evex:int] -> [*, map:int | ok:bool]
 word map-number
     let a n ev in
         a n "m" strip_prefix not if 2drop 0 0 ret end
@@ -567,9 +567,9 @@ word map-number
     end
 end
 
-#byte-code [*, text, text_len | relax:int] -> [*]
 # The bytecode of the template's code text, into gx_codes (insns.pl's
 # byte_code_compile).
+[*, text:ptr, text_len:int | relax:int] -> [*]
 word byte-code
     let ta tn relax in
         gx_codes @ 0 da_truncate drop
@@ -723,36 +723,36 @@ word byte-code
     end
 end
 
-#slash-digit? [*, tok | tok_len] -> [* | flag]
 # /0 ... /7.
+[*, tok:ptr | tok_len:int] -> [* | bool]
 word slash-digit?
     2 != if drop 0 ret end
     dup u8@ 47 == swap 1 + u8@ oct? and
 end
 
-#vex-tok? [*, tok | tok_len] -> [* | flag]
 # vex, xop, vex.SUB... or xop.SUB...
+[*, tok:ptr | tok_len:int] -> [* | bool]
 word vex-tok?
     let a n in
         a n is? ["vex" | "xop"] a n "vex." starts_with? or a n "xop." starts_with? or
     end
 end
 
-#hex-plus-r? [*, tok | tok_len] -> [* | flag]
 # XX+r (two hex digits).
+[*, tok:ptr | tok_len:int] -> [* | bool]
 word hex-plus-r?
     4 != if drop 0 ret end
     dup 2 hex2? swap 2 + 2 "+r" streq and
 end
 
-#backslash? [*, tok | tok_len] -> [* | flag]
 # \ and something.
+[*, tok:ptr | tok_len:int] -> [* | bool]
 word backslash?
     1 > if u8@ 92 == else drop 0 end
 end
 
-#slash-r-digit? [*, tok | tok_len] -> [* | flag]
 # /r0 ... /r7, or /Nr0 ... /Nr7 with N 0 to 3.
+[*, tok:ptr | tok_len:int] -> [* | bool]
 word slash-r-digit?
     let a n in
         n 3 == if a u8@ 47 == a 1 + u8@ 114 == and a 2 + u8@ oct? and ret end
@@ -764,9 +764,9 @@ word slash-r-digit?
     end
 end
 
-#tokens [*, text | text_len] -> [* | sl]
 # The text's tokens: split at white space, and before a / or a \ (parts of
 # the text).
+[*, text:ptr | text_len:int] -> [* | sl:ptr]
 word tokens
     let a n in
         strlist_new 0 0
@@ -787,9 +787,9 @@ word tokens
     end
 end
 
-#operand-flags [*, sb, operands, operands_len, code | code_len] -> [* | sb]
 # The operand count, then each operand's opflags and decoflags, appended
 # (insns.pl's format_insn).
+[*, sb:ptr, operands:ptr, operands_len:int, code:ptr | code_len:int] -> [* | sb:ptr]
 word operand-flags
     let sb oa on ca cn in
         oa on "void" streq if sb "0" strbuf_append ret end
@@ -843,13 +843,13 @@ word operand-flags
     end
 end
 
-#replace-colon [*, addr, len, new | new_len] -> [*, addr | len]
 # The text with each : replaced (a new string).
+[*, addr:ptr, len:int, new:ptr | new_len:int] -> [*, addr:ptr | len:int]
 word replace-colon >r >r ":" r> r> replace end
 
-#size-suffix [*, part | part_len] -> [*, part, part_len | bits]
 # The part without a final size (its whole trailing digits: 8, 16, 32, 64,
 # 80, 128, 256 or 512), and the size (0 without one).
+[*, part:ptr | part_len:int] -> [*, part:ptr, part_len:int | bits:int]
 word size-suffix
     let a n in
         n
@@ -863,9 +863,9 @@ word size-suffix
     end
 end
 
-#part-name [*, part | part_len] -> [*, addr | len]
 # insns.pl's name of an operand part: mem, imm and memory_offs spelled
 # out, XXXrm as rm_XXX, rm and reg as rm_gpr and reg_gpr.
+[*, part:ptr | part_len:int] -> [*, addr:ptr | len:int]
 word part-name
     2dup "mem" streq if 2drop "memory" ret end
     2dup "memory_offs" streq if 2drop "mem_offs" ret end
@@ -877,8 +877,8 @@ word part-name
     2dup "reg" streq if 2drop "reg_gpr" ret end
 end
 
-#l16 [*, name | name_len] -> [*, addr | len]
 # rm_xmm (ymm, zmm) as rm_xmm_l16, xmmreg as xmm_l16: without evex.
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word l16
     2dup "rm_" starts_with? over 6 == and if
         over 3 + 3 xyzmm? if "_l16" str_cat ret end
@@ -888,14 +888,14 @@ word l16
     end
 end
 
-#xyzmm? [*, addr | len] -> [* | flag]
+[*, addr:ptr | len:int] -> [* | bool]
 word xyzmm?
     3 != if drop 0 ret end
     dup u8@ is? [120 | 121 | 122] swap 1 + 2 "mm" streq and
 end
 
-#form [*, name, name_len, ops, ops_len, code, code_len, flags, flags_len | relax] -> [*]
 # One template: its table line.
+[*, name:ptr, name_len:int, ops:ptr, ops_len:int, code:ptr, code_len:int, flags:ptr, flags_len:int | relax:int] -> [*]
 word form
     let na nn oa on ca cn fa fn relax in
         "DB DW DD DQ DT DO DY DZ RESB RESW RESD RESQ REST RESO RESY RESZ INCBIN EQU" split_ws na nn strlist_contains?
@@ -938,8 +938,8 @@ word form
     end
 end
 
-#cond-forms [*, name, name_len, ops, ops_len, code, code_len, flags, flags_len | relax] -> [*]
 # The template, or with cc in its name each condition's.
+[*, name:ptr, name_len:int, ops:ptr, ops_len:int, code:ptr, code_len:int, flags:ptr, flags_len:int | relax:int] -> [*]
 word cond-forms
     let na nn oa on ca cn fa fn relax in
         na nn "cc" index_of
@@ -966,12 +966,12 @@ word cond-forms
     end
 end
 
-#word-char? [* | c] -> [* | flag]
+[* | c:int] -> [* | bool]
 word word-char? name-char? end
 
-#cond-code [*, code, code_len | cond] -> [*, addr | len]
 # The code with its first XX+c (two hex digits, a word of their own) as
 # XX xor the condition (a new string).
+[*, code:ptr, code_len:int | cond:int] -> [*, addr:ptr | len:int]
 word cond-code
     let a n cv in
         0
@@ -995,9 +995,9 @@ word cond-code
     end
 end
 
-#relaxed-forms [*, name, name_len, ops, ops_len, code, code_len, flags | flags_len] -> [*]
 # The template, and with its starred operands left out each form of it
 # (relax: the operands left out).
+[*, name:ptr, name_len:int, ops:ptr, ops_len:int, code:ptr, code_len:int, flags:ptr | flags_len:int] -> [*]
 word relaxed-forms
     let na nn oa on ca cn fa fn in
         na nn oa on ca cn fa fn 0 cond-forms
@@ -1027,8 +1027,8 @@ word relaxed-forms
     end
 end
 
-#skip-ws [*, addr, len | i] -> [* | i]
 # The index of the first byte from i that is not white space.
+[*, addr:ptr, len:int | i:int] -> [* | i:int]
 word skip-ws
     let a n i in
         i
@@ -1036,8 +1036,8 @@ word skip-ws
     end
 end
 
-#skip-field [*, addr, len | i] -> [* | i]
 # The index of the first white space byte from i.
+[*, addr:ptr, len:int | i:int] -> [* | i:int]
 word skip-field
     let a n i in
         i
@@ -1045,9 +1045,9 @@ word skip-field
     end
 end
 
-#insn-line [*, line | line_len] -> [*]
 # A line of insns.dat: its templates' table lines.  Its fields: a name,
 # the operands, the code (a field, or [...] with spaces) and the flags.
+[*, line:ptr | line_len:int] -> [*]
 word insn-line
     trim
     dup 0 == if 2drop ret end
@@ -1084,8 +1084,8 @@ word insn-line
     end
 end
 
-#read-table [*, src | src_len] -> [*]
 # The table of SRC's x86/insns.dat, into gx_table.
+[*, src:ptr | src_len:int] -> [*]
 word read-table
     "x86/insns.dat" path_join file_read not if "cannot read x86/insns.dat" fail-run end
     lines
@@ -1101,8 +1101,8 @@ end
 #  The registers (x86/regs.dat) and the texts
 # ---------------------------------------------------------------------------
 
-#registers [*, sb, src | src_len] -> [* | sb]
 # "NAME OPFLAGS NUMBER\\n" (the \n a backslash and an n) for each register NASM knows.
+[*, sb:ptr, src:ptr | src_len:int] -> [* | sb:ptr]
 word registers
     let sb sa sn in
         sa sn "x86/regs.dat" path_join file_read not if "cannot read x86/regs.dat" fail-run end
@@ -1139,8 +1139,8 @@ word registers
     end
 end
 
-#reg-range [*, name | name_len] -> [*, prefix, prefix_len, from, to, suffix, suffix_len | ok]
 # NAME as LETTERS FROM - TO LETTERS (xmm0-31: xmm, 0, 31, ""), or ok 0.
+[*, name:ptr | name_len:int] -> [*, prefix:ptr|0, prefix_len:int, from:int, to:int, suffix:ptr, suffix_len:int | ok:bool]
 word reg-range
     let a n in
         0
@@ -1170,20 +1170,20 @@ word reg-range
     end
 end
 
-#by-mnemonic [*, p | q] -> [* | order]
 # The order of the lines at two entries of a list of strings by their first
 # words.
+[*, p:ptr | q:ptr] -> [* | order:int]
 word by-mnemonic
     let p q in
         p @ dup p 8 + @ " " index_of 1 + q @ dup q 8 + @ " " index_of 1 + strcmp
     end
 end
 
-#table-text [*, src | src_len] -> [*, addr | len]
 # The lines of selfhost/l2s_ssa_c.sl that set the texts: the registers
 # (x86_reg_text), then NASM's license notice as a comment, then the
 # templates (x86_table_text), a literal each, the entries cut by \n
 # escapes (a backslash and an n).  --check requires all of it.
+[*, src:ptr | src_len:int] -> [*, addr:ptr | len:int]
 word table-text
     let sa sn in
         65536 strbuf_new

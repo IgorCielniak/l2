@@ -19,8 +19,8 @@ import gvars.sl
 import http.sl
 import http_async.sl
 
-#show_crlf [*, addr | len] -> [*]
 # Prints the bytes with each carriage return as "\r", and a newline.
+[*, addr:ptr | len:int] -> [*]
 word show_crlf
     for
         dup u8@ dup 13 == if drop "\\r" write_buf else putc end
@@ -29,9 +29,9 @@ word show_crlf
     drop cr
 end
 
-#feed [*, req, addr | len] -> [*]
 # Copies the bytes into the request's room (as a read would) and counts
 # them.
+[*, req:ptr, addr:ptr | len:int] -> [*]
 word feed
     let req a n in
         req http_room drop a n memcpy 2drop
@@ -39,16 +39,16 @@ word feed
     end
 end
 
-#state [* | req] -> [*]
 # Prints the room left, http_wants_more? and http_headers_done?.
+[* | req:ptr] -> [*]
 word state
     dup http_room nip puti 32 putc
     dup http_wants_more? puti 32 putc
     http_headers_done? puti cr
 end
 
-#fields [* | req] -> [*]
 # Prints the method, the path and the query, separated by "|".
+[* | req:ptr] -> [*]
 word fields
     dup http_method write_buf 124 putc
     dup http_path write_buf 124 putc
@@ -92,9 +92,9 @@ word reading
     end
 end
 
-#line [*, req, addr | len] -> [*]
 # Makes the bytes the request read and prints what
 # http_parse_request_line makes of them.
+[*, req:ptr, addr:ptr | len:int] -> [*]
 word line
     let req a n in
         req http_request_reset
@@ -105,8 +105,8 @@ word line
     end
 end
 
-#length [*, req, addr | len] -> [*]
 # Prints the Content-Length of a request with the given headers.
+[*, req:ptr, addr:ptr | len:int] -> [*]
 word length
     let req a n in
         req http_request_reset
@@ -176,9 +176,9 @@ end
 global server_fd
 global client_fd
 
-#server [*] -> [*]
 # Reads the request, answers it, then sends a second response built by
 # hand; then closes its end.
+[*] -> [*]
 word server
     256 http_request_new
     let req in
@@ -191,9 +191,9 @@ word server
     end
 end
 
-#client [*] -> [*]
 # Sends a request in two pieces, letting the server run between them,
 # then reads everything until the server closes.
+[*] -> [*]
 word client
     client_fd @ "GET /hello?who=" async_write_all 0 < if "write failed" puts end
     yield
@@ -212,8 +212,8 @@ word client
     client_fd @ sock_close
 end
 
-#eof [*] -> [*]
 # http_read_async on a socket whose peer closed before sending anything.
+[*] -> [*]
 word eof
     64 http_request_new
     let req in

@@ -3,7 +3,7 @@ import stdlib.sl
 # `when` guards of a runtime match get a copy of the value (one cell, two
 # for a string) and must leave one flag: these leave too much.
 
-#large [* | n] -> [*]
+[* | n:int] -> [*]
 word large
     match
         [*] when dup 100 > => "large" puts
@@ -11,7 +11,7 @@ word large
     end
 end
 
-#short [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word short
     match
         ["hi"] => "hello" puts
@@ -21,7 +21,7 @@ word short
 end
 
 # These are right: no warning.
-#fine [* | n] -> [*]
+[* | n:int] -> [*]
 word fine
     match
         [*] when 100 > => "large" puts

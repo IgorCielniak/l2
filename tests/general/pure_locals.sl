@@ -3,15 +3,15 @@ import stdlib.sl
 # pure words read and write their locals' cells with a string or here
 # pushed between the local's address and the @ or !: no memory access.
 
-#rd [* | x] -> [* | x]
+[* | int] -> [* | int]
 word rd let x in &x "abc" 2drop @ end end
 pure
 
-#wr [* | x] -> [* | y]
+[* | int] -> [* | y:int]
 word wr let x in 5 "abc" 2drop x! x end end
 pure
 
-#hr [* | x] -> [* | x]
+[* | int] -> [* | int]
 word hr let x in &x here 2drop @ end end
 pure
 

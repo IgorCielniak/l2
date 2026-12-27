@@ -6,9 +6,9 @@ import stdlib.sl
 import linux.sl
 import poll.sl
 
-#events [*, ep | buf] -> [*]
 # Polls without waiting and prints how many events there were and the
 # first one's events and data.
+[*, ep:Fd | buf:ptr] -> [*]
 word events
     let ep buf in
         ep buf 4 0 poller_wait

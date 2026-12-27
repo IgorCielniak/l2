@@ -10,7 +10,7 @@
 #   sb vs c vals_source                 # as L2 code: 3 "a" ... Point.size alloc
 #
 # It is what `l2 fuzz` (fuzz.sl) finds its inputs with.  An item of
-# `values ( ... )` is NAME:KIND as in an effect comment, or NAME:LO..HI for an
+# `values ( ... )` is NAME:KIND as in an effect, or NAME:LO..HI for an
 # integer from LO to HI.  What each kind gives:
 #
 #   int, byte, flag, a kind over int   0, 1, -1, the limits, numbers of any size
@@ -101,8 +101,8 @@ end
 #  What the values are made from
 # ---------------------------------------------------------------------------
 
-#vals_new [* | max_text:int] -> [* | own vs:Vals]
 # Nothing yet; texts will have at most max_text bytes.
+[* | max_text:int] -> [* | own vs:Vals]
 word vals_new
     Vals.size halloc dup Vals.size memzero as Vals
     let max vs:Vals in
@@ -112,15 +112,15 @@ word vals_new
     end
 end
 
-#vals_part [*, vs:Vals | i:int] -> [* | part:ValPart]
+[*, vs:Vals | i:int] -> [* | part:ValPart]
 word vals_part swap Vals.parts@ swap da_get as ValPart end
 
-#vals_len [* | vs:Vals] -> [* | n:int]
 # How many parts there are (a struct is one, and each of its fields).
+[* | vs:Vals] -> [* | n:int]
 word vals_len Vals.parts@ da_len end
 
-#__vl_add [*, vs:Vals, name:ptr, name_len:int | kind:int] -> [*, vs:Vals | part:ValPart]
 # A new part: on the stack, or for vals_in to place.
+[*, vs:Vals, name:ptr, name_len:int | kind:int] -> [*, vs:Vals | part:ValPart]
 word __vl_add
     ValPart.size halloc dup ValPart.size memzero as ValPart
     let vs:Vals n nn k t:ValPart in
@@ -131,36 +131,36 @@ word __vl_add
     end
 end
 
-#__vl_pool [*, vs:Vals, part:ValPart | room:int] -> [*]
 # Room in a case for the part's bytes, room at most.
+[*, vs:Vals, part:ValPart | room:int] -> [*]
 word __vl_pool
     let vs:Vals t:ValPart room in
         room t.room! vs.pool@ t.pool! vs.pool@ room + 7 + -8 band vs.pool!
     end
 end
 
-#vals_int [*, vs:Vals, name:str, lo:int | hi:int] -> [* | vs:Vals]
+[*, vs:Vals, name:str, lo:int | hi:int] -> [* | vs:Vals]
 word vals_int
     let vs:Vals n nn lo hi in
         vs n nn VAL_INT __vl_add let t:ValPart in lo t.lo! hi t.hi! end
     end
 end
 
-#vals_float [*, vs:Vals | name:str] -> [* | vs:Vals]
+[*, vs:Vals | name:str] -> [* | vs:Vals]
 word vals_float VAL_FLOAT __vl_add drop end
 
-#vals_any [*, vs:Vals | name:str] -> [* | vs:Vals]
+[*, vs:Vals | name:str] -> [* | vs:Vals]
 word vals_any VAL_ANY __vl_add drop end
 
-#vals_choice [*, vs:Vals | name:str] -> [* | vs:Vals]
 # One of the options vals_option adds after it.
+[*, vs:Vals | name:str] -> [* | vs:Vals]
 word vals_choice VAL_CHOICE __vl_add let vs:Vals t:ValPart in vs.options@ da_len t.opts! vs end end
 
-#vals_bits [*, vs:Vals | name:str] -> [* | vs:Vals]
 # Any of the options vals_option adds after it, or'ed.
+[*, vs:Vals | name:str] -> [* | vs:Vals]
 word vals_bits VAL_BITS __vl_add let vs:Vals t:ValPart in vs.options@ da_len t.opts! vs end end
 
-#vals_option [*, vs:Vals, value:int | name:str] -> [* | vs:Vals]
+[*, vs:Vals, value:int | name:str] -> [* | vs:Vals]
 word vals_option
     let vs:Vals v n nn in
         vs.options@ v da_push n da_push nn da_push vs.options!
@@ -169,22 +169,22 @@ word vals_option
     end
 end
 
-#vals_text [*, vs:Vals | name:str] -> [* | vs:Vals]
+[*, vs:Vals | name:str] -> [* | vs:Vals]
 word vals_text VAL_TEXT __vl_add over Vals.max_text@ let vs:Vals t room in vs t room __vl_pool vs end end
 
-#vals_fd [*, vs:Vals | name:str] -> [* | vs:Vals]
+[*, vs:Vals | name:str] -> [* | vs:Vals]
 word vals_fd VAL_FD __vl_add over Vals.max_text@ let vs:Vals t room in vs t room __vl_pool vs end end
 
-#vals_bytes [*, vs:Vals, name:str | size:int] -> [* | vs:Vals]
 # Bytes in a struct, always size of them.
+[*, vs:Vals, name:str | size:int] -> [* | vs:Vals]
 word vals_bytes
     let vs:Vals n nn size in
         vs n nn VAL_BYTES __vl_add size __vl_pool vs
     end
 end
 
-#vals_struct [*, vs:Vals, name:str, type:str, size:int | may_nil:flag] -> [* | vs:Vals]
 # A struct's address; the parts up to vals_end are its fields.
+[*, vs:Vals, name:str, type:str, size:int | may_nil:bool] -> [* | vs:Vals]
 word vals_struct
     let vs:Vals n nn ty tn size mnil in
         vs n nn VAL_STRUCT __vl_add
@@ -194,16 +194,16 @@ word vals_struct
     end
 end
 
-#vals_open [* | vs:Vals] -> [* | vs:Vals]
 # What follows is in the struct added last.
+[* | vs:Vals] -> [* | vs:Vals]
 word vals_open
     let vs:Vals in
         vs vals_len 1 - vs.open! -1 vs.now_case! vs
     end
 end
 
-#vals_end [* | vs:Vals] -> [* | vs:Vals]
 # The struct has no more fields.
+[* | vs:Vals] -> [* | vs:Vals]
 word vals_end
     let vs:Vals in
         vs vs.open@ vals_part let t:ValPart in t.owner@ vs.open! t.of_case@ vs.now_case! end
@@ -211,8 +211,8 @@ word vals_end
     end
 end
 
-#vals_case_of [*, vs:Vals | n:int] -> [* | vs:Vals]
 # What follows belongs to case n of the open variant.
+[*, vs:Vals | n:int] -> [* | vs:Vals]
 word vals_case_of
     let vs:Vals n in
         n vs.now_case!
@@ -221,9 +221,9 @@ word vals_case_of
     end
 end
 
-#vals_in [*, vs:Vals, offset:int, width:int | word:str] -> [* | vs:Vals]
 # The part added last is in the open struct, at the offset; word is its
 # field's: Point.x.
+[*, vs:Vals, offset:int, width:int | word:str] -> [* | vs:Vals]
 word vals_in
     let vs:Vals off width w wn in
         vs vs vals_len 1 - vals_part let t:ValPart in
@@ -233,12 +233,12 @@ word vals_in
     end
 end
 
-#vals_elem [*, vs:Vals | i:int] -> [* | vs:Vals]
 # It is element i of the array its word names.
+[*, vs:Vals | i:int] -> [* | vs:Vals]
 word vals_elem let vs:Vals i in vs vs vals_len 1 - vals_part i ValPart.index! vs end end
 
-#vals_len_at [*, vs:Vals, offset:int | word:str] -> [* | vs:Vals]
 # Its length (a text's) is there in the struct; word is that field's.
+[*, vs:Vals, offset:int | word:str] -> [* | vs:Vals]
 word vals_len_at
     let vs:Vals off w wn in
         vs vs vals_len 1 - vals_part let t:ValPart in off t.len_at! w t.type! wn t.type_len! end
@@ -246,24 +246,24 @@ word vals_len_at
     end
 end
 
-#vals_try_text [*, vs:Vals | s:str] -> [* | vs:Vals]
 # A text to put into texts: one the program compares with.
+[*, vs:Vals | s:str] -> [* | vs:Vals]
 word vals_try_text let vs:Vals a n in vs.words@ a da_push n da_push vs.words! vs end end
 
-#__vl_known [*, list:ptr | rng:ptr] -> [*, list:ptr | i:int]
 # One of the list's numbers or texts: half the time one of the first 8, which
 # are the word's own when `l2 fuzz` gives them.
+[*, list:ptr | rng:ptr] -> [*, list:ptr | i:int]
 word __vl_known
     let list rng in
         list rng list da_len rng 2 rng_below if 8 min end rng_below
     end
 end
 
-#vals_try_number [*, vs:Vals | n:int] -> [* | vs:Vals]
+[*, vs:Vals | n:int] -> [* | vs:Vals]
 word vals_try_number let vs:Vals n in vs.numbers@ n da_push vs.numbers! vs end end
 
-#vals_find [*, vs:Vals | name:str] -> [* | i:int]
 # The part of that name, -1 when there is none.
+[*, vs:Vals | name:str] -> [* | i:int]
 word vals_find
     let vs:Vals n nn in
         vs vals_len for i in
@@ -273,7 +273,7 @@ word vals_find
     end
 end
 
-#vals_free [* | vs:Vals] -> [*]
+[* | vs:Vals] -> [*]
 word vals_free
     let vs:Vals in
         vs vals_len for i in vs i vals_part hfree end
@@ -290,29 +290,29 @@ end
 # option's number, a text's length, a struct's case, or for one that may be
 # nil 0 and the case + 1), then the texts' bytes.
 
-#vals_case_size [* | vs:Vals] -> [* | bytes:int]
+[* | vs:Vals] -> [* | bytes:int]
 word vals_case_size dup vals_len 8 * swap Vals.pool@ + end
 
-#vals_case [* | vs:Vals] -> [* | own c:ptr]
 # Room for a case, all of it 0 (free it with hfree).
+[* | vs:Vals] -> [* | own c:ptr]
 word vals_case vals_case_size dup halloc dup rot memzero end
 
-#_vals_cell [*, c:ptr | i:int] -> [* | p:ptr]
+[*, c:ptr | i:int] -> [* | p:ptr]
 word _vals_cell 8 * + end
 
-#vals_bytes_at [*, vs:Vals, c:ptr | i:int] -> [* | s:str]
 # The bytes of part i, a text, in the case.
+[*, vs:Vals, c:ptr | i:int] -> [* | s:str]
 word vals_bytes_at
     let vs:Vals c i in
         c vs vals_len 8 * + vs i vals_part ValPart.pool@ + c i _vals_cell @
     end
 end
 
-#__vl_textual? [* | part:ValPart] -> [* | flag:flag]
+[* | part:ValPart] -> [* | bool]
 word __vl_textual? ValPart.kind@ is? [VAL_TEXT | VAL_BYTES | VAL_FD] end
 
-#vals_copy [*, vs:Vals, to:ptr | from:ptr] -> [*]
 # The case FROM in the room of another one.
+[*, vs:Vals, to:ptr | from:ptr] -> [*]
 word vals_copy
     let vs:Vals to from in
         to from vs vals_len 8 * memcpy 2drop
@@ -326,9 +326,9 @@ word vals_copy
     end
 end
 
-#vals_there? [*, vs:Vals, c:ptr | i:int] -> [* | flag:flag]
 # Whether part i is used in the case: not in a struct that is nil, nor a
 # field of another case than the variant has.
+[*, vs:Vals, c:ptr | i:int] -> [* | bool]
 word vals_there?
     let vs:Vals c i in
         begin
@@ -353,20 +353,20 @@ end
 #  Random values
 # ---------------------------------------------------------------------------
 
-#__vl_odds [*, rng:ptr | n:int] -> [* | flag:flag]
 # Once in n times 1.
+[*, rng:ptr | n:int] -> [* | bool]
 word __vl_odds rng_below 0 == end
 
-#__vl_fit [*, x:int, lo:int, hi:int | rng:ptr] -> [* | x:int]
 # x when it is from lo to hi, else a random one that is.
+[*, x:int, lo:int, hi:int | rng:ptr] -> [* | x:int]
 word __vl_fit
     let x lo hi rng in
         x lo >= x hi <= and if x else rng lo hi rng_range end
     end
 end
 
-#__vl_number [*, vs:Vals | rng:ptr] -> [* | x:int]
 # Any number: a special one, one to try, or one of random size.
+[*, vs:Vals | rng:ptr] -> [* | int]
 word __vl_number
     let vs:Vals rng in
         rng 8 rng_below let k in
@@ -392,8 +392,8 @@ word __vl_number
 end
 wrapping
 
-#__vl_real [*, vs:Vals | rng:ptr] -> [* | bits]
 # Any double.
+[*, vs:Vals | rng:ptr] -> [* | bits:any]
 word __vl_real
     let vs:Vals rng in
         rng 4 rng_below let k in
@@ -414,9 +414,9 @@ word __vl_real
     end
 end
 
-#__vl_rune [*, rng:ptr | to:ptr] -> [* | n:int]
 # A character of 1 to 4 bytes of UTF-8 written there, or bytes that are none:
 # n of them.
+[*, rng:ptr | to:ptr] -> [* | n:int]
 word __vl_rune
     let rng to in
         rng 12 rng_below match
@@ -436,8 +436,8 @@ word __vl_rune
     end
 end
 
-#__vl_piece [*, vs:Vals, rng:ptr, to:ptr | room:int] -> [* | n:int]
 # Some bytes to put into a text, written at to (room of them, 32 or more): n.
+[*, vs:Vals, rng:ptr, to:ptr | room:int] -> [* | n:int]
 word __vl_piece
     let vs:Vals rng to room in
         rng 10 rng_below let k in
@@ -466,8 +466,8 @@ word __vl_piece
     end
 end
 
-#__vl_write [*, vs:Vals, rng:ptr, to:ptr | room:int] -> [* | n:int]
 # A random text of at most room bytes at to: its length.
+[*, vs:Vals, rng:ptr, to:ptr | room:int] -> [* | n:int]
 word __vl_write
     let vs:Vals rng to room in
         room 0 == rng 10 __vl_odds or if 0 ret end
@@ -498,8 +498,8 @@ word __vl_write
     end
 end
 
-#__vl_draw_part [*, vs:Vals, c:ptr, rng:ptr | i:int] -> [*]
 # A new value for part i.
+[*, vs:Vals, c:ptr, rng:ptr | i:int] -> [*]
 word __vl_draw_part
     let vs:Vals cs rng i in
         vs i vals_part cs i _vals_cell let t:ValPart p in
@@ -527,17 +527,17 @@ word __vl_draw_part
     end
 end
 
-#vals_draw [*, vs:Vals, c:ptr | rng:ptr] -> [*]
 # A new random case.
+[*, vs:Vals, c:ptr | rng:ptr] -> [*]
 word vals_draw
     let vs:Vals c rng in
         vs vals_len for i in vs c rng i __vl_draw_part end
     end
 end
 
-#__vl_edit [*, vs:Vals, rng:ptr, a:ptr, n:int, room:int, o:ptr | on:int] -> [* | n:int]
 # The text of n bytes at a changed in one place; o (on bytes) is another
 # text to take a part from: its new length.
+[*, vs:Vals, rng:ptr, a:ptr, n:int, room:int, o:ptr | on:int] -> [* | n:int]
 word __vl_edit
     let vs:Vals rng a n room o on in
         n 0 == if vs rng a room __vl_write ret end
@@ -594,8 +594,8 @@ word __vl_edit
     end
 end
 
-#__vl_near [*, vs:Vals, c:ptr, rng:ptr | v:int] -> [* | v:int]
 # A number near v, or a length of a text of the case.
+[*, vs:Vals, c:ptr, rng:ptr | v:int] -> [* | v:int]
 word __vl_near
     let vs:Vals c rng v in
         rng 6 rng_below match
@@ -613,8 +613,8 @@ word __vl_near
 end
 wrapping
 
-#vals_mutate [*, vs:Vals, c:ptr, rng:ptr | other:ptr] -> [*]
 # The case changed in one place or a few; other is a case to take parts from.
+[*, vs:Vals, c:ptr, rng:ptr | other:ptr] -> [*]
 word vals_mutate
     let vs:Vals cs rng other in
         vs vals_len 0 == if ret end
@@ -659,9 +659,9 @@ end
 const __VL_PAGE 4096
 const __VL_CANARY 0xa5a5a5a5a5a5a5a5
 
-#_vals_map [* | vs:Vals] -> [*]
 # The pages of the texts and structs: for each its room and a page no access
 # is allowed to.  They are shared with the processes forked from this one.
+[* | vs:Vals] -> [*]
 word _vals_map
     let vs:Vals in
         __VL_PAGE
@@ -691,8 +691,8 @@ word _vals_map
     end
 end
 
-#__vl_pipe [*, addr:ptr | len:int] -> [* | fd:Fd]
 # The reading end of a pipe with the bytes in it, its writing end closed.
+[*, addr:ptr | len:int] -> [* | fd:Fd]
 word __vl_pipe
     let a n in
         open_pipe let r w in
@@ -702,11 +702,11 @@ word __vl_pipe
     end
 end
 
-#vals_pipe [* | s:str] -> [* | fd:Fd]
 # A descriptor to read the text from (a pipe, whose other end is closed).
+[* | s:str] -> [* | fd:Fd]
 word vals_pipe __vl_pipe end
 
-#__vl_store [*, at:ptr, width:int | v] -> [*]
+[*, at:ptr, width:int | v:int] -> [*]
 word __vl_store
     let at w v in
         w match
@@ -716,8 +716,8 @@ word __vl_store
     end
 end
 
-#vals_value [*, vs:Vals, c:ptr | i:int] -> [* | v]
 # The number of part i, a number or some options.
+[*, vs:Vals, c:ptr | i:int] -> [* | v:any]
 word vals_value
     let vs:Vals c i in
         vs i vals_part c i _vals_cell @ let t:ValPart v in
@@ -730,9 +730,9 @@ word vals_value
     end
 end
 
-#vals_place [*, vs:Vals | c:ptr] -> [*]
 # Where the case's texts and structs are once built (at@), without writing
 # anything.
+[*, vs:Vals | c:ptr] -> [*]
 word vals_place
     let vs:Vals c in
         vs.memory@ 0 == if vs _vals_map end
@@ -748,9 +748,9 @@ word vals_place
     end
 end
 
-#vals_build [*, vs:Vals | c:ptr] -> [*]
 # The case's texts and structs made in the memory, and the cells of the values
 # (vs.args@, vs.cells@ of them, the first one first).
+[*, vs:Vals | c:ptr] -> [*]
 word vals_build
     let vs:Vals c in
         vs c vals_place
@@ -793,8 +793,8 @@ word vals_build
     end
 end
 
-#vals_close [* | vs:Vals] -> [*]
 # Closes the pipes vals_build opened.
+[* | vs:Vals] -> [*]
 word vals_close
     let vs:Vals in
         vs vals_len for i in
@@ -805,9 +805,9 @@ word vals_close
     end
 end
 
-#vals_damage [* | vs:Vals] -> [* | i:int]
 # The part before whose start something was written since vals_build (-1:
 # none).
+[* | vs:Vals] -> [* | i:int]
 word vals_damage
     let vs:Vals in
         vs vals_len for i in
@@ -821,8 +821,8 @@ word vals_damage
     end
 end
 
-#vals_changed? [*, vs:Vals, c:ptr | i:int] -> [* | flag:flag]
 # Whether the bytes of part i, a text, are not the case's any more.
+[*, vs:Vals, c:ptr | i:int] -> [* | bool]
 word vals_changed?
     let vs:Vals c i in
         vs i vals_part ValPart.at@ let at in
@@ -832,8 +832,8 @@ word vals_changed?
     end
 end
 
-#vals_push [*, vs:Vals | c:ptr] -> [*, values ...]
 # The values themselves on the stack, their memory made.
+[*, vs:Vals | c:ptr] -> [*, values ...]
 word vals_push
     let vs:Vals c in
         vs c vals_build
@@ -841,9 +841,9 @@ word vals_push
     end
 end
 
-#vals_owner [*, vs:Vals | addr] -> [* | i:int]
 # The part an address belongs to: in it, or in the page after its end or
 # before its start (-1: none).
+[*, vs:Vals | addr:ptr] -> [* | i:int]
 word vals_owner
     let vs:Vals a in
         vs vals_len for i in
@@ -871,9 +871,9 @@ struct __VlShrink
     field tries i64
 end
 
-#__vl_try [* | s:__VlShrink] -> [* | kept:flag]
 # Asks for the case tried: when it fails too, it is the case from now on;
 # else it is made as that one again.
+[* | s:__VlShrink] -> [* | kept:bool]
 word __vl_try
     let s:__VlShrink in
         1 s.tries+!
@@ -885,8 +885,8 @@ word __vl_try
     end
 end
 
-#__vl_shrink_int [*, s:__VlShrink, i:int | to:int] -> [* | better:flag]
 # Part i nearer to a number: that one, else half the way, a quarter ...
+[*, s:__VlShrink, i:int | to:int] -> [* | better:bool]
 word __vl_shrink_int
     let s:__VlShrink i to in
         s.best@ i _vals_cell @ to - 0 let d better in
@@ -904,8 +904,8 @@ word __vl_shrink_int
 end
 wrapping
 
-#__vl_shrink_text [*, s:__VlShrink | i:int] -> [* | better:flag]
 # Text i without parts of it, the large ones first, then with plainer bytes.
+[*, s:__VlShrink | i:int] -> [* | better:bool]
 word __vl_shrink_text
     let s:__VlShrink i in
         s.vs@ s.cand@ i vals_bytes_at drop s.best@ i _vals_cell @ 0
@@ -939,7 +939,7 @@ word __vl_shrink_text
     end
 end
 
-#__vl_shrink_part [*, s:__VlShrink | i:int] -> [* | better:flag]
+[*, s:__VlShrink | i:int] -> [* | better:bool]
 word __vl_shrink_part
     let s:__VlShrink i in
         s.vs@ i vals_part s.best@ i _vals_cell @ s.cand@ i _vals_cell
@@ -994,8 +994,8 @@ word __vl_shrink_part
     end
 end
 
-#vals_memory? [* | vs:Vals] -> [* | flag:flag]
 # Whether a value is memory, which the word may change.
+[* | vs:Vals] -> [* | bool]
 word vals_memory?
     let vs:Vals in
         vs vals_len for i in
@@ -1005,9 +1005,9 @@ word vals_memory?
     end
 end
 
-#vals_shrink [*, vs:Vals, c:ptr | fails:ptr] -> [* | tries:int]
-# Makes the case smaller while `fails` ([* | c:ptr] -> [* | flag:flag]) says
+# Makes the case smaller while `fails` ([* | c:ptr] -> [* | bool]) says
 # 1 for a smaller one; how often it was asked.
+[*, vs:Vals, c:ptr | fails:ptr] -> [* | tries:int]
 word vals_shrink
     let vs:Vals c fails in
         __VlShrink.size halloc as __VlShrink vs vals_case
@@ -1027,9 +1027,9 @@ end
 #  Values as text
 # ---------------------------------------------------------------------------
 
-#vals_quote [*, sb:ptr | s:str] -> [* | sb:ptr]
 # The text as L2 source: a string literal.  Control bytes are escapes, and so
 # are the bytes above 127 of a text that is no UTF-8.
+[*, sb:ptr | s:str] -> [* | sb:ptr]
 word vals_quote
     let sb a n in
         a n utf8_valid? let text in
@@ -1054,8 +1054,8 @@ word vals_quote
     end
 end
 
-#__vl_real_text [*, sb:ptr | bits] -> [* | sb:ptr]
 # A double as source: its bits for one no literal gives.
+[*, sb:ptr | bits:any] -> [* | sb:ptr]
 word __vl_real_text
     let sb x in
         x fnan? x finf? or x 0x8000000000000000 == or if sb "0x" strbuf_append x as int strbuf_append_hex ret end
@@ -1064,8 +1064,8 @@ word __vl_real_text
     end
 end
 
-#__vl_name [*, sb:ptr | part:ValPart] -> [* | sb:ptr]
 # The name of a struct's local: p.next is p_next.
+[*, sb:ptr | part:ValPart] -> [* | sb:ptr]
 word __vl_name
     let sb t:ValPart in
         t.name_len@ for i in t.name@ i + u8@ dup is_alnum? not if drop '_' end sb swap strbuf_append_char drop end
@@ -1073,8 +1073,8 @@ word __vl_name
     end
 end
 
-#__vl_value_text [*, sb:ptr, vs:Vals, c:ptr | i:int] -> [* | sb:ptr]
 # One value as source.
+[*, sb:ptr, vs:Vals, c:ptr | i:int] -> [* | sb:ptr]
 word __vl_value_text
     let sb vs:Vals c i in
         vs i vals_part c i _vals_cell @ let t:ValPart v in
@@ -1103,8 +1103,8 @@ word __vl_value_text
     end
 end
 
-#__vl_shown? [*, vs:Vals, c:ptr | i:int] -> [* | flag:flag]
 # A struct of the case that is there and not nil.
+[*, vs:Vals, c:ptr | i:int] -> [* | bool]
 word __vl_shown?
     let vs:Vals c i in
         vs i vals_part let t:ValPart in
@@ -1115,8 +1115,8 @@ word __vl_shown?
     end
 end
 
-#__vl_zero? [*, vs:Vals, c:ptr | i:int] -> [* | flag:flag]
 # A field that is 0, as new memory has it.
+[*, vs:Vals, c:ptr | i:int] -> [* | bool]
 word __vl_zero?
     let vs:Vals c i in
         vs i vals_part ValPart.kind@ let k in
@@ -1128,12 +1128,12 @@ word __vl_zero?
     end
 end
 
-#__vl_break [* | sb:ptr] -> [* | sb:ptr]
 # What is written next goes on a line of its own.
+[* | sb:ptr] -> [* | sb:ptr]
 word __vl_break "\n        " strbuf_append end
 
-#__vl_field_text [*, sb:ptr, vs:Vals, c:ptr | i:int] -> [* | sb:ptr]
 # The code that writes a field: `p 3 Point.x!`.
+[*, sb:ptr, vs:Vals, c:ptr | i:int] -> [* | sb:ptr]
 word __vl_field_text
     let sb vs:Vals c i in
         vs i vals_part let t:ValPart in
@@ -1154,7 +1154,6 @@ word __vl_field_text
     end
 end
 
-#vals_source [*, sb:ptr, vs:Vals, c:ptr | call:str] -> [* | sb:ptr]
 # The case as source, then CALL (the words that take the values):
 # `"ab" 3 find`, and for a struct
 #   Point.size alloc as Point let p in
@@ -1164,6 +1163,7 @@ end
 # Fields that are 0 are not written.  When the case is built and the word ran,
 # a text it changed is given as a copy (`str_copy`); a part with edge@ 1
 # ends where a page starts that no access is allowed to (edge_copy).
+[*, sb:ptr, vs:Vals, c:ptr | call:str] -> [* | sb:ptr]
 word vals_source
     let sb vs:Vals c w wn in
         0 vs vals_len for i in
@@ -1210,10 +1210,10 @@ word vals_source
     end
 end
 
-#vals_show [*, sb:ptr, vs:Vals, cells:ptr | from:Vals] -> [* | sb:ptr]
 # The values the cells are, read from the memory they lead to:
 # `rest = "b", n = 3`.  An address in the memory of from's values (0: none)
 # is told by their name; another one is no more than "an address".
+[*, sb:ptr, vs:Vals, cells:ptr | from:Vals] -> [* | sb:ptr]
 word vals_show
     let sb vs:Vals cells from in
         0 let k in
@@ -1274,9 +1274,9 @@ word vals_show
     end
 end
 
-#edge_alloc [* | size:int] -> [* | p:ptr]
 # Zeroed bytes that end (but for up to 7) where a page starts that no access
 # is allowed to, for a test: what reads or writes past them crashes.
+[* | size:int] -> [* | p:ptr]
 word edge_alloc
     let n in
         n __VL_PAGE 1 - + __VL_PAGE / __VL_PAGE * dup __VL_PAGE + map_alloc let room p in
@@ -1286,8 +1286,8 @@ word edge_alloc
     end
 end
 
-#edge_copy [* | s:str] -> [* | s:str]
 # A copy of the text that ends right there.
+[* | s:str] -> [* | s:str]
 word edge_copy
     let a n in
         n 7 + -8 band edge_alloc n 7 + -8 band + n - let p in
@@ -1306,16 +1306,16 @@ end
 # leaves: a cell nobody knows is no error), "error" the first error (nil:
 # none).
 
-#__vl-emit [*, ctx | text] -> [*]
+[*, ctx:any | text:any] -> [*]
 word __vl-emit let c t in c "text" c "text" _vals-get t string-append " " string-append map-set drop end end
 compile-only
 
-#__vl-fail [*, ctx | message] -> [*]
+[*, ctx:any | message:any] -> [*]
 word __vl-fail let c m in c "error" _vals-get nil? if c "error" m map-set drop end end end
 compile-only
 
-#_vals-quote [* | text] -> [* | literal]
 # The text as a string literal.
+[* | text:any] -> [* | literal:any]
 word _vals-quote
     "\\" "\\\\" string-replace "\"" "\\\"" string-replace "\n" "\\n" string-replace "\t" "\\t" string-replace
     "\r" "\\r" string-replace "\0" "\\0" string-replace "\e" "\\e" string-replace
@@ -1323,8 +1323,8 @@ word _vals-quote
 end
 compile-only
 
-#__vl-put [*, ctx, name, args, word | place] -> [*]
 # One part: `"name" args word place`.
+[*, ctx:any, name:any, args:any, word:any | place:any] -> [*]
 word __vl-put
     let c name args w place in
         c "count" c "count" _vals-get 1 + map-set drop
@@ -1334,8 +1334,8 @@ word __vl-put
 end
 compile-only
 
-#__vl-options [*, ctx | type] -> [*]
 # The members of an enum or a bits type.
+[*, ctx:any | type:any] -> [*]
 word __vl-options
     let c t in
         t "fields" _vals-get let fs in
@@ -1350,8 +1350,8 @@ word __vl-options
 end
 compile-only
 
-#__vl-untyped [*, ctx | name] -> [*]
 # The note about a cell without a kind.
+[*, ctx:any | name:any] -> [*]
 word __vl-untyped
     let c name in
         c "notes" _vals-get "`" name string-append "` has no kind: it is given integers (write `" string-append name string-append ":int`, or its kind)" string-append list-append drop
@@ -1359,16 +1359,16 @@ word __vl-untyped
 end
 compile-only
 
-#__vl-kind [*, ctx, name, kind, place | chain] -> [*]
 # The part (or parts) of a value of the kind; chain is a list of the structs
 # it is in.
+[*, ctx:any, name:any, kind:any, place:any | chain:any] -> [*]
 word __vl-kind
     let c name kind place chain in
         kind _vals-form let form in
             form "text" string-equal? if c name "" "vals_text" place __vl-put ret end
             form "fd" string-equal? if c name "" c "lenient" _vals-get if "vals_any" else "vals_fd" end place __vl-put ret end
             form "int" string-equal? if
-                kind "flag" string-equal? if "0 1 " elif kind "byte" string-equal? if "0 255 " else "-9223372036854775808 9223372036854775807 " end
+                kind "bool" string-equal? if "0 1 " else "-9223372036854775808 9223372036854775807 " end
                 let limits in c name limits "vals_int" place __vl-put end
                 ret
             end
@@ -1400,7 +1400,7 @@ word __vl-kind
                 again
             end
             c "lenient" _vals-get if c name "" "vals_any" place __vl-put ret end
-            kind "WordAddr" string-equal? kind "ptr(" string-starts-with? or kind "Quot" string-equal? or if
+            kind "ptr(" string-starts-with? kind "Quot" string-equal? or if
                 c "cannot make values for `" name string-append "` of " string-append c "for" _vals-get string-append ": it is a word to call. Write a word that takes the rest, gives a word of yours for `" string-append name string-append "` and calls this one" string-append __vl-fail ret
             end
             form "ptr" string-equal? if c name "a plain ptr" __vl-refuse ret end
@@ -1411,8 +1411,8 @@ word __vl-kind
 end
 compile-only
 
-#__vl-refuse [*, ctx, name | what] -> [*]
 # The error for an address nobody knows the size of.
+[*, ctx:any, name:any | what:any] -> [*]
 word __vl-refuse
     let c name what in
         c "cannot make values for `" name string-append "` of " string-append c "for" _vals-get string-append ": it is " string-append what string-append
@@ -1426,8 +1426,8 @@ word __vl-refuse
 end
 compile-only
 
-#__vl-type [*, ctx, name, type, place | chain] -> [*]
 # A value of a struct, variant, union, enum or bits type.
+[*, ctx:any, name:any, type:any, place:any | chain:any] -> [*]
 word __vl-type
     let c name t place chain in
         t "form" _vals-get t "name" _vals-get let form ty in
@@ -1474,8 +1474,8 @@ word __vl-type
 end
 compile-only
 
-#__vl-item [* | field] -> [* | item]
 # A field as [name, kind].
+[* | field:any] -> [* | item:any]
 word __vl-item
     let f in
         list-new f "name" _vals-get list-append
@@ -1486,8 +1486,8 @@ word __vl-item
 end
 compile-only
 
-#__vl-range [* | field] -> [* | text]
 # The numbers an integer field holds.
+[* | field:any] -> [* | text:any]
 word __vl-range
     let f in
         f "size" _vals-get f "count" map-get not if drop 1 end 1 max / let size in
@@ -1502,8 +1502,8 @@ word __vl-range
 end
 compile-only
 
-#__vl-field [*, ctx, field, name, word, offset, size | chain] -> [*]
 # A field that is one value, or one element of an array.
+[*, ctx:any, field:any, name:any, word:any, offset:any, size:any | chain:any] -> [*]
 word __vl-field
     let c f name w off size chain in
         off int>string " " string-append
@@ -1523,7 +1523,7 @@ word __vl-field
                     name "." string-split list-last _vals-address? if c name "a cell without a type that is named as an address" __vl-refuse ret end
                     c name __vl-untyped "int" kind!
                 end
-                kind _vals-form "int" string-equal? kind nil? if 0 else kind "flag" string-equal? end not and if
+                kind _vals-form "int" string-equal? kind nil? if 0 else kind "bool" string-equal? end not and if
                     c name f __vl-range "vals_int" place __vl-put ret
                 end
                 c name kind place chain __vl-kind
@@ -1533,8 +1533,8 @@ word __vl-field
 end
 compile-only
 
-#__vl-fields [*, ctx, type, name, word, base | chain] -> [*]
 # The fields of a struct at offset base of the open one.
+[*, ctx:any, type:any, name:any, word:any, base:any | chain:any] -> [*]
 word __vl-fields
     let c t name w base chain in
         t "fields" _vals-get 0 let fs i in
@@ -1597,10 +1597,10 @@ word __vl-fields
 end
 compile-only
 
-#_vals-describe [*, items, who | lenient] -> [* | ctx]
 # The source that describes values of the items ("text", starting with
 # "MAX vals_new"), the "error" (nil: none) and the "notes".  lenient is for
 # what a word leaves.
+[*, items:any, who:any | lenient:any] -> [* | ctx:any]
 word _vals-describe
     let items who lenient in
         map-new ct-program-types let ts l in
@@ -1635,9 +1635,9 @@ word _vals-describe
 end
 compile-only
 
-#values [*] -> [* | vs:Vals]
 # `values ( NAME:KIND ... )`: what makes values of the kinds, for texts of at
 # most 256 bytes (vs.max_text@).
+[*] -> [* | vs:Vals]
 word values
     ct-parser-consume let tok in
         tok token-lexeme "(" string-equal? not if "values: ( expected: values ( n:int s:str )" ct-parser-error end

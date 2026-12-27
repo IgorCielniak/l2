@@ -49,30 +49,30 @@ global open_conns
 #   [conn + 8]   its request (stdlib/http.sl)
 #   [conn + 16]  1 when the response carries a body (0 for HEAD)
 
-#conn_fd [* | conn] -> [* | fd]
+[* | conn:ptr] -> [* | fd:any]
 word conn_fd @ end
 
-#conn_req [* | conn] -> [* | req]
+[* | conn:ptr] -> [* | req:any]
 word conn_req 8 + @ end
 
-#conn_body? [* | conn] -> [* | flag]
+[* | conn:ptr] -> [* | bool]
 word conn_body? 16 + @ end
 
-#conn_set_body [*, conn | flag] -> [*]
+[*, conn:ptr | bool] -> [*]
 word conn_set_body swap 16 + swap ! end
 
 # ---------------------------------------------------------------------------
 #  Responses
 # ---------------------------------------------------------------------------
 
-#respond [*, conn, status_addr, status_len, type_addr, type_len, body_addr | body_len] -> [*]
+[*, conn:ptr, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr | body_len:int] -> [*]
 word respond
     6 pick conn_body? http_build_response
     over conn_fd swap http_send_async
     2drop
 end
 
-#method_not_allowed [* | conn] -> [*]
+[* | conn:ptr] -> [*]
 word method_not_allowed
     256 strbuf_new
     "405 Method Not Allowed" "text/plain" 32 http_response_head
@@ -86,11 +86,12 @@ end
 #  Routes
 # ---------------------------------------------------------------------------
 
-#path= [*, conn, addr | len] -> [*, conn | flag]
+[*, conn:ptr, addr:ptr | len:int] -> [*, conn:ptr | bool]
 word path=
     2 pick conn_req http_path streq
 end
 
+[*] -> [*, ptr | int]
 word index_page
 "<!doctype html>
 <html><head><title>L2 async HTTP server</title></head>
@@ -109,7 +110,7 @@ non-blocking sockets and poll().</p>
 "
 end
 
-#stats_page [* | conn] -> [*]
+[* | conn:ptr] -> [*]
 word stats_page
     64 strbuf_new
     "requests served: " strbuf_append served @ strbuf_append_int
@@ -119,14 +120,14 @@ word stats_page
     r> strbuf_free
 end
 
-#shutdown_page [* | conn] -> [*]
 # Stops accepting; HEAD changes nothing.
+[* | conn:ptr] -> [*]
 word shutdown_page
     dup conn_body? if acceptor @ task_cancel end
     "200 OK" "text/plain" "bye\n" respond
 end
 
-#route [* | conn] -> [*]
+[* | conn:ptr] -> [*]
 word route
     "/" path= if
         "200 OK" "text/html; charset=utf-8" index_page respond
@@ -147,8 +148,8 @@ end
 #  Tasks
 # ---------------------------------------------------------------------------
 
-#handle_request [* | conn] -> [*]
 # Answers a request whose request line was read.
+[* | conn:ptr] -> [*]
 word handle_request
     served 1 +!
     dup conn_req http_method write_buf " " write_buf
@@ -163,8 +164,8 @@ word handle_request
     end
 end
 
-#serve_client [* | fd] -> [*]
 # Serves one connection: reads its request, answers it, closes it.
+[* | fd:Fd] -> [*]
 word serve_client
     24 alloc REQ_CAP http_request_new
     let fd conn req in
@@ -188,9 +189,9 @@ word serve_client
     end
 end
 
-#client_task [* | fd] -> [*]
 # A connection's task.  What goes wrong in it is reported and stays there:
 # an error that left the task would end the whole group.
+[* | fd:Fd] -> [*]
 word client_task
     let fd in
         try
@@ -201,8 +202,8 @@ word client_task
     end
 end
 
-#acceptor_task [* | listener] -> [*]
 # Starts a task for each new connection, until it is cancelled.
+[* | listener:Fd] -> [*]
 word acceptor_task
     let listener in
         defer listener sock_close end
@@ -221,7 +222,7 @@ end
 #  Startup
 # ---------------------------------------------------------------------------
 
-#parse_port [*] -> [* | port]
+[*] -> [* | port:int]
 word parse_port
     active_argc 2 >= if
         1 active_arg parse_int drop          # value is 0 when invalid

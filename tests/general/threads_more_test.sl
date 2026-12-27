@@ -24,8 +24,8 @@ global lock
 global waiting
 global rw
 
-#sleeper [* | arg] -> [* | res]
 # Sleeps on the futex cell while it holds 0: futex_wait's result.
+[* | arg:any] -> [* | res:int]
 word sleeper drop futex-cell @ 0 futex_wait end
 
 word futexes
@@ -44,8 +44,8 @@ word futexes
     futex-cell @ 8 free
 end
 
-#spinner [* | arg] -> [* | res]
 # Waits for the flag with thread_yield, then answers with arg + 1.
+[* | arg:int] -> [* | res:int]
 word spinner
     begin flag @ atomic_load 0 != if 1 + ret end thread_yield again
 end
@@ -63,9 +63,9 @@ word yielding
     flag @ 8 free
 end
 
-#waiter [* | arg] -> [* | res]
 # Counts itself waiting, then waits on the condition variable until the
 # flag is set: 1.
+[* | arg:any] -> [* | res:int]
 word waiter
     drop
     lock @ mutex_lock
@@ -98,9 +98,9 @@ word conditions
     cond @ cond_free lock @ mutex_free
 end
 
-#reader [* | arg] -> [* | res]
 # Takes the lock for reading (while main holds it so too), says so through
 # the flag, and gives it back: 1.
+[* | arg:any] -> [* | res:int]
 word reader
     drop
     rw @ rw_read_lock
@@ -109,8 +109,8 @@ word reader
     1
 end
 
-#writer [* | arg] -> [* | res]
 # Takes the lock for writing and records that in the flag: 2.
+[* | arg:any] -> [* | res:int]
 word writer
     drop
     rw @ rw_write_lock
@@ -146,9 +146,9 @@ word readwrite
     rw @ rw_free
 end
 
-#printer [* | arg] -> [* | res]
 # Prints lines of its own, and grows a block of the heap: 1 when its
 # bytes were kept.
+[* | arg:any] -> [* | res:bool]
 word printer
     drop
     "from a thread" thread_puts
@@ -170,8 +170,8 @@ word printing
     end
 end
 
-#ender [* | arg] -> [* | res]
 # Ends the whole process with exit code arg.
+[* | arg:int] -> [* | res:int]
 word ender exit_process 0 end
 
 word ending
@@ -185,8 +185,8 @@ word ending
     0 waitpid nip exit_code puti cr
 end
 
-#thread_cpu_ms [*] -> [* | ms]
 # The CPU time the calling thread used.
+[*] -> [* | ms:int]
 word thread_cpu_ms
     16 alloc
     let ts in
@@ -196,8 +196,8 @@ word thread_cpu_ms
     end
 end
 
-#locker [* | cell] -> [* | res]
 # Waits for the lock: 1 when it slept meanwhile.
+[* | cell:ptr] -> [* | res:bool]
 word locker
     flag @ 1 atomic_store
     dup _tls_lock _tls_unlock

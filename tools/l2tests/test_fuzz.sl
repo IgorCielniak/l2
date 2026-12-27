@@ -9,8 +9,8 @@ import ./support.sl
 
 global g_fuzz           # the fuzzer this suite built, or 0
 
-#fuzz [*, options:str] -> [*]
 # Runs tools/l2fuzz.sl on bugs.sl in the scratch directory: `WORD OPTIONS`.
+[* | options:str] -> [*]
 word fuzz
     let a n in
         scratch g_fuzz "l2fuzz" _sup_tool dup strlen _sup_command
@@ -19,8 +19,8 @@ word fuzz
     end
 end
 
-#finds [*, options:str, what:str | call:str] -> [*]
 # The run finds a failure, said so, and prints that call.
+[*, options:str, what:str | call:str] -> [*]
 word finds
     let o on w wn c cn in
         o on " --time 60" str_cat fuzz
@@ -30,8 +30,8 @@ word finds
     end
 end
 
-#bugs [*] -> [*]
 # The program with the planted bugs.
+[*] -> [*]
 word bugs
     "bugs.sl" "import stdlib.sl
 import str.sl
@@ -44,7 +44,7 @@ import process.sl
 struct Point field x i32 field y i32 field name ptr field name_len i64 end
 enum Color red green blue end
 
-#port [* | s:str] -> [*, port:int | ok:flag]
+[* | s:str] -> [*, port:int | ok:bool]
 word port
     let a n in
         a n \":\" starts_with? not if 0 0 ret end
@@ -53,120 +53,125 @@ word port
     end
 end
 
-#last_plus [* | s:str] -> [* | b:int]
+[* | s:str] -> [* | b:int]
 word last_plus let a n in n 3 > if a n + u8@ else 0 end end end
 
-#fill [*, buf:ptr | len:int] -> [*]
+[*, buf:ptr | len:int] -> [*]
 word fill let a n in n 9 == if a n + 0 u8! end end end
 
-#before [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word before let a n in n 4 == if a 1 - 65 u8! end n end end
 
-#heap_over [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word heap_over let a n in n 1 + halloc let p in p a n memcpy 2drop n 7 == if p n 1 + + 1 u8! end p hfree n end end end
 
-#after_free [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word after_free let n in 16 halloc let p in p n ! n 42 == if p hfree p @ else p @ p hfree end end end end
 
-#effect [* | n:int] -> [* | n:int]
-word effect dup 1000000007 == if dup end end
+[* | n:int] -> [* | n:int]
+word effect dup 1000000007 == if &one-more call end end
+# (by its address: the compiler does not see it)
+[* | n:int] -> [*, n:int | n:int]
+word one-more dup end
 
-#below [* | n:int] -> [* | n:int]
-word below dup 77 == if drop drop drop 5 end end
+[* | n:int] -> [* | n:int]
+word below dup 77 == if &less call drop 5 end end
+[*, a:any | b:any] -> [*]
+word less 2drop end
 
-#rstack [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word rstack dup 7 == if dup >r end end
 
-#hang [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word hang let a n in 0 let i in while i n < do a i + u8@ '%' != if 1 i+! end end i end end end
 
-#slow [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word slow dup 0 max for i in i 1000000 * for end end end
 
-#quits [* | c:Color] -> [* | n:int]
+[* | c:Color] -> [* | n:int]
 word quits Color.blue == if \"bad colour\" eputs 3 exit end 1 end
 
-#deep [* | p:Point] -> [* | n:int]
+[* | p:Point] -> [* | n:int]
 word deep let p:Point in p.x@ 100 > p.y@ -5 == and p.name_len@ 2 == and if 0 @ else p.x@ end end end
 
-#throws [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word throws dup 0 < if \"negative\" throw_msg end end
 
-#leaks [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word leaks let a n in n 5 > if 10 halloc ignore end n end end
 
-#magic [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word magic let a n in a n \"GET /\" starts_with? if a n \" HTTP/1.\" contains? if a n + 1 - u8@ '1' == if 0 @ drop end end end n end end
 
-#real [* | x:float] -> [* | n:int]
+[* | float] -> [* | n:int]
 word real dup dup f== if 0 else 0 @ end swap drop end
 
-#bad_text [* | s:str] -> [* | t:str]
+[* | s:str] -> [* | t:str]
 word bad_text let a n in n 4 == if a n 5000 + else a n end end end
 
-#from [* | fd:Fd] -> [* | n:int]
+[* | fd:Fd] -> [* | n:int]
 word from let fd in 64 halloc let b in fd b 64 read 0 max let n in n 3 == if b u8@ 'a' > if 0 @ drop end end n end b hfree end end end
 
-#removes [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word removes let a n in n 3 == if \"keep.txt\" unlink else 0 end end end
 
-#writes [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word writes let a n in n 3 == if \"keep.txt\" \"gone\" file_write else 0 end end end
 
-#names [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word names let a n in n 3 == if 0 0 syscall.pivot_root else 0 end end end
 
-#starts [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word starts let a n in n 3 == if \"rm keep.txt\" run_shell else 0 end end end
 
-#reads [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word reads 2drop \"keep.txt\" file_read ignore nip end
 
-#fine [*, s:str | n:int] -> [* | m:int]
+[*, s:str | n:int] -> [* | m:ptr]
 word fine nip + end
 
-#either [*, a:int | b:int] -> [* | v:int] || [*]
+[*, a:int | b:int] -> [* | v:int] || [*]
 word either let a b in a b > if a end end end
 
-#blind [* | p:ptr] -> [* | n:int]
+[* | p:ptr] -> [* | n:int]
 word blind @ end
 
-#each_of [*, n:int | fn:WordAddr] -> [*]
+[*, n:int | fn:ptr(... -> ...)] -> [*]
 word each_of 2drop end
 
-#untyped [*, buf | n] -> [* | n]
+[*, buf:any | n:int] -> [* | n:int]
 word untyped nip end
 
-#varies [*, args ... | n:int] -> [*]
+[*, args ... | n:int] -> [*]
 word varies drop end
 
 word bare drop end
 
-#__hidden [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word __hidden dup 7 == if 0 @ drop end end
 
-#room [* | n:int] -> [*]
+[* | n:int] -> [*]
 word room halloc hfree end
 
-#spaces [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word spaces let a n in 0 n for i in a i + u8@ ' ' == if 1 + end end end end
 
-#blanks [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word blanks let a n in 0 n for i in a i + u8@ dup ' ' == swap 9 == or if 1 + end end end end
 
-#spaces2 [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word spaces2 let a n in 0 n 0 > if n for i in a i + u8@ ' ' - 0 == if 1 + end end end end end
 
-#move [*, p:Point | dx:int] -> [*]
+[*, p:Point | dx:int] -> [*]
 word move let p:Point dx in dx p.x+! end end
 
-#move2 [*, p:Point | dx:int] -> [*]
+[*, p:Point | dx:int] -> [*]
 word move2 let p:Point dx in dx p.x+! dx 1000 > if 1 p.y+! end end end
 
-#five [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word five dup 5 == if \"five\" throw_msg end end
 
-#cinque [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word cinque dup 5 == if \"cinque\" throw_msg end end
 
 word main 0 end
@@ -189,7 +194,7 @@ test-each "finds a planted bug"
     ( "heap_over" "heap_over: overrun: a write of 1 byte to a block of 8 bytes from halloc, at byte 8\n" "\"aaaaaaa\" heap_over" )
     ( "heap_over --fast" "heap_over: overrun: a block of 8 bytes from halloc written past its end, at byte 8\n" "\"aaaaaaa\" heap_over" )
     ( "after_free" "after_free: use after free: a read of 8 bytes from a block of 16 bytes from halloc, freed, at bytes 0 to 7\n" "42 after_free" )
-    ( "effect" "effect: leaves 2 cells, and its comment says 1\n" "1000000007 effect" )
+    ( "effect" "effect: leaves 2 cells, and its effect says 1\n" "1000000007 effect" )
     ( "below" "below: takes 1 cell more than its inputs\n" "77 below" )
     ( "rstack" "rstack: leaves 1 cell on the return stack\n" "7 rstack" )
     ( "hang --limit 200" "hang: still runs after 200 ms\n  in " "\"%\" hang" )
@@ -258,7 +263,7 @@ test-each "what cannot be fuzzed"
     ( "untyped" "cannot make values for `buf` of untyped: it is a cell without a kind that is named as an address" )
     ( "each_of" "cannot make values for `fn` of each_of: it is a word to call. Write a word that takes the rest, gives a word of yours for `fn` and calls this one" )
     ( "varies" "`varies` takes no fixed number of values: [*, args ... | n:int] -> [*]" )
-    ( "bare" "`bare` has no effect comment, so nothing tells what it takes: #bare [* | s:str] -> [* | n:int]" )
+    ( "bare" "`bare` has no effect, so nothing tells what it takes: write `[* | s:str] -> [* | n:int]` (its types) above it" )
     ( "nowhere" "the program has no word `nowhere`" )
     ( "--same spaces move" "`spaces` takes str, and `move` takes Point, int: they must take the same" )
     ( "fine --range m=1..2" "--range: no input is named m" )
@@ -309,8 +314,8 @@ test "--same"
     out "cinque: throws cinque\n" assert-contains
 end
 
-#states [*] -> [*]
 # A program whose words keep things in globals.
+[*] -> [*]
 word states
     "bugs.sl" "import stdlib.sl
 import str.sl
@@ -326,54 +331,54 @@ global f
 sized_global tab 64
 struct Node field next ptr field v int end
 
-#one [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word one 1 hits+! 2 * end
-#two [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word two 2 hits+! dup + end
-#late [* | n:int] -> [* | n:int]
 # (as one, but in the sixth call: each run starts from the same state)
+[* | n:int] -> [* | n:int]
 word late 1 hits+! hits @ 5 > if drop 0 else 2 * end end
 
-#keep [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word keep
     let a n in
         a n str_copy last_n! last! n tab 16 + swap ! \"abc\" drop cache! &one f! monotonic_ns when!
         last @ u8@ drop n
     end
 end
-#keep2 [* | s:str] -> [* | n:int]
 # The same with other addresses.
+[* | s:str] -> [* | n:int]
 word keep2
     let a n in
         monotonic_ns when! 100 halloc hfree 24 halloc drop
         &one f! \"abc\" drop cache! n 1 + halloc dup a n memcpy 2drop dup n + 0 u8! last! n last_n! n tab 16 + swap ! n
     end
 end
-#keep_upper [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word keep_upper let a n in a n keep drop a n to_upper last_n! last! n end end
-#keep_place [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word keep_place let a n in a n keep drop n tab 24 + swap ! n end end
-#keep_word [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word keep_word let a n in a n keep drop &two f! n end end
 
-#chain [*, n:0..5 | v:int] -> [* | v:int]
+[*, n:int | v:int] -> [* | v:int]
 word chain let n v in n for i in Node.size halloc as Node let x:Node in cache @ x.next! i x.v! x cache! end end v end end
-#chain2 [*, n:0..5 | v:int] -> [* | v:int]
+[*, n:int | v:int] -> [* | v:int]
 word chain2 let n v in n for i in Node.size halloc as Node let x:Node in cache @ x.next! i 3 == if 9 else i end x.v! x cache! end end v end end
 
-#inner [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word inner c.bump end
-#inner2 [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word inner2 c.bump c.bump end
-#dice [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word dice rand hits! end
-#dice2 [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word dice2 rand drop rand hits! end
-#out1 [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word out1 bw_stdout \"ab\" bw_write drop end
-#out2 [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word out2 bw_stdout \"ac\" bw_write drop end
-#file1 [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word file1 \"/dev/null\" O_RDONLY 0 open_file hits! end
 word main 0 end
 " write-scratch 2drop
@@ -385,7 +390,7 @@ test-each "--same compares the globals"
     ( "keep keep_upper" "keep_upper: does not do what" "global last = an address in a block of 2 bytes, its byte 0 = 97" "its byte 0 = 65" )
     ( "keep keep_place" "keep_place: does not do what" "global tab, byte 24 = 0" "global tab, byte 24 = 1" )
     ( "keep keep_word" "keep_word: does not do what" "global f = the word one" "global f = the word two" )
-    ( "chain chain2" "chain2: does not do what" "global cache = an address in a block of 16 bytes, its byte 8 = 3" "its byte 8 = 9" )
+    ( "chain chain2 --range n=0..5" "chain2: does not do what" "global cache = an address in a block of 16 bytes, its byte 8 = 3" "its byte 8 = 9" )
     ( "inner inner2" "inner2: does not do what" "global c.cells.sl:__priv = 1" "global c.cells.sl:__priv = 2" )
     ( "dice dice2" "dice2: does not do what" "global rand's state = " "global hits = " )
     ( "out1 out2" "out2: does not do what" "global bw_stdout's buffer, byte 48 = " "global bw_stdout's buffer, byte 48 = " )
@@ -399,7 +404,7 @@ end
 test-each "--same: the globals are the same after both"
     ( "one late" "globals written and compared: `hits`" )
     ( "keep keep2" "globals written and compared: `last`, `last_n`, `cache`, `f`, `tab`" )
-    ( "chain chain" "globals written and compared: `cache`" )
+    ( "chain chain --range n=0..5" "globals written and compared: `cache`" )
     ( "dice dice" "globals written and compared: `hits`, `rand's state`" )
     ( "file1 file1" "globals written and compared: `hits`" )
     let w wn a an in
@@ -457,7 +462,7 @@ word main run-tests end
     code 0 assert=
     "t" scratch-path cmd_new 60000 cmd_timeout run
     code 1 assert=
-    "bugs.sl" "import stdlib.sl\n#after_free [* | n:int] -> [* | n:int]\nword after_free 1 + end\nword main 0 end\n" write-scratch 2drop
+    "bugs.sl" "import stdlib.sl\n[* | n:int] -> [* | n:int]\nword after_free 1 + end\nword main 0 end\n" write-scratch 2drop
     scratch l2s-in "tests/fuzz_after_free.sl --no-cache -o t" args run
     code 0 assert=
     "t" scratch-path cmd_new 60000 cmd_timeout run

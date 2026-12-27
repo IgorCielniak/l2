@@ -25,18 +25,18 @@ import str.sl
 import dyn_arr.sl
 import blk.sl
 
-#strs_new_in [* | A:ptr] -> [* | own sl:ptr]
 # As strs_new, the memory of the list and its copies from the allocator A
 # (blk.sl; 0 is strs_new's own).
+[* | A:ptr] -> [* | own sl:ptr]
 word strs_new_in 16 swap da_new_in end
 must-use
 
-#strs_new [*] -> [* | own sl:ptr]
 # An empty list of strings of its own.
+[*] -> [* | own sl:ptr]
 word strs_new strlist_new end
 must-use
 
-#__strs_copy [*, sl:ptr | s:str] -> [* | copy:str]
+[*, sl:ptr | s:str] -> [* | copy:str]
 word __strs_copy
     let sl s:str in
         sl da_allocator 0 == if s str_copy ret end
@@ -47,26 +47,26 @@ word __strs_copy
     end
 end
 
-#__strs_drop [*, sl:ptr | s:str] -> [*]
 # Frees a string of the list's.
+[*, sl:ptr | s:str] -> [*]
 word __strs_drop
     let sl s:str in
         sl da_allocator if sl da_allocator s.ptr s.len 1 + a_free else s str_free end
     end
 end
 
-#strs_push_copy [*, own sl:ptr | s:str] -> [* | own sl:ptr]
 # Adds a copy of the string at the end (the list may move: use the one returned).
+[*, own sl:ptr | s:str] -> [* | own sl:ptr]
 word strs_push_copy let sl s:str in sl sl s __strs_copy strlist_push end end
 
-#strs_push_own [*, own sl:ptr | own s:str] -> [* | own sl:ptr]
 # Adds the string itself, one that str_free would free: the list frees it from
 # now on (the list may move: use the one returned).
+[*, own sl:ptr | own s:str] -> [* | own sl:ptr]
 word strs_push_own strlist_push end
 
-#strs_own [* | sl:ptr] -> [* | sl:ptr]
 # Makes a string list the owner of its strings: each is replaced by a copy.  For
 # the lists whose strings lie in a text: split, lines, split_ws.
+[* | sl:ptr] -> [* | sl:ptr]
 word strs_own
     let sl in
         sl strlist_len for i in
@@ -78,8 +78,8 @@ word strs_own
     end
 end
 
-#strs_copy [* | sl:ptr] -> [* | own copy:ptr]
 # A list with copies of the strings of a string list (of either sort).
+[* | sl:ptr] -> [* | own copy:ptr]
 word strs_copy
     let sl in
         strs_new sl strlist_len for i in sl i strlist_get strs_push_copy end
@@ -87,8 +87,8 @@ word strs_copy
 end
 must-use
 
-#strs_reset [* | sl:ptr] -> [* | sl:ptr]
 # Frees the strings; the list is empty and can be used again.
+[* | sl:ptr] -> [* | sl:ptr]
 word strs_reset
     let sl in
         sl strlist_len for i in sl sl i strlist_get __strs_drop end
@@ -96,13 +96,13 @@ word strs_reset
     end
 end
 
-#strs_free [* | sl:ptr] -> [*]
 # Frees the strings and the list.
+[* | sl:ptr] -> [*]
 word strs_free strs_reset strlist_free end
 
-#strs_take_at [*, sl:ptr | i:int] -> [*, sl:ptr | own s:str]
 # Takes string i out of the list without freeing it: the caller's from now on.
 # Outside the list: "", which must not be freed (its address is 0).
+[*, sl:ptr | i:int] -> [*, sl:ptr | own s:str]
 word strs_take_at
     let sl i in
         sl
@@ -112,8 +112,8 @@ word strs_take_at
     end
 end
 
-#strs_remove_at [*, sl:ptr | i:int] -> [* | sl:ptr]
 # Takes string i out of the list and frees it (nothing outside the list).
+[*, sl:ptr | i:int] -> [* | sl:ptr]
 word strs_remove_at
     let sl i in
         i sl strlist_len u< if sl sl i strs_take_at rot drop __strs_drop end
@@ -122,22 +122,22 @@ word strs_remove_at
 end
 
 ifndef L2_NO_OLD_NAMES
-#strs_clear [* | sl:ptr] -> [*]
 # strs_reset, by its older name and with the list taken.
+[* | sl:ptr] -> [*]
 word strs_clear strs_reset drop end
 
-#strs_take [*, sl:ptr | i:int] -> [* | own s:str]
 # strs_take_at, by its older name and with the list taken.
+[*, sl:ptr | i:int] -> [* | own s:str]
 word strs_take strs_take_at rot drop end
 
-#strs_remove [*, sl:ptr | i:int] -> [*]
 # strs_remove_at, by its older name and with the list taken.
+[*, sl:ptr | i:int] -> [*]
 word strs_remove strs_remove_at drop end
 endif
 
-#strs_set_own [*, sl:ptr, i:int | own s:str] -> [*]
 # Replaces string i, which is freed, by the string itself (see strs_push_own);
 # i must be in the list.
+[*, sl:ptr, i:int | own s:str] -> [*]
 word strs_set_own
     let sl i s:str in
         sl sl i strlist_get let old:str in
@@ -147,6 +147,6 @@ word strs_set_own
     end
 end
 
-#strs_set_copy [*, sl:ptr, i:int | s:str] -> [*]
 # Replaces string i, which is freed, by a copy (s may be the old one).
+[*, sl:ptr, i:int | s:str] -> [*]
 word strs_set_copy let sl i s:str in sl i sl s __strs_copy strs_set_own end end

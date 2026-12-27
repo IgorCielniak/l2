@@ -33,7 +33,7 @@ import ../libs/l2reduce.sl
 import short_circuit.sl
 import is.sl
 
-#usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word usage
     "usage: l2 reduce FILE.sl [OPTIONS] -- COMMAND [ARGS]
        l2 reduce FILE.sl --error CODE [OPTIONS]
@@ -156,31 +156,31 @@ global g_reasonn
 global g_chain          # the words that it is always in (a string list)
 global g_codes          # its errors and warnings: CODE CODE ... (a string list)
 
-#fail [* | s:str] -> [*]
+[* | s:str] -> [*]
 word fail let s:str in "l2 reduce: " ewrite_buf s eputs end cleanup 1 exit end
 noreturn noinline
 
-#wrong [* | s:str] -> [*]
+[* | s:str] -> [*]
 word wrong let s:str in "l2 reduce: " ewrite_buf s ewrite_buf " (l2 reduce --help)" eputs end cleanup 2 exit end
 noreturn noinline
 
-#cleanup [*] -> [*]
+[*] -> [*]
 word cleanup g_base @ if g_base @ g_basen @ rm_tree ignore 0 g_base! end end
 
-#keep_text [*, at:ptr, room:int | s:str] -> [*]
+[*, at:ptr, room:int | s:str] -> [*]
 word keep_text let at room s:str in s.len room 8 - min let n in at n ! at 8 + s.ptr n memcpy 2drop end end end
 
-#kept_text [* | at:ptr] -> [* | s:str]
+[* | at:ptr] -> [* | s:str]
 word kept_text let at in at 8 + at @ end end
 
 # ---------------------------------------------------------------------------
 #  A view of the system of its own
 # ---------------------------------------------------------------------------
 
-#cstr [* | s:str] -> [* | p:ptr]
+[* | s:str] -> [* | p:ptr]
 word cstr "\0" str_cat drop end
 
-#write_to [*, path:str | s:str] -> [* | ok]
+[*, path:str | s:str] -> [* | ok:bool]
 word write_to
     let p:str s:str in
         p O_WRONLY 0 open_file let fd in
@@ -190,15 +190,15 @@ word write_to
     end
 end
 
-#mount_on [*, what:str, type:str, options:str | at:str] -> [* | ok]
+[*, what:str, type:str, options:str | at:str] -> [* | ok:bool]
 word mount_on
     let what:str type:str opt:str at:str in
         what cstr at cstr type cstr 0 opt cstr syscall.mount 0 ==
     end
 end
 
-#over_folder [*, dir:str, base:str | which:str] -> [* | ok]
 # From here on what is written in the folder goes to BASE/uWHICH.
+[*, dir:str, base:str | which:str] -> [* | ok:bool]
 word over_folder
     let d:str base:str w:str in
         base w "l" 2swap str_cat path_join let low:str in
@@ -213,8 +213,8 @@ word over_folder
     end
 end
 
-#loopback [*] -> [*]
 # The network with nothing in it but the machine itself, turned on.
+[*] -> [*]
 word loopback
     2 2 0 syscall.socket let s in
         s 0 < if ret end
@@ -227,15 +227,15 @@ word loopback
     end
 end
 
-#set_limit [*, what:int | n:int] -> [*]
+[*, what:int | n:int] -> [*]
 word set_limit
     let what n in 16 halloc let lim in lim n ! lim 8 + n ! what lim syscall.setrlimit ignore lim hfree end end
 end
 
-#box [*] -> [* | ok]
 # This process goes on as the first one of a system of its own: 1 there, and 0
 # when it cannot be had.  The process that called it waits and ends as that
 # one does.
+[*] -> [* | ok:bool]
 word box
     syscall.getuid syscall.getgid let uid gid in
         # (user, mount, process, IPC and network namespaces)
@@ -283,15 +283,15 @@ word box
     1
 end
 
-#limits [*] -> [*]
 # What holds for all that this process starts.
+[*] -> [*]
 word limits
     # (RLIMIT_CORE, FSIZE, CPU: of one process each; `run` looks at them together)
     4 0 set_limit 1 0x10000000 set_limit 0 g_limit @ 3 * 10 + set_limit
 end
 
-#copy_in [*, from:str | to:str] -> [*]
 # The file or folder copied.
+[*, from:str | to:str] -> [*]
 word copy_in
     let a:str b:str in
         a is_dir? if
@@ -303,9 +303,9 @@ word copy_in
     end
 end
 
-#copy_locals [*, text:str, dir:str | to:str] -> [*]
 # The local files that the text imports or embeds, at the same places from TO as
 # they are from DIR.
+[*, text:str, dir:str | to:str] -> [*]
 word copy_locals
     let t:str d:str to:str in
         t split_ws let l in
@@ -330,9 +330,9 @@ word copy_locals
     end
 end
 
-#settle [* | text:str] -> [* | ok]
 # The process has a place for the text (a view of its own, or a folder), and
 # the text is there: g_source.  0: it has not.
+[* | text:str] -> [* | ok:bool]
 word settle
     let t:str in
         g_boxed @ if
@@ -374,8 +374,8 @@ global g_outn
 global g_err
 global g_errn
 
-#others [*] -> [*, cpu_ms | mb]
 # The CPU time and the memory of what this process started.
+[*] -> [*, cpu_ms:any | mb:any]
 word others
     "/proc" listdir let l in
         0 0 let cpu mem in
@@ -402,8 +402,8 @@ word others
     end
 end
 
-#run [* | cmd] -> [*]
 # Runs the command to its end, or to that of its time or memory.
+[* | cmd:ptr] -> [*]
 word run
     let cmd in
         "l2-out" drop 0 syscall.memfd_create "l2-err" drop 0 syscall.memfd_create let out err in
@@ -453,9 +453,9 @@ word run
     end
 end
 
-#compile-time? [*] -> [* | flag]
 # Whether the compiler runs code of the program: the text's or, as the text is
 # in a folder of its own then, that of the local files beside it.
+[*] -> [* | bool]
 word compile-time?
     g_flags @ strlist_len for i in
         "--ct-run-main --script --build -p --plugin" g_flags @ i strlist_get _ll_word_in? if 1 ret end
@@ -463,7 +463,7 @@ word compile-time?
     g_source @ g_sourcen @ path_dir folder-ct?
 end
 
-#folder-ct? [* | dir:str] -> [* | flag]
+[* | dir:str] -> [* | bool]
 word folder-ct?
     let d:str in
         d listdir let l in
@@ -483,20 +483,20 @@ word folder-ct?
     end
 end
 
-#contains-ct? [* | t:str] -> [* | flag]
+[* | t:str] -> [* | bool]
 word contains-ct?
     let t:str in t "compile-time" contains? t "immediate" contains? or t "compile-only" contains? or end
 end
 
-#harmless? [*] -> [* | flag]
 # Whether a program may run here.
+[*] -> [* | bool]
 word harmless? g_boxed @ g_unsafe @ or end
 
-#built [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word built g_place @ g_placen @ "p" path_join end
 
-#compile [*, l2s:str, flags | artifact?] -> [*]
 # Compiles the text, to `built`.
+[*, l2s:str, flags:ptr | artifact?:int] -> [*]
 word compile
     let l:str flags art in
         "the compiler" g_whon! g_who!
@@ -510,8 +510,8 @@ word compile
     end
 end
 
-#start-program [*] -> [*]
 # Runs what was built.
+[*] -> [*]
 word start-program
     "the program" g_whon! g_who!
     harmless? not if H_REFUSED g_how! ret end
@@ -522,8 +522,8 @@ end
 #  What the compiler says
 # ---------------------------------------------------------------------------
 
-#json-text [*, line:str | key:str] -> [* | s:str]
 # The text of the key ("" for none), as it is written.
+[*, line:str | key:str] -> [* | s:str]
 word json-text
     let l:str k:str in
         "\"" k str_cat "\":\"" str_cat let q:str in
@@ -540,8 +540,8 @@ word json-text
     end
 end
 
-#without-numbers [* | s:str] -> [* | s:str]
 # The message with a # for each number: they are mostly places.
+[* | s:str] -> [* | s:str]
 word without-numbers
     let s:str in
         s.len 8 + strbuf_new let sb in
@@ -555,10 +555,10 @@ word without-numbers
     end
 end
 
-#look-at-messages [*] -> [*, message:str | new?]
 # The message of the first error with --error's code ("" for none), and
 # whether there is a kind of error or warning the whole program had not.  The
 # kinds are noted (Told.codes).
+[*] -> [*, message:str | new?:int]
 word look-at-messages
     g_err @ g_errn @ lines let l in
         "" 0 256 strbuf_new let msg:str new codes in
@@ -583,9 +583,9 @@ word look-at-messages
     end
 end
 
-#told-words [*] -> [* | s:str]
 # The words of a crash report on stderr, the innermost first: "word next",
 # "called from length" ... give `next length `.
+[*] -> [* | s:str]
 word told-words
     g_err @ g_errn @ lines 128 strbuf_new let l sb in
         l strlist_len for i in
@@ -604,8 +604,8 @@ word told-words
     end
 end
 
-#how-text [* | who:str] -> [* | s:str]
 # How it ended, in words.
+[* | who:str] -> [* | s:str]
 word how-text
     let who:str in
         who g_how @ match
@@ -624,15 +624,15 @@ end
 #  The questions
 # ---------------------------------------------------------------------------
 
-#say-reason [*, reason:str | chain:str] -> [*]
+[*, reason:str | chain:str] -> [*]
 word say-reason
     let r:str c:str in
         g_told @ Told.reason.addr 2048 r keep_text g_told @ Told.chain.addr 6144 c keep_text
     end
 end
 
-#same-reason? [*] -> [* | flag]
 # Whether the reason said is the whole program's (any, before that is known).
+[*] -> [* | bool]
 word same-reason?
     g_told @ Told.reason.addr kept_text let r:str in
         r.len 0 == if 0 ret end
@@ -648,8 +648,8 @@ word same-reason?
     end
 end
 
-#fine? [*] -> [* | flag]
 # Whether --fine-with's compiler, when there is one, does it right.
+[*] -> [* | bool]
 word fine?
     g_finen @ 0 == if 1 ret end
     g_ask @ ASK_DIFFERS == if
@@ -666,10 +666,10 @@ word fine?
     start-program g_how @ H_EXIT ==
 end
 
-#with-flags [*, flags | more:str] -> [* | flags']
+[*, flags:ptr | more:str] -> [* | flags:ptr]
 word with-flags let l m:str in l da_clone m split_ws strlist_extend end end
 
-#build-and-run [*, l2s:str | flags] -> [* | built?]
+[*, l2s:str | flags:ptr] -> [* | built?:int]
 word build-and-run
     1 compile
     g_how @ H_EXIT == g_status @ 0 == and and-if start-program 1 end
@@ -677,7 +677,7 @@ end
 
 global g_made           # 1: --error's comes only when the program is made
 
-#ask-error [*] -> [*]
+[*] -> [*]
 word ask-error
     g_l2s @ g_l2sn @ g_flags @ g_made @ compile
     look-at-messages let m:str new in
@@ -691,15 +691,15 @@ word ask-error
     end
 end
 
-#bad-end? [*] -> [* | flag]
 # Whether it ended as --crash or --hangs asks.
+[*] -> [* | bool]
 word bad-end?
     g_ask @ ASK_CRASH == if g_how @ H_SIGNAL == ret end
     g_how @ H_WORKS == g_how @ H_WAITS == or
 end
 
-#ask-ends [*] -> [*]
 # --crash and --hangs.
+[*] -> [*]
 word ask-ends
     g_l2s @ g_l2sn @ g_flags @ "--crash-handler" with-flags 1 compile
     g_how @ H_REFUSED == bad-end? or if "the compiler" how-text "" say-reason ret end
@@ -710,10 +710,10 @@ word ask-ends
     end
 end
 
-#ends-text [* | built?] -> [* | s:str]
+[* | built?:int] -> [* | s:str]
 word ends-text not if "the compiler" else "the program" end how-text end
 
-#ask-differs [*] -> [*]
+[*] -> [*]
 word ask-differs
     g_l2s @ g_l2sn @ g_left @ build-and-run let ok in
         g_how @ H_REFUSED == if ok ends-text "" say-reason ret end
@@ -745,9 +745,9 @@ end
 
 global g_unsound        # 1: the checks find something in the whole program, too
 
-#sound? [*] -> [* | flag]
 # Whether the checks of the memory and the stack find nothing: a program that
 # reads what it never wrote may differ and nobody is to blame.
+[*] -> [* | bool]
 word sound?
     g_unsound @ if 1 ret end
     g_l2s @ g_l2sn @ g_left @ "--check-memory --check-dstack" with-flags build-and-run
@@ -757,7 +757,7 @@ word sound?
     dup not g_reason @ 0 == and if g_told @ Told.chain.addr 6144 "unsound" keep_text drop 1 end
 end
 
-#ask-command [*] -> [*]
+[*] -> [*]
 word ask-command
     "the command" g_whon! g_who!
     harmless? not if "the command is not run" "" say-reason ret end
@@ -774,10 +774,10 @@ word ask-command
     g_how @ H_EXIT == g_status @ 0 == and if "the command ends with status 0" "" say-reason end
 end
 
-#in-place [* | s:str] -> [* | s:str]
+[* | s:str] -> [* | s:str]
 word in-place "{}" g_source @ g_sourcen @ replace end
 
-#ask [*] -> [*]
+[*] -> [*]
 word ask
     g_told @ Told.reason.addr 0 !
     g_ask @ match
@@ -791,8 +791,8 @@ word ask
     end
 end
 
-#first-complaint [*] -> [* | s:str]
 # The first line that what ran last wrote on stderr, or the compiler's first error.
+[*] -> [* | s:str]
 word first-complaint
     g_err @ g_errn @ lines let l in
         l strlist_len for i in
@@ -809,8 +809,8 @@ word first-complaint
     ""
 end
 
-#still-fails? [* | text:str] -> [* | flag]
 # The question, in a process of its own.
+[* | text:str] -> [* | bool]
 word still-fails?
     let t:str in
         # (while the first runs are looked at each has its own already)
@@ -825,13 +825,13 @@ end
 #  Before and after
 # ---------------------------------------------------------------------------
 
-#shared [* | size:int] -> [* | p:ptr]
+[* | size:int] -> [* | p:ptr]
 word shared
     0 swap 3 33 -1 0 mmap dup 0 < if drop "no memory" fail 0 end
 end
 
-#boxed? [*] -> [* | flag]
 # Whether the system gives a process a view of its own.
+[*] -> [* | bool]
 word boxed?
     fork let pid in
         pid 0 == if box if 0 else 1 end exit end
@@ -839,9 +839,9 @@ word boxed?
     end
 end
 
-#first-look [* | text:str] -> [*, reasons | told]
 # The whole program is asked, a few times: how often it failed (a string list
 # of the reasons, and the Told of each).
+[* | text:str] -> [*, reasons:ptr | told:ptr]
 word first-look
     let t:str in
         g_tries @ dup 1 > if dup else 5 end let tries n in
@@ -876,15 +876,15 @@ word first-look
     end
 end
 
-#check-stop [*] -> [*]
+[*] -> [*]
 word check-stop g_r @ let r:Reducer in r.stop@ if "interrupted" fail end end end
 
-#on-stop [* | sig] -> [*]
+[* | sig:any] -> [*]
 word on-stop drop g_r @ dup if 1 Reducer.stop! else drop end end
 callback void on-stop(int sig)
 
-#words-in-all [*, tolds | n] -> [* | l]
 # The words that it was in each time, the innermost first.
+[*, tolds:ptr | n:int] -> [* | l:ptr]
 word words-in-all
     let tolds n in
         tolds @ Told.chain.addr kept_text split_ws strlist_new let first l in
@@ -904,8 +904,8 @@ word words-in-all
     end
 end
 
-#tries-for [*, k | n] -> [* | tries]
 # How many tries find once in twenty times nothing, when K of N failed.
+[*, k:int | n:int] -> [* | tries:any]
 word tries-for
     let k n in
         1000000 0 let left t in
@@ -917,7 +917,7 @@ end
 
 global g_rest           # 1 after the --
 
-#next-arg [*, i | what:str] -> [* | s:str]
+[*, i:int | what:str] -> [* | s:str]
 word next-arg
     let i what:str in
         i 1 + argc >= if what " needs a value" str_cat wrong end
@@ -925,17 +925,17 @@ word next-arg
     end
 end
 
-#next-number [*, i | what:str] -> [* | n]
+[*, i:int | what:str] -> [* | n:int]
 word next-number
     let i what:str in
         i what next-arg parse_int let v ok in ok v 0 > and not if what " needs a number" str_cat wrong end v end
     end
 end
 
-#ask-for [* | what] -> [*]
+[* | what:int] -> [*]
 word ask-for g_ask @ -1 != if "one question at a time: --error, --crash, --hangs, --differs or a command" wrong end g_ask! end
 
-#options [*] -> [*]
+[*] -> [*]
 word options
     -1 g_ask! strlist_new g_cmd! strlist_new g_flags! strlist_new g_with! "" g_finen! g_fine! "" g_stdinn! g_stdin! 1 g_tries! 1024 g_memory!
     cpu_count 2 / 1 max g_jobs! "" g_out_filen! g_out_file!
@@ -992,8 +992,8 @@ word options
     end
 end
 
-#set-compiler [*] -> [*]
 # This installation's, when --compiler names none.
+[*] -> [*]
 word set-compiler
     g_l2sn @ if g_l2s @ g_l2sn @ is_file? not if "there is no compiler " g_l2s @ g_l2sn @ str_cat fail end ret end
     "/proc/self/exe" realpath ignore path_dir let d:str in
@@ -1004,8 +1004,8 @@ word set-compiler
     "l2s" which not if 2drop "there is no l2s: --compiler PATH" fail end g_l2sn! g_l2s!
 end
 
-#progress [*] -> [*]
 # How far it is, on a line of the terminal or with -v.
+[*] -> [*]
 word progress
     g_r @ let r:Reducer in
         g_tty @ g_verbose @ or not if ret end
@@ -1020,12 +1020,12 @@ word progress
     end
 end
 
-#count-text [*, n | one:str] -> [* | s:str]
 # `1 run`, `3 runs`.
+[*, n:int | one:str] -> [* | s:str]
 word count-text let n one:str in n int>str " " str_cat one str_cat n 1 != if "s" str_cat end end end
 
-#names-kept [*] -> [* | l]
 # The names in the reason: they do not get shorter.
+[*] -> [* | l:ptr]
 word names-kept
     strlist_new g_chain @ strlist_extend
     g_reason @ g_reasonn @ str_copy let s:str in
@@ -1034,8 +1034,8 @@ word names-kept
     end
 end
 
-#other-end [*, reasons, tolds | reason:str] -> [* | s:str]
 # How the first run ended that did not fail for this reason.
+[*, reasons:ptr, tolds:ptr | reason:str] -> [* | s:str]
 word other-end
     let l tolds r:str in
         l strlist_len for i in
@@ -1047,8 +1047,8 @@ word other-end
     end
 end
 
-#set-reason [* | text:str] -> [*]
 # How the whole program fails; ends when it does not, or not each time.
+[* | text:str] -> [*]
 word set-reason
     let t:str in
         t first-look let l tolds in

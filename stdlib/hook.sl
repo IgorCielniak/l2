@@ -2,24 +2,20 @@
 #
 #   import hook.sl
 #
-#   #on-error [*, code:int, msg:ptr | len:int] -> [*]
 #   # Called for each request that fails.
+#   [*, code:int | msg:str] -> [*]
 #   hook on-error
 #
-#   #log_error [*, code:int, msg:ptr | len:int] -> [*]
+#   [*, code:int | msg:str] -> [*]
 #   word log_error eputs drop end
 #
 #   &log_error is on-error          # from here on on-error calls log_error
 #   -2 "no such file" on-error
 #
 # `hook NAME` defines NAME, a word that calls its handler, the word set last.
-# It needs its effect: the comment above it, or written after the name:
+# It needs its effect above it.
 #
-#   hook on-error [*, code:int, msg:ptr | len:int] -> [*]
-#   hook on-error [*, code:int, msg:ptr | len:int] -> [*] &log_error
-#
-# or above it, `[code:int msg:str -> ]`.
-#   hook on-error &log_error        # (the effect in the comment above)
+#   hook on-error &log_error
 #
 # `&WORD` at the end of the line is the handler it has at first.  Without one
 # a call before the first `is` ends the program with status 1 and the line
@@ -29,12 +25,12 @@
 # `HANDLER is NAME`, in a word, sets the handler, a word's address.  What is
 # known of it is checked against NAME's effect, as the code given to any word
 # is (docs/reference/kinds.md): another number of cells is
-# warning-stack-effect, a kind that does not fit warning-kinds.
+# warning-stack-effect, a type that does not fit warning-kinds.
 #
 # Each hook has these words too:
-#   NAME.handler@ [*] -> [* | handler:WordAddr]    its handler now
-#   NAME.handler! [* | handler:WordAddr] -> [*]    what `is` compiles to
-#   NAME.default  (NAME's effect)             its first handler
+#   NAME.handler@   its handler now, a word's address with NAME's effect
+#   NAME.handler!   what `is` compiles to
+#   NAME.default    its first handler
 # so another handler for a while, and none any more, are
 #
 #   on-error.handler@ let old in &quiet is on-error  work  old is on-error end
@@ -49,10 +45,9 @@
 import stdlib.sl
 import gvars.sl
 import ct_store.sl
-import short_circuit.sl
 
-#__hk-fail [*, code, message | token] -> [*]
 # An error at the token.
+[*, code:any, message:any | token:any] -> [*]
 word __hk-fail
     let code msg tok in
         "error" code "ct_diagnostic" nil msg tok token-origin list-new diagnostic-new ct-diagnostic-raise
@@ -60,8 +55,8 @@ word __hk-fail
 end
 compile-only
 
-#__hk-join [*, nil, parts ... | last] -> [* | text]
 # The strings from the nil on, joined.
+[*, nil:any, parts ... | last:any] -> [* | text:any]
 word __hk-join
     begin
         swap dup nil? if drop break end
@@ -70,32 +65,26 @@ word __hk-join
 end
 compile-only
 
-#__hk-shown [* | name] -> [* | name]
 # A name as its file has it: the compiler puts FILE: before a private one.
+[* | name:a] -> [* | name:a]
 word __hk-shown ":" string-split list-last end
 compile-only
 
-#__hk-side? [* | text] -> [* | flag]
-# One side of an effect, `[*, a:int | b]`, with a fixed number of cells.
-word __hk-side?
-    string-strip let s in
-        s "[" string-starts-with? s "]" string-ends-with? and
-        s "..." string-contains? s "||" string-contains? or not and
-    end
-end
-compile-only
-
-#__hk-effect? [* | text] -> [* | flag]
 # An effect with a fixed number of cells.
-word __hk-effect?
-    "R:" string-split 0 list-get "->" string-split let ps in
-        ps list-length 2 == and-if ps 0 list-get __hk-side? ps 1 list-get __hk-side? and end
-    end
+[* | text:any] -> [* | bool]
+word __hk-effect? dup "->" string-contains? swap dup "..." string-contains? swap "||" string-contains? or not and end
+compile-only
+
+# The effect as that of code in an effect: `[*, a:int | b:int] -> [*]` is `a:int b:int -> `.
+[* | effect:any] -> [* | text:any]
+word __hk-code
+    "R:" string-split 0 list-get string-strip
+    "[*]" "" string-replace "[*, " "" string-replace "[* | " "" string-replace "]" "" string-replace ", " " " string-replace " | " " " string-replace
 end
 compile-only
 
-#__hk-line [*, token | want] -> [* | token]
 # The next token when it is on the token's line and starts with want, else nil.
+[*, token:a | want:any] -> [* | token:a]
 word __hk-line
     let tok want in
         0 ct-parser-peek let t in
@@ -106,66 +95,22 @@ word __hk-line
 end
 compile-only
 
-#__hk-written [* | name] -> [* | text]
-# The effect after the name on its line (nil: there is none).
-word __hk-written
-    let name in
-        name "[" __hk-line nil? if nil ret end
-        "" let text in
-            begin
-                ct-parser-eof? if "hook-invalid" nil "hook " name token-lexeme ": its effect has no end" __hk-join name __hk-fail end
-                ct-parser-consume token-lexeme let s in
-                    nil text " " s __hk-join text!
-                    # (`[A] -> [B]` or `[A -> B]`: the ] after the arrow is the last)
-                    s "]" string-equal? and-if text "->" string-contains? end
-                end
-                if break end
-            again
-            text " ," "," string-replace "[ " "[" string-replace " ]" "]" string-replace string-strip
-        end
-    end
-end
-compile-only
-
-#__hk-about? [*, line | name] -> [* | flag]
-# The line of a comment is `#NAME [...`, NAME as its file has it: without the
-# prefix the compiler puts before it (ALIAS. or FILE:).
-word __hk-about?
-    let line name in
-        line "#" string-starts-with? line " [" string-contains? and not if 0 ret end
-        line 1 line string-length string-slice " " string-split 0 list-get let s in
-            name s string-equal? name "." s string-append string-ends-with? or name ":" s string-append string-ends-with? or
-            line nil "#" s " [" __hk-join string-starts-with? and
-        end
-    end
-end
-compile-only
-
-#__hk-comment [*, token | name] -> [*, effect | doc]
-# The effect the comment above the token gives the name (nil: none), and the
-# comment's other lines.
-word __hk-comment
-    let tok name in
-        nil list-new let effect doc in
-            tok token-comment dup nil? if drop "" end "\n" string-split let lines in
-                lines list-length for i in
-                    lines i list-get let line in
-                        effect nil? and-if line name __hk-about? end if
-                            line dup " " string-split 0 list-get string-length line string-length string-slice string-strip effect!
-                        else
-                            doc line "# " string-starts-with? if 2 else 1 end line string-length min line swap line string-length string-slice list-append drop
-                        end
-                    end
-                end
+# The comment above the token.
+[* | token:any] -> [* | doc:any]
+word __hk-doc
+    token-comment dup nil? if drop "" end "\n" string-split let lines in
+        list-new lines list-length for i in
+            lines i list-get let line in
+                line line "# " string-starts-with? if 2 else 1 end line string-length min line string-length string-slice list-append
             end
-            effect doc "\n" string-join
         end
+        "\n" string-join
     end
 end
 compile-only
 
-#__hk-word [*, name, suffix, effect | doc] -> [* | name]
 # The effect and the description of the hook's word NAME SUFFIX.
+[*, name:a, suffix:any, effect:any | doc:any] -> [* | name:a]
 word __hk-word
     let name suffix effect doc in
         name suffix string-append let w in
@@ -177,30 +122,26 @@ word __hk-word
 end
 compile-only
 
-#__hk-named [* | token] -> [* | token]
 # The WORD of a token `&WORD`.
+[* | token:a] -> [* | token:a]
 word __hk-named
     dup token-lexeme 1 over string-length string-slice token-with-lexeme
 end
 compile-only
 
-#__hk-define [*, name, effect, doc | first] -> [*]
 # The hook's words, in place of `hook NAME ...`; first is the token of `&WORD`
 # (nil: none).
+[*, name:any, effect:any, doc:any | first:any] -> [*]
 word __hk-define
     let name effect doc first in
         name token-lexeme let n in
             n "" effect doc __hk-word drop
             n ".default" effect nil "The handler " n " has at first." __hk-join __hk-word
-            effect "[*" string-starts-with? not effect "]" string-ends-with? and
-            # (written as `[int -> int]`; the compiler checks what is given against
-            # it, or against the effect in the comment)
-            if nil "handler:ptr(" effect 1 effect string-length 1 - string-slice ")" __hk-join else nil end let code in
-                n ".handler@" code nil? if "[*] -> [* | handler:WordAddr]" else "[ -> " code string-append "]" string-append end
+            # (the compiler checks what is given against it)
+            nil "[* | handler:ptr(" effect __hk-code ")]" __hk-join let code in
+                n ".handler@" "[*] -> " code string-append
                     nil "The handler of " n " now." __hk-join __hk-word
-                n ".handler!" code nil? if "[* | handler:WordAddr] -> [*]" else "[" code string-append " -> ]" string-append end
-                    nil "Makes the word at the address the handler of " n
-                    code nil? if ":\nhandler " effect "." else "." end __hk-join __hk-word
+                n ".handler!" code " -> [*]" string-append nil "Makes the word at the address the handler of " n "." __hk-join __hk-word
             end
             let default get set in
                 n gvars-label 0 -7 string-slice "_hook" string-append let label in
@@ -208,8 +149,8 @@ word __hk-define
                     nil "align 8\n" label ": dq w_" default gvars-label 0 -7 string-slice "\n" __hk-join ct-output-append-data
                     name label token-with-lexeme name get token-with-lexeme name set token-with-lexeme let cell getter setter in
                         `word $(name) $(getter) jmp end
-                        :asm $(getter) [*] -> [* | handler:WordAddr:rax] { mov rax, [rel $(cell)] } ;
-                        :asm $(setter) [* | handler:WordAddr:rax] -> [*] { mov [rel $(cell)], rax } ;`
+                        [*] -> [* | handler:ptr:rax] :asm $(getter) { mov rax, [rel $(cell)] } ;
+                        [* | handler:ptr:rax] -> [*] :asm $(setter) { mov [rel $(cell)], rax } ;`
                     end
                 end
                 name default token-with-lexeme name "&" default string-append token-with-lexeme let its_default its_addr in
@@ -233,8 +174,8 @@ word __hk-define
 end
 compile-only
 
-#hook [*] -> [*]
-# hook NAME [EFFECT] [&WORD]: see the top.
+# hook NAME [&WORD]: see the top.
+[*] -> [*]
 word hook
     ct-parser-current let at in
         ct-parser-definition nil? not if
@@ -247,21 +188,15 @@ word hook
                     # (the REPL may define one again)
                     "hook-invalid" nil "there is a hook " n " already" __hk-join name __hk-fail
                 end
-                at n __hk-comment let above doc in
-                    at token-effect dup nil? if drop else above! end
-                    name __hk-written dup nil? if drop above end let effect in
-                        effect nil? if
-                            "hook-invalid" nil "hook " n " needs its effect: a comment `#" n " [*, code:int] -> [*]` above it, or that after the name" __hk-join name __hk-fail
-                        end
-                        effect __hk-effect? not if
-                            "hook-invalid" nil "hook " n ": this is no effect with a fixed number of cells: " effect __hk-join name __hk-fail
-                        end
-                        "hook:" n string-append effect ct-store-set
-                        at "&" __hk-line dup nil? not if
-                            drop ct-parser-consume
-                        end
-                        name swap effect swap doc swap __hk-define
+                at token-effect let effect in
+                    effect nil? if
+                        "hook-invalid" nil "hook " n " needs its effect above it: `[* | code:int] -> [*]`" __hk-join name __hk-fail
                     end
+                    effect __hk-effect? not if
+                        "hook-invalid" nil "hook " n ": this is no effect with a fixed number of cells: " effect __hk-join name __hk-fail
+                    end
+                    "hook:" n string-append effect ct-store-set
+                    name effect at __hk-doc at "&" __hk-line dup nil? not if drop ct-parser-consume end __hk-define
                 end
             end
         end
@@ -270,9 +205,9 @@ end
 immediate
 compile-only
 
-#is [*] -> [*]
 # `HANDLER is NAME`: makes the word at the address the handler of the hook
 # (see the top).
+[*] -> [*]
 word is
     ct-parser-current let at in
         ct-parser-eof? if "hook-invalid" "`is` needs the name of a hook after it" at __hk-fail end
@@ -296,8 +231,8 @@ end
 immediate
 compile-only
 
-#__hk-forms [*] -> [*]
 # `hook` defines the name after it.
+[*] -> [*]
 word __hk-forms "hook NAME" ct-parser-register-definition-form end
 compile-only
 compile-time __hk-forms

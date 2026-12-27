@@ -26,8 +26,8 @@ const TICK 1000000000
 
 # ---- A machine made of files ------------------------------------------------
 
-#put-file [*, name:str | text:str] -> [*]
 # Writes a file of the machine in the scratch directory's `m`.
+[*, name:str | text:str] -> [*]
 word put-file
     let name:str text:str in
         "m/" name str_cat scratch-path let path:str in
@@ -38,8 +38,8 @@ word put-file
     end
 end
 
-#put-proc [*, pid:Pid, name:str, state:int, parent:int, ticks:int, start:int, pages:int | uid:int] -> [*]
 # A process: its stat, status and command line (`NAME --run`).
+[*, pid:Pid, name:str, state:int, parent:int, ticks:int, start:int, pages:int | uid:int] -> [*]
 word put-proc
     let pid name:str state parent ticks start pages uid in
         pid name state parent ticks start pages
@@ -53,9 +53,9 @@ word put-proc
     end
 end
 
-#machine [*] -> [*, root | root_len]
 # A machine with two cores, 8 GiB, a disk, two interfaces and four
 # processes: its directory.
+[*] -> [*, root:ptr | root_len:int]
 word machine
     "proc/sys/kernel/hostname" "box\n" put-file
     "etc/passwd" "root:x:0:0::/:/bin/sh\nada:x:1000:1000::/home/ada:/bin/sh\n" put-file
@@ -76,9 +76,9 @@ word machine
     "m" scratch-path
 end
 
-#l2top [*, args | args_len] -> [*]
 # Runs the monitor (built the first time) on the machine, with the
 # arguments (split at spaces).
+[*, args:ptr | args_len:int] -> [*]
 word l2top
     let a an in
         __top_tool "l2top" _sup_tool dup strlen cmd_new "--root" cmd_arg "m" scratch-path cmd_arg a an args
@@ -86,8 +86,8 @@ word l2top
     end
 end
 
-#l2top-keys [*, args, args_len, keys | keys_len] -> [*]
 # The same with keys typed on a screen (`--screen 30x100`).
+[*, args:ptr, args_len:int, keys:ptr | keys_len:int] -> [*]
 word l2top-keys
     let a an k kn in
         __top_tool "l2top" _sup_tool dup strlen cmd_new "--root" cmd_arg "m" scratch-path cmd_arg a an args
@@ -95,8 +95,8 @@ word l2top-keys
     end
 end
 
-#line-with [*, text:str | what:str] -> [* | line:str]
 # The first line that holds it, "" for none.
+[*, text:str | what:str] -> [* | line:str]
 word line-with
     let text:str what:str in
         while text.len do
@@ -302,8 +302,8 @@ test "a process of the running machine that ends"
     end
 end
 
-#order [* | t:Top] -> [* | text:str]
 # The processes' numbers in their order, those under a folded one left out.
+[* | t:Top] -> [* | text:str]
 word order
     let t:Top in
         64 strbuf_new t.procs@ ProcList.foreach let p:TopProc in
@@ -510,9 +510,9 @@ end
 
 # ---- On a terminal -----------------------------------------------------------------
 
-#wait-for [*, vt, master:Fd | want:str] -> [* | found]
 # Reads what the program draws until the screen holds the text; 0 after
 # twenty seconds, or when the program is gone.
+[*, vt:VT, master:Fd | want:str] -> [* | found:int]
 word wait-for
     let vt master:Fd want:str in
         1000 for
@@ -524,9 +524,9 @@ word wait-for
     end
 end
 
-#on-terminal [*, filter:str | q:Quot] -> [*]
 # Runs the monitor on the running machine on a terminal of 30 rows and 100
-# columns: q [*, vt, master:Fd | pid] -> [*] is to end it.
+# columns: q is to end it.
+[*, filter:str | q:(vt:any master:Fd pid:any -> )] -> [*]
 word on-terminal
     let filter:str q in
         __top_tool "l2top" _sup_tool dup strlen cmd_new "--filter" cmd_arg filter cmd_arg "TERM" "xterm" cmd_env let cmd in
@@ -550,8 +550,8 @@ word on-terminal
     end
 end
 
-#sees [*, vt, master:Fd, n:int, format:str] -> [*]
 # Waits for the text with the number in it.
+[*, vt:VT, master:Fd, n:int | format:str] -> [*]
 word sees
     let vt master:Fd n format:str in
         n format sprintf let want:str in vt master want wait-for assert-true want str_free end

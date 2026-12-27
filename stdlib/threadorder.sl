@@ -23,7 +23,7 @@ import gvars.sl
 
 global _tc_turns                # so many loads and stores until a thread may change
 
-#_tc_turn [*] -> [*]
+[*] -> [*]
 :asm _tc_turn {
     dec qword [rel _tc_turns_global]
     jnz .done
@@ -32,8 +32,8 @@ global _tc_turns                # so many loads and stores until a thread may ch
 }
 ;
 
-#_tc_ask [*] -> [*]
 # The debugger is asked for the next count.
+[*] -> [*]
 :asm _tc_ask {
     push rax
     push rcx

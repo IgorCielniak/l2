@@ -5,34 +5,35 @@ import hook.sl
 # effect and from one after the name, with a first handler and without, set for
 # a while and put back, called through its address, in a loop and as a last call.
 
-#on-error [*, code:int, msg:ptr | len:int] -> [*]
 # Called for each thing that fails.
+[*, code:int, msg:ptr | len:int] -> [*]
 hook on-error
 
-hook shape [* | n:int] -> [* | m:int] &twice
+[* | n:int] -> [* | m:int]
+hook shape &twice
 
-#pick [*, a | b] -> [* | c]
+[*, a:any | b:any] -> [* | c:any]
 hook pick &first
 
-#twice [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word twice 2 * end
-#thrice [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word thrice 3 * end
 word first drop end
 word second nip end
 
-#log_error [*, code:int, msg:ptr | len:int] -> [*]
+[*, code:int, msg:ptr | len:int] -> [*]
 word log_error write_buf space puti cr end
-#quiet [*, code:int, msg:ptr | len:int] -> [*]
+[*, code:int, msg:ptr | len:int] -> [*]
 word quiet 2drop drop end
 
-#sum_shapes [* | n:int] -> [* | sum:int]
+[* | n:int] -> [* | sum:int]
 word sum_shapes 0 swap for i in i shape + end end
 
-#last_call [* | n:int] -> [* | m:int]
+[* | n:int] -> [* | m:int]
 word last_call 1 + shape end
 
-#with_quiet [*] -> [*]
+[*] -> [*]
 word with_quiet
     on-error.handler@ let old in
         &quiet is on-error

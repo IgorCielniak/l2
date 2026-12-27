@@ -5,33 +5,33 @@ import stdlib.sl
 # x % -2^s the same, x / -2^s the negated x / 2^s; a dividend known to be
 # 0 or more needs no bias; -2^31 (not an imm32 negated) is divided.
 
-#m8 [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word m8 8 % end noinline
-#m2 [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word m2 2 % end noinline
-#mn8 [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word mn8 -8 % end noinline
-#dn8 [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word dn8 -8 / end noinline
-#dn2 [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word dn2 -2 / end noinline
-#mn2 [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word mn2 -2 % end noinline
-#dbig [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word dbig -1073741824 / end noinline
-#mbig [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word mbig -1073741824 % end noinline
-#mhuge [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word mhuge -2147483648 % end noinline
-#dpos [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word dpos dup 0 < if drop 0 else -16 / end end noinline
-#mpos [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word mpos dup 0 < if drop 0 else -16 % end end noinline
-#both [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word both dup 8 % swap 8 / + end noinline
-#many [*, a, b, c, d, e | f] -> [* | v]
+[*, a:int, b:int, c:int, d:int, e:int | f:int] -> [* | v:int]
 word many let a b c d e f in a 8 % b 4 % + c -2 % + d 16 / + e -4 / + f 32 % + a * b + c + d + e + f + end end noinline wrapping
-#t [* | x] -> [*]
+[* | int] -> [*]
 word t
     let x in
         x m8 puti 32 putc x m2 puti 32 putc x mn8 puti 32 putc x dn8 puti 32 putc
@@ -41,7 +41,7 @@ word t
     end
 end
 wrapping
-#main [*] -> [* | code]
+[*] -> [* | code:int]
 word main
     -13 t 13 t 0 t -1 t 1 t 9223372036854775807 t -9223372036854775807 1 - t -4611686018427387904 t 4611686018427387903 t -1073741824 t 1073741825 t
     0

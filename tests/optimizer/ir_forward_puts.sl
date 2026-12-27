@@ -9,24 +9,24 @@ import arr.sl
 # cells written for it before; the value a match without a default leaves is
 # read from its cell.
 
-#count_down [* | n] -> [*]
+[* | n:int] -> [*]
 word count_down while dup 0 > do dup puti 32 putc 1 - end drop cr end
 
-#pairs [*, a | b] -> [*]
+[*, a:int | b:int] -> [*]
 word pairs
     while over over < do over puti 45 putc dup puti 32 putc swap 2 + swap 1 + end
     2drop cr
 end
 
-#moved [* | n] -> [*]
+[* | n:int] -> [*]
 word moved 0 swap while dup 0 > do dup puti 32 putc swap 1 + swap 3 - end drop puti cr end
 
-#stored [*, p | n] -> [*]
+[*, p:ptr | n:int] -> [*]
 word stored
     while dup 0 > do over over ! over @ puti 32 putc 2 - end 2drop cr
 end
 
-#show [* | a] -> [*]
+[* | a:ptr] -> [*]
 word show
     dup @ 0
     while 2dup > do
@@ -36,7 +36,7 @@ word show
     2drop drop cr
 end
 
-#code [* | n] -> [* | m]
+# (only some numbers have a way: it leaves n for another)
 word code match [10] => 1 [11] => 2 [12] => 3 [13] => 4 end end
 
 word main

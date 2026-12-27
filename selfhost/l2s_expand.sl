@@ -5,10 +5,10 @@
 
 # ---- The definition being read ----------------------------------------------
 
-#b-parser-definition [*] -> [*]
-# ct-parser-definition [*] -> [* | name]: the definition the parser is in, nil
+# ct-parser-definition [*] -> [* | name:any]: the definition the parser is in, nil
 # at the top level.
 import short_circuit.sl
+[*] -> [*]
 word b-parser-definition
     cur-def @
     let d:Entry in
@@ -28,12 +28,11 @@ end
 # "stack NAME:KIND >NAME NAME>".
 global df-names
 
-#form-of [*, addr:ptr | n:int] -> [*, decl:ptr | len:int]
 # The declaration of the form that starts with that word (len 0: none).
+[*, addr:ptr | n:int] -> [*, decl:ptr | len:int]
 word form-of
     let a n in
         # (the compiler's own that is one)
-        a n "kind" s= if "kind NAME" ret end
         a n "type" s= if "type NAME" ret end
         df-names @ 0 == if 0 0 ret end
         df-names @ a n smap_find if dup @ swap 8 + @ ret end drop
@@ -46,8 +45,8 @@ word form-of
     end
 end
 
-#form-word [*, addr:ptr | n:int] -> [*, addr:ptr | n':int]
 # The first of the words the text starts with.
+[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
 word form-word
     let a n in
         a n 32 index_of_byte dup 0 < if drop n end
@@ -55,8 +54,8 @@ word form-word
     end
 end
 
-#form-declare [*, addr:ptr, n:int | keep?:flag] -> [*]
 # A form's declaration noted (keep?: an eval that fails takes it back).
+[*, addr:ptr, n:int | keep?:bool] -> [*]
 word form-declare
     let a n keep in
         df-names @ 0 == if 8 smap_new df-names! end
@@ -74,8 +73,8 @@ word form-declare
     end
 end
 
-#df-lists? [*] -> [* | flag:flag]
 # The token starts a definition that lists names up to its first `end`.
+[*] -> [* | bool]
 word df-lists?
     "struct" tok= "cstruct" tok= or "cunion" tok= or if 1 ret end
     tok @ tok-len @ form-of
@@ -86,8 +85,8 @@ word df-lists?
     end
 end
 
-#b-definition-form [*] -> [*]
-# ct-parser-register-definition-form [* | form] -> [*]
+# ct-parser-register-definition-form [* | form:any] -> [*]
+[*] -> [*]
 word b-definition-form
     "ct-parser-register-definition-form" "form" cpop-nonempty str-text
     let a n in
@@ -112,9 +111,9 @@ global form-looks   # looking for declarations in the texts to be imported
 global form-seen    # those looked at (a smap, by device and inode)
 global form-text    # the last text whose imports were looked at
 
-#form-texts [*, start:ptr | end:ptr] -> [*]
 # The declarations written in the text: a string right before the word that
 # takes it.
+[*, start:ptr | end:ptr] -> [*]
 word form-texts
     "ct-parser-register-definition-form"
     3 pick
@@ -136,8 +135,8 @@ word form-texts
     end
 end
 
-#form-imported? [*, dev | ino] -> [* | flag:flag]
 # That file was read, or is being read.
+[*, dev:int | ino:int] -> [* | bool]
 word form-imported?
     let dev ino in
         nfiles @ for
@@ -148,9 +147,9 @@ word form-imported?
     end
 end
 
-#form-read [*, path:ptr, n:int, fd:int | what] -> [*]
 # The word run on the text of the open file, with it as the file (start and
 # end given): its text is after the others' only then.  Closes it.
+[*, path:ptr, n:int, fd:int | what:ptr] -> [*]
 word form-read
     src-free @ file @
     let a n fd what start of in
@@ -170,9 +169,9 @@ word form-read
     end
 end
 
-#form-ahead [*, start:ptr | end:ptr] -> [*]
 # The declarations in the text and in the files it imports, those that were
 # not read, and theirs.
+[*, start:ptr | end:ptr] -> [*]
 word form-ahead
     let p e in
         p e form-texts
@@ -187,8 +186,8 @@ word form-ahead
     end
 end
 
-#form-import [*, p:ptr | e] -> [*]
 # form-ahead of the file the import whose path is after p reads.
+[*, p:ptr | e:ptr] -> [*]
 word form-import
     alias-next drop over - tok @ tok-len @
     let a n ot on in
@@ -211,9 +210,9 @@ word form-import
     end
 end
 
-#form-look [*, start:ptr, end:ptr, a:ptr | n:int] -> [*, decl:ptr | len:int]
 # The declaration of the form that starts with that word, looked for in the
 # files the text imports, once for the text (len 0: none).
+[*, start:ptr, end:ptr, a:ptr | n:int] -> [*, decl:ptr | len:int]
 word form-look
     let s e a n in
         s form-text @ == if 0 0 ret end
@@ -235,10 +234,10 @@ word form-look
     end
 end
 
-#form-names [*, lo:ptr, e:ptr, s:ptr, t:ptr | private?] -> [*]
 # The names the form at s..t of the text lo..e defines, added (private?: in a
 # private block): the one its declaration has NAME for, a struct's name (its
 # words are NAME.MEMBER), and those made from it.
+[*, lo:ptr, e:ptr, s:ptr, t:ptr | private?:int] -> [*]
 word form-names
     let lo e s t open in
         t e alias-next
@@ -258,8 +257,8 @@ word form-names
     end
 end
 
-#form-add [*, decl:ptr, len:int, t:ptr, e | private?] -> [*]
 # form-names' for the declaration, the form's word ending at t.
+[*, decl:ptr, len:int, t:ptr, e:ptr | private?:int] -> [*]
 word form-add
     0 0
     let d dn t e open a n in
@@ -320,9 +319,9 @@ struct FormNames
     field items FormName*
 end
 
-#form-target [*, path:ptr | n:int] -> [* | made:FormNames]
 # The names the file an import ... only of that path reads makes from others it
 # defines, the private ones not.
+[*, path:ptr | n:int] -> [* | made:FormNames]
 word form-target
     tok @ tok-len @ FormNames.size ct-alloc nanames @
     let a n ot on made:FormNames own in
@@ -357,9 +356,9 @@ word form-target
     end
 end
 
-#form-only [*, s:ptr, own:int, a:ptr, n:int, aa:ptr, an:int, xa:ptr, xn:int | made:FormNames] -> [*]
 # A name the import ... only at s lists, added with the prefix xa (aa its
 # alias, an 0: none), and the names its file makes from it.
+[*, s:ptr, own:int, a:ptr, n:int, aa:ptr, an:int, xa:ptr, xn:int | made:FormNames] -> [*]
 word form-only
     let s own a n aa an xa xn made:FormNames in
         made.count@ for i in
@@ -385,8 +384,8 @@ word form-only
     end
 end
 
-#df-next [* | list:List] -> [* | ok:flag]
 # The next token added to the list (0: the input ended).
+[* | list:List] -> [* | ok:bool]
 word df-next
     token
     let l:List in
@@ -396,8 +395,8 @@ word df-next
     end
 end
 
-#df-body [* | list:List] -> [* | ok:flag]
 # The tokens of a body up to its `end`, that too.
+[* | list:List] -> [* | ok:bool]
 word df-body
     0 -1
     let l:List depth elm in
@@ -409,8 +408,8 @@ word df-body
     0
 end
 
-#df-until [*, list:List, addr:ptr | n:int] -> [* | ok:flag]
 # The tokens up to the first one of that text outside a quotation, that too.
+[*, list:List, addr:ptr | n:int] -> [* | ok:bool]
 word df-until
     0
     let l:List a n quoted in
@@ -423,8 +422,8 @@ word df-until
     0
 end
 
-#df-asm [* | list:List] -> [* | ok:flag]
 # The tokens of an :asm definition up to the brace that closes its code.
+[* | list:List] -> [* | ok:bool]
 word df-asm
     0
     let l:List depth in
@@ -440,9 +439,9 @@ word df-asm
     0
 end
 
-#df-form [* | list:List] -> [* | ok:flag]
 # The rest of the definition or block the token starts (its first token in the
 # list already), 1 when it starts none.
+[* | list:List] -> [* | ok:bool]
 word df-form
     let l:List in
         "word" tok= if l df-next and-if l df-body end ret end
@@ -455,8 +454,8 @@ word df-form
     end
 end
 
-#b-collect-definitions [*] -> [*]
-# ct-parser-collect-definitions [*] -> [*, parts | found]
+# ct-parser-collect-definitions [*] -> [*, parts:any | found:any]
+[*] -> [*]
 word b-collect-definitions
     flush-direct
     list-make 0 0 0
@@ -481,8 +480,8 @@ end
 
 # ---- The comment above a token ----------------------------------------------
 
-#cm-line-start [*, floor:ptr | p:ptr] -> [* | start:ptr]
 # The start of the line p is on.
+[*, floor:ptr | p:ptr] -> [* | start:ptr]
 word cm-line-start
     let fl p in
         while p fl > and-if p 1 - u8@ '\n' != end do -1 p+! end
@@ -490,9 +489,9 @@ word cm-line-start
     end
 end
 
-#cm-above [*, file:File | at:ptr] -> [*, addr:ptr | n:int]
 # The comment lines just above the line of the text at that address (0 0:
 # none); lines of modifiers alone may be between them.
+[*, file:File | at:ptr] -> [*, addr:ptr | n:int]
 word cm-above
     let f:File at in
         f at ef-above dup if at! else drop end
@@ -522,8 +521,8 @@ word cm-above
     end
 end
 
-#b-token-effect [*] -> [*]
-# token-effect [* | token] -> [* | text]
+# token-effect [* | token:any] -> [* | text:any]
+[*] -> [*]
 word b-token-effect
     3 cpop-kind dup TokenValue.at@
     dup if nip addr-place else drop as TokenValue cm-origin-place end
@@ -539,8 +538,8 @@ word b-token-effect
     end
 end
 
-#cm-text [*, addr:ptr | n:int] -> [*]
 # The comment's lines into ct-tb, each without its indentation.
+[*, addr:ptr | n:int] -> [*]
 word cm-text
     let a n in
         begin
@@ -558,9 +557,9 @@ word cm-text
     end
 end
 
-#cm-origin-place [* | token:TokenValue] -> [*, file:File | at:ptr]
 # Where the line of a token made from an origin starts, in the text of the
 # origin's file (0 0: no origin, or the file was not read).
+[* | token:TokenValue] -> [*, file:File | at:ptr]
 word cm-origin-place
     TokenValue.origin@ let o in
         o 0 == if 0 0 ret end
@@ -586,8 +585,8 @@ word cm-origin-place
     end
 end
 
-#b-token-comment [*] -> [*]
-# token-comment [* | token] -> [* | text]
+# token-comment [* | token:any] -> [* | text:any]
+[*] -> [*]
 word b-token-comment
     3 cpop-kind dup TokenValue.at@
     dup if nip addr-place else drop as TokenValue cm-origin-place end
@@ -609,8 +608,8 @@ end
 
 global dc-tab       # the names' documentation compile-time code gave (a smap of Texts)
 
-#dc-find [* | entry:Entry] -> [*, addr:ptr | n:int]
 # What ct-definition-set-doc gave the word (0 0: nothing).
+[* | entry:Entry] -> [*, addr:ptr | n:int]
 word dc-find
     let e:Entry in
         dc-tab @ 0 == if 0 0 ret end
@@ -619,8 +618,8 @@ word dc-find
     end
 end
 
-#b-set-doc [*] -> [*]
-# ct-definition-set-doc [*, name | text] -> [*]
+# ct-definition-set-doc [*, name:any | text:any] -> [*]
+[*] -> [*]
 word b-set-doc
     "ct-definition-set-doc" cpop-string-for str-text c-copy-n
     "ct-definition-set-doc" "name" cpop-nonempty str-text
@@ -637,9 +636,9 @@ word b-set-doc
     end
 end
 
-#cm-doc [*, addr:ptr, n:int, name:ptr | name-n:int] -> [*]
 # The comment's lines into ct-tb without their `#` and the space after it, and
 # without its `#name [...] -> [...]` line.
+[*, addr:ptr, n:int, name:ptr | name-n:int] -> [*]
 word cm-doc
     0
     let a n na nn any in
@@ -664,9 +663,9 @@ word cm-doc
     end
 end
 
-#def-doc [* | entry:Entry] -> [*, addr:ptr | n:int]
 # The word's documentation: what ct-definition-set-doc gave it, else the
 # comment above it (cm-doc); 0 0 when it has none.
+[* | entry:Entry] -> [*, addr:ptr | n:int]
 word def-doc
     let e:Entry in
         e dc-find dup if ret end 2drop
@@ -686,17 +685,17 @@ word def-doc
     end
 end
 
-#b-doc [*] -> [*]
-# ct-definition-doc [* | name] -> [* | text]
+# ct-definition-doc [* | name:any] -> [* | text:any]
+[*] -> [*]
 word b-doc
     "ct-definition-doc" cpop-string-for str-text find-name
     dup if def-doc else 0 end
     let a n in n if 1 a n ct-str else 7 0 end cpush end
 end
 
-#def-keyword-place [* | entry:Entry] -> [*, file:File | at:ptr]
 # Where the word that defines it is, when a file has its definition as it is
 # (0 0: compile-time code made it, or it is built in).
+[* | entry:Entry] -> [*, file:File | at:ptr]
 word def-keyword-place
     lw-rec
     let r:Def in
@@ -713,8 +712,8 @@ global xi-namen
 global xi-site
 global xi-siten
 
-#b-inject-as [*] -> [*]
-# ct-parser-inject-as [*, tokens, kind, name | site] -> [*]
+# ct-parser-inject-as [*, tokens:any, kind:any, name:any | site:any] -> [*]
+[*] -> [*]
 word b-inject-as
     3 cpop-kind
     "ct-parser-inject-as" "name" cpop-nonempty str-text c-copy-n
@@ -727,9 +726,9 @@ word b-inject-as
     0 xi-name!
 end
 
-#xi-region [*, start:ptr | end:ptr] -> [*]
 # The text of ct-parser-inject-as's tokens: a region whose tokens have the
 # lines they were written at.
+[*, start:ptr | end:ptr] -> [*]
 word xi-region
     xi-kind @ xi-kindn @ xi-name @ xi-namen @ xi-site @ xi-siten @ 0 -1 xr-add
     xr-n @ xr-at 1 Region.lines!
@@ -737,22 +736,22 @@ end
 
 global xi-used      # ct-parser-inject-as ran
 
-#tok-at [*] -> [*, line | col]
 # The token's line and column, where it was written (of one
 # ct-parser-inject-as put in the input).
+[*] -> [*, line:any | col:int]
 word tok-at
     xi-used @ if tok-place drop 1 + else tok-line @ tok-column end
 end
 
-#dsp-at [*] -> [*, line | col]
 # And of the token dispatched last.
+[*] -> [*, line:any | col:int]
 word dsp-at
     xi-used @ if dsp @ addr-place let f p in f if f p file-line-of p col-of ret end end end
     dsp-line @ dsp @ col-of
 end
 
-#xi-fail-place [*, file | line] -> [*, file | line]
 # An error at a token of such a text: where that was written.
+[*, file:File | line:int] -> [*, file:File | line:int]
 word xi-fail-place
     let f l in
         f file @ == l tok-line @ == and if tok @
@@ -775,9 +774,9 @@ word xi-fail-place
     end
 end
 
-#xi-outer [* | addr:ptr] -> [* | region:Region]
 # The innermost of those texts the address is in, through the texts made in
 # it (0: none).
+[* | addr:ptr] -> [* | region:Region]
 word xi-outer
     let a in
         64 for
@@ -799,8 +798,8 @@ word xi-outer
     end
 end
 
-#xi-tb [* | region:Region] -> [*]
 # "KIND 'NAME' at PATH:LINE" (where it was put in the input) into ct-tb.
+[* | region:Region] -> [*]
 word xi-tb
     let r:Region in
         r.kind@ r.kind_len@ tb-append " '" tb-append
@@ -812,9 +811,9 @@ word xi-tb
     end
 end
 
-#xi-notes [* | addr:ptr] -> [*]
 # A note for each expansion of the kind the text at the address is in, the
 # innermost first.
+[* | addr:ptr] -> [*]
 word xi-notes
     let a in
         32 for
@@ -847,9 +846,9 @@ global hs-tab
 global hs-n
 global hs-c
 
-#hs-note [* | local-len:int] -> [*]
 # The token, NAME! or NAME+!, sets the let local NAME of that length: kept when
 # a word has the token's name, once for each name in a definition.
+[* | local-len:int] -> [*]
 word hs-note
     lg-on @ 0 == if drop ret end
     tok @ tok-len @ find-name 0 == if drop ret end
@@ -869,8 +868,8 @@ word hs-note
     1 hs-n+!
 end
 
-#hs-tb [* | r:HidingStore] -> [*]
 # "line 7: `c!` sets the local `c` here" into ct-tb.
+[* | r:HidingStore] -> [*]
 word hs-tb
     let r:HidingStore in
         r.name@ r.name_len@ let a n in
@@ -880,9 +879,9 @@ word hs-tb
     end
 end
 
-#xi-def-tb [* | entry:Entry] -> [*]
 # " (KIND 'NAME' at PATH:LINE)" into ct-tb, for a warning on a line of its own
 # about a word such an expansion made; and the stores hs-note kept.
+[* | entry:Entry] -> [*]
 word xi-def-tb
     let e in
         hs-n @ for i in
@@ -899,8 +898,8 @@ word xi-def-tb
     end
 end
 
-#xi-def-notes [* | entry:Entry] -> [*]
 # The definition's xi-notes, and a note for each store hs-note kept.
+[* | entry:Entry] -> [*]
 word xi-def-notes
     let e in
         hs-n @ for i in
@@ -916,9 +915,9 @@ end
 
 # ---- A part of a string -----------------------------------------------------
 
-#b-string-slice [*] -> [*]
-# string-slice [*, text, start | end] -> [* | text]: code points start to
+# string-slice [*, text:a, start:any | end:any] -> [* | text:a]: code points start to
 # end, as list-slice takes them.
+[*] -> [*]
 word b-string-slice
     0 cpop-kind 0 cpop-kind cpop-text
     let en st a n in
@@ -934,7 +933,7 @@ word b-string-slice
     end
 end
 
-#b-expand [* | op] -> [*]
+[* | op:int] -> [*]
 word b-expand
     match
         [0] => b-parser-definition [1] => b-definition-form [2] => b-collect-definitions

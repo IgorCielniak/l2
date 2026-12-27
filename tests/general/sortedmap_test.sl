@@ -6,27 +6,27 @@ import rand.sl
 # iteration after inserting in random order, deleting half, the searches
 # (lower, upper, floor, first, last), a custom (descending) order, clear.
 
-#show_pair [*, key | value] -> [*]
+[*, key:int | value:int] -> [*]
 word show_pair swap puti '=' putc puti space end
 
-#show_node [* | node] -> [*]
 # "key=value", or "none" for 0.
+[* | node:ptr] -> [*]
 word show_node
     dup 0 == if drop "none" write_buf else dup sm_node_key puti '=' putc sm_node_value puti end space
 end
 
-#check_order [*, prev, ok, key:int | value] -> [*, prev | ok]
 # Clears ok when a key is not above the previous one.
+[*, prev:int, ok:bool, key:int | value:any] -> [*, prev:int | ok:bool]
 word check_order
     drop rot over < rot and
 end
 
-#sum_kv [*, total, key:int | value:int] -> [* | total]
+[*, total:int, key:int | value:int] -> [* | total:int]
 word sum_kv + +
 end
 
-#desc [*, a:int | b:int] -> [* | n]
 # Descending order.
+[*, a:int | b:int] -> [* | n:bool]
 word desc
     swap 2dup < if 2drop -1 else > end
 end

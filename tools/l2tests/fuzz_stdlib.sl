@@ -48,8 +48,8 @@ import l2fmt.sl
 import text.sl
 import inotify.sl
 
-#fuzz_json [* | s:str] -> [*]
 # A text that parses is printed and parsed again: the same text comes out.
+[* | s:str] -> [*]
 word fuzz_json
     let a n in
         a n json_parse let j in
@@ -70,7 +70,7 @@ word fuzz_json
     end
 end
 
-#fuzz_json_pretty [*, s:str | indent:int] -> [*]
+[*, s:str | indent:int] -> [*]
 word fuzz_json_pretty
     let a n ind in
         a n json_parse let j in
@@ -81,10 +81,10 @@ word fuzz_json_pretty
     end
 end
 
-#fuzz_csv [*, s:str | sep:byte] -> [*]
+[*, s:str | sep:int] -> [*]
 word fuzz_csv let a n sep in a n sep csv_parse_sep csv_free end end
 
-#fuzz_url [*, s:str | key:str] -> [*]
+[*, s:str | key:str] -> [*]
 word fuzz_url
     let a n k kn in
         a n url_parse let u in
@@ -96,7 +96,7 @@ word fuzz_url
     end
 end
 
-#fuzz_ini [*, s:str, sec:str | key:str] -> [*]
+[*, s:str, sec:str | key:str] -> [*]
 word fuzz_ini
     let a n s sn k kn in
         a n ini_parse drop let i in
@@ -108,7 +108,7 @@ word fuzz_ini
     end
 end
 
-#fuzz_hex [* | s:str] -> [*]
+[* | s:str] -> [*]
 word fuzz_hex
     let a n in
         a n to_hex let h hn in
@@ -120,7 +120,7 @@ word fuzz_hex
     end
 end
 
-#fuzz_base64 [* | s:str] -> [*]
+[* | s:str] -> [*]
 word fuzz_base64
     let a n in
         a n base64_encode let h hn in
@@ -132,7 +132,7 @@ word fuzz_base64
     end
 end
 
-#fuzz_urlenc [* | s:str] -> [*]
+[* | s:str] -> [*]
 word fuzz_urlenc
     let a n in
         a n url_encode let h hn in
@@ -144,7 +144,7 @@ word fuzz_urlenc
     end
 end
 
-#fuzz_leb [* | n:int] -> [*]
+[* | n:int] -> [*]
 word fuzz_leb
     let n in
         16 strbuf_new n strbuf_append_uleb let sb in
@@ -156,10 +156,10 @@ word fuzz_leb
     end
 end
 
-#fuzz_leb_text [* | s:str] -> [*, a:int, b:int, c:int | d:int]
+[* | s:str] -> [*, a:int, b:int, c:int | d:int]
 word fuzz_leb_text let a n in a n uleb_decode a n sleb_decode end end
 
-#fuzz_dec [*, s:str, t:str, places:int | mode:Rounding] -> [*]
+[*, s:str, t:str, places:int | mode:Rounding] -> [*]
 word fuzz_dec
     let a n b bn places mode in
         mode 7 band 6 min mode!
@@ -184,10 +184,10 @@ word fuzz_dec
     end
 end
 
-#fuzz_dec_float [* | x:float] -> [*]
+[* | float] -> [*]
 word fuzz_dec_float let x in x dec_from_float if dup dec_to_float x f== not if "float round" die end dec_free else drop end end end
 
-#fuzz_big [*, s:str | t:str] -> [*]
+[*, s:str | t:str] -> [*]
 word fuzz_big
     let a n b bn in
         a n big_parse not if drop ret end
@@ -211,14 +211,14 @@ word fuzz_big
     end
 end
 
-#__cut? [*, a:int | b:int] -> [* | flag]
 # Whether a big quotient of the two can be another than /'s: below 0 with a
 # remainder, or MIN / -1 (which / and % do not take).
+[*, a:int | b:int] -> [* | bool]
 word __cut?
     let a b in b -1 == if 1 ret end a 0 < b 0 < != a b % 0 != and end
 end
 
-#fuzz_big_int [*, a:int | b:int] -> [*]
+[*, a:int | b:int] -> [*]
 word fuzz_big_int
     let a b in
         a big_from_int b big_from_int let x y in
@@ -236,7 +236,7 @@ word fuzz_big_int
     end
 end
 
-#fuzz_regex [*, pat:str, s:str | flags:int] -> [*]
+[*, pat:str, s:str | flags:int] -> [*]
 word fuzz_regex
     let p pn a n f in
         p pn f 7 band regex_compile let re in
@@ -252,7 +252,7 @@ word fuzz_regex
     end
 end
 
-#fuzz_regex_escape [* | s:str] -> [*]
+[* | s:str] -> [*]
 word fuzz_regex_escape
     let a n in
         a n regex_escape let e en in
@@ -266,7 +266,7 @@ word fuzz_regex_escape
     end
 end
 
-#fuzz_utf8 [* | s:str] -> [*]
+[* | s:str] -> [*]
 word fuzz_utf8
     let a n in
         a n utf8_upper str_free a n utf8_lower str_free a n utf8_fold str_free
@@ -276,7 +276,7 @@ word fuzz_utf8
     end
 end
 
-#fuzz_utf8_cp [* | cp:int] -> [*]
+[* | cp:int] -> [*]
 word fuzz_utf8_cp
     let cp in
         16 halloc let b in
@@ -291,14 +291,14 @@ word fuzz_utf8_cp
     end
 end
 
-#fuzz_utf8_at [*, s:str | i:int] -> [*]
+[*, s:str | i:int] -> [*]
 word fuzz_utf8_at let a n i in a n i utf8_offset drop a n i utf8_truncate 2drop end end
 
-#fuzz_inflate [* | s:str] -> [*]
+[* | s:str] -> [*]
 word fuzz_inflate let a n in a n inflate if str_free else 2drop end end end
 
-#fuzz_deflate [* | s:str] -> [*]
 # What is compressed reads back as it was.
+[* | s:str] -> [*]
 word fuzz_deflate
     let a n in
         a n deflate
@@ -310,14 +310,14 @@ word fuzz_deflate
     end
 end
 
-#fuzz_zlib [* | s:str] -> [*]
+[* | s:str] -> [*]
 word fuzz_zlib let a n in a n zlib_decompress if str_free else 2drop end end end
 
-#fuzz_gunzip [* | s:str] -> [*]
+[* | s:str] -> [*]
 word fuzz_gunzip let a n in a n gunzip if str_free else 2drop end end end
 
-#fuzz_fmt [* | s:str] -> [*]
 # (as many values as the format takes, each a small number: `%s` is not for this)
+[* | s:str] -> [*]
 word fuzz_fmt
     let a n in
         a n "s" contains? a n "v" contains? or a n "*" contains? or if ret end
@@ -330,7 +330,7 @@ word fuzz_fmt
     end
 end
 
-#fuzz_tz [*, s:str | t:int] -> [*]
+[*, s:str | t:int] -> [*]
 word fuzz_tz
     let a n t in
         a n tz_parse let z in z if z t tz_offset drop z tz_free end end
@@ -338,7 +338,7 @@ word fuzz_tz
     end
 end
 
-#fuzz_time [* | t:int] -> [*]
+[* | t:int] -> [*]
 word fuzz_time
     let t in
         t unix>utc utc>unix t != if "unix>utc" die end
@@ -346,16 +346,16 @@ word fuzz_time
     end
 end
 
-#fuzz_time_format [*, f:str, t:int | off:int] -> [*]
+[*, f:str, t:int | off:int] -> [*]
 word fuzz_time_format let f fn t o in f fn t o time_format str_free end end
 
-#fuzz_uuid [* | s:str] -> [*]
+[* | s:str] -> [*]
 word fuzz_uuid let a n in 16 halloc let b in a n b uuid_parse if b uuid_format str_free end b hfree end end end
 
-#fuzz_diff [*, a:str, b:str | ctx:int] -> [*]
+[*, a:str, b:str | ctx:int] -> [*]
 word fuzz_diff let a an b bn c in a an b bn c diff_text str_free end end
 
-#fuzz_path [*, a:str | b:str] -> [*]
+[*, a:str | b:str] -> [*]
 word fuzz_path
     let a an b bn in
         a an b bn path_join str_free
@@ -368,7 +368,7 @@ word fuzz_path
     end
 end
 
-#fuzz_str2 [*, a:str | b:str] -> [*]
+[*, a:str | b:str] -> [*]
 word fuzz_str2
     let a an b bn in
         a an b bn split let l in
@@ -384,7 +384,7 @@ word fuzz_str2
     end
 end
 
-#fuzz_str1 [* | a:str] -> [*]
+[* | a:str] -> [*]
 word fuzz_str1
     let a n in
         a n trim 2drop a n lines strlist_free a n split_ws strlist_sort strlist_free
@@ -399,16 +399,16 @@ word fuzz_str1
     end
 end
 
-#fuzz_replace [*, a:str, b:str | c:str] -> [*]
+[*, a:str, b:str | c:str] -> [*]
 word fuzz_replace replace str_free end
 
-#fuzz_edit [*, a:str, b:str | limit:int] -> [*]
+[*, a:str, b:str | limit:int] -> [*]
 word fuzz_edit edit_distance drop end
 
-#fuzz_pad [*, a:str, w:int | c:byte] -> [*]
+[*, a:str, w:int | c:int] -> [*]
 word fuzz_pad let a n w c in a n w 2000 min c pad_left str_free a n w 2000 min c pad_right str_free a n w 100 min indent str_free a n w 50 min str_repeat str_free end end
 
-#fuzz_base [*, n:int | base:int] -> [*]
+[*, n:int | base:int] -> [*]
 word fuzz_base
     let n b in
         b 2 < b 36 > or if ret end
@@ -418,7 +418,7 @@ word fuzz_base
     end
 end
 
-#fuzz_sb [*, a:str, n:int | d:int] -> [*]
+[*, a:str, n:int | d:int] -> [*]
 word fuzz_sb
     let a an n d in
         16 strbuf_new let sb in
@@ -432,7 +432,7 @@ word fuzz_sb
     end
 end
 
-#fuzz_br [* | fd:Fd] -> [*]
+[* | fd:Fd] -> [*]
 word fuzz_br
     let fd in
         fd 5 br_new let r in
@@ -443,7 +443,7 @@ word fuzz_br
     end
 end
 
-#fuzz_http [* | fd:Fd] -> [*]
+[* | fd:Fd] -> [*]
 word fuzz_http
     let fd in
         256 http_request_new let r in
@@ -457,7 +457,7 @@ word fuzz_http
     end
 end
 
-#fuzz_dns_name [*, m:str | off:int] -> [*]
+[*, m:str | off:int] -> [*]
 word fuzz_dns_name
     let m n off in
         off 0 max off!
@@ -466,14 +466,14 @@ word fuzz_dns_name
     end
 end
 
-#fuzz_dns_answers [*, m:str, id:int | aaaa:flag] -> [*]
+[*, m:str, id:int | aaaa:bool] -> [*]
 word fuzz_dns_answers
     let m n id t in
         64 halloc let out in m n id t if DNS_AAAA else DNS_A end out 4 dns_answers drop out hfree end
     end
 end
 
-#fuzz_dns_query [*, s:str | id:int] -> [*]
+[*, s:str | id:int] -> [*]
 word fuzz_dns_query
     let a n id in
         DNS_MSG_SIZE halloc let b in
@@ -487,14 +487,14 @@ word fuzz_dns_query
     end
 end
 
-#fuzz_dns_server [* | s:str] -> [*]
+[* | s:str] -> [*]
 word fuzz_dns_server let a n in 32 halloc let b in a n b dns_server_parse drop b hfree end end end
 
-#fuzz_dns_hosts [*, s:str, name:str | six:flag] -> [*]
+[*, s:str, name:str | six:bool] -> [*]
 word fuzz_dns_hosts let a n b bn t in 64 halloc let out in a n b bn t if DNS_AAAA else DNS_A end out 4 dns_hosts_find drop out hfree end end end
 
-#fuzz_maps [* | s:str] -> [*]
 # The same operations on a sorted map, a hash map and an int set.
+[* | s:str] -> [*]
 word fuzz_maps
     let a n in
         sm_new 1 hm_new 1 iset_new let sm hm st in
@@ -520,7 +520,7 @@ word fuzz_maps
     end
 end
 
-#fuzz_strmaps [* | s:str] -> [*]
+[* | s:str] -> [*]
 word fuzz_strmaps
     let a n in
         1 smap_new 1 sset_new intern_new let m s t in
@@ -543,8 +543,8 @@ word fuzz_strmaps
     end
 end
 
-#fuzz_deque [* | s:str] -> [*]
 # A deque against a dyn_arr.
+[* | s:str] -> [*]
 word fuzz_deque
     let a n in
         1 dq_new 1 da_new let q d in
@@ -565,7 +565,7 @@ word fuzz_deque
     end
 end
 
-#fuzz_pq [* | s:str] -> [*]
+[* | s:str] -> [*]
 word fuzz_pq
     let a n in
         pq_new let q in
@@ -578,7 +578,7 @@ word fuzz_pq
     end
 end
 
-#fuzz_bitset [*, s:str | n:int] -> [*]
+[*, s:str | n:int] -> [*]
 word fuzz_bitset
     let a k n in
         n 300 min 1 max n!
@@ -593,8 +593,8 @@ word fuzz_bitset
     end
 end
 
-#fuzz_args [* | s:str] -> [*]
 # The words of the text as a command line.
+[* | s:str] -> [*]
 word fuzz_args
     let a n in
         a n split_ws let l in
@@ -615,7 +615,7 @@ word fuzz_args
     end
 end
 
-#fuzz_vt [*, s:str, rows:int | cols:int] -> [*]
+[*, s:str, rows:int | cols:int] -> [*]
 word fuzz_vt
     let a n r c in
         r 1 max 30 min c 1 max 60 min vt_new let v in
@@ -629,8 +629,8 @@ word fuzz_vt
     end
 end
 
-#fuzz_l2fmt [* | s:str] -> [*]
 # Formatting twice is formatting once.
+[* | s:str] -> [*]
 word fuzz_l2fmt
     let a n in
         a n l2fmt_format let t tn in
@@ -643,8 +643,8 @@ word fuzz_l2fmt
     end
 end
 
-#fuzz_text [* | s:str] -> [*]
 # Edits of a text buffer, undone.
+[* | s:str] -> [*]
 word fuzz_text
     let a n in
         "one\ntwo\nthree" tb_from let t in
@@ -666,7 +666,7 @@ word fuzz_text
     end
 end
 
-#fuzz_float [* | x:float] -> [*]
+[* | float] -> [*]
 word fuzz_float
     let x in
         x f>str_short 2drop x 6 f>str_g 2drop x 20 f>str_f 2drop x 17 f>str_e 2drop
@@ -674,7 +674,7 @@ word fuzz_float
     end
 end
 
-#fuzz_float_text [* | s:str] -> [*]
+[* | s:str] -> [*]
 word fuzz_float_text str>float 2drop end
 
 word main 0 end

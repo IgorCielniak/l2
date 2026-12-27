@@ -20,12 +20,12 @@ const FRAME_DELAY_NS 100000000
 macro CELLS `WIDTH HEIGHT *` emit ;
 
 
-#cell_addr [*, grid:ptr, x:int | y:int] -> [* | addr:ptr]
+[*, grid:ptr, int | y:int] -> [* | addr:ptr]
 word cell_addr
     WIDTH * + 8 * +
 end
 
-#get_cell [*, grid:ptr, x:int | y:int] -> [* | value:int]
+[*, grid:ptr, int | y:int] -> [* | value:int]
 word get_cell
     dup 0 < if
         2drop drop 0
@@ -40,25 +40,25 @@ word get_cell
     end
 end
 
-#quick? [*] -> [* | flag]
 # With an argument (`game_of_life quick`: what the test suite runs) a few
 # generations without the pause between them.
+[*] -> [* | bool]
 word quick? active_argc 1 > end
 
-#frame_sleep [*] -> [*]
 # The pause between two generations (none when quick?).
+[*] -> [*]
 word frame_sleep
     quick? if else FRAME_DELAY_NS sleep_ns end
 end
 
-#set_cell [*, grid:ptr, x:int, y:int | value:int] -> [*]
+[*, grid:ptr, int, y:int | value:int] -> [*]
 word set_cell
     >r
     cell_addr
     r> !
 end
 
-#count_neighbors [*, grid, x | y] -> [* | n]
+[*, grid:ptr, int | y:int] -> [* | n:int]
 word count_neighbors
     let g x y in
         0
@@ -73,14 +73,14 @@ word count_neighbors
     end
 end
 
-#print_cell [* | state] -> [*]
 # Into the stdout writer's buffer: a frame goes out in one write, not one
 # per cell.
+[* | state:int] -> [*]
 word print_cell
     bw_stdout swap if 35 else 46 end bw_char drop
 end
 
-#print_board [* | grid] -> [*]
+[* | grid:ptr] -> [*]
 word print_board
     0
     while dup HEIGHT < do
@@ -101,7 +101,7 @@ word print_board
     bw_stdout bw_cr bw_flush drop
 end
 
-#evolve [*, state | neighbors] -> [* | new_state]
+[*, state:int | neighbors:any] -> [* | new_state:int]
 word evolve
     over 1 == if
         nip
@@ -116,10 +116,10 @@ word evolve
     end
 end
 
-#clear_board [* | grid] -> [*]
+[* | grid:ptr] -> [*]
 word clear_board CELLS 8 * memzero end
 
-#seed_glider [* | grid] -> [*]
+[* | grid:ptr] -> [*]
 word seed_glider
     dup 1 0 1 set_cell
     dup 2 1 1 set_cell
@@ -129,7 +129,7 @@ word seed_glider
     drop
 end
 
-#step [*, current | next] -> [*, current | next]
+[*, current:ptr | next:ptr] -> [*, current:ptr | next:ptr]
 word step
     0
     while dup HEIGHT < do

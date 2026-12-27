@@ -195,7 +195,7 @@ test "an error at the input's own line; :doc and :effect of a built-in"
         p ":doc ct-definition-set-effect\r" pty-send
         p pty-text "no documentation comment for 'ct-definition-set-effect'" assert-contains
         p ":effect ct-definition-set-effect\r" pty-send
-        p pty-text "no effect comment for 'ct-definition-set-effect'" assert-contains
+        p pty-text "no effect for 'ct-definition-set-effect'" assert-contains
         p pty-end 0 assert=
     end
 end
@@ -244,8 +244,8 @@ f9 puti cr
     out "l2> 6\nl2> 7\nl2> l2> l2> 6\nl2> 15\nl2> " assert-contains
 end
 
-#proc-tree [* | pid] -> [* | n]
 # The process and those below it, counted.
+[* | pid:int] -> [* | n:int]
 word proc-tree
     1
     let pid n in
@@ -325,7 +325,7 @@ word sq 0 end
 word cube dup dup * * end
 import enum.sl
 enum C x y end
-kind Meter int
+type Meter int
 priority 9 word sq 77 end
 &cube g!
 7 8 &cube
@@ -423,8 +423,8 @@ test "the history and :autostack stay when the session goes back; no process is 
     "build/repl_history" read-scratch "40 2 +\n:autostack on\n:mark\nword up 1 end\n:forget 1\n40 2 +\n" assert-contains
 end
 
-#last-process [* | pid] -> [* | pid]
 # The last child's last child, and so on: the prompt.
+[* | pid:a] -> [* | pid:a]
 word last-process
     let pid in
         begin
@@ -456,15 +456,15 @@ test "the session's process killed: back at the mark"
     end
 end
 
-#kb-after [*, mark | mark_len] -> [* | n]
 # The number in the line after the one of "l2> " and the mark.
+[*, mark:ptr | mark_len:int] -> [* | n:int]
 word kb-after
     "l2> " 2swap str_cat "\n" str_cat out-after lines 0 strlist_get parse_int not if drop -1 end
 end
 
-#rand-session [*, seed | n:int] -> [*, all, all_len, kept | kept_len]
 # n random inputs with marks between them, and those that a session has that
 # never ran what is forgotten.
+[*, seed:int | n:int] -> [*, all:ptr, all_len:int, kept:ptr | kept_len:int]
 word rand-session
     swap rand-state!
     "import gvars.sl\nglobal g\nglobal h\n"

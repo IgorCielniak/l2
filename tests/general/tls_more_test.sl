@@ -16,29 +16,29 @@ import net.sl
 import process.sl
 import tls.sl
 
-#cert-pem [*] -> [*, addr | len]
 # The certificate (CN and DNS name "localhost").
+[*] -> [*, addr:ptr | len:int]
 word cert-pem
     "-----BEGIN CERTIFICATE-----\nMIIBdDCCARqgAwIBAgIUTnylANREjLr5oQKXBEMLqgEproQwCgYIKoZIzj0EAwIw\nFDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MTIxODE4Mjk0OVoYDzIxMjYxMTI0\nMTgyOTQ5WjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAAT5jIDRxzoScaIemlaUxYKvUh7Oy6fd8fnF0Z9JlBJ4AGMRpdpMmAqr\nQYfhKoB+WerAs2V581uP3PbJYzzo3mZOo0gwRjAdBgNVHQ4EFgQUBqb99ipXvwRL\nOG7dOmF4lC3BcXowDwYDVR0TAQH/BAUwAwEB/zAUBgNVHREEDTALgglsb2NhbGhv\nc3QwCgYIKoZIzj0EAwIDSAAwRQIhAPY+aC5kcUKXcxEzXqKxpSoDLay7ReGBetkr\nOHDNuCa5AiA+8jkTdnSLsohp7prfAI6s5lSAkYhdMG4vUcFYQmFmHw==\n-----END CERTIFICATE-----\n"
 end
 
-#key-pem [*] -> [*, addr | len]
 # Its private key (a test key, of no use elsewhere).
+[*] -> [*, addr:ptr | len:int]
 word key-pem
     "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgIWrFeNFF/EcCymsf\n1ndRwYEu9xvLWnWKJhDax9XfQmahRANCAAT5jIDRxzoScaIemlaUxYKvUh7Oy6fd\n8fnF0Z9JlBJ4AGMRpdpMmAqrQYfhKoB+WerAs2V581uP3PbJYzzo3mZO\n-----END PRIVATE KEY-----\n"
 end
 
-#tmp-path [*, addr | len] -> [*, addr | len]
 # /tmp/l2_tls_more_PID_NAME, a new string.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word tmp-path
     "/tmp/l2_tls_more_" getpid as int int>str str_cat "_" str_cat 2swap str_cat
 end
 
-#serve [*, ctx | fd] -> [* | code]
 # The server, in the child: accepts the handshake, answers "ping" with
 # "pong" and closes the TLS connection; then waits for the client to
 # close the socket (so the client never writes to a closed one).  0, or 1
 # when the handshake failed.
+[*, ctx:ptr | fd:Fd] -> [* | code:any]
 word serve
     16 alloc
     let ctx fd buf in
@@ -59,11 +59,11 @@ word serve
     end
 end
 
-#session [*, sctx, cctx, host_addr | host_len] -> [*]
 # A server of sctx in a child process and a client of cctx for the host
 # name, over a blocking socket pair: the handshake's result and the verify
 # result; when it succeeded, "ping" sent, the answer, and the read after
 # the server closed; then the child's exit code.
+[*, sctx:ptr, cctx:ptr, host_addr:ptr | host_len:int] -> [*]
 word session
     SOCK_STREAM socketpair 16 alloc
     let sctx cctx ha hl cfd sfd buf in

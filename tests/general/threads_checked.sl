@@ -8,22 +8,22 @@ import threads.sl
 # semaphore, a condition variable and joins, and its own checked words
 # are checked as usual.
 
-#tri [* | n] -> [* | sum]
 # 0 + 1 + ... + n, a call per step.
+[* | n:int] -> [* | sum:any]
 word tri dup 0 > if dup 1 - tri + end end
 
-#add3 [*, a, b | c] -> [* | sum]
+[*, a:int, b:int | c:int] -> [* | sum:int]
 word add3 + + end noinline
 
-#post_after [* | sem] -> [* | sum]
 # Posts sem once its sum is made.
+[* | sem:ptr] -> [* | sum:int]
 word post_after
     100 tri 1 2 add3
     swap sem_post
 end
 
-#set_flag [* | w] -> [* | zero]
 # w: a mutex, a condition variable and a flag; sets the flag and signals.
+[* | w:ptr] -> [* | zero:int]
 word set_flag
     dup mutex_lock
     dup 16 + 1 !
@@ -32,8 +32,8 @@ word set_flag
     0
 end
 
-#pair [* | n] -> [* | sum]
 # tri n + tri (n + 1), each in a thread of its own.
+[* | n:int] -> [* | sum:any]
 word pair
     &tri over thread_spawn
     &tri rot 1 + thread_spawn

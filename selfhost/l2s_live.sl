@@ -17,12 +17,12 @@ global opt-live         # --live
 global live-defs        # the defines the program was read with (a list), and
 global live-incs        # how many import directories
 global live-source      # the library's: a line of a file among them
-                        # ([*, path, n | line] -> [*, addr, n | found]), 0 none
+                        # ([*, path:any, n:int | line:any] -> [*, addr:ptr, n:int | found:any]), 0 none
 global live-open        # the library's: finds a file among those embedded
-                        # ([*, path | n] -> [* | fd], fd < 0: not there), 0 none
+                        # ([*, path:any | n:int] -> [* | fd:any], fd < 0: not there), 0 none
 
-#live-options [*] -> [*]
 # What --live means for the other options, and those it cannot be given with.
+[*] -> [*]
 word live-options
     opt-live @ 0 == if ret end
     "--check-memory=full" "--profile" "--coverage" "--small" "--strip" "--leak-check" "--script" "--ct-run-main"
@@ -42,8 +42,8 @@ word live-options
     opt-oset 1 !
 end
 
-#live-begin [*] -> [*]
 # stdlib/live.sl read before the input.
+[*] -> [*]
 word live-begin
     opt-live @ 0 == if ret end
     live-defs list-make !
@@ -57,8 +57,8 @@ word live-begin
     last-def 0 ! last-entry 0 !
 end
 
-#live-own? [* | entry:Entry] -> [* | flag]
 # A definition with code, in force, of a file of the program's own.
+[* | entry:Entry] -> [* | bool]
 word live-own?
     let e:Entry in
         e.label@ 0 < if 0 ret end
@@ -68,28 +68,28 @@ word live-own?
     end
 end
 
-#live-stub [*, addr | n] -> [*]
 # The label w_NAME (NAME given, mangled) and its cell.
+[*, addr:ptr | n:int] -> [*]
 word live-stub
     let a n in
-        "w_" type a n type ":" say
-        "    jmp [rel lv_" type a n type "]" say
+        "w_" put a n put ":" say
+        "    jmp [rel lv_" put a n put "]" say
         "section .data" say
         "align 8" say
-        "lv_" type a n type ": dq v_" type a n type nl
+        "lv_" put a n put ": dq v_" put a n put nl
         "section .text" say
     end
 end
 
-#live-rename [* | entry:Entry] -> [*, addr | n]
 # Its code's label made v_NAME: NAME, mangled.
+[* | entry:Entry] -> [*, addr:ptr | n:int]
 word live-rename
     dup Entry.label@ obuf @ + 'v' u8!
     label-text let a n in a 2 + n 2 - end
 end
 
-#live-stubs [*] -> [*]
 # The program's own words' cells (in .text, after the words).
+[*] -> [*]
 word live-stubs
     nwords @ for i in
         dict i Entry.[]
@@ -106,8 +106,8 @@ word live-stubs
     end
 end
 
-#live-path [*, addr | n] -> [* | str]
 # The path, absolute, without its . and .. parts.
+[*, addr:ptr | n:int] -> [* | str:StrRec]
 word live-path
     let a n in
         ct-tb-n @
@@ -122,20 +122,20 @@ word live-path
     end
 end
 
-#live-str [*, addr | n] -> [*]
 # A string of the tables: its address and its length, its bytes in .rodata.
+[*, addr:ptr | n:int] -> [*]
 word live-str
     labels @ labels labels @ 1 + !
     let a n k in
-        "    dq __l2_live_s" type k put-dec ", " type n put-dec nl
+        "    dq __l2_live_s" put k put-dec ", " put n put-dec nl
         "section .rodata" say
-        "__l2_live_s" type k put-dec ": " type a n put-db-bytes0
+        "__l2_live_s" put k put-dec ": " put a n put-db-bytes0
         "section .data" say
     end
 end
 
-#live-file? [* | i] -> [* | flag]
 # The i-th file read is one of the disk's, the first of its path.
+[* | i:int] -> [* | bool]
 word live-file?
     let i in
         i files entry
@@ -157,9 +157,9 @@ word live-file?
     end
 end
 
-#put-live-info [*] -> [*]
 # l2_live_info (in .data): its version, then the tables, each a count and its
 # strings; a file's is its path and its text.
+[*] -> [*]
 word put-live-info
     "global l2_live_info:data" say
     "align 8" say
@@ -169,9 +169,9 @@ word put-live-info
     "" live-path str-text live-str
     "    dq 1" say
     in-path @ dup strlen live-path str-text live-str
-    "    dq " type live-defs @ List.count@ put-dec nl
+    "    dq " put live-defs @ List.count@ put-dec nl
     live-defs @ List.count@ for i in live-defs @ i list-at Value.payload@ str-text live-str end
-    "    dq " type live-incs @ put-dec nl
+    "    dq " put live-incs @ put-dec nl
     live-incs @ for i in
         ct-tb-n @
         let s in
@@ -179,10 +179,10 @@ word put-live-info
             s tb-take str-text live-str
         end
     end
-    "    dq " type plg-list @ if plg-list @ List.count@ else 0 end put-dec nl
+    "    dq " put plg-list @ if plg-list @ List.count@ else 0 end put-dec nl
     plg-list @ if plg-list @ List.count@ for i in plg-list @ i list-at Value.payload@ str-text live-str end end
     0 nfiles @ for i in i live-file? if 1 + end end
-    "    dq " type put-dec nl
+    "    dq " put put-dec nl
     nfiles @ for i in
         i live-file? if
             i files entry dup File.path@ swap File.path_len@ live-path str-text
@@ -192,10 +192,10 @@ word put-live-info
                     "--live: a source file's path has a quote in it" fail
                 end
                 a n live-str
-                "    dq __l2_live_s" type k put-dec ", __l2_live_e" type k put-dec " - __l2_live_s" type k put-dec nl
+                "    dq __l2_live_s" put k put-dec ", __l2_live_e" put k put-dec " - __l2_live_s" put k put-dec nl
                 "section .rodata" say
-                "__l2_live_s" type k put-dec ": incbin \"" type a n type "\"" say
-                "__l2_live_e" type k put-dec ": db 0" say
+                "__l2_live_s" put k put-dec ": incbin \"" put a n put "\"" say
+                "__l2_live_e" put k put-dec ": db 0" say
                 "section .data" say
             end
         end

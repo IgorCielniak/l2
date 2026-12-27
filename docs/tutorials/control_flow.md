@@ -30,7 +30,7 @@ const E_COMMAND -1
 const E_NUMBER -2
 const E_FUNDS -3
 
-#error-text [* | code] -> [*, addr | len]
+[* | code:int] -> [*, addr:ptr | len:int]
 word error-text
   dup E_COMMAND == if drop "unknown command"
   elif dup E_NUMBER == if drop "not a positive number"
@@ -71,7 +71,7 @@ shall leave the price.
 ```l2 start
 import stdlib.sl
 
-#ticket [* | age:int] -> [* | price:int]
+[* | age:int] -> [* | price:int]
 word ticket
   18 < if
     5
@@ -110,7 +110,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#ticket [* | age:int] -> [* | price:int]
+[* | age:int] -> [* | price:int]
 word ticket
   18 < if
     5
@@ -134,7 +134,7 @@ and "water" in between. One case is still missing.
 ```l2 start
 import stdlib.sl
 
-#water [* | degrees:int] -> [* | s:str]
+[* | degrees:int] -> [* | s:str]
 word water
   dup 0 < if drop "ice"
   else drop "water"
@@ -174,7 +174,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#water [* | degrees:int] -> [* | s:str]
+[* | degrees:int] -> [* | s:str]
 word water
   dup 0 < if drop "ice"
   elif dup 100 >= if drop "steam"
@@ -198,7 +198,7 @@ when the first holds: there is no first letter in an empty text. `and-if` from
 import stdlib.sl
 import short_circuit.sl
 
-#order? [* | s:str] -> [* | yes:int]
+[* | s:str] -> [* | yes:int]
 word order?
   let s:str in
     s.len 0 > and-if s.ptr u8@ '/' == end
@@ -239,7 +239,7 @@ for 0 people it crashes.
 import stdlib.sl
 import short_circuit.sl
 
-#fits? [*, sum:int | people:int] -> [* | yes:int]
+[*, sum:int | people:int] -> [* | yes:int]
 word fits?
   let sum people in
     people 0 > sum people % 0 == and
@@ -278,7 +278,7 @@ end
 import stdlib.sl
 import short_circuit.sl
 
-#fits? [*, sum:int | people:int] -> [* | yes:int]
+[*, sum:int | people:int] -> [* | yes:int]
 word fits?
   let sum people in
     people 0 > and-if sum people % 0 == end
@@ -299,7 +299,7 @@ default and must come last. A string match compares the bytes:
 ```l2
 import stdlib.sl
 
-#kind [*, addr | len] -> [* | n]
+[*, addr:ptr | len:int] -> [* | n:int]
 word kind
   match
     ["deposit"] => 1
@@ -335,7 +335,7 @@ June, September and November (4, 6, 9, 11), 28 in February, else 31. (No leap ye
 ```l2 start
 import stdlib.sl
 
-#days [* | month:int] -> [* | n:int]
+[* | month:int] -> [* | n:int]
 word days
   match
     [2] => 28
@@ -379,7 +379,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#days [* | month:int] -> [* | n:int]
+[* | month:int] -> [* | n:int]
 word days
   match
     [2] => 28
@@ -400,7 +400,7 @@ can give it a name, after the pattern:
 import stdlib.sl
 import match_name.sl
 
-#fee [* | amount:int] -> [* | fee:int]
+[* | amount:int] -> [* | fee:int]
 word fee
   match
     [0..99 n] => n 10 /
@@ -437,7 +437,7 @@ the stack.
 import stdlib.sl
 import match_name.sl
 
-#hex-value [* | c:int] -> [* | n:int]
+[* | c:int] -> [* | n:int]
 word hex-value
   match
     ['0'..'9' c] => c '0' -
@@ -480,7 +480,7 @@ end
 import stdlib.sl
 import match_name.sl
 
-#hex-value [* | c:int] -> [* | n:int]
+[* | c:int] -> [* | n:int]
 word hex-value
   match
     ['0'..'9' c] => c '0' -
@@ -504,7 +504,7 @@ Between its brackets stands what a clause of `match` has:
 import stdlib.sl
 import is.sl
 
-#vowel? [* | c:int] -> [* | yes:int]
+[* | c:int] -> [* | yes:int]
 word vowel? is? ['a' | 'e' | 'i' | 'o' | 'u'] end
 
 word main
@@ -532,7 +532,7 @@ small letters are there.
 import stdlib.sl
 import is.sl
 
-#name-char? [* | c:int] -> [* | yes:int]
+[* | c:int] -> [* | yes:int]
 word name-char? is? ['a'..'z'] end
 ```
 
@@ -571,7 +571,7 @@ end
 import stdlib.sl
 import is.sl
 
-#name-char? [* | c:int] -> [* | yes:int]
+[* | c:int] -> [* | yes:int]
 word name-char? is? ['a'..'z' | '0'..'9' | '_'] end
 ```
 
@@ -589,14 +589,14 @@ value, and `NAME+!` adds to it: `3 n+!` is `n 3 + n!`:
 ```l2
 import stdlib.sl
 
-#average [*, a, b | c] -> [* | avg]
+[*, a:int, b:int | c:int] -> [* | avg:int]
 word average
   let a b c in
     a b + c + 3 /
   end
 end
 
-#count-down [* | n] -> [*]
+[* | n:int] -> [*]
 word count-down
   let n in
     while n 0 > do
@@ -651,8 +651,8 @@ is: `&x` is the address of `x`. The word stores with `!`, and `x` has the new va
 ```l2
 import stdlib.sl
 
-#half [*, n:int, result:ptr | rest:ptr] -> [*]
 # n / 2 into result, what is left over into rest.
+[*, n:int, result:ptr | rest:ptr] -> [*]
 word half
   let n result rest in
     result n 2 / !
@@ -683,13 +683,13 @@ The address is good until the block's `end`.
 
 `each count off price` shall leave what COUNT things cost at EACH, less OFF.
 
-This time there is no word yet, only the comment that says what it takes and leaves. Write
+This time there is no word yet, only the effect, that says what it takes and leaves. Write
 it all, from `word` to `end`.
 
 ```l2 start
 import stdlib.sl
 
-#price [*, each:int, count:int | off:int] -> [* | sum:int]
+[*, each:int, count:int | off:int] -> [* | sum:int]
 ```
 
 ```l2 tests
@@ -720,7 +720,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#price [*, each:int, count:int | off:int] -> [* | sum:int]
+[*, each:int, count:int | off:int] -> [* | sum:int]
 word price
   let each count off in
     each count * off -
@@ -728,7 +728,7 @@ word price
 end
 ```
 
-Worth keeping: The names of a `let` stand in the order of the effect comment: the last one
+Worth keeping: The names of a `let` stand in the order of the effect: the last one
 is the top of the stack.
 
 </details>
@@ -802,7 +802,7 @@ at 0.
 ```l2 start
 import stdlib.sl
 
-#sum-to [* | n:int] -> [* | sum:int]
+[* | n:int] -> [* | sum:int]
 word sum-to
   0 let n sum in
     n for i in
@@ -844,7 +844,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#sum-to [* | n:int] -> [* | sum:int]
+[* | n:int] -> [* | sum:int]
 word sum-to
   0 let n sum in
     n for i in
@@ -869,7 +869,7 @@ smaller than 10, and count the cuts. A number below 10 has one digit.
 ```l2 start
 import stdlib.sl
 
-#digits [* | n:int] -> [* | count:int]
+[* | n:int] -> [* | count:int]
 word digits
   1 let n count in
     # your code goes here
@@ -909,7 +909,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#digits [* | n:int] -> [* | count:int]
+[* | n:int] -> [* | count:int]
 word digits
   1 let n count in
     while n 9 > do
@@ -942,14 +942,14 @@ import str.sl
 
 const E_NUMBER -2
 
-#amount [*, addr | len] -> [* | n]
 # The positive number in the text, or E_NUMBER.
+[*, addr:ptr | len:int] -> [* | n:int]
 word amount
   trim parse_int not if drop E_NUMBER ret end
   dup 0 <= if drop E_NUMBER end
 end
 
-#double-amount [*, addr | len] -> [* | n]
+[*, addr:ptr | len:int] -> [* | n:int]
 word double-amount
   amount ?ret
   2 *
@@ -969,7 +969,7 @@ end
 -2
 ```
 
-`parse_int` is `[*, addr | len] -> [*, value | ok]`. When `ok` is 0 the text
+`parse_int` is `[*, addr:ptr | len:int] -> [*, value:int | ok:bool]`. When `ok` is 0 the text
 was not a number, and `amount` drops the value and returns its code.
 
 `?fail "MESSAGE"` is the same check for code that uses exceptions: it throws
@@ -986,7 +986,7 @@ n, the answer is known, and the word can leave at once.
 ```l2 start
 import stdlib.sl
 
-#prime? [* | n:int] -> [* | yes:flag]
+[* | n:int] -> [* | yes:bool]
 word prime?
   let n in
     n for i in
@@ -1024,7 +1024,7 @@ end
 ```l2 solution
 import stdlib.sl
 
-#prime? [* | n:int] -> [* | yes:flag]
+[* | n:int] -> [* | yes:bool]
 word prime?
   let n in
     n for i in
@@ -1051,7 +1051,7 @@ cannot forget it on an early return:
 ```l2
 import stdlib.sl
 
-#work [* | n] -> [*]
+[* | n:int] -> [*]
 word work
   "open" puts
   defer "close" puts end
@@ -1108,7 +1108,7 @@ and the light stays on. Mend it with a `defer`, so that the light goes off on ev
 ```l2 start
 import stdlib.sl
 
-#visit [* | jobs:int] -> [*]
+[* | jobs:int] -> [*]
 word visit
   let jobs in
     "light on" puts
@@ -1152,7 +1152,7 @@ light off
 ```l2 solution
 import stdlib.sl
 
-#visit [* | jobs:int] -> [*]
+[* | jobs:int] -> [*]
 word visit
   let jobs in
     "light on" puts
@@ -1176,13 +1176,13 @@ Worth keeping: Write the `defer` right after what it undoes. Then no way out can
 ## The whole ledger
 
 The main loop reads lines with a `bufio.sl` reader. `br_line` is
-`[* | br] -> [*, addr, len | ok]`; at the end of the input `ok` is 0. Each line
+`[* | br:any] -> [*, addr:ptr, len:int | ok:bool]`; at the end of the input `ok` is 0. Each line
 is split at its first space with `str_cut` and handed to `run-command`:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/ledger.sl)
-#run-command [*, addr | len] -> [* | n]
 # Runs one line's command: 0, or a negative code.
+[*, addr:ptr | len:int] -> [* | n:int]
 word run-command
   ' ' str_cut drop             # command, then the rest of the line
   let cmd:str arg:str in
@@ -1256,10 +1256,10 @@ The exit status is the value `main` leaves: here the number of bad lines.
 ## Exercises
 
 1. Add a command `undo` that removes the last history entry and gives its
-   amount back. Use `da_pop` (`[* | arr] -> [*, arr | x]`). An empty history is
+   amount back. Use `da_pop` (`[* | arr:ptr] -> [*, arr:ptr | x:any]`). An empty history is
    an error.
-2. Write `clamp` (`[*, x, lo | hi] -> [* | y]`) with `let` and `elif`.
-3. Write `first-negative` (`[* | arr] -> [* | index]`): the index of the first
+2. Write `clamp` (`[*, x:int, lo:int | hi:int] -> [* | y:int]`) with `let` and `elif`.
+3. Write `first-negative` (`[* | arr:any] -> [* | index:int]`): the index of the first
    negative number in a `dyn_arr`, or -1. Use a named `for` index and `ret`.
 
 ### Solutions
@@ -1270,8 +1270,8 @@ The exit status is the value `main` leaves: here the number of bad lines.
 # docs:skip-check (an addition to examples/tutorials/ledger.sl)
 const E_EMPTY -4
 
-#undo [*] -> [* | n]
 # Takes back the last entry: 0, or E_EMPTY.
+[*] -> [* | n:int]
 word undo
   history @ da_len 0 == if E_EMPTY ret end
   history @ da_pop nip neg balance+!
@@ -1285,7 +1285,7 @@ end
 import stdlib.sl
 import dyn_arr.sl
 
-#clamp [*, x, lo | hi] -> [* | y]
+[*, any, lo:any | hi:any] -> [* | y:any]
 word clamp
   let x lo hi in
     x lo < if lo
@@ -1295,7 +1295,7 @@ word clamp
   end
 end
 
-#first-negative [* | arr] -> [* | index]
+[* | arr:ptr] -> [* | index:int]
 word first-negative
   let a in
     a da_len for i in

@@ -8,7 +8,7 @@
 
 import ./support.sl
 
-#build-tool [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word build-tool
     "bh" scratch-path
     root "selfhost/l2s" root-path _sup_command "tools/bench_history.sl" root-path cmd_arg
@@ -17,8 +17,8 @@ word build-tool
     code 0 != if err fail-test end
 end
 
-#line [*, sb, cpu, cpu_len, ref, us | insns] -> [* | sb]
 # One run of a history: the item "fib" (insns 0: not counted).
+[*, sb:ptr, cpu:ptr, cpu_len:int, ref:int, us:int | insns:int] -> [* | sb:ptr]
 word line
     let sb c cn ref us ins in
         sb "{\"commit\":\"a\",\"date\":\"d\",\"cpu\":\"" strbuf_append c cn strbuf_append
@@ -29,7 +29,7 @@ word line
     end
 end
 
-#trend [*, tool, tool_len, text | text_len] -> [*]
+[*, tool:ptr, tool_len:int, text:ptr | text_len:int] -> [*]
 word trend
     let t tn a n in
         "h.jsonl" a n write-scratch
@@ -83,9 +83,9 @@ test "instructions count when every run has them; CPU models are apart"
     end
 end
 
-#checkout [*, name, name_len, program, program_len, seconds | seconds_len] -> [*]
 # A checkout with the benchmark p.sl of that text, whose l2s makes programs
 # that wait so long and print the text of their source.
+[*, name:ptr, name_len:int, program:ptr, program_len:int, seconds:ptr | seconds_len:int] -> [*]
 word checkout
     let n:str p:str w:str in
         n "/tools/bench/runtime" str_cat scratch-path mkdir_p ignore
@@ -97,8 +97,8 @@ word checkout
     end
 end
 
-#build-runtime [*] -> [*]
 # tools/bench_runtime.sl as the checkout new's build/br.
+[*] -> [*]
 word build-runtime
     "new/build" scratch-path mkdir_p ignore
     root "selfhost/l2s" root-path _sup_command "tools/bench_runtime.sl" root-path cmd_arg
@@ -107,8 +107,8 @@ word build-runtime
     code 0 != if err fail-test end
 end
 
-#compare [*, args | args_len] -> [*]
 # The benchmark of the checkout new against old, one run each.
+[*, args:ptr | args_len:int] -> [*]
 word compare
     "new/build/br" scratch-path cmd_new "--ab" cmd_arg "old" scratch-path cmd_arg "-n1" cmd_arg "--max-regression" cmd_arg "10" cmd_arg
     -rot args run
@@ -132,9 +132,9 @@ test "bench_runtime --ab: one tree's programs by both compilers, and one too sho
     out "REGRESSION" assert-contains
 end
 
-#against-c [*, cc, cc_len, c_text | c_text_len] -> [*]
 # The checkout new's benchmark against its C version, a stand-in too: it
 # prints the text of its source.
+[*, cc:ptr, cc_len:int, c_text:ptr | c_text_len:int] -> [*]
 word against-c
     let cc:str t:str in
         "new/tools/bench/c" scratch-path mkdir_p ignore

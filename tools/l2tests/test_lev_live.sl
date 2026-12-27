@@ -8,7 +8,7 @@ const PROG "import stdlib.sl
 import str.sl
 import test.sl
 
-#add3 [*, a, b | c] -> [* | n]
+[*, a:any, b:any | c:any] -> [* | n:int]
 word add3 + + end
 
 word seven 3 4 + end
@@ -32,7 +32,7 @@ test \"good [x]\" 1 1 assert= end
 word main greet 2drop 2drop 4 end
 "
 
-#opened [*, source, source_len, rows | cols] -> [*]
+[*, source:ptr, source_len:int, rows:int | cols:int] -> [*]
 word opened
     let s sn rows cols in
         "p.sl" s sn write-scratch 2drop
@@ -178,7 +178,7 @@ bits Perm r w end
 struct Vec field x f64 field y f32 end
 variant Shape case dot case rect w:int v:Vec end
 struct Thing field id u8 field name ptr field name_len int field q char* field sh Shape field v Vec end
-#thing [*] -> [* | t:Thing]
+[*] -> [* | t:Thing]
 word thing Thing.size alloc as Thing let t:Thing in t Thing.size memzero 7 t.id! \"bob\" t.name_len! t.name! 0.5 t.v.x! 2 t.v.addr Shape.rect t.sh! t end end
 word main 0 end
 " 34 200 opened
@@ -194,7 +194,7 @@ const WAITS "import stdlib.sl
 import test.sl
 import process.sl
 
-#work [* | ms] -> [*]
+[* | ms:any] -> [*]
 word work let ms in while getpid process_cpu_ns ms 1000000 * < do end end end
 
 word naps 500 sleep_ms 5 end

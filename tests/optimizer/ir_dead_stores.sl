@@ -6,26 +6,26 @@ import stdlib.sl
 # through another pointer (may be the same memory), or a call is between;
 # a byte then a cell (different widths: both kept).
 
-#node [*, p | v] -> [* | p]
+[*, p:ptr | v:int] -> [* | p:ptr]
 word node
     over 0 ! over 8 + 0 ! over 16 + 0 !
     over 16 + swap !
     dup 8 + 7 !
 end noinline
 
-#read_between [* | p] -> [* | v]
+[* | p:ptr] -> [* | v:any]
 word read_between dup 5 ! dup @ swap dup 6 ! @ + end noinline
 
-#other [*, p | q] -> [* | v]
+[*, p:ptr | q:ptr] -> [* | v:any]
 word other over 1 ! dup @ swap 2 ! drop @ end noinline
 
-#noop [*] -> [*]
+[*] -> [*]
 word noop end noinline
 
-#called [* | p] -> [* | v]
+[* | p:ptr] -> [* | v:any]
 word called dup 3 ! noop dup 4 ! @ end noinline
 
-#widths [* | p] -> [* | v]
+[* | p:ptr] -> [* | v:any]
 word widths dup 300 u8! dup 1234567 ! dup 9 u8! @ end noinline
 
 word main

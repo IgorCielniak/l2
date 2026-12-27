@@ -9,7 +9,7 @@ import compress.sl
 import mt.sl
 import quot.sl
 
-#t [*, name_addr, name_len, hex_addr, hex_len | xt] -> [*]
+[*, name_addr:ptr, name_len:int, hex_addr:ptr, hex_len:int | xt:ptr] -> [*]
 word t
     let xt in
         from_hex drop
@@ -25,12 +25,12 @@ end
 
 global g_mt
 
-#below [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word below g_mt @ swap mt_randbelow end
 
-#back [*, name_addr, name_len, addr | len] -> [*]
 # The bytes compressed in the three formats are read back as they were;
 # prints how many deflate made of them.
+[*, name_addr:ptr, name_len:int, addr:ptr | len:int] -> [*]
 word back
     let na nn a n in
         na nn write_buf 32 putc n puti 58 putc
@@ -41,15 +41,15 @@ word back
     end
 end
 
-#same [*, addr, len, ok, addr2 | len2] -> [*]
+[*, addr:ptr, len:int, ok:bool, addr2:ptr | len2:int] -> [*]
 word same
     let a n ok b bn in
         ok if a n b bn streq if " ok" else " DIFFERENT" end write_buf a n str_free else " does not decode" write_buf end
     end
 end
 
-#filled [*, name_addr, name_len, len | xt:Quot] -> [*]
 # back for len bytes that the word makes from their index.
+[*, name_addr:ptr, name_len:int, len:int | xt:Quot] -> [*]
 word filled
     let na nn n xt in
         n 1 + halloc

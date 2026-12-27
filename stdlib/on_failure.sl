@@ -38,9 +38,9 @@
 
 import core.sl
 
-#on-failure [*] -> [*]
 # Compile time, in a defer's body: the rest of it runs only when the scope
 # fails (see the top of the file).
+[*] -> [*]
 word on-failure
     ct-scope-exit
     dup nil? if

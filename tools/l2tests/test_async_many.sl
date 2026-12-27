@@ -26,8 +26,8 @@ global crowd                    # the pipes of the tasks that only wait
 global log                      # what the tasks did, in order
 global done
 
-#new_pipe [*] -> [*, r:Fd | w:Fd]
 # A pipe that does not block.
+[*] -> [*, r:Fd | w:Fd]
 word new_pipe
     8 alloc let ends in
         ends O_NONBLOCK syscall.pipe2 0 assert=
@@ -36,20 +36,23 @@ word new_pipe
     end
 end
 
+[*] -> [*]
 word crowd-open CROWD 16 * alloc crowd! CROWD for i in new_pipe let r w in crowd @ i 16 * + dup r ! 8 + w ! end end end
+[*] -> [*]
 word crowd-close CROWD 2 * for i in crowd @ i 8 * + @ as Fd close ignore end crowd @ CROWD 16 * free end
 
-#epoll? [*] -> [* | flag:flag]
 # Whether the scheduler of the task that runs uses epoll now.
+[*] -> [* | bool]
 word epoll? sched_current 136 + @ 1 u> end
 
-#epoll-fd [*] -> [* | fd:int]
+[*] -> [* | fd:int]
 word epoll-fd sched_current 136 + @ @ end
 
+[*] -> [*]
 word crowd-end task_group_current task_group_cancel end
 
-#many [*, work | on:flag] -> [*]
 # Runs work in a task-group beside them; not on: with poll() only.
+[*, work:ptr | on:bool] -> [*]
 word many
     let work on in
         crowd-open
@@ -69,11 +72,14 @@ word many
     end
 end
 
+[* | w:Fd] -> [*]
 word put let w:Fd in w "x" syscall.write 1 assert= end end
+[* | Fd] -> [* | int]
 word get 8 alloc let r:Fd b in defer b 8 free end r b 8 async_read end end
 
 # ---- What is the same ----
 
+[*] -> [*]
 word reads-and-writes
     new_pipe new_pipe let r1 w1 r2 w2 in
         0 done!
@@ -88,6 +94,7 @@ word reads-and-writes
 end
 test "a task that reads what another writes" &reads-and-writes 1 many end
 
+[*] -> [*]
 word sleeps
     monotonic_ns 0 done!
     let t0 in
@@ -99,6 +106,7 @@ end
 test "tasks that sleep wake in the order of their times" &sleeps 1 many end
 
 # Descriptors of the same number, one after another: each is another one to epoll.
+[*] -> [*]
 word one-number
     0 200 for
         new_pipe let r w in
@@ -114,6 +122,7 @@ test "a number that is closed and used again" &one-number 1 many end
 
 # ---- One descriptor, several tasks ----
 
+[*] -> [*]
 word two-readers
     new_pipe let r w in
         0 done!
@@ -128,6 +137,7 @@ word two-readers
 end
 test "all the tasks that wait for a descriptor are told" &two-readers 1 many end
 
+[*] -> [*]
 word reader-and-writer
     8 alloc let s in
         1 1 O_NONBLOCK bor 0 s syscall.socketpair 0 assert=
@@ -157,6 +167,7 @@ test "a task that reads and tasks that write the same socket" &reader-and-writer
 
 # ---- What epoll does not say, or not so ----
 
+[*] -> [*]
 word a-file
     "/proc/self/exe" file_open_read let f:Fd in
         0 done!
@@ -170,9 +181,11 @@ word a-file
         f close ignore
     end
 end
+[*, ptr | int] -> [* | Fd]
 word file_open_read drop O_RDONLY 0 syscall.open as Fd end
 test "a file is ready at once" &a-file 1 many end
 
+[*] -> [*]
 word closed-while-waiting
     new_pipe let r w in
         0 done!
@@ -188,6 +201,7 @@ word closed-while-waiting
 end
 test "a descriptor closed while a task waits for it: the task is told" &closed-while-waiting 1 many end
 
+[*] -> [*]
 word taken-over
     new_pipe let r w in
         0 done!
@@ -209,6 +223,7 @@ end
 test "a number that is another descriptor's while a task waits: the task gets that one's" &taken-over 1 many end
 
 # The old one is still open by a dup, and tells epoll what comes for it.
+[*] -> [*]
 word old-by-dup
     new_pipe let r w in
         w put r get 1 assert=
@@ -238,6 +253,7 @@ test "the descriptor a number had before, open by a dup, wakes no one" &old-by-d
 
 # ---- Tasks that stop waiting ----
 
+[*] -> [*]
 word given-up
     new_pipe new_pipe let r w r2 w2 in
         100 for
@@ -263,6 +279,7 @@ end
 # ---- Back to poll() ----
 
 # (a hundred of the crowd wait on)
+[*] -> [*]
 word all-busy
     1 done!
     epoll? assert-true
@@ -282,6 +299,7 @@ end
 test "when many are ready it is poll() again" &all-busy 1 many end
 
 # (each round takes longer than the time after which all are looked at)
+[*] -> [*]
 word all-busy-long
     1 done!
     epoll? assert-true
@@ -341,11 +359,14 @@ end
 const PIPES 12
 global pipes
 global by_epoll                 # how many of main's 400 rounds were with epoll
+[*] -> [* | any]
 word pipe-end PIPES rand_below 8 * pipes @ + end
+[* | int] -> [* | int]
 word rand_below rand swap % end
-#say [*, a:int, b:int | c:any] -> [*]
+[*, a:int, b:int | c:any] -> [*]
 word say let a b c in log @ a strbuf_append_int " " strbuf_append b strbuf_append_int " " strbuf_append c as int strbuf_append_int "\n" strbuf_append log! end end
 
+[* | me:int] -> [*]
 word step
     let me in
         rand 10 % let op in
@@ -364,6 +385,7 @@ word step
         end
     end
 end
+[*] -> [*]
 word steps
     PIPES 8 * alloc pipes!
     PIPES for i in pipes @ i 8 * + O_NONBLOCK syscall.pipe2 0 assert= end
@@ -393,9 +415,9 @@ end
 
 # ---- What one task costs beside them ----
 
-#calls-for [*, op | most:int] -> [*]
 # op, 20 times, tells epoll of a descriptor at most `most` times each: what waits
 # and has not changed is not told again.
+[*, op:Quot | most:int] -> [*]
 word calls-for
     let op most in
         2 for op qcall end
@@ -410,8 +432,11 @@ word calls-for
     end
 end
 
+[*] -> [*]
 word idle-end crowd @ @ as Fd await_readable end
+[*] -> [*]
 word op-task task-group q( 0 drop ) task_start end end
+[*] -> [*]
 word op-client
     new_pipe let r w in
         task-group
@@ -421,15 +446,20 @@ word op-client
         r close ignore w close ignore
     end
 end
+[*] -> [*]
 word op-limit 30000 task-group-ms yield end end
+[*] -> [*]
 word op-cancel task-group q( idle-end ) task_call yield task_cancel end end
+[*] -> [*]
 word op-cancel-new task-group q( idle-end ) task_call task_cancel end end
+[*] -> [*]
 word op-cancel-group
     try
         task-group q( idle-end ) task_start yield task_group_current task_group_cancel end
     catch ECANCELED neg assert= end
 end
 
+[*] -> [*]
 word costs
     q( op-task ) 1 calls-for
     q( op-client ) 8 calls-for
@@ -441,6 +471,7 @@ end
 test "a task that starts, ends, has a time limit or is cancelled: only its own descriptors are told to epoll" &costs 1 many end
 
 global sleeper
+[*] -> [*]
 word set-from-outside
     new_pipe let r w in
         0 done!
@@ -471,6 +502,7 @@ test "a task that another one has wait (task_set_status) waits" &set-from-outsid
 
 # ---- One that ends while others wait ----
 
+[*] -> [*]
 word ends-beside-others
     new_pipe let r w in
         0 done! 0 log!
@@ -492,6 +524,7 @@ word ends-beside-others
 end
 test "a task that is cancelled, or whose time is up, while others wait for the same descriptor" &ends-beside-others 1 many end
 
+[*] -> [*]
 word same-turn
     0 done!
     50 for
@@ -590,6 +623,7 @@ end
 
 global ticks
 global loop_now
+[*] -> [*]
 word on-the-loop
     0 done! 0 ticks!
     ev_new let loop in
@@ -602,6 +636,7 @@ word on-the-loop
     done @ 200 assert=
     ticks @ 1 assert>=
 end
+[*] -> [*]
 word loop-work
     new_pipe let r w in
         200 for
@@ -616,9 +651,11 @@ word loop-work
     end
     epoll? assert-true
 end
+[*] -> [*]
 word loop-tasks &loop-work 1 many end
 test "on an event loop: its timer and the tasks, with epoll beside many that wait" &on-the-loop call end
 
+[*] -> [*]
 word loop-only-parked
     ev_new let loop in
         loop 5 0 q( drop sleeper @ task_wake ) ev_timer ignore
@@ -626,6 +663,7 @@ word loop-only-parked
         loop ev_free
     end
 end
+[*] -> [*]
 word parks current_task sleeper! task_park done 1 +! end
 test "on an event loop: a watcher wakes the only task, which is parked"
     0 done! loop-only-parked done @ 1 assert=

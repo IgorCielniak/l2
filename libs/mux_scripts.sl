@@ -57,7 +57,7 @@ struct MuxScript
     field path str
     field exe str
     field kept Fd               # holds the program's folder in the cache
-    field last flag             # it runs the one that worked last (EXE.last)
+    field last bool             # it runs the one that worked last (EXE.last)
     field state MuxRun
     field pid Pid
     field child ptr             # watches the process
@@ -67,7 +67,7 @@ struct MuxScript
     field said_watch ptr
     field in ptr                # strbufs
     field out ptr
-    field full flag             # `out` waits for room
+    field full bool             # `out` waits for room
     field said ptr              # printed, and nobody told yet
     field note str              # what is said along with the answer
     field until i64             # when it is ended if nothing comes, 0: never
@@ -77,10 +77,10 @@ struct MuxScript
     field wait MuxWait*         # who asked for it to be read
     field undo ptr              # MuxUndos
     field hooks ptr             # a dyn_arr: MuxEvent, quotation, ...
-    field late flag             # events were lost, and that was said
-    field stays flag
-    field once flag             # `l2 CODE`: its files go when it has run
-    field again flag            # it was started again after a crash
+    field late bool             # events were lost, and that was said
+    field stays bool
+    field once bool             # `l2 CODE`: its files go when it has run
+    field again bool            # it was started again after a crash
     field deep i64              # files that read files
     field busy i64              # in use: not to be freed
     field why str               # why the server ended it
@@ -90,7 +90,7 @@ struct MuxScriptCall
     field id i64
     field client i64
     field wait MuxWait*
-    field failed flag           # it said an error
+    field failed bool           # it said an error
     field session i64           # what it is about: numbers
     field window i64
     field pane i64
@@ -100,24 +100,24 @@ end
 global __deep                   # what is done now is done for a call so deep
 global __ids                    # the numbers of scripts and calls
 
-#__new_id [*] -> [* | n:int]
+[*] -> [* | n:int]
 word __new_id 1 __ids+! __ids @ end
 
-#__script_name [* | s:MuxScript] -> [* | name:str]
+[* | s:MuxScript] -> [* | name:str]
 word __script_name let s:MuxScript in s.once@ if "l2" else s.path@ path_base end end end
 
-#__named [*, s:MuxScript | text:str] -> [* | text:str]
 # With the script's name before it, unless it is there (a new string).
+[*, s:MuxScript | text:str] -> [* | text:str]
 word __named
     let s:MuxScript text:str in
         text s __script_name starts_with? if text str_copy else s __script_name text "%s: %s" sprintf end
     end
 end
 
-#__script_at [*, m:Mux | i:int] -> [* | s:MuxScript]
+[*, m:Mux | i:int] -> [* | s:MuxScript]
 word __script_at let m:Mux i in m.scripts@ i da_get as MuxScript end end
 
-#__script_of [*, m:Mux | id:int] -> [* | s:MuxScript]
+[*, m:Mux | id:int] -> [* | s:MuxScript]
 word __script_of
     let m:Mux id in
         m.scripts@ da_len for i in m i __script_at let s:MuxScript in s.id@ id == if s ret end end end
@@ -129,9 +129,9 @@ end
 #  Its program
 # ---------------------------------------------------------------------------
 
-#__compiler [*] -> [* | path:str]
 # l2s: $L2_COMPILER, the one of the tree or installation in $L2_ROOT or that
 # this program is in, or in PATH (a new string); "" when it is nowhere.
+[*] -> [* | path:str]
 word __compiler
     "L2_COMPILER" getenv let given:str has in
         has given.len 0 != and if
@@ -163,9 +163,9 @@ word __compiler
     "l2s" which if else 2drop "" str_copy end
 end
 
-#__cache [*] -> [*, dir:str | why:str]
 # Where the programs are kept: the user's own directory, which others cannot
 # write (what is in it is run).
+[*] -> [*, dir:str | why:str]
 word __cache
     "XDG_CACHE_HOME" getenv let dir:str has in
         has dir "/" starts_with? and if dir "l2/mux" path_join else "HOME" getenv drop ".cache/l2/mux" path_join end
@@ -185,9 +185,9 @@ word __cache
     end
 end
 
-#__made_of [* | list:str] -> [*, stamp:str | newest:int]
 # The compiler and the files in the list, each with its time and size (a new
 # string), and the latest time.
+[* | list:str] -> [*, stamp:str | newest:int]
 word __made_of
     let list:str in
         0 256 strbuf_new let newest sb in
@@ -203,21 +203,21 @@ word __made_of
     end
 end
 
-#__stamp [*, sb:ptr | path:str] -> [* | sb:ptr]
+[*, sb:ptr | path:str] -> [* | sb:ptr]
 word __stamp
     let path:str in
         path file_mtime_ns strbuf_append_int ' ' strbuf_append_char path file_size strbuf_append_int ' ' strbuf_append_char path strbuf_append '\n' strbuf_append_char
     end
 end
 
-#__beside [*, s:MuxScript | end:str] -> [* | path:str]
+[*, s:MuxScript | end:str] -> [* | path:str]
 word __beside let s:MuxScript end_:str in s.exe@ end_ str_cat end end
 
-#__text_beside [*, s:MuxScript | end:str] -> [* | text:str]
+[*, s:MuxScript | end:str] -> [* | text:str]
 word __text_beside let s:MuxScript end_:str in s end_ __beside let p:str in p file_read ignore p str_free end end end
 
-#__fresh? [* | s:MuxScript] -> [* | flag:flag]
 # Its program is there, and of these very files.
+[* | s:MuxScript] -> [* | bool]
 word __fresh?
     let s:MuxScript in
         s.exe@ is_file? not if 0 ret end
@@ -230,8 +230,8 @@ word __fresh?
     end
 end
 
-#__compile [* | s:MuxScript] -> [*]
 # Starts the compiler; __compiled is called when it has ended.
+[* | s:MuxScript] -> [*]
 word __compile
     let s:MuxScript in
         __compiler let l2s:str in
@@ -262,7 +262,7 @@ word __compile
     end
 end
 
-#__compiled [*, code:int, s:MuxScript, out:Fd | began:int] -> [*]
+[*, code:int, s:MuxScript, out:Fd | began:int] -> [*]
 word __compiled
     let code s:MuxScript out began in
         0 s.pid! 0 as ptr s.child! 0 s.until!
@@ -292,9 +292,9 @@ word __compiled
     end
 end
 
-#__not_compiled [*, s:MuxScript | why:str] -> [*]
 # The file is no program (now): the one that runs goes on, else the last that
 # worked is taken.
+[*, s:MuxScript | why:str] -> [*]
 word __not_compiled
     let s:MuxScript why:str in
         s MuxScript.why.addr "" mux_reset_str
@@ -315,17 +315,17 @@ word __not_compiled
     end
 end
 
-#__last_one? [* | s:MuxScript] -> [* | flag:flag]
 # Whether there is a program that came to the end of its file, and not the
 # one that was tried now.
+[* | s:MuxScript] -> [* | bool]
 word __last_one?
     let s:MuxScript in
         s ".last" __beside let p:str in p __node s.exe@ __node p str_free end let last now in last 0 != s.last@ not and last now != s.state@ MuxRun.compiling == or and end
     end
 end
 
-#__node [* | path:str] -> [* | n:int]
 # Its inode, 0: it is not there.
+[* | path:str] -> [* | n:int]
 word __node
     let path:str in
         144 halloc let st in
@@ -334,12 +334,12 @@ word __node
     end
 end
 
-#__link [*, from:str | to:str] -> [* | res:int]
 # Another name of the file.
+[*, from:str | to:str] -> [* | res:int]
 word __link let from:str to:str in from 0 _fs_cpath to 1 _fs_cpath syscall.link end end
 
-#__other [* | s:MuxScript] -> [* | o:MuxScript]
 # The one that was started before from the same file, 0: none.
+[* | s:MuxScript] -> [* | o:MuxScript]
 word __other
     let s:MuxScript in
         s.m@ let m:Mux in
@@ -349,8 +349,8 @@ word __other
     end
 end
 
-#__gives_up [*, s:MuxScript, why:str | more:str] -> [*]
 # It never ran, or not to the end of its file: said, and forgotten.
+[*, s:MuxScript, why:str | more:str] -> [*]
 word __gives_up
     let s:MuxScript why:str more:str in
         256 strbuf_new
@@ -364,8 +364,8 @@ word __gives_up
     end
 end
 
-#__told [*, s:MuxScript, text:str | failed:flag] -> [*]
 # To the one who had it read, else to whom it may concern.
+[*, s:MuxScript, text:str | failed:bool] -> [*]
 word __told
     let s:MuxScript text:str failed in
         s.wait@ if s.wait@ 0 as MuxWait s.wait! text failed mux_wait_end
@@ -377,9 +377,9 @@ end
 #  Its process
 # ---------------------------------------------------------------------------
 
-#__advance [* | m:Mux] -> [*]
 # Starts the next one: they run one after the other, in the order they were
 # asked for, up to the end of their files.
+[* | m:Mux] -> [*]
 word __advance
     let m:Mux in
         m.scripts@ da_len for i in
@@ -394,7 +394,7 @@ word __advance
     end
 end
 
-#__run [* | s:MuxScript] -> [*]
+[* | s:MuxScript] -> [*]
 word __run
     let s:MuxScript in
         s.m@ let m:Mux in
@@ -434,8 +434,8 @@ word __run
     end
 end
 
-#__script_end [*, s:MuxScript | why:str] -> [*]
 # The server ends it (__ended is called then).
+[*, s:MuxScript | why:str] -> [*]
 word __script_end
     let s:MuxScript why:str in
         s.pid@ 0 == s.why@ nip or if ret end
@@ -444,8 +444,8 @@ word __script_end
     end
 end
 
-#__hang_up [* | s:MuxScript] -> [*]
 # No process and no socket any more.
+[* | s:MuxScript] -> [*]
 word __hang_up
     let s:MuxScript in
         s.child@ if s.child@ ev_cancel 0 as ptr s.child! end
@@ -458,8 +458,8 @@ word __hang_up
     end
 end
 
-#__take_back [*, s:MuxScript | all:flag] -> [*]
 # Its keys and commands; all: whatever it changed.
+[*, s:MuxScript | all:bool] -> [*]
 word __take_back
     let s:MuxScript all in
         s.m@ let m:Mux in
@@ -482,8 +482,8 @@ word __take_back
     end
 end
 
-#__calls_end [*, s:MuxScript | why:str] -> [*]
 # Those that wait for it are told why nothing comes.
+[*, s:MuxScript | why:str] -> [*]
 word __calls_end
     let s:MuxScript why:str in
         while s.calls@ da_len do
@@ -497,8 +497,8 @@ word __calls_end
     end
 end
 
-#__script_drop [*, m:Mux | s:MuxScript] -> [* | m:Mux]
 # Taken back and forgotten.
+[*, m:Mux | s:MuxScript] -> [* | m:Mux]
 word __script_drop
     let m:Mux s:MuxScript in
         s __hang_up s __remove_once
@@ -512,8 +512,8 @@ word __script_drop
     end
 end
 
-#__remove_once [* | s:MuxScript] -> [*]
 # The files of `l2 CODE`.
+[* | s:MuxScript] -> [*]
 word __remove_once
     let s:MuxScript in
         s.once@ if
@@ -525,7 +525,7 @@ word __remove_once
     end
 end
 
-#__script_free [* | s:MuxScript] -> [*]
+[* | s:MuxScript] -> [*]
 word __script_free
     let s:MuxScript in
         s.undo@ da_len for i in s.undo@ i da_get as MuxUndo let u:MuxUndo in u.table@ str_free u.before@ str_free u.after@ str_free u hfree end end
@@ -536,8 +536,8 @@ word __script_free
     end
 end
 
-#__ended [*, code:int | s:MuxScript] -> [*]
 # The process has ended by itself, or by the server.
+[*, code:int | s:MuxScript] -> [*]
 word __ended
     let code s:MuxScript in
         s.m@ let m:Mux in
@@ -585,9 +585,9 @@ word __ended
     end
 end
 
-#__goes_back [*, s:MuxScript | why:str] -> [*]
 # It failed on its way: what it did is taken back, and the last one that did
 # not is started in its place.
+[*, s:MuxScript | why:str] -> [*]
 word __goes_back
     let s:MuxScript why:str in
         s 1 __take_back
@@ -598,19 +598,19 @@ word __goes_back
     end
 end
 
-#__gives_up_own [*, s:MuxScript, why:str | more:str] -> [*]
 # (frees `why`)
+[*, s:MuxScript, why:str | more:str] -> [*]
 word __gives_up_own let s:MuxScript why:str more:str in s why more __gives_up why str_free end end
 
-#__script_again [*, m:Mux | s:MuxScript] -> [*]
+[*, m:Mux | s:MuxScript] -> [*]
 word __script_again let m:Mux s:MuxScript in m s.path@ 0 as MuxWait 0 __script_new let n:MuxScript in 1 n.again! end m __advance end end
 
 # ---------------------------------------------------------------------------
 #  What it says
 # ---------------------------------------------------------------------------
 
-#__printed [* | s:MuxScript] -> [* | n:int]
 # What it prints is an answer to the call that runs, else a message.
+[* | s:MuxScript] -> [* | n:int]
 word __printed
     let s:MuxScript in
         s.said_fd@ 0 < if 0 ret end
@@ -629,8 +629,8 @@ word __printed
     end
 end
 
-#__heard [* | s:MuxScript] -> [*]
 # From the socket: as much as one read gives.
+[* | s:MuxScript] -> [*]
 word __heard
     let s:MuxScript in
         s.fd@ 0 < if ret end
@@ -663,7 +663,7 @@ word __heard
     end
 end
 
-#__flush [* | s:MuxScript] -> [*]
+[* | s:MuxScript] -> [*]
 word __flush
     let s:MuxScript in
         s.fd@ 0 < if ret end
@@ -686,14 +686,14 @@ word __flush
     end
 end
 
-#__answer [*, s:MuxScript, text:str | ok:flag] -> [*]
+[*, s:MuxScript, text:str | ok:bool] -> [*]
 word __answer
     let s:MuxScript text:str ok in
         s.out@ MuxWire.answer mux_wire_begin let sb at in sb ok mux_wire_int text mux_wire_str at mux_wire_end s.out! end
     end
 end
 
-#__asked [*, s:MuxScript, kind:MuxWire | body:str] -> [*]
+[*, s:MuxScript, kind:MuxWire | body:str] -> [*]
 word __asked
     let s:MuxScript kind body:str in
         s.m@ let m:Mux in
@@ -719,14 +719,14 @@ word __asked
     end
 end
 
-#__ok [*] -> [*, text:str | ok:flag]
+[*] -> [*, text:str | ok:bool]
 word __ok "" str_copy 1 end
 
-#__no [*, a:str | b:str] -> [*, text:str | ok:flag]
+[*, a:str | b:str] -> [*, text:str | ok:bool]
 word __no str_cat 0 end
 
-#__do_asked [*, s:MuxScript, r:MuxScriptCall, kind:MuxWire | body:str] -> [*, text:str | ok:flag]
 # One thing that it asks for, in the call or (0) outside of one.
+[*, s:MuxScript, r:MuxScriptCall, kind:MuxWire | body:str] -> [*, text:str | ok:bool]
 word __do_asked
     let s:MuxScript r:MuxScriptCall kind body:str in
         s.m@ let m:Mux in
@@ -786,9 +786,9 @@ word __do_asked
     end
 end
 
-#__call_for [*, s:MuxScript | r:MuxScriptCall] -> [* | k:MuxCall]
 # A call of the multiplexer for the script's: the same client, session,
 # window and pane, as long as they are there.
+[*, s:MuxScript | r:MuxScriptCall] -> [* | k:MuxCall]
 word __call_for
     let s:MuxScript r:MuxScriptCall in
         s.m@ let m:Mux in
@@ -801,8 +801,8 @@ word __call_for
     end
 end
 
-#__plain? [* | name:str] -> [* | flag:flag]
 # Letters, digits, - and _: nothing that a line of commands takes apart.
+[* | name:str] -> [* | bool]
 word __plain?
     let name:str in
         name.len for i in name.ptr i + u8@ let ch in ch is_alnum? ch '-' == or ch '_' == or ch 127 > or not if 0 ret end end end
@@ -810,7 +810,7 @@ word __plain?
     end
 end
 
-#__define [*, s:MuxScript, name:str | q:int] -> [*, text:str | ok:flag]
+[*, s:MuxScript, name:str | q:int] -> [*, text:str | ok:bool]
 word __define
     let s:MuxScript name:str q in
         name.len 0 == name '-' index_of_byte 0 == or name __plain? not or if name " is no name for a command" __no ret end
@@ -828,7 +828,7 @@ word __define
     end
 end
 
-#__document [*, s:MuxScript, what:str, name:str | text:str] -> [*, text:str | ok:flag]
+[*, s:MuxScript, what:str, name:str | text:str] -> [*, text:str | ok:bool]
 word __document
     let s:MuxScript what:str name:str text:str in
         s __script_name text "%s: %s" sprintf let doc:str in
@@ -858,8 +858,8 @@ word __document
     end
 end
 
-#__press [*, s:MuxScript, r:MuxScriptCall | names:str] -> [*, text:str | ok:flag]
 # Keys, as if the user typed them.
+[*, s:MuxScript, r:MuxScriptCall | names:str] -> [*, text:str | ok:bool]
 word __press
     let s:MuxScript r:MuxScriptCall names:str in
         s.m@ let m:Mux in
@@ -885,8 +885,8 @@ word __press
     end
 end
 
-#__ready [*, s:MuxScript | stays:flag] -> [*]
 # Its file has run to the end.
+[*, s:MuxScript | stays:bool] -> [*]
 word __ready
     let s:MuxScript stays in
         s.state@ MuxRun.running != if ret end
@@ -905,8 +905,8 @@ word __ready
     end
 end
 
-#__done [*, s:MuxScript, r:MuxScriptCall, why:str | ok:flag] -> [*]
 # A call is over: what it printed is its answer.
+[*, s:MuxScript, r:MuxScriptCall, why:str | ok:bool] -> [*]
 word __done
     let s:MuxScript r:MuxScriptCall why:str ok in
         r 0 == if ret end
@@ -928,8 +928,8 @@ end
 #  What is said to it
 # ---------------------------------------------------------------------------
 
-#__call_put [*, s:MuxScript, q:int, c:MuxClient, of:MuxSession, w:MuxWindow, p:MuxPane | text:str] -> [* | r:MuxScriptCall]
 # The script is told to run it, about these (0: none).
+[*, s:MuxScript, q:int, c:MuxClient, of:MuxSession, w:MuxWindow, p:MuxPane | text:str] -> [* | r:MuxScriptCall]
 word __call_put
     let s:MuxScript q c_:MuxClient of:MuxSession w:MuxWindow p:MuxPane text:str in
         MuxScriptCall.size halloc as MuxScriptCall let r:MuxScriptCall in
@@ -946,8 +946,8 @@ word __call_put
     end
 end
 
-#__hooks_changed [* | m:Mux] -> [*]
 # What the scripts want to know of.
+[* | m:Mux] -> [*]
 word __hooks_changed
     let m:Mux in
         0 let all in
@@ -959,9 +959,9 @@ word __hooks_changed
     end
 end
 
-#__happened [*, m:Mux, what:MuxEvent, s:MuxSession, w:MuxWindow, p:MuxPane | text:str] -> [*]
 # Mux.on_event: the scripts that asked for it run what they gave; nothing here
 # waits for them.
+[*, m:Mux, what:MuxEvent, s:MuxSession, w:MuxWindow, p:MuxPane | text:str] -> [*]
 word __happened
     let m:Mux what of:MuxSession w:MuxWindow p:MuxPane text:str in
         # (what a hook does that makes it run again comes to an end)
@@ -982,8 +982,8 @@ word __happened
     end
 end
 
-#mux_script_call [*, k:MuxCall, s:MuxScript, q:int | text:str] -> [*]
 # Has it run what it gave the number q to; the call is answered when it did.
+[*, k:MuxCall, s:MuxScript, q:int | text:str] -> [*]
 word mux_script_call
     let k:MuxCall s:MuxScript q text:str in
         s.state@ is? [MuxRun.ready | MuxRun.running] s.pid@ 0 != and not if k "the script does not run" mux_fail ret end
@@ -998,8 +998,8 @@ word mux_script_call
     end
 end
 
-#__do_call_script [* | k:MuxCall] -> [*]
 # `call-script SCRIPT NUMBER`: what a key is bound to.
+[* | k:MuxCall] -> [*]
 word __do_call_script
     let k:MuxCall in
         k.m@ k 0 mux_word parse_int drop __script_of let s:MuxScript in
@@ -1009,7 +1009,7 @@ word __do_call_script
     end
 end
 
-#__do_script_command [* | k:MuxCall] -> [*]
+[* | k:MuxCall] -> [*]
 word __do_script_command
     let k:MuxCall in
         k.command@ as MuxCommand let q:MuxCommand in
@@ -1025,7 +1025,7 @@ end
 #  Reading one
 # ---------------------------------------------------------------------------
 
-#__script_new [*, m:Mux, path:str, wait:MuxWait | deep:int] -> [* | s:MuxScript]
+[*, m:Mux, path:str, wait:MuxWait | deep:int] -> [* | s:MuxScript]
 word __script_new
     let m:Mux path:str wait:MuxWait deep in
         MuxScript.size halloc dup MuxScript.size memzero as MuxScript let s:MuxScript in
@@ -1049,8 +1049,8 @@ word __script_new
     end
 end
 
-#__do_script [*, k:MuxCall | path:str] -> [*]
 # source-file with a file in L2: Mux.on_script.
+[*, k:MuxCall | path:str] -> [*]
 word __do_script
     let k:MuxCall path:str in
         k.m@ path realpath 0 == if else 2drop path str_copy end let m:Mux full:str in
@@ -1073,10 +1073,10 @@ word __do_script
     end
 end
 
-#mux_settings [*, m:Mux, path:str | needed:flag] -> [*]
 # The user's settings.  needed: this file, which was asked for; else it is the
 # usual one, which may be missing, and what is in plugins/ beside it follows,
 # in the order of the names.
+[*, m:Mux, path:str | needed:bool] -> [*]
 word mux_settings
     let m:Mux path:str needed in
         needed if m path 1 mux_config ret end
@@ -1114,8 +1114,8 @@ word mux_settings
     end
 end
 
-#__do_l2 [* | k:MuxCall] -> [*]
 # `l2 CODE`: a script of one line, which prints what it leaves on the stack.
+[* | k:MuxCall] -> [*]
 word __do_l2
     let k:MuxCall in
         k mux_rest let code:str in
@@ -1140,8 +1140,8 @@ word __do_l2
     end
 end
 
-#__do_unload [* | k:MuxCall] -> [*]
 # A script ended, and what it made taken back.
+[* | k:MuxCall] -> [*]
 word __do_unload
     let k:MuxCall in
         k.m@ let m:Mux in
@@ -1157,7 +1157,7 @@ word __do_unload
     end
 end
 
-#__do_list_scripts [* | k:MuxCall] -> [*]
+[* | k:MuxCall] -> [*]
 word __do_list_scripts
     let k:MuxCall in
         k.m@ let m:Mux in
@@ -1179,8 +1179,8 @@ word __do_list_scripts
     end
 end
 
-#mux_scripts_on [* | m:Mux] -> [*]
 # Files in L2 can be read from now on.
+[* | m:Mux] -> [*]
 word mux_scripts_on
     let m:Mux in
         8 da_new m.scripts! &__do_script m.on_script!
@@ -1193,11 +1193,11 @@ word mux_scripts_on
     end
 end
 
-#__sooner [*, wait_ms:int | ns:int] -> [* | wait_ms:int]
+[*, wait_ms:int | ns:int] -> [* | wait_ms:int]
 word __sooner let wait ns in ns 999999 + 1000000 / 1 max let ms in wait 0 < if ms else wait ms min end end end end
 
-#mux_scripts_busy? [* | m:Mux] -> [* | flag:flag]
 # Whether one has not come to the end of its file yet.
+[* | m:Mux] -> [* | bool]
 word mux_scripts_busy?
     let m:Mux in
         m.scripts@ 0 == if 0 ret end
@@ -1206,8 +1206,8 @@ word mux_scripts_busy?
     end
 end
 
-#mux_scripts_tick [* | m:Mux] -> [* | wait_ms:int]
 # Those that take too long, or too much memory, are ended.
+[* | m:Mux] -> [* | wait_ms:int]
 word mux_scripts_tick
     let m:Mux in
         -1 let wait in
@@ -1232,7 +1232,7 @@ word mux_scripts_tick
     end
 end
 
-#__memory_kb [* | pid:Pid] -> [* | kb:int]
+[* | pid:Pid] -> [* | kb:int]
 word __memory_kb
     "/proc/%d/statm" sprintf let path:str in
         path file_read ignore let t:str in
@@ -1243,8 +1243,8 @@ word __memory_kb
     end
 end
 
-#mux_scripts_off [* | m:Mux] -> [*]
 # All of them ended (before mux_free).
+[* | m:Mux] -> [*]
 word mux_scripts_off
     let m:Mux in
         m.scripts@ 0 == if ret end

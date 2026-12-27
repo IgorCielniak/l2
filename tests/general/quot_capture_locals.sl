@@ -16,8 +16,8 @@ word kinds
     end
 end
 
-#indexes [*] -> [*]
 # (the quotations outlive the turns they were made in)
+[*] -> [*]
 word indexes
     24 alloc let qs in
         3 for i in qs i 8 * + q( i | i 100 + puti cr ) ! end
@@ -26,9 +26,9 @@ word indexes
     end
 end
 
-#shadowed [* | x] -> [*]
 # The innermost name counts: a let local in a loop of its name, a loop in
 # a let block of its name.
+[* | any] -> [*]
 word shadowed
     let x in
         2 for x in q( x | x puti ) qcall end
@@ -38,7 +38,7 @@ word shadowed
     end
 end
 
-#nested [*, a | b] -> [*]
+[*, a:any | b:any] -> [*]
 word nested
     let a b in
         3 for i in
@@ -53,7 +53,7 @@ word nested
     end
 end
 
-#in-match [*, x | n] -> [*]
+[*, any | n:int] -> [*]
 word in-match
     let x n in
         n match
@@ -65,8 +65,8 @@ word in-match
     end
 end
 
-#ct-capture [*] -> [*]
 # The same in compile-time code.
+[*] -> [*]
 word ct-capture
     5 let z in q( z | z 1 + ) qcall puti cr end
     5 let z in q( z | z 2 + ) qcall puti cr end

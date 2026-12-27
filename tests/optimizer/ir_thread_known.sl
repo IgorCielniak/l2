@@ -5,7 +5,7 @@ import short_circuit.sl
 # test is known goes straight to where the join's branch would take it.
 
 # a flag made by an if, then tested
-#twice_tested [*, a | b] -> [* | c]
+[*, a:int | b:int] -> [* | c:int]
 word twice_tested
     over 10 < if 1 else 0 end
     let a b flag in
@@ -15,21 +15,21 @@ word twice_tested
 end noinline
 
 # the value tested is read again past the join
-#sign_scaled [* | x] -> [* | y]
+[* | int] -> [* | y:int]
 word sign_scaled
     dup 0 < and-if neg 1 end
     if 100 + else 3 * end
 end noinline
 
 # nested tests of the same value
-#classify [* | x] -> [* | c]
+[* | int] -> [* | c:int]
 word classify
     dup 0 < if drop -1 elif dup 100 > if drop 1 else drop 0 end
     dup 0 == if drop 50 end
 end noinline
 
 # a loop that runs while a flag is set: the ways that clear it leave
-#first_over [*, limit | n] -> [* | i]
+[*, limit:int | n:int] -> [* | i:int]
 word first_over
     0 1
     let limit n i ok in
@@ -41,7 +41,7 @@ word first_over
 end noinline
 
 # a join where one way's comparison is settled by a range above it
-#bucket [* | x] -> [* | b]
+[* | int] -> [* | b:int]
 word bucket
     dup 0 >= over 8 < and if 1 else 0 end
     swap 4 < if 10 else 20 end +
@@ -49,7 +49,7 @@ end noinline
 
 # a grid's cells read with bounds tests, the row's tested again at each
 # cell's join (the values dropped there aside)
-#grid_get [*, g, x | y] -> [* | v]
+[*, g:ptr, int | y:int] -> [* | v:any]
 word grid_get
     dup 0 < if 2drop drop 0
     elif dup 3 >= if 2drop drop 0
@@ -59,7 +59,7 @@ word grid_get
     end
 end
 
-#row_sum [*, g, x | y] -> [* | s]
+[*, g:ptr, int | y:int] -> [* | s:any]
 word row_sum
     let g x y in
         g x 1 - y grid_get
@@ -70,7 +70,7 @@ end noinline
 
 # the 3x3 cells around one summed: each join adds what its ways in read
 # (made on them, where not 0) and tests the row again
-#around [*, g, x | y] -> [* | s]
+[*, g:ptr, int | y:int] -> [* | s:any]
 word around
     let g x y in
         g x 1 - y 1 - grid_get
@@ -85,7 +85,7 @@ word around
 end noinline
 
 # a join's sub, and, xor of what its ways in pass, then a test
-#mixed [*, a | b] -> [* | v]
+[*, a:int | b:int] -> [* | v:int]
 word mixed
     over 0 > if 5 else over 3 * end
     2 pick swap - over band 7 bxor
@@ -95,7 +95,7 @@ end noinline
 
 # an operation of values made before the join, one of them the test the
 # block above it ends with: it stays in the join
-#reads_test [*, p, a | b] -> [* | c]
+[*, p:ptr, a:int | b:int] -> [* | c:int]
 word reads_test not neg 2dup if 3 pick 7 ! end drop bxor nip end noinline
 
 word main

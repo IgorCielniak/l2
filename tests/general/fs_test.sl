@@ -7,11 +7,11 @@ import fmt.sl
 # files and directories in a fresh directory under /tmp: create, write,
 # append, read back, stat, rename, list, remove, and the errors of each.
 
-#show [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word show 91 putc write_buf 93 putc cr end
 
-#parts [*, addr | len] -> [*]
 # Prints the path and its parts.
+[*, addr:ptr | len:int] -> [*]
 word parts
     let a n in
         a n "%-20s" printf
@@ -20,11 +20,11 @@ word parts
     end
 end
 
-#joined [*, a_addr, a_len, b_addr | b_len] -> [*]
+[*, a_addr:ptr, a_len:int, b_addr:ptr | b_len:int] -> [*]
 word joined path_join 2dup show str_free end
 
-#listing [*, addr | len] -> [*]
 # Prints a directory's entries and their types.
+[*, addr:ptr | len:int] -> [*]
 word listing
     listdir
     dup 0 < if "listdir failed: %d\n" printf ret end
@@ -41,8 +41,8 @@ word listing
     dl_free
 end
 
-#each_name [*, dir_addr, dir_len, names_addr, names_len | word] -> [*]
 # Runs word on dir/name for each ';'-separated name, printing nothing.
+[*, dir_addr:ptr, dir_len:int, names_addr:ptr, names_len:int | word:ptr] -> [*]
 word each_name
     let d dn names namesn fn in
         names namesn ";" split
@@ -56,16 +56,16 @@ word each_name
     end
 end
 
-#__make [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word __make "" file_write ignore end
 
-#__remove [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word __remove unlink drop end
 
-#makefiles [*, dir_addr, dir_len, names_addr | names_len] -> [*]
+[*, dir_addr:ptr, dir_len:int, names_addr:ptr | names_len:int] -> [*]
 word makefiles &__make each_name end
 
-#removefiles [*, dir_addr, dir_len, names_addr | names_len] -> [*]
+[*, dir_addr:ptr, dir_len:int, names_addr:ptr | names_len:int] -> [*]
 word removefiles &__remove each_name end
 
 word main

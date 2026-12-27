@@ -12,15 +12,15 @@ import bufio.sl
 global seed
 global bad
 
-#rnd [* | n:int] -> [* | x:int]
+[* | n:int] -> [* | int]
 word rnd
     seed @ 6364136223846793005 * 1442695040888963407 + dup seed!
     33 shr swap %
 end
 wrapping
 
-#reader [*, addr:ptr, n:int | cap:int] -> [*, fd:Fd | br:ptr]
 # A reader of a pipe with the text (closed after it).
+[*, addr:ptr, n:int | cap:int] -> [*, fd:Fd | br:ptr]
 word reader
     let a n cap in
         open_pipe let r w in
@@ -30,8 +30,8 @@ word reader
     end
 end
 
-#ints [*, addr:ptr, n:int | cap:int] -> [* | sb:ptr]
 # What br_int gives until the end of the input, and the bytes it stops at.
+[*, addr:ptr, n:int | cap:int] -> [* | sb:ptr]
 word ints
     64 strbuf_new let sb in
         reader let fd br in
@@ -52,8 +52,8 @@ word ints
     end
 end
 
-#text [* | n:int] -> [* | sb:ptr]
 # Numbers, spaces, signs and other bytes, n pieces.
+[* | n:int] -> [* | sb:ptr]
 word text
     16 strbuf_new let sb in
         for

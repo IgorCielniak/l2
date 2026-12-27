@@ -146,10 +146,10 @@ word main
 end
 "
 
-#made [*, program | len] -> [*]
+[*, program:ptr | len:int] -> [*]
 word made let p n in HEAD p n str_cat "--debug" build end end
 
-#lines-of [*, text | len] -> [* | l]
+[*, text:ptr | len:int] -> [* | l:ptr]
 word lines-of "\n" split end
 
 test "a lost wakeup: the first order that has it, back to the write it missed, and once more"
@@ -515,15 +515,15 @@ word main
 end
 "
 
-#rounds [*, lock, lock_len, unlock | unlock_len] -> [*, program | len]
+[*, lock:ptr, lock_len:int, unlock:ptr | unlock_len:int] -> [*, program:ptr | len:int]
 word rounds
     let l ln u un in
         HEAD ROUNDS "        UNLOCK" u un replace "        LOCK" l ln replace str_cat
     end
 end
 
-#db-order [*, seeds | len] -> [*]
 # `l2 db --order SEEDS p.sl` in the scratch directory.
+[*, seeds:ptr | len:int] -> [*]
 word db-order
     let a n in
         "l2" root-path cmd_new "db" cmd_arg "--order" cmd_arg a n cmd_arg "p.sl" cmd_arg "given" cmd_arg

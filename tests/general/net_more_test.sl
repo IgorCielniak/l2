@@ -9,11 +9,11 @@ import stdlib.sl
 import mem.sl
 import net.sl
 
-#puts [*, addr | len] -> [*]
+#puts [*, addr:ptr | len:int] -> [*]
 # Prints the string and a newline.
 
-#getopt [*, fd, level | option] -> [* | value]
 # getsockopt for an int option: its value, or the negative errno.
+[*, fd:Fd, level:int | option:int] -> [* | value:any]
 word getopt
     16 alloc
     let fd level option buf in
@@ -24,12 +24,12 @@ word getopt
     end
 end
 
-#nibble [* | x] -> [*]
 # Prints the hex digit of x (0 to 15).
+[* | x:int] -> [*]
 word nibble dup 10 < if 48 + else 87 + end putc end
 
-#sa_bytes [* | sa] -> [*]
 # Prints the 28 bytes of the socket address in hexadecimal.
+[* | sa:ptr] -> [*]
 word sa_bytes
     let sa in
         0 28 for
@@ -67,10 +67,10 @@ word addresses
     end
 end
 
-#tcp_check [*, client | server] -> [*]
 # Accepts the client on the listening server socket and sends "hi" from the
 # client to the accepted socket, printing what arrives; closes the
 # client and the accepted socket.
+[*, client:Fd | server:Fd] -> [*]
 word tcp_check
     let client server in
         server tcp_accept
@@ -163,9 +163,9 @@ word options
     -1 1 tcp_nodelay puti cr
 end
 
-#udp_pair [*, a | b] -> [*]
 # Sends "ping" from the bound UDP socket a to the bound UDP socket b, and
 # "pong" back, printing what arrives; closes both.
+[*, a:Fd | b:Fd] -> [*]
 word udp_pair
     SOCKADDR_SIZE alloc SOCKADDR_SIZE alloc 8 alloc
     let a b sa sb buf in

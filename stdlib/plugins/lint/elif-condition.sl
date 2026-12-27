@@ -25,7 +25,7 @@ import ../../core.sl
 import ../../tree.sl
 import short_circuit.sl
 
-#run [* | defs] -> [*]
+[* | defs:any] -> [*]
 word run
     let defs in
         defs list-length for i in
@@ -41,8 +41,8 @@ word run
 end
 compile-only
 
-#check [* | nodes] -> [*]
 # A list of nodes: each if after a chain, each chain's last elif.
+[* | nodes:any] -> [*]
 word check
     let nodes in
         nodes list-length for i in
@@ -57,8 +57,8 @@ word check
 end
 compile-only
 
-#empty-elif [* | chain] -> [*]
 # A chain whose last part is an elif's if with nothing in it.
+[* | chain:any] -> [*]
 word empty-elif
     "parts" map-get not if drop ret end
     let parts in
@@ -76,7 +76,7 @@ word empty-elif
 end
 compile-only
 
-#pair [*, chain | next] -> [*]
+[*, chain:any | next:any] -> [*]
 word pair
     let chain next in
         next "line" map-get drop chain "line" map-get drop let at from in
@@ -103,5 +103,6 @@ word pair
 end
 compile-only
 
+[*] -> [*]
 word plugin-init "elif-condition" "run" ct-lint-define end
 compile-only

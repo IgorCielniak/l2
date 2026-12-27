@@ -9,7 +9,7 @@
 
 import ./support.sl
 
-#host-source [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word host-source
     "extern eval 2 0
 extern l2_eval_last_failed 0 1
@@ -18,7 +18,7 @@ import quot.sl
 
 global g_q
 
-#keep [* | q] -> [*]
+[* | q:any] -> [*]
 word keep g_q swap ! end
 
 word main
@@ -54,14 +54,14 @@ test "a quotation eval made, called by the program between evals"
     end
 end
 
-#throw-source [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word throw-source
     "extern eval 2 0
 extern l2_eval_last_failed 0 1
 import stdlib.sl
 import except.sl
 
-#boom [*] -> [*]
+[*] -> [*]
 word boom 7 \"boom\" err_new throw end
 
 word main
@@ -98,7 +98,7 @@ test "a throw eval'd code does not catch ends the eval, not the program"
     end
 end
 
-#forget-source [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word forget-source
     "extern eval 2 0
 extern l2_eval_last_failed 0 1
@@ -141,7 +141,7 @@ test "l2_words_forget: the definitions between two marks taken away"
     end
 end
 
-#fault-source [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word fault-source
     "extern eval 2 0
 extern l2_eval_last_failed 0 1
@@ -182,13 +182,13 @@ test "a fault in eval'd code undoes its definitions"
     end
 end
 
-#retry-source [*] -> [*, addr | len]
 # Texts with an error after what they import and define, then without it.
+[*] -> [*, addr:ptr | len:int]
 word retry-source
     "import stdlib.sl
 import eval.sl
 import str.sl
-#retry [*, defs, dn, use | un] -> [*]
+[*, defs:any, dn:any, use:any | un:any] -> [*]
 word retry
     let d dn u un in
         d dn \"\\nword q__ nosuch end\" str_cat eval drop
@@ -239,10 +239,10 @@ test "a failed eval leaves no import, type, token hook or rewrite rule behind"
     end
 end
 
-#embed-source [*] -> [*, addr | len]
 # A program whose text (--source-embed) the session reads again, with the
 # forms whose names are the compiler's: loops' indexes, let, defer, match,
 # enums, variants, bits and derived words.
+[*] -> [*, addr:ptr | len:int]
 word embed-source
     "import stdlib.sl
 import eval.sl
@@ -253,13 +253,13 @@ import derive.sl
 enum Color red green end derive show
 variant Shape case circle r:int case square side:int end
 bits Perm read write end
-kind Fd int
+type Fd int
 struct Pt field x int field y int end derive show eq
 word tax 3 * 100 / end
 word pairs 0 let s in 3 for i in 2 for j in i 10 * j + s+! 1 loop-index drop end end s end end
-#px [* | p:Pt] -> [* | n:int]
+[* | p:Pt] -> [* | n:int]
 word px let p:Pt in p.x@ end end
-#fdn [* | fd:Fd] -> [* | n:Fd]
+[* | fd:Fd] -> [* | n:Fd]
 word fdn let f:Fd in f end end
 word late defer \"late\" puts end 5 end
 word size match [0] => 0 [*] when 9 > => 2 [_] => 1 end end

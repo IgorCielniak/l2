@@ -20,8 +20,8 @@ import stdlib.sl
 import ct_store.sl
 import short_circuit.sl
 
-#__mn-lexeme [*, toks | k:int] -> [* | text]
 # The text of the k-th token, "" outside the list.
+[*, toks:any | k:int] -> [* | text:any]
 word __mn-lexeme
     let toks k in
         k 0 < k toks list-length >= or if "" ret end
@@ -30,21 +30,21 @@ word __mn-lexeme
 end
 compile-only
 
-#__mn-name [* | lexeme] -> [* | name]
 # The name in NAME or NAME:KIND, "" when it is neither.
+[* | lexeme:any] -> [* | name:any]
 word __mn-name
     ":" string-split 0 list-get dup identifier? not if drop "" end
 end
 compile-only
 
-#__mn-joins? [* | lexeme] -> [* | flag]
 # What stands between a pattern's elements, or in a range.
+[* | lexeme:any] -> [* | bool]
 word __mn-joins? "| .. ," " " string-split swap list-contains? end
 compile-only
 
-#__mn-named? [* | pat] -> [* | flag]
 # Whether the pattern (its tokens) ends in a name: after an element, that is
 # not after a | or in a range.
+[* | pat:any] -> [* | bool]
 word __mn-named?
     let pat in
         pat list-length 2 < if 0 ret end
@@ -57,8 +57,8 @@ word __mn-named?
 end
 compile-only
 
-#__mn-variant? [* | pat] -> [* | flag]
 # Whether the pattern starts with a case of one of enum.sl's variants.
+[* | pat:any] -> [* | bool]
 word __mn-variant?
     "enum.case:" swap 0 __mn-lexeme string-append ct-store-get not if drop 0 ret end
     "enum.type:" swap string-append ct-store-get not if drop 0 ret end
@@ -66,8 +66,8 @@ word __mn-variant?
 end
 compile-only
 
-#__mn-find [*, toks, k | text] -> [* | at:int]
 # The place of the first token from the k-th on that is text, or -1.
+[*, toks:any, k:any | text:any] -> [* | at:int]
 word __mn-find
     let toks k text in
         while k toks list-length < do
@@ -79,9 +79,9 @@ word __mn-find
 end
 compile-only
 
-#__mn-clause [*, toks | open:int] -> [* | clause]
 # The clause whose `[` is token open: its pattern (a list of tokens) and the
 # places of its `[`, its `]` and its `=>`; nil when it is none.
+[*, toks:any | open:int] -> [* | clause:any]
 word __mn-clause
     let toks open in
         toks open "]" __mn-find
@@ -96,9 +96,9 @@ word __mn-clause
 end
 compile-only
 
-#__mn-clauses [* | toks] -> [* | clauses]
 # The clauses of a match: toks are its tokens after `match`, the next ones the
 # parser reads.  A match inside is passed over.
+[* | toks:any] -> [* | clauses:any]
 word __mn-clauses
     0 list-new ct-parser-checkpoint
     let toks at out back in
@@ -124,17 +124,17 @@ word __mn-clauses
 end
 compile-only
 
-#__mn-value? [* | lexeme] -> [* | flag]
 # A number or a character: no name is in it.
+[* | lexeme:any] -> [* | bool]
 word __mn-value?
     dup string-length 0 == if drop 1 ret end
     0 1 string-slice "0123456789'" swap string-contains?
 end
 compile-only
 
-#__mn-uses? [*, toks, from, to | name] -> [* | flag]
 # Whether one of the tokens from..to has the name in it (`c`, `c!`, `s.len`, or
 # a string with `{c}`).
+[*, toks:any, from:any, to:any | name:any] -> [* | bool]
 word __mn-uses?
     let toks from to name in
         while from to < do
@@ -146,8 +146,8 @@ word __mn-uses?
 end
 compile-only
 
-#__mn-put [*, out, at | text] -> [*]
 # The text's words added to out, each a token at the place of the token at.
+[*, out:any, at:any | text:any] -> [*]
 word __mn-put
     " " string-split
     let out at ws in
@@ -156,8 +156,8 @@ word __mn-put
 end
 compile-only
 
-#__mn-copy [*, out, toks, from | to] -> [*]
 # The tokens from..to added to out.
+[*, out:any, toks:any, from:any | to:any] -> [*]
 word __mn-copy
     let out toks from to in
         while from to < do out toks from list-get list-append drop 1 from+! end
@@ -165,8 +165,8 @@ word __mn-copy
 end
 compile-only
 
-#__mn-let [*, name | text:int] -> [* | text]
 # `let NAME in`, a str's when text.
+[*, name:any | text:int] -> [* | text:int]
 word __mn-let
     let name text in
         text name ":" string-contains? not and if name ":str" string-append name! end
@@ -175,16 +175,16 @@ word __mn-let
 end
 compile-only
 
-#__mn-of [* | clause] -> [* | text]
 # What the clause names the value (NAME or NAME:KIND), "" when it does not.
+[* | clause:any] -> [* | text:any]
 word __mn-of
     0 list-get
     let pat in pat __mn-named? if pat pat list-length 1 - __mn-lexeme else "" end end
 end
 compile-only
 
-#__mn-stop [*, toks, cs | k:int] -> [* | at:int]
 # Where the k-th clause's code ends.
+[*, toks:any, cs:any | k:int] -> [* | at:int]
 word __mn-stop
     let toks cs k in
         k 1 + cs list-length < if cs k 1 + list-get 1 list-get else toks list-length end
@@ -192,10 +192,10 @@ word __mn-stop
 end
 compile-only
 
-#__mn-shared [*, toks | cs] -> [* | text]
 # The name for the match's own let: the first clause's that has one, so that
 # the clauses with the same one need no other, or a fresh name when a clause
 # that does not give the value this name has it in its code.
+[*, toks:any | cs:any] -> [* | text:any]
 word __mn-shared
     ""
     let toks cs shared in
@@ -213,9 +213,9 @@ word __mn-shared
 end
 compile-only
 
-#__mn-guard [*, out, toks, close, arrow | how] -> [*]
 # A guard (from the `when` after the `]` at close to the `=>`) added to out;
 # how: "" as it is, or what takes the copy of the value the match gives it.
+[*, out:any, toks:any, close:any, arrow:any | how:any] -> [*]
 word __mn-guard
     let out toks close arrow how in
         out toks close 1 + close 2 + __mn-copy
@@ -226,9 +226,9 @@ word __mn-guard
 end
 compile-only
 
-#__mn-arm [*, out, toks, clause, stop, shared, own | text:int] -> [*]
 # A clause (its code up to stop) added to out, the value's name (own, "" for
 # none) as a let, or as the match's own let has it.
+[*, out:any, toks:any, clause:any, stop:any, shared:any, own:any | text:int] -> [*]
 word __mn-arm
     let out toks c stop shared own text in
         c 1 list-get c 2 list-get c 3 list-get
@@ -257,8 +257,8 @@ word __mn-arm
 end
 compile-only
 
-#__mn-text? [* | clauses] -> [* | flag:int]
 # Whether the match is one on strings.
+[* | clauses:any] -> [* | flag:int]
 word __mn-text?
     let cs in
         cs list-length for k in
@@ -270,8 +270,8 @@ word __mn-text?
 end
 compile-only
 
-#__mn-write [*, tok, toks | clauses] -> [* | out]
 # The match (its token tok, those after it toks) with its names as lets.
+[*, tok:any, toks:any | clauses:any] -> [* | out:any]
 word __mn-write
     dup __mn-text? list-new
     let tok toks cs text out in
@@ -290,8 +290,8 @@ word __mn-write
 end
 compile-only
 
-#__mn-any? [* | clauses] -> [* | flag]
 # Whether one of the clauses names the value; a match on a variant has none.
+[* | clauses:any] -> [* | bool]
 word __mn-any?
     0
     let cs named in
@@ -307,8 +307,8 @@ word __mn-any?
 end
 compile-only
 
-#__mn-check [* | clauses] -> [*]
 # An error at a clause with two names.
+[* | clauses:any] -> [*]
 word __mn-check
     let cs in
         cs list-length for k in
@@ -326,9 +326,9 @@ word __mn-check
 end
 compile-only
 
-#__mn-ct? [*] -> [* | flag]
 # Whether the definition around is compile-time code (`end immediate`, `end
 # compile-only`), whose match reads tokens.  The parser is moved.
+[*] -> [* | bool]
 word __mn-ct?
     "" let before in
         while ct-parser-eof? not do
@@ -344,9 +344,9 @@ word __mn-ct?
 end
 compile-only
 
-#__mn-last [*, toks | end:int] -> [* | at:int]
 # The parser's position after the last `]` of toks, whose `end` ends at end; 0 when
 # they have none.
+[*, toks:any | end:int] -> [* | at:int]
 word __mn-last
     let toks end_ in
         toks list-length for
@@ -357,10 +357,10 @@ word __mn-last
 end
 compile-only
 
-#__mn-ahead? [* | last:int] -> [* | flag]
 # Whether a pattern up to the position last has a name.  (Most matches have
 # none: this is all that is done for them.  What is after the match is not
 # read: its next `]` may be far.)
+[* | last:int] -> [* | bool]
 word __mn-ahead?
     let last in
         while ct-parser-get-pos last < do "]" ct-parser-collect-until drop __mn-named? if 1 ret end end
@@ -369,9 +369,9 @@ word __mn-ahead?
 end
 compile-only
 
-#_mn-at-match [* | tok] -> [* | handled]
 # At `match` (consumed): a match with a clause that names the value is written
 # anew.
+[* | tok:any] -> [* | handled:any]
 word _mn-at-match
     0 ct-parser-peek dup nil? if 2drop 0 ret end
     token-lexeme "[" string-equal? not if drop 0 ret end
@@ -397,9 +397,9 @@ word _mn-at-match
 end
 compile-only
 
-#__mn-hook-on [*] -> [*]
 # (before enum.sl's hook, whichever file is imported first: it is to see the
 # patterns without their names)
+[*] -> [*]
 word __mn-hook-on
     "match-name" ct-lang-create if
         "match-name" "_mn-at-match" ct-lang-add-token-hook

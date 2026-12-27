@@ -40,12 +40,12 @@ import bufio.sl
 import json.sl
 import str.sl
 
-#bw_json_char [*, bw:ptr | c:byte] -> [* | bw:ptr]
 # One byte of a JSON string: '"', '\\' and control bytes escaped.
+[*, bw:ptr | c:int] -> [* | bw:ptr]
 word bw_json_char bw_char end
 
-#bw_json_string [*, bw:ptr, s:ptr | len:int] -> [* | bw:ptr]
 # The bytes as a JSON string, in quotes.
+[*, bw:ptr, s:ptr | len:int] -> [* | bw:ptr]
 word bw_json_string bw_write end
 
 word main 0 end
@@ -85,8 +85,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#bw_json_char [*, bw:ptr | c:byte] -> [* | bw:ptr]
 # One byte of a JSON string: '"', '\\' and control bytes escaped.
+[*, bw:ptr | c:int] -> [* | bw:ptr]
 word bw_json_char
     let bw c in
         bw c
@@ -103,8 +103,8 @@ word bw_json_char
     end
 end
 
-#bw_json_string [*, bw:ptr, s:ptr | len:int] -> [* | bw:ptr]
 # The bytes as a JSON string, in quotes.
+[*, bw:ptr, s:ptr | len:int] -> [* | bw:ptr]
 word bw_json_string
     let bw s:str in
         bw '"' bw_char
@@ -136,8 +136,8 @@ Let `pp` write `null`, a bool, both kinds of numbers and a string. `indent` is f
 ```l2 start
 const INDENT 2
 
-#pp [*, bw:ptr, node:ptr | indent:int] -> [* | bw:ptr]
 # Writes the node, its nested lines indented by INDENT spaces more.
+[*, bw:ptr, node:ptr | indent:int] -> [* | bw:ptr]
 word pp
     let node indent in
         node json_type
@@ -151,7 +151,7 @@ end
 ```l2 tests
 import test.sl
 
-#show [*, text:ptr | len:int] -> [*]
+[*, text:ptr | len:int] -> [*]
 word show
     json_parse let doc in
         bw_stdout doc 0 pp bw_flush drop
@@ -181,8 +181,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#pp [*, bw:ptr, node:ptr | indent:int] -> [* | bw:ptr]
 # Writes the node, its nested lines indented by INDENT spaces more.
+[*, bw:ptr, node:ptr | indent:int] -> [* | bw:ptr]
 word pp
     let node indent in
         node json_type
@@ -219,16 +219,16 @@ So the inner call gets `indent INDENT +`.
 then a new line and the spaces. Then let `pp` write arrays. An empty one is `[]`.
 
 ```l2 start
-#bw_next [*, bw:ptr, i:int | indent:int] -> [* | bw:ptr]
 # The way to the I-th part of a list: a comma after the one before, and a new
 # line, indented.
+[*, bw:ptr, i:int | indent:int] -> [* | bw:ptr]
 word bw_next 2drop end
 ```
 
 ```l2 tests
 import test.sl
 
-#show [*, text:ptr | len:int] -> [*]
+[*, text:ptr | len:int] -> [*]
 word show
     json_parse let doc in
         bw_stdout doc 0 pp bw_flush drop
@@ -261,9 +261,9 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#bw_next [*, bw:ptr, i:int | indent:int] -> [* | bw:ptr]
 # The way to the I-th part of a list: a comma after the one before, and a new
 # line, indented.
+[*, bw:ptr, i:int | indent:int] -> [* | bw:ptr]
 word bw_next
     let bw i indent in
         bw i if ',' bw_char end bw_cr
@@ -271,8 +271,8 @@ word bw_next
     end
 end
 
-#pp [*, bw:ptr, node:ptr | indent:int] -> [* | bw:ptr]
 # Writes the node, its nested lines indented by INDENT spaces more.
+[*, bw:ptr, node:ptr | indent:int] -> [* | bw:ptr]
 word pp
     let node indent in
         node json_type
@@ -319,8 +319,8 @@ With this input:
 import fmt.sl
 import fs.sl
 
-#parse_or_die [*, text:ptr | len:int] -> [* | doc:ptr]
 # The document, or the program's end with what is wrong and where.
+[*, text:ptr | len:int] -> [* | doc:ptr]
 word parse_or_die
     json_parse
     let doc in
@@ -370,8 +370,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#pp [*, bw:ptr, node:ptr | indent:int] -> [* | bw:ptr]
 # Writes the node, its nested lines indented by INDENT spaces more.
+[*, bw:ptr, node:ptr | indent:int] -> [* | bw:ptr]
 word pp
     let node indent in
         node json_type
@@ -431,13 +431,13 @@ the part is a number, in an object a key. A string or a number has nothing below
 whole path, and leave the node or 0. The empty path is the root itself.
 
 ```l2 start
-#step [*, node:ptr, part:ptr | len:int] -> [* | node:ptr]
 # One part of a path: an index into an array, else a key of an object; 0 when
 # it is not there.
+[*, node:ptr, part:ptr | len:int] -> [* | node:ptr]
 word step 2drop drop 0 end
 
-#find [*, root:ptr, path:ptr | len:int] -> [* | node:ptr]
 # The node at the path, or 0.  The empty path is the root.
+[*, root:ptr, path:ptr | len:int] -> [* | node:ptr]
 word find 2drop end
 ```
 
@@ -486,9 +486,9 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#step [*, node:ptr, part:ptr | len:int] -> [* | node:ptr]
 # One part of a path: an index into an array, else a key of an object; 0 when
 # it is not there.
+[*, node:ptr, part:ptr | len:int] -> [* | node:ptr]
 word step
     let node part:str in
         node json_type
@@ -502,8 +502,8 @@ word step
     end
 end
 
-#find [*, root:ptr, path:ptr | len:int] -> [* | node:ptr]
 # The node at the path, or 0.  The empty path is the root.
+[*, root:ptr, path:ptr | len:int] -> [* | node:ptr]
 word find
     let node path:str in
         while path.len node 0 != and do
@@ -539,16 +539,16 @@ and these arguments:
 ```l2 start
 import strbuf.sl
 
-#print_length [* | node:ptr] -> [*]
 # How many parts an array or object has.
+[* | node:ptr] -> [*]
 word print_length drop end
 
-#print_node [* | node:ptr] -> [*]
 # The node as compact JSON.
+[* | node:ptr] -> [*]
 word print_node drop end
 
-#query [*, root:ptr, path:ptr | len:int] -> [*]
 # Prints "path = value" for one path (or "path: not found").
+[*, root:ptr, path:ptr | len:int] -> [*]
 word query 2drop drop end
 ```
 
@@ -592,8 +592,8 @@ servers.0 = {"host":"alpha"}
 <summary>Solution</summary>
 
 ```l2 solution
-#print_length [* | node:ptr] -> [*]
 # How many parts an array or object has.
+[* | node:ptr] -> [*]
 word print_length
     let node in
         node 0 == if ": not found" puts
@@ -603,8 +603,8 @@ word print_length
     end
 end
 
-#print_node [* | node:ptr] -> [*]
 # The node as compact JSON.
+[* | node:ptr] -> [*]
 word print_node
     let node in
         node 0 == if ": not found" puts ret end
@@ -616,8 +616,8 @@ word print_node
     end
 end
 
-#query [*, root:ptr, path:ptr | len:int] -> [*]
 # Prints "path = value" for one path (or "path: not found").
+[*, root:ptr, path:ptr | len:int] -> [*]
 word query
     let root path:str in
         path write_buf

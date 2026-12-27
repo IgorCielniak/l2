@@ -28,7 +28,7 @@ word all
     end
 end
 
-#which [*, a | n] -> [* | k]
+[*, a:ptr | n:int] -> [* | k:bool]
 word which
     let a n in
         a n "" streq if 100 ret end

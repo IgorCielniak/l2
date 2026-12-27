@@ -69,17 +69,27 @@ struct ImageOut
     field head ImageHead 1
 end
 
+[*] -> [* | int]
 inline word IM-MAGIC 0x0a4547414d49324c end     # "L2IMAGE\n"
+[*] -> [* | int]
 inline word IM-VERSION 1 end
+[*] -> [* | int]
 inline word IM-MAX-FD 512 end
 
 # (after ImageOut in its memory)
+[*] -> [* | int]
 inline word IM-BUF 0x10000 end          # the pages to write next
+[*] -> [* | int]
 inline word IM-BUF-SIZE 0x100000 end
+[*] -> [* | int]
 inline word IM-TEXT 0x200000 end        # /proc/self/maps, pagemap's cells
+[*] -> [* | int]
 inline word IM-TEXT-SIZE 0x1000000 end
+[*] -> [* | int]
 inline word IM-MAPS 0x1200000 end       # the ImageMaps
+[*] -> [* | int]
 inline word IM-RUNS 0x2000000 end       # the ImageRuns
+[*] -> [* | int]
 inline word IM-ROOM 0x20000000 end
 
 global im-out               # an ImageOut
@@ -89,18 +99,19 @@ global im-tries             # how often l2s started again (im-again)
 global im-first             # a file's first cell
 global im-fds0              # the descriptors open when the session began (a byte each)
 
+[*] -> [*]
 word l2s-image-decl "align 8\nl2s_image: dq 0" ct-output-append-data end
 compile-only
 compile-time l2s-image-decl
 
-#im-at [*] -> [* | cell:ptr]
 # Where l2s's executable has an image (0: none).
-inline :asm im-at [*] -> [* | cell:ptr:rax] { lea rax, [rel l2s_image] } ;
+[*] -> [* | cell:ptr:rax]
+inline :asm im-at { lea rax, [rel l2s_image] } ;
 
-#im-hash [*, a:ptr, n:int | h:int] -> [* | h:int]
 # n bytes (whole cells) more into the sum: any cell that differs gives
 # another one.
-:asm im-hash [*, a:ptr:rsi, n:int:rcx | h:int:rax] -> [* | h:int:rax] {
+[*, a:ptr:rsi, n:int:rcx | h:int:rax] -> [* | h:int:rax]
+:asm im-hash {
     mov rdx, 0x9E3779B97F4A7C15
     shr rcx, 3
     jz .done
@@ -115,9 +126,9 @@ inline :asm im-at [*] -> [* | cell:ptr:rax] { lea rax, [rel l2s_image] } ;
 }
 ;
 
-#im-page [*, from:ptr, to:ptr, low:int | high:int] -> [* | any:int]
 # A page copied, addresses from low up to high as 0; 0 when it is all zeros.
-:asm im-page [*, from:ptr:rsi, to:ptr:rdi, low:int:rcx | high:int:rdx] -> [* | any:int:rax] {
+[*, from:ptr:rsi, to:ptr:rdi, low:int:rcx | high:int:rdx] -> [* | any:int:rax]
+:asm im-page {
     sub rdx, rcx
     mov r8d, 512
     xor eax, eax
@@ -138,9 +149,9 @@ inline :asm im-at [*] -> [* | cell:ptr:rax] { lea rax, [rel l2s_image] } ;
 }
 ;
 
-#im-present [*, cells:ptr, n:int | i:int] -> [* | i:int]
 # The first of pagemap's cells from i on of a page that is there (n: none).
-:asm im-present [*, cells:ptr:rsi, n:int:rcx | i:int:rax] -> [* | i:int:rax] {
+[*, cells:ptr:rsi, n:int:rcx | i:int:rax] -> [* | i:int:rax]
+:asm im-present {
     mov rdx, 0xC000000000000000
 .next:
     cmp rax, rcx
@@ -153,9 +164,9 @@ inline :asm im-at [*] -> [* | cell:ptr:rax] { lea rax, [rel l2s_image] } ;
 }
 ;
 
-#im-nonzero [*, cells:ptr, n:int | i:int] -> [* | i:int]
 # The first of the cells from i on that is not 0 (n: none).
-:asm im-nonzero [*, cells:ptr:rsi, n:int:rcx | i:int:rax] -> [* | i:int:rax] {
+[*, cells:ptr:rsi, n:int:rcx | i:int:rax] -> [* | i:int:rax]
+:asm im-nonzero {
 .next:
     cmp rax, rcx
     jge .done
@@ -167,10 +178,10 @@ inline :asm im-at [*] -> [* | cell:ptr:rax] { lea rax, [rel l2s_image] } ;
 }
 ;
 
-#im-restore [* | head:ptr] -> [* | head:ptr]
 # l2s's own memory made new, the pages put in their places and the mappings
 # protected.  (The offsets are ImageHead's.)
-:asm im-restore [* | head:ptr:rdi] -> [* | head:ptr:rax] {
+[* | head:ptr:rdi] -> [* | head:ptr:rax]
+:asm im-restore {
     push rbx
     push rbp
     push r14
@@ -234,9 +245,9 @@ inline :asm im-at [*] -> [* | cell:ptr:rax] { lea rax, [rel l2s_image] } ;
 }
 ;
 
-#im-set-args [*, argc:int | argv:any] -> [*]
 # What argc, argv and envp give.
-:asm im-set-args [*, argc:int:rax | argv:any:rcx] -> [*] {
+[*, argc:int:rax | argv:any:rcx] -> [*]
+:asm im-set-args {
     extern sys_argc
     extern sys_argv
     mov [rel sys_argc], rax
@@ -246,10 +257,10 @@ inline :asm im-at [*] -> [* | cell:ptr:rax] { lea rax, [rel l2s_image] } ;
 
 # ---- The arguments and the environment ---------------------------------------
 
-#im-args [*, n:int, av:ptr | env:ptr] -> [* | argv:ptr]
 # A copy of n arguments, the environment and the auxiliary vector after it, laid
 # out as the kernel does, the texts too: what l2s and the session's code keep of
 # them stays where it is in an image.  (Not the variable :open starts it with.)
+[*, n:int, av:ptr | env:ptr] -> [* | argv:ptr]
 word im-args
     let n av env in
         0 0
@@ -288,9 +299,9 @@ word im-args
     end
 end
 
-#im-session-args [* | env:ptr] -> [*]
 # argc, argv and envp in the session's code: the program's name, the arguments
 # after --, the environment.
+[* | env:ptr] -> [*]
 word im-session-args
     asm-init
     ct-args-cells @
@@ -307,8 +318,8 @@ word im-session-args
     end
 end
 
-#im-forget-env [*, n:int | av:ptr] -> [*]
 # The environment after those arguments, made by im-args, as zeros.
+[*, n:int | av:ptr] -> [*]
 word im-forget-env
     swap 1 + 8 * +
     let env in
@@ -323,8 +334,8 @@ end
 
 # ---- What the kernel keeps for the process -----------------------------------
 
-#im-handlers [* | head:ImageHead] -> [*]
 # The signals' handlers and their stack, and the segments' bases, noted.
+[* | head:ImageHead] -> [*]
 word im-handlers
     let h:ImageHead in
         64 for i in
@@ -337,7 +348,7 @@ word im-handlers
     end
 end
 
-#im-handlers-back [* | head:ImageHead] -> [*]
+[* | head:ImageHead] -> [*]
 word im-handlers-back
     let h:ImageHead in
         h ImageHead.altstack.offset + 0 syscall.sigaltstack drop
@@ -351,21 +362,21 @@ word im-handlers-back
     end
 end
 
-#im-note-fds [*] -> [*]
 # The session begins: the descriptors it was given.
+[*] -> [*]
 word im-note-fds
     IM-MAX-FD ct-alloc im-fds0!
     IM-MAX-FD for i in im-fds0 @ i + i 1 0 syscall.fcntl 0 >= u8! end
 end
 
-#im-fd-opened? [* | fd:int] -> [* | flag:flag]
 # A descriptor the session opened.
+[* | fd:int] -> [* | bool]
 word im-fd-opened?
     let fd in fd 2 > im-fds0 @ fd + u8@ 0 == and and-if fd 1 0 syscall.fcntl 0 >= end end
 end
 
-#im-open-fds [* | head:ImageHead] -> [*]
 # The session's descriptors, noted.
+[* | head:ImageHead] -> [*]
 word im-open-fds
     let h:ImageHead in
         IM-MAX-FD for i in
@@ -377,9 +388,9 @@ word im-open-fds
     end
 end
 
-#im-hold-fds [* | head:ImageHead] -> [*]
 # Their numbers taken: a read or a write of one is an error (EBADF), not
 # another file's.
+[* | head:ImageHead] -> [*]
 word im-hold-fds
     let h:ImageHead in
         h.nfds@ 0 == if ret end
@@ -396,15 +407,15 @@ word im-hold-fds
     end
 end
 
-#im-fd-in? [*, fds:ptr, n:int | fd:int] -> [* | flag:flag]
+[*, fds:ptr, n:int | fd:int] -> [* | bool]
 word im-fd-in?
     let fds n fd in n for i in fds i 2 * + u16@ fd == if 1 ret end end 0 end
 end
 
 # ---- Writing -----------------------------------------------------------------
 
-#im-put [*, a:ptr | n:int] -> [*]
 # n bytes to the file, and into its sum.
+[*, a:ptr | n:int] -> [*]
 word im-put
     im-out @
     let a n o:ImageOut in
@@ -419,15 +430,15 @@ word im-put
     end
 end
 
-#im-flush [*] -> [*]
+[*] -> [*]
 word im-flush
     im-out @
     let o:ImageOut in o IM-BUF + o.n@ im-put 0 o.n! end
 end
 
-#im-take [*, page:int | from:ptr] -> [*]
 # The page at that address, read at from, among what is written when there is
 # something in it.
+[*, page:int | from:ptr] -> [*]
 word im-take
     im-out @ dup ImageOut.head.addr
     let page from o:ImageOut h:ImageHead in
@@ -447,8 +458,8 @@ word im-take
     end
 end
 
-#im-hex [* | a:ptr] -> [*, a:ptr | x:int]
 # The hex number at a, and where it ends.
+[* | a:ptr] -> [*, a:ptr | int]
 word im-hex
     0
     let a x in
@@ -463,9 +474,9 @@ word im-hex
     end
 end
 
-#im-list-maps [*] -> [*]
 # The mappings an image has, from /proc/self/maps.  Not the kernel's, l2s's code
 # (its executable's), and what of l2s's own is only for its processes.
+[*] -> [*]
 word im-list-maps
     im-out @ dup ImageOut.head.addr
     let o:ImageOut h:ImageHead in
@@ -532,8 +543,8 @@ word im-list-maps
     end
 end
 
-#im-pages [*, from:ptr, to:ptr | opened:flag] -> [*]
 # Every page written that has something; readable already: opened.
+[*, from:ptr, to:ptr | opened:bool] -> [*]
 word im-pages
     let from to opened in
         opened not if from to from - 1 syscall.mprotect drop end
@@ -541,10 +552,10 @@ word im-pages
     end
 end
 
-#im-core [*, from:ptr, to:ptr | opened:flag] -> [* | ok:flag]
 # im-map-pages for a large mapping before Linux 6.7: mincore, a byte a page and
 # the empty parts at once.  It does not know pages that are swapped out: 0 when
 # this process has some.
+[*, from:ptr, to:ptr | opened:bool] -> [* | ok:bool]
 word im-core
     im-out @ IM-TEXT +
     let from to opened cells in
@@ -583,8 +594,8 @@ word im-core
     end
 end
 
-#im-map-pages [* | m:ImageMap] -> [*]
 # A mapping's pages, those the kernel has made.
+[* | m:ImageMap] -> [*]
 word im-map-pages
     im-out @
     let m:ImageMap o:ImageOut in
@@ -639,8 +650,8 @@ word im-map-pages
     end
 end
 
-#im-start [* | kind:int] -> [* | out:ImageOut]
 # The memory an image is written with (0: none).
+[* | kind:int] -> [* | out:ImageOut]
 word im-start
     0 IM-ROOM 3 0x4021 -1 0 syscall.mmap dup 0 < if 2drop 0 ret end
     im-out!
@@ -659,8 +670,8 @@ word im-start
     im-out @
 end
 
-#im-write [*, fd:int | base:int] -> [* | errno:int]
 # This process's memory to the file, from base on.
+[*, fd:int | base:int] -> [* | errno:int]
 word im-write
     im-out @ dup ImageOut.head.addr
     let fd base o:ImageOut h:ImageHead in
@@ -683,8 +694,8 @@ word im-write
     end
 end
 
-#im-exe [*] -> [*, a:ptr | n:int]
 # l2s's executable, read into a mapping of its own (0 0: it cannot be).
+[*] -> [*, a:ptr | n:int]
 word im-exe
     "/proc/self/exe\0" drop 0x80000 0 syscall.open
     let fd in
@@ -706,8 +717,8 @@ word im-exe
     end
 end
 
-#im-exe-sum [*] -> [* | sum:int]
 # Which l2s this is: its executable's sum.
+[*] -> [* | sum:int]
 word im-exe-sum
     im-exe
     let a n in
@@ -720,8 +731,8 @@ end
 
 # ---- Reading -----------------------------------------------------------------
 
-#im-session? [* | path:ptr] -> [* | flag:flag]
 # The file at path (a C string) starts as an image does.
+[* | path:ptr] -> [* | bool]
 word im-session?
     0x80000 0 syscall.open
     let fd in
@@ -731,9 +742,9 @@ word im-session?
     end
 end
 
-#im-no-source? [*, path:ptr | n:int] -> [* | flag:flag]
 # A file that cannot be a source's (a saved session, or bytes of 0 near its
 # start), told with what to do.
+[*, path:ptr | n:int] -> [* | bool]
 word im-no-source?
     let a n in
         a n im-source-name? if 0 ret end
@@ -754,9 +765,9 @@ word im-no-source?
     end
 end
 
-#im-load [*, path:ptr | base:int] -> [*, head:ImageHead, why:ptr | n:int]
 # The image in the file at path (a C string) from base on, in a mapping of its
 # own; 0 and why not.
+[*, path:ptr | base:int] -> [*, head:ImageHead, why:ptr | n:int]
 word im-load
     let path base in
         path 0x80000 0 syscall.open
@@ -786,8 +797,8 @@ word im-load
     end
 end
 
-#im-wrong [*, got:int, bytes:int | head:ImageHead] -> [*, why:ptr | n:int]
 # What is wrong with an image read (an empty text: nothing).
+[*, got:int, bytes:int | head:ImageHead] -> [*, why:ptr | n:int]
 word im-wrong
     let got bytes h:ImageHead in
         h.magic@ IM-MAGIC != if "it is no saved session" ret end
@@ -808,13 +819,13 @@ word im-wrong
     end
 end
 
-#im-map@ [*, head:ImageHead | i:int] -> [* | m:ImageMap]
+[*, head:ImageHead | i:int] -> [* | m:ImageMap]
 word im-map@
     let h:ImageHead i in h 4096 + h.pages@ + h.nruns@ ImageRun.size * + i ImageMap.size * + end
 end
 
-#im-aside [* | head:ImageHead] -> [* | head:ImageHead]
 # The image moved to where none of its mappings goes (0: it cannot be).
+[* | head:ImageHead] -> [* | head:ImageHead]
 word im-aside
     0x100000000000
     let h:ImageHead to in
@@ -838,8 +849,8 @@ word im-aside
     end
 end
 
-#im-maps [* | head:ImageHead] -> [* | ok:flag]
 # The image's mappings made, but l2s's own memory.
+[* | head:ImageHead] -> [* | ok:bool]
 word im-maps
     let h:ImageHead in
         h.nmaps@ for i in
@@ -855,8 +866,8 @@ word im-maps
     end
 end
 
-#im-enter [* | head:ImageHead] -> [*]
 # Goes on in the image; comes back when its addresses are not free.
+[* | head:ImageHead] -> [*]
 word im-enter
     im-aside
     dup 0 == if drop ret end
@@ -867,8 +878,8 @@ end
 
 # ---- Going on ----------------------------------------------------------------
 
-#im-resume [* | head:ImageHead] -> [*]
 # In the image's memory: the session's prompt, or the program's word.
+[* | head:ImageHead] -> [*]
 word im-resume
     let h:ImageHead in
         h im-handlers-back
@@ -893,9 +904,9 @@ word im-resume
     repl-loop
 end
 
-#im-run [* | entry:Entry] -> [*]
 # A program's word run on the stack the session left; what it leaves on it is
 # the exit status, as a main's.
+[* | entry:Entry] -> [*]
 word im-run
     ct-sp @
     let e before in
@@ -904,9 +915,9 @@ word im-run
     end
 end noreturn
 
-#im-own-dirs [*] -> [*]
 # The standard library's directories, which are this l2s's: another machine may
 # have them elsewhere, and the files read from there with them.
+[*] -> [*]
 word im-own-dirs
     nincs @ 0 incs entry
     let n own in
@@ -937,9 +948,9 @@ word im-own-dirs
     end
 end
 
-#im-prompt [*] -> [*]
 # The session's record made again for this terminal, with what the session
 # knows; the lines typed in it are the history when there is none here.
+[*] -> [*]
 word im-prompt
     rp @
     let old:ReplSession in
@@ -956,8 +967,8 @@ word im-prompt
     end
 end
 
-#im-holds [*] -> [*, a:ptr | n:int]
 # What the session has, in words.
+[*] -> [*, a:ptr | n:int]
 word im-holds
     rp-defs-n @ rp-imports-n @ rp-loads-n @ rp-counts
     ct-sp @ ct-stack - 16 / ct-tb-n @
@@ -970,8 +981,8 @@ word im-holds
     end
 end
 
-#im-told [* | nfds:int] -> [*]
 # The session goes on: what it has, and has not any more.
+[* | nfds:int] -> [*]
 word im-told
     let nfds in
         "\e[1m" "[repl] the saved session goes on: " im-holds "" rp-say-word
@@ -979,8 +990,8 @@ word im-told
     end
 end
 
-#im-die [*, a:ptr, n:int, b:ptr, bn:int, c:ptr | cn:int] -> [*]
 # An error before there is anything (exit 1).
+[*, a:ptr, n:int, b:ptr, bn:int, c:ptr | cn:int] -> [*]
 word im-die
     let a n b bn c cn in
         2 "l2s: " syscall.write drop
@@ -990,15 +1001,15 @@ word im-die
     end
 end noreturn
 
-#im-source-name? [*, a:ptr | n:int] -> [* | flag:flag]
 # A name ending in .sl: a source's, whatever is in the file.
+[*, a:ptr | n:int] -> [* | bool]
 word im-source-name?
     let a n in n 3 >= and-if a n + 3 - 3 ".sl" s= end end
 end
 
-#im-tried [*] -> [*]
 # How often l2s has started again for a place that was taken: in the first
 # variable of the environment (im-again), which goes.
+[*] -> [*]
 word im-tried
     envp @ dup if dup strlen "L2_IMAGE_TRY=" starts_with? end not if ret end
     envp @ 13 + 0
@@ -1011,10 +1022,10 @@ word im-tried
     argc argv 8 + im-set-args
 end
 
-#im-again [*] -> [*]
 # Starts l2s again as it was started: the kernel puts the few mappings it makes
 # itself (the vDSO) at random addresses, and one was where the image goes.
 # Comes back when that has not helped a hundred times.
+[*] -> [*]
 word im-again
     im-tries @ 99 >= if ret end
     0
@@ -1034,9 +1045,9 @@ word im-again
     end
 end
 
-#im-begin [*] -> [*]
 # l2s starts: an image it has (a program), or that it is asked to open
 # (--repl FILE, :open's L2_REPL_OPEN), taken before anything else is mapped.
+[*] -> [*]
 word im-begin
     im-at @ if
         im-tried
@@ -1081,8 +1092,8 @@ end
 
 # ---- :save, :open and :build -------------------------------------------------
 
-#im-cannot [*, what:ptr, wn:int, path:ptr, why:ptr | n:int] -> [*]
 # "[repl] cannot save FILE: WHY".
+[*, what:ptr, wn:int, path:ptr, why:ptr | n:int] -> [*]
 word im-cannot
     let wa wn p a n in
         ct-tb-n @
@@ -1093,15 +1104,15 @@ word im-cannot
     end
 end
 
-#tb-im-size [* | bytes:int] -> [*]
 # 2.4 MB, to ct-tb.
+[* | bytes:int] -> [*]
 word tb-im-size
     99999 + 100000 / dup 10 / tb-udec '.' tb-byte 10 % tb-udec " MB" tb-append
 end
 
-#im-other? [* | pid:int] -> [* | flag:flag]
 # A process that runs another program than l2s (the session's own do not, and
 # one that has ended runs none).
+[* | pid:int] -> [* | bool]
 word im-other?
     ct-tb-n @ 8192 ct-alloc
     let pid s a in
@@ -1113,9 +1124,9 @@ word im-other?
     end
 end
 
-#im-processes [* | pid:int] -> [* | n:int]
 # How many programs that process, one of the session's, has started and that
 # run.
+[* | pid:int] -> [* | n:int]
 word im-processes
     ct-tb-n @ 0
     let pid s n in
@@ -1140,8 +1151,8 @@ word im-processes
     end
 end
 
-#im-lost [*] -> [*, a:ptr | n:int]
 # What of the session cannot be in a file.
+[*] -> [*, a:ptr | n:int]
 word im-lost
     ct-tb-n @ 0
     let s nfds in
@@ -1174,9 +1185,9 @@ word im-lost
     end
 end
 
-#im-child [*, path:ptr, new:ptr, kind:int | entry:Entry] -> [*]
 # This process, a copy of the prompt's, written to the file, under the name new
 # until it is whole (0: done; else 1, and what is wrong is told).
+[*, path:ptr, new:ptr, kind:int | entry:Entry] -> [*]
 word im-child
     let path new kind e in
         kind 2 == if "build" else "save" end
@@ -1213,8 +1224,8 @@ word im-child
     0 exit
 end noreturn
 
-#im-put-exe [* | fd:int] -> [* | base:int]
 # l2s's executable to the file, with where the image after it is.
+[* | fd:int] -> [* | base:int]
 word im-put-exe
     im-exe
     let fd a n in
@@ -1246,8 +1257,8 @@ word im-put-exe
     end
 end
 
-#im-file [*, path:ptr, kind:int | entry:Entry] -> [* | bytes:int]
 # The session written to the file by a copy of this process (0: it was not).
+[*, path:ptr, kind:int | entry:Entry] -> [* | bytes:int]
 word im-file
     let path kind e in
         ct-tb-n @
@@ -1265,15 +1276,15 @@ word im-file
     end
 end
 
-#im-size [* | path:ptr] -> [* | bytes:int]
 # A file's size (0: none).
+[* | path:ptr] -> [* | bytes:int]
 word im-size
     144 ct-alloc
     let p st in p st syscall.newstat 0 == if st Stat.size@ else 0 end st ct-give-back end
 end
 
-#rp-save [*, a:ptr | n:int] -> [*]
 # :save FILE.
+[*, a:ptr | n:int] -> [*]
 word rp-save
     let a n in
         n 0 == if "\e[31m" "[repl] usage: :save <file>" rp-say ret end
@@ -1300,8 +1311,8 @@ word rp-save
     end
 end
 
-#rp-open [*, a:ptr | n:int] -> [*]
 # :open FILE: l2s starts again with it, when it is whole and this l2s's.
+[*, a:ptr | n:int] -> [*]
 word rp-open
     let a n in
         n 0 == if "\e[31m" "[repl] usage: :open <file>" rp-say ret end
@@ -1317,10 +1328,10 @@ word rp-open
     end
 end
 
-#im-complete? [*, path:ptr | entry:Entry] -> [* | ok:flag]
 # Every word the entry calls is defined, and those that it calls in turn: the
 # program would find out only when it comes there.  Their code is made now, so
 # an error in one is told here.  (The standard library's own are not followed.)
+[*, path:ptr | entry:Entry] -> [* | ok:bool]
 word im-complete?
     nwords @ zero-pages
     nwords @ 8 * zero-pages 0 1
@@ -1371,8 +1382,8 @@ word im-complete?
     1
 end
 
-#im-known? [*, a:ptr | n:int] -> [* | flag:flag]
 # Compile-time code finds a word of that name (see ct-late).
+[*, a:ptr | n:int] -> [* | bool]
 word im-known?
     let a n in
         n 1 > and-if a u8@ '&' == end if 1 a+! -1 n+! end
@@ -1380,9 +1391,9 @@ word im-known?
     end
 end
 
-#rp-build [*, a:ptr | n:int] -> [*]
 # :build FILE [WORD]: a program of the session as it is, that runs the word
 # (main).
+[*, a:ptr | n:int] -> [*]
 word rp-build
     2dup rp-first-token
     let a n fa fn in
@@ -1411,11 +1422,11 @@ word rp-build
     end
 end
 
-#im-strip [*] -> [*]
 # What a program does not need and nobody should find in it: the lines typed
 # that define nothing, the session's record and history, this machine's
 # directories.  (A definition's text stays: what compile-time code calls is
 # compiled from it when it is first called.)
+[*] -> [*]
 word im-strip
     im-strip-lines
     im-strip-session
@@ -1427,12 +1438,12 @@ word im-strip
     ct-tb 0x4000000 4095 - 4 syscall.madvise drop
 end
 
-#im-blank [*, a:ptr | n:int] -> [*]
+[*, a:ptr | n:int] -> [*]
 inline word im-blank 0 fill-bytes end
 
-#im-strip-lines [*] -> [*]
 # The texts of the inputs that nothing is compiled from: not those a word, a
 # quotation or a macro is in, but a line's own run word.
+[*] -> [*]
 word im-strip-lines
     nfiles @ zero-pages
     let kept in
@@ -1456,8 +1467,8 @@ word im-strip-lines
     end
 end
 
-#im-keep [*, kept:ptr | a:ptr] -> [*]
 # The file whose text a is in is kept.
+[*, kept:ptr | a:ptr] -> [*]
 word im-keep
     let kept a in
         a srcbuf >= a src-free @ < and if
@@ -1466,8 +1477,8 @@ word im-keep
     end
 end
 
-#im-strip-session [*] -> [*]
 # The session's record: the lines, the history, the editor's name.
+[*] -> [*]
 word im-strip-session
     rp @
     let r:ReplSession in
@@ -1496,9 +1507,9 @@ word im-strip-session
     end
 end
 
-#im-strip-paths [*] -> [*]
 # Files under the names they have in their directories (the standard library's:
 # stdlib/NAME), and no directories to look in.
+[*] -> [*]
 word im-strip-paths
     in-path 0 !
     0 incs entry text-of
@@ -1529,9 +1540,9 @@ word im-strip-paths
     std-cache 24 im-blank
 end
 
-#im-hide [*, dir:ptr, dn:int, name:ptr | n:int] -> [*]
 # A directory taken out of the texts l2s keeps, where that name comes after it
 # (none: wherever it is).
+[*, dir:ptr, dn:int, name:ptr | n:int] -> [*]
 word im-hide
     let a dn b n in
         dn 1 <= if ret end
@@ -1545,7 +1556,7 @@ word im-hide
     end
 end
 
-#im-hide-in [*, from:ptr, to:ptr, what:ptr, dn:int | n:int] -> [*]
+[*, from:ptr, to:ptr, what:ptr, dn:int | n:int] -> [*]
 word im-hide-in
     let from to what dn n in
         dn n +

@@ -5,18 +5,18 @@ import stdlib.sl
 # they take the count before it (one less in their displacement) and the
 # count is made last, the test reading its flags.
 
-#sum_bytes [*, buf | n] -> [* | s]
+[*, buf:ptr | n:int] -> [* | s:any]
 word sum_bytes 0 swap for over r@ 1 - + u8@ + end nip end noinline
 
-#sum_cells [*, buf | n] -> [* | s]
+[*, buf:ptr | n:int] -> [* | s:any]
 word sum_cells 0 swap for over r@ 1 - 8 * + @ + end nip end noinline
 
 # cells written with their index's square
-#fill [*, buf | n] -> [*]
+[*, buf:ptr | n:int] -> [*]
 word fill for dup r@ 1 - 8 * + r@ 1 - dup * ! end drop end noinline
 
 # the count also stored (not only an address): as it was
-#fill_index [*, buf | n] -> [*]
+[*, buf:ptr | n:int] -> [*]
 word fill_index for dup r@ 1 - + r@ 1 - u8! end drop end noinline
 
 word main

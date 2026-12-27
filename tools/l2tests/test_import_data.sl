@@ -14,9 +14,9 @@ const SAMPLE "{\"name\": \"a\", \"port\": 80, \"log level\": 1.5, \"tags\": [\"x
  \"server\": {\"host\": \"h\"}, \"users\": [{\"id\": 1}, {\"id\": 2, \"mail\": \"m\"}], \"any\": [1, \"a\"]}
 "
 
-#compile-src [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Compiles HEAD (2 lines) and the source with the arguments (split at spaces),
 # beside a.json, a.csv and a.ini.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word compile-src
     let n nn s sn a an in
         "a.json" SAMPLE write-scratch 2drop
@@ -70,8 +70,8 @@ test "a file that is not there, and a field that is not"
     err "error[let-field-unknown]: 'c' is a C: the struct 'C' has no field 'nmae'" assert-contains
 end
 
-#load-prog [*, format | format_len] -> [*]
 # Compiles `load`, which reads its argument's file and says what is wrong.
+[*, format:ptr | format_len:int] -> [*]
 word load-prog
     let f fn in
         "load" "import enum.sl\nenum Level debug info warn end\nimport-" f fn str_cat " \"a." str_cat f fn str_cat "\" as C" str_cat
@@ -82,8 +82,8 @@ word load-prog
     end
 end
 
-#loads [*, name, name_len, text, text_len, want | want_len] -> [*]
 # What `load` says of the file.
+[*, name:ptr, name_len:int, text:ptr, text_len:int, want:ptr | want_len:int] -> [*]
 word loads
     let n nn t tn w wn in
         n nn t tn write-scratch 2drop

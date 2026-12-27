@@ -13,10 +13,10 @@ struct Part
     field sd i32
 end
 
-#say [* | n:int] -> [*]
+[* | n:int] -> [*]
 word say puti 32 putc end
 
-#test-b [* | p:Part] -> [* | n]
+[* | p:Part] -> [* | n:int]
 word test-b
     0
     let p:Part n in
@@ -99,7 +99,7 @@ word test-b
     end
 end
 
-#test-w [* | p:Part] -> [* | n]
+[* | p:Part] -> [* | n:int]
 word test-w
     0
     let p:Part n in
@@ -182,7 +182,7 @@ word test-w
     end
 end
 
-#test-d [* | p:Part] -> [* | n]
+[* | p:Part] -> [* | n:int]
 word test-d
     0
     let p:Part n in
@@ -265,7 +265,7 @@ word test-d
     end
 end
 
-#test-sb [* | p:Part] -> [* | n]
+[* | p:Part] -> [* | n:int]
 word test-sb
     0
     let p:Part n in
@@ -348,7 +348,7 @@ word test-sb
     end
 end
 
-#test-sw [* | p:Part] -> [* | n]
+[* | p:Part] -> [* | n:int]
 word test-sw
     0
     let p:Part n in
@@ -431,7 +431,7 @@ word test-sw
     end
 end
 
-#test-sd [* | p:Part] -> [* | n]
+[* | p:Part] -> [* | n:int]
 word test-sd
     0
     let p:Part n in

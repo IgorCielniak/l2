@@ -46,7 +46,7 @@ import is.sl
 const FUZZ_CRASH 1          # a signal
 const FUZZ_EXIT 2           # the process ended
 const FUZZ_HANG 3
-const FUZZ_EFFECT 4         # another number of cells than the comment says
+const FUZZ_EFFECT 4         # another number of cells than the effect says
 const FUZZ_BELOW 5          # cells below its inputs changed
 const FUZZ_RSTACK 6
 const FUZZ_BEFORE 7         # written before the start of an input
@@ -164,16 +164,16 @@ global _fz_rax          # where a point's code keeps rax (plugins/fuzz.sl)
 global _fz_sh           # its shared part (the signal handler's)
 sized_global _fz_old 512    # the handlers there were, by signal
 
-#_fz_f [*] -> [* | f:Fuzz]
+[*] -> [* | f:Fuzz]
 word _fz_f _fz @ as Fuzz end
 
 # ---------------------------------------------------------------------------
 #  What is near the machine
 # ---------------------------------------------------------------------------
 
-#_fz_switch [*, fn:ptr | sp:ptr] -> [*, sp:ptr | moved:int]
 # Calls the word with sp as its data stack pointer: the pointer after it, and by how
 # many bytes it moved the return stack's.
+[*, fn:ptr | sp:ptr] -> [*, sp:ptr | moved:int]
 :asm _fz_switch {
     mov rsi, [r12]
     mov rax, [r12 + 8]
@@ -199,20 +199,20 @@ word _fz_f _fz @ as Fuzz end
 }
 ;
 
-#_fz_clear [*, map:ptr | n:int] -> [*]
 # n bytes (a multiple of 8) of 0.
-:asm _fz_clear [*, map:ptr:rdi | n:int:rcx] -> [*] {
+[*, map:ptr:rdi | n:int:rcx] -> [*]
+:asm _fz_clear {
     shr rcx, 3
     xor eax, eax
     rep stosq
 }
 ;
 
-#_fz_news [*, map:ptr, seen:ptr | n:int] -> [*, places:int | ranges:int]
 # The counters against those seen: how many places were reached for the first
 # time, and how many another number of times than before (1, 2, 3, 4 to 7, 8
 # to 15, 16 to 31, 32 to 127, more).
-:asm _fz_news [*, map:ptr:rdi, seen:ptr:rsi | n:int:rcx] -> [*, places:int:rax | ranges:int:rdx] {
+[*, map:ptr:rdi, seen:ptr:rsi | n:int:rcx] -> [*, places:int:rax | ranges:int:rdx]
+:asm _fz_news {
     push rbx
     xor eax, eax
     xor edx, edx
@@ -258,19 +258,19 @@ word _fz_f _fz @ as Fuzz end
 }
 ;
 
-#_fz_exit [* | status:int] -> [*]
 # Ends the child, with none of --check-memory's last checks.
-:asm _fz_exit [* | status:int:rdi] -> [*] {
+[* | status:int:rdi] -> [*]
+:asm _fz_exit {
     mov eax, 231
     syscall
 }
 ;
 noreturn
 
-#_fz_on_fault [*] -> [* | handler:ptr]
 # The signal handler: notes the address, whether it was written, who sent the
 # signal and the system call that was refused, then goes to the handler there
 # was (--crash-handler's, which tells the words and ends the process).
+[*] -> [* | handler:ptr]
 :asm _fz_on_fault {
     lea rax, [rel .handler]
     sub r12, 8
@@ -295,9 +295,9 @@ noreturn
 }
 ;
 
-#_fz_faults [*] -> [*]
 # The handler for the signals of a crash and of a refused system call (told
 # as --crash-handler tells a crash).
+[*] -> [*]
 word _fz_faults
     64 halloc 0 let act restorer in
         5 for i in
@@ -317,13 +317,13 @@ word _fz_faults
 end
 
 # The system calls the word may make, whatever they are given.
-#_fz_calls [*] -> [* | s:str]
+[*] -> [* | s:str]
 word _fz_calls
     "0 1 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 32 33 35 36 37 38 39 60 63 72 77 78 79 80 89 96 97 98 99 100 102 104 107 108 110 111 131 158 186 201 202 204 213 217 228 229 230 231 232 233 262 267 269 270 271 273 281 283 286 287 290 291 292 293 295 296 302 318 319 324 332 334 436 439"
 end
 
-#_fz_bpf [*, sb:ptr, code:int, jt:int, jf:int | k:int] -> [* | sb:ptr]
 # One instruction of the filter.
+[*, sb:ptr, code:int, jt:int, jf:int | k:int] -> [* | sb:ptr]
 word _fz_bpf
     let sb code jt jf k in
         sb code 2 strbuf_append_le jt 1 strbuf_append_le jf 1 strbuf_append_le k 4 strbuf_append_le
@@ -337,9 +337,9 @@ const _FZ_RET 6
 const _FZ_ALLOW 0x7fff0000
 const _FZ_TRAP 0x00030000
 
-#_fz_sandbox [*] -> [* | res:int]
 # No system call from here on that changes anything outside the process: 0,
 # or a negative errno when the kernel has no filters.
+[*] -> [* | res:int]
 word _fz_sandbox
     1024 strbuf_new getpid let sb me in
         # (another architecture's calls: no)
@@ -376,8 +376,8 @@ end
 #  One run, in the child
 # ---------------------------------------------------------------------------
 
-#_fz_fail [*, kind:int | detail:int] -> [* | kind:int]
 # The failure noted, unless there is one.
+[*, kind:int | detail:int] -> [* | kind:int]
 word _fz_fail
     _fz_f let kind detail f:Fuzz in
         f.sh@ let sh:FuzzShared in
@@ -387,8 +387,8 @@ word _fz_fail
     end
 end
 
-#_fz_keep_text [*, s:str | second:flag] -> [*]
 # The text the watcher is told: what was thrown, or a word's results.
+[*, s:str | second:bool] -> [*]
 word _fz_keep_text
     _fz_f let a n second f:Fuzz in
         n FUZZ_TEXT min let k in
@@ -400,14 +400,14 @@ word _fz_keep_text
     end
 end
 
-#_fz_cells [* | f:Fuzz] -> [* | n:int]
 # How many cells the word left (below 0: it took that many more than its
 # inputs).
+[* | f:Fuzz] -> [* | n:int]
 word _fz_cells let f:Fuzz in f.top@ f.sp@ - 8 / end end
 
-#_fz_result [* | f:Fuzz] -> [* | vs:ptr]
 # What describes the cells it left: the alternative of the comment with that
 # many (0: none).
+[* | f:Fuzz] -> [* | vs:ptr]
 word _fz_result
     let f:Fuzz in
         f _fz_cells let n in
@@ -419,14 +419,14 @@ word _fz_result
     end
 end
 
-#_fz_ordered [*, f:Fuzz | to:ptr] -> [*]
 # The cells left, the first one first.
+[*, f:Fuzz | to:ptr] -> [*]
 word _fz_ordered
     let f:Fuzz to in f _fz_cells for i in to i 8 * + f.top@ i 1 + 8 * - @ ! end end
 end
 
-#_fz_call [*, f:Fuzz, w:int | c:ptr] -> [*]
 # Calls word w with the case's values: f.sp@, f.threw@, f.err@ after it.
+[*, f:Fuzz, w:int | c:ptr] -> [*]
 word _fz_call
     let f:Fuzz w c in
         f.sh@ let sh:FuzzShared in
@@ -457,9 +457,9 @@ endif
     end
 end
 
-#_fz_readable [*, f:Fuzz | vs:Vals] -> [*]
 # Reads the texts left: a crash here is their fault.  When the last cell says
 # no (0 or below), they need not be there.
+[*, f:Fuzz | vs:Vals] -> [*]
 word _fz_readable
     let f:Fuzz vs:Vals in
         vs vals_len 0 == if ret end
@@ -487,9 +487,9 @@ word _fz_readable
     end
 end
 
-#_fz_leaks [*, f:Fuzz, w:int | c:ptr] -> [* | leaks:int]
 # Blocks nothing that is left leads to.  A word may keep one for its next call: it leaks only
 # when each of three more runs leaves more blocks.
+[*, f:Fuzz, w:int | c:ptr] -> [* | leaks:int]
 word _fz_leaks
 ifdef __L2_CHECK_MEMORY
     let f:Fuzz w c in
@@ -512,8 +512,8 @@ endif
 end
 
 ifdef __L2_CHECK_MEMORY
-#_fz_leaked [* | f:Fuzz] -> [* | leaks:int]
 # The run's blocks that neither the cells left nor the inputs lead to.
+[* | f:Fuzz] -> [* | leaks:int]
 word _fz_leaked
     let f:Fuzz in
         f.roots@ strbuf_reset let sb in
@@ -533,9 +533,9 @@ word _fz_leaked
 end
 endif
 
-#_fz_owners [*, f:Fuzz, vs:Vals | cells:ptr] -> [*]
 # A law: which texts left are a part of an input.  One side's may be new
 # memory, which its caller frees, only when the other's is too.
+[*, f:Fuzz, vs:Vals | cells:ptr] -> [*]
 word _fz_owners
     let f:Fuzz vs:Vals cells in
         vs vals_len for i in
@@ -558,8 +558,8 @@ word _fz_owners
     end
 end
 
-#_fz_told [*, f:Fuzz | w:int] -> [*]
 # --same: what the word did, as text.
+[*, f:Fuzz | w:int] -> [*]
 word _fz_told
     let f:Fuzz w in
         f.sb@ strbuf_reset let sb in
@@ -603,8 +603,8 @@ word _fz_told
     end
 end
 
-#_fz_check [*, f:Fuzz, w:int | c:ptr] -> [* | kind:int]
 # What the run did wrong (0: nothing).
+[*, f:Fuzz, w:int | c:ptr] -> [* | kind:int]
 word _fz_check
     let f:Fuzz w c in
         f.sh@ let sh:FuzzShared in
@@ -629,9 +629,9 @@ endif
     end
 end
 
-#_fz_loses [*, f:Fuzz | c:ptr] -> [* | leaks:int]
 # How many blocks a law's right side has just left that nothing leads to, when the left one
 # leaves fewer (else 0).
+[*, f:Fuzz | c:ptr] -> [* | leaks:int]
 word _fz_loses
 ifdef __L2_CHECK_MEMORY
     let f:Fuzz c in
@@ -648,8 +648,8 @@ elsedef
 endif
 end
 
-#_fz_quiet_call [*, f:Fuzz, w:int, c:ptr | list:int] -> [*]
 # Side w once more, for the changes it makes: nobody looks at the rest.
+[*, f:Fuzz, w:int, c:ptr | list:int] -> [*]
 word _fz_quiet_call
     let f:Fuzz w c k in
         f.vs@ vals_close
@@ -659,9 +659,9 @@ word _fz_quiet_call
     end
 end
 
-#_fz_state_differs [*, f:Fuzz | c:ptr] -> [* | flag:flag]
 # Whether the sides leave the program's globals differently (their changes are in the
 # lists 0 and 1), each time they run; then the texts the watcher tells say how.
+[*, f:Fuzz | c:ptr] -> [* | bool]
 word _fz_state_differs
     let f:Fuzz c in
         begin
@@ -687,8 +687,8 @@ word _fz_state_differs
     end
 end
 
-#_fz_run [*, f:Fuzz | c:ptr] -> [* | kind:int]
 # The case run, by both words when there are two (0: nothing wrong).
+[*, f:Fuzz | c:ptr] -> [* | kind:int]
 word _fz_run
     let f:Fuzz c in
         f.sh@ let sh:FuzzShared in
@@ -722,8 +722,8 @@ end
 #  The child
 # ---------------------------------------------------------------------------
 
-#_fz_next [* | f:Fuzz] -> [*]
 # The next case to try, in f.cur@: a new one, or a kept one changed.
+[* | f:Fuzz] -> [*]
 word _fz_next
     let f:Fuzz in
         f.sh@ let sh:FuzzShared in
@@ -741,8 +741,8 @@ word _fz_next
     end
 end
 
-#_fz_keep [* | f:Fuzz] -> [*]
 # Keeps the case when it reached code none did before.
+[* | f:Fuzz] -> [*]
 word _fz_keep
     let f:Fuzz in
         f.sh@ let sh:FuzzShared in
@@ -760,8 +760,8 @@ word _fz_keep
     end
 end
 
-#_fz_grown [*] -> [* | kb:int]
 # The most memory the process had.
+[*] -> [* | kb:int]
 word _fz_grown
     144 halloc let ru in
         0 ru syscall.getrusage ignore
@@ -769,8 +769,8 @@ word _fz_grown
     end
 end
 
-#_fz_child [* | f:Fuzz] -> [*]
 # What the child does; it does not come back.
+[* | f:Fuzz] -> [*]
 word _fz_child
     let f:Fuzz in
         f.sh@ let sh:FuzzShared in
@@ -829,8 +829,8 @@ end
 #  The watcher
 # ---------------------------------------------------------------------------
 
-#_fz_progress [* | f:Fuzz] -> [*]
 # A line about how it goes, once a second, when stderr is a terminal.
+[* | f:Fuzz] -> [*]
 word _fz_progress
     let f:Fuzz in
         f.tty@ not if ret end
@@ -846,8 +846,8 @@ word _fz_progress
     end
 end
 
-#_fz_wait [* | f:Fuzz] -> [* | status:int]
 # Waits for the child, and ends it when a run takes too long.
+[* | f:Fuzz] -> [* | status:int]
 word _fz_wait
     let f:Fuzz in
         f.sh@ let sh:FuzzShared in
@@ -875,8 +875,8 @@ word _fz_wait
     end
 end
 
-#_fz_poll [*, fd:Fd | f:Fuzz] -> [*]
 # Until the child ends, 20 ms at most.
+[*, fd:Fd | f:Fuzz] -> [*]
 word _fz_poll
     let fd f:Fuzz in
         fd 0 < if 1 sleep_ms ret end
@@ -887,8 +887,8 @@ word _fz_poll
     end
 end
 
-#_fz_give [*, ms:int | f:Fuzz] -> [*]
 # Lets the child end by itself.
+[*, ms:int | f:Fuzz] -> [*]
 word _fz_give
     let ms f:Fuzz in
         f.pid@ pidfd_open let fd in
@@ -900,8 +900,8 @@ word _fz_give
     end
 end
 
-#_fz_start [* | f:Fuzz] -> [* | status:int]
 # A child, until it ends.
+[* | f:Fuzz] -> [* | status:int]
 word _fz_start
     let f:Fuzz in
         f.sh@ let sh:FuzzShared in
@@ -918,8 +918,8 @@ word _fz_start
     end
 end
 
-#_fz_no_address [* | f:Fuzz] -> [*]
 # The crash handler's first line without what it says of the address.
+[* | f:Fuzz] -> [*]
 word _fz_no_address
     let f:Fuzz in
         f.err_text@ f.err_len@ let a n in
@@ -935,9 +935,9 @@ word _fz_no_address
     end
 end
 
-#_fz_failed [*, f:Fuzz | status:int] -> [* | sig:int]
 # What made the child end that way, in the shared part: 0 when nothing did,
 # or a number that is the same for the same failure of another input.
+[*, f:Fuzz | status:int] -> [* | sig:int]
 word _fz_failed
     let f:Fuzz status in
         f.sh@ let sh:FuzzShared in
@@ -983,8 +983,8 @@ word _fz_failed
     end
 end
 
-#_fz_try [*, f:Fuzz | c:ptr] -> [* | sig:int]
 # The case run in a child of its own.
+[*, f:Fuzz | c:ptr] -> [* | sig:int]
 word _fz_try
     let f:Fuzz c in
         f.vs@ f.cur@ c vals_copy
@@ -994,8 +994,8 @@ word _fz_try
     end
 end
 
-#_fz_fails? [* | c:ptr] -> [* | flag:flag]
 # Whether the case fails as the one found (vals_shrink's question).
+[* | c:ptr] -> [* | bool]
 word _fz_fails?
     _fz_f let c f:Fuzz in
         monotonic_ns f.deadline@ > if 0 ret end
@@ -1007,11 +1007,11 @@ end
 #  The report
 # ---------------------------------------------------------------------------
 
-#_fz_name [*, f:Fuzz | w:int] -> [* | s:str]
+[*, f:Fuzz | w:int] -> [* | s:str]
 word _fz_name let f:Fuzz w in f.words@ da_data w 24 * + dup @ swap 8 + @ end end
 
-#_fz_code [*, f:Fuzz | w:int] -> [* | s:str]
 # What calls the word, in source: its name, or a law's side.
+[*, f:Fuzz | w:int] -> [* | s:str]
 word _fz_code
     let f:Fuzz w in
         f.calls@ da_len 0 == if f w _fz_name ret end
@@ -1019,16 +1019,16 @@ word _fz_code
     end
 end
 
-#_fz_count [*, sb:ptr, n:int, one:str | more:str] -> [* | sb:ptr]
 # "1 cell", "3 cells".
+[*, sb:ptr, n:int, one:str | more:str] -> [* | sb:ptr]
 word _fz_count
     let sb n a an b bn in
         sb n strbuf_append_int " " strbuf_append n 1 == if a an else b bn end strbuf_append
     end
 end
 
-#_fz_first_line [*, f:Fuzz | sb:ptr] -> [* | sb:ptr]
 # What the run wrote to stderr first, without "error: ".
+[*, f:Fuzz | sb:ptr] -> [* | sb:ptr]
 word _fz_first_line
     let f:Fuzz sb in
         f.err_text@ f.err_len@ 2dup '\n' index_of_byte dup 0 >= if swap drop else drop end
@@ -1038,8 +1038,8 @@ word _fz_first_line
     end
 end
 
-#_fz_where [*, f:Fuzz | sb:ptr] -> [* | sb:ptr]
 # The address a crash was about, when it is near an input.
+[*, f:Fuzz | sb:ptr] -> [* | sb:ptr]
 word _fz_where
     let f:Fuzz sb in
         f.sh@ let sh:FuzzShared in
@@ -1063,8 +1063,8 @@ word _fz_where
     end
 end
 
-#_fz_what [*, f:Fuzz | sb:ptr] -> [* | sb:ptr]
 # The failure in words.
+[*, f:Fuzz | sb:ptr] -> [* | sb:ptr]
 word _fz_what
     let f:Fuzz sb in
         f.sh@ let sh:FuzzShared in
@@ -1076,7 +1076,7 @@ word _fz_what
                 [4] => sh.detail@ 0 < if
                         "takes " strbuf_append sh.detail@ neg "cell" "cells" _fz_count " more than its inputs" strbuf_append
                     else
-                        "leaves " strbuf_append sh.detail@ "cell" "cells" _fz_count ", and its comment says " strbuf_append
+                        "leaves " strbuf_append sh.detail@ "cell" "cells" _fz_count ", and its effect says " strbuf_append
                         f.results@ da_len 2 / for i in i if " or " strbuf_append end f.results@ i 2 * 1 + da_get strbuf_append_int end
                     end
                 [5] => "changes the stack below its inputs (cell " strbuf_append sh.detail@ strbuf_append_int " under them)" strbuf_append
@@ -1094,8 +1094,8 @@ word _fz_what
     end
 end
 
-#_fz_call_name [* | n:int] -> [* | s:str]
 # The system calls that are worth a name.
+[* | n:int] -> [* | s:str]
 word _fz_call_name
     dup match
         [2] => "open, for writing" [257] => "openat, for writing"
@@ -1110,8 +1110,8 @@ word _fz_call_name
     rot drop
 end
 
-#_fz_source [* | f:Fuzz] -> [* | s:str]
 # The call that repeats the failure, as source.
+[* | f:Fuzz] -> [* | s:str]
 word _fz_source
     let f:Fuzz in
         256 strbuf_new let sb in
@@ -1123,8 +1123,8 @@ word _fz_source
     end
 end
 
-#_fz_test_path [*, f:Fuzz | w:int] -> [* | path:str]
 # A file for the test that is not there yet: DIR/fuzz_WORD.sl, _2.sl ...
+[*, f:Fuzz | w:int] -> [* | path:str]
 word _fz_test_path
     let f:Fuzz w in
         64 strbuf_new "fuzz_" strbuf_append let sb in
@@ -1147,8 +1147,8 @@ word _fz_test_path
     end
 end
 
-#_fz_save [*, f:Fuzz, what:str | call:str] -> [*]
 # The failure as a test of the project.
+[*, f:Fuzz, what:str | call:str] -> [*]
 word _fz_save
     let f:Fuzz wa wn ca cn in
         f.sh@ let sh:FuzzShared in
@@ -1189,8 +1189,8 @@ word _fz_save
     end
 end
 
-#_fz_report [*, f:Fuzz | tries:int] -> [*]
 # Tells the failure of f.found@ (the shared part is its last run's).
+[*, f:Fuzz | tries:int] -> [*]
 word _fz_report
     let f:Fuzz tries in
         f.sh@ let sh:FuzzShared in
@@ -1222,7 +1222,7 @@ word _fz_report
     end
 end
 
-#_fz_indented [* | s:str] -> [*]
+[* | s:str] -> [*]
 word _fz_indented
     let a n in
         n for i in a i + u8@ dup '\n' == if drop "\n    " write_buf else drop a i + 1 write_buf end end
@@ -1230,8 +1230,8 @@ word _fz_indented
     end
 end
 
-#_fz_said [* | f:Fuzz] -> [*]
 # What it wrote to stderr, some of it.
+[* | f:Fuzz] -> [*]
 word _fz_said
     let f:Fuzz in
         f.err_text@ f.err_len@ 400 min let a n in
@@ -1241,9 +1241,9 @@ word _fz_said
     end
 end
 
-#_fz_rest [* | f:Fuzz] -> [*]
 # The lines of stderr after the first one, but those about what called the
 # word.
+[* | f:Fuzz] -> [*]
 word _fz_rest
     let f:Fuzz in
         f.err_text@ f.err_len@ 0 let a n line in
@@ -1260,8 +1260,8 @@ word _fz_rest
     end
 end
 
-#_fz_trace [* | f:Fuzz] -> [*]
 # Where it was when it was stopped, and what called that.
+[* | f:Fuzz] -> [*]
 word _fz_trace
     let f:Fuzz in
         f.err_text@ f.err_len@ " in word " let a n b bn in
@@ -1278,21 +1278,21 @@ end
 #  The program
 # ---------------------------------------------------------------------------
 
-#_fz_shared [* | size:int] -> [* | p:ptr]
 # Zeroed memory the child shares.
+[* | size:int] -> [* | p:ptr]
 word _fz_shared
     0 swap 3 33 -1 0 mmap dup 0 < if drop "l2 fuzz: no memory\n" ewrite_buf 2 exit end
 end
 
-#_fz_number [*, option:str | s:str] -> [* | n:int]
+[*, option:str | s:str] -> [* | n:int]
 word _fz_number
     let a n b bn in
         b bn parse_int not if drop "l2 fuzz: " ewrite_buf a n ewrite_buf " needs a number\n" ewrite_buf 2 exit 0 end
     end
 end
 
-#_fz_range [*, f:Fuzz | s:str] -> [*]
 # --range NAME=LO..HI
+[*, f:Fuzz | s:str] -> [*]
 word _fz_range
     let f:Fuzz a n in
         a n '=' index_of_byte a n ".." index_of let e d in
@@ -1309,8 +1309,8 @@ word _fz_range
     end
 end
 
-#_fz_option [*, i:int | f:Fuzz] -> [* | taken:int]
 # Option i of the command line; how many arguments it was (0: not known).
+[*, i:int | f:Fuzz] -> [* | taken:int]
 word _fz_option
     let i f:Fuzz in
         i arg i 1 + argc < if i 1 + arg else "" end let a n v vn in
@@ -1332,9 +1332,9 @@ word _fz_option
     end
 end
 
-#_fz_fixed [*] -> [*]
 # Addresses that are the same in each run of the program (it starts itself
 # again so): with them --seed repeats a run exactly.
+[*] -> [*]
 word _fz_fixed
     0xffffffff syscall.personality let p in
         p 0 < p 0x40000 band 0 != or if ret end
@@ -1344,9 +1344,9 @@ word _fz_fixed
     end
 end
 
-#fuzz_start [*, map:ptr | n:int] -> [*]
 # Starts: the counters of the program's places (n bytes), then the options.
 # fuzz_word, fuzz_inputs and fuzz_result say what is fuzzed, fuzz_main does it.
+[*, map:ptr | n:int] -> [*]
 word fuzz_start
     _fz_fixed
     let map n in
@@ -1369,12 +1369,12 @@ word fuzz_start
     end
 end
 
-#fuzz_max_text [*] -> [* | n:int]
 # The most bytes of a text (--max-text).
+[*] -> [* | n:int]
 word fuzz_max_text _fz_f Fuzz.max_text@ end
 
-#fuzz_word [*, name:str | fn:ptr] -> [*]
 # The word to run; a second one must do the same.
+[*, name:str | fn:ptr] -> [*]
 word fuzz_word
     _fz_f let a n fn f:Fuzz in
         f.words@ da_len 3 / f.same!
@@ -1382,9 +1382,9 @@ word fuzz_word
     end
 end
 
-#fuzz_side [*, code:str | fn:ptr] -> [*]
 # The two sides of a law (law.sl), the left one first; code is what the side is in
 # source.
+[*, code:str | fn:ptr] -> [*]
 word fuzz_side
     _fz_f let a n fn f:Fuzz in
         f.words@ da_len 0 == if "the left side" else "the right side" end fn fuzz_word
@@ -1392,25 +1392,25 @@ word fuzz_side
     end
 end
 
-#fuzz_note [* | s:str] -> [*]
 # A line about the inputs.
+[* | s:str] -> [*]
 word fuzz_note "note: " write_buf puts end
 
-#fuzz_has_main [*] -> [*]
 # The program has a main of its own.
+[*] -> [*]
 word fuzz_has_main 1 _fz_f swap Fuzz.has_main! end
 
-#fuzz_inputs [* | vs:Vals] -> [*]
+[* | vs:Vals] -> [*]
 word fuzz_inputs let vs:Vals in _fz_f vs Fuzz.vs! end end
 
-#fuzz_result [*, vs:Vals | cells:int] -> [*]
-# What the word may leave: one alternative of its comment.
+# What the word may leave: one way of its effect.
+[*, vs:Vals | cells:int] -> [*]
 word fuzz_result
     _fz_f let vs n f:Fuzz in f.results@ vs da_push n da_push f.results! end
 end
 
-#_fz_shadow [* | vs:Vals] -> [* | vs:Vals]
 # The same description, to read the values with.
+[* | vs:Vals] -> [* | vs:Vals]
 word _fz_shadow
     let vs:Vals in
         Vals.size halloc as Vals let to:Vals in
@@ -1427,7 +1427,7 @@ word _fz_shadow
     end
 end
 
-#_fz_seen_before? [*, f:Fuzz | sig:int] -> [* | flag:flag]
+[*, f:Fuzz | sig:int] -> [* | bool]
 word _fz_seen_before?
     let f:Fuzz sig in
         f.known@ da_len for i in f.known@ i da_get sig == if 1 ret end end
@@ -1435,9 +1435,9 @@ word _fz_seen_before?
     end
 end
 
-#_fz_again? [* | f:Fuzz] -> [* | flag:flag]
 # Runs f.found@ again: whether it fails as it did.  (One at the edge of the
 # time limit does so only now and then.)
+[* | f:Fuzz] -> [* | bool]
 word _fz_again?
     let f:Fuzz in
         3 for f f.found@ _fz_try f.target@ == if 1 ret end end
@@ -1445,8 +1445,8 @@ word _fz_again?
     end
 end
 
-#_fz_take [*, f:Fuzz | sig:int] -> [*]
 # A case failed (f.cur@): once more, made smaller, told.
+[*, f:Fuzz | sig:int] -> [*]
 word _fz_take
     let f:Fuzz sig in
         f sig _fz_seen_before? if ret end
@@ -1490,7 +1490,7 @@ word _fz_take
     end
 end
 
-#_fz_summary [*, f:Fuzz | ns:int] -> [*]
+[*, f:Fuzz | ns:int] -> [*]
 word _fz_summary
     let f:Fuzz ns in
         f.calls@ da_len 0 != f.failures@ 0 != and if ret end
@@ -1521,9 +1521,9 @@ word _fz_summary
     end
 end
 
-#fuzz_main [*] -> [* | status:int]
 # Runs the word until something fails or the time is over: 0 when nothing
 # did, 1 when something did.
+[*] -> [* | status:int]
 word fuzz_main
     _fz_f let f:Fuzz in
         f.sh@ let sh:FuzzShared in
@@ -1584,20 +1584,20 @@ global _fz_laws_map         # the counters of the program's places, for each law
 global _fz_laws_len
 global _fz_laws_bad         # one did not hold
 
-#fuzz_laws_start [*, map:ptr | n:int] -> [*]
+[*, map:ptr | n:int] -> [*]
 word fuzz_laws_start _fz_fixed _fz_laws_len! _fz_laws_map! end
 
-#_fz_law_says [*, what:str, law:str | place:str] -> [*]
 # "FAIL law swap swap =>  (app.sl:3)"
+[*, what:str, law:str | place:str] -> [*]
 word _fz_law_says
     let w wn a n p pn in
         w wn write_buf " law " write_buf a n write_buf "  (" write_buf p pn write_buf
     end
 end
 
-#fuzz_law [*, law:str, place:str | fn:ptr] -> [*]
 # Runs the law's sides with many inputs; fn says what they are, as main does
 # for a word.  In a process of its own, since each has other inputs.
+[*, law:str, place:str | fn:ptr] -> [*]
 word fuzz_law
     "l2fuzz\0" drop 0 syscall.memfd_create let a n p pn fn out in
         fork let pid in
@@ -1633,8 +1633,8 @@ word fuzz_law
     end
 end
 
-#_fz_left_out [* | s:str] -> [*]
 # The lines of a summary that say which globals were not compared.
+[* | s:str] -> [*]
 word _fz_left_out
     "\n" split let ls in
         ls strlist_len for i in
@@ -1646,8 +1646,8 @@ word _fz_left_out
     end
 end
 
-#_fz_shifted [* | s:str] -> [*]
 # The lines two columns further in.
+[* | s:str] -> [*]
 word _fz_shifted
     let a n in
         1 let start in
@@ -1662,8 +1662,8 @@ word _fz_shifted
     end
 end
 
-#fuzz_law_untested [*, law:str, place:str, why:str | trusted:flag] -> [*]
 # A law no values can be made for: a failure, but for a trusted one.
+[*, law:str, place:str, why:str | trusted:bool] -> [*]
 word fuzz_law_untested
     let a n p pn w wn trusted in
         trusted if "SKIP" else 1 _fz_laws_bad! "FAIL" end a n p pn _fz_law_says ")" puts
@@ -1671,5 +1671,5 @@ word fuzz_law_untested
     end
 end
 
-#fuzz_laws_end [*] -> [* | status:int]
+[*] -> [* | status:int]
 word fuzz_laws_end _fz_laws_bad @ if 1 else 0 end end

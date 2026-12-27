@@ -11,9 +11,9 @@ import ./tools_support.sl
 
 global __nc_tool            # the cache this suite built (a path), or 0
 
-#setup [*] -> [*]
 # c/nasm the cache, real/nasm the script, sh/env.sh what to source for
 # both: n ARGS runs the cache, "runs" counts the script's runs.
+[*] -> [*]
 word setup
     __nc_tool "l2tests/nasm_cache" _sup_tool drop
     "mkdir -p c real" sh-ok
@@ -33,7 +33,7 @@ runs() { echo \"$1 $(wc -l < log)\"; : > log; }
     "chmod +x real/nasm; echo 'mov eax, 1' > a.asm; echo 'mov eax, 2' > b.asm" sh-ok
 end
 
-#steps [*, script, script_len, expected | expected_len] -> [*]
+[*, script:ptr, script_len:int, expected:ptr | expected_len:int] -> [*]
 word steps
     2swap ". ./env.sh\n" 2swap str_cat sh-ok
     out 2swap assert-str=

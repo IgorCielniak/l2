@@ -49,19 +49,19 @@ word mid dup block + end noinline
 word main outer drop 3 mid puti cr 0 end
 "
 
-#require-binutils [*] -> [*]
 # Skips the test unless nm and readelf are installed.
+[*] -> [*]
 word require-binutils
     "nm" have? "readelf" have? and not if "binutils are not installed" skip-test end
 end
 
-#require-gdb [*] -> [*]
 # Skips the test unless gdb is installed.
+[*] -> [*]
 word require-gdb "gdb" have? not if "gdb is not installed" skip-test end end
 
-#__dbg_add [*, sl, path | path_len] -> [* | sl]
 # Adds the path to the list when the file exists and the list does not
 # hold it yet.
+[*, sl:ptr, path:ptr | path_len:int] -> [* | sl:ptr]
 word __dbg_add
     let sl p pn in
         sl
@@ -69,20 +69,20 @@ word __dbg_add
     end
 end
 
-#debug-compilers [*] -> [* | sl]
 # The compilers that make the table, as absolute paths: selfhost/l2s and
 # the compiler under test, those that are built, each once.  The test is
 # skipped when there is none.
+[*] -> [* | sl:ptr]
 word debug-compilers
     strlist_new
     "selfhost/l2s" root-path __dbg_add compiler-path __dbg_add
     dup strlist_len 0 == if "no compiler built" skip-test end
 end
 
-#build-in [*, compiler, compiler_len, src, src_len, out, out_len, flags | flags_len] -> [*]
 # Runs the compiler on SRC with the flags (split at spaces) and -o OUT, in
 # SRC's directory (300 seconds at most); the test fails with the
 # compiler's stderr when it does.
+[*, compiler:ptr, compiler_len:int, src:ptr, src_len:int, out:ptr, out_len:int, flags:ptr | flags_len:int] -> [*]
 word build-in
     let c cn s sn o on f fn in
         c cn cmd_new s sn path_dir cmd_cwd s sn cmd_arg f fn args
@@ -93,19 +93,19 @@ word build-in
     end
 end
 
-#tool [*, prog, prog_len, args, args_len, file | file_len] -> [*, addr | len]
 # The stdout of PROG run with the arguments (split at spaces) and the
 # file (none when it is ""); err gives its stderr.
+[*, prog:ptr, prog_len:int, args:ptr, args_len:int, file:ptr | file_len:int] -> [*, addr:ptr | len:int]
 word tool
     let p pn a an f fn in
         p pn cmd_new a an args fn if f fn cmd_arg end run out
     end
 end
 
-#gdb-out [*, exe, exe_len, commands | commands_len] -> [*, addr | len]
 # What gdb -batch prints running the commands (a line each) on the
 # program, in its directory (a --profile build writes l2prof.out there),
 # without debuginfod, paging, and with backtraces past main.
+[*, exe:ptr, exe_len:int, commands:ptr | commands_len:int] -> [*, addr:ptr | len:int]
 word gdb-out
     let e en c cn in
         "gdb" cmd_new "-batch -nx" args
@@ -120,10 +120,10 @@ word gdb-out
     end
 end
 
-#find-groups [*, text, text_len, pattern, pattern_len, flags | group] -> [* | sl]
 # The text of the group in every match of the pattern, left to right, as
 # Python's re.findall gives a pattern's one group (group 0: the whole
 # match).
+[*, text:ptr, text_len:int, pattern:ptr, pattern_len:int, flags:int | group:int] -> [* | sl:ptr]
 word find-groups
     let t tn p pn fl g in
         p pn fl regex_compile
@@ -147,13 +147,13 @@ word find-groups
     end
 end
 
-#show [* | sl] -> [*, addr | len]
 # The list's strings joined by spaces (a new string).
+[* | sl:ptr] -> [*, addr:ptr | len:int]
 word show " " join end
 
-#__dbg_esc [*, addr, len | at] -> [* | byte]
 # The byte _XX (two lowercase hexadecimal digits) at index at writes, or
 # -1 when there is none there.
+[*, addr:ptr, len:int | at:int] -> [* | byte:int]
 word __dbg_esc
     let a n at in
         at 3 + n > if -1 ret end
@@ -163,11 +163,11 @@ word __dbg_esc
     end
 end
 
-#word-name [*, symbol | symbol_len] -> [*, addr | len]
 # The source name of a word label, as libs/elf.sl's elf_word_name gives
 # it: w_NAME with the bytes of NAME other than ASCII letters, digits and _
 # written _XX (a whole UTF-8 character's bytes, or one ASCII byte), wr_NAME
 # (a register body) the same; any other symbol is itself.
+[*, symbol:ptr | symbol_len:int] -> [*, addr:ptr | len:int]
 word word-name
     2dup "wr_" starts_with? if 3 - swap 3 + swap else
         2dup "w_" starts_with? if 2 - swap 2 + swap else ret end end
@@ -203,10 +203,10 @@ word word-name
     end
 end
 
-#words-of [*, exe | exe_len] -> [* | words]
 # The words of an executable by address: its w_, wr_ and _start code
 # symbols (nm -n), a pair of cells: a dyn_arr of the addresses, in order,
 # and a string list of the words' names.
+[*, exe:ptr | exe_len:int] -> [* | words:ptr]
 word words-of
     let e en in "nm" "-n" e en tool end lines
     16 alloc dup 64 da_new ! dup 8 + strlist_new !
@@ -234,9 +234,9 @@ word words-of
     end
 end
 
-#word-at [*, words | address] -> [*, addr | len]
 # The word whose code holds the address: the last one starting at or
 # below it ("?" below the first).
+[*, words:ptr | address:int] -> [*, addr:ptr | len:int]
 word word-at
     let w x in
         -1
@@ -247,10 +247,10 @@ word word-at
     end
 end
 
-#backtrace [*, text, text_len | words] -> [* | sl]
 # The words of gdb's bt (a caller's frame by its return address less 1);
 # "?" outside the program (libc), and the frames of the first backtrace
 # only.
+[*, text:ptr, text_len:int | words:ptr] -> [* | sl:ptr]
 word backtrace
     let t tn w in
         t tn lines

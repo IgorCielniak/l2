@@ -28,8 +28,8 @@ global g_lw_inn
 global g_lw_each                # the place asked about (-1: the question is for all)
 global g_lw_n                   # how many places there are
 
-#lw-forget [*] -> [*]
 # The question over, what was found let go.
+[*] -> [*]
 word lw-forget
     g_lw @ 0 == if ret end
     g_lw @ da_len for i in
@@ -43,10 +43,10 @@ word lw-forget
     lrw_scan_free
 end
 
-#lw-args [*, text | len] -> [*, args | ok]
 # The command's words, as a shell cuts them: at blanks, but for what is
 # between two ' or two " (there \" and \\ are a " and a \).  Not ok: a quote
 # without its end.
+[*, text:ptr | len:int] -> [*, args:ptr | ok:bool]
 word lw-args
     let a n in
         strlist_new 0
@@ -83,8 +83,8 @@ word lw-args
     end
 end
 
-#lw-line [*, sb, text | len] -> [* | sb]
 # The text on one line: each run of blanks and line breaks a space.
+[*, sb:ptr, text:ptr | len:int] -> [* | sb:ptr]
 word lw-line
     let sb a n in
         0
@@ -103,10 +103,10 @@ word lw-line
     end
 end
 
-#lw-file [*, path, path_len, from | to] -> [*]
 # The file's places on the quickfix list (its buffer's text, when it is
 # open), those that start on lines from to to (from -1: all), and the file
 # kept when it has some.
+[*, path:ptr, path_len:int, from:int | to:int] -> [*]
 word lw-file
     let p pn from to in
         p pn buf-find
@@ -144,9 +144,9 @@ word lw-file
     end
 end
 
-#lw-put [*, tb, old, old_len, new | new_len] -> [*]
 # The buffer's text old made new: the lines that differ replaced, from the
 # last on, so that the cursors and marks on the others stay on them.
+[*, tb:ptr, old:ptr, old_len:int, new:ptr | new_len:int] -> [*]
 word lw-put
     let tb o on t tn in
         o on diff_keep_lines t tn diff_keep_lines 16 da_new 0 0
@@ -182,15 +182,15 @@ word lw-put
     end
 end
 
-#lw-line-at [*, lines, i, text | len] -> [* | offset]
 # Where line i of the text starts (its end, past the last).
+[*, lines:ptr, i:int, text:ptr | len:int] -> [* | offset:int]
 word lw-line-at
     let sl i a n in i sl strlist_len >= if n else sl i strlist_get drop a - end end
 end
 
-#lw-apply [*] -> [*]
 # The places chosen replaced: each file in its buffer, one change of its
 # undo.  A file changed since is left.
+[*] -> [*]
 word lw-apply
     0 0 0
     let places files skipped in
@@ -237,9 +237,9 @@ word lw-apply
     end
 end
 
-#lw-take! [*, i | flag] -> [*]
 # Whether place i (of the list) is replaced, and with flag -1 none from it
 # on.
+[*, i:int | bool] -> [*]
 word lw-take!
     let i flag in
         g_lw @ da_len for n in
@@ -256,9 +256,9 @@ word lw-take!
     end
 end
 
-#lw-ask [*] -> [*]
 # The question about the place whose turn it is; after the last all is
 # done.
+[*] -> [*]
 word lw-ask
     g_lw_each @ g_lw_n @ >= if lw-apply ret end
     g_lw_each @ qf-go
@@ -268,10 +268,10 @@ word lw-ask
     end
 end
 
-#lw-key [* | key] -> [*]
 # A key while a question is asked.  For all: y replaces them, c asks for
 # each, n and Esc change nothing.  For one: y, n, a (it and all that
 # follow), q (none from it on).
+[* | key:int] -> [*]
 word lw-key
     let k in
         k is? [TUI_KEY_ESC | 3] g_lw_each @ 0 < k is? ['n' | 'q'] and or if lw-forget "nothing changed" say ret end
@@ -287,9 +287,9 @@ word lw-key
     end
 end
 
-#lw-search [* | paths] -> [* | ok]
 # The files searched (none named: the *.sl files under the working
 # directory; with a range its lines of this buffer; %: this buffer).
+[* | paths:ptr] -> [* | ok:bool]
 word lw-search
     let paths:ptr in
         16 da_new g_lw! 0 g_lw_n! -1 g_lw_each!
@@ -315,10 +315,10 @@ word lw-search
     end
 end
 
-#ex-rewrite [*] -> [*]
 # :rewrite [--in WORD] 'PATTERN' ['REPLACEMENT' [FILE|DIR]...]: the places on
 # the quickfix list, and the question whether they are replaced (without a
 # replacement only the list).
+[*] -> [*]
 word ex-rewrite
     lw-forget
     g_ra @ 0 >= if cbuf l2-file? not if "rewrite: not an L2 file" say-err ret end end
@@ -352,13 +352,13 @@ word ex-rewrite
     end
 end command "rewrite"
 
-#lw-cmd-docs [*] -> [*]
+[*] -> [*]
 word lw-cmd-docs
     "rewrite" ":[range]rewrite 'PATTERN' ['REPLACEMENT' [FILE|DIR]...]" "the places a pattern of tokens matches in the L2 files under the working directory (or those named, % this one, or the lines), on the quickfix list, and after a question the replacement in all of them or in those chosen; --in WORD first: only in its definition. The patterns are l2 rewrite's (:help rewrite)" doc-cmd
 end
 
-#help-rewrite [* | sb] -> [* | sb]
 # The topic's text.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-rewrite
     "SEARCH AND REPLACE BY STRUCTURE
 

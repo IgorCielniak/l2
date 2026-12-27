@@ -22,7 +22,7 @@ mkdir -p shop/src
 ```l2
 import stdlib.sl
 
-#with-tax [* | cents:int] -> [* | cents:int]
+[* | cents:int] -> [* | cents:int]
 word with-tax let cents in cents cents 23 * 100 / + end end
 ```
 
@@ -94,7 +94,7 @@ status of the compile. The compilation has to be freed. (`compilation-add-source
 import stdlib.sl
 import build.sl
 
-#compiled [*, source:str | output:str] -> [* | status:int]
+[*, source:str | output:str] -> [* | status:int]
 word compiled
   let source:str output:str in
     compilation-new
@@ -151,7 +151,7 @@ end
 import stdlib.sl
 import build.sl
 
-#compiled [*, source:str | output:str] -> [* | status:int]
+[*, source:str | output:str] -> [* | status:int]
 word compiled
   let source:str output:str in
     compilation-new
@@ -179,8 +179,8 @@ needed. A target has a name, what it is made from, and what must be there before
 import stdlib.sl
 import build.sl
 
-#program [* | name:str] -> [* | c]
 # The compilation of src/NAME.sl into build/NAME.
+[* | name:str] -> [* | c:ptr]
 word program
     let name:str in
         "src/" name str_cat ".sl" str_cat "build/" name str_cat let source:str output:str in
@@ -190,7 +190,7 @@ word program
     end
 end
 
-#run-tests [*] -> [* | code]
+[*] -> [* | code:int]
 word run-tests "test \"$(build/total)\" = 2091 && echo tests passed" build-sh end
 
 word main
@@ -251,10 +251,10 @@ import gvars.sl
 
 global done
 
-#did [* | n:int] -> [* | zero:int]
+[* | n:int] -> [* | zero:int]
 word did done @ 10 * + done! 0 end
 
-#steps [*] -> [* | targets]
+[*] -> [* | targets:ptr]
 word steps
   targets-new
   "code" q( 1 did ) target-add
@@ -295,10 +295,10 @@ import gvars.sl
 
 global done
 
-#did [* | n:int] -> [* | zero:int]
+[* | n:int] -> [* | zero:int]
 word did done @ 10 * + done! 0 end
 
-#steps [*] -> [* | targets]
+[*] -> [* | targets:ptr]
 word steps
   targets-new
   "all" 0 target-add "ship" target-dep
@@ -317,14 +317,14 @@ Worth keeping: say what a target needs, not in which order to work. The order fo
 <!-- exercise: old -->
 
 `old?` shall tell whether a file has to be made again: when it is not there, or when it is
-older than the file it is made from. There is only the comment yet. Write the whole word.
+older than the file it is made from. There is only the effect yet. Write the whole word.
 (`build-mtime` leaves the time a file was last written, and a number below 0 for none.)
 
 ```l2 start
 import stdlib.sl
 import build.sl
 
-#old? [*, output:str | input:str] -> [* | flag:flag]
+[*, output:str | input:str] -> [* | bool]
 ```
 
 ```l2 tests
@@ -365,7 +365,7 @@ end
 import stdlib.sl
 import build.sl
 
-#old? [*, output:str | input:str] -> [* | flag:flag]
+[*, output:str | input:str] -> [* | bool]
 word old?
   let output:str input:str in output build-mtime input build-mtime < end
 end
@@ -406,7 +406,7 @@ when it says nothing. The compile is there. Look at its diagnostics.
 import stdlib.sl
 import build.sl
 
-#first-error [* | source:str] -> [* | line:int]
+[* | source:str] -> [* | line:int]
 word first-error
   let source:str in
     compilation-new source compilation-add-source "--check" compilation-flags let c in
@@ -448,7 +448,7 @@ end
 import stdlib.sl
 import build.sl
 
-#first-error [* | source:str] -> [* | line:int]
+[* | source:str] -> [* | line:int]
 word first-error
   let source:str in
     compilation-new source compilation-add-source "--check" compilation-flags let c in

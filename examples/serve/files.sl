@@ -18,7 +18,7 @@ import arena.sl
 import ./request.sl
 
 # A descriptor of a file or a directory; -1 for none.
-kind File Fd
+type File Fd
 
 # ---------------------------------------------------------------------------
 #  stat
@@ -48,10 +48,10 @@ struct Stat
     field reserved i64 3
 end
 
-#folder? [* | st:Stat] -> [* | flag]
+[* | st:Stat] -> [* | bool]
 inline word folder? Stat.mode@ S_IFMT band S_IFDIR == end
 
-#regular? [* | st:Stat] -> [* | flag]
+[* | st:Stat] -> [* | bool]
 inline word regular? Stat.mode@ S_IFMT band S_IFREG == end
 
 # ---------------------------------------------------------------------------
@@ -71,9 +71,9 @@ end
 # Not to wait: opening a named pipe would, for someone to write to it.
 const READ_ONLY 0x80900                 # O_CLOEXEC, O_NONBLOCK, O_NOCTTY
 
-#open_beneath [*, root:File, path:str | flags] -> [* | file:File] || [* | neg_errno]
 # Opens a path under the root.  (Call it in an arena-scope: the system call
 # wants the path with a NUL after it, and the copy is made there.)
+[*, root:File, path:str | flags:int] -> [* | file:File|Errno]
 word open_beneath
     let root path:str flags in
         arena_current path arena_strdup drop
@@ -88,8 +88,8 @@ word open_beneath
 end
 must-use
 
-#open_error_status [* | neg_errno] -> [* | s:Status]
 # What a client is told when a file cannot be opened.
+[* | neg_errno:int] -> [* | s:Status]
 word open_error_status
     neg match
         [ENOENT | ENOTDIR | ENAMETOOLONG | ELOOP] => Status.not_found
@@ -106,7 +106,7 @@ end
 struct Entry
     field name ptr
     field name_len i64
-    field folder flag
+    field folder bool
     field size i64
     field modified i64
 end
@@ -117,17 +117,17 @@ struct Listing
     field path ptr              # and its path under the root
     field path_len i64
     field names ptr             # fs.sl's listdir
-    field hidden flag           # names that start with a dot too
+    field hidden bool           # names that start with a dot too
     field info Stat
     field entry Entry           # the entry yielded last
 end
 
-#Entry.text [* | e:Entry] -> [* | name:str]
+[* | e:Entry] -> [* | name:str]
 inline word Entry.text dup Entry.name@ swap Entry.name_len@ end
 
-#look [*, l:Listing, name:str | type] -> [* | ok:flag]
 # Fills l's Stat for a name in the listed directory.  A symbolic link is
 # followed as a request for it would be, so one that leads out is no entry.
+[*, l:Listing, name:str | type:int] -> [* | ok:bool]
 word look
     let l:Listing name:str type in
         type DT_LNK == if
@@ -153,11 +153,11 @@ word look
     end
 end
 
-#entries [* | l:Listing] -> [*]
 # A generator: yields the directory's folders, then its files, each in the
 # order of the names, as an Entry that is good until the next one.  What
 # cannot be served (sockets, links out of the root, hidden files) is left
 # out, so the page never shows a link that would be refused.
+[* | l:Listing] -> [*]
 word entries
     let l:Listing in
         l.names@ l.entry.addr

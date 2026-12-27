@@ -8,28 +8,28 @@ global saved
 global done
 global reads
 
-#REC [*] -> [*]
 # The position kept.
+[*] -> [*]
 word REC ct-parser-get-pos saved! end
 immediate compile-only
 
-#READ [*] -> [*]
 # A read of the innermost import counted.
+[*] -> [*]
 word READ 1 reads+! end
 immediate compile-only
 
-#REWIND-ONCE [*] -> [*]
 # Back to the kept position, the first time.
+[*] -> [*]
 word REWIND-ONCE done @ not if 1 done! saved @ ct-parser-set-pos drop end end
 immediate compile-only
 
-#literal [* | n] -> [*]
+[* | n:int] -> [*]
 word literal
     ct-parser-current swap int>string token-with-lexeme
     list-new swap list-append ct-parser-inject
 end compile-only
 
-#READS [*] -> [*]
+[*] -> [*]
 word READS reads @ literal end
 immediate compile-only
 

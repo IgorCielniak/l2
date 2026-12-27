@@ -9,7 +9,7 @@ import short_circuit.sl
 const SIZE 1000
 const ROUNDS 100
 
-#rounds [*, cr:float | ci:float] -> [* | n]
+[*, cr:float | ci:float] -> [* | n:int]
 word rounds
     let cr ci in
         0.0 0.0 0

@@ -733,95 +733,95 @@ global g_term_wait              # without a terminal: how long a program's first
 global g_addr0                  # 1: a : command's last line was given as 0 (:0put: above the first)
 global g_addrbad                # 1: a : command's line was past the last one
 
-#push [*, cell | x] -> [*]
 # Pushes x onto the dyn_arr the cell holds (the cell gets the array back:
 # it moves as it grows).
+[*, cell:ptr | x:any] -> [*]
 word push over @ swap da_push ! end
 
 # ---------------------------------------------------------------------------
 #  Messages
 # ---------------------------------------------------------------------------
 
-#say [*, addr | len] -> [*]
 # Shows the text under the windows.
+[*, addr:ptr | len:int] -> [*]
 word say g_msg @ strbuf_reset -rot strbuf_append drop 0 g_msg_err! end
 
-#say-err [*, addr | len] -> [*]
 # Shows the text as an error.
+[*, addr:ptr | len:int] -> [*]
 word say-err say 1 g_msg_err! 1 g_failed! end
 
-#say-str [*, addr | len] -> [*]
 # Shows the text and frees it.
+[*, addr:ptr | len:int] -> [*]
 word say-str 2dup say str_free end
 
-#say-err-str [*, addr | len] -> [*]
 # Shows the text as an error and frees it.
+[*, addr:ptr | len:int] -> [*]
 word say-err-str 2dup say-err str_free end
 
 # ---------------------------------------------------------------------------
 #  The current window, its buffer, positions and lines
 # ---------------------------------------------------------------------------
 
-#cbuf [*] -> [* | buf]
+[*] -> [* | buf:Buf]
 word cbuf g_win @ Win.buf@ end
 
-#ctb [*] -> [* | tb]
+[*] -> [* | tb:ptr]
 word ctb g_win @ Win.buf@ Buf.tb@ end
 
-#cpos [*] -> [* | pos]
 # The cursor.
+[*] -> [* | pos:int]
 word cpos g_win @ Win.cur@ tb_mark_pos end
 
-#cpos! [* | pos] -> [*]
 # Moves the cursor (kept in the text).
+[* | pos:int] -> [*]
 word cpos! 0 max ctb tb_len min g_win @ Win.cur@ swap tb_mark_set end
 
-#tlen [*] -> [* | n]
+[*] -> [* | n:int]
 word tlen ctb tb_len end
 
-#nlines [*] -> [* | n]
 # The lines shown: a newline at the very end ends the last line (it does
 # not start another).
+[*] -> [* | n:int]
 word nlines
     ctb dup tb_line_count swap
     dup tb_len dup 0 > if 1 - tb_byte 10 == if 1 - end else 2drop end
     1 max
 end
 
-#line-of [* | pos] -> [* | line]
+[* | pos:int] -> [* | line:any]
 word line-of ctb swap tb_line_of end
 
-#lstart [* | line] -> [* | pos]
+[* | line:int] -> [* | pos:any]
 word lstart ctb swap tb_line_start end
 
-#lend [* | line] -> [* | pos]
 # Where the line's text ends (its newline).
+[* | line:int] -> [* | pos:any]
 word lend ctb swap tb_line_end end
 
-#ltext [* | line] -> [*, addr | len]
 # The line's text, a new string.
+[* | line:int] -> [*, addr:ptr | len:int]
 word ltext ctb swap tb_line end
 
-#cline [*] -> [* | line]
+[*] -> [* | line:any]
 word cline cpos line-of end
 
-#blank-line? [* | line] -> [* | flag]
+[* | line:int] -> [* | bool]
 word blank-line? dup lend swap lstart == end
 
-#visual? [*] -> [* | flag]
 # Whether the editor is in visual mode (characters, lines or a block).
+[*] -> [* | bool]
 word visual? g_mode @ M_VISUAL == g_mode @ M_VLINE == or g_mode @ M_VBLOCK == or end
 
-#count1 [*] -> [* | n]
 # The count, 1 for none.
+[*] -> [* | n:int]
 word count1 g_count @ 1 max end
 
 # ---------------------------------------------------------------------------
 #  Characters in a line: grapheme clusters, columns
 # ---------------------------------------------------------------------------
 
-#g-next [*, addr, len | off] -> [* | off]
 # The offset after the character at off (len at the end).
+[*, addr:ptr, len:int | off:int] -> [* | off:int]
 word g-next
     let a n off in
         off n >= if n ret end
@@ -829,8 +829,8 @@ word g-next
     end
 end
 
-#g-prev [*, addr, len | off] -> [* | off]
 # The start of the character before off (0 at the start).
+[*, addr:ptr, len:int | off:int] -> [* | off:int]
 word g-prev
     0 let a n off p in
         off 0 <= if 0 ret end
@@ -842,9 +842,9 @@ word g-prev
     end
 end
 
-#g-width [*, addr, len, off | col] -> [* | w]
 # The columns the character at off takes when it starts at col: a tab
 # goes to the next tab stop, a control character shows as ^X.
+[*, addr:ptr, len:int, off:int | col:int] -> [* | w:any]
 word g-width
     let a n off col in
         a off + u8@
@@ -854,8 +854,8 @@ word g-width
     end
 end
 
-#off-col [*, addr, len | off] -> [* | col]
 # The column the character at off starts at.
+[*, addr:ptr, len:int | off:int] -> [* | col:int]
 word off-col
     0 0 let a n off p col in
         while p off < p n < and do
@@ -866,8 +866,8 @@ word off-col
     end
 end
 
-#col-off [*, addr, len | col] -> [* | off]
 # The character at column col (the one covering it), n past the end.
+[*, addr:ptr, len:int | col:int] -> [* | off:int]
 word col-off
     0 0 let a n want p col in
         while p n < do
@@ -880,15 +880,15 @@ word col-off
     end
 end
 
-#cur-col [*] -> [* | col]
 # The cursor's column.
+[*] -> [* | col:int]
 word cur-col
     cline dup ltext rot lstart
     let a n ls in a n cpos ls - off-col a n str_free end
 end
 
-#first-nonblank [* | line] -> [* | pos]
 # The line's first character that is not a space or a tab.
+[* | line:int] -> [* | pos:any]
 word first-nonblank
     dup ltext rot lstart
     0 let a n ls i in
@@ -901,16 +901,16 @@ word first-nonblank
     end
 end
 
-#last-char [* | line] -> [* | pos]
 # The start of the line's last character (its start when it is empty).
+[* | line:int] -> [* | pos:any]
 word last-char
     dup ltext rot lstart
     let a n ls in a n a n n g-prev ls + a n str_free nip nip end
 end
 
-#cur-cluster-width [*, addr, len | off] -> [* | w]
 # The columns of the grapheme cluster at off in the line's text (a new
 # string, freed; 1 for a control character or the line's end).
+[*, addr:ptr, len:int | off:int] -> [* | w:int]
 word cur-cluster-width
     let a n off in
         off n < and-if a off + u8@ 32 >= end if
@@ -920,9 +920,9 @@ word cur-cluster-width
     end
 end
 
-#next-char [* | pos] -> [* | pos]
 # The position after the character at pos, in its line (the line's end
 # at most).
+[* | pos:int] -> [* | pos:int]
 word next-char
     dup line-of dup ltext rot lstart
     let p a n ls in
@@ -931,9 +931,9 @@ word next-char
     end
 end
 
-#prev-char [* | pos] -> [* | pos]
 # The start of the character before pos in its line (the line's start at
 # least).
+[* | pos:int] -> [* | pos:int]
 word prev-char
     dup line-of dup ltext rot lstart
     let p a n ls in
@@ -942,9 +942,9 @@ word prev-char
     end
 end
 
-#clamp-normal [*] -> [*]
 # In normal mode the cursor is on a character: not past the line's last
 # one, not past the last line.
+[*] -> [*]
 word clamp-normal
     cline nlines >= if nlines 1 - last-char cpos! end
     cline dup lstart swap lend
@@ -953,9 +953,9 @@ word clamp-normal
     end
 end
 
-#goto-col [*, line | col] -> [* | pos]
 # The position on the line at the column (want: -1 for the line's end),
 # on a character outside insert mode.
+[*, line:int | col:int] -> [* | pos:any]
 word goto-col
     let l c in
         l ltext l lstart
@@ -970,16 +970,16 @@ word goto-col
     end
 end
 
-#set-want [*] -> [*]
 # The column j and k keep: the cursor's.
+[*] -> [*]
 word set-want g_win @ g_want_end @ if -1 else cur-col end Win.want! end
 
 # ---------------------------------------------------------------------------
 #  Buffers and windows
 # ---------------------------------------------------------------------------
 
-#buf-new [* | tb] -> [* | buf]
 # A buffer of the text; its changes counted and the last one's place kept.
+[* | tb:ptr] -> [* | buf:Buf]
 word buf-new
     Buf.size halloc
     let tb b:Buf in
@@ -998,19 +998,19 @@ word buf-new
     end
 end
 
-#buf-listen [* | buf] -> [*]
 # The buffer's text tells it of its changes: their place kept, the
 # highlighting told, the changes counted.
+[* | buf:Buf] -> [*]
 word buf-listen
     let b in
         b Buf.tb@ q( b | b Buf.lsp@ if b 4 pick 4 pick 4 pick 4 pick lsp-changed end 2drop drop dup b swap Buf.last! b swap hl-touch 1 g_changes+! b dup Buf.chgs@ 1 + Buf.chgs! g_changed_at monotonic_ns ! ) tb_listen
     end
 end
 
-#buf-retext [*, buf | tb] -> [*]
 # The buffer's text replaced by another (the old one freed): the windows
 # on it at its start, its marks a-z unset, its places in the jump list
 # kept where they were (as far as the new text goes).
+[*, buf:Buf | tb:ptr] -> [*]
 word buf-retext
     let b:Buf tb in
         all-wins
@@ -1056,15 +1056,15 @@ word buf-retext
     end
 end
 
-#buf-name [* | buf] -> [*, addr | len]
 # Its file, "[No Name]" for none.
+[* | buf:Buf] -> [*, addr:ptr | len:int]
 word buf-name
     dup Buf.name@ if dup Buf.name@ swap Buf.namen@ ret end
     Buf.tb@ tb_path dup 0 == if 2drop "[No Name]" end
 end
 
-#buf-find [*, addr | len] -> [* | buf]
 # The buffer of the file, 0 for none.
+[*, addr:ptr | len:int] -> [* | buf:ptr]
 word buf-find
     let a n in
         g_bufs @ da_len for j in
@@ -1092,13 +1092,13 @@ word buf-find
     end
 end
 
-#dir? [* | buf] -> [* | flag]
 # Whether the buffer is a directory's listing.
+[* | buf:Buf] -> [* | bool]
 word dir? dup if Buf.dir@ 0 != end end
 
-#dir-listing [*, addr | len] -> [*, addr, len | ok]
 # A directory's listing as a buffer shows it: ../, the directories (with
 # a / after them), then the files, by name; a new string.
+[*, addr:ptr | len:int] -> [*, addr:ptr|0, len:int | ok:bool]
 word dir-listing
     let a n in
         a n listdir
@@ -1127,9 +1127,9 @@ word dir-listing
     end
 end
 
-#dir-load [*, buf, addr | len] -> [* | buf]
 # The directory's listing (an absolute path) in the buffer (read again),
 # or in a new one for 0; 0 when it cannot be read.
+[*, buf:Buf, addr:ptr | len:int] -> [* | buf:Buf|0]
 word dir-load
     let b a n in
         a n dir-listing not if 2drop 0 ret end
@@ -1150,10 +1150,10 @@ word dir-load
     end
 end
 
-#dir-buf [*, addr | len] -> [* | buf]
 # The buffer of a directory's listing: the one already made (read again)
 # or a new one; when it cannot be read, the current buffer (an empty one
 # at the start).
+[*, addr:ptr | len:int] -> [* | buf:Buf]
 word dir-buf
     path_abs
     let a n in
@@ -1172,9 +1172,9 @@ word dir-buf
     end
 end
 
-#buf-open [*, addr | len] -> [* | buf]
 # The buffer of the file (one already open, or a new one: empty for a file
 # that is not there yet, which saving makes).
+[*, addr:ptr | len:int] -> [* | buf:ptr]
 word buf-open
     2dup is_dir? if dir-buf ret end
     2dup buf-find dup if nip nip ret end
@@ -1190,8 +1190,8 @@ word buf-open
     end
 end
 
-#win-new [* | buf] -> [* | win]
 # A window on the buffer, its cursor at the start.
+[* | buf:Buf] -> [* | win:Win]
 word win-new
     Win.size halloc
     let b:Buf w:Win in
@@ -1204,9 +1204,9 @@ word win-new
     end
 end
 
-#win-show [*, win | buf] -> [*]
 # Shows the buffer in the window, the cursor where it was when a window
 # last left it (the buffer it showed: its alternate, Ctrl-^).
+[*, win:Win | buf:Buf] -> [*]
 word win-show
     let w:Win b:Buf in
         w.buf@ b != if
@@ -1223,7 +1223,7 @@ word win-show
     end
 end
 
-#node-new [*, kind | win] -> [* | node]
+[*, kind:int | win:Win] -> [* | node:Node]
 word node-new
     Node.size halloc
     let k w:Win n:Node in
@@ -1234,8 +1234,8 @@ word node-new
     end
 end
 
-#node-replace [*, old | new] -> [*]
 # Puts the node new where old is in the layout.
+[*, old:Node | new:Node] -> [*]
 word node-replace
     let o:Node n in
         n o.up@ Node.up!
@@ -1245,18 +1245,18 @@ word node-replace
     end
 end
 
-#node-ext [*, node | axis] -> [* | n]
 # The node's height (NK_ROWS) or width (NK_COLS), as layout gave it.
+[*, node:Node | axis:int] -> [* | n:int]
 word node-ext swap dup Node.h@ swap Node.w@ rot NK_ROWS == if drop else nip end end
 
-#node-ext! [*, node, axis | n] -> [*]
+[*, node:Node, axis:any | n:int] -> [*]
 word node-ext!
     let n:Node ax v in ax NK_ROWS == if v n.h! else v n.w! end end
 end
 
-#node-min [*, node | axis] -> [* | n]
 # The node's least height (NK_ROWS) or width (NK_COLS): its windows' least
 # sizes, and the │ between the ones side by side.
+[*, node:Node | axis:any] -> [* | n:int]
 word node-min
     let n:Node ax in
         n.kind@ NK_WIN == if ax NK_ROWS == if WIN_MIN_H else WIN_MIN_W end ret end
@@ -1272,9 +1272,9 @@ word node-min
     end
 end
 
-#node-count [*, node | axis] -> [* | n]
 # The windows the node has one above another (NK_ROWS) or side by side
 # (NK_COLS), at the most.
+[*, node:Node | axis:any] -> [* | n:int]
 word node-count
     let n:Node ax in
         n.kind@ NK_WIN == if 1 ret end
@@ -1289,8 +1289,8 @@ word node-count
     end
 end
 
-#shares-fix [* | node] -> [*]
 # The node's children's shares made the room each has now.
+[* | node:Node] -> [*]
 word shares-fix
     let n:Node in
         n.kind@ NK_WIN == if ret end
@@ -1301,9 +1301,9 @@ word shares-fix
     end
 end
 
-#share-mins [*, kids, axis | room] -> [*]
 # Each child under its least size raised to it, what that takes taken from
 # the others' room over theirs (when the room holds every least size).
+[*, kids:ptr, axis:int | room:int] -> [*]
 word share-mins
     let kids ax room in
         0 kids da_len for j in j kids swap da_get ax node-min + end
@@ -1332,10 +1332,10 @@ word share-mins
     end
 end
 
-#share-out [*, node | room] -> [*]
 # The rows' (columns') room shared out among the children as their shares
 # say, each given its least size when the room holds them all: each
 # child's height (width) set.
+[*, node:Node | room:int] -> [*]
 word share-out
     let n:Node room in
         n.kids@ n.kind@ 0 0 0
@@ -1354,10 +1354,10 @@ word share-out
     end
 end
 
-#layout [*, node, row, col, h | w] -> [*]
 # Gives the node's windows their places: rows share the height (each
 # window's last row its status line), columns the width (a column of │
 # between two).
+[*, node:Node, row:int, col:int, h:int | w:int] -> [*]
 word layout
     let n:Node r c h w in
         r n.row! c n.col! h n.h! w n.w!
@@ -1400,16 +1400,16 @@ word layout
     end
 end
 
-#layout-all [*] -> [*]
 # Every window given its place on the screen (all of it but the last row).
+[*] -> [*]
 word layout-all
     tabs? if g_root @ 1 0 g_scr @ tui_rows 2 - 1 max g_scr @ tui_cols layout ret end
     g_root @ 0 0 g_scr @ tui_rows 1 - 1 max g_scr @ tui_cols layout
 end
 
-#node-merge [* | node] -> [*]
 # Rows in rows (columns in columns) given up: the node's children put in
 # its place in its parent, sharing its share.
+[* | node:Node] -> [*]
 word node-merge
     let n:Node in
         n.kind@ NK_WIN == if ret end
@@ -1437,10 +1437,10 @@ word node-merge
     end
 end
 
-#node-detach [* | node] -> [*]
 # Takes the node (not the root) out of the layout: its room given to the
 # next one beside it (the one before for the last), a parent left with one
 # child replaced by it.
+[* | node:Node] -> [*]
 word node-detach
     layout-all
     let leaf:Node in
@@ -1467,9 +1467,9 @@ word node-detach
     end
 end
 
-#win-room? [* | kind] -> [* | flag]
 # 1 when the current window has room for two above one another (NK_ROWS)
 # or side by side.
+[* | kind:int] -> [* | bool]
 word win-room?
     let kind in
         layout-all
@@ -1478,11 +1478,11 @@ word win-room?
     end
 end
 
-#win-split [*, kind | buf] -> [*]
 # A window on the buffer above the current one (NK_ROWS) or left of it
 # (NK_COLS), made the current one, the two sharing its room: its cursor
 # where the old one's is when the buffer is the same.  With no room for
 # two, the buffer is shown in the current window instead.
+[*, kind:int | buf:Buf] -> [*]
 word win-split
     layout-all
     let kind b in
@@ -1526,9 +1526,9 @@ word win-split
     end
 end
 
-#win-forget [* | win] -> [*]
 # A window about to be freed: what points to it let go (the help's, a
 # drag's, the other cursors', which go at the next key).
+[* | win:Win] -> [*]
 word win-forget
     let w in
         g_help_win @ w == if 0 g_help_win! 0 g_help_prev! end
@@ -1537,17 +1537,17 @@ word win-forget
     end
 end
 
-#node-first-win [* | node:Node] -> [* | win]
 # The first window in the node.
+[* | node:Node] -> [* | win:Win]
 word node-first-win
     while dup Node.kind@ NK_WIN != do Node.kids@ 0 da_get end
     Node.win@
 end
 
-#win-close [* | win] -> [*]
 # Takes the window out of the layout and frees it (not the last one): its
 # room given to the one next to it, which becomes the current one when it
 # was.
+[* | win:Win] -> [*]
 word win-close
     let w:Win in
         g_wins @ da_len 2 < if ret end
@@ -1571,10 +1571,10 @@ word win-close
     end
 end
 
-#win-axis-node [*, win | axis] -> [* | node]
 # The node in rows (NK_ROWS) or columns (NK_COLS) whose height (width) is
 # the window's: its own node, or the columns (rows) it is in; 0 when the
 # window has the whole height (width).
+[*, win:Win | axis:int] -> [* | node:Node|0]
 word win-axis-node
     let w:Win ax in
         w.node@
@@ -1584,9 +1584,9 @@ word win-axis-node
     end
 end
 
-#share-take [*, node, axis | need] -> [* | need]
 # Up to need taken from the node's share, down to its least size: the need
 # left.
+[*, node:Node, axis:any | need:int] -> [* | need:int]
 word share-take
     let o:Node ax need in
         o.wt@ o ax node-min - need min 0 max
@@ -1594,11 +1594,11 @@ word share-take
     end
 end
 
-#node-resize [*, node | n] -> [*]
 # The node's height in rows (width in columns) made n, as far as its least
 # size and the others' leave it: the room it takes taken from the ones
 # after it first, the nearest first, then from the ones before; the room
 # it gives up given to the next one (the one before, for the last).
+[*, node:Node | n:int] -> [*]
 word node-resize
     let c:Node n in
         c.up@ dup Node.kind@ over Node.kids@
@@ -1631,8 +1631,8 @@ word node-resize
     end
 end
 
-#win-resize [*, axis | n] -> [*]
 # The current window's height (NK_ROWS: its lines of text) or width made n.
+[*, axis:int | n:int] -> [*]
 word win-resize
     layout-all
     let ax n in
@@ -1642,9 +1642,9 @@ word win-resize
     end
 end
 
-#win-grow [*, axis | n] -> [*]
 # The current window's height (NK_ROWS) or width grown by n (shrunk, n
 # below 0).
+[*, axis:int | n:int] -> [*]
 word win-grow
     layout-all
     let ax n in
@@ -1654,9 +1654,9 @@ word win-grow
     end
 end
 
-#node-equalize [* | node] -> [*]
 # The windows under the node given the same room, as far as it goes: each
 # child's share the windows it has along the node's way.
+[* | node:Node] -> [*]
 word node-equalize
     let n:Node in
         n.kind@ NK_WIN == if ret end
@@ -1671,11 +1671,11 @@ word node-equalize
     end
 end
 
-#win-exchange [* | n] -> [*]
 # Ctrl-W x: the current window and the next one in its rows or columns
 # (the one before, for the last; the nth with a count) change places and
 # sizes, the cursor staying where it was on the screen, in the other one.
 # Nothing when that one is split.
+[* | n:int] -> [*]
 word win-exchange
     let n in
         g_win @ Win.node@ dup Node.up@
@@ -1702,10 +1702,10 @@ word win-exchange
     end
 end
 
-#win-rotate [*, dir | n] -> [*]
 # Ctrl-W r (dir 1) and R (-1): the windows in the current one's rows or
 # columns moved on by one place, n times, the last one becoming the first
 # (the first the last), each keeping its size; none of them may be split.
+[*, dir:int | n:int] -> [*]
 word win-rotate
     let dir n in
         g_win @ Win.node@ Node.up@
@@ -1729,10 +1729,10 @@ word win-rotate
     end
 end
 
-#win-to-edge [*, kind | first] -> [*]
 # Ctrl-W K J H L: the current window moved to the top (kind NK_ROWS, first
 # 1), the bottom, the far left (NK_COLS, first 1) or the far right, the
 # whole width (height) its own and half the height (width).
+[*, kind:int | first:int] -> [*]
 word win-to-edge
     let kind first in
         g_wins @ da_len 2 < if ret end
@@ -1763,9 +1763,9 @@ word win-to-edge
     end
 end
 
-#ctrlw-layout [* | key] -> [* | done]
 # A key after Ctrl-W that sizes or moves the windows (a count before it
 # for how much): 1 when it was one.
+[* | key:int] -> [* | done:int]
 word ctrlw-layout
     let k in
         g_count @ 1 max
@@ -1793,8 +1793,8 @@ end
 #  Keymaps
 # ---------------------------------------------------------------------------
 
-#keys-enc [* | keys] -> [*, addr | len]
 # The keys (a dyn_arr) as a keymap's key, a new string.
+[* | keys:ptr] -> [*, addr:ptr | len:int]
 word keys-enc
     let ks in
         32 strbuf_new
@@ -1803,12 +1803,12 @@ word keys-enc
     end
 end
 
-#key-named [*, addr | len] -> [* | key]
 # The key a <name> stands for (without the brackets), its case ignored:
 # Esc, CR, Enter, Return, NL, Tab, BS, Del, Insert, Up, Down, Left, Right,
 # Home, End, PageUp, PageDown, Space, lt, Bar, Bslash, Leader and
 # LocalLeader (\), F1-F12, S-Tab, C-x (Ctrl and a letter), A-x and M-x
 # (Alt); 0 for none.
+[*, addr:ptr | len:int] -> [* | key:int]
 word key-named
     let a n in
         a n "Esc" streq_ci if TUI_KEY_ESC ret end
@@ -1859,8 +1859,8 @@ word key-named
     end
 end
 
-#parse-keys [*, addr | len] -> [* | keys]
 # The keys of a notation (dd, gg, <C-w>s, <Esc>): a new dyn_arr.
+[*, addr:ptr | len:int] -> [* | keys:any]
 word parse-keys
     8 da_new
     let a n ks in
@@ -1914,8 +1914,8 @@ const OW_WORDS 4
 # (a command of run-out: a cell to be set to 0)
 const OW_RUN 5
 
-#own [*, kind, keymap, key, key_len, prev | new] -> [* | rec]
 # A registration recorded as the script's being sourced.
+[*, kind:int, keymap:int, key:ptr, key_len:int, prev:any | new:ptr] -> [* | rec:ptr]
 word own
     let k km ka kn pv nw in
         72 halloc
@@ -1932,8 +1932,8 @@ word own
     end
 end
 
-#owned-forget [* | q] -> [*]
 # A quotation freed elsewhere: no record keeps it any more.
+[* | q:any] -> [*]
 word owned-forget
     let q in
         g_owned @ da_len for j in
@@ -1946,17 +1946,17 @@ word owned-forget
     end
 end
 
-#rec-map [* | rec] -> [* | smap]
 # The map a map's or a command's record is in.
+[* | rec:ptr] -> [* | smap:any]
 word rec-map
     dup 16 + @ OW_CMD == if drop g_cmds @ ret end
     24 + @ g_maps @ swap da_get
 end
 
-#rec-undo [* | rec] -> [*]
 # Takes the registration away: a timer cancelled; a map or a command back
 # to the one before, when it is still the script's (else whoever came after
 # keeps it, and the one before is theirs to put back).
+[* | rec:ptr] -> [*]
 word rec-undo
     let r in
         r 16 + @ OW_TIMER == if r 64 + @ dup if ev_cancel else drop end ret end
@@ -1988,8 +1988,8 @@ word rec-undo
     end
 end
 
-#hook-remove [* | hook] -> [*]
 # The hook taken away (and freed).
+[* | hook:ptr] -> [*]
 word hook-remove
     let h in
         g_hooks @ da_len for j in
@@ -1999,8 +1999,8 @@ word hook-remove
     end
 end
 
-#hooks-run [*, event | event_len] -> [*]
 # The hooks on the event (on), oldest first, in the current window.
+[*, event:ptr | event_len:int] -> [*]
 word hooks-run
     let ea en in
         g_hooks @ 0 == if ret end
@@ -2021,9 +2021,9 @@ word hooks-run
     end
 end
 
-#buf-shown [* | win] -> [*]
 # The window shows its buffer: the first time a file's buffer shows, the
 # open hooks run on it.
+[* | win:Win] -> [*]
 word buf-shown
     dup Win.buf@
     let w b:Buf in
@@ -2041,8 +2041,8 @@ word buf-shown
     end
 end
 
-#unload-owner [*, path | path_len] -> [* | n]
 # Takes away what the script registered (the newest first): how many.
+[*, path:ptr | path_len:int] -> [* | n:int]
 word unload-owner
     g_owned @ da_len 0
     let a n i count_ in
@@ -2063,19 +2063,19 @@ word unload-owner
     end
 end
 
-#owner-key [*, path | path_len] -> [*, addr | len]
 # The name a script's registrations go by: its real path (else the path),
 # a new string.
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word owner-key
     2dup realpath 0 == if 2swap 2drop ret end
     2drop str_copy
 end
 
-#key-map [*, keymap, addr, len | q] -> [*]
 # Makes the keys (a notation, as parse-keys reads) run the quotation in the
 # keymap (KM_NORMAL, KM_MOTION, KM_VISUAL); a motion's quotation gives a
-# position ([*] -> [* | pos], -1 for none).  Keys mapped before are
+# position ([*] -> [* | pos:any], -1 for none).  Keys mapped before are
 # mapped again.
+[*, keymap:int, addr:ptr, len:int | q:Quot] -> [*]
 word key-map
     let km a n q in
         a n parse-keys
@@ -2108,10 +2108,10 @@ word key-map
     end
 end
 
-#km-get [*, keymap, addr | len] -> [*, q | found]
+[*, keymap:int, addr:ptr | len:int] -> [*, q:any | found:bool]
 word km-get rot g_maps @ swap da_get -rot smap_find end
 
-#km-prefix? [*, keymap, addr | len] -> [* | flag]
+[*, keymap:int, addr:ptr | len:int] -> [* | bool]
 word km-prefix? rot g_prefs @ swap da_get -rot smap_contains? end
 
 # ---------------------------------------------------------------------------
@@ -2125,8 +2125,8 @@ word km-prefix? rot g_prefs @ swap da_get -rot smap_contains? end
 # scripts' maps).  The keys typed for a map are not kept for . or a macro:
 # the ones that made it are, and make it again.
 
-#keys-starts? [*, keys | start] -> [* | flag]
 # Whether the keys (a dyn_arr) start with the others.
+[*, keys:ptr | start:ptr] -> [* | bool]
 word keys-starts?
     let ks st in
         st da_len ks da_len > if 0 ret end
@@ -2135,9 +2135,9 @@ word keys-starts?
     end
 end
 
-#xmap-find [*, mode | keys] -> [*, map | kind]
 # The mode's map of the keys (kind 2); else 0 and 1 when the keys start
 # one, 0 0 when not.
+[*, mode:int | keys:ptr] -> [*, map:Xmap|0 | kind:int]
 word xmap-find
     let m ks in
         0
@@ -2156,7 +2156,7 @@ word xmap-find
     end
 end
 
-#xmap-free [* | map] -> [*]
+[* | map:Xmap] -> [*]
 word xmap-free
     let r:Xmap in
         r.lhs@ da_free r.rhs@ da_free
@@ -2165,9 +2165,9 @@ word xmap-free
     end
 end
 
-#xmap-remove [*, modes | keys] -> [* | n]
 # The maps of the modes (a set of XM_...) whose keys are the keys (all of
 # the modes' for 0) taken away: how many.
+[*, modes:int | keys:ptr] -> [* | n:int]
 word xmap-remove
     g_xmaps @ da_len 0
     let m ks i count_ in
@@ -2188,9 +2188,9 @@ word xmap-remove
     end
 end
 
-#xmap-add [*, mode, lhs, lhs_len, rhs, rhs_len | nore] -> [*]
 # A map of the keys written as lhs to the ones written as rhs, in the
 # mode (the one it had before replaced).
+[*, mode:int, lhs:ptr, lhs_len:int, rhs:ptr, rhs_len:int | nore:int] -> [*]
 word xmap-add
     let m la ln ra rn nore in
         Xmap.size halloc
@@ -2206,9 +2206,9 @@ word xmap-add
     end
 end
 
-#xmap-run [* | map] -> [*]
 # The map's keys typed (a nore map's, and those that start with its own
 # keys, with no map applying to those); an error stops them.
+[* | map:Xmap] -> [*]
 word xmap-run
     g_maprun @ 50 >= if drop "maps nested too deep (a map that types its own keys?)" say-err reset-op ret end
     dup Xmap.rhs@ da_clone
@@ -2229,13 +2229,13 @@ word xmap-run
     end
 end
 
-#rec-key [* | key] -> [*]
 # A key kept for . (not one a map typed).
+[* | key:int] -> [*]
 word rec-key g_maprun @ if drop else g_rec swap push end end
 
-#pend-retype [*] -> [*]
 # Normal mode's keys held for a map they turned out not to be: the first
 # typed with no map, the others again (kept for . once).
+[*] -> [*]
 word pend-retype
     g_pend @ da_clone g_pend @ da_clear drop 0 g_xheld!
     let ks in
@@ -2247,14 +2247,14 @@ word pend-retype
     end
 end
 
-#typed-plain [* | key] -> [*]
 # A key in insert mode or on the command line, with no map.
+[* | key:int] -> [*]
 word typed-plain g_mode @ M_INSERT == if insert-key else cmd-key end end
 
-#ipend-retype [* | all] -> [*]
 # The keys insert mode or the command line held for a map they turned out
 # not to be: the first typed with no map, the others again (all of them
 # with no map, for all).
+[* | all:int] -> [*]
 word ipend-retype
     g_ipend @ da_clone g_ipend @ da_clear drop
     let all ks in
@@ -2269,9 +2269,9 @@ word ipend-retype
     end
 end
 
-#typed-key [* | key] -> [*]
 # A key in insert mode or on the command line, through the mode's maps
 # (:imap :cmap): held while it may start one; not while a paste goes in.
+[* | key:int] -> [*]
 word typed-key
     let k in
         g_noremap @ g_pasting @ or g_ipend @ da_len 0 == and if k typed-plain ret end
@@ -2285,28 +2285,28 @@ word typed-key
     end
 end
 
-#map-wait-end [*] -> [*]
+[*] -> [*]
 word map-wait-end g_map_timer @ if g_map_timer @ ev_cancel 0 g_map_timer! end end
 
-#map-wait [*] -> [*]
 # Keys held for a map: typed as they are after a second with no other key
 # (on a terminal).
+[*] -> [*]
 word map-wait
     g_headless @ if ret end
     map-wait-end
     g_map_timer g_loop @ 1000 0 q( drop 0 g_map_timer! map-timeout draw g_scr @ tui_render ) ev_timer !
 end
 
-#map-timeout [*] -> [*]
 # No key came after keys held for a map: they are typed as they are.
+[*] -> [*]
 word map-timeout
     g_ipend @ da_len if 1 ipend-retype end
     g_pend @ da_len g_xheld @ and if pend-retype end
     g_incmd @ idle? and if command-end end
 end
 
-#xm-letter [* | mode] -> [* | char]
 # The letter :map shows for the mode.
+[* | mode:int] -> [* | char:int]
 word xm-letter
     dup XM_N == if drop 110 ret end
     dup XM_V == if drop 118 ret end
@@ -2314,9 +2314,9 @@ word xm-letter
     XM_I == if 105 else 99 end
 end
 
-#map-list [*, modes, lhs | lhs_len] -> [*]
 # The maps of the modes whose keys start with lhs's, oldest first: the
 # mode's letter, the keys, * for a nore map, the keys typed for them.
+[*, modes:int, lhs:ptr | lhs_len:int] -> [*]
 word map-list
     let m la ln in
         la ln parse-keys 256 strbuf_new 0
@@ -2343,9 +2343,9 @@ word map-list
     end
 end
 
-#map-option [*, addr | len] -> [* | n]
 # The length of the <silent> (<nowait> <unique> <buffer> <special>
 # <script>) the text starts with, 0 for none.
+[*, addr:ptr | len:int] -> [* | n:int]
 word map-option
     let a n in
         n 0 == if 0 ret end
@@ -2363,9 +2363,9 @@ word map-option
     end
 end
 
-#map-arg [*] -> [*, addr | len]
 # A map command's argument without the <silent> and the like before it
 # (lev's maps are all as those say, or need none of it).
+[*] -> [*, addr:ptr | len:int]
 word map-arg
     ex-arg ltrim
     begin
@@ -2375,17 +2375,17 @@ word map-arg
     again
 end
 
-#map-modes [* | modes] -> [* | modes]
 # The modes a map command is for: :map's and :unmap's normal, visual and
 # after an operator are insert mode and the command line with ! (:map!).
+[* | modes:int] -> [* | modes:int]
 word map-modes
     dup XM_N XM_V bor XM_O bor == g_bang @ and if drop XM_I XM_C bor end
 end
 
-#ex-map [*, modes | nore] -> [*]
 # :map {lhs} {rhs} and its kin: lhs's keys type rhs's in the modes (with no
 # map applying to them, for nore); {lhs} alone lists the maps that start
 # with it, nothing all of them.
+[*, modes:int | nore:int] -> [*]
 word ex-map
     swap map-modes swap
     map-arg
@@ -2408,8 +2408,8 @@ word ex-map
     end
 end
 
-#ex-unmap [* | modes] -> [*]
 # :unmap {lhs} and its kin: the modes' maps of lhs's keys taken away.
+[* | modes:int] -> [*]
 word ex-unmap
     map-modes
     map-arg
@@ -2423,17 +2423,17 @@ word ex-unmap
     end
 end
 
-#ex-mapclear [* | modes] -> [*]
 # :mapclear and its kin: the modes' maps taken away.
+[* | modes:int] -> [*]
 word ex-mapclear map-modes 0 xmap-remove drop end
 
 # ---------------------------------------------------------------------------
 #  Registers
 # ---------------------------------------------------------------------------
 
-#state-path [*, name | name_len] -> [*, addr | len]
 # A file in lev's state directory: $XDG_STATE_HOME/lev/NAME, else
 # ~/.local/state/lev/NAME (a new string; "" with neither set).
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word state-path
     let na nn in
         "XDG_STATE_HOME" getenv drop dup 0 > if
@@ -2446,13 +2446,13 @@ word state-path
     end
 end
 
-#clip-internal? [*] -> [* | flag]
 # LEV_CLIPBOARD=internal: the clipboard is lev's own, not the system's.
+[*] -> [* | bool]
 word clip-internal? "LEV_CLIPBOARD" getenv drop "internal" streq end
 
-#clip-tool [*] -> [* | tool]
 # The system clipboard's program: 2 wl-copy (Wayland), 3 xclip, 4 xsel
 # (X); 1 none (found once).
+[*] -> [* | tool:any]
 word clip-tool
     g_clip_tool @ if g_clip_tool @ ret end
     1
@@ -2468,27 +2468,27 @@ word clip-tool
     dup g_clip_tool!
 end
 
-#clip-copy-sh [* | tool] -> [*, addr | len]
 # The shell line that puts its stdin on the system clipboard (the
 # program's helper left running with its output nowhere).
+[* | tool:any] -> [*, addr:ptr | len:int]
 word clip-copy-sh
     dup 2 == if drop "exec wl-copy >/dev/null 2>&1" ret end
     3 == if "exec xclip -selection clipboard >/dev/null 2>&1" ret end
     "exec xsel --clipboard --input >/dev/null 2>&1"
 end
 
-#clip-paste-cmd [* | tool] -> [* | cmd]
 # The command that prints the system clipboard.
+[* | tool:any] -> [* | cmd:ptr]
 word clip-paste-cmd
     dup 2 == if drop "wl-paste" cmd_new "--no-newline" cmd_arg ret end
     3 == if "xclip" cmd_new "-selection" cmd_arg "clipboard" cmd_arg "-o" cmd_arg ret end
     "xsel" cmd_new "--clipboard" cmd_arg "--output" cmd_arg
 end
 
-#clip-write [*, addr, len | kind] -> [*]
 # The text to the clipboard: lev's own file (for the other lev's, with its
 # kind: characters, lines, a block), and the system's when there is one
 # (else the terminal's, OSC 52).
+[*, addr:ptr, len:int | kind:int] -> [*]
 word clip-write
     let a n l in
         "clipboard" state-path
@@ -2510,9 +2510,9 @@ word clip-write
     end
 end
 
-#clip-system [*] -> [*, addr, len | ok]
 # The system clipboard's text (a new string), when there is a system
 # clipboard and it has some.
+[*] -> [*, addr:ptr|0, len:int | ok:bool]
 word clip-system
     clip-tool
     let t in
@@ -2527,10 +2527,10 @@ word clip-system
     end
 end
 
-#clip-read [*] -> [*]
 # The clipboard register (27) made the clipboard's text: the system's when
 # it has some (lines when it ends a line; lev's kind when it is what lev
 # put there), else what a lev put in its file, else as it is.
+[*] -> [*]
 word clip-read
     0 0 -1
     let la ln lk in
@@ -2577,10 +2577,10 @@ word clip-read
     end
 end
 
-#reg-index [* | char] -> [* | index]
 # The register a character names: 0 the unnamed one ("), 1-26 a-z (A-Z
 # too: appended to), 27 the clipboard (+ and *), 28 the last yank (0), 29
 # the black hole (_); -1 for none.
+[* | char:int] -> [* | index:int]
 word reg-index
     let c in
         c 34 == if 0 ret end
@@ -2593,8 +2593,8 @@ word reg-index
     end
 end
 
-#reg-put [*, reg, addr, len | lines] -> [*]
 # The text in the register (after what it has, with append).
+[*, reg:int, addr:ptr, len:int | lines:int] -> [*]
 word reg-put
     let r a n l in
         g_regapp @ r 1 >= and r 26 <= and g_regs @ r da_get strbuf_len 0 > and if
@@ -2618,11 +2618,11 @@ word reg-put
     end
 end
 
-#reg-set [*, addr, len | lines] -> [*]
 # Puts the text in the register the command names and in the unnamed one
 # (a yank in "0 too; the clipboard's on the system's clipboard; "_ keeps
 # nothing).  With clipboard=unnamed what has no register goes to the
 # clipboard too.
+[*, addr:ptr, len:int | lines:int] -> [*]
 word reg-set
     let a n l in
         g_regsel @
@@ -2641,10 +2641,10 @@ word reg-set
     end
 end
 
-#reg-get [*] -> [*, addr, len | lines]
 # The register the command names (borrowed): the clipboard's read from
 # the system first; "_ empty.  With clipboard=unnamed no register is the
 # clipboard.
+[*] -> [*, addr:ptr, len:int | lines:any]
 word reg-get
     g_regsel @
     dup 29 == if drop "" 0 ret end
@@ -2658,19 +2658,19 @@ end
 #  Changing the text
 # ---------------------------------------------------------------------------
 
-#ins [*, pos, addr | len] -> [*]
+[*, pos:int, addr:ptr | len:int] -> [*]
 word ins let p a n in ctb p a n tb_insert end end
 
-#del [*, pos | len] -> [*]
+[*, pos:int | len:int] -> [*]
 word del dup 0 > if ctb -rot tb_delete else 2drop end end
 
-#slice [*, pos | len] -> [*, addr | len]
 # The text from pos, a new string.
+[*, pos:int | len:int] -> [*, addr:ptr | len:int]
 word slice ctb -rot tb_slice end
 
-#range-lines [*, from | to] -> [*, start | end]
 # The lines from from's to to's, whole: the start of the first and the
 # start of the line after the last (the text's end for the last line).
+[*, from:int | to:int] -> [*, start:any | end:any]
 word range-lines
     let a b in
         a b min line-of lstart
@@ -2678,15 +2678,15 @@ word range-lines
     end
 end
 
-#indent-of [* | line] -> [*, addr | len]
 # The line's indentation (its leading spaces and tabs), a new string.
+[* | line:int] -> [*, addr:ptr | len:int]
 word indent-of
     dup first-nonblank swap lstart tuck - slice
 end
 
-#indent-text [* | width] -> [*, addr | len]
 # Indentation of the width in columns: tabs and spaces, or spaces alone
 # with expandtab (a new string).
+[* | width:int] -> [*, addr:ptr | len:int]
 word indent-text
     let w in
         32 strbuf_new
@@ -2696,8 +2696,8 @@ word indent-text
     end
 end
 
-#indent-width [* | line] -> [* | width]
 # The width in columns of the line's indentation.
+[* | line:int] -> [* | width:int]
 word indent-width
     dup lstart swap first-nonblank
     let s e in
@@ -2707,11 +2707,11 @@ word indent-width
     end
 end
 
-#shift-lines [*, first:int, last:int | dir] -> [*]
 # Indents the lines by sw columns (dir 1) or takes up to sw columns of
 # indentation away (-1), counting columns (a tab is as wide as it shows),
 # the indentation made again of tabs and spaces (spaces with expandtab);
 # empty lines stay empty.
+[*, first:int, last:int | dir:int] -> [*]
 word shift-lines
     let l1 l2 d in
         l1
@@ -2740,9 +2740,9 @@ end
 #  Commands: their start and end (undo groups, the repeat)
 # ---------------------------------------------------------------------------
 
-#command-start [*] -> [*]
 # A command's first key: an undo group opens for its changes, its keys are
 # kept for the repeat.
+[*] -> [*]
 word command-start
     # (a map's keys are a part of the command that typed it)
     g_maprun @ if ret end
@@ -2754,9 +2754,9 @@ word command-start
     g_msg @ strbuf_reset drop
 end
 
-#command-end [*] -> [*]
 # The command is complete: its group ends; when it changed the text, its
 # keys are what . repeats.
+[*] -> [*]
 word command-end
     g_maprun @ if ret end
     0 g_incmd!
@@ -2769,16 +2769,16 @@ word command-end
     end
 end
 
-#idle? [*] -> [* | flag]
 # 1 when no command is half typed.
+[*] -> [* | bool]
 word idle?
     g_pend @ da_len 0 == g_op @ 0 == and g_count @ 0 == and g_charq @ 0 == and
     g_regsel @ 0 < and g_ctrlw @ 0 == and
     g_mode @ M_NORMAL == visual? or and
 end
 
-#reset-op [*] -> [*]
 # Forgets what was half typed.
+[*] -> [*]
 word reset-op
     0 g_op! 0 g_opcount! 0 g_count! 0 g_charq! g_pend @ da_clear drop 0 g_xheld!
     -1 g_regsel! 0 g_regapp! 0 g_ctrlw!
@@ -2788,20 +2788,20 @@ end
 #  Operators
 # ---------------------------------------------------------------------------
 
-#enter-insert [* | pos] -> [*]
 # Insert mode, the cursor at pos.
+[* | pos:int] -> [*]
 word enter-insert cpos! g_mode M_INSERT ! -1 g_ai_line! end
 
-#ai-set [* | indent_len] -> [*]
 # The cursor's line counts as autoindented when autoindent gave it an
 # indentation (its length): Esc or Enter with nothing after it there
 # takes the indentation away.
+[* | indent_len:int] -> [*]
 word ai-set
     g_autoindent @ and if cline else -1 end g_ai_line!
 end
 
-#ws-line? [* | line] -> [* | flag]
 # Whether the line is spaces and tabs only (and not empty).
+[* | line:int] -> [* | bool]
 word ws-line?
     ltext
     let a n in
@@ -2811,9 +2811,9 @@ word ws-line?
     end
 end
 
-#ai-drop [*] -> [*]
 # The indentation autoindent gave the cursor's line taken away when the
 # line has nothing else.
+[*] -> [*]
 word ai-drop
     g_ai_line @ cline == if
         cline ws-line? if
@@ -2824,8 +2824,8 @@ word ai-drop
     -1 g_ai_line!
 end
 
-#op-delete [*, start, end | lines] -> [*]
 # Deletes the range, put in the register first.
+[*, start:int, end:int | lines:bool] -> [*]
 word op-delete
     let s e l in
         s e s - slice l reg-set_lines
@@ -2835,7 +2835,7 @@ word op-delete
     end
 end
 
-#op-yank [*, start, end | lines] -> [*]
+[*, start:int, end:int | lines:bool] -> [*]
 word op-yank
     let s e l in
         1 g_yanking! s e s - slice l reg-set_lines 0 g_yanking!
@@ -2844,9 +2844,9 @@ word op-yank
     end
 end
 
-#op-change [*, start, end:int | lines] -> [*]
 # Deletes the range and goes to insert mode there; for lines the last
 # newline stays (and the first line's indentation, with autoindent).
+[*, start:int, end:int | lines:bool] -> [*]
 word op-change
     let s e l in
         l if
@@ -2869,8 +2869,8 @@ word op-change
     end
 end
 
-#reg-set_lines [*, addr, len | lines] -> [*]
 # reg-set for a string to free (a newline ended when it holds lines).
+[*, addr:ptr, len:int | lines:int] -> [*]
 word reg-set_lines
     let a n l in
         l n 0 > and if
@@ -2881,8 +2881,8 @@ word reg-set_lines
     end
 end
 
-#op-case [*, start, end | how] -> [*]
 # Changes the case of the range: 0 swaps it, 1 upper, 2 lower.
+[*, start:int, end:int | how:int] -> [*]
 word op-case
     let s e how in
         s e s - slice
@@ -2900,8 +2900,8 @@ word op-case
     end
 end
 
-#__lev_swapcase [*, addr | len] -> [*, addr | len]
 # The text with each letter's case swapped, a new string.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __lev_swapcase
     let a n in
         n strbuf_new
@@ -2920,8 +2920,8 @@ word __lev_swapcase
     end
 end
 
-#apply-op [*, from, to | kind] -> [*]
 # Runs the operator waiting on the text between the positions.
+[*, from:int, to:int | kind:int] -> [*]
 word apply-op
     let a b kind in
         a b min a b max
@@ -2952,14 +2952,14 @@ word apply-op
     end
 end
 
-#start-op [* | op] -> [*]
 # An operator: it waits for a motion (or itself again, for lines).
+[* | op:int] -> [*]
 word start-op
     g_op! g_count @ g_opcount! 0 g_count!
 end
 
-#op-lines [*] -> [*]
 # The operator typed twice: count lines from the cursor's.
+[*] -> [*]
 word op-lines
     g_opcount @ 1 max g_count @ 1 max *
     cline
@@ -2982,10 +2982,10 @@ end
 #  Motions
 # ---------------------------------------------------------------------------
 
-#motion-finish [* | pos] -> [*]
 # Where a motion went: the operator waiting acts up to there, or the
 # cursor moves there.  -1: nowhere (the command is cancelled); -2: the
 # motion waits for more (a character, the command line).
+[* | pos:int] -> [*]
 word motion-finish
     dup -2 == if drop ret end
     dup 0 < if drop reset-op -1 g_tstart! 0 g_jump! 1 g_failed! ret end
@@ -2998,16 +2998,16 @@ word motion-finish
     0 g_count!
 end
 
-#mfail? [* | pos] -> [* | pos]
 # A motion that moves by a step (h j k l w b e): where it went, a failure
 # (a macro stops) when that is where the cursor is.
+[* | pos:int] -> [* | pos:int]
 word mfail?
     dup cpos == g_op @ 0 == and if 1 g_failed! end
 end
 
-#run-motion [* | q] -> [*]
 # Runs a motion's quotation (the operator's count and the motion's
 # multiplied).
+[* | q:Quot] -> [*]
 word run-motion
     g_op @ if g_opcount @ g_count @ or if g_count g_opcount @ 1 max g_count @ 1 max * ! end end
     g_mkind MK_EXCL ! 0 g_keepwant! 0 g_want_end! -1 g_tstart!
@@ -3015,9 +3015,9 @@ word run-motion
     motion-finish
 end
 
-#tobj-finish [*, pos | start] -> [*]
 # A text object from start to pos: the operator's range, or visual mode's
 # selection.
+[*, pos:int | start:int] -> [*]
 word tobj-finish
     let p st in
         g_op @ if st p g_mkind @ apply-op ret end
@@ -3036,9 +3036,9 @@ word tobj-finish
     end
 end
 
-#tobj-word [* | around] -> [* | pos]
 # iw (0) and aw (1): the word at the cursor (a run of spaces is one too),
 # with the spaces after it (or before it, when none follow).
+[* | around:int] -> [* | pos:int]
 word tobj-word
     ctb tb_text cpos
     let ar a n p in
@@ -3062,9 +3062,9 @@ word tobj-word
     end
 end
 
-#find-open [*, addr, from, open | close] -> [* | i]
 # The open bracket at or before from that is not closed before from, -1
 # for none.
+[*, addr:ptr, from:int, open:int | close:int] -> [* | i:int]
 word find-open
     0 let a i o c depth in
         while i 0 >= do
@@ -3076,8 +3076,8 @@ word find-open
     end
 end
 
-#find-close [*, addr, len, from, open | close] -> [* | i]
 # The close bracket that closes an open one just before from, -1 for none.
+[*, addr:ptr, len:int, from:int, open:int | close:int] -> [* | i:int]
 word find-close
     0 let a n i o c depth in
         while i n < do
@@ -3089,9 +3089,9 @@ word find-close
     end
 end
 
-#tobj-pair [*, open, close | around] -> [* | pos]
 # i( a( and the other brackets: inside the pair around the cursor, or with
 # the brackets.
+[*, open:int, close:int | around:int] -> [* | pos:any]
 word tobj-pair
     ctb tb_text cpos
     let o c ar a n p in
@@ -3118,10 +3118,10 @@ word tobj-pair
     end
 end
 
-#tobj-quote [*, quote | around] -> [* | pos]
 # i" a" i' a' i` a`: inside the quotes around the cursor on its line (the
 # quotes pair up from the line's start; the first pair after the cursor
 # when it is in none), or with them.
+[*, quote:int | around:int] -> [* | pos:any]
 word tobj-quote
     cline dup ltext rot lstart cpos
     let qc ar a n ls p in
@@ -3142,8 +3142,8 @@ word tobj-quote
     end
 end
 
-#tobj-para [* | around] -> [* | pos]
 # ip (0) and ap (1): the paragraph's lines (the empty lines after it too).
+[* | around:int] -> [* | pos:any]
 word tobj-para
     cline dup
     let ar l1 l2 in
@@ -3161,7 +3161,7 @@ word tobj-para
     end
 end
 
-#m-left [*] -> [* | pos]
+[*] -> [* | pos:int]
 word m-left
     cpos cline lstart
     let p ls in
@@ -3170,8 +3170,8 @@ word m-left
     end
 end
 
-#m-right [*] -> [* | pos]
 # Right, to the line's last character (to its end after an operator).
+[*] -> [* | pos:int]
 word m-right
     cpos cline
     let p l in
@@ -3184,7 +3184,7 @@ word m-right
     end
 end
 
-#m-down [*] -> [* | pos]
+[*] -> [* | pos:any]
 word m-down
     g_mkind MK_LINE ! 1 g_keepwant!
     cbuf any-closed? not if
@@ -3199,7 +3199,7 @@ word m-down
     g_win @ Win.want@ goto-col
 end
 
-#m-up [*] -> [* | pos]
+[*] -> [* | pos:any]
 word m-up
     g_mkind MK_LINE ! 1 g_keepwant!
     cbuf any-closed? not if
@@ -3213,14 +3213,14 @@ word m-up
     g_win @ Win.want@ goto-col
 end
 
-#m-bol [*] -> [* | pos]
+[*] -> [* | pos:any]
 word m-bol cline lstart end
 
-#m-first [*] -> [* | pos]
+[*] -> [* | pos:any]
 word m-first cline first-nonblank end
 
-#m-eol [*] -> [* | pos]
 # The line's end: its last character (count - 1 lines down).
+[*] -> [* | pos:any]
 word m-eol
     g_mkind MK_INCL ! 1 g_want_end!
     cline count1 1 - + nlines 1 - min
@@ -3229,25 +3229,25 @@ word m-eol
     last-char
 end
 
-#m-line [*] -> [* | pos]
 # Line count (G), the last for none.
+[*] -> [* | pos:any]
 word m-line
     g_mkind MK_LINE !
     g_count @ if g_count @ 1 - else nlines 1 - end
     0 max nlines 1 - min first-nonblank
 end
 
-#m-top [*] -> [* | pos]
 # Line count (gg), the first for none.
+[*] -> [* | pos:any]
 word m-top
     g_mkind MK_LINE !
     g_count @ if g_count @ 1 - else 0 end
     0 max nlines 1 - min first-nonblank
 end
 
-#byte-class [* | byte] -> [* | class]
 # For w, b and e: 0 a space, 1 a letter, digit, _ or a byte of a
 # character past ASCII, 2 other punctuation.
+[* | byte:int] -> [* | class:int]
 word byte-class
     let c in
         c is? [32 | 9 | 10 | 13] if 0 ret end
@@ -3262,12 +3262,12 @@ end
 
 global g_big                    # 1 for W B E: only spaces part words
 
-#cls-at [*, addr | i] -> [* | class]
+[*, addr:ptr | i:int] -> [* | class:int]
 word cls-at + u8@ byte-class dup 0 != g_big @ and if drop 1 end end
 
-#word-fwd [*, addr, len | p] -> [* | p]
 # The start of the next word (w): past the word at p, then past spaces,
 # stopping at an empty line.
+[*, addr:ptr, len:int | p:int] -> [* | p:int]
 word word-fwd
     let a n p in
         p n >= if n ret end
@@ -3287,9 +3287,9 @@ word word-fwd
     end
 end
 
-#word-end [*, addr, len | p] -> [* | p]
 # The end of the word (e): the last character of the next word's run (its
 # first byte).
+[*, addr:ptr, len:int | p:int] -> [* | p:int]
 word word-end
     let a n p in
         1 p+!
@@ -3304,8 +3304,8 @@ word word-end
     end
 end
 
-#word-back [*, addr, len | p] -> [* | p]
 # The start of the word before (b).
+[*, addr:ptr, len:int | p:int] -> [* | p:int]
 word word-back
     let a n p in
         p 0 <= if 0 ret end
@@ -3319,8 +3319,8 @@ word word-back
     end
 end
 
-#words-in [*, lo, hi | how] -> [* | pos]
 # m-words's work on the text from lo to hi.
+[*, lo:int, hi:int | how:int] -> [* | pos:any]
 word words-in
     let lo hi how in
         lo hi lo - slice cpos lo - dup
@@ -3348,8 +3348,8 @@ word words-in
     end
 end
 
-#m-words [* | how] -> [* | pos]
 # w (0), e (1) or b (2), count times, over the whole text.
+[* | how:int] -> [* | pos:any]
 word m-words
     # (the lines around the cursor, as far as the count could go; the
     # whole text when the words run off them)
@@ -3365,8 +3365,8 @@ word m-words
     end
 end
 
-#m-w [*] -> [* | pos]
 # w; cw is ce on a word.
+[*] -> [* | pos:any]
 word m-w
     g_op @ 99 == if
         cpos ctb swap tb_byte byte-class 0 != if g_big @ 1 m-words-big ret end
@@ -3374,11 +3374,11 @@ word m-w
     0 m-words
 end
 
-#m-words-big [*, big | how] -> [* | pos]
+[*, big:any | how:int] -> [* | pos:any]
 word m-words-big swap g_big! m-words end
 
-#char-start-at [*, addr | p] -> [* | p]
 # The start of the UTF-8 character whose byte p is.
+[*, addr:ptr | p:int] -> [* | p:int]
 word char-start-at
     let a p in
         while p 0 > and-if a p + u8@ 192 band 128 == end do -1 p+! end
@@ -3386,10 +3386,10 @@ word char-start-at
     end
 end
 
-#find-char [*, how | char] -> [* | pos]
 # On the line: the count'th char after the cursor (f: 0), before it (F:
 # 1), before that one (t: 2), after the one before (T: 3); -1 for none.
 # Characters, not bytes: f finds a non-ASCII one too.
+[*, how:any | char:int] -> [* | pos:any]
 word find-char
     let how ch in
         g_last_f how ! g_last_fc ch !
@@ -3421,16 +3421,16 @@ word find-char
     end
 end
 
-#f-char [* | key] -> [*]
 # The character after f F t T: the motion goes on with it.
+[* | key:int] -> [*]
 word f-char g_charq_arg @ swap find-char motion-finish end
 
-#m-fchar [* | how] -> [* | pos]
 # f F t T: wait for the character.
+[* | how:int] -> [* | pos:int]
 word m-fchar g_charq_arg! g_charq &f-char ! -2 end
 
-#m-repeat-f [* | reverse] -> [* | pos]
 # ; (0) and , (1): the last f F t T again (the other way for ,).
+[* | reverse:int] -> [* | pos:any]
 word m-repeat-f
     g_last_fc @ 0 == if drop -1 ret end
     if g_last_f @ 1 bxor else g_last_f @ end
@@ -3441,8 +3441,8 @@ word m-repeat-f
     end
 end
 
-#m-match [*] -> [* | pos]
 # %: the bracket matching the one at the cursor or after it on the line.
+[*] -> [* | pos:int]
 word m-match
     g_mkind MK_INCL !
     ctb tb_text cpos cline lend
@@ -3472,8 +3472,8 @@ word m-match
     end
 end
 
-#m-para [* | dir] -> [* | pos]
 # } (1) and { (-1): the next or previous empty line.
+[* | dir:int] -> [* | pos:any]
 word m-para
     cline
     let d l in
@@ -3488,8 +3488,8 @@ word m-para
     end
 end
 
-#m-screen [* | where] -> [* | pos]
 # H (0), M (1), L (2): a line of the window.
+[* | where:int] -> [* | pos:any]
 word m-screen
     g_mkind MK_LINE !
     g_win @ Win.top@ g_win @ Win.h@ nlines g_win @ Win.top@ - min
@@ -3512,8 +3512,8 @@ end
 
 global g_vre_err                # 1 when the last translation failed (\zs \ze)
 
-#vre-class [* | c] -> [*, addr | len]
 # What \c is as a regex: a class or a boundary (0 0 for none).
+[* | c:int] -> [*, addr:ptr|0 | len:int]
 word vre-class
     dup is? [115 | 83 | 100 | 68 | 119 | 87] if
         drop 0 0 ret
@@ -3541,8 +3541,8 @@ word vre-class
     drop 0 0
 end
 
-#vre-lit [*, sb | c] -> [* | sb]
 # The byte as itself (a backslash before the regex's operators).
+[*, sb:ptr | c:int] -> [* | sb:ptr]
 word vre-lit
     let sb c in
         "\\.^$|?*+()[]{}" c index_of_byte 0 >= if sb 92 strbuf_append_char drop end
@@ -3550,8 +3550,8 @@ word vre-lit
     end
 end
 
-#vre-posix [*, addr | len] -> [*, addr | len]
 # A [:name:] class's bytes, for inside a set (0 0 for a name not known).
+[*, addr:ptr | len:int] -> [*, addr:ptr|0 | len:int]
 word vre-posix
     let a n in
         a n "[:alpha:]" streq if "A-Za-z" ret end
@@ -3567,9 +3567,9 @@ word vre-posix
     end
 end
 
-#vre-set [*, sb, addr, len | i] -> [* | i]
 # The set [...] at i copied (its [:name:] classes as bytes); where it
 # ends.  -1 when it does not end: the [ is a byte then.
+[*, sb:ptr, addr:ptr, len:int | i:int] -> [* | i:int]
 word vre-set
     let sb a n i in
         i 1 +
@@ -3616,9 +3616,9 @@ word vre-set
     end
 end
 
-#vre-count [*, sb, addr, len, i | lazy_ok] -> [* | i]
 # A count {n,m} from i (after its {; \} or } ends it), as a regex's: {-...}
 # the fewest, {} any number.  -1 when it does not end.
+[*, sb:ptr, addr:ptr, len:int, i:int | lazy_ok:int] -> [* | i:int]
 word vre-count
     drop
     let sb a n i in
@@ -3642,14 +3642,14 @@ word vre-count
     end
 end
 
-#vre-op? [* | c] -> [* | flag]
 # Whether c is one of the operators very magic writes bare and magic with
 # a backslash.
+[* | c:int] -> [* | bool]
 word vre-op? "()|+?=" rot index_of_byte 0 >= end
 
-#vre [*, addr | len] -> [*, addr, len | icase]
 # The vim pattern as a regex (a new string); icase 1 for \c, 2 for \C, 0
 # for neither.  0 0 0 and g_vre_err set for a pattern it cannot take.
+[*, addr:ptr | len:int] -> [*, addr:ptr|0, len:int | icase:int]
 word vre
     0 g_vre_err!
     let a n in
@@ -3733,8 +3733,8 @@ word vre
     end
 end
 
-#vre-compile [*, addr, len | flags] -> [* | re]
 # The vim pattern compiled (0: pat-error says why).
+[*, addr:ptr, len:int | flags:int] -> [* | re:ptr|0]
 word vre-compile
     let a n f in
         a n vre
@@ -3748,16 +3748,16 @@ word vre-compile
     end
 end
 
-#pat-error [*] -> [*, addr | len]
 # Why the last pattern did not compile.
+[*] -> [*, addr:ptr | len:int]
 word pat-error
     g_vre_err @ if "\\zs and \\ze are not supported" ret end
     regex_error
 end
 
-#search-flags [*, addr | len] -> [* | flags]
 # How a search's pattern is compiled: ^ and $ at each line; case ignored
 # with ignorecase, but for a pattern with a capital in it with smartcase.
+[*, addr:ptr | len:int] -> [* | flags:int]
 word search-flags
     let a n in
         REGEX_MULTILINE
@@ -3768,9 +3768,9 @@ word search-flags
     end
 end
 
-#line-last-match [*, re, text, text_len, line | limit] -> [* | pos]
 # The last match on the line (the text the buffer's) starting before
 # limit; -1 for none.  Only the line is searched (and its newline).
+[*, re:ptr, text:ptr, text_len:int, line:int | limit:int] -> [* | pos:int]
 word line-last-match
     let re t tn l lim in
         l lstart l lend 1 + tn min -1
@@ -3789,9 +3789,9 @@ word line-last-match
     end
 end
 
-#search-back [*, re | pos] -> [*, pos | wrapped]
 # The match before pos, line by line back from its line, round the start
 # to the last of all (wrapped 1); -1 for none.
+[*, re:ptr | pos:int] -> [*, pos:int | wrapped:int]
 word search-back
     ctb tb_text
     let re p t tn in
@@ -3816,9 +3816,9 @@ word search-back
     end
 end
 
-#search-from [*, pos | dir] -> [* | pos]
 # The next match of the last search from pos (forward: after it; back:
 # before it), round the end; -1 for none.
+[*, pos:int | dir:int] -> [* | pos:int]
 word search-from
     let p d in
         g_search @ strbuf_len 0 == if "no search yet" say-err -1 ret end
@@ -3841,8 +3841,8 @@ word search-from
     end
 end
 
-#m-search-next [* | reverse] -> [* | pos]
 # n (0) and N (1).
+[* | reverse:int] -> [* | pos:int]
 word m-search-next
     g_sdir @ swap if neg end cpos
     let d p in
@@ -3853,8 +3853,8 @@ word m-search-next
     end
 end
 
-#m-search [* | dir] -> [* | pos]
 # / (1) and ? (-1): the command line, then the search.
+[* | dir:int] -> [* | pos:int]
 word m-search
     g_cmdkind over 0 > if 47 else 63 end !
     g_sdir!
@@ -3865,8 +3865,8 @@ word m-search
     -2
 end
 
-#word-under [*] -> [*, addr | len]
 # The word at the cursor, a new string ("" for none).
+[*] -> [*, addr:ptr | len:int]
 word word-under
     ctb tb_text cpos
     let a n p in
@@ -3883,8 +3883,8 @@ word word-under
     end
 end
 
-#regex-quote [*, addr | len] -> [*, addr | len]
 # The text as a vim pattern matching it, a new string.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word regex-quote
     let a n in
         n 2 * strbuf_new
@@ -3897,8 +3897,8 @@ word regex-quote
     end
 end
 
-#m-star [* | dir] -> [* | pos]
 # * (1) and # (-1): the word at the cursor searched as a word.
+[* | dir:int] -> [* | pos:int]
 word m-star
     word-under
     let d a n in
@@ -3914,8 +3914,8 @@ word m-star
     end
 end
 
-#mark-of [* | char] -> [* | pos]
 # Where the mark a-z of the buffer is, -1 for none.
+[* | char:int] -> [* | pos:any]
 word mark-of
     # ('' and ``: before the last jump)
     dup is? [39 | 96] if drop ctx-mark ret end
@@ -3935,9 +3935,9 @@ word mark-of
     tb_mark_pos
 end
 
-#mark-char [* | key] -> [*]
 # The character after ' or `: to the mark (its line's first non-blank
 # for ').
+[* | key:int] -> [*]
 word mark-char
     mark-of
     dup 0 < if drop "mark not set" say-err reset-op ret end
@@ -3945,13 +3945,13 @@ word mark-char
     motion-finish
 end
 
-#tb-cls [* | pos] -> [* | class]
 # byte-class of the text's byte (a WORD's: 1 for any but space with gE).
+[* | pos:int] -> [* | class:int]
 word tb-cls ctb swap tb_byte byte-class dup 0 != g_big @ and if drop 1 end end
 
-#m-word-end-back [*] -> [* | pos]
 # ge and gE: back to the end of the word before (count times; an empty
 # line is one).
+[*] -> [* | pos:int]
 word m-word-end-back
     cpos
     count1 for
@@ -3981,9 +3981,9 @@ word m-word-end-back
     g_mkind MK_INCL !
 end
 
-#ctx-mark [*] -> [* | pos]
 # '' and ``: where the cursor was before the last jump in the buffer (the
 # latest place on the jump list on another line); -1 for none.
+[*] -> [* | pos:any]
 word ctx-mark
     jump-count for j in
         j jump-count 1 - swap - jump-at
@@ -3994,16 +3994,16 @@ word ctx-mark
     -1
 end
 
-#m-mark [* | how] -> [* | pos]
+[* | how:int] -> [* | pos:int]
 word m-mark g_charq_arg! g_charq &mark-char ! -2 end
 
 # ---------------------------------------------------------------------------
 #  Normal mode's commands
 # ---------------------------------------------------------------------------
 
-#ins-count-begin [*, pos | kind] -> [*]
 # A count before i a I A o O: where typing begins kept (kind 0 text, 1
 # lines), the text typed then put count times at Esc.
+[*, pos:int | kind:int] -> [*]
 word ins-count-begin
     g_ins_mark @ if ctb g_ins_mark @ tb_mark_free 0 g_ins_mark! end
     count1 mc? if drop 1 end g_ins_count!
@@ -4011,8 +4011,8 @@ word ins-count-begin
     g_ins_count @ 1 > if ctb swap 0 tb_mark_new g_ins_mark! else drop end
 end
 
-#ins-count-end [*] -> [*]
 # Esc after a count: the text typed put count-1 more times.
+[*] -> [*]
 word ins-count-end
     g_ins_mark @ 0 == if 0 g_ins_count! ret end
     g_ins_mark @ tb_mark_pos
@@ -4037,8 +4037,8 @@ word ins-count-end
     end
 end
 
-#insert-pos [* | how] -> [* | pos]
 # Where i (0) a (1) I (2) A (3) begin typing.
+[* | how:int] -> [* | pos:any]
 word insert-pos
     let h in
         h 0 == if cpos ret end
@@ -4048,15 +4048,15 @@ word insert-pos
     end
 end
 
-#c-insert [* | how] -> [*]
 # i (0) a (1) I (2) A (3); with a count the text typed that many times.
+[* | how:int] -> [*]
 word c-insert
     insert-pos dup 0 ins-count-begin enter-insert
 end
 
-#fold-end-line [*, line | last] -> [* | line]
 # The line, or for one in a closed fold the fold's last line (last 1) or
 # its first (0).
+[*, line:int | last:int] -> [* | line:int]
 word fold-end-line
     let l last in
         cbuf l fold-closed-at
@@ -4064,9 +4064,9 @@ word fold-end-line
     end
 end
 
-#c-open [* | below] -> [*]
 # o (1) and O (0): a new line below or above, indented as this one (on a
 # closed fold: below or above the fold).
+[* | below:int] -> [*]
 word c-open
     cline indent-of
     let b ia in_ in
@@ -4094,13 +4094,13 @@ word c-open
     end
 end
 
-#c-op-motion [*, op | q] -> [*]
 # The operator on the motion (x is d and l).
+[*, op:int | q:Quot] -> [*]
 word c-op-motion swap start-op run-motion end
 
-#c-paste [* | after] -> [*]
 # p (1) and P (0): the register's text after or before the cursor (its
 # lines below or above the cursor's).
+[* | after:int] -> [*]
 word c-paste
     reg-get
     let af a n l in
@@ -4140,8 +4140,8 @@ word c-paste
     end
 end
 
-#c-undo [* | redo] -> [*]
 # u (0) and Ctrl-R (1), count times.
+[* | redo:int] -> [*]
 word c-undo
     let r in
         0
@@ -4155,8 +4155,8 @@ word c-undo
     end
 end
 
-#ago [*, strbuf | seconds] -> [* | strbuf]
 # How long ago a time was (seconds since 1970), appended: "12 s ago".
+[*, strbuf:ptr | seconds:int] -> [* | strbuf:ptr]
 word ago
     realtime drop swap - 0 max
     let sb t in
@@ -4167,8 +4167,8 @@ word ago
     end
 end
 
-#say-change [*] -> [*]
 # The change the text is at, as the message: its number and when.
+[*] -> [*]
 word say-change
     ctb tb_undo_seq
     let k in
@@ -4180,9 +4180,9 @@ word say-change
     end
 end
 
-#undo-steps [*, n | dir] -> [*]
 # n steps back (dir -1) or on (1) in the order the changes were made, on
 # whichever branch (g- g+, :earlier, :later).
+[*, n:int | dir:int] -> [*]
 word undo-steps
     let n d in
         0
@@ -4192,12 +4192,12 @@ word undo-steps
     end
 end
 
-#c-undo-step [* | dir] -> [*]
 # g- (-1) and g+ (1), count times.
+[* | dir:int] -> [*]
 word c-undo-step count1 swap undo-steps end
 
-#undo-at-time [* | seconds] -> [*]
 # To the last change made at or before the time (seconds since 1970).
+[* | seconds:int] -> [*]
 word undo-at-time
     # (before the text was opened: the text as opened)
     ctb swap tb_undo_at_time 0 max
@@ -4208,9 +4208,9 @@ word undo-at-time
     end
 end
 
-#ex-earlier-later [* | dir] -> [*]
 # :earlier and :later: N steps (1 without N), or Ns, Nm, Nh, Nd: the
 # text as it was that long before the change it is at (or after it).
+[* | dir:int] -> [*]
 word ex-earlier-later
     ex-arg
     let d a n in
@@ -4229,9 +4229,9 @@ word ex-earlier-later
     end
 end
 
-#ex-undolist [*] -> [*]
 # :undolist: the last change of each branch of the undo tree, oldest
 # first: its number, the changes from the text as opened, when.
+[*] -> [*]
 word ex-undolist
     ctb tb_undo_leaves
     let ls in
@@ -4254,8 +4254,8 @@ word ex-undolist
     end
 end command "undolist"
 
-#c-join [*] -> [*]
 # J: count lines (two at least) joined, a space between them.
+[*] -> [*]
 word c-join
     count1 1 - 1 max
     for
@@ -4273,8 +4273,8 @@ word c-join
     clamp-normal
 end
 
-#c-replace-char [* | key] -> [*]
 # The character after r: replaces count characters.
+[* | key:int] -> [*]
 word c-replace-char
     let k in
         k TUI_KEY_ESC == if ret end
@@ -4302,8 +4302,8 @@ word c-replace-char
     end
 end
 
-#c-tilde [*] -> [*]
 # ~: the case of count characters swapped, the cursor after them.
+[*] -> [*]
 word c-tilde
     cpos dup count1 for next-char end
     let p e in
@@ -4312,9 +4312,9 @@ word c-tilde
     end
 end
 
-#c-scroll-lines [* | down] -> [*]
 # Ctrl-E (1) and Ctrl-Y (0): the window's text count lines up or down,
 # the cursor kept in it.
+[* | down:int] -> [*]
 word c-scroll-lines
     scroll-to-cursor
     let d in
@@ -4336,9 +4336,9 @@ word c-scroll-lines
     end
 end
 
-#c-scroll [* | how] -> [*]
 # Ctrl-D (0) Ctrl-U (1) Ctrl-F (2) Ctrl-B (3): half a window or a window,
 # the cursor moving as much.
+[* | how:int] -> [*]
 word c-scroll
     let h in
         g_win @ Win.h@
@@ -4351,9 +4351,9 @@ word c-scroll
     end
 end
 
-#c-z [* | how] -> [*]
 # zz (0) zt (1) zb (2): the cursor's line in the middle, at the top, at
 # the bottom.
+[* | how:int] -> [*]
 word c-z
     let h in
         cline
@@ -4363,8 +4363,8 @@ word c-z
     end
 end
 
-#c-visual [* | mode] -> [*]
 # v and V: visual mode, or out of it, or the other kind.
+[* | mode:int] -> [*]
 word c-visual
     let m in
         g_mode @ m == if visual-end clamp-normal ret end
@@ -4373,8 +4373,8 @@ word c-visual
     end
 end
 
-#visual-end [*] -> [*]
 # Out of visual mode.
+[*] -> [*]
 word visual-end
     # (the selection kept: '< and '>, gv)
     g_vanchor @ visual? and if
@@ -4391,8 +4391,8 @@ word visual-end
     visual? if g_mode M_NORMAL ! end
 end
 
-#c-gv [*] -> [*]
 # gv: the last selection again.
+[*] -> [*]
 word c-gv
     cbuf Buf.marks@
     let m in
@@ -4404,8 +4404,8 @@ word c-gv
     end
 end
 
-#v-op [* | op] -> [*]
 # An operator on the selection.
+[* | op:int] -> [*]
 word v-op
     dup 122 == g_mode @ M_VBLOCK == and if
         drop g_vanchor @ tb_mark_pos line-of cline visual-end fold-create ret
@@ -4423,24 +4423,24 @@ word v-op
     end
 end
 
-#pos-col [* | pos] -> [* | col]
 # The column of the character at pos.
+[* | pos:int] -> [* | col:int]
 word pos-col
     dup line-of dup ltext rot lstart
     let p a n ls in a n p ls - off-col a n str_free end
 end
 
-#pos-col-end [* | pos] -> [* | col]
 # The column after the character at pos (one past its start on an empty
 # line or at the line's end).
+[* | pos:int] -> [* | col:int]
 word pos-col-end
     dup pos-col swap dup next-char
     2dup == if 2drop 1 + else nip pos-col nip end
 end
 
-#blk-rect [*] -> [*, line1, line2, col1 | col2]
 # Visual block's lines (first, last) and columns (from, to: not included;
 # a large number when $ took it to each line's end).
+[*] -> [*, line1:any, line2:any, col1:any | col2:any]
 word blk-rect
     g_vanchor @ tb_mark_pos cpos
     let a b in
@@ -4450,9 +4450,9 @@ word blk-rect
     end
 end
 
-#blk-span [*, line, col1 | col2] -> [*, start | end]
 # The line's characters between the columns: their positions (the same
 # one twice when the line is too short).
+[*, line:int, col1:int | col2:int] -> [*, start:any | end:any]
 word blk-span
     let l c1 c2 in
         l ltext l lstart
@@ -4464,9 +4464,9 @@ word blk-span
     end
 end
 
-#blk-text [*] -> [*, addr | len]
 # The block's text: its lines' parts, a newline after each but the last
 # (a new string).
+[*] -> [*, addr:ptr | len:int]
 word blk-text
     blk-rect
     let l1 l2 c1 c2 in
@@ -4483,13 +4483,13 @@ word blk-text
     end
 end
 
-#blk-yank [*] -> [*]
 # The block's text into the register, as a block.
+[*] -> [*]
 word blk-yank blk-text let ta tn in ta tn 2 reg-set ta tn str_free end end
 
-#blk-delete [*] -> [*]
 # The block's text deleted from each of its lines (into the register,
 # as a block), the cursor at its top left.
+[*] -> [*]
 word blk-delete
     blk-yank
     blk-rect
@@ -4501,9 +4501,9 @@ word blk-delete
     end
 end
 
-#col-pos-pad [*, line, col | pad] -> [* | pos]
 # The position at the column on the line; a line too short for it padded
 # with spaces up to it (pad 1), or -1 (pad 0).
+[*, line:int, col:int | pad:int] -> [* | pos:any]
 word col-pos-pad
     let l c pad in
         l ltext l lstart
@@ -4521,10 +4521,10 @@ word col-pos-pad
     end
 end
 
-#bi-start [*, line1, line2, col, pad | pos] -> [*]
 # Insert mode at pos, for an insert on many lines: what is typed there
 # goes on lines line1 to line2 too, at the column (-1: each line's end)
 # when Esc ends it.
+[*, line1:any, line2:any, col:int, pad:int | pos:int] -> [*]
 word bi-start
     let l1 l2 c pad p in
         1 g_bi! g_bi_l1 l1 ! g_bi_l2 l2 ! g_bi_col c ! g_bi_pad pad ! 0 g_bi_first!
@@ -4533,9 +4533,9 @@ word bi-start
     end
 end
 
-#bi-finish [*] -> [*]
 # Esc after an insert on many lines: the text typed on the first line
 # (none when it went past it) on the others too.
+[*] -> [*]
 word bi-finish
     0 g_bi!
     g_bi_start @ tb_mark_pos
@@ -4560,9 +4560,9 @@ word bi-finish
     end
 end
 
-#blk-op [* | op] -> [*]
 # An operator on visual block's selection: d y c ~ U u on each line's
 # part, > and < on its lines.
+[* | op:int] -> [*]
 word blk-op
     let op in
         blk-rect
@@ -4588,11 +4588,11 @@ word blk-op
     end
 end
 
-#v-insert [* | append] -> [*]
 # I (0) and A (1) in visual mode: an insert on each of the selection's
 # lines, before the block (I) or after it (A, at each line's end after
 # $); for lines and characters at each line's first non-blank (I) or its
 # end (A).
+[* | append:int] -> [*]
 word v-insert
     let ap in
         g_mode @ M_VBLOCK == if
@@ -4625,13 +4625,13 @@ word v-insert
     end
 end
 
-#sel-lines [*] -> [*, first | last]
 # The lines the selection is on (visual mode).
+[*] -> [*, first:any | last:any]
 word sel-lines g_vanchor @ tb_mark_pos line-of cline 2dup min -rot max end
 
-#sel-span [* | line] -> [*, start | end]
 # The selection's part of the line (not its newline): visual block's
 # columns, or the characters or lines selected.
+[* | line:int] -> [*, start:any | end:any]
 word sel-span
     let l in
         g_mode @ M_VBLOCK == if blk-rect let l1 l2 c1 c2 in l c1 c2 blk-span end ret end
@@ -4640,8 +4640,8 @@ word sel-span
     end
 end
 
-#v-replace-char [* | key] -> [*]
 # r{c} in visual mode: each character selected replaced (newlines kept).
+[* | key:int] -> [*]
 word v-replace-char
     let k in
         k is? [TUI_KEY_ESC | TUI_KEY_ENTER] if visual-end clamp-normal ret end
@@ -4673,9 +4673,9 @@ word v-replace-char
     end
 end
 
-#blk-other-col [*] -> [*]
 # O in visual block mode: the cursor to the other end of its line of the
 # block (the anchor to the cursor's column).
+[*] -> [*]
 word blk-other-col
     g_mode @ M_VBLOCK != if v-other ret end
     g_vanchor @ tb_mark_pos
@@ -4686,9 +4686,9 @@ word blk-other-col
     end
 end
 
-#blk-paste [*] -> [*]
 # p in visual block mode: the block replaced by the register (which gets
 # the block).
+[*] -> [*]
 word blk-paste
     reg-get
     let a n l in
@@ -4707,10 +4707,10 @@ word blk-paste
     end
 end
 
-#paste-block [*, addr, len | after] -> [*]
 # A block's text (lines between newlines) pasted at the cursor's column
 # (after the cursor's character: after 1), a part on each line from the
 # cursor's, lines added at the end and lines too short padded.
+[*, addr:ptr, len:int | after:int] -> [*]
 word paste-block
     let a n af in
         cline af if cpos pos-col-end else cur-col end
@@ -4727,16 +4727,16 @@ word paste-block
     end
 end
 
-#v-other [*] -> [*]
 # o in visual mode: the cursor to the selection's other end.
+[*] -> [*]
 word v-other
     g_vanchor @ tb_mark_pos cpos
     let a b in g_vanchor @ b tb_mark_set a cpos! set-want end
 end
 
-#v-paste [*] -> [*]
 # p in visual mode: the selection replaced by the register (which gets the
 # text replaced).
+[*] -> [*]
 word v-paste
     g_mode @ M_VBLOCK == if blk-paste ret end
     reg-get
@@ -4769,14 +4769,14 @@ word v-paste
     end
 end
 
-#count-key? [* | key] -> [* | flag]
 # Whether the key is a count's digit (0 only after another).
+[* | key:int] -> [* | bool]
 word count-key? is? [48..57] end
 
-#dot-keys [*, keys | count] -> [* | keys]
 # The last change's keys with the count in place of theirs (a new
 # dyn_arr): the digits before the command, after a register ("x), and
 # after an operator (d c y < > =) taken out, the count put first.
+[*, keys:ptr | count:int] -> [* | keys:ptr]
 word dot-keys
     let ks n in
         16 da_new 0 0
@@ -4814,8 +4814,8 @@ word dot-keys
     end
 end
 
-#c-dot [*] -> [*]
 # .: the last change's keys again; a count given replaces the change's.
+[*] -> [*]
 word c-dot
     g_indot @ if ret end
     1 g_isdot!
@@ -4833,8 +4833,8 @@ word c-dot
     end
 end
 
-#macro-char [* | key] -> [*]
 # The register after q: records the keys into it.
+[* | key:int] -> [*]
 word macro-char
     reg-index
     dup 1 < over 26 > or if drop reset-op ret end
@@ -4842,8 +4842,8 @@ word macro-char
     g_macro_keys @ da_clear drop
 end
 
-#c-q [*] -> [*]
 # q: the recording ends, or one starts (with the register next).
+[*] -> [*]
 word c-q
     g_macro @ if
         # (the q that ends it is not part of it)
@@ -4855,9 +4855,9 @@ word c-q
     g_charq &macro-char !
 end
 
-#play-char [* | key] -> [*]
 # The register after @ (@ again: the last one played): its keys, count
 # times.
+[* | key:any] -> [*]
 word play-char
     # (@: the last command line; @@ after it again)
     dup 64 == g_last_macro @ 99 == and if drop 58 end
@@ -4880,38 +4880,38 @@ word play-char
     end
 end
 
-#mark-set-char [* | key] -> [*]
 # The letter after m: the mark at the cursor.
+[* | key:int] -> [*]
 word mark-set-char
     dup 97 < over 122 > or if drop ret end
     cpos mark-set-at
 end
 
-#mark-set-at [*, char | pos] -> [*]
 # Mark a-z at the position.
+[*, char:int | pos:int] -> [*]
 word mark-set-at
     swap 97 - 8 * cbuf Buf.marks@ +
     dup @ if dup @ ctb swap tb_mark_free end
     ctb rot 0 tb_mark_new !
 end
 
-#reg-char [* | key] -> [*]
 # The register after ": the next command uses it (A-Z: appended to).
+[* | key:int] -> [*]
 word reg-char
     dup is? [65..90] g_regapp!
     reg-index dup 0 < if drop reset-op ret end
     g_regsel!
 end
 
-#c-cmdline [*] -> [*]
 # :.
+[*] -> [*]
 word c-cmdline
     58 g_cmdkind! g_cmd @ "" tui_input_set g_mode @ g_charq_arg! g_mode M_CMD !
     g_hist @ strlist_len g_hist_at!
 end
 
-#win-at [*, row | col] -> [* | win]
 # The window with the cell (its text or its status line), 0 for none.
+[*, row:int | col:int] -> [* | win:Win|0]
 word win-at
     let r c in
         g_wins @ da_len for j in
@@ -4925,16 +4925,16 @@ word win-at
     end
 end
 
-#user-split [* | kind] -> [*]
 # Ctrl-W s and v: the window split, the buffer in both (refused when there
 # is no room for two).
+[* | kind:int] -> [*]
 word user-split
     dup win-room? not if drop "not enough room" say-err ret end
     cbuf win-split
 end
 
-#ctrlw-char [* | key] -> [*]
 # The key after Ctrl-W.
+[* | key:int] -> [*]
 word ctrlw-char
     # (the windows' places as they are now: keys typed ahead come before a draw)
     layout-all
@@ -4976,12 +4976,12 @@ end
 #  Insert mode
 # ---------------------------------------------------------------------------
 
-#ins-text [*, addr | len] -> [*]
 # Types the text at the cursor.
+[*, addr:ptr | len:int] -> [*]
 word ins-text let a n in cpos dup a n ins n + cpos! end end
 
-#ins-newline [*] -> [*]
 # Enter: a new line, indented as this one (autoindent, not while pasting).
+[*] -> [*]
 word ins-newline
     cline indent-of
     ai-drop
@@ -4992,10 +4992,10 @@ word ins-newline
     end
 end
 
-#ins-backspace [*] -> [*]
 # Backspace: the character before the cursor deleted (the line joined to
 # the one above at its start); in indentation of spaces, back to the tab
 # stop before with expandtab.
+[*] -> [*]
 word ins-backspace
     cpos
     let p in
@@ -5022,16 +5022,16 @@ word ins-backspace
     end
 end
 
-#ins-tab [*] -> [*]
 # Tab: spaces to the next stop of sw columns (expandtab), or a tab.
+[*] -> [*]
 word ins-tab
     g_expand @ not g_pasting @ or if "\t" ins-text ret end
     " " g_sw @ cur-col g_sw @ % - str_repeat
     2dup ins-text str_free
 end
 
-#ins-word-back [*] -> [*]
 # Ctrl-W: the word before the cursor deleted.
+[*] -> [*]
 word ins-word-back
     cpos cline lstart
     let p ls in
@@ -5045,16 +5045,16 @@ word ins-word-back
     end
 end
 
-#name-byte-in? [*, buf | byte] -> [* | flag]
 # Whether the byte goes on a word completion completes: in an L2 file
 # anything but a space (an L2 name), else a letter, digit, _ or a byte
 # past ASCII.
+[*, buf:Buf | byte:int] -> [* | bool]
 word name-byte-in?
     byte-class swap l2-file? if 0 != else 1 == end
 end
 
-#cmp-prefix-start [*] -> [* | pos]
 # Where the word being typed (before the cursor) starts.
+[*] -> [* | pos:int]
 word cmp-prefix-start
     cline lstart cpos
     let ls p in
@@ -5063,9 +5063,9 @@ word cmp-prefix-start
     end
 end
 
-#cmp-add [*, sm, sl, addr, len, prefix | prefix_len] -> [*, sm | sl]
 # The word on the list (once) when it starts with the prefix and is
 # longer.
+[*, sm:ptr, sl:ptr, addr:ptr, len:int, prefix:ptr | prefix_len:int] -> [*, sm:ptr | sl:ptr]
 word cmp-add
     let sm sl a n pa pn in
         n pn > and-if a n pa pn starts_with? end if
@@ -5078,8 +5078,8 @@ word cmp-add
     end
 end
 
-#cmp-words [*, sm, sl, buf, prefix | prefix_len] -> [*, sm | sl]
 # The words of the buffer's text that complete the prefix, on the list.
+[*, sm:ptr, sl:ptr, buf:Buf, prefix:ptr | prefix_len:int] -> [*, sm:ptr | sl:ptr]
 word cmp-words
     let sm sl b pa pn in
         b Buf.tb@ tb_text
@@ -5102,10 +5102,10 @@ word cmp-words
     end
 end
 
-#cmp-candidates [*, prefix | prefix_len] -> [* | sl]
 # What completes the prefix: the current buffer's words, the other
 # buffers', then (in an L2 file) the names the analysis knows (the
 # stdlib's and the imports'): a list of new strings.
+[*, prefix:ptr | prefix_len:int] -> [* | sl:ptr]
 word cmp-candidates
     let pa pn in
         64 smap_new strlist_new
@@ -5131,10 +5131,10 @@ word cmp-candidates
     end
 end
 
-#ana-quick [*] -> [* | ok]
 # The current L2 buffer's analysis, made again for a text that changed
 # only when it is small (else the one there is, a little old): 1 when
 # there is one of the buffer.
+[*] -> [* | ok:bool]
 word ana-quick
     cbuf l2-file? not if 0 ret end
     ctb tb_len 100000 < if analyse ret end
@@ -5142,9 +5142,9 @@ word ana-quick
     analyse
 end
 
-#cmp-show [*] -> [*]
 # The candidate chosen (what was typed for -1) in the text, the cursor
 # after it.
+[*] -> [*]
 word cmp-show
     g_cmp_i @ 0 < if g_cmp_typed @ strbuf_str else g_cmp @ g_cmp_i @ strlist_get end
     let a n in
@@ -5153,8 +5153,8 @@ word cmp-show
     end
 end
 
-#cmp-end [*] -> [*]
 # Completion over: what is in the text stays.
+[*] -> [*]
 word cmp-end
     lsp-cmp-free
     g_cmp @ 0 == if ret end
@@ -5162,9 +5162,9 @@ word cmp-end
     g_cmp @ strlist_free 0 g_cmp!
 end
 
-#cmp-step [* | dir] -> [*]
 # Ctrl-N (1) and Ctrl-P (-1): the next or the one before of the
 # candidates (round through what was typed), a completion started first.
+[* | dir:int] -> [*]
 word cmp-step
     let d in
         g_cmp @ 0 == if
@@ -5192,9 +5192,9 @@ word cmp-step
     end
 end
 
-#ins-complete [* | dir] -> [*]
 # Ctrl-N (1) and Ctrl-P (-1) in insert mode: the language server's
 # completion when the buffer has one that completes, else the words'.
+[* | dir:int] -> [*]
 word ins-complete
     let d in
         cbuf "completionProvider" lsp-cap
@@ -5203,10 +5203,10 @@ word ins-complete
     end
 end
 
-#cmp-key [* | key] -> [* | done]
 # A key while a completion runs: Ctrl-N, Ctrl-P another candidate,
 # Ctrl-Y keeps the one chosen, Ctrl-E puts back what was typed (1 for
 # those); any other key keeps it and goes on as typed (0).
+[* | key:any] -> [* | done:int]
 word cmp-key
     let k in
         k 14 == if 1 cmp-step 1 ret end
@@ -5217,9 +5217,9 @@ word cmp-key
     end
 end
 
-#insert-hint [*] -> [*, addr | len]
 # In an L2 file: the word before the cursor (or being typed) and its
 # effect, as the analysis knows it (a new string; "" for none).
+[*] -> [*, addr:ptr | len:int]
 word insert-hint
     cbuf l2-file? not if "" str_copy ret end
     g_ana_buf @ cbuf != if "" str_copy ret end
@@ -5247,8 +5247,8 @@ word insert-hint
     end
 end
 
-#reg-text [* | key] -> [*, addr, len | ok]
 # The register a key names (Ctrl-R's), borrowed: ok 0 for none.
+[* | key:int] -> [*, addr:ptr|0, len:int | ok:bool]
 word reg-text
     reg-index dup 0 < if drop 0 0 0 ret end
     g_regsel @ swap g_regsel!
@@ -5257,8 +5257,8 @@ word reg-text
     1
 end
 
-#ins-register [* | key] -> [*]
 # Ctrl-R {register} in insert mode: its text typed in.
+[* | key:int] -> [*]
 word ins-register
     reg-text not if 2drop ret end
     let a n in
@@ -5266,9 +5266,9 @@ word ins-register
     end
 end
 
-#cmd-register [* | key] -> [*]
 # Ctrl-R {register} on the command line: its text (its first line) put at
 # the cursor; Ctrl-R Ctrl-W the word under the cursor.
+[* | key:int] -> [*]
 word cmd-register
     dup 23 == if
         drop
@@ -5284,8 +5284,8 @@ word cmd-register
     end
 end
 
-#cmd-type [*, addr | len] -> [*]
 # The text typed on the command line, at its cursor.
+[*, addr:ptr | len:int] -> [*]
 word cmd-type
     let a n in
         0
@@ -5301,17 +5301,16 @@ word cmd-type
     end
 end
 
-#insert-key [* | key] -> [*]
-#ins-word-key? [* | key] -> [* | flag]
 # Shift or Ctrl with Left or Right.
+[* | key:int] -> [* | bool]
 word ins-word-key?
     TUI_MOD_SHIFT TUI_MOD_CTRL bor bnot band
     is? [TUI_KEY_LEFT | TUI_KEY_RIGHT]
 end
 
-#ins-word-move [* | key] -> [*]
 # In insert mode, Shift or Ctrl with Left, Right: the cursor a word back,
 # forward (Ctrl: words between spaces), as in vim.
+[* | key:int] -> [*]
 word ins-word-move
     let k in
         k TUI_MOD_CTRL band 0 != g_big!
@@ -5323,6 +5322,7 @@ word ins-word-move
 end
 
 # A key in insert mode.
+[* | key:any] -> [*]
 word insert-key
     let k in
         # (Ctrl-C: as Esc, but for a paste's)
@@ -5383,9 +5383,9 @@ end
 #  The command line
 # ---------------------------------------------------------------------------
 
-#incsearch-show [*] -> [*]
 # While / or ? is typed (incsearch): the cursor at the next match of what
 # is typed so far, from where the search began (none: it stays there).
+[*] -> [*]
 word incsearch-show
     g_incsearch @ not if ret end
     g_cmd @ tui_input_text
@@ -5407,15 +5407,15 @@ word incsearch-show
     end
 end
 
-#cmd-done [*] -> [*]
 # Back from the command line to the mode before it.
+[*] -> [*]
 word cmd-done
     g_mode g_charq_arg @ dup M_CMD == if drop M_NORMAL end !
     g_mode @ M_NORMAL == if clamp-normal end
 end
 
-#cc-reset [*] -> [*]
 # The command line's completions forgotten.
+[*] -> [*]
 word cc-reset
     g_cc @ 0 == if ret end
     g_cc @ strlist_len for j in j g_cc @ swap strlist_get str_free end
@@ -5423,19 +5423,19 @@ word cc-reset
     g_cc_tail @ if g_cc_tail @ g_cc_tailn @ str_free 0 g_cc_tail! end
 end
 
-#cc-add [*, addr | len] -> [*]
 # A candidate (copied) when it starts with the prefix.
+[*, addr:ptr | len:int] -> [*]
 word cc-add
     2dup g_cc_pa @ g_cc_pn @ starts_with? if str_copy g_cc @ -rot strlist_push g_cc! else 2drop end
 end
 
-#cc-add-cmd [*, addr, len | value] -> [*]
 # smap_each's word for the : commands' names.
+[*, addr:ptr, len:int | value:any] -> [*]
 word cc-add-cmd drop cc-add end
 
-#cc-files [*] -> [*]
 # The files and directories the prefix starts the name of (a / after a
 # directory's; dot files only for a prefix with a dot there).
+[*] -> [*]
 word cc-files
     g_cc_pa @ g_cc_pn @
     let a n in
@@ -5474,9 +5474,9 @@ word cc-files
     end
 end
 
-#cc-kind [*, addr | len] -> [* | kind]
 # What a command's argument completes: 1 files, 2 buffers, 3 help
 # topics, 4 options, 0 nothing.
+[*, addr:ptr | len:int] -> [* | kind:int]
 word cc-kind
     let a n in
         " e edit open sp split vs vsplit tabe tabedit tabnew r read w write wq x source so mksession mks hex "
@@ -5491,8 +5491,8 @@ word cc-kind
     end
 end
 
-#cc-gather [*, kind, addr | len] -> [*]
 # The candidates for the prefix (kind 0: the : commands' names).
+[*, kind:int, addr:ptr | len:int] -> [*]
 word cc-gather
     let k a n in
         g_cc_pa a ! g_cc_pn n !
@@ -5518,8 +5518,8 @@ word cc-gather
     end
 end
 
-#cc-common [*] -> [* | len]
 # How long the candidates' common start is.
+[*] -> [* | len:int]
 word cc-common
     g_cc @ 0 strlist_get
     let a n in
@@ -5535,8 +5535,8 @@ word cc-common
     end
 end
 
-#cc-put [*, addr | len] -> [*]
 # The command line with the word replaced by the text.
+[*, addr:ptr | len:int] -> [*]
 word cc-put
     let a n in
         64 strbuf_new g_cmd @ tui_input_text drop g_cc_start @ strbuf_append
@@ -5545,8 +5545,8 @@ word cc-put
     end
 end
 
-#cc-show [*] -> [*]
 # The candidates over the windows, the one shown marked.
+[*] -> [*]
 word cc-show
     256 strbuf_new
     g_cc @ strlist_len 30 min for i in
@@ -5557,10 +5557,10 @@ word cc-show
     strbuf_detach 2dup popup str_free
 end
 
-#cmd-complete [* | dir] -> [*]
 # Tab (1) and Shift-Tab (-1) on the : line: the word at the cursor
 # completed (a command's name, a file, a buffer, a help topic, an option),
 # the next or the one before on the next.
+[* | dir:int] -> [*]
 word cmd-complete
     let d in
         g_cc @ if
@@ -5616,8 +5616,8 @@ word cmd-complete
     end
 end
 
-#cmd-key [* | key] -> [*]
 # A key on the command line.
+[* | key:any] -> [*]
 word cmd-key
     let k in
         k TUI_KEY_BACKSPACE == g_cmd @ tui_input_text nip 0 == and if TUI_KEY_ESC k! end
@@ -5670,9 +5670,9 @@ end
 #  : commands
 # ---------------------------------------------------------------------------
 
-#cmd-define [*, addr, len | q] -> [*]
 # Makes :NAME run the quotation (the range, ! and argument in g_ra, g_rb,
 # g_bang, g_arg and g_argn).
+[*, addr:ptr, len:int | q:Quot] -> [*]
 word cmd-define
     let a n q in
         g_owner @ if
@@ -5683,8 +5683,8 @@ word cmd-define
     end
 end
 
-#read-digits [*, a, n | i:ptr] -> [* | x:int]
 # The number at the text's place i @, which moves after it (0: no digit).
+[*, a:ptr, n:int | i:ptr] -> [* | int]
 word read-digits
     let a n i in
         0
@@ -5694,9 +5694,9 @@ word read-digits
     end
 end
 
-#addr-base [*, addr, len | i] -> [*, line | i]
 # A range's line before its offsets: N . $ 'x ('< '> the last
 # selection's); -1 and i for none.
+[*, addr:ptr, len:int | i:int] -> [*, line:any | i:int]
 word addr-base
     let a n i in
         i n >= if -1 i ret end
@@ -5719,17 +5719,17 @@ word addr-base
     end
 end
 
-#skip-blanks [*, a, n | i:ptr] -> [*]
 # The place i @ in the text after the spaces there.
+[*, a:ptr, n:int | i:ptr] -> [*]
 word skip-blanks
     let a n i in
         while i @ n < and-if a i @ + u8@ 32 == end do i i @ 1 + ! end
     end
 end
 
-#parse-line-addr [*, addr, len | i] -> [*, line | i]
 # A line in a range at i: N . $ 'x, then +N -N + - (none: the cursor's
 # line with them); -1 and i for none, -2 for a mark not set.
+[*, addr:ptr, len:int | i:int] -> [*, line:any | i:int]
 word parse-line-addr
     let a n i in
         a n &i skip-blanks
@@ -5753,8 +5753,8 @@ word parse-line-addr
     end
 end
 
-#bar-arg? [*, addr | len] -> [* | flag]
 # Whether the command takes | in its argument (:g, :normal, the maps).
+[*, addr:ptr | len:int] -> [* | bool]
 word bar-arg?
     let a n in
         a n is? [
@@ -5768,16 +5768,16 @@ word bar-arg?
     end
 end
 
-#sub-name? [*, addr | len] -> [* | flag]
 # Whether the command is :s (its | after its pattern and text).
+[*, addr:ptr | len:int] -> [* | bool]
 word sub-name?
     let a n in
         a n is? ["s" | "su" | "substitute"]
     end
 end
 
-#sub-skip [*, addr, len | i] -> [*, addr, len | i]
 # Past :s's /re/text/ from i (when a delimiter is there).
+[*, addr:ptr, len:int | i:int] -> [*, addr:ptr, len:int | i:int]
 word sub-skip
     let a n i in
         a n
@@ -5795,9 +5795,9 @@ word sub-skip
     end
 end
 
-#bar-at [*, addr, len | i] -> [* | at]
 # Where | ends the command from i (one after \ is itself; len for none;
 # none in an argument that starts with !).
+[*, addr:ptr, len:int | i:int] -> [* | at:int]
 word bar-at
     let a n i in
         i n < and-if a i + u8@ 33 == end if n ret end
@@ -5812,8 +5812,8 @@ word bar-at
     end
 end
 
-#ex-run [*, addr | len] -> [*]
 # Runs a : command line (commands between | one after another).
+[*, addr:ptr | len:int] -> [*]
 word ex-run
     0 let a n i in
         a n &i skip-blanks
@@ -5890,10 +5890,10 @@ word ex-run
     end
 end
 
-#cmd-name-fit [*, addr | len] -> [* | len]
 # How much of what a command line's name is read as is the name: all of
 # it, or when that is no command, the command it starts with before a
 # digit or a - (:m0 :b2 :m-2), k before a mark's letter (:ka).
+[*, addr:ptr | len:int] -> [* | len:int]
 word cmd-name-fit
     let a n in
         g_cmds @ a n smap_contains? if n ret end
@@ -5911,8 +5911,8 @@ word cmd-name-fit
     end
 end
 
-#ex-arg [*] -> [*, addr | len]
 # The command's argument, its spaces at the end left out.
+[*] -> [*, addr:ptr | len:int]
 word ex-arg
     g_arg @ g_argn @ rtrim
     let a n in
@@ -5928,12 +5928,12 @@ word ex-arg
     end
 end
 
-#count-arg [*] -> [* | n]
 # A : command's argument as a count: 1 without one.
+[*] -> [* | n:int]
 word count-arg ex-arg dup 0 == if 2drop 1 ret end parse_int not if drop 1 end end
 
-#write-err [*, path, path_len | errno] -> [*]
 # "cannot write PATH: the error's text", said as an error.
+[*, path:ptr, path_len:int | errno:int] -> [*]
 word write-err
     let a n e in
         64 strbuf_new "cannot write " strbuf_append a n strbuf_append ": " strbuf_append
@@ -5941,25 +5941,25 @@ word write-err
     end
 end
 
-#text-ended [* | tb] -> [*]
 # A text that does not end its last line gets the newline that does.
+[* | tb:ptr] -> [*]
 word text-ended
     let tb in
         tb tb_len 0 > if tb dup tb_len 1 - tb_byte 10 != if tb dup tb_len "\n" tb_insert end end
     end
 end
 
-#view? [* | buf] -> [* | flag]
 # Whether the buffer is something lev shows (the help, a terminal, a list, a
 # directory, bytes, a diff, an expansion, ...) and never a file's.
+[* | buf:Buf] -> [* | bool]
 word view? let b:Buf in b.name@ if b.name@ b.namen@ "[stdin]" streq not else b term? end end end
 
-#file-id [*, path | path_len] -> [*, device | inode]
 # What file the path leads to; -1 -1 for none.
+[*, path:ptr | path_len:int] -> [*, device:any | inode:any]
 word file-id file_mode 0 < if -1 -1 else _fs_stat_buf @ _fs_stat_buf 8 + @ end end
 
-#file-open? [*, path | path_len] -> [* | flag]
 # Whether a buffer, or the bytes :hex shows, are of that file, by any name.
+[*, path:ptr | path_len:int] -> [* | bool]
 word file-open?
     file-id let dev ino in
         ino -1 == if 0 ret end
@@ -5973,11 +5973,11 @@ word file-open?
     end
 end
 
-#view-write? [*] -> [* | ok]
 # Whether :w may do what its argument says in a view: a copy of its text to
 # another file, or its lines to a command.  Never to a file that is open here
 # (with ! neither), and a binary file's bytes, of which the text is only what
 # is shown, not at all; both said.
+[*] -> [* | ok:bool]
 word view-write?
     cbuf hex? if "a binary file is only shown: nothing is written (:!cp copies the file)" say-err 0 ret end
     ex-arg dup if over u8@ 33 == if 2drop 1 ret end end
@@ -5989,8 +5989,8 @@ word view-write?
     1
 end
 
-#buf-write [* | buf] -> [* | ok]
 # The buffer to its file: 1 when written (an error said when not).
+[* | buf:Buf] -> [* | ok:bool]
 word buf-write
     dup view? if drop "not a file's buffer" say-err 0 ret end
     dup Buf.ro@ swap Buf.tb@
@@ -6010,17 +6010,17 @@ word buf-write
     end
 end
 
-#write-said [*] -> [*]
 # "PATH" NL, NB written, of the current buffer.
+[*] -> [*]
 word write-said
     64 strbuf_new 34 strbuf_append_char ctb tb_path strbuf_append "\" " strbuf_append
     nlines strbuf_append_int "L, " strbuf_append tlen strbuf_append_int "B written" strbuf_append
     strbuf_detach say-str
 end
 
-#other-write [*, path, path_len, text | text_len] -> [* | res]
 # The text to a file that is not the buffer's, which keeps its permissions (a
 # new one: 0644): 0 or a negative errno.
+[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [* | res:int]
 word other-write
     let pa pn ta tn in
         pa pn file_mode let mode in
@@ -6031,10 +6031,10 @@ word other-write
     end
 end
 
-#ex-write [*] -> [* | ok]
 # :w's work: the buffer to its file: 1 when written.  :w FILE writes it to
 # that file (one there already only with !): the buffer's file from then on
 # when it had none, else a copy (always one of a view's text).
+[*] -> [* | ok:bool]
 word ex-write
     cbuf view? if view-write? not if 0 ret end end
     # (:w !CMD, :w >> FILE, :[range]w FILE)
@@ -6078,8 +6078,8 @@ word ex-write
     1
 end
 
-#modified-elsewhere? [*] -> [* | flag]
 # 1 when the current buffer is changed and no other window shows it.
+[*] -> [* | bool]
 word modified-elsewhere?
     ctb tb_modified? not if 0 ret end
     all-wins
@@ -6087,10 +6087,10 @@ word modified-elsewhere?
     2 <
 end
 
-#ex-quit [*] -> [*]
 # :q: the window closed (the editor ends with the last one); a buffer
 # changed and not saved stops it, but with !.  In the help, the help
 # closed.
+[*] -> [*]
 word ex-quit
     cbuf help? if help-close ret end
     g_bang @ not modified-elsewhere? and if "no write since last change in " cbuf buf-name str_cat " (add ! to override)" str_cat say-err-str ret end
@@ -6111,12 +6111,12 @@ word ex-quit
     1 g_quit!
 end command "q" command "quit"
 
-#buf-listed? [* | buf] -> [* | flag]
 # Whether the buffer is one of the buffers (not one :bd took away).
+[* | buf:Buf] -> [* | bool]
 word buf-listed? g_bufs @ swap da_find 0 >= end
 
-#c-alternate [*] -> [*]
 # Ctrl-^ and :e #: the buffer the window showed before.
+[*] -> [*]
 word c-alternate
     g_win @ Win.alt@
     dup 0 == if drop "no alternate buffer" say-err ret end
@@ -6124,10 +6124,10 @@ word c-alternate
     jump-push g_win @ swap win-show
 end
 
-#buf-other [* | buf] -> [* | other]
 # What a window that showed the buffer shows when it goes: its window's
 # alternate, else the buffer after it in the list (before it for the
 # last), else a new empty one.
+[* | buf:Buf] -> [* | other:any]
 word buf-other
     let b in
         g_win @ Win.alt@ dup b != over buf-listed? and over 0 != and if ret end drop
@@ -6141,10 +6141,10 @@ word buf-other
     end
 end
 
-#buf-delete [* | buf] -> [*]
 # :bd: the buffer taken off the list (its memory kept: what still names it
 # stays valid), its places off the jump list, the windows that showed it
 # showing another; a terminal's program sent SIGHUP.
+[* | buf:Buf] -> [*]
 word buf-delete
     let b:Buf in
         b lsp-detach
@@ -6189,12 +6189,12 @@ word buf-delete
     end
 end
 
-#term-running? [* | buf] -> [* | flag]
 # Whether the buffer is a terminal's whose program still runs.
+[* | buf:Buf] -> [* | bool]
 word term-running? dup term? if Buf.term@ Term.done@ not else drop 0 end end
 
-#changed-buf [*] -> [* | buf]
 # A buffer with changes not written (not a terminal's), 0 for none.
+[*] -> [* | buf:ptr]
 word changed-buf
     g_bufs @ da_len for j in
         j g_bufs @ swap da_get
@@ -6203,16 +6203,16 @@ word changed-buf
     0
 end
 
-#running-buf [*] -> [* | buf]
 # A terminal's buffer whose program runs, 0 for none.
+[*] -> [* | buf:ptr]
 word running-buf
     g_bufs @ da_len for j in j g_bufs @ swap da_get dup term-running? if ret end drop end
     0
 end
 
-#ex-qall [*] -> [*]
 # :qa: lev ends; refused while a buffer has changes not written or a
 # terminal's program runs (named), but with !.
+[*] -> [*]
 word ex-qall
     g_bang @ not if
         changed-buf dup if buf-name "no write since last change in " 2swap str_cat " (:wa, or :qa!)" str_cat say-err-str ret end drop
@@ -6221,9 +6221,9 @@ word ex-qall
     1 g_quit!
 end command "qa" command "qall"
 
-#ex-bdelete [*] -> [*]
 # :bd[!] [N|NAME]: the buffer (the window's without one) deleted; one with
 # changes only with !.
+[*] -> [*]
 word ex-bdelete
     ex-arg nip if
         ex-arg
@@ -6249,20 +6249,20 @@ word ex-bdelete
     end
 end command "bd" command "bdelete" command "bw" command "bwipeout"
 
-#buf-seq [* | buf] -> [* | n]
 # The change of the undo history its text is at (the same number: the same
 # text), which ends the undo step an insertion is making (else buf-chgs).
+[* | buf:Buf] -> [* | n:int]
 word buf-seq Buf.tb@ tb_undo_seq end
 
-#buf-chgs [* | buf] -> [* | n]
 # How many changes it had: the same number, the same text.  To be asked
 # while text is typed, where buf-seq would end the insertion's undo step.
+[* | buf:Buf] -> [* | n:int]
 word buf-chgs Buf.chgs@ end
 
-#rec-path [* | buf] -> [*, addr | len]
 # Where its recovery copy goes: the state directory's recover/, the
 # file's absolute path with % for / (a new string; "" for a buffer with no
 # file, or none of lev's own).
+[* | buf:Buf] -> [*, addr:ptr | len:int]
 word rec-path
     let b:Buf in
         b term? b dir? or b qf? or b help? or b.name@ 0 != or if "" str_copy ret end
@@ -6281,9 +6281,9 @@ word rec-path
     end
 end
 
-#rec-read [*, addr | len] -> [*, pid:Pid, text, text_len | ok]
 # A recovery copy: the pid of the lev that wrote it and its text (a new
 # string).
+[*, addr:ptr | len:int] -> [*, pid:Pid, text:ptr|0, text_len:int | ok:bool]
 word rec-read
     file_read not if 2drop 0 0 0 0 ret end
     let fa fn in
@@ -6304,21 +6304,21 @@ end
 
 global g_rec_pid                # in the process a crash writes a copy with: lev's pid (0: this one is lev)
 
-#rec-pid [*] -> [* | pid]
 # The pid of the lev whose recovery copies these are.
+[*] -> [* | pid:any]
 word rec-pid g_rec_pid @ dup 0 == if drop getpid end end
 
-#rec-other? [* | pid:Pid] -> [* | flag]
 # Whether the pid is another lev's that still runs.
+[* | pid:Pid] -> [* | bool]
 word rec-other? dup rec-pid != over 0 > and if 0 kill 0 == else drop 0 end end
 
-#rec-taken? [*, addr | len] -> [* | flag]
 # Whether the recovery copy at the path is another lev's that still runs.
+[*, addr:ptr | len:int] -> [* | bool]
 word rec-taken? rec-read if str_free rec-other? else drop 2drop 0 end end
 
-#rec-put [*, buf, addr | len] -> [* | res]
 # The buffer's text written as a recovery copy at the path: 0 or a
 # negative errno.
+[*, buf:Buf, addr:ptr | len:int] -> [* | res:int]
 word rec-put
     let b:Buf pa pn in
         pa pn path_dir mkdir_p drop
@@ -6333,9 +6333,9 @@ word rec-put
     end
 end
 
-#rec-write [* | buf] -> [*]
 # The buffer's recovery copy written when its text changed since (and it
 # has changes not saved), removed when it has none.
+[* | buf:Buf] -> [*]
 word rec-write
     let b:Buf in
         b.tb@ tb_modified? not if
@@ -6357,14 +6357,14 @@ word rec-write
     end
 end
 
-#rec-all [*] -> [*]
 # rec-write on every buffer.
+[*] -> [*]
 word rec-all
     g_bufs @ da_len for j in j g_bufs @ swap da_get rec-write end
 end
 
-#rec-drop-all [*] -> [*]
 # The recovery copies this lev wrote removed (lev ends as asked).
+[*] -> [*]
 word rec-drop-all
     g_bufs @ da_len for j in
         j g_bufs @ swap da_get
@@ -6374,12 +6374,12 @@ end
 
 sized_global g_itimer 32         # setitimer's struct itimerval
 
-#script-timer [* | on] -> [*]
 # While a script runs, a SIGALRM every 100 ms (lev-tick): a Ctrl-C typed
 # meanwhile stops it, and so does a SIGHUP or a SIGTERM (blocked, as the
 # loop reads them once the script is done).  (Not the terminal's own
 # SIGINT: that would go to every process in its foreground, a shell that
 # started lev too.)
+[* | on:any] -> [*]
 word script-timer
     g_headless @ if drop ret end
     if 100000 else 0 end
@@ -6391,15 +6391,15 @@ end
 
 sized_global g_sigs 8            # rt_sigpending's set
 
-#sig-ends? [*] -> [* | flag]
 # Whether a SIGHUP or a SIGTERM waits (blocked) for the loop.
+[*] -> [* | bool]
 word sig-ends?
     0 g_sigs! g_sigs 8 syscall.rt_sigpending drop
     g_sigs @ 1 SIGHUP 1 - shl 1 SIGTERM 1 - shl bor band 0 !=
 end
 
-#script-stop [*, addr | len] -> [*]
 # From lev-tick: the running script stopped with the message as its error.
+[*, addr:ptr | len:int] -> [*]
 word script-stop
     SIGALRM sig_unblock drop
     -1 g_script_depth+!
@@ -6407,9 +6407,9 @@ word script-stop
     throw_msg
 end
 
-#lev-tick [* | sig] -> [*]
 # script-timer's signal: a Ctrl-C typed while a script runs stops it (a
 # throw to the try it runs in), and so does a signal that ends lev.
+[* | sig:any] -> [*]
 word lev-tick
     drop
     # (in the middle of an allocation: at the next tick)
@@ -6420,9 +6420,9 @@ word lev-tick
 end
 callback void lev-tick(int sig)
 
-#crash-limit [* | ms] -> [*]
 # This process ended by SIGALRM ms milliseconds from now, whatever it is
 # doing then.
+[* | ms:int] -> [*]
 word crash-limit
     SIGALRM signal_default drop SIGALRM sig_unblock drop
     let ms in
@@ -6439,14 +6439,14 @@ const CRASH_MS 8000
 
 global g_crash_mute             # 1: stderr takes nothing now (a terminal stopped, a full pipe)
 
-#crash-say [*, addr | len] -> [*]
 # A part of what lev says as it crashes.
+[*, addr:ptr | len:int] -> [*]
 word crash-say g_crash_mute @ if 2drop else ewrite_buf end end
 
-#crash-path [*, buf | i] -> [*, addr, len | own]
 # Where the changes of buffer number i go in a crash: its recovery copy (own
 # 1), or a name made from lev's pid and i when it has no file or another lev's
 # copy is there (a new string; "" with no state directory).
+[*, buf:Buf | i:int] -> [*, addr:ptr, len:int | own:int]
 word crash-path
     let b i in
         b rec-path
@@ -6464,9 +6464,9 @@ word crash-path
     end
 end
 
-#crash-write [*, buf | i] -> [* | code]
 # The changes of buffer number i written, and where they are said
 # (CRASH_NONE, CRASH_SAVED or CRASH_LOST).
+[*, buf:Buf | i:int] -> [* | code:int]
 word crash-write
     let b:Buf i in
         b term? b dir? or b qf? or b help? or if CRASH_NONE ret end
@@ -6491,10 +6491,10 @@ word crash-write
     end
 end
 
-#crash-save [*, buf | i] -> [* | code]
 # crash-write in a process of its own, with a heap of its own: one that
 # faults (the buffer damaged) or takes too long costs no other buffer its
 # changes.
+[*, buf:Buf | i:int] -> [* | code:int]
 word crash-save
     getpid
     let b i pid in
@@ -6516,8 +6516,8 @@ word crash-save
     end
 end
 
-#fault-name [* | sig] -> [*, addr | len]
 # What the signal is: its name, or the stack whose overflow it is.
+[* | sig:int] -> [*, addr:ptr | len:int]
 word fault-name
     fault_stack
     let s f fn in
@@ -6528,13 +6528,13 @@ word fault-name
     end
 end
 
-#crash-end [* | sig] -> [*]
 # lev ends: the terminal given back, each buffer's changes written, and
 # where they are said.  Nothing here takes memory from the heap, which the
 # fault may have left damaged or locked, and a second fault or CRASH_MS
 # milliseconds end lev at once.  With an output that takes nothing the
 # changes are written, nothing is said and lev ends here (the terminal is
 # then left to tui_guard's process).
+[* | sig:int] -> [*]
 word crash-end
     let sig in
         # (SIGSEGV SIGBUS SIGFPE SIGILL)
@@ -6560,9 +6560,9 @@ word crash-end
     end
 end
 
-#rec-crash [* | sig] -> [* | sig]
 # A fault: in a script's code, the script stopped with an error; else
 # lev ends (crash-end).
+[* | sig:int] -> [* | sig:int]
 word rec-crash
     g_script_depth @ 0 > if
         dup sig_unblock drop
@@ -6580,17 +6580,17 @@ word rec-crash
     dup crash-end
 end
 
-#arm-recover [*] -> [*]
 # The recovery copies written after the next pause of two seconds.
+[*] -> [*]
 word arm-recover
     g_headless @ if ret end
     g_rec_timer @ if g_rec_timer @ ev_cancel end
     g_rec_timer g_loop @ 2000 0 q( drop 0 g_rec_timer! rec-all ) ev_timer !
 end
 
-#rec-notice [* | buf] -> [*]
 # A file opened that has a recovery copy: said (another lev's that runs,
 # or one to take with :recover); one with the file's text removed.
+[* | buf:Buf] -> [*]
 word rec-notice
     let b:Buf in
         b rec-path
@@ -6614,9 +6614,9 @@ word rec-notice
     end
 end
 
-#ex-recover [*] -> [*]
 # :recover: the buffer's text made its recovery copy's (a change, undone
 # with u); :recover! the copy removed.
+[*] -> [*]
 word ex-recover
     cbuf rec-path
     let pa pn in
@@ -6636,9 +6636,9 @@ word ex-recover
     end
 end command "recover"
 
-#buf-reload [* | buf] -> [*]
 # The buffer's file read again (its changes dropped), the current
 # window's cursor kept on its line.
+[* | buf:Buf] -> [*]
 word buf-reload
     let b:Buf in
         b.tb@ tb_path str_copy b cbuf == if cline else 0 end
@@ -6651,9 +6651,9 @@ word buf-reload
     end
 end
 
-#disk-check [* | buf] -> [*]
 # A file's buffer whose file something else wrote: read again when it has
 # no changes of its own, else a warning.
+[* | buf:Buf] -> [*]
 word disk-check
     let b:Buf in
         b 0 == if ret end
@@ -6668,15 +6668,15 @@ word disk-check
     end
 end
 
-#disk-check-all [*] -> [*]
 # disk-check on the buffers the windows show.
+[*] -> [*]
 word disk-check-all
     all-wins
     let ws in ws da_len for j in j ws swap da_get Win.buf@ disk-check end end
 end
 
-#ex-edit [*] -> [*]
 # :e FILE: the file in the window (:e! reads the file again).
+[*] -> [*]
 word ex-edit
     ex-arg nip 0 == if
         cbuf dir? if cbuf dup Buf.dir@ over Buf.dirn@ str_copy 2dup >r >r dir-load drop r> r> str_free ret end
@@ -6692,8 +6692,8 @@ word ex-edit
     0 g_group_tb!
 end command "e" command "edit"
 
-#ex-split [* | kind] -> [*]
 # :sp and :vs: the window split, the file (or this buffer) in the new one.
+[* | kind:int] -> [*]
 word ex-split
     g_vert @ if drop NK_COLS end
     dup win-room? not if drop "not enough room" say-err ret end
@@ -6701,9 +6701,9 @@ word ex-split
     win-split
 end
 
-#ex-resize [*] -> [*]
 # :res [N]: the window's height made N lines, +N and -N grown and shrunk by
 # N, without N as high as it goes; the width, after :vert.
+[*] -> [*]
 word ex-resize
     g_vert @ if NK_COLS else NK_ROWS end
     let ax in
@@ -6717,9 +6717,9 @@ word ex-resize
     end
 end command "res" command "resize"
 
-#ex-vert [*] -> [*]
 # :vert CMD: the command, side by side: :vert sp splits as :vs does, :vert
 # res sizes the width.
+[*] -> [*]
 word ex-vert
     ex-arg dup 0 == if 2drop "vert: a command" say-err ret end
     str_copy
@@ -6729,9 +6729,9 @@ word ex-vert
     end
 end command "vert" command "vertical"
 
-#buf-named [*, addr | len] -> [* | index]
 # The buffer whose name has the text in it (the one whose name it is, when
 # more do): its index; -1 for none, -2 when more than one have it.
+[*, addr:ptr | len:int] -> [* | index:int]
 word buf-named
     -1
     let a n found in
@@ -6746,9 +6746,9 @@ word buf-named
     end
 end
 
-#ex-buffer [* | how] -> [*]
 # :bn (1), :bp (-1), :b N or :b NAME (0: the buffer with the number, or
 # the one whose name has the text in it).
+[* | how:int] -> [*]
 word ex-buffer
     let h in
         h 0 == if
@@ -6775,16 +6775,16 @@ word ex-buffer
     end
 end
 
-#ls-mark [* | buf] -> [*, addr | len]
 # :ls's mark of the buffer: % the window's, # its alternate.
+[* | buf:Buf] -> [*, addr:ptr | len:int]
 word ls-mark
     dup cbuf == if drop "%" ret end
     g_win @ Win.alt@ == if "#" ret end
     " "
 end
 
-#ex-ls [*] -> [*]
 # :ls: the buffers, the current one marked.
+[*] -> [*]
 word ex-ls
     64 strbuf_new
     g_bufs @ da_len for i in
@@ -6800,8 +6800,8 @@ word ex-ls
     strbuf_detach say-str
 end command "ls"
 
-#opt-id [*, addr | len] -> [* | id]
 # The option the name (or its short name) is: 1 to OPT_COUNT, 0 for none.
+[*, addr:ptr | len:int] -> [* | id:int]
 word opt-id
     let a n in
         a n is? ["expandtab" | "et"] if 1 ret end
@@ -6832,7 +6832,7 @@ word opt-id
     end
 end
 
-#opt-name [* | id] -> [*, addr | len]
+[* | id:int] -> [*, addr:ptr | len:int]
 word opt-name
     dup 1 == if drop "expandtab" ret end
     dup 2 == if drop "number" ret end
@@ -6861,8 +6861,8 @@ word opt-name
     drop ""
 end
 
-#opt-var [* | id] -> [* | var]
 # The variable that holds the option.
+[* | id:int] -> [* | var:ptr|0]
 word opt-var
     dup 1 == if drop g_expand ret end
     dup 2 == if drop g_number ret end
@@ -6889,9 +6889,9 @@ word opt-var
     drop 0
 end
 
-#opt-at [* | i] -> [* | id]
 # The option listed i-th in the help: tabstop and shiftwidth first, then
 # the others as numbered.
+[* | i:int] -> [* | id:int]
 word opt-at
     dup 2 < if 12 + ret end
     dup 13 < if 1 - ret end
@@ -6899,8 +6899,8 @@ word opt-at
     1 +
 end
 
-#opt-short [* | id] -> [*, addr | len]
 # The option's short name (its name when it has none).
+[* | id:int] -> [*, addr:ptr | len:int]
 word opt-short
     dup 1 == if drop "et" ret end
     dup 2 == if drop "nu" ret end
@@ -6917,8 +6917,8 @@ word opt-short
     opt-name
 end
 
-#opt-show-short [*, sb | id] -> [* | sb]
 # opt-show with the short name.
+[*, sb:ptr | id:int] -> [* | sb:ptr]
 word opt-show-short
     let sb i in
         i opt-kind
@@ -6934,9 +6934,9 @@ word opt-show-short
     end
 end
 
-#opt-kind [* | id] -> [* | kind]
 # 0 on or off, 1 a number, 2 a word (unnamed or nothing), 3 a text of its
 # own (opt-text-show, opt-text-set).
+[* | id:int] -> [* | kind:int]
 word opt-kind
     dup 12 == if drop 1 ret end
     dup 13 == if drop 1 ret end
@@ -6946,16 +6946,16 @@ word opt-kind
     drop 0
 end
 
-#opt-text-show [*, sb | id] -> [* | sb]
 # The value of an option that is a text.
+[*, sb:ptr | id:int] -> [* | sb:ptr]
 word opt-text-show 22 == if cm-shown else ws-shown end end
 
-#opt-text-set [*, addr, len | id] -> [*]
 # It set to the text.
+[*, addr:ptr, len:int | id:int] -> [*]
 word opt-text-set 22 == if cm-set else ws-set end end
 
-#opt-changed [* | id] -> [*]
 # What an option changed sets off.
+[* | id:int] -> [*]
 word opt-changed
     let i in
         i 4 == g_hls @ and if 1 g_hls_on! end
@@ -6966,8 +6966,8 @@ word opt-changed
     end
 end
 
-#opt-show [*, sb | id] -> [* | sb]
 # "name=value", or "name" / "noname" for one on or off.
+[*, sb:ptr | id:int] -> [* | sb:ptr]
 word opt-show
     let sb i in
         i opt-kind
@@ -6983,10 +6983,10 @@ word opt-show
     end
 end
 
-#opt-set1 [*, addr | len] -> [* | ok]
 # One of :set's words: NAME (on, or shown for a number), noNAME, invNAME
 # or NAME! (the other way), NAME? (shown), NAME=VALUE; an error said for
 # one that is not an option.
+[*, addr:ptr | len:int] -> [* | ok:bool]
 word opt-set1
     let a n in
         # (name=value)
@@ -7045,9 +7045,9 @@ word opt-set1
     end
 end
 
-#ex-set [*] -> [*]
 # :set: the options as they are (:set alone); NAME, noNAME, NAME!,
 # invNAME, NAME?, NAME=VALUE (see |options|).
+[*] -> [*]
 word ex-set
     ex-arg nip 0 == if
         64 strbuf_new
@@ -7070,9 +7070,9 @@ word ex-set
     end
 end command "set"
 
-#name-byte? [*, byte | later] -> [* | flag]
 # Whether the byte goes on a command's name (a lowercase letter; after the
 # first, also an uppercase one, a digit, - or _).
+[*, byte:int | later:bool] -> [* | bool]
 word name-byte?
     let c later in
         c is? [97..122] if 1 ret end
@@ -7081,18 +7081,18 @@ word name-byte?
     end
 end
 
-#ex-range [*] -> [*, first | last]
 # The command's lines: its range, the cursor's line for none.
+[*] -> [*, first:any | last:any]
 word ex-range
     g_ra @ 0 < if cline cline ret end
     g_ra @ g_rb @ min 0 max nlines 1 - min
     g_ra @ g_rb @ max 0 max nlines 1 - min
 end
 
-#s-part [*, addr, len, i, delim | sb] -> [* | i]
 # A part of :s/re/text/ from i to the delimiter (not one after a
 # backslash) into sb: \ before the delimiter dropped, other backslashes
 # kept; where the part after the delimiter starts (len at the end).
+[*, addr:ptr, len:int, i:int, delim:int | sb:ptr] -> [* | i:int]
 word s-part
     let a n i d sb in
         begin
@@ -7113,24 +7113,24 @@ word s-part
     end
 end
 
-#range-or-all [*] -> [*, first | last]
 # The command's lines: its range, all of them for none.
+[*] -> [*, first:any | last:any]
 word range-or-all
     g_ra @ 0 < if 0 nlines 1 - ret end
     ex-range
 end
 
-#lines-text [*, first | last] -> [*, addr | len]
 # The lines with their newlines (a new string).
+[*, first:int | last:int] -> [*, addr:ptr | len:int]
 word lines-text
     let l1 l2 in
         ctb l1 lstart l2 1 + nlines < if l2 1 + lstart else tlen end l1 lstart - tb_slice
     end
 end
 
-#lines-replace [*, first, last, addr | len] -> [*]
 # The lines (with their newlines) replaced by the text (lines too: a
 # newline after the last added when the old ones had one).
+[*, first:int, last:int, addr:ptr | len:int] -> [*]
 word lines-replace
     let l1 l2 a n in
         l1 lstart l2 1 + nlines < if l2 1 + lstart else tlen end
@@ -7146,9 +7146,9 @@ word lines-replace
     end
 end
 
-#put-lines-after [*, line, addr | len] -> [*]
 # The text put as lines below the line (-1: above the first), the cursor
 # on the first of them.
+[*, line:int, addr:ptr | len:int] -> [*]
 word put-lines-after
     let l a n in
         n 0 == if ret end
@@ -7177,9 +7177,9 @@ word put-lines-after
     end
 end
 
-#ex-read [*] -> [*]
 # :r FILE: the file's lines below the cursor's (the range's last); :r !CMD
 # (or :r!CMD) the command's output.
+[*] -> [*]
 word ex-read
     ex-arg
     let a n in
@@ -7209,9 +7209,9 @@ word ex-read
     end
 end command "r" command "read"
 
-#ex-bang [*] -> [*]
 # :!CMD: the command in a terminal's window; :{range}!CMD: the lines given
 # to the command and replaced by its output (:%!sort).
+[*] -> [*]
 word ex-bang
     g_arg @ g_argn @
     let a n in
@@ -7246,10 +7246,10 @@ word ex-bang
     end
 end
 
-#ex-global [* | invert] -> [*]
 # :g/re/CMD (:v/re/CMD and :g!, invert 1: the lines it does not match):
 # CMD run on each line of the range (all of them without one) the regex
 # matches, the cursor on it; without CMD the lines shown.
+[* | invert:int] -> [*]
 word ex-global
     g_bang @ if not end
     g_arg @ g_argn @
@@ -7324,8 +7324,8 @@ word ex-global
     end
 end
 
-#sort-num [*, addr | len] -> [* | n]
 # The number the text starts with (a - first: negative).
+[*, addr:ptr | len:int] -> [* | n:int]
 word sort-num
     let a n in
         0 0
@@ -7340,9 +7340,9 @@ word sort-num
     end
 end
 
-#sort-key-num [*, addr | len] -> [* | n]
 # The first number in the line (the least there is for none: such lines
 # first).
+[*, addr:ptr | len:int] -> [* | n:int]
 word sort-key-num
     let a n in
         0
@@ -7359,9 +7359,9 @@ word sort-key-num
     end
 end
 
-#sort-cmp [*, p | q] -> [* | order]
 # :sort's order of two lines (string list entries): by their first
 # numbers (n), case ignored (i), else by bytes.
+[*, p:ptr | q:ptr] -> [* | order:int]
 word sort-cmp
     let p q in
         g_sort_how @ 1 band if
@@ -7381,10 +7381,10 @@ word sort-cmp
     end
 end
 
-#ex-sort [*] -> [*]
 # :[range]sort[!] [n] [i] [u]: the lines (all without a range) sorted: by
 # their first number (n), case ignored (i), the same ones once (u), the
 # other way (!).
+[*] -> [*]
 word ex-sort
     0 g_sort_how!
     ex-arg
@@ -7429,9 +7429,9 @@ word ex-sort
     end
 end command "sor" command "sort"
 
-#run-keys [* | keys] -> [*]
 # The keys run as typed (as a macro is: an error stops them), then what
 # they left half done ended, as Esc ends it.
+[* | keys:ptr] -> [*]
 word run-keys
     g_play_depth @ 100 >= if drop "macros nested too deep" say-err ret end
     let keys in
@@ -7444,9 +7444,9 @@ word run-keys
     end
 end
 
-#ex-normal [*] -> [*]
 # :[range]normal KEYS: the keys (written as maps write them: <Esc>, <CR>)
 # run in normal mode, once on each line of the range (at its start).
+[*] -> [*]
 word ex-normal
     ex-arg dup 0 == if 2drop "normal KEYS" say-err ret end
     parse-keys
@@ -7472,8 +7472,8 @@ word ex-normal
     end
 end command "norm" command "normal"
 
-#ex-repeat [*] -> [*]
 # @: : the last command line again (count times).
+[*] -> [*]
 word ex-repeat
     g_hist @ strlist_len 0 == if "no command line yet" say-err ret end
     g_hist @ dup strlist_len 1 - strlist_get str_copy
@@ -7484,8 +7484,8 @@ word ex-repeat
     end
 end
 
-#s-put [*, sb | c] -> [* | sb]
 # A byte of the replacement, its case as \u \l \U \L said.
+[*, sb:ptr | c:int] -> [* | sb:ptr]
 word s-put
     let sb c_ in
         g_sx_one @ if
@@ -7499,8 +7499,8 @@ word s-put
     end
 end
 
-#s-group [*, re, text, sb | i] -> [*]
 # The match's group i into sb (none when it took no part).
+[*, re:ptr, text:ptr, sb:ptr | i:int] -> [*]
 word s-group
     let re t sb i in
         re i regex_group
@@ -7511,10 +7511,10 @@ word s-group
     end
 end
 
-#s-expand [*, re, text | sb] -> [*]
 # The replacement for the match (in text) into sb: & and \0 the match, \1
 # ... \9 its groups, \r \n a new line, \t a tab, \u \l the next byte's
 # case, \U \L the case until \E (or \e).
+[*, re:ptr, text:ptr | sb:ptr] -> [*]
 word s-expand
     let re t sb in
         0 g_sx_one! 0 g_sx_all!
@@ -7550,8 +7550,8 @@ word s-expand
     end
 end
 
-#sub-delim? [* | c] -> [* | flag]
 # Whether :s takes c as its delimiter (not a letter, digit, space, \ " | &).
+[* | c:int] -> [* | bool]
 word sub-delim?
     dup 32 <= over 92 == or over 34 == or over 124 == or over 38 == or if drop 0 ret end
     dup is? [48..57] if drop 0 ret end
@@ -7559,9 +7559,9 @@ word sub-delim?
     is? [97..122] not
 end
 
-#sub-flag [* | c] -> [* | bit]
 # A flag's bit: g 1, i 2, I 4, c 8, n 16, e 32 (r 0: taken, does nothing);
 # -1 for another byte.
+[* | c:int] -> [* | bit:int]
 word sub-flag
     dup 103 == if drop 1 ret end
     dup 105 == if drop 2 ret end
@@ -7573,9 +7573,9 @@ word sub-flag
     drop -1
 end
 
-#sub-flags [*, addr | len] -> [* | ok]
 # :s's flags after its parts (& first: the last ones kept, more added),
 # then a count: the lines from the range's last (g_sub_count, 0 for none).
+[*, addr:ptr | len:int] -> [* | ok:bool]
 word sub-flags
     let a n in
         0 g_sub_count!
@@ -7600,10 +7600,10 @@ word sub-flags
     end
 end
 
-#sub-parse [*, addr | len] -> [*, addr | len]
 # /re/text/ (the delimiter its first byte) into g_sub_re and g_sub_rep (~
 # in text the last one's text; an empty re the last search's); what
 # follows, the flags.
+[*, addr:ptr | len:int] -> [*, addr:ptr|0 | len:int]
 word sub-parse
     let a n in
         a u8@
@@ -7648,8 +7648,8 @@ word sub-parse
     end
 end
 
-#sub-compile [*, addr | len] -> [* | re]
 # The pattern compiled for :s (^ $ at each line; i, I the case; 0 said).
+[*, addr:ptr | len:int] -> [* | re:ptr]
 word sub-compile
     2dup search-flags
     g_sub_flags @ 2 band if REGEX_ICASE bor end
@@ -7658,16 +7658,16 @@ word sub-compile
     dup 0 == if pat-error say-err end
 end
 
-#sub-range [*] -> [*, first | last]
 # :s's lines: the range (the cursor's line without one), or with a count
 # that many from its last.
+[*] -> [*, first:any | last:any]
 word sub-range
     ex-range
     g_sub_count @ 0 > if nip dup g_sub_count @ + 1 - nlines 1 - min end
 end
 
-#sub-say [*, count, lines | matched] -> [*]
 # How many: always for n, else past two.
+[*, count:int, lines:int | matched:int] -> [*]
 word sub-say
     let c l m in
         m not c 2 <= and if ret end
@@ -7679,9 +7679,9 @@ word sub-say
     end
 end
 
-#last-nl-cut [*, addr, len | last] -> [*, addr | len]
 # The text of lines to last without the buffer's last newline when last
 # is its last line (a pattern's \n does not take it).
+[*, addr:ptr, len:int | last:int] -> [*, addr:ptr | len:int]
 word last-nl-cut
     let a n l in
         a n
@@ -7689,8 +7689,8 @@ word last-nl-cut
     end
 end
 
-#text-lines [*, addr, from, to | line] -> [* | line]
 # The line counted on over the new lines from from to to.
+[*, addr:ptr, from:int, to:int | line:a] -> [* | line:a]
 word text-lines
     let a f t l in
         t f - 0 max for j in j f + a + u8@ 10 == if 1 l+! end end
@@ -7698,10 +7698,10 @@ word text-lines
     end
 end
 
-#sub-all [*, re, first | last] -> [*]
 # Every match of the lines (each line's first without g) replaced, or only
 # counted with n: one change from the last match back to the first, so the
 # marks between keep their places.
+[*, re:ptr, first:int | last:int] -> [*]
 word sub-all
     let re l1 l2 in
         l1 lstart
@@ -7766,8 +7766,8 @@ word sub-all
     end
 end
 
-#sc-done [*] -> [*]
 # :s's confirming ends: its changes one undo step, the count said.
+[*] -> [*]
 word sc-done
     g_sc_re @ regex_free 0 g_sc_re!
     g_sc_grp @ if ctb tb_group_end 0 g_sc_grp! end
@@ -7776,8 +7776,8 @@ word sc-done
     clamp-normal set-want
 end
 
-#sc-apply [*] -> [*]
 # The match g_sc_s..g_sc_e replaced by g_sc_rep; on after it.
+[*] -> [*]
 word sc-apply
     g_sc_grp @ not if ctb tb_group_begin 1 g_sc_grp! end
     g_sc_s @ g_sc_e @ g_sc_rep @ strbuf_str
@@ -7793,17 +7793,17 @@ word sc-apply
     end
 end
 
-#text-nl-count [*, tb, from:int | to:int] -> [* | n]
 # The new lines in the text from from to to.
+[*, tb:ptr, from:int | to:int] -> [* | n:int]
 word text-nl-count
     let tb f t in
         0 t f - for j in j f + tb swap tb_byte 10 == if 1 + end end
     end
 end
 
-#sc-next [*] -> [*]
 # :s's next match asked about (each replaced at once after a); the end
 # when there is none.
+[*] -> [*]
 word sc-next
     begin
         g_sc_pos @ tlen > if sc-done ret end
@@ -7843,9 +7843,9 @@ word sc-next
     again
 end
 
-#sc-key [* | key] -> [*]
 # A key while :s confirms: y replaces, n leaves it, a replaces it and the
 # rest, l replaces it and stops, q and Esc stop.
+[* | key:int] -> [*]
 word sc-key
     let k in
         k 121 == if sc-apply sc-next ret end
@@ -7860,9 +7860,9 @@ word sc-key
     end
 end
 
-#sub-run [* | re] -> [*]
 # The compiled pattern over :s's lines, as its flags say (c: each match
 # asked about).
+[* | re:ptr] -> [*]
 word sub-run
     let re in
         sub-range
@@ -7891,17 +7891,17 @@ word sub-run
     end
 end
 
-#sub-init [*] -> [*]
 # :s's state made the first time.
+[*] -> [*]
 word sub-init
     g_sub_re @ if ret end
     32 strbuf_new g_sub_re! 32 strbuf_new g_sub_rep!
     32 strbuf_new g_sub_prev! 32 strbuf_new g_sc_rep!
 end
 
-#sub-again [*, addr, len | search] -> [*]
 # The last :s again, with the flags (& first: its flags and these), the
 # last search's pattern for search.
+[*, addr:ptr, len:int | search:int] -> [*]
 word sub-again
     let a n srch in
         g_sub_set @ not if "no previous substitute" say-err ret end
@@ -7915,9 +7915,9 @@ word sub-again
     end
 end
 
-#ex-subst [*] -> [*]
 # :[range]s/re/text/[flags] [count]: the matches of the vim pattern re
 # replaced; :s [flags] the last again.
+[*] -> [*]
 word ex-subst
     sub-init
     ex-arg
@@ -7932,18 +7932,18 @@ word ex-subst
     end
 end command "s" command "su" command "substitute"
 
-#ex-amp [*] -> [*]
 # :[range]&[&][flags] [count]: the last :s again (&&: with its flags).
+[*] -> [*]
 word ex-amp sub-init ex-arg 0 sub-again end command "&"
 
-#ex-tilde [*] -> [*]
 # :[range]~[&][flags] [count]: the last :s again with the last search's
 # pattern.
+[*] -> [*]
 word ex-tilde sub-init ex-arg 1 sub-again end command "~"
 
-#ex-wall [*] -> [* | ok]
 # :wa: every changed buffer of a file written: 1 when they all were (an
 # error said for one that was not, or that has no file).
+[*] -> [* | ok:bool]
 word ex-wall
     1 0
     let ok n in
@@ -7968,9 +7968,9 @@ end
 #  : commands on lines: :y :pu :m :t :j :le :ri :ce :retab
 # ---------------------------------------------------------------------------
 
-#ex-reg-count [*] -> [* | count]
 # A command's [x] [count] (:d :y): register x the one the command uses
 # (A-Z: appended to); the count, 0 without one, -1 for an error (said).
+[*] -> [* | count:int]
 word ex-reg-count
     -1 g_regsel! 0 g_regapp!
     ex-arg
@@ -7986,16 +7986,16 @@ word ex-reg-count
     end
 end
 
-#ex-count-range [* | count] -> [*, first | last]
 # The command's lines; with a count, count lines from its range's last.
+[* | count:int] -> [*, first:any | last:any]
 word ex-count-range
     dup 0 > if ex-range nip tuck + 1 - nlines 1 - min ret end
     drop ex-range
 end
 
-#ex-yank [*] -> [*]
 # :[range]y[ank] [x] [count]: the lines yanked (into register x); the
 # cursor stays.
+[*] -> [*]
 word ex-yank
     ex-reg-count dup 0 < if drop ret end
     ex-count-range cpos
@@ -8005,20 +8005,20 @@ word ex-yank
     end
 end command "y" command "yank"
 
-#ex-delete [*] -> [*]
 # :[range]d [x] [count]: the lines deleted (into register x).
+[*] -> [*]
 word ex-delete
     ex-reg-count dup 0 < if drop ret end
     ex-count-range
     let l1 l2 in l1 lstart l2 lstart MK_LINE 100 g_op! apply-op end
 end command "d"
 
-#zero-line? [*] -> [* | flag]
 # Whether the command's line is 0 (:0put, :0r): above the first.
+[*] -> [* | bool]
 word zero-line? g_ra @ 0 >= g_addr0 @ and g_rb @ 0 == and end
 
-#lines-put [*, line, addr | len] -> [*]
 # put-lines-after, the cursor on the last line put.
+[*, line:int, addr:ptr | len:int] -> [*]
 word lines-put
     let l a n in
         n 0 == if ret end
@@ -8028,10 +8028,10 @@ word lines-put
     end
 end
 
-#ex-put [*] -> [*]
 # :[line]pu[t] [x]: the register's text as lines below the line (the
 # cursor's; above it with !, :0put above the first), the cursor on the
 # last of them.
+[*] -> [*]
 word ex-put
     -1 g_regsel!
     ex-arg trim
@@ -8054,9 +8054,9 @@ word ex-put
     end
 end command "pu" command "put"
 
-#ex-dest [*] -> [* | line]
 # :m's and :t's address, the line the lines go below (-1: above the first,
 # as 0 says); -2 for none, or one that is not an address (said).
+[*] -> [* | line:int]
 word ex-dest
     ex-arg
     let a n in
@@ -8071,9 +8071,9 @@ word ex-dest
     end
 end
 
-#ex-move [*] -> [*]
 # :[range]m[ove] {address}: the lines moved below the address's line, the
 # cursor on the last of them.
+[*] -> [*]
 word ex-move
     ex-dest dup -2 == if drop ret end
     ex-range
@@ -8090,19 +8090,19 @@ word ex-move
     end
 end command "m" command "move"
 
-#ex-copy [*] -> [*]
 # :[range]t {address} and :co[py]: the lines copied below the address's
 # line, the cursor on the last copy.
+[*] -> [*]
 word ex-copy
     ex-dest dup -2 == if drop ret end
     ex-range lines-text
     let d ta tn in d ta tn lines-put ta tn str_free end
 end command "t" command "co" command "copy"
 
-#ex-join [*] -> [*]
 # :[range]j[oin][!] [count]: the lines joined as J joins them (the line
 # and the next without a range of more than one); with ! nothing put
 # between them, nothing taken away.
+[*] -> [*]
 word ex-join
     ex-arg trim
     let a n in
@@ -8126,9 +8126,9 @@ word ex-join
     end
 end command "j" command "join"
 
-#line-indent! [*, line | width] -> [*]
 # The line's indentation made width columns (tabs and spaces, as > makes
 # it).
+[*, line:int | width:int] -> [*]
 word line-indent!
     indent-text
     let l ia in_ in
@@ -8141,9 +8141,9 @@ word line-indent!
     end
 end
 
-#line-text-width [* | line] -> [* | width]
 # The columns of the line's text after its indentation, without the spaces
 # at its end.
+[* | line:int] -> [* | width:int]
 word line-text-width
     dup ltext
     let l a n in
@@ -8154,10 +8154,10 @@ word line-text-width
     end
 end
 
-#ex-align [* | how] -> [*]
 # :[range]le[ft] [indent] (how 0), :ri[ght] [width] (1), :ce[nter]
 # [width] (2): the lines' indentation made indent, or their text put at
 # the width's end, or in its middle (80 columns without a width).
+[* | how:int] -> [*]
 word ex-align
     ex-arg trim
     let h a n in
@@ -8183,9 +8183,9 @@ word ex-align
     end
 end
 
-#retab-run [*, sb, from:int | to:int] -> [* | sb]
 # White space from column from to column to, with tabstop's tabs (none
 # with expandtab) and spaces.
+[*, sb:ptr, from:int | to:int] -> [* | sb:ptr]
 word retab-run
     let sb c_ e in
         g_expand @ not if
@@ -8198,10 +8198,10 @@ word retab-run
     end
 end
 
-#retab-line [*, line, new | all] -> [*]
 # The line's runs of white space that have a tab (with all, of two spaces
 # or more too) made again for the tabstop new, so that its text shows
 # where it did with tabstop.
+[*, line:int, new:any | all:any] -> [*]
 word retab-line
     let l nt all in
         l ltext
@@ -8245,11 +8245,11 @@ word retab-line
     end
 end
 
-#ex-retab [*] -> [*]
 # :[range]ret[ab][!] [N]: the white space with tabs in the lines (all
 # without a range) made again for tabstop N, the text where it showed
 # (spaces alone too with !; only spaces with expandtab); tabstop is N
 # then.
+[*] -> [*]
 word ex-retab
     ex-arg trim
     let a n in
@@ -8268,9 +8268,9 @@ end command "ret" command "retab"
 #  : commands on marks, registers, the jump list, undo
 # ---------------------------------------------------------------------------
 
-#ex-mark [*] -> [*]
 # :[line]ma[rk] {a-z} and :k{a-z}: the mark at the line's start (the
 # cursor's line without one).
+[*] -> [*]
 word ex-mark
     ex-arg trim
     let a n in
@@ -8280,9 +8280,9 @@ word ex-mark
     end
 end command "k" command "ma" command "mark"
 
-#mark-row [*, sb, char | pos] -> [* | sb]
 # :marks's line of the mark at pos: its name, line, column, the line's
 # text.
+[*, sb:ptr, char:int | pos:int] -> [* | sb:ptr]
 word mark-row
     let sb c p in
         p line-of
@@ -8296,8 +8296,8 @@ word mark-row
     end
 end
 
-#ex-marks [*] -> [*]
 # :marks [CHARS]: the marks set (those of CHARS), over the windows.
+[*] -> [*]
 word ex-marks
     ex-arg
     let fa fn in
@@ -8321,9 +8321,9 @@ word ex-marks
     end
 end command "marks"
 
-#ex-delmarks [*] -> [*]
 # :delm[arks] {marks}: the marks taken away (a-z; x-y for a span of them);
 # :delm! all of them.
+[*] -> [*]
 word ex-delmarks
     g_bang @ if 97 122 marks-delete ret end
     ex-arg
@@ -8347,8 +8347,8 @@ word ex-delmarks
     end
 end command "delm" command "delmarks"
 
-#marks-delete [*, from | to] -> [*]
 # The buffer's marks from one letter to another taken away.
+[*, from:int | to:int] -> [*]
 word marks-delete
     let c1 c2 in
         c2 122 min 1 + c1 97 max - 0 max for j in
@@ -8358,9 +8358,9 @@ word marks-delete
     end
 end
 
-#sb-shown [*, sb, addr, len | max] -> [* | sb]
 # The text appended as a list shows it: a control character as ^X (a new
 # line ^J), max bytes at most.
+[*, sb:ptr, addr:ptr, len:int | max:int] -> [* | sb:ptr]
 word sb-shown
     let sb a n mx in
         n mx min for j in
@@ -8371,13 +8371,13 @@ word sb-shown
     end
 end
 
-#reg-kind-char [* | kind] -> [* | char]
 # A register's kind as :registers shows it: c (characters), l (lines), b
 # (a block).
+[* | kind:any] -> [* | char:int]
 word reg-kind-char dup 1 == if drop 108 ret end 2 == if 98 else 99 end end
 
-#reg-row [*, sb, char, kind, addr | len] -> [* | sb]
 # :registers's line of a register: its kind (c l b), name and text.
+[*, sb:ptr, char:int, kind:any, addr:ptr | len:int] -> [* | sb:ptr]
 word reg-row
     let sb c k a n in
         n 0 == if sb ret end
@@ -8388,9 +8388,9 @@ word reg-row
     end
 end
 
-#reg-row-of [*, sb | char] -> [* | sb]
 # reg-row of the register the character names (: the last command line, /
 # the last search).
+[*, sb:ptr | char:int] -> [* | sb:ptr]
 word reg-row-of
     let sb c in
         c 58 == if
@@ -8403,10 +8403,10 @@ word reg-row-of
     end
 end
 
-#ex-registers [*] -> [*]
 # :reg[isters] [CHARS] and :di[splay]: the registers that have text (those
 # of CHARS), over the windows: " 0 a-z + : (the last command line) and /
 # (the last search).
+[*] -> [*]
 word ex-registers
     ex-arg
     let fa fn in
@@ -8427,10 +8427,10 @@ word ex-registers
     end
 end command "reg" command "registers" command "di" command "display"
 
-#ex-jumps [*] -> [*]
 # :ju[mps]: the jump list, oldest first: how far each entry is from where
 # Ctrl-O and Ctrl-I are (>), its line and column, the line (another
 # buffer's name).
+[*] -> [*]
 word ex-jumps
     64 strbuf_new " jump line  col file/text" strbuf_append
     let sb in
@@ -8461,8 +8461,8 @@ word ex-jumps
     end
 end command "ju" command "jumps"
 
-#ex-undo [*] -> [*]
 # :u[ndo] [N]: undo (to the text as it was after change N, 0: as opened).
+[*] -> [*]
 word ex-undo
     0 g_count!
     ex-arg trim dup 0 == if 2drop 0 c-undo ret end
@@ -8477,28 +8477,28 @@ end command "u" command "undo"
 #  : commands on files, buffers and windows
 # ---------------------------------------------------------------------------
 
-#file-info [*] -> [*]
 # Ctrl-G and :f[ile]: the buffer's name, whether it changed, its lines.
+[*] -> [*]
 word file-info
     64 strbuf_new 34 strbuf_append_char cbuf buf-name strbuf_append "\" " strbuf_append
     ctb tb_modified? if "[+] " strbuf_append end nlines strbuf_append_int " lines" strbuf_append strbuf_detach say-str
 end
 
-#rec-forget [* | buf] -> [*]
 # The buffer's recovery copy removed (its file is to be another).
+[* | buf:Buf] -> [*]
 word rec-forget
     let b:Buf in
         b.rec_on@ if b rec-path 2dup unlink drop str_free 0 b.rec_on! -1 b.rec_seq! end
     end
 end
 
-#file-buf? [* | buf] -> [* | flag]
 # Whether the buffer may be a file's.
+[* | buf:Buf] -> [* | bool]
 word file-buf? view? not end
 
-#ex-file [*] -> [*]
 # :f[ile]: what Ctrl-G says; :f NAME: the buffer's file NAME from then on
 # (a file there is written over only with :w!).
+[*] -> [*]
 word ex-file
     ex-arg nip 0 == if file-info ret end
     cbuf file-buf? not if "not a file's buffer" say-err ret end
@@ -8509,9 +8509,9 @@ word ex-file
     file-info
 end command "f" command "file"
 
-#ex-saveas [*] -> [*]
 # :sav[eas][!] FILE: the buffer written to FILE (one there already only
 # with !), the buffer's file from then on.
+[*] -> [*]
 word ex-saveas
     ex-arg nip 0 == if "saveas FILE" say-err ret end
     cbuf file-buf? not if "not a file's buffer" say-err ret end
@@ -8527,15 +8527,15 @@ word ex-saveas
     write-said "write" hooks-run check-written
 end command "sav" command "saveas"
 
-#path-under? [*, path, path_len, dir | dir_len] -> [* | flag]
 # Whether the path is of something in the directory.
+[*, path:ptr, path_len:int, dir:ptr | dir_len:int] -> [* | bool]
 word path-under?
     let a n ca cn in n cn > and-if a n ca cn starts_with? a cn + u8@ 47 == and end end
 end
 
-#path-from-cwd [*, addr | len] -> [*, addr | len]
 # An absolute path as seen from the working directory: the part under it,
 # else the path itself (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word path-from-cwd
     getcwd
     let a n ca cn in
@@ -8546,9 +8546,9 @@ word path-from-cwd
     end
 end
 
-#abs-paths [*] -> [* | list]
 # The buffers' files' absolute paths, in their order ("" for none), and
 # then the quickfix list's (a strlist of new strings).
+[*] -> [* | list:ptr]
 word abs-paths
     strlist_new
     g_bufs @ da_len for j in
@@ -8560,9 +8560,9 @@ word abs-paths
     end
 end
 
-#paths-moved [* | list] -> [*]
 # The buffers' and the quickfix list's files given again from the new
 # working directory (the list abs-paths made before, freed).
+[* | list:ptr] -> [*]
 word paths-moved
     let sl in
         g_bufs @ da_len for i in
@@ -8588,9 +8588,9 @@ word paths-moved
     end
 end
 
-#ex-cd [*] -> [*]
 # :cd [DIR] (:lcd too): the working directory DIR (the home directory
 # without one, the one before for -); the files open stay the same files.
+[*] -> [*]
 word ex-cd
     ex-arg
     let a n in
@@ -8632,9 +8632,9 @@ word ex-cd
     getcwd say-str
 end command "cd" command "lcd"
 
-#ex-write-cmd [*] -> [*]
 # :[range]w !CMD: the lines (all without a range) given to the command,
 # its output shown.
+[*] -> [*]
 word ex-write-cmd
     ex-arg 1 - swap 1 + swap ltrim
     let a n in
@@ -8664,10 +8664,10 @@ word ex-write-cmd
     end
 end
 
-#ex-write-lines [*] -> [* | ok]
 # :[range]w FILE and :[range]w >> FILE: the lines (all without a range)
 # written to the file, or appended to it (the buffer's own without FILE);
 # a part of the buffer over its own file only with !.
+[*] -> [* | ok:bool]
 word ex-write-lines
     range-or-all lines-text
     ex-arg
@@ -8701,17 +8701,17 @@ word ex-write-lines
     end
 end
 
-#ex-enew [*] -> [*]
 # :ene[w]: a new empty buffer in the window (refused when this one has
 # changes no other window shows, but with !).
+[*] -> [*]
 word ex-enew
     g_bang @ not modified-elsewhere? and if "no write since last change (add ! to override)" say-err ret end
     jump-push "" tb_from buf-new g_win @ swap win-show
 end command "ene" command "enew"
 
-#ex-new [* | kind] -> [*]
 # :new [FILE] and :vne[w] [FILE]: the window split, a new empty buffer (the
 # file) in the new one.
+[* | kind:int] -> [*]
 word ex-new
     ex-arg nip if ex-split ret end
     g_vert @ if drop NK_COLS end
@@ -8719,8 +8719,8 @@ word ex-new
     "" tb_from buf-new win-split
 end
 
-#ex-sview [*] -> [*]
 # :sv[iew] FILE: the file in a new window above, read-only (as -R).
+[*] -> [*]
 word ex-sview
     ex-arg nip 0 == if "sview FILE" say-err ret end
     g_wins @ da_len
@@ -8728,17 +8728,17 @@ word ex-sview
     g_wins @ da_len < if cbuf 1 Buf.ro! end
 end command "sv" command "sview"
 
-#ex-hide [*] -> [*]
 # :hid[e]: the window closed, its buffer kept (changes and all); :hide
 # CMD: the command.
+[*] -> [*]
 word ex-hide
     ex-arg dup if str_copy 2dup ex-run str_free ret end
     2drop
     cmd-close
 end command "hid" command "hide"
 
-#ex-wincmd [*] -> [*]
 # :winc[md] {c}: what Ctrl-W {c} does.
+[*] -> [*]
 word ex-wincmd
     ex-arg trim
     let a n in
@@ -8747,9 +8747,9 @@ word ex-wincmd
     end
 end command "winc" command "wincmd"
 
-#ex-windo [*] -> [*]
 # :windo CMD: the command in each window of the tab page, in its order (an
 # error stops it); the last one the current one then.
+[*] -> [*]
 word ex-windo
     ex-arg dup 0 == if 2drop "windo CMD" say-err ret end
     str_copy g_wins @ da_clone
@@ -8765,9 +8765,9 @@ word ex-windo
     end
 end command "windo"
 
-#ex-bufdo [*] -> [*]
 # :bufdo CMD: the command in each buffer of a file (or none), shown in the
 # window in turn (an error stops it).
+[*] -> [*]
 word ex-bufdo
     ex-arg dup 0 == if 2drop "bufdo CMD" say-err ret end
     str_copy g_bufs @ da_clone
@@ -8786,8 +8786,8 @@ word ex-bufdo
     end
 end command "bufdo"
 
-#ex-tabdo [*] -> [*]
 # :tabdo CMD: the command in each tab page (an error stops it).
+[*] -> [*]
 word ex-tabdo
     ex-arg dup 0 == if 2drop "tabdo CMD" say-err ret end
     str_copy
@@ -8805,93 +8805,163 @@ end command "tabdo"
 
 # Commands of a line each (command: plugins/registry.sl; the longer ones
 # are the ex- words, with their names after their ends).
+[*] -> [*]
 word cmd-write ex-write drop end command "w" command "write"
+[*] -> [*]
 word cmd-wq ex-write if ex-quit end end command "wq"
+[*] -> [*]
 word cmd-x ctb tb_modified? if ex-write else 1 end if ex-quit end end command "x"
+[*] -> [*]
 word cmd-wa ex-wall drop end command "wa"
+[*] -> [*]
 word cmd-wqa ex-wall if 1 g_quit! end end command "wqa" command "xa"
+[*] -> [*]
 word cmd-split NK_ROWS ex-split end command "sp" command "split"
+[*] -> [*]
 word cmd-vsplit NK_COLS ex-split end command "vs" command "vsplit"
+[*] -> [*]
 word cmd-close g_wins @ da_len 1 > if g_win @ win-close else "the last window" say-err end end command "close"
+[*] -> [*]
 word cmd-only while g_wins @ da_len 1 > do g_wins @ 0 da_get dup g_win @ == if drop g_wins @ 1 da_get end win-close end end command "only"
+[*] -> [*]
 word cmd-bn 1 ex-buffer end command "bn"
+[*] -> [*]
 word cmd-bp -1 ex-buffer end command "bp"
+[*] -> [*]
 word cmd-b 0 ex-buffer end command "b"
+[*] -> [*]
 word cmd-global 0 ex-global end command "g" command "global"
+[*] -> [*]
 word cmd-vglobal 1 ex-global end command "v" command "vglobal"
+[*] -> [*]
 word cmd-cnext g_qf_i @ count-arg + qf-go end command "cn" command "cnext"
+[*] -> [*]
 word cmd-cprev g_qf_i @ count-arg - qf-go end command "cp" command "cprev"
+[*] -> [*]
 word cmd-cc ex-arg parse_int if 1 - else drop g_qf_i @ end qf-go end command "cc"
+[*] -> [*]
 word cmd-cfirst 0 qf-go end command "cfirst"
+[*] -> [*]
 word cmd-clast g_qf @ da_len 1 - qf-go end command "clast"
+[*] -> [*]
 word cmd-tabnext ex-arg parse_int if 1 - else drop g_tab @ 1 + end tab-go end command "tabn" command "tabnext"
+[*] -> [*]
 word cmd-tabprevious g_tab @ count-arg - tab-go end command "tabp" command "tabprevious"
+[*] -> [*]
 word cmd-tabfirst 0 tab-go end command "tabfirst"
+[*] -> [*]
 word cmd-tablast -1 tab-go end command "tablast"
+[*] -> [*]
 word cmd-earlier -1 ex-earlier-later end command "earlier"
+[*] -> [*]
 word cmd-later 1 ex-earlier-later end command "later"
+[*] -> [*]
 word cmd-noh 0 g_hls_on! -1 g_hf_at! end command "noh"
+[*] -> [*]
 word cmd-> ex-range 1 shift-lines end command ">"
+[*] -> [*]
 word cmd-< ex-range -1 shift-lines end command "<"
+[*] -> [*]
 word cmd-check cbuf l2-file? if check-start g_headless @ if diags-say end else "check: not an L2 file" say-err end end command "check"
+[*] -> [*]
 word cmd-stack stack-line dup if say else 2drop "no stack here" say end end command "stack"
+[*] -> [*]
 word cmd-source ex-arg dup 0 == if 2drop "source: a file" say-err else str_copy 2dup source drop str_free end end command "source" command "so"
+[*] -> [*]
 word cmd-l2 ex-arg str_copy 2dup run-l2 str_free end command "l2"
+[*] -> [*]
 word cmd-help ex-arg help-open end command "help" command "h"
 # lines
+[*] -> [*]
 word cmd-left 0 ex-align end command "le" command "left"
+[*] -> [*]
 word cmd-right 1 ex-align end command "ri" command "right"
+[*] -> [*]
 word cmd-center 2 ex-align end command "ce" command "center"
+[*] -> [*]
 word cmd-= g_ra @ 0 < if nlines else ex-range nip 1 + end int>str say end command "="
 # marks, registers, undo
+[*] -> [*]
 word cmd-redo 0 g_count! 1 c-undo end command "red" command "redo"
 # files
+[*] -> [*]
 word cmd-update ctb tb_modified? if ex-write drop end end command "up" command "update"
+[*] -> [*]
 word cmd-pwd getcwd say-str end command "pwd"
 # buffers and windows
+[*] -> [*]
 word cmd-bfirst g_win @ g_bufs @ 0 da_get win-show end command "bf" command "bfirst"
+[*] -> [*]
 word cmd-blast g_win @ g_bufs @ dup da_len 1 - da_get win-show end command "bl" command "blast"
+[*] -> [*]
 word cmd-new NK_ROWS ex-new end command "new"
+[*] -> [*]
 word cmd-vnew NK_COLS ex-new end command "vne" command "vnew"
+[*] -> [*]
 word cmd-cwindow g_qf @ da_len if ex-copen else ex-cclose end end command "cw" command "cwindow"
+[*] -> [*]
 word cmd-shell 0 g_argn! ex-term end command "sh" command "shell"
 # maps
+[*] -> [*]
 word cmd-map XM_N XM_V bor XM_O bor 0 ex-map end command "map"
+[*] -> [*]
 word cmd-nmap XM_N 0 ex-map end command "nmap"
+[*] -> [*]
 word cmd-vmap XM_V 0 ex-map end command "vmap" command "xmap"
+[*] -> [*]
 word cmd-omap XM_O 0 ex-map end command "omap"
+[*] -> [*]
 word cmd-imap XM_I 0 ex-map end command "imap"
+[*] -> [*]
 word cmd-cmap XM_C 0 ex-map end command "cmap"
+[*] -> [*]
 word cmd-noremap XM_N XM_V bor XM_O bor 1 ex-map end command "noremap"
+[*] -> [*]
 word cmd-nnoremap XM_N 1 ex-map end command "nnoremap"
+[*] -> [*]
 word cmd-vnoremap XM_V 1 ex-map end command "vnoremap" command "xnoremap"
+[*] -> [*]
 word cmd-onoremap XM_O 1 ex-map end command "onoremap"
+[*] -> [*]
 word cmd-inoremap XM_I 1 ex-map end command "inoremap"
+[*] -> [*]
 word cmd-cnoremap XM_C 1 ex-map end command "cnoremap"
+[*] -> [*]
 word cmd-unmap XM_N XM_V bor XM_O bor ex-unmap end command "unmap"
+[*] -> [*]
 word cmd-nunmap XM_N ex-unmap end command "nunmap"
+[*] -> [*]
 word cmd-vunmap XM_V ex-unmap end command "vunmap" command "xunmap"
+[*] -> [*]
 word cmd-ounmap XM_O ex-unmap end command "ounmap"
+[*] -> [*]
 word cmd-iunmap XM_I ex-unmap end command "iunmap"
+[*] -> [*]
 word cmd-cunmap XM_C ex-unmap end command "cunmap"
+[*] -> [*]
 word cmd-mapclear XM_N XM_V bor XM_O bor ex-mapclear end command "mapclear"
+[*] -> [*]
 word cmd-nmapclear XM_N ex-mapclear end command "nmapclear"
+[*] -> [*]
 word cmd-vmapclear XM_V ex-mapclear end command "vmapclear" command "xmapclear"
+[*] -> [*]
 word cmd-omapclear XM_O ex-mapclear end command "omapclear"
+[*] -> [*]
 word cmd-imapclear XM_I ex-mapclear end command "imapclear"
+[*] -> [*]
 word cmd-cmapclear XM_C ex-mapclear end command "cmapclear"
 
-#define-commands [*] -> [*]
 # The : commands: the words with command "NAME" after them.
+[*] -> [*]
 word define-commands
     command-count for
         command-count r@ - dup command-name rot command-fn quot cmd-define
     end
 end
 
-#doc-cmd [*, names, names_len, form, form_len, text | text_len] -> [*]
 # What the : commands of the names (a space between) do, shown as form, for
 # the help's listing of the commands.
+[*, names:ptr, names_len:int, form:ptr, form_len:int, text:ptr | text_len:int] -> [*]
 word doc-cmd
     48 halloc
     let na nn fa fl ta tn r in
@@ -8900,13 +8970,13 @@ word doc-cmd
     end
 end
 
-#doc-cmd-head [*, title | title_len] -> [*]
 # A heading in the help's listing of the commands.
+[*, title:ptr | title_len:int] -> [*]
 word doc-cmd-head let ta tn in "" "" ta tn doc-cmd end end
 
-#define-command-docs [*] -> [*]
 # What the : commands do (the help lists each one the table has with what
 # is said of it here).
+[*] -> [*]
 word define-command-docs
     16 da_new g_cmddocs!
     "FILES AND QUITTING" doc-cmd-head
@@ -9036,7 +9106,7 @@ word define-command-docs
     "expand" ":expand" "what the macros on the cursor's line expand to (the compiler's --macro-preview)" doc-cmd
     "fix" ":[range]fix" "the fix of the message on the cursor's line made (g. too), a list when there are several: the compiler's, or the language server's quick fixes" doc-cmd
     "fixall" ":fixall" "every certain fix in the file made, as one change for u; those to choose from are left" doc-cmd
-    "rename" ":rename NEW" "the word at the cursor renamed: by its language server (in the buffers and the files on the disk), else in the L2 buffers open (its uses, &NAME, its definition, its effect comment), when the file defining it is one of them" doc-cmd
+    "rename" ":rename NEW" "the word at the cursor renamed: by its language server (in the buffers and the files on the disk), else in the L2 buffers open (its uses, &NAME, its definition, its effect), when the file defining it is one of them" doc-cmd
     lx-cmd-docs cm-cmd-docs rp-cmd-docs lw-cmd-docs le-cmd-docs hx-cmd-docs
     "asm" ":asm [-ON] [WORD]" "the machine code of the word at the cursor (or WORD) in a pane at the right, built with -ON (-O2 at first): its size, each line's source line; the cursors there and in the source kept together, built again at :w" doc-cmd
     "effect" ":effect EFFECT" "the words whose stack effect has EFFECT's shape ([*, ptr | int] -> [* | int]: as many inputs and outputs, names ignored) in a picker: those the analysis read, or the L2 server's" doc-cmd
@@ -9072,8 +9142,8 @@ end
 #  The keys of normal and visual mode
 # ---------------------------------------------------------------------------
 
-#define-keys [*] -> [*]
 # The default keymaps.
+[*] -> [*]
 word define-keys
     # motions
     KM_MOTION "h" q( m-left mfail? ) key-map
@@ -9296,9 +9366,9 @@ word define-keys
     KM_VISUAL "<F1>" q( visual-end clamp-normal "" help-open ) key-map
 end
 
-#doc-key [*, keymap, keys, keys_len, text | text_len] -> [*]
 # What keys of the keymap do (their notations, a space between: "w W"),
 # for the help's listing of the keymap.
+[*, keymap:int, keys:ptr, keys_len:int, text:ptr | text_len:int] -> [*]
 word doc-key
     40 halloc
     let km ka kn ta tn r in
@@ -9307,13 +9377,13 @@ word doc-key
     end
 end
 
-#doc-key-head [*, keymap, title | title_len] -> [*]
 # A heading in the help's listing of the keymap.
+[*, keymap:int, title:ptr | title_len:int] -> [*]
 word doc-key-head let km ta tn in km "" ta tn doc-key end end
 
-#define-key-docs [*] -> [*]
 # What the keys of define-keys do (the help lists each key the keymaps
 # have with what is said of it here; {c} is the character typed next).
+[*] -> [*]
 word define-key-docs
     16 da_new g_keydocs!
     # motions
@@ -9473,8 +9543,8 @@ end
 #  Keys: the dispatch
 # ---------------------------------------------------------------------------
 
-#normal-key [* | key] -> [*]
 # A key in normal or visual mode.
+[* | key:int] -> [*]
 word normal-key
     let k in
         g_charq @ if
@@ -9547,9 +9617,9 @@ word normal-key
     end
 end
 
-#term-normal-key [* | key] -> [* | done]
 # Normal mode in a terminal's buffer: the keys that mean another thing
 # there (1 when the key was one).
+[* | key:int] -> [* | done:int]
 word term-normal-key
     let k in
         k is? [105 | 97 | 73 | 65 | 111 | 79] if term-insert 1 ret end
@@ -9558,9 +9628,9 @@ word term-normal-key
     end
 end
 
-#handle [* | key] -> [*]
 # A key, in the mode the editor is in (at every cursor, when there are
 # more than one).
+[* | key:int] -> [*]
 word handle
     let k in
         g_mc_play @ mc? not or if k handle-one else k mc-handle end
@@ -9572,13 +9642,13 @@ word handle
     end
 end
 
-#read-only? [* | buf] -> [* | flag]
 # Whether the buffer is the quickfix list's, a directory's listing, :asm's,
 # the debugger's panel or :hex's (the help keeps itself as it is).
+[* | buf:Buf] -> [* | bool]
 word read-only? dup qf? over dir? or over asm? or over dbg-panel? or swap hex? or end
 
-#ro-keep [*] -> [*]
 # A read-only buffer's changes undone, insert mode left.
+[*] -> [*]
 word ro-keep
     g_mode @ M_INSERT == if g_mode M_NORMAL ! "the buffer cannot be changed" say-err end
     ctb tb_modified? not if ret end
@@ -9587,20 +9657,20 @@ word ro-keep
     "the buffer cannot be changed" say-err
 end
 
-#show-file [*, path | path_len] -> [*]
 # The file's buffer in the window.
+[*, path:ptr | path_len:int] -> [*]
 word show-file buf-open dup cbuf != if g_win @ swap win-show else drop end end
 
-#dir-show [*, addr | len] -> [*]
 # The directory's (or the file's) buffer in the window, a jump to come
 # back to; the cursor on the line of NAME when the buffer lists it.
+[*, addr:ptr | len:int] -> [*]
 word dir-show
     jump-push
     show-file
 end
 
-#dir-find-line [*, addr | len] -> [*]
 # The cursor to the line that is the text, when there is one.
+[*, addr:ptr | len:int] -> [*]
 word dir-find-line
     let a n in
         nlines for l in
@@ -9610,8 +9680,8 @@ word dir-find-line
     end
 end
 
-#dir-up [*] -> [*]
 # -: the directory above, the cursor on the one it came from.
+[*] -> [*]
 word dir-up
     cbuf Buf.dir@ cbuf Buf.dirn@ str_copy
     let a n in
@@ -9621,9 +9691,9 @@ word dir-up
     end
 end
 
-#dir-enter [*] -> [*]
 # Enter in a directory's listing: the file or directory on the line in
 # the window (../ the one above).
+[*] -> [*]
 word dir-enter
     cline ltext dup
     let a on n in
@@ -9636,10 +9706,10 @@ word dir-enter
     end
 end
 
-#dir-key [* | key] -> [* | done]
 # A key in a directory's listing, in normal mode with nothing half typed:
 # Enter opens the line's file or directory, - goes up, R reads it again
 # (1 when it was one of those).
+[* | key:int] -> [* | done:int]
 word dir-key
     let k in
         k TUI_KEY_ENTER == if dir-enter 1 ret end
@@ -9653,9 +9723,9 @@ word dir-key
     end
 end
 
-#ex-open [*] -> [*]
 # :open: a new empty buffer in the window; :open FILE or DIR: the file, or
 # the directory's listing, there.
+[*] -> [*]
 word ex-open
     ex-arg nip 0 == if
         jump-push "" tb_from buf-new g_win @ swap win-show ret
@@ -9663,8 +9733,8 @@ word ex-open
     ex-edit
 end command "open"
 
-#key-mapped? [* | key] -> [* | flag]
 # In normal or visual mode: whether a map has the key, or begins with it.
+[* | key:int] -> [* | bool]
 word key-mapped?
     let k in
         g_mode @ M_INSERT == g_mode @ M_CMD == or if 0 ret end
@@ -9682,8 +9752,8 @@ word key-mapped?
     end
 end
 
-#handle-one [* | key] -> [*]
 # A key at the main cursor.
+[* | key:int] -> [*]
 word handle-one
     let k in
         # (the terminal's window got the focus: the files looked at)
@@ -9756,16 +9826,16 @@ end
 #  L2: the analysis (l2lsp.sl), the stack at the cursor, K, gd, :fmt
 # ---------------------------------------------------------------------------
 
-#buf-abs [* | buf] -> [*, addr | len]
 # The buffer's file as an absolute path (a new string; in the working
 # directory for a buffer with none).
+[* | buf:Buf] -> [*, addr:ptr | len:int]
 word buf-abs Buf.tb@ tb_path dup 0 == if 2drop "unnamed.sl" end path_abs end
 
-#ana-text [*] -> [*, addr | len]
 # The current buffer's text for the analysis, in the block that the one
 # before last had: a new block for each change, a byte longer than the
 # last, would not fit where the undo history's small ones are put
 # meanwhile, and the heap would grow by a text every few changes.
+[*] -> [*, addr:ptr | len:int]
 word ana-text
     ctb tb_len
     let n in
@@ -9777,8 +9847,8 @@ word ana-text
     end
 end
 
-#analyse [*] -> [* | ok]
 # The current buffer analysed for its text as it is now: 1 for an L2 file.
+[*] -> [* | ok:bool]
 word analyse
     cbuf l2-file? not if 0 ret end
     g_ana_buf @ cbuf == g_ana_chg @ g_changes @ == and if 1 ret end
@@ -9797,22 +9867,22 @@ word analyse
     end
 end
 
-#cursor-token [*] -> [* | i]
 # The index of the analysed document's token at the cursor (or before it).
+[*] -> [* | i:int]
 word cursor-token 0 cpos ll_tok_index end
 
-#stack-at-cursor [*] -> [*, addr | len]
 # The stack after the token at the cursor, when it is in a word's body
 # (a new string; "" outside one, or outside L2).
+[*] -> [*, addr:ptr | len:int]
 word stack-at-cursor
     analyse not if "" str_copy ret end
     cursor-token dup 0 < if drop "" str_copy ret end
     _ls_stack_at not if 2drop "" str_copy end
 end
 
-#stack-line [*] -> [*, addr | len]
 # The stack at the cursor, as shown (the analysis's string, kept until
 # the cursor or the text moves).
+[*] -> [*, addr:ptr | len:int]
 word stack-line
     g_stk_buf @ cbuf == g_stk_chg @ g_changes @ == and g_stk_pos @ cpos == and if g_stk_text @ g_stk_n @ ret end
     # (in a big text, while the typing goes on, the stack shown stays: the
@@ -9835,17 +9905,17 @@ global g_shints_chg             # ... buffer at that change
 global g_stackhints             # :set stackhints: the stack after each line of a word, shown
 global g_stackline              # :set stackline: only on the cursor's line
 
-#shints-clear [*] -> [*]
+[*] -> [*]
 word shints-clear
     g_shints @ 0 == if 8 da_new g_shints! ret end
     g_shints @ da_len 4 / for j in j 4 * 2 + g_shints @ over da_get g_shints @ rot 1 + da_get str_free end
     g_shints @ da_clear g_shints!
 end
 
-#stack-hints [*] -> [* | hints]
 # The current L2 buffer's stack hints (the stack after the last token of
 # each line of a word's body that changes it, as `l2 stack` follows it):
 # lines, columns and texts as draw-hints takes them.
+[*] -> [* | hints:any]
 word stack-hints
     g_shints_buf @ cbuf == g_shints_chg @ g_changes @ == and g_shints @ 0 != and if g_shints @ ret end
     shints-clear
@@ -9881,9 +9951,9 @@ word stack-hints
     g_shints @
 end
 
-#buf-vhints [*, buf | line] -> [* | hints]
 # The hints drawn after the buffer's line (a server's inlay hints, or the
 # stack hints of an L2 file), 0 for none.
+[*, buf:Buf | line:int] -> [* | hints:any]
 word buf-vhints
     let b l in
         b lsp-doc
@@ -9909,8 +9979,8 @@ global g_ct_known               # ... compile-time, and where the text that says
                                 # many definitions it has
 global g_wordkinds              # :set wordkinds: the words coloured by kind
 
-#local-name [*, addr | len] -> [*, addr | len]
 # A with's or let's name without its kind (NAME of NAME:KIND).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word local-name
     let a n in
         0
@@ -9919,9 +9989,9 @@ word local-name
     end
 end
 
-#local-use [*, addr | len] -> [*, addr | len]
 # The local a word names: NAME of NAME! and NAME+!, NAME.ptr and NAME.len (a let
 # local set, a str's parts), else the word.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word local-use
     let a n in
         a n ll_local_set dup if a n rot - ret end drop
@@ -9930,24 +10000,24 @@ word local-use
     end
 end
 
-#quotation-open? [*, word:str, text:str | end:int] -> [* | flag]
 # Whether the word that ends there is the q of a `q(`: the quotation, also
 # where a local is called q.
+[*, word:str, text:str | end:int] -> [* | bool]
 word quotation-open?
     let one:str text:str end_ in
         one "q" streq end_ text.len < and and-if text.ptr end_ + u8@ '(' == end
     end
 end
 
-#block-opener? [*, addr | len] -> [* | flag]
 # Whether the word opens a block that an end closes (if aside).
+[*, addr:ptr | len:int] -> [* | bool]
 word block-opener?
     let a n in "word while for range let defer arena-scope task-group task-group-ms and-if or-if match struct cstruct cunion begin private" a n word-in? end
 end
 
-#def-end-tok [*, toks, text, text_len | i] -> [* | e]
 # The end of the definition whose name is token i (-1 for none): the blocks
 # inside counted (elif takes back the if after it).
+[*, toks:ptr, text:ptr, text_len:int | i:int] -> [* | e:int]
 word def-end-tok
     let toks ta tn i in
         0 i 1 +
@@ -9971,8 +10041,8 @@ word def-end-tok
     end
 end
 
-#ct-mark? [*, toks, text, text_len | i] -> [* | flag]
 # Whether token i is immediate or compile-only.
+[*, toks:ptr, text:ptr, text_len:int | i:int] -> [* | bool]
 word ct-mark?
     let toks ta tn i in
         i toks ll_ntoks >= if 0 ret end
@@ -9981,9 +10051,9 @@ word ct-mark?
     end
 end
 
-#def-ct? [* | def] -> [* | flag]
 # Whether the definition is a word marked immediate or compile-only (after
 # its end; found once, until its text changes).
+[* | def:int] -> [* | bool]
 word def-ct?
     let d in
         while g_kinds_ct @ da_len d 2 * <= do g_kinds_ct @ 0 da_push 0 da_push g_kinds_ct! end
@@ -10014,9 +10084,9 @@ word def-ct?
     end
 end
 
-#cts-moved [*] -> [*]
 # The compile-time flags after a change the analysis was moved by: those of
 # the document's words with the change in what says them are forgotten.
+[*] -> [*]
 word cts-moved
     g_kinds_ct @ da_data
     g_kinds_ct @ da_len 2 / for j in
@@ -10040,15 +10110,15 @@ word cts-moved
     drop
 end
 
-#kinds-add [*, start, end:int | class] -> [*]
 # A coloured word, when it is to be kept.
+[*, start:any, end:int | class:int] -> [*]
 word kinds-add
     let s e c in e g_kinds_show @ > if g_kinds @ s da_push e da_push c da_push g_kinds! end end
 end
 
-#word-kind [*, addr | len] -> [* | class]
 # The class of a word that names a definition: a macro's, an :asm word's,
 # a compile-time word's (0 for any other).
+[*, addr:ptr | len:int] -> [* | class:int]
 word word-kind
     ll_find
     let d in
@@ -10063,7 +10133,6 @@ word word-kind
     end
 end
 
-#kinds-run [*, from, to | show] -> [*, at | outside]
 # Goes through the words of the current L2 buffer from the offset FROM,
 # outside of every definition, up to TO: those that end after SHOW are put
 # in g_kinds, coloured by kind: locals (let's names, a named for's or
@@ -10071,6 +10140,7 @@ end
 # words naming macros, :asm words and compile-time words.  Where it
 # stopped (a token's start, or the text's end), and whether that is outside
 # of every definition.
+[*, from:int, to:int | show:int] -> [*, at:any | outside:bool]
 word kinds-run
     dup g_kinds_show!
     let from to show in
@@ -10156,16 +10226,16 @@ word kinds-run
     end
 end
 
-#kinds-forget [*] -> [*]
 # Nothing is known of the kinds of the words: another text is analysed.
+[*] -> [*]
 word kinds-forget
     g_kinds @ 0 == if 64 da_new g_kinds! 1024 da_new g_kinds_ct! 64 da_new g_kinds_safe! end
     g_kinds @ da_clear g_kinds! g_kinds_ct @ da_clear g_kinds_ct! g_kinds_safe @ da_clear 0 da_push g_kinds_safe!
     g_kinds_from 0 ! g_kinds_to 0 !
 end
 
-#safe-index [* | offset] -> [* | i]
 # How many of the places in g_kinds_safe are at the offset or before it.
+[* | offset:int] -> [* | i:int]
 word safe-index
     0 g_kinds_safe @ da_len
     let at lo hi in
@@ -10177,10 +10247,10 @@ word safe-index
     end
 end
 
-#kinds-moved [*] -> [*]
 # After a change the analysis was moved by: the colours are to be found
 # again (those shown), but not where they can be found from, when the
 # definitions end where they did.
+[*] -> [*]
 word kinds-moved
     g_kinds @ 0 == if ret end
     cts-moved
@@ -10210,9 +10280,9 @@ word kinds-moved
     end
 end
 
-#kinds-of [*, from | to] -> [* | kinds]
 # The coloured words of the current L2 buffer between the two offsets, and
 # more (found once a change).
+[*, from:int | to:int] -> [* | kinds:any]
 word kinds-of
     let from to in
         analyse not if g_kinds @ 0 == if kinds-forget end g_kinds @ ret end
@@ -10229,9 +10299,9 @@ word kinds-of
     end
 end
 
-#kinds-line [*, buf, line | len] -> [* | flag]
 # g_semb set to the classes of the words on the line (len bytes) of the
 # current L2 buffer: 1 when it has some.
+[*, buf:Buf, line:int | len:int] -> [* | bool]
 word kinds-line
     let b l n in
         g_wordkinds @ b cbuf == and b l2-file? and not if 0 ret end
@@ -10265,8 +10335,8 @@ word kinds-line
     end
 end
 
-#name-at-cursor [*] -> [*, addr | len]
 # The token at the cursor (a new string, "" for none).
+[*] -> [*, addr:ptr | len:int]
 word name-at-cursor
     ctb tb_text cpos
     let a n p in
@@ -10281,14 +10351,14 @@ word name-at-cursor
     end
 end
 
-#name-of-global [*, addr | len] -> [*, addr | len]
 # A new string of it: NAME for a global's NAME@, NAME! and NAME+!.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word name-of-global
     2dup ll_global_part dup if nip else drop end str_copy
 end
 
-#short-path [*, addr | len] -> [*, addr | len]
 # A path in the L2 tree from the tree (a part of the path), else the path.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word short-path
     let a n in
         a n ll_root @ ll_root_n @ starts_with? n ll_root_n @ > and if
@@ -10298,9 +10368,9 @@ word short-path
     end
 end
 
-#c-hover [*] -> [*]
 # K: the word at the cursor's effect, where it is defined and its comment,
 # in a box over the windows (until the next key).
+[*] -> [*]
 word c-hover
     cbuf "hoverProvider" lsp-cap dup if lsp-hover ret end drop
     analyse not if "K: not an L2 file" say-err ret end
@@ -10339,8 +10409,8 @@ word c-hover
     end
 end
 
-#jump-drop-last [*] -> [*]
 # The jump list's last entry removed (its mark freed).
+[*] -> [*]
 word jump-drop-last
     g_jumps @ da_pop swap da_pop
     let m arr b:Buf in
@@ -10349,16 +10419,16 @@ word jump-drop-last
     end
 end
 
-#jump-count [*] -> [* | n]
+[*] -> [* | n:int]
 word jump-count g_jumps @ da_len 2 / end
 
-#jump-at [* | i] -> [*, buf | pos]
+[* | i:int] -> [*, buf:ptr | pos:any]
 word jump-at
     2 * g_jumps @ over da_get swap 1 + g_jumps @ swap da_get tb_mark_pos
 end
 
-#jump-go [* | i] -> [*]
 # To the jump list's entry.
+[* | i:int] -> [*]
 word jump-go
     dup g_jidx!
     jump-at
@@ -10368,10 +10438,10 @@ word jump-go
     end
 end
 
-#jump-push [*] -> [*]
 # The cursor recorded as a jump (before a jump: G, gg, a search, %, { },
 # marks, :N, gd): the entries after the one Ctrl-O went back to dropped,
 # the same line not twice in a row, the oldest dropped past 100.
+[*] -> [*]
 word jump-push
     1 g_jumped!
     while jump-count g_jidx @ > do jump-drop-last end
@@ -10392,15 +10462,15 @@ word jump-push
     jump-count g_jidx!
 end
 
-#c-jump-forward [*] -> [*]
 # Ctrl-I (Tab): forward in the jump list, after Ctrl-O.
+[*] -> [*]
 word c-jump-forward
     g_jidx @ jump-count 1 - >= if "no jump to go forward to" say-err ret end
     g_jidx @ 1 + jump-go
 end
 
-#c-jump-back [*] -> [*]
 # Ctrl-O: back in the jump list (the cursor recorded first, for Ctrl-I).
+[*] -> [*]
 word c-jump-back
     g_jidx @ jump-count == if
         jump-push
@@ -10410,9 +10480,9 @@ word c-jump-back
     g_jidx @ 1 - jump-go
 end
 
-#c-definition [*] -> [*]
 # gd: to the definition of the word at the cursor (its file opened when it
 # is another; Ctrl-O goes back).
+[*] -> [*]
 word c-definition
     cbuf "definitionProvider" lsp-cap dup if LQ_DEF lsp-goto ret end drop
     analyse not if "gd: not an L2 file" say-err ret end
@@ -10435,9 +10505,9 @@ word c-definition
     end
 end
 
-#c-declaration [*] -> [*]
 # gD: to the declaration of the word at the cursor, as the server knows it
 # (without one, as gd).
+[*] -> [*]
 word c-declaration
     cbuf "declarationProvider" lsp-cap dup if LQ_DECL lsp-goto ret end drop
     cbuf lsp-of if "gD: the server has no declarations" say-err ret end
@@ -10459,13 +10529,13 @@ global g_asm_cw
 global g_asm_base               # its files' paths without their extensions (a strbuf), the
 global g_asm_copy               # ... copy of the source it built (a strbuf)
 
-#asm? [* | buf] -> [* | flag]
+[* | buf:Buf] -> [* | bool]
 word asm? dup 0 != swap g_asm_buf @ == and end
 
-#asm-mangle [*, addr | len] -> [*, addr | len]
 # The word's label, as the compiler writes it (w_ and the name: letters,
 # digits and _ as they are, another byte as _ and two hex digits; a new
 # string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word asm-mangle
     let a n in
         64 strbuf_new "w_" strbuf_append
@@ -10483,10 +10553,10 @@ word asm-mangle
     end
 end
 
-#asm-word-here [*] -> [*, addr | len]
 # The word :asm shows: the one the token at the cursor names (a word or an
 # :asm word), else the one whose body the cursor is in ("" for none; a
 # new string).
+[*] -> [*, addr:ptr | len:int]
 word asm-word-here
     analyse not if "" str_copy ret end
     name-at-cursor
@@ -10517,9 +10587,9 @@ word asm-word-here
     "" str_copy
 end
 
-#asm-annot [*, addr | len] -> [*, file, file_len | line]
 # An annotation's file and line (`; FILE:LINE  TEXT`, the line from 1),
 # or 0 0 0 for a line that is none.
+[*, addr:ptr | len:int] -> [*, file:ptr|0, file_len:int | line:int]
 word asm-annot
     trim
     let a n in
@@ -10538,9 +10608,9 @@ word asm-annot
     end
 end
 
-#asm-size [*, nm, nm_len, label | label_len] -> [* | size]
 # The bytes of the label's code: from its address in nm -n's listing to
 # the next global symbol's (-1 when not known).
+[*, nm:ptr, nm_len:int, label:ptr | label_len:int] -> [* | size:int]
 word asm-size
     let ma mn la ln in
         ma mn lines -1 -1
@@ -10567,9 +10637,9 @@ word asm-size
     end
 end
 
-#asm-text [*, asm, asm_len, nm, nm_len, out, out_len | code] -> [*, addr | len]
 # The pane's text for the build's results (its header, then the word's
 # code, or the build's errors), g_asm_map made for it (a new string).
+[*, asm:ptr, asm_len:int, nm:ptr, nm_len:int, out:ptr, out_len:int | code:bool] -> [*, addr:ptr | len:int]
 word asm-text
     let aa an ma mn oa on code in
         g_asm_map @ if g_asm_map @ da_free end 64 da_new g_asm_map!
@@ -10647,13 +10717,13 @@ word asm-text
     end
 end
 
-#asm-path [*, ext | ext_len] -> [*, addr | len]
 # One of the build's files (a new string).
+[*, ext:ptr | ext_len:int] -> [*, addr:ptr | len:int]
 word asm-path let ea en in g_asm_base @ strbuf_str ea en str_cat end end
 
-#asm-read [*, ext | ext_len] -> [*, addr | len]
 # One of the build's files' text, the file removed ("" when it is not
 # there; a new string).
+[*, ext:ptr | ext_len:int] -> [*, addr:ptr | len:int]
 word asm-read
     asm-path
     let pa pn in
@@ -10662,8 +10732,8 @@ word asm-read
     end
 end
 
-#asm-done [* | code] -> [*]
 # The build ended: the pane's text made from what it wrote.
+[* | code:int] -> [*]
 word asm-done
     let code in
         0 g_asm_pid! 0 g_asm_cw!
@@ -10684,11 +10754,11 @@ word asm-done
     end
 end
 
-#asm-build [*] -> [*]
 # The source buffer's text built (a copy beside its file) as an object
 # with the -O level, its assembly annotated with the source lines, the
 # assembly put through nasm and nm for the word's size; in the
 # background on a terminal.
+[*] -> [*]
 word asm-build
     g_asm_pid @ if ret end
     g_asm_src @ 0 == if ret end
@@ -10738,8 +10808,8 @@ word asm-build
     end
 end
 
-#asm-buf [*] -> [* | buf]
 # The pane's buffer, made the first time.
+[*] -> [* | buf:ptr]
 word asm-buf
     g_asm_buf @ if g_asm_buf @ ret end
     "" tb_from dup tb_mark_saved buf-new
@@ -10753,24 +10823,24 @@ word asm-buf
     end
 end
 
-#asm-window [*] -> [* | win]
 # The window that shows the pane, 0 for none.
+[*] -> [* | win:any]
 word asm-window
     g_wins @ da_len for j in j g_wins @ swap da_get dup Win.buf@ asm? if ret end drop end
     0
 end
 
-#src-window [*] -> [* | win]
 # A window that shows the pane's source, 0 for none.
+[*] -> [* | win:any]
 word src-window
     g_wins @ da_len for j in j g_wins @ swap da_get dup Win.buf@ g_asm_src @ == if ret end drop end
     0
 end
 
-#ex-asm [*] -> [*]
 # :asm [-ON] [WORD]: the machine code of the word at the cursor (or WORD),
 # built with -ON (as the last :asm, -O2 the first time), in a pane at the
 # right; in the pane, the same word again.
+[*] -> [*]
 word ex-asm
     asm-buf drop
     ex-arg split_ws
@@ -10816,9 +10886,9 @@ word ex-asm
     asm-build
 end command "asm"
 
-#asm-move [*, win | line] -> [*]
 # The window's cursor to the line (its first non-blank), the window
 # scrolled to show it.
+[*, win:any | line:int] -> [*]
 word asm-move
     let w l in
         g_win @
@@ -10831,10 +10901,10 @@ word asm-move
     end
 end
 
-#asm-sync [*] -> [*]
 # After a key: the pane's cursor and its source's kept together: the
 # source's line moved to, the first code from it; the code's line moved
 # to, the line it is from.
+[*] -> [*]
 word asm-sync
     g_asm_buf @ 0 == g_asm_src @ 0 == or g_asm_map @ 0 == or if ret end
     asm-window src-window
@@ -10855,9 +10925,9 @@ word asm-sync
     end
 end
 
-#effect-items [*, addr | len] -> [* | n]
 # The items of one side of an effect (between its brackets): those
 # between commas, | and spaces, * aside; -1 when one is ... (not known).
+[*, addr:ptr | len:int] -> [* | n:int]
 word effect-items
     let a n in
         a n str_copy
@@ -10881,9 +10951,9 @@ word effect-items
     end
 end
 
-#effect-shape [*, addr | len] -> [*, nin, nout | ok]
 # The numbers of inputs and outputs of the first `[...] -> [...]` in the
 # text (names ignored, * the rest; ok 0 for none, or a side not known).
+[*, addr:ptr | len:int] -> [*, nin:int, nout:int | ok:bool]
 word effect-shape
     ll_effect_form
     let a n in
@@ -10891,8 +10961,8 @@ word effect-shape
     end
 end
 
-#effect-shape-in [*, addr | len] -> [*, nin, nout | ok]
 # The same of an effect as comments have it.
+[*, addr:ptr | len:int] -> [*, nin:int, nout:int | ok:bool]
 word effect-shape-in
     let a n in
         a n 91 index_of_byte
@@ -10919,11 +10989,11 @@ end
 
 global g_eff_defs               # the :effect picker's definitions (a dyn_arr), in its order
 
-#ex-effect [*] -> [*]
 # :effect EFFECT: the words whose stack effect has EFFECT's shape (as many
 # inputs and outputs; names ignored, * the rest), in a picker: the L2
 # server's (workspace/symbol, effect:EFFECT) with :set l2lsp, else those
 # the analysis of the buffer read.
+[*] -> [*]
 word ex-effect
     ex-arg
     let ea en in
@@ -10973,8 +11043,8 @@ end command "effect"
 
 global g_eff_list               # the picker's strings, in g_eff_defs's order
 
-#effect-chosen [*, text | text_len] -> [*]
 # To the chosen word's definition.
+[*, text:ptr | text_len:int] -> [*]
 word effect-chosen
     let ta tn in
         g_eff_list @ 0 == if ret end
@@ -10991,9 +11061,9 @@ word effect-chosen
     end
 end
 
-#rename-at [*, buf, at:ptr, name_len, new | new_len] -> [* | count]
 # The places of the buffer's text (a dyn_arr in order, freed) that have a name
 # of that length given the new one: one change for u.  How many.
+[*, buf:Buf, at:ptr, name_len:int, new:ptr | new_len:int] -> [* | count:int]
 word rename-at
     let b:Buf at nn ra rn in
         at da_len
@@ -11010,8 +11080,8 @@ word rename-at
     end
 end
 
-#rename-local [*, new:ptr | new_len:int] -> [* | count]
 # The local at the cursor renamed in its word (0: there is none).
+[*, new:ptr | new_len:int] -> [* | count:int]
 word rename-local
     0 cpos ll_local_places let ra rn places in
         places 0 == if 0 ret end
@@ -11023,9 +11093,9 @@ word rename-local
     end
 end
 
-#rename-in [*, buf, name, name_len, new | new_len] -> [* | count]
 # Each token NAME (and &NAME) of the buffer's text renamed: one change for
 # u.  How many.
+[*, buf:Buf, name:ptr, name_len:int, new:ptr | new_len:int] -> [* | count:int]
 word rename-in
     let b:Buf na nn ra rn in
         b.tb@ tb_text
@@ -11042,7 +11112,7 @@ word rename-in
                 end
                 drop
                 toks da_free
-                # (and the effect comments that name it: #NAME [...)
+                # (and the effects that name it: #NAME [...)
                 0
                 while dup tn < do
                     dup 0 == or-if ta over + 1 - u8@ 10 == end
@@ -11065,9 +11135,9 @@ word rename-in
     end
 end
 
-#ex-rename [*] -> [*]
 # :rename NEW: the word at the cursor renamed in every L2 buffer open (one
 # change in each, for u); the file it is defined in must be one of them.
+[*] -> [*]
 word ex-rename
     cbuf "renameProvider" lsp-cap
     dup if ex-arg dup 0 == if 2drop drop "rename: a new name" say-err ret end lsp-rename ret end
@@ -11134,9 +11204,9 @@ word ex-rename
     end
 end command "rename"
 
-#c-format [*] -> [*]
 # :fmt: the buffer formatted as `l2 fmt` does (one change; the cursor
 # kept on its line).
+[*] -> [*]
 word c-format
     cbuf "documentFormattingProvider" lsp-cap dup if lsp-format ret end drop
     cbuf l2-file? not if "fmt: not an L2 file" say-err ret end
@@ -11158,9 +11228,9 @@ end command "fmt"
 #  L2: diagnostics, from the compiler run in the background
 # ---------------------------------------------------------------------------
 
-#find-compiler [*] -> [*]
 # The compiler the checks run: --compiler, else the tree's l2s (a
 # checkout's selfhost/l2s, an install's l2s), then l2s on the PATH.
+[*] -> [*]
 word find-compiler
     g_compiler @ if ret end
     ll_root @ ll_root_n @ "selfhost/l2s" path_join 2dup is_file? if g_compiler_n! g_compiler! ret end
@@ -11170,7 +11240,7 @@ word find-compiler
     "l2s" str_copy g_compiler_n! g_compiler!
 end
 
-#diags-clear [* | buf] -> [*]
+[* | buf:Buf] -> [*]
 word diags-clear
     Buf.diags@
     let ds in
@@ -11184,15 +11254,15 @@ word diags-clear
     end
 end
 
-#sev-code [*, addr | len] -> [* | severity]
 # 1 for "error", 2 for "warning", 3 for anything else.
+[*, addr:ptr | len:int] -> [* | severity:int]
 word sev-code
     2dup "error" streq if 2drop 1 ret end
     "warning" streq if 2 else 3 end
 end
 
-#diags-say [*] -> [*]
 # How many diagnostics the current buffer has, as the message.
+[*] -> [*]
 word diags-say
     cbuf Buf.diags@ da_len
     dup 0 == if drop "no diagnostics" say ret end
@@ -11201,17 +11271,17 @@ word diags-say
     strbuf_detach say-str
 end
 
-#jint [*, node, key | key_len] -> [* | n]
 # The record's number (0 when it has none).
+[*, node:ptr, key:ptr | key_len:int] -> [* | n:int]
 word jint json_get dup if json_int end end
 
-#jstr [*, node, key | key_len] -> [*, addr | len]
 # The record's string ("" when it has none).
+[*, node:ptr, key:ptr | key_len:int] -> [*, addr:ptr | len:int]
 word jstr json_get dup if json_str else drop "" end end
 
-#diags-parse [*, buf, out | out_len] -> [*]
 # The compiler's JSON lines: the buffer's diagnostics (those in its file;
 # the others at its first line).
+[*, buf:Buf, out:ptr | out_len:int] -> [*]
 word diags-parse
     let b:Buf oa on in
         b diags-clear
@@ -11247,10 +11317,10 @@ word diags-parse
     end
 end
 
-#check-done [* | code] -> [*]
 # The compiler ended (with the exit code): its output read to the end, the
 # diagnostics kept, its copy removed.  A compiler that failed and said
 # nothing as JSON: its output's first line as an error.
+[* | code:int] -> [*]
 word check-done
     g_chk_w @ if g_chk_w @ ev_cancel 0 g_chk_w! end
     g_chk_code!
@@ -11273,21 +11343,21 @@ word check-done
     check-next
 end
 
-#check-next [*] -> [*]
 # The buffer that waited for a check's end checked.
+[*] -> [*]
 word check-next
     g_chk_next @ 0 g_chk_next! dup if check-buf else drop end
 end
 
-#check-forget [* | buf] -> [*]
 # The buffer goes: no check of it runs or waits.
+[* | buf:Buf] -> [*]
 word check-forget
     dup g_chk_next @ == if 0 g_chk_next! end
     g_chk_buf @ == if g_chk_pid @ 0 != check-drop 0 g_chk_buf! if check-next end end
 end
 
-#check-drop [*] -> [*]
 # The check that runs ended, what it found not wanted.
+[*] -> [*]
 word check-drop
     g_chk_pid @ 0 == if ret end
     g_chk_pid @ SIGTERM kill ignore
@@ -11299,8 +11369,8 @@ word check-drop
     0 g_chk_pid!
 end
 
-#chk-read-all [* | fd] -> [*]
 # What the compiler wrote, read into g_chk_out (until it would block).
+[* | fd:Fd] -> [*]
 word chk-read-all
     4096 alloc 1
     let fd buf go_ in
@@ -11312,11 +11382,10 @@ word chk-read-all
     end
 end
 
-#check-start [*] -> [*]
 # The current buffer checked.
+[*] -> [*]
 word check-start cbuf check-buf end
 
-#check-buf [* | buf] -> [*]
 # The buffer (an L2 file) checked: its text in a copy beside its file (so
 # its imports resolve as the file's), the compiler run on it in the
 # background with --check, its JSON diagnostics read as it writes them.
@@ -11331,6 +11400,7 @@ word check-start cbuf check-buf end
 # exec saved is less than the pages shared and copied.  lev would also hold
 # the command line's code (1 MB more), and check with the compiler it was
 # built with, not the one of the project (find-compiler).
+[* | buf:Buf] -> [*]
 word check-buf
     let b:Buf in
         g_chk_pid @ if
@@ -11381,8 +11451,8 @@ word check-buf
     end
 end
 
-#path_base_of [*, addr | len] -> [*, addr | len]
 # The file's name in the path (a part of it).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word path_base_of
     let a n in
         a n 47 last_index_of_byte
@@ -11390,9 +11460,9 @@ word path_base_of
     end
 end
 
-#check-written [*] -> [*]
 # After :w: the buffer checked (an L2 file, with :set check) when its text
 # is not the one checked last.
+[*] -> [*]
 word check-written
     cbuf lsp-saved
     g_asm_buf @ if cbuf g_asm_src @ == if asm-build end end
@@ -11404,8 +11474,8 @@ word check-written
     cbuf Buf.diag_chg@ cbuf buf-seq != if check-start end
 end
 
-#diag-at-line [* | line] -> [* | diag]
 # The worst diagnostic on the line, 0 for none.
+[* | line:int] -> [* | diag:any]
 word diag-at-line
     0
     let l best in
@@ -11422,9 +11492,9 @@ word diag-at-line
     end
 end
 
-#diag-attr [*, line, at | attr] -> [* | attr]
 # The attribute with the diagnostics' marks at the line's byte: curly
 # underlined, red for an error, yellow for a warning, blue for a note.
+[*, line:int, at:int | attr:int] -> [* | attr:int]
 word diag-attr
     let l at a in
         cbuf Buf.diags@ dup da_len for j in
@@ -11441,11 +11511,11 @@ word diag-attr
     end
 end
 
-#diag-color [* | severity] -> [* | color]
+[* | severity:int] -> [* | color:int]
 word diag-color dup 1 == if drop TUI_RED ret end 2 == if TUI_YELLOW else TUI_BLUE end end
 
-#c-next-diag [* | dir] -> [*]
 # ]d (1) and [d (-1): the next or previous line with a diagnostic.
+[* | dir:int] -> [*]
 word c-next-diag
     cbuf Buf.diags@ cline -1
     let d ds l best in
@@ -11530,18 +11600,18 @@ global g_lsp_keep               # 1: the message being handled is kept (not free
 global g_lsp_timer              # the changes sent after a pause (a watcher; 0: none)
 global g_lsp_pipe               # 1 once SIGPIPE has its handler
 
-#lsp-sigpipe [* | sig] -> [*]
 # SIGPIPE, a server gone while lev writes to it: nothing (the write fails).
+[* | sig:any] -> [*]
 word lsp-sigpipe drop end
 callback void lsp-sigpipe(int sig)
 
-#lsp-sep? [* | byte] -> [* | flag]
 # A space, a tab or a comma.
+[* | byte:int] -> [* | bool]
 word lsp-sep? is? [32 | 9 | 44] end
 
-#lsp-words [*, addr | len] -> [* | sl]
 # The text's words between spaces, tabs and commas (a strlist of new
 # strings).
+[*, addr:ptr | len:int] -> [* | sl:ptr]
 word lsp-words
     let a n in
         strlist_new 0
@@ -11559,15 +11629,15 @@ word lsp-words
     end
 end
 
-#lsp-sl-free [* | sl] -> [*]
 # A strlist and its strings freed.
+[* | sl:ptr] -> [*]
 word lsp-sl-free
     dup strlist_len for j in j over swap strlist_get str_free end
     strlist_free
 end
 
-#lsp-sl-join [* | sl] -> [*, addr | len]
 # The strings between spaces (a new string).
+[* | sl:ptr] -> [*, addr:ptr | len:int]
 word lsp-sl-join
     64 strbuf_new
     let sl sb in
@@ -11579,8 +11649,8 @@ word lsp-sl-join
     end
 end
 
-#lsp-conf-find [*, name | name_len] -> [* | conf]
 # The configuration of that name, 0 for none.
+[*, name:ptr | name_len:int] -> [* | conf:any]
 word lsp-conf-find
     let a n in
         g_lsp_confs @ da_len for j in
@@ -11592,9 +11662,9 @@ word lsp-conf-find
     end
 end
 
-#lsp-conf-new [*, name | name_len] -> [* | conf]
 # The configuration of that name, made (for no files, with no command)
 # when there is none.
+[*, name:ptr | name_len:int] -> [* | conf:any]
 word lsp-conf-new
     2dup lsp-conf-find dup if nip nip ret end drop
     LsConf.size halloc
@@ -11608,9 +11678,9 @@ word lsp-conf-new
     end
 end
 
-#lsp-sl-without [*, sl, other | conf] -> [* | sl]
 # The strings of sl that other does not have (a new strlist; sl's strings
 # not in it freed, sl freed).
+[*, sl:ptr, other:ptr | conf:any] -> [* | sl:ptr]
 word lsp-sl-without
     drop
     let sl o in
@@ -11623,10 +11693,10 @@ word lsp-sl-without
     end
 end
 
-#lsp-server [*, name, name_len, exts, exts_len, cmd | cmd_len] -> [*]
 # The language server for the files with the extensions (".c .h", between
 # spaces or commas; they leave the other servers' lists): the command lev
 # runs for them, in the project's root (split at spaces; "" for none).
+[*, name:ptr, name_len:int, exts:ptr, exts_len:int, cmd:ptr | cmd_len:int] -> [*]
 word lsp-server
     let na nn ea en ca cn in
         na nn lsp-conf-new
@@ -11646,10 +11716,10 @@ word lsp-server
     end
 end
 
-#lsp-root [*, name, name_len, markers | markers_len] -> [*]
 # The files that mark the root of a project of the language server's
 # (between spaces or commas): its nearest directory, from the file's up,
 # that has one of them or .git (else the file's directory).
+[*, name:ptr, name_len:int, markers:ptr | markers_len:int] -> [*]
 word lsp-root
     let na nn ma mn in
         na nn lsp-conf-new
@@ -11658,9 +11728,9 @@ word lsp-root
     end
 end
 
-#lsp-conf-defaults [*] -> [*]
 # The servers lev knows: l2 lsp, clangd, rust-analyzer, pyright,
 # gopls, typescript-language-server.
+[*] -> [*]
 word lsp-conf-defaults
     "l2" ".sl" "l2 lsp" lsp-server
     "c" ".c .h .cc .cpp .cxx .c++ .hpp .hh .hxx .h++ .m .mm" "clangd" lsp-server
@@ -11675,14 +11745,14 @@ word lsp-conf-defaults
     "typescript" "package.json tsconfig.json jsconfig.json" lsp-root
 end
 
-#lsp-ext [* | buf] -> [*, addr | len]
 # The buffer's file's extension, with its dot ("" for none; a part of its
 # path).
+[* | buf:Buf] -> [*, addr:ptr | len:int]
 word lsp-ext Buf.tb@ tb_path path_base path_ext end
 
-#lsp-lang-id [*, ext, ext_len, conf | conf_len] -> [*, addr | len]
 # The languageId of a file with the extension (the configuration's name
 # when lev knows none).
+[*, ext:ptr, ext_len:int, conf:ptr | conf_len:int] -> [*, addr:ptr | len:int]
 word lsp-lang-id
     let ea en ca cn in
         ea en is? [".c" | ".h"] if "c" ret end
@@ -11696,14 +11766,14 @@ word lsp-lang-id
     end
 end
 
-#lsp-l2-conf? [* | conf] -> [* | flag]
 # Whether the configuration is L2's (its files lev's analysis knows, but
 # with :set l2lsp).
+[* | conf:LsConf] -> [* | bool]
 word lsp-l2-conf? dup LsConf.name@ swap LsConf.namen@ "l2" streq end
 
-#lsp-buf-ok? [* | buf] -> [* | flag]
 # Whether the buffer may have a server: a file's (not a terminal's, a
 # directory's listing, the help or the quickfix list).
+[* | buf:Buf] -> [* | bool]
 word lsp-buf-ok?
     let b:Buf in
         b 0 == if 0 ret end
@@ -11713,9 +11783,9 @@ word lsp-buf-ok?
     end
 end
 
-#lsp-conf-for [* | buf] -> [* | conf]
 # The configuration the buffer's file has (by its extension), 0 for none
 # (or with :set nolsp; an L2 file's only with :set l2lsp).
+[* | buf:Buf] -> [* | conf:LsConf|0]
 word lsp-conf-for
     let b in
         g_lsp_on @ not if 0 ret end
@@ -11738,10 +11808,10 @@ word lsp-conf-for
     end
 end
 
-#lsp-root-of [*, conf, path | path_len] -> [*, addr | len]
 # The project's root for the file (an absolute path): the nearest
 # directory up from its own with one of the configuration's markers or
 # .git, else its own (a new string).
+[*, conf:LsConf, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word lsp-root-of
     let c:LsConf pa pn in
         pa pn path_dir str_copy
@@ -11767,8 +11837,8 @@ end
 # ---------------------------------------------------------------------------
 #  Language servers: the messages
 
-#lsp-log-add [*, ls, addr | len] -> [*]
 # Text on the server's log (its last 16 KiB kept).
+[*, ls:Ls, addr:ptr | len:int] -> [*]
 word lsp-log-add
     let s:Ls a n in
         s.log@ a n strbuf_append
@@ -11782,12 +11852,12 @@ word lsp-log-add
     end
 end
 
-#lsp-name [* | ls] -> [*, addr | len]
 # The server's name (its configuration's; a part of it).
+[* | ls:Ls] -> [*, addr:ptr | len:int]
 word lsp-name Ls.conf@ dup LsConf.name@ swap LsConf.namen@ end
 
-#lsp-say [*, ls, addr | len] -> [*]
 # "lsp (NAME): TEXT" as the message.
+[*, ls:Ls, addr:ptr | len:int] -> [*]
 word lsp-say
     let s a n in
         64 strbuf_new "lsp (" strbuf_append s lsp-name strbuf_append "): " strbuf_append
@@ -11795,28 +11865,28 @@ word lsp-say
     end
 end
 
-#lsp-say-err [*, ls, addr | len] -> [*]
 # lsp-say as an error.
+[*, ls:Ls, addr:ptr | len:int] -> [*]
 word lsp-say-err lsp-say 1 g_msg_err! end
 
-#lsp-say-str [*, ls, addr | len] -> [*]
 # lsp-say of a new string, then freed.
+[*, ls:Ls, addr:ptr | len:int] -> [*]
 word lsp-say-str let s a n in s a n lsp-say a n str_free end end
 
-#lsp-say-err-str [*, ls, addr | len] -> [*]
 # lsp-say-err of a new string, then freed.
+[*, ls:Ls, addr:ptr | len:int] -> [*]
 word lsp-say-err-str let s a n in s a n lsp-say-err a n str_free end end
 
 global g_lsp_wait_ms            # without a terminal: how long a server may take to answer
 
-#lsp-deadline [*] -> [* | ns]
 # When (monotonic_ns) a server that did nothing since now counts as hung.
+[*] -> [* | ns:int]
 word lsp-deadline monotonic_ns g_lsp_wait_ms @ 1000000 * + end
 
-#lsp-hung [* | ls] -> [*]
 # Without a terminal: a server that does not answer, or does not read,
 # killed and not started again, so that the keys after it do not each wait
 # for it.
+[* | ls:Ls] -> [*]
 word lsp-hung
     let s:Ls in
         s.pid@ 0 > if s.pid@ SIGKILL kill ignore s.pid@ 1000 lsp-reap drop end
@@ -11827,9 +11897,9 @@ word lsp-hung
     end
 end
 
-#lsp-try-write [* | ls] -> [*]
 # As much of what waits for the server as its stdin takes now (the rest
 # when it has room: the loop's watcher; without a terminal, waited for).
+[* | ls:Ls] -> [*]
 word lsp-try-write
     lsp-deadline
     let s dl in
@@ -11866,9 +11936,9 @@ word lsp-try-write
     end
 end
 
-#lsp-on-room [* | ls] -> [*]
 # The server's stdin has room: more written; the watcher ends with the
 # text.
+[* | ls:Ls] -> [*]
 word lsp-on-room
     let s:Ls in
         s.w_in@ dup if ev_cancel else drop end
@@ -11877,9 +11947,9 @@ word lsp-on-room
     end
 end
 
-#lsp-frame [*, sb | node] -> [* | sb]
 # The message (taken) as JSON-RPC frames it: Content-Length, a blank
 # line, the JSON.
+[*, sb:ptr | node:ptr] -> [* | sb:ptr]
 word lsp-frame
     let sb m in
         256 strbuf_new m json_emit
@@ -11892,8 +11962,8 @@ word lsp-frame
     end
 end
 
-#lsp-send-now [*, ls | node] -> [*]
 # The message (a JSON node, taken) written to the server.
+[*, ls:Ls | node:ptr] -> [*]
 word lsp-send-now
     let s:Ls m in
         s.infd@ 0 < if m json_free ret end
@@ -11902,8 +11972,8 @@ word lsp-send-now
     end
 end
 
-#lsp-send [*, ls | node] -> [*]
 # The message (taken) to the server, held until initialize is answered.
+[*, ls:Ls | node:ptr] -> [*]
 word lsp-send
     let s:Ls m in
         s.state@ LS_READY == if s m lsp-send-now ret end
@@ -11912,12 +11982,12 @@ word lsp-send
     end
 end
 
-#lsp-msg [*] -> [* | node]
 # {"jsonrpc": "2.0"}.
+[*] -> [* | node:ptr]
 word lsp-msg json_new_object "jsonrpc" "2.0" json_new_str json_set end
 
-#lsp-notify [*, ls, method, method_len | params] -> [*]
 # A notification (the params a node, taken; 0 for none).
+[*, ls:Ls, method:ptr, method_len:int | params:ptr] -> [*]
 word lsp-notify
     let s:Ls a n p in
         lsp-msg "method" a n json_new_str json_set
@@ -11927,9 +11997,9 @@ word lsp-notify
     end
 end
 
-#lsp-reply-to [*, ls, id | result] -> [*]
 # The answer to the server's request (the id a node of the request's, copied;
 # the result a node, taken; 0: null).
+[*, ls:Ls, id:ptr | result:ptr] -> [*]
 word lsp-reply-to
     let s id r in
         lsp-msg
@@ -11939,8 +12009,8 @@ word lsp-reply-to
     end
 end
 
-#lsp-reply-err [*, ls, id, code, message | message_len] -> [*]
 # An error as the answer to the server's request.
+[*, ls:Ls, id:ptr, code:int, message:ptr | message_len:int] -> [*]
 word lsp-reply-err
     let s id c a n in
         lsp-msg
@@ -11950,16 +12020,16 @@ word lsp-reply-err
     end
 end
 
-#lsp-req-free [* | req] -> [*]
+[* | req:Lreq] -> [*]
 word lsp-req-free
     dup Lreq.data@ if dup Lreq.datan@ 0 > if dup Lreq.data@ over Lreq.datan@ str_free end end
     hfree
 end
 
-#lsp-request [*, ls, kind, method, method_len, params | buf] -> [* | id]
 # A request to the server (the params taken), its answer handled when it
 # comes (lsp-answer; without a terminal, waited for): its id (0 when the
 # server is not running).
+[*, ls:Ls, kind:int, method:ptr, method_len:int, params:ptr | buf:Buf] -> [* | id:any]
 word lsp-request
     g_lsp_rdata @ g_lsp_rdatan @ 0 g_lsp_rdata! 0 g_lsp_rdatan!
     let s:Ls k a n p b da dn in
@@ -11985,8 +12055,8 @@ word lsp-request
     end
 end
 
-#lsp-req-find [*, ls | id] -> [* | index]
 # The index of the request waiting with that id, -1 for none.
+[*, ls:Ls | id:int] -> [* | index:int]
 word lsp-req-find
     let s:Ls id in
         s.reqs@ da_len for j in
@@ -11997,8 +12067,8 @@ word lsp-req-find
     end
 end
 
-#lsp-req-data [*, ls, id, addr | len] -> [*]
 # A string (copied) the answer of the request needs.
+[*, ls:Ls, id:int, addr:ptr | len:int] -> [*]
 word lsp-req-data
     let s:Ls id a n in
         s id lsp-req-find
@@ -12009,9 +12079,9 @@ word lsp-req-data
     end
 end
 
-#lsp-cancel [*, ls, kind | buf] -> [*]
 # The requests of that kind for the buffer not answered yet: cancelled
 # ($/cancelRequest), their answers not waited for.
+[*, ls:Ls, kind:int | buf:Buf] -> [*]
 word lsp-cancel
     let s:Ls k b in
         s.reqs@ da_len
@@ -12031,9 +12101,9 @@ word lsp-cancel
     end
 end
 
-#lsp-wait [*, ls | id] -> [*]
 # The server's output read and handled until the request is answered, or
 # the server ends; one that takes longer than g_lsp_wait_ms is stopped.
+[*, ls:Ls | id:int] -> [*]
 word lsp-wait
     let s:Ls id in
         s id g_lsp_wait_ms @ lsp-wait-ms
@@ -12041,8 +12111,8 @@ word lsp-wait
     end
 end
 
-#lsp-wait-ms [*, ls, id | ms] -> [*]
 # lsp-wait, for up to ms milliseconds.
+[*, ls:Ls, id:int | ms:int] -> [*]
 word lsp-wait-ms
     let s:Ls id ms in
         id 0 == if ret end
@@ -12060,8 +12130,8 @@ word lsp-wait-ms
     end
 end
 
-#lsp-ask [*, ls, kind, method, method_len, params | buf] -> [* | id]
 # lsp-request, and without a terminal its answer waited for.
+[*, ls:Ls, kind:int, method:ptr, method_len:int, params:ptr | buf:Buf] -> [* | id:any]
 word lsp-ask
     let s:Ls k a n p b in
         s k a n p b lsp-request
@@ -12074,8 +12144,8 @@ end
 global g_lsp_msg                # the message being handled (its JSON root)
 global g_lsp_in                 # > 0 while a message is handled
 
-#lsp-ci-prefix? [*, addr, len, prefix | prefix_len] -> [* | flag]
 # Whether the text starts with the prefix, ASCII case ignored.
+[*, addr:ptr, len:int, prefix:ptr | prefix_len:int] -> [* | bool]
 word lsp-ci-prefix?
     let a n pa pn in
         pn n > if 0 ret end
@@ -12084,8 +12154,8 @@ word lsp-ci-prefix?
     end
 end
 
-#lsp-clen [*, addr | len] -> [* | n]
 # A message's header's Content-Length, -1 for none.
+[*, addr:ptr | len:int] -> [* | n:int]
 word lsp-clen
     let a n in
         a n lines
@@ -12104,8 +12174,8 @@ word lsp-clen
     end
 end
 
-#lsp-rbuf-cut [* | ls] -> [*]
 # What is done with of what the server wrote dropped.
+[* | ls:Ls] -> [*]
 word lsp-rbuf-cut
     let s:Ls in
         s.rbuf@
@@ -12121,10 +12191,10 @@ end
 
 const LSP_HEAD_MAX 65536        # a message's header is shorter
 
-#lsp-parse [* | ls] -> [* | n]
 # The whole messages the server wrote, handled: how many.  (A message is
 # passed over before it is handled: this word may run again meanwhile,
 # see lsp-dispatch.)  A server that writes no messages is killed.
+[* | ls:Ls] -> [* | n:int]
 word lsp-parse
     0
     let s count_ in
@@ -12159,10 +12229,10 @@ word lsp-parse
     end
 end
 
-#lsp-read-avail [* | ls] -> [*]
 # What the server wrote (until it would block, 4 MB at most: the rest the
 # next time) read and its messages handled; at the end of its output, its
 # end seen to (lsp-eof).
+[* | ls:Ls] -> [*]
 word lsp-read-avail
     0
     let s eof in
@@ -12187,8 +12257,8 @@ word lsp-read-avail
     end
 end
 
-#lsp-on-err [* | ls] -> [*]
 # What the server wrote on stderr, on its log.
+[* | ls:Ls] -> [*]
 word lsp-on-err
     4096 alloc
     let s:Ls buf in
@@ -12211,12 +12281,12 @@ word lsp-on-err
     end
 end
 
-#lsp-nonblock [* | fd] -> [*]
+[* | fd:any] -> [*]
 word lsp-nonblock dup F_GETFL 0 syscall.fcntl O_NONBLOCK bor F_SETFL swap syscall.fcntl drop end
 
-#lsp-close-fds [* | ls] -> [*]
 # The watchers of the server's descriptors cancelled, the descriptors
 # closed.
+[* | ls:Ls] -> [*]
 word lsp-close-fds
     let s:Ls in
         s.w_out@ dup if ev_cancel else drop end 0 s.w_out!
@@ -12230,9 +12300,9 @@ word lsp-close-fds
     end
 end
 
-#lsp-forget [* | ls] -> [*]
 # The server's requests not answered and its initialize's answer
 # dropped; its documents not open in it any more.
+[* | ls:Ls] -> [*]
 word lsp-forget
     let s:Ls in
         s.reqs@ da_len for j in j s.reqs@ swap da_get lsp-req-free end
@@ -12243,9 +12313,9 @@ word lsp-forget
     end
 end
 
-#lsp-reap [*, pid | ms] -> [* | code]
 # The child's exit code, waited for up to ms milliseconds; then it is
 # killed.
+[*, pid:Pid | ms:int] -> [* | code:int]
 word lsp-reap
     let pid ms in
         monotonic_ns ms 1000000 * +
@@ -12264,9 +12334,9 @@ word lsp-reap
     end
 end
 
-#lsp-eof [* | ls] -> [*]
 # The server's output ended: on a terminal the loop tells its end
 # (lsp-ended); without one, waited for (one that runs on is stopped).
+[* | ls:Ls] -> [*]
 word lsp-eof
     let s:Ls in
         s.w_out@ dup if ev_cancel else drop end 0 s.w_out!
@@ -12283,10 +12353,10 @@ word lsp-eof
     end
 end
 
-#lsp-ended [*, ls | code] -> [*]
 # The server ended (the exit code): started again after a pause (250 ms,
 # doubled each time, to 8 s; without a terminal at its next use), unless
 # it was not found or it ended more than five times.
+[*, ls:Ls | code:int] -> [*]
 word lsp-ended
     let s code in
         s 0 Ls.w_child! s 0 Ls.pid!
@@ -12319,8 +12389,8 @@ word lsp-ended
     end
 end
 
-#lsp-init-params [* | ls] -> [* | node]
 # initialize's params: lev, the root, what the client does.
+[* | ls:Ls] -> [* | node:ptr]
 word lsp-init-params
     let s:Ls in
         s.root@ s.rootn@ lsp_path_to_uri
@@ -12340,8 +12410,8 @@ word lsp-init-params
     end
 end
 
-#lsp-strs [*, addr | len] -> [* | node]
 # A JSON array of the text's words (between spaces).
+[*, addr:ptr | len:int] -> [* | node:ptr]
 word lsp-strs
     lsp-words
     let sl in
@@ -12351,11 +12421,11 @@ word lsp-strs
     end
 end
 
-#lsp-true [*] -> [* | node]
+[*] -> [* | node:ptr]
 word lsp-true 1 json_new_bool end
 
-#lsp-client-caps [*] -> [* | node]
 # What lev does of the protocol.
+[*] -> [* | node:ptr]
 word lsp-client-caps
     json_new_object
     "general" json_new_object "positionEncodings" "utf-8 utf-16" lsp-strs json_set json_set
@@ -12410,9 +12480,9 @@ word lsp-client-caps
     json_set
 end
 
-#lsp-cmd-parts [* | ls] -> [* | sl]
 # The command the server runs as, split at spaces (a strlist of new
 # strings): l2's `l2 lsp` the tree's build/l2lsp when it has one.
+[* | ls:Ls] -> [* | sl:ptr]
 word lsp-cmd-parts
     let s:Ls in
         s.conf@
@@ -12427,9 +12497,9 @@ word lsp-cmd-parts
     end
 end
 
-#lsp-start [* | ls] -> [*]
 # The server started (its program not found: said once), initialize sent
 # (without a terminal, its answer waited for).
+[* | ls:Ls] -> [*]
 word lsp-start
     let s in
         s Ls.state@ is? [LS_INIT | LS_READY] if ret end
@@ -12480,9 +12550,9 @@ word lsp-start
     end
 end
 
-#lsp-on-init [*, ls | result] -> [*]
 # initialize answered: its capabilities kept, initialized sent, the
 # documents opened, then what waited sent.
+[*, ls:Ls | result:ptr] -> [*]
 word lsp-on-init
     let s:Ls r in
         1 g_lsp_keep! s g_lsp_msg @ Ls.init!
@@ -12503,12 +12573,12 @@ word lsp-on-init
     end
 end
 
-#lsp-err-text [* | error] -> [*, addr | len]
 # An error answer's message (a part of it).
+[* | error:ptr] -> [*, addr:ptr | len:int]
 word lsp-err-text "message" json_get json_str end
 
-#lsp-answered [*, ls, req | result] -> [*]
 # The answer to a request (its result; 0 for null), done as its kind says.
+[*, ls:Ls, req:Lreq | result:ptr] -> [*]
 word lsp-answered
     let s r:Lreq res in
         r.kind@
@@ -12520,9 +12590,9 @@ word lsp-answered
     end
 end
 
-#lsp-answer [*, ls, id | message] -> [*]
 # An answer from the server: done as the request it answers asked (an
 # error said, but for a cancelled or stale request's).
+[*, ls:Ls, id:int | message:ptr] -> [*]
 word lsp-answer
     let s:Ls id m in
         s id lsp-req-find
@@ -12554,9 +12624,9 @@ word lsp-answer
     end
 end
 
-#lsp-notified [*, ls, method, method_len | params] -> [*]
 # A notification from the server: diagnostics, a message to show or to
 # log.
+[*, ls:Ls, method:ptr, method_len:int | params:ptr] -> [*]
 word lsp-notified
     let s a n p in
         a n "textDocument/publishDiagnostics" streq if s p lsp-on-diags ret end
@@ -12571,9 +12641,9 @@ word lsp-notified
     end
 end
 
-#lsp-server-request [*, ls, id, method, method_len | params] -> [*]
 # A request from the server answered: an edit applied, the configuration
 # (none: nulls), what lev need not do (null), anything else an error.
+[*, ls:Ls, id:ptr, method:ptr, method_len:int | params:ptr] -> [*]
 word lsp-server-request
     let s:Ls id a n p in
         a n "workspace/applyEdit" streq if
@@ -12611,9 +12681,9 @@ word lsp-server-request
     end
 end
 
-#lsp-dispatch [*, ls | message] -> [*]
 # A message from the server handled (then freed, unless it is kept).  One
 # may come while another is handled (lsp-try-write reads while it waits).
+[*, ls:Ls | message:ptr] -> [*]
 word lsp-dispatch
     g_lsp_msg @ g_lsp_keep @
     let s m m0 k0 in
@@ -12635,8 +12705,8 @@ word lsp-dispatch
     end
 end
 
-#lsp-new [*, conf, root | root_len] -> [* | ls]
 # A server's record (not started), on the list.
+[*, conf:LsConf, root:ptr | root_len:int] -> [* | ls:Ls]
 word lsp-new
     let c ra rn in
         Ls.size halloc
@@ -12655,9 +12725,9 @@ word lsp-new
     end
 end
 
-#lsp-server-at [*, conf, root | root_len] -> [* | ls]
 # The configuration's server for the root: the one there is, else a new
 # one, started.
+[*, conf:LsConf, root:ptr | root_len:int] -> [* | ls:any]
 word lsp-server-at
     let c ra rn in
         g_lsp_servers @ da_len for j in
@@ -12673,9 +12743,9 @@ word lsp-server-at
     end
 end
 
-#lsp-up? [* | ls] -> [* | flag]
 # Whether the server takes requests (started again first when it ended;
 # while it starts, they wait for it).
+[* | ls:Ls] -> [* | bool]
 word lsp-up?
     let s:Ls in
         s 0 == if 0 ret end
@@ -12684,9 +12754,9 @@ word lsp-up?
     end
 end
 
-#lsp-stop [* | ls] -> [*]
 # The server asked to end (shutdown, then exit), waited for a second,
 # then killed.
+[* | ls:Ls] -> [*]
 word lsp-stop
     let s:Ls in
         s.timer@ if s.timer@ ev_cancel 0 s.timer! end
@@ -12705,15 +12775,15 @@ word lsp-stop
     end
 end
 
-#lsp-stop-all [*] -> [*]
 # Every server stopped (lev ends).
+[*] -> [*]
 word lsp-stop-all
     g_lsp_servers @ 0 == if ret end
     g_lsp_servers @ da_len for j in j g_lsp_servers @ swap da_get lsp-stop end
 end
 
-#lsp-init [*] -> [*]
 # The client's state, and the servers lev knows.
+[*] -> [*]
 word lsp-init
     8 da_new g_lsp_confs! 8 da_new g_lsp_servers!
     30000 g_lsp_wait_ms!
@@ -12747,17 +12817,17 @@ struct Ldoc
     field djs 8                 # its diagnostics as the server sent them (JSON, a strbuf)
 end
 
-#lsp-doc [* | buf] -> [* | doc]
 # The buffer's document, 0 for none.
+[* | buf:Buf] -> [* | doc:Ldoc]
 word lsp-doc dup if Buf.lsp@ end end
 
-#lsp-of [* | buf] -> [* | ls]
 # The buffer's server, 0 for none.
+[* | buf:Buf] -> [* | ls:Ls]
 word lsp-of lsp-doc dup if Ldoc.ls@ end end
 
-#lsp-attach [* | buf] -> [*]
 # The buffer given to its language's server (started on its first file;
 # one for each project root), unless it has one or none is for it.
+[* | buf:Buf] -> [*]
 word lsp-attach
     let b:Buf in
         b 0 == if ret end
@@ -12790,8 +12860,8 @@ word lsp-attach
     end
 end
 
-#lsp-hints-clear [* | doc] -> [*]
 # The document's inlay hints dropped.
+[* | doc:Ldoc] -> [*]
 word lsp-hints-clear
     Ldoc.hints@
     let hs in
@@ -12800,8 +12870,8 @@ word lsp-hints-clear
     end
 end
 
-#lsp-detach [* | buf] -> [*]
 # The buffer's document closed in its server (didClose) and dropped.
+[* | buf:Buf] -> [*]
 word lsp-detach
     let b:Buf in
         b lsp-doc
@@ -12822,8 +12892,8 @@ word lsp-detach
     end
 end
 
-#lsp-docs-of [* | ls] -> [* | arr]
 # The buffers whose documents are the server's (a new dyn_arr).
+[* | ls:Ls] -> [* | arr:ptr]
 word lsp-docs-of
     8 da_new
     let s arr in
@@ -12835,8 +12905,8 @@ word lsp-docs-of
     end
 end
 
-#lsp-docs-closed [* | ls] -> [*]
 # The server's documents not open in it (it ended).
+[* | ls:Ls] -> [*]
 word lsp-docs-closed
     lsp-docs-of
     let arr in
@@ -12851,8 +12921,8 @@ word lsp-docs-closed
     end
 end
 
-#lsp-docs-dirty [* | ls] -> [*]
 # The server's documents' hints and tokens to ask for again.
+[* | ls:Ls] -> [*]
 word lsp-docs-dirty
     lsp-docs-of
     let arr in
@@ -12861,8 +12931,8 @@ word lsp-docs-dirty
     end
 end
 
-#lsp-open-docs [* | ls] -> [*]
 # The server's documents opened in it (it is ready).
+[* | ls:Ls] -> [*]
 word lsp-open-docs
     lsp-docs-of
     let arr in
@@ -12871,10 +12941,10 @@ word lsp-open-docs
     end
 end
 
-#lsp-sync [* | ls] -> [*]
 # Without a terminal: a round trip to the server after notifications (a
 # request it answers, if only with an error: what it sent before is read
 # then, its diagnostics as they are).
+[* | ls:Ls] -> [*]
 word lsp-sync
     let s:Ls in
         s.synced@ s.state@ LS_READY != or if ret end
@@ -12883,9 +12953,9 @@ word lsp-sync
     end
 end
 
-#lsp-pump [*] -> [*]
 # Without a terminal, after each key: the changes sent, the servers that
 # were told something waited for, the hints and tokens asked for again.
+[*] -> [*]
 word lsp-pump
     g_lsp_servers @ da_len 0 == if ret end
     # (one that ended: started again now, where a terminal's loop would after a pause)
@@ -12896,7 +12966,7 @@ word lsp-pump
     fix-look
 end
 
-#lsp-state-name [* | ls] -> [*, addr | len]
+[* | ls:Ls] -> [*, addr:ptr | len:int]
 word lsp-state-name
     Ls.state@
     dup LS_OFF == if drop "stopped" ret end
@@ -12905,9 +12975,9 @@ word lsp-state-name
     LS_DEAD == if "ended (started again soon)" else "not running (:lsp restart)" end
 end
 
-#lsp-status [*] -> [*, addr | len]
 # The servers started and those configured, as :lsp shows them (a new
 # string).
+[*] -> [*, addr:ptr | len:int]
 word lsp-status
     256 strbuf_new
     let sb in
@@ -12936,8 +13006,8 @@ word lsp-status
     end
 end
 
-#lsp-restart [* | ls] -> [*]
 # :lsp restart: the server stopped and started again.
+[* | ls:Ls] -> [*]
 word lsp-restart
     let s:Ls in
         s 0 == if "lsp: no server for this buffer" say-err ret end
@@ -12946,8 +13016,8 @@ word lsp-restart
     end
 end
 
-#lsp-show-log [* | ls] -> [*]
 # :lsp log: what the server wrote on stderr and logged, over the windows.
+[* | ls:Ls] -> [*]
 word lsp-show-log
     let s:Ls in
         s 0 == if "lsp: no server for this buffer" say-err ret end
@@ -12956,15 +13026,15 @@ word lsp-show-log
     end
 end
 
-#lsp-cur [*] -> [* | ls]
 # The current buffer's server (the buffer given one first), 0 for none.
+[*] -> [* | ls:Ls]
 word lsp-cur cbuf lsp-attach cbuf lsp-of end
 
-#ex-lsp [*] -> [*]
 # :lsp: the servers (configured, started); :lsp restart, :lsp stop (the
 # current buffer's), :lsp log (what it wrote on stderr and logged);
 # :lsp server NAME EXTS [CMD], :lsp root NAME MARKERS (see lsp-server,
 # lsp-root).
+[*] -> [*]
 word ex-lsp
     ex-arg trim split_ws
     let parts in
@@ -12999,17 +13069,17 @@ word ex-lsp
     end
 end command "lsp"
 
-#ex-action [*] -> [*]
 # :action: the language server's code actions here, in a menu.
+[*] -> [*]
 word ex-action
     cbuf "codeActionProvider" lsp-cap
     dup 0 == if drop "action: no language server with code actions" say-err ret end
     lsp-actions
 end command "action"
 
-#lsp-reconsider [*] -> [*]
 # After :set lsp or l2lsp: the buffers that should not have a server let
 # go of theirs (their diagnostics too), those shown that should given one.
+[*] -> [*]
 word lsp-reconsider
     g_bufs @ da_len for j in
         j g_bufs @ swap da_get
@@ -13027,17 +13097,17 @@ end
 #  Language servers: positions (lines from 0, characters in UTF-8 bytes or
 #  UTF-16 units as the server counts them), the texts' changes
 
-#lsp-u8len [* | byte] -> [* | n]
 # The bytes of the UTF-8 character the byte starts (1 for one that does
 # not start one).
+[* | byte:int] -> [* | n:int]
 word lsp-u8len
     dup 240 >= if drop 4 ret end
     dup 224 >= if drop 3 ret end
     192 >= if 2 else 1 end
 end
 
-#lsp-u16-count [*, addr | len] -> [* | n]
 # The UTF-16 units of the UTF-8 text.
+[*, addr:ptr | len:int] -> [* | n:int]
 word lsp-u16-count
     0 0
     let a n p c_ in
@@ -13052,9 +13122,9 @@ word lsp-u16-count
     end
 end
 
-#lsp-u16-off [*, addr, len | units] -> [* | offset]
 # The byte offset of the UTF-16 unit in the UTF-8 text (its length past
 # its end).
+[*, addr:ptr, len:int | units:int] -> [* | offset:int]
 word lsp-u16-off
     0 0
     let a n ch p u in
@@ -13069,8 +13139,8 @@ word lsp-u16-off
     end
 end
 
-#lsp-col [*, enc, tb, line | pos] -> [* | character]
 # The position's character on its line (in the server's units).
+[*, enc:int, tb:ptr, line:int | pos:int] -> [* | character:any]
 word lsp-col
     let enc tb l p in
         tb l tb_line_start
@@ -13082,8 +13152,8 @@ word lsp-col
     end
 end
 
-#lsp-pos-of [*, enc, tb | pos] -> [*, line | character]
 # The server's position of a place in the text.
+[*, enc:int, tb:ptr | pos:int] -> [*, line:any | character:any]
 word lsp-pos-of
     let enc tb p in
         tb p tb_line_of
@@ -13091,9 +13161,9 @@ word lsp-pos-of
     end
 end
 
-#lsp-byte [*, enc, tb, line | character] -> [* | pos]
 # The place in the text of the server's position (at most its line's end;
 # past the last line, the text's end).
+[*, enc:int, tb:ptr, line:int | character:int] -> [* | pos:any]
 word lsp-byte
     let enc tb l ch in
         l 0 < if 0 ret end
@@ -13110,8 +13180,8 @@ word lsp-byte
     end
 end
 
-#lsp-text-pos [*, enc, addr, len | offset] -> [*, line | character]
 # The server's position of a byte offset in a text.
+[*, enc:int, addr:ptr, len:int | offset:int] -> [*, line:any | character:any]
 word lsp-text-pos
     let enc a n off in
         0 0 0
@@ -13126,9 +13196,9 @@ word lsp-text-pos
     end
 end
 
-#lsp-text-off [*, enc, addr, len, line:int | character] -> [* | offset]
 # The byte offset in a text of the server's position (at most its line's
 # end; past the last line, the text's end).
+[*, enc:any, addr:ptr, len:int, line:int | character:int] -> [* | offset:any]
 word lsp-text-off
     let enc a n l ch in
         0 0
@@ -13147,26 +13217,26 @@ word lsp-text-off
     end
 end
 
-#lsp-jpos [* | node] -> [*, line | character]
 # A Position's line and character.
+[* | node:ptr] -> [*, line:int | character:int]
 word lsp-jpos dup "line" json_get json_int swap "character" json_get json_int end
 
-#lsp-jbyte [*, ls, buf | position] -> [* | pos]
 # The place in the buffer's text of a Position.
+[*, ls:Ls, buf:Buf | position:ptr] -> [* | pos:any]
 word lsp-jbyte
     let s:Ls b:Buf p in s.enc@ b.tb@ p lsp-jpos lsp-byte end
 end
 
-#lsp-td [* | doc] -> [* | node]
 # {"uri": URI}.
+[* | doc:Ldoc] -> [* | node:ptr]
 word lsp-td let d:Ldoc in json_new_object "uri" d.uri@ d.urin@ json_new_str json_set end end
 
-#lsp-vtd [* | doc] -> [* | node]
 # {"uri": URI, "version": VERSION}.
+[* | doc:Ldoc] -> [* | node:ptr]
 word lsp-vtd let d:Ldoc in d lsp-td "version" d.ver@ json_new_int json_set end end
 
-#lsp-uri-buf [*, uri | uri_len] -> [* | buf]
 # The buffer whose document has the URI, 0 for none.
+[*, uri:ptr | uri_len:int] -> [* | buf:ptr]
 word lsp-uri-buf
     let ua un in
         g_bufs @ da_len for j in
@@ -13179,8 +13249,8 @@ word lsp-uri-buf
     end
 end
 
-#lsp-doc-open [* | buf] -> [*]
 # The buffer's document opened in its server (didOpen, with its text).
+[* | buf:Buf] -> [*]
 word lsp-doc-open
     let b:Buf in
         b lsp-doc
@@ -13206,16 +13276,16 @@ word lsp-doc-open
     end
 end
 
-#lsp-arm [*] -> [*]
 # On a terminal: the changes sent, and the hints and tokens asked for,
 # 200 ms from now (unless that is set already).
+[*] -> [*]
 word lsp-arm
     g_headless @ g_lsp_timer @ or if ret end
     g_loop @ 200 0 q( drop 0 g_lsp_timer! lsp-flush-all lsp-refresh-all ) ev_timer g_lsp_timer!
 end
 
-#lsp-go-full [* | doc] -> [*]
 # The document's whole text sent next, not its changes.
+[* | doc:Ldoc] -> [*]
 word lsp-go-full
     let d:Ldoc in
         d.pend@ if d.pend@ json_free end
@@ -13223,10 +13293,10 @@ word lsp-go-full
     end
 end
 
-#lsp-changed [*, buf, pos, deleted, ins | ins_len] -> [*]
 # A change of the buffer's text (its listener's): for its server, as a
 # range of the text as the server has it and the text there (once 64
 # wait, or for a server that takes whole texts: the whole text).
+[*, buf:Buf, pos:int, deleted:int, ins:ptr | ins_len:int] -> [*]
 word lsp-changed
     let b:Buf pos dl ia na in
         b.lsp@
@@ -13263,16 +13333,16 @@ word lsp-changed
     end
 end
 
-#lsp-retext [* | buf] -> [*]
 # The buffer's text replaced by another (:e!): the whole of it sent next.
+[* | buf:Buf] -> [*]
 word lsp-retext
     lsp-doc
     dup 0 == if drop ret end
     dup Ldoc.open@ if lsp-go-full lsp-arm else drop end
 end
 
-#lsp-flush-doc [* | buf] -> [*]
 # The buffer's changes not sent yet sent (didChange).
+[* | buf:Buf] -> [*]
 word lsp-flush-doc
     let b:Buf in
         b lsp-doc
@@ -13298,15 +13368,15 @@ word lsp-flush-doc
     end
 end
 
-#lsp-flush-all [*] -> [*]
 # Every buffer's changes not sent yet sent.
+[*] -> [*]
 word lsp-flush-all
     g_bufs @ da_len for j in j g_bufs @ swap da_get lsp-flush-doc end
 end
 
-#lsp-saved [* | buf] -> [*]
 # After :w: the buffer's server told (didSave; its text too when it asks
 # for it), the buffer given one when its file is new.
+[* | buf:Buf] -> [*]
 word lsp-saved
     let b:Buf in
         b.lsp@ 0 == if b.seen@ if b lsp-attach end ret end
@@ -13324,8 +13394,8 @@ word lsp-saved
     end
 end
 
-#lsp-one-line [*, addr | len] -> [*, addr | len]
 # The text with its newlines as spaces (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word lsp-one-line
     str_copy
     let a n in
@@ -13334,10 +13404,10 @@ word lsp-one-line
     end
 end
 
-#lsp-on-diags [*, ls | params] -> [*]
 # textDocument/publishDiagnostics: the buffer's diagnostics, as the
 # compiler's are shown (the place underlined, the message under the
 # windows, ]d [d).
+[*, ls:Ls | params:ptr] -> [*]
 word lsp-on-diags
     let s p in
         p "uri" json_get json_str lsp-uri-buf
@@ -13385,9 +13455,9 @@ end
 global g_lsp_rdata              # a string the next request keeps for its answer (0: none)
 global g_lsp_rdatan
 
-#lsp-cap [*, buf, name | name_len] -> [* | ls]
 # The buffer's server when it does what the capability names (while it
 # starts, any: the request waits), else 0.
+[*, buf:Buf, name:ptr | name_len:int] -> [* | ls:Ls|0]
 word lsp-cap
     let b ca cn in
         b lsp-buf-ok? not if 0 ret end
@@ -13404,8 +13474,8 @@ word lsp-cap
     end
 end
 
-#lsp-tdpos [*, buf | pos] -> [* | node]
 # {"textDocument": ..., "position": ...} of the place in the buffer.
+[*, buf:Buf | pos:int] -> [* | node:ptr]
 word lsp-tdpos
     let b:Buf p in
         b lsp-of Ls.enc@ b.tb@ p lsp-pos-of
@@ -13415,9 +13485,9 @@ word lsp-tdpos
     end
 end
 
-#lsp-ask-cur [*, ls, kind, method, method_len | params] -> [*]
 # lsp-ask for the current buffer (the word at the cursor kept for the
 # answer).
+[*, ls:Ls, kind:int, method:ptr, method_len:int | params:ptr] -> [*]
 word lsp-ask-cur
     let s k a n p in
         name-at-cursor g_lsp_rdatan! g_lsp_rdata!
@@ -13425,18 +13495,18 @@ word lsp-ask-cur
     end
 end
 
-#lsp-stale? [* | req] -> [* | flag]
 # Whether the answer comes too late: the buffer, the cursor or the text
 # not as they were when it was asked.
+[* | req:Lreq] -> [* | bool]
 word lsp-stale?
     let r:Lreq in
         r.buf@ cbuf != r.pos@ cpos != or r.chg@ g_changes @ != or
     end
 end
 
-#lsp-markdown [*, addr | len] -> [*, addr | len]
 # Markdown's text as lev shows it: the code fences' lines left out (a new
 # string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word lsp-markdown
     lines
     let sl in
@@ -13450,9 +13520,9 @@ word lsp-markdown
     end
 end
 
-#lsp-markup [*, sb | node] -> [* | sb]
 # The text of hover's contents (MarkupContent, a MarkedString or an array
 # of them) added.
+[*, sb:ptr | node:ptr] -> [* | sb:ptr]
 word lsp-markup
     let sb m in
         m json_type JSON_STRING == if sb m json_str strbuf_append ret end
@@ -13473,8 +13543,8 @@ word lsp-markup
     end
 end
 
-#lsp-hover [* | ls] -> [*]
 # K: the server's hover of the place at the cursor, in a box.
+[* | ls:Ls] -> [*]
 word lsp-hover
     let s in
         s LQ_HOVER cbuf lsp-cancel
@@ -13482,7 +13552,7 @@ word lsp-hover
     end
 end
 
-#lsp-on-hover [*, ls, req | result] -> [*]
+[*, ls:Ls, req:Lreq | result:ptr] -> [*]
 word lsp-on-hover
     let s r res in
         r lsp-stale? if ret end
@@ -13498,9 +13568,9 @@ word lsp-on-hover
     end
 end
 
-#lsp-goto [*, ls | kind] -> [*]
 # gd, gD, gr: the server's definitions, declarations or references of the
 # place at the cursor.
+[*, ls:Ls | kind:int] -> [*]
 word lsp-goto
     let s k in
         s k cbuf lsp-cancel
@@ -13518,18 +13588,18 @@ word lsp-goto
     end
 end
 
-#lsp-text-of [*, path | path_len] -> [*, tb | made]
 # The file's text: its buffer's (made 0), else read from the disk into a
 # new text (made 1; an empty one when it cannot be read).
+[*, path:ptr | path_len:int] -> [*, tb:ptr | made:int]
 word lsp-text-of
     2dup buf-find dup if nip nip Buf.tb@ 0 ret end drop
     file_read if 2dup tb_from -rot str_free 1 ret end
     2drop "" tb_from 1
 end
 
-#lsp-loc [* | node] -> [*, uri, uri_len | range]
 # A Location's or a LocationLink's URI and range (the target's
 # selection's for a link).
+[* | node:ptr] -> [*, uri:ptr, uri_len:int | range:ptr]
 word lsp-loc
     dup "targetUri" json_get if
         dup "targetUri" json_get json_str rot
@@ -13539,9 +13609,9 @@ word lsp-loc
     dup "uri" json_get json_str rot "range" json_get
 end
 
-#lsp-qf-add [*, ls, uri, uri_len | range] -> [*]
 # A Location on the quickfix list: its file, line, column and the line's
 # text.
+[*, ls:Ls, uri:ptr, uri_len:int | range:ptr] -> [*]
 word lsp-qf-add
     let s:Ls ua un r in
         ua un lsp_uri_to_path
@@ -13566,8 +13636,8 @@ word lsp-qf-add
     end
 end
 
-#lsp-jump [*, ls, uri, uri_len | range] -> [*]
 # To the Location (its file opened in the window; a jump, Ctrl-O back).
+[*, ls:Ls, uri:ptr, uri_len:int | range:ptr] -> [*]
 word lsp-jump
     let s:Ls ua un r in
         ua un lsp_uri_to_path
@@ -13580,16 +13650,16 @@ word lsp-jump
     end
 end
 
-#lsp-locs-n [* | result] -> [* | n]
 # How many Locations the answer has (one, an array of them, none).
+[* | result:ptr] -> [* | n:int]
 word lsp-locs-n dup json_type JSON_OBJECT == if drop 1 else json_len end end
 
-#lsp-locs-at [*, result | i] -> [* | node]
+[*, result:ptr | i:int] -> [* | node:ptr]
 word lsp-locs-at over json_type JSON_OBJECT == if drop else json_at end end
 
-#lsp-on-locs [*, ls, req | result] -> [*]
 # gd gD gr's answer: to the one place, or the places on the quickfix list
 # (its window open for more than one).
+[*, ls:Ls, req:Lreq | result:ptr] -> [*]
 word lsp-on-locs
     let s r:Lreq res in
         r.kind@
@@ -13626,15 +13696,15 @@ global g_lsp_sig                # the signature shown in insert mode (a strbuf; 
 global g_lsp_sig_s              # ... the active parameter's bytes in it
 global g_lsp_sig_e
 
-#lsp-tbyte [*, ls, tb | position] -> [* | pos]
 # The place in the text of a Position.
+[*, ls:Ls, tb:ptr | position:ptr] -> [* | pos:any]
 word lsp-tbyte
     let s:Ls tb p in s.enc@ tb p lsp-jpos lsp-byte end
 end
 
-#lsp-apply-edits [*, ls, tb, edits | group] -> [* | n]
 # The TextEdits applied to the text (from the last place to the first;
 # group 1: one change for u): how many.
+[*, ls:Ls, tb:ptr, edits:ptr | group:int] -> [* | n:int]
 word lsp-apply-edits
     let s b es grp in
         es json_len 0 == if 0 ret end
@@ -13664,8 +13734,8 @@ word lsp-apply-edits
     end
 end
 
-#lsp-snip-close [*, addr, len | from:int] -> [* | index]
 # Where the } that closes the ${ before from is (len for none).
+[*, addr:ptr, len:int | from:int] -> [* | index:int]
 word lsp-snip-close
     1
     let a n i depth in
@@ -13682,8 +13752,8 @@ word lsp-snip-close
     end
 end
 
-#lsp-snip-num [*, addr, len | from:int] -> [*, n | after]
 # The decimal number from there and where it ends.
+[*, addr:ptr, len:int | from:int] -> [*, n:int | after:int]
 word lsp-snip-num
     0
     let a n i v in
@@ -13695,17 +13765,17 @@ word lsp-snip-num
     end
 end
 
-#lsp-snip-stop [*, num, start | end] -> [*]
 # A place of the snippet (its text from start to end of the output).
+[*, num:int, start:int | end:int] -> [*]
 word lsp-snip-stop
     let k s e in
         g_snip_stops @ k da_push s da_push e s - da_push g_snip_stops!
     end
 end
 
-#lsp-snip-parse [*, addr | len] -> [*]
 # A snippet's text (LSP's syntax: $1, ${1:text}, ${1|a,b|}, $NAME,
 # ${NAME:text}, \ escapes) onto g_snip_out, its places onto g_snip_stops.
+[*, addr:ptr | len:int] -> [*]
 word lsp-snip-parse
     0
     let a n i in
@@ -13771,10 +13841,10 @@ word lsp-snip-parse
     end
 end
 
-#lsp-snippet [*, addr | len] -> [*, addr, len | stops]
 # A snippet's text without its syntax (a new string) and its places, in
 # the order Tab goes through them (1, 2, ..., then 0; each number's first;
 # a dyn_arr of offset, length pairs).
+[*, addr:ptr | len:int] -> [*, addr:ptr, len:int | stops:ptr]
 word lsp-snippet
     g_snip_out @ 0 == if 256 strbuf_new g_snip_out! 16 da_new g_snip_stops! end
     g_snip_out @ strbuf_reset drop g_snip_stops @ da_clear drop
@@ -13805,17 +13875,17 @@ word lsp-snippet
     end
 end
 
-#snip-end [*] -> [*]
 # The snippet's places let go.
+[*] -> [*]
 word snip-end
     g_snip @ 0 == if ret end
     g_snip @ da_len for j in j g_snip_tb @ g_snip @ rot da_get tb_mark_free end
     g_snip @ da_free 0 g_snip! 0 g_snip_sel!
 end
 
-#snip-go [* | i] -> [*]
 # The cursor to the snippet's place i (its text then replaced by what is
 # typed); past the last, the snippet ends.
+[* | i:int] -> [*]
 word snip-go
     let i in
         i 2 * g_snip @ da_len >= g_snip_tb @ ctb != or if snip-end ret end
@@ -13830,9 +13900,9 @@ word snip-go
     end
 end
 
-#snip-start [*, at:int, stops | text_len] -> [*]
 # A snippet typed at the position (the text that long): Tab goes through
 # its places, from the first.
+[*, at:int, stops:ptr | text_len:int] -> [*]
 word snip-start
     let at stops tn in
         snip-end
@@ -13852,9 +13922,9 @@ word snip-start
     end
 end
 
-#snip-typing [* | key] -> [* | done]
 # Insert mode with a snippet's place chosen: what is typed takes the
 # place of its text (Backspace deletes it: done 1); other keys keep it.
+[* | key:int] -> [* | done:bool]
 word snip-typing
     let k in
         g_snip_sel @ not if 0 ret end
@@ -13872,25 +13942,25 @@ word snip-typing
     end
 end
 
-#cmp-label [* | i] -> [*, addr | len]
 # What the completion's list shows of candidate i.
+[* | i:int] -> [*, addr:ptr | len:int]
 word cmp-label
     g_lsp_cmp_disp @ if g_lsp_cmp_disp @ swap strlist_get ret end
     g_cmp @ swap strlist_get
 end
 
-#lsp-cmp-free [*] -> [*]
 # The server's completion let go (its answer, its list).
+[*] -> [*]
 word lsp-cmp-free
     g_lsp_cmp_root @ if g_lsp_cmp_root @ json_free 0 g_lsp_cmp_root! end
     g_lsp_cmp_items @ if g_lsp_cmp_items @ da_free 0 g_lsp_cmp_items! end
     g_lsp_cmp_disp @ if g_lsp_cmp_disp @ lsp-sl-free 0 g_lsp_cmp_disp! end
 end
 
-#lsp-cmp-accept [* | snippet] -> [*]
 # The server's candidate kept (the completion ends): its other edits made
 # (an import ...), and with snippet 1 (Ctrl-Y) its snippet's places to go
 # through with Tab.
+[* | snippet:int] -> [*]
 word lsp-cmp-accept
     let snip in
         g_lsp_cmp_items @ 0 == g_cmp_i @ 0 < or if ret end
@@ -13917,17 +13987,17 @@ word lsp-cmp-accept
     end
 end
 
-#lsp-item-text [* | item] -> [*, addr | len]
 # What a completion item puts in the text (its textEdit's, its
 # insertText, its label; a part of it).
+[* | item:ptr] -> [*, addr:ptr | len:int]
 word lsp-item-text
     dup "textEdit" json_get dup if nip "newText" json_get json_str ret end drop
     dup "insertText" json_get dup if nip json_str ret end drop
     "label" json_get json_str
 end
 
-#lsp-item-plain [* | item] -> [*, addr | len]
 # lsp-item-text as typed (a snippet's without its syntax; a new string).
+[* | item:ptr] -> [*, addr:ptr | len:int]
 word lsp-item-plain
     dup lsp-item-text rot "insertTextFormat" json_get json_int 2 == if
         lsp-snippet da_free
@@ -13936,9 +14006,9 @@ word lsp-item-plain
     end
 end
 
-#lsp-item-disp [* | item] -> [*, addr | len]
 # A completion item as the list shows it: its label, its detail (or its
 # kind; a new string).
+[* | item:ptr] -> [*, addr:ptr | len:int]
 word lsp-item-disp
     let it in
         64 strbuf_new it "label" json_get json_str strbuf_append
@@ -13952,8 +14022,8 @@ word lsp-item-disp
     end
 end
 
-#lsp-kind-name [* | kind] -> [*, addr | len]
 # A CompletionItemKind's name.
+[* | kind:int] -> [*, addr:ptr | len:int]
 word lsp-kind-name
     1 - "text method function constructor field variable class interface module property unit value enum keyword snippet color file reference folder enumMember constant struct event operator typeParameter"
     32 split_char
@@ -13963,9 +14033,9 @@ word lsp-kind-name
     end
 end
 
-#lsp-complete [*, ls, dir | ch] -> [*]
 # The server's completion of the word before the cursor (Ctrl-N, Ctrl-P:
 # dir 1, -1; a trigger character typed: dir 0 and the character).
+[*, ls:Ls, dir:int | ch:int] -> [*]
 word lsp-complete
     let s d ch in
         s LQ_COMPLETE cbuf lsp-cancel
@@ -13984,9 +14054,9 @@ word lsp-complete
     end
 end
 
-#lsp-filter? [*, item, prefix | prefix_len] -> [* | flag]
 # Whether the item's filterText (or label) starts with the prefix, ASCII
 # case ignored.
+[*, item:ptr, prefix:ptr | prefix_len:int] -> [* | bool]
 word lsp-filter?
     let it pa pn in
         pn 0 == if 1 ret end
@@ -13995,10 +14065,10 @@ word lsp-filter?
     end
 end
 
-#lsp-on-complete [*, ls, req | result] -> [*]
 # The server's candidates (those that start with what was typed, in their
 # sortText's order): the completion's list, as Ctrl-N's; none: Ctrl-N's
 # own (for a trigger character, nothing).
+[*, ls:Ls, req:Lreq | result:ptr] -> [*]
 word lsp-on-complete
     let s r res in
         g_mode @ M_INSERT != if ret end
@@ -14067,8 +14137,8 @@ word lsp-on-complete
     end
 end
 
-#lsp-has-char? [*, node | char] -> [* | flag]
 # Whether the JSON array of strings has the character.
+[*, node:ptr | char:int] -> [* | bool]
 word lsp-has-char?
     let arr c in
         8 alloc dup c utf8_encode
@@ -14080,11 +14150,11 @@ word lsp-has-char?
     end
 end
 
-#lsp-sig-clear [*] -> [*]
+[*] -> [*]
 word lsp-sig-clear g_lsp_sig @ if g_lsp_sig @ strbuf_reset drop end end
 
-#lsp-sig-ask [* | ls] -> [*]
 # The server's signature help at the cursor.
+[* | ls:Ls] -> [*]
 word lsp-sig-ask
     let s in
         s LQ_SIG cbuf lsp-cancel
@@ -14092,9 +14162,9 @@ word lsp-sig-ask
     end
 end
 
-#lsp-typed [* | key] -> [*]
 # A character typed in insert mode: a trigger character of the server's
 # asks for its completion or its signature help; ) lets the signature go.
+[* | key:int] -> [*]
 word lsp-typed
     let k in
         k 41 == if lsp-sig-clear end
@@ -14116,9 +14186,9 @@ word lsp-typed
     end
 end
 
-#lsp-on-sig [*, ls, req | result] -> [*]
 # The signature shown under the windows while insert mode lasts, its
 # active parameter in bold.
+[*, ls:Ls, req:Lreq | result:ptr] -> [*]
 word lsp-on-sig
     let s:Ls r res in
         g_mode @ M_INSERT != if ret end
@@ -14151,8 +14221,8 @@ word lsp-on-sig
     end
 end
 
-#draw-sig [*, row, col | width] -> [*]
 # The signature on the last row: dim, its active parameter bold.
+[*, row:int, col:int | width:int] -> [*]
 word draw-sig
     let r c w in
         g_lsp_sig @ strbuf_str
@@ -14173,24 +14243,24 @@ global g_lsp_acts_root          # the code actions offered (a JSON root kept; 0:
 global g_lsp_acts               # ... their array
 global g_lsp_acts_ls            # ... their server
 
-#lsp-cap-on? [* | node] -> [* | flag]
 # Whether a capability's value says yes (an object, or true).
+[* | node:ptr] -> [* | bool]
 word lsp-cap-on?
     dup 0 == if ret end
     dup json_type JSON_BOOL == if json_bool ret end
     drop 1
 end
 
-#lsp-clone [* | node] -> [* | root]
 # A copy of the JSON value (a new root).
+[* | node:ptr] -> [* | root:ptr]
 word lsp-clone
     256 strbuf_new swap json_emit
     let sb in sb strbuf_str json_parse sb strbuf_free end
 end
 
-#lsp-uri-edits [*, ls, uri, uri_len | edits] -> [* | ok]
 # The TextEdits made in the file: in its buffer (one change, for u), else
 # in the file on the disk.
+[*, ls:Ls, uri:ptr, uri_len:int | edits:ptr] -> [* | ok:bool]
 word lsp-uri-edits
     let s ua un es in
         es json_len 0 == if 1 ret end
@@ -14222,8 +14292,8 @@ word lsp-uri-edits
     end
 end
 
-#lsp-op-create [* | op] -> [*]
 # A CreateFile: an empty file (one there kept unless overwrite).
+[* | op:ptr] -> [*]
 word lsp-op-create
     let c in
         c "uri" json_get json_str lsp_uri_to_path
@@ -14237,8 +14307,8 @@ word lsp-op-create
     end
 end
 
-#lsp-op-rename [* | op] -> [*]
 # A RenameFile: the file renamed, its buffer with it.
+[* | op:ptr] -> [*]
 word lsp-op-rename
     let c in
         c "oldUri" json_get json_str lsp_uri_to_path
@@ -14258,8 +14328,8 @@ word lsp-op-rename
     end
 end
 
-#lsp-op-delete [* | op] -> [*]
 # A DeleteFile.
+[* | op:ptr] -> [*]
 word lsp-op-delete
     let c in
         c "uri" json_get json_str lsp_uri_to_path
@@ -14268,9 +14338,9 @@ word lsp-op-delete
     end
 end
 
-#lsp-doc-change [*, ls | change] -> [*]
 # One of documentChanges: a TextDocumentEdit or a file's creation,
 # renaming, deletion.
+[*, ls:Ls | change:ptr] -> [*]
 word lsp-doc-change
     let s c in
         c "kind" json_get json_str
@@ -14285,9 +14355,9 @@ word lsp-doc-change
     end
 end
 
-#lsp-apply-wsedit [*, ls | edit] -> [* | ok]
 # A WorkspaceEdit made (documentChanges, else changes): in the buffers,
 # and in the files on the disk not open; g_lsp_files counts them.
+[*, ls:Ls | edit:ptr] -> [* | ok:bool]
 word lsp-apply-wsedit
     let s e in
         0 g_lsp_files!
@@ -14307,8 +14377,8 @@ word lsp-apply-wsedit
     end
 end
 
-#lsp-files-say [*, what | what_len] -> [*]
 # "WHAT in N files" said.
+[*, what:ptr | what_len:int] -> [*]
 word lsp-files-say
     let wa wn in
         64 strbuf_new wa wn strbuf_append " in " strbuf_append g_lsp_files @ strbuf_append_int
@@ -14317,8 +14387,8 @@ word lsp-files-say
     end
 end
 
-#lsp-rename [*, ls, new | new_len] -> [*]
 # :rename NEW through the server.
+[*, ls:Ls, new:ptr | new_len:int] -> [*]
 word lsp-rename
     let s na nn in
         cbuf cpos lsp-tdpos "newName" na nn json_new_str json_set
@@ -14326,7 +14396,7 @@ word lsp-rename
     end
 end
 
-#lsp-on-rename [*, ls, req | result] -> [*]
+[*, ls:Ls, req:Lreq | result:ptr] -> [*]
 word lsp-on-rename
     let s r res in
         res 0 == if "rename: nothing to rename here" say-err ret end
@@ -14335,8 +14405,8 @@ word lsp-on-rename
     end
 end
 
-#lsp-range-of [*, buf, from | to] -> [* | node]
 # The Range of the places in the buffer.
+[*, buf:Buf, from:int | to:int] -> [* | node:ptr]
 word lsp-range-of
     let b:Buf p q in
         b lsp-of Ls.enc@ b.tb@ p lsp-pos-of
@@ -14345,15 +14415,15 @@ word lsp-range-of
     end
 end
 
-#lsp-ex-range [*] -> [* | node]
 # The : command's lines' Range (none: the cursor's place).
+[*] -> [* | node:ptr]
 word lsp-ex-range
     g_ra @ 0 >= if cbuf g_ra @ lstart g_rb @ g_ra @ max lend lsp-range-of ret end
     cbuf cpos cpos lsp-range-of
 end
 
-#lsp-format [* | ls] -> [*]
 # :fmt through the server (with a range of lines, those when it can).
+[* | ls:Ls] -> [*]
 word lsp-format
     let s:Ls in
         json_new_object "textDocument" cbuf lsp-doc lsp-td json_set
@@ -14370,8 +14440,8 @@ word lsp-format
     end
 end
 
-#lsp-on-format [*, ls, req | result] -> [*]
 # The server's edits made (one change; the cursor kept on its line).
+[*, ls:Ls, req:Lreq | result:ptr] -> [*]
 word lsp-on-format
     let s r:Lreq res in
         r.buf@ cbuf != r.chg@ g_changes @ != or if ret end
@@ -14384,9 +14454,9 @@ word lsp-on-format
     end
 end
 
-#lsp-ctx-diags [*, buf, from | to] -> [* | node]
 # The server's diagnostics of the buffer on lines from to to (copies, an
 # array), for a code action's context.
+[*, buf:Buf, from:int | to:int] -> [* | node:ptr]
 word lsp-ctx-diags
     let b l1 l2 in
         json_new_array
@@ -14409,9 +14479,9 @@ word lsp-ctx-diags
     end
 end
 
-#lsp-actions [* | ls] -> [*]
 # :action: the server's code actions for the cursor's place (or the
 # lines), in a menu.
+[* | ls:Ls] -> [*]
 word lsp-actions
     let s in
         lsp-ex-range
@@ -14426,14 +14496,14 @@ word lsp-actions
     end
 end
 
-#lsp-acts-free [*] -> [*]
+[*] -> [*]
 word lsp-acts-free
     g_lsp_acts_root @ if g_lsp_acts_root @ json_free 0 g_lsp_acts_root! end
     0 g_lsp_acts!
 end
 
-#lsp-on-actions [*, ls, req | result] -> [*]
 # The actions (those not disabled) in a menu; the one chosen made.
+[*, ls:Ls, req:Lreq | result:ptr] -> [*]
 word lsp-on-actions
     let s r:Lreq res in
         lsp-acts-free
@@ -14454,8 +14524,8 @@ word lsp-on-actions
     end
 end
 
-#lsp-act-chosen [*, title | title_len] -> [*]
 # The menu's choice made.
+[*, title:ptr | title_len:int] -> [*]
 word lsp-act-chosen
     let ta tn in
         g_lsp_acts @ 0 == if ret end
@@ -14471,8 +14541,8 @@ word lsp-act-chosen
     end
 end
 
-#lsp-exec [*, ls | command] -> [*]
 # A Command run by the server (workspace/executeCommand).
+[*, ls:Ls | command:ptr] -> [*]
 word lsp-exec
     let s c in
         json_new_object "command" c "command" json_get json_str json_new_str json_set
@@ -14481,9 +14551,9 @@ word lsp-exec
     end
 end
 
-#lsp-act-run [*, ls, action | resolve] -> [*]
 # A code action made: its edit, then its command (one with neither asked
 # for in full first, when the server can and resolve is 1).
+[*, ls:Ls, action:ptr | resolve:int] -> [*]
 word lsp-act-run
     let s:Ls a rs in
         a "command" json_get json_type JSON_STRING == if s a lsp-exec ret end
@@ -14507,12 +14577,12 @@ global g_lsp_syms_uri           # ... URIs (a strlist), places (line, character;
 global g_lsp_syms_pos
 global g_lsp_syms_ls            # ... their server
 
-#lsp-whole-range [* | buf] -> [* | node]
 # The Range of the buffer's whole text.
+[* | buf:Buf] -> [* | node:ptr]
 word lsp-whole-range Buf.tb@ tb_line_count 0 0 rot 0 lsp_range end
 
-#lsp-refresh-doc [* | buf] -> [*]
 # The buffer's hints and tokens asked for (their earlier requests let go).
+[* | buf:Buf] -> [*]
 word lsp-refresh-doc
     let b in
         b lsp-doc
@@ -14535,8 +14605,8 @@ word lsp-refresh-doc
     end
 end
 
-#lsp-refresh-all [*] -> [*]
 # The hints and tokens of the documents changed since asked for again.
+[*] -> [*]
 word lsp-refresh-all
     g_lsp_hints @ g_lsp_sem @ or not if ret end
     g_bufs @ da_len for j in
@@ -14552,8 +14622,8 @@ word lsp-refresh-all
     end
 end
 
-#lsp-label [* | hint] -> [*, addr | len]
 # An inlay hint's text, its parts joined (a new string).
+[* | hint:ptr] -> [*, addr:ptr | len:int]
 word lsp-label
     "label" json_get
     let l in
@@ -14564,9 +14634,9 @@ word lsp-label
     end
 end
 
-#lsp-on-hints [*, ls, req | result] -> [*]
 # The hints kept (line, byte column, text; by line), shown at their
 # lines' ends.
+[*, ls:Ls, req:Lreq | result:ptr] -> [*]
 word lsp-on-hints
     let s r:Lreq res in
         r.chg@ g_changes @ != if ret end
@@ -14600,9 +14670,9 @@ word lsp-on-hints
     end
 end
 
-#draw-hints [*, buf, line, row, x:int | xe:int] -> [*]
 # The line's hints after its end (dim, italic), as far as the window
 # goes: a language server's inlay hints, or the stack hints.
+[*, buf:Buf, line:int, row:int, int | xe:int] -> [*]
 word draw-hints
     let b l r x xe in
         b l buf-vhints dup 0 == if drop ret end
@@ -14623,8 +14693,8 @@ word draw-hints
     end
 end
 
-#lsp-sem-class [*, ls | type] -> [* | class]
 # The highlighting class of a token type of the server's legend.
+[*, ls:Ls | type:int] -> [* | class:int]
 word lsp-sem-class
     let s:Ls t in
         s.caps@ "semanticTokensProvider" json_get "legend" json_get "tokenTypes" json_get t json_at json_str
@@ -14644,9 +14714,9 @@ word lsp-sem-class
     end
 end
 
-#lsp-on-sem [*, ls, req | result] -> [*]
 # The tokens kept (line, byte column, bytes, class), with the index of
 # each line's first, for draw-line.
+[*, ls:Ls, req:Lreq | result:ptr] -> [*]
 word lsp-on-sem
     let s:Ls r:Lreq res in
         r.chg@ g_changes @ != if ret end
@@ -14690,9 +14760,9 @@ word lsp-on-sem
     end
 end
 
-#lsp-sem-line [*, buf, line | len] -> [* | flag]
 # g_semb set to the line's semantic classes (len bytes): 1 when it has
 # tokens.
+[*, buf:Buf, line:int | len:int] -> [* | bool]
 word lsp-sem-line
     let b l n in
         b lsp-doc 0 == if b l n kinds-line ret end
@@ -14726,8 +14796,8 @@ word lsp-sem-line
     end
 end
 
-#lsp-sym-kind [* | kind] -> [*, addr | len]
 # A SymbolKind's name.
+[* | kind:int] -> [*, addr:ptr | len:int]
 word lsp-sym-kind
     1 - "file module namespace package class method property field constructor enum interface function variable constant string number boolean array object key null enumMember struct event operator typeParameter"
     32 split_char
@@ -14737,14 +14807,14 @@ word lsp-sym-kind
     end
 end
 
-#lsp-syms-free [*] -> [*]
+[*] -> [*]
 word lsp-syms-free
     g_lsp_syms @ if g_lsp_syms @ lsp-sl-free g_lsp_syms_uri @ lsp-sl-free g_lsp_syms_pos @ da_free end
     0 g_lsp_syms! 0 g_lsp_syms_uri! 0 g_lsp_syms_pos!
 end
 
-#lsp-sym-add [*, name, name_len, kind, uri, uri_len, container, container_len, show_path | pos] -> [*]
 # A symbol for the picker: "NAME (KIND) [PATH:]LINE", its place a Position.
+[*, name:ptr, name_len:int, kind:int, uri:ptr, uri_len:int, container:ptr, container_len:int, show_path:int | pos:ptr] -> [*]
 word lsp-sym-add
     let na nn k ua un ca cn sp p in
         64 strbuf_new
@@ -14767,13 +14837,13 @@ end
 
 global g_lsp_pos0
 
-#lsp-pos0 [*] -> [* | node]
 # The Position 0:0 (kept).
+[*] -> [* | node:any]
 word lsp-pos0 g_lsp_pos0 @ 0 == if 0 0 lsp_pos g_lsp_pos0! end g_lsp_pos0 @ end
 
-#lsp-doc-syms [*, uri, uri_len, container, container_len | arr] -> [*]
 # DocumentSymbols (their children with the parent's name before) or
 # SymbolInformations added.
+[*, uri:ptr, uri_len:int, container:ptr, container_len:int | arr:ptr] -> [*]
 word lsp-doc-syms
     let ua un ca cn arr in
         arr json_len for j in
@@ -14802,8 +14872,8 @@ word lsp-doc-syms
     end
 end
 
-#lsp-symbols [*, ls, kind, query | query_len] -> [*]
 # :symbols (LQ_DSYM) and :wsymbols [QUERY] (LQ_WSYM).
+[*, ls:Ls, kind:int, query:ptr | query_len:int] -> [*]
 word lsp-symbols
     let s k qa qn in
         k LQ_DSYM == if
@@ -14816,8 +14886,8 @@ word lsp-symbols
     end
 end
 
-#lsp-on-syms [*, ls, req | result] -> [*]
 # The symbols in a picker; the one chosen jumped to.
+[*, ls:Ls, req:Lreq | result:ptr] -> [*]
 word lsp-on-syms
     let s r:Lreq res in
         lsp-syms-free
@@ -14837,7 +14907,7 @@ word lsp-on-syms
     end
 end
 
-#lsp-sym-chosen [*, text | text_len] -> [*]
+[*, text:ptr | text_len:int] -> [*]
 word lsp-sym-chosen
     let ta tn in
         g_lsp_syms @ 0 == if ret end
@@ -14858,24 +14928,24 @@ word lsp-sym-chosen
     end
 end
 
-#ex-symbols [*] -> [*]
 # :symbols: the buffer's symbols (its language server's) in a picker.
+[*] -> [*]
 word ex-symbols
     cbuf "documentSymbolProvider" lsp-cap
     dup 0 == if drop "symbols: no language server with symbols" say-err ret end
     LQ_DSYM 0 0 lsp-symbols
 end command "symbols"
 
-#ex-wsymbols [*] -> [*]
 # :wsymbols [QUERY]: the project's symbols with QUERY in their names.
+[*] -> [*]
 word ex-wsymbols
     cbuf "workspaceSymbolProvider" lsp-cap
     dup 0 == if drop "wsymbols: no language server with symbols" say-err ret end
     LQ_WSYM ex-arg lsp-symbols
 end command "wsymbols"
 
-#lsp-answered-more [*, ls, req | result] -> [*]
 # lsp-answered's kinds after initialize's.
+[*, ls:Ls, req:Lreq | result:ptr] -> [*]
 word lsp-answered-more
     let s r:Lreq res in
         r.kind@
@@ -14903,8 +14973,8 @@ end
 #  matches, :cdiag's diagnostics)
 # ---------------------------------------------------------------------------
 
-#qf-clear [*, title | title_len] -> [*]
 # The list emptied, for what the title says made it next.
+[*, title:ptr | title_len:int] -> [*]
 word qf-clear
     g_qf @ da_len for j in
         j g_qf @ swap da_get
@@ -14914,9 +14984,9 @@ word qf-clear
     g_qf_title @ strbuf_reset -rot strbuf_append drop
 end
 
-#qf-add [*, path, path_len, line, col, text | text_len] -> [*]
 # An entry at the end of the list (the strings copied; the text's spaces
 # at its ends cut).
+[*, path:ptr, path_len:int, line:int, col:int, text:ptr | text_len:int] -> [*]
 word qf-add
     let pa pn l c ta tn in
         Qf.size halloc
@@ -14931,12 +15001,12 @@ word qf-add
     end
 end
 
-#qf? [* | buf] -> [* | flag]
+[* | buf:Buf] -> [* | bool]
 word qf? dup 0 != swap g_qf_buf @ == and end
 
-#rel-path [*, addr | len] -> [*, addr | len]
 # A path under the working directory from there (a part of the path),
 # else as short-path makes it.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word rel-path
     getcwd
     let a n ca cn in
@@ -14947,9 +15017,9 @@ word rel-path
     end
 end
 
-#qf-text [*] -> [*, addr | len]
 # The list as its buffer shows it: FILE:LINE:COL: TEXT lines (a new
 # string).
+[*] -> [*, addr:ptr | len:int]
 word qf-text
     256 strbuf_new
     g_qf @ da_len for j in
@@ -14963,8 +15033,8 @@ word qf-text
     strbuf_detach
 end
 
-#qf-refresh [*] -> [*]
 # The list's buffer (when there is one) made the list again.
+[*] -> [*]
 word qf-refresh
     g_qf_buf @ 0 == if ret end
     qf-text
@@ -14975,8 +15045,8 @@ word qf-refresh
     end
 end
 
-#qf-buf [*] -> [* | buf]
 # The list's buffer, made the first time.
+[*] -> [* | buf:ptr]
 word qf-buf
     g_qf_buf @ if g_qf_buf @ ret end
     qf-text
@@ -14992,16 +15062,16 @@ word qf-buf
     end
 end
 
-#qf-window [*] -> [* | win]
 # The window that shows the list, 0 for none.
+[*] -> [* | win:any]
 word qf-window
     g_wins @ da_len for j in j g_wins @ swap da_get dup Win.buf@ qf? if ret end drop end
     0
 end
 
-#qf-target [*] -> [* | win]
 # The window an entry is shown in: the current one, unless it is the
 # list's (or a terminal's): then another that shows a file.
+[*] -> [* | win:any]
 word qf-target
     g_win @ Win.buf@ dup qf? swap term? or not if g_win @ ret end
     g_wins @ da_len for j in
@@ -15012,9 +15082,9 @@ word qf-target
     g_win @
 end
 
-#qf-go [* | i] -> [*]
 # To entry i of the list (its file in a window that shows files), the
 # list's buffer's cursor on its line.
+[* | i:int] -> [*]
 word qf-go
     let i in
         g_qf @ da_len 0 == if "the quickfix list is empty" say-err ret end
@@ -15041,9 +15111,9 @@ word qf-go
     end
 end
 
-#qf-done [*] -> [*]
 # The list made: its buffer made again, the first entry gone to, and the
 # list's window opened when there is more than one.
+[*] -> [*]
 word qf-done
     qf-refresh
     g_qf @ da_len 0 == if "nothing found: " g_qf_title @ strbuf_str str_cat say-err-str ret end
@@ -15051,9 +15121,9 @@ word qf-done
     0 qf-go
 end
 
-#ex-copen [*] -> [*]
 # :copen: the list in a window at the bottom, ten lines high (the window
 # that shows it already, when there is one); the cursor stays.
+[*] -> [*]
 word ex-copen
     qf-window dup if drop ret end drop
     NK_ROWS win-room? not if "not enough room" say-err ret end
@@ -15067,14 +15137,14 @@ word ex-copen
     end
 end command "copen"
 
-#ex-cclose [*] -> [*]
 # :cclose: the list's window closed.
+[*] -> [*]
 word ex-cclose
     qf-window dup if win-close else drop end
 end command "cclose"
 
-#ex-clist [*] -> [*]
 # :clist: the list, over the windows.
+[*] -> [*]
 word ex-clist
     g_qf @ da_len 0 == if "the quickfix list is empty" say ret end
     qf-text
@@ -15085,15 +15155,15 @@ word ex-clist
     end
 end command "clist"
 
-#qf-key [* | key] -> [* | done]
 # Normal mode in the list's buffer: Enter goes to the entry on the line.
+[* | key:int] -> [* | done:int]
 word qf-key
     TUI_KEY_ENTER == if cline qf-go 1 ret end
     0
 end
 
-#ref-add [*, path, path_len, text, text_len | at] -> [*]
 # The place of the text on the quickfix list, with its line.
+[*, path:ptr, path_len:int, text:ptr, text_len:int | at:int] -> [*]
 word ref-add
     let pa pn ta tn at in
         ta tn at line-end-of
@@ -15107,8 +15177,8 @@ word ref-add
     end
 end
 
-#local-refs [*] -> [* | done]
 # The places of the local at the cursor on the quickfix list (0: it is none).
+[*] -> [* | done:int]
 word local-refs
     0 cpos ll_local_places let places in
         places 0 == if 0 ret end
@@ -15121,8 +15191,8 @@ word local-refs
     end
 end
 
-#refs-in [*, path, path_len, text, text_len, name | name_len] -> [*]
 # The tokens NAME (and &NAME) of the text on the quickfix list.
+[*, path:ptr, path_len:int, text:ptr, text_len:int, name:ptr | name_len:int] -> [*]
 word refs-in
     let pa pn ta tn na nn in
         ta tn ll_tokens
@@ -15141,8 +15211,8 @@ word refs-in
     end
 end
 
-#do-count-lines [*, n, addr, pos | from] -> [* | n]
 # n plus the newlines of the text before pos (the line pos is on, from 0).
+[*, n:int, addr:ptr, pos:int | from:int] -> [* | n:int]
 word do-count-lines
     drop
     let n a p in
@@ -15150,11 +15220,11 @@ word do-count-lines
     end
 end
 
-#c-references [*] -> [*]
 # gr: the places that name the word at the cursor on the quickfix list:
 # in an L2 file, the tokens NAME and &NAME of the files the analysis read
 # (the buffers' texts for those open) and of the other L2 buffers; else
 # the word's whole-word matches in the buffers.
+[*] -> [*]
 word c-references
     cbuf "referencesProvider" lsp-cap dup if LQ_REFS lsp-goto ret end drop
     name-at-cursor
@@ -15218,9 +15288,9 @@ word c-references
     end
 end
 
-#grep-text [*, path, path_len, text, text_len | re] -> [*]
 # The text's lines the regex matches on the quickfix list (where on each
 # the first match starts).
+[*, path:ptr, path_len:int, text:ptr, text_len:int | re:ptr] -> [*]
 word grep-text
     let pa pn ta tn re in
         0 0
@@ -15239,8 +15309,8 @@ word grep-text
     end
 end
 
-#grep-buf [*, buf | re] -> [*]
 # The buffer's lines the regex matches on the quickfix list.
+[*, buf:Buf | re:ptr] -> [*]
 word grep-buf
     let b:Buf re in
         b.tb@ tb_text
@@ -15251,9 +15321,9 @@ word grep-buf
     end
 end
 
-#grep-skip? [*, name | name_len] -> [* | flag]
 # A directory :grep does not go into: one starting with a dot, build/,
 # node_modules/.
+[*, name:ptr | name_len:int] -> [* | bool]
 word grep-skip?
     let a n in
         n 0 > and-if a u8@ 46 == end
@@ -15261,9 +15331,9 @@ word grep-skip?
     end
 end
 
-#grep-file [*, path, path_len | re] -> [*]
 # The file's matches (a buffer's text for one open; not a file with a NUL
 # in its first 4096 bytes, taken as binary).
+[*, path:ptr, path_len:int | re:ptr] -> [*]
 word grep-file
     let pa pn re in
         pa pn buf-find
@@ -15277,8 +15347,8 @@ word grep-file
     end
 end
 
-#grep-tree [*, dir, dir_len | re] -> [*]
 # The files under the directory (not grep-skip?'s), in order.
+[*, dir:ptr, dir_len:int | re:ptr] -> [*]
 word grep-tree
     let da dn re in
         da dn listdir
@@ -15303,10 +15373,10 @@ word grep-tree
     end
 end
 
-#ex-grep [*] -> [*]
 # :grep RE [PATH...]: the lines the regex matches in the files (and the
 # files under the directories) on the quickfix list; without a path, the
 # files under the working directory.
+[*] -> [*]
 word ex-grep
     ex-arg dup 0 == if 2drop "grep: a pattern" say-err ret end
     32 split_char
@@ -15332,9 +15402,9 @@ word ex-grep
     qf-done
 end command "grep"
 
-#ex-cdiag [*] -> [*]
 # :cdiag: the buffer's diagnostics (from the last check) on the quickfix
 # list.
+[*] -> [*]
 word ex-cdiag
     "diagnostics of " cbuf buf-name str_cat 2dup qf-clear str_free
     cbuf Buf.diags@
@@ -15356,16 +15426,16 @@ end command "cdiag"
 #  not side by side), for files, buffers and scripts
 # ---------------------------------------------------------------------------
 
-#low [* | byte] -> [* | byte]
+[* | byte:int] -> [* | byte:int]
 word low dup is? [65..90] if 32 + end end
 
-#fuzzy-pass [*, text, text_len, query, query_len, dir | marks] -> [* | score]
 # One way of matching the query's bytes in the text's, in order (case
 # ignored): each as soon as it can from the start (dir 1) or from the end
 # (dir -1).  -1 when they do not match; more for bytes side by side, at a
 # name's start (after / _ - . or a space) and in the last part of a path,
 # less for a long text.  With marks (a dyn_arr; else 0), the positions
 # matched pushed on it.
+[*, text:ptr, text_len:int, query:ptr, query_len:int, dir:int | marks:ptr] -> [* | score:int]
 word fuzzy-pass
     let a n qa qn d marks in
         qn 0 == if 1000 n - 0 max ret end
@@ -15392,9 +15462,9 @@ word fuzzy-pass
     end
 end
 
-#fuzzy-score [*, text, text_len, query | query_len] -> [* | score]
 # How well the query matches the text: fuzzy-pass's better way (-1 when
 # it does not match).
+[*, text:ptr, text_len:int, query:ptr | query_len:int] -> [* | score:int]
 word fuzzy-score
     let a n qa qn in
         a n qa qn 1 0 fuzzy-pass
@@ -15403,9 +15473,9 @@ word fuzzy-score
     end
 end
 
-#pick-filter [*] -> [*]
 # The candidates that match what was typed, the best first (ties: the
 # shorter, then the first), the first one chosen.
+[*] -> [*]
 word pick-filter
     g_pick_hits @ da_clear drop
     g_pick_q @ strbuf_str
@@ -15424,9 +15494,9 @@ word pick-filter
     0 g_pick_sel!
 end
 
-#pick-from [*, list, title, title_len | q] -> [*]
 # The picker opened on the list (a strlist of new strings, which it
-# takes): the quotation [*, addr | len] -> [*] gets the one chosen.
+# takes): the quotation [*, addr:ptr | len:int] -> [*] gets the one chosen.
+[*, list:ptr, title:ptr, title_len:int | q:Quot] -> [*]
 word pick-from
     let sl ta tn fn in
         pick-close
@@ -15437,17 +15507,17 @@ word pick-from
     end
 end
 
-#pick-close [*] -> [*]
+[*] -> [*]
 word pick-close
     g_pick @ 0 == if ret end
     g_pick @ strlist_len for j in j g_pick @ swap strlist_get str_free end
     g_pick @ strlist_free 0 g_pick!
 end
 
-#pick-key [* | key] -> [*]
 # A key in the picker: typed text narrows it, Backspace and Ctrl-U take
 # back, Up Down (Ctrl-P Ctrl-N, Ctrl-K Ctrl-J, Tab) choose, Enter takes the
 # one chosen, Esc closes it.
+[* | key:int] -> [*]
 word pick-key
     let k in
         k is? [TUI_KEY_ESC | 3] if pick-close ret end
@@ -15473,8 +15543,8 @@ word pick-key
     end
 end
 
-#utf8-last-start [*, addr | len] -> [* | pos]
 # Where the text's last UTF-8 character starts.
+[*, addr:ptr | len:int] -> [* | pos:int]
 word utf8-last-start
     let a n in
         n 0 == if 0 ret end
@@ -15483,10 +15553,10 @@ word utf8-last-start
     end
 end
 
-#draw-pick [*, rows | cols] -> [*]
 # The picker: a box in the middle, what was typed on its first line (the
 # cursor after it), the candidates under it (the one chosen reversed, the
 # letters matched in bold).
+[*, rows:int | cols:int] -> [*]
 word draw-pick
     let rows cols in
         cols 4 - 90 min 20 max cols min rows 4 - 24 min 5 max rows min
@@ -15521,9 +15591,9 @@ word draw-pick
     end
 end
 
-#pick-bold [*, row, col, addr, len, attr | width] -> [*]
 # The text's bytes that the query matches (fuzzy-score's better way)
 # drawn again in bold, on its row from col, in width cells.
+[*, row:int, col:int, addr:ptr, len:int, attr:int | width:int] -> [*]
 word pick-bold
     let r c a n at w in
         g_pick_q @ strbuf_str
@@ -15551,8 +15621,8 @@ word pick-bold
     end
 end
 
-#utf8-len-at [*, addr, len | pos] -> [* | n]
 # The bytes of the UTF-8 character that starts at pos.
+[*, addr:ptr, len:int | pos:int] -> [* | n:int]
 word utf8-len-at
     let a n p in
         p 1 +
@@ -15561,9 +15631,9 @@ word utf8-len-at
     end
 end
 
-#files-under [*, list, dir, dir_len, prefix | prefix_len] -> [* | list]
 # The files under the directory (not in grep-skip?'s), their paths from
 # it after the prefix, on the list: 50000 at most.
+[*, list:ptr, dir:ptr, dir_len:int, prefix:ptr | prefix_len:int] -> [* | list:ptr]
 word files-under
     let sl da dn pa pn in
         da dn listdir
@@ -15594,23 +15664,23 @@ word files-under
     end
 end
 
-#open-picked [*, addr | len] -> [*]
 # A file the picker chose, in the window.
+[*, addr:ptr | len:int] -> [*]
 word open-picked
     let a n in jump-push g_win @ a n buf-open dup cbuf != if win-show else 2drop end end
 end
 
-#c-pick-files [*] -> [*]
 # Ctrl-P, :files: the picker on the files under the working directory (not
 # the hidden ones or build/'s), Enter opening the one chosen.
+[*] -> [*]
 word c-pick-files
     strlist_new "." "" files-under
     dup strlist_sort drop
     "files" &open-picked quot pick-from
 end command "files"
 
-#c-pick-buffers [*] -> [*]
 # :buffers: the picker on the buffers' names, Enter showing the one chosen.
+[*] -> [*]
 word c-pick-buffers
     strlist_new
     g_bufs @ da_len for j in
@@ -15620,8 +15690,8 @@ word c-pick-buffers
     "buffers" q( 2dup buf-by-name dup if jump-push g_win @ swap win-show 2drop else drop 2drop end ) pick-from
 end command "buffers"
 
-#buf-by-name [*, addr | len] -> [* | buf]
 # The buffer buf-name names so, 0 for none.
+[*, addr:ptr | len:int] -> [* | buf:ptr]
 word buf-by-name
     let a n in
         g_bufs @ da_len for j in j g_bufs @ swap da_get dup buf-name a n streq if ret end drop end
@@ -15634,7 +15704,7 @@ end
 #  zO zC zA zR zM zj zk, :fold, :folddefs
 # ---------------------------------------------------------------------------
 
-#fold-lines [*, buf | fold] -> [*, first | last]
+[*, buf:Buf | fold:Fold] -> [*, first:any | last:any]
 word fold-lines
     let b:Buf f:Fold in
         b.tb@ f.m1@ tb_mark_pos tb_line_of
@@ -15642,13 +15712,13 @@ word fold-lines
     end
 end
 
-#fold-free [*, buf | fold] -> [*]
+[*, buf:Buf | fold:Fold] -> [*]
 word fold-free
     let b:Buf f:Fold in b.tb@ dup f.m1@ tb_mark_free f.m2@ tb_mark_free f hfree end
 end
 
-#folds-clear [* | buf] -> [*]
 # Every fold of the buffer deleted.
+[* | buf:Buf] -> [*]
 word folds-clear
     let b:Buf in
         b.folds@ 0 == if ret end
@@ -15657,9 +15727,9 @@ word folds-clear
     end
 end
 
-#folds-fix [* | buf] -> [*]
 # The folds whose lines went (a change took the first past the last, or
 # left one line) deleted.
+[* | buf:Buf] -> [*]
 word folds-fix
     let b:Buf in
         b.folds@ 0 == if ret end
@@ -15678,8 +15748,8 @@ word folds-fix
     end
 end
 
-#fold-create [*, first | last] -> [*]
 # A fold of the current buffer over the lines (two at least), closed.
+[*, first:any | last:any] -> [*]
 word fold-create
     let l1 l2 in
         l1 l2 min l1 l2 max l2! l1!
@@ -15690,13 +15760,13 @@ word fold-create
     end
 end
 
-#fold-add [*, first | last] -> [*]
 # A closed fold of the current buffer over the lines (the one there is,
 # closed).
+[*, first:int | last:int] -> [*]
 word fold-add cbuf -rot 1 fold-add-to end
 
-#fold-add-to [*, buf, first, last | closed] -> [*]
 # fold-add on the buffer, the fold closed or open.
+[*, buf:Buf, first:int, last:int | closed:int] -> [*]
 word fold-add-to
     let b:Buf l1 l2 cl in
         b.folds@ 0 == if b 4 da_new Buf.folds! end
@@ -15720,8 +15790,8 @@ word fold-add-to
     end
 end
 
-#fold-closed-at [*, buf | line] -> [*, first, last | found]
 # The outermost closed fold that has the line: its lines.
+[*, buf:Buf | line:int] -> [*, first:any, last:any | found:bool]
 word fold-closed-at
     let b:Buf l in
         b.folds@ 0 == if 0 0 0 ret end
@@ -15745,9 +15815,9 @@ word fold-closed-at
     end
 end
 
-#fold-inner [*, buf, line:int | closed] -> [* | fold]
 # The innermost fold that has the line (closed 1: only closed ones; 0:
 # only open ones; -1: any), 0 for none.
+[*, buf:Buf, line:int | closed:int] -> [* | fold:Fold|0]
 word fold-inner
     let b:Buf l want in
         b.folds@ 0 == if 0 ret end
@@ -15769,9 +15839,9 @@ word fold-inner
     end
 end
 
-#fold-outer [*, buf, line:int | closed] -> [* | fold]
 # The outermost fold that has the line (closed as fold-inner's), 0 for
 # none.
+[*, buf:Buf, line:int | closed:int] -> [* | fold:Fold|0]
 word fold-outer
     let b:Buf l want in
         b.folds@ 0 == if 0 ret end
@@ -15793,7 +15863,7 @@ word fold-outer
     end
 end
 
-#any-closed? [* | buf] -> [* | flag]
+[* | buf:Buf] -> [* | bool]
 word any-closed?
     let b:Buf in
         b.folds@ 0 == if 0 ret end
@@ -15802,20 +15872,20 @@ word any-closed?
     end
 end
 
-#disp-start [*, buf | line] -> [* | line]
 # The line a display line starts on: a closed fold's first, else the line.
+[*, buf:Buf | line:int] -> [* | line:int]
 word disp-start
     let b l in b l fold-closed-at if drop else 2drop l end end
 end
 
-#disp-next [*, buf | line] -> [* | line]
 # The line the next display line starts on.
+[*, buf:Buf | line:int] -> [* | line:int]
 word disp-next
     let b l in b l fold-closed-at if nip 1 + else 2drop l 1 + end end
 end
 
-#disp-rows [*, buf, from | to] -> [* | n]
 # The display lines from the line's to the other's, both counted.
+[*, buf:Buf, from:int | to:int] -> [* | n:int]
 word disp-rows
     let b a z in
         b any-closed? not if z a - 1 + ret end
@@ -15825,8 +15895,8 @@ word disp-rows
     end
 end
 
-#disp-back [*, buf, line | n] -> [* | line]
 # The line n display lines above the line's starts on (0 at most).
+[*, buf:Buf, line:int | n:int] -> [* | line:int]
 word disp-back
     let b l n in
         b l disp-start
@@ -15834,8 +15904,8 @@ word disp-back
     end
 end
 
-#folds-open-at [*, buf | line] -> [*]
 # The folds that have the line opened.
+[*, buf:Buf | line:int] -> [*]
 word folds-open-at
     let b:Buf l in
         b.folds@ 0 == if ret end
@@ -15846,8 +15916,8 @@ word folds-open-at
     end
 end
 
-#c-fold [* | how] -> [*]
 # zo (0) zc (1) za (2) zd (3) zO (4) zC (5) zA (6) at the cursor's line.
+[* | how:int] -> [*]
 word c-fold
     let h in
         cbuf folds-fix
@@ -15873,8 +15943,8 @@ word c-fold
     end
 end
 
-#folds-set-at [*, buf, line:int | closed] -> [*]
 # The folds that have the line closed (1) or opened (0).
+[*, buf:Buf, line:int | closed:int] -> [*]
 word folds-set-at
     let b:Buf l c in
         b.folds@ da_len for j in
@@ -15884,8 +15954,8 @@ word folds-set-at
     end
 end
 
-#folds-all [* | closed] -> [*]
 # zR (0) zM (1): every fold of the buffer opened, closed.
+[* | closed:int] -> [*]
 word folds-all
     let c in
         cbuf Buf.folds@ 0 == if ret end
@@ -15894,9 +15964,9 @@ word folds-all
     end
 end
 
-#fold-jump [* | dir] -> [* | pos]
 # zj (1): to the start of the next fold below; zk (-1): to the end of the
 # one above.  -1 for none.
+[* | dir:int] -> [* | pos:any]
 word fold-jump
     let d in
         cbuf folds-fix
@@ -15917,14 +15987,14 @@ word fold-jump
     end
 end
 
-#ex-fold [*] -> [*]
 # :[range]fold: a fold over the lines.
+[*] -> [*]
 word ex-fold ex-range fold-create end command "fold"
 
-#def-head? [*, addr | len] -> [* | flag]
 # Whether an L2 line starts a definition that goes on past it: word,
 # inline word, macro, :asm, struct, enum, bits, variant, template (at its start, not
 # ended on it).
+[*, addr:ptr | len:int] -> [* | bool]
 word def-head?
     rtrim
     let a n in
@@ -15940,9 +16010,9 @@ word def-head?
     end
 end
 
-#def-end? [*, addr, len | closer] -> [* | flag]
 # Whether the line ends a definition: `}` for an :asm (closer 125), else
 # `end` at its start.
+[*, addr:ptr, len:int | closer:int] -> [* | bool]
 word def-end?
     let a n c in
         c 125 == if n 0 > and-if a u8@ 125 == end ret end
@@ -15952,15 +16022,15 @@ word def-end?
     end
 end
 
-#line-text-in [*, addr | line] -> [*, addr | len]
 # The line of the current buffer, in its text at addr (a part of it).
+[*, addr:ptr | line:int] -> [*, addr:ptr | len:int]
 word line-text-in
     let a l in a l lstart + l lend l lstart - end
 end
 
-#c-folddefs [*] -> [*]
 # :folddefs: in an L2 file, each definition (word, macro, :asm, struct ...
 # at the start of a line) that takes more than its line folded, closed.
+[*] -> [*]
 word c-folddefs
     cbuf l2-file? not if "folddefs: not an L2 file" say-err ret end
     ctb tb_text
@@ -15993,9 +16063,9 @@ end command "folddefs"
 #  :blame, :gdiff, :git
 # ---------------------------------------------------------------------------
 
-#git-file? [* | buf] -> [* | flag]
 # Whether the buffer is a file's (not a terminal's, the help's, the
 # quickfix list's or one with no file).
+[* | buf:Buf] -> [* | bool]
 word git-file?
     let b:Buf in
         b term? b help? or b qf? or if 0 ret end
@@ -16004,8 +16074,8 @@ word git-file?
     end
 end
 
-#git-cmd [* | buf] -> [* | cmd]
 # A git command run in the directory of the buffer's file.
+[* | buf:Buf] -> [* | cmd:ptr]
 word git-cmd
     Buf.tb@ tb_path path_abs
     let pa pn in
@@ -16014,12 +16084,12 @@ word git-cmd
     end
 end
 
-#git-name [* | buf] -> [*, addr | len]
 # The buffer's file's name (in its directory; a part of its path).
+[* | buf:Buf] -> [*, addr:ptr | len:int]
 word git-name Buf.tb@ tb_path path_base end
 
-#git-forget [* | buf] -> [*]
 # What git said of the buffer forgotten (asked again when it is drawn).
+[* | buf:Buf] -> [*]
 word git-forget
     let b:Buf in
         b.git_base@ if b.git_base@ b.git_basen@ str_free end
@@ -16028,12 +16098,12 @@ word git-forget
     end
 end
 
-#git-forget-all [*] -> [*]
+[*] -> [*]
 word git-forget-all g_bufs @ da_len for j in j g_bufs @ swap da_get git-forget end end
 
-#git-fetch [* | buf] -> [*]
 # The buffer's file as git's index has it (git show :./NAME), once: none
 # when it is not in one (or git is not there).
+[* | buf:Buf] -> [*]
 word git-fetch
     let b:Buf in
         b.git_state@ if ret end
@@ -16051,9 +16121,9 @@ word git-fetch
     end
 end
 
-#git-signs [* | buf] -> [* | signs]
 # Each line's sign (a dyn_arr of GS_ values, 0 for none; 0 when the file
 # is not in git's index), made again when the text changed.
+[* | buf:Buf] -> [* | signs:ptr|0]
 word git-signs
     let b:Buf in
         b git-fetch
@@ -16113,9 +16183,9 @@ word git-signs
     end
 end
 
-#git-signs-guess [* | buf] -> [* | done]
 # While text is typed into a long file: its signs moved with the lines, the
 # line changed marked as such, and found anew after a pause.
+[* | buf:Buf] -> [* | done:int]
 word git-signs-guess
     let b:Buf in
         b.git_signs@ 0 == g_headless @ or g_git_took @ 500000 < or if 0 ret end
@@ -16137,8 +16207,8 @@ word git-signs-guess
     end
 end
 
-#git-signs-later [*] -> [*]
 # The signs guessed found anew once nothing was typed for a while.
+[*] -> [*]
 word git-signs-later
     g_loop @ 250 0 q( drop
         0 g_git_timer!
@@ -16149,7 +16219,7 @@ word git-signs-later
     ) ev_timer g_git_timer!
 end
 
-#git-sign-at [*, buf | line] -> [* | sign]
+[*, buf:Buf | line:int] -> [* | sign:any]
 word git-sign-at
     let b l in
         b git-signs
@@ -16159,8 +16229,8 @@ word git-sign-at
     end
 end
 
-#sign-look [* | sign] -> [*, addr, len | color]
 # How a git sign is drawn.
+[* | sign:any] -> [*, addr:ptr, len:int | color:int]
 word sign-look
     dup GS_ADD == if drop "+" TUI_GREEN ret end
     dup GS_CHANGE == if drop "~" TUI_YELLOW ret end
@@ -16168,8 +16238,8 @@ word sign-look
     "‾" TUI_RED
 end
 
-#draw-sign [*, win, row | line] -> [*]
 # The line's sign in the gutter's first column.
+[*, win:Win, row:int | line:int] -> [*]
 word draw-sign
     let w:Win r l in
         cbuf l dbg-sign
@@ -16185,9 +16255,9 @@ word draw-sign
     end
 end
 
-#git-hunk [* | dir] -> [* | pos]
 # ]c (1) [c (-1): to the start of the next change below, of the one above
 # (count of them); -1 for none.
+[* | dir:int] -> [* | pos:any]
 word git-hunk
     let d in
         cbuf git-signs
@@ -16208,9 +16278,9 @@ word git-hunk
     end
 end
 
-#ex-blame [*] -> [*]
 # :blame: who changed the cursor's line last, when, and the commit's
 # summary (git blame on the text as it is now).
+[*] -> [*]
 word ex-blame
     cbuf git-file? not if "blame: not a file" say-err ret end
     cbuf git-cmd "blame" cmd_arg "--porcelain" cmd_arg "-L" cmd_arg
@@ -16234,9 +16304,9 @@ word ex-blame
     end
 end command "blame"
 
-#blame-field [*, lines, key | key_len] -> [*, addr | len]
 # The rest of the first line starting with "KEY " ("" for none; a part of
 # the text).
+[*, lines:ptr, key:ptr | key_len:int] -> [*, addr:ptr | len:int]
 word blame-field
     let sl ka kn in
         sl strlist_len for j in
@@ -16250,9 +16320,9 @@ word blame-field
     end
 end
 
-#blame-text [*, addr | len] -> [*, addr | len]
 # git blame --porcelain's lines for a line, as :blame shows them: the
 # commit, its author and date, its summary (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word blame-text
     lines
     let sl in
@@ -16273,8 +16343,8 @@ word blame-text
     end
 end
 
-#date-text [* | unix_time] -> [*, addr | len]
 # The day of a time (UTC), as YYYY-MM-DD (a new string).
+[* | unix_time:int] -> [*, addr:ptr | len:int]
 word date-text
     86400 /
     # (days since 1970 to a civil date: Howard Hinnant's algorithm)
@@ -16310,9 +16380,9 @@ word date-text
     end
 end
 
-#ex-gdiff [*] -> [*]
 # :gdiff: the buffer's changes since git's index (as the text is now, not
 # only what was written), in a window above.
+[*] -> [*]
 word ex-gdiff
     cbuf git-fetch
     cbuf Buf.git_base@ 0 == if "gdiff: the file is not in git's index" say-err ret end
@@ -16333,9 +16403,9 @@ word ex-gdiff
     end
 end command "gdiff"
 
-#ex-git [*] -> [*]
 # :git ARGS: git ARGS in a window (in the directory of the buffer's file);
 # what git says of the buffers asked again after.
+[*] -> [*]
 word ex-git
     ex-arg dup 0 == if 2drop "git: what to run (:git status)" say-err ret end
     "git " 2swap str_cat
@@ -16354,8 +16424,8 @@ word ex-git
     git-forget-all
 end command "git"
 
-#shell-quote-in [*, addr | len] -> [*, addr | len]
 # The text in single quotes for sh (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word shell-quote-in
     let a n in
         64 strbuf_new 39 strbuf_append_char
@@ -16373,16 +16443,16 @@ end
 #  :source FILE makes them again
 # ---------------------------------------------------------------------------
 
-#ses-start [*] -> [*]
 # A session's start: the current window the only one.
+[*] -> [*]
 word ses-start
     ex-tabonly
     cmd-only
     g_ses @ da_clear drop
 end
 
-#ses-fold [*, path, path_len, first, last | closed] -> [*]
 # A fold of the file's buffer.
+[*, path:ptr, path_len:int, first:int, last:int | closed:int] -> [*]
 word ses-fold
     let pa pn l1 l2 cl in
         pa pn buf-open
@@ -16395,8 +16465,8 @@ word ses-fold
     end
 end
 
-#ses-win? [* | node] -> [* | flag]
 # Whether the node has a window a session makes again (a file's).
+[* | node:Node] -> [* | bool]
 word ses-win?
     let n:Node in
         n.kind@ NK_WIN == if n.win@ Win.buf@ git-file? ret end
@@ -16405,14 +16475,14 @@ word ses-win?
     end
 end
 
-#ses-buffer [*, path | path_len] -> [*]
 # A buffer of the file (open, not shown).
+[*, path:ptr | path_len:int] -> [*]
 word ses-buffer buf-open drop end
 
-#ses-divide [*, weights..., n | kind] -> [*]
 # The current window split into n (NK_ROWS: top to bottom; NK_COLS: left
 # to right), their shares the weights (the first deepest): the first of
 # them made the current one, the next ones for ses-next.
+[*, weights ..., n:int | kind:any] -> [*]
 word ses-divide
     layout-all
     let n kind in
@@ -16435,14 +16505,14 @@ word ses-divide
     end
 end
 
-#ses-rows [*, weights... | n] -> [*]
+[*, weights ... | n:int] -> [*]
 word ses-rows NK_ROWS ses-divide end
 
-#ses-cols [*, weights... | n] -> [*]
+[*, weights ... | n:int] -> [*]
 word ses-cols NK_COLS ses-divide end
 
-#ses-next [*] -> [*]
 # The next window of the last ses-divide made the current one.
+[*] -> [*]
 word ses-next
     g_ses @ da_last
     let fr in
@@ -16454,13 +16524,13 @@ word ses-next
     end
 end
 
-#ses-done [*] -> [*]
 # The last ses-divide's windows all made.
+[*] -> [*]
 word ses-done g_ses @ da_pop da_free drop end
 
-#ses-edit [*, path, path_len, line, col | top] -> [*]
 # The current window on the file, the cursor at the line and the byte in
 # it (from 0), its first line shown top.
+[*, path:ptr, path_len:int, line:int, col:int | top:int] -> [*]
 word ses-edit
     let pa pn l c t in
         pa pn show-file
@@ -16471,9 +16541,9 @@ word ses-edit
     end
 end
 
-#leaf-wins [*, list | node] -> [* | list]
 # The windows under the node, in the order the layout has them, pushed on
 # the list.
+[*, list:ptr | node:Node] -> [* | list:ptr]
 word leaf-wins
     let l n in
         n Node.kind@ NK_WIN == if l n Node.win@ da_push ret end
@@ -16482,13 +16552,13 @@ word leaf-wins
     end
 end
 
-#ses-tab [*] -> [*]
 # A session's next tab page: one window, on the current buffer until
 # ses-edit shows its file.
+[*] -> [*]
 word ses-tab cbuf tab-new end
 
-#ses-focus [* | i] -> [*]
 # Window i (in the layout's order) made the current one.
+[* | i:int] -> [*]
 word ses-focus
     8 da_new g_root @ leaf-wins
     let i l in
@@ -16497,8 +16567,8 @@ word ses-focus
     end
 end
 
-#l2-string [*, sb, addr | len] -> [* | sb]
 # The text as an L2 string literal, on the strbuf.
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word l2-string
     let sb a n in
         sb 34 strbuf_append_char drop
@@ -16513,8 +16583,8 @@ word l2-string
     end
 end
 
-#ses-emit [*, sb | node] -> [* | sb]
 # The script that makes the node's windows again in the current one.
+[*, sb:ptr | node:Node] -> [* | sb:ptr]
 word ses-emit
     let sb n:Node in
         n.kind@ NK_WIN == if
@@ -16555,9 +16625,9 @@ word ses-emit
     end
 end
 
-#ses-path [*, addr | len] -> [*, addr | len]
 # A file's path as a session has it: from the working directory when it
 # is under it, else absolute (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word ses-path
     path_abs getcwd
     let a n ca cn in
@@ -16568,8 +16638,8 @@ word ses-path
     end
 end
 
-#ses-text [*] -> [*, addr | len]
 # The session as a script (a new string).
+[*] -> [*, addr:ptr | len:int]
 word ses-text
     1024 strbuf_new
     "# lev's session: lev -S FILE, or :source FILE\nses-start\n" strbuf_append
@@ -16636,9 +16706,9 @@ word ses-text
     strbuf_detach
 end
 
-#ex-mksession [*] -> [*]
 # :mksession [FILE]: the session written to the file (Session.sl by
 # default; one already there only with !).
+[*] -> [*]
 word ex-mksession
     ex-arg dup 0 == if 2drop "Session.sl" end str_copy
     let fa fn in
@@ -16659,8 +16729,8 @@ word ex-mksession
     end
 end command "mksession" command "mks"
 
-#load-session [*] -> [*]
 # -S's session, after the init script.
+[*] -> [*]
 word load-session
     g_session @ 0 == if ret end
     g_session @ g_session_n @ source drop
@@ -16672,7 +16742,7 @@ end
 #  the wheel scrolls the window under it
 # ---------------------------------------------------------------------------
 
-#mouse-key? [* | key] -> [* | flag]
+[* | key:int] -> [* | bool]
 word mouse-key?
     tui_key_base
     let k in
@@ -16681,9 +16751,9 @@ word mouse-key?
     end
 end
 
-#win-under [*, row | col] -> [*, win | part]
 # The window at the cell and what of it: 1 its text, 2 its status line, 3
 # the separator at its right; 0 0 for none.
+[*, row:int | col:int] -> [*, win:Win|0 | part:int]
 word win-under
     let r c in
         g_wins @ da_len for j in
@@ -16700,9 +16770,9 @@ word win-under
     end
 end
 
-#mouse-pos [*, row | col] -> [* | pos]
 # Where in the current window's text the cell is (the window's text area:
 # rows past the end on the last line, columns past a line's end at it).
+[*, row:int | col:int] -> [* | pos:any]
 word mouse-pos
     let r c in
         cbuf g_win @ Win.top@ disp-start
@@ -16713,10 +16783,10 @@ word mouse-pos
     end
 end
 
-#mouse-click [*] -> [*]
 # A left click: its window made the current one; in its text the cursor
 # there (visual mode ended), on its status line or separator a drag that
 # resizes it.
+[*] -> [*]
 word mouse-click
     tui_mouse_row tui_mouse_col
     let r c in
@@ -16739,8 +16809,8 @@ word mouse-click
     end
 end
 
-#mouse-drag [*] -> [*]
 # The mouse moved with the button down: what the click started goes on.
+[*] -> [*]
 word mouse-drag
     tui_mouse_row tui_mouse_col
     let r c in
@@ -16765,9 +16835,9 @@ word mouse-drag
     end
 end
 
-#mouse-wheel [* | lines] -> [*]
 # The window under the mouse scrolled (down for more than 0), its cursor
 # kept on a line it shows.
+[* | lines:int] -> [*]
 word mouse-wheel
     tui_mouse_row tui_mouse_col win-under drop
     let d w in
@@ -16794,16 +16864,16 @@ word mouse-wheel
     end
 end
 
-#mouse-leave-modes [*] -> [*]
 # The window or tab page about to change under the mouse: insert mode (a
 # block insert, a completion) and visual mode ended as Esc ends them.
+[*] -> [*]
 word mouse-leave-modes
     g_mode @ M_INSERT == if g_rec TUI_KEY_ESC push TUI_KEY_ESC insert-key end
     visual? if visual-end end
 end
 
-#mouse-event [* | key] -> [*]
 # A mouse key, in any mode.
+[* | key:int] -> [*]
 word mouse-event
     let k in
         g_mouse @ not if ret end
@@ -16836,20 +16906,20 @@ end
 #  line of their names at the top while there is more than one
 # ---------------------------------------------------------------------------
 
-#tabs? [*] -> [* | flag]
 # Whether there is more than one tab page (and so the tab line).
+[*] -> [* | bool]
 word tabs? g_tabs @ da_len 1 > end
 
-#tab-save [*] -> [*]
 # The current tab page's windows kept in its record.
+[*] -> [*]
 word tab-save
     g_tabs @ da_len 0 == if Tab.size halloc g_tabs @ swap da_push g_tabs! 0 g_tab! end
     g_tabs @ g_tab @ da_get
     let t in t g_root @ Tab.root! t g_wins @ Tab.wins! t g_win @ Tab.win! end
 end
 
-#tab-load [* | i] -> [*]
 # Tab page i's windows made the editor's.
+[* | i:int] -> [*]
 word tab-load
     let i in
         g_tabs @ i da_get
@@ -16858,8 +16928,8 @@ word tab-load
     end
 end
 
-#tab-go [* | i] -> [*]
 # To tab page i (round: past the last the first).
+[* | i:int] -> [*]
 word tab-go
     let i in
         tabs? not if ret end
@@ -16870,16 +16940,16 @@ word tab-go
     end
 end
 
-#ex-tabnew [*] -> [*]
 # :tabnew [FILE]: a tab page after the current one, one window on the file
 # (on a new empty buffer without one).
+[*] -> [*]
 word ex-tabnew
     ex-arg nip 0 > if ex-arg buf-open else "" tb_from buf-new end
     tab-new
 end command "tabnew" command "tabe" command "tabedit"
 
-#tab-new [* | buf] -> [*]
 # A tab page after the current one, one window on the buffer.
+[* | buf:Buf] -> [*]
 word tab-new
     visual? if visual-end end
     let b in
@@ -16897,8 +16967,8 @@ word tab-new
     end
 end
 
-#wins-free [*, wins | root] -> [*]
 # A tab page's windows and layout freed.
+[*, wins:ptr | root:Node] -> [*]
 word wins-free
     let ws r in
         ws da_len for j in
@@ -16910,7 +16980,7 @@ word wins-free
     end
 end
 
-#node-free [* | node] -> [*]
+[* | node:Node] -> [*]
 word node-free
     let n:Node in
         n.kids@ da_len for j in j n.kids@ swap da_get node-free end
@@ -16918,8 +16988,8 @@ word node-free
     end
 end
 
-#tab-close [* | i] -> [*]
 # Tab page i closed (not the last one), its windows with it.
+[* | i:int] -> [*]
 word tab-close
     let i in
         tabs? not if "the last tab page" say-err ret end
@@ -16938,8 +17008,8 @@ word tab-close
     end
 end
 
-#ex-tabclose [*] -> [*]
 # :tabclose [N]: the current tab page closed, or tab page N.
+[*] -> [*]
 word ex-tabclose
     ex-arg nip 0 == if g_tab @ tab-close ret end
     count-arg
@@ -16949,16 +17019,16 @@ word ex-tabclose
     end
 end command "tabclose" command "tabc"
 
-#ex-tabonly [*] -> [*]
 # :tabonly: the other tab pages closed.
+[*] -> [*]
 word ex-tabonly
     while tabs? do
         g_tab @ 0 == if 1 else 0 end tab-close
     end
 end command "tabonly" command "tabo"
 
-#all-wins [*] -> [* | list]
 # Every window of every tab page (a dyn_arr kept until the next call).
+[*] -> [* | list:any]
 word all-wins
     g_allw @ da_clear drop
     tabs? if tab-save end
@@ -16973,9 +17043,9 @@ word all-wins
     g_allw @
 end
 
-#tab-name [* | i] -> [*, addr | len]
 # Tab page i's label: its number, its current window's file (its name)
 # and + when that buffer has changes (a new string).
+[* | i:int] -> [*, addr:ptr | len:int]
 word tab-name
     let i in
         g_tabs @ i da_get Tab.win@ Win.buf@
@@ -16988,9 +17058,9 @@ word tab-name
     end
 end
 
-#draw-tabline [* | cols] -> [*]
 # The tab line, on the screen's first row: where each label ends kept for
 # the mouse.
+[* | cols:int] -> [*]
 word draw-tabline
     let cols in
         tab-save
@@ -17005,8 +17075,8 @@ word draw-tabline
     end
 end
 
-#tab-at-col [* | col] -> [* | i]
 # The tab page whose label the tab line has at the column (-1 for none).
+[* | col:int] -> [* | i:int]
 word tab-at-col
     tab-save
     g_tab_ends @ da_clear drop
@@ -17021,8 +17091,8 @@ word tab-at-col
     end
 end
 
-#ex-tabs [*] -> [*]
 # :tabs: the tab pages and their windows' files, over the windows.
+[*] -> [*]
 word ex-tabs
     tabs? if tab-save end
     256 strbuf_new
@@ -17036,7 +17106,7 @@ word ex-tabs
     strbuf_detach 2dup popup str_free
 end command "tabs"
 
-#tab-files [*, sb | wins] -> [* | sb]
+[*, sb:ptr | wins:ptr] -> [* | sb:ptr]
 word tab-files
     let sb ws in
         ws da_len for j in
@@ -17053,11 +17123,11 @@ end
 #  of the others (one change for u)
 # ---------------------------------------------------------------------------
 
-#mc? [*] -> [* | flag]
 # Whether there are cursors besides the main one.
+[*] -> [* | bool]
 word mc? g_mc @ da_len 0 > end
 
-#mc-rec-free [* | rec] -> [*]
+[* | rec:Mc] -> [*]
 word mc-rec-free
     let c:Mc in
         g_mc_buf @ Buf.tb@ c.pos@ tb_mark_free
@@ -17067,9 +17137,9 @@ word mc-rec-free
     end
 end
 
-#mc-gone [*] -> [*]
 # The last of the other cursors gone: their group closed (in insert mode
 # the insert goes on as a change of its own).
+[*] -> [*]
 word mc-gone
     0 g_mc_buf! 0 g_mc_win!
     g_mc_grp @ if
@@ -17078,8 +17148,8 @@ word mc-gone
     end
 end
 
-#mc-clear [*] -> [*]
 # The other cursors gone (the main one stays).
+[*] -> [*]
 word mc-clear
     g_mc @ da_len for j in j g_mc @ swap da_get mc-rec-free end
     g_mc @ da_clear drop
@@ -17087,16 +17157,16 @@ word mc-clear
     1 g_mc_gen+!
 end
 
-#mc-check [*] -> [*]
 # The other cursors gone when the window or its buffer is not theirs.
+[*] -> [*]
 word mc-check
     mc? not if ret end
     g_win @ g_mc_win @ != cbuf g_mc_buf @ != or if mc-clear end
 end
 
-#mc-push [*] -> [*]
 # The main cursor kept as one of the others (its selection's other end
 # with it: visual mode gets another for the main one when it needs one).
+[*] -> [*]
 word mc-push
     mc? not if g_win @ g_mc_win! g_mc_buf cbuf ! end
     Mc.size halloc
@@ -17109,8 +17179,8 @@ word mc-push
     end
 end
 
-#mc-pop [*] -> [*]
 # The last of the other cursors made the main one (the main one gone).
+[*] -> [*]
 word mc-pop
     mc? not if ret end
     g_mc @ da_pop nip
@@ -17125,8 +17195,8 @@ word mc-pop
     mc? not if mc-gone end
 end
 
-#mc-merge [*] -> [*]
 # Cursors at the same place made one (the main one kept).
+[*] -> [*]
 word mc-merge
     mc? not if ret end
     g_mc @ da_len
@@ -17145,10 +17215,10 @@ word mc-merge
 end
 
 
-#mc-global? [* | keys] -> [* | flag]
 # Whether the command's keys are one the main cursor alone runs: a :
 # command, a search typed (/ ?), undo and redo, macros, marks, folds,
 # windows and tab pages, the help, K, gd, gr, the jumps.
+[* | keys:ptr] -> [* | bool]
 word mc-global?
     let ks in
         0
@@ -17176,8 +17246,8 @@ word mc-global?
     end
 end
 
-#mc-skip-count [*, keys | var] -> [*]
 # The index in the variable moved past the count's digits there.
+[*, keys:ptr | var:ptr] -> [*]
 word mc-skip-count
     let ks v in
         while v @ ks da_len < and-if
@@ -17187,9 +17257,9 @@ word mc-skip-count
 end
 
 
-#mc-cmp-apply [*] -> [*]
 # At another cursor: the word being typed there made the one the main
 # cursor's completion chose.
+[*] -> [*]
 word mc-cmp-apply
     cmp-prefix-start
     let st in
@@ -17198,19 +17268,19 @@ word mc-cmp-apply
     end
 end
 
-#mc-cmp-take [*] -> [*]
 # The main cursor's word (where its completion started to the cursor) the
 # others' too.
+[*] -> [*]
 word mc-cmp-take
     g_mc_word @ strbuf_reset g_cmp_start @ cpos g_cmp_start @ - slice
     let a n in a n strbuf_append drop a n str_free end
     0 M_INSERT mc-replay
 end
 
-#mc-cmp-key [* | key] -> [* | done]
 # Insert mode's completion with other cursors: Ctrl-N, Ctrl-P at the main
 # cursor alone; the word chosen (Ctrl-Y, or another key typed) at the
 # others too; 0 when the key still has to go to each.
+[* | key:int] -> [* | done:int]
 word mc-cmp-key
     let k in
         g_cmp @ 0 == k is? [14 | 16] or if k handle-one 1 ret end
@@ -17219,10 +17289,10 @@ word mc-cmp-key
     end
 end
 
-#mc-replay [*, keys | mode] -> [*]
 # The command's keys run again at each of the other cursors, in the mode
 # it started in, each with its own place, selection, column and unnamed
 # register; the main cursor's put back after.
+[*, keys:ptr | mode:int] -> [*]
 word mc-replay
     let ks m0 in
         ctb cpos 0 tb_mark_new g_vanchor @ g_win @ Win.want@ g_mode @
@@ -17287,24 +17357,24 @@ word mc-replay
     end
 end
 
-#mc-group-begin [*] -> [*]
 # One undo group for a command at every cursor.
+[*] -> [*]
 word mc-group-begin
     g_mc_grp @ if ret end
     ctb dup tb_group_begin g_mc_grp!
 end
 
-#mc-group-end [*] -> [*]
+[*] -> [*]
 word mc-group-end
     g_mc_grp @ 0 == if ret end
     g_mc_grp @ tb_group_end 0 g_mc_grp!
 end
 
-#mc-handle [* | key] -> [*]
 # A key while there are other cursors: the main cursor gets it; once the
 # command is complete (or has gone into insert mode; in insert mode each
 # key) it runs at the others too.  Esc in normal mode with nothing typed
 # lets them go.
+[* | key:int] -> [*]
 word mc-handle
     let k in
         mc-check
@@ -17344,9 +17414,9 @@ word mc-handle
     end
 end
 
-#mc-word-bounds [*] -> [*, start, end | found]
 # The word at the cursor (in an L2 file a name: what is not a space; else
 # letters, digits, _): where it starts and ends (not included).
+[*] -> [*, start:int, end:int | found:int]
 word mc-word-bounds
     cline lstart cline lend cpos
     let ls le p in
@@ -17360,9 +17430,9 @@ word mc-word-bounds
     end
 end
 
-#mc-whole? [*, start | end] -> [* | flag]
 # Whether the text between is a whole word (no word byte just before or
 # after it).
+[*, start:int | end:int] -> [* | bool]
 word mc-whole?
     let s e in
         s 0 > and-if cbuf ctb s 1 - tb_byte name-byte-in? end if 0 ret end
@@ -17371,8 +17441,8 @@ word mc-whole?
     end
 end
 
-#mc-taken? [* | pos] -> [* | flag]
 # Whether a cursor (the main one, or another) or a selection starts there.
+[* | pos:int] -> [* | bool]
 word mc-taken?
     let p in
         cpos p == g_vanchor @ if g_vanchor @ tb_mark_pos p == or end if 1 ret end
@@ -17388,10 +17458,10 @@ word mc-taken?
     end
 end
 
-#mc-find [* | from] -> [* | pos]
 # The next place after from (round the end) where the cursors' text is
 # (a whole word when it came from a word), not one a cursor is at; -1 for
 # none.
+[* | from:int] -> [* | pos:int]
 word mc-find
     let from in
         g_mc_pat @ strbuf_len 0 == if -1 ret end
@@ -17422,8 +17492,8 @@ word mc-find
     end
 end
 
-#mc-select [* | start] -> [*]
 # The main cursor on the cursors' text at start, selected (visual mode).
+[* | start:int] -> [*]
 word mc-select
     let s in
         g_vanchor @ if ctb g_vanchor @ tb_mark_free end
@@ -17434,16 +17504,16 @@ word mc-select
 end
 
 
-#mc-status [*] -> [*]
+[*] -> [*]
 word mc-status
     g_mc @ da_len 1 + int>str " cursors (Ctrl-N the next, Ctrl-X skip it, Ctrl-P back; Esc, Esc: one again)" str_cat say-str
 end
 
-#c-mc-next [*] -> [*]
 # Ctrl-N: in normal mode the word at the cursor selected (the first
 # time), then each time another cursor on the next place with that text,
 # selected too; in visual mode the selection's text the one looked for.
 # In V or Ctrl-V's visual modes: a cursor on each of its lines.
+[*] -> [*]
 word c-mc-next
     1 g_mc_skip!
     mc-check
@@ -17483,9 +17553,9 @@ word c-mc-next
     end
 end
 
-#c-mc-skip [*] -> [*]
 # Ctrl-X with other cursors: the main one to the next place instead (this
 # one let go).
+[*] -> [*]
 word c-mc-skip
     1 g_mc_skip!
     g_mode @ M_VISUAL == if sel-range nip else cpos 1 + end mc-find
@@ -17496,19 +17566,19 @@ word c-mc-skip
     end
 end
 
-#c-mc-back [*] -> [*]
 # Ctrl-P with other cursors: the main one let go, the one before it the
 # main one.
+[*] -> [*]
 word c-mc-back
     1 g_mc_skip!
     mc-pop
     mc? if mc-status else "one cursor again" say end
 end
 
-#mc-lines [*] -> [*]
 # Visual mode by lines or a block: a cursor on each of its lines (at the
 # block's left column, or the cursor's), the main one on the cursor's
 # line; visual mode ends.
+[*] -> [*]
 word mc-lines
     g_vanchor @ tb_mark_pos line-of cline
     g_mode @ M_VBLOCK == if blk-rect drop nip nip else g_win @ Win.want@ end
@@ -17529,9 +17599,9 @@ word mc-lines
     mc-status
 end
 
-#c-mc-line [* | dir] -> [*]
 # Ctrl-Down (1), Ctrl-Up (-1): another cursor on the line below, above
 # (at the column kept), the main one there.
+[* | dir:int] -> [*]
 word c-mc-line
     let d in
         1 g_mc_skip!
@@ -17547,9 +17617,9 @@ word c-mc-line
     end
 end
 
-#mc-toggle-at [* | pos] -> [*]
 # Ctrl- or Alt-click: a cursor there (the main one), or the one there let
 # go.
+[* | pos:int] -> [*]
 word mc-toggle-at
     let p in
         mc-check
@@ -17570,10 +17640,10 @@ word mc-toggle-at
     end
 end
 
-#ex-mcall [*] -> [*]
 # :mcall [RE]: a cursor at each match of the regex (without one: of the
 # word at the cursor, or of what Ctrl-N looks for); the main one at the
 # first from the cursor on.
+[*] -> [*]
 word ex-mcall
     mc-check
     visual? if visual-end end
@@ -17628,9 +17698,9 @@ word ex-mcall
 end command "mcall"
 
 
-#mc-draw-prep [*] -> [*]
 # The current window's other cursors, sorted, and their selections, for
 # draw-line.
+[*] -> [*]
 word mc-draw-prep
     g_mc_dpos @ da_clear drop g_mc_dsel @ da_clear drop
     0 g_mc_draw!
@@ -17656,8 +17726,8 @@ word mc-draw-prep
     g_mc_dpos @ da_sort drop
 end
 
-#sorted-has? [*, arr | x:int] -> [* | flag]
 # Whether the sorted dyn_arr has the value (a binary search).
+[*, arr:ptr | int] -> [* | bool]
 word sorted-has?
     let a x in
         0 a da_len
@@ -17672,9 +17742,9 @@ word sorted-has?
 end
 
 
-#mc-cell [*, attr | pos:int] -> [* | attr]
 # A cell's attribute with the other cursors: one of them black on cyan,
 # their selections reversed.
+[*, attr:int | pos:int] -> [* | attr:int]
 word mc-cell
     g_mc_draw @ 0 == if drop ret end
     let at p in
@@ -17693,8 +17763,8 @@ end
 #  Highlighting L2
 # ---------------------------------------------------------------------------
 
-#keyword? [*, addr | len] -> [* | flag]
 # One of the language's words that shape code.
+[*, addr:ptr | len:int] -> [* | bool]
 word keyword?
     let a n in
         n 0 == n 13 > or if 0 ret end
@@ -17712,8 +17782,8 @@ word keyword?
     end
 end
 
-#definer? [*, addr | len] -> [* | flag]
 # A word followed by the name it defines.
+[*, addr:ptr | len:int] -> [* | bool]
 word definer?
     let a n in
         a n is? ["word" | "macro" | "const" | "embed" | "global" | "struct" | "field" | "inline" |
@@ -17721,7 +17791,7 @@ word definer?
     end
 end
 
-#number? [*, addr | len] -> [* | flag]
+[*, addr:ptr | len:int] -> [* | bool]
 word number?
     let a n in
         n 0 == if 0 ret end
@@ -17732,10 +17802,10 @@ word number?
     end
 end
 
-#form-word? [*, line, line_len, at, addr | len] -> [* | flag]
 # Whether the word at byte at of the line is one of enum.sl's or template.sl's:
 # enum, bits, variant or template starting the line (bits in the first column only: a program's own
 # word may have the name), or a case starting it or on a variant's.
+[*, line:ptr, line_len:int, at:int, addr:ptr | len:int] -> [* | bool]
 word form-word?
     let l ln at a n in
         a n is? ["enum" | "variant" | "case" | "template"] if
@@ -17746,25 +17816,25 @@ word form-word?
     end
 end
 
-#hl-set [*, from, to | class] -> [*]
 # The bytes' class in g_hl.
+[*, from:int, to:int | class:int] -> [*]
 word hl-set
     let f t c in
         f t < if g_hl @ strbuf_data f + t f - c memset end
     end
 end
 
-#skip-word [*, a, n | i:ptr] -> [*]
 # To the next space or tab.
+[*, a:ptr, n:int | i:ptr] -> [*]
 word skip-word
     let a n i in
         while i @ n < and-if a i @ + u8@ dup 32 != swap 9 != and end do i i @ 1 + ! end
     end
 end
 
-#effect-line? [*, line | len] -> [* | flag]
 # The line has (a part of) an effect above a word: `[* ...`, or what goes on with one
 # from the line before it.
+[*, line:ptr | len:int] -> [* | bool]
 word effect-line?
     ltrim
     let a n in
@@ -17774,10 +17844,10 @@ word effect-line?
     end
 end
 
-#hl-line [*, addr, len | state] -> [* | state]
 # Classes the line's bytes into g_hl (its length set): the state is 1
 # when the line starts inside a string, and the result the state the next
 # line starts in.
+[*, addr:ptr, len:int | state:any] -> [* | state:int]
 word hl-line
     0 0
     let a n st i prev in
@@ -17835,9 +17905,9 @@ word hl-line
     end
 end
 
-#skip-string [*, a, n | i:ptr] -> [* | flag:flag]
 # To the closing " (a \ takes the character after it along); whether there is
 # none.
+[*, a:ptr, n:int | i:ptr] -> [* | bool]
 word skip-string
     let a n i in
         while i @ n < and-if a i @ + u8@ 34 != end do
@@ -17847,9 +17917,9 @@ word skip-string
     end
 end
 
-#hl-next-state [*, addr, len | state] -> [* | state]
 # The state the next line starts in, as hl-line gives it, without classing
 # the bytes (a string open at the line's end: 1).
+[*, addr:ptr, len:int | state:any] -> [* | state:int]
 word hl-next-state
     0
     let a n st i in
@@ -17878,7 +17948,7 @@ word hl-next-state
     end
 end
 
-#hl-attr [* | class] -> [* | attr]
+[* | class:int] -> [* | attr:int]
 word hl-attr
     let c in
         c HL_COMMENT == if TUI_BRIGHT TUI_BLACK + tui_color ret end
@@ -17896,20 +17966,20 @@ word hl-attr
     end
 end
 
-#l2-file? [* | buf] -> [* | flag]
+[* | buf:Buf] -> [* | bool]
 word l2-file? Buf.tb@ tb_path ".sl" ends_with? end
 
-#hl-touch [*, buf | pos] -> [*]
 # A change at pos: what the highlighting knows after its line is forgotten
 # (at the next draw).
+[*, buf:Buf | pos:int] -> [*]
 word hl-touch
     let b:Buf p in
         b.hl_dirty@ dup 0 == swap p 1 + > or if b p 1 + Buf.hl_dirty! end
     end
 end
 
-#hl-sync [* | buf] -> [*]
 # The states known for lines after the first change forgotten.
+[* | buf:Buf] -> [*]
 word hl-sync
     let b:Buf in
         b.hl_dirty@ 0 == if ret end
@@ -17927,10 +17997,10 @@ word hl-sync
     end
 end
 
-#hl-state-at [* | line] -> [* | state]
 # Whether the line starts inside a string: from the nearest line before it
 # whose state is known (the line asked for last, every 256th line), the
 # lines between highlighted.
+[* | line:int] -> [* | state:any]
 word hl-state-at
     cbuf
     let l b:Buf in
@@ -17966,11 +18036,11 @@ end
 #  Drawing
 # ---------------------------------------------------------------------------
 
-#digits [* | n] -> [* | k]
+[* | n:int] -> [* | k:int]
 word digits 1 swap while dup 9 > do 10 / swap 1 + swap end drop end
 
-#gutter [* | win] -> [* | cols]
 # The columns of the line numbers (0 without them).
+[* | win:Win] -> [* | cols:int]
 word gutter
     # (without numbers: the breakpoints' column alone, when there is one)
     g_number @ not if Win.buf@ dup dbg-signs? swap ms-signs? or if 2 else 0 end ret end
@@ -17983,8 +18053,8 @@ word gutter
     nlines digits 1 + 3 max +
 end
 
-#scroll-to-cursor [*] -> [*]
 # The window's top line and first column moved so that the cursor shows.
+[*] -> [*]
 word scroll-to-cursor
     g_mode @ M_INSERT == if cbuf cline folds-open-at end
     g_win @ cline cur-col
@@ -18004,8 +18074,8 @@ word scroll-to-cursor
     end
 end
 
-#sel-range [*] -> [*, start | end]
 # Visual mode's selection (positions, end not included), -1 -1 outside.
+[*] -> [*, start:any | end:any]
 word sel-range
     g_mode @ M_VISUAL == g_mode @ M_VLINE == or not if -1 -1 ret end
     g_vanchor @ tb_mark_pos cpos
@@ -18013,9 +18083,9 @@ word sel-range
     2dup min -rot max next-char
 end
 
-#term-row [*, buf | line] -> [* | row]
 # The row of a terminal's screen the line of its buffer shows (-1: none;
 # the line went off the screen, or the buffer is no terminal's).
+[*, buf:Buf | line:int] -> [* | row:int]
 word term-row
     let b:Buf l in
         b term? not if -1 ret end
@@ -18027,9 +18097,9 @@ word term-row
     end
 end
 
-#vt-attr [* | vt_attr] -> [* | attr]
 # A vt.sl attribute as tui.sl's: the colours, bold, dim, italic, reverse,
 # crossed out and the underlines tui.sl has.
+[* | vt_attr:int] -> [* | attr:int]
 word vt-attr
     let a in
         a 0x1ff band 8 shl a 9 shr 0x1ff band 17 shl bor a 18 shr 31 band bor
@@ -18041,9 +18111,9 @@ word vt-attr
     end
 end
 
-#cmd-pattern [*, addr | len] -> [*, addr | len]
 # The pattern of a command line being typed that is :s/PAT or :g/PAT (its
 # range before), as far as it is typed; "" for another.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word cmd-pattern
     0 let a n i in
         # (the range: N . $ % 'x , ; + - and spaces)
@@ -18073,10 +18143,10 @@ word cmd-pattern
     end
 end
 
-#hl-pattern [*] -> [*, addr | len]
 # The pattern whose matches are highlighted: the one typed while / or ?
 # is (with incsearch; :s/PAT and :g/PAT's too), else the last search
 # (with hls, not after :noh); "" for none.
+[*] -> [*, addr:ptr | len:int]
 word hl-pattern
     g_mode @ M_CMD == g_incsearch @ and if
         g_cmd @ tui_input_text
@@ -18087,9 +18157,9 @@ word hl-pattern
     ""
 end
 
-#hl-regex [*] -> [* | re]
 # hl-pattern compiled (kept while it is the same), 0 for none or one that
 # does not compile.
+[*] -> [* | re:any]
 word hl-regex
     hl-pattern
     let a n in
@@ -18101,8 +18171,8 @@ word hl-regex
     end
 end
 
-#line-matches [*, addr | len] -> [*]
 # g_shl: where hl-regex matches in the line's text.
+[*, addr:ptr | len:int] -> [*]
 word line-matches
     g_shl @ da_clear drop
     hl-regex
@@ -18122,8 +18192,8 @@ word line-matches
     end
 end
 
-#in-match? [* | off] -> [* | flag]
 # Whether the line's byte at off is in a match (g_shl).
+[* | off:int] -> [* | bool]
 word in-match?
     let o in
         0 g_shl @ da_len 2 / for j in
@@ -18133,9 +18203,9 @@ word in-match?
     end
 end
 
-#draw-note [*, row, x, xe:int, addr, len | attr] -> [* | x]
 # A text after a line's end, two columns on, as far as the window goes; the
 # column after it ("": x again).
+[*, row:int, a, xe:int, addr:ptr, len:int | attr:int] -> [* | a]
 word draw-note
     let r x xe a n at in
         n 0 == x 2 + xe >= or if x ret end
@@ -18145,9 +18215,9 @@ word draw-note
     end
 end
 
-#draw-notes [*, buf, line, row, x | xe] -> [* | x]
 # What is known of the line, after its end, dim: the debugger's values, its
 # share of the time, the results of what is marked.  The column after it.
+[*, buf:Buf, line:int, row:int, a | xe:int] -> [* | a]
 word draw-notes
     let b l r x xe in
         r x xe b l dbg-note TUI_BRIGHT TUI_BLACK + tui_color TUI_ITALIC bor draw-note x!
@@ -18156,8 +18226,8 @@ word draw-notes
     end
 end
 
-#draw-line [*, win, row, line, sel_s:int | sel_e:int] -> [*]
 # A line of text in the window's row: highlighted, the selection reversed.
+[*, win:Win, row:int, line:int, sel_s:int | sel_e:int] -> [*]
 word draw-line
     let w:Win r l ss se in
         w.col@ w gutter + w.col@ w.w@ + w.left@
@@ -18239,9 +18309,9 @@ word draw-line
     end
 end
 
-#status-need [* | win] -> [* | n]
 # The columns the status line needs for the file's name without its
 # directory and the marks after it ([+] [dos] [RO]).
+[* | win:Win] -> [* | n:int]
 word status-need
     Win.buf@
     let b:Buf in
@@ -18252,10 +18322,10 @@ word status-need
     end
 end
 
-#status-text [*, win | width] -> [*, addr | len]
 # The window's status line's text, a new string: the name cut at its start
 # (to "…" and its end) when the text would be wider, left out when there
 # is no room for more than its marks ([+] [dos] [RO]), which stay.
+[*, win:Win | width:int] -> [*, addr:ptr | len:int]
 word status-text
     let w:Win wd in
         w.buf@ buf-name
@@ -18285,9 +18355,9 @@ word status-text
     end
 end
 
-#draw-fold-line [*, win, row, line | gutter] -> [*]
 # A closed fold from the line: "+--  N lines: " and its first line, a
 # line of dashes after (the number in the gutter).
+[*, win:Win, row:int, line:int | gutter:int] -> [*]
 word draw-fold-line
     let w r l gw in
         cbuf l fold-closed-at drop
@@ -18316,7 +18386,7 @@ word draw-fold-line
     end
 end
 
-#draw-win [* | win] -> [*]
+[* | win:Win] -> [*]
 word draw-win
     let w:Win in
         g_win @
@@ -18394,8 +18464,8 @@ word draw-win
     end
 end
 
-#draw-seps [* | node] -> [*]
 # The │ between windows side by side.
+[* | node:Node] -> [*]
 word draw-seps
     let n:Node in
         n.kind@ NK_WIN == if ret end
@@ -18414,10 +18484,10 @@ word draw-seps
     end
 end
 
-#draw-info [*, rows | cols] -> [*]
 # Under the windows in normal mode, when there is no message: the
 # diagnostic on the cursor's line, else the stack at the cursor; in the help
 # how to search it.
+[*, rows:int | cols:int] -> [*]
 word draw-info
     let rows cols in
         cbuf help? if
@@ -18447,8 +18517,8 @@ word draw-info
     end
 end
 
-#mode-label [*] -> [*, addr | len]
 # The mode, as the last row shows it.
+[*] -> [*, addr:ptr | len:int]
 word mode-label
     g_mode @ M_INSERT == if "-- INSERT --" ret end
     g_mode @ M_VISUAL == if "-- VISUAL --" ret end
@@ -18458,9 +18528,9 @@ word mode-label
     ""
 end
 
-#draw-popup [*, rows | cols] -> [*]
 # K's text in a box by the cursor (below it, or above when there is no
 # room), wrapped to fit.
+[*, rows:int | cols:int] -> [*]
 word draw-popup
     let rows cols in
         g_popup @ strbuf_str cols 8 - 76 min 10 max tui_wrap_text
@@ -18485,9 +18555,9 @@ word draw-popup
     end
 end
 
-#draw-cmp [*, rows | cols] -> [*]
 # The completion's candidates in a box under the word (above it when
 # there is no room), the chosen one reversed: ten at most, around it.
+[*, rows:int | cols:int] -> [*]
 word draw-cmp
     let rows cols in
         g_win @ g_cmp_start @ line-of over Win.top@ - swap Win.row@ +
@@ -18522,8 +18592,8 @@ word draw-cmp
     end
 end
 
-#draw [*] -> [*]
 # Everything onto the screen (tui_render writes what changed).
+[*] -> [*]
 word draw
     g_scr @ tui_rows g_scr @ tui_cols
     let rows cols in
@@ -18594,12 +18664,12 @@ end
 #  :test)
 # ---------------------------------------------------------------------------
 
-#term? [* | buf] -> [* | flag]
+[* | buf:Buf] -> [* | bool]
 word term? Buf.term@ 0 != end
 
-#term-append [*, buf, addr | len] -> [*]
 # Text at the end of the terminal's buffer (counted as saved), the cursors
 # at the end going on with it.
+[*, buf:Buf, addr:ptr | len:int] -> [*]
 word term-append
     let b:Buf a n in
         n 0 == if ret end
@@ -18622,9 +18692,9 @@ word term-append
     end
 end
 
-#term-at-cursor? [*, win | buf] -> [* | flag]
 # The window shows the terminal's buffer, its cursor on the screen's text
 # (not in the lines that went off it), so it goes on with the program's.
+[*, win:Win | buf:Buf] -> [* | bool]
 word term-at-cursor?
     let w:Win b:Buf in
         w.buf@ b != if 0 ret end
@@ -18632,17 +18702,17 @@ word term-at-cursor?
     end
 end
 
-#term-cursor [* | buf] -> [* | pos]
 # Where the program's cursor is in its buffer.
+[* | buf:Buf] -> [* | pos:any]
 word term-cursor
     Buf.term@ dup Term.hist@ swap Term.scur@ +
 end
 
-#term-redraw [* | buf] -> [*]
 # The buffer brought up to the terminal's screen: the lines that went off
 # it kept before it, the screen's text replaced (only where it changed),
 # the windows on it following the program's cursor; on the alternate
 # screen they show the screen from its top.
+[* | buf:Buf] -> [*]
 word term-redraw
     dup Buf.term@
     let b:Buf t:Term in
@@ -18695,10 +18765,10 @@ word term-redraw
     end
 end
 
-#term-requests [* | buf] -> [*]
 # What the terminal's program asked of lev (vt.sl's OSC 51 requests): open
 # FILE:LINE (l2docs' E), in the window that shows a file; show FILE:LINE
 # (l2db's stops) there too, the terminal's window keeping the keys.
+[* | buf:Buf] -> [*]
 word term-requests
     Buf.term@ Term.vt@ vt_take_requests
     let ra rn in
@@ -18718,9 +18788,9 @@ word term-requests
     end
 end
 
-#show-at [*, path, path_len, line | col] -> [*]
 # The file in a window that shows files, the cursor at the line and the column
 # (from 1).
+[*, path:ptr, path_len:int, line:int | col:int] -> [*]
 word show-at
     let pa pn l c in
         # (a copy: the text it is a part of may go)
@@ -18735,9 +18805,9 @@ word show-at
     end
 end
 
-#open-place [*, addr | len] -> [*]
 # FILE:LINE[:COL] opened, in the window that shows a file (the place in
 # the jump list).
+[*, addr:ptr | len:int] -> [*]
 word open-place
     place-in
     let pa pn l c found in
@@ -18748,9 +18818,9 @@ word open-place
     end
 end
 
-#show-place [*, addr | len] -> [*]
 # FILE:LINE[:COL] shown in the window that shows a file, the current window
 # and the mode kept.
+[*, addr:ptr | len:int] -> [*]
 word show-place
     g_win @ g_mode @
     let w m in
@@ -18759,9 +18829,9 @@ word show-place
     end
 end
 
-#term-feed [*, buf, addr | len] -> [*]
 # Output of the program: drawn on its screen (vt.sl), and the buffer
 # brought up to it.
+[*, buf:Buf, addr:ptr | len:int] -> [*]
 word term-feed
     let b:Buf a n in
         b.term@ Term.vt@ a n vt_feed
@@ -18770,8 +18840,8 @@ word term-feed
     end
 end
 
-#term-ended [*, buf | code] -> [*]
 # The program ended: its exit code at the end of the buffer.
+[*, buf:Buf | code:int] -> [*]
 word term-ended
     let b:Buf code in
         b.term@
@@ -18799,9 +18869,9 @@ word term-ended
     end
 end
 
-#term-read [* | buf] -> [* | n]
 # What the program wrote, read (once) and fed: the bytes read (0 or less:
 # its output ended).
+[* | buf:Buf] -> [* | n:int]
 word term-read
     4096 alloc
     let b:Buf buf in
@@ -18811,10 +18881,10 @@ word term-read
     end
 end
 
-#term-pump [* | buf] -> [*]
 # Without a terminal: the program's output read until it pauses (the first
 # wait as long as the term's wait, then 150 ms), ends (then waited for), or
 # went on for ten seconds.
+[* | buf:Buf] -> [*]
 word term-pump
     dup Buf.term@ monotonic_ns 10000000000 +
     let b t:Term dl in
@@ -18833,15 +18903,15 @@ word term-pump
     end
 end
 
-#pump-terms [*] -> [*]
 # Without a terminal: every running program's output read.
+[*] -> [*]
 word pump-terms
     g_bufs @ da_len for j in j g_bufs @ swap da_get dup term? if term-pump else drop end end
 end
 
-#term-start [*, cmd, name | name_len] -> [*]
 # The command on a pseudo-terminal, its output a new buffer in a window
 # above the current one.
+[*, cmd:ptr, name:ptr | name_len:int] -> [*]
 word term-start
     let cmd na nn in
         g_win @ Win.h@ 2 / 5 max g_win @ Win.w@ 20 max
@@ -18873,8 +18943,8 @@ word term-start
     end
 end
 
-#term-send [*, buf, addr | len] -> [*]
 # Bytes to the program, as typed.
+[*, buf:Buf, addr:ptr | len:int] -> [*]
 word term-send
     let b:Buf a n in
         b.term@
@@ -18886,9 +18956,9 @@ word term-send
     end
 end
 
-#key-csi-letter [* | key] -> [* | letter]
 # The letter ending what an xterm sends for an arrow, Home, End or F1-F4
 # (0 for another key).
+[* | key:int] -> [* | letter:int]
 word key-csi-letter
     let k in
         k TUI_KEY_UP == if 65 ret end
@@ -18902,9 +18972,9 @@ word key-csi-letter
     end
 end
 
-#key-tilde [* | key] -> [* | n]
 # The number in what an xterm sends for Insert, Delete, PgUp, PgDn and
 # F5-F12 (\e[N~; 0 for another key).
+[* | key:int] -> [* | n:int]
 word key-tilde
     let k in
         k TUI_KEY_INSERT == if 2 ret end
@@ -18920,10 +18990,10 @@ word key-tilde
     end
 end
 
-#key-bytes [* | key] -> [*, addr | len]
 # What a terminal (an xterm) sends for the key, Shift, Alt and Ctrl on the
 # named ones too (lev's own buffer: valid until the next; "" for a key it
 # has none for).
+[* | key:int] -> [*, addr:ptr | len:int]
 word key-bytes
     g_keyseq @ 0 == if 16 strbuf_new g_keyseq! end
     g_keyseq @ strbuf_reset drop
@@ -18968,9 +19038,9 @@ word key-bytes
     end
 end
 
-#term-key [* | key] -> [*]
 # A key typed to the current buffer's program (insert mode in a terminal's
 # buffer): Esc goes back to normal mode, Ctrl-\ sends an Esc.
+[* | key:int] -> [*]
 word term-key
     let k in
         k TUI_KEY_ESC == if g_mode M_NORMAL ! clamp-normal ret end
@@ -18995,16 +19065,16 @@ word term-key
     end
 end
 
-#term-insert [*] -> [*]
 # i a A I o in a terminal's buffer: typing to its program, the cursor at
 # the end.
+[*] -> [*]
 word term-insert
     cbuf Buf.term@ Term.done@ if "the program has ended" say-err ret end
     g_mode M_INSERT ! cbuf term-cursor cpos!
 end
 
-#term-resize [* | win] -> [*]
 # The program told the window's size when it changed.
+[* | win:Win] -> [*]
 word term-resize
     dup Win.buf@ Buf.term@
     let w:Win t:Term in
@@ -19018,14 +19088,14 @@ word term-resize
     end
 end
 
-#sh-cmd [*, addr | len] -> [* | cmd]
 # sh -c TEXT.
+[*, addr:ptr | len:int] -> [* | cmd:ptr]
 word sh-cmd
     let a n in "sh" cmd_new "-c" cmd_arg a n cmd_arg end
 end
 
-#ex-term [*] -> [*]
 # :term [CMD]: a shell, or the command, in a window.
+[*] -> [*]
 word ex-term
     ex-arg dup 0 == if
         2drop "SHELL" getenv drop dup 0 == if 2drop "sh" end
@@ -19036,19 +19106,19 @@ word ex-term
     term-start-named
 end command "term"
 
-#term-start-named [*, cmd, name | name_len] -> [*]
 # term-start with a name it frees.
+[*, cmd:ptr, name:ptr | name_len:int] -> [*]
 word term-start-named
     let c na nn in c na nn term-start na nn str_free end
 end
 
-#ex-docs [*] -> [*]
 # :docs [QUERY]: l2docs (beside lev, or on the PATH) in a window, typed to;
 # its E opens the entry's file here.
+[*] -> [*]
 word ex-docs ex-arg docs-open end command "docs"
 
-#docs-program [*] -> [*, addr | len]
 # l2docs' path (a new string): the one beside lev, else the name for the PATH.
+[*] -> [*, addr:ptr | len:int]
 word docs-program
     "/proc/self/exe" realpath ignore
     let ea en in
@@ -19058,8 +19128,8 @@ word docs-program
     2dup is_file? not if str_free "l2docs" str_copy end
 end
 
-#docs-open [*, query | query_len] -> [*]
 # The documentation explorer in a window, on the query.
+[*, query:ptr | query_len:int] -> [*]
 word docs-open
     docs-program let qa qn da dn in
         da dn cmd_new
@@ -19070,9 +19140,9 @@ word docs-open
     cbuf term? if g_mode M_INSERT ! cbuf term-cursor cpos! end
 end
 
-#ex-repl [*] -> [*]
 # :repl [FILE]: the compiler's REPL (FILE loaded first, the stack shown
 # after each line), in a window.
+[*] -> [*]
 word ex-repl
     find-compiler
     g_compiler @ g_compiler_n @ cmd_new "--repl" cmd_arg
@@ -19082,9 +19152,9 @@ word ex-repl
     "[repl]" term-start
 end command "repl"
 
-#running-term [*, name | name_len] -> [* | buf]
 # The window's buffer whose name starts with NAME last started and still
 # running, or 0.
+[*, name:ptr | name_len:int] -> [* | buf:Buf]
 word running-term
     let na nn in
         0
@@ -19099,14 +19169,14 @@ word running-term
     end
 end
 
-#repl-buf [*] -> [* | buf]
 # The REPL window's buffer last started and still running, or 0.
+[*] -> [* | buf:Buf]
 word repl-buf "[repl]" running-term end
 
-#ex-db [*] -> [*]
 # :db [ARGS]: the buffer (an L2 file) written when it changed, then built
 # with --debug and run in l2db (`l2 db`), in a window that takes the keys;
 # its stops are shown in the file's window.
+[*] -> [*]
 word ex-db
     cbuf l2-file? not if "db: not an L2 file" say-err ret end
     ctb tb_modified? if ex-write not if ret end end
@@ -19120,8 +19190,8 @@ word ex-db
     cbuf term? if g_mode M_INSERT ! cbuf term-cursor cpos! end
 end command "db"
 
-#indented? [* | line] -> [* | flag]
 # Whether the line is blank or starts with a space or a tab.
+[* | line:int] -> [* | bool]
 word indented?
     ltext
     let a n in
@@ -19130,14 +19200,14 @@ word indented?
     end
 end
 
-#end-line? [* | line] -> [* | flag]
 # Whether the line is a definition's `end` (at its start).
+[* | line:int] -> [* | bool]
 word end-line? ltext rtrim "end" streq end
 
-#def-lines [*] -> [*, first | last]
 # The lines of the definition at the cursor: from the line above that
 # starts it (not indented) down to its `end` line (the line itself when it
 # ends with end, or when no `end` follows).
+[*] -> [*, first:any | last:any]
 word def-lines
     cline dup end-line? if 1 - 0 max end
     while dup 0 > and-if dup indented? end do 1 - end
@@ -19151,9 +19221,9 @@ word def-lines
     end
 end
 
-#ex-send [*] -> [*]
 # :[range]send: the lines (the definition at the cursor for no range) typed
 # to the REPL's window, started first (:repl) when there is none.
+[*] -> [*]
 word ex-send
     g_ra @ 0 < if def-lines else ex-range end
     let l1 l2 in
@@ -19176,9 +19246,9 @@ word ex-send
     "sent to the REPL" say
 end command "send"
 
-#live-pids [*] -> [*, how-many | pid]
 # How many sockets of programs built with --live there are, and the last
 # one's PID.
+[*] -> [*, how-many:any | pid:int]
 word live-pids
     "XDG_RUNTIME_DIR" getenv not if 2drop 0 0 ret end
     0 0
@@ -19200,8 +19270,8 @@ word live-pids
     end
 end
 
-#ex-attach [*] -> [*]
 # :attach [PID]: the program :patch sends to.
+[*] -> [*]
 word ex-attach
     ex-arg dup if
         parse_int not if drop "attach: a PID" say-err ret end
@@ -19216,10 +19286,11 @@ word ex-attach
     "attached to process " g_live_pid @ int>str str_cat say-str
 end command "attach"
 
+[*] -> [*]
 word ex-detach 0 g_live_pid! "detached" say end command "detach"
 
-#live-place [*, line | len] -> [*, path, path_len, line, column | flag]
 # The place in a line `  --> PATH:LINE:COLUMN` (from 1).
+[*, line:ptr | len:int] -> [*, path:ptr|0, path_len:int, line:int, column:int | bool]
 word live-place
     trim
     let a n in
@@ -19240,8 +19311,8 @@ word live-place
     end
 end
 
-#live-diag [*, message, len, line | column] -> [*]
 # A diagnostic of the buffer's (line and column from 0).
+[*, message:ptr, len:int, line:int | column:int] -> [*]
 word live-diag
     Diag.size halloc
     let m mn line col d in
@@ -19253,9 +19324,9 @@ word live-diag
     end
 end
 
-#live-diags [*, reply | len] -> [*]
 # What the program answered, on the buffer: each message with the place
 # that follows it (one in another file, or with none, at the definition).
+[*, reply:ptr | len:int] -> [*]
 word live-diags
     g_live_buf @ diags-clear
     g_live_buf @ g_live_chg @ Buf.diag_chg!
@@ -19293,8 +19364,8 @@ word live-diags
     end
 end
 
-#live-done [*] -> [*]
 # The answer is read: shown, its errors in place.
+[*] -> [*]
 word live-done
     g_live_w @ if g_live_w @ ev_cancel 0 g_live_w! end
     g_live_fd @ 1 - close ignore 0 g_live_fd!
@@ -19309,8 +19380,8 @@ word live-done
     g_headless @ not if draw g_scr @ tui_render end
 end
 
-#live-read [*] -> [* | ended]
 # What has come of the answer, read (until it would block).
+[*] -> [* | ended:bool]
 word live-read
     4096 alloc
     let buf in
@@ -19322,9 +19393,9 @@ word live-read
     end
 end
 
-#ex-patch [*] -> [*]
 # :[range]patch: the definition at the cursor (or the lines) compiled by the
 # attached program and put into it while it runs.
+[*] -> [*]
 word ex-patch
     cbuf l2-file? not if "patch: not an L2 file" say-err ret end
     g_live_fd @ if "patch: the one before is not answered yet" say-err ret end
@@ -19363,9 +19434,9 @@ word ex-patch
     end
 end command "patch"
 
-#ex-build-run [*] -> [*]
 # :run: the buffer (an L2 file) written when it changed, then built and run
 # by the compiler (--run), in a window.
+[*] -> [*]
 word ex-build-run
     cbuf l2-file? not if "run: not an L2 file" say-err ret end
     ctb tb_modified? if ex-write not if ret end end
@@ -19376,9 +19447,9 @@ word ex-build-run
     "[run] " ctb tb_path str_cat term-start-named
 end command "run"
 
-#run-output [*] -> [*, addr | len]
 # Where :run builds the program: $TMPDIR (else /tmp)/lev-run-PID (a string
 # kept for the next :run).
+[*] -> [*, addr:ptr | len:int]
 word run-output
     g_run_out @ if g_run_out @ g_run_out_n @ ret end
     64 strbuf_new
@@ -19388,8 +19459,8 @@ word run-output
     g_run_out @ g_run_out_n @
 end
 
-#ex-test [*] -> [*]
 # :test [ARGS]: `l2 test` (the project's tests) in a window.
+[*] -> [*]
 word ex-test
     "l2" root-file
     let la ln in
@@ -19400,10 +19471,10 @@ word ex-test
     end
 end command "test"
 
-#place-in [*, addr | len] -> [*, path, path_len, line, col | found]
 # A place named in the text: the first FILE:LINE or FILE:LINE:COL in it
 # whose file exists (the path a part of the text; line and column from 1,
 # the column 1 when not given).
+[*, addr:ptr | len:int] -> [*, path:ptr|0, path_len:int, line:int, col:int | found:int]
 word place-in
     0
     let a n i in
@@ -19418,8 +19489,8 @@ word place-in
     end
 end
 
-#place-at [*, addr, len | colon] -> [*, path, path_len, line, col | found]
 # The place whose path ends at the colon (see place-in).
+[*, addr:ptr, len:int | colon:int] -> [*, path:ptr|0, path_len:int, line:int, col:int | found:int]
 word place-at
     let a n i in
         # (the path: back to a space, a quote, a bracket or the start)
@@ -19446,9 +19517,9 @@ word place-at
     end
 end
 
-#path-byte? [* | byte] -> [* | flag]
 # Whether the byte goes on a path in a message (not a space, a quote or a
 # bracket).
+[* | byte:int] -> [* | bool]
 word path-byte?
     let c in
         c 32 <= if 0 ret end
@@ -19456,8 +19527,8 @@ word path-byte?
     end
 end
 
-#leading-number [*, addr | len] -> [*, n | digits]
 # The number the text starts with, and how many digits it has (0: none).
+[*, addr:ptr | len:int] -> [*, n:int | digits:any]
 word leading-number
     0 0
     let a n v k in
@@ -19468,10 +19539,10 @@ word leading-number
     end
 end
 
-#term-logical-line [* | line:int] -> [*, addr | len]
 # The line of a terminal's buffer with the rows a long line wrapped across
 # (those before it and after it that fill the program's columns, as a
 # terminal wraps them) joined to it (a new string).
+[* | line:int] -> [*, addr:ptr | len:int]
 word term-logical-line
     cbuf Buf.term@ Term.cols@
     let l cols in
@@ -19496,9 +19567,9 @@ word term-logical-line
     end
 end
 
-#c-goto-place [*] -> [*]
 # Enter in a terminal's buffer: to the place (FILE:LINE:COL) on the
 # cursor's line, in the window below or above that shows a file.
+[*] -> [*]
 word c-goto-place
     cline term-logical-line
     let a n in
@@ -19511,18 +19582,18 @@ word c-goto-place
     end
 end
 
-#file-window [*] -> [* | win]
 # A window that shows a file's buffer (not a terminal's), the current one
 # when there is none.
+[*] -> [* | win:any]
 word file-window
     g_wins @ da_len for j in j g_wins @ swap da_get dup Win.buf@ term? not if ret end drop end
     g_win @
 end
 
-#def-source [* | def] -> [*, addr | len]
 # The definition's source in its file: from its line to its end (the line
 # that starts with `end`, or its own line when it ends there; a new
 # string).
+[* | def:int] -> [*, addr:ptr | len:int]
 word def-source
     dup 3 ll_def ll_texts @ swap strlist_get rot 5 ll_def
     let a n at in
@@ -19543,8 +19614,8 @@ word def-source
     end
 end
 
-#line-end-of [*, addr, len | pos] -> [* | pos]
 # Where the line at pos ends (its newline, or the text's end).
+[*, addr:ptr, len:int | pos:int] -> [* | pos:int]
 word line-end-of
     let a n p in
         a p + n p - 10 index_of_byte
@@ -19552,8 +19623,8 @@ word line-end-of
     end
 end
 
-#colon-num [*, addr | len] -> [*, addr, len | n]
 # The string before its last colon and the number after it (-1: none).
+[*, addr:ptr | len:int] -> [*, addr:ptr, len:int | n:int]
 word colon-num
     let a n in
         a n 58 last_index_of_byte
@@ -19565,9 +19636,9 @@ word colon-num
     end
 end
 
-#expansions [*, out, out_len, path, path_len | line] -> [*, addr | len]
 # The --macro-preview lines of the expansions at the line (from 1) of the
 # file: "NAME (COL): EXPANSION" each (a new string, "" for none).
+[*, out:ptr, out_len:int, path:ptr, path_len:int | line:int] -> [*, addr:ptr | len:int]
 word expansions
     let oa on pa pn l in
         256 strbuf_new oa on lines
@@ -19606,10 +19677,10 @@ word expansions
     end
 end
 
-#ex-expand [*] -> [*]
 # :expand: what the macros on the cursor's line expand to (the compiler's
 # --macro-preview of the text as it is), on the message line or, for
 # more than one line, in a window above.
+[*] -> [*]
 word ex-expand
     cbuf l2-file? not if "expand: not an L2 file" say-err ret end
     find-compiler
@@ -19653,9 +19724,9 @@ word ex-expand
     end
 end command "expand"
 
-#ex-doc [*] -> [*]
 # :doc [WORD]: the word's effect, place, comment and source (the word at
 # the cursor without one) in a window.
+[*] -> [*]
 word ex-doc
     analyse not if "doc: not an L2 file" say-err ret end
     ex-arg dup if str_copy else 2drop name-at-cursor end
@@ -19690,8 +19761,8 @@ end command "doc"
 #  Scripting: eval'd L2 calling the editor's words
 # ---------------------------------------------------------------------------
 
-#cstr [*, addr | len] -> [* | cstr]
 # A copy with a 0 after it (for C; kept).
+[*, addr:ptr | len:int] -> [* | cstr:ptr]
 word cstr
     let a n in
         n 1 + alloc
@@ -19700,9 +19771,9 @@ word cstr
     end
 end
 
-#capture-begin [*] -> [*]
 # What is written to stdout and stderr from now on goes to a file in
 # memory (until capture-end), so a script does not write over the screen.
+[*] -> [*]
 word capture-begin
     1 g_cap_depth+!
     g_cap_depth @ 1 > if ret end
@@ -19713,9 +19784,9 @@ word capture-begin
     g_cap_fd @ 1 syscall.dup2 drop g_cap_fd @ 2 syscall.dup2 drop
 end
 
-#capture-end [*] -> [*, addr | len]
 # What was written since capture-begin (a new string), stdout and stderr
 # the editor's again.
+[*] -> [*, addr:ptr | len:int]
 word capture-end
     g_cap_depth @ 1 - 0 max g_cap_depth!
     g_cap_depth @ 0 > g_cap_fd @ 0 < or if "" str_copy ret end
@@ -19732,18 +19803,18 @@ word capture-end
     end
 end
 
-#capture-abandon [*] -> [*]
 # stdout and stderr given back to the editor's (a capture running when a
 # fault ends lev), what was captured left.
+[*] -> [*]
 word capture-abandon
     g_cap_depth @ 0 > g_cap_fd @ 0 >= and if
         g_cap_out @ 1 syscall.dup2 drop g_cap_err @ 2 syscall.dup2 drop
     end
 end
 
-#show-output [*, addr, len | failed] -> [*]
 # A script's output (a string, freed) as the message: its first line, all
 # of it in a box when it is longer; red when the script failed.
+[*, addr:ptr, len:int | failed:bool] -> [*]
 word show-output
     let a n failed in
         a n rtrim
@@ -19762,18 +19833,18 @@ word show-output
     end
 end
 
-#marker? [*, addr | len] -> [* | flag]
 # Whether the line marks the definition above it compile-time: 1 for
 # compile-only, 2 for immediate alone, 0 for neither.
+[*, addr:ptr | len:int] -> [* | bool]
 word marker?
     2dup "compile-only" streq if 2drop 1 ret end
     2dup "immediate compile-only" streq if 2drop 1 ret end
     "immediate" streq if 2 else 0 end
 end
 
-#ct-words [*, sb, text | text_len] -> [* | sb]
 # The file's compile-time words (each `word ... end` followed by
 # compile-only), and the lines after them that call one, appended.
+[*, sb:ptr, text:ptr | text_len:int] -> [* | sb:ptr]
 word ct-words
     lines 0 8 smap_new
     let sb sl i names_ in
@@ -19816,13 +19887,13 @@ word ct-words
     end
 end
 
-#eval-ready [*] -> [*]
 # The eval session made ready for scripts (once): the compile-time words
 # of the libraries they use (and-if, q( and curry, try, range, global),
 # read from the stdlib's files.  Only those: the session's runtime words
 # are the editor's own (its word table), so a script's quotations,
 # allocations and throws are the editor's; an import in a script would
 # make copies with state of their own.
+[*] -> [*]
 word eval-ready
     g_eval_ready @ if ret end
     1 g_eval_ready!
@@ -19838,8 +19909,8 @@ word eval-ready
     strbuf_free
 end
 
-#lib-ct-words [*, sb, name | name_len] -> [* | sb]
 # The compile-time words of the stdlib's file appended (ct-words).
+[*, sb:ptr, name:ptr | name_len:int] -> [* | sb:ptr]
 word lib-ct-words
     "stdlib" root-file 2swap path_join
     let sb pa pn in
@@ -19850,13 +19921,13 @@ word lib-ct-words
     end
 end
 
-#root-file [*, addr | len] -> [*, addr | len]
 # A path in the L2 tree (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word root-file ll_root @ ll_root_n @ 2swap path_join end
 
-#run-l2 [*, addr | len] -> [*]
 # :l2 CODE: the code evaluated, its output shown (and what it left on the
 # stack, which goes: [a b c]).
+[*, addr:ptr | len:int] -> [*]
 word run-l2
     eval-ready
     # (the code compiled as a quotation and called inside a try, as a
@@ -19892,9 +19963,9 @@ word run-l2
     end
 end
 
-#l2-quotation [*, addr | len] -> [* | q]
 # The code compiled as a quotation (eval'd "q( CODE )"; its errors not
 # shown), or 0 when it cannot be one.
+[*, addr:ptr | len:int] -> [* | q:any]
 word l2-quotation
     let a n in
         "q( " a n str_cat 2dup "\n)" str_cat 2swap str_free
@@ -19913,9 +19984,9 @@ word l2-quotation
     end
 end
 
-#left-text [*, ... | n] -> [*, addr | len]
 # The n cells under n, taken off the stack, as "[a b c]" (the deepest
 # first; a new string).
+[*, ... | n:int] -> [*, addr:ptr | len:int]
 word left-text
     dup da_new
     let n arr in
@@ -19930,9 +20001,9 @@ word left-text
     end
 end
 
-#source [*, addr | len] -> [* | ok]
 # The file evaluated (:source, init.sl, a plugin): 1 when it ran, its
 # output shown.
+[*, addr:ptr | len:int] -> [* | ok:bool]
 word source
     eval-ready
     let a n in
@@ -19966,8 +20037,8 @@ word source
     end
 end
 
-#ex-unload [*] -> [*]
 # :unload FILE: what the script registered taken away.
+[*] -> [*]
 word ex-unload
     ex-arg dup 0 == if 2drop "unload: a file" say-err ret end
     owner-key
@@ -19979,15 +20050,15 @@ word ex-unload
     end
 end command "unload"
 
-#script-error [* | err] -> [*]
 # An error a script threw: reported.
+[* | err:int] -> [*]
 word script-error
     err_msg "script: " 2swap str_cat say-err-str
 end
 
-#script-call [* | q] -> [*]
 # A script's quotation run: what it prints shown, an error it throws
 # reported, and what it leaves on the stack dropped.
+[* | q:any] -> [*]
 word script-call
     # (one inside another, as a map that types its own keys: 50 deep at most)
     g_script_depth @ 50 >= if drop "scripts nested too deep (a map that types its own keys?)" say-err ret end
@@ -20003,30 +20074,30 @@ word script-call
     end
 end
 
-#script-q [* | q] -> [* | q]
 # The quotation run as script-call runs it (for a map or a command).
+[* | q:Quot] -> [* | q:Quot]
 word script-q let sq in q( sq | sq script-call ) end end
 
 # ---------------------------------------------------------------------------
 #  Scripting: the words a script calls (:help api lists this section's)
 # ---------------------------------------------------------------------------
 
-#nmap [*, notation, notation_len | q] -> [*]
 # Maps the keys (as "<C-x>gq") in normal mode to the quotation.
+[*, notation:ptr, notation_len:int | q:Quot] -> [*]
 word nmap let a n q in KM_NORMAL a n q script-q key-map end end
 
-#vmap [*, notation, notation_len | q] -> [*]
 # Maps the keys in visual mode to the quotation.
+[*, notation:ptr, notation_len:int | q:Quot] -> [*]
 word vmap let a n q in KM_VISUAL a n q script-q key-map end end
 
-#omap [*, notation, notation_len | q] -> [*]
 # Maps the keys to a motion (in normal and visual mode, and after an
 # operator): the quotation leaves the position to go to, -1 for none.
+[*, notation:ptr, notation_len:int | q:Quot] -> [*]
 word omap let a n q in KM_MOTION a n q key-map end end
 
-#mode-define [*, name | name_len] -> [*]
 # A mode of the script's: the keys mapped in it (mode-map) first, the others
 # as in normal mode; Esc leaves it.  A name defined again is the same mode.
+[*, name:ptr | name_len:int] -> [*]
 word mode-define
     let a n in
         g_umodes @ a n smap_contains? if ret end
@@ -20035,8 +20106,8 @@ word mode-define
     end
 end
 
-#mode-km [*, name | name_len] -> [* | keymap]
 # A script's mode's keymap (an error, thrown, for a name none defined).
+[*, name:ptr | name_len:int] -> [* | keymap:any]
 word mode-km
     let a n in
         g_umodes @ a n smap_find if ret end
@@ -20044,14 +20115,14 @@ word mode-km
     end
 end
 
-#mode-map [*, mode, mode_len, notation, notation_len | q] -> [*]
 # Maps the keys in a script's mode (mode-define) to the quotation.
+[*, mode:ptr, mode_len:int, notation:ptr, notation_len:int | q:Quot] -> [*]
 word mode-map
     let ma mn a n q in ma mn mode-km a n q script-q key-map end
 end
 
-#mode-enter [*, name | name_len] -> [*]
 # Into a script's mode, from normal mode (visual mode's selection ends).
+[*, name:ptr | name_len:int] -> [*]
 word mode-enter
     2dup mode-km
     let a n km in
@@ -20062,12 +20133,12 @@ word mode-enter
     end
 end
 
-#mode-leave [*] -> [*]
 # Out of a script's mode, back to normal mode.
+[*] -> [*]
 word mode-leave 0 g_umode! end
 
-#keys [*, notation | notation_len] -> [*]
 # The keys (written as nmap reads them) handled as if typed.
+[*, notation:ptr | notation_len:int] -> [*]
 word keys
     parse-keys
     let ks in
@@ -20076,9 +20147,9 @@ word keys
     end
 end
 
-#mode [*] -> [*, addr | len]
 # The mode the editor is in: normal, insert, visual, visual-line, command,
 # or a script's mode's name.
+[*] -> [*, addr:ptr | len:int]
 word mode
     g_umode @ if g_umode_label @ strbuf_str 6 - swap 3 + swap ret end
     g_mode @ M_INSERT == if "insert" ret end
@@ -20089,14 +20160,14 @@ word mode
     "normal"
 end
 
-#command [*, name, name_len | q] -> [*]
 # Defines :NAME (cmd-arg is what follows it).
+[*, name:ptr, name_len:int | q:Quot] -> [*]
 word command let a n q in a n q script-q cmd-define end end
 
-#on [*, event, event_len | q:Quot] -> [*]
 # Runs the quotation on the event, in the window it happens in: "write"
 # (after a buffer is written), "open" (a file's buffer shown the first
 # time; at start, after the scripts, the first file's).
+[*, event:ptr, event_len:int | q:Quot] -> [*]
 word on
     script-q
     let ea en q in
@@ -20111,8 +20182,8 @@ word on
     end
 end
 
-#pane [*, name, name_len, text | text_len] -> [*]
 # A window above with a buffer of the text (a copy), named.
+[*, name:ptr, name_len:int, text:ptr | text_len:int] -> [*]
 word pane
     let na nn ta tn in
         ta tn tb_from buf-new
@@ -20124,19 +20195,19 @@ word pane
     end
 end
 
-#run [*, cmd | cmd_len] -> [*]
 # The shell's command (sh -c) in a terminal's window above (as :term CMD).
+[*, cmd:ptr | cmd_len:int] -> [*]
 word run
     2dup sh-cmd -rot "[term] " 2swap str_cat term-start-named
 end
 
-#cmd-arg [*] -> [*, addr | len]
 # The argument of the command being run (a part of the command line).
+[*] -> [*, addr:ptr | len:int]
 word cmd-arg ex-arg end
 
-#after [*, ms | q] -> [*]
 # Runs the quotation once, ms milliseconds from now (on a terminal; at
 # once without one).
+[*, ms:any | q:any] -> [*]
 word after
     script-q
     let ms sq in
@@ -20149,9 +20220,9 @@ word after
     end
 end
 
-#every [*, ms | q] -> [*]
 # Runs the quotation again and again, the first time after as long (without a
 # terminal once, at once).
+[*, ms:any | q:any] -> [*]
 word every
     script-q
     let ms sq in
@@ -20164,8 +20235,8 @@ word every
     end
 end
 
-#run-out-end [*, code, out:Fd | sq] -> [*]
 # The command has ended: its output and its exit code for the quotation.
+[*, code:int, out:Fd | sq:Quot] -> [*]
 word run-out-end
     let code out:Fd sq in
         out 0 0 syscall.lseek drop
@@ -20177,10 +20248,10 @@ word run-out-end
     end
 end
 
-#run-out [*, cmd, cmd_len | q:Quot] -> [*]
 # Runs the shell's command and, when it has ended, the quotation with what it
 # wrote to stdout and its exit code: "date" q( let out:str code in ... end ) run-out.
 # Nothing waits for it (without a terminal: lev does).
+[*, cmd:ptr, cmd_len:int | q:Quot] -> [*]
 word run-out
     script-q
     let a n sq in
@@ -20213,24 +20284,24 @@ word run-out
     end
 end
 
-#message [*, addr | len] -> [*]
 # Shows the text under the windows.
+[*, addr:ptr | len:int] -> [*]
 word message say end
 
-#error [*, addr | len] -> [*]
 # Shows the text under the windows, as an error.
+[*, addr:ptr | len:int] -> [*]
 word error say-err end
 
-#popup [*, addr | len] -> [*]
 # Shows the text in a box over the windows, until the next key.
+[*, addr:ptr | len:int] -> [*]
 word popup g_popup @ strbuf_reset -rot strbuf_append drop end
 
-#cursor [*] -> [* | pos]
 # The cursor's byte offset in the text.
+[*] -> [* | pos:int]
 word cursor cpos end
 
-#cursor! [* | pos] -> [*]
 # Moves the cursor (kept in the text, on a character's first byte).
+[* | pos:int] -> [*]
 word cursor!
     0 max tlen min
     let p in
@@ -20249,37 +20320,37 @@ word cursor!
     set-want
 end
 
-#insert [*, addr | len] -> [*]
 # Inserts the text at the cursor (which goes after it).
+[*, addr:ptr | len:int] -> [*]
 word insert let a n in cpos a n ins cpos n + cpos! end end
 
-#delete [*, pos | len] -> [*]
 # Deletes len bytes from pos.
+[*, pos:int | len:int] -> [*]
 word delete del end
 
-#buf-text [*] -> [*, addr | len]
 # The text (a new string).
+[*] -> [*, addr:ptr | len:int]
 word buf-text ctb tb_text end
 
-#line-text [* | line] -> [*, addr | len]
 # The line's text (from 0; a new string).
+[* | line:int] -> [*, addr:ptr | len:int]
 word line-text ltext end
 
-#line-count [*] -> [* | n]
 # The number of lines.
+[*] -> [* | n:int]
 word line-count nlines end
 
-#cur-line [*] -> [* | line]
 # The cursor's line (from 0).
+[*] -> [* | line:any]
 word cur-line cline end
 
-#buf-path [*] -> [*, addr | len]
 # The buffer's file ("" for none).
+[*] -> [*, addr:ptr | len:int]
 word buf-path ctb tb_path end
 
-#key-doc [*, mode, mode_len, notation, notation_len, text | text_len] -> [*]
 # Describes keys a script maps, for :help: the mode is "normal", "visual",
 # "motion" or a script's mode's name.
+[*, mode:ptr, mode_len:int, notation:ptr, notation_len:int, text:ptr | text_len:int] -> [*]
 word key-doc
     let ma mn a n ta tn in
         ma mn mode-keymap a n key-enc-of
@@ -20290,22 +20361,22 @@ word key-doc
     end
 end
 
-#command-doc [*, name, name_len, text | text_len] -> [*]
 # Describes a : command a script defines, for :help.
+[*, name:ptr, name_len:int, text:ptr | text_len:int] -> [*]
 word command-doc
     let a n ta tn in -1 a n ta tn user-doc! end
 end
 
-#help-same [*, words | words_len] -> [*]
 # Words (between spaces) that mean the same: the help's search finds one
 # when another is typed.
+[*, words:ptr | words_len:int] -> [*]
 word help-same
     str_copy g_hf_same @ dup 0 == if drop strlist_new end -rot strlist_push g_hf_same!
 end
 
-#mode-keymap [*, name | name_len] -> [* | keymap]
 # The keymap of a mode: normal, visual, motion, or a script's (an error,
 # thrown, for another name).
+[*, name:ptr | name_len:int] -> [* | keymap:any]
 word mode-keymap
     2dup "normal" streq if 2drop KM_NORMAL ret end
     2dup "visual" streq if 2drop KM_VISUAL ret end
@@ -20317,9 +20388,9 @@ end
 #  Configuration: init.sl and the plugins
 # ---------------------------------------------------------------------------
 
-#config-path [*, name | name_len] -> [*, addr | len]
 # A file in lev's configuration directory: $XDG_CONFIG_HOME/lev/NAME, else
 # ~/.config/lev/NAME (a new string; "" with neither set).
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word config-path
     let na nn in
         "XDG_CONFIG_HOME" getenv drop dup 0 > if
@@ -20332,9 +20403,9 @@ word config-path
     end
 end
 
-#load-init [*] -> [*]
 # The configuration: -u's file, else $LEV_INIT or init.sl in the
 # configuration directory, then its plugins/*.sl (in name order).
+[*] -> [*]
 word load-init
     g_init @ if
         g_init @ g_init_n @ "NONE" streq if ret end
@@ -20386,25 +20457,25 @@ const HELP_COL 22               # where a listing's descriptions start
 const HELP_WIDTH 76             # and where its lines end
 const HELP_LEFT 38              # a left part that goes further has them under it
 
-#help? [* | buf] -> [* | flag]
 # Whether the buffer is the help's.
+[* | buf:Buf] -> [* | bool]
 word help? g_help @ == end
 
-#help-snapshot [*] -> [*]
 # The keymaps and the : commands as lev starts with them, so that the help
 # tells the keys and commands a script changed.
+[*] -> [*]
 word help-snapshot
     KM_COUNT da_new g_defkeys!
     KM_COUNT for j in j g_defkeys g_maps @ rot da_get smap-clone push end
     g_cmds @ smap-clone g_defcmds!
 end
 
-#smap-clone [* | sm] -> [* | copy]
 # A new map of the same keys and values (the values not copied).
+[* | sm:ptr] -> [* | copy:ptr]
 word smap-clone 64 smap_new swap q( smap_set ) smap_each end
 
-#key-default? [*, keymap, key | key_len] -> [* | flag]
 # Whether the keymap's key (keys-enc's) does what it did at start.
+[*, keymap:int, key:ptr | key_len:int] -> [* | bool]
 word key-default?
     let km a n in
         km g_defkeys @ da_len >= if 0 ret end
@@ -20414,8 +20485,8 @@ word key-default?
     end
 end
 
-#cmd-default? [*, name | name_len] -> [* | flag]
 # Whether the : command is the one lev starts with.
+[*, name:ptr | name_len:int] -> [* | bool]
 word cmd-default?
     let a n in
         g_defcmds @ a n smap_find not if drop 0 ret end
@@ -20424,13 +20495,13 @@ word cmd-default?
     end
 end
 
-#key-enc-of [*, notation | notation_len] -> [*, addr | len]
 # The keys of the notation as a keymap's key (keys-enc's; a new string).
+[*, notation:ptr | notation_len:int] -> [*, addr:ptr | len:int]
 word key-enc-of parse-keys dup keys-enc rot da_free end
 
-#key-name [* | key] -> [*, addr | len]
 # The name key-named reads for a key that is no character of its own ("" for
 # the others).
+[* | key:int] -> [*, addr:ptr | len:int]
 word key-name
     let k in
         k TUI_KEY_ESC == if "Esc" ret end
@@ -20453,9 +20524,9 @@ word key-name
     end
 end
 
-#key-notation [*, sb | key] -> [* | sb]
 # The key appended as the help shows it: <C-w>, <CR>, <F1>, <A-x>,
 # <C-Down>, <S-F5>, a character as itself.
+[*, sb:ptr | key:int] -> [* | sb:ptr]
 word key-notation
     let sb k in
         k 16777215 band
@@ -20496,8 +20567,8 @@ word key-notation
     end
 end
 
-#enc-notation [*, sb, key | key_len] -> [* | sb]
 # A keymap's key (keys-enc's) appended as the help shows its keys.
+[*, sb:ptr, key:ptr | key_len:int] -> [* | sb:ptr]
 word enc-notation
     44 split_char
     let sb parts in
@@ -20509,8 +20580,8 @@ word enc-notation
     end
 end
 
-#sb-spaces [*, sb | n] -> [* | sb]
 # n spaces appended (none for n below 1).
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word sb-spaces
     let sb n in
         n 0 max for sb 32 strbuf_append_char drop end
@@ -20518,9 +20589,9 @@ word sb-spaces
     end
 end
 
-#help-wrap [*, sb, text, text_len | col] -> [* | sb]
 # The text wrapped to the columns from col to HELP_WIDTH: its first row
 # where sb is, the others indented to col; a newline after it.
+[*, sb:ptr, text:ptr, text_len:int | col:int] -> [* | sb:ptr]
 word help-wrap
     let sb ta tn c in
         ta tn HELP_WIDTH c - 24 max tui_wrap_text
@@ -20539,10 +20610,10 @@ word help-wrap
     end
 end
 
-#help-row [*, sb, left, left_len, text | text_len] -> [* | sb]
 # A listing's line: the left part (keys, a command) indented two columns,
 # the text from HELP_COL (two columns after a longer left part, under one
 # that leaves it no room).
+[*, sb:ptr, left:ptr, left_len:int, text:ptr | text_len:int] -> [* | sb:ptr]
 word help-row
     let sb la ln ta tn in
         sb "  " strbuf_append la ln strbuf_append drop
@@ -20558,10 +20629,10 @@ word help-row
     end
 end
 
-#help-anchor [*, sb, prefix, prefix_len, key | key_len] -> [* | sb]
 # While a topic is made for a lookup (g_help_anchors): the key, after its
 # prefix (k for a keymap's key, : for a command, @ for a script's word), is
 # on the line sb is at, unless an earlier line has it.
+[*, sb:ptr, prefix:ptr, prefix_len:int, key:ptr | key_len:int] -> [* | sb:ptr]
 word help-anchor
     let sb pa pn a n in
         g_help_anchors @ 0 == if sb ret end
@@ -20576,13 +20647,13 @@ word help-anchor
     end
 end
 
-#first-word [*, addr | len] -> [*, addr | len]
 # The text up to its first space (a part of it).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word first-word 2dup 32 index_of_byte dup 0 < if drop else nip end end
 
-#word-in? [*, list, list_len, word | word_len] -> [* | flag]
 # Whether the word is one of the list's (words between spaces).
 # (nothing allocated: the colours ask it of every word of a file)
+[*, list:ptr, list_len:int, word:ptr | word_len:int] -> [* | bool]
 word word-in?
     0
     let la ln a n i in
@@ -20603,15 +20674,15 @@ word word-in?
     end
 end
 
-#user-doc-key [*, keymap, key | key_len] -> [*, addr | len]
 # The name a script's description goes by in g_userdocs: the keymap (-1 for
 # a command), a colon, the keys or the name (a new string).
+[*, keymap:int, key:ptr | key_len:int] -> [*, addr:ptr | len:int]
 word user-doc-key
     let km a n in km int>str ":" str_cat 2dup a n str_cat 2swap str_free end
 end
 
-#user-doc! [*, keymap, key, key_len, text | text_len] -> [*]
 # A script's description of the keys (a copy kept; the one before freed).
+[*, keymap:int, key:ptr, key_len:int, text:ptr | text_len:int] -> [*]
 word user-doc!
     let km a n ta tn in
         g_userdocs @ 0 == if 16 smap_new g_userdocs! end
@@ -20624,9 +20695,9 @@ word user-doc!
     end
 end
 
-#user-doc [*, keymap, key | key_len] -> [*, addr | len]
 # A script's description of the keys (key-doc), or of a command (keymap
 # -1, command-doc); "" for none.
+[*, keymap:int, key:ptr | key_len:int] -> [*, addr:ptr | len:int]
 word user-doc
     user-doc-key
     let a n in
@@ -20636,9 +20707,9 @@ word user-doc
     end
 end
 
-#owner-of [*, kind, keymap, key, key_len | q] -> [*, addr | len]
 # The file of the script whose map or command (OW_MAP, OW_CMD) the
 # quotation is, "" for none (lev's own, or one :l2 made).
+[*, kind:int, keymap:int, key:ptr, key_len:int | q:any] -> [*, addr:ptr | len:int]
 word owner-of
     let k km a n q in
         g_owned @ da_len
@@ -20656,9 +20727,9 @@ word owner-of
     end
 end
 
-#help-other-text [*, kind, keymap, key | key_len] -> [*, addr | len]
 # What the help says of a key (OW_MAP) or a command (OW_CMD) no description
 # of lev's covers: the script's description and its file (a new string).
+[*, kind:int, keymap:int, key:ptr | key_len:int] -> [*, addr:ptr | len:int]
 word help-other-text
     let k km a n in
         k OW_CMD == if -1 else km end a n user-doc
@@ -20678,9 +20749,9 @@ word help-other-text
     end
 end
 
-#help-unseen [*, sl, seen, key, key_len | value] -> [*, sl | seen]
 # smap_each's word for the keys or commands a listing did not show: the
 # key added to sl unless seen has it.
+[*, sl:a, seen:ptr, key:ptr, key_len:int | value:any] -> [*, sl:a | seen:ptr]
 word help-unseen
     drop
     let sl seen a n in
@@ -20689,10 +20760,10 @@ word help-unseen
     end
 end
 
-#help-others [*, sb, kind, keymap, map | seen] -> [* | sb]
 # The keys (OW_MAP, of the keymap) or the commands (OW_CMD) of the map
 # that the listing did not show (seen has those), in order, under a heading
 # (but a script's mode's): a script's, or ones without a description.
+[*, sb:ptr, kind:int, keymap:int, map:ptr | seen:ptr] -> [* | sb:ptr]
 word help-others
     let sb k km sm seen in
         strlist_new seen sm q( help-unseen ) smap_each drop
@@ -20732,9 +20803,9 @@ word help-others
     end
 end
 
-#help-key-line [*, sb, rec | seen] -> [* | sb]
 # A line of doc-key's record: its keys that do what they did at start
 # (each put in seen) and what they do, when there is one; or a heading.
+[*, sb:ptr, rec:ptr | seen:ptr] -> [* | sb:ptr]
 word help-key-line
     let sb r seen in
         r 16 + @ 0 == if
@@ -20763,9 +20834,9 @@ word help-key-line
     end
 end
 
-#help-keys [*, sb | keymap] -> [* | sb]
 # The keymap's keys listed: the ones described (doc-key) in their order,
 # then the others.
+[*, sb:ptr | keymap:int] -> [* | sb:ptr]
 word help-keys
     let sb km in
         64 smap_new
@@ -20781,9 +20852,9 @@ word help-keys
     end
 end
 
-#help-keys-of [*, sb, keymap, list | list_len] -> [* | sb]
 # The lines of the keymap's listing whose first keys are the list's (words
 # between spaces), without the headings.
+[*, sb:ptr, keymap:int, list:ptr | list_len:int] -> [* | sb:ptr]
 word help-keys-of
     let sb km la ln in
         64 smap_new
@@ -20802,10 +20873,10 @@ word help-keys-of
     end
 end
 
-#help-cmd-line [*, sb, rec | seen] -> [* | sb]
 # A line of doc-cmd's record: its form when its commands are the ones lev
 # starts with (each put in seen); the names left, when some are a script's;
 # or a heading.
+[*, sb:ptr, rec:ptr | seen:ptr] -> [* | sb:ptr]
 word help-cmd-line
     let sb r seen in
         r 8 + @ 0 == if
@@ -20834,9 +20905,9 @@ word help-cmd-line
     end
 end
 
-#help-cmds [* | sb] -> [* | sb]
 # The : commands listed: the ones described (doc-cmd) in their order, then
 # the others.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-cmds
     64 smap_new
     let sb seen in
@@ -20847,8 +20918,8 @@ word help-cmds
     end
 end
 
-#help-cmds-of [*, sb, list | list_len] -> [* | sb]
 # The lines of the commands' listing whose first names are the list's.
+[*, sb:ptr, list:ptr | list_len:int] -> [* | sb:ptr]
 word help-cmds-of
     let sb la ln in
         64 smap_new
@@ -20871,9 +20942,9 @@ end
 #  Help: the topics
 # ---------------------------------------------------------------------------
 
-#help-topic-add [*, name, name_len, line, line_len | word] -> [*]
 # A topic: its name, its line on the index, the word that makes its text
-# ([* | sb] -> [* | sb]).
+# ([* | sb:a] -> [* | sb:a]).
+[*, name:ptr, name_len:int, line:ptr, line_len:int | word:ptr] -> [*]
 word help-topic-add
     40 halloc
     let na nn la ln w r in
@@ -20882,8 +20953,8 @@ word help-topic-add
     end
 end
 
-#define-help-topics [*] -> [*]
 # The help's topics, in the index's order.
+[*] -> [*]
 word define-help-topics
     16 da_new g_help_topics!
     "index" "this list" &help-index help-topic-add
@@ -20913,8 +20984,8 @@ word define-help-topics
     "api" "the words a script calls" &help-api help-topic-add
 end
 
-#help-topic [*, name | name_len] -> [* | topic]
 # The topic of the name, 0 for none.
+[*, name:ptr | name_len:int] -> [* | topic:any]
 word help-topic
     let a n in
         g_help_topics @ da_len for j in
@@ -20926,8 +20997,8 @@ word help-topic
     end
 end
 
-#help-topic-prefix [*, text | text_len] -> [* | topic]
 # The one topic whose name starts with the text, 0 for none or more.
+[*, text:ptr | text_len:int] -> [* | topic:any]
 word help-topic-prefix
     0 0
     let a n found count_ in
@@ -20939,8 +21010,8 @@ word help-topic-prefix
     end
 end
 
-#help-text [* | topic] -> [*, addr | len]
 # The topic's text (a new string): a line naming it, then its word's.
+[* | topic:ptr] -> [*, addr:ptr | len:int]
 word help-text
     let r in
         4096 strbuf_new "lev help: " strbuf_append r @ r 8 + @ strbuf_append
@@ -20950,8 +21021,8 @@ word help-text
     end
 end
 
-#help-index [* | sb] -> [* | sb]
 # The index topic's text: what lev is, the help's keys, the topics.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-index
     "LEV
 
@@ -20990,8 +21061,8 @@ TOPICS
     end
 end
 
-#help-modes [* | sb] -> [* | sb]
 # The modes topic's text, the scripts' modes' keys after it.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-modes
     "MODES
 
@@ -21014,8 +21085,8 @@ back).
     help-umodes
 end
 
-#help-umodes [* | sb] -> [* | sb]
 # The keys of the scripts' modes, under a heading each.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-umodes
     strlist_new g_umodes @ q( help-umode-name ) smap_each strlist_sort
     let sb names in
@@ -21036,12 +21107,12 @@ word help-umodes
     end
 end
 
-#help-umode-name [*, sl, name, name_len | keymap] -> [* | sl]
 # smap_each's word for help-umodes: the mode's name added to sl.
+[*, sl:ptr, name:ptr, name_len:int | keymap:any] -> [* | sl:ptr]
 word help-umode-name drop strlist_push end
 
-#help-normal [* | sb] -> [* | sb]
 # The normal topic's text: normal mode's keys, from its keymap.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-normal
     "NORMAL MODE
 
@@ -21066,8 +21137,8 @@ the place the line names: see |terminals|.  In this help, q <Esc> <CR>
 " strbuf_append
 end
 
-#help-motions [* | sb] -> [* | sb]
 # The motions topic's text: the motions and text objects, from their keymap.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-motions
     "MOTIONS
 
@@ -21084,8 +21155,8 @@ jump list: <C-o> goes back, <Tab> forward again.
     KM_MOTION help-keys
 end
 
-#help-visual [* | sb] -> [* | sb]
 # The visual topic's text: visual mode's keys, from its keymap.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-visual
     "VISUAL MODE
 
@@ -21100,8 +21171,8 @@ ends the insert (a block's yank pastes as a block).
     KM_VISUAL help-keys
 end
 
-#help-cursors [* | sb] -> [* | sb]
 # The cursors topic's text.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-cursors
     "CURSORS
 
@@ -21135,8 +21206,8 @@ or the buffer lets the others go.
 " strbuf_append
 end
 
-#help-insert [* | sb] -> [* | sb]
 # The insert topic's text: insert mode's keys (insert-key's).
+[* | sb:ptr] -> [* | sb:ptr]
 word help-insert
     "INSERT MODE
 
@@ -21169,9 +21240,9 @@ THE KEYS
     "<F1>" "this help (insert mode ends first)" help-row
 end
 
-#help-files [* | sb] -> [* | sb]
 # The files topic's text: starting lev, files, what keeps work from
 # being lost.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-files
     "FILES
 
@@ -21219,8 +21290,8 @@ COMMANDS
     "e open w up sav f cd pwd r recover mksession" help-cmds-of
 end
 
-#help-registers [* | sb] -> [* | sb]
 # The registers topic's text: the registers and the clipboard.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-registers
     "REGISTERS
 
@@ -21248,8 +21319,8 @@ COMMANDS
     "reg di y pu marks ma k delm ju" help-cmds-of
 end
 
-#help-windows [* | sb] -> [* | sb]
 # The windows topic's text: Ctrl-W's keys, the windows' commands.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-windows
     "WINDOWS AND BUFFERS
 
@@ -21292,8 +21363,8 @@ COMMANDS
     "sp vs new vne sv close hid only res vert winc windo bn bp b bf bl ls bd bw ene bufdo tabdo e" help-cmds-of
 end
 
-#help-commands [* | sb] -> [* | sb]
 # The commands topic's text: the command line, ranges, the commands.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-commands
     "COMMANDS
 
@@ -21318,8 +21389,8 @@ name lev does not know is said so.
     help-cmds
 end
 
-#opt-doc [* | id] -> [*, addr | len]
 # What the option does, for the help.
+[* | id:int] -> [*, addr:ptr | len:int]
 word opt-doc
     dup 1 == if drop "expandtab: Tab types spaces, not a tab" ret end
     dup 2 == if drop "number: the lines' numbers in a column at the left" ret end
@@ -21348,8 +21419,8 @@ word opt-doc
     drop ""
 end
 
-#help-options [* | sb] -> [* | sb]
 # The options topic's text: :set's options, with their values now.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-options
     "OPTIONS
 
@@ -21368,13 +21439,13 @@ short names (et, nu, ts ...) do as well.  Here they are as they are now.
     end
 end
 
-#help-l2 [* | sb] -> [* | sb]
 # The l2 topic's text: what lev does with L2 files, its keys and commands.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-l2
     "L2 FILES
 
 A file whose name ends in .sl is L2: lev highlights it (comments, strings,
-numbers, the keywords, the names being defined, effect comments) and knows
+numbers, the keywords, the names being defined, effects) and knows
 it as `l2 lsp` does (libs/l2lsp.sl's analysis of the file and its
 imports).  Under the windows, in normal mode, is the stack after the
 token at the cursor, as `l2 stack` follows it (:set nostack hides it).
@@ -21412,8 +21483,8 @@ COMMANDS
     "check stack doc expand fix rename extract fmt asm effect" help-cmds-of
 end
 
-#help-lsp [* | sb] -> [* | sb]
 # The language servers topic's text.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-lsp
     "LANGUAGE SERVERS
 
@@ -21466,8 +21537,8 @@ COMMANDS
     "lsp action symbols wsymbols" help-cmds-of
 end
 
-#help-terminals [* | sb] -> [* | sb]
 # The terminals topic's text: programs in windows and their commands.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-terminals
     "PROGRAMS IN WINDOWS
 
@@ -21490,8 +21561,8 @@ COMMANDS
     "term ! repl run test send docs db" help-cmds-of
 end
 
-#help-scripting [* | sb] -> [* | sb]
 # The scripting topic's text: init files, scripts' commands, an example.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-scripting
     "SCRIPTING
 
@@ -21552,9 +21623,9 @@ a script would make copies of a library, with state of their own.
 " strbuf_append
 end
 
-#help-api [* | sb] -> [* | sb]
 # The words of lev's source's section of them, each with its effect and
 # its comment.
+[* | sb:ptr] -> [* | sb:ptr]
 word help-api
     "THE WORDS A SCRIPT CALLS
 
@@ -21574,9 +21645,9 @@ scripts (lev's source lists them, tools/lev.sl).
     end
 end
 
-#api-words [*, sb, source | source_len] -> [* | sb]
 # The words of the source's section "Scripting: the words a script
-# calls": each one's name and effect, then its comment.
+# calls": each one's name and effect, then its comment (which is above the effect).
+[*, sb:ptr, source:ptr | source_len:int] -> [* | sb:ptr]
 word api-words
     lines -1 0 64 strbuf_new 0
     let sb sl hdr state desc i in
@@ -21591,17 +21662,15 @@ word api-words
                     state 0 == la ln "#  Scripting: the words a script calls" starts_with? and if 1 state! end
                     state 2 == div not and if
                         la ln "word " starts_with? hdr 0 >= and if
-                            sb sl hdr strlist_get desc strbuf_str api-entry drop
+                            sb la 5 + ln 5 - first-word sl hdr strlist_get desc strbuf_str api-entry drop
                             -1 hdr!
                         end
-                        la ln "# " starts_with? hdr 0 >= and if
+                        la ln "# " starts_with? if
                             desc strbuf_len if desc 32 strbuf_append_char drop end
                             desc la 2 + ln 2 - strbuf_append drop
                         end
-                        ln 1 > and-if la u8@ 35 == la 1 + u8@ 32 != and end if
-                            i hdr! desc strbuf_reset drop
-                        end
-                        ln 0 == if -1 hdr! end
+                        la ln "[*" starts_with? if i hdr! end
+                        ln 0 == if -1 hdr! desc strbuf_reset drop end
                     end
                 end
             end
@@ -21612,18 +21681,14 @@ word api-words
     end
 end
 
-#api-entry [*, sb, header, header_len, comment | comment_len] -> [* | sb]
-# A script word's lines: its name and effect (from its header comment),
-# then its comment, indented.
+# A script word's lines: its name and effect, then its comment, indented.
+[*, sb:ptr, name:ptr, name_len:int, effect:ptr, effect_len:int, comment:ptr | comment_len:int] -> [* | sb:ptr]
 word api-entry
-    let sb ha hn da dn in
-        ha 1 + hn 1 - first-word
-        let na nn in
-            sb "@" na nn help-anchor
-            na nn ha nn + 2 + hn nn - 2 - 0 max help-row
-            dn if 6 sb-spaces da dn 6 help-wrap end
-            drop
-        end
+    let sb na nn ea en da dn in
+        sb "@" na nn help-anchor
+        na nn ea en help-row
+        dn if 6 sb-spaces da dn 6 help-wrap end
+        drop
         sb
     end
 end
@@ -21632,8 +21697,8 @@ end
 #  Help: looking up, showing, closing
 # ---------------------------------------------------------------------------
 
-#help-anchor-in [*, topic, key | key_len] -> [* | line]
 # The line of the topic's text the key is on (help-anchor's), -1 for none.
+[*, topic:ptr, key:ptr | key_len:int] -> [* | line:any]
 word help-anchor-in
     let r a n in
         r 0 == if -1 ret end
@@ -21644,8 +21709,8 @@ word help-anchor-in
     end
 end
 
-#help-try [*, topic, key | key_len] -> [*, topic | line]
 # The topic and the key's line in it; 0 0 when it has no such line.
+[*, topic:ptr, key:ptr | key_len:int] -> [*, topic:ptr | line:any]
 word help-try
     let r a n in
         r a n help-anchor-in
@@ -21654,9 +21719,9 @@ word help-try
     end
 end
 
-#help-try-enc [*, key | key_len] -> [*, topic | line]
 # The listing with the line of the keymap's key (keys-enc's): normal
 # mode's, else the motions', else visual mode's; 0 0 for none.
+[*, key:ptr | key_len:int] -> [*, topic:any | line:any]
 word help-try-enc
     "k" 2swap str_cat
     let ka kn in
@@ -21667,16 +21732,16 @@ word help-try-enc
     end
 end
 
-#help-try-keys [*, notation | notation_len] -> [*, topic | line]
 # The listing with the line of the keys (help-try-enc); 0 0 for none.
+[*, notation:ptr | notation_len:int] -> [*, topic:any | line:any]
 word help-try-keys
     key-enc-of
     let ea en in ea en help-try-enc ea en str_free end
 end
 
-#help-try-twice [*, notation | notation_len] -> [*, topic | line]
 # For keys whose last two are the same (dd, gUU: an operator on lines): the
 # listing with the line of the keys without the last one; 0 0 for none.
+[*, notation:ptr | notation_len:int] -> [*, topic:any | line:any]
 word help-try-twice
     parse-keys
     let ks in
@@ -21692,9 +21757,9 @@ word help-try-twice
     end
 end
 
-#help-try-name [*, topic_name, topic_name_len, prefix, prefix_len, name | name_len] -> [*, topic | line]
 # The topic and the line of the name after the prefix (: a command, @ a
 # script's word); 0 0 for none.
+[*, topic_name:ptr, topic_name_len:int, prefix:ptr, prefix_len:int, name:ptr | name_len:int] -> [*, topic:any | line:any]
 word help-try-name
     let ta tn pa pn a n in
         pa pn a n str_cat
@@ -21705,11 +21770,11 @@ word help-try-name
     end
 end
 
-#help-find [*, name | name_len] -> [*, topic | line]
 # What :help NAME shows, and the line to show: a topic (none: the index),
 # a key of normal mode, a motion, a key of visual mode, :NAME a command, a
 # script's word, the start of a topic's name, an operator twice (dd: d's
 # line); 0 0 for none.
+[*, name:ptr | name_len:int] -> [*, topic:any | line:any]
 word help-find
     let a n in
         n 0 == if "index" help-topic 0 ret end
@@ -21728,9 +21793,9 @@ word help-find
     end
 end
 
-#help-take-window [*] -> [*]
 # The help's window made the current one: the one showing the help, else
 # the current window (what it shows kept, for help-close).
+[*] -> [*]
 word help-take-window
     cbuf help? if ret end
     g_help_win @ dup g_wins @ swap da_find 0 >= if
@@ -21744,9 +21809,9 @@ word help-take-window
     g_win @ g_help @ win-show
 end
 
-#help-show [*, topic | line] -> [*]
 # The topic in the help's window, its line at the window's top with the
 # cursor on it.
+[*, topic:ptr | line:int] -> [*]
 word help-show
     let r l in
         r help-text
@@ -21765,9 +21830,9 @@ word help-show
     end
 end
 
-#help-open [*, name | name_len] -> [*]
 # :help NAME (help-find's), or the search of all of the help for the words
 # when it is no name; the topic shown before is kept for Ctrl-O.
+[*, name:ptr | name_len:int] -> [*]
 word help-open
     let a n in
         a n help-find
@@ -21779,8 +21844,8 @@ word help-open
     end
 end
 
-#help-forget-jumps [*] -> [*]
 # The jump list's places in the help taken out of it.
+[*] -> [*]
 word help-forget-jumps
     jump-count
     while dup 0 > do
@@ -21801,9 +21866,9 @@ word help-forget-jumps
     jump-count g_jidx!
 end
 
-#help-close [*] -> [*]
 # q in the help: the window shows what it showed before, its cursor and its
 # view as they were (else the first buffer).
+[*] -> [*]
 word help-close
     help-forget-jumps
     g_hf_at @ 0 >= if g_msg @ strbuf_reset drop -1 g_hf_at! end
@@ -21817,16 +21882,16 @@ word help-close
     g_win @ g_bufs @ 0 da_get win-show
 end
 
-#link-byte? [* | byte] -> [* | flag]
 # Whether the byte goes on a link's name: a letter, a digit, - or _.
+[* | byte:int] -> [* | bool]
 word link-byte?
     let c in
         c is? [97..122 | 65..90 | 48..57 | 45 | 95]
     end
 end
 
-#link-at [*, addr, len | i] -> [* | n]
 # The length of the link (|NAME|) that starts at i, 0 for none.
+[*, addr:ptr, len:int | i:int] -> [* | n:int]
 word link-at
     let a n i in
         i n < and-if a i + u8@ 124 == end not if 0 ret end
@@ -21839,9 +21904,9 @@ word link-at
     end
 end
 
-#help-link-here [*] -> [*, addr | len]
 # The name of the link at the cursor, else of its line's first (a new
 # string, "" for none).
+[*] -> [*, addr:ptr | len:int]
 word help-link-here
     cline ltext cpos cline lstart - -1 -1 0
     let a n col first here i in
@@ -21864,9 +21929,9 @@ word help-link-here
     end
 end
 
-#help-follow [*] -> [*]
 # Enter in the help: the topic of the link at the cursor (or of its line's
 # first).
+[*] -> [*]
 word help-follow
     help-link-here
     let a n in
@@ -21876,9 +21941,9 @@ word help-follow
     end
 end
 
-#help-next-link [* | dir] -> [*]
 # Tab (1) and Shift-Tab (-1) in the help: the cursor to the next link, or
 # to the one before (round the text's end).
+[* | dir:int] -> [*]
 word help-next-link
     ctb tb_text cpos -1
     let dir a n p found in
@@ -21896,9 +21961,9 @@ word help-next-link
     end
 end
 
-#help-back [*] -> [*]
 # Ctrl-O in the help: the topic shown before, the cursor where it was, or the
 # search's list.
+[*] -> [*]
 word help-back
     g_help_hist @ da_len 2 < if "no topic to go back to" say ret end
     g_help_hist @ da_pop swap da_pop
@@ -21911,11 +21976,11 @@ word help-back
     end
 end
 
-#help-key [* | key] -> [* | done]
 # A key in the help, in normal mode with nothing half typed: q (unless a
 # macro is being recorded) and Esc close it, Enter follows a link, Tab and
 # Shift-Tab go to the links, Ctrl-O back, / ? n N search (1 when it was one
 # of those).
+[* | key:int] -> [* | done:int]
 word help-key
     let k in
         k 113 == g_macro @ not and k TUI_KEY_ESC == or if help-close 1 ret end
@@ -21927,9 +21992,9 @@ word help-key
     end
 end
 
-#help-guard [*] -> [*]
 # After a key: the help is not edited (insert mode left, its changes
 # undone).
+[*] -> [*]
 word help-guard
     g_help @ 0 == if ret end
     cbuf help? not if ret end
@@ -21940,9 +22005,9 @@ word help-guard
     "the help is not for editing (q closes it)" say-err
 end
 
-#help-heading? [*, addr | len] -> [* | flag]
 # Whether a line of the help is a heading: from its first column, capitals
 # and no small letters.
+[*, addr:ptr | len:int] -> [* | bool]
 word help-heading?
     0 0
     let a n caps i in
@@ -21958,9 +22023,9 @@ word help-heading?
     end
 end
 
-#help-hl [*, addr | len] -> [*]
 # Classes a line of the help's bytes into g_hl, as hl-line does an L2
 # line's: a heading, a listing's keys or command, the links.
+[*, addr:ptr | len:int] -> [*]
 word help-hl
     let a n in
         g_hl @ strbuf_reset n 0 strbuf_pad_to drop
@@ -22059,8 +22124,8 @@ import lev_learn.sl
 #  Running
 # ---------------------------------------------------------------------------
 
-#lev-init [*] -> [*]
 # The editor's state, before any file.
+[*] -> [*]
 word lev-init
     8 da_new g_bufs!
     5000 g_term_wait! dbg-init lv-init
@@ -22106,9 +22171,9 @@ word lev-init
     lsp-init
 end
 
-#plus-arg [*, addr | len] -> [*]
 # An argument after its +: a line (+N), the last (+), a search (+/PAT),
 # else a command (+CMD).
+[*, addr:ptr | len:int] -> [*]
 word plus-arg
     let a n in
         n 0 == if 0 g_first! ret end
@@ -22118,9 +22183,9 @@ word plus-arg
     end
 end
 
-#stdin-buf [*] -> [* | buf]
 # lev -: a buffer of what stdin gives (no file: :w FILE writes it), the
 # keys read from the terminal after it.
+[*] -> [* | buf:ptr]
 word stdin-buf
     0 fd_read_all ignore 2dup tb_from
     let a n tb in a n str_free tb end
@@ -22131,9 +22196,9 @@ word stdin-buf
     "/dev/tty" O_RDWR 0 open_file dup 0 >= if dup 0 syscall.dup2 drop close ignore else drop end
 end
 
-#start-layout [*] -> [*]
 # After the init script and the session: the files' windows (-o -O -p),
 # then +N, +/PAT and the -c commands, in the first file's window.
+[*] -> [*]
 word start-layout
     g_session @ 0 == g_argbufs @ da_len 1 > and if
         g_layout @ 1 == g_layout @ 2 == or if
@@ -22157,8 +22222,8 @@ word start-layout
     g_startcmds @ strlist_len for j in j g_startcmds @ swap strlist_get ex-run end
 end
 
-#lev-open [* | files] -> [*]
 # A buffer for each file (an empty one for none), the first in a window.
+[* | files:ptr] -> [*]
 word lev-open
     let files in
         8 da_new g_argbufs!
@@ -22178,15 +22243,15 @@ word lev-open
     end
 end
 
-#lev-fault [* | sig] -> [*]
 # A fault without a terminal: as on one (rec-crash), then lev ends with
 # the signal (sent again, as __tui_on_crash does).
+[* | sig:int] -> [*]
 word lev-fault rec-crash dup signal_default drop raise drop end
 callback void lev-fault(int sig)
 
-#run-headless [*, rows, cols, keys | keys_len] -> [*]
 # The keys on a screen of that size, without a terminal (each part
 # between newlines read on its own), then the screen printed.
+[*, rows:int, cols:int, keys:ptr | keys_len:int] -> [*]
 word run-headless
     let r c ka kn in
         r c tui_screen_new g_scr!
@@ -22224,8 +22289,8 @@ word run-headless
     end
 end
 
-#on-key [* | key] -> [*]
 # A key from the terminal (the loop calls it).
+[* | key:int] -> [*]
 word on-key
     dup TUI_KEY_RESIZE == if drop g_scr @ tui_term_size tui_screen_resize draw g_scr @ tui_render ret end
     # (the terminal gone, maybe before its SIGHUP: as for that)
@@ -22238,8 +22303,8 @@ word on-key
     tui_pending 0 == if draw g_scr @ tui_render end
 end
 
-#run-tui [*] -> [*]
 # The editor on the terminal until it quits.
+[*] -> [*]
 word run-tui
     tui_init not if "lev: cannot use the terminal" eputs 1 exit end
     tui_term_size tui_screen_new g_scr!
@@ -22274,8 +22339,8 @@ end
 # lev --help
 const LEV_USAGE "usage: lev [OPTIONS] [+LINE|+/PAT|+CMD] [FILE|DIR|-]...\n       lev --screen ROWSxCOLS --keys KEYS [FILE...]\n\n-u INIT: the script evaluated at start (NONE: none; by default\n  ~/.config/lev/init.sl and plugins/*.sl, on a terminal)\n-S SESSION: the session (from :mksession) made again, after INIT\n-c CMD: the : command run once the files are open (more than one: in turn)\n+LINE, + (the last line), +/PAT (its first match), +CMD (as -c CMD)\n-R: the files read-only (:w refuses, :w! writes)\n-o, -O, -p: a window for each file, one above another, side by side, or a\n  tab page each\n-: a buffer of what stdin gives (the keys then from the terminal)\nDIR: a listing of the directory (Enter opens, - goes up)\n--: what follows are files\n--compiler PATH: the compiler that checks L2 files (the tree's l2s by default)\n\nIn lev, :help (or F1) is the help: the modes, the keys, the commands,\nscripting."
 
-#parse-screen [*, addr | len] -> [*, rows, cols | ok]
 # ROWSxCOLS.
+[*, addr:ptr | len:int] -> [*, rows:int, cols:int | ok:bool]
 word parse-screen
     120 split_char
     let parts in

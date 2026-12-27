@@ -2,7 +2,7 @@
 # its bytes are in the program.
 import stdlib.sl
 
-#last [*] -> [* | c]
+[*] -> [* | c:int]
 word last "hello" + 1 - u8@ end
 
 word main

@@ -347,27 +347,27 @@ global rc.size          # the symbol's size
 
 # ---- Small tools -------------------------------------------------------------
 
-#lk-z [* | n:int] -> [* | addr:ptr]
 # A zeroed block of n bytes (halloc's).
+[* | n:int] -> [* | addr:ptr]
 word lk-z
     dup halloc dup rot memzero
 end
 
-#lk-al [*, x:int | a] -> [* | y]
 # x rounded up to a multiple of a (a power of 2; 0 and 1 leave it).
+[*, x:int | a:int] -> [* | y:int]
 word lk-al
     dup 2 < if drop ret end
     1 - dup rot + swap bnot band
 end
 
-#lk-hold [* | addr:ptr] -> [* | addr:ptr]
 # The block freed when the link ends.
+[* | addr:ptr] -> [* | addr:ptr]
 word lk-hold
     lk-keep @ vec-add lk-keep @ swap vec-at over !
 end
 
-#lk-cstring [*, addr:ptr | n:int] -> [* | cstr:ptr]
 # A copy with a NUL after it, freed when the link ends.
+[*, addr:ptr | n:int] -> [* | cstr:ptr]
 word lk-cstring
     let a n in
         n 1 + lk-z lk-hold
@@ -375,8 +375,8 @@ word lk-cstring
     end
 end
 
-#vec-new [* | rs:int] -> [* | v:LkVec]
 # An empty vector of records of rs bytes.
+[* | rs:int] -> [* | v:LkVec]
 word vec-new
     let rs in
         32 halloc
@@ -387,8 +387,8 @@ word vec-new
     end
 end
 
-#vec-grow [* | v:LkVec] -> [*]
 # Twice the room.
+[* | v:LkVec] -> [*]
 word vec-grow
     let v:LkVec in
         v.room@ 2 * v.rsize@ * lk-z
@@ -399,8 +399,8 @@ word vec-grow
     end
 end
 
-#vec-add [* | v:LkVec] -> [* | i:int]
 # A zeroed record added at the end: its index.
+[* | v:LkVec] -> [* | i:int]
 word vec-add
     let v:LkVec in
         v.n@ v.room@ >= if v vec-grow end
@@ -409,27 +409,27 @@ word vec-add
     end
 end
 
-#vec-at [*, v:LkVec | i:int] -> [* | addr:ptr]
 # The record's address.
+[*, v:LkVec | i:int] -> [* | addr:ptr]
 word vec-at over LkVec.rsize@ * swap LkVec.data@ + end
 
-#vec-n [* | v:LkVec] -> [* | n:int]
 # How many records.
+[* | v:LkVec] -> [* | n:int]
 word vec-n LkVec.n@ end
 
-#vec-empty [* | v:LkVec] -> [*]
 # Its records dropped.
+[* | v:LkVec] -> [*]
 word vec-empty 0 LkVec.n! end
 
-#vec-drop [* | v:LkVec] -> [*]
 # The vector's memory freed (0: nothing).
+[* | v:LkVec] -> [*]
 word vec-drop
     dup 0 == if drop ret end
     dup LkVec.data@ hfree hfree
 end
 
-#buf-put [*, v:LkVec, addr:ptr | n:int] -> [* | off:int]
 # The bytes appended to the byte vector: where they start.
+[*, v:LkVec, addr:ptr | n:int] -> [* | off:int]
 word buf-put
     let v:LkVec a n in
         while v.n@ n + v.room@ > do v vec-grow end
@@ -439,8 +439,8 @@ word buf-put
     end
 end
 
-#buf-zeros [*, v:LkVec | n:int] -> [* | off:int]
 # n zero bytes appended: where they start.
+[*, v:LkVec | n:int] -> [* | off:int]
 word buf-zeros
     let v:LkVec n in
         while v.n@ n + v.room@ > do v vec-grow end
@@ -449,8 +449,8 @@ word buf-zeros
     end
 end
 
-#buf-str [*, v:LkVec, addr:ptr | n:int] -> [* | off:int]
 # The text and a NUL appended: where it starts.
+[*, v:LkVec, addr:ptr | n:int] -> [* | off:int]
 word buf-str
     let v a n in
         v a n buf-put
@@ -458,18 +458,18 @@ word buf-str
     end
 end
 
-#buf-ptr [*, v:LkVec | off:int] -> [* | addr:ptr]
 # The address of the byte at off.
+[*, v:LkVec | off:int] -> [* | addr:ptr]
 word buf-ptr swap LkVec.data@ + end
 
 # ---- Messages ------------------------------------------------------------------
 
-#msg [*, addr:ptr | n:int] -> [*]
 # Text added to the message being made.
+[*, addr:ptr | n:int] -> [*]
 word msg lk-msg @ -rot buf-put drop end
 
-#msg-dec [* | x:int] -> [*]
 # A number added to the message, in decimal.
+[* | int] -> [*]
 word msg-dec
     dup 0 < if "-" msg neg end
     32 lk-z
@@ -488,37 +488,37 @@ word msg-dec
     end
 end
 
-#msg-out [*] -> [*]
 # The message and a newline on stderr; a new message starts.
+[*] -> [*]
 word msg-out
     "\n" msg
     2 lk-msg @ @ lk-msg @ vec-n write-all
     lk-msg @ vec-empty
 end
 
-#msg-error [*] -> [*]
 # "[error] link: " starts a message of an error, which fails the link.
+[*] -> [*]
 word msg-error
     lk-msg @ vec-empty
     "[error] link: " msg
     1 lk-err+!
 end
 
-#lk-error [*, addr:ptr | n:int] -> [*]
 # An error of the link, said.
+[*, addr:ptr | n:int] -> [*]
 word lk-error msg-error msg msg-out end
 
-#lk-unsupported [*, addr:ptr | n:int] -> [*]
 # What the own linker cannot link: the reason kept (lk-why), the link
 # stopped; ld or cc may link it instead.
+[*, addr:ptr | n:int] -> [*]
 word lk-unsupported
     lk-unsup @ if 2drop ret end
     lk-cstring lk-why!
     1 lk-unsup!
 end
 
-#lk-unsupported-n [*, addr:ptr, n:int | x:int] -> [*]
 # lk-unsupported with a number after the text.
+[*, addr:ptr, n:int | int] -> [*]
 word lk-unsupported-n
     lk-msg @ vec-empty
     -rot msg msg-dec
@@ -526,8 +526,8 @@ word lk-unsupported-n
     lk-msg @ vec-empty
 end
 
-#lk-unsupported-s [*, addr:ptr, n:int, name:ptr | name-n:int] -> [*]
 # lk-unsupported with a name after the text.
+[*, addr:ptr, n:int, name:ptr | name-n:int] -> [*]
 word lk-unsupported-s
     lk-msg @ vec-empty
     2swap msg msg
@@ -535,20 +535,20 @@ word lk-unsupported-s
     lk-msg @ vec-empty
 end
 
-#lk-cc? [*] -> [* | flag:flag]
 # The C compiler links the program when the own linker cannot (--libc),
 # with libraries and directories of its own (libgcc's, libstdc++'s).
+[*] -> [* | bool]
 word lk-cc? lk-libc @ lk-kind @ 0 == and end
 
-#lk-bad? [*] -> [* | flag:flag]
 # The link has failed or stopped.
+[*] -> [* | bool]
 word lk-bad? lk-err @ 0 != lk-unsup @ or end
 
 # ---- Files -----------------------------------------------------------------------
 
-#lk-map [* | cpath:ptr] -> [*, addr:ptr | n:int]
 # The file mapped read-only (unmapped when the link ends); 0 0 when it
 # cannot be read or is empty.
+[* | cpath:ptr] -> [*, addr:ptr | n:int]
 word lk-map
     0 0 syscall.open
     dup 0 < if drop 0 0 ret end
@@ -566,12 +566,12 @@ word lk-map
     end
 end
 
-#lk-there? [* | cpath:ptr] -> [* | flag:flag]
 # The file exists.
+[* | cpath:ptr] -> [* | bool]
 word lk-there? 0 syscall.access 0 == end
 
-#lk-path [*, dir:ptr, dn:int, name:ptr | nn:int] -> [* | cpath:ptr]
 # dir/name, a C string freed when the link ends.
+[*, dir:ptr, dn:int, name:ptr | nn:int] -> [* | cpath:ptr]
 word lk-path
     let d dn a n in
         dn n + 2 + lk-z lk-hold
@@ -581,8 +581,8 @@ word lk-path
     end
 end
 
-#lk-cstring-n [* | cstr:ptr] -> [*, addr:ptr | n:int]
 # The C string as text.
+[* | cstr:ptr] -> [*, addr:ptr | n:int]
 word lk-cstring-n dup strlen end
 
 # ---- ELF records -------------------------------------------------------------------
@@ -619,44 +619,44 @@ const LK_DATA 23
 const LK_BSS 24
 const LK_NOS 25
 
-#vec-text [*, v:LkVec | i:int] -> [*, addr:ptr | n:int]
 # The vector's text i.
+[*, v:LkVec | i:int] -> [*, addr:ptr | n:int]
 word vec-text vec-at as LkText dup LkText.a@ swap LkText.n@ end
 
-#lk-obj [* | oi:int] -> [* | o:LkObj]
 # The object's record.
+[* | oi:int] -> [* | o:LkObj]
 word lk-obj lk-objs @ swap vec-at end
 
-#lk-g [* | g:int] -> [* | gs:LkSym]
 # The global symbol's record.
+[* | g:int] -> [* | gs:LkSym]
 word lk-g lk-syms @ swap vec-at end
 
-#lk-so [* | si:int] -> [* | s:LkSo]
 # The shared library's record.
+[* | si:int] -> [* | s:LkSo]
 word lk-so lk-sos @ swap vec-at end
 
-#lk-os [* | k:int] -> [* | os:LkOsec]
 # The output section's record.
+[* | k:int] -> [* | os:LkOsec]
 word lk-os lk-osec @ swap vec-at end
 
-#lk-shdr [*, o:LkObj | k:int] -> [* | sh:ElfShdr]
 # The object's section header k.
+[*, o:LkObj | k:int] -> [* | sh:ElfShdr]
 word lk-shdr swap LkObj.shdrs@ swap ElfShdr.[] end
 
-#lk-sym [*, o:LkObj | k:int] -> [* | sym:ElfSym]
 # The object's symbol k.
+[*, o:LkObj | k:int] -> [* | sym:ElfSym]
 word lk-sym swap LkObj.syms@ swap ElfSym.[] end
 
-#lk-sym-name [*, o:LkObj | sym:ElfSym] -> [*, addr:ptr | n:int]
 # The symbol's name.
+[*, o:LkObj | sym:ElfSym] -> [*, addr:ptr | n:int]
 word lk-sym-name ElfSym.name@ swap LkObj.symstr@ + dup strlen end
 
-#lk-sec-name [*, o:LkObj | sh:ElfShdr] -> [*, addr:ptr | n:int]
 # The section's name.
+[*, o:LkObj | sh:ElfShdr] -> [*, addr:ptr | n:int]
 word lk-sec-name ElfShdr.name@ swap LkObj.shstr@ + dup strlen end
 
-#lk-starts? [*, addr:ptr, n:int, paddr:ptr | pn:int] -> [* | flag:flag]
 # The text starts with the prefix.
+[*, addr:ptr, n:int, paddr:ptr | pn:int] -> [* | bool]
 word lk-starts?
     let a n p pn in
         n pn < if 0 ret end
@@ -664,15 +664,15 @@ word lk-starts?
     end
 end
 
-#lk-gfind [*, addr:ptr | n:int] -> [* | g:int]
 # The global symbol of the name, -1 when there is none.
+[*, addr:ptr | n:int] -> [* | g:int]
 word lk-gfind
     lk-smap @ -rot smap_find
     if 1 - else drop -1 end
 end
 
-#lk-gsym [*, addr:ptr | n:int] -> [* | g:int]
 # The global symbol of the name, made when there is none.
+[*, addr:ptr | n:int] -> [* | g:int]
 word lk-gsym
     let a n in
         a n lk-gfind
@@ -689,21 +689,21 @@ word lk-gsym
     end
 end
 
-#lk-gflag [*, g:int | bits:int] -> [*]
 # Flags set on the global symbol.
+[*, g:int | bits:int] -> [*]
 word lk-gflag
     swap lk-g LkSym.flags.addr dup @ rot bor !
 end
 
-#lk-g? [*, g:int | bits:int] -> [* | flag:flag]
 # The global symbol has one of the flags.
+[*, g:int | bits:int] -> [* | bool]
 word lk-g? swap lk-g LkSym.flags@ band 0 != end
 
 # ---- Inputs ------------------------------------------------------------------------
 
-#lk-elf? [*, addr:ptr, n:int | type:int] -> [* | flag:flag]
 # An ELF64 little-endian x86-64 file of the type (1 an object, 3 a shared
 # library), its section headers in it.
+[*, addr:ptr, n:int | type:int] -> [* | bool]
 word lk-elf?
     let a:ElfHdr n t in
         n 64 < if 0 ret end
@@ -714,21 +714,21 @@ word lk-elf?
     end
 end
 
-#lk-bad-input [*, cname:ptr, addr:ptr | n:int] -> [*]
 # The input named cannot be linked: an error saying why.
+[*, cname:ptr, addr:ptr | n:int] -> [*]
 word lk-bad-input
     let c a n in
         msg-error c lk-cstring-n msg ": " msg a n msg msg-out
     end
 end
 
-#lk-dropped? [*, o | k:int] -> [* | flag:flag]
 # The object's section is left out (a COMDAT group already linked).
+[*, o:LkObj | k:int] -> [* | bool]
 word lk-dropped? swap LkObj.places@ swap LkPlace.[] LkPlace.osec@ -1 == end
 
-#lk-obj-groups [* | oi:int] -> [*]
 # The object's COMDAT groups: those linked already (by signature) left
 # out, their sections dropped.
+[* | oi:int] -> [*]
 word lk-obj-groups
     lk-obj
     let o:LkObj in
@@ -767,9 +767,9 @@ word lk-obj-groups
     end
 end
 
-#lk-gdef [*, g:int, oi:int | sym:ElfSym] -> [*]
 # The object's symbol (a global one) entered as the global symbol's
 # definition, or as a reference to it.
+[*, g:int, oi:int | sym:ElfSym] -> [*]
 word lk-gdef
     let g oi s:ElfSym in
         s.shndx@ s.info@ g lk-g
@@ -817,8 +817,8 @@ word lk-gdef
     end
 end
 
-#lk-obj-syms [* | oi:int] -> [*]
 # The object's global symbols entered (lk-gdef); its locals' globals -1.
+[* | oi:int] -> [*]
 word lk-obj-syms
     dup lk-obj
     let oi o:LkObj in
@@ -847,9 +847,9 @@ word lk-obj-syms
     end
 end
 
-#lk-add-obj [*, addr:ElfHdr, n:int | cname:ptr] -> [*]
 # An object (its bytes): its sections and symbols read, its global
 # symbols entered.
+[*, addr:ElfHdr, n:int | cname:ptr] -> [*]
 word lk-add-obj
     let a:ElfHdr n nm in
         a n 1 lk-elf? not if nm "not an x86-64 ELF object" lk-bad-input ret end
@@ -885,8 +885,8 @@ word lk-add-obj
     end
 end
 
-#lk-atoi [*, addr:ptr | n:int] -> [* | x:int]
 # The decimal number the text starts with.
+[*, addr:ptr | n:int] -> [* | int]
 word lk-atoi
     let a n in
         0 0
@@ -900,9 +900,9 @@ word lk-atoi
     end
 end
 
-#lk-add-ar [*, addr:ptr, n:int | cname:ptr] -> [*]
 # An archive: its index read; its members are loaded as they are needed
 # (lk-pull).
+[*, addr:ptr, n:int | cname:ptr] -> [*]
 word lk-add-ar
     let a n nm in
         n 68 < if ret end
@@ -924,8 +924,8 @@ word lk-add-ar
     end
 end
 
-#lk-ar-member [*, ai:int | off:int] -> [* | n:int]
 # The archive's member at the offset loaded: 1, or 0 when it was already.
+[*, ai:int | off:int] -> [* | n:int]
 word lk-ar-member
     let ai off in
         lk-ars @ ai vec-at as LkAr
@@ -951,9 +951,9 @@ word lk-ar-member
     end
 end
 
-#lk-ar-pull [* | ai:int] -> [* | n:int]
 # The archive's members that define a symbol still undefined (referred to
 # not weakly) loaded: how many.
+[* | ai:int] -> [* | n:int]
 word lk-ar-pull
     let ai in
         0 0 lk-ars @ ai vec-at as LkAr LkAr.names@
@@ -977,8 +977,8 @@ word lk-ar-pull
     end
 end
 
-#lk-pull [*] -> [*]
 # The archives' members loaded until none is needed.
+[*] -> [*]
 word lk-pull
     begin
         0 0
@@ -992,10 +992,10 @@ word lk-pull
     again
 end
 
-#lk-add-so [*, addr:ptr, n:int, name:ptr | name-n:int] -> [*]
 # A shared library: its dynamic symbols read (those it defines in
 # lk-sodefs, those it needs in lk-soundefs); its DT_NEEDED name its
 # DT_SONAME, else the name given.
+[*, addr:ptr, n:int, name:ptr | name-n:int] -> [*]
 word lk-add-so
     let a n na nn in
         a as ElfHdr dup ElfHdr.shoff@ a + swap ElfHdr.shnum@ 0
@@ -1073,20 +1073,20 @@ word lk-add-so
     end
 end
 
-#lk-ws? [* | c:int] -> [* | flag:flag]
 # A blank of a linker script.
+[* | c:int] -> [* | bool]
 word lk-ws? dup 32 == over 9 == or over 10 == or swap 13 == or end
 
-#lk-word-char? [* | c:int] -> [* | flag:flag]
 # A character of a linker script's word (a name or a file).
+[* | c:int] -> [* | bool]
 word lk-word-char?
     dup lk-ws? not over '(' != and over ')' != and over ',' != and over '{' != and
     over '}' != and over ';' != and swap '=' != and
 end
 
-#lk-script-tokens [*, addr:ptr | n:int] -> [* | v]
 # A linker script's words and parentheses (16 bytes each: address and
 # length), its comments, blanks and commas left out.
+[*, addr:ptr | n:int] -> [* | v:LkVec]
 word lk-script-tokens
     let a n in
         16 vec-new 0
@@ -1122,8 +1122,8 @@ word lk-script-tokens
     end
 end
 
-#lk-tok= [*, v, i:int, addr:ptr | n:int] -> [* | flag:flag]
 # The script's token i is the text (none past the end).
+[*, v:LkVec, i:int, addr:ptr | n:int] -> [* | bool]
 word lk-tok=
     let v i a n in
         i v vec-n >= if 0 ret end
@@ -1131,11 +1131,11 @@ word lk-tok=
     end
 end
 
-#lk-script [*, addr:ptr, n:int, cname:ptr | depth:int] -> [*]
 # A linker script of inputs, as the C library's libc.so and libm.so are
 # (GROUP, INPUT, AS_NEEDED; SEARCH_DIR's directories added; OUTPUT_FORMAT
 # and OUTPUT_ARCH read past): its files linked; any other command is
 # beyond the own linker.
+[*, addr:ptr, n:int, cname:ptr | depth:int] -> [*]
 word lk-script
     let a n nm depth in
         a n lk-script-tokens 64 lk-z 0 0
@@ -1183,9 +1183,9 @@ word lk-script
     end
 end
 
-#lk-script-input [*, addr:ptr, n:int | depth:int] -> [*]
 # A file a linker script names: -lNAME, a path, or a name in the current
 # directory, else in the library directories (as ld looks for it).
+[*, addr:ptr, n:int | depth:int] -> [*]
 word lk-script-input
     let a n depth in
         a u8@ '/' == a n "-l" lk-starts? or if a n depth lk-arg-input ret end
@@ -1196,9 +1196,9 @@ word lk-script-input
     end
 end
 
-#lk-input [*, cpath:ptr, name:ptr, name-n:int | depth:int] -> [*]
 # A file linked by what it holds: an object, an archive, a shared library
 # (DT_NEEDED the name unless it has a DT_SONAME) or a linker script.
+[*, cpath:ptr, name:ptr, name-n:int | depth:int] -> [*]
 word lk-input
     let p na nn depth in
         depth 8 > if "linker scripts nested too deep" lk-unsupported ret end
@@ -1215,14 +1215,14 @@ word lk-input
     end
 end
 
-#lk-default-dirs [*] -> [*, addr:ptr | n:int]
 # The system's library directories, as ld searches them on x86-64.
+[*] -> [*, addr:ptr | n:int]
 word lk-default-dirs
     "/usr/local/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:/usr/local/lib64:/lib64:/usr/lib64:/usr/local/lib:/lib:/usr/lib"
 end
 
-#lk-add-dirs [*, addr:ptr | n:int] -> [*]
 # The directories (separated by colons) added to where -l looks.
+[*, addr:ptr | n:int] -> [*]
 word lk-add-dirs
     let a n in
         0
@@ -1242,8 +1242,8 @@ word lk-add-dirs
     end
 end
 
-#lk-find [*, name:ptr | n:int] -> [* | cpath:ptr]
 # The file in the first -L or system directory that has it; 0: none.
+[*, name:ptr | n:int] -> [* | cpath:ptr]
 word lk-find
     let a n in
         0
@@ -1260,9 +1260,9 @@ word lk-find
     end
 end
 
-#lk-lib [*, addr:ptr, n:int | depth:int] -> [*]
 # -l's library linked: NAME's libNAME.so (not after -Bstatic), else
 # libNAME.a, in each directory in turn; :FILE's FILE.
+[*, addr:ptr, n:int | depth:int] -> [*]
 word lk-lib
     let a n depth in
         a u8@ ':' == if
@@ -1303,9 +1303,9 @@ word lk-lib
     end
 end
 
-#lk-arg-input [*, addr:ptr, n:int | depth:int] -> [*]
 # An input named in a linker script or on the command line: -lNAME, or a
 # file's path.
+[*, addr:ptr, n:int | depth:int] -> [*]
 word lk-arg-input
     let a n depth in
         a n "-l" lk-starts? if a 2 + n 2 - depth lk-lib ret end
@@ -1315,12 +1315,12 @@ end
 
 # ---- Symbols ------------------------------------------------------------------------
 
-#lk-linker-sym [*, addr:ptr | n:int] -> [* | code:int]
 # The symbol the link defines by that name (1 _GLOBAL_OFFSET_TABLE_, 2
 # _DYNAMIC, 3 __dso_handle, 4 the ELF header, 5 6 .init_array's start and
 # end, 7 8 .fini_array's, 9 the end of .bss, 10 of .data, 11 .bss's
 # start, 12 the end of .text, 13 the TLS segment's start; from 16 on
 # lk-sec-sym's); 0: none.
+[*, addr:ptr | n:int] -> [* | code:int]
 word lk-linker-sym
     let a n in
         a n "_GLOBAL_OFFSET_TABLE_" streq if 1 ret end
@@ -1341,8 +1341,8 @@ word lk-linker-sym
     end
 end
 
-#lk-sec-named? [*, oi:int, k:int, addr:ptr | n:int] -> [* | flag:flag]
 # The object's section is loaded and has the name.
+[*, oi:int, k:int, addr:ptr | n:int] -> [* | bool]
 word lk-sec-named?
     let oi k a n in
         oi lk-obj k lk-dropped? if 0 ret end
@@ -1354,8 +1354,8 @@ word lk-sec-named?
     end
 end
 
-#lk-has-sec? [*, addr:ptr | n:int] -> [* | flag:flag]
 # An object has a loaded section of the name.
+[*, addr:ptr | n:int] -> [* | bool]
 word lk-has-sec?
     let a n in
         0
@@ -1375,11 +1375,11 @@ word lk-has-sec?
     end
 end
 
-#lk-sec-sym [*, addr:ptr | n:int] -> [* | code:int]
 # __start_NAME's and __stop_NAME's code (lk-ldef-addr's), the start and the
 # end of the objects' sections of the name NAME, kept together (lk-nsecs,
 # 40 bytes each: the name, the output section + 1, the start and the end
 # in it); 0: another symbol, or no such section.
+[*, addr:ptr | n:int] -> [* | code:int]
 word lk-sec-sym
     let a n in
         a n "__start_" lk-starts? if 8 0
@@ -1405,11 +1405,11 @@ word lk-sec-sym
     end
 end
 
-#lk-bind-syms [*] -> [*]
 # Each global symbol still undefined taken from the first shared library
 # that defines it, or the link's own; one that nothing defines and is
 # referred to not weakly is an error in an executable (in a shared
 # library too with --no-undefined).
+[*] -> [*]
 word lk-bind-syms
     0
     let g in
@@ -1452,14 +1452,14 @@ word lk-bind-syms
     end
 end
 
-#lk-pic? [*] -> [* | flag:flag]
 # The output is loaded anywhere: a PIE or a shared library.
+[*] -> [* | bool]
 word lk-pic? lk-pie @ lk-kind @ 1 == or end
 
-#lk-dyn-g? [* | g:int] -> [* | flag:flag]
 # References to the global symbol go through the dynamic loader: a
 # shared library defines it, or the output is a shared library and it is
 # undefined or may be preempted (default visibility).
+[* | g:int] -> [* | bool]
 word lk-dyn-g?
     lk-g
     let gs:LkSym in
@@ -1474,16 +1474,16 @@ word lk-dyn-g?
     end
 end
 
-#lk-gfun? [* | g:int] -> [* | flag:flag]
 # The symbol is a function (or an indirect one).
+[* | g:int] -> [* | bool]
 word lk-gfun? lk-g LkSym.info@ 15 band dup 2 == swap 10 == or end
 
-#lk-gname [* | g:int] -> [*]
 # The symbol's name added to the message.
+[* | g:int] -> [*]
 word lk-gname lk-g dup LkSym.name@ swap LkSym.name_len@ msg end
 
-#lk-ty-name [* | ty:int] -> [*, addr:ptr | n:int]
 # The relocation type's name.
+[* | ty:int] -> [*, addr:ptr | n:int]
 word lk-ty-name
     dup 1 == if drop "R_X86_64_64" ret end
     dup 2 == if drop "R_X86_64_PC32" ret end
@@ -1493,9 +1493,9 @@ word lk-ty-name
     drop "a relocation"
 end
 
-#lk-rc-target [*] -> [*]
 # The current relocation's symbol added to the message: `NAME', or the
 # section's name.
+[*] -> [*]
 word lk-rc-target
     rc.g @ 0 >= if "`" msg rc.g @ lk-gname "'" msg ret end
     rc.oi @ lk-obj rc.si @ lk-sym
@@ -1508,17 +1508,17 @@ word lk-rc-target
     end
 end
 
-#lk-rc-error [*, addr:ptr | n:int] -> [*]
 # An error of the current relocation: its type, its symbol, the text and
 # the object.
+[*, addr:ptr | n:int] -> [*]
 word lk-rc-error
     msg-error "relocation " msg rc.ty @ lk-ty-name msg " against " msg lk-rc-target
     " " msg msg " (" msg rc.oi @ lk-obj LkObj.name@ lk-cstring-n msg ")" msg msg-out
 end
 
-#lk-branch? [*] -> [* | flag:flag]
 # The current relocation is the operand of a call, a jmp or a jcc (an
 # address taken otherwise needs the function's own address).
+[*] -> [* | bool]
 word lk-branch?
     rc.data @ rc.off @ +
     let p in
@@ -1528,11 +1528,11 @@ word lk-branch?
     end
 end
 
-#lk-got-cell [* | kind:int] -> [* | addr]
 # The cell holding the GOT entry + 1 of the kind (0 the address, 1 the
 # offset from the thread pointer, 2 a general dynamic pair, 5 a TLS
 # descriptor; 4 the module's local dynamic pair) of the current
 # relocation's symbol: 0 until it has one.
+[* | kind:int] -> [* | addr:ptr]
 word lk-got-cell
     let kd in
         kd 4 == if lk-ldgot ret end
@@ -1554,9 +1554,9 @@ word lk-got-cell
     end
 end
 
-#lk-need-got-k [* | kind:int] -> [*]
 # A GOT entry of the kind (lk-got-cell's) for the current relocation's
 # symbol; the pairs take two entries, the second of kind 3.
+[* | kind:int] -> [*]
 word lk-need-got-k
     let kd in
         kd lk-got-cell
@@ -1581,19 +1581,19 @@ word lk-need-got-k
     end
 end
 
-#lk-need-got [*] -> [*]
 # A GOT entry for the current relocation's symbol's address.
+[*] -> [*]
 word lk-need-got 0 lk-need-got-k end
 
-#lk-tls-ty? [* | ty:int] -> [* | flag:flag]
 # A relocation type of thread-local storage.
+[* | ty:int] -> [* | bool]
 word lk-tls-ty? dup 16 >= over 23 <= and over 34 == or swap 35 == or end
 
-#lk-tls-relax? [*] -> [* | flag:flag]
 # The code of an executable's TLSGD, TLSLD, GOTPC32_TLSDESC or
 # TLSDESC_CALL relocation is the sequence ld relaxes (a TLSGD's or
 # TLSLD's call of __tls_get_addr then left out: lk-skip); else the own
 # linker cannot link it.  1 for the other relocations.
+[*] -> [* | bool]
 word lk-tls-relax?
     rc.data @ rc.off @ + rc.off @ rc.sz @ rc.ty @
     let p o sz ty in
@@ -1618,11 +1618,11 @@ word lk-tls-relax?
     end
 end
 
-#lk-tls-scan [*] -> [*]
 # What the current TLS relocation needs: GOT entries (in an executable
 # the general and local dynamic models and TLS descriptors relaxed, as
 # ld relaxes them: to initial exec for a shared library's variable, else
 # to local exec).
+[*] -> [*]
 word lk-tls-scan
     rc.ty @ rc.g @
     let ty g in
@@ -1650,9 +1650,9 @@ word lk-tls-scan
     end
 end
 
-#lk-tls-do [*] -> [*]
 # The current TLS relocation counted (its dynamic relocations) or applied
 # (an executable's code relaxed as lk-tls-scan says).
+[*] -> [*]
 word lk-tls-do
     lk-rc-sym
     rc.ty @ rc.g @ rc.S @ rc.add @ rc.P @ rc.mode @ 2 == rc.ptr @
@@ -1708,34 +1708,34 @@ word lk-tls-do
     end
 end
 
-#lk-dtpoff [* | addr:int] -> [* | off:int]
 # The address's offset in the TLS segment.
+[* | addr:int] -> [* | off:int]
 word lk-dtpoff lk-tlsb @ - end
 
-#lk-tpoff [* | addr:ptr] -> [* | off:int]
 # The address's offset from the thread pointer, which is at the TLS
 # segment's end (its size rounded up to its alignment).
+[* | addr:ptr] -> [* | off:int]
 word lk-tpoff lk-tlsb @ - lk-tlsoff @ - end
 
-#lk-gvalue [* | g:int] -> [* | v]
 # The global symbol's value in the output: its address, a TLS symbol's
 # offset in the TLS segment.
+[* | g:int] -> [* | v:int]
 word lk-gvalue
     lk-g dup LkSym.addr@ swap LkSym.info@ 15 band 6 == if lk-dtpoff end
 end
 
-#lk-text-rel [*] -> [*]
 # The current relocation needs a dynamic relocation in a read-only
 # section: the output has DT_TEXTREL (an error with -z text).
+[*] -> [*]
 word lk-text-rel
     lk-ztext @ 1 == if "in a read-only section, with -z text" lk-rc-error ret end
     1 lk-textrel!
 end
 
-#lk-rel-scan [*] -> [*]
 # What the current relocation needs: a GOT entry, a PLT entry, a copy
 # relocation, the PLT entry as the function's address, the symbol in
 # .dynsym; an error for what cannot be linked.
+[*] -> [*]
 word lk-rel-scan
     rc.ty @ rc.g @
     let ty g in
@@ -1783,18 +1783,18 @@ word lk-rel-scan
     end
 end
 
-#lk-sec-addr [*, oi:int | k:int] -> [* | addr:int]
 # Where the object's section is in the output (0: left out).
+[*, oi:int | k:int] -> [* | addr:int]
 word lk-sec-addr
     swap lk-obj LkObj.places@ swap LkPlace.[]
     dup LkPlace.osec@ 0 <= if drop 0 ret end
     dup LkPlace.osec@ 1 - lk-os LkOsec.addr@ swap LkPlace.off@ +
 end
 
-#lk-rc-sym [*] -> [*]
 # The current relocation's symbol's address (rc.S; rc.abs: it is not an
 # address in the output, which a PIE's relocation would move) and size
 # (rc.size).
+[*] -> [*]
 word lk-rc-sym
     0 rc.abs!
     rc.g @ 0 >= if
@@ -1825,8 +1825,8 @@ word lk-rc-sym
     end
 end
 
-#lk-dynrel [*, off:int, info:int | addend:int] -> [*]
 # A dynamic relocation: counted (rc.mode 1) or written into .rela.dyn.
+[*, off:int, info:int | addend:int] -> [*]
 word lk-dynrel
     rc.mode @ 2 != if 2drop drop 1 lk-nrela+! ret end
     let o i a in
@@ -1835,9 +1835,9 @@ word lk-dynrel
     end
 end
 
-#lk-put32 [*, v | signed:flag] -> [*]
 # The current relocation's 32 bits written, an error when the value does
 # not fit (signed: as a signed number).
+[*, v:int | signed:bool] -> [*]
 word lk-put32
     let v sg in
         sg if v -0x80000000 < v 0x7fffffff > or else v 0 < v 0xffffffff > or end if
@@ -1847,9 +1847,9 @@ word lk-put32
     end
 end
 
-#lk-rel-do [*] -> [*]
 # The current relocation counted (rc.mode 1: the dynamic relocations it
 # needs) or applied (2).
+[*] -> [*]
 word lk-rel-do
     rc.ty @ lk-tls-ty? if lk-tls-do ret end
     lk-rc-sym
@@ -1883,18 +1883,18 @@ word lk-rel-do
     end
 end
 
-#lk-rc-got-k [* | kind:int] -> [* | addr:ptr]
 # The address of the current relocation's symbol's GOT entry of the kind
 # (lk-got-cell's).
+[* | kind:int] -> [* | addr:ptr]
 word lk-rc-got-k lk-got-cell @ 1 - 8 * LK_GOT lk-os LkOsec.addr@ + end
 
-#lk-rc-got [*] -> [* | addr:ptr]
 # The address of the current relocation's symbol's GOT entry.
+[*] -> [* | addr:ptr]
 word lk-rc-got 0 lk-rc-got-k end
 
-#lk-rel-noalloc [*] -> [*]
 # A relocation in a section that is not loaded (DWARF's): the symbol's
 # address written as it is.
+[*] -> [*]
 word lk-rel-noalloc
     lk-rc-sym
     rc.ty @ rc.S @ rc.add @ +
@@ -1910,9 +1910,9 @@ word lk-rel-noalloc
     end
 end
 
-#lk-rel-addend [*] -> [* | addend:int]
 # The current REL relocation's addend: the bytes it relocates, as many
 # as its type writes (sign-extended but R_X86_64_32's).
+[*] -> [* | addend:int]
 word lk-rel-addend
     rc.data @ rc.off @ + rc.ty @
     let p ty in
@@ -1924,9 +1924,9 @@ word lk-rel-addend
     end
 end
 
-#lk-relocs [* | mode:int] -> [*]
 # Each relocation of the objects' sections that are linked: scanned for
 # what it needs (mode 0), counted (1) or applied (2).
+[* | mode:int] -> [*]
 word lk-relocs
     rc.mode!
     0
@@ -2000,8 +2000,8 @@ end
 
 # ---- Output sections ------------------------------------------------------------------
 
-#lk-osdef [*, addr:ptr, n:int, type:int, flags:int, align:int | entsize:int] -> [*]
 # An output section added, empty.
+[*, addr:ptr, n:int, type:int, flags:int, align:int | entsize:int] -> [*]
 word lk-osdef
     let a n ty fl al es in
         lk-osec @ vec-add lk-os
@@ -2009,9 +2009,9 @@ word lk-osdef
     end
 end
 
-#lk-osec-init [*] -> [*]
 # The output sections in their order: the read-only ones, the code, the
 # writable ones (each segment's), then the ones not loaded.
+[*] -> [*]
 word lk-osec-init
     LkOsec.size vec-new lk-osec!
     ".interp" 1 2 1 0 lk-osdef
@@ -2041,8 +2041,8 @@ word lk-osec-init
     ".bss" 8 3 1 0 lk-osdef
 end
 
-#lk-debug-os [*, addr:ptr | n:int] -> [* | k:int]
 # The output section (not loaded) of the name, made when there is none.
+[*, addr:ptr | n:int] -> [* | k:int]
 word lk-debug-os
     let a n in
         LK_NOS
@@ -2057,8 +2057,8 @@ word lk-debug-os
     end
 end
 
-#lk-place [*, oi:int, k:int | os] -> [*]
 # The object's section placed at the end of the output section.
+[*, oi:int, k:int | os:int] -> [*]
 word lk-place
     let oi k os in
         oi lk-obj k lk-shdr os lk-os
@@ -2078,8 +2078,8 @@ word lk-place
     end
 end
 
-#lk-sec-os [*, oi:int | k:int] -> [* | os]
 # The output section the object's section goes to: -1 for none.
+[*, oi:int | k:int] -> [* | os:int]
 word lk-sec-os
     let oi k in
         oi lk-obj k lk-shdr
@@ -2114,9 +2114,9 @@ word lk-sec-os
     end
 end
 
-#lk-init-prio [*, oi:int | k:int] -> [* | prio:int]
 # The priority of the object's section when it is one of .init_array.N or
 # .fini_array.N (65536: N is not a number), -1 when it is another.
+[*, oi:int | k:int] -> [* | prio:int]
 word lk-init-prio
     swap lk-obj swap
     2dup lk-dropped? if 2drop -1 ret end
@@ -2136,9 +2136,9 @@ word lk-init-prio
     end
 end
 
-#lk-map-inits [*] -> [*]
 # The sections with constructors and destructors of a priority placed, the
 # lowest first (those of one in the inputs' order), before the others.
+[*] -> [*]
 word lk-map-inits
     -1
     let last in
@@ -2168,9 +2168,9 @@ word lk-map-inits
     end
 end
 
-#lk-map-named [*] -> [*]
 # The sections whose start or end a symbol names (lk-sec-sym) placed, each
 # name's together.
+[*] -> [*]
 word lk-map-named
     0
     let i in
@@ -2207,8 +2207,8 @@ word lk-map-named
     end
 end
 
-#lk-map-secs [*] -> [*]
 # Each object's sections given their place in the output sections.
+[*] -> [*]
 word lk-map-secs
     lk-map-inits lk-map-named
     0
@@ -2229,8 +2229,8 @@ word lk-map-secs
     end
 end
 
-#lk-bss-add [*, size:int | align:int] -> [* | off:int]
 # Room added at the end of .bss: its offset there.
+[*, size:int | align:int] -> [* | off:int]
 word lk-bss-add
     let sz al in
         LK_BSS lk-os
@@ -2242,8 +2242,8 @@ word lk-bss-add
     end
 end
 
-#lk-copy-align [* | size:int] -> [* | align:int]
 # A copied object's alignment, from its size.
+[* | size:int] -> [* | align:int]
 word lk-copy-align
     dup 16 >= if drop 16 ret end
     dup 8 >= if drop 8 ret end
@@ -2251,10 +2251,10 @@ word lk-copy-align
     2 >= if 2 else 1 end
 end
 
-#lk-copy-aliases [* | g:int] -> [*]
 # A weak copied object copied as the library's global symbol at its
 # address (the copy relocation's, as ld makes it), the weak one its alias:
 # the library's references to either find the copy.
+[* | g:int] -> [*]
 word lk-copy-aliases
     let g in
         g lk-g LkSym.info@ 4 shr 2 != if ret end
@@ -2291,9 +2291,9 @@ word lk-copy-aliases
     end
 end
 
-#lk-export-ldef [*, addr:ptr | n:int] -> [*]
 # The symbol the link defines by the name exported (in .dynsym), unless
 # something else defines it.
+[*, addr:ptr | n:int] -> [*]
 word lk-export-ldef
     2dup lk-gsym
     let a n g in
@@ -2304,10 +2304,10 @@ word lk-export-ldef
     end
 end
 
-#lk-weak-alias [* | g:int] -> [*]
 # A shared library's weak object the output refers to through .dynsym
 # (not copied): its global name at its address in .dynsym too, undefined,
 # as ld adds it.
+[* | g:int] -> [*]
 word lk-weak-alias
     let g in
         g lk-g dup LkSym.state@ 2 != swap LkSym.info@ dup 4 shr 2 != swap 15 band 1 != or or if ret end
@@ -2341,10 +2341,10 @@ word lk-weak-alias
     end
 end
 
-#lk-prepare [*] -> [*]
 # After the relocations' scan: the symbols the output exports, the
 # copies, the commons, the PLT and .dynsym's order, the dynamic strings,
 # the dynamic relocations counted, the synthesized sections' sizes.
+[*] -> [*]
 word lk-prepare
     # (exports)
     0
@@ -2470,8 +2470,8 @@ word lk-prepare
     lk-sizes
 end
 
-#lk-sizes [*] -> [*]
 # The synthesized sections' sizes, the dynamic section's entries counted.
+[*] -> [*]
 word lk-sizes
     lk-dyn @
     let d in
@@ -2504,8 +2504,8 @@ word lk-sizes
     end
 end
 
-#lk-hash-buckets [* | n:int] -> [* | buckets:int]
 # The hash table's buckets for n symbols (as ld chooses them).
+[* | n:int] -> [* | buckets:int]
 word lk-hash-buckets
     let n in
         1
@@ -2531,8 +2531,8 @@ word lk-hash-buckets
     end
 end
 
-#lk-elf-hash [*, addr:ptr | n:int] -> [* | h:int]
 # The SysV ELF hash of the name.
+[*, addr:ptr | n:int] -> [* | h:int]
 word lk-elf-hash
     let a n in
         0 0
@@ -2551,9 +2551,9 @@ word lk-elf-hash
     end
 end
 
-#lk-dtag [*, tag:int | value] -> [*]
 # A dynamic section entry: counted (lk-ndtag) or written (when the
 # section has its bytes).
+[*, tag:int | value:int] -> [*]
 word lk-dtag
     let t v in
         LK_DYNAMIC lk-os LkOsec.data@
@@ -2562,8 +2562,8 @@ word lk-dtag
     end
 end
 
-#lk-dynamic [* | write] -> [*]
 # The dynamic section's entries.
+[* | write:int] -> [*]
 word lk-dynamic
     drop
     0
@@ -2614,13 +2614,13 @@ word lk-dynamic
     0 0 lk-dtag
 end
 
-#lk-plt-addr [* | g:int] -> [* | addr:int]
 # The address of the symbol's PLT entry.
+[* | g:int] -> [* | addr:int]
 word lk-plt-addr lk-g LkSym.plt@ 1 + 16 * LK_PLT lk-os LkOsec.addr@ + end
 
-#lk-got-pass [* | mode:int] -> [*]
 # The GOT's entries: their dynamic relocations counted (mode 1), or the
 # entries and their relocations written (2).
+[* | mode:int] -> [*]
 word lk-got-pass
     rc.mode!
     0
@@ -2655,10 +2655,10 @@ word lk-got-pass
     end
 end
 
-#lk-got-tls [*, at | kind:int] -> [*]
 # A TLS entry of the GOT (lk-got-cell's kinds): its dynamic relocations
 # counted or written, or its value (an executable's offset from the
 # thread pointer, the offset in the TLS segment of a pair's second).
+[*, at:int | kind:int] -> [*]
 word lk-got-tls
     let at kd in
         rc.g @ 0 >= kd 4 != and and-if rc.g @ lk-dyn-g? end
@@ -2686,8 +2686,8 @@ word lk-got-tls
     end
 end
 
-#lk-copy-pass [* | mode:int] -> [*]
 # The copy relocations: counted (mode 1) or written (2).
+[* | mode:int] -> [*]
 word lk-copy-pass
     rc.mode!
     0
@@ -2703,8 +2703,8 @@ end
 
 # ---- Layout -----------------------------------------------------------------------------
 
-#lk-seg-has? [*, from | to] -> [* | flag:flag]
 # One of the output sections from to to - 1 has bytes or room.
+[*, from:int | to:int] -> [* | bool]
 word lk-seg-has?
     let a b in
         a
@@ -2718,9 +2718,9 @@ word lk-seg-has?
     end
 end
 
-#lk-put-os [*, off:int | k:int] -> [* | off:int]
 # The output section placed at the file offset (aligned), its address the
 # base's plus the offset (and lk-vdelta): the offset after it.
+[*, off:int | k:int] -> [* | off:int]
 word lk-put-os
     lk-os
     let off os:LkOsec in
@@ -2731,11 +2731,11 @@ word lk-put-os
     end
 end
 
-#lk-layout [*] -> [*]
 # The program headers counted, each output section's file offset and
 # address: the read-only segment from the ELF header on, the code's and
 # the writable one's each at a page of their own (with --small the code
 # shares the first).
+[*] -> [*]
 word lk-layout
     lk-pic? if 0 else 0x400000 end lk-base!
     # (the TLS sections aligned alike: the segment's start aligned)
@@ -2787,15 +2787,15 @@ word lk-layout
     lk-tls-layout
 end
 
-#lk-relro-on? [*] -> [* | flag:flag]
 # The output has a PT_GNU_RELRO, which the dynamic loader makes read-only
 # once it is relocated (-z norelro: none).
+[*] -> [* | bool]
 word lk-relro-on? lk-dyn @ lk-relro @ and end
 
-#lk-relro-off [*] -> [* | off:int]
 # Where PT_GNU_RELRO ends in the file, the sections placed: .got.plt's end
 # with -z now, else after its first three entries (the dynamic loader's),
 # as ld's; .got's end without a .got.plt.
+[*] -> [* | off:int]
 word lk-relro-off
     LK_GOTPLT lk-os
     let gp:LkOsec in
@@ -2804,12 +2804,12 @@ word lk-relro-off
     end
 end
 
-#lk-rw-relro [* | off:int] -> [* | off':int]
 # The writable segment's sections placed after the offset, as ld places
 # them: in the file right after the code, in memory at a page of its own
 # (lk-vdelta), where PT_GNU_RELRO's part ends at a page's start
 # (lk-relro-end): the segment starts that much further, and what its
 # alignment leaves goes before .dynamic.
+[* | off:int] -> [* | off:int]
 word lk-rw-relro
     let off0 in
         off0 0x1000 lk-al
@@ -2838,9 +2838,9 @@ word lk-rw-relro
     end
 end
 
-#lk-tls-layout [*] -> [*]
 # The TLS segment's start (lk-tlsb) and its size rounded up to its
 # alignment (lk-tlsoff: the thread pointer is that far past its start).
+[*] -> [*]
 word lk-tls-layout
     LK_TDATA lk-os LK_TBSS lk-os
     let td:LkOsec tb:LkOsec in
@@ -2849,14 +2849,14 @@ word lk-tls-layout
     end
 end
 
-#lk-tls-end [*] -> [* | addr:int]
 # The end of the TLS segment in memory.
+[*] -> [* | addr:int]
 word lk-tls-end
     LK_TBSS lk-os LkOsec.size@ if LK_TBSS else LK_TDATA end lk-os dup LkOsec.addr@ swap LkOsec.size@ +
 end
 
-#lk-ldef-addr [* | code:int] -> [* | addr:int]
 # The address of a symbol the link defines (lk-linker-sym's code).
+[* | code:int] -> [* | addr:int]
 word lk-ldef-addr
     let c in
         c 16 >= if
@@ -2878,8 +2878,8 @@ word lk-ldef-addr
     end
 end
 
-#lk-gaddrs [*] -> [*]
 # Each global symbol's address.
+[*] -> [*]
 word lk-gaddrs
     0
     let g in
@@ -2911,8 +2911,8 @@ word lk-gaddrs
     end
 end
 
-#lk-g-shndx [* | g:int] -> [* | shndx:int]
 # The output section index of the symbol's definition (0 undefined).
+[* | g:int] -> [* | shndx:int]
 word lk-g-shndx
     dup lk-g
     let g gs:LkSym in
@@ -2944,20 +2944,20 @@ end
 
 # ---- Symbol tables ------------------------------------------------------------------------
 
-#elf-sym! [*, sym:ElfSym, name:int, info:int, other:int, shndx:int, value | size:int] -> [*]
 # The symbol written.
+[*, sym:ElfSym, name:int, info:int, other:int, shndx:int, value:int | size:int] -> [*]
 word elf-sym!
     let s:ElfSym no inf oth shn val sz in
         no s.name! inf s.info! oth s.other! shn s.shndx! val s.value! sz s.size!
     end
 end
 
-#elf-rela! [*, rela:ElfRela, offset:int, info:int | addend:int] -> [*]
 # The relocation written.
+[*, rela:ElfRela, offset:int, info:int | addend:int] -> [*]
 word elf-rela! let r:ElfRela o i a in o r.offset! i r.info! a r.addend! end end
 
-#lk-symout [*, name, info:int, other:int, shndx:int, value | size:int] -> [*]
 # A symbol added to .symtab.
+[*, name:int, info:int, other:int, shndx:int, value:int | size:int] -> [*]
 word lk-symout
     let no inf oth shn val sz in
         lk-symtab @ vec-add lk-symtab @ swap vec-at as ElfSym
@@ -2965,8 +2965,8 @@ word lk-symout
     end
 end
 
-#lk-gsymout [*, g:int | bind:int] -> [*]
 # The global symbol added to .symtab, with the binding (-1: its own).
+[*, g:int | bind:int] -> [*]
 word lk-gsymout
     over lk-g
     let g bind gs:LkSym in
@@ -2989,9 +2989,9 @@ word lk-gsymout
     end
 end
 
-#lk-build-symtab [*] -> [*]
 # .symtab and .strtab: the objects' local symbols (not their sections'),
 # the hidden ones and those the link defines as locals, then the globals.
+[*] -> [*]
 word lk-build-symtab
     lk-strtab @ 1 buf-zeros drop
     0 0 0 0 0 0 lk-symout
@@ -3057,8 +3057,8 @@ word lk-build-symtab
     end
 end
 
-#lk-dynsym-write [*] -> [*]
 # .dynsym's entries, the hash table, .dynstr.
+[*] -> [*]
 word lk-dynsym-write
     LK_DYNSYM lk-os LkOsec.data@
     let d in
@@ -3093,8 +3093,8 @@ word lk-dynsym-write
     LK_DYNSTR lk-os LkOsec.data@ lk-dynstr @ @ lk-dynstr @ vec-n memcpy 2drop
 end
 
-#lk-sysv-hash-write [*] -> [*]
 # The SysV hash table (DT_HASH).
+[*] -> [*]
 word lk-sysv-hash-write
     lk-ndsym @ 1 + dup lk-hash-buckets LK_HASH lk-os LkOsec.data@
     let nc nb h in
@@ -3114,8 +3114,8 @@ word lk-sysv-hash-write
     end
 end
 
-#lk-gnu-hash [*, addr:ptr | n:int] -> [* | h:int]
 # The GNU hash of the name (DT_GNU_HASH's).
+[*, addr:ptr | n:int] -> [* | h:int]
 word lk-gnu-hash
     let a n in
         5381 0
@@ -3129,9 +3129,9 @@ word lk-gnu-hash
     end
 end
 
-#lk-ghashed? [* | g:int] -> [* | flag:flag]
 # The symbol is one DT_GNU_HASH finds: defined in the output, or a
 # function whose address is its PLT entry.
+[* | g:int] -> [* | bool]
 word lk-ghashed?
     dup lk-g LkSym.state@
     let g st in
@@ -3139,11 +3139,11 @@ word lk-ghashed?
     end
 end
 
-#lk-dsym-order [*] -> [*]
 # .dynsym's order, as DT_GNU_HASH needs it: the symbols it does not find
 # first, then the others by their hash's bucket; each symbol's index in
 # .dynsym (+104), the hash table's size (lk-ngh hashed symbols, lk-gnb
 # buckets, lk-gmw words of its Bloom filter, lk-gsh its shift).
+[*] -> [*]
 word lk-dsym-order
     lk-ndsym @ 0 0
     let n nh i in
@@ -3215,9 +3215,9 @@ word lk-dsym-order
     end
 end
 
-#lk-gnu-hash-write [*] -> [*]
 # The GNU hash table (DT_GNU_HASH): its header, Bloom filter, buckets and
 # chains, for .dynsym's symbols from the first one it hashes.
+[*] -> [*]
 word lk-gnu-hash-write
     LK_GNUHASH lk-os LkOsec.data@ lk-gnb @ lk-gmw @ lk-ngh @ lk-ndsym @ 1 + lk-ngh @ -
     let h nb mw nh off in
@@ -3248,10 +3248,10 @@ word lk-gnu-hash-write
     end
 end
 
-#lk-so-version [*, si:int | k:int] -> [*, addr:ptr | n:int]
 # The version the shared library gives its dynamic symbol k (its
 # .gnu.version's, named in .gnu.version_d): 0 0 for none (or the base
 # version).
+[*, si:int | k:int] -> [*, addr:ptr | n:int]
 word lk-so-version
     let si k in
         si lk-so
@@ -3278,12 +3278,12 @@ word lk-so-version
     end
 end
 
-#lk-versions [*] -> [*]
 # Each symbol of .dynsym bound to a versioned library's symbol given the
 # version (+176: lk-vers's record's index + 2; 1 for the others): the
 # records (40 bytes: the library, the name and its length, the index,
 # the name in .dynstr), one for each library and version; lk-nverneed
 # the libraries.
+[*] -> [*]
 word lk-versions
     0
     let i in
@@ -3317,9 +3317,9 @@ word lk-versions
     end
 end
 
-#lk-ver-index [*, si:int, addr:ptr | n:int] -> [* | ndx:int]
 # The version index of the library's version of the name: its lk-vers
 # record's, made when there is none.
+[*, si:int, addr:ptr | n:int] -> [* | ndx:int]
 word lk-ver-index
     let si a n in
         0
@@ -3342,9 +3342,9 @@ word lk-ver-index
     end
 end
 
-#lk-versions-write [*] -> [*]
 # .gnu.version (each .dynsym symbol's version index) and .gnu.version_r
 # (for each library, its versions the output needs).
+[*] -> [*]
 word lk-versions-write
     LK_VERSYM lk-os LkOsec.data@
     let vs in
@@ -3403,10 +3403,10 @@ word lk-versions-write
     end
 end
 
-#lk-plt-write [*] -> [*]
 # The PLT (its first entry calls the dynamic loader; each other one jumps
 # through its .got.plt slot, at first to its own push), .got.plt, and
 # .rela.plt's JUMP_SLOT relocations.
+[*] -> [*]
 word lk-plt-write
     LK_PLT lk-os dup LkOsec.addr@ swap LkOsec.data@ LK_GOTPLT lk-os dup LkOsec.addr@ swap LkOsec.data@ LK_RELAPLT lk-os LkOsec.data@
     let pv pd gv gd rp in
@@ -3447,8 +3447,8 @@ word lk-plt-write
     end
 end
 
-#lk-hex [*, dst:ptr, addr:ptr | n:int] -> [*]
 # The bytes the hexadecimal text spells written at dst.
+[*, dst:ptr, addr:ptr | n:int] -> [*]
 word lk-hex
     let d a n in
         0
@@ -3462,18 +3462,18 @@ word lk-hex
     end
 end
 
-#lk-hexdig [* | c:int] -> [* | x:int]
 # A hexadecimal digit's value.
+[* | c:int] -> [* | int]
 word lk-hexdig
     dup '9' <= if '0' - ret end
     dup 'F' <= if 'A' - 10 + ret end
     'a' - 10 +
 end
 
-#lk-start-obj [*] -> [*]
 # --libc's start, as the C library's crt1 starts a program: _start calls
 # __libc_start_main(main, argc, argv, 0, 0, the loader's finalizer, the
 # stack's end), an object of the link's own.
+[*] -> [*]
 word lk-start-obj
     LkStart.size lk-z lk-hold as LkStart
     let b:LkStart in
@@ -3508,8 +3508,8 @@ word lk-start-obj
     end
 end
 
-#lk-hex-ws [*, dst:ptr, addr:ptr | n:int] -> [*]
 # lk-hex, the blanks in the text skipped.
+[*, dst:ptr, addr:ptr | n:int] -> [*]
 word lk-hex-ws
     let d a n in
         n lk-z
@@ -3534,9 +3534,9 @@ end
 # order (24 bytes each: +0 the bytes in the object, +8 where it is in the
 # output's, +16 its size).
 
-#lk-eh-prepare [*] -> [*]
 # .eh_frame's end (a zero length) and .eh_frame_hdr's size, room for
 # every FDE.
+[*] -> [*]
 word lk-eh-prepare
     LK_EHFRAME lk-os LkOsec.size@ 0 == if ret end
     LK_EHFRAME lk-os LkOsec.size.addr dup @ 4 lk-al 4 + !
@@ -3556,12 +3556,12 @@ word lk-eh-prepare
     end
 end
 
-#lk-leb-skip [* | p] -> [* | p']
 # The address after the LEB128 number.
+[* | p:ptr] -> [* | p:ptr]
 word lk-leb-skip while dup u8@ 128 band do 1 + end 1 + end
 
-#lk-eh-size [* | enc:int] -> [* | bytes:int]
 # How many bytes a DW_EH_PE_* encoding's value has (0: not a fixed size).
+[* | enc:int] -> [* | bytes:int]
 word lk-eh-size
     dup 0x50 == if drop 0 ret end
     7 band
@@ -3570,9 +3570,9 @@ word lk-eh-size
     2 == if 2 else 0 end
 end
 
-#lk-eh-enc [* | cie] -> [* | enc:int]
 # How the CIE's FDEs have their function's address (DW_EH_PE_*); -1 when
 # it cannot be told.
+[* | cie:ptr] -> [* | enc:int]
 word lk-eh-enc
     dup 8 + u8@ swap 9 + dup dup strlen + 1 +
     let ver aug p in
@@ -3594,8 +3594,8 @@ word lk-eh-enc
     end
 end
 
-#lk-sift [*, a, i:int | n:int] -> [*]
 # The heap's number i moved down to its place among the n.
+[*, a:ptr, i:int | n:int] -> [*]
 word lk-sift
     let a i n in
         while i 2 * 1 + n < do
@@ -3615,8 +3615,8 @@ word lk-sift
     end
 end
 
-#lk-sort [*, a | n:int] -> [*]
 # The n numbers sorted (a heap sort).
+[*, a:ptr | n:int] -> [*]
 word lk-sort
     dup 2 /
     let a n i in
@@ -3629,10 +3629,10 @@ word lk-sort
     end
 end
 
-#lk-eh-fde [*, p | va] -> [*, entry | what]
 # The FDE at p (at the address va in the output): 1 and its entry (its
 # function's address in the high half, both from .eh_frame_hdr), 0 when
 # its function is not in the output, -1 when it cannot be read.
+[*, p:ptr | va:int] -> [*, entry:int | what:int]
 word lk-eh-fde
     over 4 + dup u32@ - lk-eh-enc
     let p va enc in
@@ -3650,11 +3650,11 @@ word lk-eh-fde
     end
 end
 
-#lk-eh-write [*] -> [*]
 # .eh_frame_hdr written, .eh_frame's bytes in place and relocated: its
 # table, or without one (the unwinder reads .eh_frame then) when an FDE
 # cannot be read.  A gap between two objects' sections, which would end
 # them there, is made the last record's before it.
+[*] -> [*]
 word lk-eh-write
     LK_EHHDR lk-os LkOsec.size@ 0 == if ret end
     LK_EHHDR lk-os dup LkOsec.data@ swap LkOsec.addr@ LK_EHFRAME lk-os dup LkOsec.data@ swap LkOsec.addr@
@@ -3712,8 +3712,8 @@ end
 
 # ---- The output file --------------------------------------------------------------------
 
-#lk-ph [*, p, type:int, flags:int, off:int, vaddr:int, filesz:int, memsz:int | align:int] -> [* | p']
 # A program header written: the address after it.
+[*, p:ElfPhdr, type:int, flags:int, off:int, vaddr:int, filesz:int, memsz:int | align:int] -> [* | p:ptr]
 word lk-ph
     let p:ElfPhdr ty fl off va fs ms al in
         ty p.type! fl p.flags! off p.offset! va p.vaddr! va p.paddr!
@@ -3722,9 +3722,9 @@ word lk-ph
     end
 end
 
-#lk-range-end [*, from, to | mem] -> [* | end]
 # The end of the output sections from to to - 1: in the file (the
 # largest offset plus size; NOBITS ones not), or in memory (mem).
+[*, from:int, to:int | mem:int] -> [* | end:int]
 word lk-range-end
     let a b mem in
         0 a
@@ -3745,8 +3745,8 @@ word lk-range-end
     end
 end
 
-#lk-phdrs [* | buf] -> [*]
 # The program headers.
+[* | buf:ptr] -> [*]
 word lk-phdrs
     ElfHdr.size + lk-base @ lk-nph @ ElfPhdr.size *
     let p base phs in
@@ -3803,8 +3803,8 @@ word lk-phdrs
     end
 end
 
-#lk-shdr-out [*, at, name, type:int, flags:int, addr:int, off, size:int, link:int, info:int, align:int | entsize:int] -> [*]
 # A section header written.
+[*, at:ElfShdr, name:int, type:int, flags:int, addr:int, off:int, size:int, link:int, info:int, align:int | entsize:int] -> [*]
 word lk-shdr-out
     let at:ElfShdr nm ty fl ad off sz ln inf al es in
         nm at.name! ty at.type! fl at.flags! ad at.addr! off at.offset!
@@ -3812,9 +3812,9 @@ word lk-shdr-out
     end
 end
 
-#lk-write-file [*, cpath:ptr, addr:ptr, n:int | mode:int] -> [* | ok:flag]
 # The bytes written to the file (made again: a running program's file is
 # left to it), with the mode.
+[*, cpath:ptr, addr:ptr, n:int | mode:int] -> [* | ok:bool]
 word lk-write-file
     let p a n md in
         p syscall.unlink drop
@@ -3835,9 +3835,9 @@ word lk-write-file
     end
 end
 
-#lk-emit [*] -> [*]
 # The output written: the sections' bytes (the objects', the relocations
 # applied, the synthesized ones), the symbol tables, the headers.
+[*] -> [*]
 word lk-emit
     lk-gaddrs
     # (the section headers' indices: the sections with bytes or room)
@@ -3952,9 +3952,9 @@ word lk-emit
     end
 end
 
-#lk-entry [*] -> [* | addr:int]
 # Where the program starts: _start, else the code's start (none in a
 # shared library).
+[*] -> [* | addr:int]
 word lk-entry
     lk-kind @ 1 == if 0 ret end
     "_start" lk-gfind
@@ -3962,8 +3962,8 @@ word lk-entry
     drop LK_TEXT lk-os LkOsec.addr@
 end
 
-#lk-shlink [* | k:int] -> [* | link:int]
 # The output section's sh_link.
+[* | k:int] -> [* | link:int]
 word lk-shlink
     dup LK_HASH == over LK_GNUHASH == or over LK_VERSYM == or over LK_RELADYN == or over LK_RELAPLT == or
     if drop LK_DYNSYM lk-os LkOsec.index@ ret end
@@ -3971,8 +3971,8 @@ word lk-shlink
     0
 end
 
-#lk-shinfo [* | k:int] -> [* | info:int]
 # The output section's sh_info.
+[* | k:int] -> [* | info:int]
 word lk-shinfo
     dup LK_DYNSYM == if drop 1 ret end
     dup LK_VERNEED == if drop lk-nverneed @ ret end
@@ -3980,8 +3980,8 @@ word lk-shinfo
     0
 end
 
-#lk-copy-inputs [*] -> [*]
 # The objects' sections' bytes copied to their places.
+[*] -> [*]
 word lk-copy-inputs
     0
     let oi in
@@ -4014,9 +4014,9 @@ end
 
 # ---- The link ---------------------------------------------------------------------------
 
-#lk-split [*, addr:ptr | n:int] -> [* | v]
 # The arguments as sh splits them (blanks between them; '...' quoted, \
 # quoting the next character): a vector of texts (address, length).
+[*, addr:ptr | n:int] -> [* | v:LkVec]
 word lk-split
     let a n in
         16 vec-new 1 vec-new 0 0 0
@@ -4046,17 +4046,17 @@ word lk-split
     end
 end
 
-#lk-byte [*, v:LkVec | x:int] -> [*]
 # A byte appended to the byte vector.
+[*, v:LkVec | int] -> [*]
 word lk-byte
     let v:LkVec x in
         v 1 buf-zeros v swap buf-ptr x u8!
     end
 end
 
-#lk-opt-value [*, v, i:int, addr:ptr, n:int | plen:int] -> [*, addr:ptr, n:int | i':int]
 # An ld option's value: what follows its plen characters (after an = when
 # there is one), else the next item (i' its index).
+[*, v:LkVec, i:int, addr:ptr, n:int | plen:int] -> [*, addr:ptr, n:int | i:int]
 word lk-opt-value
     let v i a n pl in
         n pl > if
@@ -4070,8 +4070,8 @@ word lk-opt-value
     end
 end
 
-#lk-rpath-add [*, addr:ptr | n:int] -> [*]
 # A directory added to DT_RUNPATH.
+[*, addr:ptr | n:int] -> [*]
 word lk-rpath-add
     let a n in
         lk-rpath @ 0 == if a n lk-cstring lk-rpath! ret end
@@ -4086,8 +4086,8 @@ word lk-rpath-add
     end
 end
 
-#lk-wl [*, addr:ptr | n:int] -> [*]
 # -Wl's options (separated by commas), those the own linker knows.
+[*, addr:ptr | n:int] -> [*]
 word lk-wl
     let a n in
         a n lk-commas 0
@@ -4138,9 +4138,9 @@ word lk-wl
     end
 end
 
-#lk-wl-dirs [*, addr:ptr | n:int] -> [*]
 # -Wl's -L directories (-LDIR, or -L and the next part) added to where -l
 # looks.
+[*, addr:ptr | n:int] -> [*]
 word lk-wl-dirs
     lk-commas
     let v in
@@ -4161,9 +4161,9 @@ word lk-wl-dirs
     end
 end
 
-#lk-wl-ignored? [*, addr:ptr | n:int] -> [* | flag:flag]
 # An ld option that changes nothing the own linker writes (the archives
 # are searched as one group whatever the groups).
+[*, addr:ptr | n:int] -> [* | bool]
 word lk-wl-ignored?
     let a n in
         a n "-O1" streq a n "-O2" streq or a n "--eh-frame-hdr" streq or
@@ -4174,8 +4174,8 @@ word lk-wl-ignored?
     end
 end
 
-#lk-hash-style [*, addr:ptr | n:int] -> [*]
 # --hash-style's value: sysv (DT_HASH), gnu (DT_GNU_HASH) or both.
+[*, addr:ptr | n:int] -> [*]
 word lk-hash-style
     let a n in
         a n "sysv" streq if 1 lk-hashst! ret end
@@ -4185,8 +4185,8 @@ word lk-hash-style
     end
 end
 
-#lk-zopt [*, addr:ptr | n:int] -> [*]
 # A -z keyword.
+[*, addr:ptr | n:int] -> [*]
 word lk-zopt
     let a n in
         a n "now" streq if 1 lk-bindnow! ret end
@@ -4206,8 +4206,8 @@ word lk-zopt
     end
 end
 
-#lk-commas [*, addr:ptr | n:int] -> [* | v]
 # The text's parts between commas (a vector of texts).
+[*, addr:ptr | n:int] -> [* | v:LkVec]
 word lk-commas
     let a n in
         16 vec-new 0
@@ -4225,9 +4225,9 @@ word lk-commas
     end
 end
 
-#lk-args [*, addr:ptr | n:int] -> [*]
 # The link's arguments: -L's directories (wherever they are), then the
 # inputs in their order (paths, -l, -Wl's options).
+[*, addr:ptr | n:int] -> [*]
 word lk-args
     lk-split
     let v in
@@ -4260,9 +4260,9 @@ word lk-args
     end
 end
 
-#lk-lib-seen [*, files:LkVec, addr:ptr | n:int] -> [*]
 # The files a -l may stand for (its argument: NAME or :FILE) in the
 # directories where it looks, added to the vector.
+[*, files:LkVec, addr:ptr | n:int] -> [*]
 word lk-lib-seen
     let files:LkVec a n in
         n 0 == if ret end
@@ -4290,10 +4290,10 @@ word lk-lib-seen
     end
 end
 
-#lk-lib-files [*, addr:ptr | n:int] -> [* | files:LkVec]
 # The files the -l's of a link's arguments may stand for (a vector of
 # paths, C strings too, valid until lk-done; lk-init called): each
 # libNAME.so and libNAME.a in the -L and the system's directories.
+[*, addr:ptr | n:int] -> [* | files:LkVec]
 word lk-lib-files
     lk-split LkText.size vec-new
     let v files:LkVec in
@@ -4326,9 +4326,9 @@ word lk-lib-files
     end
 end
 
-#lk-init [*] -> [*]
 # The link's state, empty (lk-kind, lk-pie, lk-strip, lk-libc and lk-out
 # are the caller's).
+[*] -> [*]
 word lk-init
     lk-why @ if lk-why @ hfree end
     0 lk-why!
@@ -4351,8 +4351,8 @@ word lk-init
     "/lib64/ld-linux-x86-64.so.2" lk-cstring lk-interp!
 end
 
-#lk-done [*] -> [*]
 # The link's memory let go of (lk-why kept for the caller).
+[*] -> [*]
 word lk-done
     lk-why @ if
         lk-why @ lk-cstring-n
@@ -4386,7 +4386,6 @@ word lk-done
     lk-smap @ smap_free lk-sodefs @ smap_free lk-soundefs @ smap_free lk-groups @ smap_free
 end
 
-#elf-link [*, addr:ptr | n:int] -> [* | status:int]
 # The own linker: the arguments (as ld's: objects, archives, shared
 # libraries, linker scripts, -l, -L, -Wl) linked into lk-out, an
 # executable (lk-kind 0; lk-pie, a position-independent one; lk-libc,
@@ -4394,6 +4393,7 @@ end
 # without its symbols, 2 the headers in the code's segment too.  0 when
 # it is written, 1 after an error (said), 2 when the own linker cannot
 # link it (lk-why says why).
+[*, addr:ptr | n:int] -> [* | status:int]
 word elf-link
     let a n in
         lk-init
@@ -4417,9 +4417,9 @@ end
 
 # ---- Archives -----------------------------------------------------------------------------
 
-#lk-ar-hdr [*, v:LkVec, name:ptr, nn:int, mode, mn | size:int] -> [*]
 # An ar member's header: the name, the date, owner and group 0, the mode,
 # the size.
+[*, v:LkVec, name:ptr, nn:int, mode:ptr, mn:int | size:int] -> [*]
 word lk-ar-hdr
     let v a n m mn sz in
         v ArHdr.size buf-zeros v swap buf-ptr
@@ -4436,10 +4436,10 @@ word lk-ar-hdr
     end
 end
 
-#elf-ar [*, obj | out] -> [* | status:int]
 # --artifact static: the object (a C string's path) in an ar archive at
 # out, with the index of the symbols it defines (as ar rcs writes it, its
 # dates and owners 0).  0, or 1 after an error (said).
+[*, obj:ptr | out:ptr] -> [* | status:int]
 word elf-ar
     let op out in
         lk-init
@@ -4531,8 +4531,8 @@ end
 
 # ---- l2s's link step ----------------------------------------------------------------------
 
-#lk-option [*, addr:ptr | n:int] -> [*]
 # --linker's value: own, ld or cc.
+[*, addr:ptr | n:int] -> [*]
 word lk-option
     let a n in
         a n "own" streq if 1 lk-mode! ret end
@@ -4544,9 +4544,9 @@ word lk-option
     end
 end
 
-#lk-choice [*] -> [* | k:int]
 # The linker: --linker's (1 own, 2 ld, 3 cc), else L2_LINKER's, else 0:
 # the own one, and ld or cc for what it cannot link.
+[*] -> [* | k:int]
 word lk-choice
     lk-mode @ if lk-mode @ ret end
     "L2_LINKER" oa-getenv
@@ -4563,10 +4563,10 @@ word lk-choice
     end
 end
 
-#lk-tools [*] -> [*]
 # The tools the link runs are on PATH, or the one missing is reported: ld,
 # cc and ar for --linker ld, cc and ar for --linker cc, none for the own
 # linker.
+[*] -> [*]
 word lk-tools
     lk-choice
     let m in
@@ -4582,10 +4582,10 @@ word lk-tools
     end
 end
 
-#lk-tb-inputs [* | obj] -> [*]
 # The link's inputs on ct-tb, as ld or cc takes them: the object, l2s's
 # library for eval, the command line's -l, -L, -Wl and files, libc and
 # libm for C functions (a library's before the command line's).
+[* | obj:ptr] -> [*]
 word lk-tb-inputs
     dup strlen tb-quoted
     art-kind @ 1 == if
@@ -4600,9 +4600,9 @@ word lk-tb-inputs
     uses-c? if " -lc -lm" tb-append end
 end
 
-#lk-cc-link [* | obj] -> [*]
 # --linker cc: the C compiler links the program (without the C library's
 # start unless --libc) or the shared library.
+[* | obj:ptr] -> [*]
 word lk-cc-link
     let op in
         ct-tb-n @
@@ -4624,10 +4624,10 @@ word lk-cc-link
     end
 end
 
-#lk-tb-wl [*, addr:ptr | n:int] -> [*]
 # A -Wl,OPTIONS argument of the command line on ct-tb, for the link: as
 # it is for the own linker (lk-tbmode 1) and cc, its options (split at
 # its commas) for ld itself (lk-tbmode 2, or 0 when ld links it).
+[*, addr:ptr | n:int] -> [*]
 word lk-tb-wl
     lk-tbmode @ 1 == if tb-quoted ret end
     lk-tbmode @ 0 == if
@@ -4648,18 +4648,18 @@ word lk-tb-wl
     end
 end
 
-#lk-why-line [*, addr:ptr | n:int] -> [*]
 # "linker own: " and why the own linker cannot link the output, then the
 # text, on ct-tb.
+[*, addr:ptr | n:int] -> [*]
 word lk-why-line
     "linker own: " tb-append lk-why @ dup strlen tb-append tb-append
 end
 
-#lk-link [* | obj] -> [* | flag:flag]
 # The link of the object (TEMP/STEM.o) into the output, by the linker
 # lk-choice names: 0 when it is done, 1 when ld, cc or ar do it as
 # before (--linker ld, an object to copy, or what the own linker cannot
 # link: said with -v, or an error with --linker own).
+[* | obj:ptr] -> [* | bool]
 word lk-link
     let op in
         art-kind @ 3 >= if 1 ret end
@@ -4712,14 +4712,14 @@ word lk-link
     end
 end
 
-#lk-oh-text [*] -> [*, addr:ptr | n:int]
 # --help --linker's text (oh-texts' form).
+[*] -> [*, addr:ptr | n:int]
 word lk-oh-text
     "~~~ --linker\n--linker {own,ld,cc}\nWhat links the program or the library: own, the compiler's own linker (the\ndefault), which writes executables, PIEs, shared libraries and the archives\nof --artifact static itself, dynamically linked to the shared libraries\ngiven (-l, files, libc for C functions); ld, ld (cc with --libc, ar for an\narchive); cc, the C compiler (ar for an archive).  What the own linker\ncannot link (an ld option it does not know, a thin archive, a linker\nscript command beyond libc.so's) goes to ld or cc, unless own was asked\nfor.  L2_LINKER sets the default.\nexamples:\n  %c app.sl --linker ld\n  L2_LINKER=own %c lib.sl --artifact shared\n"
 end
 
-#oh-texts-all [*] -> [*, addr:ptr | n:int]
 # The options' --help texts: oh-texts' and --linker's.
+[*] -> [*, addr:ptr | n:int]
 word oh-texts-all
     oh-texts lk-oh-text
     let a n b m in
@@ -4730,12 +4730,12 @@ word oh-texts-all
     end
 end
 
-#lk-ct-link [*] -> [* | done:flag]
 # The program --ct-run-main and --leak-check run (1 asm-tmp, linked from
 # the object beside it, as ld links it: l2s's library for eval, the command
 # line's -l libraries, archives and objects, libc and libm) linked by the own linker: 1, the
 # object removed; 0 with --linker ld or cc.  What the own linker cannot
 # link goes to ld, unless --linker own was asked for.
+[*] -> [* | done:bool]
 word lk-ct-link
     lk-choice dup 2 >= if drop 0 ret end
     1 asm-tmp

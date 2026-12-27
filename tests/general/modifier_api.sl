@@ -6,12 +6,12 @@ import except.sl
 # a definition.  What handlers read is reported as warnings at the
 # modifier.
 
-#cat [*, a | b] -> [* | ab]
+[*, a:any | b:any] -> [* | ab:any]
 word cat string-append end
 compile-only
 
-#show-do [* | h] -> [*]
 # Warns with what the handle reads.
+[* | h:any] -> [*]
 word show-do
     let h in
         ct-modifier-name ": " cat h ct-def-name cat
@@ -32,20 +32,20 @@ word show-do
 end
 compile-only
 
-#show-h [* | h] -> [*]
+[* | h:any] -> [*]
 word show-h "show-do" ct-modifier-later end
 compile-only
 
-#note-h [* | h] -> [*]
 # Reads its argument (a string) and tags the definition with it.
+[* | h:any] -> [*]
 word note-h
     ct-parser-consume token-lexeme
     "note" swap ct-def-tag
 end
 compile-only
 
-#notes-h [* | h] -> [*]
 # Every definition tagged "note", with its value.
+[* | h:any] -> [*]
 word notes-h
     drop
     "note" ct-defs-tagged ""
@@ -61,39 +61,39 @@ word notes-h
 end
 compile-only
 
-#flags-h [* | h] -> [*]
+[* | h:any] -> [*]
 word flags-h
     dup "noinline" 1 ct-def-set-flag
     "preserve" 1 ct-def-set-flag
 end
 compile-only
 
-#prio-h [* | h] -> [*]
 # Reads its argument (a number): the definition's priority.
+[* | h:any] -> [*]
 word prio-h
     ct-parser-consume token-lexeme try-string>int drop
     ct-def-set-priority
 end
 compile-only
 
-#rename-h [* | h] -> [*]
+[* | h:any] -> [*]
 word rename-h
     ct-parser-consume token-lexeme ct-def-rename
 end
 compile-only
 
-#effect-h [* | h] -> [*]
+[* | h:any] -> [*]
 word effect-h 1 1 ct-def-set-effect end
 compile-only
 
-#twice-h [* | h] -> [*]
 # The body, then 2 *.
+[* | h:any] -> [*]
 word twice-h
     dup ct-def-tokens `2 *` syntax-concat ct-def-set-body
 end
 compile-only
 
-#traced-do [* | h] -> [*]
+[* | h:any] -> [*]
 word traced-do
     dup ct-def-name
     let h n in
@@ -105,12 +105,12 @@ word traced-do
 end
 compile-only
 
-#traced-h [* | h] -> [*]
+[* | h:any] -> [*]
 word traced-h "traced-do" ct-modifier-later end
 compile-only
 
-#getter-do [* | h] -> [*]
 # A new definition: NAME.get, the definition's value plus 100.
+[* | h:any] -> [*]
 word getter-do
     ct-def-name
     let n in
@@ -120,20 +120,20 @@ word getter-do
 end
 compile-only
 
-#getter-h [* | h] -> [*]
+[* | h:any] -> [*]
 word getter-h "getter-do" ct-modifier-later end
 compile-only
 
-#seen-ev [* | event] -> [*]
+[* | event:any] -> [*]
 word seen-ev
     "name" event-payload-get drop
     "compiled after watch: " swap cat ct-diagnostic-note
 end
 compile-only
 
-#watch-h [* | h] -> [*]
 # Subscribes to the words compiled after it, for as long as the
 # definition lives.
+[* | h:any] -> [*]
 word watch-h
     "word.compile.begin" "seen-ev" rot ct-event-subscribe drop
 end
@@ -156,7 +156,7 @@ compile-only
 compile-time defs
 
 # After the end, and before a definition.
-#sq [* | x] -> [* | y]
+[* | int] -> [* | y:int]
 word sq dup * end show note "square"
 show note "cube"
 word cube dup dup * * end
@@ -174,16 +174,16 @@ word eff 1 + end effect show
 word six 3 end twice
 word five 2 end twice
 
-#early [* | x] -> [* | x]
+[* | a] -> [* | a]
 word early
     dup 0 < if ret end
     1 +
 end traced
 
-#errs [* | x] -> [* | x]
+#errs [* | a] -> [* | a]
 traced word errs ?ret 10 + end
 
-#loops [*] -> [* | n]
+[*] -> [* | n:int]
 word loops
     0 10 for i in
         i 3 == if break end
@@ -191,7 +191,7 @@ word loops
     end
 end traced
 
-#raiser [* | x] -> [* | x]
+[* | a] -> [* | a]
 word raiser dup 0 < if throw end end traced
 
 # A definition made from it, and an event subscribed to.

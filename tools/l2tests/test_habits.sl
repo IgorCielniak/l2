@@ -12,8 +12,8 @@ global g_text_n
 global g_more               # options besides (a text), and its length
 global g_more_n
 
-#check-with [*, text:str | options:str] -> [*]
 # The program checked: `out` its messages, a line each.
+[*, text:str | options:str] -> [*]
 word check-with
     let t n o on in
         t g_text! n g_text_n!
@@ -22,11 +22,11 @@ word check-with
     end
 end
 
-#check [* | text:str] -> [*]
+[* | text:str] -> [*]
 word check "" check-with end
 
-#first-error [*] -> [* | record:ptr]
 # The first error of the messages.
+[*] -> [* | record:ptr]
 word first-error
     out+err 10 split_char let ls in
         ls strlist_len for i in
@@ -38,8 +38,8 @@ word first-error
     0
 end
 
-#place-of [*, line:int | col:int] -> [* | at:int]
 # Where in the program that is (the texts here are ASCII).
+[*, line:int | col:int] -> [* | at:int]
 word place-of
     let line col in
         0 while line 1 > do
@@ -49,12 +49,12 @@ word place-of
     end
 end
 
-#fix-at [* | fix:ptr] -> [* | at:int]
+[* | fix:ptr] -> [* | at:int]
 word fix-at let f in f "line" json_get json_int f "column" json_get json_int place-of end end
 
-#fixed [* | sure:flag] -> [*, text:str]
 # The program with the fixes of the first error made (those that are certain, or
 # all).
+[* | sure:bool] -> [* | text:str]
 word fixed
     first-error "fixes" json_get 0 strbuf_new let sure fx sb in
         # (from the start on; of two at a place the first first)
@@ -78,9 +78,9 @@ word fixed
     end
 end
 
-#says [*, text:str | help:str] -> [*]
 # The first error's helps are the one, and the program's own fix is certain or
 # there is none.
+[*, text:str | help:str] -> [*]
 word says
     let t n h m in
         t n check
@@ -91,8 +91,8 @@ word says
     end
 end
 
-#becomes [*, text:str, help:str | right:str] -> [*]
 # ... and with its certain fixes made the program is the other, which is right.
+[*, text:str, help:str | right:str] -> [*]
 word becomes
     let t n h m r k in
         t n h m says
@@ -101,8 +101,8 @@ word becomes
     end
 end
 
-#guesses [*, text:str, help:str | right:str] -> [*]
 # The fix is given, but not as certain.
+[*, text:str, help:str | right:str] -> [*]
 word guesses
     let t n h m r k in
         t n h m says
@@ -111,11 +111,11 @@ word guesses
     end
 end
 
-#in-main [* | code:str] -> [* | text:str]
+[* | code:str] -> [* | text:str]
 word in-main "import stdlib.sl\nword main " 2swap str_cat " 0 end\n" str_cat end
 
-#main-becomes [*, code:str | right:str] -> [*]
 # The code in main; the help is "write `RIGHT`" of the one word that differs.
+[*, code:str | right:str] -> [*]
 word main-becomes
     let a n b m in
         a n in-main check
@@ -196,13 +196,13 @@ test "a word, a variable, a constant made as elsewhere"
 end
 
 test "an effect after the word's name"
-    "import stdlib.sl\nword get [*, a | b] -> [* | c] + end\nword main 1 2 get end\n"
+    "import stdlib.sl\nword get [*, a:any | b:any] -> [* | c:any] + end\nword main 1 2 get end\n"
     "an effect stands on the line above the word: `[*, a:int | b:int] -> [* | int]`" says
-    "import stdlib.sl\nword get [* | p] -> [* | n] @ end\nword main 1 get end\n"
+    "import stdlib.sl\nword get [* | p:any] -> [* | n:int] @ end\nword main 1 get end\n"
     "an effect stands on the line above the word: `[*, a:int | b:int] -> [* | int]`" says
-    "import stdlib.sl\nword get [a:int b:int -> int] + end\nword main 1 2 get end\n"
+    "import stdlib.sl\nword get [*, a:int | b:int] -> [* | int] + end\nword main 1 2 get end\n"
     "an effect stands on the line above the word: `[*, a:int | b:int] -> [* | int]`" says
-    "import stdlib.sl\nword get [ptr -> int] @ end\nword main 1 get end\n"
+    "import stdlib.sl\nword get [* | ptr] -> [* | int] @ end\nword main 1 get end\n"
     "an effect stands on the line above the word: `[*, a:int | b:int] -> [* | int]`" says
     "6 3 | puti" in-main "write `bor`" says
 end
@@ -214,8 +214,8 @@ test "NAME@, NAME! and NAME+! of what has none"
     "import stdlib.sl\nword spot 8 alloc end\nword main spot @ puti 0 end\n" guesses
     # (by its effect it leaves a number: there is nothing to read)
     "argc@ puti" in-main "'argc' leaves an int, not an address: write `argc`" "argc puti" in-main guesses
-    "import stdlib.sl\nstruct P field x int end\n#at [*] -> [* | p:P]\nword at 8 alloc as P end\nword main at@ puti 0 end\n" "write `at @`"
-    "import stdlib.sl\nstruct P field x int end\n#at [*] -> [* | p:P]\nword at 8 alloc as P end\nword main at @ puti 0 end\n" guesses
+    "import stdlib.sl\nstruct P field x int end\n[*] -> [* | p:P]\nword at 8 alloc as P end\nword main at@ puti 0 end\n" "write `at @`"
+    "import stdlib.sl\nstruct P field x int end\n[*] -> [* | p:P]\nword at 8 alloc as P end\nword main at @ puti 0 end\n" guesses
     "import stdlib.sl\nconst size 4\nword main size@ puti 0 end\n" "'size' is a const: write `size`"
     "import stdlib.sl\nconst size 4\nword main size puti 0 end\n" becomes
 end
@@ -284,8 +284,8 @@ test "a fix is certain when one name is a letter off, an import when it is the o
     "5 halloc drop" in-main check 1 fixed "import stdlib.sl\nimport hma.sl\nword main 5 halloc drop 0 end\n" assert-str=
 end
 
-#refused [*, options:str | text:str] -> [*]
 # l2s refuses the options with the message.
+[*, options:str | text:str] -> [*]
 word refused let o n t m in scratch l2s-in o n args "p.sl" cmd_arg run code 2 assert= err t m assert-contains end end
 
 test "mistyped options"
@@ -299,8 +299,8 @@ end
 
 # ---- A pointer read beside its own test (warning-null-read)
 
-#reads [* | code:str] -> [* | text:str]
 # The code as a word's, in a program that needs no import more.
+[* | code:str] -> [* | text:str]
 word reads
     "import stdlib.sl\nimport gvars.sl\nimport short_circuit.sl\nstruct Node field v int field next Node* end\nglobal head\nword f " 2swap str_cat
     " end\nword main 0 f drop 0 end\n" str_cat
@@ -361,6 +361,7 @@ end
 # ---- Words of the library that have another name now
 
 # (the older names are hidden: a program without them)
+[*] -> [*]
 word without-old-names "-D L2_NO_OLD_NAMES" g_more_n! g_more! end
 
 const CONTAINERS_USED "import stdlib.sl
@@ -387,13 +388,13 @@ make Line Queue(int)
 make Points Soa(Point)
 "
 
-#put-name [*, text:str | name:str] -> [* | text:str]
 # The text with the name for its NAME.
+[*, text:str | name:str] -> [* | text:str]
 word put-name let t n a m in t n "NAME" a m replace end end
 
-#old-refused [*, text:str, name:str, new:str, said:str | turned:flag] -> [*]
 # A program with these definitions is refused, with the help; the fix (if one
 # is given) leaves no older name.
+[*, text:str, name:str, new:str, said:str | turned:bool] -> [*]
 word old-refused
     let t tn a n b m h hn turned in
         CONTAINERS_USED t tn a n put-name str_cat check

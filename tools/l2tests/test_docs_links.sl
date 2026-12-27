@@ -12,28 +12,28 @@ import regex_words.sl
 
 global g_wrong                  # what a test found wrong (a string list)
 
-#wrong [*, addr | len] -> [*]
 # Notes something wrong.
+[*, addr:ptr | len:int] -> [*]
 word wrong g_wrong @ -rot strlist_push g_wrong! end
 
-#none-wrong [*] -> [*]
 # Fails the test with what was noted, when anything was.
+[*] -> [*]
 word none-wrong
     g_wrong @ strlist_len 0 > if
         g_wrong @ "\n" join fail-test
     end
 end
 
-#pages [*] -> [* | sl]
 # The documents, as paths in the tree.
+[*] -> [* | sl:ptr]
 word pages
     strlist_new "README.md" strlist_push "CONTRIBUTING.md" strlist_push "CHANGELOG.md" strlist_push
     "examples/README.md" strlist_push "selfhost/README.md" strlist_push
     "docs" ".md" files-under strlist_extend
 end
 
-#page-text [*, page | page_len] -> [*, addr | len]
 # A file's text (the test fails when it cannot be read).
+[*, page:ptr | page_len:int] -> [*, addr:ptr | len:int]
 word page-text
     let p:str in
         p root-path file_read if ret end
@@ -41,8 +41,8 @@ word page-text
     end
 end
 
-#without-code [*, addr | len] -> [*, addr | len]
 # The text with its code blocks' lines empty.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word without-code
     lines
     let ls in
@@ -70,9 +70,9 @@ regex Code "`[^`\\n]*`"
 regex Link "\\]\\((?P<target>[^)\\s]+)\\)"
 regex Named "\\bdocs/[A-Za-z0-9_/]+\\.(md|txt)\\b"
 
-#anchor [*, addr | len] -> [*, addr | len]
 # A heading's anchor: links' words alone, small letters, digits, _ and -
 # (a space gives a -), bytes above 127 as they are.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word anchor
     "\\1" LinkText.replace to_lower
     let s:str in
@@ -91,9 +91,9 @@ word anchor
     end
 end
 
-#anchors [*, page | page_len] -> [* | sl]
 # The anchors of a document's headings (a second one of a name has -1, a
 # third -2).
+[*, page:ptr | page_len:int] -> [* | sl:ptr]
 word anchors
     page-text without-code lines
     strlist_new strlist_new
@@ -116,9 +116,9 @@ word anchors
     end
 end
 
-#links [*, page | page_len] -> [* | sl]
 # The targets of a document's links, but the ones of other places
 # (https://...).
+[*, page:ptr | page_len:int] -> [* | sl:ptr]
 word links
     page-text without-code "" Code.replace
     Link.size halloc dup Link.size memzero
@@ -139,8 +139,8 @@ word links
     end
 end
 
-#link-file [*, page, page_len, target | target_len] -> [*, addr | len]
 # The file a link of the page names (its own for "#part"), in the tree.
+[*, page:ptr, page_len:int, target:ptr | target_len:int] -> [*, addr:ptr | len:int]
 word link-file
     35 str_cut drop 2drop
     let page:str t:str in
@@ -150,8 +150,8 @@ word link-file
     end
 end
 
-#check-links [*, page | page_len] -> [*]
 # Notes each link of the page that leads nowhere.
+[*, page:ptr | page_len:int] -> [*]
 word check-links
     let page:str in
         page links strlist_foreach

@@ -6,12 +6,12 @@ import json.sl
 import hma.sl
 import is.sl
 
-#_derive_new [* | size:int] -> [* | p:ptr]
 # A zeroed block on the heap.
+[* | size:int] -> [* | p:ptr]
 word _derive_new let n in n halloc dup n 0 memset_bytes end end
 
-#_derive_from_int [*, node:ptr, low:int | high:int] -> [*, n:int | ok:flag]
 # An integer from low to high.
+[*, node:ptr, low:int | high:int] -> [*, n:int | ok:bool]
 word _derive_from_int
     let node low high in
         node json_type JSON_INT != if 0 0 ret end
@@ -20,11 +20,11 @@ word _derive_from_int
     end
 end
 
-#_derive_json_uint [* | n] -> [* | node:ptr]
 # An unsigned 64-bit number.
+[* | n:int] -> [* | node:ptr]
 word _derive_json_uint as int dup 0 < if uint>str json_parse else json_new_int end end
 
-#_derive_from_uint [* | node:ptr] -> [*, n:int | ok:flag]
+[* | node:ptr] -> [*, n:int | ok:bool]
 word _derive_from_uint
     let node in
         node json_type JSON_INT == if node json_int dup 0 >= ret end
@@ -38,32 +38,32 @@ word _derive_from_uint
 end
 wrapping
 
-#_derive_from_flag [* | node:ptr] -> [*, b:flag | ok:flag]
+[* | node:ptr] -> [*, b:bool | ok:bool]
 word _derive_from_flag dup json_bool swap json_type JSON_BOOL == end
 
-#_derive_from_float [* | node:ptr] -> [*, x:float | ok:flag]
 # A number, an integer too.
+[* | node:ptr] -> [*, float | ok:bool]
 word _derive_from_float
     dup json_float swap json_type is? [JSON_NUMBER | JSON_INT]
 end
 
-#_derive_text [* | node:ptr] -> [* | s:str]
 # A string's text, "" when it is none.
+[* | node:ptr] -> [* | s:str]
 word _derive_text dup json_type JSON_STRING == if json_str else drop "" end end
 
-#_derive_array? [*, node:ptr | n:int] -> [* | flag:flag]
 # An array of n values.
+[*, node:ptr | n:int] -> [* | bool]
 word _derive_array? over json_type JSON_ARRAY == -rot swap json_len == and end
 
-#_derive_json_enum [*, v | s:str] -> [* | node:ptr]
 # An enum's value by its name, one that has none as a number.
+[*, v:any | s:str] -> [* | node:ptr]
 word _derive_json_enum
     let v s:str in s nip if s json_new_str else v as int json_new_int end end
 end
 
-#_derive_json_bits [*, v | bit:ptr] -> [* | node:ptr]
 # The names of v's bits (bit: the type's T.bit), then those without one as
 # a number.
+[*, v:any | bit:ptr] -> [* | node:ptr]
 word _derive_json_bits
     json_new_array 0 let v bit out i in
         begin
@@ -78,7 +78,7 @@ word _derive_json_bits
     end
 end
 
-#_derive_from_bits [*, node:ptr | bit:ptr] -> [*, v | ok:flag]
+[*, node:ptr | bit:ptr] -> [*, v:any | ok:bool]
 word _derive_from_bits
     0 let node bit v in
         node json_type JSON_ARRAY != if 0 0 ret end

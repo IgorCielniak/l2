@@ -22,9 +22,9 @@
 
 import ./tools_support.sl
 
-#setup [*] -> [*]
 # Writes prog.sl, which takes its helper from inc/helper.sl unless FOO is
 # defined, and inc/helper.sl.
+[*] -> [*]
 word setup
     "inc" mkdir-scratch 2drop
     "inc/helper.sl" "word helper \"inc helper\" puts end\n" write-scratch 2drop
@@ -39,11 +39,11 @@ word main msg 0 end
 " write-scratch 2drop
 end
 
-#build-cmd [*, source, source_len, inc, inc_len, extra | extra_len] -> [* | cmd]
 # The compiler, in the root, building SOURCE (in the scratch directory)
 # into prog with build/ as its temp directory, INC (a directory of the
 # scratch directory) on the include path, -v 1 and the EXTRA arguments
 # (split at spaces).
+[*, source:ptr, source_len:int, inc:ptr, inc_len:int, extra:ptr | extra_len:int] -> [* | cmd:ptr]
 word build-cmd
     let s sn d dn e en in
         l2s s sn scratch-path cmd_arg
@@ -54,23 +54,23 @@ word build-cmd
     end
 end
 
-#build-of [*, source, source_len, extra | extra_len] -> [*]
 # Builds SOURCE with inc/ on the include path and the EXTRA arguments; it
 # must succeed.
+[*, source:ptr, source_len:int, extra:ptr | extra_len:int] -> [*]
 word build-of
     let s sn e en in s sn "inc" e en build-cmd run ok end
 end
 
-#build [*, extra | extra_len] -> [*]
 # Builds prog.sl with the EXTRA arguments; it must succeed.
+[*, extra:ptr | extra_len:int] -> [*]
 word build "prog.sl" 2swap build-of end
 
-#prog-out [*] -> [*, addr | len]
 # What the program built prints.
+[*] -> [*, addr:ptr | len:int]
 word prog-out "prog" exe-out end
 
-#build-asm [*] -> [*, addr | len]
 # The assembly the last build wrote (build/prog.asm).
+[*] -> [*, addr:ptr | len:int]
 word build-asm "build/prog.asm" read-scratch end
 
 test "an identical compile hits and matches a forced one"
@@ -197,10 +197,10 @@ test "--no-cache and --clean"
     out "does not exist" assert-contains
 end
 
-#mtimes [*] -> [*, addr | len]
 # The modification times (in ns) of build/prog.o and prog, those that
 # exist (the object nasm writes: l2s's own assembler makes the executable
 # without one), as a string.
+[*] -> [*, addr:ptr | len:int]
 word mtimes
     ""
     "build/prog.o" scratch-path 2dup exists? if file_mtime_ns int>s str_cat " " str_cat else 2drop end
@@ -269,8 +269,8 @@ test "a library the flags line links changed: linked again"
     end
 end
 
-#geo-build [*] -> [*]
 # Builds geo.sl with -lgeom, looked for in one/ and then two/.
+[*] -> [*]
 word geo-build
     l2s "geo.sl" scratch-path cmd_arg "-o" cmd_arg "geo" scratch-path cmd_arg
     "--temp-dir" cmd_arg "build" scratch-path cmd_arg

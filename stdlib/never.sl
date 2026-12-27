@@ -44,23 +44,23 @@ import short_circuit.sl
 
 # ---- What takes memory: the one list -----------------------------------------
 
-#__nv-memory-calls [*] -> [* | map]
 # The system calls that take memory, by number.
+[*] -> [* | map:any]
 word __nv-memory-calls
     map-new 9 "mmap" map-set 12 "brk" map-set 25 "mremap" map-set 30 "shmat" map-set
 end
 compile-only
 
-#__nv-c-allocators [*] -> [* | words]
 # The C functions that take memory (the others are not known).
+[*] -> [* | words:any]
 word __nv-c-allocators
     " malloc calloc realloc reallocarray aligned_alloc posix_memalign memalign valloc pvalloc strdup strndup asprintf vasprintf mmap mmap64 mremap brk sbrk shmat "
 end
 compile-only
 
-#__nv-allocators [*] -> [* | words]
 # The stdlib's words for it: a message's way ends at one.  (Only that: a word
 # not listed is found by the system call it comes to.)
+[*] -> [* | words:any]
 word __nv-allocators
     " halloc hrealloc try_halloc try_hrealloc alloc realloc map_alloc map_realloc try_alloc a_alloc a_alloc0 a_realloc blk_alloc blk_alloc0 blk_realloc salloc srealloc slab_alloc slab_realloc pool_alloc arena_alloc arena_alloc_aligned mmap "
 end
@@ -68,16 +68,16 @@ compile-only
 
 # ---- Calls of an address -----------------------------------------------------
 
-#__nv-callers [*] -> [* | words]
 # The words that call an address they are given: the word using one is the one
 # that cannot be followed.
+[*] -> [* | words:any]
 word __nv-callers " call jmp qcall " end
 compile-only
 
-#__nv-known [*] -> [* | list]
 # The stdlib's calls of an address that is known: a word, its file and what it
 # calls there.  throw goes on in a catch part and runs the defers of the words
 # it leaves, which are read where they are written.
+[*] -> [* | list:any]
 word __nv-known
     list-new
     list-new "throw" list-append "except.sl" list-append list-new list-append list-append
@@ -101,17 +101,17 @@ compile-only
 # allocators tell of each block (--heap-profile).  The words those branches stand in keep the calls they have
 # without the option.
 
-#__nv-own-label? [* | operand] -> [* | flag]
 # One of the compiler's labels, or the cell at one ([rel __l2_mc_hook]); or
 # clock_read's, where the kernel's own code is (its system call is in the
 # body too, so a clock is never without one).
+[* | operand:any] -> [* | bool]
 word __nv-own-label?
     dup "__l2_" string-starts-with? over "[rel __l2_" string-starts-with? or
     swap "[rel __tls_main + 49456]" string-equal? or
 end
 compile-only
 
-#__nv-own-word? [* | record] -> [* | flag]
+[* | record:any] -> [* | bool]
 word __nv-own-word?
     dup "memcheck.sl" __nv-of-file? if drop 1 ret end
     dup "name" _nv-get "_hp_" string-starts-with? if "mem.sl" __nv-of-file? else drop 0 end
@@ -120,27 +120,27 @@ compile-only
 
 # ---- Helpers -----------------------------------------------------------------
 
-#__nv-one-of? [*, words | word] -> [* | flag]
 # The word is one of the words, a text with a space before and after each.
+[*, words:any | word:any] -> [* | bool]
 word __nv-one-of? " " swap string-append " " string-append string-contains? end
 compile-only
 
-#_nv-get [*, map | key] -> [* | value]
+[*, map:any | key:any] -> [* | value:any]
 word _nv-get map-get drop end
 compile-only
 
-#_nv-def [* | name] -> [* | record]
 # The definition the program has of the name; nil when none.
+[* | name:any] -> [* | record:any]
 word _nv-def ct-definition-get-by-name not if drop nil end end
 compile-only
 
-#__nv-private? [* | name] -> [* | flag]
 # A private word of another file, FILE.sl:NAME.
+[* | name:any] -> [* | bool]
 word __nv-private? ".sl:" string-contains? end
 compile-only
 
-#__nv-shown [* | name] -> [* | name]
 # A name as the source has it; a quotation's is q( ... ).
+[* | name:a] -> [* | name:a]
 word __nv-shown
     dup __nv-private? if ".sl:" string-split list-last end
     dup "quot_" string-starts-with? if
@@ -149,8 +149,8 @@ word __nv-shown
 end
 compile-only
 
-#__nv-base [* | name] -> [* | name]
 # The name in its own file: without the ALIAS. of an import.
+[* | name:a] -> [* | name:a]
 word __nv-base
     dup __nv-private? if __nv-shown ret end
     let n in
@@ -160,8 +160,8 @@ word __nv-base
 end
 compile-only
 
-#__nv-of-file? [*, record | file] -> [* | flag]
 # The definition is in the stdlib's FILE.
+[*, record:any | file:any] -> [* | bool]
 word __nv-of-file?
     let r f in
         r "source-origin" _nv-get dup nil? if drop 0 ret end
@@ -170,13 +170,13 @@ word __nv-of-file?
 end
 compile-only
 
-#__nv-int [* | value] -> [*, n | found]
 # A literal's value, when it is an integer.
+[* | value:any] -> [*, n:int | found:any]
 word __nv-int dup nil? if drop 0 0 ret end repr try-string>int end
 compile-only
 
-#__nv-fail [*, message, code | token] -> [*]
 # An error at the token.
+[*, message:any, code:any | token:any] -> [*]
 word __nv-fail
     let msg code tok in
         "error" code "ct_diagnostic" nil msg tok token-origin list-new
@@ -185,7 +185,7 @@ word __nv-fail
 end
 compile-only
 
-#__nv-quoted [* | text] -> [* | text]
+[* | text:a] -> [* | text:a]
 word __nv-quoted "'" swap string-append "'" string-append end
 compile-only
 
@@ -199,14 +199,14 @@ compile-only
 #   holes     [why line file] each: calls that cannot be followed
 #   lists     ["[ ... ]" line file] each: list literals
 
-#__nv-facts-new [*] -> [* | facts]
+[*] -> [* | facts:any]
 word __nv-facts-new
     map-new "calls" list-new map-set "syscalls" list-new map-set "holes" list-new map-set
     "lists" list-new map-set "called" map-new map-set
 end
 compile-only
 
-#__nv-add [*, facts, key, first, line | file] -> [*]
+[*, facts:any, key:any, first:any, line:any | file:any] -> [*]
 word __nv-add
     let fs key a line file in
         fs key _nv-get list-new a list-append line list-append file list-append list-append drop
@@ -214,8 +214,8 @@ word __nv-add
 end
 compile-only
 
-#__nv-calls [*, facts, name, line | file] -> [*]
 # A word called, noted at its first call.
+[*, facts:any, name:any, line:any | file:any] -> [*]
 word __nv-calls
     let fs n line file in
         fs "called" _nv-get n map-has? if ret end
@@ -225,9 +225,9 @@ word __nv-calls
 end
 compile-only
 
-#__nv-asm-name [* | text] -> [* | name]
 # The name an operand is (`w_fill`, `puts wrt ..plt`); nil when it is an
 # address in a register or in memory.
+[* | text:any] -> [* | name:any]
 word __nv-asm-name
     " " string-split
     let ws in
@@ -244,9 +244,9 @@ word __nv-asm-name
 end
 compile-only
 
-#__nv-asm-word [* | label] -> [* | name]
 # The word a label is (`w_fill`, or the word's own name after call); nil
 # when it is none.
+[* | label:any] -> [* | name:any]
 word __nv-asm-word
     let w in
         w "w_" string-starts-with? if
@@ -257,11 +257,11 @@ word __nv-asm-word
 end
 compile-only
 
-#__nv-asm-lines [* | text] -> [* | list]
 # The instructions: [label mnemonic operands] each, label or mnemonic ""
 # when there is none.  Those that change no answer are left out: in a body
 # with no system call and none of the compiler's labels, all but the calls,
 # jumps, pushes and rets.
+[* | text:any] -> [* | list:any]
 word __nv-asm-lines
     "\t" " " string-replace dup "syscall" string-contains? over "sysenter" string-contains? or over "0x80" string-contains? or over "__l2_" string-contains? or
     swap dup "w_" string-contains? rot or swap "\n" string-split list-new
@@ -298,8 +298,8 @@ word __nv-asm-lines
 end
 compile-only
 
-#__nv-own-register? [*, instructions | register] -> [* | flag]
 # All that the body puts in the register is read from the compiler's labels.
+[*, instructions:any | register:any] -> [* | bool]
 word __nv-own-register?
     0 let ins reg found in
         ins list-length for i in
@@ -316,10 +316,10 @@ word __nv-own-register?
 end
 compile-only
 
-#__nv-asm-facts [*, facts, text, line | file] -> [*]
 # What the body calls, read an instruction at a time.  The number of a
 # syscall is what rax was given last; when code jumps to a label between the
 # two with another number, it is not known.
+[*, facts:any, text:any, line:any | file:any] -> [*]
 word __nv-asm-facts
     map-new list-new list-new list-new nil 0 ""
     let fs text line file labels sys jumps crossed nr zero before in
@@ -411,8 +411,8 @@ compile-only
 
 # ---- What a word calls -------------------------------------------------------
 
-#__nv-op-is? [*, ops, i, op | data] -> [* | flag]
 # The operation there is OP of DATA (nil: of any).
+[*, ops:any, i:int, op:any | data:any] -> [* | bool]
 word __nv-op-is?
     let ops i op data in
         i 0 < if 0 ret end
@@ -424,8 +424,8 @@ word __nv-op-is?
 end
 compile-only
 
-#__nv-op-int [*, ops | i] -> [* | n]
 # The integer literal there; nil when it is none.
+[*, ops:any | i:int] -> [* | n:int]
 word __nv-op-int
     let ops i in
         i 0 < if nil ret end
@@ -439,9 +439,9 @@ word __nv-op-int
 end
 compile-only
 
-#__nv-op-syscall [*, facts, ops, i, line | file] -> [*]
 # The system call there: `COUNT NR syscall`, or linux.sl's `NR COUNT
 # _linux_swap syscall`.
+[*, facts:any, ops:any, i:int, line:any | file:any] -> [*]
 word __nv-op-syscall
     nil 0
     let fs ops i line file nr args in
@@ -465,8 +465,8 @@ word __nv-op-syscall
 end
 compile-only
 
-#__nv-op-word [*, facts, ops, i, line | file] -> [*]
 # The word called there.
+[*, facts:any, ops:any, i:int, line:any | file:any] -> [*]
 word __nv-op-word
     let fs ops i line file in
         ops i list-get "data" _nv-get let n in
@@ -496,14 +496,14 @@ word __nv-op-word
 end
 compile-only
 
-#__nv-quiet-ops [*] -> [* | words]
 # The operations that call nothing.
+[*] -> [* | words:any]
 word __nv-quiet-ops
     " literal int float str char branch_zero jump label for_begin for_end for_drop ret match_select match_leave list_begin bss_list_literal "
 end
 compile-only
 
-#__nv-word-facts [*, facts | ops] -> [*]
+[*, facts:any | ops:any] -> [*]
 word __nv-word-facts
     let fs ops in
         ops list-length for i in
@@ -520,9 +520,9 @@ word __nv-word-facts
 end
 compile-only
 
-#__nv-find-word [* | name] -> [* | name]
 # The program's word of the name, or one with it after an import's ALIAS.;
 # nil when there is none.
+[* | name:a] -> [* | name:a]
 word __nv-find-word
     let n in
         n _nv-def nil? not if n ret end
@@ -538,8 +538,8 @@ word __nv-find-word
 end
 compile-only
 
-#__nv-known-calls [*, facts, name | record] -> [*]
 # For a word of __nv-known: what it calls instead of its holes.
+[*, facts:any, name:any | record:any] -> [*]
 word __nv-known-calls
     list-new let fs n r known in
         " throw __try_resume __redirect_alloc __redirect_free __redirect_realloc " n __nv-base __nv-one-of? not if ret end
@@ -561,9 +561,9 @@ word __nv-known-calls
 end
 compile-only
 
-#_nv-facts [*, cache | name] -> [* | facts]
 # What the definition does itself, looked at once (cache: the facts by name,
 # and "fine:GOAL", see a walk's fine).
+[*, cache:any | name:any] -> [* | facts:any]
 word _nv-facts
     __nv-facts-new let cache n fs in
         cache n map-get if ret end drop
@@ -597,26 +597,26 @@ compile-only
 # The store has the goals in use, "never:goals", and what is trusted,
 # "never:trust": a map from a word's name to its goals.
 
-#__nv-goal-text [* | goal] -> [* | text]
 # A promise as it is written.
+[* | goal:any] -> [* | text:any]
 word __nv-goal-text
     dup "no-alloc" string-equal? not if __nv-shown "never " swap string-append end
 end
 compile-only
 
-#__nv-promises? [*, record | goal] -> [* | flag]
+[*, record:any | goal:any] -> [* | bool]
 word __nv-promises?
     swap "handle" _nv-get ct-tags-of swap "never:" swap string-append map-has?
 end
 compile-only
 
-#__nv-place [*, line | file] -> [* | text]
+[*, line:any | file:any] -> [* | text:any]
 word __nv-place let l f in f ":" string-append l int>string string-append end end
 compile-only
 
-#__nv-way [*, from | name] -> [* | list]
 # The names from the promise's word to NAME (from: each word's
 # [caller line file]).
+[*, from:any | name:any] -> [* | list:any]
 word __nv-way
     list-new let from n out in
         begin
@@ -629,7 +629,7 @@ word __nv-way
 end
 compile-only
 
-#__nv-chain [* | names] -> [* | text]
+[* | names:any] -> [* | text:any]
 word __nv-chain
     list-new let ns out in
         ns list-length for i in out ns i list-get __nv-shown list-append drop end
@@ -638,8 +638,8 @@ word __nv-chain
 end
 compile-only
 
-#__nv-said [*, top, goal | what] -> [* | text]
 # How a message about the promise starts.
+[*, top:any, goal:any | what:any] -> [* | text:any]
 word __nv-said
     let top goal what in
         top __nv-shown __nv-quoted
@@ -655,9 +655,9 @@ compile-only
 # ("never:trust"), fine (the words known to keep the goal, from the walks
 # before that found nothing).
 
-#__nv-broken! [*, walk, name, last, line | file] -> [*]
 # The promise is broken: NAME calls LAST at the place.  For no-alloc the way
 # ends at the first of the allocators.
+[*, walk:any, name:any, last:any, line:any | file:any] -> [*]
 word __nv-broken!
     let w n last line file in
         w "from" _nv-get n __nv-way let way in
@@ -682,7 +682,7 @@ word __nv-broken!
 end
 compile-only
 
-#__nv-hole [*, walk, name, why, line | file] -> [*]
+[*, walk:any, name:any, why:any, line:any | file:any] -> [*]
 word __nv-hole
     let w n why line file in
         w "holes" _nv-get list-new n list-append why list-append line list-append file list-append list-append drop
@@ -690,8 +690,8 @@ word __nv-hole
 end
 compile-only
 
-#__nv-visit-syscall [*, walk, name | call] -> [*]
 # A system call of the word (facts' syscalls).
+[*, walk:any, name:any | call:any] -> [*]
 word __nv-visit-syscall
     dup 0 list-get swap dup 1 list-get swap dup 2 list-get swap 3 list-get
     let w n nr asks line file in
@@ -705,8 +705,8 @@ word __nv-visit-syscall
 end
 compile-only
 
-#__nv-visit-call [*, walk, name | call] -> [*]
 # A word the word calls (facts' calls).
+[*, walk:any, name:any | call:any] -> [*]
 word __nv-visit-call
     dup 0 list-get swap dup 1 list-get swap 2 list-get
     let w n c line file in
@@ -735,8 +735,8 @@ word __nv-visit-call
 end
 compile-only
 
-#__nv-visit [*, walk, name | facts] -> [*]
 # What the word does itself, until the promise is broken.
+[*, walk:any, name:any | facts:any] -> [*]
 word __nv-visit
     let w n fs in
         w "goal" _nv-get dup "no-alloc" string-equal? swap "syscall" string-equal? or if
@@ -766,9 +766,9 @@ word __nv-visit
 end
 compile-only
 
-#__nv-vouch [* | way] -> [* | name]
 # The word to trust for what the last of the way does: the last one that can
 # be named from outside its file; nil when only the promise's own is left.
+[* | way:any] -> [* | name:any]
 word __nv-vouch
     let way in
         way list-length 1 - let i in
@@ -782,9 +782,9 @@ word __nv-vouch
 end
 compile-only
 
-#__nv-unproved [* | walk] -> [* | text]
 # The message for the calls that cannot be followed, one for each word to
 # trust.
+[* | walk:any] -> [* | text:any]
 word __nv-unproved
     list-new list-new 0 let w seen out own in
         w "holes" _nv-get let hs in
@@ -816,8 +816,8 @@ word __nv-unproved
 end
 compile-only
 
-#__nv-check [*, cache, name | goal] -> [* | problem]
 # The definition's promise looked at: nil when it holds, else [message code].
+[*, cache:any, name:any | goal:any] -> [* | problem:any]
 word __nv-check
     map-new let cache top goal w in
         w "goal" goal map-set "top" top map-set "from" map-new top nil map-set map-set
@@ -838,8 +838,8 @@ word __nv-check
 end
 compile-only
 
-#__nv-check-trust [*] -> [*]
 # Each trusted name is a word, and does not promise the same.
+[*] -> [*]
 word __nv-check-trust
     "never:trusts" list-new ct-store-get-or let ts in
         ts list-length for i in
@@ -863,8 +863,8 @@ word __nv-check-trust
 end
 compile-only
 
-#__nv-check-goal [*, goal | token] -> [*]
 # WORD of `never WORD` is a word that code calls.
+[*, goal:any | token:any] -> [*]
 word __nv-check-goal
     let goal tok in
         goal "no-alloc" string-equal? goal "syscall" string-equal? or if ret end
@@ -882,9 +882,9 @@ word __nv-check-goal
 end
 compile-only
 
-#_nv-on-checked [* | event] -> [*]
 # Every promise of the program looked at; the error is the first one's.  In an
 # eval, those made since the last (they have not the tag "never-seen:GOAL").
+[* | event:any] -> [*]
 word _nv-on-checked
     drop
     __nv-check-trust
@@ -918,8 +918,8 @@ word _nv-on-checked
 end
 compile-only
 
-#_nv-now [* | h] -> [*]
 # Without events (--no-events): the promises of the definition just read.
+[* | h:any] -> [*]
 word _nv-now
     map-new let h cache in
         __nv-check-trust
@@ -941,8 +941,8 @@ word _nv-now
 end
 compile-only
 
-#__nv-promise [*, h, goal | token] -> [*]
 # The definition promises it.
+[*, h:any, goal:any | token:any] -> [*]
 word __nv-promise
     let h goal tok in
         h "never:" goal string-append tok ct-def-tag
@@ -959,16 +959,16 @@ word __nv-promise
 end
 compile-only
 
-#__nv-line-ends? [* | token] -> [* | flag]
 # Nothing more is on the token's line.
+[* | token:any] -> [* | bool]
 word __nv-line-ends?
     ct-parser-eof? if drop 1 ret end
     token-line 0 ct-parser-peek token-line == not
 end
 compile-only
 
-#__nv-goal [* | token] -> [* | goal]
 # The word after `never`, read.
+[* | token:any] -> [* | goal:any]
 word __nv-goal
     let tok in
         tok __nv-line-ends? if "never needs a word after it: never puts" "promise-invalid" tok __nv-fail end
@@ -977,20 +977,20 @@ word __nv-goal
 end
 compile-only
 
-#_nv-never [* | h] -> [*]
 # never WORD
+[* | h:any] -> [*]
 word _nv-never ct-parser-current dup __nv-goal swap __nv-promise end
 compile-only
 
-#_nv-no-alloc [* | h] -> [*]
 # no-alloc
+[* | h:any] -> [*]
 word _nv-no-alloc "no-alloc" ct-parser-current __nv-promise end
 compile-only
 
-#trust-kind [*, promise | word] -> [*]
 # What another file lets a trust say (max_stack.sl's max-stack): `trust NAME
 # PROMISE` publishes the event trust:PROMISE, for which WORD is subscribed; its
 # payload has the tokens "name" and "promise".  WORD reads what stands after it.
+[*, promise:any | word:any] -> [*]
 word trust-kind
     let promise w in
         "never:kinds" "never:kinds" map-new ct-store-get-or promise 1 map-set ct-store-set
@@ -999,8 +999,8 @@ word trust-kind
 end
 compile-only
 
-#trust [*] -> [*]
 # trust NAME PROMISE ...
+[*] -> [*]
 word trust
     ct-parser-current let tok in
         ct-parser-definition nil? not if "trust NAME PROMISE stands outside the words" "promise-invalid" tok __nv-fail end
@@ -1033,7 +1033,7 @@ word trust
 end
 immediate compile-only
 
-#__nv-defs [*] -> [*]
+[*] -> [*]
 word __nv-defs
     "never" "_nv-never" "both" nil ct-modifier-define
     "no-alloc" "_nv-no-alloc" "both" nil ct-modifier-define

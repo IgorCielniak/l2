@@ -16,7 +16,7 @@ This tutorial tests one word, finds a mistake in it, and then goes through what 
 ```l2
 import stdlib.sl
 
-#count-words [* | text:str] -> [* | n:int]
+[* | text:str] -> [* | n:int]
 word count-words
     0 0 let text:str n inside in
         text.len for i in
@@ -116,10 +116,10 @@ end
 ```l2 tests
 import hook.sl
 
-#count-words [* | text:str] -> [* | n:int]
+[* | text:str] -> [* | n:int]
 hook count-words
 
-#right [* | text:str] -> [* | n:int]
+[* | text:str] -> [* | n:int]
 word right
   0 0 let text:str n inside in
     text.len for i in
@@ -130,15 +130,15 @@ word right
   end
 end
 
-#always-one [* | text:str] -> [* | n:int]
+[* | text:str] -> [* | n:int]
 word always-one 2drop 1 end
 
-#not-empty [* | text:str] -> [* | n:int]
 # Right, but for the empty text.
+[* | text:str] -> [* | n:int]
 word not-empty 2dup nip 0 == if 2drop 1 else right end end
 
-#gaps [* | text:str] -> [* | n:int]
 # Counts the spaces, and one more.
+[* | text:str] -> [* | n:int]
 word gaps
   let text:str in
     text.len 0 == if 0 ret end
@@ -248,16 +248,16 @@ end
 ```l2 tests
 import hook.sl
 
-#greet [* | name:str] -> [*]
+[* | name:str] -> [*]
 hook greet
 
-#right [* | name:str] -> [*]
+[* | name:str] -> [*]
 word right dup 0 == if 2drop "no name" eputs else "hello, " write_buf puts end end
 
-#no-break [* | name:str] -> [*]
+[* | name:str] -> [*]
 word no-break dup 0 == if 2drop "no name" eputs else "hello, " write_buf write_buf end end
 
-#silent [* | name:str] -> [*]
+[* | name:str] -> [*]
 word silent dup 0 == if 2drop else "hello, " write_buf puts end end
 
 test "the right one passes" &right is greet checks end
@@ -328,8 +328,8 @@ it tries 100 of them. This rule for a word `middle` is wrong for one kind of inp
 import stdlib.sl
 import test.sl
 
-#middle [*, a:int | b:int] -> [* | c:int]
 # The number half way from a to b.
+[*, a:int | b:int] -> [* | c:int]
 word middle let a b in b a - 2 / a + end end
 
 property "the middle does not depend on the order" ( 0 100 gen-int ) ( 0 100 gen-int )
@@ -367,28 +367,28 @@ The other generators are `gen-bool`, `gen-char` and `min max gen-string`.
 
 `keep-in` keeps a number between two limits: `7 0 5 keep-in` is 5. Write `rule`, which checks
 two things for a number n. `n 10 20 keep-in` lies from 10 to 20. And when n itself does, it is
-n. The tests give it 100 numbers. There is only the comment yet. Write the whole word.
+n. The tests give it 100 numbers. There is only the effect yet. Write the whole word.
 
 ```l2 start
 import stdlib.sl
 import test.sl
 
-#rule [* | n:int] -> [*]
+[* | n:int] -> [*]
 ```
 
 ```l2 tests
 import hook.sl
 
-#keep-in [*, n:int, low:int | high:int] -> [* | m:int]
+[*, n:int, low:int | high:int] -> [* | m:int]
 hook keep-in
 
-#right [*, n:int, low:int | high:int] -> [* | m:int]
+[*, n:int, low:int | high:int] -> [* | m:int]
 word right rot min max end
 
-#no-top [*, n:int, low:int | high:int] -> [* | m:int]
+[*, n:int, low:int | high:int] -> [* | m:int]
 word no-top drop max end
 
-#ends-only [*, n:int, low:int | high:int] -> [* | m:int]
+[*, n:int, low:int | high:int] -> [* | m:int]
 word ends-only let n low high in n high >= if high else low end end end
 
 property "holds for the right one" ( 0 30 gen-int ) &right is keep-in rule end
@@ -413,7 +413,7 @@ property "found: only the limits themselves" ( 0 30 gen-int ) &ends-only is keep
 import stdlib.sl
 import test.sl
 
-#rule [* | n:int] -> [*]
+[* | n:int] -> [*]
 word rule
   let n in
     n 10 20 keep-in 10 20 assert-in-range
@@ -430,7 +430,7 @@ Worth keeping: a rule needs no expected number, so it can be tried with inputs n
 
 Many mistakes need no rule to show: the word crashes, reads past the end of a text, or never
 ends. `l2 fuzz` looks for an input that does that. It takes a file and a word, and makes the
-inputs from the kinds in the effect comment:
+inputs from the kinds in the effect:
 
 <!-- file: initials.sl -->
 
@@ -438,8 +438,8 @@ inputs from the kinds in the effect comment:
 import stdlib.sl
 import str.sl
 
-#initials [* | text:str] -> [* | s:str]
 # The first letter of each word.
+[* | text:str] -> [* | s:str]
 word initials
     16 strbuf_new let text:str sb in
         text.len for i in
@@ -462,7 +462,7 @@ l2 fuzz initials.sl initials --seed 1 | head -6
 ```
 
 ```text
-initials: segmentation fault in word memcpy at stdlib/mem.sl:246
+initials: segmentation fault in word memcpy at stdlib/mem.sl:247
   it reads 1 byte past the end of text
   called from strbuf_append at stdlib/strbuf.sl:173
   called from initials at initials.sl:9
@@ -487,7 +487,7 @@ not right either. Mend it.
 import stdlib.sl
 import str.sl
 
-#initials [* | text:str] -> [* | s:str]
+[* | text:str] -> [* | s:str]
 word initials
   16 strbuf_new let text:str sb in
     text.len for i in
@@ -534,7 +534,7 @@ end
 import stdlib.sl
 import str.sl
 
-#initials [* | text:str] -> [* | s:str]
+[* | text:str] -> [* | s:str]
 word initials
   16 strbuf_new let text:str sb in
     text.len for i in
@@ -565,10 +565,10 @@ one in your program:
 import stdlib.sl
 import law.sl
 
-#twice [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word twice 2 * end
 
-#half [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word half 2 / end
 
 law twice twice => 4 *
@@ -705,8 +705,8 @@ import async_test.sl
 
 global visitors
 
-#visit [* | after:int] -> [*]
 # A visitor comes after some milliseconds; the number is saved somewhere slow.
+[* | after:int] -> [*]
 word visit
     async_sleep_ms
     visitors @
@@ -797,9 +797,10 @@ import taskgroup.sl
 
 global left
 
+[*] -> [*]
 word pay 20 async_sleep_ms end
 
-#buy [*] -> [* | ok:flag]
+[*] -> [* | ok:bool]
 word buy
   left @ 0 == if 0 ret end
   pay
@@ -859,9 +860,10 @@ import taskgroup.sl
 
 global left
 
+[*] -> [*]
 word pay 20 async_sleep_ms end
 
-#buy [*] -> [* | ok:flag]
+[*] -> [* | ok:bool]
 word buy
   left @ 0 == if 0 ret end
   left @ 1 - left!
@@ -941,9 +943,10 @@ after its `end`:
 import stdlib.sl
 import test.sl
 
-#double [* | x:int] -> [* | y:int]
+[* | int] -> [* | y:int]
 word double 2 * end
 
+[*] -> [*]
 word doubles
     4 double 8 assert=
     0 double 0 assert=
@@ -984,7 +987,7 @@ compares what it prints with the file `NAME.expected`. It also tests the
 import stdlib.sl
 import test.sl
 
-#count-words [* | text:str] -> [* | n:int]
+[* | text:str] -> [* | n:int]
 word count-words
     0 0 let text:str n inside in
         text.len for i in
@@ -995,6 +998,7 @@ word count-words
     end
 end
 
+[*, a:int | b:int] -> [* | int]
 word middle let a b in b a - 2 / a + end end
 
 property "at most a word for every two characters" ( 0 40 gen-string )

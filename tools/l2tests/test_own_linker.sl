@@ -16,18 +16,18 @@
 
 import ./tools_support.sl
 
-#need-tools [*] -> [*]
 # The test is skipped without ld, cc, ar or readelf (ld links what the own
 # linker's output is compared with).
+[*] -> [*]
 word need-tools
     "ld" have? "cc" have? and "ar" have? and "readelf" have? and "nm" have? and not if
         "ld, cc, ar, readelf and nm are needed" skip-test
     end
 end
 
-#c-source [*] -> [*, addr | len]
 # The C archive's code: C data (environ, stdout: copied into the program),
 # a function pointer of libc's, printf's buffer flushed.
+[*] -> [*, addr:ptr | len:int]
 word c-source
     "#include <stdio.h>
 #include <stdlib.h>
@@ -39,8 +39,8 @@ long (*fx_ptr(void))(long) { return labs; }
 "
 end
 
-#program [*] -> [*, addr | len]
 # The program: the C archive's functions, libc's puts and labs.
+[*] -> [*, addr:ptr | len:int]
 word program
     "import stdlib.sl
 extern long fx_env()
@@ -57,8 +57,8 @@ end
 "
 end
 
-#library [*] -> [*, addr | len]
 # The library of --c-abi words: one calls libc's labs, one puts.
+[*] -> [*, addr:ptr | len:int]
 word library
     "import stdlib.sl
 extern int puts(const char *s)
@@ -72,8 +72,8 @@ end
 "
 end
 
-#driver [*] -> [*, addr | len]
 # The C program calling the library.
+[*] -> [*, addr:ptr | len:int]
 word driver
     "#include <stdio.h>
 #include <stddef.h>
@@ -82,11 +82,11 @@ int main(void) { printf(\"%ld\\n\", l2_add2(2, 3L, -9L)); fflush(stdout); l2_hel
 "
 end
 
-#view-script [*] -> [*, addr | len]
 # view.sh FILE: its libraries (DT_NEEDED, DT_SONAME, DT_RUNPATH), its
 # dynamic symbols (name, type, binding, 1 when undefined) and its dynamic
 # relocations but the relative ones (type, symbol), sorted, without the
 # symbols cc's start files add.
+[*] -> [*, addr:ptr | len:int]
 word view-script
     "f=$1
 readelf -dW \"$f\" | awk '/NEEDED|SONAME|RUNPATH|RPATH/ {print $2, $NF}'
@@ -97,23 +97,23 @@ readelf -rW \"$f\" | awk '/R_X86_64_/ && $3 !~ /RELATIVE/ {n = $5; sub(/@.*/, x,
 "
 end
 
-#view [*, path | path_len] -> [*, addr | len]
 # view-script's report of the file in the scratch directory.
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word view
     "view.sh" view-script write-scratch 2drop
     "sh view.sh " 2swap str_cat sh-ok out
 end
 
-#no-env [* | cmd] -> [* | cmd]
 # The command without the runner's L2_LINKER: the default linker.
+[* | cmd:ptr] -> [* | cmd:ptr]
 word no-env "L2_LINKER" "" cmd_env end
 
-#build [*, args | args_len] -> [*]
 # The compiler under test run in the scratch directory, which must succeed.
+[*, args:ptr | args_len:int] -> [*]
 word build comp-cmd no-env run ok end
 
-#c-archive [*] -> [*]
 # libfx.a, from c-source, by cc and ar.
+[*] -> [*]
 word c-archive
     "fx.c" c-source write-scratch 2drop
     "cc -O2 -c fx.c -o fx.o && ar rcs libfx.a fx.o" sh-ok
@@ -160,10 +160,10 @@ test "an archive, by the own writer and by ar"
     "ar t libt-own.a" sh-ok out "lib.o\n" assert-str=
 end
 
-#view-versions [*, path | path_len] -> [*, addr | len]
 # The file's dynamic symbols with their versions (NAME@VERSION), the
 # versions it needs (each library's), whether it has DT_GNU_HASH and
 # PT_GNU_RELRO, and its DT_FLAGS and DT_FLAGS_1, sorted.
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word view-versions
     "vv.sh" "f=$1
 readelf --dyn-syms -W \"$f\" | awk 'NR > 3 && $8 != x {print $8}' | grep -v -e _ITM_ -e __cxa_finalize -e __gmon_start__ | sort
@@ -174,10 +174,10 @@ readelf -lW \"$f\" | grep -c GNU_RELRO || true
     "sh vv.sh " 2swap str_cat sh-ok out
 end
 
-#relro-source [*] -> [*, addr | len]
 # C code that says whether the pages of a .got entry and of a .got.plt
 # slot are writable once the program runs, and calls printf (a PLT
 # entry).
+[*] -> [*, addr:ptr | len:int]
 word relro-source
     "#include <stdio.h>
 extern char **environ;
@@ -229,19 +229,19 @@ test "versions and DT_GNU_HASH in a shared library, by the own linker and by ld"
     "libt-ld.so" view-versions assert-str=
 end
 
-#view-tls [*, path | path_len] -> [*, addr | len]
 # view's report without __tls_get_addr and the dynamic loader's library:
 # ld keeps a PLT entry for the call it relaxes away in an executable, and
 # in a shared library leaves the symbol unbound (the own linker binds it,
 # the loader's library needed).
+[*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word view-tls
     "view.sh" view-script write-scratch 2drop
     "sh view.sh " 2swap str_cat " | grep -v -e __tls_get_addr -e ld-linux-x86-64" str_cat sh-ok out
 end
 
-#tls-source [*] -> [*, addr | len]
 # Thread-local C data: initialized and zeroed, static and global, one in
 # another object, one aligned to 32; set and read on a thread of its own.
+[*] -> [*, addr:ptr | len:int]
 word tls-source
     "#include <pthread.h>
 __thread long tl_v = 3;
@@ -257,9 +257,9 @@ long tl_thread(void) { pthread_t t; void *r; pthread_create(&t, 0, th, 0); pthre
 "
 end
 
-#tls-archive [*, cflags | cflags_len] -> [*]
 # libtl.a: tls-source and the other object's data, compiled with the
 # flags.
+[*, cflags:ptr | cflags_len:int] -> [*]
 word tls-archive
     let f fn in
         "tl.c" tls-source write-scratch 2drop
@@ -353,18 +353,18 @@ word main te_get puti cr te_get puti cr tv_get2 puti cr 0 end
     end
 end
 
-#rel-width [* | type] -> [* | n]
 # How many bytes a relocation of the type writes (0: none).
+[* | type:int] -> [* | n:int]
 word rel-width
     dup 0 == over 35 == or if drop 0 ret end
     dup 1 == over 24 == or over 25 == or over 29 == or over 33 == or
     over 16 >= rot 18 <= and or if 8 else 4 end
 end
 
-#rela>rel [*, name | name_len] -> [*]
 # The scratch directory's object rewritten with REL relocations, as an
 # assembler that writes them would: each addend in the bytes it
 # relocates, each entry 16 bytes.
+[*, name:ptr | name_len:int] -> [*]
 word rela>rel
     scratch-path
     let p pn in
@@ -436,9 +436,9 @@ test-each "REL objects, by the own linker, and the RELA ones by ld" ( "" "" ) ( 
     end
 end
 
-#textrel-source [*] -> [*, addr | len]
 # Code whose read-only data holds addresses: of a global symbol (in a
 # shared library, a symbolic relocation) and of a local one (relative).
+[*] -> [*, addr:ptr | len:int]
 word textrel-source
     ".text
 .globl tx_get
@@ -629,6 +629,7 @@ end
 # The C++ of the unwinding tests: an exception thrown through frames of
 # other functions (inline ones of both objects: one of each is left out),
 # caught here.
+[*] -> [*, ptr | int]
 word cxx-source
     "#include <stdexcept>
 #include <cstdio>
@@ -644,8 +645,8 @@ long cx_deep(long x) { std::string s(\"another string that is on the heap, freed
 "
 end
 
-#cxx-exe [*, flags | len] -> [*]
 # The program of the C++ code linked by the own linker with the flags.
+[*, flags:ptr | len:int] -> [*]
 word cxx-exe
     let f fn in
         "p.sl --no-cache --force libcx.a -L . -l stdc++ -l libgcc_s.so.1 -o p --linker own" f fn str_cat build
@@ -654,8 +655,8 @@ word cxx-exe
     "readelf -lW p | grep -q GNU_EH_FRAME" sh-ok
 end
 
-#cxx-shared [*, linker | len] -> [*]
 # The library of the C++ code linked by the linker, called from C.
+[*, linker:ptr | len:int] -> [*]
 word cxx-shared
     let l ln in
         "lib.sl --no-cache --force --artifact shared --c-abi libcx.a -L . -l stdc++ -l libgcc_s.so.1 -o lib.so --linker " l ln str_cat build
@@ -708,8 +709,8 @@ long two(void) { return 2; }
     "p" exe-out "c101\nc200\nc300\nc\ne\nmain\nd\nd300\nd200\nd101\n" assert-str=
 end
 
-#start-stop [*, linker | len] -> [*]
 # The program, a PIE and a library of p.sl linked by the linker.
+[*, linker:ptr | len:int] -> [*]
 word start-stop
     let l ln in
         "p.sl --no-cache --force s1.o s2.o -o p --linker " l ln str_cat build
@@ -744,9 +745,9 @@ long sum(void) { long s = 0; for (const long *p = __start_regs; p < __stop_regs;
     "own" start-stop "ld" start-stop
 end
 
-#exact-lib [*, linker | len] -> [*]
 # libex.so.1 (which -lex does not find) named exactly, as :FILE and
 # FILE, linked by the linker.
+[*, linker:ptr | len:int] -> [*]
 word exact-lib
     let l ln in
         "p.sl --no-cache --force -L . -l :libex.so.1 -Wl,-rpath,. -o p --linker " l ln str_cat build

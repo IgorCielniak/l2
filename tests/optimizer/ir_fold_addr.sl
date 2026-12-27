@@ -6,7 +6,7 @@ import stdlib.sl
 # shift by 3 as the scaling; byte cells at index * 2 and * 4; an index
 # plus a constant.
 
-#levels [*, x, s | lvl] -> [* | v]
+[*, ptr, s:ptr | lvl:int] -> [* | v:any]
 word levels
     let x s lvl in
         x 24 + lvl 8 * + @
@@ -15,28 +15,28 @@ word levels
     end
 end noinline
 
-#seen [*, p | i] -> [* | v]
+[*, p:ptr | i:int] -> [* | v:any]
 word seen
     let p i in
         p i 8 * + @ i 8 * +
     end
 end noinline
 
-#shifted [*, p | i] -> [* | v]
+[*, p:ptr | i:int] -> [* | v:any]
 word shifted
     let p i in
         p 16 + i 3 shl + @
     end
 end noinline
 
-#halves [*, p | i] -> [* | v]
+[*, p:ptr | i:int] -> [* | v:int]
 word halves
     let p i in
         p i 2 * + u8@ p i 4 * + 1 + u8@ 100 * +
     end
 end noinline
 
-#next_cell [*, p | i] -> [* | v]
+[*, p:ptr | i:int] -> [* | v:any]
 word next_cell
     let p i in
         p i 1 + 8 * + @ p i 2 + 8 * + 7 !

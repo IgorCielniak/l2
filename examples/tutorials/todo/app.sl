@@ -22,7 +22,7 @@ struct Item
   field text ptr        # a strbuf
 end
 
-#Item.new [*, text | len] -> [* | item:Item]
+[*, text:ptr | len:int] -> [* | item:Item]
 word Item.new
   let text:str in
     Item.size alloc as Item let item:Item in
@@ -32,14 +32,14 @@ word Item.new
   end
 end
 
-#Item.free [* | item:Item] -> [*]
+[* | item:Item] -> [*]
 word Item.free let item:Item in item.text@ strbuf_free item Item.size free end end
 
-#Item.str [* | item:Item] -> [*, text | len]
+[* | item:Item] -> [*, text:ptr | len:int]
 word Item.str Item.text@ strbuf_str end
 
-#Item.parse [*, line | len] -> [* | item:Item]
 # "[x] milk" is done, "[ ] milk" is not, and "milk" is taken as not done.
+[*, line:ptr | len:int] -> [* | item:Item]
 word Item.parse
   let line:str in
     line "[x] " starts_with? let done in
@@ -60,14 +60,14 @@ struct App
   field error i64       # why the file was not read or written, or 0
 end
 
-#App.count [* | app:App] -> [* | n]
+[* | app:App] -> [* | n:int]
 word App.count App.items@ da_len end
 
-#App.item [*, app:App | i] -> [* | item:Item]
+[*, app:App | i:int] -> [* | item:Item]
 word App.item let app:App i in app.items@ i da_get as Item end end
 
-#App.add [*, app:App | item:Item] -> [*]
 # Adds the item at the end, and selects it.
+[*, app:App | item:Item] -> [*]
 word App.add
   let app:App item:Item in
     app.items@ item da_push app.items!
@@ -76,9 +76,9 @@ word App.add
   end
 end
 
-#App.new [*, path | len] -> [* | app:App]
 # The items of the file; none when there is no such file yet.  When it is
 # there and cannot be read, the error is in the App.
+[*, path:ptr | len:int] -> [* | app:App]
 word App.new
   let path:str in
     App.size alloc as App let app:App in
@@ -103,7 +103,7 @@ word App.new
   end
 end
 
-#App.free [* | app:App] -> [*]
+[* | app:App] -> [*]
 word App.free
   let app:App in
     app App.count for i in app i App.item Item.free end
@@ -112,8 +112,8 @@ word App.free
   end
 end
 
-#App.save [* | app:App] -> [*]
 # Writes the file; the error, if any, is for App.draw to show.
+[* | app:App] -> [*]
 word App.save
   let app:App in
     256 strbuf_new let sb in
@@ -135,7 +135,7 @@ end
 
 global g_app            # the App that draw-item draws an item of
 
-#draw-item [*, scr, row, col, width, index | selected] -> [*]
+[*, scr:TuiScreen, row:int, col:int, width:int, index:int | selected:any] -> [*]
 word draw-item
   let scr row col width index selected in
     g_app @ as App index App.item let item:Item in
@@ -152,7 +152,7 @@ word draw-item
   end
 end
 
-#App.draw-title [*, app:App | scr] -> [*]
+[*, app:App | scr:ptr] -> [*]
 word App.draw-title
   let app:App scr in
     0 app App.count for i in app i App.item Item.done@ + end let done in
@@ -169,8 +169,8 @@ word App.draw-title
   end
 end
 
-#App.draw [*, app:App | scr] -> [*]
 # Draws everything: the title, the items, and the line at the bottom.
+[*, app:App | scr:ptr] -> [*]
 word App.draw
   let app:App scr in
     scr tui_rows 1 - let last in
@@ -193,7 +193,7 @@ end
 #  The keys
 # ---------------------------------------------------------------------------
 
-#App.toggle [* | app:App] -> [*]
+[* | app:App] -> [*]
 word App.toggle
   let app:App in
     app App.count 0 == if ret end
@@ -202,7 +202,7 @@ word App.toggle
   end
 end
 
-#App.delete [* | app:App] -> [*]
+[* | app:App] -> [*]
 word App.delete
   let app:App in
     app App.count 0 == if ret end
@@ -212,8 +212,8 @@ word App.delete
   end
 end
 
-#App.input-key [*, app:App | key] -> [*]
 # A key while a new item is typed.
+[*, app:App | key:int] -> [*]
 word App.input-key
   let app:App key in
     app.input@ key tui_input_key match
@@ -228,7 +228,7 @@ word App.input-key
   end
 end
 
-#App.key [*, app:App | key] -> [*]
+[*, app:App | key:int] -> [*]
 word App.key
   let app:App key in
     # (Ctrl-C, or the terminal is gone: also while an item is typed)

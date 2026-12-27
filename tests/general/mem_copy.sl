@@ -3,8 +3,8 @@ import stdlib.sl
 # memcpy copies exactly len bytes (none past the end, none for len 0),
 # memmove handles overlap in both directions, index_of_byte finds a byte.
 
-#show [* | addr] -> [*]
 # Prints the 12 bytes at addr, a zero byte as '.'.
+[* | addr:ptr] -> [*]
 word show
     12 for
         dup u8@ dup 0 == if drop 46 end putc 1 +

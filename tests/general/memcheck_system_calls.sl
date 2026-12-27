@@ -6,12 +6,12 @@ import ../../stdlib/linux.sl
 # text's bytes up to its 0, a struct, what the pairs of writev name), and what
 # memcpy and the like do.  A block is told once.
 
-#cell [*] -> [* | b:ptr]
+[*] -> [* | b:ptr]
 word cell 8 halloc dup "abcdefg\0" memcpy 2drop end
 
-#gone [*] -> [* | b:ptr]
 # (a cell read after the free: a call at a word's end may be a jump, and the word then
 # is not among the callers)
+[*] -> [* | b:ptr]
 word gone cell let b in b hfree b end end
 
 word printed gone let b in -1 b 3 syscall.write drop end end

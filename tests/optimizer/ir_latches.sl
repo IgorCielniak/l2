@@ -5,7 +5,7 @@ import float.sl
 # ways out with values to move, two loops in each other, tests of bits, of
 # memory and of doubles, a call on one way, and a value of the test used after.
 
-#runs [*, a | n] -> [*, x, y | z]
+[*, a:ptr | n:int] -> [*, any, y:any | z:int]
 word runs
     over + 0 1 2
     let p e x y z in
@@ -22,8 +22,8 @@ word runs
     end
 end
 
-#down [*, n | k] -> [* | r]
 # Counts down by a test of bits, and the value of the last round is used.
+[*, n:int | k:int] -> [* | r:any]
 word down
     0 let n k s in
         begin
@@ -34,7 +34,7 @@ word down
     end
 end
 
-#nested [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word nested
     0 0 0 let n i j s in
         while i n < do
@@ -49,8 +49,8 @@ word nested
     end
 end
 
-#in-memory [* | p] -> [* | s]
 # The test reads what the ways through write.
+[* | p:ptr] -> [* | s:any]
 word in-memory
     0 let p s in
         begin
@@ -61,8 +61,8 @@ word in-memory
     end
 end
 
-#halves [*, x | y] -> [* | n]
 # Doubles, one way with a call.
+[*, float | y:float] -> [* | n:int]
 word halves
     0 let x y n in
         while x y f> do
@@ -73,8 +73,8 @@ word halves
     end
 end
 
-#first [*, a, n | k] -> [* | at]
 # A way out in the middle and one at the end.
+[*, a:ptr, n:int | k:int] -> [* | at:any]
 word first
     0 let a n k i in
         while i n < do

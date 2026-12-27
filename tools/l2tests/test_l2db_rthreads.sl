@@ -122,8 +122,8 @@ word main
 end
 "
 
-#without-tids [*, text | text_len] -> [*, addr | len]
 # threads' answer without the ids, which are others in each run.
+[*, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
 word without-tids
     let a n in
         "(\n[* ] [0-9]+  )[0-9]+  " 0 regex_compile
@@ -174,17 +174,17 @@ end
 const LOOK "regs\nstack\nrstack\nlocals\nwhere\nthreads\n"
 const LOOKS 6
 
-#state [* | i] -> [*, addr | len]
 # The answers to LOOK from the i-th on, in one.
+[* | i:int] -> [*, addr:ptr | len:int]
 word state
     let i in
         256 strbuf_new LOOKS for k in i k + answer without-tids strbuf_append end strbuf_detach
     end
 end
 
-#wander [* | moves] -> [*]
 # Forward by random moves, from thread to thread; then to every place shown:
 # it is one of those, as it was, and no two are the same one.
+[* | moves:int] -> [*]
 word wander
     let moves in
         512 strbuf_new "break work\nbreak eater\nbreak mutex_lock\nbreak chan_put\nbreak sem_post\nrecord\nrun\n" strbuf_append
@@ -217,6 +217,7 @@ word wander
     end
 end
 
+[* | int] -> [* | int]
 word rng_ g_rng @ swap rng_below end
 
 test "random walks from thread to thread: every state again"
@@ -504,8 +505,8 @@ test "Ctrl-C while every thread waits; then the recording given up"
     out "received" contains? if out write_buf 0 1 assert= end
 end
 
-#said? [*, fd:Fd, text, text_len | ms] -> [* | flag]
 # The debugger says the text within that time (from one read to the next).
+[*, fd:Fd, text:ptr, text_len:int | ms:int] -> [* | bool]
 word said?
     let fd t tn ms in
         1024 strbuf_new 4096 alloc

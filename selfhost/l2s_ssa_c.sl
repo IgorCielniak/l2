@@ -7,89 +7,170 @@
 
 # -- the globals (9632 bytes)
 import short_circuit.sl
+[*] -> [* | any]
 inline word emit_inline_ops cglob @ 0 + end
+[*] -> [* | any]
 inline word emit_tail_calls cglob @ 8 + end
+[*] -> [* | any]
 inline word emit_no_string_dedup cglob @ 16 + end
+[*] -> [* | any]
 inline word emit_ct_run_main cglob @ 24 + end
+[*] -> [* | any]
 inline word g_builtin_syscall_def cglob @ 32 + end
+[*] -> [* | any]
 inline word stdout cglob @ 48 + end
+[*] -> [* | any]
 inline word sc_bodies cglob @ 56 + end
+[*] -> [* | any]
 inline word sc_shuffles cglob @ 920 + end
+[*] -> [* | any]
 inline word fold_bodies cglob @ 1784 + end
+[*] -> [* | any]
 inline word g_ir_enabled cglob @ 2744 + end
+[*] -> [* | any]
 inline word g_fx_exact cglob @ 2752 + end
+[*] -> [* | StrMap]
 inline word g_ir_reg cglob @ 2784 + as StrMap end
+[*] -> [* | any]
 inline word g_ir_reg_log cglob @ 2816 + end
+[*] -> [* | any]
 inline word g_ir_regmode cglob @ 2824 + end
+[*] -> [* | any]
 inline word g_ir_reg_in cglob @ 2832 + end
+[*] -> [* | any]
 inline word g_ir_reg_out cglob @ 2840 + end
+[*] -> [* | any]
 inline word ir_arg_regs cglob @ 2848 + end
+[*] -> [* | any]
 inline word ir_res_regs cglob @ 2896 + end
+[*] -> [* | any]
 inline word g_ir_dump cglob @ 2928 + end
+[*] -> [* | any]
 inline word g_ir_report cglob @ 2936 + end
+[*] -> [* | StrMap]
 inline word g_ir_reg_why cglob @ 2944 + as StrMap end
+[*] -> [* | any]
 inline word g_ir_reg_fail cglob @ 2976 + end
+[*] -> [* | any]
 inline word g_ir_words cglob @ 2984 + end
+[*] -> [* | any]
 inline word ir_cc cglob @ 2992 + end
+[*] -> [* | any]
 inline word ir_invert cglob @ 3088 + end
+[*] -> [* | any]
 inline word ir_mirror cglob @ 3184 + end
+[*] -> [* | any]
 inline word ir_kind_names cglob @ 3264 + end
+[*] -> [* | any]
 inline word g_ir_spare_values cglob @ 3576 + end
+[*] -> [* | any]
 inline word g_ir_spare_cap cglob @ 3584 + end
+[*] -> [* | any]
 inline word ir_known_bodies cglob @ 3592 + end
+[*] -> [* | StrMap]
 inline word g_ir_rs_reach cglob @ 3832 + as StrMap end
+[*] -> [* | any]
 inline word g_ir_rs_reach_init cglob @ 3864 + end
+[*] -> [* | any]
 inline word g_ir_lz_budget cglob @ 3872 + end
+[*] -> [* | any]
 inline word g_ir_gvn_mod_div cglob @ 3880 + end
+[*] -> [* | any]
 inline word ir_cond_set cglob @ 3888 + end
+[*] -> [* | any]
 inline word ir_cond_order cglob @ 3968 + end
+[*] -> [* | any]
 inline word g_ir_ctx_dom cglob @ 4048 + end
+[*] -> [* | any]
 inline word g_ir_ctx_blk cglob @ 4056 + end
+[*] -> [* | any]
 inline word g_ir_fill_bytes cglob @ 4064 + end
+[*] -> [* | any]
 inline word g_ir_fill_cells cglob @ 4200 + end
+[*] -> [* | any]
 inline word g_ir_copy_bytes cglob @ 4336 + end
+[*] -> [* | any]
 inline word g_ir_copy_cells cglob @ 4472 + end
+[*] -> [* | any]
 inline word g_ir_frame_label cglob @ 4608 + end
+[*] -> [* | any]
 inline word ir_regs cglob @ 9344 + end
+[*] -> [* | any]
 inline word g_ir_fcls cglob @ 9304 + end
+[*] -> [* | any]
 inline word g_ir_fp_on cglob @ 9312 + end
+[*] -> [* | IntVec]
 inline word g_ir_fconsts cglob @ 9320 + as IntVec end
+[*] -> [* | any]
 inline word g_ir_reg_xmm cglob @ 9552 + end
+[*] -> [* | any]
 inline word g_ir_fp_seen cglob @ 9560 + end
+[*] -> [* | StrMap]
 inline word g_ir_xcalls cglob @ 9568 + as StrMap end
+[*] -> [* | any]
 inline word g_ir_sort_ctx cglob @ 4696 + end
+[*] -> [* | any]
 inline word g_ir_nn_budget cglob @ 4704 + end
+[*] -> [* | any]
 inline word g_ir_assumed cglob @ 4712 + end
+[*] -> [* | any]
 inline word g_ir_nassumed cglob @ 4776 + end
+[*] -> [* | any]
 inline word g_ir_assumed_pos cglob @ 4784 + end
+[*] -> [* | StrMap]
 inline word g_ir_kept cglob @ 4848 + as StrMap end
+[*] -> [* | StrMap]
 inline word g_ir_built cglob @ 4880 + as StrMap end
+[*] -> [* | any]
 inline word x86_reg_text cglob @ 4912 + end
+[*] -> [* | any]
 inline word x86_table_text cglob @ 4920 + end
+[*] -> [* | any]
 inline word x86_table_len cglob @ 4928 + end
+[*] -> [* | any]
 inline word g_x86_reg cglob @ 4936 + end
+[*] -> [* | StrMap]
 inline word g_x86_first cglob @ 4944 + as StrMap end
+[*] -> [* | StrMap]
 inline word g_x86_regs cglob @ 4976 + as StrMap end
+[*] -> [* | any]
 inline word g_x86_loaded cglob @ 5008 + end
+[*] -> [* | any]
 inline word ao_is_gpr64__regs cglob @ 5016 + end
+[*] -> [* | any]
 inline word ao_reg_family__fam cglob @ 5144 + end
+[*] -> [* | any]
 inline word ao_reg_family__high cglob @ 5464 + end
+[*] -> [* | any]
 inline word ir_callable__dynamic cglob @ 5528 + end
+[*] -> [* | any]
 inline word ir_dynamic_callable__control cglob @ 5568 + end
+[*] -> [* | any]
 inline word ir_rs_reach__ret cglob @ 5600 + end
+[*] -> [* | any]
 inline word ir_word__kinds cglob @ 5616 + end
+[*] -> [* | any]
 inline word ir_match_string__code cglob @ 5664 + end
+[*] -> [* | any]
 inline word ir_match_string__cmp cglob @ 5704 + end
+[*] -> [* | any]
 inline word ir_build_ops__mmap_args cglob @ 5840 + end
+[*] -> [* | any]
 inline word ir_move_up_ok__stamp cglob @ 5888 + end
+[*] -> [* | any]
 inline word ir_edge_copy__ret cglob @ 5896 + end
 # (the value numbering's hash of its table: each chain's last key, each
 # key's one before it and its hash, the mask of the chains)
+[*] -> [* | any]
 inline word g_ir_gvn_heads cglob @ 9000 + end
+[*] -> [* | any]
 inline word g_ir_gvn_links cglob @ 9008 + end
+[*] -> [* | any]
 inline word g_ir_gvn_mask cglob @ 9016 + end
 # (L2_IR_OFF, read once: 1 when read, and its value)
+[*] -> [* | any]
 inline word g_ir_off_read cglob @ 9024 + end
+[*] -> [* | any]
 inline word g_ir_off cglob @ 9032 + end
 # (--annotate-asm: the table of places (l2s's places of the ops values
 # are made for) and its room, the number of the one the values being made
@@ -98,79 +179,133 @@ inline word g_ir_off cglob @ 9032 + end
 # directory read once; the place of the line text read last: its file,
 # line and address; the note to write before the next code; the places
 # in the table)
+[*] -> [* | any]
 inline word g_ir_vloc cglob @ 9040 + end
+[*] -> [* | any]
 inline word g_ir_vloc_cap cglob @ 9048 + end
+[*] -> [* | any]
 inline word g_ir_cur_loc cglob @ 9056 + end
+[*] -> [* | any]
 inline word g_ir_last_loc cglob @ 9064 + end
+[*] -> [* | any]
 inline word g_ir_annot cglob @ 9072 + end
+[*] -> [* | any]
 inline word g_ir_cwd cglob @ 9080 + end
+[*] -> [* | any]
 inline word g_ir_lf cglob @ 9088 + end
+[*] -> [* | any]
 inline word g_ir_ll cglob @ 9096 + end
+[*] -> [* | any]
 inline word g_ir_lp cglob @ 9104 + end
+[*] -> [* | any]
 inline word g_ir_pend cglob @ 9112 + end
+[*] -> [* | any]
 inline word g_ir_nloc cglob @ 9120 + end
 # (no words called with their arguments in registers)
+[*] -> [* | any]
 inline word g_ir_noreg cglob @ 9128 + end
 # (--check-rstack: the code of the words' checks, written after the
 # program's: its text, length and room)
+[*] -> [* | any]
 inline word g_chk_txt cglob @ 9136 + end
+[*] -> [* | any]
 inline word g_chk_n cglob @ 9144 + end
+[*] -> [* | any]
 inline word g_chk_cap cglob @ 9152 + end
 # (the lowering's blocks not written (ret_only), and the fewest values of
 # a chain of tests made a jump table)
+[*] -> [* | any]
 inline word g_ir_ronly cglob @ 9160 + end
+[*] -> [* | any]
 inline word g_ir_jt_min cglob @ 9168 + end
 # (the moves being written are between a compare and its jump: they keep the flags)
+[*] -> [* | any]
 inline word g_ir_keep_flags cglob @ 9624 + end
+[*] -> [* | IntVec]
 inline word g_ir_vconsts cglob @ 9600 + as IntVec end
 # (the calls of pure words with a loop: 1 kept as calls, 2 those of the
 # words in g_ir_pure_won, 0 put in place as any; the words kept, and those
 # one of whose calls was merged or hoisted)
+[*] -> [* | any]
 inline word g_ir_pure_keep cglob @ 9176 + end
+[*] -> [* | StrVec]
 inline word g_ir_pure_kept cglob @ 9184 + as StrVec end
+[*] -> [* | StrVec]
 inline word g_ir_pure_won cglob @ 9208 + as StrVec end
 # (--profile-use: the files' lines' keys, the records of the lines with
 # samples (a hash table and its size), how many samples, the cold blocks of
 # the word being written (a flag each, 0: none))
+[*] -> [* | any]
 inline word g_ir_pk cglob @ 9240 + end
+[*] -> [* | any]
 inline word g_ir_pgo cglob @ 9248 + end
+[*] -> [* | any]
 inline word g_ir_pgo_cap cglob @ 9256 + end
+[*] -> [* | any]
 inline word g_ir_pgo_n cglob @ 9264 + end
+[*] -> [* | any]
 inline word g_ir_cold cglob @ 9272 + end
 # (--o3-fallbacks: why the form did not take the word written last (0: it
 # did), how many words were to go through it and how many did not)
+[*] -> [* | any]
 inline word g_ir_why cglob @ 9280 + end
+[*] -> [* | any]
 inline word g_ir_ntried cglob @ 9288 + end
+[*] -> [* | any]
 inline word g_ir_nleft cglob @ 9296 + end
+[*] -> [* | any]
 inline word ir_reg_name_bit__regs cglob @ 5928 + end
+[*] -> [* | any]
 inline word ir_asm_text_clobbers__plain cglob @ 6408 + end
+[*] -> [* | any]
 inline word ir_asm_text_clobbers__implicit cglob @ 6824 + end
+[*] -> [* | any]
 inline word ir_clobbers__argreg cglob @ 7208 + end
+[*] -> [* | any]
 inline word ir_stress_forbid__n cglob @ 7256 + end
+[*] -> [* | any]
 inline word ir_stress_forbid__plain cglob @ 7264 + end
+[*] -> [* | any]
 inline word ir_stress_forbid__body cglob @ 7344 + end
+[*] -> [* | any]
 inline word ir_allocate__body_order cglob @ 7424 + end
+[*] -> [* | any]
 inline word ir_byte_of__names cglob @ 7504 + end
+[*] -> [* | any]
 inline word ir_emit_binary__ops cglob @ 7696 + end
+[*] -> [* | any]
 inline word ir_flags_hold__logic cglob @ 7768 + end
+[*] -> [* | any]
 inline word ir_flags_hold__arith cglob @ 7800 + end
+[*] -> [* | any]
 inline word ir_emit_insn__names cglob @ 7848 + end
+[*] -> [* | any]
 inline word ir_emit_insn__argreg cglob @ 7920 + end
+[*] -> [* | any]
 inline word ir_emit_insn__ops cglob @ 7968 + end
+[*] -> [* | any]
 inline word ir_emit_insn__moves cglob @ 7992 + end
+[*] -> [* | any]
 inline word ir_emit_insn__ops_2 cglob @ 8024 + end
+[*] -> [* | any]
 inline word ir_lower_word__argreg cglob @ 8064 + end
+[*] -> [* | any]
 inline word x86_size_word__words cglob @ 8112 + end
+[*] -> [* | any]
 inline word x86_prefix_word__words cglob @ 8240 + end
+[*] -> [* | any]
 inline word x86_disp8n__fv_n cglob @ 8960 + end
+[*] -> [* | any]
 inline word x86_disp8n__hv_n cglob @ 8976 + end
+[*] -> [* | any]
 inline word x86_disp8n__dup_n cglob @ 8984 + end
+[*] -> [* | any]
 inline word ir_qcall_labels cglob @ 8992 + end
 
 # ---- The form's records ------------------------------------------------------
 
-#ir_edge_of [*, blk:IrBlock | els:flag] -> [* | edge:IrEdge]
 # The block's second edge or its first.
+[*, blk:IrBlock | els:bool] -> [* | edge:IrEdge]
 inline word ir_edge_of if IrBlock.else_e.addr else IrBlock.then_e.addr end end
 
 struct IrDomShared          # dominators made for one set of edges, shared while they stay so
@@ -439,6 +574,7 @@ struct X86Ea
     field size int
 end
 
+[*] -> [*]
 word cglob-init
     cglob 9632 halloc dup 9632 0 fill-bytes !
     sc_bodies "mov rax, [r12]\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 16 + "add r12, 8" drop ! sc_bodies 24 + 1 ! sc_bodies 32 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov [r12], rbx\nmov [r12 + 8], rax" drop ! sc_bodies 40 + 2 ! sc_bodies 48 + "mov rax, [r12 + 8]\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 56 + 3 ! sc_bodies 64 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\nmov [r12], rcx\nmov [r12 + 8], rax\nmov [r12 + 16], rbx" drop ! sc_bodies 72 + 4 ! sc_bodies 80 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\nmov [r12], rbx\nmov [r12 + 8], rcx\nmov [r12 + 16], rax" drop ! sc_bodies 88 + 5 ! sc_bodies 96 + "mov rax, [r12]\nadd r12, 8\nmov [r12], rax" drop ! sc_bodies 104 + 6 ! sc_bodies 112 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nsub r12, 8\nmov [r12], rax\nmov [r12 + 8], rbx\nmov [r12 + 16], rax" drop ! sc_bodies 120 + 7 ! sc_bodies 128 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nsub r12, 8\nmov [r12], rbx\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 136 + 8 ! sc_bodies 144 + "add r12, 16" drop ! sc_bodies 152 + 9 ! sc_bodies 160 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\nmov rdx, [r12 + 24]\nmov [r12], rcx\nmov [r12 + 8], rdx\nmov [r12 + 16], rax\nmov [r12 + 24], rbx" drop ! sc_bodies 168 + 10 ! sc_bodies 176 + "mov rax, [r12 + 16]\nmov rbx, [r12 + 24]\nsub r12, 8\nmov [r12], rbx\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 184 + 11 ! sc_bodies 192 + "mov rax, [r12]\nadd r12, 8\nadd qword [r12], rax" drop ! sc_bodies 200 + 12 ! sc_bodies 208 + "mov rax, [r12]\nadd r12, 8\nsub qword [r12], rax" drop ! sc_bodies 216 + 13 ! sc_bodies 224 + "mov rax, [r12]\nadd r12, 8\nimul qword [r12]\nmov [r12], rax" drop ! sc_bodies 232 + 14 ! sc_bodies 240 + "mov rax, [r12]\nadd r12, 8\nand qword [r12], rax" drop ! sc_bodies 248 + 15 ! sc_bodies 256 + "mov rax, [r12]\nadd r12, 8\nor qword [r12], rax" drop ! sc_bodies 264 + 16 ! sc_bodies 272 + "mov rax, [r12]\nadd r12, 8\nxor qword [r12], rax" drop ! sc_bodies 280 + 17 ! sc_bodies 288 + "mov rcx, [r12]\nadd r12, 8\nshl qword [r12], cl" drop ! sc_bodies 296 + 18 ! sc_bodies 304 + "mov rcx, [r12]\nadd r12, 8\nsal qword [r12], cl" drop ! sc_bodies 312 + 18 ! sc_bodies 320 + "mov rcx, [r12]\nadd r12, 8\nshr qword [r12], cl" drop ! sc_bodies 328 + 19 ! sc_bodies 336 + "mov rcx, [r12]\nadd r12, 8\nsar qword [r12], cl" drop ! sc_bodies 344 + 20 ! sc_bodies 352 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsete bl\nmov [r12], rbx" drop ! sc_bodies 360 + 21 ! sc_bodies 368 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetne bl\nmov [r12], rbx" drop ! sc_bodies 376 + 22 ! sc_bodies 384 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetl bl\nmov [r12], rbx" drop ! sc_bodies 392 + 23 ! sc_bodies 400 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetg bl\nmov [r12], rbx" drop ! sc_bodies 408 + 24 ! sc_bodies 416 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetle bl\nmov [r12], rbx" drop ! sc_bodies 424 + 25 ! sc_bodies 432 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetge bl\nmov [r12], rbx" drop ! sc_bodies 440 + 26 ! sc_bodies 448 + "mov rax, [r12]\ntest rax, rax\nsetz al\nmovzx rax, al\nmov [r12], rax" drop ! sc_bodies 456 + 27 ! sc_bodies 464 + "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\ncqo\nidiv rbx\nmov [r12], rax" drop ! sc_bodies 472 + 28 ! sc_bodies 480 + "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\ncqo\nidiv rbx\nmov [r12], rdx" drop ! sc_bodies 488 + 29 ! sc_bodies 496 + "mov rax, [r12]\nneg rax\nmov [r12], rax" drop ! sc_bodies 504 + 30 ! sc_bodies 512 + "not qword [r12]" drop ! sc_bodies 520 + 31 ! sc_bodies 528 + "inc qword [r12]" drop ! sc_bodies 536 + 32 ! sc_bodies 544 + "dec qword [r12]" drop ! sc_bodies 552 + 33 ! sc_bodies 560 + "mov rax, [r12]\nmov rax, [rax]\nmov [r12], rax" drop ! sc_bodies 568 + 34 ! sc_bodies 576 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\nadd r12, 8\nmov [rbx], rax" drop ! sc_bodies 584 + 35 ! sc_bodies 592 + "mov rax, [r12]\nmovzx rax, byte [rax]\nmov [r12], rax" drop ! sc_bodies 600 + 36 ! sc_bodies 608 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\nadd r12, 8\nmov [rbx], al" drop ! sc_bodies 616 + 37 ! sc_bodies 624 + "mov rax, [r13]\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 632 + 38 ! sc_bodies 640 + "mov rax, [r12]\nadd r12, 8\nsub r13, 8\nmov [r13], rax" drop ! sc_bodies 648 + 39 ! sc_bodies 656 + "mov rax, [r13]\nadd r13, 8\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 664 + 40 ! sc_bodies 672 + "add r13, 8" drop ! sc_bodies 680 + 41 ! sc_bodies 688 + "mov rcx, [r12]\nadd r12, 8\nmov rax, [r12 + rcx * 8]\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 696 + 42 ! sc_bodies 704 + "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nadd [rdx], rax" drop ! sc_bodies 712 + 43 ! sc_bodies 720 + "mov rax, [r12]\nmovzx eax, word [rax]\nmov [r12], rax" drop ! sc_bodies 728 + 44 ! sc_bodies 736 + "mov rax, [r12]\nmov eax, dword [rax]\nmov [r12], rax" drop ! sc_bodies 744 + 45 ! sc_bodies 752 + "mov rax, [r12]\nmovsxd rax, dword [rax]\nmov [r12], rax" drop ! sc_bodies 760 + 46 ! sc_bodies 768 + "mov rax, [r12]\nmovsx rax, word [rax]\nmov [r12], rax" drop ! sc_bodies 776 + 47 ! sc_bodies 784 + "mov rax, [r12]\nmovsx rax, byte [rax]\nmov [r12], rax" drop ! sc_bodies 792 + 48 ! sc_bodies 800 + "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nmov [rdx], ax" drop ! sc_bodies 808 + 49 ! sc_bodies 816 + "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nmov [rdx], eax" drop ! sc_bodies 824 + 50 ! sc_bodies 832 + "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 8\nmov rax, [rdx + rax * 8]\nmov [r12], rax" drop ! sc_bodies 840 + 51 ! sc_bodies 848 + "mov rax, [r12]\nmov rcx, [r12 + 8]\nmov rdx, [r12 + 16]\nadd r12, 24\nmov [rdx + rcx * 8], rax" drop ! sc_bodies 856 + 52 !
@@ -532,7 +668,7 @@ word cglob-init
     x86_disp8n__dup_n 8 u8! x86_disp8n__dup_n 1 + 32 u8! x86_disp8n__dup_n 2 + 64 u8!
 end
 
-#hash_str [* | text:ptr] -> [* | r:int]
+[* | text:ptr] -> [* | r:int]
 word hash_str
     0
     let text hash in
@@ -546,7 +682,7 @@ word hash_str
 end
 wrapping
 
-#strmap_init [* | map:StrMap] -> [*]
+[* | map:StrMap] -> [*]
 word strmap_init
     let map:StrMap in
         0 map.keys!
@@ -556,7 +692,7 @@ word strmap_init
     end
 end
 
-#strmap_grow [* | map:StrMap] -> [*]
+[* | map:StrMap] -> [*]
 word strmap_grow
     0 0 0 0 0 0 0
     let map:StrMap new_cap new_keys new_vals i i_2 hash idx in
@@ -593,7 +729,7 @@ word strmap_grow
     end
 end
 
-#strmap_key_eq [*, a:ptr | b:ptr] -> [* | r:flag]
+[*, a:ptr | b:ptr] -> [* | r:bool]
 word strmap_key_eq
     let a b in
         while a u8@ sx8 and-if a u8@ sx8 b u8@ sx8 == end do
@@ -604,7 +740,7 @@ word strmap_key_eq
     end
 end
 
-#strmap_set [*, map:StrMap, key | value] -> [*]
+[*, map:StrMap, key:ptr | value:any] -> [*]
 word strmap_set
     0 0
     let map:StrMap key value hash idx in
@@ -627,7 +763,7 @@ word strmap_set
 end
 wrapping
 
-#strmap_get [*, map:StrMap | key:ptr] -> [* | r:ptr]
+[*, map:StrMap | key:ptr] -> [* | r:ptr]
 word strmap_get
     0 0 0
     let map:StrMap key hash idx start in
@@ -651,14 +787,14 @@ word strmap_get
 end
 wrapping
 
-#strmap_has [*, map:StrMap | key:ptr] -> [* | r:flag]
+[*, map:StrMap | key:ptr] -> [* | r:bool]
 word strmap_has
     let map:StrMap key in
         map key strmap_get 0 != ret
     end
 end
 
-#strmap_free [* | map:StrMap] -> [*]
+[* | map:StrMap] -> [*]
 word strmap_free
     let map:StrMap in
         map.keys@ c-free
@@ -670,7 +806,7 @@ word strmap_free
     end
 end
 
-#strmap_free_keys [* | map:StrMap] -> [*]
+[* | map:StrMap] -> [*]
 word strmap_free_keys
     0
     let map:StrMap i in
@@ -683,7 +819,7 @@ word strmap_free_keys
     end
 end
 
-#str_dup [* | src:ptr] -> [* | r:ptr]
+[* | src:ptr] -> [* | r:ptr]
 word str_dup
     0 0
     let src len out_ in
@@ -697,7 +833,7 @@ word str_dup
     end
 end
 
-#ct_strndup [*, s:ptr | n:int] -> [* | r:ptr]
+[*, s:ptr | n:int] -> [* | r:ptr]
 word ct_strndup
     0
     let s n out_ in
@@ -708,7 +844,7 @@ word ct_strndup
     end
 end
 
-#cbuf_putn [*, b:CBuf, s:ptr | n:int] -> [*]
+[*, b:CBuf, s:ptr | n:int] -> [*]
 word cbuf_putn
     let b:CBuf s n in
         b.len@ n + 1 + b.cap@ u> if
@@ -721,14 +857,14 @@ word cbuf_putn
     end
 end
 
-#cbuf_puts [*, b:CBuf | s:ptr] -> [*]
+[*, b:CBuf | s:ptr] -> [*]
 word cbuf_puts
     let b:CBuf s in
         b s s c-strlen cbuf_putn
     end
 end
 
-#asm_body_key [* | body:ptr] -> [* | r:ptr]
+[* | body:ptr] -> [* | r:ptr]
 word asm_body_key
     0 0 0 0 0 0 0 0 0 0 0
     let body n out_ k p eol end_ semi stop line_start space ch in
@@ -769,14 +905,14 @@ word asm_body_key
     end
 end
 
-#sc_imm32 [* | v:int] -> [* | r:flag]
+[* | v:int] -> [* | r:bool]
 word sc_imm32
     let v in
         v -2147483648 >= and-if v 2147483647 <= end ret
     end
 end
 
-#sc_word_op [* | word_:Word] -> [* | r:int]
+[* | word_:Word] -> [* | r:int]
 word sc_word_op
     let word_:Word in
         word_.asm_def@ not or-if word_.definition@ 0 != end or-if word_.asm_def@ AsmDefinition.body@ not end if
@@ -790,8 +926,8 @@ word sc_word_op
     end
 end
 
-#ir_vec_pop [* | v:IntVec] -> [* | x]
 # The vector's last number, taken off it.
+[* | v:IntVec] -> [* | any]
 word ir_vec_pop
     let v:IntVec in
         -1 v.len+!
@@ -810,7 +946,7 @@ struct FoldBody
     field b int
 end
 
-#sc_body_op [* | key:ptr] -> [* | r:int]
+[* | key:ptr] -> [* | r:int]
 word sc_body_op
     0
     let key i in
@@ -825,7 +961,7 @@ word sc_body_op
     end
 end
 
-#fold_body_index [* | key:ptr] -> [* | r:int]
+[* | key:ptr] -> [* | r:int]
 word fold_body_index
     0
     let key i in
@@ -840,7 +976,7 @@ word fold_body_index
     end
 end
 
-#division_magic [*, d:int, multiplier:ptr | shift:ptr] -> [*]
+[*, d:int, multiplier:ptr | shift:ptr] -> [*]
 word division_magic
     0 0 0 0 0 0 0 0
     let d multiplier shift two63 anc p q1 r1 q2 r2 delta in
@@ -876,14 +1012,14 @@ word division_magic
 end
 wrapping
 
-#ao_label_char [* | c:int] -> [* | r:flag]
+[* | c:int] -> [* | r:bool]
 word ao_label_char
     let c in
         c 255 band c-isalnum or-if c 95 == end or-if c 46 == end or-if c 36 == end or-if c 64 == end ret
     end
 end
 
-#ao_is_gpr64 [* | name:ptr] -> [* | r:flag]
+[* | name:ptr] -> [* | r:bool]
 word ao_is_gpr64
     0
     let name i in
@@ -905,7 +1041,7 @@ struct AoFamily             # a register's names, by size
     field names ptr 5
 end
 
-#ao_reg_family [* | name:ptr] -> [* | r:ptr]
+[* | name:ptr] -> [* | r:ptr]
 word ao_reg_family
     0 0 0 0 0 0
     let name c i k i_2 n rest in
@@ -940,7 +1076,7 @@ word ao_reg_family
     end
 end
 
-#asm_returns_early [* | body:ptr] -> [* | r:flag]
+[* | body:ptr] -> [* | r:bool]
 word asm_returns_early
     0 0 0 0 0 0 0
     let body seen_ret p eol n code a b in
@@ -975,7 +1111,7 @@ word asm_returns_early
     end
 end
 
-#asm_label_prefix [*, line:ptr, n:int | start:ptr] -> [* | r:int]
+[*, line:ptr, n:int | start:ptr] -> [* | r:int]
 word asm_label_prefix
     0 0
     let line n start a e in
@@ -997,10 +1133,10 @@ word asm_label_prefix
     end
 end
 
-#asm_line_rsp [* | line:ptr] -> [* | r]
 # 1: the line of :asm text reads [rsp ...] (an operand after its first);
 # 2: it moves rsp (push, pop, call, enter, leave, or rsp its first
 # operand); else 0.  (The line is changed: its comment cut.)
+[* | line:ptr] -> [* | r:int]
 word asm_line_rsp
     0 0 0 0 0
     let line semi a comma m op in
@@ -1026,9 +1162,9 @@ word asm_line_rsp
     end
 end
 
-#asm_has_rsp_operand [* | text:ptr] -> [* | flag:flag]
 # Whether the text has a "[rsp" in it.
-:asm asm_has_rsp_operand [* | text:ptr:rsi] -> [* | flag:flag:rax] {
+[* | text:ptr:rsi] -> [* | bool:rax]
+:asm asm_has_rsp_operand {
     xor eax, eax
 .next:
     movzx ecx, byte [rsi]
@@ -1047,10 +1183,10 @@ end
 .done:
 } ;
 
-#asm_saves_return [* | text:ptr] -> [* | r]
 # Whether :asm text reads its return address or the stack pointer it was
 # called with ([rsp ...] read before rsp moves), as a setjmp's (jb-set,
 # get_addr): a word that can return twice.
+[* | text:ptr] -> [* | r:int]
 word asm_saves_return
     0 0 0 0 0
     let text p eol n line r in
@@ -1071,9 +1207,9 @@ word asm_saves_return
     end
 end
 
-#asm_saves_return_cached [* | def:AsmDefinition] -> [* | r]
 # asm_saves_return of an :asm definition's text, kept with the text it
 # was found for.
+[* | def:AsmDefinition] -> [* | r:int]
 word asm_saves_return_cached
     let def:AsmDefinition in
         def.twice_body@ def.body@ != if
@@ -1084,9 +1220,9 @@ word asm_saves_return_cached
     end
 end
 
-#ir_returns_twice [* | word_:ptr] -> [* | r]
 # Whether a call of the word can return twice: marked returns-twice, or
 # an :asm word called (not copied in) whose text saves its return address.
+[* | word_:ptr] -> [* | r:int]
 word ir_returns_twice
     let word_:Word in
         word_.returns_twice@ if 1 ret end
@@ -1097,7 +1233,7 @@ word ir_returns_twice
     end
 end
 
-#asm_auto_inline_ok [* | def:AsmDefinition] -> [* | r:flag]
+[* | def:AsmDefinition] -> [* | r:bool]
 word asm_auto_inline_ok
     let def:AsmDefinition in
         # (--leak-check: the :asm words stay calls, named in a report's chain)
@@ -1106,9 +1242,9 @@ word asm_auto_inline_ok
     end
 end
 
-#asm_inline_text_ok [* | def:AsmDefinition] -> [* | r]
 # Whether an :asm word's text may be copied in (--leak-check or not: the
 # stack ops, as pick, and the labels pushed are the form's own ops).
+[* | def:AsmDefinition] -> [* | r:int]
 word asm_inline_text_ok
     let def:AsmDefinition in
         def not or-if def.body@ not end if
@@ -1119,7 +1255,7 @@ word asm_inline_text_ok
     end
 end
 
-#asm_auto_inline_ok_read [* | def:AsmDefinition] -> [* | r:flag]
+[* | def:AsmDefinition] -> [* | r:bool]
 word asm_auto_inline_ok_read
     0 0 0 0 0 0 0
     let def:AsmDefinition count p eol n a b k in
@@ -1167,7 +1303,7 @@ word asm_auto_inline_ok_read
     end
 end
 
-#fx_word_declared [*, word_:Word, in_:ptr | out_:ptr] -> [* | r:flag]
+[*, word_:Word, in_:ptr | out_:ptr] -> [* | r:bool]
 word fx_word_declared
     0
     let word_:Word in_ out_ fx:StackEffect in
@@ -1181,7 +1317,7 @@ word fx_word_declared
     end
 end
 
-#fx_word_comment [*, word_:Word, in_:ptr | out_:ptr] -> [* | r:flag]
+[*, word_:Word, in_:ptr | out_:ptr] -> [* | r:bool]
 word fx_word_comment
     0
     let word_:Word in_ out_ fx:StackEffect in
@@ -1201,7 +1337,7 @@ word fx_word_comment
     end
 end
 
-#fx_inferred [*, inf:Fx, in_:ptr | out_:ptr] -> [* | r:flag]
+[*, inf:Fx, in_:ptr | out_:ptr] -> [* | r:bool]
 word fx_inferred
     0
     let inf:Fx in_ out_ reads in
@@ -1215,14 +1351,14 @@ word fx_inferred
     end
 end
 
-#emit_word_undefined [* | word_:Word] -> [* | r:flag]
+[* | word_:Word] -> [* | r:bool]
 word emit_word_undefined
     let word_:Word in
         word_.definition@ not and-if word_.asm_def@ not end and-if word_.is_extern@ not end and-if word_.macro_body@ not end and-if word_.macro_expansion@ not end and-if word_.ct_intrinsic@ not end or-if word_ c-ct_word_bare_operator 0 != end ret
     end
 end
 
-#fx_label_index [*, labels:StrMap | label_:ptr] -> [* | r:int]
+[*, labels:StrMap | label_:ptr] -> [* | r:int]
 word fx_label_index
     0
     let labels:StrMap label_ v in
@@ -1231,7 +1367,7 @@ word fx_label_index
     end
 end
 
-#ir_reg_effect [* | name:ptr] -> [* | r:IrRegWord]
+[* | name:ptr] -> [* | r:IrRegWord]
 word ir_reg_effect
     0 0
     let name rw:IrRegWord seen:IrRegWord in
@@ -1249,7 +1385,7 @@ word ir_reg_effect
     end
 end
 
-#ir_local_escapes [*, b:IrBuilder, v:int | why:ptr] -> [*]
+[*, b:IrBuilder, v:int | why:ptr] -> [*]
 word ir_local_escapes
     0
     let b:IrBuilder v why k in
@@ -1269,7 +1405,7 @@ word ir_local_escapes
     end
 end
 
-#ir_fail [*, b:IrBuilder | why:ptr] -> [*]
+[*, b:IrBuilder | why:ptr] -> [*]
 word ir_fail
     let b:IrBuilder why in
         b.fail@ not if
@@ -1280,7 +1416,7 @@ word ir_fail
     end
 end
 
-#ir_ivec_room [*, v:IntVec | n:int] -> [*]
+[*, v:IntVec | n:int] -> [*]
 word ir_ivec_room
     let v:IntVec n in
         v.len@ n + v.cap@ u<= if
@@ -1291,7 +1427,7 @@ word ir_ivec_room
     end
 end
 
-#ir_state_copy [*, dst:IrState | src:IrState] -> [*]
+[*, dst:IrState | src:IrState] -> [*]
 word ir_state_copy
     0 0 0 0 0
     let dst:IrState src:IrState i i_2 i_3 i_4 i_5 in
@@ -1339,7 +1475,7 @@ word ir_state_copy
     end
 end
 
-#ir_state_free [* | s:IrState] -> [*]
+[* | s:IrState] -> [*]
 word ir_state_free
     let s:IrState in
         s.vals.addr vec-free
@@ -1350,7 +1486,7 @@ word ir_state_free
     end
 end
 
-#ir_frames_same [*, a:IrState | c:IrState] -> [* | r:flag]
+[*, a:IrState | c:IrState] -> [* | r:bool]
 word ir_frames_same
     0
     let a:IrState c:IrState i in
@@ -1368,9 +1504,9 @@ word ir_frames_same
     end
 end
 
-#ir_zero120 [* | p] -> [*]
 # A value's 120 bytes cleared.
-:asm ir_zero120 [* | p:rax] -> [*] {
+[* | p:any:rax] -> [*]
+:asm ir_zero120 {
     xor edx, edx
     mov [rax], rdx
     mov [rax + 8], rdx
@@ -1389,7 +1525,7 @@ end
     mov [rax + 112], rdx
 } ;
 
-#ir_value [*, b:IrBuilder, kind:int, x:int, y:int | k:int] -> [* | r:int]
+[*, b:IrBuilder, kind:int, int, y:int | k:int] -> [* | r:int]
 word ir_value
     0 0
     let b:IrBuilder kind x y k want v:IrValue in
@@ -1427,10 +1563,10 @@ word ir_value
     end
 end
 
-#ir_loc_index [* | place] -> [* | n:int]
 # --annotate-asm: the place's number in the table of places (from 1; the
 # last one's again when it is the same), kept in its values (in the 4
 # bytes of padding after `jump`).
+[* | place:int] -> [* | n:int]
 word ir_loc_index
     let pl in
         pl 0 == if 0 ret end
@@ -1448,10 +1584,10 @@ word ir_loc_index
     end
 end
 
-#ir_emit_note [*, L:IrLower | v] -> [*]
 # --annotate-asm: the source line of the value's op, as a comment, before
 # its code when it is not the last one written (kept until a line of code
 # is: see c-emit_line).
+[*, L:IrLower | v:int] -> [*]
 word ir_emit_note
     let L:IrLower v in
         L.b@ IrBuilder.values.data@ v IrValue.[] IrValue.loc@
@@ -1465,14 +1601,14 @@ word ir_emit_note
     end
 end
 
-#ir_const [*, b:IrBuilder | k:int] -> [* | r:int]
+[*, b:IrBuilder | k:int] -> [* | r:int]
 word ir_const
     let b:IrBuilder k in
         b 0 -1 -1 k ir_value ret
     end
 end
 
-#ir_is_const [*, b:IrBuilder, v:int | k:ptr] -> [* | r:flag]
+[*, b:IrBuilder, v:int | k:ptr] -> [* | r:bool]
 word ir_is_const
     let b:IrBuilder v k in
         v 0 < or-if b.values.data@ v IrValue.[] IrValue.kind@ 0 != end if
@@ -1485,7 +1621,7 @@ word ir_is_const
     end
 end
 
-#ir_insn [*, b:IrBuilder, kind:int, x:int, y:int | k:int] -> [* | r:int]
+[*, b:IrBuilder, kind:int, int, y:int | k:int] -> [* | r:int]
 word ir_insn
     0
     let b:IrBuilder kind x y k v in
@@ -1499,7 +1635,7 @@ struct IrEntryFrame
     field v IrValue
 end
 
-#ir_entry [*, b:IrBuilder | k:int] -> [* | r:int]
+[*, b:IrBuilder | k:int] -> [* | r:int]
 word ir_entry
     0
     let b:IrBuilder k fr:IrEntryFrame in
@@ -1520,7 +1656,7 @@ word ir_entry
     end
 end
 
-#ir_cell [*, b:IrBuilder | k:int] -> [* | r:int]
+[*, b:IrBuilder | k:int] -> [* | r:int]
 word ir_cell
     let b:IrBuilder k in
         b.st.mem@ not if
@@ -1533,7 +1669,7 @@ word ir_cell
     end
 end
 
-#ir_pop [* | b:IrBuilder] -> [* | r:int]
+[* | b:IrBuilder] -> [* | r:int]
 word ir_pop
     let b:IrBuilder in
         b.st.vals.len@ if
@@ -1543,14 +1679,14 @@ word ir_pop
     end
 end
 
-#ir_push [*, b:IrBuilder | v:int] -> [*]
+[*, b:IrBuilder | v:int] -> [*]
 word ir_push
     let b:IrBuilder v in
         b.st.vals.addr v vec-push
     end
 end
 
-#ir_new_block [*, b:IrBuilder | label_:ptr] -> [* | r:int]
+[*, b:IrBuilder | label_:ptr] -> [* | r:int]
 word ir_new_block
     0
     let b:IrBuilder label_ blk:IrBlock in
@@ -1568,7 +1704,7 @@ word ir_new_block
     end
 end
 
-#ir_label_block [*, b:IrBuilder | label_:ptr] -> [* | r:int]
+[*, b:IrBuilder | label_:ptr] -> [* | r:int]
 word ir_label_block
     0 0
     let b:IrBuilder label_ found blk in
@@ -1582,7 +1718,7 @@ word ir_label_block
     end
 end
 
-#ir_edge_args [*, b:IrBuilder, from:IrState, to:IrState | args:IntVec] -> [* | r:flag]
+[*, b:IrBuilder, from:IrState, to:IrState | args:IntVec] -> [* | r:bool]
 word ir_edge_args
     0 0 0 0 0 0 0 0
     let b:IrBuilder from:IrState to:IrState args:IntVec pad i k i_2 there i_3 i_4 v in
@@ -1634,10 +1770,10 @@ struct IrBlockStateFrame
     field s IrState
 end
 
-#ir_block_state [*, b:IrBuilder, blk:int, from:IrState | base:int] -> [*]
 # The state blk starts with, made as the first way into it is: the numbers of
 # the ways' arguments in place of its values until it starts
 # (ir_start_params).
+[*, b:IrBuilder, blk:int, from:IrState | base:int] -> [*]
 word ir_block_state
     0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder blk from:IrState base t:IrBlock i i_2 pad nvals index i_3 i_4 i_5 fr:IrBlockStateFrame in
@@ -1701,14 +1837,14 @@ word ir_block_state
     end
 end
 
-#ir_depth [* | s:IrState] -> [* | r:int]
+[* | s:IrState] -> [* | r:int]
 word ir_depth
     let s:IrState in
         s.vals.len@ sx32 s.base@ - s.off@ - ret
     end
 end
 
-#ir_copy_restart [*, b:IrBuilder | label_:ptr] -> [*]
+[*, b:IrBuilder | label_:ptr] -> [*]
 word ir_copy_restart
     0 0 0 0 0 0 0
     let b:IrBuilder label_ n d k i name word_:Word seen in
@@ -1743,11 +1879,11 @@ word ir_copy_restart
     end
 end
 
-#ir_closes? [* | from:IrBlock] -> [* | flag:flag]
 # Whether the blocks it goes to have all their values as parameters: a
 # loop's first block (ir_rotate_loops copies it, so what it makes must leave
 # it in parameters) and one that only jumps on (ir_thread_jumps goes past it
 # where no later block names its parameters).
+[* | from:IrBlock] -> [* | bool]
 word ir_closes?
     let from:IrBlock in
         from.loop@ if 1 ret end
@@ -1755,8 +1891,8 @@ word ir_closes?
     end
 end
 
-#ir_shift_columns [*, l:IntVec | d:int] -> [*]
 # A state's columns (ir_block_state) d further on.
+[*, l:IntVec | d:int] -> [*]
 word ir_shift_columns
     0
     let l:IntVec d i in
@@ -1771,10 +1907,10 @@ struct IrWidenFrame
     field vec IntVec
 end
 
-#ir_widen [*, b:IrBuilder, blk:int | base:int] -> [*]
 # blk, not started, takes base entry cells, more than the ways into it so
 # far give: each passes those too, read at its end, and the state has them
 # at the bottom of its values.
+[*, b:IrBuilder, blk:int | base:int] -> [*]
 word ir_widen
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder blk base t:IrBlock d j k i way:IrBlock edge:IrEdge cur mem off loc to:IntVec from:IntVec fr:IrWidenFrame in
@@ -1828,8 +1964,8 @@ word ir_widen
     end
 end
 
-#ir_order_insert [*, b:IrBuilder, blk:int | after:int] -> [*]
 # blk placed right after another block in the order.
+[*, b:IrBuilder, blk:int | after:int] -> [*]
 word ir_order_insert
     0
     let b:IrBuilder blk after i in
@@ -1843,9 +1979,9 @@ word ir_order_insert
     end
 end
 
-#ir_flatten_join [*, b:IrBuilder | blk:int] -> [*]
 # blk, not started, has the data stack all in memory (`flat`): each way
 # into it so far writes its values there, in a block of its own.
+[*, b:IrBuilder | blk:int] -> [*]
 word ir_flatten_join
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder blk t:IrBlock j way via v:IrBlock p:IrBlock i n cur loc list:IntVec e:IrEdge base k in
@@ -1905,8 +2041,8 @@ word ir_flatten_join
     end
 end
 
-#ir_state_values? [* | s:IrState] -> [* | flag:flag]
 # Whether none of its data stack is a local's address.
+[* | s:IrState] -> [* | bool]
 word ir_state_values?
     0
     let s:IrState i in
@@ -1925,7 +2061,7 @@ struct IrLinkFrame
     field to_ IrState
 end
 
-#ir_link [*, b:IrBuilder, which:int | blk:int] -> [*]
+[*, b:IrBuilder, which:int | blk:int] -> [*]
 word ir_link
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
@@ -2125,16 +2261,16 @@ word ir_link
     end
 end
 
-#ir_way_edge [*, b:IrBuilder | way:int] -> [* | edge:IrEdge]
 # The edge a block's preds name: block * 2 + (0 then, 1 else).
+[*, b:IrBuilder | way:int] -> [* | edge:IrEdge]
 word ir_way_edge
     let b:IrBuilder way in
         b.blocks@ way 2 / IrBlock.[] way 1 band if IrBlock.else_e.addr else IrBlock.then_e.addr end
     end
 end
 
-#ir_same_value? [*, b:IrBuilder, x:int | y:int] -> [* | flag:flag]
 # The same value, or equal constants.
+[*, b:IrBuilder, int | y:int] -> [* | bool]
 word ir_same_value?
     let b:IrBuilder x y in
         x y == if 1 ret end
@@ -2146,12 +2282,12 @@ word ir_same_value?
     end
 end
 
-#ir_start_params [*, b:IrBuilder | blk:int] -> [*]
 # The block's parameters, as it starts: one for each argument its ways in
 # differ in.  One they agree in is the value itself: made in a block
 # before them all (or a constant), so before this one too.  All are
 # parameters for a loop's first block, whose ways from the loop's end are
 # not known yet, and for one entered from such a block.
+[*, b:IrBuilder | blk:int] -> [*]
 word ir_start_params
     0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder blk t:IrBlock ids n c np all v j p edge:IrEdge vec:IntVec ways in
@@ -2217,7 +2353,7 @@ word ir_start_params
     end
 end
 
-#ir_start [*, b:IrBuilder | blk:int] -> [*]
+[*, b:IrBuilder | blk:int] -> [*]
 word ir_start
     0
     let b:IrBuilder blk t:IrBlock in
@@ -2232,7 +2368,7 @@ word ir_start
     end
 end
 
-#ir_jump [*, b:IrBuilder | blk:int] -> [*]
+[*, b:IrBuilder | blk:int] -> [*]
 word ir_jump
     0
     let b:IrBuilder blk cur:IrBlock in
@@ -2243,7 +2379,7 @@ word ir_jump
     end
 end
 
-#ir_branch [*, b:IrBuilder, cond:int, then:int | otherwise:flag] -> [*]
+[*, b:IrBuilder, cond:int, then:int | otherwise:bool] -> [*]
 word ir_branch
     0
     let b:IrBuilder cond then otherwise cur:IrBlock in
@@ -2259,7 +2395,7 @@ word ir_branch
     end
 end
 
-#ir_ret [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_ret
     0 0 0 0 0 0 0
     let b:IrBuilder cur:IrBlock m i bottom k e i_2 in
@@ -2326,7 +2462,7 @@ word ir_ret
     end
 end
 
-#ir_calloc [*, n:int | size:int] -> [* | r:ptr]
+[*, n:int | size:int] -> [* | r:ptr]
 word ir_calloc
     0
     let n size bytes in
@@ -2338,7 +2474,7 @@ word ir_calloc
     end
 end
 
-#ir_known_body [* | key:ptr] -> [* | r:int]
+[* | key:ptr] -> [* | r:int]
 word ir_known_body
     0
     let key i in
@@ -2353,7 +2489,7 @@ word ir_known_body
     end
 end
 
-#ir_known_word [* | word_:Word] -> [* | r:int]
+[* | word_:Word] -> [* | r:int]
 word ir_known_word
     let word_:Word in
         word_.asm_def@ not or-if word_.definition@ 0 != end or-if word_.asm_def@ AsmDefinition.body@ not end if
@@ -2364,7 +2500,7 @@ word ir_known_word
     end
 end
 
-#ir_extern_effect [*, word_:Word, in_:ptr | out_:ptr] -> [* | r:flag]
+[*, word_:Word, in_:ptr | out_:ptr] -> [* | r:bool]
 word ir_extern_effect
     let word_:Word in_ out_ in
         word_.is_extern@ not or-if word_.extern_variadic@ 0 != end if
@@ -2384,7 +2520,7 @@ word ir_extern_effect
     end
 end
 
-#ir_callable [*, word_:Word, in_:ptr | out_:ptr] -> [* | r:flag]
+[*, word_:Word, in_:ptr | out_:ptr] -> [* | r:bool]
 word ir_callable
     0 0
     let word_:Word in_ out_ i rw:IrRegWord in 0 0 0 0 let x y x_2 y_2 in
@@ -2427,7 +2563,7 @@ word ir_callable
     end end
 end
 
-#ir_dynamic_callable [* | word_:Word] -> [* | r:flag]
+[* | word_:Word] -> [* | r:bool]
 word ir_dynamic_callable
     0
     let word_:Word i in
@@ -2451,18 +2587,18 @@ word ir_dynamic_callable
     end
 end
 
-#ir_pure_word? [* | word_:ptr] -> [* | flag:flag]
 # A word checked pure (its modifier): the same arguments give the same
 # results, and it reads and writes no memory but its locals.
+[* | word_:ptr] -> [* | bool]
 word ir_pure_word?
     Word.l2s_entry@ dup if Entry.flags@ 0x200000000000 band 0 != end
 end
 
-#ir_pure_call? [* | val:IrValue] -> [* | flag:flag]
 # A register call of a pure word.
+[* | val:IrValue] -> [* | bool]
 word ir_pure_call? dup IrValue.kind@ 36 == if IrValue.pure@ 0 != else drop 0 end end
 
-#ir_has_word? [*, vec:StrVec | word_:ptr] -> [* | flag:flag]
+[*, vec:StrVec | word_:ptr] -> [* | bool]
 word ir_has_word?
     0
     let vec:StrVec w i in
@@ -2474,12 +2610,12 @@ word ir_has_word?
     end
 end
 
-#ir_note_word [*, vec:StrVec | word_:ptr] -> [*]
 # word_ added to the words of vec, once.
+[*, vec:StrVec | word_:ptr] -> [*]
 word ir_note_word 2dup ir_has_word? if 2drop else vec-push end end
 
-#ir_body_loops? [* | callee:Definition] -> [* | flag:flag]
 # The definition's code has a loop (a for, or a jump back) or calls itself.
+[* | callee:Definition] -> [* | bool]
 word ir_body_loops?
     0 0 0
     let d:Definition i j op:Op in
@@ -2501,10 +2637,10 @@ word ir_body_loops?
     end
 end
 
-#ir_pure_keep? [* | word_:Word] -> [* | flag:flag]
 # A call of the word is kept as a call though it is small enough to be put
 # in place: a pure word's code with a loop is worth more merged with an
 # equal call, or hoisted, than in place.
+[* | word_:Word] -> [* | bool]
 word ir_pure_keep?
     let w:Word in
         g_ir_pure_keep @ 0 == if 0 ret end
@@ -2517,10 +2653,10 @@ word ir_pure_keep?
     end
 end
 
-#ir_small_leaf? [*, b:IrBuilder | def:Definition] -> [* | flag:flag]
 # Whether def's body is a few ops that call no word written in L2 but one
 # that is a number, as a struct field's: inlined it is no longer than a
 # call to it.
+[*, b:IrBuilder | def:Definition] -> [* | bool]
 word ir_small_leaf?
     0
     let b:IrBuilder def:Definition i in
@@ -2545,24 +2681,24 @@ word ir_small_leaf?
     end
 end
 
-#ir_inline_room? [*, b:IrBuilder | def:Definition] -> [* | flag:flag]
 # Whether def's body still fits in the ops a word may inline; a small leaf
 # always does.
+[*, b:IrBuilder | def:Definition] -> [* | bool]
 word ir_inline_room?
     over IrBuilder.inlined_ops@ over Definition.body.len@ sx32 + 2048 <= if 2drop 1 ret end
     ir_small_leaf?
 end
 
-#ir_called_once? [* | word_:Word] -> [* | flag:flag]
 # Whether the program names the word in one place only (and leaves its code out
 # once that call has a copy of it).
+[* | word_:Word] -> [* | bool]
 word ir_called_once?
     Word.l2s_entry@ dup if dict - Entry.size / reached + u8@ 1 == end
 end
 
-#ir_once_in_loop? [*, word_:Word, body:OpVec | i:int] -> [* | flag:flag]
 # Whether op i of a definition's body, a call of the word, is the only one and
 # in a loop of it (by its fors, or a jump from after it to a label before it).
+[*, word_:Word, body:OpVec | i:int] -> [* | bool]
 word ir_once_in_loop?
     0 0
     let w:Word body:OpVec i j k in
@@ -2590,9 +2726,9 @@ word ir_once_in_loop?
     end
 end
 
-#ir_inline_limit [*, place | def:Definition] -> [* | ops:int]
 # The most ops of a word copied into a caller at the place: more when
 # --profile-use's profile found the program both there and in the word.
+[*, place:int | def:Definition] -> [* | ops:int]
 word ir_inline_limit
     hot-tab @ if 2drop HOT_COPY ret end
     opt-pgo @ 0 == if 2drop 64 ret end
@@ -2608,7 +2744,7 @@ struct IrFlattenFrame
     field end_ Op
 end
 
-#ir_op_copy [*, to:Op | from:Op] -> [*]
+[*, to:Op | from:Op] -> [*]
 word ir_op_copy
     let to from in
         to from @ ! to 8 + from 8 + @ ! to 16 + from 16 + @ !
@@ -2616,7 +2752,7 @@ word ir_op_copy
     end
 end
 
-#ir_op_push [*, ops:OpVec | op:Op] -> [*]
+[*, ops:OpVec | op:Op] -> [*]
 word ir_op_push
     over as CBuf Op.size vec-room
     let ops:OpVec op in
@@ -2625,9 +2761,9 @@ word ir_op_push
     end
 end
 
-#ir_op_word [*, b:IrBuilder | op:Op] -> [* | word_:Word]
 # The word an op of a body names, looked up once for the program (kept in
 # data_end, which only a loop's op has a use for).
+[*, b:IrBuilder | op:Op] -> [* | word_:Word]
 word ir_op_word
     dup Op.data_end@ dup if nip nip ret end drop
     let b:IrBuilder op:Op in
@@ -2640,10 +2776,10 @@ struct IrBodyFactsFrame
     field labels StrMap
 end
 
-#ir_body_facts [* | def:Definition] -> [* | facts:int]
 # What inlining asks of a definition's body, read once: 1 a return in it,
 # 2 a `jmp`.  Its labels jumped back to are marked too (lit_kind), as the
 # first blocks of loops.
+[* | def:Definition] -> [* | facts:int]
 word ir_body_facts
     dup Definition.body_facts@ dup if nip 3 band ret end drop
     0 4 0 0
@@ -2669,7 +2805,7 @@ word ir_body_facts
     end
 end
 
-#ir_flatten [*, b:IrBuilder, body:OpVec, out_:OpVec, stack:StrVec, depth:int | suffix:ptr] -> [* | r:flag]
+[*, b:IrBuilder, body:OpVec, out_:OpVec, stack:StrVec, depth:int | suffix:ptr] -> [* | r:bool]
 word ir_flatten
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0
@@ -2938,7 +3074,7 @@ word ir_flatten
     end end
 end
 
-#ir_body_label [* | key:ptr] -> [* | r:ptr]
+[* | key:ptr] -> [* | r:ptr]
 word ir_body_label
     0 0 0 0 0 0 0 0
     let key head tail hl tl len n plain i in
@@ -2968,11 +3104,11 @@ word ir_body_label
     end
 end
 
-#ir_body_store_label [* | key] -> [* | r]
 # For an :asm body's key storing the top in a label's cell (mov rax,
 # [r12] / add r12, 8 / mov [rel name], rax: a global's NAME!) the label
 # after a !, for one adding it (add [rel name], rax: NAME+!) after a +,
 # else 0 (a new string; the label as ir_body_label's).
+[* | key:ptr] -> [* | r:ptr|0]
 word ir_body_store_label
     0 0 0
     let key len n kc in
@@ -2996,10 +3132,10 @@ word ir_body_store_label
     end
 end
 
-#ir_offset_label? [*, s | n:int] -> [* | flag:flag]
 # Whether the N bytes at S are a label and an offset, `name + 0x10` or
 # `name + 16` (a variable of a region, as l2s's are): an offset of hex
 # digits after 0x, or of decimal ones not starting with 0, below 2^31.
+[*, s:ptr | n:int] -> [* | bool]
 word ir_offset_label?
     0 0 
     let s n i p in 0 let e in
@@ -3018,8 +3154,8 @@ word ir_offset_label?
     end end
 end
 
-#ir_label_offset [* | label] -> [* | offset]
 # A label's offset (`name + 0x10`: 16, the label cut to `name`), or 0.
+[* | label:ptr] -> [* | offset:int]
 word ir_label_offset
     let s in
         s
@@ -3029,7 +3165,7 @@ word ir_label_offset
     end
 end
 
-#ir_label_word [* | word_:Word] -> [* | r:ptr]
+[* | word_:Word] -> [* | r:ptr]
 word ir_label_word
     let word_:Word in
         word_.asm_def@ not or-if word_.definition@ 0 != end or-if word_.asm_def@ AsmDefinition.body@ not end if
@@ -3043,7 +3179,7 @@ word ir_label_word
     end
 end
 
-#asm_def_info [* | def:AsmDefinition] -> [*]
+[* | def:AsmDefinition] -> [*]
 word asm_def_info
     0 0
     let def:AsmDefinition key len in
@@ -3065,7 +3201,7 @@ word asm_def_info
     end
 end
 
-#ir_binary [*, b:IrBuilder, kind:int, x:int | y:int] -> [* | r:int]
+[*, b:IrBuilder, kind:int, int | y:int] -> [* | r:int]
 word ir_binary
     0 0 0
     let b:IrBuilder kind x y up uq sw in 0 0 let p q in
@@ -3140,7 +3276,7 @@ word ir_binary
 end
 wrapping
 
-#ir_compare [*, b:IrBuilder, cc:int, x:int | y:int] -> [* | r:int]
+[*, b:IrBuilder, cc:int, int | y:int] -> [* | r:int]
 word ir_compare
     0 0 0
     let b:IrBuilder cc x y up uq r in 0 0 let p q in
@@ -3156,7 +3292,7 @@ word ir_compare
     end end
 end
 
-#ir_pop_value [* | b:IrBuilder] -> [* | r:int]
+[* | b:IrBuilder] -> [* | r:int]
 word ir_pop_value
     0
     let b:IrBuilder v in
@@ -3173,7 +3309,7 @@ struct IrRcallFrame
     field args int 6
 end
 
-#ir_rcall [*, b:IrBuilder, word_:Word | rw:IrRegWord] -> [*]
+[*, b:IrBuilder, word_:Word | rw:IrRegWord] -> [*]
 word ir_rcall
     0 0 0 0 0 0 0 0
     let b:IrBuilder word_:Word rw:IrRegWord i v rc cv:IrValue i_2 i_3 r fr:IrRcallFrame in
@@ -3214,7 +3350,7 @@ struct IrAsmContainedFrame
     field line u8 256
 end
 
-#ir_asm_contained [*, body:ptr, in_:int, out_:int | called:flag] -> [* | r:flag]
+[*, body:ptr, in_:int, out_:int | called:bool] -> [* | r:bool]
 word ir_asm_contained
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0
@@ -3344,19 +3480,19 @@ struct IrRasmFrame
     field args int 6
 end
 
-#ir_mem_size [* | v:IrValue] -> [* | bytes:int]
 # How many bytes a load or store (17 to 20) moves.
+[* | v:IrValue] -> [* | bytes:int]
 word ir_mem_size
     dup IrValue.kind@ 1 band if drop 8 else IrValue.k@ 1 shr 1 swap shl end
 end
 
-#ir_size_text [* | bytes:int] -> [* | text:ptr]
+[* | bytes:int] -> [* | text:ptr]
 word ir_size_text
     dup 1 == if drop "byte" elif dup 2 == if drop "word" elif 4 == if "dword" else "qword" end drop
 end
 
-#ir_reg_part [*, reg:ptr | bytes:int] -> [* | text:ptr]
 # The name of a register's low bytes (a new string).
+[*, reg:ptr | bytes:int] -> [* | text:ptr]
 word ir_reg_part
     let reg bytes in
         bytes 8 == if reg str_dup ret end
@@ -3371,14 +3507,14 @@ word ir_reg_part
     end
 end
 
-#ir_imm_part [*, k:int | bytes:int] -> [* | n:int]
 # A constant's low bytes, as a number the instruction takes.
+[*, k:int | bytes:int] -> [* | n:int]
 word ir_imm_part
     dup 1 == if drop 255 band elif dup 2 == if drop 48 shl 48 sar elif 4 == if sx32 end
 end
 
-#ir_name_bytes [*, name:ptr | n:int] -> [* | bytes:int]
 # The size of the part of a general register NAME (n characters) is.
+[*, name:ptr | n:int] -> [* | bytes:int]
 word ir_name_bytes
     let name n in
         name u8@ 32 bor name n 1 - + u8@ 32 bor
@@ -3391,12 +3527,12 @@ word ir_name_bytes
     end
 end
 
-#ir_sized_op [* | ra:IrAsmRegs] -> [* | op:int]
 # What an :asm body's code on registers is, when it is one instruction of
 # these: 1 + k of a loadb, 0x101 + k of a storeb, 0x200 + the bits a sign
 # extension drops; 0x400 a rotation left, 0x401 right (by the other argument's
 # value); 0x500 the stdlib's memmove or memcpy, 0x501 its memeq
 # (ssa-decl-call); -1: none (kept in the record).
+[* | ra:IrAsmRegs] -> [* | op:int]
 word ir_sized_op
     let ra:IrAsmRegs in
         ra.sized@ dup if ret end drop
@@ -3404,7 +3540,7 @@ word ir_sized_op
     end
 end
 
-#ir_sized_op_read [* | ra:IrAsmRegs] -> [* | op:int]
+[* | ra:IrAsmRegs] -> [* | op:int]
 word ir_sized_op_read
     0 0 0 0 0 0 0 0
     let ra:IrAsmRegs m mn d dn s sn bytes sz in
@@ -3496,10 +3632,10 @@ word ir_sized_op_read
     end
 end
 
-#ir_copy_len [*, b:IrBuilder | args] -> [* | n:int]
 # The bytes a memmove or memcpy with these arguments copies (a memeq compares)
 # when that is done in place, by loads and stores: 0 to 16, or 32 when they are not a literal's
 # (-1: by its call).
+[*, b:IrBuilder | args:ptr] -> [* | n:int]
 word ir_copy_len
     let b:IrBuilder args in 0 let n in
         "ir_small_copies" drop ir_pass_off if -1 ret end
@@ -3513,9 +3649,9 @@ struct IrCopySmallFrame
     field vals int 4
 end
 
-#ir_copy_part [*, n:int | i:int] -> [*, at:int | size:int]
 # Part i of a copy of n bytes: the largest of 8, 4, 2 and 1 bytes that fit,
 # the last one ending at the end (of 3 bytes: 2 and 1).
+[*, n:int | i:int] -> [*, at:int | size:int]
 word ir_copy_part
     let n i in
         n 8 >= if 8 elif n 4 >= if 4 elif n 2 >= if 2 else 1 end
@@ -3526,9 +3662,9 @@ word ir_copy_part
     end
 end
 
-#ir_copy_at [*, b:IrBuilder, p:int | at:int] -> [* | a:int]
 # The address p + at, from the value p is a number of bytes past (so that
 # each part's load or store has all of it in its operand).
+[*, b:IrBuilder, p:int | at:int] -> [* | a:int]
 word ir_copy_at
     let b:IrBuilder p at in 0 let k in
         at 0 == if p ret end
@@ -3540,10 +3676,10 @@ word ir_copy_at
     end end
 end
 
-#ir_copy_small [*, b:IrBuilder, args | n:int] -> [*]
 # n bytes (ir_copy_len) copied: all of them loaded before the first is
 # stored, as the regions may overlap, the last ones of an odd length with
 # some before them again.
+[*, b:IrBuilder, args:ptr | n:int] -> [*]
 word ir_copy_small
     0 0
     let b:IrBuilder args n m i in
@@ -3570,9 +3706,9 @@ word ir_copy_small
     end
 end
 
-#ir_equal_small [*, b:IrBuilder, args | n:int] -> [* | v:int]
 # 1 when the n (1 to 16) bytes at a memeq's two addresses are the same, else
 # 0: one or two parts of them compared (all of them may be read).
+[*, b:IrBuilder, args:ptr | n:int] -> [* | v:int]
 word ir_equal_small
     0
     let b:IrBuilder args n two in
@@ -3588,8 +3724,8 @@ word ir_equal_small
     end
 end
 
-#ir_equal_part [*, b:IrBuilder, args, n:int | i:int] -> [*, x:int | y:int]
 # Part i of each loaded.
+[*, b:IrBuilder, args:ptr, n:int | i:int] -> [*, int | y:int]
 word ir_equal_part
     ir_copy_part
     let b args at size in
@@ -3601,9 +3737,9 @@ word ir_equal_part
     end
 end
 
-#ir_rotate_by [*, b:IrBuilder, ra:IrAsmRegs | args] -> [* | k:int]
 # How far left a body that is a rotation (ir_sized_op) turns its value, when
 # that is known (0 to 63; -1: not known); 0 for another body.
+[*, b:IrBuilder, ra:IrAsmRegs | args:ptr] -> [* | k:int]
 word ir_rotate_by
     let b:IrBuilder ra:IrAsmRegs args in
         ra ir_sized_op
@@ -3619,8 +3755,8 @@ word ir_rotate_by
     end
 end
 
-#ir_asm_result [*, b:IrBuilder, call:int | k:int] -> [* | v:int]
 # Result k (0, 1) of an :asm word's code that has two (value call, its k 2).
+[*, b:IrBuilder, call:int | k:int] -> [* | v:int]
 word ir_asm_result
     let b:IrBuilder call_ k in
         b 37 -1 -1 k ir_insn
@@ -3628,8 +3764,8 @@ word ir_asm_result
     end
 end
 
-#ir_asm_result_reg [*, b:IrBuilder | val:IrValue] -> [* | reg:int]
 # The register such a result (kind 37) is in; -1: it is a register call's.
+[*, b:IrBuilder | val:IrValue] -> [* | reg:int]
 word ir_asm_result_reg
     let b:IrBuilder val:IrValue in
         b.values.data@ val.disp@ IrValue.[]
@@ -3640,7 +3776,7 @@ word ir_asm_result_reg
     end
 end
 
-#ir_rasm [*, b:IrBuilder, ra:IrAsmRegs, in_:int | out_:int] -> [*]
+[*, b:IrBuilder, ra:IrAsmRegs, in_:int | out_:int] -> [*]
 word ir_rasm
     0 0 0 0 0 0 0 0 0
     let b:IrBuilder ra:IrAsmRegs in_ out_ i v i_2 v_2 sv:IrValue i_3 i_4 v_3 fr:IrRasmFrame in
@@ -3718,7 +3854,7 @@ struct IrAsmRstackFrame
     field op u8 16
 end
 
-#ir_asm_rstack [* | body:ptr] -> [* | r:flag]
+[* | body:ptr] -> [* | r:bool]
 word ir_asm_rstack
     0 0 0 0 0 0 0 0 0 0
     let body p eol n k i a ml t ol fr:IrAsmRstackFrame in
@@ -3784,7 +3920,7 @@ struct IrRsReachFrame
     field more_2 Work
 end
 
-#ir_rs_reach [*, dict:ptr | w:Word] -> [* | r:IrRsReach]
+[*, dict:ptr | w:Word] -> [* | r:IrRsReach]
 word ir_rs_reach
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0
@@ -4027,7 +4163,7 @@ word ir_rs_reach
     end end
 end
 
-#ir_jump_word [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_jump_word
     0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder addr n base m i v cell_:IrValue i_2 call_ cur:IrBlock in
@@ -4076,7 +4212,7 @@ word ir_jump_word
     end
 end
 
-#ir_call [*, b:IrBuilder | word_:Word] -> [*]
+[*, b:IrBuilder | word_:Word] -> [*]
 word ir_call
     0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0
@@ -4275,7 +4411,7 @@ struct IrWordFrame
     field operands int 4
 end
 
-#ir_word [*, b:IrBuilder | word_:Word] -> [*]
+[*, b:IrBuilder | word_:Word] -> [*]
 word ir_word
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -4682,7 +4818,7 @@ word ir_word
     end end
 end
 
-#ir_branch_dropping [*, b:IrBuilder, cond:int, then:int, drop_then:flag | otherwise:flag] -> [*]
+[*, b:IrBuilder, cond:int, then:int, drop_then:bool | otherwise:bool] -> [*]
 word ir_branch_dropping
     0 0
     let b:IrBuilder cond then drop_then otherwise cur:IrBlock top in
@@ -4709,7 +4845,7 @@ struct IrBranchDroppingNFrame
     field top int 2
 end
 
-#ir_branch_dropping_n [*, b:IrBuilder, cond:int, then:int, drop_:int | otherwise:flag] -> [*]
+[*, b:IrBuilder, cond:int, then:int, drop_:int | otherwise:bool] -> [*]
 word ir_branch_dropping_n
     0 0 0 0
     let b:IrBuilder cond then drop_ otherwise cur:IrBlock i i_2 fr:IrBranchDroppingNFrame in
@@ -4738,9 +4874,9 @@ word ir_branch_dropping_n
     end
 end
 
-#ir_match_cov [*, b:IrBuilder | rc:MatchTests] -> [*]
 # --coverage: a clause's point among the match's tests (the call of the
 # word its record names) before them.
+[*, b:IrBuilder | rc:MatchTests] -> [*]
 word ir_match_cov
     let b:IrBuilder rc:MatchTests in
         rc.cov@ dup 0 == if drop ret end
@@ -4753,7 +4889,7 @@ struct IrMatchFrame
     field plan MatchPlan
 end
 
-#ir_match [*, b:IrBuilder | spec:MatchSpec] -> [*]
+[*, b:IrBuilder | spec:MatchSpec] -> [*]
 word ir_match
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0
@@ -4846,7 +4982,7 @@ word ir_match
     end
 end
 
-#ir_match_string [*, b:IrBuilder, spec:MatchSpec | plan:MatchPlan] -> [*]
+[*, b:IrBuilder, spec:MatchSpec | plan:MatchPlan] -> [*]
 word ir_match_string
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -4982,11 +5118,11 @@ word ir_match_string
     end end
 end
 
-#ir_word_ends [*, b:IrBuilder | word_:ptr] -> [*]
 # A call of the word; one of a word that does not return (noreturn) ends
 # the path: its block a ret that does nothing (ret_mem 2: no code after
 # the call), the ops up to the next label not built, no state where
 # code joins.
+[*, b:IrBuilder | word_:ptr] -> [*]
 word ir_word_ends
     let b:IrBuilder word_:Word in
         b word_ ir_word
@@ -5008,7 +5144,7 @@ word ir_word_ends
     end
 end
 
-#ir_push_op [*, b:IrBuilder | op:Op] -> [*]
+[*, b:IrBuilder | op:Op] -> [*]
 word ir_push_op
     0 0 0
     let b:IrBuilder op:Op target:Word addr addr_2 in 0 let bits in
@@ -5045,7 +5181,7 @@ word ir_push_op
     end end
 end
 
-#ir_build [*, b:IrBuilder | ops:OpVec] -> [* | r:flag]
+[*, b:IrBuilder | ops:OpVec] -> [* | r:bool]
 word ir_build
     0 0 0
     let b:IrBuilder ops:OpVec entry k i in
@@ -5094,9 +5230,9 @@ word ir_build
     end
 end
 
-#ir_op_is [*, ops:OpVec, i:int, kind | name:ptr] -> [* | flag:flag]
 # Op i of ops is of the kind (1 a word, 14 a word's address) and names the
 # word.
+[*, ops:OpVec, i:int, kind:int | name:ptr] -> [* | bool]
 word ir_op_is
     let ops:OpVec i k name in
         i ops.len@ u>= if 0 ret end
@@ -5106,8 +5242,8 @@ word ir_op_is
     end
 end
 
-#ir_op_same [*, x:Op | y:Op] -> [* | flag:flag]
 # The two ops are the same word, word address or number.
+[*, Op | y:Op] -> [* | bool]
 word ir_op_same
     let x:Op y:Op in
         x.kind@ y.kind@ != if 0 ret end
@@ -5120,11 +5256,11 @@ word ir_op_same
     end
 end
 
-#ir_ops_from [*, b:IrBuilder, ops:OpVec, i:int, j:int, body:OpVec | depth:int] -> [* | at:int]
 # Where the ops of body (a vec of ops) end when ops from i on are them,
 # each word of body there as itself or as its own body (copied in, as
 # l2s copies small words into their callers; depth more levels), not
 # past j: -1 when they are not.
+[*, b:IrBuilder, ops:OpVec, i:int, j:int, body:OpVec | depth:int] -> [* | at:int]
 word ir_ops_from
     0 0 0 0
     let b:IrBuilder ops:OpVec i j body:OpVec depth k o:Op w:Word same in
@@ -5150,9 +5286,9 @@ word ir_ops_from
     end
 end
 
-#ir_ops_are [*, b:IrBuilder, ops:OpVec, i:int, j:int | name:ptr] -> [* | flag:flag]
 # Ops i up to j are a call of the word of that name, or its body copied
 # in.
+[*, b:IrBuilder, ops:OpVec, i:int, j:int | name:ptr] -> [* | bool]
 word ir_ops_are
     0
     let b:IrBuilder ops i j name w:Word in
@@ -5164,10 +5300,10 @@ word ir_ops_are
     end
 end
 
-#ir_qcall_fold [*, b:IrBuilder, ops:OpVec | i:int] -> [* | n:int]
 # A quotation of no cells run at once (`&W quot qcall`, or a q( ... )'s
 # `&Q Q_qb _quot_static qcall`, the words maybe copied in) is a call of
 # its word: made, and the number of ops it took (0: none of these).
+[*, b:IrBuilder, ops:OpVec | i:int] -> [* | n:int]
 word ir_qcall_fold
     0 0 0 0
     let b:IrBuilder ops:OpVec i name j w:Word q:Word in
@@ -5200,7 +5336,7 @@ struct IrBuildOpsFrame
     field args int 6
 end
 
-#ir_build_ops [*, b:IrBuilder | ops:OpVec] -> [*]
+[*, b:IrBuilder | ops:OpVec] -> [*]
 word ir_build_ops
     0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -5454,7 +5590,7 @@ word ir_build_ops
     end end
 end
 
-#ir_use_counts [* | b:IrBuilder] -> [* | r:ptr]
+[* | b:IrBuilder] -> [* | r:ptr]
 word ir_use_counts
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0
@@ -5530,15 +5666,15 @@ word ir_use_counts
     end
 end
 
-#ir_changed [* | b:IrBuilder] -> [*]
 # A pass of the rounds (ir_due?) changed the form.
+[* | b:IrBuilder] -> [*]
 word ir_changed
     IrBuilder.changes.addr 1 +!
 end
 
-#ir_due? [*, b:IrBuilder | pass:int] -> [* | flag:flag]
 # Whether the pass can change anything: not when it changed nothing the last
 # time and no other has since.  ir_ran after it.
+[*, b:IrBuilder | pass:int] -> [* | bool]
 word ir_due?
     let b:IrBuilder pass in
         b.changes@ b.ran_at!
@@ -5546,14 +5682,14 @@ word ir_due?
     end
 end
 
-#ir_ran [*, b:IrBuilder | pass:int] -> [*]
+[*, b:IrBuilder | pass:int] -> [*]
 word ir_ran
     let b:IrBuilder pass in
         b.changes@ b.ran_at@ == if pass b.changes@ 1 + b.clean![] end
     end
 end
 
-#ir_kill [*, b:IrBuilder | v:int] -> [*]
+[*, b:IrBuilder | v:int] -> [*]
 word ir_kill
     0
     let b:IrBuilder v val:IrValue in
@@ -5565,7 +5701,7 @@ word ir_kill
     end
 end
 
-#ir_drop_dead_params [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_drop_dead_params
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -5705,7 +5841,7 @@ word ir_drop_dead_params
     end
 end
 
-#ir_drop_unused [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_drop_unused
     0 0 0 0 0 0 0 0 0
     let b:IrBuilder changed uses oi blk:IrBlock i v val:IrValue sw x in
@@ -5761,12 +5897,12 @@ word ir_drop_unused
     end
 end
 
-#ir_sink_test [*, b:IrBuilder, uses:ptr | blk:IrBlock] -> [*]
 # The compare the block's branch alone asks, moved to the block's end, where
 # the branch reads the processor's flags.  It reads no memory and writes
 # nothing, so what is between does not matter to it; it stays where that is an
 # operation on one of its operands (which may take over the register) or, with
 # two values compared, a call (two to keep across it, not one).
+[*, b:IrBuilder, uses:ptr | blk:IrBlock] -> [*]
 word ir_sink_test
     0 0 0
     let b:IrBuilder uses blk:IrBlock n i two in
@@ -5803,7 +5939,7 @@ word ir_sink_test
     end
 end
 
-#ir_sink_loads [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_sink_loads
     0 0 0 0 0 0 0 0 0
     let b:IrBuilder uses oi blk:IrBlock i v val:IrValue j u:IrValue sinks in
@@ -5840,7 +5976,7 @@ word ir_sink_loads
     end
 end
 
-#ir_speculable [* | v:IrValue] -> [* | r:flag]
+[* | v:IrValue] -> [* | r:bool]
 word ir_speculable
     0
     let v:IrValue sw in
@@ -5860,7 +5996,7 @@ word ir_speculable
     end
 end
 
-#ir_pred_counts [* | b:IrBuilder] -> [* | r:ptr]
+[* | b:IrBuilder] -> [* | r:ptr]
 word ir_pred_counts
     0 0 0
     let b:IrBuilder preds oi blk:IrBlock in
@@ -5884,7 +6020,7 @@ struct IrInlineParamsFrame
     field args IntVec
 end
 
-#ir_inline_params [*, b:IrBuilder, blk:int | in_:IrEdge] -> [*]
+[*, b:IrBuilder, blk:int | in_:IrEdge] -> [*]
 word ir_inline_params
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0
@@ -5979,7 +6115,7 @@ struct IrIfConvertFrame
     field old_else IntVec
 end
 
-#ir_if_convert [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_if_convert
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0
@@ -6106,7 +6242,7 @@ word ir_if_convert
     end
 end
 
-#ir_substitute [*, b:IrBuilder, from:int | to:int] -> [*]
+[*, b:IrBuilder, from:int | to:int] -> [*]
 word ir_substitute
     0 0 0 0 0 0 0 0
     let b:IrBuilder from to oi t:IrBlock i v:IrValue x i_2 i_3 i_4 in
@@ -6171,7 +6307,7 @@ word ir_substitute
     end
 end
 
-#ir_eval [*, kind:int, p:int, q:int, cc:int | out_:ptr] -> [* | r:flag]
+[*, kind:int, p:int, q:int, cc:int | out_:ptr] -> [* | r:bool]
 word ir_eval
     0 0 0 0
     let kind p q cc out_ up uq sw r in
@@ -6284,7 +6420,7 @@ word ir_eval
 end
 wrapping
 
-#ir_is_flag [*, b:IrBuilder | v:int] -> [* | r:flag]
+[*, b:IrBuilder | v:int] -> [* | r:bool]
 word ir_is_flag
     0
     let b:IrBuilder v x:IrValue in
@@ -6308,7 +6444,7 @@ word ir_is_flag
     end
 end
 
-#ir_simplify_flags [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_simplify_flags
     0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
@@ -6400,7 +6536,7 @@ word ir_simplify_flags
     end end
 end
 
-#ir_edges_same [*, b:IrBuilder, x:IrEdge | y:IrEdge] -> [* | r:flag]
+[*, b:IrBuilder, IrEdge | y:IrEdge] -> [* | r:bool]
 word ir_edges_same
     0 0 0 
     let b:IrBuilder x:IrEdge y:IrEdge i p q in 0 0 let kp kq in
@@ -6426,7 +6562,7 @@ struct IrFuseBoundsFrame
     field in_args IntVec
 end
 
-#ir_fuse_bounds [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_fuse_bounds
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0
@@ -6496,7 +6632,7 @@ word ir_fuse_bounds
     end end
 end
 
-#ir_low_zeros [*, b:IrBuilder, v:int | depth:int] -> [* | r:int]
+[*, b:IrBuilder, v:int | depth:int] -> [* | r:int]
 word ir_low_zeros
     0 0 0 0 0 0 0 0 0 
     let b:IrBuilder v depth x:IrValue sw z blk idx oi t:IrBlock e edge:IrEdge in 0 0 0 0 let za zb s za_2 in
@@ -6594,7 +6730,7 @@ word ir_low_zeros
     end end
 end
 
-#ir_and_keeps [*, b:IrBuilder, x:int | c:int] -> [* | r:flag]
+[*, b:IrBuilder, int | c:int] -> [* | r:bool]
 word ir_and_keeps
     0 0
     let b:IrBuilder x c m z in
@@ -6605,7 +6741,7 @@ word ir_and_keeps
     end
 end
 
-#ir_cmp_floor [*, b:IrBuilder, pa:ptr, pb:ptr | cc:int] -> [*]
+[*, b:IrBuilder, pa:ptr, pb:ptr | cc:int] -> [*]
 word ir_cmp_floor
     0 0 0 0 0 0 0
     let b:IrBuilder pa pb cc side c px y xv:IrValue x k in 0 let m in
@@ -6647,7 +6783,7 @@ word ir_cmp_floor
 end
 wrapping
 
-#ir_bit_len [* | c:int] -> [* | r:int]
+[* | c:int] -> [* | r:int]
 word ir_bit_len
     0
     let c n in
@@ -6659,7 +6795,7 @@ word ir_bit_len
     end
 end
 
-#ir_fits_bits [*, b:IrBuilder, x:int | n:int] -> [* | r:flag]
+[*, b:IrBuilder, int | n:int] -> [* | r:bool]
 word ir_fits_bits
     0 
     let b:IrBuilder x n xv:IrValue in 0 let c_ in
@@ -6690,7 +6826,7 @@ word ir_fits_bits
     end end
 end
 
-#ir_sext_of [*, b:IrBuilder, v:int | shift:ptr] -> [* | r:int]
+[*, b:IrBuilder, v:int | shift:ptr] -> [* | r:int]
 word ir_sext_of
     0 0
     let b:IrBuilder v shift sv:IrValue lv:IrValue in 0 0 let s1 s2 in
@@ -6712,9 +6848,9 @@ word ir_sext_of
     end end
 end
 
-#ir_fold_known [* | b:IrBuilder] -> [*]
 # (A load of a string literal's bytes is the constant: literals are
 # read-only, ir_literal_load.)
+[* | b:IrBuilder] -> [*]
 word ir_fold_known
     0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0
@@ -6937,7 +7073,7 @@ word ir_fold_known
 end
 wrapping
 
-#ir_dom_shared_drop [* | sh:IrDomShared] -> [*]
+[* | sh:IrDomShared] -> [*]
 word ir_dom_shared_drop
     let sh:IrDomShared in
         sh not or-if sh dup IrDomShared.refs@ 1 - dup rot swap IrDomShared.refs! 0 > end if
@@ -6949,9 +7085,9 @@ word ir_dom_shared_drop
     end
 end
 
-#ir_dom_shape [*, b:IrBuilder | shape:IntVec] -> [*]
 # What dominators are made of: how many blocks and how many in the order,
 # the order, each block's end and targets (a cell each).
+[*, b:IrBuilder | shape:IntVec] -> [*]
 word ir_dom_shape
     0 0 0 0
     let b:IrBuilder shape:IntVec i t:IrBlock out_ n in
@@ -6977,7 +7113,7 @@ word ir_dom_shape
     end
 end
 
-#ir_cells_same? [*, a:ptr, b:ptr | n:int] -> [* | flag:flag]
+[*, a:ptr, b:ptr | n:int] -> [* | bool]
 word ir_cells_same?
     0
     let p q n i in
@@ -6989,7 +7125,7 @@ word ir_cells_same?
     end
 end
 
-#ir_dom_cache_free [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_dom_cache_free
     0
     let b:IrBuilder c:IrDomCache in
@@ -7009,7 +7145,7 @@ struct IrDominatorsFrame
     field t IntVec
 end
 
-#ir_dominators [*, b:IrBuilder | d:IrDom] -> [*]
+[*, b:IrBuilder | d:IrDom] -> [*]
 word ir_dominators
     0 0 0 0
     let b:IrBuilder d:IrDom c:IrDomCache sh:IrDomShared sh_2:IrDomShared fr:IrDominatorsFrame in
@@ -7053,10 +7189,10 @@ word ir_dominators
     end
 end
 
-#ir_dominators_make [*, b:IrBuilder | d:IrDom] -> [*]
 # The predecessors, the reverse postorder (each block's else before its
 # then) and the immediate dominators.  All in one block of memory: preds,
 # rpo, idom, order, then the predecessors' lists.
+[*, b:IrBuilder | d:IrDom] -> [*]
 word ir_dominators_make
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0
@@ -7209,7 +7345,7 @@ word ir_dominators_make
     end
 end
 
-#ir_dom_free [*, b:IrBuilder | d:IrDom] -> [*]
+[*, b:IrBuilder | d:IrDom] -> [*]
 word ir_dom_free
     let b:IrBuilder d:IrDom in
         b drop
@@ -7224,7 +7360,7 @@ word ir_dom_free
     end
 end
 
-#ir_dominates [*, d:IrDom, x:int | y:int] -> [* | r:flag]
+[*, d:IrDom, int | y:int] -> [* | r:bool]
 word ir_dominates
     let d:IrDom x y in
         while y 0 >= do
@@ -7240,7 +7376,7 @@ word ir_dominates
     end
 end
 
-#ir_pure [* | k:int] -> [* | r:flag]
+[* | k:int] -> [* | r:bool]
 word ir_pure
     0
     let k sw in
@@ -7260,21 +7396,21 @@ word ir_pure
     end
 end
 
-#ir_reads_memory [* | k:int] -> [* | r:flag]
+[* | k:int] -> [* | r:bool]
 word ir_reads_memory
     let k in
         k 17 == or-if k 18 == end or-if k 27 == end or-if k 31 == end ret
     end
 end
 
-#ir_writes_memory [* | k:int] -> [* | r:flag]
+[* | k:int] -> [* | r:bool]
 word ir_writes_memory
     let k in
         k 19 == or-if k 20 == end or-if k 30 == end or-if k 36 == end or-if k 34 == end or-if k 28 == end or-if k 29 == end or-if k 33 == end or-if k 32 == end or-if k 41 == end ret
     end
 end
 
-#ir_resolve [*, repl:ptr | v:int] -> [* | r:int]
+[*, repl:ptr | v:int] -> [* | r:int]
 word ir_resolve
     let repl v in
         while v 0 >= and-if repl v 3 shl + @ 0 >= end do
@@ -7284,7 +7420,7 @@ word ir_resolve
     end
 end
 
-#ir_pass_off [* | name:ptr] -> [* | r:flag]
+[* | name:ptr] -> [* | r:bool]
 word ir_pass_off
     0 0 0
     let name off n at in
@@ -7308,8 +7444,8 @@ word ir_pass_off
     end
 end
 
-#ir_fp_on? [*] -> [* | flag]
 # Doubles are kept in xmm registers in this program.
+[*] -> [* | bool]
 word ir_fp_on?
     g_ir_fp_on @ 0 == if
         g_ir_fp_on "ir_float_regs" drop ir_pass_off if 2 elif ir_fp_env? if 2 else 1 end !
@@ -7317,7 +7453,7 @@ word ir_fp_on?
     g_ir_fp_on @ 1 ==
 end
 
-#ir_addr_base [*, b:IrBuilder, repl:ptr, a:int | off:ptr] -> [* | r:int]
+[*, b:IrBuilder, repl:ptr, a:int | off:ptr] -> [* | r:int]
 word ir_addr_base
     0 0 0 0
     let b:IrBuilder repl a off n x:IrValue p q in 0 let k in
@@ -7348,9 +7484,9 @@ word ir_addr_base
     end end
 end
 
-#ir_gvn_hash [* | key:IrKey] -> [* | h]
 # A hash of a value numbering key's 80 bytes.
-:asm ir_gvn_hash [* | key:IrKey:rsi] -> [* | h:rax] {
+[* | key:IrKey:rsi] -> [* | h:any:rax]
+:asm ir_gvn_hash {
     xor eax, eax
     mov rdx, 0x9E3779B97F4A7C15
     xor ecx, ecx
@@ -7365,8 +7501,8 @@ end
     xor rax, rcx
 } ;
 
-#ir_gvn_same [*, a:IrKey | b:IrKey] -> [* | flag:flag]
 # Whether two value numbering keys' 80 bytes are the same.
+[*, a:IrKey | b:IrKey] -> [* | bool]
 :asm ir_gvn_same {
     mov rsi, [r12]
     mov rdi, [r12 + 8]
@@ -7386,9 +7522,9 @@ end
 .done:
 } ;
 
-#ir_gvn_push [*, table, len, cap, key:IrKey | val:IrKey] -> [*]
 # A key and its value put on the value numbering's table (entries j and
 # j + 1), the key first in its hash's chain.
+[*, table:ptr, len:ptr, cap:ptr, key:IrKey | val:IrKey] -> [*]
 word ir_gvn_push
     0 0
     let table len cap key val j h in
@@ -7408,8 +7544,8 @@ word ir_gvn_push
     end
 end
 
-#ir_gvn_pop [*, len | mark:int] -> [*]
 # The table's entries from mark on taken off (out of their chains too).
+[*, len:ptr | mark:int] -> [*]
 word ir_gvn_pop
     0
     let len mark j in
@@ -7422,8 +7558,8 @@ word ir_gvn_pop
     end
 end
 
-#ir_gvn_find [*, table | key:IrKey] -> [* | r:int]
 # The value of the table's last entry whose key has key's bytes (-1: none).
+[*, table:ptr | key:IrKey] -> [* | r:int]
 word ir_gvn_find
     0
     let table key j in
@@ -7443,7 +7579,7 @@ struct IrGvnKeepLoadsFrame
     field value IrKey
 end
 
-#ir_gvn_keep_loads [*, b:IrBuilder, repl:ptr, store:IrValue, old:int, epoch:int, table:ptr, len:ptr | cap:ptr] -> [*]
+[*, b:IrBuilder, repl:ptr, store:IrValue, old:int, epoch:int, table:ptr, len:ptr | cap:ptr] -> [*]
 word ir_gvn_keep_loads
     0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder repl store:IrValue old epoch table len cap sb ssz n j ej:IrKey lsz sv:IrValue p q pv:IrValue qv:IrValue fr:IrGvnKeepLoadsFrame in 0 0 let so lo in
@@ -7500,7 +7636,7 @@ struct IrGvnBlockFrame
     field value_2 IrKey
 end
 
-#ir_gvn_block [*, b:IrBuilder, d:IrDom, children:IntVec, blk:int, repl:ptr, table:ptr, len:ptr, cap:ptr, epoch_end:ptr | next_epoch:ptr] -> [*]
+[*, b:IrBuilder, d:IrDom, children:IntVec, blk:int, repl:ptr, table:ptr, len:ptr, cap:ptr, epoch_end:ptr | next_epoch:ptr] -> [*]
 word ir_gvn_block
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
@@ -7676,7 +7812,7 @@ word ir_gvn_block
     end
 end
 
-#ir_apply_repl [*, b:IrBuilder | repl:ptr] -> [*]
+[*, b:IrBuilder | repl:ptr] -> [*]
 word ir_apply_repl
     0 0 0 0 0 0 0 0
     let b:IrBuilder repl oi t:IrBlock i v:IrValue x i_2 i_3 i_4 in
@@ -7725,7 +7861,7 @@ word ir_apply_repl
     end
 end
 
-#ir_simplify_params [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_simplify_params
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -7847,7 +7983,7 @@ word ir_simplify_params
     end
 end
 
-#ir_canon_consts [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_canon_consts
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -8015,7 +8151,7 @@ struct IrGvnFrame
     field d IrDom
 end
 
-#ir_gvn [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_gvn
     0 0 0 0 0 0 0 0 0 0 0 0 
     0 0 0 0 0 0 0 0 0 0
@@ -8136,7 +8272,7 @@ word ir_gvn
 end
 wrapping
 
-#ir_range_decides [*, k:int, lo:int, hi:int | c:int] -> [* | r:int]
+[*, k:int, lo:int, hi:int | c:int] -> [* | r:int]
 word ir_range_decides
     0 0 0 0 0
     let k lo hi c ul uh uc sw sw_2 in
@@ -8203,7 +8339,7 @@ word ir_range_decides
     end
 end
 
-#ir_cond_range [*, k:int, c:int, lo:ptr | hi:ptr] -> [* | r:flag]
+[*, k:int, c:int, lo:ptr | hi:ptr] -> [* | r:bool]
 word ir_cond_range
     0
     let k c lo hi sw in
@@ -8288,7 +8424,7 @@ word ir_cond_range
     end
 end
 
-#ir_decide [*, b:IrBuilder, facts:IntVec, self:int, a:int, bv:int | k:int] -> [* | r:int]
+[*, b:IrBuilder, facts:IntVec, self:int, a:int, bv:int | k:int] -> [* | r:int]
 word ir_decide
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0
@@ -8360,7 +8496,7 @@ word ir_decide
     end end
 end
 
-#ir_edge_nonzero [*, b:IrBuilder, d:IrDom, q:IrBlock, which:int | arg:int] -> [* | r:flag]
+[*, b:IrBuilder, d:IrDom, q:IrBlock, which:int | arg:int] -> [* | r:bool]
 word ir_edge_nonzero
     0 0 0 0 0 0
     let b:IrBuilder d:IrDom q:IrBlock which arg outcome cond c:IrValue kk ca cb in 0 0 let k z in
@@ -8395,7 +8531,7 @@ word ir_edge_nonzero
     end end
 end
 
-#ir_param_nonzero [*, b:IrBuilder, d:IrDom, y:int | idx:int] -> [* | r:flag]
+[*, b:IrBuilder, d:IrDom, y:int | idx:int] -> [* | r:bool]
 word ir_param_nonzero
     0 0 0 0 0 0 0 0
     let b:IrBuilder d:IrDom y idx p memo ok i qi q:IrBlock e edge:IrEdge in
@@ -8438,7 +8574,7 @@ word ir_param_nonzero
     end
 end
 
-#ir_param_facts [*, b:IrBuilder, d:IrDom, y:int | facts:IntVec] -> [*]
+[*, b:IrBuilder, d:IrDom, y:int | facts:IntVec] -> [*]
 word ir_param_facts
     0 0
     let b:IrBuilder d:IrDom y facts:IntVec t:IrBlock i in
@@ -8460,7 +8596,7 @@ struct IrKnownBranchesFrame
     field facts IntVec
 end
 
-#ir_known_branches [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_known_branches
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0
@@ -8580,7 +8716,7 @@ word ir_known_branches
     end
 end
 
-#ir_block_facts [*, b:IrBuilder, d:IrDom, x:int | facts:IntVec] -> [*]
+[*, b:IrBuilder, d:IrDom, int | facts:IntVec] -> [*]
 word ir_block_facts
     0 0 0 0 0
     let b:IrBuilder d:IrDom x facts:IntVec entry y pi p:IrBlock outcome in
@@ -8608,7 +8744,7 @@ word ir_block_facts
     end
 end
 
-#ir_repair_edge [*, r:IrRepair, from:int | which:int] -> [* | r:int]
+[*, r:IrRepair, from:int | which:int] -> [* | r:int]
 word ir_repair_edge
     let r:IrRepair from which in
         from r.from@ == and-if which r.which@ == end if
@@ -8621,7 +8757,7 @@ word ir_repair_edge
     end
 end
 
-#ir_repair_start [*, r:IrRepair | blk:int] -> [* | r:int]
+[*, r:IrRepair | blk:int] -> [* | r:int]
 word ir_repair_start
     0 0 0 0 0 0 0 0 0
     let r:IrRepair blk in_:IntVec v b:IrBuilder t:IrBlock q e code v_2 pb:IrBlock in
@@ -8660,7 +8796,7 @@ word ir_repair_start
     end
 end
 
-#ir_seen_before [*, preds:IntVec | i:int] -> [* | r:flag]
+[*, preds:IntVec | i:int] -> [* | r:bool]
 word ir_seen_before
     0
     let preds:IntVec i k in
@@ -8675,7 +8811,7 @@ word ir_seen_before
     end
 end
 
-#ir_move_up_ok [*, b:IrBuilder, d:IrDom, ji:int, di:int, seen:ptr | work:ptr] -> [* | r:flag]
+[*, b:IrBuilder, d:IrDom, ji:int, di:int, seen:ptr | work:ptr] -> [* | r:bool]
 word ir_move_up_ok
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder d:IrDom ji di seen work j:IrBlock i x k nw i_2 q ok q_2 t:IrBlock i_3 k_2 i_4 r in
@@ -8731,7 +8867,7 @@ word ir_move_up_ok
     end
 end
 
-#ir_hoist_key_cmp [*, p:ptr | q:ptr] -> [* | r:int]
+[*, p:ptr | q:ptr] -> [* | r:int]
 word ir_hoist_key_cmp
     0 0
     let p q x:IrHoistKey y:IrHoistKey in
@@ -8777,14 +8913,14 @@ word ir_hoist_key_cmp
     end
 end
 
-#ir_hoist_same [*, x:IrHoistKey | y:IrHoistKey] -> [* | r:flag]
+[*, IrHoistKey | y:IrHoistKey] -> [* | r:bool]
 word ir_hoist_same
     let x:IrHoistKey y:IrHoistKey in
         x.kind@ y.kind@ == and-if x.ac@ y.ac@ == end and-if x.a@ y.a@ == end and-if x.bc@ y.bc@ == end and-if x.b@ y.b@ == end and-if x.c@ y.c@ == end and-if x.k@ y.k@ == end and-if x.scale@ y.scale@ == end and-if x.disp@ y.disp@ == end and-if x.label@ y.label@ == end ret
     end
 end
 
-#ir_reaches [*, b:IrBuilder, from:int, to:int, seen:ptr | work:ptr] -> [* | r:flag]
+[*, b:IrBuilder, from:int, to:int, seen:ptr | work:ptr] -> [* | r:bool]
 word ir_reaches
     0 0 0 0
     let b:IrBuilder from to seen work n f:IrBlock x t:IrBlock in
@@ -8828,7 +8964,7 @@ struct IrHoistCommonFrame
     field ops_2 int 3
 end
 
-#ir_hoist_common [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_hoist_common
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -9090,7 +9226,7 @@ struct IrHoistJoinOpsFrame
     field xv IrValue
 end
 
-#ir_hoist_join_ops [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_hoist_join_ops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -9344,7 +9480,7 @@ word ir_hoist_join_ops
     end end
 end
 
-#ir_thread_candidate [* | b:IrBuilder] -> [* | r:flag]
+[* | b:IrBuilder] -> [* | r:bool]
 word ir_thread_candidate
     0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder preds entry any oi ai a:IrBlock which ji j:IrBlock made i in
@@ -9381,7 +9517,7 @@ word ir_thread_candidate
     end
 end
 
-#ir_block_uses_add [*, b:IrBuilder, uses:ptr, blk:IrBlock | delta:int] -> [*]
+[*, b:IrBuilder, uses:ptr, blk:IrBlock | delta:int] -> [*]
 word ir_block_uses_add
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder uses blk:IrBlock delta i v:IrValue u_ u__2 u__3 x u__4 u__5 i_2 u__6 i_3 u__7 i_4 u__8 in
@@ -9449,9 +9585,9 @@ word ir_block_uses_add
     end
 end
 
-#ir_unreached [*, b:IrBuilder, uses:ptr, preds:ptr | blk:int] -> [*]
 # blk, whose last way in is gone, leaves the order (not its first), and what
 # only it led to; uses and preds (how many ways into each) count without them.
+[*, b:IrBuilder, uses:ptr, preds:ptr | blk:int] -> [*]
 word ir_unreached
     0 0 0 0
     let b:IrBuilder uses preds blk t:IrBlock i which to in
@@ -9474,9 +9610,9 @@ word ir_unreached
     end
 end
 
-#ir_way_added [*, b:IrBuilder, d:IrDom | blk:int] -> [*]
 # blk has a way in that d does not have: what its parameters are is not
 # asked of the others (ir_param_nonzero), if it was not yet.
+[*, b:IrBuilder, d:IrDom | blk:int] -> [*]
 word ir_way_added
     0 0 0
     let b:IrBuilder d:IrDom blk t:IrBlock i p in
@@ -9502,8 +9638,8 @@ struct IrThreadKnownFrame
     field before IntVec
 end
 
-#ir_leads_to_join? [*, b:IrBuilder, preds:ptr | blk:int] -> [* | r:flag]
 # Whether a block blk goes on to is a join that branches.
+[*, b:IrBuilder, preds:ptr | blk:int] -> [* | r:bool]
 word ir_leads_to_join?
     0 0 0
     let b:IrBuilder preds blk t:IrBlock which to in
@@ -9517,14 +9653,14 @@ word ir_leads_to_join?
     end
 end
 
-#ir_past_reader [*, marks:ptr, bits:ptr | v:int] -> [*]
+[*, marks:ptr, bits:ptr | v:int] -> [*]
 word ir_past_reader
     let marks bits v in
         v 0 >= if marks v + u8@ if bits @ 1 marks v + u8@ 1 - shl bor bits swap ! end end
     end
 end
 
-#ir_past_reader_list [*, marks:ptr, bits:ptr | l:IntVec] -> [*]
+[*, marks:ptr, bits:ptr | l:IntVec] -> [*]
 word ir_past_reader_list
     0
     let marks bits l:IntVec i in
@@ -9535,9 +9671,9 @@ word ir_past_reader_list
     end
 end
 
-#ir_past_readers [*, b:IrBuilder, past:IntVec, under:ptr | join:int] -> [* | r:ptr]
 # Which of `past` each block reads, a bit each by its index (63: that or a
 # later one). Only blocks under the join are asked, not itself.
+[*, b:IrBuilder, past:IntVec, under:ptr | join:int] -> [* | r:ptr]
 word ir_past_readers
     0 0 0 0 0 0 0 0 0
     let b:IrBuilder past:IntVec under join r marks i ui u:IrBlock bits k x v:IrValue in
@@ -9582,7 +9718,7 @@ end
 # is true where, as the join only decided what was known. Values of the join
 # read past it (`past`) are repaired by dominators just made, so such a way
 # ends the scan. (64 ways at most.)
-#ir_thread_known [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_thread_known
     0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -9953,7 +10089,7 @@ struct IrRotateLoopsFrame
     field else_e IrEdge
 end
 
-#ir_rotate_loops [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_rotate_loops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0
@@ -10076,7 +10212,7 @@ word ir_rotate_loops
     end
 end
 
-#ir_merge_blocks [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_merge_blocks
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -10286,7 +10422,7 @@ struct IrPruneUnreachableFrame
     field succ int 2
 end
 
-#ir_prune_unreachable [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_prune_unreachable
     0 0 0 0 0 0 0
     let b:IrBuilder reached blk:IrBlock n i k oi fr:IrPruneUnreachableFrame in
@@ -10336,7 +10472,7 @@ struct IrThreadJumpsFrame
     field args IntVec
 end
 
-#ir_thread_jumps [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_thread_jumps
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0
@@ -10423,7 +10559,7 @@ struct IrEdgeCopyFrame
     field c IrEdge
 end
 
-#ir_edge_copy [* | e:IrEdge] -> [* | r:IrEdge]
+[* | e:IrEdge] -> [* | r:IrEdge]
 word ir_edge_copy
     0 0
     let e:IrEdge i fr:IrEdgeCopyFrame in
@@ -10443,7 +10579,7 @@ struct IrSplitBranchFrame
     field t IrEdge
 end
 
-#ir_split_branch [*, b:IrBuilder, xi:int, uses:ptr | made:IntVec] -> [*]
+[*, b:IrBuilder, xi:int, uses:ptr | made:IntVec] -> [*]
 word ir_split_branch
     0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder xi uses made:IntVec x:IrBlock c cv:IrValue and first second ni n:IrBlock i kind to_n:IrEdge fr:IrSplitBranchFrame in 0 let k in
@@ -10520,7 +10656,7 @@ struct IrCountLoopsFrame
     field facts IntVec
 end
 
-#ir_count_loops [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_count_loops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0
@@ -10623,7 +10759,7 @@ struct IrLinGetFrame
     field l IrLin
 end
 
-#ir_lin_get [*, b:IrBuilder, hi:int, lin:IrLin, have:ptr, v:int | out_:IrLin] -> [* | r:flag]
+[*, b:IrBuilder, hi:int, lin:IrLin, have:ptr, v:int | out_:IrLin] -> [* | r:bool]
 word ir_lin_get
     0
     let b:IrBuilder hi lin:IrLin have v out_:IrLin fr:IrLinGetFrame in 0 let k in
@@ -10659,7 +10795,7 @@ struct IrLinAddFrame
     field r IrLin
 end
 
-#ir_lin_add [*, x_in:IrLin, y_in:IrLin, sign:int | out_:IrLin] -> [* | r:flag]
+[*, x_in:IrLin, y_in:IrLin, sign:int | out_:IrLin] -> [* | r:bool]
 word ir_lin_add
     0 0 0 0 0 0 0
     let x_in y_in sign out_:IrLin kc k0 m n i j fr:IrLinAddFrame in
@@ -10723,7 +10859,7 @@ struct IrLinScaleFrame
     field x IrLin
 end
 
-#ir_lin_scale [*, x_in:IrLin, k:int | out_:IrLin] -> [* | r:flag]
+[*, x_in:IrLin, k:int | out_:IrLin] -> [* | r:bool]
 word ir_lin_scale
     0 0
     let x_in k out_:IrLin m fr:IrLinScaleFrame in
@@ -10759,7 +10895,7 @@ struct IrLinPlainFrame
     field x IrLin
 end
 
-#ir_lin_plain [* | x_in:IrLin] -> [* | r:flag]
+[* | x_in:IrLin] -> [* | r:bool]
 word ir_lin_plain
     0
     let x_in fr:IrLinPlainFrame in
@@ -10774,7 +10910,7 @@ struct IrAddrLinFrame
     field lc IrLin
 end
 
-#ir_addr_lin [*, b:IrBuilder, hi:int, lin:IrLin, have:ptr, m:int | out_:IrLin] -> [* | r:flag]
+[*, b:IrBuilder, hi:int, lin:IrLin, have:ptr, m:int | out_:IrLin] -> [* | r:bool]
 word ir_addr_lin
     0 0
     let b:IrBuilder hi lin:IrLin have m out_:IrLin mv:IrValue fr:IrAddrLinFrame in
@@ -10795,7 +10931,7 @@ word ir_addr_lin
 end
 wrapping
 
-#ir_cf_sum [*, b:IrBuilder, hi:int, insns:IntVec, x:int, vs:ptr, ks:ptr, n:int | k0:int] -> [* | r:int]
+[*, b:IrBuilder, hi:int, insns:IntVec, int, vs:ptr, ks:ptr, n:int | k0:int] -> [* | r:int]
 word ir_cf_sum
     0 0 0
     let b:IrBuilder hi insns:IntVec x vs ks n k0 i j k in
@@ -10836,7 +10972,7 @@ word ir_cf_sum
 end
 wrapping
 
-#ir_cf_make [*, b:IrBuilder, hi:int, insns:IntVec, kind:int, x:int | y:int] -> [* | r:int]
+[*, b:IrBuilder, hi:int, insns:IntVec, kind:int, int | y:int] -> [* | r:int]
 word ir_cf_make
     0 0 0 0
     let b:IrBuilder hi insns:IntVec kind x y cx cy t v in 0 0 0 let p q r_ in
@@ -10871,9 +11007,9 @@ word ir_cf_make
     end end
 end
 
-#ir_param_from [*, b:IrBuilder, hi:int, nv:int, from:IntVec | v:int] -> [* | v':int]
 # The value, or if it is one of block hi's first nv parameters what from has
 # in its place; -1 for none.
+[*, b:IrBuilder, hi:int, nv:int, from:IntVec | v:int] -> [* | v:int]
 word ir_param_from
     let b:IrBuilder hi nv from:IntVec v in
         v 0 < if -1 ret end
@@ -10911,7 +11047,7 @@ struct IrCloseLoopsFrame
     field keep IrEdge
 end
 
-#ir_close_loops [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_close_loops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -11503,7 +11639,7 @@ struct IrSplitBranchesFrame
     field made IntVec
 end
 
-#ir_split_branches [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_split_branches
     0 0 0 0 0
     let b:IrBuilder uses oi xi i fr:IrSplitBranchesFrame in
@@ -11541,7 +11677,7 @@ struct IrForwardPutsFrame
     field held int 128
 end
 
-#ir_forward_puts [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_forward_puts
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0
@@ -11703,7 +11839,7 @@ struct IrDropSamePutsFrame
     field held int 128
 end
 
-#ir_drop_same_puts [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_drop_same_puts
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder oi t:IrBlock k off w i id v:IrValue at in_ sw k_2 k_3 fr:IrDropSamePutsFrame in
@@ -11783,7 +11919,7 @@ struct IrPutReadFrame
     field next int 2
 end
 
-#ir_put_read [*, b:IrBuilder, blk:int, i:int, seen:ptr, seen_pos:ptr, epoch:int | work:IntVec] -> [* | r:flag]
+[*, b:IrBuilder, blk:int, i:int, seen:ptr, seen_pos:ptr, epoch:int | work:IntVec] -> [* | r:bool]
 word ir_put_read
     0 0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder blk i seen seen_pos epoch work:IntVec cell_ pos from bi t:IrBlock written j v:IrValue sw n e x fr:IrPutReadFrame in
@@ -11894,7 +12030,7 @@ struct IrDropDeadPutsFrame
     field work IntVec
 end
 
-#ir_drop_dead_puts [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_drop_dead_puts
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder nputs oi t:IrBlock i seen seen_pos epoch oi_2 bi t_2:IrBlock w i_2 id fr:IrDropDeadPutsFrame in
@@ -11945,7 +12081,7 @@ struct IrDupReturnsFrame
     field vals IntVec
 end
 
-#ir_dup_returns [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_dup_returns
     0 0 0 0 0 0 0
     let b:IrBuilder oi blk:IrBlock r:IrBlock i x xv:IrValue fr:IrDupReturnsFrame in
@@ -11986,7 +12122,7 @@ word ir_dup_returns
     end
 end
 
-#ir_adj_at_join [*, b:IrBuilder, dom:IrDom, bi:int, pend:ptr | done:ptr] -> [* | r:int]
+[*, b:IrBuilder, dom:IrDom, bi:int, pend:ptr | done:ptr] -> [* | r:int]
 word ir_adj_at_join
     0 0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder dom:IrDom bi pend done pr:IntVec best best_n pass i p pt:IrBlock branch n j q qt:IrBlock qbranch in
@@ -12026,7 +12162,7 @@ word ir_adj_at_join
     end
 end
 
-#ir_adj_value [*, b:IrBuilder, blk:int | k:int] -> [* | r:int]
+[*, b:IrBuilder, blk:int | k:int] -> [* | r:int]
 word ir_adj_value
     0
     let b:IrBuilder blk k x in
@@ -12036,7 +12172,7 @@ word ir_adj_value
     end
 end
 
-#ir_insert_insn [*, t:IrBlock, at:int | id:int] -> [*]
+[*, t:IrBlock, at:int | id:int] -> [*]
 word ir_insert_insn
     let t:IrBlock at id in
         t.insns.addr -1 vec-push
@@ -12051,7 +12187,7 @@ struct IrSinkAdjsFrame
     field stubs IntVec
 end
 
-#ir_sink_adjs [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_sink_adjs
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -12217,7 +12353,7 @@ word ir_sink_adjs
     end
 end
 
-#ir_same_addr [*, x:IrValue | y:IrValue] -> [* | r:flag]
+[*, IrValue | y:IrValue] -> [* | r:bool]
 word ir_same_addr
     let x:IrValue y:IrValue in
         x.k@ y.k@ != if 0 ret end
@@ -12231,7 +12367,7 @@ word ir_same_addr
     end
 end
 
-#ir_may_alias [*, b:IrBuilder, norepl:ptr, w:IrValue | ld:IrValue] -> [* | r:flag]
+[*, b:IrBuilder, norepl:ptr, w:IrValue | ld:IrValue] -> [* | r:bool]
 word ir_may_alias
     0 0 0 0 0 0
     let b:IrBuilder norepl w:IrValue ld:IrValue wo lo wb lb ws ls in 0 let o in
@@ -12263,7 +12399,7 @@ word ir_may_alias
     end end
 end
 
-#ir_load_known_at [*, b:IrBuilder, d:IrDom, norepl:ptr, q:int | ld:IrValue] -> [* | r:int]
+[*, b:IrBuilder, d:IrDom, norepl:ptr, q:int | ld:IrValue] -> [* | r:int]
 word ir_load_known_at
     0 0 0 0 0
     let b:IrBuilder d:IrDom norepl q ld:IrValue depth t:IrBlock i v val:IrValue in
@@ -12298,7 +12434,7 @@ word ir_load_known_at
     end
 end
 
-#ir_load_fuses [*, b:IrBuilder, uses:ptr, user:ptr | v:int] -> [* | r:flag]
+[*, b:IrBuilder, uses:ptr, user:ptr | v:int] -> [* | r:bool]
 word ir_load_fuses
     0 0
     let b:IrBuilder uses user v u:IrValue other in
@@ -12321,7 +12457,7 @@ struct IrDropDeadStoresFrame
     field pending IntVec
 end
 
-#ir_drop_dead_stores [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_drop_dead_stores
     0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder nv norepl x oi blk:IrBlock i v val:IrValue k pv:IrValue k_2 fr:IrDropDeadStoresFrame in
@@ -12387,7 +12523,7 @@ struct IrPreLoadsFrame
     field ops int 2
 end
 
-#ir_pre_loads [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_pre_loads
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -12596,7 +12732,7 @@ struct IrLicmFrame
     field ops int 6
 end
 
-#ir_licm [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_licm
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -12857,7 +12993,7 @@ end
 # Nothing before it in that round may be a call (one that does not return
 # leaves it unmade), a syscall or a way out of the loop.
 
-#ir_hoist_pure [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_hoist_pure
     0 0
     let b:IrBuilder i n in
@@ -12875,8 +13011,8 @@ struct IrHoistPureOneFrame
     field d IrDom
 end
 
-#ir_hoist_pure_one [* | b:IrBuilder] -> [* | moved]
 # One call moved out of a loop, an inner loop's first.
+[* | b:IrBuilder] -> [* | moved:int]
 word ir_hoist_pure_one
     0 0 0 0 0 0 0
     let b:IrBuilder in_loop inl ri h pre done fr:IrHoistPureOneFrame in
@@ -12901,9 +13037,9 @@ word ir_hoist_pure_one
     end
 end
 
-#ir_loop_blocks [*, b:IrBuilder, d:IrDom, h:int | in_loop] -> [* | flag:flag]
 # in_loop[x] is 1 for the blocks of the loop of header h, else 0; flag: h
 # heads one.
+[*, b:IrBuilder, d:IrDom, h:int | in_loop:ptr] -> [* | bool]
 word ir_loop_blocks
     0 0 0 0 0
     let b:IrBuilder d:IrDom h in_loop work nw e q r in
@@ -12938,9 +13074,9 @@ word ir_loop_blocks
     end
 end
 
-#ir_loop_pre [*, b:IrBuilder, d:IrDom, h:int | in_loop] -> [* | pre]
 # The one block out of the loop that goes to its header, by one way (-1:
 # none).
+[*, b:IrBuilder, d:IrDom, h:int | in_loop:ptr] -> [* | pre:any]
 word ir_loop_pre
     0 -1 0
     let b d:IrDom h in_loop e pre q in
@@ -12956,17 +13092,17 @@ word ir_loop_pre
     end
 end
 
-#ir_stops_hoist? [* | val:IrValue] -> [* | flag:flag]
 # What a hoisted call may not be moved over: another call or a syscall
 # (not a pure word's), a move of the stacks.
+[* | val:IrValue] -> [* | bool]
 word ir_stops_hoist?
     dup ir_pure_call? if drop 0 ret end
     IrValue.kind@ dup 30 == over 36 == or over 34 == or over 32 == or swap 33 == or
 end
 
-#ir_sure_in_loop? [*, b:IrBuilder, d:IrDom, h:int, in_loop | bi:int] -> [* | flag:flag]
 # Each round of the loop reaches block bi, with nothing that stops a hoist
 # in the blocks it may go through before.
+[*, b:IrBuilder, d:IrDom, h:int, in_loop:ptr | bi:int] -> [* | bool]
 word ir_sure_in_loop?
     0 0 0 0 0 0
     let b:IrBuilder d:IrDom h in_loop bi oi q t:IrBlock i e to in
@@ -12996,9 +13132,9 @@ word ir_sure_in_loop?
     end
 end
 
-#ir_hoist_pure_from [*, b:IrBuilder, d:IrDom, h:int, in_loop, inl:StrVec | pre] -> [* | moved]
 # The first pure call of the loop that can be, moved to the end of pre (to
 # a block of its own when pre goes elsewhere too).
+[*, b:IrBuilder, d:IrDom, h:int, in_loop:ptr, inl:StrVec | pre:int] -> [* | moved:int]
 word ir_hoist_pure_from
     0 0 0 0 0 0 0
     let b:IrBuilder d:IrDom h in_loop inl pre oi bi t:IrBlock i v:IrValue x ok in
@@ -13047,9 +13183,9 @@ word ir_hoist_pure_from
     end
 end
 
-#ir_loop_entry [*, b:IrBuilder, h:int | pre] -> [* | at:int]
 # The block a value made before the loop goes at the end of: pre, or one
 # put on its way to the header h when it has another way too.
+[*, b:IrBuilder, h:int | pre:int] -> [* | at:int]
 word ir_loop_entry
     0 0 0 0
     let b:IrBuilder h pre ni n:IrBlock edge:IrEdge hp in
@@ -13070,9 +13206,9 @@ word ir_loop_entry
     end
 end
 
-#ir_move_call [*, b:IrBuilder, bi:int, i:int | at:int] -> [*]
 # The register call that is the i'th value of block bi, and its results
 # after it, to the end of block at.
+[*, b:IrBuilder, bi:int, i:int | at:int] -> [*]
 word ir_move_call
     0 0 0
     let b:IrBuilder bi i at t:IrBlock c v in
@@ -13091,7 +13227,7 @@ word ir_move_call
     end
 end
 
-#ir_scaled [*, b:IrBuilder, v:int, i:ptr | s:ptr] -> [* | r:flag]
+[*, b:IrBuilder, v:int, i:ptr | s:ptr] -> [* | r:bool]
 word ir_scaled
     0 0
     let b:IrBuilder v i s x:IrValue other in 0 let k in
@@ -13138,9 +13274,9 @@ struct IrSum                # c * v + the sum of ic[i] * inv[i] + k: a value mad
     field sub int 2
     field value int
     field block int
-    field whole flag        # taken as it is: v itself
-    field step flag         # a sum with a number, kept as it is when it is read
-    field fixed flag        # all it is made from is made before the loop
+    field whole bool        # taken as it is: v itself
+    field step bool         # a sum with a number, kept as it is when it is read
+    field fixed bool        # all it is made from is made before the loop
     field gone int          # the reads that go with their readers
     field addr int          # the reads as an address
     field state int         # 0 stays, 1 not needed any more, 2 made anew
@@ -13158,8 +13294,8 @@ struct IrSumLoop            # a loop looked at
     field made IntVec       # block, v, c, base (-1: v * c alone), the value: made in the loop
 end
 
-#ir_sum_before? [*, r:IrSumLoop | v:int] -> [* | flag:flag]
 # v is made before the loop, or could be.
+[*, r:IrSumLoop | v:int] -> [* | bool]
 word ir_sum_before?
     let r:IrSumLoop v in
         r.at@ v 8 * + @
@@ -13167,8 +13303,8 @@ word ir_sum_before?
     end
 end
 
-#ir_sum_of [*, r:IrSumLoop, o:int | out:IrSum] -> [*]
 # What the operand o is a sum of.
+[*, r:IrSumLoop, o:int | out:IrSum] -> [*]
 word ir_sum_of
     let r:IrSumLoop o out:IrSum in 0 let k in
         out IrSum.size 0 fill-bytes
@@ -13185,9 +13321,9 @@ word ir_sum_of
     end end
 end
 
-#ir_sum_plus [*, x:IrSum, y:IrSum | sign:int] -> [* | ok:flag]
 # y, or -y, added to x: not when both have a part that changes, or that of y
 # is taken off, or there are more than four parts.
+[*, x:IrSum, y:IrSum | sign:int] -> [* | ok:bool]
 word ir_sum_plus
     0 0
     let x:IrSum y:IrSum sign i j in
@@ -13214,7 +13350,7 @@ word ir_sum_plus
 end
 wrapping
 
-#ir_sum_times [*, x:IrSum | k:int] -> [*]
+[*, IrSum | k:int] -> [*]
 word ir_sum_times
     let x:IrSum k in
         x.c@ k * x.c! x.k@ k * x.k!
@@ -13223,8 +13359,8 @@ word ir_sum_times
 end
 wrapping
 
-#ir_index_scale? [* | c:int] -> [* | flag:flag]
 # An address may have its index times c.
+[* | c:int] -> [* | bool]
 word ir_index_scale?
     dup 1 == over 2 == or over 4 == or swap 8 == or
 end
@@ -13233,10 +13369,10 @@ struct IrSumMakeFrame
     field y IrSum
 end
 
-#ir_sum_make [*, r:IrSumLoop | m:IrSum] -> [*]
 # m's value as a sum, from those of its operands: of additions, subtractions
 # and products with a number.  Regrouping these is exact, as their arithmetic
 # wraps (one that --check-overflow checks is none of these kinds).
+[*, r:IrSumLoop | m:IrSum] -> [*]
 word ir_sum_make
     0 0
     let r:IrSumLoop m:IrSum k fr:IrSumMakeFrame in 0 let num in
@@ -13282,8 +13418,8 @@ word ir_sum_make
     end end
 end
 
-#ir_sum_in? [*, v:int | r:IrSumLoop] -> [* | flag:flag]
 # The value is an instruction of the loop, to stay there.
+[*, v:int | r:IrSumLoop] -> [* | bool]
 word ir_sum_in?
     let v r:IrSumLoop in
         v 0 < if 0 ret end
@@ -13291,10 +13427,10 @@ word ir_sum_in?
     end
 end
 
-#ir_sums_decide [* | r:IrSumLoop] -> [* | again:flag]
 # Which values are made anew (state 2: of two parts or more made before the
 # loop) and which are read by none but such (1).  Again: a value that is read
 # elsewhere too is now taken as it is, and all are to be made up once more.
+[* | r:IrSumLoop] -> [* | again:bool]
 word ir_sums_decide
     0 0 0
     let r:IrSumLoop j i more in
@@ -13338,16 +13474,16 @@ word ir_sums_decide
     end
 end
 
-#ir_sum_address? [*, m:IrSum | r:IrSumLoop] -> [* | flag:flag]
 # It is read as an address alone.
+[*, m:IrSum | r:IrSumLoop] -> [* | bool]
 word ir_sum_address?
     let m:IrSum r:IrSumLoop in
         m.addr@ r.uses@ m.value@ 8 * + @ ==
     end
 end
 
-#ir_sum_same? [*, x:IrSum | y:IrSum] -> [* | flag:flag]
 # The same parts made before the loop, as often each, and the same number.
+[*, IrSum | y:IrSum] -> [* | bool]
 word ir_sum_same?
     0 0
     let x:IrSum y:IrSum i j in
@@ -13365,9 +13501,9 @@ word ir_sum_same?
     end
 end
 
-#ir_sums_bases [* | r:IrSumLoop] -> [* | ok:flag]
 # The sums to make before the loop, for the values made anew: the number of a
 # sum read as an address stays with the address.  Not more than eight.
+[* | r:IrSumLoop] -> [* | ok:bool]
 word ir_sums_bases
     0 0
     let r:IrSumLoop j i in
@@ -13393,7 +13529,7 @@ word ir_sums_bases
     end
 end
 
-#ir_sums_mark [*, r:IrSumLoop, seen:ptr, v:int | how:int] -> [*]
+[*, r:IrSumLoop, seen:ptr, v:int | how:int] -> [*]
 word ir_sums_mark
     let r:IrSumLoop seen v how in
         v 0 < if ret end
@@ -13401,9 +13537,9 @@ word ir_sums_mark
     end
 end
 
-#ir_sums_fit? [*, r:IrSumLoop, d:IrDom, in_loop:ptr | h:int] -> [* | flag:flag]
 # The values made before the loop that it reads, which have a register each
 # all through it, are no more than now, or few.
+[*, r:IrSumLoop, d:IrDom, in_loop:ptr | h:int] -> [* | bool]
 word ir_sums_fit?
     0 0 0 0 0 0 0
     let r:IrSumLoop d:IrDom in_loop h seen oi i how was is e in
@@ -13457,8 +13593,8 @@ word ir_sums_fit?
     end
 end
 
-#ir_sum_emit [*, b:IrBuilder, at:int, pos:int, kind:int, x:int | y:int] -> [* | v:int]
 # A new value put before the pos-th of block at.
+[*, b:IrBuilder, at:int, pos:int, kind:int, int | y:int] -> [* | v:int]
 word ir_sum_emit
     let b:IrBuilder at pos kind x y in
         b kind x y 0 ir_value
@@ -13475,8 +13611,8 @@ word ir_sum_emit
     end
 end
 
-#ir_sum_product [*, b:IrBuilder, at:int, pos:ptr, x:int | k:int] -> [* | v:int]
 # x * k (k: not 0) there; pos moved past what that takes.
+[*, b:IrBuilder, at:int, pos:ptr, x:int | k:int] -> [* | v:int]
 word ir_sum_product
     0
     let b:IrBuilder at pos x k s in
@@ -13492,8 +13628,8 @@ word ir_sum_product
 end
 wrapping
 
-#ir_sum_base [*, b:IrBuilder, at:int | m:IrSum] -> [* | v:int]
 # The sum m, made at the end of block at.
+[*, b:IrBuilder, at:int | m:IrSum] -> [* | v:int]
 word ir_sum_base
     -1 0 0
     let b:IrBuilder at m:IrSum v round i in 0 let pos in
@@ -13526,9 +13662,9 @@ word ir_sum_base
 end
 wrapping
 
-#ir_sums_part [*, r:IrSumLoop, block:int, pos:ptr, v:int, c:int | base:int] -> [* | u:int]
 # v * c, and the base (its value; -1: none) added: the one made in this block
 # already, or a new one.
+[*, r:IrSumLoop, block:int, pos:ptr, v:int, c:int | base:int] -> [* | u:int]
 word ir_sums_part
     0
     let r:IrSumLoop block pos v c base i in
@@ -13552,9 +13688,9 @@ word ir_sums_part
     end
 end
 
-#ir_sums_rewrite [*, r:IrSumLoop | at:int] -> [*]
 # The bases made at the end of block at, the values made anew from them, those
 # not needed any more dropped.
+[*, r:IrSumLoop | at:int] -> [*]
 word ir_sums_rewrite
     0 0
     let r:IrSumLoop at j u in 0 let pos in
@@ -13602,7 +13738,7 @@ word ir_sums_rewrite
 end
 wrapping
 
-#ir_sum_becomes [*, b:IrBuilder, v:int, x:int | y:int] -> [*]
+[*, b:IrBuilder, v:int, int | y:int] -> [*]
 word ir_sum_becomes
     let b:IrBuilder v x y in
         b.values.data@ v IrValue.[]
@@ -13616,10 +13752,10 @@ struct IrRegroupFrame
     field done IntVec
 end
 
-#ir_regroup_sums [* | b:IrBuilder] -> [*]
 # A sum of values made before a loop and one that changes in it, (row + i) +
 # base: row + base made before the loop, one addition in it.  An inner loop's
 # first; what is made before it may go out of the loops around it too.
+[* | b:IrBuilder] -> [*]
 word ir_regroup_sums
     0 0
     let b:IrBuilder round fr:IrRegroupFrame in
@@ -13632,8 +13768,8 @@ word ir_regroup_sums
     end
 end
 
-#ir_regroup_one [*, b:IrBuilder | fr:IrRegroupFrame] -> [* | changed:flag]
 # The loops not done yet up to the first one changed.
+[*, b:IrBuilder | fr:IrRegroupFrame] -> [* | changed:bool]
 word ir_regroup_one
     0 0 0 0
     let b:IrBuilder fr:IrRegroupFrame in_loop ri changed i in
@@ -13669,7 +13805,7 @@ word ir_regroup_one
     end
 end
 
-#ir_regroup_loop [*, r:IrSumLoop, d:IrDom, in_loop:ptr, h:int | pre:int] -> [* | changed:flag]
+[*, r:IrSumLoop, d:IrDom, in_loop:ptr, h:int | pre:int] -> [* | changed:bool]
 word ir_regroup_loop
     0 0 0 0 0 0
     let r:IrSumLoop d:IrDom in_loop h pre oi i n adds ok tries in
@@ -13733,9 +13869,9 @@ word ir_regroup_loop
     end
 end
 
-#ir_sum_fixed? [*, r:IrSumLoop | v:int] -> [* | flag:flag]
 # An operation on values made before the loop (not a division, which can
 # fault): it can be made there too.
+[*, r:IrSumLoop | v:int] -> [* | bool]
 word ir_sum_fixed?
     let r:IrSumLoop v in
         r.b@ IrBuilder.values.data@ v IrValue.[]
@@ -13747,9 +13883,9 @@ word ir_sum_fixed?
     end
 end
 
-#ir_sums_hoist [*, r:IrSumLoop | at:int] -> [*]
 # What the bases are made from and could be made before the loop, moved to the
 # end of block at.
+[*, r:IrSumLoop | at:int] -> [*]
 word ir_sums_hoist
     0 0
     let r:IrSumLoop at j i in
@@ -13783,7 +13919,7 @@ word ir_sums_hoist
     end
 end
 
-#ir_sum_wanted [*, r:IrSumLoop | v:int] -> [*]
+[*, r:IrSumLoop | v:int] -> [*]
 word ir_sum_wanted
     let r:IrSumLoop v in
         v 0 < if ret end
@@ -13792,9 +13928,9 @@ word ir_sum_wanted
     end
 end
 
-#ir_sums_gather [*, r:IrSumLoop, d:IrDom | in_loop:ptr] -> [*]
 # The loop's values, and how often each is read as an address, numbers added
 # on the way.
+[*, r:IrSumLoop, d:IrDom | in_loop:ptr] -> [*]
 word ir_sums_gather
     0 0 0
     let r:IrSumLoop d:IrDom in_loop oi i v in
@@ -13842,7 +13978,7 @@ word ir_sums_gather
     end
 end
 
-#ir_sums_forget [*, r:IrSumLoop, d:IrDom | in_loop:ptr] -> [*]
+[*, r:IrSumLoop, d:IrDom | in_loop:ptr] -> [*]
 word ir_sums_forget
     0 0
     let r:IrSumLoop d:IrDom in_loop oi i in
@@ -13863,7 +13999,7 @@ word ir_sums_forget
     end
 end
 
-#ir_fold_addresses [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_fold_addresses
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -14088,7 +14224,7 @@ word ir_fold_addresses
 end
 wrapping
 
-#ir_sink_counts [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_sink_counts
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0
@@ -14183,14 +14319,14 @@ word ir_sink_counts
     end end
 end
 
-#ir_has_loc [*, L:IrLower | v:int] -> [* | r:flag]
+[*, L:IrLower | v:int] -> [* | r:bool]
 word ir_has_loc
     let L:IrLower v in
         v 0 >= and-if L.loc@ v 3 shl + @ -1 != end ret
     end
 end
 
-#ir_count_use [*, L:IrLower | v:int] -> [*]
+[*, L:IrLower | v:int] -> [*]
 word ir_count_use
     let L:IrLower v in
         v 0 >= and-if L.b@ IrBuilder.values.data@ v IrValue.[] IrValue.kind@ 0 != end if
@@ -14199,14 +14335,14 @@ word ir_count_use
     end
 end
 
-#ir_bitset_add [*, set:ptr | v:int] -> [*]
+[*, set:ptr | v:int] -> [*]
 word ir_bitset_add
     let set v in
         set v 6 sar 3 shl + dup @ 1 v 63 band shl bor !
     end
 end
 
-#ir_bitset_has [*, set:ptr | v:int] -> [* | r:flag]
+[*, set:ptr | v:int] -> [* | r:bool]
 word ir_bitset_has
     let set v in
         set v 6 sar 3 shl + @ v 63 band shr 1 band 0 != ret
@@ -14218,7 +14354,7 @@ struct RegNames
     field bit int
 end
 
-#ir_reg_name_bit [*, name:ptr | n:int] -> [* | r:int]
+[*, name:ptr | n:int] -> [* | r:int]
 word ir_reg_name_bit
     0 0
     let name n r k in
@@ -14237,15 +14373,15 @@ word ir_reg_name_bit
     end
 end
 
-#ir_asm_clobbers_read [* | def:AsmDefinition] -> [* | r:int]
+[* | def:AsmDefinition] -> [* | r:int]
 word ir_asm_clobbers_read
     let def:AsmDefinition in
         def.body@ if def.body@ 0 ir_asm_text_clobbers else 1023 end ret
     end
 end
 
-#ir_operand_rsp? [*, p | end] -> [* | flag:flag]
 # The operand text at p starts with rsp (alone).
+[*, p:ptr | end:ptr] -> [* | bool]
 word ir_operand_rsp?
     let p e in
         while p e u< and-if p u8@ dup 32 == swap 9 == or end do 1 p+! end
@@ -14256,10 +14392,10 @@ word ir_operand_rsp?
     end
 end
 
-#ir_asm_switches_stack? [*, mnem:ptr, ops | end] -> [* | flag:flag]
 # An instruction that writes rsp whole (mov, lea, xchg, cmov or pop to
 # it): a switch to another stack, as a coroutine's or a thread's; the code
 # it goes on to may change any register before it comes back.
+[*, mnem:ptr, ops:ptr | end:ptr] -> [* | bool]
 word ir_asm_switches_stack?
     let m o e in
         m "xchg" drop c-strcmp 0 ==
@@ -14277,9 +14413,9 @@ word ir_asm_switches_stack?
     end
 end
 
-#ir_sse_mnem? [* | mnem:ptr] -> [* | flag:flag]
 # An SSE instruction's mnemonic (lowercase, a C string) that writes only
 # its first operand: movsd as the string instruction has no operands.
+[* | mnem:ptr] -> [* | bool]
 word ir_sse_mnem?
     dup c-strlen
     match
@@ -14307,8 +14443,8 @@ word ir_sse_mnem?
     end
 end
 
-#ir_has_operands? [*, p | end] -> [* | flag:flag]
 # Something but blanks from p to end.
+[*, p:ptr | end:ptr] -> [* | bool]
 word ir_has_operands?
     let p e in
         while p e u< do
@@ -14323,7 +14459,7 @@ struct IrAsmTextClobbersFrame
     field mnem u8 16
 end
 
-#ir_asm_text_clobbers [*, p:ptr | called:flag] -> [* | r:int]
+[*, p:ptr | called:bool] -> [* | r:int]
 word ir_asm_text_clobbers
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0
@@ -14489,7 +14625,7 @@ word ir_asm_text_clobbers
     end
 end
 
-#ir_asm_clobbers [* | def:AsmDefinition] -> [* | r:int]
+[* | def:AsmDefinition] -> [* | r:int]
 word ir_asm_clobbers
     0
     let def:AsmDefinition d:AsmDefinition in
@@ -14503,7 +14639,7 @@ word ir_asm_clobbers
     end
 end
 
-#ir_asm_called_clobbers [* | def:AsmDefinition] -> [* | r:int]
+[* | def:AsmDefinition] -> [* | r:int]
 word ir_asm_called_clobbers
     let def:AsmDefinition in
         def ir_asm_clobbers drop
@@ -14511,7 +14647,7 @@ word ir_asm_called_clobbers
     end
 end
 
-#ir_reg64 [* | name:ptr] -> [* | r:int]
+[* | name:ptr] -> [* | r:int]
 word ir_reg64
     0
     let name r in
@@ -14536,7 +14672,7 @@ struct IrAsmRegsReadFrame
     field reg u8 16
 end
 
-#ir_asm_regs_read [*, body:ptr, in_:int | out_:int] -> [* | r:IrAsmRegs]
+[*, body:ptr, in_:int | out_:int] -> [* | r:IrAsmRegs]
 word ir_asm_regs_read
     0 0 0 0 0 0 0 0 0 0 0 0 0 
     0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -14728,7 +14864,7 @@ word ir_asm_regs_read
     end end
 end
 
-#ir_asm_regs [*, def:AsmDefinition, in_:int | out_:int] -> [* | r:IrAsmRegs]
+[*, def:AsmDefinition, in_:int | out_:int] -> [* | r:IrAsmRegs]
 word ir_asm_regs
     let def:AsmDefinition in_ out_ in
         def.rasm_body@ def.body@ != or-if def.rasm_in@ in_ != end or-if def.rasm_out@ out_ != end if
@@ -14741,7 +14877,7 @@ word ir_asm_regs
     end
 end
 
-#ir_clobbers [* | v:IrValue] -> [* | r:int]
+[* | v:IrValue] -> [* | r:int]
 word ir_clobbers
     0 0
     let v:IrValue mask i in
@@ -14774,14 +14910,14 @@ word ir_clobbers
     end
 end
 
-#ir_has_result [* | k:int] -> [* | r:flag]
+[* | k:int] -> [* | r:bool]
 word ir_has_result
     let k in
         k 0 != and-if k 19 != end and-if k 20 != end and-if k 28 != end and-if k 29 != end and-if k 30 != end and-if k 32 != end and-if k 33 != end and-if k 36 != end and-if k 41 != end ret
     end
 end
 
-#ir_needs_loc [*, L:IrLower | v:int] -> [* | r:flag]
+[*, L:IrLower | v:int] -> [* | r:bool]
 word ir_needs_loc
     let L:IrLower v in
         L.b@ IrBuilder.values.data@ v IrValue.[] IrValue.kind@ ir_has_result and-if L.uses@ v 3 shl + @ 0 > end ret
@@ -14793,7 +14929,7 @@ struct IrIntervalsFrame
     field touched IntVec
 end
 
-#ir_intervals [* | L:IrLower] -> [*]
+[* | L:IrLower] -> [*]
 word ir_intervals
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -15463,7 +15599,7 @@ word ir_intervals
 end
 wrapping
 
-#ir_overlap [*, L:IrLower, u:int | v:int] -> [* | r:flag]
+[*, L:IrLower, u:int | v:int] -> [* | r:bool]
 word ir_overlap
     0 0 0 0 0 0 0 0
     let L:IrLower u v a:IntVec c:IntVec i j s1 e1 s2 e2 in
@@ -15489,7 +15625,7 @@ word ir_overlap
     end
 end
 
-#ir_forbidden [*, L:IrLower, v:int, across_call:ptr, across_rcall:ptr | soft:ptr] -> [* | r:int]
+[*, L:IrLower, v:int, across_call:ptr, across_rcall:ptr | soft:ptr] -> [* | r:int]
 word ir_forbidden
     0 0 0 0 0
     let L:IrLower v across_call across_rcall soft mask r:IntVec i pos k in
@@ -15526,7 +15662,7 @@ word ir_forbidden
     end
 end
 
-#ir_lives_across [*, L:IrLower, v:int | pos:int] -> [* | r:flag]
+[*, L:IrLower, v:int | pos:int] -> [* | r:bool]
 word ir_lives_across
     0 0
     let L:IrLower v pos r:IntVec k in
@@ -15542,7 +15678,7 @@ word ir_lives_across
     end
 end
 
-#ir_cmp_start [*, x:ptr, y:ptr | ctx:ptr] -> [* | r:int]
+[*, ptr, y:ptr | ctx:ptr] -> [* | r:int]
 word ir_cmp_start
     0 0 0
     let x y ctx L:IrLower a c in
@@ -15556,14 +15692,14 @@ word ir_cmp_start
     end
 end
 
-#ir_cmp_start_q [*, x:ptr | y:ptr] -> [* | r:int]
+[*, ptr | y:ptr] -> [* | r:int]
 word ir_cmp_start_q
     let x y in
         x y g_ir_sort_ctx @ ir_cmp_start ret
     end
 end
 
-#ir_hints [*, L:IrLower, v:int, hints:ptr | nhints:ptr] -> [*]
+[*, L:IrLower, v:int, hints:ptr | nhints:ptr] -> [*]
 word ir_hints
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0
@@ -15665,7 +15801,7 @@ word ir_hints
     end
 end
 
-#ir_stress_forbid [* | regmode:flag] -> [* | r:int]
+[* | regmode:bool] -> [* | r:int]
 word ir_stress_forbid
     0 0 0
     let regmode e mask i in
@@ -15694,7 +15830,7 @@ struct IrAllocateFrame
     field hints int 8
 end
 
-#ir_allocate [* | L:IrLower] -> [*]
+[* | L:IrLower] -> [*]
 word ir_allocate
     0 0 0 0 0 0 0 0 0 0 0 0 
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -15845,10 +15981,10 @@ word ir_allocate
     end end
 end
 
-#ir_slot_hint [*, L:IrLower, v:int | slots] -> [* | s:int]
 # The slot that saves a move for v, one of the frame's: the one of a value it is
 # passed as, of one passed as it, or of an operand (slots: each value's, + 1;
 # -1: none).
+[*, L:IrLower, v:int | slots:ptr] -> [* | s:int]
 word ir_slot_hint
     0 0 0
     let L:IrLower v slots val:IrValue t:IrBlock i in
@@ -15883,11 +16019,11 @@ word ir_slot_hint
     end
 end
 
-#ir_share_slots [* | L:IrLower] -> [*]
 # The frame's slots given out again, after the registers: values that do not
 # live at once share one (each has its own from the allocation; one lives from
 # its start to its end here, the holes between counted), the most used ones
 # within [rsp + 127].  The cells of locals with an address stay the first ones.
+[* | L:IrLower] -> [*]
 word ir_share_slots
     0 0 0 0 0 0 0 0 0 0 0 0 0
     let L:IrLower base n v i s best ends weight place slots vals:IntVec t fr:IrAllocateFrame in
@@ -15965,7 +16101,7 @@ struct ByteName             # a register and its low byte
     field byte ptr
 end
 
-#ir_byte_of [* | reg:ptr] -> [* | r:ptr]
+[* | reg:ptr] -> [* | r:ptr]
 word ir_byte_of
     0
     let reg i in
@@ -15980,14 +16116,14 @@ word ir_byte_of
     end
 end
 
-#ir_imm32 [* | k:int] -> [* | r:flag]
+[* | k:int] -> [* | r:bool]
 word ir_imm32
     let k in
         k -2147483648 >= and-if k 2147483647 <= end ret
     end
 end
 
-#ir_src [*, L:IrLower, v:int | scratch:ptr] -> [* | r:ptr]
+[*, L:IrLower, v:int | scratch:ptr] -> [* | r:ptr]
 word ir_src
     0 0
     let L:IrLower v scratch val:IrValue loc in
@@ -16007,11 +16143,11 @@ word ir_src
     end
 end
 
-#ir_scratch_holds? [*, L:IrLower, scratch:ptr | slot:ptr] -> [* | flag:flag]
 # The last lines written loaded that slot of the frame into the scratch
 # register, or stored it there from it, and nothing since may have changed
 # either (a value's slot has no address: only an instruction that names it
 # writes it): no label, no call or other instruction not known here.
+[*, L:IrLower, scratch:ptr | slot:ptr] -> [* | bool]
 word ir_scratch_holds?
     0 0 0 0
     let L:IrLower scratch slot i a o n in
@@ -16056,8 +16192,8 @@ word ir_scratch_holds?
     end
 end
 
-#ir_plain_op? [*, name:ptr | n:int] -> [* | flag:flag]
 # An instruction that writes its first operand and flags, no more.
+[*, name:ptr | n:int] -> [* | bool]
 word ir_plain_op?
     let a n in
         a n
@@ -16071,7 +16207,7 @@ word ir_plain_op?
     end
 end
 
-#ir_get [*, L:IrLower, v:int | scratch:ptr] -> [* | r:ptr]
+[*, L:IrLower, v:int | scratch:ptr] -> [* | r:ptr]
 word ir_get
     0 0
     let L:IrLower v scratch val:IrValue loc in
@@ -16095,14 +16231,14 @@ word ir_get
     end
 end
 
-#ir_in_reg [*, L:IrLower, v:int | reg:ptr] -> [* | r:flag]
+[*, L:IrLower, v:int | reg:ptr] -> [* | r:bool]
 word ir_in_reg
     let L:IrLower v reg in
         v 0 >= and-if L.b@ IrBuilder.values.data@ v IrValue.[] IrValue.kind@ 0 != end and-if L.loc@ v 3 shl + @ 0 >= end and-if L.loc@ v 3 shl + @ 100 < end and-if ir_regs L.loc@ v 3 shl + @ 3 shl + @ reg c-strcmp 0 == end ret
     end
 end
 
-#ir_dest [*, L:IrLower | v:int] -> [* | r:ptr]
+[*, L:IrLower | v:int] -> [* | r:ptr]
 word ir_dest
     let L:IrLower v in
         L v ir_has_loc not if
@@ -16112,7 +16248,7 @@ word ir_dest
     end
 end
 
-#ir_store_dest [*, L:IrLower, v:int | reg:ptr] -> [*]
+[*, L:IrLower, v:int | reg:ptr] -> [*]
 word ir_store_dest
     let L:IrLower v reg in
         L v ir_has_loc and-if L.loc@ v 3 shl + @ 100 >= end if
@@ -16121,7 +16257,7 @@ word ir_store_dest
     end
 end
 
-#ir_emit_mul_steps [*, L:IrLower, d:ptr, x:ptr | k:int] -> [* | r:flag]
+[*, L:IrLower, d:ptr, ptr | k:int] -> [* | r:bool]
 word ir_emit_mul_steps
     0 0 0 0 0 0 0
     let L:IrLower d x k i c r n i_2 c_2 sc in
@@ -16168,8 +16304,8 @@ word ir_emit_mul_steps
     end
 end
 
-#ir_emit_ext [*, L:IrLower, d:ptr, x:int, bytes:int | signed:flag] -> [*]
 # The register d is made the value x's low bytes, extended to a cell.
+[*, L:IrLower, d:ptr, int, bytes:int | signed:bool] -> [*]
 word ir_emit_ext
     0
     let L:IrLower d x bytes signed from in
@@ -16192,11 +16328,11 @@ word ir_emit_ext
     end
 end
 
-#ir_emit_flag_op [*, L:IrLower, val:IrValue, a:int, c:int | d:ptr] -> [* | done:flag]
 # The and, or or xor of two flags, a in the register d or moved there and c
 # just made (its last lines: set.. r11b, movzx of that to its register) and
 # used by nothing else: done with r11b itself.  Both are 0 or 1, so the bytes
 # tell all and the processor's flags are those of the whole registers.
+[*, L:IrLower, val:IrValue, a:int, c:int | d:ptr] -> [* | done:bool]
 word ir_emit_flag_op
     0
     let L:IrLower val:IrValue a c d n in
@@ -16235,7 +16371,7 @@ word ir_emit_flag_op
     end
 end
 
-#ir_emit_binary [*, L:IrLower | v:int] -> [*]
+[*, L:IrLower | v:int] -> [*]
 word ir_emit_binary
     0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -16406,7 +16542,7 @@ struct IrFlagsHoldFrame
     field name u8 16
 end
 
-#ir_flags_hold [*, L:IrLower, reg:ptr | cc:int] -> [* | r:flag]
+[*, L:IrLower, reg:ptr | cc:int] -> [* | r:bool]
 word ir_flags_hold
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     let L:IrLower reg cc text:StrVec line back at m move dst dn fam n all i i_2 r k fr sk in
@@ -16494,8 +16630,8 @@ word ir_flags_hold
     end
 end
 
-#ir_emit_mem_cmp [*, L:IrLower, ld:int, a:int, c:int | cc:int] -> [* | cc]
 # The compare of a and c, one of them the load ld, which it reads itself.
+[*, L:IrLower, ld:int, a:int, c:int | cc:int] -> [* | cc:int]
 word ir_emit_mem_cmp
     let L:IrLower ld a c cc in 0 let k in
         L.b@ IrBuilder.values.data@ ld IrValue.[] ir_mem_size
@@ -16518,7 +16654,7 @@ word ir_emit_mem_cmp
     end end
 end
 
-#ir_emit_cmp [*, L:IrLower, a:int, c:int | cc:int] -> [* | r:int]
+[*, L:IrLower, a:int, c:int | cc:int] -> [* | r:int]
 word ir_emit_cmp
     0 0 0
     let L:IrLower a c cc t x y in 0 let k in
@@ -16550,7 +16686,7 @@ word ir_emit_cmp
     end end
 end
 
-#ir_ctx_sign [*, b:IrBuilder, u:int | pos:int] -> [* | r:flag]
+[*, b:IrBuilder, u:int | pos:int] -> [* | r:bool]
 word ir_ctx_sign
     0 0 0 0 0 0
     let b:IrBuilder u pos d:IrDom p steps q t:IrBlock f in
@@ -16578,7 +16714,7 @@ word ir_ctx_sign
     end
 end
 
-#ir_edge_sign [*, b:IrBuilder, t:IrBlock, e:int | u:int] -> [* | r:int]
+[*, b:IrBuilder, t:IrBlock, e:int | u:int] -> [* | r:int]
 word ir_edge_sign
     0 0 0
     let b:IrBuilder t:IrBlock e u c:IrValue cc sw in 0 let k in
@@ -16641,7 +16777,7 @@ word ir_edge_sign
     end end
 end
 
-#ir_sign_param [*, b:IrBuilder, v:int, pos:int | depth:int] -> [* | r:flag]
+[*, b:IrBuilder, v:int, pos:int | depth:int] -> [* | r:bool]
 word ir_sign_param
     0 0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder v pos depth x:IrValue i blk idx ctx strong any oi t:IrBlock e edge:IrEdge u f in 0 let ok in
@@ -16702,7 +16838,7 @@ word ir_sign_param
     end end
 end
 
-#ir_sign_at [*, b:IrBuilder, v:int, pos:int | depth:int] -> [* | r:flag]
+[*, b:IrBuilder, v:int, pos:int | depth:int] -> [* | r:bool]
 word ir_sign_at
     0 0 0 0
     let b:IrBuilder v pos depth x:IrValue one sw sw_2 in 0 let k in
@@ -16800,7 +16936,7 @@ word ir_sign_at
     end end
 end
 
-#ir_nonneg [*, b:IrBuilder | v:int] -> [* | r:flag]
+[*, b:IrBuilder | v:int] -> [* | r:bool]
 word ir_nonneg
     let b:IrBuilder v in
         g_ir_nn_budget 96 !
@@ -16809,7 +16945,7 @@ word ir_nonneg
     end
 end
 
-#ir_nonneg_here [*, L:IrLower | v:int] -> [* | r:flag]
+[*, L:IrLower | v:int] -> [* | r:bool]
 word ir_nonneg_here
     0
     let L:IrLower v r in
@@ -16825,8 +16961,8 @@ word ir_nonneg_here
     end
 end
 
-#ir_neg_pow2 [* | k:int] -> [* | flag:flag]
 # Whether k is -2^s for an s of 1 to 30.
+[* | k:int] -> [* | bool]
 word ir_neg_pow2
     dup -2 > if drop 0 ret end
     dup -1073741824 < if drop 0 ret end
@@ -16834,7 +16970,7 @@ word ir_neg_pow2
 end
 wrapping
 
-#ir_emit_div [*, L:IrLower | v:int] -> [*]
+[*, L:IrLower | v:int] -> [*]
 word ir_emit_div
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     let L:IrLower v val:IrValue mod d pos x in_rax s q t divisor mem x_2 res negk lea_ok in 0 0 0 let k multiplier shift in
@@ -16999,7 +17135,7 @@ struct IrAddressFrame
     field text_2 u8 160
 end
 
-#ir_address [*, L:IrLower, val:IrValue, base_scratch:ptr | index_scratch:ptr] -> [* | r:ptr]
+[*, L:IrLower, val:IrValue, base_scratch:ptr | index_scratch:ptr] -> [* | r:ptr]
 word ir_address
     0 0 0 0 0 0
     let L:IrLower val:IrValue base_scratch index_scratch index n base index_2 n_2 fr:IrAddressFrame in
@@ -17050,9 +17186,9 @@ word ir_address
     end
 end
 
-#ir_emit_qcall [*, L:IrLower | val:IrValue] -> [*]
 # A call of qcall in place: a quotation of no cells (q( ... )'s, quot's)
 # by a call of its code, one with cells by qcall.
+[*, L:IrLower | val:IrValue] -> [*]
 word ir_emit_qcall
     let L:IrLower val:IrValue in
         ir_qcall_labels @ ir_qcall_labels over 1 + !
@@ -17086,9 +17222,9 @@ struct IrAsmResultsFrame
     field src int 2
 end
 
-#ir_asm_results [*, L:IrLower, v:int | val:IrValue] -> [*]
 # The two results of an :asm word's code (value v), moved to their places
 # right after it.
+[*, L:IrLower, v:int | val:IrValue] -> [*]
 word ir_asm_results
     0 0
     let L:IrLower v val:IrValue i n in
@@ -17117,7 +17253,7 @@ word ir_asm_results
     end
 end
 
-#ir_emit_insn [*, L:IrLower, v:int | fused:flag] -> [*]
+[*, L:IrLower, v:int | fused:bool] -> [*]
 word ir_emit_insn
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -17568,7 +17704,7 @@ word ir_emit_insn
     end end
 end
 
-#ir_loc_text [* | loc:int] -> [* | r:ptr]
+[* | loc:int] -> [* | r:ptr]
 word ir_loc_text
     let loc in
         loc -50 == if
@@ -17584,7 +17720,7 @@ word ir_loc_text
     end
 end
 
-#ir_parallel_moves [*, L:IrLower, n:int, dst_locs:ptr | values:ptr] -> [*]
+[*, L:IrLower, n:int, dst_locs:ptr | values:ptr] -> [*]
 word ir_parallel_moves
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0
@@ -17706,7 +17842,7 @@ word ir_parallel_moves
     end
 end
 
-#ir_emit_moves [*, L:IrLower | edge:IrEdge] -> [*]
+[*, L:IrLower | edge:IrEdge] -> [*]
 word ir_emit_moves
     0 0 0 0 0 0
     let L:IrLower edge:IrEdge head t:IrBlock n dst i i_2 in
@@ -17734,7 +17870,7 @@ word ir_emit_moves
     end
 end
 
-#ir_edge_moves [*, L:IrLower | edge:IrEdge] -> [* | r:flag]
+[*, L:IrLower | edge:IrEdge] -> [* | r:bool]
 word ir_edge_moves
     0 0 0 0 0
     let L:IrLower edge:IrEdge head t:IrBlock i p a in
@@ -17762,14 +17898,14 @@ word ir_edge_moves
     end
 end
 
-#ir_block_label [*, L:IrLower | blk:int] -> [* | r:ptr]
+[*, L:IrLower | blk:int] -> [* | r:ptr]
 word ir_block_label
     let L:IrLower blk in
         tx-begin "L_ir" tx-append L.word@ tx-int "_" tx-append blk tx-int tx-string ret
     end
 end
 
-#ir_emit_frame_start [* | L:IrLower] -> [*]
+[* | L:IrLower] -> [*]
 word ir_emit_frame_start
     let L:IrLower in
         L.pushed@ 1 band if
@@ -17784,7 +17920,7 @@ word ir_emit_frame_start
     end
 end
 
-#ir_emit_frame_end [* | L:IrLower] -> [*]
+[* | L:IrLower] -> [*]
 word ir_emit_frame_end
     let L:IrLower in
         L.frame_head@ 0 >= and-if L.in_frame@ L.cur_blk@ 3 shl + @ not end if
@@ -17802,7 +17938,7 @@ word ir_emit_frame_end
     end
 end
 
-#ir_emit_epilogue [* | L:IrLower] -> [*]
+[* | L:IrLower] -> [*]
 word ir_emit_epilogue
     let L:IrLower in
         L ir_emit_frame_end
@@ -17814,7 +17950,7 @@ struct IrEmitRetValsFrame
     field dst int 4
 end
 
-#ir_emit_ret_vals [*, L:IrLower, blk:IrBlock | vals:ptr] -> [*]
+[*, L:IrLower, blk:IrBlock | vals:ptr] -> [*]
 word ir_emit_ret_vals
     0 0 0 0 0 0 0 0 0
     let L:IrLower blk:IrBlock vals base n i i_2 v cell_ val:IrValue x fr:IrEmitRetValsFrame in 0 let k in
@@ -17867,7 +18003,7 @@ word ir_emit_ret_vals
     end end
 end
 
-#ir_emit_ret [*, L:IrLower | blk:IrBlock] -> [*]
+[*, L:IrLower | blk:IrBlock] -> [*]
 word ir_emit_ret
     let L:IrLower blk:IrBlock in
         # (a call that does not return ends the block: nothing after it)
@@ -17876,7 +18012,7 @@ word ir_emit_ret
     end
 end
 
-#ir_edge_returns [*, L:IrLower | edge:IrEdge] -> [* | r:flag]
+[*, L:IrLower | edge:IrEdge] -> [* | r:bool]
 word ir_edge_returns
     0
     let L:IrLower edge:IrEdge t:IrBlock in
@@ -17889,7 +18025,7 @@ struct IrEmitEdgeRetFrame
     field vals int 64
 end
 
-#ir_emit_edge_ret [*, L:IrLower | edge:IrEdge] -> [*]
+[*, L:IrLower | edge:IrEdge] -> [*]
 word ir_emit_edge_ret
     0 0 0 0 0
     let L:IrLower edge:IrEdge t:IrBlock i x xv:IrValue fr:IrEmitEdgeRetFrame in
@@ -17910,7 +18046,7 @@ word ir_emit_edge_ret
     end
 end
 
-#ir_edge_stub [*, L:IrLower, edge:IrEdge, from:int | which:int] -> [* | r:ptr]
+[*, L:IrLower, edge:IrEdge, from:int | which:int] -> [* | r:ptr]
 word ir_edge_stub
     0 0 0 0 0 0 0 0 0
     let L:IrLower edge:IrEdge from which label_ ln i i_2 text:StrVec before target i_3 label_line in
@@ -17956,7 +18092,7 @@ word ir_edge_stub
     end
 end
 
-#ir_place_stub [*, L:IrLower | bi:int] -> [*]
+[*, L:IrLower | bi:int] -> [*]
 word ir_place_stub
     0 0 0 0 0 0 0 0
     let L:IrLower bi text:StrVec last target jmp_ st e lab i in
@@ -17996,7 +18132,7 @@ word ir_place_stub
     end
 end
 
-#ir_block_fused [*, L:IrLower | blk:IrBlock] -> [* | r:flag]
+[*, L:IrLower | blk:IrBlock] -> [* | r:bool]
 word ir_block_fused
     0 0 
     let L:IrLower blk:IrBlock b:IrBuilder cv:IrValue in 0 let k in
@@ -18016,7 +18152,7 @@ word ir_block_fused
     end end
 end
 
-#ir_rotate_ok [*, L:IrLower, bi:int | h:int] -> [* | r:flag]
+[*, L:IrLower, bi:int | h:int] -> [* | r:bool]
 word ir_rotate_ok
     0 0 0 0 0 0 0 0
     let L:IrLower bi h b:IrBuilder hb:IrBlock th:IrEdge el:IrEdge body:IrEdge n i x:IrValue in
@@ -18050,9 +18186,9 @@ word ir_rotate_ok
     end
 end
 
-#ir_way_back [*, L:IrLower, h:int | from:int] -> [* | way]
 # Which way of block h's branch goes to a block at or before the block from
 # (0: then, 1: else, -1: none or both), with nothing to move.
+[*, L:IrLower, h:int | from:int] -> [* | way:bool]
 word ir_way_back
     let L:IrLower h from in
         L.b@ IrBuilder.blocks@ h IrBlock.[]
@@ -18070,8 +18206,8 @@ word ir_way_back
     end
 end
 
-#ir_switches? [*, L:IrLower | bi:int] -> [* | flag:flag]
 # Block bi starts a jump table's tests (as ir_emit_switch finds them).
+[*, L:IrLower | bi:int] -> [* | bool]
 word ir_switches?
     0
     let L:IrLower bi n in
@@ -18091,10 +18227,10 @@ word ir_switches?
     end
 end
 
-#ir_latch_ok [*, L:IrLower, bi:int | h:int] -> [* | r:flag]
 # The jump from block bi on to block h, the short test at the end of the loop
 # both are in, can be that test itself (ir_emit_again): the next round starts
 # with one jump, not two.
+[*, L:IrLower, bi:int | h:int] -> [* | r:bool]
 word ir_latch_ok
     0 0
     let L:IrLower bi h n i in
@@ -18127,9 +18263,9 @@ word ir_latch_ok
     end
 end
 
-#ir_emit_again [*, L:IrLower, h:int | next:int] -> [*]
 # The code of block h, a loop's head or its last test, at the end of a block
 # that goes there.
+[*, L:IrLower, h:int | next:int] -> [*]
 word ir_emit_again
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     let L:IrLower h next hb:IrBlock cur fl tc fused i i_2 v th:IrEdge el:IrEdge body:IrEdge other:IrEdge cc label_ in
@@ -18186,7 +18322,7 @@ word ir_emit_again
     end
 end
 
-#ir_emit_flags [*, L:IrLower, blk:IrBlock | fused_cmp:flag] -> [* | r:int]
+[*, L:IrLower, blk:IrBlock | fused_cmp:bool] -> [* | r:int]
 word ir_emit_flags
     0 0 0 0 0 0 0 0 0 0 0 0
     let L:IrLower blk:IrBlock fused_cmp cc c:IrValue ld mem other c_2:IrValue kb x_2 ld_2:IrValue mem_2 r bytes in 0 0 0 let k k_2 k_3 in
@@ -18256,9 +18392,9 @@ word ir_emit_flags
     end end
 end
 
-#ir_defers_from? [*, L:IrLower, edge:IrEdge | loc:int] -> [* | flag:flag]
 # The edge goes to the block the frame starts at, which itself moves one of
 # the edge's arguments from that place.
+[*, L:IrLower, edge:IrEdge | loc:int] -> [* | bool]
 word ir_defers_from?
     let L:IrLower edge:IrEdge loc in
         L.frame_head@ 0 < if 0 ret end
@@ -18275,9 +18411,9 @@ word ir_defers_from?
     end
 end
 
-#ir_moves_early_ok [*, L:IrLower, edge:IrEdge | other:IrEdge] -> [* | r:flag]
 # The edge's moves can be done before the branch: nothing the other way still
 # reads is where they write.
+[*, L:IrLower, edge:IrEdge | other:IrEdge] -> [* | r:bool]
 word ir_moves_early_ok
     0 0 0 0 0 0 0 0 0
     let L:IrLower edge:IrEdge other:IrEdge head t:IrBlock at i p a v r:IntVec k in
@@ -18320,7 +18456,7 @@ word ir_moves_early_ok
     end
 end
 
-#ir_emit_term [*, L:IrLower, bi:int | fused_cmp:flag] -> [*]
+[*, L:IrLower, bi:int | fused_cmp:bool] -> [*]
 word ir_emit_term
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     let L:IrLower bi fused_cmp blk:IrBlock next t cc th:IrEdge el:IrEdge th_ret el_ret th_moves el_moves th_label el_label el_back to to_2 in
@@ -18417,11 +18553,11 @@ end
 # (r11 and r15, the lowering's scratch registers, free at a branch); the
 # other tests' blocks are not written.
 
-#ir_jt_test [*, L:IrLower, blk:IrBlock | reg:int] -> [*, key, reg:int, hit | ok]
 # The block ends in a test of the value in a register (reg: -1 any, else
 # that one) against a constant: the constant, the register and the edge
 # taken when they are equal (0 its first, on an equal compare; 1 its
 # second, on a branch on the value itself, the test of 0).
+[*, L:IrLower, blk:IrBlock | reg:int] -> [*, key:any, reg:int, hit:int | ok:bool]
 word ir_jt_test
     0 0 0 0 0 0
     let L:IrLower blk:IrBlock want b:IrBuilder c:IrValue x y r hit in 0 let k in
@@ -18450,10 +18586,10 @@ word ir_jt_test
     end end
 end
 
-#ir_jt_next? [*, L:IrLower, blk:IrBlock | reg:int] -> [*, key, hit | ok]
 # A test after the first: one of the value in reg whose block writes
 # nothing else (no parameters, one predecessor, its values written
 # nowhere, the tested one too when the branch is on the value itself).
+[*, L:IrLower, blk:IrBlock | reg:int] -> [*, key:any, hit:int | ok:bool]
 word ir_jt_next?
     0 0
     let L:IrLower blk:IrBlock reg i v in
@@ -18473,9 +18609,9 @@ word ir_jt_next?
     end
 end
 
-#ir_jt_target [*, L:IrLower, edge:IrEdge, from:int | which:flag] -> [* | label:ptr]
 # Where an edge of the chain goes in the table: its block's label, or a
 # stub making its moves (or its return) first.
+[*, L:IrLower, edge:IrEdge, from:int | which:bool] -> [* | label:ptr]
 word ir_jt_target
     let L edge:IrEdge from which in
         L edge ir_edge_returns or-if L edge ir_edge_moves 0 != end if
@@ -18489,11 +18625,11 @@ end
 struct IrJumpKey            # a test of a chain made a jump table
     field key int           # the value it compares with
     field blk int
-    field els flag          # its second edge is the one when equal
+    field els bool          # its second edge is the one when equal
 end
 
-#ir_emit_switch [*, L:IrLower | bi:int] -> [* | done:flag]
 # The chain of tests from block bi as a jump table, when it is one.
+[*, L:IrLower | bi:int] -> [* | done:bool]
 word ir_emit_switch
     0 0 0 0 0 0 0 0 0 0 1 0 0
     let L:IrLower bi b:IrBuilder blk reg n cap keys cur lo hi miss go kk kh in
@@ -18627,7 +18763,7 @@ word ir_emit_switch
     end
 end
 
-#ir_tail_call [*, L:IrLower | blk:IrBlock] -> [* | r:int]
+[*, L:IrLower | blk:IrBlock] -> [* | r:int]
 word ir_tail_call
     0 0 0 0 0 0 0 0
     let L:IrLower blk:IrBlock b:IrBuilder i nres v:IrValue c call_:IrValue r rv:IrValue in
@@ -18679,7 +18815,7 @@ word ir_tail_call
     end
 end
 
-#ir_value_reads [*, x:IrValue | u:int] -> [* | r:flag]
+[*, IrValue | u:int] -> [* | r:bool]
 word ir_value_reads
     0
     let x:IrValue u i in
@@ -18697,7 +18833,7 @@ word ir_value_reads
     end
 end
 
-#ir_read_before_reload [*, L:IrLower, blk:IrBlock, from:int | u:int] -> [* | r:flag]
+[*, L:IrLower, blk:IrBlock, from:int | u:int] -> [* | r:bool]
 word ir_read_before_reload
     0 0 0
     let L:IrLower blk:IrBlock from u b:IrBuilder j x:IrValue in
@@ -18726,7 +18862,7 @@ word ir_read_before_reload
     end
 end
 
-#ir_dies_at [*, L:IrLower, v:int | pos:int] -> [* | r:flag]
+[*, L:IrLower, v:int | pos:int] -> [* | r:bool]
 word ir_dies_at
     0 0
     let L:IrLower v pos r:IntVec k in
@@ -18742,7 +18878,7 @@ word ir_dies_at
     end
 end
 
-#ir_find_slot_ops [* | L:IrLower] -> [*]
+[* | L:IrLower] -> [*]
 word ir_find_slot_ops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     let L:IrLower b:IrBuilder rax oi blk:IrBlock i c cv:IrValue y clash j r rv:IrValue w wv:IrValue x in
@@ -18816,7 +18952,7 @@ word ir_find_slot_ops
     end
 end
 
-#ir_save [*, L:IrLower | v:int] -> [*]
+[*, L:IrLower | v:int] -> [*]
 word ir_save
     let L:IrLower v in
         L.saved@ v 3 shl + @ and-if L.late@ v 3 shl + @ not end and-if L v ir_has_loc 0 != end and-if L.loc@ v 3 shl + @ 100 < end if
@@ -18825,7 +18961,7 @@ word ir_save
     end
 end
 
-#ir_find_rmw [* | L:IrLower] -> [*]
+[* | L:IrLower] -> [*]
 word ir_find_rmw
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     let L:IrLower b:IrBuilder oi blk:IrBlock i st s:IrValue w wv:IrValue ld side x xv:IrValue j clear u in
@@ -18917,10 +19053,10 @@ word ir_find_rmw
     end
 end
 
-#ir_find_rol [*, L:IrLower, v:int, at:int | blk:IrBlock] -> [*]
 # The or or bxor v, the at-th of blk, a rotation left (lea of v: the shift left;
 # both shifts are only its, and nothing but constants is between the three, so
 # what they shift is where it was at the first of them).
+[*, L:IrLower, v:int, at:int | blk:IrBlock] -> [*]
 word ir_find_rol
     0 0 0 0 0
     let L:IrLower v at blk:IrBlock b:IrBuilder l r u left in 0 0 let k n in
@@ -18953,11 +19089,11 @@ word ir_find_rol
     end end
 end
 
-#ir_find_ext [* | L:IrLower] -> [*]
 # A shift left and one back right by 32, 48 or 56, next to each other, made one
 # extension of the low part, and a value's two shifts whose bits an or (or a
 # bxor) puts together, by k and 64 - k, made one rotation: lea holds them, as
 # ir_find_lea's.
+[* | L:IrLower] -> [*]
 word ir_find_ext
     0 0 0 0 0 0 0 0 0
     let L:IrLower b:IrBuilder oi blk:IrBlock i v a:IrValue m mv:IrValue j in 0 0 let k n in
@@ -18991,7 +19127,7 @@ word ir_find_ext
     end end
 end
 
-#ir_find_lea [* | L:IrLower] -> [*]
+[* | L:IrLower] -> [*]
 word ir_find_lea
     0 0 0 0 0 0 0 0 0 0 0 0
     let L:IrLower b:IrBuilder oi blk:IrBlock i v a:IrValue mul mv:IrValue x j next u in 0 0 let k m in
@@ -19053,10 +19189,10 @@ word ir_find_lea
     end end
 end
 
-#ir_cmp_ldop [*, L:IrLower, blk:IrBlock | i:int] -> [*]
 # The i-th instruction of the block, a compare whose result is a value: one of
 # its operands is loaded just before it, for it alone, by registers: it reads
 # the memory itself.
+[*, L:IrLower, blk:IrBlock | i:int] -> [*]
 word ir_cmp_ldop
     let L:IrLower blk:IrBlock i in
         blk.insns.data@ i 8 * + @
@@ -19097,8 +19233,8 @@ word ir_cmp_ldop
     end
 end
 
-#ir_reg_or_none? [*, L:IrLower | v:int] -> [* | flag:flag]
 # No value (-1), or one in a register.
+[*, L:IrLower | v:int] -> [* | bool]
 word ir_reg_or_none?
     let L:IrLower v in
         v 0 < if 1 ret end
@@ -19107,7 +19243,7 @@ word ir_reg_or_none?
     end
 end
 
-#ir_find_ldop [* | L:IrLower] -> [*]
+[* | L:IrLower] -> [*]
 word ir_find_ldop
     0 0 0 0 0 0 0 0 0 0 0 0 0
     let L:IrLower b:IrBuilder oi blk:IrBlock i v op:IrValue j prev u ld:IrValue other d in_d in 0 let m in
@@ -19164,10 +19300,10 @@ word ir_find_ldop
     end end
 end
 
-#ir_fuses_part? [*, L:IrLower, v:int, c:IrValue | other:int] -> [* | flag:flag]
 # The load v of 1, 2 or 4 bytes with zeros above them can be read by its
 # test c itself: the other operand is a number those bytes can hold.  (A
 # word's only when it is a byte long: an immediate word is slow to decode.)
+[*, L:IrLower, v:int, c:IrValue | other:int] -> [* | bool]
 word ir_fuses_part?
     let L:IrLower v c:IrValue other in 0 let k in
         L.b@ IrBuilder.values.data@ v IrValue.[]
@@ -19182,7 +19318,7 @@ word ir_fuses_part?
     end end
 end
 
-#ir_fused_load [*, L:IrLower | blk:IrBlock] -> [* | r:int]
+[*, L:IrLower | blk:IrBlock] -> [* | r:int]
 word ir_fused_load
     0 0 0 0 0
     let L:IrLower blk:IrBlock b:IrBuilder c:IrValue i v ld:IrValue in
@@ -19220,7 +19356,7 @@ word ir_fused_load
     end
 end
 
-#ir_tested_load [*, L:IrLower | blk:IrBlock] -> [* | r:int]
+[*, L:IrLower | blk:IrBlock] -> [* | r:int]
 word ir_tested_load
     0 0 0 0
     let L:IrLower blk:IrBlock b:IrBuilder i v ld:IrValue in
@@ -19257,7 +19393,7 @@ struct IrStackCallInLoopFrame
     field succ int 2
 end
 
-#ir_stack_call_in_loop [* | b:IrBuilder] -> [* | r:flag]
+[* | b:IrBuilder] -> [* | r:bool]
 word ir_stack_call_in_loop
     0 0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder pos oi found oi_2 blk:IrBlock calls i v:IrValue xi x:IrBlock n s fr:IrStackCallInLoopFrame in
@@ -19314,7 +19450,7 @@ struct IrFindLateSavesFrame
     field sites IntVec
 end
 
-#ir_find_late_saves [* | L:IrLower] -> [*]
+[* | L:IrLower] -> [*]
 word ir_find_late_saves
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -19481,7 +19617,7 @@ word ir_find_late_saves
     end
 end
 
-#ir_stack_calls_in_a_row [* | b:IrBuilder] -> [* | r:flag]
+[* | b:IrBuilder] -> [* | r:bool]
 word ir_stack_calls_in_a_row
     0 0 0 0 0
     let b:IrBuilder oi blk:IrBlock calls i v:IrValue in
@@ -19503,11 +19639,11 @@ word ir_stack_calls_in_a_row
     end
 end
 
-#ir_loops_in? [*, b:IrBuilder, at:int, end:int | h:int] -> [* | flag:flag]
 # Whether the block h, in the loop written from the at-th block to before the
 # end-th, comes round to itself without passing that one's first block (a jump
 # back to a place where branches join does not make it a loop).  In a loop of
 # more than 64 blocks: 1.
+[*, b:IrBuilder, at:int, end:int | h:int] -> [* | bool]
 word ir_loops_in?
     0 0 0 0
     let b:IrBuilder at end_ h seen work:ptr n blk:IrBlock in
@@ -19537,11 +19673,11 @@ word ir_loops_in?
     end
 end
 
-#ir_tight_loop? [*, b:IrBuilder, heads, at:int | end:int] -> [* | flag:flag]
 # Whether the loop written from the at-th block to before the end-th has no loop
 # in it and no call: its head is placed at 32 bytes, as a processor takes its
 # instructions from windows of 32 (such a loop ran up to half slower 16 bytes
 # into one: a sort, a scan of text, a match in a loop).
+[*, b:IrBuilder, heads:ptr, at:int | end:int] -> [* | bool]
 word ir_tight_loop?
     0 0 0
     let b:IrBuilder heads at end_ blk:IrBlock i k in
@@ -19560,10 +19696,10 @@ word ir_tight_loop?
     end
 end
 
-#ir_joined? [*, line:ptr | cond:ptr] -> [* | flag:flag]
 # Whether a processor runs the instruction of the line and a jump on the
 # condition after it as one operation: a compare, test, add, sub or and, not of
 # a constant and memory; a sign or parity jump after a test or an and only.
+[*, line:ptr | cond:ptr] -> [* | bool]
 word ir_joined?
     let line cond in
         line i32@ 0x20202020 != if 0 ret end
@@ -19585,10 +19721,10 @@ word ir_joined?
     end
 end
 
-#ir_place_jumps [*, L:IrLower | from:int] -> [*]
 # The jumps of a loop's block written (its lines from the from-th on): the own
 # assembler is told (";@") to keep each, with the compare before it that a
 # processor joins to it, off a 32-byte boundary (oa-jump-place).
+[*, L:IrLower | from:int] -> [*]
 word ir_place_jumps
     0 0
     let L:IrLower from text:StrVec at in
@@ -19630,21 +19766,21 @@ struct IrSpread
     field out_ StrVec       # the code copied last
 end
 
-#ir_label_at? [*, line:ptr, label:ptr | n:int] -> [* | flag:flag]
 # Whether the line from there on is the label of n characters, and no more.
+[*, line:ptr, label:ptr | n:int] -> [* | bool]
 word ir_label_at?
     let s l n in
         s l n c-strncmp 0 == and-if s n + u8@ 0 == end
     end
 end
 
-#ir_starts? [*, line:ptr, part:ptr | n:int] -> [* | flag:flag]
+[*, line:ptr, part:ptr | n:int] -> [* | bool]
 word ir_starts? c-strncmp 0 == end
 
-#ir_straight? [* | line:ptr] -> [* | flag:flag]
 # An instruction the code after it always goes on from, and right anywhere (no
 # call, return, table, or line of an :asm word that is none or jumps to a label
 # of its own).
+[* | line:ptr] -> [* | bool]
 word ir_straight?
     let s in
         s "    " ir_starts? and-if s 4 + u8@ dup 'a' >= swap 'z' <= and end not if 0 ret end
@@ -19656,11 +19792,11 @@ word ir_straight?
     end
 end
 
-#ir_spread_code [*, sp:IrSpread | at:int] -> [* | n:int]
 # The code from the label on line at up to the match's jump through its table,
 # copied to out_: its instructions, 0 when it is not straight code of a few.
 # A jump back to the match on a condition is there one past that jump on the
 # other: to a label, and needs has the line when there is none.
+[*, sp:IrSpread | at:int] -> [* | n:int]
 word ir_spread_code
     0 0 0 0 0 0 0
     let sp:IrSpread i text:StrVec n s:ptr hl hn c k in
@@ -19714,8 +19850,8 @@ word ir_spread_code
     end
 end
 
-#ir_ivec_add [*, v:IntVec | x:int] -> [*]
 # x put in v, when it is not there.
+[*, v:IntVec | x:int] -> [*]
 word ir_ivec_add
     let v:IntVec x in
         v.len@ for v.data@ r@ 1 - 3 shl + @ x == if ret end end
@@ -19723,9 +19859,9 @@ word ir_ivec_add
     end
 end
 
-#ir_spread_ways [* | sp:IrSpread] -> [*]
 # The labels whose code may come straight to the match: its own, and the ones
 # the lines before a jump to it, or before its own label, follow.
+[* | sp:IrSpread] -> [*]
 word ir_spread_ways
     0 0 0 0 0 0
     let sp:IrSpread text:StrVec i j s:ptr hl hn in
@@ -19754,10 +19890,10 @@ word ir_spread_ways
     end
 end
 
-#ir_spread_way [*, sp:IrSpread, codes:StrVec | i:int] -> [* | code:StrVec]
 # The code to write for line i (0: the line), one of codes, each way's: for a
 # jump to a way at the end of code with no call (one with a call has more to
 # do than the jump).
+[*, sp:IrSpread, codes:StrVec | i:int] -> [* | code:StrVec]
 word ir_spread_way
     0 0 0 0 0
     let sp:IrSpread codes i text:StrVec s:ptr k l:ptr j in
@@ -19782,7 +19918,7 @@ word ir_spread_way
     end
 end
 
-#ir_spread_free [* | v:StrVec] -> [*]
+[* | v:StrVec] -> [*]
 word ir_spread_free
     let v:StrVec in
         v.len@ for v.data@ r@ 1 - 3 shl + @ c-free end
@@ -19790,9 +19926,9 @@ word ir_spread_free
     end
 end
 
-#ir_drop_mark [*, text:StrVec | from:int] -> [*]
 # The jump's mark (";@") at the end of the lines, or before the last one, left
 # out.
+[*, text:StrVec | from:int] -> [*]
 word ir_drop_mark
     let text:StrVec from in
         2 for
@@ -19809,8 +19945,8 @@ word ir_drop_mark
     end
 end
 
-#ir_spread_lines [*, sp:IrSpread | codes:StrVec] -> [*]
 # The word's lines again, with the code in place of the jumps to it.
+[*, sp:IrSpread | codes:StrVec] -> [*]
 word ir_spread_lines
     0 0 0 0 0 0
     let sp:IrSpread codes text:StrVec code:StrVec i k old n in
@@ -19851,10 +19987,10 @@ word ir_spread_lines
     end
 end
 
-#ir_spread_match [*, L:IrLower, from:int | bi:int] -> [*]
 # The match of the block bi, in a loop: what comes to its jump written at the
 # end of each case, for 3 to 32 such jumps (the word's lines from the from-th
 # on).
+[*, L:IrLower, from:int | bi:int] -> [*]
 word ir_spread_match
     0 0 0 0 0 0 0
     let L:IrLower from bi sp:IrSpread text:StrVec label_ i n codes m in
@@ -19904,7 +20040,7 @@ struct IrLowerFrame
     field matches IntVec    # the blocks of the matches in loops, through a table
 end
 
-#ir_lower [* | L:IrLower] -> [*]
+[* | L:IrLower] -> [*]
 word ir_lower
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -20136,7 +20272,7 @@ word ir_lower
     end
 end
 
-#ir_dump [*, b:IrBuilder, name:ptr | L:IrLower] -> [*]
+[*, b:IrBuilder, name:ptr | L:IrLower] -> [*]
 word ir_dump
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0
@@ -20262,7 +20398,7 @@ word ir_dump
     end
 end
 
-#ir_builder_free [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_builder_free
     0 0
     let b:IrBuilder i blk:IrBlock in
@@ -20300,9 +20436,9 @@ word ir_builder_free
     end
 end
 
-#ir_verify_loops [*, b:IrBuilder | name:ptr] -> [*]
 # L2_IR_VERIFY, as built: what a loop's first block makes is read outside it
 # through parameters alone (ir_rotate_loops relies on it).
+[*, b:IrBuilder | name:ptr] -> [*]
 word ir_verify_loops
     "L2_IR_VERIFY" drop c-getenv not if 2drop ret end
     0 0 0 0 0 0 0 0 0
@@ -20342,7 +20478,7 @@ struct IrVerifyFrame
     field d IrDom
 end
 
-#ir_verify [*, b:IrBuilder, name:ptr | stage:ptr] -> [*]
+[*, b:IrBuilder, name:ptr | stage:ptr] -> [*]
 word ir_verify
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -20514,7 +20650,7 @@ word ir_verify
     end
 end
 
-#ir_builder_release [*, b:IrBuilder | ops:OpVec] -> [*]
+[*, b:IrBuilder | ops:OpVec] -> [*]
 word ir_builder_release
     let b:IrBuilder ops:OpVec in
         b ir_builder_free
@@ -20534,7 +20670,7 @@ struct IrFlattenWordFrame
     field stack StrVec
 end
 
-#ir_flatten_word [*, b:IrBuilder, def:Definition | ops:OpVec] -> [* | r:flag]
+[*, b:IrBuilder, def:Definition | ops:OpVec] -> [* | r:bool]
 word ir_flatten_word
     0 0
     let b:IrBuilder def:Definition ops:OpVec ok fr:IrFlattenWordFrame in
@@ -20569,10 +20705,10 @@ word ir_flatten_word
     end
 end
 
-#ir_build_word [*, ctx:EmitContext, def:Definition, b:IrBuilder | ops:OpVec] -> [* | r:flag]
 # The definition's form, after the passes.  Calls of small pure words with
 # a loop are kept as calls first; when some word's were neither merged nor
 # hoisted, the form is made again with those put in place.
+[*, ctx:EmitContext, def:Definition, b:IrBuilder | ops:OpVec] -> [* | r:bool]
 word ir_build_word
     0 0
     let ctx:EmitContext def:Definition b:IrBuilder ops:OpVec ok i in
@@ -20593,9 +20729,9 @@ word ir_build_word
     end
 end
 
-#ir_renumber [*, map:ptr, renamed:flag | v:ptr] -> [*]
 # A value's number at v (32 bits): marked in the map, or replaced by the
 # map's.
+[*, map:ptr, renamed:bool | v:ptr] -> [*]
 inline word ir_renumber
     let map renamed v in
         v ci32@ 0 >= if
@@ -20604,7 +20740,7 @@ inline word ir_renumber
     end
 end
 
-#ir_renumber_list [*, map:ptr, renamed:flag | l:IntVec] -> [*]
+[*, map:ptr, renamed:bool | l:IntVec] -> [*]
 word ir_renumber_list
     0
     let map renamed l:IntVec i in
@@ -20617,8 +20753,8 @@ word ir_renumber_list
     end
 end
 
-#ir_renumber_all [*, b:IrBuilder, map:ptr | renamed:flag] -> [*]
 # Each number of a value in the form (marked, or renamed).
+[*, b:IrBuilder, map:ptr | renamed:bool] -> [*]
 word ir_renumber_all
     0 0 0 0 0
     let b:IrBuilder map renamed oi t:IrBlock i v:IrValue x in
@@ -20651,8 +20787,8 @@ word ir_renumber_all
     end
 end
 
-#ir_blocks_trim [* | b:IrBuilder] -> [*]
 # The blocks in an array of their size, the lists of those not reached freed.
+[* | b:IrBuilder] -> [*]
 word ir_blocks_trim
     0 0 0 0
     let b:IrBuilder live i t:IrBlock to in
@@ -20684,11 +20820,11 @@ word ir_blocks_trim
     end
 end
 
-#ir_compact [* | b:IrBuilder] -> [*]
 # The values the form no longer names dropped, the others in the order they
 # were made, in an array of their size: writing the code takes room for
 # each, and the forms of the program are kept until then.  The array they
 # were in is the next word's (g_ir_spare_values).
+[* | b:IrBuilder] -> [*]
 word ir_compact
     0 0 0 0 0
     let b:IrBuilder n map i m to in
@@ -20721,9 +20857,9 @@ word ir_compact
     end
 end
 
-#ir_build_done [*, b:IrBuilder | ops:OpVec] -> [*]
 # The graph is made: what only making it reads is freed (the form is kept
 # until its code is written, the program's all at once).
+[*, b:IrBuilder | ops:OpVec] -> [*]
 word ir_build_done
     0 0
     let b:IrBuilder ops:OpVec i blk:IrBlock in
@@ -20744,7 +20880,7 @@ word ir_build_done
     end
 end
 
-#ir_build_word_once [*, ctx:EmitContext, def:Definition, b:IrBuilder | ops:OpVec] -> [* | r:flag]
+[*, ctx:EmitContext, def:Definition, b:IrBuilder | ops:OpVec] -> [* | r:bool]
 word ir_build_word_once
     0 0 0 0 0
     let ctx def:Definition b:IrBuilder ops ok attempt keep keep_2 round in
@@ -20990,11 +21126,11 @@ word ir_build_word_once
     end
 end
 
-#ir_twice_use [*, b:IrBuilder, d:IrDom, bc:int, ci:int, defb, defp | u] -> [* | r]
 # Whether a use after the call (the ci'th value of block bc) that returns
 # twice reads u as the call's second return leaves it: none, a constant,
 # or a value made after the call (later in bc, or in a block bc
 # dominates).
+[*, b:IrBuilder, d:IrDom, bc:int, ci:int, defb:ptr, defp:ptr | u:int] -> [* | r:bool]
 word ir_twice_use
     let b d bc ci defb defp u in
         u 0 < if 1 ret end
@@ -21008,8 +21144,8 @@ word ir_twice_use
     end
 end
 
-#ir_twice_block [*, b:IrBuilder, d:IrDom, bc:int, ci:int, defb, defp, blk:IrBlock | from:int] -> [* | r]
 # Whether the uses of block blk from its value from on are ir_twice_use's.
+[*, b:IrBuilder, d:IrDom, bc:int, ci:int, defb:ptr, defp:ptr, blk:IrBlock | from:int] -> [* | r:int]
 word ir_twice_block
     0 0 0
     let b:IrBuilder d bc ci defb defp blk:IrBlock from i v:IrValue x in
@@ -21054,8 +21190,8 @@ word ir_twice_block
     end
 end
 
-#ir_twice_succ [*, work:IntVec | blk:IrBlock] -> [*]
 # The blocks blk goes on to, pushed.
+[*, work:IntVec | blk:IrBlock] -> [*]
 word ir_twice_succ
     let work blk:IrBlock in
         blk.term@ 1 == blk.term@ 2 == or if work blk.then_e.target@ vec-push end
@@ -21063,11 +21199,11 @@ word ir_twice_succ
     end
 end
 
-#ir_twice_at [*, b:IrBuilder, bc:int | ci:int] -> [* | r]
 # Whether the code after the call (value ci of block bc) that returns
 # twice reads only what its second return leaves: nothing made before
 # it but constants (the stacks are in memory across it; a value in a
 # register or a slot of the frame is not put back).
+[*, b:IrBuilder, bc:int | ci:int] -> [* | r:int]
 word ir_twice_at
     0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder bc ci d:IrDom defb defp seen work:IntVec ok oi blk:IrBlock i x t in
@@ -21127,8 +21263,8 @@ word ir_twice_at
     end
 end
 
-#ir_twice_ok [* | b:IrBuilder] -> [* | r]
 # Whether each call in it that returns twice is ir_twice_at's.
+[* | b:IrBuilder] -> [* | r:int]
 word ir_twice_ok
     0 0 0 0
     let b:IrBuilder oi bi blk:IrBlock i in
@@ -21150,14 +21286,14 @@ word ir_twice_ok
     end
 end
 
-#ir_block_ret_only [* | t:IrBlock] -> [* | r:flag]
+[* | t:IrBlock] -> [* | r:bool]
 word ir_block_ret_only
     let t:IrBlock in
         t.term@ 3 == and-if t.insns.len@ not end and-if t.ret_vals.len@ 64 u<= end ret
     end
 end
 
-#ir_block_small_ret [*, b:IrBuilder | t:IrBlock] -> [* | r:flag]
+[*, b:IrBuilder | t:IrBlock] -> [* | r:bool]
 word ir_block_small_ret
     0 0 0 0
     let b:IrBuilder t:IrBlock n i i_2 k in
@@ -21193,9 +21329,9 @@ end
 
 # -- --profile-use: the hot loops unrolled, the cold blocks last
 
-#ir_block_heat [*, b:IrBuilder, bi:int | own:flag] -> [* | n:int]
 # The most samples a line of the block's code has (-1: none of its lines
 # was in the profile's program), as pgo-count counts them.
+[*, b:IrBuilder, bi:int | own:bool] -> [* | n:int]
 word ir_block_heat
     0 -1
     let b:IrBuilder bi own i best in
@@ -21213,10 +21349,10 @@ word ir_block_heat
     end
 end
 
-#ir_step_of [*, b:IrBuilder, bi:int | x] -> [* | step]
 # When x is a parameter of the loop bi (one block) plus 1 or minus 1, and
 # the parameter's value in the next round: twice the parameter's number,
 # plus 2, plus 1 when it goes down. 0: it is not.
+[*, b:IrBuilder, bi:int | x:int] -> [* | step:int]
 word ir_step_of
     0 0 
     let b:IrBuilder bi x xv:IrValue p in 0 let k in
@@ -21245,10 +21381,10 @@ word ir_step_of
     end end
 end
 
-#ir_unroll_test [*, b:IrBuilder, bi:int | t:IrCount] -> [* | kind]
 # How the loop bi (one block) counts: 1 up while below a value made
 # outside it, 2 up while not it, 3 down while not 0, 4 down while above 0
 # (0: no such loop); what counts in t.
+[*, b:IrBuilder, bi:int | t:IrCount] -> [* | kind:int]
 word ir_unroll_test
     0 0 0 0 
     let b:IrBuilder bi t:IrCount c:IrValue cc x n in 0 let st in
@@ -21277,11 +21413,11 @@ word ir_unroll_test
     end end
 end
 
-#ir_unroll_copies [*, b:IrBuilder | bi:int] -> [* | n:int]
 # How many rounds of the loop bi (one block) go in one: 4 of a small one,
 # 2 of a larger one, 0 when it has what is not copied (calls) or is large,
 # or divides and is all in registers (the divisions take the time then, one
 # after the other; in memory the copies pass on what they store).
+[*, b:IrBuilder | bi:int] -> [* | n:int]
 word ir_unroll_copies
     0 0 0 0
     let b:IrBuilder bi i n div mem in
@@ -21304,13 +21440,13 @@ word ir_unroll_copies
     end
 end
 
-#ir_vec_new [*] -> [* | v]
+[*] -> [* | v:ptr]
 word ir_vec_new IntVec.size c-zalloc dup vec-init end
 
-#ir_vec_drop [* | v:IntVec] -> [*]
+[* | v:IntVec] -> [*]
 word ir_vec_drop dup vec-free ca-free end
 
-#ir_vec_copy [* | v:IntVec] -> [* | copy:IntVec]
+[* | v:IntVec] -> [* | copy:IntVec]
 word ir_vec_copy
     ir_vec_new 0
     let v:IntVec to i in
@@ -21322,8 +21458,8 @@ word ir_vec_copy
     end
 end
 
-#ir_vec_index [*, v:IntVec | x] -> [* | i:int]
 # Where x is in the vector (-1: nowhere).
+[*, v:IntVec | x:int] -> [* | i:int]
 word ir_vec_index
     0
     let v:IntVec x i in
@@ -21335,9 +21471,9 @@ word ir_vec_index
     end
 end
 
-#ir_copy_of [*, b:IrBuilder, src, nb:int | v] -> [* | v']
 # The value of block nb, a copy of src, that is v's copy (v itself when it
 # is not one of src's).
+[*, b:IrBuilder, src:int, nb:int | v:int] -> [* | v:any]
 word ir_copy_of
     let b:IrBuilder src nb v in
         b.blocks@ src IrBlock.[] b.blocks@ nb IrBlock.[]
@@ -21349,8 +21485,8 @@ word ir_copy_of
     end
 end
 
-#ir_copies_of [*, b:IrBuilder, src, nb:int | args:IntVec] -> [* | args':IntVec]
 # A vector of the copies in nb of the vector's values.
+[*, b:IrBuilder, src:int, nb:int | args:IntVec] -> [* | args:IntVec]
 word ir_copies_of
     ir_vec_new 0
     let b src nb args:IntVec to i in
@@ -21362,9 +21498,9 @@ word ir_copies_of
     end
 end
 
-#ir_edge_set [*, b:IrBuilder, bi:int, els:flag, to:int | args:IntVec] -> [*]
 # Block bi's edge (els: the second) made to go to the block, with the
 # vector's values (which is dropped).
+[*, b:IrBuilder, bi:int, els:bool, to:int | args:IntVec] -> [*]
 word ir_edge_set
     0
     let b:IrBuilder bi els to args:IntVec i in
@@ -21381,8 +21517,8 @@ word ir_edge_set
     end
 end
 
-#ir_order_after [*, b:IrBuilder, bi:int | nb:int] -> [*]
 # Block nb put after bi in the order.
+[*, b:IrBuilder, bi:int | nb:int] -> [*]
 word ir_order_after
     0
     let b:IrBuilder bi nb i in
@@ -21393,8 +21529,8 @@ word ir_order_after
     end
 end
 
-#ir_test_block [*, b:IrBuilder, bi:int, kind, x, y | k:int] -> [*]
 # The block's last value: the test, which its branch goes by.
+[*, b:IrBuilder, bi:int, kind:int, int, y:int | k:int] -> [*]
 word ir_test_block
     let b:IrBuilder bi kind x y k in
         bi b.cur!
@@ -21403,9 +21539,9 @@ word ir_test_block
     end
 end
 
-#ir_uses_in [*, v:IntVec, f | ctx] -> [*]
-# f [*, use | ctx] -> [*] called with the address of each of the vector's
+# f called with the address of each of the vector's
 # numbers.
+[*, v:IntVec, f:(use:any ctx:any -> ) | ctx:any] -> [*]
 word ir_uses_in
     0
     let v:IntVec f ctx i in
@@ -21416,9 +21552,9 @@ word ir_uses_in
     end
 end
 
-#ir_uses_each [*, b:IrBuilder, bi:int, f | ctx:IrSwap] -> [*]
-# f [*, use | ctx] -> [*] called with the address of each value's number
+# f called with the address of each value's number
 # used in block bi.
+[*, b:IrBuilder, bi:int, f:ptr(use:any ctx:any -> ) | ctx:IrSwap] -> [*]
 word ir_uses_each
     0 0
     let b:IrBuilder bi f ctx i k in
@@ -21446,15 +21582,15 @@ word ir_uses_each
     end
 end
 
-#ir_use_mark [*, use | marks] -> [*]
+[*, use:ptr | marks:ptr] -> [*]
 word ir_use_mark
     swap ci32@ dup 0 < if 2drop ret end
     + 1 u8!
 end
 
-#ir_use_swap [*, use | pair:IrSwap] -> [*]
 # A use of a value of the pair's from made one of the value in its place in
 # to.
+[*, use:ptr | pair:IrSwap] -> [*]
 word ir_use_swap
     let u:ptr pr:IrSwap in
         u ci32@ dup 0 < if drop ret end
@@ -21463,8 +21599,8 @@ word ir_use_swap
     end
 end
 
-#ir_uses_after [*, b:IrBuilder, bi:int, f | ctx] -> [*]
 # ir_uses_each of the blocks but bi.
+[*, b:IrBuilder, bi:int, f:ptr | ctx:IrSwap] -> [*]
 word ir_uses_after
     0
     let b:IrBuilder bi f ctx i in
@@ -21476,8 +21612,8 @@ word ir_uses_after
     end
 end
 
-#ir_add_marked [*, from:IntVec, to:IntVec | marks:ptr] -> [*]
 # The vector's values with a mark pushed on the other vector.
+[*, from:IntVec, to:IntVec | marks:ptr] -> [*]
 word ir_add_marked
     0
     let from:IntVec to marks i in
@@ -21489,10 +21625,10 @@ word ir_add_marked
     end
 end
 
-#ir_unroll_exit [*, b:IrBuilder | bi:int] -> [* | ex]
 # The loop bi's way out (its second edge) made to go through a block of
 # its own, ex, whose parameters are the loop's values used after it: those
 # uses are the parameters' now.
+[*, b:IrBuilder | bi:int] -> [* | ex:int]
 word ir_unroll_exit
     0 0 ir_vec_new 0 0 0
     let b:IrBuilder bi ex marks w:IntVec pr:IrSwap i args:IntVec in
@@ -21532,8 +21668,8 @@ word ir_unroll_exit
     end
 end
 
-#ir_unroll_entries [*, b:IrBuilder, bi:int | to:int] -> [*]
 # The edges to the loop bi from the blocks before it made to go to a block.
+[*, b:IrBuilder, bi:int | to:int] -> [*]
 word ir_unroll_entries
     0
     let b:IrBuilder bi to i in
@@ -21551,9 +21687,9 @@ word ir_unroll_entries
     end
 end
 
-#ir_unroll_more [*, b:IrBuilder, bi:int, kind, x:int, n:int | k:int] -> [*]
 # The test that ends block bi: k more rounds are sure, x the value counted
 # and n (up) the one it goes to.
+[*, b:IrBuilder, bi:int, kind:int, x:int, n:int | k:int] -> [*]
 word ir_unroll_more
     let b:IrBuilder bi kind x n k in
         bi b.cur!
@@ -21562,8 +21698,8 @@ word ir_unroll_more
     end
 end
 
-#ir_unroll_again [*, b:IrBuilder, bi:int, kind, x | n:int] -> [*]
 # The loop's own test ends block bi.
+[*, b:IrBuilder, bi:int, kind:int, int | n:int] -> [*]
 word ir_unroll_again
     let b bi kind x n in
         b bi 16 x n
@@ -21572,7 +21708,6 @@ word ir_unroll_again
     end
 end
 
-#ir_unroll_one [*, b:IrBuilder, bi:int | k:int] -> [* | done:flag]
 # The loop bi (one block) that counts by 1: K copies of it in a row,
 # without the tests between them, run while K more rounds are sure; the
 # loop itself runs the rounds left.
@@ -21580,6 +21715,7 @@ end
 #     guard: K rounds or more?  u1 : loop
 #     u1 ... uK: K more?        u1 : rest
 #     rest: any left?           loop : after
+[*, b:IrBuilder, bi:int | k:int] -> [* | done:bool]
 word ir_unroll_one
     IrCount.size c-zalloc 0 0 0 0 0 0 0 0 0 0 0 
     let b:IrBuilder bi k t:IrCount kind p x n g u u1 r at i lim in 0 let st in
@@ -21659,9 +21795,9 @@ word ir_unroll_one
     end end
 end
 
-#ir_add_chains [* | b:IrBuilder] -> [*]
 # A number added to a value a number was added to in the same block: both
 # at once, to the first value (the copies of a loop's step).
+[* | b:IrBuilder] -> [*]
 word ir_add_chains
     0 0 
     let b:IrBuilder oi i in 0 0 let k1 k2 in
@@ -21689,9 +21825,9 @@ word ir_add_chains
     end end
 end
 
-#ir_unroll_hot [* | b:IrBuilder] -> [* | changed]
 # --profile-use: the loops of one block the profile found the program in
 # (1% of its samples) unrolled.
+[* | b:IrBuilder] -> [* | changed:int]
 word ir_unroll_hot
     0 0 0
     let b:IrBuilder i done order:IntVec in
@@ -21718,8 +21854,8 @@ word ir_unroll_hot
     end
 end
 
-#ir_all_cold? [*, b:IrBuilder | bi:int] -> [* | flag:flag]
 # Every block that goes to block bi is cold, or every one it goes to.
+[*, b:IrBuilder | bi:int] -> [* | bool]
 word ir_all_cold?
     over IrBuilder.blocks@ swap IrBlock.[]
     let t:IrBlock in
@@ -21735,7 +21871,6 @@ word ir_all_cold?
     end
 end
 
-#ir_cold_last [* | b:IrBuilder] -> [*]
 # --profile-layout: in a word the program was found in, the blocks it was
 # never found in (g_ir_cold) written after the others, so that those run on
 # into each other. A block is one when it was sure to have samples had it
@@ -21743,6 +21878,7 @@ end
 # value has in those with samples (the harmonic mean, which a slow value in
 # one of them doesn't raise). So is one without samples that only such
 # blocks go to, or that goes to such blocks only.
+[* | b:IrBuilder] -> [*]
 word ir_cold_last
     0 0 0 0 0 0 0
     let b:IrBuilder i nb n sum bi heat round in
@@ -21790,8 +21926,8 @@ word ir_cold_last
     end
 end
 
-#ir_cold_order [* | b:IrBuilder] -> [*]
 # The blocks that are not cold in their order, then the cold ones.
+[* | b:IrBuilder] -> [*]
 word ir_cold_order
     0 0 0
     let b:IrBuilder nb i bi in
@@ -21815,9 +21951,9 @@ word ir_cold_order
     end
 end
 
-#ir_never_return [* | b:IrBuilder] -> [*]
 # The blocks from which no return is reached (an error's message and exit) made
 # cold, and written after the others, in a word that has a return.
+[* | b:IrBuilder] -> [*]
 word ir_never_return
     0 0 0 0 0
     let b:IrBuilder i nb t:IrBlock more n in
@@ -21858,8 +21994,8 @@ word ir_never_return
     end
 end
 
-#ir_cold? [* | bi:int] -> [* | flag:flag]
 # ir_cold_last's block (none in a word without the profile).
+[* | bi:int] -> [* | bool]
 word ir_cold? g_ir_cold @ if 3 shl g_ir_cold @ + @ else drop 0 end end
 
 struct IrCloneBlockFrame
@@ -21868,7 +22004,7 @@ struct IrCloneBlockFrame
     field c IrValue
 end
 
-#ir_clone_block [*, b:IrBuilder, src:int | at:int] -> [* | r:int]
+[*, b:IrBuilder, src:int | at:int] -> [* | r:int]
 word ir_clone_block
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0
@@ -21988,7 +22124,7 @@ word ir_clone_block
     end
 end
 
-#ir_frame_head_ok [*, b:IrBuilder, d:IrDom | h:int] -> [* | r:flag]
+[*, b:IrBuilder, d:IrDom | h:int] -> [* | r:bool]
 word ir_frame_head_ok
     0 0 0 0 0 0
     let b:IrBuilder d:IrDom h k oi bi t:IrBlock e to in
@@ -22033,7 +22169,7 @@ struct IrSplitFrameFrame
     field args int 6
 end
 
-#ir_split_frame [*, b:IrBuilder, in_frame_out:ptr, is_head_out:ptr | nheads:ptr] -> [* | r:int]
+[*, b:IrBuilder, in_frame_out:ptr, is_head_out:ptr | nheads:ptr] -> [* | r:int]
 word ir_split_frame
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -22457,7 +22593,7 @@ word ir_split_frame
     end
 end
 
-#ir_frame_split_ok [* | L:IrLower] -> [* | r:flag]
+[* | L:IrLower] -> [* | r:bool]
 word ir_frame_split_ok
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0
@@ -22557,7 +22693,7 @@ word ir_frame_split_ok
     end
 end
 
-#ir_same_source [*, L:IrLower, a:int | c:int] -> [* | r:flag]
+[*, L:IrLower, a:int | c:int] -> [* | r:bool]
 word ir_same_source
     0 0
     let L:IrLower a c ca cc in 0 0 let ka kc in
@@ -22575,7 +22711,7 @@ word ir_same_source
     end end
 end
 
-#ir_frame_at_head [* | L:IrLower] -> [* | r:flag]
+[* | L:IrLower] -> [* | r:bool]
 word ir_frame_at_head
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     let L:IrLower b:IrBuilder h:IrBlock np i q first:IrEdge oi t:IrBlock e edge:IrEdge i_2 a j q_2 in
@@ -22645,7 +22781,7 @@ struct IrLowerWordFrame
     field L IrLower
 end
 
-#ir_lower_word [*, b:IrBuilder, name:ptr, out_:FunctionEmitter | regmode:flag] -> [*]
+[*, b:IrBuilder, name:ptr, out_:FunctionEmitter | regmode:bool] -> [*]
 word ir_lower_word
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -22921,7 +23057,7 @@ word ir_lower_word
     end
 end
 
-#ir_skipped [* | name:ptr] -> [* | r:flag]
+[* | name:ptr] -> [* | r:bool]
 word ir_skipped
     0 0 0
     let name skip n q in
@@ -22941,7 +23077,7 @@ word ir_skipped
     end
 end
 
-#ir_reg_log_free [* | log:StrMap] -> [*]
+[* | log:StrMap] -> [*]
 word ir_reg_log_free
     0
     let log:StrMap i in
@@ -22956,7 +23092,7 @@ word ir_reg_log_free
     end
 end
 
-#ir_kept_drop [* | name:ptr] -> [*]
+[* | name:ptr] -> [*]
 word ir_kept_drop
     0
     let name kept:IrKept in
@@ -22971,7 +23107,7 @@ word ir_kept_drop
     end
 end
 
-#ir_kept_take [* | name:ptr] -> [* | r:IrKept]
+[* | name:ptr] -> [* | r:IrKept]
 word ir_kept_take
     0 0 0 0 0
     let name kept:IrKept same i was:IrRegWord now:IrRegWord in
@@ -23006,7 +23142,7 @@ struct IrEmitWordFrame
     field ops OpVec
 end
 
-#ir_emit_word [*, ctx:EmitContext, def:Definition | out_:FunctionEmitter] -> [* | r:flag]
+[*, ctx:EmitContext, def:Definition | out_:FunctionEmitter] -> [* | r:bool]
 word ir_emit_word
     0 0
     let ctx:EmitContext def:Definition out_:FunctionEmitter kept:IrKept fr:IrEmitWordFrame in
@@ -23033,7 +23169,7 @@ word ir_emit_word
     end
 end
 
-#ir_built_drop [* | name:ptr] -> [*]
+[* | name:ptr] -> [*]
 word ir_built_drop
     0
     let name built:IrBuilt in
@@ -23047,7 +23183,7 @@ word ir_built_drop
     end
 end
 
-#ir_values_trim [* | b:IrBuilder] -> [*]
+[* | b:IrBuilder] -> [*]
 word ir_values_trim
     let b:IrBuilder in
         b ir_dom_cache_free
@@ -23063,7 +23199,7 @@ struct IrRegisterBodyOkFrame
     field ops OpVec
 end
 
-#ir_register_body_ok [*, ctx:EmitContext, def:Definition, in_:int, out_:int, callees:StrVec | log:StrMap] -> [* | r:flag]
+[*, ctx:EmitContext, def:Definition, in_:int, out_:int, callees:StrVec | log:StrMap] -> [* | r:bool]
 word ir_register_body_ok
     0 0 0 0 0 0 0 0 0 0 0 0
     let ctx:EmitContext def:Definition in_ out_ callees:StrVec log:StrMap saved_mode saved_in saved_out saved_log:StrMap ok oi t:IrBlock i iv:IrValue k built:IrBuilt fr:IrRegisterBodyOkFrame in
@@ -23115,7 +23251,7 @@ struct IrEmitRegisterBodyFrame
     field fresh IrBuilt
 end
 
-#ir_emit_register_body [*, ctx:EmitContext, def:Definition | out_:FunctionEmitter] -> [*]
+[*, ctx:EmitContext, def:Definition | out_:FunctionEmitter] -> [*]
 word ir_emit_register_body
     0 0 0
     let ctx:EmitContext def:Definition out_:FunctionEmitter rw:IrRegWord built:IrBuilt fr:IrEmitRegisterBodyFrame in
@@ -23147,7 +23283,7 @@ word ir_emit_register_body
     end
 end
 
-#ir_reg_why [*, name:ptr | why:ptr] -> [*]
+[*, name:ptr | why:ptr] -> [*]
 word ir_reg_why
     let name why in
         g_ir_report @ not if
@@ -23159,7 +23295,7 @@ word ir_reg_why
     end
 end
 
-#ir_reg_callees_clear [* | callees:StrVec] -> [*]
+[* | callees:StrVec] -> [*]
 word ir_reg_callees_clear
     0
     let callees:StrVec k in
@@ -23172,7 +23308,7 @@ word ir_reg_callees_clear
     end
 end
 
-#ir_first_check [*, ctx:EmitContext, def:Definition, in_:int, out_:int, callees:StrVec | log:StrMap] -> [* | r:flag]
+[*, ctx:EmitContext, def:Definition, in_:int, out_:int, callees:StrVec | log:StrMap] -> [* | r:bool]
 word ir_first_check
     let ctx:EmitContext def:Definition in_ out_ callees:StrVec log:StrMap in
         log ir_reg_log_free
@@ -23191,7 +23327,7 @@ struct IrPlanRegisterWordsFrame
     field removed StrMap
 end
 
-#ir_plan_register_words [*, ctx:EmitContext, parser:Parser | reach:StrMap] -> [*]
+[*, ctx:EmitContext, parser:Parser | reach:StrMap] -> [*]
 word ir_plan_register_words
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -23371,9 +23507,9 @@ word ir_plan_register_words
                                 end
                             else
                                 same not if
-                                    "no effect comment, and its code's returns leave different cells" drop str_dup built_why!
+                                    "no effect, and its code's returns leave different cells" drop str_dup built_why!
                                 else
-                                    tx-begin "no effect comment, and its code takes " tx-append in__2 tx-int " cells and leaves " tx-append out__2 tx-int " (6 and 4 at most)" tx-append tx-string built_why!
+                                    tx-begin "no effect, and its code takes " tx-append in__2 tx-int " cells and leaves " tx-append out__2 tx-int " (6 and 4 at most)" tx-append tx-string built_why!
                                 end
                             end
                         else
@@ -23486,7 +23622,7 @@ word ir_plan_register_words
     end end
 end
 
-#asm_trim [*, s:ptr | n:int] -> [* | r:ptr]
+[*, s:ptr | n:int] -> [* | r:ptr]
 word asm_trim
     let s n in
         while n and-if s u8@ sx8 255 band c-isspace 0 != end do
@@ -23504,7 +23640,7 @@ struct AsmTermsFrame
     field cur CBuf
 end
 
-#asm_terms [*, text:ptr, signs:ptr, terms:ptr | max:int] -> [* | r:int]
+[*, text:ptr, signs:ptr, terms:ptr | max:int] -> [* | r:int]
 word asm_terms
     0 0 0 0 0 0 0 0 0 0
     let text signs terms max count sign depth p ch has i has_2 i_2 fr:AsmTermsFrame in 0 let quote in
@@ -23586,7 +23722,7 @@ word asm_terms
     end end
 end
 
-#asm_is_symbol [* | t:ptr] -> [* | r:flag]
+[* | t:ptr] -> [* | r:bool]
 word asm_is_symbol
     0
     let t p in
@@ -23604,7 +23740,7 @@ word asm_is_symbol
     end
 end
 
-#asm_split_operands [*, text:ptr, out_:ptr | max:int] -> [* | r:int]
+[*, text:ptr, out_:ptr | max:int] -> [* | r:int]
 word asm_split_operands
     0 0 0 0 0
     let text out_ max count depth start p ch in 0 let quote in
@@ -23654,14 +23790,14 @@ word asm_split_operands
     end end
 end
 
-#x86_hex [* | c:int] -> [* | r:int]
+[* | c:int] -> [* | r:int]
 word x86_hex
     let c in
         c c-isdigit if c 48 - else c c-tolower 97 - 10 + end ret
     end
 end
 
-#x86_number [*, p:ptr | base:int] -> [* | r:int]
+[*, p:ptr | base:int] -> [* | r:int]
 word x86_number
     0 0
     let p base q v in
@@ -23678,7 +23814,7 @@ word x86_number
     end
 end
 
-#x86_count_lines [* | text:ptr] -> [* | r:int]
+[* | text:ptr] -> [* | r:int]
 word x86_count_lines
     0 0
     let text n p in
@@ -23694,8 +23830,8 @@ word x86_count_lines
     end
 end
 
-#x86_load [*] -> [*]
 # The registers read from x86_reg_text (once).
+[*] -> [*]
 word x86_load
     0 0 0 0
     let nreg i r:X86Reg n in 0 let p in
@@ -23724,9 +23860,9 @@ word x86_load
     end end
 end
 
-#x86_line_order [*, line:ptr, mnemonic:ptr | n:int] -> [* | order]
 # How the template line's mnemonic compares with that one (n characters):
 # below, at or above 0.
+[*, line:ptr, mnemonic:ptr | n:int] -> [* | order:int]
 word x86_line_order
     let q m n in
         0
@@ -23740,9 +23876,9 @@ word x86_line_order
     end
 end
 
-#x86_first_line [*, mnemonic:ptr | n:int] -> [* | line:ptr]
 # The first template line of the mnemonic, or 0 (the table is sorted by
 # the mnemonics).
+[*, mnemonic:ptr | n:int] -> [* | line:ptr]
 word x86_first_line
     x86_table_text @ 0 x86_table_len @
     let m n t lo hi in
@@ -23762,9 +23898,9 @@ word x86_first_line
     end
 end
 
-#x86_template [*, p:ptr | t:X86Tpl] -> [*]
 # The template of the line p's cell holds after its mnemonic, read to t (136
 # bytes, 0); the cell gets the next line's start.
+[*, p:ptr | t:X86Tpl] -> [*]
 word x86_template
     0 0
     let p t:X86Tpl k len in
@@ -23795,9 +23931,9 @@ word x86_template
     end
 end
 
-#x86_templates [* | mnemonic:ptr] -> [* | t:X86Tpl]
 # The mnemonic's first template (each has the next one's address at 128, 0
 # in the last), or 0: read from x86_table_text when it is first asked for.
+[* | mnemonic:ptr] -> [* | t:X86Tpl]
 word x86_templates
     0 0 0 
     let m n q t:X86Tpl in 0 0 let p first in
@@ -23836,7 +23972,7 @@ struct X86RegisterFrame
     field low u8 16
 end
 
-#x86_register [* | name:ptr] -> [* | r:int]
+[* | name:ptr] -> [* | r:int]
 word x86_register
     0 0 0 0
     let name n i v fr:X86RegisterFrame in
@@ -23856,14 +23992,14 @@ word x86_register
     end
 end
 
-#x86_is_class [*, cls:int | op:int] -> [* | r:flag]
+[*, cls:int | op:int] -> [* | r:bool]
 word x86_is_class
     let cls op in
         cls op bnot band not ret
     end
 end
 
-#x86_size_word [* | w:ptr] -> [* | r:int]
+[* | w:ptr] -> [* | r:int]
 word x86_size_word
     0
     let w i in
@@ -23878,7 +24014,7 @@ word x86_size_word
     end
 end
 
-#x86_bits_flag [* | bits:int] -> [* | r:int]
+[* | bits:int] -> [* | r:int]
 word x86_bits_flag
     0
     let bits sw in
@@ -23923,7 +24059,7 @@ word x86_bits_flag
     end
 end
 
-#x86_word [*, s:ptr, w:ptr | cap:int] -> [* | r:ptr]
+[*, s:ptr, w:ptr | cap:int] -> [* | r:ptr]
 word x86_word
     0 0
     let s w cap n i in
@@ -23953,7 +24089,7 @@ struct X86BracesFrame
     field body u8 16
 end
 
-#x86_braces [*, text:ptr | deco:ptr] -> [* | r:flag]
+[*, text:ptr | deco:ptr] -> [* | r:bool]
 word x86_braces
     0 0 0 0 0 0 0
     let text deco n open bl p count j fr:X86BracesFrame in
@@ -24009,7 +24145,7 @@ struct X86MrefFrame
     field low u8 96
 end
 
-#x86_mref [*, text:ptr, op:X86Opnd, equs:ptr, scope:ptr | seg:ptr] -> [* | r:flag]
+[*, text:ptr, op:X86Opnd, equs:ptr, scope:ptr | seg:ptr] -> [* | r:bool]
 word x86_mref
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0
@@ -24172,7 +24308,7 @@ struct X86OperandFrame
     field terms ptr 32
 end
 
-#x86_operand [*, raw:ptr, ins:X86Insn, equs:ptr, scope:ptr | default_rel:flag] -> [* | r:flag]
+[*, raw:ptr, ins:X86Insn, equs:ptr, scope:ptr | default_rel:bool] -> [* | r:bool]
 word x86_operand
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0
@@ -24372,7 +24508,7 @@ struct X86Prefix
     field code int
 end
 
-#x86_prefix_word [*, w:ptr | slot:ptr] -> [* | r:int]
+[*, w:ptr | slot:ptr] -> [* | r:int]
 word x86_prefix_word
     0
     let w slot i in
@@ -24393,7 +24529,7 @@ struct X86ParseFrame
     field parts ptr 8
 end
 
-#x86_parse [*, line:ptr, ins:X86Insn, equs:ptr, scope:ptr | default_rel:flag] -> [* | r:flag]
+[*, line:ptr, ins:X86Insn, equs:ptr, scope:ptr | default_rel:bool] -> [* | r:bool]
 word x86_parse
     0 0 0 0 0 0 0 0 0 0
     let line ins:X86Insn equs scope default_rel mnemonic cap p n i value n_2 ok i_2 fr:X86ParseFrame in 0 let slot_ in
@@ -24457,14 +24593,14 @@ word x86_parse
     end end
 end
 
-#x86_brsize_to_size [* | brbits:int] -> [* | r:int]
+[* | brbits:int] -> [* | r:int]
 word x86_brsize_to_size
     let brbits in
         brbits 3840 band 25 shl ret
     end
 end
 
-#x86_broadcast_num [*, opflags:int | brsize:int] -> [* | r:int]
+[*, opflags:int | brsize:int] -> [* | r:int]
 word x86_broadcast_num
     0 0
     let opflags brsize opsize b64 in
@@ -24478,7 +24614,7 @@ struct X86MatchesFrame
     field size int 8
 end
 
-#x86_matches [*, t:X86Tpl | ins:X86Insn] -> [* | r:int]
+[*, t:X86Tpl | ins:X86Insn] -> [* | r:int]
 word x86_matches
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
@@ -24696,7 +24832,7 @@ word x86_matches
     end
 end
 
-#x86_fail [*, o:X86Out | why:ptr] -> [*]
+[*, o:X86Out | why:ptr] -> [*]
 word x86_fail
     let o:X86Out why in
         o.failed@ not if
@@ -24705,7 +24841,7 @@ word x86_fail
     end
 end
 
-#x86_value [*, o:X86Out, op:X86Opnd | known:ptr] -> [* | r:int]
+[*, o:X86Out, op:X86Opnd | known:ptr] -> [* | r:int]
 word x86_value
     0 0
     let o:X86Out op:X86Opnd known v k in 0 let s in
@@ -24728,7 +24864,7 @@ word x86_value
     end end
 end
 
-#x86_jmp_match [*, ins:X86Insn, t:X86Tpl | o:X86Out] -> [* | r:flag]
+[*, ins:X86Insn, t:X86Tpl | o:X86Out] -> [* | r:bool]
 word x86_jmp_match
     0 0 0 0
     let ins:X86Insn t:X86Tpl o:X86Out c isize target delta in 0 let known in
@@ -24757,7 +24893,7 @@ struct X86FindMatchFrame
     field xsizeflags int 5
 end
 
-#x86_find_match [*, ins:X86Insn, mnemonic:ptr, o:X86Out | out_:ptr] -> [* | r:int]
+[*, ins:X86Insn, mnemonic:ptr, o:X86Out | out_:ptr] -> [* | r:int]
 word x86_find_match
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     let ins:X86Insn mnemonic o:X86Out out_ start broadcast i merr opsizemissing ti:X86Tpl t:X86Tpl m i_2 i_3 ti_2:X86Tpl t_2:X86Tpl m_2 fr:X86FindMatchFrame in
@@ -24844,7 +24980,7 @@ word x86_find_match
 end
 wrapping
 
-#x86_match_error [* | m:int] -> [* | r:ptr]
+[* | m:int] -> [* | r:ptr]
 word x86_match_error
     0
     let m sw in
@@ -24908,7 +25044,7 @@ word x86_match_error
     end
 end
 
-#x86_add_asp [* | ins:X86Insn] -> [*]
+[* | ins:X86Insn] -> [*]
 word x86_add_asp
     0 0 0 0 0 0 0 0 0
     let ins:X86Insn valid sw j op:X86Opnd i b ds j_2 op_2:X86Opnd in
@@ -24997,7 +25133,7 @@ word x86_add_asp
     end
 end
 
-#x86_rexflags [*, val:int, flags:int | mask:int] -> [* | r:int]
+[*, val:int, flags:int | mask:int] -> [* | r:int]
 word x86_rexflags
     0
     let val flags mask rex in
@@ -25019,14 +25155,14 @@ word x86_rexflags
     end
 end
 
-#x86_op_rexflags [*, o:X86Opnd | mask:int] -> [* | r:int]
+[*, o:X86Opnd | mask:int] -> [* | r:int]
 word x86_op_rexflags
     let o:X86Opnd mask in
         g_x86_reg @ o.basereg@ X86Reg.[] X86Reg.num@ g_x86_reg @ o.basereg@ X86Reg.[] X86Reg.flags@ mask x86_rexflags ret
     end
 end
 
-#x86_evexflags [*, val:int, deco:int, mask:int | byte:int] -> [* | r:int]
+[*, val:int, deco:int, mask:int | byte:int] -> [* | r:int]
 word x86_evexflags
     0
     let val deco mask byte evex in
@@ -25052,7 +25188,7 @@ word x86_evexflags
     end
 end
 
-#x86_op_evexflags [*, o:X86Opnd, mask:int | byte:int] -> [* | r:int]
+[*, o:X86Opnd, mask:int | byte:int] -> [* | r:int]
 word x86_op_evexflags
     0
     let o:X86Opnd mask byte val in
@@ -25061,7 +25197,7 @@ word x86_op_evexflags
     end
 end
 
-#x86_disp8n [* | ins:X86Insn] -> [* | r:int]
+[* | ins:X86Insn] -> [* | r:int]
 word x86_disp8n
     0 0 0 0 0
     let ins:X86Insn b tuple vl w sw in
@@ -25125,7 +25261,7 @@ word x86_disp8n
     end
 end
 
-#x86_mod01 [*, input:X86Opnd, ins:X86Insn, out_:X86Ea, o:int | seg:flag] -> [* | r:flag]
+[*, input:X86Opnd, ins:X86Insn, out_:X86Ea, o:int | seg:bool] -> [* | r:bool]
 word x86_mod01
     0 0
     let input:X86Opnd ins:X86Insn out_:X86Ea o seg n d in
@@ -25152,7 +25288,7 @@ word x86_mod01
 end
 wrapping
 
-#x86_process_ea [*, input:X86Opnd, out_:X86Ea, rfield:int, rflags:int, ins:X86Insn, expected:int | o:X86Out] -> [* | r:flag]
+[*, input:X86Opnd, out_:X86Ea, rfield:int, rflags:int, ins:X86Insn, expected:int | o:X86Out] -> [* | r:bool]
 word x86_process_ea
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -25447,7 +25583,7 @@ struct X86SizeFrame
     field ea X86Ea
 end
 
-#x86_size [*, ins:X86Insn, t:X86Tpl | o:X86Out] -> [* | r:int]
+[*, ins:X86Insn, t:X86Tpl | o:X86Out] -> [* | r:int]
 word x86_size
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0
@@ -25925,7 +26061,7 @@ word x86_size
     end
 end
 
-#x86_byte [*, o:X86Out | b:int] -> [*]
+[*, o:X86Out | b:int] -> [*]
 word x86_byte
     let o:X86Out b in
         o.n@ 32 u>= if
@@ -25936,7 +26072,7 @@ word x86_byte
     end
 end
 
-#x86_field [*, o:X86Out, op:X86Opnd, size:int, rel:flag | rip:flag] -> [*]
+[*, o:X86Out, op:X86Opnd, size:int, rel:bool | rip:bool] -> [*]
 word x86_field
     0
     let o:X86Out op:X86Opnd size rel rip f:X86Field in
@@ -25953,7 +26089,7 @@ word x86_field
     end
 end
 
-#x86_abs [*, o:X86Out, op:X86Opnd | size:int] -> [*]
+[*, o:X86Out, op:X86Opnd | size:int] -> [*]
 word x86_abs
     0 0
     let o:X86Out op:X86Opnd size v i in
@@ -25969,14 +26105,14 @@ word x86_abs
     end
 end
 
-#x86_imm [*, o:X86Out, op:X86Opnd | size:int] -> [*]
+[*, o:X86Out, op:X86Opnd | size:int] -> [*]
 word x86_imm
     let o:X86Out op:X86Opnd size in
         o op size x86_abs
     end
 end
 
-#x86_rel [*, o:X86Out, op:X86Opnd, size:int | rip:flag] -> [*]
+[*, o:X86Out, op:X86Opnd, size:int | rip:bool] -> [*]
 word x86_rel
     0
     let o:X86Out op:X86Opnd size rip i in
@@ -25989,7 +26125,7 @@ word x86_rel
     end
 end
 
-#x86_emit_prefixes [*, ins:X86Insn | o:X86Out] -> [*]
+[*, ins:X86Insn | o:X86Out] -> [*]
 word x86_emit_prefixes
     0 0 0
     let ins:X86Insn o:X86Out j c sw in
@@ -26071,7 +26207,7 @@ word x86_emit_prefixes
     end
 end
 
-#x86_emit_rex [*, ins:X86Insn, o:X86Out | done:ptr] -> [*]
+[*, ins:X86Insn, o:X86Out | done:ptr] -> [*]
 word x86_emit_rex
     let ins:X86Insn o:X86Out done in
         ins.rex@ 79 band and-if ins.rex@ 1280 band not end and-if done @ not end if
@@ -26085,7 +26221,7 @@ struct X86GencodeFrame
     field ea X86Ea
 end
 
-#x86_gencode [*, ins:X86Insn, t:X86Tpl | o:X86Out] -> [*]
+[*, ins:X86Insn, t:X86Tpl | o:X86Out] -> [*]
 word x86_gencode
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0
@@ -26393,7 +26529,7 @@ word x86_gencode
     end end
 end
 
-#x86_encode_core [*, ins:X86Insn | o:X86Out] -> [* | r:ptr]
+[*, ins:X86Insn | o:X86Out] -> [* | r:ptr]
 word x86_encode_core
     0 0
     let ins:X86Insn o:X86Out m length in 0 let t_ in
@@ -26429,7 +26565,7 @@ struct X86L2sEncodeFrame
     field o X86Out
 end
 
-#x86_l2s_encode [*, line:ptr, default_rel:flag, out_:ptr, n:ptr, fields:ptr | nf:ptr] -> [* | r:ptr]
+[*, line:ptr, default_rel:bool, out_:ptr, n:ptr, fields:ptr | nf:ptr] -> [* | r:ptr]
 word x86_l2s_encode
     0 0 0 0
     let line default_rel out_ n fields nf bad i f:X86Field fr:X86L2sEncodeFrame in

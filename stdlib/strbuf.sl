@@ -26,21 +26,21 @@ import stdlib.sl
 import hma.sl
 import blk.sl
 
-#strbuf_data [* | sb:ptr] -> [* | addr:ptr]
 # The address of the contents; it changes when the buffer grows.
+[* | sb:ptr] -> [* | addr:ptr]
 word strbuf_data @ end
 
-#strbuf_len [* | sb:ptr] -> [* | len:int]
 # The number of bytes in the buffer.
+[* | sb:ptr] -> [* | len:int]
 word strbuf_len 8 + @ end
 
-#strbuf_cap [* | sb:ptr] -> [* | cap:int]
 # The number of bytes the buffer holds before it has to grow.
+[* | sb:ptr] -> [* | cap:int]
 word strbuf_cap 16 + @ end
 
-#strbuf_new_in [*, capacity:int | A:ptr] -> [* | own sb:ptr]
 # As strbuf_new, its memory from the allocator A (blk.sl; 0 is strbuf_new's
 # own): the buffer keeps it for its growth and strbuf_free.
+[*, capacity:int | A:ptr] -> [* | own sb:ptr]
 word strbuf_new_in
     swap 16 max swap
     let cap a in
@@ -56,8 +56,8 @@ word strbuf_new_in
 end
 must-use
 
-#strbuf_new [* | capacity:int] -> [* | own sb:ptr]
 # A new, empty buffer with room for `capacity` bytes (at least 16).
+[* | capacity:int] -> [* | own sb:ptr]
 word strbuf_new
     16 max
     let cap in
@@ -73,12 +73,12 @@ word strbuf_new
 end
 must-use
 
-#strbuf_allocator [* | sb:ptr] -> [* | A:ptr]
 # The allocator the buffer's memory comes from (0: blk.sl's).
+[* | sb:ptr] -> [* | A:ptr]
 word strbuf_allocator 24 + @ end
 
-#strbuf_free [* | sb:ptr] -> [*]
 # Frees the buffer and its contents.
+[* | sb:ptr] -> [*]
 word strbuf_free
     dup 24 + @ 0 == if
         dup strbuf_data over strbuf_cap blk_free
@@ -88,10 +88,10 @@ word strbuf_free
     dup strbuf_allocator swap 32 a_free
 end
 
-#strbuf_detach [* | own sb:ptr] -> [*, own addr:ptr | len:int]
 # The contents as a string of their own, NUL-terminated (the terminator is
 # not counted in len); the buffer itself is freed.  Free the string with
 # str_free.
+[* | own sb:ptr] -> [*, own addr:ptr | len:int]
 word strbuf_detach
     0 strbuf_append_char
     dup strbuf_cap blk_big? over strbuf_allocator or if
@@ -106,36 +106,36 @@ word strbuf_detach
     rot hfree
 end
 
-#str_free [*, addr:ptr | len:int] -> [*]
 # Frees a string from strbuf_detach (or a word built on it).
+[*, addr:ptr | len:int] -> [*]
 word str_free
     drop hfree
 end
 
-#str@ [* | p:ptr] -> [* | s:str]
 # The string whose address and length are at p: what a struct's `field NAME
 # str` is read with.
+[* | p:ptr] -> [* | s:str]
 inline word str@ let p in p @ p 8 + @ end end
 
-#str! [*, p:ptr | s:str] -> [*]
+[*, p:ptr | s:str] -> [*]
 inline word str! let p s:str in p s.ptr ! p 8 + s.len ! end end
 
-#strbuf_reset [* | sb:ptr] -> [* | sb:ptr]
 # Empties the buffer, keeping its memory.
+[* | sb:ptr] -> [* | sb:ptr]
 word strbuf_reset
     dup 8 + 0 !
 end
 
-#strbuf_str [* | sb:ptr] -> [*, addr:ptr | len:int]
 # The contents so far (not NUL-terminated).
+[* | sb:ptr] -> [*, addr:ptr | len:int]
 word strbuf_str
     dup strbuf_data swap strbuf_len
 end
 
-#strbuf_reserve [*, sb:ptr | extra:int] -> [* | sb:ptr]
 # Makes room for `extra` more bytes.  When the memory cannot be had, the
 # program ends with "strbuf: out of memory" (a buffer that did not grow
 # would be written past its end).
+[*, sb:ptr | extra:int] -> [* | sb:ptr]
 word strbuf_reserve
     let sb extra in
         sb strbuf_len extra +
@@ -155,8 +155,8 @@ word strbuf_reserve
     end
 end
 
-#__sb_put_char [*, sb:ptr | byte:byte] -> [* | done:flag]
 # Appends the byte when the buffer has room for it.
+[*, sb:ptr | byte:int] -> [* | done:bool]
 word __sb_put_char
     over 8 + @ 2 pick 16 + @ >= if 2drop 0 ret end
     over dup @ swap 8 + @ + swap u8!
@@ -164,9 +164,9 @@ word __sb_put_char
     1
 end
 
-#strbuf_append [*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 # Appends the len bytes at addr (which may be inside the buffer), growing
 # the buffer as needed.
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word strbuf_append
     let sb src n in
         sb 8 + @ n + sb 16 + @ <= n 0 >= and if
@@ -186,8 +186,8 @@ word strbuf_append
     end
 end
 
-#strbuf_append_char [*, sb:ptr | byte:byte] -> [* | sb:ptr]
 # Appends one byte, growing the buffer as needed.
+[*, sb:ptr | byte:int] -> [* | sb:ptr]
 word strbuf_append_char
     2dup __sb_put_char if drop ret end
     swap 1 strbuf_reserve
@@ -195,7 +195,7 @@ word strbuf_append_char
 end
 
 # Appends a non-negative n in decimal.
-#strbuf_append_digits [*, sb:ptr | n] -> [* | sb:ptr]
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word strbuf_append_digits
     let sb n in
         # (room for the most digits a cell has; then written in their place)
@@ -205,8 +205,8 @@ word strbuf_append_digits
     end
 end
 
-#strbuf_append_int [*, sb:ptr | n:int] -> [* | sb:ptr]
 # Appends n in decimal.
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word strbuf_append_int
     # (the most negative number is its own negation: its digits as an
     # unsigned one)
@@ -215,8 +215,8 @@ word strbuf_append_int
 end
 wrapping
 
-#strbuf_append_uint [*, sb:ptr | n:int] -> [* | sb:ptr]
 # Appends the unsigned n in decimal.
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word strbuf_append_uint
     let sb n in
         sb 128 strbuf_reserve
@@ -225,8 +225,8 @@ word strbuf_append_uint
     end
 end
 
-#strbuf_append_hex [*, sb:ptr | n:int] -> [* | sb:ptr]
 # Appends the unsigned n in lowercase hexadecimal, without 0x.
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word strbuf_append_hex
     let sb n in
         sb 128 strbuf_reserve
@@ -235,9 +235,9 @@ word strbuf_append_hex
     end
 end
 
-#strbuf_append_fixed [*, sb:ptr, n:int | decimals:int] -> [* | sb:ptr]
 # Appends n / 10^decimals with that many digits after the point (n is a
 # count of 10^-decimals units: 12345 2 gives 123.45, -5 3 gives -0.005).
+[*, sb:ptr, n:int | decimals:int] -> [* | sb:ptr]
 word strbuf_append_fixed
     let sb n d in
         n 0 < if sb 45 strbuf_append_char drop end
@@ -256,8 +256,8 @@ word strbuf_append_fixed
     end
 end wrapping
 
-#strbuf_append_le [*, sb:ptr, x | nbytes:int] -> [* | sb:ptr]
 # Appends the low nbytes (1 to 8) bytes of x, the lowest first.
+[*, sb:ptr, x:any | nbytes:int] -> [* | sb:ptr]
 word strbuf_append_le
     let sb x k in
         sb 8 strbuf_reserve
@@ -266,10 +266,10 @@ word strbuf_append_le
     end
 end
 
-#_plain_len [*, addr:ptr | len:int] -> [* | n:int]
 # How many of the len bytes at addr come before the first one a quoted
 # string escapes: a double quote, a backslash or a control byte (below 32).
-:asm _plain_len [*, addr:ptr:rdi | len:int:rcx] -> [* | n:int:rax] {
+[*, addr:ptr:rdi | len:int:rcx] -> [* | n:int:rax]
+:asm _plain_len {
     ; 16 bytes at a time: xmm1 holds 31s, xmm2 '"'s, xmm3 '\'s; r9d a bit for
     ; each byte that is at most 31 or one of the two
     xor eax, eax           ; the bytes looked at
@@ -335,16 +335,16 @@ end
 }
 ;
 
-#strbuf_append_be [*, sb:ptr, x | nbytes:int] -> [* | sb:ptr]
 # Appends the low nbytes (1 to 8) bytes of x, the highest first.
+[*, sb:ptr, x:int | nbytes:int] -> [* | sb:ptr]
 word strbuf_append_be
     let sb x k in
         sb k for x r@ 1 - 8 * shr 255 band strbuf_append_char end
     end
 end
 
-#strbuf_append_zeros [*, sb:ptr | n:int] -> [* | sb:ptr]
 # Appends n zero bytes.
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word strbuf_append_zeros
     let sb n in
         sb n 0 max strbuf_reserve
@@ -353,8 +353,8 @@ word strbuf_append_zeros
     end
 end
 
-#_strbuf_fill [*, sb:ptr, n:int | byte:byte] -> [* | sb:ptr]
 # Appends n copies of the byte (none for an n of 0 or less).
+[*, sb:ptr, n:int | byte:int] -> [* | sb:ptr]
 word _strbuf_fill
     let n c in
         n 0 <= if ret end
@@ -364,21 +364,21 @@ word _strbuf_fill
     end
 end
 
-#strbuf_pad_to [*, sb:ptr, len:int | byte:byte] -> [* | sb:ptr]
 # Appends copies of the byte until the buffer holds len bytes (nothing
 # when it holds that many already).
+[*, sb:ptr, len:int | byte:int] -> [* | sb:ptr]
 word strbuf_pad_to
     let n c in dup strbuf_len n swap - c _strbuf_fill end
 end
 
-#strbuf_truncate [*, sb:ptr | len:int] -> [* | sb:ptr]
 # Keeps the first len bytes (all of them when it holds fewer).
+[*, sb:ptr | len:int] -> [* | sb:ptr]
 word strbuf_truncate
     over strbuf_len min 0 max over 8 + swap !
 end
 
-#strbuf_insert [*, sb:ptr, pos:int, addr:ptr | len:int] -> [* | sb:ptr]
 # Inserts the bytes at index pos (0 to the length; past it, at the end).
+[*, sb:ptr, pos:int, addr:ptr | len:int] -> [* | sb:ptr]
 word strbuf_insert
     let sb pos a n in
         pos 0 max sb strbuf_len min pos!

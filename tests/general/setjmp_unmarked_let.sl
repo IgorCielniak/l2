@@ -4,8 +4,8 @@
 # the second return sees the local as the code after the first left it.
 import stdlib.sl
 
-#my-set [* | buf] -> [* | flag]
 # 0, and 1 when my-throw comes back to it.
+[* | buf:ptr] -> [* | bool]
 :asm my-set {
     mov rcx, [r12]
     mov rax, [rsp]
@@ -20,7 +20,7 @@ import stdlib.sl
     mov qword [r12], 0
 } ;
 
-#my-throw [* | buf] -> [*]
+[* | buf:ptr] -> [*]
 :asm my-throw {
     mov rcx, [r12]
     mov r12, [rcx + 16]
@@ -32,7 +32,7 @@ import stdlib.sl
     jmp [rcx]
 } ;
 
-#visits [* | buf] -> [* | n]
+[* | buf:ptr] -> [* | n:int]
 word visits
     0
     let buf n in

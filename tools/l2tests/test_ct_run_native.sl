@@ -14,11 +14,11 @@
 import ./tools_support.sl
 import net.sl
 
-#ct-cmd [*, path, path_len, flags | flags_len] -> [* | cmd]
 # The compiler compiling PATH (absolute, or in the scratch directory) with
 # the flags (split at spaces), from the root, with the target's settings,
 # an empty stdin and the build directory t in the scratch directory; not
 # yet run.
+[*, path:ptr, path_len:int, flags:ptr | flags_len:int] -> [* | cmd:ptr]
 word ct-cmd
     let p pn f fn in
         p pn "/" starts_with? not if p pn scratch-path pn! p! end
@@ -27,13 +27,13 @@ word ct-cmd
     end
 end
 
-#ct-run [*, path, path_len, flags | flags_len] -> [*]
 # Runs ct-cmd.
+[*, path:ptr, path_len:int, flags:ptr | flags_len:int] -> [*]
 word ct-run ct-cmd run end
 
-#program-output [*] -> [*, addr | len]
 # The last run's stdout without the compiler's [info] and [ctvm] lines:
 # the program's own output.
+[*] -> [*, addr:ptr | len:int]
 word program-output
     out lines
     let sl in
@@ -48,9 +48,9 @@ word program-output
     end
 end
 
-#argv-program [*] -> [*]
 # Writes prog.sl: main prints CT, argc, its first argument and a line of
 # its stdin, and exits with 7.
+[*] -> [*]
 word argv-program
     "prog.sl" "import stdlib/stdlib.sl
 word main
@@ -105,9 +105,9 @@ word main list-score puti cr sum-all 1 2 3 ; puti cr twice 21 puti cr 0 end
     program-output "30\n6\n42\n" assert-str=
 end
 
-#mmap-prelude [*] -> [*, addr | len]
 # raw_mmap and raw_munmap (the system calls made by :asm words), helper
 # (allocating 64 bytes) and make-list.
+[*] -> [*, addr:ptr | len:int]
 word mmap-prelude
     "import stdlib/stdlib.sl
 :asm raw_mmap {
@@ -134,10 +134,10 @@ word make-list [ 1 2 3 ] end
 "
 end
 
-#leak-case [*, prelude, prelude_len, name, name_len, body, body_len | leaks] -> [*, addr | len]
 # Runs main = BODY (after the prelude, in NAME.sl) with --leak-check.
 # LEAKS: 1 when the check must fail, 0 when it must pass, -1 not checked.
 # Its report (stdout and stderr) is left, to be checked for a fragment.
+[*, prelude:ptr, prelude_len:int, name:ptr, name_len:int, body:ptr, body_len:int | leaks:int] -> [*, addr:ptr | len:int]
 word leak-case
     let pa pn n nn b bn leaks in
         n nn ".sl" str_cat pa pn "word main " str_cat b bn str_cat " 0 end\n" str_cat write-scratch
@@ -206,8 +206,8 @@ test "--leak-check leaves out libc's mappings"
     out "mmap leak check passed: leaked_regions=0 leaked_bytes=0 mmap_calls=0" assert-contains
 end
 
-#fd-prelude [*] -> [*, addr | len]
 # open-file (opens /etc/hostname) and pipe-ends (a pipe's two ends).
+[*] -> [*, addr:ptr | len:int]
 word fd-prelude
     "import stdlib/stdlib.sl\nimport stdlib/linux.sl
 word open-file \"/etc/hostname\" drop 0 0 syscall.open end
@@ -247,9 +247,9 @@ end
 #  examples/http_server_async.sl under --script
 # ---------------------------------------------------------------------------
 
-#free-port [*] -> [* | port]
 # A TCP port of the loopback interface that was free a moment ago (bound
 # to port 0, the kernel's choice, and closed).
+[*] -> [* | port:int]
 word free-port
     INADDR_LOOPBACK 0 1 tcp_listen
     dup 0 < if drop "cannot bind a socket" fail-test -1 end
@@ -262,24 +262,24 @@ word free-port
     end
 end
 
-#send-text [*, fd, addr | len] -> [*]
 # Writes the text to the socket.
+[*, fd:Fd, addr:ptr | len:int] -> [*]
 word send-text write_all ignore end
 
-#recv-all [* | fd] -> [*, addr | len]
 # Reads the socket to its end (the server closes each connection), then
 # closes it.
+[* | fd:Fd] -> [*, addr:ptr | len:int]
 word recv-all dup fd_read_all ignore rot sock_close end
 
-#connect [* | port] -> [* | fd]
 # A connection to 127.0.0.1:PORT (the test fails without one).
+[* | port:int] -> [* | fd:Fd]
 word connect
     INADDR_LOOPBACK swap tcp_connect
     dup 0 < if drop "cannot connect to the server" fail-test -1 end
 end
 
-#request-text [*, port, path | path_len] -> [*, addr | len]
 # A GET request for PATH as Python's http.client writes it.
+[*, port:int, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word request-text
     let port p pn in
         "GET " p pn str_cat " HTTP/1.1\r\nHost: 127.0.0.1:" str_cat port int>s str_cat
@@ -287,9 +287,9 @@ word request-text
     end
 end
 
-#response [*, addr | len] -> [*, addr | len]
 # A response as "STATUS BODY": the status code of its first line and the
 # body after its headers ("" when it has no headers' end).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word response
     let a n in
         a n "\r\n\r\n" index_of
@@ -303,8 +303,8 @@ word response
     end
 end
 
-#request [*, port, path | path_len] -> [*, addr | len]
 # GET PATH from 127.0.0.1:PORT: the response (response's form).
+[*, port:int, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word request
     let port p pn in
         port connect
@@ -313,8 +313,8 @@ word request
     end
 end
 
-#read-line [* | fd] -> [*, addr | len]
 # A line read from the descriptor, without its newline ("" at its end).
+[* | fd:Fd] -> [*, addr:ptr | len:int]
 word read-line
     64 strbuf_new 1 alloc
     let fd sb c in
@@ -376,9 +376,9 @@ test "an async HTTP server runs under --script"
     end
 end
 
-#threads-source [*, body, body_len, then | then_len] -> [*]
 # Writes threads.sl: a compile-time word starts a thread with the body
 # (its argument 7), then the text of then, with the thread's handle.
+[*, body:ptr, body_len:int, then:ptr | then_len:int] -> [*]
 word threads-source
     let b bn t tn in
         "import stdlib/stdlib.sl\nimport stdlib/threads.sl\nimport stdlib/except.sl\nimport stdlib/time.sl\nword up 1 + up 1 + end\nnoinline\nword work "

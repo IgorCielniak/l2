@@ -1,8 +1,8 @@
 import stdlib.sl
 import str.sl
 
-#put_fields_rev [* | sl] -> [*]
 # Prints the list's strings last first, a line each, and frees the list.
+[* | sl:ptr] -> [*]
 word put_fields_rev
     dup strlist_len for dup r@ 1 - strlist_get puts end strlist_free
 end

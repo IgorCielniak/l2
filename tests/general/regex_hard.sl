@@ -9,7 +9,7 @@ import arr.sl
 # the choices that failed are not taken again.  Each search is made over the
 # text and over pieces of it.
 
-#show [* | re:ptr] -> [*]
+[* | re:ptr] -> [*]
 word show
     let re in
         re regex_groups for g in
@@ -38,8 +38,8 @@ word t
     end
 end
 
-#many [*, text:ptr, len:int, n:int, end:ptr, end_len:int, pattern:ptr | pattern_len:int] -> [*]
 # Searches for the pattern in the text n times over and the end.
+[*, text:ptr, len:int, n:int, end:ptr, end_len:int, pattern:ptr | pattern_len:int] -> [*]
 word many
     let s:str n e:str p:str in
         n s nip * e nip + 1 + strbuf_new

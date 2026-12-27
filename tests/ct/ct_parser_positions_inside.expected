@@ -1,4 +1,4 @@
-]|->|[|*|||n:rax|]|{|mov rax, 7
+[|*|||n:int:rax|]|:asm|seven|{|mov rax, 7
 |}|;|word|asm-body|seven|
 7
 24

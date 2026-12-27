@@ -5,11 +5,11 @@ import except.sl
 # before the catch part; try ... finally runs its finally part either way
 # and throws a pending error again at its end.
 
-#close-a [*] -> [*]
+[*] -> [*]
 word close-a "close a" puts end
-#close-b [*] -> [*]
+[*] -> [*]
 word close-b "close b" puts end
-#close-c [*] -> [*]
+[*] -> [*]
 word close-c "close c" puts end
 
 word leaf
@@ -28,7 +28,7 @@ word quiet
     "quiet body" puts
 end
 
-#guarded [*] -> [*]
+[*] -> [*]
 word guarded
     try
         middle

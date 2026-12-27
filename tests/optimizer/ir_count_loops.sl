@@ -4,19 +4,19 @@ import stdlib.sl
 # above 0, so its test is the count's != 0 (the flags of the decrement);
 # loops that change the count otherwise, or start it lower, keep > 0.
 
-#sum_to [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word sum_to 0 swap for r@ + end end noinline
 
 # the count read and set again in the body: a step of 2, past 0
-#odd_steps [* | n] -> [* | k]
+[* | n:int] -> [* | k:any]
 word odd_steps 0 swap for 1 + r> 1 - >r end end noinline
 
 # the count set to a negative number in the body: the loop ends
-#reset [* | n] -> [* | k]
+[* | n:int] -> [* | k:any]
 word reset 0 swap for 1 + r@ 3 == if r> drop -5 >r end end end noinline
 
 # a while loop counting down from any number, tested > 0
-#down [* | n] -> [* | k]
+[* | n:int] -> [* | k:any]
 word down 0 swap while dup 0 > do 1 - swap 1 + swap end drop end noinline
 
 word main

@@ -12,7 +12,7 @@ extern long labs(long n)
 extern void* signal(int sig, void* handler)
 extern int raise(int sig)
 
-# qsort's comparison: [*, a_ptr | b_ptr] -> [* | order]
+# qsort's comparison: [*, a_ptr:any | b_ptr:any] -> [* | order:any]
 word cmp_longs @ swap @ swap - end
 callback int cmp_longs(const void* a, const void* b)
 

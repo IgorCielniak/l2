@@ -32,9 +32,9 @@ const TIOCSCTTY 21518
 const TIOCSPTLCK 1074025521
 const TIOCGPTN 2147767344
 
-#pty_open [*] -> [*, master:Fd | slave:Fd]
 # A new pseudo-terminal's two descriptors (close-on-exec), or 0 and a
 # negative errno.
+[*] -> [*, master:Fd | slave:Fd]
 word pty_open
     "/dev/ptmx" O_RDWR O_NOCTTY bor O_CLOEXEC bor 0 open_file
     dup 0 < if 0 swap ret end
@@ -51,9 +51,9 @@ word pty_open
 end
 must-use
 
-#pty_resize [*, fd:Fd, rows:int | cols:int] -> [* | res:int]
 # Sets the size of the pseudo-terminal (either descriptor); the program on
 # it gets SIGWINCH.  0 or a negative errno.
+[*, fd:Fd, rows:int | cols:int] -> [* | res:int]
 word pty_resize
     0 let fd rows cols ws in
         # struct winsize: rows, cols, then two unused 16-bit fields
@@ -62,8 +62,8 @@ word pty_resize
     end
 end
 
-#pty_size [* | fd:Fd] -> [*, rows:int | cols:int]
 # The size of the pseudo-terminal (or terminal), or 0 0.
+[* | fd:Fd] -> [*, rows:int | cols:int]
 word pty_size
     0 let fd ws in
         fd TIOCGWINSZ &ws syscall.ioctl 0 == if
@@ -74,11 +74,11 @@ word pty_size
     end
 end
 
-#pty_spawn [*, cmd:ptr, rows:int | cols:int] -> [*, pid:Pid | master:Fd]
 # Starts the command (process.sl's cmd_new ...) on a new pseudo-terminal
 # of the size: its pid (wait for it with wait_code) and the master, or 0
 # and a negative errno.  The command's environment, working directory
 # and time limit count; its stdin text does not (write to the master).
+[*, cmd:ptr, rows:int | cols:int] -> [*, pid:Pid | master:Fd]
 word pty_spawn
     let cmd rows cols in
         pty_open ?ret
@@ -116,10 +116,10 @@ word pty_spawn
 end
 must-use
 
-#pty_read_all [*, fd:Fd | ms:int] -> [*, own addr:ptr | len:int]
 # What the master reads until the program's side closes (EIO), or ms
 # milliseconds pass with nothing to read (-1: no limit), as a new string
 # (free it with str_free).
+[*, fd:Fd | ms:int] -> [*, own addr:ptr | len:int]
 word pty_read_all
     let fd ms in
         256 strbuf_new

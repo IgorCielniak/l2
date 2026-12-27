@@ -34,13 +34,13 @@ global t_targets   # the compilers whose matrix runs (a string list: l2s)
 global t_pass      # the options passed to the matrix (a string list)
 global t_build     # 0 for --no-build
 
-#root-path [*, addr | len] -> [*, addr | len]
 # A path in the repository (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word root-path t_root @ t_root_n @ 2swap path_join end
 
-#set-paths [*] -> [*]
 # This program's file and the repository: the directory above its own
 # (bin/test), or the current one when that has no tools/testsuite.sl.
+[*] -> [*]
 word set-paths
     "/proc/self/exe" realpath
     if
@@ -52,9 +52,9 @@ word set-paths
     t_root_n! t_root!
 end
 
-#newest-stdlib [*] -> [* | ns]
 # The modification time of the newest stdlib/*.sl, in nanoseconds (0
 # without any).
+[*] -> [* | ns:int]
 word newest-stdlib
     "stdlib" root-path listdir
     dup 0 < if drop 0 ret end
@@ -74,9 +74,9 @@ word newest-stdlib
     end
 end
 
-#stale? [*] -> [* | flag]
 # Whether tools/testsuite.sl, a stdlib file or selfhost/l2s is newer than
 # this program.
+[*] -> [* | bool]
 word stale?
     t_exe @ t_exe_n @ file_mtime_ns
     let built in
@@ -86,16 +86,16 @@ word stale?
     end
 end
 
-#generation [*] -> [* | n]
 # How many times this run has compiled itself already (L2_TEST_REBUILT).
+[*] -> [* | n:int]
 word generation
     "L2_TEST_REBUILT" getenv not if 2drop 0 ret end
     parse_int not if drop 0 end
 end
 
-#rerun [* | n] -> [*]
 # Runs this program again (its new build), with the same arguments and
 # L2_TEST_REBUILT set to N; returns only when it cannot, exiting 1.
+[* | n:int] -> [*]
 word rerun
     let n in
         t_exe @ t_exe_n @ cmd_new
@@ -109,10 +109,10 @@ word rerun
     end
 end
 
-#rebuild-self [*] -> [*]
 # When the program is older than its sources: compiles itself again with
 # selfhost/l2s into its own path and runs the new program.  Exits 1 when the
 # compile fails; does nothing more after two rebuilds in a row.
+[*] -> [*]
 word rebuild-self
     "selfhost/l2s" root-path is_file? not if ret end
     stale? not if ret end
@@ -137,7 +137,7 @@ word rebuild-self
     end
 end
 
-#usage [*] -> [*]
+[*] -> [*]
 word usage
     "usage: bin/test [--target l2s] [--no-build] [MATRIX OPTIONS]" puts
     "  --target l2s the compiler whose matrix runs: l2s, the only one" puts
@@ -145,8 +145,8 @@ word usage
     "  -j N, --only TEXT, --changed, --no-cache, --timeout S, --list, -v: the matrix's (build/l2matrix --help)" puts
 end
 
-#set-target [*, addr | len] -> [*]
 # --target's value: l2s.  Exits 2 for another.
+[*, addr:ptr | len:int] -> [*]
 word set-target
     let ta tn in
         ta tn "l2s" streq not if
@@ -156,8 +156,8 @@ word set-target
     end
 end
 
-#parse-args [*] -> [*]
 # This program's options taken out; the others kept for the matrix.
+[*] -> [*]
 word parse-args
     1 t_build!
     strlist_new t_pass!
@@ -184,15 +184,15 @@ word parse-args
     end
 end
 
-#build [*] -> [*]
 # ./build.sh, with its output; exits 1 when it fails.
+[*] -> [*]
 word build
     "build.sh" root-path cmd_new t_root @ t_root_n @ cmd_cwd
     cmd_run 0 != if "test: ./build.sh failed" eputs 1 exit end
 end
 
-#run-matrix [*, target | target_len] -> [* | code]
 # The matrix for the compiler, with the passed options: its exit status.
+[*, target:ptr | target_len:int] -> [* | code:int]
 word run-matrix
     let ta tn in
         cr

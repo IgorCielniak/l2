@@ -52,9 +52,9 @@ word main
 end
 "
 
-#l2db [*, args, args_len, commands | commands_len] -> [*]
 # Runs l2db --ct in the scratch directory: the compiler under test with the
 # arguments (split at spaces), the commands as its input.
+[*, args:ptr, args_len:int, commands:ptr | commands_len:int] -> [*]
 word l2db
     let a an c cn in
         __db_tool "l2db" _sup_tool dup strlen cmd_new "--ct" cmd_arg compiler-path cmd_arg a an args
@@ -62,8 +62,8 @@ word l2db
     end
 end
 
-#stepped [*, source, source_len, commands | commands_len] -> [*]
 # The commands on the source, as p.sl.
+[*, source:ptr, source_len:int, commands:ptr | commands_len:int] -> [*]
 word stepped
     let s sn c cn in
         "p.sl" s sn write-scratch 2drop
@@ -255,8 +255,8 @@ global g_db
 global g_line               # the answer read last (a new string)
 global g_linen
 
-#ctl-start [*] -> [*]
 # l2db --ct --control on the scratch directory's p.sl.
+[*] -> [*]
 word ctl-start
     open_pipe open_pipe
     let r1 w1 r2 w2 in
@@ -270,12 +270,12 @@ word ctl-start
     end
 end
 
-#ctl [*, addr | len] -> [*]
 # A command's line sent.
+[*, addr:ptr | len:int] -> [*]
 word ctl g_cmds @ -rot "\n" str_cat write_all ignore end
 
-#answer [*] -> [*]
 # The next answer read ("" at the end, or after 20 seconds without one).
+[*] -> [*]
 word answer
     256 strbuf_new
     begin
@@ -287,10 +287,11 @@ word answer
     strbuf_detach g_linen! g_line!
 end
 
+[*] -> [*, any | any]
 word got g_line @ g_linen @ end
 
-#at-json [*, path | path_len] -> [* | node]
 # The answer's member at the path (names and numbers with dots; 0: none).
+[*, path:ptr | path_len:int] -> [* | node:ptr]
 word at-json
     46 split_char got json_parse
     let sl node in
@@ -302,8 +303,8 @@ word at-json
     end
 end
 
-#ctl-end [*] -> [*]
 # The commands' end: the debugger ends.
+[*] -> [*]
 word ctl-end
     g_cmds @ syscall.close drop
     g_db @ wait_code ignore

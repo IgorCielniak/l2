@@ -23,10 +23,10 @@ import stdlib.sl
 import str.sl
 import law.sl
 
-#twice [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word twice 2 * end
 
-#half [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word half 2 / end
 
 law $x 0 + => $x
@@ -69,7 +69,7 @@ law is used from the moment it is written, so run the tests before you trust it.
 ```text
 law LEFT => RIGHT
 law [INPUTS] LEFT => RIGHT
-law [INPUTS] -> [OUTPUTS] LEFT => RIGHT
+law [* | INPUTS] -> [* | OUTPUTS] LEFT => RIGHT
 trusted-law ...
 ```
 
@@ -88,8 +88,8 @@ which changes the source, writes its holes like this too.)
 
 The same hole twice on the left is the same value twice: `law $x $x - => 0`.
 
-The kinds of the inputs come from the effect comments of the words. When these do not say
-enough, write them: `law [* | s:str] 2dup 2drop =>`.
+The kinds of the inputs come from the effects of the words. When these do not say
+enough, write them: `law [s:str] 2dup 2drop =>`.
 
 ## Where a law is used
 
@@ -147,7 +147,7 @@ warning[law-untested]: the law is not used, because nothing can test it: `addr` 
 Write the inputs' kinds, or `trusted-law` when you know that it is right. It is used then, and
 `l2 test` prints `SKIP`, or tests it when it can.
 
-`law [* | b:byte] 255 band =>` is right for a byte only, but `255 band` takes any number, and
+`law [b:int] 255 band =>` is right for a byte only, but `255 band` takes any number, and
 the place where it is used does not tell which it has. That is `warning[law-narrow]`: put
 what makes it a byte on the left (`law 255 band 255 band => 255 band`), or trust it.
 

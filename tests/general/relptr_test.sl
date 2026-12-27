@@ -6,7 +6,7 @@ import fs.sl
 import gvars.sl
 import relptr.sl
 
-kind Fd int
+type Fd int
 struct Item field a i32 field b f32 end
 relative struct Label field text rel str field n i64 end
 relative struct Node
@@ -32,7 +32,7 @@ relative struct Ring field next rel Ring field v i64 end
 word show puti " " write_buf end
 word name_of let n:Node in n.label.text@ write_buf " " write_buf end end
 
-#fill [* | b:RelBlock] -> [* | root:Node]
+[* | b:RelBlock] -> [* | root:Node]
 word fill
     let b in
         b Node.new_in b Node.new_in b Late.new_in let n:Node m:Node late:Late in
@@ -59,7 +59,7 @@ word fill
     end
 end
 
-#read_it [* | n:Node] -> [*]
+[* | n:Node] -> [*]
 word read_it
     let n:Node in
         n.id@ show n.left@ Node.id@ show n.left@ Node.right@ Node.id@ show n.right@ n == show n.left@ Node.left@ show
@@ -73,10 +73,10 @@ word read_it
     end
 end
 
-#refused [* | m:RelFile] -> [*]
+[* | m:RelFile] -> [*]
 word refused dup rel_error puts rel_close end
 
-#files [*, b:RelBlock | root:Node] -> [*]
+[*, b:RelBlock | root:Node] -> [*]
 word files
     "/tmp/relptr_test." temp_file syscall.close drop let b root path:str in
         b root 3 path Node.save puti cr
@@ -109,7 +109,7 @@ word files
     end
 end
 
-#rings [* | b:RelBlock] -> [*]
+[* | b:RelBlock] -> [*]
 word rings
     let b in
         b Ring.new_in b Ring.new_in let r:Ring q:Ring in
@@ -120,12 +120,12 @@ word rings
 end
 
 global seed
-#random [* | n:int] -> [* | x:int]
+[* | n:int] -> [* | int]
 word random seed @ 25214903917 * 11 + 0xffffffffffff band dup seed! 16 shr swap % end
 wrapping
 
-#reach [*, n:Node | deep:int] -> [* | sum:int]
 # Reads all that can be reached in a few steps.
+[*, n:Node | deep:int] -> [* | sum:int]
 word reach
     0 let n:Node deep sum in
         n not deep 0 == or if 0 ret end
@@ -141,9 +141,9 @@ word reach
 end
 wrapping
 
-#damaged [*, addr:ptr | len:int] -> [*]
 # The file with some bytes changed, at the end of a page nothing follows:
 # what the check lets through is read without a fault.
+[*, addr:ptr | len:int] -> [*]
 word damaged
     let a n in
         n 4095 + -4096 band let room in

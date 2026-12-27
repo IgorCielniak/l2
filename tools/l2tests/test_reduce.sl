@@ -31,8 +31,8 @@ before-all
     err "--unsafe" contains? if "--unsafe " g_free_n! g_free! end
 end
 
-#reduce [*, args:str] -> [*]
 # l2 reduce run in the scratch folder; the program there is as before.
+[* | args:str] -> [*]
 word reduce
     let a:str in
         "selfhost/l2s" root-path "the compiler the tool is built by" require
@@ -40,16 +40,16 @@ word reduce
     end
 end
 
-#program [* | text:str] -> [*]
+[* | text:str] -> [*]
 word program let t:str in "p.sl" "import stdlib.sl\n" t str_cat write-scratch 2drop end end
 
-#other-words [*] -> [* | s:str]
 # Words that have nothing to do with what fails.
+[*] -> [* | s:str]
 word other-words
     "import str.sl
-#twice [* | n] -> [* | m]
+[* | n:int] -> [* | m:any]
 word twice 2 * end
-#lengths [*, a:str, b:str] -> [* | n]
+[*, a:str | b:str] -> [* | n:int]
 word lengths let a:str b:str in a.len b.len + end end
 word table
     5 for i in
@@ -75,7 +75,7 @@ end
 
 @timeout 300000
 test "a crash: the signal and the word stay"
-    other-words "#second [* | p] -> [* | x]
+    other-words "[* | p:any] -> [* | any]
 word second dup 100 > if 8 + @ else 1000 / @ end end
 word main
     table
@@ -94,7 +94,7 @@ end
 @timeout 300000
 test "a hang: it works without an end"
     # (short: each program that still hangs takes its second)
-    "#upwards [* | n] -> [* | m]
+    "[* | n:int] -> [* | m:any]
 word upwards let n in while n 0 >= do n 1 + 1000 % n! end n end end
 word main \"table\" puts 3 upwards puti 0 end
 " program
@@ -107,7 +107,7 @@ end
 
 @timeout 300000
 test "a hang: it waits for ever, which is another reason"
-    other-words "#for_ever [*] -> [*]
+    other-words "[*] -> [*]
 word for_ever begin syscall.pause drop again end
 word main table for_ever 0 end
 " str_cat program
@@ -282,8 +282,8 @@ end
 global g_want       # what the text must have
 global g_want_n
 
-#has-want? [* | text:str] -> [* | flag]
 # Each of the words, and as many `end`s as there are blocks.
+[* | text:str] -> [* | bool]
 word has-want?
     let t:str in
         g_want @ g_want_n @ split_ws let l in
@@ -293,7 +293,7 @@ word has-want?
     end
 end
 
-#smallest [*, text:str | want:str] -> [* | s:str]
+[*, text:str | want:str] -> [* | s:str]
 word smallest
     g_want_n! g_want!
     let t:str in
@@ -307,7 +307,7 @@ test-each "what is cut"
     # (a statement goes, and what is around one)
     ( "word main 1 puti 2 let a in a if \"yes\" puts else \"no\" puts end end 0 end\n" "\"no\"" "\"no\"\n" )
     # (an :asm body by its lines)
-    ( ":asm f [*] -> [*] {\n    nop\n    mov rax, 1\n    ret_like\n    xor rcx, rcx\n}\n;\nword main f end\n" "asm rax" ":asm * { mov rax, 1\n}\n" )
+    ( "[*] -> [*]\n:asm f {\n    nop\n    mov rax, 1\n    ret_like\n    xor rcx, rcx\n}\n;\nword main f end\n" "asm rax" ":asm f { mov rax, 1\n}\n" )
     # (numbers and strings)
     ( "word main \"a long string here\" puts 12345 puti end\n" "string" "\"string\"\n" )
     let text:str want:str least:str in
@@ -324,5 +324,5 @@ test "names get short, but for those that must stay"
     end
 end
 
-#helped? [* | text:str] -> [* | flag]
+[* | text:str] -> [* | bool]
 word helped? let t:str in t "word helper let " contains? t " + end" contains? and t "helper puti" contains? and end end

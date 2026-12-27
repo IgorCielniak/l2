@@ -5,8 +5,8 @@ import stdlib.sl
 import ./support.sl
 import fs.sl
 
-#compile [* | text:str] -> [*]
 # A program compiled (its first import given): it does not.
+[* | text:str] -> [*]
 word compile
     let t n in
         "p.sl" "import stdlib.sl\n" t n str_cat write-scratch 2drop
@@ -14,15 +14,15 @@ word compile
     end
 end
 
-#says [*, text:str | help:str] -> [*]
 # The program's error has the help.
+[*, text:str | help:str] -> [*]
 word says let t n h m in t n compile out+err h m assert-contains end end
 
-#silent [* | text:str] -> [*]
 # The program's error names no import.
+[* | text:str] -> [*]
 word silent compile code 0 assert!= out+err "add `import" assert-not-contains end
 
-#in-main [* | code:str] -> [* | text:str]
+[* | code:str] -> [* | text:str]
 word in-main "word main " 2swap str_cat " 0 end\n" str_cat end
 
 test "a word, a name with a parenthesis, a pointer"
@@ -34,7 +34,7 @@ end
 test "what libraries make definitions with"
     "global x\nword main 0 end\n" "'global' is defined in gvars.sl: add `import gvars.sl`" says
     "make Ps Soa(P)\nword main 0 end\n" "'make' is defined in template.sl: add `import template.sl`" says
-    "hook h [* | n:int] -> [*]\nword main 0 end\n" "'hook' is defined in hook.sl: add `import hook.sl`" says
+    "[* | n:int] -> [*]\nhook h\nword main 0 end\n" "'hook' is defined in hook.sl: add `import hook.sl`" says
     "law $x 0 + => $x\nword main 0 end\n" "'law' is defined in law.sl: add `import law.sl`" says
     "type-info\nword main 0 end\n" "'type-info' is defined in typeinfo.sl: add `import typeinfo.sl`" says
 end
@@ -57,8 +57,8 @@ end
 test "kinds and types"
     "let d:Dec in d drop end" in-main "'Dec' is defined in decimal.sl: add `import decimal.sl`" says
     "struct A field d Dec end\nword main 0 end\n" "'Dec' is defined in decimal.sl: add `import decimal.sl`" says
-    "#f [* | d:Dec] -> [*]\nword f drop end\nword main 0 end\n" compile
-    out+err "warning[warning-kinds]" assert-contains
+    "[* | d:Dec] -> [*]\nword f drop end\nword main 0 end\n" compile
+    out+err "error[effect-wrong]: 'Dec' is no type" assert-contains
     out+err "'Dec' is defined in decimal.sl: add `import decimal.sl`" assert-contains
 end
 
@@ -116,8 +116,8 @@ test "eval"
     out+err "'Dec' is defined in decimal.sl: add `import decimal.sl`" assert-contains
 end
 
-#first-word [* | text:str] -> [* | name:str]
 # The first public word a file defines at the start of a line ("" for none).
+[* | text:str] -> [* | name:str]
 word first-word
     let t n in
         n 0 while 2dup > do

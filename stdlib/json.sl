@@ -79,19 +79,19 @@ const JSON_ARRAY 5
 const JSON_OBJECT 6
 const JSON_MAX_DEPTH 512
 
-#__json_emit_data [*] -> [*]
 # The report of the last parse: offset, line, column, message address and
 # length.
+[*] -> [*]
 word __json_emit_data
 end
 immediate compile-only
 
 __json_emit_data
 
-#__json_err [*] -> [* | addr:ptr]
 # The address of the last parse's report: offset, line, column, message
 # address and message length.
-:asm __json_err [*] -> [* | addr:ptr:rax] {
+[*] -> [* | addr:ptr:rax]
+:asm __json_err {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
@@ -103,15 +103,15 @@ __json_emit_data
 
 # ── Nodes ─────────────────────────────────────────────────────
 
-#__json_node [*, type:int | value] -> [* | node:ptr]
 # A new node of the given type, value in its first value cell, with no
 # text length or items.
+[*, type:int | value:any] -> [* | node:ptr]
 word __json_node
     32 __json_node_sized
 end
 
-#__json_node_sized [*, type:int, value | size:int] -> [* | node:ptr]
 # __json_node of size bytes (an object's are 48: its arena and its member index).
+[*, type:int, value:any | size:int] -> [* | node:ptr]
 word __json_node_sized
     halloc let t v n in
         n t !
@@ -122,9 +122,9 @@ word __json_node_sized
     end
 end
 
-#__json_text_node [*, type:int, addr:ptr | len:int] -> [* | node:ptr]
 # A string or number node from the heap holding a copy of the bytes (in
 # the node's own memory).
+[*, type:int, addr:ptr | len:int] -> [* | node:ptr]
 word __json_text_node
     let t p k in
         k 33 + halloc
@@ -136,8 +136,8 @@ word __json_text_node
     end
 end
 
-#__json_copy [*, addr:ptr | len:int] -> [* | copy:ptr]
 # A NUL-terminated copy of the bytes.
+[*, addr:ptr | len:int] -> [* | copy:ptr]
 word __json_copy
     dup 1 + halloc
     dup 2swap let d p n in
@@ -145,26 +145,26 @@ word __json_copy
     end
 end
 
-#json_type [* | node:ptr] -> [* | type:int]
 # The node's type, -1 for 0.
+[* | node:ptr] -> [* | type:int]
 word json_type
     dup 0 == if drop -1 else @ 255 band end
 end
 
-#json_int [* | node:ptr] -> [* | n:int]
 # A JSON_INT's value (a JSON_BOOL's 0 or 1), else 0.
+[* | node:ptr] -> [* | n:int]
 word json_int
     dup json_type is? [JSON_INT | JSON_BOOL] if 8 + @ else drop 0 end
 end
 
-#json_bool [* | node:ptr] -> [* | flag:flag]
 # 1 for true, else 0.
+[* | node:ptr] -> [* | bool]
 word json_bool
     dup json_type JSON_BOOL == if 8 + @ else drop 0 end
 end
 
-#json_str [* | node:ptr] -> [*, addr:ptr | len:int]
 # A JSON_STRING's decoded text or a JSON_NUMBER's text, else 0 0.
+[* | node:ptr] -> [*, addr:ptr | len:int]
 word json_str
     dup json_type is? [JSON_STRING | JSON_NUMBER] if
         dup 8 + @ swap 16 + @
@@ -173,15 +173,15 @@ word json_str
     end
 end
 
-#json_len [* | node:ptr] -> [* | n:int]
 # The number of items of an array or members of an object, else 0.
+[* | node:ptr] -> [* | n:int]
 word json_len
     dup json_type is? [JSON_ARRAY | JSON_OBJECT] if 16 + @ else drop 0 end
 end
 
-#json_at [*, node:ptr | i:int] -> [* | node:ptr]
 # Item i of an array, or the value of member i of an object; 0 when i is
 # out of range.
+[*, node:ptr | i:int] -> [* | node:ptr]
 word json_at
     let n i in
         i 0 < i n json_len >= or if
@@ -196,8 +196,8 @@ word json_at
     end
 end
 
-#json_key_at [*, node:ptr | i:int] -> [*, addr:ptr | len:int]
 # The key of member i of an object (0 0 when there is none).
+[*, node:ptr | i:int] -> [*, addr:ptr | len:int]
 word json_key_at
     let n i in
         n json_type JSON_OBJECT == i 0 >= and i n json_len < and if
@@ -208,9 +208,9 @@ word json_key_at
     end
 end
 
-#__json_hash [*, addr:ptr | len:int] -> [* | hash:int]
 # The key's hash (FNV-1a, its bits mixed).
-:asm __json_hash [*, addr:ptr:rsi | len:int:rcx] -> [* | hash:int:rax] {
+[*, addr:ptr:rsi | len:int:rcx] -> [* | hash:int:rax]
+:asm __json_hash {
     mov rax, 0xcbf29ce484222325
     mov rdx, 0x100000001b3
     test rcx, rcx
@@ -234,8 +234,8 @@ end
 # of 2) and then that many slots, each 0 or a member's number + 1, linear probing.  The table is
 # from the object's arena, or the heap.
 
-#__json_ialloc [*, o:ptr | bytes:int] -> [* | addr:ptr]
 # Zeroed memory for an object's index.
+[*, o:ptr | bytes:int] -> [* | addr:ptr]
 word __json_ialloc
     let o b in
         o @ 256 band if o 32 + @ b arena_alloc else b halloc end
@@ -243,8 +243,8 @@ word __json_ialloc
     end
 end
 
-#__json_ifree [* | o:ptr] -> [*]
 # Forgets an object's index (a heap one is freed).
+[* | o:ptr] -> [*]
 word __json_ifree
     let o in
         o 40 + @ dup 0 != o @ 256 band 0 == and if hfree else drop end
@@ -252,8 +252,8 @@ word __json_ifree
     end
 end
 
-#__json_ix_put [*, table:ptr, o:ptr | i:int] -> [*]
 # Puts member i in the table (its key is not looked for first).
+[*, table:ptr, o:ptr | i:int] -> [*]
 word __json_ix_put
     let tb o i in
         o 8 + @ i 24 * + dup @ swap 8 + @ __json_hash
@@ -263,8 +263,8 @@ word __json_ix_put
     end
 end
 
-#__json_ix_get [*, o:ptr, addr:ptr | len:int] -> [* | item:ptr]
 # The first member of the object with the key through its index, or 0.
+[*, o:ptr, addr:ptr | len:int] -> [* | item:ptr]
 word __json_ix_get
     let o p k in
         o 40 + @ let tb in
@@ -283,8 +283,8 @@ word __json_ix_get
     end
 end
 
-#__json_ix_build [* | o:ptr] -> [*]
 # Makes the object's index (of a key that repeats, its first member).
+[* | o:ptr] -> [*]
 word __json_ix_build
     let o in
         o 16 + @ 2 * 16 max 16
@@ -304,8 +304,8 @@ word __json_ix_build
     end
 end
 
-#__json_find [*, node:ptr, addr:ptr | len:int] -> [* | item:ptr]
 # The object item with the key, or 0.
+[*, node:ptr, addr:ptr | len:int] -> [* | item:ptr]
 word __json_find
     let n p k in
         n json_type JSON_OBJECT == if
@@ -329,17 +329,17 @@ word __json_find
     end
 end
 
-#json_get [*, node:ptr, addr:ptr | len:int] -> [* | node:ptr]
 # The value of an object's member with that key (the first, when the key
 # repeats), or 0.
+[*, node:ptr, addr:ptr | len:int] -> [* | node:ptr]
 word json_get
     __json_find dup 0 != if 16 + @ end
 end
 
-#json_free [* | node:ptr] -> [*]
 # Frees a node and everything it holds (0 is ignored); of a node in an
 # arena, only what it holds from the heap, an array or object then left
 # empty (so freeing the root later does not free those twice).
+[* | node:ptr] -> [*]
 word json_free
     dup 0 == if
         drop
@@ -378,41 +378,41 @@ end
 
 # ── Building ──────────────────────────────────────────────────
 
-#json_new_null [*] -> [* | own node:ptr]
 # A new null node (free it with json_free, unless an array or object
 # takes it).
+[*] -> [* | own node:ptr]
 word json_new_null JSON_NULL 0 __json_node end
 must-use
 
-#json_new_bool [* | flag:flag] -> [* | own node:ptr]
 # A new boolean node: true when flag is nonzero.
+[* | bool] -> [* | own node:ptr]
 word json_new_bool 0 != JSON_BOOL swap __json_node end
 must-use
 
-#json_new_int [* | n:int] -> [* | own node:ptr]
 # A new integer node holding n.
+[* | n:int] -> [* | own node:ptr]
 word json_new_int JSON_INT swap __json_node end
 must-use
 
-#json_new_str [*, addr:ptr | len:int] -> [* | own node:ptr]
 # A string node holding a copy of the bytes.
+[*, addr:ptr | len:int] -> [* | own node:ptr]
 word json_new_str
     JSON_STRING -rot __json_text_node
 end
 must-use
 
-#json_new_array [*] -> [* | own node:ptr]
 # A new, empty array node.
+[*] -> [* | own node:ptr]
 word json_new_array JSON_ARRAY 0 __json_node end
 must-use
 
-#json_new_object [*] -> [* | own node:ptr]
 # A new, empty object node.
+[*] -> [* | own node:ptr]
 word json_new_object JSON_OBJECT 0 48 __json_node_sized dup 40 + 0 ! end
 must-use
 
-#__json_reserve [*, node:ptr | item_size:int] -> [*]
 # Room for one more item (from the node's arena, for a node in one).
+[*, node:ptr | item_size:int] -> [*]
 word __json_reserve
     let n sz in
         n 16 + @ n 24 + @ == if
@@ -429,9 +429,9 @@ word __json_reserve
     end
 end
 
-#json_push [*, array:ptr | own value:ptr] -> [* | array:ptr]
 # Appends a node to an array, which then owns it (to anything but an
 # array, nothing is appended: the value stays the caller's).
+[*, array:ptr | own value:ptr] -> [* | array:ptr]
 word json_push
     let a v in
         a json_type JSON_ARRAY == if
@@ -443,8 +443,8 @@ word json_push
     end
 end
 
-#__json_add_member [*, object:ptr, key_addr:ptr, key_len:int | value:ptr] -> [*]
 # Appends a member; the object takes the key buffer as it is.
+[*, object:ptr, key_addr:ptr, key_len:int | value:ptr] -> [*]
 word __json_add_member
     let o p k v in
         o 24 __json_reserve
@@ -465,11 +465,11 @@ word __json_add_member
     end
 end
 
-#json_set [*, object:ptr, key_addr:ptr, key_len:int | own value:ptr] -> [* | object:ptr]
 # Sets a member: replaces (and frees) the value of the key when it is
 # there (unless it is the value given), else appends the member with a copy
 # of the key (to anything but an object, nothing is set: the value stays
 # the caller's).
+[*, object:ptr, key_addr:ptr, key_len:int | own value:ptr] -> [* | object:ptr]
 word json_set
     let o p k v in
         o json_type JSON_OBJECT == if
@@ -499,14 +499,14 @@ end
 # The items of the arrays and objects being parsed are kept on the item
 # stack, each one's moved to memory of the exact size when it closes.
 
-#__json_alloc [*, ps:ptr | size:int] -> [* | addr:ptr]
 # Memory from the parse's arena (it goes with the arena).
+[*, ps:ptr | size:int] -> [* | addr:ptr]
 word __json_alloc swap 56 + @ swap arena_alloc end
 
-#__json_new [*, ps:ptr, extra:int, type:int | value] -> [* | node:ptr]
 # A node of the parse's (extra bytes more, after its 32), value in its
 # first value cell, with no text length or items; an array or object in
 # an arena keeps the arena.
+[*, ps:ptr, extra:int, type:int | value:any] -> [* | node:ptr]
 word __json_new
     let ps x t v in
         t 256 bor
@@ -523,8 +523,8 @@ word __json_new
     end
 end
 
-#__json_sgrow [* | ps:ptr] -> [*]
 # Doubles the item stack.
+[* | ps:ptr] -> [*]
 word __json_sgrow
     let ps in
         ps 80 + @ 2 * halloc
@@ -535,17 +535,17 @@ word __json_sgrow
     end
 end
 
-#__json_spush [*, ps:ptr | cell] -> [*]
 # Pushes a cell on the item stack.
+[*, ps:ptr | cell:any] -> [*]
 word __json_spush
     over 72 + @ 2 pick 80 + @ == if over __json_sgrow end
     over dup 64 + @ swap 72 + @ + swap !
     72 + dup @ 8 + !
 end
 
-#__json_close [*, ps:ptr, start:ptr, type:int | item_size:int] -> [* | node:ptr]
 # An array or object node holding the items on the item stack from start
 # (a size it had), which it then leaves.
+[*, ps:ptr, start:ptr, type:int | item_size:int] -> [* | node:ptr]
 word __json_close
     let ps start t isz in
         ps 72 + @ start - let bytes in
@@ -562,22 +562,22 @@ word __json_close
     end
 end
 
-#__json_drop_items [*, ps:ptr | start:ptr] -> [*]
 # Leaves the items on the item stack from start (they are in the arena).
+[*, ps:ptr | start:ptr] -> [*]
 word __json_drop_items swap 72 + swap ! end
 
-#__json_peek [* | ps:ptr] -> [* | byte:byte]
 # The byte at the position, -1 at the end.
+[* | ps:ptr] -> [* | byte:int]
 word __json_peek
     dup 16 + @ swap 8 + @ over > if u8@ else drop -1 end
 end
 
-#__json_advance [* | ps:ptr] -> [*]
 # Moves the parse position one byte forward.
+[* | ps:ptr] -> [*]
 word __json_advance 16 + dup @ 1 + ! end
 
-#__json_fail [*, ps:ptr, msg_addr:ptr | msg_len:int] -> [*]
 # Records an error at the position, unless one was recorded already.
+[*, ps:ptr, msg_addr:ptr | msg_len:int] -> [*]
 word __json_fail
     let ps m k in
         ps 24 + @ 0 == if
@@ -588,9 +588,9 @@ word __json_fail
     end
 end
 
-#__json_skip_ws [* | ps:ptr] -> [*]
 # Moves the position past spaces, tabs, newlines and carriage returns.
-:asm __json_skip_ws [* | ps:ptr:rdi] -> [*] {
+[* | ps:ptr:rdi] -> [*]
+:asm __json_skip_ws {
     mov rsi, [rdi + 16]
     mov rdx, [rdi + 8]
     mov rcx, 0x100002600   ; the bits 9, 10, 13 and 32
@@ -609,13 +609,13 @@ end
 }
 ;
 
-#__json_digit? [* | c:int] -> [* | flag:flag]
 # 1 when c is an ASCII digit, else 0.
+[* | c:int] -> [* | bool]
 word __json_digit? is? [48..57] end
 
-#__json_skip_digits [* | ps:ptr] -> [*]
 # Moves the position past a run of ASCII digits.
-:asm __json_skip_digits [* | ps:ptr:rdi] -> [*] {
+[* | ps:ptr:rdi] -> [*]
+:asm __json_skip_digits {
     mov rsi, [rdi + 16]
     mov rdx, [rdi + 8]
 .next:
@@ -632,8 +632,8 @@ word __json_digit? is? [48..57] end
 }
 ;
 
-#__json_literal [*, ps:ptr, addr:ptr, len:int, type:int | value] -> [* | node:ptr]
 # The keyword at the position (true, false or null) as a node.
+[*, ps:ptr, addr:ptr, len:int, type:int | value:any] -> [* | node:ptr]
 word __json_literal
     let ps p k t v in
         ps 8 + @ ps 16 + @ - k >= and-if
@@ -648,9 +648,9 @@ word __json_literal
     end
 end
 
-#__json_scan_number [* | ps:ptr] -> [* | kind:int]
 # Moves past a number: kind 1 for an integer, 0 with a fraction or an
 # exponent, -1 when it is malformed.
+[* | ps:ptr] -> [* | kind:int]
 word __json_scan_number
     1 let ps r_ in
         ps __json_peek 45 == if ps __json_advance end
@@ -675,10 +675,10 @@ word __json_scan_number
     end
 end
 
-#__json_text_int [*, addr:ptr | len:int] -> [*, value:int | ok:flag]
 # The decimal integer (with an optional minus sign) and 1, or 0 0 when it
 # does not fit in a cell.
-:asm __json_text_int [*, addr:ptr:rsi | len:int:rcx] -> [*, value:int:rax | ok:flag:rcx] {
+[*, addr:ptr:rsi | len:int:rcx] -> [*, value:int:rax | ok:bool:rcx]
+:asm __json_text_int {
     xor eax, eax           ; minus the magnitude so far
     xor r8d, r8d           ; negative?
     test rcx, rcx
@@ -715,10 +715,10 @@ end
 }
 ;
 
-#__json_number [* | ps:ptr] -> [* | node:ptr]
 # Parses the number at the position: a JSON_INT node when it is an integer
 # that fits in a cell, else a JSON_NUMBER node keeping a copy of its text;
 # 0 (and an error recorded) when it is malformed.
+[* | ps:ptr] -> [* | node:ptr]
 word __json_number
     let ps in
         ps 16 + @ ps __json_scan_number
@@ -744,9 +744,9 @@ word __json_number
     end
 end
 
-#__json_string_end [* | ps:ptr] -> [* | addr:ptr]
 # The address of the quote closing the string that starts at the position,
 # or 0 when it is not closed.
+[* | ps:ptr] -> [* | addr:ptr]
 word __json_string_end
     dup 16 + @ swap 8 + @ let q e in
         begin
@@ -759,8 +759,8 @@ word __json_string_end
     end
 end
 
-#__json_hex4 [* | ps:ptr] -> [* | v:int]
 # Four hex digits at the position, -1 when they are not.
+[* | ps:ptr] -> [* | v:int]
 word __json_hex4
     0 0 let ps v i in
         while i 4 < do
@@ -774,9 +774,9 @@ word __json_hex4
     end
 end
 
-#__json_unicode [* | ps:ptr] -> [* | cp:int]
 # The code point of a \u escape (after the u), joining a surrogate pair;
 # -1 on error.
+[* | ps:ptr] -> [* | cp:int]
 word __json_unicode
     let ps in
         ps __json_hex4
@@ -808,9 +808,9 @@ word __json_unicode
     end
 end
 
-#__json_escape [* | ps:ptr] -> [* | cp:int]
 # The code point of the escape at the position (after the backslash),
 # moving past it; -1 on error.
+[* | ps:ptr] -> [* | cp:int]
 word __json_escape
     let ps in
         ps __json_peek
@@ -830,8 +830,8 @@ word __json_escape
     end
 end
 
-#__json_put_utf8 [*, dst:ptr | cp:int] -> [* | dst:ptr]
 # Writes the code point as UTF-8 and leaves the address after it.
+[*, dst:ptr | cp:int] -> [* | dst:ptr]
 word __json_put_utf8
     let d cp in
         cp 128 < if
@@ -860,9 +860,9 @@ word __json_put_utf8
     end
 end
 
-#__json_decode [*, ps:ptr, end:ptr | buf:ptr] -> [* | len:int]
 # Decodes the string body from the position up to end (its closing
 # quote) into buf; the decoded length, or -1 on error.
+[*, ps:ptr, end:ptr | buf:ptr] -> [* | len:int]
 word __json_decode
     let ps e buf in
         buf let d in
@@ -886,9 +886,9 @@ word __json_decode
     end
 end
 
-#__json_string_start [* | ps:ptr] -> [* | end:ptr]
 # Moves past the opening quote at the position; the address of the
 # closing one, or 0 (and an error) when the string is not closed.
+[* | ps:ptr] -> [* | end:ptr]
 word __json_string_start
     dup __json_advance
     dup __json_string_end
@@ -900,9 +900,9 @@ word __json_string_start
     end
 end
 
-#__json_read_key [* | ps:ptr] -> [*, addr:ptr | len:int]
 # Reads the string whose opening quote is at the position into new
 # NUL-terminated memory of the parse's; 0 0 on error.
+[* | ps:ptr] -> [*, addr:ptr | len:int]
 word __json_read_key
     let ps in
         ps __json_string_start
@@ -924,9 +924,9 @@ word __json_read_key
     end
 end
 
-#__json_string_node [* | ps:ptr] -> [* | node:ptr]
 # Parses the string at the position into a JSON_STRING node holding its
 # decoded, NUL-terminated text; 0 on error.
+[* | ps:ptr] -> [* | node:ptr]
 word __json_string_node
     let ps in
         ps __json_string_start
@@ -948,8 +948,8 @@ word __json_string_node
     end
 end
 
-#__json_enter [* | ps:ptr] -> [* | ok:flag]
 # One level deeper; 0 (and an error) past JSON_MAX_DEPTH.
+[* | ps:ptr] -> [* | ok:bool]
 word __json_enter
     dup 48 + dup @ 1 + !
     dup 48 + @ JSON_MAX_DEPTH > if
@@ -959,13 +959,13 @@ word __json_enter
     end
 end
 
-#__json_leave [* | ps:ptr] -> [*]
 # One nesting level up (undoes __json_enter).
+[* | ps:ptr] -> [*]
 word __json_leave 48 + dup @ 1 - ! end
 
-#__json_array [* | ps:ptr] -> [* | node:ptr]
 # Parses the array whose '[' is at the position into an array node; 0 on
 # error (what was built is freed).
+[* | ps:ptr] -> [* | node:ptr]
 word __json_array
     let ps in
         ps __json_advance
@@ -1000,9 +1000,9 @@ word __json_array
     end
 end
 
-#__json_object [* | ps:ptr] -> [* | node:ptr]
 # Parses the object whose '{' is at the position into an object node,
 # members in order; 0 on error (what was built is freed).
+[* | ps:ptr] -> [* | node:ptr]
 word __json_object
     let ps in
         ps __json_advance
@@ -1055,8 +1055,8 @@ word __json_object
     end
 end
 
-#__json_value [* | ps:ptr] -> [* | node:ptr]
 # Parses the value at the position (after whitespace); 0 on error.
+[* | ps:ptr] -> [* | node:ptr]
 word __json_value
     let ps in
         ps __json_skip_ws
@@ -1075,8 +1075,8 @@ word __json_value
     end
 end
 
-#__json_report [* | ps:ptr] -> [*]
 # Copies the parse's error (or its absence) to the json_error report.
+[* | ps:ptr] -> [*]
 word __json_report
     let ps in
         __json_err 24 + ps 24 + @ !
@@ -1103,8 +1103,8 @@ word __json_report
     end
 end
 
-#__json_heap_copy [* | node:ptr] -> [* | node:ptr]
 # A copy from the heap of a scalar node.
+[* | node:ptr] -> [* | node:ptr]
 word __json_heap_copy
     dup json_type dup is? [JSON_STRING | JSON_NUMBER] if
         swap json_str __json_text_node
@@ -1113,9 +1113,9 @@ word __json_heap_copy
     end
 end
 
-#__json_parse [*, arena:ptr, addr:ptr | len:int] -> [* | node:ptr]
 # Parses JSON text into the arena (0: one of its own); the root node, or 0
 # when the text is not valid JSON (see json_error).
+[*, arena:ptr, addr:ptr | len:int] -> [* | node:ptr]
 word __json_parse
     0 let ar p k own in
         ar 0 == if
@@ -1165,40 +1165,40 @@ word __json_parse
     end
 end
 
-#json_parse [*, addr:ptr | len:int] -> [* | own node:ptr]
 # Parses JSON text; the root node, or 0 when the text is not valid JSON
 # (see json_error).
+[*, addr:ptr | len:int] -> [* | own node:ptr]
 word json_parse
     0 -rot __json_parse
 end
 must-use
 
-#json_parse_in [*, arena:ptr, addr:ptr | len:int] -> [* | node:ptr]
 # Parses JSON text into an arena.sl arena (see above); the root node, or 0
 # when the text is not valid JSON (see json_error), the arena then as it
 # was.
+[*, arena:ptr, addr:ptr | len:int] -> [* | node:ptr]
 word json_parse_in
     __json_parse
 end
 
-#json_error [*] -> [*, addr:ptr | len:int]
 # The message of the last json_parse's error, "" when it succeeded.
+[*] -> [*, addr:ptr | len:int]
 word json_error __json_err 24 + @ __json_err 32 + @ end
 
-#json_error_pos [*] -> [* | offset:int]
 # The byte offset of the last json_parse's error, -1 when it succeeded.
+[*] -> [* | offset:int]
 word json_error_pos __json_err @ end
 
-#json_error_line [*] -> [*, line:int | column:int]
 # The line and column (from 1, in bytes) of the last json_parse's error,
 # 0 0 when it succeeded.
+[*] -> [*, line:int | column:int]
 word json_error_line __json_err 8 + @ __json_err 16 + @ end
 
 # ── Writing ───────────────────────────────────────────────────
 
-#json_emit_string [*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 # Appends the bytes to the strbuf as a quoted JSON string, escaping what
 # JSON requires (quotes, backslashes and control bytes).
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word json_emit_string
     2dup _plain_len over == if
         # nothing to escape
@@ -1238,8 +1238,8 @@ word json_emit_string
     end
 end
 
-#json_emit [*, sb:ptr | node:ptr] -> [* | sb:ptr]
 # Appends the node as compact JSON text to a strbuf.sl buffer.
+[*, sb:ptr | node:ptr] -> [* | sb:ptr]
 word json_emit
     let sb n in
         n json_type match
@@ -1276,20 +1276,20 @@ word json_emit
 end
 
 # ── More building and writing ─────────────────────────────────
-#json_new_float [* | xf:float] -> [* | own node:ptr]
 # A new number node holding the double, written as float.sl's f>str_short
 # writes it (the shortest text that reads back as the same double: 0.1,
 # 2.5, 100.0, 1e+16); infinities and NaNs, which JSON has no numbers for,
 # make a null node.
+[* | xf:float] -> [* | own node:ptr]
 word json_new_float
     dup fnan? over finf? or if drop json_new_null ret end
     JSON_NUMBER swap f>str_short __json_text_node
 end
 must-use
 
-#json_float [* | node:ptr] -> [* | xf:float]
 # The value of a number node (JSON_INT or JSON_NUMBER) as a double, else
 # 0.0.
+[* | node:ptr] -> [* | xf:float]
 word json_float
     dup json_type match
         [JSON_INT] => 8 + @ int>float
@@ -1298,9 +1298,9 @@ word json_float
     end
 end
 
-#json_remove [*, object:ptr, key_addr:ptr | key_len:int] -> [*, object:ptr | flag:flag]
 # Removes an object's member with the key (the first, when it repeats)
 # and frees its value: 1, or 0 when there is none.
+[*, object:ptr, key_addr:ptr | key_len:int] -> [*, object:ptr | bool]
 word json_remove
     2 pick -rot __json_find
     dup 0 == if drop 0 ret end
@@ -1315,20 +1315,20 @@ word json_remove
     end
 end
 
-#json_to_str [* | node:ptr] -> [*, own addr:ptr | len:int]
 # The node as compact JSON text, a new string (free it with str_free).
+[* | node:ptr] -> [*, own addr:ptr | len:int]
 word json_to_str
     64 strbuf_new swap json_emit strbuf_detach
 end
 
-#__json_newline [*, sb:ptr, indent:int | depth:int] -> [* | sb:ptr]
 # Appends a newline and indent * depth spaces.
+[*, sb:ptr, indent:int | depth:int] -> [* | sb:ptr]
 word __json_newline
     * swap 10 strbuf_append_char swap 32 _strbuf_fill
 end
 
-#__json_pretty [*, sb:ptr, node:ptr, indent:int | depth:int] -> [* | sb:ptr]
 # Appends the node as indented JSON text at the depth.
+[*, sb:ptr, node:ptr, indent:int | depth:int] -> [* | sb:ptr]
 word __json_pretty
     let sb n ind d in
         n json_type match
@@ -1358,8 +1358,8 @@ word __json_pretty
     end
 end
 
-#json_emit_pretty [*, sb:ptr, node:ptr | indent:int] -> [* | sb:ptr]
 # Appends the node as JSON text with each array item and object member on
 # a line of its own, indented by indent spaces a level (and ": " after
 # each key); empty arrays and objects stay [] and {}.
+[*, sb:ptr, node:ptr | indent:int] -> [* | sb:ptr]
 word json_emit_pretty 0 __json_pretty end

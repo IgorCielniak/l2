@@ -8,33 +8,33 @@ import stdlib.sl
 
 word fib dup 2 < if else dup 1 - fib swap 2 - fib + end end
 
-#ack [*, m | n] -> [* | r]
+[*, m:int | n:int] -> [* | r:any]
 word ack
     over 0 == if nip 1 + ret end
     dup 0 == if drop 1 - 1 ack ret end
     over swap 1 - ack swap 1 - swap ack
 end
 
-#is_even [* | n] -> [* | flag]
+[* | n:int] -> [* | bool]
 word is_even dup 0 == if drop 1 else 1 - is_odd end end
-#is_odd [* | n] -> [* | flag]
+[* | n:int] -> [* | bool]
 word is_odd dup 0 == if drop 0 else 1 - is_even end end
 
-#divmod3 [*, a | b] -> [*, q, r, a]
+[*, a:int | b:int] -> [*, q:int, r:int | a:int]
 word divmod3 2dup / -rot swap over % swap end
 
-#keep_below [*, a | b] -> [*, a | c]
+[*, a | b:int] -> [*, a | c:int]
 word keep_below 3 * end
 
-#sum_to [* | n] -> [* | s]
+[* | n:int] -> [* | s:any]
 word sum_to 0 swap for r@ + end end
 
 word apply_twice dup >r call r> call end
 
 # Tail recursion: at -O3 the last call of each way is a jump.
-#count_down [*, acc | n] -> [* | acc]
+[*, acc:int | n:int] -> [* | acc:int]
 word count_down dup 0 == if drop else swap 1 + swap 1 - count_down end end
-#to_seven [* | n] -> [* | seven]
+[* | n:int] -> [* | seven:any]
 word to_seven dup 0 == if drop 7 else 1 - to_seven end end
 
 word main

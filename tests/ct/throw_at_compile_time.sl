@@ -3,11 +3,11 @@ import stdlib.sl
 import except.sl
 import gen.sl
 
-#thr [* | err] -> [*]
+[* | err:any] -> [*]
 word thr throw end
 
-#deep [*, n | err] -> [*]
 # Throws err from n calls, loops and return-stack cells down.
+[*, n:int | err:any] -> [*]
 word deep
     over 0 == if thr end
     over >r 3 for over 1 - over deep end r> drop 2drop
@@ -75,10 +75,10 @@ word many
 end
 compile-only
 
-#doubled [* | n] -> [*]
+[* | n:int] -> [*]
 word doubled 2 * throw end
 
-#run-word [*, ... | code] -> [*, ...]
+[*, ... | code:any] -> [*, ...]
 :asm run-word {
     mov rax, [r12]
     add r12, 8
@@ -93,7 +93,7 @@ word pointer
 end
 compile-only
 
-#gives [*] -> [*]
+[*] -> [*]
 word gives
     try 1 gen_yield finally 2 gen_yield end
     9 throw
@@ -127,7 +127,7 @@ word resumed
 end
 compile-only
 
-#cleaned [* | cell] -> [*]
+[* | cell:ptr] -> [*]
 word cleaned
     let c in try 1 gen_yield finally c dup @ 1 + ! end end
 end

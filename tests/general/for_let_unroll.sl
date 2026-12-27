@@ -4,7 +4,7 @@ import stdlib.sl
 # `let` block, which reads its own cells and those of the block around
 # the loop.
 
-#sum3 [* | x] -> [* | y]
+[* | int] -> [* | y:any]
 word sum3
     let v in
         0 3 for
@@ -13,7 +13,7 @@ word sum3
     end
 end
 
-#nest [* | x] -> [* | y]
+[* | int] -> [* | y:any]
 word nest
     let v in
         0 2 for

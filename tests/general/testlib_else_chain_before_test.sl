@@ -5,8 +5,8 @@ import test.sl
 # declarations: test, test-each, property and the fixtures open blocks
 # (test.sl registers them as block openers) that their own ends close.
 
-#classify [* | n] -> [* | class]
 # 1 for a negative number, 2 for 0, 3 for a positive one.
+[* | n:int] -> [* | class:int]
 word classify
     dup 0 < if
         drop 1
@@ -17,8 +17,8 @@ word classify
     end
 end
 
-#sign-name [* | n] -> [*, addr | len]
 # "negative", "zero" or "positive".
+[* | n:int] -> [*, addr:ptr | len:int]
 word sign-name
     dup 0 < if drop "negative"
     elif dup 0 == if drop "zero"

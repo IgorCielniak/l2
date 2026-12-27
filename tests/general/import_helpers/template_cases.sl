@@ -13,15 +13,15 @@ template Stack(T)
         field data ptr
     end
 
-    #Stack.new [* | cap:int] -> [* | s:Stack]
     # An empty Stack with room for cap.
+    [* | cap:int] -> [* | s:Stack]
     word Stack.new
         Stack.size alloc let cap s:Stack in
             0 s.len! cap s.cap! cap 8 * alloc s.data! s
         end
     end
 
-    #Stack.push [*, s:Stack | v:T] -> [*]
+    [*, s:Stack | v:T] -> [*]
     word Stack.push
         let s:Stack v:T in
             s.data@ s.len@ 8 * + v !
@@ -29,7 +29,7 @@ template Stack(T)
         end
     end
 
-    #Stack.pop [* | s:Stack] -> [* | v:T]
+    [* | s:Stack] -> [* | v:T]
     word Stack.pop
         let s:Stack in
             -1 s.len+!
@@ -37,29 +37,29 @@ template Stack(T)
         end
     end
 
-    #Stack.each [*, s:Stack | f:ptr] -> [*]
     # Calls f with each T, the first one put first.
+    [*, s:Stack | f:ptr] -> [*]
     word Stack.each
         let s:Stack f in
             s.len@ for i in s.data@ i 8 * + @ f qcall end
         end
     end
 
-    #Stack.push_all [*, s:Stack, a:ptr | n:int] -> [*]
+    [*, s:Stack, a:ptr | n:int] -> [*]
     word Stack.push_all
         let s:Stack a n in
             n for i in s a i 8 * + @ Stack.push end
         end
     end
 
-    #Stack.free [* | s:Stack] -> [*]
+    [* | s:Stack] -> [*]
     word Stack.free
         let s:Stack in s.data@ s.cap@ 8 * free s Stack.size free end
     end
 end
 
 struct Point field x i32 field y i32 end
-kind Meters int
+type Meters int
 enum Color red green blue end
 derive eq hash for Point
 
@@ -70,16 +70,16 @@ make Lengths Stack(Meters)
 # (a parameter that is a number)
 template Ring(T N)
     struct Ring field at int field data u64 N end
-    #Ring.new [*] -> [* | r:Ring]
+    [*] -> [* | r:Ring]
     word Ring.new Ring.size alloc dup Ring.size 0 memset end
-    #Ring.put [*, r:Ring | v:T] -> [*]
+    [*, r:Ring | v:T] -> [*]
     word Ring.put
         let r:Ring v:T in
             r r.at@ v Ring.data![]
             r.at@ 1 + N % r.at!
         end
     end
-    #Ring.sum [* | r:Ring] -> [* | n:int]
+    [* | r:Ring] -> [* | n:int]
     word Ring.sum let r:Ring in 0 N for i in r i Ring.data@[] + end end end
     word Ring.about "Ring N T " write_buf N puti end
 end
@@ -87,7 +87,7 @@ make Three Ring(int 3)
 
 # (needs: the argument's own word, or that of what it is over)
 template Uniq(K) needs K.eq K.hash
-    #Uniq.same [*, a:K | b:K] -> [* | f:flag]
+    [*, a:K | b:K] -> [* | f:bool]
     word Uniq.same
         let a:K b:K in a K.hash b K.hash == if a b K.eq else 0 end end
     end
@@ -97,10 +97,10 @@ make UniqInt Uniq(int)
 make UniqColor Uniq(Color)
 make UniqMeters Uniq(Meters)
 make UniqPtr Uniq(ptr)
-kind Odd int
-#Odd.eq [*, a:Odd | b:Odd] -> [* | flag]
+type Odd int
+[*, a:Odd | b:Odd] -> [* | bool]
 word Odd.eq 1 band swap 1 band == end
-#Odd.hash [* | v:Odd] -> [* | hash]
+[* | v:Odd] -> [* | hash:Odd]
 word Odd.hash 1 band end
 make UniqOdd Uniq(Odd)
 template Best(T) needs T.less word Best.of let a b in a b T.less if b else a end end end end
@@ -110,7 +110,7 @@ make BestInt Best(int)
 template Pairs(K)
     make Pairs.U Uniq(K)
     make Pairs.S Stack(K)
-    #Pairs.same [*, a:K, b:K | c:K] -> [* | f:flag]
+    [*, a:K, b:K | c:K] -> [* | f:bool]
     word Pairs.same let a b c in a b Pairs.U.same b c Pairs.U.same and end end
 end
 make IntPairs Pairs(int)
@@ -123,14 +123,16 @@ template Kit(T)
         case num n:int
         case txt a:ptr
     end
-    kind Kit.Id int
+    type Kit.Id int
     const Kit.LIMIT 10
     global Kit.count
     extern double sqrt(double x)
     macro Kit.add (a b) `$a $b +` emit ;
-    :asm Kit.nop [*] -> [*] { nop } ;
-    inline :asm Kit.nop2 [*] -> [*] { nop } ;
-    #Kit.loop [* | n:int] -> [* | m:int]
+    [*] -> [*]
+    :asm Kit.nop { nop } ;
+    [*] -> [*]
+    inline :asm Kit.nop2 { nop } ;
+    [* | n:int] -> [* | m:int]
     word Kit.loop
         0 let n acc in
             while n 0 > do n acc+! -1 n+! end
@@ -143,7 +145,7 @@ template Kit(T)
             acc 0 > if acc elif acc 0 < if 1 else 0 end
         end
     end
-    #Kit.count_up [*] -> [* | n:int]
+    [*] -> [* | n:int]
     word Kit.count_up Kit.count @ 1 + dup Kit.count swap ! end
     inline word Kit.name "Kit of T, end" write_buf end
     word Kit.state Kit.State.busy Kit.State.name write_buf Kit.LIMIT puti end

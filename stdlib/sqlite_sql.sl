@@ -46,8 +46,8 @@ enum SqAffinity blob text numeric integer real end
 # file; only the order of the bytes is known to it.
 enum SqCollation binary nocase rtrim other end
 
-#sq_collation [* | name:str] -> [* | c:SqCollation]
 # The collation of that name.
+[* | name:str] -> [* | c:SqCollation]
 word sq_collation
     let s:str in
         s "BINARY" streq_ci if SqCollation.binary
@@ -57,8 +57,8 @@ word sq_collation
     end
 end
 
-#sq_affinity [* | type:str] -> [* | a:SqAffinity]
 # The affinity of a column declared with that type ("" for none).
+[* | type:str] -> [* | a:SqAffinity]
 word sq_affinity
     let s:str in
         s "int" contains_ci? if SqAffinity.integer ret end
@@ -73,13 +73,13 @@ end
 #  Numbers and texts
 # ---------------------------------------------------------------------------
 
-#__sq_blank? [* | c:byte] -> [* | flag:flag]
+[* | c:int] -> [* | bool]
 word __sq_blank? let c in c is? [' ' | 9..13] end end
 
-#_sq_number_text [* | s:str] -> [*, n:int, real:flag | all:flag]
 # How many bytes of s, from its first, are a number as SQLite reads one
 # (blanks before it counted), whether it has a point or an exponent, and
 # whether it is all of s but for blanks.  0 bytes: it is none.
+[* | s:str] -> [*, n:int, real:bool | all:bool]
 word _sq_number_text
     let s:str in
         0 0 0 0 let i digits real end_ in
@@ -109,9 +109,9 @@ word _sq_number_text
     end
 end
 
-#_sq_text_int [* | s:str] -> [*, n:int | fits:flag]
 # The digits of s (blanks and a sign before them) as an integer; fits is 0,
 # and n the largest or least there is, when it is too large.
+[* | s:str] -> [*, n:int | fits:bool]
 word _sq_text_int
     let s:str in
         0 0 0 1 let i minus n fits in
@@ -133,8 +133,8 @@ word _sq_text_int
 end
 wrapping
 
-#_sq_text_real [* | s:str] -> [* | x:float]
 # The number at the start of s as a double, 0.0 for none.
+[* | s:str] -> [* | float]
 word _sq_text_real
     let s:str in
         s _sq_number_text 2drop let n in
@@ -147,9 +147,9 @@ word _sq_text_real
     end
 end
 
-#_sq_real_whole? [* | x:float] -> [*, n:int | flag:flag]
 # Whether the double is an integer of 64 bits, and which.  (The outermost
 # ones are left as they are, as SQLite does.)
+[* | float] -> [*, n:int | bool]
 word _sq_real_whole?
     let x:float in
         x -9.2e18 f> x 9.2e18 f< and not if 0 0 ret end
@@ -157,9 +157,9 @@ word _sq_real_whole?
     end
 end
 
-#__sq_tie? [* | x:float] -> [* | flag:flag]
 # Whether the double lies in the middle between two numbers of 15 digits, as
 # far as 19 digits of it say (SQLite looks at no more).
+[* | float] -> [* | bool]
 word __sq_tie?
     19 f>str_g let s:str in
         0 0 let n last in
@@ -174,8 +174,8 @@ word __sq_tie?
     end
 end
 
-#_sq_real_text [*, sb:ptr | x:float] -> [* | sb:ptr]
 # The double as SQLite makes a text of it: 15 digits, always with a point.
+[*, sb:ptr | float] -> [* | sb:ptr]
 word _sq_real_text
     let sb x:float in
         # (of two that are as near C takes the even one, SQLite the greater)
@@ -192,9 +192,9 @@ word _sq_real_text
     end
 end
 
-#_sq_apply [*, v:SqValue, aff:SqAffinity | sb:ptr] -> [*]
 # What a column of that affinity keeps of the value.  A text it makes is
 # appended to sb, and is v's as long as sb does not grow.
+[*, v:SqValue, aff:SqAffinity | sb:ptr] -> [*]
 word _sq_apply
     let v:SqValue aff:SqAffinity sb in
         v.kind@ let k:SqKind in
@@ -318,16 +318,16 @@ struct SqIndex
     field stale i64
 end
 
-#sq_column_count [* | t:SqTable] -> [* | n:int]
+[* | t:SqTable] -> [* | n:int]
 word sq_column_count SqTable.columns@ da_len end
 
-#sq_column_at [*, t:SqTable | i:int] -> [* | col:SqColumn]
 # Column i of the table, from 0 (it is not checked).
+[*, t:SqTable | i:int] -> [* | col:SqColumn]
 word sq_column_at swap SqTable.columns@ swap da_get as SqColumn end
 
-#sq_column [*, t:SqTable | name:str] -> [* | i:int]
 # The number of the column with that name (in either case), or -1.  rowid,
 # oid and _rowid_ are not among them.
+[*, t:SqTable | name:str] -> [* | i:int]
 word sq_column
     let t:SqTable name:str in
         t sq_column_count for i in
@@ -337,15 +337,15 @@ word sq_column
     end
 end
 
-#sq_index_count [* | t:SqTable] -> [* | n:int]
+[* | t:SqTable] -> [* | n:int]
 word sq_index_count SqTable.indexes@ da_len end
 
-#sq_index_at [*, t:SqTable | i:int] -> [* | ix:SqIndex]
 # Index i of the table, from 0 (it is not checked).
+[*, t:SqTable | i:int] -> [* | ix:SqIndex]
 word sq_index_at swap SqTable.indexes@ swap da_get as SqIndex end
 
-#sq_key_at [*, ix:SqIndex | i:int] -> [* | k:SqKey]
 # Column i of the index, from 0 (it is not checked).
+[*, ix:SqIndex | i:int] -> [* | k:SqKey]
 word sq_key_at swap SqIndex.keys@ swap da_get as SqKey end
 
 # ---------------------------------------------------------------------------
@@ -375,11 +375,11 @@ struct _SqBuild
     field exists i64            # 1: IF NOT EXISTS
 end
 
-#__sq_zero [*, b:_SqBuild | size:int] -> [* | p:ptr]
+[*, b:_SqBuild | size:int] -> [* | p:ptr]
 word __sq_zero swap _SqBuild.arena@ swap arena_zalloc end
 
-#_sq_name [*, arena:ptr | s:str] -> [* | s:str]
 # A name without its quotes ("a""b", `a`, [a], 'a'), in the arena.
+[*, arena:ptr | s:str] -> [* | s:str]
 word _sq_name
     let arena s:str in
         s.len 2 >= and-if s.ptr u8@ is? ['"' | '`' | '\'' | '['] end not if
@@ -401,7 +401,7 @@ word _sq_name
     end
 end
 
-#_sq_table_start [*, b:_SqBuild | name:str] -> [*]
+[*, b:_SqBuild | name:str] -> [*]
 word _sq_table_start
     let b:_SqBuild name:str in
         b SqTable.size __sq_zero as SqTable let t:SqTable in
@@ -413,7 +413,7 @@ word _sq_table_start
     end
 end
 
-#_sq_column_start [*, b:_SqBuild | name:str] -> [*]
+[*, b:_SqBuild | name:str] -> [*]
 word _sq_column_start
     let b:_SqBuild name:str in
         b SqColumn.size __sq_zero as SqColumn let c:SqColumn in
@@ -425,7 +425,7 @@ word _sq_column_start
     end
 end
 
-#_sq_column_type [*, b:_SqBuild | type:str] -> [*]
+[*, b:_SqBuild | type:str] -> [*]
 word _sq_column_type
     let b:_SqBuild type:str in
         # (`INTEGER GENERATED ALWAYS AS ...`: the two words are not the type's)
@@ -433,8 +433,8 @@ word _sq_column_type
     end
 end
 
-#_sq_key_start [*, b:_SqBuild | primary:int] -> [*]
 # A PRIMARY KEY (1) or UNIQUE (0): an index with no columns yet.
+[*, b:_SqBuild | primary:int] -> [*]
 word _sq_key_start
     let b:_SqBuild primary in
         b SqIndex.size __sq_zero as SqIndex let ix:SqIndex in
@@ -445,9 +445,9 @@ word _sq_key_start
     end
 end
 
-#_sq_key_column [*, b:_SqBuild, name:str, collation:str | desc:int] -> [*]
 # One more column of the key; collation "" for the column's own, name "" for
 # an expression.
+[*, b:_SqBuild, name:str, collation:str | desc:int] -> [*]
 word _sq_key_column
     let b:_SqBuild name:str coll:str desc in
         b SqKey.size __sq_zero as SqKey let k:SqKey in
@@ -460,8 +460,8 @@ word _sq_key_column
     end
 end
 
-#_sq_column_key [*, b:_SqBuild, primary:int | desc:int] -> [*]
 # PRIMARY KEY or UNIQUE at the column itself.
+[*, b:_SqBuild, primary:int | desc:int] -> [*]
 word _sq_column_key
     let b:_SqBuild primary desc in
         b primary _sq_key_start
@@ -472,7 +472,7 @@ word _sq_column_key
     end
 end
 
-#_sq_index_start [*, b:_SqBuild, name:str, table:str | unique:int] -> [*]
+[*, b:_SqBuild, name:str, table:str | unique:int] -> [*]
 word _sq_index_start
     let b:_SqBuild name:str table:str unique in
         b 0 _sq_key_start
@@ -483,9 +483,9 @@ word _sq_index_start
     end
 end
 
-#_sq_flag [*, b:_SqBuild | what:_SqFlag] -> [*]
 # Something the table or the column has.
 enum _SqFlag not_null check foreign conflict auto keyed strict virtual stored partial end
+[*, b:_SqBuild | what:_SqFlag] -> [*]
 word _sq_flag
     let b:_SqBuild what in
         b.table@ b.column@ let t:SqTable c:SqColumn in
@@ -505,14 +505,14 @@ word _sq_flag
     end
 end
 
-#_sq_default [*, b:_SqBuild | text:str] -> [*]
+[*, b:_SqBuild | text:str] -> [*]
 word _sq_default
     let b:_SqBuild s:str in
         b.column@ let c:SqColumn in 1 c.has_default!  b.arena@ s arena_strdup c.default_sql! end
     end
 end
 
-#_sq_column_collation [*, b:_SqBuild | name:str] -> [*]
+[*, b:_SqBuild | name:str] -> [*]
 word _sq_column_collation
     let b:_SqBuild s:str in
         b.column@ let c:SqColumn in
@@ -525,26 +525,26 @@ end
 # The statement is read word by word: b.kind and b.word are the next one, not
 # taken yet.
 
-#__sq_word_byte? [* | c:byte] -> [* | flag:flag]
+[* | c:int] -> [* | bool]
 word __sq_word_byte?
     let c in c 32 bor 'a' - 26 u< c '0' - 10 u< or c '_' == or c 128 >= or c '$' == or end
 end
 
-#__sq_byte? [*, p:ptr, n:int, i:int | c:byte] -> [* | flag:flag]
 # Whether byte i of the n is this one.
+[*, p:ptr, n:int, i:int | c:int] -> [* | bool]
 word __sq_byte?
     let p n i c in i n < and-if p i + u8@ c == end end
 end
 
-#__sq_from? [*, p:ptr, n:int, i:int | c:byte] -> [* | flag:flag]
 # Whether byte i of the n is one of the ten from c on.
+[*, p:ptr, n:int, i:int | c:int] -> [* | bool]
 word __sq_from?
     let p n i c in i n < and-if p i + u8@ c - 10 u< end end
 end
 
-#__sq_next [* | b:_SqBuild] -> [*]
 # Goes to the next word: a name, a text or name in quotes, a number or x'..',
 # or any other byte.  Blanks and comments are passed over.
+[* | b:_SqBuild] -> [*]
 word __sq_next
     let b:_SqBuild in
         b.at@ b.sql@ let i p n in
@@ -593,22 +593,22 @@ word __sq_next
     end
 end
 
-#__sq_is [*, b:_SqBuild | s:str] -> [* | flag:flag]
 # Whether the next word is this one, in either case.
+[*, b:_SqBuild | s:str] -> [* | bool]
 word __sq_is
     let b:_SqBuild s:str in
         b.word@ nip s.len == and-if b.word@ s streq_ci b.kind@ _SqWord.quoted != and end
     end
 end
 
-#__sq_take [*, b:_SqBuild | s:str] -> [* | flag:flag]
 # Takes the next word if it is this one.
+[*, b:_SqBuild | s:str] -> [* | bool]
 word __sq_take
     let b:_SqBuild s:str in b s __sq_is and-if b __sq_next 1 end end
 end
 
-#__sq_expected [*, b:_SqBuild | what:str] -> [*]
 # Ends the reading with an error at the next word.
+[*, b:_SqBuild | what:str] -> [*]
 word __sq_expected
     let b:_SqBuild what:str in
         b.sb@ strbuf_reset what strbuf_append " expected" strbuf_append
@@ -618,13 +618,13 @@ word __sq_expected
     end
 end
 
-#__sq_need [*, b:_SqBuild | s:str] -> [*]
+[*, b:_SqBuild | s:str] -> [*]
 word __sq_need
     let b:_SqBuild s:str in b s __sq_take not if b s __sq_expected end end
 end
 
-#__sq_need_name [* | b:_SqBuild] -> [* | name:str]
 # Takes a name, in quotes or not.
+[* | b:_SqBuild] -> [* | name:str]
 word __sq_need_name
     let b:_SqBuild in
         b.kind@ _SqWord.ident == b.kind@ _SqWord.quoted == or not if b "a name" __sq_expected end
@@ -632,8 +632,8 @@ word __sq_need_name
     end
 end
 
-#__sq_group [* | b:_SqBuild] -> [*]
 # Passes over ( ... ), groups in it included.
+[* | b:_SqBuild] -> [*]
 word __sq_group
     0 let b:_SqBuild deep in
         b "(" __sq_is not if b "(" __sq_expected end
@@ -647,27 +647,27 @@ word __sq_group
     end
 end
 
-#__sq_since [*, b:_SqBuild | from:int] -> [* | s:str]
 # The text from there to the word before the next.
+[*, b:_SqBuild | from:int] -> [* | s:str]
 word __sq_since
     let b:_SqBuild from in b.sql@ drop from + b.start@ from - rtrim end
 end
 
-#__sq_conflict [* | b:_SqBuild] -> [*]
 # ON CONFLICT ..., when it is there.
+[* | b:_SqBuild] -> [*]
 word __sq_conflict
     let b:_SqBuild in
         b "on" __sq_take if b "conflict" __sq_need b __sq_need_name 2drop b _SqFlag.conflict _sq_flag end
     end
 end
 
-#__sq_order [* | b:_SqBuild] -> [* | desc:int]
+[* | b:_SqBuild] -> [* | desc:int]
 word __sq_order
     let b:_SqBuild in b "desc" __sq_take if 1 ret end b "asc" __sq_take drop 0 end
 end
 
-#__sq_reserved? [* | b:_SqBuild] -> [* | flag:flag]
 # Whether the next word begins a part of a column, and is not its type's.
+[* | b:_SqBuild] -> [* | bool]
 word __sq_reserved?
     let b:_SqBuild in
         b "constraint" __sq_is b "primary" __sq_is or b "not" __sq_is or b "null" __sq_is or b "unique" __sq_is or
@@ -676,8 +676,8 @@ word __sq_reserved?
     end
 end
 
-#__sq_names [* | b:_SqBuild] -> [*, names:ptr | n:int]
 # ( name, ... ): each in 16 bytes, its address and length.
+[* | b:_SqBuild] -> [*, names:ptr | n:int]
 word __sq_names
     0 0 let b:_SqBuild names n in
         b "(" __sq_need
@@ -694,8 +694,8 @@ word __sq_names
     end
 end
 
-#__sq_references [*, b:_SqBuild, names:ptr | n:int] -> [*]
 # REFERENCES table (columns) ON DELETE ... DEFERRABLE ..., of these columns.
+[*, b:_SqBuild, names:ptr | n:int] -> [*]
 word __sq_references
     let b:_SqBuild names n in
         b SqForeign.size __sq_zero as SqForeign let f:SqForeign in
@@ -729,8 +729,8 @@ word __sq_references
     end
 end
 
-#__sq_default_text [* | b:_SqBuild] -> [* | s:str]
 # What stands after DEFAULT.
+[* | b:_SqBuild] -> [* | s:str]
 word __sq_default_text
     let b:_SqBuild in
         b.start@ let from in
@@ -743,8 +743,8 @@ word __sq_default_text
     end
 end
 
-#__sq_column_rule [* | b:_SqBuild] -> [* | flag:flag]
 # One part of a column after its type; 0 when there is no more.
+[* | b:_SqBuild] -> [* | bool]
 word __sq_column_rule
     let b:_SqBuild in
         b.kind@ _SqWord.ident != if 0 ret end
@@ -777,7 +777,7 @@ word __sq_column_rule
     end
 end
 
-#__sq_column [* | b:_SqBuild] -> [*]
+[* | b:_SqBuild] -> [*]
 word __sq_column
     let b:_SqBuild in
         b b __sq_need_name _sq_column_start
@@ -790,8 +790,8 @@ word __sq_column
     end
 end
 
-#__sq_key_part [* | b:_SqBuild] -> [*]
 # A column of a key or an index, or an expression.
+[* | b:_SqBuild] -> [*]
 word __sq_key_part
     let b:_SqBuild in
         b.start@ let from in
@@ -816,8 +816,8 @@ word __sq_key_part
     end
 end
 
-#__sq_key_parts [* | b:_SqBuild] -> [*]
 # ( column, ... )
+[* | b:_SqBuild] -> [*]
 word __sq_key_parts
     let b:_SqBuild in
         b "(" __sq_need
@@ -827,8 +827,8 @@ word __sq_key_parts
     end
 end
 
-#__sq_table_rule [* | b:_SqBuild] -> [* | flag:flag]
 # A constraint of the table; 0 when the next word begins none.
+[* | b:_SqBuild] -> [* | bool]
 word __sq_table_rule
     let b:_SqBuild in
         b.kind@ _SqWord.ident != if 0 ret end
@@ -841,8 +841,8 @@ word __sq_table_rule
     end
 end
 
-#__sq_whole_name [* | b:_SqBuild] -> [* | name:str]
 # IF NOT EXISTS, when it is there, and a name, of a database's too.
+[* | b:_SqBuild] -> [* | name:str]
 word __sq_whole_name
     let b:_SqBuild in
         b "if" __sq_take if b "not" __sq_need b "exists" __sq_need 1 b.exists! end
@@ -854,8 +854,8 @@ word __sq_whole_name
     end
 end
 
-#__sq_statement [* | b:_SqBuild] -> [*]
 # CREATE TABLE or CREATE INDEX, all of it.
+[* | b:_SqBuild] -> [*]
 word __sq_statement
     let b:_SqBuild in
         b __sq_next
@@ -893,8 +893,8 @@ word __sq_statement
     end
 end
 
-#_sq_create_read [*, sql:str | b:_SqBuild] -> [* | problem:str]
 # Reads a statement into b (the text in the arena): "", or why it could not.
+[*, sql:str | b:_SqBuild] -> [* | problem:str]
 word _sq_create_read
     let sql:str b:_SqBuild in
         b.arena@ sql arena_strdup b.sql!  0 b.at!
@@ -910,8 +910,8 @@ end
 #  What follows from it
 # ---------------------------------------------------------------------------
 
-#__sq_constant [*, b:_SqBuild, s:str | v:SqValue] -> [* | known:flag]
 # The value of a DEFAULT's text; 0 when it is no constant.
+[*, b:_SqBuild, s:str | v:SqValue] -> [* | known:bool]
 word __sq_constant
     let b:_SqBuild s:str v:SqValue in
         s trim s!
@@ -980,8 +980,8 @@ word __sq_constant
     end
 end
 
-#__sq_same_key? [*, x:SqIndex | y:SqIndex] -> [* | flag:flag]
 # Whether both are on the same columns, compared in the same way.
+[*, SqIndex | y:SqIndex] -> [* | bool]
 word __sq_same_key?
     let x:SqIndex y:SqIndex in
         x.count@ y.count@ != if 0 ret end
@@ -995,9 +995,9 @@ word __sq_same_key?
     end
 end
 
-#__sq_resolve [*, t:SqTable, ix:SqIndex | format:int] -> [*]
 # The columns of the index's keys by number, their collations, and how many
 # there are.
+[*, t:SqTable, ix:SqIndex | format:int] -> [*]
 word __sq_resolve
     let t:SqTable ix:SqIndex format in
         ix.keys@ da_len ix.count!
@@ -1018,9 +1018,9 @@ word __sq_resolve
     end
 end
 
-#__sq_row_keys [*, b:_SqBuild, t:SqTable | ix:SqIndex] -> [*]
 # Adds to the index's keys those that tell the row: the rowid, or the
 # columns of the primary key that it does not have yet.
+[*, b:_SqBuild, t:SqTable | ix:SqIndex] -> [*]
 word __sq_row_keys
     let b:_SqBuild t:SqTable ix:SqIndex in
         t.keyed@ not if
@@ -1043,8 +1043,8 @@ word __sq_row_keys
     end
 end
 
-#__sq_slots [* | t:SqTable] -> [*]
 # Where each column's value is in the row's record.
+[* | t:SqTable] -> [*]
 word __sq_slots
     0 let t:SqTable at in
         t sq_column_count for i in t i sq_column_at -1 SqColumn.slot! end
@@ -1067,8 +1067,8 @@ word __sq_slots
     end
 end
 
-#__sq_keys_done [*, b:_SqBuild | format:int] -> [*]
 # The keys of a table: the rowid's column, and the indexes SQLite makes.
+[*, b:_SqBuild | format:int] -> [*]
 word __sq_keys_done
     let b:_SqBuild format in
         b.table@ let t:SqTable in
@@ -1140,8 +1140,8 @@ word __sq_keys_done
     end
 end
 
-#_sq_table_done [*, b:_SqBuild | format:int] -> [*]
 # Everything of a table that its statement tells.
+[*, b:_SqBuild | format:int] -> [*]
 word _sq_table_done
     let b:_SqBuild format in
         b.table@ let t:SqTable in
@@ -1173,9 +1173,9 @@ word _sq_table_done
     end
 end
 
-#_sq_table_read [*, arena:ptr, sql:str | format:int] -> [* | t:SqTable]
 # A CREATE TABLE's table.  One that cannot be read has the reason in
 # t.problem, and no columns.
+[*, arena:ptr, sql:str | format:int] -> [* | t:SqTable]
 word _sq_table_read
     _SqBuild.size halloc as _SqBuild let arena sql:str format b:_SqBuild in
         b _SqBuild.size memzero
@@ -1195,8 +1195,8 @@ word _sq_table_read
     end
 end
 
-#_sq_index_read [*, arena:ptr, sql:str, t:SqTable | format:int] -> [* | ix:SqIndex]
 # A CREATE INDEX's index on the table.
+[*, arena:ptr, sql:str, t:SqTable | format:int] -> [* | ix:SqIndex]
 word _sq_index_read
     _SqBuild.size halloc as _SqBuild let arena sql:str t:SqTable format b:_SqBuild in
         b _SqBuild.size memzero
@@ -1220,8 +1220,8 @@ word _sq_index_read
     end
 end
 
-#_sq_table_lists_free [* | t:SqTable] -> [*]
 # Frees what does not lie in the arena.
+[* | t:SqTable] -> [*]
 word _sq_table_lists_free
     let t:SqTable in
         t.uniques@ da_len for i in t.uniques@ i da_get as SqIndex SqIndex.keys@ da_free end

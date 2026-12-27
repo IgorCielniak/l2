@@ -19,30 +19,30 @@ import short_circuit.sl
 #  Text
 # ---------------------------------------------------------------------------
 
-#part [* | sb] -> [* | sb]
 # Starts the next of the words joined by spaces: a space unless the buffer
 # is empty (Python's " ".join of parts that are never empty).
+[* | sb:ptr] -> [* | sb:ptr]
 word part
     dup strbuf_len if 32 strbuf_append_char end
 end
 
-#+s [*, sb, addr | len] -> [* | sb]
 # Appends the text.
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word +s strbuf_append end
 
-#+n [*, sb | n] -> [* | sb]
 # Appends the number in decimal (Python's str of an int).
+[*, sb:ptr | n:int] -> [* | sb:ptr]
 word +n strbuf_append_int end
 
-#+t [*, sb, addr | len] -> [* | sb]
 # Appends the text and frees it (a string a generator made).
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word +t
     let a n in a n strbuf_append a n str_free end
 end
 
-#env-int [*, name, name_len | default] -> [* | n]
 # The environment variable as a number, or the default when it is not set
 # or not a number.
+[*, name:ptr, name_len:int | default:int] -> [* | n:int]
 word env-int
     let n nn dflt in
         n nn getenv if
@@ -51,15 +51,15 @@ word env-int
     end
 end
 
-#env-str [*, name, name_len, default | default_len] -> [*, addr | len]
 # The environment variable's value, or the default when it is not set.
+[*, name:ptr, name_len:int, default:ptr | default_len:int] -> [*, addr:ptr | len:int]
 word env-str
     2swap getenv if 2swap 2drop else 2drop end
 end
 
-#char-tail [*, addr, len | n] -> [*, addr | len]
 # The last n characters (UTF-8 code points) of the text, as Python's
 # s[-n:] of the decoded text: a part of it.
+[*, addr:ptr, len:int | n:int] -> [*, addr:ptr | len:int]
 word char-tail
     let a an k in
         # back from the end over k starts of characters (bytes that are
@@ -73,8 +73,8 @@ word char-tail
     end
 end
 
-#__hex2 [*, sb | byte] -> [* | sb]
 # Appends the byte as two lowercase hex digits.
+[*, sb:ptr | byte:int] -> [* | sb:ptr]
 word __hex2
     let sb b in
         sb b 4 shr 15 band hex_char strbuf_append_char
@@ -82,11 +82,11 @@ word __hex2
     end
 end
 
-#repr-str [*, sb, addr | len] -> [* | sb]
 # Appends Python's repr() of the text (decoded as UTF-8, a bad byte as
 # U+FFFD): quoted with ' (or " when it holds ' and no "), with \\, \', \t,
 # \n, \r and \xNN for the other control characters; characters past ASCII
 # as they are (\xa0 and \xad, which Python does not print, escaped).
+[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 word repr-str
     let sb a n in
         39
@@ -117,23 +117,23 @@ word repr-str
     end
 end
 
-#repr-run [*] -> [*, addr | len]
 # The last run as Python's repr of (returncode, stdout), or of
 # ('timeout', '') when it ran past its time limit (a new string).
+[*] -> [*, addr:ptr | len:int]
 word repr-run
     code -110 == if "('timeout', '')" str_copy ret end
     64 strbuf_new "(" +s rc +n ", " +s out repr-str ")" +s strbuf_detach
 end
 
-#run-exe [*, exe | exe_len] -> [*, addr | len]
 # Runs the program (20 seconds at most): repr-run of what it did.
+[*, exe:ptr | exe_len:int] -> [*, addr:ptr | len:int]
 word run-exe
     cmd_new 20000 cmd_timeout run repr-run
 end
 
-#build-failed [* | n] -> [*, addr | len]
 # Python's repr of ("build failed", the last run's stderr[-n:]) (a new
 # string).
+[* | n:int] -> [*, addr:ptr | len:int]
 word build-failed
     64 strbuf_new "('build failed', " +s swap err rot char-tail repr-str ")" +s strbuf_detach
 end
@@ -142,10 +142,10 @@ end
 #  The stack cache's generator (tools/test_stack_cache.py)
 # ---------------------------------------------------------------------------
 
-#+shuffle [*, sb | d] -> [*, sb | d]
 # A shuffle chosen (Python's choice of SHUFFLE: its name, the cells it
 # needs, the change of depth), appended when the stack (D deep) is deep
 # enough and keeps a cell: the new depth.
+[*, sb:ptr | d:int] -> [*, sb:ptr | d:int]
 word +shuffle
     let sb d in
         12 g-below
@@ -163,11 +163,11 @@ word +shuffle
     end
 end
 
-#sc-block [*, depth, size, nest | cells] -> [*, addr | len]
 # gen_block: SIZE random steps of words that leave the stack DEPTH deep, as
 # they find it (stack shuffles, arithmetic, comparisons, the cells v0..,
 # the return stack, if/else, for, while and begin loops, an :asm word that
 # pops into a register); a new string.
+[*, depth:int, size:int, nest:int | cells:int] -> [*, addr:ptr | len:int]
 word sc-block
     let depth size nest cells in
         64 strbuf_new depth 0
@@ -257,10 +257,10 @@ word sc-block
     end
 end
 
-#sc-program [*] -> [*, addr | len]
 # gen_program: a program whose body (in main, inside a `let` of 0 to 3
 # cells v0.., or a word of its own when there are none) is an sc-block
 # from 3 cells deep, printing them after (a new string).
+[*] -> [*, addr:ptr | len:int]
 word sc-program
     0 3 g-int
     let cells in

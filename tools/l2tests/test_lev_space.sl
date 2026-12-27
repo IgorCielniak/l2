@@ -11,8 +11,8 @@ const SPACES "a	b
 the long line goes on and on here  
 "
 
-#lev-on [*, name, name_len, keys, keys_len, size | size_len] -> [*]
 # The editor run on the file (SPACES in it) with the keys; `out` is the screen.
+[*, name:ptr, name_len:int, keys:ptr, keys_len:int, size:ptr | size_len:int] -> [*]
 word lev-on
     let na nn ka kn sa sn in
         na nn SPACES write-scratch 2drop
@@ -23,8 +23,8 @@ word lev-on
     end
 end
 
-#rows [* | n] -> [*, addr | len]
 # The screen's first n rows.
+[* | n:int] -> [*, addr:ptr | len:int]
 word rows
     out lines let n ls in
         64 strbuf_new n for i in ls i strlist_get strbuf_append 10 strbuf_append_char end strbuf_detach
@@ -81,9 +81,9 @@ test ":set listchars takes a space as `\\ `, shows what it has, refuses what it 
     "a.txt" ":set list lcs=foo:x\r" "10x60" lev-on out "a→      b··" assert-contains
 end
 
-#fg-at [*, row | col] -> [* | color]
 # The cell's foreground colour (0-255; -1: the terminal's own); -2 for a
 # reversed cell.
+[*, row:int | col:int] -> [* | color:int]
 word fg-at
     let r c in
         g_lev_vt @ r c vt_cell vt_cell_attr let at in

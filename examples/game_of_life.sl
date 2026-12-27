@@ -24,38 +24,38 @@ const HEIGHT 24
 const GENERATIONS 80
 const FRAME_MS 100          # the pause between two generations
 
-#board_new [*] -> [* | board:ptr]
 # A board with no living cell (free it with board_free).
+[*] -> [* | board:ptr]
 word board_new WIDTH HEIGHT * dup alloc tuck swap memzero end
 
-#board_free [* | board:ptr] -> [*]
+[* | board:ptr] -> [*]
 word board_free WIDTH HEIGHT * free end
 
-#on_board? [*, x:int | y:int] -> [* | flag:flag]
+[*, int | y:int] -> [* | bool]
 word on_board?
     let x y in
         x 0 >= x WIDTH < and y 0 >= y HEIGHT < and and
     end
 end
 
-#cell [*, board:ptr, x:int | y:int] -> [* | alive:int]
 # 1 for a living cell, 0 for a dead one and for every place beyond the edge.
+[*, board:ptr, int | y:int] -> [* | alive:int]
 word cell
     let board x y in
         x y on_board? if board y WIDTH * + x + u8@ else 0 end
     end
 end
 
-#set_cell [*, board:ptr, x:int, y:int | alive:int] -> [*]
 # Beyond the edge it does nothing.
+[*, board:ptr, int, y:int | alive:int] -> [*]
 word set_cell
     let board x y alive in
         x y on_board? if board y WIDTH * + x + alive u8! end
     end
 end
 
-#neighbours [*, board:ptr, x:int | y:int] -> [* | n:int]
 # How many of the eight cells around it live.
+[*, board:ptr, int | y:int] -> [* | n:int]
 word neighbours
     0
     let board x y n in
@@ -70,8 +70,8 @@ word neighbours
     end
 end
 
-#next_state [*, alive:int | n:int] -> [* | alive:int]
 # A living cell with 2 or 3 neighbours lives on, a dead one with 3 is born.
+[*, alive:int | n:int] -> [* | alive:int]
 word next_state
     let alive n in
         n 3 == if 1
@@ -81,8 +81,8 @@ word next_state
     end
 end
 
-#step [*, board:ptr | next:ptr] -> [*]
 # The generation after the board's, into the other board.
+[*, board:ptr | next:ptr] -> [*]
 word step
     let board next in
         HEIGHT for y in
@@ -95,9 +95,9 @@ word step
     end
 end
 
-#seed [*, board:ptr, x:int, y:int, shape:ptr | len:int] -> [*]
 # Draws the shape with its upper left corner at x y: `#` is a living cell, a
 # space begins the next row.
+[*, board:ptr, x:int, y:int, shape:ptr | len:int] -> [*]
 word seed
     let board x y shape:str in
         x
@@ -117,9 +117,9 @@ word seed
     end
 end
 
-#show [* | board:ptr] -> [*]
 # The board as text: `#` and `.`, and an empty line.  All of it goes out in one
 # write.
+[* | board:ptr] -> [*]
 word show
     bw_stdout
     let board out in
@@ -133,9 +133,9 @@ word show
     end
 end
 
-#play [*, board:ptr, generations:int | pause:int] -> [*]
 # Shows one generation after the other, each at the same place, PAUSE
 # milliseconds apart; Ctrl-C ends it.  The board is freed.
+[*, board:ptr, generations:int | pause:int] -> [*]
 word play
     board_new SIGINT signalfd_new
     let board generations pause next stop in

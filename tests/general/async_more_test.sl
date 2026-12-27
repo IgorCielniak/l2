@@ -18,20 +18,20 @@ global pipe_r
 global pipe_w
 global listener
 
-#adder [*, a | b] -> [*]
 # Prints its two arguments and their difference.
+[*, a:int | b:int] -> [*]
 word adder
     let a b in a puti 32 putc b puti 32 putc a b - puti cr end
 end
 
-#never [*] -> [*]
 # Must not run.
+[*] -> [*]
 word never "never ran: wrong" puts end
 
-#where [*] -> [*]
 # Prints the index the scheduler runs this task at, whether current_task
 # is that slot's task, and whether the scheduler's saved stack pointers
 # are set.
+[*] -> [*]
 word where
     sched_current
     let s in
@@ -94,8 +94,8 @@ word tasks
     end
 end
 
-#reader [*] -> [*]
 # Waits for the pipe to be readable, then reads it.
+[*] -> [*]
 word reader
     "reader waits" puts
     pipe_r @ POLLIN await_fd
@@ -107,8 +107,8 @@ word reader
     end
 end
 
-#writer [*] -> [*]
 # Waits for the pipe to be writable, then writes to it.
+[*] -> [*]
 word writer
     "writer waits" puts
     pipe_w @ POLLOUT await_fd
@@ -130,9 +130,9 @@ word waiting
     end
 end
 
-#server [*] -> [*]
 # Accepts one connection (waiting while there is none), checks that the
 # new socket is non-blocking, and reads from it.
+[*] -> [*]
 word server
     "server waits" puts
     listener @ async_accept
@@ -148,8 +148,8 @@ word server
     end
 end
 
-#client [*] -> [*]
 # Connects to the listener and sends a line.
+[*] -> [*]
 word client
     "client connects" puts
     INADDR_LOOPBACK listener @ sock_local_port tcp_connect

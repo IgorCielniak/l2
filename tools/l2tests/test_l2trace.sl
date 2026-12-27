@@ -1,5 +1,5 @@
 # test_l2trace - every call of a word while a program runs (tools/l2db_trace.sl,
-# `l2 trace`): inputs and results by the effect comment, nested and last calls,
+# `l2 trace`): inputs and results by the effect, nested and last calls,
 # throws, conditions, what fails, the summary, words without code of their own,
 # optimized programs, threads, tasks, and a program that runs already.
 
@@ -15,31 +15,31 @@ import enum.sl
 import float.sl
 struct Pt field x int field y int end
 enum Color red green end
-kind Meters int
-kind Span (ptr int)
+type Meters int
+type Span (ptr int)
 
-#area [*, p:Pt, s:str, addr:ptr, len:int | c:Color] -> [* | r:int]
+[*, p:Pt, s:str, addr:ptr, len:int | c:Color] -> [* | r:int]
 word area let p s:str t u c in p Pt.x@ s nip + end end
-#dbl [* | x:int] -> [* | y:int]
+[* | int] -> [* | y:int]
 inline word dbl dup + end
-#fib [* | n:int] -> [* | f:int]
+[* | n:int] -> [* | f:int]
 word fib dup 2 < if ret end dup 1 - fib swap 2 - fib + end
-#half [* | f:float] -> [* | r:float]
+[* | f:float] -> [* | r:float]
 word half 2.0 f/ end
-#bad [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word bad dup 3 > if 77 throw end end
-#outer [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word outer 1 + bad end
-#last [* | n:Meters] -> [* | f:int]
+[* | n:Meters] -> [* | f:int]
 word last as int fib end
-#find [* | k:int] -> [*, v:int | 1] || [* | 0]
+[* | k:int] -> [*, v:int | any] || [* | any]
 word find let k in k 2 > if k 10 * 1 else 0 end end end
-#opened [* | s:Span] -> [* | fd:Fd]
+[* | s:Span] -> [* | fd:Fd]
 word opened 2drop -2 as Fd end
-#show-it [* | n] -> [*]
+[* | n:int] -> [*]
 word show-it drop end
 word plain 1 + end
-#boom [* | why:str] -> [*]
+[* | why:str] -> [*]
 word boom throw_msg end
 macro twice ` 2 *` emit ;
 
@@ -65,12 +65,12 @@ word main
 end
 "
 
-#build [*, options | options_len] -> [*]
 # PROG built as p in the scratch directory.
+[*, options:ptr | options_len:int] -> [*]
 word build "p.sl" PROG write-scratch 2drop "p.sl --no-cache -o p " 2swap str_cat comp ok end
 
-#trace [* | options:str] -> [*]
 # l2db --trace run there with the options (split at spaces).
+[* | options:str] -> [*]
 word trace
     let a:str in
         __db_tool "l2db" _sup_tool dup strlen cmd_new "--trace" cmd_arg a args
@@ -86,7 +86,7 @@ test "inputs and results by name and kind, nested calls, a last call, throws, in
     code 3 assert=
     out "done\n" assert-str=
     err "area(p: Pt(x: 3, y: 4), s: \"abc\", addr: \"xyz\", c: Color.green) -> r: 6
-dbl(x: 4) -> y: 8
+dbl(4) -> y: 8
 fib(n: 2)
   fib(n: 1) -> f: 1
   fib(n: 0) -> f: 0
@@ -112,7 +112,7 @@ test "a program built without -p trace: the effects come from its source"
     "--no-times area dbl opened plain find -- p" trace
     code 3 assert=
     err "'dbl' is no word the program has code for: it does not use it, or its calls were put in place" assert-contains
-    err "l2 trace: plain has no effect comment: what it is given and gives back is not known" assert-contains
+    err "l2 trace: plain has no effect: what it is given and gives back is not known" assert-contains
     # (no local has the type Pt or Color)
     err "area(p: 0x" assert-contains
     err ", s: \"abc\", addr: \"xyz\", c: 1) -> r: 6\n" assert-contains
@@ -124,7 +124,7 @@ test "optimized programs: register bodies, position independent code"
     "--no-times fib last opened half dbl -- p" trace
     code 3 assert=
     # (an inline word: called, at every level)
-    err "dbl(x: 4) -> y: 8\n" assert-contains
+    err "dbl(4) -> y: 8\n" assert-contains
     err "fib(n: 2)\n  fib(n: 1) -> f: 1\n  fib(n: 0) -> f: 0\nfib -> f: 1\n" assert-contains
     err "opened(s: \"f\") -> fd: -2 ENOENT\n" assert-contains
     "-O2 --pie -p trace=fib,find,last,half,opened,area" build
@@ -184,11 +184,11 @@ test "wrong options"
 end
 
 const TEXTS "import stdlib.sl
-#greet [*, name:ptr | len:int] -> [*]
+[*, name:ptr | len:int] -> [*]
 word greet 2drop end
-#two [*, name:ptr, name_len:int, dir:ptr | dir_n:int] -> [* | n:int]
+[*, name:ptr, name_len:int, dir:ptr | dir_n:int] -> [* | n:int]
 word two 2drop 2drop 1 end
-#many [*, list:ptr | n:int] -> [*]
+[*, list:ptr | n:int] -> [*]
 word many 2drop end
 word main
     \"bob\" greet \"\" greet 16 as ptr 5 greet
@@ -215,11 +215,11 @@ end
 const WAYS "import stdlib.sl
 import async.sl
 import process.sl
-#step [*, who:int | n:int] -> [* | r:int]
+[*, who:int | n:int] -> [* | r:int]
 word step let who n in yield n who * end end
-#job [* | who:int] -> [*]
+[* | who:int] -> [*]
 word job let who in 2 for i in who i step drop end end end
-#child [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word child dup 9 == if 0 @ drop end 1 + end
 word main
     16 sched_new let s in

@@ -4,13 +4,13 @@
 import stdlib.sl
 import gvars.sl
 
-#inc [* | n] -> [* | n']
 # The stdlib's inc, again in L2.
+[* | n:int] -> [* | n:any]
 word inc 1 + end
 
-#dec [* | n] -> [* | n']
 # One less, counted in a global.
 global dec-calls
+[* | n:int] -> [* | n:any]
 word dec 1 - dec-calls @ 1 + dec-calls swap ! end
 
 word main

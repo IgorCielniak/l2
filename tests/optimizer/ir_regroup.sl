@@ -10,8 +10,8 @@ const H 7
 
 word cell swap W * + 8 * + end
 
-#neighbours [*, m | n] -> [* | s]
 # Rows above and below, columns to the left and right.
+[*, m:ptr | n:int] -> [* | s:any]
 word neighbours
     0 let m n s in
         1 while dup H 1 - < do let y in
@@ -27,8 +27,8 @@ word neighbours
 end
 wrapping noinline
 
-#product [*, c, a | b] -> [*]
 # Three loops: each part at its own level.
+[*, c:ptr, a:ptr | b:ptr] -> [*]
 word product
     let c a b in
         5 for r@ 1 - let i in
@@ -41,8 +41,8 @@ word product
 end
 wrapping noinline
 
-#strides [*, p, a, b, k | n] -> [* | s]
 # Offsets taken off, times numbers and by shifts, bytes and dwords.
+[*, p:ptr, a:int, b:int, k:int | n:int] -> [* | s:any]
 word strides
     0 0 let p a b k n i s in
         while i n < do
@@ -58,8 +58,8 @@ word strides
 end
 wrapping noinline
 
-#wraps [*, a, b, c | n] -> [* | s]
 # The sums wrap, and are no addresses.
+[*, a:int, b:int, c:int | n:int] -> [* | s:int]
 word wraps
     0 0 let a b c n i s in
         while i n < do
@@ -75,8 +75,8 @@ word wraps
 end
 wrapping noinline
 
-#kept [*, p, a, b | n] -> [* | s]
 # Parts of the sums, and the sums, read for something else as well.
+[*, p:ptr, a:int, b:int | n:int] -> [* | s:any]
 word kept
     0 0 0 let p a b n i s t in
         while i n < do
@@ -94,8 +94,8 @@ word kept
 end
 wrapping noinline
 
-#guarded [*, p, a, d | n] -> [* | s]
 # A division that is not reached must not be made.
+[*, p:ptr, a:int, d:int | n:int] -> [* | s:any]
 word guarded
     0 0 let p a d n i s in
         while i n < do
@@ -107,8 +107,8 @@ word guarded
 end
 noinline
 
-#many [*, p, a, b, c, d, e, f, g | n] -> [* | s]
 # More sums than registers.
+[*, p:ptr, a:int, b:int, c:int, d:int, e:int, f:int, g:int | n:int] -> [* | s:any]
 word many
     0 0 let p a b c d e f g n i s in
         while i n < do
@@ -124,8 +124,8 @@ word many
 end
 wrapping noinline
 
-#changing [*, p, a | n] -> [* | s]
 # A part changes in the loop after all, on one way through it.
+[*, p:ptr, a:int | n:int] -> [* | s:any]
 word changing
     0 0 let p a n i s in
         while i n < do
@@ -138,8 +138,8 @@ word changing
 end
 wrapping noinline
 
-#arms [*, p, a, b | n] -> [* | s]
 # The same sums on both ways through the loop, and one on neither.
+[*, p:ptr, a:int, b:int | n:int] -> [* | s:any]
 word arms
     0 0 let p a b n i s in
         while i n < do
@@ -153,8 +153,8 @@ word arms
 end
 wrapping noinline
 
-#five [*, a, b, c, d, e | n] -> [* | s]
 # More parts than one sum is made of.
+[*, a:int, b:int, c:int, d:int, e:int | n:int] -> [* | s:int]
 word five
     0 0 let a b c d e n i s in
         while i n < do
@@ -166,8 +166,8 @@ word five
 end
 wrapping noinline
 
-#taken-off [*, a, b | n] -> [* | s]
 # All parts taken off, and a sum taken off.
+[*, a:int, b:int | n:int] -> [* | s:any]
 word taken-off
     0 0 let a b n i s in
         while i n < do
@@ -181,8 +181,8 @@ word taken-off
 end
 wrapping noinline
 
-#numbers [*, a, b | n] -> [* | s]
 # Sums that differ by a number.
+[*, a:int, b:int | n:int] -> [* | s:any]
 word numbers
     0 0 let a b n i s in
         while i n < do
@@ -196,8 +196,8 @@ word numbers
 end
 wrapping noinline
 
-#scales [*, p, a, b | n] -> [* | s]
 # One offset at two scales, the rest the same.
+[*, p:ptr, a:int, b:int | n:int] -> [* | s:any]
 word scales
     0 0 let p a b n i s in
         while i n < do
@@ -210,8 +210,8 @@ word scales
 end
 wrapping noinline
 
-#shared [*, a, b, c | n] -> [* | s]
 # A sum read by one word and by a longer sum.
+[*, a:int, b:int, c:int | n:int] -> [* | s:int]
 word shared
     0 0 let a b c n i s in
         while i n < do
@@ -223,8 +223,8 @@ word shared
 end
 wrapping noinline
 
-#ring [*, a, b, c, d, e, f, g, h, j, k | n] -> [* | s]
 # Ten sums, of ten values.
+[*, a:int, b:int, c:int, d:int, e:int, f:int, g:int, h:int, j:int, k:int | n:int] -> [* | s:any]
 word ring
     0 0 let a b c d e f g h j k n i s in
         while i n < do
@@ -238,8 +238,8 @@ word ring
 end
 wrapping noinline
 
-#places [*, s, sn, p | n] -> [* | c]
 # A text at each place of another.
+[*, s:ptr, sn:int, p:ptr | n:int] -> [* | c:any]
 word places
     0 let s sn p n c in
         0 while dup sn n - <= do let off in

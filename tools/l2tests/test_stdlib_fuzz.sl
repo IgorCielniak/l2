@@ -16,8 +16,8 @@ import ./fuzz_support.sl
 
 global g_tool           # the fuzzer this suite built, or 0
 
-#fuzz_words [*] -> [* | names:ptr]
 # The fuzz_ words of fuzz_stdlib.sl (a strlist).
+[*] -> [* | names:ptr]
 word fuzz_words
     root "tools/l2tests/fuzz_stdlib.sl" path_join file_read assert-true let a n in
         a n lines strlist_new let ls out in

@@ -6,16 +6,16 @@ import stdlib.sl
 # doing nothing: the flags of what came before it (a min's compare) were
 # read in its place.
 
-#t_xor [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word t_xor 0 2dup - dup min bxor match [0] => 100 [1 | 2] => 200 [_] => 300 end nip end noinline
 
-#t_add [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word t_add dup dup min 0 + if 1 else 2 end nip end noinline
 
-#t_or [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word t_or dup dup max 0 bor if 1 else 2 end nip end noinline
 
-#t_sub [* | x] -> [* | v]
+[* | int] -> [* | v:int]
 word t_sub dup dup min 0 - if 1 else 2 end nip end noinline
 
 word main

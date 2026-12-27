@@ -17,8 +17,8 @@ struct Body
     field pad int
 end
 
-#body! [*, x:float, y:float, z:float, vx:float, vy:float, vz:float, mass:float | b:Body] -> [*]
 # The velocities are given per day, the mass in suns.
+[*, float, y:float, z:float, vx:float, vy:float, vz:float, mass:float | b:Body] -> [*]
 word body!
     let x y z vx vy vz mass b:Body in
         x y v2f_make b.xy! z 0.0 v2f_make b.z!
@@ -27,7 +27,7 @@ word body!
     end
 end
 
-#advance [*, bs:ptr | dt:float] -> [*]
+[*, bs:ptr | dt:float] -> [*]
 word advance
     dup v2f_splat 0
     let bs dt dt2:v2f i in
@@ -72,7 +72,7 @@ word advance
 end
 noinline
 
-#energy [* | bs:ptr] -> [* | e:float]
+[* | bs:ptr] -> [* | e:float]
 word energy
     0.0 0
     let bs e i in
@@ -97,8 +97,8 @@ word energy
     end
 end
 
-#offset [* | bs:ptr] -> [*]
 # The sun's velocity against the others' momentum.
+[* | bs:ptr] -> [*]
 word offset
     v2f_zero v2f_zero 0
     let bs p:v2f q:v2f i in

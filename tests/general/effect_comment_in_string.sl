@@ -1,18 +1,19 @@
-# A word's line is read for its effect comment from its keyword on, past
-# its string and character literals: a `#name [...] -> [...]` in a string
-# there is the string's (it gave a false stack-effect warning), and a
-# comment after them is still the word's.
+# An effect in a string is the string's, not of the word whose line the string
+# opens on or of the one after it.
 import stdlib.sl
 
-#banner [*] -> [*, addr | len]
 # A string that opens on the word's line.
-word banner "#banner [*] -> [* | a | b | c]
-banner" end
+[*] -> [*, addr:ptr | len:int]
+word banner "banner
+[*] -> [*, a:any, b:any | c:any]
+" end
 
-word hash '#' end # [*] -> [* | c]
+[*] -> [* | c:int]
+word hash '#' end
 
 word main
     banner puts
-    "#x [*] -> [* | a]" drop drop hash putc cr
+    "[*] -> [* | a:any]
+" drop drop hash putc cr
     0
 end

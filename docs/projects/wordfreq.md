@@ -46,12 +46,12 @@ import stdlib.sl
 import str.sl
 import short_circuit.sl
 
-#word_byte? [* | c:int] -> [* | flag:flag]
 # A word goes on with a letter or an apostrophe.
+[* | c:int] -> [* | bool]
 word word_byte? dup is_alpha? swap '\'' == or end
 
-#word_end [*, line:ptr, len:int | at:int] -> [* | stop:int]
 # Where the word ends that begins at AT: AT itself when no letter is there.
+[*, line:ptr, len:int | at:int] -> [* | stop:int]
 word word_end
     let line:str at in
         at
@@ -109,8 +109,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#word_end [*, line:ptr, len:int | at:int] -> [* | stop:int]
 # Where the word ends that begins at AT: AT itself when no letter is there.
+[*, line:ptr, len:int | at:int] -> [* | stop:int]
 word word_end
     let line:str at in
         at line.len < and-if line.ptr at + u8@ is_alpha? end not if at ret end
@@ -154,7 +154,7 @@ struct Freq
     field total int         # all words, repeats included
 end
 
-#freq_new [*] -> [* | f:Freq]
+[*] -> [* | f:Freq]
 word freq_new
     Freq.size halloc
     let f:Freq in
@@ -165,7 +165,7 @@ word freq_new
     end
 end
 
-#freq_free [* | f:Freq] -> [*]
+[* | f:Freq] -> [*]
 word freq_free
     let f:Freq in
         f.words@ intern_free
@@ -174,8 +174,8 @@ word freq_free
     end
 end
 
-#count_word [*, f:Freq, name:ptr | len:int] -> [*]
 # The word came once more, in whatever case.
+[*, f:Freq, name:ptr | len:int] -> [*]
 word count_word
     let f:Freq name:str in
     end
@@ -185,7 +185,7 @@ end
 ```l2 tests
 import test.sl
 
-#times_of [*, f:Freq, name:ptr | len:int] -> [* | n:int]
+[*, f:Freq, name:ptr | len:int] -> [* | n:int]
 word times_of
     let f:Freq name:str in
         f.words@ name intern_id
@@ -237,8 +237,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#count_word [*, f:Freq, name:ptr | len:int] -> [*]
 # The word came once more, in whatever case.
+[*, f:Freq, name:ptr | len:int] -> [*]
 word count_word
     to_lower
     let f:Freq name:str in
@@ -269,8 +269,8 @@ line; the new word does the same, and counts where `main` prints.
 `f "to be or not to be" count_line` shall count the six words.
 
 ```l2 start
-#count_line [*, f:Freq, line:ptr | len:int] -> [*]
 # Counts each word of the line.
+[*, f:Freq, line:ptr | len:int] -> [*]
 word count_line
     0
     let f:Freq line:str at in
@@ -281,7 +281,7 @@ end
 ```l2 tests
 import test.sl
 
-#times_of [*, f:Freq, name:ptr | len:int] -> [* | n:int]
+[*, f:Freq, name:ptr | len:int] -> [* | n:int]
 word times_of
     let f:Freq name:str in
         f.words@ name intern_id
@@ -325,8 +325,8 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#count_line [*, f:Freq, line:ptr | len:int] -> [*]
 # Counts each word of the line.
+[*, f:Freq, line:ptr | len:int] -> [*]
 word count_line
     0
     let f:Freq line:str at in
@@ -371,8 +371,8 @@ line follows. The program is checked with this text:
 import bufio.sl
 import fmt.sl
 
-#count_all [*, f:Freq | fd:Fd] -> [*]
 # Counts the words of all lines there are to read.
+[*, f:Freq | fd:Fd] -> [*]
 word count_all 2drop end
 ```
 
@@ -402,8 +402,8 @@ It shall print:
 <summary>Solution</summary>
 
 ```l2 solution
-#count_all [*, f:Freq | fd:Fd] -> [*]
 # Counts the words of all lines there are to read.
+[*, f:Freq | fd:Fd] -> [*]
 word count_all
     65536 br_new
     let f:Freq reader in
@@ -447,17 +447,17 @@ work to `before?`. That word needs `f` to look the counts up, so the quotation t
 second one. `strcmp` compares two strings in the same way.
 
 ```l2 start
-#before? [*, a:int, b:int | f:Freq] -> [* | order:int]
 # The ranking of two words by their numbers: below 0 when A comes first.  The
 # more frequent one does, and of two alike the one first in the alphabet.
+[*, a:int, b:int | f:Freq] -> [* | order:int]
 word before?
     let a b f:Freq in
         0
     end
 end
 
-#ranked [* | f:Freq] -> [* | ids:ptr]
 # The numbers of all words, the best first (a dyn_arr; free it with da_free).
+[* | f:Freq] -> [* | ids:ptr]
 word ranked
     let f:Freq in
         f.counts@ da_len
@@ -474,8 +474,8 @@ end
 ```l2 tests
 import test.sl
 
-#order_of [*, line:ptr | len:int] -> [*, words:ptr | words_len:int]
 # The words of the line, ranked, with a space after each.
+[*, line:ptr | len:int] -> [*, words:ptr | words_len:int]
 word order_of
     freq_new 64 strbuf_new
     let line:str f:Freq sb in
@@ -512,9 +512,9 @@ end
 <summary>Solution</summary>
 
 ```l2 solution
-#before? [*, a:int, b:int | f:Freq] -> [* | order:int]
 # The ranking of two words by their numbers: below 0 when A comes first.  The
 # more frequent one does, and of two alike the one first in the alphabet.
+[*, a:int, b:int | f:Freq] -> [* | order:int]
 word before?
     let a b f:Freq in
         f.counts@ b da_get f.counts@ a da_get -
@@ -543,8 +543,8 @@ columns, filled up on its right, and `%4d` a number in 4, filled up on its left.
 Call it in `main` after the line with the numbers. The program is checked with this text:
 
 ```l2 start
-#print_top [*, f:Freq | n:int] -> [*]
 # The N best words with their counts, a line each.
+[*, f:Freq | n:int] -> [*]
 word print_top 2drop end
 ```
 
@@ -584,8 +584,8 @@ worst           1
 <summary>Solution</summary>
 
 ```l2 solution
-#print_top [*, f:Freq | n:int] -> [*]
 # The N best words with their counts, a line each.
+[*, f:Freq | n:int] -> [*]
 word print_top
     let f:Freq n in
         f ranked
@@ -634,8 +634,8 @@ this text:
 ```l2 start
 const DEFAULT_TOP 10
 
-#top_n [*] -> [* | n:int]
 # How many words to print: the first argument, else DEFAULT_TOP.
+[*] -> [* | n:int]
 word top_n DEFAULT_TOP end
 ```
 
@@ -667,8 +667,8 @@ and             2
 <summary>Solution</summary>
 
 ```l2 solution
-#top_n [*] -> [* | n:int]
 # How many words to print: the first argument, else DEFAULT_TOP.
+[*] -> [* | n:int]
 word top_n
     argc 2 < if DEFAULT_TOP ret end
     1 arg parse_int not if drop DEFAULT_TOP end

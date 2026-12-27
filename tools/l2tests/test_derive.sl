@@ -5,18 +5,18 @@
 
 import ./support.sl
 
-#run-src [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Compiles the source, after imports of stdlib.sl, enum.sl, derive.sl and
 # json.sl, with the arguments (split
 # at spaces) and runs it: code, out and err are the program's,
 # those of the compiler when it fails or says something.
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word run-src
     let a an in "-o prog " a an str_cat end compile-src
     code err nip or if ret end
     "prog" scratch-path cmd_new run
 end
 
-#compile-src [*, name, name_len, src, src_len, args | args_len] -> [*]
+[*, name:ptr, name_len:int, src:ptr, src_len:int, args:ptr | args_len:int] -> [*]
 word compile-src
     let n nn s sn a an in
         n nn ".sl" str_cat "import stdlib.sl\nimport enum.sl\nimport derive.sl\nimport json.sl\n" s sn str_cat write-scratch
@@ -29,8 +29,8 @@ end
 const EVERY "struct Vec field x i32 field y i32 end derive show eq hash json
 enum Color red green 5 blue end derive show json eq hash
 bits Perm r w x end derive show json
-kind Fd int
-kind Meters float
+type Fd int
+type Meters float
 variant Shape
     case dot
     case circle at:Vec r:float
@@ -179,7 +179,7 @@ test-each "an error is at the name"
     ( "struct T field v 8 end derive" "derive needs names: show, eq, hash, json" "5:24" )
     ( "struct T field v 8 end derive show for" "derive: `for` needs one type after it" "5:36" )
     ( "derive show for Tt" "derive: 'Tt' is no struct, enum, bits type, variant or kind" "5:1" )
-    ( "derive show for int" "derive: 'int' is a built-in kind or a tuple, which has no words of its own" "5:1" )
+    ( "derive show for int" "derive: 'int' is a built-in type or a tuple, which has no words of its own" "5:1" )
     ( "cunion T cfield v int end\nderive eq" "derive eq: 'T' is a cunion: nothing says which field it holds" "6:8" )
     ( "derive-register show foo" "derive-register: 'show' cannot be a name of a derive" "5:17" )
     ( "derive-register x" "derive-register needs a name and a compile-time word" "5:1" )

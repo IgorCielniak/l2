@@ -23,14 +23,14 @@ bpf-license "GPL"
 
 global keys                         # how many bpf_each gave
 
-#say [* | s:str] -> [*]
 # Writes a text made by sprintf.
+[* | s:str] -> [*]
 word say 2dup puts str_free end
 
-#told [*, name:str | ok:flag] -> [*]
+[*, name:str | ok:bool] -> [*]
 word told let name:str ok in name ok if "ok %s" else "BAD %s" end sprintf say end end
 
-#mounted [*, dir:str | type:str] -> [*]
+[*, dir:str | type:str] -> [*]
 word mounted
     let dir:str type:str in
         dir.ptr 493 syscall.mkdir drop
@@ -38,7 +38,7 @@ word mounted
     end
 end
 
-#lo_up [*] -> [*]
+[*] -> [*]
 word lo_up
     AF_INET SOCK_DGRAM 0 syscall.socket let s in
         40 alloc let r in
@@ -51,8 +51,8 @@ word lo_up
     end
 end
 
-#programs [*] -> [* | n:int]
 # How many BPF programs the kernel has.
+[*] -> [* | n:int]
 word programs
     16 alloc 0 let at n in
         at 16 memzero
@@ -69,14 +69,14 @@ end
 
 bpf-map calls hash u32 int 1024
 
-#on_call [* | ctx:ptr] -> [* | n:int]
+[* | ctx:ptr] -> [* | n:int]
 word on_call
     drop
     bpf_pid let pid in 1 &pid calls bpf_add_at end
     0
 end bpf-program "tracepoint/raw_syscalls/sys_enter"
 
-#test_calls [*] -> [*]
+[*] -> [*]
 word test_calls
     on_call_bpf bpf_attach if bpf_error puts "calls" 0 told ret end
     fork dup 0 == if
@@ -98,8 +98,8 @@ const TCP_BYTES 1234567
 const UDP_BYTES 777
 const UDP_COUNT 100
 
-#talk [*, fd:Fd, n:int | at:ptr] -> [*]
 # Sends n bytes, 5000 at a time.
+[*, fd:Fd, n:int | at:ptr] -> [*]
 word talk
     let fd n at in
         while n 0 > do
@@ -108,7 +108,7 @@ word talk
     end
 end
 
-#test_net [*] -> [*]
+[*] -> [*]
 word test_net
     net_watch if bpf_error puts "net" 0 told ret end
     127 0 0 1 ipv4 let ip in
@@ -167,13 +167,13 @@ struct Four
 end
 bpf-map fours array Four 4
 
-#not_tested [* | ctx:ptr] -> [* | n:int]
+[* | ctx:ptr] -> [* | n:int]
 word not_tested
     drop
     0 let k in &k fours bpf_find Four.b@ end
 end bpf-program "raw_tracepoint/sys_enter"
 
-#too_far [* | ctx:ptr] -> [* | n:int]
+[* | ctx:ptr] -> [* | n:int]
 word too_far
     8 + @ let i in
         0 let k in
@@ -182,19 +182,19 @@ word too_far
     end
 end bpf-program "raw_tracepoint/sys_enter"
 
-#no_end [* | ctx:ptr] -> [* | n:int]
+[* | ctx:ptr] -> [* | n:int]
 word no_end
     8 + @ let n in while n 5 != do n 3 * n! end end
     0
 end bpf-program "raw_tracepoint/sys_enter"
 
-#no_field [* | ctx:ptr] -> [* | n:int]
+[* | ctx:ptr] -> [* | n:int]
 word no_field 4096 + @ end bpf-program "tracepoint/raw_syscalls/sys_enter"
 
-#a_number [* | ctx:ptr] -> [* | n:int]
+[* | ctx:ptr] -> [* | n:int]
 word a_number 8 + @ @ end bpf-program "raw_tracepoint/sys_enter"
 
-#refused [*, name:str, p:BpfProg | why:str] -> [*]
+[*, name:str, p:BpfProg | why:str] -> [*]
 word refused
     let name:str p why:str in
         "refused " name str_cat let what:str in
@@ -205,7 +205,7 @@ word refused
     end
 end
 
-#test_refused [*] -> [*]
+[*] -> [*]
 word test_refused
     "not_tested" not_tested_bpf "dup if" refused
     "too_far" too_far_bpf "no limit" refused
@@ -217,7 +217,7 @@ end
 
 # ---- 4: nothing stays ----------------------------------------------------------------------
 
-#test_gone [*] -> [*]
+[*] -> [*]
 word test_gone
     programs let before in
         fork dup 0 == if
@@ -249,7 +249,7 @@ bpf-map returned percpu-array int 1
 bpf-map few hash u32 int 4
 bpf-map packets percpu-array int 2
 
-#on_sendmsg [* | ctx:ptr] -> [* | n:int]
+[* | ctx:ptr] -> [* | n:int]
 word on_sendmsg
     bpf_arg3 let size in
         Seen.size alloc let s in
@@ -262,20 +262,20 @@ word on_sendmsg
     0
 end bpf-program "kprobe/tcp_sendmsg"
 
-#on_sent [* | ctx:ptr] -> [* | n:int]
+[* | ctx:ptr] -> [* | n:int]
 word on_sent
     bpf_result let n in 0 let k in n &k returned bpf_add_at end end
     0
 end bpf-program "kretprobe/tcp_sendmsg"
 
-#on_many [* | ctx:ptr] -> [* | n:int]
 # As many keys as there are system calls.
+[* | ctx:ptr] -> [* | n:int]
 word on_many
     8 + @ 65535 band let nr in 1 &nr few bpf_add_at end
     0
 end bpf-program "raw_tracepoint/sys_enter"
 
-#on_packet [* | ctx:ptr] -> [* | pass:int]
+[* | ctx:ptr] -> [* | pass:int]
 word on_packet
     u32@ let n in
         0 1 let k one in 1 &k packets bpf_add_at n &one packets bpf_add_at end
@@ -283,7 +283,7 @@ word on_packet
     1
 end bpf-program "cgroup/egress"
 
-#each_seen [*, at:ptr | n:int] -> [*]
+[*, at:ptr | n:int] -> [*]
 word each_seen
     drop let s in
         s Seen.name.addr dup strlen s Seen.size@ "seen: %s sends %d" sprintf say
@@ -291,7 +291,7 @@ word each_seen
     end
 end
 
-#test_more [*] -> [*]
+[*] -> [*]
 word test_more
     on_sendmsg_bpf bpf_attach if bpf_error puts "kprobe" 0 told end
     on_sent_bpf bpf_attach if bpf_error puts "kretprobe" 0 told end
@@ -323,8 +323,8 @@ end
 
 const CONNECTIONS 200
 
-#sum_known [* | t:Top] -> [*, send:int | receive:int]
 # What the processes in the table send and receive together.
+[* | t:Top] -> [*, send:int | receive:int]
 word sum_known
     let t:Top in
         0 0 let sent received in
@@ -336,8 +336,8 @@ word sum_known
     end
 end
 
-#serve [*, server:Fd, buf:ptr | go:Fd] -> [*]
 # Takes all the connections, then reads 1000 bytes of each and answers with 100.
+[*, server:Fd, buf:ptr | go:Fd] -> [*]
 word serve
     let server buf go in
         CONNECTIONS 8 * alloc let fds in
@@ -355,7 +355,7 @@ word serve
     end
 end
 
-#test_top [*] -> [*]
+[*] -> [*]
 word test_top
     "" 1000000000 top_open let t:Top in
         t top_net_open
@@ -431,8 +431,8 @@ end
 
 # ---- What it costs ----------------------------------------------------------------------------
 
-#round_trips [*, udp:Fd, sa:ptr | buf:ptr] -> [* | ns:int]
 # How long a send and a receive of a small packet take, the shortest of 10 rounds.
+[*, udp:Fd, sa:ptr | buf:ptr] -> [* | ns:int]
 word round_trips
     let udp sa buf in
         0x7fffffff let best in
@@ -446,9 +446,9 @@ word round_trips
     end
 end
 
-#test_cost [*] -> [*]
 # Says it, for a person: an emulated processor's times are only good to compare.
 # Without and with the two programs in turn, for the machine is slower at first.
+[*] -> [*]
 word test_cost
     127 0 0 1 ipv4 5030 udp_bind 16 alloc 64 alloc 0x7fffffff dup let udp sa buf plain counted in
         sa 127 0 0 1 ipv4 5030 sockaddr_in!

@@ -20,7 +20,7 @@
 #     &Stack.push, s:Stack, s:Stack*
 #   - each parameter by its argument: T, v:T, T.size, &T.eq, T*
 #
-# in the code and in the effect comments (the comment above a word is that of
+# in the code and in the effects (the comment above a word is that of
 # the word made), not in strings.  Everything a template defines has its name:
 # NAME or NAME.WORD.  Other words it uses are those of the file it is in, its
 # private ones (__x) too.
@@ -45,25 +45,25 @@ import short_circuit.sl
 #  The words of the kinds without their own
 # ---------------------------------------------------------------------------
 
-#int.eq [*, a:any | b:any] -> [* | flag:flag]
+[*, a:any | b:any] -> [* | bool]
 word int.eq == end
 
-#int.less [*, a:any | b:any] -> [* | flag:flag]
 # a is less than b, as signed numbers.
+[*, a:any | b:any] -> [* | bool]
 word int.less < end
 
-#int.hash [* | v:any] -> [* | hash:int]
 # The same for the same number, not negative; its low bits depend on all of v's.
+[* | v:any] -> [* | hash:int]
 word int.hash
     dup 32 shr bxor 0x9e3779b97f4a7c15 * dup 32 shr bxor 0x7fffffffffffffff band
 end
 wrapping
 
-#ptr.eq [*, a:ptr | b:ptr] -> [* | flag:flag]
 # The same address.
+[*, a:ptr | b:ptr] -> [* | bool]
 word ptr.eq == end
 
-#ptr.hash [* | v:ptr] -> [* | hash:int]
+[* | v:ptr] -> [* | hash:int]
 word ptr.hash int.hash end
 
 # ---------------------------------------------------------------------------
@@ -81,8 +81,8 @@ word ptr.hash int.hash end
 # Pieces are a text cut at the names in it: strings, and for a name its
 # number (0 the template's, then the parameters, then the needs).
 
-#__tp-fail [*, message | token] -> [*]
 # An error at the token.
+[*, message:any | token:any] -> [*]
 word __tp-fail
     let msg tok in
         "error" "template-invalid" "ct_diagnostic" nil msg tok token-origin list-new
@@ -91,17 +91,17 @@ word __tp-fail
 end
 compile-only
 
-#__tp-get [*, map | key] -> [* | value]
+[*, map:any | key:any] -> [* | value:any]
 word __tp-get map-get drop end
 compile-only
 
-#__tp-shown [* | name] -> [* | name]
 # A name as the source has it: the compiler puts UNIT: before a private one.
+[* | name:a] -> [* | name:a]
 word __tp-shown ":" string-split list-last end
 compile-only
 
-#__tp-name? [* | text] -> [* | flag]
 # Identifiers with a dot between them (ALIAS.NAME, Stack.Items).
+[* | text:any] -> [* | bool]
 word __tp-name?
     dup "end" string-equal? if drop 0 ret end
     __tp-shown "." string-split
@@ -112,20 +112,20 @@ word __tp-name?
 end
 compile-only
 
-#__tp-next [* | message] -> [* | token]
 # The next token; the message when the input ends.
+[* | message:any] -> [* | token:any]
 word __tp-next
     ct-parser-eof? if ct-parser-current __tp-fail nil ret end
     drop ct-parser-consume
 end
 compile-only
 
-#__tp-is? [*, token | text] -> [* | flag]
+[*, token:any | text:any] -> [* | bool]
 word __tp-is? swap token-lexeme string-equal? end
 compile-only
 
-#__tp-list [* | what] -> [* | tokens]
 # The tokens between ( and ), read; WHAT is before the ( in a message.
+[* | what:any] -> [* | tokens:any]
 word __tp-list
     list-new let what out in
         what " needs its names in ( ) after it" string-append __tp-next
@@ -147,7 +147,7 @@ word __tp-list
 end
 compile-only
 
-#__tp-lexemes [* | tokens] -> [* | strings]
+[* | tokens:any] -> [* | strings:any]
 word __tp-lexemes
     list-new let l out in
         l list-length for i in out l i list-get token-lexeme list-append drop end
@@ -156,16 +156,16 @@ word __tp-lexemes
 end
 compile-only
 
-#__tp-place [* | token] -> [* | text]
 # "FILE:LINE" of the token, the file without its directory.
+[* | token:any] -> [* | text:any]
 word __tp-place
     token-origin dup source-origin-path "/" string-split list-last ":" string-append
     swap source-origin-start-line int>string string-append
 end
 compile-only
 
-#__tp-top [* | what] -> [*]
 # An error at the word running when it is in a definition.
+[* | what:any] -> [*]
 word __tp-top
     ct-parser-definition let what d in
         d nil? if ret end
@@ -179,9 +179,9 @@ compile-only
 #  Texts cut at the names
 # ---------------------------------------------------------------------------
 
-#__tp-end? [*, text, last | chars] -> [* | flag]
 # The text's last (or first) character is one of chars (nil: any that can be
 # in no name), or it is empty.
+[*, text:any, last:any | chars:any] -> [* | bool]
 word __tp-end?
     let s last chars in
         s "" string-equal? if 1 ret end
@@ -193,9 +193,9 @@ word __tp-end?
 end
 compile-only
 
-#__tp-split [*, text, name, index, comment? | out] -> [*]
 # The text's pieces, cut at NAME where it stands alone, added to out: a
 # string, then the index and a string for each NAME.
+[*, text:any, name:any, index:int, comment?:any | out:any] -> [*]
 word __tp-split
     let s name n comment out in
         s name string-contains? not if out s list-append drop ret end
@@ -220,8 +220,8 @@ word __tp-split
 end
 compile-only
 
-#__tp-cut [*, text, names | comment?] -> [* | pieces]
 # The text cut at the names (the last ones first), nil when none is in it.
+[*, text:any, names:any | comment?:any] -> [* | pieces:any]
 word __tp-cut
     let s names comment in
         0 names list-length for i in s names i list-get string-contains? or end not if nil ret end
@@ -241,8 +241,8 @@ word __tp-cut
 end
 compile-only
 
-#__tp-cut-code [*, text | names] -> [* | pieces]
 # A quotation's text (`...`) cut at the names, but for those in its strings.
+[*, text:any | names:any] -> [* | pieces:any]
 word __tp-cut-code
     swap "\"" string-split list-new "" list-append 0 let names parts out any in
         parts list-length for i in
@@ -260,7 +260,7 @@ word __tp-cut-code
 end
 compile-only
 
-#__tp-fill [*, pieces | values] -> [* | text]
+[*, pieces:any | values:any] -> [* | text:any]
 word __tp-fill
     "" let ps values out in
         ps list-length for k in
@@ -275,14 +275,14 @@ compile-only
 #  template
 # ---------------------------------------------------------------------------
 
-#__tp-names [* | t] -> [* | names]
 # What the template's text is cut at: its name, its parameters and the needs.
+[* | t:any] -> [* | names:any]
 word __tp-names
     let t in list-new t "name" __tp-get list-append t "params" __tp-get list-extend t "needs" __tp-get list-extend end
 end
 compile-only
 
-#__tp-params [* | what] -> [* | names]
+[* | what:any] -> [* | names:any]
 word __tp-params
     let what in
         what __tp-list let ts in
@@ -305,8 +305,8 @@ word __tp-params
 end
 compile-only
 
-#__tp-needs [*, what | params] -> [* | needs]
 # The words after `needs` on its line, PARAM.WORD each.
+[*, what:any | params:any] -> [* | needs:any]
 word __tp-needs
     list-new let what params out in
         0 ct-parser-peek dup nil? if drop out ret end
@@ -335,10 +335,10 @@ word __tp-needs
 end
 compile-only
 
-#__tp-kind [*, t | kind] -> [* | kind]
 # The full name of a kind NAME:KIND, `NAME*` or a comment has as it is written:
 # the compiler puts ALIAS. and UNIT: before the other names only, and where the
 # template is made the name may mean another kind.
+[*, t:any | kind:a] -> [* | kind:a]
 word __tp-kind
     let t k in
         k t "written" __tp-get string-equal? if t "name" __tp-get ret end
@@ -348,8 +348,8 @@ word __tp-kind
 end
 compile-only
 
-#__tp-full [*, t | lexeme] -> [* | lexeme]
 # The token's text with its kind's full name.
+[*, t:any | lexeme:a] -> [* | lexeme:a]
 word __tp-full
     let t s in
         s "*" string-ends-with? if
@@ -365,8 +365,8 @@ word __tp-full
 end
 compile-only
 
-#__tp-full-effect [*, t | text] -> [* | text]
 # An effect with its kinds' full names.
+[*, t:any | text:a] -> [* | text:a]
 word __tp-full-effect
     ":" string-split let t ps in
         ps list-length for i in
@@ -387,9 +387,9 @@ word __tp-full-effect
 end
 compile-only
 
-#__tp-comment [*, t | part] -> [*]
 # The effect and the documentation of the word a part defines, from the
 # comment above it, added to the template's words.
+[*, t:any | part:any] -> [*]
 word __tp-comment
     dup 0 list-get token-comment let t part text in
         text nil? if ret end
@@ -418,8 +418,8 @@ word __tp-comment
 end
 compile-only
 
-#__tp-pieces [*, text, names | comment?] -> [* | pieces]
 # __tp-cut, a text without a name one piece.
+[*, text:any, names:any | comment?:any] -> [* | pieces:any]
 word __tp-pieces
     2 pick let names comment s in
         drop s names comment __tp-cut dup nil? if drop list-new s list-append end
@@ -427,8 +427,8 @@ word __tp-pieces
 end
 compile-only
 
-#__tp-own [*, t | part] -> [*]
 # An error when the part defines a word that has not the template's name.
+[*, t:any | part:any] -> [*]
 word __tp-own
     let t part in
         part 0 list-get token-lexeme part 1 list-get token-lexeme let kw name in
@@ -443,8 +443,8 @@ word __tp-own
 end
 compile-only
 
-#__tp-body [*, t | parts] -> [*]
 # The template's body, from its definitions, whose names are checked.
+[*, t:any | parts:any] -> [*]
 word __tp-body
     list-new let t parts body in
         parts list-length for i in
@@ -471,8 +471,8 @@ word __tp-body
 end
 compile-only
 
-#__tp-kind-at [*, t | pieces] -> [*]
 # Notes the parameters the pieces use as a kind: `x:T`, `T.size`, `T*`.
+[*, t:any | pieces:any] -> [*]
 word __tp-kind-at
     let t ps in
         ps list-length 2 / for k in
@@ -488,9 +488,9 @@ word __tp-kind-at
 end
 compile-only
 
-#__tp-seen [*, t, lexeme | names] -> [*, lexeme | pieces]
 # The token's text with its kind's full name, and that cut at the names (nil:
 # none is in it).
+[*, t:any, lexeme:a | names:any] -> [*, lexeme:a | pieces:any]
 word __tp-seen
     -rot __tp-full swap let s names in
         s
@@ -502,8 +502,8 @@ word __tp-seen
 end
 compile-only
 
-#__tp-holes [*, t | body] -> [*]
 # Finds the tokens that change, and the parameters that are kinds.
+[*, t:any | body:any] -> [*]
 word __tp-holes
     list-new map-new let t body holes seen in
         t __tp-names let names in
@@ -543,8 +543,8 @@ word __tp-holes
 end
 compile-only
 
-#__tp-ready [*, key | t] -> [* | t]
 # The template with its words, holes and kinds, found at its first make.
+[*, key:any | t] -> [* | t]
 word __tp-ready
     let key t in
         t "holes" map-has? not if
@@ -557,8 +557,8 @@ word __tp-ready
 end
 compile-only
 
-#template [*] -> [*]
 # template NAME(PARAM ...) [needs PARAM.WORD ...] DEFINITIONS end: see the top.
+[*] -> [*]
 word template
     ct-parser-current "template" __tp-top
     "template needs a name after it" __tp-next let at name in
@@ -590,8 +590,8 @@ compile-only
 #  make
 # ---------------------------------------------------------------------------
 
-#__tp-argument [*, t, i | token] -> [*]
 # An error when the token cannot be the template's i-th argument.
+[*, t:any, i:int | token:any] -> [*]
 word __tp-argument
     let t i tok in
         tok token-lexeme "'" over __tp-shown string-append "'" string-append
@@ -621,8 +621,8 @@ word __tp-argument
 end
 compile-only
 
-#__tp-derived? [*, kind | word] -> [* | flag]
 # derive.sl makes KIND.WORD later (it was asked to).
+[*, kind:any | word:any] -> [* | bool]
 word __tp-derived?
     let kind w in
         "derive.done" map-new ct-store-get-or kind "." string-append w string-append map-has? if 1 ret end
@@ -640,8 +640,8 @@ word __tp-derived?
 end
 compile-only
 
-#__tp-base [* | kind] -> [* | kind]
 # What the kind is over, nil for one that is over nothing with words.
+[* | kind:a] -> [* | kind:a]
 word __tp-base
     ct-kind-info let k in
         k nil? if nil ret end
@@ -656,9 +656,9 @@ word __tp-base
 end
 compile-only
 
-#__tp-need [*, need | argument] -> [*, word | own?]
 # The word `K.hash` stands for: the argument's own, or that of the kind the
 # argument is over (own? 0) when there is one.
+[*, need:any | argument:any] -> [*, word:any | own?:any]
 word __tp-need
     let need arg in
         need "." string-split 1 list-get let w in
@@ -678,8 +678,8 @@ word __tp-need
 end
 compile-only
 
-#__tp-no-need [*, t, need, argument | token] -> [*]
 # The error for a word the template needs and the argument lacks.
+[*, t:any, need:any, argument:any | token:any] -> [*]
 word __tp-no-need
     let t need arg tok in
         need "." string-split 1 list-get arg __tp-shown let w shown in
@@ -696,9 +696,9 @@ word __tp-no-need
 end
 compile-only
 
-#__tp-check [* | check] -> [*]
 # A make's needs once the program is read: [template, needs, arguments, words,
 # the make's token].
+[* | check:any] -> [*]
 word __tp-check
     let c in
         c 0 list-get c 1 list-get c 2 list-get c 3 list-get c 4 list-get let t needs args words tok in
@@ -718,7 +718,7 @@ word __tp-check
 end
 compile-only
 
-#_template-checked [* | event] -> [*]
+[* | event:any] -> [*]
 word _template-checked
     drop
     "template.checks" list-new ct-store-get-or let cs in
@@ -729,8 +729,8 @@ word _template-checked
 end
 compile-only
 
-#__tp-later [* | check] -> [*]
 # __tp-check at the end of the program, or now where there is none (an eval).
+[* | check:any] -> [*]
 word __tp-later
     ct-program-events? not if __tp-check ret end
     "template.checks" "template.checks" list-new ct-store-get-or let c key cs in
@@ -743,9 +743,9 @@ word __tp-later
 end
 compile-only
 
-#__tp-values [*, t, args | at] -> [* | values]
 # What stands for the template's names: the new name (put in later), the
 # arguments and the needs' words.
+[*, t:any, args:any | at:any] -> [* | values:any]
 word __tp-values
     list-new "" list-append let t args at out in
         out args list-extend drop
@@ -770,8 +770,8 @@ word __tp-values
 end
 compile-only
 
-#__tp-deep [* | at] -> [*]
 # An error when the make is in too many others.
+[* | at:any] -> [*]
 word __tp-deep
     dup token-expansion-chain 0 let at frames n in
         frames list-length for i in frames i list-get expansion-frame-kind "template" string-equal? if 1 n+! end end
@@ -784,8 +784,8 @@ word __tp-deep
 end
 compile-only
 
-#__tp-again? [*, name, what | token] -> [* | flag]
 # NEW is made of the same already; an error when it is anything else.
+[*, name:any, what:any | token:any] -> [* | bool]
 word __tp-again?
     let name what tok in
         "template.made" map-new ct-store-get-or let made in
@@ -806,8 +806,8 @@ word __tp-again?
 end
 compile-only
 
-#__tp-give [*, t | values] -> [*]
 # The effects and the documentation of the words made.
+[*, t:any | values:any] -> [*]
 word __tp-give
     swap "words" __tp-get let values ws in
         ws list-length 3 / for k in
@@ -820,8 +820,8 @@ word __tp-give
 end
 compile-only
 
-#__tp-tokens [*, t | values] -> [* | tokens]
 # The body with the names put in.
+[*, t:any | values:any] -> [* | tokens:any]
 word __tp-tokens
     over "holes" __tp-get 2 pick "body" __tp-get list-clone let t values holes out in
         holes list-length 2 / for k in
@@ -834,8 +834,8 @@ word __tp-tokens
 end
 compile-only
 
-#make [*] -> [*]
 # make NEW NAME(ARGUMENT ...): the template's definitions for the arguments.
+[*] -> [*]
 word make
     ct-parser-current "make" __tp-top
     "make needs a name and a template: make Points Stack(Point)" let at usage in
@@ -870,8 +870,8 @@ end
 immediate
 compile-only
 
-#__tp-forms [*] -> [*]
 # Both define the name after them.
+[*] -> [*]
 word __tp-forms
     "template NAME" ct-parser-register-definition-form
     "make NAME" ct-parser-register-definition-form

@@ -24,10 +24,10 @@ const DEFAULT_PROGRAMS 36
 const CASES 8                           # building costs more than running
 const MOST_FAILURES 3                   # a shard stops after so many
 
-#levels [*] -> [*, addr | len]
 # The options each program is built with, separated by `;`.  The first
 # (the default level) also finds what does not build.  The last runs the
 # program at compile time, its throws and generators too.
+[*] -> [*, addr:ptr | len:int]
 word levels
     "--no-gs;-O1;-O0;-O2;-O3;-O2 --check-dstack --check-rstack;-O3 --check-dstack --check-rstack;--ct-run-main --no-artifact"
 end
@@ -40,8 +40,8 @@ const BAD_OUTPUT 4      # it prints something else
 global l-why                            # the code of the error or warning
 global l-whyn
 
-#why [*, addr | len] -> [*]
 # Keeps the first diagnostic's code from the compiler's stderr.
+[*, addr:ptr | len:int] -> [*]
 word why
     2dup "[" index_of
     let a n i in
@@ -50,9 +50,9 @@ word why
     end
 end
 
-#try-level [*, level | len] -> [* | bad]
 # Builds the program at the level and runs it: 0, or a BAD_ code.  (The
 # kinds of its names are random: whether they fit is not looked at.)
+[*, level:ptr | len:int] -> [* | bad:int]
 word try-level
     let l ln in
         "d0.txt" ff-data0 write-scratch 2drop "d1.txt" "" write-scratch 2drop
@@ -80,15 +80,15 @@ global s-bad
 global s-why
 global s-whyn
 
-#still-bad? [*] -> [* | flag]
 # Whether the program fails at s-level as the one being shrunk did.
+[*] -> [* | bool]
 word still-bad?
     s-level @ s-leveln @ try-level s-bad @ ==
     s-bad @ BAD_WARNING <= if l-why @ l-whyn @ s-why @ s-whyn @ streq and end
 end
 
-#failure [*, seed, bad, level | len] -> [*, addr | len]
 # Shrinks the program that failed, and says how it fails.
+[*, seed:int, bad:int, level:ptr | len:int] -> [*, addr:ptr | len:int]
 word failure
     let seed bad l ln in
         l s-level! ln s-leveln! bad s-bad! l-why @ l-whyn @ "" str_cat s-whyn! s-why!
@@ -119,9 +119,9 @@ word failure
     end
 end
 
-#check-seed [* | seed] -> [*, addr | len]
 # Makes the seed's program and tries it at each level: "" or how it fails.
 # (Its cases end soon enough one by one, but not always after each other.)
+[* | seed:int] -> [*, addr:ptr | len:int]
 word check-seed
     let seed in
         seed CASES ff-program

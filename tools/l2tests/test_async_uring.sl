@@ -17,8 +17,8 @@ import rand.sl
 import taskgroup.sl
 import time.sl
 
-#need-ring [*] -> [*]
 # Skips the test where there is no ring.
+[*] -> [*]
 word need-ring
     8 uring_new
     dup 0 < if
@@ -45,9 +45,9 @@ word refuse_ring
 end
 "
 
-#on-ring [*, name, name_len, start | start_len] -> [*]
 # The program with async_uring.sl imported and `start` run first in main prints
 # what it is to print.
+[*, name:ptr, name_len:int, start:ptr | start_len:int] -> [*]
 word on-ring
     let name:str start:str in
         "tests/general/" name str_cat ".sl" str_cat root-path file_read assert-true
@@ -114,8 +114,8 @@ end
 
 # ---- The thin layer ----
 
-#one [*, r:Uring | ms:int] -> [*, data | res]
 # The next completion, waited for ms at most: its cell and result; -1 -1: none.
+[*, r:Uring | ms:int] -> [*, data:any | res:int]
 word one
     let r ms in
         r 1 ms uring_wait drop
@@ -176,13 +176,14 @@ global wrong
 global sent
 global limits
 
-#pair [*] -> [*, a:Fd | b:Fd]
+[*] -> [*, a:Fd | b:Fd]
 word pair 1 socketpair dup set_nonblocking drop over set_nonblocking drop end
 
-#open-fds [*] -> [* | n:int]
+[*] -> [* | n:int]
 word open-fds "/proc/self/fd" listdir let dl in dl dl_len dl dl_free end end
 
 # Writes a stream of n bytes that count up, in pieces of any size.
+[*, Fd | int] -> [*]
 word writer
     5000 halloc 0
     let fd n b at in
@@ -201,6 +202,7 @@ word writer
 end
 
 # Reads it, giving up after a moment, over and over.
+[* | Fd] -> [*]
 word reader
     3000 halloc 0
     let fd b at in

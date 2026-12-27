@@ -9,6 +9,7 @@ import ./tools_support.sl
 global g_tool       # the tool (a path), built by before-all
 global g_tool_n
 
+[*] -> [*, ptr | int]
 word tool-path "l2extract" scratch-path end
 
 before-all
@@ -19,8 +20,8 @@ before-all
     code if "building tools/l2extract.sl failed:\n" err str_cat eputs end
 end
 
-#extract [*, arguments | arguments_len] -> [*]
 # The tool in the scratch directory.
+[*, arguments:ptr | arguments_len:int] -> [*]
 word extract
     let a n in
         "selfhost/l2s" root-path "the compiler the tool is built by" require
@@ -37,24 +38,24 @@ end
 
 const PRICES "import stdlib.sl
 
-#area [*, x:int | y:int] -> [* | n:int]
+[*, int | y:int] -> [* | n:int]
 word area
     let x y in
         x y > if x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end else 0 end
     end
 end
 
-#price [*, x:int | y:int] -> [* | n:int]
+[*, int | y:int] -> [* | n:int]
 word price
     let x y in
         x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end 7 +
     end
 end
 
-#limit [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word limit 0 max 50 min dup 25 == if drop 0 end dup 13 == if drop 1 end end
 
-#third [*, x:int | y:int] -> [* | n:int]
+[*, int | y:int] -> [* | n:int]
 word third
     let x y in
         x y + 0 max 50 min dup 25 == if drop 0 end dup 13 == if drop 1 end
@@ -65,12 +66,12 @@ end
 word main 5 3 area puti 1 2 price puti 4 5 third puti cr 0 end
 "
 
-#prices [*] -> [*]
+[*] -> [*]
 word prices "p.sl" PRICES write-scratch 2drop end
 
 test "the findings, numbered, with their places"
     prices "--repeated p.sl" extract ok
-    out "1. 21 tokens that are here 3 times: a word `[*, x | y] -> [* | y]` saves 25\n     p.sl:6:18  x y > if x 3 *" assert-contains
+    out "1. 21 tokens that are here 3 times: a word `[*, x:any | y:any] -> [* | any]` saves 25\n     p.sl:6:18  x y > if x 3 *" assert-contains
     out "\n     p.sl:13:9\n     p.sl:24:9\n2. 18 tokens that are the body of 'limit': call it (17 tokens fewer)\n     p.sl:23:15" assert-contains
     "q.sl" "import stdlib.sl\nword main 0 end\n" write-scratch 2drop
     "--repeated q.sl" extract ok out "nothing is repeated\n" assert-str=
@@ -83,7 +84,7 @@ end
 test "one made a word: the diff, the same code, and written only when asked"
     prices "--repeated p.sl 1 cost" extract ok
     out "3 places in p.sl\n" starts_with? assert-true
-    out "+ [*, x:int | y:int] -> [* | x2:int]\n+ word cost\n" assert-contains
+    out "+ [*, x:int | y:int] -> [* | int]\n+ word cost\n" assert-contains
     out "-         x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end 7 +\n+         x y cost 7 +\n" assert-contains
     out "\nsame code: area, price, third compile to what they were, with cost inlined\n" assert-contains
     "p.sl" read-scratch PRICES assert-str=
@@ -119,7 +120,7 @@ end
 word main 1 2 f puti 0 end
 " write-scratch 2drop
     "p.sl 6:16-6:25 part --write" extract ok
-    "p.sl" read-scratch "import stdlib.sl\n\n[*, a:int | b:int] -> [* | x:int]\nword part * 1 + end\n\n# Doc of f.\n[*, a:int | b:int] -> [* | int]\nword f\n" assert-starts-with
+    "p.sl" read-scratch "import stdlib.sl\n\n[*, a:int | b:int] -> [* | int]\nword part * 1 + end\n\n# Doc of f.\n[*, a:int | b:int] -> [* | int]\nword f\n" assert-starts-with
 end
 
 @timeout 300000
@@ -127,7 +128,7 @@ test "code with the name a match clause gives the value"
     "m.sl" "import stdlib.sl
 import match_name.sl
 
-#worth [* | c:int] -> [* | n:int]
+[* | c:int] -> [* | n:int]
 word worth
     match
         ['0'..'9' c] => c '0' - 3 * 7 + c bxor
@@ -136,7 +137,7 @@ word worth
     end
 end
 
-#first [* | s:str] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word first match [\"a\" s] => s.len [_ s] => s.ptr s.len + u8@ drop s.len 5 * 3 + end end
 
 word main '7' worth puti \"abc\" first puti cr 0 end
@@ -157,7 +158,7 @@ test "code before and in an and-if"
     "a.sl" "import stdlib.sl
 import short_circuit.sl
 
-#near [*, a:int | b:int] -> [* | r:int]
+[*, a:int | b:int] -> [* | r:int]
 word near
     let a b in
         a b - 0 < or-if a b - a b * + 9 < end if 1 else 2 end
@@ -176,7 +177,7 @@ test "code with an is?, whose elements name a local"
     "a.sl" "import stdlib.sl
 import is.sl
 
-#ends [*, a:int | c:int] -> [* | r:int]
+[*, a:int | c:int] -> [* | r:int]
 word ends
     let a c in
         c is? ['a'..'z' | '_' | a] c 9 == or if 1 else 2 end
@@ -186,7 +187,7 @@ end
 word main 3 4 ends puti 0 end
 " write-scratch 2drop
     "a.sl 7:9-7:44 end?" extract ok
-    out "[*, a:int | c:int] -> [* | flag:flag]" assert-contains
+    out "[*, a:int | c:int] -> [* | bool]" assert-contains
     out "\nsame code: ends compiles to what it was, with end? inlined\n" assert-contains
 end
 
@@ -196,25 +197,25 @@ test "--check: each word is the same, alike, different, or not checked and why"
 import str.sl
 import fs.sl
 
-#total [* | n:int] -> [* | s:int]
+[* | n:int] -> [* | s:int]
 word total let n in 0 n 0 max 200 min 1 + for i in i + end end end
 
-#peek [* | p:ptr] -> [* | n:int]
+[* | p:ptr] -> [* | n:int]
 word peek @ 1 + end
 
-#saved [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word saved \"/tmp/none\" 65 420 open_file close ignore 1 + end
 
-#start [* | s:str] -> [* | c:int]
+[* | s:str] -> [* | c:int]
 word start let a n in n if a u8@ else 0 end end end
 
-#raw [* | s:str] -> [* | c:int]
+[* | s:str] -> [* | c:int]
 word raw drop u8@ end
 
-#dead [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word dead drop 0 @ end
 
-#__own [* | n:int] -> [* | n:int]
+[* | n:int] -> [* | n:int]
 word __own 3 & 1 + end
 
 word main 3 total puti 2 __own puti 0 end
@@ -243,9 +244,9 @@ end
 
 @timeout 300000
 test "--check: a file that needs another"
-    "part.sl" "#twice [* | n:int] -> [* | n:int]\nword twice helper dup + end\n" write-scratch 2drop
-    "new.sl" "#twice [* | n:int] -> [* | n:int]\nword twice helper 2 * end\n" write-scratch 2drop
-    "whole.sl" "import stdlib.sl\n#helper [* | n:int] -> [* | n:int]\nword helper 1 + end\nimport ./part.sl\nword main 3 twice puti 0 end\n" write-scratch 2drop
+    "part.sl" "[* | n:int] -> [* | n:int]\nword twice helper dup + end\n" write-scratch 2drop
+    "new.sl" "[* | n:int] -> [* | n:int]\nword twice helper 2 * end\n" write-scratch 2drop
+    "whole.sl" "import stdlib.sl\n[* | n:int] -> [* | n:int]\nword helper 1 + end\nimport ./part.sl\nword main 3 twice puti 0 end\n" write-scratch 2drop
     "--check part.sl new.sl" extract code 2 assert=
     out "not checked: it does not compile by itself: unknown word 'helper'\n" assert-str=
     "--check part.sl new.sl --at part.sl --program whole.sl --time 1" extract ok
@@ -257,7 +258,7 @@ end
 
 test "a local whose address is taken"
     "a.sl" "import stdlib.sl
-#set [* | p:ptr] -> [*]
+[* | p:ptr] -> [*]
 word set 9 ! end
 word go
     5 6 let n m in

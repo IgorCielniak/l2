@@ -12,8 +12,8 @@
 # they leave, write and throw.  See docs/reference/laws.md.
 #
 #   law LEFT => RIGHT                       on one line, at the top level
-#   law [INPUTS] LEFT => RIGHT              the inputs' kinds, when the words'
-#   law [INPUTS] -> [OUTPUTS] LEFT => RIGHT    comments do not say them
+#   law [INPUTS] LEFT => RIGHT              the inputs' types, when the words'
+#   law [INPUTS] -> [OUTPUTS] LEFT => RIGHT    effects do not say them
 #   trusted-law LEFT => RIGHT               used although it cannot be tested
 #
 # LEFT and RIGHT are code without branches: words, constants, literals, &word
@@ -43,8 +43,8 @@ import short_circuit.sl
 # ones that file sees and an unknown one is an error there; nothing calls
 # them, and the program does not have them.
 
-#_law-tell [*, severity, code, message | token] -> [*]
 # A message at a law.
+[*, severity:any, code:any, message:any | token:any] -> [*]
 word _law-tell
     let severity code message at in
         severity code severity "error" string-equal? if "parser_error" else nil end nil message at token-origin list-new diagnostic-new
@@ -53,12 +53,12 @@ word _law-tell
 end
 compile-only
 
-#_law-bad [*, message | token] -> [*]
+[*, message:any | token:any] -> [*]
 word _law-bad let m at in "error" "law-invalid" "law: " m string-append at _law-tell end end
 compile-only
 
-#_law-line [* | at] -> [* | tokens]
 # The tokens after it on its line.
+[* | at:any] -> [* | tokens:any]
 word _law-line
     let at in
         list-new
@@ -72,7 +72,7 @@ word _law-line
 end
 compile-only
 
-#_law-lexemes [* | tokens] -> [* | text]
+[* | tokens:any] -> [* | text:any]
 word _law-lexemes
     let ts in
         list-new ts list-length for i in ts i list-get token-lexeme list-append end " " string-join
@@ -81,8 +81,8 @@ word _law-lexemes
 end
 compile-only
 
-#_law-effect [*, tokens | at] -> [*, tokens | text]
 # One `[ ... ]` at the start of the tokens: the rest, and its text.
+[*, tokens:a | at:any] -> [*, tokens:a | text:any]
 word _law-effect
     let ts at in
         ts list-length for i in
@@ -97,9 +97,9 @@ word _law-effect
 end
 compile-only
 
-#_law-hole [*, token | holes] -> [* | name]
 # The hole a token is, now in holes as [name, constraint]: the name of its local, `_x` for
 # `$x`; nil when it is none.
+[*, token:any | holes:any] -> [* | name:any]
 word _law-hole
     let t holes in
         t token-lexeme let w in
@@ -138,9 +138,9 @@ word _law-hole
 end
 compile-only
 
-#_law-no-block [* | token] -> [*]
 # An error for a token that opens or closes a block, or jumps: a side is read
 # as the body of a word, which it would end or change.
+[* | token:any] -> [*]
 word _law-no-block
     let t in
         "if else elif end while do begin again for range in let match defer try catch finally ret break continue word macro struct law trusted-law `" " " string-split t token-lexeme list-contains? if
@@ -150,8 +150,8 @@ word _law-no-block
 end
 compile-only
 
-#_law-side [*, tokens, holes | right] -> [* | tokens]
 # The tokens of a side with its holes as the names of locals.
+[*, tokens:a, holes:any | right:any] -> [* | tokens:a]
 word _law-side
     let ts holes right in
         list-new let out in
@@ -175,8 +175,8 @@ word _law-side
 end
 compile-only
 
-#_law-emit [*, at, name, holes | tokens] -> [*]
 # Defines a side: `word NAME let HOLES in TOKENS end end`.
+[*, at:any, name:any, holes:any | tokens:any] -> [*]
 word _law-emit
     let at name holes ts in
         list-new at "word" token-with-lexeme list-append at name token-with-lexeme list-append
@@ -195,7 +195,7 @@ word _law-emit
 end
 compile-only
 
-#_law-read [* | trusted] -> [*]
+[* | trusted:any] -> [*]
 word _law-read
     ct-parser-definition dup nil? if drop else
         "a law stands at the top level, not in the definition of '" swap string-append "'" string-append ct-parser-current _law-bad
@@ -242,28 +242,28 @@ word _law-read
 end
 compile-only
 
-#law [*] -> [*]
 # `law LEFT => RIGHT`: both do the same.  The compiler uses it where the program
 # has the left side, and `l2 test` tests it.
+[*] -> [*]
 word law 0 _law-read end
 immediate compile-only
 
-#trusted-law [*] -> [*]
 # A law that is used although nothing can test it, or although it does not
 # hold for every value its words take.
+[*] -> [*]
 word trusted-law 1 _law-read end
 immediate compile-only
 
 # ---------------------------------------------------------------------------
 #  What a law takes and leaves
 # ---------------------------------------------------------------------------
-# The stack of a side is followed with the kinds in its words' comments.  A
+# The stack of a side is followed with the types in its words' effects.  A
 # cell is a map: "name", "kind" (nil: none), "k" of "cnt" (a `s:str` is two
 # cells), "g" (the item it is a cell of), "any" (1: a word of core.sl takes it, any
-# value will do), "of" (the word whose comment has no kind for it).
+# value will do), "of" (the word whose effect has no type for it).
 
-#_law-cells [*, items | def] -> [* | cells]
-# The cells of the items of a word's comment.
+# The cells of the items of a word's effect.
+[*, items:any | def:any] -> [* | cells:any]
 word _law-cells
     let items d in
         d nil? if 0 elif d ct-def-place dup nil? if drop 0 else source-origin-path "/core.sl" string-ends-with? end
@@ -293,8 +293,8 @@ word _law-cells
 end
 compile-only
 
-#_law-refine [*, cell | param] -> [*]
 # The value is taken as param says.
+[*, cell:any | param:any] -> [*]
 word _law-refine
     let c p in
         c "kind" _vals-get nil? if
@@ -310,8 +310,8 @@ word _law-refine
 end
 compile-only
 
-#_law-same-name? [*, a | b] -> [* | flag]
-# A cell that a word only moves: `[*, x1 | x2] -> [*, x2 | x1]`.
+# A cell that a word only moves: `[*, b | a] -> [*, a | b]`.
+[*, a:any | b:any] -> [* | bool]
 word _law-same-name?
     let a b in
         a "kind" _vals-get nil? b "kind" _vals-get nil? and and-if a "name" _vals-get b "name" _vals-get string-equal? end
@@ -319,15 +319,17 @@ word _law-same-name?
 end
 compile-only
 
-#_law-call [*, st | def] -> [* | why]
 # The word called on the stack followed: nil, or why it cannot be.
+[*, st:any | def:any] -> [* | why:any]
 word _law-call
     let st d in
         d ct-def-name ct-definition-kinds let text in
-            text nil? if "nobody knows what `" d ct-def-name string-append "` takes: it has no effect comment that says so" string-append ret end
-            text "->" string-split let sides in
-                sides list-length 2 < if nil else sides 0 list-get _vals-side end
-                sides list-length 2 == if sides 1 list-get dup "||" string-contains? if drop nil else _vals-side end else nil end
+            text nil? if "nobody knows what `" d ct-def-name string-append "` takes: it has no effect that says so" string-append ret end
+            text _vals-sides let sides in
+                sides nil? if nil nil else
+                    sides 0 list-get _vals-side
+                    sides list-length 2 == if sides 1 list-get _vals-side else nil end
+                end
                 let ins outs in
                     ins nil? outs nil? or if "`" d ct-def-name string-append "` does not take or leave a fixed number of values: " string-append text string-append ret end
                     ins d _law-cells outs d _law-cells "cells" let ps qs key in
@@ -369,8 +371,8 @@ word _law-call
 end
 compile-only
 
-#_law-const [* | def] -> [* | kind]
 # "int", "float" or "str": what a constant is.
+[* | def:any] -> [* | kind:any]
 word _law-const
     ct-def-ops dup nil? if drop "int" ret end
     dup list-empty? if drop "int" ret end
@@ -381,16 +383,16 @@ word _law-const
 end
 compile-only
 
-#_law-push [*, st | cell] -> [*]
+[*, st:any | cell:any] -> [*]
 word _law-push let st c in st "cells" st "cells" _vals-get c list-append map-set drop end end
 compile-only
 
-#_law-plain [*, name | kind] -> [* | cells]
+[*, name:any | kind:any] -> [* | cells:any]
 word _law-plain list-new rot list-append swap list-append list-new swap list-append nil _law-cells end
 compile-only
 
-#_law-follow [*, st | nodes] -> [* | why]
 # The stack after the nodes of a side; nil, or why nobody can tell.
+[*, st:any | nodes:any] -> [* | why:any]
 word _law-follow
     let st nodes in
         nodes list-length for i in
@@ -414,8 +416,8 @@ word _law-follow
 end
 compile-only
 
-#_law-items [* | cells] -> [* | text]
-# Cells as an effect comment has them: `[*, a:int | s:str]`.
+# Cells as an effect has them: `[*, a:int | s:str]`.
+[* | cells:any] -> [* | text:any]
 word _law-items
     let cs in
         list-new list-new 0 let out names i in
@@ -440,7 +442,7 @@ word _law-items
                         names name list-append drop
                         # (any cell will do: integers)
                         kind nil? c "any" map-get not if drop 0 end and if "int" kind! end
-                        out kind nil? if name else name ":" string-append kind string-append end list-append out!
+                        out name ":" string-append kind nil? if "any" else kind end string-append list-append out!
                     end
                 end
                 1 i+!
@@ -455,9 +457,9 @@ word _law-items
 end
 compile-only
 
-#_law-narrow [*, given | found] -> [* | name]
 # An input the law says is of a kind that is narrower than what its words
 # take: nothing at the place would tell whether the value is one (nil: none).
+[*, given:any | found:any] -> [* | name:any]
 word _law-narrow
     let gs fs in
         gs list-length fs list-length min let n in
@@ -479,8 +481,8 @@ word _law-narrow
 end
 compile-only
 
-#_law-unsure [* | cells] -> [* | why]
 # An input no values can be made for (nil: none).
+[* | cells:any] -> [* | why:any]
 word _law-unsure
     let text in
         text _vals-side let items in
@@ -488,7 +490,7 @@ word _law-unsure
                 items i list-get let it in
                     it 1 list-get let kind in
                         kind nil? if continue end
-                        kind "WordAddr" string-equal? kind "ptr(" string-starts-with? or kind "Quot" string-equal? or if "`" it 0 list-get string-append "` is a word to call" string-append ret end
+                        kind "ptr(" string-starts-with? kind "Quot" string-equal? or if "`" it 0 list-get string-append "` is a word to call" string-append ret end
                         kind _vals-form "ptr" string-equal? if
                             i 1 + items list-length < if it items i 1 + list-get _vals-pair? if continue end end
                             "`" it 0 list-get string-append "` is a plain " string-append kind string-append ", and nobody knows how many bytes are there" string-append ret
@@ -502,14 +504,14 @@ word _law-unsure
 end
 compile-only
 
-#_law-vague [* | cells] -> [* | why]
-# An input whose word's comment gives no kind (nil: none).
+# An input whose word's effect gives no type (nil: none).
+[* | cells:any] -> [* | why:any]
 word _law-vague
     let cs in
         cs list-length for i in
             cs i list-get let c in
                 c "kind" _vals-get nil? c "vague" map-get not if drop 0 end and if
-                    "the comment of `" c "of" _vals-get string-append "` gives no kind for `" string-append c "name" _vals-get string-append "`" string-append ret
+                    "the effect of `" c "of" _vals-get string-append "` gives no type for `" string-append c "name" _vals-get string-append "`" string-append ret
                 end
             end
         end
@@ -518,9 +520,9 @@ word _law-vague
 end
 compile-only
 
-#_law-stack [*, holes | cells] -> [* | st]
 # What a side starts with: holes is a map name -> cells; cells the inputs (nil: to
 # be found).
+[*, holes:any | cells:any] -> [* | st:any]
 word _law-stack
     let holes cs in
         map-new "holes" holes map-set "closed" cs nil? not map-set
@@ -530,7 +532,7 @@ word _law-stack
 end
 compile-only
 
-#_law-hole-cells [* | law] -> [* | map]
+[* | law:any] -> [* | map:any]
 word _law-hole-cells
     "holes" _vals-get map-new let hs out in
         hs list-length for i in
@@ -549,13 +551,13 @@ word _law-hole-cells
 end
 compile-only
 
-#_law-kinds [* | law] -> [*]
 # Finds the law's inputs and outputs: "in" and "out" (texts), "why" when it cannot be
 # tested, "error" when it cannot be right.
+[* | law:any] -> [*]
 word _law-kinds
     let w in
         w _law-hole-cells let holes in
-            # (from the comments)
+            # (from the effects)
             holes nil _law-stack let st in
                 st w "left" _vals-get _law-follow let why in
                     w "effect" _vals-get nil? not if
@@ -609,8 +611,8 @@ word _law-kinds
 end
 compile-only
 
-#_law-all-inputs [*, cells, holes | order] -> [* | cells]
 # The inputs with those for the holes above them.
+[*, cells:a, holes:any | order:any] -> [* | cells:a]
 word _law-all-inputs
     let cs holes order in
         cs list-clone order list-length for i in holes order i list-get 0 list-get _vals-get list-extend end
@@ -622,8 +624,8 @@ compile-only
 #  Before the laws are used
 # ---------------------------------------------------------------------------
 
-#_law-nodes [*, def | holes] -> [* | nodes]
 # The code of a side.
+[*, def:any | holes:any] -> [* | nodes:any]
 word _law-nodes
     let d holes in
         d ct-def-tree holes list-length 0 > if 0 list-get "children" _vals-get end
@@ -631,8 +633,8 @@ word _law-nodes
 end
 compile-only
 
-#_law-form [* | nodes] -> [* | why]
 # What cannot be in a law (nil: nothing).
+[* | nodes:any] -> [* | why:any]
 word _law-form
     let nodes in
         nodes list-length for i in
@@ -649,15 +651,15 @@ word _law-form
 end
 compile-only
 
-#_law-name [* | node] -> [* | name]
 # The definition's own name, whatever the file at hand calls it.
+[* | node:any] -> [* | name:any]
 word _law-name
     dup "def" map-get if nip ct-def-name else drop "name" _vals-get end
 end
 compile-only
 
-#_law-names [* | nodes] -> [* | names]
 # The words of the program a side has.
+[* | nodes:any] -> [* | names:any]
 word _law-names
     let nodes in
         list-new nodes list-length for i in
@@ -671,8 +673,8 @@ word _law-names
 end
 compile-only
 
-#_law-unused [*, law | why] -> [*]
 # The warning for a law that is not used.
+[*, law:any | why:any] -> [*]
 word _law-unused
     let w why in
         w "narrow" map-has? if
@@ -689,8 +691,8 @@ word _law-unused
 end
 compile-only
 
-#_law-def-of [* | name] -> [* | def]
 # A side's word (in a file imported `as` a name its own has that before it).
+[* | name:any] -> [* | def:any]
 word _law-def-of
     let name in
         name ct-definition-get-by-name if "handle" _vals-get ret end drop
@@ -704,8 +706,8 @@ word _law-def-of
 end
 compile-only
 
-#_law-sides [*] -> [* | laws]
 # The laws with the code of their sides; an error for what cannot be in one.
+[*] -> [* | laws:any]
 word _law-sides
     "law.list" list-new ct-store-get-or let all in
         all list-length for i in
@@ -726,8 +728,8 @@ word _law-sides
 end
 compile-only
 
-#_law-all [*] -> [* | laws]
 # The laws with their code and kinds; an error for a wrong one.
+[*] -> [* | laws:any]
 word _law-all
     _law-sides let all in
         all list-length for i in all i list-get _law-check end
@@ -736,7 +738,7 @@ word _law-all
 end
 compile-only
 
-#_law-check [* | law] -> [*]
+[* | law:any] -> [*]
 word _law-check
     let w in
         w _law-kinds
@@ -745,7 +747,7 @@ word _law-check
 end
 compile-only
 
-#_law-handles [* | nodes] -> [* | defs]
+[* | nodes:any] -> [* | defs:any]
 word _law-handles
     let nodes in
         list-new nodes list-length for i in
@@ -755,9 +757,9 @@ word _law-handles
 end
 compile-only
 
-#_law-rare [* | law] -> [* | def]
 # The word of the left side to look for: one of core.sl is nearly everywhere (nil:
 # a built-in, not in the program).
+[* | law:any] -> [* | def:any]
 word _law-rare
     "left" _vals-get _law-handles let hs in
         hs list-empty? if nil ret end
@@ -771,9 +773,9 @@ word _law-rare
 end
 compile-only
 
-#_law-pattern [* | law] -> [* | pattern]
 # The left side for ct-def-find-ops, which is fast; nil when it has a hole (a local is two
 # operations).
+[* | law:any] -> [* | pattern:any]
 word _law-pattern
     "left" _vals-get list-new let nodes out in
         nodes list-length for i in
@@ -790,8 +792,8 @@ word _law-pattern
 end
 compile-only
 
-#_law-places [* | law] -> [* | names]
 # The program's own words that may have the left side.
+[* | law:any] -> [* | names:any]
 word _law-places
     dup _law-rare swap _law-pattern map-new let d pat names in
         d nil? if names ret end
@@ -811,8 +813,8 @@ word _law-places
 end
 compile-only
 
-#_law-woken [* | laws] -> [*]
 # "live" on those that another one which has places may give a place.
+[* | laws:any] -> [*]
 word _law-woken
     let all in
         begin
@@ -838,10 +840,10 @@ word _law-woken
 end
 compile-only
 
-#_law-prepare [*] -> [* | laws]
 # Those that may be used, "places" the words where; a warning, once, for one that
 # nothing can test.  (One of a file that is not the program's own costs nothing more
 # when it has no place.)
+[*] -> [* | laws:any]
 word _law-prepare
     _law-sides list-new "law.off" map-new ct-store-get-or "law.told" ct-store-has? let all out off told in
         all list-length for i in
@@ -876,12 +878,12 @@ compile-only
 # seen in ct-def-ops: each node of a match has the operations made at its
 # place ("a" to "b", their numbers), and they must follow each other.
 
-#_law-place [* | map] -> [* | key]
+[* | map:any] -> [* | key:any]
 word _law-place let m in m "line" _vals-get int>string ":" string-append m "column" _vals-get int>string string-append end end
 compile-only
 
-#_law-spans [*, def | lists] -> [*]
 # Gives the nodes of the lists their operations.
+[*, def:any | lists:any] -> [*]
 word _law-spans
     let d lists in
         d ct-def-ops map-new let ops at in
@@ -941,8 +943,8 @@ word _law-spans
 end
 compile-only
 
-#_law-locals [* | nodes] -> [* | map]
 # The names of the word's locals: 1 for those of one cell.
+[* | nodes:any] -> [* | map:any]
 word _law-locals
     map-new let nodes out in
         nodes list-length for i in
@@ -969,8 +971,8 @@ word _law-locals
 end
 compile-only
 
-#_law-fits? [*, ctx, elem, node | bound] -> [* | flag]
 # Whether the node is what the element of a left side says.
+[*, ctx:any, elem:any, node:any | bound:any] -> [* | bool]
 word _law-fits?
     let c e n bound in
         c "spans" map-has? if n "a" map-has? not if 0 ret end end
@@ -1007,8 +1009,8 @@ word _law-fits?
 end
 compile-only
 
-#_law-match [*, ctx, law, list | i] -> [* | bound]
 # The holes of the law's left side at the nodes from i, or nil.
+[*, ctx:any, law:any, list:any | i:int] -> [* | bound:any]
 word _law-match
     let c w l i in
         w "left" _vals-get let es in
@@ -1030,9 +1032,9 @@ word _law-match
 end
 compile-only
 
-#_law-reach [*, ctx | law] -> [* | names]
 # The words the right side gets to, by name: a word one of them calls does
 # not have the law used in it (it would call itself).
+[*, ctx:any | law:any] -> [* | names:any]
 word _law-reach
     let c w in
         w "reach" map-get if ret end drop
@@ -1054,8 +1056,8 @@ word _law-reach
 end
 compile-only
 
-#_law-put [*, law, list, i | bound] -> [*]
 # The right side in place of the nodes at i.
+[*, law:any, list:any, i:int | bound:any] -> [*]
 word _law-put
     let w l i bound in
         w "left" _vals-get list-length l i list-get let n first in
@@ -1094,8 +1096,8 @@ word _law-put
 end
 compile-only
 
-#_law-usable [*, ctx | names] -> [* | laws]
 # The laws all of whose words are among the names.
+[*, ctx:any | names:any] -> [* | laws:any]
 word _law-usable
     let c names in
         list-new c "laws" _vals-get let out ws in
@@ -1114,8 +1116,8 @@ word _law-usable
 end
 compile-only
 
-#_law-list [*, ctx, laws | list] -> [*]
 # Uses the laws in one list of nodes until none fits.
+[*, ctx:any, laws:any | list:any] -> [*]
 word _law-list
     let c laws l in
         0 let i in
@@ -1150,8 +1152,8 @@ word _law-list
 end
 compile-only
 
-#_law-endless [* | ctx] -> [*]
 # The laws that went on for ever in a word: they are used no more.
+[* | ctx:any] -> [*]
 word _law-endless
     let c in
         c "fired" _vals-get map-new list-new let fired seen names in
@@ -1181,8 +1183,8 @@ word _law-endless
 end
 compile-only
 
-#_law-def [*, ctx | def] -> [*]
 # Uses the laws in a word.
+[*, ctx:any | def:any] -> [*]
 word _law-def
     let c d in
         d ct-def-kind "word" string-equal? not if ret end
@@ -1223,8 +1225,8 @@ word _law-def
 end
 compile-only
 
-#_law-used [* | ctx] -> [*]
 # After a word has its new body: the calls it has now, and what is told.
+[* | ctx:any] -> [*]
 word _law-used
     let c in
         c "fired" _vals-get c "name" _vals-get let fired name in
@@ -1254,9 +1256,9 @@ word _law-used
 end
 compile-only
 
-#_law-parsed [* | event] -> [*]
 # program.parsed: the laws used in the program's own words.  ("off": they are
 # not; "check": they are tested; "cost": plugins/law.sl does it.)
+[* | event:any] -> [*]
 word _law-parsed
     let e in
         "law.mode" "" ct-store-get-or let mode in
@@ -1266,8 +1268,8 @@ word _law-parsed
 end
 compile-only
 
-#_law-use [*, event | mode] -> [* | ctx]
 # Uses the laws; what was done (nil: there was nothing to do).
+[*, event:any | mode:any] -> [* | ctx:any]
 word _law-use
     let e mode in
         e "round" event-payload-get drop 1 == let first in

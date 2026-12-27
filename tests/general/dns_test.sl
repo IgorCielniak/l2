@@ -13,8 +13,8 @@ import errno.sl
 # query over TCP, and a truncated UDP answer asked again over TCP of a
 # server in a child process.
 
-#hex>bytes [*, addr, len | buf] -> [* | n]
 # Decodes pairs of hex digits (spaces skipped) into buf.
+[*, addr:ptr, len:int | buf:ptr] -> [* | n:int]
 word hex>bytes
     0 0
     let s n buf i k in
@@ -32,8 +32,8 @@ word hex>bytes
     end
 end
 
-#put_hex [*, addr | len] -> [*]
 # Prints the bytes as hex.
+[*, addr:ptr | len:int] -> [*]
 word put_hex
     for
         dup u8@ dup 4 shr hex_char putc 15 band hex_char putc
@@ -42,7 +42,7 @@ word put_hex
     drop cr
 end
 
-#show_query [*, id, name_addr, name_len | qtype] -> [*]
+[*, id:int, name_addr:ptr, name_len:int | qtype:int] -> [*]
 word show_query
     DNS_MSG_SIZE alloc
     let id na nl qt buf in
@@ -52,8 +52,8 @@ word show_query
     end
 end
 
-#show_v4s [*, out | n] -> [*]
 # n IPv4 addresses (4 bytes each), or the error n.
+[*, out:ptr | n:int] -> [*]
 word show_v4s
     dup 0 < if "error " write_buf puti cr drop else
         16 alloc
@@ -70,7 +70,7 @@ word show_v4s
     end
 end
 
-#show_v6s [*, out | n] -> [*]
+[*, out:ptr | n:int] -> [*]
 word show_v6s
     dup 0 < if "error " write_buf puti cr drop else
         IPV6_TEXT_SIZE alloc
@@ -87,8 +87,8 @@ word show_v6s
     end
 end
 
-#answers [*, hex_addr, hex_len, id | qtype] -> [* | n]
 # dns_answers of a message given in hex, its addresses printed.
+[*, hex_addr:ptr, hex_len:int, id:int | qtype:int] -> [* | n:int]
 word answers
     DNS_MSG_SIZE alloc 256 alloc
     let ha hl id qt msg out in
@@ -101,8 +101,8 @@ word answers
     end
 end
 
-#show_name [*, hex_addr, hex_len | off] -> [*]
 # dns_name_read at off of a message given in hex: next, then the name.
+[*, hex_addr:ptr, hex_len:int | off:int] -> [*]
 word show_name
     DNS_MSG_SIZE alloc DNS_NAME_SIZE alloc
     let ha hl off msg out in
@@ -115,7 +115,7 @@ word show_name
     end
 end
 
-#show_server [*, text_addr | text_len] -> [*]
+[*, text_addr:ptr | text_len:int] -> [*]
 word show_server
     SOCKADDR_SIZE alloc SOCKADDR_TEXT_SIZE alloc
     let sa buf in
@@ -128,7 +128,7 @@ word show_server
     end
 end
 
-#show_resolve_sa [*, name_addr, name_len | port] -> [*]
+[*, name_addr:ptr, name_len:int | port:int] -> [*]
 word show_resolve_sa
     SOCKADDR_SIZE alloc SOCKADDR_TEXT_SIZE alloc
     let na nl port sa buf in
@@ -141,7 +141,7 @@ end
 # A fake server's answer: the query with the response flags, one answer
 # record pointing at the question's name, of type qtype with rdata.
 
-#fake_answer [*, msg, n, qtype, rdata | rdlen] -> [* | len]
+[*, msg:ptr, n:int, qtype:int, rdata:ptr | rdlen:int] -> [* | len:int]
 word fake_answer
     let msg n qtype rd rl in
         msg 2 + 129 u8! msg 3 + 128 u8!
@@ -157,10 +157,10 @@ word fake_answer
     end
 end
 
-#round_trip [*, text_addr, text_len, qtype, rdata_hex_addr | rdata_hex_len] -> [*]
 # A server socket on the address (a port the kernel picks), a client
 # querying it; the server answers after a spoofed datagram from another
 # socket and one with a wrong id; then a query nobody answers times out.
+[*, text_addr:ptr, text_len:int, qtype:int, rdata_hex_addr:ptr | rdata_hex_len:int] -> [*]
 word round_trip
     SOCKADDR_SIZE alloc SOCKADDR_SIZE alloc DNS_MSG_SIZE alloc 64 alloc 256 alloc
     let ta tl qt rha rhl ssa from msg rdata out in
@@ -199,8 +199,8 @@ word round_trip
     end
 end
 
-#long_name [*, labels | label_len] -> [*]
 # Builds a name of labels labels of label_len 'a's and shows its query.
+[*, labels:int | label_len:int] -> [*]
 word long_name
     1024 alloc
     let labels ll buf in
@@ -224,9 +224,9 @@ word long_name
     end
 end
 
-#hosts_cases [*] -> [*]
 # Hosts-file text: names compared without regard to case, comments cut,
 # max kept, IPv4 lines for A and IPv6 lines for AAAA.
+[*] -> [*]
 word hosts_cases
     "# hosts\n127.0.0.1 localhost\n10.0.0.5  MyBox mybox.lan   # comment\n10.0.0.6\tother mybox\n::1 localhost ip6-localhost\n2001:db8::7 mybox\n"
     256 alloc
@@ -241,8 +241,8 @@ word hosts_cases
     end
 end
 
-#serve_tcp [* | sfd] -> [*]
 # Answers one length-prefixed query on the TCP socket sfd with 10.1.2.3.
+[* | sfd:Fd] -> [*]
 word serve_tcp
     DNS_MSG_SIZE 2 + alloc 64 alloc
     let sfd buf rdata in
@@ -261,9 +261,9 @@ word serve_tcp
     end
 end
 
-#tcp_round_trip [*] -> [*]
 # The TCP halves over the loopback interface: a client connected to a
 # listener (a port the kernel picks) sends a query, the server answers it.
+[*] -> [*]
 word tcp_round_trip
     SOCKADDR_SIZE alloc 64 alloc
     let sa out in
@@ -285,8 +285,8 @@ word tcp_round_trip
     end
 end
 
-#truncating_server [*, ufd | lfd] -> [*]
 # Answers one UDP query truncated (its TC bit set), then one TCP query.
+[*, ufd:Fd | lfd:Fd] -> [*]
 word truncating_server
     DNS_MSG_SIZE alloc SOCKADDR_SIZE alloc
     let ufd lfd buf from in
@@ -301,10 +301,10 @@ word truncating_server
     end
 end
 
-#same_port [* | sa:ptr] -> [*, udp_fd:Fd | tcp_fd:Fd]
 # Two server sockets on one port of 127.0.0.1, whose address sa becomes.  The
 # kernel picks the port for UDP; another program may have it for TCP, then
 # it is another one's turn.
+[* | sa:ptr] -> [*, udp_fd:Fd | tcp_fd:Fd]
 word same_port
     let sa in
         begin
@@ -320,9 +320,9 @@ word same_port
     end
 end
 
-#fallback [*] -> [*]
 # dns_resolve_with against a server in a child process whose UDP answer is
 # truncated: the query is asked again over TCP, which it answers.
+[*] -> [*]
 word fallback
     SOCKADDR_SIZE alloc
     let sa in

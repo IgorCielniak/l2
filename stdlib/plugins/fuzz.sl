@@ -4,7 +4,7 @@
 #   l2s -p fuzz=OLD,NEW app.sl ... -o fz        # both must do the same
 #   l2s -p fuzz=@laws app.sl ... -o fz          # the program's laws (law.sl)
 #
-# The word's effect comment says what it takes and leaves; the program's
+# The word's effect says what it takes and leaves; the program's
 # main becomes program-main, and a new one describes the values
 # (values.sl) and runs the word (fuzz.sl).  The places of the code that are
 # counted are every line's start and every branch.
@@ -15,9 +15,9 @@ ifdef __L2_CHECK_MEMORY
 import ../memcheck.sl
 endif
 
-#_fuzz-points [*] -> [*]
 # A counter at each place.  (Before the other imports: the stdlib's words get
 # theirs too, whoever imports them first.)
+[*] -> [*]
 word _fuzz-points
     # (no push: the crash handler's and memcheck.sl's table of the frames
     # would have two rows more for each point, and they look in it often)
@@ -34,7 +34,7 @@ import short_circuit.sl
 
 # The cells of the program's own globals are between two labels: what is imported so far is
 # the fuzzer's, what comes from here on is the program's.
-#_fuzz-mark [*] -> [*]
+[*] -> [*]
 word _fuzz-mark
     "align 64\n_fz_data_start: dq 0" ct-output-append-data
     "alignb 64\n_fz_bss_start: resq 1" ct-output-append-bss
@@ -42,8 +42,8 @@ end
 compile-only
 compile-time _fuzz-mark
 
-#_fuzz-global-size [* | def] -> [* | n]
 # How many bytes a sized_global has, from its line in the source (0: not found).
+[* | def:any] -> [* | n:int]
 word _fuzz-global-size
     let d in
         d ct-def-made-by "name" _vals-get "global" string-equal? if 8 ret end
@@ -62,12 +62,12 @@ word _fuzz-global-size
 end
 compile-only
 
-#_fuzz-globals [*] -> [* | source]
 # What tells fuzz_state.sl where the program's globals are, and their names.
+[*] -> [* | source:any]
 word _fuzz-globals
     "align 8\n_fz_data_end: dq 0" ct-output-append-data
     "alignb 8\n_fz_bss_end: resq 1" ct-output-append-bss
-    list-new ":asm _fuzz_data [*] -> [*, at:ptr:rax | end:ptr:rdx] {\n    lea rax, [rel _fz_data_start]\n    lea rdx, [rel _fz_data_end]\n}\n;\n:asm _fuzz_bss [*] -> [*, at:ptr:rax | end:ptr:rdx] {\n    lea rax, [rel _fz_bss_start]\n    lea rdx, [rel _fz_bss_end]\n}\n;\nword _fuzz_globals\n    _fuzz_data _fuzz_bss fuzz_cells" list-append
+    list-new "[*] -> [*, at:ptr:rax | end:ptr:rdx]\n:asm _fuzz_data {\n    lea rax, [rel _fz_data_start]\n    lea rdx, [rel _fz_data_end]\n}\n;\n[*] -> [*, at:ptr:rax | end:ptr:rdx]\n:asm _fuzz_bss {\n    lea rax, [rel _fz_bss_start]\n    lea rdx, [rel _fz_bss_end]\n}\n;\nword _fuzz_globals\n    _fuzz_data _fuzz_bss fuzz_cells" list-append
     ct-program-defs let out defs in
         defs list-length for i in
             defs i list-get dup ct-def-made-by let d by in
@@ -86,8 +86,8 @@ word _fuzz-globals
 end
 compile-only
 
-#_fuzz-die [*, message | def] -> [*]
 # An error at the word (nil: at no place).
+[*, message:any | def:any] -> [*]
 word _fuzz-die
     let m d in
         d nil? if m ct-diagnostic-error end
@@ -96,31 +96,13 @@ word _fuzz-die
 end
 compile-only
 
-#_fuzz-effect [*, name | def] -> [* | effect]
-# The effect as its comment has it, `|| ` alternatives and all; without a
-# comment, what the compiler knows (nil: nothing).
-word _fuzz-effect
-    over let name d full in
-        # (a private word is FILE.sl:NAME here, and #NAME in its comment)
-        name ".sl:" string-split let parts in
-            parts list-length 2 == if parts 1 list-get dup "" string-equal? if drop else name! end end
-        end
-        name d ct-def-place token-from-origin token-comment dup nil? if drop "" end "\n" string-split let lines in
-            lines list-length for i in
-                lines i list-get let line in
-                    line "#" name string-append " [" string-append string-starts-with? if
-                        line name string-length 2 + line string-length string-slice ret
-                    end
-                end
-            end
-        end
-        full ct-definition-kinds
-    end
-end
+# The word's effect, with all the ways it may end (nil: nobody knows).
+[*, name:any | def:any] -> [* | effect:any]
+word _fuzz-effect drop ct-definition-kinds end
 compile-only
 
-#_fuzz-def [* | name] -> [* | def]
 # The word's definition, or an error.
+[* | name:any] -> [* | def:any]
 word _fuzz-def
     let name in
         name ct-definition-get-by-name not if drop "l2 fuzz: the program has no word `" name string-append "`" string-append nil _fuzz-die nil ret end
@@ -132,8 +114,8 @@ word _fuzz-def
 end
 compile-only
 
-#_fuzz-words [*, d | seen] -> [* | seen]
 # The word and those it calls, name -> def (not what checks the memory).
+[*, d:any | seen:a] -> [* | seen:a]
 word _fuzz-words
     let d seen in
         list-new d list-append 0 let todo i in
@@ -157,8 +139,8 @@ word _fuzz-words
 end
 compile-only
 
-#_fuzz-literals [*, words | room] -> [* | source]
 # The numbers and texts the words' code has, to try (at most room each).
+[*, words:any | room:any] -> [* | source:any]
 word _fuzz-literals
     let words room in
         words map-keys map-new list-new 0 0 let names seen out ints texts in
@@ -193,8 +175,8 @@ word _fuzz-literals
 end
 compile-only
 
-#_fuzz-side [*, items, name, d | lenient] -> [* | source]
 # What makes values of the items, or an error at the word.
+[*, items:any, name:any, d:any | lenient:any] -> [* | source:any]
 word _fuzz-side
     let items name d lenient in
         items name lenient _vals-describe let c in
@@ -206,7 +188,7 @@ word _fuzz-side
 end
 compile-only
 
-#_fuzz-cells [* | items] -> [* | n]
+[* | items:any] -> [* | n:int]
 word _fuzz-cells
     # (a `s:str` is two)
     let items in
@@ -220,11 +202,12 @@ word _fuzz-cells
 end
 compile-only
 
-#_fuzz-takes [*, name | d] -> [* | text]
 # The kinds of what the word takes: "str, int" (nil: not known).
+[*, name:any | d:any] -> [* | text:any]
 word _fuzz-takes
     _fuzz-effect dup nil? if ret end
-    "->" string-split 0 list-get _vals-side dup nil? if ret end
+    _vals-sides dup nil? if ret end
+    0 list-get _vals-side dup nil? if ret end
     let items in
         list-new let out in
             0 let i in
@@ -246,8 +229,8 @@ word _fuzz-takes
 end
 compile-only
 
-#_fuzz-same [* | names] -> [*]
 # --same: both words must take the same.
+[* | names:any] -> [*]
 word _fuzz-same
     let names in
         names 0 list-get dup _fuzz-def _fuzz-takes names 1 list-get dup _fuzz-def dup let d in _fuzz-takes let a b in
@@ -261,20 +244,18 @@ word _fuzz-same
 end
 compile-only
 
-#_fuzz-values [*, effect, name | words] -> [* | source]
 # What makes the inputs of the effect and says what the results are; words are
 # those whose numbers and texts are tried.
+[*, effect:any, name:any | words:any] -> [* | source:any]
 word _fuzz-values
     let effect name words in
         name "" string-equal? if nil else name _fuzz-def end let d in
-            "    fuzz_max_text vals_new " effect "->" string-split let text sides in
+            "    fuzz_max_text vals_new " effect _vals-sides let text sides in
                 text sides 0 list-get _vals-side name d 0 _fuzz-side string-append "\n    " string-append words 1000 _fuzz-literals string-append " fuzz_inputs\n" string-append text!
-                effect sides 0 list-get string-length 2 + effect string-length string-slice "||" string-split let outs in
-                    outs list-length for i in
-                        outs i list-get _vals-side let items in
-                            items nil? not if
-                                text "    1 vals_new " string-append items name d 1 _fuzz-side string-append items _fuzz-cells int>string string-append " fuzz_result\n" string-append text!
-                            end
+                1 sides list-length range i in
+                    sides i list-get _vals-side let items in
+                        items nil? not if
+                            text "    1 vals_new " string-append items name d 1 _fuzz-side string-append items _fuzz-cells int>string string-append " fuzz_result\n" string-append text!
                         end
                     end
                 end
@@ -285,15 +266,15 @@ word _fuzz-values
 end
 compile-only
 
-#_fuzz-main [*] -> [* | source]
 # The start of the new main.
+[*] -> [* | source:any]
 word _fuzz-main
-    ":asm _fuzz_places [*] -> [*, map:ptr:rax | n:int:rdx] {\n    lea rax, [rel __l2_points]\n    mov edx, __l2_points_size\n}\n;\n#main [*] -> [* | status:int]\nword main\n"
+    "[*] -> [*, map:ptr:rax | n:int:rdx]\n:asm _fuzz_places {\n    lea rax, [rel __l2_points]\n    mov edx, __l2_points_size\n}\n;\n[*] -> [* | status:int]\nword main\n"
 end
 compile-only
 
-#_fuzz-law-code [*, tokens | holes] -> [* | source]
 # A side as code that takes its holes' values from the stack.
+[*, tokens:any | holes:any] -> [* | source:any]
 word _fuzz-law-code
     let nodes holes in
         list-new let out in
@@ -312,9 +293,9 @@ word _fuzz-law-code
 end
 compile-only
 
-#_fuzz-laws [*] -> [*]
 # program.parsed: main tests the laws of the program's own files, or all
 # there are when those have none.
+[*] -> [*]
 word _fuzz-laws
     _law-all let laws in
         "" "" 0 let words main own in
@@ -362,9 +343,9 @@ word _fuzz-laws
 end
 compile-only
 
-#_fuzz-run [* | event] -> [*]
 # program.parsed: main fuzzes the word (the program's own is program-main
 # then).
+[* | event:any] -> [*]
 word _fuzz-run
     "round" event-payload-get drop 1 == not if ret end
     "fuzz.words" ct-store-get drop "@laws" string-equal? if _fuzz-laws ret end
@@ -373,9 +354,9 @@ word _fuzz-run
         names list-length 2 == if names _fuzz-same end
         names 0 list-get dup _fuzz-def let name d in
             name d _fuzz-effect let effect in
-                effect nil? if "l2 fuzz: `" name string-append "` has no effect comment, so nothing tells what it takes: #" string-append name string-append " [* | s:str] -> [* | n:int]" string-append d _fuzz-die end
-                effect "->" string-split let sides in
-                    sides 0 list-get _vals-side nil? sides list-length 2 < or if "l2 fuzz: `" name string-append "` takes no fixed number of values: " string-append effect string-append d _fuzz-die end
+                effect nil? if "l2 fuzz: `" name string-append "` has no effect, so nothing tells what it takes: write `[* | s:str] -> [* | n:int]` (its types) above it" string-append d _fuzz-die end
+                effect _vals-sides let sides in
+                    sides nil? or-if sides 0 list-get _vals-side nil? end if "l2 fuzz: `" name string-append "` takes no fixed number of values: " string-append effect string-append d _fuzz-die end
                 end
                 map-new names list-length for i in names i list-get _fuzz-def swap _fuzz-words end
                 effect name rot _fuzz-values let text in
@@ -395,7 +376,7 @@ word _fuzz-run
 end
 compile-only
 
-#plugin-init [*] -> [*]
+[*] -> [*]
 word plugin-init
     "fuzz.words" ct-plugin-arg dup nil? if drop "" end ct-store-set
     # (the program as it is written: laws are tested, not used)

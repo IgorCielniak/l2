@@ -10,17 +10,17 @@ sized_global db 1040
 sized_global dc 1040
 sized_global dout 1040
 
-#va [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word va da 1 + end
-#vb [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word vb db 1 + end
-#vc [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word vc dc 1 + end
-#vo [*] -> [* | p:ptr]
+[*] -> [* | p:ptr]
 inline word vo dout 1 + end
 
 
-#told [*, name:str | bad:int] -> [*]
+[*, name:str | bad:int] -> [*]
 word told
     let name:str bad in
         name puts
@@ -63,8 +63,8 @@ macro whole (name op ref) `
     end
 ` emit ;
 
-#number [* | n:int] -> [* | x:int]
 # The ends of the ranges, and numbers of all sizes.
+[* | n:int] -> [* | int]
 word number
     let n in
         n 12 %
@@ -82,7 +82,7 @@ word number
 end
 wrapping
 
-#fill [*] -> [*]
+[*] -> [*]
 word fill
     0
     let i in
@@ -95,7 +95,7 @@ word fill
     end
 end
 
-#part_0 [*] -> [*]
+[*] -> [*]
 word part_0
     each "v4i+" `let x:v4i y:v4i z:v4i in x y v4i+ end` `x y + 0xffffffff band`
     each "v4i-" `let x:v4i y:v4i z:v4i in x y v4i- end` `x y - 0xffffffff band`
@@ -106,7 +106,7 @@ word part_0
 end
 wrapping
 
-#part_1 [*] -> [*]
+[*] -> [*]
 word part_1
     each "v4i<=" `let x:v4i y:v4i z:v4i in x y v4i<= end` `x y <= neg 0xffffffff band`
     each "v4i>" `let x:v4i y:v4i z:v4i in x y v4i> end` `x y > neg 0xffffffff band`
@@ -117,7 +117,7 @@ word part_1
 end
 wrapping
 
-#part_2 [*] -> [*]
+[*] -> [*]
 word part_2
     each "v4i_or" `let x:v4i y:v4i z:v4i in x y v4i_or end` `x y bor 0xffffffff band`
     each "v4i_xor" `let x:v4i y:v4i z:v4i in x y v4i_xor end` `x y bxor 0xffffffff band`
@@ -128,7 +128,7 @@ word part_2
 end
 wrapping
 
-#part_3 [*] -> [*]
+[*] -> [*]
 word part_3
     each "v4i_shr" `let x:v4i y:v4i z:v4i in x i 5 * 70 % v4i_shr end` `x 0xffffffff band i 4 / 5 * 70 % dup 31 > if 2drop 0 else shr end`
     each "v4i_shl by 3" `let x:v4i y:v4i z:v4i in x 3 v4i_shl end` `x 3 shl 0xffffffff band`
@@ -139,7 +139,7 @@ word part_3
 end
 wrapping
 
-#part_4 [*] -> [*]
+[*] -> [*]
 word part_4
     each "v4i_sar by 9" `let x:v4i y:v4i z:v4i in x 9 v4i_sar end` `x 9 sar 0xffffffff band`
     each "v4i_splat" `let x:v4i y:v4i z:v4i in x v4i_1 v4i_splat end` `va i 4 / 16 * + 4 + u32@`
@@ -150,7 +150,7 @@ word part_4
 end
 wrapping
 
-#part_5 [*] -> [*]
+[*] -> [*]
 word part_5
     each "v4i_reverse" `let x:v4i y:v4i z:v4i in x v4i_reverse end` `va i 4 / 16 * + i 3 band 3 bxor 4 * + u32@`
     each "v4i_rotate" `let x:v4i y:v4i z:v4i in x v4i_rotate end` `va i 4 / 16 * + i 3 band 1 + 3 band 4 * + u32@`
@@ -161,7 +161,7 @@ word part_5
 end
 wrapping
 
-#part_6 [*] -> [*]
+[*] -> [*]
 word part_6
     each "v4i_lows" `let x:v4i y:v4i z:v4i in x y v4i_lows end` `i 2 band if vb else va end i 4 / 16 * + i 1 band 4 * + u32@`
     each "v4i_highs" `let x:v4i y:v4i z:v4i in x y v4i_highs end` `i 2 band if vb else va end i 4 / 16 * + i 1 band 2 + 4 * + u32@`
@@ -172,7 +172,7 @@ word part_6
 end
 wrapping
 
-#part_7 [*] -> [*]
+[*] -> [*]
 word part_7
     whole "v4i_2" `v4i_2` `p 8 + i32@`
     whole "v4i_3" `v4i_3` `p 12 + i32@`
@@ -183,7 +183,7 @@ word part_7
 end
 wrapping
 
-#part_8 [*] -> [*]
+[*] -> [*]
 word part_8
     each "v4i>v2f>v4i" `let x:v4i y:v4i z:v4i in x v4i>v2f v2f>v4i end` `i 2 band if 0 else x end 0xffffffff band`
     each "v4i>v16b" `let x:v4i y:v4i z:v4i in x v4i>v16b as v4i end` `va i 4 / 16 * + let p in 0 0 let r j in while j 4 < do p j 4 * + i32@ 0 max 255 min j 8 * shl r bor r! j 1 + j! end r end end`

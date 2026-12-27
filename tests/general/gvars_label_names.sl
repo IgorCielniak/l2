@@ -16,7 +16,7 @@ sized_global buf-1 32
 sized_global tmp.buf 16
 sized_global 3d 24
 
-#bump [*] -> [*]
+[*] -> [*]
 word bump line-no @ 1 + line-no swap ! end
 
 word main

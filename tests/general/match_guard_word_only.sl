@@ -4,13 +4,13 @@ import stdlib.sl
 # is compiled into the program: the words reached from main include the
 # guards' words.
 
-#big? [* | n] -> [* | f]
+[* | n:int] -> [* | f:bool]
 word big? 50 > end noinline
 
-#tiny? [* | n] -> [* | f]
+[* | n:int] -> [* | f:bool]
 word tiny? 3 < end noinline
 
-#kind [* | n] -> [* | s]
+[* | n:int] -> [* | s:int]
 word kind
     match
         [*] when big? => 2

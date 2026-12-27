@@ -3,7 +3,7 @@ import enum.sl
 
 variant Shape case circle r case rect w h end
 
-#f [* | s] -> [* | n]
+[* | s:any] -> [* | n:int]
 word f
     match
         [Shape.rect w w] => w

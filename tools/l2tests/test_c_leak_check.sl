@@ -21,9 +21,9 @@
 
 import ./parity_support.sl
 
-#programs [*] -> [* | sl]
 # The programs' paths from the root: the cases, then the tests, each in
 # name order.
+[*] -> [* | sl:ptr]
 word programs
     "tools/leak_check_cases" ".sl" files-in
     "tests" ".sl" files-under
@@ -59,10 +59,10 @@ end
 
 global __note_re
 
-#assembler-note? [*, addr | len] -> [* | flag]
 # Whether the line is an assembler's own warning or note
 # (r"^\S+:\d+: (warning|note): ", `file.asm:12: warning: ...`: they depend
 # on its version).
+[*, addr:ptr | len:int] -> [* | bool]
 word assembler-note?
     __note_re @ 0 == if
         "^\\S+:\\d+: (warning|note): " 0 regex_compile __note_re!
@@ -70,10 +70,10 @@ word assembler-note?
     __note_re @ -rot regex_search
 end
 
-#kept? [*, addr | len] -> [* | flag]
 # Whether the line of output is part of the report: not a compiler's
 # warning or note ("warning: ", "[warn]", "[note]", "[info] built") nor an
 # assembler's.
+[*, addr:ptr | len:int] -> [* | bool]
 word kept?
     let a n in
         a n "warning: " starts_with?
@@ -84,9 +84,9 @@ word kept?
     end
 end
 
-#leak-report [*, rel, rel_len | i] -> [*, addr | len]
 # The report of running the program (its path from the root) with
 # --leak-check, its build in the scratch directory's tI.
+[*, rel:ptr, rel_len:int | i:int] -> [*, addr:ptr | len:int]
 word leak-report
     let p pn i in
         "t" i int>s str_cat scratch-path
@@ -112,9 +112,9 @@ word leak-report
     end
 end
 
-#traceable [*] -> [*]
 # Skips the test where programs cannot be traced (a leak check of
 # tests/fib.sl says it cannot trace).
+[*] -> [*]
 word traceable
     "trace" scratch-path
     let tmp tmpn in

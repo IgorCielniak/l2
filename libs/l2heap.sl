@@ -84,38 +84,38 @@ end
 global __heap_why               # what heap_error says
 global __heap_why_n
 
-#heap_error [*] -> [*, addr | len]
 # Why heap_open gave 0.
+[*] -> [*, addr:ptr | len:int]
 word heap_error __heap_why @ __heap_why_n @ end
 
-#__heap_fail [*, addr:ptr | len:int] -> [* | heap:Heap]
+[*, addr:ptr | len:int] -> [* | heap:Heap]
 word __heap_fail __heap_why_n! __heap_why! 0 as Heap end
 
-#__heap_cell [*, heap:Heap | at] -> [* | x]
+[*, heap:Heap | at:int] -> [* | any]
 word __heap_cell swap Heap.data@ + @ end
 
 # The program's counters.
-#heap_in_use [* | heap] -> [*, bytes | blocks]
+[* | heap:Heap] -> [*, bytes:any | blocks:any]
 word heap_in_use dup 40 __heap_cell swap 48 __heap_cell end
-#heap_peak [* | heap] -> [* | bytes]
+[* | heap:Heap] -> [* | bytes:any]
 word heap_peak 56 __heap_cell end
-#heap_total [* | heap] -> [*, bytes | blocks]
+[* | heap:Heap] -> [*, bytes:any | blocks:any]
 word heap_total dup 72 __heap_cell swap 80 __heap_cell end
-#heap_pid [* | heap] -> [* | pid]
+[* | heap:Heap] -> [* | pid:any]
 word heap_pid 24 __heap_cell end
-#heap_started [* | heap] -> [* | ns]
 # When the program started (the clock's time).
+[* | heap:Heap] -> [* | ns:any]
 word heap_started 32 __heap_cell end
-#heap_full? [* | heap] -> [* | flag]
 # Some paths had no room for a record of their own.
+[* | heap:Heap] -> [* | bool]
 word heap_full? 88 __heap_cell end
 
 # ---------------------------------------------------------------------------
 #  The program's words and lines
 # ---------------------------------------------------------------------------
 
-#__heap_symbols [* | heap:Heap] -> [*]
 # The words' code symbols, by address.
+[* | heap:Heap] -> [*]
 word __heap_symbols
     let h:Heap in
         h.elf@ elf_sym_count
@@ -137,8 +137,8 @@ word __heap_symbols
     end
 end
 
-#__heap_symbol [*, heap:Heap | address] -> [* | i]
 # The symbol whose code the address is in, or -1.
+[*, heap:Heap | address:int] -> [* | i:int]
 word __heap_symbol
     let h:Heap x in
         0 h.syms@ da_len
@@ -152,8 +152,8 @@ word __heap_symbol
     end
 end
 
-#__heap_std? [*, heap:Heap, addr | len] -> [* | flag]
 # The path is one of the stdlib's files.
+[*, heap:Heap, addr:ptr | len:int] -> [* | bool]
 word __heap_std?
     let h:Heap a n in
         h.std@ not if 0 ret end
@@ -161,8 +161,8 @@ word __heap_std?
     end
 end
 
-#__heap_place [*, heap:Heap | address] -> [* | place:HeapPlace]
 # The place of the call that returns to the address.
+[*, heap:Heap | address:int] -> [* | place:HeapPlace]
 word __heap_place
     let h:Heap x in
         h.places@ x hm_find if ret end
@@ -183,8 +183,8 @@ word __heap_place
     end
 end
 
-#heap_place_file [*, heap:Heap | place:HeapPlace] -> [*, addr | len]
 # The place's file (its whole path), "" when it is not known.
+[*, heap:Heap | place:HeapPlace] -> [*, addr:ptr | len:int]
 word heap_place_file
     let h:Heap p:HeapPlace in
         p and-if p.file@ end if h.rows@ p.file@ elf_line_file else "" end
@@ -195,24 +195,24 @@ end
 #  The paths
 # ---------------------------------------------------------------------------
 
-#heap_depth [*, heap | path:HeapPath] -> [* | n]
 # How many calls the path has.
+[*, heap:Heap | path:HeapPath] -> [* | n:int]
 word heap_depth HeapPath.at@ 8 + __heap_cell 0xffffffff band end
 
-#heap_frame [*, heap, path:HeapPath | k] -> [* | place:HeapPlace]
 # The path's k-th call, from the allocator (0) to the program's start.
+[*, heap:Heap, path:HeapPath | k:int] -> [* | place:HeapPlace]
 word heap_frame
     let h p:HeapPath k in h h p.at@ 64 + k 8 * + __heap_cell __heap_place end
 end
 
-#heap_path_ends [*, heap | path:HeapPath] -> [* | why]
 # Where the path ends: at the program's start (0), where the caller is not
 # known (1), or it is deeper than what is recorded (2).
+[*, heap:Heap | path:HeapPath] -> [* | why:int]
 word heap_path_ends HeapPath.at@ 8 + __heap_cell 40 shr end
 
-#__heap_inner? [* | place:HeapPlace] -> [* | flag]
 # A word an allocator is made of (_NAME, FILE:__NAME): paths are shown
 # from the word that was called.
+[* | place:HeapPlace] -> [* | bool]
 word __heap_inner?
     let p:HeapPlace in
         p.std@ not if 0 ret end
@@ -221,8 +221,8 @@ word __heap_inner?
     end
 end
 
-#heap_first [*, heap | path] -> [* | k]
 # The first call of the path that is shown: the allocator's word.
+[*, heap:Heap | path:HeapPath] -> [* | k:any]
 word heap_first
     let h p in
         h p heap_depth
@@ -233,8 +233,8 @@ word heap_first
     end
 end
 
-#__heap_allocator? [*, heap | place] -> [* | flag]
 # The place is in one of the allocators' files.
+[*, heap:Heap | place:HeapPlace] -> [* | bool]
 word __heap_allocator?
     let h p:HeapPlace in
         p.std@ not if 0 ret end
@@ -245,9 +245,9 @@ word __heap_allocator?
     end
 end
 
-#__heap_own [*, heap | path] -> [* | k]
 # The call whose line the path counts for: the first of the program's own
 # files, else the first that is not in an allocator (-1: none has a line).
+[*, heap:Heap | path:HeapPath] -> [* | k:int]
 word __heap_own
     let h p in
         h p heap_depth
@@ -259,8 +259,8 @@ word __heap_own
     end
 end
 
-#__heap_read_paths [* | heap:Heap] -> [*]
 # The file's records.
+[* | heap:Heap] -> [*]
 word __heap_read_paths
     let h:Heap in
         64 da_new h.paths!
@@ -288,8 +288,8 @@ word __heap_read_paths
     end
 end
 
-#__heap_find_std [* | heap:Heap] -> [*]
 # The stdlib's directory: that of the word every path starts in (mem.sl's).
+[* | heap:Heap] -> [*]
 word __heap_find_std
     let h:Heap in
         h.paths@ da_len for i in
@@ -304,8 +304,8 @@ word __heap_find_std
     end
 end
 
-#__heap_sum [* | heap:Heap] -> [*]
 # The lines' sums.
+[* | heap:Heap] -> [*]
 word __heap_sum
     64 hm_new
     let h:Heap by in
@@ -342,7 +342,7 @@ word __heap_sum
     end
 end
 
-#heap_free [* | heap:Heap] -> [*]
+[* | heap:Heap] -> [*]
 word heap_free
     let h:Heap in
         h.places@ if
@@ -362,8 +362,8 @@ word heap_free
     end
 end
 
-#heap_open [*, program, program_len, file | file_len] -> [* | heap:Heap]
 # The profile of the program read, or 0 (heap_error).
+[*, program:ptr, program_len:int, file:ptr | file_len:int] -> [* | heap:Heap]
 word heap_open
     Heap.size halloc dup Heap.size memzero
     let pa pn fa fn h:Heap in
@@ -407,8 +407,8 @@ end
 #  A program that runs
 # ---------------------------------------------------------------------------
 
-#heap_file_of [* | pid] -> [*, path, len | ok]
 # The l2heap.out the running process writes: 1, or its error and 0.
+[* | pid:int] -> [*, path:ptr, len:int | ok:bool]
 word heap_file_of
     let pid in
         "/proc/" pid int>str str_cat "/maps" str_cat file_read not if
@@ -437,9 +437,9 @@ word heap_file_of
     end
 end
 
-#heap_since [*, heap:Heap, file | file_len] -> [* | ok]
 # How much more each path and line has in use than in an earlier copy of the
 # same run's profile (0: the file is none).  A record stays where it is.
+[*, heap:Heap, file:ptr | file_len:int] -> [* | ok:bool]
 word heap_since
     file_read
     let h:Heap a n ok in
@@ -480,20 +480,20 @@ end
 global __heap_sb                # the report's text
 global __heap_by                # what the tables are sorted by: 0 allocated, 1 times, 2 peak, 3 in use, 4 grown
 
-#__heap_say [*, addr | len] -> [*]
+[*, addr:ptr | len:int] -> [*]
 word __heap_say __heap_sb @ -rot strbuf_append __heap_sb! end
 
-#__heap_right [*, addr, len | width] -> [*]
+[*, addr:ptr, len:int | width:int] -> [*]
 word __heap_right
     let a n w in while w n > do " " __heap_say -1 w+! end a n __heap_say end
 end
 
-#__heap_right_free [*, own addr, len | width] -> [*]
 # __heap_right for a string of its own, freed then.
+[*, own addr:ptr, len:int | width:int] -> [*]
 word __heap_right_free let a n w in a n w __heap_right a n str_free end end
 
-#heap_size [* | bytes] -> [*, addr | len]
 # The bytes as they are said: 512 B, 12.0 KB, 3.4 MB, 1.2 GB.
+[* | bytes:int] -> [*, addr:ptr | len:int]
 word heap_size
     dup 0 < if neg heap_size "-" 2swap str_cat ret end
     dup 1024 < if int>str " B" str_cat ret end
@@ -505,11 +505,11 @@ word heap_size
     end
 end
 
-#__heap_blocks [* | n] -> [*, addr | len]
+[* | n:int] -> [*, addr:ptr | len:int]
 word __heap_blocks dup int>str rot 1 == if " block" else " blocks" end str_cat end
 
-#__heap_short [*, addr | len] -> [*, addr | len]
 # A path from the working directory when it is under it.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __heap_short
     getcwd "/" str_cat
     let a n c cn in
@@ -517,8 +517,8 @@ word __heap_short
     end
 end
 
-#__heap_where [*, heap | place:HeapPlace] -> [*, addr | len]
 # FILE:LINE of the place, a file of the stdlib by its name alone.
+[*, heap:Heap | place:HeapPlace] -> [*, addr:ptr | len:int]
 word __heap_where
     let h p:HeapPlace in
         p and-if p.line@ end not if "(no line known)" ret end
@@ -527,26 +527,26 @@ word __heap_where
     end
 end
 
-#__heap_line_key [* | line:HeapLine] -> [* | n]
+[* | line:HeapLine] -> [* | n:int]
 word __heap_line_key
     let l:HeapLine in
         __heap_by @ match [0] => l.bytes@ [1] => l.times@ [2] => l.peak@ [3] => l.live@ [_] => l.grown@ end
     end
 end
-#__heap_path_key [* | path:HeapPath] -> [* | n]
+[* | path:HeapPath] -> [* | n:int]
 word __heap_path_key
     let l:HeapPath in
         __heap_by @ match [0] => l.bytes@ [1] => l.times@ [2] => l.peak@ [3] => l.live@ [_] => l.grown@ end
     end
 end
-#__heap_line_order [*, a | b] -> [* | order]
+[*, a:HeapLine | b:HeapLine] -> [* | order:int]
 word __heap_line_order __heap_line_key swap __heap_line_key - end
-#__heap_path_order [*, a | b] -> [* | order]
+[*, a:HeapPath | b:HeapPath] -> [* | order:int]
 word __heap_path_order __heap_path_key swap __heap_path_key - end
-#__heap_piece_order [*, a | b] -> [* | order]
+[*, a:HeapLine | b:HeapLine] -> [* | order:int]
 word __heap_piece_order HeapLine.piece_bytes@ swap HeapLine.piece_bytes@ - end
 
-#__heap_place_say [*, heap | place] -> [*]
+[*, heap:Heap | place:HeapPlace] -> [*]
 word __heap_place_say
     let h p:HeapPlace in
         h p __heap_where __heap_say
@@ -555,9 +555,9 @@ word __heap_place_say
     end
 end
 
-#__heap_lines_say [*, heap:Heap | top] -> [*]
 # The lines, the most first: those with something of what they are sorted
 # by, on a terminal with a bar of it.
+[*, heap:Heap | top:int] -> [*]
 word __heap_lines_say
     1 isatty if chart_new else 0 end 0
     let h:Heap top chart most in
@@ -602,9 +602,9 @@ word __heap_lines_say
     end
 end
 
-#__heap_paths_say [*, heap:Heap, top, at | at_len] -> [*]
 # The paths, the most first, each with its calls from the allocator's word
 # out; with AT ("FILE:LINE") only those that count for the line.
+[*, heap:Heap, top:int, at:ptr | at_len:int] -> [*]
 word __heap_paths_say
     let h:Heap top wa wn in
         h.paths@ q( __heap_path_order ) da_sort_by h.paths!
@@ -652,8 +652,8 @@ word __heap_paths_say
     end
 end
 
-#__heap_pieces_say [*, heap:Heap | top] -> [*]
 # What arenas, pools and slab handed out, by line (none: nothing said).
+[*, heap:Heap | top:int] -> [*]
 word __heap_pieces_say
     let h:Heap top in
         h.lines@ q( __heap_piece_order ) da_sort_by h.lines!
@@ -679,7 +679,7 @@ word __heap_pieces_say
     end
 end
 
-#__heap_usage [*] -> [*, addr | len]
+[*] -> [*, addr:ptr | len:int]
 word __heap_usage
     "l2prof --heap: what a program built with --heap-profile allocates
 
@@ -706,8 +706,8 @@ pool or slab hands out is counted on its own, as its chunks are the memory.
 C's malloc and a mapping made with mmap itself are not."
 end
 
-#__heap_look [*, heap, leaks, paths, top, at | at_len] -> [*]
 # The report of a program's profile.
+[*, heap:Heap, leaks:int, paths:int, top:int, at:ptr | at_len:int] -> [*]
 word __heap_look
     let h leaks paths top wa wn in
         h heap_total h heap_in_use h heap_pid heap_file_of if str_free 1 else 2drop 0 end
@@ -724,16 +724,16 @@ word __heap_look
     end
 end
 
-#__heap_flush [*] -> [*]
+[*] -> [*]
 word __heap_flush
     1 __heap_sb @ strbuf_data __heap_sb @ strbuf_len write_all ignore
     __heap_sb @ strbuf_reset drop
 end
 
-#__heap_grown_look [*, pid, paths, top | first] -> [* | status]
 # One look at a running program: what has grown since the last one, whose
 # copy of the profile is beside it (l2heap.out.last); with none, what is
 # in use.
+[*, pid:int, paths:int, top:int | first:any] -> [* | status:int]
 word __heap_grown_look
     let pid paths top first in
         pid heap_file_of not if "l2prof: " 2swap str_cat eputs 1 ret end
@@ -767,8 +767,8 @@ word __heap_grown_look
     end
 end
 
-#l2heap_run [* | args] -> [* | status]
 # `l2prof --heap`'s command line: the report on stdout, and its exit status.
+[* | args:ptr] -> [* | status:int]
 word l2heap_run
     8192 strbuf_new __heap_sb!
     0 __heap_by!

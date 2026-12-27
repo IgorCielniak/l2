@@ -94,8 +94,8 @@ global m_skipped   # how many suites --changed left out
 #  The suites
 # ---------------------------------------------------------------------------
 
-#push-words [*, sl, addr | len] -> [* | sl]
 # The words of the text (split at spaces) added to the list.
+[*, sl:ptr, addr:ptr | len:int] -> [* | sl:ptr]
 word push-words
     split_ws
     let sl words in
@@ -106,8 +106,8 @@ word push-words
     end
 end
 
-#add-suite [*, name, name_len, cmd | pre] -> [*]
 # A suite: its name, its command, and whether it is a build run first.
+[*, name:ptr, name_len:int, cmd:ptr | pre:int] -> [*]
 word add-suite
     let na nn cmd pre in
         m_names @ na nn strlist_push m_names!
@@ -116,11 +116,11 @@ word add-suite
     end
 end
 
-#corpus [*, pre, pre_len, flags, flags_len, post | post_len] -> [* | cmd]
 # A run of the corpus through l2test: PRE's words (an env and its
 # settings, or ""), l2test with its jobs and compiler options, FLAGS as one
 # --flags (l2test splits them at spaces; "": none), then POST's words,
 # options of l2test's own (the build directory is added when it is run).
+[*, pre:ptr, pre_len:int, flags:ptr, flags_len:int, post:ptr | post_len:int] -> [* | cmd:ptr]
 word corpus
     let pa pn fa fn qa qn in
         strlist_new pa pn push-words
@@ -131,15 +131,15 @@ word corpus
     end
 end
 
-#suite-of [*, name, name_len, pre, pre_len, flags, flags_len, post | post_len] -> [*]
 # A corpus suite (see corpus).
+[*, name:ptr, name_len:int, pre:ptr, pre_len:int, flags:ptr, flags_len:int, post:ptr | post_len:int] -> [*]
 word suite-of
     corpus 0 add-suite
 end
 
-#l2-tests [*] -> [* | sl]
 # The L2 suites, tools/l2tests/test_*.sl, that git tracks (or has
 # staged), sorted; every one there outside a git checkout.
+[*] -> [* | sl:ptr]
 word l2-tests
     "git" cmd_new "ls-files" cmd_arg "--cached" cmd_arg "--" cmd_arg "tools/l2tests/test_*.sl" cmd_arg
     m_root @ m_root_n @ cmd_cwd
@@ -169,8 +169,8 @@ word l2-tests
     end
 end
 
-#l2-suites [*, pre | pre_len] -> [*]
 # Each L2 suite, run by tools/l2tests/run.sh after PRE's words.
+[*, pre:ptr | pre_len:int] -> [*]
 word l2-suites
     l2-tests
     let pa pn tests in
@@ -186,9 +186,9 @@ word l2-suites
     end
 end
 
-#l2s-suites [*] -> [*]
 # The matrix against l2s: the corpus through selfhost/l2s in each mode
 # (l2test built by l2s) and the L2 suites.
+[*] -> [*]
 word l2s-suites
     "--compiler selfhost/l2s --libl2 l2s" m_copts_n! m_copts!
     "env L2_REQUIRE_TARGET=1 L2C=" m_root @ m_root_n @ "selfhost/l2s" path_join str_cat
@@ -223,9 +223,9 @@ word l2s-suites
     end
 end
 
-#slug [*, name | name_len] -> [*, addr | len]
 # The name as a directory name: lower case, each run of other bytes than
 # letters and digits one _, none at the ends (a new string).
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word slug
     let na nn in
         nn strbuf_new 1
@@ -246,15 +246,15 @@ word slug
     end
 end
 
-#build-dir [* | i] -> [*, addr | len]
 # Suite i's build directory, build/matrix/SLUG (a new string).
+[* | i:int] -> [*, addr:ptr | len:int]
 word build-dir
     m_names @ swap strlist_get slug
     let sa sn in "build/matrix/" sa sn str_cat sa sn str_free end
 end
 
-#log-path [* | i] -> [*, addr | len]
 # Where suite i's output goes, build/matrix/logs/SLUG.log (a new string).
+[* | i:int] -> [*, addr:ptr | len:int]
 word log-path
     m_names @ swap strlist_get slug
     let sa sn in
@@ -264,12 +264,12 @@ word log-path
     end
 end
 
-#corpus? [* | cmd] -> [* | flag]
 # 1 for a run of the corpus (its command runs l2test).
+[* | cmd:ptr] -> [* | bool]
 word corpus? L2TEST strlist_contains? end
 
-#add-build-dirs [*] -> [*]
 # Each corpus suite's command with --build-dir and its directory.
+[*] -> [*]
 word add-build-dirs
     m_cmds @ da_len for i in
         m_cmds @ i da_get
@@ -282,8 +282,8 @@ word add-build-dirs
     end
 end
 
-#only [* | texts] -> [*]
 # Leaves the builds and the suites whose name has one of the texts.
+[* | texts:ptr] -> [*]
 word only
     let texts in
         texts strlist_len 0 == if ret end
@@ -313,9 +313,9 @@ const LARGE_OBJECTS "test_own_asm's largest objects"
 const OWN_ASM_SUITE "L2: tools/l2tests/test_own_asm.sl"
 const NO_LARGE "L2_OWN_ASM_LARGE=0"
 
-#tier-name [* | i] -> [*, addr | len]
 # What suite i's pass is recorded as: its name, but test_own_asm's largest
 # objects for that suite ("" when it runs without them).
+[* | i:int] -> [*, addr:ptr | len:int]
 word tier-name
     let i in
         m_names @ i strlist_get
@@ -325,12 +325,12 @@ word tier-name
     end
 end
 
-#tier-paths [*, name | name_len] -> [*, paths | paths_len]
 # What a suite --changed may leave out depends on: git pathspecs, split at
 # spaces; "" for a suite that always runs.  (Which files each reads was
 # checked by their access times; the seed's executable is not what lev or
 # the corpus depend on, as l2s's fixed point is the same from any seed:
 # test_seed's own check.)
+[*, name:ptr | name_len:int] -> [*, paths:ptr | paths_len:int]
 word tier-paths
     let na nn in
         na nn "L2: tools/l2tests/test_lev.sl" streq if
@@ -354,9 +354,9 @@ word tier-paths
     end
 end
 
-#git [*, args, args_len, paths | paths_len] -> [*, out, out_len | ok]
 # git's output for the arguments, then "--" and the paths (each split at
 # spaces; no "--" without paths), run in the repository.
+[*, args:ptr, args_len:int, paths:ptr | paths_len:int] -> [*, out:ptr, out_len:int | ok:bool]
 word git
     let a an p pn in
         "git" cmd_new
@@ -374,8 +374,8 @@ word git
     end
 end
 
-#differs-files [*, commit, commit_len, paths | paths_len] -> [*, file | file_len]
 # differs, for paths that are files.
+[*, commit:ptr, commit_len:int, paths:ptr | paths_len:int] -> [*, file:ptr | file_len:int]
 word differs-files
     let c cn p pn in
         "diff --name-only --no-renames " c cn str_cat p pn git not if 2drop "?" ret end
@@ -386,9 +386,9 @@ word differs-files
     end
 end
 
-#own-assembler [*, addr | len] -> [*, addr | len]
 # The own assembler's part of l2s.sl's text (a part of the text), "" when
 # the headings around it are not there.
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word own-assembler
     let a n in
         a n "\n# ---- The own assembler and ELF writer" index_of
@@ -400,18 +400,18 @@ word own-assembler
     end
 end
 
-#assembler-same? [*, commit | commit_len] -> [* | flag]
 # Whether the own assembler is as in the commit.
+[*, commit:ptr | commit_len:int] -> [* | bool]
 word assembler-same?
     "show " 2swap str_cat ":selfhost/l2s.sl" str_cat "" git not if 2drop 0 ret end own-assembler
     m_root @ m_root_n @ "selfhost/l2s.sl" path_join file_read not if 2drop 2drop 0 ret end own-assembler
     dup 0 == if 2drop 2drop 0 else streq end
 end
 
-#differs [*, commit, commit_len, paths | paths_len] -> [*, file | file_len]
 # The first file of the paths that is not as in the commit (changed,
 # removed, or there and not tracked); "" when all are.  "?" when git
 # cannot tell.  A last path l2s.sl#own-assembler is that part of the file.
+[*, commit:ptr, commit_len:int, paths:ptr | paths_len:int] -> [*, file:ptr | file_len:int]
 word differs
     2dup " selfhost/l2s.sl#own-assembler" strip_suffix if
         let c cn p pn q qn in
@@ -425,9 +425,9 @@ word differs
     2drop differs-files
 end
 
-#record-path [*, name | name_len] -> [*, addr | len]
 # The file with the commit the suite last passed at ("" outside a git
 # checkout).
+[*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word record-path
     slug
     let sa sn in
@@ -436,8 +436,8 @@ word record-path
     end
 end
 
-#l2s-current? [*] -> [* | flag]
 # Whether selfhost/l2s is not older than the sources it is built from.
+[*] -> [* | bool]
 word l2s-current?
     "find" cmd_new "selfhost" cmd_arg "stdlib" cmd_arg "-maxdepth" cmd_arg "1" cmd_arg "-name" cmd_arg "*.sl" cmd_arg
     "-newer" cmd_arg "selfhost/l2s" cmd_arg m_root @ m_root_n @ cmd_cwd
@@ -447,8 +447,8 @@ word l2s-current?
     end
 end
 
-#find-env [*] -> [*]
 # Finds an L2_ variable that changes what the suites test (m_env).
+[*] -> [*]
 word find-env
     envp
     let e in
@@ -468,9 +468,9 @@ word find-env
     end
 end
 
-#note-commit [* | i] -> [*]
 # Before suite i runs: the commit its files are at (m_commit), when that
 # is what will be tested; 0 when its passing says nothing of a commit.
+[* | i:int] -> [*]
 word note-commit
     let i in
         m_commit @ i 0 da_set_at
@@ -488,9 +488,9 @@ word note-commit
     end
 end
 
-#record [* | i] -> [*]
 # After suite i ran: the commit it passed at recorded, or its record
 # removed when it did not pass.
+[* | i:int] -> [*]
 word record
     let i in
         i tier-name tier-paths
@@ -516,9 +516,9 @@ word record
     end
 end
 
-#skip-reason [*, name | name_len] -> [*, why, why_len | skip]
 # For --changed: whether the suite need not run, and why it is left out or
 # why it runs ("" for one that always does).
+[*, name:ptr | name_len:int] -> [*, why:ptr, why_len:int | skip:int]
 word skip-reason
     let na nn in
         na nn tier-paths
@@ -543,8 +543,8 @@ word skip-reason
     end
 end
 
-#say-reason [*, name, name_len, why, why_len | skip] -> [* | skip]
 # --changed's line for the suite, when there is a reason to give.
+[*, name:ptr, name_len:int, why:ptr, why_len:int | skip:int] -> [* | skip:int]
 word say-reason
     let na nn w wn skip in
         wn if
@@ -554,10 +554,10 @@ word say-reason
     end
 end
 
-#only-changed [*] -> [*]
 # --changed: takes out the suites that need not run, printing a line for
 # each, and one for each that could be left out but runs; test_own_asm
 # loses only its largest objects.
+[*] -> [*]
 word only-changed
     m_names @ m_cmds @ m_pre @
     strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
@@ -582,9 +582,9 @@ word only-changed
     end
 end
 
-#use-nasm-cache [*] -> [*]
 # Puts the nasm cache first in the suites' PATH (m_nasm), its store in
 # git's common directory (build/ outside a git checkout).
+[*] -> [*]
 word use-nasm-cache
     "nasm" which nip nip not if ret end
     m_root @ m_root_n @ realpath ignore
@@ -602,9 +602,9 @@ word use-nasm-cache
     end
 end
 
-#status [* | i] -> [*, addr | len]
 # PASS, FAIL, TIMEOUT (it ran past the time limit) or ERROR (it could not
 # start).
+[* | i:int] -> [*, addr:ptr | len:int]
 word status
     let i in
         m_late @ i da_get if "TIMEOUT" ret end
@@ -613,15 +613,15 @@ word status
     end
 end
 
-#pass? [* | i] -> [* | flag]
+[* | i:int] -> [* | bool]
 word pass? status "PASS" streq end
 
-#secs [*, sb | ns] -> [* | sb]
 # The nanoseconds appended as seconds with two decimals.
+[*, sb:ptr | ns:int] -> [* | sb:ptr]
 word secs 5000000 + 10000000 / 2 strbuf_append_fixed end
 
-#error-text [* | i] -> [*, addr | len]
 # Why suite i did not run to its end ("" when it did), a new string.
+[* | i:int] -> [*, addr:ptr | len:int]
 word error-text
     let i in
         64 strbuf_new
@@ -634,16 +634,16 @@ word error-text
     end
 end
 
-#print-output [*, addr | len] -> [*]
 # Output as it is, with a newline after it when it has none.
+[*, addr:ptr | len:int] -> [*]
 word print-output
     dup 0 == if 2drop ret end
     2dup write_buf
     + 1 - u8@ 10 != if cr end
 end
 
-#finished [* | i] -> [*]
 # Suite i has ended: its time, its output, and the report of it.
+[* | i:int] -> [*]
 word finished
     let i in
         m_state @ i 2 da_set_at
@@ -684,8 +684,8 @@ word finished
     end
 end
 
-#corpus-jobs? [*] -> [* | flag]
 # The run has the default corpus and the nasm backend's.
+[*] -> [* | bool]
 word corpus-jobs?
     0
     m_names @ strlist_len for j in
@@ -695,8 +695,8 @@ word corpus-jobs?
     2 ==
 end
 
-#start [* | i] -> [*]
 # Starts suite i, its output going to its log.
+[* | i:int] -> [*]
 word start
     let i in
         "[RUN ] " m_names @ i strlist_get str_cat 2dup puts str_free
@@ -743,14 +743,14 @@ word start
     end
 end
 
-#running [*] -> [* | n]
 # The suites running now.
+[*] -> [* | n:int]
 word running
     0 m_state @ da_len for j in j m_state @ swap da_get 1 == if 1 + end end
 end
 
-#reap [*] -> [* | flag]
 # A suite that ended finished (1), or 0 when none had.
+[*] -> [* | bool]
 word reap
     -1 WNOHANG waitpid
     let pid st in
@@ -765,8 +765,8 @@ word reap
     end
 end
 
-#check-time [*] -> [*]
 # Kills the suites that ran past the time limit.
+[*] -> [*]
 word check-time
     monotonic_ns
     let now in
@@ -781,16 +781,16 @@ word check-time
     end
 end
 
-#wait-some [*] -> [*]
 # Waits until a suite ends (or a while passes), killing those past the
 # time limit.
+[*] -> [*]
 word wait-some
     reap if ret end
     check-time 20 sleep_ms
 end
 
-#run-all [* | jobs] -> [*]
 # The builds one after the other, then the others JOBS at a time.
+[* | jobs:int] -> [*]
 word run-all
     let jobs in
         m_names @ strlist_len for i in
@@ -819,11 +819,11 @@ end
 #  The table
 # ---------------------------------------------------------------------------
 
-#detail-of [*, addr | len] -> [*, addr | len]
 # What a suite's output says of it: a test count from its last line that
 # gives one (l2test's "Total: ..." and stdlib/test.sl's "N passed, ...
 # in Ss"), else its last [info] line, else its last line (a part of the
 # output, a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word detail-of
     lines
     let ls in
@@ -852,8 +852,8 @@ word detail-of
     end
 end
 
-#digits [*, addr | len] -> [* | n]
 # How many decimal digits the text starts with.
+[*, addr:ptr | len:int] -> [* | n:int]
 word digits
     let a n in
         0
@@ -861,8 +861,8 @@ word digits
     end
 end
 
-#numbers [*, addr | len] -> [* | da]
 # The numbers in the text, in order.
+[*, addr:ptr | len:int] -> [* | da:ptr]
 word numbers
     16 da_new
     let a n nums in
@@ -880,17 +880,17 @@ word numbers
     end
 end
 
-#count-line [*, addr | len] -> [*, detail, detail_len | flag]
 # A test count from one line, when it is one (a new string).
+[*, addr:ptr | len:int] -> [*, detail:ptr|0, detail_len:int | bool]
 word count-line
     2dup "Total: " starts_with? if total-line ret end
     2dup digits 0 > if passed-line ret end
     2drop 0 0 0
 end
 
-#total-line [*, addr | len] -> [*, detail, detail_len | flag]
 # l2test's "Total: A, passed: B, updated: U, skipped: S, failed: C" (or
 # without the updated and skipped) as "B/A passed, C failed".
+[*, addr:ptr | len:int] -> [*, detail:ptr, detail_len:int | bool]
 word total-line
     2dup numbers
     let a n nums in
@@ -918,9 +918,9 @@ word total-line
     end
 end
 
-#passed-line [*, addr | len] -> [*, detail, detail_len | flag]
 # stdlib/test.sl's "N passed, M failed, K skipped in 1.25s" (", ... (seed
 # S)" after the time when shuffled) as what comes before " in ".
+[*, addr:ptr | len:int] -> [*, detail:ptr|0, detail_len:int | bool]
 word passed-line
     2dup " in " index_of
     let a n at in
@@ -942,8 +942,8 @@ word passed-line
     end
 end
 
-#part-ok? [*, addr, len | k] -> [* | flag]
 # 1 for part K of the counts: "N passed" first, "N word" after it.
+[*, addr:ptr, len:int | k:int] -> [* | bool]
 word part-ok?
     0 == if
         "passed" word-count?
@@ -952,8 +952,8 @@ word part-ok?
     end
 end
 
-#word-count? [*, addr, len, word | word_len] -> [* | flag]
 # 1 for "N WORD".
+[*, addr:ptr, len:int, word:ptr | word_len:int] -> [* | bool]
 word word-count?
     let a n wa wn in
         a n digits
@@ -965,8 +965,8 @@ word word-count?
     end
 end
 
-#lower-word-count? [*, addr | len] -> [* | flag]
 # 1 for "N word", the word of lower case letters.
+[*, addr:ptr | len:int] -> [* | bool]
 word lower-word-count?
     let a n in
         a n digits
@@ -981,9 +981,9 @@ word lower-word-count?
     end
 end
 
-#time-tail? [*, addr | len] -> [* | flag]
 # 1 for what may follow " in ": a word without spaces, and " (seed N)"
 # after it or nothing.
+[*, addr:ptr | len:int] -> [* | bool]
 word time-tail?
     let a n in
         a n " " index_of
@@ -1002,8 +1002,8 @@ word time-tail?
     end
 end
 
-#term-width [*] -> [* | cols]
 # The terminal's width: $COLUMNS, else stdout's, else 80 (at least 80).
+[*] -> [* | cols:int]
 word term-width
     "COLUMNS" getenv if
         parse_int if dup 0 > if 80 max ret end end drop
@@ -1013,9 +1013,9 @@ word term-width
     1 term_size nip dup 0 == if drop 80 end 80 max
 end
 
-#cut [*, addr, len | width] -> [*, addr | len]
 # At most WIDTH bytes of the text, its end ... when it is longer (a new
 # string).
+[*, addr:ptr, len:int | width:int] -> [*, addr:ptr | len:int]
 word cut
     let a n w in
         n w > if
@@ -1026,19 +1026,19 @@ word cut
     end
 end
 
-#flatten [*, addr | len] -> [*, addr | len]
 # The text with each newline a space (a new string).
+[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word flatten "\n" " " replace end
 
-#print-line [*, sb | width] -> [*]
 # The line built, at most WIDTH bytes of it, and the buffer freed.
+[*, sb:ptr | width:int] -> [*]
 word print-line
     over strbuf_len min
     let sb w in sb strbuf_data w write_buf cr sb strbuf_free end
 end
 
-#print-table [*] -> [*]
 # Each suite's status, time and detail, and how many passed.
+[*] -> [*]
 word print-table
     term-width
     let tw in
@@ -1079,8 +1079,8 @@ word print-table
     end
 end
 
-#list-all [*] -> [*]
 # --list: each suite and its command, quoted for the shell.
+[*] -> [*]
 word list-all
     m_names @ strlist_len for i in
         256 strbuf_new m_names @ i strlist_get strbuf_append ":" strbuf_append
@@ -1098,9 +1098,9 @@ end
 #  main
 # ---------------------------------------------------------------------------
 
-#set-root [*] -> [*]
 # The repository: the directory above tools/, of the executable's source
 # (build/l2matrix: the directory above build/).
+[*] -> [*]
 word set-root
     "/proc/self/exe" realpath
     if
@@ -1111,8 +1111,8 @@ word set-root
     m_root_n! m_root!
 end
 
-#new-results [*] -> [*]
 # Each suite's state and results, empty.
+[*] -> [*]
 word new-results
     m_names @ strlist_len
     let n in
@@ -1127,9 +1127,9 @@ word new-results
     end
 end
 
-#int-option [*, ap, name, name_len | default] -> [* | n]
 # An option's whole number (its part before a point), or the default; 2
 # exit for one that is none.
+[*, ap:ptr, name:ptr, name_len:int | default:int] -> [* | n:int]
 word int-option
     let ap na nn d in
         ap na nn ap_get not if 2drop d ret end

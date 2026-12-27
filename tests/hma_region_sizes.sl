@@ -5,8 +5,8 @@ import hma.sl
 # get a region big enough for them (such a halloc returned 0), and a region
 # in the middle of the list unlinks from both of its neighbours.
 
-#fill_end [*, p | n] -> [* | p]
 # Writes the last byte of the n bytes at p.
+[*, p:ptr | n:int] -> [* | p:ptr]
 word fill_end over + 1 - 7 u8! end
 
 word main

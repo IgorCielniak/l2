@@ -11,7 +11,7 @@
 
 import ct_store.sl
 
-# [* | event] -> [*]
+[* | event:any] -> [*]
 word _rewrite-trace-note
 	"rewrite-trace.on" 0 ct-store-get-or 0 == if drop exit end
 	event-payload
@@ -32,7 +32,7 @@ compile-only
 
 # Start reporting rewrites.  The subscription is made once; afterwards the
 # handler checks the on/off flag (the store cannot hold subscription handles).
-#rewrite-trace-on [*] -> [*]
+[*] -> [*]
 word rewrite-trace-on
 	"rewrite-trace.subscribed" ct-store-has? 0 == if
 		"rewrite.applied" "_rewrite-trace-note" nil ct-event-subscribe drop
@@ -44,7 +44,7 @@ immediate
 compile-only
 
 # Stop reporting rewrites.
-#rewrite-trace-off [*] -> [*]
+[*] -> [*]
 word rewrite-trace-off
 	"rewrite-trace.on" 0 ct-store-set
 end

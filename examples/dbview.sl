@@ -18,8 +18,8 @@ import fs.sl
 import str.sl
 import sqlite_write.sl
 
-#show_table [* | t:SqTable] -> [*]
 # A table's name, its columns with their types, and its indexes.
+[* | t:SqTable] -> [*]
 word show_table
     let t:SqTable in
         t.form@ SqForm.table == not if
@@ -42,8 +42,8 @@ word show_table
     end
 end
 
-#show_row [* | c:SqRows] -> [*]
 # The row the walk is on, as a line; NULL as "-".
+[* | c:SqRows] -> [*]
 word show_row
     let c:SqRows in
         c.table@ sq_column_count for i in
@@ -54,8 +54,8 @@ word show_row
     end
 end
 
-#index_on [*, t:SqTable | col:int] -> [* | ix:SqIndex]
 # An index whose first column is this one, or 0.
+[*, t:SqTable | col:int] -> [* | ix:SqIndex]
 word index_on
     let t:SqTable col in
         t sq_index_count for i in
@@ -67,7 +67,7 @@ word index_on
     end
 end
 
-#show_found [*, db:Sqlite, t:SqTable, column:str | value:str] -> [*]
+[*, db:Sqlite, t:SqTable, column:str | value:str] -> [*]
 word show_found
     let db:Sqlite t:SqTable column:str value:str in
         t column sq_column let col in
@@ -88,15 +88,15 @@ word show_found
     end
 end
 
-#add_book [*, db:Sqlite, title:str, author:int, year:int | price:float] -> [*]
+[*, db:Sqlite, title:str, author:int, year:int | price:float] -> [*]
 word add_book
     let db:Sqlite title:str author year price:float in
         db "book" sq-insert title:str author:int year:int price:float in title author year price end drop
     end
 end
 
-#make_books [* | path:str] -> [*]
 # Writes the file of books: all of it, or nothing when something goes wrong.
+[* | path:str] -> [*]
 word make_books
     sq_create let db:Sqlite in
         defer db sq_close end
@@ -123,8 +123,8 @@ word make_books
     end
 end
 
-#view [*, path:str | n:int] -> [*]
 # Does what the n arguments of the program say.
+[*, path:str | n:int] -> [*]
 word view
     let path:str n in
         path sq_open let db:Sqlite in
@@ -140,8 +140,8 @@ word view
     end
 end
 
-#show_books [*] -> [*]
 # Makes the file of books in a directory of its own, shows it, and removes both.
+[*] -> [*]
 word show_books
     "dbview-" mkdtemp let dir:str err in
         err 0 < if "cannot make a directory" throw_msg end

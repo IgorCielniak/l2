@@ -3,13 +3,13 @@ import short_circuit.sl
 
 # and-if and or-if in compile-time code, in words both run, and in a macro.
 
-#small? [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word small? let n in n 0 > and-if n 10 < if 1 else 0 end end end end
-#edge? [* | n:int] -> [* | r:int]
+[* | n:int] -> [* | r:int]
 word edge? let n in n 0 == or-if n 9 == and-if n end end end end
 
-#mid? [* | n:int] -> [* | r:int]
 # (compile-only: its body is read on its own)
+[* | n:int] -> [* | r:int]
 word mid? let n in n 1 > and-if n 9 < end end end compile-only
 
 word at-parse

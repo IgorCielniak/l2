@@ -183,32 +183,53 @@ word tc-exempt?
     end
 end
 
+#tc-text-op? [*, op:CodeOp, text:ptr | n:int] -> [* | flag:flag]
+# The op is code that is text by now, and starts so.
+word tc-text-op?
+    let o:CodeOp a n in
+        o.kind@ 0 == o.y@ n >= and if obuf @ o.x@ + n a n s= else 0 end
+    end
+end
+
+#tc-inner [* | entry:Entry] -> [*, at:CodeOp | count:int]
+# A short word's ops without its start and end (count 0: it is none).  --debug's
+# has text there: the line mark with the stacks' check, and the return.
+word tc-inner
+    rc-rec dup CodeOps.at@ swap CodeOps.count@
+    let p n in
+        n 4 < n 9 > or if 0 0 ret end
+        p n 1 - CodeOp.[] let o:CodeOp in o.kind@ 15 == if 1 else o "    ret\n" tc-text-op? end end
+        p CodeOp.kind@ 4 == and not if 0 0 ret end
+        p 1 CodeOp.[] "%line 1+1 \"<generated>\"\n" tc-text-op? if p 2 CodeOp.[] n 3 - else p 1 CodeOp.[] n 2 - end
+    end
+end
+
 #tc-field? [* | entry:Entry] -> [* | flag:flag]
-# A word that is a field's: a few of swap, +, integers and offsets, and a
-# load or store last.
+# A word that is a field's (a few of swap, +, integers and offsets, and a
+# load or store last), or a global's NAME@.
 word tc-field?
     let e:Entry in
         e 0 == if 0 ret end
         e.kind@ 0 != e.kind@ 2 != and e.flags@ 16 band 0 != or if 0 ret end
-        e.name_len@ 3 < if 0 ret end
+        e.name_len@ 2 < if 0 ret end
         e.name@ e.name_len@ + 1 - c@ dup '@' == swap '!' == or not if 0 ret end
-        e rc-rec dup CodeOps.at@ swap CodeOps.count@
+        e tc-inner
         let p n in
-            # (its first and last op: the word's start and end)
-            n 4 < n 8 > or if 0 ret end
-            p CodeOp.kind@ 4 != p n 1 - CodeOp.[] CodeOp.kind@ 15 != or if 0 ret end
-            n 2 - for i in
-                p i 1 + CodeOp.[]
+            n 2 < n 6 > or if 0 ret end
+            n for i in
+                p i CodeOp.[]
                 let o:CodeOp in
                     o.kind@ 3 == if o.z@ 2 == if 0 ret end continue end
                     o.kind@ 7 != if 0 ret end
-                    i n 3 - == if
+                    i n 1 - == if
                         o rc-callee tc-of dup if TcWords.before@ end 0 == if 0 ret end
                     else
                         o.x@ o.y@
                         let a len in
                             a len "+" s= a len "swap" s= or
                             len 7 > if a len + 7 - 7 ".offset" s= or end
+                            # (a global's NAME@ is NAME @)
+                            n 2 == len e.name_len@ 1 - == and if a len e.name@ len s= or end
                             not if 0 ret end
                         end
                     end
@@ -282,8 +303,7 @@ word tc-op
             end drop
             e tc-field? tc-fields @ 2 < and if
                 tc-fields tc-fields @ 1 + !
-                e rc-rec dup CodeOps.at@ swap CodeOps.count@
-                let p n in n 2 - for k in p k 1 + CodeOp.[] pl -1 tc-op end end
+                e tc-inner let p n in n for k in p k CodeOp.[] pl -1 tc-op end end
                 tc-fields tc-fields @ 1 - !
                 ret
             end

@@ -993,11 +993,13 @@ word let-field
             op 0 == if 0 ret end
             op SW-ADD == if
                 lf-two-cells
-                a n lf-add-names let ga gn sa sn in
+                sw-f @ a n lf-add-names let f ga gn sa sn in
                     let-add-lit let v taken in
                         d ga gn SW-GET let-field-word
                         taken if v let-add-lit-put end
                         let-plus
+                        # (what is compiled between may have read another field's word)
+                        sw-f f !
                         d sa sn SW-SET let-field-word
                     end
                 end
@@ -1056,9 +1058,10 @@ word ct-let-field
             op 0 == if 0 ret end
             op SW-ADD == if
                 lf-two-cells
-                a n lf-add-names let ga gn sa sn in
+                sw-f @ a n lf-add-names let f ga gn sa sn in
                     d ga gn SW-GET ct-let-field-word
                     ct-let-plus
+                    sw-f f !
                     d sa sn SW-SET ct-let-field-word
                 end
                 1 ret

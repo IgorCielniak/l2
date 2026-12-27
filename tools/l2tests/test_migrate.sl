@@ -1482,7 +1482,7 @@ test-each "a chain of comparisons as is?"
 end
 
 @timeout 300000
-test "a chain that is left: a comment in it, or a file without the library"
+test "a chain that is left: a comment in it, compile-time code, an own is?, or a file without the library"
     "chain.sl" "import stdlib.sl
 word f let c in
     c 1 ==  # one
@@ -1493,6 +1493,14 @@ word main 0 end
     scratch "--l2s " l2s-path str_cat " --rule is chain.sl" str_cat gv-tool-in
     code 2 assert=
     out "chain.sl:3:5: is: undecided: a comment in the chain: write it by hand" assert-contains
+    # (compile-time code: u<, an :asm word, is slow there)
+    "ct.sl" "import stdlib.sl\nword f let c in c 1 == c 2 == or end end compile-only\nword g let c in c 1 == c 2 == or end end\nimmediate\nword main 0 end\n" write-scratch 2drop
+    scratch "--l2s " l2s-path str_cat " --rule is ct.sl" str_cat gv-tool-in
+    out "l2 migrate: nothing to change in 1 file\n" assert-str=
+    # (a word of the program's own)
+    "own.sl" "import stdlib.sl\nword f let c in c 1 == c 2 == or if c c is? end end end\nword is? == end\nword main 0 end\n" write-scratch 2drop
+    scratch "--l2s " l2s-path str_cat " --rule is own.sl" str_cat gv-tool-in
+    out "l2 migrate: nothing to change in 1 file\n" assert-str=
     "low.sl" "import core.sl\nword f let c in c 1 == c 2 == or end end\nword main 0 end\n" write-scratch 2drop
     scratch "--l2s " l2s-path str_cat " --rule is low.sl" str_cat gv-tool-in
     out "l2 migrate: nothing to change in 1 file\n" assert-str=

@@ -17069,16 +17069,18 @@ word let-access
     end
 end
 
-# The first place of each NAME! that set a local and named no word (yet).
+# The first place in each file of each NAME! that set a local and named no word
+# (yet).
 struct HidesPlace
     field file File*
     field line int
     field column int
     field name_len int      # (the name follows)
     field next HidesPlace*
+    field older HidesPlace* # the same name's in another file
 end
 
-global hw-seen      # NAME! -> its HidesPlace (a smap, 0: none)
+global hw-seen      # NAME! -> its last HidesPlace (a smap, 0: none)
 global hw-first     # the places in the order of the source
 global hw-last
 
@@ -17122,9 +17124,11 @@ word hides-word-check
             at tok-len @ file @ line column hides-word-warn ret
         end
         hw-seen @ 0 == if 64 smap_new_borrowed hw-seen! 0 hw-first! 0 hw-last! end
-        hw-seen @ tok @ tok-len @ smap_has? if drop ret end
+        hw-seen @ tok @ tok-len @ smap_get not if drop 0 end
+        dup let q:HidesPlace in while q do q.file@ file @ == if 2drop ret end q.older@ q! end end
         HidesPlace.size tok-len @ + halloc
-        let sm p:HidesPlace in
+        let sm older p:HidesPlace in
+            older p.older!
             file @ p.file! line p.line! column p.column! tok-len @ p.name_len! 0 p.next!
             tok @ p HidesPlace.size + tok-len @ copy-bytes
             sm p HidesPlace.size + tok-len @ p smap_set drop

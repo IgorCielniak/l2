@@ -361,27 +361,27 @@ word main \"  hi \" show 5 more puti cr 0 end
 " becomes
 end
 
-test "a with local that has the name of a byte's words"
+test "a with local that has the name of the byte store"
     "word fill
-    with p c in
-        «p @ c @ c!
-        p @ 1 + c @ c!»
-        p @ c@ c @ + puti cr
+    with p u8 in
+        «p @ u8 @ u8!
+        p @ 1 + u8 @ u8!»
+        p @ u8@ u8 @ + puti cr
     end
 end
 word main 8 alloc 'a' fill 0 end
-" "#part [*, p | c] -> [*]
+" "#part [*, p | u8] -> [*]
 word part
-    with p c in
-        p @ c @ c!
-        p @ 1 + c @ c!
+    with p u8 in
+        p @ u8 @ u8!
+        p @ 1 + u8 @ u8!
     end
 end
 
 word fill
-    with p c in
-        p @ c @ part
-        p @ c@ c @ + puti cr
+    with p u8 in
+        p @ u8 @ part
+        p @ u8@ u8 @ + puti cr
     end
 end
 word main 8 alloc 'a' fill 0 end

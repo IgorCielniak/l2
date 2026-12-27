@@ -583,6 +583,7 @@ calls `l2_eval`, an editor's file) is named itself.
   library block's `in` (`sq-each name:str c:int in`), one in a pattern (`[Circle c] =>`). A `with`
   block's `c` and a `for` loop's index have no `c!`, so there it is the byte too.
 - Strings with L2 code are read as code, and comments, Markdown text and code blocks change too.
+  A text that only looks like code (`"a! b! c!"`) changes with them: read `--diff` for the strings.
   The text of an `:asm` body stays. So do the names in a file that defines `c@` or `c!` itself.
 - The layout stays, and comments below each other stay in their column.
 - A `c!` that sets a local, where the compiler has fewer warnings with a byte store in its place, is
@@ -1359,6 +1360,18 @@ belongs to another process by now, nothing is sent. 100 in the column CPU% is on
 READ/s and WRITE/s, on a wide screen, are what it has the disks do; `?` means not known, for Linux
 tells that of your own processes only, or to root.
 
+**What each program sends and receives.** Linux does not count that, so for root `l2 top` counts it
+with two small programs in the kernel ([`bpf_net.sl`](reference/stdlib.md#programs-in-the-kernel-libsbpfsl)):
+`sudo l2 top`, and `sudo "$(command -v l2)" top` when `sudo` does not find `l2`. The view `4` then lists the
+programs with the most traffic below the interfaces, and on a screen of 124 columns or more the
+processes have the columns SEND/s and RECV/s. These are the bytes that programs give to tcp and udp and get
+from them, also on `lo`, without headers. Programs that began and ended between two reads have a line
+together. It takes Linux 6.3. Without root, in a container or on an older kernel the view says in a
+line why it does not know, and the rest is as always. `--no-bpf` leaves it out. The two programs are
+loaded once at the start and are gone when `l2 top` ends, also after `kill -9`. While it runs, each
+send and each receive on the machine takes about 500 processor instructions more, a tenth of what a small packet
+over `lo` costs.
+
 `--sort`, `--reverse`, `--filter`, `--tree`, `--mine` and `--interval SECONDS` set it as the keys
 do. For scripts, `l2 top --once` prints the machine and the first 20 processes (`--count N`) and
 ends, `l2 top --json` prints everything as JSON: sizes in bytes, rates in bytes a second,
@@ -1456,7 +1469,8 @@ you delete it.
 `--root DIR` reads `DIR/proc` and `DIR/sys` instead (recorded files), and `--screen ROWSxCOLS
 --keys TEXT` draws one screen as text without a terminal; the tests use both.
 `libs/proc.sl` reads and takes the files apart, `libs/l2top.sl` makes the numbers of them, and
-each source of numbers is one entry in a list there (`top_source`). `libs/l2top_history.sl` writes
+each source of numbers is one entry in a list there (`top_source`); `libs/l2top_net.sl` is the one for
+the network use of programs. `libs/l2top_history.sl` writes
 and reads the history.
 
 ## A SQLite file, `l2 dbview`

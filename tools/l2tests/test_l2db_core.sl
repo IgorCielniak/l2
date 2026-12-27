@@ -147,6 +147,7 @@ test "files that are no core file, or a part of one"
     out "#0  sum-list at p.sl:7\n" assert-contains
 end
 
+# (the one that crashes waits for the first one to be in thread_join)
 const THREADS "import stdlib.sl
 import gvars.sl
 import time.sl
@@ -156,13 +157,13 @@ global g_up
 word bad
     let k in
         g_up 1 atomic_add drop
-        while g_up @ 3 < do 1 sleep_ms end
+        while g_up @ 4 < do 1 sleep_ms end 50 sleep_ms
         k 2 == if 5 as ptr @ drop end
         while 1 do 10 sleep_ms end
         0
     end
 end
-word main &bad 1 thread_spawn &bad 2 thread_spawn &bad 3 thread_spawn 2drop thread_join end
+word main &bad 1 thread_spawn &bad 2 thread_spawn &bad 3 thread_spawn 2drop g_up 1 atomic_add drop thread_join end
 "
 
 [*, options:ptr | options_len:int] -> [*]

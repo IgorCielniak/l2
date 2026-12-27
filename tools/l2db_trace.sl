@@ -564,7 +564,7 @@ word tr-plain-name
     end
 end
 
-# The effect in the comment above the word whose code starts at the address
+# The effect above the word whose code starts at the address
 # ("": there is none).
 [*, address:int, name:ptr | name_len:int] -> [*, effect:ptr | len:int]
 word tr-source-effect
@@ -594,19 +594,7 @@ word tr-source-effect
                     let s e has in
                         has if sb strbuf_data s + e s - ll_effect_form sb strbuf_free ret end
                     end
-                    sb strbuf_free
-                end
-                "#" a n str_cat " [" str_cat
-                let ha hn in
-                    begin
-                        -1 l+!
-                        l 1 < if "" ret end
-                        sl l 1 - strlist_get trim let la ln in
-                            ln 0 == if "" ret end
-                            la u8@ '#' != if "" ret end
-                            la ln ha hn starts_with? if la hn 1 - + ln hn 1 - - ret end
-                        end
-                    again
+                    sb strbuf_free ""
                 end
             end
         end

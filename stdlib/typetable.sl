@@ -339,9 +339,9 @@ end
 
 # How a value is shown.
 struct TypeShow
-    field read ptr      # [*, addr | len:int] -> [*, x | ok]: the number in the 1
-                        # to 8 bytes there, without a sign; ok 0 when they
-                        # cannot be read (no word, 0: @, which must not fail)
+    field read ptr(any int -> any bool) # the number in the 1 to 8 bytes there,
+                        # without a sign; ok 0 when they cannot be read (no
+                        # word, 0: @, which must not fail)
     field depth int     # structs in one another shown; one deeper is Vec(...)
     field items int     # an array's elements and a type's fields shown, then ...
     field width int     # bytes of text after which it ends in ... (0: any)

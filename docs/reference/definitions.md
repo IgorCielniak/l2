@@ -10,7 +10,7 @@ Words, macros and constants, and what can be written next to them. (Part of the
 - [`:asm` words that declare their operands](#asm-words-that-declare-their-operands)
 - [`macro NAME (PARAMS) ... ;` and `const`](#macro-name-params---and-const)
 - [Stack effects](#stack-effects)
-- [Effects in comments, and `stack-effect`](#effects-in-comments-and-stack-effect)
+- [What the check follows, and `stack-effect`](#what-the-check-follows-and-stack-effect)
 - [Labels, word pointers and returns](#labels-word-pointers-and-returns)
 - [`here` and `CT`](#here-and-ct)
 
@@ -175,7 +175,7 @@ the cell on top is the register's low half, and it is moved with `movups`. It co
 two inputs or outputs, and as an output it is written with a register, not by an input's
 name alone.
 The compiler writes the loads and the stores, and the declaration is the word's
-stack effect (an effect above it must agree with it, as `#f+` does; it
+stack effect (an effect above it must agree with it; it
 may follow with an `R:` effect, but has no `...` and no `||` alternatives).
 
 The effect above the word can say the same; the register stands last, behind the type, and
@@ -232,7 +232,7 @@ from `rsp`, `add rsp, 32`, balanced pushes and pops), not look above it.
 
 The errors: `parser-asm-operand-register` (an unknown register, one of the
 compiler's, an output without one), `parser-asm-operand-count` (the effect
-comment disagrees, more than 16 operands on a side) and `parser-asm-operand-clash`
+above disagrees, more than 16 operands on a side) and `parser-asm-operand-clash`
 (two operands in one register, two inputs of one name, an input's value given
 back by its name when the body changes its register).
 
@@ -305,31 +305,33 @@ line a file. `main` needs none, and nothing is said of the libraries' words. `--
 turns the warning off, as does the line `no-effects` in a file for that file; effects that are
 there are checked all the same.
 
-## Effects in comments, and `stack-effect`
+An effect in a comment, as older programs have it (`#NAME [*, a | b] -> [* | c]`), is only
+a comment. Where one stands above a word without an effect, the warning says so, and
+`l2 migrate --rule effects FILES` writes it above the word.
 
-The comment `#NAME [*, a:any | b:any] -> [* | c:any]` above a definition documents and
-declares its effect, one name per cell; `...` marks a varying number of cells
-(`[*, items ... | n]`). Code generated without a comment declares the effect with
-`stack-effect NAME INPUTS OUTPUTS` (cells). The checker warns when a word's paths
-leave different depths, when the comment disagrees with the body, and when a call
-needs more cells than are on the stack; `--no-stack-check` turns it off. A `qcall`
+## What the check follows, and `stack-effect`
+
+The checker warns when a word's paths leave different depths and when a call
+needs more cells than are on the stack; `--no-stack-check` turns it off. Generated code
+that has no effect above its words declares one with
+`stack-effect NAME INPUTS OUTPUTS` (cells). A `qcall`
 of a quotation the checker sees made (a `q( ... )` literal, or `&W quot`), moved since
 only by literals and stack words (`dup`, `drop`, `swap`, `over`, `nip`, `tuck`,
 `rot`, `-rot`), has the effect of the quotation's word, after the quotation is
 taken; any other `qcall` has an unknown effect, which ends the check of that path.
 
-A word that takes a quotation or a word's address says in its comment what it calls the code
-with, `cmp [*, a:int | b:int] -> [* | order:int]`, and what is given to it is checked against that: see
+A word that takes a quotation or a word's address says in its effect what it calls the code
+with, `cmp:(int int -> int)`, and what is given to it is checked against that: see
 [Code given to a word](kinds.md#code-given-to-a-word).
 
 ### Who frees it: `own` and `tmp`
 
-A mark in front of an item's name says whose memory it is:
+A mark in front of an item says whose memory it is:
 
 | Mark | On a result | On an input |
 |---|---|---|
-| `own NAME` | new memory: the caller has to free it | the caller gives it away: the word frees or keeps it |
-| `tmp NAME` | a later call of the word (or one like it) overwrites it: copy it to keep it | - |
+| `own ptr`, `own NAME:ptr` | new memory: the caller has to free it | the caller gives it away: the word frees or keeps it |
+| `tmp ptr` | a later call of the word (or one like it) overwrites it: copy it to keep it | - |
 | none | not the caller's to free: a part of an input, or it lives elsewhere | the word only uses it |
 
 ```text
@@ -354,13 +356,12 @@ utc_string [* | seconds:int] -> [*, tmp addr:ptr | len:int]
   keep the text's address) has no mark for that. Its comment says how long the memory
   has to live.
 - The marks change nothing in the program or in the other checks: kinds and counts are
-  read as without them. An item that is itself named `own` or `tmp` (`[* | own]`) is
-  one without a mark.
+  read as without them.
 
 ### The return stack: `R:`
 
 A word that uses its caller's return stack says so with a second effect after the
-first, marked `R:`: `#>r [* | any] -> [*]  R: [*] -> [* | any]`. The inputs are the
+first, marked `R:`: `>r` has `[* | a] -> [*]  R: [*] -> [* | a]`. The inputs are the
 caller's return stack cells it reads, writes or takes (a `for` counter it reads with
 `r@` is one), and the outputs are what it leaves in their place:
 `R: [* | n:int] -> [* | n:int]` reads one, `R: [*] -> [*, a:any | b:any]` leaves two. A word without
@@ -380,12 +381,12 @@ code, `>r`, `r>`, `r@`, `rdrop`, `rpick` and `rswap` have their usual effects.
 
 An `:asm` word's effect is read from its `add` and `sub` of `r12` and its `[r12 + N]`
 operands. A word the check cannot follow (it switches stacks, uses `jmp`, or has a loop that
-changes the depth) is taken at its comment's word. A `match` is followed through each of its
+changes the depth) is taken at its effect's word. A `match` is followed through each of its
 clauses, and past all of them when it has no `[_]` and no `[*]` without a guard, but for one whose first pattern is an enum's
 member: [enum.sl](types.md#enums-enumsl) says which members have no clause. A call
 with a literal format takes what the format says (`"%d of %s" printf`: three cells). Compile-only and immediate words are
 checked too, but they count values and not cells: a string is one value there, in their
-comments too.
+effects too.
 
 ## Labels, word pointers and returns
 

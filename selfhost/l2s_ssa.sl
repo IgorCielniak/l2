@@ -2514,17 +2514,9 @@ word ssa-chk-db
     end
 end
 
-# The cells its effect says it takes (the parser's fx-needs, read
-# from its file).
+# The cells its effect says it takes.
 [* | entry:Entry] -> [* | n:int]
-word ssa-chk-needs
-    lw-rec
-    let r:Def in
-        r.effect@ if r.effect@ Effect.needs@ ret end
-        r.at@ 0 == r.file@ 0 == or if 0 ret end
-        file @ file r.file@ ! r.at@ fx-needs swap file swap !
-    end
-end
+word ssa-chk-needs lw-rec Def.effect@ dup if Effect.needs@ end end
 
 # The checks at the word's label (just written): --check-dstack's of the
 # cells its effect says it takes, then --check-rstack's, which

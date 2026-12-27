@@ -1186,8 +1186,8 @@ end
 
 # A definition's map in the model: {name kind file line own? in out effect
 # doc written made_by}, in and out the cells it takes and leaves (declared, its
-# comment's or those the stack check found; null: not known, out also of a
-# word that does not return), effect its comment's, doc what
+# effect's or those the stack check found; null: not known, out also of a
+# word that does not return), effect the one above it, doc what
 # ct-definition-set-doc gave it.  (leaves is added after: ko-leaves.)
 [* | entry:Entry] -> [* | map:Map]
 word pm-def-map
@@ -1212,7 +1212,7 @@ word pm-def-map
             end
         end
         e fx-read
-        # (as it is written above the word, or in its comment)
+        # (as it is written above the word)
         e lw-rec Def.effect@ dup if
             m swap let ef:Effect in "effect" 1 ef.text@ ef.text_len@ ef-one-line ct-str map-sput end
         else

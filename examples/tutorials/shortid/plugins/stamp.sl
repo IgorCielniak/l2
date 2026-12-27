@@ -2,7 +2,7 @@
 #
 #   l2s -p stamp=1.2 shortid.sl
 #
-# version [*] -> [*, addr:ptr | len:int]
+# `version` leaves the text (`[*] -> [*, ptr | int]`).
 
 import core.sl
 

@@ -636,25 +636,21 @@ word b-set-doc
     end
 end
 
-# The comment's lines into ct-tb without their `#` and the space after it, and
-# without its `#name [...] -> [...]` line.
-[*, addr:ptr, n:int, name:ptr | name-n:int] -> [*]
+# The comment's lines into ct-tb without their `#` and the space after it.
+[*, addr:ptr | n:int] -> [*]
 word cm-doc
     0
-    let a n na nn any in
+    let a n any in
         begin
             while n 0 > and-if a u8@ dup ' ' == swap '\t' == or end do 1 a+! -1 n+! end
             a n '\n' index_of_byte dup 0 < if drop n end
             let k in
-                k nn 1 + > and-if a 1 + nn na nn s= and-if a nn + 1 + u8@ c-space? end end
-                and-if a k "->" has-text? end not if
-                    any if '\n' tb-byte end 1 any!
-                    k 1 > and-if a 1 + u8@ ' ' == end if 2 else 1 end
-                    let skip in
-                        a skip + k skip - 0 max
-                        while dup 0 > and-if 2dup + 1 - u8@ c-space? end do 1 - end
-                        tb-append
-                    end
+                any if '\n' tb-byte end 1 any!
+                k 1 > and-if a 1 + u8@ ' ' == end if 2 else 1 end
+                let skip in
+                    a skip + k skip - 0 max
+                    while dup 0 > and-if 2dup + 1 - u8@ c-space? end do 1 - end
+                    tb-append
                 end
                 k n >= if break end
                 k 1 + a+! n k - 1 - n!
@@ -677,7 +673,7 @@ word def-doc
                 n 0 == if 0 0 ret end
                 ct-tb-n @
                 let s in
-                    a n e.name@ e.name_len@ fx-source-name cm-doc
+                    a n cm-doc
                     s tb-take str-text
                 end
             end

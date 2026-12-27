@@ -110,7 +110,7 @@ result is the list, or the text, as it is afterwards.
 A word is tried only when it can do no harm. This is decided before anything runs:
 
 - The word has an effect, and all that it takes and leaves is a number, a text or a
-  list. The kinds in the comment (`int`, `float`, `flag`, `addr:ptr, len:int`, `str`) say
+  list. The types in the effect (`int`, `float`, `bool`, `addr:ptr, len:int`, `str`) say
   what a word can be given, so `fsqrt` never gets a text.
 - No word it calls, at any depth, makes a system call, except for memory. So nothing that
   touches files, processes, signals, sockets, the terminal or the clock is tried.

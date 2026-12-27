@@ -755,8 +755,7 @@ end
 word mz-read
     let e:Entry in
         e ad-rec if
-            e lw-rec Def.effect@ if e ef-read else e fx-read-comment end
-            fx-ok @ if ret end
+            e lw-rec Def.effect@ if e ef-read fx-ok @ if ret end end
         end
         e fx-read
     end

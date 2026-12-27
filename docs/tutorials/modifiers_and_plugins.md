@@ -489,7 +489,7 @@ half done
 !! half done
 ```
 
-`hook NAME` takes the effect from the comment above it. `&puts` is what it does at first. `is` refuses a word
+`hook NAME` takes the effect above it. `&puts` is what it does at first. `is` refuses a word
 with another number of cells. `report.handler@` leaves what it does now, so that you can put it back. A call costs one jump
 more than that of an ordinary word. A test can put a word of its own in the place of one that uses the
 network.
@@ -542,7 +542,7 @@ end
 <details>
 <summary>Hints</summary>
 
-1. `hook send` takes the effect from the comment above it. It has no body and no `end`.
+1. `hook send` takes the effect above it. It has no body and no `end`.
 2. What it does at first stands after the name, as an address: `&print-message`.
 
 </details>

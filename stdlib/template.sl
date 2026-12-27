@@ -77,7 +77,7 @@ word ptr.hash int.hash end
 # and from its first make on
 #   kinds  a flag a parameter: it is used as a kind
 #   holes  [i, pieces, i, pieces ...]: the tokens that change
-#   words  [name pieces, effect pieces, doc pieces ...], from the comments
+#   words  [name pieces, doc pieces ...], from the comments
 # Pieces are a text cut at the names in it: strings, and for a name its
 # number (0 the template's, then the parameters, then the needs).
 
@@ -335,7 +335,7 @@ word __tp-needs
 end
 compile-only
 
-# The full name of a kind NAME:KIND, `NAME*` or a comment has as it is written:
+# The full name of a kind NAME:KIND or `NAME*` has as it is written:
 # the compiler puts ALIAS. and UNIT: before the other names only, and where the
 # template is made the name may mean another kind.
 [*, t:any | kind:a] -> [* | kind:a]
@@ -365,53 +365,24 @@ word __tp-full
 end
 compile-only
 
-# An effect with its kinds' full names.
-[*, t:any | text:a] -> [* | text:a]
-word __tp-full-effect
-    ":" string-split let t ps in
-        ps list-length for i in
-            i 0 > if
-                ps i list-get let p in
-                    p " " string-split 0 list-get "," string-split 0 list-get "]" string-split 0 list-get "|" string-split 0 list-get let k in
-                        k identifier? if
-                            t "written" __tp-get k string-equal? not if
-                                ps i t k __tp-kind p k string-length p string-length string-slice string-append list-set drop
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        ps ":" string-join
-    end
-end
-compile-only
-
-# The effect and the documentation of the word a part defines, from the
-# comment above it, added to the template's words.
+# The documentation of the word a part defines, the comment above it, added to
+# the template's words.
 [*, t:any | part:any] -> [*]
 word __tp-comment
     dup 0 list-get token-comment let t part text in
         text nil? if ret end
-        t __tp-names part 1 list-get token-lexeme nil list-new let names w effect doc in
+        t __tp-names part 1 list-get token-lexeme list-new let names w doc in
             t "words" __tp-get w names 0 __tp-cut list-append
             # (a comment has the template's name as it is written)
             names 0 t "written" __tp-get list-set drop
-            "#" t "written" __tp-get string-append w t "name" __tp-get string-length w string-length string-slice string-append " " string-append
-            w!
             text "\n" string-split let lines in
                 lines list-length for i in
                     lines i list-get let line in
-                        effect nil? line w string-starts-with? and line "->" string-contains? and if
-                            line w string-length line string-length string-slice string-strip effect!
-                        else
-                            doc line "# " string-starts-with? if 2 else 1 end line swap line string-length string-slice list-append drop
-                        end
+                        doc line "# " string-starts-with? if 2 else 1 end line swap line string-length string-slice list-append drop
                     end
                 end
             end
-            effect nil? if nil else t effect __tp-full-effect names 1 __tp-pieces end list-append
-            doc list-length 0 == if nil else doc "\n" string-join names 1 __tp-pieces end list-append
+            doc "\n" string-join names 1 __tp-pieces list-append
             drop
         end
     end
@@ -806,15 +777,13 @@ word __tp-again?
 end
 compile-only
 
-# The effects and the documentation of the words made.
+# The documentation of the words made.
 [*, t:any | values:any] -> [*]
 word __tp-give
     swap "words" __tp-get let values ws in
-        ws list-length 3 / for k in
-            ws k 3 * list-get values __tp-fill let name in
-                ws k 3 * 1 + list-get dup nil? if drop else name swap values __tp-fill ct-definition-set-kinds drop end
-                ws k 3 * 2 + list-get dup nil? if drop else name swap values __tp-fill ct-definition-set-doc end
-            end
+        ws list-length 2 / for k in
+            ws k 2 * list-get values __tp-fill
+            ws k 2 * 1 + list-get values __tp-fill ct-definition-set-doc
         end
     end
 end

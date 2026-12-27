@@ -482,7 +482,7 @@ end
 compile-only
 compile-time __ms-defs
 
-#stack-need [*] -> [*, data_bytes:int, return_bytes:int | native_bytes:int]
 # stack-need WORD: how much a thread that runs WORD needs of each stack, for
-# thread_spawn_sized: what WORD takes in this build, and room for its start.
+# thread_spawn_sized: data_bytes return_bytes native_bytes, what WORD takes in
+# this build and room for its start.
 macro stack-need (name) `$( $name _ms-need-index ) $( _ms-need-word )` emit ;

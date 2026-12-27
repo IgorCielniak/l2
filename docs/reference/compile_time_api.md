@@ -43,7 +43,7 @@ gets depends on the word:
 | called | a string is |
 |---|---|
 | a word of this page, an immediate or compile-only word, a macro | the one value |
-| a word whose comment has the two cells next to each other, `addr:ptr, len:int` (the names do not matter, the kinds do), as those of the library have | its address and its length, at any place of the inputs |
+| a word whose effect has the two cells next to each other, `addr:ptr, len:int` (the names do not matter, the kinds do), as those of the library have | its address and its length, at any place of the inputs |
 | an `:asm` word | its address and its length |
 | any other word, and one that asks `CT` | the one value |
 
@@ -530,8 +530,8 @@ bare lexeme.
   body's final depth); effects count items, not cells, and
   are not used for that. `stack-effect NAME IN OUT` (core.sl)
   declares one in source; fn declares its functions'.
-  `ct-definition-set-rstack-effect` declares the return stack's, as an
-  `R:` comment does (`rstack-effect NAME IN OUT` in source), for
+  `ct-definition-set-rstack-effect` declares the return stack's, as the
+  `R:` part of an effect does (`rstack-effect NAME IN OUT` in source), for
   `--check-rstack`.
 - `token-slice` `[*, token:a, start:any | end:any] -> [* | token:a]`\
   The code points `[start, end)` of the lexeme as a new token. A token

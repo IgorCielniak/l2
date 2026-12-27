@@ -577,14 +577,12 @@ end
 
 global g_effs           # the effects written above words, on one line (a string list)
 
-# The effect and the description the comment lines before a definition
-# give: the `#NAME [...] -> [...]` (or `#[...] -> [...]`) line's effect,
-# the other lines' text (their # and one space left out) a line each (a
-# new string; 0 0 for none).
-[*, addr:ptr, len:int, name:ptr | name_len:int] -> [*, eff:ptr, eff_len:int, desc:ptr | desc_len:int]
+# The effect above a definition, and the text of the comment lines before it
+# (their # and one space left out), a line each (a new string; 0 0 for none).
+[*, addr:ptr | len:int] -> [*, eff:ptr, eff_len:int, desc:ptr | desc_len:int]
 word parse-block
     0 0
-    let s n na nn ea en in
+    let s n ea en in
         # (one above the word: the comments are above it)
         s n n _ll_effect_above
         let from to has in
@@ -601,22 +599,8 @@ word parse-block
                 ls strlist_len for j in
                     j ls swap strlist_get ltrim 1 - swap 1 + swap rtrim
                     let ca cn in
-                        cn 0 > and-if ca u8@ 32 != ca cn "->" contains? and end
-                        if
-                            ca u8@ 91 == if
-                                en 0 == if ca ea! cn en! end
-                            else
-                                ca cn 32 str_cut
-                                let ha hn ra rn found in
-                                    ha hn na nn streq en 0 == and if
-                                        ra rn trim en! ea!
-                                    end
-                                end
-                            end
-                        else
-                            cn 0 > if ca u8@ 32 == if 1 ca+! -1 cn+! end end
-                            sb ca cn strbuf_append 10 strbuf_append_char drop
-                        end
+                        cn 0 > if ca u8@ 32 == if 1 ca+! -1 cn+! end end
+                        sb ca cn strbuf_append 10 strbuf_append_char drop
                     end
                 end
                 ls strlist_free
@@ -674,7 +658,7 @@ end
 word add-entry
     let fi na nn kind ba bn def line in
         fi def kind ct-word? if K_CT kind! end
-        ba bn na nn parse-block
+        ba bn parse-block
         let ea en da_ dn in
             dn 0 == kind one-line-kind? and if fi def tail-comment dn! da_! end
             en 0 == dn 0 == and if ret end
@@ -2406,10 +2390,9 @@ word link-step
     end
 end
 
-#name-byte? [* | byte:any] -> [* | bool]
 # Whether a byte can be in a word's name as text names one (not white
 # space nor , ; ( ) ` " and quotes).
-[* | int] -> [* | bool]
+[* | byte:int] -> [* | bool]
 word name-byte-in-text?
     dup 32 > over 44 != and over 59 != and over 40 != and over 41 != and over 96 != and over 34 != and swap 39 != and
 end

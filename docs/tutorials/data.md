@@ -533,8 +533,8 @@ end
 
 The last `da_each` adds: the sum is on the stack below the elements.
 
-What a word gives its quotation stands in the word's comment, which `l2 docs da_sort_by` shows:
-`cmp [*, a:int | b:int] -> [* | order:int]`. The compiler holds you to it. `numbers q( drop ) da_filter`
+What a word gives its quotation stands in the word's effect, which `l2 docs da_sort_by` shows:
+`cmp:(a:any b:any -> order:int)`. The compiler holds you to it. `numbers q( drop ) da_filter`
 says
 
 ```text

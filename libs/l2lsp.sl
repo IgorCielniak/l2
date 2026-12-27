@@ -131,7 +131,7 @@ word __ls_side
     end
 end
 
-# The effect of a definition of the compiler's model: its comment's, else
+# The effect of a definition of the compiler's model: the one above it, else
 # one of the cells it takes and leaves ("": not known); a new string.
 [* | def:ptr] -> [*, addr:ptr | len:int]
 word __ls_made_effect
@@ -1326,66 +1326,17 @@ word __ls_shape
     end
 end
 
-# The documented words of a file's text: each `#NAME [..] -> [..]` line's
-# name (a string list) and its inputs and outputs (a dyn_arr, a pair each).
-[*, addr:ptr | len:int] -> [*, names:ptr | shapes:ptr]
-word __ls_headers
-    strlist_new 16 da_new 0
-    let a n names_ shapes at in
-        while at n < do
-            a at + n at - 10 index_of_byte
-            let e in
-                e 0 < if n at - e! end
-                a at + e ltrim
-                let la ln in
-                    ln 1 > and-if la u8@ 35 == end if
-                        la 1 + ln 1 - 32 index_of_byte
-                        let sp in
-                            sp 1 > la 1 + u8@ 91 != and if
-                                la 1 + sp + ln 1 - sp - ltrim __ls_shape
-                                let ni no ok in
-                                    ok if
-                                        shapes ni da_push no da_push shapes!
-                                        names_ la 1 + sp strlist_push names_!
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-                e 1 + at+!
-            end
-        end
-        names_ shapes
-    end
-end
-
-# Whether the documented word has that many inputs and outputs.
-[*, names:ptr, shapes:ptr, nin:int, nout:int, addr:ptr | len:int] -> [* | bool]
-word __ls_shape_is?
-    let names shapes ni no a n in
-        names strlist_len for
-            names names strlist_len r@ - strlist_get a n streq if
-                shapes names strlist_len r@ - 2 * da_get ni ==
-                shapes names strlist_len r@ - 2 * 1 + da_get no == and ret
-            end
-        end
-        0
-    end
-end
-
 # Adds the definitions of a file's text to the array: the names holding
-# the query, or in mode 1 (an `effect:SHAPE` query) the documented words
-# whose effect has the shape.
+# the query, or in mode 1 (an `effect:SHAPE` query) the words whose
+# effect has the shape.
 [*, arr:ptr, ua:ptr, un:int, ta:ptr, tn:int, qa:ptr, qn:int | mode:bool] -> [* | arr:ptr]
 word __ls_symbols_in
     let arr ua un ta tn qa qn mode in
-        0 0 0 0 0
-        let qi qo names_ shapes ok in
+        0 0 0
+        let qi qo ok in
             mode if
                 qa 7 + qn 7 - __ls_shape ok! qo! qi!
                 ok not if arr ret end
-                ta tn __ls_headers shapes! names_!
             end
             ta tn ll_tokens
             let toks in
@@ -1404,10 +1355,8 @@ word __ls_symbols_in
                                         mode if
                                             ta tn toks ti 0 ll_tok _ll_effect_above
                                             let s e has in
-                                                has if
-                                                    ta s + e s - __ls_shape
-                                                    let ni no known in known ni qi == and no qo == and end
-                                                else names_ shapes qi qo na nn __ls_shape_is? end
+                                                ta s + e s - __ls_shape
+                                                let ni no known in has known and ni qi == and no qo == and end
                                             end
                                         else
                                             na nn to_lower
@@ -1426,7 +1375,6 @@ word __ls_symbols_in
                 drop
                 toks da_free
             end
-            mode if names_ strlist_free shapes da_free end
             arr
         end
     end

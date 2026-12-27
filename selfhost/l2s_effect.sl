@@ -9,8 +9,8 @@
 #           `NAME ...` any number of cells, or as many as the input NAME says
 #
 # The effect is kept with the word defined next (Def.effect).  What reads an
-# effect (fx-line-from, kf-side, asm-decl-read) reads its form as a comment has
-# it, with names for the types that stand alone, which is made here once:
+# effect (fx-line-from, kf-side, asm-decl-read) reads its form
+# with names for the types that stand alone, which is made here once:
 # `[*, dst:ptr, src:ptr | int] -> [*, ptr | int]`.
 
 import short_circuit.sl
@@ -862,16 +862,6 @@ word ef-code-of
     end
 end
 
-# The code in the word's effect says what it takes and leaves there, not in a
-# comment.
-[* | entry:Entry] -> [* | bool]
-word ef-coded?
-    let e:Entry in
-        e lw-rec Def.effect@ if 1 ret end
-        e.name@ e.name_len@ ks-find dup if GivenEffect.codes@ 0 != end
-    end
-end
-
 # "'value' is no type ...", for a type of an effect there is none of.
 [*, name:ptr | n:int] -> [*]
 word ef-tb-unknown
@@ -988,8 +978,8 @@ end
 
 [* | file:File] -> [*]
 word ef-missing-in
-    0 0
-    let f n first:Entry in
+    0 0 0
+    let f n old first:Entry in
         nwords @ for i in
             dict i Entry.[]
             let e:Entry in
@@ -1001,12 +991,14 @@ word ef-missing-in
                         fx-ok @ not if
                             first 0 == if e first! end
                             1 n+!
+                            old not if r fx-old? old! end
                         end
                     end
                 end
             end
         end
         n if
+            old if "effects in comments are not read: `l2 migrate --rule effects FILE` writes them above the words" help+ end
             lint-s ct-tb-n @ !
             n 1 == if
                 "'" tb-append first.name@ first.name_len@ fx-source-name tb-append "' has no effect above it" tb-append

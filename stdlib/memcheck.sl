@@ -101,10 +101,9 @@ end
 immediate compile-only
 __mc_c_reserve
 
-#_mc_on? [* | bool]
 # Whether the checks run: in the program, from its start (_mc_start); not
 # in code run at compile time, whose blocks are the allocators' plain ones.
-[*] -> [* | any]
+[*] -> [* | bool]
 inline word _mc_on? _mc_on @ end
 
 # The program's start calls it.

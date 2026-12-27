@@ -211,7 +211,7 @@ writes nothing else). An option that writes a file (`-o`, `--events-stream`, `--
 error and leaves `app.sl` as it is. A definition there is `{name kind file line own? in out
 effect doc written made_by leaves}`: `in` and `out` the cells it takes and leaves (null when they are
 not known), `leaves` the kind of each cell a word of the program's own leaves, found in its
-code or said by its comment (`["Color", "str", "", "int"]`: `""` is not known, and a
+code or said by its effect (`["Color", "str", "", "int"]`: `""` is not known, and a
 `str`'s second cell), `effect` its effect, `doc` the documentation compile-time code
 gave it (`ct-definition-set-doc`), and `made_by` `{name file line column}`,
 the word, macro or struct in the source that made it, for one that is not written
@@ -306,7 +306,7 @@ round.
 
 What a called word does with memory is found from its code. For an `:asm` word, or one
 whose code cannot be followed, it is what [`own`](definitions.md#who-frees-it-own-and-tmp)
-in its effect says; `tmp` is always taken from the comment. Memory that is stored in other memory or a global, or given to a
+in its effect says; `tmp` is always taken from the effect. Memory that is stored in other memory or a global, or given to a
 word that keeps it, is not followed any further. Memory that is alive when `main` ends is
 not told, nor what a word leaves that only `main` calls: the system takes it back when the
 program ends. What is lost in each round of a loop grows, so it is told there too, unless
@@ -320,8 +320,8 @@ when the program runs:
   be that the condition never holds then;
 - memory freed in each round of a loop and used in the next one, when it was made before the
   loop: it may be that there is only one round;
-- memory that goes through a word which neither its code nor its comment shows to give it
-  back: a list that an `:asm` word without `own` in its comment takes and returns.
+- memory that goes through a word which neither its code nor its effect shows to give it
+  back: a list that an `:asm` word without `own` in its effect takes and returns.
 
 `-W memory=marks` compares the marks in the effects with the code: a word that
 returns new memory or frees an input without an `own`, or with one where it does not.

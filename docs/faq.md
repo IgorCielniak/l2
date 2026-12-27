@@ -50,8 +50,8 @@ Build a library with `--c-abi --emit-header`:
 l2s geo.sl --artifact shared --c-abi --emit-header
 ```
 
-Your words are then C functions under their own names, with the types their effect
-comments give: `#area [*, w:float | h:float] -> [* | a:float]` is
+Your words are then C functions under their own names, with the types their effects
+give: `[*, w:float | h:float] -> [* | float]` above `word area` is
 `double area(double w, double h)` in `libgeo.h`. See [A library's C
 header](reference/c.md#a-librarys-c-header).
 

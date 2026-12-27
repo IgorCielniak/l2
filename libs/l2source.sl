@@ -9,9 +9,8 @@
 # definitions of it and of the files it imports (followed as the compiler
 # follows them, `import PATH as P` under its prefix): words, :asm words,
 # macros, constants, globals, externs, callbacks and structs with the
-# words they make.  A definition's effect and documentation are its
-# comments (the `#name [..] -> [..]` header above it, and the comment
-# block it is in); the stack after each token of a definition is followed
+# words they make.  A definition's effect is the one on the lines above
+# it, its documentation the comment block above that; the stack after each token of a definition is followed
 # from the callees' effects (branches in order).
 #
 # The language server (l2lsp.sl), l2extract.sl, l2repeat.sl, l2rewrite.sl and
@@ -1741,22 +1740,6 @@ word __ll_starts?
     0 > if u8@ 35 == else drop 0 end
 end
 
-# Whether the comment (from its #) starts `#name [`.
-[*, addr:ptr | len:int] -> [* | bool]
-word __ll_header?
-    let a n in
-        1
-        while dup n < dup if drop a over + u8@ dup 32 > swap dup 35 != swap 91 != and and end do 1 + end
-        let q in
-            q 1 == q n >= or if 0 ret end
-            a q + u8@ is? [32 | 9] not if 0 ret end
-            q
-            while dup n < dup if drop a over + u8@ is? [32 | 9] end do 1 + end
-            dup n < if a swap + u8@ 91 == else drop 0 end
-        end
-    end
-end
-
 # The first `[...] -> [...]` in the text: "[INS] -> [OUTS]" with its sides
 # trimmed (a new string).
 [*, addr:ptr | len:int] -> [*, addr:ptr|0, len:int | found:int]
@@ -1798,9 +1781,8 @@ word _ll_effect_in
     end
 end
 
-# The definition's effect: "[ins] -> [outs]" as its comment writes it (the
-# header above it, or another comment of its block), else the operands an
-# :asm word declares; an extern's signature, or "" (the analysis's string, found once).
+# The definition's effect: "[ins] -> [outs]", the one above it, else the
+# operands an :asm word declares; an extern's signature, or "" (the analysis's string, found once).
 [* | def:int] -> [*, addr:ptr | len:int]
 word ll_effect
     let d in
@@ -1855,7 +1837,7 @@ word ll_hover_effect
     ll_effect str_copy
 end
 
-# The effect of the definition's comments, else of the operands an :asm
+# The effect above the definition, else of the operands an :asm
 # word declares (a new string, "" for none).
 [* | def:int] -> [*, addr:ptr | len:int]
 word __ll_effect_find
@@ -1869,58 +1851,6 @@ word __ll_effect_find
                 ret
             end
             2drop
-            a n at _ll_line_at
-            let ls le in
-                # (its own line, then the comment block above it, nearest first)
-                16 da_new ls da_push le da_push ls
-                let lines cursor_ in
-                    while cursor_ 0 > lines da_len 80 < and do
-                        a n cursor_ 1 - _ll_line_at
-                        let ps pe in
-                            a ps + pe ps - ltrim
-                            let ta tn in
-                                ta tn __ll_starts? not if
-                                    lines da_len 2 == a ps + pe ps - _ll_modifier_line? and if
-                                        lines ps da_push pe da_push lines! ps cursor_!
-                                    else
-                                        0 cursor_!
-                                    end
-                                else
-                                    lines ps da_push pe da_push lines! ps cursor_!
-                                end
-                            end
-                        end
-                    end
-                    1
-                    while dup 0 >= do
-                        let headers in
-                            0
-                            while dup lines da_len < do
-                                lines over da_get lines 2 pick 1 + da_get
-                                let s e in
-                                    a s + e s - 35 index_of_byte
-                                    let h in
-                                        h 0 >= if
-                                            a s + h + e s - h -
-                                            let ca cn in
-                                                headers not ca cn __ll_header? or if
-                                                    ca 1 + cn 1 - _ll_effect_in if lines da_free rot drop ret end
-                                                    2drop
-                                                end
-                                            end
-                                        end
-                                    end
-                                end
-                                2 +
-                            end
-                            drop
-                            headers 1 -
-                        end
-                    end
-                    drop
-                    lines da_free
-                end
-            end
         end
         d __ll_asm_decl if ret end 2drop
         "" str_copy

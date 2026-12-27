@@ -583,7 +583,7 @@ word item-named
 end
 ```
 
-`str` is a kind of two cells, an address and a length. `name:str` in the comment counts as two
+`str` is a kind of two cells, an address and a length. `name:str` in an effect counts as two
 inputs, and `let name:str` is one local for both. The word cannot leave a wrong item without
 saying so: `ok` is 0 for a name that is not on the menu.
 
@@ -835,8 +835,8 @@ total 11.00
    file, from a calculation. Say it with `as`, once, where it is made.
 3. Do you change one unit into another? Take it as an `int`, calculate, and give the result its
    kind, in a word of its own, as `line-price` does.
-4. Do two words disagree about what a cell is? Then one effect is wrong. Correct the
-   comment. `as` would only hide it.
+4. Do two words disagree about what a cell is? Then one effect is wrong. Correct
+   it. `as` would only hide it.
 
 `l2s --explain warning-kinds` has the rules in short. `-W no-kinds` turns the warnings off, for
 one build of code that is not yours. `l2s --emit-kinds FILE` lists the kinds of a program.

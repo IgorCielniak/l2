@@ -104,14 +104,6 @@ word __lf_rfind
     end
 end
 
-# Whether byte i of the text (if it has one) is that byte.
-[*, addr:ptr, len:int, i:int | byte:int] -> [* | bool]
-word __lf_at?
-    let a n i b in
-        i n < i 0 >= and dup if drop a i + u8@ b == end
-    end
-end
-
 [*, addr:ptr, len:int | byte:int] -> [* | bool]
 word __lf_has_byte? index_of_byte 0 >= end
 
@@ -439,165 +431,6 @@ word __lf_track
 end
 
 # ---------------------------------------------------------------------------
-#  Effects
-# ---------------------------------------------------------------------------
-
-# One side of an effect: one space after each comma and none before it,
-# single spaces elsewhere, none at the ends.
-[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
-word __lf_side
-    let sb a n in
-        # (each comma with the whitespace around it made ", ")
-        n 2 * 8 + strbuf_new 0 0
-        let t i mark in
-            while i n < do
-                a i + u8@ ',' == if
-                    # (the whitespace before it, back to the last comma's)
-                    while t strbuf_len mark > and-if t strbuf_data t strbuf_len + 1 - u8@ __lf_ws? end do
-                        t t strbuf_len 1 - strbuf_truncate drop
-                    end
-                    t ", " strbuf_append drop
-                    t strbuf_len mark!
-                    1 i+!
-                    while i n < and-if a i + u8@ __lf_ws? end do 1 i+! end
-                else
-                    t a i + u8@ strbuf_append_char drop
-                    1 i+!
-                end
-            end
-            # (whitespace runs made one space; the ends stripped)
-            t strbuf_data t strbuf_len __lf_strip
-            0 0
-            let s sn k gap in
-                while k sn < do
-                    s k + u8@ __lf_ws? if
-                        1 gap!
-                    else
-                        gap if sb 32 strbuf_append_char drop 0 gap! end
-                        sb s k + u8@ strbuf_append_char drop
-                    end
-                    1 k+!
-                end
-            end
-            t strbuf_free
-        end
-        sb
-    end
-end
-
-# `[in] -> [out] || [in] -> [out] ...`: each side tidied.
-[*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
-word __lf_effects
-    0
-    let sb a n i in
-        1
-        let first in
-            begin
-                a i + n i - "||" index_of
-                dup 0 < if drop n i - end
-                a i + swap
-                let p pn in
-                    first not if sb " || " strbuf_append drop end
-                    0 first!
-                    p pn "->" index_of
-                    dup 0 >= if
-                        let k in
-                            sb p k __lf_side " -> " strbuf_append
-                            p k + 2 + pn k - 2 - __lf_side drop
-                        end
-                    else
-                        drop sb p pn __lf_side drop
-                    end
-                    pn 2 + i+!
-                end
-                i n > if break end
-            again
-        end
-        sb
-    end
-end
-
-# An effect (`#name [in] -> [out]`, perhaps with `  R: [in] ->
-# [out]` after it) tidied; any other comment as it is (a new string
-# either way: free it with str_free).
-[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
-word __lf_effect_comment
-    1 0 0 0 0
-    let c n i g1 g2 g3 g2e in
-        # (#, a name, whitespace, then [)
-        n 2 < if c n str_copy ret end
-        c u8@ '#' != if c n str_copy ret end
-        while i n < and-if c i + u8@ __lf_ws? not end do 1 i+! end
-        i 1 == if c n str_copy ret end
-        i g1!
-        i n < not if c n str_copy ret end
-        while i n < and-if c i + u8@ __lf_ws? end do 1 i+! end
-        g1 i == if c n str_copy ret end
-        i n >= if c n str_copy ret end
-        c i + u8@ '[' != if c n str_copy ret end
-        i g2!
-        # (the first ] after which come whitespace, ->, whitespace and [)
-        while g3 0 == do
-            i n >= if c n str_copy ret end
-            c i + u8@ ']' == if
-                i 1 +
-                let k in
-                    while k n < and-if c k + u8@ __lf_ws? end do 1 k+! end
-                    c n k '-' __lf_at? c n k 1 + '>' __lf_at? and if
-                        2 k+!
-                        while k n < and-if c k + u8@ __lf_ws? end do 1 k+! end
-                        c n k '[' __lf_at? if
-                            i 1 + g2e! k g3!
-                        end
-                    end
-                end
-            end
-            1 i+!
-        end
-        # (a return stack effect after the data stack's: whitespace, R:,
-        # whitespace, then [)
-        c g3 + n g3 -
-        -1 -1 g1
-        let r rn rs rb k in
-            0 k!
-            while k rn < do
-                r k + u8@ __lf_ws? if
-                    k
-                    let s in
-                        while k rn < and-if r k + u8@ __lf_ws? end do 1 k+! end
-                        r rn k 'R' __lf_at? r rn k 1 + ':' __lf_at? and if
-                            k 2 +
-                            let m in
-                                while m rn < and-if r m + u8@ __lf_ws? end do 1 m+! end
-                                r rn m '[' __lf_at? if
-                                    s rs! m rb!
-                                end
-                            end
-                        end
-                    end
-                    rs 0 >= if break end
-                else
-                    1 k+!
-                end
-            end
-            n 32 + strbuf_new
-            "#" strbuf_append c 1 + g1 1 - strbuf_append 32 strbuf_append_char
-            # (the data stack's effect: the in side, " -> ", the rest)
-            c g2 + g2e g2 - " -> " str_cat
-            2dup rs 0 >= if r rs else r rn end str_cat
-            let h hn e en in
-                e en __lf_effects
-                e en str_free h hn str_free
-            end
-            rs 0 >= if
-                "  R: " strbuf_append r rb + rn rb - __lf_effects
-            end
-            strbuf_detach
-        end
-    end
-end
-
-# ---------------------------------------------------------------------------
 #  Formatting
 # ---------------------------------------------------------------------------
 
@@ -752,11 +585,7 @@ word __lf_format_line
                             end
                             sb ca cn __lf_rstrip strbuf_append drop
                         else
-                            ca cn __lf_rstrip __lf_effect_comment
-                            let ea en in
-                                sb ea en strbuf_append drop
-                                ea en str_free
-                            end
+                            sb ca cn __lf_rstrip strbuf_append drop
                         end
                     end
                 end

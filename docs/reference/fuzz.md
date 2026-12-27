@@ -100,7 +100,7 @@ a `private` block, as `FILE.sl:step`.
 ## What is a failure
 
 - a crash (a signal), also from a stack that overflows;
-- another number of cells left than the comment says (any of its `||` alternatives will
+- another number of cells left than the effect says (any of its `||` alternatives will
   do), cells below the inputs changed, something left on the return stack;
 - a write before an input's start or past its end;
 - memory of the allocators used wrongly: past a block's end, after its free, freed twice

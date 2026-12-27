@@ -177,7 +177,7 @@ int64_t divmod(int64_t a, int64_t b, int64_t *q);
 ```
 
 A word's own effect gives its parameters and results, and
-[their kinds](kinds.md) the types; a word without a comment has the
+[their kinds](kinds.md) the types; a word without one has the
 effect its code has, of `int64_t` cells named `x1`, `x2`, ... The top result is
 returned; those below it are written through pointers, which come after the
 parameters, the deepest first (`NULL`: not wanted).
@@ -203,8 +203,8 @@ parameters, the deepest first (`NULL`: not wanted).
 - An effect that the word's code does not bear out is an error
   (`c-header-effect`).
 - Private words, macros and `extern`s have no function. Nor do words that take or leave
-  a number of cells that varies, whose effect is not known (a recursive word without a
-  comment) or that have an `R:` effect: a comment in the header names them.
+  a number of cells that varies, whose effect is not known (a recursive word without an
+  effect above it) or that have an `R:` effect: a comment in the header names them.
 - Any thread may call: a thread of C's gets data and return stacks of its own at its
   first call, which a later thread uses again when it has ended. A function may call C
   that calls the library again. An L2 program, or another L2 library, may be the caller.

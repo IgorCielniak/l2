@@ -581,7 +581,7 @@ word kd-colon
 end
 
 # The cells an item of an effect stands for, NAME or NAME:KIND
-# (kd-file: the file the comment is in).
+# (kd-file: the file the effect is in).
 [*, addr:ptr | n:int] -> [* | cells:int]
 word kd-item-cells
     let a n in
@@ -603,7 +603,7 @@ word kd-item-cells
     end
 end
 
-global kd-file          # the file whose comment is read (a files entry, 0: none)
+global kd-file          # the file whose effect is read (a files entry, 0: none)
 
 # --emit-kinds: each kind on a line, NAME FORM BASE CELLS PARTS (parts
 # separated by commas, - when it is no tuple), on stdout.
@@ -1245,13 +1245,13 @@ word ks-const
 end
 
 # ct-definition-set-kinds [*, name:any | text:any] -> [* | ok:bool]: the word's effect is
-# the text's, as if a comment above it said so (ok 0: no effect in it).
+# the text's, as if it stood above it (ok 0: no effect in it).
 [*] -> [*]
 word b-def-set-kinds
     "ct-definition-set-kinds" cpop-string-for str-text
     "ct-definition-set-kinds" cpop-string-for str-text
     let t tn a n in
-        # (as it is written above a word, or as in a comment)
+        # (as it is written above a word; a name may stand alone)
         t tn c-copy-n
         let w wn in
             0 ef-codes!
@@ -2284,7 +2284,7 @@ word kw-text-given
 end
 
 # Where the definition ends, d cells deep: such a text's address that is
-# still there and that its comment does not name, or that main leaves.
+# still there and that its effect does not name, or that main leaves.
 [* | d:int] -> [*]
 word kw-texts-left
     kw-textn @ 0 == if drop ret end
@@ -2847,11 +2847,9 @@ word kw-returns
 end
 
 # ---- Code given to a word: what it is to take and leave
-# A word that takes a quotation or a word's address says in its comment, after
-# the input's name, how it calls it (`cmp [*, a:int | b:int] -> [* | order:int] says which
-# goes first`); a struct's field that holds one, in the comment on its line
-# (`field cells Quot*  # [*, sb:a, row:int | col:int] -> [* | sb:a]`).  Nothing
-# written: nothing is checked.  With `...` on both sides the code may use the
+# A word that takes a quotation or a word's address says in its effect how it
+# calls it, `cmp:(int int -> int)`, and a struct's field that holds one in its
+# type, `field cells (a int int -> a)`.  Nothing written: nothing is checked.  With `...` on both sides the code may use the
 # cells below too: only how many cells it takes or leaves is compared.
 
 struct CodeEffect
@@ -2872,46 +2870,12 @@ global kq-all
 global kw-callee        # the word whose arguments are looked at
 global cp-now           # the checkpoint whose items are read (0: none)
 
-# A byte of a name, or the `#` before a comment's header.
-[* | c:int] -> [* | bool]
-word kq-name-byte?
-    dup is_alnum? if drop 1 ret end
-    match [ '_' | '-' | '.' | ':' | '?' | '!' | '@' | '\'' | '#' | '$' | '/' | '>' | '<' ] => 1 [_] => 0 end
-end
-
-# Past the blanks from i on, and those of a comment going on in the next line
-# (its line's end, its `#`).
+# Past the blanks from i on.
 [*, addr:ptr, n:int | i:int] -> [* | i:int]
 word kq-gap
     let a n i in
-        while i n < and-if a i + u8@ c-space? end do
-            a i + u8@ '\n' == if
-                1 i+!
-                while i n < and-if a i + u8@ dup ' ' == swap '\t' == or end do 1 i+! end
-                i n < and-if a i + u8@ '#' == end if 1 i+! end
-            else 1 i+! end
-        end
+        while i n < and-if a i + u8@ c-space? end do 1 i+! end
         i
-    end
-end
-
-# Where the bracket after the name is in the comment (-1: nowhere).
-[*, addr:ptr, n:int, name:ptr | name_n:int] -> [* | i:int]
-word kq-find
-    let a n na nn in
-        nn 0 == if -1 ret end
-        0
-        let i in
-            while i nn + n < do
-                a i + nn na nn s= if
-                    i if a i 1 - + u8@ kq-name-byte? not else 1 end a i nn + + u8@ c-space? and if
-                        a n i nn + kq-gap let k in k n < if a k + u8@ '[' == if k ret end end end
-                    end
-                end
-                1 i+!
-            end
-        end
-        -1
     end
 end
 
@@ -2998,35 +2962,7 @@ word kq-read
     end
 end
 
-# The comment on the field's line, and on the lines under it (after its `#`;
-# 0 0: there is none).
-[* | f:FieldRec] -> [*, addr:ptr | n:int]
-word kq-field-comment
-    let f:FieldRec in
-        f.name@ addr-place
-        let file:File at in
-            file 0 == if 0 0 ret end
-            while at u8@ dup 0 != swap dup '\n' != swap '#' != and and do 1 at+! end
-            at u8@ '#' != if 0 0 ret end
-            at 1 + dup
-            let from e in
-                begin
-                    while e u8@ dup 0 != swap '\n' != and do 1 e+! end
-                    e u8@ 0 == if break end
-                    e 1 +
-                    let k in
-                        while k u8@ dup ' ' == swap '\t' == or do 1 k+! end
-                        k u8@ '#' != if break end
-                        k e!
-                    end
-                again
-                from e from -
-            end
-        end
-    end
-end
-
-# The effect a field's type gives the code in it, in the form comments have (0 0: none).
+# The effect a field's type gives the code in it, as kq-read has it (0 0: none).
 [* | f:FieldRec] -> [*, addr:ptr | n:int]
 word kq-field-code
     let f:FieldRec in
@@ -3041,70 +2977,43 @@ word kq-field-code
     end
 end
 
-# What the comment of e says of its input c, which is code (1: nothing).
+# What the effect of e says of its input c, which is code (1: nothing).
 [*, e:Entry | c:SigCell] -> [* | code:any]
 word kq-make
     let e:Entry c:SigCell in
         e fx-read
         0 0 0 0
-        let a n f st in
-            e.name@ e.name_len@ sw-read if
+        let a n f:FieldRec st in
+            c.item@ e.name@ e.name_len@ sw-read if
+                drop
                 sw-f @ 0 == if 1 ret end
                 sw-f @ f! sw-s @ st!
-                f FieldRec.file@ kd-file!
+                f.file@ kd-file!
                 f kq-field-code n! a!
-                n 0 == if
-                    f kq-field-comment n! a!
-                    a n 0 kq-gap let k in
-                        k n < and-if a k + u8@ '[' == end not if 1 ret end
-                        k a+! n k - n!
-                    end
-                end
-            elif e ef-coded? if
-                e c.item@ ef-code-of dup 0 == if drop 1 ret end
-                dup GivenCode.text@ a! GivenCode.text_len@ n!
+                n 0 == if 1 ret end
             else
-                e dc-find dup 0 == if
-                    2drop
-                    e def-keyword-place over if cm-above else 2drop 0 0 end
-                end
-                n! a!
-                a n c kf-name kq-find
-                let k in
-                    k 0 < if 1 ret end
-                    k a+! n k - n!
+                e swap ef-code-of let g:GivenCode in
+                    g 0 == if 1 ret end
+                    g.text@ a! g.text_len@ n!
                 end
             end
             CodeEffect.size halloc
             let q:CodeEffect in
                 q CodeEffect.size 0 fill-bytes
-                e q.owner! f as FieldRec q.field! st q.struct! c kf-name q.name_len! q.name!
-                q a n kq-read
-                let known in
-                    known 1 == if
-                        kq-all @ q.next! q kq-all!
-                        e ef-coded? if
-                            e c.item@ ef-code-of dup if let g:GivenCode in g.src@ q.text! g.src_len@ q.text_len! end else drop end
-                        else
-                            f and-if f as FieldRec kq-field-code nip end if
-                                f as FieldRec let r:FieldRec in r.type@ q.text! r.type_len@ q.text_len! end
-                            end
-                        end
-                        q ret
-                    end
-                    q hfree
-                    known 0 == if
-                        kw-e @ let was in kw-e e ! 0 18 a f if 2 else 1 end c kw-warn kw-e was ! end
-                    end
-                    1
-                end
+                e q.owner! f q.field! st q.struct! c kf-name q.name_len! q.name!
+                q a n kq-read 1 != if q hfree 1 ret end
+                kq-all @ q.next! q kq-all!
+                # (told as it is written)
+                f if f.type@ q.text! f.type_len@ q.text_len!
+                else e c.item@ ef-code-of let g:GivenCode in g.src@ q.text! g.src_len@ q.text_len! end end
+                q
             end
         end
     end
 end
 
-# The comments of the definition looked at, for its inputs that are code: one
-# that cannot be read is told where it is written.
+# The code in the effect of the definition looked at read, for the types in it
+# that there are none of.
 [* | sig:Sig] -> [*]
 word kq-own
     let s:Sig in
@@ -3635,7 +3544,7 @@ word kq-does
         drop
         let k net needs in
             k 1 != if 0 0 0 ret end
-            # (what its comment says it takes, else the cells it reads and drops)
+            # (what its effect says it takes, else the cells it reads and drops)
             v kc-quote? if 0 else v kc-word kf-of end
             let s:Sig in
                 s 100 >= and-if s.ins@ SIG-TAIL band 0 == s.ins@ 0xffffffff band net + s.outs@ == and end if
@@ -3744,7 +3653,7 @@ end
 [* | n:int] -> [*]
 word kq-tb-count dup tb-dec 1 == if " cell" else " cells" end tb-append end
 
-# "'f' takes 1 cell and leaves 2, but ...".  A quotation has no comment to
+# "'f' takes 1 cell and leaves 2, but ...".  A quotation has no effect to
 # compare with: what it leaves counts the given cells it does not touch.
 [* | w:KindWarning] -> [*]
 word kq-tb-cells
@@ -3809,7 +3718,7 @@ word kw-tb-id
     end
 end
 
-# The item of the signature's cell, as the comment writes it.
+# The item of the signature's cell, as the effect writes it.
 [* | cell:SigCell] -> [*]
 word kw-tb-item
     let c:SigCell in
@@ -4035,14 +3944,6 @@ word kw-tb-message
                 [10] => o kw-tb-op " takes a number, but gets " tb-append x kw-tb-kind
                 [16] => w kq-tb-cells
                 [17 | 19] => w kq-tb-kind
-                [18] =>
-                    y 2 == if
-                        "the comment of the field starts with a bracket and is no effect: the cells of what it holds are written `[*, a:any | b:any] -> [* | c:any]`" tb-append
-                        ret
-                    end
-                    "the comment names '" tb-append z as SigCell kf-name tb-append
-                    "' and then no effect: after the name of what is called stand its cells, `" tb-append
-                    z as SigCell kf-name tb-append " [*, a:any | b:any] -> [* | c:any]`" tb-append
                 [20] =>
                     o kw-tb-op " at address 0, where nothing is: the program stops there (`0 as ptr` is not checked)" tb-append
                 [21] =>
@@ -4120,9 +4021,7 @@ word kw-place
             w kw-effect? if
                 w.entry@ w.what@ if w.x@ let c:SigCell in c.item@ c.item_len@ end else w.x@ w.y@ end ef-type-place ret
             end
-            w.what@ dup 0 == over 18 == or if
-                drop w.x@ w.y@
-            elif 2 == if
+            w.what@ is? [0 | 2] if
                 w.x@ w.y@
             else
                 w.entry@ lw-rec
@@ -4177,33 +4076,14 @@ word kw-wrong?
     end
 end
 
-# The word's effect is a comment's.
-[* | entry:Entry] -> [* | bool]
-word ef-comment?
-    let e:Entry in e lw-rec Def.effect@ 0 == and-if e fx-read-comment fx-ok @ 0 != end end
-end
-
-# A word of the file has its effect in a comment.
-[* | file:File] -> [* | bool]
-word ef-comments?
-    let f:File in
-        nwords @ for i in
-            dict i Entry.[]
-            let e:Entry in e lw-rec Def.file@ f == if e ef-comment? if 1 ret end end end
-        end
-        0
-    end
-end
-
-# An argument of a wrong type, both types from effects written as syntax: the
-# word called and all of the file have no other.
+# An argument of a wrong type.
 [* | warning:KindWarning] -> [* | bool]
 word kw-call?
     let w:KindWarning in
         w.what@ 1 != w.what@ 26 != and w.op@ 0 == or if 0 ret end
         w.op@ let o:LogOp in o.a@ o.n@ fx-entry end
         let e:Entry in
-            e and-if e ef-comment? not end and-if w.entry@ lw-rec Def.file@ ef-comments? not end
+            e 0 !=
         end
     end
 end
@@ -4351,7 +4231,7 @@ word cp-begin
 end
 
 # The cells below its start that are the walked definition's own: its effect
-# comment's inputs, or those it reads.
+# effect's inputs, or those it reads.
 [*] -> [* | n:int]
 word cp-inputs
     kw-e @ fx-read

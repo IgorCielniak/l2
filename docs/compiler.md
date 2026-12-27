@@ -232,8 +232,8 @@ echo $?                              # 1 when something leaked
 
 | Option | The program stops, or reports, when |
 |---|---|
-| `--check-dstack` | a word is called with fewer cells than its comment names |
-| `--check-rstack` | a word leaves the return stack otherwise than its comment says |
+| `--check-dstack` | a word is called with fewer cells than its effect names |
+| `--check-rstack` | a word leaves the return stack otherwise than its effect says |
 | `--check-overflow` | `+ - * neg abs inc dec shl +!` give a number that does not fit into 64 bits, but not in a word marked `wrapping` |
 | `--check-memory` | a block is written past its end, or used after its `free` ([memory.md](tutorials/memory.md#overruns-and-use-after-free)) |
 | `--check-threads` | two threads touch the same memory with nothing that orders them, or take locks in different orders ([below](#data-races-and-the-order-of-locks)) |
@@ -250,7 +250,7 @@ stops every program, with a line that names the stack ([machine.md](reference/ma
 `--stack-guard`, the option for it, is on always.
 
 `--check-rstack` (or `L2_CHECK_RSTACK=1`) checks that every word leaves the return stack
-as its comment says (as it found it, unless an `R:` effect says otherwise; see
+as its effect says (as it found it, unless an `R:` part says otherwise; see
 [Stack effects](reference/definitions.md#stack-effects)), two ways. While compiling, each word's paths are
 followed with their return stack depth (`for` counters, `let` frames, and the effect
 of each word called, `>r` and `r>` among them), and a word that returns with another

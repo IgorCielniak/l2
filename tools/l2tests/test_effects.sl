@@ -155,9 +155,6 @@ test-each "a loop of any number of rounds that leaves cells: the effect cannot s
         "'w' has a loop at line 4 that leaves 1 cell a round, so what the word leaves depends on how often it runs, but its effect says [* | int] -> [* | int] (`...` in it is any number of cells)" says
         2048 strbuf_new "[* | int] -> [*, ...]\nword w " strbuf_append b bn strbuf_append " end\nword main 0 end\n" strbuf_append strbuf_detach
         "--no-artifact" compiled ok err "" assert-str=
-        # (an old comment's: a warning)
-        2048 strbuf_new "#w [* | n] -> [* | m]\nword w " strbuf_append b bn strbuf_append " end\nword main 0 end\n" strbuf_append strbuf_detach
-        "--no-artifact" compiled ok err "warning: stack effect: word 'w' has a loop at line 4" assert-contains
     end
 end
 
@@ -294,7 +291,8 @@ end
 
 test "words without an effect, a line a file"
     missing "--no-artifact -W effect-missing" compiled ok
-    err "2 words have no effect above them, the first is 'hasnt'" assert-contains
+    err "3 words have no effect above them, the first is 'hasnt'" assert-contains
+    err "help: effects in comments are not read: `l2 migrate --rule effects FILE` writes them above the words" assert-contains
     missing "--no-artifact -W effect-missing --no-effects" compiled ok
     err "" assert-str=
     "no-effects\n" missing str_cat "--no-artifact -W effect-missing" compiled ok
@@ -364,8 +362,21 @@ word zz_eight 8 end
     out "[*] -> [* | int]" assert-contains
     "p.sl --docs zz_six" comp
     out "[* | n:int] -> [* | ptr] || [*, ptr | int]  R: ?  [" assert-contains
-    "p.sl --docs zz_eight" comp
-    out "zz_eight                 [*] -> [* | n]  [" assert-contains
+    out "zz_eight" assert-not-contains
+end
+
+test "an effect in a comment is not read"
+    "#wrong [* | n:int] -> [*, a | b]
+word wrong drop end
+# Runs cmp [*, a:int | b:int] -> [* | order:int].
+[* | cmp:ptr] -> [*]
+word given drop end
+struct Old field done ptr end   # [* | n:int] -> [* | n:int]
+word two 1 2 end
+word main &two given 5 wrong 0 end
+" "--no-artifact --no-effects" compiled
+    code 0 assert=
+    err "" assert-str=
 end
 
 test "compile-time code gives a word an effect in the new form"

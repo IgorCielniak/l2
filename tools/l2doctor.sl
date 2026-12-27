@@ -516,6 +516,7 @@ L2_ASM_PROBE|a testing switch: the compiler only assembles that file|unset
 L2_BUILD_MEMORY|the memory in MB that a build script's compilers may take|number
 L2_ASYNC_SEED|the order in which async tests run their tasks|
 L2_LEARN_DOCS|l2 learn reads the lessons from there|dir
+L2_STDLIB|l2 migrate looks for the words of the stdlib there|dir
 L2_LOG|what log.sl prints|
 L2_REPL_EDITOR|the editor of the REPL|
 L2_REPL_STACK|whether the REPL shows the stack|

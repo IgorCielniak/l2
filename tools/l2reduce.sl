@@ -590,11 +590,11 @@ word told-words
             l i strlist_get let s:str in
                 s " in word " index_of let k in
                     s "error: " starts_with? k 0 >= and if
-                        s.ptr k 9 + + s.len k 9 + - split_ws 0 strlist_get sb -rot strbuf_append " " strbuf_append drop
+                        s.ptr k 9 + + s.len k 9 + - trim ' ' str_cut drop 2drop sb -rot strbuf_append " " strbuf_append drop
                     end
                 end
                 s "  called from " starts_with? if
-                    s.ptr 14 + s.len 14 - split_ws 0 strlist_get sb -rot strbuf_append " " strbuf_append drop
+                    s.ptr 14 + s.len 14 - trim ' ' str_cut drop 2drop sb -rot strbuf_append " " strbuf_append drop
                 end
             end
         end
@@ -889,7 +889,10 @@ word words-in-all
             first strlist_len for i in
                 1 let all in
                     n for k in
-                        tolds k 8 * + @ Told.chain.addr kept_text split_ws first i strlist_get strlist_has? not if 0 all! end
+                        tolds k 8 * + @ Told.chain.addr kept_text split_ws let words_ in
+                            words_ first i strlist_get strlist_has? not if 0 all! end
+                            words_ strlist_free
+                        end
                     end
                     all if l first i strlist_get strlist_push l! end
                 end
@@ -975,7 +978,10 @@ word options
             i 1 + i!
         end
     end
-    g_filen @ 0 == if usage eputs 2 exit end
+    g_filen @ 0 == if
+        g_flags @ strlist_len if "there is no FILE, only the option " g_flags @ 0 strlist_get str_cat wrong end
+        usage eputs 2 exit
+    end
     g_ask @ -1 == if
         g_cmd @ strlist_len 0 == if "what shall stay as it is? A command after --, or --error, --crash, --hangs or --differs" wrong end
         ASK_COMMAND g_ask!

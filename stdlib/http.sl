@@ -1,7 +1,7 @@
 # http - an HTTP/1.1 server toolkit and a small client
 #
 # The server side:
-#   INADDR_LOOPBACK 8080 16 tcp_listen         # see net.sl
+#   INADDR_LOOPBACK 8080 4096 tcp_listen         # see net.sl
 #   8192 http_request_new
 #   ... for each connection, client fd on the stack:
 #   2dup swap http_read if

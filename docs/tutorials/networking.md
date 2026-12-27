@@ -17,7 +17,7 @@ reads. `net.sl` has a word for each step:
 
 | Word | Effect |
 |---|---|
-| `tcp_listen` | `[*, ip, port \| backlog] -> [* \| fd]`: port 0 takes any free port |
+| `tcp_listen` | `[*, ip, port \| backlog] -> [* \| fd]`: port 0 takes any free port; `backlog` clients can wait to be accepted (with a small number one more is kept waiting for a second or longer) |
 | `sock_local_port` | `[* \| fd] -> [* \| port]`: the port it got |
 | `tcp_accept` | `[* \| fd] -> [* \| client]`: waits for the next client |
 | `tcp_connect` | `[*, ip \| port] -> [* \| fd]` |
@@ -87,7 +87,7 @@ word serve-one
 end
 
 word main
-  INADDR_LOOPBACK 0 16 tcp_listen
+  INADDR_LOOPBACK 0 4096 tcp_listen
   let server in
     server 0 < if "cannot listen" die end
     fork
@@ -140,7 +140,7 @@ import test.sl
 import bufio.sl
 
 test "a client comes and says hello"
-  INADDR_LOOPBACK 0 16 tcp_listen let server in
+  INADDR_LOOPBACK 0 4096 tcp_listen let server in
     server 200 sock_set_timeout ignore
     server sock_local_port greet
     server tcp_accept let fd in
@@ -570,7 +570,7 @@ import fmt.sl
 #from [*, status:str | body:str] -> [* | text:str]
 # What fetch makes of a server's one answer.
 word from
-  INADDR_LOOPBACK 0 4 tcp_listen let status:str body:str server in
+  INADDR_LOOPBACK 0 4096 tcp_listen let status:str body:str server in
     fork let pid in
       pid 0 == if
         server tcp_accept 4096 http_request_new let fd req in

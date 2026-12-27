@@ -790,6 +790,18 @@ word effect-read
     end
 end
 
+#ef-passed? [*] -> [* | flag]
+# The token starts an effect, and it is gone past: where a text is looked
+# through whose definitions are compiled later.
+word ef-passed?
+    "[" tok= if ef-starts? else ef-token? end not if 0 ret end
+    ef-pend @
+    let was in
+        0 ef-pend! 1 ef-names! effect-read was ef-pend!
+        1
+    end
+end
+
 #ef-read [* | entry:Entry] -> [*]
 # fx-read for a word with an effect above it.
 word ef-read

@@ -43370,6 +43370,7 @@ word rs-check-read
                 tok-len @ 0 == if
                     break
                 end
+                k 0 == if ef-passed? else 0 end if continue end
                 0 0
                 let ma mn in
                     k 0 == if
@@ -43550,6 +43551,7 @@ word b-register-source-read
             tok-len @ 0 == if
                 break
             end
+            ef-passed? if continue end
             "word" tok= ":asm" tok= or if
                 ":asm" tok= tok @ 0
                 let asm kw ent in

@@ -251,6 +251,22 @@ word main 1 q( puti ) each &each run 7 puti 0 end
     "[*, xs:flat ... | int] -> [*, ...]\nword w end\nword main 0 end\n" "'flat' is no type" says
 end
 
+test "in a text that compile-time code registers"
+    "word made
+    \"# Twice n.\\n[* | n:int] -> [* | int]\\nword twice dup + end [*, int:rbx | int:rax] -> [* | int:rax] :asm less { sub rbx, rax\\n mov rax, rbx } ;\"
+    ct-definition-register-source drop
+end
+compile-only
+compile-time made
+word main 4 twice 3 less puti 0 end
+" "5" prints
+    "word made \"[* | n:int] -> [*]\\nword twice dup + end\" ct-definition-register-source drop end
+compile-only
+compile-time made
+word main 4 twice 0 end
+" "'twice' leaves 1 cell, [* | int], but its effect says 0, [*]" says
+end
+
 test "an effect at the end of the file"
     "word main 0 end\n[* | int] -> [* | int]\n" "the effect stands above no word" says
 end

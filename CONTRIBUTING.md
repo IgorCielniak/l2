@@ -456,6 +456,10 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
 - `build/bench_runtime --flags=-O3 --vs-flags=-O1`: the run time
   of the programs `l2s -O3` builds against `-O1` (CI fails a program more than
   10% slower with `-O3`).
+- `build/bench_runtime --vs-c --flags=-O3`: against the same programs in C
+  (`tools/bench/c`), built with `gcc -O2` or the compiler `CC` names: the CPU
+  time of both, and how many times C's it is. The C has the same algorithm, data
+  layout and output; the outputs are compared.
 - `build/bench_history record` and `build/bench_history trend`
   (`./build.sh bench_history`, `tools/bench_history.sl`): one run of the compile
   and benchmark CPU times appended to `tools/bench/speed_history.jsonl`, and the

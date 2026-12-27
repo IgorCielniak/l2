@@ -130,7 +130,7 @@ main calls square drop
 | `end` | the token that closes it |
 
 The `op` is `int`, `float`, `str`, `char`, `call`, `const`, `addr` (`&f`), `local` (a
-name of a `with`, `let` or `for`; with `set` for `a!` and `address` for `&a`), `ret`, `break`, `continue`,
+name of a `with`, `let` or `for`; with `set` for `a!`, `set` and `add` for `a+!`, and `address` for `&a`), `ret`, `break`, `continue`,
 `if`, `while`, `for`, `begin`, `with`, `let`, `match`, `list` (`[ 1 2 ]`), `quote`
 (a backtick quotation, its `children` plain `token`s), `macro` (a macro or immediate
 word; the tokens it reads are the nodes after it), or `block` (a word that opens a
@@ -248,8 +248,8 @@ asked for; a name that is none is `plugin-not-found`. These come with l2s:
 `must-use`, `null-read` (a pointer tested and read by the two sides of one `and` or `or`, which both
 always run: [`and-if`](control.md#and-if-and-or-if) is meant), `kinds`, `implicit-compile-only`,
 `skipped-else` (an `else` where [`elsedef`](programs.md#define-ifdef-ifndef-elsedef-endif) was
-meant) and `local-hides-word` (a `NAME!` that sets a `let` local while a word `NAME!` exists too,
-which it hides: [locals](locals.md)) are on by default and part of the compiler.
+meant) and `local-hides-word` (a `NAME!` or `NAME+!` that sets a `let` local while a word of that
+name exists too, which it hides: [locals](locals.md)) are on by default and part of the compiler.
 
 `-W repeated` tells each piece of code once, with its other places, the stack effect the
 word would have (locals it reads are inputs) and how many tokens it saves:

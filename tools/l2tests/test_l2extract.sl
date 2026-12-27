@@ -243,6 +243,24 @@ word main go 0 end
     "a.sl 8-11 part" extract ok out "&k set" assert-contains
 end
 
+test "a local of the word that NAME+! adds to"
+    "a.sl" "import stdlib.sl
+word go
+    0 5 let sum n in
+        n for i in
+            i 1 + sum+!
+            i dup * sum+!
+        end
+        sum puti cr
+    end
+end
+word main go 0 end
+" write-scratch 2drop
+    "a.sl 5-6 bump" extract ok
+    out "+     let sum i in\n+         i 1 + sum+!\n+         i dup * sum+!\n+         sum\n" assert-contains
+    out "+             sum i bump sum!" assert-contains
+end
+
 @timeout 300000
 test "what cannot be done is said"
     prices "--repeated p.sl 7 x" extract code 2 assert= err "there is no number 7" assert-contains

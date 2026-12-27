@@ -3098,6 +3098,8 @@ global seen
         "new -d -s one" mux-ok "" assert-str=
         "split-window -t one top" mux-ok "" assert-str=
         "rename-window y" mux-ok "" assert-str=
+        # (the script renames it once more, on its own time)
+        "seen" "window-renamed $0 @0 %1 x" until-out
         "rename two" mux-ok "" assert-str=
         "new-window -n three cat" mux-ok "" assert-str=
         "set-buffer text" mux-ok "" assert-str=

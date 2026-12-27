@@ -532,15 +532,15 @@ word b 3 end 1 2
         # (what reading the file takes the first few times is not a round's)
         8 for "\"RssAnon:\" field-of puti cr\n" strbuf_append end
         "\"a\" puts \"RssAnon:\" field-of puti cr\n" strbuf_append
-        200 for r rn strbuf_append end
+        400 for r rn strbuf_append end
         "\"b\" puts \"RssAnon:\" field-of puti cr\n:stack\n" strbuf_append
         strbuf_str piped
     end
     "a" kb-after "b" kb-after
     let a b in
         a 0 > assert-true
-        # (kB: less than 100 bytes a round)
-        b a - 20 < assert-true
+        # (kB: less than 100 bytes a round; it grows by some pages at a time)
+        b a - 40 < assert-true
     end
     out "<empty stack>" assert-contains
 end

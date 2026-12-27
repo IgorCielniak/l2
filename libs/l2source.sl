@@ -2643,9 +2643,34 @@ word __ll_local_kind
     end
 end
 
+#ll_field_find [*, struct:ptr, struct_len:int, field:ptr | len:int] -> [* | def]
+# The definition STRUCT.field@, field the text from the dot on; for .field+!
+# that of STRUCT.field!; -1 for none.
+word ll_field_find
+    let a:ptr an p pn in
+        a an p pn str_cat 2dup ll_find rot rot str_free
+        dup 0 < if
+            p pn "+!" ends_with? if
+                drop p pn 2 - "!" str_cat let q:str in a an q str_cat 2dup ll_find rot rot str_free q str_free end
+            end
+        end
+    end
+end
+
+#ll_local_set [*, name:ptr | len:int] -> [* | n:int]
+# How long the end of NAME! or NAME+! is, which sets or adds to a let local
+# NAME (0: it has none).
+word ll_local_set
+    let a n in
+        n 2 < if 0 ret end
+        a n + 1 - c@ '!' != if 0 ret end
+        n 2 > if a n + 2 - c@ '+' == else 0 end if 2 else 1 end
+    end
+end
+
 #ll_field_def [*, file | i] -> [* | def]
 # The struct's word a field of a let name stands for (p.x@ on `let p:Point`:
-# Point.x@), or -1.
+# Point.x@; for p.x+! Point.x!, which takes the same), or -1.
 word ll_field_def
     let f i in
         f i _ll_tok_text
@@ -2656,8 +2681,235 @@ word ll_field_def
                 f i a d __ll_local_kind
                 let ka kn in
                     kn 0 == if -1 ret end
-                    ka kn a d + n d - str_cat
-                    2dup ll_find rot rot str_free
+                    ka kn a d + n d - ll_field_find
+                end
+            end
+        end
+    end
+end
+
+# ---- The uses of a local
+
+# A block open where a definition's names are looked up.
+struct LlScope
+    field kind int          # LS_
+    field names int         # how many names were in scope outside of it
+    field floor int         # and which was the first that could be seen
+end
+
+const LS_BLOCK 0
+const LS_PAREN 1            # a ( )
+const LS_QUOTATION 2        # a q( ), which sees its copies alone
+const LS_MATCH 3
+
+global __lu_blocks          # those open (a dyn_arr of LlScope)
+global __lu_names           # the names in scope: the token, what it declares (a token), 1 for a value
+global __lu_floor           # the first one that can be seen
+global __lu_of              # per token from __lu_from on: the declaration it names + 1, 0 for none
+global __lu_from
+global __lu_to
+global __lu_f
+
+#__lu_text [* | i:int] -> [*, addr:ptr | len:int]
+word __lu_text __lu_f @ swap _ll_tok_text end
+
+#__lu_is? [*, i:int, text:ptr | len:int] -> [* | flag:flag]
+word __lu_is? let i a n in i __lu_to @ < if __lu_f @ i a n _ll_tok_is? else 0 end end end
+
+#__lu_open [* | kind:int] -> [*]
+word __lu_open
+    LlScope.size halloc let b:LlScope in
+        b.kind! __lu_names @ da_len b.names! __lu_floor @ b.floor!
+        __lu_blocks @ b da_push __lu_blocks!
+    end
+end
+
+#__lu_close [*] -> [*]
+word __lu_close
+    __lu_blocks @ da_len 0 == if ret end
+    __lu_blocks @ da_pop swap __lu_blocks! let b:LlScope in
+        __lu_names @ b.names@ da_truncate __lu_names! b.floor@ __lu_floor!
+        b hfree
+    end
+end
+
+#__lu_inner [*] -> [* | kind:int]
+# The kind of the innermost block (-1: none).
+word __lu_inner __lu_blocks @ dup da_len if da_last LlScope.kind@ else drop -1 end end
+
+#__lu_mark [*, i:int | decl:int] -> [*]
+word __lu_mark let i d in __lu_of @ i __lu_from @ - 8 * + d 1 + ! end end
+
+#__lu_declare [*, i:int, decl:int | value:flag] -> [*]
+# Token i names a local from here on.
+word __lu_declare
+    let i d v in
+        i d __lu_mark
+        __lu_names @ i da_push d da_push v da_push __lu_names!
+    end
+end
+
+#__lu_find [*, name:ptr | len:int] -> [*, decl:int | value:flag]
+# What declares the name (-1 0: nothing that can be seen here).
+word __lu_find
+    let a n in
+        __lu_names @ da_len let i in
+            while i __lu_floor @ > do
+                i 3 - i!
+                __lu_names @ i da_get __lu_text 58 _ll_cut a n streq if
+                    __lu_names @ i 1 + da_get __lu_names @ i 2 + da_get ret
+                end
+            end
+        end
+        -1 0
+    end
+end
+
+#__lu_use [* | i:int] -> [*]
+# Token i, when it names a local: NAME, &NAME, NAME.part, NAME! and NAME+!.
+word __lu_use
+    let i in
+        i __lu_text let a n in
+            a n __lu_find drop dup 0 >= if i swap __lu_mark ret end drop
+            n 1 > if a c@ '&' == else 0 end if a 1 + n 1 - __lu_find drop dup 0 >= if i swap __lu_mark else drop end ret end
+            a n ll_local_set for cut in
+                a n 1 - cut - __lu_find if i swap __lu_mark ret end drop
+            end
+            a n 46 _ll_cut let ba bn in
+                bn 0 > bn n < and if ba bn __lu_find if i swap __lu_mark else drop end end
+            end
+        end
+    end
+end
+
+#__lu_names_to [*, i:int | value:flag] -> [* | j:int]
+# The names from token i up to `in`, declared after it; the token after it.
+word __lu_names_to
+    let i v in
+        i while dup __lu_to @ < if dup "in" __lu_is? not else 0 end do 1 + end
+        let j in
+            j i - 0 max for k in __lu_f @ i k + _ll_tok_kind LK_WORD == if i k + i k + v __lu_declare end end
+            j 1 +
+        end
+    end
+end
+
+#__lu_quotation [* | i:int] -> [* | j:int]
+# The q( at token i, and its copies.
+word __lu_quotation
+    let i in
+        i 2 + while dup __lu_to @ < if __lu_f @ over _ll_tok_kind LK_WORD == over "|" __lu_is? not and else 0 end do 1 + end
+        let bar in
+            bar "|" __lu_is? not if i 1 + bar! end
+            LS_QUOTATION __lu_open
+            __lu_names @ da_len let first in
+                bar i 2 + - 0 max for k in
+                    i 2 + k + dup __lu_text 58 _ll_cut __lu_find let t d v in
+                        t d 0 < if t else d end 1 __lu_declare
+                    end
+                end
+                first __lu_floor!
+            end
+            bar 1 +
+        end
+    end
+end
+
+#__lu_clause [* | i:int] -> [* | j:int]
+# The match clause whose [ is token i: what it names, for its code.
+word __lu_clause
+    let i in
+        __lu_names @ __lu_blocks @ da_last LlScope.names@ da_truncate __lu_names!
+        __lu_f @ i __lu_to @ _ll_clause_end let e in
+            i 1 + __lu_text 46 index_of_byte 0 > i 2 + "|" __lu_is? not and __lu_f @ i 1 + _ll_tok_kind LK_WORD == and if
+                e i - 2 - 0 max for k in i 2 + k + dup 1 __lu_declare end
+            else
+                __lu_f @ i __lu_to @ _ll_clause_name dup 0 > if dup 1 __lu_declare else drop end
+            end
+            e 1 +
+        end
+    end
+end
+
+#__lu_opener? [*, text:ptr | len:int] -> [* | flag:flag]
+# The word opens a block that has no names here.
+word __lu_opener?
+    let a n in
+        a n match
+            ["if" | "while" | "for" | "upto" | "range" | "begin" | "defer" | "arena-scope" | "task-group" | "task-group-ms"
+                | "and-if" | "or-if" | "try" | "foreach" | "foreachwith" | "da_foreach" | "strlist_foreach" | "foreach_gen"
+                | "sq-insert" | "sq-update" | "sq-transaction"] => 1
+            [_] => a n ".foreach" ends_with?
+        end
+    end
+end
+
+#__lu_step [* | i:int] -> [* | j:int]
+# The token looked at, and the next one.
+word __lu_step
+    let i in
+        __lu_f @ i _ll_tok_kind LK_PUNCT == if
+            i "(" __lu_is? if LS_PAREN __lu_open i 1 + ret end
+            i ")" __lu_is? if
+                while __lu_blocks @ da_len if __lu_inner dup LS_PAREN != swap LS_QUOTATION != and else 0 end do __lu_close end
+                __lu_close i 1 + ret
+            end
+            i "[" __lu_is? __lu_inner LS_MATCH == and if __lu_f @ i __lu_to @ _ll_clause_end 0 >= if i __lu_clause ret end end
+            i 1 + ret
+        end
+        __lu_f @ i _ll_tok_kind LK_WORD != if i 1 + ret end
+        i "q" __lu_is? i 1 + "(" __lu_is? and if i 1 + __lu_text drop i __lu_text drop 1 + == if i __lu_quotation ret end end
+        i "let" __lu_is? i "sq-each" __lu_is? or i "with" __lu_is? or if
+            LS_BLOCK __lu_open i 1 + i "with" __lu_is? not __lu_names_to ret
+        end
+        i "end" __lu_is? i "again" __lu_is? or if __lu_close i 1 + ret end
+        # (elif takes the if after it back)
+        i "elif" __lu_is? if __lu_close i 1 + ret end
+        i "match" __lu_is? if LS_MATCH __lu_open i 1 + ret end
+        # (the name of a loop, `N for NAME in`, and of a library's block)
+        i 2 + "in" __lu_is? if __lu_f @ i 1 + _ll_tok_kind LK_WORD == i 1 + "|" __lu_is? not and else 0 end if
+            i 1 + "end" __lu_is? not if LS_BLOCK __lu_open i 1 + 1 __lu_names_to ret end
+        end
+        i __lu_text __lu_opener? if LS_BLOCK __lu_open i 1 + ret end
+        i __lu_use i 1 +
+    end
+end
+
+#ll_local_places [*, file:int | offset:int] -> [* | places:ptr]
+# Every place that names the local which the file's token at the offset names:
+# each as its offset and length, NAME alone (of NAME!, NAME+!, &NAME, NAME.x@
+# and NAME:KIND), its declaration too (a new dyn_arr); 0 when it names none.
+word ll_local_places
+    let f off in
+        f __lu_f!
+        f off ll_tok_index let at in
+            at 0 < if 0 ret end
+            f _ll_ftoks ll_ntoks __lu_to!
+            f at _ll_tok_kind LK_WORD != if 0 ret end
+            at while dup 0 > if f over "word" _ll_tok_is? not else 0 end do 1 - end __lu_from!
+            at 1 + while dup __lu_to @ < if f over "word" _ll_tok_is? not else 0 end do 1 + end __lu_to!
+            __lu_to @ __lu_from @ - 8 * halloc __lu_of!
+            __lu_of @ __lu_to @ __lu_from @ - 8 * 0 memset
+            16 da_new __lu_blocks! 32 da_new __lu_names! 0 __lu_floor!
+            __lu_from @ dup "word" __lu_is? if LS_BLOCK __lu_open 2 + end
+            while dup __lu_to @ < do __lu_step end drop
+            while __lu_blocks @ da_len do __lu_close end
+            __lu_blocks @ da_free __lu_names @ da_free
+            __lu_of @ at __lu_from @ - 8 * + @ let want in
+                want if 16 da_new else 0 end let out in
+                    want if
+                        want 1 - __lu_text 58 _ll_cut nip let n in
+                            __lu_to @ __lu_from @ - for k in
+                                __lu_of @ k 8 * + @ want == if
+                                    __lu_from @ k + let i in
+                                        out f _ll_ftoks i 0 ll_tok i __lu_text drop c@ '&' == + da_push n da_push out!
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    __lu_of @ hfree
+                    out
                 end
             end
         end
@@ -2693,10 +2945,10 @@ word __ll_step
             end
             st @ ta @ tn @ strlist_push ret
         end
-        # (NAME! sets a let local: its cells taken)
-        tn @ 1 > if ta @ tn @ + 1 - c@ 33 == else 0 end if
-            locals @ ta @ tn @ 1 - strlist_has? if
-                st @ locals @ ta @ tn @ 1 - __ll_str_local? if 2 else 1 end __ll_pop not if 0 ret end
+        # (NAME! sets a let local, NAME+! adds to it: its cells taken)
+        ta @ tn @ ll_local_set for cut in
+            locals @ ta @ tn @ 1 - cut - strlist_has? if
+                st @ locals @ ta @ tn @ 1 - cut - __ll_str_local? if 2 else 1 end __ll_pop not if 0 ret end
                 st @ ret
             end
         end

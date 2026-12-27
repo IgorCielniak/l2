@@ -121,7 +121,8 @@ word __b-place
     let g in
         g __b-shown let c in
             c "op" __bg dup nil? if drop "" 0 else dup "file" __bg swap "line" __bg end let file line in
-                file nil? if "" file! end
+                # (without its folder: a program tells nothing of where it was built)
+                file nil? if "" else file "/" string-split list-last end file!
                 file "\t" string-append line int>string string-append "\t" string-append c "def" __bg ct-def-name string-append let key in
                     g "places" __bg let ps in
                         ps key map-get if ret end

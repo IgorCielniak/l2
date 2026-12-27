@@ -569,7 +569,7 @@ l2 migrate --write .    # written
 Each change is a rule (`--list-rules`), and each rule reads what the one before it left. `--rule NAME`
 runs only that one (again for more). What a rule cannot decide it lists and leaves. Give all files of
 the program at once: some rules look a name up in the file that defines it. The rules `elif`, `with`,
-`upto`, `range` and `short` run only when they are named: `elif` needs an l2s from before that change.
+`upto`, `range`, `short` and `add` run only when they are named: `elif` needs an l2s from before that change.
 
 ### `c@` and `c!` are `u8@` and `u8!`
 
@@ -671,6 +671,25 @@ same code:
   names its one result `flag`). `n if n 1 - else 0 end` is a value and stays. `-v` lists what stays.
 - A file that changes gets `import short_circuit.sl`. One that defines `if`, `end` or `swap` itself,
   or uses control.sl, stays as it is.
+
+### `V x+!` for `x V + x!`
+
+The rule `add` runs only when it is named, after `with` when both are:
+`l2 migrate --rule add --write .`
+
+| Before | After |
+|---|---|
+| `x V + x!`, `V x + x!` | `V x+!` |
+| `x 3 - x!` | `-3 x+!` |
+| `p.f@ V + p.f!` | `V p.f+!` |
+| `s.ptr 2 + s.ptr!` (`s:str`) | `2 s.ptr+!` |
+
+- `x` is a `let` name, `p.f` a field of the struct in one that says its kind. `V` is code that makes
+  one value and takes none, as for the rule `with`.
+- For a field, and where the address of `x` is taken, `V` may only have names, numbers and words that
+  compute: another word could change `x` before the sum is stored. Such a place is listed and left.
+- `x V - x!` with another `V` than a number stays.
+- Strings with L2 code and Markdown's `l2` blocks change too, and comments stay in their column.
 
 ## The REPL
 
@@ -1977,7 +1996,8 @@ analysis of the file and its imports):
   in);
 - `:rename NEW` renames the word at the cursor in every L2 buffer open (its uses,
   `&NAME`, its definition and its effect comment; one change in each), when the
-  file that defines it is one of them;
+  file that defines it is one of them; a local is renamed in its block alone (`n`, `n!`,
+  `n+!`, `&n`, `n.x@`), and `gr` finds it there;
 - `:fmt` formats the buffer as `l2 fmt` does (one change, for `u`);
 - `:asm [-ON] [WORD]` shows the word's machine code in a pane at the right (the
   compiler's `--emit-asm --annotate-asm` of the buffer's text, the word's size in

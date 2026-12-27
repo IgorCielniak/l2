@@ -2561,12 +2561,13 @@ word __lx_unit
 end
 
 #__lx_place [* | d:int] -> [* | at:int]
-# Where a word goes that stands before d: above its comment and the lines
-# of its modifiers.
+# Where a word goes that stands before d: above its effect, its comment and
+# the lines of its modifiers.
 word __lx_place
     let d in
         __lx_a @ __lx_n @ d 5 ll_def _ll_line_at drop
         let at in
+            __lx_a @ __lx_n @ at _ll_effect_above nip if __lx_a @ __lx_n @ rot _ll_line_at drop at! else drop end
             while at do
                 __lx_a @ __lx_n @ at 1 - _ll_line_at
                 let s e in

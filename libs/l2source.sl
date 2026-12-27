@@ -2143,7 +2143,9 @@ end
 word __ll_either
     let a an b bn in
         a an b bn streq if a an ret end
-        "|" a an str_cat "|" __ll_cat_on
+        # (a type without a name is `:TYPE`)
+        bn if b c@ ':' == if b 1 + b! bn 1 - bn! end end
+        "|" a an an if over c@ ':' == if swap 1 + swap 1 - end end str_cat "|" __ll_cat_on
         "|" b bn str_cat "|" __ll_cat_on
         let wa wn va vn in
             wa wn va vn index_of 0 >= wa wn str_free va vn str_free if a an ret end

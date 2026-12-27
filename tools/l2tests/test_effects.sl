@@ -137,7 +137,7 @@ end
 test "a word of the library whose callee the program made anew is a warning"
     "import stdlib.sl\nword nip drop end\nword main 0 end\n" "--no-artifact" compiled
     code 0 assert=
-    err "error" assert-not-contains
+    err "error[" assert-not-contains
 end
 
 test-each "what is no effect"

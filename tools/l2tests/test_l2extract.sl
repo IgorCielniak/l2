@@ -108,6 +108,21 @@ test "any code of the file: its lines, or places"
 end
 
 @timeout 300000
+test "the new word stands above the effect of the word it is taken from"
+    "p.sl" "import stdlib.sl
+
+# Doc of f.
+[a:int b:int -> int]
+word f
+    let a b in a b * 1 + end
+end
+word main 1 2 f puti 0 end
+" write-scratch 2drop
+    "p.sl 6:16-6:25 part --write" extract ok
+    "p.sl" read-scratch "import stdlib.sl\n\n[a:int b:int -> x:int]\nword part * 1 + end\n\n# Doc of f.\n[a:int b:int -> int]\nword f\n" assert-starts-with
+end
+
+@timeout 300000
 test "code with the name a match clause gives the value"
     "m.sl" "import stdlib.sl
 import match_name.sl

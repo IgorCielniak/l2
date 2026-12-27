@@ -2828,7 +2828,7 @@ word __do_set_buffer let k:MuxCall in k k 0 mux_word __buffer_set end end
 # (a new string).
 word __file_named
     let k:MuxCall given:str in
-        given "~/" starts_with? if "HOME" getenv drop given.ptr 2 + given.len 2 - path_join
+        given "~/" starts_with? if "HOME" getenv drop given.ptr 1 + given.len 1 - str_cat
         elif given "/" starts_with? k.cwd@ nip 0 == or if given str_copy
         else k.cwd@ given path_join end
     end

@@ -16971,28 +16971,44 @@ word hides-word?
     end
 end
 
+#hides-word-at [*] -> [* | addr:ptr]
+# Where the file read has the token, 0 when it is none of its text: what a macro
+# makes and a body read again as a text of its own are not, but the tokens of
+# the file that a defer written with ct-scope-on-exit gave are.
+word hides-word-at
+    file @ dup 0 == if ret end
+    let f:File in
+        tok @ f.start@ >= tok @ f.end@ < and if tok @ ret end
+        dfr-how @ 0 == if 0 ret end
+        tok @ ao-find dup 0 == if ret end
+        let r:Origin in r.kind@ 0 == if r.from@ TokenValue.at@ else 0 end end
+        let a in a f.start@ >= a f.end@ < and if a else 0 end end
+    end
+end
+
 #hides-word-check [*] -> [*]
 # -W local-hides-word, on by default: the token NAME! or NAME+! sets a local. A
 # word of that name is reported, one its file defines later by hides-word-late.
 # (That of a local c is also the byte store's older name, a word everywhere.)
 word hides-word-check
     ct-reread @ if ret end
-    # (what a macro makes, and a body read again as a text of its own, are none
-    # of the file's)
-    file @ dup if let f:File in tok @ f.start@ >= tok @ f.end@ < and end end not if ret end
-    tok-len @ 2 == tok @ c@ 'c' == and if ret end
-    tok @ tok-len @ find-name dup if file @ swap hides-word? end if
-        tok @ tok-len @ file @ tok-line @ tok-column hides-word-warn ret
-    end
-    hw-seen @ 0 == if 64 smap_new_borrowed hw-seen! 0 hw-first! 0 hw-last! end
-    hw-seen @ tok @ tok-len @ smap_has? if drop ret end
-    HidesPlace.size tok-len @ + halloc
-    let sm p:HidesPlace in
-        file @ p.file! tok-line @ p.line! tok-column p.column! tok-len @ p.name_len! 0 p.next!
-        tok @ p HidesPlace.size + tok-len @ copy-bytes
-        sm p HidesPlace.size + tok-len @ p smap_set drop
-        hw-last @ if hw-last @ p HidesPlace.next! else p hw-first! end
-        p hw-last!
+    hides-word-at dup 0 == if drop ret end
+    dup tok @ == if drop tok-line @ tok-column tok @ else dup file @ over file-line-of swap col-of rot end
+    let line column at in
+        tok-len @ 2 == tok @ c@ 'c' == and if ret end
+        tok @ tok-len @ find-name dup if file @ swap hides-word? end if
+            at tok-len @ file @ line column hides-word-warn ret
+        end
+        hw-seen @ 0 == if 64 smap_new_borrowed hw-seen! 0 hw-first! 0 hw-last! end
+        hw-seen @ tok @ tok-len @ smap_has? if drop ret end
+        HidesPlace.size tok-len @ + halloc
+        let sm p:HidesPlace in
+            file @ p.file! line p.line! column p.column! tok-len @ p.name_len! 0 p.next!
+            tok @ p HidesPlace.size + tok-len @ copy-bytes
+            sm p HidesPlace.size + tok-len @ p smap_set drop
+            hw-last @ if hw-last @ p HidesPlace.next! else p hw-first! end
+            p hw-last!
+        end
     end
 end
 

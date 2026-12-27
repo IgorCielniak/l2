@@ -1168,8 +1168,27 @@ ready is written here
   about to take a second lock is often made to wait until the others can go no further: locks taken
   in two orders are found within a few seeds.
 - `atomic_load`, `atomic_store` and `atomic_xchg` are always inlined and look like any other
-  instruction, so nothing changes there. Nor are two threads that change a variable with nothing
-  between them (`n @ 1 + n!`) taken apart; `--check-threads` finds those.
+  instruction, and so do loads and stores. A program built with `--check-threads=order` has a place
+  to change before each of them, so two threads that change a variable with nothing between them
+  are taken apart too:
+
+  ```
+  $ l2s inc.sl --check-threads=order --debug -o inc && l2 db inc
+  (l2db) record order 1:100
+  Recording starts when the program does
+  (l2db) run
+  The program is about to end with exit code 1: continue lets it, the recording ends with it
+  Order 4 stops here (4 tried); run takes it again
+  (l2db) last-write n
+  n is written here
+  (past 2) [thread 2] add at inc.sl:8
+  8           n!
+  ```
+
+  Here `n` ended as 1, not 2: `add` is `n @ 1 +` and, on the next line, `n!`, and thread 3 did all of
+  it between the two lines of thread 2. An order counts as wrong when the program says so: here
+  `main` ends with `n @ 2 !=`. The option checks nothing by itself; `--check-threads` alone finds
+  races without the bad luck, but not what comes of them.
 - The output of all runs is shown. A short run takes some tenth of a second.
 - A deadlock is told without a seed as well: every thread waits for a lock, a condition or
   another thread's end, without a time limit, and the program handles no timer's or child's

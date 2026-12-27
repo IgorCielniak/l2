@@ -85,6 +85,67 @@ word main
 end
 "
 
+# Two threads that change a variable with nothing between them.
+const LOST "global n
+word add drop
+    n @ 1 +
+    n!
+    0
+end
+word main
+    &add 0 thread_spawn &add 0 thread_spawn
+    thread_join drop thread_join drop
+    n @ 2 !=
+end
+"
+
+# A right program with all that orders threads: it ends with 0 in any order.
+const RIGHT "global m
+global m2
+global bell
+global rw
+global s
+global q
+global n
+global total
+global flag_
+global once_cell
+global made
+global lock_
+global in_lock
+word make 1 made+! end
+word locked m@ mutex_lock m2@ mutex_lock n @ 1 + n! m2@ mutex_unlock m@ mutex_unlock end
+word spin_locked
+    begin lock_ 1 atomic_xchg 0 == if break end thread_yield again
+    in_lock @ 1 + in_lock!
+    lock_ 0 atomic_store
+end
+word worker
+    let k in
+        once_cell &make quot once
+        3 for locked spin_locked end
+        rw@ rw_read_lock total @ drop rw@ rw_read_unlock
+        rw@ rw_write_lock total @ k + total! rw@ rw_write_unlock
+        s@ sem_wait n @ drop s@ sem_post
+        # (a flag that another thread sets, asked for again and again)
+        k 1 == if flag_ 1 atomic_store else begin flag_ atomic_load if break end thread_yield again end
+        m@ mutex_lock begin ready @ if break end bell@ m@ cond_wait again m@ mutex_unlock
+        q@ k chan_put drop
+    end
+    0
+end
+word main
+    mutex_new m! mutex_new m2! cond_new bell! rw_new rw! 1 sem_new s! 1 chan_new q!
+    &worker 1 thread_spawn &worker 2 thread_spawn &worker 3 thread_spawn
+    m@ mutex_lock 1 ready! bell@ cond_broadcast m@ mutex_unlock
+    0 3 for q@ chan_get drop + end
+    let a b d sum in
+        a thread_join drop b thread_join drop d thread_join drop
+        sum 6 != n @ 9 != or in_lock @ 9 != or total @ 6 != or made @ 1 != or
+    end
+end
+"
+
 #made [*, program | len] -> [*]
 word made let p n in HEAD p n str_cat "--debug" build end end
 
@@ -360,3 +421,52 @@ word timed let t in fut 128 fut i32@ t 0 0 syscall.futex end end
     1 answer "woken\n-110\nThe program is about to end with exit code 0" assert-contains
 end
 
+test-each "a lost update is found in a build with --check-threads=order, gone back in, and the same 100 times" ( "--debug" ) ( "" ) ( "-O3" )
+    let f fn in
+        HEAD LOST str_cat "--check-threads=order " f fn str_cat build
+        # (without the debugger it runs as ever)
+        "p" scratch-path cmd_new run code 0 assert=
+        1024 strbuf_new let script in
+            script "record order 1:60\nrun\nprint n\nlast-write n\nprint n\nrstepi\nrstepi\nprint n\n" strbuf_append
+            100 for "goto end\nprint n\nlast-write n\nprint n\n" strbuf_append end
+            "quit\n" strbuf_append script!
+            script strbuf_str l2db
+        end
+    end
+    1 answer "The program is about to end with exit code 1" assert-contains
+    2 answer "1\n" assert-str=
+    3 answer "n is written here\n" starts_with? 1 assert=
+    100 for i in
+        i 4 * 9 + answer "1\n" assert-str=
+        i 4 * 10 + answer 3 answer assert-str=
+        i 4 * 11 + answer 4 answer assert-str=
+    end
+end
+
+test-each "atomic_load, then atomic_store: another thread between them" ( "--debug" ) ( "-O3" )
+    let f fn in
+        HEAD "global count
+word add drop
+    count atomic_load 1 +
+    count swap atomic_store 0
+end
+word main
+    &add 0 thread_spawn &add 0 thread_spawn
+    thread_join drop thread_join drop
+    count atomic_load 2 !=
+end
+" str_cat "--check-threads=order " f fn str_cat build
+    end
+    "record order 1:60\nrun\nquit\n" l2db
+    1 answer "The program is about to end with exit code 1" assert-contains
+end
+
+test-each "a right program ends well in every order, whatever it was built with" ( "--debug" ) ( "-O2 --check-threads=order" )
+    let f fn in
+    HEAD RIGHT str_cat f fn build
+    "record order 1:25\nrun\nquit\n" l2db
+    1 answer "25 orders tried, 1 to 25: each ended with exit code 0\n" starts_with? 1 assert=
+    # (the build that finds more is told of, to those who have another one)
+    1 answer "(built with --check-threads=order, " contains? f fn "order" contains? not assert=
+    end
+end

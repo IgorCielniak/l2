@@ -295,6 +295,9 @@ endif
 ifdef __L2_CHECK_THREADS
     drop 1
 endif
+ifdef __L2_ORDER_THREADS
+    drop 1
+endif
 ifdef __L2_HEAP_PROFILE
     drop 1
 endif

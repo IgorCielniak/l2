@@ -161,7 +161,7 @@ end
 
 # (the options tools/matrix.sl has the corpus under)
 test-each "promises, trusts and stack-need hold under every option"
-    ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--check-memory --check-overflow" ) ( "--check-memory=full" ) ( "--check-threads" )
+    ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--check-memory --check-overflow" ) ( "--check-memory=full" ) ( "--check-threads" ) ( "--check-threads=order" )
     ( "--check-overflow --check-rstack" ) ( "-O3 --check-overflow --check-rstack" )
     ( "--debug" ) ( "--ct-run-main" ) ( "--script" ) ( "--leak-check" ) ( "-O3 --leak-check" )
     let a an in
@@ -173,7 +173,7 @@ test-each "promises, trusts and stack-need hold under every option"
 end
 
 test-each "in a build with more in it than the program's a promise is not looked at"
-    ( "--live" ) ( "--check-memory" ) ( "--check-memory=full" ) ( "--check-threads" ) ( "--heap-profile" )
+    ( "--live" ) ( "--check-memory" ) ( "--check-memory=full" ) ( "--check-threads" ) ( "--check-threads=order" ) ( "--heap-profile" )
     let a an in
         "good" "trust fib max-nested 2\nword a 3 fib puti cr end max-stack 1\nword main a stack-need a 100000 > puti drop drop 0 end\n"
         "-o good " a an str_cat compile-src

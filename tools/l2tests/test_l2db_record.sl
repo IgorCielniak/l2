@@ -714,3 +714,39 @@ test "what is refused, and what the past does not let one do"
     12 answer "the recording is given up\n" assert-contains
     13 answer "nothing is recorded" assert-contains
 end
+
+test "what pselect6, epoll_pwait2 and sched_getparam wrote is there in the past"
+    "import stdlib.sl
+import gvars.sl
+import linux.sl
+global b
+global ends
+global set
+word at 8 * b@ + end
+word main
+    256 alloc b! b@ 256 0 memset_bytes
+    ends syscall.pipe drop
+    ends 4 + i32@ \"x\" syscall.write drop
+    0 syscall.epoll_create1
+    let ep in
+        1 at 1 u32! 1 at 4 + 123456 u32!
+        ep 1 ends i32@ 1 at syscall.epoll_ctl drop
+        ep 2 at 1 0 0 0 syscall.epoll_pwait2 drop
+        2 at 4 + i32@ puti cr
+    end
+    # (the end that is written to is never ready to be read)
+    set 1 ends i32@ shl 1 ends 4 + i32@ shl bor !
+    5 at 7000 !
+    ends 4 + i32@ 1 + set 0 0 5 at 0 syscall.pselect6 drop
+    set @ 1 ends i32@ shl == puti 5 at @ 7000 < puti cr
+    7 at 77777 u32!
+    0 7 at syscall.sched_getparam drop
+    7 at i32@ puti cr
+    0
+end
+" "--debug" build
+    "record\nrun\ngoto start\ncontinue\nquit\n" l2db
+    1 answer "123456\n" starts_with? 1 assert=
+    1 answer "is about to end with exit code 0" assert-contains
+    3 answer "The present: " assert-contains
+end

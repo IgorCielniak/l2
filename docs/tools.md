@@ -1201,11 +1201,10 @@ What else is to be known:
   change, is held after 50 ms where it is, when another one can go on. That place cannot be
   found again by itself: a copy is made there, and what the thread did between its last system
   call and there cannot be gone back into.
-- What the kernel writes for a call that waits (`read`, `recv`, `accept`, `poll`, `epoll_wait`,
-  `wait4`, up to 1 MB) comes to its place when the thread goes on. For `readv`, `recvmsg`,
-  `recvmmsg`, `select`, `sigtimedwait`, `waitid`, larger reads and the word of a futex that hands its
-  owner on (`FUTEX_LOCK_PI`) it comes while others run: when they look at it before, the past may
-  differ.
+- What the kernel writes for a call that waits (`read`, `recvmsg`, `accept`, `poll`, `select`,
+  `waitid`, up to 1 MB and 40 buffers) comes to its place when the thread goes on. For larger reads
+  and the word of a futex that hands its owner on (`FUTEX_LOCK_PI`) it comes while others run: when
+  they look at it before, the past may differ.
 - The recording has to start before the second thread does.
 
 ### Every call of a word, `l2 trace`

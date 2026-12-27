@@ -75,8 +75,8 @@ struct Rt
     field nr 8                  # its number, and
     field sum 8                 # its arguments
     field slot 8                # its room in the program (0: none)
-    field moved 8               # how many of the call's arguments go there: 4 cells each, which (R_...),
-    field moves 96              # what it was, where the room is, how many bytes
+    field moved 8               # how many places the call writes go there (MOVES at most)
+    field moves 1600            # them: MOVE_CELLS each (rt-away)
     field rank 8                # with a seed: the one with the highest goes on
     field held 8                # ... how many locks it has (as its places say),
     field last 8                # ... the others go on as long as they can, until this many changes were made
@@ -1027,31 +1027,108 @@ word rt-waits?
     end
 end
 
-#rt-move [*, rt, reg, n | reads] -> [*]
-# What the kernel writes at that argument, n bytes, goes to the thread's room
-# (reads: it reads it first).
-word rt-move
-    let t:Rt r n reads in
-        r reg
-        let a in
-            a 0 == n 0 <= or t.moved@ 3 >= or if ret end
-            t.slot@
-            let at in
-                t.moved@ for i in t.moves.addr i 32 * + let m in m 16 + @ m 24 + @ + 15 + -16 band at! end end
-                at n + t.slot@ RT_SLOT + > if ret end
-                reads if
-                    n alloc
-                    let b in
-                        310 a b n rc-mem-move n == if 311 at b n rc-mem-move drop 1 else 0 end
-                        b n free
-                        not if ret end
-                    end
+# A place a waiting call writes: the argument that is its address (R_..., -1: none, a
+# pointer to it stands in another one), the address, where the room for it is (0:
+# there was none, the kernel writes to its place), its bytes, and how many of them
+# go to their place at the end.
+const MOVES 40
+const MOVE_CELLS 5
+const MV_NONE 0                 # only read by the kernel
+const MV_ALL 1                  # all, when the call went well
+const MV_ALWAYS 2               # in any case
+const MV_BROKEN 3               # all, when a signal ended it
+const MV_BYTES 4                # as many as the call's result (what is left of it after the places before)
+const MV_EVENTS 5               # so many times 12 bytes
+const MV_MESSAGE 6              # recvmmsg: a message's struct mmsghdr, whose length the places after it have
+
+#rt-move-at [*, rt | i] -> [* | m]
+word rt-move-at let t:Rt i in t.moves.addr i MOVE_CELLS 8 * * + end end
+
+#rt-away [*, rt, reg, address, at, n | how] -> [*]
+# One more place.
+word rt-away
+    let t:Rt r a at n how in
+        t.moved@ MOVES >= if ret end
+        t t.moved@ rt-move-at
+        let m in m r ! m 8 + a ! m 16 + at ! m 24 + n ! m 32 + how ! end
+        t.moved@ 1 + t.moved!
+    end
+end
+
+#rt-room [*, rt | n] -> [* | at]
+# Room for n bytes more (0: there is none).
+word rt-room
+    let t:Rt n in
+        t.slot@
+        let at in
+            t.moved@ for i in t i rt-move-at let m in m 16 + @ if m 16 + @ m 24 + @ + 15 + -16 band at max at! end end end
+            t.moved@ MOVES >= at n + t.slot@ RT_SLOT + > or if 0 else at end
+        end
+    end
+end
+
+#rt-moves-to [*, rt, reg, address, n | how] -> [* | at]
+# What the kernel writes at the address goes to the thread's room (0: not).
+# There is what the place has now, but where the kernel does not read it.
+word rt-moves-to
+    let t:Rt r a n how in
+        a 0 == n 0 <= or if 0 ret end
+        t n rt-room
+        let at in
+            at how MV_BYTES != and how MV_EVENTS != and if
+                n alloc
+                let b in
+                    310 a b n rc-mem-move n == if 311 at b n rc-mem-move n == else 0 end
+                    b n free
+                    not if 0 at! end
                 end
-                t.moves.addr t.moved@ 32 * +
-                let m in m r ! m 8 + a ! m 16 + at ! m 24 + n ! end
-                t.moved@ 1 + t.moved!
-                r at rc-reg!
             end
+            t r a at n how rt-away
+            at if r 0 >= if r at rc-reg! end end
+            at
+        end
+    end
+end
+
+#rt-move [*, rt, reg, n | how] -> [*]
+# The same for the place an argument is the address of.
+word rt-move let t:Rt r n how in t r r reg n how rt-moves-to drop end end
+
+#rt-ptr [*, rt, cell, n | how] -> [*]
+# The same for the place that an address in the room is of.
+word rt-ptr
+    let t:Rt c n how in
+        c 8 mem-load drop
+        let a in
+            t -1 a n how rt-moves-to
+            let at in at if c at poke end end
+        end
+    end
+end
+
+#rt-iov [*, rt, iov | n] -> [*]
+# For a list of buffers in the room.
+word rt-iov
+    let t:Rt v n in
+        n 1024 min for i in t v i 16 * + dup 8 + 8 mem-load drop MV_BYTES rt-ptr end
+    end
+end
+
+#rt-msg [*, rt, at | address] -> [*]
+# For a struct msghdr whose copy is in the room: what the kernel says in it, the
+# sender's address, the control data and the buffers.
+word rt-msg
+    let t:Rt h a in
+        t -1 a 8 + h 8 + 4 MV_ALL rt-away
+        t -1 a 40 + h 40 + 12 MV_ALL rt-away
+        t h h 8 + 4 mem-load drop MV_ALL rt-ptr
+        t h 32 + h 40 + 8 mem-load drop MV_ALL rt-ptr
+        h 24 + 8 mem-load drop 1024 min
+        let n in
+            t h 16 + n 16 * MV_NONE rt-ptr
+            # (its own buffers only when the list is in the room)
+            h 16 + 8 mem-load drop
+            let v in v t.slot@ >= v t.slot@ RT_SLOT + < and if t v n rt-iov end end
         end
     end
 end
@@ -1068,24 +1145,53 @@ word rt-moves
         let nr n in
             nr
             match
-                [0] => t R_RSI n 0 rt-move
+                [0] => t R_RSI n MV_BYTES rt-move
+                [19] => t R_RSI R_RSI reg n 0 max 1024 min 16 * MV_NONE rt-moves-to let v in v if t v n rt-iov end end
                 [45] =>
-                    t R_RSI n 0 rt-move
-                    R_R8 reg if t R_R8 R_R9 reg 4 mem-load drop 1 rt-move t R_R9 4 1 rt-move end
-                [43] => t R_RSI n 4 mem-load drop 1 rt-move t R_RDX 4 1 rt-move
-                [288] => t R_RSI n 4 mem-load drop 1 rt-move t R_RDX 4 1 rt-move
-                [7] => t R_RDI R_RSI reg 8 * 1 rt-move
-                [271] => t R_RDI R_RSI reg 8 * 1 rt-move
-                [35] => t R_RSI 16 1 rt-move
-                [230] => t R_R10 16 1 rt-move
-                [61] => t R_RSI 4 1 rt-move t R_R10 144 1 rt-move
-                [232] => t R_RSI n 12 * 0 rt-move
-                [281] => t R_RSI n 12 * 0 rt-move
-                [441] => t R_RSI n 12 * 0 rt-move
+                    t R_RSI n MV_BYTES rt-move
+                    R_R8 reg if t R_R8 R_R9 reg 4 mem-load drop MV_ALL rt-move t R_R9 4 MV_ALL rt-move end
+                [43] => t R_RSI n 4 mem-load drop MV_ALL rt-move t R_RDX 4 MV_ALL rt-move
+                [288] => t R_RSI n 4 mem-load drop MV_ALL rt-move t R_RDX 4 MV_ALL rt-move
+                [47] => R_RSI reg let a in t R_RSI a 56 MV_NONE rt-moves-to let h in h if t h a rt-msg end end end
+                [299] =>
+                    t R_R8 16 MV_ALWAYS rt-move
+                    R_RSI reg let a in
+                        n 0 max 1024 min
+                        let k in
+                            t R_RSI a k 64 * MV_NONE rt-moves-to
+                            let h in
+                                h if k for i in
+                                    t -1 a i 64 * + 56 + h i 64 * + 56 + 4 MV_MESSAGE rt-away
+                                    t h i 64 * + a i 64 * + rt-msg
+                                end end
+                            end
+                        end
+                    end
+                [7] => t R_RDI R_RSI reg 8 * MV_ALL rt-move
+                [271] => t R_RDI R_RSI reg 8 * MV_ALL rt-move t R_RDX 16 MV_ALWAYS rt-move
+                [23] => t rt-sets t R_R8 16 MV_ALWAYS rt-move
+                [270] => t rt-sets t R_R8 16 MV_ALWAYS rt-move
+                [35] => t R_RSI 16 MV_BROKEN rt-move
+                [230] => t R_R10 16 MV_BROKEN rt-move
+                [61] => t R_RSI 4 MV_ALL rt-move t R_R10 144 MV_ALL rt-move
+                [247] => t R_RDX 128 MV_ALWAYS rt-move t R_R8 144 MV_ALL rt-move
+                [128] => t R_RSI 128 MV_ALL rt-move
+                [232] => t R_RSI n 12 * MV_EVENTS rt-move
+                [281] => t R_RSI n 12 * MV_EVENTS rt-move
+                [441] => t R_RSI n 12 * MV_EVENTS rt-move
                 [_] =>
             end
         end
         t.moved@ if rc-regs! end
+    end
+end
+
+#rt-sets [* | rt] -> [*]
+# select's three sets of descriptors.
+word rt-sets
+    let t:Rt in
+        R_RDI reg 0 max 63 + 6 shr 8 *
+        let n in t R_RSI n MV_ALL rt-move t R_RDX n MV_ALL rt-move t R_R10 n MV_ALL rt-move end
     end
 end
 
@@ -1095,24 +1201,28 @@ end
 word rt-moved
     let t:Rt in
         t.moved@ not if ret end
-        R_RAX reg
-        let r in
+        R_RAX reg dup dup 0 >= 0
+        let r left well msgs in
             t.moved@ for i in
-                t.moves.addr i 32 * +
+                t i rt-move-at
                 let m in
-                    m @ m 8 + @ rc-reg!
-                    m 24 + @ t.nr@ match
-                        [0] => r min
-                        [45] => i 0 == if r min end
-                        [232] => r 12 * min
-                        [281] => r 12 * min
-                        [441] => r 12 * min
-                        [35] => r -4 != if drop 0 end
-                        [230] => r -4 != if drop 0 end
-                        [_] => r 0 < if drop 0 end
+                    m 24 + @
+                    m 32 + @
+                    match
+                        [MV_ALL] => well if else drop 0 end
+                        [MV_ALWAYS] =>
+                        [MV_BROKEN] => r -4 != if drop 0 end
+                        [MV_BYTES] => left 0 max min dup left swap - left! 
+                        [MV_EVENTS] => r 12 * min
+                        [MV_MESSAGE] =>
+                            r msgs > well! msgs 1 + msgs!
+                            well if m 16 + @ 4 mem-load drop else 0 end left!
+                            well not if drop 0 end
+                        [_] => drop 0
                     end
                     let n in
-                        n 0 > if
+                        m @ 0 >= if m @ m 8 + @ rc-reg! end
+                        n 0 > m 16 + @ 0 != and if
                             n alloc
                             let b in
                                 310 m 16 + @ b n rc-mem-move drop

@@ -942,6 +942,14 @@ word sys-outs
         nr 35 == if m b 16 out-add ret end
         nr 230 == if m d 16 out-add ret end
         nr 271 == if m a b 8 * out-add c 16 out-add ret end
+        # (select's time that is left, always; its sets)
+        nr 270 == if
+            m R_R8 reg 16 out-add m!
+            r 0 < if m ret end
+            a 0 max 63 + 6 shr 8 *
+            let n in m b n out-add c n out-add d n out-add end
+            ret
+        end
         r 0 < if m ret end
         nr
         match
@@ -971,6 +979,8 @@ word sys-outs
             [217] => m b r out-add
             [232] => m b r 12 * out-add
             [281] => m b r 12 * out-add
+            [441] => m b r 12 * out-add
+            [143] => m b 4 out-add
             [22] => m a 8 out-add
             [293] => m a 8 out-add
             [53] => m d 8 out-add

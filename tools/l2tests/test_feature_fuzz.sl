@@ -104,6 +104,12 @@ word failure
         end +s
         "\n(L2_FUZZ_SEED=" +s seed +n " L2_FUZZ_PROGRAMS=1 makes it again)\n--- the program, shrunk\n" +s
         ff-text +t
+        # (l2 reduce cuts further than the fuzzer's own shrinking)
+        "--- smaller (the program saved as p.sl): l2 reduce p.sl" +s
+        bad match
+            [BAD_BUILD | BAD_WARNING] => " " +s l ln +s " --error " +s l-why @ l-whyn @ +s
+            [_] => " --differs -O0 '" +s l ln +s "'" +s
+        end "\n" +s
         bad BAD_WARNING <= if "--- the compiler\n" +s err +s
         else
             "--- must print\n" +s ff-expected +t "--- printed (status " +s rc +n ")\n" +s out +s

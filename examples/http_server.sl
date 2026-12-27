@@ -29,7 +29,7 @@ import str.sl
 import strbuf.sl
 
 const DEFAULT_PORT 8080
-const BACKLOG 16
+const BACKLOG 4096
 const REQ_CAP 8192
 const SILENCE_MS 5000       # a client that sends nothing is given up
 

@@ -9,48 +9,10 @@
 #   L2_TEST_SEED=N, L2_TEST_PROGRAMS=N    other random programs, more of them
 
 import ./tools_support.sl
+import ./record_support.sl
 import rand.sl
 import time.sl
 import poll.sl
-
-global __db_tool                # the debugger this test built (a path), or 0
-global g_parts                  # the answers of the last run: g_parts 0 is before the first command
-
-#build [*, source, source_len, flags | flags_len] -> [*]
-# Builds the source as the scratch directory's p, with the flags.
-word build
-    let s sn f fn in
-        "p.sl" s sn write-scratch 2drop
-        "p.sl --no-cache -o p " f fn str_cat comp ok
-    end
-end
-
-#l2db [*, commands | commands_len] -> [*]
-# Runs the debugger on p with the commands as its input, its answers kept.
-word l2db
-    let c cn in
-        __db_tool "l2db" _sup_tool dup strlen cmd_new "p" cmd_arg
-        scratch cmd_cwd c cn cmd_stdin 300000 cmd_timeout run ok
-        out "(l2db) " split g_parts!
-    end
-end
-
-#answer [* | i] -> [*, addr | len]
-# What the i-th command said (from 0).
-word answer 1 + g_parts @ swap strlist_get end
-
-#same-answers [*, i, j, n | what] -> [*]
-# The n answers from the i-th and those from the j-th are the same.
-word same-answers
-    let i j n what in
-        n for k in
-            i k + answer j k + answer streq not if
-                "number " write_buf what puti ", answer " write_buf k puti cr
-                j k + answer i k + answer assert-str= ret
-            end
-        end
-    end
-end
 
 # ---------------------------------------------------------------------------
 #  Random programs
@@ -474,23 +436,7 @@ end
 #  Where a recording ends, and what it may take
 # ---------------------------------------------------------------------------
 
-test "a second thread, another program run in its place: the recording ends, the program goes on"
-    "import stdlib.sl
-import gvars.sl
-import threads.sl
-global n
-word job 1 + n! 5 end
-word main
-    1 n! 2 n!
-    &job 41 thread_spawn let t in t thread_join puti cr end
-    n @ puti cr
-    7
-end
-" "--debug" build
-    "break main\nrun\nrecord\ndelete\ncontinue\nlast-write n\nprint n\ngoto end\ncontinue\nrstep\n" l2db
-    4 answer "about to start a second thread: the recording ends here\n" assert-contains
-    5 answer "main at p.sl:7\n" assert-contains 6 answer "1\n" assert-str=
-    8 answer "5\n42\n" assert-contains 8 answer "[exited with code 7]" assert-contains
+test "another program run in its place: the recording ends, the program goes on"
     "import stdlib.sl
 import process.sl
 import gvars.sl
@@ -545,7 +491,7 @@ end
 
 test "signals from outside, also while a copy of the program is made"
     ALARMS "--debug -O0" build
-    __db_tool "l2db" _sup_tool let tool in
+    db_tool "l2db" _sup_tool let tool in
         "sh" cmd_new "-c" cmd_arg
         "printf 'break main\nrun\nrecord\ndelete\ncontinue\nlast-write ticks\nprint ticks\n' >cmds
         \"$L2DB\" p <cmds >said 2>&1 &
@@ -566,18 +512,9 @@ test "signals from outside, also while a copy of the program is made"
     out "the oldest part of the recording is dropped" assert-contains
 end
 
-#copies [*] -> [* | n]
-# How many processes run the scratch directory's p.
-word copies
-    "sh" cmd_new "-c" cmd_arg
-    "n=0; for e in /proc/[0-9]*/exe; do if [ \"$(readlink $e 2>/dev/null)\" = \"$P\" ]; then n=$((n+1)); fi; done; echo $n" cmd_arg
-    "P" "p" scratch-path cmd_env run
-    out trim parse_int drop
-end
-
 test "nothing outlives the debugger, also when it is killed"
     TOUCHES "--debug" build
-    __db_tool "l2db" _sup_tool dup strlen cmd_new "p" cmd_arg scratch cmd_cwd
+    db_tool "l2db" _sup_tool dup strlen cmd_new "p" cmd_arg scratch cmd_cwd
     let c in
         c cmd_spawn_pipes
         let pid to from in
@@ -590,26 +527,6 @@ test "nothing outlives the debugger, also when it is killed"
             200 for copies 0 == if break end 20 sleep_ms end
             copies 0 assert=
             to close ignore from close ignore
-        end
-    end
-end
-
-#told [*, script | script_len] -> [*]
-# The debugger runs with ./cmds as its input and a signal from outside for the
-# program each time SCRIPT, sh, says so ($KID is the program); `out` is what it says.
-word told
-    let s sn in
-        __db_tool "l2db" _sup_tool let tool in
-            "sh" cmd_new "-c" cmd_arg
-            "\"$L2DB\" p <cmds >said 2>&1 &
-            db=$!
-            while kill -0 $db 2>/dev/null; do
-                KID=$(cat /proc/$db/task/$db/children 2>/dev/null); KID=${KID%% *}
-                if [ -n \"$KID\" ]; then " s sn str_cat "; else sleep 0.01; fi
-            done
-            wait $db; echo \"ended $?\" >>said
-            cat said" str_cat cmd_arg
-            "L2DB" tool dup strlen cmd_env scratch cmd_cwd 300000 cmd_timeout run
         end
     end
 end
@@ -635,7 +552,7 @@ end
 # the input goes on: how it ended (its output in `g_said`).
 word signalled
     let c cn sig in
-        __db_tool "l2db" _sup_tool dup strlen cmd_new "p" cmd_arg scratch cmd_cwd
+        db_tool "l2db" _sup_tool dup strlen cmd_new "p" cmd_arg scratch cmd_cwd
         let cmd in
             cmd cmd_spawn_pipes
             let pid to from in

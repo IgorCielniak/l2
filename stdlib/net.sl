@@ -1,6 +1,6 @@
 # net - TCP and UDP sockets over IPv4 and IPv6 on raw Linux syscalls
 #
-#   INADDR_LOOPBACK 8080 16 tcp_listen     # fd, or a negative errno
+#   INADDR_LOOPBACK 8080 4096 tcp_listen     # fd, or a negative errno
 #   dup tcp_accept                         # a client's fd
 #   ... read / write_all on it ...
 #   sock_close
@@ -88,7 +88,9 @@ end
 
 #tcp_listen [*, ip:int, port:int | backlog:int] -> [* | fd:Fd] || [* | neg_errno:int]
 # A TCP socket listening on ip:port, with SO_REUSEADDR set so a restarted
-# server can bind the port again at once.
+# server can bind the port again at once.  backlog: how many clients may wait to
+# be accepted (at most /proc/sys/net/core/somaxconn, 4096).  One more has to try
+# again, a second later: a server takes 4096.
 word tcp_listen
     let ip port backlog in
         AF_INET SOCK_STREAM SOCK_CLOEXEC bor 0 syscall.socket

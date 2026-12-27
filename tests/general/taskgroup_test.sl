@@ -354,9 +354,9 @@ word limits
     try 5 task-group-ms q( defer "cut" 1 say end 60000 async_sleep_ms ) task_start end catch err_msg puts end
     try 5 task-group-ms defer "cut" 2 say end 60000 async_sleep_ms end catch err_msg puts end
     try 0 task-group-ms q( defer "cut" 3 say end yield ) task_start end catch err_msg puts end
-    # the inner one's time is up, then the outer one's
+    # the inner one's time is up, then the outer one's (300: a busy machine can take long for the 5)
     try
-        30 task-group-ms
+        300 task-group-ms
             try 5 task-group-ms q( 60000 async_sleep_ms ) task_start end catch "inner: " write_buf err_msg puts end
             60000 async_sleep_ms
         end

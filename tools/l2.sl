@@ -74,6 +74,8 @@ word usage
                                        --install makes it git's merge of *.sl in this repository
     l2 bisect GOOD [BAD] -- COMMAND    the commit that broke COMMAND, or made it slower (--time,
                                        --bench FILE.sl), looked for in a worktree of its own (--help)
+    l2 reduce FILE.sl -- COMMAND       the smallest program for which COMMAND still ends with 0; also
+                                       --error CODE, --crash, --hangs SECONDS, --differs -O0 -O3 (--help)
     l2 migrate --rule NAME PATH...     source written anew for a change of the language, as
                                        bytes: c@ and c! as u8@ and u8! (--write changes it)
     l2 extract --repeated FILE [N NAME]  the code that is in FILE several times; N of it made a
@@ -342,6 +344,10 @@ end
 # The strings of FROM added to the list.
 word append strlist_extend end
 
+#tool-source [*, name | name_len] -> [*, addr | len]
+# The name its source has in tools/, without the .sl.
+word tool-source 2dup "l2migrate" streq if 2drop "migrate" end end
+
 #tool [*, name | name_len] -> [*, addr, len | ok]
 # A tool written in L2 (tools/NAME.sl): installed in the tree (tools/NAME),
 # else build/NAME, built by l2s when it is missing or older than its
@@ -350,13 +356,13 @@ word tool
     let na nn in
         "tools/" na nn str_cat root-path
         2dup is_file? if 1 ret end
-        ".sl" str_cat
+        2drop "tools/" na nn tool-source str_cat ".sl" str_cat root-path
         "build/" na nn str_cat root-path
         let sa sn ba bn in
             sa sn file_mtime
             "libs" root-path newest max "stdlib" root-path newest max
             # (its parts beside it: l2db_record.sl)
-            "tools" root-path na nn "_" str_cat newest-of max
+            "tools" root-path na nn tool-source "_" str_cat newest-of max
             ba bn is_file? if
                 ba bn file_mtime <= if ba bn 1 ret end
             else
@@ -2023,6 +2029,8 @@ word cmd-dbview "l2dbview" cmd-tool end command "dbview"
 word cmd-mux "l2mux" cmd-tool end command "mux"
 word cmd-merge "l2merge" cmd-tool end command "merge"
 word cmd-bisect "l2bisect" cmd-tool end command "bisect"
+# (in l2's place: Ctrl-C and a signal are for it)
+word cmd-reduce "l2reduce" cmd-tool-exec end command "reduce"
 word cmd-upgrade "l2upgrade" cmd-tool end command "upgrade"
 
 #cmd-rewrite [* | args] -> [* | code]
@@ -2269,7 +2277,7 @@ word say-help
         ca cn command-find
         let fn found in
             found not if "l2 help: there is no command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2 ret end
-            "fmt docs merge migrate bisect upgrade find rewrite fuzz extract lev lsp editor trace top dbview mux doctor" ca cn one-of? if
+            "fmt docs merge migrate bisect reduce upgrade find rewrite fuzz extract lev lsp editor trace top dbview mux doctor" ca cn one-of? if
                 strlist_new "--help" strlist_push fn call ret
             end
         end

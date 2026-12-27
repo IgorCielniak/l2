@@ -172,7 +172,8 @@ word gen_new
         gen @ 128 + base @ GEN_GUARD_SIZE + !
         gen @ 136 + gen @ 8 + @ !
         gen @ 48 + base @ GEN_GUARD_SIZE 2 * + GEN_STACK_SIZE + GEN_RSTACK_SIZE + !
-        gen @ 72 + base @ GEN_BLOCK_SIZE + !
+        # (two empty cells above it, where a walk through the callers ends)
+        gen @ 72 + base @ GEN_BLOCK_SIZE + 16 - !
         gen @ 176 + &_gen_left !
         gen @ 160 + gen @ 192 + !
         gen @

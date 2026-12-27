@@ -177,7 +177,7 @@ word triple_plus swap 3 * + end
 word shout to_upper \"!\" str_cat end
 
 #total [*, addr:ptr | len:int] -> [* | sum:int]
-word total 0 let a n s in n for i in a i 8 * + @ s + s! end s end end
+word total 0 let a n s in n for i in a i 8 * + @ s+! end s end end
 
 #writes [* | n:int] -> [* | m:int]
 word writes \"HARM\" \"x\" file_write drop 7000 + end

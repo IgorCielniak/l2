@@ -34,6 +34,8 @@ import ./mux.sl
 import ./mux_format.sl
 import ./mux_copy.sl
 import ./mux_draw.sl
+import short_circuit.sl
+import is.sl
 
 # ---------------------------------------------------------------------------
 #  A call of a command
@@ -87,7 +89,7 @@ word mux_wait
                 w k.wait!
             end
         end
-        k.wait@ let w:MuxWait in w.holds@ 1 + w.holds! w end
+        k.wait@ let w:MuxWait in 1 w.holds+! w end
     end
 end
 
@@ -96,10 +98,10 @@ end
 word mux_wait_end
     let w:MuxWait text:str failed in
         w.out@ text strbuf_append w.out! failed if 1 w.failed! end
-        w.holds@ 1 - w.holds!
+        -1 w.holds+!
         w.holds@ if ret end
         w.done@ if w w.done@ call
-        elif w.m@ w.client@ mux_client_of let c_:MuxClient in c_ if c_ w.out@ strbuf_str mux_show_answer 1 else 0 end end if
+        elif w.m@ w.client@ mux_client_of let c_:MuxClient in c_ and-if c_ w.out@ strbuf_str mux_show_answer 1 end end if
         elif w.client@ 0 == w.failed@ or if w.m@ w.out@ strbuf_str mux_tell end
         w.out@ strbuf_free w hfree
     end
@@ -239,7 +241,7 @@ word __find_session
         end
         0 0 let found n in
             m.sessions@ da_len for i in
-                m i mux_session_at let s:MuxSession in s.name@ name starts_with? if s found! n 1 + n! end end
+                m i mux_session_at let s:MuxSession in s.name@ name starts_with? if s found! 1 n+! end end
             end
             n 1 == if found else 0 end as MuxSession
         end
@@ -308,7 +310,7 @@ end
 word mux_aim
     let k:MuxCall target:str what in
         target.len 0 == if
-            k.s@ if 1 else k "there is no session" mux_fail 0 end ret
+            k.s@ or-if k "there is no session" mux_fail 0 end ret
         end
         k.m@ let m:Mux in
             # a pane or a window by its own number
@@ -402,7 +404,7 @@ word mux_command_named
                 _mux_commands @ i da_get as MuxCommand let q:MuxCommand in
                     q.name@ name streq q.short@ name streq or if q ret end
                     # (a script's own only by the whole name: the others keep their short ones)
-                    q.script@ 0 == q.name@ name starts_with? and if q found! n 1 + n! end
+                    q.script@ 0 == q.name@ name starts_with? and if q found! 1 n+! end
                 end
             end
             n 1 == if found else 0 end as MuxCommand
@@ -426,25 +428,25 @@ word mux_split_words
                     quote if
                         ch quote == if 0 quote!
                         elif ch '\\' == quote '"' == and i 1 + text.len < and if
-                            i 1 + i! text.ptr i + u8@ let e in
+                            1 i+! text.ptr i + u8@ let e in
                                 sb e match ['n'] => '\n' ['e'] => 27 ['t'] => 9 [_] => e end strbuf_append_char sb!
                             end
                         else sb ch strbuf_append_char sb! end
-                    elif ch '"' == ch '\'' == or if ch quote! 1 in_word!
+                    elif ch is? ['"' | '\''] if ch quote! 1 in_word!
                     elif ch '\\' == i 1 + text.len < and if
-                        i 1 + i!
+                        1 i+!
                         # (a line goes on after a backslash)
                         text.ptr i + u8@ '\n' != if sb text.ptr i + u8@ strbuf_append_char sb! 1 in_word! end
-                    elif ch ' ' == ch 9 == or ch '\n' == or ch ';' == or if
+                    elif ch is? [' ' | 9 | '\n' | ';'] if
                         in_word if l sb strbuf_str str_copy strlist_push l! sb strbuf_reset drop 0 in_word! end
-                        ch '\n' == ch ';' == or if i 1 + i! break end
+                        ch is? ['\n' | ';'] if 1 i+! break end
                     # (#{...} begins no comment)
                     elif ch '#' == in_word not and text i 1 + __byte_at '{' != and if
-                        while i text.len < if text.ptr i + u8@ '\n' != else 0 end do i 1 + i! end
-                        i 1 + i! break
+                        while i text.len < and-if text.ptr i + u8@ '\n' != end do 1 i+! end
+                        1 i+! break
                     else sb ch strbuf_append_char sb! 1 in_word! end
                 end
-                i 1 + i!
+                1 i+!
             again
             in_word if l sb strbuf_str str_copy strlist_push l! end
             sb strbuf_free
@@ -468,7 +470,7 @@ word __options
                 k.words@ k.first@ strlist_get let s:str in
                     s.len 2 < if break end
                     s.ptr u8@ '-' != if break end
-                    s "--" streq if k.first@ 1 + k.first! break end
+                    s "--" streq if 1 k.first+! break end
                     # (-5 is a number, unless the command has such an option)
                     s.ptr 1 + u8@ is_digit? if q.opts@ s.ptr 1 + u8@ index_of_byte 0 < if break end end
                     1 let i in
@@ -480,11 +482,11 @@ word __options
                                         0 ret
                                     end
                                     q.opts@ let opts:str in
-                                        at 1 + opts.len < if opts.ptr at + 1 + u8@ ':' == else 0 end if
+                                        at 1 + opts.len < and-if opts.ptr at + 1 + u8@ ':' == end if
                                             i 1 + s.len < if
                                                 ch s.ptr i + 1 + k.opts![]
                                             else
-                                                k.first@ 1 + k.first!
+                                                1 k.first+!
                                                 k.first@ k.words@ strlist_len >= if k "an option needs a value" mux_fail 0 ret end
                                                 ch k.words@ k.first@ strlist_get drop k.opts![]
                                             end
@@ -494,11 +496,11 @@ word __options
                                     ch 1 as ptr k.opts![]
                                 end
                             end
-                            i 1 + i!
+                            1 i+!
                         end
                     end
                 end
-                k.first@ 1 + k.first!
+                1 k.first+!
             again
             k mux_words let n in
                 n q.least@ < q.most@ 0 >= n q.most@ > and or if
@@ -552,13 +554,13 @@ end
 word mux_run_in
     let k:MuxCall text:str in
         k.deep@ 20 > if k "commands call each other without end" mux_fail ret end
-        k.deep@ 1 + k.deep!
+        1 k.deep+!
         k.words@ k.first@ k.command@ let words first command in
             begin
                 text.len 0 == k.failed@ or if break end
                 text mux_split_words let l rest:str ok in
                     # (code is no words: the line as it was typed)
-                    l strlist_len 1 > if l 0 strlist_get "l2" streq k.shell@ k.file@ not and not and else 0 end if
+                    l strlist_len 1 > and-if l 0 strlist_get "l2" streq k.shell@ k.file@ not and not and end if
                         text l __code_line rest! 1 ok!
                     end
                     rest text!
@@ -577,7 +579,7 @@ word mux_run_in
             again
             words k.words! first k.first! command k.command!
         end
-        k.deep@ 1 - k.deep!
+        -1 k.deep+!
     end
 end
 
@@ -877,7 +879,7 @@ word __bind_lines
         text '\n' split_char let l in
             l strlist_len for i in
                 l i strlist_get ' ' str_cut drop let name:str command:str in
-                    name.len 1 > if name.ptr u8@ '*' == else 0 end let repeat in
+                    name.len 1 > and-if name.ptr u8@ '*' == end let repeat in
                         repeat if name.ptr 1 + name.len 1 - name! end
                         name mux_key_parse let key in
                             key 0 == if "mux: no key " name str_cat die end
@@ -915,7 +917,7 @@ word mux_undo_all
                             end
                             u.table@ str_free u.before@ str_free u.after@ str_free u hfree
                             l i da_remove drop l!
-                        else i 1 + i! end
+                        else 1 i+! end
                     end
                 end
             end
@@ -1033,9 +1035,9 @@ end
 #__key_prompt [*, c:MuxClient | key:int] -> [*]
 word __key_prompt
     let c_:MuxClient key in
-        key 3 == key 7 == or if c_ mux_over_end ret end
+        key is? [3 | 7] if c_ mux_over_end ret end
         # (Emacs's keys in a search: the next one)
-        c_.kind@ MuxPrompt.running == key 19 == key 18 == or and if
+        c_.kind@ MuxPrompt.running == key is? [19 | 18] and if
             c_.m@ c_ key 19 == if "send-keys -X search-forward" else "send-keys -X search-backward" end mux_run ret
         end
         c_.input@ key match [8] => TUI_KEY_BACKSPACE [10] => TUI_KEY_ENTER [_] => key end tui_input_key match
@@ -1124,10 +1126,10 @@ word __tree_key
     let c_:MuxClient key in
         c_.list@ strlist_len c_ mux_view_rows let n rows in
             key match
-                [TUI_KEY_UP | 'k' | 16] => c_.at@ 1 - c_.at!
-                [TUI_KEY_DOWN | 'j' | 14] => c_.at@ 1 + c_.at!
+                [TUI_KEY_UP | 'k' | 16] => -1 c_.at+!
+                [TUI_KEY_DOWN | 'j' | 14] => 1 c_.at+!
                 [TUI_KEY_PGUP | 2] => c_.at@ rows - c_.at!
-                [TUI_KEY_PGDN | 6] => c_.at@ rows + c_.at!
+                [TUI_KEY_PGDN | 6] => rows c_.at+!
                 [TUI_KEY_HOME | 'g'] => 0 c_.at!
                 [TUI_KEY_END | 'G'] => n c_.at!
                 ['q' | TUI_KEY_ESC | 3] => c_ mux_over_end ret
@@ -1142,7 +1144,7 @@ word __tree_key
                     ret
                 [_] =>
                     -1 let at in
-                        key '0' >= key '9' <= and if key '0' - at! end
+                        key is? ['0'..'9'] if key '0' - at! end
                         key TUI_MOD_ALT band if key 255 band 'a' - 10 + at! at 10 < at 35 > or if -1 at! end end
                         at 0 >= at n < and if at c_.at! TUI_KEY_ENTER key! end
                     end
@@ -1227,10 +1229,10 @@ word __help_key
     let c_:MuxClient key in
         c_.text@ '\n' count_byte 1 + c_ mux_view_rows - 0 max c_ mux_view_rows let last rows in
             key match
-                [TUI_KEY_UP | 'k'] => c_.scroll@ 1 - c_.scroll!
-                [TUI_KEY_DOWN | 'j' | TUI_KEY_ENTER] => c_.scroll@ 1 + c_.scroll!
+                [TUI_KEY_UP | 'k'] => -1 c_.scroll+!
+                [TUI_KEY_DOWN | 'j' | TUI_KEY_ENTER] => 1 c_.scroll+!
                 [TUI_KEY_PGUP | 'b'] => c_.scroll@ rows - c_.scroll!
-                [TUI_KEY_PGDN | ' '] => c_.scroll@ rows + c_.scroll!
+                [TUI_KEY_PGDN | ' '] => rows c_.scroll+!
                 [TUI_KEY_HOME | 'g'] => 0 c_.scroll!
                 [TUI_KEY_END | 'G'] => last c_.scroll!
                 [_] => c_ mux_over_end ret
@@ -1260,7 +1262,7 @@ word mux_key
                 [MuxOver.prompt] => c_ key __key_prompt ret
                 [MuxOver.confirm] =>
                     c_ mux_over_end
-                    key 'y' == key 'Y' == or if
+                    key is? ['y' | 'Y'] if
                         c_.command@ str_copy let text:str in m c_ text mux_run text str_free end
                     end
                     ret
@@ -1269,7 +1271,7 @@ word mux_key
                 [MuxOver.menu] => c_ key __menu_key ret
                 [MuxOver.numbers] =>
                     c_ mux_over_end
-                    key '0' >= key '9' <= and if
+                    key is? ['0'..'9'] if
                         "select-pane -t :." key '0' - int>str str_cat let text:str in m c_ text mux_run text str_free end
                         ret
                     end
@@ -1286,7 +1288,7 @@ word mux_key
                                     # (after a key that repeats any other is a plain one)
                                     c_.repeat_until@ 0 == if ret end
                                     0 c_.repeat_until!
-                                else c_.repeat_until@ 0 != b.repeat@ not and if 0 c_.repeat_until! else "prefix" table! end end
+                                elif c_.repeat_until@ 0 != b.repeat@ not and if 0 c_.repeat_until! else "prefix" table! end
                             end
                         end
                         table "root" streq if
@@ -1320,7 +1322,7 @@ word __pasted
         c_.over@ MuxOver.prompt == if
             0 let i in
                 while i s.len < do
-                    s.ptr i + s.len i - utf8_decode let cp used in cp 32 >= if c_.input@ cp tui_input_key drop end i used + i! end
+                    s.ptr i + s.len i - utf8_decode let cp used in cp 32 >= if c_.input@ cp tui_input_key drop end used i+! end
                 end
             end
             c_ __typed ret
@@ -1353,7 +1355,7 @@ end
 word __tail_of
     let s:str end_:str in
         s.len end_.len 1 - min let n in
-            while n 0 > if s.ptr s.len + n - n end_.ptr n streq not else 0 end do n 1 - n! end
+            while n 0 > and-if s.ptr s.len + n - n end_.ptr n streq not end do -1 n+! end
             n
         end
     end
@@ -1411,7 +1413,7 @@ word __take_input
                     c_.paste@ if
                         s "\e[201~" index_of let at in
                             at 0 >= if
-                                c_ s.ptr at __pasted c_ 0 __paste_edge used at + 6 + used!
+                                c_ s.ptr at __pasted c_ 0 __paste_edge at 6 + used+!
                             else
                                 end_ if 0 else s "\e[201~" __tail_of end let keep in
                                     c_ s.ptr s.len keep - __pasted
@@ -1423,7 +1425,7 @@ word __take_input
                     else
                         s end_ mux_token let n in
                             n 0 == if break end
-                            used n + used!
+                            n used+!
                             # (the buffer may move while the key is seen to)
                             s.ptr n str_copy let one:str in c_ one __token one str_free end
                             # (the client may have gone by that)
@@ -1569,7 +1571,7 @@ word __mouse_drag
     let c_:MuxClient w:MuxWindow r k in
         c_.drag_node@ as MuxNode let n:MuxNode in
             # (the layout may be another one since it was pressed)
-            n w.root@ __node_in? if c_.drag_kid@ n mux_kids 1 - < w.zoom@ not and else 0 end if
+            n w.root@ __node_in? and-if c_.drag_kid@ n mux_kids 1 - < w.zoom@ not and end if
                 n c_.drag_kid@ mux_kid let kid:MuxNode in
                     n.kind@ MUX_ROWS == if r kid.row@ kid.rows@ + - else k kid.col@ kid.cols@ + - end let by in
                         by if n c_.drag_kid@ by mux_border_move if w mux_arrange end end
@@ -2168,7 +2170,7 @@ word __do_kill_session
         k MuxWhat.session mux_aimed not if ret end
         k.m@ k.s@ let m:Mux s:MuxSession in
             k 'a' mux_opt? if
-                0 let i in while i m.sessions@ da_len < do m i mux_session_at s == if i 1 + i! else m i mux_session_at mux_session_close end end end
+                0 let i in while i m.sessions@ da_len < do m i mux_session_at s == if 1 i+! else m i mux_session_at mux_session_close end end end
             else s mux_session_close end
         end
     end
@@ -2281,7 +2283,7 @@ word __do_kill_window
         k MuxWhat.window mux_aimed not if ret end
         k 'a' mux_opt? if
             k.s@ k.w@ let s:MuxSession w:MuxWindow in
-                0 let i in while i s.windows@ da_len < do s i mux_window_at w == if i 1 + i! else s i mux_window_at mux_window_close end end end
+                0 let i in while i s.windows@ da_len < do s i mux_window_at w == if 1 i+! else s i mux_window_at mux_window_close end end end
             end
         else k.w@ mux_window_close end
     end
@@ -2436,7 +2438,7 @@ word __do_split_window
         k __start_dir k 0 __command_of k.w@ k.p@ let dir:str command:str w:MuxWindow p:MuxPane in
             k 'h' mux_opt? if MUX_COLUMNS else MUX_ROWS end let kind in
                 w 0 mux_zoom
-                k k 'f' mux_opt? if kind MUX_ROWS == if w.rows@ else w.cols@ end else kind MUX_ROWS == if p.rows@ else p.cols@ end end __size_opt let size in
+                k k 'f' mux_opt? if kind MUX_ROWS == if w.rows@ else w.cols@ end elif kind MUX_ROWS == if p.rows@ else p.cols@ end __size_opt let size in
                     w k 'f' mux_opt? if 0 as MuxPane else p end kind size k 'b' mux_opt? command dir mux_pane_split let new:MuxPane in
                         dir str_free command str_free
                         new 0 == if k "there is no room for another pane" mux_fail ret end
@@ -2457,7 +2459,7 @@ word __do_kill_pane
         k MuxWhat.pane mux_aimed not if ret end
         k 'a' mux_opt? if
             k.w@ k.p@ let w:MuxWindow p:MuxPane in
-                0 let i in while i w.panes@ da_len < do w i mux_pane_at p == if i 1 + i! else w i mux_pane_at mux_pane_close end end end
+                0 let i in while i w.panes@ da_len < do w i mux_pane_at p == if 1 i+! else w i mux_pane_at mux_pane_close end end end
             end
         else k.p@ mux_pane_close end
         k __fits
@@ -2754,7 +2756,7 @@ word __do_capture_pane
             k 'S' 0 __line_opt k 'E' p.rows@ 1 - __line_opt let from to in
                 1024 strbuf_new to from - 1 + 0 max for i in
                     p from i + k 'e' mux_opt? mux_append_line
-                    k 'J' mux_opt? if p from i + mux_line_goes_on? else 0 end not if '\n' strbuf_append_char end
+                    k 'J' mux_opt? and-if p from i + mux_line_goes_on? end not if '\n' strbuf_append_char end
                 end let sb in
                     k 'p' mux_opt? if k.out@ sb strbuf_str strbuf_append k.out!
                     else k.m@ sb strbuf_str mux_buffer_add end
@@ -2936,14 +2938,14 @@ word __do_display_menu
                 while i k mux_words < do
                     k i mux_word nip 0 == if
                         "" "" ""
-                        i 1 + i!
+                        1 i+!
                     else
                         i 3 + k mux_words > if c_ __tree_clear k "each thing of a menu has a name, a key and a command" mux_fail ret end
                         k i 1 + mux_word let key:str in
                             key.len key mux_key_parse 0 == and if c_ __tree_clear "there is no key " key str_cat let t:str in k t mux_fail t str_free end ret end
                         end
                         k i mux_word k i 1 + mux_word k i 2 + mux_word
-                        i 3 + i!
+                        3 i+!
                     end let name:str key:str command:str in
                         k name mux_format_for k command mux_format_for let shown:str text:str in
                             c_.list@ shown strlist_push key str_copy strlist_push text strlist_push c_.list!
@@ -3125,7 +3127,7 @@ word __do_unbind_key
                 0 let i in
                     while i m.tables@ da_len < do
                         m.tables@ i da_get as MuxBinding let b:MuxBinding in
-                            b.table@ k __table_opt streq if m b.table@ b.key@ mux_unbind else i 1 + i! end
+                            b.table@ k __table_opt streq if m b.table@ b.key@ mux_unbind else 1 i+! end
                         end
                     end
                 end
@@ -3183,7 +3185,7 @@ end
 word __append_short
     let sb path:str in
         "HOME" getenv let home:str has in
-            has home.len 1 > and if path home starts_with? path.len home.len > and else 0 end if path.ptr home.len + u8@ '/' == else 0 end if
+            has home.len 1 > and and-if path home starts_with? path.len home.len > and end and-if path.ptr home.len + u8@ '/' == end if
                 sb '~' strbuf_append_char path.ptr home.len + path.len home.len - strbuf_append
             else sb path strbuf_append end
         end
@@ -3226,7 +3228,7 @@ word mux_source
                                 end
                             end
                             k.out@ strbuf_reset drop
-                            line rest.ptr rest.len more.len - '\n' count_byte + line!
+                            rest.ptr rest.len more.len - '\n' count_byte line+!
                             more rest!
                         end
                     again

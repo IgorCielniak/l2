@@ -42,6 +42,8 @@ import strbuf.sl
 import dyn_arr.sl
 import float.sl
 import effect_items.sl
+import short_circuit.sl
+import is.sl
 
 const VAL_INT 1
 const VAL_FLOAT 2
@@ -162,7 +164,7 @@ word vals_bits VAL_BITS __vl_add let vs:Vals t:ValPart in vs.options@ da_len t.o
 word vals_option
     let vs:Vals v n nn in
         vs.options@ v da_push n da_push nn da_push vs.options!
-        vs vs vals_len 1 - vals_part let t:ValPart in t.nopts@ 1 + t.nopts! end
+        vs vs vals_len 1 - vals_part let t:ValPart in 1 t.nopts+! end
         vs
     end
 end
@@ -307,7 +309,7 @@ word vals_bytes_at
 end
 
 #__vl_textual? [* | part:ValPart] -> [* | flag:flag]
-word __vl_textual? ValPart.kind@ dup VAL_TEXT == over VAL_BYTES == or swap VAL_FD == or end
+word __vl_textual? ValPart.kind@ is? [VAL_TEXT | VAL_BYTES | VAL_FD] end
 
 #vals_copy [*, vs:Vals, to:ptr | from:ptr] -> [*]
 # The case FROM in the room of another one.
@@ -336,7 +338,7 @@ word vals_there?
                     c o _vals_cell @ let v in
                         vs o vals_part ValPart.may_nil@ if
                             v 0 == if 0 ret end
-                            v 1 - v!
+                            -1 v+!
                         end
                         t.of_case@ dup 0 < swap v == or not if 0 ret end
                     end
@@ -476,20 +478,20 @@ word __vl_write
             rng 10 __vl_odds want 32 >= and if
                 vs rng to want __vl_piece n!
                 n 0 == if to 'a' u8! 1 n! end
-                while n want < do to n + to u8@ u8! to 1 + to! want 1 - want! room 1 - room! end
+                while n want < do to n + to u8@ u8! 1 to+! -1 want+! -1 room+! end
                 n ret
             end
             rng 4 __vl_odds if want for i in to i + rng rng_next u8! end want ret end
             # (of the characters and numbers the program compares with)
-            vs.numbers@ da_len if rng 4 __vl_odds else 0 end if
+            vs.numbers@ da_len and-if rng 4 __vl_odds end if
                 want for i in to i + vs.numbers@ rng __vl_known da_get u8! end want ret
             end
             begin
                 n want >= if want ret end
                 want n - 32 < if
-                    while n want < do to n + rng 32 126 rng_range u8! n 1 + n! end want ret
+                    while n want < do to n + rng 32 126 rng_range u8! 1 n+! end want ret
                 end
-                n vs rng to n + want n - __vl_piece + n!
+                vs rng to n + want n - __vl_piece n+!
                 rng 8 __vl_odds if n ret end
             again
         end
@@ -580,7 +582,7 @@ word __vl_edit
                     64 halloc let b in
                         vs rng b 64 __vl_piece room n - min let k in
                             rng 3 __vl_odds if k n at - min k! else
-                                a at + k + a at + n at - memmove n k + n!
+                                a at + k + a at + n at - memmove k n+!
                             end
                             a at + b k memcpy 2drop
                         end
@@ -621,7 +623,7 @@ word vals_mutate
                 # (one that is used, when it is easily found)
                 4 for vs cs i vals_there? if break end rng vs vals_len rng_below i! end
                 vs i vals_part cs i _vals_cell let t:ValPart p in
-                    t.kind@ VAL_TEXT == t.kind@ VAL_FD == or if
+                    t.kind@ is? [VAL_TEXT | VAL_FD] if
                         rng 32 __vl_odds if
                             vs cs rng i __vl_draw_part
                         else
@@ -665,7 +667,7 @@ word _vals_map
         __VL_PAGE
         vs vals_len for i in
             vs i vals_part let t:ValPart in
-                t.kind@ VAL_TEXT == t.kind@ VAL_STRUCT == or if
+                t.kind@ is? [VAL_TEXT | VAL_STRUCT] if
                     # (the canary before it too)
                     t.room@ 16 + __VL_PAGE 1 - + __VL_PAGE / __VL_PAGE * + dup as ptr t.slot!
                     __VL_PAGE +
@@ -737,7 +739,7 @@ word vals_place
         vs vals_len for i in
             vs i vals_part c i _vals_cell @ let t:ValPart v in
                 0 t.at!
-                t.kind@ VAL_TEXT == t.kind@ VAL_STRUCT == or if vs c i vals_there? else 0 end if
+                t.kind@ is? [VAL_TEXT | VAL_STRUCT] and-if vs c i vals_there? end if
                     t.kind@ VAL_TEXT == if t.slot@ v - t.at!
                     elif t.may_nil@ v 0 == and not if t.slot@ t.room@ 7 + -8 band - t.at! end
                 end
@@ -775,8 +777,8 @@ word vals_build
                             [_] => vs c i vals_value x!
                         end
                         t.owner@ 0 < if
-                            args x ! args 8 + args!
-                            t.kind@ VAL_TEXT == if args xn ! args 8 + args! end
+                            args x ! 8 args+!
+                            t.kind@ VAL_TEXT == if args xn ! 8 args+! end
                         else
                             vs t.owner@ vals_part ValPart.at@ let base in
                                 base t.offset@ + t.width@ x __vl_store
@@ -874,7 +876,7 @@ end
 # else it is made as that one again.
 word __vl_try
     let s:__VlShrink in
-        s.tries@ 1 + s.tries!
+        1 s.tries+!
         s.cand@ s.fails@ call if
             s.vs@ s.best@ s.cand@ vals_copy 1
         else
@@ -917,7 +919,7 @@ word __vl_shrink_text
                                 p dup @ gone - !
                             end
                         end
-                        s __vl_try if 1 better! else at k + at! end
+                        s __vl_try if 1 better! else k at+! end
                     end
                 end
                 k 1 > if k 2 / else 0 end k!
@@ -944,7 +946,7 @@ word __vl_shrink_part
         let t:ValPart v p in
             s.vs@ s.best@ i vals_there? not if 0 ret end
             t.kind@ VAL_INT == if s i 0 t.lo@ t.hi@ clamp __vl_shrink_int ret end
-            t.kind@ VAL_TEXT == t.kind@ VAL_FD == or if s i __vl_shrink_text ret end
+            t.kind@ is? [VAL_TEXT | VAL_FD] if s i __vl_shrink_text ret end
             t.kind@ VAL_BYTES == if
                 s.vs@ s.best@ i vals_bytes_at 0 let a n better in
                     s.vs@ s.cand@ i vals_bytes_at memzero
@@ -997,7 +999,7 @@ end
 word vals_memory?
     let vs:Vals in
         vs vals_len for i in
-            vs i vals_part ValPart.kind@ dup VAL_TEXT == over VAL_BYTES == or swap VAL_STRUCT == or if 1 ret end
+            vs i vals_part ValPart.kind@ is? [VAL_TEXT | VAL_BYTES | VAL_STRUCT] if 1 ret end
         end
         0
     end
@@ -1095,7 +1097,7 @@ word __vl_value_text
                 [_] =>
                     sb vs c i vals_bytes_at vals_quote
                     t.edge@ if " edge_copy" strbuf_append ret end
-                    t.kind@ VAL_TEXT == if vs c i vals_changed? else 0 end if " str_copy" strbuf_append end
+                    t.kind@ VAL_TEXT == and-if vs c i vals_changed? end if " str_copy" strbuf_append end
             end
         end
     end
@@ -1118,7 +1120,7 @@ end
 word __vl_zero?
     let vs:Vals c i in
         vs i vals_part ValPart.kind@ let k in
-            k VAL_TEXT == k VAL_FD == or if 0 ret end
+            k is? [VAL_TEXT | VAL_FD] if 0 ret end
             k VAL_BYTES == if 0 vs c i vals_bytes_at let a n in n for j in a j + u8@ bor end end 0 == ret end
             k VAL_STRUCT == if vs c i __vl_shown? not ret end
             vs c i vals_value 0 ==
@@ -1186,7 +1188,7 @@ word vals_source
                             sb __vl_break swap let k in t __vl_name " " strbuf_append k strbuf_append_int " !" strbuf_append drop end
                         else drop end
                     end
-                    t.owner@ 0 >= if vs c i vals_there? else 0 end if vs c i __vl_zero? not else 0 end if
+                    t.owner@ 0 >= and-if vs c i vals_there? end and-if vs c i __vl_zero? not end if
                         sb __vl_break vs c i __vl_field_text drop
                     end
                 end
@@ -1219,8 +1221,8 @@ word vals_show
                 vs i vals_part 0 0 let t:ValPart p x in
                     0 t.at!
                     t.owner@ 0 < if
-                        cells p! cells 8 + cells!
-                        t.kind@ VAL_TEXT == if cells 8 + cells! end
+                        cells p! 8 cells+!
+                        t.kind@ VAL_TEXT == if 8 cells+! end
                     else
                         vs t.owner@ vals_part let o:ValPart in
                             o.at@ 0 == if continue end
@@ -1546,7 +1548,7 @@ word __vl-fields
                         f "open?" map-get not if drop 0 end if
                             # (nothing says how many there are)
                             c "lenient" _vals-get not if c n "an array of open length" __vl-refuse end
-                            i 1 + i! continue
+                            1 i+! continue
                         end
                         # (an address and a length)
                         count 0 < i 1 + fs list-length < and if
@@ -1558,7 +1560,7 @@ word __vl-fields
                                     w "." string-append g "name" _vals-get string-append _vals-quote string-append " vals_len_at" string-append
                                     __vl-put
                                 end
-                                i 2 + i! continue
+                                2 i+! continue
                             end
                         end
                         count 0 >= f __vl-item 1 list-get _vals-form "int" string-equal? f __vl-item 1 list-get _vals-form "float" string-equal? or and count 4 > and
@@ -1588,7 +1590,7 @@ word __vl-fields
                         end
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
     end
@@ -1610,9 +1612,9 @@ word _vals-describe
             0 let i in
                 while i items list-length < do
                     items i list-get let it in
-                        i 1 + items list-length < if it items i 1 + list-get _vals-pair? else 0 end if
+                        i 1 + items list-length < and-if it items i 1 + list-get _vals-pair? end if
                             c it 0 list-get "" "vals_text" "" __vl-put
-                            i 1 + i!
+                            1 i+!
                         else
                             it 1 list-get dup nil? if drop 0 else ".." string-contains? end if
                                 # (NAME:LO..HI)
@@ -1624,7 +1626,7 @@ word _vals-describe
                             end
                         end
                     end
-                    i 1 + i!
+                    1 i+!
                 end
             end
             c

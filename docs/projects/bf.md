@@ -149,7 +149,7 @@ word compile
                 [','] => code Op.in 0 add_op
                 [_] =>
             end
-            at 1 + at!
+            1 at+!
         end
         code
     end
@@ -210,7 +210,7 @@ HIH
 <details>
 <summary>Hints</summary>
 
-1. The loop is `while pc code code_len < do ... pc 1 + pc! steps 1 + steps! end`.
+1. The loop is `while pc code code_len < do ... 1 pc+! 1 steps+! end`.
 2. In it, get the cell's address and the argument: `tape at +` and `code.args@ pc da_get`. Then
    `match` on `code.kinds@ pc da_get`.
 3. `[Op.add] => cell cell u8@ arg + 255 band u8!`
@@ -243,8 +243,8 @@ word run
                     [_] =>
                 end
             end
-            pc 1 + pc!
-            steps 1 + steps!
+            1 pc+!
+            1 steps+!
         end
         tape TAPE_SIZE free
         steps
@@ -365,7 +365,7 @@ word compile
                 [']'] => code open close_loop
                 [_] =>
             end
-            at 1 + at!
+            1 at+!
         end
         open da_free
         code
@@ -393,8 +393,8 @@ word run
                     [_] =>
                 end
             end
-            pc 1 + pc!
-            steps 1 + steps!
+            1 pc+!
+            1 steps+!
         end
         tape TAPE_SIZE free
         steps
@@ -488,7 +488,7 @@ word compile
                 [']'] => code open close_loop
                 [_] =>
             end
-            at 1 + at!
+            1 at+!
         end
         open da_len if "unmatched '['" die end
         open da_free
@@ -568,7 +568,7 @@ end
    is a `break`.
 2. In `compile`, `src at '+' '-' fold at!` leaves the sum. `code Op.add rot add_op` brings it to the
    top.
-3. `at` has moved then. So now each line of the `match` moves it itself, and the `at 1 + at!` at the
+3. `at` has moved then. So now each line of the `match` moves it itself, and the `1 at+!` at the
    end goes away.
 
 </details>
@@ -586,12 +586,12 @@ word fold
         while at src.len < do
             src.ptr at + u8@
             let c in
-                c up == if sum 1 + sum!
-                elif c down == if sum 1 - sum!
+                c up == if 1 sum+!
+                elif c down == if -1 sum+!
                 elif c command? if break
                 end
             end
-            at 1 + at!
+            1 at+!
         end
         sum at
     end
@@ -608,14 +608,14 @@ word compile
             match
                 ['+' | '-'] => src at '+' '-' fold at! code Op.add rot add_op
                 ['>' | '<'] => src at '>' '<' fold at! code Op.move rot add_op
-                ['.'] => code Op.out 0 add_op at 1 + at!
-                [','] => code Op.in 0 add_op at 1 + at!
+                ['.'] => code Op.out 0 add_op 1 at+!
+                [','] => code Op.in 0 add_op 1 at+!
                 ['['] =>
                     open code code_len da_push open!
                     code Op.jz 0 add_op           # (its target comes with the `]`)
-                    at 1 + at!
-                [']'] => code open close_loop at 1 + at!
-                [_] => at 1 + at!
+                    1 at+!
+                [']'] => code open close_loop 1 at+!
+                [_] => 1 at+!
             end
         end
         open da_len if "unmatched '['" die end
@@ -705,19 +705,19 @@ word compile
             match
                 ['+' | '-'] => src at '+' '-' fold at! code Op.add rot add_op
                 ['>' | '<'] => src at '>' '<' fold at! code Op.move rot add_op
-                ['.'] => code Op.out 0 add_op at 1 + at!
-                [','] => code Op.in 0 add_op at 1 + at!
+                ['.'] => code Op.out 0 add_op 1 at+!
+                [','] => code Op.in 0 add_op 1 at+!
                 ['['] =>
                     src at clear? if
                         code Op.clear 0 add_op
-                        at 3 + at!
+                        3 at+!
                     else
                         open code code_len da_push open!
                         code Op.jz 0 add_op           # (its target comes with the `]`)
-                        at 1 + at!
+                        1 at+!
                     end
-                [']'] => code open close_loop at 1 + at!
-                [_] => at 1 + at!
+                [']'] => code open close_loop 1 at+!
+                [_] => 1 at+!
             end
         end
         open da_len if "unmatched '['" die end
@@ -747,8 +747,8 @@ word run
                     [Op.jnz] => cell u8@ if arg pc! end
                 end
             end
-            pc 1 + pc!
-            steps 1 + steps!
+            1 pc+!
+            1 steps+!
         end
         tape TAPE_SIZE free
         steps
@@ -832,7 +832,7 @@ racecar a ,stressed desserts
 word count_commands
     0
     let src:str n in
-        src.len for i in src.ptr i + u8@ command? n + n! end
+        src.len for i in src.ptr i + u8@ command? n+! end
         n
     end
 end

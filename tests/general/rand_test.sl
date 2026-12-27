@@ -1,5 +1,6 @@
 import stdlib.sl
 import rand.sl
+import is.sl
 
 # xorshift64* and PCG32: PCG32's reference outputs for seed 42 on stream
 # 54, xorshift64* sequences, unbiased ranges (histograms of fixed seeds),
@@ -84,7 +85,7 @@ word main
 
         rng_entropy rng_entropy != puti cr
         q rng_entropy xs64_init 100 rng_below 100 < puti cr
-        q 5 3 rng_range dup 3 >= swap 5 <= and puti cr     # bounds swapped: 3 .. 5
+        q 5 3 rng_range is? [3..5] puti cr     # bounds swapped: 3 .. 5
 
         r RNG_SIZE free q RNG_SIZE free
     end

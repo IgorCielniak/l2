@@ -148,7 +148,7 @@ test-each "the error marks the type, or the side that is wrong"
 end
 
 test-each "a loop of any number of rounds that leaves cells: the effect cannot say how many"
-    ( "for i in 7 end" ) ( "for 7 end" ) ( "let n in while n 0 > do 7 n 1 - n! end end" )
+    ( "for i in 7 end" ) ( "for 7 end" ) ( "let n in while n 0 > do 7 -1 n+! end end" )
     ( "for i in i match [1] => 5 puti [_] => end 7 end" )
     let b bn in
         2048 strbuf_new "[* | int] -> [* | int]\nword w " strbuf_append b bn strbuf_append " end\nword main 0 end\n" strbuf_append strbuf_detach

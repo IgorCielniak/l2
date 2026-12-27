@@ -47,11 +47,11 @@ word strides
     0 0 let p a b k n i s in
         while i n < do
             p i a - b + 3 + 8 * + @ s bxor s!
-            p a b + i 2 * - 24 + + u8@ s + s!
+            p a b + i 2 * - 24 + + u8@ s+!
             p i 3 * k + a - 2 shl + i32@ s 3 * + s!
             p b 8 * + i 5 * 8 * + a 8 * - 8 + @ s - s!
-            p i k + 8 * + b - b + 8 - @ s + s!
-            i 1 + i!
+            p i k + 8 * + b - b + 8 - @ s+!
+            1 i+!
         end
         s
     end
@@ -66,9 +66,9 @@ word wraps
             a i + b + s bxor s!
             i 4611686018427387905 * a - b - c + s 5 * + s!
             b i a + c + 8 * + 77 - s bxor s!
-            a b i 61 shl + + c 3 * - s + s!
+            a b i 61 shl + + c 3 * - s+!
             a neg i - b - s bxor s!
-            i 1 + i!
+            1 i+!
         end
         s
     end
@@ -82,12 +82,12 @@ word kept
         while i n < do
             i a + let x in
                 x b + let y in
-                    p y 8 * + dup @ s + s! 8 + y !
+                    p y 8 * + dup @ s+! 8 + y !
                     x 3 band if x s bxor s! end
-                    y t + t! p y 8 * + u8@ s + s!
+                    y t+! p y 8 * + u8@ s+!
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         s 1000003 * t +
     end
@@ -99,8 +99,8 @@ wrapping noinline
 word guarded
     0 0 let p a d n i s in
         while i n < do
-            d if p i a d / + 8 * + @ s + s! else p i a + 8 * + @ s bxor s! end
-            i 1 + i!
+            d if p i a d / + 8 * + @ s+! else p i a + 8 * + @ s bxor s! end
+            1 i+!
         end
         s
     end
@@ -112,12 +112,12 @@ noinline
 word many
     0 0 let p a b c d e f g n i s in
         while i n < do
-            p a + b + i + u8@ s + s! p b + c + i + u8@ s bxor s!
-            p c + d + i 8 * + @ s + s! p d + e + i + u8@ s 3 * + s!
-            p e + f + i + u8@ s + s! p f + g + i 2 * + u8@ s bxor s!
-            p g + a + i + u8@ s + s! p a + i + g - b + u8@ s 7 * + s!
-            p a c + e + i 4 * + + u8@ s + s! i a + b + c + s bxor s!
-            i 1 + i!
+            p a + b + i + u8@ s+! p b + c + i + u8@ s bxor s!
+            p c + d + i 8 * + @ s+! p d + e + i + u8@ s 3 * + s!
+            p e + f + i + u8@ s+! p f + g + i 2 * + u8@ s bxor s!
+            p g + a + i + u8@ s+! p a + i + g - b + u8@ s 7 * + s!
+            p a c + e + i 4 * + + u8@ s+! i a + b + c + s bxor s!
+            1 i+!
         end
         s
     end
@@ -130,8 +130,8 @@ word changing
     0 0 let p a n i s in
         while i n < do
             p a 8 * + i 8 * + @ s 3 * + s!
-            i 3 % 1 == if a 1 + a! end
-            i 1 + i!
+            i 3 % 1 == if 1 a+! end
+            1 i+!
         end
         s
     end
@@ -143,10 +143,10 @@ wrapping noinline
 word arms
     0 0 let p a b n i s in
         while i n < do
-            i 3 band if p a + b + i 8 * + @ s + s! s i a + b + bxor s!
-            else p a + b + i 8 * + @ s - s! s i a + b + 5 * + s! end
+            i 3 band if p a + b + i 8 * + @ s+! s i a + b + bxor s!
+            else p a + b + i 8 * + @ s - s! i a + b + 5 * s+! end
             i 5 band 4 == if p a + b + i 8 * + 16 + @ s bxor s! end
-            i 1 + i!
+            1 i+!
         end
         s
     end
@@ -159,7 +159,7 @@ word five
     0 0 let a b c d e n i s in
         while i n < do
             i a + b + c + d + e + s bxor s!
-            i 1 + i!
+            1 i+!
         end
         s
     end
@@ -171,10 +171,10 @@ wrapping noinline
 word taken-off
     0 0 let a b n i s in
         while i n < do
-            i 2 * a - b - s + s!
+            i 2 * a - b - s+!
             a i 5 + - b - s bxor s!
             a b i 2 - + - s 3 * + s!
-            i 1 + i!
+            1 i+!
         end
         s
     end
@@ -189,7 +189,7 @@ word numbers
             i 3 + a + b + s bxor s!
             i 40 + a + b + s 3 * + s!
             i a + 4611686018427387904 * b + 4 * a + b + s bxor s!
-            i 1 + i!
+            1 i+!
         end
         s
     end
@@ -201,9 +201,9 @@ wrapping noinline
 word scales
     0 0 let p a b n i s in
         while i n < do
-            p i 8 * + a + b + @ s + s!
+            p i 8 * + a + b + @ s+!
             p i 4 * + a + b + @ s bxor s!
-            i 1 + i!
+            1 i+!
         end
         s
     end
@@ -216,7 +216,7 @@ word shared
     0 0 let a b c n i s in
         while i n < do
             i a + let x in x s bxor x b + 5 * + x c + bxor s! end
-            i 1 + i!
+            1 i+!
         end
         s
     end
@@ -228,10 +228,10 @@ wrapping noinline
 word ring
     0 0 let a b c d e f g h j k n i s in
         while i n < do
-            i a + b + s bxor s! i b + c + s + s! i c + d + s bxor s! i d + e + s + s!
-            i e + f + s bxor s! i f + g + s + s! i g + h + s bxor s! i h + j + s + s!
+            i a + b + s bxor s! i b + c + s+! i c + d + s bxor s! i d + e + s+!
+            i e + f + s bxor s! i f + g + s+! i g + h + s bxor s! i h + j + s+!
             i j + k + s bxor s! i k + a + s 3 * + s!
-            i 1 + i!
+            1 i+!
         end
         s
     end
@@ -246,7 +246,7 @@ word places
             1 0 while dup n < do let k in
                 s off k + + u8@ p k + u8@ != if drop 0 end
                 k 1 +
-            end end drop c + c!
+            end end drop c+!
             off 1 +
         end end drop
         c

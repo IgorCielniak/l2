@@ -16,6 +16,7 @@ import hash.sl
 import enum.sl
 import format.sl
 import dns.sl
+import is.sl
 
 # ---------------------------------------------------------------------------
 #  ELF
@@ -202,7 +203,7 @@ word zip_end_find
         n 22 - let i in
             while i 0 >= i n 65557 - >= and do
                 a i + u32@ 0x06054b50 == if i ret end
-                i 1 - i!
+                -1 i+!
             end
         end
         n
@@ -283,7 +284,7 @@ word formats_find
         x 0x7f454c46 == if "ElfFile" ret end
         x 0x89504e47 == if "PngFile" ret end
         x 16 shr 0x1f8b == if "GzipHead" ret end
-        x 0x504b0304 == x 0x504b0506 == or if "ZipFile" ret end
+        x is? [0x504b0304 | 0x504b0506] if "ZipFile" ret end
     end
     ""
 end

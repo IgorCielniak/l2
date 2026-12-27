@@ -137,7 +137,7 @@ word random
             end
             5 for k in
                 sb strbuf_reset c k match [0] => chart_bars [1] => chart_columns [2] => chart_lines [3] => chart_histogram [_] => chart_heat end
-                strbuf_str widest c.width@ > if bad 1 + bad! round puti " " write_buf k puti cr end
+                strbuf_str widest c.width@ > if 1 bad+! round puti " " write_buf k puti cr end
             end
         end
         bad puti cr

@@ -17,6 +17,8 @@ import process.sl
 import errno.sl
 import float.sl
 import ../libs/l2cache.sl
+import short_circuit.sl
+import is.sl
 
 #usage [*] -> [*, addr | len]
 word usage
@@ -79,13 +81,13 @@ word take-args
     1 0 let i words in
         while i argc < do
             i arg i 1 + let a n k in
-                a n "--help" streq a n "-h" streq or if usage puts 0 exit end
+                a n is? ["--help" | "-h"] if usage puts 0 exit end
                 a n "--words" streq if 1 words! g_run @ a n strlist_push g_run!
-                elif a n "--time --most --show" one-of? if g_run @ a n strlist_push i a n next-arg strlist_push g_run! k 1 + k!
-                elif a n "--compiler" streq if i a n next-arg g_compilern! g_compiler! k 1 + k!
+                elif a n "--time --most --show" one-of? if g_run @ a n strlist_push i a n next-arg strlist_push g_run! 1 k+!
+                elif a n "--compiler" streq if i a n next-arg g_compilern! g_compiler! 1 k+!
                 elif a n "-" starts_with? n 1 > and a n "->" streq not and a n parse_int nip not and a n str>float nip not and a n " " contains? not and if
                     g_build @ a n strlist_push g_build!
-                    a n "-I -D -U -L -l -W -p --plugin" one-of? if g_build @ i a n next-arg strlist_push g_build! k 1 + k! end
+                    a n "-I -D -U -L -l -W -p --plugin" one-of? if g_build @ i a n next-arg strlist_push g_build! 1 k+! end
                 elif a n ".sl" ends_with? a n "\"" starts_with? not and if
                     g_file @ if a n " is one file too many" str_cat fail end
                     n g_filen! a g_file!
@@ -124,7 +126,7 @@ word program-dir
         hex sha256_hex drop 16 let h hn in
             cache_home dup if "l2/find" path_join h hn path_join end let d n in
                 # (held until this process ends)
-                n 0 == if 1 else d n cache_use 0 < end if
+                n 0 == or-if d n cache_use 0 < end if
                     "l2find" mkdtemp 0 < if "cannot make a temporary directory" fail end 1
                 else cache_clean_sometimes d n 0 end
             end
@@ -171,7 +173,7 @@ word build-program
             cwd nip if cwd cmd_cwd end
             dup cmd_capture let cmd ta tn ea en code in
                 cmd cmd_free
-                code 0 == if tmp "find" path_join d "find" path_join rename 0 == else 0 end
+                code 0 == and-if tmp "find" path_join d "find" path_join rename 0 == end
                 tmp rm_tree ignore
                 ta tn ea en str_cat
             end

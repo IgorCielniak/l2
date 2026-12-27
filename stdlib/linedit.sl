@@ -29,6 +29,8 @@ import stdlib.sl
 import termios.sl
 import str.sl
 import quot.sl
+import short_circuit.sl
+import is.sl
 
 # An editor: (each buffer an address, a length and a capacity)
 #   0   the line                24  the cursor (a byte offset)
@@ -136,7 +138,7 @@ word __le_write
             1 a n syscall.write
             dup -4 == if drop else
                 dup 0 <= if drop ret end
-                let w in a w + a! n w - n! end
+                let w in w a+! n w - n! end
             end
         end
     end
@@ -255,7 +257,7 @@ word le_history_file
                             end
                             fd b n + 4096 syscall.read
                             dup 0 <= if drop break end
-                            n + n!
+                            n+!
                         again
                         fd syscall.close drop
                         0
@@ -267,7 +269,7 @@ word le_history_file
                                         le b s + i s - le_history_add
                                         i 1 + s!
                                     end
-                                    i 1 + i!
+                                    1 i+!
                                 end
                                 n s > if le b s + n s - le_history_add end
                             end
@@ -300,7 +302,7 @@ word le_history_save
                             da dn str_free
                         end
                     end
-                    i 1 + i!
+                    1 i+!
                 end
             end
             p 577 420 syscall.open
@@ -346,7 +348,7 @@ word __le_width
     0
     let a n w in
         n for
-            a n + r@ - u8@ 0xc0 band 0x80 != if w 1 + w! end
+            a n + r@ - u8@ 0xc0 band 0x80 != if 1 w+! end
         end
         w
     end
@@ -356,8 +358,8 @@ end
 # The start of the character before pos.
 word __le_prev
     let le p in
-        p 0 > if p 1 - p! end
-        while p 0 > if le @ p + u8@ 0xc0 band 0x80 == else 0 end do p 1 - p! end
+        p 0 > if -1 p+! end
+        while p 0 > and-if le @ p + u8@ 0xc0 band 0x80 == end do -1 p+! end
         p
     end
 end
@@ -366,8 +368,8 @@ end
 # The start of the character after pos.
 word __le_next
     let le p in
-        p le 8 + @ < if p 1 + p! end
-        while p le 8 + @ < if le @ p + u8@ 0xc0 band 0x80 == else 0 end do p 1 + p! end
+        p le 8 + @ < if 1 p+! end
+        while p le 8 + @ < and-if le @ p + u8@ 0xc0 band 0x80 == end do 1 p+! end
         p
     end
 end
@@ -398,8 +400,8 @@ end
 # The start of the word before pos (spaces before it skipped).
 word __le_word_start
     let le p in
-        while p 0 > if le @ p + 1 - u8@ ' ' == else 0 end do p 1 - p! end
-        while p 0 > if le @ p + 1 - u8@ ' ' != else 0 end do p 1 - p! end
+        while p 0 > and-if le @ p + 1 - u8@ ' ' == end do -1 p+! end
+        while p 0 > and-if le @ p + 1 - u8@ ' ' != end do -1 p+! end
         p
     end
 end
@@ -421,8 +423,8 @@ word __le_cand
         le 112 + @ 0
         let a off in
             k for
-                while a off + u8@ '\n' != do off 1 + off! end
-                off 1 + off!
+                while a off + u8@ '\n' != do 1 off+! end
+                1 off+!
             end
             a off +
             0
@@ -437,7 +439,7 @@ word __le_complete
     let le in
         le 104 + @ 0 == if ret end
         le 24 + @
-        while dup 0 > if le @ over + 1 - u8@ dup ' ' != swap '\t' != and else 0 end do 1 - end
+        while dup 0 > and-if le @ over + 1 - u8@ dup ' ' != swap '\t' != and end do 1 - end
         let start in
             le 112 + __le_clear le 136 + 0 !
             le @ start + le 24 + @ start - str_copy
@@ -457,8 +459,8 @@ word __le_complete
                                 let oa on in
                                     0
                                     let k in
-                                        while k common < if k on < if oa k + u8@ ca k + u8@ == else 0 end else 0 end do
-                                            k 1 + k!
+                                        while k common < and-if k on < and-if oa k + u8@ ca k + u8@ == end end do
+                                            1 k+!
                                         end
                                         k common!
                                     end
@@ -482,7 +484,7 @@ end
 #__le_unspace [*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
 # Without the spaces it ends with (a candidate as it is listed).
 word __le_unspace
-    while dup 0 > if over over + 1 - u8@ ' ' == else 0 end do 1 - end
+    while dup 0 > and-if over over + 1 - u8@ ' ' == end do 1 - end
 end
 
 #__le_cols [*] -> [* | cols:int]
@@ -529,7 +531,7 @@ word __le_list
                 le 136 + @ for
                     le r@ 1 - __le_cand __le_unspace __le_width w max w!
                 end
-                w 2 + w!
+                2 w+!
                 width w / 1 max
                 let cols in
                     le 320 +
@@ -548,7 +550,7 @@ word __le_list
                                         w ca cn __le_width - for o ' ' __le_putc end
                                     end
                                 end
-                                i 1 + i!
+                                1 i+!
                             end
                         end
                         o __le_text __le_write
@@ -598,7 +600,7 @@ word __le_read_plain
             again
             got_ not if le @ -1 ret end
         end
-        while le 8 + @ 0 > if le @ le 8 + @ + 1 - u8@ '\r' == else 0 end do
+        while le 8 + @ 0 > and-if le @ le 8 + @ + 1 - u8@ '\r' == end do
             le 8 + dup @ 1 - !
         end
         le __le_text
@@ -613,23 +615,23 @@ word __le_escape
     drop
     __le_getc
     let c1 in
-        c1 '[' == c1 'O' == or if
+        c1 is? ['[' | 'O'] if
             __le_getc
             let c2 in
-                c2 '0' >= c2 '9' <= and if
+                c2 is? ['0'..'9'] if
                     c2 '0' -
                     let num in
                         __le_getc
                         let c3 in
-                            while c3 '0' >= c3 '9' <= and do
+                            while c3 is? ['0'..'9'] do
                                 num 10 * c3 '0' - + num!
                                 __le_getc c3!
                             end
-                            while c3 ';' == c3 '0' >= c3 '9' <= and or do __le_getc c3! end
+                            while c3 is? [';' | '0'..'9'] do __le_getc c3! end
                             c3 '~' == if
                                 num 3 == if 'X' ret end
-                                num 1 == num 7 == or if 'H' ret end
-                                num 4 == num 8 == or if 'F' ret end
+                                num is? [1 | 7] if 'H' ret end
+                                num is? [4 | 8] if 'F' ret end
                                 0 ret
                             end
                             c3 ret
@@ -639,7 +641,7 @@ word __le_escape
                 c2 ret
             end
         end
-        c1 'b' == c1 'f' == or c1 127 == or if c1 ret end
+        c1 is? ['b' | 'f' | 127] if c1 ret end
         0
     end
 end
@@ -654,11 +656,11 @@ word __le_history_move
                 le 160 + __le_clear
                 le 160 + le __le_text __le_put
             end
-            hi 1 - hi!
+            -1 hi+!
             le le hi le_history_get __le_set
         end
         step 0 > hi le 80 + @ < and if
-            hi 1 + hi!
+            1 hi+!
             hi le 80 + @ == if
                 le le 160 + __le_text __le_set
             else
@@ -690,7 +692,7 @@ word le_read
                 le 24 + @
                 let c pos in
                     c 0 < if le 8 + @ 0 == eof! break end
-                    c '\r' == c '\n' == or if break end
+                    c is? ['\r' | '\n'] if break end
                     0
                     let step in
                         c 3 == if
@@ -703,7 +705,7 @@ word le_read
                         c 4 == if
                             le 8 + @ 0 == if 1 eof! break end
                             pos le 8 + @ < if le pos le pos __le_next __le_delete end
-                        elif c 127 == c 8 == or if
+                        elif c is? [127 | 8] if
                             pos 0 > if
                                 le pos __le_prev
                                 let p in le p pos __le_delete p pos! end
@@ -739,17 +741,17 @@ word le_read
                                     let p in le p pos __le_delete p pos! end
                                 end
                                 k 'b' == if
-                                    while pos 0 > if le @ pos + 1 - u8@ ' ' == else 0 end do pos 1 - pos! end
-                                    while pos 0 > if le @ pos + 1 - u8@ ' ' != else 0 end do pos 1 - pos! end
+                                    while pos 0 > and-if le @ pos + 1 - u8@ ' ' == end do -1 pos+! end
+                                    while pos 0 > and-if le @ pos + 1 - u8@ ' ' != end do -1 pos+! end
                                 end
                                 k 'f' == if
-                                    while pos le 8 + @ < if le @ pos + u8@ ' ' == else 0 end do pos 1 + pos! end
-                                    while pos le 8 + @ < if le @ pos + u8@ ' ' != else 0 end do pos 1 + pos! end
+                                    while pos le 8 + @ < and-if le @ pos + u8@ ' ' == end do 1 pos+! end
+                                    while pos le 8 + @ < and-if le @ pos + u8@ ' ' != end do 1 pos+! end
                                 end
                             end
                         elif c 32 >= if
                             le pos &c 1 __le_insert
-                            pos 1 + pos!
+                            1 pos+!
                         end
                         le 24 + pos !
                         step if

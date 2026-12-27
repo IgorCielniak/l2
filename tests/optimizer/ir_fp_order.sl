@@ -18,7 +18,7 @@ word reductions
                 v 3.0 f* d f- d!
                 v 5.0 f+ q f/ q!
             end
-            i 1 + i!
+            1 i+!
         end
         s p d q
     end

@@ -232,7 +232,7 @@ L_mine_1:
 ;
 word pick
     let n in
-        n 3 > if n 2 * else 0 let i in while i n < do i putc i 1 + i! end i end end
+        n 3 > if n 2 * else 0 let i in while i n < do i putc 1 i+! end i end end
     end
 end noinline
 word twice let q in 3 q qcall q qcall end end noinline

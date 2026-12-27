@@ -7,6 +7,7 @@
 # the bits from 32 on; with bit 48 a sum it is in, a second input of the sum in
 # the bits from 40 on.
 
+import short_circuit.sl
 global kx-on            # the rounds are made
 global kx-tab           # by word: what the round found (0: nothing)
 global kx-level         # how sure a kind must be to be used by the next round
@@ -275,8 +276,8 @@ end
 # One of the definitions the check goes through.
 word kx-selected?
     let e:Entry in
-        e.before@ 0 == if e.name@ e.name_len@ find-name e == else 0 end
-        if e lw-rec Def.logged@ e.flags@ 16 band or 0 != else 0 end
+        e.before@ 0 == and-if e.name@ e.name_len@ find-name e == end
+        and-if e lw-rec Def.logged@ e.flags@ 16 band or 0 != end
     end
 end
 
@@ -298,7 +299,7 @@ word kx-sigs
                         end
                     end
                     # (a global's name)
-                    dup 100 >= if dup Sig.ins@ 0 == over Sig.outs@ 1 == and else 0 end if e.name@ e.name_len@ gv-global? if dup 0 kf-cell K-PTR SigCell.kind! end end
+                    dup 100 >= and-if dup Sig.ins@ 0 == over Sig.outs@ 1 == and end if e.name@ e.name_len@ gv-global? if dup 0 kf-cell K-PTR SigCell.kind! end end
                     i 8 * kf-tab @ + swap !
                 end
             end
@@ -315,7 +316,7 @@ word kx-stored
         let n in
             n 0 == n 200 > or if 0 ret end
             e.name@ kx-name n copy-bytes
-            e.name@ n 1 - + u8@ '@' == if n 1 - n! end
+            e.name@ n 1 - + u8@ '@' == if -1 n+! end
             kx-name n + '!' u8!
             kx-name n 1 + find-name
             let w:Entry in
@@ -324,7 +325,7 @@ word kx-stored
                     s 100 < if 0 ret end
                     s.outs@ 0 != s.ins@ 1 < or s.ins@ 2 > or if 0 ret end
                     # (u32!, u16!: a library's word stores what anyone has)
-                    s.ins@ 2 == if w lw-rec Def.file@ file-stdlib? else 0 end if 0 ret end
+                    s.ins@ 2 == and-if w lw-rec Def.file@ file-stdlib? end if 0 ret end
                     s s.ins@ 1 - kf-cell SigCell.kind@ kc-id
                     dup 0 == if drop w kx-table s.ins@ 1 - Found.[] Found.given@ 0 max end
                 end
@@ -369,7 +370,7 @@ word kx-apply
     nwords @ for i in
         i 8 * kf-tab @ + @
         let s:Sig in
-            s 100 >= if s.outs@ 1 == s.ins@ 1 <= and else 0 end if
+            s 100 >= and-if s.outs@ 1 == s.ins@ 1 <= and end if
                 s s.ins@ kf-cell
                 let c:SigCell in
                     c.kind@ 0 == if dict i Entry.[] dup kx-selected? if kx-stored c.kind! else drop end end
@@ -380,7 +381,7 @@ word kx-apply
     nwords @ for i in
         # (a library's word may be given anything else by another program)
         # (nor is a file without a main all there is)
-        kx-level @ 0 < whole and if dict i Entry.[] lw-rec Def.file@ file-stdlib? not else 0 end
+        kx-level @ 0 < whole and and-if dict i Entry.[] lw-rec Def.file@ file-stdlib? not end
         i 8 * kx-tab @ + @ i 8 * kf-tab @ + @
         let own fs s:Sig in
             fs s 100 >= and if
@@ -395,7 +396,7 @@ word kx-apply
                                 dup 0xffff band K-STR == if
                                     drop
                                     f.kind@ K-STR == if
-                                        k 1 + nin < if fs k 1 + Found.[] Found.kind@ K-STR 1 16 shl bor == s k 1 + kf-cell SigCell.kind@ 0 == and else 0 end
+                                        k 1 + nin < and-if fs k 1 + Found.[] Found.kind@ K-STR 1 16 shl bor == s k 1 + kf-cell SigCell.kind@ 0 == and end
                                         if
                                             s k 1 + kf-cell K-STR 1 16 shl bor SigCell.kind! K-STR
                                         else K-PTR end
@@ -455,7 +456,7 @@ word kx-tb-cell
             elif c.like@ 0 >= if '=' tb-byte c.like@ tb-dec
             else
                 '?' tb-byte
-                f if f.sure@ 0 == i s Sig.ins@ 0xffffffff band < and f.given@ 0 > and else 0 end
+                f and-if f.sure@ 0 == i s Sig.ins@ 0xffffffff band < and f.given@ 0 > and end
                 if f.given@ kd-name tb-append end
             end
             i s Sig.ins@ 0xffffffff band >= f 0 != and if

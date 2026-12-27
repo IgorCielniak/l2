@@ -12,6 +12,7 @@
 # name (typeinfo.sl), one that stdlib.sl imports for stdlib.sl while the program
 # does not import that.
 
+import short_circuit.sl
 const HINT_MOST 3           # the files told at most
 
 # A definition of a file of stdlib/, its texts in memory of their own.
@@ -49,7 +50,7 @@ word hint-keep
         hint-room @ n < if 32768 n max dup hint-room! halloc hint-text! end
         a hint-text @ n copy-bytes
         hint-text @
-        hint-text @ n + hint-text! hint-room @ n - hint-room!
+        n hint-text+! hint-room @ n - hint-room!
     end
 end
 
@@ -60,15 +61,15 @@ word hint-hit
         # (its place)
         0
         while
-            dup hint-n @ < if
+            dup hint-n @ < and-if
                 hint-hits @ over StdHit.[] let h:StdHit in
                     # (defined twice in one file, under ifdef)
                     h.def@ StdName.file@ e.file@ == if h.def@ dup StdName.name@ swap StdName.name_len@ e.name@ e.name_len@ s= if drop ret end end
-                    h.dist@ dist < h.dist@ dist == if
+                    h.dist@ dist < h.dist@ dist == and-if
                         h.def@ dup StdName.file@ swap StdName.file_len@ e.file@ e.file_len@ strcmp 0 <=
-                    else 0 end or
+                    end or
                 end
-            else 0 end
+            end
         do 1 + end
         let at in
             at HINT_MOST >= if ret end
@@ -88,9 +89,9 @@ end
 # The next word of the line (start = end when there is none).
 word hint-token
     let p e in
-        while p e < if p u8@ dup ' ' == swap '\t' == or else 0 end do p 1 + p! end
+        while p e < and-if p u8@ dup ' ' == swap '\t' == or end do 1 p+! end
         p
-        while p e < if p u8@ 32 > else 0 end do p 1 + p! end
+        while p e < and-if p u8@ 32 > end do 1 p+! end
         p
     end
 end
@@ -131,7 +132,7 @@ word hint-name
         hint-names @ hint-names-n @ StdName.[] let e:StdName in
             a n hint-keep e.name! n e.name_len! fa e.file! fn e.file_len! sort e.sort!
         end
-        hint-names-n @ 1 + hint-names-n!
+        1 hint-names-n+!
     end
 end
 
@@ -140,10 +141,10 @@ end
 word hint-modifier
     let p e fa fn in
         " ct-modifier-define" let m k in
-            e p - k > if e k - k m k s= else 0 end not if ret end
+            e p - k > and-if e k - k m k s= end not if ret end
         end
-        p 1 + p!
-        p while dup e < if dup u8@ '"' != else 0 end do 1 + end
+        1 p+!
+        p while dup e < and-if dup u8@ '"' != end do 1 + end
         p - let n in p n 0 fa fn hint-name end
     end
 end
@@ -160,7 +161,7 @@ word hint-line
                 s t over - hint-definer? if
                     p e hint-token let a z in
                         # (a template's name goes to its parenthesis)
-                        a while dup z < if dup u8@ '(' != else 0 end do 1 + end z!
+                        a while dup z < and-if dup u8@ '(' != end do 1 + end z!
                         a z a -
                         s t over - hint-type? if 1 elif s t over - "global" s= s t over - "sized_global" s= or if 2 else 0 end
                         fa fn hint-name
@@ -226,13 +227,13 @@ word hint-file
             p n + let e in
                 while p e < do
                     p
-                    while dup e < if dup u8@ '\n' != else 0 end do 1 + end
+                    while dup e < and-if dup u8@ '\n' != end do 1 + end
                     let q in
                         q p > if
                             p u8@ dup 'a' >= over 'z' <= and swap ':' == or if p q fa fn hint-line end
                             p u8@ ' ' == if
                                 p q hint-token drop p!
-                                p q < if p u8@ '"' == else 0 end if p q fa fn hint-modifier end
+                                p q < and-if p u8@ '"' == end if p q fa fn hint-modifier end
                             end
                         end
                         q 1 + p!
@@ -279,7 +280,7 @@ word hint-same?
             n m < if 0 ret end
             a m e.name@ m s= not if 0 ret end
             n m == if 1 ret end
-            e.sort@ 2 == if a m + n m - "!" s= a m + n m - "+!" s= or a m + n m - "@" s= or else 0 end
+            e.sort@ 2 == and-if a m + n m - "!" s= a m + n m - "+!" s= or a m + n m - "@" s= or end
         end
     end
 end
@@ -305,7 +306,7 @@ word hint-look
                         a n e.name@ e.name_len@ lim osa let d in d lim <= if e d hint-hit end end
                     end
                 end
-                e StdName.size + e!
+                StdName.size e+!
             end
         end
     end
@@ -322,7 +323,7 @@ word hint-comes?
             s tb-take str-text
         end
         "" "stdlib.sl" hint-path hint-read
-        let a n p m in m 0 > if p m a n has-text? else 0 end end
+        let a n p m in m 0 > and-if p m a n has-text? end end
     end
 end
 
@@ -399,7 +400,7 @@ word std-hint
         n 0 == if 0 ret end
         a n 0 0 hint-look a n hint-tell if 1 ret end
         a n '.' index_of_byte let k in
-            k 0 > if a k 0 1 hint-look a k hint-tell else 0 end
+            k 0 > and-if a k 0 1 hint-look a k hint-tell end
         end
     end
 end
@@ -423,7 +424,7 @@ word std-near
         a n lim 0 hint-look
         hint-n @ for i in
             hint-hits @ i StdHit.[] let h:StdHit in
-                h.dist@ hint-hits @ StdHit.dist@ == if h.def@ dup StdName.file@ swap StdName.file_len@ hint-imported? 0 == else 0 end if
+                h.dist@ hint-hits @ StdHit.dist@ == and-if h.def@ dup StdName.file@ swap StdName.file_len@ hint-imported? 0 == end if
                     ct-tb-n @ let s in
                         "did you mean '" tb-append h.def@ dup StdName.name@ swap StdName.name_len@ tb-append "'? It" tb-append h hint-said
                         s tb-take str-text help+
@@ -442,7 +443,7 @@ word hint-swallowed
     let e:Entry r:Def in
         r.ops@ let p:LogOp in
             while p r.ops_end@ < do
-                p.kind@ dup 3 == swap 12 == or if p.a@ p.n@ "import" s= else 0 end if
+                p.kind@ dup 3 == swap 12 == or and-if p.a@ p.n@ "import" s= end if
                     ct-tb-n @ let s in
                         "'" tb-append e.name@ e.name_len@ tb-append "' has no `end`: the `import` at line " tb-append p.line@ tb-dec
                         " is in it" tb-append
@@ -450,7 +451,7 @@ word hint-swallowed
                     end
                     1 ret
                 end
-                p LogOp.size + p!
+                LogOp.size p+!
             end
         end
     end
@@ -474,12 +475,12 @@ word top-end-hint
             while p r.ops_end@ < do
                 p.kind@ dup 3 == swap 12 == or if
                     p.a@ p.n@ let a n in
-                        n 0 > if a u8@ '`' != a n find-name 0 == and a n ct-builtin-id 0 == and else 0 end if
-                            a n std-hint left 1 - left! left 0 == or if ret end
+                        n 0 > and-if a u8@ '`' != a n find-name 0 == and a n ct-builtin-id 0 == and end if
+                            a n std-hint -1 left+! left 0 == or if ret end
                         end
                     end
                 end
-                p LogOp.size + p!
+                LogOp.size p+!
             end
         end
     end

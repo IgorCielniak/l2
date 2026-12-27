@@ -72,7 +72,7 @@ word __mn-find
     let toks k text in
         while k toks list-length < do
             toks k __mn-lexeme text string-equal? if k ret end
-            k 1 + k!
+            1 k+!
         end
         -1
     end
@@ -108,7 +108,7 @@ word __mn-clauses
                 lx "match" string-equal? if
                     # (the parser knows its end)
                     at 1 + for ct-parser-consume drop end
-                    ct-parser-collect-block drop list-length 1 + at + at!
+                    ct-parser-collect-block drop list-length 1 + at+!
                     back ct-parser-restore drop
                 elif lx "[" string-equal? if
                     toks at __mn-clause
@@ -117,7 +117,7 @@ word __mn-clauses
                     end
                 end
             end
-            at 1 + at!
+            1 at+!
         end
         out
     end
@@ -139,7 +139,7 @@ word __mn-uses?
     let toks from to name in
         while from to < do
             toks from __mn-lexeme let lx in lx name string-contains? and-if lx __mn-value? not end if 1 ret end end
-            from 1 + from!
+            1 from+!
         end
         0
     end
@@ -160,7 +160,7 @@ compile-only
 # The tokens from..to added to out.
 word __mn-copy
     let out toks from to in
-        while from to < do out toks from list-get list-append drop from 1 + from! end
+        while from to < do out toks from list-get list-append drop 1 from+! end
     end
 end
 compile-only

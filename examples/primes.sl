@@ -49,7 +49,7 @@ word prime?
         n 2 % 0 == n 3 % 0 == or if 0 ret end
         while d d * n <= do
             n d % 0 == n d 2 + % 0 == or if 0 ret end
-            d 6 + d!
+            6 d+!
         end
         1
     end
@@ -64,11 +64,11 @@ word sieve_count
         flags n 2 max memzero
         while i n < do
             flags i + u8@ 0 == if
-                count 1 + count!
+                1 count+!
                 i i * j!
-                while j n < do flags j + 1 u8! j i + j! end
+                while j n < do flags j + 1 u8! i j+! end
             end
-            i 1 + i!
+            1 i+!
         end
         flags n 2 max free
         count
@@ -133,7 +133,7 @@ end
 word count_slice
     0
     let job:Job count in
-        job.hi@ job.lo@ - for i in job.lo@ i + prime? count + count! end
+        job.hi@ job.lo@ - for i in job.lo@ i + prime? count+! end
         total count atomic_add drop
         count
     end

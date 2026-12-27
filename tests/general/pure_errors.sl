@@ -31,7 +31,7 @@ word str-at let x in &x "abc" drop @ nip end end
 pure
 
 #local-ok [* | x] -> [* | y]
-word local-ok let x in x 1 + x! x end end
+word local-ok let x in 1 x+! x end end
 pure
 
 word main 0 end

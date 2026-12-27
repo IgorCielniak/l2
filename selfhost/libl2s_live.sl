@@ -16,6 +16,7 @@
 # (tools/build_libl2s.sh).
 
 import libl2s.sl
+import short_circuit.sl
 
 # (of the library, not of a context's)
 global live-ctx         # the context (0: not made)
@@ -110,8 +111,8 @@ word live-symbols-of
                 s.shndx@ dup 0 != swap 0xfff1 != and if
                     s.name@ strs + dup strlen
                     let a k in
-                        k 0 > if a k "." has-text? not else 0 end
-                        if a 2 "L_" s= not else 0 end if
+                        k 0 > and-if a k "." has-text? not end
+                        and-if a 2 "L_" s= not end if
                             a k st-find nip not if a k s.value@ base + 0 st-put end
                         end
                     end
@@ -191,13 +192,13 @@ word live-nth-line
         0
         let i in
             while k 1 > do
-                while i n < if t i + u8@ '\n' != else 0 end do i 1 + i! end
+                while i n < and-if t i + u8@ '\n' != end do 1 i+! end
                 i n >= if 0 0 0 ret end
-                i 1 + i! k 1 - k!
+                1 i+! -1 k+!
             end
             i
             let e in
-                while e n < if t e + u8@ '\n' != else 0 end do e 1 + e! end
+                while e n < and-if t e + u8@ '\n' != end do 1 e+! end
                 t i + e i - 1
             end
         end
@@ -209,7 +210,7 @@ end
 # (what the file holds now is neither's).
 word live-source-line
     let pa pn ln in
-        live-path-n @ 0 > if pa pn live-path-a @ live-path-n @ s= else 0 end ln live-line @ >= and if
+        live-path-n @ 0 > and-if pa pn live-path-a @ live-path-n @ s= end ln live-line @ >= and if
             live-text @ live-text-n @ ln live-line @ - 1 + live-nth-line
             dup if ret end drop 2drop
         end
@@ -360,7 +361,7 @@ end
 # The program's file of the path sent (0: none), its main one for a text
 # that is not of a file (<repl>).
 word live-file-of
-    live-path-n @ 1 > if live-path-a @ 1 + u8@ '<' == else 0 end if main-file @ ret end
+    live-path-n @ 1 > and-if live-path-a @ 1 + u8@ '<' == end if main-file @ ret end
     nfiles @ for i in
         i files entry
         let f:File in
@@ -532,7 +533,7 @@ end
 # or cunion: a struct's name is there.
 word struct-name-at?
     let p in
-        while p 1 - u8@ c-space? do p 1 - p! end
+        while p 1 - u8@ c-space? do -1 p+! end
         p 6 - 6 "struct" s= p 6 - 6 "cunion" s= or
     end
 end
@@ -641,7 +642,7 @@ word live-check-words
         live-new-n @ for i in
             i live-word
             let q:LiveWord in
-                q.old@ if q.entry@ q.old@ live-changed? not else 0 end same == if q live-check-word end
+                q.old@ and-if q.entry@ q.old@ live-changed? not end same == if q live-check-word end
             end
         end
     end
@@ -717,7 +718,7 @@ word live-check-room
             while i n < do
                 i
                 let e in
-                    while e n < if b e + u8@ '\n' != else 0 end do e 1 + e! end
+                    while e n < and-if b e + u8@ '\n' != end do 1 e+! end
                     b i + e i -
                     let l k in
                         l k ':' index_of_byte
@@ -753,7 +754,7 @@ word live-line-of
             while i n < do
                 i
                 let e in
-                    while e n < if t e + u8@ '\n' != else 0 end do e 1 + e! end
+                    while e n < and-if t e + u8@ '\n' != end do 1 e+! end
                     e i - k >= if t i + k a k s= if t i + e i - ret end end
                     e 1 + i!
                 end

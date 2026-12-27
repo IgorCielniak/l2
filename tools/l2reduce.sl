@@ -30,6 +30,8 @@ import threads.sl
 import ../libs/l2source.sl
 import ../libs/l2leftovers.sl
 import ../libs/l2reduce.sl
+import short_circuit.sl
+import is.sl
 
 #usage [*] -> [*, addr | len]
 word usage
@@ -312,7 +314,7 @@ word copy_locals
                     # (embed NAME "path")
                     l i strlist_get "embed" streq if 2 else 1 end i + l strlist_len 1 - min let k in
                         l k strlist_get let p:str in
-                            p.ptr u8@ '"' == p.len 2 > and if p.ptr 1 + p.len 2 - p.len! p.ptr! end
+                            p.ptr u8@ '"' == p.len 2 > and if p.ptr 1 + -2 p.len+! p.ptr! end
                             p is_absolute? not d p path_join is_file? and if
                                 to p path_join exists? not if
                                     d p path_join to p path_join copy_in
@@ -382,10 +384,10 @@ word others
                     l i dl_name parse_int if
                         let pid in
                             pid getpid != if
-                                pid process_cpu_ns 0 max 1000000 / cpu + cpu!
+                                pid process_cpu_ns 0 max 1000000 / cpu+!
                                 "/proc/%d/statm" pid -rot sprintf 2dup file_read if
                                     2dup split_ws let w in
-                                        w strlist_len 1 > if w 1 strlist_get parse_int drop 4 * 1024 / mem + mem! end
+                                        w strlist_len 1 > if w 1 strlist_get parse_int drop 4 * 1024 / mem+! end
                                         w strlist_free
                                     end
                                 end str_free str_free
@@ -527,8 +529,8 @@ word json-text
         "\"" k str_cat "\":\"" str_cat let q:str in
             l q index_of let i in
                 i 0 < if "" ret end
-                i q.len + i! i let e in
-                    while e l.len < if l.ptr e + u8@ '"' != else 0 end do
+                q.len i+! i let e in
+                    while e l.len < and-if l.ptr e + u8@ '"' != end do
                         l.ptr e + u8@ '\\' == if e 2 + else e 1 + end e!
                     end
                     l.ptr i + e l.len min i -
@@ -545,7 +547,7 @@ word without-numbers
         s.len 8 + strbuf_new let sb in
             s.len for i in
                 s.ptr i + u8@ is_digit? if
-                    i 0 == if 1 else s.ptr i + 1 - u8@ is_digit? not end if sb "#" strbuf_append drop end
+                    i 0 == or-if s.ptr i + 1 - u8@ is_digit? not end if sb "#" strbuf_append drop end
                 else sb s.ptr i + u8@ strbuf_append_char drop end
             end
             sb strbuf_detach
@@ -640,7 +642,7 @@ word same-reason?
         g_told @ Told.chain.addr kept_text split_ws let l in
             g_chain @ strlist_len 0 == if 1 ret end
             g_ask @ ASK_CRASH == if
-                l strlist_len if l 0 strlist_get g_chain @ 0 strlist_get streq else 0 end
+                l strlist_len and-if l 0 strlist_get g_chain @ 0 strlist_get streq end
             else l g_chain @ 0 strlist_get strlist_contains? end
         end
     end
@@ -670,7 +672,7 @@ word with-flags let l m:str in l da_clone m split_ws strlist_extend end end
 #build-and-run [*, l2s:str | flags] -> [* | built?]
 word build-and-run
     1 compile
-    g_how @ H_EXIT == g_status @ 0 == and if start-program 1 else 0 end
+    g_how @ H_EXIT == g_status @ 0 == and and-if start-program 1 end
 end
 
 global g_made           # 1: --error's comes only when the program is made
@@ -726,7 +728,7 @@ word ask-differs
                     same g_out @ g_outn @ out streq and if ret end
                     ok2 ends-text let ends2:str in
                         g_how @ g_status @ g_out @ g_outn @ let how2 st2 out2:str in
-                            ok2 how2 H_EXIT == how2 H_SIGNAL == or and if
+                            ok2 how2 is? [H_EXIT | H_SIGNAL] and if
                                 start-program g_how @ how2 == g_status @ st2 == and g_out @ g_outn @ out2 streq and not if ret end
                             end
                             sound? not if ret end
@@ -760,7 +762,7 @@ word ask-command
     "the command" g_whon! g_who!
     harmless? not if "the command is not run" "" say-reason ret end
     g_cmd @ let l in
-        l strlist_len 1 == if l 0 strlist_get " " contains? else 0 end if
+        l strlist_len 1 == and-if l 0 strlist_get " " contains? end if
             "/bin/sh" cmd_new "-c" cmd_arg l 0 strlist_get in-place cmd_arg
         else
             l 0 strlist_get in-place cmd_new
@@ -814,7 +816,7 @@ word still-fails?
         # (while the first runs are looked at each has its own already)
         g_reason @ if Told.size halloc dup Told.size 0 memset g_told! end
         t settle not if 0 ret end
-        g_tries @ for ask same-reason? if g_reason @ 0 == if 1 else fine? end ret end end
+        g_tries @ for ask same-reason? if g_reason @ 0 == or-if fine? end ret end end
         0
     end
 end
@@ -833,7 +835,7 @@ end
 word boxed?
     fork let pid in
         pid 0 == if box if 0 else 1 end exit end
-        pid 0 > if pid wait_code 0 == else 0 end
+        pid 0 > and-if pid wait_code 0 == end
     end
 end
 
@@ -856,9 +858,9 @@ word first-look
                             end
                             pids started 8 * + pid !
                         end
-                        started 1 + started!
+                        1 started+!
                     end
-                    pids ended 8 * + @ wait_code ignore ended 1 + ended!
+                    pids ended 8 * + @ wait_code ignore 1 ended+!
                     check-stop
                 end
                 strlist_new 0 let l ms in
@@ -907,7 +909,7 @@ end
 word tries-for
     let k n in
         1000000 0 let left t in
-            while left 50000 > do left n k - * n / left! t 1 + t! end
+            while left 50000 > do left n k - * n / left! 1 t+! end
             t
         end
     end
@@ -940,26 +942,26 @@ word options
     1 let i in
         while i argc < do
             i argv@ dup strlen let a:str in
-                g_rest @ if g_cmd @ a strlist_push g_cmd! i 1 + i! continue end
+                g_rest @ if g_cmd @ a strlist_push g_cmd! 1 i+! continue end
                 a match
                     ["--"] => 1 g_rest!
                     ["-h" | "--help"] => usage puts 0 exit
-                    ["--error"] => ASK_ERROR ask-for i a next-arg g_coden! g_code! i 1 + i!
+                    ["--error"] => ASK_ERROR ask-for i a next-arg g_coden! g_code! 1 i+!
                     ["--crash"] => ASK_CRASH ask-for
-                    ["--hangs"] => ASK_HANGS ask-for i a next-number g_limit! i 1 + i!
+                    ["--hangs"] => ASK_HANGS ask-for i a next-number g_limit! 1 i+!
                     ["--differs"] =>
                         ASK_DIFFERS ask-for
-                        i a next-arg split_ws g_left! i 1 + a next-arg split_ws g_right! i 2 + i!
-                    ["--fine-with"] => i a next-arg path_abs g_finen! g_fine! i 1 + i!
-                    ["--compiler"] => i a next-arg path_abs g_l2sn! g_l2s! i 1 + i!
-                    ["--stdin"] => i a next-arg 2dup file_read not if 2drop "cannot read " 2swap str_cat fail end g_stdinn! g_stdin! 2drop i 1 + i!
-                    ["--tries"] => i a next-number g_tries! i 1 + i!
-                    ["--jobs"] => i a next-number g_jobs! i 1 + i!
-                    ["--time"] => i a next-number g_time! i 1 + i!
-                    ["--limit"] => i a next-number g_limit! i 1 + i!
-                    ["--memory"] => i a next-number g_memory! i 1 + i!
-                    ["--with"] => g_with @ i a next-arg strlist_push g_with! i 1 + i!
-                    ["-o"] => i a next-arg g_out_filen! g_out_file! i 1 + i!
+                        i a next-arg split_ws g_left! i 1 + a next-arg split_ws g_right! 2 i+!
+                    ["--fine-with"] => i a next-arg path_abs g_finen! g_fine! 1 i+!
+                    ["--compiler"] => i a next-arg path_abs g_l2sn! g_l2s! 1 i+!
+                    ["--stdin"] => i a next-arg 2dup file_read not if 2drop "cannot read " 2swap str_cat fail end g_stdinn! g_stdin! 2drop 1 i+!
+                    ["--tries"] => i a next-number g_tries! 1 i+!
+                    ["--jobs"] => i a next-number g_jobs! 1 i+!
+                    ["--time"] => i a next-number g_time! 1 i+!
+                    ["--limit"] => i a next-number g_limit! 1 i+!
+                    ["--memory"] => i a next-number g_memory! 1 i+!
+                    ["--with"] => g_with @ i a next-arg strlist_push g_with! 1 i+!
+                    ["-o"] => i a next-arg g_out_filen! g_out_file! 1 i+!
                     ["--pull"] => 1 g_pull!
                     ["--network"] => 1 g_network!
                     ["--unsafe"] => 1 g_unsafe!
@@ -969,13 +971,13 @@ word options
                             g_flags @ a strlist_push g_flags!
                             # (those that take a value of their own)
                             "-I -D -U -L -l -W -p --plugin --stack-size --rstack-size --cc" a _ll_word_in? if
-                                g_flags @ i a next-arg strlist_push g_flags! i 1 + i!
+                                g_flags @ i a next-arg strlist_push g_flags! 1 i+!
                             end
                         elif g_filen @ if a " is one file too many" str_cat wrong
                         else a g_filen! g_file! end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
     end
     g_filen @ 0 == if
@@ -1041,7 +1043,7 @@ word set-reason
                 n 1 - for i in n 2 - i - let k in l k strlist_get nip if k first! end end end
                 l first strlist_get nip 0 == if n 1 - first! end
                 l first strlist_get let r:str in
-                    n for i in l i strlist_get let s:str in s.len s r streq and if failed 1 + failed! end end end
+                    n for i in l i strlist_get let s:str in s.len s r streq and if 1 failed+! end end end
                     r "not run" contains? if
                         "this system does not keep a cut program from changing your files (a user namespace with its own mounts is refused: see `sysctl kernel.apparmor_restrict_unprivileged_userns`, or the container's settings), so it runs no program and no code of compile time.  --unsafe runs them anyway, in a folder of their own" fail
                     end

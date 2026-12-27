@@ -45,6 +45,7 @@ import regex.sl
 import dyn_arr.sl
 import set.sl
 import hash.sl
+import short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  Commands
@@ -540,7 +541,7 @@ word vars-uses
                 i + 13 + i!
                 0 i
                 let v p in
-                    while a p + u8@ hex_digit_value dup 0 >= do &v v 16 * rot + ! p 1 + p! end drop
+                    while a p + u8@ hex_digit_value dup 0 >= do &v v 16 * rot + ! 1 p+! end drop
                     a n i vars-line
                     let l ln in
                         v 8 + size > if
@@ -571,7 +572,7 @@ word vars-size
         i 0 >= assert-true
         0 i 17 +
         let v p in
-            while a p + u8@ hex_digit_value dup 0 >= do &v v 16 * rot + ! p 1 + p! end drop
+            while a p + u8@ hex_digit_value dup 0 >= do &v v 16 * rot + ! 1 p+! end drop
             a n str_free
             v
         end
@@ -674,12 +675,12 @@ word rel root nip 1 + drop-front end
 
 #rstrip-nl [*, addr | len] -> [*, addr | len]
 # The string without the newlines at its end.
-word rstrip-nl while dup 0 > if 2dup + 1 - u8@ 10 == else 0 end do 1 - end end
+word rstrip-nl while dup 0 > and-if 2dup + 1 - u8@ 10 == end do 1 - end end
 
 #strip-nl [*, addr | len] -> [*, addr | len]
 # The string without newlines at either end.
 word strip-nl
-    while dup 0 > if over u8@ 10 == else 0 end do 1 drop-front end
+    while dup 0 > and-if over u8@ 10 == end do 1 drop-front end
     rstrip-nl
 end
 
@@ -727,7 +728,7 @@ word find-all
         dup 0 == if drop ret end
         0
         let re pos in
-            while pos tn <= if re t tn pos regex_search_from else 0 end do
+            while pos tn <= and-if re t tn pos regex_search_from end do
                 re t g group strlist_push
                 re 0 regex_group
                 let ms me in
@@ -898,11 +899,11 @@ word program-options
         let sl i in
             while i f json_len < do
                 f i json_at json_str
-                i 1 + i!
+                1 i+!
                 let a n in
                     a n "-D --artifact" one-of? i f json_len < and if
                         sl a n strlist_push f i json_at json_str strlist_push sl!
-                        i 1 + i!
+                        1 i+!
                     else
                         a n "--check-rstack --check-dstack --stack-guard --crash-handler --source-embed --word-table --c-abi"
                         one-of? if
@@ -1123,7 +1124,7 @@ word programs-total
     let sum_ all_ in
         SHARDS for i in
             g_l2s_dir @ g_l2s_dirn @ "programs-" i int>s str_cat path_join
-            2dup exists? if read-at parse_int drop sum_ + sum_! else 2drop 0 all_! end
+            2dup exists? if read-at parse_int drop sum_+! else 2drop 0 all_! end
         end
         all_ if sum_ PASSING assert>= end
     end
@@ -1162,7 +1163,7 @@ word doc-source
         sl strlist_len for j in
             j sl over strlist_get
             let i a n in
-                while n 0 > if a n + 1 - u8@ is_space? else 0 end do n 1 - n! end
+                while n 0 > and-if a n + 1 - u8@ is_space? end do -1 n+! end
                 sb a n strbuf_append drop
                 i sl strlist_len 1 - < if sb 10 strbuf_append_char drop end
             end
@@ -1394,7 +1395,7 @@ test-each "suite programs" ( 0 ) ( 1 ) ( 2 ) ( 3 )
                     srcs swap strlist_get
                     let p pn in
                         p pn check-program
-                        dup 1 == if passed 1 + passed! end
+                        dup 1 == if 1 passed+! end
                         2 == if wrong_ p pn rel strlist_push wrong_! end
                     end
                 else drop end
@@ -1417,18 +1418,18 @@ test "doc examples"
     let checked wrong_ in
         g_doc_texts @ strlist_len for i in
             i shown-later? not if
-                checked 1 + checked!
+                1 checked+!
                 "doc_example.sl" g_doc_texts @ i strlist_get write-scratch
                 let p pn in
                     root s1-in "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg p pn cmd_arg 60000 cmd_timeout run
-                    code 0 == if
+                    code 0 == and-if
                         scratch out "doc" 0 0 assemble-in
                         dup 1 == if "nasm failed on a doc example:\n" err str_cat fail-test end
                         0 == if
                             root 2swap cmd-in "" cmd_stdin 30000 cmd_timeout run
                             out rstrip-nl g_doc_outs @ i strlist_get rstrip-nl streq
                         else 2drop 0 end
-                    else 0 end
+                    end
                     not if
                         wrong_ g_doc_texts @ i strlist_get 100 min str_copy strlist_push wrong_!
                     end
@@ -2625,8 +2626,8 @@ word rsplit3
         n 3
         let pos k in
             while k 0 > pos 0 > and do
-                pos 1 - pos!
-                a pos + u8@ 32 == if k 1 - k! end
+                -1 pos+!
+                a pos + u8@ 32 == if -1 k+! end
             end
             k 0 == if
                 a pos
@@ -2738,7 +2739,7 @@ word safe-label
         n for j in
             j a + u8@
             let c in
-                c 128 < if c is_alnum? c 95 == or else 0 end if
+                c 128 < and-if c is_alnum? c 95 == or end if
                     c strbuf_append_char
                 else
                     95 strbuf_append_char c 4 shr hex_char strbuf_append_char c 15 band hex_char strbuf_append_char
@@ -2771,7 +2772,7 @@ word number-of
                         2dup p pn starts_with? if
                             pn drop-front parse_int drop found!
                         else
-                            kp kpn starts_with? if cnt 1 + cnt! end
+                            kp kpn starts_with? if 1 cnt+! end
                         end
                     end
                     found 0 >= if
@@ -2793,7 +2794,7 @@ word renumber
     let nums a n re in
         n 16 + strbuf_new 0
         let sb pos in
-            while pos n <= if re a n pos regex_search_from else 0 end do
+            while pos n <= and-if re a n pos regex_search_from end do
                 re 0 regex_group
                 let ms me in
                     sb a pos + ms pos - strbuf_append drop
@@ -2840,7 +2841,7 @@ word golden-word-asm
             sl strlist_len for j in
                 j sl swap strlist_get
                 let l ln in
-                    ln if l u8@ is_space? not else 0 end if
+                    ln and-if l u8@ is_space? not end if
                         l ln asm-head
                         let h hn hd in
                             hd h hn "w_" starts_with? and if
@@ -3403,7 +3404,7 @@ word clean
     let v in
         v json_type match
             [JSON_STRING] =>
-                v json_str dup if over u8@ 1 == else 0 end if
+                v json_str dup and-if over u8@ 1 == end if
                     let a n in 16 strbuf_new 0 strbuf_append_char a n 1 drop-front strbuf_append strbuf_detach end
                     json_new_str
                 else 2drop v end
@@ -3499,11 +3500,11 @@ word event-summary
                 while i names_ strlist_len < do
                     names_ i strlist_get 1
                     let w wn c_ in
-                        while i c_ + names_ strlist_len < if names_ i c_ + strlist_get w wn streq else 0 end do
-                            c_ 1 + c_!
+                        while i c_ + names_ strlist_len < and-if names_ i c_ + strlist_get w wn streq end do
+                            1 c_+!
                         end
                         sb w wn strbuf_append 32 strbuf_append_char c_ strbuf_append_int 10 strbuf_append_char drop
-                        i c_ + i!
+                        c_ i+!
                     end
                 end
                 sb strbuf_detach
@@ -3837,9 +3838,9 @@ word c-entries
         sl strlist_len for j in
             j sl swap strlist_get split_ws
             let f in
-                f strlist_len 3 == if f 1 strlist_get "T" streq else 0 end if
+                f strlist_len 3 == and-if f 1 strlist_get "T" streq end if
                     f 2 strlist_get
-                    2dup "l2" starts_with? if 1 else 2dup "eval" starts_with? end
+                    2dup "l2" starts_with? or-if 2dup "eval" starts_with? end
                     if names_ -rot strlist_push names_! else 2drop end
                 end
                 f strlist_free
@@ -3882,7 +3883,7 @@ word nm-words
                     # (-O3's body with registers alone: wr_NAME; the list keeps
                     # views, so the new string stays)
                     2dup "wr_" starts_with? if 3 - swap 3 + swap "w_" 2swap str_cat keep -rot strlist_push keep!
-                    else 2dup "w_" starts_with? if keep -rot strlist_push keep! else 2drop end end
+                    elif 2dup "w_" starts_with? if keep -rot strlist_push keep! else 2drop end
                 end
                 f strlist_free
             end
@@ -3925,7 +3926,7 @@ word worker
     0 swap
     let sum_ n in
         20 for
-            n \"dup *\" eval drop sum_ + sum_!
+            n \"dup *\" eval drop sum_+!
         end
         sum_
     end

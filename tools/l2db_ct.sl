@@ -25,6 +25,7 @@ import strbuf.sl
 import process.sl
 import signalfd.sl
 import linedit.sl
+import short_circuit.sl
 
 struct Cbreak
     field num 8
@@ -264,7 +265,7 @@ word c-hit?
         num c-break-of
         let b:Cbreak in
             b 0 == if 1 ret end
-            b.hits@ 1 + b.hits!
+            1 b.hits+!
             b.condn@ 0 == if 1 ret end
             b.cond@ b.condn@ c-eval
             let a n ok in
@@ -308,7 +309,7 @@ word c-temp-off
         while i c_breaks @ da_len < do
             c_breaks @ i da_get
             let b:Cbreak in
-                b.temp@ if b i c-break-drop else i 1 + i! end
+                b.temp@ if b i c-break-drop else 1 i+! end
             end
         end
     end
@@ -450,7 +451,7 @@ end
 # A message without its "[code] ".
 word c-no-code
     let a n in
-        n 0 > if a u8@ '[' == else 0 end if
+        n 0 > and-if a u8@ '[' == end if
             a n "] " index_of
             let k in k 0 > if a k + 2 + n k - 2 - ret end end
         end
@@ -478,7 +479,7 @@ word c-show-place
         s c-show-expansion
         s "source" json_get
         let u in
-            u if u "line" c-num else 0 end if
+            u and-if u "line" c-num end if
                 "reading " put
                 s "reading" json_get
                 let r in
@@ -611,7 +612,7 @@ end
 word c-locals
     c_frame @ c-frame-at dup if "locals" json_get end
     let ls in
-        ls if ls json_len else 0 end 0 == if "no locals here" say ret end
+        ls and-if ls json_len end 0 == if "no locals here" say ret end
         ls json_len for i in
             ls i json_at
             let l in l "name" c-text put " = " put l "value" c-text say end
@@ -634,7 +635,7 @@ word c-list
                 from i +
                 let l in
                     c_list_file @ c_list_filen @ l c-line nip nip not if ret end
-                    f if f "line" c-num l == f "file" c-text c_list_file @ c_list_filen @ streq and else 0 end
+                    f and-if f "line" c-num l == f "file" c-text c_list_file @ c_list_filen @ streq and end
                     if "=> " else "   " end put
                     c_list_file @ c_list_filen @ l 0 c-put-line
                 end
@@ -668,7 +669,7 @@ word c-spec-shown let b:Cbreak in b.spec@ b.specn@ c-name end end
 word c-spec
     let a n in
         a n parse_int nip if
-            c-stop if c_list_filen @ else 0 end if c_list_file @ c_list_filen @
+            c-stop and-if c_list_filen @ end if c_list_file @ c_list_filen @
             else c_file @ c_filen @ end
             ":" str_cat a n str_cat
         else a n str_copy end
@@ -804,7 +805,7 @@ end
 word c-set-frame
     trim parse_int
     let k ok in
-        ok k 0 >= and if k c-frame-at else 0 end 0 == if "frame N (where numbers them)" say ret end
+        ok k 0 >= and and-if k c-frame-at end 0 == if "frame N (where numbers them)" say ret end
         k c_frame! g_ctl @ not if c-show-place end
     end
 end
@@ -1019,9 +1020,9 @@ end
 # l2db --ct: the arguments from first on.
 word c-main
     let first in
-        argc first > if first arg "--control" streq else 0 end if
-            argc first 1 + > if first 1 + arg ctl-open else 0 end not if usage eputs 2 ret end
-            first 2 + first!
+        argc first > and-if first arg "--control" streq end if
+            argc first 1 + > and-if first 1 + arg ctl-open end not if usage eputs 2 ret end
+            2 first+!
         end
         argc first 1 + <= if usage eputs 2 ret end
         strlist_new argc first - for i in first i + arg strlist_push end c_cmd!

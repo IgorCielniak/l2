@@ -34,6 +34,7 @@
 
 import ./asm_support.sl
 import encoding.sl
+import short_circuit.sl
 
 # What comparing one program gave: not compared, the same, or different
 # (with what differs).
@@ -305,7 +306,7 @@ word add-missing
         from strlist_len for j in
             j n 0 > if
                 from swap strlist_get other 2 pick 2 pick strlist_contains? if 2drop else
-                    o -rot strlist_push o! n 1 - n!
+                    o -rot strlist_push o! -1 n+!
                 end
             else drop end
         end
@@ -487,13 +488,13 @@ word check-programs
             sl strlist_len 100 assert>
             sl strlist_len for j in
                 j dup sl swap strlist_get shard-of shard == if
-                    total_ 1 + total_!
+                    1 total_+!
                     dup int>s scratch-path 2dup mkdir_p drop
                     let i t tn in
                         sl i strlist_get 2dup t tn fn call
                         match
-                            [CMP_OK] => 2drop 2drop ok 1 + ok!
-                            [CMP_LEFT] => 2drop 2drop total_ 1 - total_!
+                            [CMP_OK] => 2drop 2drop 1 ok+!
+                            [CMP_LEFT] => 2drop 2drop -1 total_+!
                             [CMP_BAD] => 2swap rel sb -rot strbuf_append ": " strbuf_append -rot strbuf_append 10 strbuf_append_char drop
                             [_] => 2drop 2drop
                         end
@@ -529,7 +530,7 @@ word listing-bytes
             ls strlist_len for j in
                 j ls swap strlist_get split_ws
                 let parts in
-                    parts strlist_len 3 >= if parts 0 strlist_get digits? else 0 end if
+                    parts strlist_len 3 >= and-if parts 0 strlist_get digits? end if
                         parts 0 strlist_get parse_int drop 2 -
                         dup 0 >= over sl strlist_len < and if
                             parts 2 strlist_get unbracket from_hex if
@@ -574,9 +575,9 @@ word swap-xchg
             2dup "xchg " starts_with? if
                 2dup 5 - swap 5 + swap ", " split
                 let a n ops in
-                    ops strlist_len 2 == if
+                    ops strlist_len 2 == and-if
                         ops 0 strlist_get reg? ops 1 strlist_get reg? and
-                    else 0 end
+                    end
                     if
                         "xchg " ops 1 strlist_get str_cat ", " str_cat ops 0 strlist_get str_cat
                     else a n end
@@ -640,7 +641,7 @@ word compare-instructions
                                     " own " str_cat g gn to_hex str_cat strlist_push bad_!
                                 end
                             end
-                            offset wn + offset!
+                            wn offset+!
                         end
                     end
                 end
@@ -729,10 +730,10 @@ word value-program
         "import stdlib.sl\n:asm zz {\n"
         sl strlist_len for j in
             j sl swap strlist_get
-            dup 0 > if over u8@ '%' == else 0 end if
+            dup 0 > and-if over u8@ '%' == end if
                 str_cat "\n" str_cat
             else
-                n 1 + n!
+                1 n+!
                 "    mov rax, " 2swap str_cat "\n    sub r12, 8\n    mov [r12], rax\n" str_cat str_cat
             end
         end
@@ -886,7 +887,7 @@ test "an imm32 of a 32-bit operation: R_X86_64_32"
     let sl k in
         sl strlist_len for j in
             j sl swap strlist_get
-            2dup "(.text, " starts_with? -rot ", 10, " contains? and if k 1 + k! end
+            2dup "(.text, " starts_with? -rot ", 10, " contains? and if 1 k+! end
         end
         k 3 assert>=
     end

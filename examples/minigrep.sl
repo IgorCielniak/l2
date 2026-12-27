@@ -86,7 +86,7 @@ word grep_text
             text 10 str_cut drop
             let line:str rest:str in
                 g line selected? if
-                    count 1 + count!
+                    1 count+!
                     g.count?@ not if
                         g name lineno prefix
                         g.only?@ g.invert?@ not and if g line print_matches else line puts end
@@ -94,13 +94,13 @@ word grep_text
                 end
                 rest text.len! text.ptr!
             end
-            lineno 1 + lineno!
+            1 lineno+!
         end
         g.count?@ if
             g.name?@ if name write_buf ':' putc end
             count puti cr
         end
-        g.selected@ count + g.selected!
+        count g.selected+!
     end
 end
 

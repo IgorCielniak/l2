@@ -201,7 +201,7 @@ word pieces
     end
     b syscall.close drop
     256 alloc 0 let buf n in
-      while a buf 256 syscall.read 0 > do n 1 + n! end
+      while a buf 256 syscall.read 0 > do 1 n+! end
       buf 256 free a syscall.close drop
       n
     end
@@ -839,7 +839,7 @@ word all-bytes
       names strlist_len for i in
         q( names i |
           names i strlist_get async_file_read if
-            dup total @ + total!
+            dup total+!
             str_free
           else
             2drop
@@ -917,7 +917,7 @@ import test.sl
 
 test "the sum of the first five is 31"
   0 let sum in
-    &doubles 5 gen_new_arg foreach_gen sum + sum! end gen_free
+    &doubles 5 gen_new_arg foreach_gen sum+! end gen_free
     sum 31 assert=
   end
 end
@@ -1072,7 +1072,7 @@ import gen.sl
 #count-env [*] -> [* | n:int]
 word count-env
     envp 0 let p n in
-        while p @ do p 8 + p! n 1 + n! end
+        while p @ do 8 p+! 1 n+! end
         n
     end
 end

@@ -43,6 +43,8 @@ import termios.sl
 import threads.sl
 import argparse.sl
 import enum.sl
+import short_circuit.sl
+import is.sl
 
 # ---------------------------------------------------------------------------
 #  Strings
@@ -66,13 +68,13 @@ end
 #rstrip-nl [*, addr | len] -> [*, addr | len]
 # The string without the newlines at its end.
 word rstrip-nl
-    while dup 0 > if 2dup + 1 - u8@ 10 == else 0 end do 1 - end
+    while dup 0 > and-if 2dup + 1 - u8@ 10 == end do 1 - end
 end
 
 #strip-nl [*, addr | len] -> [*, addr | len]
 # The string without newlines at either end.
 word strip-nl
-    while dup 0 > if over u8@ 10 == else 0 end do swap 1 + swap 1 - end
+    while dup 0 > and-if over u8@ 10 == end do swap 1 + swap 1 - end
     rstrip-nl
 end
 
@@ -85,11 +87,11 @@ word translate-newlines
             while i n < do
                 a i + u8@ dup 13 == if
                     drop sb 10 strbuf_append_char drop
-                    i 1 + n < if a i + 1 + u8@ 10 == if i 1 + i! end end
+                    i 1 + n < if a i + 1 + u8@ 10 == if 1 i+! end end
                 else
                     sb swap strbuf_append_char drop
                 end
-                i 1 + i!
+                1 i+!
             end
             sb strbuf_detach
         end
@@ -231,7 +233,7 @@ word path<?
             b i + u8@ dup '/' == if drop 0 end
             2dup != if < ret end
             2drop
-            i 1 + i!
+            1 i+!
         again
     end
 end
@@ -244,19 +246,19 @@ word sort-paths
             i
             let j in
                 while
-                    j 0 > if
+                    j 0 > and-if
                         sl j strlist_get sl j 1 - strlist_get path<?
-                    else 0 end
+                    end
                 do
                     sl da_data j 16 * +
                     let p in
                         p @ p 8 + @ p 16 - @ p 8 - @
                         p 8 + swap ! p swap ! p 8 - swap ! p 16 - swap !
                     end
-                    j 1 - j!
+                    -1 j+!
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         sl
     end
@@ -415,7 +417,7 @@ word truthy
         t JSON_INT == if n json_int 0 != ret end
         t JSON_NUMBER == if n json_str "^[^eE]*[1-9]" 0 re-search? ret end
         t JSON_STRING == if n json_str nip 0 != ret end
-        t JSON_ARRAY == t JSON_OBJECT == or if n json_len 0 != ret end
+        t is? [JSON_ARRAY | JSON_OBJECT] if n json_len 0 != ret end
         0
     end
 end
@@ -446,15 +448,15 @@ word json-secs>ms
     dup json_type JSON_INT == if json_int 1000 * ret end
     json_str 0 0 0 1000
     let a n i whole frac scale in
-        while i n < if a i + u8@ '.' != else 0 end do
+        while i n < and-if a i + u8@ '.' != end do
             whole 10 * a i + u8@ '0' - + whole!
-            i 1 + i!
+            1 i+!
         end
-        i 1 + i!
+        1 i+!
         while i n < scale 1 > and do
             scale 10 / scale!
-            frac a i + u8@ '0' - scale * + frac!
-            i 1 + i!
+            a i + u8@ '0' - scale * frac+!
+            1 i+!
         end
         whole 1000 * frac +
     end
@@ -670,7 +672,7 @@ word doc-source
         sl strlist_len for
             r@ sl sl strlist_len r@ - strlist_get
             let left a n in
-                while n 0 > if a n + 1 - u8@ is_space? else 0 end do n 1 - n! end
+                while n 0 > and-if a n + 1 - u8@ is_space? end do -1 n+! end
                 sb a n strbuf_append drop
                 left 1 > if sb 10 strbuf_append_char drop end
             end
@@ -693,18 +695,18 @@ word doc-slug
         let sb i gap in
             while i n < do
                 a i + u8@
-                dup 'A' >= over 'Z' <= and if 32 + end
-                dup 'a' >= over 'z' <= and over '0' >= 2 pick '9' <= and or if
+                dup is? ['A'..'Z'] if 32 + end
+                dup is? ['a'..'z' | '0'..'9'] if
                     gap sb strbuf_len 0 > and if sb '_' strbuf_append_char drop end
                     0 gap!
                     sb swap strbuf_append_char drop
                 else
                     drop 1 gap!
                 end
-                i 1 + i!
+                1 i+!
             end
             sb strbuf_str 72 min
-            while dup 0 > if 2dup + 1 - u8@ '_' == else 0 end do 1 - end
+            while dup 0 > and-if 2dup + 1 - u8@ '_' == end do 1 - end
             dup 0 == if 2drop "unknown" end
             str_copy
         end
@@ -774,7 +776,7 @@ word json-esc
         sb '"' strbuf_append_char drop
         n for
             a n + r@ - u8@
-            dup '"' == over '\\' == or if sb '\\' strbuf_append_char swap strbuf_append_char drop
+            dup is? ['"' | '\\'] if sb '\\' strbuf_append_char swap strbuf_append_char drop
             elif dup 10 == if drop sb "\\n" strbuf_append drop
             elif dup 32 < if
                 sb "\\u00" strbuf_append over 16 / '0' + strbuf_append_char
@@ -846,7 +848,7 @@ word doc-cases
                                 end
                             end
                         end
-                        k 2 + k!
+                        2 k+!
                     end
                 end
             end
@@ -874,7 +876,7 @@ end
 # Whether the path is in the directory (at any depth).
 word under?
     let p pn d dn in
-        p pn d dn starts_with? if pn dn > if p dn + u8@ '/' == else 0 end else 0 end
+        p pn d dn starts_with? and-if pn dn > and-if p dn + u8@ '/' == end end
     end
 end
 
@@ -882,8 +884,8 @@ end
 # A path given on the command line, under the root unless absolute.
 word resolve
     let p pn in
-        p pn "./" starts_with? if p 2 + p! pn 2 - pn! end
-        while pn 1 > if p pn + 1 - u8@ '/' == else 0 end do pn 1 - pn! end
+        p pn "./" starts_with? if 2 p+! -2 pn+! end
+        while pn 1 > and-if p pn + 1 - u8@ '/' == end do -1 pn+! end
         g_root @ g_rootn @ p pn path_from
     end
 end
@@ -998,16 +1000,16 @@ word discover
             i
             let j in
                 while
-                    j 0 > if
+                    j 0 > and-if
                         g_cases @ j da_get c-name g_cases @ j 1 - da_get c-name strcmp 0 <
-                    else 0 end
+                    end
                 do
                     g_cases @ da_data j 8 * +
                     let q in q @ q 8 - @ q swap ! q 8 - swap ! end
-                    j 1 - j!
+                    -1 j+!
                 end
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -1069,7 +1071,7 @@ word env-set
         e strlist_len for
             e e strlist_len r@ - strlist_get
             let a n in
-                n kn > if a kn k kn streq a kn + u8@ '=' == and else 0 end
+                n kn > and-if a kn k kn streq a kn + u8@ '=' == and end
                 not if a n strlist_push end
             end
         end
@@ -1175,7 +1177,7 @@ word cmd-environment
             while e @ do
                 e @ dup strlen 2dup '=' index_of_byte
                 dup 0 >= if nip cmd -rot cmd_unset_env drop else drop 2drop end
-                e 8 + e!
+                8 e+!
             end
         end
         env strlist_len for
@@ -1344,40 +1346,40 @@ word lcs-diff
         a strlist_len b strlist_len 64 da_new 0 0
         let n m ops i j in
             while i n < j m < or do
-                i n < j m < and t and if
+                i n < j m < and t and and-if
                     a i strlist_get b j strlist_get streq
-                else 0 end
+                end
                 if
                     ops 0 da_push i da_push j da_push ops!
-                    i 1 + i! j 1 + j!
+                    1 i+! 1 j+!
                 else
-                    j m >= if 1 else
-                        i n < if
-                            t 0 == if 1 else
+                    j m >= or-if
+                        i n < and-if
+                            t 0 == or-if
                                 t m i 1 + j lcs t m i j 1 + lcs >=
                             end
-                        else 0 end
+                        end
                     end
                     if
-                        ops 1 da_push i da_push j da_push ops! i 1 + i!
+                        ops 1 da_push i da_push j da_push ops! 1 i+!
                     else
-                        ops 2 da_push i da_push j da_push ops! j 1 + j!
+                        ops 2 da_push i da_push j da_push ops! 1 j+!
                     end
                 end
             end
             ops da_len 3 / 0
             let k p in
                 begin
-                    while p k < if ops p 0 op@ 0 == else 0 end do p 1 + p! end
+                    while p k < and-if ops p 0 op@ 0 == end do 1 p+! end
                     p k >= if break end
                     p 3 - 0 max p
                     let hs he in
                         begin
-                            while he k < if ops he 0 op@ 0 != else 0 end do he 1 + he! end
+                            while he k < and-if ops he 0 op@ 0 != end do 1 he+! end
                             he
                             let q in
-                                while q k < if ops q 0 op@ 0 == else 0 end do q 1 + q! end
-                                q k < q he - 6 <= and if q he! 1 else 0 end
+                                while q k < and-if ops q 0 op@ 0 == end do 1 q+! end
+                                q k < q he - 6 <= and and-if q he! 1 end
                             end
                             not if break end
                         again
@@ -1386,8 +1388,8 @@ word lcs-diff
                         let la lb in
                             he hs - for
                                 ops he r@ - 0 op@
-                                dup 2 != if la 1 + la! end
-                                1 != if lb 1 + lb! end
+                                dup 2 != if 1 la+! end
+                                1 != if 1 lb+! end
                             end
                             sb "@@ -" strbuf_append
                             ops hs 1 op@ la unified-range
@@ -1492,16 +1494,16 @@ word sort-lines
                 while i sl strlist_len < do
                     i
                     let j in
-                        while j 0 > if sl j strlist_get sl j 1 - strlist_get strcmp 0 < else 0 end do
+                        while j 0 > and-if sl j strlist_get sl j 1 - strlist_get strcmp 0 < end do
                             sl da_data j 16 * +
                             let p in
                                 p @ p 8 + @ p 16 - @ p 8 - @
                                 p 8 + swap ! p swap ! p 8 - swap ! p 16 - swap !
                             end
-                            j 1 - j!
+                            -1 j+!
                         end
                     end
-                    i 1 + i!
+                    1 i+!
                 end
             end
             sl "\n" join
@@ -1649,7 +1651,7 @@ word asm-hits
                 pats strlist_len for
                     pats pats strlist_len r@ - strlist_get trim
                     let q qn in
-                        qn 0 > if q u8@ '#' != else 0 end if
+                        qn 0 > and-if q u8@ '#' != end if
                             q qn "re:" starts_with? if
                                 asm asmn q 3 + qn 3 - REGEX_MULTILINE re-search?
                             else
@@ -1748,7 +1750,7 @@ word golden-asm
                 ls strlist_len for
                     ls ls strlist_len r@ - strlist_get
                     let l ln in
-                        ln 0 > if l u8@ is_space? not else 0 end if
+                        ln 0 > and-if l u8@ is_space? not end if
                             l ln trim nip 0 > l ln rtrim ":" ends_with? and if
                                 l ln ":" 0 index_of_from l swap
                                 let h hn in
@@ -1855,7 +1857,7 @@ word runtime-args
                 quote if
                     ch quote == if 0 quote! else
                         ch '\\' == quote '"' == and i 1 + n < and if
-                            i 1 + i! sb a i + u8@ strbuf_append_char drop
+                            1 i+! sb a i + u8@ strbuf_append_char drop
                         else sb ch strbuf_append_char drop end
                     end
                 else
@@ -1863,15 +1865,15 @@ word runtime-args
                         any if sl sb strbuf_str str_copy strlist_push sl! sb strbuf_reset drop 0 any! end
                     else
                         1 any!
-                        ch '\'' == ch '"' == or if ch quote! else
+                        ch is? ['\'' | '"'] if ch quote! else
                             ch '\\' == i 1 + n < and if
-                                i 1 + i! sb a i + u8@ strbuf_append_char drop
+                                1 i+! sb a i + u8@ strbuf_append_char drop
                             else sb ch strbuf_append_char drop end
                         end
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         any if sl sb strbuf_str str_copy strlist_push sl! end
         sl
@@ -2007,7 +2009,7 @@ word compile
             let l ln in
                 # (libl2 named by its path is the library the use_l2 cases link,
                 # which comes with the use_l2 ones)
-                l ln "build/libl2.a" streq l ln "build/libl2eval.a" streq or c.usel2@ and
+                l ln is? ["build/libl2.a" | "build/libl2eval.a"] c.usel2@ and
                 not if "-l" strlist_push l ln strlist_push end
             end
         end
@@ -2192,7 +2194,7 @@ word events-error
                 # names nothing)
                 dup json_type JSON_OBJECT == if
                     dup "type" json_get dup 0 == if drop dup "event" json_get end
-                    dup if dup json_type JSON_STRING == else 0 end if
+                    dup and-if dup json_type JSON_STRING == end if
                         json_str str_copy types -rot strlist_push types!
                     else drop end
                 end
@@ -2230,7 +2232,7 @@ word run-external
             b bn ".so" ends_with? b bn ".a" ends_with? or not if
                 "external caller requires a library artifact, got " b bn str_cat 0 -1 check 0 0 ret
             end
-            b bn "lib" starts_with? if b 3 + b! bn 3 - bn! end
+            b bn "lib" starts_with? if 3 b+! -3 bn+! end
             b bn path_stem
             g_build @ g_buildn @ c c-stub "_caller" str_cat path_join
             let ln lnn exe exen in
@@ -2575,10 +2577,10 @@ word print-summary
         let np nu nsk nf in
             n for
                 cs n r@ - da_get Case.status@
-                dup Status.passed == if np 1 + np! end
-                dup Status.updated == if nu 1 + nu! end
-                dup Status.skipped == if nsk 1 + nsk! end
-                Status.failed == if nf 1 + nf! end
+                dup Status.passed == if 1 np+! end
+                dup Status.updated == if 1 nu+! end
+                dup Status.skipped == if 1 nsk+! end
+                Status.failed == if 1 nf+! end
             end
             cr
             "Total: " out n puti ", passed: " out np puti ", updated: " out nu puti
@@ -2769,9 +2771,9 @@ end
 word build-libl2
     g_root @ g_rootn @ "build/libl2s.a" path_join g_root @ g_rootn @ "build/libl2s.so" path_join
     let a an so son in
-        a an exists so son exists and if
+        a an exists so son exists and and-if
             a an file_mtime_ns so son file_mtime_ns min l2s-newest >=
-        else 0 end
+        end
         if 0 ret end
         strlist_new "bash" strlist_push g_root @ g_rootn @ "tools/build_libl2s.sh" path_join strlist_push
         g_base_env @ 0 -1 -1 run
@@ -2826,7 +2828,7 @@ word next-case
                     busy not if drop i end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -2871,7 +2873,7 @@ word run-cases
                 # start cases while there is room
                 begin
                     running g_jobs @ < stop_ not and not if break end
-                    while first n < if launched first 8 * + @ else 0 end do first 1 + first! end
+                    while first n < and-if launched first 8 * + @ end do 1 first+! end
                     cs n launched pids idxs first next-case
                     dup 0 < if drop break end
                     cs over da_get launched 2 pick 8 * + 1 !
@@ -2884,7 +2886,7 @@ word run-cases
                             dup run-case 1 Case.done! drop
                         else
                             pids idxs fds launch
-                            running 1 + running!
+                            1 running+!
                         end
                     end
                 again
@@ -2893,7 +2895,7 @@ word run-cases
                     cs printed da_get
                     dup print-result
                     Case.status@ Status.failed == g_stop @ and if 1 stop_! end
-                    printed 1 + printed!
+                    1 printed+!
                 end
                 running 0 == if
                     printed n >= stop_ or if break end
@@ -2915,7 +2917,7 @@ word run-cases
                                             fds slot 8 * + @ syscall.close drop
                                             pids slot 8 * + 0 !
                                         end
-                                        running 1 - running!
+                                        -1 running+!
                                     end
                                 end
                             end
@@ -3079,7 +3081,7 @@ word env-flag
     g_base_env @ -rot env-get not if 2drop 0 ret end
     trim to_lower
     let v vn in
-        v vn "" streq v vn "0" streq or v vn "false" streq or v vn "no" streq or not
+        v vn is? ["" | "0" | "false" | "no"] not
     end
 end
 
@@ -3100,7 +3102,7 @@ word setup
     let sl e in
         while e @ do
             sl e @ dup strlen strlist_push sl!
-            e 8 + e!
+            8 e+!
         end
         sl g_base_env!
     end

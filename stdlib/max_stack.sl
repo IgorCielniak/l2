@@ -49,6 +49,7 @@ import core.sl
 import ct_store.sl
 import never.sl
 import stackdepth.sl
+import short_circuit.sl
 
 # ---- Helpers -------------------------------------------------------------------
 
@@ -94,7 +95,7 @@ word __ms-number?
                 ps 0 list-get "const" string-equal? steps 32 < and not if break end
                 ps list-last string-strip s!
             end
-            steps 1 + steps!
+            1 steps+!
         again
     end
     0 0
@@ -116,14 +117,14 @@ compile-only
 # `native N`: a list of three (nil: not named).
 word __ms-limits
     list-new nil list-append nil list-append nil list-append 0 let tok ls n in
-        tok __ms-more? if 0 ct-parser-peek __ms-number? nip else 0 end if
+        tok __ms-more? and-if 0 ct-parser-peek __ms-number? nip end if
             tok __ms-bytes let b in list-new b list-append b list-append b list-append end ret
         end
-        while tok __ms-more? if 0 ct-parser-peek token-lexeme dup "data" string-equal? over "return" string-equal? or swap "native" string-equal? or else 0 end do
+        while tok __ms-more? and-if 0 ct-parser-peek token-lexeme dup "data" string-equal? over "return" string-equal? or swap "native" string-equal? or end do
             ct-parser-consume let t in
                 ls t token-lexeme "data" string-equal? if 0 elif t token-lexeme "return" string-equal? if 1 else 2 end
                 t __ms-bytes list-set drop
-                n 1 + n!
+                1 n+!
             end
         end
         n 0 == if "max-stack needs a number of bytes (max-stack 512), or the stacks by name (max-stack data 128 native 1024)" "max-stack-invalid" tok __ms-fail end
@@ -318,7 +319,7 @@ word _ms-on-emitted
             hs list-length for i in
                 hs i list-get dup ct-tags-of "max-stack" map-get drop let h t in
                     h ct-def-name t 1 list-get __ms-look dup nil? if drop else
-                        first nil? if t 0 list-get list-append first! else drop more 1 + more! end
+                        first nil? if t 0 list-get list-append first! else drop 1 more+! end
                     end
                 end
             end
@@ -332,7 +333,7 @@ word _ms-on-emitted
                             "max-stack-invalid" nd 1 list-get __ms-fail
                         end
                         nil __ms-look dup nil? if drop else
-                            first nil? if nd 1 list-get list-append first! else drop more 1 + more! end
+                            first nil? if nd 1 list-get list-append first! else drop 1 more+! end
                         end
                     end
                 end
@@ -361,7 +362,7 @@ end
 compile-only
 
 #__ms-looked-at? [*] -> [* | flag]
-word __ms-looked-at? ct-event-enabled? if ct-program-events? else 0 end end
+word __ms-looked-at? ct-event-enabled? and-if ct-program-events? end end
 compile-only
 
 # ---- The words ---------------------------------------------------------------------
@@ -419,7 +420,7 @@ compile-only
 word _ms-trust-nested
     let e in
         e event-payload "promise" map-get drop let tok in
-            tok __ms-more? if 0 ct-parser-peek __ms-number? if 0 > else drop 0 end else 0 end not if
+            tok __ms-more? and-if 0 ct-parser-peek __ms-number? if 0 > else drop 0 end end not if
                 "max-nested needs how many calls of the word are open at once" "max-stack-invalid" tok __ms-fail
             end
             e "nested" ct-parser-consume __ms-number? drop __ms-trust

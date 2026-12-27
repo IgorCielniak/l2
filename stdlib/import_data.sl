@@ -92,6 +92,8 @@
 import stdlib.sl
 import ct_store.sl
 import data_load.sl
+import short_circuit.sl
+import is.sl
 
 # ---------------------------------------------------------------------------
 #  Helpers
@@ -349,7 +351,7 @@ word __id-row
                                 m row 4 + el 8 * __id-put
                                 m el 6 + -1 __id-put
                                 m el what e __id-row
-                                m row 5 + e "str" string-equal? if 16 else m "types" __id-get e map-get if "size" __id-get else drop 8 end end __id-put
+                                m row 5 + e "str" string-equal? if 16 elif m "types" __id-get e map-get if "size" __id-get else drop 8 end __id-put
                             end
                         end
                     end
@@ -403,7 +405,7 @@ word __id-table
                     m at 1 + t "size" __id-get __id-put
                     m "arrays" __id-get n map-has? if
                         m at 2 + 1 __id-put
-                        own list-length 1 == if fs 0 list-get "holds" __id-get "struct" string-equal? else 0 end not if
+                        own list-length 1 == and-if fs 0 list-get "holds" __id-get "struct" string-equal? end not if
                             m n "`array` is for a struct with one field, an array" __id-cannot
                         end
                     end
@@ -443,7 +445,7 @@ word __id-check-flat
                 fs i list-get let f in
                     m "types" __id-get f "type" __id-get map-get let ft found in
                         found if ft "form" __id-get "enum" string-equal? not else f "type" __id-get "JsonNode" string-equal? end if
-                            found sections and if ft __id-list-of nil? else 0 end if m ft 0 __id-check-flat
+                            found sections and and-if ft __id-list-of nil? end if m ft 0 __id-check-flat
                             else
                                 m nil t "name" __id-get "." f "name" __id-get __id-join
                                 nil "a " m "format" __id-get " file has no such value" __id-join __id-cannot
@@ -505,7 +507,7 @@ word __id-lists
                                 else
                                     m "types" __id-get e map-has? let recs in
                                         out nil "inline word " full "[] swap " full ".data@ swap "
-                                        recs if e ".[]" string-append else e "str" string-equal? if "16 * +" else "8 * +" end end
+                                        recs if e ".[]" string-append elif e "str" string-equal? if "16 * +" else "8 * +" end
                                         " end\n" __id-join list-append drop
                                         full "[]" string-append nil "[*, v:" s " | i:int] -> [* | " recs if "e:" e string-append else "at:ptr" end "]" __id-join __id-effect
                                         recs not if
@@ -534,10 +536,10 @@ word __id-make
         "keys" options "keys" __id-get map-set "nulls" options "nulls" __id-get map-set "arrays" options "arrays" __id-get map-set
         name token-lexeme let m n in
             m "types" __id-get n map-get let t found in
-                found if t "form" __id-get "struct" string-equal? else 0 end not if
+                found and-if t "form" __id-get "struct" string-equal? end not if
                     nil "data-words: '" n __id-shown "' is no struct" __id-join name __id-fail
                 end
-                ct-program-events? if n ".load" string-append ct-definition-exists? else 0 end if
+                ct-program-events? and-if n ".load" string-append ct-definition-exists? end if
                     nil "data-words: '" n __id-shown "' has these words already, for one format" __id-join name __id-fail
                 end
                 format "csv" string-equal? if
@@ -637,21 +639,21 @@ word data-words
                     begin
                         i opts list-length >= if break end
                         opts i list-get dup token-lexeme let t w in
-                            i 1 + i!
+                            1 i+!
                             w "strict" string-equal? if o "strict" 1 map-set drop
                             elif w "key" string-equal? w "null" string-equal? or w "array" string-equal? or if
                                 i opts list-length >= if nil "data-words: `" w "` needs a name" __id-join t __id-fail end
                                 opts i list-get let s in
-                                    i 1 + i!
+                                    1 i+!
                                     o "tokens" __id-get s token-lexeme s map-set drop
                                     w "array" string-equal? if o "arrays" __id-get s token-lexeme 1 map-set drop
                                     elif w "null" string-equal? if o "nulls" __id-get s token-lexeme 1 map-set drop
                                     else
-                                        i opts list-length >= if 1 else opts i list-get __id-string? not end if
+                                        i opts list-length >= or-if opts i list-get __id-string? not end if
                                             "data-words: `key` needs a field and its name in the file: key Config.max_size \"max size\"" t __id-fail
                                         end
                                         o "keys" __id-get s token-lexeme opts i list-get __id-unquote map-set drop
-                                        i 1 + i!
+                                        1 i+!
                                     end
                                 end
                             else
@@ -737,8 +739,8 @@ end
 # A value of the kind (0: null) in the place.
 word __sn_note
     let s:Seen k in
-        s.times@ 1 + s.times!
-        k 0 == if s.nulls@ 1 + s.nulls! else s.kinds@ k bor s.kinds! end
+        1 s.times+!
+        k 0 == if 1 s.nulls+! else s.kinds@ k bor s.kinds! end
     end
 end
 
@@ -755,12 +757,12 @@ end
 word __sn_json
     let d:DataText s:Seen in
         d _data_ws let c in
-            c '{' == c '[' == or if
+            c is? ['{' | '['] if
                 d _data_deeper not if 0 ret end
                 s c '{' == if __SEEN_OBJECT else __SEEN_ARRAY end __sn_note
-                c '{' == if s.objects@ 1 + s.objects! else s __sn_element drop end
-                d.p@ 1 + d.p!
-                d _data_ws c 2 + == if d.p@ 1 + d.p! d.depth@ 1 - d.depth! 1 ret end
+                c '{' == if 1 s.objects+! else s __sn_element drop end
+                1 d.p+!
+                d _data_ws c 2 + == if 1 d.p+! -1 d.depth+! 1 ret end
                 s.first@ let f:Seen in
                     begin
                         c '{' == if
@@ -781,10 +783,10 @@ word __sn_json
                 end
             end
             c '"' == if s __SEEN_STR __sn_note d _data_string nip 0 >= ret end
-            c '-' == c '0' >= c '9' <= and or if
+            c is? ['-' | '0'..'9'] if
                 d.p@ d.p@ d.end@ _data_number let from to whole in
                     to 0 == if d from DATA_ERR_NUMBER _data_err 0 ret end
-                    whole if from to from - _data_int nip else 0 end
+                    whole and-if from to from - _data_int nip end
                     if __SEEN_INT else __SEEN_FLOAT end s swap __sn_note
                     to d.p!
                     1 ret
@@ -818,7 +820,7 @@ end
 
 #__sn_object [* | s:Seen] -> [*]
 # One more object in the place.
-word __sn_object let s:Seen in s __SEEN_OBJECT __sn_note s.objects@ 1 + s.objects! end end
+word __sn_object let s:Seen in s __SEEN_OBJECT __sn_note 1 s.objects+! end end
 
 #__sn_csv [*, d:DataText | e:Seen] -> [* | ok:flag]
 # The rows noted, e what a row is.
@@ -916,8 +918,8 @@ word __sn_line
             begin
                 p d.at@ over - 10 index_of_byte let k in
                     k 0 < if break end
-                    p k 1 + + p!
-                    line 1 + line!
+                    k 1 + p+!
+                    1 line+!
                 end
             again
             line d.at@ p - 1 +
@@ -947,7 +949,7 @@ word __id-char
             b 32 < b 127 == or if "import: a control character in a field's name" m "token" __id-get __id-fail end
             b 127 < if __ID_ASCII b 32 - b 31 - string-slice 1 ret end
             1 let k in
-                while k n < if p k + u8@ 0xc0 band 0x80 == else 0 end do k 1 + k! end
+                while k n < and-if p k + u8@ 0xc0 band 0x80 == end do 1 k+! end
                 m "sample" __id-get dup __id-cells let text a len in
                     0 0 let i chars in
                         begin
@@ -955,8 +957,8 @@ word __id-char
                                 "import: write the characters of a field's name themselves, not as \\u escapes" m "token" __id-get __id-fail
                             end
                             a i + k p k streq if break end
-                            a i + u8@ 0xc0 band 0x80 != if chars 1 + chars! end
-                            i 1 + i!
+                            a i + u8@ 0xc0 band 0x80 != if 1 chars+! end
+                            1 i+!
                         again
                         text chars chars 1 + string-slice k
                     end
@@ -983,7 +985,7 @@ word __id-names
                         else name "_" string-append end
                         name!
                     end
-                    i k + i!
+                    k i+!
                 end
             end
             key name dup "" string-equal? over "end" string-equal? or if "_" string-append end
@@ -1036,7 +1038,7 @@ compile-only
 word __id-array
     let m e:Seen type path in
         e.nulls@ if "JsonList" ret end
-        e.kinds@ __SEEN_OBJECT == if e.first@ else 0 end if
+        e.kinds@ __SEEN_OBJECT == and-if e.first@ end if
             m e type path __id-struct
         elif e.kinds@ __SEEN_ARRAY == if
             # (an array in an array: a struct that is one)
@@ -1102,7 +1104,7 @@ word __id-struct
                         found if o "kind" __id-get else nil end let kind in
                             f.kinds@ let k in
                                 kind nil? if
-                                    k __SEEN_OBJECT == if f.first@ else 0 end if
+                                    k __SEEN_OBJECT == and-if f.first@ end if
                                         m type names name __id-sub dup let sub in m f sub full "." string-append __id-struct end
                                     elif k __SEEN_ARRAY == if
                                         m f.element@ m type names name __id-sub full "." string-append __id-array
@@ -1140,9 +1142,9 @@ word __id-struct
                     ps list-length for i in
                         ps i list-get m "opts" __id-get over __id-get let p o in
                             o "add" map-has? o "used" map-has? not and if
-                                path "" string-equal? if p "." string-contains? not else p path string-starts-with? if
+                                path "" string-equal? if p "." string-contains? not else p path string-starts-with? and-if
                                     p path string-length p string-length string-slice "." string-contains? not
-                                else 0 end end if
+                                end end if
                                     o "used" 1 map-set drop
                                     p "." string-split list-last let name in
                                         lines nil "    field " name " " o "kind" __id-get "\n" __id-join list-append drop
@@ -1166,13 +1168,13 @@ word __id-correct
     0 0 0 let opts toks strict show i in
         while i toks list-length < do
             toks i list-get dup token-lexeme let t w in
-                i 1 + i!
+                1 i+!
                 w "strict" string-equal? if 1 strict!
                 elif w "show" string-equal? if 1 show!
                 else
                     i toks list-length >= if nil "import: `" w "` needs a type after it, or ? when it may be missing" __id-join t __id-fail end
                     toks i list-get dup token-lexeme let kt k in
-                        i 1 + i!
+                        1 i+!
                         map-new "token" kt map-set let o in
                             k "?" string-ends-with? if 1 k 0 -1 string-slice k! else 0 end o "there" 2 pick map-set drop drop
                             k "" string-equal? if o "kind" nil map-set drop
@@ -1274,7 +1276,7 @@ word _data-import
                             copy a n memcpy 2drop copy n + 0 u8!
                             d copy n _data_open
                             m name d file __id-guess let root:Seen in
-                                root.kinds@ __SEEN_OBJECT == if root.first@ else 0 end if m root type "" __id-struct
+                                root.kinds@ __SEEN_OBJECT == and-if root.first@ end if m root type "" __id-struct
                                 elif root.kinds@ __SEEN_ARRAY == if
                                     m "words" __id-get nil "array " type __id-join list-append drop
                                     m root.element@ type ".Items" string-append "" __id-array let list in

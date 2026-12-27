@@ -146,7 +146,7 @@ word same
         s i ElfSection.[] s f ElfFile.shstrndx@ ElfSection.[] let x names in
           a names ElfSection.offset@ + x ElfSection.name@ + dup strlen let nm nl in
             e nm nl elf_section let off size addr found in
-              nl if off x ElfSection.offset@ == size x ElfSection.size@ == and addr x ElfSection.address@ == and found and if n 1 + n! end end
+              nl if off x ElfSection.offset@ == size x ElfSection.size@ == and addr x ElfSection.address@ == and found and if 1 n+! end end
             end
             nm nl \".symtab\" streq if
               a x ElfSection.offset@ + as ElfSymbol let syms in

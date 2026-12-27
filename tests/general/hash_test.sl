@@ -31,7 +31,7 @@ word sha_chunks
         while n 0 > do
             chunk n min let k in
                 ctx p k sha256_update drop
-                p k + p!
+                k p+!
                 n k - n!
             end
         end

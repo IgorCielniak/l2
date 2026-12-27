@@ -60,7 +60,7 @@ word sc-check
                                             t tn
                                             _l2t_streq
                                         end
-                                        failures_ 1 + failures_!
+                                        1 failures_+!
                                     end
                                 end
                             end

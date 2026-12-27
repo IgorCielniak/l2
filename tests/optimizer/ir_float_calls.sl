@@ -62,7 +62,7 @@ word sum
     0 swap
     let s0 n in
         s0 let s in
-            n for r@ int>float count s + s! end
+            n for r@ int>float count s+! end
             s
         end
     end

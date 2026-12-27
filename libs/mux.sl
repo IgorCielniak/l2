@@ -44,6 +44,8 @@ import encoding.sl
 import ./vt.sl
 import ./mux_layout.sl
 import ./mux_keys.sl
+import short_circuit.sl
+import is.sl
 
 const MUX_READ 65536            # bytes read of a pane before others have their turn
 const MUX_OUT_MAX 16777216      # bytes waiting for a program that does not read
@@ -524,7 +526,7 @@ end
 # Whether the user's editor has vi's keys, by its name.
 word __opt_editor
     "VISUAL" getenv let s:str given in given if s "vi" contains? s "lev" contains? or if 1 ret end end end
-    "EDITOR" getenv let s:str given in given if s "vi" contains? s "lev" contains? or else 0 end end
+    "EDITOR" getenv let s:str given in given and-if s "vi" contains? s "lev" contains? or end end
 end
 
 #mux_option_text [*, m:Mux | o:MuxOpt] -> [* | s:str]
@@ -592,7 +594,7 @@ word mux_parts_drop
         0 let i in
             while i m.parts@ da_len < do
                 m.parts@ i da_get as MuxPart let q:MuxPart in
-                    owner 0 < q.owner@ owner == or if q.name@ str_free q.text@ str_free q hfree m.parts@ i da_remove drop m.parts! else i 1 + i! end
+                    owner 0 < q.owner@ owner == or if q.name@ str_free q.text@ str_free q hfree m.parts@ i da_remove drop m.parts! else 1 i+! end
                 end
             end
         end
@@ -713,7 +715,7 @@ end
 
 #mux_changed [* | m:Mux] -> [*]
 # Everything has to be drawn anew (names, places, the status line).
-word mux_changed let m:Mux in m.changes@ 1 + m.changes! end end
+word mux_changed let m:Mux in 1 m.changes+! end end
 
 #mux_use [* | m:Mux] -> [* | n:int]
 # The next number for what was used last.
@@ -755,7 +757,7 @@ word mux_clean_name
                 while i s.len 200 min < do
                     s.ptr i + s.len i - utf8_decode let cp used in
                         cp 32 >= cp 127 < and cp 0xa0 >= or if sb cp strbuf_append_utf8 sb! end
-                        i used + i!
+                        used i+!
                     end
                 end
             end
@@ -901,7 +903,7 @@ word __pane_flush
                 p.fd@ p.out@ strbuf_data p.sent@ + left 65536 min syscall.write let n in
                     n EINTR neg == if continue end
                     n 0 <= if break end
-                    p.sent@ n + p.sent!
+                    n p.sent+!
                 end
             end
         again
@@ -1000,7 +1002,7 @@ word mux_pane_fed
         p.vt@ vt_take_requests str_free
         p.w@ let w:MuxWindow in
             w mux_mux let m:Mux in
-                w.changes@ 1 + w.changes! m.now@ p.fed!
+                1 w.changes+! m.now@ p.fed!
                 p.vt@ vt_held? if
                     p.held_since@ 0 == if m.now@ p.held_since! end
                 else 0 p.held_since! end
@@ -1113,13 +1115,13 @@ word mux_pane_start
                         command.len 0 == if p.w@ MuxWindow.s@ MuxOpt.default_command mux_s_text command! end
                         shell cmd_new command.len if "-c" cmd_arg command cmd_arg else "-l" cmd_arg end let cmd in
                             # the environment of the client that made the session, in place of this one
-                            s.env@ nip if envp let e in while e @ do cmd e @ dup strlen '=' str_cut drop 2drop cmd_unset_env cmd! e 8 + e! end end end
+                            s.env@ nip if envp let e in while e @ do cmd e @ dup strlen '=' str_cut drop 2drop cmd_unset_env cmd! 8 e+! end end end
                             0 let at in
                                 while at s.env@ nip < do
                                     s.env@ let env:str in
                                         env.ptr at + dup strlen let one:str in
                                             cmd one '=' str_cut if cmd_env cmd! else 2drop 2drop drop end
-                                            at one.len + 1 + at!
+                                            one.len 1 + at+!
                                         end
                                     end
                                 end
@@ -1224,9 +1226,9 @@ end
 # background.
 word __spared?
     let pid front in
-        pid __hup_ignored? if
+        pid __hup_ignored? and-if
             pid mux_stat let state group session known in known group front != and group session != and end
-        else 0 end
+        end
     end
 end
 
@@ -1242,13 +1244,13 @@ word __mux_endings
                         pids da_len for j in
                             pids j da_get let pid in
                                 pid front __spared? not if
-                                    left 1 + left!
+                                    1 left+!
                                     m.now@ since - MUX_ENDING_MS 1000000 * > if pid SIGKILL kill ignore end
                                 end
                             end
                         end
                         pids da_free
-                        left if i 3 + i! else 3 for m.ending@ i da_remove drop m.ending! end end
+                        left if 3 i+! else 3 for m.ending@ i da_remove drop m.ending! end end
                     end
                 end
             end
@@ -1262,7 +1264,7 @@ end
 # ---------------------------------------------------------------------------
 
 #mux_window_changed [* | w:MuxWindow] -> [*]
-word mux_window_changed let w:MuxWindow in w.changes@ 1 + w.changes! w mux_mux mux_changed end end
+word mux_window_changed let w:MuxWindow in 1 w.changes+! w mux_mux mux_changed end end
 
 #__pane_size [*, p:MuxPane, rows:int | cols:int] -> [*]
 word __pane_size
@@ -1366,7 +1368,7 @@ end
 # A name for a session: `:` and `.` have a meaning in targets (a new string).
 word mux_session_name
     mux_clean_name let s:str in
-        s.len for i in s.ptr i + u8@ dup ':' == swap '.' == or if s.ptr i + '_' u8! end end
+        s.len for i in s.ptr i + u8@ is? [':' | '.'] if s.ptr i + '_' u8! end end
         s
     end
 end
@@ -1458,7 +1460,7 @@ end
 
 #mux_free_number [*, s:MuxSession | from:int] -> [* | index:int]
 # The first number from there on that no window has.
-word mux_free_number let s:MuxSession i in while s i mux_window_numbered do i 1 + i! end i end end
+word mux_free_number let s:MuxSession i in while s i mux_window_numbered do 1 i+! end i end end
 
 #mux_window_put [*, s:MuxSession, w:MuxWindow | index:int] -> [*]
 # The window put among the session's by its number.
@@ -1466,7 +1468,7 @@ word mux_window_put
     let s:MuxSession w:MuxWindow index in
         s w.s! index w.index!
         0 let at in
-            while at s.windows@ da_len < if s at mux_window_at MuxWindow.index@ index < else 0 end do at 1 + at! end
+            while at s.windows@ da_len < and-if s at mux_window_at MuxWindow.index@ index < end do 1 at+! end
             s.windows@ at w da_insert s.windows!
         end
         s.m@ mux_changed
@@ -1795,7 +1797,7 @@ word mux_pane_toward
                 kind MUX_ROWS == if p.row@ p.rows@ w.rows@ else p.col@ p.cols@ w.cols@ end let from size all in
                     # the line its neighbours start or end at
                     after if from size + 1 + else from 1 - end let edge in
-                        after if edge all >= if 0 edge! end else edge 0 <= if all edge! end end
+                        after if edge all >= if 0 edge! end elif edge 0 <= if all edge! end
                         w.panes@ da_len for i in
                             w i mux_pane_at let o:MuxPane in
                                 kind MUX_ROWS == if o.row@ o.rows@ else o.col@ o.cols@ end let ofrom osize in

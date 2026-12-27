@@ -9,6 +9,8 @@
 
 import stdlib.sl
 import ../libs/l2rewrite.sl
+import short_circuit.sl
+import is.sl
 
 # A file with places.
 struct LwFile
@@ -52,24 +54,24 @@ word lw-args
             while i n < do
                 a i + u8@
                 let q in
-                    q 32 == q 9 == or if i 1 + i! continue end
+                    q is? [32 | 9] if 1 i+! continue end
                     64 strbuf_new
                     let sb in
-                        q '\'' == q '"' == or if
-                            i 1 + i!
-                            while i n < if a i + u8@ q != else 0 end do
+                        q is? ['\'' | '"'] if
+                            1 i+!
+                            while i n < and-if a i + u8@ q != end do
                                 a i + u8@ '\\' == q '"' == and i 1 + n < and if
-                                    a i + 1 + u8@ dup '"' == swap '\\' == or if i 1 + i! end
+                                    a i + 1 + u8@ is? ['"' | '\\'] if 1 i+! end
                                 end
                                 sb a i + u8@ strbuf_append_char drop
-                                i 1 + i!
+                                1 i+!
                             end
                             i n >= if sb strbuf_free sl 0 ret end
-                            i 1 + i!
+                            1 i+!
                         else
-                            while i n < if a i + u8@ dup 32 != swap 9 != and else 0 end do
+                            while i n < and-if a i + u8@ dup 32 != swap 9 != and end do
                                 sb a i + u8@ strbuf_append_char drop
-                                i 1 + i!
+                                1 i+!
                             end
                         end
                         sl sb strbuf_detach strlist_push sl!
@@ -128,7 +130,7 @@ word lw-file
                             p pn pl.line@ 1 + pl.col@ 1 + sb strbuf_str qf-add
                             sb strbuf_free
                         end
-                        take 1 da_push take! 1 any! g_lw_n @ 1 + g_lw_n!
+                        take 1 da_push take! 1 any! 1 g_lw_n+!
                     end
                 end
                 any not if take da_free t tn str_free ret end
@@ -154,11 +156,11 @@ word lw-put
                 ed diff_len 0
                 let n k in
                     while k n < do
-                        ed k diff_kind DIFF_SAME == if i 1 + i! j 1 + j! k 1 + k! continue end
+                        ed k diff_kind DIFF_SAME == if 1 i+! 1 j+! 1 k+! continue end
                         runs i da_push j da_push runs!
-                        while k n < if ed k diff_kind DIFF_SAME != else 0 end do
-                            ed k diff_kind DIFF_DEL == if i 1 + i! else j 1 + j! end
-                            k 1 + k!
+                        while k n < and-if ed k diff_kind DIFF_SAME != end do
+                            ed k diff_kind DIFF_DEL == if 1 i+! else 1 j+! end
+                            1 k+!
                         end
                         runs i da_push j da_push runs!
                     end
@@ -212,15 +214,15 @@ word lw-apply
                                     list n da_get
                                     let pl:LrwPlace in
                                         pl lrw_changes? if
-                                            f.take@ k da_get 1 != pl.off! k 1 + k!
+                                            f.take@ k da_get 1 != pl.off! 1 k+!
                                         end
                                     end
                                 end
                             end
                             lrw_result
                             let r rn in b.tb@ f.text@ f.textn@ r rn lw-put r rn str_free end
-                            places some + places! files 1 + files!
-                        else skipped 1 + skipped! end
+                            some places+! 1 files+!
+                        else 1 skipped+! end
                     end
                 end
             end
@@ -247,7 +249,7 @@ word lw-take!
                     f.take@ k da_get 0 < if continue end
                     flag 0 < if i 0 <= if f.take@ k 0 da_set_at end
                     elif i 0 == if f.take@ k flag da_set_at end
-                    i 1 - i!
+                    -1 i+!
                 end
             end
         end
@@ -272,7 +274,7 @@ end
 # follow), q (none from it on).
 word lw-key
     let k in
-        k TUI_KEY_ESC == k 3 == or g_lw_each @ 0 < k 'n' == k 'q' == or and or if lw-forget "nothing changed" say ret end
+        k is? [TUI_KEY_ESC | 3] g_lw_each @ 0 < k is? ['n' | 'q'] and or if lw-forget "nothing changed" say ret end
         g_lw_each @ 0 < if
             k 'y' == if lw-apply ret end
             k 'c' == if 0 g_lw_each! lw-ask end
@@ -281,7 +283,7 @@ word lw-key
         k 'a' == if lw-apply ret end
         k 'q' == if g_lw_each @ -1 lw-take! lw-apply ret end
         k 'n' == if g_lw_each @ 0 lw-take! end
-        k 'y' == k 'n' == or if g_lw_each @ 1 + g_lw_each! lw-ask end
+        k is? ['y' | 'n'] if 1 g_lw_each+! lw-ask end
     end
 end
 
@@ -324,7 +326,7 @@ word ex-rewrite
     let args ok in
         ok not if "rewrite: a quote without its end" say-err args strlist_free ret end
         "" str_copy
-        args strlist_len 2 >= if args 0 strlist_get "--in" streq else 0 end if
+        args strlist_len 2 >= and-if args 0 strlist_get "--in" streq end if
             str_free args 1 strlist_get str_copy
             strlist_new args strlist_len 2 - for i in args i 2 + strlist_get strlist_push end args!
         end

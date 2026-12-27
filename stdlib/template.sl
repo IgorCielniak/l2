@@ -39,6 +39,7 @@
 
 import stdlib.sl
 import ct_store.sl
+import short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  The words of the kinds without their own
@@ -204,7 +205,7 @@ word __tp-split
                     i 0 == if p run! else
                         run 1 comment if nil else "&:" end __tp-end?
                         # (`.` and `*` after it; `:` between two of an :asm's NAME:KIND:REG)
-                        p 0 comment if nil else run ":" string-ends-with? if ".*:" else ".*" end end __tp-end? and
+                        p 0 comment if nil elif run ":" string-ends-with? if ".*:" else ".*" end __tp-end? and
                         p "" string-equal? i 1 + parts list-length < and not and if
                             out run list-append n list-append drop p run!
                         else
@@ -313,12 +314,12 @@ word __tp-needs
         ct-parser-consume let at in
             begin
                 0 ct-parser-peek let t in
-                    t nil? if 1 else t token-line at token-line != end if break end
+                    t nil? or-if t token-line at token-line != end if break end
                     # (a body on the same line)
                     t token-lexeme "." string-contains? not out list-length 0 > and if break end
                     ct-parser-consume drop
                     t token-lexeme "." string-split let parts in
-                        parts list-length 2 == if params parts 0 list-get list-contains? parts 1 list-get "" string-equal? not and else 0 end
+                        parts list-length 2 == and-if params parts 0 list-get list-contains? parts 1 list-get "" string-equal? not and end
                         not if
                             what ": `needs` takes words of the parameters, as " string-append params 0 list-get string-append ".hash, not '" string-append
                             t token-lexeme string-append "'" string-append t __tp-fail
@@ -356,7 +357,7 @@ word __tp-full
         end
         s ":" string-contains? not if s ret end
         s ":" string-split let ps in
-            ps list-length 1 > if ps 0 list-get identifier? ps 1 list-get identifier? and else 0 end if
+            ps list-length 1 > and-if ps 0 list-get identifier? ps 1 list-get identifier? and end if
                 ps 1 t ps 1 list-get __tp-kind list-set ":" string-join
             else s end
         end
@@ -516,7 +517,7 @@ word __tp-holes
                     dup 0 list-get swap 1 list-get let s ps in
                         raw s string-equal? not if body i body i list-get s token-with-lexeme list-set drop end
                         # (the template a make in this one names is as it is)
-                        ps nil? if 1 else i 1 > if body i 2 - list-get "make" __tp-is? else 0 end end not if
+                        ps nil? or-if i 1 > and-if body i 2 - list-get "make" __tp-is? end end not if
                             holes i list-append ps list-append drop
                             t ps __tp-kind-at
                             # (`as T`)
@@ -773,7 +774,7 @@ compile-only
 # An error when the make is in too many others.
 word __tp-deep
     dup token-expansion-chain 0 let at frames n in
-        frames list-length for i in frames i list-get expansion-frame-kind "template" string-equal? if n 1 + n! end end
+        frames list-length for i in frames i list-get expansion-frame-kind "template" string-equal? if 1 n+! end end
         n 32 > if
             "make: the templates make one another without end (32 deep): "
             frames list-length 3 min for i in frames i list-get expansion-frame-name string-append " -> " string-append end

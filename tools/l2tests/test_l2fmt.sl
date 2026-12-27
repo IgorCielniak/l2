@@ -167,8 +167,8 @@ test "derive for a type is no loop"
 end
 
 test "let blocks"
-    "word main\n1 2 let a n:int in\na n +\nn!\nend\n0\nend\n" format
-    "word main\n    1 2 let a n:int in\n        a n +\n        n!\n    end\n    0\nend\n" assert-str=
+    "word main\n1 2 let a n:int in\na n+!\nend\n0\nend\n" format
+    "word main\n    1 2 let a n:int in\n        a n+!\n    end\n    0\nend\n" assert-str=
 end
 
 test "an :asm word's declaration of its operands over several lines, its body kept"

@@ -42,6 +42,7 @@
 #   [br + 40]  state: 0 open, 1 end of input, or a negative errno
 
 import stdlib.sl
+import is.sl
 
 # ---------------------------------------------------------------------------
 #  Writer
@@ -354,7 +355,7 @@ word br_line 10 br_until end
 word br_skip_space
     begin
         dup br_peek
-        dup 32 == over 9 == or over 10 == or swap 13 == or
+        is? [32 | 9 | 10 | 13]
         not if ret end
         dup 16 + 1 +!
     again
@@ -431,7 +432,7 @@ word br_int
             dup 48 < over 57 > or if drop break end
             48 - n 10 * + n!
             br br_getc drop
-            digits 1 + digits!
+            1 digits+!
         again
         digits 0 == if
             0 0

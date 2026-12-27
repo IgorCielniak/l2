@@ -58,6 +58,8 @@ import fs.sl
 import on_failure.sl
 import strbuf.sl
 import hma.sl
+import short_circuit.sl
+import is.sl
 
 #__replace [*] -> [*]
 # Gives the words this file has its own of another name, _au_plain_NAME.
@@ -267,7 +269,7 @@ word __au_start
             t TASK_WAITING !
         end
         r sched i sched_task 1 __au_count
-        r.out@ 1 + r.out!
+        1 r.out+!
     end
 end
 
@@ -305,7 +307,7 @@ word __au_reap
                         t _task_mark
                         t TASK_READY !
                     end
-                    r.out@ 1 - r.out!
+                    -1 r.out+!
                 end
             end
         again
@@ -327,7 +329,7 @@ word __au_take_back
                     e __AU_NOBODY uring_data!
                 end
                 r t -1 __au_count
-                r.out@ 1 - r.out!
+                -1 r.out+!
                 t 56 + ECANCELED neg !
                 t 152 + __AU_DONE !
                 ret
@@ -413,7 +415,7 @@ word _task_settled?
         t 152 + @ __AU_OUT == if r t 144 + @ t 368 + @ __au_take_back end
         t 64 + @ 255 band
         let op in
-            op IORING_OP_POLL_ADD == op IORING_OP_TIMEOUT == or t 56 + @ ECANCELED neg == or if
+            op is? [IORING_OP_POLL_ADD | IORING_OP_TIMEOUT] t 56 + @ ECANCELED neg == or if
                 t 152 + 0 !
                 0
             else
@@ -433,7 +435,7 @@ word _task_rouse
             t _task_settled? if
                 # (it is freed: what it would have got is nobody's)
                 t 64 + @ 255 band
-                dup IORING_OP_ACCEPT == swap IORING_OP_OPENAT == or t 56 + @ 0 >= and if
+                is? [IORING_OP_ACCEPT | IORING_OP_OPENAT] t 56 + @ 0 >= and if
                     t 56 + @ as Fd _au_plain_close ignore
                 end
                 t 152 + 0 !
@@ -555,7 +557,7 @@ word __au_kind
             place u32@ 3 band dup if ret end drop
             144 halloc
             let st in
-                fd st syscall.fstat 0 == if st 24 + u32@ 61440 band 0xc000 == else 0 end
+                fd st syscall.fstat 0 == and-if st 24 + u32@ 61440 band 0xc000 == end
                 st hfree
             end
             if 1 else 2 end
@@ -621,7 +623,7 @@ word async_write_all
                 end
                 dup EINTR neg == if drop continue end
                 dup 0 < if done if drop done end ret end
-                done + done!
+                done+!
             end
         end
         done
@@ -747,7 +749,7 @@ word __au_file_all
             dup EINTR neg == if drop continue end
             dup 0 < if done if drop done end ret end
             dup 0 == if drop break end
-            done + done!
+            done+!
         end
         done
     end

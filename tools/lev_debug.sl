@@ -15,6 +15,8 @@
 import stdlib.sl
 import json.sl
 import diff.sl
+import short_circuit.sl
+import is.sl
 
 # A breakpoint: its buffer, the mark at its line's start, its condition (a
 # string; 0: none), l2db's number for it (0: none), and 1 when l2db has no
@@ -334,8 +336,8 @@ end
 word same-start
     let a b n in
         0
-        while dup 8 + n <= if a over + @ b 2 pick + @ == else 0 end do 8 + end
-        while dup n < if a over + u8@ b 2 pick + u8@ == else 0 end do 1 + end
+        while dup 8 + n <= and-if a over + @ b 2 pick + @ == end do 8 + end
+        while dup n < and-if a over + u8@ b 2 pick + u8@ == end do 1 + end
     end
 end
 
@@ -344,8 +346,8 @@ end
 word same-end
     let a b n in
         0
-        while dup 8 + n <= if a over - 8 - @ b 2 pick - 8 - @ == else 0 end do 8 + end
-        while dup n < if a over - 1 - u8@ b 2 pick - 1 - u8@ == else 0 end do 1 + end
+        while dup 8 + n <= and-if a over - 8 - @ b 2 pick - 8 - @ == end do 8 + end
+        while dup n < and-if a over - 1 - u8@ b 2 pick - 1 - u8@ == end do 1 + end
     end
 end
 
@@ -364,7 +366,7 @@ word dsrc-map
             ta sa tn sn min same-start
             # (from a line's start; at both ends a whole number of lines)
             let p in
-                while p 0 > if ta p + 1 - u8@ 10 != else 0 end do p 1 - p! end
+                while p 0 > and-if ta p + 1 - u8@ 10 != end do -1 p+! end
                 ta tn + sa sn + tn sn min p - same-end
                 let q in
                     ta tn + q - q 10 index_of_byte dup 0 < if drop 0 q! else 1 + q swap - q! end
@@ -378,9 +380,9 @@ word dsrc-map
                                 ed diff_len for i in
                                     ed i diff_kind
                                     let k in
-                                        k DIFF_ADD == if c2b -1 da_push c2b! bi 1 + bi!
+                                        k DIFF_ADD == if c2b -1 da_push c2b! 1 bi+!
                                         elif k DIFF_DEL == if b2c bi da_push b2c!
-                                        else b2c bi da_push b2c! c2b b2c da_len 1 - da_push c2b! bi 1 + bi! end
+                                        else b2c bi da_push b2c! c2b b2c da_len 1 - da_push c2b! 1 bi+! end
                                     end
                                 end
                             end
@@ -483,7 +485,7 @@ end
 word dbg-past g_dbg_st @ if g_dbg_st @ "past" json-num else 0 end end
 
 #dbg-recording? [*] -> [* | flag]
-word dbg-recording? g_dbg_st @ if g_dbg_st @ "recording" json_get 0 != else 0 end end
+word dbg-recording? g_dbg_st @ and-if g_dbg_st @ "recording" json_get 0 != end end
 
 #dbg-back [*, addr | len] -> [*]
 # A command that goes back in the recording.
@@ -515,8 +517,8 @@ end
 word trim-access
     let a n in
         a n 58 index_of_byte dup 0 > if n! else drop end
-        while n 1 > if "!@" a n 1 - + u8@ index_of_byte 0 >= else 0 end do n 1 - n! end
-        n 1 > if a n 1 - + u8@ 43 == if n 1 - n! end end
+        while n 1 > and-if "!@" a n 1 - + u8@ index_of_byte 0 >= end do -1 n+! end
+        n 1 > if a n 1 - + u8@ 43 == if -1 n+! end end
         a n
     end
 end
@@ -533,8 +535,8 @@ word dbg-write-here
     let ta tn from in
         from
         let to in
-            while from 0 > if ta from 1 - + u8@ name-end? not else 0 end do from 1 - from! end
-            while to tn < if ta to + u8@ name-end? not else 0 end do to 1 + to! end
+            while from 0 > and-if ta from 1 - + u8@ name-end? not end do -1 from+! end
+            while to tn < and-if ta to + u8@ name-end? not end do 1 to+! end
             ta from + to from - trim-access dbg-last-write
         end
         ta tn str_free
@@ -820,7 +822,7 @@ word dbg-stopped
                     elif "written record start present" ra rn word-in? if
                         # (what l2db says of it: "m is written here", why a recording ends)
                         ta tn first-line strbuf_append
-                        ra rn "written" streq ra rn "start" streq or if ": " strbuf_append 0 frame-at dup if frame-text else drop end end
+                        ra rn is? ["written" | "start"] if ": " strbuf_append 0 frame-at dup if frame-text else drop end end
                         strbuf_detach ra rn "record" streq if say-err-str else say-str end
                     else
                         dbg-past if "in the past: " strbuf_append end
@@ -895,7 +897,7 @@ word dbg-signs? dup cdb-signs? over bps-in? or swap g_dbg_at @ == g_dbg_at @ 0 !
 # Whether the program is stopped at the line.
 word dbg-line?
     let b l in
-        g_dbg_at @ b == g_dbg_at @ 0 != and if b g_dbg_atl @ dbg-now-line l == else 0 end
+        g_dbg_at @ b == g_dbg_at @ 0 != and and-if b g_dbg_atl @ dbg-now-line l == end
     end
 end
 
@@ -921,7 +923,7 @@ end
 # follows the name.
 word note-name
     let a n in
-        0 while dup n < if a over + u8@ ".:!@+" rot index_of_byte 0 < else 0 end do 1 + end
+        0 while dup n < and-if a over + u8@ ".:!@+" rot index_of_byte 0 < end do 1 + end
         let k in a k end
     end
 end
@@ -935,17 +937,17 @@ word line-names?
             0
             let i in
                 begin
-                    while i n < if a i + u8@ 33 < else 0 end do i 1 + i! end
+                    while i n < and-if a i + u8@ 33 < end do 1 i+! end
                     i n >= if break end
                     a i + u8@ 35 == if break end
                     i
                     let from in
                         a i + u8@ 34 == if
-                            i 1 + i!
-                            while i n < if a i + u8@ 34 != else 0 end do a i + u8@ 92 == if i 2 + i! else i 1 + i! end end
-                            i 1 + i!
+                            1 i+!
+                            while i n < and-if a i + u8@ 34 != end do a i + u8@ 92 == if 2 i+! else 1 i+! end end
+                            1 i+!
                         else
-                            while i n < if a i + u8@ 32 > else 0 end do i 1 + i! end
+                            while i n < and-if a i + u8@ 32 > end do 1 i+! end
                             a from + i from - note-name na nn streq if a n str_free 1 ret end
                         end
                     end
@@ -979,7 +981,7 @@ word dbg-notes-make
                         strbuf_detach dbg-note-add break
                     end
                     # (up to the definition's first line)
-                    dup 0 > if dup indented? else 0 end not if drop break end
+                    dup 0 > and-if dup indented? end not if drop break end
                     1 -
                 again
             end
@@ -1148,7 +1150,7 @@ word dbg-panel-text
                 let vs in
                     g_dbg_watch @ strlist_len for i in
                         sb "  " strbuf_append g_dbg_watch @ i strlist_get strbuf_append sb!
-                        vs if i vs json_len < else 0 end if
+                        vs and-if i vs json_len < end if
                             vs i json_at
                             let v in
                                 v "error" json-text
@@ -1552,7 +1554,7 @@ word dbg-write
             let b in
                 b git-file? if b l2-file? b Buf.tb@ tb_modified? and if
                     # (a file not of this program: left alone)
-                    b dbg-file? if b buf-write not if 0 ok! else n 1 + n! end end
+                    b dbg-file? if b buf-write not if 0 ok! else 1 n+! end end
                 end end
             end
         end

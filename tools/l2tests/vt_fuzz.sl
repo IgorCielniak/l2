@@ -17,6 +17,7 @@ import strbuf.sl
 import process.sl
 import unicode.sl
 import ../../libs/vt.sl
+import short_circuit.sl
 
 global g_seed
 global g_rng                    # the generator of this run
@@ -76,7 +77,7 @@ word whole
                         p i 1 - cells + @ 0xffffffff band 0 == if "half a character alone" wrong end
                     else
                         v r i vt_cell vt_cell_char uc_width 2 == if
-                            i 1 + v.cols@ >= if 1 else p i 1 + cells + @ 0xffffffff band 0 != end if "a wide character without its other half" wrong end
+                            i 1 + v.cols@ >= or-if p i 1 + cells + @ 0xffffffff band 0 != end if "a wide character without its other half" wrong end
                         end
                     end
                 end

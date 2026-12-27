@@ -30,6 +30,7 @@ compile-time _fuzz-points
 import ../fuzz.sl
 import ../ct_store.sl
 import ../law.sl
+import short_circuit.sl
 
 # The cells of the program's own globals are between two labels: what is imported so far is
 # the fuzzer's, what comes from here on is the program's.
@@ -50,9 +51,9 @@ word _fuzz-global-size
             # (`sized_global`, the name, the number)
             60 for
                 by map-clone "column" at map-set ct-source-token let t in
-                    t nil? if at 1 + at! continue end
+                    t nil? if 1 at+! continue end
                     words 1 == if t try-string>int if ret end drop 0 ret end
-                    words 1 + words! at t string-length + at!
+                    1 words+! t string-length at+!
                 end
             end
         end
@@ -148,7 +149,7 @@ word _fuzz-words
                         end
                     end end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         seen
@@ -169,14 +170,14 @@ word _fuzz-literals
                                 v repr "\"" string-starts-with? if
                                     "s" v string-append let key in
                                         texts room < v string-length 0 > and v string-length 200 < and seen key map-has? not and if
-                                            seen key 1 map-set seen! texts 1 + texts!
+                                            seen key 1 map-set seen! 1 texts+!
                                             out v _vals-quote " vals_try_text" string-append list-append out!
                                         end
                                     end
                                 elif v nil? not if
                                     "i" v int>string string-append let key in
                                         ints room < seen key map-has? not and if
-                                            seen key 1 map-set seen! ints 1 + ints!
+                                            seen key 1 map-set seen! 1 ints+!
                                             out v int>string " vals_try_number" string-append list-append out!
                                         end
                                     end
@@ -211,7 +212,7 @@ word _fuzz-cells
     let items in
         0 let n in
             items list-length for i in
-                items i list-get 1 list-get dup nil? if drop 1 elif "str" string-equal? if 2 else 1 end n + n!
+                items i list-get 1 list-get dup nil? if drop 1 elif "str" string-equal? if 2 else 1 end n+!
             end
             n
         end
@@ -229,14 +230,14 @@ word _fuzz-takes
             0 let i in
                 while i items list-length < do
                     items i list-get let it in
-                        i 1 + items list-length < if it items i 1 + list-get _vals-pair? else 0 end if
-                            i 1 + i! "str"
+                        i 1 + items list-length < and-if it items i 1 + list-get _vals-pair? end if
+                            1 i+! "str"
                         else
                             it 1 list-get dup nil? if drop "int" end
                         end
                         out swap list-append out!
                     end
-                    i 1 + i!
+                    1 i+!
                 end
             end
             out ", " string-join

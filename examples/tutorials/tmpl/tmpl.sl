@@ -27,7 +27,7 @@ word __set-place
     err not if ret end
     1 1 let line column in
       at for i in
-        text.ptr i + u8@ '\n' == if line 1 + line! 1 column! else column 1 + column! end
+        text.ptr i + u8@ '\n' == if 1 line+! 1 column! else 1 column+! end
       end
       line err.line!  column err.column!
     end
@@ -44,7 +44,7 @@ word tmpl-render
         text.ptr at + text.len at - '{' index_of_byte let open in
           open 0 < if text.len at - open! end
           sb text.ptr at + open strbuf_append sb!
-          at open + at!
+          open at+!
         end
         at text.len >= if break end
         # (at the {)
@@ -60,7 +60,7 @@ word tmpl-render
             end
             sb value dup strlen strbuf_append sb!
           end
-          at close + 1 + at!
+          close 1 + at+!
         end
       end
       sb strbuf_detach TmplStatus.ok

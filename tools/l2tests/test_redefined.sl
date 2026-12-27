@@ -13,6 +13,7 @@
 import ./fuzz_support.sl
 import ./tools_support.sl
 import stdlib/rand.sl
+import short_circuit.sl
 
 const WORDS 12
 const PROGRAMS 5              # the rows of the test below
@@ -33,11 +34,11 @@ word prints-at-all-levels
             sl strlist_len for i in
                 sl i strlist_get let l ln in
                     256 strbuf_new "p.sl --no-cache -o p " +s l ln +s strbuf_detach comp
-                    code 0 == if
+                    code 0 == and-if
                         l ln "--ct-run-main" contains? not if "p" scratch-path cmd_new 20000 cmd_timeout run end
                         # (the compiler's own line follows at compile time)
-                        rc 0 == if out wn min w wn streq else 0 end
-                    else 0 end
+                        rc 0 == and-if out wn min w wn streq end
+                    end
                     not if
                         512 strbuf_new "\n[" +s l ln +s "] must print\n" +s w wn +s
                         "--- printed (status " +s rc +n ")\n" +s out +s err +s strbuf_detach

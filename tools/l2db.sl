@@ -127,6 +127,8 @@ import ../libs/elf.sl
 import enum.sl
 import l2db_ct.sl
 import typetable.sl
+import short_circuit.sl
+import is.sl
 
 const PT_PEEKDATA 2
 const PT_POKEDATA 5
@@ -359,7 +361,7 @@ word rsp R_RSP reg end
 # A signal that says nothing is wrong (SIGALRM, SIGCHLD, SIGURG, SIGVTALRM,
 # SIGPROF, SIGWINCH, SIGIO): given to the program without a stop, as gdb does.
 word quiet-signal?
-    let s in s 14 == s 17 == or s 23 == or s 26 == or s 27 == or s 28 == or s 29 == or end
+    let s in s is? [14 | 17 | 23 | 26 | 27 | 28 | 29] end
 end
 
 # ---------------------------------------------------------------------------
@@ -445,7 +447,7 @@ word thr-gone?
     let a n in
         # (PID (NAME) STATE: a name may have a parenthesis)
         a n ")" last_index_of
-        let k in k 0 < if 1 else a k + 2 + u8@ 'Z' == end end
+        let k in k 0 < or-if a k + 2 + u8@ 'Z' == end end
         a n str_free
     end
 end
@@ -472,7 +474,7 @@ end
 # The thread goes on, as the program was made to last.
 word thr-go
     let t:Thr in
-        g_resumed @ PT_SINGLESTEP == if t.tid@ g_tid @ == else 0 end if PT_SINGLESTEP
+        g_resumed @ PT_SINGLESTEP == and-if t.tid@ g_tid @ == end if PT_SINGLESTEP
         elif t.held@ if PT_LISTEN
         else PT_CONT end
         # (a stop asked for before it is said to run, by a signal: now, it stops as
@@ -700,7 +702,7 @@ end
 
 #hold-signal? [* | sig] -> [* | flag]
 # SIGSTOP, SIGTSTP, SIGTTIN, SIGTTOU.
-word hold-signal? let s in s 19 >= s 22 <= and end end
+word hold-signal? let s in s is? [19..22] end end
 
 #call-again [* | tid] -> [*]
 # A wait for descriptors or a semaphore ends with EINTR when its thread is
@@ -712,7 +714,7 @@ word call-again
         g_regs2 @ R_ORIG + @
         let c in
             # (epoll_wait, epoll_pwait, epoll_pwait2, semop, semtimedop, io_getevents, rt_sigtimedwait)
-            c 232 == c 281 == or c 441 == or c 65 == or c 220 == or c 208 == or c 128 == or not if ret end
+            c is? [232 | 281 | 441 | 65 | 220 | 208 | 128] not if ret end
             g_regs2 @ R_RAX + c ! g_regs2 @ R_ORIG + -1 !
             g_regs2 @ R_RIP + -2 +!
             PT_SETREGS id 0 g_regs2 @ pt drop
@@ -749,7 +751,7 @@ word thr-wait
                     # (the main thread may have ended: it says nothing until the others have)
                     t.tid@ thr-gone? if t.tid@ WAIT_ALL WNOHANG bor waitpid st! if break end 2 t.run! ret end
                     50 sleep_us
-                    n 1 + n! n 2000 % 0 == g_tickbuf @ 0 != and if wait-tick end
+                    1 n+! n 2000 % 0 == g_tickbuf @ 0 != and if wait-tick end
                 end
             again
             0 t.run!
@@ -872,7 +874,7 @@ word thr-report
                 end
                 ev PT_EV_STOP == if
                     st 8 shr 255 band hold-signal? t.held!
-                    g_ctl_stop @ if t.tid@ trap-waits? not else 0 end if
+                    g_ctl_stop @ and-if t.tid@ trap-waits? not end if
                         0 g_ctl_stop!
                         g_ctl_pause @ if
                             0 g_ctl_pause!
@@ -1137,9 +1139,9 @@ word status-field
             k 0 < if "0" ret end
             a k + nn + n k - nn -
             let p pn in
-                while pn if p u8@ 33 < else 0 end do p 1 + p! pn 1 - pn! end
+                while pn and-if p u8@ 33 < end do 1 p+! -1 pn+! end
                 0
-                while dup pn < if p over + u8@ 33 >= else 0 end do 1 + end
+                while dup pn < and-if p over + u8@ 33 >= end do 1 + end
                 p swap
             end
         end
@@ -1819,7 +1821,7 @@ word arrived?
                 # (in a macro the frame calls: not there yet, but where one
                 # starts on another line)
                 rip i0 inl-in? if
-                    while h 0 > if rip h inl-nth i0 != else 0 end do h 1 - h! end
+                    while h 0 > and-if rip h inl-nth i0 != end do -1 h+! end
                     rip h inl-nth i0 != if 0 ret end
                     h g_hide! rip h frame-line
                     # (the lines of words inlined from other files are stepped through)
@@ -1831,7 +1833,7 @@ word arrived?
                 rip h inl-nth i0 != if break end
                 rip h frame-line l0 != swap f0 != or if break end
                 h 0 == if 0 ret end
-                h 1 - h!
+                -1 h+!
             again
             h g_hide! 1
         end
@@ -1923,7 +1925,7 @@ word frames-add
         begin
             g_frames @ a da_push h da_push bp da_push rp da_push g_frames!
             a h inl-nth 0 < if ret end
-            h 1 + h!
+            1 h+!
         again
     end
 end
@@ -1961,7 +1963,7 @@ word frames-find
                     a 0 bp rp frames-add
                 end
             end
-            p 8 + p!
+            8 p+!
         end
     end
 end
@@ -2100,7 +2102,7 @@ word type-add
                             b r i f.name@ f.name_len@ "" TM_NONE c if b c 1 type-add else 0 end -1 0 f.offset@ tt_member!
                         end
                     end
-                    i 1 + i!
+                    1 i+!
                 again
             end
             r
@@ -2195,7 +2197,7 @@ end
 # length: ptr len, ptr n, name name_len, name name_n, name_addr name_len, addr2 len2.
 word text-names?
     let xa xn ya yn in
-        ya yn "len" streq ya yn "n" streq or if 1 ret end
+        ya yn is? ["len" | "n"] if 1 ret end
         # (addr2 len2)
         xn 5 == yn 4 == and if
             xa 4 "addr" streq ya 3 "len" streq and xa 4 + u8@ ya 3 + u8@ == and if 1 ret end
@@ -2217,7 +2219,7 @@ word text-there?
             n 128 min for i in
                 a i + 1 mem-load not if drop 0 ret end
                 let c in
-                    more if c 0xc0 band 0x80 != if 0 ret end more 1 - more!
+                    more if c 0xc0 band 0x80 != if 0 ret end -1 more+!
                     elif c 128 < if c 32 < c 9 != and c 10 != and c 13 != and c 27 != and c 127 == or if 0 ret end
                     elif c 0xc2 < c 0xf4 > or if 0 ret
                     elif c 0xe0 < if 1 more!
@@ -2247,7 +2249,7 @@ word cell-to
                     t.of@
                     let of in
                         g_inl @ t of elf_type drop
-                        t.kind@ ELF_T_VARIANT == t.kind@ ELF_T_STRUCT == or if sb x of typed-to
+                        t.kind@ is? [ELF_T_VARIANT | ELF_T_STRUCT] if sb x of typed-to
                         else
                             t.kind@ ELF_T_CHAR == x 0 != and if sb x -1 g_show @ type_show_text if ret end drop end
                             sb x hex-to
@@ -2305,14 +2307,14 @@ word expr-value
         p n + 16 da_new 1
         let stop st kind in
             while p stop < do
-                p u8@ p 1 + p!
+                p u8@ 1 p+!
                 let op in
-                    op 0x76 == op 0x7d == or if
-                        p 16 sleb_decode p + p!
+                    op is? [0x76 | 0x7d] if
+                        p 16 sleb_decode p+!
                         op 0x76 == if bp else rp end + st swap da_push st!
-                    elif op 0x11 == if p 16 sleb_decode p + p! st swap da_push st!
+                    elif op 0x11 == if p 16 sleb_decode p+! st swap da_push st!
                     elif op 0x06 == if st da_pop peek da_push st!
-                    elif op 0x22 == op 0x1c == or if
+                    elif op is? [0x22 | 0x1c] if
                         st da_pop let b in da_pop b op 0x22 == if + else - end da_push st! end
                     elif op 0x9f == if 2 kind!
                     else st da_free 0 0 ret end
@@ -2361,7 +2363,7 @@ word local-text
                     j first < j first c + >= or if continue end
                     g_inl @ i elf_local_name g_inl @ j elf_local_name text-names? not if continue end
                     i local-cell j local-cell let a ka n kn in
-                        ka kn and if a n text-there? else 0 end if sb a n text-at-to 1 ret end
+                        ka kn and and-if a n text-there? end if sb a n text-at-to 1 ret end
                     end
                 end
             end
@@ -2452,7 +2454,7 @@ end
 word ev-binary
     ev-pop ev-pop swap
     let i a b in
-        i 3 == i 4 == or b 0 == and if "a division by 0" cannot 0 ev-push ret end
+        i is? [3 | 4] b 0 == and if "a division by 0" cannot 0 ev-push ret end
         a b i
         match
             [0] => + [1] => - [2] => * [3] => / [4] => % [5] => == [6] => != [7] => < [8] => > [9] => <= [10] => >=
@@ -2460,7 +2462,7 @@ word ev-binary
             [19] => f+ [20] => f- [21] => f* [22] => f/ [23] => f< [_] => f>
         end
         ev-push
-        i 19 >= i 22 <= and if -1 g_ev_type! end
+        i is? [19..22] if -1 g_ev_type! end
     end
 end
 wrapping
@@ -2567,7 +2569,7 @@ word ev-field
                                 end
                                 found not if "no field " path k strlist_get str_cat cannot 0 ev-push ret end
                             end
-                            at f.offset@ + at!
+                            f.offset@ at+!
                             f.of@
                             let of in g_inl @ t of elf_type drop of f.of! end
                         end
@@ -2576,9 +2578,9 @@ word ev-field
                     let ty in
                         elem t.kind@ ELF_T_ARRAY == and if
                             t.of@ ty! g_inl @ t ty elf_type drop
-                            ev-pop t.size@ * at + at!
+                            ev-pop t.size@ * at+!
                         end
-                        t.kind@ ELF_T_STRUCT == t.kind@ ELF_T_ARRAY == or if
+                        t.kind@ is? [ELF_T_STRUCT | ELF_T_ARRAY] if
                             at ev-push ty g_ev_type! 1 g_ev_mem! at g_at! t.size@ g_atn! ret
                         end
                         at t.size@ t.kind@ ELF_T_INT == ev-load
@@ -2625,7 +2627,7 @@ end
 word ev-word
     let a n alone in
         a n parse_int if ev-push ret end drop
-        n 3 == if a u8@ 39 == a 2 + u8@ 39 == and else 0 end if a 1 + u8@ ev-push ret end
+        n 3 == and-if a u8@ 39 == a 2 + u8@ 39 == and end if a 1 + u8@ ev-push ret end
         a u8@ 34 == n 1 > and if
             g_lits @ strbuf_len LITERALS +
             let at in
@@ -2637,7 +2639,7 @@ word ev-word
         end
         a n local-named dup 0 >= if ev-local ret end drop
         # (&NAME: the address of the local's cell)
-        n 1 > if a u8@ '&' == else 0 end if
+        n 1 > and-if a u8@ '&' == end if
             a 1 + n 1 - local-named
             let i in
                 i 0 >= i TR_LOCAL < and if
@@ -2681,16 +2683,16 @@ word expr-words
         strlist_new 0
         let sl i in
             begin
-                while i n < if a i + u8@ 33 < else 0 end do i 1 + i! end
+                while i n < and-if a i + u8@ 33 < end do 1 i+! end
                 i n >= if break end
                 i a i + u8@ 34 ==
                 let from text in
-                    i 1 + i!
+                    1 i+!
                     text if
-                        while i n < if a i + u8@ 34 != else 0 end do i 1 + i! end
+                        while i n < and-if a i + u8@ 34 != end do 1 i+! end
                         i 1 + n min i!
                     else
-                        while i n < if a i + u8@ 32 > else 0 end do i 1 + i! end
+                        while i n < and-if a i + u8@ 32 > end do 1 i+! end
                     end
                     sl a from + i from - strlist_push sl!
                 end
@@ -3030,7 +3032,7 @@ word cmd-delete
     trim
     dup 0 == if
         2drop
-        bp-count let k in while k 0 > do k 1 - k! k bp-num BP_PLACE != if k bp-remove end end end
+        bp-count let k in while k 0 > do -1 k+! k bp-num BP_PLACE != if k bp-remove end end end
         "all breakpoints deleted" say ret
     end
     parse_int not if drop "delete N (info lists them)" say ret end
@@ -3818,7 +3820,7 @@ word main
     else
     first arg
     let a n in
-        a n "--help" streq a n "-h" streq or if usage say 0 ret end
+        a n is? ["--help" | "-h"] if usage say 0 ret end
         a n load not if 1 ret end
         # (a program in this directory named without a /: not one of PATH's)
         a n "/" index_of 0 < if "./" a n str_cat else a n str_copy end

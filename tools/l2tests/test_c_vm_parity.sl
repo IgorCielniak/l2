@@ -1384,7 +1384,7 @@ word prune-goldens
                 let doc i gone in
                     while i doc json_len < do
                         doc i json_key_at keep -rot strlist_contains? if
-                            i 1 + i!
+                            1 i+!
                         else
                             doc doc i json_key_at json_remove 2drop 1 gone!
                         end

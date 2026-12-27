@@ -30,6 +30,7 @@ import ./mux_layout.sl
 import ./mux.sl
 import ./mux_format.sl
 import ./mux_copy.sl
+import short_circuit.sl
 
 # What gives a terminal back.
 const MUX_TERM_END "\e[r\e]8;;\e\\\e[m\e[?1003l\e[?1002l\e[?1000l\e[?1006l\e[?1004l\e[?2004l\e[?2026l\e[0 q\e[?25h\e[?1049l"
@@ -50,7 +51,7 @@ const __BLANK 32
 word __color_named
     let s:str in
         s "default" streq_ci s "terminal" streq_ci or if 0 ret end
-        s.len 0 > if s.ptr u8@ '#' == else 0 end if s vt_parse_color let rgb in rgb 0 < if -1 else rgb VT_RGB bor end ret end end
+        s.len 0 > and-if s.ptr u8@ '#' == end if s vt_parse_color let rgb in rgb 0 < if -1 else rgb VT_RGB bor end ret end end
         0 let at in
             s "colour" starts_with? if 6 at! elif s "color" starts_with? if 5 at! end
             at if s.ptr at + s.len at - parse_int let n ok in ok n 256 u< and if n 1 + else -1 end ret end end
@@ -273,7 +274,7 @@ word mux_put
         0 let i in
             while i s.len < do
                 s.ptr i + s.len i - utf8_decode let cp used in
-                    i used + i!
+                    used i+!
                     cp 32 >= cp 127 < and cp 0xa0 >= or if cp uc_width else 0 end let w in
                         w if
                             col w + end_ > if break end
@@ -282,7 +283,7 @@ word mux_put
                                 c_ row col __back cp attr 32 shl bor !
                                 w 2 == if c_ row col 1 + __back attr 32 shl ! end
                             end
-                            col w + col!
+                            w col+!
                         end
                     end
                 end
@@ -497,7 +498,7 @@ word __window_list
             s.windows@ da_len for i in
                 s i mux_window_at let w:MuxWindow in
                     i if
-                        w MuxOpt.window_status_separator mux_w_text let gap:str in sb gap strbuf_append sb! at gap mux_styled_width + at! end
+                        w MuxOpt.window_status_separator mux_w_text let gap:str in sb gap strbuf_append sb! gap mux_styled_width at+! end
                     end
                     w who.w! w.active@ as MuxPane who.p!
                     w w now == if MuxOpt.window_status_current_style
@@ -508,7 +509,7 @@ word __window_list
                         who w w now == if MuxOpt.window_status_current_format else MuxOpt.window_status_format end mux_w_text 1 mux_format let t:str in
                             t mux_styled_width let width in
                                 c_.tabs@ w.id@ da_push at da_push at width + da_push c_.tabs!
-                                at width + at!
+                                width at+!
                             end
                             sb t strbuf_append "#[default]" strbuf_append sb!
                             t str_free
@@ -539,8 +540,8 @@ word __draw_status
                             c_.cols@ lw - rw - lw let room start in
                                 width room <= if
                                     s MuxOpt.status_justify mux_s_number match
-                                        [1] => start room width - 2 / + start!
-                                        [2] => start room width - + start!
+                                        [1] => room width - 2 / start+!
+                                        [2] => room width - start+!
                                     end
                                 else
                                     # moved so far that the one shown is seen
@@ -598,7 +599,7 @@ word __draw_numbers
                     p mux_pane_number int>str str_copy let text:str in
                         c_ mux_view_row p.row@ + c_.top@ - p.col@ c_.side@ - w.active@ p == if 2 else 5 end let row col color in
                             p.rows@ 6 >= p.cols@ text.len 7 * 2 + >= and if
-                                row p.rows@ 5 - 2 / + row! col p.cols@ text.len 7 * 1 - - 2 / + col!
+                                p.rows@ 5 - 2 / row+! p.cols@ text.len 7 * 1 - - 2 / col+!
                                 text.len for k in
                                     text.ptr k + u8@ '0' - __digit_bits let bits in
                                         15 for b in
@@ -634,7 +635,7 @@ word __draw_input
                     # (the end of a long one is seen)
                     text.ptr at str_width let before in
                         0 let skip in
-                            while before skip - from + c_.cols@ >= do skip 1 + skip! end
+                            while before skip - from + c_.cols@ >= do 1 skip+! end
                             text skip neg text str_width + neg mux_cut_width text!
                             c_ row from c_.cols@ attr text mux_put drop
                             from before skip - +
@@ -847,19 +848,19 @@ word __write_row
             back front cols cells memeq if ret end
             # from here on the row is blank, as erasing leaves it
             cols let end_ in
-                while end_ 0 > if back end_ 1 - cells + @ __BLANK == else 0 end do end_ 1 - end_! end
+                while end_ 0 > and-if back end_ 1 - cells + @ __BLANK == end do -1 end_+! end
                 0 let k in
                     while k cols < do
                         back k cells + @ let cell_ in
-                            cell_ front k cells + @ == if k 1 + k! continue end
+                            cell_ front k cells + @ == if 1 k+! continue end
                             k end_ >= cols k - 4 > and if
                                 c_ r k __say_goto c_ 0 __say_attr c_ "\e[K" __say
                                 cols k - for i in front k i + cells + __BLANK ! end
                                 ret
                             end
                             # (of a wide character both halves)
-                            cell_ 0xffffffff band 0 == k 0 > and if k 1 - k! back k cells + @ cell_! end
-                            k 1 + cols < if back k 1 + cells + @ 0xffffffff band 0 == else 0 end if 2 else 1 end let w in
+                            cell_ 0xffffffff band 0 == k 0 > and if -1 k+! back k cells + @ cell_! end
+                            k 1 + cols < and-if back k 1 + cells + @ 0xffffffff band 0 == end if 2 else 1 end let w in
                                 # what lies between and is the same is written again when that is shorter
                                 r c_.row@ == k c_.col@ - let same gap in
                                     same gap 0 > and gap 4 < and if
@@ -874,7 +875,7 @@ word __write_row
                                 c_.out@ c_.m@ Mux.pool@ cell_ vt_append_char c_.out!
                                 back k cells + @ front k cells + swap !
                                 w 2 == if back k 1 + cells + @ front k 1 + cells + swap ! end
-                                k w + k! k c_.col!
+                                w k+! k c_.col!
                                 # terminals do not agree on where the cursor is after some
                                 cell_ 0xffffffff band 0x80000000 >= k cols >= or if -1 c_.row! end
                             end
@@ -906,13 +907,13 @@ end
 word __scroll
     let c_:MuxClient in
         c_ mux_view_row c_ mux_view_row c_ mux_view_rows + 1 - let a b in
-            while a b < if c_ a a __same_row? else 0 end do a 1 + a! end
-            while a b < if c_ b b __same_row? else 0 end do b 1 - b! end
+            while a b < and-if c_ a a __same_row? end do 1 a+! end
+            while a b < and-if c_ b b __same_row? end do -1 b+! end
             b a - 4 < if ret end
             # a row with something in it, and where it was
             0 let by in
                 a let r in
-                    while r b < if c_ r __blank_row? else 0 end do r 1 + r! end
+                    while r b < and-if c_ r __blank_row? end do 1 r+! end
                     b r - for i in
                         by 0 == if c_ r i + 1 + r __same_row? if i 1 + by! end end
                     end
@@ -920,8 +921,8 @@ word __scroll
                 by 0 == if ret end
                 0 0 let moved still in
                     b a - 1 + by - for i in
-                        c_ a i + by + a i + __same_row? if moved 1 + moved! end
-                        c_ a i + a i + __same_row? if still 1 + still! end
+                        c_ a i + by + a i + __same_row? if 1 moved+! end
+                        c_ a i + a i + __same_row? if 1 still+! end
                     end
                     moved still - 3 < if ret end
                 end
@@ -1009,10 +1010,10 @@ word mux_compose
                         w i mux_pane_at let q:MuxPane in
                             q.shown@ if
                                 # (one that is held back stays as it was, for a while)
-                                q.held_since@ if
+                                q.held_since@ and-if
                                     c_.m@ Mux.now@ q.held_since@ - MUX_HELD_NS < c_.all@ not and c_.seen@ c_.m@ Mux.changes@ == and
                                     c_.top@ top == and c_.side@ side == and q.copy@ 0 == and
-                                else 0 end
+                                end
                                 if else c_ q __draw_pane end
                             end
                         end
@@ -1100,7 +1101,7 @@ word mux_client_text
             c_.rows@ for r in
                 sb strbuf_len let from in
                     c_.cols@ for k in sb c_.m@ Mux.pool@ c_ r k __back @ vt_append_char sb! end
-                    while sb strbuf_len from > if sb strbuf_data sb strbuf_len 1 - + u8@ ' ' == else 0 end do sb dup strbuf_len 1 - strbuf_truncate sb! end
+                    while sb strbuf_len from > and-if sb strbuf_data sb strbuf_len 1 - + u8@ ' ' == end do sb dup strbuf_len 1 - strbuf_truncate sb! end
                     sb '\n' strbuf_append_char sb!
                 end
             end

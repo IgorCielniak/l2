@@ -55,7 +55,7 @@ word mt_seed
                     mt i 1 - __mt_word u32@ dup 30 shr bxor 1664525 * bxor
                     key j 32 * shr 4294967295 band + j + 4294967295 band
                     mt i __mt_word swap u32!
-                    i 1 + i! j 1 + j!
+                    1 i+! 1 j+!
                     i 624 >= if mt mt 623 __mt_word u32@ u32! 1 i! end
                     j keylen >= if 0 j! end
                 end
@@ -64,7 +64,7 @@ word mt_seed
                     mt i 1 - __mt_word u32@ dup 30 shr bxor 1566083941 * bxor
                     i - 4294967295 band
                     mt i __mt_word swap u32!
-                    i 1 + i!
+                    1 i+!
                     i 624 >= if mt mt 623 __mt_word u32@ u32! 1 i! end
                 end
                 mt 2147483648 u32!

@@ -19,6 +19,7 @@ import strbuf.sl
 import hash.sl
 import arr.sl
 import math.sl
+import short_circuit.sl
 
 # The decoder's state (cells): [0] the input, [8] its length, [16] the
 # next byte, [24] bits read but not used, [32] how many, [40] the output
@@ -104,7 +105,7 @@ word __inf_turned
         while n 0 > do
             y 2 * x 1 band bor y!
             x 1 shr x!
-            n 1 - n!
+            -1 n+!
         end
         y
     end
@@ -126,13 +127,13 @@ word __inf_table
                 1 len shl step!
                 while at 1024 < do
                     table at 2 * + syms @ 16 * len + u16!
-                    at step + at!
+                    step at+!
                 end
-                syms 8 + syms!
-                code 1 + code!
-                count 1 - count!
+                8 syms+!
+                1 code+!
+                -1 count+!
             end
-            len 1 + len!
+            1 len+!
         end
     end
 end
@@ -150,10 +151,10 @@ word __inf_long
             code first - count < if
                 counts 128 + index code + first - 8 * + @ len ret
             end
-            index count + index!
+            count index+!
             first count + 2 * first!
             code 2 * code!
-            len 1 + len!
+            1 len+!
         end
         -1 0
     end
@@ -164,7 +165,7 @@ end
 # ran out).
 word __inf_decode
     let s counts in
-        while s 32 + @ 15 < if s 16 + @ s 8 + @ < else 0 end do
+        while s 32 + @ 15 < and-if s 16 + @ s 8 + @ < end do
             s __inf_more
         end
         counts s 24 + @ s 32 + @ __inf_long
@@ -193,13 +194,13 @@ word __inf_run
                 p 8 + end_ <= if
                     p @ n shl bits bor bits!
                     63 n - 3 shr k!
-                    p k + p!
-                    n k 8 * + n!
+                    k p+!
+                    k 8 * n+!
                 else
                     while n 48 < p end_ < and do
                         p u8@ n shl bits bor bits!
-                        p 1 + p!
-                        n 8 + n!
+                        1 p+!
+                        8 n+!
                     end
                 end
             end
@@ -216,11 +217,11 @@ word __inf_run
             bits k shr bits!
             sym 256 < if
                 out sym u8!
-                out 1 + out!
+                1 out+!
                 continue
             end
             sym 256 == if 1 r! break end
-            sym 257 - sym!
+            -257 sym+!
             sym 28 > if break end
             sym 8 < if
                 sym 3 + len!
@@ -244,7 +245,7 @@ word __inf_run
             bits k shr bits!
             sym 29 > if break end
             sym 4 < if
-                sym 1 + sym!
+                1 sym+!
             else
                 sym 2 - 1 shr k!
                 sym 1 band 2 + k shl 1 + bits 1 k shl 1 - band + sym!
@@ -253,21 +254,21 @@ word __inf_run
             end
             out sym - from!
             n 0 < from s 40 + @ @ < or if break end
-            len out + len!
+            out len+!
             sym 8 >= if
                 # 8 bytes at a time (up to 7 too many: there is room)
                 begin
                     out from @ !
-                    from 8 + from!
-                    out 8 + out!
+                    8 from+!
+                    8 out+!
                     out len >= if break end
                 again
                 len out!
             else
                 begin
                     out from u8@ u8!
-                    from 1 + from!
-                    out 1 + out!
+                    1 from+!
+                    1 out+!
                     out len >= if break end
                 again
             end
@@ -360,7 +361,7 @@ word __inf_dynamic
                     s s __INF_LCOUNT + __inf_decode
                     dup 0 < if drop 0 ret end
                     dup 16 < if
-                        index cells lens + swap ! index 1 + index!
+                        index cells lens + swap ! 1 index+!
                     else
                         dup 16 == if
                             drop index 0 == if 0 ret end
@@ -372,7 +373,7 @@ word __inf_dynamic
                         end
                         let len rep in
                             index rep + nlen ndist + > if 0 ret end
-                            rep for lens index cells + len ! index 1 + index! end
+                            rep for lens index cells + len ! 1 index+! end
                         end
                     end
                 end
@@ -474,21 +475,21 @@ word __gz_member
         let flg i in
             flg 4 band if
                 i 2 + n > if 0 ret end
-                a i + u16@ 2 + i + i!
+                a i + u16@ 2 + i+!
             end
             flg 8 band if
                 i n > if 0 ret end
-                a i + n i - 0 index_of_byte dup 0 < if drop 0 ret end 1 + i + i!
+                a i + n i - 0 index_of_byte dup 0 < if drop 0 ret end 1 + i+!
             end
             flg 16 band if
                 i n > if 0 ret end
-                a i + n i - 0 index_of_byte dup 0 < if drop 0 ret end 1 + i + i!
+                a i + n i - 0 index_of_byte dup 0 < if drop 0 ret end 1 + i+!
             end
-            flg 2 band if i 2 + i! end
+            flg 2 band if 2 i+! end
             i n > if 0 ret end
             a i + n i - __inflate not if 2drop drop 0 ret end
             let oa on used in
-                i used + i!
+                used i+!
                 i 8 + n > if oa on str_free 0 ret end
                 a i + u32@ oa on crc32 !=
                 a i + 4 + u32@ on 4294967295 band != or if oa on str_free 0 ret end
@@ -509,7 +510,7 @@ word gunzip
             begin
                 sb a i + n i - __gz_member
                 dup 0 == if drop sb strbuf_free 0 0 0 ret end
-                i + i!
+                i+!
                 i n >= if break end
             again
             sb strbuf_detach 1
@@ -550,7 +551,7 @@ word __def_bits
         let b k in
             s @
             let sb in
-                while k 8 >= do sb b 255 band strbuf_append_char sb! b 8 shr b! k 8 - k! end
+                while k 8 >= do sb b 255 band strbuf_append_char sb! b 8 shr b! -8 k+! end
                 s sb !
             end
             s __DEF_BITS + b ! s __DEF_NBITS + k !
@@ -582,8 +583,8 @@ word __def_depths
                         leaf n >= if 1
                         elif root next < if a root 8 * + @ a leaf 8 * + @ <
                         else 0 end
-                        if a root 8 * + @ + a root 8 * + next ! root 1 + root!
-                        else a leaf 8 * + @ + leaf 1 + leaf! end
+                        if a root 8 * + @ + a root 8 * + next ! 1 root+!
+                        else a leaf 8 * + @ + 1 leaf+! end
                     end
                     a next 8 * + swap !
                 end
@@ -597,9 +598,9 @@ word __def_depths
         1 0 0 n 2 - n 1 -
         let avail used depth root next in
             while avail 0 > do
-                while root 0 >= if a root 8 * + @ depth == else 0 end do used 1 + used! root 1 - root! end
-                while avail used > do a next 8 * + depth ! next 1 - next! avail 1 - avail! end
-                used 2 * avail! depth 1 + depth! 0 used!
+                while root 0 >= and-if a root 8 * + @ depth == end do 1 used+! -1 root+! end
+                while avail used > do a next 8 * + depth ! -1 next+! -1 avail+! end
+                used 2 * avail! 1 depth+! 0 used!
             end
         end
     end
@@ -620,7 +621,7 @@ word __def_shorten
                     num limit 1 - i - 8 * +
                     let p in p @ if p -1 +! p 8 + 2 +! break end end
                 end
-                total 1 - total!
+                -1 total+!
             end
         end
     end
@@ -642,7 +643,7 @@ word __def_code
             num 320 memzero
             lens st 16 * memzero
             # (sorted by count: the counts above, the symbols below, 9 bits)
-            n for i in f i 8 * + @ if sorted m 8 * + f i 8 * + @ 512 * i + ! m 1 + m! end end
+            n for i in f i 8 * + @ if sorted m 8 * + f i 8 * + @ 512 * i + ! 1 m+! end end
             sorted m sort
             m for i in
                 keys i 8 * + sorted i 8 * + @ 512 / !
@@ -654,7 +655,7 @@ word __def_code
             # (the most frequent symbols take the shortest)
             limit for i in
                 num i 1 + 8 * + @ for
-                    m 1 - m!
+                    -1 m+!
                     lens sorted m 8 * + @ 8 * + i 1 + !
                 end
             end
@@ -742,13 +743,13 @@ word __def_runs
             while i n < do
                 l i 8 * + @ 1
                 let x k in
-                    while i k + n < if l i k + 8 * + @ x == else 0 end do k 1 + k! end
-                    i k + i!
+                    while i k + n < and-if l i k + 8 * + @ x == end do 1 k+! end
+                    k i+!
                     x 0 == if
                         while k 11 >= do k 138 min let r in s m 18 r 11 - __def_run m! k r - k! end end
                         k 3 >= if s m 17 k 3 - __def_run m! 0 k! end
                     else
-                        s m x 0 __def_run m! k 1 - k!
+                        s m x 0 __def_run m! -1 k+!
                         while k 3 >= do k 6 min let r in s m 16 r 3 - __def_run m! k r - k! end end
                     end
                     k for s m x 0 __def_run m! end
@@ -820,8 +821,8 @@ word __def_block
             # (how many lengths there are of each, without the zeros at the end)
             286 30
             let ln dn in
-                while lf 288 ln + 1 - 8 * + @ 0 == do ln 1 - ln! end
-                while dn 1 > if df 32 dn + 1 - 8 * + @ 0 == else 0 end do dn 1 - dn! end
+                while lf 288 ln + 1 - 8 * + @ 0 == do -1 ln+! end
+                while dn 1 > and-if df 32 dn + 1 - 8 * + @ 0 == end do -1 dn+! end
                 s __DEF_LENS + lf 288 8 * + ln 8 * memcpy 2drop
                 s __DEF_LENS + ln 8 * + df 32 8 * + dn 8 * memcpy 2drop
                 cf 256 memzero
@@ -829,7 +830,7 @@ word __def_block
                 s cf 32 19 7 __def_code
                 19
                 let m cn in
-                    while cn 4 > if cf 32 cn 1 - __inf_order + 8 * + @ 0 == else 0 end do cn 1 - cn! end
+                    while cn 4 > and-if cf 32 cn 1 - __inf_order + 8 * + @ 0 == end do -1 cn+! end
                     s __def_extra
                     dup lf lf 288 8 * + 286 __def_cost + df df 32 8 * + 30 __def_cost +
                     cf cf 32 8 * + 19 __def_cost + 14 + cn 3 * +
@@ -873,7 +874,7 @@ word __def_stored
                 s __def_align
                 s k 16 __def_bits s k 65535 bxor 16 __def_bits
                 s @ a k strbuf_append s swap !
-                a k + a! n k - n!
+                k a+! n k - n!
             end
             n 0 == if break end
         again
@@ -893,8 +894,8 @@ word __def_same
     let a b m in
         0
         let n in
-            while n 8 + m <= if a n + @ b n + @ == else 0 end do n 8 + n! end
-            while n m < if a n + u8@ b n + u8@ == else 0 end do n 1 + n! end
+            while n 8 + m <= and-if a n + @ b n + @ == end do 8 n+! end
+            while n m < and-if a n + u8@ b n + u8@ == end do 1 n+! end
             n
         end
     end
@@ -910,7 +911,7 @@ word __def_find
             max 4 < best max >= or if 0 0 ret end
             0 head a i + __def_hash 8 * + @ __DEF_CHAIN
             let dist at tries in
-                while at 0 > if i at - 32767 < tries 0 > and else 0 end do
+                while at 0 > and-if i at - 32767 < tries 0 > and end do
                     at 1 -
                     let p in
                         a p + best + u8@ a i + best + u8@ == if
@@ -919,7 +920,7 @@ word __def_find
                         end
                         prev p 32767 band 8 * + @ at!
                     end
-                    tries 1 - tries!
+                    -1 tries+!
                 end
                 # (three bytes from far away take more bits than they save)
                 dist 0 == best 3 == dist 4096 > and or if 0 0 else best dist end
@@ -969,10 +970,10 @@ word __deflate_onto
                 l if
                     s l 65536 * d 1 - + __def_put
                     l 1 - for k in a i k + 1 + n head prev __def_note end
-                    i l + i!
+                    l i+!
                 else
                     s a i + u8@ __def_put
-                    i 1 + i!
+                    1 i+!
                 end
             end
             s __DEF_N + @ __DEF_BLOCK 1 - >= i n < and if s a from + i from - 0 __def_block i from! end

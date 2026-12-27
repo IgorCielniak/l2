@@ -16,6 +16,8 @@
 import stdlib.sl
 import hma.sl
 import mem.sl
+import short_circuit.sl
+import is.sl
 
 const __BIG_BASE 1000000000
 
@@ -35,8 +37,8 @@ end
 word __big_norm
     dup 8 + @
     let b n in
-        while n 0 > if b 16 + n 1 - 8 * + @ 0 == else 0 end do
-            n 1 - n!
+        while n 0 > and-if b 16 + n 1 - 8 * + @ 0 == end do
+            -1 n+!
         end
         b 8 + n !
         n 0 == if b 0 ! end
@@ -60,7 +62,7 @@ word __big_cmp_mag
         a 8 + @
         let i in
             while i 0 > do
-                i 1 - i!
+                -1 i+!
                 a 16 + i 8 * + @ b 16 + i 8 * + @
                 let x y in
                     x y != if x y < if -1 else 1 end ret end
@@ -247,7 +249,7 @@ word big_from_int
                 n __BIG_BASE % dup 0 < if 0 swap - end
                 r 16 + i 8 * + swap !
                 n __BIG_BASE / n!
-                i 1 + i!
+                1 i+!
             end
             r __big_norm
         end
@@ -261,7 +263,7 @@ word big_to_int
         b 8 + @ 0
         let i acc in
             while i 0 > do
-                i 1 - i!
+                -1 i+!
                 b 16 + i 8 * + @
                 let limb in
                     # (counted below zero, where a cell reaches further)
@@ -307,9 +309,9 @@ end
 # The decimal text (a sign, then digits) as a big; 0 0 when it is not one.
 word big_parse
     0 let a n neg in
-        n 0 > if a u8@ dup 45 == swap 43 == or else 0 end if
+        n 0 > and-if a u8@ is? [45 | 43] end if
             a u8@ 45 == neg!
-            a 1 + a! n 1 - n!
+            1 a+! -1 n+!
         end
         n 0 <= if 0 0 ret end
         n 8 + 9 / neg __big_new dup 16 +
@@ -321,7 +323,7 @@ word big_parse
                     a n + k - k __big_digits
                     dup 0 < if drop r hfree 0 0 ret end
                     limb swap !
-                    limb 8 + limb!
+                    8 limb+!
                     n k - n!
                 end
             end
@@ -338,7 +340,7 @@ word big_to_str
         b 16 + n 1 - 8 * + @ 0
         let top td in
             top
-            while dup 0 > do 10 / td 1 + td! end
+            while dup 0 > do 10 / 1 td+! end
             drop
             b @ td + n 1 - 9 * +
             dup halloc over 0
@@ -350,7 +352,7 @@ word big_to_str
                         at k - at!
                         p at + v 10 k uint>buf drop
                     end
-                    i 1 + i!
+                    1 i+!
                 end
                 b @ if p 45 u8! end
                 p len
@@ -411,7 +413,7 @@ word __big_mul_limbs
         lb __BIG_HALVES < if
             while lb 0 > do
                 b @ if r a la b @ __big_mul_row end
-                r 8 + r! b 8 + b! lb 1 - lb!
+                8 r+! 8 b+! -1 lb+!
             end
             ret
         end
@@ -432,7 +434,7 @@ word __big_mul_parts
             t b lb a n __big_mul_limbs
             # (at r: the top of the part before, lb limbs, 0 above it)
             r t n lb + r lb __big_add_row
-            r n cells + r! a n cells + a! la n - la!
+            n cells r+! n cells a+! la n - la!
         end
         t hfree
     end
@@ -484,7 +486,7 @@ word __big_divmod_small
         a 8 + @ dup 0 __big_new 0
         let n q rem in
             while n 0 > do
-                n 1 - n!
+                -1 n+!
                 rem __BIG_BASE * a 16 + n 8 * + @ +
                 dup d / q 16 + n 8 * + swap !
                 d % rem!
@@ -519,7 +521,7 @@ word __big_divmod_mag
                 v n 1 - 8 * + @ v n 2 - 8 * + @ la n - 1 +
                 let vt vs j in
                     while j 0 > do
-                        j 1 - j!
+                        -1 j+!
                         u j n + 8 * + @ __BIG_BASE * u j n + 1 - 8 * + @ +
                         dup vt / swap vt %
                         let qh rh in
@@ -529,7 +531,7 @@ word __big_divmod_mag
                                 qh __BIG_BASE >=
                                 qh vs * rh __BIG_BASE * u j n + 2 - 8 * + @ + > or
                                 if
-                                    qh 1 - qh! rh vt + rh!
+                                    -1 qh+! vt rh+!
                                     rh __BIG_BASE >= if break end
                                 else
                                     break
@@ -539,14 +541,14 @@ word __big_divmod_mag
                             u j n + 8 * + @ swap -
                             dup 0 < if
                                 # (one too many: the divisor added back)
-                                qh 1 - qh!
+                                -1 qh+!
                                 0 0
                                 let t c2 k in
                                     while k n < do
                                         u k j + 8 * + @ v k 8 * + @ + c2 +
                                         dup __BIG_BASE >= if __BIG_BASE - 1 c2! else 0 c2! end
                                         u k j + 8 * + swap !
-                                        k 1 + k!
+                                        1 k+!
                                     end
                                     u j n + 8 * + t c2 + !
                                 end

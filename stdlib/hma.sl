@@ -1,5 +1,6 @@
 import stdlib.sl
 import gvars.sl
+import short_circuit.sl
 ifdef __L2_CHECK_MEMORY
 import memcheck.sl
 endif
@@ -331,7 +332,7 @@ word __h_take
             block __h_unlink
             block @ need - rest!
             rest 32 < if
-                need rest + need!
+                rest need+!
             else
                 block need + rest __h_free_block
                 block need + __h_free_list_insert
@@ -345,7 +346,7 @@ word __h_take
                 state 8 + block need + !
             else
                 rest 0 < if 0 ret end
-                need rest + need!
+                rest need+!
                 state 8 + 0 !
             end
         end
@@ -368,7 +369,7 @@ word __h_find_large
             dup 0 == if ret end
             dup @ need >= if ret end
             16 + @
-            n 1 - n!
+            -1 n+!
         end
         drop 0
     end
@@ -386,11 +387,11 @@ word __h_new_top
         begin
             state 64 + @ list 64 - shr lists!
             lists 0 == if 0 ret end
-            lists __h_low_bit list + list!
+            lists __h_low_bit list+!
             state list 8 * + 72 + @ block!
-            while block if block @ need < else 0 end do block 16 + @ block! end
+            while block and-if block @ need < end do block 16 + @ block! end
             block if break end
-            list 1 + list!
+            1 list+!
             list 127 > if 0 ret end
         again
         block __h_unlink
@@ -413,7 +414,7 @@ word __h_put
         block 8 - @ beside!
         beside 1 band not if
             block beside - block!
-            size beside + size!
+            beside size+!
             block top != if block __h_unlink end
         end
         block size + @ beside!
@@ -423,7 +424,7 @@ word __h_put
             else
                 block size + __h_unlink
             end
-            size beside + size!
+            beside size+!
         end
         block size __h_free_block
         block 8 - @ 17 == if
@@ -466,12 +467,12 @@ word __h_resize
             rest 0 < if 0 ret end
             block need rest __h_rest need!
         else
-            rest beside @ + rest!
+            beside @ rest+!
             rest 0 < if 0 ret end
             beside h_state 8 + @ == if
                 # the top's start moves
                 rest 32 < if
-                    need rest + need!
+                    rest need+!
                     h_state 8 + 0 !
                 else
                     block need + rest __h_free_block
@@ -501,7 +502,7 @@ word __h_region_add
         drop 1048576 _hma_static
         1 __h_static_used!
     else
-        _h_spare@ dup 0 != if dup _h_region_size@ 2 pick >= else 0 end if
+        _h_spare@ dup 0 != and-if dup _h_region_size@ 2 pick >= end if
             nip dup _h_region_size@ swap 0 __h_spare!
         else
             drop

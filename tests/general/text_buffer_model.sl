@@ -118,7 +118,7 @@ word check
             model_n @ for i in
                 tb i tb_line_of line != if "line of" fail end
                 model @ i + u8@ 10 == if
-                    line 1 + line!
+                    1 line+!
                     tb line tb_line_start i 1 + != if "line start" fail end
                 end
             end

@@ -45,7 +45,7 @@ end noinline
 #copy_sum [*, dst, src | n] -> [* | s]
 word copy_sum
     0 let dst src n s in
-        n for src n r@ - 8 * + @ dup s + s! dst n r@ - 8 * + swap ! end
+        n for src n r@ - 8 * + @ dup s+! dst n r@ - 8 * + swap ! end
         s
     end
 end noinline
@@ -54,7 +54,7 @@ end noinline
 #copy_mixed [*, dst, src | n] -> [*]
 word copy_mixed
     let dst src n in
-        n for dst n r@ - 8 * + src @ ! src 8 + src! end
+        n for dst n r@ - 8 * + src @ ! 8 src+! end
     end
 end noinline
 

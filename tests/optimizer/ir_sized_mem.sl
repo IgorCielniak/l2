@@ -35,8 +35,8 @@ end noinline
 # Each changed in place, the results cut to the field's size.
 word step
     let r:Rec n in
-        r.a@ n + r.a!   r.b@ 1 - r.b!   r.c@ 65535 bxor r.c!   r.d@ n + r.d!
-        r.e@ 100 + r.e! r.f@ 0x1ff band n bor r.f!   r.g@ 3 band r.g!   r.h@ n - r.h!
+        n r.a+!   -1 r.b+!   r.c@ 65535 bxor r.c!   n r.d+!
+        100 r.e+! r.f@ 0x1ff band n bor r.f!   r.g@ 3 band r.g!   r.h@ n - r.h!
     end
 end noinline
 

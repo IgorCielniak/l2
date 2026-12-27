@@ -216,7 +216,7 @@ word results
             times i da_get
             dup median
             let t m in
-                total_ m + total_!
+                m total_+!
                 json_new_object "median" m ns>json json_set
                 "min" t da-min ns>json json_set "max" t da-max ns>json json_set
                 let e in
@@ -380,7 +380,7 @@ word compare
                                         end
                                     end
                                     logs now int>float on int>float f/ flog f+ logs!
-                                    nr 1 + nr!
+                                    1 nr+!
                                 end
                             end
                             dup strbuf_str puts strbuf_free

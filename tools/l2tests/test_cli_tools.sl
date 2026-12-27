@@ -411,7 +411,7 @@ test "--time-report-format json and --time-report-stacks"
             let ct row i in
                 while i ct json_len < do
                     ct i json_at dup "name" json_get json_str "ct-sq" streq if row! else drop end
-                    i 1 + i!
+                    1 i+!
                 end
                 row 0 assert!=
                 row if
@@ -445,10 +445,10 @@ test "--time-report: every caller of a word, and calls nested 4500 deep"
                         ct i json_at
                         let row in
                             row "name" json_get json_str "leaf" streq if
-                                row "callers" json_get json_len 100 assert= found 1 + found!
+                                row "callers" json_get json_len 100 assert= 1 found+!
                             end
                             row "name" json_get json_str "deep" streq if
-                                row "calls" json_get json_int 4501 assert= found 1 + found!
+                                row "calls" json_get json_int 4501 assert= 1 found+!
                             end
                         end
                         found

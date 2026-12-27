@@ -109,7 +109,7 @@ word main
         5000 for sb "f(1,(2+3)*4);\n" strbuf_append drop end
         sb strbuf_str Tree.parse exit_if_error let t:PegNode in
             0 let n in
-                t.first@ PegNode.first@ let c:PegNode in while c do n 1 + n! c.next@ c! end end
+                t.first@ PegNode.first@ let c:PegNode in while c do 1 n+! c.next@ c! end end
                 n puti cr
             end
             t.first@ PegNode.kind@ Tree.prog == puti cr

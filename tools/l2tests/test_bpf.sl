@@ -172,7 +172,7 @@ word sum
         n 20 min for i in
             i 13 == if break end
             i 3 % 1 == if continue end
-            s i c @ + + s!
+            i c @ + s+!
         end
         s 1000 > if 1000 ret end
         s

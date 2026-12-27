@@ -10,8 +10,8 @@ import stdlib.sl
 word runs
     0 0 let p n run best in
         while n 0 > do
-            n 1 - n!
-            p n + u8@ if run 1 + run! else 0 run! end
+            -1 n+!
+            p n + u8@ if 1 run+! else 0 run! end
             run best > if run best! end
         end
         best
@@ -23,13 +23,13 @@ end noinline
 word resets
     0 0 0 let n a b c in
         while 1 do
-            a 1 + a!
-            b a + b!
-            b 7 % 3 == if c 1 + c! 0 b! end
+            1 a+!
+            a b+!
+            b 7 % 3 == if 1 c+! 0 b! end
             a n < if 0 b! continue end
             break
         end
-        while a 0 > do a 2 - a! a c > if 0 b! c 3 + c! end end
+        while a 0 > do -2 a+! a c > if 0 b! 3 c+! end end
         a 100 * b + 100 * c +
     end
 end noinline
@@ -40,9 +40,9 @@ end noinline
 word last_first
     0 0 let p n f r in
         while 1 do
-            n 1 - n!
-            p n + u8@ 3 == if f 7 + f! end
-            p n + u8@ 2 > if f 1 + f! end
+            -1 n+!
+            p n + u8@ 3 == if 7 f+! end
+            p n + u8@ 2 > if 1 f+! end
             r 3 * f + r!
             0 f!
             n 0 > if continue end

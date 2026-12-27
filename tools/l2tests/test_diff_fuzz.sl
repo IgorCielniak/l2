@@ -34,6 +34,7 @@
 
 import ./fuzz_support.sl
 import ./float_fuzz.sl
+import short_circuit.sl
 
 const DEFAULT_ITERATIONS 40
 const DEFAULT_SEED 20261201
@@ -125,7 +126,7 @@ word blocks-code
                                     "else\n" +s depth 1 + loop blocks-code +t
                                 end
                                 " " +s
-                                one if 0.5 g-chance else 0 end
+                                one and-if 0.5 g-chance end
                                 if
                                     at da_len for
                                         dup strbuf_data at r@ 1 - da_get + "elif" memcpy 2drop

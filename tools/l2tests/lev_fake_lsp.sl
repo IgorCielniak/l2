@@ -47,6 +47,7 @@ import fs.sl
 import process.sl
 import quot.sl
 import ../../libs/lsp.sl
+import short_circuit.sl
 
 #opt [*, name | name_len] -> [*, addr, len | found]
 # The argument after --NAME (found 0 without one; for a flag, "").
@@ -106,8 +107,8 @@ word word-at
     let a n o in
         o o
         let s e in
-            while s 0 > if a s 1 - + u8@ word-byte? else 0 end do s 1 - s! end
-            while e n < if a e + u8@ word-byte? else 0 end do e 1 + e! end
+            while s 0 > and-if a s 1 - + u8@ word-byte? end do -1 s+! end
+            while e n < and-if a e + u8@ word-byte? end do 1 e+! end
             s e
         end
     end
@@ -317,9 +318,9 @@ word signature-help
     let a n o in
         o 0
         let i commas in
-            while i 0 > if a i 1 - + u8@ 40 != else 0 end do
-                a i 1 - + u8@ 44 == if commas 1 + commas! end
-                i 1 - i!
+            while i 0 > and-if a i 1 - + u8@ 40 != end do
+                a i 1 - + u8@ 44 == if 1 commas+! end
+                -1 i+!
             end
             json_new_object
             "signatures" json_new_array
@@ -508,7 +509,7 @@ word formatting
                 a i + n i - 10 index_of_byte dup 0 < if drop n i - end i +
                 let le in
                     le
-                    while dup i > if a over 1 - + u8@ 32 == else 0 end do 1 - end
+                    while dup i > and-if a over 1 - + u8@ 32 == end do 1 - end
                     let ts in
                         ts le < if json_new_object "range" a n ts le range-of json_set "newText" "" json_new_str json_set json_push end
                     end
@@ -551,12 +552,12 @@ word semantic-tokens
             while i n < do
                 a i + u8@
                 let b in
-                    i 0 > if a i 1 - + u8@ word-byte? else 0 end
+                    i 0 > and-if a i 1 - + u8@ word-byte? end
                     if
-                        i 1 + i!
+                        1 i+!
                     elif b is_digit? if
                         i
-                        while i n < if a i + u8@ is_digit? else 0 end do i 1 + i! end
+                        while i n < and-if a i + u8@ is_digit? end do 1 i+! end
                         let st in
                             a n st lsp_position
                             let l c in arr l c pl pc i st - 1 sem-push pc! pl! drop end
@@ -564,9 +565,9 @@ word semantic-tokens
                     elif a i + n i - "fn" starts_with? a n i 2 whole? and if
                         a n i lsp_position
                         let l c in arr l c pl pc 2 0 sem-push pc! pl! drop end
-                        i 2 + i!
+                        2 i+!
                     else
-                        i 1 + i!
+                        1 i+!
                     end
                 end
             end

@@ -6,6 +6,7 @@
 #   build/l2tests/test_embed
 
 import ./support.sl
+import short_circuit.sl
 
 #build [*, name, name_len, src, src_len, args | args_len] -> [*]
 # Writes the source to NAME.sl in the scratch directory and compiles it
@@ -221,7 +222,7 @@ test "--watch builds again when the file changes, goes and comes back"
         "two" deadline until-runs "two" assert-str=
         500 sleep_ms
         "w.txt" scratch-path unlink drop
-        while monotonic_ns deadline < if "watch.log" read-scratch "cannot embed" contains? not else 0 end do 200 sleep_ms end
+        while monotonic_ns deadline < and-if "watch.log" read-scratch "cannot embed" contains? not end do 200 sleep_ms end
         500 sleep_ms
         "w.txt" "three" write-scratch 2drop
         "three" deadline until-runs "three" assert-str=

@@ -8,6 +8,7 @@
 #b-parser-definition [*] -> [*]
 # ct-parser-definition [*] -> [* | name]: the definition the parser is in, nil
 # at the top level.
+import short_circuit.sl
 word b-parser-definition
     cur-def @
     let d:Entry in
@@ -37,7 +38,7 @@ word form-of
         df-names @ 0 == if 0 0 ret end
         df-names @ a n smap_find if dup @ swap 8 + @ ret end drop
         # (ALIAS.stack, of a library imported as ALIAS)
-        n while dup 0 > if dup 1 - a + u8@ '.' != else 0 end do 1 - end
+        n while dup 0 > and-if dup 1 - a + u8@ '.' != end do 1 - end
         let k in
             k 0 > k n < and if df-names @ a k + n k - smap_find if dup @ swap 8 + @ ret end drop end
         end
@@ -81,7 +82,7 @@ word df-lists?
     let a n in
         n 0 == if 0 ret end
         a n 32 index_of_byte 0 < if 1 ret end
-        n 4 > if a n + 4 - 4 " end" s= else 0 end
+        n 4 > and-if a n + 4 - 4 " end" s= end
     end
 end
 
@@ -123,11 +124,11 @@ word form-texts
             p +
             let k in
                 k wn + p!
-                k 3 - lo >= if k 1 - u8@ 32 == k 2 - u8@ '"' == and else 0 end if
+                k 3 - lo >= and-if k 1 - u8@ 32 == k 2 - u8@ '"' == and end if
                     k 2 -
                     let q in
-                        while q lo > if q 1 - u8@ dup '"' != swap '\n' != and else 0 end do q 1 - q! end
-                        k 2 - q > q lo > and if q 1 - u8@ '"' == else 0 end if q k 2 - q - 0 form-declare end
+                        while q lo > and-if q 1 - u8@ dup '"' != swap '\n' != and end do -1 q+! end
+                        k 2 - q > q lo > and and-if q 1 - u8@ '"' == end if q k 2 - q - 0 form-declare end
                     end
                 end
             end
@@ -178,8 +179,8 @@ word form-ahead
         while p e < do
             p e over - '\n' index_of_byte dup 0 < if drop e else p + 1 + end
             let nl in
-                while p nl < if p u8@ dup ' ' == swap '\t' == or else 0 end do p 1 + p! end
-                p 7 + nl < if p 6 "import" s= p 6 + u8@ 33 < and else 0 end if p 6 + nl form-import end
+                while p nl < and-if p u8@ dup ' ' == swap '\t' == or end do 1 p+! end
+                p 7 + nl < and-if p 6 "import" s= p 6 + u8@ 33 < and end if p 6 + nl form-import end
                 nl p!
             end
         end
@@ -191,7 +192,7 @@ end
 word form-import
     alias-next drop over - tok @ tok-len @
     let a n ot on in
-        n 2 > if a u8@ '"' == else 0 end if a 1 + a! n 2 - n! end
+        n 2 > and-if a u8@ '"' == end if 1 a+! -2 n+! end
         n 0 <= if ret end
         tok a ! tok-len n !
         find-import
@@ -263,13 +264,13 @@ word form-add
     0 0
     let d dn t e open a n in
         # (the form's word)
-        d dn form-word nip dup d + d! dn swap - dn!
+        d dn form-word nip dup d+! dn swap - dn!
         begin
-            while dn 0 > if d u8@ 32 == else 0 end do d 1 + d! dn 1 - dn! end
+            while dn 0 > and-if d u8@ 32 == end do 1 d+! -1 dn+! end
             dn 0 <= if break end
             d dn form-word 2dup "NAME" text-find
             let w wn at in
-                d wn + d! dn wn - dn!
+                wn d+! dn wn - dn!
                 n 0 == if
                     # (a token of the form before the name, or the name)
                     t e alias-next
@@ -279,7 +280,7 @@ word form-add
                         at 0 >= if
                             nm not if ret end
                             s2 a! t2 s2 - n!
-                            wn 4 > if w 4 + u8@ ':' == else 0 end if
+                            wn 4 > and-if w 4 + u8@ ':' == end if
                                 # (NAME:KIND, in the text one word)
                                 a n ':' index_of_byte
                                 let k in
@@ -347,7 +348,7 @@ word form-target
                         end
                         e.name@ m.name! e.name_len@ m.name_len! e.derived@ 1 - m.at!
                     end
-                    made.count@ 1 + made.count!
+                    1 made.count+!
                 end
             end
         end
@@ -375,7 +376,7 @@ word form-only
         made.count@ for i in
             made.items@ i FormName.[]
             let m:FormName in
-                m.of@ m.of_len@ a n s= if m.name@ m.name_len@ 0 ns-own-at? not else 0 end if
+                m.of@ m.of_len@ a n s= and-if m.name@ m.name_len@ 0 ns-own-at? not end if
                     s own m.name@ m.name_len@ m.at@ aa an xa xn ns-only-add
                     m.at@ ns-derived
                 end
@@ -429,9 +430,9 @@ word df-asm
     let l:List depth in
         begin
             l df-next not if 0 ret end
-            "{" tok= if depth 1 + depth!
+            "{" tok= if 1 depth+!
             elif "}" tok= if
-                depth 1 - depth!
+                -1 depth+!
                 depth 0 <= if 1 ret end
             end
         again
@@ -444,7 +445,7 @@ end
 # list already), 1 when it starts none.
 word df-form
     let l:List in
-        "word" tok= if l df-next if l df-body else 0 end ret end
+        "word" tok= if l df-next and-if l df-body end ret end
         ":asm" tok= if l df-asm ret end
         "macro" tok= if l ";" df-until ret end
         df-lists? if l "end" df-until ret end
@@ -469,8 +470,8 @@ word b-collect-definitions
             0 decl!
             list-make l! l 3 tok-value list-push
             parts 2 l list-push
-            "end" tok= if private 1 - private!
-            elif "private" tok= if private 1 + private!
+            "end" tok= if -1 private+!
+            elif "private" tok= if 1 private+!
             elif "extern" tok= "callback" tok= or if tok-line @ decl!
             elif l df-form not if break end
         again
@@ -484,7 +485,7 @@ end
 # The start of the line p is on.
 word cm-line-start
     let fl p in
-        while p fl > if p 1 - u8@ '\n' != else 0 end do p 1 - p! end
+        while p fl > and-if p 1 - u8@ '\n' != end do -1 p+! end
         p
     end
 end
@@ -503,8 +504,8 @@ word cm-above
                 let e s in
                     s
                     let t in
-                        while t e < if t u8@ c-space? else 0 end do t 1 + t! end
-                        t e < if t u8@ '#' == else 0 end if
+                        while t e < and-if t u8@ c-space? end do 1 t+! end
+                        t e < and-if t u8@ '#' == end if
                             stop 0 == if e stop! end
                         else
                             stop if break end
@@ -543,15 +544,15 @@ end
 word cm-text
     let a n in
         begin
-            while n 0 > if a u8@ dup ' ' == swap '\t' == or else 0 end do a 1 + a! n 1 - n! end
+            while n 0 > and-if a u8@ dup ' ' == swap '\t' == or end do 1 a+! -1 n+! end
             a n '\n' index_of_byte dup 0 < if drop n end
             let k in
                 a k
-                while dup 0 > if 2dup + 1 - u8@ c-space? else 0 end do 1 - end
+                while dup 0 > and-if 2dup + 1 - u8@ c-space? end do 1 - end
                 tb-append
                 k n >= if break end
                 '\n' tb-byte
-                a k + 1 + a! n k - 1 - n!
+                k 1 + a+! n k - 1 - n!
             end
         again
     end
@@ -572,8 +573,8 @@ word cm-origin-place
                     f file-abs-path norm-path str-text a n s= if
                         f.start@ let p in
                             line 1 - for
-                                while p f.end@ < if p u8@ '\n' != else 0 end do p 1 + p! end
-                                p 1 + p!
+                                while p f.end@ < and-if p u8@ '\n' != end do 1 p+! end
+                                1 p+!
                             end
                             p f.end@ < if f p else 0 0 end ret
                         end
@@ -643,21 +644,21 @@ word cm-doc
     0
     let a n na nn any in
         begin
-            while n 0 > if a u8@ dup ' ' == swap '\t' == or else 0 end do a 1 + a! n 1 - n! end
+            while n 0 > and-if a u8@ dup ' ' == swap '\t' == or end do 1 a+! -1 n+! end
             a n '\n' index_of_byte dup 0 < if drop n end
             let k in
-                k nn 1 + > if a 1 + nn na nn s= if a nn + 1 + u8@ c-space? else 0 end else 0 end
-                if a k "->" has-text? else 0 end not if
+                k nn 1 + > and-if a 1 + nn na nn s= and-if a nn + 1 + u8@ c-space? end end
+                and-if a k "->" has-text? end not if
                     any if '\n' tb-byte end 1 any!
-                    k 1 > if a 1 + u8@ ' ' == else 0 end if 2 else 1 end
+                    k 1 > and-if a 1 + u8@ ' ' == end if 2 else 1 end
                     let skip in
                         a skip + k skip - 0 max
-                        while dup 0 > if 2dup + 1 - u8@ c-space? else 0 end do 1 - end
+                        while dup 0 > and-if 2dup + 1 - u8@ c-space? end do 1 - end
                         tb-append
                     end
                 end
                 k n >= if break end
-                a k + 1 + a! n k - 1 - n!
+                k 1 + a+! n k - 1 - n!
             end
         again
     end
@@ -699,7 +700,7 @@ end
 word def-keyword-place
     lw-rec
     let r:Def in
-        r.at@ if r.intext@ else 0 end if r.file@ r.at@ else 0 0 end
+        r.at@ and-if r.intext@ end if r.file@ r.at@ else 0 0 end
     end
 end
 
@@ -762,7 +763,7 @@ word xi-fail-place
             a xr-find dup if Region.lines@ end not if f l ret end
             # (from the token's start, a kind in it being named)
             0 let k in
-                while k 256 < if a k - ao-find 0 == else 0 end do k 1 + k! end
+                while k 256 < and-if a k - ao-find 0 == end do 1 k+! end
                 a k - addr-place over if k + dup u8@ a u8@ != if k - end end
             end
             let g p in
@@ -853,7 +854,7 @@ word hs-note
     lg-on @ 0 == if drop ret end
     tok @ tok-len @ find-name 0 == if drop ret end
     # (those of a log that was taken back go)
-    while hs-n @ if hs-tab @ hs-n @ 1 - HidingStore.[] HidingStore.pos@ lg-n @ > else 0 end do hs-n @ 1 - hs-n! end
+    while hs-n @ and-if hs-tab @ hs-n @ 1 - HidingStore.[] HidingStore.pos@ lg-n @ > end do -1 hs-n+! end
     hs-n @ for i in
         # (from the latest on)
         hs-tab @ hs-n @ 1 - i - HidingStore.[] let r:HidingStore in
@@ -865,7 +866,7 @@ word hs-note
     hs-tab @ hs-n @ HidingStore.[] let r:HidingStore in
         r.local_len! kd-own @ r.def! tok @ r.name! tok-len @ r.name_len! tok-line @ r.line! lg-n @ r.pos!
     end
-    hs-n @ 1 + hs-n!
+    1 hs-n+!
 end
 
 #hs-tb [* | r:HidingStore] -> [*]
@@ -923,7 +924,7 @@ word b-string-slice
     let en st a n in
         a n cp-count
         let k in
-            en 0 < if en k + en! end st 0 < if st k + st! end
+            en 0 < if k en+! end st 0 < if k st+! end
             en 0 max k min en! st 0 max en min st!
         end
         a n st cp-offset

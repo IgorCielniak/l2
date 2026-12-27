@@ -40,6 +40,7 @@
 
 import core.sl
 import ct_store.sl
+import short_circuit.sl
 
 # ---- What takes memory: the one list -----------------------------------------
 
@@ -230,9 +231,9 @@ compile-only
 word __nv-asm-name
     " " string-split
     let ws in
-        while ws list-length 0 > if
+        while ws list-length 0 > and-if
             " near short far qword " ws 0 list-get __nv-one-of?
-        else 0 end do ws list-pop-front 2drop ws! end
+        end do ws list-pop-front 2drop ws! end
         ws list-length 0 == if nil ret end
         ws 0 list-get let w in
             w "." string-starts-with? if w ret end
@@ -303,8 +304,8 @@ word __nv-own-register?
     0 let ins reg found in
         ins list-length for i in
             ins i list-get dup 1 list-get swap 2 list-get "," string-split let mn ops in
-                " cmp test push call jmp " mn __nv-one-of? not if ops 0 list-get string-strip reg string-equal? else 0 end if
-                    mn "mov" string-equal? ops list-length 2 == and if ops 1 list-get string-strip __nv-own-label? else 0 end
+                " cmp test push call jmp " mn __nv-one-of? not and-if ops 0 list-get string-strip reg string-equal? end if
+                    mn "mov" string-equal? ops list-length 2 == and and-if ops 1 list-get string-strip __nv-own-label? end
                     not if 0 ret end
                     1 found!
                 end
@@ -337,7 +338,7 @@ word __nv-asm-facts
                             "-" " " string-replace " " string-split let ws in
                                 ws list-length for k in
                                     ws k list-get let w in
-                                        w "w_" string-starts-with? if labels w map-has? not else 0 end if
+                                        w "w_" string-starts-with? and-if labels w map-has? not end if
                                             w __nv-asm-word dup nil? if
                                                 drop fs "holes" "the :asm label " w string-append " is no word it knows" string-append line file __nv-add
                                             else fs swap line file __nv-calls end
@@ -352,7 +353,7 @@ word __nv-asm-facts
                             nil nr!
                         elif mn "call" string-equal? mn "j" string-starts-with? or mn "loop" string-starts-with? or if
                             ops __nv-asm-name let t in
-                                t nil? if ins ops __nv-own-register? else 0 end ops __nv-own-label? or if
+                                t nil? and-if ins ops __nv-own-register? end ops __nv-own-label? or if
                                     # (exit's last checks: then it is exit's)
                                     ops "__l2_mc_exit" string-equal? if sys list-new 60 list-append 0 list-append list-new list-append list-append drop end
                                 elif t nil? if
@@ -397,7 +398,7 @@ word __nv-asm-facts
             sys i list-get dup 0 list-get swap dup 1 list-get swap 2 list-get let n z over in
                 jumps list-length for k in
                     over jumps k list-get 0 list-get list-contains? if
-                        jumps k list-get 1 list-get dup nil? if drop 1 else n nil? if drop 1 else n == not end end
+                        jumps k list-get 1 list-get dup nil? if drop 1 elif n nil? if drop 1 else n == not end
                         if nil n! end
                     end
                 end
@@ -417,7 +418,7 @@ word __nv-op-is?
         i 0 < if 0 ret end
         ops i list-get let o in
             o "op" _nv-get op string-equal? not if 0 ret end
-            data nil? if 1 else o "data" _nv-get data string-equal? end
+            data nil? or-if o "data" _nv-get data string-equal? end
         end
     end
 end
@@ -478,7 +479,7 @@ word __nv-op-word
                     ret
                 end
                 n "syscall" string-equal? r "source-origin" _nv-get nil? and if fs ops i line file __nv-op-syscall ret end
-                __nv-callers n __nv-base __nv-one-of? if r "core.sl" __nv-of-file? r "quot.sl" __nv-of-file? or else 0 end if
+                __nv-callers n __nv-base __nv-one-of? and-if r "core.sl" __nv-of-file? r "quot.sl" __nv-of-file? or end if
                     # (an address or a quotation written right before it is a
                     # call already)
                     ops i 1 - "word_ptr" nil __nv-op-is? if ret end
@@ -545,7 +546,7 @@ word __nv-known-calls
         __nv-known known!
         known list-length for i in
             known i list-get let k in
-                n __nv-base k 0 list-get string-equal? if r k 1 list-get __nv-of-file? else 0 end if
+                n __nv-base k 0 list-get string-equal? and-if r k 1 list-get __nv-of-file? end if
                     fs "holes" list-new map-set drop
                     k 2 list-get let cs in
                         cs list-length for j in
@@ -662,7 +663,7 @@ word __nv-broken!
         w "from" _nv-get n __nv-way let way in
             w "goal" _nv-get "no-alloc" string-equal? if
                 way list-length for i in
-                    i 0 > if __nv-allocators way i list-get __nv-base __nv-one-of? else 0 end if
+                    i 0 > and-if __nv-allocators way i list-get __nv-base __nv-one-of? end if
                         way i list-get last!
                         w "from" _nv-get last _nv-get dup 1 list-get line! 2 list-get file!
                         way 0 i list-slice way!
@@ -773,7 +774,7 @@ word __nv-vouch
         way list-length 1 - let i in
             while i 0 > do
                 way i list-get dup __nv-private? over __nv-shown "q( ... )" string-equal? or if drop else ret end
-                i 1 - i!
+                -1 i+!
             end
         end
         nil
@@ -828,7 +829,7 @@ word __nv-check
             while at queue list-length < do
                 w queue at list-get cache queue at list-get _nv-facts __nv-visit
                 w "broken" map-get if list-new swap list-append "promise-broken" list-append ret end drop
-                at 1 + at!
+                1 at+!
             end
         end
         w "holes" _nv-get list-length 0 == if w "fine" _nv-get w "from" _nv-get map-merge drop nil ret end
@@ -851,7 +852,7 @@ word __nv-check-trust
                         tok token-lexeme __nv-shown __nv-quoted " promises " string-append goal __nv-goal-text string-append
                         " itself: trust the word it calls instead" string-append "promise-invalid" tok __nv-fail
                     end
-                    __nv-callers tok token-lexeme __nv-base __nv-one-of? if r "core.sl" __nv-of-file? r "quot.sl" __nv-of-file? or else 0 end if
+                    __nv-callers tok token-lexeme __nv-base __nv-one-of? and-if r "core.sl" __nv-of-file? r "quot.sl" __nv-of-file? or end if
                         "trust: " tok token-lexeme __nv-quoted string-append " calls any address: trust the word that uses it"
                         string-append "promise-invalid" tok __nv-fail
                     end
@@ -900,7 +901,7 @@ word _nv-on-checked
                             goal tok __nv-check-goal
                             cache h ct-def-name goal __nv-check let p in
                                 p nil? not if
-                                    first nil? if p tok list-append first! else more 1 + more! end
+                                    first nil? if p tok list-append first! else 1 more+! end
                                 end
                             end
                         end
@@ -948,7 +949,7 @@ word __nv-promise
         "never:goals" map-new ct-store-get-or let goals in
             # (the handler comes with the first promise: without one an
             # import costs nothing)
-            goals map-empty? if ct-event-enabled? else 0 end if
+            goals map-empty? and-if ct-event-enabled? end if
                 ct-program-events? if "program.checked" else "eval.checked" end "_nv-on-checked" nil ct-event-subscribe drop
             end
             "never:goals" goals goal 1 map-set ct-store-set
@@ -1011,7 +1012,7 @@ word trust
                     # (another file's: see trust-kind)
                     "never:kinds" map-new ct-store-get-or s map-has? if
                         "trust:" s string-append map-new "name" name map-set "promise" t map-set ct-event-emit drop
-                        n 1 + n! continue
+                        1 n+! continue
                     end
                     s "no-alloc" string-equal? if "no-alloc"
                     elif s "never" string-equal? if t __nv-goal
@@ -1023,7 +1024,7 @@ word trust
                         end
                         "never:trusts" "never:trusts" list-new ct-store-get-or list-new name list-append goal list-append list-append ct-store-set
                     end
-                    n 1 + n!
+                    1 n+!
                 end
             again
             n 0 == if "trust needs what the word keeps: trust sin no-alloc" "promise-invalid" tok __nv-fail end

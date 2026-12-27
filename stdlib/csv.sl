@@ -18,6 +18,7 @@ import strbuf.sl
 import str.sl
 import dyn_arr.sl
 import arr.sl
+import short_circuit.sl
 
 #__csv_run [*, addr:ptr, len:int | sep:int] -> [* | n:int]
 # How many bytes there are before the first separator, newline or carriage
@@ -54,11 +55,11 @@ word __csv_quoted
             a i + n i - 34 index_of_byte let k in
                 k 0 < if sb a i + n i - 0 max strbuf_append drop n ret end
                 sb a i + k strbuf_append drop
-                i k + 1 + i!
+                k 1 + i+!
             end
-            i n < if a i + u8@ 34 == else 0 end not if break end
+            i n < and-if a i + u8@ 34 == end not if break end
             sb 34 strbuf_append_char drop
-            i 1 + i!
+            1 i+!
         again
         a i + n i - sep __csv_run let k in
             sb a i + k strbuf_append drop
@@ -76,7 +77,7 @@ word csv_parse_sep
         let rows row i in
             begin
                 # a field: the bytes up to its end, or a quoted one
-                i n < if a i + u8@ 34 == else 0 end if
+                i n < and-if a i + u8@ 34 == end if
                     32 strbuf_new let sb in
                         a n i 1 + sep sb __csv_quoted i!
                         sb strbuf_detach
@@ -85,7 +86,7 @@ word csv_parse_sep
                 else
                     a i + n i - sep __csv_run
                     a i + over str_copy
-                    rot dup i + i!
+                    rot dup i+!
                 end
                 let s:str some in
                     i n >= if
@@ -104,12 +105,12 @@ word csv_parse_sep
                     else
                         # \r\n or \n (or a \r) ends the row
                         13 == if
-                            i 1 + n < if a i + 1 + u8@ 10 == if i 1 + i! end end
+                            i 1 + n < if a i + 1 + u8@ 10 == if 1 i+! end end
                         end
                         rows row da_push rows!
                         strlist_new row!
                     end
-                    i 1 + i!
+                    1 i+!
                 end
             again
             rows
@@ -148,7 +149,7 @@ word strbuf_append_csv_field
             a n 34 index_of_byte let k in
                 k 0 < if break end
                 sb a k 1 + strbuf_append 34 strbuf_append_char drop
-                a k 1 + + a! n k 1 + neg + n!
+                k 1 + a+! k 1 + neg n+!
             end
         again
         sb a n strbuf_append 34 strbuf_append_char

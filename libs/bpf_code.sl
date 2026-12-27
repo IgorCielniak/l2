@@ -29,6 +29,7 @@
 import core.sl
 import ct_store.sl
 import gvars.sl
+import short_circuit.sl
 
 # ---- Small things -------------------------------------------------------------
 
@@ -90,7 +91,7 @@ compile-only
 # that word in the program's own code.
 word __b-shown
     "calls" __bg dup list-length 1 - let calls at in
-        while at 0 > if calls at list-get "def" __bg dup ct-def-own? not swap ct-def-made-by nil? not or else 0 end do at 1 - at! end
+        while at 0 > and-if calls at list-get "def" __bg dup ct-def-own? not swap ct-def-made-by nil? not or end do -1 at+! end
         calls at list-get
     end
 end
@@ -215,8 +216,8 @@ compile-only
 #__b-refs [*, g, kind | n] -> [* | count]
 word __b-refs
     0 let g kind n sum in
-        g "stack" __bg let s in s list-length for i in s i list-get kind n __bd-refs sum + sum! end end
-        g "held" __bg let s in s list-length for i in s i list-get kind n __bd-refs sum + sum! end end
+        g "stack" __bg let s in s list-length for i in s i list-get kind n __bd-refs sum+! end end
+        g "held" __bg let s in s list-length for i in s i list-get kind n __bd-refs sum+! end end
         sum
     end
 end
@@ -271,7 +272,7 @@ word __b-temp
         6 for i in
             i g "kept" __bg == if continue end
             0 let used in
-                g "held" __bg let s in s list-length for k in s k list-get "r" i __bd-refs used + used! end end
+                g "held" __bg let s in s list-length for k in s k list-get "r" i __bd-refs used+! end end
                 used 0 == if
                     g __b-spare let off in
                         g 0x7b 10 i off 0 __b-emit
@@ -396,7 +397,7 @@ word __b-load
         # a comparison: 1, and 0 when it does not hold
         g d 2 list-get __b-hold g d 3 list-get __b-hold let ka kb in
             g ka __b-read let ra in
-                g kb __b-held "k" __bd-is? if g kb __b-held __b1 __b-int32? else 0 end if
+                g kb __b-held "k" __bd-is? and-if g kb __b-held __b1 __b-int32? end if
                     g 0xb7 reg 0 0 1 __b-emit
                     g 0x05 d __b1 __b-cond drop bor ra 0 1 g kb __b-held __b1 __b-emit
                 else
@@ -501,7 +502,7 @@ word __b-home!
                 else g d i 6 + __b-load end
             else
                 g i __b-home let off in
-                    d "k" __bd-is? if d __b1 __b-int32? else 0 end if
+                    d "k" __bd-is? and-if d __b1 __b-int32? end if
                         g 0x7a 10 0 off d __b1 __b-emit
                     else
                         g d __b-hold let k in
@@ -642,7 +643,7 @@ word __b-if-zero
                 # (the first is not read any more: its registers are free)
                 g "held" __bg k "k" 0 __bl2 list-set drop
                 g ka __b-read let ra in
-                    g kb __b-held "k" __bd-is? if g kb __b-held __b1 __b-int32? else 0 end if
+                    g kb __b-held "k" __bd-is? and-if g kb __b-held __b1 __b-int32? end if
                         g 0x05 code bor ra 0 g kb __b-held __b1 label __b-jump
                     else
                         g kb __b-read let rb in g 0x0d code bor ra rb 0 label __b-jump end
@@ -726,7 +727,7 @@ word __b-binary
             # (`/` and `%` with a sign are `u/` and `u%` with 1 in the offset)
             code 0xff band code 0x100 band 0 != let c signed in
                 w "shl" string-equal? w "sal" string-equal? or w "shr" string-equal? or w "sar" string-equal? or let shift in
-                    g kb __b-held "k" __bd-is? if g kb __b-held __b1 dup __b-int32? swap 0 != c 0x30 != c 0x90 != and or and else 0 end if
+                    g kb __b-held "k" __bd-is? and-if g kb __b-held __b1 dup __b-int32? swap 0 != c 0x30 != c 0x90 != and or and end if
                         g ka __b-own let r in
                             g 0x07 c bor r 0 signed g kb __b-held __b1 shift if 63 band end __b-emit
                         end
@@ -750,7 +751,7 @@ word __b-compare
         g __b-pop g __b-pop let b a in
             a "k" __bd-is? b "k" __bd-is? not and if a b a! b! op __b-mirror op! end
             # `c 0 ==` is c the other way round, `c 0 !=` is c
-            a "c" __bd-is? b "k" __bd-is? and if b __b1 0 == else 0 end if
+            a "c" __bd-is? b "k" __bd-is? and and-if b __b1 0 == end if
                 op "!=" string-equal? if g a __b-push ret end
                 op "==" string-equal? if
                     g "c" a __b1 __b-cond nip a 2 list-get __bl3 a 3 list-get list-append __b-push ret
@@ -872,7 +873,7 @@ word __b-store
     let g bytes in
         g __b-pops g __b-pops let kx ka in
             g ka bytes __b-base let base off in
-                g kx __b-held "k" __bd-is? if g kx __b-held __b1 __b-int32? else 0 end if
+                g kx __b-held "k" __bd-is? and-if g kx __b-held __b1 __b-int32? end if
                     g 0x62 bytes __b-size bor base 0 off g kx __b-held __b1 __b-emit
                 else
                     g kx __b-read let r in g 0x63 bytes __b-size bor base r off 0 __b-emit end
@@ -1080,7 +1081,7 @@ word __b-frame
                 fs fs list-length 1 - i - list-get let f in
                     f 0 list-get kind string-equal? if
                         n 0 == if f ret end
-                        n 1 - n!
+                        -1 n+!
                     end
                 end
             end
@@ -1210,7 +1211,7 @@ word __b-frame-word
         end
         w "r@" string-equal? w "r>" string-equal? or if
             g "frames" __bg let fs in
-                fs list-length 0 > if fs list-last 0 list-get "r" string-equal? else 0 end not if
+                fs list-length 0 > and-if fs list-last 0 list-get "r" string-equal? end not if
                     g "`" w string-append "` reads what was not put there by `>r`: a for's index is read by its name (`for i in`)" string-append _bpf-fail
                 end
                 g "f" fs list-last __b1 __bl2 __b-push g "@" _bpf-word

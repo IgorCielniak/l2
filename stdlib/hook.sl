@@ -49,6 +49,7 @@
 import stdlib.sl
 import gvars.sl
 import ct_store.sl
+import short_circuit.sl
 
 #__hk-fail [*, code, message | token] -> [*]
 # An error at the token.
@@ -88,7 +89,7 @@ compile-only
 # An effect with a fixed number of cells.
 word __hk-effect?
     "R:" string-split 0 list-get "->" string-split let ps in
-        ps list-length 2 == if ps 0 list-get __hk-side? ps 1 list-get __hk-side? and else 0 end
+        ps list-length 2 == and-if ps 0 list-get __hk-side? ps 1 list-get __hk-side? and end
     end
 end
 compile-only
@@ -116,7 +117,7 @@ word __hk-written
                 ct-parser-consume token-lexeme let s in
                     nil text " " s __hk-join text!
                     # (`[A] -> [B]` or `[A -> B]`: the ] after the arrow is the last)
-                    s "]" string-equal? if text "->" string-contains? else 0 end
+                    s "]" string-equal? and-if text "->" string-contains? end
                 end
                 if break end
             again
@@ -149,7 +150,7 @@ word __hk-comment
             tok token-comment dup nil? if drop "" end "\n" string-split let lines in
                 lines list-length for i in
                     lines i list-get let line in
-                        effect nil? if line name __hk-about? else 0 end if
+                        effect nil? and-if line name __hk-about? end if
                             line dup " " string-split 0 list-get string-length line string-length string-slice string-strip effect!
                         else
                             doc line "# " string-starts-with? if 2 else 1 end line string-length min line swap line string-length string-slice list-append drop

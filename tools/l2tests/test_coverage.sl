@@ -9,6 +9,7 @@
 #   build/l2tests/test_coverage
 
 import ./support.sl
+import short_circuit.sl
 
 #ok [*, what | what_len] -> [*]
 # Fails the test (with WHAT and the run's output) unless the last run
@@ -59,7 +60,7 @@ word point-lines
                         f 1 strlist_get parse_int drop
                         let line in
                             line 0 >= line 64 < and if
-                                i cn < if c i + u8@ 0 != else 0 end
+                                i cn < and-if c i + u8@ 0 != end
                                 seen line cells + @ 1 == or
                                 seen line cells + swap !
                             end
@@ -317,8 +318,8 @@ end
             0
             names strlist_len for j in
                 j let seen i in
-                    names i strlist_get "loop.sl\t5\tmain" contains? if c i cells + @ 50 assert= seen 1 + seen! end
-                    names i strlist_get "loop.sl\t7\tmain" contains? if c i cells + @ 1 assert= seen 1 + seen! end
+                    names i strlist_get "loop.sl\t5\tmain" contains? if c i cells + @ 50 assert= 1 seen+! end
+                    names i strlist_get "loop.sl\t7\tmain" contains? if c i cells + @ 1 assert= 1 seen+! end
                     seen
                 end
             end

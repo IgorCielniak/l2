@@ -33,7 +33,7 @@ word rounds
     0
     let n sum_ in
         n for
-            try &sum_ -1 scopes &sum_ 1000000 +! catch 7 - sum_ + sum_! end
+            try &sum_ -1 scopes &sum_ 1000000 +! catch 7 - sum_+! end
             &sum_ 1 scopes
         end
         sum_
@@ -45,8 +45,8 @@ end
 word in-gen
     0
     let sum_ in
-        defer sum_ 1000 + sum_! end
-        sum_ 5 rounds + sum_!
+        defer 1000 sum_+! end
+        5 rounds sum_+!
         1 gen_yield
         sum_ gen_yield
         -1 fall

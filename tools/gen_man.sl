@@ -11,6 +11,8 @@ import dyn_arr.sl
 import fs.sl
 import process.sl
 import regex.sl
+import short_circuit.sl
+import is.sl
 
 global gm_root
 global gm_root_n
@@ -63,7 +65,7 @@ word roff
                     c 45 == if
                         "\\-" strbuf_append
                     else
-                        c 46 == c 39 == or ta i line-start? and if
+                        c is? [46 | 39] ta i line-start? and if
                             "\\&" strbuf_append
                         end
                         c strbuf_append_char
@@ -252,10 +254,8 @@ word l2-page
                                 256 strbuf_new ta sn + tn sn - trim strbuf_append desc!
                             end
                         else
-                            cmd la ln trim nip 0 > and ln 8 > and if
+                            cmd la ln trim nip 0 > and ln 8 > and and-if
                                 la 8 "        " streq
-                            else
-                                0
                             end
                             if
                                 desc 32 strbuf_append_char la ln trim strbuf_append drop

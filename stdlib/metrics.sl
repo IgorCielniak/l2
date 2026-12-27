@@ -47,6 +47,8 @@ import quot.sl
 import time.sl
 import threads.sl
 import chart.sl
+import short_circuit.sl
+import is.sl
 
 # What a histogram's or a gauge's numbers are.  Times are given in
 # nanoseconds and shown in seconds, as Prometheus wants them.
@@ -137,7 +139,7 @@ word __block_new
     defer __lock mutex_unlock end
     thread_self_id __blocks @ as __Block
     let me b:__Block in
-        while b if b.owner@ me __ended? not else 0 end do b.next@ b! end
+        while b and-if b.owner@ me __ended? not end do b.next@ b! end
         b not if
             0 __ROOM PROT_READ PROT_WRITE bor MAP_PRIVATE MAP_ANONYMOUS bor 16384 bor -1 0 syscall.mmap
             dup 0 < if "error: metrics: no memory for a thread's counts" eputs 1 exit_process end
@@ -236,7 +238,7 @@ word __name?
             text.ptr i + u8@
             let b in
                 b 32 bor 'a' >= b 32 bor 'z' <= and b '_' == or
-                b '0' >= b '9' <= and i 0 > and or
+                b is? ['0'..'9'] i 0 > and or
                 b ':' == colon and or
                 not if 0 ret end
             end
@@ -426,7 +428,7 @@ word __sum
     __lock mutex_lock
     0 __blocks @ as __Block
     let at n b:__Block in
-        while b do n b at + atomic_load + n! b.next@ b! end
+        while b do b at + atomic_load n+! b.next@ b! end
         __lock mutex_unlock
         n
     end
@@ -452,7 +454,7 @@ word __copy
                 b h.at@ + 8 +
                 let from in
                     __BUCKETS for i in
-                        from i 8 * + atomic_load dup count + count! to i 8 * + swap +!
+                        from i 8 * + atomic_load dup count+! to i 8 * + swap +!
                     end
                 end
                 b.next@ b!
@@ -482,7 +484,7 @@ word __rank
         count 0 == if 0 ret end
         p count int>float f* 100.0 f/ 0.0000001 f- fceil float>int 1 max count min 0
         let rank i in
-            while rank buckets i cell@ - rank! rank 0 > do i 1 + i! end
+            while rank buckets i cell@ - rank! rank 0 > do 1 i+! end
             i __middle
         end
     end
@@ -587,7 +589,7 @@ word __text_histogram
             m.high@ 1 + m.low@ - for k in
                 1 m.low@ k + shl
                 let edge in
-                    while i __BUCKETS < if i __lowest edge < else 0 end do below buckets i cell@ + below! i 1 + i! end
+                    while i __BUCKETS < and-if i __lowest edge < end do buckets i cell@ below+! 1 i+! end
                     sb m edge 1 - __text_le below strbuf_append_int "\n" strbuf_append drop
                 end
             end
@@ -742,8 +744,8 @@ word __report_shape
         __BUCKETS for i in halves i 8 / 8 * + buckets i cell@ +! end
         0 __BUCKETS 8 / 1 -
         let from to in
-            while halves from cell@ 0 == do from 1 + from! end
-            while halves to cell@ 0 == do to 1 - to! end
+            while halves from cell@ 0 == do 1 from+! end
+            while halves to cell@ 0 == do -1 to+! end
             sb c halves from 8 * + to from - 1 + chart_spark
         end
     end

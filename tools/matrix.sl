@@ -49,6 +49,8 @@ import argparse.sl
 import term.sl
 import threads.sl
 import time.sl
+import short_circuit.sl
+import is.sl
 
 # The corpus runner, as "Build l2test" builds it.
 const L2TEST "build/l2tests/l2test"
@@ -233,7 +235,7 @@ word slug
                 dup is_alnum? if
                     gap sb strbuf_len 0 > and if sb 95 strbuf_append_char drop end
                     0 gap!
-                    dup 65 >= over 90 <= and if 32 + end
+                    dup is? [65..90] if 32 + end
                     sb swap strbuf_append_char drop
                 else
                     drop 1 gap!
@@ -461,7 +463,7 @@ word find-env
             2 pick 2 pick "L2_CORPUS_JOBS=" starts_with? not and
             2 pick 2 pick "L2_CHANGED=" starts_with? not and
             if str_copy drop m_env! else 2drop end
-            e 8 + e!
+            8 e+!
         end
     end
 end
@@ -800,11 +802,11 @@ word run-all
         0
         let next in
             while
-                while next m_names @ strlist_len < if m_pre @ next da_get else 0 end do next 1 + next! end
+                while next m_names @ strlist_len < and-if m_pre @ next da_get end do 1 next+! end
                 next m_names @ strlist_len < running 0 > or
             do
                 next m_names @ strlist_len < running jobs < and if
-                    next start next 1 + next!
+                    next start 1 next+!
                 else
                     wait-some
                 end
@@ -855,7 +857,7 @@ end
 word digits
     let a n in
         0
-        while dup n < if a over + u8@ is_digit? else 0 end do 1 + end
+        while dup n < and-if a over + u8@ is_digit? end do 1 + end
     end
 end
 
@@ -956,10 +958,8 @@ word word-count?
     let a n wa wn in
         a n digits
         let d in
-            d 0 > d n < and if
+            d 0 > d n < and and-if
                 a d + u8@ 32 == a d + 1 + n d - 1 - wa wn streq and
-            else
-                0
             end
         end
     end
@@ -975,7 +975,7 @@ word lower-word-count?
             a d + u8@ 32 != if 0 ret end
             1
             n d - 1 - for j in
-                j a d + 1 + + u8@ dup 97 >= swap 122 <= and and
+                j a d + 1 + + u8@ is? [97..122] and
             end
         end
     end

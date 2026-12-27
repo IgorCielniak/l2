@@ -519,7 +519,7 @@ word each-word
     0 0 let text:str v user from sum in
         text.len 1 + for i in
             i text.len == if 1 else text.ptr i + u8@ 32 == end if
-                text.ptr from + i from - user v visit sum + sum!
+                text.ptr from + i from - user v visit sum+!
                 i 1 + from!
             end
         end

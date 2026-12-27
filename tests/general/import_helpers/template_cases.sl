@@ -25,14 +25,14 @@ template Stack(T)
     word Stack.push
         let s:Stack v:T in
             s.data@ s.len@ 8 * + v !
-            s.len@ 1 + s.len!
+            1 s.len+!
         end
     end
 
     #Stack.pop [* | s:Stack] -> [* | v:T]
     word Stack.pop
         let s:Stack in
-            s.len@ 1 - s.len!
+            -1 s.len+!
             s.data@ s.len@ 8 * + @
         end
     end
@@ -133,11 +133,11 @@ template Kit(T)
     #Kit.loop [* | n:int] -> [* | m:int]
     word Kit.loop
         0 let n acc in
-            while n 0 > do acc n + acc! n 1 - n! end
-            begin acc 100 > if break end acc 1 + acc! again
-            3 for i in acc i + acc! end
+            while n 0 > do n acc+! -1 n+! end
+            begin acc 100 > if break end 1 acc+! again
+            3 for i in i acc+! end
             n match
-                [0] => acc 1 + acc!
+                [0] => 1 acc+!
                 [_] => 0 acc!
             end
             acc 0 > if acc elif acc 0 < if 1 else 0 end

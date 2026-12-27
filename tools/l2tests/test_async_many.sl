@@ -137,9 +137,9 @@ word reader-and-writer
                 while a buf 65536 syscall.write 0 > do end
                 0 done!
                 task-group
-                    q( a | a as Fd await_writable done @ 10 + done! ) task_start
-                    q( a | a as Fd await_readable done @ 1 + done! ) task_start
-                    q( a | a as Fd await_writable done @ 10 + done! ) task_start
+                    q( a | a as Fd await_writable 10 done+! ) task_start
+                    q( a | a as Fd await_readable 1 done+! ) task_start
+                    q( a | a as Fd await_writable 10 done+! ) task_start
                     5 for yield end done @ 0 assert=
                     b put
                     5 for yield end done @ 1 assert=

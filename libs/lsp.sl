@@ -56,6 +56,8 @@ import json.sl
 import time.sl
 import smap.sl
 import dyn_arr.sl
+import short_circuit.sl
+import is.sl
 
 # JSON-RPC's and LSP's error codes.
 const LSP_PARSE_ERROR -32700
@@ -228,7 +230,7 @@ word __lsp_length
             sl i strlist_get
             let a l in
                 l 0 > if
-                    a l + 1 - u8@ 13 == if l 1 - l! end
+                    a l + 1 - u8@ 13 == if -1 l+! end
                 end
                 a l 58 index_of_byte
                 let c in
@@ -244,7 +246,7 @@ word __lsp_length
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         sl strlist_free
         n
@@ -362,7 +364,7 @@ word lsp_offset
         # (the line's start)
         while k line < at n < and do
             a at + n at - 10 index_of_byte
-            dup 0 < if drop n at! else &at at rot + 1 + ! k 1 + k! end
+            dup 0 < if drop n at! else &at at rot + 1 + ! 1 k+! end
         end
         0
         while dup ch < at n < and do
@@ -370,7 +372,7 @@ word lsp_offset
             a at + n at - utf8_decode
             let cp size in
                 cp 65535 > if 2 else 1 end +
-                at size + at!
+                size at+!
             end
         end
         drop at
@@ -389,19 +391,19 @@ word lsp_position
             begin
                 e at > if a at + e at - 10 index_of_byte else -1 end
                 dup 0 < if drop break end
-                &at at rot + 1 + ! line 1 + line!
+                &at at rot + 1 + ! 1 line+!
             again
         end
         while at off < at n < and do
             a at + u8@ 10 == if
-                line 1 + line! 0 ch_! at 1 + at!
+                1 line+! 0 ch_! 1 at+!
             elif a at + u8@ 128 < if
-                ch_ 1 + ch_! at 1 + at!
+                1 ch_+! 1 at+!
             else
                 a at + n at - utf8_decode
                 let cp size in
-                    ch_ cp 65535 > if 2 else 1 end + ch_!
-                    at size + at!
+                    cp 65535 > if 2 else 1 end ch_+!
+                    size at+!
                 end
             end
         end
@@ -416,12 +418,12 @@ word lsp_utf16_len
     let a n c_ in
         while n 0 > do
             a u8@ 128 < if
-                c_ 1 + c_! a 1 + a! n 1 - n!
+                1 c_+! 1 a+! -1 n+!
             else
                 a n utf8_decode
                 let cp size in
-                    c_ cp 65535 > if 2 else 1 end + c_!
-                    a size + a! n size - n!
+                    cp 65535 > if 2 else 1 end c_+!
+                    size a+! n size - n!
                 end
             end
         end
@@ -458,7 +460,7 @@ end
 word __lsp_unreserved?
     let b in
         b is_alnum? if 1 ret end
-        b 45 == b 46 == or b 95 == or b 126 == or b 47 == or
+        b is? [45 | 46 | 95 | 126 | 47]
     end
 end
 
@@ -482,7 +484,7 @@ word lsp_path_to_uri
                         b 15 band __lsp_hex_upper strbuf_append_char sb!
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
             sb strbuf_detach
         end
@@ -513,15 +515,15 @@ word lsp_uri_to_path
                         let h l in
                             h 0 >= l 0 >= and if
                                 sb h 16 * l + strbuf_append_char sb!
-                                i 3 + i!
+                                3 i+!
                             else
                                 sb b strbuf_append_char sb!
-                                i 1 + i!
+                                1 i+!
                             end
                         end
                     else
                         sb b strbuf_append_char sb!
-                        i 1 + i!
+                        1 i+!
                     end
                 end
             end
@@ -576,7 +578,7 @@ word lsp_docs
     let sl i in
         while i __lsp_doc_uris @ strlist_len < do
             __lsp_doc_texts @ i da_get if sl __lsp_doc_uris @ i strlist_get strlist_push sl! end
-            i 1 + i!
+            1 i+!
         end
         sl
     end
@@ -781,7 +783,7 @@ end
 word __lsp_wait
     16 alloc
     let pfd in
-        while __lsp_wait_fn @ if __lsp_unread lsp_frame_find drop 0 < else 0 end do
+        while __lsp_wait_fn @ and-if __lsp_unread lsp_frame_find drop 0 < end do
             pfd 0 u32! pfd 4 + 1 u32!
             pfd 8 + __lsp_wait_fd @ u32! pfd 12 + 1 u32!
             pfd 2

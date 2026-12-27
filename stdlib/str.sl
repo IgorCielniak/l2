@@ -29,6 +29,8 @@ import stdlib.sl
 import strbuf.sl
 import dyn_arr.sl
 import quot.sl
+import short_circuit.sl
+import is.sl
 
 # ---------------------------------------------------------------------------
 #  Bytes
@@ -95,7 +97,7 @@ end
 #ltrim [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The string without its leading white space (see is_space?).
 word ltrim
-    while dup if over u8@ is_space? else 0 end do
+    while dup and-if over u8@ is_space? end do
         1 - swap 1 + swap
     end
 end
@@ -103,7 +105,7 @@ end
 #rtrim [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The string without its trailing white space.
 word rtrim
-    while dup if 2dup + 1 - u8@ is_space? else 0 end do
+    while dup and-if 2dup + 1 - u8@ is_space? end do
         1 -
     end
 end
@@ -301,7 +303,7 @@ word count_of
             s n sub m pos index_of_from
             dup 0 < if drop count_ ret end
             m + pos!
-            count_ 1 + count_!
+            1 count_+!
         again
     end
 end
@@ -374,7 +376,7 @@ end
 word lines
     let s n in
         n 0 == if strlist_new ret end
-        s n + 1 - u8@ 10 == if n 1 - n! end
+        s n + 1 - u8@ 10 == if -1 n+! end
         s n 10 split_char
     end
 end
@@ -601,7 +603,7 @@ word parse_int
         n 0 > if
             s u8@ 45 == s u8@ 43 == or if
                 s u8@ 45 == negative!
-                s 1 + s! n 1 - n!
+                1 s+! -1 n+!
             end
         end
         s n __base_prefix
@@ -734,7 +736,7 @@ word utf8_count
     0 -rot
     while dup 0 > do
         # eight ASCII bytes are eight code points
-        dup 8 >= if over @ 0x8080808080808080 band 0 == else 0 end if
+        dup 8 >= and-if over @ 0x8080808080808080 band 0 == end if
             8 - swap 8 + swap rot 8 + -rot
         else
             utf8_next drop rot 1 + -rot
@@ -747,7 +749,7 @@ end
 # 1 when the bytes are well-formed UTF-8.
 word utf8_valid?
     while dup 0 > do
-        dup 8 >= if over @ 0x8080808080808080 band 0 == else 0 end if
+        dup 8 >= and-if over @ 0x8080808080808080 band 0 == end if
             8 - swap 8 + swap
         else
             2dup utf8_decode
@@ -766,7 +768,7 @@ end
 # past U+10FFFF) is written as U+FFFD.
 word utf8_encode
     let buf cp in
-        cp 0 < cp 1114111 > or cp 55296 >= cp 57343 <= and or if
+        cp 0 < cp 1114111 > or cp is? [55296..57343] or if
             65533 cp!
         end
         cp 128 < if buf cp u8! 1 ret end
@@ -812,23 +814,21 @@ word __str_glob_class
     let c p pn i in
         i 1 + 0 0
         let j ng m in
-            j pn < if p j + u8@ dup '!' == swap '^' == or if 1 ng! j 1 + j! end end
+            j pn < if p j + u8@ is? ['!' | '^'] if 1 ng! 1 j+! end end
             j
             let start in
                 begin
                     j pn >= if 0 i ret end
                     p j + u8@ ']' == j start > and if break end
-                    j 2 + pn < if
+                    j 2 + pn < and-if
                         p j + 1 + u8@ '-' == p j + 2 + u8@ ']' != and
-                    else
-                        0
                     end
                     if
                         c p j + u8@ >= c p j + 2 + u8@ <= and if 1 m! end
-                        j 3 + j!
+                        3 j+!
                     else
                         c p j + u8@ == if 1 m! end
-                        j 1 + j!
+                        1 j+!
                     end
                 again
                 m ng if not end j 1 +
@@ -850,28 +850,28 @@ word glob_match?
                 pi pn < if p pi + u8@ else 0 end
                 let pc in
                     pi pn < pc '*' == and if
-                        pi star! si mark! pi 1 + pi!
+                        pi star! si mark! 1 pi+!
                     else
                         0
                         pi pn < if
                             pc '?' == if
-                                drop 1 pi 1 + pi!
+                                drop 1 1 pi+!
                             else
                                 pc '[' == if
                                     s si + u8@ p pn pi __str_glob_class
                                     dup pi == if
                                         2drop
-                                        s si + u8@ '[' == if drop 1 pi 1 + pi! end
+                                        s si + u8@ '[' == if drop 1 1 pi+! end
                                     else
                                         swap if pi! drop 1 else drop end
                                     end
                                 else
-                                    s si + u8@ pc == if drop 1 pi 1 + pi! end
+                                    s si + u8@ pc == if drop 1 1 pi+! end
                                 end
                             end
                         end
                         if
-                            si 1 + si!
+                            1 si+!
                         else
                             star 0 < if 0 ret end
                             star 1 + pi! mark 1 + dup mark! si!
@@ -880,9 +880,9 @@ word glob_match?
                 end
             again
             begin
-                pi pn < if p pi + u8@ '*' == else 0 end
+                pi pn < and-if p pi + u8@ '*' == end
                 not if break end
-                pi 1 + pi!
+                1 pi+!
             again
             pi pn ==
         end
@@ -1063,7 +1063,7 @@ word edit_distance
                                     dup cr j rot cell!
                                     best min best!
                                 end
-                                j 1 + j!
+                                1 j+!
                             end
                         end
                         best lim > if lim 1 + res! end
@@ -1072,7 +1072,7 @@ word edit_distance
                     let t0 t1 t2 in
                         t1 p2! t2 p! t0 cr!
                     end
-                    i 1 + i!
+                    1 i+!
                 end
             end
             res 0 < if p m cell@ else res end
@@ -1095,7 +1095,7 @@ word nearest_in
     let a n ta tn best ba bn tie in
         n 3 < if "" ret end
         while tn 0 > do
-            0 while dup tn < if ta over + u8@ __name_end? not else 0 end do 1 + end
+            0 while dup tn < and-if ta over + u8@ __name_end? not end do 1 + end
             let k in
                 k if
                     a n ta k best edit_distance
@@ -1104,7 +1104,7 @@ word nearest_in
                         elif d best == bn 0 != and if ta k ba bn streq not if 1 tie! end end
                     end
                 end
-                k 1 + tn min dup ta + ta! tn swap - tn!
+                k 1 + tn min dup ta+! tn swap - tn!
             end
         end
         tie if "" else ba bn end
@@ -1169,7 +1169,7 @@ end
 # 1 when the bytes are only spaces, tabs and carriage returns (or none).
 word __str_blank?
     for
-        dup u8@ dup 32 == over 9 == or swap 13 == or not if drop 0 ret end
+        dup u8@ is? [32 | 9 | 13] not if drop 0 ret end
         1 +
     end
     drop 1
@@ -1189,7 +1189,7 @@ word indent
                     a i + ln __str_blank? not if sb k 32 _strbuf_fill drop end
                     # the line and its newline (when it has one)
                     sb a i + ln i + 1 + len min i - strbuf_append drop
-                    i ln + 1 + i!
+                    ln 1 + i+!
                 end
             end
             sb strbuf_detach
@@ -1210,21 +1210,21 @@ word dedent
             while i n < do
                 a n i __str_line
                 let ln in
-                    0 while dup ln < if a i + over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
+                    0 while dup ln < and-if a i + over + u8@ is? [32 | 9] end do 1 + end
                     let k in
                         k ln < if
                             mn 0 < if
                                 a i + m! k mn!
                             else
                                 0
-                                while dup mn < over k < and if
+                                while dup mn < over k < and and-if
                                     m over + u8@ a i + 2 pick + u8@ ==
-                                else 0 end do 1 + end
+                                end do 1 + end
                                 mn!
                             end
                         end
                     end
-                    i ln + 1 + i!
+                    ln 1 + i+!
                 end
             end
             mn 0 max mn!
@@ -1234,12 +1234,12 @@ word dedent
                 while i n < do
                     a n i __str_line
                     let ln in
-                        0 while dup ln < if a i + over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
+                        0 while dup ln < and-if a i + over + u8@ is? [32 | 9] end do 1 + end
                         ln < if
                             sb a i + mn + ln mn - strbuf_append drop
                         end
                         i ln + n < if sb 10 strbuf_append_char drop end
-                        i ln + 1 + i!
+                        ln 1 + i+!
                     end
                 end
                 sb strbuf_detach
@@ -1305,10 +1305,10 @@ word _str_code_point
         a u8@ '{' != if 0 0 ret end
         0 1
         let v k in
-            while k n < k 7 < and if a k + u8@ hex_digit_value 0 >= else 0 end do
-                v 4 shl a k + u8@ hex_digit_value bor v! k 1 + k!
+            while k n < k 7 < and and-if a k + u8@ hex_digit_value 0 >= end do
+                v 4 shl a k + u8@ hex_digit_value bor v! 1 k+!
             end
-            k 1 > k n < and if a k + u8@ '}' == else 0 end
+            k 1 > k n < and and-if a k + u8@ '}' == end
             v 0x10ffff <= and v 11 shr 27 != and if v k 1 + ret end
         end
         0 0
@@ -1329,7 +1329,7 @@ word str_unescape
                 a i + n i - 2dup 92 index_of_byte
                 dup if
                     dup 0 < if drop else nip end
-                    dup i + i! sb -rot strbuf_append drop
+                    dup i+! sb -rot strbuf_append drop
                 else
                     2drop drop i 1 + n >= if
                         0 ok!
@@ -1343,18 +1343,18 @@ word str_unescape
                                     a i + 2 + u8@ hex_digit_value 4 shl
                                     a i + 3 + u8@ hex_digit_value bor
                                     a i + 2 + u8@ hex_digit_value 0 <
-                                    a i + 3 + u8@ hex_digit_value 0 < or if drop -1 else i 2 + i! end
+                                    a i + 3 + u8@ hex_digit_value 0 < or if drop -1 else 2 i+! end
                                 else
                                     -1
                                 end
                             ['u'] =>
                                 a i + 2 + n i - 2 - _str_code_point let cp k in
-                                    k if sb cp strbuf_append_utf8 drop k 2 + i + i! continue end
+                                    k if sb cp strbuf_append_utf8 drop k 2 + i+! continue end
                                 end
                                 -1
                             [_] => -1
                         end
-                        dup 0 < if drop 0 ok! else sb swap strbuf_append_char drop i 2 + i! end
+                        dup 0 < if drop 0 ok! else sb swap strbuf_append_char drop 2 i+! end
                     end
                 end
             end
@@ -1371,8 +1371,8 @@ word utf8_offset
         0
         while dup n < k 0 > and do
             1 +
-            while dup n < if a over + u8@ 192 band 128 == else 0 end do 1 + end
-            k -1 + k!
+            while dup n < and-if a over + u8@ 192 band 128 == end do 1 + end
+            -1 k+!
         end
     end
 end
@@ -1385,7 +1385,7 @@ word utf8_truncate
         a
         n m 0 max <= if n ret end
         m 0 max
-        while dup 0 > if a over + u8@ 192 band 128 == else 0 end do 1 - end
+        while dup 0 > and-if a over + u8@ 192 band 128 == end do 1 - end
     end
 end
 

@@ -39,9 +39,9 @@ word count
     text.len for i in
       text.ptr i + u8@
       let c in
-        c 10 == if lines 1 + lines! end
+        c 10 == if 1 lines+! end
         c is_space? if 0 inside!
-        elif inside not if 1 inside! words 1 + words!
+        elif inside not if 1 inside! 1 words+!
         end
       end
     end
@@ -71,7 +71,7 @@ word worker
       queue @ chan_get not if drop n ret end
       let job in
         job work
-        n 1 + n!
+        1 n+!
       end
     again
   end
@@ -93,9 +93,9 @@ word report
           continue
         end
         job Job.lines@ job Job.words@ job Job.bytes@ job Job.path@ job Job.path_len@ row
-        job Job.lines@ lines + lines!
-        job Job.words@ words + words!
-        job Job.bytes@ bytes + bytes!
+        job Job.lines@ lines+!
+        job Job.words@ words+!
+        job Job.bytes@ bytes+!
       end
     end
     lines words bytes "total" row

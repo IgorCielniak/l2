@@ -33,7 +33,7 @@ word chain
     let n in
         n 9 > and-if n 20 < end if 1
         elif n 3 == or-if n 4 == end if 2
-        elif n and-if n 2 % if n 7 < else 0 end end if 3
+        elif n and-if n 2 % and-if n 7 < end end if 3
         else 4 end
     end
 end

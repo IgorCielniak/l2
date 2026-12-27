@@ -37,11 +37,11 @@ grammar Ini with seen:Counts
     rule line = blanks (section / entry / comment)?
     rule section = '[' name:<[^']'\n]+> ']' blanks {
         "section " write_buf name puts
-        seen.sections@ 1 + seen.sections!
+        1 seen.sections+!
     }
     rule entry = key:<[A-Za-z0-9_.]+> blanks '=' blanks value:<[^\n]*> {
         "  " write_buf key write_buf ": " write_buf value puts
-        seen.keys@ 1 + seen.keys!
+        1 seen.keys+!
     }
     token comment = [';''#'] [^\n]*
     token blanks = [' '\t]*

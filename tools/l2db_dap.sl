@@ -27,6 +27,8 @@ import stdlib.sl
 import json.sl
 import encoding.sl
 import ../libs/lsp.sl
+import short_circuit.sl
+import is.sl
 
 # What a breakpoint is for
 const DB_LINE 0
@@ -106,7 +108,7 @@ word dap-text
             while n do
                 a n utf8_decode let c k in
                     sb b b c utf8_encode strbuf_append sb!
-                    a k + a! n k - n!
+                    k a+! n k - n!
                 end
             end
             b 8 free
@@ -337,7 +339,7 @@ end
 word dap-drain
     2 for k in
         begin
-            g_dap_fds @ k 8 * + @ let fd in fd if fd POLLIN 0 wait_fd 0 > else 0 end end not if break end
+            g_dap_fds @ k 8 * + @ let fd in fd and-if fd POLLIN 0 wait_fd 0 > end end not if break end
             k dap-output
         again
     end
@@ -601,7 +603,7 @@ word dap-stops?
             b.seen@ g_moves @ == if b.stops@ ret end
             g_moves @ b.seen!
             g_rc_past @ g_rc_saved @ or if b.logn@ 0 == dup b.stops! ret end
-            b.hits@ 1 + b.hits!
+            1 b.hits+!
             1
             b.hitn@ if
                 b.hit@ b.hitn@ dap-hit-form
@@ -644,7 +646,7 @@ word dap-log
                         else sb "<" strbuf_append g_why_not @ strbuf_str strbuf_append ">" strbuf_append sb! end
                         v strbuf_free
                     end
-                    a c + 1 + a! n c - 1 - n!
+                    c 1 + a+! n c - 1 - n!
                 end
             end
             json_new_object "category" "console" j-str "output" sb 10 strbuf_append_char j-sb
@@ -944,7 +946,7 @@ word dap-type-to
                 g_inl @ t of elf_type not if sb "ptr" strbuf_append ret end
                 sb of dap-type-to
                 # (a struct is had by its address)
-                t.kind@ ELF_T_STRUCT == t.kind@ ELF_T_VARIANT == or not if "*" strbuf_append end ret
+                t.kind@ is? [ELF_T_STRUCT | ELF_T_VARIANT] not if "*" strbuf_append end ret
             end
         end
         sb t.name@ t.name_len@ strbuf_append
@@ -1080,7 +1082,7 @@ word field-text
                 j 0 < j 4 * l da_len >= or if continue end
                 l i 4 * da_get l i 4 * 1 + da_get l j 4 * da_get l j 4 * 1 + da_get text-names? not if continue end
                 a l i 4 * 2 + da_get + 8 mem-load a l j 4 * 2 + da_get + 8 mem-load
-                let x kx n kn in kx kn and if x n text-there? else 0 end if sb x n text-at-to 1 ret end end
+                let x kx n kn in kx kn and and-if x n text-there? end if sb x n text-at-to 1 ret end end
             end
         end
         sb 0
@@ -1232,7 +1234,7 @@ word enum-value
     ElfType.size alloc
     let t:ElfType a n f:ElfType in
         defer f ElfType.size free end
-        a n "." last_index_of 1 + let k in a k + a! n k - n! end
+        a n "." last_index_of 1 + let k in k a+! n k - n! end
         t.first@ let at in
             begin
                 g_inl @ f at elf_field at!
@@ -1252,7 +1254,7 @@ word dap-store
         defer t ElfType.size free end
         dap-fixed? if 0 ret end
         ty 0 > if g_inl @ t ty elf_type drop else t ElfType.size 0 memset_bytes end
-        t.kind@ ELF_T_STRUCT == t.kind@ ELF_T_ARRAY == or if "its parts can be set, not the whole" cannot 0 ret end
+        t.kind@ is? [ELF_T_STRUCT | ELF_T_ARRAY] if "its parts can be set, not the whole" cannot 0 ret end
         ea en trim t.kind@ ELF_T_ENUM == if 2dup t -rot enum-value else 0 0 end
         let xa xn x named in
             named not if
@@ -1313,7 +1315,7 @@ word dap-set-variable
                         r 2 dap-ref-cell dap-fields let l in
                             l da_len 4 / for i in
                                 l i 4 * da_get l i 4 * 1 + da_get na nn streq if
-                                    a l i 4 * 2 + da_get + a! l i 4 * 3 + da_get ty! ty dap-size-of size! break
+                                    l i 4 * 2 + da_get a+! l i 4 * 3 + da_get ty! ty dap-size-of size! break
                                 end
                             end
                             l da_free
@@ -1324,7 +1326,7 @@ word dap-set-variable
                             g_inl @ t r 2 dap-ref-cell elf_type drop
                             na nn dap-index let i in
                                 i 0 < i t.count@ >= or if t ElfType.size free m "no such element" dap-fail ret end
-                                t.of@ ty! g_inl @ t ty elf_type drop a i t.size@ * + a! t.size@ 1 max 8 min size!
+                                t.of@ ty! g_inl @ t ty elf_type drop i t.size@ * a+! t.size@ 1 max 8 min size!
                             end
                             t ElfType.size free
                         end
@@ -1407,7 +1409,7 @@ word dap-value
                         a n 32 index_of_byte 0 >= if drop 0 end dap-at-ref
                     else
                         ElfType.size alloc let t:ElfType in
-                            g_inl @ t ty elf_type if t.kind@ ELF_T_PTR == else 0 end if
+                            g_inl @ t ty elf_type and-if t.kind@ ELF_T_PTR == end if
                                 x t.of@ a n a n local-named 0 < if drop 0 end dap-val-ref
                             else 0 end
                             t ElfType.size free
@@ -1664,7 +1666,7 @@ end
 # An error as throw has it (errno.sl): a record's message, or a number.
 word error-to
     let sb x in
-        x 65535 > if x peek 0x5252454c32 == else 0 end if
+        x 65535 > and-if x peek 0x5252454c32 == end if
             sb x 16 + peek x 24 + peek
             let a n in a n text-there? if a n read-text let ta tn in ta tn strbuf_append ta tn str_free end else a n text-at-to end end
             x 8 + peek dup 1 != if swap " (" strbuf_append swap strbuf_append_int ")" strbuf_append else drop end ret
@@ -1712,7 +1714,7 @@ word dap-read-memory
             n strbuf_new 0
             let sb k in
                 while k n < do
-                    a k + 1 mem-load not if drop break end sb swap strbuf_append_char sb! k 1 + k!
+                    a k + 1 mem-load not if drop break end sb swap strbuf_append_char sb! 1 k+!
                 end
                 sb strbuf_str base64_encode
                 let ea en in
@@ -1734,7 +1736,7 @@ word dap-write-memory
         let a da dn ok in
             ok not if m "data is not base64" dap-fail ret end
             0 let k in
-                while k dn < do a k + 1 da k + u8@ mem-store not if break end k 1 + k! end
+                while k dn < do a k + 1 da k + u8@ mem-store not if break end 1 k+! end
                 k dn < m "allowPartial" dap-arg json_bool not and if m "the memory cannot be written there" dap-fail ret end
                 m json_new_object "bytesWritten" k j-int dap-reply
             end
@@ -1794,7 +1796,7 @@ word dap-disassemble
         g_elf @ not if m "no program" dap-fail ret end
         m dap-address m "instructionOffset" dap-arg json_int m "instructionCount" dap-arg json_int 0 max 10000 min
         let base off count in
-            base g_text_lo @ < base g_text_hi @ >= or if g_text_lo @ else base sym-find dup 0 < if drop g_text_lo @ else g_elf @ g_syms @ rot da_get elf_sym_value end end
+            base g_text_lo @ < base g_text_hi @ >= or if g_text_lo @ elif base sym-find dup 0 < if drop g_text_lo @ else g_elf @ g_syms @ rot da_get elf_sym_value end
             1
             let from back in
                 # (enough words before it for those asked for)
@@ -1809,7 +1811,7 @@ word dap-disassemble
                     l strlist_len for i in
                         l i strlist_get insn-line? let x ok in ok if at x g_bias @ + da_push i da_push at! end end
                     end
-                    while first at da_len 2 / < if at first 2 * da_get base < else 0 end do first 1 + first! end
+                    while first at da_len 2 / < and-if at first 2 * da_get base < end do 1 first+! end
                     json_new_array
                     count for i in
                         first off + i + let k in
@@ -1931,7 +1933,7 @@ word dap-launch
             g_prog!
         end
         "console" dap-conf json_str let ca cn in
-            ca cn "integratedTerminal" streq ca cn "externalTerminal" streq or g_dap_terms @ and g_dap_term!
+            ca cn is? ["integratedTerminal" | "externalTerminal"] g_dap_terms @ and g_dap_term!
         end
         1 g_dap_from! 0 "initialized" dap-event
         # (answered once the program is started: configurationDone)

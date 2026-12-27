@@ -23,6 +23,7 @@
 import ./asm_support.sl
 import smap.sl
 import encoding.sl
+import short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  The instruction table
@@ -264,16 +265,16 @@ word operand-forms
         let size in
             f X86_REGISTER has? if
                 f ev registers items
-            else f X86_REGMEM has? f 8 band 0 == and if        # r/m: a register or memory
+            elif f X86_REGMEM has? f 8 band 0 == and if        # r/m: a register or memory
                 f X86_REGISTER bor ev registers items 2 take
                 f size vs memories 3 take strlist_extend
-            else f X86_MEMORY all? if
+            elif f X86_MEMORY all? if
                 f size vs memories
-            else f X86_IMMEDIATE has? if
+            elif f X86_IMMEDIATE has? if
                 f immediates items
                 f X86_NEAR has? if "near " prefixed end
                 f X86_SHORT has? if "short " prefixed end
-            else strlist_new end end end end
+            else strlist_new end
             f X86_TO has? if "to " prefixed end
             strlist_new
             let out dec in
@@ -316,12 +317,12 @@ word code-kinds
     from_hex drop 0 0 0
     let b bn i rel_ vs_ in
         while i bn < do
-            b i + u8@ i 1 + i!
+            b i + u8@ 1 i+!
             let c in
-                c 1 >= c 4 <= and if i c + i!
-                elif c 8 >= c 11 <= and c 121 >= c 123 <= and or if i 1 + i!
-                elif c 160 >= c 163 <= and c 168 == or if i 3 + i!
-                elif c 176 >= c 179 <= and c 184 == or if i 2 + i!
+                c 1 >= c 4 <= and if c i+!
+                elif c 8 >= c 11 <= and c 121 >= c 123 <= and or if 1 i+!
+                elif c 160 >= c 163 <= and c 168 == or if 3 i+!
+                elif c 176 >= c 179 <= and c 184 == or if 2 i+!
                 elif c 40 >= c 43 <= and c 52 >= c 59 <= and or c 248 == or c 249 == or if 1 rel_!
                 elif c 252 >= c 254 <= and if 'x' c 252 - + vs_!
                 end
@@ -395,9 +396,9 @@ word corpus
                                             d X86_STATICRND_MASK has? if
                                                 ls ls 0 strlist_get ", {rz-sae}" str_cat strlist_push ls!
                                                 ls ls 0 strlist_get ", {rn-sae}" str_cat strlist_push ls!
-                                            else d X86_SAE_MASK has? if
+                                            elif d X86_SAE_MASK has? if
                                                 ls ls 0 strlist_get ", {sae}" str_cat strlist_push ls!
-                                            end end
+                                            end
                                         end
                                     end
                                     ls strlist_len for j in
@@ -433,8 +434,8 @@ word error-lines
         while t tn ": error" pos index_of_from dup 0 >= do
             dup
             let p j in
-                while j 0 > if t j + 1 - u8@ is_digit? else 0 end do j 1 - j! end
-                j p < j 0 > and if t j + 1 - u8@ ':' == else 0 end if
+                while j 0 > and-if t j + 1 - u8@ is_digit? end do -1 j+! end
+                j p < j 0 > and and-if t j + 1 - u8@ ':' == end if
                     1 any!
                     t j + p j - parse_int drop 2 -
                     dup 0 >= over fl da_len < and if fl swap 1 da_set_at else drop end
@@ -450,8 +451,8 @@ end
 # The index past the run of uppercase hexadecimal digits at i.
 word hex-run
     let a n i in
-        while i n < if a i + u8@ dup is_digit? swap dup 'A' >= swap 'F' <= and or else 0 end do
-            i 1 + i!
+        while i n < and-if a i + u8@ dup is_digit? swap dup 'A' >= swap 'F' <= and or end do
+            1 i+!
         end
         i
     end
@@ -464,9 +465,9 @@ end
 word listing-row
     0
     let a n i in
-        while i n < if a i + u8@ is_space? else 0 end do i 1 + i! end
+        while i n < and-if a i + u8@ is_space? end do 1 i+! end
         i
-        while i n < if a i + u8@ is_digit? else 0 end do i 1 + i! end
+        while i n < and-if a i + u8@ is_digit? end do 1 i+! end
         let s in
             i s == if 0 0 0 0 ret end
             a s + i s - parse_int drop
@@ -524,7 +525,7 @@ word nasm-bytes
                             keep!
                         else 1 done_! end
                     end
-                    tries 1 + tries!
+                    1 tries+!
                 end
             end
             sl strlist_len da_new
@@ -624,7 +625,7 @@ word compare
                                 want_ i strlist_get strbuf_append "\n    own  " strbuf_append
                                 own i strlist_get strbuf_append 10 strbuf_append_char drop
                             end
-                            bad_ 1 + bad_!
+                            1 bad_+!
                         end
                     end
                     ins strlist_len

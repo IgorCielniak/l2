@@ -321,7 +321,7 @@ end
 
 #__number [* | s:str] -> [* | n:int]
 # Of `$1`, `@2`, `%3`; -1 for none.
-word __number let s:str in s rtrim s! s.len 2 < if -1 else s.ptr 1 + s.len 1 - parse_int not if drop -1 end end end end
+word __number let s:str in s rtrim s! s.len 2 < if -1 elif s.ptr 1 + s.len 1 - parse_int not if drop -1 end end end
 
 #__ask_number [*, now:int | name:str] -> [* | n:int]
 # The number of the call's, or of what the user looks at.

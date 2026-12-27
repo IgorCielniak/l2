@@ -21,6 +21,7 @@ import mux.sl
 import mux_draw.sl
 import mux_cmd.sl
 import mux_scripts.sl
+import is.sl
 
 # ---------------------------------------------------------------------------
 #  One turn
@@ -60,7 +61,7 @@ word mux_picture
         c_.m@ Mux.now@ c_.burst@ - MUX_FRAME_NS >= if c_.m@ Mux.now@ c_.burst! 0 c_.burst_n! 0 c_.burst_bytes! end
         c_.out@ strbuf_len let before in
             c_ mux_draw
-            c_.burst_n@ 1 + c_.burst_n! c_.burst_bytes@ c_.out@ strbuf_len + before - c_.burst_bytes!
+            1 c_.burst_n+! c_.burst_bytes@ c_.out@ strbuf_len + before - c_.burst_bytes!
         end
         0 c_.typed! 0 c_.at_once!
         # (a picture that a program holds back has an end)
@@ -226,7 +227,7 @@ word mux_tty_flush
                     n EINTR neg == if continue end
                     n EAGAIN neg == if break end
                     n 0 <= if c_ "the terminal is gone" mux_client_leave c_.out@ strbuf_len c_.sent! continue end
-                    c_.sent@ n + c_.sent!
+                    n c_.sent+!
                 end
             end
         again
@@ -266,7 +267,7 @@ end
 # 256, 16, or 0.
 word mux_term_colors
     let term:str more:str in
-        more "truecolor" streq more "24bit" streq or term "-direct" ends_with? or if 16777216 ret end
+        more is? ["truecolor" | "24bit"] term "-direct" ends_with? or if 16777216 ret end
         8 for i in
             term i match [0] => "kitty" [1] => "alacritty" [2] => "ghostty" [3] => "foot" [4] => "wezterm" [5] => "iterm" [6] => "contour" [_] => "rio" end contains? if 16777216 ret end
         end

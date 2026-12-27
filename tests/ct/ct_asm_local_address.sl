@@ -5,7 +5,7 @@ import mem.sl
 # u32@, u16!): they read and write the local, as at run time.
 
 #bump [* | n] -> [* | n]
-word bump let i in i 1 + i! i 10 + i! i end end
+word bump let i in 1 i+! 10 i+! i end end
 
 #bytes [*] -> [* | n]
 word bytes

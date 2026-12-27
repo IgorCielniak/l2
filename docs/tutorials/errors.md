@@ -982,7 +982,7 @@ word sum-file
       defer ls strlist_free end
       ls strlist_foreach
         trim parse_int not if "a line is not a number" throw_msg end
-        sum + sum!
+        sum+!
       end
       sum
     end

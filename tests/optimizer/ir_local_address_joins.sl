@@ -18,9 +18,9 @@ word count_pct
     0 0 let a l i n in
         while i l < do
             a i + u8@ 37 == if
-                n a i + 1 + u8@ 115 == if 2 else 1 end + n!
+                a i + 1 + u8@ 115 == if 2 else 1 end n+!
             end
-            i 1 + i!
+            1 i+!
         end
         n
     end

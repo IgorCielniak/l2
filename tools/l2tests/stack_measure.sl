@@ -8,6 +8,7 @@ import fs.sl
 import str.sl
 import gvars.sl
 import process.sl
+import short_circuit.sl
 
 const PAINT_PAGE 0x7e0000000000
 
@@ -31,7 +32,7 @@ word deepest
     dup 2 pick - let pid low top size in
         size halloc let b in
             pid low b size read_mem not if b hfree -1 ret end
-            0 while dup size < if b over + @ 0xa5c35a3ca5c35a3c == else 0 end do 8 + end
+            0 while dup size < and-if b over + @ 0xa5c35a3ca5c35a3c == end do 8 + end
             size swap - b hfree
         end
     end
@@ -51,7 +52,7 @@ const STOP_AT_EXIT 0x605        # SIGTRAP, PTRACE_EVENT_EXIT
 # measured's depths, from the stopped process.
 word read_stacks
     64 halloc let pid b in
-        pid PAINT_PAGE b 64 read_mem if b @ 0x544e494150 == else 0 end not if b hfree 0 ret end
+        pid PAINT_PAGE b 64 read_mem and-if b @ 0x544e494150 == end not if b hfree 0 ret end
         3 for i in
             measured i 8 * + pid b 32 + i 8 * + @ b 8 + i 8 * + @ deepest !
         end

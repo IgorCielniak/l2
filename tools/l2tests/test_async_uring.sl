@@ -145,7 +145,7 @@ test "the queues: results, a time limit, more than there is room for"
                     e IORING_OP_NOP 0 0 0 0 uring_op! e i uring_data!
                 end
             end
-            300 for r 1000 one 0 assert= sum + sum! end
+            300 for r 1000 one 0 assert= sum+! end
             sum 44850 assert=
         end
         r uring_cqe 0 assert=
@@ -192,7 +192,7 @@ word writer
             let k in
                 k for i in b i + at i + 251 % u8! end
                 fd b k async_write_all k assert=
-                at k + at!
+                k at+!
             end
             rand 4 % 0 == if rand 3 % async_sleep_ms end
         end
@@ -214,16 +214,16 @@ word reader
                         fd b rand 3000 % 1 + async_read
                         dup 0 <= if 0 assert= 0 break end
                         let n in
-                            n for i in b i + u8@ at i + 251 % != if wrong @ 1 + wrong! end end
-                            at n + at!
+                            n for i in b i + u8@ at i + 251 % != if 1 wrong+! end end
+                            n at+!
                         end
                     again
                 end
                 nip
-            catch drop limits @ 1 + limits! end
+            catch drop 1 limits+! end
             0 == if break end
         again
-        got @ at + got!
+        at got+!
         fd close ignore
     end
 end
@@ -309,7 +309,7 @@ test-async \"an hour\"
             q( a | 3600000 async_sleep_ms a \"hello\" async_write_all 5 assert= ) task_start
             16 halloc let buf in
                 0 let n in
-                    while n 5 < do b buf n + 16 n - async_read n + n! end
+                    while n 5 < do b buf n + 16 n - async_read n+! end
                     buf n \"hello\" assert-str=
                 end
                 buf hfree

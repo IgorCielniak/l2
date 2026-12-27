@@ -12,7 +12,7 @@ struct Pane field now int field title str field at float end
 # (a word the program makes itself; a library's are made before, too)
 word Pane.now@ 0 + @ end
 
-word later let p:Pane in 1.5 p.at@ f+ p.at! p.now@ 1 + p.now! end end
+word later let p:Pane in 1.5 p.at@ f+ p.at! 1 p.now+! end end
 
 word both let p:Pane k in
     2.5 p.at+!

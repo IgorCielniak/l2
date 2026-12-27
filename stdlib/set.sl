@@ -41,6 +41,7 @@ import hashmap.sl
 import hma.sl
 import hash.sl
 import quot.sl
+import short_circuit.sl
 
 # ── Integer sets ──────────────────────────────────────────────
 
@@ -93,7 +94,7 @@ word iset_each
             s hm_flags i + u8@ 1 == if
                 s hm_keys i 8 * + @ fn qcall
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -163,7 +164,7 @@ word __sset_find
                     slot 8 + @ p n memeq if slot 1 ret end
                 end
             end
-            i 1 + i!
+            1 i+!
         again
     end
 end
@@ -177,11 +178,11 @@ word __sset_move
         while old end_ < do
             old 8 + @ 1 u> if
                 old @ 32 * to!
-                while to mask band new + 8 + @ 0 != do to 32 + to! end
+                while to mask band new + 8 + @ 0 != do 32 to+! end
                 to mask band new + to!
                 to old @ ! to 8 + old 8 + @ ! to 16 + old 16 + @ ! to 24 + old 24 + @ !
             end
-            old 32 + old!
+            32 old+!
         end
     end
 end
@@ -287,7 +288,7 @@ end
 # The first slot from slot on that holds a member (end when none does).
 word __sset_next
     let slot end_ in
-        while slot end_ < if slot 8 + @ 2 u< else 0 end do slot 32 + slot! end
+        while slot end_ < and-if slot 8 + @ 2 u< end do 32 slot+! end
         slot
     end
 end
@@ -300,7 +301,7 @@ word __sset_free_copies
         for
             slot end_ __sset_next slot!
             slot 8 + @ hfree
-            slot 32 + slot!
+            32 slot+!
         end
     end
 end
@@ -331,7 +332,7 @@ word sset_each
         while i s 8 + @ < do
             s __sset_slots i 32 * +
             dup 8 + @ 1 u> if sset_slot_str fn qcall else drop end
-            i 1 + i!
+            1 i+!
         end
     end
 end

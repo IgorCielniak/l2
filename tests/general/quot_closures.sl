@@ -34,7 +34,7 @@ end
 #classify [* | n] -> [*, addr | len]
 # A quotation with blocks inside.
 word classify
-    q( dup 0 < if drop "negative" else 0 == if "zero" else "positive" end end ) qcall
+    q( dup 0 < if drop "negative" elif 0 == if "zero" else "positive" end ) qcall
 end
 
 #kind [* | n] -> [* | k]

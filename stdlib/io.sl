@@ -523,8 +523,8 @@ word active_argc
             elif 2dup "--" streq if 2drop 1 past! 1
             else arg_commented? not
             end
-            if k 1 + k! end
-            i 1 + i!
+            if 1 k+! end
+            1 i+!
         end
         k
     end
@@ -547,9 +547,9 @@ word active_arg
                 2drop
             else
                 n 0 == if ret end
-                2drop n 1 - n!
+                2drop -1 n+!
             end
-            i 1 + i!
+            1 i+!
         end
         0 0
     end
@@ -573,7 +573,7 @@ word env_lookup
                     end
                 end
             end
-            e 8 + e!
+            8 e+!
         again
     end
 end

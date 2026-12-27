@@ -104,7 +104,7 @@ word eater
     drop
     0
     let t in
-        begin line @ chan_get not if drop break end t + t! again
+        begin line @ chan_get not if drop break end t+! again
         t
     end
 end
@@ -162,7 +162,7 @@ test "eight threads and a lock: the count goes down by one each time, whoever wr
         let threads in
             60 for i in
                 2 i 3 * + answer 2dup "safe is written here" assert-contains
-                "[thread " contains? if threads 1 + threads! end
+                "[thread " contains? if 1 threads+! end
                 3 i 3 * + answer trim parse_int 1 assert= 199 i - assert=
             end
             threads 5 > 1 assert=
@@ -207,7 +207,7 @@ word wander
                             0 moves 1 + for k in 7 k LOOKS 1 + * + state a n streq if drop 1 break end end
                             not if "goto " write_buf i 1 + puti cr at answer write_buf a n "none of the states before" assert-str= end
                         end
-                        found 1 + found!
+                        1 found+!
                     end
                 end
                 found moves 2 / > 1 assert=

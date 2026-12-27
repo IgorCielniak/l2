@@ -73,7 +73,7 @@ word top_net_read
                     elif pid net_there? not if
                         # (it may have sent until now)
                         pid pid net_use drop __net_grew
-                        t.ended_receive@ + t.ended_receive! t.ended_send@ + t.ended_send!
+                        t.ended_receive+! t.ended_send+!
                         pid __net_ended
                     end
                 end

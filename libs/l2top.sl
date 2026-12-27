@@ -50,6 +50,8 @@ import on_failure.sl
 import ring.sl
 import users.sl
 import ./proc.sl
+import short_circuit.sl
+import is.sl
 
 const TOP_HISTORY 600           # how many reads the charts go back
 const TOP_PROC_HISTORY 64       # and those of one process
@@ -431,11 +433,11 @@ word top_disks
         t.container_len@ if
             # the file is the whole machine's: what the container has mounted
             t.mounts@ TopMounts.foreach t swap top_mount_dev let d:TopDev in
-                d if t.disk_read@ d.read_rate@ + t.disk_read! t.disk_write@ d.write_rate@ + t.disk_write! end
+                d if d.read_rate@ t.disk_read+! d.write_rate@ t.disk_write+! end
             end end
         else
             t.devs@ TopDevs.foreach let d:TopDev in
-                d.whole@ if t.disk_read@ d.read_rate@ + t.disk_read! t.disk_write@ d.write_rate@ + t.disk_write! end
+                d.whole@ if d.read_rate@ t.disk_read+! d.write_rate@ t.disk_write+! end
             end end
         end
         t.past_read@ t.disk_read@ ring_add drop
@@ -459,7 +461,7 @@ word __top_shown_mount?
         m.path@ m.path_len@ "/" streq
         m.source@ m.source_len@ "/dev/" starts_with? or
         m.type@ m.type_len@ let type:str in
-            type "zfs" streq type "btrfs" streq or type "bcachefs" streq or type "virtiofs" streq or or
+            type is? ["zfs" | "btrfs" | "bcachefs" | "virtiofs"] or
             type "squashfs" streq not and
             type "devtmpfs" streq not and
         end
@@ -690,7 +692,7 @@ end
 #__top_proc_free [*, t:Top | p:TopProc] -> [*]
 word __top_proc_free
     let t:Top p:TopProc in
-        p.fd@ 0 >= if p.fd@ as Fd close ignore t.open_files@ 1 - t.open_files! end
+        p.fd@ 0 >= if p.fd@ as Fd close ignore -1 t.open_files+! end
         p.name@ if p.name@ p.name_len@ str_free end
         p.command@ if p.command@ p.command_len@ str_free end
         p hfree
@@ -706,7 +708,7 @@ word __top_proc_stat
             fd 0 < if 0 ret end
             t.r@ fd s proc_stat_again
             t.open_files@ t.open_most@ < over and if
-                fd as int p.fd!  t.open_files@ 1 + t.open_files!
+                fd as int p.fd!  1 t.open_files+!
             else fd close ignore end
         end
     end
@@ -744,7 +746,7 @@ word __top_proc
                 other p.reads@ pid as int + 32 % 0 == or if t p __top_identity end
             end
             t.io@ if t p __top_proc_io else 0 p.io! -1 p.read_rate! -1 p.write_rate! end
-            p.reads@ 1 + p.reads!
+            1 p.reads+!
             t.reads@ 1 + p.seen!
             p
         end
@@ -763,8 +765,8 @@ word top_processes
                 t pid s __top_proc let p:TopProc in
                     p if
                         now p ProcList.push now!
-                        p.state@ 'R' == if t.running@ 1 + t.running! end
-                        t.threads@ p.threads@ + t.threads!
+                        p.state@ 'R' == if 1 t.running+! end
+                        p.threads@ t.threads+!
                     end
                 end
             end end
@@ -1014,7 +1016,7 @@ word __top_hang
         t.procs@ ProcList.foreach let p:TopProc in 0 p.child! 0 p.next! 0 p.up! end end
         0 as TopProc t.procs@ ProcList.len let roots:TopProc i in
             while i 0 > do
-                i 1 - i!
+                -1 i+!
                 t.procs@ i ProcList.get let p:TopProc in
                     t p.parent@ top_find let up:TopProc in
                         up p != up and if up p.up! up.child@ p.next! p up.child!
@@ -1064,7 +1066,7 @@ word strbuf_append_branch
         p.depth@ 40 min 1 - let n in
             n for i in
                 p n i - for TopProc.up@ dup 0 == if break end end as TopProc let up:TopProc in
-                    sb up if up.next@ else 0 end if "│ " else "  " end strbuf_append sb!
+                    sb up and-if up.next@ end if "│ " else "  " end strbuf_append sb!
                 end
             end
         end
@@ -1173,7 +1175,7 @@ word strbuf_append_short
             # (tenths of the unit; 1000 of one are written as the next)
             begin
                 x 1023995 < if break end
-                x 1024 / x! unit 1 + unit!
+                x 1024 / x! 1 unit+!
             again
             x 10 * 512 + 1024 / let tenths in
                 tenths 100 < if sb tenths 1 strbuf_append_fixed else sb x 512 + 1024 / strbuf_append_int end

@@ -82,6 +82,7 @@ import strbuf.sl
 import str.sl
 import test.sl
 import ct_store.sl
+import is.sl
 
 #__replace [*] -> [*]
 # Gives the words this file has its own of another name, _at_real_NAME.
@@ -284,9 +285,9 @@ word __sym_append
             else 0 end
             # (_XX is a character no label may have)
             dup 32 > over 127 < and over is_alnum? not and over '_' != and if
-                name 3 + name!
+                3 name+!
             else
-                drop name u8@ name 1 + name!
+                drop name u8@ 1 name+!
             end
             dup ':' == if drop at strbuf_truncate else strbuf_append_char end
         end
@@ -300,7 +301,7 @@ word __inner?
     dup strlen
     let s:str in
         s "_" starts_with? if 1 ret end
-        s "yield" streq s "await_fd" streq or s "current_task" streq or s "qcall" streq or if 1 ret end
+        s is? ["yield" | "await_fd" | "current_task" | "qcall"] if 1 ret end
         s "_3a__" index_of 0 >= if s "test_2esl" starts_with? not ret end
         0
     end
@@ -340,14 +341,14 @@ word __path
                                         n if " < " strbuf_append else ", in " strbuf_append end
                                         s sn "__l2t_body" starts_with? if "the test's body" strbuf_append else s __sym_append end
                                     end
-                                    n 1 + n!
+                                    1 n+!
                                     s sn "__l2t_body" starts_with? if break end
                                 end
                             end
                         end
                     end
                 end
-                p 8 + p!
+                8 p+!
             end
         end
     end
@@ -412,8 +413,8 @@ word __entry
     let task i in
         begin
             i __TASKS_MASK band 32 * __tasks @ +
-            dup @ dup 0 == swap task == or if ret end
-            drop i 1 + i!
+            dup @ is? [0 | task] if ret end
+            drop 1 i+!
         again
     end
 end
@@ -564,13 +565,13 @@ word __say_now __text @ strbuf_reset __now @ __ms_append strbuf_str __say end
 # core.sl's, or this file's clock.
 word clock_read
     __on @ not if _at_real_clock_read ret end
-    dup 2 == over 3 == or if _at_real_clock_read ret end
+    dup is? [2 | 3] if _at_real_clock_read ret end
     __spins 1 +!
     __spins @ __SPIN_LIMIT > if
         __fail_begin "a task reads the clock again and again and does not wait: time stands still while a task runs, so a loop that runs until a time has come never ends (sleep in it)\n" __say
         __fail_end
     end
-    dup 0 == over 5 == or swap 11 == or if __REALTIME_0 else __MONOTONIC_0 end
+    is? [0 | 5 | 11] if __REALTIME_0 else __MONOTONIC_0 end
     __now @ 1000000000 / +
     __now @ 1000000000 %
 end
@@ -849,7 +850,7 @@ word _sched_poll
                         let ready in
                             n for i in
                                 fds i 8 * + 6 + u16@ if
-                                    ready 1 - ready!
+                                    -1 ready+!
                                     ready 0 == busy woken or not and if 0 else 4 __chance end not if
                                         1 woken!
                                         i 1 + n == sched 160 + @ 0 != and if sched 152 + 1 !
@@ -893,8 +894,8 @@ word __watched
         let text:str at n in
             while text "tfd:" at index_of_from dup 0 >= do
                 4 + at!
-                while text drop at + u8@ 32 == do at 1 + at! end
-                0 while text drop at + u8@ is_digit? do 10 * text drop at + u8@ '0' - + at 1 + at! end
+                while text drop at + u8@ 32 == do 1 at+! end
+                0 while text drop at + u8@ is_digit? do 10 * text drop at + u8@ '0' - + 1 at+! end
                 n 8 * __fds @ + swap !
                 n 1 + __FDS_SIZE 1024 - 8 / min n!
             end
@@ -985,7 +986,7 @@ end
 word __nth
     let sched k in
         sched sched_task_count for i in
-            sched i sched_task __due? if k 0 == if i ret end k 1 - k! end
+            sched i sched_task __due? if k 0 == if i ret end -1 k+! end
         end
         "async_test.sl: no task to run" die 0
     end
@@ -1069,7 +1070,7 @@ word async_write_all
             let part in
                 fd buf done + part _at_real_async_write_all
                 dup 0 < if done if drop done end ret end
-                dup done + done!
+                dup done+!
                 part < if done ret end
             end
             done len < if fd await_writable end
@@ -1274,7 +1275,7 @@ word __report
                             i first + __kept
                             i first + 1 + dup lines < if __kept else drop "" end
                             2over streq if
-                                2drop times 1 + times!
+                                2drop 1 times+!
                             else
                                 _l2t_say
                                 times 1 > if __text @ strbuf_reset " (" strbuf_append times strbuf_append_int " times)" strbuf_append strbuf_str _l2t_say end
@@ -1330,7 +1331,7 @@ word _async_tested
     let runs seed0 done failed steps seed limit t0 in
         while done runs < do
             seed0 done + done if -1 else 0 end 1 __run
-            done 1 + done!
+            1 done+!
             dup 2 == if drop __slot @ _l2t_slot_text skip-test end
             if
                 __shared @ __STEPS + @
@@ -1339,7 +1340,7 @@ word _async_tested
                         n steps! seed0 done + 1 - seed! __shared @ __DRAWS + @ limit!
                     end
                 end
-                failed 1 + failed!
+                1 failed+!
                 __shared @ __ENDLESS + @ if break end
             end
             # (time to find a shorter one, but not all of it)

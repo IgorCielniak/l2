@@ -17,6 +17,7 @@ import dyn_arr.sl
 import fmt.sl
 import intern.sl
 import str.sl
+import short_circuit.sl
 
 const DEFAULT_TOP 10
 
@@ -55,8 +56,8 @@ word word_byte? dup is_alpha? swap '\'' == or end
 # Where the word ends that begins at AT: AT itself when no letter is there.
 word word_end
     let line:str at in
-        at line.len < if line.ptr at + u8@ is_alpha? else 0 end not if at ret end
-        while at line.len < if line.ptr at + u8@ word_byte? else 0 end do at 1 + at! end
+        at line.len < and-if line.ptr at + u8@ is_alpha? end not if at ret end
+        while at line.len < and-if line.ptr at + u8@ word_byte? end do 1 at+! end
         at
     end
 end
@@ -71,7 +72,7 @@ word count_word
             id f.counts@ da_len == if f.counts@ 0 da_push f.counts! end
             f.counts@ id over id da_get 1 + da_set_at
         end
-        f.total@ 1 + f.total!
+        1 f.total+!
         name str_free
     end
 end
@@ -88,7 +89,7 @@ word count_line
                     f line.ptr at + stop at - count_word
                     stop at!
                 else
-                    at 1 + at!
+                    1 at+!
                 end
             end
         end

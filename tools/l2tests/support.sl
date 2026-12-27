@@ -54,6 +54,7 @@ import time.sl
 import errno.sl
 import arr.sl
 import test.sl
+import short_circuit.sl
 
 global __sup_root
 global __sup_rootn
@@ -280,7 +281,7 @@ word nasm-version
     "nasm" cmd_new "-v" cmd_arg dup cmd_output ignore rot cmd_free
     split_ws
     let sl in
-        sl strlist_len 2 > if sl 0 strlist_get "NASM" streq else 0 end
+        sl strlist_len 2 > and-if sl 0 strlist_get "NASM" streq end
         if sl 2 strlist_get else "" end
     end
 end
@@ -564,7 +565,7 @@ word __sup_py_str
         while n 0 > do
             a n utf8_decode
             let cp size in
-                a size + a! n size - n!
+                size a+! n size - n!
                 cp match
                     [34] => sb "\\\"" strbuf_append
                     [92] => sb "\\\\" strbuf_append
@@ -576,12 +577,12 @@ word __sup_py_str
                     [_] =>
                         cp 32 >= cp 127 < and if
                             sb cp strbuf_append_char
-                        else cp 65536 >= if
+                        elif cp 65536 >= if
                             sb cp 65536 - 10 shr 55296 + __sup_u4
                             cp 65536 - 1023 band 56320 + __sup_u4
                         else
                             sb cp __sup_u4
-                        end end
+                        end
                 end
                 drop
             end

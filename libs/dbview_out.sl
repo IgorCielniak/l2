@@ -29,6 +29,8 @@ import strbuf.sl
 import dbview.sl
 import dbview_sql.sl
 import tui.sl
+import short_circuit.sl
+import is.sl
 
 enum DbqForm table csv json end
 
@@ -109,7 +111,7 @@ word dbq_text
         v.kind@ as int cell.kind!  v.v@ cell.v!  v.n@ cell.n!  v.n@ cell.total!
         v.kind@ SqKind.text == v.n@ most > and if
             # (not in the middle of a character)
-            while most 0 > if v.v@ as ptr most + u8@ 0xc0 band 0x80 == else 0 end do most 1 - most! end
+            while most 0 > and-if v.v@ as ptr most + u8@ 0xc0 band 0x80 == end do -1 most+! end
             most cell.n!
         end
         sb cell dbv_cell_text
@@ -150,7 +152,7 @@ word __dbo_widths
             sb strbuf_reset q col dbq_name __dbo_name sb! sb strbuf_str tui_width 0 0 let most numbers others in
                 q dbq_rows _DBQ_SAMPLE min for row in
                     q row col dbq_value let v:SqValue in
-                        v.kind@ SqKind.int == v.kind@ SqKind.real == or if 1 numbers! elif v.kind@ SqKind.null != if 1 others! end
+                        v.kind@ is? [SqKind.int | SqKind.real] if 1 numbers! elif v.kind@ SqKind.null != if 1 others! end
                         sb strbuf_reset v 4 _DBQ_WIDEST * dbq_text sb!
                         sb strbuf_str tui_width most max most!
                     end
@@ -167,7 +169,7 @@ end
 # The line's end, without the blanks before it.
 word __dbo_line
     let sb in
-        while sb strbuf_len if sb strbuf_str + 1 - u8@ ' ' == else 0 end do sb sb strbuf_len 1 - strbuf_truncate sb! end
+        while sb strbuf_len and-if sb strbuf_str + 1 - u8@ ' ' == end do sb sb strbuf_len 1 - strbuf_truncate sb! end
         sb '\n' strbuf_append_char
     end
 end

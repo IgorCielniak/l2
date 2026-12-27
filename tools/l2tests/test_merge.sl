@@ -11,6 +11,7 @@ import ./tools_support.sl
 import ./fuzz_support.sl
 import rand.sl
 import dyn_arr.sl
+import short_circuit.sl
 
 global g_tool       # the tool (a path), built by before-all
 global g_tool_n
@@ -371,7 +372,7 @@ end
 #number-in? [*, text, len, base | side] -> [* | flag]
 # A number of a side's piece is in the merge, when the side put it there.
 word number-in?
-    let a n b v in b v == if 1 else a n v int>str contains? end end
+    let a n b v in b v == or-if a n v int>str contains? end end
 end
 
 #edits-in? [*, text, len, base | piece] -> [* | flag]
@@ -458,7 +459,7 @@ word fuzz-case
                                     l da_len for i in
                                         l i da_get let p:Piece in
                                             b p.id@ with-id let q in
-                                                q if q p same-piece? else 0 end if continue end
+                                                q and-if q p same-piece? end if continue end
                                                 a n q p edits-in? not if w wn ": an edit is lost\n" str_cat a n str_cat b o t with-sides fail-test end
                                             end
                                         end
@@ -496,7 +497,7 @@ end
 test "random edits of two sides are all in the merge, once"
     "MERGE_SEED" 1 env-int "MERGE_CASES" 300 env-int 0
     let first cases clean in
-        cases for i in first i + fuzz-case clean + clean! end
+        cases for i in first i + fuzz-case clean+! end
         # (most have no conflict)
         clean 2 * cases > assert-true
     end

@@ -31,6 +31,8 @@ import strbuf.sl
 import str.sl
 import arr.sl
 import quot.sl
+import short_circuit.sl
+import is.sl
 
 const DT_UNKNOWN 0
 const DT_DIR 4
@@ -98,7 +100,7 @@ end
 #__fs_strip_slashes [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # Drops trailing slashes, keeping at least one byte.
 word __fs_strip_slashes
-    while dup 1 > if 2dup + 1 - u8@ 47 == else 0 end do 1 - end
+    while dup 1 > and-if 2dup + 1 - u8@ 47 == end do 1 - end
 end
 
 #path_base [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
@@ -128,7 +130,7 @@ word path_dir
         dup 0 < if
             drop "."
         else
-            while dup 0 > if a over + 1 - u8@ 47 == else 0 end do 1 - end
+            while dup 0 > and-if a over + 1 - u8@ 47 == end do 1 - end
             dup 0 == if drop a 1 else a swap end
         end
     end
@@ -141,7 +143,7 @@ word path_ext
     path_base
     let a n in
         a n 46 last_index_of_byte
-        dup 0 > a n ".." streq not and if
+        dup 0 > a n is? [".."] not and if
             a over + n rot -
         else
             drop a n + 0
@@ -168,8 +170,8 @@ word path_join
     let a an b bn in
         an 0 == if b bn str_copy ret end
         bn 0 == if a an str_copy ret end
-        while an 0 > if a an + 1 - u8@ 47 == else 0 end do an 1 - an! end
-        while bn 0 > if b u8@ 47 == else 0 end do b 1 + b! bn 1 - bn! end
+        while an 0 > and-if a an + 1 - u8@ 47 == end do -1 an+! end
+        while bn 0 > and-if b u8@ 47 == end do 1 b+! -1 bn+! end
         an bn + 1 + strbuf_new a an strbuf_append 47 strbuf_append_char b bn strbuf_append
         strbuf_detach
     end
@@ -203,20 +205,16 @@ word exists? __fs_stat 0 == end
 #is_dir? [*, addr:ptr | len:int] -> [* | flag:flag]
 # 1 when the path names a directory (a symbolic link is followed), else 0.
 word is_dir?
-    __fs_stat 0 == if
+    __fs_stat 0 == and-if
         _fs_stat_buf 24 + u32@ S_IFMT band S_IFDIR ==
-    else
-        0
     end
 end
 
 #is_file? [*, addr:ptr | len:int] -> [* | flag:flag]
 # 1 for a regular file.
 word is_file?
-    __fs_stat 0 == if
+    __fs_stat 0 == and-if
         _fs_stat_buf 24 + u32@ S_IFMT band S_IFREG ==
-    else
-        0
     end
 end
 
@@ -265,7 +263,7 @@ word mkdir_p
             a i + u8@ 47 == if
                 a i mkdir dup 0 < over -17 != and if ret end drop
             end
-            i 1 + i!
+            1 i+!
         end
         a n mkdir
         dup -17 == if drop a n is_dir? if 0 else -17 end end
@@ -353,7 +351,7 @@ word file_read_into
                 dup -4 == if drop continue end
                 dup 0 < if got_ 0 > if drop else fd syscall.close drop ret end break end
                 dup 0 == if drop break end
-                got_ + got_!
+                got_+!
             again
             fd syscall.close drop
             got_
@@ -487,11 +485,11 @@ word __dl_sort
             gap i!
             while i dl dl_len < do
                 i j!
-                while j gap >= if dl j dup gap - __dl_less? else 0 end do
+                while j gap >= and-if dl j dup gap - __dl_less? end do
                     dl j __dl_entry dl j gap - __dl_entry __dl_swap
                     j gap - j!
                 end
-                i 1 + i!
+                1 i+!
             end
             gap 2 / gap!
         end
@@ -537,7 +535,7 @@ word listdir
                 let rec in
                     rec 19 + dup strlen
                     let na nl in
-                        na nl "." streq na nl ".." streq or not if
+                        na nl is? ["." | ".."] not if
                             dl 16 + @
                             dl 8 + @ strbuf_len __dl_put
                             nl __dl_put
@@ -597,9 +595,9 @@ word path_normalize
                     2dup "" streq >r 2dup "." streq r> or if
                         2drop
                     elif 2dup ".." streq if
-                        parts strlist_len 0 > if
+                        parts strlist_len 0 > and-if
                             parts dup strlist_len 1 - strlist_get ".." streq not
-                        else 0 end
+                        end
                         if
                             2drop parts da_pop drop da_pop drop drop
                         else
@@ -682,9 +680,9 @@ word path_relative
         let bs ps in
             # the parts both start with
             0
-            while dup bs strlist_len < over ps strlist_len < and if
+            while dup bs strlist_len < over ps strlist_len < and and-if
                 bs over strlist_get ps 3 pick strlist_get streq
-            else 0 end do 1 + end
+            end do 1 + end
             let common in
                 64 strbuf_new
                 bs strlist_len common - for
@@ -711,10 +709,8 @@ end
 # 1 when the path itself is a symbolic link (lstat: it is not followed).
 word is_symlink?
     0 _fs_cpath dup 0 < if drop 0 ret end
-    _fs_stat_buf syscall.lstat 0 == if
+    _fs_stat_buf syscall.lstat 0 == and-if
         _fs_stat_buf 24 + u32@ S_IFMT band 40960 ==
-    else
-        0
     end
 end
 

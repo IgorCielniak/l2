@@ -10,6 +10,7 @@
 import mem.sl
 import quot.sl
 import blk.sl
+import short_circuit.sl
 
 #arr_copy_elements [*, dst:ptr, src:ptr | n:int] -> [*]
 # Copies n cells from src to dst.
@@ -626,7 +627,7 @@ word foreach
     __fw-collect-body
     let tpl body in
         list-new tpl
-        "dup 8 + swap @ 0 swap let __fe_d __fe_i __fe_n in while __fe_i __fe_n < do __fe_d __fe_i 8 * + @ __fe_i 1 + __fe_i!"
+        "dup 8 + swap @ 0 swap let __fe_d __fe_i __fe_n in while __fe_i __fe_n < do __fe_d __fe_i 8 * + @ 1 __fe_i+!"
         __fw-append-words
         body list-extend
         tpl "end end" __fw-append-words
@@ -717,7 +718,7 @@ __fw-register
 word map
     let p:ptr f:ptr in
         p @ for
-            p 8 + p!
+            8 p+!
             p f qcall
         end
     end
@@ -759,13 +760,13 @@ word __sort_ins
         first 8 + let i in
             while i end_ < do
                 i i @ let p x in
-                    while p first > if p 8 - @ x f qcall 0 > else 0 end do
+                    while p first > and-if p 8 - @ x f qcall 0 > end do
                         p p 8 - @ !
-                        p 8 - p!
+                        -8 p+!
                     end
                     p x !
                 end
-                i 8 + i!
+                8 i+!
             end
         end
     end
@@ -777,20 +778,20 @@ end
 # equals.
 word __sort_merge
     let k i mid end_ f in
-        mid end_ < if mid @ mid 8 - @ f qcall 0 < else 0 end not if
+        mid end_ < and-if mid @ mid 8 - @ f qcall 0 < end not if
             # (in order as they are)
             k i end_ i - memcpy 2drop ret
         end
         mid i @ mid @ let j a b in
             begin
                 b a f qcall 0 < if
-                    k b ! k 8 + k!
-                    j 8 + j!
+                    k b ! 8 k+!
+                    8 j+!
                     j end_ == if break end
                     j @ b!
                 else
-                    k a ! k 8 + k!
-                    i 8 + i!
+                    k a ! 8 k+!
+                    8 i+!
                     i mid == if break end
                     i @ a!
                 end

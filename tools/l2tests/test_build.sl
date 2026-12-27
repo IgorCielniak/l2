@@ -287,7 +287,7 @@ word most-at-once
     0 0 "log" read-scratch
     let now most a n in
         n for i in
-            a i + u8@ dup '+' == if now 1 + now! end '-' == if now 1 - now! end
+            a i + u8@ dup '+' == if 1 now+! end '-' == if -1 now+! end
             now most max most!
         end
         most

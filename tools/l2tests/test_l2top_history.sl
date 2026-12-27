@@ -202,9 +202,9 @@ test "older samples are joined to minutes, then hours"
                 time span + next!
                 time span % 0 assert= cpu_most 1100 == span 5 == or assert-true
                 span match
-                    [5] => fine 1 + fine!
-                    [60] => minutes 1 + minutes! seconds 60 assert= cpu 550 assert=
-                    [3600] => hours 1 + hours! cpu 550 assert=
+                    [5] => 1 fine+!
+                    [60] => 1 minutes+! seconds 60 assert= cpu 550 assert=
+                    [3600] => 1 hours+! cpu 550 assert=
                     [_] => span 5 assert=
                 end
             end
@@ -358,7 +358,7 @@ test "a recorder that is killed at any moment"
                 0 0 let rows next in
                     h.db@ "samples" sq_rows sq-each time:int span:int in
                         next if span 3600 == time next == or assert-true end
-                        time span + next! rows 1 + rows!
+                        time span + next! 1 rows+!
                     end
                     rows if
                         # whole minutes only, with all their programs

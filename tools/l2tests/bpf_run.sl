@@ -199,11 +199,11 @@ word bpf_run
         br-regs@ 80 + br-stack@ 512 + !
         begin
             pc 0 < pc p BpfProg.count@ >= or if pc "outside of the program" br_die end
-            steps 1 + steps! steps 1000000 > if pc "it does not end" br_die end
+            1 steps+! steps 1000000 > if pc "it does not end" br_die end
             p BpfProg.code@ pc cells + let at in
                 at u8@ at 1 + u8@ 15 band at 1 + u8@ 4 shr at 2 + i16@ at 4 + i32@
                 let code dst src off imm in
-                    pc 1 + pc!
+                    1 pc+!
                     code 7 band let class in
                         class 7 == class 4 == or if
                             code 0xf0 band let op in
@@ -212,7 +212,7 @@ word bpf_run
                                     elif imm 32 == if br-regs@ dst cells + be32@ else br-regs@ dst cells + be64@ end
                                     let x in dst x r! end
                                 else
-                                    op 0x80 == if dst r 0 else dst r code 8 band if src r else imm end end let a b in
+                                    op 0x80 == if dst r 0 elif dst r code 8 band if src r else imm end let a b in
                                         class 7 == if op a b off 1 br_alu
                                         else op a zext32 b zext32 0 0 br_alu zext32 end
                                     end
@@ -229,7 +229,7 @@ word bpf_run
                                 elif op 0x90 == if 0 r ret
                                 else
                                     code 8 band if src r else imm end let b in
-                                        op dst r b br_holds if pc off + pc! end
+                                        op dst r b br_holds if off pc+! end
                                     end
                                 end
                             end
@@ -242,7 +242,7 @@ word bpf_run
                                 dup 0 == if pc "a map that has no name" br_die end
                             else at 4 + u32@ at 12 + u32@ 32 shl bor end
                             let x in dst x r! end
-                            pc 1 + pc!
+                            1 pc+!
                         elif class 1 == if
                             code br_bytes let n in src off n br_at n br_fetch let x in dst x r! end end
                         elif class 2 == if

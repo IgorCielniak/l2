@@ -4,7 +4,7 @@ import stdlib.sl
 # its labels, branches, for loops, let blocks and lists, for a
 # runtime word and for a compile-only one.
 word f
-    1 if 2 else 0 if 3 else 4 end end
+    1 if 2 elif 0 if 3 else 4 end
     3 for 1 if break end end
     while 0 do end
     begin 1 again

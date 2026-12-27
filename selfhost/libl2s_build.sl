@@ -14,6 +14,7 @@
 # each file it opens.
 
 # (of the library, not of a context's)
+import short_circuit.sl
 global lb-now           # the build the child compiles (0: l2_cli's)
 global lb-p             # where a diagnostic's line is read,
 global lb-w             # and its strings are written
@@ -73,9 +74,9 @@ word cli-argv
             arr n 8 * + 0 !
             0
             let k in
-                while env if env k 8 * + @ else 0 end do
+                while env and-if env k 8 * + @ end do
                     arr n 1 + k + 8 * + env k 8 * + @ !
-                    k 1 + k!
+                    1 k+!
                 end
                 arr n 1 + k + 8 * + 0 !
             end
@@ -94,7 +95,7 @@ word cli-argv-size
     let n env in
         0
         let k in
-            while env if env k 8 * + @ else 0 end do k 1 + k! end
+            while env and-if env k 8 * + @ end do 1 k+! end
             n k + 3 + 8 *
         end
     end
@@ -295,13 +296,13 @@ word lb-argv
         b LibBuild.nargs@ 5 + 8 * alloc 0
         let av k in
             av "l2s" drop ! 1 k!
-            b LibBuild.nsrcs@ if av k 8 * + b LibBuild.srcs@ LibSource.name@ ! k 1 + k! end
-            av k 8 * + "--diagnostics-format" drop ! av k 1 + 8 * + "json" drop ! k 2 + k!
-            texts if av k 8 * + "--no-cache" drop ! k 1 + k! end
+            b LibBuild.nsrcs@ if av k 8 * + b LibBuild.srcs@ LibSource.name@ ! 1 k+! end
+            av k 8 * + "--diagnostics-format" drop ! av k 1 + 8 * + "json" drop ! 2 k+!
+            texts if av k 8 * + "--no-cache" drop ! 1 k+! end
             b LibBuild.args@
             let p in
                 b LibBuild.nargs@ for i in
-                    av k 8 * + p ! k 1 + k!
+                    av k 8 * + p ! 1 k+!
                     p p strlen + 1 + p!
                 end
             end
@@ -410,10 +411,10 @@ word lb-take
             while i en < do
                 i
                 let e in
-                    while e en < if ea e + u8@ '\n' != else 0 end do e 1 + e! end
+                    while e en < and-if ea e + u8@ '\n' != end do 1 e+! end
                     ea i + e i -
                     let la ln in
-                        ln 13 > if la 13 "{\"severity\":\"" s= else 0 end if b la ln lb-diagnostic
+                        ln 13 > and-if la 13 "{\"severity\":\"" s= end if b la ln lb-diagnostic
                         else b la ln e en < if 1 + end lb-say end
                     end
                     e 1 + i!
@@ -460,8 +461,8 @@ end
 word lb-value
     lb-p @
     let p in
-        while p u8@ dup 0 != swap ':' != and do p 1 + p! end
-        p u8@ if p 1 + p! end
+        while p u8@ dup 0 != swap ':' != and do 1 p+! end
+        p u8@ if 1 p+! end
         lb-p p !
         p
     end
@@ -471,7 +472,7 @@ end
 word lb-number
     lb-value 0
     let p v in
-        while p u8@ dup '0' >= swap '9' <= and do v 10 * p u8@ + '0' - v! p 1 + p! end
+        while p u8@ dup '0' >= swap '9' <= and do v 10 * p u8@ + '0' - v! 1 p+! end
         lb-p p !
         v
     end
@@ -518,11 +519,11 @@ word lb-escape
         p u8@
         let c in
             c 'u' == if
-                p 1 + lb-hex4 p 5 + p!
+                p 1 + lb-hex4 5 p+!
                 let v in
                     # (a pair of surrogates: one character)
                     v 0xd800 >= v 0xdc00 < and if
-                        p 2 + lb-hex4 0xdc00 - v 0xd800 - 10 shl + 0x10000 + v! p 6 + p!
+                        p 2 + lb-hex4 0xdc00 - v 0xd800 - 10 shl + 0x10000 + v! 6 p+!
                     end
                     v lb-put-char
                 end
@@ -541,11 +542,11 @@ word lb-string
     lb-value lb-w @
     let p at in
         p u8@ '"' != if 0 ret end
-        p 1 + p!
+        1 p+!
         while p u8@ dup 0 != swap '"' != and do
-            p u8@ '\\' == if p 1 + lb-escape p! else p u8@ lb-put p 1 + p! end
+            p u8@ '\\' == if p 1 + lb-escape p! else p u8@ lb-put 1 p+! end
         end
-        p u8@ if p 1 + p! end
+        p u8@ if 1 p+! end
         0 lb-put
         lb-p p !
         at

@@ -1,4 +1,5 @@
 import stdlib.sl
+import short_circuit.sl
 
 # Code as the default build emits it, pinned by the .asm.golden file: the
 # control flow the asm pass cleans up (a branch to a jump, a jump to the
@@ -89,14 +90,14 @@ word uses-labels labels-asm end noinline
 # condition and an if): each test branches out itself.
 word count-in-range
     0 swap
-    while dup 0 > if dup 100 < else 0 end do
+    while dup 0 > and-if dup 100 < end do
         1 - swap 1 + swap
     end
     drop
 end
 
 word both-positive
-    over 0 > if dup 0 > else 0 end if 1 else 0 end nip nip
+    over 0 > and-if dup 0 > end if 1 else 0 end nip nip
 end
 
 word a argc 6 + end     # 7

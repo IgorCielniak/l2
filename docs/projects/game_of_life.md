@@ -207,7 +207,7 @@ word neighbours
         3 for i in
             3 for j in
                 i 1 == j 1 == and not if
-                    board x 1 - i + y 1 - j + cell n + n!
+                    board x 1 - i + y 1 - j + cell n+!
                 end
             end
         end
@@ -343,7 +343,7 @@ end
 import test.sl
 
 #alive [* | b:ptr] -> [* | n:int]
-word alive 0 let b n in HEIGHT for y in WIDTH for x in b x y cell n + n! end end n end end
+word alive 0 let b n in HEIGHT for y in WIDTH for x in b x y cell n+! end end n end end
 
 test "the walker"
     board_new let b in
@@ -391,10 +391,10 @@ word seed
                 shape.ptr i + u8@
                 let mark in
                     mark ' ' == if
-                        y 1 + y! x at!
+                        1 y+! x at!
                     else
                         board at y mark '#' == set_cell
-                        at 1 + at!
+                        1 at+!
                     end
                 end
             end

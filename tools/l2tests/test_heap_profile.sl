@@ -317,7 +317,7 @@ test "a child made with fork has a file of its own"
             let d in
                 d dl_len for i in
                     d i dl_name "l2heap.out." starts_with? if
-                        seen 1 + seen!
+                        1 seen+!
                         d i dl_name open-profile
                         # (born with its parent's blocks, one of them freed)
                         "p.sl:5" 1 100 0 0 has

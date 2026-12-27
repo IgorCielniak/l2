@@ -44,6 +44,8 @@ import time.sl
 import sqlite_write.sl
 import dbview.sl
 import dbview_sql.sl
+import short_circuit.sl
+import is.sl
 
 const DBE_CHANGED -1200                 # another program changed what is to be changed
 const DBE_WRONG -1201                   # a value that cannot be typed so
@@ -117,7 +119,7 @@ word dbe_undo
     let e:DbEdits i in
         e i dbe_row let r:DbeRow in e.bytes@ r __dbe_bytes - e.bytes!  r __dbe_row_free end
         e.rows@ i da_remove 2drop
-        e.version@ 1 + e.version!  -1 e.at!
+        1 e.version+!  -1 e.at!
     end
 end
 
@@ -138,7 +140,7 @@ word __dbe_make
             t sq_column_count r.cols!
             r.cols@ 8 * 8 + halloc r.now!  r.now@ r.cols@ 8 * 8 + memzero
             e.rows@ r da_push e.rows!
-            e.version@ 1 + e.version!  -1 e.at!
+            1 e.version+!  -1 e.at!
             r
         end
     end
@@ -152,7 +154,7 @@ word dbe_find
             defer place sq_values_free end
             e dbe_count for i in
                 e i dbe_row let r:DbeRow in
-                    r.place@ if r.table@ c.table@ SqTable.name@ streq else 0 end if
+                    r.place@ and-if r.table@ c.table@ SqTable.name@ streq end if
                         r.place@ place dbv_same? if i ret end
                     end
                 end
@@ -173,7 +175,7 @@ word __dbe_take
             e c.table@ what __dbe_make let r:DbeRow in
                 place r.place!  old r.old!
                 r.keyed@ not if c sq_rowid r.rowid! end
-                e.bytes@ r __dbe_bytes + e.bytes!
+                r __dbe_bytes e.bytes+!
                 r
             end
         end
@@ -215,7 +217,7 @@ end
 
 #dbe_changes [* | r:DbeRow] -> [* | n:int]
 # How many columns are given a value.
-word dbe_changes 0 let r:DbeRow n in r.cols@ for i in r i dbe_given if n 1 + n! end end n end end
+word dbe_changes 0 let r:DbeRow n in r.cols@ for i in r i dbe_given if 1 n+! end end n end end
 
 #dbe_give [*, e:DbEdits, i:int, col:int | vs:SqValues] -> [*]
 # The same for change i, which is forgotten when its row is as it was again.
@@ -223,7 +225,7 @@ word dbe_give
     let e:DbEdits i col vs:SqValues in
         e i dbe_row let r:DbeRow in
             r col vs dbe_put
-            e.version@ 1 + e.version!  -1 e.at!
+            1 e.version+!  -1 e.at!
             r.what@ DbeWhat.changed == r dbe_changes 0 == and if e i dbe_undo end
         end
     end
@@ -270,7 +272,7 @@ word __dbe_cell_is?
         v.kind@ match
             [SqKind.null] => 1
             [SqKind.int | SqKind.real] => cell.v@ v.v@ ==
-            [_] => cell.total@ v.n@ == if cell.v@ as ptr cell.n@ v.v@ as ptr cell.n@ streq else 0 end
+            [_] => cell.total@ v.n@ == and-if cell.v@ as ptr cell.n@ v.v@ as ptr cell.n@ streq end
         end
     end
 end
@@ -284,13 +286,13 @@ word dbe_of
             defer v hfree end
             e dbe_count for i in
                 e i dbe_row let r:DbeRow in
-                    r.place@ r.keyed@ r.rowid@ row.id@ == or and if r.table@ t.name@ streq else 0 end if
+                    r.place@ r.keyed@ r.rowid@ row.id@ == or and and-if r.table@ t.name@ streq end if
                         r.keyed@ not if r.rowid@ row.id@ == if r ret end
                         else
                             1 let same in
                                 r.place@ sq_values_count for k in
                                     t.key@ k sq_key_at SqKey.column@ let col in
-                                        col row.count@ < if row col dbv_cell r.place@ k v __dbe_cell_is? else 0 end not if 0 same! break end
+                                        col row.count@ < and-if row col dbv_cell r.place@ k v __dbe_cell_is? end not if 0 same! break end
                                     end
                                 end
                                 same if r ret end
@@ -317,7 +319,7 @@ word __dbe_kept
         bare aff SqAffinity.blob == and if
             v.v@ as ptr v.n@ _sq_number_text let n real all in
                 # (a number, but not one with blanks around it)
-                n v.n@ == all and v.n@ 0 > and if v.v@ as ptr u8@ 33 >= else 0 end if real if SqAffinity.real else SqAffinity.numeric end aff! end
+                n v.n@ == all and v.n@ 0 > and and-if v.v@ as ptr u8@ 33 >= end if real if SqAffinity.real else SqAffinity.numeric end aff! end
             end
         end
         v aff sb _sq_apply
@@ -326,7 +328,8 @@ word __dbe_kept
 end
 
 #__dbe_numbers? [* | aff:SqAffinity] -> [* | flag:flag]
-word __dbe_numbers? let aff:SqAffinity in aff SqAffinity.integer == aff SqAffinity.real == or aff SqAffinity.numeric == or end end
+word __dbe_numbers? let aff:SqAffinity in aff is? [SqAffinity.integer | SqAffinity.real |
+    SqAffinity.numeric] end end
 
 #__dbe_line_value [*, col:SqColumn | text:str] -> [* | vs:SqValues]
 # The value of a line that is no expression.
@@ -345,7 +348,7 @@ end
 # after a `=` it is an expression.
 word dbe_typed
     let f:DbvFile col:SqColumn text:str in
-        text.len 0 > if text.ptr u8@ '=' == else 0 end not if col text __dbe_line_value ret end
+        text.len 0 > and-if text.ptr u8@ '=' == end not if col text __dbe_line_value ret end
         "SELECT " text.ptr 1 + text.len 1 - str_cat let sql:str in
             defer sql str_free end
             f sql dbq_new let q:DbQuery in
@@ -409,7 +412,7 @@ word dbe_text
             v.kind@ as int cell.kind!  v.v@ cell.v!  v.n@ cell.total!
             v.n@ 256 > v.kind@ SqKind.text >= and if
                 256 let n in
-                    v.kind@ SqKind.text == if while v.v@ as ptr n + u8@ 0xc0 band 0x80 == n 250 > and do n 1 - n! end end
+                    v.kind@ SqKind.text == if while v.v@ as ptr n + u8@ 0xc0 band 0x80 == n 250 > and do -1 n+! end end
                     n cell.n!
                 end
             else v.n@ cell.n! end

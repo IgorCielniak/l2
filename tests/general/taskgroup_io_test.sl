@@ -331,8 +331,8 @@ word many
                     10 random 0 == if task_group_current task_group_cancel end
                     5 random nap
                 end
-                whole 1 + whole!
-            catch drop failed 1 + failed! end
+                1 whole+!
+            catch drop 1 failed+! end
             started @ ended @ != if "one outlived its group" puts end
         end
         "groups" whole failed + say

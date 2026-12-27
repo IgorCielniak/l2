@@ -919,7 +919,7 @@ to match it.
 | `NAME:E`, `NAME:KIND:E` | E's value as a local of the rule, for the code after it (`x`, `x!`) |
 
 - An action finds the values before it that have no name on the stack; what it leaves is the
-  rule's value when it is the last part: `rule sum -> int = a:num ( "+" b:num { a b + a! } )* { a }`.
+  rule's value when it is the last part: `rule sum -> int = a:num ( "+" b:num { b a+! } )* { a }`.
   A rule that ends with no action has the value of its only part with one: `"(" sum ")"`.
 - An action runs when the parser comes to it, also when what follows does not match and another
   way is tried. What must not happen twice belongs at the end of a rule, or after the parse, on
@@ -990,7 +990,7 @@ word main
         defer db sq_close end
         # all rows of a table, in the order of their rowids
         0 let n in
-            db "book" sq_rows sq-each price:float in price 40.0 f> if n 1 + n! end end
+            db "book" sq_rows sq-each price:float in price 40.0 f> if 1 n+! end end
             n puti cr
         end
         # one row

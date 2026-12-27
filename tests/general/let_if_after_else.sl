@@ -5,7 +5,7 @@ import stdlib.sl
 
 #pick3 [*, x | flag] -> [* | y]
 word pick3
-    if drop 100 else 5 let w in dup 1 == if drop w else dup 2 == if drop 20 else 30 + end end end end
+    if drop 100 else 5 let w in dup 1 == if drop w elif dup 2 == if drop 20 else 30 + end end end
 end
 
 #flat [*, x | flag] -> [* | y]

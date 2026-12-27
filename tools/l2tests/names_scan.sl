@@ -6,6 +6,7 @@
 
 import ../../selfhost/l2s.sl
 import rand.sl
+import short_circuit.sl
 
 global sc-rng
 global sc-page      # the page before the one that cannot be read
@@ -17,7 +18,7 @@ word sc-rnd sc-rng @ swap rng_below end
 #sc-put [*, addr:ptr | n:int] -> [*]
 word sc-put
     let a n in
-        sc-len @ n + 4096 <= if sc-page @ sc-len @ + a n memcpy 2drop sc-len @ n + sc-len! end
+        sc-len @ n + 4096 <= if sc-page @ sc-len @ + a n memcpy 2drop n sc-len+! end
     end
 end
 
@@ -89,7 +90,7 @@ word main
         sc-page @ 4096 + sc-len @ - sc-page @ sc-len @ memmove
         sc-page @ 4096 + dup sc-len @ -
         let e p in
-            p e < if p u8@ '\n' == else 0 end if p 1 + p! end
+            p e < and-if p u8@ '\n' == end if 1 p+! end
             p sc-page @ > if
                 alias-stops p e 1 sc-check
                 sc-rng @ rng_next sc-rng @ rng_next alias-stops-set p e 0 sc-check

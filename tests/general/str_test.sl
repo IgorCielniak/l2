@@ -38,7 +38,7 @@ word main
             dup is_digit? puti dup is_upper? puti dup is_lower? puti dup is_alpha? puti
             dup is_alnum? puti dup is_hex_digit? puti dup is_space? puti
             dup char_upper putc char_lower putc 32 putc
-            i 1 + i!
+            1 i+!
         end
     end
     cr

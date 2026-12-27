@@ -15,6 +15,7 @@
 import ./tools_support.sl
 import ./fuzz_support.sl
 import ../../libs/vt.sl
+import short_circuit.sl
 
 #screen-of [* | v:VT] -> [* | s:str]
 # Its rows, each ended by `|`, those that are empty at the end left out, then
@@ -22,7 +23,7 @@ import ../../libs/vt.sl
 word screen-of
     let v:VT in
         256 strbuf_new v.rows@ let sb n in
-            while n 0 > if v n 1 - vt_row_text let s k in s k str_free k 0 == end else 0 end do n 1 - n! end
+            while n 0 > and-if v n 1 - vt_row_text let s k in s k str_free k 0 == end end do -1 n+! end
             n for r in sb v r vt_row_text let s k in s k strbuf_append '|' strbuf_append_char s k str_free end sb! end
             sb v.r@ strbuf_append_int ',' strbuf_append_char v.c@ strbuf_append_int strbuf_detach
         end

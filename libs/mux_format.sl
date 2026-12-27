@@ -20,6 +20,7 @@ import tz.sl
 import unicode.sl
 import ./vt.sl
 import ./mux.sl
+import short_circuit.sl
 
 # Whom a text is about; what is 0 has no names.
 struct MuxWho
@@ -50,7 +51,7 @@ end
 word mux_attached
     let s:MuxSession in
         0 let n in
-            s.m@ Mux.clients@ let l in l da_len for i in l i da_get MuxClient.s@ s == if n 1 + n! end end end
+            s.m@ Mux.clients@ let l in l da_len for i in l i da_get MuxClient.s@ s == if 1 n+! end end end
             n
         end
     end
@@ -163,9 +164,9 @@ word mux_cut_width
             0 0 let i width in
                 while i s.len < do
                     s.ptr i + s.len i - utf8_decode let cp used in
-                        width cp uc_width + width!
+                        cp uc_width width+!
                         width cols > if break end
-                        i used + i!
+                        used i+!
                     end
                 end
                 s.ptr i
@@ -174,7 +175,7 @@ word mux_cut_width
             s str_width cols + 0 max let skip in
                 0 let i in
                     while skip 0 > i s.len < and do
-                        s.ptr i + s.len i - utf8_decode let cp used in skip cp uc_width - skip! i used + i! end
+                        s.ptr i + s.len i - utf8_decode let cp used in skip cp uc_width - skip! used i+! end
                     end
                     s.ptr i + s.len i -
                 end
@@ -190,10 +191,10 @@ word __brace_end
         0 0 let depth i in
             while i s.len < do
                 s.ptr i + u8@ let ch in
-                    ch '{' == if depth 1 + depth!
-                    elif ch '}' == if depth 0 == if i ret end depth 1 - depth! end
+                    ch '{' == if 1 depth+!
+                    elif ch '}' == if depth 0 == if i ret end -1 depth+! end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         -1
@@ -207,10 +208,10 @@ word __comma
         0 0 let depth i in
             while i s.len < do
                 s.ptr i + u8@ let ch in
-                    ch '{' == if depth 1 + depth! elif ch '}' == if depth 1 - depth!
+                    ch '{' == if 1 depth+! elif ch '}' == if -1 depth+!
                     elif ch ',' == depth 0 == and if s.ptr i s.ptr i + 1 + s.len i - 1 - ret end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         s ""
@@ -221,7 +222,7 @@ end
 # What is written for #{...}.
 word __in_braces
     let sb who:MuxWho s:str double in
-        s.len if s.ptr u8@ '?' == else 0 end if
+        s.len and-if s.ptr u8@ '?' == end if
             s.ptr 1 + s.len 1 - __comma let cond:str rest:str in
                 rest __comma let yes:str no:str in
                     # (the condition is a name, or a text of its own)
@@ -235,7 +236,7 @@ word __in_braces
             ret
         end
         1000000 let most in
-            s.len if s.ptr u8@ '=' == else 0 end if
+            s.len and-if s.ptr u8@ '=' == end if
                 s.ptr 1 + s.len 1 - ':' str_cut drop let n:str rest:str in
                     n parse_int if most! else drop end rest s!
                 end
@@ -259,7 +260,7 @@ word __paren_end
     let s:str in
         1 let deep in
             s.len for i in
-                s.ptr i + u8@ let ch in ch '(' == if deep 1 + deep! elif ch ')' == if deep 1 - deep! deep 0 == if i ret end end end
+                s.ptr i + u8@ let ch in ch '(' == if 1 deep+! elif ch ')' == if -1 deep+! deep 0 == if i ret end end end
             end
         end
         -1
@@ -278,32 +279,32 @@ word __expand
                                 rest __brace_end let n in
                                     n 0 < if s.len i! else
                                         sb who rest.ptr n double __in_braces sb!
-                                        i n + 3 + i!
+                                        n 3 + i+!
                                     end
                                 end
                             end
                         elif k '#' == if
-                            sb double if "##" else "#" end strbuf_append sb! i 2 + i!
+                            sb double if "##" else "#" end strbuf_append sb! 2 i+!
                         elif k '(' == double and if
                             s.ptr i + 2 + s.len i - 2 - let rest:str in
                                 rest __paren_end let n in
                                     n 0 < if s.len i! else
                                         sb who.m@ rest.ptr n mux_job strbuf_append sb!
-                                        i n + 3 + i!
+                                        n 3 + i+!
                                     end
                                 end
                             end
                         elif k '[' == if
-                            sb "#[" strbuf_append sb! i 2 + i!
+                            sb "#[" strbuf_append sb! 2 i+!
                         else
                             k __letter_name let name:str in
                                 name.len if sb who name double __in_braces else sb '#' strbuf_append_char k strbuf_append_char end sb!
                             end
-                            i 2 + i!
+                            2 i+!
                         end
                     end
                 else
-                    sb s.ptr i + u8@ strbuf_append_char sb! i 1 + i!
+                    sb s.ptr i + u8@ strbuf_append_char sb! 1 i+!
                 end
             end
             sb strbuf_detach

@@ -2,6 +2,7 @@ import stdlib.sl
 import linux.sl
 import net.sl
 import tls.sl
+import is.sl
 
 # TLS through OpenSSL (stdlib/tls.sl) without a network: a server context
 # with a new self-signed certificate for "localhost", and clients talking
@@ -31,13 +32,13 @@ word handshake
     TLS_WANT_READ TLS_WANT_READ 0
     let c s cr sr k in
         while
-            cr 1 != cr 0 < and cr TLS_WANT_READ == cr TLS_WANT_WRITE == or and
-            sr 1 != sr 0 < and sr TLS_WANT_READ == sr TLS_WANT_WRITE == or and
+            cr 1 != cr 0 < and cr is? [TLS_WANT_READ | TLS_WANT_WRITE] and
+            sr 1 != sr 0 < and sr is? [TLS_WANT_READ | TLS_WANT_WRITE] and
             or k 50 < and
         do
-            cr TLS_WANT_READ == cr TLS_WANT_WRITE == or if c tls_handshake cr! end
-            sr TLS_WANT_READ == sr TLS_WANT_WRITE == or if s tls_handshake sr! end
-            k 1 + k!
+            cr is? [TLS_WANT_READ | TLS_WANT_WRITE] if c tls_handshake cr! end
+            sr is? [TLS_WANT_READ | TLS_WANT_WRITE] if s tls_handshake sr! end
+            1 k+!
         end
         cr sr
     end

@@ -28,6 +28,8 @@ import fs.sl
 import process.sl
 import poll.sl
 import time.sl
+import short_circuit.sl
+import is.sl
 
 #usage [*] -> [*, addr | len]
 word usage
@@ -414,7 +416,7 @@ end
 word user-cmd
     let t tn in
         g_testn @ if t tn test-cmd ret end
-        g_cmd @ strlist_len 1 == if g_cmd @ 0 strlist_get " " contains? else 0 end if
+        g_cmd @ strlist_len 1 == and-if g_cmd @ 0 strlist_get " " contains? end if
             g_cmd @ 0 strlist_get shell-cmd
         else
             # (a path in the tree: found from the directory it runs in)
@@ -484,7 +486,7 @@ word measure
                             start str_free
                         end
                     end
-                    us t + us!
+                    t us+!
                 end
                 g_failed @ if break end
             end
@@ -550,7 +552,7 @@ word compare
                         us da_clear drop ins da_clear drop -1 n!
                     end
                 end
-                n 1 + n!
+                1 n+!
                 g_by_instr @ if ins else us end
                 let d in
                     d da_len 0 > if
@@ -641,7 +643,7 @@ word subject
         c cn 10 min "  " str_cat "log -1 --format=%s " c cn str_cat git-out
         # (cut at a character's start)
         let a n in
-            n 72 > if 72 n! while a n + u8@ 192 band 128 == do n 1 - n! end end
+            n 72 > if 72 n! while a n + u8@ 192 band 128 == do -1 n+! end end
             a n str_cat
         end
     end
@@ -815,7 +817,7 @@ word ends
         "tree" dir-path user-cmd run-logged nip
         let code in
             code 0 == if "BAD is not bad: the command's exit status there is 0" fail end
-            code 125 == code 126 == or code 127 == or if "the command cannot be run at BAD: exit status " code int>str str_cat fail end
+            code is? [125 | 126 | 127] if "the command cannot be run at BAD: exit status " code int>str str_cat fail end
             g_bad @ g_badn @ V_BAD "exit status " code int>str str_cat step-line
         end
         ret
@@ -885,7 +887,7 @@ word search
                 c cn judge
                 let v ta tn in
                     c cn v ta tn step-line
-                    v V_SKIP == if skipped 1 + skipped! end
+                    v V_SKIP == if 1 skipped+! end
                     # (what a build or a test changed goes before git moves on)
                     "tree" "HEAD" checkout
                     v verdict-text bisect
@@ -975,16 +977,16 @@ word options
                     eq 0 > if a eq 1 + + n eq 1 + - eq n! else 0 0 end
                     let va vn in
                         a n "--threshold --pairs --flags --build --bench --test" option-in? if
-                            eq 0 < if i value-of vn! va! i 1 + i! end
+                            eq 0 < if i value-of vn! va! 1 i+! end
                         elif eq 0 >= if a n " takes no value" str_cat wrong end
                         a n "--" streq if
                             argc i - 1 - for k in g_cmd @ i 1 + k + arg strlist_push g_cmd! end
                             revs ret
-                        elif a n "--help" streq a n "-h" streq or if usage puts 0 exit
+                        elif a n is? ["--help" | "-h"] if usage puts 0 exit
                         elif a n "--time" streq if BY_TIME g_by!
                         elif a n "--no-build" streq if 1 g_no_build!
                         elif a n "--first-parent" streq if 1 g_first_parent!
-                        elif a n "--verbose" streq a n "-v" streq or if 1 g_verbose!
+                        elif a n is? ["--verbose" | "-v"] if 1 g_verbose!
                         elif a n "--threshold" streq if va vn tenths-of g_threshold!
                         elif a n "--pairs" streq if va vn number 3 max g_pairs!
                         elif a n "--flags" streq if va vn split_ws g_flags!
@@ -998,7 +1000,7 @@ word options
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         revs
     end
@@ -1058,7 +1060,7 @@ word main
         n 0 == if "BAD has no commit that GOOD has not" wrong end
         n commits-text " to look at" str_cat
         0 let k in
-            while 1 k shl n < do k 1 + k! end
+            while 1 k shl n < do 1 k+! end
             k 1 > if ", about " str_cat k int>str str_cat " steps" str_cat end
         end
         say

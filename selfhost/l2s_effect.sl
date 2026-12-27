@@ -13,6 +13,7 @@
 # it, with names for the types that stand alone, which is made here once:
 # `[*, dst:ptr, src:ptr | :int] -> [*, :ptr | :int]`.
 
+import short_circuit.sl
 global ef-pend                  # the effect read for the next definition (0: none)
 global ef-now                   # the one being read
 global ef-p                     # where, and the text's end
@@ -25,7 +26,7 @@ global ef-loose                 # 1: an item alone may be a name
 global ef-from                  # where the effect starts
 
 #ef-more [*] -> [* | flag]
-word ef-more ef-p @ ef-e @ < if ef-p @ u8@ 0 != else 0 end end
+word ef-more ef-p @ ef-e @ < and-if ef-p @ u8@ 0 != end end
 
 #ef-c [*] -> [* | c]
 # The byte there (0 at the end).
@@ -50,7 +51,7 @@ word ef-fail
             tok-line @
             let line in
                 tok @
-                while dup at < do dup u8@ '\n' == if line 1 + line! end 1 + end drop
+                while dup at < do dup u8@ '\n' == if 1 line+! end 1 + end drop
                 tok-line line !
             end
         end
@@ -61,7 +62,7 @@ end
 
 #ef-at? [*, text:ptr | n:int] -> [* | flag]
 # That text of two bytes is next.
-word ef-at? let t n in ef-p @ ef-e @ 1 - < if ef-p @ n t n s= else 0 end end end
+word ef-at? let t n in ef-p @ ef-e @ 1 - < and-if ef-p @ n t n s= end end end
 
 #ef-at-bars? [*] -> [* | flag]
 # A `||` is next.
@@ -70,9 +71,9 @@ word ef-at-bars? "||" ef-at? end
 #ef-at-bar? [*] -> [* | flag]
 # A `|` with nothing right behind it is next: it parts items.
 word ef-at-bar?
-    ef-c '|' == if
+    ef-c '|' == and-if
         ef-p @ 1 + ef-e @ < if ef-p @ 1 + u8@ dup 33 < swap "|[]," rot byte-in? or else 1 end
-    else 0 end
+    end
 end
 
 #ef-word [*] -> [*, addr:ptr | n:int]
@@ -80,7 +81,7 @@ end
 # that is not in a `T|0`.
 word ef-word
     ef-p @
-    while ef-c dup 32 > swap "()[]#," rot byte-in? not and if ef-at-bar? not else 0 end do 1 ef-p+! end
+    while ef-c dup 32 > swap "()[]#," rot byte-in? not and and-if ef-at-bar? not end do 1 ef-p+! end
     ef-p @ over -
 end
 
@@ -143,7 +144,7 @@ word ef-one-line
         0
         let i in
             while i n < do
-                a i + u8@ '#' == if while i n < if a i + u8@ '\n' != else 0 end do i 1 + i! end end
+                a i + u8@ '#' == if while i n < and-if a i + u8@ '\n' != end do 1 i+! end end
                 i n < if a i + u8@ else 32 end
                 dup c-space? if
                     drop ct-tb ct-tb-n @ + 1 - u8@
@@ -161,7 +162,7 @@ word ef-one-line
                     end
                     tb-byte
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         ct-tb s + ct-tb-n @ s - rc-name
@@ -204,14 +205,14 @@ word ef-held
         while p ef-e @ < do
             p u8@
             match
-                ['('] => open 1 + open!
-                [')'] => open 1 - open! open 0 == if p 1 + ret end
+                ['('] => 1 open+!
+                [')'] => -1 open+! open 0 == if p 1 + ret end
                 ['-'] => open 1 == p 1 + u8@ '>' == and if 0 ret end
                 ['['] => 0 ret
                 [']'] => 0 ret
                 [_] =>
             end
-            p 1 + p!
+            1 p+!
         end
         0
     end
@@ -242,7 +243,7 @@ word ef-item
                 end
             end
             ef-c '(' == if
-                n if a n + 1 - u8@ ':' != else 0 end if
+                n and-if a n + 1 - u8@ ':' != end if
                     ef-held dup if
                         dup start - start swap
                         "[effect-invalid] the type of what a ptr or a container holds cannot be written yet: leave out the brackets" ef-fail
@@ -266,7 +267,7 @@ word ef-item
                 0 ef-dots! ret
             end
             # (`...`, `n ...` and `n...`)
-            a n "..." ef-ends? if n 3 - n! 1
+            a n "..." ef-ends? if -3 n+! 1
             else ef-p @ ef-skip ef-p @ let back at in
                 ef-word "..." s= dup not if back ef-p! end
             end end
@@ -282,7 +283,7 @@ word ef-item
                 c 0 < if
                     a n ef-type-text ef-letter? if a tb-byte-at ret end
                     # (in a text as comments have it, one that is no type is a name)
-                    ef-loose @ if a n ef-type-text ef-type? not else 0 end if a n tb-append ret end
+                    ef-loose @ and-if a n ef-type-text ef-type? not end if a n tb-append ret end
                     ef-names @ if 0 0 ef-name-out end ':' tb-byte a n ef-type-text tb-append ret
                 end
                 c 0 == c 1 + n == or if start n "[effect-invalid] a name and a type: NAME:TYPE" ef-fail ret end
@@ -439,13 +440,13 @@ word ef-tb-right
                         "[*" tb-append 0 arrow! 1 rpart!
                     end
                 elif c "[,*" rot byte-in? if 1 ef-p+!
-                elif c '|' == if 1 ef-p+! bars 1 + bars!
+                elif c '|' == if 1 ef-p+! 1 bars+!
                 else
                     ef-p @ ef-past-item ef-p @ over -
                     let at an in
                         at an "word" s= at an ":asm" s= or if break end
                         # (T | 0 is T|0, and so is what stands behind the top)
-                        n bars and tn 0 == and if bars 1 > at an ef-digits? or at an ':' index_of_byte 0 < and else 0 end if
+                        n bars and tn 0 == and and-if bars 1 > at an ef-digits? or at an ':' index_of_byte 0 < and end if
                             at ta! an tn! 1 ef-joined!
                         else
                             a n ta tn 0 ef-tb-item 0 tn!
@@ -470,8 +471,8 @@ word ef-past-item
             let depth in
                 begin
                     ef-c dup 0 == if drop break end
-                    dup '(' == if depth 1 + depth! end
-                    ')' == if depth 1 - depth! end
+                    dup '(' == if 1 depth+! end
+                    ')' == if -1 depth+! end
                     1 ef-p+! depth 0 == if break end
                 again
             end
@@ -534,17 +535,17 @@ word ef-starts?
         while p stop < do
             p u8@
             let c in
-                c '#' == if while p stop < if p u8@ '\n' != else 0 end do p 1 + p! end end
+                c '#' == if while p stop < and-if p u8@ '\n' != end do 1 p+! end end
                 c '"' == if 0 ret end
-                c '(' == c '[' == or if depth 1 + depth! end
-                c ')' == c ']' == or if depth 1 - depth! end
+                c '(' == c '[' == or if 1 depth+! end
+                c ')' == c ']' == or if -1 depth+! end
                 depth 0 < if
                     # (`[int] -> [int]`)
-                    while p stop < if p 1 + p! p u8@ c-space? else 0 end do end
-                    p 1 + stop < if p 2 "->" s= else 0 end ret
+                    while p stop < and-if 1 p+! p u8@ c-space? end do end
+                    p 1 + stop < and-if p 2 "->" s= end ret
                 end
                 c '-' == p 1 + u8@ '>' == and if 1 ret end
-                p 1 + p!
+                1 p+!
             end
         end
         0
@@ -554,17 +555,17 @@ end
 #ef-token? [*] -> [* | flag]
 # The token is an effect as a whole: compile-time code gave it, for a
 # definition whose tokens follow.
-word ef-token? tok-len @ 2 > if tok @ u8@ '[' == tok @ tok-len @ + 1 - u8@ ']' == and else 0 end end
+word ef-token? tok-len @ 2 > and-if tok @ u8@ '[' == tok @ tok-len @ + 1 - u8@ ']' == and end end
 
 #ef-no-code? [*, from:ptr | to:ptr] -> [* | flag]
 # `{ }` is next.
 word ef-no-code?
     let p to in
-        while p to < if p u8@ c-space? else 0 end do p 1 + p! end
-        p to < if p u8@ '{' == else 0 end not if 0 ret end
-        p 1 + p!
-        while p to < if p u8@ c-space? else 0 end do p 1 + p! end
-        p to < if p u8@ '}' == else 0 end
+        while p to < and-if p u8@ c-space? end do 1 p+! end
+        p to < and-if p u8@ '{' == end not if 0 ret end
+        1 p+!
+        while p to < and-if p u8@ c-space? end do 1 p+! end
+        p to < and-if p u8@ '}' == end
     end
 end
 
@@ -617,7 +618,7 @@ word compile-effect
         let regs in
             regs ef-bare-asm? or if
                 1 ef-names! 0 ef-pend! effect-read
-                ef-pend @ if ef-pend @ regs if 1 else ef-pend @ ef-cells-kept? end Effect.regs! end
+                ef-pend @ if ef-pend @ regs or-if ef-pend @ ef-cells-kept? end Effect.regs! end
             end
         end
     end
@@ -670,13 +671,13 @@ end
 word rp-past-effect
     2dup rp-trim
     let a n t m in
-        m if t u8@ '[' == else 0 end if
+        m and-if t u8@ '[' == end if
             t m ef-form nip if
                 ef-p @ a n + over -
                 let p left in
                     begin
                         p left rp-trim m! t!
-                        m if t u8@ '#' == else 0 end not if p left ret end
+                        m and-if t u8@ '#' == end not if p left ret end
                         t m '\n' index_of_byte
                         dup 0 < if drop "" ret end
                         1 + t + p! a n + p - left!
@@ -694,24 +695,24 @@ end
 word rp-open-bracket?
     rp-trim 0 0 0
     let a n i depth more in
-        n if a u8@ '[' == else 0 end not if 0 ret end
+        n and-if a u8@ '[' == end not if 0 ret end
         # (`[*` starts an effect: a `->` and a side have to come)
         a 1 + n 1 - rp-trim if u8@ '*' == else drop 0 end 0
         let effect arrow in
             while i n < do
                 a i + u8@
                 let c in
-                    c '#' == if while i n < if a i + u8@ '\n' != else 0 end do i 1 + i! end end
+                    c '#' == if while i n < and-if a i + u8@ '\n' != end do 1 i+! end end
                     c '"' == if 0 ret end
                     depth 0 == c '-' == c '|' == or and if 1 more! c '-' == if 1 arrow! end end
                     depth 0 == i 0 > and c '[' != and c "-|># \t\r\n" rot byte-in? not and if 0 ret end
-                    c '[' == if depth 1 + depth! end
+                    c '[' == if 1 depth+! end
                     c ']' == if
-                        depth 1 - depth!
+                        -1 depth+!
                         depth 0 == if effect if arrow not more! else 0 ret end end
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
             depth 0 > more or
         end
@@ -726,7 +727,7 @@ word ef-above
         f.start@ at cm-line-start 0 0
         let ls last tries in
             while ls f.start@ > tries 80 < and do
-                ls 1 - f.start@ over cm-line-start tries 1 + tries!
+                ls 1 - f.start@ over cm-line-start 1 tries+!
                 let e s in
                     s ls!
                     s e s - 2dup '#' index_of_byte dup 0 < if drop else nip end trim
@@ -754,7 +755,7 @@ end
 word ef-operands
     lw-rec Def.effect@
     let e:Effect in
-        e if e.regs@ else 0 end not if ret end
+        e and-if e.regs@ end not if ret end
         # (its tokens are not counted: the source has them above the word)
         cur @ src-end @ lineno @ tok-count @
         let c s l counted in
@@ -783,7 +784,7 @@ word effect-read
             from e.text! ef-p @ from - e.text_len! tok-line @ e.line! file @ e.file!
             ct-tb-n s !
             fx-clear e.form@ e.form_len@ 0 fx-line-from drop fx-in @ 0 max e.needs! fx-clear
-            e.regs@ 0 == ef-names @ or if ef-token? not else 0 end if
+            e.regs@ 0 == ef-names @ or and-if ef-token? not end if
                 # (its tokens counted and logged, as any)
                 ef-p @
                 let stop in
@@ -904,7 +905,7 @@ word ef-types-known
     kf-tabn @ nwords @ min for i in
         dict i Entry.[] let e:Entry in
             e lw-rec let r:Def in
-                r.effect@ if r.file@ own-file? else 0 end if
+                r.effect@ and-if r.file@ own-file? end if
                     kf-tab @ i 8 * + @ 0 == if e kf-of drop end
                     r.effect@ let f:Effect in
                         f.form@ f.form_len@ fx-dots? if r.file@ kd-file! e f.form@ f.form_len@ ef-dots-known end
@@ -928,7 +929,7 @@ word ef-dots-known
                     [',' | '|' | ']'] => 0 colon!
                     [' '] =>
                         # (its ` ...`)
-                        colon if i colon > a i + 1 + u8@ '.' == and else 0 end if
+                        colon and-if i colon > a i + 1 + u8@ '.' == and end if
                             a colon + i colon -
                             let t tn in t tn kd-file @ kd-resolve 0 < if e t tn kw-unknown-kind end end
                         end
@@ -946,7 +947,7 @@ word ef-missing
     nfiles @ for i in
         i files entry
         let f:File in
-            f own-file? if f ef-quiet? not else 0 end if f ef-missing-in end
+            f own-file? and-if f ef-quiet? not end if f ef-missing-in end
         end
     end
 end
@@ -960,8 +961,8 @@ word ef-written?
         let p in
             p 0 == if 0 ret end
             p 4 "word" s= p 4 ":asm" s= or p 4 + u8@ c-space? and not if 0 ret end
-            p 4 + p!
-            while p u8@ c-space? do p 1 + p! end
+            4 p+!
+            while p u8@ c-space? do 1 p+! end
             # (in the text read a private name has its file's prefix)
             e.name@ e.name_len@
             let a n in p n a n s= p n + u8@ dup c-space? swap 0 == or and end
@@ -979,11 +980,11 @@ word ef-missing-in
                 e lw-rec
                 let r:Def in
                     r.file@ f == r.intext@ and e.kind@ dup 0 == swap dup 1 == swap 2 == or or and
-                    if e.name@ e.name_len@ "main" s= not else 0 end if e ef-written? else 0 end if
+                    and-if e.name@ e.name_len@ "main" s= not end and-if e ef-written? end if
                         e fx-read
                         fx-ok @ not if
                             first 0 == if e first! end
-                            n 1 + n!
+                            1 n+!
                         end
                     end
                 end
@@ -1140,10 +1141,9 @@ end
 word ef-plain?
     0 let a n from in
         n 1 + for i in
-            i n < if a i + u8@ dup is_alnum? swap '_' == or else 0 end not if
+            i n < and-if a i + u8@ dup is_alnum? swap '_' == or end not if
                 a from + i from - let t tn in
-                    tn 0 == t tn ef-letter? or if 1
-                    else t tn match ["int"] => 1 ["float"] => 1 ["bool"] => 1 ["str"] => 1 ["ptr"] => 1 ["any"] => 1 ["0"] => 1 [_] => 0 end end
+                    tn 0 == t tn ef-letter? or or-if t tn match ["int"] => 1 ["float"] => 1 ["bool"] => 1 ["str"] => 1 ["ptr"] => 1 ["any"] => 1 ["0"] => 1 [_] => 0 end end
                     not if 0 ret end
                 end
                 i 1 + from!
@@ -1228,7 +1228,7 @@ word ef-item-text
                     what 1 == if
                         k 0 == if
                             a b a - 2dup ':' index_of_byte let c in
-                                c 0 > if 2dup '(' index_of_byte dup 0 < swap c > or else 0 end if
+                                c 0 > and-if 2dup '(' index_of_byte dup 0 < swap c > or end if
                                     c 1 + - swap c 1 + + swap
                                     # (TYPE:REG)
                                     2dup ad-reg -1 != if 2drop a b a - end
@@ -1236,7 +1236,7 @@ word ef-item-text
                             end
                             ret
                         end
-                        k 1 - k!
+                        -1 k+!
                     end
                     b p!
                 end

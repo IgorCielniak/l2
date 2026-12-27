@@ -253,7 +253,7 @@ word proc-tree
         ' ' split_char
         let kids in
             kids strlist_len for i in
-                kids i strlist_get parse_int if dup 0 > if proc-tree n + n! else drop end else drop end
+                kids i strlist_get parse_int if dup 0 > if proc-tree n+! else drop end else drop end
             end
         end
         n
@@ -477,7 +477,7 @@ word rand-session
             n for
                 8 rand-of match
                     [1] => marks 20 < if
-                        at marks 8 * + kept strbuf_len ! marks 1 + marks!
+                        at marks 8 * + kept strbuf_len ! 1 marks+!
                         all ":mark m" strbuf_append marks int>s strbuf_append "\n" strbuf_append all!
                     end
                     [2] => marks if

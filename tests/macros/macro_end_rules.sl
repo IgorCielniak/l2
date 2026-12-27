@@ -4,7 +4,7 @@ import stdlib.sl
 # is a block of its own with its own end, the if after an elif goes on with
 # its chain, which one end closes.
 macro m1
-  0 if `1` else 0 if `2` else `3` end end emit
+  0 if `1` elif 0 if `2` else `3` end emit
 ;
 macro m2
   0 if `4` elif 0 if `5` else `6` end emit
@@ -13,6 +13,6 @@ macro m3
   1 if 1 if `7` emit end end
 ;
 macro m4
-  3 for 0 if `8` else 1 if `9` else `10` end end end emit emit emit
+  3 for 0 if `8` elif 1 if `9` else `10` end end emit emit emit
 ;
 word main m1 puti cr m2 puti cr m3 puti cr m4 + + puti cr 0 end

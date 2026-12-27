@@ -58,6 +58,7 @@ import dyn_arr.sl
 import blk.sl
 import quot.sl
 import ./tui.sl
+import short_circuit.sl
 
 const TUI_COL_NUMBER 1          # its cells are numbers: sorted as such, at the right
 const TUI_COL_RIGHT 2           # at the right
@@ -301,18 +302,18 @@ word __tui_number
         s "-" starts_with? let minus in
             minus if s.ptr 1 + s.len 1 - s! end
             0 0 let digits from in
-                while digits s.len < if s.ptr digits + u8@ '0' - 10 u< else 0 end do
-                    s.ptr digits + u8@ '0' == from digits == and if from 1 + from! end
-                    digits 1 + digits!
+                while digits s.len < and-if s.ptr digits + u8@ '0' - 10 u< end do
+                    s.ptr digits + u8@ '0' == from digits == and if 1 from+! end
+                    1 digits+!
                 end
                 digits 1 + let at in
-                    digits s.len < if s.ptr digits + u8@ '.' == else 0 end if
-                        while at s.len < if s.ptr at + u8@ '0' - 10 u< else 0 end do at 1 + at! end
+                    digits s.len < and-if s.ptr digits + u8@ '.' == end if
+                        while at s.len < and-if s.ptr at + u8@ '0' - 10 u< end do 1 at+! end
                     end
                     at digits 1 + - let after in
                         digits after or 0 == if -2 "" "" ret end
                         # (zeros at the end say nothing)
-                        while after if s.ptr digits + after + u8@ '0' == else 0 end do after 1 - after! end
+                        while after and-if s.ptr digits + after + u8@ '0' == end do -1 after+! end
                         digits from - after or 0 == if 0
                         elif minus if -1
                         else 1 end
@@ -510,7 +511,7 @@ word tui_table_sort_step
     let t:TuiTable by in
         t.sort_col@ let col in
             t.cols@ da_len for
-                col by + col!
+                by col+!
                 col 0 < if t.cols@ da_len 1 - col! end
                 col t.cols@ da_len >= if 0 col! end
                 t col __tui_table_col TuiCol.flags@ TUI_COL_HIDDEN band not if
@@ -560,7 +561,7 @@ word __tui_table_layout
                     c w __tui_table_col_width c.w!
                     c.w@ if
                         need c.w@ + t.gap@ + need!
-                        c.flags@ TUI_COL_REST band if rests 1 + rests! end
+                        c.flags@ TUI_COL_REST band if 1 rests+! end
                     end
                 end
             end
@@ -571,7 +572,7 @@ word __tui_table_layout
                         t i __tui_table_col let c:TuiCol in
                             c.w@ c.flags@ TUI_COL_REST band and if
                                 spare rests / let part in
-                                    c.w@ part + c.w!  spare part - spare!  rests 1 - rests!
+                                    part c.w+!  spare part - spare!  -1 rests+!
                                 end
                             end
                         end
@@ -581,8 +582,8 @@ word __tui_table_layout
                 # (not further than the last column needs)
                 n w let last room in
                     t.fixed@ n min for i in room t i __tui_table_col TuiCol.w@ - t.gap@ - room! end
-                    while last t.fixed@ > if t last 1 - __tui_table_col TuiCol.w@ dup room <= swap last n == and or else 0 end do
-                        last 1 - last!
+                    while last t.fixed@ > and-if t last 1 - __tui_table_col TuiCol.w@ dup room <= swap last n == and or end do
+                        -1 last+!
                         t last __tui_table_col TuiCol.w@ let cw in cw if room cw - t.gap@ - room! end end
                     end
                     t.left@ last min t.fixed@ max t.left!
@@ -613,7 +614,7 @@ word __tui_table_scroll
         by 0 > if t.over@ else t.left@ t.fixed@ > end not if 0 ret end
         t.left@ by + let at in
             while at t.fixed@ > at t.cols@ da_len < and
-                if t at __tui_table_col TuiCol.flags@ TUI_COL_HIDDEN band else 0 end do at by + at! end
+                and-if t at __tui_table_col TuiCol.flags@ TUI_COL_HIDDEN band end do by at+! end
             at t.left!
         end
         t t.width@ __tui_table_layout

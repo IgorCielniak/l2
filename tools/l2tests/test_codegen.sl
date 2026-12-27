@@ -10,6 +10,7 @@
 
 import ./support.sl
 import regex.sl
+import short_circuit.sl
 
 #ok [*, what | what_len] -> [*]
 # Fails the test (with WHAT and the run's output) unless the last run
@@ -766,7 +767,7 @@ word fa 0 swap for r@ da 1023 band end end noinline
 word fb 0 swap for r@ db 1023 band end end noinline
 word fc 0 swap for r@ ua 1023 band end end noinline
 word fd 0 swap for 1 2 r@ three + + 2swap drop drop nip + end end noinline
-word sums 0 let s in 4 for r@ fa r@ fb + r@ fc + r@ fd + s + s! end s end end noinline
+word sums 0 let s in 4 for r@ fa r@ fb + r@ fc + r@ fd + s+! end s end end noinline
 word main sums puti cr 0 end
 " write-scratch
     let src srcn in
@@ -947,11 +948,11 @@ const LOOP_JUMPS "import stdlib.sl
 word classes
     0 0 0 let p n a b c in
         while n 0 > do
-            n 1 - n!
+            -1 n+!
             p n + u8@ let x in
-                x 32 == if a 1 + a! continue end
-                x 48 >= if x 57 <= if b x + b! continue end end
-                x 97 >= if x 122 <= if c 3 * x + 1000003 % c! else c 1 - c! end end
+                x 32 == if 1 a+! continue end
+                x 48 >= if x 57 <= if x b+! continue end end
+                x 97 >= if x 122 <= if c 3 * x + 1000003 % c! else -1 c+! end end
             end
             a b > if b 2 * a + b! end
             c 500 > if a 7 bxor a! end
@@ -968,13 +969,13 @@ word line-address
     let a n in
         0 0
         let v i in
-            while i n < if a i + u8@ 32 == else 0 end do i 1 + i! end
+            while i n < and-if a i + u8@ 32 == end do 1 i+! end
             while i n < do
                 a i + u8@
                 dup ':' == if drop v ret end
                 dup '0' >= over '9' <= and if '0' - elif dup 'a' >= over 'f' <= and if 'a' - 10 + else drop -1 ret end
                 v 16 * + v!
-                i 1 + i!
+                1 i+!
             end
             -1
         end
@@ -986,7 +987,7 @@ end
 word jump-target
     let a n in
         0
-        while dup n < if a over + u8@ 32 == else 0 end do 1 + end
+        while dup n < and-if a over + u8@ 32 == end do 1 + end
         a over + n rot - 2dup " " index_of dup 0 < if drop else nip end
         "0x" 2swap str_cat parse_int drop
     end
@@ -1028,9 +1029,9 @@ test "-O3: a tight loop starts at 32 bytes, its jumps are off 32-byte boundaries
                                         sl i 1 - strlist_get line-address 32 / from 32 / assert=
                                     end
                                 end
-                                jumps 1 + jumps!
+                                1 jumps+!
                             end
-                            i 1 + i!
+                            1 i+!
                         end
                         jumps 8 assert>
                         # (its head: a loop with no call and no loop in it)
@@ -1171,7 +1172,7 @@ end
 
 test "-O3: a sum in a loop: what does not change in it is made before it"
     "rg.sl" "import stdlib.sl
-word f 0 0 let p w y n s i in while i n < do y w * i + p + u8@ s + s! i 1 + i! end s end end noinline
+word f 0 0 let p w y n s i in while i n < do y w * i + p + u8@ s+! 1 i+! end s end end noinline
 word main 64 alloc let a in 64 for r@ a r@ 1 - + swap u8! end a 8 3 8 f puti cr a 64 free end 0 end
 " write-scratch
     let src srcn in
@@ -1215,7 +1216,7 @@ test "-O3: a 0 is made with xor in a program that also stores an f32"
     "xz.sl" "import stdlib.sl
 import float.sl
 word put let p n in n for i in p i 4 * + 0.5 f32! end end end noinline
-word zero 0 let n k in n for k 3 + k! end k end end noinline
+word zero 0 let n k in n for 3 k+! end k end end noinline
 word main 64 alloc let p in p 9 put p i32@ puti 5 zero puti cr p 64 free end 0 end
 " write-scratch
     let src srcn in
@@ -1236,7 +1237,7 @@ word bytes-asm
         "by.sl" "import stdlib.sl
 import quot.sl
 word sum let p n in 0 n for i in p i + R + end end end
-word fill let p n v in n for i in p i + v W v 1 + v! end end end noinline
+word fill let p n v in n for i in p i + v W 1 v+! end end end noinline
 word twice q( dup R swap R + ) qcall end
 word by &R call end
 word ct 8 alloc dup 300 W dup R swap 8 free `$(0 +)` emit end immediate

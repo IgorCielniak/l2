@@ -2,6 +2,7 @@
 
 import ./tools_support.sl
 import time.sl
+import short_circuit.sl
 
 #piped [*, input | input_len] -> [*]
 # A REPL that reads the input from a pipe (its output is `out`).
@@ -117,7 +118,7 @@ word pty-start
                                 parts strlist_len for
                                     parts parts strlist_len r@ - strlist_get
                                     let xa xn in
-                                        xn if av k 1 + 8 * + xa xn str_copy drop ! k 1 + k! end
+                                        xn if av k 1 + 8 * + xa xn str_copy drop ! 1 k+! end
                                     end
                                 end
                                 av k 1 + 8 * + 0 !
@@ -125,7 +126,7 @@ word pty-start
                             # (the environment: this one's, NO_COLOR=1 added)
                             0 envp
                             let n e in
-                                while e n 8 * + @ do n 1 + n! end
+                                while e n 8 * + @ do 1 n+! end
                                 n 2 + 8 * alloc
                                 let env in
                                     env e n 8 * memmove
@@ -206,15 +207,15 @@ word pty-text
                     a i + u8@
                     let c in
                         c 27 == if
-                            i 2 + i!
-                            while i n < if a i + u8@ dup 'A' >= over 'Z' <= and swap dup 'a' >= swap 'z' <= and or not else 0 end do
-                                i 1 + i!
+                            2 i+!
+                            while i n < and-if a i + u8@ dup 'A' >= over 'Z' <= and swap dup 'a' >= swap 'z' <= and or not end do
+                                1 i+!
                             end
                         else
                             c 13 != c 7 != and if sb c strbuf_append_char sb! end
                         end
                     end
-                    i 1 + i!
+                    1 i+!
                 end
             end
             sb dup strbuf_data swap strbuf_len

@@ -16,6 +16,7 @@
 
 import core.sl
 import ../ct_store.sl
+import short_circuit.sl
 
 #_trace-fits? [*, name | pattern] -> [* | flag]
 # The name is the pattern, a * in it being any text.
@@ -70,7 +71,7 @@ compile-only
 # A word named is read: marked inline, its calls after this are calls all the same.
 word _trace-read
     event-payload "name" map-get let name found in
-        found if name _trace-named? else 0 end if
+        found and-if name _trace-named? end if
             name ct-definition-get-by-name if
                 "handle" map-get drop dup "inline" ct-def-flag? if "inline" 0 ct-def-set-flag else drop end
             else drop end

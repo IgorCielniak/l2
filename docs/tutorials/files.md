@@ -147,7 +147,7 @@ word count-lines
   0
   let fd reader n in
     defer reader br_free fd close ignore end
-    while reader br_line do 2drop n 1 + n! end
+    while reader br_line do 2drop 1 n+! end
     2drop
     n
   end

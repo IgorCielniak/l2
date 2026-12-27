@@ -1083,12 +1083,12 @@ word palindrome?
       while i j < do
         s.ptr i + u8@ s.ptr j + u8@
         let a b in
-          a is_alnum? not if i 1 + i! continue end
-          b is_alnum? not if j 1 - j! continue end
+          a is_alnum? not if 1 i+! continue end
+          b is_alnum? not if -1 j+! continue end
           a char_lower b char_lower != if 0 ret end
         end
-        i 1 + i!
-        j 1 - j!
+        1 i+!
+        -1 j+!
       end
     end
     1

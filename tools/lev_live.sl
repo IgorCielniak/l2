@@ -23,6 +23,8 @@ import json.sl
 import float.sl
 import typetable.sl
 import ../libs/l2learn.sl
+import short_circuit.sl
+import is.sl
 
 const LV_SEL 1                  # the text selected
 const LV_EXPR 2                 # an expression given (:live EXPR), shown at its line
@@ -201,7 +203,7 @@ word lv-drop-buf
         0
         let i in
             while i g_lvs @ da_len < do
-                g_lvs @ i da_get dup Lv.buf@ b == if lv-drop else drop i 1 + i! end
+                g_lvs @ i da_get dup Lv.buf@ b == if lv-drop else drop 1 i+! end
             end
         end
     end
@@ -307,12 +309,12 @@ end
 
 #lv-empty? [* | lv] -> [* | flag]
 # Whether it is a selection whose text is gone.
-word lv-empty? let v:Lv in v.kind@ LV_SEL == if v lv-range >= else 0 end end end
+word lv-empty? let v:Lv in v.kind@ LV_SEL == and-if v lv-range >= end end end
 
 #lv-drop-empty [*] -> [*]
 word lv-drop-empty
     0
-    let i in while i g_lvs @ da_len < do g_lvs @ i da_get dup lv-empty? if lv-drop else drop i 1 + i! end end end
+    let i in while i g_lvs @ da_len < do g_lvs @ i da_get dup lv-empty? if lv-drop else drop 1 i+! end end end
 end
 
 # ---------------------------------------------------------------------------
@@ -480,7 +482,7 @@ word lv-ended
             0 g_lv_i!
         else
             g_lv_set @ g_lv_i @ da_get code lv-result
-            g_lv_i @ 1 + g_lv_i!
+            1 g_lv_i+!
         end
         lv-run
     end
@@ -672,7 +674,7 @@ word lv-runtime
                     k 0 < if sb a n strbuf_append ret end
                     a k + 1 + u8@ 83 == if ".sel" else ".res" end lv-path
                     let pa pn in sb a k strbuf_append pa pn strbuf_append sb! pa pn str_free end
-                    a k + 2 + a! n k - 2 - n!
+                    k 2 + a+! n k - 2 - n!
                 end
             again
         end
@@ -719,7 +721,7 @@ word lv-expr
         v.kind@ LV_TEST == if "" str_copy ret end
         v lv-def-name
         let a n k in
-            k 1 == k 2 == or not if a n str_free "" str_copy ret end
+            k is? [1 | 2] not if a n str_free "" str_copy ret end
             # (the file's main has another name in the copy)
             a n "main" streq if a n str_free "mai_" str_copy ret end
             a n
@@ -737,10 +739,10 @@ word lv-main-off
                 a i + n i - "word main" index_of
                 let k in
                     k 0 < if -1 ret end
-                    i k + i!
-                    i 0 == if 1 else a i + 1 - u8@ 10 == end
-                    i 9 + n >= if 1 else a i + 9 + u8@ 33 < end and if i 5 + ret end
-                    i 9 + i!
+                    k i+!
+                    i 0 == or-if a i + 1 - u8@ 10 == end
+                    i 9 + n >= or-if a i + 9 + u8@ 33 < end and if i 5 + ret end
+                    9 i+!
                 end
             again
         end
@@ -775,7 +777,7 @@ word lv-build
                             l v.line!
                             n if
                                 sb "word __lev_x" strbuf_append i strbuf_append_int 10 strbuf_append_char a n strbuf_append "\nend\n" strbuf_append sb!
-                                l 3 + a n 10 count_byte + l!
+                                3 a n 10 count_byte + l+!
                             end
                             l v.last!
                             a n str_free
@@ -920,10 +922,10 @@ word lv-types
 end
 
 #lv-line-from [*, addr | at] -> [* | at]
-word lv-line-from let a k in while k 0 > if a k + 1 - u8@ 10 != else 0 end do k 1 - k! end k end end
+word lv-line-from let a k in while k 0 > and-if a k + 1 - u8@ 10 != end do -1 k+! end k end end
 
 #lv-line-to [*, addr, len | at] -> [* | at]
-word lv-line-to let a n k in while k n < if a k + u8@ 10 != else 0 end do k 1 + k! end k end end
+word lv-line-to let a n k in while k n < and-if a k + u8@ 10 != end do 1 k+! end k end end
 
 #lv-mem [*, address | len] -> [*, x | ok]
 # The bytes there, from what the run left of its memory.
@@ -938,7 +940,7 @@ word lv-mem
                     p from >= p len + from k + <= and if
                         0 len for i in p from - i + a + 16 + u8@ i 8 * shl bor end 1 ret
                     end
-                    a k + 16 + a! n k - 16 - n!
+                    k 16 + a+! n k - 16 - n!
                 end
             end
         end
@@ -953,7 +955,7 @@ word lv-typed
     let sb x i c in
         g_lv_leaves @ g_lv_i @ da_get dup if "leaves" json_get end
         let ls in
-            ls if ls json_len c == else 0 end not if sb 0 ret end
+            ls and-if ls json_len c == end not if sb 0 ret end
             ls c 1 - i - json_at json_str
             let ka kn in
                 ka kn "float" streq if sb x as float f>str_short strbuf_append 1 ret end
@@ -1003,7 +1005,7 @@ word lv-run
     g_lv_set @ g_lv_i @ da_get
     let v:Lv in
         v.kind@ LV_TEST != v.last@ v.line@ == and if
-            v "no word is defined here" 3 lv-res! g_lv_i @ 1 + g_lv_i! lv-run ret
+            v "no word is defined here" 3 lv-res! 1 g_lv_i+! lv-run ret
         end
         ".res" lv-unlink
         8 halloc
@@ -1024,7 +1026,7 @@ word lv-run
         end
         v lv-program
         # (a test's own @timeout is the runner's to keep)
-        v.kind@ LV_TEST == if LV_TEST_MS else g_lv_ms @ end LS_RUN lv-spawn not if v "it does not start" 3 lv-res! g_lv_i @ 1 + g_lv_i! lv-run end
+        v.kind@ LV_TEST == if LV_TEST_MS else g_lv_ms @ end LS_RUN lv-spawn not if v "it does not start" 3 lv-res! 1 g_lv_i+! lv-run end
     end
 end
 
@@ -1273,7 +1275,7 @@ word lv-note
         g_lvs @ da_len for i in
             g_lvs @ i da_get
             let v:Lv in
-                v.buf@ b == if v lv-at l == v lv-empty? not and else 0 end if
+                v.buf@ b == and-if v lv-at l == v lv-empty? not and end if
                     sb strbuf_len if sb "  " strbuf_append sb! end
                     v lv-awaited let w:str in
                         w.len if sb ".. " strbuf_append w strbuf_append sb!
@@ -1305,7 +1307,7 @@ word lv-mark-sel
     let s e in
         visual-end
         # (a last newline is not of it)
-        e s > if ctb e 1 - tb_byte 10 == if e 1 - e! end end
+        e s > if ctb e 1 - tb_byte 10 == if -1 e+! end end
         e s <= if ret end
         cbuf LV_SEL s 0 0 lv-new
         let v:Lv in
@@ -1323,7 +1325,7 @@ word lv-takes?
     analyse not if drop 0 ret end
     let l in
         ll_ndefs for d in
-            d 3 ll_def 0 == d 2 ll_def LD_WORD == and if ctb d 4 ll_def tb_line_of l == else 0 end if
+            d 3 ll_def 0 == d 2 ll_def LD_WORD == and and-if ctb d 4 ll_def tb_line_of l == end if
                 d ll_effect 2dup "->" index_of dup 0 < if drop 2drop 0 ret end nip
                 let a n in n for i in a i + u8@ dup 32 > swap let c in c 91 != c 93 != and c 42 != and c 44 != and c 124 != and end and if 1 ret end end end
                 0 ret
@@ -1343,7 +1345,7 @@ word lv-toggle
     cline
     let l in
         # (the definition the cursor is in)
-        while l 0 >= if l line-def dup 0 == else 0 0 end do drop l 1 - l! end
+        while l 0 >= if l line-def dup 0 == else 0 0 end do drop -1 l+! end
         let k in
             k if l k def-last cline < if 0 k! end end
             k 0 == if "live: no word or test here: mark an expression in visual mode, or :live EXPR" say-err ret end
@@ -1374,7 +1376,7 @@ word def-last
         let a n in a n k def-line-ends? a n str_free end
         if l ret end
         while l 1 + ctb tb_line_count < do
-            l 1 + l!
+            1 l+!
             ctb dup l tb_line_start ctb l tb_line_end tb-part
             let a n in a n k 2 == if "}" else "end" end starts_with? a n str_free end
             if break end
@@ -1421,7 +1423,7 @@ word ex-live
     let a n in
         n 0 == if lv-toggle ret end
         a n "off" streq if lv-off ret end
-        a n "limit" starts_with? n 5 == if 1 else n 5 > if a 5 + u8@ 32 == else 0 end end and if a 5 + n 5 - lv-limit ret end
+        a n "limit" starts_with? n 5 == or-if n 5 > and-if a 5 + u8@ 32 == end end and if a 5 + n 5 - lv-limit ret end
         a n "list" streq if
             lv-drop-empty "live" qf-clear
             g_lvs @ da_len for i in

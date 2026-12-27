@@ -8,6 +8,7 @@
 
 # ---- The fixes a message gives
 
+import short_circuit.sl
 global fg-buf               # them (Fix), how many, and the room
 global fg-n
 global fg-cap
@@ -39,7 +40,7 @@ word fix-as+
             line f.line! col f.col! len f.len! n f.text_len! sure f.certain!
             n 1 max halloc f.text! a f.text@ n copy-bytes
         end
-        fg-n @ 1 + fg-n!
+        1 fg-n+!
     end
 end
 
@@ -95,7 +96,7 @@ word hab-note
         hb-tab @ hb-n @ HabitNote.[] let h:HabitNote in
             tok @ h.tok! tok-len @ h.len! k h.kind! l h.line! c h.col!
         end
-        hb-n @ 1 + hb-n!
+        1 hb-n+!
     end
 end
 
@@ -111,12 +112,12 @@ word hab-loop
                     l li-rec Loop.name_len@ 0 == if
                         b found!
                         k 0 == if break end
-                        k 1 - k!
+                        -1 k+!
                     end
-                    l 1 - l!
+                    -1 l+!
                 end
             end
-            i 1 - i!
+            -1 i+!
         end
         found if 1 found BlockFrame.line@ found BlockFrame.col@ hab-note end
     end
@@ -147,7 +148,7 @@ word defined-later?
                 # (the name found: a word that defines before it, a blank after it)
                 + a over + let at in
                     at 5 - 5 "word " s= at 5 - 5 ":asm " s= or at 6 - 6 "macro " s= or
-                    a left + at n + > if at n + c@ 33 u< else 0 end and if drop 1 ret end
+                    a left + at n + > and-if at n + c@ 33 u< end and if drop 1 ret end
                 end
                 n +
             end
@@ -190,12 +191,12 @@ word hab-read-ct
                     cli-stk @ l CtLoop.[] CtLoop.name_len@ 0 == if
                         b found!
                         k 0 == if break end
-                        k 1 - k!
+                        -1 k+!
                     end
-                    l 1 - l!
+                    -1 l+!
                 end
             end
-            i 1 - i!
+            -1 i+!
         end
         found if 1 found CtBlock.line@ found CtBlock.col@ hab-note end
     end
@@ -208,7 +209,7 @@ word hab-base
         n 2 < if 0 ret end
         a n + 1 - u8@ dup '@' == if drop n 1 - ret end
         '!' != if 0 ret end
-        n 2 > if a n + 2 - u8@ '+' == else 0 end if n 2 - else n 1 - end
+        n 2 > and-if a n + 2 - u8@ '+' == end if n 2 - else n 1 - end
     end
 end
 
@@ -271,14 +272,14 @@ word hab-effect?
     let a in
         a addr-file dup 0 == if ret end
         File.start@ let from in
-            a while dup from > if dup 1 - u8@ '\n' != else 0 end do 1 - end
+            a while dup from > and-if dup 1 - u8@ '\n' != end do 1 - end
             from!
             from a over - "word " text-starts? not if 0 ret end
             # (the [ right after the name, and a -> before its ])
-            from 5 + from!
-            while from a < if from u8@ ' ' != else 0 end do from 1 + from! end
-            while from a < if from u8@ ' ' == else 0 end do from 1 + from! end
-            from a < if from u8@ '[' == else 0 end not if 0 ret end
+            5 from+!
+            while from a < and-if from u8@ ' ' != end do 1 from+! end
+            while from a < and-if from u8@ ' ' == end do 1 from+! end
+            from a < and-if from u8@ '[' == end not if 0 ret end
             from 1 +
             while dup u8@ dup ']' != swap dup '\n' != swap 0 != and and do
                 dup u8@ '-' == if dup 1 + u8@ '>' == if drop 1 ret end end
@@ -359,7 +360,7 @@ word hab-semi
         while dup e < do
             dup u8@
             let q c in
-                c '\n' == if line 1 + line! end
+                c '\n' == if 1 line+! end
                 # (the next one: this has none)
                 c ':' == c ';' == or q 1 - u8@ 33 < and q 1 + e < if q 1 + u8@ 33 < else 1 end and if
                     c ';' == if line q col-of 1 "end" fix+ end
@@ -534,11 +535,11 @@ word hab-there?
         file @ File.path@ file @ File.path_len@ line source-line not if 2drop 0 ret end
         2dup col 1 - cp-offset let t tn i in
             i 0 < if 0 ret end
-            0 i tn < if t i + u8@ '&' == else 0 end if drop 1 end
+            0 i tn < and-if t i + u8@ '&' == end if drop 1 end
             let amp in
                 i amp + n + tn > if 0 ret end
                 t i amp + + n a n s= not if 0 ret end
-                amp i 0 > if t i + 1 - u8@ '&' == else 0 end or if 2 else 1 end
+                amp i 0 > and-if t i + 1 - u8@ '&' == end or if 2 else 1 end
             end
         end
     end
@@ -622,12 +623,12 @@ word hab-leaves
         fx-outa @ if
             fx-outa @ dup fx-outn @ + let from to in
                 to
-                while dup from > if dup 1 - u8@ dup '|' == swap ',' == or not else 0 end do 1 - end
-                while dup to < if dup u8@ ':' != else 0 end do 1 + end
+                while dup from > and-if dup 1 - u8@ dup '|' == swap ',' == or not end do 1 - end
+                while dup to < and-if dup u8@ ':' != end do 1 + end
                 # (NAME:KIND, an :asm word's NAME:KIND:REGISTER)
                 dup to >= if drop 0 ret end
                 1 + dup
-                while dup to < if dup u8@ dup 32 > swap ':' != and else 0 end do 1 + end
+                while dup to < and-if dup u8@ dup 32 > swap ':' != and end do 1 + end
                 over -
             end
         else
@@ -699,10 +700,10 @@ word hab-dot
         line 0 <= if 0 ret end
         file @ File.path@ file @ File.path_len@ line source-line not if 2drop 0 ret end
         2dup col 1 - cp-offset let a n i in
-            a i + a! n i - n!
+            i a+! n i - n!
             n 3 < if 0 ret end
             a 2 ".\"" s= not if 0 ret end
-            2 while dup n < if a over + u8@ '"' != else 0 end do 1 + end
+            2 while dup n < and-if a over + u8@ '"' != end do 1 + end
             let e in
                 e n >= if 0 ret end
                 ct-tb-n @ let s in
@@ -821,7 +822,7 @@ word import-near
         512 halloc in-best! 0 in-bestn! 0 in-tie!
         ct-tb-n @ let s in
             a d + n d - tb-append
-            n 3 > if a n + 3 - 3 ".sl" s= else 0 end not if ".sl" tb-append end
+            n 3 > and-if a n + 3 - 3 ".sl" s= end not if ".sl" tb-append end
             s tb-take str-text in-namen! in-name!
         end
         in-namen @ 3 - 3 / 1 max 3 min in-dist!
@@ -853,9 +854,9 @@ word option-near
         n 3 / 3 min 1 + "" 0
         let best ba bn tie in
             while tn 0 > do
-                0 while dup tn < if ta over + u8@ '\n' != else 0 end do 1 + end
+                0 while dup tn < and-if ta over + u8@ '\n' != end do 1 + end
                 let k in
-                    k 4 > if ta 4 "~~~ " s= else 0 end if
+                    k 4 > and-if ta 4 "~~~ " s= end if
                         ta 4 + ta k + let p e in
                             begin
                                 p e hint-token let s t in
@@ -869,7 +870,7 @@ word option-near
                             again
                         end
                     end
-                    ta k + 1 + ta! tn k - 1 - tn!
+                    k 1 + ta+! tn k - 1 - tn!
                 end
             end
             tie if "" else ba bn end
@@ -912,7 +913,7 @@ word nr-effect
             [1] => 0 1 [16] => 0 1 [12] => 0 1 [2] => 0 2
             [3] =>
                 o.a@ o.n@ let a n in
-                    a u8@ '_' == if n 5 > if a 5 "__wl_" s= else 0 end if 0 1 else -1 0 end ret end
+                    a u8@ '_' == if n 5 > and-if a 5 "__wl_" s= end if 0 1 else -1 0 end ret end
                     a u8@ '`' == if -1 0 ret end
                     a n fx-effect-of let k net needs taint in
                         k 1 == needs 0 >= and if needs needs net + else -1 0 end
@@ -960,8 +961,8 @@ word nr-value
         o.kind@ 3 != if 0 0 0 ret end
         o "dup" kw-named? o "over" kw-named? or if "" 1 ret end
         o.a@ o.n@ let a n in
-            n 5 > if a 5 "__wl_" s= else 0 end
-            if 1 else a n nr-global? end if
+            n 5 > and-if a 5 "__wl_" s= end
+            or-if a n nr-global? end if
                 o hi < if o LogOp.size + "@" kw-named? if a n 2 ret end end
                 0 0 0 ret
             end
@@ -992,9 +993,9 @@ word nr-tests?
             lo k LogOp.size * + let o:LogOp in
                 hi o - LogOp.size / 1 + match
                     [0] => isor not
-                    [1] => isor if o "not" kw-named? else 0 end
+                    [1] => isor and-if o "not" kw-named? end
                     [2] =>
-                        o.kind@ 1 == o.a@ 0 == and if hi isor if "==" else "!=" end kw-named? else 0 end
+                        o.kind@ 1 == o.a@ 0 == and and-if hi isor if "==" else "!=" end kw-named? end
                     [_] => 0
                 end
             end
@@ -1009,8 +1010,8 @@ word nr-reads?
     let o:LogOp hi in
         while o hi <= do
             o.kind@ 1 == if
-                o hi < if o LogOp.size + "+" kw-named? else 0 end not if 0 ret end
-                o LogOp.size 2 * + o!
+                o hi < and-if o LogOp.size + "+" kw-named? end not if 0 ret end
+                LogOp.size 2 * o+!
             elif o.kind@ 3 == if
                 o.a@ o.n@ let a n in
                     a n match
@@ -1020,7 +1021,7 @@ word nr-reads?
                     a n sw-read dup SW-GET == over SW-ELEM-GET == or if drop 1 ret end
                     # (a field's address: what follows may read there)
                     SW-ADDR == not if 0 ret end
-                    o LogOp.size + o!
+                    LogOp.size o+!
                 end
             else 0 ret end
         end
@@ -1040,7 +1041,7 @@ word nr-pair
                         o k LogOp.size * + rhi nr-reads? if tlo thi a n isor nr-tests? if o ret end end
                     end
                 end
-                o LogOp.size + o!
+                LogOp.size o+!
             end
         end
         0
@@ -1074,13 +1075,13 @@ word nr-fix
         al nr-token let ta tn in
             tn 0 == if ret end
             al.kind@ 3 == if
-                al.n@ tn == if ta tn al.a@ tn s= else 0 end
+                al.n@ tn == and-if ta tn al.a@ tn s= end
                 # (a let name's `@`, a field's by its name)
-                al "@" kw-named? al.n@ 1 > if al.a@ al.n@ + 1 - u8@ '@' == else 0 end or or
+                al "@" kw-named? al.n@ 1 > and-if al.a@ al.n@ + 1 - u8@ '@' == end or or
                 not if ret end
             end
             al.line@ al.col@ ta tn cp-count + 0 isor if " or-if" else " and-if" end fix+
-            o LogOp.size - nr-flag? o last < if o LogOp.size + dup LogOp.kind@ 4 == swap nr-flag-in? or else 0 end or
+            o LogOp.size - nr-flag? o last < and-if o LogOp.size + dup LogOp.kind@ 4 == swap nr-flag-in? or end or
             let sure in
                 sure not if fix-guess! end
                 o.line@ o.col@ isor if 2 else 3 end "end" sure fix-as+
@@ -1153,7 +1154,7 @@ word nr-tell
             else
                 # (the variable of `p.next@`, of `head@`)
                 0 let k in
-                    while k tn < if ta k + u8@ dup '.' != swap '@' != and else 0 end do k 1 + k! end
+                    while k tn < and-if ta k + u8@ dup '.' != swap '@' != and end do 1 k+! end
                     '`' tb-byte ta k tb-append '`' tb-byte
                 end
             end

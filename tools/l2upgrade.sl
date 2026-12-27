@@ -20,6 +20,8 @@ import fs.sl
 import process.sl
 import errno.sl
 import termios.sl
+import short_circuit.sl
+import is.sl
 
 #usage [*] -> [*, addr | len]
 word usage
@@ -72,7 +74,7 @@ word record-line
             ls strlist_len for i in
                 ls i strlist_get
                 let a n in
-                    a n na nn starts_with? n nn > and if a nn + u8@ 32 == else 0 end if a nn + 1 + n nn - 1 - trim ret end
+                    a n na nn starts_with? n nn > and and-if a nn + u8@ 32 == end if a nn + 1 + n nn - 1 - trim ret end
                 end
             end
         end
@@ -185,7 +187,7 @@ word target
             t tn has-commit? not if "the repository has no " t tn str_cat fail end
         else
             "origin/" g_branch @ g_branchn @ str_cat tn! t!
-            g_branchn @ if t tn has-commit? else 0 end not if
+            g_branchn @ and-if t tn has-commit? end not if
                 g_branchn @ if "the repository has no branch " g_branch @ g_branchn @ str_cat " any more: its main one is taken" str_cat puts end
                 "" g_branchn! g_branch!
                 "origin/HEAD" tn! t!
@@ -329,7 +331,7 @@ word swap-with
                 let a an b bn in
                     a an b bn exchange res!
                     res if "cannot put " a an str_cat " in place: " str_cat res neg strerror str_cat badn! bad! break end
-                    done 1 + done!
+                    1 done+!
                 end
             end
             badn if
@@ -476,7 +478,7 @@ word agreed?
     0 isatty not if "there is no terminal to ask on: --yes installs it" fail end
     "Build and install it? [y/N] " write_buf
     16 alloc let b in
-        0 b 16 syscall.read 0 > if b u8@ 32 bor 121 == else 0 end
+        0 b 16 syscall.read 0 > and-if b u8@ 32 bor 121 == end
         b 16 free
     end
 end
@@ -523,13 +525,13 @@ word main
                 a n "--check" streq if 1 check!
                 elif a n "--rollback" streq if 1 back!
                 elif a n "--force" streq if 1 force!
-                elif a n "--yes" streq a n "-y" streq or if 1 yes!
-                elif a n "--to" streq if i value-of tn! t! i 1 + i!
-                elif a n "--from" streq if i value-of un! u! i 1 + i!
-                elif a n "--help" streq a n "-h" streq or if usage puts 0 ret
+                elif a n is? ["--yes" | "-y"] if 1 yes!
+                elif a n "--to" streq if i value-of tn! t! 1 i+!
+                elif a n "--from" streq if i value-of un! u! 1 i+!
+                elif a n is? ["--help" | "-h"] if usage puts 0 ret
                 else "l2 upgrade: unknown argument " a n str_cat " (l2 upgrade --help)" str_cat eputs 2 ret end
             end
-            i 1 + i!
+            1 i+!
         end
         set-install
         back if rollback 0 ret end

@@ -99,7 +99,7 @@ word fuzz_run
                 a mux_client_start b mux_client_start
                 120 for step in
                     step g_step!
-                    m.now@ 100 any 1000000 * + m.now!
+                    100 any 1000000 * m.now+!
                     m.sessions@ da_len 0 == if m 0 as MuxClient "new-session -d" mux_run end
                     a.s@ 0 == if a m 0 mux_session_at mux_show end
                     b.s@ 0 == if b m m.sessions@ da_len 1 - mux_session_at mux_show end

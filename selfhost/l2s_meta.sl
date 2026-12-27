@@ -12,6 +12,7 @@
 # Without a subscriber (and without --events-stream) each is one look at
 # the subscriptions.
 
+import short_circuit.sl
 global pg-comes     # program-parsed is to run at the input's end
 global pg-phase     # the phase whose event is published (0: none, 1 parsed, 2 checked, 3 emitted, 4 built)
 global pg-srcs      # the source added in this round (a list of AddedSources; 0: none)
@@ -45,11 +46,11 @@ end
 # The file of the added source shown by that name (0: none).
 word pg-file-named
     let a n in
-        n 10 > if a 10 "<added by " s= else 0 end not if 0 ret end
+        n 10 > and-if a 10 "<added by " s= end not if 0 ret end
         nfiles @ for
             nfiles @ r@ - files entry
             let f:File in
-                f pg-added if f.path@ f.path_len@ a n s= else 0 end if f ret end
+                f pg-added and-if f.path@ f.path_len@ a n s= end if f ret end
             end
         end
         0
@@ -62,13 +63,13 @@ word pg-source-line
     swap dup File.start@ swap File.end@
     let ln p e in
         ln 1 - for
-            while p e < if p u8@ '\n' != else 0 end do p 1 + p! end
+            while p e < and-if p u8@ '\n' != end do 1 p+! end
             p e >= if 0 0 0 ret end
-            p 1 + p!
+            1 p+!
         end
         0
         let k in
-            while p k + e < if p k + u8@ '\n' != else 0 end do k 1 + k! end
+            while p k + e < and-if p k + u8@ '\n' != end do 1 k+! end
             p k 1
         end
     end
@@ -102,11 +103,11 @@ word pg-notes
         end
     end
     ev-sb @ 0 == pg-phase @ 0 == or if ret end
-    ev-cnn @ 8 > if ev-cna @ 8 "program." s= else 0 end not if ret end
+    ev-cnn @ 8 > and-if ev-cna @ 8 "program." s= end not if ret end
     ev-sb @ Subscription.handler@ str-text find-name ct-tb-n @
     let h s in
         "event handler '" tb-append ev-sb @ Subscription.handler@ str-text fx-source-name tb-append "'" tb-append
-        h if h lw-rec Def.file@ else 0 end if
+        h and-if h lw-rec Def.file@ end if
             " (" tb-append h lw-rec Def.file@ h lw-rec Def.line@ pg-place ")" tb-append
         end
         " failed in " tb-append ev-cna @ ev-cnn @ tb-append
@@ -154,7 +155,7 @@ word pg-read
             k 1 > if " #" tb-append k tb-dec end
             ">" tb-append
             ct-tb s + ct-tb-n @ s - pg-file-named 0 == if break end
-            k 1 + k!
+            1 k+!
         again
         s tb-take
         r nfiles @ files entry AddedSource.read!
@@ -220,7 +221,7 @@ word pg-new-defs
         while i nwords @ < do
             dict i Entry.[]
             let e:Entry in e pg-def? if l 11 e list-push end end
-            i 1 + i!
+            1 i+!
         end
         l
     end
@@ -268,7 +269,7 @@ word program-parsed
                 l if
                     0
                     let i in
-                        while i l.count@ < do l i list-at Value.payload@ pg-read i 1 + i! end
+                        while i l.count@ < do l i list-at Value.payload@ pg-read 1 i+! end
                     end
                 end
             end
@@ -276,7 +277,7 @@ word program-parsed
             ct-pend-n @ if "" compile-late end
             compile-tail
             dg-errs @ 0 > if break end
-            round 1 + round!
+            1 round+!
         again
     end
     ltok-file swap ! ltok-line swap ! ltok-len swap ! ltok swap !
@@ -401,7 +402,7 @@ word program-checks
             pg-reread
             dg-errs @ 0 > if dg-finish end
             check-untell stack-checks
-            round 1 + round!
+            1 round+!
         again
     end
 end
@@ -459,7 +460,7 @@ word program-emitted
     let pl n in
         nwords @ for
             dict nwords @ r@ - Entry.[]
-            dup pg-def? if Entry.label@ 0 >= if n 1 + n! end else drop end
+            dup pg-def? if Entry.label@ 0 >= if 1 n+! end else drop end
         end
         pl "words" 0 n map-sput
         pl "bytes" 0 on @ map-sput
@@ -575,15 +576,15 @@ word pm-note-made
         let w in
             w if e w pm-note-word ret end
         end
-        gen-at GenAt.at@ if tok @ gen-at GenAt.start@ >= tok @ gen-at GenAt.end@ < and else 0 end if
+        gen-at GenAt.at@ and-if tok @ gen-at GenAt.start@ >= tok @ gen-at GenAt.end@ < and end if
             gen-at GenAt.at@ in-cimp? if ret end
             # (struct, cstruct or cunion: the word before the name)
             gen-at GenAt.at@ 1 -
             let q in
-                while q u8@ c-space? do q 1 - q! end
+                while q u8@ c-space? do -1 q+! end
                 q 1 +
                 let qe in
-                    while q 1 - u8@ dup 0 != swap c-space? not and do q 1 - q! end
+                    while q 1 - u8@ dup 0 != swap c-space? not and do -1 q+! end
                     e q qe q - gen-at GenAt.file@ gen-at GenAt.line@ q col-of pm-note-add
                 end
             end
@@ -686,7 +687,7 @@ word pm-callees
             to from - for i in
                 from i + pm-cidx pm-cell @ pm-to pm-cell @
                 let c in
-                    c 0 >= if c pm-mark pm-cell @ pm-walk @ != else 0 end if
+                    c 0 >= and-if c pm-mark pm-cell @ pm-walk @ != end if
                         c pm-mark pm-cell pm-walk @ !
                         l 11 c pm-entry list-push
                     end
@@ -709,7 +710,7 @@ word pm-callers
             to from - for i in
                 cl-tab from i + pm-bidx pm-cell @ CallSite.[] CallSite.by@ -2 band as Entry
                 let c:Entry in
-                    c pg-def? if c pm-num pm-mark pm-cell @ pm-walk @ != else 0 end if
+                    c pg-def? and-if c pm-num pm-mark pm-cell @ pm-walk @ != end if
                         c pm-num pm-mark pm-cell pm-walk @ !
                         l 11 c list-push
                     end
@@ -840,9 +841,9 @@ word pm-defs
                 b a - for k in
                     a k + &idx pm-cell @ a k +
                     let x j in
-                        while j a > if x j 1 - &idx pm-cell @ pm-line< else 0 end do
+                        while j a > and-if x j 1 - &idx pm-cell @ pm-line< end do
                             j &idx pm-cell j 1 - &idx pm-cell @ !
-                            j 1 - j!
+                            -1 j+!
                         end
                         j &idx pm-cell x !
                     end
@@ -932,7 +933,7 @@ word pm-const
             e.kind@ 1 == if e.body@ e.body_n@ text-value ret end
             e lw-rec dup Def.ops@ swap Def.ops_end@
             let o:LogOp oe in
-                oe o - 48 == if o.kind@ 1 == else 0 end if o.a@ 1 else 0 0 end
+                oe o - 48 == and-if o.kind@ 1 == end if o.a@ 1 else 0 0 end
             end
         end
     end
@@ -1320,7 +1321,7 @@ word b-plugin-arg plg-arg @ if 1 plg-arg @ else 7 0 end cpush end
 word plg-is-path?
     let a n in
         a n '/' index_of_byte 0 >= if 1 ret end
-        n 3 > if a n + 3 - 3 ".sl" s= else 0 end
+        n 3 > and-if a n + 3 - 3 ".sl" s= end
     end
 end
 
@@ -1331,7 +1332,7 @@ word plg-stem
         a n dir-length
         let d in
             a d + n d -
-            let b m in b m 3 > if b m + 3 - 3 ".sl" s= else 0 end if m 3 - else m end end
+            let b m in b m 3 > and-if b m + 3 - 3 ".sl" s= end if m 3 - else m end end
         end
     end
 end
@@ -1364,7 +1365,7 @@ global plg-bestd
 word plg-try
     let a n in
         # (a directory without its /)
-        n 0 > if a n + 1 - u8@ '/' != else 0 end if
+        n 0 > and-if a n + 1 - u8@ '/' != end if
             ct-tb-n @
             let s in a n tb-append '/' tb-byte s tb-take str-text end
         else a n end
@@ -1399,7 +1400,7 @@ word plg-see
             l @ for
                 l @ r@ - l swap list-at Value.payload@ str-text
                 let a n in
-                    n 3 > if a n + 3 - 3 ".sl" s= else 0 end if
+                    n 3 > and-if a n + 3 - 3 ".sl" s= end if
                         plg-tok @ str-text a n 3 - plg-bestd @ 1 - osa
                         let d in
                             d plg-bestd @ < if plg-bestd d ! plg-best a n 3 - ct-str ! end
@@ -1501,7 +1502,7 @@ end
 # The plugin NAME[=ARG] loaded.
 word plg-one
     let a n in
-        n 1 > if a u8@ ':' == else 0 end if a 1 + a! n 1 - n! plg-own 1 ! end
+        n 1 > and-if a u8@ ':' == end if 1 a+! -1 n+! plg-own 1 ! end
         a n '=' index_of_byte
         let k in
             plg-arg k 0 < if 0 else a k + 1 + n k - 1 - ct-str end !
@@ -1611,7 +1612,7 @@ word b-program-point-code
     "ct-program-point-code" code-hook-check
     cpop "ct-program-point-code" cpop-string-for ct-tb-n @
     let k size code s in
-        k 0 != if 1 else size 0 < size 4096 > or end if
+        k 0 != or-if size 0 < size 4096 > or end if
             "[ct-argument-invalid] ct-program-point-code: the room of a point is 0 to 4096 bytes" fail-tok
         end
         plg-on @ not if
@@ -1625,9 +1626,9 @@ word b-program-point-code
             while n 0 > do
                 a n '\n' index_of_byte dup 0 < if drop n end
                 let m in
-                    0 while dup m < if dup a + u8@ 32 == else 0 end do 1 + end
+                    0 while dup m < and-if dup a + u8@ 32 == end do 1 + end
                     let sp in sp m < if "    " tb-append a sp + m sp - tb-append '\n' tb-byte end end
-                    a m + 1 + a! n m - 1 - n!
+                    m 1 + a+! n m - 1 - n!
                 end
             end
         end
@@ -1645,7 +1646,7 @@ word b-program-point-blocks "ct-program-point-blocks" code-hook-check 1 pt-block
 # ct-program-points [*] -> [* | text]: the points of the words the program
 # reaches, by number: "PATH\tLINE\tWORD\n" each.
 word b-program-points
-    opt-cov @ if pg-phase @ 2 > else 0 end not if
+    opt-cov @ and-if pg-phase @ 2 > end not if
         "[ct-argument-invalid] ct-program-points: the points are known in a program.emitted or program.built handler, with ct-program-point-code" fail-tok
     end
     cov-number
@@ -1680,7 +1681,7 @@ word b-file-write
                 while n 0 > do
                     fd a n syscall.write r!
                     r 0 <= if r 0 == if -5 r! end break end
-                    a r + a! n r - n!
+                    r a+! n r - n!
                 end
                 fd syscall.close drop
                 r 0 min cpush-int
@@ -1726,9 +1727,9 @@ word meta-given
                 a n "--metaprogram" s= if
                     i 1 + argc < if argv i 1 + 8 * + @ i else 0 0 end ret
                 end
-                a n value-option-c? if i 1 + i! end
+                a n value-option-c? if 1 i+! end
             end
-            i 1 + i!
+            1 i+!
         end
         0 0
     end
@@ -1745,7 +1746,7 @@ word meta-begin
         let k in
             while i k + argc < do
                 argv i 8 * + argv i k + 8 * + @ !
-                i 1 + i!
+                1 i+!
             end
             argc k - keep-args
         end
@@ -1809,7 +1810,7 @@ word bn-tokens
         l &bn-kept bn-each-token not if 0 ret end
         # (from after `word NAME` to before `end`)
         0
-        while dup l.count@ < if l over bn-text "word" s= not else 0 end do 1 + end
+        while dup l.count@ < and-if l over bn-text "word" s= not end do 1 + end
         2 + l.count@ 1 - 0 max l bn-slice
     end
 end
@@ -1861,7 +1862,7 @@ word bn-slice
     let a b l r in
         while a b < do
             r l a list-at val@ list-push
-            a 1 + a!
+            1 a+!
         end
         r
     end
@@ -1886,7 +1887,7 @@ word bn-clause?
     0 "[" bn-is? not if 0 ret end
     1
     let k in
-        while k "]" bn-is? not bn-i @ k + bn-l @ @ < and do k 1 + k! end
+        while k "]" bn-is? not bn-i @ k + bn-l @ @ < and do 1 k+! end
         k 1 + "=>" bn-is?
     end
 end
@@ -1918,12 +1919,12 @@ end
 word bn-seq
     list-make
     let c l in
-        while bn-i @ bn-l @ @ < if
+        while bn-i @ bn-l @ @ < and-if
             bn-closer?
             c 1 == if bn-clause? or end
             c 2 == if 0 "if" bn-is? or end
             not
-        else 0 end do
+        end do
             l 8 bn-node list-push
         end
         l
@@ -1960,7 +1961,7 @@ end
 word bn-names
     list-make
     let m l in
-        while bn-i @ bn-l @ @ < if 0 "in" bn-is? not else 0 end do
+        while bn-i @ bn-l @ @ < and-if 0 "in" bn-is? not end do
             0 bn-peek
             let a n in
                 # (NAME:KIND)
@@ -2030,7 +2031,7 @@ end
 word bn-flat
     list-make
     let m a n l in
-        while bn-i @ bn-l @ @ < if 0 a n bn-is? not else 0 end do
+        while bn-i @ bn-l @ @ < and-if 0 a n bn-is? not end do
             a u8@ '`' == if l 8 bn-next "token" bn-new list-push else l 8 bn-node list-push end
         end
         m "children" 2 l map-sput
@@ -2086,10 +2087,10 @@ word bn-leaf
             parse-float nip if t "float" bn-new ret end
         end
         a n bn-local? if t "local" bn-new dup "name" 1 a n ct-str map-sput ret end
-        n 1 > if a n + 1 - u8@ '!' == a n 1 - bn-local? and else 0 end if
+        n 1 > and-if a n + 1 - u8@ '!' == a n 1 - bn-local? and end if
             t "local" bn-new dup "name" 1 a n 1 - ct-str map-sput dup "set" 0 1 map-sput ret
         end
-        local-add? if a n 2 - bn-local? else 0 end if
+        local-add? and-if a n 2 - bn-local? end if
             t "local" bn-new dup "name" 1 a n 2 - ct-str map-sput dup "set" 0 1 map-sput dup "add" 0 1 map-sput ret
         end
         a u8@ '&' == n 1 > and if
@@ -2102,14 +2103,14 @@ word bn-leaf
         let m e in
             tok a ! tok-len n !
             block-opener?
-            e if e macro-entry? e Entry.flags@ 1 band or else 0 end
+            e and-if e macro-entry? e Entry.flags@ 1 band or end
             let opens mac in
                 mac opens or if
                     m "op" 1 opens if "block" else "macro" end ct-str map-sput
                 end
                 opens if m bn-children m bn-close end
             end
-            e if e 32 + @ 1 == else 0 end if m "op" 1 "const" ct-str map-sput end
+            e and-if e 32 + @ 1 == end if m "op" 1 "const" ct-str map-sput end
             m
         end
     end
@@ -2196,7 +2197,7 @@ word bn-op
                 # (a number of a compile-time body is logged as text)
                 o.kind@ 1 == if m "data" 0 o.a@ map-sput end
             end
-            k 1 + k!
+            1 k+!
         end
     end
 end
@@ -2206,7 +2207,7 @@ end
 word bn-ops
     list-make
     let p q l in
-        while p q < do l p bn-op p LogOp.size + p! end
+        while p q < do l p bn-op LogOp.size p+! end
         l
     end
 end
@@ -2314,7 +2315,7 @@ word lint-ask-all
             a n ' ' index_of_byte dup 0 < if drop n end
             let k in
                 a k lint-ask
-                a k + 1 + a! n k - 1 - n!
+                k 1 + a+! n k - 1 - n!
             end
         end
     end
@@ -2380,7 +2381,7 @@ word span-of
             l 0 == e 0 == and if 0 ret end
             l if
                 l.count@ for i in
-                    l i list-at let v:Value in v.kind@ 8 == if v.payload@ "file" map-lookup 2drop 1 == else 0 end end
+                    l i list-at let v:Value in v.kind@ 8 == and-if v.payload@ "file" map-lookup 2drop 1 == end end
                     not if "[ct-argument-invalid] ct-lint-warn: a related place is a map with file, line and column" fail-tok end
                 end
             end
@@ -2399,7 +2400,7 @@ word span-note
     ct-tb-n @
     let sp:LintSpan f s in
         sp.related@ let l:List in
-            l if l.count@ else 0 end 0 == if ret end
+            l and-if l.count@ end 0 == if ret end
             "also at " tb-append
             l.count@ for i in
                 i if ", " tb-append end
@@ -2517,9 +2518,9 @@ word lint-tell
         l @ for i in
             l i list-at Value.payload@ i
             let r j in
-                while j 0 > if r l j 1 - list-at Value.payload@ lint-before? else 0 end do
+                while j 0 > and-if r l j 1 - list-at Value.payload@ lint-before? end do
                     l j list-at l j 1 - list-at Value.payload@ Value.payload!
-                    j 1 - j!
+                    -1 j+!
                 end
                 l j list-at r Value.payload!
             end
@@ -2535,7 +2536,7 @@ word lint-tell
                         x.text@ hfree
                     end
                 end
-                r.span@ if opt-dfmt @ 0 == else 0 end if r.span@ r.file@ span-note end
+                r.span@ and-if opt-dfmt @ 0 == end if r.span@ r.file@ span-note end
                 r.name@ r.name_len@ r.msg@ r.msg_len@ r.file@ r.line@ r.col@ r.len@ lint-report
             end
         end
@@ -2556,7 +2557,7 @@ word lint-program-defs
             let e:Entry in
                 e.before@ 0 == if e.name@ e.name_len@ find-name else 0 end
                 let s in
-                    s if s lint-own? else 0 end if s lw-rec Def.file@ pm-file-num plg-files @ >= else 0 end if
+                    s and-if s lint-own? end and-if s lw-rec Def.file@ pm-file-num plg-files @ >= end if
                         l 11 s list-push
                     end
                 end
@@ -2617,7 +2618,7 @@ word place-token
             # (a column counts characters)
             while k 0 > n 0 > and do
                 a utf8-len n min a over + a! n swap - n!
-                k 1 - k!
+                -1 k+!
             end
             a
             n 0 == if 0 ret end
@@ -2626,14 +2627,14 @@ word place-token
                 let q in
                     a 1
                     let i in
-                        while i n < if a i + u8@ q != else 0 end do a i + u8@ '\\' == if 2 else 1 end i + i! end
+                        while i n < and-if a i + u8@ q != end do a i + u8@ '\\' == if 2 else 1 end i+! end
                         i 1 + n min
                     end
                 end
             else
                 drop 0
                 let i in
-                    while i n < if a i + u8@ dup 33 < swap alias-sep? or not else 0 end do i 1 + i! end
+                    while i n < and-if a i + u8@ dup 33 < swap alias-sep? or not end do 1 i+! end
                     a i 1 max
                 end
             end
@@ -2777,7 +2778,7 @@ end
 word token-words-counted
     let m:Map a k in
         a u8@ dup '"' == over '\'' == or swap '`' == or if ret end
-        a u8@ '&' == k 1 > and if a 1 + a! k 1 - k! end
+        a u8@ '&' == k 1 > and if 1 a+! -1 k+! end
         m a k word-counted
         a 1 + k 1 - ':' index_of_byte
         let i in
@@ -2794,17 +2795,17 @@ word body-words-counted
             p u8@
             let c in
                 c ';' == if
-                    while p e < if p u8@ '\n' != else 0 end do p 1 + p! end
+                    while p e < and-if p u8@ '\n' != end do 1 p+! end
                 elif c '\'' == c '"' == or c '`' == or if
-                    p 1 + p!
-                    while p e < if p u8@ c != p u8@ '\n' != and else 0 end do p 1 + p! end
-                    p 1 + p!
+                    1 p+!
+                    while p e < and-if p u8@ c != p u8@ '\n' != and end do 1 p+! end
+                    1 p+!
                 elif c asm-gap? if
-                    p 1 + p!
+                    1 p+!
                 else
                     p
                     let from in
-                        while p e < if p u8@ asm-gap? not else 0 end do p 1 + p! end
+                        while p e < and-if p u8@ asm-gap? not end do 1 p+! end
                         m from p from - word-counted
                     end
                 end
@@ -2848,9 +2849,9 @@ end
 # The operation (0: past the last) is what the pattern's name says.
 word op-named?
     let o:LogOp a n in
-        n 1 > if a u8@ '%' == else 0 end if a 1 + n 1 - op-kind-is? else -1 end
+        n 1 > and-if a u8@ '%' == end if a 1 + n 1 - op-kind-is? else -1 end
         dup 0 >= if o swap op-of? ret end drop
-        o if o.kind@ 3 == else 0 end if o.a@ o.n@ a n s= else 0 end
+        o and-if o.kind@ 3 == end and-if o.a@ o.n@ a n s= end
     end
 end
 
@@ -2878,7 +2879,7 @@ word op-of?
             b 0x400000 band if o.a@ o.n@ exit-word? ret end
             0 ret
         end
-        o.kind@ 20 < if 1 o.kind@ shl b band 0 != else 0 end
+        o.kind@ 20 < and-if 1 o.kind@ shl b band 0 != end
     end
 end
 
@@ -2890,7 +2891,7 @@ word op-one-of?
             a n '|' index_of_byte dup 0 <= if drop n end
             let k in
                 o a k op-named? if 1 ret end
-                a k + 1 + a! n k - 1 - n!
+                k 1 + a+! n k - 1 - n!
             end
         end
         0
@@ -2907,10 +2908,10 @@ word ops-match?
             let k in
                 k 0 > if
                     o e < if o else 0 end a k op-one-of? not if 0 ret end
-                    o e < if c 1 + c! end
-                    o LogOp.size + o!
+                    o e < if 1 c+! end
+                    LogOp.size o+!
                 end
-                a k + 1 + a! n k - 1 - n!
+                k 1 + a+! n k - 1 - n!
             end
         end
         c
@@ -2946,7 +2947,7 @@ word b-find-ops
                             end
                         end
                     end
-                    p LogOp.size + p!
+                    LogOp.size p+!
                 end
             end
         end
@@ -2974,7 +2975,7 @@ end
 # ct-type-last [*] -> [* | name]: the type read last in the file being read
 # (nil: the last one is in another, or there is none).
 word b-type-last
-    ty-last @ if ty-last-f @ file @ == else 0 end if 1 ty-last @ ty-last-n @ ct-str else 7 0 end cpush
+    ty-last @ and-if ty-last-f @ file @ == end if 1 ty-last @ ty-last-n @ ct-str else 7 0 end cpush
 end
 
 #b-program-events? [*] -> [*]
@@ -3069,7 +3070,7 @@ word rpt-token
             r.body@ 0 < r.count@ r.body@ < or if 0 else tok @ tok-len @ rpt-hash end t.hash!
             tok @ t.place! tok-len @ t.len! tok-line @ t.line! rpt-shape t.shape! r.def@ t.def!
         end
-        r.count@ 1 + r.count!
+        1 r.count+!
     end
 end
 
@@ -3091,7 +3092,7 @@ word rpt-link
                 x 0 == if 0 h! 0 run! continue end
                 h 0x5851f42d4c957f2d * x + h!
                 run r.n@ >= if h r i r.n@ - rpt-at top * - h! end
-                run 1 + run!
+                1 run+!
             end
             run r.n@ < if continue end
             i r.n@ - 1 +
@@ -3132,7 +3133,7 @@ word rpt-groups
                     ps i RepeatPlace.at! 1
                     let k in
                         while next 0 > do
-                            ps k RepeatPlace.[] next RepeatPlace.at! k 1 + k!
+                            ps k RepeatPlace.[] next RepeatPlace.at! 1 k+!
                             r.tokens@ next RepeatToken.[]
                             let t:RepeatToken in t.next@ next! -1 t.next! end
                         end
@@ -3162,8 +3163,8 @@ end
 word rpt-grow
     let r:RepeatScan ps n len told in
         # (what is before them all too: found from there)
-        ps RepeatPlace.at@ if r ps n -1 rpt-same-at else 0 end if ret end
-        while r ps n len rpt-same-at do len 1 + len! end
+        ps RepeatPlace.at@ and-if r ps n -1 rpt-same-at end if ret end
+        while r ps n len rpt-same-at do 1 len+! end
         ps n len rpt-apart n!
         n 2 < if ret end
         r ps n len told rpt-told
@@ -3176,7 +3177,7 @@ word rpt-grow
                 let p:RepeatPlace j in
                     p.key@
                     let key in
-                        while j n < if ps j RepeatPlace.[] RepeatPlace.key@ key == else 0 end do j 1 + j! end
+                        while j n < and-if ps j RepeatPlace.[] RepeatPlace.key@ key == end do 1 j+! end
                         key j i - 1 > and if r p j i - len 1 + len rpt-grow end
                     end
                     j i!
@@ -3199,7 +3200,7 @@ word rpt-apart
             let at in
                 at stop >= if
                     ps kept RepeatPlace.[] at RepeatPlace.at!
-                    kept 1 + kept! at len + stop!
+                    1 kept+! at len + stop!
                 end
             end
         end
@@ -3217,7 +3218,7 @@ word rpt-run
     let r:RepeatScan a b in
         a 0 < b a - r.n@ < or if ret end
         r.runs@ r.nruns@ 16 * + let p in p a ! p 8 + b ! end
-        r.nruns@ 1 + r.nruns!
+        1 r.nruns+!
     end
 end
 
@@ -3241,12 +3242,12 @@ word rpt-step
                 [0] => v.from@ 0 >= if i 1 + v.to! end
                 [3] =>
                     r.depth@ 0 == if r v.from@ v.to@ rpt-run r i 1 + rpt-restart ret end
-                    r.depth@ 1 - r.depth!
+                    -1 r.depth+!
                     r rpt-level i 1 + RepeatLevel.to!
                 [4] => r v.from@ v.to@ rpt-run r i 1 + rpt-restart
                 [6] => r i 1 + rpt-restart
                 [_] =>
-                    r.depth@ 1 + r.depth!
+                    1 r.depth+!
                     r rpt-level k RepeatLevel.shape!
                     r i 1 + rpt-restart
                     k 2 == if r rpt-level -1 RepeatLevel.from! end
@@ -3271,7 +3272,7 @@ word rpt-told
             r.nruns@ for i in
                 r.runs@ i 16 * + dup @ swap 8 + @
                 let a b in
-                    b from - told > if r a b rpt-inside? not else 0 end if r ps n a from - b from - rpt-repeat end
+                    b from - told > and-if r a b rpt-inside? not end if r ps n a from - b from - rpt-repeat end
                 end
             end
         end
@@ -3338,7 +3339,7 @@ word b-def-repeats
             defs i list-at Value.payload@ Entry.ct@
             let c in
                 # (a token has a byte at least)
-                c if c CtBody.until@ defs i list-at Value.payload@ Entry.name@ - 0 max 64 + room + room! end
+                c if c CtBody.until@ defs i list-at Value.payload@ Entry.name@ - 0 max 64 + room+! end
             end
         end
         n r.n! 0 r.count! list-make r.out!
@@ -3404,7 +3405,7 @@ word ops-between
                     p 0 == if o p! end
                     o LogOp.size + q!
                 end
-                o LogOp.size + o!
+                LogOp.size o+!
             end
         end
         p q p - LogOp.size /

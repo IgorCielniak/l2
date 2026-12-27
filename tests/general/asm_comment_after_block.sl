@@ -10,7 +10,7 @@ word walk
     0
     let n s in
         while n 0 != do
-            s n + s! n 1 - n!
+            n s+! -1 n+!
         end
         s
     end

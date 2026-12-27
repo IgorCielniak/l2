@@ -37,6 +37,7 @@ import fs.sl
 import smap.sl
 import ./l2source.sl
 import ./l2fmt.sl
+import short_circuit.sl
 
 const LRW_TOKEN 0       # a token as it is
 const LRW_HOLE 1        # $x
@@ -218,10 +219,10 @@ word __lrw_read
                                     end
                                 end
                                 kind LK_PUNCT == if
-                                    t u8@ dup '(' == swap '[' == or if par 1 + par! end
-                                    t u8@ dup ')' == swap ']' == or if par 1 - par! end
+                                    t u8@ dup '(' == swap '[' == or if 1 par+! end
+                                    t u8@ dup ')' == swap ']' == or if -1 par+! end
                                 end
-                                kind LK_WORD == if named not t tn __lrw_defines? and else 0 end named!
+                                kind LK_WORD == and-if named not t tn __lrw_defines? and end named!
                                 # (match's => opens its clause)
                                 t tn "=>" streq if flags __LRW_PARTS bor flags! end
                             end
@@ -258,7 +259,7 @@ end
 word __lrw_name_len
     let a n in
         0
-        while dup n < if a over + u8@ dup is_alnum? swap '_' == or else 0 end do 1 + end
+        while dup n < and-if a over + u8@ dup is_alnum? swap '_' == or end do 1 + end
     end
 end
 
@@ -280,7 +281,7 @@ word __lrw_hole
                 let u un in r.ar@ u un arena_strdup p.textn! p.text! u un str_free end
                 ret
             end
-            at 1 + tn < if t at 1 + + u8@ '$' == else 0 end
+            at 1 + tn < and-if t at 1 + + u8@ '$' == end
             let many in
                 at 1 + many +
                 let from in
@@ -292,7 +293,7 @@ word __lrw_hole
                         t from + n
                         t from n + + tn from n + -
                         let na nn s sn in
-                            sn 1 > if s u8@ ':' == else 0 end if
+                            sn 1 > and-if s u8@ ':' == end if
                                 s 1 + sn 1 - __lrw_name_len
                                 let kn in
                                     s 1 + kn __lrw_kind? not if
@@ -303,7 +304,7 @@ word __lrw_hole
                                         r t tn "'%s': a hole's kind belongs into the pattern" sprintf __lrw_fail ret
                                     end
                                     s 1 + p.con! kn p.conn!
-                                    s 1 + kn + s! sn 1 - kn - sn!
+                                    1 kn + s+! sn 1 - kn - sn!
                                 end
                             end
                             s p.suf! sn p.sufn!
@@ -360,7 +361,7 @@ word __lrw_parse
                         r ":asm words are not matched" str_copy __lrw_fail break
                     end
                     kind LK_STRING == kind LK_QUOTE == or if
-                        tn 2 < if 1 else t tn + 1 - u8@ t u8@ != end if
+                        tn 2 < or-if t tn + 1 - u8@ t u8@ != end if
                             r t tn "%.30s: its closing quote is missing" sprintf __lrw_fail break
                         end
                     end
@@ -402,7 +403,7 @@ word __lrw_blocks
                         last 0 < if 0 whole! end
                         # (one that closes a block the pattern does not open)
                         last base + i __LRW_BEFORE __lrw_tk == i __LRW_KIND __lrw_tk dup LK_WORD == swap LK_PUNCT == or and
-                        if "end again ; }" i __lrw_text _ll_word_in? if closed 1 + closed! 0 whole! end end
+                        if "end again ; }" i __lrw_text _ll_word_in? if 1 closed+! 0 whole! end end
                         i __LRW_BEFORE __lrw_tk base == i __LRW_PARTS __lrw_flag? and if 0 whole! end
                     end
                 end
@@ -544,7 +545,7 @@ word __lrw_token?
                 kind LK_WORD != tn p.pren@ p.sufn@ + <= or if 0 ret end
                 t tn p.pre@ p.pren@ starts_with? not if 0 ret end
                 t tn p.suf@ p.sufn@ ends_with? not if 0 ret end
-                t p.pren@ + t! tn p.pren@ - p.sufn@ - tn!
+                p.pren@ t+! tn p.pren@ - p.sufn@ - tn!
             end
             kind t tn p.con@ p.conn@ __lrw_is? not if 0 ret end
             p.slot@ 0 < if 1 ret end
@@ -568,7 +569,7 @@ word __lrw_node
         let level in
             i __LRW_AFTER __lrw_tk level < if -1 ret end
             i
-            while dup to < if dup __LRW_AFTER __lrw_tk level > else 0 end do 1 + end
+            while dup to < and-if dup __LRW_AFTER __lrw_tk level > end do 1 + end
             dup to >= if drop -1 else 1 + end
         end
     end
@@ -584,7 +585,7 @@ word __lrw_match
         r.pat@ e da_get e 16 * __lrw_els @ + 0
         let p:LrwPart el:ptr first in
             el i !
-            p.slot@ 0 < if 1 else p.slot@ __lrw_slot @ not end first!
+            p.slot@ 0 < or-if p.slot@ __lrw_slot @ not end first!
             p.kind@ LRW_NODES != if
                 i to >= if -1 ret end
                 p i __lrw_token? not if -1 ret end
@@ -702,9 +703,9 @@ word __lrw_bounds
                                         let c in
                                             c 10 == all not and if break end
                                             c '#' == if
-                                                at __lrw_a @ at + g at - 10 index_of_byte + at!
+                                                __lrw_a @ at + g at - 10 index_of_byte at+!
                                                 at to!
-                                            else at 1 + at! end
+                                            else 1 at+! end
                                         end
                                     end
                                 end
@@ -777,12 +778,12 @@ word __lrw_align
                     while i np < j nq < and do
                         tab i w * j + 8 * + @
                         let v in
-                            v tab i 1 + w * j + 8 * + @ == if i 1 + i! continue end
-                            v tab i w * j + 1 + 8 * + @ == if m.to_p@ j 8 * + -1 ! j 1 + j! continue end
-                            m.to_p@ j 8 * + i ! i 1 + i! j 1 + j!
+                            v tab i 1 + w * j + 8 * + @ == if 1 i+! continue end
+                            v tab i w * j + 1 + 8 * + @ == if m.to_p@ j 8 * + -1 ! 1 j+! continue end
+                            m.to_p@ j 8 * + i ! 1 i+! 1 j+!
                         end
                     end
-                    while j nq < do m.to_p@ j 8 * + -1 ! j 1 + j! end
+                    while j nq < do m.to_p@ j 8 * + -1 ! 1 j+! end
                 end
             end
         end
@@ -804,9 +805,9 @@ end
 word __lrw_indent
     let pos in
         pos
-        while dup 0 > if __lrw_a @ over + 1 - u8@ 10 != else 0 end do 1 - end
+        while dup 0 > and-if __lrw_a @ over + 1 - u8@ 10 != end do 1 - end
         dup
-        while dup pos < if __lrw_a @ over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
+        while dup pos < and-if __lrw_a @ over + u8@ dup 32 == swap 9 == or end do 1 + end
         over - swap __lrw_a @ + swap
     end
 end
@@ -820,7 +821,7 @@ word __lrw_newline let sb pl:LrwPlace in sb 10 strbuf_append_char pl.start@ __lr
 # before it ends in a comment.
 word __lrw_put_gap
     let sb pl:LrwPlace g gn in
-        __lrw_open @ if g gn 10 index_of_byte 0 < else 0 end if sb pl __lrw_newline ret end
+        __lrw_open @ and-if g gn 10 index_of_byte 0 < end if sb pl __lrw_newline ret end
         sb g gn strbuf_append
     end
 end
@@ -859,7 +860,7 @@ word __lrw_before
             let q:LrwPart in
                 q.gap@ q.gapn@ 10 index_of_byte 0 >= if sb pl __lrw_newline ret end
                 # (a hole that matched nothing was between them: a space)
-                q.gapn@ 0 == if m.qs@ j 8 * + @ m.qs@ j 1 - 8 * + @ 1 + != else 0 end if sb pl " " __lrw_put_gap ret end
+                q.gapn@ 0 == and-if m.qs@ j 8 * + @ m.qs@ j 1 - 8 * + @ 1 + != end if sb pl " " __lrw_put_gap ret end
                 sb pl q.gap@ q.gapn@ __lrw_put_gap
             end
         end
@@ -892,7 +893,7 @@ word __lrw_left
         __lrw_open @ if
             # (what comes after it on the line goes on the next)
             pl.end@
-            while dup __lrw_n @ < if __lrw_a @ over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
+            while dup __lrw_n @ < and-if __lrw_a @ over + u8@ dup 32 == swap 9 == or end do 1 + end
             dup __lrw_n @ < if __lrw_a @ swap + u8@ 10 != else drop 0 end if
                 sb pl __lrw_newline drop 0 __lrw_open!
             end
@@ -911,7 +912,7 @@ word __lrw_make
         r.rep@ da_len 8 * 8 + __lrw_new m.qs!
         r.rep@ da_len 8 * 8 + __lrw_new m.to_p!
         r.pat@ da_len for k in
-            pl.els@ k 32 * + dup 8 + @ swap @ > if m.ps@ m.np@ 8 * + k ! m.np@ 1 + m.np! end
+            pl.els@ k 32 * + dup 8 + @ swap @ > if m.ps@ m.np@ 8 * + k ! 1 m.np+! end
         end
         r.rep@ da_len for k in
             r.rep@ k da_get
@@ -920,7 +921,7 @@ word __lrw_make
                     pl.slots@ q.slot@ LrwSlot.size * +
                     let s:LrwSlot in s.to@ s.from@ > end
                 else 1 end
-                if m.qs@ m.nq@ 8 * + k ! m.nq@ 1 + m.nq! end
+                if m.qs@ m.nq@ 8 * + k ! 1 m.nq+! end
             end
         end
         m __lrw_align
@@ -964,13 +965,13 @@ word __lrw_range
     __lrw_r @
     let i to level into:ptr r:Lrw in
         while i to < do
-            i __LRW_NAME __lrw_flag? if i 1 + i! continue end
+            i __LRW_NAME __lrw_flag? if 1 i+! continue end
             # (the first element alone first: most tokens stop there)
             __lrw_slots @ r.names@ strlist_len LrwSlot.size * memzero
             0 i to __lrw_match
             let j in
-                j 0 < if i 1 + i! continue end
-                r.whole@ if i j __lrw_whole? not if i 1 + i! continue end end
+                j 0 < if 1 i+! continue end
+                r.whole@ if i j __lrw_whole? not if 1 i+! continue end end
                 LrwPlace.size __lrw_new
                 let pl:LrwPlace in
                     i pl.from! j pl.to!
@@ -1049,7 +1050,7 @@ word lrw_scan
             0 __lrw_ntk 0 16 da_new __lrw_range da_free
         else
             __lrw_ntk for i in
-                i __LRW_NAME __lrw_flag? if i __lrw_text da dn streq else 0 end if
+                i __LRW_NAME __lrw_flag? and-if i __lrw_text da dn streq end if
                     i 1 - __lrw_ntk __lrw_node
                     let j in j 0 > if i 1 - j 0 16 da_new __lrw_range da_free end end
                 end
@@ -1089,11 +1090,11 @@ end
 # line when nothing else is on it.
 word __lrw_removed
     let sb pos in
-        while pos __lrw_n @ < if __lrw_a @ pos + u8@ dup 32 == swap 9 == or else 0 end do pos 1 + pos! end
+        while pos __lrw_n @ < and-if __lrw_a @ pos + u8@ dup 32 == swap 9 == or end do 1 pos+! end
         pos __lrw_n @ < if __lrw_a @ pos + u8@ 10 == else 1 end
         let last in
             last not if pos ret end
-            while sb strbuf_len if sb strbuf_data sb strbuf_len + 1 - u8@ dup 32 == swap 9 == or else 0 end do
+            while sb strbuf_len and-if sb strbuf_data sb strbuf_len + 1 - u8@ dup 32 == swap 9 == or end do
                 sb sb strbuf_len 1 - strbuf_truncate drop
             end
             sb strbuf_len if sb strbuf_data sb strbuf_len + 1 - u8@ 10 == else 1 end

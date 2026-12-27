@@ -77,7 +77,7 @@ word squares
     let n in
         begin
             n dup * PROD @ MAIN @ fiber_switch drop
-            n 1 + n!
+            1 n+!
         again
     end
 end

@@ -118,6 +118,8 @@ import termios.sl
 import threads.sl
 import diff.sl
 import term.sl
+import short_circuit.sl
+import is.sl
 
 # ===========================================================================
 #  Declarations (compile time)
@@ -1057,7 +1059,7 @@ end
 #__l2t_escw [* | byte:byte] -> [* | width:int]
 # How many characters a byte takes in a quoted string.
 word __l2t_escw
-    dup '"' == over '\\' == or over 10 == or over 9 == or over 13 == or if drop 2 ret end
+    dup is? ['"' | '\\' | 10 | 9 | 13] if drop 2 ret end
     dup 32 < swap 127 == or if 4 else 1 end
 end
 
@@ -1357,7 +1359,7 @@ word __l2t_show_edits
         while dup nops < do
             ops over diff_kind DIFF_SAME == if
                 dup
-                while dup nops < if ops over diff_kind DIFF_SAME == else 0 end do 1 + end
+                while dup nops < and-if ops over diff_kind DIFF_SAME == end do 1 + end
                 let start stop in
                     stop start - L2T_CTX 2 * > if
                         start 0 != if
@@ -1409,8 +1411,8 @@ end
 # newline).
 word __l2t_lines_equal
     let a an b bn in
-        an 0 > if a an + 1 - u8@ 10 == if an 1 - an! end end
-        bn 0 > if b bn + 1 - u8@ 10 == if bn 1 - bn! end end
+        an 0 > if a an + 1 - u8@ 10 == if -1 an+! end end
+        bn 0 > if b bn + 1 - u8@ 10 == if -1 bn+! end end
         a an b bn streq
     end
 end
@@ -1418,7 +1420,7 @@ end
 #__l2t_ends_nl [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # Adds "one" or "none": whether the text ends with a newline.
 word __l2t_ends_nl
-    dup 0 > if 2dup + 1 - u8@ 10 == else 0 end
+    dup 0 > and-if 2dup + 1 - u8@ 10 == end
     if "one" else "none" end __l2t_out
 end
 
@@ -1589,9 +1591,9 @@ word __l2t_capture
     let fn fd m saved in
         m fd syscall.dup2 drop
         # (the fd is put back also when CODE ends the test, which then ends)
-        fd 2 == if 1000 else 1 end __l2t_captures @ + __l2t_captures!
+        fd 2 == if 1000 else 1 end __l2t_captures+!
         fn __l2t_call
-        __l2t_captures @ fd 2 == if 1000 else 1 end - __l2t_captures!
+        fd 2 == if -1000 else -1 end __l2t_captures+!
         saved fd syscall.dup2 drop
         saved syscall.close drop
         if m syscall.close drop __l2t_leave end
@@ -1989,12 +1991,10 @@ word __l2t_try
         __l2t_tries dup @ 1 + !
         __l2t_cand @ __l2t_vals @ __l2t_ngens @ 16 * memcpy 2drop
         __l2t_cand @ i 16 * + dup v0 ! 8 + v1 !
-        __l2t_cand @ __l2t_case_fails if
+        __l2t_cand @ __l2t_case_fails and-if
             __l2t_vals @ __l2t_cand @ __l2t_ngens @ 16 * memcpy 2drop
             __l2t_shrinks dup @ 1 + !
             1
-        else
-            0
         end
     end
 end
@@ -2713,7 +2713,7 @@ word __l2t_opt
     "--show-output" __l2t_is if 1 __l2t_showout! ret end
     "--color" __l2t_is if __l2t_value __l2t_set_color ret end
     "--no-color" __l2t_is if 0 __l2t_color! ret end
-    __l2t_on @ 2 > if __l2t_oa @ __l2t_on @ "-j" starts_with? else 0 end if
+    __l2t_on @ 2 > and-if __l2t_oa @ __l2t_on @ "-j" starts_with? end if
         __l2t_oa @ 2 + __l2t_on @ 2 - __l2t_int __l2t_jobs! ret
     end
     "unknown option " __l2t_bad_arg
@@ -2724,9 +2724,8 @@ end
 # its value.
 word __l2t_valued?
     let a n in
-        a n "--/format" streq a n "-/o" streq or a n "--/output" streq or
-        a n "-/j" streq or a n "--/jobs" streq or a n "--/timeout" streq or
-        a n "--/seed" streq or a n "--/slowest" streq or a n "--/color" streq or
+        a n is? ["--/format" | "-/o" | "--/output" | "-/j" | "--/jobs" | "--/timeout" | "--/seed" |
+            "--/slowest" | "--/color"]
     end
 end
 
@@ -2774,7 +2773,7 @@ word __l2t_split_args
     let a n in
         0 0
         while dup n < do
-            a over + u8@ dup 32 == swap 9 == or if
+            a over + u8@ is? [32 | 9] if
                 2dup < if a 2 pick + over 3 pick - __l2t_av_add end
                 nip dup 1 + swap
             end
@@ -2820,7 +2819,7 @@ end
 
 #__l2t_bad? [* | status:int] -> [* | flag:flag]
 # Whether a result fails the run.
-word __l2t_bad? dup L2T_FAIL == swap L2T_XPASSED == or end
+word __l2t_bad? is? [L2T_FAIL | L2T_XPASSED] end
 
 #__l2t_tag [* | status:int] -> [*, addr:ptr | len:int]
 # A result's tag.
@@ -2897,7 +2896,7 @@ word __l2t_human_one
         __l2t_timing @ if
             "  " __l2t_p 2 __l2t_col "(" __l2t_p c L2tCase.ns@ __l2t_pdur ")" __l2t_p 0 __l2t_col
         end
-        s L2T_SKIPPED == s L2T_XFAILED == or s L2T_TODOED == or if
+        s is? [L2T_SKIPPED | L2T_XFAILED | L2T_TODOED] if
             c L2tCase.reason_len@ 0 > if
                 ": " __l2t_p c L2tCase.reason@ c L2tCase.reason_len@ __l2t_p
             end
@@ -2912,13 +2911,13 @@ word __l2t_tap_one
     let c n in
         c L2tCase.status@
         let s in
-            s L2T_PASS == s L2T_SKIPPED == or if "ok " else "not ok " end __l2t_p
+            s is? [L2T_PASS | L2T_SKIPPED] if "ok " else "not ok " end __l2t_p
             n __l2t_pi " - " __l2t_p c __l2t_pid
             s L2T_SKIPPED == if
                 " # SKIP" __l2t_p
                 c L2tCase.reason_len@ 0 > if " " __l2t_p c L2tCase.reason@ c L2tCase.reason_len@ __l2t_p end
             end
-            s L2T_XFAILED == s L2T_TODOED == or c L2tCase.flags@ L2T_TODO band s L2T_PASS == and or if
+            s is? [L2T_XFAILED | L2T_TODOED] c L2tCase.flags@ L2T_TODO band s L2T_PASS == and or if
                 " # TODO" __l2t_p
                 c L2tCase.reason_len@ 0 > if " " __l2t_p c L2tCase.reason@ c L2tCase.reason_len@ __l2t_p end
             end
@@ -3263,10 +3262,10 @@ word __l2t_junit_end
                     let nt nf ns t_ in
                         0 while dup __l2t_nsel @ < do
                             dup __l2t_casesel dup L2tCase.done@ over first __l2t_same_suite and if
-                                nt 1 + nt!
-                                dup L2tCase.ns@ t_ + t_!
-                                L2tCase.status@ dup __l2t_bad? if nf 1 + nf! end
-                                dup L2T_PASS != swap __l2t_bad? not and if ns 1 + ns! end
+                                1 nt+!
+                                dup L2tCase.ns@ t_+!
+                                L2tCase.status@ dup __l2t_bad? if 1 nf+! end
+                                dup L2T_PASS != swap __l2t_bad? not and if 1 ns+! end
                             else
                                 drop
                             end

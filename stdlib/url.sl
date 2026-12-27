@@ -14,6 +14,8 @@
 import stdlib.sl
 import hma.sl
 import str.sl
+import short_circuit.sl
+import is.sl
 
 # Layout (cells): [0] scheme, [16] user info, [32] host, [48] path,
 # [64] query, [80] fragment (addr len each), [96] port (-1: none).
@@ -72,12 +74,12 @@ word url_free hfree end
 word __url_scheme_len
     let a n in
         n 0 == if 0 ret end
-        a u8@ 32 bor dup 97 >= swap 122 <= and not if 0 ret end
+        a u8@ 32 bor is? [97..122] not if 0 ret end
         1
         while dup n < do
             a over + u8@
             dup 58 == if drop ret end
-            dup 32 bor dup 97 >= swap 122 <= and
+            dup 32 bor is? [97..122]
             over 48 - 10 u< or
             over 43 == or over 45 == or swap 46 == or
             not if drop 0 ret end
@@ -99,10 +101,10 @@ word url_parse
             a n __url_scheme_len
             dup if url 0 a 3 pick __url_set 1 + i! else drop end
             # the authority: after //, up to / ? or #
-            i 2 + n <= if a i + u8@ 47 == a i + 1 + u8@ 47 == and else 0 end if
+            i 2 + n <= and-if a i + u8@ 47 == a i + 1 + u8@ 47 == and end if
                 &i 2 +!
                 i
-                while dup n < if a over + u8@ dup 47 != over 63 != and swap 35 != and else 0 end do 1 + end
+                while dup n < and-if a over + u8@ dup 47 != over 63 != and swap 35 != and end do 1 + end
                 let e in
                     # user info: up to the last '@'
                     a i + e i - 64 last_index_of_byte
@@ -110,17 +112,17 @@ word url_parse
                         url 16 a i + 3 pick __url_set
                         &i swap 1 + +!
                     else drop end
-                    i e < if a i + u8@ 91 == else 0 end if
+                    i e < and-if a i + u8@ 91 == end if
                         a i + e i - 93 index_of_byte
                         dup 0 < if drop url hfree 0 ret end
                         url 32 a i + 1 + 3 pick 1 - __url_set
-                        1 + i + i!
+                        1 + i+!
                         i e < if a i + u8@ 58 != if url hfree 0 ret end end
                     else
                         a i + e i - 58 index_of_byte
                         dup 0 < if drop e i - end
                         url 32 a i + 3 pick __url_set
-                        i + i!
+                        i+!
                     end
                     # :port
                     i e < if
@@ -141,13 +143,13 @@ word url_parse
             end
             # the path, up to ? or #
             i
-            while dup n < if a over + u8@ dup 63 != swap 35 != and else 0 end do 1 + end
+            while dup n < and-if a over + u8@ dup 63 != swap 35 != and end do 1 + end
             url 48 a i + 3 pick i - __url_set
             i!
-            i n < if a i + u8@ 63 == else 0 end if
+            i n < and-if a i + u8@ 63 == end if
                 &i 1 +!
                 i
-                while dup n < if a over + u8@ 35 != else 0 end do 1 + end
+                while dup n < and-if a over + u8@ 35 != end do 1 + end
                 url 64 a i + 3 pick i - __url_set
                 i!
             end
@@ -171,7 +173,7 @@ word query_get
             while i qn <= do
                 # the pair runs to the next & or ;
                 i
-                while dup qn < if q over + u8@ dup 38 != swap 59 != and else 0 end do 1 + end
+                while dup qn < and-if q over + u8@ dup 38 != swap 59 != and end do 1 + end
                 let e in
                     q i + e i -
                     let pa pn in

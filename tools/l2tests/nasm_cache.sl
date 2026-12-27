@@ -29,6 +29,7 @@ import dyn_arr.sl
 import fs.sl
 import hash.sl
 import process.sl
+import is.sl
 
 # Changes when what an entry holds or its key does.
 const VERSION "l2 nasm cache 3"
@@ -129,7 +130,7 @@ word find-real
                             end
                         end
                     end
-                    at dn 1 + + at!
+                    dn 1 + at+!
                 end
             end
         end
@@ -164,18 +165,18 @@ word read-args
                 a n "-o" streq if
                     i 1 + argc >= if 0 ret end
                     i 1 + arg output_n! output!
-                    i 2 + i!
-                elif a n "-f" streq a n "-F" streq or a n "--before" streq or if
+                    2 i+!
+                elif a n is? ["-f" | "-F" | "--before"] if
                     i 1 + argc >= if 0 ret end
                     a n keyed i 1 + arg keyed
                     a n "-f" streq if i 1 + arg format_n! format! end
-                    i 2 + i!
-                elif a n "-g" streq a n "-O0" streq or a n "-O1" streq or a n "-Ox" streq or a n "-w-all" streq or if
-                    a n keyed i 1 + i!
+                    2 i+!
+                elif a n is? ["-g" | "-O0" | "-O1" | "-Ox" | "-w-all"] if
+                    a n keyed 1 i+!
                 elif a n "-" starts_with? source @ or if
                     0 ret
                 else
-                    a source! n source_n! i 1 + i!
+                    a source! n source_n! 1 i+!
                 end
             end
         end
@@ -197,7 +198,7 @@ word reads-more?
                     drop i 1 + n < if
                         a i + 1 + u8@
                         dup '!' == if drop 1 ret end
-                        32 bor dup 'i' == over 'd' == or swap 'p' == or if
+                        32 bor is? ['i' | 'd' | 'p'] if
                             a i + n i - 12 min to_lower
                             2dup "%include" starts_with? 2 pick 2 pick "%depend" starts_with? or
                             -rot "%pathsearch" starts_with? or if 1 ret end
@@ -214,7 +215,7 @@ word reads-more?
                         -rot "FILE" starts_with? or if 1 ret end
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         0
@@ -250,7 +251,7 @@ word write-sparse
                         else
                             fd d i + k write_all 0 < if fd close ignore 0 ret end
                         end
-                        i k + i!
+                        k i+!
                     end
                 end
             end
@@ -312,7 +313,7 @@ word trim-store
                             f st 88 + @ 1000000000 * st 96 + @ + !
                             f 8 + st 64 + @ 512 * !
                             f 16 + p pn str_copy drop !
-                            total_ f 8 + @ + total_!
+                            f 8 + @ total_+!
                             files f da_push files!
                         end
                     end

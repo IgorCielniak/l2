@@ -107,9 +107,9 @@ word previews
             let a n in
                 a n "[macro-preview]" starts_with? a n "[rewrite-preview]" starts_with? or if
                     1 keep!
-                else a n "  " starts_with? not if
+                elif a n "  " starts_with? not if
                     0 keep!
-                end end
+                end
                 keep if a n strlist_push end
             end
         end

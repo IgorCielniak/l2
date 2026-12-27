@@ -586,13 +586,13 @@ word sha256_update
             ctx 40 + @ 0 == n 64 >= and if
                 # a whole block straight from the input
                 ctx p sha256_compress
-                p 64 + p!
-                n 64 - n!
+                64 p+!
+                -64 n+!
             else
                 64 ctx 40 + @ - n min let take in
                     ctx 48 + ctx 40 + @ + p take memcpy 2drop
                     ctx 40 + dup @ take + !
-                    p take + p!
+                    take p+!
                     n take - n!
                 end
                 ctx 40 + @ 64 == if
@@ -627,7 +627,7 @@ word sha256_final
         ctx 40 + @ let used in
             # the 1 bit after the message, then zeros up to the length field
             ctx 48 + used + 0x80 u8!
-            used 1 + used!
+            1 used+!
             used 56 > if
                 ctx 48 + used + 64 used - memzero
                 ctx dup 48 + sha256_compress
@@ -975,13 +975,13 @@ word sha1_update
         while n 0 > do
             ctx 40 + @ 0 == n 64 >= and if
                 ctx p sha1_compress
-                p 64 + p!
-                n 64 - n!
+                64 p+!
+                -64 n+!
             else
                 64 ctx 40 + @ - n min let take in
                     ctx 48 + ctx 40 + @ + p take memcpy 2drop
                     ctx 40 + dup @ take + !
-                    p take + p!
+                    take p+!
                     n take - n!
                 end
                 ctx 40 + @ 64 == if
@@ -1014,7 +1014,7 @@ word sha1_final
     let ctx out in
         ctx 40 + @ let used in
             ctx 48 + used + 0x80 u8!
-            used 1 + used!
+            1 used+!
             used 56 > if
                 ctx 48 + used + 64 used - memzero
                 ctx dup 48 + sha1_compress
@@ -1712,13 +1712,13 @@ word sha512_update
         while n 0 > do
             ctx 72 + @ 0 == n 128 >= and if
                 ctx p sha512_compress
-                p 128 + p!
-                n 128 - n!
+                128 p+!
+                -128 n+!
             else
                 128 ctx 72 + @ - n min let take in
                     ctx 80 + ctx 72 + @ + p take memcpy 2drop
                     ctx 72 + dup @ take + !
-                    p take + p!
+                    take p+!
                     n take - n!
                 end
                 ctx 72 + @ 128 == if
@@ -1738,7 +1738,7 @@ word sha512_final
     let ctx out in
         ctx 72 + @ let used in
             ctx 80 + used + 0x80 u8!
-            used 1 + used!
+            1 used+!
             used 112 > if
                 ctx 80 + used + 128 used - memzero
                 ctx dup 80 + sha512_compress

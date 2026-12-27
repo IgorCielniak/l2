@@ -28,6 +28,8 @@ import errno.sl
 import diff.sl
 import ../libs/l2source.sl
 import ../libs/l2repeat.sl
+import short_circuit.sl
+import is.sl
 
 #usage [*] -> [*, addr | len]
 word usage
@@ -266,7 +268,7 @@ word inlined
             t.words@ da_len for i in
                 t.words@ i da_get
                 let w:Word in
-                    w.inlined@ not if names w.name@ w.name_len@ word-of 0 != else 0 end if
+                    w.inlined@ not and-if names w.name@ w.name_len@ word-of 0 != end if
                         sb t.text@ at + w.kw@ at - strbuf_append "inline " strbuf_append sb! w.kw@ at!
                     end
                 end
@@ -402,7 +404,7 @@ word read-asm
         a.lines@ strlist_len for i in
             a.lines@ i strlist_get
             let b m in
-                m if b u8@ 32 != else 0 end if
+                m and-if b u8@ 32 != end if
                     b m ':' index_of_byte let k in k 0 > if a.labels@ b k i smap_set a.labels! end end
                 end
             end
@@ -427,14 +429,14 @@ word code-of
         a w wn label-line
         let at found in
             found not depth 4 > or if sb "?" strbuf_append w wn strbuf_append own strlist_free ret end
-            at 1 + at!
+            1 at+!
             while at a.lines@ strlist_len < do
                 a.lines@ at strlist_get
                 let b n in
                     b n "w_" starts_with? b n "wr_" starts_with? or b n "section" starts_with? or if break end
                     sb a own b n depth code-line 10 strbuf_append_char sb! own!
                 end
-                at 1 + at!
+                1 at+!
             end
         end
         own strlist_free
@@ -449,8 +451,8 @@ word code-line
         while i n < do
             i
             let j in
-                while j n < if b j + u8@ label-char? else 0 end do j 1 + j! end
-                j i == if sb b i + u8@ strbuf_append_char sb! i 1 + i! continue end
+                while j n < and-if b j + u8@ label-char? end do 1 j+! end
+                j i == if sb b i + u8@ strbuf_append_char sb! 1 i+! continue end
                 b i + j i -
                 let t m in
                     t m "L_" starts_with? if
@@ -482,7 +484,7 @@ word skip-label let a n k in a k + n k - end end
 # Whether the name is START and a number.
 word numbered?
     let a n s sn in
-        n sn > if a n s sn starts_with? else 0 end not if 0 ret end
+        n sn > and-if a n s sn starts_with? end not if 0 ret end
         a sn + n sn - parse_int nip
     end
 end
@@ -526,7 +528,7 @@ word with-old
                         sb "#" strbuf_append was wasn strbuf_append a 1 + v.name_len@ + n 1 - v.name_len@ - strbuf_append
                         10 strbuf_append_char sb!
                     end
-                    n if a u8@ 35 != else 0 end if sb a n strbuf_append 32 strbuf_append_char sb! end
+                    n and-if a u8@ 35 != end if sb a n strbuf_append 32 strbuf_append_char sb! end
                 end
             end
             sb old.text@ v.kw@ + v.name_at@ v.kw@ - strbuf_append was wasn strbuf_append
@@ -544,7 +546,7 @@ word fuzz
     let a n b bn s in
         o_l2 @ o_l2_len @ a-program "fuzz" cmd_arg "--same" cmd_arg a n cmd_arg b bn cmd_arg g_main @ g_main_len @ cmd_arg
         "--compiler" cmd_arg o_compiler @ o_compiler_len @ cmd_arg "--all" cmd_arg "--time" cmd_arg s int>str cmd_arg add-build cmd_capture
-        let oa on ea en code in code 0 == code 1 == or if oa on else ea en oa on str_cat end code end
+        let oa on ea en code in code is? [0 | 1] if oa on else ea en oa on str_cat end code end
     end
 end
 
@@ -558,7 +560,7 @@ const VERDICT_UNKNOWN 3     # not checked
 # start to its summary ("" when it tells none).
 word paragraph-of
     let a n w wn in
-        a n w wn ": " str_cat starts_with? if 0 else a n "\n" w wn str_cat ": " str_cat index_of dup 0 >= if 1 + end end
+        a n w wn ": " str_cat starts_with? if 0 elif a n "\n" w wn str_cat ": " str_cat index_of dup 0 >= if 1 + end
         let i in
             i 0 < if "" ret end
             a i + n i -
@@ -578,7 +580,7 @@ word runs-in
             i 0 <= if 0 ret end
             i
             let j in
-                while j 0 > if a j 1 - + u8@ is_digit? else 0 end do j 1 - j! end
+                while j 0 > and-if a j 1 - + u8@ is_digit? end do -1 j+! end
                 a j + i j - parse_int drop
             end
         end
@@ -610,7 +612,7 @@ word compare
                         # (the old word may not do the same twice itself: the time, a random number)
                         oa on oa on s 2 min 1 max fuzz
                         let c k code2 in
-                            code2 1 == if c k " does not do what " index_of 0 >= else 0 end if
+                            code2 1 == and-if c k " does not do what " index_of 0 >= end if
                                 "it does not do the same twice with one input" VERDICT_UNKNOWN ret
                             end
                         end
@@ -660,7 +662,7 @@ word why-not
     let a n in
         # (what imports the file it is imported by: two copies of it are there)
         a n "inconsistently redefined" contains? if "a file it imports imports it, so its copy cannot be tried beside it" ret end
-        a n "l2 fuzz: " starts_with? if a 9 + a! n 9 - n! end
+        a n "l2 fuzz: " starts_with? if 9 a+! -9 n+! end
         a n ". " index_of let i in i 0 > if i n! end end
         a n "__before" "" replace
     end
@@ -775,7 +777,7 @@ word compare-all
                 end
                 let a n v in
                     texts a n strlist_push texts! verdicts v da_push verdicts!
-                    v VERDICT_OTHER == if bad 1 + bad! end v VERDICT_UNKNOWN == if unknown 1 + unknown! end
+                    v VERDICT_OTHER == if 1 bad+! end v VERDICT_UNKNOWN == if 1 unknown+! end
                 end
                 g_stopped @ if clean 130 exit end
             end
@@ -784,7 +786,7 @@ word compare-all
         elif unknown if "not checked: " write_buf VERDICT_UNKNOWN words verdicts of-verdict names-text puts
         else "no difference found: " write_buf words names-text puts end
         words da_len for i in words i da_get let w:Word in w.name@ w.name_len@ end texts i strlist_get tell end
-        bad if 1 else unknown if 2 else 0 end end
+        bad if 1 elif unknown if 2 else 0 end
     end
 end
 
@@ -983,9 +985,9 @@ word take-args
     1
     let i in
         while i argc < do
-            i arg i 1 + i!
+            i arg 1 i+!
             let a n in
-                a n "--help" streq a n "-h" streq or if usage puts 0 exit end
+                a n is? ["--help" | "-h"] if usage puts 0 exit end
                 a n "--repeated" streq if 1 o_repeated!
                 elif a n "--check" streq if 1 o_check!
                 elif a n "--write" streq if 1 o_write!
@@ -994,7 +996,7 @@ word take-args
                 elif a n "--no-check" streq if 1 o_no_check!
                 elif a n takes-value? if
                     i argc >= if a n " needs a value" str_cat fail end
-                    i arg i 1 + i!
+                    i arg 1 i+!
                     let v vn in
                         a n "--time" streq if v vn parse_int not if "--time is a number of seconds" fail end o_time!
                         elif a n "--program" streq if v vn path_abs o_program_len! o_program!

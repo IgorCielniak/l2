@@ -411,7 +411,7 @@ word worker
       queue @ chan_get not if drop n ret end
       let job in
         job work
-        n 1 + n!
+        1 n+!
       end
     again
   end
@@ -581,7 +581,7 @@ const QUARTER 1000000
 word sum-quarter
   QUARTER * 0
   let from sum in
-    QUARTER for i in from i + sum + sum! end
+    QUARTER for i in from i + sum+! end
     sum
   end
 end

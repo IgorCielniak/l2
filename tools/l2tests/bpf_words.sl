@@ -11,6 +11,7 @@ import ../../stdlib/rand.sl
 import ../../stdlib/str.sl
 import ../../stdlib/strbuf.sl
 import ../../stdlib/fmt.sl
+import short_circuit.sl
 
 global bw-rng
 global bw-out
@@ -30,9 +31,9 @@ word one-of
         1 s.len for i in s.ptr i + u8@ ' ' == if 1 + end end below let k in
             0 0 let at n in
                 s.len 1 + for i in
-                    i s.len == if 1 else s.ptr i + u8@ ' ' == end if
+                    i s.len == or-if s.ptr i + u8@ ' ' == end if
                         n k == if s.ptr at + i at - say " " say ret end
-                        n 1 + n! i 1 + at!
+                        1 n+! i 1 + at!
                     end
                 end
             end
@@ -82,9 +83,9 @@ word a-part
         1 s.len for i in s.ptr i + u8@ '|' == if 1 + end end below let k in
             0 0 let at n in
                 s.len 1 + for i in
-                    i s.len == if 1 else s.ptr i + u8@ '|' == end if
+                    i s.len == or-if s.ptr i + u8@ '|' == end if
                         n k == if s.ptr at + i at - say " " say ret end
-                        n 1 + n! i 1 + at!
+                        1 n+! i 1 + at!
                     end
                 end
             end
@@ -114,7 +115,7 @@ word a-line
                     "end " say
                     names bw-names! loops bw-loops!
                 end
-            [_] => "0 let k in while k 4 < do k 1 + k! " say d 1 - a-line "end end " say
+            [_] => "0 let k in while k 4 < do 1 k+! " say d 1 - a-line "end end " say
         end
     end
 end

@@ -38,7 +38,7 @@ end noinline
 # x / -1 on two ways, a third without it: called with the least number
 #negs [*, x | s] -> [* | v]
 word negs
-    dup 0 > if drop -1 / 1 + else dup 0 < if drop -1 / 2 + else drop 7 + end end
+    dup 0 > if drop -1 / 1 + elif dup 0 < if drop -1 / 2 + else drop 7 + end
 end noinline
 
 #bump [* | x] -> [* | y]

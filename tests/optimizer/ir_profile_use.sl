@@ -26,8 +26,8 @@ word sum
     0 0
     let a n i s in
         while i n < do
-            s a i 8 * + @ + s!
-            i 1 + i!
+            a i 8 * + @ s+!
+            1 i+!
         end
         s i +
     end
@@ -39,7 +39,7 @@ word fill
     let a n i in
         begin
             a i 8 * + i 3 * i bxor !
-            i 1 + i!
+            1 i+!
             i n == if break end
         again
     end
@@ -65,7 +65,7 @@ word odd
             else
                 s 3 * + 1000003 % s!
             end
-            i 1 + i!
+            1 i+!
         end
         s
     end

@@ -5,10 +5,10 @@ import stdlib.sl
 # greatest cells, n itself, n of 0.
 
 #clip [* | y] -> [* | v]
-word clip dup 0 < if drop -1 else dup 10 >= if drop -1 end end end noinline
+word clip dup 0 < if drop -1 elif dup 10 >= if drop -1 end end noinline
 
 #clip0 [* | y] -> [* | v]
-word clip0 dup 0 < if drop -1 else dup 0 >= if drop -2 end end end noinline
+word clip0 dup 0 < if drop -1 elif dup 0 >= if drop -2 end end noinline
 
 #in_grid [*, x | y] -> [* | flag]
 word in_grid

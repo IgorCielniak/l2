@@ -62,6 +62,7 @@ import on_failure.sl
 import sqlite_write.sl
 import ./proc.sl
 import ./l2top.sl
+import short_circuit.sl
 
 const HIST_FORMAT 1             # the file's user_version
 const HIST_LIMIT 33554432       # how large it gets when nobody says how large
@@ -341,7 +342,7 @@ word hist_sum
                 time hi >= if break end
                 c 2 sq_int 1 max let seconds in
                     times time da_push seconds da_push times!
-                    row.seconds@ seconds + row.seconds!
+                    seconds row.seconds+!
                     HIST_VALUES for i in
                         c i 3 + sq_int row i __hist_value let x to:ptr in
                             to to @ i __HIST_MOST == if x max else x seconds * + end !
@@ -356,8 +357,8 @@ word hist_sum
                 0 let at in
                     h.db@ "used" sq_rows lo __hist_from sq-each c time:int in
                         time hi >= if break end
-                        while at times da_len < if times at da_get time < else 0 end do at 2 + at! end
-                        at times da_len < if times at da_get time == else 0 end if times at 1 + da_get else 1 end
+                        while at times da_len < and-if times at da_get time < end do 2 at+! end
+                        at times da_len < and-if times at da_get time == end if times at 1 + da_get else 1 end
                         ids c 1 sq_int HistPrograms.find
                         let seconds u:HistUse known in
                             known not if
@@ -365,7 +366,7 @@ word hist_sum
                                 c 1 sq_int u.program! -1 u.read! -1 u.write!
                                 ids c 1 sq_int u HistPrograms.set ids! uses u HistUses.push uses!
                             end
-                            u.cpu@ c 2 sq_int seconds * + u.cpu!
+                            c 2 sq_int seconds * u.cpu+!
                             u.memory@ c 3 sq_int max u.memory!
                             c 4 sq_null? not if u.read@ 0 max c 4 sq_int seconds * + u.read! end
                             c 5 sq_null? not if u.write@ 0 max c 5 sq_int seconds * + u.write! end
@@ -399,12 +400,12 @@ word hist_begin
         h.db@ "programs" sq_rows sq-each c rowid:int pid:int started:int user:str name:str command:str in
             c 5 sq_null? let bare in
                 t pid as Pid top_find let p:TopProc in
-                    p if
+                    p and-if
                         h.booted@ p.start@ PROC_HZ / + started - abs 2 <=
                         p.name@ p.name_len@ name streq and
                         bare h.commands@ not == and
-                        bare if 1 else p.command@ p.command_len@ command streq end and
-                    else 0 end
+                        bare or-if p.command@ p.command_len@ command streq end and
+                    end
                     if
                         HistProg.size halloc as HistProg let g:HistProg in
                             g HistProg.size memzero
@@ -779,7 +780,7 @@ word __hist_written
         h.progs@ HistProgs.len HistProgs.new let left in
             h.progs@ HistProgs.foreach let g:HistProg in
                 0 g.fresh!
-                h.top@ g.pid@ top_find let p:TopProc in p if p.start@ g.start@ == else 0 end end
+                h.top@ g.pid@ top_find let p:TopProc in p and-if p.start@ g.start@ == end end
                 if left g HistProgs.push left! else g __hist_prog_free end
             end end
             h.progs@ HistProgs.free left h.progs!
@@ -804,7 +805,7 @@ word hist_write
             err err_code let code in
                 code SQ_LOCKED == code ENOSPC neg == or not if err throw end
                 while h.samples@ HistSamples.len HIST_WAITING > do
-                    h.samples@ 0 HistSamples.remove __hist_sample_free h.samples! h.lost@ 1 + h.lost!
+                    h.samples@ 0 HistSamples.remove __hist_sample_free h.samples! 1 h.lost+!
                 end
                 code
             end
@@ -892,7 +893,7 @@ word __hist_charts
                             acc k __HIST_LINES * cells + let from:ptr in
                                 ring
                                 from @ 0 == if TOP_UNKNOWN
-                                else from i 1 + cell@ i __HIST_MOST != if from @ / end end
+                                elif from i 1 + cell@ i __HIST_MOST != if from @ / end
                                 ring_add drop
                             end
                         end
@@ -1041,7 +1042,7 @@ end
 word hist_time
     let text:str now in
         text trim text!
-        text.len 2 > if text.ptr u8@ '-' == else 0 end if
+        text.len 2 > and-if text.ptr u8@ '-' == end if
             text.ptr 1 + text.len 2 - parse_int text.ptr text.len 1 - + u8@ let n ok unit in
                 unit match ['s'] => 1 ['m'] => 60 ['h'] => 3600 ['d'] => 86400 [_] => 0 end let each in
                     ok n 0 >= and n 100000000 < and each and if now n each * - 1 else 0 0 end ret

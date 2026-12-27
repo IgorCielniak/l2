@@ -21,6 +21,7 @@ import stdlib.sl
 import str.sl
 import time.sl
 import ct_store.sl
+import short_circuit.sl
 
 #_md-value [* | token] -> [* | value]
 # A modifier's argument: a string literal's text, an integer, else the
@@ -155,12 +156,12 @@ word _md-syntax-text
             toks i list-get
             let t in
                 i 0 > if
-                    t token-lexeme "(" string-equal? if
+                    t token-lexeme "(" string-equal? and-if
                         toks i 1 - list-get
                         dup token-lexeme "q" string-equal?
                         over token-line t token-line == and
                         swap token-column 1 + t token-column == and
-                    else 0 end
+                    end
                     not if out " " string-append out! end
                 end
                 out t token-lexeme string-append out!

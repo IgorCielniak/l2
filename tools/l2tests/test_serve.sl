@@ -455,7 +455,7 @@ word count-bytes
             fd buf 1048576 read
             dup 0 <= if drop break end
             let got in
-                n got + n!
+                got n+!
                 got 3 >= if buf got + 3 - 3 "end" streq ends! end
             end
         again

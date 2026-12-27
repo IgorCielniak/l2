@@ -161,7 +161,7 @@ word answer
                 rcode 0 == if
                     m 6 + 1 be16!
                     "c00c000100010000003c00040a010203" m qlen + hex_decode 2drop drop
-                    qlen 16 + qlen!
+                    16 qlen+!
                 end
                 buf qlen be16!
                 sfd buf qlen 2 + sock_send ignore

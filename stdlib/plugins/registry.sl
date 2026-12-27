@@ -82,7 +82,7 @@ word _command-table
             cmds list-length for
                 src "[" string-append i int>string string-append "] => " string-append
                 pre string-append cmds i list-get field list-get string-append "\n" string-append src!
-                i 1 + i!
+                1 i+!
             end
             src "[_] => " string-append default string-append " end end\n" string-append
         end
@@ -102,7 +102,7 @@ word _command-find-text
                 src "[" string-append c 0 list-get string-append "] => &" string-append
                 c 2 list-get string-append " 1\n" string-append src!
             end
-            i 1 + i!
+            1 i+!
         end
         src "[_] => 0 0 end end\n" string-append
     end

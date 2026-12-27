@@ -6,6 +6,8 @@
 # selected or found piece of text they have its colours.
 
 import stdlib.sl
+import short_circuit.sl
+import is.sl
 
 global g_list                   # :set list
 
@@ -62,7 +64,7 @@ word ws-read
                         a j + n j - utf8_decode let cp size in
                             a j + size tui_width 1 != count k WS_TAB == if 3 else 1 end >= or if t hfree 0 ret end
                             t k count + cells + cp !
-                            count 1 + count! j size + j!
+                            1 count+! size j+!
                         end
                     end
                     count k WS_TAB == if 2 else 1 end < if t hfree 0 ret end
@@ -136,9 +138,9 @@ end
 # The line's text looked at before it is drawn.
 word ws-line
     0 let a n i in
-        while i n < if a i + u8@ dup 32 == swap 9 == or else 0 end do i 1 + i! end
+        while i n < and-if a i + u8@ is? [32 | 9] end do 1 i+! end
         i g_ws_lead!
-        while n i > if a n + 1 - u8@ dup 32 == swap 9 == or else 0 end do n 1 - n! end
+        while n i > and-if a n + 1 - u8@ is? [32 | 9] end do -1 n+! end
         # (a line of nothing else has them all after its text)
         i n == if 0 else n end g_ws_trail!
     end

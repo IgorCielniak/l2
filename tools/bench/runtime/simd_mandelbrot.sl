@@ -23,7 +23,7 @@ word rounds
                 two zr v2f* zi v2f* ci v2f+ zi!
                 rr ii v2f- cr v2f+ zr!
             end
-            i 1 + i!
+            1 i+!
         end
         n
     end
@@ -41,13 +41,13 @@ word main
                 while x SIZE < do
                     x point 1.5 f- x 1 + point 1.5 f- v2f_make ci rounds
                     let n:v2i in
-                        n v2i_0 let a in a ROUNDS == if inside 1 + inside! end sum a + sum! end
-                        n v2i_1 let b in b ROUNDS == if inside 1 + inside! end sum b + sum! end
+                        n v2i_0 let a in a ROUNDS == if 1 inside+! end a sum+! end
+                        n v2i_1 let b in b ROUNDS == if 1 inside+! end b sum+! end
                     end
-                    x 2 + x!
+                    2 x+!
                 end
             end
-            y 1 + y!
+            1 y+!
         end
         inside puti 32 putc sum puti cr
     end

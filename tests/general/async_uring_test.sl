@@ -32,7 +32,7 @@ word pair 1 socketpair dup set_nonblocking drop over set_nonblocking drop end
 # Bytes of the stream: they count up.
 word take
     let b n in
-        n for i in b i + u8@ got @ 251 % != if wrong @ 1 + wrong! end got @ 1 + got! end
+        n for i in b i + u8@ got @ 251 % != if 1 wrong+! end 1 got+! end
     end
 end
 
@@ -47,7 +47,7 @@ word send_stream
             let k in
                 k for i in b i + at i + 251 % u8! end
                 fd b k async_write_all ignore
-                at k + at!
+                k at+!
             end
             at 5 % 0 == if yield end
             at 97 % 0 == if 1 async_sleep_ms end
@@ -89,7 +89,7 @@ word test_many
             600 for i in
                 pair fds i 16 * + swap ! as int fds i 16 * + 8 + swap !
                 q( fds i | 8 halloc let b in
-                    fds i 16 * + @ as Fd b 8 async_read 1 == b u8@ i 255 band == and if done @ 1 + done! end
+                    fds i 16 * + @ as Fd b 8 async_read 1 == b u8@ i 255 band == and if 1 done+! end
                     b hfree
                 end ) task_start
             end
@@ -213,7 +213,7 @@ end
 word waits_for_ever
     let fd in
         64 halloc let b in
-            defer b 64 'x' memset b hfree done @ 1 + done! end
+            defer b 64 'x' memset b hfree 1 done+! end
             fd b 64 async_read drop
         end
     end
@@ -274,7 +274,7 @@ word test_loop
     ev_new 0 done!
     pair
     let loop x y in
-        loop 3 3 q( drop done @ 1 + done! ) ev_timer
+        loop 3 3 q( drop 1 done+! ) ev_timer
         let timer in
             8 sched_new
             let sched in
@@ -296,7 +296,7 @@ word loop_writer let fd in 10 for 2 async_sleep_ms fd "abc" async_write_all igno
 word loop_reader
     8 halloc let fd b in
         0 got!
-        begin fd b 8 async_read dup 0 <= if drop break end got @ + got! again
+        begin fd b 8 async_read dup 0 <= if drop break end got+! again
         b hfree
     end
 end
@@ -309,7 +309,7 @@ word thread_tasks
                 task-group
                     q( y n | n for i in y "12345678" async_write_all ignore yield end y close ignore ) task_start
                     64 halloc let b in
-                        begin x b 64 async_read dup 0 <= if drop break end sum + sum! again
+                        begin x b 64 async_read dup 0 <= if drop break end sum+! again
                         b hfree
                     end
                 end

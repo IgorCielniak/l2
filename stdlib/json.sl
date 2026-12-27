@@ -67,6 +67,8 @@ import arena.sl
 import strbuf.sl
 import float.sl
 import arr.sl
+import short_circuit.sl
+import is.sl
 
 const JSON_NULL 0
 const JSON_BOOL 1
@@ -152,7 +154,7 @@ end
 #json_int [* | node:ptr] -> [* | n:int]
 # A JSON_INT's value (a JSON_BOOL's 0 or 1), else 0.
 word json_int
-    dup json_type dup JSON_INT == swap JSON_BOOL == or if 8 + @ else drop 0 end
+    dup json_type is? [JSON_INT | JSON_BOOL] if 8 + @ else drop 0 end
 end
 
 #json_bool [* | node:ptr] -> [* | flag:flag]
@@ -164,7 +166,7 @@ end
 #json_str [* | node:ptr] -> [*, addr:ptr | len:int]
 # A JSON_STRING's decoded text or a JSON_NUMBER's text, else 0 0.
 word json_str
-    dup json_type dup JSON_STRING == swap JSON_NUMBER == or if
+    dup json_type is? [JSON_STRING | JSON_NUMBER] if
         dup 8 + @ swap 16 + @
     else
         drop 0 0
@@ -174,7 +176,7 @@ end
 #json_len [* | node:ptr] -> [* | n:int]
 # The number of items of an array or members of an object, else 0.
 word json_len
-    dup json_type dup JSON_ARRAY == swap JSON_OBJECT == or if 16 + @ else drop 0 end
+    dup json_type is? [JSON_ARRAY | JSON_OBJECT] if 16 + @ else drop 0 end
 end
 
 #json_at [*, node:ptr | i:int] -> [* | node:ptr]
@@ -317,7 +319,7 @@ word __json_find
                         it 8 + @ k == if
                             it @ p k memeq if drop it break end
                         end
-                        it 24 + it!
+                        24 it+!
                     end
                 end
             end
@@ -351,7 +353,7 @@ word json_free
                     n 8 + @ dup n 16 + @ 8 * + let it e in
                         while it e < do
                             it @ json_free
-                            it 8 + it!
+                            8 it+!
                         end
                     end
                     own if n 8 + @ hfree else n 16 + 0 ! end
@@ -360,7 +362,7 @@ word json_free
                         while it e < do
                             own if it @ hfree end
                             it 16 + @ json_free
-                            it 24 + it!
+                            24 it+!
                         end
                     end
                     own if n 8 + @ hfree else n 16 + 0 ! end
@@ -609,7 +611,7 @@ end
 
 #__json_digit? [* | c:int] -> [* | flag:flag]
 # 1 when c is an ASCII digit, else 0.
-word __json_digit? dup 48 >= swap 57 <= and end
+word __json_digit? is? [48..57] end
 
 #__json_skip_digits [* | ps:ptr] -> [*]
 # Moves the position past a run of ASCII digits.
@@ -634,10 +636,8 @@ word __json_digit? dup 48 >= swap 57 <= and end
 # The keyword at the position (true, false or null) as a node.
 word __json_literal
     let ps p k t v in
-        ps 8 + @ ps 16 + @ - k >= if
+        ps 8 + @ ps 16 + @ - k >= and-if
             ps 16 + @ p k memeq
-        else
-            0
         end
         if
             ps 16 + dup @ k + !
@@ -664,10 +664,10 @@ word __json_scan_number
             ps __json_advance
             ps __json_peek __json_digit? if ps __json_skip_digits else -1 r_! end
         end
-        r_ 0 >= ps __json_peek dup 101 == swap 69 == or and if
+        r_ 0 >= ps __json_peek is? [101 | 69] and if
             0 r_!
             ps __json_advance
-            ps __json_peek dup 43 == swap 45 == or if ps __json_advance end
+            ps __json_peek is? [43 | 45] if ps __json_advance end
             ps __json_peek __json_digit? if ps __json_skip_digits else -1 r_! end
         end
         r_ 0 < if ps "invalid number" __json_fail end
@@ -750,11 +750,11 @@ end
 word __json_string_end
     dup 16 + @ swap 8 + @ let q e in
         begin
-            q e q - _plain_len q + q!
+            q e q - _plain_len q+!
             q e >= if 0 break end
             q u8@ dup 34 == if drop q break end
-            92 == if q 1 + q! end
-            q 1 + q!
+            92 == if 1 q+! end
+            1 q+!
         again
     end
 end
@@ -768,7 +768,7 @@ word __json_hex4
             dup 0 < if v! break end
             v 4 shl + v!
             ps __json_advance
-            i 1 + i!
+            1 i+!
         end
         v
     end
@@ -783,17 +783,15 @@ word __json_unicode
         dup 0 < if
             ps "invalid \\u escape" __json_fail
         else
-            dup 55296 >= over 56319 <= and if
+            dup is? [55296..56319] if
                 # a high surrogate: a low one must follow
-                ps __json_peek 92 == if
+                ps __json_peek 92 == and-if
                     ps __json_advance ps __json_peek 117 ==
-                else
-                    0
                 end
                 if
                     ps __json_advance
                     ps __json_hex4
-                    dup 56320 >= over 57343 <= and if
+                    dup is? [56320..57343] if
                         56320 - swap 55296 - 10 shl + 65536 +
                     else
                         2drop -1 ps "invalid surrogate pair" __json_fail
@@ -802,7 +800,7 @@ word __json_unicode
                     drop -1 ps "invalid surrogate pair" __json_fail
                 end
             else
-                dup 56320 >= over 57343 <= and if
+                dup is? [56320..57343] if
                     drop -1 ps "invalid surrogate pair" __json_fail
                 end
             end
@@ -872,7 +870,7 @@ word __json_decode
                 # a run of bytes as they are
                 ps 16 + @ dup e over - _plain_len
                 d rot 2 pick memcpy 2drop
-                dup d + d!
+                dup d+!
                 ps 16 + dup @ rot + !
                 ps 16 + @ e >= if d buf - break end
                 ps __json_peek 92 == if
@@ -1093,10 +1091,10 @@ word __json_report
             1 ps @ ps @ let line p sol in
                 while p ps 40 + @ < do
                     p u8@ 10 == if
-                        line 1 + line!
+                        1 line+!
                         p 1 + sol!
                     end
-                    p 1 + p!
+                    1 p+!
                 end
                 __json_err 8 + line !
                 __json_err 16 + ps 40 + @ sol - 1 + !
@@ -1108,7 +1106,7 @@ end
 #__json_heap_copy [* | node:ptr] -> [* | node:ptr]
 # A copy from the heap of a scalar node.
 word __json_heap_copy
-    dup json_type dup JSON_STRING == over JSON_NUMBER == or if
+    dup json_type dup is? [JSON_STRING | JSON_NUMBER] if
         swap json_str __json_text_node
     else
         swap 8 + @ __json_node
@@ -1216,7 +1214,7 @@ word json_emit_string
             # a run of bytes that need no escape
             p k _plain_len
             dup 0 > if sb p 2 pick strbuf_append drop end
-            dup p + p!
+            dup p+!
             k swap - k!
             k 0 == if break end
             sb p u8@ match
@@ -1233,8 +1231,8 @@ word json_emit_string
                     p u8@ 15 band hex_char strbuf_append_char
             end
             drop
-            p 1 + p!
-            k 1 - k!
+            1 p+!
+            -1 k+!
         again
         sb 34 strbuf_append_char
     end
@@ -1256,7 +1254,7 @@ word json_emit
                     while it e < do
                         it n 8 + @ != if sb 44 strbuf_append_char drop end
                         sb it @ json_emit drop
-                        it 8 + it!
+                        8 it+!
                     end
                 end
                 sb 93 strbuf_append_char
@@ -1268,7 +1266,7 @@ word json_emit
                         sb it @ it 8 + @ json_emit_string
                         58 strbuf_append_char
                         it 16 + @ json_emit drop
-                        it 24 + it!
+                        24 it+!
                     end
                 end
                 sb 125 strbuf_append_char

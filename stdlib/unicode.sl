@@ -31,6 +31,8 @@ import str.sl
 import strbuf.sl
 import unicode_tables.sl
 import quot.sl
+import short_circuit.sl
+import is.sl
 
 # The property cell's fields (see tools/gen_unicode.sl).
 const GCB_OTHER 0
@@ -153,12 +155,12 @@ word __gb_join?
         prev GCB_L == if
             1 cur shl 1 GCB_L shl 1 GCB_V shl bor 1 GCB_LV shl bor 1 GCB_LVT shl bor band if 1 ret end
         end
-        prev GCB_LV == prev GCB_V == or if
-            cur GCB_V == cur GCB_T == or if 1 ret end
+        prev is? [GCB_LV | GCB_V] if
+            cur is? [GCB_V | GCB_T] if 1 ret end
         end
-        prev GCB_LVT == prev GCB_T == or cur GCB_T == and if 1 ret end
+        prev is? [GCB_LVT | GCB_T] cur GCB_T == and if 1 ret end
         # marks and joiners
-        cur GCB_EXTEND == cur GCB_ZWJ == or cur GCB_SPACING_MARK == or if 1 ret end
+        cur is? [GCB_EXTEND | GCB_ZWJ | GCB_SPACING_MARK] if 1 ret end
         prev GCB_PREPEND == if 1 ret end
         # an Indic conjunct, an emoji ZWJ sequence
         conj 2 == props 5 shr 3 band 1 == and if 1 ret end
@@ -215,12 +217,12 @@ word grapheme_len
                     prev GCB_RI == cur GCB_RI == and if drop ri 1 band end
                     not if pos ret end
                     # the states after this code point
-                    cur GCB_RI == if ri 1 + ri! else 0 ri! end
+                    cur GCB_RI == if 1 ri+! else 0 ri! end
                     conj props __gb_conj conj!
                     pict props __gb_pict pict!
                     cur prev!
                 end
-                pos size + pos!
+                size pos+!
             end
         end
         pos
@@ -242,8 +244,8 @@ end
 word grapheme_count
     0 let s n count in
         while n 0 > do
-            s n grapheme_len dup s + s! n swap - n!
-            count 1 + count!
+            s n grapheme_len dup s+! n swap - n!
+            1 count+!
         end
         count
     end
@@ -255,10 +257,10 @@ end
 word grapheme_width
     0 0 0 let s n w ris props in
         while n 0 > do
-            s n utf8_decode dup s + s! n swap - n!
+            s n utf8_decode dup s+! n swap - n!
             dup 0xFE0F == if 2 w! end
             uc_props props!
-            props 15 band GCB_RI == if ris 1 + ris! end
+            props 15 band GCB_RI == if 1 ris+! end
             props 7 shr 3 band w max w!
         end
         ris 2 >= if 2 else w end
@@ -272,15 +274,15 @@ word str_width
     0 let s n w in
         while n 0 > do
             # printable ASCII before ASCII: a cluster of one column
-            s u8@ 32 - 95 u< if n 1 == if 1 else s 1 + u8@ 128 < end else 0 end if
-                s 1 + s! n 1 - n!
-                w 1 + w!
+            s u8@ 32 - 95 u< and-if n 1 == or-if s 1 + u8@ 128 < end end if
+                1 s+! -1 n+!
+                1 w+!
                 continue
             end
             s n grapheme_len
             let g in
-                w s g grapheme_width + w!
-                s g + s! n g - n!
+                s g grapheme_width w+!
+                g s+! n g - n!
             end
         end
         w
@@ -299,7 +301,7 @@ word __utf8_map
         while n 0 > do
             s u8@ 128 < if
                 s u8@ f qcall
-                s 1 + s! n 1 - n!
+                1 s+! -1 n+!
             else
                 s n utf8_next -rot n! s! f qcall
             end
@@ -329,10 +331,10 @@ word utf8_eq_ci
     let a an b bn in
         begin
             an 0 == bn 0 == or if an bn == ret end
-            a u8@ 128 < if a u8@ b u8@ == else 0 end if
+            a u8@ 128 < and-if a u8@ b u8@ == end if
                 # (the same ASCII byte)
-                a 1 + a! an 1 - an!
-                b 1 + b! bn 1 - bn!
+                1 a+! -1 an+!
+                1 b+! -1 bn+!
             else
                 a an utf8_next uc_fold -rot an! a!
                 b bn utf8_next uc_fold -rot bn! b!

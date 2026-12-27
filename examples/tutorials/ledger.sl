@@ -111,7 +111,7 @@ word main
   let reader number in
     defer reader br_free end
     while reader br_line do
-      number 1 + number!
+      1 number+!
       let line:str in
         line skip? if continue end
         line run-command

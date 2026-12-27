@@ -62,7 +62,7 @@ word ring_add
         r Ring.size + r.pushed@ r.cap@ % let vals i in
             vals i x cell!  vals i r.cap@ + x cell!
         end
-        r.pushed@ 1 + r.pushed!
+        1 r.pushed+!
         r
     end
 end

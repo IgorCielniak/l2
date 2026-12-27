@@ -4,6 +4,7 @@ import arr.sl
 import str.sl
 import strbuf.sl
 import encoding.sl
+import short_circuit.sl
 
 # The encoders and decoders, which work on blocks of 12 or 16 bytes, against
 # plain ones that take one byte a turn: every length up to 70, wrong bytes at
@@ -88,7 +89,7 @@ word slow-b64
                         end
                     end
                 end
-                i 3 + i!
+                3 i+!
             end
             sb strbuf_detach
         end
@@ -111,18 +112,18 @@ word slow-unb64
                 a i + u8@
                 dup '=' == if
                     drop
-                    while i n < if a i + u8@ '=' == else 0 end do i 1 + i! end
+                    while i n < and-if a i + u8@ '=' == end do 1 i+! end
                     i n < if 0 ok! end
                     break
                 end
                 digit dup 0 < if drop 0 ok! break end
                 acc 64 * + 65535 band acc!
-                bits 6 + bits!
+                6 bits+!
                 bits 8 >= if
-                    bits -8 + bits!
+                    -8 bits+!
                     sb acc bits shr 255 band strbuf_append_char drop
                 end
-                i 1 + i!
+                1 i+!
             end
             bits 6 >= if 0 ok! end
             sb strbuf_detach ok
@@ -158,10 +159,10 @@ word slow-unurl
                     a i + 1 + u8@ hex_digit_value a i + 2 + u8@ hex_digit_value
                     2dup bor 0 < if 2drop 0 ok! break end
                     swap 16 * + sb swap strbuf_append_char drop
-                    i 3 + i!
+                    3 i+!
                 else
                     sb swap strbuf_append_char drop
-                    i 1 + i!
+                    1 i+!
                 end
             end
             sb strbuf_detach ok

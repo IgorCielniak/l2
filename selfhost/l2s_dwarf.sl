@@ -25,6 +25,7 @@
 # caller's rbp and r13 (dw-cfa-frames), so its locals are known in a callee.
 
 # A macro's expansion.
+import short_circuit.sl
 struct DwExp
     field region Region*
     field up int            # the expansion it was called in (an id, 0: none)
@@ -140,8 +141,8 @@ word dw-path-make
             let out k in
                 n for i in
                     a i + u8@
-                    dup '\\' == over '"' == or if '\\' out k + swap u8! k 1 + k! end
-                    out k + swap u8! k 1 + k!
+                    dup '\\' == over '"' == or if '\\' out k + swap u8! 1 k+! end
+                    out k + swap u8! 1 k+!
                 end
                 dw-paths DwPath.size oa-room
                 dw-paths @ dw-paths-len @ +
@@ -158,7 +159,7 @@ word dw-path
     let f in
         dw-path-at @ dw-paths-len @ < if dw-paths @ dw-path-at @ + DwPath.file@ f != else 1 end if
             0
-            while dup dw-paths-len @ < if dup dw-paths @ + DwPath.file@ f != else 0 end do DwPath.size + end
+            while dup dw-paths-len @ < and-if dup dw-paths @ + DwPath.file@ f != end do DwPath.size + end
             dup dw-path-at!
             dw-paths-len @ >= if f dw-path-make end
         end
@@ -261,7 +262,7 @@ word dw-named-members kd-name dw-members end
 word dw-kind-type
     let k in
         k 0 < if DW_T_CELL ret end
-        while k kd-form dup 4 == swap 9 == or if k kd-base k != else 0 end do k kd-base k! end
+        while k kd-form dup 4 == swap 9 == or and-if k kd-base k != end do k kd-base k! end
         k kd-form
         let f in
             f 3 == if DW_T_FLOAT ret end
@@ -333,12 +334,12 @@ word dw-seen
         let i j in
             begin
                 # (the names of a block not entered yet)
-                while i floor @ >= if i locals entry Local.depth@ wdepth @ > else 0 end do i 1 - i! end
+                while i floor @ >= and-if i locals entry Local.depth@ wdepth @ > end do -1 i+! end
                 i floor @ < j li-floor @ < and if break end
                 j li-floor @ < if 0 elif i floor @ < if 1 else
                     j li-rec Loop.withs@ i locals entry Local.depth@ >=
                 end
-                if first j dw-see-loop j 1 - j! else first i dw-see-local i 1 - i! end
+                if first j dw-see-loop -1 j+! else first i dw-see-local -1 i+! end
             again
         end
         dw-sets DwSet.size oa-room
@@ -346,7 +347,7 @@ word dw-seen
         let q:DwSet in
             first q.first! dw-vars-len @ DwVar.size / first - q.count! dw-open-frames q.frames!
             q.count@ q.frames@ or 0 == if 0 ret end
-            dw-set @ if q dw-set @ dw-set-rec dw-same? else 0 end if
+            dw-set @ and-if q dw-set @ dw-set-rec dw-same? end if
                 first DwVar.size * dw-vars-len! dw-set @ ret
             end
         end
@@ -487,7 +488,7 @@ word dw-of
                 else
                     a r dw-made-from
                     let t in
-                        t 0 != if t r dw-given? else 0 end
+                        t 0 != and-if t r dw-given? end
                         if t a! else a r dw-id ret end
                     end
                 end
@@ -585,7 +586,7 @@ end
 # expansion and sees the set's locals.
 word dw-at-line
     dw-len @ dw-sets-len @ or 0 == if 2drop ret end
-    over - dup 7 > if over 7 ";%l2at " s= else 0 end not if 2drop ret end
+    over - dup 7 > and-if over 7 ";%l2at " s= end not if 2drop ret end
     drop 7 + dup 20 pf-dw-num
     let p id k in
         id dw-at!
@@ -595,7 +596,7 @@ end
 
 #dw-span? [*] -> [* | flag:flag]
 # The code here sees other locals than the code before it.
-word dw-span? pf-dw @ if dw-see-at @ dw-see-last @ != else 0 end end
+word dw-span? pf-dw @ and-if dw-see-at @ dw-see-last @ != end end
 
 #dw-span-here [*] -> [*]
 # A span starts here: its label, and what it sees.
@@ -1061,7 +1062,7 @@ word dw-open
         id dw-rec DwExp.up@ outer row dw-open
         # (to the first row that is not of it)
         row 1 +
-        while dup dw-nrows < if dup dw-row-id id dw-inside? else 0 end do 1 + end
+        while dup dw-nrows < and-if dup dw-row-id id dw-inside? end do 1 + end
         let stop in
             "    db 7" say
             "    dd ..@l2dw_m" type id dw-fn put-dec " - ..@l2dw_info" say
@@ -1077,9 +1078,9 @@ end
 # expansions.
 word dw-inlines?
     let s in
-        while dw-row-at @ dw-nrows < if dw-row-at @ dw-row-sub s < else 0 end do 1 dw-row-at+! end
+        while dw-row-at @ dw-nrows < and-if dw-row-at @ dw-row-sub s < end do 1 dw-row-at+! end
         dw-row-at @
-        while dup dw-nrows < if dup dw-row-sub s == else 0 end do
+        while dup dw-nrows < and-if dup dw-row-sub s == end do
             dup dw-row-id if drop 1 ret end
             1 +
         end
@@ -1098,8 +1099,8 @@ word dw-children
         0 0 0 dw-row-at @ dw-span @
         let open set from r p in
             begin
-                r dw-nrows < if r dw-row-sub s == else 0 end
-                p dw-nspans < if p dw-span-rec DwSpan.sub@ s == else 0 end
+                r dw-nrows < and-if r dw-row-sub s == end
+                p dw-nspans < and-if p dw-span-rec DwSpan.sub@ s == end
                 let inrow inspan in
                     inrow inspan or not if break end
                     inrow inspan and if
@@ -1109,7 +1110,7 @@ word dw-children
                     if
                         set from p 2 * 1 + dw-block
                         p dw-span-rec DwSpan.set@ set! p 2 * 1 + from!
-                        p 1 + p!
+                        1 p+!
                     else
                         r dw-row-id
                         let id in
@@ -1129,7 +1130,7 @@ word dw-children
                                 id open!
                             end
                         end
-                        r 1 + r!
+                        1 r+!
                     end
                 end
             again

@@ -461,7 +461,7 @@ macro numbered
                 name token-lexeme "end" string-equal? if break end
                 `const $( name ) $( value )` emit
             end
-            value 1 + value!
+            1 value+!
         again
     end
 ;
@@ -623,7 +623,7 @@ macro offsets (name)
                 part token-lexeme "end" string-equal? if break end
                 `const $( $name ).$( part ) $( offset )` emit
             end
-            offset 8 + offset!
+            8 offset+!
         again
     end
 ;

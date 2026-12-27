@@ -83,6 +83,7 @@ tells whether the `program.*` events come: not in an eval or the REPL.
 
 ```l2
 import stdlib.sl
+import short_circuit.sl
 
 #list-calls [* | event] -> [*]
 # Prints what each of the program's own words calls, before the program is
@@ -92,7 +93,7 @@ word list-calls
   ct-program-defs let defs in
     defs list-length for i in
       defs i list-get let d in
-        d ct-def-own? if d ct-def-reached? else 0 end if
+        d ct-def-own? and-if d ct-def-reached? end if
           d ct-def-name " calls" string-append
           d ct-def-callees let cs in
             cs list-length for k in " " string-append cs k list-get ct-def-name string-append end
@@ -154,6 +155,7 @@ one, `tree-nodes` every node, and `node-is?` tests a node.
 ```l2
 import stdlib.sl
 import tree.sl
+import short_circuit.sl
 
 #shift-it [* | h] -> [*]
 # `2 *` in the word written `1 shl`.
@@ -165,7 +167,7 @@ word shift-it
         lists k list-get let l in
           l list-length 1 - 0 max for i in
             l i list-get "value" map-get if 2 == else drop 0 end
-            if l i 1 + list-get "call" "*" node-is? else 0 end if
+            and-if l i 1 + list-get "call" "*" node-is? end if
               l i list-get "token" "1" map-set drop
               l i 1 + list-get "token" "shl" map-set drop
               1 changed!

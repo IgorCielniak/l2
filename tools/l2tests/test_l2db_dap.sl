@@ -11,6 +11,7 @@ import ./db_target.sl
 import poll.sl
 import json.sl
 import ../../libs/lsp.sl
+import short_circuit.sl
 
 global __db_tool            # the debugger this test built (a path), or 0
 global g_a                  # the adapter's pid, its input and output
@@ -79,7 +80,7 @@ word check-shape
             end
         end
         s "properties" json_get let ps in
-            ps if v json_type JSON_OBJECT == else 0 end if
+            ps and-if v json_type JSON_OBJECT == end if
                 v json_len for i in
                     v i json_key_at let ka kn in
                         ps ka kn json_get dup not if pa pn "has a member nobody knows: " ka kn str_cat complain end
@@ -151,7 +152,7 @@ word next-message
     begin
         g_a_buf @ strbuf_str lsp_frame_find
         let start size in
-            start 0 >= if start size + g_a_buf @ strbuf_len <= else 0 end if
+            start 0 >= and-if start size + g_a_buf @ strbuf_len <= end if
                 g_a_buf @ strbuf_str drop let a in
                     a start + size json_parse
                     a start + size + g_a_buf @ strbuf_len start size + - str_copy
@@ -235,9 +236,9 @@ word output-of
         let sb i in
             while i g_events @ da_len < do
                 g_events @ i da_get let m in
-                    m "output" is-event? if m "body" json_get "category" json_get json_str ca cn streq else 0 end if
+                    m "output" is-event? and-if m "body" json_get "category" json_get json_str ca cn streq end if
                         sb m "body" json_get "output" json_get json_str strbuf_append sb! g_events @ i da_remove 2drop
-                    else i 1 + i! end
+                    else 1 i+! end
                 end
             end
             sb strbuf_detach
@@ -702,7 +703,7 @@ test "in the client's terminal"
                 64 alloc let b in
                     from_ POLLIN 20000 wait_fd 0 assert>
                     0 let n in
-                        while n 20 < do from_ b n + 64 n - syscall.read dup 0 <= if drop break end n + n! end
+                        while n 20 < do from_ b n + 64 n - syscall.read dup 0 <= if drop break end n+! end
                         b n "there\n" assert-starts-with b n "typed\n" assert-contains
                     end
                 end

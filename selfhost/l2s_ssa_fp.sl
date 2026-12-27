@@ -21,6 +21,7 @@
 
 #ir_all_regs [*] -> [* | mask]
 # The clobber mask of code that may change every register.
+import short_circuit.sl
 word ir_all_regs g_ir_fcls @ if 0x3ffffff else 1023 end end
 
 #ir_xmm_bit [*, name | n:int] -> [* | mask]
@@ -34,7 +35,7 @@ word ir_xmm_bit
             while i n < do
                 s i + u8@ c-isdigit not if 0 ret end
                 v 10 * s i + u8@ '0' - + v!
-                i 1 + i!
+                1 i+!
             end
             v 16 < if 1 v 10 + shl else 0 end
         end
@@ -73,7 +74,7 @@ word ir_fp_env?
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         0
     end
@@ -110,14 +111,14 @@ end
 word ir_fp_body
     let s a z in
         while a 0 > do
-            while s u8@ '\n' != do s 1 + s! end
-            s 1 + s! a 1 - a!
+            while s u8@ '\n' != do 1 s+! end
+            1 s+! -1 a+!
         end
         s dup c-strlen
         while z 0 > do
             1 -
-            while dup 0 > if over over + 1 - u8@ '\n' != else 0 end do 1 - end
-            z 1 - z!
+            while dup 0 > and-if over over + 1 - u8@ '\n' != end do 1 - end
+            -1 z+!
         end
         ct_strndup
     end
@@ -133,8 +134,8 @@ word ir_fp_decl
         while k r.nins@ < do
             k r ad-in OperandIn.reg@
             dup 30 >= if drop ret end
-            16 >= if ni 1 + ni! end
-            k 1 + k!
+            16 >= if 1 ni+! end
+            1 k+!
         end
         0 k!
         while k r.nouts@ < do
@@ -145,7 +146,7 @@ word ir_fp_decl
                     it.reg@ 16 >= if 1 no! end
                 end
             end
-            k 1 + k!
+            1 k+!
         end
         r.mid@ 8 + ni no ir_fp_body
         let body in
@@ -164,10 +165,10 @@ word ir_fp_decl
                             g 0 >= if
                                 g 16 >= if c g 6 - ra.arg_reg![] end
                                 m 1 c ra.arg_reg@[] shl bor m!
-                                c 1 + c!
+                                1 c+!
                             end
                         end
-                        k 1 + k!
+                        1 k+!
                     end
                     0 k!
                     while k r.nouts@ < do
@@ -175,7 +176,7 @@ word ir_fp_decl
                         let it:OperandOut in
                             it.input@ 0 < it.reg@ 16 >= and if it.reg@ 6 - ra.out_reg! end
                         end
-                        k 1 + k!
+                        1 k+!
                     end
                     ra.out_reg@ 0 >= if m 1 ra.out_reg@ shl bor m! end
                     m ra.clobbers!
@@ -266,7 +267,7 @@ word ir_has_fp?
                 val.kind@ 39 == val.kind@ 40 == or if 1 ret end
                 val.kind@ 34 == if val.rasm@ dup if IrAsmRegs.fp@ end if 1 ret end end
             end
-            i 1 + i!
+            1 i+!
         end
         0
     end
@@ -282,7 +283,7 @@ word ir_fp_weights
         while oi b.order.len@ < do
             pos b.order.data@ oi 8 * + @ 8 * + oi !
             w b.order.data@ oi 8 * + @ 8 * + 1 !
-            oi 1 + oi!
+            1 oi+!
         end
         0 oi!
         while oi b.order.len@ < do
@@ -294,13 +295,13 @@ word ir_fp_weights
                     let j in
                         while j oi <= do
                             w b.order.data@ j 8 * + @ 8 * + dup @ dup 32768 < if 8 * end !
-                            j 1 + j!
+                            1 j+!
                         end
                     end
-                    e 1 + e!
+                    1 e+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         pos c-free
         w
@@ -346,14 +347,14 @@ word ir_fp_join
                                         up up a ir_fp_root 8 * + up ps i 8 * + @ ir_fp_root !
                                     end
                                 end
-                                i 1 + i!
+                                1 i+!
                             end
                         end
                     end
-                    e 1 + e!
+                    1 e+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
     end
 end
@@ -392,11 +393,11 @@ word ir_fp_score
                                         u 1 == u 4 == or u 5 == or if w else 0 w - end ir_fp_vote
                                     end
                                 end
-                                s 1 + s!
+                                1 s+!
                             end
                         end
                     end
-                    i 1 + i!
+                    1 i+!
                 end
                 t.term@ 2 == if b up score t.cond@ 0 w - ir_fp_vote end
                 regmode if
@@ -404,7 +405,7 @@ word ir_fp_score
                         0 i!
                         while i t.ret_vals.len@ < do
                             b up score t.ret_vals.data@ i 8 * + @ w g_ir_reg_xmm @ i 8 + shr 1 band not if neg end ir_fp_vote
-                            i 1 + i!
+                            1 i+!
                         end
                     end
                 end
@@ -421,19 +422,19 @@ word ir_fp_score
                                     d if w else 0 w - end ir_fp_vote
                                 end
                             end
-                            i 1 + i!
+                            1 i+!
                         end
                     end
-                    s 1 + s!
+                    1 s+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         regmode if
             0 i!
             while i b.entry.len@ < do
                 b up score b.entry.data@ i 8 * + @ g_ir_reg_xmm @ i shr 1 band if 1 else -1 end ir_fp_vote
-                i 1 + i!
+                1 i+!
             end
         end
     end
@@ -446,7 +447,7 @@ word ir_fp_wrong?
     let val s v in
         v 0 < if 0 ret end
         val s ir_fp_use
-        let u in u 2 < if u v ir_float? != else 0 end end
+        let u in u 2 < and-if u v ir_float? != end end
     end
 end
 
@@ -489,20 +490,20 @@ word ir_fp_need
                             while s val.nargs@ 3 + < do
                                 val s ir_fp_operand ci32@
                                 let v in
-                                    val s v ir_fp_wrong? if last v 8 * + @ bi 1 + != else 0 end if
+                                    val s v ir_fp_wrong? and-if last v 8 * + @ bi 1 + != end if
                                         last v 8 * + bi 1 + !
                                         need v 8 * + dup @ ws bi 8 * + @ + !
                                     end
                                 end
-                                s 1 + s!
+                                1 s+!
                             end
                         end
-                        i 1 + i!
+                        1 i+!
                     end
                     t.term@ 2 == if
                         t.cond@
                         let v in
-                            v ir_float? if last v 8 * + @ bi 1 + != else 0 end if
+                            v ir_float? and-if last v 8 * + @ bi 1 + != end if
                                 last v 8 * + bi 1 + !
                                 need v 8 * + dup @ ws bi 8 * + @ + !
                             end
@@ -510,7 +511,7 @@ word ir_fp_need
                     end
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
     end
 end
@@ -544,14 +545,14 @@ word ir_fp_after_defs
                 while i b.blocks@ bi IrBlock.[] IrBlock.insns.len@ < do
                     b.blocks@ bi IrBlock.[] IrBlock.insns.data@ i 8 * + @
                     let v in
-                        i 1 + i!
-                        v n < if need v 8 * + @ else 0 end if
+                        1 i+!
+                        v n < and-if need v 8 * + @ end if
                             i
                             # (a call's results are taken together)
                             b.values.data@ v IrValue.[] IrValue.kind@ 37 == if
-                                while dup b.blocks@ bi IrBlock.[] IrBlock.insns.len@ < if
+                                while dup b.blocks@ bi IrBlock.[] IrBlock.insns.len@ < and-if
                                     b.values.data@ over 8 * b.blocks@ bi IrBlock.[] IrBlock.insns.data@ + @ IrValue.[] IrValue.kind@ dup 37 == swap 0 == or
-                                else 0 end do 1 + end
+                                end do 1 + end
                             end
                             let at in
                                 b bi at v ws bi 8 * + @ need conv ir_fp_at_def drop
@@ -562,7 +563,7 @@ word ir_fp_after_defs
                 0 i!
                 while i b.blocks@ bi IrBlock.[] IrBlock.params.len@ < do
                     b bi 0 b.blocks@ bi IrBlock.[] IrBlock.params.data@ i 8 * + @ ws bi 8 * + @ need conv ir_fp_at_def drop
-                    i 1 + i!
+                    1 i+!
                 end
                 oi 0 == if
                     0 i!
@@ -571,11 +572,11 @@ word ir_fp_after_defs
                         let v in
                             v 0 >= if b bi 0 v ws bi 8 * + @ need conv ir_fp_at_def drop end
                         end
-                        i 1 + i!
+                        1 i+!
                     end
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
     end
 end
@@ -615,23 +616,23 @@ word ir_fp_rewrite
                         while s b.values.data@ id IrValue.[] IrValue.nargs@ 3 + < do
                             b.values.data@ id IrValue.[] dup s ir_fp_operand ci32@
                             let val v in
-                                val s v ir_fp_wrong? if b v ir_fp_const? not else 0 end if
+                                val s v ir_fp_wrong? and-if b v ir_fp_const? not end if
                                     b bi i v last conv ir_fp_other
-                                    if i 1 + i! end
+                                    if 1 i+! end
                                     b.values.data@ id IrValue.[] s ir_fp_operand swap ci32!
                                 end
                             end
-                            s 1 + s!
+                            1 s+!
                         end
                     end
-                    i 1 + i!
+                    1 i+!
                 end
                 b.blocks@ bi IrBlock.[] dup IrBlock.term@ 2 == swap IrBlock.cond@ ir_float? and if
                     b bi b.blocks@ bi IrBlock.[] dup IrBlock.insns.len@ swap IrBlock.cond@ last conv ir_fp_other drop
                     b.blocks@ bi IrBlock.[] swap IrBlock.cond!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
     end
 end
@@ -648,7 +649,7 @@ word ir_fp_classes
         n 1 + 8 ir_calloc up!
         n 1 + 8 ir_calloc score!
         b ir_fp_weights ws!
-        while i n < do up i 8 * + i ! i 1 + i! end
+        while i n < do up i 8 * + i ! 1 i+! end
         b up ir_fp_join
         b up score ws regmode ir_fp_score
         g_ir_fcls n 1 + 1 ir_calloc !
@@ -658,7 +659,7 @@ word ir_fp_classes
             let d in
                 g_ir_fcls @ i + b.values.data@ i IrValue.[] IrValue.vec@ 1 == if 2 elif d 2 == if score up i ir_fp_root 8 * + @ 0 > else d 1 == end u8!
             end
-            i 1 + i!
+            1 i+!
         end
         # (up and score from here on: the block, the sum of the weights)
         up 0 n 1 + 8 * c-memset drop
@@ -673,7 +674,7 @@ word ir_fp_classes
         n i!
         while i b.values.len@ < do
             g_ir_fcls @ i + b.values.data@ i IrValue.[] IrValue.k@ 9 == u8!
-            i 1 + i!
+            1 i+!
         end
         up c-free score c-free ws c-free conv c-free
     end
@@ -715,7 +716,7 @@ word ir_xmm_calls
                     2 * 1 + val.scale!
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         any
     end
@@ -731,23 +732,23 @@ word ir_fp_body_mask
         n 1 + 8 ir_calloc up!
         n 1 + 8 ir_calloc score!
         b ir_fp_weights ws!
-        while i n < do up i 8 * + i ! i 1 + i! end
+        while i n < do up i 8 * + i ! 1 i+! end
         b up ir_fp_join
         b up score ws 0 ir_fp_score
         0 i!
-        while i b.entry.len@ < if i 6 < else 0 end do
+        while i b.entry.len@ < and-if i 6 < end do
             b.entry.data@ i 8 * + @
             let v in
                 v 0 >= if
                     score up v ir_fp_root 8 * + @ 0 > if mask 1 i shl bor mask! end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         0 i!
         while i 4 < do
             b up score ws i ir_fp_ret_vote 0 > if mask 256 i shl bor mask! end
-            i 1 + i!
+            1 i+!
         end
         up c-free score c-free ws c-free
         mask
@@ -762,7 +763,7 @@ word ir_fp_ret_vote
         while oi b.order.len@ < do
             b.blocks@ b.order.data@ oi 8 * + @ IrBlock.[]
             let t:IrBlock in
-                t.term@ 3 == if k t.ret_vals.len@ < else 0 end if
+                t.term@ 3 == and-if k t.ret_vals.len@ < end if
                     t.ret_vals.data@ k 8 * + @
                     let v in
                         v 0 >= if
@@ -770,14 +771,14 @@ word ir_fp_ret_vote
                             dup 2 == if drop score up v ir_fp_root 8 * + @ 0 > end
                             let d in
                                 d 3 != if
-                                    sum ws b.order.data@ oi 8 * + @ 8 * + @ d not if neg end + sum!
+                                    ws b.order.data@ oi 8 * + @ 8 * + @ d not if neg end sum+!
                                 end
                             end
                         end
                     end
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         sum
     end
@@ -792,7 +793,7 @@ word ir_plan_xmm_calls
     "ir_float_calls" drop ir_pass_off if 2drop ret end
     0 0 1
     let ctx:EmitContext defs:IntVec i round changed in
-        while changed if round 8 < else 0 end do
+        while changed and-if round 8 < end do
             0 changed! 0 i!
             while i defs.len@ < do
                 defs.data@ i 8 * + @
@@ -811,9 +812,9 @@ word ir_plan_xmm_calls
                         end
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
-            round 1 + round!
+            1 round+!
         end
     end
 end
@@ -850,7 +851,7 @@ word ir_fp_hint
                 elif val.kind@ 40 == if L val ir_simd_first ir_fp_place
                 else L.ret_reg@ v 8 * + @ end
             else
-                nth 2 - nth!
+                -2 nth+!
                 nth L.passes@ v IntVec.[] IntVec.len@ < if
                     drop L L.passes@ v IntVec.[] IntVec.data@ nth 8 * + @ ir_fp_place
                 else
@@ -888,7 +889,7 @@ word ir_fp_choose
             L v free i ir_fp_hint
             0 == if drop break end
             dup 0 >= if ret end drop
-            i 1 + i!
+            1 i+!
         again
         # (not x op y's in y's: it would be made in another one first)
         L.b@ IrBuilder.values.data@ v IrValue.[]
@@ -910,10 +911,10 @@ word ir_allocate_fp
     let L:IrLower vs n i j used in 0 0 0 0 let every acall arcall soft in
         L.nvals@ 1 + 8 ir_calloc vs!
         while i L.nvals@ < do
-            i ir_float? if L i ir_needs_loc else 0 end if
-                vs n 8 * + i ! n 1 + n!
+            i ir_float? and-if L i ir_needs_loc end if
+                vs n 8 * + i ! 1 n+!
             end
-            i 1 + i!
+            1 i+!
         end
         g_ir_sort_ctx L !
         n if vs n 8 &ir_cmp_start_q c-qsort end
@@ -931,12 +932,12 @@ word ir_allocate_fp
                     let u in
                         L.end@ u 8 * + @ L.start@ v 8 * + @ > if
                             L u ir_fp_place dup 0 >= if
-                                used over shr 1 band not if L u v ir_overlap else 0 end
+                                used over shr 1 band not and-if L u v ir_overlap end
                                 if 1 swap shl used bor used! else drop end
                             else drop end
                         end
                     end
-                    j 1 + j!
+                    1 j+!
                 end
                 0 acall! 0 arcall! 0 soft!
                 L v &acall &arcall &soft ir_forbidden
@@ -959,7 +960,7 @@ word ir_allocate_fp
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         vs c-free
     end end
@@ -982,23 +983,23 @@ word ir_fp_evict
             let u in
                 L u ir_fp_place
                 let r in
-                    r 0 >= if may r shr 1 band else 0 end
-                    if L.end@ u 8 * + @ L.end@ best dup 0 < if drop v end 8 * + @ > else 0 end
-                    if L u v ir_overlap else 0 end if
+                    r 0 >= and-if may r shr 1 band end
+                    and-if L.end@ u 8 * + @ L.end@ best dup 0 < if drop v end 8 * + @ > end
+                    and-if L u v ir_overlap end if
                         1 0 k!
                         while k n < do
                             vs k 8 * + @
                             let q in
-                                q u != if L q ir_fp_place r == else 0 end
+                                q u != and-if L q ir_fp_place r == end
                                 if L q v ir_overlap if drop 0 break end end
                             end
-                            k 1 + k!
+                            1 k+!
                         end
                         if u best! end
                     end
                 end
             end
-            j 1 + j!
+            1 j+!
         end
         best 0 < if -1 ret end
         L best ir_fp_place
@@ -1040,7 +1041,7 @@ word ir_fp_literal
     let L:IrLower bits i in
         while i g_ir_fconsts IntVec.len@ < do
             g_ir_fconsts IntVec.data@ i 8 * + @ bits == if break end
-            i 1 + i!
+            1 i+!
         end
         i g_ir_fconsts IntVec.len@ == if g_ir_fconsts bits vec-push end
         tx-begin "[rel L_ir" tx-append L.word@ tx-int "_f" tx-append i tx-int "]" tx-append tx-string
@@ -1056,7 +1057,7 @@ word ir_fp_literals
         while i g_ir_fconsts IntVec.len@ < do
             L.out@ tx-begin "L_ir" tx-append L.word@ tx-int "_f" tx-append i tx-int ":" tx-append tx-string c-emit_line
             L.out@ tx-begin "    dq " tx-append g_ir_fconsts IntVec.data@ i 8 * + @ tx-int tx-string c-emit_line
-            i 1 + i!
+            1 i+!
         end
         g_ir_fconsts vec-free
     end
@@ -1141,10 +1142,10 @@ word ir_find_fp_ldop
                 1 i!
                 while i t.insns.len@ < do
                     L t i ir_fp_ldop_at
-                    i 1 + i!
+                    1 i+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
     end
 end
@@ -1167,7 +1168,7 @@ word ir_fp_ldop_at
                     let base index in
                         base -2 == index -2 == or if ret end
                         begin
-                            i 1 - i!
+                            -1 i+!
                             i 0 < if ret end
                             t.insns.data@ i 8 * + @
                             let u in
@@ -1234,8 +1235,8 @@ word ir_fp_binary
     let L v val:IrValue in
         L v ir_fp_dest
         let d in
-            val.a@ val.b@ != if L val.b@ ir_fp_place L v ir_fp_place == else 0 end
-            if L v ir_fp_place 0 >= else 0 end if "xmm14" drop d! end
+            val.a@ val.b@ != and-if L val.b@ ir_fp_place L v ir_fp_place == end
+            and-if L v ir_fp_place 0 >= end if "xmm14" drop d! end
             L val.a@ d ir_fp_load
             L v val ir_fp_y
             let s in

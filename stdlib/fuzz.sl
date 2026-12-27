@@ -39,6 +39,8 @@ import values.sl
 import fuzz_state.sl
 import fs.sl
 import termios.sl
+import short_circuit.sl
+import is.sl
 
 # What a failure is.
 const FUZZ_CRASH 1          # a signal
@@ -347,7 +349,7 @@ word _fz_sandbox
             0 let v in
                 n for i in
                     a i + u8@ dup ' ' == if drop else '0' - v 10 * + v! end
-                    i 1 + n == if 1 else a i + 1 + u8@ ' ' == end if
+                    i 1 + n == or-if a i + 1 + u8@ ' ' == end if
                         a i + u8@ ' ' != if sb _FZ_EQ 0 1 v _fz_bpf _FZ_RET 0 0 _FZ_ALLOW _fz_bpf drop end
                         0 v!
                     end
@@ -462,16 +464,16 @@ word _fz_readable
     let f:Fuzz vs:Vals in
         vs vals_len 0 == if ret end
         vs vs vals_len 1 - vals_part let last:ValPart in
-            last.kind@ VAL_INT == last.kind@ VAL_ANY == or if f.sp@ @ 0 <= if ret end end
+            last.kind@ is? [VAL_INT | VAL_ANY] if f.sp@ @ 0 <= if ret end end
         end
         f.sh@ FUZZ_READING FuzzShared.state!
         f.top@ let p in
             vs vals_len for i in
                 vs i vals_part let t:ValPart in
                     t.owner@ 0 < if
-                        p 8 - p!
+                        -8 p+!
                         t.kind@ VAL_TEXT == if
-                            p 8 - p!
+                            -8 p+!
                             p 8 + @ p @ 0x100000 min let a n in
                                 0 n for k in a k + u8@ + end drop
                                 n 0 > if f.sh@ a u8@ a n + 1 - u8@ + FuzzShared.detail! f.sh@ 0 FuzzShared.detail! end
@@ -547,10 +549,10 @@ word _fz_owners
                                 f.vs@ o vals_part let p:ValPart in p.name@ p.name_len@ strbuf_append drop end
                             end
                         end
-                        cells 8 + cells!
+                        8 cells+!
                     end
                 end
-                cells 8 + cells!
+                8 cells+!
             end
         end
     end
@@ -565,7 +567,7 @@ word _fz_told
                 sb "throws " strbuf_append f.err@ err_msg strbuf_append drop
             else
                 f _fz_result let vs in
-                    vs if f _fz_cells 0 == else 0 end if
+                    vs and-if f _fz_cells 0 == end if
                         sb "nothing" strbuf_append drop
                     elif vs if
                         f _fz_cells 1 + 8 * halloc let cells in
@@ -607,7 +609,7 @@ word _fz_check
     let f:Fuzz w c in
         f.sh@ let sh:FuzzShared in
             f.threw@ if
-                sh.throws@ 1 + sh.throws!
+                1 sh.throws+!
                 f.throws_fail@ if f.err@ err_msg 0 _fz_keep_text FUZZ_THROW 0 _fz_fail ret end
             else
                 f.rdiff@ if FUZZ_RSTACK f.rdiff@ 8 / _fz_fail ret end
@@ -726,7 +728,7 @@ word _fz_next
     let f:Fuzz in
         f.sh@ let sh:FuzzShared in
             sh.rng.addr f.vs@ sh.kept@ f.kept_max@ min let rng vs n in
-                n 0 == if 1 else rng 20 rng_below 0 == end if vs f.cur@ rng vals_draw ret end
+                n 0 == or-if rng 20 rng_below 0 == end if vs f.cur@ rng vals_draw ret end
                 # (the later ones more often: they got further)
                 rng n rng_below rng 2 rng_below if rng n rng_below max end let k in
                     f.kept@ k f.kept_size@ * + f.kept@ rng n rng_below f.kept_size@ * + let from other in
@@ -745,13 +747,13 @@ word _fz_keep
     let f:Fuzz in
         f.sh@ let sh:FuzzShared in
             f.map@ f.seen@ f.map_len@ _fz_news let places ranges in
-                sh.places@ places + sh.places!
+                places sh.places+!
                 ranges if
                     # (full: in place of any)
                     sh.kept@ f.kept_max@ < if sh.kept@ else sh.rng.addr f.kept_max@ rng_below end let k in
                         f.vs@ f.kept@ k f.kept_size@ * + f.cur@ vals_copy
                     end
-                    sh.kept@ 1 + sh.kept!
+                    1 sh.kept+!
                 end
             end
         end
@@ -797,10 +799,10 @@ word _fz_child
                         _fz_grown first - 131072 > if FUZZ_AGAIN _fz_exit end
                         2 as Fd 0 1 seek 65536 > if 2 0 syscall.ftruncate ignore 2 as Fd 0 0 seek ignore end
                     end
-                    i 1 + i!
+                    1 i+!
                     f _fz_next
                     f f.cur@ _fz_run if FUZZ_NOTED _fz_exit end
-                    sh.runs@ 1 + sh.runs!
+                    1 sh.runs+!
                     monotonic_ns let t1 in
                         t1 t0 - t1 t0! let ns in
                             # (one that is slow is not gone on from: it would take the time of many)
@@ -966,7 +968,7 @@ word _fz_failed
                     [10] => h 31 * sh.sysno@ + h!
                     [_] => h h!
                 end
-                sh.kind@ FUZZ_CRASH == sh.kind@ FUZZ_MEMORY == or sh.kind@ FUZZ_LEAK == or if
+                sh.kind@ is? [FUZZ_CRASH | FUZZ_MEMORY | FUZZ_LEAK] if
                     # (the first line, without its numbers)
                     f.err_len@ for i in
                         f.err_text@ i + u8@ let b in
@@ -1129,7 +1131,7 @@ word _fz_test_path
             f w _fz_name let a n in
                 n for i in
                     a i + u8@ let b in
-                        sb b '0' >= b '9' <= and b 'a' >= b 'z' <= and or b 'A' >= b 'Z' <= and or if b else '_' end strbuf_append_char drop
+                        sb b is? ['0'..'9' | 'a'..'z' | 'A'..'Z'] if b else '_' end strbuf_append_char drop
                     end
                 end
             end
@@ -1138,7 +1140,7 @@ word _fz_test_path
                     sb base strbuf_truncate k 1 > if "_" strbuf_append k strbuf_append_int end ".sl" strbuf_append drop
                     f.save@ f.save_len@ sb strbuf_str path_join
                     2dup file_size 0 < if ret end
-                    2drop k 1 + k!
+                    2drop 1 k+!
                 again
             end
         end
@@ -1196,12 +1198,12 @@ word _fz_report
             f 256 strbuf_new _fz_what strbuf_str f _fz_source let wa wn ca cn in
                 f.tty@ if "\r\e[K" ewrite_buf end
                 wa wn puts
-                sh.kind@ FUZZ_HANG == sh.kind@ FUZZ_SYSTEM == or if f _fz_trace end
+                sh.kind@ is? [FUZZ_HANG | FUZZ_SYSTEM] if f _fz_trace end
                 sh.kind@ FUZZ_EXIT == if
                     f _fz_said
                     f.err_text@ f.err_len@ "out of memory" starts_with? if "  (when it may take that much: --range NAME=0..1000 keeps a number small, --memory MB gives more)" puts end
                 end
-                sh.kind@ FUZZ_CRASH == sh.kind@ FUZZ_MEMORY == or sh.kind@ FUZZ_LEAK == or if f _fz_rest end
+                sh.kind@ is? [FUZZ_CRASH | FUZZ_MEMORY | FUZZ_LEAK] if f _fz_rest end
                 sh.kind@ FUZZ_DIFFER == if
                     f 0 _fz_name write_buf ": " write_buf sh.text.addr sh.text_len@ _fz_indented
                     f 1 _fz_name write_buf ": " write_buf sh.text2.addr sh.text2_len@ _fz_indented
@@ -1233,7 +1235,7 @@ end
 word _fz_said
     let f:Fuzz in
         f.err_text@ f.err_len@ 400 min let a n in
-            while n 0 > if a n + 1 - u8@ '\n' == else 0 end do n 1 - n! end
+            while n 0 > and-if a n + 1 - u8@ '\n' == end do -1 n+! end
             n 0 > if "  " write_buf a n write_buf "\n" write_buf end
         end
     end
@@ -1251,7 +1253,7 @@ word _fz_rest
                         # (a memcheck line: `allocated by halloc in f <- _fz_switch <- ...`)
                         a k " <- _fz_switch" index_of let e in e 0 > if a e write_buf "\n" write_buf else break end end
                     elif line 0 > a k "data stack: " starts_with? not and a k "error: " starts_with? not and if a k write_buf end
-                    a k + a! n k - n! line 1 + line!
+                    k a+! n k - n! 1 line+!
                 end
             end
         end
@@ -1360,7 +1362,7 @@ word fuzz_start
             1 let i in
                 while i argc < do
                     i f _fz_option dup 0 == if drop "l2 fuzz: unknown option " ewrite_buf i arg ewrite_buf ecr 2 exit end
-                    i + i!
+                    i+!
                 end
             end
         end
@@ -1452,7 +1454,7 @@ word _fz_take
         f.sh@ FuzzShared.throws@ f.limit@ monotonic_ns 0 let throws limit t0 hang in
             f f.found@ _fz_try let sig2 in
                 sig2 0 == if
-                    f.vs@ f.lost@ f.found@ vals_copy f.odd@ 1 + f.odd! ret
+                    f.vs@ f.lost@ f.found@ vals_copy 1 f.odd+! ret
                 end
                 sig2 f.target!
             end
@@ -1470,20 +1472,20 @@ word _fz_take
                         drop
                         f.vs@ f.found@ whole vals_copy
                         monotonic_ns 20000000000 + f.deadline!
-                        f.vs@ f.found@ &_fz_fails? vals_shrink tries + tries!
+                        f.vs@ f.found@ &_fz_fails? vals_shrink tries+!
                         f _fz_again?
                     end
                     not hang and if f.sh@ FUZZ_HANG FuzzShared.kind! end
                 end
                 whole hfree
-                f.failures@ 1 + f.failures!
+                1 f.failures+!
                 f.known@ f.target@ da_push f.known!
                 f.known@ sig da_push f.known!
                 f tries _fz_report
             end
             f.sh@ throws FuzzShared.throws!
             # (the time that took is not the search's)
-            f.until@ monotonic_ns t0 - + f.until!
+            monotonic_ns t0 - f.until+!
         end
     end
 end
@@ -1535,7 +1537,7 @@ word fuzz_main
             1 let i in
                 while i argc < do
                     i arg "--range" streq if f i 1 + arg _fz_range end
-                    i f _fz_option i + i!
+                    i f _fz_option i+!
                 end
             end
             # (the stack: a page no access is allowed to at both ends)
@@ -1558,7 +1560,7 @@ word fuzz_main
                 begin
                     f dup _fz_start _fz_failed let sig in
                         sig if
-                            sh.runs@ 1 + sh.runs!
+                            1 sh.runs+!
                             f sig _fz_take
                             f.failures@ 0 != f.all@ not and if break end
                             f.odd@ 20 > if break end
@@ -1611,7 +1613,7 @@ word fuzz_law
                             # (its last lines: `N runs in ...`)
                             b k " runs in" index_of let e in
                                 e 0 > if
-                                    e while dup 0 > if dup 1 - b + u8@ ' ' != else 0 end do 1 - end
+                                    e while dup 0 > and-if dup 1 - b + u8@ ' ' != end do 1 - end
                                     let s in ", " write_buf b s + e s - write_buf " runs" write_buf end
                                 end
                             end

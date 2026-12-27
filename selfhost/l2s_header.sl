@@ -5,6 +5,7 @@
 #
 # A function is an id into hd-tab (HdFn), its parameters are HdPar's.
 
+import short_circuit.sl
 global opt-hdr          # --emit-header
 global hd-file          # its FILE (0: beside the output)
 global hd-filen
@@ -58,7 +59,7 @@ end
 # --emit-header-prefix's P: what begins a C name.
 word hd-set-prefix
     let a n in
-        n 0 == if 1 else a u8@ digit-value 10 < end
+        n 0 == or-if a u8@ digit-value 10 < end
         n for i in a i + u8@ c-ident-char? not or end
         if "--emit-header-prefix takes the start of a C name (letters, digits and _)" die-opt end
         hd-prefix a ! hd-prefixn n !
@@ -113,7 +114,7 @@ end
 word hd-asm-name?
     let a n in
         a n hd-asm-names hd-listed?
-        n 2 > if a 2 "w_" s= a 3 "wr_" s= or a 3 "l2_" s= or a 3 "l2c" s= or else 0 end or
+        n 2 > and-if a 2 "w_" s= a 3 "wr_" s= or a 3 "l2_" s= or a 3 "l2c" s= or end or
     end
 end
 
@@ -163,7 +164,7 @@ word hd-param-name
             pool-free @
             a n pool-append '_' pool-byte
             a!
-            n 1 + n!
+            1 n+!
         again
     end
 end
@@ -258,7 +259,7 @@ word hd-pars
         f.ins@ f.outs@ f.sig@ 0
         let nin nout s k in
             nin nout + 1 + HdPar.size * halloc
-            nout if s nin nout + 1 - hd-single? else 0 end
+            nout and-if s nin nout + 1 - hd-single? end
             let pars res in
                 nin nout + res - for i in
                     s i hd-cell
@@ -268,7 +269,7 @@ word hd-pars
                             pars k pa pn kind i nin >= if 1 i nin - else 0 i end st hd-par drop
                         end
                     end
-                    k 1 + k!
+                    1 k+!
                 end
                 pars f.pars! k f.count!
                 res if
@@ -334,7 +335,7 @@ word hd-inner FieldRec.struct@ dup if dup 1 - sr-ent hd-opaque? if drop 0 end en
 word hd-c-struct?
     StructRec.file@ dup if
         File.path@ dup strlen
-        let a n in n 2 > if a n + 2 - 2 ".h" s= else 0 end end
+        let a n in n 2 > and-if a n + 2 - 2 ".h" s= end end
     end
 end
 
@@ -417,7 +418,7 @@ end
 # bytes).
 word hd-fits?
     let f:FieldRec in
-        f hd-inner if 1 else f.access@ hd-field-size dup 0 != swap f.bytes@ == and end
+        f hd-inner or-if f.access@ hd-field-size dup 0 != swap f.bytes@ == and end
     end
 end
 
@@ -530,7 +531,7 @@ word hd-struct-body
                 s.first@ i + sf-ent
                 let f:FieldRec in
                     natural union or not if
-                        f.off@ at > if f.off@ at - pads hd-pad pads 1 + pads! end
+                        f.off@ at > if f.off@ at - pads hd-pad 1 pads+! end
                     end
                     f hd-field
                     f.off@ f sf-size + at max at!
@@ -558,7 +559,7 @@ word hd-member
         e.kind@ 1 != e.seen@ 0 == or if 0 0 ret end
         e.name@ e.name_len@ k kd-name
         let a n ka kn in
-            n kn 1 + > if a kn ka kn s= a kn + u8@ '.' == and else 0 end if
+            n kn 1 + > and-if a kn ka kn s= a kn + u8@ '.' == and end if
                 a kn + 1 + n kn - 1 -
                 2dup "." has-text? if 2drop 0 0 end
             else 0 0 end
@@ -593,7 +594,7 @@ word hd-members
                             let v ok in
                                 v 0x7fffffff > v 0 0x7fffffff - < or
                                 let big in
-                                    ok if big wide == else 0 end if
+                                    ok and-if big wide == end if
                                         wide if
                                             "#define " type k a n hd-member-name type " ((int64_t)" type
                                             v 0x8000000000000000 == if "-9223372036854775807 - 1" type else v hd-dec end
@@ -670,8 +671,8 @@ word hd-written?
         let f p in
             p 0 == if 0 ret end
             p addr-file f != if 0 ret end
-            while p u8@ c-space? not if p u8@ 0 != else 0 end do p 1 + p! end
-            while p u8@ c-space? do p 1 + p! end
+            while p u8@ c-space? not and-if p u8@ 0 != end do 1 p+! end
+            while p u8@ c-space? do 1 p+! end
             p e.name_len@ e.name@ e.name_len@ s= p e.name_len@ + u8@ c-space? and
         end
     end
@@ -684,7 +685,7 @@ word hd-cells
     dup fx-found
     let e k left in
         e fx-read
-        fx-rok @ if fx-rin @ 0 != fx-rout @ 0 != or fx-rbt @ or fx-rq @ or fx-rkn @ not or else 0 end if
+        fx-rok @ and-if fx-rin @ 0 != fx-rout @ 0 != or fx-rbt @ or fx-rq @ or fx-rkn @ not or end if
             e "it moves cells of the caller's return stack" hd-skip 0 0 0 0 ret
         end
         fx-ok @ if
@@ -693,7 +694,7 @@ word hd-cells
             end
             fx-in @ fx-out @
             let nin nout in
-                k 0 >= if k nin > left 0 >= if left k - nout nin - != else 0 end or else 0 end if
+                k 0 >= and-if k nin > left 0 >= and-if left k - nout nin - != end or end if
                     ct-tb-n @
                     let s in
                         "'" tb-append e Entry.name@ e Entry.name_len@ tb-append "' takes " tb-append k tb-dec
@@ -749,7 +750,7 @@ word hd-c-name?
         a n hd-c-names hd-listed? a n hd-libc-names hd-listed? or a n hd-asm-name? or if 1 ret end
         nwords @ for i in
             dict i Entry.[]
-            let e:Entry in e.kind@ 7 == if e.body@ as ExternSig fnptr-extern? not else 0 end if e.name@ e.name_len@ a n s= if 1 ret end end end
+            let e:Entry in e.kind@ 7 == and-if e.body@ as ExternSig fnptr-extern? not end if e.name@ e.name_len@ a n s= if 1 ret end end end
         end
         0
     end
@@ -761,7 +762,7 @@ word hd-name-types
     hd-kn @ for k in
         k 8 * hd-kinds @ + @
         let e in
-            e if k hd-from-c? k kd-form 6 == or not else 0 end if
+            e and-if k hd-from-c? k kd-form 6 == or not end if
                 k hd-kind-name
                 let a n in
                     a n hd-c-names hd-listed? a n hd-libc-names hd-listed? or a n hd-taken? or if e a n hd-c-fail end
@@ -783,7 +784,7 @@ word hd-name-words
         hd-n @ for i in
             i hd-fn dup HdFn.name@ swap HdFn.name_len@ 0
             let a n same in
-                hd-n @ for j in j hd-fn dup HdFn.name@ swap HdFn.name_len@ a n s= same + same! end
+                hd-n @ for j in j hd-fn dup HdFn.name@ swap HdFn.name_len@ a n s= same+! end
                 twice i + same 1 > a n hd-taken? or u8!
             end
         end
@@ -862,7 +863,7 @@ word hd-types
     0
     let any in
         hd-kn @ for k in
-            k 8 * hd-kinds @ + @ if k hd-from-c? not else 0 end if
+            k 8 * hd-kinds @ + @ and-if k hd-from-c? not end if
                 k kd-form
                 match
                     [5] =>
@@ -873,7 +874,7 @@ word hd-types
             end
         end
         hd-kn @ for k in
-            k 8 * hd-kinds @ + @ if k hd-from-c? not else 0 end if
+            k 8 * hd-kinds @ + @ and-if k hd-from-c? not end if
                 k kd-form
                 match
                     [4] => "typedef " type k kd-base hd-type k hd-kind-name type ";" say 1 any!
@@ -886,7 +887,7 @@ word hd-types
         any if "" say end
     end
     hd-kn @ for k in
-        k 8 * hd-kinds @ + @ if k hd-from-c? not k kd-form 5 == and else 0 end if
+        k 8 * hd-kinds @ + @ and-if k hd-from-c? not k kd-form 5 == and end if
             k hd-struct dup if k swap hd-struct-body else drop end
         end
     end
@@ -957,9 +958,9 @@ word hd-put-function
                         class 1 == if
                             xmms 8 < if
                                 "    movsd " type f p hd-in-cell ", xmm" type xmms put-dec nl
-                                xmms 1 + xmms!
+                                1 xmms+!
                             else
-                                "    mov rax, " type stack hd-stack-arg nl stack 1 + stack!
+                                "    mov rax, " type stack hd-stack-arg nl 1 stack+!
                                 "    mov " type f p hd-in-cell ", rax" say
                             end
                         else
@@ -968,13 +969,13 @@ word hd-put-function
                             let moved in
                                 moved if
                                     "    mov rax, " type
-                                    ints 6 < if ints put-int-reg else stack hd-stack-arg stack 1 + stack! end
+                                    ints 6 < if ints put-int-reg else stack hd-stack-arg 1 stack+! end
                                     nl
                                 end
                                 class 2 == if "    movsxd rax, eax" say end
                                 class 3 == if "    movzx eax, al" say end
                                 "    mov " type
-                                p.out@ if outs 4 + hd-slot outs 1 + outs! else f p hd-in-cell end
+                                p.out@ if outs 4 + hd-slot 1 outs+! else f p hd-in-cell end
                                 ", " type moved if "rax" type else ints put-int-reg end nl
                                 ints 1 + 6 min ints!
                             end
@@ -1004,7 +1005,7 @@ word hd-put-function
                     end
                     "..@l2h" type hd-lab @ put-dec ":" say
                     hd-lab hd-lab @ 1 + !
-                    outs 1 + outs!
+                    1 outs+!
                 end
             end
         end

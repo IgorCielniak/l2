@@ -474,7 +474,7 @@ word my-build
     \"started\" puts 0
     let n in
         while compiler-next-message do
-            n 1 + n!
+            1 n+!
             let e in
                 e event-name \"program.parsed\" string-equal? if
                     \"answer\" ct-definition-exists? not if \"word answer 42 end\" ct-program-add-source end

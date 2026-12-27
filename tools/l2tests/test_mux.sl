@@ -15,6 +15,7 @@ import poll.sl
 import ../../libs/vt.sl
 import ../../libs/mux_loop.sl
 import ../../libs/mux_net.sl
+import short_circuit.sl
 
 global __mux_tool           # the program this test built (a path), or 0
 global place                # the directory of the test's servers (a socket's path has a limit)
@@ -93,7 +94,7 @@ word session
                         lines strlist_len for i in
                             lines i strlist_get let line:str in
                                 line.len if
-                                    m.now@ 1000000 + m.now!
+                                    1000000 m.now+!
                                     line.ptr 2 + line.len 2 - 0 max let rest:str in
                                         c_.s@ if c_.s@ MuxSession.cur@ as MuxWindow MuxWindow.active@ else 0 end as MuxPane let p:MuxPane in
                                             line.ptr u8@ match
@@ -101,7 +102,7 @@ word session
                                                 [':'] => m c_ rest mux_run
                                                 ['f'] => rest unescape let t:str in p.vt@ t vt_feed p mux_pane_fed t str_free end
                                                 ['s'] => rest 'x' str_cut drop let r:str k:str in c_ r parse_int drop k parse_int drop mux_client_resize c_ mux_fit end
-                                                ['w'] => m.now@ rest parse_int drop 1000000 * + m.now!
+                                                ['w'] => rest parse_int drop 1000000 * m.now+!
                                                 ['p'] => sent str_free p.out@ strbuf_str str_escape sent!
                                                 ['b'] => sent str_free m.buffers@ da_len if m.buffers@ 0 strlist_get str_escape else "none" str_copy end sent!
                                                 ['c'] => sent str_free clip_len @ if clip @ clip_len @ else "none" end str_copy sent!
@@ -1992,7 +1993,7 @@ end
 
 #told [*, p:MuxPane | bytes:str] -> [*]
 # The pane's program writes that, a millisecond after what was before.
-word told let p:MuxPane s:str in p.w@ mux_mux let m:Mux in m.now@ 1000000 + m.now! end p.vt@ s vt_feed p mux_pane_fed end end
+word told let p:MuxPane s:str in p.w@ mux_mux let m:Mux in 1000000 m.now+! end p.vt@ s vt_feed p mux_pane_fed end end
 
 #draws? [* | c:MuxClient] -> [* | flag:flag]
 # Whether the client gets a picture now, and does not have to wait.
@@ -2008,7 +2009,7 @@ test "a picture waits in a flood, not after a key and not when it is small"
                 c_ mux_window_of MuxWindow.active@ as MuxPane let p:MuxPane in
                     c_ draws? assert-true
                     # a flood: one, and then none for 16 ms
-                    m.now@ 50000000 + m.now!
+                    50000000 m.now+!
                     p much strbuf_str told c_ draws? assert-true
                     p "\e[H\e[2Jbb" told p much strbuf_str told c_ draws? 0 assert=
                     # the echo of a key is shown at once; the key alone changes nothing
@@ -2018,10 +2019,10 @@ test "a picture waits in a flood, not after a key and not when it is small"
                     # so is what a key of the multiplexer's own does
                     c_ ctl-b mux_input c_ "[" mux_input c_ draws? assert-true
                     c_ "q" mux_input c_ draws? assert-true
-                    m.now@ 16000000 + m.now!
+                    16000000 m.now+!
                     p "z" told c_ draws? assert-true
                     # small ones: four in that time
-                    m.now@ 50000000 + m.now!
+                    50000000 m.now+!
                     4 for p "." told c_ draws? assert-true end
                     p "." told c_ draws? 0 assert=
                 end
@@ -2156,7 +2157,7 @@ end
 #alive? [* | pid:Pid] -> [* | flag:flag]
 # Whether the process is there and no zombie.
 word alive?
-    let pid in pid mux_stat let state group sid ok in ok if state 'Z' != else 0 end end end
+    let pid in pid mux_stat let state group sid ok in ok and-if state 'Z' != end end end
 end
 
 #ends? [* | pid:Pid] -> [* | flag:flag]

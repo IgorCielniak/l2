@@ -36,6 +36,8 @@ import fs.sl
 import dyn_arr.sl
 import math.sl only INT_MAX
 import quot.sl
+import short_circuit.sl
+import is.sl
 
 const CACHE_MAX_MB 512          # the limit when L2_CACHE_MAX_MB is not set
 const CACHE_CLEAN_EVERY 3600    # seconds between two cleanings
@@ -164,7 +166,7 @@ end
 # How many hexadecimal digits are there.
 word __hex?
     let s:str from in
-        from while dup s.len < if s.ptr over + u8@ let c in c is_digit? c 'a' >= c 'f' <= and or end else 0 end do 1 + end
+        from while dup s.len < and-if s.ptr over + u8@ let c in c is_digit? c is? ['a'..'f'] or end end do 1 + end
         from -
     end
 end
@@ -193,7 +195,7 @@ word __measure
     let p:str e:CacheEntry in
         p lstat not if ret end
         st-mtime e.used@ max e.used!
-        st-dir? not if st-size e.size@ + e.size! ret end
+        st-dir? not if st-size e.size+! ret end
         p listdir let dl in
             dl 0 < if ret end
             dl dl_len for i in
@@ -214,7 +216,7 @@ word __entries
                 dl i dl_name kind qcall let k in
                     k 0 == if continue end
                     d dl i dl_name path_join let p:str in
-                        p lstat if st-uid syscall.geteuid == else 0 end if
+                        p lstat and-if st-uid syscall.geteuid == end if
                             CacheEntry.size halloc as CacheEntry let e:CacheEntry in
                                 p e.path_n! e.path! 0 e.used! 0 e.size! k 2 == e.old!
                                 p e __measure
@@ -269,7 +271,7 @@ end
 #cache_total [* | list:ptr] -> [* | bytes:int]
 word cache_total
     0 let l n in
-        l da_len for i in l i da_get CacheEntry.size@ n + n! end
+        l da_len for i in l i da_get CacheEntry.size@ n+! end
         n
     end
 end
@@ -366,7 +368,7 @@ word cache_shrink
                     e.old@ total limit > or if
                         running 0 == if __running running! end
                         e running all cache_remove if
-                            total e.size@ - total! bytes e.size@ + bytes! n 1 + n!
+                            total e.size@ - total! e.size@ bytes+! 1 n+!
                         end
                     end
                 end
@@ -408,9 +410,9 @@ end
 # then.  A program that starts has its socket a moment before it listens.)
 word live_dead?
     let p:str pid in
-        p lstat if st-socket? st-uid syscall.geteuid == and else 0 end not if 0 ret end
-        pid pid_gone? if p.len 107 > if 1 else p socket_refused? end ret end
-        st-mtime __now - abs 60 > if p socket_refused? else 0 end
+        p lstat and-if st-socket? st-uid syscall.geteuid == and end not if 0 ret end
+        pid pid_gone? if p.len 107 > or-if p socket_refused? end ret end
+        st-mtime __now - abs 60 > and-if p socket_refused? end
     end
 end
 
@@ -425,7 +427,7 @@ word live_dead_remove
                     name "l2-live-" starts_with? if name.ptr 8 + name.len 8 - parse_int else 0 0 end let pid ok in
                         ok not if continue end
                         d name path_join let p:str in
-                            p pid as Pid live_dead? if p unlink 0 == if n 1 + n! end end
+                            p pid as Pid live_dead? if p unlink 0 == if 1 n+! end end
                             p str_free
                         end
                     end
@@ -447,9 +449,9 @@ word __temp_dead_remove
                 dl i dl_name let name:str in
                     0 name "l2s-ct-" starts_with? if drop 7 end name "l2s-deps-" starts_with? if drop 9 end let k in
                         k 0 == if continue end
-                        k while dup name.len < if name.ptr over + u8@ is_digit? else 0 end do 1 + end let e in
+                        k while dup name.len < and-if name.ptr over + u8@ is_digit? end do 1 + end let e in
                             name.ptr k + e k - parse_int let pid ok in
-                                ok if pid as Pid pid_gone? else 0 end not if continue end
+                                ok and-if pid as Pid pid_gone? end not if continue end
                             end
                         end
                         d name path_join let p:str in
@@ -482,7 +484,7 @@ word cache_clean_sometimes
                 stamp O_RDWR O_CREAT bor O_CLOEXEC bor O_NOFOLLOW bor 0o600 open_file as int let fd in
                     fd 0 < if
                         # (a full disk is a reason to go on; one that is not to be written to is none)
-                        fd -28 == fd -122 == or not if ret end
+                        fd is? [-28 | -122] not if ret end
                     else
                         # (another process cleans, or just has)
                         fd __LOCK_EX __LOCK_NB bor syscall.flock 0 < if fd syscall.close drop ret end

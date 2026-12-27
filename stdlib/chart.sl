@@ -50,6 +50,8 @@ import unicode.sl
 import term.sl
 import hma.sl
 import quot.sl
+import short_circuit.sl
+import is.sl
 
 # What the numbers are (Chart.unit): how they are written.
 const CHART_PLAIN 0             # 950, 12.5, 120k, 3.1M
@@ -293,7 +295,7 @@ word __decimals
         x digits f>str_f
         let text:str in
             text "-0" starts_with? if
-                1 text.len for i in text.ptr i + u8@ dup '1' >= swap '9' <= and if drop 0 end end
+                1 text.len for i in text.ptr i + u8@ is? ['1'..'9'] if drop 0 end end
                 if text swap 1 + swap 1 - text! end
             end
             sb text strbuf_append
@@ -328,7 +330,7 @@ word strbuf_append_amount
                     else
                         # (three digits after the zeros)
                         2 size 1.0 let digits small up in
-                            while small up f* 1.0 f< digits 12 < and do digits 1 + digits! up 10.0 f* up! end
+                            while small up f* 1.0 f< digits 12 < and do 1 digits+! up 10.0 f* up! end
                             digits
                         end
                     end
@@ -436,7 +438,7 @@ word __axis_text
         c.step@ c.per@ f/
         let s in
             0 let digits in
-                while s s fround f- fabs s 0.001 f* f> digits 9 < and do s 10.0 f* s! digits 1 + digits! end
+                while s s fround f- fabs s 0.001 f* f> digits 9 < and do s 10.0 f* s! 1 digits+! end
                 # (too large or too small for digits alone: below 0, as 2.5e+20)
                 most c.per@ f/ 1e15 f> digits 9 == or if
                     c.step@ most 0.001 f* f>= if -4 else -12 end digits!
@@ -492,7 +494,7 @@ word __pick let c:Chart fine:str plain:str in c c.ascii@ if plain else fine end 
 word __eol
     let c:Chart in
         c.out@ let sb in
-            while sb strbuf_len 0 > if sb strbuf_data sb strbuf_len + 1 - u8@ ' ' == else 0 end do
+            while sb strbuf_len 0 > and-if sb strbuf_data sb strbuf_len + 1 - u8@ ' ' == end do
                 sb sb strbuf_len 1 - strbuf_truncate drop
             end
             sb "\n" strbuf_append drop
@@ -520,7 +522,7 @@ word __label_width
             while text.len 0 > do
                 text grapheme_next
                 let rest:str g:str in
-                    w c g __glyph_width + w!
+                    c g __glyph_width w+!
                     rest text!
                 end
             end
@@ -545,7 +547,7 @@ word __label
     let c:Chart text:str room in
         c text __label_width room > 0
         let cut w in
-            cut if room 1 - room! end
+            cut if -1 room+! end
             while text.len 0 > do
                 text grapheme_next
                 let rest:str g:str in
@@ -553,12 +555,12 @@ word __label
                     let gw in
                         w gw + room > if break end
                         g.ptr u8@ let b in b 32 < b 127 == or b 128 >= c.ascii@ and or end if c "?" __s else c g __s end
-                        w gw + w!
+                        gw w+!
                     end
                     rest text!
                 end
             end
-            cut if c "…" "~" __pick w 1 + w! end
+            cut if c "…" "~" __pick 1 w+! end
             w
         end
     end
@@ -696,8 +698,8 @@ end
 word __mean
     0.0 0 let vals from to sum n in
         while from to < do
-            vals from cell@ let v in v __finite? if sum v f+ sum! n 1 + n! end end
-            from 1 + from!
+            vals from cell@ let v in v __finite? if sum v f+ sum! 1 n+! end end
+            1 from+!
         end
         n if sum n int>float f/ else __NAN as float end
     end
@@ -767,7 +769,7 @@ word chart_bars
             # the columns the bars have, those below 0 at the left
             c.width@ lw - nw - 3 - 4 max lo 0.0 f<
             let room both in
-                both if room 1 - room! room int>float lo fneg f* hi lo f- f/ fround float>int 1 max room 1 - min else 0 end
+                both if -1 room+! room int>float lo fneg f* hi lo f- f/ fround float>int 1 max room 1 - min else 0 end
                 let left in
                     c.bars@ da_len for i in
                         c i __bar_at
@@ -880,7 +882,7 @@ end
 # Takes the spaces off its end.
 word __trim
     let sb in
-        while sb strbuf_len 0 > if sb strbuf_data sb strbuf_len + 1 - u8@ ' ' == else 0 end do
+        while sb strbuf_len 0 > and-if sb strbuf_data sb strbuf_len + 1 - u8@ ' ' == end do
             sb sb strbuf_len 1 - strbuf_truncate drop
         end
     end
@@ -909,7 +911,7 @@ word __highest
             let v in
                 v __finite? if best __finite? if v fabs best fabs f> else 1 end if v best! end end
             end
-            from 1 + from!
+            1 from+!
         end
         best
     end
@@ -961,7 +963,7 @@ word __column_labels
                                 each slot * 1 - cols slot * at - min
                                 let room in
                                     room c r.name@ r.name_len@ __label_width >= i 0 == or slot 6 >= or if
-                                        at c r.name@ r.name_len@ room __label + at!
+                                        c r.name@ r.name_len@ room __label at+!
                                     end
                                 end
                             end
@@ -1233,13 +1235,13 @@ word __place_name
             r.name_len@ 0 == if ret end
             r.n@
             let k in
-                while k 0 > if r.vals@ k 1 - cell@ __finite? not else 0 end do k 1 - k! end
+                while k 0 > and-if r.vals@ k 1 - cell@ __finite? not end do -1 k+! end
                 k 0 == if ret end
                 c g r.vals@ k 1 - cell@ __y_of g.sy@ / 0 max g.h@ 1 - min
                 let row in
                     g.h@ for d in
-                        row d + let q in q g.h@ < if at q cell@ 0 == else 0 end if at q i 1 + cell! ret end end
-                        row d - let q in q 0 >= if at q cell@ 0 == else 0 end if at q i 1 + cell! ret end end
+                        row d + let q in q g.h@ < and-if at q cell@ 0 == end if at q i 1 + cell! ret end end
+                        row d - let q in q 0 >= and-if at q cell@ 0 == end if at q i 1 + cell! ret end end
                     end
                 end
             end
@@ -1336,7 +1338,7 @@ word chart_histogram
                 c.high@ __finite? if c.high@ hi! end
                 # as many ranges as the count's logarithm to 2 and one, 4 at least
                 r.n@ 1 let n bins in
-                    while n 1 > do n 2 / n! bins 1 + bins! end
+                    while n 1 > do n 2 / n! 1 bins+! end
                     bins 4 max c.height@ 1 max min bins!
                     lo hi f== whole and if hi 1.0 f+ hi! end
                     c lo hi bins c.unit@ whole __axis
@@ -1364,7 +1366,7 @@ word chart_histogram
                                 end
                             end
                             # (the empty ranges at the end)
-                            while bins 1 > if counts bins 1 - cell@ 0 == else 0 end do bins 1 - bins! end
+                            while bins 1 > and-if counts bins 1 - cell@ 0 == end do -1 bins+! end
                             c bins __tick_width
                             let w in
                                 bins for i in

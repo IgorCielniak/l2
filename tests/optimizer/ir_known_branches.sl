@@ -7,7 +7,7 @@ import stdlib.sl
 #repeat_test [* | x] -> [* | v]
 word repeat_test
     dup 10 < if
-        dup 5 < if drop 1 else 10 < if 2 else 3 end end
+        dup 5 < if drop 1 elif 10 < if 2 else 3 end
     else drop 4 end
 end noinline
 

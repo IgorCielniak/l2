@@ -58,7 +58,7 @@ word rename-route
     0 let db:Sqlite old:str new:str n in
         db sq-transaction
             db "run" sq_rows sq-each id:int route:str in
-                route old streq if db "run" id sq-update route:str in new end n + n! end
+                route old streq if db "run" id sq-update route:str in new end n+! end
             end
         end
         n

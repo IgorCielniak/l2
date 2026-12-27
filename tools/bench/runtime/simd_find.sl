@@ -17,7 +17,7 @@ word find-byte
         while p end_ u< do
             p v16b@ c v16b== v16b_mask
             let m in m if p m ctz + end_ min ret end end
-            p 16 + p!
+            16 p+!
         end
         end_
     end
@@ -31,7 +31,7 @@ word count-byte
     let p n c:v16b sum:v2i i in
         while i n < do
             sum v16b_zero p i + v16b@ c v16b== v16b- v16b_zero v16b_diffs v2i+ sum!
-            i 16 + i!
+            16 i+!
         end
         sum v2i_sum
     end
@@ -45,16 +45,16 @@ word main
             text i + i 2654435761 * 20 shr 63 band
             let r in r 0 == if 10 elif r 9 < if 32 else r 64 + end end
             u8!
-            i 1 + i!
+            1 i+!
         end
         TIMES for
             text i!
             begin
                 i text BYTES + 10 find-byte i!
                 i text BYTES + == if break end
-                lines 1 + lines! i 1 + i!
+                1 lines+! 1 i+!
             again
-            spaces text BYTES 32 count-byte + spaces!
+            text BYTES 32 count-byte spaces+!
         end
         lines puti 32 putc spaces puti cr
         text BYTES 16 + free

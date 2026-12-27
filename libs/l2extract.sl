@@ -32,6 +32,7 @@
 
 import arena.sl
 import ./l2source.sl
+import short_circuit.sl
 
 const LX_LET 0          # a let's name, or a match case's field
 const LX_INDEX 1        # a loop's index
@@ -219,14 +220,14 @@ end
 # The next token that is not a comment (the count of tokens at the end).
 word __lx_next
     1 +
-    while dup __lx_toks @ ll_ntoks < if __lx_toks @ over 4 ll_tok LK_COMMENT == else 0 end do 1 + end
+    while dup __lx_toks @ ll_ntoks < and-if __lx_toks @ over 4 ll_tok LK_COMMENT == end do 1 + end
 end
 
 #__lx_prev [* | i:int] -> [* | j:int]
 # The token before i that is not a comment (-1: none).
 word __lx_prev
     1 -
-    while dup 0 >= if __lx_toks @ over 4 ll_tok LK_COMMENT == else 0 end do 1 - end
+    while dup 0 >= and-if __lx_toks @ over 4 ll_tok LK_COMMENT == end do 1 - end
 end
 
 #__lx_line [* | i:int] -> [* | line:int]
@@ -253,7 +254,7 @@ end
 word __lx_label?
     let a n in
         a n __lx_name? if 1 ret end
-        a n ".ptr" ends_with? a n ".len" ends_with? or if a n 4 - __lx_name? else 0 end
+        a n ".ptr" ends_with? a n ".len" ends_with? or and-if a n 4 - __lx_name? end
     end
 end
 
@@ -291,7 +292,7 @@ end
 #__lx_unknown [*] -> [* | st:LxNode]
 # A stack nothing is known of: cells enough for what the code takes.
 word __lx_unknown
-    __lx_gens @ 1 + __lx_gens!
+    1 __lx_gens+!
     0
     let st:LxNode in
         64 for i in
@@ -445,8 +446,8 @@ word __lx_join_kind
         a __lx_int? b __lx_int? and if "int" ret end
         # (a number is a float's bits, a literal 0 an address too)
         a.num@ b __lx_float? and b.num@ a __lx_float? and or if "float" ret end
-        a.lit?@ if a.lit@ 0 == else 0 end if b.kind@ b.kindn@ ret end
-        b.lit?@ if b.lit@ 0 == else 0 end if a.kind@ a.kindn@ ret end
+        a.lit?@ and-if a.lit@ 0 == end if b.kind@ b.kindn@ ret end
+        b.lit?@ and-if b.lit@ 0 == end if a.kind@ a.kindn@ ret end
         ""
     end
 end
@@ -513,7 +514,7 @@ word __lx_find
         __lx_scope @ da_len
         let i in
             while i do
-                i 1 - i!
+                -1 i+!
                 __lx_scope @ i da_get
                 let l:LxLocal in l.name@ l.namen@ a n streq if l ret end end
             end
@@ -688,7 +689,7 @@ end
 # On to token i, each one on the way marked.
 word __lx_step_to
     let i in
-        while __lx_k @ i < __lx_k @ __lx_to @ < and do __lx_k @ 1 + __lx_k! __lx_mark end
+        while __lx_k @ i < __lx_k @ __lx_to @ < and do 1 __lx_k+! __lx_mark end
     end
 end
 
@@ -697,7 +698,7 @@ end
 # end, the blocks are not understood.
 word __lx_expect
     let a n in
-        __lx_k @ __lx_to @ < if __lx_k @ a n __lx_is? else 0 end if 1 ret end
+        __lx_k @ __lx_to @ < and-if __lx_k @ a n __lx_is? end if 1 ret end
         __lx_odd @ 0 < if __lx_k @ __lx_to @ min __lx_odd! end
         __lx_to @ __lx_k! 0
     end
@@ -739,7 +740,7 @@ end
 # The code from the token the walk is at up to the one that ends it.
 word __lx_run
     let mode in
-        while __lx_k @ __lx_to @ < if mode __lx_stop? not else 0 end do __lx_token end
+        while __lx_k @ __lx_to @ < and-if mode __lx_stop? not end do __lx_token end
     end
 end
 
@@ -867,7 +868,7 @@ word __lx_let
         let up in
             __lx_k @ __lx_next
             let i in
-                while i __lx_to @ < if i "in" __lx_is? not else 0 end do
+                while i __lx_to @ < and-if i "in" __lx_is? not end do
                     names i __lx_text LX_LET i __lx_local da_push names!
                     i __lx_next i!
                 end
@@ -916,7 +917,7 @@ word __lx_match
             LR_HEAD open __lx_enter
             let up in
                 __lx_pass
-                while __lx_k @ __lx_to @ < if __lx_k @ "[" __lx_is? if __lx_f @ __lx_k @ __lx_to @ _ll_clause_end 0 >= else __lx_toks @ __lx_k @ 4 ll_tok LK_COMMENT == end else 0 end do
+                while __lx_k @ __lx_to @ < and-if __lx_k @ "[" __lx_is? if __lx_f @ __lx_k @ __lx_to @ _ll_clause_end 0 >= else __lx_toks @ __lx_k @ 4 ll_tok LK_COMMENT == end end do
                     __lx_toks @ __lx_k @ 4 ll_tok LK_COMMENT == if __lx_pass continue end
                     # (its [ is the end of the clause before)
                     up __lx_part! LR_HEAD open __lx_enter drop
@@ -1084,7 +1085,7 @@ word __lx_parens
         while i __lx_to @ < do
             i "(" __lx_is? if 1 + end
             i ")" __lx_is? if 1 - dup 0 == if drop i ret end end
-            i 1 + i!
+            1 i+!
         end
         drop __lx_to @
     end
@@ -1099,7 +1100,7 @@ word __lx_quot
         let e i in
             # (NAMES |)
             i
-            while dup e < if dup __lx_word? if dup "|" __lx_is? not else 0 end else 0 end do 1 + end
+            while dup e < and-if dup __lx_word? and-if dup "|" __lx_is? not end end do 1 + end
             let bar in
                 bar "|" __lx_is? if
                     bar i - for k in
@@ -1231,7 +1232,7 @@ word __lx_memory
         a n "!" streq a n "+!" streq or if
             "" "" __lx_take __lx_pop
             let x:LxCell c:LxCell in
-                c.of@ if c.of@ x __lx_kind_of! else c.wkindn@ 0 == if "ptr" c.wkindn! c.wkind! end end
+                c.of@ if c.of@ x __lx_kind_of! elif c.wkindn@ 0 == if "ptr" c.wkindn! c.wkind! end
             end
             1 ret
         end
@@ -1246,21 +1247,21 @@ word __lx_format
     let a n i cells in
         while i n < do
             a i + u8@ 37 == if
-                i 1 + i!
-                while i n < if a i + u8@ let c in c is_digit? "-+ #.*lhzjt" c index_of_byte 0 >= or end else 0 end do
-                    a i + u8@ 42 == if cells 1 + cells! end
-                    i 1 + i!
+                1 i+!
+                while i n < and-if a i + u8@ let c in c is_digit? "-+ #.*lhzjt" c index_of_byte 0 >= or end end do
+                    a i + u8@ 42 == if 1 cells+! end
+                    1 i+!
                 end
                 i n < if
                     a i + u8@
                     let c in
                         c 118 == if -1 ret end
-                        c 115 == if cells 2 + cells!
-                        elif "diuxXobpcfegFEG" c index_of_byte 0 >= if cells 1 + cells! end
+                        c 115 == if 2 cells+!
+                        elif "diuxXobpcfegFEG" c index_of_byte 0 >= if 1 cells+! end
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         cells
     end
@@ -1273,7 +1274,7 @@ word __lx_rstack
         a n ">r r> r@ rdrop rswap rpick" __lx_in? not if 0 ret end
         __lx_rs @ da_len dup if __lx_rs @ da_last else 0 end
         let len top in
-            __lx_in @ if len __lx_rbase @ <= else 0 end
+            __lx_in @ and-if len __lx_rbase @ <= end
             let out in
                 a n ">r" streq if "" "" __lx_take drop __lx_rs @ LX_R_CELL da_push __lx_rs! 1 ret end
                 a n "r@" streq if
@@ -1319,7 +1320,7 @@ word __lx_counted
                 __lx_in @ if
                     0 __lx_rbase @
                     let loops i in
-                        while i __lx_rs @ da_len < do __lx_rs @ i da_get LX_R_LOOP == if loops 1 + loops! end i 1 + i! end
+                        while i __lx_rs @ da_len < do __lx_rs @ i da_get LX_R_LOOP == if 1 loops+! end 1 i+! end
                         c.lit@ loops >= if __lx_k @ "% reads the index of a loop around the selection" __lx_cannot end
                     end
                 end
@@ -1369,7 +1370,7 @@ word __lx_is_one
     LR_HEAD __lx_k @ __lx_enter
     __lx_k @ 2 + __lx_step_to
     __lx_toks @ __lx_k @ 4 ll_tok LK_STRING == if 2 else 1 end for "" "" __lx_take drop end
-    while __lx_k @ __lx_to @ < if __lx_k @ "]" __lx_is? not else 0 end do
+    while __lx_k @ __lx_to @ < and-if __lx_k @ "]" __lx_is? not end do
         __lx_k @ __lx_word? if __lx_k @ __lx_text __lx_find dup if LU_READ __lx_use else drop end end
         __lx_pass
     end
@@ -1425,7 +1426,7 @@ word __lx_field_kind
                     a n "i8 i16 i32 i64 u16 u32 u64 int long short" __lx_in? if "int" ret end
                     a n "u8 byte char" __lx_in? if "byte" ret end
                     a n "ptr flag" __lx_in? if a n ret end
-                    n 1 > if a n + 1 - u8@ 42 == else 0 end if a n 1 - __lx_name? if a n 1 - else "ptr" end ret end
+                    n 1 > and-if a n + 1 - u8@ 42 == end if a n 1 - __lx_name? if a n 1 - else "ptr" end ret end
                     a n __lx_name? if a n else "" end
                 end
             end
@@ -1466,7 +1467,7 @@ word __lx_item
             a n 42 index_of_byte 0 >= if "ptr" elif a s "double" streq a s "float" streq or if "float" else "int" end
             let ka kn in
                 a s 1 + + n s 1 + -
-                while dup if over u8@ 42 == else 0 end do 1 - swap 1 + swap end
+                while dup and-if over u8@ 42 == end do 1 - swap 1 + swap end
                 ka kn
             end
         end
@@ -1506,7 +1507,7 @@ word __lx_call
             ins strlist_len
             let i in
                 while i do
-                    i 1 - i!
+                    -1 i+!
                     i 0 == self 0 != and if break end
                     ins i strlist_get __lx_item __lx_take drop
                 end
@@ -1527,7 +1528,7 @@ word __lx_call
                         # (S.F@: F)
                         d ll_def_name
                         let fa fn in
-                            fn 1 > if fa fn + 1 - u8@ 64 == else 0 end if
+                            fn 1 > and-if fa fn + 1 - u8@ 64 == end if
                                 fa fn 1 - 2dup 46 last_index_of_byte 1 +
                                 let xa xn p in xa p + na! xn p - nn! end
                             end
@@ -1630,7 +1631,7 @@ end
 # A word that names a local, one of its parts, or sets it.
 word __lx_name
     let a n in
-        n 1 > if a u8@ '&' == else 0 end if
+        n 1 > and-if a u8@ '&' == end if
             a 1 + n 1 - __lx_find
             let l:LxLocal in
                 l 0 == if 0 ret end
@@ -1645,9 +1646,9 @@ word __lx_name
         a n ll_local_set for cut in
             a n 1 - cut - __lx_find
             let l:LxLocal in
-                l if l.how@ LX_LET == else 0 end if
+                l and-if l.how@ LX_LET == end if
                     l __lx_str? if "" "" __lx_take drop "" "" __lx_take drop
-                    else "" "" __lx_take cut if drop else l swap __lx_kind_of! end end
+                    elif "" "" __lx_take cut if drop else l swap __lx_kind_of! end
                     l cut if LU_ADD else LU_SET end __lx_use 1 ret
                 end
             end
@@ -1725,7 +1726,7 @@ word __lx_word
         a n __lx_leaving if ret end
         a n "as" streq if __lx_as ret end
         a n __lx_arith if ret end
-        n 1 > if a u8@ 38 == else 0 end if "" "ptr" __lx_cell __lx_push ret end
+        n 1 > and-if a u8@ 38 == end if "" "ptr" __lx_cell __lx_push ret end
         a n ll_find
         let d in
             d 0 < if
@@ -1785,16 +1786,16 @@ word __lx_mods
     let d in
         0 d __lx_def_tok 1 -
         let k i in
-            while i __lx_word? if i __lx_text "inline preserve" __lx_in? else 0 end do
+            while i __lx_word? and-if i __lx_text "inline preserve" __lx_in? end do
                 i "inline" __lx_is? if k 1 bor k! end
-                i 1 - i!
+                -1 i+!
             end
             d ll_body nip 1 + i!
-            while i __lx_word? if i __lx_text "inline immediate compile-only wrapping must-use pure noinline takes-format returns-twice runtime-only noreturn" __lx_in? else 0 end do
+            while i __lx_word? and-if i __lx_text "inline immediate compile-only wrapping must-use pure noinline takes-format returns-twice runtime-only noreturn" __lx_in? end do
                 i "inline" __lx_is? if k 1 bor k! end
                 i "immediate" __lx_is? i "compile-only" __lx_is? or if k 2 bor k! end
                 i "wrapping" __lx_is? if k 4 bor k! end
-                i 1 + i!
+                1 i+!
             end
             k
         end
@@ -1878,7 +1879,7 @@ word __lx_infer
         # (while it is looked for: not known, so that a word that calls itself ends)
         __lx_effects @ d 8 * + -1 !
         d 2 ll_def LD_WORD != __lx_depth @ 40 > or if "" ret end
-        __lx_depth @ 1 + __lx_depth!
+        1 __lx_depth+!
         __lx_state dup da_clone
         let cells kept in
             cells da_len for i in kept i cells i da_get @ da_set_at end
@@ -1890,7 +1891,7 @@ word __lx_infer
                 let sb in
                     __lx_snap1 @ dup 0 == if drop __lx_retst @ end
                     let e:LxNode in
-                        e if e.gen@ __lx_snap0 @ LxNode.gen@ == else 0 end
+                        e and-if e.gen@ __lx_snap0 @ LxNode.gen@ == end
                     end
                     if
                         sb strbuf_len 9 + halloc
@@ -1906,7 +1907,7 @@ word __lx_infer
             cells da_len for i in cells i da_get kept i da_get ! end
             cells da_free kept da_free
         end
-        __lx_depth @ 1 - __lx_depth!
+        -1 __lx_depth+!
         d __lx_inferred
     end
 end
@@ -1976,7 +1977,7 @@ word __lx_not_whole
                 k __lx_word? if
                     k __lx_opener? if
                         # (an elif's if goes on with its chain)
-                        k "if" __lx_is? if k __lx_part_at LxPart.kind@ LR_BRANCH == k 1 + __lx_part_at LxPart.open@ k != and else 0 end
+                        k "if" __lx_is? and-if k __lx_part_at LxPart.kind@ LR_BRANCH == k 1 + __lx_part_at LxPart.open@ k != and end
                         not if open k da_push open! end
                     elif k "end" __lx_is? k "again" __lx_is? or if
                         open da_len 0 == if
@@ -2108,7 +2109,7 @@ word __lx_pass_locals
             __lx_locals @ i da_get
             let l:LxLocal in
                 0 l.pass! 0 l.out!
-                l b0 __lx_outer? if l b0 b1 __lx_uses else 0 end if
+                l b0 __lx_outer? and-if l b0 b1 __lx_uses end if
                     1 l.pass!
                     l.esc@ if
                         "the address of '" l.name@ l.namen@ str_cat "' is taken (&" __lx_cat l.name@ l.namen@ __lx_cat
@@ -2155,7 +2156,7 @@ word __lx_strip_sets
                 q b0 < if break end
                 n __lx_use_at
                 let l:LxLocal how in
-                    l how LU_SET == and if l b0 __lx_outer? else 0 end if q n! continue end
+                    l how LU_SET == and and-if l b0 __lx_outer? end if q n! continue end
                 end
                 break
             end
@@ -2230,10 +2231,10 @@ word __lx_items
             while i names strlist_len < do
                 names i strlist_get kinds i strlist_get
                 let a n ka kn in
-                    a n ".ptr" ends_with? i 1 + names strlist_len < and if
+                    a n ".ptr" ends_with? i 1 + names strlist_len < and and-if
                         names i 1 + strlist_get a n 4 - ".len" __lx_part_name streq
-                    else 0 end
-                    if items a n 4 - ":str" __lx_part_name strlist_push items! i 1 + i!
+                    end
+                    if items a n 4 - ":str" __lx_part_name strlist_push items! 1 i+!
                     else
                         # (a part of a str alone: s_len)
                         a n 46 index_of_byte
@@ -2242,7 +2243,7 @@ word __lx_items
                         items a n strlist_push items!
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         items
@@ -2263,7 +2264,7 @@ word __lx_side
                     ":any" let t tn in
                         ins strlist_len for k in
                             ins k strlist_get let b m in
-                                m n > if b n a n streq b n + u8@ 58 == and else 0 end if b n + t! m n - tn! end
+                                m n > and-if b n a n streq b n + u8@ 58 == and end if b n + t! m n - tn! end
                             end
                         end
                         sb t tn strbuf_append drop
@@ -2280,7 +2281,7 @@ end
 word __lx_cells
     8 da_new
     let st:LxNode low cells in
-        while st if st.depth@ low > else 0 end do cells st.cell@ da_push cells! st.below@ st! end
+        while st and-if st.depth@ low > end do cells st.cell@ da_push cells! st.below@ st! end
         cells da_len 2 / for i in
             cells i da_get cells cells da_len 1 - i - da_get
             let a b in cells i b da_set_at cells cells da_len 1 - i - a da_set_at end
@@ -2385,7 +2386,7 @@ word __lx_effect
                 # (an input left as it is, or what a local given holds: its name)
                 -1 ins da_len for j in ins j da_get c == if drop j end end
                 let j in
-                    c.read@ if c.read@ LxLocal.pass@ c.read@ __lx_kept_kind? and else 0 end
+                    c.read@ and-if c.read@ LxLocal.pass@ c.read@ __lx_kept_kind? and end
                     j 0 >= if drop on in_ j strlist_get strlist_push on! ok "" strlist_push ok!
                     elif if on c.name@ c.namen@ strlist_push on! ok "" strlist_push ok!
                     else
@@ -2434,7 +2435,7 @@ word __lx_indent
     __lx_a @ __lx_n @ rot _ll_line_at
     let s e in
         0
-        while dup s + e < if __lx_a @ over s + + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
+        while dup s + e < and-if __lx_a @ over s + + u8@ dup 32 == swap 9 == or end do 1 + end
     end
 end
 
@@ -2517,7 +2518,7 @@ word __lx_place
                 let s e in
                     __lx_a @ s + e s - trim
                     let a n in
-                        n if a u8@ 35 == a n _ll_modifier_line? or else 0 end not if break end
+                        n and-if a u8@ 35 == a n _ll_modifier_line? or end not if break end
                     end
                     s at!
                 end
@@ -2650,12 +2651,12 @@ word __lx_pick_tokens
         -1 p.s0! -1 p.s1!
         0 from ll_tok_index 0 max
         let i in
-            while i __lx_toks @ ll_ntoks < if i __lx_start to < else 0 end do
+            while i __lx_toks @ ll_ntoks < and-if i __lx_start to < end do
                 i __lx_end from > __lx_toks @ i 4 ll_tok LK_COMMENT != and if
                     p.s0@ 0 < if i p.s0! end
                     i p.s1!
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         p.s0@ 0 < if p "no code is selected" __lx_say_no ret end
@@ -2673,8 +2674,8 @@ word __lx_word_at
             ll_ndefs
             let d in
                 while d do
-                    d 1 - d!
-                    d 3 ll_def 0 == if d 2 ll_def LD_WORD == d 4 ll_def at <= and else 0 end if
+                    -1 d+!
+                    d 3 ll_def 0 == and-if d 2 ll_def LD_WORD == d 4 ll_def at <= and end if
                         d ll_body
                         let from to in i from >= i to < and if d ret end end
                     end
@@ -2694,7 +2695,7 @@ word __lx_in_template?
             __lx_toks @ i 3 ll_tok 0 == __lx_toks @ i 4 ll_tok LK_COMMENT != and if
                 i "template" __lx_is? i "end" __lx_is? or if i "template" __lx_is? ret end
             end
-            i 1 - i!
+            -1 i+!
         end
         0
     end
@@ -2773,7 +2774,7 @@ word lx_plan
             p.s1@ d ll_body nip >= if p "the selection goes on after the word's end" __lx_say_no p ret end
             d __lx_in_template? if p "the word is a part of a template" __lx_say_no p ret end
             # (what leaves the word or a loop at the end of it stays there)
-            while p.s1@ p.s0@ > if p.s1@ __lx_text "ret break continue" __lx_in? else 0 end do p.s1@ __lx_prev p.s1! end
+            while p.s1@ p.s0@ > and-if p.s1@ __lx_text "ret break continue" __lx_in? end do p.s1@ __lx_prev p.s1! end
             d p.s0@ p.s1@ __lx_walk
             p __lx_checks
             p.why@ not if p d __lx_make end
@@ -2832,12 +2833,12 @@ word __lx_make
                 b0 b1
                 let c0 c1 in
                     # (the comments selected before it, and the one on its last line)
-                    b0 p.s0@ == if while c0 1 - p.from_at@ __lx_lead? do c0 1 - c0! end end
+                    b0 p.s0@ == if while c0 1 - p.from_at@ __lx_lead? do -1 c0+! end end
                     b1 p.s1@ == if
-                        c1 1 + __lx_toks @ ll_ntoks < if
+                        c1 1 + __lx_toks @ ll_ntoks < and-if
                             __lx_toks @ c1 1 + 4 ll_tok LK_COMMENT == c1 1 + __lx_start p.to_at@ < and c1 __lx_end c1 1 + __lx_start __lx_newlines 0 == and
-                        else 0 end
-                        if c1 1 + c1! end
+                        end
+                        if 1 c1+! end
                     end
                     p d c0 c1 __lx_def_text
                     p pre post __lx_call_text
@@ -2902,7 +2903,7 @@ word __lx_same_tokens
                 __lx_toks @ k 4 ll_tok __lx_toks @ q 4 ll_tok != if -1 ret end
                 k __lx_text q __lx_text streq not if -1 ret end
                 q s1 == if k ret end
-                q __lx_next q! k 1 + k!
+                q __lx_next q! 1 k+!
             again
         end
     end
@@ -2947,17 +2948,17 @@ word lx_repeats
                 i p.s0@ == if p.s1@ 1 + i! continue end
                 i p.s0@ p.s1@ __lx_same_tokens
                 let e in
-                    e 0 < i p.s0@ < e p.s0@ >= and or if i 1 + i! continue end
+                    e 0 < i p.s0@ < e p.s0@ >= and or if 1 i+! continue end
                     i __lx_start e __lx_end p.name@ p.namen@ lx_plan
                     let q:LxPlan in
-                        q.why@ 0 == if
+                        q.why@ 0 == and-if
                             q.nin@ p.nin@ == q.nout@ p.nout@ == and q.noreturn@ p.noreturn@ == and
                             q.spot@ LxSpot.call@ q.spot@ LxSpot.calln@ p.spot@ LxSpot.call@ p.spot@ LxSpot.calln@ streq and
                             p q __lx_same_sig? and
                             # (a word used before its definition has no float results)
                             i __lx_start p.at@ < p.def@ p.defn@ ":float" index_of 0 >= and not and
-                        else 0 end
-                        if p.spots@ q.spot@ da_push p.spots! 0 q.spot! e 1 + i! else i 1 + i! end
+                        end
+                        if p.spots@ q.spot@ da_push p.spots! 0 q.spot! e 1 + i! else 1 i+! end
                         q lx_free
                     end
                 end
@@ -3020,7 +3021,7 @@ word lx_inline
         # (after its comment, whose first line is the only one before `word`)
         p.def@ p.defn@ 10 index_of_byte 1 +
         let at in
-            while p.def@ at + u8@ 32 == p.def@ at + u8@ 9 == or do at 1 + at! end
+            while p.def@ at + u8@ 32 == p.def@ at + u8@ 9 == or do 1 at+! end
             p.def@ at + p.defn@ at - "word " starts_with? if
                 p.defn@ 8 + strbuf_new p.def@ at strbuf_append "inline " strbuf_append p.def@ at + p.defn@ at - strbuf_append
                 strbuf_detach p.def@ p.defn@ str_free p.defn! p.def!
@@ -3072,7 +3073,7 @@ word lx_call_plan
                     i p.s0@ == if p.s1@ 1 + i! continue end
                     i p.s0@ p.s1@ __lx_same_tokens
                     let e in
-                        e 0 < i p.s0@ < e p.s0@ >= and or if i 1 + i! continue end
+                        e 0 < i p.s0@ < e p.s0@ >= and or if 1 i+! continue end
                         i __lx_word_at dup 0 >= if ll_def_name na nn streq not else drop 0 end if
                             p.spots@ p i e __lx_call_spot da_push p.spots!
                         end

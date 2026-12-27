@@ -9,7 +9,7 @@ word f
         x 0 == if 10 puti
         elif x 1 == if 11 puti
         else 12 puti end
-        x 5 == if 50 puti else x 6 == if 60 puti else x 7 == if 70 puti else 80 puti end end end
+        x 5 == if 50 puti elif x 6 == if 60 puti elif x 7 == if 70 puti else 80 puti end
         cr
     end
 end

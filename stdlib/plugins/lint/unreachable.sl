@@ -4,6 +4,7 @@
 #   l2s -W unreachable app.sl
 
 import ../../core.sl
+import short_circuit.sl
 
 #run [* | defs] -> [*]
 word run
@@ -40,14 +41,14 @@ word after
             while i ops list-length < do
                 ops i list-get let op in
                     op lands? if ret end
-                    op "op" map-get drop "jump" string-equal? if 1 else op out closing? end not if
+                    op "op" map-get drop "jump" string-equal? or-if op out closing? end not if
                         "unreachable"
                         "unreachable code after '" out "op" map-get drop "ret" string-equal? if "ret" else out "data" map-get drop end
                         string-append "'" string-append
                         op ct-lint-warn ret
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
     end

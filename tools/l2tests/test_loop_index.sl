@@ -220,10 +220,10 @@ word app-case
             while lv d < do
                 sb ks lv kind-at lv o app-open
                 ks lv o app-reads "\n" strbuf_append drop
-                lv 1 + lv!
+                1 lv+!
             end
             while lv 0 > do
-                lv 1 - lv!
+                -1 lv+!
                 sb ks lv kind-at lv o app-close drop
                 lv 0 > if sb ks lv 1 - o app-reads drop end
                 sb "\n" strbuf_append drop
@@ -257,7 +257,7 @@ word cases-source
                         not if ks 0 u8! end
                         sb ks d n o app-case drop
                     end
-                    n 1 + n!
+                    1 n+!
                 end
                 sb "word main\n" strbuf_append drop
                 cnt for sb "t" cnt r@ - app-name drop end
@@ -372,20 +372,20 @@ word leaving
         4 for i in
             0 let j in
                 while j 3 < do
-                    j 1 + j!
+                    1 j+!
                     x j + match
-                        [1] => s 1 + s!
-                        [2] => s i + s!
+                        [1] => 1 s+!
+                        [2] => i s+!
                         [_] => how 1 == if s 1000 + ret end how 2 == if break end how 3 == if continue end
                     end
-                    j x > if s 100 + s! else how 4 == if s ret end end
-                    s i + s!
+                    j x > if 100 s+! else how 4 == if s ret end end
+                    i s+!
                 end
                 2 for k in
-                    k 0 == if s i + s! else break end
+                    k 0 == if i s+! else break end
                     s k + i + s!
                 end
-                s i + s!
+                i s+!
             end
         end
         s
@@ -395,9 +395,9 @@ end
 word last
     0 let x s in
         3 for i in
-            1 let j in x i + match [1] => s 1 + s! [_] => s ret end s i + 10 * s! end
-            2 for k in x match [1] => s 1 + s! [_] => break end s i + k + s! end
-            1 let j in x match [0] => s 1 + s! [_] => continue end s i + s! end
+            1 let j in x i + match [1] => 1 s+! [_] => s ret end s i + 10 * s! end
+            2 for k in x match [1] => 1 s+! [_] => break end s i + k + s! end
+            1 let j in x match [0] => 1 s+! [_] => continue end i s+! end
         end
         s
     end

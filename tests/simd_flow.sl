@@ -81,7 +81,7 @@ word horner
         while i 8 < do
             y x v4f* i 1 + int>float 0.5 f* v4f_splat v4f+ y!
             i 3 == if y x v4f- y! end
-            i 1 + i!
+            1 i+!
         end
         y
     end
@@ -94,7 +94,7 @@ word swapping
         while n 0 > do
             a b a! b!
             n 5 == if a 1 v2i_splat v2i+ a! end
-            n 1 - n!
+            -1 n+!
         end
         a 1 v2i_shl b v2i-
     end

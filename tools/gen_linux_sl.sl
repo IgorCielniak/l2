@@ -10,6 +10,7 @@ import strbuf.sl
 import dyn_arr.sl
 import fs.sl
 import set.sl
+import short_circuit.sl
 
 #header [*] -> [*, addr | len]
 # Everything before the entries, verbatim.
@@ -187,7 +188,7 @@ word alias-name
                 c_ is_alnum? c_ 95 == or not if 95 c_! end
                 c_ 95 == if
                     # (none at the start, one for a run)
-                    dup strbuf_len 0 == if 1 else dup strbuf_str + 1 - u8@ 95 == end
+                    dup strbuf_len 0 == or-if dup strbuf_str + 1 - u8@ 95 == end
                     not if 95 strbuf_append_char end
                 else
                     c_ strbuf_append_char

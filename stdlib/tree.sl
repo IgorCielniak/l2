@@ -26,6 +26,7 @@
 #   node-is?     a node is an op of a name: n "call" "drop" node-is?
 
 import core.sl
+import short_circuit.sl
 
 #node-op [* | node] -> [* | op]
 word node-op "op" map-get drop end compile-only
@@ -33,9 +34,9 @@ word node-op "op" map-get drop end compile-only
 #node-is? [*, node, op | name] -> [* | flag]
 word node-is?
     let n op name in
-        n node-op op string-equal? if
+        n node-op op string-equal? and-if
             n "name" map-get if name string-equal? else drop 0 end
-        else 0 end
+        end
     end
 end compile-only
 

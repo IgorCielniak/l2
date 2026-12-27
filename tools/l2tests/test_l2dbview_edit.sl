@@ -299,7 +299,7 @@ test "changes, new rows and deletions are written together"
             f sql dbq_new let q:DbQuery in
                 q 0x7fffffffffffffff dbq_step assert-true
                 256 strbuf_new let sb in
-                    q dbq_rows for r in q.width@ for i in q r i dbq_value let v:SqValue in sb v.kind@ SqKind.null == if "-" strbuf_append else v.kind@ SqKind.text == if v.v@ as ptr v.n@ strbuf_append elif v.kind@ SqKind.real == if v.v@ as float _sq_real_text else v.v@ strbuf_append_int end end " " strbuf_append sb! end end sb "\n" strbuf_append sb! end
+                    q dbq_rows for r in q.width@ for i in q r i dbq_value let v:SqValue in sb v.kind@ SqKind.null == if "-" strbuf_append elif v.kind@ SqKind.text == if v.v@ as ptr v.n@ strbuf_append elif v.kind@ SqKind.real == if v.v@ as float _sq_real_text else v.v@ strbuf_append_int end " " strbuf_append sb! end end sb "\n" strbuf_append sb! end
                     sb strbuf_str "1 Eden 1 - \n2 Flights 2 20.0 \n3 The Books 2 7.0 \n4 none - - \n" assert-str=
                     sb strbuf_free
                 end

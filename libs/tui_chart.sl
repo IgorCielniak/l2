@@ -18,6 +18,7 @@ import strbuf.sl
 import quot.sl
 import chart.sl
 import ./tui.sl
+import short_circuit.sl
 
 #__tui_code [* | s:str] -> [*, n:int | rest:str]
 # The first number of `1;36` (0 when it is empty), and what is after its ;.
@@ -94,10 +95,10 @@ word tui_put_sgr
                 end
                 s.len if
                     # ESC [ numbers letter; ESC and one byte
-                    s.len 1 > if s.ptr 1 + u8@ '[' == else 0 end if
-                        2 while dup s.len < if dup s.ptr + u8@ '@' < else 0 end do 1 + end
+                    s.len 1 > and-if s.ptr 1 + u8@ '[' == end if
+                        2 while dup s.len < and-if dup s.ptr + u8@ '@' < end do 1 + end
                         let end_ in
-                            end_ s.len < if s.ptr end_ + u8@ 'm' == else 0 end if
+                            end_ s.len < and-if s.ptr end_ + u8@ 'm' == end if
                                 s.ptr 2 + end_ 2 - now attr __tui_sgr_attr now!
                             end
                             end_ 1 + s.len min let used in s.ptr used + s.len used - s! end
@@ -124,7 +125,7 @@ word tui_chart
                     s '\n' str_cut drop s! let line:str in
                         scr row i + col line 0 col w + tui_put_sgr drop
                     end
-                    i 1 + i!
+                    1 i+!
                 end
             end
             sb strbuf_free

@@ -20,6 +20,8 @@ import dyn_arr.sl
 import time.sl only realtime
 import ./l2cache.sl
 import ./proc.sl
+import short_circuit.sl
+import is.sl
 
 # How counts, sizes and times are told.
 
@@ -96,7 +98,7 @@ l2s-deps-#|l2s"
 word __random?
     let s:str in
         s.len 12 != if 0 ret end
-        12 for k in s.ptr k + u8@ let c in c is_digit? c 'a' >= c 'z' <= and or not if 0 ret end end end
+        12 for k in s.ptr k + u8@ let c in c is_digit? c is? ['a'..'z'] or not if 0 ret end end end
         1
     end
 end
@@ -108,11 +110,11 @@ word scratch_fits
         pat '#' index_of_byte let i in
             i 0 >= if
                 n pat.ptr i starts_with? not if -1 as Pid ret end
-                i while dup n.len < if n.ptr over + u8@ is_digit? else 0 end do 1 + end let e in
+                i while dup n.len < and-if n.ptr over + u8@ is_digit? end do 1 + end let e in
                     e i == if -1 as Pid ret end
                     n.ptr e + n.len e - pat.ptr i 1 + + pat.len i 1 + - let rest:str want:str in
                         want "-*" streq if
-                            rest "-" starts_with? if rest.ptr 1 + rest.len 1 - __random? else 0 end
+                            rest "-" starts_with? and-if rest.ptr 1 + rest.len 1 - __random? end
                         else
                             # (lev-live-PID and lev-hex-PID have an ending)
                             rest want streq want.len 0 == rest "." starts_with? and or
@@ -125,7 +127,7 @@ word scratch_fits
             end
         end
         pat.len 1 - let i in
-            n pat.ptr i starts_with? if n.ptr i + n.len i - __random? else 0 end if 0 else -1 end as Pid
+            n pat.ptr i starts_with? and-if n.ptr i + n.len i - __random? end if 0 else -1 end as Pid
         end
     end
 end
@@ -175,7 +177,7 @@ word __leave
             paths 0 strlist_get lstat drop st-mtime 0 let oldest disk in
                 paths strlist_len for i in
                     paths i strlist_get lstat drop st-mtime oldest min oldest!
-                    paths i strlist_get disk_of disk + disk!
+                    paths i strlist_get disk_of disk+!
                 end
                 disk l.disk! oldest l.oldest!
             end
@@ -197,18 +199,18 @@ word __scratch
                             dl 0 < if continue end
                             dl dl_len for i in
                                 dl i dl_name let n:str in
-                                    n.ptr u8@ dup 'l' == swap 'a' == or not if continue end
+                                    n.ptr u8@ is? ['l' | 'a'] not if continue end
                                     patterns strlist_len for k in
                                         n patterns k strlist_get '|' str_cut drop 2drop scratch_fits let pid in
                                             pid 0 < if continue end
                                             dirs d strlist_get n path_join let p:str in
-                                                p lstat if st-uid syscall.geteuid == else 0 end if
+                                                p lstat and-if st-uid syscall.geteuid == end if
                                                     pid if pid pid_gone? else
                                                         # (an hour old, and nobody's argument or folder)
-                                                        now_ st-mtime - 3600 > if
+                                                        now_ st-mtime - 3600 > and-if
                                                             uses 0 == if __uses uses! end
                                                             uses strbuf_str n contains? not
-                                                        else 0 end
+                                                        end
                                                     end
                                                     if lists k 8 * + dup @ dup 0 == if drop strlist_new end p strlist_push ! end
                                                 end
@@ -256,7 +258,7 @@ word __sockets
                 dl 0 >= if
                     dl dl_len for i in
                         d dl i dl_name path_join let p:str in
-                            p lstat if st-socket? st-uid syscall.geteuid == and else 0 end if
+                            p lstat and-if st-socket? st-uid syscall.geteuid == and end if
                                 p socket_refused? if gone p strlist_push gone! end
                             end
                         end

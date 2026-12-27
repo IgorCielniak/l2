@@ -208,7 +208,7 @@ end
 word add-expr
     let sb cols:str deep in
         deep 3 > 3 below 0 == or if sb cols one-of ret end
-        deep 1 + deep!
+        1 deep+!
         15 below match
             [0] => sb add-value
             [1 | 2] => sb "(" strbuf_append cols deep add-expr 6 below if " + | - | * | / | % " one-of else " || " strbuf_append end cols deep add-expr ")" strbuf_append
@@ -408,7 +408,7 @@ test-each "random queries are answered as sqlite3 answers them" ( 1 "UTF-8" ) ( 
                                     # (a sum that is too large ends both)
                                     want "rror" contains? got "error: " starts_with? and not if
                                         got want streq not if one "\n" str_cat got str_cat "\nsqlite3:\n" str_cat want str_cat fail-test end
-                                        same 1 + same!
+                                        1 same+!
                                     end
                                 end
                             end
@@ -541,7 +541,7 @@ test "a query that others disturb again and again holds the file at last"
                             defer db sq_close end
                             db sq_no_sync
                             db sq-transaction db "t" sq-insert b:int in 1 end drop end
-                            wrote 1 + wrote!
+                            1 wrote+!
                         end
                     catch let err in err err_code SQ_LOCKED assert= err err_free break end end
                 end
@@ -603,7 +603,7 @@ test "no more rows than wanted are kept, and what was taken is forgotten"
         f "SELECT a FROM t WHERE a % 2" dbq_new 0 let q:DbQuery sum in
             begin
                 q 1 dbq_step let done in
-                    q dbq_rows for i in sum q i 0 dbq_value SqValue.v@ + sum! end
+                    q dbq_rows for i in q i 0 dbq_value SqValue.v@ sum+! end
                     q dbq_taken  q dbq_rows 0 assert=
                     done if break end
                 end

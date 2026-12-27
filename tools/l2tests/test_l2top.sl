@@ -241,7 +241,7 @@ test "nothing leaks over many reads"
             30 for i in
                 # (three numbers, each time of other processes)
                 40 i 3 % + as Pid "one" 'S' 1 i i 1 0 put-proc
-                halloc_count t i 3 + TICK * top_read halloc_count swap - blocks + blocks!
+                halloc_count t i 3 + TICK * top_read halloc_count swap - blocks+!
             end
             blocks 20 assert<
         end

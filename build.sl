@@ -21,6 +21,8 @@ import dyn_arr.sl
 import fs.sl
 import process.sl
 import build.sl
+import short_circuit.sl
+import is.sl
 
 #usage [*] -> [*]
 word usage
@@ -150,7 +152,7 @@ word same-files?
         a an file_size b bn file_size != if 0 ret end
         a an file_read b bn file_read
         let ta tn ok1 ua un ok2 in
-            ok1 ok2 and if ta tn ua un streq else 0 end
+            ok1 ok2 and and-if ta tn ua un streq end
             ok1 if ta tn str_free end
             ok2 if ua un str_free end
         end
@@ -405,9 +407,9 @@ word without-login
         let from in
             from
             let k in
-                while k un < if u k + u8@ 47 != else 0 end do
+                while k un < and-if u k + u8@ 47 != end do
                     u k + u8@ 64 == if u from u k + 1 + un k - 1 - str_cat ret end
-                    k 1 + k!
+                    1 k+!
                 end
             end
         end
@@ -716,7 +718,7 @@ end
 # The install's library is there and has the stdlib of this PREFIX.
 word installed-root?
     "build/install/libl2s/l2s_root.sl" file_read
-    let a n ok in ok if a n share root-text streq else 0 end end
+    let a n ok in ok and-if a n share root-text streq end end
 end
 
 #targets [*] -> [* | t]
@@ -805,9 +807,9 @@ word check-options
         i 1 + arg
         let a n in
             a n "--" streq if ret end
-            a n "-h" streq a n "--help" streq or if usage 0 exit end
+            a n is? ["-h" | "--help"] if usage 0 exit end
             a n "-" starts_with? if
-                a n "-f" streq a n "--force" streq or a n "--list" streq or a n "--jobs" starts_with? or
+                a n is? ["-f" | "--force" | "--list"] a n "--jobs" starts_with? or
                 a n "-j" starts_with? or not if
                     "build.sh: unknown option '" a n str_cat "' (--help)" str_cat eputs 2 exit
                 end

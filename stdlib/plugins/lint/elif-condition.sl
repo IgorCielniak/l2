@@ -23,6 +23,7 @@
 
 import ../../core.sl
 import ../../tree.sl
+import short_circuit.sl
 
 #run [* | defs] -> [*]
 word run
@@ -49,7 +50,7 @@ word check
         end
         nodes list-length 1 - 0 max for i in
             nodes i list-get nodes i 1 + list-get let chain next in
-                chain node-op "if" string-equal? if next node-op "if" string-equal? else 0 end if chain next pair end
+                chain node-op "if" string-equal? and-if next node-op "if" string-equal? end if chain next pair end
             end
         end
     end

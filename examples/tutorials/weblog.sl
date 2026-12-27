@@ -74,9 +74,9 @@ word add-line
         re line regex_search not if line "weblog: not a log line: %s\n" eprintf ret end
         skip re line 1 group skipped? if ret end
         re line 1 group page-of let p:Page in
-            p.hits@ 1 + p.hits!
-            p.bytes@ re line 3 group parse_int drop + p.bytes!
-            re line 2 group parse_int drop 400 >= if p.errors@ 1 + p.errors! end
+            1 p.hits+!
+            re line 3 group parse_int drop p.bytes+!
+            re line 2 group parse_int drop 400 >= if 1 p.errors+! end
         end
     end
 end

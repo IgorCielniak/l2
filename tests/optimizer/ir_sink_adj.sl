@@ -30,7 +30,7 @@ end noinline
 
 #ways [*, x | y] -> [* | v]
 word ways
-    dup 0 > if 2dup asum 0 dyn nip else over 10 < if sq 1 dyn else nip end end
+    dup 0 > if 2dup asum 0 dyn nip elif over 10 < if sq 1 dyn else nip end
 end noinline
 
 # joins of ways that called and ways that did not

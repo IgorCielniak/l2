@@ -585,7 +585,7 @@ word main
             2 p.pts[] let p:Point in 12 p.x! p.x@ show end
             p.pos.x@ show q.x@ show cr
         end
-        0 let i in while i 3 < do p.pos.x@ 1 + p.pos.x! i 1 + i! end end
+        0 let i in while i 3 < do 1 p.pos.x+! 1 i+! end end
         p.pos.x@ show p sum show cr
         p tail puti cr
         p Shape.size 2 * free

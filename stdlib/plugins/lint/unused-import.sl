@@ -126,7 +126,7 @@ word reached
                     end
                 end
             else drop end
-            i 1 + i!
+            1 i+!
         end
         files
     end

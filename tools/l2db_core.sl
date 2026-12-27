@@ -12,6 +12,7 @@
 # There is no process: g_pid is the number it had, and nothing may be done to
 # the process that has it now (g_core is asked before a kill, a wait, /proc).
 
+import short_circuit.sl
 const NOTE_PRSTATUS 1           # a thread: its signal at 12, its number at 32, its registers at 112
 const NOTE_FPREGS 2
 const NOTE_PRPSINFO 3           # the process: its number at 24, its name at 40, its command at 56
@@ -198,7 +199,7 @@ end
 # handler ran, a siginfo after the ucontext that has the place of the crash.
 word core-first-info
     let a stop room rip in
-        a 304 + a!
+        304 a+!
         while a stop < do
             a core-cell if
                 0xffffffff band dup 4 == over 7 == or over 8 == or swap 11 == or if
@@ -207,7 +208,7 @@ word core-first-info
                     end
                 end
             else drop end
-            a 8 + a!
+            8 a+!
         end
         0
     end
@@ -305,7 +306,7 @@ word core-notes
                                 [_] =>
                             end
                         end
-                        head dn 3 + -4 band + dup p + p! left swap - left!
+                        head dn 3 + -4 band + dup p+! left swap - left!
                     end
                 end
             end
@@ -495,7 +496,7 @@ word core-text
         begin
             a core-bytes if u8@ else drop 0 end
             dup 0 == if drop break end
-            sb swap strbuf_append_char sb! a 1 + a!
+            sb swap strbuf_append_char sb! 1 a+!
         again
         sb strbuf_detach
     end
@@ -714,7 +715,7 @@ word gc-memory
                                     la ln split_ws dup 2 strlist_get parse_hex drop 12 shr swap strlist_free strbuf_append_u64 ranges!
                                 end
                                 names pa pn strbuf_append 0 strbuf_append_char names!
-                                count 1 + count!
+                                1 count+!
                             end
                         end
                     else 2drop end
@@ -753,11 +754,11 @@ word gc-headers
                     sb at strbuf_append_u64 g_gc_maps @ k da_get strbuf_append_u64 0 strbuf_append_u64
                     g_gc_maps @ k 3 + da_get strbuf_append_u64
                     g_gc_maps @ k 1 + da_get g_gc_maps @ k da_get - strbuf_append_u64 4096 strbuf_append_u64 sb!
-                    at g_gc_maps @ k 3 + da_get + at!
+                    g_gc_maps @ k 3 + da_get at+!
                 end
             end
             sb g_gc_notes @ strbuf_str strbuf_append sb!
-            fd at syscall.ftruncate 0 == if fd sb strbuf_str write_all sb strbuf_len == else 0 end
+            fd at syscall.ftruncate 0 == and-if fd sb strbuf_str write_all sb strbuf_len == end
             sb strbuf_free
         end
     end
@@ -778,19 +779,19 @@ word gc-part
             while left 0 > do
                 left GC_BUF min let n in
                     # (256 pages at a time, 8 bytes a page; without marks all is read)
-                    map 0 >= g_gc_maps @ k 2 + da_get 8 band 0 == and if map marks n 4095 + 12 shr 8 * a 12 shr 8 * syscall.pread64 n 4095 + 12 shr 8 * == else 0 end
+                    map 0 >= g_gc_maps @ k 2 + da_get 8 band 0 == and and-if map marks n 4095 + 12 shr 8 * a 12 shr 8 * syscall.pread64 n 4095 + 12 shr 8 * == end
                     let known in
                         0 let from in
                             while from n < do
                                 known if marks from gc-touched? else 1 end let want in
                                     from 4096 + let to in
-                                        while to n < if known if marks to gc-touched? else 1 end want == else 0 end do to 4096 + to! end
+                                        while to n < and-if known if marks to gc-touched? else 1 end want == end do 4096 to+! end
                                         to n min to!
                                         want if
                                             mem g_gc_buf @ to from - a from + syscall.pread64 let got in
                                                 got 0 > if
                                                     fd g_gc_buf @ got at from + syscall.pwrite64 got != if -1 ret end
-                                                    sum got + sum!
+                                                    got sum+!
                                                 end
                                             end
                                         end
@@ -800,7 +801,7 @@ word gc-part
                             end
                         end
                     end
-                    a n + a! at n + at! left n - left!
+                    n a+! n at+! left n - left!
                 end
             end
             sum

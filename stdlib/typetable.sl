@@ -29,6 +29,8 @@ import stdlib.sl
 import strbuf.sl
 import float.sl
 import str.sl
+import short_circuit.sl
+import is.sl
 
 const TT_MAGIC 0x4954324c
 const TT_VERSION 1
@@ -99,12 +101,12 @@ word tt_in_bytes
         begin
             a n "L2TI" index_of let k in
                 k 0 < k TypeTable.size + n > or if 0 as TypeTable ret end
-                k a + a! n k - n!
+                k a+! n k - n!
             end
             a as TypeTable let t:TypeTable in
                 t.version@ TT_VERSION == t.bytes@ TypeTable.size >= and t.bytes@ n <= and if t ret end
             end
-            a 4 + a! n 4 - n!
+            4 a+! -4 n+!
         again
     end
 end
@@ -447,7 +449,7 @@ word _ts_fields
             i how.items@ >= sb how _ts_full? or if sb "..." strbuf_append sb! break end
             ty i type_member let m:MemberInfo in
                 m member_name let a n in sb a n strbuf_append ": " strbuf_append sb! end
-                how.text@ m.what@ TM_PTR == and if sb p ty i how _ts_counted swap sb! else 0 end if
+                how.text@ m.what@ TM_PTR == and and-if sb p ty i how _ts_counted swap sb! end if
                 # (an array of open length: the type does not say how long it is)
                 elif m.count@ 0 == if sb "[...]" strbuf_append sb!
                 elif m.count@ 0 < m.what@ TM_BYTES == or if sb p m.value@ + m how level _ts_member sb!
@@ -465,7 +467,7 @@ word _ts_counted
     let sb p ty:TypeInfo i how in
         ty i 1 + type_member ty i type_member let n:MemberInfo m:MemberInfo in
             n 0 == if sb 0 ret end
-            n.what@ TM_INT == n.what@ TM_UINT == or if n member_name "_len" strip_suffix else "" 0 end not if 2drop sb 0 ret end
+            n.what@ is? [TM_INT | TM_UINT] if n member_name "_len" strip_suffix else "" 0 end not if 2drop sb 0 ret end
             m member_name streq not if sb 0 ret end
             p m.value@ + 8 TM_PTR how _ts_read p n.value@ + n.bytes@ n.what@ how _ts_read
             let a k1 len k2 in
@@ -504,7 +506,7 @@ word _ts_member
                 [TM_FLOAT] => sb x as float f>str_short strbuf_append
                 [TM_UINT] => sb x strbuf_append_uint
                 [TM_PTR] =>
-                    how.text@ if m member_kind "char*" streq x 0 != and else 0 end if
+                    how.text@ and-if m member_kind "char*" streq x 0 != and end if
                         sb x -1 how type_show_text not if x _ts_unread end
                     else sb "0x" strbuf_append x strbuf_append_hex end
                 [_] => sb x strbuf_append_int
@@ -542,11 +544,11 @@ word strbuf_append_quoted
                     k 1 > if sb a i + k strbuf_append
                     elif c 10 == if sb "\\n" strbuf_append
                     elif c 9 == if sb "\\t" strbuf_append
-                    elif c 34 == c 92 == or if sb 92 strbuf_append_char c strbuf_append_char
+                    elif c is? [34 | 92] if sb 92 strbuf_append_char c strbuf_append_char
                     elif c 32 < c 126 > or if
                         sb "\\x" strbuf_append c 4 shr hex_char strbuf_append_char c 15 band hex_char strbuf_append_char
                     else sb c strbuf_append_char end
-                    sb! i k + i!
+                    sb! k i+!
                 end
             end
         end

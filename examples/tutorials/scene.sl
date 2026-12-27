@@ -158,7 +158,7 @@ word main
   8 da_new 0 let node shapes bad in
     node 0 == if json_error "scene: %s\n" eprintf shapes da_free 2 ret end
     node json_len for i in
-      shapes node i load bad + bad! shapes!
+      shapes node i load bad+! shapes!
     end
     shapes da_len if shapes print-picture end
     0 shapes da_foreach Shape.area + end "scene: area %d\n" eprintf

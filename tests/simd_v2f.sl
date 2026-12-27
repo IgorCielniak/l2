@@ -94,7 +94,7 @@ word fill
             va i 8 * + i number !
             vb i 8 * + i 5 % if i 7 * 3 + else i end number !
             vc i 8 * + i 13 * 5 + 3 / number !
-            i 1 + i!
+            1 i+!
         end
     end
 end

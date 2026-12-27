@@ -53,7 +53,7 @@ word read_exact
         while got_ len < do
             br buf got_ + len got_ - br_read
             dup 0 <= if drop break end
-            got_ + got_!
+            got_+!
         end
         got_
     end

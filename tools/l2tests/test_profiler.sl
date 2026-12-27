@@ -184,7 +184,7 @@ word cold 3 4 big 1 + end noinline
 word sum
     0 0
     let a n i s in
-        while i n < do s a i + u8@ + s! i 1 + i! end
+        while i n < do a i + u8@ s+! 1 i+! end
         s
     end
 end noinline
@@ -377,18 +377,18 @@ word frame-states
                     59 str_cut drop 2drop trim
                     let c cn in
                         cn 0 == if
-                        else c cn "..@l2pf_" starts_with? c cn ":" ends_with? and if
+                        elif c cn "..@l2pf_" starts_with? c cn ":" ends_with? and if
                             keys_ c cn 1 - strlist_index_of
                             dup 0 < if drop "None" else vals_ swap strlist_get end
                             staten! state!
                         # (-O3's lines' labels)
-                        else c cn "..@l2ln_" starts_with? if
-                        else c cn "^[A-Za-z_][\\w.]*:$" regex_matches? if
+                        elif c cn "..@l2ln_" starts_with? if
+                        elif c cn "^[A-Za-z_][\\w.]*:$" regex_matches? if
                             inside if break end
                             c cn l ln ":" str_cat streq inside!
-                        else inside if
+                        elif inside if
                             c cn str_cat "=" str_cat state staten str_cat "\n" str_cat
-                        end end end end end
+                        end
                     end
                 end
             end

@@ -14,9 +14,9 @@ word far? is? [-9223372036854775808 | 9223372036854775807 | -5..-1 | 0x100..0x1f
 word simple? is? [Kind.number | Kind.string] end
 word keyword? is? ["if" | "while" | "for" | ""] end
 
-word blank-w? let c in c ' ' == c '\t' == or c '\r' == or c '\n' == or end end
-word word-w? let c in c 'a' >= c 'z' <= and c 'A' >= c 'Z' <= and or c '0' >= c '9' <= and or c '_' == or end end
-word dots-w? let c in c ',' == c ';' == or c '.' == or c ':' == or c '!' == or c '?' == or end end
+word blank-w? let c in c is? [' ' | '\t' | '\r' | '\n'] end end
+word word-w? let c in c is? ['a'..'z' | 'A'..'Z' | '0'..'9' | '_'] end end
+word dots-w? let c in c is? [',' | ';' | '.' | ':' | '!' | '?'] end end
 
 word main
     # each byte and what is around, by both

@@ -97,6 +97,16 @@ word checkout
     end
 end
 
+#build-runtime [*] -> [*]
+# tools/bench_runtime.sl as the checkout new's build/br.
+word build-runtime
+    "new/build" scratch-path mkdir_p ignore
+    root "selfhost/l2s" root-path _sup_command "tools/bench_runtime.sl" root-path cmd_arg
+    "--no-cache" cmd_arg "--temp-dir" cmd_arg "br-build" scratch-path cmd_arg
+    "-o" cmd_arg "new/build/br" scratch-path cmd_arg 300000 cmd_timeout run
+    code 0 != if err fail-test end
+end
+
 #compare [*, args | args_len] -> [*]
 # The benchmark of the checkout new against old, one run each.
 word compare
@@ -105,11 +115,7 @@ word compare
 end
 
 test "bench_runtime --ab: one tree's programs by both compilers, and one too short is not judged"
-    "new/build" scratch-path mkdir_p ignore
-    root "selfhost/l2s" root-path _sup_command "tools/bench_runtime.sl" root-path cmd_arg
-    "--no-cache" cmd_arg "--temp-dir" cmd_arg "br-build" scratch-path cmd_arg
-    "-o" cmd_arg "new/build/br" scratch-path cmd_arg 300000 cmd_timeout run
-    code 0 != if err fail-test end
+    build-runtime
     "new" "new text" "1" checkout
     "old" "old text" "0" checkout
     # (both print the new tree's program; 1 s against nearly none)
@@ -124,4 +130,36 @@ test "bench_runtime --ab: one tree's programs by both compilers, and one too sho
     "--min-ms 500" compare
     code 1 assert=
     out "REGRESSION" assert-contains
+end
+
+#against-c [*, cc, cc_len, c_text | c_text_len] -> [*]
+# The checkout new's benchmark against its C version, a stand-in too: it
+# prints the text of its source.
+word against-c
+    let cc:str t:str in
+        "new/tools/bench/c" scratch-path mkdir_p ignore
+        "new/tools/bench/c/p.c" t write-scratch 2drop
+        "new/build/br" scratch-path cmd_new "CC" cc cmd_env "--vs-c" cmd_arg "-n1" cmd_arg run
+    end
+end
+
+test "bench_runtime --vs-c: a program against its C version; without a C compiler, or a C version, it says so"
+    build-runtime
+    "new" "new text" "0" checkout
+    "nosuchcc" "new text" against-c
+    code 0 assert=
+    out "no C compiler (nosuchcc" assert-contains
+    # (the output is after the -o, the source after it)
+    "cc" "#!/bin/sh\nprintf '#!/bin/sh\\ncat %s\\n' \"$5\" > \"$4\"\nchmod +x \"$4\"\n" write-scratch 493 chmod ignore
+    "cc" scratch-path "new text" against-c
+    code 0 assert=
+    out "   C " assert-contains
+    out "too short to be judged   new text" assert-contains
+    "cc" scratch-path "other text" against-c
+    code 1 assert=
+    out "output differs" assert-contains
+    "new/tools/bench/c/p.c" scratch-path unlink ignore
+    "new/build/br" scratch-path cmd_new "CC" "cc" scratch-path cmd_env "--vs-c" cmd_arg "-n1" cmd_arg run
+    code 0 assert=
+    out "no C version: not compared   new text" assert-contains
 end

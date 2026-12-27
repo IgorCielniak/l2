@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- An immediate word in a text that is read on its own (a compile-only word's body, a line at the prompt) sees the tokens before it with `ct-parser-slice`, as elsewhere; it got others or none, and `&show is r` at the prompt failed with a memory fault.
+- `build/bench_runtime --vs-c` compares the benchmarks with the same programs in C (`tools/bench/c`, now one for each), built with `gcc -O2` or the compiler `CC` names.
 - `l2 reduce FILE.sl -- COMMAND` makes a small program out of a large one that still fails in the same way; also `--error CODE`, `--crash`, `--hangs SECONDS`, `--differs -O0 -O3`, and `--fine-with L2S` for a compiler's bug. Each try runs where it can change no file and reach no other process. `l2 fuzz --save` tells the line for a crash it found. See [docs/tools.md](docs/tools.md#a-small-program-that-still-fails).
 - `libs/bpf.sl`: small programs that the Linux kernel runs (eBPF), written in L2 in the same file as the rest: `bpf-program "tracepoint/..."` after a word, `bpf-map` for the tables, `bpf_attach`, `bpf_add_at`, `bpf_each`. They hook tracepoints, functions of the kernel and a cgroup's packets. What such a program cannot use is an error at its line, and when the kernel refuses one, `bpf_error` tells the line of L2 and what to change. The compiler did not change.
 - `libs/bpf_net.sl`: how many bytes each program sends and receives (tcp and udp), counted in the kernel.

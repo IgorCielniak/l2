@@ -4820,6 +4820,17 @@ word wt-let-loop
     end
 end
 
+#wt-own-loop? [*] -> [* | flag]
+# Whether the text defines a word of the rule's name: none of arr.sl's there.
+word wt-own-loop?
+    wt_n @ for i in
+        i 0 > if i wt_rule @ 1 == if "upto" else "range" end tok= else 0 end if
+            i 1 - "word" tok= i 1 - "macro" tok= or i 1 - ":asm" tok= or if 1 ret end
+        end
+    end
+    0
+end
+
 #wt-loop [* | block] -> [*]
 # An upto or range (the rule's).
 word wt-loop
@@ -4899,7 +4910,7 @@ word wt-text
             0 wt_n @ for i in i "end" tok= i "word" tok= or if drop 1 break end end wt_whole!
             wt-note-texts
             wt_rule @ if tn zero-cells wt_deep! end
-            wt_blocks @ da_len for k in
+            wt_rule @ if wt-own-loop? else 0 end not if wt_blocks @ da_len else 0 end for k in
                 wt_blocks @ k da_get as WtBlock let b:WtBlock in
                     wt_rule @ 0 == if
                         b.kind@ WtKind.cell == b.kind@ WtKind.quotation == b.count@ 0 > and or if b wt-convert end
@@ -4935,6 +4946,7 @@ word wt-string
                                         p 1 + ' ' u8! p 2 + '\\' u8! 2 +
                                     end
                                 elif e 'n' == if p 1 + 10 u8!
+                                elif e 'x' == dup 3 + tn < and if p 1 + 3 ' ' memset 2 +
                                 elif e '"' != if p 1 + ' ' u8! end
                             end
                             p ' ' u8!
@@ -5011,6 +5023,8 @@ end
 word wt-say-left
     wt_rule @ match [0] => "with" [1] => "upto" [_] => 2drop ret end
     let o n w wn in
+        # (a word of the text's own by that name)
+        cur_text @ o + n "word upto" contains? if ret end
         cur_text @ o + 0 let t at in
             while at n < do
                 t n at wt-name-end let to in
@@ -5337,12 +5351,12 @@ end
 
 #sc-prepare [*] -> [*]
 # The block openers, and the words that leave a flag: the files' and those of
-# the stdlib (L2_STDLIB, else stdlib/ here).
+# the stdlib (of L2_ROOT, else of the installation this program is in).
 word sc-prepare
     lt-prepare
     64 smap_new sc_flags!
     in_reals @ strlist_len for i in in_reals @ i strlist_get sc-scan-file end
-    "L2_STDLIB" getenv not if 2drop "stdlib" end
+    "L2_ROOT" getenv over 0 > and not if 2drop "/proc/self/exe" realpath ignore path_dir path_dir end "stdlib" path_join
     q( sc-walked ) walk ignore
 end
 

@@ -497,6 +497,15 @@ struct ReadToken
     field rest ReadState*
 end
 
+# A hook or an immediate word running in a text read on its own (own-enter).
+struct OwnText
+    field first int         # its first position
+    field shift int         # how far its positions are past those of the text around
+    field top int           # that one's pl-top and pl-floor
+    field floor int
+    field up OwnText*       # the one that the text around is read by (0: none)
+end
+
 # A state of the reader with text injected (ptop-at).
 struct InjectedAt
     field pos int           # the position

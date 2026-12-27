@@ -581,6 +581,23 @@ word sevenfold 7 * end
     err "error" assert-not-contains
 end
 
+test "what a word typed at the prompt does wrong is told there"
+    "[int -> int]
+word bad dup end
+4 bad
+[int -> int]
+word up 1 + end
+1.5 up drop
+4 up puti
+word down 1 - end 2.5 up drop 4 down puti
+" piped
+    err "error[effect-wrong]: 'bad' leaves 2 cells (int int), but its effect says 1 (int)\n" assert-contains
+    err "unknown word 'bad'" assert-contains
+    err "warning[warning-kinds]: 'up' takes int, but gets a float\n" count_of 2 assert=
+    out "l2> 5" assert-contains
+    out "l2> 3" assert-contains
+end
+
 test "the prompt's :asm is a definition when it has a body; a line starting with a macro"
     ":asm twice { mov rax, [r12]
  add rax, rax

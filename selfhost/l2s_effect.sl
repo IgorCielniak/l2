@@ -625,6 +625,8 @@ word ef-tb-unknown
         '\'' tb-byte a n tb-append "' is no type" tb-append
         a n kd-tb-near
         a n for i in a i + c@ ':' == if drop ret end end drop
+        # (NAME:TYPE: it has a name)
+        a 1 - while dup 1 - 1 ef-digits? do 1 - end 1 - c@ dup '_' == swap ' ' == or not if ret end
         " (a name needs one: " tb-append a n tb-append ":int)" tb-append
     end
 end
@@ -724,21 +726,217 @@ word ef-place
     end
 end
 
-#ef-wrong [*, entry:Entry, message | n] -> [*]
-# An error at the effect above the word: its code does something else.  In the
-# standard library a warning: the program gave a word it calls another effect.
+# An error of an effect, kept until all are known: they are told in the order of
+# the definitions.
+struct EffectError
+    field entry Entry*
+    field msg ptr
+    field msg_len int
+    field side int
+    field next EffectError*
+end
+
+global ef-later             # 1: ef-wrong keeps them
+global ef-errors
+
+#ef-wrong [*, entry:Entry, message, n | side:int] -> [*]
+# An error at the effect above the word: its code does something else (side: 1
+# in what it takes, 2 in what it leaves, 0 in either).
 word ef-wrong
-    let e:Entry m mn in
+    ef-later @ not if ef-tell ret end
+    EffectError.size halloc
+    let e:Entry m mn side r:EffectError in
+        e r.entry! m r.msg! mn r.msg_len! side r.side! ef-errors @ r.next! r ef-errors!
+    end
+end
+
+#ef-errors-after [* | entry:Entry] -> [* | next:Entry]
+# The first definition after that one with errors kept (0: none).
+word ef-errors-after
+    0 ef-errors @
+    let last best r:EffectError in
+        while r do
+            r.entry@ last > best 0 == r.entry@ best < or and if r.entry@ best! end
+            r.next@ r!
+        end
+        best
+    end
+end
+
+#ef-tell-of [* | entry:Entry] -> [*]
+# The errors kept of the definition.
+word ef-tell-of
+    ef-errors @
+    let e r:EffectError in
+        while r do
+            r.entry@ e == if e r.msg@ r.msg_len@ r.side@ ef-tell end
+            r.next@ r!
+        end
+    end
+end
+
+#ef-tell [*, entry:Entry, message, n | side:int] -> [*]
+# In the standard library a warning: the program gave a word it calls another
+# effect.
+word ef-tell
+    let e:Entry m mn side in
         e lw-rec
         let r:Def in
             r.file@ quiet-file? if ret end
             r.file@ own-file? opt-werror @ or let own in
-                own if "error" else "warning" end "effect-wrong" m mn r.effect@ ef-place dg-render
+                own if "error" else "warning" end "effect-wrong" m mn
+                r.effect@ dup side if side ef-side-text else ef-first-line end ef-place-at
+                let f l c n in f file-abs-path str-text l c n end dg-render
                 # (as a warning of --Werror: a program.checked handler may still change the body)
                 own if chk-errs else dg-warns end dup @ 1 + !
             end
         end
     end
+end
+
+#ef-first-line [* | effect:Effect] -> [*, at:ptr | n:int]
+word ef-first-line
+    let e:Effect in e.text@ dup e.text_len@ '\n' index_of_byte dup 0 < if drop e.text_len@ end end
+end
+
+#ef-place-at [*, effect:Effect, at:ptr | n:int] -> [*, file:File, line:int, column:int | length:int]
+# The place of a part of the effect's text.
+word ef-place-at
+    let e:Effect at n in
+        e.file@ e.line@ e.text@ while dup at < do dup c@ '\n' == if swap 1 + swap end 1 + end drop
+        at col-of n
+    end
+end
+
+#ef-next-item [*, p:ptr | stop:ptr] -> [*, start:ptr, end:ptr | kind:int]
+# The next part of an effect's text: 1 an item, 2 a `->` or a `||`, 3 its end.
+word ef-next-item
+    let p stop in
+        begin
+            while p stop < if p c@ c-space? else 0 end do p 1 + p! end
+            p stop < if p c@ '#' == else 0 end not if break end
+            while p stop < if p c@ '\n' != else 0 end do p 1 + p! end
+        again
+        p stop >= if p p 3 ret end
+        p c@ ']' == if p p 3 ret end
+        stop p - 1 > if p 2 "->" s= p 2 "||" s= or else 0 end if p dup 2 + 2 ret end
+        p 0
+        let q depth in
+            while q stop < do
+                q c@ let c in
+                    c '(' == if depth 1 + depth! end
+                    c ')' == if depth 1 - depth! end
+                    depth 0 <= c c-space? c ']' == or and if break end
+                end
+                q 1 + q!
+            end
+            # (own ptr)
+            p q p - 2dup "own" s= -rot "tmp" s= or if q stop ef-next-item 1 == if 1 ret end 2drop end
+            p q 1
+        end
+    end
+end
+
+#ef-side-text [*, effect:Effect | side:int] -> [*, at:ptr | n:int]
+# What the effect's text has before its `->` (1) or after it (2); the arrow
+# itself when that is nothing.
+word ef-side-text
+    let e:Effect side in
+        e.text@ 1 + e.text@ e.text_len@ + 0 0 0 1
+        let p stop from to arrow now in
+            begin
+                p stop ef-next-item let a b k in
+                    k 3 == if break end
+                    k 2 == if
+                        arrow not if a arrow! end
+                        now 1 + now!
+                    elif now side == side 2 == now 2 > and or if
+                        from not if a from! end
+                        b to!
+                    end
+                    b p!
+                end
+            again
+            from if from to from - else arrow 2 end
+        end
+    end
+end
+
+#ef-item-text [*, effect:Effect | number:int] -> [*, at:ptr | n:int]
+# The type of the item with that number in the effect's text, from 0.
+word ef-item-text
+    let e:Effect k in
+        e.text@ 1 + e.text@ e.text_len@ +
+        let p stop in
+            begin
+                p stop ef-next-item let a b what in
+                    what 3 == if break end
+                    what 1 == if
+                        k 0 == if
+                            a b a - 2dup ':' index_of_byte let c in
+                                c 0 > if 2dup '(' index_of_byte dup 0 < swap c > or else 0 end if
+                                    c 1 + - swap c 1 + + swap
+                                    # (TYPE:REG)
+                                    2dup ad-reg -1 != if 2drop a b a - end
+                                end
+                            end
+                            ret
+                        end
+                        k 1 - k!
+                    end
+                    b p!
+                end
+            again
+            e ef-first-line
+        end
+    end
+end
+
+#ef-word-in [*, a:ptr, n:int, word:ptr | word-n:int] -> [* | at:int]
+# Where the word stands in the text, with no letter beside it (-1: nowhere).
+word ef-word-in
+    let a n w wn in
+        wn 0 > if
+            n wn - 1 + 0 max for i in
+                a i + wn w wn s= if
+                    i if a i + 1 - c@ " :[(" rot byte-in? else 1 end
+                    i wn + n < if a i + wn + c@ dup 32 <= swap ":|])" rot byte-in? or else 1 end and if i ret end
+                end
+            end
+        end
+        -1
+    end
+end
+
+#ef-type-place [*, entry:Entry, at:ptr | n:int] -> [*, file:File, line:int, column:int | length:int]
+# The place in the effect above the word of a type its form has at `at`.
+word ef-type-place
+    let w:Entry at n in
+        w lw-rec Def.effect@
+        let e:Effect in
+            at e.form@ < at e.form@ e.form_len@ + >= or if e e.text@ e.text_len@
+            else e e -1 at e.form@ - for i in e.form@ i + c@ ',' == if 1 + end end ef-item-text end
+            let a an in
+                # (the type alone, where it is written as it is)
+                a an at n ef-word-in let k in
+                    k 0 >= if a k + n elif a e.text@ == if e ef-first-line else a an end
+                end
+            end
+            ef-place-at
+        end
+    end
+end
+
+# What a word whose effect says another number of cells leaves, by the walk of
+# the kinds, which comes before the count is compared.
+global ef-left-of           # the word
+global ef-left-n            # how many cells
+global ef-left-text         # their types (a string)
+
+#ef-left-types [*, entry:Entry | cells:int] -> [*, types:ptr | n:int]
+# The types of what it leaves (none: they are not known).
+word ef-left-types
+    ef-left-n @ == swap ef-left-of @ == and if ef-left-text @ str-text else "" end
 end
 
 #ef-tb-cells [* | n:int] -> [*]

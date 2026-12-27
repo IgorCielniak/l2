@@ -238,6 +238,7 @@ struct FxRec
     field file File*        # the note's place (line 0: the definition's)
     field line int
     field col int
+    field side int          # the side of the effect it is about (fx-side!)
 end
 
 # An operand an :asm word declares (see ad-rec).

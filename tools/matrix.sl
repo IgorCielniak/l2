@@ -654,7 +654,8 @@ word finished
         m_ns @ monotonic_ns m_start @ i da_get - i da_set
         i log-path
         let la ln in
-            la ln file_read
+            # (one that did not start has none: an old one may be there)
+            m_err @ i da_get if 0 0 0 else la ln file_read end
             if
                 m_out @ rot i da_set m_out_n @ swap i da_set
             else
@@ -710,6 +711,11 @@ word start
         i log-path
         let la ln in
             la ln O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file
+            # (no log, no run: what it says would be lost, or in between the others' lines)
+            dup 0 < if
+                "cannot write " write_buf la ln write_buf ": " write_buf dup strerror puts
+                m_err @ swap i da_set la ln str_free i finished ret
+            end
             la ln str_free
         end
         m_cmds @ i da_get
@@ -731,7 +737,7 @@ word start
             end
             dup -1 fd fd cmd_spawn_fds
             swap cmd_free
-            fd 0 >= if fd close ignore end
+            fd close ignore
             dup 0 < if
                 m_err @ swap i da_set i finished
             else

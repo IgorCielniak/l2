@@ -137,7 +137,7 @@ word worth
 end
 
 #first [* | s:str] -> [* | n:int]
-word first match [\"a\" s] => s.len [_ s] => s s.len + c@ drop s.len 5 * 3 + end end
+word first match [\"a\" s] => s.len [_ s] => s.ptr s.len + c@ drop s.len 5 * 3 + end end
 
 word main '7' worth puti \"abc\" first puti cr 0 end
 " write-scratch 2drop

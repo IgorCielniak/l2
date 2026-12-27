@@ -3186,8 +3186,8 @@ Going back
 An empty line repeats step, next, stepi, finish or continue, forward or back."
 end
 
-#is? [*, addr, len, long | long_len, short, short_len] -> [* | flag]
-word is?
+#is-cmd? [*, addr, len, long | long_len, short, short_len] -> [* | flag]
+word is-cmd?
     let a n la ln sa sn in
         a n la ln streq a n sa sn streq or
     end
@@ -3240,45 +3240,45 @@ word command
             end
             ca cn core-refuses? if 0 ret end
             g_wt_look @ if WT_VIEWS ca cn word-index 0 < if wt-look-off end end
-            ca cn "break" "b" is? if aa an cmd-break 0 ret end
-            ca cn "delete" "d" is? if aa an cmd-delete 0 ret end
-            ca cn "info" "i" is? if cmd-info 0 ret end
-            ca cn "run" "r" is? if cmd-run 0 ret end
-            ca cn "continue" "c" is? if cmd-go 0 ret end
-            ca cn "step" "s" is? if running? if 1 g_ran! Mode.step stepper end 0 ret end
-            ca cn "next" "n" is? if running? if 1 g_ran! Mode.next stepper end 0 ret end
-            ca cn "finish" "f" is? if running? if 1 g_ran! Mode.finish stepper end 0 ret end
-            ca cn "stepi" "si" is? if cmd-stepi 0 ret end
-            ca cn "where" "bt" is? if running? if cmd-where end 0 ret end
-            ca cn "stack" ".s" is? if running? if R_R12 reg g_dtop @ show-cells end 0 ret end
-            ca cn "rstack" ".r" is? if running? if R_R13 reg g_rtop @ show-cells end 0 ret end
-            ca cn "regs" "regs" is? if running? if cmd-regs end 0 ret end
-            ca cn "x" "x" is? if running? if aa an cmd-x end 0 ret end
-            ca cn "list" "l" is? if aa an cmd-list 0 ret end
-            ca cn "until" "u" is? if running? if aa an cmd-until end 0 ret end
-            ca cn "frame" "fr" is? if running? if aa an cmd-frame end 0 ret end
-            ca cn "locals" "lo" is? if running? if cmd-locals end 0 ret end
-            ca cn "print" "p" is? if running? if aa an cmd-print end 0 ret end
-            ca cn "watch" "w" is? if aa an cmd-watch 0 ret end
-            ca cn "unwatch" "uw" is? if aa an cmd-unwatch 0 ret end
-            ca cn "threads" "th" is? if running? if cmd-threads end 0 ret end
-            ca cn "thread" "t" is? if running? if aa an cmd-thread end 0 ret end
-            ca cn "attach" "at" is? if aa an cmd-attach 0 ret end
-            ca cn "core" "core" is? if aa an cmd-core 0 ret end
-            ca cn "gcore" "gcore" is? if running? if aa an cmd-gcore end 0 ret end
-            ca cn "detach" "de" is? if cmd-detach 0 ret end
-            ca cn "record" "rec" is? if aa an cmd-record 0 ret end
-            ca cn "history" "hist" is? if rc-any? if cmd-history look-end end 0 ret end
-            ca cn "rstep" "rs" is? if rc-any? if 0 cmd-rstep look-end end 0 ret end
-            ca cn "rnext" "rn" is? if rc-any? if 1 cmd-rstep look-end end 0 ret end
-            ca cn "rstepi" "rsi" is? if rc-any? if cmd-rstepi look-end end 0 ret end
-            ca cn "rfinish" "rf" is? if rc-any? if cmd-rfinish look-end end 0 ret end
-            ca cn "rcontinue" "rc" is? if rc-any? if cmd-rcontinue look-end end 0 ret end
-            ca cn "last-write" "lw" is? if rc-any? if aa an cmd-last-write look-end end 0 ret end
-            ca cn "goto" "g" is? if rc-any? if aa an cmd-goto look-end end 0 ret end
-            ca cn "kill" "k" is? if kill-it 0 ret end
-            ca cn "quit" "q" is? if 1 ret end
-            ca cn "help" "h" is? if help-text say 0 ret end
+            ca cn "break" "b" is-cmd? if aa an cmd-break 0 ret end
+            ca cn "delete" "d" is-cmd? if aa an cmd-delete 0 ret end
+            ca cn "info" "i" is-cmd? if cmd-info 0 ret end
+            ca cn "run" "r" is-cmd? if cmd-run 0 ret end
+            ca cn "continue" "c" is-cmd? if cmd-go 0 ret end
+            ca cn "step" "s" is-cmd? if running? if 1 g_ran! Mode.step stepper end 0 ret end
+            ca cn "next" "n" is-cmd? if running? if 1 g_ran! Mode.next stepper end 0 ret end
+            ca cn "finish" "f" is-cmd? if running? if 1 g_ran! Mode.finish stepper end 0 ret end
+            ca cn "stepi" "si" is-cmd? if cmd-stepi 0 ret end
+            ca cn "where" "bt" is-cmd? if running? if cmd-where end 0 ret end
+            ca cn "stack" ".s" is-cmd? if running? if R_R12 reg g_dtop @ show-cells end 0 ret end
+            ca cn "rstack" ".r" is-cmd? if running? if R_R13 reg g_rtop @ show-cells end 0 ret end
+            ca cn "regs" "regs" is-cmd? if running? if cmd-regs end 0 ret end
+            ca cn "x" "x" is-cmd? if running? if aa an cmd-x end 0 ret end
+            ca cn "list" "l" is-cmd? if aa an cmd-list 0 ret end
+            ca cn "until" "u" is-cmd? if running? if aa an cmd-until end 0 ret end
+            ca cn "frame" "fr" is-cmd? if running? if aa an cmd-frame end 0 ret end
+            ca cn "locals" "lo" is-cmd? if running? if cmd-locals end 0 ret end
+            ca cn "print" "p" is-cmd? if running? if aa an cmd-print end 0 ret end
+            ca cn "watch" "w" is-cmd? if aa an cmd-watch 0 ret end
+            ca cn "unwatch" "uw" is-cmd? if aa an cmd-unwatch 0 ret end
+            ca cn "threads" "th" is-cmd? if running? if cmd-threads end 0 ret end
+            ca cn "thread" "t" is-cmd? if running? if aa an cmd-thread end 0 ret end
+            ca cn "attach" "at" is-cmd? if aa an cmd-attach 0 ret end
+            ca cn "core" "core" is-cmd? if aa an cmd-core 0 ret end
+            ca cn "gcore" "gcore" is-cmd? if running? if aa an cmd-gcore end 0 ret end
+            ca cn "detach" "de" is-cmd? if cmd-detach 0 ret end
+            ca cn "record" "rec" is-cmd? if aa an cmd-record 0 ret end
+            ca cn "history" "hist" is-cmd? if rc-any? if cmd-history look-end end 0 ret end
+            ca cn "rstep" "rs" is-cmd? if rc-any? if 0 cmd-rstep look-end end 0 ret end
+            ca cn "rnext" "rn" is-cmd? if rc-any? if 1 cmd-rstep look-end end 0 ret end
+            ca cn "rstepi" "rsi" is-cmd? if rc-any? if cmd-rstepi look-end end 0 ret end
+            ca cn "rfinish" "rf" is-cmd? if rc-any? if cmd-rfinish look-end end 0 ret end
+            ca cn "rcontinue" "rc" is-cmd? if rc-any? if cmd-rcontinue look-end end 0 ret end
+            ca cn "last-write" "lw" is-cmd? if rc-any? if aa an cmd-last-write look-end end 0 ret end
+            ca cn "goto" "g" is-cmd? if rc-any? if aa an cmd-goto look-end end 0 ret end
+            ca cn "kill" "k" is-cmd? if kill-it 0 ret end
+            ca cn "quit" "q" is-cmd? if 1 ret end
+            ca cn "help" "h" is-cmd? if help-text say 0 ret end
             "unknown command '" put ca cn put "' (help lists them)" say
             0
         end
@@ -3709,8 +3709,8 @@ word repeats?
         f strlist_len 0 == if f strlist_free 0 ret end
         f 0 strlist_get
         let a n in
-            a n "step" "s" is? a n "next" "n" is? or a n "stepi" "si" is? or
-            a n "finish" "f" is? or a n "continue" "c" is? or
+            a n "step" "s" is-cmd? a n "next" "n" is-cmd? or a n "stepi" "si" is-cmd? or
+            a n "finish" "f" is-cmd? or a n "continue" "c" is-cmd? or
             "rstep rs rnext rn rstepi rsi rfinish rf rcontinue rc" a n word-index 0 >= or
         end
         f strlist_free

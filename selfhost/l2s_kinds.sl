@@ -2633,6 +2633,23 @@ word kw-float-op
     end
 end
 
+#kw-left [*, ins:int | depth:int] -> [*]
+# The types of the cells the word leaves, kept for the error of its effect
+# (ef-left-types); not when none is known.
+word kw-left
+    let nin d in
+        kw-e @ lw-rec Def.effect@ 0 == nin d + dup 1 < swap 8 > or or ef-left-of @ kw-e @ == or if ret end
+        0 ct-tb-n @
+        let known s in
+            nin d + for i in
+                i if ' ' tb-byte end
+                i nin - kw@ kc-part-id let k in k if 1 known! k kd-name else "any" end tb-append end
+            end
+            known if s tb-take ef-left-text! kw-e @ ef-left-of! nin d + ef-left-n! else ct-tb-n s ! end
+        end
+    end
+end
+
 #kw-returns [*, op:LogOp | d] -> [*]
 # A return at that depth: the outputs the definition's signature gives.
 word kw-returns
@@ -2645,7 +2662,7 @@ word kw-returns
             s.ins@ SIG-TAIL band if ret end
             s.ins@ 0xffffffff band s.outs@
             let nin nout in
-                nout nin - d != if ret end
+                nout nin - d != if nin d kw-left ret end
                 kx-on @ if s d kx-returns end
                 # (an output with an input's name is that input's kind)
                 0
@@ -3246,7 +3263,7 @@ end
 # the loops' heads, the depth at its end and the lowest it reaches.
 word kd-walk
     neg kw-nin swap ! kw-end swap ! kw-lh swap ! kw-tgt swap ! kw-seen swap ! kw-sdep swap ! kw-n swap ! kw-ops swap ! kw-e swap !
-    mz-on @ if kw-nin @ mz-walk mz-only @ kd-off @ cp-n @ 0 == and or if ret end end
+    mz-on @ if kw-nin @ mz-walk may-on @ if kw-nin @ may-walk end mz-only @ kd-off @ cp-n @ 0 == and or if ret end end
     # (the words a struct makes: right as they are)
     kw-e @ sw-own? if ret end
     kw-e @ kf-of dup 100 >= if dup kq-own @ 0xffffffff band else drop 0 end kw-nin @ max kw-nin swap !
@@ -3932,6 +3949,9 @@ word kw-place
                 ret
             end
             w kw-checkpoint? w.what@ 13 != and if w cp-msg-place ret end
+            w kw-effect? if
+                w.entry@ w.what@ if w.x@ let c:SigCell in c.item@ c.item_len@ end else w.x@ w.y@ end ef-type-place ret
+            end
             w.what@ dup 0 == over 13 == or over 18 == or if
                 drop w.x@ w.y@
             elif 2 == if
@@ -3971,35 +3991,44 @@ end
 # About a checkpoint, not a kind.
 word kw-checkpoint? 16 + @ dup 12 >= swap 15 <= and end
 
+#kw-effect? [* | warning:KindWarning] -> [* | flag]
+# About the effect written above the word.
+word kw-effect?
+    let w:KindWarning in w.what@ dup 0 == swap 11 == or if w.entry@ lw-rec Def.effect@ 0 != else 0 end end
+end
+
 #kw-wrong? [* | warning:KindWarning] -> [* | flag]
 # The effect written above a word is wrong: an error.
 word kw-wrong?
     let w:KindWarning in
-        # (in the standard library a warning, as ef-wrong's)
-        w.what@ dup 0 == swap 11 == or if w.entry@ lw-rec let r:Def in r.effect@ if r.file@ own-file? else 0 end end else 0 end
+        # (in the standard library a warning, as ef-tell's)
+        w kw-effect? if w.entry@ lw-rec Def.file@ own-file? else 0 end
     end
 end
+
+global kw-told          # the first definition warnings are told of (the prompt: the input's)
 
 #kw-report [*] -> [*]
 # The warnings, in the order of the definitions.
 word kw-report
     cp-unseen
     kq-settle
-    kw-wn @ 0 == if ret end
+    kw-wn @ 0 == ef-errors @ 0 == and if ret end
     opt-werror @
     let was in
         mu-err @ if opt-werror 1 ! end
         # (each definition's are together: the entries in ascending order)
-        -1
+        kw-told @ dup if dict swap Entry.[] end 1 -
         let last in
             begin
-                0
+                last ef-errors-after
                 let next in
                     kw-wn @ for i in
                         kw-w @ i KindWarning.[] KindWarning.entry@
                         let e in e last > next 0 == e next < or and if e next! end end
                     end
                     next 0 == if break end
+                    next ef-tell-of
                     kw-wn @ for i in
                         kw-w @ i KindWarning.[]
                         let w:KindWarning in
@@ -4014,7 +4043,7 @@ word kw-report
                                         w kw-fix
                                         w.entry@ xi-def-notes
                                         w.what@ 0 == if w.x@ w.y@ std-type-hint end
-                                        w kw-checkpoint? if "stack-checkpoint" else w.what@ match [16] => "stack-effect" [20] => "address-zero" [22] => "divide-by-zero" [25] => "local-address" [_] => "kinds" end end s tb-take str-text w kw-place lint-report
+                                        w kw-checkpoint? if "stack-checkpoint" else w.what@ match [16] => "stack-effect" [20] => "address-zero" [22] => "divide-by-zero" [25] => "local-address" [_] => w kw-effect? if "effect-wrong" else "kinds" end end end s tb-take str-text w kw-place lint-report
                                     end
                                 end
                             end
@@ -4024,6 +4053,7 @@ word kw-report
                 end
             again
         end
+        0 ef-errors!
         opt-werror was !
     end
 end

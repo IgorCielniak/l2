@@ -111,9 +111,9 @@ word main 5 Ints.new Ints.get kept puti 0 end
 end
 
 test-each "a wrong effect is an error"
-    ( "[int -> int]\nword w dup end\n" "'w' leaves 2 cells, but its effect says 1" )
+    ( "[int -> int]\nword w dup end\n" "'w' leaves 2 cells (int int), but its effect says 1 (int)" )
     ( "[int -> ]\nword w drop drop end\n" "'w' takes 2 cells, but its effect says 1" )
-    ( "[int -> ]\nword w\n  puti\n  3 dup\n  puti\nend\n" "'w' leaves 1 cell, but its effect says 0; line 6 leaves it\n" )
+    ( "[int -> ]\nword w\n  puti\n  3 dup\n  puti\nend\n" "'w' leaves 1 cell (int), but its effect says 0; line 6 leaves it\n" )
     ( "[float -> ptr]\nword w end\n" "'w' leaves a float for its output ptr" )
     ( "[int -> nosuch]\nword w end\n" "'nosuch' is no type (a name needs one: nosuch:int)" )
     ( "[count -> int]\nword w end\n" "'count' is no type (a name needs one: count:int)" )
@@ -123,14 +123,56 @@ test-each "a wrong effect is an error"
 end
 
 test "a type there is not, of an :asm word nobody calls too"
-    "[n:foo -> ]\nword w drop end\nword main 0 end\n" "error[warning-kinds]: 'foo' is no type" says
-    "[int:foo -> ]\n:asm w { } ;\nword main 0 end\n" "error[warning-kinds]: 'foo' is no type" says
-    "[n:foo:rax -> ]\n:asm w { } ;\nword main 0 end\n" "error[warning-kinds]: 'foo' is no type" says
+    "[n:foo -> ]\nword w drop end\nword main 0 end\n" "error[effect-wrong]: 'foo' is no type\n" says
+    "[int:foo -> ]\n:asm w { } ;\nword main 0 end\n" "error[effect-wrong]: 'foo' is no type\n" says
+    "[n:foo:rax -> ]\n:asm w { } ;\nword main 0 end\n" "error[effect-wrong]: 'foo' is no type\n" says
+end
+
+test-each "the error marks the type, or the side that is wrong"
+    # (the column and what is under it)
+    ( "[int -> strng]\nword w end\n" "3:9" "3 | [int -> strng]\n    |         ^^^^^\n" )
+    ( "[a:int b:strng -> int]\nword w drop end\n" "3:10" "^^^^^\n" )
+    ( "[int -> str]\nword w 1 end\n" "3:9" "^^^\n" )
+    ( "[int -> name:str]\nword w 1 end\n" "3:14" "^^^\n" )
+    ( "[int -> int ptr]\nword w dup end\n" "3:13" "^^^\n" )
+    ( "[(int -> strng) -> int]\nword w drop 1 end\n" "3:10" "^^^^^\n" )
+    ( "[int # one\n int\n -> int int]\nword w drop end\n" "5:5" "^^^^^^^\n" )
+    ( "[a:int b:int -> int]\nword w + + end\n" "3:2" "^^^^^^^^^^^\n" )
+    ( "[int -> ]\nword w end\n" "3:6" "^^\n" )
+    let t tn at atn mark markn in
+        2048 strbuf_new t tn strbuf_append "word main 0 end\n" strbuf_append strbuf_detach "error[effect-wrong]" says
+        err "p.sl:" at atn str_cat "\n" str_cat assert-contains
+        err mark markn assert-contains
+    end
+end
+
+test-each "a loop of any number of rounds that leaves cells: the effect cannot say how many"
+    ( "for i in 7 end" ) ( "for 7 end" ) ( "let n in while n 0 > do 7 n 1 - n! end end" )
+    ( "for i in i match [1] => 5 puti [_] => end 7 end" )
+    let b bn in
+        2048 strbuf_new "[int -> int]\nword w " strbuf_append b bn strbuf_append " end\nword main 0 end\n" strbuf_append strbuf_detach
+        "'w' has a loop at line 4 that leaves 1 cell a round, so what the word leaves depends on how often it runs, but its effect says [int -> int] (`...` in it is any number of cells)" says
+        2048 strbuf_new "[int -> ...]\nword w " strbuf_append b bn strbuf_append " end\nword main 0 end\n" strbuf_append strbuf_detach
+        "--no-artifact" compiled ok err "" assert-str=
+        # (an old comment's: a warning)
+        2048 strbuf_new "#w [* | n] -> [* | m]\nword w " strbuf_append b bn strbuf_append " end\nword main 0 end\n" strbuf_append strbuf_detach
+        "--no-artifact" compiled ok err "warning: stack effect: word 'w' has a loop at line 4" assert-contains
+    end
+end
+
+test "a loop whose rounds are known, and one that takes what another left"
+    "[int -> int]\nword a 3 for dup end + + + end\n[n:int -> int]\nword b let n in 0 n for i in i end n for + end end end\nword main 1 a puti 4 b puti 0 end\n" "46" prints
+end
+
+test "the errors are told in the order of the words"
+    "[int -> int]\nword z dup end\n[int -> str]\nword y 1.5 swap end\n[int -> int]\nword b drop 1.5 end\n[int -> int]\nword a dup end\nword main 0 end\n" "4 error(s)" says
+    err "'z' leaves" index_of err "'y' leaves" index_of err "'b' leaves" index_of err "'a' leaves" index_of
+    let z y b a in z y < y b < and b a < and assert-true z 0 >= assert-true end
 end
 
 test "a body that compile-time code sets keeps the effect above the word"
     "[ -> int]\nword v 1 end\n[ -> int]\nword w 1 end\nword fix \"v\" `1 2` ct-definition-set-body-by-name drop \"w\" `3` ct-definition-set-body-by-name drop end\ncompile-only\ncompile-time fix\nword main v w + end\n"
-    "error[effect-wrong]: 'v' leaves 2 cells, but its effect says 1" says
+    "error[effect-wrong]: 'v' leaves 2 cells (int int), but its effect says 1 (int)" says
     err "'w'" assert-not-contains
 end
 
@@ -257,7 +299,7 @@ test "a word with a printf is followed: its format says what it takes"
 [n:int -> int]
 word one dup \"n=%d\\n\" printf dup end
 word main 1 one drop 0 end
-" "'one' leaves 2 cells, but its effect says 1" says
+" "'one' leaves 2 cells (int int), but its effect says 1 (int)" says
     "import fmt.sl
 [n:int -> ]
 word two \"%d of %s\\n\" printf end

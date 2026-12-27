@@ -3,6 +3,7 @@
 # * --changed, in a repository of its own whose suites are shell scripts:
 #   what is left out and when, what is said of it, and which runs record
 #   the commit a suite passed at;
+# * a log that cannot be written;
 # * l2test: a program that fails, and the CPU time in its summary.
 #
 #   tools/l2tests/run.sh tools/l2tests/test_matrix.sl
@@ -48,7 +49,7 @@ end
 #matrix [*, args | args_len] -> [*]
 # The matrix of r with the arguments; r/ran is then what it ran.
 word matrix
-    "cd r && rm -f ran && env -u L2_BACKEND -u L2C -u L2_LIB -u L2_LIB_STATIC -u L2_NASM_CACHE_DIR build/l2matrix -j 2 " 2swap str_cat sh
+    "cd r && rm -f ran && env -u L2_BACKEND -u L2C -u L2_LIB -u L2_LIB_STATIC -u L2_NASM_CACHE_DIR -u L2_CACHE_MAX_MB build/l2matrix -j 2 " 2swap str_cat sh
 end
 
 #ran? [*, text | len] -> [* | flag]
@@ -107,7 +108,7 @@ test "--changed: what does not count as passing at a commit"
     "touch r/selfhost/l2s && find r/selfhost r/stdlib -name '*.sl' -exec touch -d @1000 {} +" sh-ok
     # (another configuration: neither left out nor recorded)
     "--changed" matrix ok
-    "cd r && rm ran && L2_BACKEND=nasm build/l2matrix --changed" sh ok
+    "cd r && rm ran && env -u L2_CACHE_MAX_MB L2_BACKEND=nasm build/l2matrix --changed" sh ok
     out "[RUNS ] L2: tools/l2tests/test_seed.sl: L2_BACKEND=nasm is set" assert-contains
     "test_seed" ran? assert-true
     # (a failure in a full run takes the record away)
@@ -119,7 +120,7 @@ test "--changed: what does not count as passing at a commit"
     "--changed" matrix ok
     out "[RUNS ] L2: tools/l2tests/test_seed.sl: no commit is recorded" assert-contains
     # (the worktrees share the records)
-    "cd r && git worktree add -q ../w && cp -r build selfhost ../w/ && cd ../w && build/l2matrix --changed" sh ok
+    "cd r && git worktree add -q ../w && cp -r build selfhost ../w/ && cd ../w && env -u L2_CACHE_MAX_MB build/l2matrix --changed" sh ok
     out "[SKIP ] L2: tools/l2tests/test_seed.sl: " assert-contains
 end
 
@@ -171,6 +172,18 @@ test "what the suites are told: the corpus's jobs in the run, --changed"
     # (the nasm backend's left out by --changed: it passed)
     "--changed" matrix ok "l2test nasm" ran? assert-false "corpus=1 changed=1\n" ran? assert-true
     "--only runtime --only test_other" matrix ok "corpus= changed=\n" ran? assert-true "corpus=1" ran? assert-false
+end
+
+test "a log that cannot be written: its suite did not run, and the run fails"
+    "git" have? not if "needs git" skip-test end
+    repo
+    "--changed" matrix ok
+    "mkdir -p r/build/matrix/logs/l2_tools_l2tests_test_other_sl.log" sh ok
+    "" matrix code 0 assert!=
+    out "cannot write build/matrix/logs/" assert-contains
+    out "ERROR" assert-contains
+    out "Is a directory" assert-contains
+    "test_other" ran? assert-false "test_lev" ran? assert-true
 end
 
 test "l2test: a failing program, the CPU time of building and running"

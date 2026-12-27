@@ -59,13 +59,12 @@ test-each "what is? compiles to"
     ( "c is? ['x']" "c 'x' ==" )
     ( "c is? ['a'..'z']" "c 'a' - 26 u<" )
     ( "c is? ['b' | 'a' | 'c'..'f']" "c 'a' - 6 u<" )
-    ( "c is? [0..31 | 127]" "c let v in v 32 u< v 127 == or end" )
-    ( "c is? ['a'..'z' | '_' | -1]" "c let v in v -1 == v '_' == or v 'a' - 26 u< or end" )
+    ( "c is? [0..31 | 127]" "c dup 32 u< swap 127 == or" )
+    ( "c is? ['a'..'z' | '_' | -1]" "c dup -1 == over '_' == or swap 'a' - 26 u< or" )
     ( "\"ab\" is? [\"ab\" | \"cd\"] c drop" "\"ab\" match [\"ab\" | \"cd\"] => 1 [_] => 0 end c drop" )
-    ( "c is? [' ' | ',' | '.' | '\\n' | '!' | ':' | ')']" "c 10 - let d in d 64 u< 281563036123137 d shr band end" )
-    ( "c is? [' ' | ',' | '.' | '!' | ':' | 200]" "c let v in v 32 - let d in d 64 u< 67129347 d shr band end v 200 == or end" )
+    ( "c is? [' ' | ',' | '.' | '\\n' | '!' | ':' | ')']" "c 10 - dup 64 u< swap 281563036123137 swap shr band" )
+    ( "c is? [' ' | ',' | '.' | '!' | ':' | 200]" "c dup 32 - dup 64 u< swap 67129347 swap shr band swap 200 == or" )
     let s sn m mn in
-        # (n:gensym's names are in no code)
         [ "-O1" "-O3" ] let levels in
             2 for k in
                 k 2 * 1 + 8 * levels + @ k 2 * 2 + 8 * levels + @ let l ln in

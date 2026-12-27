@@ -17523,7 +17523,8 @@ end
 [*, addr:ptr, n:int, cell:int, suffix-addr:ptr | suffix-n:int] -> [*]
 word let-part-add
     let a n k sa sn in
-        n sn + halloc
+        # (compile-time memory: a failed eval gives it back)
+        n sn + ct-alloc
         let p in
             p a n memmove p n + sa sn memmove
             p n sn + k 1 0 0 let-local-add
@@ -29525,7 +29526,8 @@ end
 [*, addr:ptr, n:int, suffix-addr:ptr, suffix-n:int | cell:int] -> [*]
 word ct-let-part
     let a n sa sn k in
-        n sn + halloc
+        # (compile-time memory: a failed eval gives it back)
+        n sn + ct-alloc
         let p in
             p a n memmove p n + sa sn memmove
             p n sn + k 1 ct-let-add

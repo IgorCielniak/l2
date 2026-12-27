@@ -61,6 +61,19 @@ word failing-alike
     end
 end
 
+#differing [*] -> [*, addr | len]
+# The lines of the last asm_same about programs that differ, without lev's parts.
+word differing
+    256 strbuf_new out lines let sb sl in
+        sl strlist_len for i in
+            sl i strlist_get let line:str in
+                line "DIFF " starts_with? if line "DIFF tools/lev_" starts_with? not if sb line strbuf_append "\n" strbuf_append drop end end
+            end
+        end
+        sb strbuf_detach
+    end
+end
+
 @timeout 900000
 test "the corpus builds as with the native modifiers, let, defer and arena-scope"
     "selfhost/l2s" root-path "the trees' compiler (tools/build_l2_lib.sh)" require
@@ -73,8 +86,7 @@ test "the corpus builds as with the native modifiers, let, defer and arena-scope
     1800000 cmd_timeout run
     # (a part of lev does not compile alone: natively the first error of a word
     # is followed by the other words', a compile-time word's error is the last)
-    out "\nDIFF " count_of out "\nDIFF tools/lev_" count_of - out "DIFF " starts_with? + 1 assert=
-    out "DIFF tests/general/flags_preview.sl: the same assembly, different messages" assert-contains
+    differing "DIFF tests/general/flags_preview.sl: the same assembly, different messages\n" assert-str=
     out "+ 1. compile-time _mbi-defs @<root>/stdlib/modifiers_builtin.sl" assert-contains
     out "+ 2. compile-time _scp-defs @<root>/stdlib/scopes_builtin.sl" assert-contains
     # (the programs of compile errors, about 200: not a tree that builds

@@ -336,7 +336,8 @@ word __elf_line_unit
 end
 
 #elf_lines [* | elf] -> [* | lines]
-# The DWARF line table (each unit's rows, in order), or 0 without one.
+# The DWARF line table (each unit's rows, in order), or 0 without one (or with
+# none of DWARF 2 to 4).
 word elf_lines
     let e in
         e ".debug_line" elf_section not if drop drop drop 0 ret end
@@ -360,7 +361,8 @@ word elf_lines
                         end
                     end
                 end
-                t
+                # (a table of DWARF 5, as C compilers write it, is not read)
+                t elf_line_count 0 == if t elf_lines_free 0 else t end
             end
         end
     end

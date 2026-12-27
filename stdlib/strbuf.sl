@@ -197,12 +197,11 @@ end
 # Appends a non-negative n in decimal.
 #strbuf_append_digits [*, sb:ptr | n] -> [* | sb:ptr]
 word strbuf_append_digits
-    # room for the digits all at once, then written in their place
-    dup _dec_len
-    with n d in
-        d @ strbuf_reserve
-        dup strbuf_data over strbuf_len + n @ 10 0 uint>buf drop
-        dup 8 + over strbuf_len d @ + !
+    let sb n in
+        # (room for the most digits a cell has; then written in their place)
+        sb 8 + @ 20 + sb 16 + @ > if sb 20 strbuf_reserve drop end
+        sb 8 + sb @ sb 8 + @ + n 10 0 uint>buf sb @ - !
+        sb
     end
 end
 

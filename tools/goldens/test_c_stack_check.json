@@ -11,7 +11,7 @@
  "tests/general/stack_check_json.sl": "[stack-check] warning: in 'main': 'drop' needs 1 value, but only 0 on the stack\nwarning: stack effect: word 'twice' has the comment [1 in] -> [1 out] (net +0) but its net effect is +1\n",
  "tests/general/stack_check_parsed_ops.sl": "[stack-check] warning: in 'add-zero': '+' needs 2 values, but only 1 on the stack\n[stack-check] warning: in 'take-three': 'drop' needs 1 value, but only 0 on the stack\nwarning: stack effect: word 'add-zero' has the comment [0 in] -> [1 out] (net +1) but its net effect is +0\nwarning: stack effect: word 'take-three' has the comment [1 in] -> [0 out] (net -1) but its net effect is -3\n",
  "tests/general/threads_rstack_exit.sl": "warning: return stack: word 'bad' leaves 1 extra cells on the return stack\n",
- "tests/general/variant_match_missing.sl": "warning: stack effect: word 'first-dot' leaves the stack -3 on one path and -1 on another where they meet (line 40)\n",
+ "tests/general/variant_match_missing.sl": "",
  "tests/general/werror_stack_check.sl": "[stack-check] warning: in 'main': 'drop' needs 1 value, but only 0 on the stack\n",
  "tests/optimizer/ir_close_loops.sl": "",
  "tests/optimizer/ir_forward_puts.sl": "warning: stack effect: word 'code' leaves the stack -1 on one path and +0 on another where they meet (line 40)\n",

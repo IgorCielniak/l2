@@ -1265,6 +1265,113 @@ test "walks and long values whose pages are all over the file, with little memor
     end
 end
 
+#walk-count [*, c:SqRows | vals:ptr] -> [* | n:int]
+# How many rows the walk has: each must be one that is there, and those with
+# the same value in the order of their rowids.
+word walk-count
+    0 -1 -1 let c:SqRows vals n last id in
+        while c sq_next do
+            c sq_rowid c 1 sq_int let r a in
+                vals r da_get a assert=
+                a last == if c.backwards@ if r id < else r id > end assert-true end
+                r id!  a last!  n 1 + n!
+            end
+        end
+        n
+    end
+end
+
+#between [*, vals:ptr, lo:int | hi:int] -> [* | n:int]
+word between
+    0 let vals lo hi n in
+        vals da_len for i in vals i da_get let a in a 0 >= a lo >= and a hi <= and if n 1 + n! end end end
+        n
+    end
+end
+
+#values-of [* | a:int] -> [* | vs:SqValues]
+word values-of sq_values_new let a vs:SqValues in vs a sq_add_int vs end end
+
+# Walks look for the next key from the place of the one before (sq_find, and
+# sq_rewind with sq_only): what they find is compared with a list of the rows.
+test-each "walks that stay open find each row, also after changes" ( 1 512 7 ) ( 2 1024 40 ) ( 3 4096 3000 ) ( 4 512 3000 )
+    3000 1000 da_new RNG_SIZE halloc let seed size wide rows vals rng in
+        rng seed xs64_init rng!
+        "a.db" made let db:Sqlite in
+            size db.page_size!
+            db "CREATE TABLE t(id INTEGER PRIMARY KEY, a INT, s TEXT)" sq_define drop
+            db "CREATE INDEX up ON t(a)" sq_define drop
+            db "CREATE INDEX down ON t(a DESC)" sq_define drop
+            db "CREATE INDEX texts ON t(s)" sq_define drop
+            db sq_begin
+            rows for i in
+                # (first without gaps, then with)
+                i 1500 < i 3 % 0 == or if rng wide rng_below else -1 end let a in
+                    vals a da_push vals!
+                    a 0 >= if db "t" sq-insert id:int a:int s:str in i a a "w%d" sprintf end drop end
+                end
+            end
+            db "t" sq_rows 3 da_new "up down texts" ' ' split_char let table:SqRows walks names in
+                3 for i in walks db names i strlist_get sq_rows_by da_push walks! end
+                names strlist_free
+                0 let near in
+                4000 for turn in
+                    rng 4 rng_below if near rng 9 rng_below + 4 - 0 max rows 1 - min else rng rows rng_below end near!
+                    vals near da_get rng wide rng_below rng 12 rng_below let old new what in
+                        what 0 == turn 1000 > and if
+                            old 0 < if db "t" sq-insert id:int a:int s:str in near new new "w%d" sprintf end drop
+                            elif new 1 band if db "t" near sq-update a:int s:str in new new "w%d" sprintf end 1 assert=
+                            else db "t" near sq_delete 1 assert=  -1 new! end
+                            vals new near da_set
+                        elif what 6 < if
+                            table near sq_find old 0 >= assert=
+                            old 0 >= if
+                                table 1 sq_int old assert=
+                                # and the rows after it
+                                rng 4 rng_below for
+                                    near 1 + near!
+                                    while near rows < if vals near da_get 0 < else 0 end do near 1 + near! end
+                                    table sq_next near rows < assert=
+                                    near rows >= if rows 1 - near! break end
+                                    table sq_rowid near assert=
+                                end
+                            end
+                        else
+                            rng 3 rng_below let which in
+                                walks which da_get as SqRows sq_rewind let c:SqRows in
+                                    rng 8 rng_below 0 == if c sq_reverse drop end
+                                    what 10 < if
+                                        old 0 >= if old new! end
+                                        which 2 == if sq_values_new else new values-of end let key:SqValues in
+                                            which 2 == if key new "w%d" sprintf sq_add_text end
+                                            c key sq_only drop  key sq_values_free
+                                        end
+                                        # (now and then it is left in the middle)
+                                        what 9 == if c sq_next drop else c vals walk-count vals new new between assert= end
+                                    elif which 2 < if
+                                        new new rng 30 rng_below + let lo hi in
+                                            which if hi lo else lo hi end values-of swap values-of let to:SqValues from:SqValues in
+                                                c from sq_from to sq_to drop
+                                                from sq_values_free to sq_values_free
+                                            end
+                                            c vals walk-count vals lo hi between assert=
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                end
+                table sq_rows_free  3 for i in walks i da_get as SqRows sq_rows_free end  walks da_free
+            end
+            db sq_commit db sq_close
+        end
+        vals da_free rng hfree
+    end
+    "a.db" scratch-path holds-together
+end
+
 test "integers of every size are found in an index, and the rows on both sides"
     "a.db" made let db:Sqlite in
         db "CREATE TABLE t(id INTEGER PRIMARY KEY, a)" sq_define drop

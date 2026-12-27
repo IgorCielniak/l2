@@ -1113,6 +1113,43 @@ total is written here
 9               total @ 1 + total!
 ```
 
+**Other orders.** Many errors of programs with threads need one certain order, which comes once
+in a thousand runs. `record order SEED` lets a random number say which thread goes on, asked
+before and after each system call, so such an order comes much sooner. `record order SEED:N`
+makes `run` try N seeds, one after the other, until one does not end with exit code 0: a crash,
+another exit code, a breakpoint, or a deadlock. That run is recorded and one can go back in it.
+Here thread 2 looked at `ready`, then thread 1 set it and woke nobody, then thread 2 went to
+sleep for good (300 plain runs of the program went well):
+
+```
+(l2db) record order 1:200
+Recording starts when the program does
+(l2db) run
+Deadlock: every thread waits for another one (threads shows where)
+Order 22 stops here (22 tried); run takes it again
+[thread 2] syscall6 at stdlib/linux.sl:145
+145         syscall
+(l2db) last-write ready
+ready is written here
+(past 2) [thread 1] main at wake.sl:18
+18          1 ready!
+(l2db) threads
+* 1  48213  main at wake.sl:18
+  2  48219  syscall6 at stdlib/linux.sl:145
+```
+
+- The same seed gives the same order each time, unless the program waits for something from
+  outside: a time, the network, input. What was recorded can be gone through again in any case.
+- Threads change places at system calls only: a lock, a queue or a condition that has to wait
+  or wake somebody makes one. Two threads that change a variable with nothing between them that
+  the system sees (`n @ 1 + n!`) are not taken apart there; `--check-threads` finds those.
+- The output of all runs is shown. A short run takes some tenth of a second.
+- A deadlock is told without a seed as well: every thread waits for a lock, a condition or
+  another thread's end, without a time limit, and the program handles no timer's or child's
+  signal, which could wake one.
+
+What else is to be known:
+
 - Eight threads that calculate take the time of all eight, one after the other.
 - Errors that come from the order in which a processor's cores see each other's writes cannot
   show, as no two threads run at once. For those, and for memory that nothing orders, use
@@ -1123,8 +1160,9 @@ total is written here
   call and there cannot be gone back into.
 - What the kernel writes for a call that waits (`read`, `recv`, `accept`, `poll`, `epoll_wait`,
   `wait4`, up to 1 MB) comes to its place when the thread goes on. For `readv`, `recvmsg`,
-  `select`, `sigtimedwait`, `waitid` and larger reads it comes while others run: when they look at it
-  before, the past may differ.
+  `recvmmsg`, `select`, `sigtimedwait`, `waitid`, larger reads and the word of a futex that hands its
+  owner on (`FUTEX_LOCK_PI`) it comes while others run: when they look at it before, the past may
+  differ.
 - The recording has to start before the second thread does.
 
 ### Every call of a word, `l2 trace`

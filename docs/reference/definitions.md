@@ -223,7 +223,7 @@ stays in an xmm register when it is a double the compiler keeps in one (below);
 else it travels in a general register the compiler picks (one the body does not
 name) and is moved to and from its xmm register around the body. A vector stays in
 an xmm register too. A call is made this way when the word
-loads at most 6 inputs, leaves at most one new value, and its body leaves `rbx`
+loads at most 6 inputs, leaves at most two new values, and its body leaves `rbx`
 and `r14` alone; otherwise it is called as any `:asm` word. The body may use the
 native stack for room of its own (`sub rsp, 32`, `[rsp + 8]` in it, `lea` or `mov`
 from `rsp`, `add rsp, 32`, balanced pushes and pops), not look above it.

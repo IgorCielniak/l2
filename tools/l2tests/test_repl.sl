@@ -594,3 +594,30 @@ made puti cr
     out "l2> 3\nl2> 8\n" assert-contains
     err "error[emission-top-level-form]: a macro that makes a definition and then code: its code cannot go on" assert-contains
 end
+
+test "a defer block over several lines; a modifier on the line after its definition"
+    "word late
+  1 if
+    defer
+      7 puti cr
+    end
+    3 puti cr
+  end
+end
+word six
+  \"literal\" 6 ct-op-emit
+end
+immediate
+compile-only
+word show six puti cr end
+show
+word five 5 end
+five puti cr
+immediate
+" piped
+    err "unclosed definition" assert-not-contains
+    err "unexpected 'end'" assert-not-contains
+    out "l2> 6\nl2> l2> 5\n" assert-contains
+    # (a line of code came between)
+    err "error[definition-modifier-invalid]: 'immediate' must follow a definition directly" assert-contains
+end

@@ -16,6 +16,11 @@
 # for long is held anywhere: that place cannot be found again, so a copy is made
 # there and what led to it is a gap (see rc-anew).
 #
+# With `record order SEED` a random number says who goes on, and it is asked
+# before and after each system call: errors that depend on the order come out.
+# The same seed gives the same order, as far as the program itself makes it: what
+# waits is known from the kernel's state of the thread, not from a time.
+#
 # With one thread none of this is used (g_rt is 0).
 
 const EV_SWITCH -2              # the event: the thread it was, the one it is now, how (SW_...) and the
@@ -31,7 +36,10 @@ const RT_DONE 2                 # ... and has come back: pend
 const RT_SHARE 10000000         # ns a thread has before another one gets its turn, at a system call
 const RT_LONG 50000000          # ... and in a calculation
 const RT_QUICK 30000            # ns a system call has before it is one that waits
+const RT_SETTLE 5000000000      # ... at most, when its state is looked at
 const RT_SLOT 1048576           # room in the program for what the kernel writes while others run
+const RT_SEEDED_LONG 200000000  # RT_LONG when a seed says who goes on: the time it ran on a CPU,
+                                # so that a busy machine changes nothing
 const NT_XSTATE 0x202
 const PT_GETREGSET 0x4204
 const PT_SETREGSET 0x4205
@@ -55,6 +63,7 @@ struct Rt
     field slot 8                # its room in the program (0: none)
     field moved 8               # how many of the call's arguments go there: 4 cells each, which (R_...),
     field moves 96              # what it was, where the room is, how many bytes
+    field rank 8                # with a seed: the one with the highest goes on
 end
 
 global g_rt                     # the program's threads (a dyn_arr of Rt; 0: it has had only one)
@@ -66,6 +75,18 @@ global g_rt_came                # that it runs again
 global g_rt_slots               # rooms of threads that ended (a dyn_arr)
 global g_rt_kid                 # a thread whose first stop came
 global g_rt_viewed              # the thread that rt-view was called for
+
+global g_rt_dead                # rt-break was called
+
+global g_rt_order               # 1: g_rt_seed says who goes on
+global g_rt_seed
+global g_rt_tries               # so many seeds are tried, from g_rt_seed on (0: only that one)
+global g_rt_trying              # 1: that is done now
+global g_rt_code                # the exit code the program is about to end with (-1: it is not)
+global g_rt_rng                 # the random numbers
+global g_rt_rate                # another thread goes on once in so many times
+global g_rt_ranked              # 1: it is the one with the highest rank, 0: any
+global g_rt_low                 # the lowest rank
 
 global g_rp_rt                  # the same of the process in the past, and
 global g_rp_cur                 # the one it is
@@ -207,7 +228,7 @@ word rt-start
     g_pid @ g_rt_lead!
     0 thr-at let t:Thr in t.num@ g_rt_cur! end
     g_rt_cur @ rt-new
-    let t:Rt in g_pid @ t.tid! g_rt @ t da_push g_rt! end
+    let t:Rt in g_pid @ t.tid! t rt-rank g_rt @ t da_push g_rt! end
     monotonic_ns g_rt_since!
 end
 
@@ -290,7 +311,7 @@ word rt-new-add
     let m kid ctid in
         1 g_thr_n+! g_thr_n @ rt-new g_pid @
         let t:Rt was in
-            kid t.tid! ctid t.ctid! monotonic_ns t.since!
+            kid t.tid! ctid t.ctid! monotonic_ns t.since! t rt-rank
             kid rc-pid! get-regs
             0 rc-options rc-clean-flags get-regs
             t rt-keep
@@ -339,11 +360,25 @@ word rt-exit
 end
 
 #rt-zombie? [* | tid] -> [* | flag]
-word rt-zombie?
-    "stat" proc-file not if 2drop 1 ret end
-    let a n in
-        a n ")" last_index_of let k in k 0 < if 1 else a k + 2 + c@ 90 == end end
-        a n str_free
+word rt-zombie? rt-state dup 0 == swap 'Z' == or end
+
+#rt-state [* | tid] -> [* | letter]
+# What the kernel says it does: 'S' it waits, 'R' it runs, 't' it stands,
+# 'Z' it has ended; 0 when it is gone.
+word rt-state
+    let id in
+        id "stat" proc-path
+        let pa pn in
+            pa pn 0 0 open_file pa pn str_free
+            let fd in
+                fd 0 < if 0 ret end
+                fd g_rc_buf @ 64 syscall.read fd close ignore
+                let n in
+                    n 0 <= if 0 ret end
+                    g_rc_buf @ n ")" last_index_of let k in k 0 < k 2 + n >= or if 0 else g_rc_buf @ k + 2 + c@ end end
+                end
+            end
+        end
     end
 end
 
@@ -381,10 +416,78 @@ word rt-poll
     end
 end
 
+#rt-settle [*] -> [*]
+# Each thread in the kernel waits there or has come back: what the last system
+# call woke up is known.
+word rt-settle
+    monotonic_ns RT_SETTLE +
+    let until in
+        g_rt @ da_len for i in
+            g_rt @ i da_get
+            let t:Rt in
+                while t.st@ RT_CALL == do
+                    t.tid@ rt-state
+                    t.tid@ WAIT_ALL WNOHANG bor waitpid
+                    let state p s in
+                        p 0 > if p s rt-stash
+                        elif state 'S' == if break end
+                    end
+                    monotonic_ns until > if break end
+                end
+            end
+        end
+    end
+end
+
+#rt-dead? [*] -> [* | flag]
+# Every thread waits in a futex, without a time, and nothing is there that could
+# wake one up: no signal of a timer or a child that the program handles.
+word rt-dead?
+    g_rt @ da_len for i in
+        g_rt @ i da_get
+        let t:Rt in
+            t.st@ RT_CALL != t.nr@ 202 != or if 0 ret end
+            t.regs@ R_R10 + @ if 0 ret end
+            t.regs@ R_RSI + @ 127 band
+            # (FUTEX_WAIT, LOCK_PI, WAIT_BITSET, WAIT_REQUEUE_PI, LOCK_PI2)
+            let op in op 0 == op 6 == or op 9 == or op 11 == or op 13 == or not if 0 ret end end
+        end
+    end
+    g_ctl_stop @ if 0 ret end
+    rt-settle
+    g_rt @ da_len for i in
+        g_rt @ i da_get let t:Rt in t.st@ RT_CALL != if 0 ret end t.tid@ rt-state 'S' != if 0 ret end end
+    end
+    "SigCgt:" 14 sig-in? "SigCgt:" 17 sig-in? or if 0 ret end
+    31 for i in "SigCgt:" i 34 + sig-in? if 0 ret end end
+    1
+end
+
+#rt-break [* | rt] -> [*]
+# The thread is made to come out of its system call, which counts as not made.
+word rt-break
+    let t:Rt in
+        1 g_rt_dead! 0 g_rc_exit!
+        PT_INTERRUPT t.tid@ 0 0 pt drop
+        t.tid@ wait-for rt-stash
+    end
+end
+
+#rt-dead-say [*] -> [* | why]
+# The program stands where one of the threads that wait for each other is
+# about to.
+word rt-dead-say
+    W_ENTER 0 rec-way
+    "Deadlock: every thread waits for another one (threads shows where)" say
+    "deadlock" reason Stop.signal
+end
+
 #rt-other [*] -> [* | rt]
 # The thread, but the one that runs, whose turn it is: the one a step is
-# waited for, else the one that stood longest (0: none can go on).
+# waited for, else the one that stood longest, or what the seed says (0: none
+# can go on).
 word rt-other
+    g_rt_order @ g_rt_want @ not and if rt-ready-most ret end
     0
     let best:Rt in
         g_rt @ da_len for i in
@@ -404,9 +507,10 @@ end
 # ... waited for: the one that runs cannot go on.
 word rt-next
     begin
-        rt-poll rt-other
-        dup if ret end drop
-        rt-wait
+        # (the end of a thread wakes who waits for it)
+        g_rt_order @ if rt-settle else rt-poll end
+        rt-other dup if ret end drop
+        rt-dead? if g_rt @ 0 da_get rt-break else rt-wait end
     again
 end
 
@@ -440,14 +544,89 @@ word rt-to
     end
 end
 
+#rt-rank [* | rt] -> [*]
+word rt-rank g_rt_order @ if 1000000 rt-lot 1 + Rt.rank! else drop end end
+
+#rt-lot [* | n] -> [* | x]
+# A random number below n.
+word rt-lot g_rt_rng @ swap rng_below end
+
+#rt-order-start [*] -> [*]
+# A recording starts: the seed says how often another thread goes on, and
+# whether it is any or each has a rank, which it loses now and then (so one may
+# stand for long).
+word rt-order-start
+    -1 g_rt_code!
+    g_rt_order @ not if ret end
+    g_rt_rng @ not if RNG_SIZE alloc g_rt_rng! end
+    g_rt_rng @ g_rt_seed @ xs64_init drop
+    2 4 rt-lot shl g_rt_rate! 2 rt-lot g_rt_ranked! 0 g_rt_low!
+end
+
+#rt-ready-most [*] -> [* | rt]
+# The thread that goes on by the seed, but the one that runs (0: none can).
+word rt-ready-most
+    0 0
+    let best:Rt n in
+        g_rt @ da_len for i in
+            g_rt @ i da_get
+            let t:Rt in
+                t.num@ g_rt_cur @ != t.st@ RT_CALL != and if
+                    n 1 + n!
+                    g_rt_ranked @ if best 0 == if 1 else t.rank@ best.rank@ > end else n rt-lot 0 == end
+                    if t best! end
+                end
+            end
+        end
+        best
+    end
+end
+
+#rt-chosen [* | yields] -> [* | rt]
+# The seed is asked at a system call: the thread to go on instead of the one
+# that runs (0: none; yields: it gives its turn up).
+word rt-chosen
+    let yields in
+        monotonic_ns g_rt_since!
+        yields if 1 else g_rt_rate @ rt-lot 0 == end
+        let turn in
+            g_rt_ranked @ not turn not and if 0 ret end
+            rt-now rt-ready-most
+            let t:Rt o:Rt in
+                g_rt_ranked @ if
+                    turn if g_rt_low @ 1 - dup g_rt_low! t.rank! end
+                    o if o.rank@ t.rank@ < if 0 ret end end
+                end
+                o
+            end
+        end
+    end
+end
+
+#rt-before [*] -> [* | why]
+# The program, stopped where it enters a system call: another thread goes on
+# before it is made, when the seed says so (-2: not).
+word rt-before
+    g_rt_order @ not g_rc_stepping @ or rt-alone? or if -2 ret end
+    0 rt-chosen
+    let o in
+        o not if -2 ret end
+        R_ORIG reg rc-cancel
+        rt-now let nr t:Rt in t rt-keep o g_rt_cur @ SW_WAITS nr 8 shl bor rt-to end
+    end
+end
+
 #rt-turn [*] -> [* | why]
 # The program is just after a system call: another thread goes on, when this
 # one had its share.
 word rt-turn
     g_rt @ not if -1 ret end
     g_rc_stepping @ rt-alone? or if -1 ret end
-    monotonic_ns g_rt_since @ - RT_SHARE < g_rc_exitnr @ 24 != and if -1 ret end
-    rt-poll rt-other
+    g_rt_order @ if rt-settle g_rc_exitnr @ 24 == rt-chosen
+    else
+        monotonic_ns g_rt_since @ - RT_SHARE < g_rc_exitnr @ 24 != and if -1 ret end
+        rt-poll rt-other
+    end
     let o in
         o not if -1 ret end
         rt-now let t:Rt in t rt-keep monotonic_ns t.since! end
@@ -582,22 +761,26 @@ word rt-call
         class t.class! nr t.nr! sum t.sum!
         t rt-moves
         PT_SYSCALL 0 rc-resume RT_CALL t.st!
-        monotonic_ns RT_QUICK +
+        monotonic_ns g_rt_order @ if RT_SETTLE else RT_QUICK end +
         let until in
             begin
+                g_rt_order @ if g_pid @ rt-state 'S' == else 0 end
                 rc-quick
-                let s in s -1 != if RT_READY t.st! s class nr sum rt-done ret end end
+                let waits s in
+                    s -1 != if RT_READY t.st! s class nr sum rt-done ret end
+                    waits if break end
+                end
                 monotonic_ns until > if break end
             again
         end
         begin
-            rt-poll
+            g_rt_order @ if rt-settle else rt-poll end
             t.st@ RT_DONE == if RT_READY t.st! monotonic_ns g_rt_since! t.pend@ class nr sum rt-done ret end
             rt-other
             let o in
                 o if monotonic_ns t.since! o t.num@ SW_WAITS nr 8 shl bor rt-to ret end
             end
-            rt-wait
+            rt-dead? if t rt-break else rt-wait end
         again
     end
 end
@@ -610,6 +793,11 @@ word rt-done
         get-regs rt-now rt-moved
         class C_CUT == if W_ENTER 0 rec-way end
         class nr sum rc-sys-done
+        # (it was made to come out: the call is as if not made yet)
+        g_rt_dead @ if
+            0 g_rt_dead!
+            dup -1 == g_rc_exit @ 0 == and if drop rt-dead-say end
+        end
     end
 end
 
@@ -618,17 +806,24 @@ end
 # one can go on, it is held (-2: another one is to go on; the thread stands).
 word rt-raw
     rt-alone? if rc-raw ret end
-    0 thr-at
-    let h:Thr in
+    0 thr-at g_rt_order @ if rt-cpu else 0 end
+    let h:Thr cpu in
         begin
             20 for rc-quick dup -1 != if ret end drop end
             1 h.run! 5 wait-look 0 h.run!
             rc-quick dup -1 != if ret end drop
-            monotonic_ns g_rt_since @ - RT_LONG > if
+            g_rt_order @ if rt-cpu cpu - RT_SEEDED_LONG > else monotonic_ns g_rt_since @ - RT_LONG > end if
                 rt-poll rt-other if rt-halt dup if ret end drop end
             end
         again
     end
+end
+
+#rt-cpu [*] -> [* | ns]
+# How long the thread that runs did so on a CPU.
+word rt-cpu
+    g_pid @ bnot 3 shl 6 bor g_rc_buf @ 64 + syscall.clock_gettime drop
+    g_rc_buf @ 64 + dup @ 1000000000 * swap 8 + @ +
 end
 
 #rt-halt [*] -> [* | status]
@@ -667,7 +862,7 @@ word rt-slice
     rt-other
     let o in
         o not if -1 ret end
-        rt-now let t:Rt in t rt-keep monotonic_ns t.since! end
+        rt-now let t:Rt in t rt-keep monotonic_ns t.since! g_rt_low @ 1 - dup g_rt_low! t.rank! end
         o g_rt_cur @ SW_AFTER rt-to
     end
 end
@@ -749,6 +944,65 @@ end
 #rt-forget [*] -> [*]
 word rt-forget
     g_rt @ rts-free 0 g_rt! g_rt_slots @ if g_rt_slots @ da_free 0 g_rt_slots! end 0 g_rt_viewed! 0 g_rt_want!
+end
+
+# ---------------------------------------------------------------------------
+#  record order
+# ---------------------------------------------------------------------------
+
+#rt-order-set [*, addr | len] -> [* | ok]
+# SEED or SEED:N, for the recording that is to start.
+word rt-order-set
+    trim
+    let a n in
+        a n ':' index_of_byte
+        let c in
+            a c 0 < if n else c end parse_int
+            let seed ok in
+                ok not if 0 ret end
+                0
+                c 0 >= if drop a c + 1 + n c - 1 - parse_int not over 1 < or if drop 0 ret end end
+                let many in
+                    g_rc @ if 1 ret end
+                    1 g_rt_order! seed g_rt_seed! many g_rt_tries!
+                    1
+                end
+            end
+        end
+    end
+end
+
+#rt-try [*] -> [*]
+# The program run with one seed after the other, until it does not end with
+# exit code 0.
+word rt-try
+    g_rt_seed @ g_rt_tries @
+    let first many in
+        many for i in
+            first i + g_rt_seed!
+            start not if ret end
+            g_rc @ not if "it is not recorded: no order was tried" say ret end
+            1 g_rt_trying! go 0 g_rt_trying!
+            let why in
+                why Stop.signal == g_rc_over @ and g_rt_code @ 0 == and
+                if
+                    i 0 == g_rt @ not and if
+                        "the program ended with exit code 0 and had one thread only: there is no order to try" say
+                        break
+                    end
+                    continue
+                end
+                "Order " put g_rt_seed @ say-int " stops here (" put i 1 + say-int " tried); run takes it again" say
+                0 g_rt_tries!
+                why Stop.ended == if ret end
+                report-bp rip show-place
+                ret
+            end
+        end
+        g_rt @ if many say-int " orders tried, " put first say-int " to " put g_rt_seed @ say-int ": each ended with exit code 0" say end
+        first g_rt_seed!
+        kill-it
+    end
 end
 
 # ---------------------------------------------------------------------------

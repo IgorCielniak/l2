@@ -489,7 +489,7 @@ word install
             l strlist_len for i in
                 # (lev has its own library's root in it: the installed tree)
                 l i strlist_get "lev" streq if "build/install/" else "build/" end l i strlist_get str_cat
-                s sn "/tools" path_join let from from_n dir dir_n in
+                s sn "tools" path_join let from from_n dir dir_n in
                     dir dir_n l i strlist_get path_join let to to_n in
                         from from_n to to_n 0o755 put
                         to to_n str_free

@@ -156,6 +156,19 @@ test "a macro is a frame: step into it, next over it, finish, where and breakpoi
     out "Breakpoint 3, sq at p.sl:4\n" assert-contains
 end
 
+test "where, asked before and after a step into a word inlined where the program is"
+    "import stdlib.sl
+import linux.sl
+word deep 1 drop end
+word two drop deep syscall.getppid drop end
+word main 7 two 0 end
+" "--debug" build
+    "p" "break two\nrun\nstep\nstep\nwhere\nstep\nwhere\nq\n" l2db
+    ok
+    out "(l2db) #0  two at p.sl:4\n#1  main at p.sl:5\n#2  _start\n(l2db) syscall.getppid at " assert-contains
+    out "(l2db) #0  syscall.getppid at " assert-contains
+end
+
 test "list, a line in main's file, and the commands without a program"
     PROG "--debug -O0" build
     "p" "list 4\nbreak 15\nstack\ncontinue\nfrobnicate\nbreak nothere\ninfo\nq\n" l2db

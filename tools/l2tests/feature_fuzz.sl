@@ -164,12 +164,14 @@ const A_CONST 4         # what z starts from, when that is no input's register
 const A_REG 5           # the inputs' registers
 const A_OP 9            # what each input does to z (0: nothing, + - bxor, z + 2x)
 const A_NOUT 13
-const A_OUTS 14         # what it leaves, the top last: an input, or -1: z
+const A_OUTS 14         # what it leaves, the top last: an input, -1: z, or -2: y
 const A_FOLD 18         # the operators that make one value of those
 const A_JUNK 21         # which registers it changes besides, and how
 const A_JREG 22
 const A_NOPS 23         # too long to be copied
 const A_NAMED 24        # an input passed on is written with its register
+const A_OUT2 25         # y's register, when it leaves two new values
+const A_OP2 26          # ... and how it is made from z (-z, ~z, 3z + 7, z / 8)
 sized_global ff-asm 3072
 
 #a@ [*, w | cell] -> [* | v]
@@ -755,6 +757,16 @@ word asm-outs
     end
 end
 
+#asm-two? [* | w] -> [* | flag]
+# Whether it leaves both z and y.
+word asm-two? -2 asm-outs end
+
+#asm-out-reg [*, w | out] -> [* | r]
+# The register that an output (a cell of A_OUTS) is left in.
+word asm-out-reg
+    let w c in c -2 == if w A_OUT2 elif c 0 < if w A_OUT else w A_REG c + end a@ end
+end
+
 #o-asm-side [*, w | outs] -> [*]
 # One side of a declaration, or of the effect comment of a word that has
 # none.
@@ -765,9 +777,9 @@ word o-asm-side
             n for i in
                 i n 1 - == if " | " else ", " end o
                 outs if w A_OUTS i + a@ else i end let c in
-                    c 0 < if "z" o i on else "abcd" drop c + 1 o end
+                    c 0 < if c -2 == if "y" else "z" end o i on else "abcd" drop c + 1 o end
                     w A_DECL a@ if
-                        c 0 < if ":" o w A_OUT a@ o-reg
+                        c 0 < if ":" o w c asm-out-reg o-reg
                         elif outs not if ":" o w A_REG c + a@ o-reg
                         elif w A_NAMED a@ w c asm-outs 1 == and if i on ":" o w A_REG c + a@ o-reg end
                     elif outs c 0 >= and if i on end
@@ -800,13 +812,24 @@ word o-asm
                     end
                 end
             end
+            w asm-two? if
+                "    mov " o w A_OUT2 a@ o-reg ", " o w A_OUT a@ o-reg "\n    " o
+                w A_OP2 a@ match [0] => "neg " [1] => "not " [2] => "lea " [_] => "sar " end o
+                w A_OUT2 a@ o-reg
+                w A_OP2 a@ match
+                    [2] => ", [" o w A_OUT2 a@ o-reg "*3 + 7]" o
+                    [3] => ", 3" o
+                    [_] => 0 drop
+                end
+                "\n" o
+            end
             w o-junk
             w A_NOPS a@ if 9 for "    nop\n" o end end
             decl not if
                 n q > if "    add r12, " o n q - 8 * on "\n" o elif n q < if "    sub r12, " o q n - 8 * on "\n" o end
                 q for i in
                     "    mov [r12 + " o q 1 - i - 8 * on "], " o
-                    w A_OUTS i + a@ let c in c 0 < if w A_OUT a@ else w A_REG c + a@ end end o-reg "\n" o
+                    w w A_OUTS i + a@ asm-out-reg o-reg "\n" o
                 end
             end
             "} ; pure\n" o
@@ -826,36 +849,52 @@ word m-reg-of
     end
 end
 
+#m-out2 [*, w | taken] -> [*]
+# How the word makes its second value y, and where: in the register of an
+# input that it does not leave, or in one of its own.
+word m-out2
+    let w taken in
+        0 3 g-int w A_OP2 a!
+        w A_N a@ for i in
+            w A_REG i + a@ w A_OUT a@ != w i asm-outs 0 == and if
+                0.4 g-chance if w A_REG i + a@ w A_OUT2 a! ret end
+            end
+        end
+        taken 1 w A_OUT a@ shl bor m-reg-of w A_OUT2 a!
+    end
+end
+
 #m-asm-word [* | w] -> [*]
 # Makes a word of the table.
 word m-asm-word
     let w in
         32 for i in 0 w i a! end
-        1 4 g-int 0.6 g-chance 0.45 g-chance let n decl inl in
+        0.1 g-chance if 0 else 1 4 g-int end 0.6 g-chance 0.45 g-chance 0.5 g-chance let n decl inl two in
             n w A_N a! decl w A_DECL a! inl w A_INLINE a!
             0 let taken in
                 n for i in taken taken m-reg-of dup w A_REG i + a! 1 swap shl bor taken! end
                 # z starts from an input, or from a number
-                0.5 g-chance if 0 n 1 - g-int else -1 end let own in
+                0.5 g-chance n and if 0 n 1 - g-int else -1 end let own in
                     own 0 >= if w A_REG own + a@ -1 else taken m-reg-of 0 99 g-int end
                     w A_CONST a! w A_OUT a!
                     n for i in i own != if 0.45 g-chance if 1 4 g-int w A_OP i + a! end end end
                     # (a declaration names a register for one output: z is there once)
-                    decl n 1 == and own 0 == and if 1 else 1 4 g-int end let q in
+                    decl n 1 == and own 0 == and n 0 == or if two if 2 else 1 end else 1 4 g-int end let q in
                         q w A_NOUT a!
                         0 q 1 - g-int let at in
                             q for i in
-                                0 n 1 - g-int let c in
+                                n if 0 n 1 - g-int else 0 end let c in
                                     decl c own == and if c 1 + n % c! end
                                     i at == c own == or if -1 else c end w A_OUTS i + a!
                                 end
                             end
+                            two q 1 > and if -2 w A_OUTS at 1 + 0 q 2 - g-int + q % + a! w taken m-out2 end
                         end
                         3 for i in 0 2 g-int w A_FOLD i + a! end
                         0.6 g-chance if 0 else 0 12 g-int end w A_JUNK a!
                         0 11 g-int w A_JREG a!
                         # (not a register of what it leaves)
-                        w w A_OUT a@ junk-hits?
+                        w w A_OUT a@ junk-hits? w asm-two? if w w A_OUT2 a@ junk-hits? or end
                         q for i in w A_OUTS i + a@ let c in c 0 >= if w w A_REG c + a@ junk-hits? or end end end
                         if 0 w A_JUNK a! end
                     end
@@ -1486,6 +1525,12 @@ word run-expr
     end
 end
 
+#asm-y [*, w | z] -> [* | y]
+# The second value that the word makes from z.
+word asm-y
+    let w z in z w A_OP2 a@ match [0] => neg [1] => bnot [2] => 3 * 7 + [_] => 3 sar end end
+end
+
 #run-asm [* | n] -> [* | v]
 # A use of a word of the table.
 word run-asm
@@ -1508,7 +1553,7 @@ word run-asm
                 end
             end
             w A_NOUT a@ let z q in
-                q for i in w A_OUTS i + a@ let c in c 0 < if z else base c + ff-env t@ end end end
+                q for i in w A_OUTS i + a@ let c in c -2 == if w z asm-y elif c 0 < if z else base c + ff-env t@ end end end
                 q 1 - for i in w A_FOLD i + a@ match [0] => + [1] => bxor [_] => - end end
             end
             base r-top!

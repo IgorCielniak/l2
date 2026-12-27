@@ -88,6 +88,25 @@ word elf_open
     end
 end
 
+#elf_dynamic [* | elf] -> [*]
+# The symbols are those of .dynsym from now on: what a library gives to others,
+# which is there when .symtab was stripped.
+word elf_dynamic
+    let e in
+        e 0 Elf.symnum!
+        e Elf.shnum@ for i in
+            e i __elf_sh
+            let h in
+                e h 4 + __elf_u32 11 == if
+                    e e h 24 + __elf_u64 Elf.symoff!
+                    e e h 32 + __elf_u64 24 / Elf.symnum!
+                    e e e e h 40 + __elf_u32 __elf_sh 24 + __elf_u64 Elf.stroff!
+                end
+            end
+        end
+    end
+end
+
 #elf_free [* | elf] -> [*]
 word elf_free
     let e in e Elf.data@ e Elf.len@ str_free e Elf.size free end

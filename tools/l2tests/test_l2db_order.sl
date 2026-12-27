@@ -1,6 +1,6 @@
 # test_l2db_order - `record order SEED` of l2db (tools/l2db_rthreads.sl): a
-# random number says which thread goes on.  A lost wakeup, locks taken in two
-# orders and a program that ends before its threads are found, and can be gone
+# random number says which thread goes on, at system calls and at locks and
+# atomic words.  A lost wakeup, locks taken in two orders and a program that ends before its threads are found, and can be gone
 # back in; the same seed gives the same order; what is a deadlock and what is not.
 
 import ./tools_support.sl
@@ -45,6 +45,35 @@ word main
 end
 "
 
+# The same without a system call between the locks (nothing but the places of
+# rt-places can tell them apart).
+const FREE_LOCKS "global A
+global B
+word one drop A@ mutex_lock B@ mutex_lock \"one\" puts cr B@ mutex_unlock A@ mutex_unlock 0 end
+word two drop B@ mutex_lock A@ mutex_lock \"two\" puts cr A@ mutex_unlock B@ mutex_unlock 0 end
+word main
+    mutex_new A! mutex_new B!
+    &one 0 thread_spawn &two 0 thread_spawn
+    let t u in t thread_join drop u thread_join drop end
+    0
+end
+"
+
+# No system calls in the loop, so all turns are at the words of threads.sl.
+const BUMPS "global m
+global n
+global k
+word bump n@ 1 + n! end
+word finish k@ drop end
+word w drop 10 for m@ mutex_lock bump m@ mutex_unlock k 1 atomic_add drop end 0 end
+word main
+    mutex_new m!
+    &w 0 thread_spawn &w 0 thread_spawn
+    let t u in t thread_join drop u thread_join drop end
+    finish 0
+end
+"
+
 const LETTERS "word w let c in 6 for c putc end 0 end end
 word main
     32 alloc
@@ -82,6 +111,79 @@ test "two locks taken in two orders"
     "record order 1:200\nrun\nthreads\nquit\n" l2db
     1 answer "Deadlock: " starts_with? 1 assert=
     2 answer "__mutex_lock\n" split strlist_len 3 assert=
+end
+
+test "two free locks taken in two orders, optimized or not: found within a few seeds, and gone back in"
+    HEAD FREE_LOCKS str_cat
+    let p n in
+        p n "--debug" build
+        "record order 1:50\nrun\nthreads\nrcontinue\ncontinue\nrun\nquit\n" l2db
+        1 answer "Deadlock: every thread waits for another one (threads shows where)\nOrder " assert-contains
+        2 answer "__mutex_lock" split strlist_len 3 assert=
+        3 answer "The start of the recording\n" assert-contains
+        4 answer "The present: " assert-contains
+        5 answer "Deadlock: " assert-contains
+        p n "-O0" build "record order 1:50\nrun\nquit\n" l2db 1 answer "Deadlock: " assert-contains
+        p n "-O2" build "record order 1:50\nrun\nquit\n" l2db 1 answer "Deadlock: " assert-contains
+        p n "-O3" build "record order 1:50\nrun\nquit\n" l2db 1 answer "Deadlock: " assert-contains
+    end
+end
+
+test "turns at locks and atomic words: each place gone back to as it was"
+    BUMPS made
+    "break bump\nbreak finish\ndelete 7\nrecord order 5\nrun\n"
+    "print n\nregs\nthreads\ncontinue\n" 20 str_repeat str_cat
+    "rcontinue\nprint n\nregs\nthreads\n" 20 str_repeat str_cat
+    "info\ndelete\ninfo\ncontinue\nquit\n" str_cat l2db
+    84 answer "finish at p.sl:13" assert-contains
+    0
+    let turns in
+        20 for i in
+            i 4 * 5 +
+            let f in
+                i 0 > if f 2 + answer "\n* 2 " contains? f 2 - answer "\n* 2 " contains? != if turns 1 + turns! end end
+                f 85 19 i - 4 * + 1 + 3 i same-answers
+            end
+        end
+        turns 4 > 1 assert=
+    end
+    165 answer "threads.sl:" contains? 0 assert=
+    167 answer "no breakpoints\n" assert-contains
+    168 answer "The present: " assert-contains
+end
+
+test "a process made while an order is looked for has none of l2db's int3s"
+    "global m
+word w drop m@ mutex_lock m@ mutex_unlock 0 end
+word main
+    mutex_new m!
+    &w 0 thread_spawn
+    fork let kid in
+        kid 0 == if m@ mutex_trylock if m@ mutex_unlock end 7 exit end
+        kid 0 waitpid let id s in s 8 shr puti cr end
+    end
+    thread_join drop 0
+end
+" made
+    "record order 2\nrun\nquit\n" l2db
+    1 answer "7\nThe program is about to end with exit code 0" assert-contains
+end
+
+test "C's mutexes: found in a program that has them from the shared library"
+    "p.c" "#include <pthread.h>
+pthread_mutex_t a = PTHREAD_MUTEX_INITIALIZER, b = PTHREAD_MUTEX_INITIALIZER;
+void *one(void *x) { pthread_mutex_lock(&a); pthread_mutex_lock(&b); pthread_mutex_unlock(&b); pthread_mutex_unlock(&a); return 0; }
+void *two(void *x) { pthread_mutex_lock(&b); pthread_mutex_lock(&a); pthread_mutex_unlock(&a); pthread_mutex_unlock(&b); return 0; }
+int main(void) {
+    pthread_t t, u;
+    pthread_create(&t, 0, one, 0); pthread_create(&u, 0, two, 0);
+    pthread_join(t, 0); pthread_join(u, 0);
+    return 0;
+}
+" write-scratch 2drop
+    "cc -O2 -pthread p.c -o p" sh-ok
+    "record order 1:100\nrun\nquit\n" l2db
+    1 answer "Deadlock: " assert-contains
 end
 
 test "the same seed gives the same order, another one another"

@@ -899,7 +899,7 @@ l2 find '"hello" -> "HELLO"'
 ```text
 to_upper!  [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]  import str.sl
     Turns the ASCII letters of the string to upper case, in place.
-to_upper  [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]  import str.sl
+to_upper  [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]  import str.sl
     A copy of the string with its ASCII letters in upper case.
 ```
 

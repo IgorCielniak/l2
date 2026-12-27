@@ -5498,7 +5498,7 @@ word sc-import
                 ret
             end
         end
-        at 0 >= if at tok-off sc-line-after else 0 tok-off line-of 1 - line-start end
+        at 0 >= if at tok-off sc-line-after else cur_lines @ 0 tok-off line-of 1 - da_get end
         "import short_circuit.sl
 " "import short_circuit.sl" edit-at-line
     end

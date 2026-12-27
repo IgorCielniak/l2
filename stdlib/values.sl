@@ -1398,7 +1398,7 @@ word __vl-kind
                 again
             end
             c "lenient" _vals-get if c name "" "vals_any" place __vl-put ret end
-            kind "WordAddr" string-equal? kind "Quot" string-equal? or if
+            kind "WordAddr" string-equal? kind "ptr(" string-starts-with? or kind "Quot" string-equal? or if
                 c "cannot make values for `" name string-append "` of " string-append c "for" _vals-get string-append ": it is a word to call. Write a word that takes the rest, gives a word of yours for `" string-append name string-append "` and calls this one" string-append __vl-fail ret
             end
             form "ptr" string-equal? if c name "a plain ptr" __vl-refuse ret end

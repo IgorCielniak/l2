@@ -819,11 +819,14 @@ word lf-kind
 end
 
 #lf-dot [* | at] -> [* | dot]
-# The token's first dot from that byte on, past its first (-1: none).
+# The token's first dot from that byte on, past its first (-1: none), but for
+# the one in the full name of a file's private word, `FILE.sl:NAME`.
 word lf-dot
     let i in
         while i tok-len @ < do
-            tok @ i + u8@ '.' == if i ret end
+            tok @ i + u8@ '.' == if
+                i 4 + tok-len @ < if tok @ i + 4 ".sl:" s= else 0 end not if i ret end
+            end
             i 1 + i!
         end
         -1

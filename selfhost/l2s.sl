@@ -56955,6 +56955,7 @@ word rp-doc
             # (an effect above it: said first, the comment is above that)
             e extern? if 0 else e lw-rec Def.effect@ end dup if
                 let f:Effect in
+                    eff not if wa wn out-text " " out-text end
                     f.text@ f.text_len@ ef-one-line out-text "\n" out-text
                     eff if ret end
                     # (counted from the word: a session's text has the comment typed before)
@@ -87531,7 +87532,13 @@ word write-interface
                     t.code@ if
                         '\n' tb-byte
                         mod-list @ i 2 * 1 + list-text
-                        let ca cn in cn if ca cn tb-append '\n' tb-byte end end
+                        let ca cn in
+                            cn if ca cn tb-append '\n' tb-byte
+                            else
+                                mod-list @ i 2 * list-text find-name dup if lw-rec Def.effect@ end
+                                dup if ef-tb-outside '\n' tb-byte else drop end
+                            end
+                        end
                         ":asm " tb-append mod-list @ i 2 * list-text tb-append " {\n    extern l2m_" tb-append
                         tb-mod-tag '_' tb-byte t.label@ t.len@ tb-append "\n    call l2m_" tb-append
                         tb-mod-tag '_' tb-byte t.label@ t.len@ tb-append "\n}\n;\n" tb-append

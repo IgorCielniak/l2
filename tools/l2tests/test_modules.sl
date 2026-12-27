@@ -57,6 +57,39 @@ word build-module
     end
 end
 
+test "effects above the module's words: in the interface without its types and registers"
+    "plain.sl" "import stdlib.sl
+import linux.sl
+type Pair (int int)
+type Err int error
+struct Node field n int end
+[*, a:int | b:int] -> [* | int]
+word add2 + end
+[*, fd:Fd, p:Pair | own q:Node]
+    -> [* | Err] || [* | bool]
+word odd 2drop drop as int as Err end
+[*, f:(int -> int), xs:Node ...] -> [*, ... | ptr|0]
+word many 0 end
+[*, a:int:rax | int:rbx] -> [* | int:rax]
+:asm sub2 {
+    sub rax, rbx
+} ;
+" write-scratch
+    let p pn in
+        l2s p pn cmd_arg "--artifact" cmd_arg "module" cmd_arg "-o" cmd_arg "plain.o" scratch-path cmd_arg "--no-cache" cmd_arg run
+        err "" assert-str= code 0 assert=
+    end
+    "plain.l2i" read-scratch let i:str in
+        i "\n[*, a:int | b:int] -> [* | int]\n:asm add2 {\n" assert-contains
+        i "\n[*, fd:any, p:any, any | own q:ptr] -> [* | any] || [* | bool]\n:asm odd {\n" assert-contains
+        i "\n[*, a:int | int] -> [* | int]\n:asm sub2 {\n" assert-contains
+        i "\n[*, f:(int -> int), ...] -> [*, ... | ptr|0]\n:asm many {\n" assert-contains
+    end
+    "use.sl" "import stdlib.sl\nimport plain.l2i\nword main 3 4 add2 9 sub2 puti cr 1.5 3 add2 end\n" write-scratch
+    l2s -rot cmd_arg "-o" cmd_arg "use" scratch-path cmd_arg "--no-cache" cmd_arg run
+    err "'add2' takes a:int, but gets a float" assert-contains
+end
+
 test "the interface"
     build-module
     "geom.l2i" read-scratch

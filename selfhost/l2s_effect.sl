@@ -1134,6 +1134,88 @@ word ef-side-text
     end
 end
 
+#ef-plain? [*, addr:ptr | n:int] -> [* | flag]
+# Every program has the type: a built-in one, a letter, or one made of those
+# (`ptr|0`, `(int int -> int)`).
+word ef-plain?
+    0 let a n from in
+        n 1 + for i in
+            i n < if a i + u8@ dup is_alnum? swap '_' == or else 0 end not if
+                a from + i from - let t tn in
+                    tn 0 == t tn ef-letter? or if 1
+                    else t tn match ["int"] => 1 ["float"] => 1 ["bool"] => 1 ["str"] => 1 ["ptr"] => 1 ["any"] => 1 ["0"] => 1 [_] => 0 end end
+                    not if 0 ret end
+                end
+                i 1 + from!
+            end
+        end
+        1
+    end
+end
+
+#ef-outside-item [*, cells:List, addr:ptr | n:int] -> [*]
+# An item of an effect as ef-tb-outside writes it, a string for each cell.
+word ef-outside-item
+    "" 0 let l a n m mn cells in
+        n 4 > if a 4 "own " s= a 4 "tmp " s= or if a m! 4 mn! 4 a+! -4 n+! end end
+        a n kd-colon 1 + let c in
+            # (NAME:TYPE:REG and TYPE:REG without the register)
+            a c + n c - let t tn in
+                t tn kd-colon let c2 in
+                    c2 0 >= if t c2
+                    elif c 0 > if t tn ad-reg -1 != if a c 1 - 0 c! else t tn end
+                    else t tn end
+                end
+                tn! t!
+                t tn "..." ef-ends? if
+                    # (`n ...` has no type)
+                    l 1 c 0 == t tn 3 - fx-trim ef-plain? or if a n else "..." end ct-str list-push ret
+                end
+                t tn ef-plain? not if
+                    t tn ef-type-text kd-file @ kd-resolve dup 0 < if drop 1 else kd-cells end cells!
+                    mn if "ptr" else "any" end tn! t!
+                end
+                ct-tb-n @ let s in
+                    m mn tb-append a c tb-append t tn tb-append
+                    l 1 s tb-take list-push
+                end
+            end
+        end
+        cells 1 - 0 max for i in l 1 "any" ct-str list-push end
+    end
+end
+
+#ef-tb-outside [* | effect:Effect] -> [*]
+# The effect on one line for a program that may not have the types of the
+# word's file: `any` for those, a cell each.  No registers.
+word ef-tb-outside
+    let f:Effect in
+        f.file@ kd-file!
+        f.text@ f.text_len@ ef-one-line over + list-make
+        let p stop l:List in
+            begin
+                p stop ef-next-item let a b what in
+                    what 1 == if l a b a - ef-outside-item
+                    else
+                        "[*" tb-append
+                        l.count@ for i in
+                            l i list-text let t tn in
+                                i 1 + l.count@ == t tn "..." ef-ends? not and ef-tb-part t tn tb-append
+                            end
+                        end
+                        ']' tb-byte
+                        # (the return stack's side, as it is)
+                        what 3 == if a stop < if ' ' tb-byte a stop over - tb-append end ret end
+                        ' ' tb-byte a 2 tb-append ' ' tb-byte
+                        list-make l!
+                    end
+                    b p!
+                end
+            again
+        end
+    end
+end
+
 #ef-item-text [*, effect:Effect | number:int] -> [*, at:ptr | n:int]
 # The type of the item with that number in the effect's text, from 0.
 word ef-item-text

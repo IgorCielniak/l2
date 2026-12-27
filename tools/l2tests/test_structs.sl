@@ -1000,3 +1000,14 @@ end
     code 0 assert=
     out "field Msg.rows 6 12 ... Row\n" assert-contains
 end
+
+test "a private struct's words beside a local with the file's name"
+    "node" "private
+    struct Node field n int end
+    word held let node:Node in 5 node.n! node Node.n@ node 1 Node.n! node.n@ + end end
+    word early 8 alloc let node:Node in node 7 Node.n! node Node.n@ puti cr end end compile-only
+end
+compile-time early
+word main 8 alloc held puti cr 0 end
+" "" "6\n" runs
+end

@@ -487,7 +487,7 @@ word _law-unsure
                 items i list-get let it in
                     it 1 list-get let kind in
                         kind nil? if continue end
-                        kind "WordAddr" string-equal? kind "Quot" string-equal? or if "`" it 0 list-get string-append "` is a word to call" string-append ret end
+                        kind "WordAddr" string-equal? kind "ptr(" string-starts-with? or kind "Quot" string-equal? or if "`" it 0 list-get string-append "` is a word to call" string-append ret end
                         kind _vals-form "ptr" string-equal? if
                             i 1 + items list-length < if it items i 1 + list-get _vals-pair? if continue end end
                             "`" it 0 list-get string-append "` is a plain " string-append kind string-append ", and nobody knows how many bytes are there" string-append ret

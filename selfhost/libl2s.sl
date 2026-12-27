@@ -1527,6 +1527,11 @@ word ev-tables-rollback
         sr-n @ sr-ent dup StructRec.name@ over StructRec.name_len@ sr-bucket swap StructRec.prev@ !
     end
     sf-n m-nfields @ !
+    # (where their importers went on, in memory given back)
+    imp-conts @ if
+        m-nfiles @ imp-conts 8 + @ min nfiles @ imp-conts 8 + @ min
+        let from to in imp-conts @ from cells + to from - cells 0 fill-bytes end
+    end
     nfiles m-nfiles @ !
     # (the error may have come in a body read with the rules of its definition)
     0 rw-in

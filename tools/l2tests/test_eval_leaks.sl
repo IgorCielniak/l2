@@ -328,6 +328,28 @@ test "failing evals that import, or use compile-time libraries, keep no memory"
     out "done\n" assert-str=
 end
 
+# (Where the importer of a file went on was kept by the file's number, in
+# memory the failed eval gave back: the next file of the number crashed.)
+test "a file a failed eval imported is read again by the next"
+    "again_b.sl" "import short_circuit.sl\nword b1 let a in a 1 > and-if a 5 < end end end\n" write-scratch 2drop
+    "again_a.sl" "import stdlib.sl\nimport again_b.sl\nimport is.sl
+word a1 let a in a is? [1 | 5..7] and-if a b1 end if 1 else 2 end end end\n" write-scratch
+    let p pn in
+        "    char t[2000]; int n = 0;
+    if (!freopen(\"/dev/null\", \"w\", stderr)) return 1;
+    for (int k = 1; k < 6; k++)
+        for (int i = 0; i < 40; i++) {
+            snprintf(t, sizeof t, \"import %s nosuch\", \"" p pn str_cat "\"); n += ev(t) != 0;
+            for (int j = 0; j < k; j++) {
+                snprintf(t, sizeof t, \"word w%d \\\"str%d\\\" let a k in a k + end end\", j, i); n += ev(t);
+            }
+        }
+    printf(\"%d\\n\", n);
+" str_cat evals
+    end
+    out "200\n" assert-str=
+end
+
 # What stays of an eval whose code ran and failed: what the host may have an
 # address in, the code of a text that took one and a global's place, about 100
 # bytes (its text, ops and names do not stay).

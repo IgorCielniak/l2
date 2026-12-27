@@ -1271,7 +1271,7 @@ word kf-tb-cells
                             ct-tb-n @ 1 - ct-tb + u8@ ' ' != if ':' tb-byte end
                             c.kind@ kc-id kd-name "Quot" s= not if "ptr" tb-append end
                             dup GivenCode.src@ swap GivenCode.src_len@ tb-append
-                        else drop c.kind@ kc-id if ':' tb-byte c.kind@ kc-id kd-name tb-append end end
+                        elif drop c.kind@ kc-id if ':' tb-byte c.kind@ kc-id kd-name tb-append end
                         i w + i!
                     end
                 end

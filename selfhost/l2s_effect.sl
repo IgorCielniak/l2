@@ -277,7 +277,7 @@ word ef-item
             a n ef-digits? if
                 start n "[effect-invalid] a number is no type (a value that may be 0 is `T|0`, without blanks)" ef-fail ret
             end
-            a n ':' index_of_byte
+            a n kd-colon
             let c in
                 c 0 < if
                     a n ef-type-text ef-letter? if a tb-byte-at ret end
@@ -288,7 +288,7 @@ word ef-item
                 c 0 == c 1 + n == or if start n "[effect-invalid] a name and a type: NAME:TYPE" ef-fail ret end
                 a c + 1 + n c - 1 -
                 let t tn in
-                    t tn ':' index_of_byte
+                    t tn kd-colon
                     let c2 in
                         c2 0 >= if
                             # (NAME:TYPE:REG)

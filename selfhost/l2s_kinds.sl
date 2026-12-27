@@ -548,20 +548,33 @@ word kd-local
     end
 end
 
+#kd-colon [*, addr | n] -> [* | i]
+# The first `:` of an item (-1: it has none), but for the one in the full name of a
+# file's private type, `FILE.sl:NAME`.
+word kd-colon
+    let a n in
+        n for i in
+            a i + u8@ ':' == if
+                i 3 > if a i + 3 - 3 ".sl" s= else 0 end not if i ret end
+            end
+        end
+        -1
+    end
+end
+
 #kd-item-cells [*, addr | n] -> [* | cells]
 # The cells an item of an effect comment stands for, NAME or NAME:KIND
 # (kd-file: the file the comment is in).
 word kd-item-cells
     let a n in
-        0
-        while dup n < if a over + u8@ ':' != else 0 end do 1 + end
+        a n kd-colon
         let i in
-            i n >= if 1 ret end
+            i 0 < if 1 ret end
             a i + 1 + n i - 1 - fx-trim
         end
     end
     # (an :asm word's operand, KIND:REG: a cell, a vector two)
-    2dup ":" index_of
+    2dup kd-colon
     let a n j in
         a j 0 < if n else j end kd-file @ kd-resolve
         dup 0 < if drop 1 ret end

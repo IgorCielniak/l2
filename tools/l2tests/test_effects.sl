@@ -667,3 +667,11 @@ test "a program with `...` in an effect: a crash names its places"
     "p" exe-out 2drop
     err "word look at p.sl:6" assert-contains
 end
+
+test "a template's effect with a private type of the file that makes it"
+    # (its full name, FILE.sl:NAME, is no NAME:TYPE; shapes.sl has one of that name)
+    "shapes.sl" "import stdlib.sl\nimport template.sl\nstruct Extra field n i32 end\ntemplate Pair(A B)\n    struct Pair field a A* field b B end\n    [*, A | y:B] -> [* | p:Pair]\n    word Pair.of Pair.size alloc let x:A y:B p:Pair in x p.a! y p.b! p end end\nend\n" write-scratch 2drop
+    "import stdlib.sl\nimport shapes.sl as P\nimport template.sl\nprivate\nstruct Extra field z i64 end\ntype Sec int\nmake SP P.Pair(Extra Sec)\nend\nword main Extra.size alloc 2 as Sec SP.of SP.b@ as int puti cr 0 end\n" "" compiled ok
+    err "" assert-str=
+    "p" exe-out "2\n" assert-str=
+end

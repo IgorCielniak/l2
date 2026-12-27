@@ -1,4 +1,4 @@
 {
   "description": "an effect in a string is not that of the word on whose line the string opens: no message (the compile output is [info] lines, and under --ct-run-main the program's output)",
-  "compile_output_regex": "\\A(\\[info\\] [^\\n]*\\n?|banner\\n|\\[ -> [^\\n]*\\n|\\n|#\\n)*\\Z"
+  "compile_output_regex": "\\A(\\[info\\] [^\\n]*\\n?|banner\\n|\\[\\*\\] -> [^\\n]*\\n|\\n|#\\n)*\\Z"
 }

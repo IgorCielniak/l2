@@ -5,7 +5,7 @@
 # written as syntax on the line above the word,
 #
 #   # The first place of it.
-#   [*, addr:ptr, len:int | key:int] -> [* | int:any]
+#   [*, addr:ptr, len:int | key:int] -> [* | int]
 #
 # also that in brackets after an :asm word's name.  A cell with no type gets
 # the one the compiler finds in the code (l2s --emit-types), or `any`; a word
@@ -1384,7 +1384,7 @@ end
 
 # ---- The rule
 
-# "[*, ptr | int:a] -> [* | int:a]" as "ptr int\tint", "?" as "?\t?".
+# "[*, ptr | int] -> [* | int]" as "ptr int\tint", "?" as "?\t?".
 [*, effect:ptr | len:int] -> [*, row:ptr | len:int]
 word me-row-of
     2dup "?" streq if 2drop "?\t?" ret end

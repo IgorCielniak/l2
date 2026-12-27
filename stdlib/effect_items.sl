@@ -1,7 +1,7 @@
 # effect_items - what an effect says, read by compile-time code
 #
 # values.sl (what makes values of the kinds) and law.sl (which inputs a rule
-# has) ask the same: the items of `[*, a:int | str:any] -> [* | int:any]`, what a type is made of,
+# has) ask the same: the items of `[*, a:int | str] -> [* | int]`, what a type is made of,
 # and whether two items are an address and the length of a text there.
 
 import core.sl
@@ -91,7 +91,7 @@ word _vals-brackets
 end
 compile-only
 
-# What the effect `[*, int:a | s:str] -> [* | int:a] || [* | str:any]` takes, then each way it
+# What the effect `[*, int | s:str] -> [* | int] || [* | str]` takes, then each way it
 # leaves the stack: a list of sides (nil: it is no effect).
 [* | effect:any] -> [* | sides:any]
 word _vals-sides

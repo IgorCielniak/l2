@@ -127,7 +127,7 @@ end
 [* | k:int] -> [*, addr:ptr | n:int]
 word ov-effect
     match
-        [4 | 5 | 6 | 7] => "[* | int:a:rax] -> [* | int:a:rdx]"
+        [4 | 5 | 6 | 7] => "[* | a:int:rax] -> [* | int:rdx]"
         [10] => "[*, p:ptr:rdi | int:rcx] -> [*]"
         [_] => "[*, a:int:rax | b:int:rcx] -> [* | int:rdx]"
     end

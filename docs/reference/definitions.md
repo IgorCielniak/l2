@@ -182,7 +182,7 @@ The effect above the word can say the same; the register stands last, behind the
 an output without one is the input of that type's letter, or of that name:
 
 ```l2
-[*, int:any:rbx | int:a:rax] -> [* | int:a:rbx]
+[*, int:rbx | int:rax] -> [* | int:rbx]
 :asm add2 { add rbx, rax } ;
 
 [*, a:rbx | b:rax] -> [*, b | a]
@@ -274,14 +274,14 @@ end
 |---|---|
 | `int`, `float`, `bool`, `str`, `ptr`, `any`, a struct, an enum, a kind | the type of a cell (`str` is two cells); one declared later in the file will do |
 | `n:int` | a name and its type; the name is for the reader and the tools. A name alone is an error |
-| `a`, `b`, ... | a letter is any type, and the same letter is the same type: `[* \| a] -> [*, a \| a]`. So `1.5 3 same` with `[*, a:any \| a:any] -> [* \| bool:any]` is told (what may be compared with `==` goes together: a literal, 0 for an address), and `dup` of a float leaves two. A word that leaves an `int` where its effect has an input's letter has a wrong effect. `any` twice promises nothing |
+| `a`, `b`, ... | a letter is any type, and the same letter is the same type: `[* \| a] -> [*, a \| a]`. So `1.5 3 same` with `[*, a \| a] -> [* \| bool]` is told (what may be compared with `==` goes together: a literal, 0 for an address), and `dup` of a float leaves two. A word that leaves an `int` where its effect has an input's letter has a wrong effect. `any` twice promises nothing |
 | `[*]` | nothing: `[*] -> [*]` takes nothing and leaves nothing |
 | `(int int -> int)` | code with that effect, a quotation; `ptr(int int -> int)` a word's address with it. A name stands before it: `cmp:(int int -> int)`. In these brackets are only types, a blank between them |
 | `own ptr`, `tmp ptr` | memory the word's caller has to free, or must not keep |
 | `Fd\|Errno`, `ptr\|0` | the value or an error, the value or nothing, in one cell; no blanks around this `\|`. `T\|Errno` is for errnos only (`-2`): another error code is an `int` or a type of its own beside the value |
-| `[* \| int:a] -> [*, ptr \| int:a] \|\| [* \| int]` | leaves different numbers of cells |
+| `[* \| int] -> [*, ptr \| int] \|\| [* \| int]` | leaves different numbers of cells |
 | `[*, ...]`, `[*, xs ... \| n:int]` | any number of cells; with the name of an input, as many as it says: `[*, n ... \| n:int]`. `xs:float ...` says what they are to the reader, it is not checked. `[* \| n]` without the dots is no number of cells and no name: `n` is one cell of any type, as each letter is (a longer name without a type is an error) |
-| `R: [* \| int:any] -> [*]` | behind the effect: what the word does to its caller's return stack (below); `R: ?` not known |
+| `R: [* \| int] -> [*]` | behind the effect: what the word does to its caller's return stack (below); `R: ?` not known |
 | `dst:ptr:rdi`, `ptr:rdi` | above an `:asm` word: the register the cell is in |
 
 The commas, the `*` and the ` | ` are required: an effect without them, or with only
@@ -362,7 +362,7 @@ utc_string [* | seconds:int] -> [*, tmp addr:ptr | len:int]
 ### The return stack: `R:`
 
 A word that uses its caller's return stack says so with a second effect after the
-first, marked `R:`: `>r` has `[* | a] -> [*]  R: [*] -> [* | a]`. The inputs are the
+first, marked `R:`: `[* | a] -> [*]  R: [*] -> [* | a]` above `>r`. The inputs are the
 caller's return stack cells it reads, writes or takes (a `for` counter it reads with
 `r@` is one), and the outputs are what it leaves in their place:
 `R: [* | n:int] -> [* | n:int]` reads one, `R: [*] -> [*, a:any | b:any]` leaves two. A word without

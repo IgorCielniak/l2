@@ -642,7 +642,7 @@ end
 
 global __lf_eff_end     # where the effect above a word ends that a line began
 
-# A line of an effect above a word, `[*, int:any | int:a] -> [* | int:a]`: single spaces, one
+# A line of an effect above a word, `[*, int | int] -> [* | int]`: single spaces, one
 # before `->` and one after; one over several lines keeps them, each but the
 # first a column further in.
 [*, text:ptr, text_len:int, line:ptr | len:int] -> [* | done:int]

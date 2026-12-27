@@ -35,7 +35,7 @@ end noinline
     jmp [rax]
 } ;
 
-[*] -> [* | any]
+[*] -> [* | any]  R: [* | any] -> [* | any]
 :asm caller-cell {
     mov rax, [r13]
     sub r12, 8
@@ -46,7 +46,7 @@ word twice dup + end
 global hook
 
 # Reads its caller's cell.
-[* | int] -> [* | y:any]
+[* | int] -> [* | y:any]  R: [* | any] -> [* | any]
 word reach-in caller-cell + end noinline
 
 [* | int] -> [* | y:any]

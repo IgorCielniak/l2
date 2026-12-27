@@ -284,7 +284,7 @@ word pairs-src
                 sl i strlist_get side pair-side strbuf_append " end\nnoinline\n" strbuf_append
             end
             "word main" strbuf_append
-            sl strlist_len for i in " &t" strbuf_append i strbuf_append_int " puti" strbuf_append end
+            sl strlist_len for i in " &t" strbuf_append i strbuf_append_int " as int puti" strbuf_append end
             " 0 end\n" strbuf_append
             let sb in "pairs.sl" sb strbuf_data sb strbuf_len write-scratch 2drop end
         end

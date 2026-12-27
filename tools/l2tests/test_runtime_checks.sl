@@ -525,7 +525,7 @@ word main
     argc 1 == if
         mk dup 5 ! 100 realloc dup @ puti dup 99 + 1 u8! free
         10 10 calloc dup 92 + @ puti free
-        0 malloc free 0 free 0 10 realloc 0 realloc puti cr
+        0 malloc free 0 free 0 10 realloc 0 realloc as int puti cr
         c_threads mk drop
     end
     argc 2 == if over1 end

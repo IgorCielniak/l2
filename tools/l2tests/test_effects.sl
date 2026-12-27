@@ -675,3 +675,10 @@ test "a template's effect with a private type of the file that makes it"
     err "" assert-str=
     "p" exe-out "2\n" assert-str=
 end
+
+test "the REPL's :type and :doc show the effect above a word"
+    scratch "selfhost/l2s" root-path _sup_command "--repl" cmd_arg
+    "import linux.sl\n# One more.\n[* | n:int]\n  -> [* | int]\nword inc 1 + end\n:type inc\n:doc inc\n:effect inc\n:quit\n" cmd_stdin run
+    out "\n    [* | n:int] -> [* | int]\n    word inc 1 + end\n" assert-contains
+    out "inc [* | n:int] -> [* | int]\nOne more.\nl2> [* | n:int] -> [* | int]\n" assert-contains
+end

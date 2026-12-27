@@ -56890,6 +56890,10 @@ word rp-type
                     end
                 end
             end
+            # (the effect above it)
+            e lw-rec Def.effect@ dup if
+                let f:Effect in "    " out-text "\e[2m" rp-c f.text@ f.text_len@ ef-one-line out-text "\e[0m" rp-c "\n" out-text end
+            else drop end
             ta tn dl rp-def-source
             let src:List in
                 src.count@ 12 <= if src.count@ else 10 end

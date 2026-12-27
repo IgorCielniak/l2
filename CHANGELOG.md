@@ -15,7 +15,7 @@ l2c's said `(l2c)`).
   one is an error, as is a type that there is none of, and one written otherwise is answered with the line written right. `(int int -> int)` is code with its effect, `R: [* | int] -> [*]` the return stack's, `T|Errno`
   a value or an error in one cell. A struct's field can be code too: `field done ptr(Table -> )`. `-W effect-missing` tells of the words without one, a line a file; `--no-effects`, or the line `no-effects` in the
   file, turns that off. Comments `#name [*, a | b] -> [* | c]` are still read.
-- A module's interface (`--artifact module`, `NAME.l2i`) has the effects above its words, with `any` for a type of the module's own. The REPL's `:doc` names the word in front of its effect.
+- A module's interface (`--artifact module`, `NAME.l2i`) has the effects above its words, with `any` for a type of the module's own. The REPL's `:doc` names the word in front of its effect, and `:type` shows the effect.
 - `node Node.n@` beside a local `node`, with a private struct `Node` in a file `node.sl`, was read as a field of the local: an error.
 - lev and `l2 lsp` colour an effect above a word as one (its `*` and `int` are not the words of those names), and a completion shows an `:asm` word's without
   its registers; `K` and the hover show them.

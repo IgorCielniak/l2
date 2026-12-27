@@ -580,7 +580,7 @@ word sevenfold 7 * end
 :effect sevenfold
 6 sevenfold puti cr
 " piped
-    out "l2> [* | n:int] -> [* | m:int]\nSix times it.\nl2> " assert-contains
+    out "l2> sixfold [* | n:int] -> [* | m:int]\nSix times it.\nl2> " assert-contains
     out "l2> [* | n:int] -> [* | m:int]\nl2> 42\n" assert-contains
     err "error" assert-not-contains
 end

@@ -35,6 +35,28 @@ end
 end
 
 @timeout 300000
+test "eval checks no effects: none, a wrong one, a wrong argument"
+    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    let la ln in
+        "quiet.sl" "extern eval 2 0
+import stdlib.sl
+word main
+    \"import stdlib.sl\" eval
+    \"word twice 2 * end 1.5 twice drop 4 twice puti cr\" eval
+    \"[* | int] -> [*, int | int]\nword sq dup * end 3 sq puti cr\" eval
+    0
+end
+" write-scratch 2drop
+        l2s "quiet.sl" scratch-path cmd_arg "-o" cmd_arg "quiet" scratch-path cmd_arg
+        "--no-dce" cmd_arg "--word-table" cmd_arg "--no-cache" cmd_arg
+        "-l" cmd_arg la ln cmd_arg "-l" cmd_arg "c" cmd_arg run
+        code 0 assert=
+        "quiet" scratch-path cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
+        out "8\n9\n" assert-str= err "" assert-str=
+    end
+end
+
+@timeout 300000
 test "a quotation eval made, called by the program between evals"
     lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
     let la ln in

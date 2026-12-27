@@ -116,7 +116,7 @@ word pty_spawn
 end
 must-use
 
-#pty_read_all [*, fd:Fd | ms:int] -> [*, addr:ptr | len:int]
+#pty_read_all [*, fd:Fd | ms:int] -> [*, own addr:ptr | len:int]
 # What the master reads until the program's side closes (EIO), or ms
 # milliseconds pass with nothing to read (-1: no limit), as a new string
 # (free it with str_free).

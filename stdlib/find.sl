@@ -1394,6 +1394,7 @@ word _find_read
                         let ta tn in
                             tn _FD_TEXT > if "a text is too long" _find_bad end
                             tn 24 + halloc let p in p tn 24 + memzero p tn ! p 8 + ta tn memcpy 2drop r 's' p _find_put end
+                            ta tn str_free
                         end
                         to i!
                     end
@@ -1401,8 +1402,11 @@ word _find_read
                     a n i _find_text_end let to in
                         to 0 < if "a character has no closing quote" _find_bad end
                         a i 1 + + to i - 2 - str_unescape not if "a character has an escape that is none" _find_bad end
-                        1 != if "a character is one byte: 'a'" _find_bad end
-                        c@ 8 halloc let p in p swap ! r 'i' p _find_put end
+                        let ta tn in
+                            tn 1 != if "a character is one byte: 'a'" _find_bad end
+                            8 halloc let p in p ta c@ ! r 'i' p _find_put end
+                            ta tn str_free
+                        end
                         to i!
                     end
                 elif c '[' == if r a n i _find_list i!
@@ -1547,6 +1551,7 @@ word _find_words
                     s.leaves@ s.leaves_len@ "i" streq s.effect@ s.effect_len@ ":flag]" ends_with? and s.flag!
                     s.used@ most max most!
                 end
+                c strlist_free
             end
         end
         most _find_log2 let top in

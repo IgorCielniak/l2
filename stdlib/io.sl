@@ -377,7 +377,7 @@ end
 }
 ;
 
-#uint>str [* | uint] -> [*, addr:ptr | len:int]
+#uint>str [* | uint] -> [*, tmp addr:ptr | len:int]
 # The decimal digits of an unsigned cell, in a buffer of the thread's:
 # valid until its next uint>str.
 :asm uint>str [* | uint:rdi] -> [*, addr:ptr:rsi | len:int:rcx] {

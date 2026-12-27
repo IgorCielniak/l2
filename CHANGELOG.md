@@ -10,6 +10,7 @@ l2c's said `(l2c)`).
 - `libs/bpf.sl`: small programs that the Linux kernel runs (eBPF), written in L2 in the same file as the rest: `bpf-program "tracepoint/..."` after a word, `bpf-map` for the tables, `bpf_attach`, `bpf_add_at`, `bpf_each`. They hook tracepoints, functions of the kernel and a cgroup's packets. What such a program cannot use is an error at its line, and when the kernel refuses one, `bpf_error` tells the line of L2 and what to change. The compiler did not change.
 - `libs/bpf_net.sl`: how many bytes each program sends and receives (tcp and udp), counted in the kernel.
 - `sudo l2 top` shows what each program sends and receives: in the network view, as the columns SEND/s and RECV/s on a wide screen, by `--sort send` and `--sort receive`, and as `sent` and `received` in `--json`. Without root it says in a line why not; `--no-bpf` turns it off.
+- Fixed: the compiler crashed (`a memory fault`) when a program that begins with `import match_name.sl` had a `match` in two quotations or more.
 - `l2 top --record` writes what the machine does to a SQLite file, and `l2 top` goes back in time through it: `[` `]` a sample, `@` a time such as `yesterday 3:00`, `+` `-` charts of 10 minutes to 30 days, `w` the programs of all that time; `l2 top --at 3:00`, also with `--once` and `--json`. Nothing is recorded unless you start it. Programs' arguments are kept only with `--arguments`. The file has a limit (`--limit`, 32 MB): what gets older is joined to minutes, then to hours. `libs/l2top_history.sl` is the library.
 - `l2 top` shows how much each process reads from and writes to disks (READ/s, WRITE/s on a wide screen, `--sort read`, `--sort write`, `read` and `written` in `--json`).
 - Fixed: a thread that compile-time code starts and that loops without an end made the compile hang now and then: such a loop gives way to a thread that waits.
@@ -87,6 +88,9 @@ l2c's said `(l2c)`).
 - `err_copy` (`except.sl`): an error record with a copy of its text.
 - `peg.sl`: `~"select"` in a token is the text in either case (ASCII), for languages such as SQL.
 - Fixed: `peg.sl`: a value with a name in a group (`("as" n:name)?`) was also given to the action after the group, on the stack; an unknown escape in a class (`\f`) was taken for the letter and is an error now.
+- `realpath` (fs.sl) of a path that does not exist gives address 0 and length 0, with nothing to free (it was an empty string of its own, which callers lost).
+- `-W memory` warns about memory that is used after it was freed, freed twice, freed on one way through a word but not on another, or lost in each round of a loop, and about a word's own buffer (`int>str`'s result) or a string literal that is freed; `-W memory=all` also about what is never freed at all. Both are off by default. See "Memory" in docs/reference/compilation.md.
+- Effect comments can say who frees a value: `own` in front of a result's name (the caller has to) or an input's (the caller gives it away), `tmp` for a result that a later call overwrites. See "Who frees it" in docs/reference/definitions.md.
 - The build cache keeps programs that warn, and `--check`: the warnings are shown again, the same text in the same order. Before, one
   warning made every compile a full one.
 - An edited program is compiled without reading again what comes before the edit: l2s goes on from an image of its memory there or
@@ -142,7 +146,7 @@ l2c's said `(l2c)`).
 - Fixed: with `scopes_builtin.sl`, an `if` in a `let` in an elif's condition was taken for the elif's own.
 - Fixed: `l2 mux`: a style with an empty item (`fg=red,,bold`) was refused.
 - Fixed: lev: a map for Alt and a letter (`<M-h>`) in normal or visual mode never ran.
-- Fixed: `import math.sl only next_pow2` (and `as`) put the prefix before `cmp` in the library's `:asm` bodies too, because `math.sl` has a word of that name: the assembler refused it.
+- Fixed: `import math.sl only next_pow2` (and `as`) put the prefix before `cmp` in the library's `:asm` bodies too, because `math.sl` has a word of that name: the assembler refused it. The same for registers and `byte`, `qword`: nothing in an `:asm` body is renamed.
 - `-W elif-condition` (and `--lint`): an `if` that was meant to be in an elif's condition, `elif A if B else C end if`, where the elif takes the first `if` and the last one stands after the chain. `--explain warning-elif-condition` shows how to write it.
 - `ENOENT fail-ret` (`core.sl`): leaves the word with the error -ENOENT, so that a `defer on-failure` runs, and the stack check knows that no code follows. `res fail-ret` returns a negative result.
 - `l2 db --dap`: the debugger in an editor, by the Debug Adapter Protocol: VS Code (F5 in a `.sl` file, after `l2 editor vscode`), Neovim (nvim-dap), Emacs (dape, dap-mode). Breakpoints with conditions, hit counts and log points, values that open and can be changed, threads, errors, attaching, core files, and going back. See "In an editor" in `docs/tools.md`.

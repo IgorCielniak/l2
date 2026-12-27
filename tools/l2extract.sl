@@ -310,7 +310,9 @@ word set-copies
             let toks in
                 toks ll_ntoks 1 - for i in
                     a n toks i ll_text "import" streq if
-                        o_program @ o_program_len @ path_dir a n toks i 1 + ll_text path_join path_abs g_path @ g_path_len @ streq if
+                        o_program @ o_program_len @ path_dir a n toks i 1 + ll_text path_join let j jn in
+                            j jn path_abs let p pn in p pn g_path @ g_path_len @ streq p pn str_free end j jn str_free
+                        end if
                             g_main @ g_main_len @
                             n 256 + strbuf_new a toks i 1 + 0 ll_tok strbuf_append g_copy @ g_copy_len @ strbuf_append
                             a toks i 1 + 1 ll_tok + n toks i 1 + 1 ll_tok - strbuf_append strbuf_str write-text
@@ -424,7 +426,7 @@ word code-of
     let sb a:Asm w wn depth own in
         a w wn label-line
         let at found in
-            found not depth 4 > or if sb "?" strbuf_append w wn strbuf_append ret end
+            found not depth 4 > or if sb "?" strbuf_append w wn strbuf_append own strlist_free ret end
             at 1 + at!
             while at a.lines@ strlist_len < do
                 a.lines@ at strlist_get
@@ -514,21 +516,23 @@ word with-old
     let old:Text new:Text w:Word v:Word in
         new.len@ v.end@ + v.start@ - 64 + strbuf_new new.text@ w.start@ strbuf_append
         old.text@ v.start@ + v.kw@ v.start@ - lines
-        let sb l in
+        v.name@ v.name_len@ before-name
+        let sb l was wasn in
             l strlist_len for i in
                 l i strlist_get trim
                 let a n in
                     # (`#NAME [...`, and what modifies it)
-                    a n "#" v.name@ v.name_len@ str_cat " [" str_cat starts_with? if
-                        sb "#" strbuf_append v.name@ v.name_len@ before-name strbuf_append a 1 + v.name_len@ + n 1 - v.name_len@ - strbuf_append
+                    a n "#" strip_prefix drop v.name@ v.name_len@ strip_prefix drop " [" starts_with? a n "#" starts_with? and if
+                        sb "#" strbuf_append was wasn strbuf_append a 1 + v.name_len@ + n 1 - v.name_len@ - strbuf_append
                         10 strbuf_append_char sb!
                     end
                     n if a c@ 35 != else 0 end if sb a n strbuf_append 32 strbuf_append_char sb! end
                 end
             end
-            sb old.text@ v.kw@ + v.name_at@ v.kw@ - strbuf_append v.name@ v.name_len@ before-name strbuf_append
+            sb old.text@ v.kw@ + v.name_at@ v.kw@ - strbuf_append was wasn strbuf_append
             old.text@ v.name_at@ + v.name_len@ + v.end@ v.name_at@ - v.name_len@ - strbuf_append "\n\n" strbuf_append
             new.text@ w.start@ + new.len@ w.start@ - strbuf_append strbuf_detach
+            was wasn str_free l strlist_free
         end
     end
 end
@@ -638,12 +642,14 @@ word first-line let a n in a n 10 index_of_byte let i in a i 0 < if n else i end
 # And which globals the fuzzer could not compare.
 word no-difference
     let a n in
-        "no difference in " a n runs-in int>str str_cat " runs" str_cat
+        64 strbuf_new "no difference in " strbuf_append a n runs-in strbuf_append_int " runs" strbuf_append
         a n "\n" split let ls in
             ls strlist_len for i in
-                ls i strlist_get let l k in l k "  left out: " starts_with? l k "  compared in part: " starts_with? or if "\n" str_cat l k trim str_cat end end
+                ls i strlist_get let l k in l k "  left out: " starts_with? l k "  compared in part: " starts_with? or if "\n" strbuf_append l k trim strbuf_append end end
             end
+            ls strlist_free
         end
+        strbuf_detach
     end
 end
 
@@ -738,10 +744,14 @@ word same-code
                         let w:Word in
                             32 strbuf_new
                             w.name@ w.name_len@ "__" starts_with? if g_copy @ g_copy_len @ path_base asm-name ":" asm-name end
-                            w.name@ w.name_len@ asm-name strbuf_str
-                            let s sn in
-                                l s sn word-code r s sn word-code
-                                let p pn q qn in pn 0 != p pn q qn streq and not if out w da_push out! end end
+                            w.name@ w.name_len@ asm-name
+                            let sb in
+                                l sb strbuf_str word-code r sb strbuf_str word-code
+                                let p pn q qn in
+                                    pn 0 != p pn q qn streq and not if out w da_push out! end
+                                    pn if p pn str_free end qn if q qn str_free end
+                                end
+                                sb strbuf_free
                             end
                         end
                     end
@@ -882,7 +892,7 @@ word list-findings
         l da_len for i in
             l i da_get
             let f:RpFind in
-                i 1 + puti ". " write_buf f g_path @ g_path_len @ rp_what puts
+                i 1 + puti ". " write_buf f g_path @ g_path_len @ rp_what 2dup puts str_free
                 0
                 let told in
                     f.places@ da_len for k in

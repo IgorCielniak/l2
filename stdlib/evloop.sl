@@ -73,7 +73,7 @@ const EV_WATCH 4
 const EV_CHILD 5
 const EV_BATCH 64
 
-#ev_new [*] -> [* | loop:ptr]
+#ev_new [*] -> [* | own loop:ptr]
 # A new loop with no watchers (or a negative errno).
 word ev_new
     poller_new ?ret

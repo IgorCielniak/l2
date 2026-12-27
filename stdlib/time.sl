@@ -219,7 +219,7 @@ __time_reserve
 }
 ;
 
-#utc_string [* | seconds:int] -> [*, addr:ptr | len:int]
+#utc_string [* | seconds:int] -> [*, tmp addr:ptr | len:int]
 # The UTC time as "YYYY-MM-DD HH:MM:SS", in a static buffer that the next
 # call overwrites.
 word utc_string
@@ -341,7 +341,7 @@ word strbuf_append_time
     end
 end
 
-#time_format [*, fmt_addr:ptr, fmt_len:int, seconds:int | offset:int] -> [*, addr:ptr | len:int]
+#time_format [*, fmt_addr:ptr, fmt_len:int, seconds:int | offset:int] -> [*, own addr:ptr | len:int]
 # strbuf_append_time's text as a new string (free it with str_free).
 word time_format
     with f fn t off in
@@ -349,7 +349,7 @@ word time_format
     end
 end
 
-#rfc3339 [*, seconds:int | offset:int] -> [*, addr:ptr | len:int]
+#rfc3339 [*, seconds:int | offset:int] -> [*, own addr:ptr | len:int]
 # The time as RFC 3339 text, offset seconds east of UTC: 2026-12-17T09:30:00Z
 # for an offset of 0, 2026-12-17T10:30:00+01:00 for 3600; a new string
 # (free it with str_free).

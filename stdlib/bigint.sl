@@ -229,7 +229,7 @@ word big_free
     dup if hfree else drop end
 end
 
-#big_copy [* | big:ptr] -> [* | big:ptr]
+#big_copy [* | big:ptr] -> [* | own big:ptr]
 word big_copy
     dup 8 + @ 8 * 16 +
     let a sz in
@@ -238,7 +238,7 @@ word big_copy
 end
 must-use
 
-#big_from_int [* | n:int] -> [* | big:ptr]
+#big_from_int [* | n:int] -> [* | own big:ptr]
 word big_from_int
     with n in
         3 n @ 0 < __big_new 0
@@ -303,7 +303,7 @@ end
 }
 ;
 
-#big_parse [*, addr:ptr | len:int] -> [*, big:ptr | ok:flag]
+#big_parse [*, addr:ptr | len:int] -> [*, own big:ptr | ok:flag]
 # The decimal text (a sign, then digits) as a big; 0 0 when it is not one.
 word big_parse
     0 let a n neg in
@@ -329,7 +329,7 @@ word big_parse
         end
     end
 end
-#big_to_str [* | big:ptr] -> [*, addr:ptr | len:int]
+#big_to_str [* | big:ptr] -> [*, own addr:ptr | len:int]
 # Its decimal text, as a new string.
 word big_to_str
     dup 8 + @
@@ -379,22 +379,22 @@ word big_cmp
     end
 end
 
-#big_neg [* | big:ptr] -> [* | big:ptr]
+#big_neg [* | big:ptr] -> [* | own big:ptr]
 word big_neg
     big_copy dup 8 + @ if dup dup @ not ! end
 end
 
-#big_abs [* | big:ptr] -> [* | big:ptr]
+#big_abs [* | big:ptr] -> [* | own big:ptr]
 word big_abs
     big_copy dup 0 !
 end
 
-#big_add [*, a:ptr | b:ptr] -> [* | big:ptr]
+#big_add [*, a:ptr | b:ptr] -> [* | own big:ptr]
 word big_add
     dup @ __big_addsg
 end
 
-#big_sub [*, a:ptr | b:ptr] -> [* | big:ptr]
+#big_sub [*, a:ptr | b:ptr] -> [* | own big:ptr]
 word big_sub
     dup @ not __big_addsg
 end
@@ -461,7 +461,7 @@ word __big_mul_halves
     end
 end
 
-#big_mul [*, a:ptr | b:ptr] -> [* | big:ptr]
+#big_mul [*, a:ptr | b:ptr] -> [* | own big:ptr]
 word big_mul
     2dup 8 + @ swap 8 + @ > if swap end
     let a b in
@@ -571,7 +571,7 @@ word __big_divmod_mag
     end
 end
 
-#big_divmod [*, a:ptr | b:ptr] -> [*, q:ptr | r:ptr]
+#big_divmod [*, a:ptr | b:ptr] -> [*, own q:ptr | own r:ptr]
 # a divided by b, Python's way: q floored, r = a - q*b with b's sign;
 # 0 0 when b is zero.
 word big_divmod
@@ -601,13 +601,13 @@ word big_divmod
     end
 end
 
-#big_div [*, a:ptr | b:ptr] -> [* | big:ptr]
+#big_div [*, a:ptr | b:ptr] -> [* | own big:ptr]
 # a divided by b, floored; 0 when b is zero.
 word big_div
     big_divmod big_free
 end
 
-#big_mod [*, a:ptr | b:ptr] -> [* | big:ptr]
+#big_mod [*, a:ptr | b:ptr] -> [* | own big:ptr]
 # a less b times a divided by b, floored (b's sign); 0 when b is zero.
 word big_mod
     big_divmod swap big_free

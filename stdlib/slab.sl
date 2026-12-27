@@ -56,7 +56,7 @@ word __slab_pop
     dup @ dup if tuck @ ! else nip end
 end
 
-#slab_alloc [* | n:int] -> [* | p:ptr]
+#slab_alloc [* | n:int] -> [* | own p:ptr]
 # n bytes (n >= 0), 16-byte aligned; 0 when the memory cannot be had.
 word slab_alloc
 ifdef __L2_HEAP_PROFILE
@@ -171,7 +171,7 @@ word __slab_reset
     __slab_state 24 + 0 !
 end
 
-#slab_realloc [*, p:ptr | n:int] -> [* | p':ptr]
+#slab_realloc [*, own p:ptr | n:int] -> [* | own p':ptr]
 # The block made n bytes (p itself when it has the room; slab_alloc for
 # a p of 0), its bytes kept.
 word slab_realloc
@@ -187,7 +187,7 @@ word slab_realloc
 end
 must-use
 
-#slab_allocator [*] -> [* | A:ptr]
+#slab_allocator [*] -> [* | own A:ptr]
 # An allocator (blk.sl) of slab's blocks, for a container's `_new_in` word: a
 # free puts the block back on its list, a growth is slab_realloc.  Free the
 # record with allocator_free.

@@ -24,7 +24,7 @@ import stdlib.sl
 import hma.sl
 import set.sl
 
-#intern_new [*] -> [* | tbl:ptr]
+#intern_new [*] -> [* | own tbl:ptr]
 # An empty table (room for 16 ids, growing as needed); free it with
 # intern_free.
 word intern_new

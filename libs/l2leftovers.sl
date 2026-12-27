@@ -136,8 +136,9 @@ word __uses
         r pids proc_pids pids!
         pids da_len for i in
             pids i da_get int>str "/proc/" 2swap str_cat let d:str in
-                d "/cmdline" str_cat let p:str in r p proc_text if proc_command sb -rot strbuf_append "\n" strbuf_append sb! else 2drop end end
-                d "/cwd" str_cat let p:str in r p proc_link if sb -rot strbuf_append "\n" strbuf_append sb! else 2drop end end
+                d "/cmdline" str_cat let p:str in r p proc_text if proc_command sb -rot strbuf_append "\n" strbuf_append sb! else 2drop end p str_free end
+                d "/cwd" str_cat let p:str in r p proc_link if sb -rot strbuf_append "\n" strbuf_append sb! else 2drop end p str_free end
+                d str_free
             end
         end
         sb

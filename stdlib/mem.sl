@@ -243,6 +243,7 @@ end
 # Copies len bytes from src to dst (none for a len of 0 or less).  The
 # regions must not overlap; use memmove when they may.
 :asm memcpy [*, dst:ptr:rdi, src:ptr:rsi | len:int:rcx] -> [*, dst:ptr | len2:int:r10] {
+    ;checked 480
     mov r10, rcx
     test rcx, rcx          ; a length of 0 or less: nothing
     jle .done
@@ -347,6 +348,7 @@ end
 # Copies len bytes from src to dst; the regions may overlap (a len of 0 or
 # less copies nothing).
 :asm memmove [*, dst:ptr:rdi, src:ptr:rsi | len:int:rcx] -> [*] {
+    ;checked 481
     test rcx, rcx          ; a length of 0 or less: nothing
     jle .done
     ; up to 64 bytes: everything is read before anything is written, with
@@ -498,6 +500,7 @@ end
 # difference of the first bytes that differ (negative when a sorts first).
 # (a cell at a time, the last one ending at the end; under 8 bytes, bytes)
 :asm memcmp [*, a_addr:ptr:rsi, b_addr:ptr:rdi | len:int:rcx] -> [* | n:int:rax] {
+    ;checked 482
     xor eax, eax
     test rcx, rcx          ; (a length of 0 or less: equal)
     jle .done
@@ -574,6 +577,7 @@ end
 # 1 when the len bytes at a and b are the same.
 # (a cell at a time, the last one ending at the end; under 8 bytes, bytes)
 :asm memeq [*, a:rsi, b:rdi | len:int:rcx] -> [* | same:rax] {
+    ;checked 483
     ; 16 bytes at a time (r8 the offset), the last block over some of the one
     ; before it; under 16 two cells, two halves or single bytes
     cmp rcx, 16
@@ -638,6 +642,7 @@ end
 # Sets len bytes at addr to the low byte of value (none for a len of 0 or
 # less).
 :asm memset_bytes [*, addr:ptr:rdi, len:int:rcx | value:int:rax] -> [*] {
+    ;checked 484
     test rcx, rcx          ; a length of 0 or less: nothing
     jle .done
     ; under 768 bytes: blocks of the byte repeated (rep stosb is slow to
@@ -1060,6 +1065,7 @@ end
 #strlen [* | addr:ptr] -> [* | len:int]
 # The length of the NUL-terminated string at addr.
 :asm strlen [* | addr:ptr:rsi] -> [* | len:int:rax] {
+    ;checked 485
     ; sixteen bytes at a time, aligned (no page is crossed); of the first
     ; ones those before addr are left out
     pxor xmm1, xmm1
@@ -1112,6 +1118,7 @@ end
 # The index of the first occurrence of the byte in the string, or -1 (also
 # for a value that is not a byte, 0 to 255).
 :asm index_of_byte [*, addr:ptr:rdi, len:int:rcx | byte:byte:rax] -> [* | index:int:rax] {
+    ;checked 486
     cmp rax, 255
     ja .none               ; not a byte value: never found
     test rcx, rcx

@@ -22,7 +22,8 @@
 #   - when a block leaves the quarantine, and at exit: its 0xfd bytes and
 #     guards (a write after its free); at exit, every live block's guards;
 #   - with =full, every @, !, c@, c! and +! through a heap block's guard or
-#     a freed block (a read or write out of bounds or after the free).
+#     a freed block (a read or write out of bounds or after the free), and
+#     the memory a system call reads or fills (see _mc_sys_look).
 #
 # Each report names the call chains of the block's allocation and free (the
 # words, the innermost first, as --leak-check's), on standard error; a
@@ -81,6 +82,16 @@ global _mc_c_tab
 global _mc_c_rsp
 global _mc_c_r14
 global _mc_c_pending
+# =full's checks of system calls: 1 at the number of each that is looked at; the
+# word that looks (_mc_sys), the registers of the call being looked at, its name;
+# and where _mc_chain starts, when that is not at its caller.
+sized_global _mc_sys_nrs 512
+sized_global _mc_sys_seen 32      # (mincore's answer)
+global _mc_sys_xt
+global _mc_sys_regs
+global _mc_sys_name
+global _mc_sys_len
+global _mc_from
 #__mc_c_reserve [*] -> [*]
 word __mc_c_reserve
     "alignb 64" ct-output-append-bss
@@ -224,7 +235,9 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
     sub rdx, rax
     cmp rdx, 65536
     jb .from_c
-    mov r11, rsp
+    mov r11, [rel _mc_from_global]
+    test r11, r11
+    cmovz r11, rsp
     call .return
 .walk:
     test r8, r8                 ; (0 - 1: above a task's outermost word)
@@ -931,7 +944,8 @@ end
 ifdef __L2_CHECK_MEMORY_FULL
 #_mc_access [*, addr:ptr | info] -> [*]
 # core.sl's @, !, c@, c! and +! on a marked page: info the access's size,
-# plus 256 for a write.  (They mark the thread busy while it runs.)
+# plus 256 for a write (512: a system call's).  (They mark the thread busy while
+# it runs.)
 word _mc_access
     let a info in
         _mc_take
@@ -1011,7 +1025,8 @@ word _mc_hit
         r 200 + @ 1 band if ret end
         "memcheck: " _mc_s
         r 40 + @ 2 == if "use after free: " elif lo r @ u< if "underrun: " else "overrun: " end _mc_s
-        info 256 band if "a write of " else "a read of " end _mc_s info 255 band _mc_bytes
+        info 256 band if "a write of " else "a read of " end _mc_s hi lo - 1 + _mc_bytes
+        info 512 band if _mc_sys_regs @ 120 + @ 480 < if " by the system call " else " by " end _mc_s _mc_sys_name @ _mc_sys_len @ _mc_s end
         info 256 band if " to " else " from " end _mc_s r _mc_what r 40 + @ 2 == if ", freed, " else ", " end _mc_s
         lo r @ - hi r @ - _mc_at "\n" _mc_s
         info 256 band if "written" else "read" end _mc_cline
@@ -1019,6 +1034,411 @@ word _mc_hit
         r 40 + @ 2 == if r _mc_fline end
         r _mc_error
     end
+end
+
+# ---- The memory of system calls (=full)
+#
+# The compiler writes `call __l2_mc_sys` before each syscall instruction of the
+# program (its :asm words' and the built-in word's), which comes to
+# _mc_sys_entry.  What the kernel is asked to do later (io_uring's entries, asynchronous
+# I/O) is not seen, nor what ioctl, fcntl and the like take.
+
+#_mc_sys_entry [*] -> [*]
+# Before a system call, with its registers as they are; all are kept.  A call whose
+# number _mc_sys_nrs does not have goes on at once: a new thread makes some before
+# its block is there.
+preserve :asm _mc_sys_entry {
+    pushfq
+    cmp rax, 512
+    jae .out
+    push rbx
+    lea rbx, [rel _mc_sys_nrs_global]
+    cmp byte [rbx + rax], 0
+    pop rbx
+    je .out
+    push rax
+    push rcx
+    push rbx
+    push rbp
+    push r11
+    push r12
+    push r13
+    push r14
+    push r15
+    push r9
+    push r8
+    push r10
+    push rdx
+    push rsi
+    push rdi
+    lea rdx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .block
+    mov rdx, [gs:8]
+.block:
+    push rdx
+    cmp qword [rdx + 49424], 0
+    jne .back
+    mov qword [rdx + 49424], 1
+    mov rbp, rsp
+    push rbp
+    sub rsp, 528
+    and rsp, -16
+    fxsave [rsp]
+    mov [rsp + 512], rbp
+    sub r12, 264                ; (what an :asm body may have below it)
+    and r12, -8
+    mov [r12], rbp
+    cld
+    call [rel _mc_sys_xt_global]
+    fxrstor [rsp]
+    mov rsp, [rsp + 512]
+    mov rdx, [rsp]
+    mov qword [rdx + 49424], 0
+.back:
+    add rsp, 8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop r10
+    pop r8
+    pop r9
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop r11
+    pop rbp
+    pop rbx
+    pop rcx
+    pop rax
+.out:
+    popfq
+}
+;
+
+#__mc_sys_reserve [*] -> [*]
+word __mc_sys_reserve
+    "alignb 8" ct-output-append-bss
+    "__l2_mc_sys_hook: resq 1" ct-output-append-bss
+end
+immediate compile-only
+__mc_sys_reserve
+
+#_mc_sys_hook! [* | entry:ptr] -> [*]
+# Where __l2_mc_sys goes.
+:asm _mc_sys_hook! [* | entry:ptr:rax] -> [*] { mov [rel __l2_mc_sys_hook], rax }
+;
+
+#_mc_arg [* | i:int] -> [* | x]
+# The system call's argument i, from 0.
+word _mc_arg 1 + 8 * _mc_sys_regs @ + @ end
+
+#_mc_sys_is [*, name:ptr | n:int] -> [*]
+word _mc_sys_is _mc_sys_len! _mc_sys_name! end
+
+#_mc_bytes_of [*, addr:ptr, n:int | info:int] -> [*]
+# The bytes a system call reads (512) or writes (768), looked at.
+word _mc_bytes_of
+    let a n info in
+        a 0 == n 0 <= or if ret end
+        # (the kernel moves no more at once)
+        a a n 0x7ffff000 min + 1 - let lo hi in
+            lo hi _mc_look
+            # (the block they begin in, not the one they run into)
+            dup if dup @ lo u> else 0 end if
+                lo over 16 + @ 1 - _mc_look dup if nip else drop end
+            end
+            dup if
+                _mc_from _mc_sys_regs @ 136 + !
+                _mc_cur _mc_chain
+                _mc_from 0 !
+                0 0 _mc_called
+                lo hi info _mc_hit
+            else
+                drop
+            end
+        end
+    end
+end
+
+#_mc_mapped? [*, addr:ptr | n:int] -> [* | flag:flag]
+# Whether the program may look there itself: the kernel gives an error for an
+# address that is none, and so must the program with the checks.
+word _mc_mapped?
+    let a n in
+        a 4096 u< n 0x10000 > or if 0 ret end
+        a -4096 band let page in page a n + page - _mc_sys_seen 3 27 syscall 0 == end
+    end
+end
+
+#_mc_reads_freed [*, i:int | k:int] -> [*]
+# The same as _mc_reads, of a search that may end before: only a block that was
+# freed is told.
+word _mc_reads_freed
+    let i k in
+        i _mc_arg let a in
+            a if a a _mc_look dup if 40 + @ 2 == end if i k _mc_reads end end
+        end
+    end
+end
+
+#_mc_reads [*, i:int | k:int] -> [*]
+# Argument i is the address of as many bytes as argument k says, which are read.
+word _mc_reads _mc_arg swap _mc_arg swap 512 _mc_bytes_of end
+
+#_mc_fills [*, i:int | k:int] -> [*]
+# The same, which are written.
+word _mc_fills _mc_arg swap _mc_arg swap 768 _mc_bytes_of end
+
+#_mc_reads_n [*, i:int | n:int] -> [*]
+# Argument i is the address of n bytes, which are read (0: none).
+word _mc_reads_n swap _mc_arg swap 512 _mc_bytes_of end
+
+#_mc_fills_n [*, i:int | n:int] -> [*]
+word _mc_fills_n swap _mc_arg swap 768 _mc_bytes_of end
+
+#_mc_fills_each [*, i:int, k:int | size:int] -> [*]
+# Argument i is the address of as many records of size bytes as argument k says.
+word _mc_fills_each
+    let i k size in k _mc_arg 0xffffffff band let n in i _mc_arg n 0x100000 min size * 768 _mc_bytes_of end end
+end
+
+#_mc_fills_upto [*, i:int | k:int] -> [*]
+# Argument i is the address of a buffer whose size is in 4 bytes at argument k.
+word _mc_fills_upto
+    let i k in
+        k _mc_arg let p in
+            p 4 _mc_mapped? if
+                p 4 768 _mc_bytes_of
+                i _mc_arg p @ 0xffffffff band 768 _mc_bytes_of
+            end
+        end
+    end
+end
+
+#_mc_text_at [* | addr:ptr] -> [*]
+# A text that ends with a 0, which is read (128 KiB at most).
+word _mc_text_at
+    let a in
+        0
+        while dup 0x20000 < do
+            # (a page at a time: the next one may be none)
+            a over + let p in
+                p 1 _mc_mapped? not if break end
+                p -4096 band 4096 + p - let n in
+                    p n 0 index_of_byte let at in
+                        at 0 >= if at + 1 + break end
+                        n +
+                    end
+                end
+            end
+        end
+        a swap 512 _mc_bytes_of
+    end
+end
+
+#_mc_text [* | i:int] -> [*]
+# Argument i is the address of a text.
+word _mc_text _mc_arg _mc_text_at end
+
+#_mc_texts [* | i:int] -> [*]
+# Argument i is the address of addresses of texts, the last one 0.
+word _mc_texts
+    _mc_arg let p in
+        0
+        while dup 0x4000 < if p over 8 * + dup 8 _mc_mapped? if @ else drop 0 end else 0 end do
+            p over 8 * + dup 8 512 _mc_bytes_of @ _mc_text_at
+            1 +
+        end
+        drop
+    end
+end
+
+#_mc_vec [*, addr:ptr, n:int | info:int] -> [*]
+# n pairs of an address and a length, which are read; their bytes are read (info
+# 512) or written (768).
+word _mc_vec
+    let a n info in
+        n 0 <= n 1024 > or if ret end
+        a n 16 * 512 _mc_bytes_of
+        a n 16 * _mc_mapped? if
+            0
+            while dup n < do
+                a over 16 * + let p in p @ p 8 + @ info _mc_bytes_of end
+                1 +
+            end
+            drop
+        end
+    end
+end
+
+#_mc_reads_vec [*, i:int | k:int] -> [*]
+word _mc_reads_vec _mc_arg swap _mc_arg swap 512 _mc_vec end
+
+#_mc_fills_vec [*, i:int | k:int] -> [*]
+word _mc_fills_vec _mc_arg swap _mc_arg swap 768 _mc_vec end
+
+#_mc_msg [*, i:int | info:int] -> [*]
+# Argument i is the address of a msghdr: a name, the pairs and what goes with
+# them.
+word _mc_msg
+    let i info in
+        i _mc_arg let m in
+            m 56 512 _mc_bytes_of
+            m 56 _mc_mapped? if
+                m @ m 8 + @ 0xffffffff band info _mc_bytes_of
+                m 16 + @ m 24 + @ info _mc_vec
+                m 32 + @ m 40 + @ info _mc_bytes_of
+            end
+        end
+    end
+end
+
+#_mc_reads_msg [* | i:int] -> [*]
+word _mc_reads_msg 512 _mc_msg end
+
+#_mc_fills_msg [* | i:int] -> [*]
+word _mc_fills_msg 768 _mc_msg end
+
+#_mc_sys [* | regs:ptr] -> [*]
+# A system call looked at: its registers as _mc_sys_entry has them (from the second
+# cell: the arguments; the sixteenth: the number).
+word _mc_sys
+    let regs in
+        _mc_take
+        _mc_sys_regs regs !
+        regs 120 + @ _mc_sys_look
+        _mc_drop
+    end
+end
+
+#_mc_sys_look [* | nr:int] -> [*]
+# What of the memory the system call takes and fills: `ADDRESS SIZE` are numbers
+# of arguments, ..._n's size is in bytes.
+word _mc_sys_look
+    match
+        [0] => "read" _mc_sys_is 1 2 _mc_fills
+        [1] => "write" _mc_sys_is 1 2 _mc_reads
+        [17] => "pread64" _mc_sys_is 1 2 _mc_fills
+        [18] => "pwrite64" _mc_sys_is 1 2 _mc_reads
+        [19] => "readv" _mc_sys_is 1 2 _mc_fills_vec
+        [20] => "writev" _mc_sys_is 1 2 _mc_reads_vec
+        [295] => "preadv" _mc_sys_is 1 2 _mc_fills_vec
+        [296] => "pwritev" _mc_sys_is 1 2 _mc_reads_vec
+        [327] => "preadv2" _mc_sys_is 1 2 _mc_fills_vec
+        [328] => "pwritev2" _mc_sys_is 1 2 _mc_reads_vec
+        [2] => "open" _mc_sys_is 0 _mc_text
+        [257] => "openat" _mc_sys_is 1 _mc_text
+        [437] => "openat2" _mc_sys_is 1 _mc_text 2 3 _mc_reads
+        [85] => "creat" _mc_sys_is 0 _mc_text
+        [4] => "stat" _mc_sys_is 0 _mc_text 1 144 _mc_fills_n
+        [5] => "fstat" _mc_sys_is 1 144 _mc_fills_n
+        [6] => "lstat" _mc_sys_is 0 _mc_text 1 144 _mc_fills_n
+        [262] => "newfstatat" _mc_sys_is 1 _mc_text 2 144 _mc_fills_n
+        [332] => "statx" _mc_sys_is 1 _mc_text 4 256 _mc_fills_n
+        [21] => "access" _mc_sys_is 0 _mc_text
+        [269] => "faccessat" _mc_sys_is 1 _mc_text
+        [439] => "faccessat2" _mc_sys_is 1 _mc_text
+        [59] => "execve" _mc_sys_is 0 _mc_text 1 _mc_texts 2 _mc_texts
+        [322] => "execveat" _mc_sys_is 1 _mc_text 2 _mc_texts 3 _mc_texts
+        [76] => "truncate" _mc_sys_is 0 _mc_text
+        [78] => "getdents" _mc_sys_is 1 2 _mc_fills
+        [217] => "getdents64" _mc_sys_is 1 2 _mc_fills
+        [79] => "getcwd" _mc_sys_is 0 1 _mc_fills
+        [80] => "chdir" _mc_sys_is 0 _mc_text
+        [82] => "rename" _mc_sys_is 0 _mc_text 1 _mc_text
+        [264] => "renameat" _mc_sys_is 1 _mc_text 3 _mc_text
+        [316] => "renameat2" _mc_sys_is 1 _mc_text 3 _mc_text
+        [83] => "mkdir" _mc_sys_is 0 _mc_text
+        [258] => "mkdirat" _mc_sys_is 1 _mc_text
+        [84] => "rmdir" _mc_sys_is 0 _mc_text
+        [86] => "link" _mc_sys_is 0 _mc_text 1 _mc_text
+        [265] => "linkat" _mc_sys_is 1 _mc_text 3 _mc_text
+        [87] => "unlink" _mc_sys_is 0 _mc_text
+        [263] => "unlinkat" _mc_sys_is 1 _mc_text
+        [88] => "symlink" _mc_sys_is 0 _mc_text 1 _mc_text
+        [266] => "symlinkat" _mc_sys_is 0 _mc_text 2 _mc_text
+        [89] => "readlink" _mc_sys_is 0 _mc_text 1 2 _mc_fills
+        [267] => "readlinkat" _mc_sys_is 1 _mc_text 2 3 _mc_fills
+        [90] => "chmod" _mc_sys_is 0 _mc_text
+        [268] => "fchmodat" _mc_sys_is 1 _mc_text
+        [92] => "chown" _mc_sys_is 0 _mc_text
+        [94] => "lchown" _mc_sys_is 0 _mc_text
+        [260] => "fchownat" _mc_sys_is 1 _mc_text
+        [132] => "utime" _mc_sys_is 0 _mc_text
+        [235] => "utimes" _mc_sys_is 0 _mc_text
+        [280] => "utimensat" _mc_sys_is 1 _mc_text 2 32 _mc_reads_n
+        [133] => "mknod" _mc_sys_is 0 _mc_text
+        [161] => "chroot" _mc_sys_is 0 _mc_text
+        [44] => "sendto" _mc_sys_is 1 2 _mc_reads 4 5 _mc_reads
+        [45] => "recvfrom" _mc_sys_is 1 2 _mc_fills 4 5 _mc_fills_upto
+        [46] => "sendmsg" _mc_sys_is 1 _mc_reads_msg
+        [47] => "recvmsg" _mc_sys_is 1 _mc_fills_msg
+        [42] => "connect" _mc_sys_is 1 2 _mc_reads
+        [49] => "bind" _mc_sys_is 1 2 _mc_reads
+        [43] => "accept" _mc_sys_is 1 2 _mc_fills_upto
+        [288] => "accept4" _mc_sys_is 1 2 _mc_fills_upto
+        [51] => "getsockname" _mc_sys_is 1 2 _mc_fills_upto
+        [52] => "getpeername" _mc_sys_is 1 2 _mc_fills_upto
+        [53] => "socketpair" _mc_sys_is 3 8 _mc_fills_n
+        [54] => "setsockopt" _mc_sys_is 3 4 _mc_reads
+        [55] => "getsockopt" _mc_sys_is 3 4 _mc_fills_upto
+        [7] => "poll" _mc_sys_is 0 1 8 _mc_fills_each
+        [271] => "ppoll" _mc_sys_is 0 1 8 _mc_fills_each
+        [232] => "epoll_wait" _mc_sys_is 1 2 12 _mc_fills_each
+        [281] => "epoll_pwait" _mc_sys_is 1 2 12 _mc_fills_each
+        [233] => "epoll_ctl" _mc_sys_is 3 12 _mc_reads_n
+        [22] => "pipe" _mc_sys_is 0 8 _mc_fills_n
+        [293] => "pipe2" _mc_sys_is 0 8 _mc_fills_n
+        [35] => "nanosleep" _mc_sys_is 0 16 _mc_reads_n 1 16 _mc_fills_n
+        [230] => "clock_nanosleep" _mc_sys_is 2 16 _mc_reads_n 3 16 _mc_fills_n
+        [228] => "clock_gettime" _mc_sys_is 1 16 _mc_fills_n
+        [96] => "gettimeofday" _mc_sys_is 0 16 _mc_fills_n
+        [201] => "time" _mc_sys_is 0 8 _mc_fills_n
+        [40] => "sendfile" _mc_sys_is 2 8 _mc_fills_n
+        [326] => "copy_file_range" _mc_sys_is 1 8 _mc_fills_n 3 8 _mc_fills_n
+        [318] => "getrandom" _mc_sys_is 0 1 _mc_fills
+        [319] => "memfd_create" _mc_sys_is 0 _mc_text
+        [254] => "inotify_add_watch" _mc_sys_is 1 _mc_text
+        [61] => "wait4" _mc_sys_is 1 4 _mc_fills_n 3 144 _mc_fills_n
+        [63] => "uname" _mc_sys_is 0 390 _mc_fills_n
+        [99] => "sysinfo" _mc_sys_is 0 112 _mc_fills_n
+        [97] => "getrlimit" _mc_sys_is 1 16 _mc_fills_n
+        [98] => "getrusage" _mc_sys_is 1 144 _mc_fills_n
+        [160] => "setrlimit" _mc_sys_is 1 16 _mc_reads_n
+        [302] => "prlimit64" _mc_sys_is 2 16 _mc_reads_n 3 16 _mc_fills_n
+        [310] => "process_vm_readv" _mc_sys_is 1 2 _mc_fills_vec
+        [311] => "process_vm_writev" _mc_sys_is 1 2 _mc_reads_vec
+        # (no system calls: the words of mem.sl with a line `;checked N`; 13 is rcx)
+        [480] => "memcpy" _mc_sys_is 0 13 _mc_fills 1 13 _mc_reads
+        [481] => "memmove" _mc_sys_is 0 13 _mc_fills 1 13 _mc_reads
+        [482] => "memcmp" _mc_sys_is 1 13 _mc_reads 0 13 _mc_reads
+        [483] => "memeq" _mc_sys_is 1 13 _mc_reads 0 13 _mc_reads
+        [484] => "memset_bytes" _mc_sys_is 0 13 _mc_fills
+        [485] => "strlen" _mc_sys_is 1 _mc_text
+        [486] => "index_of_byte" _mc_sys_is 0 13 _mc_reads_freed
+        [_] =>
+    end
+end
+
+#_mc_sys_init [*] -> [*]
+word _mc_sys_init
+    [ 0 1 17 18 19 20 295 296 327 328 2 257 437 85 4 5 6 262 332 21 269 439 59 322 76
+      78 217 79 80 82 264 316 83 258 84 86 265 87 263 88 266 89 267 90 268 92 94 260
+      132 235 280 133 161 44 45 46 47 42 49 43 288 51 52 53 54 55 7 271 232 281 233 22
+      293 35 230 228 96 201 40 326 318 319 254 61 63 99 97 98 160 302 310 311 480 481 482 483 484 485 486 ]
+    let l in
+        l @ 0
+        while 2dup > do
+            l over 1 + 8 * + @ _mc_sys_nrs + 1 c!
+            1 +
+        end
+        2drop
+        l dup @ 1 + 8 * munmap drop
+    end
+    _mc_sys_xt &_mc_sys !
+    &_mc_sys_entry _mc_sys_hook!
 end
 
 #_mc_c_unhook [*] -> [*]
@@ -1042,6 +1462,7 @@ word _mc_init
     _mc_st 136 + @ if ret end
     _mc_st 136 + 1 !
     65536 8 * map_alloc _mc_st 104 + swap !
+    _mc_sys_init
     &_mc_access _mc_hook!
 end
 elsedef

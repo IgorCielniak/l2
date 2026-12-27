@@ -252,13 +252,18 @@ word main
                                     # (whether there is a base to time)
                                     abn vs or
                                     abn if
-                                        # (the base's own copy of the program, in the words it knows)
-                                        bra @ brn @ "tools/bench/runtime" path_join let da dn in da dn na nn path_join da dn str_free end
-                                        let own own_n in
-                                            bra @ brn @ "" own own_n is_file? if own own_n else src srcn end base basen flags try-build
-                                            let xa xn ok in xa xn str_free ok not if drop 0 end end
-                                            own own_n str_free
+                                        # (the same program for both; its own copy when it does not know a word of this one)
+                                        bra @ brn @ "" src srcn base basen flags try-build -rot str_free
+                                        dup not if
+                                            bra @ brn @ "tools/bench/runtime" path_join let da dn in da dn na nn path_join da dn str_free end
+                                            let own own_n in
+                                                own own_n is_file? if
+                                                    drop bra @ brn @ "" own own_n base basen flags try-build -rot str_free
+                                                end
+                                                own own_n str_free
+                                            end
                                         end
+                                        not if drop 0 end
                                     end
                                     vs if
                                         br_root @ br_root_n @ ca cn src srcn base basen vflags @ build

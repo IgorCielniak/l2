@@ -262,7 +262,8 @@ word ef-item
                 m mn na nn ef-code
                 if "WordAddr" else "Quot" end tb-append
                 ef-c ')' == if 1 ef-p+! end
-                ret
+                # (a `...` in the brackets is the code's)
+                0 ef-dots! ret
             end
             # (`...`, `n ...` and `n...`)
             a n "..." ef-ends? if n 3 - n! 1

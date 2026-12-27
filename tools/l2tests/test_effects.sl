@@ -240,6 +240,14 @@ word many end
 word gone for drop end end
 word main 1 2 3 3 gone 5 1 some puti many 0 end
 " "5" prints
+    # (what code leaves any number of is the code's, not the word's)
+    "
+[*, n:int | f:(... x:int -> ...)] -> [*]
+word each 2drop end
+[* | w:ptr(... -> ...)] -> [*]
+word run drop end
+word main 1 q( puti ) each &each run 7 puti 0 end
+" "7" prints
     "[*, xs:flat ... | int] -> [*, ...]\nword w end\nword main 0 end\n" "'flat' is no type" says
 end
 

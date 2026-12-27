@@ -4575,7 +4575,7 @@ word wt-leave-copies
         wt_names @ da_len for k in
             wt_names @ k da_get let nm:WtName in
                 nm.from@ if
-                    nm.from@ WtName.block@ b == if nm.block@ let q:WtBlock in 1 q.why! 0 q.why_n! end end
+                    nm.from@ WtName.block@ b == if nm.block@ let q:WtBlock in 1 as ptr q.why! 0 q.why_n! end end
                 end
             end
         end

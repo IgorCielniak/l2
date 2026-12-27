@@ -2131,6 +2131,14 @@ end
 word __ll_either
     let a an b bn in
         a an b bn streq if a an ret end
+        # (of one type: `a|b:TYPE`)
+        a an ':' index_of_byte b bn ':' index_of_byte let i j in
+            i 0 >= j 0 >= and and-if a i + an i - b j + bn j - streq end if
+                i 0 == j 0 == or i j + 24 > or if a i + an i - ret end
+                a i b j streq if a an ret end
+                a i "|" __ll_name2 b bn __ll_name2 ret
+            end
+        end
         # (a type without a name is `:TYPE`)
         bn if b u8@ ':' == if 1 b+! -1 bn+! end end
         "|" a an an if over u8@ ':' == if swap 1 + swap 1 - end end str_cat "|" __ll_cat_on
@@ -2271,14 +2279,38 @@ word __ll_walk_close
     end
 end
 
+# The names of a let without a type have that of the cell they take: bare is 3
+# cells each, the name and which of the let's cells it is.
+[*, w:StackWalk, bare:ptr | cells:int] -> [*]
+word __ll_walk_types
+    let w:StackWalk bare cells in
+        w.st@ 0 <= if ret end
+        w.st@ strlist_len cells - let low in
+            low 0 < if ret end
+            bare da_len 3 / for i in
+                w.st@ low bare i 3 * 2 + da_get + strlist_get let a n in
+                    a n ':' index_of_byte let at in
+                        at 0 >= if a at + n at -
+                        elif a n ".ptr" ends_with? if ":ptr"
+                        elif a n ".len" ends_with? if ":int"
+                        else "" end let ta:str in
+                            ta.len if w.locals@ bare i 3 * da_get as ptr bare i 3 * 1 + da_get ta __ll_name2 strlist_push w.locals! end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 # The names after the let at token i, up to its in: taken off the
 # stack, in scope.
 [*, w:StackWalk, i:int | to:int] -> [* | next:int]
 word __ll_walk_header
     let w:StackWalk i to in
         w BK_LET -1 __ll_walk_open drop
-        0 i 1 +
-        let cells k in
+        0 i 1 + 8 da_new
+        let cells k bare in
             while k to < do
                 w.file@ k _ll_tok_kind LK_COMMENT != if
                     w.file@ k _ll_tok_text
@@ -2286,10 +2318,13 @@ word __ll_walk_header
                         ta tn "in" streq if break end
                         ta tn 58 _ll_cut
                         let na nn in
+                            # (`NAME:TYPE` among the locals is what is known of its type)
+                            nn tn < if w.locals@ ta tn strlist_push w.locals!
+                            else bare na da_push nn da_push cells da_push bare! end
                             w.locals@ na nn strlist_push 1 cells+!
                             # (a str: two cells, its parts named too)
                             nn tn < and-if ta nn + 1 + tn nn - 1 - "str" streq end if
-                                ta tn strlist_push na nn ".ptr" __ll_name2 strlist_push
+                                na nn ".ptr" __ll_name2 strlist_push
                                 na nn ".len" __ll_name2 strlist_push
                                 1 cells+!
                             end
@@ -2299,6 +2334,7 @@ word __ll_walk_header
                 end
                 1 k+!
             end
+            w bare cells __ll_walk_types bare da_free
             w cells __ll_walk_pop
             k 1 +
         end
@@ -2317,9 +2353,13 @@ word __ll_walk_loop
             w BK_FOR w.st@ __ll_st_copy __ll_walk_open drop
             i 2 + to < and-if w.file@ i 2 + "in" _ll_tok_is? end
             let named in
-                named if w.locals@ w.file@ i 1 + _ll_tok_text strlist_push w.locals! end
+                named if
+                    w.locals@
+                    a n is? ["for" | "range"] if w.file@ i 1 + _ll_tok_text ":int" __ll_name2 strlist_push end
+                    w.file@ i 1 + _ll_tok_text strlist_push w.locals!
+                end
                 "foreach da_foreach foreach_gen" a n _ll_word_in? a n ".foreach" ends_with? or if w "x" __ll_walk_push end
-                a n "strlist_foreach" streq if w "addr" __ll_walk_push w "len" __ll_walk_push end
+                a n "strlist_foreach" streq if w "addr:ptr" __ll_walk_push w "len:int" __ll_walk_push end
                 named if i 3 + else i 1 + end
             end
         end
@@ -2374,6 +2414,14 @@ end
 word __ll_walk_named
     let w:StackWalk b:StackBlock k in
         w.file@ k _ll_tok_text 58 _ll_cut let a n in
+            # (the value's type is the name's)
+            b.before@ 0 > and-if b.before@ strlist_len 0 > end if
+                b.before@ dup strlist_len 1 - strlist_get let ia in_ in
+                    ia in_ ':' index_of_byte let at in
+                        at 0 >= if w.locals@ a n ia at + in_ at - __ll_name2 strlist_push w.locals! end
+                    end
+                end
+            end
             w.locals@ a n strlist_push
             b.before@ b.saved@ let was now in was 0 > now 0 > and and-if was strlist_len now strlist_len - 2 == end end if
                 a n ":str" __ll_name2 strlist_push a n ".ptr" __ll_name2 strlist_push a n ".len" __ll_name2 strlist_push
@@ -2413,7 +2461,7 @@ end
 [*, w:StackWalk, i:int | to:int] -> [* | next:int]
 word __ll_walk_is
     let w:StackWalk i to in
-        w w.file@ i 2 + _ll_tok_kind LK_STRING == if 2 else 1 end __ll_walk_pop w "flag" __ll_walk_push
+        w w.file@ i 2 + _ll_tok_kind LK_STRING == if 2 else 1 end __ll_walk_pop w "flag:bool" __ll_walk_push
         i 2 +
         while dup to < and-if w.file@ over _ll_tok_text "]" streq not end do 1 + end
         1 +
@@ -2494,7 +2542,7 @@ word __ll_walk_block
             # (their value stays; the text after ?fail is the message)
             a n "?ret" streq if ret end
             a n "?fail" streq if 1 + ret end
-            a n "loop-index" streq if w 1 __ll_walk_pop w "index" __ll_walk_push ret end
+            a n "loop-index" streq if w 1 __ll_walk_pop w "index:int" __ll_walk_push ret end
             drop 0
         end
     end
@@ -2928,6 +2976,27 @@ word __ll_str_local?
     end
 end
 
+# The local as an item: NAME:TYPE when its type is known (the innermost of that
+# name), else NAME.
+[*, locals:ptr, name:ptr | len:int] -> [*, addr:ptr | len:int]
+word __ll_typed_local
+    let sl a n in
+        sl strlist_len let j in
+            while j 0 > do
+                -1 j+!
+                sl j strlist_get let ea en in
+                    en n > and-if ea n a n streq ea n + u8@ ':' == and end if ea en ret end
+                    # (its own entry: a type stands right beside it)
+                    ea en a n streq and-if j 0 > and-if sl j 1 - strlist_get let pa pn in pn n > and-if pa n a n streq pa n + u8@ ':' == and end not end end end if
+                        a n ret
+                    end
+                end
+            end
+        end
+        a n
+    end
+end
+
 # What stands for an effect's output on the stack: a letter is the cell of the input
 # with that letter, or its type when several have it and they are not alike.
 [*, st:ptr, ins:ptr, item:ptr | item_len:int] -> [*, addr:ptr | len:int]
@@ -2958,15 +3027,15 @@ end
 [*, file:int, i:int, kind:any, text:ptr, text_len:int, stack:ptr | locals:ptr] -> [* | stack:ptr]
 word __ll_step
     let f i kind ta tn st locals in
-        kind LK_STRING == if st "addr" strlist_push "len" strlist_push ret end
-        kind LK_CHAR == if st ta tn strlist_push ret end
-        ta tn _ll_number? if st ta tn strlist_push ret end
+        kind LK_STRING == if st "addr:ptr" strlist_push "len:int" strlist_push ret end
+        kind LK_CHAR == if st ta tn ":int" __ll_name2 strlist_push ret end
+        ta tn _ll_number? if st ta tn ta tn parse_int nip if ":int" elif ta tn "_" contains? ta tn "." contains? not and if ":int" else ":float" end __ll_name2 strlist_push ret end
         locals ta tn strlist_contains? if
             # (a str local: its two cells)
             locals ta tn __ll_str_local? if
                 st ta tn ".ptr" __ll_name2 strlist_push ta tn ".len" __ll_name2 strlist_push ret
             end
-            st ta tn strlist_push ret
+            st locals ta tn __ll_typed_local strlist_push ret
         end
         # (NAME! sets a let local, NAME+! adds to it: its cells taken)
         ta tn ll_local_set for cut in
@@ -2975,7 +3044,7 @@ word __ll_step
                 st ret
             end
         end
-        tn 1 > ta u8@ 38 == and if st ta tn strlist_push ret end
+        tn 1 > ta u8@ 38 == and if st ta tn ":ptr" __ll_name2 strlist_push ret end
         ta tn ll_find
         dup 0 < and-if drop f i ll_field_def 1 end
         let d local in

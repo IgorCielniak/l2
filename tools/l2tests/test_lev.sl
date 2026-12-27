@@ -1258,11 +1258,11 @@ end
 test "an L2 file: the stack at the cursor, K, gd, :check, ]d, :fmt"
     # (the stack after the token at the cursor, as `l2 stack` follows it)
     "p.sl" mistake-prog "5Gww" "12x60" lev last-row "[any any]" assert-str=
-    "p.sl" mistake-prog "5G" "12x60" lev last-row "[a:any 2]" assert-str=
+    "p.sl" mistake-prog "5G" "12x60" lev last-row "[a:any 2:int]" assert-str=
     "p.sl" mistake-prog "10Gw" "12x60" lev last-row "[b:any]" assert-str=
     # (an elif's way starts from the stack the if had)
     "q.sl" "import stdlib.sl\n\n[* | a:any] -> [* | b:any]\nword f\n    dup if 1 elif 2 if 3 end\nend\n"
-    "5Gwwwwww" "12x60" lev last-row "[a:any 3]" assert-str=
+    "5Gwwwwww" "12x60" lev last-row "[a:any 3:int]" assert-str=
     # (outside a word's body: no stack)
     "p.sl" mistake-prog "3G" "12x60" lev last-row "" assert-str=
     # (:set nostack)
@@ -2154,12 +2154,12 @@ end
 
 test "an L2 file: the stack after each line as virtual text (:set stackhints, stackline)"
     "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" ":set stackhints\r" "10x40" lev
-    out " 4     3 dup [3 3]\n 5     + puti []\n 6     0 [0]\n" assert-contains
+    out " 4     3 dup [3:int 3:int]\n 5     + puti []\n 6     0 [0:int]\n" assert-contains
     "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" ":set stackhints stackline\r5G" "10x40" lev
     out " 4     3 dup\n 5     + puti []\n 6     0\n" assert-contains
     "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" "" "10x40" lev out " 4     3 dup\n" assert-contains
     # (as the text changes; dim and italic)
-    "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" ":set stackhints\r4GA 1\e" "10x40" lev out " 4     3 dup 1 [3 3 1]\n 5     + puti [3]\n" assert-contains
+    "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" ":set stackhints\r4GA 1\e" "10x40" lev out " 4     3 dup 1 [3:int 3:int 1:int]\n 5     + puti [3:int]\n" assert-contains
     "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" ":set stackhints\r" 3 14 cell-attr-keys "10x40" lev last-row "2308" assert-str=
 end
 

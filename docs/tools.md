@@ -29,7 +29,7 @@ compiler):
 | `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --core FILE` looks at [one that crashed](#a-program-that-crashed), `l2 db --dap` is the debugger [in an editor](#in-an-editor), `l2 db --order 1:200 FILE` tries [other orders of its threads](#going-back), `l2 db --fail FILE` lets [its system calls fail](#when-a-system-call-fails), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 trace WORD... [-- FILE]` | every call of the words while the program runs: inputs, results, times ([below](#every-call-of-a-word-l2-trace)) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
-| `l2 stack FILE WORD` | the stack after each token of a word |
+| `l2 stack FILE WORD` | the stack after each token of a word: names, and types where they are known |
 | `l2 stack-depth [OPTIONS] [FILE [WORD]]` | how much of its three stacks a program takes ([below](#how-deep-the-stacks-go)) |
 | `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
 | `l2 bisect GOOD [BAD] -- COMMAND` | the commit that broke a command or made a program slower ([below](#the-commit-that-broke-it)) |

@@ -231,7 +231,7 @@ test "hover, definition, references and rename"
     6 reply "error" json_get
     dup "code" json_get json_int -32602 assert=
     "message" json_get json_str "'puti' is defined outside the workspace" assert-contains
-    7 result "stack after `2`: `[n:int 2]`" assert-contains
+    7 result "stack after `2`: `[n:int 2:int]`" assert-contains
 end
 
 test "a global's NAME@, NAME! and NAME+!: hover, definition, references, rename, completion"
@@ -571,7 +571,7 @@ test "symbols, formatting, completion, signature help, folding, tokens and hints
     ",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":20,\"character\":0}}}" str_cat request
     end-session
     # (the stack after each line's last token)
-    10 result "[{\"position\":{\"line\":4,\"character\":7},\"label\":\"[any]\",\"kind\":1,\"paddingLeft\":true},{\"position\":{\"line\":8,\"character\":22},\"label\":\"[]\",\"kind\":1,\"paddingLeft\":true},{\"position\":{\"line\":9,\"character\":5},\"label\":\"[0]\",\"kind\":1,\"paddingLeft\":true}]" assert-str=
+    10 result "[{\"position\":{\"line\":4,\"character\":7},\"label\":\"[any]\",\"kind\":1,\"paddingLeft\":true},{\"position\":{\"line\":8,\"character\":22},\"label\":\"[]\",\"kind\":1,\"paddingLeft\":true},{\"position\":{\"line\":9,\"character\":5},\"label\":\"[0:int]\",\"kind\":1,\"paddingLeft\":true}]" assert-str=
     2 result
     2dup "{\"name\":\"twice\",\"kind\":12," assert-contains
     "{\"name\":\"main\",\"kind\":12," assert-contains
@@ -1107,7 +1107,7 @@ word all two either drop two two either 1 either either end
      7:21  drop    [n:int s.ptr]
      7:26  two     [n:int s.ptr s.ptr]
 " assert-starts-with
-        out "either  [n:int 1]\n" assert-contains
+        out "either  [n:int 1:int]\n" assert-contains
     end
 end
 
@@ -1131,24 +1131,24 @@ end
         code 0 assert=
         out "area [*, w:any | h:any] -> [* | a:any]
       8:5  *      [any]
-      8:7  2      [any 2]
+      8:7  2      [any 2:int]
       8:9  sq     [any n2:any]
      8:12  +      [any]
-      9:5  \"hi\"   [any addr len]
+      9:5  \"hi\"   [any addr:ptr len:int]
      9:10  2drop  [any]
-     10:5  &sq    [any &sq]
+     10:5  &sq    [any &sq:ptr]
      10:9  drop   [any]
-     11:5  1      [any 1]
+     11:5  1      [any 1:int]
      11:7  if     [any]
-    11:10  3      [any 3]
-    11:17  4      [any 4]
+    11:10  3      [any 3:int]
+    11:17  4      [any 4:int]
      12:5  drop   [any]
     12:10  dup    [any any]
     12:14  if     [any]
-    12:17  5      [any 5]
-    12:24  1      [any 1]
+    12:17  5      [any 5:int]
+    12:24  1      [any 1:int]
     12:26  if     [any]
-    12:29  6      [any 6]
+    12:29  6      [any 6:int]
 " assert-str=
         l2lsp-cmd "--stack" cmd_arg pa pn cmd_arg "nope" cmd_arg run
         code 1 assert=
@@ -1220,57 +1220,57 @@ end
 " write-scratch 2drop
     "ways.sl" "loops" stack-of
     out "loops [* | n:int] -> [* | s:int]
-     10:5  0           [n:int 0]
-     10:7  swap        [0 n:int]
-    10:12  for         [0]
-    10:21  i           [0 i]
+     10:5  0           [n:int 0:int]
+     10:7  swap        [0:int n:int]
+    10:12  for         [0:int]
+    10:21  i           [0:int i:int]
     10:23  +           [any]
-     11:5  2           [0|any 2]
-     11:7  for         [0|any]
-    11:16  j           [0|any j]
+     11:5  2           [0:int|any 2:int]
+     11:7  for         [0:int|any]
+    11:16  j           [0:int|any j:int]
     11:18  +           [any]
-     12:5  1           [0|any 1]
-     12:7  3           [0|any 1 3]
-     12:9  range       [0|any]
-    12:20  k           [0|any k]
-    12:22  0           [0|any k 0]
-    12:24  loop-index  [0|any k index]
-    12:35  *           [0|any any]
+     12:5  1           [0:int|any 1:int]
+     12:7  3           [0:int|any 1:int 3:int]
+     12:9  range       [0:int|any]
+    12:20  k           [0:int|any k:int]
+    12:22  0           [0:int|any k:int 0:int]
+    12:24  loop-index  [0:int|any k:int index:int]
+    12:35  *           [0:int|any any]
     12:37  +           [any]
-     13:5  0           [0|any 0]
-    13:13  dup         [0|any 0 0]
-    13:17  LIMIT       [0|any 0 0 LIMIT]
-    13:23  <           [0|any 0 bool]
-    13:25  do          [0|any 0]
-    13:28  1           [0|any 0 1]
-    13:30  +           [0|any any]
-    13:32  dup         [0|any any any]
-    13:36  5           [0|any any any 5]
-    13:38  ==          [0|any any bool]
-    13:41  if          [0|any any]
-     14:5  total!      [0|any]
-    14:12  2           [0|any 2]
+     13:5  0           [0:int|any 0:int]
+    13:13  dup         [0:int|any 0:int 0:int]
+    13:17  LIMIT       [0:int|any 0:int 0:int LIMIT]
+    13:23  <           [0:int|any 0:int bool]
+    13:25  do          [0:int|any 0:int]
+    13:28  1           [0:int|any 0:int 1:int]
+    13:30  +           [0:int|any any]
+    13:32  dup         [0:int|any any any]
+    13:36  5           [0:int|any any any 5:int]
+    13:38  ==          [0:int|any any bool]
+    13:41  if          [0:int|any any]
+     14:5  total!      [0:int|any]
+    14:12  2           [0:int|any 2:int]
     14:14  *           [any]
 " assert-str=
     "ways.sl" "names" stack-of
     out "names [* | n:int] -> [* | s:int]
-     18:5  \"me\"  [n:int addr len]
-    19:15  7     [7]
+     18:5  \"me\"  [n:int addr:ptr len:int]
+    19:15  7     [7:int]
     19:17  drop  []
      20:9  name  [name.ptr name.len]
     20:14  puts  []
-     21:9  n     [n]
-    21:11  0     [n 0]
+     21:9  n     [n:int]
+    21:11  0     [n:int 0:int]
     21:13  <     [bool]
     21:15  if    []
-    21:18  1     [1]
+    21:18  1     [1:int]
     21:20  neg   [any]
-     22:9  n     [n]
-    22:11  1     [n 1]
+     22:9  n     [n:int]
+    22:11  1     [n:int 1:int]
     22:13  -     [any]
     22:15  n!    []
-    22:18  n     [n]
-     24:5  3     [n 3]
+    22:18  n     [n:int]
+     24:5  3     [n:int 3:int]
      24:7  +     [any]
 " assert-str=
     "ways.sl" "area" stack-of
@@ -1281,46 +1281,46 @@ end
     30:29  w     [w]
     30:31  h     [w h]
     30:33  *     [any]
-     32:5  2     [any 2]
+     32:5  2     [any 2:int]
      32:7  *     [any]
 " assert-str=
     "ways.sl" "pick" stack-of
     out "pick [*, a:any | n:int] -> [* | s:int]
-    37:20  1     [a:any 1]
+    37:20  1     [a:any 1:int]
     37:22  +     [any]
-    38:18  9     [a:any n:int 9]
+    38:18  9     [a:any n:int 9:int]
     38:20  >     [a:any bool]
     38:25  drop  []
-    38:30  5     [5]
-     41:5  dup   [any|5|a:any any|5|a:any]
-     41:9  1     [any|5|a:any any|5|a:any 1]
-    41:11  ==    [any|5|a:any bool]
-    41:14  if    [any|5|a:any]
-    41:17  6     [any|5|a:any 6]
-    41:24  dup   [any|5|a:any any|5|a:any]
-    41:28  2     [any|5|a:any any|5|a:any 2]
-    41:30  ==    [any|5|a:any bool]
-    41:33  if    [any|5|a:any]
-    41:36  7     [any|5|a:any 7]
-    41:43  1     [any|5|a:any 1]
-    41:45  exit  [any|5|a:any]
-     42:5  8     [any|5|a:any 6|7 8]
+    38:30  5     [5:int]
+     41:5  dup   [any|5:int|a:any any|5:int|a:any]
+     41:9  1     [any|5:int|a:any any|5:int|a:any 1:int]
+    41:11  ==    [any|5:int|a:any bool]
+    41:14  if    [any|5:int|a:any]
+    41:17  6     [any|5:int|a:any 6:int]
+    41:24  dup   [any|5:int|a:any any|5:int|a:any]
+    41:28  2     [any|5:int|a:any any|5:int|a:any 2:int]
+    41:30  ==    [any|5:int|a:any bool]
+    41:33  if    [any|5:int|a:any]
+    41:36  7     [any|5:int|a:any 7:int]
+    41:43  1     [any|5:int|a:any 1:int]
+    41:45  exit  [any|5:int|a:any]
+     42:5  8     [any|5:int|a:any 6|7:int 8:int]
 " assert-str=
     "ways.sl" "safe" stack-of
     out "safe [* | n:int] -> [* | s:int]
-     46:9  3      [n:int 3]
+     46:9  3      [n:int 3:int]
     46:11  +      [any]
     46:19  2drop  []
-    46:25  0      [0]
-    46:31  1      [any|0 1]
+    46:25  0      [0:int]
+    46:31  1      [any|0:int 1:int]
     46:33  +      [any]
 " assert-str=
     "ways.sl" "uneven" stack-of
     out "uneven [* | n:int] -> [* | s:int]
      50:5  if    []
-     50:8  1     [1]
-    50:10  2     [1 2]
-    50:17  3     [3]
+     50:8  1     [1:int]
+    50:10  2     [1:int 2:int]
+    50:17  3     [3:int]
     50:23  4     [?]
 " assert-str=
 end
@@ -1342,20 +1342,20 @@ word g match [\"a\" s] => s.len [_ s] => s puts 0 end end
     "named.sl" "f" stack-of
     out "f [* | n:int] -> [* | r:int]
      6:23  c     [c]
-     6:25  29    [c 29]
+     6:25  29    [c 29:int]
      6:28  -     [any]
-     7:24  n     [n]
-     7:26  900   [n 900]
+     7:24  n     [n:int]
+     7:26  900   [n:int 900:int]
      7:30  >=    [bool]
-     7:36  n     [n]
-     8:16  3     [3]
+     7:36  n     [n:int]
+     8:16  3     [3:int]
 " assert-str=
     "named.sl" "g" stack-of
     out "g [* | s:str] -> [* | r:int]
     12:25  s.len  [s.len]
     12:40  s      [s.ptr s.len]
     12:42  puts   []
-    12:47  0      [0]
+    12:47  0      [0:int]
 " assert-str=
     begin-session
     "ws/named.sl" "word f\n    match [1 c] => c [_ d:int] => d c end\nend\n" write-scratch 2drop
@@ -1378,16 +1378,16 @@ end
 " write-scratch 2drop
     "short.sl" "five?" stack-of
     out "five? [* | p:ptr] -> [* | r:int]
-      6:9  p     [p]
-     6:11  0     [p 0]
+      6:9  p     [p:ptr]
+     6:11  0     [p:ptr 0:int]
      6:13  !=    [bool]
-     6:23  p     [p]
+     6:23  p     [p:ptr]
      6:25  @     [any]
-     6:27  5     [any 5]
+     6:27  5     [any 5:int]
      6:29  ==    [bool]
      6:36  if    []
-     6:39  7     [7]
-     6:46  8     [8]
+     6:39  7     [7:int]
+     6:46  8     [8:int]
 " assert-str=
 end
 
@@ -1403,13 +1403,13 @@ word on? is? [\"on\" | \"yes\"] end
 " write-scratch 2drop
     "is.sl" "name?" stack-of
     out "name? [* | c:int] -> [* | yes:int]
-     5:14  c     [c]
-     5:16  is?   [flag]
-     5:41  c     [flag c]
+     5:14  c     [c:int]
+     5:16  is?   [flag:bool]
+     5:41  c     [flag:bool c:int]
      5:43  +     [any]
 " assert-str=
     "is.sl" "on?" stack-of
-    out "8:10  is?   [flag]" assert-contains
+    out "8:10  is?   [flag:bool]" assert-contains
 end
 
 test "the words of a struct's fields, and a let name's: hover, definition and completion"

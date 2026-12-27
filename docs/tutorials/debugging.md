@@ -94,21 +94,21 @@ l2 stack stack.sl to-byte
 ```text
 to-byte [* | x:int] -> [* | int]
      10:5  dup   [x:int x:int]
-     10:9  255   [x:int x:int 255]
+     10:9  255   [x:int x:int 255:int]
     10:13  >     [x:int bool]
     10:15  if    [x:int]
     10:18  drop  []
-    10:23  255   [255]
+    10:23  255   [255:int]
      11:5  dup   [255|x:int 255|x:int]
-     11:9  0     [255|x:int 255|x:int 0]
+     11:9  0     [255|x:int 255|x:int 0:int]
     11:11  <     [255|x:int bool]
     11:13  if    [255|x:int]
-    11:16  0     [255|x:int 0]
+    11:16  0     [255|x:int 0:int]
 ```
 
 At the end two cells are left where there should be one. An `else` starts from the stack
 its `if` had, and where two paths meet a cell that differs is written `a|b`; `?` stands
-where the stack is not known.
+where the stack is not known. Behind the `:` is the type, when it is known.
 
 `l2 check FILE` looks for mistakes without building, and is stricter: a value of the wrong
 [kind](kinds.md) and a forgotten error code are errors there. FILE may be a library, without `main`: all

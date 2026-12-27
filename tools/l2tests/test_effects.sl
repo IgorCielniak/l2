@@ -128,6 +128,18 @@ test "a type there is not, of an :asm word nobody calls too"
     "[n:foo:rax -> ]\n:asm w { } ;\nword main 0 end\n" "error[warning-kinds]: 'foo' is no type" says
 end
 
+test "a body that compile-time code sets keeps the effect above the word"
+    "[ -> int]\nword v 1 end\n[ -> int]\nword w 1 end\nword fix \"v\" `1 2` ct-definition-set-body-by-name drop \"w\" `3` ct-definition-set-body-by-name drop end\ncompile-only\ncompile-time fix\nword main v w + end\n"
+    "error[effect-wrong]: 'v' leaves 2 cells, but its effect says 1" says
+    err "'w'" assert-not-contains
+end
+
+test "a word of the library whose callee the program made anew is a warning"
+    "import stdlib.sl\nword nip drop end\nword main 0 end\n" "--no-artifact" compiled
+    code 0 assert=
+    err "error" assert-not-contains
+end
+
 test-each "what is no effect"
     ( "[int int]" "an effect above a word has a `->`" )
     ( "[int -> int -> int]" "a second -> in the effect" )
@@ -195,8 +207,9 @@ end
 
 test "a list at the top level of an eval is no effect"
     "import eval.sl
-word main \"import stdlib.sl\n[ 4 5 6 ] 16 + @ puti\" eval ignore \"[int -> int]\nword up 1 + end\n3 up puti\" eval ignore 0 end
-" "54" prints
+word main \"import stdlib.sl\n[ 4 5 6 ] 16 + @ puti\" eval ignore \"[int -> int]\nword up 1 + end\n3 up puti\" eval ignore
+    \"7 puti\n[ -> int]\nword eight 8 end\n[ 9 ] 8 + @ puti eight puti\" eval ignore 0 end
+" "54798" prints
 end
 
 test "--docs shows the effect above a word, on one line"

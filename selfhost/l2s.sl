@@ -7358,7 +7358,8 @@ word call-sites-of
                 end
                 p LogOp.size + p!
             end
-            pass 1 == opt-nofx @ not and declared and dk and known 0 >= and d dout != and if
+            # (an effect above the word that is wrong is told at it)
+            pass 1 == opt-nofx @ not and declared and dk and known 0 >= and d dout != and e lw-rec Def.effect@ 0 == and if
                 ct-tb-n @
                 "[stack-check] warning: '" tb-append e.name@ e.name_len@ tb-append "' declares " tb-append dout tb-dec
                 " output" tb-append dout plural-s tb-append " but leaves " tb-append d tb-dec e xi-def-tb "\n" tb-append
@@ -17761,6 +17762,8 @@ word top-stop?
     "wrapping" tok= or "takes-format" tok= or "priority" tok= or
     "embed" tok= if find-word 0 == else 0 end or
     type-keyword? or
+    # (the effect of a definition after it, no list)
+    "[" tok= if tok @ first-on-line? if ef-starts? else 0 end else ef-token? end or
     top-eval @ 3 == if
         "private" tok= tok @ first-on-line? and or
         cur-def @ top-entry @ != if
@@ -37251,6 +37254,7 @@ struct BodyText
     field name_len int
     field start ptr
     field end ptr
+    field effect ptr        # the effect above it (0: none)
 end
 
 # The executable helper-elf makes; its code follows.
@@ -45616,7 +45620,7 @@ word sbo-add
         sbo-tab @ 0 == if "sbo-tab" grow-table sbo-tab swap ! end
         sbo-tab @ sbo-n @ BodyText.[]
         let q:BodyText in
-            e.name@ q.name! e.name_len@ q.name_len! a q.start! n q.end!
+            e.name@ q.name! e.name_len@ q.name_len! a q.start! n q.end! e lw-rec Def.effect@ q.effect!
         end
         sbo-n sbo-n @ 1 + !
     end
@@ -45655,7 +45659,9 @@ word sbo-apply
                 sbo-tab @ i BodyText.[]
                 let q:BodyText in
                     q.name@ q.name_len@ e.name@ e.name_len@ s= if
-                        e q.start@ q.end@ ds-note ret
+                        e q.start@ q.end@ ds-note
+                        e lw-rec let r:Def in r.effect@ 0 == if q.effect@ r.effect! end end
+                        ret
                     end
                 end
             end
@@ -57199,7 +57205,8 @@ word rp-doc
                 let f:Effect in
                     f.text@ f.text_len@ ef-one-line out-text "\n" out-text
                     eff if ret end
-                    f.line@ dl!
+                    # (counted from the word: a session's text has the comment typed before)
+                    dl e lw-rec Def.line@ f.line@ - - 1 max dl!
                 end
             else drop end
             ta if ta tn dl rp-doc-lines else list-make end

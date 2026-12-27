@@ -904,6 +904,18 @@ warning: stack effect: word 'c' has the comment [1 in] -> [1 out] (net +0) but i
     end
 end
 
+test "a wrong effect above a word is told of the last body"
+    "\"a\" named \"dup\" ct-def-replace \"b\" named \"1 +\" ct-def-replace"
+    "[any -> any]\nword a 1 + end\n[any -> any]\nword b dup end\nword main 1 a b drop drop 0 end\n" replacing
+    let s sn in
+        "p" s sn "--check" build
+        code 1 assert=
+        err "error[effect-wrong]: 'a' leaves 2 cells, but its effect says 1" assert-contains
+        err "'b'" assert-not-contains
+        err "1 error(s) emitted" assert-contains
+    end
+end
+
 test-each "errors in a new body are at the word"
     ( "1 nosuch" "unknown word 'nosuch'" ) ( "1 if" "unclosed definition" ) ( "1 end" "unexpected 'end'" )
     ( "[ 1" "unclosed '['" )

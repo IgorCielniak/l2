@@ -3975,7 +3975,8 @@ word kw-checkpoint? 16 + @ dup 12 >= swap 15 <= and end
 # The effect written above a word is wrong: an error.
 word kw-wrong?
     let w:KindWarning in
-        w.what@ dup 0 == swap 11 == or if w.entry@ lw-rec Def.effect@ 0 != else 0 end
+        # (in the standard library a warning, as ef-wrong's)
+        w.what@ dup 0 == swap 11 == or if w.entry@ lw-rec let r:Def in r.effect@ if r.file@ own-file? else 0 end end else 0 end
     end
 end
 

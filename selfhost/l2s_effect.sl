@@ -440,12 +440,23 @@ word ef-form
 end
 
 #rp-past-effect [*, text:ptr | n:int] -> [*, text:ptr | n:int]
-# An input of the REPL without the effect above its word.
+# An input of the REPL without the effect above its word (and the comments between).
 word rp-past-effect
     2dup rp-trim
     let a n t m in
         m if t c@ '[' == else 0 end if
-            t m ef-form nip if a n + ef-p @ - ef-p @ swap ret end
+            t m ef-form nip if
+                ef-p @ a n + over -
+                let p left in
+                    begin
+                        p left rp-trim m! t!
+                        m if t c@ '#' == else 0 end not if p left ret end
+                        t m '\n' index_of_byte
+                        dup 0 < if drop "" ret end
+                        1 + t + p! a n + p - left!
+                    again
+                end
+            end
         end
         a n
     end
@@ -714,15 +725,19 @@ word ef-place
 end
 
 #ef-wrong [*, entry:Entry, message | n] -> [*]
-# An error at the effect above the word: its code does something else.
+# An error at the effect above the word: its code does something else.  In the
+# standard library a warning: the program gave a word it calls another effect.
 word ef-wrong
     let e:Entry m mn in
         e lw-rec
         let r:Def in
             r.file@ quiet-file? if ret end
-            "error" "effect-wrong" m mn r.effect@ ef-place dg-render
+            r.file@ own-file? opt-werror @ or let own in
+                own if "error" else "warning" end "effect-wrong" m mn r.effect@ ef-place dg-render
+                # (as a warning of --Werror: a program.checked handler may still change the body)
+                own if chk-errs else dg-warns end dup @ 1 + !
+            end
         end
-        dg-errs dg-errs @ 1 + !
     end
 end
 

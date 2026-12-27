@@ -565,6 +565,22 @@ compose qcall
     out "<6> 3 5 9 9 3 4\n" assert-contains
 end
 
+test "an effect above a word typed at the prompt, and its comment"
+    "# Six times it.
+[n:int -> m:int]
+word sixfold 6 * end
+:doc sixfold
+[n:int -> m:int]
+# Seven times it.
+word sevenfold 7 * end
+:effect sevenfold
+6 sevenfold puti cr
+" piped
+    out "l2> [n:int -> m:int]\nSix times it.\nl2> " assert-contains
+    out "l2> [n:int -> m:int]\nl2> 42\n" assert-contains
+    err "error" assert-not-contains
+end
+
 test "the prompt's :asm is a definition when it has a body; a line starting with a macro"
     ":asm twice { mov rax, [r12]
  add rax, rax

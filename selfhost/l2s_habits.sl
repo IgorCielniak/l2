@@ -554,21 +554,20 @@ word hab-word-access
                 1 ret
             end
         end
-        a n 0 line col hab-access fix-guess!
+        a n line col hab-access fix-guess!
         1
     end
 end
 
-#hab-access [*, a:ptr, n:int, kind:int, line:int | col:int] -> [*]
-# NAME@, NAME! or NAME+! where NAME is known (kind 2 a let name, 3 a with name, 0 a
-# word): what to write.
+#hab-access [*, a:ptr, n:int, line:int | col:int] -> [*]
+# NAME@, NAME! or NAME+! where NAME is known (NAME@ of a let name, any of a with
+# name or a word): what to write.
 word hab-access
-    let a n k line col in
+    let a n line col in
         a n hab-base ct-tb-n @ let b s in
             a b tb-append
             a n + 1 - c@ '@' == if " @" tb-append
             elif n b - 1 == if " swap !" tb-append
-            elif k 2 == if " + " tb-append a b tb-append '!' tb-byte
             else " swap +!" tb-append end
             s tb-take str-text let r rn in
                 "" r rn line col a n cp-count hab-tell drop
@@ -625,7 +624,7 @@ word hab-help
         a n line col hab-old-tell if 1 ret end
         a n hab-find let h:HabitNote in
             h if
-                h.kind@ 1 == if h line hab-for-tell else a n h.kind@ line col hab-access end
+                h.kind@ 1 == if h line hab-for-tell else a n line col hab-access end
                 1 ret
             end
         end

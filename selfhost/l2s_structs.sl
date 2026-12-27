@@ -477,6 +477,7 @@ inline word SW-ELEM-SET 9 end   # S.f![]
 inline word SW-NTH 10 end       # S.[]
 inline word SW-GLOBAL 11 end    # a global's NAME@
 inline word SW-ROOM 12 end      # S.size_for
+inline word SW-ADD 13 end       # p.f+! of a let name: p.f@, an add, p.f!
 
 #sw-ends? [*, addr:ptr, n:int, end:ptr | end_n:int] -> [* | flag:flag]
 # The text is longer than the end and ends with it.
@@ -876,8 +877,9 @@ word sf-first?
 end
 
 #lf-name [*, dot | struct] -> [*, addr:ptr, n:int | op:int]
-# The struct's word the token stands for: its name and its form.  An error
-# when the struct has none, unless the token is a word (op 0).
+# The struct's word the token stands for: its name and its form (of p.x+!
+# the name of its p.x!, and SW-ADD).  An error when the struct has none,
+# unless the token is a word (op 0).
 word lf-name
     let d s in
         ct-tb-n @
@@ -885,8 +887,13 @@ word lf-name
         tb-take str-text
         let a n in
             a n sw-read if a n sw-op @ ret end
+            local-add? if
+                a n + 2 - '!' c!
+                a n 1 - sw-read if a n 1 - SW-ADD ret end
+                a n + 2 - '+' c!
+            end
             find-word if a n 0 ret end
-            tok @ tok-len @ sw-split
+            local-add? if tok-len @ 2 - SW-SET else tok @ tok-len @ sw-split end
             let m op in
                 # (a library's word for the elements of a field that is no array)
                 op SW-ELEM == op SW-ELEM-GET == or if a n find-name if sw-f 0 ! a n op ret end end
@@ -929,6 +936,22 @@ word sw-pair-args
     end
 end
 
+#lf-add-names [*, addr:ptr | n:int] -> [*, get:ptr, n:int, set:ptr | n:int]
+# The names of the words that read and write the field S.f! names.
+word lf-add-names
+    let a n in
+        ct-tb-n @ a n 1 - tb-append '@' tb-byte tb-take str-text a n
+    end
+end
+
+#lf-two-cells [*] -> [*]
+# p.f+! of a field of two cells: an error.
+word lf-two-cells
+    sw-f @ dup if FieldRec.access@ 9 == end if
+        "[parser-let-invalid] a field of two cells takes no NAME+!: set it with its NAME!" fail-tok
+    end
+end
+
 #let-field [*] -> [* | flag:flag]
 # The token is a field's word on a let name (p.x@, v p.x!, i p.tags@[]):
 # compiled as the name and the struct's word (else 0, nothing done).
@@ -939,24 +962,45 @@ word let-field
         d s lf-name
         let a n op in
             op 0 == if 0 ret end
-            op SW-SIZE >= op SW-COUNT <= and not if
-                tok @ d locals nlocals @ find-in 0 let-access
-                op SW-SET >= sw-f @ dup if FieldRec.access@ 9 == end and if &let-call op sw-pair-args
-                elif op SW-ELEM-SET == if "-rot" let-call elif op SW-SET == op SW-ELEM >= or if "swap" let-call end
+            op SW-ADD == if
+                lf-two-cells
+                a n lf-add-names let ga gn sa sn in
+                    let-add-lit let v taken in
+                        d ga gn SW-GET let-field-word
+                        taken if v let-add-lit-put end
+                        let-plus
+                        d sa sn SW-SET let-field-word
+                    end
+                end
+                1 ret
             end
-            a n find-name
-            let e in
-                e if e Entry.kind@ dup 1 == swap 4 >= or else 0 end not if 3 a n lg-op end
-                e if e call-entry 1 ret end
-            end
-            a n sw-read drop ft-struct
-            tok @ tok-len @
-            tok a ! tok-len n !
-            add-ref-plain
-            tok-len swap ! tok swap !
-            rc-st? if 7 a n rc-name rc-put else "    call " type a n put-name nl end
+            d a n op let-field-word
             1
         end
+    end
+end
+
+#let-field-word [*, dot:int, addr:ptr, n:int | op:int] -> [*]
+# The name before the token's dot and the struct's word of that name and
+# form.
+word let-field-word
+    let d a n op in
+        op SW-SIZE >= op SW-COUNT <= and not if
+            tok @ d locals nlocals @ find-in 0 let-access
+            op SW-SET >= sw-f @ dup if FieldRec.access@ 9 == end and if &let-call op sw-pair-args
+            elif op SW-ELEM-SET == if "-rot" let-call elif op SW-SET == op SW-ELEM >= or if "swap" let-call end
+        end
+        a n find-name
+        let e in
+            e if e Entry.kind@ dup 1 == swap 4 >= or else 0 end not if 3 a n lg-op end
+            e if e call-entry ret end
+        end
+        a n sw-read drop ft-struct
+        tok @ tok-len @
+        tok a ! tok-len n !
+        add-ref-plain
+        tok-len swap ! tok swap !
+        rc-st? if 7 a n rc-name rc-put else "    call " type a n put-name nl end
     end
 end
 
@@ -981,23 +1025,40 @@ word ct-let-field
         d s lf-name
         let a n op in
             op 0 == if 0 ret end
-            op SW-SIZE >= op SW-COUNT <= and not if
-                tok-len @ tok-len d ! ct-find-local 0 ct-let-access tok-len swap !
-                op SW-SET >= sw-f @ dup if FieldRec.access@ 9 == end and if &ct-let-call op sw-pair-args
-                elif op SW-ELEM-SET == if "-rot" ct-let-call elif op SW-SET == op SW-ELEM >= or if "swap" ct-let-call end
-            end
-            a n find-name
-            let e in
-                tok @ tok-len @
-                tok a ! tok-len n !
-                e if e pv-cop-ref e ct-word-ref else
-                    a n pv-cop-add
-                    a n sw-ask
-                    26 a n ct-str cg-op
+            op SW-ADD == if
+                lf-two-cells
+                a n lf-add-names let ga gn sa sn in
+                    d ga gn SW-GET ct-let-field-word
+                    ct-let-plus
+                    d sa sn SW-SET ct-let-field-word
                 end
-                tok-len swap ! tok swap !
+                1 ret
             end
+            d a n op ct-let-field-word
             1
+        end
+    end
+end
+
+#ct-let-field-word [*, dot:int, addr:ptr, n:int | op:int] -> [*]
+# As let-field-word, in compile-time code.
+word ct-let-field-word
+    let d a n op in
+        op SW-SIZE >= op SW-COUNT <= and not if
+            tok-len @ tok-len d ! ct-find-local 0 ct-let-access tok-len swap !
+            op SW-SET >= sw-f @ dup if FieldRec.access@ 9 == end and if &ct-let-call op sw-pair-args
+            elif op SW-ELEM-SET == if "-rot" ct-let-call elif op SW-SET == op SW-ELEM >= or if "swap" ct-let-call end
+        end
+        a n find-name
+        let e in
+            tok @ tok-len @
+            tok a ! tok-len n !
+            e if e pv-cop-ref e ct-word-ref else
+                a n pv-cop-add
+                a n sw-ask
+                26 a n ct-str cg-op
+            end
+            tok-len swap ! tok swap !
         end
     end
 end

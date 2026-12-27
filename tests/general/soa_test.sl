@@ -133,6 +133,9 @@ word by_name
             i s.v@ v4f_sum f>str write_buf " " write_buf i 1 s.vs@[] v4i_sum show
             i s.mid.addr Mid.in.a@ show i 1 s.mid.ar[] i32@ puti cr
         end
+        # (added to: the index on top)
+        5 1 s.b1+! 0.25 1 s.f+! -1 1 s.mid.in.a+! 0.5 1 s.mid.in.b! 1.5 1 s.mid.in.b+!
+        1 s.b1@ show 1 s.f@ f>str write_buf " " write_buf 1 s.mid.in.a@ show 1 s.mid.in.b@ f>str write_buf cr
         s.f.column swap s.f.data == show show s.f.size puti cr
         s Alls.free
     end

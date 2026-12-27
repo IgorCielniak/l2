@@ -1457,13 +1457,14 @@ end
 word _mc_unhook 0 _mc_hook! end
 
 #_mc_init [*] -> [*]
-# The page table, and the hook core.sl's accesses call (the first block).
+# The page table, and the hook core.sl's accesses call (the first block; one that
+# C's malloc makes: _mc_c_rehook sets it, after the lock is given back).
 word _mc_init
     _mc_st 136 + @ if ret end
     _mc_st 136 + 1 !
     65536 8 * map_alloc _mc_st 104 + swap !
     _mc_sys_init
-    &_mc_access _mc_hook!
+    _mc_c? not if &_mc_access _mc_hook! end
 end
 elsedef
 #_mc_init [*] -> [*]

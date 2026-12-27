@@ -2731,8 +2731,7 @@ end
 # lock ends with this process.)
 [* | c:Case] -> [*]
 word tmp-lock
-    c-src slurp not if 2drop ret end
-    let a n in
+    c-src slurp drop let a n in
         a n "\"/tmp/" contains? if
             "/tmp/l2test-files.lock" 0x80241 438 open_file
             dup 0 >= if 2 syscall.flock drop else drop end

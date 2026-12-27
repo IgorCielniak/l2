@@ -49,6 +49,14 @@ const PT_SETREGSET 0x4205
 
 const NEW_THREAD -1             # among an event's memory: the thread that clone made (as rt-new-add has it)
 
+# What a thread waits for, or a word orders
+const WT_MUTEX 'm'
+const WT_RW 'r'
+const WT_COND 'c'
+const WT_SEM 's'
+const WT_END 'e'                # the end of a thread
+const WT_FUTEX 'f'              # none of those: a futex
+
 # A thread
 struct Rt
     field num 8                 # its number (thread N)
@@ -69,6 +77,9 @@ struct Rt
     field rank 8                # with a seed: the one with the highest goes on
     field held 8                # ... how many locks it has (as its places say),
     field last 8                # ... 1: the others go on as long as they can
+    field did 8                 # what the word of the C library that it called last orders (WT_...), and
+    field arg 8                 # that word's arguments
+    field arg2 8
 end
 
 global g_rt                     # the program's threads (a dyn_arr of Rt; 0: it has had only one)
@@ -93,8 +104,8 @@ global g_rt_rate                # another thread goes on once in so many times
 global g_rt_ranked              # 1: it is the one with the highest rank, 0: any
 global g_rt_low                 # the lowest rank
 
-global g_rt_locks               # the places that take a lock, and those that give one back (two dyn_arrs)
-global g_rt_unlocks
+global g_rt_words               # what the places are of: WORD_CELLS each, the address, the sign (see
+                                # RT_WORDS), what it orders (WT_...), where its argument is (ARG_...)
 global g_rt_nested              # 1: a thread that takes a second lock is often made to wait before it
 global g_rt_known               # rt-places was called
 global g_rt_on                  # the place the thread that runs stands at, already counted (or not to be)
@@ -491,7 +502,8 @@ end
 # about to.
 word rt-dead-say
     W_ENTER 0 rec-way
-    "Deadlock: every thread waits for another one (threads shows where)" say
+    "Deadlock: every thread waits for another one" say
+    0 g_hide! wt-tell
     "deadlock" reason Stop.signal
 end
 
@@ -669,22 +681,33 @@ end
 # a write alone is as any other.)
 
 const BP_PLACE -2
-# (+: it takes a lock, -: it gives one back)
-const RT_WORDS "+__mutex_lock .__mutex_trylock -mutex_unlock .__cond_wait .cond_signal .cond_broadcast .__sem_wait .sem_post .sem_trywait +rw_read_lock +rw_write_lock -rw_read_unlock -rw_write_unlock"
-const RT_C_WORDS "+pthread_mutex_lock .pthread_mutex_trylock +pthread_mutex_timedlock +pthread_mutex_clocklock -pthread_mutex_unlock +pthread_rwlock_rdlock +pthread_rwlock_wrlock .pthread_rwlock_tryrdlock .pthread_rwlock_trywrlock +pthread_rwlock_timedrdlock +pthread_rwlock_timedwrlock -pthread_rwlock_unlock .pthread_cond_wait .pthread_cond_timedwait .pthread_cond_signal .pthread_cond_broadcast +pthread_spin_lock .pthread_spin_trylock -pthread_spin_unlock .sem_wait .sem_trywait .sem_timedwait .sem_post +mtx_lock .mtx_trylock +mtx_timedlock -mtx_unlock .cnd_wait .cnd_timedwait .cnd_signal .cnd_broadcast"
+const WORD_CELLS 4
+const ARG_RDI 0
+const ARG_TOP 1                 # on the data stack
+const ARG_NONE 2                # it is not known
+const ARG_C 3                   # rdi and rsi, of a word of the C library
+# (+: it takes a lock, -: it gives one back, ?: it takes it when it is free)
+const RT_WORDS "+__mutex_lock ?__mutex_trylock -mutex_unlock .__cond_wait .cond_signal .cond_broadcast .__sem_wait .sem_post .sem_trywait +rw_read_lock +rw_write_lock -rw_read_unlock -rw_write_unlock"
+const RT_C_WORDS "+pthread_mutex_lock ?pthread_mutex_trylock +pthread_mutex_timedlock +pthread_mutex_clocklock -pthread_mutex_unlock +pthread_rwlock_rdlock +pthread_rwlock_wrlock .pthread_rwlock_tryrdlock .pthread_rwlock_trywrlock +pthread_rwlock_timedrdlock +pthread_rwlock_timedwrlock -pthread_rwlock_unlock .pthread_cond_wait .pthread_cond_timedwait .pthread_cond_signal .pthread_cond_broadcast +pthread_spin_lock .pthread_spin_trylock -pthread_spin_unlock .sem_wait .sem_trywait .sem_timedwait .sem_post +mtx_lock ?mtx_trylock +mtx_timedlock -mtx_unlock .cnd_wait .cnd_timedwait .cnd_signal .cnd_broadcast"
 
 #rt-places [*] -> [*]
 # The places found (once in a recording, when the libraries are there).
 word rt-places
     g_rt_order @ not g_rt_known @ or if ret end
-    1 g_rt_known! 8 da_new g_rt_locks! 8 da_new g_rt_unlocks!
+    1 g_rt_known! 64 da_new g_rt_words!
     RT_WORDS split_ws RT_C_WORDS split_ws
     let ours cs in
         g_syms @ da_len for k in
             g_names @ k strlist_get rt-plain
             let a n in
-                a n ours rt-one-of dup if else drop a n cs rt-one-of end
-                let how in how if g_elf @ g_syms @ k da_get elf_sym_value how rt-place-add end end
+                a n ours rt-one-of a n cs rt-one-of g_syms @ k da_get
+                let how c s in
+                    g_elf @ s elf_sym_value
+                    let at in
+                        how if at how a n rt-what g_elf @ s elf_sym_name rt-arg rt-place-add
+                        elif c if at c a n rt-what a n rt-c-arg rt-place-add end
+                    end
+                end
             end
         end
         rt-places-atomic
@@ -706,13 +729,41 @@ word rt-one-of
     end
 end
 
-#rt-place-add [*, address | how] -> [*]
+#rt-what [*, name | len] -> [* | what]
+# What the word orders.
+word rt-what
+    let a n in
+        a n "cond" index_of 0 >= a n "cnd" index_of 0 >= or if WT_COND ret end
+        a n "sem" index_of 0 >= if WT_SEM ret end
+        a n "rw" index_of 0 >= if WT_RW ret end
+        WT_MUTEX
+    end
+end
+
+#rt-arg [*, symbol | len] -> [* | where]
+# Where a word of threads.sl has its argument: a symbol "w_..." takes it from the data
+# stack, "wr_..." has it in registers, an :asm word's only one in rdi.
+word rt-arg
+    let a n in
+        a n "w_" starts_with? if ARG_TOP
+        elif a n "wr_rw" starts_with? if ARG_NONE
+        else ARG_RDI end
+    end
+end
+
+#rt-c-arg [*, name | len] -> [* | where]
+# The same of a C word.  (Whether a lock was got in time is not known: not noted.)
+word rt-c-arg
+    let a n in a n "timedlock" index_of 0 >= a n "timedrdlock" index_of 0 >= or a n "timedwrlock" index_of 0 >= or a n "clocklock" index_of 0 >= or end
+    if ARG_NONE else ARG_C end
+end
+
+#rt-place-add [*, address, how, what | arg] -> [*]
 word rt-place-add
-    let a how in
+    let a how what arg in
         a rt-place-at 0 >= if ret end
         a BP_PLACE 0 bp-add
-        how '+' == if g_rt_locks @ a da_push g_rt_locks! end
-        how '-' == if g_rt_unlocks @ a da_push g_rt_unlocks! end
+        g_rt_words @ a da_push how da_push what da_push arg da_push g_rt_words!
     end
 end
 
@@ -741,7 +792,10 @@ word rt-places-atomic
                         g_text_lo @ i +
                         let a in
                             a sym-find let k in k 0 < if 1 else g_elf @ g_syms @ k da_get elf_sym_value rt-place-at 0 < end end
-                            if a '.' rt-place-add end
+                            if
+                                # (the 32-bit one is mutex_trylock's)
+                                a p 1 + c@ 0x48 != x 0x0fb10f == and if '?' else '.' end WT_MUTEX ARG_RDI rt-place-add
+                            end
                         end
                     end
                 end
@@ -791,7 +845,9 @@ word rt-places-in
         e elf_sym_count for i in
             e i elf_sym_value
             let v in
-                v if e i elf_sym_name names rt-one-of let how in how if base v + how rt-place-add end end end
+                v if e i elf_sym_name names rt-one-of let how in
+                    how if base v + how e i elf_sym_name rt-what e i elf_sym_name rt-c-arg rt-place-add end
+                end end
             end
         end
     end
@@ -801,7 +857,7 @@ end
 # The recording is over.
 word rt-places-off
     g_rt_known @ not if ret end
-    0 g_rt_known! 0 g_rt_on! g_rt_locks @ da_free g_rt_unlocks @ da_free
+    0 g_rt_known! 0 g_rt_on! g_rt_words @ da_free wt-forget
     BP_PLACE bps-drop drop
 end
 
@@ -845,7 +901,7 @@ word rt-place
     let o in
         o not if -1 ret end
         rt-now rt-keep
-        rt-now let t:Rt in t.held@ 1 > g_rt_nested @ and g_rt_locks @ rip swap rt-in? and if 1 t.last! end end
+        rt-now let t:Rt in t.held@ 1 > g_rt_nested @ and rip rt-how '+' == and if 1 t.last! end end
         o g_rt_cur @ SW_PLACE rip rt-place-at bp-hide 8 shl bor rip rt-to-at
         dup -1 == if rc-copy-now? if 0 rc-copy end end
     end
@@ -858,16 +914,48 @@ end
 word rt-place-rate
     g_rt_rate @ rip rt-now
     let rate a t:Rt in
-        a g_rt_locks @ rt-in? if
-            t.held@ g_rt_nested @ and if 2 rate! end
-            t.held@ 1 + t.held!
-        elif a g_rt_unlocks @ rt-in? if t.held@ 1 - 0 max t.held! end
+        a rt-how
+        let how in
+            how '+' == if
+                t.held@ g_rt_nested @ and if 2 rate! end
+                t.held@ 1 + t.held!
+                a rt-lock let m what in m if m what a wt-took end end
+            elif how '-' == if t.held@ 1 - 0 max t.held! a rt-lock drop let m in m if m wt-gave end end end
+        end
+        a rt-word let k in
+            k 3 + g_rt_words @ swap da_get ARG_C == if g_rt_words @ k 2 + da_get t.did! R_RDI reg t.arg! R_RSI reg t.arg2! end
+        end
         rate
     end
 end
 
-#rt-in? [*, x | da] -> [* | flag]
-word rt-in? let x l in l da_len for i in l i da_get x == if 1 ret end end 0 end end
+#rt-word [* | address] -> [* | k]
+# Where the place is in g_rt_words.
+word rt-word
+    let a in g_rt_words @ da_len WORD_CELLS / for i in g_rt_words @ i WORD_CELLS * da_get a == if i WORD_CELLS * ret end end 0 end
+end
+
+#rt-how [* | address] -> [* | sign]
+word rt-how rt-word 1 + g_rt_words @ swap da_get end
+
+#rt-lock [* | address] -> [*, lock | what]
+# The argument of the word whose place this is, the thread being there (0: it is
+# not known).
+word rt-lock
+    rt-word
+    let k in
+        g_rt_words @ k 3 + da_get
+        let arg in arg ARG_NONE == if 0 elif arg ARG_TOP == if R_R12 reg peek else R_RDI reg end end
+        g_rt_words @ k 2 + da_get
+    end
+end
+
+#rt-tries [*] -> [* | lock]
+# The thread is about to take the lock if it is free, and it is (else 0).
+word rt-tries
+    rip rt-how '?' != if 0 ret end
+    rip rt-lock drop let m in m if m 4 mem-load drop if 0 else m end else 0 end end
+end
 
 #rt-pass [*] -> [* | status]
 # The instruction of the place run, without the int3 (-1), or what the thread
@@ -875,8 +963,8 @@ word rt-in? let x l in l da_len for i in l i da_get x == if 1 ret end end 0 end 
 word rt-pass
     rip g_rc_here @ != rec-ways @ da_len and if rip rec-at end
     rip dup rt-place-at 4 * 2 + g_bps @ swap da_get
-    over peek
-    let a b with3 in
+    over peek rt-tries
+    let a b with3 m in
         b 0 >= if a with3 -256 band b bor poke end
         begin
             PT_SINGLESTEP 0 rc-resume rc-raw
@@ -888,6 +976,7 @@ word rt-pass
             rip a != if break end
         again
         b 0 >= if a with3 poke end
+        m if m WT_MUTEX a wt-took end
         0 g_rt_on! 0 g_rc_exit! -1
     end
 end
@@ -1429,26 +1518,24 @@ end
 #rt-threads [*] -> [* | said]
 # threads, of a program recorded.
 word rt-threads
-    rt-set g_hide @
-    let s n hide in
-        s not if 0 ret end
-        216 alloc
-        let save in
-            save g_regs @ 216 memcpy 2drop
-            s da_len for i in
-                s i da_get
-                let t:Rt in
-                    t.num@ n == if "* " else "  " end put
-                    t.num@ say-int "  " put t.tid@ say-int "  " put
-                    t.num@ n == if hide else g_regs @ t.regs@ 216 memcpy 2drop 0 end g_hide!
-                    t rt-tops
-                    rip g_hide @ show-frame
-                    g_regs @ save 216 memcpy 2drop
-                end
-            end
-            save 216 free
+    g_wt_look @ wt-look-off
+    let look in
+        rt-set drop
+        let s in
+            s not if 0 ret end
+            &rt-thread-say wt-each
+            look if s look rts-find wt-look-at end
         end
-        0 g_rt_viewed! rt-view hide g_hide!
-        1
+    end
+    1
+end
+
+#rt-thread-say [* | rt] -> [*]
+# The thread's line, its registers in g_regs.
+word rt-thread-say
+    let t:Rt in
+        rt-set nip t.num@ == if "* " else "  " end put
+        t.num@ say-int "  " put t.tid@ say-int "  " put
+        rip g_hide @ frame-put wt-from "" say
     end
 end

@@ -1101,8 +1101,9 @@ past what they were, and nothing is written or printed a second time. That has i
 **Several threads.** While recording, one thread runs at a time and the order is part of the
 recording, so the past has the same one each time. Another thread goes on where one waits (for
 a lock, a queue, data, a time), ends, or had its share of the time. `threads` lists them, now
-or in the past, with where each one is; the locals and the stack are those of the thread that
-runs. `rstep` and the others stay in that thread, over what the rest did meanwhile, and
+or in the past, with where each one is and the line of your own files that led there. `thread N`
+shows another one where it stands: its stack, locals and registers, until the program is to go on,
+which the thread that runs does. `rstep` and the others stay in that thread, over what the rest did meanwhile, and
 `last-write` finds the write of any of them, which is what one wants to know when two threads
 get in each other's way:
 
@@ -1116,27 +1117,44 @@ total is written here
 **Other orders.** Many errors of programs with threads need one certain order, which comes once
 in a thousand runs. `record order SEED` lets a random number say which thread goes on, asked
 before and after each system call and before each lock, unlock and atomic change, so such an order
-comes much sooner. `record order SEED:N`
-makes `run` try N seeds, one after the other, until one does not end with exit code 0: a crash,
-another exit code, a breakpoint, or a deadlock. That run is recorded and one can go back in it.
-Here thread 2 looked at `ready`, then thread 1 set it and woke nobody, then thread 2 went to
+comes much sooner. `record order SEED:N` makes `run` try N seeds, one after the other, until one
+does not end with exit code 0: a crash, another exit code, a breakpoint, or a deadlock. That run is
+recorded and one can go back in it. Two threads that take two locks in two orders:
+
+```
+(l2db) record order 1:200
+Recording starts when the program does
+(l2db) run
+Deadlock: every thread waits for another one
+  thread 1 waits at dl.sl:11 (main) for the end of thread 2
+  thread 2 waits at dl.sl:6 (one) for the mutex B, which thread 3 holds since dl.sl:7 (two)
+  thread 3 waits at dl.sl:7 (two) for the mutex A, which thread 2 holds since dl.sl:6 (one)
+Order 1 stops here (1 tried); run takes it again
+```
+
+A lock has the name of the global that holds its address (`forks@ + 16` for one in a block of
+them). Who holds it is known with `record order` only, not with `record` alone, and from the start
+of the first thread on.
+
+Going back shows how it came to that. Here thread 2 looked at `ready`, then thread 1 set it and woke nobody, then thread 2 went to
 sleep for good (300 plain runs of the program went well):
 
 ```
 (l2db) record order 1:200
 Recording starts when the program does
 (l2db) run
-Deadlock: every thread waits for another one (threads shows where)
-Order 22 stops here (22 tried); run takes it again
-[thread 2] syscall6 at stdlib/linux.sl:145
-145         syscall
+Deadlock: every thread waits for another one
+  thread 1 waits at wake.sl:20 (main) for the end of thread 2
+  thread 2 waits at wake.sl:11 (waiter) for the futex bell
+Order 11 stops here (11 tried); run takes it again
+threads.sl:__thread_wait
 (l2db) last-write ready
 ready is written here
-(past 2) [thread 1] main at wake.sl:18
+(past 2) main at wake.sl:18
 18          1 ready!
 (l2db) threads
 * 1  48213  main at wake.sl:18
-  2  48219  syscall6 at stdlib/linux.sl:145
+  2  48219  syscall6 at stdlib/linux.sl:145, called at wake.sl:11 (waiter)
 ```
 
 - The same seed gives the same order each time, unless the program waits for something from

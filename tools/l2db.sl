@@ -246,6 +246,7 @@ global g_intfd
 global g_steps                  # instructions stepped (the input is looked at now and then)
 global g_moves                  # another number each time the program went on
 global g_ctl_stop               # the program was asked to stop,
+global g_ctl_asks               # how often it was,
 global g_ctl_pause              # to stop it (not only for the commands that wait)
 global g_ran                    # the command ran the program
 global g_why                    # why it stopped (address, length)
@@ -334,9 +335,11 @@ struct Thr
     field pend int              # what waitpid said of it, not handled yet (-1: nothing)
     field at int                # where it was stopped for the user (0: it went on)
     field held int              # a stop signal holds it (SIGSTOP, Ctrl-Z)
+    field asked int             # the last stop asked for that it was told of (g_ctl_asks)
 end
 
 import ./l2db_record.sl
+import ./l2db_waits.sl
 import ./l2db_trace.sl
 import ./l2db_core.sl
 import ./l2db_dap.sl
@@ -362,7 +365,7 @@ word thr-new
     Thr.size halloc
     let id t:Thr in
         id t.tid! 1 g_thr_n+! g_thr_n @ t.num!
-        0 t.run! 0 t.sig! -1 t.pend! 0 t.at! 0 t.held!
+        0 t.run! 0 t.sig! -1 t.pend! 0 t.at! 0 t.held! 0 t.asked!
         g_thrs @ t da_push g_thrs!
         g_dap @ if "started" t.num@ dap-thread-event end
         t
@@ -413,6 +416,16 @@ word in-call?
     R_ORIG reg 0 >= R_RAX reg -516 >= and R_RAX reg -512 <= and
 end
 
+#thr-ask [* | thr] -> [*]
+# The thread is told of the stop asked for (ctl-ask-stop), if it was not yet.
+word thr-ask
+    let t:Thr in
+        t.asked@ g_ctl_asks @ == if ret end
+        g_ctl_asks @ t.asked!
+        PT_INTERRUPT t.tid@ 0 0 pt drop
+    end
+end
+
 #thr-go [* | thr] -> [*]
 # The thread goes on, as the program was made to last.
 word thr-go
@@ -420,8 +433,13 @@ word thr-go
         g_resumed @ PT_SINGLESTEP == if t.tid@ g_tid @ == else 0 end if PT_SINGLESTEP
         elif t.held@ if PT_LISTEN
         else PT_CONT end
+        # (a stop asked for before it is said to run, by a signal: now, it stops as
+        # soon as it goes on; one asked for later sees that it runs.  Once: a trap
+        # that waits is to be told of first)
+        1 t.run!
+        g_ctl_stop @ if t thr-ask end
         t.tid@ 0 t.sig@ pt drop
-        0 t.sig! 0 t.at! 1 t.run!
+        0 t.sig! 0 t.at!
     end
 end
 
@@ -1225,7 +1243,7 @@ word cmd-threads
                     t look-at
                     t.tid@ was == if hide else 0 end g_hide!
                     # (the innermost word that has a line, else the innermost)
-                    rip g_hide @ show-frame
+                    rip g_hide @ frame-put wt-from "" say
                 end
             end
         end
@@ -1238,7 +1256,7 @@ end
 word cmd-thread
     trim dup 0 == if 2drop cmd-threads ret end
     parse_int not if drop "thread N (threads lists them)" say ret end
-    thr-count 1 == g_rc @ and if drop "a program recorded is seen where its thread that runs is (threads lists the others)" say ret end
+    g_rc @ if wt-look ret end
     let n in
         thr-count for i in
             i thr-at
@@ -1613,6 +1631,7 @@ word step-insn
     let id in
         begin
             g_ctl @ if 1 g_steps+! g_steps @ 1023 band 0 == if ctl-look end end
+            paused? if Stop.signal ret end
             in-call? not g_quick!
             g_quick @ not thr-count 1 > and rip bp-at 0 < and g_free!
             g_free @ if
@@ -1665,6 +1684,15 @@ word thrs-past-bps
     end
 end
 
+#paused? [*] -> [* | flag]
+# The program was asked to stop as it had just stopped for something else that is
+# none of the user's (a step's end, a breakpoint not for it): it stays there.
+word paused?
+    g_ctl_pause @ not if 0 ret end
+    0 g_ctl_pause! 0 g_ctl_stop! "pause" reason g_ctl @ not if "Interrupted" say end
+    1
+end
+
 #go [*] -> [* | why]
 # Runs until a breakpoint, a signal or the end; at a breakpoint the
 # program is back at its address.
@@ -1673,8 +1701,7 @@ word go
     begin
         0 g_hide! frames-old 1 g_moves+!
         g_ctl @ if ctl-later end
-        # (asked to stop as a breakpoint not for it was come to)
-        g_ctl_pause @ if 0 g_ctl_pause! "pause" reason Stop.signal ret end
+        paused? if Stop.signal ret end
         # (off a breakpoint's address: its instruction run first, without the int3)
         rip bp-at 0 >= if step-insn dup Stop.trap != if ret end drop end
         thrs-past-bps
@@ -1778,6 +1805,7 @@ end
 #stepper [* | mode] -> [*]
 # step, next or finish.
 word stepper
+    wt-look-off
     let mode in
         mode Mode.finish == if "finish" else "step" end reason
         g_lines @ not mode Mode.finish != and if
@@ -3031,14 +3059,17 @@ word show-cells
 end
 
 #show-frame [*, address | hide] -> [*]
-word show-frame
+word show-frame frame-put "" say end
+
+#frame-put [*, address | hide] -> [*]
+# "WORD at FILE:LINE".
+word frame-put
     let a h in
         a h frame-name put
         a h frame-line
         let f l in
             l if " at " put f file-shown put ":" put l say-int end
         end
-        "" say
     end
 end
 
@@ -3195,7 +3226,7 @@ end
 word command
     trim
     dup 0 == if 2drop 0 ret end
-    0 g_ctl_pause!
+    0 g_ctl_pause! g_ctl @ not if 0 g_ctl_stop! end
     let a n in
         a n " " index_of
         let sp in
@@ -3207,6 +3238,7 @@ word command
                 "attach at core quit q help h run r watch w unwatch uw info i kill k" ca cn word-index 0 < if running? drop 0 ret end
             end
             ca cn core-refuses? if 0 ret end
+            g_wt_look @ if WT_VIEWS ca cn word-index 0 < if wt-look-off end end
             ca cn "break" "b" is? if aa an cmd-break 0 ret end
             ca cn "delete" "d" is? if aa an cmd-delete 0 ret end
             ca cn "info" "i" is? if cmd-info 0 ret end
@@ -3487,8 +3519,8 @@ end
 # The program is to stop, wherever it is.
 word ctl-ask-stop
     g_ctl_stop @ if ret end
-    1 g_ctl_stop!
-    thr-count for i in i thr-at let t:Thr in t.run@ 1 == if PT_INTERRUPT t.tid@ 0 0 pt drop end end end
+    1 g_ctl_asks+! 1 g_ctl_stop!
+    thr-count for i in i thr-at let t:Thr in t.run@ 1 == if t thr-ask end end end
 end
 
 #ctl-note [*, line, addr | len] -> [*]
@@ -3578,12 +3610,12 @@ global g_sigbuf                 # room for one (signalfd_siginfo, 128 bytes)
 
 #on-interrupt [*, sig, info | context] -> [*]
 # SIGINT where nothing blocks it: from the terminal it is the program's, which gets it
-# too; one that kill sent to l2db stops the program that runs.
+# too; one that kill sent to l2db stops the program that runs.  Between two of its
+# steps none does: it is kept for thr-go (and forgotten when the next command comes).
 word on-interrupt
     drop nip
     8 + i32@ 0 > if ret end
-    0 thr-count for i in i thr-at Thr.run@ 1 == or end
-    if 1 g_ctl_pause! ctl-ask-stop end
+    1 g_ctl_pause! ctl-ask-stop
 end
 callback void on-interrupt(int sig, void *info, void *context)
 

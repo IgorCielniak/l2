@@ -94,7 +94,7 @@ word lines-of "\n" split end
 test "a lost wakeup: the first order that has it, back to the write it missed, and once more"
     WAKEUP made
     "record order 1:400\nrun\nthreads\nlast-write ready\nthreads\ngoto end\ncontinue\nrun\nquit\n" l2db
-    1 answer "Deadlock: every thread waits for another one (threads shows where)\nOrder " starts_with? 1 assert=
+    1 answer "Deadlock: every thread waits for another one\n  thread 1 waits at p.sl:" starts_with? 1 assert=
     1 answer " tried); run takes it again\n" assert-contains
     2 answer lines-of strlist_len 3 assert=
     3 answer "ready is written here\n" assert-contains
@@ -110,7 +110,7 @@ test "two locks taken in two orders"
     TWO_LOCKS made
     "record order 1:200\nrun\nthreads\nquit\n" l2db
     1 answer "Deadlock: " starts_with? 1 assert=
-    2 answer "__mutex_lock\n" split strlist_len 3 assert=
+    2 answer "__mutex_lock, called at p.sl:" split strlist_len 3 assert=
 end
 
 test "two free locks taken in two orders, optimized or not: found within a few seeds, and gone back in"
@@ -118,7 +118,11 @@ test "two free locks taken in two orders, optimized or not: found within a few s
     let p n in
         p n "--debug" build
         "record order 1:50\nrun\nthreads\nrcontinue\ncontinue\nrun\nquit\n" l2db
-        1 answer "Deadlock: every thread waits for another one (threads shows where)\nOrder " assert-contains
+        1 answer "Deadlock: every thread waits for another one
+  thread 1 waits at p.sl:16 (main) for the end of thread 2
+  thread 2 waits at p.sl:11 (one) for the mutex B, which thread 3 holds since p.sl:12 (two)
+  thread 3 waits at p.sl:12 (two) for the mutex A, which thread 2 holds since p.sl:11 (one)
+Order " assert-contains
         2 answer "__mutex_lock" split strlist_len 3 assert=
         3 answer "The start of the recording\n" assert-contains
         4 answer "The present: " assert-contains
@@ -127,6 +131,101 @@ test "two free locks taken in two orders, optimized or not: found within a few s
         p n "-O2" build "record order 1:50\nrun\nquit\n" l2db 1 answer "Deadlock: " assert-contains
         p n "-O3" build "record order 1:50\nrun\nquit\n" l2db 1 answer "Deadlock: " assert-contains
     end
+end
+
+test "what each thread waits for: a semaphore, a condition, a read-write lock, a queue, its own lock, one of a thread that ended"
+    "global S
+global A
+global V
+global R
+global Q
+word reader drop
+    R@ rw_read_lock
+    S@ sem_wait 0 end
+word writer drop
+    R@ rw_write_lock 0 end
+word waits drop
+    A@ mutex_lock
+    V@ A@ cond_wait 0 end
+word gets drop
+    Q@ chan_get 2drop 0 end
+word ends drop
+    A@ 8 + mutex_trylock drop 0 end
+word twice drop
+    A@ 16 + mutex_lock
+    A@ 16 + mutex_lock 0 end
+word later 9 for thread_yield end end
+word main
+    0 sem_new S! 64 map_alloc A! cond_new V! rw_new R! 2 chan_new Q!
+    &reader 0 thread_spawn drop &reader 0 thread_spawn drop later
+    &writer 0 thread_spawn drop &waits 0 thread_spawn drop &gets 0 thread_spawn drop
+    &twice 0 thread_spawn drop &ends 0 thread_spawn thread_join drop
+    A@ 8 + mutex_lock
+    0
+end
+" made
+    "record order 3\nrun\nthread 2\nwhere\nthread 9\nquit\n" l2db
+    1 answer
+    let a n in
+        a n "  thread 1 waits at p.sl:35 (main) for the mutex at 0x" assert-contains
+        a n " (A@ + 8), which thread 8 (it has ended) holds since p.sl:25 (ends)\n" assert-contains
+        a n "  thread 2 waits at p.sl:16 (reader) for the semaphore S\n" assert-contains
+        a n "  thread 4 waits at p.sl:18 (writer) for the read-write lock R, which thread 2 holds since p.sl:15 (reader) and thread 3 holds since p.sl:15 (reader)\n" assert-contains
+        a n "  thread 5 waits at p.sl:21 (waits) for the condition V\n" assert-contains
+        a n "  thread 6 waits at p.sl:23 (gets) in chan_get for the condition at 0x" assert-contains
+        a n "  thread 7 waits at p.sl:28 (twice) for the mutex at 0x" assert-contains
+        a n " (A@ + 16), which it holds itself since p.sl:27 (twice)\n" assert-contains
+    end
+    2 answer "thread 2, where it stands (thread " starts_with? 1 assert=
+    3 answer "reader at p.sl:16\n" assert-contains
+    4 answer "no thread 9 (threads lists them)\n" assert-str=
+end
+
+test "a lock taken before the first thread, and who holds one when no order is asked for"
+    "global A
+word w drop A@ mutex_lock 0 end
+word main
+    mutex_new A! A@ mutex_lock
+    &w 0 thread_spawn thread_join drop 0
+end
+" made
+    "record order 1\nrun\nquit\n" l2db
+    1 answer "  thread 2 waits at p.sl:10 (w) for the mutex A, taken before the first thread started, or by code that is not known\n" assert-contains
+    "record\nrun\nquit\n" l2db
+    1 answer "  thread 2 waits at p.sl:10 (w) for the mutex A\n  (with record order SEED it is known who holds a lock)\n" assert-contains
+end
+
+test "another thread looked at: its stack and locals, now and in the past, and the one that runs goes on"
+    "global m
+global told
+word deep let n in n 1 + m@ mutex_lock m@ mutex_unlock drop end end
+word w let k in k 10 * deep 0 end end
+word look told@ drop end
+word main
+    mutex_new m! m@ mutex_lock
+    &w 4 thread_spawn &w 5 thread_spawn
+    let t u in
+        20 for thread_yield end
+        7 told!
+        look
+        m@ mutex_unlock t thread_join drop u thread_join drop
+    end
+    0
+end
+" made
+    "record\nbreak look\nrun\nlocals\nthreads\nthread 2\nwhere\nframe 1\np n\nthread 3\nthreads\nframe 1\np n\nstep\nrstep\nlast-write told\nthread 2\nthread\np told\ncontinue\nquit\n" l2db
+    4 answer "3  " assert-contains
+    4 answer ", called at p.sl:11 (deep)\n" assert-contains
+    5 answer "thread 2, where it stands (thread 1 is the one that goes on):\n" starts_with? 1 assert=
+    6 answer "deep at p.sl:11\n" assert-contains
+    6 answer "w at p.sl:12\n" assert-contains
+    8 answer "40\n" assert-str=
+    10 answer "* 1  " starts_with? 1 assert=
+    12 answer "50\n" assert-str=
+    13 answer "main at p.sl:21\n" assert-contains
+    15 answer "main at p.sl:19\n" assert-contains
+    16 answer "thread 2, where it stands" assert-contains
+    18 answer "0\n" assert-str=
 end
 
 test "turns at locks and atomic words: each place gone back to as it was"

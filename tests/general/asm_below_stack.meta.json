@@ -1,0 +1,3 @@
+{
+  "description": "the 128 bytes below the stack pointer are an :asm word's: a system call's check (--check-memory=full) and the trap of compile-time code leave them alone"
+}

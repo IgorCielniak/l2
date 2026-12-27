@@ -1038,7 +1038,7 @@ end
 
 # ---- The memory of system calls (=full)
 #
-# The compiler writes `call __l2_mc_sys` before each syscall instruction of the
+# The compiler writes a call of __l2_mc_sys before each syscall instruction of the
 # program (its :asm words' and the built-in word's), which comes to
 # _mc_sys_entry.  What the kernel is asked to do later (io_uring's entries, asynchronous
 # I/O) is not seen, nor what ioctl, fcntl and the like take.

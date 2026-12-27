@@ -242,6 +242,7 @@ echo $?                              # 1 when something leaked
 
 A library adds its own checks to a build with `ifdef __L2_CHECK_DSTACK` (`--check-dstack`
 and `--debug`) and `ifdef __L2_CHECK_MEMORY` (`--check-memory`), as stack.sl does; `__L2_CHECK_THREADS`,
+`__L2_ORDER_THREADS` (`--check-threads=order`),
 `__L2_HEAP_PROFILE` and `__L2_LEAK_CHECK` are set for the options of those names.
 
 A program without these options has no such code in it. A stack that runs over its end
@@ -354,6 +355,10 @@ Good to know:
 - It works at each `-O` level and with `--check-memory`. For a library, or a program that does
   not import `threads.sl`, it does nothing. A program built without it has the same code as
   ever.
+
+`--check-threads=order` is something else, for [`record order` of `l2 db`](tools.md#going-back):
+it checks nothing, but gives the program a place before each load and store where the debugger can
+change from one thread to another. Without the debugger the program does what it always does.
 
 ### What a crash says
 

@@ -482,7 +482,8 @@ word thread-tops
             gs 24 + peek g_dtop!
             gs 20480 -
             let b in
-                b 64 + peek id == if
+                # (the id is written by the thread that made it, maybe not yet)
+                b 64 + peek dup id == swap 0 == b 48 + peek 0 != and or if
                     b 40 + peek g_dtop! b 48 + peek g_rtop! b 56 + peek g_base_rsp!
                 end
             end

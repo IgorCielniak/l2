@@ -24,6 +24,7 @@
 #
 # With one thread none of this is used (g_rt is 0).
 
+const TURN_CALL 19506           # the system call of stdlib/threadorder.sl
 const EV_SWITCH -2              # the event: the thread it was, the one it is now, how (SW_...) and the
                                 # number of the call that waits (above bit 8)
 const SW_AFTER 0                # after something that was done
@@ -40,6 +41,7 @@ const RT_SHARE 10000000         # ns a thread has before another one gets its tu
 const RT_LONG 50000000          # ... and in a calculation
 const RT_QUICK 30000            # ns a system call has before it is one that waits
 const RT_SETTLE 5000000000      # ... at most, when its state is looked at
+const RT_HOLD 100               # changes at most a thread is held up for the others
 const RT_SLOT 1048576           # room in the program for what the kernel writes while others run
 const RT_SEEDED_LONG 200000000  # RT_LONG when a seed says who goes on: the time it ran on a CPU,
                                 # so that a busy machine changes nothing
@@ -76,7 +78,7 @@ struct Rt
     field moves 96              # what it was, where the room is, how many bytes
     field rank 8                # with a seed: the one with the highest goes on
     field held 8                # ... how many locks it has (as its places say),
-    field last 8                # ... 1: the others go on as long as they can
+    field last 8                # ... the others go on as long as they can, until this many changes were made
     field did 8                 # what the word of the C library that it called last orders (WT_...), and
     field arg 8                 # that word's arguments
     field arg2 8
@@ -96,6 +98,9 @@ global g_rt_dead                # rt-break was called
 
 global g_rt_order               # 1: g_rt_seed says who goes on
 global g_rt_seed
+global g_rt_changes             # how often another thread went on
+global g_rt_many                # how many loads and stores there are between two turns, about (rt-turns)
+global g_rt_asked               # and how often it was asked
 global g_rt_tries               # so many seeds are tried, from g_rt_seed on (0: only that one)
 global g_rt_trying              # 1: that is done now
 global g_rt_code                # the exit code the program is about to end with (-1: it is not)
@@ -563,7 +568,7 @@ word rt-to-at
     let t:Rt from how at in
         g_rc_evs @ EV_SWITCH da_push from da_push t.num@ at 16 shl bor da_push how da_push 0 da_push g_rc_evs!
         ev-count rec-event
-        t.num@ g_rt_cur! monotonic_ns g_rt_since! 0 t.last!
+        t.num@ g_rt_cur! monotonic_ns g_rt_since! 0 t.last! 1 g_rt_changes+!
         t.tid@ rc-pid! t.tid@ g_rc_live! 0 thr-at let h:Thr in t.num@ h.num! end
         get-regs rip g_rt_on!
         0 g_rc_exit! 0 g_rc_here! 0 g_rc_crowd!
@@ -589,8 +594,26 @@ word rt-order-start
     g_rt_order @ not if ret end
     g_rt_rng @ not if RNG_SIZE alloc g_rt_rng! end
     g_rt_rng @ g_rt_seed @ xs64_init drop
-    2 4 rt-lot shl g_rt_rate! 2 rt-lot g_rt_ranked! 4 rt-lot g_rt_nested! 0 g_rt_low!
+    2 4 rt-lot shl g_rt_rate! 2 rt-lot g_rt_ranked! 4 rt-lot g_rt_nested! 0 g_rt_low! 0 g_rt_changes!
+    1 6 rt-lot shl g_rt_many! 0 g_rt_asked!
 end
+
+#rt-turns [*] -> [* | n]
+# How many loads and stores a program built with --check-threads=order makes until
+# it asks again (_tc_ask): another thread is to go on then.  Few or many, as the seed
+# says, and more as it goes on: a program that makes many of them is to end too.
+word rt-turns
+    1 g_rt_asked+!
+    g_rt_many @ 2 * g_rt_asked @ 8 shr 40 min shl rt-lot 1 +
+end
+
+#rt-hold [* | rt] -> [*]
+# The others go on as long as they can: but not for ever, as they may ask again
+# and again for something this one is to do.
+word rt-hold g_rt_changes @ RT_HOLD + Rt.last! end
+
+#rt-held? [* | rt] -> [* | flag]
+word rt-held? Rt.last@ g_rt_changes @ > end
 
 #rt-ready-most [*] -> [* | rt]
 # The thread that goes on by the seed, but the one that runs (0: none can).
@@ -600,8 +623,8 @@ word rt-ready-most
         g_rt @ da_len for i in
             g_rt @ i da_get
             let t:Rt in
-                t.num@ g_rt_cur @ != t.st@ RT_CALL != and best if t.last@ best.last@ <= else 1 end and if
-                    best if t.last@ best.last@ < if 0 best! 0 n! end end
+                t.num@ g_rt_cur @ != t.st@ RT_CALL != and best if t rt-held? best rt-held? <= else 1 end and if
+                    best if t rt-held? best rt-held? < if 0 best! 0 n! end end
                     n 1 + n!
                     g_rt_ranked @ if best 0 == if 1 else t.rank@ best.rank@ > end else n rt-lot 0 == end
                     if t best! end
@@ -623,7 +646,7 @@ word rt-chosen
             g_rt_ranked @ not turn not and if 0 ret end
             rt-now rt-ready-most
             let t:Rt o:Rt in
-                o if o.last@ once 1 != and if 0 ret end end
+                o if o rt-held? once 1 != and if 0 ret end end
                 g_rt_ranked @ if
                     turn if g_rt_low @ 1 - dup g_rt_low! t.rank! end
                     o if o.rank@ t.rank@ < if 0 ret end end
@@ -638,7 +661,7 @@ end
 # The program, stopped where it enters a system call: another thread goes on
 # before it is made, when the seed says so (-2: not).
 word rt-before
-    g_rt_order @ not g_rc_stepping @ or rt-alone? or if -2 ret end
+    g_rt_order @ not g_rc_stepping @ or rt-alone? or R_ORIG reg TURN_CALL == or if -2 ret end
     g_rt_rate @ rt-chosen
     let o in
         o not if -2 ret end
@@ -653,13 +676,15 @@ end
 word rt-turn
     g_rt @ not if -1 ret end
     g_rc_stepping @ rt-alone? or if -1 ret end
-    g_rt_order @ if rt-settle g_rc_exitnr @ 24 == if 1 else g_rt_rate @ end rt-chosen
+    g_rt_order @ if rt-settle g_rc_exitnr @ dup 24 == swap TURN_CALL == or if 1 else g_rt_rate @ end rt-chosen
     else
         monotonic_ns g_rt_since @ - RT_SHARE < g_rc_exitnr @ 24 != and if -1 ret end
         rt-poll rt-other
     end
     let o in
         o not if -1 ret end
+        # (between a load and a store: what the others do meanwhile is what is looked for)
+        g_rc_exitnr @ TURN_CALL == g_rt_order @ and if 2 rt-lot if rt-now rt-hold end end
         rt-now let t:Rt in t rt-keep monotonic_ns t.since! end
         o g_rt_cur @ SW_AFTER rt-to
     end
@@ -901,7 +926,7 @@ word rt-place
     let o in
         o not if -1 ret end
         rt-now rt-keep
-        rt-now let t:Rt in t.held@ 1 > g_rt_nested @ and rip rt-how '+' == and if 1 t.last! end end
+        rt-now let t:Rt in t.held@ 1 > g_rt_nested @ and rip rt-how '+' == and if t rt-hold end end
         o g_rt_cur @ SW_PLACE rip rt-place-at bp-hide 8 shl bor rip rt-to-at
         dup -1 == if rc-copy-now? if 0 rc-copy end end
     end
@@ -1346,7 +1371,12 @@ word rt-try
                 ret
             end
         end
-        g_rt @ if many say-int " orders tried, " put first say-int " to " put g_rt_seed @ say-int ": each ended with exit code 0" say end
+        g_rt @ if many say-int " orders tried, " put first say-int " to " put g_rt_seed @ say-int ": each ended with exit code 0" say
+            # (threads.sl's words are there, but not threadorder.sl's)
+            g_elf @ "w__tc_turn" elf_sym_find nip not g_elf @ "w__thread_spawn_flags" elf_sym_find nip and if
+                "(built with --check-threads=order, threads change at each load and store too)" say
+            end
+        end
         first g_rt_seed!
         kill-it
     end
@@ -1508,7 +1538,8 @@ word rt-view
             end
             ret
         end
-        n g_rt_viewed @ == if ret end
+        # (the tops of a thread that has just started may not have been known)
+        n g_rt_viewed @ == g_rtop @ 0 != and if ret end
         n g_rt_viewed!
         0 thr-at let h:Thr in n h.num! end
         s n rts-find dup if rt-tops else drop end

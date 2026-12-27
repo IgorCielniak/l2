@@ -99,7 +99,7 @@ end
 # The word is of threads.sl, as far as its name says.
 word wt-lib?
     let a n in
-        a n "threads.sl:" starts_with? if 1 ret end
+        a n "threads.sl:" starts_with? a n "_tc_" starts_with? or if 1 ret end
         WT_PLAIN a n word-index 0 >= WT_LIB a n word-index 0 >= or
     end
 end

@@ -20,7 +20,11 @@
 # Everything the checks do is in threadcheck.sl; a library of the program's
 # that needs more of it only needs a word there.
 
-global opt-tc           # --check-threads
+# With --check-threads=order nothing is checked: threadorder.sl's _tc_turn, which
+# takes and gives nothing, goes before each word that loads or stores
+# (TURN_WORDS), and _tc_ask before the one that makes a thread.
+
+global opt-tc           # 1: --check-threads, 2: --check-threads=order
 global tc-words         # by entry number: _tcb_, _tca_, _tci_'s entries, 1 once looked for
 global tc-sites         # the places: two cells each
 global tc-n
@@ -30,16 +34,28 @@ global tc-names-n
 global tc-names-cap
 global tc-hash          # their numbers + 1, by hash
 global tc-by            # the definition whose ops are changed
+global tc-in-threads    # it is in threads.sl
 global tc-own           # it is in one of the program's own files
 global tc-fields        # how deep field words are taken apart
 global tc-wcap          # the entries tc-words has room for
+
+const TURN_WORDS "@ c@ u8@ i8@ u16@ i16@ u32@ i32@ f32@ be32@ be64@ ! +! c! u8! u16! u32! f32! be32! be64! cell@ cell! cells_swap v2f@ v2f! v2f_aligned@ v2f_aligned! v4f@ v4f! v4f_aligned@ v4f_aligned! v4i@ v4i! v4i_aligned@ v4i_aligned! v2i@ v2i! v2i_aligned@ v2i_aligned! v16b@ v16b! v16b_aligned@ v16b_aligned! memcpy memmove memcmp memeq memset memset_bytes strlen index_of_byte last_index_of_byte sort atomic_load atomic_store atomic_xchg"
 
 struct TcWords
     field before Entry*
     field after Entry*
     field instead Entry*
     field known flag
+    field always flag       # in threads.sl too (--check-threads=order)
 end
+
+#tc-checks? [*] -> [* | flag:flag]
+# The program checks itself (--check-threads).
+word tc-checks? opt-tc @ 1 == end
+
+#tc-options-off [*] -> [*]
+# As if none was given: the last one counts.
+word tc-options-off 0 opt-tc! "__L2_CHECK_THREADS" undefine "__L2_ORDER_THREADS" undefine end
 
 #tc-text [*, addr:ptr, n:int | mark:int] -> [* | k:int]
 # A text's number.
@@ -132,6 +148,7 @@ word tc-of
         let w:TcWords in
             w.known@ not if
                 1 w.known!
+                opt-tc @ 2 == if 0 ret end
                 e dict == if 1 else e lw-rec Def.file@ file-stdlib? end if
                     "_tcb_" e tc-look w.before! "_tca_" e tc-look w.after! "_tci_" e tc-look w.instead!
                 end
@@ -159,7 +176,7 @@ word tc-exempt?
         let d in
             a d + n d -
             match
-                ["core.sl" | "hma.sl" | "sma.sl" | "slab.sl" | "threadcheck.sl" | "memcheck.sl"] => 1
+                ["core.sl" | "hma.sl" | "sma.sl" | "slab.sl" | "threadcheck.sl" | "threadorder.sl" | "memcheck.sl"] => 1
                 [_] => 0
             end
         end
@@ -248,6 +265,7 @@ word tc-op
             let w:TcWords in
                 w if
                     i 0 >= if i tc-after-local? else 0 end if o rc-out ret end
+                    opt-tc @ 2 == if w.always@ tc-in-threads @ not or if w.before@ tc-call end o rc-out ret end
                     pl e tc-place
                     let n in
                         w.instead@ if n tc-lit w.instead@ tc-call ret end
@@ -259,6 +277,7 @@ word tc-op
                 end
             end
             e tc-store-of dup if
+                opt-tc @ 2 == if drop tc-in-threads @ not if "_tc_turn" find-name tc-call end o rc-out ret end
                 tc-call pl e tc-place tc-lit "_tc_store" find-name tc-call o rc-out ret
             end drop
             e tc-field? tc-fields @ 2 < and if
@@ -269,7 +288,7 @@ word tc-op
                 ret
             end
             # (a word of the stdlib called by the program)
-            tc-own @ e 0 != and if
+            tc-own @ e 0 != and tc-checks? and if
                 e.flags@ 16 band 0 == e.kind@ 0 == and if
                     e lw-rec Def.file@ dup if file-stdlib? end if
                         pl e tc-place tc-lit "_tcb_from" find-name tc-call
@@ -324,12 +343,22 @@ end
 #tc-fn? [* | entry:Entry] -> [* | flag:flag]
 word tc-fn? dup Entry.name@ swap Entry.name_len@ let a n in n 11 > if a 11 "__l2_tc_fn_" s= else 0 end end end
 
+#tc-threads-file? [* | file:File] -> [* | flag:flag]
+word tc-threads-file?
+    dup file-stdlib? not if drop 0 ret end
+    dup File.path@ swap File.path_len@
+    let a n in a n dir-length let d in a d + n d - "threads.sl" s= end end
+end
+
 #tc-word [* | entry:Entry] -> [*]
 # A definition's ops.
 word tc-word
     dup rc-load
     let e:Entry in
         tc-by e !
+        # (its own loads and stores, of which starting a thread has many, would only
+        # make the program's rarer among the places to change)
+        e tc-fn? if 0 else e lw-rec Def.file@ tc-threads-file? end tc-in-threads!
         tc-own e tc-fn? not if e lw-rec Def.file@ file-stdlib? not else 0 end !
         rc-out-reset
         0
@@ -342,7 +371,8 @@ word tc-word
                         w "__l2_tc_at_" tc-ref-name find-name tc-call
                         while i rc-op CodeOp.kind@ 23 != do i 1 + i! end
                     else
-                        i rc-op rc-wl @ i 8 * + @ i tc-op
+                        # (only --check-threads has the ops' places kept)
+                        i rc-op tc-checks? if rc-wl @ i 8 * + @ else 0 end i tc-op
                     end
                 end
                 i 1 + i!
@@ -376,14 +406,42 @@ word tc-checked?
     end
 end
 
+#tc-turns [*] -> [*]
+# The words that threadorder.sl's go before, noted.
+word tc-turns
+    TURN_WORDS "_tc_turn" find-name
+    let a n turn:Entry in
+        while n 0 > do
+            a n ' ' index_of_byte dup 0 < if drop n end
+            let k in
+                a k find-name turn k 7 > if a 7 "atomic_" s= else 0 end tc-turn-at
+                a k + 1 + a! n k - 1 - n!
+            end
+        end
+    end
+    # (private to its file)
+    "threads.sl:__thread_clone" find-name "_tc_ask" find-name 1 tc-turn-at
+end
+
+#tc-turn-at [*, entry:Entry, turn:Entry | always:flag] -> [*]
+word tc-turn-at
+    let e:Entry t:Entry always in
+        e 0 == if ret end
+        # (a word of the program's own by that name)
+        e dict == if 1 else e lw-rec Def.file@ file-stdlib? end not if ret end
+        tc-words @ e entry-no TcWords.size * + let w:TcWords in 1 w.known! t w.before! always w.always! end
+    end
+end
+
 #tc-apply [*] -> [*]
 # The program's words changed.
 word tc-apply
     opt-tc @ not rc-off @ or if ret end
     # (a program without threads.sl)
-    "_tc_run" find-name 0 == if ret end
+    tc-checks? if "_tc_run" else "_tc_turn" end find-name 0 == if ret end
     tc-wcap nwords @ 4096 + !
     tc-words tc-wcap @ TcWords.size * zero-pages !
+    opt-tc @ 2 == if tc-turns end
     mark-reached
     nwords @ for i in i dict i Entry.[] tc-checked? if dict i Entry.[] tc-refs end end
     mark-reached
@@ -459,7 +517,7 @@ end
 # The tables the checks read: the places, the names, the globals (those the
 # program has code for).
 word tc-tables
-    opt-tc @ not tc-words @ 0 == or if ret end
+    tc-checks? not tc-words @ 0 == or if ret end
     "section .data\nalign 8\n__l2_tc_sites: dq " type tc-n @ put-dec nl
     tc-n @ 1 + for i in
         i if tc-sites @ i 16 * + let p in "dq " type p @ put-dec ", " type p 8 + @ put-dec nl end else "dq 0, 0" say end

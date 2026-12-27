@@ -34,7 +34,7 @@ targets (--list names them all):
   libs         build/libl2.a and build/libl2.so (l2s's library: build/libl2s.*)
   libl2s-full  build/libl2s-full.a: the static library with l2_cli and l2_build_*
   tools        the tools in build/, each a target too: l2fmt l2cov l2prof l2fuzz
-               l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2stress l2reduce l2upgrade
+               l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2stress l2fail l2reduce l2upgrade
                l2top l2dbview l2mux l2find l2doctor l2 l2migrate asm_same l2matrix l2package
                gen_man
   bin          bin/l2s, bin/lev, bin/l2db and bin/test
@@ -392,7 +392,7 @@ word pkg-config-text
 end
 
 # (each word of a list of names, at one spacing)
-const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2stress l2reduce l2upgrade l2migrate l2top l2dbview l2mux l2find l2doctor"
+const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2stress l2fail l2reduce l2upgrade l2migrate l2top l2dbview l2mux l2find l2doctor"
 
 # git's answer, "" when it has none.
 [*, args:ptr | args_len:int] -> [*, addr:ptr | len:int]
@@ -740,7 +740,7 @@ word targets
     "libl2s-full" q( build-libs-full ) library-target libs-dir "/libl2s-full.a" str_cat target-output
 
     "tools" 0 target-add
-    "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2stress l2reduce l2upgrade l2top l2dbview l2mux l2find l2doctor l2 l2migrate asm_same l2matrix l2package gen_man" deps
+    "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2stress l2fail l2reduce l2upgrade l2top l2dbview l2mux l2find l2doctor l2 l2migrate asm_same l2matrix l2package gen_man" deps
     "l2fmt" fast-tool
     "l2cov" fast-tool
     "l2prof" fast-tool
@@ -753,6 +753,7 @@ word targets
     "l2merge" fast-tool
     "l2bisect" fast-tool
     "l2stress" fast-tool
+    "l2fail" fast-tool
     "l2reduce" fast-tool
     "l2upgrade" fast-tool
     "l2top" fast-tool

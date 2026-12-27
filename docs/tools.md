@@ -26,7 +26,7 @@ compiler):
 | `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
 | `l2 build [DIR\|FILE] [-- ARGS]` | compile and run a build script (`DIR/build.sl`, a file named `build.sl`, else `./build.sl`) in its directory with ARGS; see [the build tutorial](tutorials/build.md) |
 | `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
-| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --core FILE` looks at [one that crashed](#a-program-that-crashed), `l2 db --dap` is the debugger [in an editor](#in-an-editor), `l2 db --order 1:200 FILE` tries [other orders of its threads](#going-back), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
+| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --core FILE` looks at [one that crashed](#a-program-that-crashed), `l2 db --dap` is the debugger [in an editor](#in-an-editor), `l2 db --order 1:200 FILE` tries [other orders of its threads](#going-back), `l2 db --fail FILE` lets [its system calls fail](#when-a-system-call-fails), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 trace WORD... [-- FILE]` | every call of the words while the program runs: inputs, results, times ([below](#every-call-of-a-word-l2-trace)) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
@@ -1129,6 +1129,35 @@ one leaves none. `gcore [FILE]` in l2db writes a core file of the program it has
 attached to, which then runs on; gdb reads those files too. Memory the program never touched is
 left out, so 16 GB reserved and hardly used take some KB. A core file has all that was in memory,
 passwords and keys too: think before you send one to somebody.
+
+### When a system call fails
+
+A file that is not there, a full disk, no memory left: what a program does then is seldom tried.
+`l2 db --fail FILE [ARGS]` tries it. The program runs once as it is, and the system calls its `main`
+makes are counted; then it runs again and again, each time with one of them not done but failing
+(`ENOENT`, `ENOSPC`, `ENOMEM`, `EINTR`, ...), or done by half, as a read from a pipe or a write to a
+full disk may be. Told are the runs that crash, that do not end, and that end with exit code 0 as if
+nothing had been:
+
+```
+$ l2 db --fail save.sl
+1:ENOMEM  mmap fails with ENOMEM, in page (save.sl:7)
+    crashes (SIGSEGV) in main (save.sl:23)
+3:short  write on fd 3 does only half, in once (save.sl:11)
+    exit code 0, but what was not written is lost
+
+12 system calls that can fail, 19 failures tried, 2 not handled
+(one again, with what it writes: l2 db --fail N:ERROR ...)
+```
+
+A program does well when it ends with another exit code, says something on stderr, tries the call
+again, or writes what it writes anyway. `l2 db --fail 1:ENOMEM save.sl` runs that one again and
+shows its output. The exit status is 1 when something was found.
+
+- The program really runs each time: what it writes to files and deletes is written and deleted.
+- What is on stdin is read once and given to every run (from a terminal: nothing).
+- A call made at the same place many times is tried the first and the last time.
+- What its child processes do is not looked at; its threads are.
 
 ### Going back
 

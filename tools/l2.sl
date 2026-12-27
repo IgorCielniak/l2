@@ -38,6 +38,9 @@ word usage
                                        ... or run it in N orders of its threads, each from a
                                        random number, until one goes wrong: what it was, and
                                        exit status 1 (0: none did)
+    l2 db --fail [N:ERROR] [OPTIONS] [FILE [ARGS]]
+                                       ... or run it many times, each with another system call
+                                       that fails: the crashes, hangs and errors nobody noticed
     l2 db --attach PID                 ... or debug a program that runs
                                        (breakpoints, step, next, the stacks; help at its prompt)
     l2 db --core FILE [PROGRAM]        ... or look at a program that crashed, from its core file
@@ -1097,6 +1100,7 @@ word cmd-db
     args first-ct?
     let ct in
         args strlist_len 1 > ct not and and-if args 0 strlist_get "--order" streq end if args db-order ret end
+        args strlist_len 1 > ct not and and-if args 0 strlist_get "--fail" streq end if args db-fail ret end
         # (--control IN,OUT first: l2db's, for an editor)
         args strlist_len 1 > if args 0 strlist_get "--control" streq if
             args 1 strlist_get cn! ca! args 0 sl-remove 0 sl-remove args!
@@ -1130,6 +1134,23 @@ word cmd-db
     end
     end
 end command "db"
+
+# --fail: the program run again and again, in each run with another system call
+# that fails (tools/l2fail.sl); `N:ERROR` first: only that one.
+[* | args:ptr] -> [* | code:int]
+word db-fail
+    0 sl-remove "" let args one:str in
+        args strlist_len and-if args 0 strlist_get 2dup ".sl" ends_with? not -rot ":" index_of 0 > and end if
+            args 0 strlist_get one! args 0 sl-remove args!
+        end
+        args compiler-cmd args source-or-project drop-dashes
+        strlist_new "--debug" strlist_push "-O0" strlist_push build-for-run not if 2drop 2 ret end
+        "l2fail" tool not if 2drop 2drop 2 ret end
+        let ea en da dn in
+            strlist_new da dn strlist_push one.len if one strlist_push end ea en strlist_push g_rest @ append run-list
+        end
+    end
+end
 
 # l2 db --order SEED:N: the program run in one order of its threads after the other,
 # in a build where they change at each load and store (l2db --order); of a run that

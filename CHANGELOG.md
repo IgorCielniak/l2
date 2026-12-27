@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 db --fail FILE` runs a program many times, each with another system call that fails (no such file, a full disk, no memory, half a write), and tells where it crashes, hangs, or ends as if nothing had happened.
 - A result that may be an error (`Fd|Errno` in the effect) thrown away with `drop` is told as one of a `must-use` word is: handle it, or `ignore` it.
 - `:stack` at the prompt shows the types: `<4> 3:int 1.5:float "ab":str` (a value whose type is not known has none).
 - `l2 test --stress` runs each test 100 times (`--runs N`), on all CPUs and on one, with and without load, and says which pass only sometimes, with the first run that failed.

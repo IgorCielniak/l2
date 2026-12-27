@@ -481,6 +481,13 @@ test "the names of locals make no other way"
         0 assert= "word double\n" assert-starts-with
         l learn_free
     end
+    # (NAME+! names one too)
+    PAGE "word double 2 * end" "word double\n    0 let x sum in\n        x for i in 2 sum+! end\n        sum\n    end\nend" replace docs
+    open let l:Learn in
+        l "one/double" learn_find "word double 0 let n s in n for k in 2 s+! end s end end" learn_other_way
+        0 assert= "" assert-str=
+        l learn_free
+    end
 end
 
 test "options for the compiler"

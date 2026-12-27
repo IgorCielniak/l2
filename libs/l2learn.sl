@@ -1520,9 +1520,11 @@ word __learn_same
 end
 
 #__learn_base [*, token:ptr | len:int] -> [* | n:int]
-# How long the name is a token begins with: `sum` of `sum!`, `r` of `r.w@`.
+# How long the name is a token begins with: `sum` of `sum!` and `sum+!`, `r` of
+# `r.w@`.
 word __learn_base
     let t:str in
+        t "+!" ends_with? if t.len 2 - for i in t.ptr i + c@ '.' == if i ret end end t.len 2 - ret end
         t.len for i in t.ptr i + c@ let c in c '.' == c ':' == or c '!' == or c '@' == or if i ret end end end
         t.len
     end

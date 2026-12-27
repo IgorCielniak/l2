@@ -2403,7 +2403,7 @@ and commands), and every other word of the editor's is callable too. What a scri
 a message. An error thrown in a script (except.sl's `throw`) is reported, and so is
 one that doesn't compile, a fault in its code (a bad address, a division by 0, calls
 too deep), and Ctrl-C stops one that runs too long; the editor goes on. The session gets only the compile-time
-words of quot.sl, except.sl, arr.sl and gvars.sl (`q(`, `try`, `range`,
+words of short_circuit.sl, quot.sl, except.sl, arr.sl and gvars.sl (`and-if`, `q(`, `try`, `range`,
 `global`). Their runtime words, and any other, are the editor's own, so a script
 shares the editor's heap and its `try`. A script's `import` would compile separate
 copies, with state of their own.

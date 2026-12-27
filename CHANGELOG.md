@@ -81,6 +81,7 @@ l2c's said `(l2c)`).
 - An effect written after a word's name (`word get [* | p] -> [* | n] ...`) is answered with where it goes, a comment before the word; the message for its `|` said to write `bor`.
 - A program with many `and-if` and `or-if`, or many globals, compiles faster: each took longer the more there were, and a `global` costs a third less.
 - Fixed: a modifier that can stand before or after a definition (`test`) was taken for one after it when it stood some lines below a macro or an immediate word whose text has that many lines.
+- lev: scripts have `and-if` and `or-if`.
 - libl2: an eval that imports a file after a failed one imported others no longer crashes at times.
 - `l2 migrate --rule else-if` writes `else A if B end end` as `elif A if B end`, what the warning `else-if` tells.
 - `l2 migrate --rule add` writes `x V + x!`, `x 3 - x!` and `p.f@ V + p.f!` as `V x+!`, `-3 x+!` and `V p.f+!`. It runs only when named, and lists the places where the code between may change `x`. `x A + 1 + x!` is `A 1 + x+!`, and a global of `gvars.sl` has `G @ V + G!` as `V G+!`. The rules that read blocks (`add`, `is`, `with`, `range` ...) know `and-if` and `or-if`.

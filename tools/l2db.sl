@@ -3658,10 +3658,7 @@ word cmd-until
     1 g_ran! "until" reason
     g_places @ da_len 2 / for i in g_places @ i 2 * da_get 0 g_places @ i 2 * 1 + da_get bp-add end
     go
-    bp-count for i in
-        # (from the last: those before stay where they are)
-        bp-count 1 - i - dup 0 >= if dup bp-num 0 == if bp-remove else drop end else drop end
-    end
+    0 bps-drop drop
     Stop.ended == if ret end
     report-bp rip show-place
 end

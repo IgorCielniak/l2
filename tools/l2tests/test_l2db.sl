@@ -366,6 +366,13 @@ test "until, watched expressions and a condition that cannot be computed"
     out "[exited with code 3]\n" assert-contains
 end
 
+test "until a line that is at several places stops once, and leaves nothing behind"
+    MACROS "--debug -O0" build
+    "p" "b main\nr\nuntil 3\nd 1\nc\nq\n" l2db
+    ok
+    out "sq at p.sl:3\n3\t    dup\n(l2db) (l2db) 9\n25\n[exited with code 0]\n" assert-contains
+end
+
 # --control: the pipes, the debugger and its terminal
 
 global g_cmds

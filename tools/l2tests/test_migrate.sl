@@ -1295,6 +1295,7 @@ test-each "a with block by what is done with its names"
     ( "its address, written so" "word w! 2drop end\nword f with w in &w w == drop 5 6 w! &w 1 +! end end" "word w! 2drop end\nword f let w_ in &w_ &w_ == drop 5 6 w! &w_ 1 +! end end" )
     ( "the address taken: an add stays one" "word g 5 ! 1 end\nword f with a in a g a 3 +! end end" "word g 5 ! 1 end\nword f let a in &a g &a 3 +! end end" )
     ( "code from deep in the stack" "word f 7 with a in 8 a 1 pick ! drop end end" "word f 7 let a in 8 &a 1 pick ! drop end end" )
+    ( "set by a constant" "const K 5\nconst T \"ab\"\nword f with a in a K ! a T nip ! end end" "const K 5\nconst T \"ab\"\nword f let a in K a! T nip a! end end" )
     ( "code with an effect not known" "word f with a in a nosuch ! end end" "word f let a in &a nosuch ! end end" )
     ( "blocks in blocks" "word f with a in a @ with a b in a @ b @ end a @ end end" "word f let a in a let a b in a b end a end end" )
     ( "under a let and a loop" "word f with a in 3 for a in a drop end 4 let a in a @ drop end a @ end end" "word f let a in 3 for a in a drop end 4 let a in a @ drop end a end end" )
@@ -1369,6 +1370,7 @@ test-each "blocks in strings, and in the strings of those"
     ( "word f \"\\\" puts\n with a b in a @ b @ + end\n\" end" "word f \"\\\" puts\n let a b in a b + end\n\" end" )
     ( "word f \"g 3 upto\\x0b\\nputi end\" end" "word f \"g 3 for i in\\x0b\\ni puti end\" end" )
     ( "word f \"word upto 0 end\\ng 3 upto drop end\" end" "word f \"word upto 0 end\\ng 3 upto drop end\" end" )
+    ( "word f \":[range]m|down\nthe end of it\" end" "word f \":[range]m|down\nthe end of it\" end" )
     ( "word f \"go with it in the @ of 3 upto-date\" end" "word f \"go with it in the @ of 3 upto-date\" end" )
     let t tn w wn in
         "t.sl" t tn with-migrated w wn assert-str=

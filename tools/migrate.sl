@@ -4342,7 +4342,6 @@ word wt-step
             a n wt-effect let e in
                 e 0 >= if d e wt-apply let now in now 0 < if -1 0 else i 1 + now end end ret end
             end
-            a u8@ '0' - 10 u< n 1 > a u8@ '-' == and if a 1 + u8@ '0' - 10 u< else 0 end or if i 1 + d 1 + ret end
         end
         -1 0
     end
@@ -4921,6 +4920,8 @@ word wt-loop
     let b:WtBlock in
         b.kind@ WtKind.counted != if ret end
         b.at@ wt_rule @ 1 == if "upto" else "range" end tok= not if ret end
+        # (`:[range]m` in a string is text: a loop has its numbers before it)
+        wt_part @ b.at@ 0 > and if b.at@ 1 - "[" tok= if ret end end
         wt_rule @ 1 == if "for" else "range" end let w wn in
             b.count@ 0 > if
                 wt_rule @ 1 == if b.at@ "for" "upto NAME in -> for NAME in" wt-replace end ret
@@ -5669,6 +5670,22 @@ word wt-learn-line
     end
 end
 
+#wt-learn-const [* | i] -> [*]
+# The constant at token i, which --emit-effects does not list: of a number or
+# a character one value, of a string two.
+word wt-learn-const
+    let i in
+        i 1 + ntoks < not if ret end
+        0
+        i 1 + tok-kind let kind in
+            kind Kind.string == if drop 2 end
+            kind Kind.char == if drop 1 end
+            kind Kind.plain == if i 1 + tok-text am-number? if drop 1 end end
+        end
+        let e in e if wt_all @ i tok-text e wt-learn drop end end
+    end
+end
+
 #wt-names-of [*, text | len] -> [* | names]
 # The words of the text (an smap); of P.x its .x too, of NAME:KIND the name.
 word wt-names-of
@@ -5679,6 +5696,7 @@ word wt-names-of
                 i tok-text let a n in
                     a n ':' index_of_byte dup 0 > if n! else drop end
                     m a n 1 smap_set drop
+                    i 1 > if i 1 - "const" tok= else 0 end if i wt-learn-const end
                     a n '.' index_of_byte let d in d 0 > if m a d + n d - 1 smap_set drop end end
                 end
             end

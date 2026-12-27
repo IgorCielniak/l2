@@ -1034,6 +1034,19 @@ word names-kept
     end
 end
 
+#other-end [*, reasons, tolds | reason:str] -> [* | s:str]
+# How the first run ended that did not fail for this reason.
+word other-end
+    let l tolds r:str in
+        l strlist_len for i in
+            l i strlist_get let s:str in
+                s r streq not if s.len if s else tolds i 8 * + @ Told.saw.addr kept_text end ret end
+            end
+        end
+        ""
+    end
+end
+
 #set-reason [* | text:str] -> [*]
 # How the whole program fails; ends when it does not, or not each time.
 word set-reason
@@ -1053,7 +1066,8 @@ word set-reason
                     end
                     failed n < g_tries @ 1 == and if
                         "it fails so in " failed int>str str_cat " of " str_cat n int>str str_cat " runs only: --tries " str_cat
-                        failed n tries-for int>str str_cat " asks each text so often" str_cat fail
+                        failed n tries-for int>str str_cat " asks each text so often" str_cat
+                        l tolds r other-end let o:str in o.len if " (else: " str_cat o str_cat ")" str_cat end end fail
                     end
                     r str_copy g_reasonn! g_reason!
                     g_ask @ ASK_ERROR == if tolds first 8 * + @ Told.chain.addr kept_text nip 0 != g_made! strlist_new g_chain!

@@ -263,7 +263,7 @@ global __w_dirn
 # What the tokens of a local file count, and those of the local ones it imports.
 word __file_weight
     let p:str in
-        __extra @ p smap_get if nip ret end 2drop
+        __extra @ p smap_find if ret end drop
         __extra @ p 0 smap_set __extra!
         p file_read not if 2drop 0 ret end
         let t:str in
@@ -430,7 +430,7 @@ word __try_all
                             else
                                 32 halloc let key in
                                     s key __key
-                                    __seen @ key 32 smap_has? nip key hfree if
+                                    __seen @ key 32 smap_contains? key hfree if
                                         __r @ let r:Reducer in r.known@ 1 + r.known! end s str_free
                                     else k s __start end
                                 end
@@ -1108,7 +1108,7 @@ word __def_in
     let a n in
         n 1 > if a u8@ '&' == else 0 end if a 1 + a! n 1 - n! end
         begin
-            __mine @ a n smap_get if nip ret end 2drop
+            __mine @ a n smap_find if ret end drop
             n 1 > not if break end
             a n + 1 - u8@ dup '@' == over '!' == or over '*' == or swap '+' == or if n 1 - n!
             else
@@ -1162,7 +1162,7 @@ word __unreached
                 ll_ndefs for d in
                     d 3 ll_def 0 == if d __def_unit let u in u 0 >= if has u 8 * + 1 ! end end end
                 end
-                __mine @ "main" smap_get if nip live swap todo swap __reach todo! else 2drop end
+                __mine @ "main" smap_find if live swap todo swap __reach todo! else drop end
                 n for u in
                     has u 8 * + @ not if
                         __units @ u 2 * da_get let a in
@@ -1241,7 +1241,7 @@ end
 # once, without the lines that import them; the paths of the others as they are.
 word __local_text
     let sb p:str seen in
-        seen p strlist_has? if sb seen ret end
+        seen p strlist_contains? if sb seen ret end
         seen p str_copy strlist_push seen!
         p file_read not if 2drop sb seen ret end
         let t:str in
@@ -1439,7 +1439,7 @@ end
 # words with something left in them are tried.
 word __p_entry
     "what main calls" __pass
-    __mine @ "main" smap_get if nip else 2drop -1 end let m in
+    __mine @ "main" smap_find not if drop -1 end let m in
         m 0 >= if m ll_body else 0 0 end let a b in
             a b < if
                 ll_ndefs for d in
@@ -1951,8 +1951,8 @@ word __add_name
         n 1 > not if l ret end
         n for i in a i + u8@ __part_end? if l ret end end
         a n "main" streq a n _ll_number? or if l ret end
-        l a n strlist_has? if l ret end
-        __r @ Reducer.keep@ dup if a n strlist_has? if l ret end else drop end
+        l a n strlist_contains? if l ret end
+        __r @ Reducer.keep@ dup if a n strlist_contains? if l ret end else drop end
         l a n strlist_push
     end
 end

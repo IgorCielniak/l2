@@ -65,7 +65,7 @@ word require-gdb "gdb" have? not if "gdb is not installed" skip-test end end
 word __dbg_add
     let sl p pn in
         sl
-        p pn exists? sl p pn strlist_has? not and if p pn strlist_push end
+        p pn exists? sl p pn strlist_contains? not and if p pn strlist_push end
     end
 end
 

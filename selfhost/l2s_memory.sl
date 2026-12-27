@@ -688,7 +688,7 @@ word mz-codes
         while n 0 > do
             a n ' ' index_of_byte dup 0 < if drop n end let k in
                 a k "--" "" mz-root
-                mz-roots @ a k smap_get drop nip let f:MemFact in code f.code! 0 f.known! end
+                mz-roots @ a k smap_find drop let f:MemFact in code f.code! 0 f.known! end
                 code 1 + code!
                 k 1 + n min dup a + a! n swap - n!
             end
@@ -853,7 +853,7 @@ word mz-fact
             # (a word of the library that others are made of)
             0 let f:MemFact in
                 e lw-rec Def.file@ own-file? not if
-                    mz-roots @ e Entry.name@ e Entry.name_len@ fx-source-name smap_get rot drop if f! else drop end
+                    mz-roots @ e Entry.name@ e Entry.name_len@ fx-source-name smap_find if f! else drop end
                 end
                 f 0 == if
                     MemFact.size halloc f! f MemFact.size 0 fill-bytes

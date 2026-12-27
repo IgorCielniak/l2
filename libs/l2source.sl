@@ -383,7 +383,7 @@ end
 #ll_find [*, name | name_len] -> [* | index]
 # The definition the name means (the newest), or -1.
 word ll_find
-    ll_names @ -rot smap_get if nip else 2drop -1 end
+    ll_names @ -rot smap_find not if drop -1 end
 end
 
 #ll_global_part [*, name | name_len] -> [* | len]
@@ -1218,7 +1218,7 @@ word __ll_import
                     let ra rn in
                         xa xn "\n" str_cat 2dup ra rn str_cat 2swap str_free
                         let ka kn in
-                            ll_seen @ ka kn smap_has? nip
+                            ll_seen @ ka kn smap_contains?
                             dup not if ll_seen @ ka kn 1 smap_set ll_seen! end
                             ka kn str_free
                             if ra rn str_free ret end
@@ -1952,7 +1952,7 @@ word __ll_kept_form
         # (an extern's, `[long x] -> [long]`, is C's)
         a n "[*" starts_with? not if 0 0 ret end
         __ll_forms @ 0 == if 64 smap_new __ll_forms! strlist_new __ll_form_texts! end
-        __ll_forms @ a n smap_get rot drop
+        __ll_forms @ a n smap_find
         if dup 0 < if drop 0 0 ret end __ll_form_texts @ swap strlist_get ret end drop
         a n ll_effect_form
         let fa fn in
@@ -2130,7 +2130,7 @@ word __ll_st_free dup 0 > if strlist_free else drop end end
 word __ll_name2
     str_cat
     let a n in
-        ll_made_at @ a n smap_get rot drop if a n str_free n ret end drop
+        ll_made_at @ a n smap_find if a n str_free n ret end drop
         ll_made @ a n strlist_push ll_made!
         ll_made_at @ a n a smap_set ll_made_at!
         a n
@@ -2952,7 +2952,7 @@ word __ll_step
         kind @ LK_STRING == if st @ "addr" strlist_push "len" strlist_push ret end
         kind @ LK_CHAR == if st @ ta @ tn @ strlist_push ret end
         ta @ tn @ _ll_number? if st @ ta @ tn @ strlist_push ret end
-        locals @ ta @ tn @ strlist_has? if
+        locals @ ta @ tn @ strlist_contains? if
             # (a str local: its two cells)
             locals @ ta @ tn @ __ll_str_local? if
                 st @ ta @ tn @ ".ptr" __ll_name2 strlist_push ta @ tn @ ".len" __ll_name2 strlist_push ret
@@ -2961,7 +2961,7 @@ word __ll_step
         end
         # (NAME! sets a let local, NAME+! adds to it: its cells taken)
         ta @ tn @ ll_local_set for cut in
-            locals @ ta @ tn @ 1 - cut - strlist_has? if
+            locals @ ta @ tn @ 1 - cut - strlist_contains? if
                 st @ locals @ ta @ tn @ 1 - cut - __ll_str_local? if 2 else 1 end __ll_pop not if 0 ret end
                 st @ ret
             end

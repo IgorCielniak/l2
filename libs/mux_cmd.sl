@@ -1079,7 +1079,7 @@ end
 word __tree_clear
     let c_:MuxClient in
         c_.list@ 0 == if 16 da_new c_.list! ret end
-        c_.list@ strs_clear
+        c_.list@ strs_reset drop
     end
 end
 

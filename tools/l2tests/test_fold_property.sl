@@ -300,7 +300,7 @@ word arith?
             let m mn in
                 m mn "imul idiv div rol ror sar shr shl neg not" 32 split_char
                 let a2 n2 sl in
-                    a2 n2 sl -rot strlist_has? sl strlist_free
+                    a2 n2 sl -rot strlist_contains? sl strlist_free
                 end
                 m mn "cmov" starts_with? mn 4 > and or
                 m mn "set" starts_with? mn 3 > and or
@@ -337,7 +337,7 @@ word folded-left
                         l ln rtrim ":" ends_with? if
                             l ln 58 str_cut drop 2drop
                             2dup "w_" starts_with? if
-                                wanted @ -rot strlist_has? keep swap !
+                                wanted @ -rot strlist_contains? keep swap !
                             else
                                 2dup "L_" starts_with? -rot "." starts_with? or not if keep 0 ! end
                             end

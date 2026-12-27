@@ -412,7 +412,7 @@ word read-asm
 end
 
 #label-line [*, a:Asm, label | len] -> [*, line | found]
-word label-line let a:Asm l n in a.labels@ l n smap_get rot drop end end
+word label-line let a:Asm l n in a.labels@ l n smap_find end end
 
 #label-char? [* | c] -> [* | flag]
 word label-char? dup is_alnum? swap 95 == or end
@@ -973,7 +973,7 @@ end
 word takes-value?
     let a n in
         "--time --program --at --compiler --l2 -I -D -l -L" split_ws
-        let l in l a n strlist_has? l strlist_free end
+        let l in l a n strlist_contains? l strlist_free end
     end
 end
 

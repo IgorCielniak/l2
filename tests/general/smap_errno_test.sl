@@ -13,7 +13,7 @@ word each_sum nip nip total swap +! end
 
 #get [*, sm, addr | len] -> [* | sm]
 # Writes the key's value and found flag.
-word get smap_get swap puti space puti space end
+word get 2 pick -rot smap_find swap puti space puti space end
 
 word main
     4 smap_new
@@ -21,7 +21,7 @@ word main
     "two" 22 smap_set
     dup smap_len puti space
     "two" get "four" get
-    "one" smap_has? puti "" smap_has? puti space
+    dup "one" smap_contains? puti dup "" smap_contains? puti space
     "" 0 smap_set "" get cr
 
     # growth past the first table, then every key back (int>str's buffer
@@ -32,7 +32,7 @@ word main
     dup smap_len puti space
     0 1000 upto
         dup int>str let i ka kn in
-            swap ka kn smap_get swap i == and rot +
+            swap dup ka kn smap_find swap i == and rot +
         end
     end
     puti space

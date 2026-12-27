@@ -769,7 +769,7 @@ word add-input
     2dup realpath
     let p pn r rn res in
         res 0 != if r rn str_free "cannot open" p pn error-of ret end
-        in_set @ r rn smap_has? nip if r rn str_free ret end
+        in_set @ r rn smap_contains? if r rn str_free ret end
         in_set @ r rn in_reals @ strlist_len smap_set drop
         in_paths @ p pn str_copy strlist_push in_paths!
         in_reals @ r rn strlist_push in_reals!
@@ -917,15 +917,15 @@ word resolve-input
     with b bn p pn in
         64 strbuf_new b @ bn @ strbuf_append "\t" strbuf_append p @ pn @ strbuf_append strbuf_detach
         with ka kn in
-            e_cache @ ka @ kn @ smap_get
-            let sm v found in
+            e_cache @ ka @ kn @ smap_find
+            let v found in
                 found if ka @ kn @ str_free v ret end
             end
             b @ bn @ p @ pn @ path_from
             with fa fn in
                 fa @ fn @ realpath
                 let ra rn res in
-                    res 0 == if in_set @ ra rn smap_get if nip else 2drop -1 end else -1 end
+                    res 0 == if in_set @ ra rn smap_find not if drop -1 end else -1 end
                     ra rn str_free
                 end
                 fa @ fn @ str_free
@@ -946,8 +946,8 @@ word add-record
     let k o isn n in
         k 40 shl o 1 shl + isn +
         let key in
-            e_map @ key hm_get
-            let hm v found in
+            e_map @ key hm_find
+            let v found in
                 found not if
                     e_count @ k over k da_get 1 + da_set_at
                     isn if n 4 shl elif n if 2 else 1 end
@@ -1353,7 +1353,7 @@ word elif-key swap 1 shl + cur_i @ 40 shl + end
 
 #elif-lookup [*, offset | end?] -> [*, value | found]
 # The record of an else (end? 0) or an end at offset.
-word elif-lookup elif-key e_map @ swap hm_get rot drop end
+word elif-lookup elif-key e_map @ swap hm_find end
 
 #elif-mark [*, offset, end?, value] -> [*]
 # The record taken by the file's token.
@@ -1676,13 +1676,13 @@ word gv-global?
         i ntoks >= if 0 ret end
         i tok-kind Kind.plain == not if 0 ret end
         g_mac @ i da_get if 0 ret end
-        g_ok @ i tok-text smap_has? nip not if 0 ret end
-        g_bad @ i tok-text smap_has? nip if 0 ret end
+        g_ok @ i tok-text smap_contains? not if 0 ret end
+        g_bad @ i tok-text smap_contains? if 0 ret end
         64 strbuf_new i tok-text strbuf_append "!" strbuf_append
         let sb in
-            g_bad @ sb strbuf_data sb strbuf_len smap_has? nip
+            g_bad @ sb strbuf_data sb strbuf_len smap_contains?
             sb "+" strbuf_append drop
-            g_bad @ sb strbuf_data sb strbuf_len smap_has? nip or
+            g_bad @ sb strbuf_data sb strbuf_len smap_contains? or
             sb strbuf_free
         end
         not
@@ -1888,8 +1888,8 @@ word gv-prepare end
 # The rule gvars on the file being migrated.
 word gv-file
     gv-scan
-    g_bad @ "swap" smap_has? nip g_bad @ "!" smap_has? nip or
-    g_bad @ "@" smap_has? nip or g_bad @ "+" smap_has? nip or g_bad @ "-" smap_has? nip or
+    g_bad @ "swap" smap_contains? g_bad @ "!" smap_contains? or
+    g_bad @ "@" smap_contains? or g_bad @ "+" smap_contains? or g_bad @ "-" smap_contains? or
     g_ok @ smap_len 0 == or
     not if
         0
@@ -1924,7 +1924,7 @@ global lt_all       # those of all files, for the rule let (lt-prepare)
 #lt-opener? [* | i] -> [* | flag]
 # Whether token i opens a block an end closes (if aside).
 word lt-opener?
-    dup tok-code? if lt_open @ swap tok-text smap_has? nip else drop 0 end
+    dup tok-code? if lt_open @ swap tok-text smap_contains? else drop 0 end
 end
 
 #lt-open-add [*, addr | len] -> [*]
@@ -2127,7 +2127,7 @@ word lt-file
     # (the rules bytes, order and with have made and freed their own)
     lt_all @ lt_open!
     gv-scan
-    g_bad @ "@" smap_has? nip g_bad @ "with" smap_has? nip or g_bad @ "let" smap_has? nip or
+    g_bad @ "@" smap_contains? g_bad @ "with" smap_contains? or g_bad @ "let" smap_contains? or
     not if
         0
         with i in
@@ -2194,8 +2194,8 @@ word qr-file
     gv-scan
     0
     with skip in
-        g_bad @ "dup" smap_has? nip g_bad @ "<" smap_has? nip or g_bad @ "if" smap_has? nip or
-        g_bad @ "ret" smap_has? nip or g_bad @ "end" smap_has? nip or g_bad @ "?ret" smap_has? nip or
+        g_bad @ "dup" smap_contains? g_bad @ "<" smap_contains? or g_bad @ "if" smap_contains? or
+        g_bad @ "ret" smap_contains? or g_bad @ "end" smap_contains? or g_bad @ "?ret" smap_contains? or
         skip swap !
         ntoks upto dup "control-override" gv= if skip 1 ! end drop end
         skip @ not if
@@ -2593,7 +2593,7 @@ word bt-library-names
     let i in
         i 1 - while dup 0 >= if
             dup tok-code? if
-                dup tok-text bt_openers @ -rot smap_has? nip not
+                dup tok-text bt_openers @ -rot smap_contains? not
                 over tok-text drop u8@ dup is_alpha? swap '_' == or and
             else 0 end
         else 0 end do
@@ -2649,7 +2649,7 @@ word bt-code
         i "in" tok= if i bt-library-names i 1 + ret end
         i "=>" tok= if i bt-arm i 1 + ret end
         od_on @ if i od-token if i 1 + ret end end
-        bt_openers @ i tok-text smap_has? nip if i bt-named? not if i bt-block ret end end
+        bt_openers @ i tok-text smap_contains? if i bt-named? not if i bt-block ret end end
         i 1 +
     end
 end
@@ -3217,9 +3217,9 @@ word od-container
     let a n in
         n 5 < if OdWord.none ret end
         a n ".set" ends_with? not if OdWord.none ret end
-        od_here @ a n 4 - smap_get rot drop if od-known ret end drop
-        od_words @ a n smap_has? nip if OdWord.none ret end
-        od_made @ a n 4 - smap_get rot drop if od-known ret end drop
+        od_here @ a n 4 - smap_find if od-known ret end drop
+        od_words @ a n smap_contains? if OdWord.none ret end
+        od_made @ a n 4 - smap_find if od-known ret end drop
         # (a type's name; `s.set` is something else)
         a u8@ dup 'A' >= swap 'Z' <= and if OdWord.unknown else OdWord.none end
     end
@@ -3228,7 +3228,7 @@ end
 #od-word [*, addr | len] -> [* | what:OdWord]
 word od-word
     let a n in
-        od_own @ a n smap_has? nip if OdWord.none ret end
+        od_own @ a n smap_contains? if OdWord.none ret end
         a n od-new let nw nn what in what OdWord.none != if what ret end end
         a n od-container
     end
@@ -3266,7 +3266,7 @@ word od-makes
                             else OdWord.other end
                             let what in
                                 b bn '(' index_of_byte let b2 in b2 0 > if b b2 has-blank? not else 0 end end k 0 > and if
-                                    m a k smap_get rot drop not if drop what else dup what != if drop OdWord.two end end
+                                    m a k smap_find not if drop what else dup what != if drop OdWord.two end end
                                     let v in m a k v smap_set drop end
                                 end
                             end
@@ -3356,7 +3356,7 @@ word od-import path_base od_list @ -rot str_copy strlist_push od_list! end
 
 #od-file [*, addr | len] -> [* | file:OdFile]
 # The file of that name (0: none given has it).
-word od-file od_files @ -rot smap_get drop swap drop as OdFile end
+word od-file od_files @ -rot smap_find drop as OdFile end
 
 #order-prepare [*] -> [*]
 word order-prepare
@@ -3382,11 +3382,11 @@ word order-prepare
                         ntoks 1 - 0 max for i in
                             i 1 + tok-text let a n in
                                 a n ".set" ends_with? a n ".get" ends_with? or a n ".has?" ends_with? or if
-                                    f.words@ a n smap_has? nip if od_words @ a n 1 smap_set drop end
+                                    f.words@ a n smap_contains? if od_words @ a n 1 smap_set drop end
                                 end
                                 i "enum" tok= if
                                     a n ".set" str_cat let v vn in
-                                        f.zero@ v vn smap_has? nip if od_words @ v vn 1 smap_set drop end
+                                        f.zero@ v vn smap_contains? if od_words @ v vn 1 smap_set drop end
                                         v vn str_free
                                     end
                                 end
@@ -3474,8 +3474,8 @@ word od-leaf?
         i od-number? if 1 ret end
         i tok-text let a n in
             a n od-scoped? if 1 ret end
-            od_taken @ a n smap_has? nip if 0 ret end
-            od_zero @ a n smap_has? nip i "r@" tok= or if 1 ret end
+            od_taken @ a n smap_contains? if 0 ret end
+            od_zero @ a n smap_contains? i "r@" tok= or if 1 ret end
             a n '.' index_of_byte let k in
                 # (a field of a local's struct, a text's address or length; the words
                 # of its type may do anything)
@@ -3483,11 +3483,11 @@ word od-leaf?
                     a k od-scoped? not if 0 ret end
                     a k + n k - let f fn in
                         f fn ".ptr" streq f fn ".len" streq or f fn ".addr" streq or a n + 1 - u8@ '@' == or not if 0 ret end
-                        od_taken @ f fn '.' last_index_of_byte let l in f l + fn l - end smap_has? nip not ret
+                        od_taken @ f fn '.' last_index_of_byte let l in f l + fn l - end smap_contains? not ret
                     end
                 end
             end
-            n 1 > if a n + 1 - u8@ '@' == if od_zero @ a n 1 - smap_get drop nip 1 == ret end end
+            n 1 > if a n + 1 - u8@ '@' == if od_zero @ a n 1 - smap_find drop 1 == ret end end
             0
         end
     end
@@ -3498,7 +3498,7 @@ end
 # none known).
 word od-inputs
     let a n in
-        od_taken @ a n smap_has? nip if 0 ret end
+        od_taken @ a n smap_contains? if 0 ret end
         " @ u8@ c@ u16@ u32@ i8@ i16@ i32@ neg not bnot abs cells da_len da_data dq_len strlist_len " a n od-listed? if 1 ret end
         " + - * / % band bor bxor shl shr sar min max == != < > <= >= u< u> and or da_get arr_get dq_get " a n od-listed? if 2 ret end
         0
@@ -4235,7 +4235,7 @@ word wt-token
         end
         i "=>" tok= if i wt-arm i 1 + ret end
         i "in" tok= if i wt-library-names i 1 + ret end
-        i tok-text wt-find not if lt_open @ i tok-text smap_has? nip if i wt-opens ret end end
+        i tok-text wt-find not if lt_open @ i tok-text smap_contains? if i wt-opens ret end end
         i wt-word
     end
 end
@@ -4277,8 +4277,8 @@ end
 # A word's: in << 8 | out (-1: not known).
 word wt-effect
     let a n in
-        wt_mine @ if wt_mine @ a n smap_get rot drop if ret end drop end
-        wt_all @ a n smap_get rot drop not if drop -1 end
+        wt_mine @ if wt_mine @ a n smap_find if ret end drop end
+        wt_all @ a n smap_find not if drop -1 end
     end
 end
 
@@ -4336,7 +4336,7 @@ word wt-step
             a u8@ '&' == n 1 > and if i 1 + d 1 + ret end
             " pick roll depth rpick call qcall sp@ sp! ndrop nslide >r r> rdrop execute ret exit break continue " a n wt-listed? if -1 0 ret end
             # (a number is one, whatever another file names a word)
-            a n am-number? if wt_mine @ if wt_mine @ a n smap_has? nip not else 1 end if i 1 + d 1 + ret end end
+            a n am-number? if wt_mine @ if wt_mine @ a n smap_contains? not else 1 end if i 1 + d 1 + ret end end
             # (in a text a letter or two stand for a value)
             wt_part @ wt_whole @ not and wt_rule @ 4 == and n 3 < and a u8@ is_alpha? and if i 1 + d 1 + ret end
             a n wt-effect let e in
@@ -5632,7 +5632,7 @@ end
 # The word's effect in the map; -1 when it has another there.
 word wt-learn
     let m a n e in
-        m a n smap_get rot drop let was found in
+        m a n smap_find let was found in
             found if was e == if m ret end m a n -1 smap_set ret end
         end
         m a n e smap_set
@@ -5654,8 +5654,8 @@ word wt-learn-line
                             wt_all @ l k e wt-learn drop
                             l k '.' last_index_of_byte let d in
                                 d 0 > if wt_all @ l d + k d - e wt-learn drop end
-                                names l d 0 > if d + k d - else k end smap_has? nip
-                                l k 1 - + u8@ '!' == k 1 > and if names l k 1 - smap_has? nip or end
+                                names l d 0 > if d + k d - else k end smap_contains?
+                                l k 1 - + u8@ '!' == k 1 > and if names l k 1 - smap_contains? or end
                                 if
                                     map l k e wt-learn drop
                                     d 0 > if map l d + k d - e wt-learn drop end
@@ -5988,7 +5988,7 @@ word sc-flag?
         end
         last tok-text let a n in
             n 1 > if a n + 1 - u8@ '?' == if 1 ret end end
-            sc_flags @ a n smap_has? nip
+            sc_flags @ a n smap_contains?
         end
     end
 end
@@ -6168,8 +6168,8 @@ end
 # What the container NAME is made of.
 word cn-made
     let a n in
-        od_here @ a n smap_get rot drop if ret end drop
-        od_made @ a n smap_get rot drop if ret end drop
+        od_here @ a n smap_find if ret end drop
+        od_made @ a n smap_find if ret end drop
         OdWord.none
     end
 end
@@ -6179,7 +6179,7 @@ end
 word cn-template
     let a n k get in
         # (NAME.get: what a text says for each of them)
-        od_words @ a n smap_has? nip a k "NAME" streq or if 0 0 CnWord.none ret end
+        od_words @ a n smap_contains? a k "NAME" streq or if 0 0 CnWord.none ret end
         a n wt-effect let e in
             a k cn-made match
                 [OdWord.map] => 2
@@ -6201,7 +6201,7 @@ end
 word cn-word
     let a n in
         n 5 < if 0 0 CnWord.none ret end
-        od_own @ a n smap_has? nip od_taken @ a n smap_has? nip or if 0 0 CnWord.none ret end
+        od_own @ a n smap_contains? od_taken @ a n smap_contains? or if 0 0 CnWord.none ret end
         a n cn-library let in_ up nw nn what in
             what CnWord.none != if in_ up what ret end
         end

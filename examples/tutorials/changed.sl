@@ -68,9 +68,8 @@ word check-file
   let path:str in
     path file_read not if nip path rot fatal end
     2dup digest sha256_hex 2drop str_free
-    old @ path smap_get
+    old @ path smap_find
     let hash known in
-      drop
       known if
         hash 64 digest 64 streq not if path "changed" tell end
         old @ path smap_remove 2drop

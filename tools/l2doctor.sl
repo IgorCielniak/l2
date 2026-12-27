@@ -475,8 +475,8 @@ word check-libraries
                             p is_file? not if continue end
                             p realpath ignore let r:str in
                                 "build/libl2s.so" in-root realpath ignore kept r streq "build/libl2s.a" in-root realpath ignore kept r streq or
-                                if ours p strlist_has? not if ours p strlist_push ours! end
-                                elif others r strlist_has? not if others r strlist_push others! end
+                                if ours p strlist_contains? not if ours p strlist_push ours! end
+                                elif others r strlist_contains? not if others r strlist_push others! end
                             end
                         end
                     end
@@ -545,7 +545,7 @@ word value-fault
         rule "compiler" streq if v "l2s" streq v which nip nip or if "" else "there is no such program" end ret end
         rule "number" streq if v parse_int nip if "" else "it is no number" end ret end
         rule "unset" streq if "the compiler does nothing else while it is set" ret end
-        rule split_ws v strlist_has? if "" else "it can be " rule split_ws ", " join cat end
+        rule split_ws v strlist_contains? if "" else "it can be " rule split_ws ", " join cat end
     end
 end
 
@@ -567,7 +567,7 @@ word check-variables
                             value tilde hide-home ": " cat what cat fault.len if "; " cat fault cat end
                             fault.len if "unset " name cat else "" end found
                         end
-                    elif name "L2_" starts_with? INNER_VARIABLES split-kept name strlist_has? not and if
+                    elif name "L2_" starts_with? INNER_VARIABLES split-kept name strlist_contains? not and if
                         n 1 + n!
                         name State.note "nothing in L2 reads it"
                         name known-names did_you_mean kept cat "" found
@@ -1003,7 +1003,7 @@ word check-old-files
             dl dl_len for i in
                 dl i dl_name let n:str in
                     # (cleaned: when the limit was looked at last)
-                    "run find bisect upgrade try-packages cleaned" split-kept n strlist_has? n cache_old_name? or not if
+                    "run find bisect upgrade try-packages cleaned" split-kept n strlist_contains? n cache_old_name? or not if
                         dir n path_join let p:str in
                             old p strlist_push old!
                             p tree-of Tree.disk@ size + size!
@@ -1069,7 +1069,7 @@ word check-processes
                             s "Name" proc_status str_copy kept s "PPid" proc_status parse_int drop s "Uid" proc_status parse_int drop s "State" proc_status str_copy kept
                             let name:str parent uid state:str in
                                 # (the id is the first number of the line)
-                                names name strlist_has? not if continue end
+                                names name strlist_contains? not if continue end
                                 state "Z" starts_with? if continue end
                                 parent as Pid reaper? not if continue end
                                 pid "/proc/%d" sprintf lstat st-uid g_uid @ == and not if continue end
@@ -1095,7 +1095,7 @@ end
 # process 1 may be a shell, which started them.)
 word reaper?
     "/proc/%d/comm" sprintf let p:str in
-        "systemd init tini dumb-init docker-init catatonit" split_ws g_reader @ p proc_text drop trim strlist_has?
+        "systemd init tini dumb-init docker-init catatonit" split_ws g_reader @ p proc_text drop trim strlist_contains?
     end
 end
 

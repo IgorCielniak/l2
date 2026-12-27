@@ -358,9 +358,8 @@ word hist_sum
                         time hi >= if break end
                         while at times da_len < if times at da_get time < else 0 end do at 2 + at! end
                         at times da_len < if times at da_get time == else 0 end if times at 1 + da_get else 1 end
-                        ids c 1 sq_int HistPrograms.get
-                        let seconds its u:HistUse known in
-                            its ids!
+                        ids c 1 sq_int HistPrograms.find
+                        let seconds u:HistUse known in
                             known not if
                                 HistUse.size halloc as HistUse u! u HistUse.size memzero
                                 c 1 sq_int u.program! -1 u.read! -1 u.write!
@@ -678,7 +677,7 @@ word __hist_tidy
         h.db@ 256 HistPrograms.new 64 da_new let db:Sqlite named gone in
             db "used" sq_rows sq-each program:int in named program 0 as HistUse HistPrograms.set named! end
             db "programs" sq_rows sq-each rowid:int in
-                named rowid HistPrograms.has? swap named! not if gone rowid da_push gone! end
+                named rowid HistPrograms.contains? not if gone rowid da_push gone! end
             end
             gone da_foreach let id in
                 db "programs" id sq_delete drop
@@ -888,13 +887,13 @@ word __hist_charts
             __HIST_LINES 1 - for i in
                 t i __hist_ring let ring:Ring in
                     ring if
-                        ring ring_clear
+                        ring ring_reset drop
                         n for k in
                             acc k __HIST_LINES * cells + let from:ptr in
                                 ring
                                 from @ 0 == if TOP_UNKNOWN
                                 else from i 1 + cell@ i __HIST_MOST != if from @ / end end
-                                ring_push
+                                ring_add drop
                             end
                         end
                     end

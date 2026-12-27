@@ -163,7 +163,7 @@ make Ages Map(int int)
 make Names StrMap(int)
 word main
     4 Points.new 5 as Fd Points.push drop
-    8 Ages.new 5 Ages.get drop Point.x@ drop drop
+    8 Ages.new 5 Ages.find drop Point.x@ drop
     8 Ages.new \"k\" 6 Names.set drop
     0
 end
@@ -220,8 +220,8 @@ Ages.free|hm_free
 Ages.len|hm_len
 Ages.empty?|hm_len 0 ==
 Ages.set|hm_set
-Ages.get|hm_get
-Ages.has?|hm_has?
+Ages.find|hm_find
+Ages.contains?|hm_contains?
 Ages.remove|hm_remove
 Ages.clear|hm_clear
 Ages.each|hm_each
@@ -230,8 +230,8 @@ Names.free|smap_free
 Names.len|smap_len
 Names.empty?|smap_len 0 ==
 Names.set|smap_set
-Names.get|smap_get
-Names.has?|smap_has?
+Names.find|smap_find
+Names.contains?|smap_contains?
 Names.remove|smap_remove
 Names.clear|smap_clear
 Names.each|smap_each
@@ -240,7 +240,7 @@ Nums.free|iset_free
 Nums.len|iset_len
 Nums.empty?|iset_len 0 ==
 Nums.add|iset_add
-Nums.has?|iset_has?
+Nums.contains?|iset_contains?
 Nums.remove|iset_remove
 Nums.clear|iset_clear
 Nums.each|iset_each
@@ -309,10 +309,10 @@ word labels-numbered
             i 0 > if a i 1 - + u8@ dup is_alnum? swap '_' == or not else 1 end
             a i + n i - "L_" starts_with? and if
                 a n i label-end let e in
-                    seen a i + e i - smap_has? nip not if
+                    seen a i + e i - smap_contains? not if
                         seen a i + e i - seen smap_len smap_set seen!
                     end
-                    seen a i + e i - smap_get drop nip sb "L#" strbuf_append swap strbuf_append_int drop
+                    seen a i + e i - smap_find drop sb "L#" strbuf_append swap strbuf_append_int drop
                     e i!
                 end
             else

@@ -495,7 +495,7 @@ word may-call
             mz-nstk @ n - mz-nstk!
             mz-stk @ mz-nstk @ 8 * + mz-args @ n 8 * copy-bytes
             e if
-                mz-roots @ e Entry.name@ e Entry.name_len@ fx-source-name smap_get rot drop swap drop e lw-rec Def.file@ own-file? not and
+                mz-roots @ e Entry.name@ e Entry.name_len@ fx-source-name smap_find swap drop e lw-rec Def.file@ own-file? not and
             else 0 end let root in
                 # (a field read or set: its struct's address, the first argument)
                 e if e sw-own? else 0 end if e Entry.name@ e Entry.name_len@ + 1 - u8@ dup '@' == swap '!' == or else 0 end let field in

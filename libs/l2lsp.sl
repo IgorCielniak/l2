@@ -90,7 +90,7 @@ word __ls_words_add
             sl strlist_len upto
                 sl swap strlist_get
                 let a n in
-                    __ls_words @ a n smap_get if swap drop else 2drop 0 end
+                    __ls_words @ a n smap_find drop
                     bit bor
                     let v in __ls_words @ a n v smap_set __ls_words! end
                 end
@@ -108,7 +108,7 @@ word __ls_word_bits
         "word while for upto range with let match struct cstruct cunion begin private" LW_OPENER __ls_words_add
         "const global sized_global field cfield extern callback import embed" LW_NAMES __ls_words_add
     end
-    __ls_words @ -rot smap_get if nip else 2drop 0 end
+    __ls_words @ -rot smap_find drop
 end
 
 #__ls_keyword? [*, addr | len] -> [* | flag]
@@ -222,7 +222,7 @@ word __ls_add_made
         ls_made_docs @ strlist_free ls_written @ da_free
     end
     strlist_new ls_makers! strlist_new ls_made_docs! 16 da_new ls_written!
-    ls_models @ -rot smap_get rot drop not if drop ret end
+    ls_models @ -rot smap_find not if drop ret end
     let model in
         model json_len upto
             model swap json_at
@@ -275,7 +275,7 @@ word __ls_set_model
                 end
             end
             sl @ strlist_free ta tn str_free
-            ls_models @ ua un smap_get rot drop if json_free else drop end
+            ls_models @ ua un smap_find if json_free else drop end
             ls_models @ ua un arr @ smap_set ls_models!
         end
         ls_cur_uri @ if ls_cur_uri @ ls_cur_uri_n @ ua un streq if ls_cur_uri @ ls_cur_uri_n @ str_free 0 ls_cur_uri! end end
@@ -556,7 +556,7 @@ word __ls_loop_local?
         i __ls_loop_decl? if 1 ret end
         0 _ll_ftoks i 0 ll_tok __ls_loop_names
         let names in
-            names 0 i _ll_tok_text strlist_has?
+            names 0 i _ll_tok_text strlist_contains?
             names strlist_free
         end
     end
@@ -1918,7 +1918,7 @@ word __ls_publish
                     sl @ strlist_free
                 end
                 oa @ on @ str_free
-                ls_diags @ ua @ un @ smap_get rot drop if json_free else drop end
+                ls_diags @ ua @ un @ smap_find if json_free else drop end
                 ls_diags @ ua @ un @ kept @ smap_set ls_diags!
                 "textDocument/publishDiagnostics"
                 json_new_object "uri" ua @ un @ json_new_str json_set "diagnostics" diags @ json_set
@@ -2098,7 +2098,7 @@ end
 word __ls_repeated_actions
     "" let arr p sa sn in
         p lsp_param_uri __ls_analyse not if arr ret end
-        ls_diags @ p lsp_param_uri smap_get rot drop not if drop arr ret end
+        ls_diags @ p lsp_param_uri smap_find not if drop arr ret end
         p "range" json_get
         let kept rg in
             kept json_len for i in
@@ -2147,8 +2147,8 @@ word __ls_fix_actions
         p lsp_param_uri
         with arr ua un in
             # (the fixes come from the document's current diagnostics)
-            ls_dirty @ ua @ un @ strlist_has? ua @ un @ __ls_job_of? or if __ls_settle end
-            ls_diags @ ua @ un @ smap_get rot drop not if drop arr @ ret end
+            ls_dirty @ ua @ un @ strlist_contains? ua @ un @ __ls_job_of? or if __ls_settle end
+            ls_diags @ ua @ un @ smap_find not if drop arr @ ret end
             p "range" json_get
             let kept rg in
                 0
@@ -2768,7 +2768,7 @@ end
 # The document's diagnostics are to be made again.
 word __ls_mark
     let ua un in
-        ls_dirty @ ua un strlist_has? not if ls_dirty @ ua un str_copy strlist_push ls_dirty! end
+        ls_dirty @ ua un strlist_contains? not if ls_dirty @ ua un str_copy strlist_push ls_dirty! end
     end
 end
 

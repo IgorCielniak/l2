@@ -643,7 +643,7 @@ end
 word __sq_page_read
     let db:Sqlite n buf in
         db.page_size@ let size in
-            db.frames@ if db.frames@ n hm_get rot drop else 0 0 end if
+            db.frames@ if db.frames@ n hm_find else 0 0 end if
                 let frame in
                     db.wal_fd@ buf size frame 1 - size 24 + * 56 + _sq_pread let got in
                         got 0 < if db got "cannot read its WAL file" _sq_io end

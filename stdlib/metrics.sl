@@ -276,7 +276,7 @@ word __new
         __lock mutex_lock
         defer __lock mutex_unlock end
         __names @ 0 == if 32 smap_new __names! end
-        __names @ name smap_get rot drop
+        __names @ name smap_find
         if
             as __Metric let m:__Metric in
                 m.kind@ kind != if name "is a metric of another kind already" __wrong end
@@ -359,7 +359,7 @@ word __with
             __lock mutex_lock
             defer __lock mutex_unlock end
             m.step.addr 1 atomic_store
-            __names @ sb strbuf_str smap_get rot drop if as __Metric ret end drop
+            __names @ sb strbuf_str smap_find if as __Metric ret end drop
             m.kind@ m.unit@ __make
             # (no room: counted where there is)
             dup 0 == if drop m ret end

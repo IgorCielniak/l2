@@ -566,7 +566,7 @@ word look-at-messages
                         s "code" json-text let c:str in
                             codes c strbuf_append " " strbuf_append codes!
                             c g_code @ g_coden @ streq msg.len 0 == and if s "message" json-text without-numbers msg.len! msg.ptr! end
-                            g_codes @ if g_codes @ c strlist_has? not s "\"severity\":\"error\"" contains? g_ask @ ASK_ERROR != or and if 1 new! end end
+                            g_codes @ if g_codes @ c strlist_contains? not s "\"severity\":\"error\"" contains? g_ask @ ASK_ERROR != or and if 1 new! end end
                         end
                     # (the assembler's or the linker's: those have no code)
                     elif msg.len 0 == g_coden @ 0 > and s "error" contains? and s g_code @ g_coden @ contains? and if
@@ -641,7 +641,7 @@ word same-reason?
             g_chain @ strlist_len 0 == if 1 ret end
             g_ask @ ASK_CRASH == if
                 l strlist_len if l 0 strlist_get g_chain @ 0 strlist_get streq else 0 end
-            else l g_chain @ 0 strlist_get strlist_has? end
+            else l g_chain @ 0 strlist_get strlist_contains? end
         end
     end
 end
@@ -890,7 +890,7 @@ word words-in-all
                 1 let all in
                     n for k in
                         tolds k 8 * + @ Told.chain.addr kept_text split_ws let words_ in
-                            words_ first i strlist_get strlist_has? not if 0 all! end
+                            words_ first i strlist_get strlist_contains? not if 0 all! end
                             words_ strlist_free
                         end
                     end

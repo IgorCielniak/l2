@@ -412,8 +412,8 @@ word entry-for
     arena-scope
       arena_current line arena_strdup to_lower!
       let key:str in
-        map key smap_get if nip ret end
-        2drop
+        map key smap_find if ret end
+        drop
         pool arena line new-entry
         let e in
           list e da_push drop

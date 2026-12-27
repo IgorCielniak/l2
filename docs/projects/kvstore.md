@@ -31,8 +31,8 @@ removed, and when it gets a new value.
 <!-- exercise: map -->
 
 `store_del` shall remove a key with all that belongs to it, and leave whether it was there.
-`store_set` shall store a copy of the value under the key. An old value is freed. `smap_get` leaves
-the map, the value and a flag.
+`store_set` shall store a copy of the value under the key. An old value is freed. `smap_find` leaves
+the value and a flag.
 
 ```l2 start
 import stdlib.sl
@@ -79,9 +79,8 @@ word store_len Store.map@ smap_len end
 # The key's value (a view: it is gone at the next change).
 word store_get
     let s:Store key:str in
-        s.map@ key smap_get
+        s.map@ key smap_find
         let v:Value found in
-            drop
             found if v.text@ 1 else "" 0 end
         end
     end
@@ -181,9 +180,8 @@ end
 # Removes the key; 0 when it was not there.
 word store_del
     let s:Store key:str in
-        s.map@ key smap_get
+        s.map@ key smap_find
         let v found in
-            drop
             found if v value_free s.map@ key smap_remove 2drop end
             found
         end

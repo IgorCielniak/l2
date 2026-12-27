@@ -800,7 +800,7 @@ end
 word __build_keep_diag
     let c d in
         d diagnostic-error? not if
-            c Compilation.expected@ d diagnostic-message strlist_has? if d diagnostic-free ret end
+            c Compilation.expected@ d diagnostic-message strlist_contains? if d diagnostic-free ret end
         end
         c Compilation.diags@ d da_push c swap Compilation.diags!
         d diagnostic-error? if c dup Compilation.errors@ 1 + Compilation.errors! end
@@ -1041,7 +1041,7 @@ global __build_options    # the names build-option was asked for (0: none)
 word build-option
     let na nn in
         __build_options @ dup not if drop strlist_new end
-        dup na nn strlist_has? not if na nn str_copy strlist_push end
+        dup na nn strlist_contains? not if na nn str_copy strlist_push end
         __build_options!
         "" 0
         let va vn found in
@@ -1164,8 +1164,8 @@ end
 # program of 75,000 lines (220 MB; 890 MB at -O3).
 word __build_needs
     let c in
-        c Compilation.opt@ 3 == c Compilation.flags@ "-O3" strlist_has? or if 1073741824 ret end
-        c Compilation.debug@ c Compilation.flags@ "--debug" strlist_has? or if 536870912 ret end
+        c Compilation.opt@ 3 == c Compilation.flags@ "-O3" strlist_contains? or if 1073741824 ret end
+        c Compilation.debug@ c Compilation.flags@ "--debug" strlist_contains? or if 536870912 ret end
         268435456
     end
 end
@@ -1489,7 +1489,7 @@ word build-glob
             paths strlist_len for i in
                 paths i strlist_get
                 let pa pn in
-                    pn 0 > pa pn exists? and out pa pn strlist_has? not and if
+                    pn 0 > pa pn exists? and out pa pn strlist_contains? not and if
                         out pa pn str_copy strlist_push out!
                     end
                 end

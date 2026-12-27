@@ -30,7 +30,7 @@ word t_hm
     let a n in
         8 a hm_new_in
         n upto dup 3 * hm_set end
-        dup hm_len puti 32 putc n 1 - hm_get puti puti 32 putc n hm_get puti puti 32 putc
+        dup hm_len puti 32 putc dup n 1 - hm_find puti puti 32 putc dup n hm_find puti puti 32 putc
         dup hm_allocator a == puti cr
         hm_free
     end

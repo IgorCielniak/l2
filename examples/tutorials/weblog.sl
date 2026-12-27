@@ -40,8 +40,8 @@ word Page.free dup Page.name str_free hfree end
 # The page's record, a new one the first time its path is seen.
 word page-of
     let path:str in
-        pages @ path smap_get if nip as Page ret end
-        2drop
+        pages @ path smap_find if as Page ret end
+        drop
         Page.size halloc dup Page.size memzero let p:Page in
             path str_copy p.len! p.path!
             pages @ path p smap_set pages!

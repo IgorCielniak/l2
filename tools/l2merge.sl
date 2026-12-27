@@ -96,7 +96,7 @@ global o_labels         # what the markers name: ours, base, theirs (a string li
 
 #one-of? [*, text, len, words | words_len] -> [* | flag]
 word one-of?
-    split_ws let a n l in l a n strlist_has? l strlist_free end
+    split_ws let a n l in l a n strlist_contains? l strlist_free end
 end
 
 #text-end [*, side:Side, at | quote] -> [* | end]
@@ -414,7 +414,7 @@ word items Side.items@ da_len end
 #key-count [*, side:Side, key | key_len] -> [* | n]
 # How many of the side's items have the key.
 word key-count
-    let s:Side k kn in s.counts@ k kn smap_get let m n found in found if n else 0 end end end
+    let s:Side k kn in s.counts@ k kn smap_find let n found in found if n else 0 end end end
 end
 
 #count-keys [* | side:Side] -> [*]
@@ -449,7 +449,7 @@ word tell-apart
                             CODE m.class! 0 m.named! m.text@ m.key! m.len@ m.key_len! continue
                         end
                     end
-                    seen m.key@ m.key_len@ smap_get not if drop 0 end
+                    seen dup m.key@ m.key_len@ smap_find not if drop 0 end
                     let sm n in
                         sm m.key@ m.key_len@ n 1 + smap_set seen!
                         m.key_len@ 24 + strbuf_new m.key@ m.key_len@ strbuf_append "\n" strbuf_append n strbuf_append_int strbuf_detach
@@ -479,7 +479,7 @@ end
 word by-key
     let s:Side m:Item in
         m.class@ DEFINITION != if -1 ret end
-        s.index@ m.key@ m.key_len@ smap_get let sm i found in found if i else -1 end end
+        s.index@ m.key@ m.key_len@ smap_find let i found in found if i else -1 end end
     end
 end
 
@@ -887,7 +887,7 @@ word both-new
         o on entries t tn entries
         let oe te in
             oe strlist_len 0 == te strlist_len 0 == or if "" 0 ret end
-            oe strlist_len for i in te oe i strlist_get strlist_has? if "" 0 ret end end
+            oe strlist_len for i in te oe i strlist_get strlist_contains? if "" 0 ret end end
         end
         o on t tn str_cat 1
     end
@@ -1267,14 +1267,14 @@ word line-counts
         l strlist_len 16 + smap_new
         l strlist_len for i in
             l i strlist_get let m a an in
-                m a an smap_get not if drop 0 end let sm n in sm a an n 1 + smap_set end
+                m dup a an smap_find not if drop 0 end let sm n in sm a an n 1 + smap_set end
             end
         end
     end
 end
 
 #count-of [*, counts, line | len] -> [* | n]
-word count-of smap_get if else drop 0 end nip end
+word count-of smap_find if else drop 0 end end
 
 #all-rows [*, text | len] -> [*, text | len]
 word all-rows rows drop end
@@ -1359,7 +1359,7 @@ word doubled
             r i item let m:Item in
                 m.named@ not if continue end
                 m item-code "import" starts_with? if continue end
-                dup m.key@ m.key_len@ strlist_has? if continue end
+                dup m.key@ m.key_len@ strlist_contains? if continue end
                 r m.key@ m.key_len@ key-count
                 our_side @ m.key@ m.key_len@ key-count their_side @ m.key@ m.key_len@ key-count max
                 > if m.key@ m.key_len@ strlist_push end
@@ -1476,7 +1476,7 @@ word install
                 a n lines let l in
                     l strlist_len for i in
                         l i strlist_get split_ws let w in
-                            w "*.sl" strlist_index_of 0 == w "merge=l2" strlist_has? and if
+                            w "*.sl" strlist_index_of 0 == w "merge=l2" strlist_contains? and if
                                 f fn write_buf ": *.sl merge=l2 is there" puts w strlist_free 0 ret
                             end
                             w strlist_free

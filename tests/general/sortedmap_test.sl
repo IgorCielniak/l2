@@ -36,10 +36,10 @@ word main
     dup sm_len puti cr                          # 0
     30 300 sm_set 10 100 sm_set 20 200 sm_set -5 -50 sm_set
     dup q( show_pair ) sm_each cr                     # -5=-50 10=100 20=200 30=300
-    20 sm_get swap puti space puti cr             # 200 1
-    25 sm_get swap puti space puti cr             # 0 0
-    10 sm_has? puti 11 sm_has? puti cr              # 10
-    20 222 sm_set 20 sm_get drop puti cr          # 222
+    dup 20 sm_find swap puti space puti cr        # 200 1
+    dup 25 sm_find swap puti space puti cr        # 0 0
+    dup 10 sm_contains? puti dup 11 sm_contains? puti cr # 10
+    20 222 sm_set dup 20 sm_find drop puti cr     # 222
     dup sm_len puti cr                          # 4
     20 sm_remove puti 20 sm_remove puti cr              # 10
     dup q( show_pair ) sm_each cr                     # -5=-50 10=100 30=300
@@ -48,7 +48,7 @@ word main
     dup 10 sm_upper show_node dup -6 sm_upper show_node dup 30 sm_upper show_node cr  # 30=300 -5=-50 none
     dup 10 sm_floor show_node dup 29 sm_floor show_node dup -6 sm_floor show_node cr  # 10=100 10=100 none
     dup sm_first sm_node_next dup 999 sm_node_value! drop
-    10 sm_get drop puti cr                        # 999
+    dup 10 sm_find drop puti cr                   # 999
     sm_clear dup sm_len puti space dup sm_first show_node dup sm_last show_node cr   # 0 none none
 
     # 2000 keys (0, 3, 6, .. 5997) in a random order
@@ -70,7 +70,7 @@ word main
     0 while dup 6000 < do swap over sm_remove drop swap 6 + end drop
     dup sm_len puti cr                          # 1000
     -1 1 2 pick q( check_order ) sm_each puti space drop cr   # 1
-    dup 3000 sm_has? puti space dup 3003 sm_has? puti cr    # 0 1
+    dup 3000 sm_contains? puti space dup 3003 sm_contains? puti cr # 0 1
     dup 3000 sm_lower show_node dup 3000 sm_floor show_node dup 3003 sm_upper show_node cr   # 3003=6006 2997=5994 3009=6018
     dup sm_first show_node dup sm_last show_node cr    # 3=6 5997=11994
     # walk the nodes from 5900 on

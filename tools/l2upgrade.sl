@@ -356,7 +356,7 @@ word union
         strlist_new
         let sl in
             a strlist_len for i in sl a i strlist_get strlist_push sl! end
-            b strlist_len for i in b i strlist_get let p pn in a p pn strlist_has? not if sl p pn strlist_push sl! end end end
+            b strlist_len for i in b i strlist_get let p pn in a p pn strlist_contains? not if sl p pn strlist_push sl! end end end
             sl
         end
     end

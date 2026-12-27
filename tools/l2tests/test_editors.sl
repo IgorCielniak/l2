@@ -367,7 +367,7 @@ word minus
         strlist_new
         a strlist_len upto
             a swap strlist_get
-            2dup b -rot strlist_has? if 2drop else strlist_push end
+            2dup b -rot strlist_contains? if 2drop else strlist_push end
         end
         uniq " " join
     end
@@ -1764,7 +1764,7 @@ test-each "highlighting" ( "vim" ) ( "nvim" )
                             found @ not if
                                 wrong nd ndn ": no syntax stack" str_cat add
                             else
-                                stack @ stackn @ 44 split_char g gn strlist_has? not if
+                                stack @ stackn @ 44 split_char g gn strlist_contains? not if
                                     wrong nd ndn ": " str_cat g gn str_cat " not in " str_cat
                                     stack @ stackn @ str_cat add
                                 end
@@ -1930,7 +1930,7 @@ test-each "indenting the repository's files" ( "vim" ) ( "nvim" )
                                     0
                                     want strlist_len upto
                                         let k in
-                                            dup 5 < kept k 1 + int>s strlist_has? not and if
+                                            dup 5 < kept k 1 + int>s strlist_contains? not and if
                                                 got k strlist_get want k strlist_get streq not if
                                                     wrong fs @ i @ strlist_get ":" str_cat k 1 + int>s str_cat
                                                     ": " str_cat got k strlist_get str_cat add

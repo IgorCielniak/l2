@@ -34,7 +34,7 @@ word main
     da_free
     16 hm_new
     500 for r@ r@ 2 * hm_set end
-    dup 7 hm_get drop puti cr drop       # 14
+    dup 7 hm_find drop puti cr           # 14
     hm_free
     16 strbuf_new
     200 for "ab" strbuf_append end

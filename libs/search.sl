@@ -362,13 +362,13 @@ end
 
 #__search_stop? [*, ix:SearchIndex, addr | len] -> [* | flag]
 # Whether the word is one of search_stop_words'.
-word __search_stop? let ix:SearchIndex a n in ix.stop@ a n smap_get drop nip 1 == end end
+word __search_stop? let ix:SearchIndex a n in ix.stop@ a n smap_find drop 1 == end end
 
 #__search_word_of [*, ix:SearchIndex, addr | len] -> [* | w:SearchWord]
 # The word's record (made when it is new).
 word __search_word_of
     let ix:SearchIndex a n in
-        ix.map@ a n smap_get rot drop if ix.words@ swap da_get as SearchWord ret end drop
+        ix.map@ a n smap_find if ix.words@ swap da_get as SearchWord ret end drop
         ix.map@ a n ix.words@ da_len smap_set drop
         SearchWord.size halloc as SearchWord let w:SearchWord in
             a n str_copy w.len! w.text!  -1 w.posts!
@@ -700,7 +700,7 @@ end
 # Whether a word of the index is the text or starts with it (small letters).
 word __search_is_name?
     let ix:SearchIndex a n in
-        ix.map@ a n smap_has? nip if 1 ret end
+        ix.map@ a n smap_contains? if 1 ret end
         ix.words@ da_len for i in
             ix.words@ i da_get as SearchWord let w:SearchWord in
                 w.len@ n > if w.text@ n a n streq if 1 ret end end
@@ -843,7 +843,7 @@ word __search_gather
                 end
                 # (how many entries have it)
                 ix.entries@ da_len 2 / 1 + 16 * swap 1 max / __search_bits 32 - 8 max
-                ix.stop@ t.text@ t.len@ smap_get drop nip 2 == if 6 / end t.weight!
+                ix.stop@ t.text@ t.len@ smap_find drop 2 == if 6 / end t.weight!
             end
         end
     end
@@ -991,7 +991,7 @@ word search_find
             nt 0 == if 0 ret end
             # (only `show` left of `show whitespace`: what it finds is no answer)
             ix.unknown@ strlist_len if
-                1 nt for i in ix.terms@ i da_get as SearchTerm let t:SearchTerm in ix.stop@ t.text@ t.len@ smap_get drop nip 2 == and end end
+                1 nt for i in ix.terms@ i da_get as SearchTerm let t:SearchTerm in ix.stop@ t.text@ t.len@ smap_find drop 2 == and end end
                 if 0 ret end
             end
             ix.entries@ da_len 2 / nt * let cellsn in
@@ -1023,7 +1023,7 @@ word search_marks
             a n i __search_item let e in
                 # a name as a whole, else its words
                 ix a i + e i - __search_name drop
-                ix.map@ ix.buf@ strbuf_str smap_get rot drop if ix.marked@ swap da_get else drop 0 end let m in
+                ix.map@ ix.buf@ strbuf_str smap_find if ix.marked@ swap da_get else drop 0 end let m in
                     m if
                         pairs i da_push m 0 < if e else i m + end da_push pairs!
                     else
@@ -1031,7 +1031,7 @@ word search_marks
                             while 1 do
                                 ix a e j __search_next let s t in
                                     s 0 < if break end
-                                    ix.map@ ix.buf@ strbuf_str smap_get rot drop if ix.marked@ swap da_get else drop 0 end let k in
+                                    ix.map@ ix.buf@ strbuf_str smap_find if ix.marked@ swap da_get else drop 0 end let k in
                                         k if pairs s da_push k 0 < if t else s k + end da_push pairs! end
                                     end
                                     t j!

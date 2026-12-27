@@ -78,13 +78,11 @@ end
 # The station's record, made when the name is new.
 word station-of
   let map name:str in
-    map name smap_get if
-      nip
-    else
+    map name smap_find not if
       drop
       Station.size alloc let s:Station in
         1000.0 s.min!  -1000.0 s.max!  0.0 s.sum!  0 s.count!
-        name s smap_set drop
+        map name s smap_set drop
         s
       end
     end
@@ -374,7 +372,7 @@ other from it:
 | no lists | 138 ms | 130 ms |
 
 This is the most common gain in L2 programs, and in most others: the fastest allocation is the one you
-do not make. `smap_get` takes the name as a view too. Only a new station's name is copied, once.
+do not make. `smap_find` takes the name as a view too. Only a new station's name is copied, once.
 
 You can let the compiler watch over it. With `import never.sl`, `no-alloc` after the `end` of a word
 is a promise: neither the word nor anything it calls takes memory. When somebody breaks it later, the

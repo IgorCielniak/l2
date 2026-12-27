@@ -165,7 +165,7 @@ word check-links
                     t 35 str_cut
                     let a:str part:str found in
                         found f ".md" ends_with? and if
-                            f anchors part strlist_has? not if
+                            f anchors part strlist_contains? not if
                                 page ": no such heading: " str_cat t str_cat wrong
                             end
                         end
@@ -197,7 +197,7 @@ test "each page of docs/ is linked"
     let linked in
         "docs" ".md" files-under strlist_foreach
             let p:str in
-                linked p strlist_has? p "docs/README.md" streq or not if
+                linked p strlist_contains? p "docs/README.md" streq or not if
                     p " is linked from no document" str_cat wrong
                 end
             end

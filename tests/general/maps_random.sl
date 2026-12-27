@@ -50,8 +50,8 @@ word round
                     m k smap_remove note drop s k sset_remove note drop
                     o range_ rnd 100 - sm_remove note drop
                 end
-                m k smap_get note note drop s k sset_has? note drop
-                o range_ rnd 100 - sm_get note note drop
+                m k smap_find note note s k sset_contains? note
+                o range_ rnd 100 - sm_find note note
                 k str_free
             end
         end

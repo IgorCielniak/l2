@@ -2238,7 +2238,7 @@ end
 # The name, with a number after it when NAMES (a string list) has it.
 word __lx_unique
     let a n names in
-        names a n strlist_has? not if a n ret end
+        names a n strlist_contains? not if a n ret end
         2
         begin
             let i in
@@ -2246,7 +2246,7 @@ word __lx_unique
                 a n 46 last_index_of_byte dup 0 < if drop n end
                 let c in
                     a c i int>str __lx_part_name a c + n c - __lx_part_name
-                    2dup names -rot strlist_has? not if ret end 2drop
+                    2dup names -rot strlist_contains? not if ret end 2drop
                 end
                 i 1 +
             end
@@ -2329,7 +2329,7 @@ word __lx_letter
     let a b in
         "abcdefghijklmnopqrstuvwxyz"
         let s n in
-            n for i in s i + 1 a -rot strlist_has? s i + 1 b -rot strlist_has? or not if s i + 1 ret end end
+            n for i in s i + 1 a -rot strlist_contains? s i + 1 b -rot strlist_contains? or not if s i + 1 ret end end
             s 1 a __lx_unique b __lx_unique
         end
     end

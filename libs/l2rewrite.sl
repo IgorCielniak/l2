@@ -1152,7 +1152,7 @@ word __lrw_add_file
         p n realpath
         let r rn res in
             res not if
-                seen r rn smap_has? nip not if
+                seen r rn smap_contains? not if
                     seen r rn 1 smap_set drop
                     files p n str_copy strlist_push files!
                 end

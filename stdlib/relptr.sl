@@ -393,7 +393,7 @@ word __rel_see
         visit 0 == n 0 == or if ret end
         v visit __rel_type let bits type in
             n 1 == if v visit bits off __rel_todo ret end
-            v __RelCheck.arrays@ off 16 shl type bor hm_get if n >= if drop ret end else drop end drop
+            v __RelCheck.arrays@ off 16 shl type bor hm_find if n >= if ret end else drop end
             v __RelCheck.budget@ n - let left in
                 left 0 < if v __rel_bad ret end
                 v left __RelCheck.budget!

@@ -207,8 +207,8 @@ word __lp_say_err __lp_flush eputs end
 # The name's id (a new one, with a copy of it, the first time).
 word __lp_intern
     let a n in
-        __lp_ids @ a n smap_get if nip ret end
-        2drop
+        __lp_ids @ a n smap_find if ret end
+        drop
         a n str_copy
         let ca cn in
             __lp_names @ strlist_len
@@ -545,7 +545,7 @@ word l2prof_line_keys
                 let len in
                     h0 a i + len __lp_trim __lp_fnv
                     let h in
-                        seen h hm_get not if drop 0 end nip 1 +
+                        seen h hm_find not if drop 0 end 1 +
                         let k in
                             seen h k hm_set seen!
                             keys h k __lp_mix da_push keys!
@@ -825,10 +825,10 @@ end
 # Counts the string once more (it is copied the first time).
 word __lp_count_str
     let a n in
-        __lp_kmap @ a n smap_get if
-            nip __lp_kcount @ over da_get 1 + swap __lp_kcount @ -rot swap da_set_at ret
+        __lp_kmap @ a n smap_find if
+            __lp_kcount @ over da_get 1 + swap __lp_kcount @ -rot swap da_set_at ret
         end
-        2drop
+        drop
         a n str_copy
         let ca cn in
             __lp_kmap @ ca cn __lp_keys @ strlist_len smap_set __lp_kmap!
@@ -937,8 +937,8 @@ end
 # time).
 word __lp_node
     let p nm in
-        __lp_child @ p 2097152 * nm + 1 + hm_get if nip ret end
-        2drop
+        __lp_child @ p 2097152 * nm + 1 + hm_find if ret end
+        drop
         __lp_nname @ da_len
         let n in
             __lp_nname @ nm da_push __lp_nname!
@@ -1172,7 +1172,7 @@ end
 # the options in the usage text): the report on stdout, and its exit
 # status.
 word l2prof_run
-    dup "--heap" strlist_has? if l2heap_run ret end
+    dup "--heap" strlist_contains? if l2heap_run ret end
     # (the options: 0 top, 1 hot, 2 hot's length, 3 minimum, 4 minimum
     # given, 5 lines, 6 chains, 7 depth, 8 tree, 9 collapsed, 10 its
     # length, 11 callers, 12 callees, 13 positionals, 14 time)

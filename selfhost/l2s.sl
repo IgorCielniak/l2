@@ -3315,9 +3315,9 @@ end
 word warn-off?
     warn-groups @ 0 == if 2drop 2drop 0 ret end
     let a n ga gn in
-        warn-groups @ a n smap_get rot drop not if
-            drop warn-groups @ ga gn smap_get rot drop not if
-                drop warn-groups @ "all" smap_get rot drop not if drop 1 end
+        warn-groups @ a n smap_find not if
+            drop warn-groups @ ga gn smap_find not if
+                drop warn-groups @ "all" smap_find not if drop 1 end
             end
         end
         0 ==
@@ -17129,7 +17129,7 @@ word hides-word-check
             at tok-len @ file @ line column hides-word-warn ret
         end
         hw-seen @ 0 == if 64 smap_new_borrowed hw-seen! 0 hw-first! 0 hw-last! end
-        hw-seen @ tok @ tok-len @ smap_get not if drop 0 end
+        hw-seen @ dup tok @ tok-len @ smap_find not if drop 0 end
         dup let q:HidesPlace in while q do q.file@ file @ == if 2drop ret end q.older@ q! end end
         HidesPlace.size tok-len @ + halloc
         let sm older p:HidesPlace in
@@ -17162,7 +17162,7 @@ word hides-word-said?
     hw-said @ 0 == if 64 smap_new_borrowed hw-said! end
     8 halloc let key:ptr in
         key swap !
-        hw-said @ key 8 smap_has? nip if 1 ret end
+        hw-said @ key 8 smap_contains? if 1 ret end
         hw-said @ key 8 1 smap_set drop 0
     end
 end
@@ -74887,7 +74887,7 @@ word label-clash-check
                     let b in
                         e Entry.name@ e Entry.name_len@ b mangle-at
                         let ln in
-                            sm b ln smap_get rot drop
+                            sm b ln smap_find
                             if
                                 let o:Entry in
                                     o.name@ o.name_len@ e Entry.name@ e Entry.name_len@ s= not if
@@ -88641,7 +88641,7 @@ word np-movable?
                                     sl j NpSlot.[]
                                     dup NpSlot.hash@ 2 >= if
                                         dup NpSlot.a@ swap NpSlot.n@
-                                        cx.externs@ -rot smap_has? nip if 0 ret end
+                                        cx.externs@ -rot smap_contains? if 0 ret end
                                     else drop end
                                     j 1 + j!
                                 end
@@ -88687,7 +88687,7 @@ word np-segments
                                             pnn if
                                                 la ln np-exit?
                                                 let ex in
-                                                    term ex and if cx.globals@ pna pnn smap_has? nip not else 0 end if
+                                                    term ex and if cx.globals@ pna pnn smap_contains? not else 0 end if
                                                         cx ss se np-movable? if
                                                             cx.blocks@ ss np-cell
                                                             cx.blocks@ se np-cell
@@ -88840,7 +88840,7 @@ word np-owners
                                         q 1 + q!
                                         while q len < if b q + u8@ np-idc? else 0 end do q 1 + q! end
                                         q len < if b q + u8@ ':' == else 0 end if
-                                            cx.owners@ b s + q s - smap_has? nip if 0 ret end
+                                            cx.owners@ b s + q s - smap_contains? if 0 ret end
                                             cx.owners@ b s + q s - part 1 + smap_set drop
                                         end
                                     end
@@ -88880,8 +88880,8 @@ word np-imports
                                 while i k < do
                                     recs i Text.[]
                                     let r:Text in
-                                        cx.owners@ r text-of smap_get
-                                        let smx own found in
+                                        cx.owners@ r text-of smap_find
+                                        let own found in
                                             found if own 1 - part != else 0 end if
                                                 out m Text.[] r.at@ Text.at!
                                                 out m Text.[] r.len@ Text.len!
@@ -88909,7 +88909,7 @@ end
 
 #np-owner [*, cx:NpPlan, a | n:int] -> [* | part+1]
 # Who defines the label (0: none).
-word np-owner let cx:NpPlan a n in cx.owners@ a n smap_get drop nip end end
+word np-owner let cx:NpPlan a n in cx.owners@ a n smap_find drop end end
 
 #np-texts [* | cx:NpPlan] -> [* | parts]
 # The parts' texts (a buffer each, in the order of the parts used): part
@@ -88939,8 +88939,8 @@ word np-texts
                                 while i k < do
                                     recs i Text.[]
                                     let r:Text in
-                                        cx.equs@ r text-of smap_get
-                                        let smx v found in
+                                        cx.equs@ r text-of smap_find
+                                        let v found in
                                             found if
                                                 out r text-of np-ln
                                                 out " equ " np-put

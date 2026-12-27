@@ -1237,7 +1237,7 @@ word minus
         strlist_new
         a strlist_len upto
             a swap strlist_get
-            2dup b -rot strlist_has? if 2drop else strlist_push end
+            2dup b -rot strlist_contains? if 2drop else strlist_push end
         end
         uniq
     end
@@ -1385,7 +1385,7 @@ word prune-goldens
                 0 0
                 with doc i gone in
                     while i @ doc @ json_len < do
-                        doc @ i @ json_key_at keep -rot strlist_has? if
+                        doc @ i @ json_key_at keep -rot strlist_contains? if
                             i @ 1 + i swap !
                         else
                             doc @ doc @ i @ json_key_at json_remove 2drop 1 gone swap !

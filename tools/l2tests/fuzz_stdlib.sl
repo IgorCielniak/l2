@@ -506,7 +506,7 @@ word fuzz_maps
                     else
                         sm k op sm_set drop hm k op hm_set drop st k iset_add 2drop
                     end
-                    sm k sm_get rot drop hm k hm_get rot drop
+                    sm k sm_find hm k hm_find
                     let v f w g in f g != v w != or if "get differs" die end end
                 end
             end
@@ -583,7 +583,7 @@ word fuzz_bitset
     let a k n in
         n 300 min 1 max n!
         n bitset_new let b in
-            k for i in a i + u8@ n % let j in b j bitset_flip end end
+            k for i in a i + u8@ n % let j in b j bitset_toggle drop end end
             0 b 0 bitset_next let c i in
                 while i 0 >= do c 1 + c! b i 1 + bitset_next i! end
                 c b bitset_count != if "count" die end

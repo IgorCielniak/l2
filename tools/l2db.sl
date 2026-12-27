@@ -47,7 +47,8 @@
 #                                       FILE:LINE: from the first time it comes there;
 #                                       record limit MB: how much memory it may take;
 #                                       record order SEED: who goes on of several threads is
-#                                       random, SEED:N: N seeds tried until one fails;
+#                                       random, SEED:N: N seeds tried until one fails
+#                                       (SEED:N show: with what each run writes);
 #                                       record off: give it up
 #   rstep [rs], rnext [rn]              back to the line before, into the words called or
 #                                       over them
@@ -263,7 +264,49 @@ global g_end_sig
 #put [*, addr | len] -> [*]
 # Text said: written, or with --control kept for the reply (g_text; l2 trace
 # keeps it too, for when it cannot start).
-word put g_ctl @ g_tr @ or if g_text @ rot rot strbuf_append g_text! else write_buf end end
+word put g_hidden @ if out-show end g_ctl @ g_tr @ or if g_text @ rot rot strbuf_append g_text! else write_buf end end
+
+# What a program writes while many orders are tried goes to a file in memory (fd 1
+# and 2 are that): it is shown only of a run that did not end well, before the
+# first word about it.
+global g_hidden                    # that file (0: the program writes where l2db does)
+global g_hidden_at                 # so many bytes of it were shown
+
+#out-hide [*] -> [*]
+word out-hide
+    0 g_hidden_at!
+    g_hidden @ if g_hidden @ 0 syscall.ftruncate drop ret end
+    "l2db-output" drop 1 syscall.memfd_create
+    let fd in
+        fd 0 < if ret end
+        # (F_SETFL, O_APPEND: all who write go on after one another)
+        fd 4 1024 syscall.fcntl drop
+        fd g_hidden!
+    end
+end
+
+#out-show [*] -> [*]
+# What the program wrote since the last time.
+word out-show
+    4096 alloc 10
+    let b last in
+        begin
+            g_hidden @ b 4096 g_hidden_at @ syscall.pread64
+            let n in
+                n 0 <= if break end
+                n g_hidden_at+!
+                b n write_buf
+                b n 1 - + c@ last!
+            end
+        again
+        last 10 != if "\n" write_buf end
+        b 4096 free
+    end
+end
+
+#out-back [*] -> [*]
+# The program writes where l2db does again.
+word out-back g_hidden @ if g_hidden @ close ignore 0 g_hidden! end end
 
 #say [*, addr | len] -> [*]
 # A line said.
@@ -1004,6 +1047,7 @@ word forked
             # (what --control blocks and ignores is l2db's own)
             g_ctl @ if SIGCHLD sig_unblock ignore SIGPIPE signal_default ignore end SIGINT signal_default ignore
             g_dap @ if dap-child end
+            g_hidden @ if g_hidden @ 1 syscall.dup2 drop g_hidden @ 2 syscall.dup2 drop end
             w close ignore
             r g_cell @ 1 read 1 != if 127 exit end
             g_prog @ cmd_exec ignore
@@ -3720,6 +3764,7 @@ end
 #usage [*] -> [*, addr | len]
 word usage
     "usage: l2db [--control IN,OUT] PROGRAM [ARGS...]
+       l2db --order SEED:N PROGRAM [ARGS...]
        l2db --ct [--control IN,OUT] COMPILER [OPTIONS] FILE.sl
        l2db --attach PID
        l2db --core FILE [PROGRAM]
@@ -3727,7 +3772,11 @@ word usage
        l2db --trace [OPTIONS] WORD... [--attach PID | -- PROGRAM [ARGS]]
 A debugger for L2 programs (built with --debug for source lines); help at
 its prompt lists the commands.  --ct: the compile-time code the compiler
-runs for FILE.sl (l2 db --ct FILE.sl)."
+runs for FILE.sl (l2 db --ct FILE.sl).  --order: the program run in N orders
+of its threads, from SEED on, until one does not end with exit code 0 (l2 db
+--order SEED:N FILE.sl builds it for that and runs it).  The exit status: 0
+when all ended well, 1 when one did not, 3 when that was a deadlock, 2 when no
+order could be tried."
 end
 
 #load [*, addr | len] -> [* | ok]
@@ -3770,6 +3819,11 @@ word main
         drop 2 arg ctl-open not if usage eputs 2 ret end
         3
     end
+    1 arg "--order" streq if
+        drop argc 4 < if usage eputs 2 ret end
+        2 arg rt-order-set g_rt_tries @ 0 != and not if usage eputs 2 ret end
+        1 g_rt_only! 3
+    end
     let first in
     first argc >= if
         # (--control alone: attach comes)
@@ -3797,6 +3851,7 @@ word main
     interrupts-open
     end
     end
+    g_rt_only @ if 1 g_rc_run! rt-try end-it g_rt_result @ ret end
     "LEV_TERM" getenv nip nip g_ctl @ not and g_lev!
     g_ctl @ if ctl-loop end-it 0 ret end
     le_new

@@ -156,7 +156,7 @@ test "a lost wakeup: the first order that has it, back to the write it missed, a
     WAKEUP made
     "record order 1:400\nrun\nthreads\nlast-write ready\nthreads\ngoto end\ncontinue\nrun\nquit\n" l2db
     1 answer "Deadlock: every thread waits for another one\n  thread 1 waits at p.sl:" starts_with? 1 assert=
-    1 answer " tried); run takes it again\n" assert-contains
+    1 answer " of 400: deadlock: thread 2 waits for a futex (run takes it again)\n" assert-contains
     2 answer lines-of strlist_len 3 assert=
     3 answer "ready is written here\n" assert-contains
     # (the write came while the waiter was between its look and its wait)
@@ -164,7 +164,7 @@ test "a lost wakeup: the first order that has it, back to the write it missed, a
     4 answer "* 1  " starts_with? 1 assert=
     6 answer "Deadlock: " starts_with? 1 assert=
     7 answer "Deadlock: " starts_with? 1 assert=
-    7 answer "Order" contains? 0 assert=
+    7 answer "seed " contains? 0 assert=
 end
 
 test "two locks taken in two orders"
@@ -183,7 +183,8 @@ test "two free locks taken in two orders, optimized or not: found within a few s
   thread 1 waits at p.sl:16 (main) for the end of thread 2
   thread 2 waits at p.sl:11 (one) for the mutex B, which thread 3 holds since p.sl:12 (two)
   thread 3 waits at p.sl:12 (two) for the mutex A, which thread 2 holds since p.sl:11 (one)
-Order " assert-contains
+" assert-contains
+        1 answer " of 50: deadlock: thread 2 waits for a lock that thread 3 holds, thread 3 for one that thread 2 holds (run takes it again)\n" ends_with? 1 assert=
         2 answer "__mutex_lock" split strlist_len 3 assert=
         3 answer "The start of the recording\n" assert-contains
         4 answer "The present: " assert-contains
@@ -348,7 +349,7 @@ end
 
 test "the same seed gives the same order, another one another"
     LETTERS made
-    "record order 1:60\nrun\nrun\nquit\n" l2db
+    "record order 1:60 show\nrun\nrun\nquit\n" l2db
     1 answer 2 answer assert-str=
     1 answer "60 orders tried, 1 to 60: each ended with exit code 0\n" assert-contains
     1 answer lines-of
@@ -363,7 +364,7 @@ test "the same seed gives the same order, another one another"
     1 answer lines-of 0 strlist_get
     str_copy
     let a n in
-        "record order 7:1\nrun\nquit\n" l2db
+        "record order 7:1 show\nrun\nquit\n" l2db
         1 answer lines-of 0 strlist_get a n assert-str=
     end
 end
@@ -374,7 +375,7 @@ word main &w 0 thread_spawn drop thread_yield ready @ if 0 else 3 end end
 " made
     "record order 1:200\nrun\ninfo\nquit\n" l2db
     1 answer "The program is about to end with exit code 3" assert-contains
-    1 answer "\nOrder " assert-contains
+    1 answer " of 200: exit code 3 (run takes it again)\n" ends_with? 1 assert=
     2 answer ", order " assert-contains
 end
 
@@ -384,12 +385,12 @@ word bad drop end
 word main &w 0 thread_spawn thread_yield ready @ if 0 bad end thread_join drop 0 end
 " made
     "break bad\nrecord order 1:200\nrun\nquit\n" l2db
-    2 answer "Order " starts_with? 1 assert=
-    2 answer "Breakpoint 1, bad at p.sl:10\n" assert-contains
+    2 answer "Breakpoint 1, bad at p.sl:10\n" starts_with? 1 assert=
+    2 answer " of 200: breakpoint 1 (run takes it again)\n" assert-contains
     "word main 0 end\n" made
     "record order x\nrecord order 1:0\nrecord order 1:5\nrun\nquit\n" l2db
-    0 answer "record order SEED[:HOW-MANY]" assert-contains
-    1 answer "record order SEED[:HOW-MANY]" assert-contains
+    0 answer "record order SEED[:HOW-MANY [show]]" assert-contains
+    1 answer "record order SEED[:HOW-MANY [show]]" assert-contains
     3 answer "the program ended with exit code 0 and had one thread only: there is no order to try\n" assert-str=
 end
 
@@ -469,4 +470,130 @@ test-each "a right program ends well in every order, whatever it was built with"
     # (the build that finds more is told of, to those who have another one)
     1 answer "(built with --check-threads=order, " contains? f fn "order" contains? not assert=
     end
+end
+
+# Five that each want the lock on their left, then the one on their right.
+const DINERS "global forks
+word fork-of 5 % 8 * forks@ + end
+word phil
+    let i in
+        i fork-of mutex_lock
+        i 1 + fork-of mutex_lock
+        i 1 + fork-of mutex_unlock
+        i fork-of mutex_unlock
+    end
+    0
+end
+word main
+    64 map_alloc forks!
+    40 alloc
+    let ts in
+        5 for i in ts i 8 * + &phil i thread_spawn ! end
+        5 for i in ts i 8 * + @ thread_join drop end
+    end
+    0
+end
+"
+
+# A count that two threads raise 50 times each, with a lock around it or not.
+const ROUNDS "global N
+global M
+word add drop
+    50 for
+        LOCK
+        N@ 1 + N!
+        UNLOCK
+    end
+    0
+end
+word main
+    mutex_new M!
+    &add 0 thread_spawn &add 0 thread_spawn
+    thread_join drop thread_join drop
+    \"the count is \" puts N@ puti cr
+    N@ 100 !=
+end
+"
+
+#rounds [*, lock, lock_len, unlock | unlock_len] -> [*, program | len]
+word rounds
+    let l ln u un in
+        HEAD ROUNDS "        UNLOCK" u un replace "        LOCK" l ln replace str_cat
+    end
+end
+
+#db-order [*, seeds | len] -> [*]
+# `l2 db --order SEEDS p.sl` in the scratch directory.
+word db-order
+    let a n in
+        "l2" root-path cmd_new "db" cmd_arg "--order" cmd_arg a n cmd_arg "p.sl" cmd_arg "given" cmd_arg
+        scratch cmd_cwd "XDG_CACHE_HOME" ".cache" scratch-path cmd_env "L2_COMPILER" "l2s" cmd_env "NO_COLOR" "1" cmd_env
+        300000 cmd_timeout run
+    end
+end
+
+test "five philosophers: each holds one fork and waits for the next"
+    DINERS made
+    "record order 1:300\nrun\nquit\n" l2db
+    1 answer
+    let a n in
+        a n "Deadlock: every thread waits for another one\n" starts_with? 1 assert=
+        a n "(forks@ + 32), which thread 6 holds since p.sl:" contains?
+        a n "for the mutex forks, which thread 2 holds since p.sl:" contains? and 1 assert=
+        a n ": deadlock: thread 2 waits for a lock that thread 3 holds, thread 3 for one that thread 4 holds, thread 4 for one that thread 5 holds, thread 5 for one that thread 6 holds, thread 6 for one that thread 2 holds (" assert-contains
+    end
+end
+
+test "l2 db --order: a count with nothing around it, what is wrong in one line, who does it, and exit status 1"
+    "p.sl" "" "" rounds write-scratch 2drop
+    "1:100" db-order
+    code 1 assert=
+    # (what the run that went wrong wrote, and nothing of the others)
+    out "the count is " starts_with? 1 assert=
+    out "the count is " split strlist_len 2 assert=
+    out "the count is 100\n" contains? 0 assert=
+    out " of 100: exit code 1\n(to go back in it: l2 db --check-threads=order p.sl, then record order " assert-contains
+    out "threadcheck: data race on the global 'N'\n" assert-contains
+    out ") wrote it in add (p.sl:14), holding no lock\n" assert-contains
+    out ") read it in add (p.sl:14), holding no lock\n" assert-contains
+    # (that is how to go back in it)
+    out "record order " split 1 strlist_get " " split 0 strlist_get
+    let seed n in
+        "p.sl --no-cache -o p --debug --check-threads=order" comp ok
+        "record order " seed n str_cat "\nrun\nlast-write N\nquit\n" str_cat l2db
+        1 answer "The program is about to end with exit code 1" assert-contains
+        2 answer "add at p.sl:14\n" assert-contains
+    end
+end
+
+test "l2 db --order: the same with a lock around it ends well in all orders, exit status 0"
+    "p.sl" "        M@ mutex_lock" "        M@ mutex_unlock" rounds write-scratch 2drop
+    "1:40" db-order
+    code 0 assert=
+    out "40 orders tried, 1 to 40: each ended with exit code 0\n" assert-str=
+end
+
+test "l2 db --order: a deadlock is exit status 1 and names who waits for whom; what cannot be tried is 2"
+    "p.sl" HEAD FREE_LOCKS str_cat write-scratch 2drop
+    "3:100" db-order
+    code 1 assert=
+    out "Deadlock: every thread waits for another one\n" starts_with? 1 assert=
+    out " of 3 to 102: deadlock: thread 2 waits for a lock that thread 3 holds, thread 3 for one that thread 2 holds\n" assert-contains
+    out "threadcheck" contains? 0 assert=
+    "p.sl" "import stdlib.sl\nword main argc 1 - puti cr 0 end\n" write-scratch 2drop
+    "1:5" db-order
+    code 2 assert=
+    out "1\nthe program ended with exit code 0 and had one thread only: there is no order to try\n" assert-str=
+    "5" db-order
+    code 2 assert=
+    err "usage: l2db" assert-contains
+end
+
+test "l2 db --order: a signal, and an exit code nobody waited for"
+    "p.sl" HEAD "word w drop thread_yield ready @ drop thread_yield 1 ready! 0 end
+word main &w 0 thread_spawn drop thread_yield thread_yield ready @ if 0 else 1 0 ! 0 end end
+" str_cat write-scratch 2drop
+    "1:100" db-order
+    code 1 assert=
+    out " of 100: SIGSEGV" assert-contains
 end

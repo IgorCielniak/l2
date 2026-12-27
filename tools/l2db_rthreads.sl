@@ -24,6 +24,7 @@
 #
 # With one thread none of this is used (g_rt is 0).
 
+const RT_SELDOM 1048576         # g_rt_many of the orders that change next to never there
 const TURN_CALL 19506           # the system call of stdlib/threadorder.sl
 const EV_SWITCH -2              # the event: the thread it was, the one it is now, how (SW_...) and the
                                 # number of the call that waits (above bit 8)
@@ -595,8 +596,16 @@ word rt-order-start
     g_rt_rng @ not if RNG_SIZE alloc g_rt_rng! end
     g_rt_rng @ g_rt_seed @ xs64_init drop
     2 4 rt-lot shl g_rt_rate! 2 rt-lot g_rt_ranked! 4 rt-lot g_rt_nested! 0 g_rt_low! 0 g_rt_changes!
-    1 6 rt-lot shl g_rt_many! 0 g_rt_asked!
+    # (in one of three orders next to never at loads and stores: where they change
+    # there, threads rarely stand between two locks each)
+    9 rt-lot dup 5 > if drop RT_SELDOM else 1 swap shl end g_rt_many! 0 g_rt_asked!
 end
+
+#rt-asks? [*] -> [* | flag]
+# The system call just made is _tc_ask's, and another thread is to go on.  (It
+# is made before each thread's start too: not there in the orders that leave loads
+# and stores alone, or the first thread is through before the second one is.)
+word rt-asks? g_rc_exitnr @ TURN_CALL == g_rt_order @ and g_rt_many @ RT_SELDOM < and end
 
 #rt-turns [*] -> [* | n]
 # How many loads and stores a program built with --check-threads=order makes until
@@ -676,7 +685,7 @@ end
 word rt-turn
     g_rt @ not if -1 ret end
     g_rc_stepping @ rt-alone? or if -1 ret end
-    g_rt_order @ if rt-settle g_rc_exitnr @ dup 24 == swap TURN_CALL == or if 1 else g_rt_rate @ end rt-chosen
+    g_rt_order @ if rt-settle g_rc_exitnr @ 24 == rt-asks? or if 1 else g_rt_rate @ end rt-chosen
     else
         monotonic_ns g_rt_since @ - RT_SHARE < g_rc_exitnr @ 24 != and if -1 ret end
         rt-poll rt-other
@@ -684,7 +693,7 @@ word rt-turn
     let o in
         o not if -1 ret end
         # (between a load and a store: what the others do meanwhile is what is looked for)
-        g_rc_exitnr @ TURN_CALL == g_rt_order @ and if 2 rt-lot if rt-now rt-hold end end
+        rt-asks? if 2 rt-lot if rt-now rt-hold end end
         rt-now let t:Rt in t rt-keep monotonic_ns t.since! end
         o g_rt_cur @ SW_AFTER rt-to
     end
@@ -1323,20 +1332,23 @@ end
 # ---------------------------------------------------------------------------
 
 #rt-order-set [*, addr | len] -> [* | ok]
-# SEED or SEED:N, for the recording that is to start.
+# SEED or SEED:N, for the recording that is to start; after it "show": what the
+# program writes is not hidden.
 word rt-order-set
     trim
     let a n in
+        a n " show" ends_with? dup if n 5 - n! end
         a n ':' index_of_byte
-        let c in
+        let show c in
             a c 0 < if n else c end parse_int
             let seed ok in
-                ok not if 0 ret end
+                ok not c 0 < show and or if 0 ret end
                 0
-                c 0 >= if drop a c + 1 + n c - 1 - parse_int not over 1 < or if drop 0 ret end end
+                c 0 >= if drop a c + 1 + n c - 1 - trim parse_int not over 1 < or if drop 0 ret end end
                 let many in
                     g_rc @ if 1 ret end
                     1 g_rt_order! seed g_rt_seed! many g_rt_tries!
+                    many not show or g_ctl @ or g_dap @ or if out-back else out-hide end
                     1
                 end
             end
@@ -1344,16 +1356,67 @@ word rt-order-set
     end
 end
 
+global g_rt_only                # l2db --order: nothing but the tries, no prompt
+global g_rt_result              # its exit status (see usage)
+
+#rt-order-build? [*] -> [* | flag]
+# The program was built with --check-threads=order.
+word rt-order-build? g_elf @ "w__tc_turn" elf_sym_find nip end
+
+#rt-try-end [*, why, first | many] -> [*]
+# A run that did not end well: where it stands, then all of it in one line.
+word rt-try-end
+    1 g_rt_result! 0 g_rt_tries!
+    let why first many in
+        why Stop.ended != g_rt_only @ not g_rt_code @ 0 <= or and if report-bp rip show-place end
+        "seed " put g_rt_seed @ say-int " of " put
+        first 1 == if many say-int else first say-int " to " put first many + 1 - say-int end ": " put
+        0
+        g_wt_sum @ if
+            "deadlock" put g_wt_sum @ strbuf_str let a n in n if ": " put a n put end end
+            3 g_rt_result!
+        elif g_rt_code @ 0 > if "exit code " put g_rt_code @ say-int drop 1
+        elif why Stop.ended == if
+            g_end_sig @ if "ended by " put g_end_sig @ signal_name put else "exit code " put g_end_code @ say-int end drop 1
+        elif g_rc_over @ if "it cannot be recorded to its end" put 2 g_rt_result!
+        elif g_sig @ if g_sig @ signal_name put drop 1
+        elif g_hit @ if "breakpoint " put g_hit @ say-int
+        else "stopped" put 2 g_rt_result! end
+        g_rt_only @ not if " (run takes it again)" put end
+        "" say
+        g_rt_only @ if
+            "(to go back in it: l2 db --check-threads=order " put rt-main-file put ", then record order " put g_rt_seed @ say-int " and run)" say
+        end
+        # (what two threads do with nothing between them, --check-threads tells: l2 db
+        # --order does that itself)
+        g_rt_only @ not and rt-order-build? and if
+            "(l2 run --check-threads " put rt-main-file put " tells of loads and stores that nothing orders)" say
+        end
+    end
+end
+
+#rt-main-file [*] -> [*, addr | len]
+# The file main is in.
+word rt-main-file
+    g_elf @ "w_main" elf_sym_find not if drop "FILE.sl" ret end
+    0 frame-line if file-shown else drop "FILE.sl" end
+end
+
 #rt-try [*] -> [*]
 # The program run with one seed after the other, until it does not end with
 # exit code 0.
 word rt-try
-    g_rt_seed @ g_rt_tries @
+    g_rt_seed @ g_rt_tries @ 0 g_rt_result!
     let first many in
         many for i in
             first i + g_rt_seed!
+            g_hidden @ if out-hide end
+            # (each run reads the same input, when that is a file)
+            g_rt_only @ if 0 0 0 syscall.lseek drop end
+            2 g_rt_result!
             start not if ret end
             g_rc @ not if "it is not recorded: no order was tried" say ret end
+            g_wt_sum @ if g_wt_sum @ strbuf_free 0 g_wt_sum! end
             1 g_rt_trying! go 0 g_rt_trying!
             let why in
                 why Stop.signal == g_rc_over @ and g_rt_code @ 0 == and
@@ -1362,18 +1425,16 @@ word rt-try
                         "the program ended with exit code 0 and had one thread only: there is no order to try" say
                         break
                     end
+                    0 g_rt_result!
                     continue
                 end
-                "Order " put g_rt_seed @ say-int " stops here (" put i 1 + say-int " tried); run takes it again" say
-                0 g_rt_tries!
-                why Stop.ended == if ret end
-                report-bp rip show-place
-                ret
+                why first many rt-try-end ret
             end
         end
+        g_hidden @ if out-hide end
         g_rt @ if many say-int " orders tried, " put first say-int " to " put g_rt_seed @ say-int ": each ended with exit code 0" say
             # (threads.sl's words are there, but not threadorder.sl's)
-            g_elf @ "w__tc_turn" elf_sym_find nip not g_elf @ "w__thread_spawn_flags" elf_sym_find nip and if
+            rt-order-build? not g_elf @ "w__thread_spawn_flags" elf_sym_find nip and if
                 "(built with --check-threads=order, threads change at each load and store too)" say
             end
         end
@@ -1381,7 +1442,6 @@ word rt-try
         kill-it
     end
 end
-
 # ---------------------------------------------------------------------------
 #  The past
 # ---------------------------------------------------------------------------

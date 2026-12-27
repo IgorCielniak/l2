@@ -360,11 +360,64 @@ word wt-say-one Rt.num@ wt-of 0 wt-say if 1 g_wt_asked! end end
 
 global g_wt_asked               # a lock's holder was not known
 
+global g_wt_sum                 # wt-sum's (a strbuf; 0: no deadlock was told)
+
+#wt-sum [*] -> [*]
+# The same in short: "thread 2 waits for a lock that thread 3 holds, thread 3 for one
+# that thread 2 holds", or what they wait for when it is no lock.
+word wt-sum
+    g_wt_sum @ if g_wt_sum @ strbuf_free end
+    64 strbuf_new 0
+    let sb some in
+        2 for round in
+            g_wt_list @ da_len WAITS_CELLS / for k in
+                g_wt_list @ k WAITS_CELLS * da_get g_wt_list @ k WAITS_CELLS * 1 + da_get g_wt_list @ k WAITS_CELLS * 2 + da_get
+                let num what m in
+                    what WT_MUTEX == what WT_RW == or if m wt-holder else 0 end
+                    let h in
+                        # (locks first; the others only when there is none)
+                        round if some not what WT_END != and else h 0 != end if
+                            sb some if ", " else "" end strbuf_append "thread " strbuf_append num strbuf_append_int sb!
+                            sb some not if " waits" strbuf_append end " for " strbuf_append
+                            h if some if "one" else "a lock" end strbuf_append " that " strbuf_append
+                                h num == if "it holds itself" strbuf_append else
+                                    "thread " strbuf_append h strbuf_append_int
+                                    rt-set drop h rts-find not if ", which has ended," strbuf_append end " holds" strbuf_append
+                                end
+                            else
+                                what match
+                                    [WT_MUTEX] => "a lock" [WT_RW] => "a lock" [WT_COND] => "a condition" [WT_SEM] => "a semaphore"
+                                    [_] => "a futex"
+                                end strbuf_append
+                            end sb!
+                            1 some!
+                        end
+                    end
+                end
+            end
+            some if break end
+        end
+        sb g_wt_sum!
+    end
+end
+
+#wt-holder [* | lock] -> [* | num]
+# A thread that holds it (0: it is not known).
+word wt-holder
+    let m in
+        g_wt_held @ not if 0 ret end
+        g_wt_held @ da_len HELD_CELLS / for i in
+            g_wt_held @ i HELD_CELLS * 1 + da_get m == if i wt-has? else 0 end if g_wt_held @ i HELD_CELLS * da_get ret end
+        end
+        0
+    end
+end
+
 #wt-tell [*] -> [*]
 # All threads wait: a line for each, with what for.
 word wt-tell
     64 da_new g_wt_list! 0 g_wt_asked!
-    &wt-find wt-each &wt-say-one wt-each
+    &wt-find wt-each &wt-say-one wt-each wt-sum
     g_wt_list @ da_free 0 g_wt_list!
     g_wt_asked @ if "  (with record order SEED it is known who holds a lock)" say end
 end

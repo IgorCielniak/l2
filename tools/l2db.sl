@@ -46,6 +46,8 @@
 #                                       before run: each run from its start; record at WORD |
 #                                       FILE:LINE: from the first time it comes there;
 #                                       record limit MB: how much memory it may take;
+#                                       record order SEED: who goes on of several threads is
+#                                       random, SEED:N: N seeds tried until one fails;
 #                                       record off: give it up
 #   rstep [rs], rnext [rn]              back to the line before, into the words called or
 #                                       over them
@@ -116,6 +118,7 @@ import poll.sl
 import signalfd.sl
 import strbuf.sl
 import dyn_arr.sl
+import rand.sl
 import arr.sl
 import fs.sl
 import process.sl
@@ -3132,7 +3135,9 @@ Looking
   thread N (t)          thread N is the one looked at
 Going back
   record (rec)          record from here on (before run: each run from its start);
-                        record at WORD | FILE:LINE, record limit MB, record off
+                        record at WORD | FILE:LINE, record limit MB, record off;
+                        record order SEED: random switches between threads,
+                        order SEED:N: the first of N seeds that fails
   rstep (rs)            back to the line before
   rnext (rn)            the same, over the words called
   rstepi (rsi)          one instruction back
@@ -3156,6 +3161,7 @@ word cmd-run
     g_prog @ not if "run starts the program l2db was given: none was" say ret end
     g_attached @ if "the program was attached to (detach leaves it running, kill ends it)" say ret end
     1 g_ran!
+    g_rc_run @ g_rt_tries @ and if rt-try ret end
     start not if ret end
     go
     dup Stop.ended == if drop ret end

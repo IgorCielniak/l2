@@ -658,9 +658,9 @@ test "--watch tells a failed build"
 end
 
 test "--docs --docs-query lists the matching words"
-    l2s "--docs --docs-query strlist_has" args "" cmd_stdin run
+    l2s "--docs --docs-query strlist_contains" args "" cmd_stdin run
     code 0 assert=
-    out "strlist_has?" assert-contains
+    out "strlist_contains?" assert-contains
     out "[*, sl:ptr, addr:ptr | len:int] -> [* | flag:flag]" assert-contains
     out "stdlib/str.sl:" assert-contains
 end

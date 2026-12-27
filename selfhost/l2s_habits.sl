@@ -386,37 +386,84 @@ end
 
 # ---- Words of the library that have another name now
 
-#hab-old [*, a:ptr | n:int] -> [*, new:str | order:str]
-# The name of a word that was called so, and its inputs where the last two have
-# changed places ("": they have not; no name: it is no such word).
+#hab-old [*, a:ptr | n:int] -> [*, new:str, before:str, after:str | note:str]
+# The name of a word that was called so (no name: it is no such word); what a
+# call gets before and after it to do as it did, and what else has changed ("":
+# nothing).
 word hab-old
     let a n in
         a n match
-            ["c@"] => "u8@" ""
-            ["c!"] => "u8!" ""
-            ["da_set"] => "da_set_at" "[*, arr, i | x]"
-            ["arr_set"] => "arr_set_at" "[*, arr, i | x]"
-            ["arr_item_ptr"] => "arr_addr" "[*, arr | i]"
-            ["dq_set"] => "dq_set_at" ""
-            ["v2f_set"] => "v2f_set_lane" "[*, v, i | x]"
-            ["v4f_set"] => "v4f_set_lane" "[*, v, i | x]"
-            ["v2i_set"] => "v2i_set_lane" "[*, v, i | x]"
-            ["v4i_set"] => "v4i_set_lane" "[*, v, i | x]"
-            ["v16b_set"] => "v16b_set_lane" "[*, v, i | x]"
+            ["c@"] => "u8@" "" "" ""
+            ["c!"] => "u8!" "" "" ""
+            ["da_set"] => "da_set_at" "[*, arr, i | x]" hab-turned
+            ["arr_set"] => "arr_set_at" "[*, arr, i | x]" hab-turned
+            ["arr_item_ptr"] => "arr_addr" "[*, arr | i]" hab-turned
+            ["dq_set"] => "dq_set_at" "" "" ""
+            ["v2f_set"] => "v2f_set_lane" "[*, v, i | x]" hab-turned
+            ["v4f_set"] => "v4f_set_lane" "[*, v, i | x]" hab-turned
+            ["v2i_set"] => "v2i_set_lane" "[*, v, i | x]" hab-turned
+            ["v4i_set"] => "v4i_set_lane" "[*, v, i | x]" hab-turned
+            ["v16b_set"] => "v16b_set_lane" "[*, v, i | x]" hab-turned
+            ["hm_get"] => "hm_find" 2 hab-takes
+            ["hm_has?"] => "hm_contains?" 2 hab-takes
+            ["sm_get"] => "sm_find" 2 hab-takes
+            ["sm_has?"] => "sm_contains?" 2 hab-takes
+            ["smap_get"] => "smap_find" 3 hab-takes
+            ["smap_has?"] => "smap_contains?" 3 hab-takes
+            ["iset_has?"] => "iset_contains?" 2 hab-takes
+            ["sset_has?"] => "sset_contains?" 3 hab-takes
+            ["sset_find"] => "sset_slot" 3 hab-takes
+            ["intern_find"] => "intern_id" 3 hab-takes
+            ["bitset_set"] => "bitset_add" " drop" hab-keeps
+            ["bitset_clear"] => "bitset_remove" " drop" hab-keeps
+            ["bitset_flip"] => "bitset_toggle" " drop" hab-keeps
+            ["ring_push"] => "ring_add" " drop" hab-keeps
+            ["ring_clear"] => "ring_reset" " drop" hab-keeps
+            ["strs_clear"] => "strs_reset" " drop" hab-keeps
+            ["strs_remove"] => "strs_remove_at" " drop" hab-keeps
+            ["strs_take"] => "strs_take_at" " rot drop" hab-keeps
+            ["bitset_has?"] => "bitset_contains?" "" "" ""
+            ["strlist_has?"] => "strlist_contains?" "" "" ""
             [_] => a n hab-old-made
         end
     end
 end
 
-#hab-old-made [*, a:ptr | n:int] -> [*, new:str | order:str]
-# The same for NAME.set of a container (`make NAME Vec(int)`): NAME.set_at is a
-# word then. A Queue's (it has a push_front) takes the index first since ever.
+#hab-turned [* | order:str] -> [*, before:str, after:str | note:str]
+# Of a word whose last two inputs have changed places.
+word hab-turned
+    ct-tb-n @ let order ordern s in
+        ", and its last two inputs have changed places: " tb-append order ordern tb-append
+        "swap " "" s tb-take str-text
+    end
+end
+
+#hab-takes [* | inputs:int] -> [*, before:str, after:str | note:str]
+# Of a word that left its container under what it gives.
+word hab-takes 2 == if "over swap " else "2 pick -rot " end "" ", and takes its container" end
+
+#hab-keeps [* | after:str] -> [*, before:str, after:str | note:str]
+# Of a word that took its container.
+word hab-keeps let a n in "" a n ", and leaves its container" end end
+
+#hab-old-made [*, a:ptr | n:int] -> [*, new:str, before:str, after:str | note:str]
+# The same for the words of a container that is made (`make NAME Vec(int)`): it
+# has the new one then.  A Queue's NAME.set (it has a push_front) takes the
+# index first since ever; a StrMap (it has no __in?) has a key of two cells.
 word hab-old-made
     let a n in
-        n 5 < if "" "" ret end
-        a n + 4 - 4 ".set" s= not if "" "" ret end
-        a n "_at" hab-joined 2dup find-name not if 2drop "" "" ret end
-        a n 3 - "push_front" hab-joined find-name if "" else "[*, container, i | x]" end
+        n 5 < if "" "" "" "" ret end
+        a n + 4 - 4 ".set" s= if
+            a n "_at" hab-joined 2dup find-name not if 2drop "" "" "" "" ret end
+            a n 3 - "push_front" hab-joined find-name if "" "" "" else "[*, container, i | x]" hab-turned end ret
+        end
+        a n + 4 - 4 ".get" s= if n 3 -
+        elif a n + 5 - 5 ".has?" s= if n 4 -
+        else "" "" "" "" ret end
+        let k in
+            a k k n 3 - == if "find" else "contains?" end hab-joined 2dup find-name not if 2drop "" "" "" "" ret end
+            a k "__in?" hab-joined find-name if 2 else 3 end hab-takes
+        end
     end
 end
 
@@ -452,23 +499,26 @@ end
 # The help for a word's older name, with the fix where a call of it stands.
 word hab-old-tell
     let a n line col in
-        a n hab-old let new newn order ordern in
-            newn 0 == if 0 ret end
-            a n line col hab-there? ct-tb-n @ let there s in
-                "`" tb-append a n tb-append "` is now called `" tb-append new newn tb-append '`' tb-byte
-                ordern if
-                    ", and its last two inputs have changed places: " tb-append order ordern tb-append
-                    there 1 == if " (`swap " tb-append new newn tb-append "` takes them as they are)" tb-append end
-                end
-                s tb-take str-text help+
-                there 1 == if
-                    ordern if "swap " new newn hab-joined else new newn end
-                    let r rn in line col a n cp-count r rn fix+ end
-                elif there 2 == ordern 0 == and if
-                    ct-tb-n @ let s2 in
-                        '&' tb-byte new newn tb-append
-                        s2 tb-take str-text let r rn in
-                            line col n 1 + r rn fix+
+        a n hab-old let new:str before:str after:str note:str in
+            new.len 0 == if 0 ret end
+            before new hab-joined after hab-joined let call_:str in
+                a n line col hab-there? ct-tb-n @ let there s in
+                    "`" tb-append a n tb-append "` is now called `" tb-append new tb-append '`' tb-byte
+                    note tb-append
+                    note.len there 1 == and if
+                        " (`" tb-append call_ tb-append
+                        before "swap " s= if "` takes them as they are)"
+                        elif before.len if "` leaves it there, as before)"
+                        else "` takes it, as before)" end tb-append
+                    end
+                    s tb-take str-text help+
+                    there 1 == if line col a n cp-count call_ fix+
+                    elif there 2 == note.len 0 == and if
+                        ct-tb-n @ let s2 in
+                            '&' tb-byte new tb-append
+                            s2 tb-take str-text let r rn in
+                                line col n 1 + r rn fix+
+                            end
                         end
                     end
                 end

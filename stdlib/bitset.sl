@@ -1,8 +1,8 @@
 # bitset - a fixed-size set of small integers, one bit each
 #
 #   1000 bitset_new          # room for 0 .. 999
-#   dup 42 bitset_set
-#   dup 42 bitset_has? ...   # 1
+#   42 bitset_add
+#   dup 42 bitset_contains? ...   # 1
 #   dup bitset_count ...     # 1
 #   bitset_free
 #
@@ -44,29 +44,47 @@ end
 #__bitset_in? [*, bs:ptr | i:int] -> [* | flag:flag]
 word __bitset_in? swap @ u< end
 
-#bitset_set [*, bs:ptr | i:int] -> [*]
+#bitset_add [*, bs:ptr | i:int] -> [* | bs:ptr]
 # Adds i.
-word bitset_set
-    2dup __bitset_in? if __bitset_at over @ bor ! else 2drop end
+word bitset_add
+    2dup __bitset_in? if over swap __bitset_at over @ bor ! else drop end
 end
 
-#bitset_clear [*, bs:ptr | i:int] -> [*]
+#bitset_remove [*, bs:ptr | i:int] -> [* | bs:ptr]
 # Removes i.
-word bitset_clear
-    2dup __bitset_in? if __bitset_at bnot over @ band ! else 2drop end
+word bitset_remove
+    2dup __bitset_in? if over swap __bitset_at bnot over @ band ! else drop end
 end
 
-#bitset_flip [*, bs:ptr | i:int] -> [*]
+#bitset_toggle [*, bs:ptr | i:int] -> [* | bs:ptr]
 # Adds i when it is not there, else removes it.
-word bitset_flip
-    2dup __bitset_in? if __bitset_at over @ bxor ! else 2drop end
+word bitset_toggle
+    2dup __bitset_in? if over swap __bitset_at over @ bxor ! else drop end
 end
 
-#bitset_has? [*, bs:ptr | i:int] -> [* | flag:flag]
+#bitset_contains? [*, bs:ptr | i:int] -> [* | flag:flag]
 # 1 when i is in the set.
-word bitset_has?
+word bitset_contains?
     2dup __bitset_in? if __bitset_at swap @ band 0 != else 2drop 0 end
 end
+
+ifndef L2_NO_OLD_NAMES
+#bitset_set [*, bs:ptr | i:int] -> [*]
+# bitset_add, by its older name and with the set taken.
+word bitset_set bitset_add drop end
+
+#bitset_clear [*, bs:ptr | i:int] -> [*]
+# bitset_remove, by its older name and with the set taken.
+word bitset_clear bitset_remove drop end
+
+#bitset_flip [*, bs:ptr | i:int] -> [*]
+# bitset_toggle, by its older name and with the set taken.
+word bitset_flip bitset_toggle drop end
+
+#bitset_has? [*, bs:ptr | i:int] -> [* | flag:flag]
+# bitset_contains?, by its older name.
+word bitset_has? bitset_contains? end
+endif
 
 #bitset_count [* | bs:ptr] -> [* | n:int]
 # How many numbers are in the set.

@@ -2,7 +2,7 @@
 #
 #   sm_new
 #   30 300 sm_set 10 100 sm_set 20 200 sm_set
-#   20 sm_get drop puti cr          # 200 (sm_get leaves the value and a found flag)
+#   dup 20 sm_find drop puti cr     # 200 (sm_find leaves the value and a found flag)
 #   q( print_pair ) sm_each             # 10 100, 20 200, 30 300: in key order
 #   15 sm_lower sm_node_key ...     # the first entry with a key >= 15: 20
 #   20 sm_remove drop
@@ -13,7 +13,7 @@
 # number, negative when a sorts first, 0 when they are equal, positive
 # otherwise (so keys can be pointers to strings, records, ...).
 #
-# sm_set, sm_get, sm_remove and the searches take O(log n) expected time.
+# sm_set, sm_find, sm_remove and the searches take O(log n) expected time.
 # Updates and queries leave the map below their result, as hashmap.sl's do.
 #
 # Entries are nodes, walked in key order with sm_first / sm_node_next (or
@@ -192,24 +192,28 @@ word sm_set
     end
 end
 
-#sm_get [*, sm:ptr | key] -> [*, sm:ptr, value | found:flag]
+#sm_find [*, sm:ptr | key] -> [*, value | found:flag]
 # The value of key and 1, or 0 0 when the key is absent.
-word sm_get
+word sm_find
     let s k in
         s k __sm_search
-        s over k __sm_is_key if
-            s swap 8 + @ 1
-        else
-            drop s 0 0
-        end
+        s over k __sm_is_key if 8 + @ 1 else drop 0 0 end
     end
 end
 
-#sm_has? [*, sm:ptr | key] -> [*, sm:ptr | flag:flag]
+#sm_contains? [*, sm:ptr | key] -> [* | flag:flag]
 # 1 when key has an entry, else 0.
-word sm_has?
-    sm_get nip
-end
+word sm_contains? sm_find nip end
+
+ifndef L2_NO_OLD_NAMES
+#sm_get [*, sm:ptr | key] -> [*, sm:ptr, value | found:flag]
+# sm_find, by its older name and with the map left under its results.
+word sm_get over swap sm_find end
+
+#sm_has? [*, sm:ptr | key] -> [*, sm:ptr | flag:flag]
+# sm_contains?, by its older name and with the map left under its result.
+word sm_has? over swap sm_contains? end
+endif
 
 #sm_remove [*, sm:ptr | key] -> [*, sm:ptr | deleted:flag]
 # Removes key's entry; deleted is 1 when there was one.

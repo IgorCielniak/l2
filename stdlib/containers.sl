@@ -279,16 +279,26 @@ template Map(K V) needs K.hash K.eq
     # Makes v the value of k. (The key put in first stays the Map's.)
     inline word Map.set _if-plain K.hash K.eq | hm_set Map.__set as Map end
 
-    #Map.get [*, m:Map | k:K] -> [*, m:Map, v:V | found:flag]
+    #Map.find [*, m:Map | k:K] -> [*, v:V | found:flag]
     # The value of k (0 when the Map has no such key, found 0).
-    inline word Map.get _if-plain K.hash K.eq | hm_get Map.__get end
+    inline word Map.find _if-plain K.hash K.eq | hm_find Map.__value end
 
     #Map.get_or [*, m:Map, k:K | default:V] -> [* | v:V]
     # The value of k, or default when the Map has no such key.
-    word Map.get_or -rot Map.get if nip nip else 2drop end as V end
+    word Map.get_or -rot Map.find if nip else drop end as V end
+
+    #Map.contains? [*, m:Map | k:K] -> [* | flag:flag]
+    inline word Map.contains? _if-plain K.hash K.eq | hm_contains? Map.__in? end
+
+ifndef L2_NO_OLD_NAMES
+    #Map.get [*, m:Map | k:K] -> [*, m:Map, v:V | found:flag]
+    # Map.find, by its older name and with the Map left under its results.
+    word Map.get over swap Map.find end
 
     #Map.has? [*, m:Map | k:K] -> [*, m:Map | flag:flag]
-    inline word Map.has? _if-plain K.hash K.eq | hm_has? Map.__has? end
+    # Map.contains?, by its older name and with the Map left under its result.
+    word Map.has? over swap Map.contains? end
+endif
 
     #Map.remove [*, m:Map | k:K] -> [*, m:Map | removed:flag]
     # Takes k out (removed 0: it was not in the Map).
@@ -353,14 +363,14 @@ template Map(K V) needs K.hash K.eq
         let m:Map k:K v in m Map.__room m k v m k Map.__find _hm_put m end
     end
 
-    #Map.__get [*, m:Map | k:K] -> [*, m:Map, v:V | found:flag]
-    word Map.__get
-        over -rot Map.__find
-        if over hm_vals swap 8 * + @ 1 else drop 0 0 end
+    #Map.__value [*, m:Map | k:K] -> [*, v:V | found:flag]
+    word Map.__value
+        over swap Map.__find
+        if swap hm_vals swap 8 * + @ 1 else 2drop 0 0 end
     end
 
-    #Map.__has? [*, m:Map | k:K] -> [*, m:Map | flag:flag]
-    word Map.__has? over -rot Map.__find nip end
+    #Map.__in? [*, m:Map | k:K] -> [* | flag:flag]
+    word Map.__in? Map.__find nip end
 
     #Map.__remove [*, m:Map | k:K] -> [*, m:Map | removed:flag]
     word Map.__remove
@@ -393,16 +403,26 @@ template StrMap(V)
     # Makes v the value of the key.
     inline word StrMap.set smap_set as StrMap end
 
-    #StrMap.get [*, m:StrMap | key:str] -> [*, m:StrMap, v:V | found:flag]
+    #StrMap.find [*, m:StrMap | key:str] -> [*, v:V | found:flag]
     # The value of the key (0 when the StrMap has no such key, found 0).
-    inline word StrMap.get smap_get end
+    inline word StrMap.find smap_find end
 
     #StrMap.get_or [*, m:StrMap, key:str | default:V] -> [* | v:V]
     # The value of the key, or default when the StrMap has no such key.
-    word StrMap.get_or let m a n default in m a n smap_get if nip else 2drop default end end as V end
+    word StrMap.get_or let m a n default in m a n smap_find not if drop default end end as V end
+
+    #StrMap.contains? [*, m:StrMap | key:str] -> [* | flag:flag]
+    inline word StrMap.contains? smap_contains? end
+
+ifndef L2_NO_OLD_NAMES
+    #StrMap.get [*, m:StrMap | key:str] -> [*, m:StrMap, v:V | found:flag]
+    # StrMap.find, by its older name and with the StrMap left under its results.
+    word StrMap.get 2 pick -rot StrMap.find end
 
     #StrMap.has? [*, m:StrMap | key:str] -> [*, m:StrMap | flag:flag]
-    inline word StrMap.has? smap_has? end
+    # StrMap.contains?, by its older name and with the StrMap left under its result.
+    word StrMap.has? 2 pick -rot StrMap.contains? end
+endif
 
     #StrMap.remove [*, m:StrMap | key:str] -> [*, m:StrMap | removed:flag]
     # Takes the key out (removed 0: it was not in the StrMap).
@@ -443,8 +463,14 @@ template Set(T) needs T.hash T.eq
     # Adds x (added 0: it was a member already, and stays the one it was).
     inline word Set.add _if-plain T.hash T.eq | iset_add Set.__add end
 
+    #Set.contains? [*, s:Set | x:T] -> [* | flag:flag]
+    inline word Set.contains? _if-plain T.hash T.eq | iset_contains? Set.__in? end
+
+ifndef L2_NO_OLD_NAMES
     #Set.has? [*, s:Set | x:T] -> [*, s:Set | flag:flag]
-    inline word Set.has? _if-plain T.hash T.eq | iset_has? Set.__has? end
+    # Set.contains?, by its older name and with the Set left under its result.
+    word Set.has? over swap Set.contains? end
+endif
 
     #Set.remove [*, s:Set | x:T] -> [*, s:Set | removed:flag]
     # Takes x out (removed 0: it was no member).
@@ -469,8 +495,8 @@ template Set(T) needs T.hash T.eq
         end
     end
 
-    #Set.__has? [*, s:Set | x:T] -> [*, s:Set | flag:flag]
-    word Set.__has? over as Set.__M swap Set.__M.__find nip end
+    #Set.__in? [*, s:Set | x:T] -> [* | flag:flag]
+    word Set.__in? swap as Set.__M swap Set.__M.__find nip end
 
     #Set.__remove [*, s:Set | x:T] -> [*, s:Set | removed:flag]
     word Set.__remove over as Set.__M swap Set.__M.__remove nip end

@@ -2,14 +2,14 @@
 #
 #   16 iset_new
 #   5 iset_add drop  7 iset_add drop  5 iset_add puti cr    # 0: 5 was there
-#   7 iset_has? puti cr                                       # 1
+#   dup 7 iset_contains? puti cr                                 # 1
 #   7 iset_remove drop
 #   dup iset_len puti cr                                   # 1
 #   q( print_it ) iset_each                                      # each member, [* | x]
 #
 #   16 sset_new
 #   "apple" sset_add drop  "pear" sset_add drop
-#   "apple" sset_has? puti cr                                 # 1
+#   dup "apple" sset_contains? puti cr                           # 1
 #   q( print_str ) sset_each                                     # each member, [*, addr | len]
 #   sset_free
 #
@@ -66,9 +66,15 @@ word iset_add
     dup hm_len r> !=
 end
 
-#iset_has? [*, set:ptr | x] -> [*, set:ptr | flag:flag]
+#iset_contains? [*, set:ptr | x] -> [* | flag:flag]
 # 1 when x is a member, else 0.
-word iset_has? hm_has? end
+word iset_contains? hm_contains? end
+
+ifndef L2_NO_OLD_NAMES
+#iset_has? [*, set:ptr | x] -> [*, set:ptr | flag:flag]
+# iset_contains?, by its older name and with the set left under its result.
+word iset_has? over swap hm_contains? end
+endif
 
 #iset_remove [*, set:ptr | x] -> [*, set:ptr | removed:flag]
 # Removes x; removed is 1 when it was a member.
@@ -241,24 +247,32 @@ word sset_add
     sset_insert nip
 end
 
-#sset_find [*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | slot:ptr]
+#sset_slot [*, set:ptr, addr:ptr | len:int] -> [* | slot:ptr]
 # The slot holding the string, or 0 when it is not a member.
-word sset_find
-    2 pick -rot 2dup fnv1a64 __sset_find
+word sset_slot
+    2dup fnv1a64 __sset_find
     not if drop 0 end
 end
 
-#sset_has? [*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | flag:flag]
+#sset_contains? [*, set:ptr, addr:ptr | len:int] -> [* | flag:flag]
 # 1 when the string is a member, else 0.
-word sset_has?
-    2 pick -rot 2dup fnv1a64 __sset_find nip
-end
+word sset_contains? 2dup fnv1a64 __sset_find nip end
+
+ifndef L2_NO_OLD_NAMES
+#sset_find [*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | slot:ptr]
+# sset_slot, by its older name and with the set left under its result.
+word sset_find 2 pick -rot sset_slot end
+
+#sset_has? [*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | flag:flag]
+# sset_contains?, by its older name and with the set left under its result.
+word sset_has? 2 pick -rot sset_contains? end
+endif
 
 #sset_remove [*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | removed:flag]
 # Removes the string (and frees the set's copy); removed is 1 when it was
 # a member.
 word sset_remove
-    sset_find
+    2 pick -rot sset_slot
     dup 0 == if
         drop 0
     else

@@ -592,6 +592,7 @@ word libbuild
     end
 end
 
+#lib-c-cli [*] -> [*]
 preserve :asm lib-c-cli {
     ret
 

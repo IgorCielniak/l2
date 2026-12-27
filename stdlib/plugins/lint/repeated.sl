@@ -18,6 +18,7 @@ import ../../tree.sl
 # the word.
 word least-tokens 12 end
 compile-only
+#least-saved [*] -> [* | n:int]
 word least-saved 14 end
 compile-only
 

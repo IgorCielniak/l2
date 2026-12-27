@@ -823,7 +823,7 @@ end
 
 #fnv2 [*, addr:ptr, n:int, h:int | h2] -> [*, h' | h2']
 # As the compiler names a file of the build cache by what is in it (its bc-fnv2).
-:asm fnv2 [*, addr:ptr:rsi, n:int:rcx, h:r8 | h2:r9] -> [*, h':r8 | h2':r9] {
+:asm fnv2 [*, addr:ptr:rsi, n:int:rcx, h:r8 | h2:r9] -> [*, h:r8 | h2:r9] {
     mov rdx, 1099511628211
     test rcx, rcx
     jle .done

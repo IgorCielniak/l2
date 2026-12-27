@@ -135,6 +135,7 @@ import l2s_records.sl
     mov [r12], rax
 } ;
 
+#fault-entry [*] -> [*]
 # A fault's handler (SIGSEGV, SIGBUS): the word in fault-word runs, on
 # the signal's stack (it does not return)
 :asm fault-entry {
@@ -145,6 +146,7 @@ import l2s_records.sl
     call rax
 } ;
 
+#prof-entry [*] -> [*]
 # SIGPROF's handler (--ct-time-limit), each 0.1 s of l2s's CPU time: one
 # tick more when compile-time code runs (ct-calls above ct-tbase); at the
 # limit's ticks (ct-tmax), the word in l2s_vars + 0x3508 runs, on the
@@ -16911,6 +16913,7 @@ word frame-leave
     wdepth wdepth @ 1 - !
 end
 
+#compile-with [*] -> [*]
 word compile-with
     # (a frame uses swap and !: the words main reaches have them)
     "swap" call-add "!" call-add
@@ -17486,6 +17489,7 @@ word closed?
     tok-len @ 1 > if tok @ tok-len @ + 1 - c@ == else drop 0 end
 end
 
+#compile-token [*] -> [*]
 word compile-token
     opt-annot @ opt-debug @ or opt-cov @ or if annotate-here end
     cd-on @ if cd-token end
@@ -17824,6 +17828,7 @@ word top-stop?
     md-n @ if md-here 0 != or end
 end
 
+#compile-body [*] -> [* | ending:int]
 word compile-body
     begin
         # (a block compile-time code took off ended: the word that ended
@@ -44043,6 +44048,7 @@ word map-str-field
     drop 0
 end
 
+#b-diag-raise [*] -> [*]
 word b-diag-raise
     "ct-diagnostic-raise" cpop-diag
     let d in
@@ -54706,6 +54712,7 @@ word body-op-unknown?
     dup Entry.kind@ 1 == swap macro-entry? or
 end
 
+#b-body-by-name-read [* | flag:flag] -> [*]
 # The body's operations: a map of op and data each (for straight bodies)
 word b-body-by-name-read
     cpop-target
@@ -68509,6 +68516,7 @@ word sc-claim
     end
 end
 
+#sc-out-of-regs [*] -> [*]
 word sc-out-of-regs "[internal-emitter] stack cache ran out of registers" l2s-die end
 
 #sc-alloc-av [* | avoid:int] -> [* | reg:int]
@@ -78176,7 +78184,7 @@ wrapping
 
 #oa-strhash [*, h:int, a | n:int] -> [* | h']
 # The hash continued over the bytes (h * 31 + byte).
-:asm oa-strhash [*, h:rax, a:rsi | n:int:rcx] -> [* | h':rax] {
+:asm oa-strhash [*, h:rax, a:rsi | n:int:rcx] -> [* | h:rax] {
     test rcx, rcx
     jz .done
 .next:
@@ -86486,7 +86494,7 @@ end
 #bc-fnv2 [*, addr:ptr, n:int, h:int | h2] -> [*, h' | h2']
 # FNV-1a over the bytes from h and from h2 (63 bits each), in one loop:
 # the two chains of multiplies run side by side.
-:asm bc-fnv2 [*, addr:ptr:rsi, n:int:rcx, h:r8 | h2:r9] -> [*, h':r8 | h2':r9] {
+:asm bc-fnv2 [*, addr:ptr:rsi, n:int:rcx, h:r8 | h2:r9] -> [*, h:r8 | h2:r9] {
     mov rdx, 1099511628211
     test rcx, rcx
     jle .done

@@ -426,6 +426,7 @@ word kind
     tok @ c@ 34 == if drop 4 end
 end
 
+#compile-body [*] -> [* | end:int]
 # Tokens compiled up to the one that ends them: 0 end, 1 else, 2 do, 3 the
 # input's end.  An if or a while compiles its parts with this word again.
 word compile-body
@@ -462,6 +463,7 @@ word compile-body
     end
 end
 
+#compile-word [*] -> [*]
 word compile-word
     token add-word "w" type num ":" line
     compile-body drop
@@ -480,6 +482,7 @@ word compile-asm
     "    ret" line
 end
 
+#compile-all [*] -> [*]
 word compile-all
     while token tok-len @ 0 > do
         ":asm" tok= if

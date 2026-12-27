@@ -84,6 +84,7 @@ __oom_data
 noreturn
 
 ifdef __L2_HEAP_PROFILE
+#__hp_reserve [*] -> [*]
 # (--heap-profile: the allocators tell plugins/heap.sl of each block; the hook
 # is 0 before the program's start, and in code run at compile time)
 word __hp_reserve "alignb 8\n__l2_hp_hook: resq 1\n__l2_hp_lock: resq 1" ct-output-append-bss end

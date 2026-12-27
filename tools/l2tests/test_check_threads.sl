@@ -78,6 +78,27 @@ word main &add &add both 0 end
     end
 end
 
+test-each "a global's NAME@ and a field's words are told where they are used" ( "" ) ( "-O2" ) ( "--debug" ) ( "--debug -O0" )
+    let f fn in
+        "struct Pair
+    field a i64
+    field b i64
+end
+word gets drop x@ drop
+    y@ Pair.a@ drop end
+word puts-it drop 1 x!
+    y@ 2 Pair.a! end
+word main 16 halloc y! &gets &puts-it both 0 end
+" program f fn checked
+        rc 1 assert=
+        err ") read it in gets (p.sl:19), holding no lock\n" assert-contains
+        err ") read it in gets (p.sl:20), holding no lock\n" assert-contains
+        err ") wrote it in puts-it (p.sl:21), holding no lock\n" assert-contains
+        err ") wrote it in puts-it (p.sl:22), holding no lock\n" assert-contains
+        err "threadcheck: 2 data races\n" assert-ends-with
+    end
+end
+
 test "what is raced on, and the locks held"
     "struct Pair
     field a i64

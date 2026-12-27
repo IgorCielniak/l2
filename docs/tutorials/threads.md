@@ -547,6 +547,9 @@ Worth keeping: any number of threads may take from one channel. Each cell goes t
 - Build with `--check-threads` while you test: it reports memory that two threads use with
   nothing that orders them, and locks taken in different orders, also when all went well
   ([compiler.md](../compiler.md#data-races-and-the-order-of-locks)).
+- `l2 db --order 1:200 FILE` runs the program in 200 orders of its threads and shows the first
+  that ends in a deadlock or with an exit code that is not 0
+  ([tools.md](../tools.md#going-back)).
 
 `threads.sl` has more: condition variables, semaphores, wait groups (`wg_new`), read-write
 locks and `once`. Its header explains them.

@@ -26,7 +26,7 @@ compiler):
 | `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
 | `l2 build [DIR\|FILE] [-- ARGS]` | compile and run a build script (`DIR/build.sl`, a file named `build.sl`, else `./build.sl`) in its directory with ARGS; see [the build tutorial](tutorials/build.md) |
 | `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
-| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --core FILE` looks at [one that crashed](#a-program-that-crashed), `l2 db --dap` is the debugger [in an editor](#in-an-editor), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
+| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --core FILE` looks at [one that crashed](#a-program-that-crashed), `l2 db --dap` is the debugger [in an editor](#in-an-editor), `l2 db --order 1:200 FILE` tries [other orders of its threads](#going-back), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 trace WORD... [-- FILE]` | every call of the words while the program runs: inputs, results, times ([below](#every-call-of-a-word-l2-trace)) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
@@ -1118,79 +1118,76 @@ total is written here
 ```
 
 **Other orders.** Many errors of programs with threads need one certain order, which comes once
-in a thousand runs. `record order SEED` lets a random number say which thread goes on, asked
-before and after each system call and before each lock, unlock and atomic change, so such an order
-comes much sooner. `record order SEED:N` makes `run` try N seeds, one after the other, until one
-does not end with exit code 0: a crash, another exit code, a breakpoint, or a deadlock. That run is
-recorded and one can go back in it. Two threads that take two locks in two orders:
+in a thousand runs. `l2 db --order 1:200 FILE` runs the program in 200 orders, one after the other,
+until one goes wrong: a crash, an exit code that is not 0, or a deadlock. Each order comes from a
+random number, its seed: here 1 to 200. This program has two threads that do `n @ 1 + n!`, and
+`main` ends with `n @ 2 !=`; 300 plain runs of it went well:
 
 ```
-(l2db) record order 1:200
-Recording starts when the program does
-(l2db) run
+$ l2 db --order 1:200 inc.sl
+seed 24 of 200: exit code 1
+(to go back in it: l2 db --check-threads=order inc.sl, then record order 24 and run)
+threadcheck: data race on the global 'n'
+  thread 1 (started in main (inc.sl:12)) wrote it in add (inc.sl:8), holding no lock
+  thread 2 (started in main (inc.sl:12)) read it in add (inc.sl:7), holding no lock
+  (nothing makes one of them wait for the other)
+...
+```
+
+What the program writes is shown of the run that went wrong only. Then the program runs once more,
+built with [`--check-threads`](compiler.md#data-races-and-the-order-of-locks), which names the loads
+and stores that nothing orders. The exit status is 0 when all orders went well, 1 when one did not,
+and 2 when none could be tried (it does not compile, or has one thread only), so a script or a CI job
+can use it. Options of the compiler and arguments of the program stand where they do for `l2 db`.
+
+A deadlock says who waits for whom. A lock has the name of the global that holds its address
+(`forks@ + 16` for one in a block of them):
+
+```
+$ l2 db --order 1:200 dl.sl
 Deadlock: every thread waits for another one
   thread 1 waits at dl.sl:11 (main) for the end of thread 2
   thread 2 waits at dl.sl:6 (one) for the mutex B, which thread 3 holds since dl.sl:7 (two)
   thread 3 waits at dl.sl:7 (two) for the mutex A, which thread 2 holds since dl.sl:6 (one)
-Order 1 stops here (1 tried); run takes it again
+[thread 2] threads.sl:__mutex_lock
+seed 12 of 200: deadlock: thread 2 waits for a lock that thread 3 holds, thread 3 for one that thread 2 holds
+(to go back in it: l2 db --check-threads=order dl.sl, then record order 12 and run)
 ```
 
-A lock has the name of the global that holds its address (`forks@ + 16` for one in a block of
-them). Who holds it is known with `record order` only, not with `record` alone, and from the start
-of the first thread on.
-
-Going back shows how it came to that. Here thread 2 looked at `ready`, then thread 1 set it and woke nobody, then thread 2 went to
-sleep for good (300 plain runs of the program went well):
+To see how it came to that, go back in it. `record order SEED` before `run` gives that order again:
 
 ```
-(l2db) record order 1:200
+$ l2 db --check-threads=order inc.sl
+(l2db) record order 24
 Recording starts when the program does
 (l2db) run
-Deadlock: every thread waits for another one
-  thread 1 waits at wake.sl:20 (main) for the end of thread 2
-  thread 2 waits at wake.sl:11 (waiter) for the futex bell
-Order 11 stops here (11 tried); run takes it again
-threads.sl:__thread_wait
-(l2db) last-write ready
-ready is written here
-(past 2) main at wake.sl:18
-18          1 ready!
-(l2db) threads
-* 1  48213  main at wake.sl:18
-  2  48219  syscall6 at stdlib/linux.sl:145, called at wake.sl:11 (waiter)
+The program is about to end with exit code 1: continue lets it, the recording ends with it
+(l2db) last-write n
+n is written here
+(past 2) [thread 3] add at inc.sl:8
+8           n!
 ```
+
+Thread 3 stored what it had counted from the old `n`: thread 2 did all of its `add` between the two
+lines of thread 3.
 
 - The same seed gives the same order each time, unless the program waits for something from
   outside: a time, the network, input. What was recorded can be gone through again in any case.
+- An order counts as wrong when the program says so, by its exit code. `--check-threads` alone finds
+  races without the bad luck, but not what comes of them.
+- `record order SEED:N` at the prompt tries N seeds as well, and stops at a breakpoint too. The
+  program's output is hidden until then; `record order SEED:N show` shows that of all runs.
 - Threads change places at system calls, at the words of `threads.sl` that order threads (mutexes,
   conditions, semaphores, and what is made of them: queues, wait groups, read-write locks), at
   `atomic_add`, `atomic_sub`, `atomic_cas` and `atomic_cmpxchg`, and at `pthread_mutex_lock`,
-  `sem_wait` and the like of the C library. No other build is needed, optimized or not. A thread
-  about to take a second lock is often made to wait until the others can go no further: locks taken
-  in two orders are found within a few seeds.
-- `atomic_load`, `atomic_store` and `atomic_xchg` are always inlined and look like any other
-  instruction, and so do loads and stores. A program built with `--check-threads=order` has a place
-  to change before each of them, so two threads that change a variable with nothing between them
-  are taken apart too:
-
-  ```
-  $ l2s inc.sl --check-threads=order --debug -o inc && l2 db inc
-  (l2db) record order 1:100
-  Recording starts when the program does
-  (l2db) run
-  The program is about to end with exit code 1: continue lets it, the recording ends with it
-  Order 4 stops here (4 tried); run takes it again
-  (l2db) last-write n
-  n is written here
-  (past 2) [thread 2] add at inc.sl:8
-  8           n!
-  ```
-
-  Here `n` ended as 1, not 2: `add` is `n @ 1 +` and, on the next line, `n!`, and thread 3 did all of
-  it between the two lines of thread 2. An order counts as wrong when the program says so: here
-  `main` ends with `n @ 2 !=`. The option checks nothing by itself; `--check-threads` alone finds
-  races without the bad luck, but not what comes of them.
-- The output of all runs is shown. A short run takes some tenth of a second.
+  `sem_wait` and the like of the C library, in any build. `atomic_load`, `atomic_store` and
+  `atomic_xchg` are always inlined and look like any other instruction, and so do loads and stores:
+  only a program built with `--check-threads=order`, as `l2 db --order` does, has a place to change
+  before each of them. One seed in three leaves those alone: locks taken in two orders are found
+  sooner without them.
+- A thread about to take a second lock is often made to wait until the others can go no further.
+- Who holds a lock is known with `record order` only, not with `record` alone, and from the start
+  of the first thread on.
 - A deadlock is told without a seed as well: every thread waits for a lock, a condition or
   another thread's end, without a time limit, and the program handles no timer's or child's
   signal, which could wake one.
@@ -1205,11 +1202,10 @@ What else is to be known:
   change, is held after 50 ms where it is, when another one can go on. That place cannot be
   found again by itself: a copy is made there, and what the thread did between its last system
   call and there cannot be gone back into.
-- What the kernel writes for a call that waits (`read`, `recv`, `accept`, `poll`, `epoll_wait`,
-  `wait4`, up to 1 MB) comes to its place when the thread goes on. For `readv`, `recvmsg`,
-  `recvmmsg`, `select`, `sigtimedwait`, `waitid`, larger reads and the word of a futex that hands its
-  owner on (`FUTEX_LOCK_PI`) it comes while others run: when they look at it before, the past may
-  differ.
+- What the kernel writes for a call that waits (`read`, `recvmsg`, `accept`, `poll`, `select`,
+  `waitid`, up to 1 MB and 40 buffers) comes to its place when the thread goes on. For larger reads
+  and the word of a futex that hands its owner on (`FUTEX_LOCK_PI`) it comes while others run: when
+  they look at it before, the past may differ.
 - The recording has to start before the second thread does.
 
 ### Every call of a word, `l2 trace`

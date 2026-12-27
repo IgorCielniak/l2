@@ -819,6 +819,7 @@ struct HidingStore
     field def Entry*
     field name ptr          # NAME!, where it is written
     field name_len int
+    field local_len int     # how much of it is the local's name
     field line int
     field pos int           # the log's end then
 end
@@ -826,24 +827,24 @@ global hs-tab
 global hs-n
 global hs-c
 
-#hs-note [*] -> [*]
-# The token sets a let local: kept when a word has its name, once for each
-# name in a definition.
+#hs-note [* | local-len:int] -> [*]
+# The token, NAME! or NAME+!, sets the let local NAME of that length: kept when
+# a word has the token's name, once for each name in a definition.
 word hs-note
-    lg-on @ 0 == if ret end
-    tok @ tok-len @ find-name 0 == if ret end
+    lg-on @ 0 == if drop ret end
+    tok @ tok-len @ find-name 0 == if drop ret end
     # (those of a log that was taken back go)
     while hs-n @ if hs-tab @ hs-n @ 1 - HidingStore.[] HidingStore.pos@ lg-n @ > else 0 end do hs-n @ 1 - hs-n! end
     hs-n @ for i in
         # (from the latest on)
         hs-tab @ hs-n @ 1 - i - HidingStore.[] let r:HidingStore in
             r.def@ kd-own @ != if break end
-            r.name@ r.name_len@ tok @ tok-len @ s= if ret end
+            r.name@ r.name_len@ tok @ tok-len @ s= if drop ret end
         end
     end
     hs-tab hs-n hs-c HidingStore.size sr-room
     hs-tab @ hs-n @ HidingStore.[] let r:HidingStore in
-        kd-own @ r.def! tok @ r.name! tok-len @ r.name_len! tok-line @ r.line! lg-n @ r.pos!
+        r.local_len! kd-own @ r.def! tok @ r.name! tok-len @ r.name_len! tok-line @ r.line! lg-n @ r.pos!
     end
     hs-n @ 1 + hs-n!
 end
@@ -854,7 +855,7 @@ word hs-tb
     let r:HidingStore in
         r.name@ r.name_len@ let a n in
             "line " tb-append r.line@ tb-dec ": `" tb-append a n tb-append
-            "` sets the local `" tb-append a n 1 - tb-append "` here" tb-append
+            "` sets the local `" tb-append a r.local_len@ tb-append "` here" tb-append
         end
     end
 end

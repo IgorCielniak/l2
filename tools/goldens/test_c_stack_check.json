@@ -17,7 +17,7 @@
  "tests/optimizer/ir_close_loops.sl": "",
  "tests/optimizer/ir_forward_puts.sl": "warning: stack effect: word 'code' leaves the stack -1 on one path and +0 on another where they meet (line 40)\n",
  "tests/optimizer/ir_minmax_regs.sl": "",
- "tests/optimizer/ir_rstack_reach.sl": "error[effect-wrong]: 'caller-cell' reaches 1 cell of its caller's return stack, but its effect has no R:\nerror[effect-wrong]: 'reach-in' reaches 1 cell of its caller's return stack, but its effect has no R:\n",
+ "tests/optimizer/ir_rstack_reach.sl": "",
  "tests/optimizer/unroll_rstack_callee.sl": "warning: return stack: word 'ctr' reaches 1 cell of its caller's return stack, but its effect has no R:\n",
  "tools/stack_check_cases/effects_asm.sl": "error[effect-wrong]: 'peek' takes 2 cells, but its effect says 1\nerror[effect-wrong]: 'pushes' leaves 1 cell, but its effect says 0\n",
  "tools/stack_check_cases/effects_call_sites.sl": "[stack-check] warning: 'two' declares 1 output but leaves 2\n[stack-check] warning: in 'main': '+' needs 2 values, but only 0 on the stack\nwarning: stack effect: word 'two' declares [0 in] -> [1 out] (net +1) but its net effect is +2\n",

@@ -1023,6 +1023,7 @@ test-each "c@ and c! by what they are where they stand"
     ( "fields and parts of names" "word f let p in p.c@ p.c! p S.c@ abc@ c@@ $c! end end" "word f let p in p.c@ p.c! p S.c@ abc@ c@@ $c! end end" )
     ( "an :asm body" ":asm f [* | p:rax] -> [*] { mov al, 1 ; c@ it's c!\n} ;\nword g c@ end" ":asm f [* | p:rax] -> [*] { mov al, 1 ; c@ it's c!\n} ;\nword g u8@ end" )
     ( "a string with code" "word f \"word g let c in 5 c! end 5 c! end\\nc@\" end" "word f \"word g let c in 5 c! end 5 u8! end\\nu8@\" end" )
+    ( "a string whose let names a letter" "word f \"8 alloc let p n in 5 n! p 5 c! end\" end" "word f \"8 alloc let p n in 5 n! p 5 u8! end\" end" )
     ( "a string in a string" "word f \"a \\\"c@\\\"\\nc!\" end" "word f \"a \\\"u8@\\\"\\nu8!\" end" )
     ( "a string with « and »" "word f \"«c@ 1 c!»\" end" "word f \"«u8@ 1 u8!»\" end" )
     ( "comments" "# `c@`, c! and abc@: don't.\nword f c@ end" "# `u8@`, u8! and abc@: don't.\nword f u8@ end" )
@@ -1045,6 +1046,7 @@ test-each "what the rule bytes leaves"
     ( "a c@ of the file's own" "# c@ is this\nword c@ @ 255 band end\nword f c@ end\n" 0 "" )
     ( "a global c" "import gvars.sl\nglobal c\nword f 5 c! end\n" 0 "" )
     ( "a piece of code whose c is named elsewhere" "word f \"c 1 + c!\" end\n" 2 "b.sl:1:15: bytes: undecided: `c!` left as it is: a c is used here that is named elsewhere" )
+    ( "stores of locals that are named elsewhere" "word f \"a! b! c!\" end\n" 2 "b.sl:1:15: bytes: undecided: `c!` left as it is: a c is used here that is named elsewhere" )
     ( "blocks that do not add up" "word f let c in 5 c! end\n\nword g 1 end\n" 2 "b.sl:1:19: bytes: undecided: `c!` left as it is: the blocks of this definition do not add up" )
     ( "a comment where c is a local" "word f let c in # see c!\nc end end\n" 2 "b.sl:1:23: bytes: undecided: `c!` in a comment left as it is" )
     let what whatn t tn status said saidn in

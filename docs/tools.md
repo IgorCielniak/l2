@@ -583,7 +583,7 @@ calls `l2_eval`, an editor's file) is named itself.
   library block's `in` (`sq-each name:str c:int in`), one in a pattern (`[Circle c] =>`). A `with`
   block's `c` and a `for` loop's index have no `c!`, so there it is the byte too.
 - Strings with L2 code are read as code, and comments, Markdown text and code blocks change too.
-  A text that only looks like code (`"a! b! c!"`) changes with them: read `--diff` for the strings.
+  A text that only looks like code (`"the key c!"`) changes with them: read `--diff` for the strings.
   The text of an `:asm` body stays. So do the names in a file that defines `c@` or `c!` itself.
 - The layout stays, and comments below each other stay in their column.
 - A `c!` that sets a local, where the compiler has fewer warnings with a byte store in its place, is

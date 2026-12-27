@@ -2437,6 +2437,22 @@ word bt-named?
     end
 end
 
+#bt-sets-letter? [* | i] -> [* | flag]
+# Whether token i, in a string, sets another name of one letter that nothing
+# seen names (`a! b! c!`): what puts the string in its place has the names.
+word bt-sets-letter?
+    let i in
+        bt_part @ not if 0 ret end
+        i tok-text let a n in
+            n 2 == if a c@ is_alpha? a 1 + c@ '!' == and else 0 end not if 0 ret end
+            bt_names @ da_len 2 / for k in
+                bt_names @ k 2 * da_get bt_names @ k 2 * 1 + da_get a 1 streq if 0 ret end
+            end
+            a c@ 'c' !=
+        end
+    end
+end
+
 #bt-define [* | i] -> [* | next]
 # A definition starts at token i (word, :asm, macro): the blocks left open
 # are its predecessor's mistake.
@@ -2614,6 +2630,7 @@ word bt-code
         i "elif" tok= if 1 bt-elif i 1 + ret end
         i "c!" tok= if i bt-store i 1 + ret end
         i "c" tok= if bt_c @ CName.nothing == if bt_free @ 1 + bt_free! end i 1 + ret end
+        i bt-sets-letter? if bt_free @ 1 + bt_free! i 1 + ret end
         i lt-quote? if i bt-quotation ret end
         i "(" tok= if BtBlock.paren bt-push i 1 + ret end
         i ")" tok= if bt-close-paren i 1 + ret end

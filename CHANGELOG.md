@@ -83,6 +83,7 @@ l2c's said `(l2c)`).
   instead of 69, `l2db` 231 instead of 313. `L2_PREFIX_IMAGE=off` does without, `L2_PREFIX_IMAGE=check` compares with a compile from
   nothing, `L2_PREFIX_IMAGE=why` (and `-v 1`) tells why an image is used or not. See "The cache" in docs/compiler.md.
 - Fixed: with `async_uring.sl`, `--debug` or `--check-rstack`, a read given up just as its bytes came lost them; `--check-threads` reported the rings of two threads as a race.
+- Fixed: with `--check-memory`, a program could crash when a task ended from outside freed memory in its outermost word.
 - `async.sl`: `sched_run` goes over from `poll` to `epoll` by itself when many tasks wait and few are ready at a time. A server with 5000 connections of which 50 are busy takes a quarter of the processor time for a request. Nothing changes for few descriptors.
 - Fixed: a test that hung stayed for ever when the runner was killed (`test.sl`).
 - Fixed: a program did not assemble at `-O3` when compile-time code cloned or renamed an `:asm` word of the library (`symbol ... not defined`).

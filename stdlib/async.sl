@@ -240,7 +240,8 @@ word _task_init
         task 104 + swap !
         task 96 + base ASYNC_GUARD_SIZE + !
         task 48 + base ASYNC_GUARD_SIZE 2 * + ASYNC_STACK_SIZE + ASYNC_RSTACK_SIZE + !
-        task 72 + base ASYNC_BLOCK_SIZE + !
+        # (two empty cells above it, where a walk through the callers ends)
+        task 72 + base ASYNC_BLOCK_SIZE + 16 - !
     end
 end
 

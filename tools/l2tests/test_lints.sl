@@ -368,7 +368,7 @@ macro pair (a) `word one 1 $a end word two 2 end` emit ;
 pair 5
 word adds 2 2 + 4 assert= end test
 word idle 3 end
-word main Colour.red puti cr one 2drop 0 end
+word main Colour.red as int puti cr one 2drop 0 end
 " "-W unused" check-scratch
     code 0 assert=
     err "'idle' is never used" assert-contains

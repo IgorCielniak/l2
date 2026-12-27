@@ -30,7 +30,7 @@ word want 0 ! end
 [ptr|0 -> ]
 word may drop end
 [ptr -> ]
-word asks dup if puti else drop end end
+word asks dup if as int puti else drop end end
 "
 
 #told [*, option, option_len, text | text_len] -> [*, addr | len]
@@ -119,7 +119,7 @@ end
 test "what is no use, and `as T`: it is there"
     "[ -> ]\nword a 1 look may end" silent
     "[ -> ]\nword a 1 look asks end" silent
-    "[ -> ]\nword a 1 look 0 != puti 1 look puti end" silent
+    "[ -> ]\nword a 1 look 0 != puti 1 look as int puti end" silent
     "global g\n[ -> ]\nword a 1 look g! end" silent
     # (the address of a text with its length: `0 0` is the empty one)
     "[ -> ]\nword a 1 text puts end" silent

@@ -385,8 +385,8 @@ word __dv-show-value
             c ":" string-starts-with? if f c ".show" __dv-word ret end
             c "float" string-equal? if "_derive_show_float" ret end
             c "ptr" string-equal? if "_derive_show_ptr" ret end
-            c "uint" string-equal? if "strbuf_append_uint" ret end
-            "strbuf_append_int"
+            c "uint" string-equal? if "as int strbuf_append_uint" ret end
+            "as int strbuf_append_int"
         end
     end
 end

@@ -1057,8 +1057,8 @@ word __b-memory-word
     let w in
         w "@" string-equal? if 8 1 ret end
         w "!" string-equal? if 8 3 ret end
-        w "c@" string-equal? if 1 1 ret end
-        w "c!" string-equal? if 1 3 ret end
+        w "u8@" string-equal? w "c@" string-equal? or if 1 1 ret end
+        w "u8!" string-equal? w "c!" string-equal? or if 1 3 ret end
         w "u16@" string-equal? if 2 1 ret end
         w "i16@" string-equal? if 2 2 ret end
         w "u16!" string-equal? if 2 3 ret end

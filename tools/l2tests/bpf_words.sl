@@ -57,7 +57,7 @@ word an-expr
             [0] => a-number
             [1] => "p " say 8 below 8 * int>str say " + @ " say
             [2] => "a b c" one-of
-            [3] => "p " say 56 below int>str say " + " say "u32@ i32@ u16@ i16@ c@ i8@ be16@ be32@ be64@ @" one-of
+            [3] => "p " say 56 below int>str say " + " say "u32@ i32@ u16@ i16@ u8@ i8@ be16@ be32@ be64@ @" one-of
             [4] => bw-loops@ if "i" say bw-names@ int>str say " " say else "m 8 + @ " say end
             [5 | 6 | 7 | 8] => d an-expr d an-expr "+ - * band bor bxor + - *" one-of
             [9] => d an-expr d an-expr "shl shr sar sal" one-of
@@ -101,7 +101,7 @@ word a-line
             [0 | 1] => 3 an-expr "a! b! c!" one-of
             [2] => "m " say 4 below 8 * int>str say " + " say 2 an-expr "! +!" one-of
             [3] => "m " say 8 below 4 * int>str say " + " say 2 an-expr "u32!" say
-                "\n        m " say 8 below 4 * int>str say " + " say "u32@ i32@ u16@ c@" one-of "a! b! c!" one-of
+                "\n        m " say 8 below 4 * int>str say " + " say "u32@ i32@ u16@ u8@" one-of "a! b! c!" one-of
             [4] => 2 an-expr "if " say d 1 - a-line 2 below if "else " say d 1 - a-line end "end " say
             [5 | 6 | 7] =>
                 bw-loops@ bw-names@ let loops names in

@@ -291,6 +291,8 @@ test-each "a pointer tested and read by the two sides of an `and` or `or`"
     ( "let p:Node in p 0 != head @ 3 == and p.v@ 5 == and end" 45 "`p` is" "let p:Node in p 0 != head @ 3 == and and-if p.v@ 5 == end end" 1 )
     ( "drop head @ 0 != head @ Node.v@ 5 == and" 25 "`head` is" "drop head @ 0 != and-if head @ Node.v@ 5 == end" 1 )
     ( "drop head@ 0 != head@ Node.v@ and if 1 else 2 end" 24 "`head` is" "drop head@ 0 != and-if head@ Node.v@ end if 1 else 2 end" 1 )
+    ( "let p in p 0 != p u8@ 5 == and end" 24 "`p` is" "let p in p 0 != and-if p u8@ 5 == end end" 1 )
+    ( "let p in p not p 4 + u32@ 5 == or end" 23 "`p` is" "let p in p not or-if p 4 + u32@ 5 == end end" 1 )
     # (`and` makes a 1 of what is read)
     ( "let p in p 0 != p @ and end" 24 "`p` is" "let p in p 0 != and-if p @ end end" 0 )
     # (read first, tested then; the pointer below both sides)

@@ -5456,10 +5456,15 @@ word am-global?
 end
 
 #am-global [* | j] -> [*]
-# `G @ V + G!` at the store j, G a global, written V G+!, and `G @ 3 - G!`.
+# `G @ V + G!` at the store j, G a global, written V G+!, and `V G @ + G!`
+# and `G @ 3 - G!`.
 word am-global
     let j in
         j tok-text 1 - let g gn in
+            # (the value first: V G @ + G!)
+            j 1 - "+" tok= and-if j 2 - "@" tok= j 3 - g gn tok= and end if
+                j am-blanks? if j j 3 - "V G @ + G! -> V G+!" am-write end ret
+            end
             j 3 - while dup j 80 - 0 max >= do
                 let s in
                     s "word" tok= s ";" tok= or if ret end

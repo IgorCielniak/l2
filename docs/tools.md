@@ -727,7 +727,7 @@ The rule `add` runs only when it is named, after `with` when both are:
 | `p.f@ V + p.f!` | `V p.f+!` |
 | `s.ptr 2 + s.ptr!` (`s:str`) | `2 s.ptr+!` |
 | `x A + 1 + x!` | `A 1 + x+!` |
-| `G @ V + G!`, `G @ 3 - G!` | `V G+!`, `-3 G+!` |
+| `G @ V + G!`, `V G @ + G!`, `G @ 3 - G!` | `V G+!`, `V G+!`, `-3 G+!` |
 
 - `x` is a `let` name, `p.f` a field of the struct in one that says its kind. `V` is code that makes
   one value and takes none, as for the rule `with`. `G` is a global that has a word `G+!` (gvars.sl).

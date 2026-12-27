@@ -1405,7 +1405,7 @@ test-each "x V + x! as V x+!"
     ( "a constant, for a field" "p.x@ STEP + p.x! p.x@ In.size 2 * + p.x!" "STEP p.x+! In.size 2 * p.x+!" )
     ( "after and-if and or-if" "while a and-if b end do 0 if end a 1 + a! end a 1 + a!" "while a and-if b end do 0 if end 1 a+! end 1 a+!" )
     ( "and-if in the value" "a b or-if p.x@ end + a!" "b or-if p.x@ end a+!" )
-    ( "a global" "g @ 1 + g! g @ b 2 * + g! g @ 4 - g! g @ -4 - g!" "1 g+! b 2 * g+! -4 g+! 4 g+!" )
+    ( "a global" "g @ 1 + g! g @ b 2 * + g! g @ 4 - g! g @ -4 - g! b g @ + g!" "1 g+! b 2 * g+! -4 g+! 4 g+! b g+!" )
     ( "a global's that stays" "g @ b - g! g @ 1 + a! g 1 + g!" "g @ b - g! g @ 1 + a! g 1 + g!" )
     ( "a global without g+!" "bare @ 1 + bare !" "bare @ 1 + bare !" )
     let what whatn t tn want wantn in

@@ -508,9 +508,9 @@ word _exc_place_back __exc_mem 30760 + swap 96 memcpy 2drop end
 # of throw that is not one of throw's own (len 0: not known).
 word __exc_thrower
     __exc_mem 30760 + @ 0
-    let at cell in
+    let at cell_ in
         while at do
-            at cell __exc_caller cell! at!
+            at cell_ __exc_caller cell_! at!
             let a n in
                 n 0 == if break end
                 a n "throw" streq a n "throw_msg" streq or a n "rethrow" streq or not if a n ret end

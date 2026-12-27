@@ -31,7 +31,7 @@
 #   _select                    MASK a b: a's bits where the mask has 1, else b's
 #   _mask                      the lanes' sign bits as an integer, lane 0 the
 #                              lowest: 0 when no lane of a mask holds
-#   _0 _1 ... _lane _set       a lane out, a lane in
+#   _0 _1 ... _lane _set_lane  a lane out, a lane in
 #   _sum                       the lanes added up
 #
 # Every word gives the same bits at each level of optimization, and in
@@ -104,9 +104,15 @@ inline word v2f_1 drop as float end
 # Lane i, 0 or 1.
 inline word v2f_lane 1 band if drop else nip end as float end
 
-#v2f_set [*, v:v2f, x:float | i:int] -> [* | w:v2f]
+#v2f_set_lane [*, v:v2f, i:int | x:float] -> [* | w:v2f]
 # v with x in lane i.
-inline word v2f_set 1 band if rot drop swap else nip end as v2f end
+inline word v2f_set_lane swap 1 band if rot drop swap else nip end as v2f end
+
+ifndef L2_NO_OLD_NAMES
+#v2f_set [*, v:v2f, x:float | i:int] -> [* | w:v2f]
+# v2f_set_lane, by its older name and with the value first.
+inline word v2f_set swap v2f_set_lane end
+endif
 
 #v2f+ [*, x:v2f | y:v2f] -> [* | z:v2f]
 :asm v2f+ [*, x:v2f:xmm1 | y:v2f:xmm0] -> [* | z:v2f:xmm1] { addpd xmm1, xmm0 } ;
@@ -321,9 +327,15 @@ end
 # Lane i, 0 to 3, as a double.
 inline word v4f_lane _v4f_bits _f32_float end
 
-#v4f_set [*, v:v4f, x:float | i:int] -> [* | w:v4f]
+#v4f_set_lane [*, v:v4f, i:int | x:float] -> [* | w:v4f]
 # v with x in lane i.
-inline word v4f_set swap _float_f32 swap _v4f_put end
+inline word v4f_set_lane _float_f32 swap _v4f_put end
+
+ifndef L2_NO_OLD_NAMES
+#v4f_set [*, v:v4f, x:float | i:int] -> [* | w:v4f]
+# v4f_set_lane, by its older name and with the value first.
+inline word v4f_set swap v4f_set_lane end
+endif
 
 #v4f+ [*, x:v4f | y:v4f] -> [* | z:v4f]
 :asm v4f+ [*, x:v4f:xmm1 | y:v4f:xmm0] -> [* | z:v4f:xmm1] { addps xmm1, xmm0 } ;
@@ -539,9 +551,15 @@ inline word v4i_3 3 _v4i_bits sext32 end
 # Lane i, 0 to 3.
 inline word v4i_lane _v4i_bits sext32 end
 
-#v4i_set [*, v:v4i, x:int | i:int] -> [* | w:v4i]
+#v4i_set_lane [*, v:v4i, i:int | x:int] -> [* | w:v4i]
 # v with x in lane i.
-inline word v4i_set _v4i_put end
+inline word v4i_set_lane swap _v4i_put end
+
+ifndef L2_NO_OLD_NAMES
+#v4i_set [*, v:v4i, x:int | i:int] -> [* | w:v4i]
+# v4i_set_lane, by its older name and with the value first.
+inline word v4i_set swap v4i_set_lane end
+endif
 
 #v4i+ [*, x:v4i | y:v4i] -> [* | z:v4i]
 :asm v4i+ [*, x:v4i:xmm1 | y:v4i:xmm0] -> [* | z:v4i:xmm1] { paddd xmm1, xmm0 } ;
@@ -747,9 +765,15 @@ inline word v2i_1 drop as int end
 # Lane i, 0 or 1.
 inline word v2i_lane 1 band if drop else nip end as int end
 
-#v2i_set [*, v:v2i, x:int | i:int] -> [* | w:v2i]
+#v2i_set_lane [*, v:v2i, i:int | x:int] -> [* | w:v2i]
 # v with x in lane i.
-inline word v2i_set 1 band if rot drop swap else nip end as v2i end
+inline word v2i_set_lane swap 1 band if rot drop swap else nip end as v2i end
+
+ifndef L2_NO_OLD_NAMES
+#v2i_set [*, v:v2i, x:int | i:int] -> [* | w:v2i]
+# v2i_set_lane, by its older name and with the value first.
+inline word v2i_set swap v2i_set_lane end
+endif
 
 #v2i+ [*, x:v2i | y:v2i] -> [* | z:v2i]
 :asm v2i+ [*, x:v2i:xmm1 | y:v2i:xmm0] -> [* | z:v2i:xmm1] { paddq xmm1, xmm0 } ;
@@ -905,10 +929,10 @@ inline word v16b_zero 0 0 as v16b end
 # Lane i, 0 to 15.
 inline word v16b_lane dup 8 band if nip else rot drop end 7 band 8 * swap as int swap shr 255 band as byte end
 
-#v16b_set [*, v:v16b, x:byte | i:int] -> [* | w:v16b]
+#v16b_set_lane [*, v:v16b, i:int | x:byte] -> [* | w:v16b]
 # v with x in lane i.
-word v16b_set
-    let v:v16b x i in
+word v16b_set_lane
+    let v:v16b i x in
         v as _cells
         let hi lo in
             i 8 band if hi else lo end 255 i 7 band 8 * shl bnot band x 255 band i 7 band 8 * shl bor
@@ -917,6 +941,12 @@ word v16b_set
         as v16b
     end
 end
+
+ifndef L2_NO_OLD_NAMES
+#v16b_set [*, v:v16b, x:byte | i:int] -> [* | w:v16b]
+# v16b_set_lane, by its older name and with the value first.
+word v16b_set swap v16b_set_lane end
+endif
 
 #v16b+ [*, x:v16b | y:v16b] -> [* | z:v16b]
 :asm v16b+ [*, x:v16b:xmm1 | y:v16b:xmm0] -> [* | z:v16b:xmm1] { paddb xmm1, xmm0 } ;

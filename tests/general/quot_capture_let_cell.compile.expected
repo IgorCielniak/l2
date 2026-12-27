@@ -1,0 +1,11 @@
+error[quotation-capture-cell]: captures are let locals now: write 'n' for its value, 'n!' to set it (to read what a pointer in it points to: '&n @ @')
+  --> quot_capture_let_cell.sl:5:23
+    |
+  5 |     7 let n in q( n | n @ puti cr ) qcall end
+    |                       ^
+    | = note: compile-time stack: _q-open -> quot.sl:__q-read -> quot.sl:__q-as-cell -> ct-diagnostic-raise
+    | = note: while parsing definition 'main'
+    | = note: inside 'let' block opened at 5:13
+    | = note: raised by compile-time code at: stdlib/quot.sl:389:74
+
+1 error(s) emitted

@@ -16,7 +16,12 @@ console and descriptor I/O. Every other module is imported by name (`import str.
   Compile-time words are kebab-case: `ct-store-get`, `meta-token`.
 - A word that answers yes or no ends in `?`: `starts_with?`, `hm_has?`, `is_dir?`.
 - A word that changes its input in place ends in `!`: `to_upper!`. Words
-  that read or write a cell or a field may end in `@` or `!` (`be32@`).
+  that read or write a cell or a field may end in `@` or `!` (`be32@`). A word for a value in memory
+  that is no cell says its kind and its bits: `u8@`, `i16@`, `u32!`, `f32@`. No such word has one letter
+  before its `@` or `!`: a local of that name would hide it (`c!` sets a local `c`).
+- A word that stores at a place takes the object, then the place, then the value: `arr i x da_set_at`,
+  `m key value hm_set`. One whose place is an index ends in `_at`, one for a vector's lane in
+  `_lane`. A word for an address takes the object, then the index: `arr i arr_addr`.
 - Each container has one prefix, and the same verbs:
 
   | Container | Prefix |

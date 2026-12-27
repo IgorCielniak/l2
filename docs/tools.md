@@ -715,6 +715,13 @@ same code:
 - A file that changes gets `import short_circuit.sl`. One that defines `if`, `end` or `swap` itself,
   or uses control.sl, stays as it is.
 
+### `else A if B end end` as `elif`
+
+`l2 migrate --rule else-if --write .` writes what the warning `else-if` tells: `else A if B end end`
+is `elif A if B end` when nothing follows the inner `if` and A has none in it. After the rule `short`
+there are many: a condition that was an `if` itself is an `and-if` now. It runs only when it is named,
+and an `if` on a later line than its `else` stays.
+
 ### `V x+!` for `x V + x!`
 
 The rule `add` runs only when it is named, after `with` when both are:
@@ -726,11 +733,13 @@ The rule `add` runs only when it is named, after `with` when both are:
 | `x 3 - x!` | `-3 x+!` |
 | `p.f@ V + p.f!` | `V p.f+!` |
 | `s.ptr 2 + s.ptr!` (`s:str`) | `2 s.ptr+!` |
+| `x A + 1 + x!` | `A 1 + x+!` |
+| `G @ V + G!`, `V G @ + G!`, `G @ 3 - G!` | `V G+!`, `V G+!`, `-3 G+!` |
 
 - `x` is a `let` name, `p.f` a field of the struct in one that says its kind. `V` is code that makes
-  one value and takes none, as for the rule `with`.
-- For a field, and where the address of `x` is taken, `V` may only have names, numbers and words that
-  compute: another word could change `x` before the sum is stored. Such a place is listed and left.
+  one value and takes none, as for the rule `with`. `G` is a global that has a word `G+!` (gvars.sl).
+- For a field, a global, and where the address of `x` is taken, `V` may only have names, constants, numbers and
+  words that compute: another word could change `x` before the sum is stored. Such a place is listed and left.
 - `x V - x!` with another `V` than a number stays.
 - Strings with L2 code and Markdown's `l2` blocks change too, and comments stay in their column.
 
@@ -2394,7 +2403,7 @@ and commands), and every other word of the editor's is callable too. What a scri
 a message. An error thrown in a script (except.sl's `throw`) is reported, and so is
 one that doesn't compile, a fault in its code (a bad address, a division by 0, calls
 too deep), and Ctrl-C stops one that runs too long; the editor goes on. The session gets only the compile-time
-words of quot.sl, except.sl, arr.sl and gvars.sl (`q(`, `try`, `range`,
+words of short_circuit.sl, quot.sl, except.sl, arr.sl and gvars.sl (`and-if`, `q(`, `try`, `range`,
 `global`). Their runtime words, and any other, are the editor's own, so a script
 shares the editor's heap and its `try`. A script's `import` would compile separate
 copies, with state of their own.

@@ -45,55 +45,48 @@ compile-only
 # An ASCII letter, digit or `_`: kept as it is in a label.
 #gvars-label-char? [* | codepoint] -> [* | flag]
 word gvars-label-char?
-    dup gvars-digit?
-    over 'a' >= 2 pick 'z' <= and or
-    over 'A' >= 2 pick 'Z' <= and or
-    swap '_' == or
+    dup 'a' >= if 'z' <= ret end
+    dup gvars-digit? if drop 1 ret end
+    dup 'A' >= over 'Z' <= and swap '_' == or
 end
 compile-only
 
 # The data label of the global named name.
 #gvars-label [* | name] -> [* | label]
 word gvars-label
-    "" source-cursor-new ""                          # cursor out
-    over source-cursor-peek gvars-digit? if "_" string-append end
-    while over source-cursor-eof? not do
-        swap source-cursor-read                      # out cursor codepoint
-        dup gvars-label-char? if
-            drop dup dup source-cursor-pos dup 1 - swap source-cursor-slice
-        else
-            gvars-escape
-        end                                          # out cursor piece
-        rot swap string-append                       # cursor out
+    "" source-cursor-new dup source-cursor-peek gvars-digit? if "_" else "" end 0
+    let c out from in                       # from: where the characters kept begin
+        while c source-cursor-eof? not do
+            c source-cursor-read nip
+            let cp in
+                cp gvars-label-char? if continue end
+                c source-cursor-pos
+                let to in
+                    out c from to 1 - source-cursor-slice string-append
+                    cp '-' == if "_2d" else cp gvars-escape end string-append out!
+                    to from!
+                end
+            end
+        end
+        out c from c source-cursor-pos source-cursor-slice string-append "_global" string-append
     end
-    nip "_global" string-append
-end
-compile-only
-
-#gvars-def [*, nameTok, labelTok, suffix, before | after] -> [*, nameTok, labelTok | def]
-# `:asm <name><suffix> { <before><label><after>`: a definition's text,
-# its `:asm` and name tokens made from the user's name token, so the
-# definition is located at the user's declaration.
-word gvars-def
-    >r >r                                   # nameTok labelTok suffix
-    2 pick dup token-lexeme rot string-append token-with-lexeme   # nameTok labelTok defTok
-    2 pick ":asm" token-with-lexeme         # nameTok labelTok defTok asmTok
-    list-new swap list-append swap list-append list>syntax   # nameTok labelTok head
-    r> syntax-concat
-    over list-new swap list-append list>syntax syntax-concat
-    r> syntax-concat
 end
 compile-only
 
 #gvars-accessor [*, nameTok | label] -> [*]
 # Emits the global's words: <name> pushes its address, <name>! stores the
-# top of the stack in it and <name>+! adds the top of the stack to it.
+# top of the stack in it and <name>+! adds the top of the stack to it.  Their
+# `:asm` and names are made from the user's name token, so each definition is
+# located at the user's declaration.
 word gvars-accessor
-    over swap token-with-lexeme             # nameTok labelTok
-    "" `{ lea rax, [rel` `] sub r12, 8 mov [r12], rax } ;` gvars-def -rot
-    "!" `{ mov rax, [r12] add r12, 8 mov [rel` `], rax } ;` gvars-def -rot
-    "+!" `{ mov rax, [r12] add r12, 8 add [rel` `], rax } ;` gvars-def
-    nip nip syntax-concat syntax-concat emit
+    over swap token-with-lexeme over ":asm" token-with-lexeme
+    let name label asm in
+        name token-lexeme let n in
+            `$( asm ) $( name ) { lea rax, [rel $( label ) ] sub r12, 8 mov [r12], rax } ;
+            $( asm ) $( name n "!" string-append token-with-lexeme ) { mov rax, [r12] add r12, 8 mov [rel $( label ) ], rax } ;
+            $( asm ) $( name n "+!" string-append token-with-lexeme ) { mov rax, [r12] add r12, 8 add [rel $( label ) ], rax } ;` emit
+        end
+    end
 end
 compile-only
 

@@ -19817,7 +19817,7 @@ end
 
 #eval-ready [*] -> [*]
 # The eval session made ready for scripts (once): the compile-time words
-# of the libraries they use (q( and curry, try, range, global),
+# of the libraries they use (and-if, q( and curry, try, range, global),
 # read from the stdlib's files.  Only those: the session's runtime words
 # are the editor's own (its word table), so a script's quotations,
 # allocations and throws are the editor's; an import in a script would
@@ -19831,7 +19831,8 @@ word eval-ready
     end
     "L2_ROOT" cstr ll_root @ ll_root_n @ cstr 0 setenv drop
     4096 strbuf_new
-    "quot.sl" lib-ct-words "except.sl" lib-ct-words "arr.sl" lib-ct-words "gvars.sl" lib-ct-words
+    # (and-if first: the others are written with it)
+    "short_circuit.sl" lib-ct-words "quot.sl" lib-ct-words "except.sl" lib-ct-words "arr.sl" lib-ct-words "gvars.sl" lib-ct-words
     dup strbuf_str eval
     strbuf_free
 end
@@ -21540,8 +21541,9 @@ script's mode's name):
     \"hello\" \"shows its argument\" command-doc
     \"greet hello welcome\" help-same     # the help's search: the same thing
 
-The session has the compile-time words of quot.sl, except.sl, arr.sl and
-gvars.sl (q( and curry, try, range, global); the runtime words
+The session has the compile-time words of short_circuit.sl, quot.sl,
+except.sl, arr.sl and gvars.sl (and-if and or-if, q( and curry, try, range,
+global); the runtime words
 are the editor's, so a script shares its heap and its try.  An import in
 a script would make copies of a library, with state of their own.
 

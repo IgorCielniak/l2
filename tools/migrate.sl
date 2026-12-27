@@ -45,6 +45,7 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 import dyn_arr.sl
+import short_circuit.sl
 import arr.sl
 import fs.sl
 import process.sl
@@ -1965,6 +1966,7 @@ word lt-known-openers
     "before-all" lt-open-add "before-each" lt-open-add "after-all" lt-open-add "after-each" lt-open-add
     "foreach_gen" lt-open-add "format" lt-open-add "grammar" lt-open-add "sq-each" lt-open-add
     "task-group" lt-open-add "task-group-ms" lt-open-add "test-async" lt-open-add
+    "and-if" lt-open-add "or-if" lt-open-add
 end
 
 # ---------------------------------------------------------------------------
@@ -3642,7 +3644,8 @@ end
 # The rule add writes `x V + x!`, x a let name, as `V x+!`, `x 3 - x!` as
 # `-3 x+!`, `V x + x!` too, and so for a field, `p.f@ V + p.f!`.  Where the
 # address of x is taken, and for a field, V has only names, numbers and words
-# that compute: nothing changes x before the sum is stored.
+# that compute: nothing changes x before the sum is stored.  `x A + 1 + x!` is
+# `A 1 + x+!`, and a global G with a word G+! has `G @ V + G!` as `V G+!`.
 #
 # Strings are read as code of their own, and Markdown's code blocks marked l2.
 #
@@ -4161,6 +4164,10 @@ word wt-step
                 end
             end
             i "if" tok= if d 1 < if -1 0 else i 1 + d 1 - wt-chain end ret end
+            i "and-if" tok= i "or-if" tok= or if
+                d 1 < if -1 0 ret end
+                i 1 + d 1 - 0 wt-run let t now in t 0 < if 1 else now d != t "end" tok= not or end if -1 0 else t 1 + d end end ret
+            end
             i lt-quote? if i 1 + wt-close-of dup 0 < if 0 else 1 + d 1 + end ret end
             a u8@ '&' == n 1 > and if i 1 + d 1 + ret end
             " pick roll depth rpick call qcall sp@ sp! ndrop nslide >r r> rdrop execute ret exit break continue " a n wt-listed? if -1 0 ret end
@@ -5007,13 +5014,22 @@ word is-compile-time?
     0
 end
 
+#in-ifdef? [* | i] -> [* | flag]
+# Whether token i is between an ifdef and its endif: not in every program.
+word in-ifdef?
+    0 swap for i in
+        i "ifdef" tok= i "ifndef" tok= or if 1 + elif i "endif" tok= if 1 - end
+    end
+    0 >
+end
+
 #is-imports [*] -> [*]
 # import is.sl after the file's first imports.
 word is-imports
     -1 ntoks for i in
         i "import" tok= i 1 + ntoks < and if
             i 1 + "is.sl" tok= if drop ret end
-            drop i 1 +
+            i in-ifdef? not if drop i 1 + end
         elif i "word" tok= if break end
     end
     let at in at 0 >= if at wt-after 0 "\nimport is.sl" "import is.sl" edit end end
@@ -5286,12 +5302,24 @@ word am-pure?
                     i tok-text let a n in
                         wt_of @ i cell@
                         wt_dot @ i cell@ if a n + 1 - u8@ dup '!' != swap ']' != and or end
-                        a n am-number? or AM_PURE a n wt-listed? or
+                        a n am-number? or AM_PURE a n wt-listed? or a n am-constant? or
                         not if 0 ret end
                     end
                 end
             end
         end
+        1
+    end
+end
+
+#am-constant? [*, text | len] -> [* | flag]
+# The name of a const (A_NAME) or a struct's size.
+word am-constant?
+    let a n in
+        a n wt-effect 1 != if 0 ret end
+        a n ".size" ends_with? if 1 ret end
+        n 1 > and-if a u8@ 'A' - 26 u< end not if 0 ret end
+        n for i in a i + u8@ let c in c 'A' - 26 u< c '0' - 10 u< or c '_' == or not if 0 ret end end end
         1
     end
 end
@@ -5375,20 +5403,121 @@ word am-blanks?
     end
 end
 
+#am-value [*, i | last] -> [* | j]
+# Where the code from token i on has made one value and a + or the token last
+# follows (-1: it does not).
+word am-value
+    0 let i last d in
+        while i last < do
+            i "+" tok= d 1 == and if i ret end
+            i d wt-step d! i!
+            i 0 < if -1 ret end
+        end
+        i last == d 1 == and if i else -1 end
+    end
+end
+
+#am-integer? [*, from | to] -> [* | flag]
+# One token, an integer's literal.
+word am-integer? let from to in from 1 + to == and-if from tok-code? end and-if from tok-text parse_int nip end end end
+
+#am-sum [*, j, name | dotted] -> [*]
+# `x A + B + x!` at the store j, and with - before the store, written
+# A B + x+!: A or B is an integer's literal (the sum of floats has an order).
+word am-sum
+    let j nm:WtName dotted in
+        j 2 - while dup j 80 - 0 max >= do
+            let s in
+                s wt_n @ < and-if s "word" tok= s ";" tok= or end if ret end
+                s j nm dotted am-reads? if
+                    s 1 + j 1 - am-value let p in
+                        p 0 > p j 1 - < and and-if p 1 + j 1 - am-value j 1 - == end
+                        and-if s 1 + p am-integer? p 1 + j 1 - am-integer? or end if
+                            nm.held@ dotted or and-if s 1 + p am-pure? p 1 + j 1 - am-pure? and not end if s wt-at AM_WHY_CHANGES undecided ret end
+                            j am-blanks? not if ret end
+                            s "x A + B + x! -> A B + x+!" wt-cut-name
+                            p "x A + B + x! -> A B + x+!" wt-cut-name
+                            j j "x A + B + x! -> A B + x+!" am-write
+                        end
+                    end
+                    ret
+                end
+                s 1 -
+            end
+        end
+        drop
+    end
+end
+
+#am-global? [* | j] -> [* | flag]
+# Whether token j, G!, stores in a global with a word G+!.
+word am-global?
+    let j in
+        wt_part @ if 0 ret end
+        j tok-code? not if 0 ret end
+        j tok-text let t tn in
+            tn 2 < or-if t tn + 1 - u8@ '!' != end if 0 ret end
+            wt_puts @ j cell@ wt_dot @ j cell@ or if 0 ret end
+            t tn 1 - wt-effect 1 == t tn wt-effect 256 == and not if 0 ret end
+            t tn 1 - "+!" str_cat let a n in a n wt-effect 256 == a n str_free end
+        end
+    end
+end
+
+#am-global [* | j] -> [*]
+# `G @ V + G!` at the store j, G a global, written V G+!, and `V G @ + G!`
+# and `G @ 3 - G!`.
+word am-global
+    let j in
+        j tok-text 1 - let g gn in
+            # (the value first: V G @ + G!)
+            j 1 - "+" tok= and-if j 2 - "@" tok= j 3 - g gn tok= and end if
+                j am-blanks? if j j 3 - "V G @ + G! -> V G+!" am-write end ret
+            end
+            j 3 - while dup j 80 - 0 max >= do
+                let s in
+                    s "word" tok= s ";" tok= or if ret end
+                    s g gn tok= wt_of @ s cell@ 0 == and and-if s 1 + "@" tok= end if
+                        s 2 + j 1 - am-value j 1 - != if ret end
+                        s 2 + j 1 - am-pure? not if s wt-at AM_WHY_CHANGES undecided ret end
+                        j am-blanks? not if ret end
+                        j 1 - "+" tok= if
+                            s "G @ V + G! -> V G+!" wt-cut-name s 1 + "G @ V + G! -> V G+!" wt-cut-name
+                            j j 1 - "G @ V + G! -> V G+!" am-write ret
+                        end
+                        s 3 + j 1 - == and-if s 2 + tok-text am-number? end not if ret end
+                        s 2 + tok-text let c cn in
+                            c u8@ '-' == if c 1 + cn 1 - str_copy else "-" c cn str_cat end let t tn in
+                                s "G @ C - G! -> -C G+!" wt-cut-name s 1 + "G @ C - G! -> -C G+!" wt-cut-name
+                                s 2 + t tn "G @ C - G! -> -C G+!" wt-replace
+                                j j 1 - "G @ C - G! -> -C G+!" am-write
+                                t tn str_free
+                            end
+                        end
+                        ret
+                    end
+                    s 1 -
+                end
+            end
+            drop
+        end
+    end
+end
+
 #am-store [* | j] -> [*]
 # The store at token j, when it is of a sum of what it sets.
 word am-store
     let j in
         j 3 < if ret end
         j am-target let nm:WtName dotted in
-            nm 0 == if ret end
-            j 1 - "-" tok= if j nm dotted am-minus ret end
+            nm 0 == if j 1 - "+" tok= j 1 - "-" tok= or and-if j am-global? end if j am-global end ret end
+            j 1 - "-" tok= if nedits j nm dotted am-minus nedits == if j nm dotted am-sum end ret end
             j 1 - "+" tok= not if ret end
             j 2 - j nm dotted am-reads? if
                 j am-blanks? j 2 - tok-off j 2 - tok-len + j 1 - tok-off wt-blank? and if j j 2 - "V x + x! -> V x+!" am-write end ret
             end
             j nm dotted am-start let s in
-                s 0 < if ret end
+                s 0 < if j nm dotted am-sum ret end
                 nm.held@ dotted or if
                     s 1 + j 1 - am-pure? not if s wt-at AM_WHY_CHANGES undecided ret end
                 end
@@ -5603,7 +5732,7 @@ word wt-draft
         in_reals @ k strlist_get file_read not if 2drop "" str_copy end cur_text_n! cur_text!
         1 t_quiet!
         r_names @ strlist_len for r in
-            r_names @ r strlist_get 2dup " with upto range " 2swap wt-listed? -rot " elif short " 2swap wt-listed? not r_on @ r da_get and or if
+            r_names @ r strlist_get 2dup " with upto range " 2swap wt-listed? -rot " elif short else-if " 2swap wt-listed? not r_on @ r da_get and or if
                 r cur_rule! lex
                 r_file @ r da_get call
                 rule-made drop
@@ -5796,6 +5925,7 @@ global sc_close     # per token: the token that ends its block (an if's end), -1
 global sc_else      # per if: its one else, -1: none, -2: it has an elif
 global sc_open      # per end: the token that opened its block, -1
 global sc_in        # per token: the opener of the block around it, -1
+global sc_openers   # the words that open blocks, the files' and the stdlib's (an smap)
 
 #sc-comments [* | text:str] -> [*]
 # The words whose comment `#NAME [...] -> [* | X:flag]` gives one result, a
@@ -5843,7 +5973,7 @@ end
 # The block openers, and the words that leave a flag: the files' and those of
 # the stdlib (of L2_ROOT, else of the installation this program is in).
 word sc-prepare
-    lt-prepare
+    lt-prepare lt_open @ sc_openers!
     64 smap_new sc_flags!
     in_reals @ strlist_len for i in in_reals @ i strlist_get sc-scan-file end
     "L2_ROOT" getenv over 0 > and not if 2drop "/proc/self/exe" realpath ignore path_dir path_dir end "stdlib" path_join
@@ -5994,7 +6124,7 @@ word sc-import
         ntoks for i in
             i "import cimport" sc-word-in? if
                 i 1 + ntoks < if i 1 + tok-text "short_circuit.sl" ends_with? if ret end end
-                at -2 != if i at! end
+                i in-ifdef? not if i at! end
             elif i "word :asm const macro inline struct" sc-word-in? at 0 >= and if
                 # (the ones further down are not where a reader looks)
                 at tok-off sc-line-after "import short_circuit.sl
@@ -6031,9 +6161,59 @@ word sc-file
         i "control-override" tok= i "control.sl" tok= or if ret end
         i 0 > if i 1 - "word macro :asm" sc-word-in? i "if else end and-if or-if dup swap @ !" sc-word-in? and if ret end end
     end
-    sc-blocks
+    sc_openers @ lt_open! sc-blocks
     nedits ntoks for i in i "if" tok= if i sc-if end end
     nedits < if sc-import end
+    sc_close @ da_free sc_else @ da_free sc_open @ da_free sc_in @ da_free
+end
+
+# ---------------------------------------------------------------------------
+#  The rule else-if: else A if ... end end as elif A if ... end
+# ---------------------------------------------------------------------------
+#
+# What the lint else-if tells: `else A if B end end` is `elif A if B end`, when
+# the if and its end are the last of the else's code and A has no if in it (an
+# elif's own is the first).  The rule short leaves many: before it, A had one.
+# The `end` that goes is the outer if's.  An if on a later line than its else
+# stays, as the lint lets it.
+
+#ei-else [* | j] -> [*]
+# The else at token j.
+word ei-else
+    let j in
+        sc_in @ j da_get let x in
+            x 0 < or-if x "if" tok= not end if ret end
+            sc_close @ x da_get j 1 + let e k in
+                e 0 < if ret end
+                while k e < and-if k tok-code? not or-if k "if" tok= not end end do 1 k+! end
+                k e == or-if sc_in @ k da_get x != sc_close @ k da_get 1 + e != or end if ret end
+                cur_text @ j tok-off + k tok-off j tok-off - 10 index_of_byte 0 >= if ret end
+                j tok-off 4 "elif" "else A if B end end -> elif A if B end" edit
+                e tok-off e tok-off 3 + let from to in
+                    while from 0 > and-if cur_text @ from + 1 - u8@ ' ' == end do -1 from+! end
+                    # (alone on its line: the line; the first of it: the blanks after it)
+                    from 0 > and-if cur_text @ from + 1 - u8@ 10 == end if
+                        to cur_text_n @ >= or-if cur_text @ to + u8@ 10 == end if 1 to+!
+                        else
+                            e tok-off from!
+                            while to cur_text_n @ < and-if cur_text @ to + u8@ ' ' == end do 1 to+! end
+                        end
+                    end
+                    from to cur_text_n @ min over - "" "(the outer if's end)" edit
+                end
+            end
+        end
+    end
+end
+
+#ei-prepare [*] -> [*]
+word ei-prepare sc_openers @ 0 == if lt-prepare lt_open @ sc_openers! end end
+
+#ei-file [*] -> [*]
+word ei-file
+    ntoks 0 == if ret end
+    sc_openers @ lt_open! sc-blocks
+    ntoks for j in j "else" tok= if j ei-else end end
     sc_close @ da_free sc_else @ da_free sc_open @ da_free sc_in @ da_free
 end
 
@@ -6873,6 +7053,8 @@ word rules
     &wt-prepare &range-file add-rule
     "short" "conditions `A if B else 0 end` and `A if 1 else B end` written with short_circuit.sl's and-if and or-if (those that give a value stay)"
     &sc-prepare &sc-file add-rule
+    "else-if" "else A if ... end end, the if the last of the else's code and none in A, written elif A if ... end (what l2s -W else-if tells)"
+    &ei-prepare &ei-file add-rule
     "add" "x V + x! and x V - x! (V a number), x a let name or a field of the struct in one, written V x+! (in Markdown files too)"
     &wt-prepare &add-file add-rule
     "is" "c A == c B == or, and c A >= c B <= and in it, where c is a local, a field of one or a value dup and over give again, written c is? [A | C..D] (is.sl, which the file gets an import of)"
@@ -7077,7 +7259,7 @@ end
 # works as it is.
 word choose-rules
     o_rules @ strlist_len 0 == if
-        r_names @ strlist_len for r in " elif short add is " r_names @ r strlist_get wt-listed? not if r_on @ r 1 da_set_at end end
+        r_names @ strlist_len for r in " elif short else-if add is " r_names @ r strlist_get wt-listed? not if r_on @ r 1 da_set_at end end
         1 ret
     end
     o_rules @ strlist_len for j in

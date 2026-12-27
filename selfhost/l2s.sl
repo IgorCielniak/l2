@@ -22411,7 +22411,8 @@ struct ShownLabel
     field next int          # the next of its hash chain (from 1, 0: none)
 end
 
-sized_global cel-hash 8192  # their chains by name, 1024 cells
+const CEL_CHAINS 16384       # (a power of two)
+global cel-hash             # their chains by name, CEL_CHAINS cells (0: none yet)
 global cel-hn               # how many are in them
 
 # A capture of a rule's match (rw-caps).
@@ -33339,7 +33340,7 @@ word cl-num 2dup cl-num-as end
 #cl-bucket [*, addr:ptr | n:int] -> [* | addr:ptr]
 # The cell of the name's hash chain.
 word cl-bucket
-    0xcbf29ce484222325 -rot fnv-bytes dup 32 shr bxor 1023 band 8 * cel-hash +
+    0xcbf29ce484222325 -rot fnv-bytes dup 32 shr bxor CEL_CHAINS 1 - band 8 * cel-hash @ +
 end
 
 #cl-chain [* | i:int] -> [*]
@@ -33357,9 +33358,10 @@ end
 # The label of the name, which the graph shows as shown.
 word cl-num-as
     let a n da dn in
+        cel-hash @ 0 == if "cel-hash" grow-table cel-hash! end
         # (an eval that failed took its labels back: the chains anew)
         cel-hn @ cel-n @ != if
-            cel-hash 8192 0 fill-bytes 0 cel-hn!
+            cel-hash @ CEL_CHAINS cells 0 fill-bytes 0 cel-hn!
             cel-n @ for i in i cl-chain end
         end
         a n cl-bucket @
@@ -34314,17 +34316,20 @@ word b-add-close-op
         let d in
             d "op" 1 op map-sput
             d "data" dk dp map-sput
-            m "close_ops" map-lookup drop drop
-            dup 7 != over 2 != and if
-                ct-tb-n @
-                let k s in
-                    "[ct-argument-type] ct-control-add-close-op expects a frame whose close_ops is a list or nil, got " tb-append
-                    k kind-text tb-append
-                    s tb-take str-text fail-tok
+            m "close_ops" map-lookup drop let k l in
+                k 2 == if
+                    l 8 d list-push
+                elif k 7 == if
+                    m close-ops 8 d list-push
+                else
+                    ct-tb-n @
+                    let s in
+                        "[ct-argument-type] ct-control-add-close-op expects a frame whose close_ops is a list or nil, got " tb-append
+                        k kind-text tb-append
+                        s tb-take str-text fail-tok
+                    end
                 end
             end
-            drop
-            m close-ops 8 d list-push
         end
         8 m cpush
     end
@@ -53809,9 +53814,19 @@ end
 #map-lookup [*, map:Map, addr:ptr | n:int] -> [*, kind:int, payload:any | flag:flag]
 # The value of the map's string key.
 word map-lookup
-    ct-str 1 swap
-    let m:Map kk kp in
-        m kk kp map-find
+    let m:Map a n in
+        # (a small one, as a control frame is: no string made to look with)
+        m.index@ 0 == if
+            m.keys@ List.count@ for i in
+                m.keys@ i list-at let c:Value in
+                    c.kind@ 1 == if
+                        c.payload@ str-text a n s= if m.vals@ i list-at val@ 1 ret end
+                    end
+                end
+            end
+            7 0 0 ret
+        end
+        m 1 a n ct-str map-find
         dup 0 < if
             drop 7 0 0 ret
         end
@@ -61471,6 +61486,30 @@ word md-call
     end
 end
 
+global md-end-deep          # how deep in expansions it is
+global md-end-use           # and the line of what the outermost one is of
+
+#md-end-note [*] -> [*]
+# The last definition, or a modifier of it, ends at the token.
+word md-end-note
+    md-end-line tok-line @ ! md-end-file file @ !
+    mdepth @ 47 shr md-end-deep! tok-line @ md-end-use!
+    mdepth @ let m in
+        while m 47 shr mfloor @ 47 shr > do
+            m 0x7fffffffffff band as InputFrame let r:InputFrame in r.line@ md-end-use! r.depth@ m! end
+        end
+    end
+end
+
+#md-end-here? [*] -> [* | flag:flag]
+# Whether the last definition ends on the token's line: the line of what
+# emitted it, when all of that is read.
+word md-end-here?
+    file @ md-end-file @ == not if 0 ret end
+    tok-line @
+    mdepth @ 47 shr md-end-deep @ < mdepth @ mfloor @ <= and if md-end-use @ else md-end-line @ end ==
+end
+
 #md-here [*] -> [* | rec:Modifier]
 # The modifier the token names at the top level (0: none).  One that only
 # follows a definition, not on the line of its end, is a word of that name
@@ -61479,7 +61518,7 @@ word md-here
     tok @ tok-len @ md-find
     dup 0 == if ret end
     dup Modifier.places@ 2 == if
-        tok-line @ md-end-line @ == file @ md-end-file @ == and not if
+        md-end-here? not if
             tok @ tok-len @ find-name if drop 0 end
         end
     end
@@ -61604,7 +61643,7 @@ word md-run
         let pl in
             pl 2 == if 2
             elif pl 1 == if 1
-            elif last-def @ 0 != tok-line @ md-end-line @ == and file @ md-end-file @ == and if 2
+            elif last-def @ 0 != md-end-here? and if 2
             else 1
             end
         end
@@ -61654,7 +61693,7 @@ word md-run
                 # still the definition's)
                 last-def @ d != if last-def d ! last-entry 0 ! end
             end
-            md-end-line tok-line @ ! md-end-file file @ !
+            md-end-note
         else
             md-pend-n @ 64 >= if "[definition-modifier-invalid] too many modifiers before a definition" md-ctx-fail end
             md-pend-n @ 0 == if md-q-n 0 ! md-inl 0 ! end
@@ -61802,7 +61841,7 @@ end
 # that waited for it.
 word md-after-def
     md-redef-n @ if md-redef-done if md-bind-made ret end end
-    md-end-line tok-line @ ! md-end-file file @ !
+    md-end-note
     md-pend-n @ if md-bind end
 end
 

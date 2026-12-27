@@ -293,3 +293,20 @@ word main 5 0 + puti 0 end
     err "" assert-str= code 0 assert=
     "a" exe out "5" assert-str=
 end
+
+test "a modifier on a later line than a macro whose text has lines: of what follows"
+    "lines" "import stdlib.sl
+import test.sl
+word two ct-parser-consume let n in `word $( n ) 1 end
+
+word other 2 end` emit end end immediate compile-only
+two one
+
+test \"it is of the next definition\"
+    one other + 3 assert=
+end
+two three test
+" "-o lines" build
+    err "error[definition-modifier-invalid]" assert-not-contains
+    code 0 assert=
+end

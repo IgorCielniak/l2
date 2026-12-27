@@ -356,8 +356,8 @@ Good to know:
   not import `threads.sl`, it does nothing. A program built without it has the same code as
   ever.
 
-`--check-threads=order` is something else, for [`record order` of `l2 db`](tools.md#going-back):
-it checks nothing, but gives the program a place before each load and store where the debugger can
+`--check-threads=order` is something else, for [`l2 db --order`](tools.md#going-back), which tries
+the orders in which the threads can run: it checks nothing, but gives the program a place before each load and store where the debugger can
 change from one thread to another. Without the debugger the program does what it always does.
 
 ### What a crash says

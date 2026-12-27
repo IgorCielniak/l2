@@ -17665,7 +17665,9 @@ word compile-token
     # (a struct's word, made at the input's end)
     tok @ tok-len @ sw-read if ft-struct add-ref-plain else hab-read add-ref end
     tok @ tok-len @ li-bare
-    rc-st? if 7 tok @ tok-len @ rc-name rc-put ret end
+    # (--check-threads wants to know a global's NAME@, made at the end, in a
+    # --debug build too)
+    rc-st? tc-checks? rc? and or if 7 tok @ tok-len @ rc-name rc-put ret end
     "    call " type tok @ tok-len @ put-name nl
 end
 

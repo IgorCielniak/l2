@@ -289,6 +289,111 @@ end
     10 answer "seen is written here" assert-contains
 end
 
+test "the other calls that wait: what the kernel writes comes when it is the thread's turn, and is the same in the past"
+    "p.c" "#define _GNU_SOURCE
+#include <pthread.h>
+#include <signal.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <sys/uio.h>
+#include <sys/wait.h>
+#include <sched.h>
+#include <unistd.h>
+#include <time.h>
+
+/* what the waiting thread is given; the other one looks at all of it */
+struct { char a[4], b[12], from[16], ctl[64]; struct mmsghdr h[2]; fd_set r; struct timeval tv; siginfo_t si; } g;
+int ends[2], got, bad;
+unsigned long seen;
+pid_t kid;
+
+void look(void) {
+    for (int i = 0; i < 300; i++)
+        for (unsigned k = 0; k < sizeof g; k++) seen += ((volatile unsigned char *)&g)[k] * (i + 1);
+}
+
+struct iovec v[3];
+void set(int i, struct msghdr *m) { v[0].iov_base = g.a; v[0].iov_len = 3; v[1].iov_base = g.b; v[1].iov_len = 5; m->msg_iov = v; m->msg_iovlen = 2; m->msg_name = g.from; m->msg_namelen = 16; m->msg_control = g.ctl; m->msg_controllen = 64; }
+void *w(void *f) { got = ((int (*)(void))f)(); return 0; }
+int w_readv(void) { return readv(ends[0], v, 2); }
+int w_recvmsg(void) { return recvmsg(ends[0], &g.h[0].msg_hdr, 0); }
+int w_recvmmsg(void) { return recvmmsg(ends[0], g.h, 2, 0, 0); }
+int w_select(void) { return select(ends[0] + 1, &g.r, 0, 0, &g.tv); }
+int w_pselect(void) { struct timespec t = {1000, 0}; return pselect(ends[0] + 1, &g.r, 0, 0, &t, 0); }
+int w_waitid(void) { return waitid(P_PID, kid, &g.si, WEXITED); }
+int w_sig(void) { sigset_t s; sigemptyset(&s); sigaddset(&s, SIGUSR1); struct timespec t = {1000, 0}; return sigtimedwait(&s, &g.si, &t); }
+void send8(void) { write(ends[1], \"abcdefgh\", 8); }
+void send_fd(void) {
+    char c[64] = {0}; struct iovec o = {\"abcdefgh\", 8};
+    struct msghdr m = {0}; m.msg_iov = &o; m.msg_iovlen = 1; m.msg_control = c; m.msg_controllen = CMSG_SPACE(4);
+    struct cmsghdr *h = CMSG_FIRSTHDR(&m); h->cmsg_level = SOL_SOCKET; h->cmsg_type = SCM_RIGHTS; h->cmsg_len = CMSG_LEN(4); memcpy(CMSG_DATA(h), &ends[1], 4);
+    sendmsg(ends[1], &m, 0);
+}
+void send2(void) { write(ends[1], \"abcd\", 4); write(ends[1], \"xyzuvw\", 6); }
+void none(void) {}
+void sig(void) { kill(getpid(), SIGUSR1); }
+
+void stage(int (*f)(void), void (*go)(void)) {
+    pthread_t t;
+    pthread_create(&t, 0, w, f);
+    for (int i = 0; i < 3; i++) sched_yield();
+    look();
+    go();
+    look();
+    /* (an argument of a system call: the past is to come to the same one) */
+    lseek(-1, seen, SEEK_SET);
+    pthread_join(t, 0);
+}
+void ok(const char *n, int is) { printf(\"%s %s\\n\", n, is ? \"ok\" : \"wrong\"); fflush(stdout); bad += !is; memset(&g, 0, sizeof g); close(ends[0]); close(ends[1]); }
+
+int main(void) {
+    sigset_t s; sigemptyset(&s); sigaddset(&s, SIGUSR1); sigprocmask(SIG_BLOCK, &s, 0);
+    set(0, &g.h[0].msg_hdr); memset(&g, 0, sizeof g);
+    pipe(ends); stage(w_readv, send8);
+    ok(\"readv\", got == 8 && !memcmp(g.a, \"abc\", 4) && !strcmp(g.b, \"defgh\"));
+    socketpair(AF_UNIX, SOCK_DGRAM, 0, ends); set(0, &g.h[0].msg_hdr); stage(w_recvmsg, send_fd);
+    struct cmsghdr *h = CMSG_FIRSTHDR(&g.h[0].msg_hdr);
+    ok(\"recvmsg\", got == 8 && !memcmp(g.a, \"abc\", 4) && !strcmp(g.b, \"defgh\") && g.h[0].msg_hdr.msg_namelen == 0
+        && g.h[0].msg_hdr.msg_controllen >= CMSG_LEN(4) && h && h->cmsg_type == SCM_RIGHTS && g.h[0].msg_hdr.msg_iov == v && *(int *)CMSG_DATA(h) > 2);
+    socketpair(AF_UNIX, SOCK_DGRAM, 0, ends); set(0, &g.h[0].msg_hdr);
+    v[2].iov_base = g.b + 6; v[2].iov_len = 5; g.h[1].msg_hdr.msg_iov = v + 2; g.h[1].msg_hdr.msg_iovlen = 1;
+    stage(w_recvmmsg, send2);
+    ok(\"recvmmsg\", got == 2 && g.h[0].msg_len == 4 && g.h[1].msg_len == 5 && !memcmp(g.a, \"abc\", 4) && !strcmp(g.b, \"d\") && !strcmp(g.b + 6, \"xyzuv\")
+        && g.h[0].msg_hdr.msg_flags == 0 && g.h[1].msg_hdr.msg_flags == MSG_TRUNC);
+    pipe(ends); FD_SET(ends[0], &g.r); g.tv.tv_sec = 1000; stage(w_select, send8);
+    ok(\"select\", got == 1 && FD_ISSET(ends[0], &g.r) && g.tv.tv_sec < 1000);
+    pipe(ends); FD_SET(ends[0], &g.r); g.tv.tv_usec = 9000; ends[0]++; stage(w_select, none); ends[0]--;
+    ok(\"select, nothing\", got == 0 && !FD_ISSET(ends[0], &g.r) && g.tv.tv_usec == 0);
+    pipe(ends); FD_SET(ends[0], &g.r); stage(w_pselect, send8);
+    ok(\"pselect\", got == 1 && FD_ISSET(ends[0], &g.r));
+    pipe(ends);
+    int go[2]; pipe(go);
+    if (!(kid = fork())) { char c; close(go[1]); read(go[0], &c, 1); _exit(7); }
+    int keep = ends[1]; ends[1] = go[1]; stage(w_waitid, send8); ends[1] = keep;
+    ok(\"waitid\", got == 0 && g.si.si_pid == kid && g.si.si_status == 7);
+    pipe(ends); stage(w_sig, sig);
+    ok(\"sigtimedwait\", got == SIGUSR1 && g.si.si_signo == SIGUSR1 && g.si.si_pid == getpid());
+    return bad;
+}
+" write-scratch 2drop
+    "cc -O1 -pthread p.c -o p" sh-ok
+    "readv ok\nrecvmsg ok\nrecvmmsg ok\nselect ok\nselect, nothing ok\npselect ok\nwaitid ok\nsigtimedwait ok\n"
+    let all n in
+        "record\nrun\ngoto start\ncontinue\nquit\n" l2db
+        1 answer all n assert-contains
+        1 answer "is about to end with exit code 0" assert-contains
+        3 answer "The present: " assert-contains
+        "record order 5\nrun\ngoto start\ncontinue\nquit\n" l2db
+        1 answer all n assert-contains
+        3 answer "The present: " assert-contains
+        "record order 1:10 show\nrun\nquit\n" l2db
+        1 answer all n split strlist_len 11 assert=
+        1 answer "10 orders tried, 1 to 10: each ended with exit code 0\n" assert-contains
+    end
+end
+
 test "threads that sleep, and a timer's signal that any of them gets"
     "import stdlib.sl
 import gvars.sl

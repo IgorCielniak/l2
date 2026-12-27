@@ -32,6 +32,10 @@ word usage
     l2 run [OPTIONS] [FILE [ARGS]]     compile and run; what follows FILE goes to the program
     l2 debug [OPTIONS] [FILE [ARGS]]   build with --debug and run it in gdb
     l2 db [OPTIONS] [FILE [ARGS]]      build with --debug and run it in l2db, the L2 debugger
+    l2 db --order SEED:N [OPTIONS] [FILE [ARGS]]
+                                       ... or run it in N orders of its threads, each from a
+                                       random number, until one goes wrong: what it was, and
+                                       exit status 1 (0: none did)
     l2 db --attach PID                 ... or debug a program that runs
                                        (breakpoints, step, next, the stacks; help at its prompt)
     l2 db --core FILE [PROGRAM]        ... or look at a program that crashed, from its core file
@@ -1086,6 +1090,7 @@ word cmd-db
     "" let args ca cn in
     args first-ct?
     let ct in
+        args strlist_len 1 > ct not and if args 0 strlist_get "--order" streq else 0 end if args db-order ret end
         # (--control IN,OUT first: l2db's, for an editor)
         args strlist_len 1 > if args 0 strlist_get "--control" streq if
             args 1 strlist_get cn! ca! args 0 sl-remove 0 sl-remove args!
@@ -1119,6 +1124,50 @@ word cmd-db
     end
     end
 end command "db"
+
+#db-order [* | args] -> [* | code]
+# l2 db --order SEED:N: the program run in one order of its threads after the other,
+# in a build where they change at each load and store (l2db --order); of a run that
+# went wrong --check-threads then says what nothing orders.
+word db-order
+    dup 1 strlist_get let args oa on in
+        args 0 sl-remove drop args 0 sl-remove drop
+        args compiler-cmd args source-or-project drop-dashes
+        strlist_new "--debug" strlist_push "-O0" strlist_push "--check-threads=order" strlist_push build-for-run not if 2drop 2 ret end
+        "l2db" tool not if 2drop 2drop 2 ret end
+        let ea en da dn in
+            strlist_new da dn strlist_push "--order" strlist_push oa on strlist_push ea en strlist_push g_rest @ append run-list
+        end
+        let code in
+            code 1 == if order-races end
+            code 3 == if 1 else code end
+        end
+    end
+end
+
+#order-races [*] -> [*]
+# What --check-threads says of the program: it needs no bad luck, so one run tells it.
+word order-races
+    strlist_new "--debug" strlist_push "-O0" strlist_push "--check-threads" strlist_push build-for-run not if 2drop ret end
+    program command 30000 cmd_timeout dup cmd_capture
+    let cmd oa on ea en code in
+        cmd cmd_free
+        ea en lines
+        let ls in
+            0 0
+            let shown some in
+                ls strlist_len for i in
+                    ls i strlist_get
+                    let a n in
+                        a n "threadcheck: data race" starts_with? if 1 shown! 1 some! elif a n "  " starts_with? not if 0 shown! end
+                        shown if a n puts end
+                    end
+                end
+                some not if "(--check-threads finds no load or store that nothing orders: it is what the threads do one after the other)" puts end
+            end
+        end
+    end
+end
 
 #db-ct [*, args, control | control_len] -> [* | code]
 # l2 db --ct: the compiler run under l2db, for the file's compile-time code.

@@ -975,7 +975,11 @@ word options
             i 1 + i!
         end
     end
-    g_filen @ 0 == if usage eputs 2 exit end
+    g_filen @ 0 == if
+        # (an option that is not one of these is the compiler's)
+        g_flags @ strlist_len if "which program? " g_flags @ 0 strlist_get str_cat " is an option of the compiler, and no FILE.sl is given" str_cat wrong end
+        usage eputs 2 exit
+    end
     g_ask @ -1 == if
         g_cmd @ strlist_len 0 == if "what shall stay as it is? A command after --, or --error, --crash, --hangs or --differs" wrong end
         ASK_COMMAND g_ask!

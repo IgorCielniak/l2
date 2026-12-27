@@ -4145,7 +4145,7 @@ word fx-count
         0
         let i in
             while i 2 + n < do
-                a i + 3 "..." s= if -1 ret end
+                a i + u8@ '.' == and-if a i + 3 "..." s= end if -1 ret end
                 1 i+!
             end
         end
@@ -4286,7 +4286,7 @@ word fx-dots?
         0
         let i in
             while i 2 + n < do
-                a i + 3 "..." s= if 1 ret end
+                a i + u8@ '.' == and-if a i + 3 "..." s= end if 1 ret end
                 1 i+!
             end
         end
@@ -4508,40 +4508,6 @@ word fx-line-comment
     end
 end
 
-# What fx-read found, by the definition's number modulo FX_MEMO: a check
-# asks for a definition's effect at each call of it.
-struct FxMemo
-    # What it was read from.
-    field entry Entry*
-    field at ptr            # its keyword's place
-    field file File*
-    field intext int        # Def's
-    field name ptr
-    field decl ptr          # its operands' declaration
-    field nkinds int        # the kinds, the modifiers and the units there are
-    field nmods int
-    field nunits int
-    field free 8
-    # The cells fx-read sets, by their names.
-    field ok int
-    field in int
-    field out int
-    field ina ptr
-    field inn int
-    field outa ptr
-    field outn int
-    field rok int
-    field rkn int
-    field rin int
-    field rout int
-    field rbt 8
-    field rq 8
-    field tna ptr
-    field tnn int
-    field txa ptr
-    field txn int
-    field kfile File*       # kd-file
-end
 const FX_MEMO 8192
 global fx-of            # the definition whose paths are followed (0: none)
 global fx-memo          # the records (0: none kept, as for libl2, whose texts come and go)
@@ -4565,31 +4531,53 @@ word fx-forget
     fx-memo @ if fx-memo-rec 0 FxMemo.entry! else drop end
 end
 
+# The cells fx-read sets, kept and put back.
+[* | rec:FxMemo] -> [*]
+word fx-save
+    let m:FxMemo in
+        fx-ok @ m.ok! fx-in @ m.in! fx-out @ m.out!
+        fx-ina @ m.ina! fx-inn @ m.inn! fx-outa @ m.outa! fx-outn @ m.outn!
+        fx-rok @ m.rok! fx-rkn @ m.rkn! fx-rin @ m.rin! fx-rout @ m.rout!
+        fx-rbt @ m.rbt! fx-rq @ m.rq!
+        fx-tna @ m.tna! fx-tnn @ m.tnn! fx-txa @ m.txa! fx-txn @ m.txn!
+    end
+end
+
+[* | rec:FxMemo] -> [*]
+word fx-load
+    let m:FxMemo in
+        fx-ok m.ok@ ! fx-in m.in@ ! fx-out m.out@ !
+        fx-ina m.ina@ ! fx-inn m.inn@ ! fx-outa m.outa@ ! fx-outn m.outn@ !
+        fx-rok m.rok@ ! fx-rkn m.rkn@ ! fx-rin m.rin@ ! fx-rout m.rout@ !
+        fx-rbt m.rbt@ ! fx-rq m.rq@ !
+        fx-tna m.tna@ ! fx-tnn m.tnn@ ! fx-txa m.txa@ ! fx-txn m.txn@ !
+    end
+end
+
 # The effect of the definition (fx-read-anew), kept for the next time.
 [* | entry:Entry] -> [*]
 word fx-read
+    dup lw-rec Def.effect@ ef-ready
+    dup if Effect.same@ end
+    dup if
+        over ad-rec ks-n @ bor if drop else
+            EffectText.cells@ fx-load lw-rec Def.file@ kd-file! ret
+        end
+    else drop end
     fx-memo @ 0 == if fx-read-anew ret end
     dup fx-memo-key 8 pick fx-memo-rec
     let e k f p n d kn mn un m:FxMemo in
         m.entry@ e == if
             m.at@ k == m.file@ f == and m.intext@ p == and m.name@ n == and
             m.decl@ d == and m.nkinds@ kn == and m.nmods@ mn == and m.nunits@ un == and if
-                fx-ok m.ok@ ! fx-in m.in@ ! fx-out m.out@ !
-                fx-ina m.ina@ ! fx-inn m.inn@ ! fx-outa m.outa@ ! fx-outn m.outn@ !
-                fx-rok m.rok@ ! fx-rkn m.rkn@ ! fx-rin m.rin@ ! fx-rout m.rout@ !
-                fx-rbt m.rbt@ ! fx-rq m.rq@ !
-                fx-tna m.tna@ ! fx-tnn m.tnn@ ! fx-txa m.txa@ ! fx-txn m.txn@ !
+                m fx-load
                 kd-file m.kfile@ !
                 ret
             end
         end
         e fx-read-anew
         e m.entry! k m.at! f m.file! p m.intext! n m.name! d m.decl! kn m.nkinds! mn m.nmods! un m.nunits!
-        fx-ok @ m.ok! fx-in @ m.in! fx-out @ m.out!
-        fx-ina @ m.ina! fx-inn @ m.inn! fx-outa @ m.outa! fx-outn @ m.outn!
-        fx-rok @ m.rok! fx-rkn @ m.rkn! fx-rin @ m.rin! fx-rout @ m.rout!
-        fx-rbt @ m.rbt! fx-rq @ m.rq!
-        fx-tna @ m.tna! fx-tnn @ m.tnn! fx-txa @ m.txa! fx-txn @ m.txn!
+        m fx-save
         kd-file @ m.kfile!
     end
 end
@@ -48437,7 +48425,7 @@ word checks-enter
             end
         end
         opt-ds @ if
-            last-entry @ lw-rec Def.effect@ dup if Effect.needs@ end
+            last-entry @ lw-rec Def.effect@ ef-ready dup if Effect.needs@ end
             dup 0 > if
                 "    lea rax, [r12 + " put 8 * 1 - put-dec "]" say
             else
@@ -52841,10 +52829,41 @@ word ct-record-at
     end
 end
 
+global wa-text      # where the modifiers were looked for: from there on,
+global wa-text-end  # up to there,
+global wa-at        # and the first one (the end: none)
+
+# What is left of the file may have a modifier that ct-word-ahead-scan looks
+# for: most files have none, or none any more.
+[*] -> [* | bool]
+word wa-modifiers?
+    # (other input comes after the file's, or tokens put back)
+    mdepth @ mfloor @ > pl-top @ tok-count @ > or file @ 0 == or if 1 ret end
+    cur @ src-end @ file @
+    let p stop f:File in
+        p f.start@ < stop f.end@ > or if 1 ret end
+        p wa-text @ < stop wa-text-end @ != or p wa-at @ > or if
+            p wa-text! stop wa-text-end! stop wa-at!
+            p "immediate" wa-look p "compile-only" wa-look p "on-event" wa-look
+        end
+        wa-at @ stop <
+    end
+end
+
+# The word's first place from there on is wa-at, when it is before it.
+[*, from:ptr, word:ptr | n:int] -> [*]
+word wa-look
+    let p w n in
+        p wa-at @ p - w n text-find
+        let i in i 0 >= if p i + wa-at! end end
+    end
+end
+
 # The word being defined (its name read) ends with an end that
 # immediate or compile-only follows; then the input is after that end.
 [*] -> [* | bool]
 word ct-word-ahead?
+    wa-modifiers? not if 0 ret end
     # (backticks read as tokens of their own, what is between two passed
     # over: compile-time code may read them so)
     raw-bq 1 !
@@ -52926,6 +52945,8 @@ word ct-word-ahead-scan
                 break
             end
             seen if
+                # (an effect: the next definition's)
+                "[" tok= and-if peek '*' == end if break end
                 "immediate" tok= "compile-only" tok= or "on-event" tok= or if
                     cur ac ! src-end ae ! lineno al ! mdepth ad !
                     rd-tok et-a @ ! rd-len et-n @ ! rd-line et-l @ !
@@ -67163,7 +67184,10 @@ word compile-source
         # (the position is the text's start, then the input's after it)
         f pi-source? if pi-parsed end
         pi-on @ not if pl-base end
+        0 wa-text-end!
         compile-top
+        # (a text read later may be where this one was)
+        0 wa-text-end!
         fe-unit ou ! fe-raw oraw !
     end
 end

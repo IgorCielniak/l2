@@ -288,7 +288,8 @@ word kx-sigs
         dict i Entry.[]
         let e:Entry in
             e kx-selected? e.kind@ 7 != and if
-                e kf-of 1 == if
+                e kf-of dup 100 >= if kf-alone dup i 8 * kf-tab @ + swap ! end
+                1 == if
                     kf-quiet 1 !
                     e kf-build
                     kf-quiet 0 !
@@ -299,6 +300,7 @@ word kx-sigs
                         end
                     end
                     # (a global's name)
+                    dup 100 >= if kf-alone end
                     dup 100 >= and-if dup Sig.ins@ 0 == over Sig.outs@ 1 == and end if e.name@ e.name_len@ gv-global? if dup 0 kf-cell K-PTR SigCell.kind! end end
                     i 8 * kf-tab @ + swap !
                 end

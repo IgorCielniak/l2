@@ -831,7 +831,10 @@ end
 
 # A signature, or a small number in place of one, let go of.
 [* | sig:ptr] -> [*]
-word sig-free dup 100 >= if hfree else drop end end
+word sig-free dup 100 >= and-if dup Sig.shared@ not end if hfree else drop end end
+
+[* | cells:int] -> [* | sig:Sig]
+word sig-new sig-size halloc dup 0 Sig.shared! end
 
 # The word's signature (1: none has a kind or a name on both sides; 2-99:
 # an operator's rule).
@@ -888,7 +891,7 @@ word kf-make
             e.name@ e.name_len@ kf-rule
             let r in
                 r 15 >= if
-                    e kf-sig dup 100 >= if dup dup Sig.ins@ r 40 shl bor Sig.ins! end ret
+                    e kf-sig dup 100 >= if kf-alone dup dup Sig.ins@ r 40 shl bor Sig.ins! end ret
                 end
                 r 1 != if r ret end
             end
@@ -924,7 +927,7 @@ word kf-tail
         let k in
             k 0 <= if 1 ret end
             kf-ino 0 !
-            k sig-size halloc
+            k sig-new
             let s:Sig in
                 k SIG-TAIL bor s.ins! 0 s.outs!
                 s 0 kf-cell a n e 0 kf-side
@@ -932,6 +935,15 @@ word kf-tail
                 kf-ino @ if s else s hfree 1 end
             end
         end
+    end
+end
+
+# The signature as one that may be changed: words with the same effect share theirs.
+[* | sig:Sig] -> [* | sig:Sig]
+word kf-alone
+    let s:Sig in
+        s.ins@ 0xffffffff band s.outs@ + sig-size
+        let size in size halloc dup s size memmove dup 0 Sig.shared! end
     end
 end
 
@@ -944,22 +956,29 @@ word kf-build
         e.kind@ 7 == if e kf-extern ret end
         e fx-read
         fx-ok @ and-if fx-in @ 0 >= fx-out @ 0 >= and end not if 0 ret end
-        kf-ino 0 !
-        fx-in @ fx-out @ + sig-size halloc
-        let s:Sig in
-            fx-in @ s.ins! fx-out @ s.outs!
-            fx-outa @ fx-outn @
-            let oa on in
-                oa if
-                    s 0 kf-cell fx-ina @ fx-inn @ e 0 kf-side
-                    s s.ins@ kf-cell oa on e 1 kf-side
-                else
-                    s e kf-operands
+        # (another word's with the same effect)
+        e lw-rec Def.effect@ dup if Effect.same@ end
+        dup and-if dup EffectText.cells@ FxMemo.ina@ fx-ina @ == end not if drop 0 end
+        let same:EffectText in
+            same and-if same.sig@ end if same.sig_kinds@ kf-ino! same.sig@ ret end
+            kf-ino 0 !
+            fx-in @ fx-out @ + sig-new
+            let s:Sig in
+                fx-in @ s.ins! fx-out @ s.outs!
+                fx-outa @ fx-outn @
+                let oa on in
+                    oa if
+                        s 0 kf-cell fx-ina @ fx-inn @ e 0 kf-side
+                        s s.ins@ kf-cell oa on e 1 kf-side
+                    else
+                        s e kf-operands
+                    end
                 end
+                s e kf-letters
+                s kf-carry
+                same if 1 s.shared! s same.sig! kf-ino @ same.sig_kinds! end
+                s
             end
-            s e kf-letters
-            s kf-carry
-            s
         end
     end
 end
@@ -980,7 +999,7 @@ word kf-extern
                 # (a variadic function pointer: its address is after the
                 # extra arguments, not checked either)
                 fnptr g.variadic@ 0 != and if -1 nin+! end
-                nin nout + sig-size halloc
+                nin nout + sig-new
                 let s:Sig in
                     nin g.variadic@ if 0x100000000 bor end s.ins! nout s.outs!
                     while p u8@ '(' != do 1 p+! end
@@ -1531,7 +1550,7 @@ word kd-find-last-exact 2dup kd-find dup 0 >= if nip nip ret end drop kd-find-la
 [* | entry:Entry] -> [* | sig:Sig]
 word kf-field
     dup Entry.name@ swap Entry.name_len@ sw-read
-    dup SW-SIZE >= over SW-COUNT <= and over 0 == or over SW-GLOBAL == or swap SW-ROOM == or if 1 else 5 sig-size halloc dup kf-field-sig end
+    dup SW-SIZE >= over SW-COUNT <= and over 0 == or over SW-GLOBAL == or swap SW-ROOM == or if 1 else 5 sig-new dup kf-field-sig end
 end
 
 # The signature of the word sw-read read (no size, offset or count), made
@@ -2943,7 +2962,7 @@ word kq-read
                                 ia ik fx-count oa ok fx-count
                                 let nin nout in
                                     nin 0 < nout 0 < or if 0 ret end
-                                    nin nout + sig-size halloc
+                                    nin nout + sig-new
                                     let sig:Sig in
                                         nin sig.ins! nout sig.outs!
                                         sig 0 kf-cell ia ik q.owner@ 0 kf-side
@@ -3071,7 +3090,7 @@ word kq-give
             let g:Sig in
                 g.ins@ g.outs@
                 let nin nout in
-                    n nin + nout + sig-size halloc
+                    n nin + nout + sig-new
                     let s:Sig in
                         n nin + SIG-QUOTE bor s.ins! nout s.outs!
                         s 0 kf-cell g 0 kf-cell nin SigCell.size * memcpy 2drop
@@ -4832,7 +4851,7 @@ word ft-note
     end
 end
 
-sized_global ft-field 216     # (5 sig-size: an element of two cells set)
+sized_global ft-field 224     # (5 sig-size: an element of two cells set)
 
 # The struct's word sw-read read is called in the definition read.
 [*] -> [*]

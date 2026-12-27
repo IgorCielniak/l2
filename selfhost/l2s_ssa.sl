@@ -2516,7 +2516,7 @@ end
 
 # The cells its effect says it takes.
 [* | entry:Entry] -> [* | n:int]
-word ssa-chk-needs lw-rec Def.effect@ dup if Effect.needs@ end end
+word ssa-chk-needs lw-rec Def.effect@ ef-ready dup if Effect.needs@ end end
 
 # The checks at the word's label (just written): --check-dstack's of the
 # cells its effect says it takes, then --check-rstack's, which

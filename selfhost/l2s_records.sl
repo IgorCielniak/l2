@@ -46,17 +46,71 @@ struct GivenCode
     field next GivenCode*
 end
 
+# What fx-read found, by the definition's number modulo FX_MEMO: a check
+# asks for a definition's effect at each call of it.
+struct FxMemo
+    # What it was read from.
+    field entry Entry*
+    field at ptr            # its keyword's place
+    field file File*
+    field intext int        # Def's
+    field name ptr
+    field decl ptr          # its operands' declaration
+    field nkinds int        # the kinds, the modifiers and the units there are
+    field nmods int
+    field nunits int
+    field free 8
+    # The cells fx-read sets, by their names.
+    field ok int
+    field in int
+    field out int
+    field ina ptr
+    field inn int
+    field outa ptr
+    field outn int
+    field rok int
+    field rkn int
+    field rin int
+    field rout int
+    field rbt 8
+    field rq 8
+    field tna ptr
+    field tnn int
+    field txa ptr
+    field txn int
+    field kfile File*       # kd-file
+end
+
 # An effect written above a word (see l2s_effect.sl).
 struct Effect
     field text ptr              # as it is written
     field text_len int
     field line int
     field file File*
-    field form ptr              # as a comment has it
+    field form ptr              # as a comment has it (0: not read yet, see ef-ready)
     field form_len int
+    field hash int              # its line's (ef-hash), when it is not read yet
     field codes GivenCode*
     field needs int             # the cells it takes (0 when their number varies)
     field regs int              # an item names a register: an :asm word's operands
+    field same EffectText*      # the types are built in, one cell each: what is known
+                                # of all effects written so (0: nothing)
+end
+
+# What an effect on one line of a source was read as, for the next one written so.
+struct EffectText
+    field next EffectText*
+    field hash int
+    field text ptr              # the line from its bracket on
+    field text_len int
+    field names int             # ef-names at that time
+    field form ptr              # and the rest as in Effect
+    field form_len int
+    field needs int
+    field regs int
+    field cells FxMemo*         # what fx-line-from finds in the form (0: not one of Effect.same's)
+    field sig ptr               # the signature kf-build made of it (0: none yet)
+    field sig_kinds int         # and kf-ino then
 end
 
 # An op of a definition as it was read (lg-buf, see Lints).
@@ -192,6 +246,7 @@ struct Sig
                             # takes it says (SIG-QUOTE), from bit 40 on a rule of
                             # kf-rule's it has besides
     field outs int
+    field shared bool       # an effect's (EffectText.sig): kept
 end
 
 struct SigCell

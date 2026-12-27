@@ -621,6 +621,18 @@ end
     out "\tcount\t[* | int] -> [* | int" assert-contains
 end
 
+test-each "--emit-types: words whose effect is written alike have types of their own" ( "[* | any] -> [* | any]" ) ( "[* | a] -> [* | b]" )
+    let e en in
+        "import float.sl\nimport gvars.sl\nglobal room\n" e en str_cat "\nword one @ end\n" str_cat
+        e en str_cat "\nword two 1 + end\n" str_cat e en str_cat "\nword three 2.0 f+ end\n" str_cat
+        "word main room one drop 5 two drop 1.0 three drop 0 end\n" str_cat
+    end
+    "--emit-types" compiled ok
+    out "\tone\t[* | ptr] -> [" assert-contains
+    out "\ttwo\t[* | int] -> [* | int]\n" assert-contains
+    out "\tthree\t[* | float] -> [* | float]\n" assert-contains
+end
+
 test "an :asm word with an empty body has the operands of its effect"
     "[*, int | int] -> [*]
 :asm none { } ;

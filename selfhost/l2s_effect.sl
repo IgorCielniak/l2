@@ -26,15 +26,16 @@ global ef-loose                 # 1: an item alone may be a name
 global ef-from                  # where the effect starts
 
 [*] -> [* | bool]
-word ef-more ef-p @ ef-e @ < and-if ef-p @ u8@ 0 != end end
+inline word ef-more ef-p @ ef-e @ < and-if ef-p @ u8@ 0 != end end
 
 # The byte there (0 at the end).
 [*] -> [* | c:int]
-word ef-c ef-more if ef-p @ u8@ else 0 end end
+inline word ef-c ef-more if ef-p @ u8@ else 0 end end
 
 # Past blanks and comments.
 [*] -> [*]
 word ef-skip
+    ef-c 33 < ef-c '#' == or not if ret end
     while ef-c dup c-space? swap '#' == or do
         ef-c '#' == if while ef-c dup 0 != swap '\n' != and do 1 ef-p+! end
         else 1 ef-p+! end
@@ -80,9 +81,20 @@ end
 # that is not in a `T|0`.
 [*] -> [*, addr:ptr | n:int]
 word ef-word
-    ef-p @
-    while ef-c dup 32 > swap "()[]#," rot byte-in? not and and-if ef-at-bar? not end do 1 ef-p+! end
-    ef-p @ over -
+    ef-p @ ef-p @ ef-e @
+    let from p stop in
+        while p stop < do
+            p u8@
+            let c in
+                # (`|` alone parts items, in `T|0` it does not)
+                c '|' == if p ef-p! ef-at-bar? if break end
+                elif c 'a' < and-if c 33 < or-if "()[]#," c byte-in? end end if break end
+            end
+            1 p+!
+        end
+        p ef-p!
+        from p from -
+    end
 end
 
 [*, addr:ptr, n:int, end:ptr | end-n:int] -> [* | bool]
@@ -575,6 +587,7 @@ end
 word ef-bare-asm?
     ef-p @
     let back in
+        ef-skip ef-c 'w' == ef-p @ 11 "inline word" s= or if back ef-p! 0 ret end
         8 for
             ef-skip ef-word
             let a n in
@@ -611,9 +624,13 @@ end
 # The effect that starts at the token `[`, or is the token, for the definition after it.
 [*] -> [*]
 word compile-effect
-    0 ef-names! effect-read
-    # (operands of an :asm word have names)
+    # (operands of an :asm word have names; most declare their registers)
+    ef-asm-likely? ef-names! effect-read
     ef-pend @ if
+        ef-names @ if
+            ef-pend @ Effect.regs@ 0 == ef-bare-asm? not and if 0 ef-names! 0 ef-pend! effect-read ret end
+            ef-pend @ Effect.regs@ if ret end
+        end
         ef-pend @ Effect.regs@
         let regs in
             regs ef-bare-asm? or if
@@ -621,6 +638,20 @@ word compile-effect
                 ef-pend @ if ef-pend @ regs or-if ef-pend @ ef-cells-kept? end Effect.regs! end
             end
         end
+    end
+end
+
+# There is a `:r` or a `:x` in the effect's line, as a register has.
+[*] -> [* | bool]
+word ef-asm-likely?
+    tok @ src-end @
+    let p stop in
+        while p 1 + stop < do
+            p u8@ dup '\n' == if drop break end
+            ':' == and-if p 1 + u8@ is? ['r' | 'x'] end if 1 ret end
+            1 p+!
+        end
+        0
     end
 end
 
@@ -769,7 +800,7 @@ end
 # The registers in the effect above an :asm word: its operands' declaration.
 [* | entry:Entry] -> [*]
 word ef-operands
-    lw-rec Def.effect@
+    lw-rec Def.effect@ ef-ready
     let e:Effect in
         e and-if e.regs@ end not if ret end
         # (its tokens are not counted: the source has them above the word)
@@ -782,34 +813,201 @@ word ef-operands
     end
 end
 
+global ef-texts         # EffectText lists by their hash
+const EF_TEXTS 4096
+global ef-hash          # ef-line-length's of the line
+global ef-of-word       # and there is no :asm word below it
+
+# How long the effect at the token is when it is all on its line and no line
+# below goes on with it (0: it is not, or has comments, code or a text in it).
+[*] -> [* | n:int]
+word ef-line-length
+    tok @ src-end @ 0xcbf2
+    let p stop h in
+        begin
+            p stop < if p u8@ else 0 end
+            let c in
+                c '\n' == c 0 == or if break end
+                c '#' == c '(' == or c '"' == or if 0 ret end
+                h 31 * c + h!
+                # (a definition on the same line)
+                c ']' == if
+                    p 1 +
+                    while dup u8@ dup ' ' == swap '\t' == or do 1 + end
+                    dup u8@ dup 33 < swap "-|#" rot byte-in? or swap 2 "R:" s= or not if 0 ret end
+                end
+            end
+            1 p+!
+        again
+        h ef-hash!
+        p
+        while p stop < and-if p u8@ c-space? end do 1 p+! end
+        let last in
+            p stop >= if 0 ret end
+            p u8@ is? ['-' | '|' | '#' | 'R'] if 0 ret end
+            p u8@ 'w' == p 11 "inline word" s= or ef-of-word!
+            while last 1 - u8@ c-space? do -1 last+! end
+            last 1 - u8@ ']' == if last tok @ - else 0 end
+        end
+    end
+end
+
+# The record of the line, whose hash ef-hash is (0: none).
+[*, addr:ptr | n:int] -> [* | rec:EffectText]
+word ef-text-find
+    ef-texts @ 0 == if EF_TEXTS 8 * dup halloc dup rot 0 fill-bytes ef-texts! end
+    ef-texts @ ef-hash @ EF_TEXTS 1 - band 8 * + @
+    let a n r:EffectText in
+        while r do
+            r.hash@ ef-hash @ == r.text_len@ n == and r.names@ ef-names @ == and
+            and-if r.text@ n a n s= end if r ret end
+            r.next@ r!
+        end
+        0
+    end
+end
+
+# The number of cells of each item is the same in every file: its types are
+# built in, one cell each.
+[*, form:ptr | n:int] -> [* | bool]
+word ef-one-celled?
+    let a n in
+        n for i in
+            a i + u8@ ':' == if
+                i and-if a i + 1 - u8@ 'R' == end not if
+                    a i + 1 +
+                    let t in
+                        t
+                        while dup u8@ is_alnum? do 1 + end t -
+                        let tn in
+                            t tn match ["int"] => 1 ["ptr"] => 1 ["any"] => 1 ["bool"] => 1 ["float"] => 1 [_] => 0 end
+                            t tn + u8@ is? [',' | ' ' | ']'] and not if 0 ret end
+                        end
+                    end
+                end
+            end
+        end
+        1
+    end
+end
+
+# The effect just read kept for the next one written so.
+[*, effect:Effect | n:int] -> [*]
+word ef-text-keep
+    EffectText.size halloc
+    let e:Effect n r:EffectText in
+        # (memory that stays: a failed eval gives compile-time memory back)
+        n halloc dup e.text@ n memmove r.text! n r.text_len! ef-hash @ r.hash! ef-names @ r.names!
+        e.form_len@ halloc dup e.form@ e.form_len@ memmove dup r.form! e.form! e.form_len@ r.form_len!
+        e.regs@ r.regs!
+        fx-clear e.form@ e.form_len@ 0 fx-line-from drop
+        fx-in @ 0 max dup r.needs! e.needs!
+        0 r.cells! 0 r.sig!
+        e.form@ e.form_len@ ef-one-celled? if FxMemo.size halloc dup fx-save r.cells! r e.same! end
+        fx-clear
+        ef-texts @ r.hash@ EF_TEXTS 1 - band 8 * +
+        dup @ r.next! r !
+    end
+end
+
+# The effect up to there read past: its tokens counted and logged, as any.
+[* | stop:ptr] -> [*]
+word ef-past
+    tok @ tok-line @
+    let stop from line in
+        while cur @ stop < do token-read end
+        tok from ! tok-line line !
+    end
+end
+
 [*] -> [*]
 word effect-read
     ef-pend @ if "[effect-invalid] two effects above one word" tok-fail ret end
     # (compile-time memory: a failed eval gives it back)
     Effect.size ct-alloc dup Effect.size 0 fill-bytes ef-now!
-    tok @ ef-p! ef-token? if tok @ tok-len @ + else src-end @ end ef-e! 0 ef-count! 0 ef-lettered!
-    tok @ ct-tb-n @ lineno @
-    let from s line in
-        from ef-from!
-        ef-whole not if ct-tb-n s ! ef-unreadable ret end
+    ef-token? if 0 else ef-line-length end dup if tok @ over ef-text-find else 0 end
+    let n r:EffectText in
+        r if
+            ef-now @
+            let e:Effect in
+                e r ef-same
+                tok @ dup e.text! n + ef-p! src-end @ ef-e! n e.text_len! tok-line @ e.line! file @ e.file!
+                e.regs@ 0 == ef-names @ or if ef-p @ ef-past end
+                e ef-pend!
+            end
+            ret
+        end
+        n effect-read-new
+    end
+end
+
+# The same, each byte looked at; its line is kept when it has that length (0: it is not).
+[* | line-len:int] -> [*]
+word effect-read-new
+    let line_n in
+        tok @ ef-p! ef-token? if tok @ tok-len @ + else src-end @ end ef-e!
         ef-now @
         let e:Effect in
-            ct-tb s + ct-tb-n @ s - rc-name e.form_len! e.form!
-            e.codes@
-            let g:GivenCode in while g do g.item@ s - g.item! g.next@ g! end end
-            from e.text! ef-p @ from - e.text_len! tok-line @ e.line! file @ e.file!
-            ct-tb-n s !
-            fx-clear e.form@ e.form_len@ 0 fx-line-from drop fx-in @ 0 max e.needs! fx-clear
-            e.regs@ 0 == ef-names @ or and-if ef-token? not end if
-                # (its tokens counted and logged, as any)
-                ef-p @
-                let stop in
-                    while cur @ stop < do token-read end
-                    tok from ! tok-line e.line@ !
-                end
+            tok @ e.text! tok-line @ e.line! file @ e.file!
+            line_n and-if ef-of-word @ end and-if file @ own-file? not end if
+                # (of the library's words few are used)
+                line_n e.text_len! ef-hash @ e.hash! ef-p @ line_n + ef-p!
+            else
+                line_n e ef-fill not if ret end
             end
+            e.regs@ 0 == ef-names @ or and-if ef-token? not end if ef-p @ ef-past end
             e ef-pend!
         end
+    end
+end
+
+# What the text at ef-p says, into the effect (0: it is not written as effects are).
+[*, line-len:int | effect:Effect] -> [* | ok:bool]
+word ef-fill
+    0 ef-count! 0 ef-lettered! ct-tb-n @
+    let line_n e:Effect s in
+        ef-p @ ef-from!
+        ef-whole not if ct-tb-n s ! ef-unreadable 0 ret end
+        ct-tb s + ct-tb-n @ s - rc-name e.form_len! e.form!
+        e.codes@
+        let g:GivenCode in while g do g.item@ s - g.item! g.next@ g! end end
+        ef-p @ e.text@ - e.text_len!
+        ct-tb-n s !
+        e.text_len@ line_n == and-if e.codes@ 0 == e.regs@ 0 == e.hash@ 0 != or and end if e e.text_len@ ef-text-keep
+        else fx-clear e.form@ e.form_len@ 0 fx-line-from drop fx-in @ 0 max e.needs! fx-clear end
+        1
+    end
+end
+
+# The effect with its form (0 for none), which is read when it is first asked for.
+[* | effect:Effect] -> [* | effect:Effect]
+word ef-ready
+    dup if dup Effect.form@ 0 == if dup ef-read-late end end
+end
+
+[* | effect:Effect] -> [*]
+word ef-read-late
+    ef-now @ ef-names @ ef-kept @ dup 0 == if drop FxMemo.size halloc dup ef-kept! end
+    let e:Effect now names kept:FxMemo in
+        # (who asks may be at another effect)
+        kept fx-save
+        e.hash@ ef-hash! 0 ef-names! e ef-now!
+        e.text@ ef-p! e.text@ e.text_len@ + ef-e!
+        e.text@ e.text_len@ ef-text-find
+        let r:EffectText in
+            r if e r ef-same else e.text_len@ e ef-fill drop end
+        end
+        now ef-now! names ef-names!
+        kept fx-load
+    end
+end
+global ef-kept          # the cells fx-read sets, while ef-read-late reads
+
+# The effect is as the one kept.
+[*, effect:Effect | rec:EffectText] -> [*]
+word ef-same
+    let e:Effect r:EffectText in
+        r.form@ e.form! r.form_len@ e.form_len! r.needs@ e.needs! r.regs@ e.regs! r.cells@ if r e.same! end
     end
 end
 
@@ -832,7 +1030,8 @@ word ef-read
     let r:Def f in
         fx-clear
         kd-file f !
-        r.effect@ let e:Effect in
+        r.effect@ ef-ready let e:Effect in
+            e.same@ if e.same@ EffectText.cells@ fx-load ret end
             e.form@ e.form_len@ 0 fx-line-from drop
         end
     end
@@ -846,7 +1045,7 @@ word ef-code-of
         # (what compile-time code gave the word goes before what it wrote above it)
         e.name@ e.name_len@ ks-find
         dup if dup GivenEffect.text@ swap GivenEffect.codes@ else
-            drop e lw-rec Def.effect@
+            drop e lw-rec Def.effect@ ef-ready
             dup if dup Effect.form@ swap Effect.codes@ else 0 end
         end
         let form g:GivenCode in
@@ -985,7 +1184,7 @@ word ef-missing-in
             let e:Entry in
                 e lw-rec
                 let r:Def in
-                    r.file@ f == r.intext@ and e.kind@ dup 0 == swap dup 1 == swap 2 == or or and
+                    r.effect@ 0 == r.file@ f == and r.intext@ and e.kind@ dup 0 == swap dup 1 == swap 2 == or or and
                     and-if e.name@ e.name_len@ "main" s= not end and-if e ef-written? end if
                         e fx-read
                         fx-ok @ not if
@@ -1282,7 +1481,7 @@ end
 [*, entry:Entry, at:ptr | n:int] -> [*, file:File, line:int, column:int | length:int]
 word ef-type-place
     let w:Entry at n in
-        w lw-rec Def.effect@
+        w lw-rec Def.effect@ ef-ready
         let e:Effect in
             at e.form@ < at e.form@ e.form_len@ + >= or if e e.text@ e.text_len@
             else e e -1 at e.form@ - for i in e.form@ i + ef-parts? if 1 + end end ef-item-text end

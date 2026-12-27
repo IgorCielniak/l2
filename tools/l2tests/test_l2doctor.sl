@@ -188,7 +188,7 @@ word reads
         path file_read assert-true split_ws let w in
             w strlist_len 1 - for i in
                 w i strlist_get let name:str in
-                    name "\"L2" starts_with? name "\"LEV_" starts_with? or READS split_ws w i 1 + strlist_get strlist_has? and if
+                    name "\"L2" starts_with? name "\"LEV_" starts_with? or READS split_ws w i 1 + strlist_get strlist_contains? and if
                         name.ptr 1 + name.len 2 - let n:str in
                             known n contains? not if n " is read in " str_cat path str_cat ", and tools/l2doctor.sl does not know it" str_cat fail-test end
                         end

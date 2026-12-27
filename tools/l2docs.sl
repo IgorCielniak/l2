@@ -797,7 +797,7 @@ end
 #ent-named [*, addr | len] -> [* | i]
 # The library's entry of the name, or -1.
 word ent-named
-    g_byname @ -rot smap_get if nip else 2drop -1 end
+    g_byname @ -rot smap_find not if drop -1 end
 end
 
 # ---------------------------------------------------------------------------
@@ -1309,7 +1309,7 @@ word read-chapters
                     na nn ".md" ends_with? na nn 47 index_of_byte 0 < and if
                         REFERENCE na nn str_cat
                         let pa pn in
-                            g_mdfiles @ pa pn strlist_has? pa pn CT_FILE streq or not if
+                            g_mdfiles @ pa pn strlist_contains? pa pn CT_FILE streq or not if
                                 sb sb @ na nn add-chapter !
                             end
                             pa pn str_free

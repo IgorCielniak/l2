@@ -22,7 +22,7 @@ word main
     dup intern_len puti cr                    # 3
     dup 1 intern_str puts                       # bar
     dup 2 intern_str swap drop puti cr          # 0: the empty string
-    "bar" intern_find puti space "baz" intern_find puti cr   # 1 -1
+    dup "bar" intern_id puti space dup "baz" intern_id puti cr # 1 -1
     dup intern_len puti cr                    # 3: find adds nothing
 
     # equal strings from different places share one copy
@@ -54,7 +54,7 @@ word main
             end
             total @ puti cr                     # 4 + 5 + .. + 3003 = 4504500 + 3000*4
         end
-        dup buf 2999 num_str intern_find puti space drop
+        dup buf 2999 num_str intern_id puti space
         dup 3003 intern_str puts                # 3003 s2999
         buf 32 free
     end

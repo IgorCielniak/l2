@@ -227,7 +227,7 @@ it is easy to print.
 
 A task may be needed before its own line comes. So the program makes the record
 the first time it sees the name, and finds it by name later. `smap.sl` maps
-strings to cells. `smap_get` is `[*, sm, key | key_len] -> [*, sm, value | found]`:
+strings to cells. `smap_find` is `[*, sm, key | key_len] -> [*, value | found]`:
 
 ```l2
 import stdlib.sl
@@ -240,8 +240,8 @@ word main
   16 smap_new
   "apples" 3 smap_set
   "pears" 5 smap_set
-  "apples" smap_get puti " " write_buf puti cr    # found, then the value
-  "plums" smap_get puti " " write_buf puti cr
+  dup "apples" smap_find puti " " write_buf puti cr    # found, then the value
+  dup "plums" smap_find puti " " write_buf puti cr
   "pears" 1 smap_set                              # a new value
   dup smap_len puti " keys" puts
   dup q( show ) smap_each
@@ -270,8 +270,8 @@ index is stored:
 # The id of the name, a new one the first time it is seen.
 word task-id
   let name:str in
-    ids @ name smap_get if nip ret end
-    2drop
+    ids @ name smap_find if ret end
+    drop
     Task.size alloc
     let t in
       name str_copy t swap Task.len! t swap Task.name!
@@ -294,7 +294,7 @@ import hashmap.sl
 
 #count-it [*, hm | x] -> [* | hm]
 word count-it
-  let x in x hm_get drop 1 + x swap hm_set end
+  let x in dup x hm_find drop 1 + x swap hm_set end
 end
 
 word main
@@ -302,8 +302,8 @@ word main
   let numbers in
     16 hm_new
     numbers foreach count-it end
-    1 hm_get drop puti " ones" puts
-    7 hm_has? puti " sevens" puts
+    dup 1 hm_find drop puti " ones" puts
+    dup 7 hm_contains? puti " sevens" puts
     hm_free
     numbers arr_free
   end
@@ -329,9 +329,9 @@ import smap.sl
 
 #cost [*, prices | name:str] -> [* | n:int]
 word cost
-  smap_get
-  # now the stack is: prices, price, found
-  drop nip
+  smap_find
+  # now the stack is: price, found
+  drop
 end
 ```
 
@@ -354,8 +354,7 @@ end
 <summary>Hints</summary>
 
 1. The flag on top says whether the name was there. The `drop` throws it away.
-2. Take the map out from under the two others first: `rot drop`. Then the flag is on top
-   again, for `not if drop -1 end`.
+2. An `if` takes the flag: `not if drop -1 end`.
 
 </details>
 
@@ -368,9 +367,8 @@ import smap.sl
 
 #cost [*, prices | name:str] -> [* | n:int]
 word cost
-  smap_get
-  # now the stack is: prices, price, found
-  rot drop
+  smap_find
+  # now the stack is: price, found
   not if drop -1 end
 end
 ```
@@ -1094,7 +1092,7 @@ word main
   let ps names in
     ps Points.foreach Point.y@ puti 32 putc end cr
     names 3 4 point let key in
-      key Labels.get if puti else drop "none" write_buf end cr drop
+      key Labels.find if puti else drop "none" write_buf end cr
       key Point.size free
     end
     names q( drop Point.size free ) Labels.each names Labels.free
@@ -1165,7 +1163,7 @@ word group-by-length
     words strlist_foreach i in
       nip
       let len in
-        groups len sm_get not if drop 4 da_new end   # the group so far
+        groups dup len sm_find not if drop 4 da_new end   # the group so far
         i da_push
         len swap sm_set drop
       end

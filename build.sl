@@ -627,7 +627,7 @@ end
 # its own directory and libs/, and those files import.
 word with-imports
     let files p pn in
-        files p pn strlist_has? p pn exists? not or if files ret end
+        files p pn strlist_contains? p pn exists? not or if files ret end
         files p pn strlist_push files!
         p pn file_read not if 2drop files ret end
         let a n in

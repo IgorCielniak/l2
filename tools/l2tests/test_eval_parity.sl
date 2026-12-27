@@ -89,7 +89,7 @@ word other-than?
                 a json_len upto
                     a swap json_at
                     dup json_type JSON_STRING == if
-                        json_str ok -rot strlist_has? not if drop 1 end
+                        json_str ok -rot strlist_contains? not if drop 1 end
                     else drop drop 1 end
                 end
             end
@@ -265,7 +265,7 @@ word parity
                     # its compile error must stop eval too
                     rc 0 != if 1 "" else 2 "eval did not fail" end ret
                 end
-                uncaught-errors r rn stem strlist_has? if r rn uncaught-parity ret end
+                uncaught-errors r rn stem strlist_contains? if r rn uncaught-parity ret end
                 m "expected_exit" json_get dup if json_int else drop 0 end rc ==
                 out normalize p pn ".expected" companion file_read ignore normalize streq and
                 if 1 "" ret end
@@ -294,11 +294,11 @@ word parity-shard
                     let verdict note notelen in
                         r rn stem
                         let name namen in
-                            verdict 2 == known @ name namen strlist_has? not and if
+                            verdict 2 == known @ name namen strlist_contains? not and if
                                 unexpected @ name namen ": " str_cat note notelen str_cat
                                 strlist_push unexpected swap !
                             end
-                            verdict 1 == known @ name namen strlist_has? and if
+                            verdict 1 == known @ name namen strlist_contains? and if
                                 stale @ name namen strlist_push stale swap !
                             end
                         end

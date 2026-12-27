@@ -151,7 +151,7 @@ test-each "profile and hot words" ( "nasm" ) ( "native" )
                     sl @ 2 2 field "slow" assert-str=
                     sl @ 2 0 field 80 more-than? assert-true
                 end
-                "hot.txt" read-scratch split_ws "slow" strlist_has? assert-true
+                "hot.txt" read-scratch split_ws "slow" strlist_contains? assert-true
                 "l2prof.out" scratch-path unlink drop
             end
             # --hot-words inlines the hot word
@@ -409,7 +409,7 @@ end
 word add-built
     with sl p pn in
         sl @
-        p @ pn @ exists? sl @ p @ pn @ strlist_has? not and if p @ pn @ strlist_push end
+        p @ pn @ exists? sl @ p @ pn @ strlist_contains? not and if p @ pn @ strlist_push end
     end
 end
 

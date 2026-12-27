@@ -320,8 +320,7 @@ word ev-call
             na nn "OP_GENVAL" streq nargs 3 == and if
                 args 0 da_get 1 args 1 da_get shl 1 - band args 2 da_get shl ret
             end
-            gx_macs @ na nn smap_get not if 2drop ev-bad ret end
-            nip
+            gx_macs @ na nn smap_find not if drop ev-bad ret end
             let m in
                 gx_mparams @ m da_get
                 let ps in
@@ -347,11 +346,10 @@ end
 # A constant's value (evaluated once).
 word ev-define
     let na nn in
-        gx_k @ na nn smap_get if nip 1 ret end
-        2drop
-        gx_defs @ na nn smap_get not if 2drop 0 0 ret end
-        nip
-        gx_busy @ na nn smap_has? nip if drop 0 0 ret end
+        gx_k @ na nn smap_find if 1 ret end
+        drop
+        gx_defs @ na nn smap_find not if drop 0 0 ret end
+        gx_busy @ na nn smap_contains? if drop 0 0 ret end
         gx_busy @ na nn 1 smap_set drop
         gx_bodies @ swap strlist_get 0 ev-text
         gx_busy @ na nn smap_remove 2drop
@@ -377,8 +375,8 @@ word ev-name
             ret
         end
         ev_env @ if
-            ev_env @ na nn smap_get if nip ret end
-            2drop
+            ev_env @ na nn smap_find if ret end
+            drop
         end
         na nn ev-define not if drop ev-bad end
     end
@@ -455,8 +453,8 @@ end
 #k [*, name | name_len] -> [* | value]
 # The constant's value; a name it lacks ends the run.
 word k
-    2dup gx_k @ -rot smap_get if nip nip nip ret end
-    2drop "no constant " 2swap str_cat fail-run
+    2dup gx_k @ -rot smap_find if nip nip ret end
+    drop "no constant " 2swap str_cat fail-run
 end
 
 #read-constants [*, src | src_len] -> [*]
@@ -818,7 +816,7 @@ word operand-flags
                         parts @ strlist_len upto
                             parts @ swap strlist_get
                             let pa pn in
-                                marks pa pn strlist_has? if
+                                marks pa pn strlist_contains? if
                                     pa pn "mask" streq if
                                         "MASK"
                                     else
@@ -861,7 +859,7 @@ word size-suffix
         n
         while dup 0 > if a over + 1 - u8@ is_digit? else 0 end do 1 - end
         let s in
-            "8 16 32 64 80 128 256 512" split_ws a s + n s - strlist_has? n s > and if
+            "8 16 32 64 80 128 256 512" split_ws a s + n s - strlist_contains? n s > and if
                 a s a s + n s - parse_int drop ret
             end
             a n 0
@@ -904,11 +902,11 @@ end
 # One template: its table line.
 word form
     with na nn oa on ca cn fa fn relax in
-        "DB DW DD DQ DT DO DY DZ RESB RESW RESD RESQ REST RESO RESY RESZ INCBIN EQU" split_ws na @ nn @ strlist_has?
+        "DB DW DD DQ DT DO DY DZ RESB RESW RESD RESQ REST RESO RESY RESZ INCBIN EQU" split_ws na @ nn @ strlist_contains?
         oa @ on @ "ignore" streq or if ret end
         fa @ fn @ 44 split_char
         let fl in
-            fl "NOLONG" strlist_has? fl "IA64" strlist_has? or if ret end
+            fl "NOLONG" strlist_contains? fl "IA64" strlist_contains? or if ret end
             ca @ cn @ trim
             2dup "[" starts_with? 2 pick 2 pick "]" ends_with? and over 2 >= and not if
                 2drop "raw code string" where-fail

@@ -9,39 +9,39 @@ word main
     dup hm_len puti cr       # 0
     dup hm_cap puti cr    # 8
 
-    # ── hm_set / hm_get ──
+    # ── hm_set / hm_find ──
     dup 42 100 hm_set
     dup 99 200 hm_set
     dup 7  300 hm_set
 
     dup hm_len puti cr       # 3
 
-    dup 42 hm_get drop puti cr # 100
-    dup 99 hm_get drop puti cr # 200
-    dup 7  hm_get drop puti cr # 300
+    dup 42 hm_find drop puti cr # 100
+    dup 99 hm_find drop puti cr # 200
+    dup 7  hm_find drop puti cr # 300
 
-    # ── hm_get miss ──
-    dup 999 hm_get             # should be 0, 0
+    # ── hm_find miss ──
+    dup 999 hm_find        # should be 0, 0
     puti dup puti cr drop      # 00
 
-    # ── hm_has? ──
-    dup 42 hm_has? puti cr      # 1
-    dup 999 hm_has? puti cr     # 0
+    # ── hm_contains? ──
+    dup 42 hm_contains? puti cr # 1
+    dup 999 hm_contains? puti cr # 0
 
     # ── hm_set overwrite ──
     dup 42 111 hm_set
-    dup 42 hm_get drop puti cr # 111
+    dup 42 hm_find drop puti cr # 111
     dup hm_len puti cr       # 3 (no new entry)
 
     # ── hm_remove ──
     dup 99 hm_remove puti cr      # 1 (deleted)
     dup 99 hm_remove puti cr      # 0 (already gone)
-    dup 99 hm_has? puti cr      # 0
+    dup 99 hm_contains? puti cr # 0
     dup hm_len puti cr       # 2
 
     # ── insert after delete (tombstone reuse) ──
     dup 99 999 hm_set
-    dup 99 hm_get drop puti cr # 999
+    dup 99 hm_find drop puti cr # 999
     dup hm_len puti cr       # 3
 
     # ── hm_keys / hm_vals / hm_flags raw access ──
@@ -52,7 +52,7 @@ word main
     # ── hm_clear ──
     hm_clear
     dup hm_len puti cr       # 0
-    dup 42 hm_has? puti cr      # 0 (cleared)
+    dup 42 hm_contains? puti cr # 0 (cleared)
 
     # ── rehash (force growth) ──
     # insert enough to trigger rehash on the cleared map
@@ -68,13 +68,13 @@ word main
     dup hm_len puti cr         # 7
 
     # verify all entries survived rehash
-    dup 1 hm_get drop puti cr    # 10
-    dup 4 hm_get drop puti cr    # 40
-    dup 7 hm_get drop puti cr    # 70
+    dup 1 hm_find drop puti cr # 10
+    dup 4 hm_find drop puti cr # 40
+    dup 7 hm_find drop puti cr # 70
 
     # ── large key values ──
     dup 1000000 77 hm_set
-    dup 1000000 hm_get drop puti cr  # 77
+    dup 1000000 hm_find drop puti cr # 77
 
     hm_free
     0

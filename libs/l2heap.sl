@@ -163,8 +163,8 @@ end
 # The place of the call that returns to the address.
 word __heap_place
     let h:Heap x in
-        h.places@ x hm_get if nip ret end
-        2drop
+        h.places@ x hm_find if ret end
+        drop
         x 1 - h.slide@ -
         HeapPlace.size halloc
         let at p:HeapPlace in
@@ -317,8 +317,8 @@ word __heap_sum
                 let q:HeapPlace in
                     q if q.file@ 32 shl q.line@ bor else 0 end
                     let key in
-                        by key hm_get if nip else
-                            2drop
+                        by key hm_find not if
+                            drop
                             HeapLine.size halloc dup HeapLine.size memzero
                             dup q HeapLine.place!
                             by key 2 pick hm_set by!

@@ -40,7 +40,7 @@ word main
   dup strbuf_data 3 + 2 uleb_decode puti space puti space
   strbuf_free cr
   strlist_new "b" strlist_push "a" strlist_push "c" strlist_push "a" strlist_push
-  dup "c" strlist_index_of puti space dup "z" strlist_index_of puti space dup "a" strlist_has? puti space
+  dup "c" strlist_index_of puti space dup "z" strlist_index_of puti space dup "a" strlist_contains? puti space
   strlist_new "x" strlist_push dup >r strlist_extend r> strlist_free dup strlist_len puti space
   strlist_sort showlist
   "héllo" 2 utf8_offset puti space "héllo" 9 utf8_offset puti space "héllo" 2 utf8_truncate q "héllo" 3 utf8_truncate q "ab" 5 utf8_truncate q cr

@@ -264,7 +264,7 @@ end
 
 #corpus? [* | cmd] -> [* | flag]
 # 1 for a run of the corpus (its command runs l2test).
-word corpus? L2TEST strlist_has? end
+word corpus? L2TEST strlist_contains? end
 
 #add-build-dirs [*] -> [*]
 # Each corpus suite's command with --build-dir and its directory.
@@ -322,7 +322,7 @@ word tier-name
     let i in
         m_names @ i strlist_get
         2dup OWN_ASM_SUITE streq if
-            2drop m_cmds @ i da_get NO_LARGE strlist_has? if "" else LARGE_OBJECTS end
+            2drop m_cmds @ i da_get NO_LARGE strlist_contains? if "" else LARGE_OBJECTS end
         end
     end
 end

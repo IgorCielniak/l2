@@ -304,7 +304,7 @@ word add-missing
     with from other o n in
         from @ strlist_len upto
             n @ 0 > if
-                from @ swap strlist_get other @ 2 pick 2 pick strlist_has? if 2drop else
+                from @ swap strlist_get other @ 2 pick 2 pick strlist_contains? if 2drop else
                     o @ -rot strlist_push o swap ! n n @ 1 - !
                 end
             else drop end
@@ -592,8 +592,8 @@ end
 # Whether the name is one of the general registers (R64, R32, R16, R8).
 word reg?
     let a n in
-        _ra_r64 @ a n strlist_has? _ra_r32 @ a n strlist_has? or
-        _ra_r16 @ a n strlist_has? or _ra_r8 @ a n strlist_has? or
+        _ra_r64 @ a n strlist_contains? _ra_r32 @ a n strlist_contains? or
+        _ra_r16 @ a n strlist_contains? or _ra_r8 @ a n strlist_contains? or
     end
 end
 

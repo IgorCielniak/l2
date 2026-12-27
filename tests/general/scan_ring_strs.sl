@@ -19,15 +19,15 @@ word rings
     3 ring_new let r:Ring in
         r 5 ring_last show-cells
         r ring_newest puti cr
-        5 for i in r i 10 * ring_push  r 2 ring_last show-cells end
+        5 for i in r i 10 * ring_add  2 ring_last show-cells end
         r 99 ring_last show-cells
         r 0 ring_get puti " " write_buf r 2 ring_get puti " " write_buf r 3 ring_get puti " " write_buf r -1 ring_get puti cr
         r ring_len puti r ring_cap puti r ring_newest puti cr
-        r ring_clear r ring_len puti cr
-        r 7 ring_push r 3 ring_last show-cells
+        r ring_reset ring_len puti cr
+        r 7 ring_add 3 ring_last show-cells
         r ring_free
     end
-    0 ring_new let r:Ring in r 1 ring_push r 2 ring_push r 9 ring_last show-cells r ring_free end
+    0 ring_new let r:Ring in r 1 ring_add 2 ring_add 9 ring_last show-cells r ring_free end
 end
 
 word lists
@@ -35,11 +35,11 @@ word lists
         sl show
         sl 1 "second" strs_set_copy  sl 0 "fir" "st" str_cat strs_set_own  sl show
         sl 0 sl 0 strlist_get strs_set_copy sl 0 strlist_get puts
-        sl 1 strs_take let s:str in s puts s str_free end  sl show
-        sl 7 strs_take puti cr drop
-        sl 0 strs_remove sl 5 strs_remove sl -1 strs_remove sl show
+        sl 1 strs_take_at rot drop let s:str in s puts s str_free end  sl show
+        sl 7 strs_take_at rot drop puti cr drop
+        sl 0 strs_remove_at 5 strs_remove_at -1 strs_remove_at show
         sl strs_copy let other in
-            sl strs_clear sl show
+            sl strs_reset show
             sl "b" strs_push_copy "a" strs_push_copy strlist_sort sl!  sl show
             other show other strs_free
         end
@@ -51,7 +51,7 @@ word lists
     end
     1024 arena_new let a in
         a arena_allocator let from in
-            from strs_new_in "in an" strs_push_copy "arena" strs_push_copy let sl in sl 0 strs_remove sl show sl strs_free end
+            from strs_new_in "in an" strs_push_copy "arena" strs_push_copy let sl in sl 0 strs_remove_at show sl strs_free end
             from allocator_free
         end
         a arena_free

@@ -88,9 +88,9 @@ end
 #maps [*] -> [*]
 word maps
     8 Ages.new 1 10 Ages.set 2 20 Ages.set 1 11 Ages.set let m in
-        m Ages.len puti sp m 1 Ages.get puti puti sp drop m 5 Ages.get puti puti sp drop
+        m Ages.len puti sp m 1 Ages.find puti puti sp m 5 Ages.find puti puti sp
         m 2 -1 Ages.get_or puti sp m 3 -1 Ages.get_or puti sp
-        m 2 Ages.has? puti m 2 Ages.remove puti drop m 2 Ages.has? puti m 2 Ages.remove puti 2drop drop sp
+        m 2 Ages.contains? puti m 2 Ages.remove puti drop m 2 Ages.contains? puti m 2 Ages.remove puti drop sp
         m q( swap puti ":" write_buf puti sp ) Ages.each
         m Ages.clear Ages.empty? puti cr
         m Ages.free
@@ -98,7 +98,7 @@ word maps
     8 Paint.new let m in
         1 2 point let p in
             m Color.blue p Paint.set m!
-            m Color.blue Paint.get puti Point.y@ puti drop m Color.red Paint.has? puti drop cr
+            m Color.blue Paint.find puti Point.y@ puti m Color.red Paint.contains? puti cr
             p point-free
         end
         m Paint.free
@@ -111,7 +111,7 @@ word maps
         "len" g Grid.len 1000 == bad
         1000 for i in
             i 7 % i point let p in
-                g p Grid.get let v found in drop "get" found v i == and bad end
+                g p Grid.find let v found in "get" found v i == and bad end
                 "get_or" g p -1 Grid.get_or i == bad
                 "set" g p i 1 + Grid.set Grid.len 1000 == bad
                 p point-free
@@ -121,21 +121,21 @@ word maps
             i 7 % i point let p in
                 "remove" g p Grid.remove nip bad
                 "again" g p Grid.remove nip not bad
-                "gone" g p Grid.get nip nip not bad
+                "gone" g p Grid.find nip not bad
                 p point-free
             end
         end
         300 for i in g ps i Points.get i Grid.set g! end
         "len after" g Grid.len 800 == bad
         0 g q( nip 0 * 1 + + ) Grid.each puti sp
-        1000 for i in "has" g ps i Points.get Grid.has? nip i 300 < i 500 >= or == bad end
+        1000 for i in "has" g ps i Points.get Grid.contains? i 300 < i 500 >= or == bad end
         g Grid.len puti cr
         ps Points.foreach point-free end
         ps Points.free g Grid.free
     end
     4 Names.new "one" 1 Names.set "two" 2 Names.set "one" 11 Names.set let m in
-        m Names.len puti sp m "one" Names.get puti puti drop sp m "six" -1 Names.get_or puti sp m "two" -1 Names.get_or puti sp
-        m "two" Names.remove puti "two" Names.has? puti drop cr
+        m Names.len puti sp m "one" Names.find puti puti sp m "six" -1 Names.get_or puti sp m "two" -1 Names.get_or puti sp
+        m "two" Names.remove puti "two" Names.contains? puti cr
         m q( puti sp write_buf cr ) Names.each
         m Names.clear Names.empty? puti cr
         m Names.free
@@ -145,13 +145,13 @@ end
 #sets [*] -> [*]
 word sets
     8 Nums.new let s in
-        s 5 Nums.add puti 5 Nums.add puti 6 Nums.add puti 5 Nums.has? puti 7 Nums.has? puti drop sp
+        s 5 Nums.add puti 5 Nums.add puti 6 Nums.add puti dup 5 Nums.contains? puti 7 Nums.contains? puti sp
         s 6 Nums.remove puti 6 Nums.remove puti drop sp s Nums.len puti sp s q( puti ) Nums.each s Nums.clear Nums.empty? puti cr
         s Nums.free
     end
     8 Seen.new 1 2 point 1 2 point 1 3 point let s a b c in
-        s a Seen.add puti b Seen.add puti c Seen.has? puti c Seen.add puti c Seen.has? puti drop sp
-        s Seen.len puti s b Seen.remove puti a Seen.has? puti drop sp
+        s a Seen.add puti b Seen.add puti dup c Seen.contains? puti c Seen.add puti c Seen.contains? puti sp
+        s Seen.len puti s b Seen.remove puti a Seen.contains? puti sp
         s q( Point.y@ puti ) Seen.each cr
         s Seen.free a point-free b point-free c point-free
     end

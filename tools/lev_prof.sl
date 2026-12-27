@@ -289,7 +289,7 @@ word ms-count
             s k l2prof_frame
             let na nn key in
                 0
-                key if keys key hm_get not if drop -1 end nip else -1 end
+                key if keys key hm_find not if drop -1 end else -1 end
                 let d at in
                     at 0 >= if
                         at 32 shr at 0xffffffff band
@@ -297,7 +297,7 @@ word ms-count
                             m f l ms-line
                             let c in
                                 k 0 == if c @ 1 + c swap ! end
-                                g_ms_stamp @ at hm_get not if drop -1 end nip s != if
+                                g_ms_stamp @ at hm_find not if drop -1 end s != if
                                     g_ms_stamp @ at s hm_set g_ms_stamp!
                                     c 8 + @ 1 + c 8 + swap !
                                 end
@@ -305,7 +305,7 @@ word ms-count
                             m f l ms-def-at d!
                         end
                     end
-                    names na nn smap_get not if drop 0 end nip
+                    names na nn smap_find not if drop 0 end
                     let e in
                         # (the line's word first: one inlined is in another's code)
                         d 0 == if e d! end
@@ -341,7 +341,7 @@ word ms-profile-read
                 m.paths@ f strlist_get m.texts@ f strlist_get l2prof_line_keys
                 let ks in
                     ks da_len for l in
-                        keys ks l da_get hm_has? not nip if keys ks l da_get f 32 shl l bor hm_set keys! end
+                        keys ks l da_get hm_contains? not if keys ks l da_get f 32 shl l bor hm_set keys! end
                     end
                     ks da_free
                 end

@@ -175,7 +175,7 @@ word sorted-unique
         strlist_new
         sl @ strlist_len for
             sl @ sl @ strlist_len r@ - strlist_get
-            2 pick 2 pick 2 pick strlist_has? if 2drop else strlist_push end
+            2 pick 2 pick 2 pick strlist_contains? if 2drop else strlist_push end
         end
         strlist_sort
     end
@@ -189,7 +189,7 @@ word missing-of
         strlist_new
         a @ strlist_len for
             a @ a @ strlist_len r@ - strlist_get
-            b @ 2 pick 2 pick strlist_has? if 2drop else strlist_push end
+            b @ 2 pick 2 pick strlist_contains? if 2drop else strlist_push end
         end
         joined
     end
@@ -1037,7 +1037,7 @@ word run-program
                         with l ln in
                             l @ ln @ "/" contains? if
                                 l @ ln @ root-path
-                                objs @ 2 pick 2 pick strlist_has? if 2drop else objs @ -rot strlist_push objs swap ! end
+                                objs @ 2 pick 2 pick strlist_contains? if 2drop else objs @ -rot strlist_push objs swap ! end
                             else
                                 l @ ln @ "libc.so.6 libm.so.6 c m" one-of? not if
                                     libs @ l @ ln @ "lib" starts_with? if "-l:" else "-l" end l @ ln @ str_cat
@@ -2850,7 +2850,7 @@ word golden-word-asm
                         l @ ln @ asm-head
                         with h hn hd in
                             hd @ h @ hn @ "w_" starts_with? and if
-                                wanted @ h @ hn @ strlist_has? keep swap !
+                                wanted @ h @ hn @ strlist_contains? keep swap !
                             else
                                 hd @ not h @ hn @ "L_" starts_with? h @ hn @ "." starts_with? or not or if
                                     0 keep swap !
@@ -3075,9 +3075,9 @@ test "dce"
     scratch "dce.sl" "" dce-words
     with written in
         "w_main w_used w_pointed w_asm_called w_kept" 32 split_char
-        with sl in sl @ strlist_len upto sl @ swap strlist_get written @ -rot strlist_has? assert-true end end
+        with sl in sl @ strlist_len upto sl @ swap strlist_get written @ -rot strlist_contains? assert-true end end
         "w_unused w_unused_too w_tiny w_calls_it" 32 split_char
-        with sl in sl @ strlist_len upto sl @ swap strlist_get written @ -rot strlist_has? assert-false end end
+        with sl in sl @ strlist_len upto sl @ swap strlist_get written @ -rot strlist_contains? assert-false end end
         "dce: dce.sl" written @ joined gold
     end
     "w_unused\nw_unused_too\nw_tiny\n" line-list scratch "dce.sl" "--no-dce" dce-words missing-of "" assert-str=
@@ -3241,7 +3241,7 @@ word own-report
                 sl @ swap strlist_get
                 with l ln in
                     l @ ln @ "[ir] " starts_with? if
-                        own @ l @ ln @ 5 drop-front 58 str_cut drop 2drop strlist_has? if
+                        own @ l @ ln @ 5 drop-front 58 str_cut drop 2drop strlist_contains? if
                             report @ l @ ln @ strlist_push report swap !
                         end
                     end
@@ -3753,10 +3753,10 @@ test "eval library"
         # and l2_build_run's are l2s's main and the driver)
         scratch "nm" cmd-in lib @ libn @ "libl2s.so" path_join cmd_arg run ran-ok out nm-words
         with names in
-            names @ "w_cevalc" strlist_has? assert-true
-            names @ "w_libjit" strlist_has? assert-true
-            names @ "w_libcli" strlist_has? assert-true
-            names @ "w_main" strlist_has? assert-true
+            names @ "w_cevalc" strlist_contains? assert-true
+            names @ "w_libjit" strlist_contains? assert-true
+            names @ "w_libcli" strlist_contains? assert-true
+            names @ "w_main" strlist_contains? assert-true
         end
         # (libl2s.a, linked into the programs with an eval: without l2_cli,
         # so fewer words than l2s's, main not among them; --full:
@@ -3769,8 +3769,8 @@ test "eval library"
         out nm-words
         scratch "nm" cmd-in s1 cmd_arg run ran-ok out nm-words
         with names words in
-            names @ "w_cevalc" strlist_has? assert-true
-            names @ "w_main" strlist_has? assert-false
+            names @ "w_cevalc" strlist_contains? assert-true
+            names @ "w_main" strlist_contains? assert-false
             names @ strlist_len words @ strlist_len 9 * 10 / assert<
         end
         # (all of libs/l2.h's entries but l2_cli and l2_build_*; those, and
@@ -3779,9 +3779,9 @@ test "eval library"
         lib @ libn @ "libl2s-full.a" path_join c-entries
         lib @ libn @ "libl2s.so" path_join c-entries
         with core full so in
-            core @ "l2_cli" strlist_has? assert-false
-            core @ "l2_build_run" strlist_has? assert-false
-            core @ "l2s_build" strlist_has? assert-false
+            core @ "l2_cli" strlist_contains? assert-false
+            core @ "l2_build_run" strlist_contains? assert-false
+            core @ "l2s_build" strlist_contains? assert-false
             core @ "eval_env l2_eval l2_compile l2_ctx_eval l2_ks_assemble l2_source_catalog_lookup" has-each
             full @ "l2_cli l2s_build l2_build_new l2_build_option l2_build_source l2_build_set_timeout l2_build_run l2_build_diag_count l2_build_diag l2_build_output l2_build_free" has-each
             full @ strlist_len core @ strlist_len 11 + assert=
@@ -3866,7 +3866,7 @@ word has-each
     with sl names in
         names @ strlist_len upto
             names @ swap strlist_get
-            2dup sl @ -rot strlist_has? if 2drop else "no entry " 2swap str_cat fail-test end
+            2dup sl @ -rot strlist_contains? if 2drop else "no entry " 2swap str_cat fail-test end
         end
     end
 end

@@ -841,9 +841,9 @@ end
 <summary>Hints</summary>
 
 1. `scan_name` is `scan_number` with `name_byte?`, without the `parse_int`.
-2. `intern_find` leaves the table and the number, or -1. `intern` makes a new number when the name is
-   new. `nip` drops the table.
-3. `c.values@ id hm_get` leaves the map, the value and a flag. `c.values@ id value hm_set c.values!`
+2. `intern_id` leaves the number, or -1. `intern` makes a new number when the name is new, and leaves
+   the table too. `nip` drops it.
+3. `c.values@ id hm_find` leaves the value and a flag. `c.values@ id value hm_set c.values!`
    stores one.
 4. In `atom`: `c.pos@ let at in c c scan_name at lookup end`.
 
@@ -869,10 +869,10 @@ end
 # The variable's value; AT is where the name stands, for the error.
 word lookup
     let c:Calc name:str at in
-        c.names@ name intern_find nip
+        c.names@ name intern_id
         let id in
             id 0 < if c "unknown variable" at fail_at 0 ret end
-            c.values@ id hm_get drop nip
+            c.values@ id hm_find drop
         end
     end
 end
@@ -995,7 +995,7 @@ word list_vars
             n 0 == if "no variables" puts end
             n for id in
                 c.names@ id intern_str write_buf " = " write_buf
-                c.values@ id hm_get drop nip puti cr
+                c.values@ id hm_find drop puti cr
             end
         end
     end

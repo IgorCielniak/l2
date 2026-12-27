@@ -46,8 +46,8 @@ word task-name task dup Task.name@ swap Task.len@ end
 # The id of the name, a new one the first time it is seen.
 word task-id
   let name:str in
-    ids @ name smap_get if nip ret end
-    2drop
+    ids @ name smap_find if ret end
+    drop
     Task.size alloc
     let t in
       name str_copy t swap Task.len! t swap Task.name!

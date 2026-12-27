@@ -156,7 +156,7 @@ word has-all?
     let sl want in
         1
         want strlist_len upto
-            want swap strlist_get sl -rot strlist_has? and
+            want swap strlist_get sl -rot strlist_contains? and
         end
     end
 end
@@ -278,7 +278,7 @@ test-each "the symbol table has the words, not their blocks" ( "" ) ( "-O3" ) ( 
                                 c cn src srcn "blocks_" b bn str_cat scratch-path o on build-in
                                 c cn "exported.sl" scratch-path "exported" scratch-path o on build-in
                             end
-                            "exported" scratch-path symbol-names "L_out_2" strlist_has? assert-true
+                            "exported" scratch-path symbol-names "L_out_2" strlist_contains? assert-true
                         end
                     end
                 end
@@ -286,8 +286,8 @@ test-each "the symbol table has the words, not their blocks" ( "" ) ( "-O3" ) ( 
                 "blocks_nasm" scratch-path symbol-names
                 let own nasm in
                     own show nasm show assert-str=
-                    own "w_spin" strlist_has? assert-true
-                    own "L_mine_1" strlist_has? f fn "--debug" streq assert=
+                    own "w_spin" strlist_contains? assert-true
+                    own "L_mine_1" strlist_contains? f fn "--debug" streq assert=
                     own show 2dup "w_spin." assert-not-contains
                     f fn "--debug" streq if 2drop else "L_[a-z0-9_]*[0-9]|qcall_[0-9]|syscall_[0-9]" 0 0 find-groups strlist_len 0 assert= end
                 end
@@ -392,7 +392,7 @@ test-each "a subprogram for every word" ( "-O0" ) ( "-O3" )
                             words strlist_len 0 assert>
                             words strlist_len upto
                                 words swap strlist_get
-                                2dup names -rot strlist_has? if 2drop else
+                                2dup names -rot strlist_contains? if 2drop else
                                     "no subprogram " 2swap str_cat " in: " str_cat names show str_cat fail-test
                                 end
                             end

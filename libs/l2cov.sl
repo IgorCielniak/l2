@@ -181,7 +181,7 @@ end
 #__lc_file_of [* | i] -> [* | file]
 # The file index of point i.
 word __lc_file_of
-    __lc_files @ over 0 __lc_point 2 pick 1 __lc_point smap_get drop nip nip
+    __lc_files @ over 0 __lc_point 2 pick 1 __lc_point smap_find drop nip
 end
 
 #__lc_index [*] -> [*]
@@ -197,12 +197,11 @@ word __lc_index
         while i @ n @ < do
             i @ 0 __lc_point i @ 1 __lc_point
             let a l in
-                __lc_files @ a l smap_get nip not if
+                __lc_files @ a l smap_find nip not if
                     __lc_files @ a l __lc_paths @ strlist_len smap_set __lc_files!
                     __lc_paths @ a l strlist_push __lc_paths!
                     __lc_maxl @ 0 da_push __lc_maxl!
                 end
-                drop
             end
             i @ __lc_file_of
             let fi in
@@ -211,7 +210,7 @@ word __lc_index
             # (a word ran when any of its points did)
             i @ 3 __lc_point i @ 4 __lc_point
             let a l in
-                __lc_words @ a l smap_get drop nip i @ 5 __lc_point or
+                __lc_words @ a l smap_find drop i @ 5 __lc_point or
                 let v in
                     __lc_words @ a l v smap_set __lc_words!
                 end
@@ -329,7 +328,7 @@ word __lc_never
             starts @ j @ 3 * da_get starts @ j @ 3 * 1 + da_get starts @ j @ 3 * 2 + da_get
             let num na nl in
                 na nl "main" streq
-                __lc_words @ na nl smap_get drop nip or not if
+                __lc_words @ na nl smap_find drop or not if
                     j @ 1 + starts @ da_len 3 / < if
                         starts @ j @ 1 + 3 * da_get
                     else

@@ -821,7 +821,7 @@ test "each l2 command has a help and refuses an unknown option"
     let ua un names in
         # (the list is read: some of its first and last)
         names strlist_len 35 assert>
-        names "db" strlist_has? names "add" strlist_has? and names "version" strlist_has? and assert-true
+        names "db" strlist_contains? names "add" strlist_contains? and names "version" strlist_contains? and assert-true
         names strlist_len for i in
             names i strlist_get
             let n nn in

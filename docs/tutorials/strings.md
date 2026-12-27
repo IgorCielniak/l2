@@ -340,7 +340,7 @@ word main
   "light " "green" str_cat strs_push_own
   let colours in
     colours strlist_foreach puts end
-    colours 0 strs_remove
+    colours 0 strs_remove_at drop
     colours strlist_len puti cr
     colours strs_free
   end

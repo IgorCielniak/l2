@@ -35,11 +35,11 @@ word form-of
         a n "kind" s= if "kind NAME" ret end
         a n "type" s= if "type NAME" ret end
         df-names @ 0 == if 0 0 ret end
-        df-names @ a n smap_get rot drop if dup @ swap 8 + @ ret end drop
+        df-names @ a n smap_find if dup @ swap 8 + @ ret end drop
         # (ALIAS.stack, of a library imported as ALIAS)
         n while dup 0 > if dup 1 - a + u8@ '.' != else 0 end do 1 - end
         let k in
-            k 0 > k n < and if df-names @ a k + n k - smap_get rot drop if dup @ swap 8 + @ ret end drop end
+            k 0 > k n < and if df-names @ a k + n k - smap_find if dup @ swap 8 + @ ret end drop end
         end
         0 0
     end
@@ -59,7 +59,7 @@ end
 word form-declare
     let a n keep in
         df-names @ 0 == if 8 smap_new df-names! end
-        df-names @ a n form-word smap_get rot drop not if
+        df-names @ a n form-word smap_find not if
             drop 16 halloc dup 16 0 fill-bytes
             df-names @ a n form-word 3 pick smap_set drop
         end
@@ -201,7 +201,7 @@ word form-import
             fd 0 < if ret end
             fd statbuf syscall.fstat drop
             key statbuf Stat.dev@ ! key 8 + statbuf Stat.ino@ !
-            form-seen @ key 16 smap_get nip nip key @ key 8 + @ form-imported? or if
+            form-seen @ key 16 smap_find nip key @ key 8 + @ form-imported? or if
                 fd syscall.close drop ret
             end
             form-seen @ key 16 1 smap_set drop
@@ -613,7 +613,7 @@ global dc-tab       # the names' documentation compile-time code gave (a smap of
 word dc-find
     let e:Entry in
         dc-tab @ 0 == if 0 0 ret end
-        dc-tab @ e.name@ e.name_len@ smap_get rot drop
+        dc-tab @ e.name@ e.name_len@ smap_find
         if dup Text.at@ swap Text.len@ else drop 0 0 end
     end
 end
@@ -625,7 +625,7 @@ word b-set-doc
     "ct-definition-set-doc" "name" cpop-nonempty str-text
     dc-tab @ 0 == if 16 smap_new dc-tab! end
     let t tn a n in
-        dc-tab @ a n smap_get rot drop not if
+        dc-tab @ a n smap_find not if
             drop Text.size halloc dup 0 Text.at! dup 0 Text.len!
             dc-tab @ a n 3 pick smap_set drop
         end

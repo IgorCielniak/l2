@@ -697,8 +697,7 @@ end
 word hf-called
     let e r la ln in
         32 strbuf_new r la ln hf-called-key let sb in
-            g_hf_called @ sb strbuf_str smap_get let at found in
-                g_hf_called!
+            g_hf_called @ sb strbuf_str smap_find let at found in
                 32 strbuf_new 10 strbuf_append_char sb strbuf_str strbuf_append 10 strbuf_append_char let line in
                     HELP_BASIC line strbuf_str index_of 0 >= if g_hf_ix @ e 118 search_boost end
                     line strbuf_free
@@ -923,7 +922,7 @@ word hf-build
     1024 smap_new let seen in
         g_hf_ents @ da_len for i in
             g_hf_ents @ i da_get as HfEntry let e:HfEntry in
-                seen e.text@ e.text_len@ smap_get rot drop if e.same! else drop seen e.text@ e.text_len@ i smap_set drop end
+                seen e.text@ e.text_len@ smap_find if e.same! else drop seen e.text@ e.text_len@ i smap_set drop end
             end
         end
         seen smap_free

@@ -1968,7 +1968,7 @@ word rec-undo
         r 56 + @
         let nw in
             nw 0 == if r 48 + @ dup if dup owned-forget qfree else drop end ret end
-            r rec-map r 32 + @ r 40 + @ smap_get
+            r rec-map dup r 32 + @ r 40 + @ smap_find
             let sm cur found in
                 found cur nw == and if
                     r 48 + @ if
@@ -2084,7 +2084,7 @@ word key-map
         let ks in
             ks keys-enc
             let ea en in
-                g_maps @ km da_get ea en smap_get not if drop 0 end
+                g_maps @ km da_get dup ea en smap_find not if drop 0 end
                 let sm prev in
                     # (a script's keeps the one before, to put it back)
                     g_owner @ if
@@ -2113,10 +2113,10 @@ word key-map
 end
 
 #km-get [*, keymap, addr | len] -> [*, q | found]
-word km-get rot g_maps @ swap da_get -rot smap_get rot drop end
+word km-get rot g_maps @ swap da_get -rot smap_find end
 
 #km-prefix? [*, keymap, addr | len] -> [* | flag]
-word km-prefix? rot g_prefs @ swap da_get -rot smap_has? nip end
+word km-prefix? rot g_prefs @ swap da_get -rot smap_contains? end
 
 # ---------------------------------------------------------------------------
 #  The maps of the : commands (:map :nmap :inoremap ...)
@@ -5083,11 +5083,10 @@ end
 word cmp-add
     with sm sl a n pa pn in
         n @ pn @ > if a @ n @ pa @ pn @ starts_with? else 0 end if
-            sm @ a @ n @ smap_get nip not if
-                drop
+            sm @ a @ n @ smap_find nip not if
                 sm @ a @ n @ 1 smap_set sm swap !
                 sl @ a @ n @ str_copy strlist_push sl swap !
-            else drop end
+            end
         end
         sm @ sl @
     end
@@ -5693,8 +5692,8 @@ end
 word cmd-define
     let a n q in
         g_owner @ if
-            g_cmds @ a n smap_get not if drop 0 end
-            let sm prev in OW_CMD 0 a n prev q own drop end
+            g_cmds @ a n smap_find not if drop 0 end
+            let prev in OW_CMD 0 a n prev q own drop end
         end
         g_cmds @ a n q smap_set drop
     end
@@ -5875,7 +5874,7 @@ word ex-run
                     ret
                 end
                 # (not the last line in its place, which :2,5d would take)
-                g_addrbad @ g_cmds @ na nn smap_has? nip and if "past the last line" say-err ret end
+                g_addrbad @ g_cmds @ na nn smap_contains? and if "past the last line" say-err ret end
                 0 g_bang!
                 i @ n @ < if a @ i @ + u8@ 33 == else 0 end if 1 g_bang! i i @ 1 + ! end
                 a @ n @ i skip-blanks
@@ -5889,17 +5888,17 @@ word ex-run
                     bar n @ < if
                         a @ bar + 1 + n @ bar - 1 - str_copy
                         let ra rn in
-                            g_cmds @ na nn smap_get
-                            if nip qcall else 2drop "not a command: " na nn str_cat say-err-str end
+                            g_cmds @ na nn smap_find
+                            if qcall else drop "not a command: " na nn str_cat say-err-str end
                             ra rn ex-run
                             ra rn str_free
                         end
                         ret
                     end
                 end
-                g_cmds @ na nn smap_get
-                if nip qcall ret end
-                2drop
+                g_cmds @ na nn smap_find
+                if qcall ret end
+                drop
                 "not a command: " na nn str_cat say-err-str
             end
         end
@@ -5912,13 +5911,13 @@ end
 # digit or a - (:m0 :b2 :m-2), k before a mark's letter (:ka).
 word cmd-name-fit
     let a n in
-        g_cmds @ a n smap_has? nip if n ret end
+        g_cmds @ a n smap_contains? if n ret end
         n 2 == a u8@ 107 == and if a 1 + u8@ dup 97 >= swap 122 <= and if 1 ret end end
         1
         with i in
             while i @ n < do
                 a i @ + u8@ dup 48 >= over 57 <= and swap 45 == or if
-                    g_cmds @ a i @ smap_has? nip if i @ ret end
+                    g_cmds @ a i @ smap_contains? if i @ ret end
                 end
                 i i @ 1 + !
             end
@@ -17794,7 +17793,7 @@ word keyword?
             end
             g_keywords!
         end
-        g_keywords @ a n smap_has? nip
+        g_keywords @ a n smap_contains?
     end
 end
 
@@ -19883,7 +19882,7 @@ word ct-words
                     end
                 else
                     # (a line naming one of them: a call at the top level)
-                    ln 0 > if names @ la ln smap_has? nip else 0 end if
+                    ln 0 > if names @ la ln smap_contains? else 0 end if
                         sb @ la ln strbuf_append 10 strbuf_append_char drop
                     end
                     i i @ 1 + !
@@ -20107,7 +20106,7 @@ word omap let a n q in KM_MOTION a n q key-map end end
 # as in normal mode; Esc leaves it.  A name defined again is the same mode.
 word mode-define
     let a n in
-        g_umodes @ a n smap_has? nip if ret end
+        g_umodes @ a n smap_contains? if ret end
         g_umodes @ a n g_maps @ da_len smap_set g_umodes!
         g_maps 64 smap_new push g_prefs 64 smap_new push
     end
@@ -20117,7 +20116,7 @@ end
 # A script's mode's keymap (an error, thrown, for a name none defined).
 word mode-km
     let a n in
-        g_umodes @ a n smap_get rot drop if ret end
+        g_umodes @ a n smap_find if ret end
         drop "no mode " a n str_cat throw_msg
     end
 end
@@ -20486,8 +20485,8 @@ word smap-clone 64 smap_new swap q( smap_set ) smap_each end
 word key-default?
     let km a n in
         km g_defkeys @ da_len >= if 0 ret end
-        g_defkeys @ km da_get a n smap_get rot drop not if drop 0 ret end
-        g_maps @ km da_get a n smap_get rot drop not if 2drop 0 ret end
+        g_defkeys @ km da_get a n smap_find not if drop 0 ret end
+        g_maps @ km da_get a n smap_find not if 2drop 0 ret end
         ==
     end
 end
@@ -20496,8 +20495,8 @@ end
 # Whether the : command is the one lev starts with.
 word cmd-default?
     let a n in
-        g_defcmds @ a n smap_get rot drop not if drop 0 ret end
-        g_cmds @ a n smap_get rot drop not if 2drop 0 ret end
+        g_defcmds @ a n smap_find not if drop 0 ret end
+        g_cmds @ a n smap_find not if 2drop 0 ret end
         ==
     end
 end
@@ -20647,7 +20646,7 @@ word help-anchor
         g_help_anchors @ 0 == if sb ret end
         pa pn a n str_cat
         let ka kn in
-            g_help_anchors @ ka kn smap_has? nip not if
+            g_help_anchors @ ka kn smap_contains? not if
                 g_help_anchors @ ka kn sb strbuf_str 10 count_byte smap_set drop
             end
             ka kn str_free
@@ -20697,7 +20696,7 @@ word user-doc!
         g_userdocs @ 0 == if 16 smap_new g_userdocs! end
         km a n user-doc-key
         let ka kn in
-            g_userdocs @ ka kn smap_get rot drop if strbuf_free else drop end
+            g_userdocs @ ka kn smap_find if strbuf_free else drop end
             g_userdocs @ ka kn tn 1 + strbuf_new ta tn strbuf_append smap_set drop
             ka kn str_free
         end
@@ -20710,7 +20709,7 @@ end
 word user-doc
     user-doc-key
     let a n in
-        g_userdocs @ dup if a n smap_get rot drop else 0 end
+        g_userdocs @ dup if a n smap_find else 0 end
         a n str_free
         if strbuf_str else drop "" end
     end
@@ -20742,7 +20741,7 @@ end
 word help-other-text
     let k km a n in
         k OW_CMD == if -1 else km end a n user-doc
-        k OW_CMD == if g_cmds @ else g_maps @ km da_get end a n smap_get rot drop drop
+        k OW_CMD == if g_cmds @ else g_maps @ km da_get end a n smap_find drop
         let da dn q in
             k km a n q owner-of
             let oa on in
@@ -20764,7 +20763,7 @@ end
 word help-unseen
     drop
     with sl seen a n in
-        seen @ a @ n @ smap_has? nip not if sl @ a @ n @ strlist_push sl swap ! end
+        seen @ a @ n @ smap_contains? not if sl @ a @ n @ strlist_push sl swap ! end
         sl @ seen @
     end
 end
@@ -21103,7 +21102,7 @@ word help-umodes
             names swap strlist_get
             let a n in
                 sb "\nTHE SCRIPT'S MODE " strbuf_append a n strbuf_append 10 strbuf_append_char drop
-                g_umodes @ a n smap_get rot drop drop
+                g_umodes @ a n smap_find drop
                 1 smap_new
                 let km seen in
                     sb OW_MAP km g_maps @ km da_get seen help-others drop
@@ -21718,7 +21717,7 @@ word help-anchor-in
         r 0 == if -1 ret end
         16 smap_new g_help_anchors!
         r help-text str_free
-        g_help_anchors @ a n smap_get rot drop not if drop -1 end
+        g_help_anchors @ a n smap_find not if drop -1 end
         g_help_anchors @ smap_free 0 g_help_anchors!
     end
 end

@@ -127,7 +127,7 @@ word chosen-rules
         strlist_new
         want strlist_len upto
             want swap strlist_get
-            all 2 pick 2 pick strlist_has? if 2drop else strlist_push end
+            all 2 pick 2 pick strlist_contains? if 2drop else strlist_push end
         end
         dup strlist_len if ", " join "unknown rules: " 2swap str_cat fail-test strlist_new end
         drop want
@@ -419,7 +419,7 @@ word ir-pass-names
         with all uniq in
             all @ strlist_len upto
                 all @ swap strlist_get
-                uniq @ 2 pick 2 pick strlist_has? if 2drop else uniq @ -rot strlist_push uniq swap ! end
+                uniq @ 2 pick 2 pick strlist_contains? if 2drop else uniq @ -rot strlist_push uniq swap ! end
             end
             uniq @ strlist_sort
             dup strlist_len 0 == if "selfhost/l2s_ssa_c.sl: no passes (ir_pass_off)" fail-test end
@@ -429,7 +429,7 @@ word ir-pass-names
                 strlist_new
                 want strlist_len upto
                     want swap strlist_get
-                    have 2 pick 2 pick strlist_has? if 2drop else strlist_push end
+                    have 2 pick 2 pick strlist_contains? if 2drop else strlist_push end
                 end
                 dup strlist_len if ", " join "unknown passes: " 2swap str_cat fail-test strlist_new end
                 drop want

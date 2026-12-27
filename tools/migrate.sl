@@ -1919,6 +1919,7 @@ end
 # the file defines @, with or let.
 
 global lt_open      # the block openers (a smap)
+global lt_all       # those of all files, for the rule let (lt-prepare)
 
 #lt-opener? [* | i] -> [* | flag]
 # Whether token i opens a block an end closes (if aside).
@@ -2102,6 +2103,7 @@ word lt-prepare
             2drop
         end
     end
+    lt_open @ lt_all!
 end
 
 #lt-known-openers [*] -> [*]
@@ -2122,6 +2124,8 @@ end
 #lt-file [*] -> [*]
 # The rule let on the file being migrated.
 word lt-file
+    # (the rules bytes, order and with have made and freed their own)
+    lt_all @ lt_open!
     gv-scan
     g_bad @ "@" smap_has? nip g_bad @ "with" smap_has? nip or g_bad @ "let" smap_has? nip or
     not if
@@ -2445,6 +2449,22 @@ word bt-named?
     end
 end
 
+#bt-sets-letter? [* | i] -> [* | flag]
+# Whether token i, in a string, sets another name of one letter that nothing
+# seen names (`a! b! c!`): what puts the string in its place has the names.
+word bt-sets-letter?
+    let i in
+        bt_part @ not if 0 ret end
+        i tok-text let a n in
+            n 2 == if a c@ is_alpha? a 1 + c@ '!' == and else 0 end not if 0 ret end
+            bt_names @ da_len 2 / for k in
+                bt_names @ k 2 * da_get bt_names @ k 2 * 1 + da_get a 1 streq if 0 ret end
+            end
+            a c@ 'c' !=
+        end
+    end
+end
+
 #bt-define [* | i] -> [* | next]
 # A definition starts at token i (word, :asm, macro): the blocks left open
 # are its predecessor's mistake.
@@ -2622,6 +2642,7 @@ word bt-code
         i "elif" tok= if 1 bt-elif i 1 + ret end
         i "c!" tok= if i bt-store i 1 + ret end
         i "c" tok= if bt_c @ CName.nothing == if bt_free @ 1 + bt_free! end i 1 + ret end
+        i bt-sets-letter? if bt_free @ 1 + bt_free! i 1 + ret end
         i lt-quote? if i bt-quotation ret end
         i "(" tok= if BtBlock.paren bt-push i 1 + ret end
         i ")" tok= if bt-close-paren i 1 + ret end
@@ -2805,7 +2826,8 @@ word bt-walk
                 k Kind.string == bt_part @ not and if i bt-string i 1 + i! continue end
                 k Kind.tick == if bt-tick i 1 + i! continue end
                 i tok-code? not if i 1 + i! continue end
-                i bt-code let next in
+                # (a file may end at a `word` without a name)
+                i bt-code ntoks min let next in
                     bt_part @ not if
                         while i next < do
                             i tok-code? if i bt-token end
@@ -3117,10 +3139,12 @@ end
 # Markdown's text the name alone is renamed, and a span in backticks with more
 # in it is read as code.
 #
-# Not decided: the address of a word whose order changed, and a NAME.set
-# whose `make` is in none of the files.
+# Not decided: the address of a word whose order changed, a NAME.set whose
+# `make` is in none of the files, and a call in such a span or in a string's
+# piece of code with inputs that are none of the above.
 
 const OD_WHY_ADDRESS "`&` of a word whose last two inputs have changed places: write it by hand"
+const OD_WHY_SPAN "the last two inputs have changed places: write the call by hand"
 const OD_WHY_UNKNOWN "its `make` is in none of the files given: a Vec's or Soa's is `set_at` with the index before the value now, a Queue's `set_at`"
 const OD_WHY_TWO "containers of two kinds have this name in the files given: write it by hand (Vec, Soa: `set_at`, the index before the value; Queue: `set_at`)"
 
@@ -3146,7 +3170,7 @@ end
 global od_on        # 1: bt-walk runs for this rule
 global od_made      # NAME of each `make NAME CONTAINER(` of the files (a smap): an OdWord
 global od_here      # the same of this file
-global od_words     # the words NAME.set the files define (a smap)
+global od_words     # the words NAME.set the files define, and an enum's value set (a smap)
 global od_files     # each file's name (without its directory): a smap of its OdFile
 global od_zero      # what this file and the files it imports define that pushes one value
                     # and does nothing else (a smap): 1 a global, 2 a const or an enum's value
@@ -3353,6 +3377,12 @@ word order-prepare
                             i 1 + tok-text let a n in
                                 a n ".set" ends_with? if
                                     f.words@ a n smap_has? nip if od_words @ a n 1 smap_set drop end
+                                end
+                                i "enum" tok= if
+                                    a n ".set" str_cat let v vn in
+                                        f.zero@ v vn smap_has? nip if od_words @ v vn 1 smap_set drop end
+                                        v vn str_free
+                                    end
                                 end
                             end
                         end
@@ -3648,6 +3678,9 @@ word od-token
                         what OdWord.unknown == if o OD_WHY_UNKNOWN undecided 1 ret end
                         what OdWord.two == if o OD_WHY_TWO undecided 1 ret end
                         what OdWord.turned == amp and if o OD_WHY_ADDRESS undecided 1 ret end
+                        what OdWord.turned == bt_part @ and od-in-word? not and if
+                            i 1 - i od-near? if i od-clear? not else 0 end if o OD_WHY_SPAN undecided 1 ret end
+                        end
                         what OdWord.turned == bt_part @ not i od-clear? or od-in-word? or and if i od-turn end
                         o a amp + n amp - od-named
                     end

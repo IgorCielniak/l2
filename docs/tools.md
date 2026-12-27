@@ -591,7 +591,7 @@ calls `l2_eval`, an editor's file) is named itself.
   library block's `in` (`sq-each name:str c:int in`), one in a pattern (`[Circle c] =>`). A `with`
   block's `c` and a `for` loop's index have no `c!`, so there it is the byte too.
 - Strings with L2 code are read as code, and comments, Markdown text and code blocks change too.
-  A text that only looks like code (`"a! b! c!"`) changes with them: read `--diff` for the strings.
+  A text that only looks like code (`"the key c!"`) changes with them: read `--diff` for the strings.
   The text of an `:asm` body stays. So do the names in a file that defines `c@` or `c!` itself.
 - The layout stays, and comments below each other stay in their column.
 - A `c!` that sets a local, where the compiler has fewer warnings with a byte store in its place, is
@@ -625,7 +625,8 @@ The rule is `order`.
 - Give all files of the program: `NAME.set` is known by its `make NAME Vec(int)`. The `set` of a `Map`
   stays, a key is no index.
 - `&da_set` is listed and left: the word that calls it passes the inputs in the old order.
-- Strings, comments and Markdown are read as for the rule `bytes`.
+- Strings, comments and Markdown are read as for the rule `bytes`. A call in backticks in a Markdown
+  text, or in a string that is no whole word, is listed and left when its inputs are none of the above.
 
 ### `with` blocks as `let` blocks, and loops with a name
 

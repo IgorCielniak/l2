@@ -918,7 +918,7 @@ word nr-reads?
             elif o.kind@ 3 == if
                 o.a@ o.n@ let a n in
                     a n match
-                        ["@"] => 1 ret ["c@"] => 1 ret ["w@"] => 1 ret ["d@"] => 1 ret ["f32@"] => 1 ret
+                        ["@" | "c@" | "u8@" | "i8@" | "u16@" | "i16@" | "u32@" | "i32@" | "f32@"] => 1 ret
                         [_] =>
                     end
                     a n sw-read dup SW-GET == over SW-ELEM-GET == or if drop 1 ret end

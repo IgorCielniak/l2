@@ -1172,6 +1172,7 @@ end
 test-each "what the rule order leaves"
     ( "a da_set of the file's own" "word da_set 2drop drop end\nword f 1 2 3 da_set end\n" 0 "" )
     ( "an address" "word f &da_set end\n" 2 "o.sl:1:9: order: undecided: `&` of a word whose last two inputs have changed places" )
+    ( "a piece of code in a string" "word f \"code here da_set\" end\n" 2 "o.sl:1:19: order: undecided: the last two inputs have changed places: write the call by hand" )
     ( "an enum's value" "enum Part\n    get\n    set\nend\nword f Part.set end\n" 0 "" )
     ( "a container made elsewhere" "word f 1 2 3 Ints.set end\n" 2 "o.sl:1:14: order: undecided: its `make` is in none of the files given" )
     ( "a type's own set" "struct Pt field x int end\nword Pt.set Pt.x! end\nword f 1 2 Pt.set end\n" 0 "" )

@@ -618,7 +618,7 @@ The rule is `order`.
   stays, a key is no index.
 - `&da_set` is listed and left: the word that calls it passes the inputs in the old order.
 - Strings, comments and Markdown are read as for the rule `bytes`. A call in backticks in a Markdown
-  text is listed and left when its inputs are none of the above.
+  text, or in a string that is no whole word, is listed and left when its inputs are none of the above.
 
 ### `with` blocks as `let` blocks, and loops with a name
 

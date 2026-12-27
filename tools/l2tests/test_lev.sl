@@ -1255,6 +1255,20 @@ word last-row
     end
 end
 
+const BARE "import stdlib.sl\n\nword twice dup + end\n\n# says it\nword say2\n    let text:str n in\n        text puts n puti cr\n    end\nend\nword main 3 twice puti cr \"x\" 4 say2 0 end\n"
+
+test "an L2 file: g[ writes the effect the compiler finds above the word"
+    "e.sl" BARE
+    "8Gg[:w\r" "14x60" lev last-row "\"e.sl\"" assert-contains
+    "e.sl" read-scratch "\n# says it\n[*, text:str | n:int] -> [*]\nword say2\n" assert-contains
+    # (on another one of the text not saved, and one that has it; u takes it out)
+    "e.sl" BARE "3Gg[" "14x60" lev last-row "[* | int] -> [* | int]" assert-str=
+    out "[* | int] -> [* | int]\n" assert-contains
+    "e.sl" BARE "3Gg[g[" "14x60" lev last-row "effect: it stands above the word" assert-str=
+    "e.sl" BARE "3Gg[u:w\r" "14x60" lev "e.sl" read-scratch "import stdlib.sl\n\nword twice" assert-contains
+    "e.sl" BARE "1G:effect\r" "14x60" lev last-row "effect: no word here" assert-str=
+end
+
 test "an L2 file: the stack at the cursor, K, gd, :check, ]d, :fmt"
     # (the stack after the token at the cursor, as `l2 stack` follows it)
     "p.sl" mistake-prog "5Gww" "12x60" lev last-row "[any any]" assert-str=

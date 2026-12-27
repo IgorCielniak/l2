@@ -9109,7 +9109,7 @@ word define-command-docs
     "rename" ":rename NEW" "the word at the cursor renamed: by its language server (in the buffers and the files on the disk), else in the L2 buffers open (its uses, &NAME, its definition, its effect), when the file defining it is one of them" doc-cmd
     lx-cmd-docs cm-cmd-docs rp-cmd-docs lw-cmd-docs le-cmd-docs hx-cmd-docs
     "asm" ":asm [-ON] [WORD]" "the machine code of the word at the cursor (or WORD) in a pane at the right, built with -ON (-O2 at first): its size, each line's source line; the cursors there and in the source kept together, built again at :w" doc-cmd
-    "effect" ":effect EFFECT" "the words whose stack effect has EFFECT's shape ([*, ptr | int] -> [* | int]: as many inputs and outputs, names ignored) in a picker: those the analysis read, or the L2 server's" doc-cmd
+    "effect" ":effect [EFFECT]" "the effect of the word at the cursor written above it, as the compiler finds it (g[); with an EFFECT the words whose stack effect has EFFECT's shape ([*, ptr | int] -> [* | int]: as many inputs and outputs, names ignored) in a picker: those the analysis read, or the L2 server's" doc-cmd
     "fmt" ":fmt" "format the buffer: by its language server (:'<,'>fmt the lines, when it can), else as l2 fmt does (one change, for u)" doc-cmd
     "action" ":action" "the language server's code actions at the cursor (or for the lines) in a menu; the one chosen made" doc-cmd
     "symbols" ":symbols" "the buffer's symbols (its language server's) in a picker; to the one chosen" doc-cmd
@@ -9238,6 +9238,7 @@ word define-keys
     KM_NORMAL "gd" &c-definition quot key-map
     KM_NORMAL "g." &c-fix quot key-map
     KM_VISUAL "g." &c-fix quot key-map
+    KM_NORMAL "g[" &effect-write quot key-map
     KM_NORMAL "gD" &c-declaration quot key-map
     KM_NORMAL "gv" &c-gv quot key-map
     KM_NORMAL "gr" &c-references quot key-map
@@ -9528,6 +9529,7 @@ word define-key-docs
     KM_VISUAL "c s" "change it" doc-key
     KM_VISUAL "> <lt>" "indent, unindent its lines" doc-key
     KM_VISUAL "~ U u" "swap its case, upper case, lower case" doc-key
+    KM_NORMAL "g[" "the effect of the word at the cursor written above it, as the compiler finds it (:effect)" doc-key
     KM_VISUAL "g." "the quick fix of the messages on its lines, a list when there are several" doc-key
     KM_VISUAL "gc" "comment its lines out, or back when all of them are comments" doc-key
     KM_VISUAL "J" "join its lines" doc-key
@@ -10989,6 +10991,109 @@ end
 
 global g_eff_defs               # the :effect picker's definitions (a dyn_arr), in its order
 
+# The program that writes effects (l2 migrate's rule), and what stands before its
+# options.
+[*] -> [* | cmd:ptr]
+word effect-writer
+    "tools/l2migrate build/l2migrate" split_ws let sl in
+        sl strlist_len for i in
+            ll_root @ ll_root_n @ sl i strlist_get path_join let p:str in
+                p is_file? if p cmd_new p str_free sl strlist_free ret end
+                p str_free
+            end
+        end
+        sl strlist_free
+    end
+    "l2" cmd_new "migrate" cmd_arg
+end
+
+# The line of the definition the line is in: the last one at or before it that
+# begins one (-1: none).
+[* | line:int] -> [* | line:int]
+word defining-line
+    let l in
+        while l 0 >= do
+            ctb l tb_line let t:str in
+                t ltrim let u:str in
+                    0 u split_ws let begins w in
+                        w strlist_len 1 > and-if
+                            w 0 strlist_get is? ["word" | ":asm"]
+                            w 0 strlist_get "inline" streq and-if w 1 strlist_get is? ["word" | ":asm"] end or
+                        end begins!
+                        w strlist_free
+                        t str_free
+                        begins if l ret end
+                    end
+                end
+            end
+            -1 l+!
+        end
+        -1
+    end
+end
+
+# The effect the compiler finds of the definition that begins at the line, for the
+# line above it; "" when it finds none.  The buffer's text is what is looked at.
+[* | line:int] -> [* | own effect:str]
+word effect-found
+    let l in
+        cbuf buf-abs let pa pn in
+            64 strbuf_new ".lev-" strbuf_append getpid as int strbuf_append_int "-e-" strbuf_append
+            pa pn path_base_of strbuf_append strbuf_detach
+            2dup pa pn path_dir 2swap path_join 2swap str_free let tmp:str in
+                ctb tb_text let t:str in tmp t file_write t str_free end
+                0 < if tmp str_free "" str_copy ret end
+                find-compiler
+                effect-writer "--rule" cmd_arg "effects" cmd_arg "--diff" cmd_arg "--l2s" cmd_arg g_compiler @ g_compiler_n @ cmd_arg
+                "--cwd" cmd_arg pa pn path_dir cmd_arg tmp cmd_arg 30000 cmd_timeout
+                dup cmd_capture let cmd out:str err:str code in
+                    cmd cmd_free err str_free
+                    tmp unlink ignore tmp str_free
+                    # (`@@ -FROM,N +TO,M @@`, then the lines: one put in stands before the
+                    # line of the old text it is above)
+                    0 "" str_copy let at found:str in
+                        out lines let ls in
+                            ls strlist_len for i in
+                                ls i strlist_get let line:str in
+                                    line "@@ -" starts_with? if
+                                        line.ptr 4 + line.len 4 - 32 str_cut 2drop drop 44 str_cut 2drop drop parse_int drop 1 - at!
+                                    elif line "+[" starts_with? if
+                                        at l == found.len 0 == and if found str_free line.ptr 1 + line.len 1 - str_copy found! end
+                                    elif line " " starts_with? line "-" starts_with? line "---" starts_with? not and or if
+                                        1 at+!
+                                    end
+                                end
+                            end
+                            ls strlist_free
+                        end
+                        out str_free
+                        found
+                    end
+                end
+            end
+        end
+    end
+end
+
+# The effect of the word at the cursor written above it, as the compiler finds it
+# (g[, and :effect with nothing behind it).
+[*] -> [*]
+word effect-write
+    cbuf l2-file? not if "effect: not an L2 file" say-err ret end
+    cline defining-line let l in
+        l 0 < if "effect: no word here" say-err ret end
+        l 0 > and-if ctb l 1 - tb_line let t:str in t ltrim "[" starts_with? t str_free end end if
+            "effect: it stands above the word" say ret
+        end
+        l effect-found let e:str in
+            e.len 0 == if "effect: the compiler finds none (:check says what is wrong)" say-err e str_free ret end
+            # (the cursor stays where it is in the code)
+            cpos e.len + 1 + l 1 - e put-lines-after cpos! set-want
+            e say e str_free
+        end
+    end
+end
+
 # :effect EFFECT: the words whose stack effect has EFFECT's shape (as many
 # inputs and outputs; names ignored, * the rest), in a picker: the L2
 # server's (workspace/symbol, effect:EFFECT) with :set l2lsp, else those
@@ -10997,6 +11102,7 @@ global g_eff_defs               # the :effect picker's definitions (a dyn_arr), 
 word ex-effect
     ex-arg
     let ea en in
+        en 0 == if effect-write ret end
         ea en effect-shape
         let qi qo ok in
             ok not if "effect: a stack effect, as [*, ptr | int] -> [* | int]" say-err ret end

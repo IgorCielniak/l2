@@ -342,6 +342,10 @@ end
 # The strings of FROM added to the list.
 word append strlist_extend end
 
+#tool-source [*, name | name_len] -> [*, addr | len]
+# The name its source has in tools/, without the .sl.
+word tool-source 2dup "l2migrate" streq if 2drop "migrate" end end
+
 #tool [*, name | name_len] -> [*, addr, len | ok]
 # A tool written in L2 (tools/NAME.sl): installed in the tree (tools/NAME),
 # else build/NAME, built by l2s when it is missing or older than its
@@ -350,13 +354,13 @@ word tool
     let na nn in
         "tools/" na nn str_cat root-path
         2dup is_file? if 1 ret end
-        ".sl" str_cat
+        2drop "tools/" na nn tool-source str_cat ".sl" str_cat root-path
         "build/" na nn str_cat root-path
         let sa sn ba bn in
             sa sn file_mtime
             "libs" root-path newest max "stdlib" root-path newest max
             # (its parts beside it: l2db_record.sl)
-            "tools" root-path na nn "_" str_cat newest-of max
+            "tools" root-path na nn tool-source "_" str_cat newest-of max
             ba bn is_file? if
                 ba bn file_mtime <= if ba bn 1 ret end
             else

@@ -1,14 +1,14 @@
 memcheck: use after free: a read of 3 bytes by the system call write from a block of 8 bytes from halloc, freed, at bytes 0 to 2
   read by printed in main
   allocated by halloc in cell <- gone <- printed <- main
-  freed by hfree in printed <- main
+  freed by hfree in gone <- printed <- main
 memcheck: overrun: a write of 20 bytes by the system call read to a block of 8 bytes from halloc, at bytes 0 to 19
   written by filled in main
   allocated by halloc in cell <- filled <- main
 memcheck: use after free: a read of 26 bytes by the system call access from a block of 8 bytes from halloc, freed, at bytes 0 to 25
   read by opened in main
   allocated by halloc in cell <- gone <- opened <- main
-  freed by hfree in opened <- main
+  freed by hfree in gone <- opened <- main
 memcheck: overrun: a read of 9 bytes by the system call writev from a block of 8 bytes from halloc, at bytes 0 to 8
   read by named in main
   allocated by halloc in cell <- named <- main
@@ -18,20 +18,20 @@ memcheck: overrun: a write of 16 bytes by the system call poll to a block of 8 b
 memcheck: use after free: a read of 8 bytes by memcpy from a block of 8 bytes from halloc, freed, at bytes 0 to 7
   read by memcpy in copied <- main
   allocated by halloc in cell <- gone <- copied <- main
-  freed by hfree in copied <- main
+  freed by hfree in gone <- copied <- main
 memcheck: overrun: a write of 10 bytes by memcpy to a block of 8 bytes from halloc, at bytes 0 to 9
   written by memcpy in past <- main
   allocated by halloc in cell <- past <- main
 memcheck: use after free: a read of 8 bytes by memeq from a block of 8 bytes from halloc, freed, at bytes 0 to 7
   read by memeq in compared <- main
   allocated by halloc in cell <- gone <- compared <- main
-  freed by hfree in compared <- main
+  freed by hfree in gone <- compared <- main
 memcheck: use after free: a read of 26 bytes by strlen from a block of 8 bytes from halloc, freed, at bytes 0 to 25
   read by strlen in measured <- main
   allocated by halloc in cell <- gone <- measured <- main
-  freed by hfree in measured <- main
+  freed by hfree in gone <- measured <- main
 memcheck: use after free: a read of 8 bytes by index_of_byte from a block of 8 bytes from halloc, freed, at bytes 0 to 7
   read by index_of_byte in looked-for <- main
   allocated by halloc in cell <- gone <- looked-for <- main
-  freed by hfree in looked-for <- main
+  freed by hfree in gone <- looked-for <- main
 memcheck: 10 errors

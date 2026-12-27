@@ -38,7 +38,7 @@ word item-at
             while dup n < do
                 a over + u8@ s == if
                     k i == if a start + swap start - ret end
-                    k 1 + k!
+                    1 k+!
                     dup 1 + start!
                 end
                 1 +

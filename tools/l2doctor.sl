@@ -31,6 +31,7 @@ import time.sl
 import ../libs/proc.sl
 import ../libs/l2cache.sl
 import ../libs/l2leftovers.sl
+import short_circuit.sl
 
 enum State ok note wrong end
 
@@ -108,7 +109,7 @@ word home g_home @ g_home_n @ end
 # Whether the path is the home folder, or in it.
 word in-home?
     let p:str in
-        home nip 1 > if p home starts_with? else 0 end not if 0 ret end
+        home nip 1 > and-if p home starts_with? end not if 0 ret end
         p.len g_home_n @ == if 1 ret end
         p.ptr g_home_n @ + u8@ '/' ==
     end
@@ -176,9 +177,9 @@ word measure
             dl dl_len for i in
                 dir dl i dl_name path_join let p:str in
                     p lstat if
-                        st-disk t.disk@ + t.disk!
-                        st-uid g_uid @ != if t.foreign@ 0 == if p str_copy t.first_foreign! end t.foreign@ 1 + t.foreign! end
-                        st-dir? if p t measure else t.files@ 1 + t.files! end
+                        st-disk t.disk+!
+                        st-uid g_uid @ != if t.foreign@ 0 == if p str_copy t.first_foreign! end 1 t.foreign+! end
+                        st-dir? if p t measure else 1 t.files+! end
                     end
                     p str_free
                 end
@@ -561,20 +562,20 @@ word check-variables
                         end
                     end
                     row 0 >= if
-                        n 1 + n!
+                        1 n+!
                         value rule value-fault let fault:str in
                             name fault.len if State.wrong else State.note end
                             value tilde hide-home ": " cat what cat fault.len if "; " cat fault cat end
                             fault.len if "unset " name cat else "" end found
                         end
                     elif name "L2_" starts_with? INNER_VARIABLES split-kept name strlist_contains? not and if
-                        n 1 + n!
+                        1 n+!
                         name State.note "nothing in L2 reads it"
                         name known-names did_you_mean kept cat "" found
                     end
                 end
             end
-            at 8 + at!
+            8 at+!
         end
         n 0 == if "L2's variables" State.ok "none is set" "" found end
     end
@@ -881,7 +882,7 @@ word check-build-cache
             dl dl_len for i in
                 dir dl i dl_name path_join let p:str in
                     p lstat if
-                        size st-size + size! files 1 + files!
+                        st-size size+! 1 files+!
                         p dl i dl_name g_left @ cache-fault let fault in
                             g_left!
                             # (not one that a build is writing now)
@@ -1006,7 +1007,7 @@ word check-old-files
                     "run find bisect upgrade try-packages cleaned" split-kept n strlist_contains? n cache_old_name? or not if
                         dir n path_join let p:str in
                             old p strlist_push old!
-                            p tree-of Tree.disk@ size + size!
+                            p tree-of Tree.disk@ size+!
                         end
                     end
                 end
@@ -1042,8 +1043,8 @@ word check-leftovers
                 dl 0 < if ret end
                 dl dl_len for i in
                     d dl i dl_name path_join let p:str in
-                        p lstat if st-socket? else 0 end if
-                            p unix_connect let fd in fd 0 >= if servers 1 + servers! fd as Fd close ignore end end
+                        p lstat and-if st-socket? end if
+                            p unix_connect let fd in fd 0 >= if 1 servers+! fd as Fd close ignore end end
                         end
                     end
                 end
@@ -1077,7 +1078,7 @@ word check-processes
                                 name "l2mux" streq if
                                     pid mux-reachable? if continue end
                                 end
-                                n 1 + n!
+                                1 n+!
                                 name State.note pid "process %d goes on, but what started it has ended" sprintf kept
                                 pid "kill %d" sprintf kept found
                             end
@@ -1136,7 +1137,7 @@ end
 #count-of [* | state:State] -> [* | n:int]
 word count-of
     0 let state n in
-        g_found @ da_foreach as Finding let f:Finding in f.state@ state == if n 1 + n! end end end
+        g_found @ da_foreach as Finding let f:Finding in f.state@ state == if 1 n+! end end end
         n
     end
 end
@@ -1211,7 +1212,7 @@ word look
     "" proc_new g_reader!
     syscall.geteuid g_uid!
     "HOME" getenv drop let h:str in
-        while h.len 1 > if h.ptr h.len + 1 - u8@ '/' == else 0 end do h.ptr h.len 1 - h! end
+        while h.len 1 > and-if h.ptr h.len + 1 - u8@ '/' == end do h.ptr h.len 1 - h! end
         h g_home_n! g_home!
     end
     set-root

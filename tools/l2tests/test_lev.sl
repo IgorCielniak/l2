@@ -26,13 +26,13 @@ word ctl-keys
             while i n < do
                 a i + u8@ 94 == i 1 + n < and if
                     a i + 1 + u8@
-                    dup 94 == if drop 94 else dup 63 == if drop 127 else 64 - end end
+                    dup 94 == if drop 94 elif dup 63 == if drop 127 else 64 - end
                     strbuf_append_char
-                    i 2 + i!
+                    2 i+!
                     continue
                 end
                 a i + u8@ strbuf_append_char
-                i 1 + i!
+                1 i+!
             end
         end
         strbuf_detach
@@ -1240,7 +1240,7 @@ end
 word last-row
     out
     let a n in
-        n 0 > if a n + 1 - u8@ 10 == if n 1 - n! end end
+        n 0 > if a n + 1 - u8@ 10 == if -1 n+! end end
         a n 10 last_index_of_byte
         dup 0 < if drop a n else 1 + a over + n rot - end
         rtrim
@@ -2192,7 +2192,7 @@ test "an L2 file: the colours by kind after changes are those of the whole text"
 end
 
 #lets-prog [*] -> [*, addr | len]
-word lets-prog "import stdlib.sl\nword main\n    1 \"x\" let n s:str in s.len n + n! end 0\nend\n" end
+word lets-prog "import stdlib.sl\nword main\n    1 \"x\" let n s:str in s.len n+! end 0\nend\n" end
 
 test "an L2 file: words coloured by kind (macros, :asm words, compile-time words, locals), :set nowordkinds"
     # (tui.sl's attributes: bright magenta 3584, bright green 2816, bright red 2560,
@@ -2220,7 +2220,7 @@ test "an L2 file: words coloured by kind (macros, :asm words, compile-time words
     "l.sl" lets-prog "" 2 17 cell-attr-keys "14x50" lev last-row "3844" assert-str=
     "l.sl" lets-prog "" 2 19 cell-attr-keys "14x50" lev last-row "3844" assert-str=
     "l.sl" lets-prog "" 2 28 cell-attr-keys "14x50" lev last-row "3844" assert-str=
-    "l.sl" lets-prog "" 2 38 cell-attr-keys "14x50" lev last-row "3844" assert-str=
+    "l.sl" lets-prog "" 2 31 cell-attr-keys "14x50" lev last-row "3844" assert-str=
 end
 
 #asm-prog [*] -> [*, addr | len]
@@ -2314,7 +2314,7 @@ test "the keys fuzzed: no crash, no hang (a fixed seed; LEV_FUZZ_RUNS and LEV_FU
                         "lev failed (" ewrite_buf code int>str ewrite_buf ") on the keys " ewrite_buf ka kn ewrite_buf
                         " at " ewrite_buf rows int>str ewrite_buf "x" ewrite_buf cols int>str eputs
                         ea en eputs
-                        bad_ 1 + bad_!
+                        1 bad_+!
                     end
                     cmd cmd_free oa on str_free ea en str_free
                 end

@@ -36,6 +36,8 @@ import float.sl
 import process.sl
 import time.sl
 import fs.sl
+import short_circuit.sl
+import is.sl
 
 const _FD_EXAMPLES 16           # the most examples
 const _FD_VALUES 6              # the most values a state has
@@ -391,7 +393,7 @@ word _find_same?
             a @ as float b @ as float let x:float y:float in
                 x y f- fabs x fabs y fabs fmax 0.000000000001 f* f<=
             end
-        else t a _find_size let n in t b _find_size n == if a n b n streq else 0 end end end
+        else t a _find_size let n in t b _find_size n == and-if a n b n streq end end end
     end
 end
 
@@ -413,15 +415,15 @@ word _find_place let f:Find i in f i _find_buf f.elsewhere@ if 48 - end end end
 
 #_find_pair? [* | letter:int] -> [* | flag:flag]
 # An address and a length.
-word _find_pair? let l in l 's' == l 'a' == or l 'b' == or end end
+word _find_pair? let l in l is? ['s' | 'a' | 'b'] end end
 
 #_find_cells [*, letters:ptr, n:int | i:int] -> [* | cells:int]
 # The cells a side takes: a text is two.  (Up to a |, from i on.)
 word _find_cells
     0 let a n i c in
-        while i n < if a i + u8@ '|' != else 0 end do
-            a i + u8@ _find_pair? if 2 else 1 end c + c!
-            i 1 + i!
+        while i n < and-if a i + u8@ '|' != end do
+            a i + u8@ _find_pair? if 2 else 1 end c+!
+            1 i+!
         end
         c
     end
@@ -450,7 +452,7 @@ end
 #_find_fits? [*, letter:int | type:int] -> [* | flag:flag]
 # A word that takes the letter can have a value of the type.
 word _find_fits?
-    let l t in l t == l 'a' == l 'd' == or t 'l' == and or l 'b' == t 's' == t 'l' == or and or end
+    let l t in l t == l is? ['a' | 'd'] t 'l' == and or l 'b' == t is? ['s' | 'l'] and or end
 end
 
 #_find_goal_cells [* | f:Find] -> [* | n:int]
@@ -462,7 +464,7 @@ word _find_goal_cells
             f.varying@ if
                 f _find_state0 let types count in
                     count for i in
-                        types i _find_type 'l' == if f.in@ i 8 * + @ @ n == else 0 end if
+                        types i _find_type 'l' == and-if f.in@ i 8 * + @ @ n == end if
                             f.varied@ f.sh@ FindShared.at@ 1 - _FD_VALUES * i + 8 * + @ @ ret
                         end
                     end
@@ -484,12 +486,12 @@ word _find_take
                 # (the alternative with that many)
                 begin
                     a n i _find_cells cells == if break end
-                    while i n < if a i + u8@ '|' != else 0 end do i 1 + i! end
+                    while i n < and-if a i + u8@ '|' != end do 1 i+! end
                     i n >= if 0 ret end
-                    i 1 + i!
+                    1 i+!
                 again
                 0 f.top@ 8 - 0 let types p k in
-                    while i n < if a i + u8@ '|' != else 0 end do
+                    while i n < and-if a i + u8@ '|' != end do
                         a i + u8@ let l in
                             f.out@ f.out_n@ + let to in
                                 l 'a' == if
@@ -497,17 +499,17 @@ word _find_take
                                         m 0 < m _FD_TEXT 8 / >= or p @ 7 band or if 0 ret end
                                         to m ! to 8 + p @ m 8 * memcpy 2drop
                                     end
-                                    p 16 - p! 'l' l!
-                                elif l 's' == l 'b' == or if
+                                    -16 p+! 'l' l!
+                                elif l is? ['s' | 'b'] if
                                     's' l!
                                     p 8 - @ let m in
                                         m 0 < m _FD_TEXT > or if 0 ret end
                                         to m !
                                         m 0 > if to m 8 / 8 * + 8 + 0 ! to 8 + p @ m memcpy 2drop end
                                     end
-                                    p 16 - p!
+                                    -16 p+!
                                 elif l 'd' == if
-                                    p @ p 8 - p! let from in
+                                    p @ -8 p+! let from in
                                         from 7 band from 4096 < or if 0 ret end
                                         from @ let m in
                                             m 0 < m _FD_TEXT 8 / >= or if 0 ret end
@@ -515,8 +517,8 @@ word _find_take
                                         end
                                     end
                                     'l' l!
-                                elif l 'l' == l 'q' == or if
-                                    p @ p 8 - p! let from in
+                                elif l is? ['l' | 'q'] if
+                                    p @ -8 p+! let from in
                                         from 7 band from 4096 < or if 0 ret end
                                         # (q: the cells of a list without their count, compared with the goal's)
                                         l 'q' == if
@@ -531,16 +533,16 @@ word _find_take
                                         end
                                     end
                                     'l' l!
-                                elif l 'i' == l 'f' == or if to p @ ! p 8 - p!
+                                elif l is? ['i' | 'f'] if to p @ ! -8 p+!
                                 else 0 ret end
                                 f.new@ f.ex@ _FD_VALUES * f.got_count@ + k + 8 * + to !
-                                f.out_n@ l to _find_size + f.out_n!
+                                l to _find_size f.out_n+!
                                 types l k 8 * shl bor types!
-                                k 1 + k!
+                                1 k+!
                                 k f.got_count@ + _FD_VALUES > if 0 ret end
                             end
                         end
-                        i 1 + i!
+                        1 i+!
                     end
                     # (the same for each example)
                     f.ex@ 0 == if types f.left_types! k f.left_count! 1
@@ -560,7 +562,7 @@ word _find_nip
                 text not if
                     k 0 == if 0 ret end
                     t k 1 - _find_type 's' == if 0 ret end
-                    k 1 - k!
+                    -1 k+!
                 end
                 f.examples@ for ex in
                     f.new@ ex _FD_VALUES * 8 * + let to in
@@ -673,7 +675,7 @@ word _find_failed
         f.bad@ k + dup u8@ 1 + 200 min u8!
         f.single@ if _FD_AGAIN _find_end end
         # (the next child goes on after this try)
-        f.sh@ let sh:FindShared in sh.step@ 1 + sh.step! end
+        f.sh@ let sh:FindShared in 1 sh.step+! end
         _FD_AGAIN _find_end
     end
 end
@@ -737,7 +739,7 @@ word _find_back
                     to 8 + from t 's' == if was @ else was @ 8 * end memcpy 2drop
                 end
                 f.new@ f.ex@ _FD_VALUES * 8 * + to !
-                f.out_n@ t to _find_size + f.out_n!
+                t to _find_size f.out_n+!
             end
             t f.left_types! 1 f.left_count!
         end
@@ -761,11 +763,12 @@ word _find_could?
                         ok k f.goal_count@ == and if 1 ret end
                         base k! 1 ok!
                     else
-                        k f.goal_count@ >= if 0 else f.goal_types@ k _find_type let g in l g == l 'q' == l 'a' == or l 'd' == or g 'l' == and or l 'b' == g 's' == and or end end
-                        ok and ok! k 1 + k!
+                        k f.goal_count@ >= if 0 else f.goal_types@ k _find_type let g in l g == l is? ['q' |
+                            'a' | 'd'] g 'l' == and or l 'b' == g 's' == and or end end
+                        ok and ok! 1 k+!
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
             ok k f.goal_count@ == and
         end
@@ -832,7 +835,7 @@ word _find_open
                 f.examples@ for ex in
                     st.count@ for k in
                         f.vals@ ex _FD_VALUES * k + 8 * + p !
-                        p f.types@ k _find_type p _find_size + p!
+                        f.types@ k _find_type p _find_size p+!
                     end
                 end
             end
@@ -879,7 +882,7 @@ word _find_keep
                     f.got_count@ for i in
                         f.new@ ex _FD_VALUES * i + 8 * + @ let v in
                             f.got_types@ i _find_type v _find_size let n in
-                                p v n memcpy 2drop h v n _find_hash h! p n + p!
+                                p v n memcpy 2drop h v n _find_hash h! n p+!
                             end
                         end
                     end
@@ -899,7 +902,7 @@ word _find_keep
                         sh.blob_n@ st.at! size st.size! f.got_types@ st.types! f.got_count@ st.count! f.got_depends@ st.depends!
                         from st.parent! k st.step! cost st.cost! h st.hash! bucket @ 1 - st.next!
                     end
-                    sh.blob_n@ size + sh.blob_n! sh.states_n@ 1 + sh.states_n! bucket sh.states_n@ !
+                    size sh.blob_n+! 1 sh.states_n+! bucket sh.states_n@ !
                 end
             end
         end
@@ -915,7 +918,7 @@ word _find_hit
             f.hits@ sh.hits_n@ FindHit.size * + as FindHit let h:FindHit in
                 from h.state! k h.step! cost h.cost!
             end
-            sh.hits_n@ 1 + sh.hits_n!
+            1 sh.hits_n+!
         end
     end
 end
@@ -953,7 +956,7 @@ word _find_pass
             while sh.state@ f.to@ < do
                 f sh.state@ _find_state let st:FindState in
                     # (the middle of a program is of the basic steps)
-                    st.step@ 0 < f.basic@ not or if 1 else f st.step@ _find_step_at FindStep.basic@ end if
+                    st.step@ 0 < f.basic@ not or or-if f st.step@ _find_step_at FindStep.basic@ end if
                         f sh.state@ _find_open
                         # (a flag that is counted with: mostly by accident)
                         st.cost@ st.step@ 0 < if 0 else f st.step@ _find_step_at FindStep.flag@ 16 * end + let spent in
@@ -962,22 +965,22 @@ word _find_pass
                                     f k _find_step_at let s:FindStep in
                                         s.basic@ f.basic@ not or if
                                             0 f.out_n!
-                                            sh.tries@ 1 + sh.tries!
+                                            1 sh.tries+!
                                             f k _find_try if
                                                 f _find_goal? if f sh.state@ k spent s.cost@ + f s _find_unused + _find_hit
                                                 elif f.goal_only@ not s.basic@ and s.leaves_len@ s.kind@ _FD_STACK == or and if f sh.state@ k spent s.cost@ + f s _find_unused + _find_keep end
                                             end
-                                            tries 1 + tries!
-                                            tries 255 band 0 == if _find_grown first - 100000 > if sh.step@ 1 + sh.step! _FD_AGAIN _find_end end end
+                                            1 tries+!
+                                            tries 255 band 0 == if _find_grown first - 100000 > if 1 sh.step+! _FD_AGAIN _find_end end end
                                         end
                                     end
                                 end
-                                sh.step@ 1 + sh.step!
+                                1 sh.step+!
                             end
                         end
                     end
                 end
-                0 sh.step! sh.state@ 1 + sh.state!
+                0 sh.step! 1 sh.state+!
             end
         end
     end
@@ -1018,7 +1021,7 @@ end
 #_find_again? [*, f:Find | path:ptr] -> [* | flag:flag]
 # Whether the program gives the goal, from the start.
 word _find_again?
-    let f:Find path in f 0 _find_open f path _find_through if f _find_goal? else 0 end end
+    let f:Find path in f 0 _find_open f path _find_through and-if f _find_goal? end end
 end
 
 #_find_vary_run [*, f:Find | path:ptr] -> [*]
@@ -1052,7 +1055,7 @@ word _find_vary_keep
                 f.new@ i 8 * + @ f.got_types@ i _find_type over _find_size let v size in
                     # (too long: not compared)
                     n size + _FD_SLOT FindSlot.size - > if _FD_UNKNOWN slot.how! ret end
-                    to n + v size memcpy 2drop n size + n!
+                    to n + v size memcpy 2drop size n+!
                 end
             end
             n slot.size! f.got_types@ slot.types! f.got_count@ slot.count! _FD_GAVE slot.how!
@@ -1183,7 +1186,7 @@ word _find_go
                 f 0 _find_run let status in
                     status _FD_DONE == status -2 == or if break end
                     # (it ended at a try: that one is left out)
-                    status _FD_AGAIN != if sh.step@ let k in k f.steps@ da_len < if f.bad@ k + dup u8@ 1 + 200 min u8! end end sh.step@ 1 + sh.step! end
+                    status _FD_AGAIN != if sh.step@ let k in k f.steps@ da_len < if f.bad@ k + dup u8@ 1 + 200 min u8! end end 1 sh.step+! end
                 end
             again
         end
@@ -1207,7 +1210,7 @@ word _find_search
                         until f.until!
                     end
                     last if f last _find_better end
-                    steps 1 + steps!
+                    1 steps+!
                 end
             end
         end
@@ -1224,7 +1227,7 @@ word _find_sift
             sh.hits_n@ for i in
                 f i _find_hit_at let h:FindHit in
                     f h _find_path let path in
-                        f h path 0 _find_check if f to _find_hit_at h FindHit.size memcpy 2drop to 1 + to! end
+                        f h path 0 _find_check if f to _find_hit_at h FindHit.size memcpy 2drop 1 to+! end
                         path da_free
                     end
                 end
@@ -1243,9 +1246,9 @@ word _find_better
             n let to in
                 while n sh.hits_n@ < do
                     f n _find_hit_at let h:FindHit in
-                        h.cost@ best < if f to _find_hit_at h FindHit.size memcpy 2drop to 1 + to! end
+                        h.cost@ best < if f to _find_hit_at h FindHit.size memcpy 2drop 1 to+! end
                     end
-                    n 1 + n!
+                    1 n+!
                 end
                 to sh.hits_n!
             end
@@ -1275,9 +1278,9 @@ word _find_text_end
             i 1 + let k in
                 while k n < do
                     a k + u8@ let b in
-                        b '\\' == if k 1 + k! elif b q == if k 1 + ret end
+                        b '\\' == if 1 k+! elif b q == if k 1 + ret end
                     end
-                    k 1 + k!
+                    1 k+!
                 end
             end
         end
@@ -1289,7 +1292,7 @@ end
 # Where the word that begins at i ends: at a space, a ; or a ].
 word _find_word_end
     let a n i in
-        while i n < if a i + u8@ dup is_space? over ';' == or swap ']' == or not else 0 end do i 1 + i! end
+        while i n < and-if a i + u8@ dup is_space? over ';' == or swap ']' == or not end do 1 i+! end
         i
     end
 end
@@ -1346,7 +1349,7 @@ word _find_example_end
             elif r.in_types@ r.all_types@ == r.out_types@ f.goal_types@ == and not if
                 "the examples are not of the same kinds of values" _find_bad
             end
-            f.examples@ 1 + f.examples!
+            1 f.examples+!
             f.examples@ _FD_EXAMPLES >= if "too many examples" _find_bad end
             0 r.right! 0 r.in_types! 0 r.in_count! 0 r.out_types! 0 r.out_count!
         end
@@ -1357,14 +1360,14 @@ end
 # The list `[1 2 3]` that begins at i.
 word _find_list
     8 da_new let r:FindRead a n i l in
-        i 1 + i!
+        1 i+!
         begin
-            while i n < if a i + u8@ dup is_space? swap ',' == or else 0 end do i 1 + i! end
+            while i n < and-if a i + u8@ dup is_space? swap ',' == or end do 1 i+! end
             i n >= if "a `[` has no `]`" _find_bad end
             a i + u8@ ']' == if break end
             i a n i _find_word_end let from to in
                 from to == if "a list has integers in it: [3 1 2]" _find_bad end
-                a to 1 - + u8@ ',' == if to 1 - to! end
+                a to 1 - + u8@ ',' == if -1 to+! end
                 a from + to from - parse_int not if "a list has integers in it: [3 1 2]" _find_bad end
                 l swap da_push l! to i!
             end
@@ -1385,8 +1388,8 @@ word _find_read
         f r.f! in_ r.in!
         while i n < do
             a i + u8@ let c in
-                c is_space? c ',' == or if i 1 + i!
-                elif c ';' == if r _find_example_end i 1 + i!
+                c is_space? c ',' == or if 1 i+!
+                elif c ';' == if r _find_example_end 1 i+!
                 elif c '"' == if
                     a n i _find_text_end let to in
                         to 0 < if "a text has no closing quote" _find_bad end
@@ -1413,7 +1416,7 @@ word _find_read
                 else
                     a n i _find_word_end let to in
                         a i + to i - let wa wn in
-                            wa wn "->" streq wa wn "=" streq or wa wn "=>" streq or if
+                            wa wn is? ["->" | "=" | "=>"] if
                                 r.right@ if "an example has more than one `->`" _find_bad end
                                 1 r.right!
                             else
@@ -1474,7 +1477,7 @@ word _find_fresh?
 end
 
 #_find_log2 [* | n:int] -> [* | bits:int]
-word _find_log2 0 let n b in while n 1 > do n 1 shr n! b 1 + b! end b end end
+word _find_log2 0 let n b in while n 1 > do n 1 shr n! 1 b+! end b end end
 
 #_find_step_new [*, f:Find | kind:int] -> [* | s:FindStep]
 word _find_step_new
@@ -1586,7 +1589,7 @@ word _find_by_cost FindStep.cost@ swap FindStep.cost@ swap - end
 # How a stack word is written for the values there: a text is two cells.
 word _find_stack_name
     let what t n in
-        t n 1 - _find_type 's' == n 1 > if t n 2 - _find_type 's' == else 0 end let top below in
+        t n 1 - _find_type 's' == n 1 > and-if t n 2 - _find_type 's' == end let top below in
             what match
                 [0] => top if "2dup" else "dup" end
                 [1] => top below and if "2swap" elif top if "rot" elif below if "-rot" else "swap" end
@@ -1643,7 +1646,7 @@ word _find_types_after
             s.leaves_len@ for i in
                 s.leaves@ i + u8@ let l in
                     l '|' == if break end
-                    u l match ['q'] => 'l' ['a'] => 'l' ['d'] => 'l' ['b'] => 's' [_] => l end k 8 * shl bor u! k 1 + k!
+                    u l match ['q'] => 'l' ['a'] => 'l' ['d'] => 'l' ['b'] => 's' [_] => l end k 8 * shl bor u! 1 k+!
                 end
             end
             u k
@@ -1779,7 +1782,7 @@ word _find_vary
                         to f.in@ _FD_VALUES 8 * memcpy 2drop
                         to k 8 * + at !
                     end
-                    f.varied_n@ 1 + f.varied_n!
+                    1 f.varied_n+!
                 end
             end
         end end
@@ -1804,7 +1807,7 @@ word _find_agree?
             a.count@ for i in
                 a.types@ i _find_type let t in
                     t p q _find_same? not if 0 ret end
-                    p t p _find_size + p! q t q _find_size + q!
+                    t p _find_size p+! t q _find_size q+!
                 end
             end
         end
@@ -1839,19 +1842,19 @@ word _find_doubt
             f d v _find_slot_of let slot:FindSlot in
                 slot.how@ match
                     [_FD_GAVE] =>
-                        gave 1 + gave!
+                        1 gave+!
                         slot.types@ f.goal_types@ == slot.count@ f.goal_count@ == and if
                             slot FindSlot.size + let p in
                                 f.goal_count@ for i in
                                     f.goal_types@ i _find_type let t in
                                         t p f.goal@ i 8 * + @ _find_same? same and same!
-                                        p t p _find_size + p!
+                                        t p _find_size p+!
                                     end
                                 end
                             end
                         else 0 same! end
                     [_FD_UNKNOWN | _FD_SLOW] =>
-                    [_] => none 1 + none!
+                    [_] => 1 none+!
                 end
             end
         end
@@ -1881,7 +1884,7 @@ word _find_put_values
                     [_] => sb at @ strbuf_append_int
                 end
                 sb!
-                cells_ not if p t at _find_size + p! end
+                cells_ not if t at _find_size p+! end
             end
         end
         sb
@@ -1925,7 +1928,7 @@ word _find_kinds
     0 let f found groups picks v n in
         groups for g in
             0 g for h in f found g da_get found h da_get picks v _find_alike? or end
-            not if n 1 + n! end
+            not if 1 n+! end
         end
         n
     end
@@ -1938,7 +1941,7 @@ word _find_alike?
         picks da_len for i in
             picks i da_get let k in f a k _find_slot_of f b k _find_slot_of _find_agree? not if 0 ret end end
         end
-        v 0 < if 1 else f a v _find_slot_of f b v _find_slot_of _find_agree? end
+        v 0 < or-if f a v _find_slot_of f b v _find_slot_of _find_agree? end
     end
 end
 
@@ -2160,12 +2163,12 @@ word find_main
                     elif a n "--" streq if 1 given!
                     elif a n "--words" streq if _find_tried 0 ret
                     elif a n "--fresh" streq if _find_fresh? not ret
-                    elif a n "--time" streq if i a n _find_option f.seconds! i 1 + i!
-                    elif a n "--most" streq if i a n _find_option 1 max 4 min f.most! i 1 + i!
-                    elif a n "--show" streq if i a n _find_option f.show! i 1 + i!
+                    elif a n "--time" streq if i a n _find_option f.seconds! 1 i+!
+                    elif a n "--most" streq if i a n _find_option 1 max 4 min f.most! 1 i+!
+                    elif a n "--show" streq if i a n _find_option f.show! 1 i+!
                     else text a n strbuf_append " " strbuf_append drop end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         _FD_EXAMPLES _FD_VALUES * 8 * let table in

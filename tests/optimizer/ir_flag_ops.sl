@@ -24,15 +24,15 @@ word asked
         while i n < do
             p i + u8@ let ch in
                 ch 'c' == p i + 1 + u8@ let f d in
-                    f if s d + s! else s 1 + s! end
+                    f if d s+! else 1 s+! end
                 end
-                ch 100 > ch 7 + let f e in f if s e + s! else s e - s! end end
+                ch 100 > ch 7 + let f e in f if e s+! else s e - s! end end
                 p i + u8@ 'e' == p i + 'z' u8! p i + u8@ let f z in
-                    f if s z + s! else s 3 bxor s! end
+                    f if z s+! else s 3 bxor s! end
                 end
                 p i + ch u8!
             end
-            i 1 + i!
+            1 i+!
         end
         s
     end
@@ -88,9 +88,9 @@ end
 word across
     0 let a b n s in
         while n 0 > do
-            a b < a called let f c in f if c b + b! else b c - b! end end
-            b 5 == n called let f c in f if s c + s! else s c bxor s! end end
-            a 1 + a! n 1 - n!
+            a b < a called let f c in f if c b+! else b c - b! end end
+            b 5 == n called let f c in f if c s+! else s c bxor s! end end
+            1 a+! -1 n+!
         end
         s b +
     end
@@ -103,9 +103,9 @@ word all-joined
             0 b!
             while b 7 < do
                 13 for r@ 1 - let c in a b c joined s 31 * + 16777215 band s! end end
-                b 1 + b!
+                1 b+!
             end
-            a 1 + a!
+            1 a+!
         end
         s
     end

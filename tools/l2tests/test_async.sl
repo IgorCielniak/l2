@@ -207,7 +207,7 @@ word client-ok
         end
         65536 alloc let buf in
             defer buf 65536 free end
-            while fd buf 65536 async_read dup 0 > do n + n! end 0 assert=
+            while fd buf 65536 async_read dup 0 > do n+! end 0 assert=
             n 1000000 assert>
         end
     end

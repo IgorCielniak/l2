@@ -74,7 +74,7 @@ end
 
 const LOOP "
 #sum [* | s:Points] -> [* | n:int]
-word sum 0 let s n in s Points.len for i in s i GET n + n! end n end end noinline
+word sum 0 let s n in s Points.len for i in s i GET n+! end n end end noinline
 #put [*, s:Points, i:int | v:int] -> [*]
 word put PUT end noinline
 #get [*, s:Points | i:int] -> [* | v:int]

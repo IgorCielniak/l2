@@ -152,8 +152,8 @@ test-each "random programs that combine the block words" ( 0 ) ( 1 ) ( 2 ) ( 3 )
                 bad MOST_FAILURES < and
             do
                 seed i + check-seed
-                dup if sb -rot +t sb! bad 1 + bad! else 2drop end
-                i SHARDS + i!
+                dup if sb -rot +t sb! 1 bad+! else 2drop end
+                SHARDS i+!
             end
             time if 64 strbuf_new i shard - SHARDS / +n " programs" +s strbuf_detach eputs end
             bad if sb strbuf_str fail-test end

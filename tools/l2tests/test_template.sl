@@ -5,6 +5,7 @@
 
 import ./support.sl
 import smap.sl
+import short_circuit.sl
 
 const HEAD "import stdlib.sl
 import derive.sl
@@ -295,7 +296,7 @@ end
 # The end of the name at at.
 word label-end
     let a n i in
-        while i n < if a i + u8@ dup is_alnum? swap '_' == or else 0 end do i 1 + i! end
+        while i n < and-if a i + u8@ dup is_alnum? swap '_' == or end do 1 i+! end
         i
     end
 end
@@ -317,7 +318,7 @@ word labels-numbered
                 end
             else
                 sb a i + u8@ strbuf_append_char drop
-                i 1 + i!
+                1 i+!
             end
         end
         seen smap_free

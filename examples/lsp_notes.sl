@@ -11,6 +11,7 @@
 #   ./l2 run examples/lsp_notes.sl < examples/lsp_notes.stdin
 
 import ../libs/lsp.sl
+import short_circuit.sl
 
 #word-byte? [* | byte] -> [* | flag]
 # A letter, digit or a byte of a UTF-8 sequence.
@@ -24,9 +25,9 @@ end
 word word-at
     let a n off in
         off
-        while dup 0 > if a over + 1 - u8@ word-byte? else 0 end do 1 - end
+        while dup 0 > and-if a over + 1 - u8@ word-byte? end do 1 - end
         off
-        while dup n < if a over + u8@ word-byte? else 0 end do 1 + end
+        while dup n < and-if a over + u8@ word-byte? end do 1 + end
     end
 end
 
@@ -41,12 +42,12 @@ word count-word
                 a n at word-at
                 let s e in
                     e s - wn == if
-                        a s + wn wa wn streq if count_ 1 + count_! end
+                        a s + wn wa wn streq if 1 count_+! end
                     end
                     e at!
                 end
             else
-                at 1 + at!
+                1 at+!
             end
         end
         count_

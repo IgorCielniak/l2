@@ -82,6 +82,7 @@ import hash.sl
 import fs.sl
 import errno.sl
 import ct_store.sl
+import short_circuit.sl
 
 # A block being built (rel_new).
 kind RelBlock ptr
@@ -387,7 +388,7 @@ word __rel_see
     let v off n size visit in
         v __RelCheck.len@ __REL_HEAD - let room in
             # (n below 2^60 / size, so that the product is right)
-            n 0 < size 0 > if n room size / > else 0 end or if v __rel_bad ret end
+            n 0 < size 0 > and-if n room size / > end or if v __rel_bad ret end
             off __REL_HEAD - room n size * - u> if v __rel_bad ret end
         end
         visit 0 == n 0 == or if ret end

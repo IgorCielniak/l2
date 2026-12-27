@@ -191,7 +191,7 @@ word dq_each
     0 let q fn i in
         while i q 24 + @ < do
             q i __dq_slot @ fn qcall
-            i 1 + i!
+            1 i+!
         end
     end
 end

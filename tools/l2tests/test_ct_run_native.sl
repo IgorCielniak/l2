@@ -411,7 +411,7 @@ test "a thread compile-time code starts: its result, an error in it, and one sti
     "drop 1000000000000 for i in i drop end" "ignore 20 sleep_ms" threads-source
     "threads.sl" "-o /dev/null --no-cache" ct-cmd 20000 cmd_timeout run
     code 0 assert=
-    "drop 0 let n in while n 0 >= do n 1 + n! end end" "ignore 20 sleep_ms" threads-source
+    "drop 0 let n in while n 0 >= do 1 n+! end end" "ignore 20 sleep_ms" threads-source
     "threads.sl" "-o /dev/null --no-cache" ct-cmd 20000 cmd_timeout run
     code 0 assert=
 end

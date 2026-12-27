@@ -245,7 +245,7 @@ test "a store at the end stays with the caller"
 end
 word squares2
     0 let n s in
-        n for i in i i * s + s! end
+        n for i in i i * s+! end
         s
     end
 end
@@ -265,7 +265,7 @@ word squares
 end
 word squares2
     0 let n s in
-        n for i in i i * s + s! end
+        n for i in i i * s+! end
         s
     end
 end
@@ -273,7 +273,7 @@ word main 4 squares puti cr 4 squares2 puti cr 0 end
 " becomes
     "word squares
     0 let n s in
-        n for i in i i * s + s! end
+        n for i in i i * s+! end
         s
     end
 end
@@ -286,7 +286,7 @@ end
 word main 4 squares puti cr 4 squares2 puti cr 0 end
 " "word squares
     0 let n s in
-        n for i in i i * s + s! end
+        n for i in i i * s+! end
         s
     end
 end
@@ -590,7 +590,7 @@ word shuffled
                                     end
                                     let p:LxPlan in
                                         p.why@ p.at@ at < or 0 == if
-                                            n 1 + n!
+                                            1 n+!
                                             p.spot@
                                             let s:LxSpot in
                                                 sb ta at + p.at@ at - strbuf_append p.def@ p.defn@ strbuf_append
@@ -623,7 +623,7 @@ test "random parts of the standard library's words: programs do what they did"
         let n:int files in
             files strlist_len for i in
                 "tree/stdlib/" files i strlist_get str_cat ".sl" str_cat
-                let a m in a m scratch-path exists? if a m shuffled n + n! end end
+                let a m in a m scratch-path exists? if a m shuffled n+! end end
             end
             n 400 > assert-true
         end

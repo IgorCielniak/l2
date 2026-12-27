@@ -19,6 +19,7 @@ import str.sl
 import strbuf.sl
 import dyn_arr.sl
 import arr.sl
+import is.sl
 
 #__ini_find [*, ini:ptr, sa:ptr, sn:int, ka:ptr | kn:int] -> [* | entry:ptr]
 # The entry of the section's key, or 0.
@@ -98,7 +99,7 @@ end
 # 1 for a trimmed line that is empty or a comment (; or #).
 word __ini_skip?
     0 == if drop 1 ret end
-    u8@ dup 59 == swap 35 == or
+    u8@ is? [59 | 35]
 end
 
 #ini_parse [*, addr:ptr | len:int] -> [*, own ini:ptr | err_line:int]
@@ -146,7 +147,7 @@ word ini_parse
                         end
                     end
                 end
-                line 1 + line!
+                1 line+!
             again
             sa sn str_free
             ini res

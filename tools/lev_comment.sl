@@ -12,6 +12,8 @@
 # the files of the current one's type.
 
 import stdlib.sl
+import short_circuit.sl
+import is.sl
 
 global g_cm_types               # the signs (CmType records), the last ones first looked at
 
@@ -115,8 +117,8 @@ end
 # Where a line's text starts and ends, without the spaces and tabs around it.
 word cm-text
     0 let a n s in
-        while s n < if a s + u8@ dup 32 == swap 9 == or else 0 end do s 1 + s! end
-        while n s > if a n + 1 - u8@ dup 32 == swap 9 == or else 0 end do n 1 - n! end
+        while s n < and-if a s + u8@ is? [32 | 9] end do 1 s+! end
+        while n s > and-if a n + 1 - u8@ is? [32 | 9] end do -1 n+! end
         s n
     end
 end
@@ -127,8 +129,8 @@ end
 # space does as well).
 word cm-ends
     let a n la ln ra rn in
-        ln if a n la ln starts_with? not if ln 1 - ln! end end
-        rn if a n ra rn ends_with? not if ra 1 + ra! rn 1 - rn! end end
+        ln if a n la ln starts_with? not if -1 ln+! end end
+        rn if a n ra rn ends_with? not if 1 ra+! -1 rn+! end end
         a n la ln starts_with? a n ra rn ends_with? and n ln rn + >= and if ln rn else 0 0 end
     end
 end
@@ -147,7 +149,7 @@ word cm-nest
                 while i n < do
                     a i + n i - sa cut starts_with? if
                         i cut + 0 let j num in
-                            while j n < if a j + u8@ dup 48 >= swap 57 <= and else 0 end do num 10 * a j + u8@ 48 - + 999999 min num! j 1 + j! end
+                            while j n < and-if a j + u8@ is? [48..57] end do num 10 * a j + u8@ 48 - + 999999 min num! 1 j+! end
                             a j + n j - sa cut + sn cut - starts_with? if
                                 sb sa cut strbuf_append num dir + 0 max dup if strbuf_append_int else drop end sa cut + sn cut - strbuf_append drop
                                 j sn cut - + i! continue
@@ -155,7 +157,7 @@ word cm-nest
                         end
                     end
                     sb a i + u8@ strbuf_append_char drop
-                    i 1 + i!
+                    1 i+!
                 end
                 a n str_free sb strbuf_detach
             end
@@ -214,7 +216,7 @@ word cm-look
                         back 0 < if
                             1 back! s ind! a s str_copy in_! ia!
                         else
-                            0 while dup ind s min < if a over + u8@ ia 2 pick + u8@ == else 0 end do 1 + end ind!
+                            0 while dup ind s min < and-if a over + u8@ ia 2 pick + u8@ == end do 1 + end ind!
                         end
                         a s + e s - la ln ra rn cm-ends + 0 == if 0 back! end
                     end
@@ -233,7 +235,7 @@ end
 word comment-lines
     let l1 l2 in
         cbuf cm-type as CmType let t:CmType in
-            t 0 == if 1 else t.left_len@ 0 == end if
+            t 0 == or-if t.left_len@ 0 == end if
                 "no comment sign is known for this file (:set cms=SIGN)" say-err ret
             end
             t.left@ t.left_len@
@@ -274,8 +276,8 @@ word cm-object
         end ) let is in
             t cline is qcall not if -1 ret end
             cline cline let l1 l2 in
-                while l1 0 > if t l1 1 - is qcall else 0 end do l1 1 - l1! end
-                while l2 1 + nlines < if t l2 1 + is qcall else 0 end do l2 1 + l2! end
+                while l1 0 > and-if t l1 1 - is qcall end do -1 l1+! end
+                while l2 1 + nlines < and-if t l2 1 + is qcall end do 1 l2+! end
                 g_mkind MK_LINE ! l1 lstart g_tstart! l2 lstart
             end
         end

@@ -24,6 +24,8 @@ import process.sl
 import elf.sl
 import chart.sl
 import l2heap.sl
+import short_circuit.sl
+import is.sl
 
 # The first cell of a profile with call chains ("L2PROF\0\2").
 const __LP_MAGIC 0x0200464f5250324c
@@ -140,8 +142,8 @@ word __lp_ulen
     0 0
     let a n i c_ in
         while i n < do
-            a i + u8@ 192 band 128 != if c_ 1 + c_! end
-            i 1 + i!
+            a i + u8@ 192 band 128 != if 1 c_+! end
+            1 i+!
         end
         c_
     end
@@ -261,7 +263,7 @@ word __lp_symbols
                         end
                         f strlist_free
                     end
-                    i 1 + i!
+                    1 i+!
                 end
                 sl strlist_free
             end
@@ -327,11 +329,11 @@ word __lp_add_chain
                     k 0 > idx prev __lp_same_word? and not if
                         __lp_flat @ idx __lp_id_of da_push __lp_flat!
                         __lp_addrs @ a k 8 * + @ k if 1 - end da_push __lp_addrs!
-                        count_ 1 + count_!
+                        1 count_+!
                     end
                     idx prev!
                 end
-                k 1 + k!
+                1 k+!
             end
             __lp_len @ count_ da_push __lp_len!
         end
@@ -402,7 +404,7 @@ word __lp_load
                     let m in
                         m 0 == at 1 + m + n > or if ret end
                         a at 1 + 8 * + m head 32 shr __lp_add_chain
-                        at 1 + m + at!
+                        1 m + at+!
                     end
                 end
             end
@@ -536,7 +538,7 @@ wrapping
 word l2prof_line_keys
     let pa pn a n in
         # (the name without its directories)
-        pn while dup 0 > if dup 1 - pa + u8@ 47 != else 0 end do 1 - end
+        pn while dup 0 > and-if dup 1 - pa + u8@ 47 != end do 1 - end
         let b in 0xcbf29ce484222325 pa b + pn b - __lp_fnv end
         n 40 / 64 + da_new n 40 / 64 + hm_new 0
         let h0 keys seen i in
@@ -551,7 +553,7 @@ word l2prof_line_keys
                             keys h k __lp_mix da_push keys!
                         end
                     end
-                    i len + 1 + i!
+                    len 1 + i+!
                 end
             end
             seen hm_free
@@ -563,8 +565,8 @@ end
 #__lp_trim [*, addr | len] -> [*, addr | len]
 # Without the bytes up to a space at both ends.
 word __lp_trim
-    while dup if over u8@ 33 < else 0 end do 1 - swap 1 + swap end
-    while dup if 2dup + 1 - u8@ 33 < else 0 end do 1 - end
+    while dup and-if over u8@ 33 < end do 1 - swap 1 + swap end
+    while dup and-if 2dup + 1 - u8@ 33 < end do 1 - end
 end
 
 #__lp_nsamples [*] -> [* | n]
@@ -639,7 +641,7 @@ word __lp_tally
                 1 +
             end
             drop
-            s 1 + s!
+            1 s+!
         end
         order_
     end
@@ -725,7 +727,7 @@ word __lp_totals
         let ids_ w in
             while w __lp_incl @ da_len < do
                 __lp_incl @ w da_get 0 > if ids_ w da_push ids_! end
-                w 1 + w!
+                1 w+!
             end
             __lp_incl @ __lp_count!
             ids_ q( __lp_cmp_incl ) da_sort_by drop
@@ -780,11 +782,11 @@ word __lp_related
                                 end
                             end
                         end
-                        k 1 + k!
+                        1 k+!
                     end
-                    found if within 1 + within! end
+                    found if 1 within+! end
                 end
-                s 1 + s!
+                1 s+!
             end
             "" __lp_put
             within 0 == if
@@ -870,7 +872,7 @@ word __lp_chains
                                 while k n < k depth <= and do
                                     k if sb " <- " strbuf_append drop end
                                     sb s k __lp_word __lp_name strbuf_append drop
-                                    k 1 + k!
+                                    1 k+!
                                 end
                                 n depth <= __lp_end @ s da_get __LP_COMPLETE != and if
                                     sb " <- " strbuf_append __lp_end @ s da_get __lp_outer __lp_name strbuf_append drop
@@ -1068,9 +1070,9 @@ word __lp_lines
             let distinct i in
                 while i sorted da_len < do
                     sorted i da_get __lp_slide @ -
-                    distinct da_len 0 == if 1 else distinct dup da_len 1 - da_get over != end
+                    distinct da_len 0 == or-if distinct dup da_len 1 - da_get over != end
                     if distinct swap da_push distinct! else drop end
-                    i 1 + i!
+                    1 i+!
                 end
                 distinct da_len 0 == if ret end
                 "addr2line" cmd_new "-e" cmd_arg pa pn cmd_arg
@@ -1078,7 +1080,7 @@ word __lp_lines
                 while i distinct da_len < do
                     "0x" distinct i da_get int>hex str_cat
                     let ha hn in ha hn cmd_arg ha hn str_free end
-                    i 1 + i!
+                    1 i+!
                 end
                 cmd_output ignore lines
                 let where in
@@ -1098,7 +1100,7 @@ word __lp_lines
                             lo where strlist_len < if where lo strlist_get else "??:0" end
                             __lp_count_str
                         end
-                        i 1 + i!
+                        1 i+!
                     end
                     q( __lp_cmp_kcount ) __lp_kindex
                     let ids in
@@ -1132,10 +1134,10 @@ word __lp_hot
                     __lp_self @ w da_get int>float 100 int>float f* total int>float f/ minimum f< not
                     w __lp_name "_" starts_with? w __lp_name "[" starts_with? or not and if
                         sb w __lp_name strbuf_append 10 strbuf_append_char sb!
-                        n 1 + n!
+                        1 n+!
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
             pa pn sb strbuf_data sb strbuf_len file_write ignore
             "wrote " __lp_append n int>str __lp_append " hot word" __lp_append
@@ -1196,13 +1198,13 @@ word l2prof_run
                 t tn "--callees" streq if drop 12 end
                 let k in
                     k 0 >= if
-                        i 1 + i!
+                        1 i+!
                         i args strlist_len >= if
                             "l2prof: " t tn str_cat " needs a value" str_cat __lp_say_err 2 ret
                         end
                         args i strlist_get
                         let va vn in
-                            k 0 == k 7 == or if
+                            k is? [0 | 7] if
                                 va vn 0 __lp_number not if drop 2 ret end
                                 k __lp_opt swap !
                             end
@@ -1210,10 +1212,10 @@ word l2prof_run
                                 va vn 1 __lp_number not if drop 2 ret end
                                 3 __lp_opt swap ! 4 __lp_opt 1 !
                             end
-                            k 1 == k 9 == or if
+                            k is? [1 | 9] if
                                 k __lp_opt va ! k 1 + __lp_opt vn !
                             end
-                            k 11 == k 12 == or if
+                            k is? [11 | 12] if
                                 k __lp_opt dup @ va vn strlist_push !
                             end
                         end
@@ -1222,14 +1224,14 @@ word l2prof_run
                         t tn "--chains" streq if 6 __lp_opt 1 ! end
                         t tn "--tree" streq if 8 __lp_opt 1 ! end
                         t tn "--time" streq if 14 __lp_opt 1 ! end
-                        t tn "-h" streq t tn "--help" streq or if __lp_usage puts 0 ret end
-                        t tn "--lines" streq t tn "--chains" streq or t tn "--tree" streq or t tn "--time" streq or not if
+                        t tn is? ["-h" | "--help"] if __lp_usage puts 0 ret end
+                        t tn is? ["--lines" | "--chains" | "--tree" | "--time"] not if
                             13 __lp_opt dup @ t tn strlist_push !
                         end
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
     end
     13 __lp_opt @
@@ -1312,7 +1314,7 @@ word l2prof_main
     let sl i in
         while i argc < do
             sl i arg strlist_push sl!
-            i 1 + i!
+            1 i+!
         end
         sl l2prof_run
     end

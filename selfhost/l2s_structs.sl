@@ -5,6 +5,7 @@
 #
 # A struct is an id into sr-tab (StructRec), a field one into sf-tab (FieldRec).
 
+import short_circuit.sl
 global sr-tab
 global sr-n
 global sr-cap
@@ -89,7 +90,7 @@ word sf-ctype
     let a n in
         sf-ta a ! sf-tn n ! sf-st -1 !
         sf-acc
-        n 0 > if a n + 1 - u8@ '*' == else 0 end if 1 else
+        n 0 > and-if a n + 1 - u8@ '*' == end if 1 else
             a n
             match
                 ["struct"] => 0 ["void"] => 0
@@ -164,7 +165,7 @@ end
 # The kind of a struct's address.
 word sr-kind
     sr-ent dup StructRec.name@ swap StructRec.name_len@ kd-find
-    dup 0 >= if dup kd-form 5 == else 0 end not if drop K-PTR end
+    dup 0 >= and-if dup kd-form 5 == end not if drop K-PTR end
 end
 
 #sf-kind [* | field:FieldRec] -> [* | kind:int]
@@ -175,24 +176,24 @@ word sf-kind
     let f:FieldRec a n star in
         f.struct@ if f.struct@ 1 - sr-kind ret end
         # (code: a quotation, or a word's address)
-        n 0 > if a u8@ '(' == else 0 end if
-            "Quot" f.file@ kd-resolve dup 0 >= if dup kd-form 5 == else 0 end not if drop K-PTR end ret
+        n 0 > and-if a u8@ '(' == end if
+            "Quot" f.file@ kd-resolve dup 0 >= and-if dup kd-form 5 == end not if drop K-PTR end ret
         end
-        n 4 > if a 4 "ptr(" s= else 0 end if K-CODE ret end
+        n 4 > and-if a 4 "ptr(" s= end if K-CODE ret end
         while n 0 > if a n + 1 - u8@ dup '*' == over 33 < or else 0 0 end do
-            '*' == if star 1 + star! end
-            n 1 - n!
+            '*' == if 1 star+! end
+            -1 n+!
         end
         drop
-        n 7 > if a 6 "struct" s= a 6 + u8@ 33 < and else 0 end if
-            a 6 + a! n 6 - n!
-            while n 0 > if a u8@ 33 < else 0 end do a 1 + a! n 1 - n! end
+        n 7 > and-if a 6 "struct" s= a 6 + u8@ 33 < and end if
+            6 a+! -6 n+!
+            while n 0 > and-if a u8@ 33 < end do 1 a+! -1 n+! end
         end
         star 1 > if K-PTR ret end
         star f.lazy@ or not if a n 0 kd-type-kind ret end
         a n f.file@ kd-resolve
         let k in
-            star if k 0 >= if k kd-form 5 == else 0 end if k else K-PTR end ret end
+            star if k 0 >= and-if k kd-form 5 == end if k else K-PTR end ret end
             k 0 < if a n 0 kd-type-kind else k end
         end
     end
@@ -256,7 +257,7 @@ word sf-type
     kd-init
     tok @ tok-len @
     let a n in
-        n 1 > if a n + 1 - u8@ '*' == else 0 end if 8 1 -1 1 1 ret end
+        n 1 > and-if a n + 1 - u8@ '*' == end if 8 1 -1 1 1 ret end
         a n file @ kd-resolve
         let k in
             k 0 >= if
@@ -264,7 +265,7 @@ word sf-type
                 k kd-ent Kind.struct@ dup if 1 - dup pm-variant? not if dup sr-ent StructRec.bytes@ 0 rot 1 1 ret end end drop
                 k kd-cells 1 == if 8 1 -1 1 1 ret end
                 # (one of two cells with words that read and write it)
-                k kd-cells 2 == if a n "@" sf-word? if a n "!" sf-word? else 0 end if 16 9 -1 1 1 ret end end
+                k kd-cells 2 == if a n "@" sf-word? and-if a n "!" sf-word? end if 16 9 -1 1 1 ret end end
             end
         end
         # (a struct whose name is another kind's)
@@ -279,11 +280,11 @@ end
 word sf-code-type
     tok @ 0
     let from depth in
-        "ptr" tok= if from 3 + u8@ '(' == else 0 end if token
+        "ptr" tok= and-if from 3 + u8@ '(' == end if token
         elif "(" tok= not if 0 0 ret end
         begin
-            "(" tok= if depth 1 + depth! end
-            ")" tok= if depth 1 - depth! end
+            "(" tok= if 1 depth+! end
+            ")" tok= if -1 depth+! end
             depth 0 == if break end
             token
             tok-len @ 0 == if
@@ -307,7 +308,7 @@ word field-count
                 # (a const's value is a token's text, maybe another const's
                 # name; its own ends nowhere)
                 16 for
-                    e if e.kind@ 1 == else 0 end not if break end
+                    e and-if e.kind@ 1 == end not if break end
                     tok e.body@ ! tok-len e.body_n@ !
                     tok @ tok-len @ find-name as Entry e!
                 end
@@ -511,7 +512,7 @@ inline word SW-ADD 13 end       # p.f+! of a let name: p.f@, an add, p.f!
 #sw-ends? [*, addr:ptr, n:int, end:ptr | end_n:int] -> [* | flag:flag]
 # The text is longer than the end and ends with it.
 word sw-ends?
-    let a n e en in n en > if a n + en - en e en s= else 0 end end
+    let a n e en in n en > and-if a n + en - en e en s= end end
 end
 
 #sw-split [*, addr:ptr | n:int] -> [*, n':int | op:int]
@@ -552,7 +553,7 @@ word sf-walk
             s sr-ent StructRec.first@ i + sf-ent
             dup FieldRec.name_len@
             let f:FieldRec fn in
-                fn n <= if f.name@ fn a fn s= else 0 end if
+                fn n <= and-if f.name@ fn a fn s= end if
                     fn n == if sw-off sw-off @ f.off@ + ! f ret end
                     a fn + u8@ '.' == f.struct@ 0 != and f.count@ 0 < and if
                         f.struct@ 1 - a fn + 1 + n fn - 1 - sf-walk
@@ -606,7 +607,7 @@ word sw-read
     2dup sw-split
     let a n m op in
         op 0 == if 0 ret end
-        op SW-ELEM == if a m 1 - + u8@ '.' == else 0 end if
+        op SW-ELEM == and-if a m 1 - + u8@ '.' == end if
             a m 1 - sr-find dup 0 < if drop 0 ret end
             dup sr-open if drop 0 ret end
             sw-s swap ! sw-f 0 ! sw-off 0 ! sw-op SW-NTH ! SW-NTH ret
@@ -633,7 +634,7 @@ word sw-read
                         end
                     end
                 end
-                k 1 - k!
+                -1 k+!
             end
         end
         0
@@ -718,7 +719,7 @@ word sw-define
         sw-from sw-from @ 1 + !
         dup Ref.name@ swap Ref.name_len@
         let a n in
-            n 1 > if a n sw-read else 0 end if
+            n 1 > and-if a n sw-read end if
                 a n find-name 0 == if a n sw-compile 1 ret end
             end
         end
@@ -824,7 +825,7 @@ word lf-dot
     let i in
         while i tok-len @ < do
             tok @ i + u8@ '.' == if i ret end
-            i 1 + i!
+            1 i+!
         end
         -1
     end
@@ -864,7 +865,7 @@ word let-access-word
                     find-word if 0 ret end
                     w str-text find-name
                     let e:Entry in
-                        e if e.flags@ 1 band else 0 end not if
+                        e and-if e.flags@ 1 band end not if
                             ct-tb-n @
                             "[let-field-unknown] '" tb-append w str-text tb-append "', the word for the fields of a " tb-append
                             k kd-name tb-append ", is no immediate word" tb-append
@@ -892,7 +893,7 @@ end
 # The first name of the path is a field of the struct.
 word sf-first?
     let s a n in
-        0 while dup n < if a over + u8@ '.' != else 0 end do 1 + end
+        0 while dup n < and-if a over + u8@ '.' != end do 1 + end
         let e in
             s sr-ent dup StructRec.first@ swap StructRec.count@
             let first nf in
@@ -1023,7 +1024,7 @@ word let-field-word
         end
         a n find-name
         let e in
-            e if e Entry.kind@ dup 1 == swap 4 >= or else 0 end not if 3 a n lg-op end
+            e and-if e Entry.kind@ dup 1 == swap 4 >= or end not if 3 a n lg-op end
             e if e call-entry ret end
         end
         a n sw-read drop ft-struct
@@ -1131,7 +1132,7 @@ word sf-wrong
             s sr-ent StructRec.count@ for i in
                 s sr-ent StructRec.first@ i + sf-ent dup FieldRec.name_len@
                 let f:FieldRec fn in
-                    fn n < if f.name@ fn a fn s= a fn + u8@ '.' == and else 0 end if
+                    fn n < and-if f.name@ fn a fn s= a fn + u8@ '.' == and end if
                         f.struct@ 0 != f.count@ 0 < and if
                             f.struct@ 1 - p pn fn + 1 + a fn + 1 + n fn - 1 - op sf-wrong ret
                         end
@@ -1139,7 +1140,7 @@ word sf-wrong
                         f.struct@ if "' is an array of structs: '" tb-append p pn fn + tb-append "[]' is an element's address" else
                         "' is no struct: it has no fields" end tb-append ret
                     end
-                    fn n == if f.name@ fn a n s= else 0 end if
+                    fn n == and-if f.name@ fn a n s= end if
                         f.count@ 0 >= op SW-SET <= and if
                             "'" tb-append p pn n + tb-append "' is an array: its elements are '" tb-append
                             p pn n + tb-append
@@ -1199,7 +1200,7 @@ word sw-help
                     s 0 >= if
                         1 + dup a + swap m swap -
                         let f fn in
-                            fn 0 == if op SW-ELEM == if s sr-open else 0 end 0 == if ret end end
+                            fn 0 == if op SW-ELEM == and-if s sr-open end 0 == if ret end end
                             ct-tb-n @
                             s a f a - f fn op sf-wrong
                             tb-take str-text help+

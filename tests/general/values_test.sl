@@ -7,6 +7,7 @@ import strbuf.sl
 import rand.sl
 import enum.sl
 import values.sl
+import short_circuit.sl
 
 struct Pos
     field x i16
@@ -51,11 +52,11 @@ word in_range
                 vs c vals_push let n small sa sn color p h fl ok in
                     small abs 3 > if "small: " write_buf small putiln end
                     sn 0 < sn 256 > or if "a text of " write_buf sn putiln end
-                    color Color.green == if greens 1 + greens! end
+                    color Color.green == if 1 greens+! end
                     color 0 < color 2 > or if "no color" puts end
                     p as Point Point.pos.x@ abs 32768 > if "no i16" puts end
                     h @ 0 < h @ 1 > or if "no case" puts end
-                    p as Point Point.next@ 0 == if nils 1 + nils! end
+                    p as Point Point.next@ 0 == if 1 nils+! end
                     ok 0 != ok 1 != and if "no flag" puts end
                 end
                 vs vals_damage -1 != if "damage without a word" puts end
@@ -72,9 +73,9 @@ end
 global shrunk
 word fails?
     shrunk @ as Vals let c vs:Vals in
-        vs c 0 vals_value 1000 > if
+        vs c 0 vals_value 1000 > and-if
             vs c 1 vals_bytes_at 'z' index_of_byte 3 >
-        else 0 end
+        end
     end
 end
 

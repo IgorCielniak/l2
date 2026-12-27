@@ -24,6 +24,7 @@
 # takes and gives nothing, goes before each word that loads or stores
 # (TURN_WORDS), and _tc_ask before the one that makes a thread.
 
+import short_circuit.sl
 global opt-tc           # 1: --check-threads, 2: --check-threads=order
 global tc-words         # by entry number: _tcb_, _tca_, _tci_'s entries, 1 once looked for
 global tc-sites         # the places: two cells each
@@ -112,7 +113,7 @@ word tc-place
     end
     let pl w in
         # (0 is no place)
-        tc-n @ 1 + tc-n!
+        1 tc-n+!
         pl 0x7ffffffffff8 band as File
         let f:File in
             f 4096 > if f.path@ f.path_len@ f file-stdlib? if 0x100000000 else 0 end tc-text else "?" 0 tc-text end
@@ -149,7 +150,7 @@ word tc-of
             w.known@ not if
                 1 w.known!
                 opt-tc @ 2 == if 0 ret end
-                e dict == if 1 else e lw-rec Def.file@ file-stdlib? end if
+                e dict == or-if e lw-rec Def.file@ file-stdlib? end if
                     "_tcb_" e tc-look w.before! "_tca_" e tc-look w.after! "_tci_" e tc-look w.instead!
                 end
             end
@@ -187,7 +188,7 @@ end
 # The op is code that is text by now, and starts so.
 word tc-text-op?
     let o:CodeOp a n in
-        o.kind@ 0 == o.y@ n >= and if obuf @ o.x@ + n a n s= else 0 end
+        o.kind@ 0 == o.y@ n >= and and-if obuf @ o.x@ + n a n s= end
     end
 end
 
@@ -198,7 +199,7 @@ word tc-inner
     rc-rec dup CodeOps.at@ swap CodeOps.count@
     let p n in
         n 4 < n 9 > or if 0 0 ret end
-        p n 1 - CodeOp.[] let o:CodeOp in o.kind@ 15 == if 1 else o "    ret\n" tc-text-op? end end
+        p n 1 - CodeOp.[] let o:CodeOp in o.kind@ 15 == or-if o "    ret\n" tc-text-op? end end
         p CodeOp.kind@ 4 == and not if 0 0 ret end
         p 1 CodeOp.[] "%line 1+1 \"<generated>\"\n" tc-text-op? if p 2 CodeOp.[] n 3 - else p 1 CodeOp.[] n 2 - end
     end
@@ -252,8 +253,8 @@ word tc-store-of
             n 2 < if 0 ret end
             e.name@ n + 1 - u8@ '!' != if 0 ret end
             e.asmtext@ str-text "_global], rax" has-text? not if 0 ret end
-            n 1 - n!
-            e.name@ n + 1 - u8@ '+' == n 1 > and if n 1 - n! end
+            -1 n+!
+            e.name@ n + 1 - u8@ '+' == n 1 > and if -1 n+! end
             e.name@ n find-name
         end
     end
@@ -267,7 +268,7 @@ word tc-after-local?
         i 1 >= if i 1 - rc-op CodeOp.kind@ 17 == if 1 ret end end
         i 2 >= if
             i 1 - rc-op let o:CodeOp in
-                o.kind@ 7 == if o.x@ o.y@ "swap" s= else 0 end if i 2 - rc-op CodeOp.kind@ 17 == ret end
+                o.kind@ 7 == and-if o.x@ o.y@ "swap" s= end if i 2 - rc-op CodeOp.kind@ 17 == ret end
             end
         end
         0
@@ -285,7 +286,7 @@ word tc-op
             e tc-of
             let w:TcWords in
                 w if
-                    i 0 >= if i tc-after-local? else 0 end if o rc-out ret end
+                    i 0 >= and-if i tc-after-local? end if o rc-out ret end
                     opt-tc @ 2 == if w.always@ tc-in-threads @ not or if w.before@ tc-call end o rc-out ret end
                     pl e tc-place
                     let n in
@@ -345,7 +346,7 @@ word tc-refs
         n for i in
             p i CodeOp.[] tc-ref-of
             let w:Entry in
-                w if w "__l2_tc_at_" tc-ref-name find-name 0 == else 0 end if
+                w and-if w "__l2_tc_at_" tc-ref-name find-name 0 == end if
                     ct-tb-n @
                     let s in
                         "word " tb-append w "__l2_tc_fn_" tc-ref-name tb-append " " tb-append w.name@ w.name_len@ tb-append
@@ -361,7 +362,7 @@ word tc-refs
 end
 
 #tc-fn? [* | entry:Entry] -> [* | flag:flag]
-word tc-fn? dup Entry.name@ swap Entry.name_len@ let a n in n 11 > if a 11 "__l2_tc_fn_" s= else 0 end end end
+word tc-fn? dup Entry.name@ swap Entry.name_len@ let a n in n 11 > and-if a 11 "__l2_tc_fn_" s= end end end
 
 #tc-threads-file? [* | file:File] -> [* | flag:flag]
 word tc-threads-file?
@@ -379,7 +380,7 @@ word tc-word
         # (its own loads and stores, of which starting a thread has many, would only
         # make the program's rarer among the places to change)
         e tc-fn? if 0 else e lw-rec Def.file@ tc-threads-file? end tc-in-threads!
-        tc-own e tc-fn? not if e lw-rec Def.file@ file-stdlib? not else 0 end !
+        tc-own e tc-fn? not and-if e lw-rec Def.file@ file-stdlib? not end !
         rc-out-reset
         0
         let i in
@@ -389,13 +390,13 @@ word tc-word
                 let w:Entry in
                     w if
                         w "__l2_tc_at_" tc-ref-name find-name tc-call
-                        while i rc-op CodeOp.kind@ 23 != do i 1 + i! end
+                        while i rc-op CodeOp.kind@ 23 != do 1 i+! end
                     else
                         # (only --check-threads has the ops' places kept)
                         i rc-op tc-checks? if rc-wl @ i 8 * + @ else 0 end i tc-op
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         rc-at-end
@@ -420,9 +421,9 @@ end
 word tc-checked?
     let i e:Entry in
         e tc-fn? if 1 ret end
-        reached i + u8@ e.flags@ 16 band 0 == and if e rc-rec CodeOps.count@ 0 != else 0 end if
+        reached i + u8@ e.flags@ 16 band 0 == and and-if e rc-rec CodeOps.count@ 0 != end and-if
             e lw-rec Def.file@ tc-exempt? not e tc-caller? or
-        else 0 end
+        end
     end
 end
 
@@ -434,8 +435,8 @@ word tc-turns
         while n 0 > do
             a n ' ' index_of_byte dup 0 < if drop n end
             let k in
-                a k find-name turn k 7 > if a 7 "atomic_" s= else 0 end tc-turn-at
-                a k + 1 + a! n k - 1 - n!
+                a k find-name turn k 7 > and-if a 7 "atomic_" s= end tc-turn-at
+                k 1 + a+! n k - 1 - n!
             end
         end
     end
@@ -448,7 +449,7 @@ word tc-turn-at
     let e:Entry t:Entry always in
         e 0 == if ret end
         # (a word of the program's own by that name)
-        e dict == if 1 else e lw-rec Def.file@ file-stdlib? end not if ret end
+        e dict == or-if e lw-rec Def.file@ file-stdlib? end not if ret end
         tc-words @ e entry-no TcWords.size * + let w:TcWords in 1 w.known! t w.before! always w.always! end
     end
 end
@@ -497,7 +498,7 @@ end
 #tc-digits [* | p:ptr] -> [* | n:int]
 word tc-digits
     0 let p v in
-        while p u8@ dup '0' >= swap '9' <= and do v 10 * p u8@ '0' - + v! p 1 + p! end
+        while p u8@ dup '0' >= swap '9' <= and do v 10 * p u8@ '0' - + v! 1 p+! end
         v
     end
 end
@@ -526,7 +527,7 @@ word tc-global-name
         a n "lea rax, [rel " text-find
         let i in
             i 0 < if 0 0 ret end
-            a i 14 + + a! n i 14 + - n!
+            i 14 + a+! n i 14 + - n!
         end
         a n ']' index_of_byte
         let i in i 0 > if a i else 0 0 end end
@@ -548,7 +549,7 @@ word tc-tables
         let e:Entry in
             reached i + u8@ e.seen@ 0 != and if e tc-global-name else 0 0 end
             let a n in
-                n if a n tc-size else 0 end if
+                n and-if a n tc-size end if
                     "dq " type a n type ", " type a n tc-size put-dec ", " type e tc-plain-name 0 tc-text put-dec nl
                 end
             end

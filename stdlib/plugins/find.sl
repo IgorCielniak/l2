@@ -11,6 +11,7 @@
 import ../find.sl
 import ../never.sl
 import ../effect_items.sl
+import short_circuit.sl
 
 #_find-trusted? [* | name] -> [* | flag]
 # The library's words for memory, whose system calls and locks are for memory
@@ -77,8 +78,8 @@ word _find-letters
         "" 0 let out i in
             while i items list-length < do
                 items i list-get let it in
-                    i 1 + items list-length < if it items i 1 + list-get _vals-pair? else 0 end if
-                        out pair string-append out! i 1 + i!
+                    i 1 + items list-length < and-if it items i 1 + list-get _vals-pair? end if
+                        out pair string-append out! 1 i+!
                     else
                         it 0 list-get it 1 list-get dup _vals-form let name kind form in
                             form "any" string-equal? if
@@ -97,7 +98,7 @@ word _find-letters
                         end
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
             out
         end
@@ -164,7 +165,7 @@ word _find-refused
         end
         0 let i in
             while i todo list-length < do
-                todo i list-get i 1 + i! let n in
+                todo i list-get 1 i+! let n in
                     n _find-trusted? if continue end
                     n _nv-def nil? if why n "it is not defined" map-set drop bad n list-append drop continue end
                     cache n _nv-facts let fs in
@@ -185,7 +186,7 @@ word _find-refused
         end
         0 let i in
             while i bad list-length < do
-                bad i list-get i 1 + i! let n in
+                bad i list-get 1 i+! let n in
                     callers n _nv-get let cs in
                         cs list-length for k in
                             cs k list-get let c in

@@ -1,4 +1,5 @@
 import stdlib.sl
+import short_circuit.sl
 
 # Insertion sort of 20000 pseudo-random cells (an LCG), then a checksum.
 word fill
@@ -17,7 +18,7 @@ word isort
         1 while dup n < do                                          # i
             dup 8 * buf + @                                         # i key
             over 1 -                                                  # i key j
-            while dup 0 >= if dup 8 * buf + @ 2 pick > else 0 end do
+            while dup 0 >= and-if dup 8 * buf + @ 2 pick > end do
                 dup 8 * buf + @ over 1 + 8 * buf + swap !         # a[j+1] = a[j]
                 1 -
             end

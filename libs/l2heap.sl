@@ -23,6 +23,8 @@ import time.sl
 import float.sl
 import elf.sl
 import chart.sl
+import short_circuit.sl
+import is.sl
 
 # "L2HEAP\0\1"
 const __HEAP_MAGIC 0x010050414548324c
@@ -185,7 +187,7 @@ end
 # The place's file (its whole path), "" when it is not known.
 word heap_place_file
     let h:Heap p:HeapPlace in
-        p if p.file@ else 0 end if h.rows@ p.file@ elf_line_file else "" end
+        p and-if p.file@ end if h.rows@ p.file@ elf_line_file else "" end
     end
 end
 
@@ -215,7 +217,7 @@ word __heap_inner?
     let p:HeapPlace in
         p.std@ not if 0 ret end
         p.name@ p.name_len@ ':' index_of_byte 1 +
-        let k in k p.name_len@ < if p.name@ k + u8@ '_' == else 0 end end
+        let k in k p.name_len@ < and-if p.name@ k + u8@ '_' == end end
     end
 end
 
@@ -226,7 +228,7 @@ word heap_first
         h p heap_depth
         let n in
             0
-            while dup 1 + n < if h p 2 pick heap_frame __heap_inner? else 0 end do 1 + end
+            while dup 1 + n < and-if h p 2 pick heap_frame __heap_inner? end do 1 + end
         end
     end
 end
@@ -238,8 +240,7 @@ word __heap_allocator?
         p.std@ not if 0 ret end
         h p heap_place_file path_base
         let a n in
-            a n "mem.sl" streq a n "hma.sl" streq or a n "blk.sl" streq or a n "sma.sl" streq or
-            a n "arena.sl" streq or a n "pool.sl" streq or a n "slab.sl" streq or
+            a n is? ["mem.sl" | "hma.sl" | "blk.sl" | "sma.sl" | "arena.sl" | "pool.sl" | "slab.sl"]
         end
     end
 end
@@ -252,7 +253,7 @@ word __heap_own
         h p heap_depth
         let n in
             n for i in h p i heap_frame let q:HeapPlace in q.line@ q.std@ not and if i ret end end end
-            n for i in h p i heap_frame let q:HeapPlace in q.line@ if h q __heap_allocator? not else 0 end if i ret end end end
+            n for i in h p i heap_frame let q:HeapPlace in q.line@ and-if h q __heap_allocator? not end if i ret end end end
             -1
         end
     end
@@ -267,7 +268,7 @@ word __heap_read_paths
         let at end_ epoch in
             # (a record that ends after them, of a file that was cut or
             # changed: no more is read)
-            while at 64 + end_ <= if at 64 + h at 8 + __heap_cell 0xffffffff band 8 * + end_ <= else 0 end do
+            while at 64 + end_ <= and-if at 64 + h at 8 + __heap_cell 0xffffffff band 8 * + end_ <= end do
                 h at 16 + __heap_cell if
                     HeapPath.size halloc
                     let p:HeapPath in
@@ -328,11 +329,11 @@ word __heap_sum
                 end
                 let l:HeapLine in
                     p.kind@ 2 > if
-                        l.pieces@ p.times@ + l.pieces! l.piece_bytes@ p.bytes@ + l.piece_bytes!
+                        p.times@ l.pieces+! p.bytes@ l.piece_bytes+!
                     else
-                        l.times@ p.times@ + l.times! l.bytes@ p.bytes@ + l.bytes!
-                        l.blocks@ p.blocks@ + l.blocks! l.live@ p.live@ + l.live! l.peak@ p.peak@ + l.peak!
-                        l.grown@ p.grown@ + l.grown! l.grown_blocks@ p.grown_blocks@ + l.grown_blocks!
+                        p.times@ l.times+! p.bytes@ l.bytes+!
+                        p.blocks@ l.blocks+! p.live@ l.live+! p.peak@ l.peak+!
+                        p.grown@ l.grown+! p.grown_blocks@ l.grown_blocks+!
                     end
                 end
             end
@@ -370,7 +371,7 @@ word heap_open
             2drop h hfree "no heap profile " fa fn str_cat " (run a program built with --heap-profile first)" str_cat __heap_fail ret
         end
         h.len! h.data!
-        h.len@ 256 < if 1 else h 0 __heap_cell __HEAP_MAGIC != end if
+        h.len@ 256 < or-if h 0 __heap_cell __HEAP_MAGIC != end if
             h heap_free fa fn " is no heap profile (l2heap.out of a program built with --heap-profile)" str_cat __heap_fail ret
         end
         pa pn elf_open h.elf!
@@ -442,10 +443,10 @@ end
 word heap_since
     file_read
     let h:Heap a n ok in
-        ok if n 256 >= else 0 end if
+        ok and-if n 256 >= end and-if
             a @ __HEAP_MAGIC == a 24 + @ h heap_pid == and a 32 + @ h heap_started == and
-        else 0 end
-        if
+        end
+        and-if
             a 16 + @ n min
             let end_ in
                 h.paths@ da_len for i in
@@ -467,7 +468,7 @@ word heap_since
             end
             h __heap_sum
             1
-        else 0 end
+        end
         ok if a n str_free end
     end
 end
@@ -484,7 +485,7 @@ word __heap_say __heap_sb @ -rot strbuf_append __heap_sb! end
 
 #__heap_right [*, addr, len | width] -> [*]
 word __heap_right
-    let a n w in while w n > do " " __heap_say w 1 - w! end a n __heap_say end
+    let a n w in while w n > do " " __heap_say -1 w+! end a n __heap_say end
 end
 
 #__heap_right_free [*, own addr, len | width] -> [*]
@@ -520,7 +521,7 @@ end
 # FILE:LINE of the place, a file of the stdlib by its name alone.
 word __heap_where
     let h p:HeapPlace in
-        p if p.line@ else 0 end not if "(no line known)" ret end
+        p and-if p.line@ end not if "(no line known)" ret end
         h p heap_place_file p.std@ if path_base else __heap_short end
         ":" str_cat p.line@ int>str str_cat
     end
@@ -590,7 +591,7 @@ word __heap_lines_say
                             end
                             h l.place@ __heap_place_say
                         end
-                        shown 1 + shown!
+                        1 shown+!
                     end
                 end
             end
@@ -612,9 +613,9 @@ word __heap_paths_say
             h.paths@ da_len for i in
                 h.paths@ i da_get
                 let p:HeapPath in
-                    p __heap_path_key 0 > p.kind@ 3 < and if
+                    p __heap_path_key 0 > p.kind@ 3 < and and-if
                         wn if p.own@ 0 < if 0 else h h p p.own@ heap_frame __heap_where wa wn ends_with? end else 1 end
-                    else 0 end
+                    end
                     if
                         shown top < if
                             "\n" __heap_say
@@ -632,7 +633,7 @@ word __heap_paths_say
                                         k p.own@ == if "  > " else "    " end __heap_say
                                         h h p k heap_frame __heap_place_say
                                     end
-                                    k 1 + k!
+                                    1 k+!
                                 end
                             end
                             h p heap_path_ends match
@@ -641,7 +642,7 @@ word __heap_paths_say
                                 [_] =>
                             end
                         end
-                        shown 1 + shown!
+                        1 shown+!
                     end
                 end
             end
@@ -670,7 +671,7 @@ word __heap_pieces_say
                             l.piece_bytes@ heap_size 10 __heap_right l.pieces@ int>str 9 __heap_right
                             "  " __heap_say h l.place@ __heap_place_say
                         end
-                        shown 1 + shown!
+                        1 shown+!
                     end
                 end
             end
@@ -776,8 +777,8 @@ word l2heap_run
         while i args strlist_len < do
             args i strlist_get
             let t tn in
-                t tn "--top" streq t tn "--by" streq or t tn "--at" streq or t tn "--attach" streq or t tn "--every" streq or if
-                    i 1 + i!
+                t tn is? ["--top" | "--by" | "--at" | "--attach" | "--every"] if
+                    1 i+!
                     i args strlist_len >= if "l2prof: " t tn str_cat " needs a value" str_cat eputs 2 ret end
                     args i strlist_get
                     let va vn in
@@ -797,14 +798,14 @@ word l2heap_run
                 elif t tn "--leaks" streq if 1 leaks! 3 __heap_by!
                 elif t tn "--paths" streq if 1 paths!
                 elif t tn "--heap" streq if
-                elif t tn "-h" streq t tn "--help" streq or if __heap_usage puts 0 ret
+                elif t tn is? ["-h" | "--help"] if __heap_usage puts 0 ret
                 elif t tn "--" starts_with? if "l2prof: --heap has no option " t tn str_cat eputs 2 ret
                 else
                     npos 0 == if tn pn! t pa! else tn fn! t fa! end
-                    npos 1 + npos!
+                    1 npos+!
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         pid if
             begin

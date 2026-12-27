@@ -29,6 +29,8 @@ import ../libs/dbview_complete.sl
 import ../libs/dbview_edit.sl
 import ../libs/dbview_out.sl
 import ../libs/dbview_sql.sl
+import short_circuit.sl
+import is.sl
 
 enum View tables rows query changes end
 enum Mode normal ask sql card about help form sure end
@@ -325,9 +327,9 @@ word count-items
             app i item-at let it:Item in
                 it.count@ -1 == if
                     # (an index of all rows has as many as its table, which is before it)
-                    it.ix@ if it.ix@ SqIndex.partial@ not else 0 end if
+                    it.ix@ and-if it.ix@ SqIndex.partial@ not end if
                         i 1 - let k in
-                            while app k item-at Item.ix@ do k 1 - k! end
+                            while app k item-at Item.ix@ do -1 k+! end
                             app k item-at Item.count@ it.count!
                         end
                     else
@@ -646,7 +648,7 @@ word page-new
                 t sq_column_count for i in
                     t i sq_column_at let c:SqColumn in
                         table c.name@ dup 40 min 3 max TUI_COL_FIT
-                        c.affinity@ SqAffinity.integer == c.affinity@ SqAffinity.real == or c.affinity@ SqAffinity.numeric == or if TUI_COL_RIGHT bor end
+                        c.affinity@ is? [SqAffinity.integer | SqAffinity.real | SqAffinity.numeric] if TUI_COL_RIGHT bor end
                         tui_table_column
                     end
                 end
@@ -812,7 +814,7 @@ word do-work
             [_] =>
         end
         app.page@ let p:Page in
-            app.view@ View.rows == p 0 != and if p.broken@ strbuf_len 0 == else 0 end if
+            app.view@ View.rows == p 0 != and and-if p.broken@ strbuf_len 0 == end if
                 app p until page-fill not if 1 ret end
                 p.set@ DbvSet.open@ 0 == if
                     p.set@ DbvSet.first@ 0 < p.set@ dbv_count 0 > and if p.set@ until dbv_lead_step drop 1 ret end
@@ -837,7 +839,7 @@ word work
         catch let err in
             app err error-text str_copy let msg:str in
                 err busy-error? app.waits@ 20 < and if
-                    app.waits@ 1 + app.waits!
+                    1 app.waits+!
                     monotonic_ns 300000000 + app.wait_until!
                     app "another program writes to the file: waiting" say
                 else
@@ -1343,7 +1345,7 @@ word answer-sides
                 app answer-rows 100 min for row in
                     q row col dbq_value SqValue.kind@ let k:SqKind in
                         k SqKind.null != if
-                            k SqKind.int == k SqKind.real == or if
+                            k is? [SqKind.int | SqKind.real] if
                                 app.answer@ TuiTable.cols@ col da_get as TuiCol let c:TuiCol in c.flags@ TUI_COL_RIGHT bor c.flags! end
                             end
                             break
@@ -1420,7 +1422,7 @@ word answer-card
                 q.width@ for i in q i dbq_name nip width max 24 min width! end
                 q.width@ for i in
                     q row i dbq_value let v:SqValue in
-                        v.kind@ SqKind.text == v.kind@ SqKind.blob == or if
+                        v.kind@ is? [SqKind.text | SqKind.blob] if
                             app.text@ q i dbq_name v.kind@ v.v@ as ptr v.n@ CARD_MOST min v.n@ width card-part
                         else
                             40 strbuf_new v CELL_MOST dbq_text let sb in
@@ -1511,7 +1513,7 @@ end
 word past-add
     let app:App text:str in
         app.past@ strlist_len let n in
-            n if app.past@ n 1 - strlist_get text streq else 0 end not if
+            n and-if app.past@ n 1 - strlist_get text streq end not if
                 app.past@ text str_copy strlist_push app.past!
                 app.saves@ if
                     past-file let path:str in
@@ -1601,7 +1603,7 @@ word begin-sql
         app.past@ strlist_len app.past_at!
         app.line@ tui_input_text nip if ret end
         app.page@ if app.page@ Page.t@ else app.list@ tui_table_row let row in row 0 < if 0 as SqTable else app row item-at Item.t@ end end end let t:SqTable in
-            t if t.form@ SqForm.table == else 0 end if
+            t and-if t.form@ SqForm.table == end if
                 64 strbuf_new "SELECT * FROM " strbuf_append t.name@ dbq_sql_name let sb in
                     app.line@ sb strbuf_str tui_input_set
                     sb strbuf_free
@@ -2032,7 +2034,7 @@ word draw-title
             128 strbuf_new " " strbuf_append app.f@ DbvFile.path@ path_base strbuf_append "  " strbuf_append
             db.pages@ db.page_size@ * add-count " bytes, " strbuf_append
             0 let n in
-                app.items@ da_len for i in app i item-at Item.ix@ 0 == if n 1 + n! end end
+                app.items@ da_len for i in app i item-at Item.ix@ 0 == if 1 n+! end end
                 n strbuf_append_int n 1 == if " table" else " tables" end strbuf_append
             end
             db.wal@ if ", WAL" strbuf_append end
@@ -2282,7 +2284,7 @@ word draw-progress
                         app.running@ if
                             app.query@ let q:DbQuery in
                                 sb q.seen@ add-count " rows read" strbuf_append
-                                q.phase@ DbqPhase.sort == q.phase@ DbqPhase.grouped == or if ", sorting" strbuf_append end
+                                q.phase@ is? [DbqPhase.sort | DbqPhase.grouped] if ", sorting" strbuf_append end
                                 q.restarts@ if ", from the start again as the file changed" strbuf_append end
                                 "  (Esc stops)" strbuf_append sb!
                             end
@@ -2467,7 +2469,7 @@ word draw
                         app.list@ scr 2 0 h 3 - 0 max left tui_table_draw
                         left w < h 6 > and if
                             app.list@ tui_table_row let row in
-                                row 0 >= app.mode@ Mode.normal == app.mode@ Mode.ask == or and if
+                                row 0 >= app.mode@ is? [Mode.normal | Mode.ask] and if
                                     app.text@ tui_view_clear
                                     512 strbuf_new app row item-at about-item let sb in app.text@ sb strbuf_str 0 tui_view_add sb strbuf_free end
                                     app.text@ scr 2 left 2 + h 3 - w left - 2 - tui_view_draw
@@ -2628,7 +2630,7 @@ word key-col
                 [TUI_KEY_CLICK] =>
                     cols da_len for i in
                         cols i da_get as TuiCol let c:TuiCol in
-                            c.w@ tui_mouse_col c.x@ >= and if tui_mouse_col c.x@ c.w@ + 2 + < else 0 end if i ret end
+                            c.w@ tui_mouse_col c.x@ >= and and-if tui_mouse_col c.x@ c.w@ + 2 + < end if i ret end
                         end
                     end
                     col
@@ -2722,7 +2724,7 @@ word key-rows
             ['i'] => app show-about
             ['r'] =>
                 p.stale@ p.sort_col@ 0 >= and p.set@ DbvSet.list@ 0 != and if app p.sort_col@ p.sort_desc@ page-sort
-                else p.set@ DbvSet.at_end@ not p.broken@ strbuf_len 0 != and if p.broken@ strbuf_reset p.broken! else p page-reload end end
+                elif p.set@ DbvSet.at_end@ not p.broken@ strbuf_len 0 != and if p.broken@ strbuf_reset p.broken! else p page-reload end
             [_] =>
         end
     end
@@ -2773,7 +2775,7 @@ word key-answer
         app.answer@ let t:TuiTable in
             t 0 == if ret end
             t app.answer_col@ key key-col app.answer_col!
-            key TUI_KEY_LEFT == key TUI_KEY_RIGHT == or if ret end
+            key is? [TUI_KEY_LEFT | TUI_KEY_RIGHT] if ret end
             t key tui_table_key let did in
                 did 2 == key 'v' == or if app answer-card Mode.card app.mode! ret end
                 did if ret end
@@ -3095,7 +3097,7 @@ word start
             n 2 > if "one file and one table" wrong end
             ap "table" ap_flag? ap "csv" ap_flag? ap "json" ap_flag? ap "screen" ap_get nip nip let table csv json headless in
                 table csv + json + 1 > if "one of --table, --csv and --json" wrong end
-                table csv + json + if 1 else ap "query" ap_get nip nip end if
+                table csv + json + or-if ap "query" ap_get nip nip end if
                     headless if "--screen shows the viewer, --query and the formats print" wrong end
                     ap csv if DbqForm.csv elif json if DbqForm.json else DbqForm.table end print-asked ret
                 end

@@ -35,7 +35,7 @@ word called let x in x &x bump x + end end noinline
 # In a loop: changed each time round.
 word loop_locals
     0 let n acc in
-        n for acc n + acc! n 1 - n! end
+        n for n acc+! -1 n+! end
         acc
     end
 end noinline

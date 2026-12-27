@@ -61,8 +61,8 @@ word add-line
     let s:Station t in
       t s.min@ min s.min!
       t s.max@ max s.max!
-      s.sum@ t + s.sum!
-      s.count@ 1 + s.count!
+      t s.sum+!
+      1 s.count+!
     end
   end
 end

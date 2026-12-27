@@ -13,6 +13,7 @@ import ./fuzz_support.sl
 import rand.sl
 import diff.sl
 import ../../libs/l2rewrite.sl
+import short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  Patterns
@@ -281,9 +282,9 @@ word pattern-from
             let i in
                 t tn toks i ll_text toks i t tn plain? dup g_rng @ 3 rng_below 0 == and
                 let a n plain hole in
-                    nodes not plain and k 0 > and k 1 + at da_len < and if g_rng @ 6 rng_below 0 == else 0 end if
+                    nodes not plain and k 0 > and k 1 + at da_len < and and-if g_rng @ 6 rng_below 0 == end if
                         # (as many plain ones as follow, but the last)
-                        while k 2 + at da_len < if toks at k 1 + da_get t tn plain? else 0 end do k 1 + k! end
+                        while k 2 + at da_len < and-if toks at k 1 + da_get t tn plain? end do 1 k+! end
                         1 nodes!
                         sb "$$nodes" strbuf_append drop
                     elif hole if
@@ -297,7 +298,7 @@ word pattern-from
                     else sb a n strbuf_append drop end
                 end
             end
-            k 1 + k!
+            1 k+!
         end
         names strlist_free
         sb strbuf_detach
@@ -337,12 +338,12 @@ word from-code
                     flags i da_get if break end
                     at i da_push at!
                 end
-                i 1 + i!
+                1 i+!
             end
             at da_len count < if at da_free 0 ret end
             # (not from a name that is defined)
             at 0 da_get 1 -
-            while dup 0 > if toks over 4 ll_tok LK_COMMENT == else 0 end do 1 - end
+            while dup 0 > and-if toks over 4 ll_tok LK_COMMENT == end do 1 - end
             0 max
             let before in t tn toks before ll_text end
             "word macro struct cstruct cunion enum bits variant const global field cfield template" 2swap _ll_word_in? if at da_free 0 ret end
@@ -352,7 +353,7 @@ word from-code
                 toks at 0 da_get 0 ll_tok toks at da_last 1 ll_tok
                 let r:Lrw start end_ in
                     # (a file with a string that has no end)
-                    r.why@ if r.why@ r.whyn@ "closing quote is missing" ends_with? else 0 end if r lrw_free 0 ret end
+                    r.why@ and-if r.why@ r.whyn@ "closing quote is missing" ends_with? end if r lrw_free 0 ret end
                     r.why@ if r.why@ r.whyn@ a an p pn "%s: '%s': %s" sprintf fail-test end
                     r t tn lrw_may? not if a an p pn start "'%s' (%s, byte %d) is passed over" sprintf fail-test end
                     r t tn "" lrw_scan start end_ place-over? not if
@@ -384,7 +385,7 @@ test "a pattern made from code finds the place it came from"
                         toks t tn in-asm
                         let flags in
                             # (several of a file; fewer of a large one)
-                            100000000 tn 1 + / 1 max 30 min for i in p pn toks flags t tn from-code done + done! end
+                            100000000 tn 1 + / 1 max 30 min for i in p pn toks flags t tn from-code done+! end
                             flags da_free
                         end
                         toks da_free
@@ -434,7 +435,7 @@ test "a pattern replaced by itself changes nothing in the repository"
                     sources strlist_len for i in
                         sources i strlist_get file_read ignore
                         let t tn in
-                            r t tn "" lrw_scan da_len found + found!
+                            r t tn "" lrw_scan da_len found+!
                             lrw_outer if a an sources i strlist_get "'%s' replaced by itself changes %s" sprintf fail-test end
                             lrw_scan_free t tn str_free
                         end

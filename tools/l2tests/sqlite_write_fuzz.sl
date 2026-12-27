@@ -96,7 +96,7 @@ word row-values
                         update if 3 below else 6 below not end if vs @ sq_add_keep continue end
                         col "id" streq if
                             update not 4 below and if vs @ sq_add_keep continue end
-                            vs @ 9 below if 400 below 1 + else 1 40 below shl 2 below if neg end end sq_add_int
+                            vs @ 9 below if 400 below 1 + elif 1 40 below shl 2 below if neg end sq_add_int
                         elif col "b" streq table "u" streq and if vs @ 9 below if 1 5 below shl 3 + text-value else sq_add_null end
                         else vs @ size any-value end
                         some if names @ "," say literals @ "," say end

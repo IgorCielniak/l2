@@ -36,7 +36,7 @@ end
 word names
     match
         [1 | 2 | 3 low] => low 10 *
-        [* n] when n 2 % => n 1 + n! n
+        [* n] when n 2 % => 1 n+! n
         ['a'..'z' | 'A'..'Z' ch:int] => ch 32 bxor
         [_ other] => other
     end

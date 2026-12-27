@@ -46,7 +46,7 @@ word append_size
     let tenths unit in
         while tenths 10000 >= unit 3 < and do
             tenths 1000 / tenths!
-            unit 1 + unit!
+            1 unit+!
         end
         tenths 1 strbuf_append_fixed ' ' strbuf_append_char
         "kMGT" drop unit + 1 strbuf_append 'B' strbuf_append_char

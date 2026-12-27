@@ -72,7 +72,7 @@ word given
                 i argc >= if break end
                 i arg-at let one:str in
                     one "-" starts_with? not if break end
-                    i 1 + i!
+                    1 i+!
                     one "--" streq if break end
                     one match
                         ["-h" | "--help"] => 1 g.help! continue
@@ -82,7 +82,7 @@ word given
                     one "--" starts_with? if one '=' str_cut else one.ptr 2 one.ptr 2 + one.len 2 - one.len 2 > end let opt:str value:str has in
                         has not if
                             i argc >= if "a value is missing after " opt str_cat wrong end
-                            i arg-at value! i 1 + i!
+                            i arg-at value! 1 i+!
                         end
                         opt match
                             ["-L" | "--name"] => value g.name!
@@ -95,7 +95,7 @@ word given
                     end
                 end
             again
-            while i argc < do words i arg-at strlist_push words! i 1 + i! end
+            while i argc < do words i arg-at strlist_push words! 1 i+! end
             words
         end
     end
@@ -146,7 +146,7 @@ word run-headless
                 end
                 keys '\n' split_char let parts in
                     parts strlist_len for i in
-                        c_.s@ if c_ parts i strlist_get mux_input m.now@ 1000000000 + m.now! end
+                        c_.s@ if c_ parts i strlist_get mux_input 1000000000 m.now+! end
                         m mux_tick drop c_ mux_client_tick drop
                     end
                     parts strlist_free

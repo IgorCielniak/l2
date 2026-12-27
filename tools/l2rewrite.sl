@@ -13,6 +13,8 @@ import bufio.sl
 import ../libs/l2rewrite.sl
 import diff.sl
 import process.sl
+import short_circuit.sl
+import is.sl
 
 #usage [*] -> [*, addr | len]
 word usage
@@ -133,7 +135,7 @@ word show-colored
                 let c in
                     c '-' == if SGR_RED sgr elif c '+' == if SGR_GREEN sgr elif c '@' == if SGR_CYAN sgr end
                     l n write_buf
-                    c '-' == c '+' == or c '@' == or if SGR_RESET sgr end
+                    c is? ['-' | '+' | '@'] if SGR_RESET sgr end
                     cr
                 end
             end
@@ -147,7 +149,7 @@ end
 word line-around
     let a n pos in
         pos
-        while dup 0 > if a over 1 - + u8@ 10 != else 0 end do 1 - end
+        while dup 0 > and-if a over 1 - + u8@ 10 != end do 1 - end
         a pos + n pos - 10 index_of_byte
         dup 0 < if drop n else pos + end
     end
@@ -230,7 +232,7 @@ word ask-places
                 p pn t tn pl show-place
                 answer
                 let c in
-                    c 'n' == c 'q' == or if 1 pl.off! end
+                    c is? ['n' | 'q'] if 1 pl.off! end
                     c 'q' == if 1 g_quit! end
                     c 'a' == if 1 g_all! end
                 end
@@ -251,7 +253,7 @@ word search-file
             g_rule @ t tn o_in @ o_in_n @ lrw_scan
             let list in
                 list da_len 0 == if t tn str_free ret end
-                g_places @ list da_len + g_places!
+                list da_len g_places+!
                 o_find @ if
                     o_files @ if p pn puts else
                         list da_len for i in p pn t tn list i da_get show-found end
@@ -262,7 +264,7 @@ word search-file
                 lrw_outer
                 let n in
                     n 0 == if t tn str_free ret end
-                    g_kept @ n + g_kept!
+                    n g_kept+!
                     Change.size halloc
                     let c:Change in
                         p c.path! pn c.pathn! t c.old! tn c.oldn! n c.places! 0 c.effects!
@@ -282,7 +284,7 @@ word check-in
         files strlist_len for i in
             files i strlist_get file_read
             let t tn ok in
-                ok if t tn o_in @ o_in_n @ lrw_defines? else 0 end
+                ok and-if t tn o_in @ o_in_n @ lrw_defines? end
                 t tn str_free
                 if ret end
             end
@@ -326,7 +328,7 @@ word effects-of
                     ls strlist_len for i in
                         ls i strlist_get split_ws
                         let f in
-                            f strlist_len 4 >= if f 3 strlist_get w wn starts_with? else 0 end if
+                            f strlist_len 4 >= and-if f 3 strlist_get w wn starts_with? end if
                                 sl ls i strlist_get strlist_push sl!
                             end
                             f strlist_free
@@ -406,7 +408,7 @@ word check-rule
     let r:Lrw in
         r.pat@ sample r.rep@ sample
         let a an b bn in
-            an 0 == r.rep@ da_len if bn 0 == else 0 end or if ret end
+            an 0 == r.rep@ da_len and-if bn 0 == end or if ret end
             "TMPDIR" getenv not if 2drop "/tmp" end "l2rewrite-" path_join getpid as int int>str str_cat ".sl" str_cat
             let p pn in
                 p pn a an b bn "import stdlib.sl\nword before %s\nend\nword after %s\nend\nword main end\n" sprintf
@@ -547,21 +549,21 @@ word read-options
     strlist_new 1 0
     let names i rest in
         while i argc < do
-            i arg i 1 + i!
+            i arg 1 i+!
             let a n in
                 a n 32 index_of_byte 0 >= n 0 == or n 1 == or rest or if names a n strlist_push names! continue end
                 a n "--" streq if 1 rest! continue end
-                a n "-h" streq a n "--help" streq or if usage puts 0 exit end
+                a n is? ["-h" | "--help"] if usage puts 0 exit end
                 a n "--find" streq if 1 o_find! continue end
                 a n "--write" streq if 1 o_write! continue end
                 a n "-i" streq if 1 o_ask! 1 o_write! continue end
                 a n "--files" streq if 1 o_files! continue end
                 a n "--check" streq if 1 o_check! continue end
-                a n "--in" streq a n "--compiler" streq or a n "--opener" streq or if
+                a n is? ["--in" | "--compiler" | "--opener"] if
                     i argc >= if a n "%s needs an argument" sprintf give-up end
                     i arg a n "--in" streq if o_in_n! o_in! elif a n "--opener" streq if lrw_opener
                     else o_compiler_n! o_compiler! end
-                    i 1 + i! continue
+                    1 i+! continue
                 end
                 a u8@ '-' == a 1 + u8@ dup '-' == swap is_alpha? or and if
                     a n o_find @ if "find" else "rewrite" end

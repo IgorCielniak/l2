@@ -59,7 +59,7 @@ word loops
     # (read again after each write through the address)
     0 0 let n seen in
         &n let p in
-            while n 5 < do p p @ 1 + ! seen n + seen! end
+            while n 5 < do p p @ 1 + ! n seen+! end
         end
         seen puti cr
     end

@@ -390,14 +390,14 @@ word rela>rel
                                                 elif 4 == if d off + add u32! end
                                                 e j 16 * + dup off ! 8 + info !
                                             end
-                                            j 1 + j!
+                                            1 j+!
                                         end
                                     end
                                     h 4 + 9 u32! h 32 + cnt 16 * ! h 56 + 16 !
                                 end
                             end
                         end
-                        k 1 + k!
+                        1 k+!
                     end
                 end
             end

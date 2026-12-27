@@ -34,6 +34,8 @@ import linux.sl
 import net.sl
 import time.sl
 import fs.sl
+import short_circuit.sl
+import is.sl
 
 const DNS_A 1
 const DNS_NS 2
@@ -72,14 +74,14 @@ const DNS_E_NAME -1007
 # the root.
 word __dns_encode_name
     let p s n in
-        n 0 > if s n + 1 - u8@ 46 == if n 1 - n! end end
+        n 0 > if s n + 1 - u8@ 46 == if -1 n+! end end
         p 0 1
         let q i ok in
             # what is left must not end with a dot ("a.." or "..")
             n 0 > if s n + 1 - u8@ 46 == if 0 ok! end end
             while ok i n < and do
                 i
-                while dup n < if dup s + u8@ 46 != else 0 end do 1 + end
+                while dup n < and-if dup s + u8@ 46 != end do 1 + end
                 let j in
                     # (a label of 1 to 63 bytes, the name 255 bytes at most
                     # with it and the root's: checked before writing)
@@ -87,7 +89,7 @@ word __dns_encode_name
                     or q j i - + 2 + p - 255 > or if 0 ok! else
                         q j i - u8!
                         q 1 + s i + j i - memcpy 2drop
-                        q j i - 1 + + q!
+                        j i - 1 + q+!
                         j 1 + i!
                     end
                 end
@@ -155,7 +157,7 @@ end
 word dns_name_read
     0 -1 0 4 pick
     let m n pos out olen next err limit_ in
-        while err 0 == if pos 0 >= else 0 end do
+        while err 0 == and-if pos 0 >= end do
             pos n >= if 1 err! else
                 m pos + u8@
                 dup 0 == if
@@ -174,10 +176,10 @@ word dns_name_read
                 dup 192 band 0 != if drop 1 err! else
                     let l in
                         pos 1 + l + n > olen l + 254 > or if 1 err! else
-                            olen 0 > if out olen + 46 u8! olen 1 + olen! end
+                            olen 0 > if out olen + 46 u8! 1 olen+! end
                             out olen + m pos + 1 + l memcpy 2drop
-                            olen l + olen!
-                            pos l + 1 + pos!
+                            l olen+!
+                            l 1 + pos+!
                         end
                     end
                 end end end
@@ -195,7 +197,7 @@ end
 
 #__dns_lower [* | byte:byte] -> [* | byte:byte]
 # An ASCII capital as its small letter.
-word __dns_lower dup 65 >= over 90 <= and if 32 + end end
+word __dns_lower dup is? [65..90] if 32 + end end
 
 #__dns_name_eq [*, a:ptr, alen:int, b:ptr | blen:int] -> [* | flag:flag]
 # Whether the names at a and b are the same, without regard to case.
@@ -206,7 +208,7 @@ word __dns_name_eq
             let ok i in
                 while ok i an < and do
                     a i + u8@ __dns_lower b i + u8@ __dns_lower != if 0 ok! end
-                    i 1 + i!
+                    1 i+!
                 end
                 ok
             end
@@ -266,7 +268,7 @@ word __dns_scan
                                             size 0 > if
                                                 out cnt size * + m p + 10 + size memcpy 2drop
                                             end
-                                            cnt 1 + cnt!
+                                            1 cnt+!
                                         else
                                             # (a CNAME for the name: its target is the name now)
                                             t DNS_CNAME == c 1 == and mine and qtype DNS_CNAME != and if
@@ -315,7 +317,7 @@ end
 
 #__dns_blank? [* | byte:byte] -> [* | flag:flag]
 # Space, tab or carriage return.
-word __dns_blank? dup 32 == over 9 == or swap 13 == or end
+word __dns_blank? is? [32 | 9 | 13] end
 
 #dns_server_parse [*, text_addr:ptr, text_len:int | sa:ptr] -> [* | found:flag]
 # Reads the first usable "nameserver ADDRESS" line of resolv.conf text
@@ -325,20 +327,20 @@ word dns_server_parse
     0 0
     let s n sa i found in
         while found 0 == i n < and do
-            while i n < if s i + u8@ __dns_blank? else 0 end do i 1 + i! end
+            while i n < and-if s i + u8@ __dns_blank? end do 1 i+! end
             i
-            while dup n < if dup s + u8@ 10 != else 0 end do 1 + end
+            while dup n < and-if dup s + u8@ 10 != end do 1 + end
             let e in
                 e i - 10 > if
                     s i + "nameserver" memeq
                     s i + 10 + u8@ __dns_blank? and if
                         i 10 +
-                        while dup e < if dup s + u8@ __dns_blank? else 0 end do 1 + end
+                        while dup e < and-if dup s + u8@ __dns_blank? end do 1 + end
                         dup
                         while
-                            dup e < if
+                            dup e < and-if
                                 dup s + u8@ dup __dns_blank? swap 37 == or 0 ==
-                            else 0 end
+                            end
                         do 1 + end
                         let ts te in
                             sa s ts + te ts - DNS_PORT sockaddr_ip! if 1 found! end
@@ -538,8 +540,8 @@ must-use
 # is blank (blank 0); e when there is none.
 word __dns_skip
     let s i e blank in
-        while i e < if s i + u8@ __dns_blank? blank == else 0 end do
-            i 1 + i!
+        while i e < and-if s i + u8@ __dns_blank? blank == end do
+            1 i+!
         end
         i
     end
@@ -582,15 +584,13 @@ word __dns_hosts_line
                     k2 j!
                 end
             end
-            found ip1 ip0 > and if
+            found ip1 ip0 > and and-if
                 qtype DNS_A == if
                     s ip0 + ip1 ip0 - ipv4_parse
                     if dest swap __dns_put_ip4 1 else drop 0 end
                 else
-                    qtype DNS_AAAA == if s ip0 + ip1 ip0 - dest ipv6_parse else 0 end
+                    qtype DNS_AAAA == and-if s ip0 + ip1 ip0 - dest ipv6_parse end
                 end
-            else
-                0
             end
         end
     end
@@ -613,7 +613,7 @@ word dns_hosts_find
                     s i le na nl qtype
                     out cnt qtype DNS_AAAA == if 16 else 4 end * +
                     __dns_hosts_line
-                    cnt + cnt!
+                    cnt+!
                 end
                 e 1 + i!
             end
@@ -660,7 +660,7 @@ end
 word dns_resolve_sa
     let na nl port sa in
         sa na nl port sockaddr_ip! if 1 else
-        nl 9 == if na "localhost" memeq else 0 end if
+        nl 9 == and-if na "localhost" memeq end if
             sa "127.0.0.1" port sockaddr_ip! drop 1
         else
             16 alloc

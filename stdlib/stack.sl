@@ -38,6 +38,7 @@
 
 import stdlib.sl
 import gvars.sl
+import short_circuit.sl
 
 #__st-fail [*, message | token] -> [*]
 # An error at the token.
@@ -81,13 +82,13 @@ word __st-parts
     let tok in
         tok token-lexeme ":" string-split "" let parts file in
             # (FILE is the file's name, ALIAS. before it and ~2, ~3 after it)
-            parts list-length 1 > if
+            parts list-length 1 > and-if
                 parts 0 list-get "~" string-split 0 list-get tok token-origin source-origin-path "/" string-split list-last string-ends-with?
-            else 0 end if
+            end if
                 parts 0 list-get ":" string-append file! parts 1 parts list-length list-slice parts!
             end
             file
-            parts list-length 2 > if nil else parts 0 list-get dup __st-name? not if drop nil end end
+            parts list-length 2 > if nil elif parts 0 list-get dup __st-name? not if drop nil end
             parts list-length 1 > if parts 1 list-get else nil end
         end
     end
@@ -177,7 +178,7 @@ word __st-number
                     ps 0 list-get "const" string-equal? steps 32 < and not if break end
                     ps list-last string-strip s!
                 end
-                steps 1 + steps!
+                1 steps+!
             again
         end
         nil "a stack's size is a number of cells or a const, not '" tok token-lexeme "'" __st-join tok __st-fail

@@ -22,7 +22,7 @@ word reader
         read_end await_readable
         dup read_end swap 4096 async_read
         dup 0 <= if drop 4096 free ret end
-        received @ + received!
+        received+!
     again
 end
 

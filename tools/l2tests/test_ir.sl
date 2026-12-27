@@ -39,6 +39,7 @@
 # remainder), which run at once.
 
 import ./fuzz_support.sl
+import short_circuit.sl
 
 #consts [*] -> [*, addr | len]
 # Python's CONSTANTS, as words.
@@ -89,13 +90,13 @@ word ir-block
                     let r in
                         r 0.15 f< if
                             # a call through a word's address (its effect not known to the SSA form)
-                            sb part "&dsub call" +s drop d -1 + d!
+                            sb part "&dsub call" +s drop -1 d+!
                         elif r 0.3 f< if
                             # pick at a depth the SSA form does not know
-                            sb part "zero @ " +s d 6 min g-below +n " + pick" +s drop d 1 + d!
+                            sb part "zero @ " +s d 6 min g-below +n " + pick" +s drop 1 d+!
                         elif r 0.42 f< if
                             # a variadic C function: the length snprintf would write
-                            sb part "0 0 \"%ld:%ld\" drop 4 pick 4 pick 2 snprintf nip nip" +s drop d -1 + d!
+                            sb part "0 0 \"%ld:%ld\" drop 4 pick 4 pick 2 snprintf nip nip" +s drop -1 d+!
                         elif r 0.56 f< if
                             # a shift by a count not known
                             sb part "over 63 band " +s "shl shr sar" g-pick +s drop
@@ -105,13 +106,13 @@ word ir-block
                             let n in
                                 sb part "0 " +s n +n " for r@ 3 * end" +s n for " +" +s end drop
                             end
-                            d 1 + d!
+                            1 d+!
                         elif r 0.78 f< if
                             # a word ending in a jump to another
-                            sb part "tj" +s drop d -1 + d!
+                            sb part "tj" +s drop -1 d+!
                         elif r 0.9 f< if
                             # rpick at a depth not known
-                            sb part ">r >r zero @ 1 + rpick r> r>" +s drop d 1 + d!
+                            sb part ">r >r zero @ 1 + rpick r> r>" +s drop 1 d+!
                         else
                             # a word leaving a cell on the return stack, one taking it back
                             sb part consts8 g-pick +s " rl rt +" +s drop
@@ -140,11 +141,11 @@ word ir-block
             while d depth > do
                 # (two cells for the binary words: none below the block's own)
                 sb part d 2 >= if "+ bxor drop nip -" g-pick else "drop" end +s drop
-                d -1 + d!
+                -1 d+!
             end
             while d depth < do
                 sb part "42" +s drop
-                d 1 + d!
+                1 d+!
             end
             sb strbuf_detach
         end
@@ -159,9 +160,9 @@ word ir-step
         g-rnd
         let c in
             c 0.16 f< d 1 < or if
-                sb part consts g-pick +s drop d 1 + d!
+                sb part consts g-pick +s drop 1 d+!
             elif c 0.34 f< d 2 >= and if
-                sb part "+ - * band bor bxor == != < > <= >= min max" g-pick +s drop d -1 + d!
+                sb part "+ - * band bor bxor == != < > <= >= min max" g-pick +s drop -1 d+!
             elif c 0.40 f< if
                 sb part "neg bnot inc dec not abs" g-pick +s drop
             elif c 0.44 f< d 1 >= and if
@@ -173,7 +174,7 @@ word ir-step
                     sb part k kn "-1" streq if "1 sar " +s end k kn +s " " +s "/ %" g-pick +s drop
                 end
             elif c 0.52 f< d 1 >= and if
-                sb part d 6 min g-below +n " pick" +s drop d 1 + d!
+                sb part d 6 min g-below +n " pick" +s drop 1 d+!
             elif c 0.64 f< if
                 sb d +shuffle d! drop
             elif c 0.72 f< cells 0 != and if
@@ -200,7 +201,7 @@ word ir-step
                 sb part "rec trec clob clob cab labs" g-pick +s drop
             elif c 0.835 f< d 1 >= and if
                 # :asm put in place that keeps to its cells: one value in, two out
-                sb part "cdup2" +s drop d 1 + d!
+                sb part "cdup2" +s drop 1 d+!
             elif c 0.85 f< nest 2 < and d 1 >= and if
                 sb ir-div drop
             elif c 0.87 f< nest 2 < and d 1 >= and if
@@ -215,7 +216,7 @@ word ir-step
                         end
                     end
                 end
-                d -1 + d!
+                -1 d+!
             elif c 0.91 f< nest 2 < and d 1 >= and if
                 d 1 6 g-int nest 1 + cells helpers ir-block
                 let b bn in
@@ -226,21 +227,21 @@ word ir-step
             else
                 d 1 >= nest 2 < and
                 let ok in
-                    ok if 0.12 g-chance else 0 end
+                    ok and-if 0.12 g-chance end
                     if
                         sb d ir-closed drop
                     else
-                        ok if 0.4 g-chance else 0 end
+                        ok and-if 0.4 g-chance end
                         if
                             sb d nest cells helpers ir-nested drop
                         else
-                            ok if 0.5 g-chance else 0 end
+                            ok and-if 0.5 g-chance end
                             if
                                 sb ir-flags drop
                             else
                                 ok if
                                     sb d nest cells helpers ir-match drop
-                                    d -1 + d!
+                                    -1 d+!
                                 end
                             end
                         end
@@ -260,7 +261,7 @@ word ir-local
         cells g-below g-rnd
         let cell r in
             r 0.4 f< if
-                sb part "v" +s cell +n drop d 1 + d!
+                sb part "v" +s cell +n drop 1 d+!
             elif r 0.6 f< d 1 >= and nest 2 < and if
                 # a local's address kept on the stack across a test or a loop
                 0.5 g-chance if
@@ -276,9 +277,9 @@ word ir-local
                 else
                     sb part "&v" +s cell +n " " +s consts8 g-pick +s " u8! v" +s cell +n drop
                 end
-                d 1 + d!
+                1 d+!
             elif d 1 >= if
-                sb part "v" +s cell +n "!" +s drop d -1 + d!
+                sb part "v" +s cell +n "!" +s drop -1 d+!
             end
         end
         sb d
@@ -317,7 +318,7 @@ word ir-mem
                         end
                     end
                 end
-                d 1 + d!
+                1 d+!
             elif r 0.68 f< d 1 >= and if
                 # a for loop walking the block's cells (or bytes) by its count: summed, or written
                 0 8 g-int
@@ -344,7 +345,7 @@ word ir-mem
                     else
                         sb part "mem @ " +s 64 g-below +n " + u8@" +s drop
                     end
-                    d 1 + d!
+                    1 d+!
                 else
                     sb part "7 band 8 * mem @ + @" +s drop
                 end
@@ -355,11 +356,11 @@ word ir-mem
                     else
                         sb part "mem @ " +s 64 g-below +n " + swap u8!" +s drop
                     end
-                    d -1 + d!
+                    -1 d+!
                 else
                     d 2 >= if
                         sb part "7 band 8 * mem @ + swap !" +s drop
-                        d -2 + d!
+                        -2 d+!
                     end
                 end
             end
@@ -381,20 +382,20 @@ word ir-helper
                 # calls of pure words with the same arguments, in a line and
                 # in loops (made each round, in some rounds, after a store)
                 sb part "2dup pl >r pl r> bxor 5 +,2dup pl >r pl r> 3 * +,2dup pm - >r pm + r> -,0 4 for 2 pick 2 pick pl + end + bxor,0 5 for r@ 2 == if 2 pick 2 pick pl + end end + bxor,0 3 for 2 pick 2 pick pm - + r@ buf swap ! end + bxor,0 zero @ 2 + for 1 pick 7 pl r@ + + end + bxor,0 3 for 2 pick 2 pick pl 2 for 3 pick 3 pick pl + end + end + bxor"
-                44 g-pick-by +s drop d -1 + d!
+                44 g-pick-by +s drop -1 d+!
             elif 0.3 g-chance if
                 # :asm put in place that keeps to its cells: two values in, one out
-                sb part "csub" +s drop d -1 + d!
+                sb part "csub" +s drop -1 d+!
             elif 0.3 g-chance if
                 # :asm put in place on registers: its arguments loaded first, its results written last
                 g-rnd
                 let r in
                     r 0.4 f< d 3 >= and if
-                        sb part "rmix" +s drop d -1 + d!
+                        sb part "rmix" +s drop -1 d+!
                     elif r 0.8 f< if
                         sb part "rret" +s drop
                     else
-                        sb part "rnone" +s drop d -2 + d!
+                        sb part "rnone" +s drop -2 d+!
                     end
                 end
             else
@@ -403,7 +404,7 @@ word ir-helper
                 else
                     sb part "h" +s pk +n drop
                 end
-                d -1 + d!
+                -1 d+!
             end
         end
         sb d
@@ -862,7 +863,7 @@ test-each "random words print the same at -O3 as unoptimized" ( 0 ) ( 1 ) ( 2 ) 
                             nm nmn ".sl" str_cat t tn write-scratch 2drop
                             nm nmn ".sl" str_cat nm nmn "_plain" str_cat "--no-peephole" ir-build drop
                             nm nmn ".sl" str_cat nm nmn "_o3" str_cat "-O3 --ir-report" ir-build
-                            compiled + compiled! taken 1 + taken!
+                            compiled+! 1 taken+!
                             let pl pln fa fan in
                                 pl pln fa fan streq not pl pln bad-run? or if
                                     fa fan pl pln

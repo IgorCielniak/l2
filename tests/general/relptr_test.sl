@@ -130,12 +130,12 @@ word reach
     0 let n:Node deep sum in
         n not deep 0 == or if 0 ret end
         n.id@ n.left@ deep 1 - reach + n.right@ deep 1 - reach + sum!
-        n.far@ dup if Late.back@ deep 1 - reach end sum + sum!
-        3 for i in i n.kids@[] deep 1 - reach sum + sum! end
-        n.label.text@ for i in dup i + u8@ sum + sum! end drop
-        n.items@ for i in dup i Item.[] Item.a@ sum + sum! end drop
-        n.labels@ for i in dup i Label.[] Label.text@ for i in dup i + u8@ sum + sum! end drop end drop
-        n.one@ dup if u16@ end sum + sum!
+        n.far@ dup if Late.back@ deep 1 - reach end sum+!
+        3 for i in i n.kids@[] deep 1 - reach sum+! end
+        n.label.text@ for i in dup i + u8@ sum+! end drop
+        n.items@ for i in dup i Item.[] Item.a@ sum+! end drop
+        n.labels@ for i in dup i Label.[] Label.text@ for i in dup i + u8@ sum+! end drop end drop
+        n.one@ dup if u16@ end sum+!
         sum
     end
 end
@@ -154,9 +154,9 @@ word damaged
                         at a n memcpy 2drop
                         3 random 1 + for at n 64 - random 64 + + 3 random if 256 random else 0 end u8! end
                         at n 3 Node.at let m in
-                            m 0 < if bad 1 + bad!
-                            elif m Node.verify if good 1 + good! m Node.root 4 reach drop
-                            else bad 1 + bad! end
+                            m 0 < if 1 bad+!
+                            elif m Node.verify if 1 good+! m Node.root 4 reach drop
+                            else 1 bad+! end
                         end
                     end
                     # (both happen, and often)

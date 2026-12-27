@@ -15,6 +15,7 @@
 # reads.  A program without %v has only the calls' records.
 
 # A call with a literal format.
+import short_circuit.sl
 struct FormatCall
     field at ptr            # its token
     field lit ptr           # the literal's
@@ -51,7 +52,7 @@ inline word fv-rec FormatCall.size * fv-tab @ + as FormatCall end
 # Past the flags and digits at i.
 word fv-after
     let a n i in
-        while i n < if a i + u8@ match [48..57 | '-' | '+' | ' ' | '#'] => 1 [_] => 0 end else 0 end do i 1 + i! end
+        while i n < and-if a i + u8@ match [48..57 | '-' | '+' | ' ' | '#'] => 1 [_] => 0 end end do 1 i+! end
         i
     end
 end
@@ -62,12 +63,12 @@ end
 word fv-next
     0 let a n i stars in
         a n i fv-after i!
-        i n < if a i + u8@ '*' == else 0 end if i 1 + i! stars 1 + stars! end
-        i n < if a i + u8@ '.' == else 0 end if
-            i 1 + i!
-            i n < if a i + u8@ '*' == else 0 end if i 1 + i! stars 1 + stars! else a n i fv-after i! end
+        i n < and-if a i + u8@ '*' == end if 1 i+! 1 stars+! end
+        i n < and-if a i + u8@ '.' == end if
+            1 i+!
+            i n < and-if a i + u8@ '*' == end if 1 i+! 1 stars+! else a n i fv-after i! end
         end
-        while i n < if a i + u8@ match ['h' | 'l' | 'L' | 'q' | 'j' | 'z' | 't'] => 1 [_] => 0 end else 0 end do i 1 + i! end
+        while i n < and-if a i + u8@ match ['h' | 'l' | 'L' | 'q' | 'j' | 'z' | 't'] => 1 [_] => 0 end end do 1 i+! end
         stars i i 1 + n min
     end
 end
@@ -94,21 +95,21 @@ word fv-scan
                 let stars at next in
                     stars for
                         to if to count + '*' u8! end
-                        count 1 + count! cells 1 + cells!
+                        1 count+! 1 cells+!
                     end
                     at n < if a at + u8@ else 0 end
                     let letter in
                         letter fv-takes dup if
                             to if to count + letter u8! end
-                            count 1 + count!
-                            letter 'v' == if shown 1 + shown! end
+                            1 count+!
+                            letter 'v' == if 1 shown+! end
                         end
-                        cells + cells!
+                        cells+!
                     end
                     next i!
                 end
             else
-                i 1 + i!
+                1 i+!
             end
         end
         cells shown count
@@ -126,7 +127,7 @@ word fv-literal? fv-litc @ 1 + tok-count @ == fv-lit @ 0 != and end
 word fv-find
     fv-n @ let i in
         while i do
-            i 1 - i!
+            -1 i+!
             i fv-rec FormatCall.at@ tok @ == if i fv-rec ret end
         end
         0
@@ -219,7 +220,7 @@ global fv-hint          # the record fv-op found last
 # Record i is of the call at the log's byte pos, in the entry's definition.
 word fv-is?
     let i e pos in
-        i fv-n @ < if i fv-rec let r:FormatCall in r.own@ e == r.pos@ pos == and end else 0 end
+        i fv-n @ < and-if i fv-rec let r:FormatCall in r.own@ e == r.pos@ pos == and end end
     end
 end
 
@@ -249,10 +250,10 @@ word fv-effect
         r.cells@ 0
         let takes st in
             fx-inn @ 1 + for i in
-                i fx-inn @ == if 1 else fx-ina @ i + u8@ dup ',' == swap '|' == or end if
+                i fx-inn @ == or-if fx-ina @ i + u8@ dup ',' == swap '|' == or end if
                     fx-ina @ st + i st - fx-trim
                     let a n in
-                        n 0 == a n "*" s= or a n "..." has-text? or not if a n kd-item-cells takes + takes! end
+                        n 0 == a n "*" s= or a n "..." has-text? or not if a n kd-item-cells takes+! end
                     end
                     i 1 + st!
                 end
@@ -286,23 +287,23 @@ end
 word fv-see
     swap fv-rec
     let d r:FormatCall in
-        d 2 - d!
+        -2 d+!
         r.count@
         let k in
             while k do
-                k 1 - k!
+                -1 k+!
                 r.args@ k + u8@
                 let c in
                     c 's' == if
-                        d 2 - d!
+                        -2 d+!
                     elif c 'v' != if
-                        d 1 - d!
+                        -1 d+!
                     else
                         d 1 - kw@
                         let v in
                             v kc-id
                             let id in
-                                id if id kd-form 6 == else 0 end if
+                                id and-if id kd-form 6 == end if
                                     # (its last cell on top: the whole value, else a cell of one)
                                     v 16 shr 255 band 1 + id kd-cells != if v kc-part-id id! end
                                 elif v KC-CELL band if
@@ -365,7 +366,7 @@ word fv-follow
         fv-n @ fv-done @ - for i in
             fv-done @ i + fv-rec
             let r:FormatCall in
-                r.shown@ if r.own@ fv-dead? not else 0 end if
+                r.shown@ and-if r.own@ fv-dead? not end if
                     r.own@ Entry.name@ r.own@ Entry.name_len@ fx-effect-of 2drop 2drop
                 end
             end
@@ -423,7 +424,7 @@ word fv-helper
         nwords @ for i in
             dict i Entry.[]
             let e:Entry in
-                e.name_len@ n > if e.name@ e.name_len@ + n - n a n s= if e.name@ e.name_len@ n - 1 - + u8@ '.' == else 0 end else 0 end if
+                e.name_len@ n > and-if e.name@ e.name_len@ + n - n a n s= and-if e.name@ e.name_len@ n - 1 - + u8@ '.' == end end if
                     e.name@ e.name_len@ ct-str ret
                 end
             end
@@ -504,14 +505,14 @@ word fv-place
                     a n i 1 + fv-next
                     let stars at next in
                         k stars - k!
-                        at n < if a at + u8@ fv-takes else 0 end if
+                        at n < and-if a at + u8@ fv-takes end if
                             k 0 <= if a i + 1 + a at + ret end
-                            k 1 - k!
+                            -1 k+!
                         end
                         next i!
                     end
                 else
-                    i 1 + i!
+                    1 i+!
                 end
             end
             a dup
@@ -600,7 +601,7 @@ word fv-make
                         let letter w in
                             letter 0 == if k id fv-tell 1 bad! end
                             # (a float with a precision: its digits)
-                            w id 0 > and if id kc-root K-FLOAT == else 0 end if
+                            w id 0 > and and-if id kc-root K-FLOAT == end if
                                 r k fv-place over - "." has-text? if 'f' letter! 0 w! end
                             end
                             r.args@ k + letter u8!
@@ -648,7 +649,7 @@ word fv-shuffle
         let c in
             r.count@ for k in
                 r.args@ k + u8@ dup '*' == if drop 1 else fv-takes end
-                for " x" tb-append c tb-dec c 1 + c! end
+                for " x" tb-append c tb-dec 1 c+! end
                 r.args@ k + u8@ 'v' == if " &" tb-append r.kinds@ k 8 * + @ str-text tb-append end
             end
         end

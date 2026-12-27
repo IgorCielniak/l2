@@ -24,6 +24,7 @@ import str.sl
 import fs.sl
 import process.sl
 import time.sl
+import is.sl
 
 global t_root      # the repository (the directory above bin/), a string
 global t_root_n
@@ -166,19 +167,19 @@ word parse-args
         while i argc < do
             i arg
             let aa an in
-                aa an "-h" streq aa an "--help" streq or if usage 0 exit end
+                aa an is? ["-h" | "--help"] if usage 0 exit end
                 aa an "--no-build" streq if
                     0 t_build!
                 elif aa an "--target" streq if
                     i 1 + argc >= if "test: --target takes a value" eputs 2 exit end
-                    i 1 + i! i arg set-target
+                    1 i+! i arg set-target
                 elif aa an "--target=" starts_with? if
                     aa 9 + an 9 - set-target
                 else
                     t_pass @ aa an strlist_push t_pass!
                 end
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end

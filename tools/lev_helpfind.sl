@@ -17,6 +17,8 @@
 import stdlib.sl
 import ../libs/search.sl
 import ../libs/tui.sl
+import short_circuit.sl
+import is.sl
 
 const HELP_SAME "copy yank duplicate
 paste put
@@ -597,7 +599,7 @@ global g_hf_same                # the groups that scripts added (a strlist)
 # The spaces the line starts with.
 word hf-spaces
     let a n in
-        0 while dup n < if a over + u8@ 32 == else 0 end do 1 + end
+        0 while dup n < and-if a over + u8@ 32 == end do 1 + end
     end
 end
 
@@ -611,11 +613,11 @@ word hf-gap
             # (help-row's: the description at HELP_COL)
             0 0 let k col in
                 while k n < col HELP_COL < and do
-                    k a n k utf8-len-at + k! col 1 + col!
+                    a n k utf8-len-at k+! 1 col+!
                 end
                 i 2 == col HELP_COL == and k n < and k 2 > and if
                     a k + u8@ 32 != a k + 1 - u8@ 32 == and a k + 2 - u8@ 32 == and if
-                        k while dup i > if a over + 1 - u8@ 32 == else 0 end do 1 - end k ret
+                        k while dup i > and-if a over + 1 - u8@ 32 == end do 1 - end k ret
                     end
                 end
             end
@@ -632,7 +634,7 @@ end
 # The first byte from pos on that is no space.
 word hf-after
     let a n i in
-        while i n < if a i + u8@ 32 == else 0 end do i 1 + i! end
+        while i n < and-if a i + u8@ 32 == end do 1 i+! end
         i
     end
 end
@@ -644,7 +646,7 @@ word hf-names
     let sb r la ln in
         sb la ln strbuf_append 32 strbuf_append_char drop
         # (a command's row: the names doc-cmd has for it)
-        ln 1 > if la u8@ 58 == else 0 end if
+        ln 1 > and-if la u8@ 58 == end if
             g_cmddocs @ da_len for i in
                 g_cmddocs @ i da_get let c in
                     c 16 + @ c 24 + @ la ln streq if
@@ -675,16 +677,16 @@ end
 word hf-called-key
     let sb r la ln in
         la ln 32 index_of_byte let k in k 0 >= if k ln! end end
-        ln 1 > la ln "," ends_with? and if ln 1 - ln! end
+        ln 1 > la ln "," ends_with? and if -1 ln+! end
         r @ r 8 + @ "options" streq if
             la ln 61 index_of_byte let k in k 0 >= if k ln! end end
-            la ln "no" starts_with? if la 2 + la! ln 2 - ln! end
+            la ln "no" starts_with? if 2 la+! -2 ln+! end
             sb ": " strbuf_append la ln opt-id dup if opt-short strbuf_append else drop end ret
         end
-        ln 1 > if la u8@ 58 == else 0 end if
+        ln 1 > and-if la u8@ 58 == end if
             # (`:w` of `:w [FILE]` and `:sav` of `:sav[!] FILE`)
             la 1 + ln 1 - 91 index_of_byte let k in k 0 > if k 1 + ln! end end
-            la ln "[!]" ends_with? if ln 3 - ln! end
+            la ln "[!]" ends_with? if -3 ln+! end
             sb ": " strbuf_append la ln strbuf_append ret
         end
         sb r @ r 8 + @ strbuf_append 32 strbuf_append_char la ln strbuf_append
@@ -737,7 +739,7 @@ word hf-called-read
                         g_hf_called @ a i + u i u + 1 + smap_set g_hf_called!
                     end
                 end
-                i k + 1 + i!
+                k 1 + i+!
             end
         end
     end
@@ -851,13 +853,13 @@ word hf-page
                     # (the first line names the page)
                     while i n < do
                         ls i strlist_get let a an in
-                            an 0 == if i 1 + i! continue end
+                            an 0 == if 1 i+! continue end
                             a an help-heading? if
                                 a ha! an hn!
                                 4 da_new 0 da_push let starts in
                                     r i "" a an str_copy 0 starts "" 105 hf-add
                                 end
-                                i 1 + i! continue
+                                1 i+! continue
                             end
                             ls n i hf-row? a an hf-spaces let row ind in
                                 # as far as the lines go on with it
@@ -871,7 +873,7 @@ word hf-page
                                                 ls n j hf-row? if break end
                                             end
                                         end
-                                        j 1 + j!
+                                        1 j+!
                                     end
                                     r ls i j ha hn row api hf-block
                                     j i!
@@ -954,7 +956,7 @@ word hf-search
                 ix search_sort
             end
         end
-        g_hf_count @ 1 + g_hf_count!
+        1 g_hf_count+!
         ix.hits@ da_len for i in
             ix i search_hit let h:SearchHit in
                 h.score@ 12 * ix 0 search_hit SearchHit.score@ < g_hf_rows @ da_len HF_MOST 2 * >= or if break end
@@ -984,7 +986,7 @@ word hf-row-count g_hf_rows @ da_len 2 / end
 #hf-hit-count [*] -> [* | n]
 # How many of the rows are hits (they come first).
 word hf-hit-count
-    0 while dup hf-row-count < if dup hf-row-kind drop HF_HIT == else 0 end do 1 + end
+    0 while dup hf-row-count < and-if dup hf-row-kind drop HF_HIT == end do 1 + end
 end
 
 #hf-hit-of [* | row] -> [*, e:HfEntry | pos]
@@ -1002,7 +1004,7 @@ end
 word hf-line-of
     let e:HfEntry p in
         e.starts@ da_len 1 -
-        while dup 0 > if e.starts@ over da_get p > else 0 end do 1 - end
+        while dup 0 > and-if e.starts@ over da_get p > end do 1 - end
     end
 end
 
@@ -1077,7 +1079,7 @@ word hf-docs-read
         buf hfree
     end
     g_hf_docs @ 0 > hf-hit-count 0 == and if
-        hf-row-count if hf-row-count 1 - hf-row-kind drop HF_INDEX == else 0 end let index in
+        hf-row-count and-if hf-row-count 1 - hf-row-kind drop HF_INDEX == end let index in
             index if g_hf_rows @ dup da_len 2 - da_truncate g_hf_rows! end
             g_hf_rows @ HF_DOCS da_push 0 da_push index if HF_INDEX da_push 0 da_push end g_hf_rows!
         end
@@ -1244,7 +1246,7 @@ word hf-move g_hf_sel @ + hf-row-count 1 - min 0 max g_hf_sel! end
 # The last word typed taken back.
 word hf-cut-word
     g_hf_q @ strbuf_str rtrim let a n in
-        n while dup 0 > if a over + 1 - u8@ 32 != else 0 end do 1 - end
+        n while dup 0 > and-if a over + 1 - u8@ 32 != end do 1 - end
         g_hf_q @ swap strbuf_truncate drop
     end
     -1 g_hf_at! hf-search
@@ -1271,14 +1273,14 @@ end
 word hf-key
     let k in
         k mouse-key? if k hf-mouse ret end
-        k TUI_KEY_ESC == k 3 == or if hf-close ret end
+        k is? [TUI_KEY_ESC | 3] if hf-close ret end
         k TUI_KEY_ENTER == if hf-enter ret end
-        k TUI_KEY_UP == k 16 == or k 11 == or k TUI_KEY_BACKTAB == or if -1 hf-move ret end
-        k TUI_KEY_DOWN == k 14 == or k 10 == or k TUI_KEY_TAB == or if 1 hf-move ret end
-        k TUI_KEY_PGUP == k 2 == or if g_hf_shown @ neg hf-move ret end
-        k TUI_KEY_PGDN == k 6 == or if g_hf_shown @ hf-move ret end
+        k is? [TUI_KEY_UP | 16 | 11 | TUI_KEY_BACKTAB] if -1 hf-move ret end
+        k is? [TUI_KEY_DOWN | 14 | 10 | TUI_KEY_TAB] if 1 hf-move ret end
+        k is? [TUI_KEY_PGUP | 2] if g_hf_shown @ neg hf-move ret end
+        k is? [TUI_KEY_PGDN | 6] if g_hf_shown @ hf-move ret end
         k 23 == if hf-cut-word ret end
-        k TUI_KEY_BACKSPACE == k 8 == or if
+        k is? [TUI_KEY_BACKSPACE | 8] if
             g_hf_q @ strbuf_len 0 == if hf-close ret end
             g_hf_q @ strbuf_str utf8-last-start g_hf_q @ swap strbuf_truncate drop -1 g_hf_at! hf-search ret
         end
@@ -1296,7 +1298,7 @@ word hf-help-key
         k 47 == if "" hf-open 1 ret end
         k 63 == if -1 g_hf_at! 47 normal-key 1 ret end
         # (a search of the page by a word: n and N are its own again)
-        k 42 == k 35 == or if -1 g_hf_at! 0 ret end
+        k is? [42 | 35] if -1 g_hf_at! 0 ret end
         g_hf_at @ 0 < if 0 ret end
         k 110 == if 1 hf-next 1 ret end
         k 78 == if -1 hf-next 1 ret end
@@ -1346,7 +1348,7 @@ word hf-hit-text
             dup let start from in
                 pos start - sb strbuf_len + 12 + w > pos start 20 + > and if
                     # (a word's start a little before it)
-                    pos 16 - while dup start > if e.text@ over + 1 - u8@ 32 != else 0 end do 1 - end from!
+                    pos 16 - while dup start > and-if e.text@ over + 1 - u8@ 32 != end do 1 - end from!
                 end
                 from start > if sb "… " strbuf_append drop end
                 sb e.text@ from + e.text_len@ from - strbuf_append
@@ -1455,7 +1457,7 @@ end
 word hf-draw-whole
     let r c w n in
         g_scr @ r c w TUI_DIM tui_hline
-        g_hf_sel @ hf-row-count < if g_hf_sel @ hf-row-kind drop HF_HIT == else 0 end not if ret end
+        g_hf_sel @ hf-row-count < and-if g_hf_sel @ hf-row-kind drop HF_HIT == end not if ret end
         g_hf_sel @ hf-hit-of let e:HfEntry pos in
             64 strbuf_new 32 strbuf_append_char e.topic@ @ e.topic@ 8 + @ strbuf_append
             ": " strbuf_append e.head@ e.head_len@ strbuf_append 32 strbuf_append_char let sb in
@@ -1465,8 +1467,8 @@ word hf-draw-whole
                 ta tn lines let ls in
                     # (the row with the match: rows before it are skipped when it would not show)
                     0 0 let k seen in
-                        while k ls strlist_len 1 - < if seen ls k strlist_get nip + 1 + pos <= else 0 end do
-                            seen ls k strlist_get nip + 1 + seen! k 1 + k!
+                        while k ls strlist_len 1 - < and-if seen ls k strlist_get nip + 1 + pos <= end do
+                            ls k strlist_get nip 1 + seen+! 1 k+!
                         end
                         k n < if 0 else k 1 - ls strlist_len n - min 0 max end k!
                         n for i in
@@ -1500,7 +1502,7 @@ word hf-draw
                             end
                         end
                     end
-                    r 1 + r! c 1 + c! w 2 - w! h 2 - h!
+                    1 r+! 1 c+! -2 w+! -2 h+!
                 end
                 # what was typed (its end, when it is long)
                 g_scr @ r c "/" TUI_BOLD tui_put drop
@@ -1516,7 +1518,7 @@ word hf-draw
                         hf-note let sb in
                             sb strbuf_len left 1 > and if
                                 g_scr @ y c 2 + sb strbuf_str TUI_ITALIC w 3 - tui_put_pad
-                                y 1 + y! left 1 - left!
+                                1 y+! -1 left+!
                             end
                             sb strbuf_free
                         end

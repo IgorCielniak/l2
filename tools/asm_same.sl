@@ -87,6 +87,7 @@ import smap.sl
 import short_circuit.sl
 import enum.sl
 import ../libs/l2leftovers.sl
+import is.sl
 
 # How a side builds a program.
 enum Mode
@@ -278,7 +279,7 @@ word k-build Build.size * g_builds @ + end
 # Python's caches, hidden ones.
 word skip-dir?
     let a n in
-        a n "import_helpers" streq a n "__pycache__" streq or a n "." starts_with? or
+        a n is? ["import_helpers" | "__pycache__"] a n "." starts_with? or
     end
 end
 
@@ -359,7 +360,7 @@ end
 # it (a usage error when it is in neither).
 word tidy-path
     while 2dup "./" starts_with? do 2 - swap 2 + swap end
-    while dup 1 > if 2dup + 1 - u8@ '/' == else 0 end do 1 - end
+    while dup 1 > and-if 2dup + 1 - u8@ '/' == end do 1 - end
     2dup "/" starts_with? if
         2dup g_root0 @ g_root0n @ strip-root if 2swap 2drop ret end 2drop
         2dup g_root1 @ g_root1n @ strip-root if 2swap 2drop ret end 2drop
@@ -399,7 +400,7 @@ word uniq
         sl strlist_len for i in
             sl i strlist_get
             let a n in
-                i 0 == if 1 else sl i 1 - strlist_get a n streq not end
+                i 0 == or-if sl i 1 - strlist_get a n streq not end
                 if out_ a n strlist_push out_! end
             end
         end
@@ -433,12 +434,9 @@ end
 # left out with the value after it.
 word dropped-arg
     let a n in
-        a n "-o" streq a n "--temp-dir" streq or a n "--events-stream" streq or
-        a n "--ct-argv" streq or if 2 ret end
-        a n "--check" streq a n "--no-artifact" streq or a n "--script" streq or
-        a n "--ct-run-main" streq or a n "--run" streq or a n "--leak-check" streq or
-        a n "--emit-asm" streq or a n "--no-cache" streq or a n "--dbg" streq or
-        a n "--watch" streq or a n "--repl" streq or
+        a n is? ["-o" | "--temp-dir" | "--events-stream" | "--ct-argv"] if 2 ret end
+        a n is? ["--check" | "--no-artifact" | "--script" | "--ct-run-main" | "--run" | "--leak-check" |
+            "--emit-asm" | "--no-cache" | "--dbg" | "--watch" | "--repl"]
     end
 end
 
@@ -800,7 +798,7 @@ word run-all
             check-time
             while next g_order @ da_len < g_running @ g_jobs @ < and do
                 g_order @ next da_get dup 2 / swap 2 % start
-                next 1 + next!
+                1 next+!
             end
             not if 2 sleep_ms end
         end
@@ -889,8 +887,8 @@ word first-diff
         an bn min
         let n in
             0
-            while dup 4096 + n <= if a over + b 2 pick + 4096 memeq else 0 end do 4096 + end
-            while dup n < if a over + u8@ b 2 pick + u8@ == else 0 end do 1 + end
+            while dup 4096 + n <= and-if a over + b 2 pick + 4096 memeq end do 4096 + end
+            while dup n < and-if a over + u8@ b 2 pick + u8@ == end do 1 + end
         end
     end
 end
@@ -900,7 +898,7 @@ end
 word line-start
     let a k in
         k
-        while dup 0 > if a over + 1 - u8@ 10 != else 0 end do 1 - end
+        while dup 0 > and-if a over + 1 - u8@ 10 != end do 1 - end
     end
 end
 
@@ -1035,7 +1033,7 @@ word db-text
                 let len in
                     a pos + len 2dup db-line? if sb -rot db-decode drop else sb -rot strbuf_append drop end
                     pos len + n < if sb 10 strbuf_append_char drop end
-                    pos len + 1 + pos!
+                    len 1 + pos+!
                 end
             end
             sb strbuf_detach
@@ -1095,7 +1093,7 @@ word code-only
                     elif q 0 != if
                         c strbuf_append_char c last_!
                         c '\\' == q '`' == and at 1 + n < and if
-                            at 1 + at!
+                            1 at+!
                             a at + u8@ strbuf_append_char
                         elif c q == if
                             0 q!
@@ -1107,10 +1105,10 @@ word code-only
                     else
                         sp last_ 10 != and last_ asm-joint? not and c asm-joint? not and if 32 strbuf_append_char end
                         c strbuf_append_char c last_! 0 sp!
-                        c '"' == c 39 == or c '`' == or if c q! end
+                        c is? ['"' | 39 | '`'] if c q! end
                     end
                 end
-                at 1 + at!
+                1 at+!
             end
         end
         a n str_free
@@ -1133,7 +1131,7 @@ word labels-renamed
                         a at + to at - let w wn in
                             wn 2 > and-if w u8@ 'L' == end and-if w 1 + u8@ '_' == end if
                                 names w wn smap_find not if
-                                    drop seen 1 + seen!
+                                    drop 1 seen+!
                                     names w wn seen smap_set names!
                                     seen
                                 end
@@ -1144,7 +1142,7 @@ word labels-renamed
                     end
                 else
                     sb a at + u8@ strbuf_append_char drop
-                    at 1 + at!
+                    1 at+!
                 end
             end
             names smap_free
@@ -1156,7 +1154,7 @@ end
 
 #texts-same? [*, a, a_len, b | b_len] -> [* | flag]
 word texts-same?
-    let a an b bn in an bn == if a b an memeq else 0 end end
+    let a an b bn in an bn == and-if a b an memeq end end
 end
 
 #log-head [*, sb, i | s] -> [* | sb]
@@ -1338,7 +1336,7 @@ end
 # Prints the results decided, in the programs' order, up to the first
 # one not decided yet: each that differs, and with -v every one.
 word flush
-    while g_next @ g_n @ < if g_next @ prog Prog.result@ 0 != else 0 end do
+    while g_next @ g_n @ < and-if g_next @ prog Prog.result@ 0 != end do
         g_next @ prog
         let p:Prog in
             p.result@ Result.diff == g_verbose @ or if p.text@ p.text_len@ puts end

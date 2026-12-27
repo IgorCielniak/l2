@@ -23,6 +23,7 @@ import strbuf.sl
 import str.sl
 import dyn_arr.sl
 import arr.sl
+import short_circuit.sl
 
 const DIFF_SAME 0
 const DIFF_DEL 1
@@ -64,15 +65,15 @@ word diff_lines
     let a b in
         a strlist_len b strlist_len 0
         # the common start
-        while dup 3 pick < over 3 pick < and if
+        while dup 3 pick < over 3 pick < and and-if
             a over b 3 pick __diff_eq?
-        else 0 end do 1 + end
+        end do 1 + end
         let n m lo in
             # the common end
             n m 0
-            while dup lo + 3 pick < over lo + 3 pick < and if
+            while dup lo + 3 pick < over lo + 3 pick < and and-if
                 a 3 pick 2 pick - 1 - b 4 pick 4 pick - 1 - __diff_eq?
-            else 0 end do 1 + end
+            end do 1 + end
             nip nip
             let hi in
                 n hi - lo - m hi - lo -
@@ -81,7 +82,7 @@ word diff_lines
                     lo for j in j DIFF_SAME swap __diff_push end
                     # (large: the time goes by how many lines differ, not by
                     # the size; the edits are the same)
-                    rn rm * 65536 > if a b lo rn rm __diff_far else 0 end if
+                    rn rm * 65536 > and-if a b lo rn rm __diff_far end if
                         # (done)
                     elif rn 4096 > rm 4096 > or if
                         rn for j in j lo + DIFF_DEL swap __diff_push end
@@ -238,9 +239,9 @@ word __diff_lcs
                             i rn < if 1 else 2 end
                         end
                         match
-                            [0] => edits DIFF_SAME i lo + __diff_push edits! i 1 + i! j 1 + j!
-                            [1] => edits DIFF_DEL i lo + __diff_push edits! i 1 + i!
-                            [_] => edits DIFF_ADD j lo + __diff_push edits! j 1 + j!
+                            [0] => edits DIFF_SAME i lo + __diff_push edits! 1 i+! 1 j+!
+                            [1] => edits DIFF_DEL i lo + __diff_push edits! 1 i+!
+                            [_] => edits DIFF_ADD j lo + __diff_push edits! 1 j+!
                         end
                     end
                 end
@@ -279,20 +280,20 @@ word __diff_far
                         end
                         let x in
                             while
-                                x rn < x k - rm < and if
+                                x rn < x k - rm < and and-if
                                     a lo rn + 1 - x - b lo rm + 1 - x k - - __diff_eq?
-                                else 0 end
-                            do x 1 + x! end
+                                end
+                            do 1 x+! end
                             t d dup * k + d + cells + x !
                             x rn >= x k - rm >= and if
                                 edits a b lo rn rm t d __diff_far_walk edits!
                                 t size free edits 1 ret
                             end
                         end
-                        k 2 + k!
+                        2 k+!
                     end
                 end
-                d 1 + d!
+                1 d+!
                 d 1024 > if t size free edits 0 ret end
             again
         end
@@ -307,17 +308,17 @@ word __diff_far_walk
         0 0
         let i j in
             while i rn < j rm < or do
-                i rn < j rm < and if a lo i + b lo j + __diff_eq? else 0 end if
-                    edits DIFF_SAME i lo + __diff_push edits! i 1 + i! j 1 + j!
+                i rn < j rm < and and-if a lo i + b lo j + __diff_eq? end if
+                    edits DIFF_SAME i lo + __diff_push edits! 1 i+! 1 j+!
                 else
-                    d 1 - d!
+                    -1 d+!
                     # (a's lines left once this one is removed, and the diagonal)
                     rn i - 1 - dup rm j - -
                     let x k in
-                        i rn < k d <= and k 0 d - >= and if t d dup * k + d + cells + @ x >= else 0 end if
-                            edits DIFF_DEL i lo + __diff_push edits! i 1 + i!
+                        i rn < k d <= and k 0 d - >= and and-if t d dup * k + d + cells + @ x >= end if
+                            edits DIFF_DEL i lo + __diff_push edits! 1 i+!
                         else
-                            edits DIFF_ADD j lo + __diff_push edits! j 1 + j!
+                            edits DIFF_ADD j lo + __diff_push edits! 1 j+!
                         end
                     end
                 end
@@ -363,7 +364,7 @@ word diff_write
             while i total < do
                 edits i diff_kind DIFF_SAME == ctx 0 >= and if
                     i dup
-                    while dup total < if edits over diff_kind DIFF_SAME == else 0 end do 1 + end
+                    while dup total < and-if edits over diff_kind DIFF_SAME == end do 1 + end
                     let start stop in
                         stop start - ctx 2 * > if
                             start 0 != if
@@ -380,7 +381,7 @@ word diff_write
                     end
                 else
                     sb a b edits i __diff_edit drop
-                    i 1 + i!
+                    1 i+!
                 end
             end
         end
@@ -423,7 +424,7 @@ word diff_keep_lines
             dup 0 == if drop n end
             let l in
                 a l strlist_push
-                a l + a! n l - n!
+                l a+! n l - n!
             end
         end
     end
@@ -446,7 +447,7 @@ end
 word __diff_kept
     let sb mark a n in
         sb mark strbuf_append_char a n strbuf_append
-        n if a n + 1 - u8@ 10 == else 0 end not if "\n\\ No newline at end of file\n" strbuf_append end
+        n and-if a n + 1 - u8@ 10 == end not if "\n\\ No newline at end of file\n" strbuf_append end
     end
 end
 
@@ -459,8 +460,8 @@ word __diff_hunk
         let na nb in
             to from - for i in
                 edits from i + diff_kind
-                dup DIFF_ADD != if na 1 + na! end
-                DIFF_DEL != if nb 1 + nb! end
+                dup DIFF_ADD != if 1 na+! end
+                DIFF_DEL != if 1 nb+! end
             end
             sb "@@ -" strbuf_append la na __diff_range " +" strbuf_append lb nb __diff_range " @@\n" strbuf_append drop
         end
@@ -503,8 +504,8 @@ word diff_unified
                         end
                         i 1 + he!
                     end
-                    kind DIFF_ADD != if la 1 + la! end
-                    kind DIFF_DEL != if lb 1 + lb! end
+                    kind DIFF_ADD != if 1 la+! end
+                    kind DIFF_DEL != if 1 lb+! end
                 end
             end
             hs 0 >= if sb a b edits hs he ctx + total min ha hb __diff_hunk drop end

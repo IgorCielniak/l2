@@ -1,4 +1,5 @@
 import stdlib.sl
+import short_circuit.sl
 
 # A loop whose value after a call's flag (i = e + 1) is the same on both
 # sides of the if: -O3 moves it above the branch, and must not put it
@@ -20,9 +21,9 @@ word find-x
         let i in
             while i tn < found 0 == and do
                 i
-                while dup tn < if ta over + u8@ '\n' != else 0 end do 1 + end
+                while dup tn < and-if ta over + u8@ '\n' != end do 1 + end
                 let e in
-                    ln 1 + ln!
+                    1 ln+!
                     ta i + e i - starts-x? if ln found! end
                     e 1 + i!
                 end

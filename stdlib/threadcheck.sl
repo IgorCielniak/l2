@@ -44,6 +44,8 @@ import hma.sl
 import sma.sl
 import slab.sl
 import threads.sl
+import short_circuit.sl
+import is.sl
 
 const __TIDS 16384
 const __HELD 32
@@ -517,7 +519,7 @@ end
 #__tick [* | t:__Thread] -> [*]
 # What it does from here on is not known to those it told so far.
 word __tick
-    let t:__Thread in t.clock@ 1 + t.clock! t __stamp end
+    let t:__Thread in 1 t.clock+! t __stamp end
 end
 
 #__thread_new [* | by:__Thread] -> [* | t:__Thread]
@@ -530,7 +532,7 @@ word __thread_new
             __threads @
             let o:__Thread in
                 while o do
-                    o.over@ if by.vc@ o.tid@ cell@ o.clock@ >= __tids @ __TIDS 1 - >= or else 0 end
+                    o.over@ and-if by.vc@ o.tid@ cell@ o.clock@ >= __tids @ __TIDS 1 - >= or end
                     if o t! 0 o! else o.next@ o! end
                 end
             end
@@ -552,7 +554,7 @@ word __thread_new
             t.vc@ by.vc@ __tids @ __join
             t.hard@ by.hard@ __tids @ __join
         end
-        t.clock@ 1 + t.clock!
+        1 t.clock+!
         t __stamp
         __count @ t.name! 1 __count+!
         t __renamed
@@ -587,7 +589,7 @@ word __name_of
     dup 10 shr __TIDS 1 - band swap 24 shr
     __names @
     let tid clock n:__Name in
-        while n if n.tid@ tid != n.clock@ clock > or else 0 end do n.next@ n! end
+        while n and-if n.tid@ tid != n.clock@ clock > or end do n.next@ n! end
         n
     end
 end
@@ -664,7 +666,7 @@ word __bucket 2 shr 0x9E3779B97F4A7C15 * 48 shr 8 * __buckets @ + end wrapping
 word __sync_find
     dup __bucket @
     let a s:__Sync in
-        while s if s.addr@ a != else 0 end do s.next@ s! end
+        while s and-if s.addr@ a != end do s.next@ s! end
         s
     end
 end
@@ -748,8 +750,8 @@ word __slot
     let a i in
         while 1 do
             __blocks @ i __blocks_cap @ 1 - band __Block.size * +
-            dup @ dup 0 == swap a == or if ret end drop
-            i 1 + i!
+            dup @ is? [0 | a] if ret end drop
+            1 i+!
         end
         0
     end
@@ -771,7 +773,7 @@ end
 word __blocks_grow
     __blocks @ __blocks_cap @ 0
     let old cap live in
-        cap for i in old i __Block.size * + __Block.size@ 0 >= if live 1 + live! end end
+        cap for i in old i __Block.size * + __Block.size@ 0 >= if 1 live+! end end
         live 4 * 4096 max __log2 1 swap shl
         let c in
             c __Block.size * __map __blocks! c __blocks_cap! 0 __blocks_n!
@@ -898,11 +900,11 @@ word __forget_syncs
                         while x y < do
                             x __bucket dup @ if x x 8 + __unlink else drop end
                             x 4 + __bucket dup @ if x 4 + x 8 + __unlink else drop end
-                            x 8 + x!
+                            8 x+!
                         end
                     end
                 end
-                p 4096 + p!
+                4096 p+!
             end
         end
     end
@@ -947,7 +949,7 @@ word __lock_set
             let b in
                 b @
                 let r in
-                    while r if t r __same_set? not else 0 end do r @ r! end
+                    while r and-if t r __same_set? not end do r @ r! end
                     r 0 == if
                         __locksets_n @ 65535 >= if 65535 id! else
                             t.nheld@ 3 + 8 * __mem r!
@@ -978,10 +980,10 @@ end
 # t has the lock.
 word __hold
     let t:__Thread s:__Sync p r in
-        r if s.readers@ 1 + s.readers! else t s.owner! p s.place! end
+        r if 1 s.readers+! else t s.owner! p s.place! end
         t.nheld@ __HELD < if
             t t.nheld@ __held let h in h s ! h 8 + p ! h 16 + r ! end
-            t.nheld@ 1 + t.nheld!
+            1 t.nheld+!
             t __lock_set
         end
     end
@@ -994,10 +996,10 @@ word __unhold
         t.nheld@
         let i in
             while i 0 > do
-                i 1 - i!
+                -1 i+!
                 t i __held @ s == if
                     t i __held t i 1 + __held t.nheld@ i - 1 - 24 * memmove
-                    t.nheld@ 1 - t.nheld!
+                    -1 t.nheld+!
                     t __lock_set
                     1 ret
                 end
@@ -1027,9 +1029,9 @@ word __edge
         let f:__Sync in
             f.edges@
             let e:__Edge in
-                while e if
+                while e and-if
                     e.to@ s != e.name@ t.name@ != or e.locks@ t.tag@ 48 shr != or e.to_reads@ r != or
-                else 0 end do e.next@ e! end
+                end do e.next@ e! end
                 e 0 == if
                     __Edge.size __mem e!
                     f.edges@ e.next! e f.edges!
@@ -1245,7 +1247,7 @@ word __say_what
         __threads @
         let t:__Thread in
             while t do
-                t.handle@ if a t.handle@ - dup 0 >= swap t.size@ < and else 0 end if
+                t.handle@ and-if a t.handle@ - dup 0 >= swap t.size@ < and end if
                     "a local or a stack cell of " __s t.name@ 0 __say_thread ret
                 end
                 t.next@ t!
@@ -1379,7 +1381,7 @@ word __say_access
     let k p in
         "  " __s
         k __name_of let n:__Name in n if n.name@ n.start@ __say_thread else "a thread" __s end end
-        p __freeing? if " freed it " elif k 256 band if k 512 band if " changed it (atomic) " else " wrote it " end else k 512 band if " read it (atomic) " else " read it " end end __s
+        p __freeing? if " freed it " elif k 256 band if k 512 band if " changed it (atomic) " else " wrote it " end elif k 512 band if " read it (atomic) " else " read it " end __s
         p __say_place p __say_locks "\n" __s
     end
 end
@@ -1393,7 +1395,7 @@ word _tc_race
         -8 a band a!
         k ok band 255 band 0
         let m f in
-            while m 1 band 0 == do m 1 shr m! f 1 + f! end
+            while m 1 band 0 == do m 1 shr m! 1 f+! end
             0 while m do m 1 band + m 1 shr m! end
             let n in
                 a f + n __fine_at? not if p op __pair_new? if
@@ -2358,13 +2360,12 @@ word _tcb_syscall
         n nr
         __thread dup if nr __Thread.nr! else drop end
         _tc_on @ 0 == if ret end
-        nr 1 == nr 3 == or nr 18 == or nr 20 == or nr 44 == or nr 46 == or nr 48 == or
-        nr 62 == or nr 200 == or nr 234 == or if __io _tc_tell end
-        nr 1 == nr 44 == or if n pick n pick 0 p _tc_range end
-        nr 0 == nr 45 == or if n pick __thread dup if swap __Thread.buf! else 2drop end end
-        nr 11 == nr 25 == or if n 1 + pick n 1 + pick p __unmapped end
+        nr is? [1 | 3 | 18 | 20 | 44 | 46 | 48 | 62 | 200 | 234] if __io _tc_tell end
+        nr is? [1 | 44] if n pick n pick 0 p _tc_range end
+        nr is? [0 | 45] if n pick __thread dup if swap __Thread.buf! else 2drop end end
+        nr is? [11 | 25] if n 1 + pick n 1 + pick p __unmapped end
         # (how long the new mapping is)
-        nr 9 == if n pick else nr 25 == if n 1 - pick else ret end end
+        nr 9 == if n pick elif nr 25 == if n 1 - pick else ret end
         __thread dup if swap __Thread.buf! else 2drop end
     end
 end
@@ -2380,8 +2381,8 @@ word _tca_syscall
             [0 | 7 | 17 | 19 | 23 | 43 | 45 | 47 | 61 | 232 | 247 | 270 | 271 | 281 | 288 | 299 | 426] => __io _tc_hear
             [_] => 0 drop
         end
-        t.nr@ 0 == t.nr@ 45 == or r 0 > and if t.buf@ r 256 p _tc_range end
-        t.nr@ 9 == t.nr@ 25 == or r 0 > and if r as ptr t.buf@ as int __unkept end
+        t.nr@ is? [0 | 45] r 0 > and if t.buf@ r 256 p _tc_range end
+        t.nr@ is? [9 | 25] r 0 > and if r as ptr t.buf@ as int __unkept end
         # (a child of fork: a program of one thread)
         t.nr@ 57 == r 0 == and if 0 _tc_on! end
     end

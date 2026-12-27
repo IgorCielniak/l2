@@ -11,8 +11,8 @@ word first_block
     0 0
     let n k last sum in
         while n k * dup last! 50 > do
-            sum last + sum!
-            n 1 - n!
+            last sum+!
+            -1 n+!
         end
         sum 1000 * last +
     end
@@ -25,7 +25,7 @@ word joins
     1 2 3
     let a b x y z in
         a b > if 7 x! 5 y! else 5 y! end
-        a 3 == if z 10 * z! elif b 3 == if x 100 + x! end
+        a 3 == if z 10 * z! elif b 3 == if 100 x+! end
         x 1000000 * y 1000 * + z +
     end
 end noinline
@@ -50,13 +50,13 @@ word nested
     0 0 0
     let n i j hits in
         while i n < do
-            i 1 + i!
+            1 i+!
             0 j!
             while 1 do
-                j 1 + j!
+                1 j+!
                 j i > if break end
                 i j + 3 % 0 != if continue end
-                hits 1 + hits!
+                1 hits+!
                 hits 20 > if hits 10000 * i 100 * + j + ret end
             end
         end
@@ -67,7 +67,7 @@ end noinline
 # a loop in a guard, and in a word inlined on both ways of an if
 #small_sum [* | n:int] -> [* | r:int]
 word small_sum
-    0 let n s in while n 0 > do s n + s! n 1 - n! end s end
+    0 let n s in while n 0 > do n s+! -1 n+! end s end
 end
 #guarded [* | n:int] -> [* | r:int]
 word guarded
@@ -122,7 +122,7 @@ word one_calls
     3
     let how k in
         how 0 == if 1 + swap 1 +
-        elif how 1 == if minus_by_address k 1 + k!
+        elif how 1 == if minus_by_address 1 k+!
         elif how 2 == if swap 9 k!
         else over + end
         k 100 * + 1000 * +
@@ -137,7 +137,7 @@ word loop_calls
             n 3 % 0 == if minus_by_address swap
             elif n 3 % 1 == if 1 +
             else over over + nip end
-            n 1 - n!
+            -1 n+!
         end
         100 * +
     end
@@ -149,7 +149,7 @@ word loop_calls_last
             n 3 % 0 == if swap 2 *
             elif n 3 % 1 == if + dup 5 -
             else swap minus_by_address end
-            n 1 - n!
+            -1 n+!
         end
         100 * +
     end
@@ -184,8 +184,8 @@ word made_loop
         while n 0 > do
             n 2 % if n 1 else 2 n minus_by_address end
             n 5 == if swap 3 + else 1 + end
-            - sum + sum!
-            n 1 - n!
+            - sum+!
+            -1 n+!
         end
         sum
     end
@@ -200,7 +200,7 @@ word left_early
         while n 0 > do
             n 5 == if drop drop n 8 minus_by_address break end
             1 + swap n + swap
-            n 1 - n!
+            -1 n+!
         end
         10 * +
     end

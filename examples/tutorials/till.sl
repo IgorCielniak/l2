@@ -141,10 +141,10 @@ word main
   0 0 0 4096 br_new let bad number reader in
     defer reader br_free log @ as File fclose drop end
     while reader br_line do
-      number 1 + number!
+      1 number+!
       order not if
         "line " write_buf number puti ": not an order" puts
-        bad 1 + bad!
+        1 bad+!
       end
     end
     2drop

@@ -51,9 +51,9 @@ word finallys
     0
     let n in
         try
-            try 7 thr finally n 1 + n! end
-        catch 10 * n + n! end
-        try finally n 100 + n! end
+            try 7 thr finally 1 n+! end
+        catch 10 * n+! end
+        try finally 100 n+! end
         n
     end
 end

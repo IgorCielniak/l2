@@ -27,7 +27,7 @@ word main
         0 0
         let first n in
             40000 for
-                n 1 + n!
+                1 n+!
                 64 halloc
                 dup p == first 0 == and if n first! end
                 hfree

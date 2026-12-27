@@ -44,6 +44,7 @@ there, or the same place when no letter is there. `"to be" 0 word_end` is 2, and
 ```l2 start
 import stdlib.sl
 import str.sl
+import short_circuit.sl
 
 #word_byte? [* | c:int] -> [* | flag:flag]
 # A word goes on with a letter or an apostrophe.
@@ -67,7 +68,7 @@ word main
                     line.ptr at + stop at - puts
                     stop at!
                 else
-                    at 1 + at!
+                    1 at+!
                 end
             end
         end
@@ -95,10 +96,11 @@ end
 
 1. Two questions. Is a letter at `at`? If not, the answer is `at`. If so, how far does the word go?
 2. A `while` moves `at` on as long as `line.ptr at + u8@ word_byte?` is true.
-3. Look at the line only when `at` is below `line.len`. An `if` in the condition does that:
+3. Look at the line only when `at` is below `line.len`. `and-if`, of short_circuit.sl,
+   in the condition does that:
 
    ```
-   while at line.len < if line.ptr at + u8@ word_byte? else 0 end do at 1 + at! end
+   while at line.len < and-if line.ptr at + u8@ word_byte? end do 1 at+! end
    ```
 
 </details>
@@ -111,15 +113,15 @@ end
 # Where the word ends that begins at AT: AT itself when no letter is there.
 word word_end
     let line:str at in
-        at line.len < if line.ptr at + u8@ is_alpha? else 0 end not if at ret end
-        while at line.len < if line.ptr at + u8@ word_byte? else 0 end do at 1 + at! end
+        at line.len < and-if line.ptr at + u8@ is_alpha? end not if at ret end
+        while at line.len < and-if line.ptr at + u8@ word_byte? end do 1 at+! end
         at
     end
 end
 ```
 
 Worth keeping: ask `at line.len <` before you read the byte at `at`. `and` looks at both sides,
-`if ... else 0 end` stops at the first no.
+`and-if ... end` stops at the first no.
 
 </details>
 
@@ -245,7 +247,7 @@ word count_word
             id f.counts@ da_len == if f.counts@ 0 da_push f.counts! end
             f.counts@ id over id da_get 1 + da_set_at
         end
-        f.total@ 1 + f.total!
+        1 f.total+!
         name str_free
     end
 end
@@ -335,7 +337,7 @@ word count_line
                     f line.ptr at + stop at - count_word
                     stop at!
                 else
-                    at 1 + at!
+                    1 at+!
                 end
             end
         end

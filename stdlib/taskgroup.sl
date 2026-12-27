@@ -61,6 +61,7 @@ import hma.sl
 import quot.sl
 import except.sl
 import async.sl
+import short_circuit.sl
 
 # What a cancelled task is thrown, except.sl's and gen.sl's number: no catch
 # part is given it.
@@ -180,7 +181,7 @@ word __cancel_pending
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         again
     end
 end
@@ -207,7 +208,7 @@ word __cancel
             t.thrown@ if ret end
         end
         t __at_end? if t.open@ __cancel_all ret end
-        t task_status TASK_RUNNING == t task_ret_sp 0 == or if 1 else t _task_settled? end if
+        t task_status TASK_RUNNING == t task_ret_sp 0 == or or-if t _task_settled? end if
             t __cancel_later
         else
             t __throw_into

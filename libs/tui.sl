@@ -87,6 +87,8 @@ import termios.sl
 import term.sl
 import encoding.sl
 import unicode.sl
+import short_circuit.sl
+import is.sl
 
 # ---------------------------------------------------------------------------
 #  Keys
@@ -178,14 +180,14 @@ end
 # The key of ESC [ param ~ (TUI_KEY_NONE for one this does not know).
 word __tui_tilde_key
     let p in
-        p 1 == p 7 == or if TUI_KEY_HOME ret end
-        p 4 == p 8 == or if TUI_KEY_END ret end
+        p is? [1 | 7] if TUI_KEY_HOME ret end
+        p is? [4 | 8] if TUI_KEY_END ret end
         p 2 == if TUI_KEY_INSERT ret end
         p 3 == if TUI_KEY_DELETE ret end
         p 5 == if TUI_KEY_PGUP ret end
         p 6 == if TUI_KEY_PGDN ret end
-        p 11 >= p 15 <= and if p 11 - TUI_KEY_F1 + ret end
-        p 17 >= p 21 <= and if p 17 - TUI_KEY_F1 + 5 + ret end
+        p is? [11..15] if p 11 - TUI_KEY_F1 + ret end
+        p is? [17..21] if p 17 - TUI_KEY_F1 + 5 + ret end
         p 23 == if TUI_KEY_F1 10 + ret end
         p 24 == if TUI_KEY_F12 ret end
         p 200 == if TUI_KEY_PASTE_START ret end
@@ -205,7 +207,7 @@ word __tui_letter_key
         b 68 == if TUI_KEY_LEFT ret end
         b 72 == if TUI_KEY_HOME ret end
         b 70 == if TUI_KEY_END ret end
-        b 80 >= b 83 <= and if b 80 - TUI_KEY_F1 + ret end
+        b is? [80..83] if b 80 - TUI_KEY_F1 + ret end
         b 90 == if TUI_KEY_BACKTAB ret end
         b 73 == if TUI_KEY_FOCUS_IN ret end
         b 79 == if TUI_KEY_FOCUS_OUT ret end
@@ -263,11 +265,11 @@ word __tui_kitty_key
         # Tab and Enter, as the protocol is for)
         m TUI_MOD_CTRL band c 32 bor 97 - 26 u< and if
             c 32 bor
-            dup 104 == over 105 == or over 106 == or swap 109 == or not if
+            is? [104 | 105 | 106 | 109] not if
                 c 31 band m TUI_MOD_CTRL bnot band bor ret
             end
         end
-        c 57344 >= c 63743 <= and if TUI_KEY_NONE ret end
+        c is? [57344..63743] if TUI_KEY_NONE ret end
         c m bor
     end
 end
@@ -287,13 +289,13 @@ word __tui_csi
         while i n < do
             s i + u8@
             let b in
-                b 48 >= b 57 <= and if
+                b is? [48..57] if
                     np 0 == if p1 10 * b 48 - + p1! end
                     np 1 == if p2 10 * b 48 - + p2! end
                     np 2 == if p3 10 * b 48 - + p3! end
                 elif b 59 == if
-                    np 1 + np!
-                elif b 64 >= b 126 <= and if
+                    1 np+!
+                elif b is? [64..126] if
                     mouse if p1 p2 p3 b __tui_mouse_key i 1 + ret end
                     private if TUI_KEY_NONE i 1 + ret end
                     b 117 == if p1 p2 __tui_kitty_key i 1 + ret end
@@ -302,7 +304,7 @@ word __tui_csi
                     i 1 + ret
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         TUI_KEY_NONE n
     end
@@ -334,8 +336,8 @@ word tui_key_decode
                 end
                 ret
             end
-            b 127 == b 8 == or if TUI_KEY_BACKSPACE 1 ret end
-            b 10 == b 13 == or if TUI_KEY_ENTER 1 ret end
+            b is? [127 | 8] if TUI_KEY_BACKSPACE 1 ret end
+            b is? [10 | 13] if TUI_KEY_ENTER 1 ret end
             b 128 < if b 1 ret end
             s n utf8_decode
         end
@@ -787,7 +789,7 @@ word tui_take_interrupt
         old w!
         __tui_qn @ old - for j in
             j old + __tui_q + u8@
-            dup 3 == if drop 1 found! else __tui_q w + swap u8! w 1 + w! end
+            dup 3 == if drop 1 found! else __tui_q w + swap u8! 1 w+! end
         end
         __tui_qn w !
         found
@@ -822,7 +824,7 @@ word _tui_incomplete?
     __tui_qn @ 2 == if 1 ret end
     __tui_q 1 + u8@ 79 == if 0 ret end
     2 while dup __tui_qn @ < do
-        __tui_q over + u8@ dup 64 >= swap 126 <= and if drop 0 ret end
+        __tui_q over + u8@ is? [64..126] if drop 0 ret end
         1 +
     end
     drop 1
@@ -1012,8 +1014,8 @@ word tui_width
         while n 0 > do
             s n grapheme_len
             let g in
-                w s g grapheme_width + w!
-                s g + s! n g - n!
+                s g grapheme_width w+!
+                g s+! n g - n!
             end
         end
         w
@@ -1029,8 +1031,8 @@ word tui_fit
             s at + n at - grapheme_len
             let g in
                 w s at + g grapheme_width + max > if s at ret end
-                w s at + g grapheme_width + w!
-                at g + at!
+                s at + g grapheme_width w+!
+                g at+!
             end
         end
         s n
@@ -1053,10 +1055,10 @@ word tui_expand_tabs
                 else
                     b strbuf_append_char
                     b 10 == if 0 col! end
-                    b 192 band 128 != b 10 != and if col 1 + col! end
+                    b 192 band 128 != b 10 != and if 1 col+! end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         strbuf_detach
     end
@@ -1342,10 +1344,10 @@ word tui_put_clip
                 let cp in
                     s g grapheme_width s
                     let w gs in
-                        s g + s! n g - n!
+                        g s+! n g - n!
                         cp 9 == g 1 == and if
                             c_ 8 / 1 + 8 * mx_ min
-                            while dup c_ > do scr r c_ 32 a tui_set c_ 1 + c_! end
+                            while dup c_ > do scr r c_ 32 a tui_set 1 c_+! end
                             drop
                             continue
                         end
@@ -1363,7 +1365,7 @@ word tui_put_clip
                                 end
                                 w 2 == if scr r c_ 1 + 0 a tui_set end
                             end
-                            c_ w + c_!
+                            w c_+!
                         end
                     end
                 end
@@ -1433,7 +1435,7 @@ word tui_text
                         dup 0 > if sb swap __tui_append_low sb! else drop end
                     end
                     # (the spaces at the end of the row)
-                    while sb strbuf_len start > if sb strbuf_data sb strbuf_len + 1 - u8@ 32 == else 0 end do
+                    while sb strbuf_len start > and-if sb strbuf_data sb strbuf_len + 1 - u8@ 32 == end do
                         sb sb strbuf_len 1 - strbuf_truncate drop
                     end
                 end
@@ -1472,9 +1474,9 @@ word __tui_render_row
                 end
                 first 0 < if sb ret end
                 # (from the start of a wide character; to the end of one)
-                while first 0 > bk first cells + @ 4294967295 band 0 == and do first 1 - first! end
+                while first 0 > bk first cells + @ 4294967295 band 0 == and do -1 first+! end
                 last_ 1 + cols < if
-                    bk last_ 1 + cells + @ 4294967295 band 0 == if last_ 1 + last_! end
+                    bk last_ 1 + cells + @ 4294967295 band 0 == if 1 last_+! end
                 end
                 sb r first __tui_goto sb!
                 first last_ 1 + range i in
@@ -1558,7 +1560,7 @@ word __tui_indent
         0 while ls over + le < s ls + 2 pick + u8@ 32 == and do 1 + end
         dup
         ls over + 1 + le < if
-            s ls + over + u8@ dup 45 == swap 42 == or
+            s ls + over + u8@ is? [45 | 42]
             s ls + 2 pick + 1 + u8@ 32 == and if 2 + end
         end
     end
@@ -1587,7 +1589,7 @@ word __tui_wrap_line
         let lead ind at cont in
             while at le < do
                 cont if
-                    while at le < s at + u8@ 32 == and do at 1 + at! end
+                    while at le < s at + u8@ 32 == and do 1 at+! end
                     at le >= if break end
                 end
                 w cont if ind - end 1 max
@@ -1601,8 +1603,8 @@ word __tui_wrap_line
                             let cw in
                                 c 32 == p at > and p ls lead + > and if p sp! end
                                 col cw + avail > if break end
-                                col cw + col!
-                                p size + p!
+                                cw col+!
+                                size p+!
                             end
                         end
                     end
@@ -1612,7 +1614,7 @@ word __tui_wrap_line
                     elif sp 0 >= if
                         sp p!
                     elif p at == if
-                        s p + le p - grapheme_len p + p!
+                        s p + le p - grapheme_len p+!
                     end
                     rows at da_push s at p __tui_row_end at - da_push
                     cont if ind else 0 end da_push rows!
@@ -1639,7 +1641,7 @@ word _tui_spaces 0 max for 32 strbuf_append_char end end
 # at the end does not start another line; an empty text is one empty row.
 word tui_wrap
     0 let s n w at in
-        n 0 > if s n + 1 - u8@ 10 == if n 1 - n! end end
+        n 0 > if s n + 1 - u8@ 10 == if -1 n+! end end
         64 da_new
         begin
             s at + n at - 10 index_of_byte
@@ -1722,7 +1724,7 @@ end
 word tui_tabs
     let scr r c_ names act a aa in
         names strlist_len for i in
-            i 0 > if c_ 1 + c_! end
+            i 0 > if 1 c_+! end
             i act == if aa else a end
             let ta in
                 scr r c_ " " ta tui_put
@@ -1743,7 +1745,7 @@ word tui_tab_at
             names i strlist_get tui_width 2 +
             let w in
                 x c_ >= x c_ w + < and if i ret end
-                c_ w + 1 + c_!
+                w 1 + c_+!
             end
         end
         -1
@@ -2428,7 +2430,7 @@ word __tui_prev_cp
         0
         let p in
             while p s + at p - grapheme_len p + at < do
-                p s p + at p - grapheme_len + p!
+                s p + at p - grapheme_len p+!
             end
             p
         end
@@ -2467,10 +2469,10 @@ word tui_input_key
             let s n in
                 k TUI_KEY_ENTER == if TUI_INPUT_SUBMIT ret end
                 k TUI_KEY_ESC == if TUI_INPUT_CANCEL ret end
-                k TUI_KEY_LEFT == k 2 == or if inp s cur __tui_prev_cp TuiInput.cur! TUI_INPUT_MOVED ret end
-                k TUI_KEY_RIGHT == k 6 == or if inp s n cur __tui_next_cp TuiInput.cur! TUI_INPUT_MOVED ret end
-                k TUI_KEY_HOME == k 1 == or if inp 0 TuiInput.cur! TUI_INPUT_MOVED ret end
-                k TUI_KEY_END == k 5 == or if inp n TuiInput.cur! TUI_INPUT_MOVED ret end
+                k is? [TUI_KEY_LEFT | 2] if inp s cur __tui_prev_cp TuiInput.cur! TUI_INPUT_MOVED ret end
+                k is? [TUI_KEY_RIGHT | 6] if inp s n cur __tui_next_cp TuiInput.cur! TUI_INPUT_MOVED ret end
+                k is? [TUI_KEY_HOME | 1] if inp 0 TuiInput.cur! TUI_INPUT_MOVED ret end
+                k is? [TUI_KEY_END | 5] if inp n TuiInput.cur! TUI_INPUT_MOVED ret end
                 # (Shift or Ctrl with Left, Right: a word back, forward)
                 k TUI_KEY_LEFT TUI_MOD_SHIFT bor == k TUI_KEY_LEFT TUI_MOD_CTRL bor == or if
                     cur s __tui_word_left
@@ -2490,7 +2492,7 @@ word tui_input_key
                     end
                     TUI_INPUT_CHANGED ret
                 end
-                k TUI_KEY_DELETE == k 4 == or if
+                k is? [TUI_KEY_DELETE | 4] if
                     cur n >= if TUI_INPUT_IGNORED ret end
                     sb cur s n cur __tui_next_cp cur - __tui_sb_delete
                     TUI_INPUT_CHANGED ret
@@ -2508,7 +2510,7 @@ word tui_input_key
                     end
                     TUI_INPUT_CHANGED ret
                 end
-                k 32 >= k 1114111 <= and k 127 != and if
+                k is? [32..1114111] k 127 != and if
                     8 alloc
                     let buf in
                         buf k utf8_encode
@@ -2544,7 +2546,7 @@ word tui_input_draw
                     while at n < x inp TuiInput.scroll@ < and do
                         s at + n at - grapheme_len
                         let size in
-                            x s at + size grapheme_width + x! at size + at!
+                            s at + size grapheme_width x+! size at+!
                         end
                     end
                     scr r c x inp TuiInput.scroll@ - + s at + n at - a c w + tui_put_clip drop

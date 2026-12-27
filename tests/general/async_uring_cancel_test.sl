@@ -21,11 +21,11 @@ word pair 1 socketpair dup set_nonblocking drop over set_nonblocking drop end
 #send [*, fd:Fd | n:int] -> [*]
 # n bytes at once, by no task's operation.
 word send
-    let fd n in fd "0123456789abcdef" drop n syscall.write sent @ + sent! end
+    let fd n in fd "0123456789abcdef" drop n syscall.write sent+! end
 end
 
 #read_some [*, x:Fd | b:ptr] -> [*]
-word read_some 32 async_read dup 0 > if got @ + got! else drop end end
+word read_some 32 async_read dup 0 > if got+! else drop end end
 
 #left [*, x:Fd | b:ptr] -> [* | n:int]
 # How many bytes are still in the socket.
@@ -49,7 +49,7 @@ word given_up
             pair let x y in
                 0 got! 0 sent!
                 try x y b body qcall catch drop end
-                got @ x b left + sent @ != if wrong 1 + wrong! end
+                got @ x b left + sent @ != if 1 wrong+! end
                 x close ignore y close ignore
             end
         end
@@ -64,7 +64,7 @@ word main
         pair let p r in
             task-group
                 q( p b | p b 32 + 1 async_read drop task_group_current task_group_cancel ) task_start
-                q( r y | 3 for yield end r 1 send y 10 send -1 sent @ + sent! ) task_start
+                q( r y | 3 for yield end r 1 send y 10 send -1 sent+! ) task_start
                 x b read_some
             end
             p close ignore r close ignore

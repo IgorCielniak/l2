@@ -47,6 +47,7 @@ import strbuf.sl
 import fs.sl
 import time.sl
 import arr.sl
+import is.sl
 
 const SIGHUP 1
 const SIGINT 2
@@ -100,7 +101,7 @@ end
 # "error: ".  A part of the text itself, no copy.
 word crash_brief
     let t n in
-        t n 0 "error: " __said_at? if t 7 + t! n 7 - n! end
+        t n 0 "error: " __said_at? if 7 t+! -7 n+! end
         n for i in t i + u8@ '\n' == if i n! break end end
         t n __crash_kind dup if
             let k in
@@ -456,7 +457,7 @@ word which
                     end
                     strbuf_free
                     len dn >= if 0 0 0 ret end
-                    dirs len + 1 + dirs!
+                    len 1 + dirs+!
                     dn len - 1 - dn!
                 end
             again
@@ -520,7 +521,7 @@ word _cmd_envp
             envp
             while dup @ do
                 cmd over @ 0 __cmd_changed? not if
-                    dup @ out n cells + swap ! n 1 + n!
+                    dup @ out n cells + swap ! 1 n+!
                 end
                 8 +
             end
@@ -531,7 +532,7 @@ word _cmd_envp
                 j let p i in
                     p dup strlen 61 index_of_byte 0 >=
                     cmd p i 1 + __cmd_changed? not and if
-                        out n cells + p ! n 1 + n!
+                        out n cells + p ! 1 n+!
                     end
                     p dup strlen + 1 +
                 end
@@ -931,7 +932,7 @@ word __proc_thread_busy
             end
             a n str_free
         end
-        dup 'R' == over 'D' == or swap 'Z' == zombie and or if 1 ret end
+        dup is? ['R' | 'D'] swap 'Z' == zombie and or if 1 ret end
         dir dirn "/children" __proc_read 2dup split_ws 0
         let a n pids busy in
             pids strlist_len for i in
@@ -1093,8 +1094,8 @@ word signal_default 0 __sig_action end
 # 1 for a byte a shell word can hold unquoted: letters, digits and
 # @ % + = : , . / - _
 word __shell_safe?
-    dup 48 >= over 57 <= and
-    over 32 bor dup 97 >= swap 122 <= and or
+    dup is? [48..57]
+    over 32 bor is? [97..122] or
     over 64 == or over 37 == or over 43 == or over 61 == or
     over 58 == or over 44 == or over 46 == or over 47 == or
     over 45 == or swap 95 == or

@@ -38,7 +38,7 @@ word _law-cost
                 _law_now t0 - 1000 / let us in
                     c nil? if ret end
                     c "laws" _vals-get 0 let ws all in
-                        ws list-length for i in ws i list-get "uses" map-get not if drop 0 end all + all! end
+                        ws list-length for i in ws i list-get "uses" map-get not if drop 0 end all+! end
                         # (the round that reads the new bodies)
                         all 0 == e "round" event-payload-get drop 1 > and if ret end
                         "laws: " all "place" "places" _law-count string-append " in " string-append c "words" _vals-get "word" "words" _law-count string-append ", " string-append

@@ -430,7 +430,7 @@ word trend-cpu
                                         runs k kn ui append-costs
                                         t mx > if "  DRIFT" strbuf_append 1 drift! end
                                         logs now int>float old int>float f/ flog f+ logs!
-                                        n 1 + n!
+                                        1 n+!
                                     end
                                 end
                                 dup strbuf_str puts strbuf_free

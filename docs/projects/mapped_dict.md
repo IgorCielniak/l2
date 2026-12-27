@@ -260,7 +260,7 @@ word dict_add
     let b d:Dict w:str value in
         d.top@
         let e:Entry in
-            e not if b w value entry_new d.top! d.count@ 1 + d.count! ret end
+            e not if b w value entry_new d.top! 1 d.count+! ret end
             begin
                 w e.text@ text_cmp
                 let c in
@@ -269,7 +269,7 @@ word dict_add
                     let next:Entry in
                         next not if
                             b w value entry_new c 0 < if e.left! else e.right! end
-                            d.count@ 1 + d.count! ret
+                            1 d.count+! ret
                         end
                         next e!
                     end
@@ -364,8 +364,8 @@ end
 word look_up
     0
     let d sum in
-        WORDS for i in d i nth_word dict_find Entry.value@ sum + sum! end
-        1000 for i in d i int>hex dict_find if sum 1 + sum! end end
+        WORDS for i in d i nth_word dict_find Entry.value@ sum+! end
+        1000 for i in d i int>hex dict_find if 1 sum+! end end
         sum
     end
 end

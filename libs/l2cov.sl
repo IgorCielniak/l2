@@ -21,6 +21,8 @@ import fs.sl
 import smap.sl
 import float.sl
 import dyn_arr.sl
+import short_circuit.sl
+import is.sl
 
 global __lc_points      # the points: path, path length, line, word, word length, ran (6 cells each)
 global __lc_files       # path -> file index
@@ -53,15 +55,15 @@ end
 # Whitespace as Python's str.isspace() has it for ASCII.
 word __lc_ws?
     dup 32 == if drop 1 ret end
-    dup 9 >= over 13 <= and if drop 1 ret end
-    dup 28 >= swap 31 <= and
+    dup is? [9..13] if drop 1 ret end
+    is? [28..31]
 end
 
 #__lc_strip [*, addr | len] -> [*, addr | len]
 # Without whitespace at either end.
 word __lc_strip
-    while dup 0 > if 2dup + 1 - u8@ __lc_ws? else 0 end do 1 - end
-    while dup 0 > if over u8@ __lc_ws? else 0 end do 1 - swap 1 + swap end
+    while dup 0 > and-if 2dup + 1 - u8@ __lc_ws? end do 1 - end
+    while dup 0 > and-if over u8@ __lc_ws? end do 1 - swap 1 + swap end
 end
 
 #__lc_put [*, addr | len] -> [*]
@@ -141,7 +143,7 @@ word __lc_load
                         end
                         f strlist_free
                     end
-                    i 1 + i!
+                    1 i+!
                 end
                 sl strlist_free
             end
@@ -215,14 +217,14 @@ word __lc_index
                     __lc_words @ a l v smap_set __lc_words!
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         # (each file's lines: a byte each, 0 none, 1 not run, 2 run)
         16 da_new __lc_state!
         0 i!
         while i __lc_paths @ strlist_len < do
             __lc_state @ __lc_maxl @ i da_get 2 + alloc da_push __lc_state!
-            i 1 + i!
+            1 i+!
         end
         0 i!
         while i n < do
@@ -232,7 +234,7 @@ word __lc_index
             else
                 2drop
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -269,25 +271,25 @@ end
 word __lc_def
     0
     let a n i in
-        while a n i __lc_sp? do i 1 + i! end
+        while a n i __lc_sp? do 1 i+! end
         # (inline and whitespace before the keyword, when a keyword follows)
         a i + n i - "inline" starts_with? if
             i 6 +
             let k in
                 a n k __lc_sp? if
-                    while a n k __lc_sp? do k 1 + k! end
+                    while a n k __lc_sp? do 1 k+! end
                     a k + n k - __lc_keyword 0 > if k i! end
                 end
             end
         end
         a i + n i - __lc_keyword
         dup 0 == if drop 0 0 0 ret end
-        i + i!
+        i+!
         a n i __lc_sp? not if 0 0 0 ret end
-        while a n i __lc_sp? do i 1 + i! end
+        while a n i __lc_sp? do 1 i+! end
         i
         let s in
-            while i n < dup if drop a n i __lc_sp? not end do i 1 + i! end
+            while i n < dup if drop a n i __lc_sp? not end do 1 i+! end
             i s == if 0 0 0 ret end
             a s + i s - 1
         end
@@ -300,7 +302,7 @@ word __lc_ran?
     let st m to mx in
         while m to < m mx <= and do
             st m + u8@ 2 == if 1 ret end
-            m 1 + m!
+            1 m+!
         end
         0
     end
@@ -321,7 +323,7 @@ word __lc_never
             else
                 2drop
             end
-            j 1 + j!
+            1 j+!
         end
         0 j!
         while j starts da_len 3 / < do
@@ -341,7 +343,7 @@ word __lc_never
                     end
                 end
             end
-            j 1 + j!
+            1 j+!
         end
         first if "" __lc_put end
         starts da_free
@@ -374,9 +376,9 @@ word __lc_file
             0 0 1
             let ran total_ k in
                 while k mx <= do
-                    st k + u8@ dup 0 > if total_ 1 + total_! end
-                    2 == if ran 1 + ran! end
-                    k 1 + k!
+                    st k + u8@ dup 0 > if 1 total_+! end
+                    2 == if 1 ran+! end
+                    1 k+!
                 end
                 pa pn __lc_append ": " __lc_append ran __lc_int "/" __lc_append total_ __lc_int
                 " lines (" __lc_append ran total_ __lc_percent "%)" __lc_put
@@ -394,7 +396,7 @@ word __lc_file
                             end
                             __lc_put
                         end
-                        k 1 + k!
+                        1 k+!
                     end
                     src st mx __lc_never
                     src strlist_free
@@ -439,17 +441,17 @@ word l2cov_run
                     1 all_!
                 else
                     t tn "--file" streq if
-                        i 1 + i!
+                        1 i+!
                         i args strlist_len < if
                             args i strlist_get on_! oa!
                         end
                     else
-                        t tn "-h" streq t tn "--help" streq or if __lc_usage puts 0 ret end
+                        t tn is? ["-h" | "--help"] if __lc_usage puts 0 ret end
                         pos t tn strlist_push pos!
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         pos strlist_len 0 == if __lc_usage puts 2 ret end
         4096 strbuf_new __lc_out!
@@ -466,15 +468,15 @@ word l2cov_run
         # (the files in order of their paths)
         __lc_paths @ strlist_len dup da_new 0
         let sa sn nf order_ k in
-            while k nf < do order_ k da_push order_! k 1 + k! end
+            while k nf < do order_ k da_push order_! 1 k+! end
             order_ q( __lc_cmp ) da_sort_by drop
             0 0
             let ran total_ in
                 0 k!
                 while k nf < do
                     order_ k da_get sa sn all_ oa on_ __lc_file
-                    total_ + total_! ran + ran!
-                    k 1 + k!
+                    total_+! ran+!
+                    1 k+!
                 end
                 "total: " __lc_append ran __lc_int "/" __lc_append total_ __lc_int
                 " lines (" __lc_append ran total_ __lc_percent "%)" __lc_put
@@ -492,7 +494,7 @@ word l2cov_main
     let sl i in
         while i argc < do
             sl i arg strlist_push sl!
-            i 1 + i!
+            1 i+!
         end
         sl l2cov_run
     end

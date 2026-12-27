@@ -228,7 +228,7 @@ word __link_flush
                     n EINTR neg == if continue end
                     n EAGAIN neg == if break end
                     n 0 <= if 1 l.gone! continue end
-                    l.sent@ n + l.sent!
+                    n l.sent+!
                 end
             end
         again
@@ -459,7 +459,7 @@ word __clients_go
     let sv:MuxServer in
         sv.links@ da_len let n in
             while n 0 > do
-                n 1 - n!
+                -1 n+!
                 sv.links@ n da_get as MuxLink let l:MuxLink in
                     l.c@ let c_:MuxClient in
                         c_ if
@@ -665,7 +665,7 @@ word __run_text
             while e @ do
                 # (a huge one is left out, not the message lost)
                 e @ dup strlen dup 262144 < if __put else 2drop end
-                e 8 + e!
+                8 e+!
             end
         end
     end
@@ -739,7 +739,7 @@ word __self_read
                     s.ptr u32@ let len in
                         s.len len 8 + < if break end
                         me s.ptr 4 + u16@ s.ptr 6 + u16@ s.ptr 8 + len __self_frame
-                        at len + 8 + at!
+                        len 8 + at+!
                     end
                 end
             again

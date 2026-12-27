@@ -42,6 +42,7 @@ import str.sl
 import fs.sl
 import url.sl
 import hma.sl
+import short_circuit.sl
 
 # Request layout (80 bytes, heap allocated):
 #   [req + 0]   buffer address        [req + 8]   buffer capacity
@@ -278,7 +279,7 @@ word __http_find_header
                             end
                         end
                     end
-                    i ln 1 + + i!
+                    ln 1 + i+!
                 end
             end
             0 0 0
@@ -393,7 +394,7 @@ end
 # http_read for the next request of the same connection: what came behind the
 # last one is its start (see http_next_request; 0 when that gives 0).
 word http_read_next
-    let req fd in req http_next_request if req fd __http_read_on else 0 end end
+    let req fd in req http_next_request and-if req fd __http_read_on end end
 end
 
 # ---------------------------------------------------------------------------
@@ -417,9 +418,9 @@ word __http_dechunk
             begin
                 0 0
                 let sz nd in
-                    while i n < nd 15 < and if a i + u8@ hex_digit_value 0 >= else 0 end do
+                    while i n < nd 15 < and and-if a i + u8@ hex_digit_value 0 >= end do
                         sz 4 shl a i + u8@ hex_digit_value + sz!
-                        nd 1 + nd! &i 1 +!
+                        1 nd+! &i 1 +!
                     end
                     nd 0 == if break end
                     a i + n i - 10 index_of_byte dup 0 < if drop break end
@@ -427,7 +428,7 @@ word __http_dechunk
                     sz 0 == if break end
                     sz n i - min
                     sb a i + 2 pick strbuf_append drop
-                    i + i!
+                    i+!
                     i n < if a i + u8@ 13 == if &i 1 +! end end
                     i n < if a i + u8@ 10 == if &i 1 +! end end
                 end

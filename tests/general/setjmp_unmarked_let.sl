@@ -37,9 +37,9 @@ word visits
     0
     let buf n in
         buf my-set
-        n 1 + n!
+        1 n+!
         if n ret end
-        n 10 + n!
+        10 n+!
         buf my-throw
         0
     end

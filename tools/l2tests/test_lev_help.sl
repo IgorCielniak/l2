@@ -16,11 +16,11 @@ word ctl-keys
         while i n < do
             a i + u8@ let c in
                 c 94 == i 1 + n < and if
-                    i 1 + i! a i + u8@ dup 94 != if 64 - end
+                    1 i+! a i + u8@ dup 94 != if 64 - end
                 else c end
                 strbuf_append_char
             end
-            i 1 + i!
+            1 i+!
         end
         strbuf_detach
     end

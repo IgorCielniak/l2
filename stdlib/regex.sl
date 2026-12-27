@@ -54,6 +54,8 @@ import str.sl
 import arr.sl
 import gvars.sl
 import quot.sl
+import short_circuit.sl
+import is.sl
 
 const REGEX_ICASE 1
 const REGEX_MULTILINE 2
@@ -223,10 +225,10 @@ word __re_fail
 end
 
 #__re_isdigit [* | c:int] -> [* | flag:flag]
-word __re_isdigit dup '0' >= swap '9' <= and end
+word __re_isdigit is? ['0'..'9'] end
 
 #__re_isalpha [* | c:int] -> [* | flag:flag]
-word __re_isalpha 32 bor dup 'a' >= swap 'z' <= and end
+word __re_isalpha 32 bor is? ['a'..'z'] end
 
 #__re_isword [* | c:int] -> [* | flag:flag]
 # Whether c is a letter, a digit or "_" (-1, no byte, is not).
@@ -321,7 +323,7 @@ end
 #__re_class_escape? [* | c:int] -> [* | flag:flag]
 # Whether \c stands for a set: d D w W s S.
 word __re_class_escape?
-    32 bor dup 'd' == over 'w' == or swap 's' == or
+    32 bor is? ['d' | 'w' | 's']
 end
 
 #__re_put_range [*, lo:int | hi:int] -> [*]
@@ -441,8 +443,8 @@ word __re_escape
     dup 'b' == if drop __RE_WORDB 0 0 __re_node ret end
     dup 'B' == if drop __RE_NWORDB 0 0 __re_node ret end
     dup 'A' == if drop __RE_STRBEG 0 0 __re_node ret end
-    dup 'Z' == over 'z' == or if drop __RE_STREND 0 0 __re_node ret end
-    dup '1' >= over '9' <= and if '0' - __re_backref ret end
+    dup is? ['Z' | 'z'] if drop __RE_STREND 0 0 __re_node ret end
+    dup is? ['1'..'9'] if '0' - __re_backref ret end
     dup __re_class_escape? if
         __re_newset __re_set! __re_add_escape
         __RE_CLASS __re_set @ 0 __re_node ret
@@ -576,7 +578,7 @@ word __re_atom
     dup '^' == if drop __RE_BOL __re_flags @ REGEX_MULTILINE band 0 __re_node ret end
     dup '$' == if drop __RE_EOL __re_flags @ REGEX_MULTILINE band 0 __re_node ret end
     dup '\\' == if drop __re_escape ret end
-    dup '*' == over '+' == or over '?' == or if drop __RE_E_NOTHING __re_fail __re_empty ret end
+    dup is? ['*' | '+' | '?'] if drop __RE_E_NOTHING __re_fail __re_empty ret end
     dup -1 == if drop __re_empty ret end
     __re_lit
 end
@@ -649,7 +651,7 @@ word __re_quant
             __re_quantifier
             not if 2drop nd ret end
             n if __re_deeper end
-            n 1 + n!
+            1 n+!
             nd -rot __re_rep nd!
         again
     end
@@ -662,7 +664,7 @@ word __re_cat
     let first last in
         # (last: the chain's last node, 0: none yet)
         begin
-            __re_peek dup -1 == over '|' == or swap ')' == or if
+            __re_peek is? [-1 | '|' | ')'] if
                 first if first else __re_empty end ret
             end
             __re_quant
@@ -1158,18 +1160,18 @@ word __rx_prev __rx_sp @ 1 - __rx_slow end
 #__rx_adv [* | ok:flag] -> [* | r:int]
 # A byte matched (1, on to the next instruction and byte) or not (0).
 word __rx_adv
-    if __rx_pc dup @ 1 + ! __rx_sp dup @ 1 + ! 1 else 0 end
+    and-if __rx_pc dup @ 1 + ! __rx_sp dup @ 1 + ! 1 end
 end
 
 #__rx_zw [* | ok:flag] -> [* | r:int]
 # A position matched (1, on to the next instruction) or not (0).
 word __rx_zw
-    if __rx_pc dup @ 1 + ! 1 else 0 end
+    and-if __rx_pc dup @ 1 + ! 1 end
 end
 
 #__rx_fold [* | c:int] -> [* | c':int]
 # The byte with an ASCII capital made small.
-word __rx_fold dup 'A' >= over 'Z' <= and if 32 + end end
+word __rx_fold dup is? ['A'..'Z'] if 32 + end end
 
 #__rx_bref [*, g:int | icase:flag] -> [* | r:int]
 # A back-reference: the text group g matched is here (1, on past it), or
@@ -1186,7 +1188,7 @@ word __rx_bref
                         s i + __rx_byte __rx_sp @ i + __rx_byte
                         ic if __rx_fold swap __rx_fold swap end
                         != if 0 ret end
-                        i 1 + i!
+                        1 i+!
                     end
                 end
                 __rx_sp dup @ len + !
@@ -1210,9 +1212,7 @@ word __rx_step
             [__RE_CLASS] => __rx_cur dup 0 >= if a + u8@ else drop 0 end __rx_adv
             [__RE_BOL] => __rx_sp @ 0 == a if __rx_prev 10 == or end __rx_zw
             [__RE_EOL] =>
-                __rx_sp @ __rx_n @ == if
-                    1
-                else
+                __rx_sp @ __rx_n @ == or-if
                     a if __rx_cur 10 == else __rx_sp @ 1 + __rx_n @ == __rx_cur 10 == and end
                 end
                 __rx_zw
@@ -1250,8 +1250,8 @@ word __rx_seen?
                 re 32 + @ re 16 + @ 16 * + let cells_ in
                     begin
                         2 * cells_ @ sp != if 1 + end
-                        cells_ 8 + cells_!
-                        regs 1 - regs!
+                        8 cells_+!
+                        -1 regs+!
                         regs 0 == if break end
                     again
                 end
@@ -1293,15 +1293,15 @@ word __rx_run
                     elif op __RE_CLASS == if ins 8 + @ c + u8@
                     elif op __RE_ANY == if c 10 !=
                     else 1 end
-                    if sp 1 + sp! ins 24 + ins! continue end
+                    if 1 sp+! 24 ins+! continue end
                 elif sp re 136 + @ < if
                     re sp ins top steps 4 __rx_leave ret
                 end
             elif op __RE_SPLIT == if
                 top full u>= if re sp ins top steps 5 __rx_leave ret end
                 steps re 152 + @ >= if re sp ins top steps 6 __rx_leave ret end
-                steps 1 + steps!
-                re 160 + @ if re sp ins __rx_seen? else 0 end not if
+                1 steps+!
+                re 160 + @ and-if re sp ins __rx_seen? end not if
                     # a way that starts with another byte than the one here is
                     # none
                     ins 4 + u32@ op!
@@ -1316,16 +1316,16 @@ word __rx_run
                             end
                         end
                     end
-                    top ins 16 + @ ! top 8 + sp ! top 16 + top!
+                    top ins 16 + @ ! top 8 + sp ! 16 top+!
                     prog ins 8 + @ 24 * + ins!
                     continue
                 end
             elif op __RE_SAVE == if
                 top full u>= if re sp ins top steps 5 __rx_leave ret end
                 ins 8 + @ op!
-                top op 1 + neg ! top 8 + op 8 * caps + @ ! top 16 + top!
+                top op 1 + neg ! top 8 + op 8 * caps + @ ! 16 top+!
                 op 8 * caps + sp !
-                ins 24 + ins! continue
+                24 ins+! continue
             elif op __RE_JMP == if
                 prog ins 8 + @ 24 * + ins! continue
             elif op __RE_MATCH == if
@@ -1336,25 +1336,25 @@ word __rx_run
                 caps ins 8 + @ 8 * + @ sp != if ins 24 + else prog ins 16 + @ 24 * + end
                 ins! continue
             elif op __RE_STRBEG == if
-                sp 0 == if ins 24 + ins! continue end
+                sp 0 == if 24 ins+! continue end
             elif op __RE_STREND == if
-                sp re 136 + @ == if ins 24 + ins! continue end
+                sp re 136 + @ == if 24 ins+! continue end
             elif op __RE_BOL == if
-                sp 0 == if ins 24 + ins! continue end
+                sp 0 == if 24 ins+! continue end
                 ins 8 + @ if
                     sp 1 - lo - size u>= if re sp ins top steps 4 __rx_leave ret end
-                    text sp + 1 - u8@ 10 == if ins 24 + ins! continue end
+                    text sp + 1 - u8@ 10 == if 24 ins+! continue end
                 end
             elif op __RE_WORDB == op __RE_NWORDB == or if
                 sp lo <= sp lo - size >= or if re sp ins top steps 4 __rx_leave ret end
                 text sp + u8@ __re_isword text sp + 1 - u8@ __re_isword == op __RE_WORDB == != if
-                    ins 24 + ins! continue
+                    24 ins+! continue
                 end
             elif op __RE_EOL == if
-                sp re 136 + @ == if ins 24 + ins! continue end
+                sp re 136 + @ == if 24 ins+! continue end
                 ins 8 + @ sp 1 + re 136 + @ == or if
                     sp lo - size u>= if re sp ins top steps 4 __rx_leave ret end
-                    text sp + u8@ 10 == if ins 24 + ins! continue end
+                    text sp + u8@ 10 == if 24 ins+! continue end
                 end
             else
                 re sp ins top steps 4 __rx_leave ret
@@ -1368,7 +1368,7 @@ word __rx_run
                     sp 0 < if re sp ins top steps 0 __rx_leave ret end
                     prog ins! break
                 end
-                top 16 - top!
+                -16 top+!
                 top @ op!
                 op 0 >= if prog op 24 * + ins! top 8 + @ sp! break end
                 caps op 1 + neg 8 * + top 8 + @ !
@@ -1435,7 +1435,7 @@ word __rx_memo
                         op __RE_LOOKI == if ins 8 + @ end_! end
                     end
                 end
-                pc 1 + pc!
+                1 pc+!
             end
         end
         __rx_n @ __rx @ 168 + @ - 1 + np * regs shl 64 / 1 + 8 *
@@ -1508,10 +1508,8 @@ word __rx_look
             top0 __rx_unwind
             start0 __rx_start swap ! floor0 __rx_floor swap ! sp0 __rx_sp swap !
             kind 1 band if not end
-            if
+            and-if
                 after __rx_pc swap ! 1
-            else
-                0
             end
         end
     end
@@ -1586,7 +1584,7 @@ word __rx_cskip
                         end
                     end
                     0 loc!
-                    i 1 + i!
+                    1 i+!
                 end
             end
         end
@@ -1626,7 +1624,7 @@ end
 #regex_skips? [* | re:ptr] -> [* | flag:flag]
 # Whether a search can skip to where a match may start (its first byte, or a
 # line start) instead of trying every position.
-word regex_skips? 56 + @ dup 1 == swap dup 2 == swap 4 == or or end
+word regex_skips? 56 + @ dup 1 == swap is? [2 | 4] or end
 
 #regex_search_from [*, re:ptr, text:ptr, text_len:int | start:int] -> [* | found:flag]
 # Searches the text from the position start for the first match (see
@@ -1769,7 +1767,7 @@ word regex_search_chunks
                     i q qcall
                     over 0 == if 2drop break end
                     tab -rot __rx_put tab!
-                    i 1 + i!
+                    1 i+!
                 end
             end
             re tab st __rx_run_chunks
@@ -1821,9 +1819,9 @@ word __re_expand
     let sb re t r rn i in
         begin
             i rn >= if break end
-            r i + u8@ i 1 + i!
+            r i + u8@ 1 i+!
             dup '\\' == i rn < and if
-                drop r i + u8@ i 1 + i!
+                drop r i + u8@ 1 i+!
                 dup __re_isdigit if
                     '0' - >r sb re t r> __re_repl_group drop
                 else
@@ -1831,11 +1829,11 @@ word __re_expand
                         drop 0
                         i rn < if
                             r i + u8@ '<' == if
-                                i 1 + i!
-                                while i rn < if r i + u8@ __re_isdigit else 0 end do
-                                    10 * r i + u8@ '0' - + i 1 + i!
+                                1 i+!
+                                while i rn < and-if r i + u8@ __re_isdigit end do
+                                    10 * r i + u8@ '0' - + 1 i+!
                                 end
-                                i rn < if i 1 + i! end
+                                i rn < if 1 i+! end
                             end
                         end
                         >r sb re t r> __re_repl_group drop

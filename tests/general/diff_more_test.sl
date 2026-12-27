@@ -18,7 +18,7 @@ word edits
         0 while dup e diff_len < do
             32 putc
             e over diff_kind
-            dup DIFF_SAME == if 61 else dup DIFF_DEL == if 45 else 43 end end putc drop
+            dup DIFF_SAME == if 61 elif dup DIFF_DEL == if 45 else 43 end putc drop
             e over diff_index puti
             1 +
         end
@@ -90,7 +90,7 @@ word changes
             e diff_len puti 58 putc
             e diff_len for i in
                 e i diff_kind DIFF_SAME != if
-                    k 1 + k!
+                    1 k+!
                     k 8 <= if 32 putc e i diff_kind DIFF_DEL == if 45 else 43 end putc e i diff_index puti end
                 end
             end

@@ -45,7 +45,7 @@ word bad-rooms
         32 alloc let want in
             signed n 0 < and if want 45 u8! want 1 + n neg digits 1 + else want n digits end
             0 let len bad in
-                25 for room in want len room n signed in-room not if bad 1 + bad! end end
+                25 for room in want len room n signed in-room not if 1 bad+! end end
                 want 32 free
                 bad
             end
@@ -59,15 +59,15 @@ word count-bad
         # (from 10^k to 10^(k + 1) - 1, those of 20 digits up to 2^64 - 1)
         20 for k in
             k 19 == if -1 else low 10 * 1 - end let high in
-                low 0 bad-rooms high 0 bad-rooms + bad + bad!
+                low 0 bad-rooms high 0 bad-rooms + bad+!
                 k 19 < if
-                    low 1 bad-rooms high 1 bad-rooms + low neg 1 bad-rooms + high neg 1 bad-rooms + bad + bad!
+                    low 1 bad-rooms high 1 bad-rooms + low neg 1 bad-rooms + high neg 1 bad-rooms + bad+!
                 end
             end
             low 10 * low!
         end
-        0 1 bad-rooms 0 0 bad-rooms + bad + bad!
-        0x7fffffffffffffff 1 bad-rooms 0x8000000000000000 1 bad-rooms + bad + bad!
+        0 1 bad-rooms 0 0 bad-rooms + bad+!
+        0x7fffffffffffffff 1 bad-rooms 0x8000000000000000 1 bad-rooms + bad+!
         bad
     end
 end wrapping

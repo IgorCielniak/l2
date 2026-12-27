@@ -55,6 +55,7 @@ import diff.sl
 import threads.sl
 import time.sl
 import enum.sl
+import is.sl
 
 # The kinds of tokens.
 enum Kind
@@ -178,8 +179,7 @@ word lx-space? dup 32 == swap 9 - 5 u< or end
 # A token of its own: ( ) [ ] { } ; ,
 word lx-single?
     let c in
-        c '(' == c ')' == or c '[' == or c ']' == or
-        c '{' == or c '}' == or c ';' == or c ',' == or
+        c is? ['(' | ')' | '[' | ']' | '{' | '}' | ';' | ',']
     end
 end
 
@@ -187,7 +187,7 @@ end
 # Whether the text has a byte i, and it is that byte.
 word lx-at?
     let a n i b in
-        i 0 >= i n < and if a i + u8@ b == else 0 end
+        i 0 >= i n < and and-if a i + u8@ b == end
     end
 end
 
@@ -214,9 +214,9 @@ word lx-quoted
     let a n i q in
         i 1 +
         let j in
-            while j n < if a j + u8@ q != else 0 end do
-                a j + u8@ '\\' == if j 1 + j! end
-                j 1 + j!
+            while j n < and-if a j + u8@ q != end do
+                a j + u8@ '\\' == if 1 j+! end
+                1 j+!
             end
             j n < if j 1 + else n end
         end
@@ -246,15 +246,15 @@ word lx-raw-end
                     a n i lx-line-end i!
                     continue
                 end
-                py not if c '\'' == c '"' == or c '`' == or else 0 end if
+                py not and-if c is? ['\'' | '"' | '`'] end if
                     i 1 +
                     let j in
-                        while j n < if a j + u8@ dup 10 != swap c != and else 0 end do j 1 + j! end
+                        while j n < and-if a j + u8@ dup 10 != swap c != and end do 1 j+! end
                         a n j c lx-at? if j 1 + else j end i!
                     end
                     continue
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         n
@@ -277,7 +277,7 @@ word lx-word
         lx_inq @ if Kind.quoted else Kind.plain end i l tok-add
         a i + l
         let t tn in
-            t tn ":asm" streq t tn ":py" streq or
+            t tn is? [":asm" | ":py"]
             let head in
                 lx_st @ 0 == if
                     head if 1 lx_st! lx_py t 1 + u8@ 'p' == ! end
@@ -299,7 +299,7 @@ word lx-word
                     a n i l + lx_py @ lx-raw-end
                     let e in
                         i l +
-                        while dup e < if a over + u8@ lx-space? else 0 end do 1 + end
+                        while dup e < and-if a over + u8@ lx-space? end do 1 + end
                         let s in
                             s e < if Kind.raw s e s - tok-add end
                         end
@@ -321,7 +321,7 @@ word lx-step
         let c in
             c lx-space? if i 1 + ret end
             c '#' == if a n i lx-line-end ret end
-            c '"' == c '\'' == or if
+            c is? ['"' | '\''] if
                 a n i c lx-quoted
                 let e in
                     c '"' == if Kind.string else Kind.char end i e i - tok-add
@@ -340,9 +340,9 @@ word lx-step
             c lx-single? if a n i 1 lx-word ret end
             i 1 +
             let j in
-                while a n j lx-word-end? not do j 1 + j! end
+                while a n j lx-word-end? not do 1 j+! end
                 # (a [] right after a word is a part of it: S.tags[])
-                a n j '[' lx-at? if a n j 1 + ']' lx-at? if j 2 + j! end end
+                a n j '[' lx-at? if a n j 1 + ']' lx-at? if 2 j+! end end
                 a n i j i - lx-word
             end
         end
@@ -395,13 +395,13 @@ word tok-text dup tok-off cur_text @ + swap tok-len end
 #tok-code? [* | i] -> [* | flag]
 # Whether token i is code: a word, number or separator, in a quotation or
 # not.
-word tok-code? tok-kind dup Kind.plain == swap Kind.quoted == or end
+word tok-code? tok-kind is? [Kind.plain | Kind.quoted] end
 
 #tok= [*, i, addr | len] -> [* | flag]
 # Whether token i is code with that text.
 word tok=
     let i a n in
-        i tok-code? if i tok-text a n streq else 0 end
+        i tok-code? and-if i tok-text a n streq end
     end
 end
 
@@ -437,8 +437,8 @@ word col-of
         cur_lines @ o line-of 1 - da_get 1
         let p c_ in
             while p o < do
-                cur_text @ p + u8@ 0xc0 band 0x80 != if c_ 1 + c_! end
-                p 1 + p!
+                cur_text @ p + u8@ 0xc0 band 0x80 != if 1 c_+! end
+                1 p+!
             end
             c_
         end
@@ -615,9 +615,9 @@ word script-of
         a strlist_len b strlist_len != if a b diff_lines ret end
         a strlist_len 2 * 16 max da_new 0 let sc i in
             while i a strlist_len < do
-                i while dup a strlist_len < if a over strlist_get b 3 pick strlist_get streq not else 0 end do 1 + end
+                i while dup a strlist_len < and-if a over strlist_get b 3 pick strlist_get streq not end do 1 + end
                 let to in
-                    to i == if sc DIFF_SAME da_push i da_push sc! i 1 + i! continue end
+                    to i == if sc DIFF_SAME da_push i da_push sc! 1 i+! continue end
                     to i - for k in sc DIFF_DEL da_push i k + da_push sc! end
                     to i - for k in sc DIFF_ADD da_push i k + da_push sc! end
                     to i!
@@ -695,12 +695,12 @@ word rule-made
                             o_mode @ 0 == if ord list-edits end
                         end
                     end
-                    nnotes t_quiet @ not and if t_notes @ nnotes + t_notes! list-notes end
+                    nnotes t_quiet @ not and if nnotes t_notes+! list-notes end
                     ok if cur_text @ cur_text_n @ str_free na cur_text! nn cur_text_n! else na nn str_free end
                 end
                 ord da_free
             end
-        elif nnotes t_quiet @ not and if t_notes @ nnotes + t_notes! list-notes end
+        elif nnotes t_quiet @ not and if nnotes t_notes+! list-notes end
         forget-file
         made
     end
@@ -712,7 +712,7 @@ end
 word changed
     let was wasn made in
         1 t_changed+!
-        t_edits @ made + t_edits!
+        made t_edits+!
         cur_text @ cur_text_n @ let nw nn in
         o_mode @ 0 == if ret end
         o_mode @ 2 == if was wasn nw nn udiff ret end
@@ -738,10 +738,10 @@ word migrate-file
         cur_text @ cur_text_n @ str_copy 0 t_notes @
         let was wasn made notes in
             r_names @ strlist_len for r in
-                r_on @ r da_get if r any-file? cur_path @ cur_path_n @ ".sl" ends_with? or else 0 end if
+                r_on @ r da_get and-if r any-file? cur_path @ cur_path_n @ ".sl" ends_with? or end if
                     r cur_rule! lex
                     r_file @ r da_get call
-                    rule-made made + made!
+                    rule-made made+!
                 end
             end
             made 0 > if was wasn made changed end
@@ -995,7 +995,7 @@ word read-report
                 dup 0 < if drop tn i - end
                 let ll in
                     t i + ll b bn report-line
-                    i ll + 1 + i!
+                    ll 1 + i+!
                 end
             end
             t tn str_free
@@ -1210,7 +1210,7 @@ word reports?
             code 0 == if
                 ra rn file_read
                 let ta tn ok in
-                    ok if ta tn "else\t" starts_with? else 0 end
+                    ok and-if ta tn "else\t" starts_with? end
                     ok if ta tn str_free end
                 end
             else 0 end
@@ -1253,11 +1253,11 @@ word compile-all
         let next running in
             while next n < running 0 > or do
                 running o_jobs @ < next n < and if
-                    next job-start if running 1 + running! end
-                    next 1 + next!
+                    next job-start if 1 running+! end
+                    1 next+!
                 else
                     job-reap if
-                        running 1 - running!
+                        -1 running+!
                     else
                         job-check-time 5 sleep_ms
                     end
@@ -1360,7 +1360,7 @@ word if-follows?
             while j ntoks < do
                 j tok-off line-of ln != if 0 ret end
                 j "if" tok= if 1 ret end
-                j 1 + j!
+                1 j+!
             end
             0
         end
@@ -1494,17 +1494,17 @@ word elif-string
                 let c in
                     c '\\' == if
                         a n j 1 + 'n' lx-at? if a j str-line-end else a j str-word-end end
-                        j 2 + j!
+                        2 j+!
                         continue
                     end
-                    c 10 == if a j str-line-end j 1 + j! continue end
-                    s_comment @ if j 1 + j! continue end
+                    c 10 == if a j str-line-end 1 j+! continue end
+                    s_comment @ if 1 j+! continue end
                     c lx-space? c lx-single? or c '"' == or c '\'' == or c '`' == or if
-                        a j str-word-end j 1 + j! continue
+                        a j str-word-end 1 j+! continue
                     end
-                    c '#' == if a j str-word-end 1 s_comment! j 1 + j! continue end
+                    c '#' == if a j str-word-end 1 s_comment! 1 j+! continue end
                     s_word @ 0 < if s_word j ! end
-                    j 1 + j!
+                    1 j+!
                 end
             end
             a n str-word-end
@@ -1602,8 +1602,8 @@ word gv-mark-macros
                 i 2 + "(" gv= if
                     i 3 +
                     let j in
-                        while j ntoks < if j ")" tok= not else 0 end do
-                            j gv-bad j 1 + j!
+                        while j ntoks < and-if j ")" tok= not end do
+                            j gv-bad 1 j+!
                         end
                     end
                 end
@@ -1611,10 +1611,10 @@ word gv-mark-macros
                     i ntoks >= if break end
                     g_mac @ i 1 da_set_at
                     i ";" tok= if break end
-                    i 1 + i!
+                    1 i+!
                 again
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -1679,20 +1679,18 @@ word gv-number?
         i tok-kind Kind.plain == not if 0 ret end
         i tok-text
         let a n in
-            n 0 > if a u8@ '-' == else 0 end if a 1 + a! n 1 - n! end
+            n 0 > and-if a u8@ '-' == end if 1 a+! -1 n+! end
             n 0 == if 0 ret end
-            n 2 > if a n "0x" starts_with? else 0 end if
+            n 2 > and-if a n "0x" starts_with? end if
                 2
                 let k in
                     while k n < do
                         a k + u8@
                         let c in
-                            c '0' >= c '9' <= and
-                            c 'a' >= c 'f' <= and or
-                            c 'A' >= c 'F' <= and or
+                            c is? ['0'..'9' | 'a'..'f' | 'A'..'F']
                             not if 0 ret end
                         end
-                        k 1 + k!
+                        1 k+!
                     end
                 end
                 1 ret
@@ -1713,7 +1711,7 @@ word gv-tight?
                 cur_text @ s + u8@ lx-space? not if
                     cur_text @ s + u8@ 10 != if 0 ret end
                 end
-                s 1 + s!
+                1 s+!
             end
         end
         1
@@ -1731,7 +1729,7 @@ word gv-run-tight?
                 k tok-code? k tok-kind Kind.char == or not if 0 ret end
                 g_mac @ k da_get if 0 ret end
                 k j < if k k 1 + gv-tight? not if 0 ret end end
-                k 1 + k!
+                1 k+!
             end
         end
         1
@@ -1757,15 +1755,15 @@ word gv-code-end
             while k ntoks < k i 12 + < and do
                 k "!" gv= if d 1 == k i > and if k else -1 end ret end
                 k gv-number? k tok-kind Kind.char == or if
-                    d 1 + d! k 1 + k!
-                else k gv-global? if k 1 + "@" gv= else 0 end if
-                    d 1 + d! k 2 + k!
+                    1 d+! 1 k+!
+                elif k gv-global? and-if k 1 + "@" gv= end if
+                    1 d+! 2 k+!
                 elif k gv-binop? if
                     d 2 < if -1 ret end
-                    d 1 - d! k 1 + k!
+                    -1 d+! 1 k+!
                 else
                     -1 ret
-                end end
+                end
             end
             -1
         end
@@ -1776,7 +1774,7 @@ end
 # The number's text negated (a new string).
 word gv-neg
     let a n in
-        n 0 > if a u8@ '-' == else 0 end if
+        n 0 > and-if a u8@ '-' == end if
             a 1 + n 1 - str_copy
         else
             "-" a n str_cat
@@ -1849,7 +1847,7 @@ word gv-at
         # NAME CODE !
         i 1 + gv-code-end
         let j in
-            j 0 > if i j gv-run-tight? else 0 end if
+            j 0 > and-if i j gv-run-tight? end if
                 i tok-off i 1 + tok-off i tok-off - "" "NAME CODE ! -> CODE NAME!" edit
                 64 strbuf_new i tok-text strbuf_append "!" strbuf_append strbuf_detach
                 let ta tn in
@@ -1916,12 +1914,12 @@ word lt-scan-openers
                     a i + pn pa pn streq if
                         i 1 -
                         let j in
-                            while j 0 >= if a j + u8@ '"' != else 0 end do j 1 - j! end
+                            while j 0 >= and-if a j + u8@ '"' != end do -1 j+! end
                             j 0 >= if a j + 1 + i j - 1 - lt-open-add end
                         end
-                        i pn + i!
+                        pn i+!
                     else
-                        i 1 + i!
+                        1 i+!
                     end
                 end
             end
@@ -1933,9 +1931,9 @@ end
 # Whether token i is the q of a `q(` (the q right before its parenthesis).
 word lt-quote?
     let i in
-        i "q" tok= i 1 + ntoks < and if
+        i "q" tok= i 1 + ntoks < and and-if
             i 1 + "(" tok= i tok-off i tok-len + i 1 + tok-off == and
-        else 0 end
+        end
     end
 end
 
@@ -1995,7 +1993,7 @@ word qr-def-ok?
                     k "macro" tok= or k ":asm" tok= or k "q(" tok= or k "fn" tok= or
                     if 0 ret end
                 end
-                k 1 - k!
+                -1 k+!
             end
         end
         0
@@ -2060,7 +2058,7 @@ word df-file
         ntoks for i in
             i "defer_frame" tok= i "run_defers" tok= or if 1 hand! i tok-off "defer.sl's frames by hand: write them as defer blocks" undecided end
             i "func" tok= i "fend" tok= or i "defer" tok= or if 1 uses! end
-            i 0 > if i 1 - "word" tok= i 1 - "macro" tok= or else 0 end
+            i 0 > and-if i 1 - "word" tok= i 1 - "macro" tok= or end
             i "func" tok= i "fend" tok= or i "defer" tok= or and if 1 hand! end
         end
         hand uses not or if ret end
@@ -2070,7 +2068,7 @@ word df-file
             i "defer" tok= i 0 > and if
                 i 1 - tok-text
                 let a n in
-                    n 1 > if a u8@ 38 == else 0 end i 1 - tok-code? and if
+                    n 1 > and-if a u8@ 38 == end i 1 - tok-code? and if
                         i 1 - tok-off i tok-off i tok-len + i 1 - tok-off -
                         n 16 + strbuf_new "defer " strbuf_append a 1 + n 1 - strbuf_append " end" strbuf_append strbuf_detach
                         let ta tn in ta tn "&W defer -> defer W end" edit ta tn str_free end
@@ -2206,7 +2204,7 @@ end
 # The in that ends the names from token i on (-1: they are no names).
 word bt-in
     let i in
-        i while dup ntoks < if dup tok-code? else 0 end do
+        i while dup ntoks < and-if dup tok-code? end do
             dup "in" tok= if ret end
             dup tok-text let a n in
                 a u8@ dup is_alpha? swap '_' == or not a n "end" streq or a n "word" streq or if drop -1 ret end
@@ -2284,7 +2282,7 @@ word bt-sets-letter?
     let i in
         bt_part @ not if 0 ret end
         i tok-text let a n in
-            n 2 == if a u8@ is_alpha? a 1 + u8@ '!' == and else 0 end not if 0 ret end
+            n 2 == and-if a u8@ is_alpha? a 1 + u8@ '!' == and end not if 0 ret end
             bt_names @ da_len 2 / for k in
                 bt_names @ k 2 * da_get bt_names @ k 2 * 1 + da_get a 1 streq if 0 ret end
             end
@@ -2298,7 +2296,7 @@ end
 # are its predecessor's mistake.
 word bt-define
     let i in
-        while bt_blocks @ da_len 0 > if 0 bt-top BtBlock.template != else 0 end do 1 bt_bad! bt-pop end
+        while bt_blocks @ da_len 0 > and-if 0 bt-top BtBlock.template != end do 1 bt_bad! bt-pop end
         bt-finish
         i tok-off bt_def_off!
         i ":asm" tok= i ":py" tok= or not if BtBlock.definition bt-push end
@@ -2310,7 +2308,7 @@ end
 # The blanks before the byte at offset when it is its line's first (else -1).
 word bt-indent
     let o in
-        0 while dup o < if cur_text @ o + over - 1 - u8@ dup ' ' == swap 9 == or else 0 end do 1 + end
+        0 while dup o < and-if cur_text @ o + over - 1 - u8@ is? [' ' | 9] end do 1 + end
         dup o == if ret end
         cur_text @ o + over - 1 - u8@ 10 != if drop -1 end
     end
@@ -2372,10 +2370,10 @@ word bt-quotation
     let i in
         BtBlock.paren bt-push
         od_on @ if od_names @ da_len od_floor! end
-        i 2 + while dup ntoks < if dup tok-code? if dup "|" tok= over ")" tok= or not else 0 end else 0 end do 1 + end
+        i 2 + while dup ntoks < and-if dup tok-code? and-if dup "|" tok= over ")" tok= or not end end do 1 + end
         let j in
             CName.nothing bt_c!
-            j ntoks < if j "|" tok= else 0 end if
+            j ntoks < and-if j "|" tok= end if
                 i 2 + j bt-any-c? if CName.cell bt_c! 1 bt_had! end
                 j 1 +
             else i 2 + end
@@ -2398,7 +2396,7 @@ word bt-block
             end
         end
         BtBlock.plain bt-push
-        i "for" tok= if i 2 + dup ntoks < if "in" tok= else drop 0 end else 0 end if
+        i "for" tok= and-if i 2 + dup ntoks < if "in" tok= else drop 0 end end if
             i 1 + i 2 + bt-name-all
             i 1 + bt-names-c? bt_c @ CName.settable != and if CName.index bt_c! end
             i 3 + ret
@@ -2411,7 +2409,7 @@ end
 # A c just read was a let name's, not one used.
 word bt-named
     CName.settable bt_c! 1 bt_had!
-    bt_free @ 0 > if bt_free @ 1 - bt_free! end
+    bt_free @ 0 > if -1 bt_free+! end
 end
 
 #bt-library-names [* | i] -> [*]
@@ -2419,12 +2417,12 @@ end
 # the names before it are let names of that block.
 word bt-library-names
     let i in
-        i 1 - while dup 0 >= if
-            dup tok-code? if
+        i 1 - while dup 0 >= and-if
+            dup tok-code? and-if
                 dup tok-text bt_openers @ -rot smap_contains? not
                 over tok-text drop u8@ dup is_alpha? swap '_' == or and
-            else 0 end
-        else 0 end do
+            end
+        end do
             dup bt-names-c? if bt-named end
             1 -
         end
@@ -2439,8 +2437,8 @@ word bt-arm
     let i in
         0 bt-top BtBlock.cases != if ret end
         1 bt-top bt_c!
-        i 1 - while dup 0 >= if dup "[" tok= not i 32 - 2 pick < and else 0 end do 1 - end
-        dup 0 >= if dup "[" tok= else 0 end if
+        i 1 - while dup 0 >= and-if dup "[" tok= not i 32 - 2 pick < and end do 1 - end
+        dup 0 >= and-if dup "[" tok= end if
             2 + while dup i < do
                 dup bt-names-c? if bt-named end
                 1 +
@@ -2469,8 +2467,8 @@ word bt-code
         i ";" tok= if while 0 bt-top BtBlock.definition == do bt-pop bt-finish end i 1 + ret end
         i "elif" tok= if 1 bt-elif i 1 + ret end
         i "c!" tok= if i bt-store i 1 + ret end
-        i "c" tok= if bt_c @ CName.nothing == if bt_free @ 1 + bt_free! end i 1 + ret end
-        i bt-sets-letter? if bt_free @ 1 + bt_free! i 1 + ret end
+        i "c" tok= if bt_c @ CName.nothing == if 1 bt_free+! end i 1 + ret end
+        i bt-sets-letter? if 1 bt_free+! i 1 + ret end
         i lt-quote? if i bt-quotation ret end
         i "(" tok= if BtBlock.paren bt-push i 1 + ret end
         i ")" tok= if bt-close-paren i 1 + ret end
@@ -2502,7 +2500,7 @@ end
 
 #bt-guillemet? [* | addr] -> [* | flag]
 # One of the quotation marks « and » (two bytes).
-word bt-guillemet? dup u8@ 0xc2 == swap 1 + u8@ dup 0xab == swap 0xbb == or and end
+word bt-guillemet? dup u8@ 0xc2 == swap 1 + u8@ is? [0xab | 0xbb] and end
 
 #bt-alone? [*, from, to | p] -> [* | flag]
 # Whether the two bytes at p of the file stand alone in from..to-1.
@@ -2514,7 +2512,7 @@ word bt-alone?
                     b '.' == if 0 ret end
                     b bt-joins? p 1 - from > if t 2 - bt-guillemet? not and end if
                         # (the last letter of an escape: \n)
-                        bt_part @ p 1 - from > and if t 2 - u8@ '\\' == b 'n' == b 't' == or b 'r' == or and else 0 end
+                        bt_part @ p 1 - from > and and-if t 2 - u8@ '\\' == b is? ['n' | 't' | 'r'] and end
                         not if 0 ret end
                     end
                 end
@@ -2566,7 +2564,7 @@ word bt-text
             let p in
                 bt_file @ p + u8@ 'c' == if bt_file @ p + 1 + u8@ else 0 end
                 let b in
-                    b '@' == b '!' == or if from to p bt-alone? else 0 end if
+                    b is? ['@' | '!'] and-if from to p bt-alone? end if
                         b '@' == if
                             bt_own_at @ not if p "c@ -> u8@" wh whn bt-rename end
                         else
@@ -2594,7 +2592,7 @@ end
 # Whether token i defines the name.
 word bt-own-word?
     let i a n in
-        i 1 + ntoks < if i 1 + tok-code? else 0 end not if 0 ret end
+        i 1 + ntoks < and-if i 1 + tok-code? end not if 0 ret end
         i 1 + tok-text a n streq not if 0 ret end
         i "word" tok= i ":asm" tok= or i ":py" tok= or i "const" tok= or i "global" tok= or i "extern" tok= or
     end
@@ -2620,7 +2618,7 @@ word bt-gap
     let from to in
         cur_text @ from + to from - '#' index_of_byte let k in
             k 0 < if ret end
-            from 0 > if cur_text @ from + k 10 index_of_byte 0 < else 0 end if
+            from 0 > and-if cur_text @ from + k 10 index_of_byte 0 < end if
                 bt_trails @ bt_base @ from k + + da_push bt_trails!
             end
             bt_part @ not if bt_base @ from + bt_base @ to + " in a comment" bt-text end
@@ -2651,16 +2649,16 @@ word bt-walk
             at i tok-off bt-gap
             i tok-off i tok-len + at!
             i tok-kind let k in
-                k Kind.string == bt_part @ not and if i bt-string i 1 + i! continue end
-                k Kind.tick == if bt-tick i 1 + i! continue end
-                i tok-code? not if i 1 + i! continue end
+                k Kind.string == bt_part @ not and if i bt-string 1 i+! continue end
+                k Kind.tick == if bt-tick 1 i+! continue end
+                i tok-code? not if 1 i+! continue end
                 # (a file may end at a `word` without a name)
                 i bt-code ntoks min let next in
                     bt_part @ not if
                         while i next < do
                             i tok-code? if i bt-token end
                             i 1 + next < if i tok-off i tok-len + i 1 + tok-off bt-gap end
-                            i 1 + i!
+                            1 i+!
                         end
                         next 1 - ntoks < if next 1 - tok-off next 1 - tok-len + at! end
                     end
@@ -2752,7 +2750,7 @@ word bt-align
         bt_trails @ da_len for k in
             bt_trails @ k da_get let at in
                 bt_file @ at + let p in
-                    0 while dup at < if p over - 1 - u8@ ' ' == else 0 end do 1 + end
+                    0 while dup at < and-if p over - 1 - u8@ ' ' == end do 1 + end
                     0
                     let room grew in
                         room 1 > if
@@ -2780,10 +2778,10 @@ word bt-markdown
             while at n < do
                 a at + n at - 10 index_of_byte dup 0 < if drop n at - end at + 1 + n min let next in
                     a at + next at - trim let l ln in
-                        l ln "```l2" starts_with? if ln 5 == if 1 else l 5 + u8@ is_alnum? not end else 0 end if
+                        l ln "```l2" starts_with? and-if ln 5 == or-if l 5 + u8@ is_alnum? not end end if
                             from next "" bt-text
                             next let stop in
-                                while stop n < if a stop + n stop - ltrim "```" starts_with? not else 0 end do
+                                while stop n < and-if a stop + n stop - ltrim "```" starts_with? not end do
                                     a stop + n stop - 10 index_of_byte dup 0 < if drop n stop - end stop + 1 + n min stop!
                                 end
                                 a next + stop next - next 0 bt-inner
@@ -2806,8 +2804,8 @@ global bt_said      # the first run's lines of the reports: a da of line numbers
 word bt-said-numbers
     let a n m mn said in
         while a n m mn index_of dup 0 >= do
-            mn + let k in a k + a! n k - n! end
-            0 while n 0 > if a u8@ '0' - 10 u< else 0 end do 10 * a u8@ '0' - + a 1 + a! n 1 - n! end
+            mn + let k in k a+! n k - n! end
+            0 while n 0 > and-if a u8@ '0' - 10 u< end do 10 * a u8@ '0' - + 1 a+! -1 n+! end
             said swap da_push said!
         end
         drop said
@@ -2830,7 +2828,7 @@ end
 word bt-top-line?
     dup cur_text_n @ >= if drop 0 ret end
     cur_text @ over + cur_text_n @ rot - let p n in
-        p u8@ is_alpha? p u8@ ':' == or if p n "end" starts_with? not else 0 end
+        p u8@ is_alpha? p u8@ ':' == or and-if p n "end" starts_with? not end
     end
 end
 
@@ -2840,11 +2838,11 @@ word bt-suspect?
     let o in
         cur_text @ o "\n" count_of let line in
             line line let from to in
-                o while dup 0 > if dup cur_text @ + 1 - u8@ '\n' == if dup bt-top-line? not else 1 end else 0 end do
-                    1 - dup cur_text @ + u8@ '\n' == if from 1 - from! end
+                o while dup 0 > and-if dup cur_text @ + 1 - u8@ '\n' == if dup bt-top-line? not else 1 end end do
+                    1 - dup cur_text @ + u8@ '\n' == if -1 from+! end
                 end drop
-                o while dup cur_text_n @ < if dup cur_text @ + 1 - u8@ '\n' == if dup bt-top-line? not else 1 end else 0 end do
-                    dup cur_text @ + u8@ '\n' == if to 1 + to! end 1 +
+                o while dup cur_text_n @ < and-if dup cur_text @ + 1 - u8@ '\n' == if dup bt-top-line? not else 1 end end do
+                    dup cur_text @ + u8@ '\n' == if 1 to+! end 1 +
                 end drop
                 bt_said @ da_len for k in
                     bt_said @ k da_get 1 - dup from >= swap to <= and if 1 ret end
@@ -3049,7 +3047,7 @@ word od-container
         od_words @ a n smap_contains? if OdWord.none ret end
         od_made @ a n 4 - smap_find if od-known ret end drop
         # (a type's name; `s.set` is something else)
-        a u8@ dup 'A' >= swap 'Z' <= and if OdWord.unknown else OdWord.none end
+        a u8@ is? ['A'..'Z'] if OdWord.unknown else OdWord.none end
     end
 end
 
@@ -3078,12 +3076,12 @@ word od-makes
     0 let t tn m p in
         while p tn < do
             t p + tn p - "make " index_of dup 0 < if drop ret end
-            p + p!
-            p 1 > if t p + 1 - u8@ dup is_alnum? swap '_' == or t p + 2 - u8@ '\\' != and else 0 end
-            p 5 + p!
+            p+!
+            p 1 > and-if t p + 1 - u8@ dup is_alnum? swap '_' == or t p + 2 - u8@ '\\' != and end
+            5 p+!
             not if
                 t p + tn p - ltrim let a n in
-                    0 while dup n < if a over + u8@ dup is_alnum? swap '_' == or else 0 end do 1 + end
+                    0 while dup n < and-if a over + u8@ dup is_alnum? swap '_' == or end do 1 + end
                     let k in
                         a k + n k - ltrim let b bn in
                             b bn "Vec(" starts_with? b bn "Soa(" starts_with? or if OdWord.turned
@@ -3093,8 +3091,8 @@ word od-makes
                             elif b bn "Set(" starts_with? if OdWord.set
                             else OdWord.other end
                             let what in
-                                b bn '(' index_of_byte let b2 in b2 0 > if b b2 has-blank? not else 0 end end k 0 > and if
-                                    m a k smap_find not if drop what else dup what != if drop OdWord.two end end
+                                b bn '(' index_of_byte let b2 in b2 0 > and-if b b2 has-blank? not end end k 0 > and if
+                                    m a k smap_find not if drop what elif dup what != if drop OdWord.two end
                                     let v in m a k v smap_set drop end
                                 end
                             end
@@ -3119,7 +3117,7 @@ word od-defines
                     i "global" tok= if words a n 2 smap_set drop zero a n 1 smap_set drop end
                     i "const" tok= if words a n 2 smap_set drop zero a n 2 smap_set drop end
                     i "enum" tok= if
-                        i 2 + while dup ntoks < if dup "end" tok= not else 0 end do
+                        i 2 + while dup ntoks < and-if dup "end" tok= not end do
                             dup tok-code? if
                                 a n "." str_cat 2dup 4 pick tok-text str_cat let da dn va vn in
                                     zero va vn 2 smap_set drop
@@ -3143,12 +3141,12 @@ word od-named-after
     0 let t tn w wn f p in
         while p tn < do
             t p + tn p - w wn index_of dup 0 < if drop ret end
-            p + p!
-            p 0 == if 1 else t p + 1 - u8@ let b in b is_alnum? b '_' == or b '-' == or not end p 2 >= if t p + 2 - u8@ '\\' == or end end
-            p wn + p!
+            p+!
+            p 0 == if 1 elif t p + 1 - u8@ let b in b is_alnum? b '_' == or b '-' == or not end p 2 >= if t p + 2 - u8@ '\\' == or end
+            wn p+!
             t p + u8@ ' ' == and if
                 t p + tn p - ltrim let a n in
-                    0 while dup n < if a over + u8@ dup 33 >= swap '"' != and a 2 pick + u8@ '\\' != and else 0 end do 1 + end
+                    0 while dup n < and-if a over + u8@ dup 33 >= swap '"' != and a 2 pick + u8@ '\\' != and end do 1 + end
                     dup 0 > if a swap f call else drop end
                 end
             end
@@ -3310,7 +3308,7 @@ word od-leaf?
                 k 0 > if
                     a k od-scoped? not if 0 ret end
                     a k + n k - let f fn in
-                        f fn ".ptr" streq f fn ".len" streq or f fn ".addr" streq or a n + 1 - u8@ '@' == or not if 0 ret end
+                        f fn is? [".ptr" | ".len" | ".addr"] a n + 1 - u8@ '@' == or not if 0 ret end
                         od_taken @ f fn '.' last_index_of_byte let l in f l + fn l - end smap_contains? not ret
                     end
                 end
@@ -3361,7 +3359,7 @@ end
 word od-expr
     let i in
         i 0 < if -1 ret end
-        i tok-kind dup Kind.char == over Kind.plain == or swap Kind.quoted == or not if -1 ret end
+        i tok-kind is? [Kind.char | Kind.plain | Kind.quoted] not if -1 ret end
         i "dup" tok= if od_dup @ 0 >= if -1 ret end i od_dup! i ret end
         i od-leaf? if i ret end
         i tok-text od-inputs let n in
@@ -3484,7 +3482,7 @@ end
 # text may be none).
 word od-in-word?
     bt_blocks @ da_len 3 / for k in
-        bt_blocks @ k 3 * da_get dup BtBlock.definition == swap BtBlock.template == or if 1 ret end
+        bt_blocks @ k 3 * da_get is? [BtBlock.definition | BtBlock.template] if 1 ret end
     end
     0
 end
@@ -3504,7 +3502,7 @@ end
 word od-token
     let i in
         i tok-text let a n in
-            n 1 > if a u8@ '&' == else 0 end let amp in
+            n 1 > and-if a u8@ '&' == end let amp in
                 a amp + n amp - od-word let what in
                     what OdWord.none == if 0 ret end
                     i od-at amp + let o in
@@ -3513,7 +3511,7 @@ word od-token
                         what OdWord.two == if o OD_WHY_TWO undecided 1 ret end
                         what OdWord.turned == amp and if o OD_WHY_ADDRESS undecided 1 ret end
                         what OdWord.turned == bt_part @ and od-in-word? not and if
-                            i 1 - i od-near? if i od-clear? not else 0 end if o OD_WHY_SPAN undecided 1 ret end
+                            i 1 - i od-near? and-if i od-clear? not end if o OD_WHY_SPAN undecided 1 ret end
                         end
                         what OdWord.turned == bt_part @ not i od-clear? or od-in-word? or and if i od-turn end
                         o a amp + n amp - od-named
@@ -3536,10 +3534,10 @@ word od-letter? let b in b is_alnum? b '_' == or b '.' == or end end
 # (else 0 0).
 word od-span
     let from to p in
-        p while dup from > if bt_file @ over + 1 - u8@ dup '`' != swap 10 != and else 0 end do 1 - end
-        p while dup to < if bt_file @ over + u8@ dup '`' != swap 10 != and else 0 end do 1 + end
+        p while dup from > and-if bt_file @ over + 1 - u8@ dup '`' != swap 10 != and end do 1 - end
+        p while dup to < and-if bt_file @ over + u8@ dup '`' != swap 10 != and end do 1 + end
         let s e in
-            s from > e to < and if bt_file @ s + 1 - u8@ '`' == bt_file @ e + u8@ '`' == and else 0 end
+            s from > e to < and and-if bt_file @ s + 1 - u8@ '`' == bt_file @ e + u8@ '`' == and end
             if bt_file @ s + e s - ' ' index_of_byte 0 >= if s e ret end end
             0 0
         end
@@ -3564,16 +3562,16 @@ word od-prose
         from while dup to < do
             let p in
                 bt_file @ p + u8@ od-letter? not if p 1 + continue end
-                p while dup to < if bt_file @ over + u8@ od-letter? else 0 end do 1 + end
+                p while dup to < and-if bt_file @ over + u8@ od-letter? end do 1 + end
                 let q in
                     # (a sentence's end)
                     bt_file @ q + 1 - u8@ '.' == if q 1 - else q end p - bt_file @ p + swap
                     let a n in
-                        q to < if a n + u8@ let b in b '!' == b '@' == or b '?' == or b '-' == or b '(' == or end else 0 end
-                        p from > if a 1 - u8@ let b in b '-' == b '$' == or end else 0 end or not
+                        q to < and-if a n + u8@ let b in b is? ['!' | '@' | '?' | '-' | '('] end end
+                        p from > and-if a 1 - u8@ let b in b is? ['-' | '$'] end end or not
                         n 4 > and if
                             a n od-word let what in
-                                what OdWord.none == what OdWord.unknown == or p od-seen? or not if
+                                what is? [OdWord.none | OdWord.unknown] p od-seen? or not if
                                     from to p od-span let s e in
                                         e bt_part @ not and if
                                             bt_file @ s + e s - s 1 bt-inner
@@ -3811,7 +3809,7 @@ word wt-name
         nm.type@ nm.type_n@ "str" streq if WtSort.pair else sort end nm.sort!
         b nm.block! nm.text@ nm.new! nm.len@ nm.new_n!
         wt_names @ nm da_push wt_names! wt_scope @ nm da_push wt_scope!
-        b.count@ 1 + b.count!
+        1 b.count+!
         nm
     end
 end
@@ -3896,7 +3894,7 @@ end
 word wt-quotation
     let i in
         # (names only: the | of `match [1 | 2]` is another)
-        i 2 + while dup wt_n @ < if dup wt-name-token? else 0 end do 1 + end
+        i 2 + while dup wt_n @ < and-if dup wt-name-token? end do 1 + end
         let j in
             j "|" wt-code= not if i 1 + j! end
             # (what each copy is, by the names outside)
@@ -3907,7 +3905,7 @@ word wt-quotation
                         i 2 + k + tok-text 2dup ':' index_of_byte dup 0 < if drop else nip end
                         b.floor@ wt-find-from let was:WtName in
                             i 2 + k + b
-                            was if was.sort@ WtSort.pair == else 0 end if WtSort.pair elif wt_old @ if WtSort.cell else WtSort.value end
+                            was and-if was.sort@ WtSort.pair == end if WtSort.pair elif wt_old @ if WtSort.cell else WtSort.value end
                             wt-name let nm:WtName in was nm.from! end
                             was if was.sort@ WtSort.cell == if 1 was.copied! end end
                         end
@@ -3933,7 +3931,7 @@ word wt-arm
         wt-kind WtKind.cases != if ret end
         wt-top as WtBlock let b:WtBlock in
             wt_scope @ b.scope@ da_truncate wt_scope!
-            i 1 - while dup b.at@ > if dup "[" tok= not else 0 end do 1 - end
+            i 1 - while dup b.at@ > and-if dup "[" tok= not end do 1 - end
             let k in
                 k "[" tok= not if ret end
                 k 2 + while dup i 1 - < do
@@ -3956,7 +3954,7 @@ word wt-library-names
         wt-top let b:WtBlock in
             b 0 == if ret end
             b.kind@ WtKind.plain != b.count@ 0 != or if ret end
-            i 1 - while dup b.at@ > if dup tok-code? if dup tok-text drop u8@ dup is_alpha? swap '_' == or else 0 end else 0 end do 1 - end
+            i 1 - while dup b.at@ > and-if dup tok-code? and-if dup tok-text drop u8@ dup is_alpha? swap '_' == or end end do 1 - end
             1 + while dup i < do
                 dup dup 1 + wt-forget dup b WtSort.value wt-name drop
                 1 +
@@ -3972,7 +3970,7 @@ word wt-opens
     let i in
         i "upto" tok= i "range" tok= or if WtKind.counted elif i "match" tok= if WtKind.cases else WtKind.plain end
         i wt-push let b:WtBlock in
-            i 2 + "in" wt-code= if i 1 + tok-code? if i 1 + tok-text drop u8@ dup is_alpha? swap '_' == or else 0 end else 0 end if
+            i 2 + "in" wt-code= and-if i 1 + tok-code? and-if i 1 + tok-text drop u8@ dup is_alpha? swap '_' == or end end if
                 i 1 + b WtSort.value wt-name drop
                 i 3 + b.body!
                 i 3 + ret
@@ -4045,7 +4043,7 @@ word wt-token
         i "(" tok= if WtKind.paren i wt-push drop i 1 + ret end
         i ")" tok= if
             0 wt_open @ da_len for k in
-                wt_open @ k da_get as WtBlock WtBlock.kind@ dup WtKind.paren == swap WtKind.quotation == or if drop 1 end
+                wt_open @ k da_get as WtBlock WtBlock.kind@ is? [WtKind.paren | WtKind.quotation] if drop 1 end
             end
             if
                 while wt-kind dup WtKind.paren != swap WtKind.quotation != and do -1 wt-pop end
@@ -4061,7 +4059,7 @@ word wt-token
         i "elif" tok= if wt-top let b:WtBlock in b if 1 b.pend! end end i 1 + ret end
         i "if" tok= if
             wt-top let b:WtBlock in
-                b if b.pend@ else 0 end if 0 b.pend! i 1 + ret end
+                b and-if b.pend@ end if 0 b.pend! i 1 + ret end
             end
             WtKind.plain i wt-push drop i 1 + ret
         end
@@ -4166,7 +4164,7 @@ word wt-step
             i "if" tok= if d 1 < if -1 0 else i 1 + d 1 - wt-chain end ret end
             i "and-if" tok= i "or-if" tok= or if
                 d 1 < if -1 0 ret end
-                i 1 + d 1 - 0 wt-run let t now in t 0 < if 1 else now d != t "end" tok= not or end if -1 0 else t 1 + d end end ret
+                i 1 + d 1 - 0 wt-run let t now in t 0 < or-if now d != t "end" tok= not or end if -1 0 else t 1 + d end end ret
             end
             i lt-quote? if i 1 + wt-close-of dup 0 < if 0 else 1 + d 1 + end ret end
             a u8@ '&' == n 1 > and if i 1 + d 1 + ret end
@@ -4192,7 +4190,7 @@ word wt-listed?
             let p in
                 l p + ln p - a n index_of let k in
                     k 0 < if 0 ret end
-                    k p + p!
+                    k p+!
                     p 0 > p n + ln < and if l p + 1 - u8@ ' ' == l p + n + u8@ ' ' == and if 1 ret end end
                 end
                 p 1 +
@@ -4207,9 +4205,9 @@ end
 word wt-close-of
     0 let i depth in
         while i wt_n @ < do
-            i "(" tok= if depth 1 + depth! end
-            i ")" tok= if depth 1 - depth! depth 0 == if i ret end end
-            i 1 + i!
+            i "(" tok= if 1 depth+! end
+            i ")" tok= if -1 depth+! depth 0 == if i ret end end
+            1 i+!
         end
         -1
     end
@@ -4317,11 +4315,11 @@ word wt-use-at
         i 1 + "swap" wt-code= if
             i 2 + "!" wt-code= if WtUse.set i 2 + ret end
             i 2 + "+!" wt-code= if WtUse.add i 2 + ret end
-            i 2 + wt_n @ < if wt_of @ i 2 + cell@ nm == else 0 end i 3 + "@" wt-code= and i 4 + "+" wt-code= and i 5 + "!" wt-code= and if
+            i 2 + wt_n @ < and-if wt_of @ i 2 + cell@ nm == end i 3 + "@" wt-code= and i 4 + "+" wt-code= and i 5 + "!" wt-code= and if
                 WtUse.sum i 5 + ret
             end
         end
-        i 1 + wt_n @ < if wt_of @ i 1 + cell@ nm == else 0 end i 2 + "@" wt-code= and i 3 + "rot" wt-code= and i 4 + "+" wt-code= and i 5 + "!" wt-code= and if
+        i 1 + wt_n @ < and-if wt_of @ i 1 + cell@ nm == end i 2 + "@" wt-code= and i 3 + "rot" wt-code= and i 4 + "+" wt-code= and i 5 + "!" wt-code= and if
             WtUse.sum i 5 + ret
         end
         i 1 + nm wt-store let j in
@@ -4341,9 +4339,9 @@ word wt-used-word?
             b.at@ k + let i in
                 i tok-code? if
                     i tok-text let t tn in
-                        tn n >= if t n a n streq else 0 end if
+                        tn n >= and-if t n a n streq end if
                             tn n == if 1 ret end
-                            t n + u8@ dup '.' == over '!' == or over ':' == or swap '+' == or if 1 ret end
+                            t n + u8@ is? ['.' | '!' | ':' | '+'] if 1 ret end
                         end
                         tn n 1 + == t u8@ '&' == and if t 1 + n a n streq if 1 ret end end
                     end
@@ -4385,7 +4383,7 @@ word wt-cut-at
         i 1 - tok-off i 1 - tok-len + i tok-off let from to in
             from to wt-blank? not if
                 # (a comment between: it stays)
-                to while dup from > if cur_text @ over + 1 - u8@ ' ' == else 0 end do 1 - end from!
+                to while dup from > and-if cur_text @ over + 1 - u8@ ' ' == end do 1 - end from!
             end
             wt_base @ from + i wt-after over - "" wh whn edit
         end
@@ -4403,7 +4401,7 @@ word wt-end?
     let at in
         at cur_text_n @ >= if 1 ret end
         cur_text @ at + u8@ 10 == if 1 ret end
-        wt_part @ at 1 + cur_text_n @ < and if cur_text @ at + u8@ ' ' == cur_text @ at + 1 + u8@ 10 == and else 0 end
+        wt_part @ at 1 + cur_text_n @ < and and-if cur_text @ at + u8@ ' ' == cur_text @ at + 1 + u8@ 10 == and end
     end
 end
 
@@ -4412,17 +4410,17 @@ end
 word wt-cut
     let i j wh whn in
         i tok-off j 1 - tok-off j 1 - tok-len + let from to in
-            while to wt-end? not if cur_text @ to + u8@ ' ' == else 0 end do
+            while to wt-end? not and-if cur_text @ to + u8@ ' ' == end do
                 # (a string's \")
-                wt_part @ if to 1 + cur_text_n @ < if cur_text @ to + 1 + u8@ '"' == else 0 end if break end end
-                to 1 + to!
+                wt_part @ if to 1 + cur_text_n @ < and-if cur_text @ to + 1 + u8@ '"' == end if break end end
+                1 to+!
             end
             to wt-end? if
                 # (the last of its line: the blanks before it go, not the line's end)
-                while from 0 > if cur_text @ from + 1 - u8@ ' ' == else 0 end do from 1 - from! end
-                from 0 > if cur_text @ from + 1 - u8@ 10 == else 0 end to cur_text_n @ < and wt_part @ not and if
+                while from 0 > and-if cur_text @ from + 1 - u8@ ' ' == end do -1 from+! end
+                from 0 > and-if cur_text @ from + 1 - u8@ 10 == end to cur_text_n @ < and wt_part @ not and if
                     # (alone on its line: the line goes)
-                    to 1 + to!
+                    1 to+!
                 end
             end
             wt_base @ from + to from - "" wh whn edit
@@ -4511,7 +4509,7 @@ word wt-is-code?
         wt_n @ for i in
             wt_of @ i cell@ let nm:WtName in nm if nm.block@ b == if 1 ret end end end
         end
-        wt_whole @ b.at@ 0 > and if b.at@ 1 - tok-text drop u8@ '0' - 10 u< else 0 end
+        wt_whole @ b.at@ 0 > and and-if b.at@ 1 - tok-text drop u8@ '0' - 10 u< end
     end
 end
 
@@ -4549,7 +4547,7 @@ word wt-convert
         b.last@ b.body@ - for k in
             b.body@ k + let i in
                 wt_of @ i cell@ let nm:WtName in
-                    nm if nm.block@ b == nm.sort@ WtSort.cell == and else 0 end if i nm wt-write-use end
+                    nm and-if nm.block@ b == nm.sort@ WtSort.cell == and end if i nm wt-write-use end
                 end
             end
         end
@@ -4568,12 +4566,12 @@ word wt-reads-rstack?
             while i b.last@ < do
                 i lt-quote? if i 1 + wt-close-of dup 0 > if i! else drop end end
                 i tok-code? if
-                    i ">r" tok= if own 1 + own!
-                    elif i "r>" tok= i "rdrop" tok= or if own 1 - own! own 0 < if 1 ret end
+                    i ">r" tok= if 1 own+!
+                    elif i "r>" tok= i "rdrop" tok= or if -1 own+! own 0 < if 1 ret end
                     elif i "r@" tok= if own 0 == if i b wt-in-for? not if 1 ret end end
                     elif i "rpick" tok= i "rdepth" tok= or if 1 ret end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         0
@@ -4615,7 +4613,7 @@ word wt-index-name
         0 begin
             "i j k m q u v w i2 j2 k2 m2 i3 j3 k3" " " let l ln s sn in
                 dup while dup 0 > do
-                    l ln s sn index_of 1 + let p in l p + l! ln p - ln! end
+                    l ln s sn index_of 1 + let p in p l+! ln p - ln! end
                     1 -
                 end
                 drop
@@ -4634,13 +4632,13 @@ end
 #wt-line-start? [* | i] -> [* | flag]
 # Token i is the first of its line.
 word wt-line-start?
-    tok-off while dup 0 > if cur_text @ over + 1 - u8@ dup ' ' == swap 9 == or else 0 end do 1 - end
+    tok-off while dup 0 > and-if cur_text @ over + 1 - u8@ is? [' ' | 9] end do 1 - end
     dup 0 == if drop 1 else cur_text @ + 1 - u8@ 10 == end
 end
 
 #wt-line-of [* | i] -> [* | offset]
 # Where the line of token i starts (in the text).
-word wt-line-of tok-off while dup 0 > if cur_text @ over + 1 - u8@ 10 != else 0 end do 1 - end end
+word wt-line-of tok-off while dup 0 > and-if cur_text @ over + 1 - u8@ 10 != end do 1 - end end
 
 #wt-in-string? [* | offset:int] -> [* | flag]
 # Whether the place in the text is in a string.
@@ -4735,7 +4733,7 @@ end
 # Whether the text defines a word of the rule's name: none of arr.sl's there.
 word wt-own-loop?
     wt_n @ for i in
-        i 0 > if i wt_rule @ 1 == if "upto" else "range" end tok= else 0 end if
+        i 0 > and-if i wt_rule @ 1 == if "upto" else "range" end tok= end if
             i 1 - "word" tok= i 1 - "macro" tok= or i 1 - ":asm" tok= or if 1 ret end
         end
     end
@@ -4796,12 +4794,12 @@ word is-const?
         a u8@ 'A' - 26 u< not if 0 ret end
         a n '.' index_of_byte let dot in
             dot 0 > if
-                a n + 1 - u8@ let c in c '@' == c '!' == or c ']' == or end if 0 ret end
+                a n + 1 - u8@ let c in c is? ['@' | '!' | ']'] end if 0 ret end
             else
                 n for i in a i + u8@ let c in c 'A' - 26 u< c '0' - 10 u< or c '_' == or not if 0 ret end end end
             end
         end
-        a n wt-effect let e in e 1 == e -1 == or end
+        a n wt-effect let e in e is? [1 | -1] end
     end
 end
 
@@ -4832,7 +4830,7 @@ word is-value
             0 ret
         end
         is_wide @ for k in
-            i k + wt_n @ < if i k + tok-text first k + tok-text streq i k + tok-code? and else 0 end not if 0 ret end
+            i k + wt_n @ < and-if i k + tok-text first k + tok-text streq i k + tok-code? and end not if 0 ret end
         end
         is_wide @
     end
@@ -4850,9 +4848,9 @@ word is-names
         end
         wt_of @ i cell@ let nm:WtName in
             nm 0 == if 0 ret end
-            i 1 + wt_n @ < if i 1 + tok-kind Kind.string == else 0 end if nm.sort@ WtSort.pair == ret end
+            i 1 + wt_n @ < and-if i 1 + tok-kind Kind.string == end if nm.sort@ WtSort.pair == ret end
             nm.sort@ WtSort.value != if 0 ret end
-            i 2 + wt_n @ < if i 2 + tok-kind Kind.string == wt_of @ i 1 + cell@ 0 != and else 0 end if 2 else 1 end
+            i 2 + wt_n @ < and-if i 2 + tok-kind Kind.string == wt_of @ i 1 + cell@ 0 != and end if 2 else 1 end
         end
     end
 end
@@ -4940,7 +4938,7 @@ word is-chain
                     at "and" tok= let range in
                         ps da_pop drop da_pop drop IsPart.set as int da_push ps!
                     end
-                    at 1 + at!
+                    1 at+!
                 else
                     is_took @ if break end
                     at i ps da_len is-value let n in
@@ -4949,11 +4947,11 @@ word is-chain
                             part 0 < if is_took @ took is_took! drop break end
                             ps part da_push ps!
                             at n + tok-text let t tn in is_els @ t da_push tn da_push is_els! end
-                            at n + 2 + at!
+                            n 2 + at+!
                         end
                     end
                 end
-                ps da_len 1 == if ps 0 da_get IsPart.set == else 0 end if
+                ps da_len 1 == and-if ps 0 da_get IsPart.set == end if
                     is-count count! at 1 - end_! is_took @ took!
                 end
             end
@@ -4984,9 +4982,9 @@ word is-write
                                 col tn + 100 > if
                                     # (a long one goes on on the next line, a step deeper)
                                     sb " |\n" strbuf_append line wt-indent 4 + for " " strbuf_append end drop line wt-indent 4 + col!
-                                else sb " | " strbuf_append drop col 3 + col! end
+                                else sb " | " strbuf_append drop 3 col+! end
                             end
-                            sb t tn strbuf_append drop col tn + col!
+                            sb t tn strbuf_append drop tn col+!
                         end
                     end
                 end
@@ -5008,7 +5006,7 @@ word is-compile-time?
         while i 1 + wt_n @ < do
             i "word" tok= if 0 ret end
             i "end" tok= if i 1 + "immediate" tok= i 1 + "compile-only" tok= or if 1 ret end end
-            i 1 + i!
+            1 i+!
         end
     end
     0
@@ -5103,7 +5101,7 @@ end
 word wt-with-here?
     ntoks for i in
         i "with" tok= if
-            i 1 + while dup ntoks < if dup wt-name-token? over "in" tok= not and else 0 end do 1 + end
+            i 1 + while dup ntoks < and-if dup wt-name-token? over "in" tok= not and end do 1 + end
             dup ntoks < if dup "in" tok= swap i 1 + > and else drop 0 end if 1 ret end
         end
     end
@@ -5118,12 +5116,12 @@ word wt-text
         cur_text @ cur_text_n @ cur_toks @ cur_lines @ wt_base @ wt_part @ wt_texts @ wt_old @
         let ct cn ck cl cb cp cs old in
             t cur_text! tn cur_text_n! 0 cur_toks! 0 cur_lines! base wt_base! part wt_part! 16 da_new wt_texts!
-            lex wt_old @ if 1 else wt-with-here? end wt_old!
+            lex wt_old @ or-if wt-with-here? end wt_old!
             wt-scan
             0 wt_n @ for i in i "end" tok= i "word" tok= or if drop 1 break end end wt_whole!
             wt-note-texts
             wt_rule @ if tn zero-cells wt_deep! end
-            wt_rule @ if wt-own-loop? else 0 end not if wt_blocks @ da_len else 0 end for k in
+            wt_rule @ and-if wt-own-loop? end not if wt_blocks @ da_len else 0 end for k in
                 wt_blocks @ k da_get as WtBlock let b:WtBlock in
                     wt_rule @ 0 == if
                         b.kind@ WtKind.cell == b.kind@ WtKind.quotation == b.count@ 0 > and wt_old @ and or if b wt-convert end
@@ -5158,7 +5156,7 @@ word wt-string
                             p 1 + u8@ let e in
                                 # (of a string in the string: an escaped quote, or another escape)
                                 e '\\' == if
-                                    dup 3 + tn < if p 2 + u8@ '\\' == p 3 + u8@ '"' == and else 0 end if
+                                    dup 3 + tn < and-if p 2 + u8@ '\\' == p 3 + u8@ '"' == and end if
                                         p 1 + ' ' u8! p 2 + '\\' u8! 2 +
                                     end
                                 elif e 'n' == if p 1 + 10 u8!
@@ -5184,7 +5182,7 @@ end
 # backslash) that starts there ends.
 word wt-name-end
     let t tn from in
-        from while dup tn < if t over + u8@ let c in c ' ' > c '"' != and c '\\' != and end else 0 end do 1 + end
+        from while dup tn < and-if t over + u8@ let c in c ' ' > c '"' != and c '\\' != and end end do 1 + end
     end
 end
 
@@ -5204,7 +5202,7 @@ end
 word wt-old-with?
     let t tn from in
         from 0 let at names in
-            while at tn < if t at + u8@ ' ' == else 0 end do
+            while at tn < and-if t at + u8@ ' ' == end do
                 t tn at 1 + wt-name-end let to in
                     t at + 1 + to at - 1 - let nm nn in
                         nn 0 == if 0 ret end
@@ -5223,7 +5221,7 @@ word wt-old-with?
                             end
                             0 ret
                         end
-                        names 1 + names!
+                        1 names+!
                     end
                     to at!
                 end
@@ -5244,9 +5242,9 @@ word wt-say-left
         cur_text @ o + 0 let t at in
             while at n < do
                 t n at wt-name-end let to in
-                    to at == if at 1 + at! continue end
+                    to at == if 1 at+! continue end
                     t at + to at - w wn streq if
-                        wt_rule @ if 1 else t n to wt-old-with? end if
+                        wt_rule @ or-if t n to wt-old-with? end if
                             wt_base @ o + at + dup wt-known-place? if drop else WT_WHY_LEFT undecided end
                         end
                     end
@@ -5284,7 +5282,7 @@ word am-reads?
         wt_dot @ i cell@ nm != if 0 ret end
         i tok-text j tok-text 1 - let r rn s sn in
             nm.sort@ WtSort.pair == if r rn s sn streq ret end
-            rn sn 1 + == if r rn 1 - s sn streq r rn + 1 - u8@ '@' == and else 0 end
+            rn sn 1 + == and-if r rn 1 - s sn streq r rn + 1 - u8@ '@' == and end
         end
     end
 end
@@ -5343,7 +5341,7 @@ word am-start
     let j nm:WtName dotted in
         j 2 - while dup j 80 - 0 max >= do
             let s in
-                s wt_n @ < if s "word" tok= s ";" tok= or else 0 end if -1 ret end
+                s wt_n @ < and-if s "word" tok= s ";" tok= or end if -1 ret end
                 s j nm dotted am-reads? if
                     s 1 + 0 let i d in
                         while i j 1 - < i 0 >= and do
@@ -5536,7 +5534,7 @@ word wt-has-one?
         wt_rule @ match
             [0] => t tn "with" contains? t tn "q(" contains? or
             [1] => t tn "upto" contains?
-            [3] => t tn "!" contains? if t tn "+" contains? t tn "-" contains? or else 0 end
+            [3] => t tn "!" contains? and-if t tn "+" contains? t tn "-" contains? or end
             [4] => t tn cn-has-one?
             [_] => t tn "range" contains?
         end
@@ -5551,7 +5549,7 @@ word wt-markdown
             a at + n at - 10 index_of_byte dup 0 < if drop n else at + 1 + end let next in
                 a at + next at - trim let l ln in
                     from 0 == if
-                        l ln "```l2" starts_with? if ln 5 == if 1 else l 5 + u8@ is_alnum? not end else 0 end if next from! end
+                        l ln "```l2" starts_with? and-if ln 5 == or-if l 5 + u8@ is_alnum? not end end if next from! end
                     elif l ln "```" starts_with? if
                         a from + at from - from 0 wt-text 0 from!
                     end
@@ -5569,12 +5567,12 @@ word wt-align
     nedits let n in
         wt_trails @ da_len for k in
             wt_trails @ k da_get 0 0 let at room grew in
-                while at room > if cur_text @ at + room - 1 - u8@ ' ' == else 0 end do room 1 + room! end
+                while at room > and-if cur_text @ at + room - 1 - u8@ ' ' == end do 1 room+! end
                 room 1 > if
                     cur_text @ at 10 last_index_of_byte 1 + let start in
                         n for e in
                             e 0 edit-at start >= e 0 edit-at at < and e 4 edit-at cur_rule @ == and
-                            if e 3 edit-at e 1 edit-at - e 0 edit-at start == e 3 edit-at 0 == and if drop 0 end grew + grew! end
+                            if e 3 edit-at e 1 edit-at - e 0 edit-at start == e 3 edit-at 0 == and if drop 0 end grew+! end
                         end
                     end
                     grew room 1 - min let g in
@@ -5660,7 +5658,7 @@ word wt-names-of
                 i tok-text let a n in
                     a n ':' index_of_byte dup 0 > if n! else drop end
                     m a n 1 smap_set drop
-                    i 1 > if i 1 - "const" tok= else 0 end if i wt-learn-const end
+                    i 1 > and-if i 1 - "const" tok= end if i wt-learn-const end
                     a n '.' index_of_byte let d in d 0 > if m a d + n d - 1 smap_set drop end end
                 end
             end
@@ -5935,11 +5933,11 @@ word sc-comments
         0 let i in
             while i n < do
                 i let j in
-                    while j n < if a j + u8@ 10 != else 0 end do j 1 + j! end
-                    i n < if a i + u8@ '#' == else 0 end if
+                    while j n < and-if a j + u8@ 10 != end do 1 j+! end
+                    i n < and-if a i + u8@ '#' == end if
                         a i + 1 + j i - 1 - let la ln in
                             0 let k in
-                                while k ln < if la k + u8@ 32 > else 0 end do k 1 + k! end
+                                while k ln < and-if la k + u8@ 32 > end do 1 k+! end
                                 k 0 > if
                                     la ln "-> [* | " index_of let r in
                                         r 0 > if
@@ -6005,7 +6003,7 @@ word sc-blocks
                 elif i "else" tok= if
                     top 0 >= if sc_else @ top da_get -1 == if sc_else @ top i da_set_at end end
                 elif i "if" tok= if
-                    top 0 >= if pend top da_get else 0 end if pend top 0 da_set_at
+                    top 0 >= and-if pend top da_get end if pend top 0 da_set_at
                     else st top da_push st! i top! end
                 elif i lt-opener? i "and-if" tok= or i "or-if" tok= or if
                     st top da_push st! i top!
@@ -6020,12 +6018,12 @@ end
 # Token i is one of the names (a blank between two).
 word sc-word-in?
     let i a n in
-        i ntoks < if i tok-code? else 0 end not if 0 ret end
+        i ntoks < and-if i tok-code? end not if 0 ret end
         i tok-text let t tn in
             0 let k in
                 while k n < do
                     k let j in
-                        while j n < if a j + u8@ 32 != else 0 end do j 1 + j! end
+                        while j n < and-if a j + u8@ 32 != end do 1 j+! end
                         a k + j k - t tn streq if 1 ret end
                         j 1 + k!
                     end
@@ -6074,7 +6072,7 @@ word sc-flag?
                     el 0 < if 0 ret end
                     # (each way: a flag, or a 0 or 1 alone)
                     o 1 + el 1 - 2dup == if drop sc-literal? else sc-flag? end
-                    if el 1 + last 1 - 2dup == over sc-literal? and if 2drop 1 else sc-flag? end else 0 end
+                    and-if el 1 + last 1 - 2dup == over sc-literal? and if 2drop 1 else sc-flag? end end
                 end
             end
             ret
@@ -6142,7 +6140,7 @@ end
 # Where the line after the offset's starts.
 word sc-line-after
     cur-text let o a n in
-        while o n < if a o + u8@ 10 != else 0 end do o 1 + o! end
+        while o n < and-if a o + u8@ 10 != end do 1 o+! end
         o 1 + n min
     end
 end
@@ -6331,7 +6329,7 @@ word cn-template
                 [OdWord.two] => 0 0 CnWord.two ret
                 [OdWord.none] =>
                     # (a type's name, and a word that keeps something under what it gives)
-                    a u8@ 'A' - 26 u< e 0 > and if e 255 band get 1 + 1 + == e 8 shr dup 2 == swap 3 == or and else 0 end
+                    a u8@ 'A' - 26 u< e 0 > and and-if e 255 band get 1 + 1 + == e 8 shr is? [2 | 3] and end
                     if 0 0 CnWord.unknown else 0 0 CnWord.none end ret
                 [_] => 0 0 CnWord.none ret
             end
@@ -6466,8 +6464,8 @@ end
 word cn-has
     -1 0 0 let p at n k in
         while p do
-            p 15 band 15 == if k at! n 1 + n! end
-            p 4 shr p! k 1 + k!
+            p 15 band 15 == if k at! 1 n+! end
+            p 4 shr p! 1 k+!
         end
         at n
     end
@@ -6486,7 +6484,7 @@ word cn-run
                 p 0 < if -1 0 ret end
                 p cn-has nip 1 > if -1 0 ret end
                 i start > if i 1 - tok-off i 1 - tok-len + i tok-off wt-blank? not if -1 0 ret end end
-                i 1 + i!
+                1 i+!
             end
             drop
             i start == if -1 0 ret end
@@ -6528,7 +6526,7 @@ word cn-arm-end
         while i last < do
             i "else" tok= i "elif" tok= or if i ret end
             i cn-block-at dup if WtBlock.last@ i! else drop end
-            i 1 + i!
+            1 i+!
         end
         last
     end
@@ -6559,7 +6557,7 @@ word cn-if
                         end
                     end
                     i b.last@ == if break end
-                    i "else" tok= if 1 other! i 1 + i!
+                    i "else" tok= if 1 other! 1 i+!
                     else
                         i 1 + up cn-walk let st t u in
                             st CnEnd.on != if CnEnd.used 0 0 ret end
@@ -6655,9 +6653,9 @@ word cn-walk
                         continue
                     end
                     b if
-                        b.kind@ WtKind.value == b.kind@ WtKind.cell == or if
+                        b.kind@ is? [WtKind.value | WtKind.cell] if
                             up b cn-cells - let u in
-                                u -1 == if b cn-unused? else 0 end if
+                                u -1 == and-if b cn-unused? end if
                                     cn_cuts @ b.at@ 1 + da_push b.at@ 2 + da_push 0 da_push 0 da_push cn_cuts!
                                     CnEnd.gone i 0 ret
                                 end
@@ -6674,7 +6672,7 @@ word cn-walk
                         i "for" tok= if
                             up 1 < if CnEnd.used 0 0 ret end
                             b b.body@ up 1 - dup cn-inner not if CnEnd.used 0 0 ret end
-                            up 1 - up! b.last@ 1 + i!
+                            -1 up+! b.last@ 1 + i!
                             continue
                         end
                         i "and-if" tok= i "or-if" tok= or if
@@ -6712,7 +6710,7 @@ end
 word cn-args
     let i n in
         n 0 == if i ret end
-        i 1 - while dup 0 >= if dup i 80 - > else 0 end do
+        i 1 - while dup 0 >= and-if dup i 80 - > end do
             let s in
                 s 0 let j d in
                     while j 0 >= j i < and do j d wt-step d! j! end
@@ -6762,9 +6760,9 @@ end
 # end` is `drop`.
 word cn-dropped
     let from to next value in
-        from 0 > to wt_n @ < and if from 1 - "if" tok= to "else" tok= and else 0 end if
+        from 0 > to wt_n @ < and and-if from 1 - "if" tok= to "else" tok= and end if
             from 1 - cn-block-at let b:WtBlock in
-                b if from 2 - "not" tok= not else 0 end if
+                b and-if from 2 - "not" tok= not end if
                     value from 1 - next == and to 1 + cn-pending 0 >= and if
                         b.last@ 1 - "0" tok= b.last@ 1 - to 1 + cn-pending 4 * 1 + cn_cuts @ swap da_get == and
                         if
@@ -6778,7 +6776,7 @@ word cn-dropped
                 end
             end
         end
-        from 0 > to wt_n @ < and if from 1 - "else" tok= to "end" tok= and else 0 end if from 1 - from! end
+        from 0 > to wt_n @ < and and-if from 1 - "else" tok= to "end" tok= and end if -1 from+! end
         from to "the container's drop goes" wt-cut
     end
 end
@@ -6825,7 +6823,7 @@ word cn-keep
             end
         end
         s 0 >= if
-            s i < if s wt-at dup cn-edited? not else 0 end if s wt-at 0 "dup " "the container is kept" edit i nw nn wh whn wt-replace ret end
+            s i < and-if s wt-at dup cn-edited? not end if s wt-at 0 "dup " "the container is kept" edit i nw nn wh whn wt-replace ret end
         end
         in_ 2 == if "over swap " else "2 pick -rot " end nw nn str_cat let t tn in
             i t tn wh whn wt-replace t tn str_free
@@ -6881,8 +6879,8 @@ word cn-token
         wt_of @ i cell@ if ret end
         i 0 > if i 1 - tok-text let a n in " word :asm :py extern global const import macro inline struct jump " a n wt-listed? if ret end end end
         i tok-text let a n in
-            n 1 > if a u8@ '&' == else 0 end let amp in
-                a amp + a! n amp - n!
+            n 1 > and-if a u8@ '&' == end let amp in
+                amp a+! n amp - n!
                 a n cn-word let in_ up what in
                     what match
                         [CnWord.none] => ret
@@ -6921,12 +6919,12 @@ word cn-letter? dup od-letter? swap '?' == or end
 word cn-span
     let t from to p in
         p p let s e in
-            while s from > if t s + 1 - u8@ dup '`' != swap 10 != and else 0 end do s 1 - s! end
-            while e to < if t e + u8@ dup '`' != swap 10 != and else 0 end do e 1 + e! end
-            s from > e to < and if t s + 1 - u8@ '`' == t e + u8@ '`' == and else 0 end
+            while s from > and-if t s + 1 - u8@ dup '`' != swap 10 != and end do -1 s+! end
+            while e to < and-if t e + u8@ dup '`' != swap 10 != and end do 1 e+! end
+            s from > e to < and and-if t s + 1 - u8@ '`' == t e + u8@ '`' == and end
             t s + e s - ltrim "#   " starts_with? or
             if
-                s e < if t s + u8@ '#' == else 0 end if s 1 + s! end
+                s e < and-if t s + u8@ '#' == end if 1 s+! end
                 t s + e s - trim ' ' index_of_byte 0 >= if s e ret end
             end
             0 0
@@ -6940,17 +6938,17 @@ word cn-prose
     let p to in
         p let from in
             while p to < do
-                cur_text @ p + u8@ cn-letter? not if p 1 + p! continue end
-                p while dup to < if cur_text @ over + u8@ cn-letter? else 0 end do 1 + end
+                cur_text @ p + u8@ cn-letter? not if 1 p+! continue end
+                p while dup to < and-if cur_text @ over + u8@ cn-letter? end do 1 + end
                 let q in
                     cur_text @ p + q p - let a n in
                         # (a sentence's end)
-                        while n 0 > if a n + 1 - u8@ '.' == else 0 end do n 1 - n! end
-                        p from > if a 1 - u8@ dup '-' == swap '$' == or else 0 end
-                        q to < if a n + u8@ let b in b '!' == b '@' == or b '-' == or b '(' == or end else 0 end or not
+                        while n 0 > and-if a n + 1 - u8@ '.' == end do -1 n+! end
+                        p from > and-if a 1 - u8@ is? ['-' | '$'] end
+                        q to < and-if a n + u8@ let b in b is? ['!' | '@' | '-' | '('] end end or not
                         if
                             a n cn-word nip nip let what in
-                                what CnWord.none == what CnWord.unknown == or p wt-known-place? or not if
+                                what is? [CnWord.none | CnWord.unknown] p wt-known-place? or not if
                                     cur_text @ from to p cn-span let s e in
                                         e if cur_text @ s + e s - s 1 wt-text end
                                     end
@@ -7150,7 +7148,7 @@ word value-opt?
         i arg
         let a n in
             a n na nn streq if 1 ret end
-            n nn > if a nn na nn streq else 0 end not if 0 ret end
+            n nn > and-if a nn na nn streq end not if 0 ret end
             a nn + u8@ '=' == nn 2 == or
         end
     end
@@ -7177,7 +7175,7 @@ word parse-option
             a n "--check" streq if 0 o_mode! i 1 + ret end
             a n "--write" streq if 1 o_mode! i 1 + ret end
             a n "--diff" streq if 2 o_mode! i 1 + ret end
-            a n "-v" streq a n "--verbose" streq or if 1 o_verbose! i 1 + ret end
+            a n is? ["-v" | "--verbose"] if 1 o_verbose! i 1 + ret end
             a n "--swaps" streq if 1 o_swaps! i 1 + ret end
             i "--rule" value-opt? if
                 i "--rule" opt-value let va vn nx in
@@ -7237,13 +7235,13 @@ word parse-args
         while i argc < do
             i arg
             let a n in
-                rest_ not n 1 > and if a u8@ '-' == else 0 end if
-                    a n "--" streq if 1 rest_! i 1 + i! continue end
-                    a n "-h" streq a n "--help" streq or if usage-text puts 0 ret end
+                rest_ not n 1 > and and-if a u8@ '-' == end if
+                    a n "--" streq if 1 rest_! 1 i+! continue end
+                    a n is? ["-h" | "--help"] if usage-text puts 0 ret end
                     a n "--list-rules" streq if list-rules 0 ret end
                     i parse-option i!
                 else
-                    o_args @ a n strlist_push o_args! i 1 + i!
+                    o_args @ a n strlist_push o_args! 1 i+!
                 end
             end
         end

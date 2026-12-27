@@ -16,7 +16,7 @@ global g_total
 word sum-list
     0 let list sum in
         list @ for i in
-            sum list i 1 + 8 * + @ + sum!
+            list i 1 + 8 * + @ sum+!
         end
         sum
     end

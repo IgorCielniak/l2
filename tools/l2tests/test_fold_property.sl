@@ -20,6 +20,7 @@
 # its own; they run at once.
 
 import ./fuzz_support.sl
+import short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  The model of x86-64's words
@@ -196,7 +197,7 @@ end
 # its text (a new string) and its value as x86-64 computes it.
 word fold-expr
     let depth in
-        depth 0 <= if 1 else 0.2 g-chance end
+        depth 0 <= or-if 0.2 g-chance end
         if fold-literal ret end
         g-rnd
         let kind in
@@ -291,7 +292,7 @@ word arith?
         # the mnemonic: letters, digits and _
         let b bn in
             0
-            while dup bn < if b over + u8@ dup is_alnum? swap 95 == or else 0 end do 1 + end
+            while dup bn < and-if b over + u8@ dup is_alnum? swap 95 == or end do 1 + end
             b swap
             let m mn in
                 m mn "imul idiv div rol ror sar shr shl neg not" 32 split_char
@@ -328,7 +329,7 @@ word folded-left
             al strlist_len for j in
                 j al swap strlist_get
                 let l ln in
-                    ln 0 > if l u8@ is_space? not else 0 end
+                    ln 0 > and-if l u8@ is_space? not end
                     if
                         l ln rtrim ":" ends_with? if
                             l ln 58 str_cut drop 2drop
@@ -360,7 +361,7 @@ word uniq
     let sl in
         strlist_new
         sl strlist_len for i in
-            i 0 == if 1 else sl i strlist_get sl i 1 - strlist_get streq not end
+            i 0 == or-if sl i strlist_get sl i 1 - strlist_get streq not end
             if sl i strlist_get strlist_push end
         end
     end
@@ -436,7 +437,7 @@ test-each "expressions give the model's values" ( "" ) ( "--no-folding" ) ( "-O0
                                         c @ c 8 + @
                                         _l2t_streq
                                     end
-                                    wrong_ 1 + wrong_!
+                                    1 wrong_+!
                                 end
                             end
                         end

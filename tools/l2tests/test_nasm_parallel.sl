@@ -30,13 +30,13 @@ word program
             while i n < do
                 "word f" str_cat i int>s str_cat " dup " str_cat i 1 + int>s str_cat
                 " * swap " str_cat i 3 + int>s str_cat " + bxor 0 while dup 5 < do 1 + end drop end noinline\n" str_cat
-                i 1 + i!
+                1 i+!
             end
         end
         "word main 0" str_cat
         0
         let i in
-            while i n < do " " str_cat i int>s str_cat " f" str_cat i int>s str_cat " +" str_cat i 1 + i! end
+            while i n < do " " str_cat i int>s str_cat " f" str_cat i int>s str_cat " +" str_cat 1 i+! end
         end
         " puti cr 0 end\n" str_cat
         "p.sl" 2swap write-scratch 2drop

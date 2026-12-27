@@ -55,6 +55,8 @@ import stdlib.sl
 import strbuf.sl
 import str.sl
 import dyn_arr.sl
+import short_circuit.sl
+import is.sl
 
 const AP_OK 0
 const AP_HELP 1
@@ -185,7 +187,7 @@ word __ap_upper
     let a n in
         n for
             a n r@ - + u8@
-            dup 97 >= over 122 <= and if 32 - end
+            dup is? [97..122] if 32 - end
             dup 45 == if drop 95 end
             strbuf_append_char
         end
@@ -360,7 +362,7 @@ word __ap_commented_value?
                     ap a j + u8@ __ap_find_short
                     dup 0 == if drop 0 ret end
                     24 + @ 1 == if j 1 + n == ret end
-                    j 1 + j!
+                    1 j+!
                 end
             end
             0 ret
@@ -390,10 +392,10 @@ word ap_parse_args
         while i argc < do
             argv i __ap_cstr
             let a n in
-                only_pos not if a n arg_commented? else 0 end if
+                only_pos not and-if a n arg_commented? end if
                     # commented out, and the value it would take
-                    ap a n i 1 + argc < __ap_commented_value? if i 1 + i! end
-                    i 1 + i!
+                    ap a n i 1 + argc < __ap_commented_value? if 1 i+! end
+                    1 i+!
                     continue
                 end
                 only_pos n 2 < or a u8@ 45 != or if
@@ -425,7 +427,7 @@ word ap_parse_args
                                 i 1 + argc >= if
                                     ap "option needs a value: " a n __ap_fail ret
                                 end
-                                i 1 + i!
+                                1 i+!
                                 d argv i __ap_cstr __ap_set
                             end
                         end
@@ -448,7 +450,7 @@ word ap_parse_args
                                 let d in
                                     d 24 + @ 0 == if
                                         d 0 0 __ap_set
-                                        j 1 + j!
+                                        1 j+!
                                     else
                                         j 1 + n < if
                                             d a j + 1 + n j - 1 - __ap_set
@@ -456,7 +458,7 @@ word ap_parse_args
                                             i 1 + argc >= if
                                                 ap "option needs a value: -" a j + 1 __ap_fail ret
                                             end
-                                            i 1 + i!
+                                            1 i+!
                                             d argv i __ap_cstr __ap_set
                                         end
                                         n j!
@@ -467,7 +469,7 @@ word ap_parse_args
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
 
         ap "help" ap_flag? if
@@ -483,7 +485,7 @@ word ap_parse_args
                         ret
                     end
                     ap 56 + @ p 16 * + dup @ swap 8 + @ __ap_set
-                    p 1 + p!
+                    1 p+!
                 else
                     drop
                 end

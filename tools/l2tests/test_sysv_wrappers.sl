@@ -23,6 +23,7 @@
 #   build/l2tests/test_sysv_wrappers
 
 import ./tools_support.sl
+import short_circuit.sl
 
 #lib-source [*] -> [*, addr | len]
 # Words with and without stack-effect comments, one consuming its
@@ -435,7 +436,7 @@ word sym-type
             sl strlist_len for j in
                 j sl swap strlist_get split_ws
                 let w in
-                    w strlist_len 8 == if w 7 strlist_get a an streq else 0 end if
+                    w strlist_len 8 == and-if w 7 strlist_get a an streq end if
                         w 3 strlist_get " " str_cat w 4 strlist_get str_cat ret
                     end
                 end

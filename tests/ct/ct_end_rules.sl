@@ -4,7 +4,7 @@ import stdlib.sl
 # else is a block of its own with its own end, the if after an elif goes on
 # with its chain, which one end closes (a word for each case).
 word w1
-  0 if 1 else 0 if 2 else 3 end end puti cr
+  0 if 1 elif 0 if 2 else 3 end puti cr
 end compile-only
 compile-time w1
 word w2
@@ -12,11 +12,11 @@ word w2
 end compile-only
 compile-time w2
 word w3
-  0 if 1 elif 0 if 2 else 0 if 3 else 4 end end puti cr
+  0 if 1 elif 0 if 2 elif 0 if 3 else 4 end puti cr
 end compile-only
 compile-time w3
 word w4
-  1 if 0 if 1 else 0 if 2 else 3 end end puti cr end
+  1 if 0 if 1 elif 0 if 2 else 3 end puti cr end
 end compile-only
 compile-time w4
 word w5

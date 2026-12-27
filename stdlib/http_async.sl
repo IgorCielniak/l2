@@ -12,6 +12,7 @@ import stdlib.sl
 import async.sl
 import strbuf.sl
 import http.sl
+import short_circuit.sl
 
 #__http_read_on [*, req:ptr | fd:Fd] -> [* | ok:flag]
 # http_read_async's loop, behind the bytes the request has.
@@ -39,7 +40,7 @@ end
 # http_read_next on a non-blocking fd: the next request of a connection, also
 # when the client sent it before the last one was answered.
 word http_read_next_async
-    let req fd:Fd in req http_next_request if req fd __http_read_on else 0 end end
+    let req fd:Fd in req http_next_request and-if req fd __http_read_on end end
 end
 
 #http_read_body_async [*, req:ptr, fd:Fd | max:int] -> [*, addr:ptr, len:int | ok:flag]

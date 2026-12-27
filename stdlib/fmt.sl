@@ -55,6 +55,8 @@ import stdlib.sl
 import strbuf.sl
 import bufio.sl
 import float.sl
+import short_circuit.sl
+import is.sl
 
 # ---------------------------------------------------------------------------
 #  Parsing a placeholder
@@ -78,9 +80,9 @@ end
 # 16777216, and the index after them.
 word __fmt_size
     0 let fa fl i n in
-        while i fl < if fa i + u8@ '0' - 10 u< else 0 end do
+        while i fl < and-if fa i + u8@ '0' - 10 u< end do
             n 10 * fa i + u8@ '0' - + 16777216 min n!
-            i 1 + i!
+            1 i+!
         end
         i n
     end
@@ -102,17 +104,17 @@ word __fmt_parse
             c '0' > if break end
             c __fmt_flag_bit dup 0 == if drop break end
             opts bor opts!
-            i 1 + i!
+            1 i+!
         again
         c '*' == if
-            -2 width! i 1 + i!
+            -2 width! 1 i+!
         elif c '0' - 10 u< if
             fa fl i __fmt_size width! i!
         end
-        i fl < if fa i + u8@ '.' == else 0 end if
-            i 1 + i!
-            i fl < if fa i + u8@ '*' == else 0 end if
-                -2 prec! i 1 + i!
+        i fl < and-if fa i + u8@ '.' == end if
+            1 i+!
+            i fl < and-if fa i + u8@ '*' == end if
+                -2 prec! 1 i+!
             else
                 fa fl i __fmt_size prec! i!
             end
@@ -120,7 +122,7 @@ word __fmt_parse
         begin
             i fl >= if i 0 opts width prec ret end
             fa i + u8@ c!
-            i 1 + i!
+            1 i+!
             c match
                 ['h' | 'l' | 'L' | 'q' | 'j' | 'z' | 't'] => continue
                 [_] => i c opts width prec ret
@@ -149,12 +151,12 @@ word fmt_cells
                 fa fl i 1 + __fmt_parse
                 let next conv opts width prec in
                     next i!
-                    width -2 == if n 1 + n! end
-                    prec -2 == if n 1 + n! end
-                    n conv __fmt_conv_cells + n!
+                    width -2 == if 1 n+! end
+                    prec -2 == if 1 n+! end
+                    conv __fmt_conv_cells n+!
                 end
             else
-                i 1 + i!
+                1 i+!
             end
         end
         n
@@ -210,7 +212,7 @@ word __fmt_put_digits
             # (uint>buf writes lowercase letters)
             letter 55 == if
                 count for
-                    dup r@ 1 - + dup u8@ dup 97 >= over 122 <= and if 32 - end u8!
+                    dup r@ 1 - + dup u8@ dup is? [97..122] if 32 - end u8!
                 end
             end
             drop
@@ -262,7 +264,7 @@ word __fmt_number
         # printed as unsigned, so the most negative number works), else '+'
         # or ' ' when the flags ask for one, else none (0)
         0
-        conv 100 == conv 105 == or if
+        conv is? [100 | 105] if
             n 0 < if
                 drop 45 n neg n!
             elif opts 4 band if
@@ -310,7 +312,7 @@ word __fmt_float
         let a n in
             conv 97 < if
                 n for
-                    a r@ 1 - + dup u8@ dup 97 >= over 122 <= and if 32 - end u8!
+                    a r@ 1 - + dup u8@ dup is? [97..122] if 32 - end u8!
                 end
             end
             x 0 < if 45 elif opts 4 band if 43 elif opts 8 band if 32 else 0 end
@@ -397,20 +399,20 @@ word _fmt_into
             fa i + fl i - 37 index_of_byte
             dup 0 < if drop fl i - end
             dup 0 > if sb fa i + 2 pick strbuf_append drop end
-            i + i!
+            i+!
             i fl < if
                 # (a plain %d or %s, as most are, at once)
                 i 1 + fl < if fa i 1 + + u8@ else 0 end
                 dup 'd' == if
                     drop
                     sb n k 1 __fmt_arg strbuf_append_int drop
-                    k 1 + k! i 2 + i!
+                    1 k+! 2 i+!
                     continue
                 end
                 's' == if
                     n k 0 __fmt_arg n k 1 + 1 __fmt_arg
                     sb -rot strbuf_append drop
-                    k 2 + k! i 2 + i!
+                    2 k+! 2 i+!
                     continue
                 end
                 i
@@ -418,34 +420,34 @@ word _fmt_into
                 let start next conv opts width prec in
                     next i!
                     width -2 == if
-                        n k 0 __fmt_arg k 1 + k!
+                        n k 0 __fmt_arg 1 k+!
                         dup 0 < if neg opts 1 bor opts! end
                         # (INT64_MIN stays below 0 negated)
                         0 max 16777216 min width!
                     end
                     prec -2 == if
-                        n k 0 __fmt_arg k 1 + k!
+                        n k 0 __fmt_arg 1 k+!
                         16777216 min prec!
                     end
                     conv match
                         ['s'] =>
                             n k 0 __fmt_arg
                             n k 1 + 1 __fmt_arg
-                            k 2 + k!
+                            2 k+!
                             prec 0 >= if prec min end
                             sb -rot opts width __fmt_padded drop
                         ['c'] =>
                             sb n k 1 __fmt_arg opts width __fmt_char drop
-                            k 1 + k!
+                            1 k+!
                         ['d' | 'i' | 'u' | 'x' | 'X' | 'o' | 'b' | 'p'] =>
                             sb n k 1 __fmt_arg conv opts width __fmt_number drop
-                            k 1 + k!
+                            1 k+!
                         ['f' | 'e' | 'g' | 'F' | 'E' | 'G'] =>
                             sb n k 1 __fmt_arg conv opts width prec __fmt_float drop
-                            k 1 + k!
+                            1 k+!
                         ['v'] =>
                             sb n k 1 __fmt_arg n k 1 + 2 __fmt_arg opts width prec __fmt_shown drop
-                            k 2 + k!
+                            2 k+!
                         ['%'] =>
                             sb 37 strbuf_append_char drop
                         [_] =>

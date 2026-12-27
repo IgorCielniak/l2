@@ -10,7 +10,7 @@ import stdlib.sl
 word digits_rev
     0 1 let n s p in
         while n 0 != do
-            s n 10 % p * + s!
+            n 10 % p * s+!
             p 2 * p!
             n 10 / n!
         end

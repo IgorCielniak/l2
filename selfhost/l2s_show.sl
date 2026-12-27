@@ -6,6 +6,7 @@
 # kinds (fv-follow's way), and at each return the kinds of the cells left are
 # kept (ko-note).
 
+import short_circuit.sl
 global ko-tab           # a cell for each definition: its KoLeft (0: not known)
 global ko-tabn         # how many (the code that ran may have made more definitions)
 global ko-one           # the one asked for (0: all of the program's own)
@@ -42,7 +43,7 @@ word ko-called
     ko-tab @ 0 == if 2drop drop ret end
     let e d nd in
         e ko-at @ as KoLeft let r:KoLeft in
-            r if d r.from@ + r.count@ + nd == else 0 end if
+            r and-if d r.from@ + r.count@ + nd == end if
                 r.count@ for i in
                     r.kinds@ i 8 * + @ let k in k if d r.from@ + i + k kw! end end
                 end
@@ -122,7 +123,7 @@ word ko-fields
                         elif o.a@ o.n@ sw-read if o.a@ o.n@ sw-compile end
                     end
                 end
-                o LogOp.size + o!
+                LogOp.size o+!
             end
         end
     end
@@ -145,7 +146,7 @@ word ko-follow
     ko-one @ if ko-one @ ko-effect else
         nwords @ for i in
             dict i Entry.[] let e in
-                e fv-dead? not if e ko-asked? else 0 end if e ko-effect end
+                e fv-dead? not and-if e ko-asked? end if e ko-effect end
             end
         end
     end
@@ -290,14 +291,14 @@ word ko-value
         k 0 < if "int" TM_INT 0 ret end
         k kd-name
         let na nn in
-            while k kd-form dup 4 == swap 9 == or if k kd-base k != else 0 end do k kd-base k! end
+            while k kd-form dup 4 == swap 9 == or and-if k kd-base k != end do k kd-base k! end
             k kd-form match
                 [3] => na nn TM_FLOAT 0
                 [7] => b k ko-add-kind let t in na nn t if TM_TYPE else TM_INT end t end
                 [8] => b k ko-add-kind let t in na nn t if TM_TYPE else TM_INT end t end
                 [5] =>
                     k kd-ent Kind.struct@ let s in
-                        s if case if 1 else s 1 - pm-variant? end else 0 end if na nn TM_TYPE b s 1 - ko-add-struct
+                        s and-if case or-if s 1 - pm-variant? end end if na nn TM_TYPE b s 1 - ko-add-struct
                         else na nn TM_PTR 0 end
                     end
                 [2] => na nn TM_PTR 0
@@ -379,7 +380,7 @@ end
 word ko-text
     let sb v k in
         k 0 <= if sb 0 ret end
-        while k kd-form dup 4 == swap 9 == or if k kd-base k != else 0 end do k kd-base k! end
+        while k kd-form dup 4 == swap 9 == or and-if k kd-base k != end do k kd-base k! end
         k kd-form match
             [3] => sb v f>str_short strbuf_append 1 ret
             [7] => k

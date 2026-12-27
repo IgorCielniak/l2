@@ -21,6 +21,8 @@ import mem.sl
 import time.sl
 import fs.sl
 import arr.sl
+import short_circuit.sl
+import is.sl
 
 const __TZ_HEAD 160
 
@@ -30,8 +32,8 @@ word __tz_num
     let a n i in
         0 0
         let v k in
-            while i n < if a i + u8@ 48 - 10 u< k 3 < and else 0 end do
-                v 10 * a i + u8@ 48 - + v! i 1 + i! k 1 + k!
+            while i n < and-if a i + u8@ 48 - 10 u< k 3 < and end do
+                v 10 * a i + u8@ 48 - + v! 1 i+! 1 k+!
             end
             v i k 0 >
         end
@@ -43,15 +45,15 @@ end
 word __tz_hms
     let a n i in
         1 i n < if
-            a i + u8@ dup 45 == if 2drop -1 i 1 + i! elif 43 == if i 1 + i! end
+            a i + u8@ dup 45 == if 2drop -1 1 i+! elif 43 == if 1 i+! end
         end
         let sign in
             a n i __tz_num not if 2drop 0 i 0 ret end
             i! 3600 *
-            i 1 + n < if a i + u8@ 58 == else 0 end if
+            i 1 + n < and-if a i + u8@ 58 == end if
                 a n i 1 + __tz_num not if 2drop drop 0 i 0 ret end
                 i! 60 * +
-                i 1 + n < if a i + u8@ 58 == else 0 end if
+                i 1 + n < and-if a i + u8@ 58 == end if
                     a n i 1 + __tz_num not if 2drop drop 0 i 0 ret end
                     i! +
                 end
@@ -65,11 +67,11 @@ end
 # Skips a zone name at i: letters, or <...>.
 word __tz_name
     let a n i in
-        i n < if a i + u8@ 60 == else 0 end if
-            while i n < if a i + u8@ 62 != else 0 end do i 1 + i! end
+        i n < and-if a i + u8@ 60 == end if
+            while i n < and-if a i + u8@ 62 != end do 1 i+! end
             i n < if i 1 + else i end ret
         end
-        while i n < if a i + u8@ 32 bor dup 97 >= swap 122 <= and else 0 end do i 1 + i! end
+        while i n < and-if a i + u8@ 32 bor is? [97..122] end do 1 i+! end
         i
     end
 end
@@ -78,7 +80,7 @@ end
 # A '.' at i, then a number.
 word __tz_dotnum
     let a n i in
-        i n < if a i + u8@ 46 == else 0 end not if 0 i 0 ret end
+        i n < and-if a i + u8@ 46 == end not if 0 i 0 ret end
         a n i 1 + __tz_num
     end
 end
@@ -103,7 +105,7 @@ word __tz_date
             drop tz fld + 2 !
             a n i __tz_num not if 2drop -1 ret end i! tz fld + 8 + swap !
         end
-        i n < if a i + u8@ 47 == else 0 end if
+        i n < and-if a i + u8@ 47 == end if
             a n i 1 + __tz_hms not if 2drop -1 ret end i!
             tz fld + 32 + swap !
         end
@@ -132,14 +134,14 @@ word __tz_rule
             # M3.2.0,M11.1.0 (the US rule) when none is given
             tz 72 + 0 ! tz 80 + 3 ! tz 88 + 2 ! tz 96 + 0 ! tz 104 + 7200 !
             tz 112 + 0 ! tz 120 + 11 ! tz 128 + 1 ! tz 136 + 0 ! tz 144 + 7200 !
-            i n < if a i + u8@ 44 != else 0 end if
+            i n < and-if a i + u8@ 44 != end if
                 a n i __tz_hms not if 2drop 0 ret end
                 i! neg tz 56 + swap !
             end
             i n >= if 1 ret end
             a i + u8@ 44 != if 0 ret end
             tz 72 a n i 1 + __tz_date dup 0 < if drop 0 ret end i!
-            i n < if a i + u8@ 44 == else 0 end not if 0 ret end
+            i n < and-if a i + u8@ 44 == end not if 0 ret end
             tz 112 a n i 1 + __tz_date dup 0 < if drop 0 ret end
             n ==
         end

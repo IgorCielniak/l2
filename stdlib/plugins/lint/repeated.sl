@@ -13,6 +13,7 @@
 
 import ../../core.sl
 import ../../tree.sl
+import short_circuit.sl
 
 # How many tokens there must be, and how many fewer the program must have with
 # the word.
@@ -104,7 +105,7 @@ word repeat
                 # (between the nodes that stop it)
                 nodes list-length 0 let n from in
                     n 1 + for i in
-                        i n == if 1 else nodes i list-get flaws end if
+                        i n == or-if nodes i list-get flaws end if
                             i from - let k in
                                 k n == if places whole-place else nil end let whole in
                                     whole nil? not if c places n whole called
@@ -180,12 +181,12 @@ compile-only
 word nodes-in
     0 let nodes from to i in
         # (the last that begins at or before it)
-        while i 1 + nodes list-length < if nodes i 1 + list-get start-of from <= else 0 end do i 1 + i! end
+        while i 1 + nodes list-length < and-if nodes i 1 + list-get start-of from <= end do 1 i+! end
         i nodes list-length >= if nil ret end
         nodes i list-get let n in
             n start-of from == if
                 i let j in
-                    while j nodes list-length < if nodes j list-get start-of to < else 0 end do j 1 + j! end
+                    while j nodes list-length < and-if nodes j list-get start-of to < end do 1 j+! end
                     nodes i j list-slice ret
                 end
             end
@@ -370,7 +371,7 @@ word tokens-in
     tree-nodes 0 let nodes n in
         nodes list-length for i in
             nodes i list-get let one in
-                one "names" map-get if list-length else drop 0 end one "end" map-has? + 1 + n + n!
+                one "names" map-get if list-length else drop 0 end one "end" map-has? + 1 + n+!
             end
         end
         n
@@ -549,7 +550,7 @@ word names-around
     let out nodes at in
         nodes list-length for i in
             nodes i list-get start-of at >= if break end
-            i 1 + nodes list-length < if nodes i 1 + list-get start-of at <= else 0 end if continue end
+            i 1 + nodes list-length < and-if nodes i 1 + list-get start-of at <= end if continue end
             nodes i list-get let n in
                 n "names" map-get if out swap list-extend drop else drop end
                 n "children" map-get if out swap at names-around else drop end

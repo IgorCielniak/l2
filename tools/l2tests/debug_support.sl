@@ -177,26 +177,26 @@ word word-name
             a n at __dbg_esc
             let b in
                 b 0 >= b 128 < and b is_alnum? not and b 95 != and if
-                    sb b strbuf_append_char drop at 3 + at!
-                else b 194 >= if
-                    b 224 < if 2 else b 240 < if 3 else 4 end end
+                    sb b strbuf_append_char drop 3 at+!
+                elif b 194 >= if
+                    b 224 < if 2 elif b 240 < if 3 else 4 end
                     8 alloc dup b u8! 1 at 3 +
                     let need seq got_ follow in
                         while got_ need < do
                             a n follow __dbg_esc
                             dup 128 < over 192 >= or if drop break end
                             seq got_ + swap u8!
-                            got_ 1 + got_! follow 3 + follow!
+                            1 got_+! 3 follow+!
                         end
                         got_ need == seq got_ utf8_valid? and if
                             sb seq got_ strbuf_append drop follow at!
                         else
-                            sb a at + u8@ strbuf_append_char drop at 1 + at!
+                            sb a at + u8@ strbuf_append_char drop 1 at+!
                         end
                     end
                 else
-                    sb a at + u8@ strbuf_append_char drop at 1 + at!
-                end end
+                    sb a at + u8@ strbuf_append_char drop 1 at+!
+                end
             end
         end
         sb strbuf_detach

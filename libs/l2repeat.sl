@@ -22,6 +22,7 @@ import json.sl
 import fs.sl
 import ./l2source.sl
 import ./l2extract.sl
+import short_circuit.sl
 
 # A place: its first character and the one after its last (from 1).
 struct RpPlace
@@ -73,7 +74,7 @@ word rp_find
                     let a n in
                         a n "': call it" index_of n!
                         # (a private word is FILE.sl:NAME)
-                        a n ".sl:" index_of let k in k 0 > if a k + 4 + a! n k - 4 - n! end end
+                        a n ".sl:" index_of let k in k 0 > if k 4 + a+! n k - 4 - n! end end
                         n 0 > if a n str_copy f.calln! f.call! end
                     end
                 end
@@ -152,12 +153,12 @@ word rp_offset
         while line 1 > do
             a at + n at - 10 index_of_byte
             dup 0 < if drop n ret end
-            at + 1 + at! line 1 - line!
+            at + 1 + at! -1 line+!
         end
         while col 1 > at n < and do
-            at 1 + at!
-            while at n < if a at + u8@ 192 band 128 == else 0 end do at 1 + at! end
-            col 1 - col!
+            1 at+!
+            while at n < and-if a at + u8@ 192 band 128 == end do 1 at+! end
+            -1 col+!
         end
         at
     end

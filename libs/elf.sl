@@ -23,6 +23,8 @@ import strbuf.sl
 import dyn_arr.sl
 import fs.sl
 import encoding.sl
+import short_circuit.sl
+import is.sl
 
 struct Elf
     field data 8                # the file's bytes
@@ -49,7 +51,7 @@ word __elf_u16 swap Elf.data@ + u16@ end
 word __elf_cstr
     let e o in
         e Elf.data@ o +
-        0 while dup o + e Elf.len@ < if over over + u8@ 0 != else 0 end do 1 + end
+        0 while dup o + e Elf.len@ < and-if over over + u8@ 0 != end do 1 + end
     end
 end
 
@@ -302,12 +304,12 @@ word __elf_line_unit
                             prog 0 1 1
                             let pc addr file_ line in
                                 while pc e < do
-                                    pc u8@ pc 1 + pc!
+                                    pc u8@ 1 pc+!
                                     let op in
                                         op obase >= if
                                             op obase -
                                             let adj in
-                                                addr adj lrange / mininst * + addr!
+                                                adj lrange / mininst * addr+!
                                                 line lbase + adj lrange % + line!
                                                 t addr file_ fbase + line 0 __elf_row
                                             end
@@ -327,12 +329,12 @@ word __elf_line_unit
                                                 end
                                             else
                                                 op 1 == if t addr file_ fbase + line 0 __elf_row end
-                                                op 2 == if pc __elf_uleb pc! mininst * addr + addr! end
-                                                op 3 == if pc __elf_sleb pc! line + line! end
+                                                op 2 == if pc __elf_uleb pc! mininst * addr+! end
+                                                op 3 == if pc __elf_sleb pc! line+! end
                                                 op 4 == if pc __elf_uleb pc! file_! end
-                                                op 5 == op 12 == or if pc __elf_uleb pc! drop end
-                                                op 8 == if addr 255 obase - lrange / mininst * + addr! end
-                                                op 9 == if addr pc u16@ + addr! pc 2 + pc! end
+                                                op is? [5 | 12] if pc __elf_uleb pc! drop end
+                                                op 8 == if 255 obase - lrange / mininst * addr+! end
+                                                op 9 == if pc u16@ addr+! 2 pc+! end
                                                 # (an opcode this reader does not know: its arguments skipped)
                                                 op 12 > if
                                                     q 4 + op 1 - + u8@ for pc __elf_uleb pc! drop end
@@ -371,7 +373,7 @@ word elf_lines
                                 len 0xfffffff0 >= if break end
                                 t t ElfLines.units@ p e Elf.data@ off + - da_push t ElfLines.files@ strlist_len da_push ElfLines.units!
                                 t p 4 + p 4 + len + end_ min __elf_line_unit
-                                p 4 + len + p!
+                                4 len + p+!
                             end
                         end
                     end
@@ -511,21 +513,21 @@ word __elf_die
         let a in
             a 0 == if 0 ret end
             a __elf_uleb a! d swap __ElfDie.tag!
-            d a u8@ __ElfDie.children! a 1 + a!
+            d a u8@ __ElfDie.children! 1 a+!
             begin
                 a __elf_uleb __elf_uleb a!
                 let at form in
                     at form or 0 == if break end
                     form match
-                        [1] => p @ p 8 + p!
-                        [7] => p @ p 8 + p!
+                        [1] => p @ 8 p+!
+                        [7] => p @ 8 p+!
                         [8] => p p __elf_skip_str p!
-                        [11] => p u8@ p 1 + p!
-                        [5] => p u16@ p 2 + p!
+                        [11] => p u8@ 1 p+!
+                        [5] => p u16@ 2 p+!
                         [13] => p __elf_sleb p!
                         [15] => p __elf_uleb p!
-                        [19] => p u32@ p 4 + p!
-                        [23] => p u32@ p 4 + p!
+                        [19] => p u32@ 4 p+!
+                        [23] => p u32@ 4 p+!
                         [24] => p __elf_uleb let n at_ in d n __ElfDie.at_len! at_ at_ n + p! end
                         [25] => 1
                         [_] => 0 ret
@@ -545,7 +547,7 @@ word __elf_die
                         at 0x3e == if d v __ElfDie.enc! end
                         at 0x38 == if d v __ElfDie.offset! end
                         at 0x37 == if d v __ElfDie.count! end
-                        at 0x1c == at 0x16 == or if d v __ElfDie.value! end
+                        at is? [0x1c | 0x16] if d v __ElfDie.value! end
                         at 0x2c32 == if d v __ElfDie.frames! end
                         at 0x2c33 == if d v __ElfDie.own! end
                     end
@@ -586,7 +588,7 @@ word __elf_inline_unit
                     # (open: the inlined function each list being read is in)
                     -1
                     let in_ in
-                        while p if p stop < else 0 end do
+                        while p and-if p stop < end do
                             d p abbrevs __elf_die p!
                             d __ElfDie.tag@ 0 == if
                                 open da_len if open da_pop in_! open! else break end
@@ -649,7 +651,7 @@ word elf_inlines
                             let len in
                                 len 0xfffffff4 >= if break end
                                 t lines p p len + stop min e Elf.data@ aoff + p 6 + u32@ + __elf_inline_unit
-                                p len + p!
+                                len p+!
                             end
                         end
                     end
@@ -823,10 +825,10 @@ word __elf_type_by
                 let u in
                     d u 11 + us i 3 * 2 + da_get __elf_die
                     let p in
-                        while p if p us i 3 * 1 + da_get < else 0 end do
+                        while p and-if p us i 3 * 1 + da_get < end do
                             p let at in
                                 d p us i 3 * 2 + da_get __elf_die p!
-                                d __ElfDie.tag@ dup 0x13 == swap 0x04 == or if
+                                d __ElfDie.tag@ is? [0x13 | 0x04] if
                                     d __ElfDie.name@ __elf_text a n ending if ends_with? else streq end if at ret end
                                 end
                             end
@@ -898,14 +900,14 @@ word __elf_hex2
             while k 3 < do
                 a at + k + u8@
                 let c in
-                    c 48 >= c 57 <= and if
+                    c is? [48..57] if
                         v 16 * c 48 - + v!
                     else
-                        c 97 >= c 102 <= and not if -1 ret end
+                        c is? [97..102] not if -1 ret end
                         v 16 * c 87 - + v!
                     end
                 end
-                k 1 + k!
+                1 k+!
             end
             v
         end
@@ -915,9 +917,9 @@ end
 #__elf_alnum? [* | byte] -> [* | flag]
 word __elf_alnum?
     let b in
-        b 48 >= b 57 <= and if 1 ret end
-        b 65 >= b 90 <= and if 1 ret end
-        b 97 >= b 122 <= and
+        b is? [48..57] if 1 ret end
+        b is? [65..90] if 1 ret end
+        b is? [97..122]
     end
 end
 
@@ -960,7 +962,7 @@ word __elf_seq
                 a n follow __elf_hex2
                 dup 128 < over 191 > or if drop got_ follow ret end
                 seq got_ + swap u8!
-                got_ 1 + got_! follow 3 + follow!
+                1 got_+! 3 follow+!
             end
             got_ follow
         end
@@ -986,7 +988,7 @@ word elf_word_name
             let b done_ in
                 b 0 >= b 128 < and b __elf_alnum? not and b 95 != and if
                     sb b strbuf_append_char sb!
-                    at 3 + at!
+                    3 at+!
                     1 done_!
                 end
                 done_ not b 194 >= and if
@@ -1006,7 +1008,7 @@ word elf_word_name
                 end
                 done_ not if
                     sb a at + u8@ strbuf_append_char sb!
-                    at 1 + at!
+                    1 at+!
                 end
             end
         end

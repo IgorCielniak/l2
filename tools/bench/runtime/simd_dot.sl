@@ -18,7 +18,7 @@ word dot
             while a end_ u< do
                 s a v4f@ b v4f@ v4f* v4f+ s!
                 t a 16 + v4f@ b 16 + v4f@ v4f* v4f+ t!
-                a 32 + a! b 32 + b!
+                32 a+! 32 b+!
             end
         end
         s t v4f+ v4f_sum
@@ -33,7 +33,7 @@ word axpy
     let y x n k:v4f i in
         while i n < do
             y i 4 * + y i 4 * + v4f@ x i 4 * + v4f@ k v4f* v4f+ v4f!
-            i 4 + i!
+            4 i+!
         end
     end
 end
@@ -45,13 +45,13 @@ word main
         while i COUNT < do
             a i 4 * + i 7 band int>float 0.25 f* f32!
             b i 4 * + i 3 band int>float 1.0 f- f32!
-            i 1 + i!
+            1 i+!
         end
         0 i!
         while i TIMES < do
             sum a b COUNT dot f+ sum!
             b a COUNT i 1 band if 0.001 else -0.001 end axpy
-            i 1 + i!
+            1 i+!
         end
         sum float>int puti cr
         a COUNT 4 * free b COUNT 4 * free

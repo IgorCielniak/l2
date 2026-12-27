@@ -9,6 +9,8 @@
 
 import stdlib.sl
 import ../libs/l2learn.sl
+import short_circuit.sl
+import is.sl
 
 const LE_WIDE 100               # the columns from which the two windows stand side by side
 
@@ -303,7 +305,7 @@ word le-remark
                 end
                 ls strlist_free t str_free
             end end
-        old da_len now da_len == if 1 now da_foreach i in old i da_get == and end else 0 end
+        old da_len now da_len == and-if 1 now da_foreach i in old i da_get == and end end
         not if
             b lv-drop-buf
             now da_foreach
@@ -388,7 +390,7 @@ word le-own?
     g_le_buf @ Buf.tb@ tb_text g_le_ex @ learn_text
     let t:str p:str in
         p LEARN_LINE index_of
-        let k in k 0 < if 1 else t rtrim p rtrim k le-drop ends_with? end end
+        let k in k 0 < or-if t rtrim p rtrim k le-drop ends_with? end end
         t str_free p str_free
     end
 end
@@ -405,10 +407,10 @@ word le-checked
         g_lvs @ da_len for i in
             g_lvs @ i da_get
             let v:Lv in
-                v.buf@ g_le_buf @ == v.kind@ LV_TEST == v.kind@ LV_PROG == or and if
-                    all 1 + all!
-                    v.how@ 3 == if 1 else v.res@ v.resn@ "the test " contains? end if why.len 0 == if v.res@ v.resn@ learn_plain why! end end
-                    v.how@ 1 == v.seq@ v.buf@ buf-chgs == and if good 1 + good! end
+                v.buf@ g_le_buf @ == v.kind@ is? [LV_TEST | LV_PROG] and if
+                    1 all+!
+                    v.how@ 3 == or-if v.res@ v.resn@ "the test " contains? end if why.len 0 == if v.res@ v.resn@ learn_plain why! end end
+                    v.how@ 1 == v.seq@ v.buf@ buf-chgs == and if 1 good+! end
                 end
             end
         end
@@ -519,7 +521,7 @@ word le-list-make
                 end
                 s learn_done s.exercises@ da_len
                 let d n in
-                    done d + done! all n + all!
+                    d done+! n all+!
                     32 strbuf_new
                     let sb in
                         s.exercises@ da_foreach

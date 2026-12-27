@@ -12,15 +12,17 @@
 import stdlib.sl
 import str.sl
 import strbuf.sl
+import short_circuit.sl
+import is.sl
 
 #_ll_line_at [*, text, text_len | at] -> [*, start | end]
 # The line the offset is on (its start, and its end before the newline).
 word _ll_line_at
     let a n at in
         at
-        while dup 0 > if a over + 1 - u8@ 10 != else 0 end do 1 - end
+        while dup 0 > and-if a over + 1 - u8@ 10 != end do 1 - end
         at
-        while dup n < if a over + u8@ 10 != else 0 end do 1 + end
+        while dup n < and-if a over + u8@ 10 != end do 1 + end
     end
 end
 
@@ -34,11 +36,11 @@ word _ll_modifier_line?
         while i ws strlist_len < do
             ws i strlist_get
             let t tn in
-                t tn "inline" streq t tn "preserve" streq or t tn "runtime" streq or if
-                    i 1 + i!
+                t tn is? ["inline" | "preserve" | "runtime"] if
+                    1 i+!
                 else
                     t tn "priority" streq i 1 + ws strlist_len < and if
-                        ws i 1 + strlist_get parse_int nip if i 2 + i! else 0 ok! ws strlist_len i! end
+                        ws i 1 + strlist_get parse_int nip if 2 i+! else 0 ok! ws strlist_len i! end
                     else
                         0 ok! ws strlist_len i!
                     end
@@ -59,10 +61,10 @@ word _ll_word_in?
         n 0 == if 0 ret end
         while i ln < do
             la i + u8@ 32 <= if
-                i 1 + i!
+                1 i+!
             else
                 i
-                while dup ln < if la over + u8@ 32 > else 0 end do 1 + end
+                while dup ln < and-if la over + u8@ 32 > end do 1 + end
                 let e in
                     e i - n == if la i + n a n streq if 1 ret end end
                     e i!
@@ -78,7 +80,7 @@ end
 # a:float:xmm0: a:float).
 word _ll_no_register
     2dup
-    while dup 0 > if 2dup + 1 - u8@ ':' != else 0 end do 1 - end
+    while dup 0 > and-if 2dup + 1 - u8@ ':' != end do 1 - end
     nip 1 -
     let a n k in
         k 1 < if a n ret end
@@ -99,9 +101,9 @@ word _ll_effect_at
             # (R: [...] or R: ? after it, a comment and lines between)
             a n stop __ll_blank_end
             let i in
-                i 2 + n < if a i + 2 "R:" streq else 0 end not if stop ret end
+                i 2 + n < and-if a i + 2 "R:" streq end not if stop ret end
                 a n i 2 + __ll_blank_end i!
-                i n < if a i + u8@ '?' == else 0 end if i 1 + ret end
+                i n < and-if a i + u8@ '?' == end if i 1 + ret end
                 a n i __ll_sides_end dup 0 < if drop stop end
             end
         end
@@ -112,15 +114,15 @@ end
 # Where a side of an effect, `[*, a | b]`, ends (-1: none starts there).
 word __ll_side_end
     let a n i in
-        i n < if a i + u8@ '[' == else 0 end not if -1 ret end
+        i n < and-if a i + u8@ '[' == end not if -1 ret end
         a n i 1 + __ll_blank_end i!
-        i n < if a i + u8@ '*' == else 0 end not if -1 ret end
+        i n < and-if a i + u8@ '*' == end not if -1 ret end
         while i n < do
             a i + u8@
             let c in
-                c '#' == if while i n < if a i + u8@ 10 != else 0 end do i 1 + i! end
+                c '#' == if while i n < and-if a i + u8@ 10 != end do 1 i+! end
                 elif c '[' == if -1 ret
-                elif i 1 + i! c ']' == if i ret end
+                elif 1 i+! c ']' == if i ret end
             end
         end
         -1
@@ -135,13 +137,13 @@ word __ll_sides_end
         let i in
             i 0 < if -1 ret end
             a n i __ll_blank_end i!
-            i 2 + n < if a i + 2 "->" streq else 0 end not if -1 ret end
+            i 2 + n < and-if a i + 2 "->" streq end not if -1 ret end
             begin
                 a n a n i 2 + __ll_blank_end __ll_side_end
                 let stop in
                     stop 0 < if -1 ret end
                     a n stop __ll_blank_end i!
-                    i 2 + n < if a i + 2 "||" streq else 0 end not if stop ret end
+                    i 2 + n < and-if a i + 2 "||" streq end not if stop ret end
                 end
             again
         end
@@ -152,10 +154,10 @@ end
 # Past the blanks and comments at the offset.
 word __ll_blank_end
     let a n i in
-        while i n < if a i + u8@ dup 32 <= swap '#' == or else 0 end do
+        while i n < and-if a i + u8@ dup 32 <= swap '#' == or end do
             a i + u8@ '#' == if
-                while i n < if a i + u8@ 10 != else 0 end do i 1 + i! end
-            else i 1 + i! end
+                while i n < and-if a i + u8@ 10 != end do 1 i+! end
+            else 1 i+! end
         end
         i
     end
@@ -171,7 +173,7 @@ word _ll_effect_above
             while line 0 > tries 80 < and do
                 a n line 1 - _ll_line_at
                 let s e in
-                    s line! tries 1 + tries!
+                    s line! 1 tries+!
                     a s + e s - __ll_code_part trim
                     let ta tn in
                         last 0 < if
@@ -224,24 +226,24 @@ word _ll_one_line
                         # (a `|` alone, not in a `T|0`: blanks around it)
                         c '|' == gap l '*' == or d 33 < or d '|' == or and
                         if
-                            sb 32 strbuf_append_char c strbuf_append_char sb! i 1 + i!
-                            d '|' == if sb d strbuf_append_char sb! i 1 + i! end
+                            sb 32 strbuf_append_char c strbuf_append_char sb! 1 i+!
+                            d '|' == if sb d strbuf_append_char sb! 1 i+! end
                             1 gap!
                         elif c '-' == d '>' == and if
                             l '(' != if sb 32 strbuf_append_char sb! end
-                            sb "->" strbuf_append sb! i 2 + i! 1 gap!
+                            sb "->" strbuf_append sb! 2 i+! 1 gap!
                         else
                             l ']' == if
                                 c 'R' == if sb "  " strbuf_append sb! else sb 32 strbuf_append_char sb! end
                             else
                                 # (none before a comma and a closing bracket, nor after an opening one)
                                 l '>' == if c ')' == not
-                                elif l '[' == l '(' == or c ']' == or c ')' == or c ',' == or if 0
+                                elif l is? ['[' | '('] c ']' == or c ')' == or c ',' == or if 0
                                 # (a blank behind `R:`)
                                 else gap l ',' == or l ':' == c '[' == and or end
                                 if sb 32 strbuf_append_char sb! end
                             end
-                            sb c strbuf_append_char sb! i 1 + i! 0 gap!
+                            sb c strbuf_append_char sb! 1 i+! 0 gap!
                         end
                     end
                 end
@@ -266,9 +268,9 @@ word ll_effect_form
             while i n < do
                 a i + u8@
                 let c in
-                    c "[]*,|->?" rot index_of_byte 0 >= if sb c strbuf_append_char sb! i 1 + i!
+                    c "[]*,|->?" rot index_of_byte 0 >= if sb c strbuf_append_char sb! 1 i+!
                     elif c 32 <= c '#' == or if sb 32 strbuf_append_char sb! a n i __ll_blank_end i!
-                    elif a n i "R:" __ll_text_at? if sb "R:" strbuf_append sb! i 2 + i!
+                    elif a n i "R:" __ll_text_at? if sb "R:" strbuf_append sb! 2 i+!
                     else sb a n i __ll_form_item i! sb! end
                 end
             end
@@ -279,7 +281,7 @@ end
 
 #__ll_text_at? [*, text, text_len, at, word | word_len] -> [* | flag]
 word __ll_text_at?
-    let a n i w wn in i wn + n <= if a i + wn w wn streq else 0 end end
+    let a n i w wn in i wn + n <= and-if a i + wn w wn streq end end
 end
 
 #__ll_item_end [*, text, text_len | at] -> [* | end]
@@ -287,9 +289,9 @@ end
 # that of a `T|0` or `T|Errno`.
 word __ll_item_end
     let a n i in
-        while i n < if a i + u8@ dup 32 > swap ",[]()" rot index_of_byte 0 < and else 0 end do
-            a i + u8@ '|' == if i 1 + n < if a i + 1 + u8@ dup '0' == swap dup 'A' >= swap 'Z' <= and or else 0 end not if i ret end end
-            i 1 + i!
+        while i n < and-if a i + u8@ dup 32 > swap ",[]()" rot index_of_byte 0 < and end do
+            a i + u8@ '|' == if i 1 + n < and-if a i + 1 + u8@ dup '0' == swap is? ['A'..'Z'] or end not if i ret end end
+            1 i+!
         end
         i
     end
@@ -306,26 +308,26 @@ word __ll_form_item
             a i + j i -
             let t tn in
                 # (own, tmp: an item may have that name)
-                t tn "own" streq t tn "tmp" streq or if
+                t tn is? ["own" | "tmp"] if
                     a n j __ll_blank_end
                     let k in
-                        k n < if a k + u8@ ",]|" rot index_of_byte 0 < else 0 end
+                        k n < and-if a k + u8@ ",]|" rot index_of_byte 0 < end
                         if sb a n k __ll_form_item ret end
                     end
                 end
-                j n < if a j + u8@ '(' == else 0 end if
+                j n < and-if a j + u8@ '(' == end if
                     # (code, to its closing bracket)
                     0
                     let depth in
                         begin
-                            a j + u8@ dup '(' == if depth 1 + depth! end ')' == if depth 1 - depth! end
-                            j 1 + j!
+                            a j + u8@ dup '(' == if 1 depth+! end ')' == if -1 depth+! end
+                            1 j+!
                             depth 0 == j n >= or if break end
                         again
                     end
                     tn 0 == if sb ":Quot"
                     elif t tn "ptr" streq if sb ":ptr"
-                    else sb t tn strbuf_append t tn ":" ends_with? if "Quot" else "" end end
+                    elif sb t tn strbuf_append t tn ":" ends_with? if "Quot" else "" end
                     strbuf_append j ret
                 end
                 # (any number of cells)
@@ -348,7 +350,7 @@ word __ll_type_alone?
     _ll_no_register
     let a n in
         a n ':' index_of_byte 0 >= if 0 ret end
-        n 0 > if a u8@ dup 'A' >= swap 'Z' <= and else 0 end if 1 ret end
+        n 0 > and-if a u8@ is? ['A'..'Z'] end if 1 ret end
         "int float bool str ptr any flag byte" a n _ll_word_in?
     end
 end

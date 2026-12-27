@@ -78,7 +78,7 @@ word below dup 77 == if drop drop drop 5 end end
 word rstack dup 7 == if dup >r end end
 
 #hang [* | s:str] -> [* | n:int]
-word hang let a n in 0 let i in while i n < do a i + u8@ '%' != if i 1 + i! end end i end end end
+word hang let a n in 0 let i in while i n < do a i + u8@ '%' != if 1 i+! end end i end end end
 
 #slow [* | n:int] -> [* | n:int]
 word slow dup 0 max for i in i 1000000 * for end end end
@@ -158,10 +158,10 @@ word blanks let a n in 0 n for i in a i + u8@ dup ' ' == swap 9 == or if 1 + end
 word spaces2 let a n in 0 n 0 > if n for i in a i + u8@ ' ' - 0 == if 1 + end end end end end
 
 #move [*, p:Point | dx:int] -> [*]
-word move let p:Point dx in p.x@ dx + p.x! end end
+word move let p:Point dx in dx p.x+! end end
 
 #move2 [*, p:Point | dx:int] -> [*]
-word move2 let p:Point dx in p.x@ dx + p.x! dx 1000 > if p.y@ 1 + p.y! end end end
+word move2 let p:Point dx in dx p.x+! dx 1000 > if 1 p.y+! end end end
 
 #five [* | n:int] -> [* | n:int]
 word five dup 5 == if \"five\" throw_msg end end

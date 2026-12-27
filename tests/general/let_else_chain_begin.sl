@@ -7,7 +7,7 @@ import stdlib.sl
 #split [* | x] -> [* | y]
 word split
     let v in
-        0 0 begin 1 + dup 4 > if break end >r v dup 0 > if dup 10 % + else dup -5 > if dup 10 % - end end + r> again drop
+        0 0 begin 1 + dup 4 > if break end >r v dup 0 > if dup 10 % + elif dup -5 > if dup 10 % - end + r> again drop
     end
 end
 
@@ -21,7 +21,7 @@ end
 #nested [* | x] -> [* | y]
 word nested
     let v in
-        0 2 for 0 begin 1 + dup 4 > if break end >r v 0 < if 1 + else v 0 == if 2 + end end r> again drop end
+        0 2 for 0 begin 1 + dup 4 > if break end >r v 0 < if 1 + elif v 0 == if 2 + end r> again drop end
     end
 end
 

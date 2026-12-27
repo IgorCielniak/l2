@@ -40,6 +40,8 @@ import hma.sl
 import bigint.sl
 import strbuf.sl
 import float.sl
+import short_circuit.sl
+import is.sl
 
 kind Dec ptr
 kind Rounding int
@@ -414,7 +416,7 @@ must-use
 # that a short text can not ask for much memory).
 word __dec_exponent
     0 0 let a n minus e in
-        n 0 > if a u8@ dup '-' == dup minus! swap '+' == or if a 1 + a! n 1 - n! end end
+        n 0 > if a u8@ dup '-' == dup minus! swap '+' == or if 1 a+! -1 n+! end end
         n 0 <= if 0 0 ret end
         n for i in
             a i + u8@ '0' - let k in
@@ -433,19 +435,19 @@ end
 # the exponent (at least 0).  Any other text, a space in it too, leaves 0 0.
 word dec_parse
     let a n in
-        n 0 > if a u8@ '-' == else 0 end
-        n 0 > if a u8@ dup '-' == swap '+' == or else 0 end if a 1 + a! n 1 - n! end
+        n 0 > and-if a u8@ '-' == end
+        n 0 > and-if a u8@ is? ['-' | '+'] end if 1 a+! -1 n+! end
         # (the digits put together; the first of them gives way to a -)
         n 1 + halloc 1 0 0 0
         let minus digits len point frac e in
             digits '-' u8!
             n for i in
                 a i + u8@ let ch in
-                    ch '0' >= ch '9' <= and if
-                        digits len + ch u8! len 1 + len! frac point + frac!
+                    ch is? ['0'..'9'] if
+                        digits len + ch u8! 1 len+! point frac+!
                     elif ch '.' == point not and if
                         1 point!
-                    elif ch 'e' == ch 'E' == or len 1 > and if
+                    elif ch is? ['e' | 'E'] len 1 > and if
                         a i + 1 + n i - 1 - __dec_exponent not if drop digits hfree 0 as Dec 0 ret end
                         e! break
                     else

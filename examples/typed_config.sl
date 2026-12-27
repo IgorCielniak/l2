@@ -15,6 +15,7 @@
 import stdlib.sl
 import enum.sl
 import import_data.sl
+import short_circuit.sl
 
 enum Level debug info warn end
 
@@ -30,7 +31,7 @@ word show_user
         u.id@ puti ". " write_buf u.name@ write_buf
         # (a field some of the users do not have)
         u.mail?@ if " <" write_buf u.mail@ write_buf ">" write_buf end
-        u.admin?@ if u.admin@ else 0 end if " (admin)" write_buf end
+        u.admin?@ and-if u.admin@ end if " (admin)" write_buf end
         cr
     end
 end

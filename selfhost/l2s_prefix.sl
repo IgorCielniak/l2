@@ -32,6 +32,7 @@
 # What cannot be known before the memory is the image's (the new text has a
 # preprocessor's line, say) makes l2s start again without images (pi-again).
 
+import short_circuit.sl
 struct PrefixHead
     field magic int
     field bytes int         # the file's length
@@ -161,8 +162,8 @@ word pi-begin
     let at text env in
         0 0
         let k na in
-            while env k 8 * + @ do k 1 + k! end
-            while env k 1 + 8 * + na 16 * + @ do na 1 + na! end
+            while env k 8 * + @ do 1 k+! end
+            while env k 1 + 8 * + na 16 * + @ do 1 na+! end
             argc k + na 2 * + 8 + 8 * 0x100000 > if ret end
             0
             argc for i in argv i 8 * + @ strlen 1 + + end
@@ -170,12 +171,12 @@ word pi-begin
             pi-argn!
             argc for i in
                 argv i 8 * + @ dup strlen 1 +
-                let a n in a text n copy-bytes at text ! at 8 + at! text n + text! end
+                let a n in a text n copy-bytes at text ! 8 at+! n text+! end
             end
-            at 8 + at!
+            8 at+!
             # (what l2s was started again with, see pi-again)
             env @ dup if dup strlen "L2S_NO_IMAGE=" starts_with? end if
-                1 pi-off! env @ 13 + digits pi-out! env 8 + env! k 1 - k!
+                1 pi-off! env @ 13 + digits pi-out! 8 env+! -1 k+!
             end
             env at k 1 + 8 * na 1 + 16 * + copy-bytes
         end
@@ -199,7 +200,7 @@ word pi-run-self
     argv argc 1 + 8 * +
     0
     let out env n in
-        while env n 8 * + @ do n 1 + n! end
+        while env n 8 * + @ do 1 n+! end
         0 n 2 + 8 * 8192 + 3 0x22 -1 0 syscall.mmap
         let mem in
             mem 0 < if "out of memory" l2s-die end
@@ -248,7 +249,7 @@ word pi-check
         let n in
             n 0 > if 0 n 1 1 fd 0 syscall.mmap else 0 end
             let a in
-                a 0 > if a n code on @ s= else 0 end not if
+                a 0 > and-if a n code on @ s= end not if
                     "the image of the program's start gives another assembly than a compile from nothing: an error of l2s's (L2_PREFIX_IMAGE=off does without images)" l2s-die
                 end
                 a n syscall.munmap drop
@@ -278,7 +279,7 @@ word pi-scan
         while p e < do
             p u8@
             let c in
-                c 33 < if p 1 + p! continue end
+                c 33 < if 1 p+! continue end
                 p e over - 10 index_of_byte dup 0 < if drop e else p + end
                 let q in
                     c '#' == if q p! continue end
@@ -307,8 +308,8 @@ end
 # Past blanks and comments.
 word pi-skip
     let a e in
-        while a e < if a u8@ 33 < a u8@ '#' == or else 0 end do
-            a u8@ '#' == if while a e < if a u8@ '\n' != else 0 end do a 1 + a! end else a 1 + a! end
+        while a e < and-if a u8@ 33 < a u8@ '#' == or end do
+            a u8@ '#' == if while a e < and-if a u8@ '\n' != end do 1 a+! end else 1 a+! end
         end
         a
     end
@@ -318,7 +319,7 @@ end
 # The start of the line a is in, or of the one that ends at a.
 word pi-line-start
     let a floor in
-        while a floor > if a 1 - u8@ '\n' != else 0 end do a 1 - a! end
+        while a floor > and-if a 1 - u8@ '\n' != end do -1 a+! end
         a
     end
 end
@@ -341,7 +342,7 @@ word pi-after-form?
     let q floor in
         q floor <= if 1 ret end
         q 1 - floor pi-line-start
-        let p in p u8@ '\n' == p u8@ '#' == or if 1 else p q p - pi-form-at? end end
+        let p in p u8@ '\n' == p u8@ '#' == or or-if p q p - pi-form-at? end end
     end
 end
 
@@ -383,10 +384,10 @@ inline word PI-CELLS 40 end
 global pi-to
 
 #pi-note-cell [* | cell:ptr] -> [*]
-word pi-note-cell @ pi-to @ swap ! pi-to @ 8 + pi-to! end
+word pi-note-cell @ pi-to @ swap ! 8 pi-to+! end
 
 #pi-set-cell [* | cell:ptr] -> [*]
-word pi-set-cell pi-to @ @ ! pi-to @ 8 + pi-to! end
+word pi-set-cell pi-to @ @ ! 8 pi-to+! end
 
 # ---- Reading -------------------------------------------------------------------
 
@@ -489,7 +490,7 @@ word pi-head?
         h.magic@ PI-MAGIC == h.bytes@ got == and h.rest@ 8192 >= and h.rest@ got <= and
         got 7 band 0 == and h.rest@ 7 band 0 == and not if 0 ret end
         h h.args@ h.args_len@ pi-in? h h.text@ h.text_len@ pi-in? and h h.deps@ h.deps_len@ pi-in? and
-        h.nends@ got < and h.nends@ 0 >= and if h h.ends@ h.nends@ 8 * pi-in? else 0 end
+        h.nends@ got < and h.nends@ 0 >= and and-if h h.ends@ h.nends@ 8 * pi-in? end
     end
 end
 
@@ -517,13 +518,13 @@ word pi-deps-same?
                     pi-tells @ if
                         0 p u8@ 'f' == if 3 elif p u8@ 'e' == if 2 else 1 end
                         let k left in
-                            while left 0 > k n < and do p k + u8@ ' ' == if left 1 - left! end k 1 + k! end
+                            while left 0 > k n < and do p k + u8@ ' ' == if -1 left+! end 1 k+! end
                             p k + n k - ct-str pi-why-of!
                         end
                     end
                     0 ret
                 end
-                p n + 1 + p!
+                n 1 + p+!
             end
         end
     end
@@ -614,7 +615,7 @@ word pi-arg
             p p strlen
             let a n in
                 a n "-v" s= a n "--verbose" s= or not if p ret end
-                p n + 1 + p!
+                n 1 + p+!
                 p e < if p u8@ is_digit? if p p strlen + 1 + p! end end
             end
         end
@@ -646,7 +647,7 @@ word pi-holds?
         "is damaged, or of another l2s\0" drop pi-why!
         h n pi-head? not if 0 ret end
         "the program's text before its place is another\0" drop pi-why!
-        len h.text_len@ == len 0 < h.text_len@ an <= and or if h h.text@ + h.text_len@ a h.text_len@ s= else 0 end not if 0 ret end
+        len h.text_len@ == len 0 < h.text_len@ an <= and or and-if h h.text@ + h.text_len@ a h.text_len@ s= end not if 0 ret end
         "it was made with other arguments (options, or another path to l2s)\0" drop pi-why!
         h pi-args-same? not if 0 ret end
         "it was made with other stack sizes\0" drop pi-why!
@@ -711,7 +712,7 @@ word pi-load
         pi-path @ a an -1 pi-try
         dup not if
             drop a an pi-scan drop
-            let first in first if pi-path1 @ a an first pi-try else 0 end end
+            let first in first and-if pi-path1 @ a an first pi-try end end
         end
         dup not if pi-tell-why end
         a hfree
@@ -935,7 +936,7 @@ end
 # with only, since what they do is in its memory and is not done again.  (A flags
 # line: pi-flags-line.)
 word pi-directive
-    file @ pi-source? if 2 pick 6 != else 0 end if
+    file @ pi-source? and-if 2 pick 6 != end if
         let k a n in pi-flags @ k + a n fnv-bytes 1 + pi-flags! end
     else
         drop 2drop
@@ -1001,7 +1002,7 @@ end
 word pi-num
     0
     let p n in
-        while p u8@ '0' >= p u8@ '9' <= and do n 10 * p u8@ '0' - + n! p 1 + p! end
+        while p u8@ '0' >= p u8@ '9' <= and do n 10 * p u8@ '0' - + n! 1 p+! end
         n p u8@ ' ' == if p 1 + else p end
     end
 end
@@ -1073,29 +1074,29 @@ word pi-choose-by
         PI-LEAST < if ret end
         a n pi-scan drop pi-raw-len1!
         p
-        while p e < if p u8@ ' ' > else 0 end do p 1 + p! end
-        p over - p 1 + p!
+        while p e < and-if p u8@ ' ' > end do 1 p+! end
+        p over - 1 p+!
         p pi-num p!
         p pi-num p!
         p 0 0
         let was wasn shared nimps imps same line in
             nimps 2 * for p pi-num p! drop end
             # (the first block that is another)
-            while p e < if p u8@ '\n' != same pi-nblocks @ < and else 0 end do
+            while p e < and-if p u8@ '\n' != same pi-nblocks @ < and end do
                 ct-tb-n @ pi-blocks @ same 8 * + @ tb-hex
                 let s in
                     ct-tb-n @ s -
                     let w in
-                        w e p - < if p w ct-tb s + w s= else 0 end
+                        w e p - < and-if p w ct-tb s + w s= end
                         ct-tb-n s !
                         not if break end
-                        p w + 1 + p!
+                        w 1 + p+!
                     end
                 end
-                same 1 + same!
+                1 same+!
             end
             same 12 shl n min same!
-            while p e < if p u8@ '\n' != else 0 end do p 1 + p! end
+            while p e < and-if p u8@ '\n' != end do 1 p+! end
             p 1 + e pi-first-changed pi-changed!
             # (the import that reads it)
             pi-changed @ 0 >= if
@@ -1117,7 +1118,7 @@ word pi-choose-by
                 while l a > do
                     l 1 - a pi-line-start
                     let q in
-                        q l over - pi-form-at? if q a pi-after-form? else 0 end if
+                        q l over - pi-form-at? and-if q a pi-after-form? end if
                             l a - pi-raw-len!
                             a q a - count-lines 1 + pi-line!
                             q l over - pi-text-hash pi-place!
@@ -1147,9 +1148,9 @@ word pi-first-changed
             let n in
                 n 0 < if break end
                 i if p n bc-line-ok? 1 == not if i ret end end
-                p n + 1 + p!
+                n 1 + p+!
             end
-            i 1 + i!
+            1 i+!
         end
         -1
     end
@@ -1352,9 +1353,9 @@ word pi-child
                 let fd unnamed in
                     fd 0 < if 1 syscall.exit_group drop end
                     1 pi-writes!
-                    fd 4096 im-write 0 == if fd h pi-rest else 0 end
-                    if unnamed if fd new pi-give-name else 1 end else 0 end
-                    if new pi-last @ if pi-path @ else pi-path1 @ end syscall.rename 0 == else 0 end
+                    fd 4096 im-write 0 == and-if fd h pi-rest end
+                    and-if unnamed if fd new pi-give-name else 1 end end
+                    and-if new pi-last @ if pi-path @ else pi-path1 @ end syscall.rename 0 == end
                     not if new syscall.unlink drop 1 syscall.exit_group drop end
                 end
             end
@@ -1466,7 +1467,7 @@ word pi-prune
                 l List.count@ for i in
                     l i list-text
                     let a n in
-                        a n ".image" ends_with? not if a n ".image." text-find 0 >= else 0 end if
+                        a n ".image" ends_with? not and-if a n ".image." text-find 0 >= end if
                             bc-dir @ a n path-in
                             let p in
                                 p statbuf syscall.newlstat 0 == if
@@ -1478,7 +1479,7 @@ word pi-prune
                             bc-dir @ a n path-in
                             let p in
                                 p statbuf syscall.newlstat 0 == if
-                                    statbuf Stat.size@ total + total!
+                                    statbuf Stat.size@ total+!
                                     statbuf Stat.mtime@ 1000000000 * statbuf Stat.mtime_ns@ +
                                     let t in oldest 0 == t at < or if p oldest! t at! end end
                                 end
@@ -1517,11 +1518,11 @@ word pi-renew-ids
             while i n < do
                 bc-ids @ i list-text
                 let a an in
-                    an if a u8@ '-' != else 0 end if
+                    an and-if a u8@ '-' != end if
                         bc-deps @ i list-text drop 1 +
                         ct-tb-n @
                         let path s in
-                            path tb-identity if ct-tb s + ct-tb-n @ s - a an s= else 0 end not if
+                            path tb-identity and-if ct-tb s + ct-tb-n @ s - a an s= end not if
                                 # (its line in the image: IDENTITY HASH PATH; the
                                 # new identity is from before its text is read)
                                 ct-tb-n s ! i pi-dep-id
@@ -1533,7 +1534,7 @@ word pi-renew-ids
                         end
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
     end

@@ -601,7 +601,7 @@ word count-down
   let n in
     while n 0 > do
       n puti 32 putc
-      n 1 - n!
+      -1 n+!
     end
     cr
   end
@@ -848,7 +848,7 @@ import stdlib.sl
 word sum-to
   0 let n sum in
     n for i in
-      sum i 1 + + sum!
+      i 1 + sum+!
     end
     sum
   end
@@ -914,7 +914,7 @@ word digits
   1 let n count in
     while n 9 > do
       n 10 / n!
-      count 1 + count!
+      1 count+!
     end
     count
   end
@@ -1208,7 +1208,7 @@ word main
   let reader number in
     defer reader br_free end
     while reader br_line do
-      number 1 + number!
+      1 number+!
       let line:str in
         line skip? if continue end
         line run-command

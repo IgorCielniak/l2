@@ -26,6 +26,7 @@ import hma.sl
 import quot.sl
 import evloop.sl
 import ./tui.sl
+import is.sl
 
 #__tui_ev_keys [* | te] -> [*]
 # Calls the quotation with each whole key queued.
@@ -55,7 +56,7 @@ word __tui_ev_input
     nip
     let te in
         _tui_read_more
-        dup -11 == over -4 == or if drop ret end
+        dup is? [-11 | -4] if drop ret end
         0 <= if
             te 16 + @ ev_cancel te 16 + 0 !
             TUI_KEY_EOF te 8 + @ qcall

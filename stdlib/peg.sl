@@ -106,6 +106,7 @@
 import stdlib.sl
 import ct_store.sl
 import peg_run.sl
+import short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  Helpers of the compile-time code
@@ -175,9 +176,9 @@ word __pg-bytes
     list-new let s tok raw out in
         s __pg-cells 0 let a n i in
             while i n < do
-                a i + u8@ i 1 + i! let ch in
+                a i + u8@ 1 i+! let ch in
                     ch '\\' == i n < and if
-                        a i + u8@ i 1 + i! let e in
+                        a i + u8@ 1 i+! let e in
                             e 'n' == if 10
                             elif e 't' == if 9
                             elif e 'r' == if 13
@@ -191,7 +192,7 @@ word __pg-bytes
                                 a i + n i - _str_code_point let cp k in
                                     raw if "a class is of bytes: write a byte as \\xNN, and another character as a string, in a choice" tok __pg-fail end
                                     k 0 == if "\\u needs a code point: \\u{1F600}" tok __pg-fail end
-                                    i k + i!
+                                    k i+!
                                     8 halloc let p in
                                         p cp utf8_encode let bytes in
                                             bytes 1 - for j in out p j + u8@ __pg-add end
@@ -205,7 +206,7 @@ word __pg-bytes
                                     hi 0 < lo 0 < or if "\\x needs two hexadecimal digits" tok __pg-fail end
                                     hi 16 * lo +
                                 end
-                                i 2 + i!
+                                2 i+!
                             else
                                 e 32 bor dup 'a' >= swap 'z' <= and if "no such escape: \\n \\t \\r \\0 \\e \\a \\b \\f \\v \\xNN \\u{N...}, or \\ before a sign" tok __pg-fail end
                                 e
@@ -265,7 +266,7 @@ compile-only
 word __pg-low-bit
     0 32 let x n step in
         while step do
-            x 1 step shl 1 - band 0 == if x step shr x!  n step + n! end
+            x 1 step shl 1 - band 0 == if x step shr x!  step n+! end
             step 2 / step!
         end
         n
@@ -325,12 +326,12 @@ compile-only
 word __pg-name-end
     let s i in
         s string-length let n in
-            while i n < if
+            while i n < and-if
                 s i i 1 + string-slice let ch in
                     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_" ch string-contains?
                     ch string-utf8-length 1 > or
                 end
-            else 0 end do i 1 + i! end
+            end do 1 i+! end
             i
         end
     end
@@ -358,7 +359,7 @@ word __pg-split
                             out "id" s i j string-slice tok i j token-slice __pg-atom
                         else
                             i 1 + j!
-                            s i i 2 + string-slice "->" string-equal? if j 1 + j! end
+                            s i i 2 + string-slice "->" string-equal? if 1 j+! end
                             s i j string-slice let x in
                                 "()<>/*+?!&.=:->~" x string-contains? not if
                                     nil "'" x "' has no meaning in a grammar" __pg-join tok i j token-slice __pg-fail
@@ -404,13 +405,13 @@ word __pg-class
                                     while i n < do
                                         bs i list-get let lo in
                                             lo 0 < if "- in a class stands between two bytes; the byte itself is '-' or \\-" tok __pg-fail end
-                                            i 2 + n < if bs i 1 + list-get 0 < else 0 end if
+                                            i 2 + n < and-if bs i 1 + list-get 0 < end if
                                                 bs i 2 + list-get let hi in
                                                     hi lo < if "a range of a class goes from the smaller byte to the larger" tok __pg-fail end
                                                     set lo hi __pg-set-range
                                                 end
-                                                i 3 + i!
-                                            else set lo __pg-set-add i 1 + i! end
+                                                3 i+!
+                                            else set lo __pg-set-add 1 i+! end
                                         end
                                     end
                                 end
@@ -435,8 +436,8 @@ word __pg-code
             0 ct-parser-peek nil? if "this { has no }" open __pg-fail end
             ct-parser-consume let tok in
                 tok token-lexeme let s in
-                    s "{" string-equal? if deep 1 + deep! end
-                    s "}" string-equal? if deep 0 == if break end deep 1 - deep! end
+                    s "{" string-equal? if 1 deep+! end
+                    s "}" string-equal? if deep 0 == if break end -1 deep+! end
                     s "ret" string-equal? if "an action cannot leave with `ret`" tok __pg-fail end
                     toks tok __pg-add
                 end
@@ -488,7 +489,7 @@ compile-only
 # Whether that atom is one of the names (a list).
 word __pg-word?
     let m k names in
-        m k "id" __pg-is? if names m k __pg-peek "x" __pg-get list-contains? else 0 end
+        m k "id" __pg-is? and-if names m k __pg-peek "x" __pg-get list-contains? end
     end
 end
 compile-only
@@ -597,9 +598,9 @@ compile-only
 # [NAME[:KIND]:] [&|!] PRIMARY [*|+|?]
 word __pg-part
     nil nil let m name kind in
-        m 0 "id" __pg-is? if m 1 ":" __pg-is? else 0 end if
+        m 0 "id" __pg-is? and-if m 1 ":" __pg-is? end if
             m __pg-next name! m __pg-next drop
-            m 0 "id" __pg-is? if m 1 ":" __pg-is? else 0 end if m __pg-next "x" __pg-get kind! m __pg-next drop end
+            m 0 "id" __pg-is? and-if m 1 ":" __pg-is? end if m __pg-next "x" __pg-get kind! m __pg-next drop end
         end
         m 0 __pg-peek let first in
             first "tok" __pg-get let tok in
@@ -675,7 +676,7 @@ word __pg-operators
         d "operand" m "id" "the operand, a rule's or a token's name," __pg-want map-set drop
         begin
             m 0 __pg-levels __pg-word? not if break end
-            level 1 + level!
+            1 level+!
             m __pg-next let lv in
                 0 let some in
                     while m __pg-stop? not do
@@ -961,7 +962,7 @@ compile-only
 # The repetitions that would not end, the ways that are never taken.
 word __pg-check
     let m e in
-        e "rep" __pg-is if e "max" __pg-get not else 0 end if
+        e "rep" __pg-is and-if e "max" __pg-get not end if
             __pg-set-new let set in
                 m e "kid" __pg-get set __pg-first if "what is repeated can match nothing: this would not end" e "tok" __pg-get __pg-fail end
                 set hfree
@@ -972,10 +973,10 @@ word __pg-check
                 ks list-length for i in
                     ks i list-get "kids" __pg-get let a in
                         a list-length 0 == i 1 + ks list-length < and if "nothing always matches: the ways after it are never tried" e "tok" __pg-get __pg-fail end
-                        a list-length 1 == if a 0 list-get "lit" __pg-is else 0 end if
+                        a list-length 1 == and-if a 0 list-get "lit" __pg-is end if
                             ks list-length i - 1 - for j in
                                 ks i j + 1 + list-get "kids" __pg-get let b in
-                                    b list-length if b 0 list-get "lit" __pg-is else 0 end if
+                                    b list-length and-if b 0 list-get "lit" __pg-is end if
                                         a 0 list-get "bytes" __pg-get b 0 list-get "bytes" __pg-get __pg-prefix? if
                                             nil "this way is never taken: " a 0 list-get "show" __pg-get " before it matches first; put the longer one first" __pg-join
                                             b 0 list-get "tok" __pg-get __pg-fail
@@ -999,7 +1000,7 @@ word __pg-check-token
     let m d in
         d "e" __pg-get let e in
             d "capture" 0 map-set drop
-            e "alt" __pg-is if e "kids" __pg-get list-length 1 == else 0 end if
+            e "alt" __pg-is and-if e "kids" __pg-get list-length 1 == end if
                 e "kids" __pg-get 0 list-get "kids" __pg-get let ks in
                     ks list-length for i in
                         ks i list-get let k in
@@ -1124,7 +1125,7 @@ word __pg-seq-kind
         q "kids" __pg-get let ks in
             ks list-length 0 == if nil ret end
             ks list-last "act" __pg-is if "?" ret end
-            ks list-length for i in m ks i list-get __pg-kind dup nil? if drop else kind! n 1 + n! end end
+            ks list-length for i in m ks i list-get __pg-kind dup nil? if drop else kind! 1 n+! end end
         end
         n 1 == if kind else nil end
     end
@@ -1148,7 +1149,7 @@ word __pg-kind
                 ks list-length for i in
                     m ks i list-get __pg-seq-kind let k in
                         k nil? if nil ret end
-                        kind nil? if 1 else kind "?" string-equal? end if k kind!
+                        kind nil? or-if kind "?" string-equal? end if k kind!
                         elif k "?" string-equal? k kind string-equal? or not if nil ret end
                     end
                 end
@@ -1195,7 +1196,7 @@ word __pg-named?
                 ks i list-get "kids" __pg-get 0 let ps named in
                     ps list-length for j in
                         ps j list-get let p in
-                            m p __pg-kind nil? not if p "named" map-has? if 1 else m p __pg-named? end named! end
+                            m p __pg-kind nil? not if p "named" map-has? or-if m p __pg-named? end named! end
                         end
                     end
                     named not if 0 ret end
@@ -1236,7 +1237,7 @@ word __pg-plan-seq
                                     m e __pg-named? if drop 0 end
                                     # (the way's own only when no action is its last part)
                                     let used in
-                                        used if 1 else want "" string-equal? if 0 else ks list-last "act" __pg-is not end end if
+                                        used or-if want "" string-equal? if 0 else ks list-last "act" __pg-is not end end if
                                             m k e "tok" __pg-get __pg-hidden let n in
                                                 e "dest" n map-set drop
                                                 used if pending n __pg-add end
@@ -1253,7 +1254,7 @@ word __pg-plan-seq
             end
             q "want" want map-set "result" nil map-set drop
             want "" string-equal? not if
-                ks list-length if ks list-last "act" __pg-is else 0 end not if
+                ks list-length and-if ks list-last "act" __pg-is end not if
                     valued list-length 1 != if
                         nil "this way has " valued list-length 0 == if "no value" else "more than one value" end ": end it with an action that leaves it, { ... }" __pg-join
                         q "tok" __pg-get __pg-fail
@@ -1360,7 +1361,7 @@ word __pg-late?
             e "kids" __pg-get let ks in ks list-length for i in m ks i list-get __pg-late? if 1 ret end end end
             0 ret
         end
-        e "rep" __pg-is if e "min" __pg-get if m e "kid" __pg-get __pg-late? else 0 end ret end
+        e "rep" __pg-is if e "min" __pg-get and-if m e "kid" __pg-get __pg-late? end ret end
         e "text" __pg-is if m e "kid" __pg-get __pg-late? ret end
         0
     end
@@ -1386,7 +1387,7 @@ word __pg-asm-lit
                     0 w for k in bs i k + list-get k 8 * shl bor end let v in
                         m nil "    cmp " w 4 == if "dword" elif w 2 == if "word" else "byte" end " [rsi + " i int>string "], " v int>string "\n    jne " fail "\n" __pg-join __pg-out
                     end
-                    i w + i!
+                    w i+!
                 end
             end
             m nil "    add rsi, " n int>string "\n" __pg-join __pg-out
@@ -1550,11 +1551,11 @@ word __pg-scanner
             m nil "__s" m "scanner" __pg-num __pg-join __pg-own let name in
                 m "scanners" __pg-get key name map-set drop
                 m "asm" list-new map-set "classes" 0 map-set "label" 0 map-set drop
-                skip if m "skip" __pg-get nil? not else 0 end if m "capturing" 0 map-set drop m m "skip" __pg-get ".fail" 0 __pg-asm end
+                skip and-if m "skip" __pg-get nil? not end if m "capturing" 0 map-set drop m m "skip" __pg-get ".fail" 0 __pg-asm end
                 m "    mov r11, rsi\n" __pg-out
                 m "capturing" capture map-set drop
                 # (a < > of a rule, or of the token)
-                e "ref" __pg-is if m e __pg-def "capture" __pg-get else 0 end not capture and if
+                e "ref" __pg-is and-if m e __pg-def "capture" __pg-get end not capture and if
                     m "capturing" 0 map-set drop
                     m "    mov r8, rsi\n" __pg-out
                     m e ".fail" 0 __pg-asm
@@ -1756,7 +1757,7 @@ word __pg-gen
             k "act" string-equal? if m e __pg-run-code ret end
             k "pred" string-equal? if m e __pg-run-code m e "neg" __pg-get if "if break end" else "not if break end" end __pg-put ret end
             # (a look at a class: at the very next byte)
-            k "look" string-equal? if m e __pg-unit? else 0 end if
+            k "look" string-equal? and-if m e __pg-unit? end if
                 m nil "peg " m e e __pg-near? not 0 swap 0 __pg-scanner " not if break end" __pg-join __pg-put ret
             end
             m e __pg-unit? k "ref" string-equal? not and if
@@ -1991,7 +1992,7 @@ word __pg-rule
                                 several set nil? not and if m set "0" __pg-test m "if" __pg-put end
                                 m "binds" map-new map-set drop
                                 # (a node that is one token or < >: its text is that one's)
-                                node q "kids" __pg-get list-length 1 == and if m q "kids" __pg-get 0 list-get __pg-text? else 0 end let whole in
+                                node q "kids" __pg-get list-length 1 == and and-if m q "kids" __pg-get 0 list-get __pg-text? end let whole in
                                     whole if q "kids" __pg-get 0 list-get "dest" "_text" map-set "destkind" "str" map-set drop end
                                 m q want __pg-plan-seq
                                 # (generated first: which locals there are)
@@ -2058,7 +2059,7 @@ word __pg-sorted
                 begin
                     at out list-length >= if break end
                     out at list-get __pg-op-length o __pg-op-length < if break end
-                    at 1 + at!
+                    1 at+!
                 again
                 out at o list-insert drop
             end
@@ -2121,7 +2122,7 @@ word __pg-operator-rule
                             ops i list-get let o in
                                 m o "e" __pg-get __pg-unit? not if "an operator is a string, a class, a token or a choice of these" o "e" __pg-get "tok" __pg-get __pg-fail end
                                 o "assoc" __pg-get "prefix" string-equal? if before else after end o __pg-add
-                                m "ctx" __pg-get nil? if 0 else o "code" __pg-get dup nil? if drop 0 else m "ctx" __pg-get __pg-mentions? end end if 1 uses! end
+                                m "ctx" __pg-get nil? if 0 elif o "code" __pg-get dup nil? if drop 0 else m "ctx" __pg-get __pg-mentions? end if 1 uses! end
                             end
                         end
                         d "ctx" uses map-set drop
@@ -2203,7 +2204,7 @@ word __pg-parse
         m "cur" m "at" __pg-get map-set drop
         m "start" __pg-get m "parse" __pg-own m "ctx" __pg-get m __pg-tree? let d name ctx tree in
             tree if "PegNode" else d "kind" __pg-get end let kind in
-                tree if d "kind" __pg-get "" string-equal? not else 0 end if
+                tree and-if d "kind" __pg-get "" string-equal? not end if
                     "a grammar with nodes begins with a node, operators without a kind or a rule without one" d "tok" __pg-get __pg-fail
                 end
                 kind "" string-equal? if "" else kind __pg-zero end let zero in

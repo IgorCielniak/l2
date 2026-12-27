@@ -16,6 +16,7 @@
 
 import stdlib.sl
 import ../libs/l2repeat.sl
+import short_circuit.sl
 
 const RJ_NONE 0
 const RJ_LINT 1                 # what runs: the lint,
@@ -269,7 +270,7 @@ end
 
 #rf-fresh? [*] -> [* | flag]
 # Whether the findings are of the text as it is.
-word rf-fresh? g_rf @ 0 != g_rf_buf @ cbuf == and if g_rf_seq @ cbuf buf-seq == else 0 end end
+word rf-fresh? g_rf @ 0 != g_rf_buf @ cbuf == and and-if g_rf_seq @ cbuf buf-seq == end end
 
 #rf-want [*, name, name_len | inline] -> [*]
 # The finding at the cursor is to become the word: now, or when the lint has

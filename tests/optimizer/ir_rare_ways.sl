@@ -1,4 +1,5 @@
 import stdlib.sl
+import is.sl
 
 # Branches on an equal value where one way sets locals before both go on: these
 # moves are out of line at -O3. Next to them: a way back to a loop's start with
@@ -10,12 +11,12 @@ word kinds
     0 0 0 0 let p n a b c i in
         while i n < do
             p i + u8@ let k in
-                k 3 == k 5 == or k 7 == or if 0 c!
-                else c 0 == if a 1 + a! 1 c! end end
+                k is? [3 | 5 | 7] if 0 c!
+                elif c 0 == if 1 a+! 1 c! end
                 k 4 == if b a a! b! end
-                k 2 != if b 1 + b! else i 1 + i! a c a! c! end
+                k 2 != if 1 b+! else 1 i+! a c a! c! end
             end
-            i 1 + i!
+            1 i+!
         end
         a b c
     end
@@ -26,12 +27,12 @@ end noinline
 word until
     0 let a b n in
         begin
-            n 1 + n! n 50 > if break end
+            1 n+! n 50 > if break end
             a b 1 + a! b!
-            a b bxor 1 band 0 == if b 3 + b! continue end
+            a b bxor 1 band 0 == if 3 b+! continue end
             a 100 > if break end
             a 7 band b 7 band == if b 5 + a! continue end
-            b 2 + b!
+            2 b+!
         again
         a b
     end
@@ -43,7 +44,7 @@ word ends
     0 let x y r in
         8 for
             x r@ == if r 1000 + ret end
-            y r@ == if x r r! x! else r r@ + r! end
+            y r@ == if x r r! x! else r@ r+! end
             x y == if r x + ret end
         end
         r x +

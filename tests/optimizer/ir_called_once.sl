@@ -18,14 +18,14 @@ end
 #tally-add [*, v | t:Tally] -> [*]
 word tally-add
     let v t:Tally in
-        t.n@ 1 + t.n! t.sum@ v + t.sum!
+        1 t.n+! v t.sum+!
         v t.low@ < if v t.low! end
         v t.high@ > if v t.high! end
-        v 1 band if t.odd@ 1 + t.odd! end
+        v 1 band if 1 t.odd+! end
         v 3 band 0 == if t.turn@ 1 bxor t.turn! end
         t.n@ 50 % 0 == if t.sum@ 2 / t.sum! t.low@ t.high@ max t.low! end
         v 1000 == if ret end
-        t.sum@ 1 + t.sum! t.odd@ 7 band 7 == if t.n@ 3 + t.n! end
+        1 t.sum+! t.odd@ 7 band 7 == if 3 t.n+! end
     end
 end
 
@@ -35,12 +35,12 @@ word early
     0 0 let a b i s in
         a 0 < if b neg ret end
         while i a < do
-            s i b * + s!
+            i b * s+!
             s 500 > if s ret end
             i 7 == if s 3 * 100 + s! end
-            s 13 % 5 == if i 2 + i! continue end
+            s 13 % 5 == if 2 i+! continue end
             s 11 % 4 == if break end
-            i 1 + i!
+            1 i+!
         end
         b 5 == if a s + ret end
         s 2 * i + a bxor b +
@@ -53,9 +53,9 @@ word fact-ish
     let n acc in
         n 1 <= if acc ret end
         acc n * 1000003 % acc!
-        n 3 % 0 == if acc 17 + acc! else acc 5 bxor acc! end
+        n 3 % 0 == if 17 acc+! else acc 5 bxor acc! end
         n 7 % 2 == if acc 3 * acc! end
-        acc 1000 > if acc 999 - acc! end
+        acc 1000 > if -999 acc+! end
         n 1 - acc fact-ish
     end
 end
@@ -66,7 +66,7 @@ word ping
     let n x in
         n 0 <= if x ret end
         x 3 * n + 65535 band x!
-        x 5 % 1 == if x 11 + x! end
+        x 5 % 1 == if 11 x+! end
         x 2 % 0 == if x 2 / x! end
         n 1 - x pong
     end
@@ -76,7 +76,7 @@ word pong
     let n x in
         n 0 <= if x 1 + ret end
         x 7 bxor n 2 * + x!
-        x 4 % 1 == if x 21 + x! end
+        x 4 % 1 == if 21 x+! end
         x 3 % 0 == if x 1 shr x! end
         n 1 - x ping
     end
@@ -87,7 +87,7 @@ end
 word shape
     let x in
         x 10 < if x 3 * else x 7 + end x!
-        x 4 band if x 100 + x! else x 50 - x! end
+        x 4 band if 100 x+! else -50 x+! end
         x 9 % 2 == if x 1 shl x! end
         x 6 % 3 == if x neg x! end
         x 5 +
@@ -98,7 +98,7 @@ end
 # On the stack: more cells than its result.
 word stacky
     rot swap over + >r rot rot over + swap r> + swap
-    dup 10 > if swap 1 + swap 3 - else over over < if swap end end
+    dup 10 > if swap 1 + swap 3 - elif over over < if swap end
     dup 2 % 0 == if 2 / swap 2 * swap end
     over 100 > if swap 100 - swap end
     over over + 5 % 0 == if 1 + swap 1 + swap end

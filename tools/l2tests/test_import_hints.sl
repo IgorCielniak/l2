@@ -151,7 +151,7 @@ test "each file of stdlib/: its first word names it"
                                         out+err "the import" assert-contains
                                     end
                                 end
-                                count 1 + count!
+                                1 count+!
                             end
                         end
                     end

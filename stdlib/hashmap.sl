@@ -424,7 +424,7 @@ word hm_each
                 hm hm_vals i 8 * + @
                 fn qcall
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end

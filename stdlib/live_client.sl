@@ -13,6 +13,7 @@
 
 import stdlib.sl
 import linux.sl
+import short_circuit.sl
 
 #live_connect [*, pid, path, path_len, line, text | text_len] -> [* | fd]
 # The text sent to the program: a descriptor to read its answer from, to the
@@ -78,7 +79,7 @@ word __live_put_all
             fd a n 0x4000 0 0 syscall.sendto
             dup -4 == if drop continue end
             dup 0 <= if drop 0 ret end
-            dup a + a! n swap - n!
+            dup a+! n swap - n!
         end
     end
     1
@@ -89,8 +90,8 @@ end
 # 0 when the definitions are in force, 1 when they were refused.
 word live_answer
     let a n in
-        n 3 >= if a 3 "ok\n" streq else 0 end if a 3 + n 3 - 0 ret end
-        n 6 >= if a 6 "error\n" streq else 0 end if a 6 + n 6 - 1 ret end
+        n 3 >= and-if a 3 "ok\n" streq end if a 3 + n 3 - 0 ret end
+        n 6 >= and-if a 6 "error\n" streq end if a 6 + n 6 - 1 ret end
         "live: the program ended before it answered\n" 1
     end
 end
@@ -111,7 +112,7 @@ word live_send
                 fd b n + cap n - syscall.read
                 dup -4 == if drop continue end
                 dup 0 <= if drop break end
-                n + n!
+                n+!
             again
             fd syscall.close drop
             b n live_answer

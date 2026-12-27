@@ -10,6 +10,7 @@ import bufio.sl
 import poll.sl
 import term.sl
 import ../libs/l2learn.sl
+import is.sl
 
 #usage [*] -> [*, addr | len]
 word usage
@@ -102,7 +103,7 @@ word show-list
                         end
                     end
                     cr
-                    done d + done! all n + all!
+                    d done+! n all+!
                 end
             end
         end
@@ -211,7 +212,7 @@ word each-of
                                 what.len 0 == what full streq or what s.name@ s.namen@ streq or
                                 full str_free
                             end
-                            if n 1 + n! e q qcall end
+                            if 1 n+! e q qcall end
                         end
                     end
                 end
@@ -341,7 +342,7 @@ word show-hint
         g_hints @ e.hints@ strlist_len >= if "That was the last hint; s shows the solution." puts ret end
         g_hints @ 1 + e.hints@ strlist_len "Hint %d of %d" sprintf 2dup SGR_CYAN say str_free cr cr
         e.hints@ g_hints @ strlist_get show-text cr
-        g_hints @ 1 + g_hints!
+        1 g_hints+!
     end
 end
 
@@ -430,17 +431,17 @@ word main
         1
         let i in
             while i argc < do
-                i arg i 1 + i!
+                i arg 1 i+!
                 let a:str in
-                    a "--help" streq a "-h" streq or if usage puts 0 ret end
-                    a "--compiler" streq a "--docs" streq or if
+                    a is? ["--help" | "-h"] if usage puts 0 ret end
+                    a is? ["--compiler" | "--docs"] if
                         i argc >= if a "%s needs a value" sprintf fail end
-                        i arg i 1 + i!
+                        i arg 1 i+!
                         a "--docs" streq if g_docs_n! g_docs! else g_compiler_n! g_compiler! end
                         continue
                     end
                     a "--" starts_with? if
-                        a "--plain" streq a "--list" streq or a "--check" streq or a "--reset" streq or a "--take" streq or a "--verify" streq or not if
+                        a is? ["--plain" | "--list" | "--check" | "--reset" | "--take" | "--verify"] not if
                             a "unknown option %s (l2 learn --help)" sprintf fail
                         end
                         a mode!

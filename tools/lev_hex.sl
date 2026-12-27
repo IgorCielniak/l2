@@ -20,6 +20,8 @@ import strbuf.sl
 import linux.sl
 import format.sl
 import ../libs/formats.sl
+import short_circuit.sl
+import is.sl
 
 const HX_ROW 16                 # the bytes of a line
 const HX_FIELDS 20000           # the fields listed at most
@@ -132,7 +134,7 @@ word hx-owners
                     at to < at n + from > and if
                         fs i HF_CELLS * 2 + da_get FF_PART != if
                             at from max let k in
-                                while k at n + to min < do h.own@ k from - 8 * + i ! k 1 + k! end
+                                while k at n + to min < do h.own@ k from - 8 * + i ! 1 k+! end
                             end
                         end
                     end
@@ -150,7 +152,7 @@ word hx-page
             h.pg@ n memzero
             0 let k in
                 while k n < do
-                    h.fd@ h.pg@ k + n k - h.top@ k + syscall.pread64 let got in got 0 <= if break end k got + k! end
+                    h.fd@ h.pg@ k + n k - h.top@ k + syscall.pread64 let got in got 0 <= if break end got k+! end
                 end
             end
         end
@@ -207,7 +209,7 @@ word hx-take
                     p tb l tb_line_start - let c in
                         c h hx-text-col >= if c h hx-text-col -
                         else
-                            0 let i in while i 1 + HX_ROW < if h i 1 + hx-col c <= else 0 end do i 1 + i! end i end
+                            0 let i in while i 1 + HX_ROW < and-if h i 1 + hx-col c <= end do 1 i+! end i end
                         end
                         HX_ROW 1 - min l HX_ROW * + h.top@ + h.at!
                     end
@@ -231,7 +233,7 @@ word hx-add
         sb strbuf_len let from in
             depth what FF_PART == if 1 + end for sb "  " strbuf_append drop end
             index 0 >= if sb "[" strbuf_append index strbuf_append_int "]" strbuf_append drop end
-            sb a n strbuf_append what FF_FORMAT == what FF_ARRAY == or if " " else ": " end strbuf_append va vn strbuf_append drop
+            sb a n strbuf_append what is? [FF_FORMAT | FF_ARRAY] if " " else ": " end strbuf_append va vn strbuf_append drop
             sb strbuf_len from - HX_VALUE > if sb from HX_VALUE + strbuf_truncate "..." strbuf_append drop end
         end
         h.fields@ at da_push size da_push what da_push h.fields!
@@ -242,7 +244,7 @@ end
 # T.fields calls it (its ctx: where the file is).
 word hx-field
     let f:FormatField in
-        f.what@ FF_FORMAT_END == f.what@ FF_ARRAY_END == or if 1 ret end
+        f.what@ is? [FF_FORMAT_END | FF_ARRAY_END] if 1 ret end
         g_hx_new @ Hx.fields@ da_len HF_CELLS / HX_FIELDS >= if 0 ret end
         64 strbuf_new f format_field_append let v in
             f.what@ f.at@ as int f.ctx@ - f.size@ f.depth@ f.index@ f.name@ f.name_len@ v strbuf_str hx-add
@@ -409,7 +411,7 @@ word hx-source
     let a n in
         g_bufs @ da_len for i in
             g_bufs @ i da_get let b in
-                b file-buf? if b l2-file? else 0 end if
+                b file-buf? and-if b l2-file? end if
                     b Buf.tb@ tb_text let ta tn in ta tn a n hx-describes? ta tn str_free if b ret end end
                 end
             end
@@ -595,7 +597,7 @@ word hx-step
         h hx-field-at dup 0 < if drop h.line@ end let i in
             h.at@ let from in
                 begin
-                    i by + i!
+                    by i+!
                     i 0 < i HF_CELLS * h.fields@ da_len >= or if break end
                     h.fields@ i HF_CELLS * da_get h.fields@ i HF_CELLS * 1 + da_get let at n in
                         at from != n 0 > and if
@@ -689,19 +691,19 @@ word hx-key
                 end
                 k 103 == if 1 g_hx_g! 1 ret end
                 k 113 == if h hx-close 1 ret end
-                k 104 == k TUI_KEY_LEFT == or k TUI_KEY_BACKSPACE == or if h h.at@ 1 - 0 max hx-go 1 ret end
-                k 108 == k TUI_KEY_RIGHT == or k 32 == or if h h.at@ 1 + hx-go 1 ret end
-                k 106 == k TUI_KEY_DOWN == or if h.at@ HX_ROW + h.size@ < if h h.at@ HX_ROW + hx-go end 1 ret end
-                k 107 == k TUI_KEY_UP == or if h.at@ HX_ROW >= if h h.at@ HX_ROW - hx-go end 1 ret end
-                k 48 == k TUI_KEY_HOME == or if h h.at@ col - hx-go 1 ret end
-                k 36 == k TUI_KEY_END == or if h h.at@ col - HX_ROW 1 - + hx-go 1 ret end
+                k is? [104 | TUI_KEY_LEFT | TUI_KEY_BACKSPACE] if h h.at@ 1 - 0 max hx-go 1 ret end
+                k is? [108 | TUI_KEY_RIGHT | 32] if h h.at@ 1 + hx-go 1 ret end
+                k is? [106 | TUI_KEY_DOWN] if h.at@ HX_ROW + h.size@ < if h h.at@ HX_ROW + hx-go end 1 ret end
+                k is? [107 | TUI_KEY_UP] if h.at@ HX_ROW >= if h h.at@ HX_ROW - hx-go end 1 ret end
+                k is? [48 | TUI_KEY_HOME] if h h.at@ col - hx-go 1 ret end
+                k is? [36 | TUI_KEY_END] if h h.at@ col - HX_ROW 1 - + hx-go 1 ret end
                 k 71 == if h h.size@ 1 - hx-go 1 ret end
-                k 6 == k TUI_KEY_PGDN == or if h rows hx-scroll 1 ret end
-                k 2 == k TUI_KEY_PGUP == or if h rows neg hx-scroll 1 ret end
+                k is? [6 | TUI_KEY_PGDN] if h rows hx-scroll 1 ret end
+                k is? [2 | TUI_KEY_PGUP] if h rows neg hx-scroll 1 ret end
                 k 4 == if h rows 2 / 1 max hx-scroll 1 ret end
                 k 21 == if h rows 2 / 1 max neg hx-scroll 1 ret end
-                k 119 == k TUI_KEY_TAB == or if h 1 hx-step 1 ret end
-                k 98 == k TUI_KEY_BACKTAB == or if h -1 hx-step 1 ret end
+                k is? [119 | TUI_KEY_TAB] if h 1 hx-step 1 ret end
+                k is? [98 | TUI_KEY_BACKTAB] if h -1 hx-step 1 ret end
             end
         end
         0

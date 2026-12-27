@@ -31,6 +31,7 @@ import core.sl
 import ct_store.sl
 import tree.sl
 import effect_items.sl
+import short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  Reading a law
@@ -265,15 +266,15 @@ immediate compile-only
 # The cells of the items of a word's comment.
 word _law-cells
     let items d in
-        d nil? if 0 else d ct-def-place dup nil? if drop 0 else source-origin-path "/core.sl" string-ends-with? end end
+        d nil? if 0 elif d ct-def-place dup nil? if drop 0 else source-origin-path "/core.sl" string-ends-with? end
         list-new 0 let core out i in
             while i items list-length < do
                 items i list-get let it in
                     it 0 list-get it 1 list-get 1 let name kind cnt in
-                        i 1 + items list-length < if it items i 1 + list-get _vals-pair? if "str" kind! i 1 + i! end end
+                        i 1 + items list-length < if it items i 1 + list-get _vals-pair? if "str" kind! 1 i+! end end
                         kind nil? not if
                             kind "str" string-equal? if 2 cnt!
-                            else kind ct-kind-info dup nil? if drop else "cells" _vals-get cnt! end end
+                            elif kind ct-kind-info dup nil? if drop else "cells" _vals-get cnt! end
                         end
                         "law.item" 0 ct-store-get-or 1 + let g in
                             "law.item" g ct-store-set
@@ -284,7 +285,7 @@ word _law-cells
                         end
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
             out
         end
@@ -313,7 +314,7 @@ compile-only
 # A cell that a word only moves: `[*, x1 | x2] -> [*, x2 | x1]`.
 word _law-same-name?
     let a b in
-        a "kind" _vals-get nil? b "kind" _vals-get nil? and if a "name" _vals-get b "name" _vals-get string-equal? else 0 end
+        a "kind" _vals-get nil? b "kind" _vals-get nil? and and-if a "name" _vals-get b "name" _vals-get string-equal? end
     end
 end
 compile-only
@@ -424,11 +425,11 @@ word _law-items
                         kind nil? not cnt 1 > and if
                             # (all its cells, side by side)
                             1 cnt for k in
-                                i k + cs list-length < if
+                                i k + cs list-length < and-if
                                     cs i k + list-get let d in d "g" _vals-get c "g" _vals-get == d "k" _vals-get k == and end
-                                else 0 end and
+                                end and
                             end
-                            if i cnt + 1 - i! else
+                            if cnt 1 - i+! else
                                 kind "str" string-equal? c "k" _vals-get 0 == and if "ptr" else "int" end
                                 name kind "str" string-equal? if c "k" _vals-get if "_len" else "_addr" end else "" end string-append name! kind!
                             end
@@ -442,7 +443,7 @@ word _law-items
                         out kind nil? if name else name ":" string-append kind string-append end list-append out!
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
             out list-length 0 == if "[*]" ret end
             out list-length 1 - let last in
@@ -904,7 +905,7 @@ word _law-spans
                                 r 0 list-get r 1 list-get let a b in
                                     ops a list-get let op in
                                         n node-op let what in
-                                            what "call" string-equal? if a b == op "op" _vals-get "word" string-equal? and if op "data" _vals-get n _law-name string-equal? else 0 end
+                                            what "call" string-equal? if a b == op "op" _vals-get "word" string-equal? and and-if op "data" _vals-get n _law-name string-equal? end
                                             elif what "local" string-equal? if n "set" map-has? not
                                             elif what "addr" string-equal? if a b ==
                                             elif what "int" string-equal? if a b == op "op" _vals-get "literal" string-equal? and
@@ -951,7 +952,7 @@ word _law-locals
                         ks k list-get lexeme ":" string-split let p in
                             p list-length 1 > if p 1 list-get else nil end let kind in
                                 kind nil? if 1 elif kind "str" string-equal? if 0
-                                else kind ct-kind-info dup nil? if drop 1 else "cells" _vals-get 1 == end end
+                                elif kind ct-kind-info dup nil? if drop 1 else "cells" _vals-get 1 == end
                             end
                             let one in
                                 out p 0 list-get out p 0 list-get map-get if one and else drop one end map-set drop
@@ -1141,7 +1142,7 @@ word _law-list
                     used if
                         c "fired" _vals-get list-length c "limit" _vals-get > if ret end
                         i c "longest" _vals-get - 0 max i!
-                    else i 1 + i! end
+                    else 1 i+! end
                 end
             end
         end

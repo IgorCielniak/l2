@@ -32,7 +32,7 @@ word rotate
             n for
                 a b c d e f g h i j k l
                 a! l! k! j! i! h! g! f! e! d! c! b!
-                a r@ + a!
+                r@ a+!
             end
             a b 2 * + c 3 * + d 4 * + e 5 * + f 6 * + g 7 * + h 8 * + i 9 * + j 10 * + k 11 * + l 12 * +
         end

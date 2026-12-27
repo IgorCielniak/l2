@@ -1,4 +1,5 @@
 import stdlib.sl
+import is.sl
 
 # memeq and streq of a known length, compared in place at -O3: every length to
 # 18 of a literal and of memory, the same and with each byte changed.
@@ -36,7 +37,7 @@ word which
         a n "for" streq if 3 ret end
         a n "else" streq if 4 ret end
         a n "while" streq if 5 ret end
-        a n "return" streq a n "retour" streq or if 6 ret end
+        a n is? ["return" | "retour"] if 6 ret end
         a n "default" streq if 7 ret end
         a n "function" streq if 8 ret end
         a n "aggregate" streq if 9 ret end

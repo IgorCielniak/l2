@@ -9,7 +9,7 @@ word main
     puti cr
     "import stdlib.sl 5 let x in x end" get_stack_top eval_env
     puti cr
-    "import stdlib.sl 3 let x in x 4 + x! x 10 * end" get_stack_top eval_env
+    "import stdlib.sl 3 let x in 4 x+! x 10 * end" get_stack_top eval_env
     puti cr
     0
 end

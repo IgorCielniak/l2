@@ -40,6 +40,7 @@
 import ./support.sl
 import regex.sl
 import json.sl
+import short_circuit.sl
 
 global __mut_found
 
@@ -234,7 +235,7 @@ word golden-asm
                 ls strlist_len for
                     ls ls strlist_len r@ - strlist_get
                     let l ln in
-                        ln 0 > if l u8@ is_space? not else 0 end if
+                        ln 0 > and-if l u8@ is_space? not end if
                             l ln trim nip 0 > l ln rtrim ":" ends_with? and if
                                 l ln ":" 0 index_of_from l swap
                                 let h hn in
@@ -371,7 +372,7 @@ test-each "every rule is covered" ( 0 ) ( 1 )
     let shard rules progs miss tried in
         rules strlist_len for j in
             j dup 2 % shard == if
-                tried 1 + tried!
+                1 tried+!
                 let i in
                     rules i strlist_get
                     let r rn in
@@ -539,9 +540,9 @@ word profile-record
             chains strlist_sort chains!
             0 while dup chains strlist_len < do
                 dup
-                while dup chains strlist_len < if
+                while dup chains strlist_len < and-if
                     2dup chains swap strlist_get rot chains swap strlist_get streq
-                else 0 end do 1 + end
+                end do 1 + end
                 # (from, to: the same chain)
                 2dup swap - text swap strbuf_append_int
                 2 pick chains swap strlist_get strbuf_append "\n" strbuf_append text!
@@ -620,7 +621,7 @@ word ir-build
             dir dirn "/" str_cat s sn path_stem str_cat ".asm" str_cat file_read not if 2drop "" end
             dir dirn "/exe" str_cat file_read not if 2drop "" end
             let e en in
-                k 0 >= if e en __mut_base_exe @ k strlist_get streq else 0 end en 0 > and if
+                k 0 >= and-if e en __mut_base_exe @ k strlist_get streq end en 0 > and if
                     e en __mut_base_out @ k strlist_get 1 ret
                 end
                 e en dir dirn "/exe" str_cat cmd_new 30000 cmd_timeout run out str_copy 1

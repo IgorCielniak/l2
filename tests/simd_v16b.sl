@@ -87,7 +87,7 @@ word fill
             va i 1 * + i number u8!
             vb i 1 * + i 5 % if i 7 * 3 + else i end number u8!
             vc i 1 * + i 13 * 5 + 3 / number u8!
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -141,10 +141,10 @@ word part_4
     each "v16b_zip_hi" `let x:v16b y:v16b z:v16b in x y v16b_zip_hi end` `i 1 band if vb else va end i 16 / 16 * + i 15 band 2 / 8 + + u8@`
     whole "v16b_lane" `i 15 band v16b_lane` `p i 15 band + u8@`
     whole "v16b_mask" `v16b_mask` `0 0 let r j in while j 16 < do p j + u8@ 7 shr j shl r bor r! j 1 + j! end r end`
-    whole "v16b_sum" `v16b_sum` `0 0 let r j in while j 16 < do p j + u8@ r + r! j 1 + j! end r end`
-    whole "v16b_diff" `vb i 16 * + v16b@ v16b_diff` `0 0 let r j in while j 16 < do p j + u8@ vb i 16 * + j + u8@ - dup 0 < if neg end r + r! j 1 + j! end r end`
-    whole "v16b_diffs" `vb i 16 * + v16b@ v16b_diffs v2i_sum` `0 0 let r j in while j 16 < do p j + u8@ vb i 16 * + j + u8@ - dup 0 < if neg end r + r! j 1 + j! end r end`
-    whole "v16b_diffs v2i_1" `vb i 16 * + v16b@ v16b_diffs v2i_1` `0 0 let r j in 8 j! while j 16 < do p j + u8@ vb i 16 * + j + u8@ - dup 0 < if neg end r + r! j 1 + j! end r end`
+    whole "v16b_sum" `v16b_sum` `0 0 let r j in while j 16 < do p j + u8@ r+! j 1 + j! end r end`
+    whole "v16b_diff" `vb i 16 * + v16b@ v16b_diff` `0 0 let r j in while j 16 < do p j + u8@ vb i 16 * + j + u8@ - dup 0 < if neg end r+! j 1 + j! end r end`
+    whole "v16b_diffs" `vb i 16 * + v16b@ v16b_diffs v2i_sum` `0 0 let r j in while j 16 < do p j + u8@ vb i 16 * + j + u8@ - dup 0 < if neg end r+! j 1 + j! end r end`
+    whole "v16b_diffs v2i_1" `vb i 16 * + v16b@ v16b_diffs v2i_1` `0 0 let r j in 8 j! while j 16 < do p j + u8@ vb i 16 * + j + u8@ - dup 0 < if neg end r+! j 1 + j! end r end`
     each "v16b>v4i" `let x:v16b y:v16b z:v16b in x v16b>v4i as v16b end` `i 3 band if 0 else va i 16 / 16 * + i 15 band 4 / + u8@ end`
 end
 wrapping

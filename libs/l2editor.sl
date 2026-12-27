@@ -18,6 +18,8 @@ import fs.sl
 import process.sl
 import hash.sl
 import json.sl
+import short_circuit.sl
+import is.sl
 
 global __ed_root        # the tree with editors/ (a path)
 global __ed_rootn
@@ -400,7 +402,7 @@ end
 # args: the options after the name.
 word __ed_vscode
     let args in
-        args strlist_len 2 == if args 0 strlist_get "--vsix" streq else 0 end if
+        args strlist_len 2 == and-if args 0 strlist_get "--vsix" streq end if
             args 1 strlist_get __ed_vsix __ed_put
             "wrote " args 1 strlist_get str_cat puts ret
         end
@@ -471,14 +473,14 @@ word l2editor_run
         args strlist_len 0 == if __ed_usage puts 0 ret end
         args 0 strlist_get
         let na nn in
-            na nn "--help" streq na nn "-h" streq or if __ed_usage puts 0 ret end
+            na nn is? ["--help" | "-h"] if __ed_usage puts 0 ret end
             na nn "vscode" streq args strlist_len 3 == and args strlist_len 1 == or not if __ed_usage eputs 2 ret end
             "" __ed_path is_dir? not if "no directory " "" __ed_path str_cat __ed_fail end
             na nn "vim" streq if __ed_vim 0 ret end
-            na nn "nvim" streq na nn "neovim" streq or if __ed_nvim 0 ret end
+            na nn is? ["nvim" | "neovim"] if __ed_nvim 0 ret end
             na nn "emacs" streq if __ed_emacs 0 ret end
             na nn "helix" streq if __ed_helix 0 ret end
-            na nn "vscode" streq na nn "code" streq or if
+            na nn is? ["vscode" | "code"] if
                 strlist_new args strlist_len 1 - for j in j args swap 1 + strlist_get strlist_push end __ed_vscode 0 ret
             end
             na nn "-" starts_with? if "l2 editor: unknown option " na nn str_cat " (l2 editor --help)" str_cat eputs 2 ret end

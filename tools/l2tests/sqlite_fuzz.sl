@@ -108,7 +108,7 @@ word change-all
                                 db name vs change-table
                                 name str_free
                             end
-                            i 1 + i!
+                            1 i+!
                         end
                     end
                     pass if db sq_commit end
@@ -148,7 +148,7 @@ word main
                     rng_ seed i + xs64_init drop
                     orig str_copy let s:str in
                         copy s.ptr s damage file_write ignore
-                        try copy read-all catch expected refused 1 + refused! end
+                        try copy read-all catch expected 1 refused+! end
                         argc 4 > if try copy change-all catch expected end end
                         s str_free
                     end

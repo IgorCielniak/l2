@@ -12,6 +12,7 @@
 
 import ../core.sl
 import ../ct_store.sl
+import short_circuit.sl
 
 #__ti-get [*, map | key] -> [* | value]
 word __ti-get map-get drop end
@@ -104,8 +105,8 @@ word __ti-field
                 else
                     kind __ti-root
                     dup "float" string-equal? if drop 3
-                    else dup "ptr" string-equal? swap "pointer" string-equal? or if 4
-                    else f "signed?" map-get not if drop 1 end if 1 else 2 end end end
+                    elif dup "ptr" string-equal? swap "pointer" string-equal? or if 4
+                    else f "signed?" map-get not if drop 1 end if 1 else 2 end end
                     nil
                 end
                 let what of in f "what" what map-set "of" of map-set end
@@ -403,7 +404,7 @@ word __ti-unmade
     ct-program-defs let defs in
         defs list-length for i in
             defs i list-get let d in
-                d ct-def-own? if d ct-def-reached? else 0 end if
+                d ct-def-own? and-if d ct-def-reached? end if
                     d ct-def-tokens dup nil? if drop list-new else syntax>list end let toks in
                         toks list-length for k in
                             toks k list-get dup token-lexeme dup "." string-split list-last let tok w last in
@@ -511,7 +512,7 @@ word __ti-place
     " - " string-split let labels parts in
         parts list-length 2 == if
             labels parts 0 list-get __ti-get labels parts 1 list-get __ti-get -
-        else parts 0 list-get dup "0x4954324c" string-equal? if drop 0x4954324c else try-string>int drop end end
+        elif parts 0 list-get dup "0x4954324c" string-equal? if drop 0x4954324c else try-string>int drop end
     end
 end
 compile-only
@@ -528,12 +529,12 @@ word __ti-assemble
                     text list-length 2 == if
                         labels text 0 list-get at map-set drop
                         text 1 list-get 0 -1 string-slice let t in
-                            t __ti-bytes let a n in to if to at + a n memcpy 2drop end at n + at! end
+                            t __ti-bytes let a n in to if to at + a n memcpy 2drop end n at+! end
                         end
                     elif l ":" string-ends-with? if labels l 0 -1 string-slice at map-set drop
                     elif l "e: db 0" string-ends-with? if
                         labels l 0 -6 string-slice at map-set drop
-                        to if to at + 0 u8! end at 1 + at!
+                        to if to at + 0 u8! end 1 at+!
                     elif l string-strip "align 4" string-equal? if at 3 + 4 / 4 * at!
                     else
                         l string-strip dup 0 3 string-slice swap 3 over string-length string-slice ", " string-split
@@ -544,7 +545,7 @@ word __ti-assemble
                                         to at + labels values k list-get __ti-place
                                         size 2 == if u16! elif size 4 == if u32! else ! end
                                     end
-                                    at size + at!
+                                    size at+!
                                 end
                             end
                         end

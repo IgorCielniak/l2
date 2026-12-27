@@ -136,8 +136,8 @@ end
 # Moves v.
 word Vec.add
   let v:Vec by:Vec in
-    v.x@ by.x@ + v.x!
-    v.y@ by.y@ + v.y!
+    by.x@ v.x+!
+    by.y@ v.y+!
   end
 end
 
@@ -216,8 +216,8 @@ struct Rect field w i32 field h i32 end
 #Rect.grow [*, r:Rect | by:int] -> [*]
 word Rect.grow
   let r:Rect by in
-    r.w@ by + r.w!
-    r.h@ by + r.h!
+    by r.w+!
+    by r.h+!
   end
 end
 ```

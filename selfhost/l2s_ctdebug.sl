@@ -31,6 +31,7 @@
 # lines those of its definition.
 
 # A token of a body: where it is, what the code after it sees.
+import short_circuit.sl
 struct CdPoint
     field op ptr            # its first operation, as the body was compiled
     field owner CtBody*     # the body
@@ -110,7 +111,7 @@ word cd-option
                     elif ch '0' >= ch '9' <= and if v 10 * ch '0' - + v!
                     else 0 ret end
                 end
-                i 1 + i!
+                1 i+!
             end
             c 0 == if 0 ret end
             v cd-out!
@@ -140,7 +141,7 @@ word cd-send
                 cd-out @ a n syscall.write
                 let k in
                     k 0 <= if 1 l2s-quit end
-                    a k + a! n k - n!
+                    k a+! n k - n!
                 end
             end
         end
@@ -154,7 +155,7 @@ word cd-read
     cd-in @ cd-ibuf @ cd-ibuf-n @ + CD_LINE cd-ibuf-n @ - syscall.read
     dup -4 == if drop ret end
     dup 0 <= if drop 1 l2s-quit end
-    cd-ibuf-n @ + cd-ibuf-n!
+    cd-ibuf-n+!
 end
 
 #cd-line [*] -> [*, addr:ptr, n:int | found:flag]
@@ -162,7 +163,7 @@ end
 word cd-line
     0
     let k in
-        while k cd-ibuf-n @ < if cd-ibuf @ k + u8@ '\n' != else 0 end do k 1 + k! end
+        while k cd-ibuf-n @ < and-if cd-ibuf @ k + u8@ '\n' != end do 1 k+! end
         k cd-ibuf-n @ >= if 0 0 0 ret end
         k 1 + halloc
         let a in
@@ -179,10 +180,10 @@ end
 word cd-number
     0
     let a n v in
-        while n 0 > if a u8@ '0' >= a u8@ '9' <= and else 0 end do
-            v 10 * a u8@ '0' - + v! a 1 + a! n 1 - n!
+        while n 0 > and-if a u8@ '0' >= a u8@ '9' <= and end do
+            v 10 * a u8@ '0' - + v! 1 a+! -1 n+!
         end
-        n 0 > if a 1 + a! n 1 - n! end
+        n 0 > if 1 a+! -1 n+! end
         a n v
     end
 end
@@ -196,12 +197,12 @@ word cd-break-add
         n 1 + halloc dup a n memmove a!
         n
         let c in
-            while c 0 > if a c + 1 - u8@ dup '0' >= swap '9' <= and else 0 end do c 1 - c! end
+            while c 0 > and-if a c + 1 - u8@ dup '0' >= swap '9' <= and end do -1 c+! end
             cd-breaks @ cd-nbreaks @ CdBreak.[]
             let b:CdBreak in
                 num b.num!
                 # (NAME:3 is a line of the file NAME)
-                c 1 > c n < and if a c + 1 - u8@ ':' == else 0 end if
+                c 1 > c n < and and-if a c + 1 - u8@ ':' == end if
                     a b.name! c 1 - b.name_len!
                     a c + n c - cd-number b.line! 2drop
                 else
@@ -230,7 +231,7 @@ end
 word cd-command
     0
     let a n stopped k in
-        while k n < if a k + u8@ ' ' != else 0 end do k 1 + k! end
+        while k n < and-if a k + u8@ ' ' != end do 1 k+! end
         a k 1 + + n k - 1 - 0 max
         let b m in
             a k "go" s= if
@@ -299,16 +300,16 @@ word cd-scope
             s.rows.addr
             let p in
                 p cg-locs cg-locfloor @ CtLocal.[] nl CtLocal.size * memmove
-                p nl CtLocal.size * + p!
+                nl CtLocal.size * p+!
                 p cg-lflags cg-locfloor @ 8 * + nl 8 * memmove
-                p nl 8 * + p!
+                nl 8 * p+!
                 nf if p cli-stk @ cli-floor @ CtLoop.[] nf CtLoop.size * memmove end
                 p nf CtLoop.size * +
                 s -
                 let n in
                     cd-scope-last @
                     let o:CdScope in
-                        o if o.locals@ nl == o.loops@ nf == and else 0 end if
+                        o and-if o.locals@ nl == o.loops@ nf == and end if
                             o n s n s= if s hfree o ret end
                         end
                     end
@@ -324,7 +325,7 @@ end
 # (else the file and line given).
 word cd-place
     let t f:File ln in
-        f if t f.start@ >= t f.end@ < and else 0 end not if
+        f and-if t f.start@ >= t f.end@ < and end not if
             t addr-place
             let g:File p in g if g g p file-line-of p col-of ret end end
         end
@@ -360,7 +361,7 @@ word cd-points-of
                 p.owner@ r == if
                     p.op@ b - CgOp.size / p.to!
                     p.to@ count >= if 0 p.owner! else
-                        prev if prev.to@ p.to@ == else 0 end if
+                        prev and-if prev.to@ p.to@ == end if
                             0 prev.owner!
                             # (the line starts here then)
                             prev line == if 0 line! end
@@ -533,7 +534,7 @@ word cd-steps?
                 [2] => cd-macro @ if 0 else n d == p.first@ 0 != and end
                     # (the outermost: where it returns)
                 [3] => cd-macro @ if 0 else n d == p.last@ and n cd-outer == and end
-                [6] => p.first@ 0 != if cd-main? else 0 end ret
+                [6] => p.first@ 0 != and-if cd-main? end ret
                 [_] => 1
             end
             cd-left? or
@@ -569,7 +570,7 @@ end
 word cd-outer
     1
     let k in
-        while k cs-n @ < if k cd-frame CdFrame.entry@ k 1 - 8 * ct-cstack + @ != else 0 end do k 1 + k! end
+        while k cs-n @ < and-if k cd-frame CdFrame.entry@ k 1 - 8 * ct-cstack + @ != end do 1 k+! end
         k
     end
 end
@@ -582,7 +583,7 @@ word cd-expansions
         while m 47 shr 0 > do
             m 0x7fffffffffff band
             let f:InputFrame in
-                f.macro@ if n 0 == if f in0! end n 1 + n! end
+                f.macro@ if n 0 == if f in0! end 1 n+! end
                 f.depth@ m!
             end
         end
@@ -682,7 +683,7 @@ word cd-macro-at
                         end
                     end
                 else drop end
-                p 1 - p!
+                -1 p+!
             end
         end
         e.body@ dup cd-blanks-at +
@@ -799,7 +800,7 @@ word cd-base
     let a n in
         n
         let k in
-            while k 0 > if a k + 1 - u8@ '/' != else 0 end do k 1 - k! end
+            while k 0 > and-if a k + 1 - u8@ '/' != end do -1 k+! end
             a k + n k -
         end
     end
@@ -1012,7 +1013,7 @@ end
 word cd-blanks-at
     0
     let a n in
-        while a n + u8@ dup 0 != swap c-space? and do n 1 + n! end
+        while a n + u8@ dup 0 != swap c-space? and do 1 n+! end
         n
     end
 end
@@ -1105,7 +1106,7 @@ end
 word cd-word-len
     0
     let a n in
-        while a n + u8@ dup 0 != swap c-space? not and do n 1 + n! end
+        while a n + u8@ dup 0 != swap c-space? not and do 1 n+! end
         n
     end
 end
@@ -1191,7 +1192,7 @@ word cd-frame-at
                 let e in
                     e 1 62 shl band 0 == e 0 != and if
                         k 0 == if c cd-frame dup CdFrame.entry@ e == if ret end drop 0 ret end
-                        k 1 - k!
+                        -1 k+!
                     end
                 end
             end
@@ -1244,7 +1245,7 @@ word cd-eval-child
                 let p in
                     while p ct-sp @ < do
                         p val@ over 6 == if nip val@ end ct-tb-n @ 0 cd-value
-                        p Value.size + p!
+                        Value.size p+!
                         p ct-sp @ < if ' ' tb-byte end
                     end
                 end
@@ -1262,9 +1263,9 @@ word cd-scope-in
     dup CdScope.rows.addr
     let s:CdScope p in
         cg-locs cg-nloc @ CtLocal.[] p s.locals@ CtLocal.size * memmove
-        p s.locals@ CtLocal.size * + p!
+        s.locals@ CtLocal.size * p+!
         cg-lflags cg-nloc @ 8 * + p s.locals@ 8 * memmove
-        p s.locals@ 8 * + p!
+        s.locals@ 8 * p+!
         cg-nloc cg-nloc @ s.locals@ + !
         s.loops@ for i in
             p i CtLoop.[]

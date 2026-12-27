@@ -24,6 +24,7 @@
 #
 # With one thread none of this is used (g_rt is 0).
 
+import short_circuit.sl
 const RT_SELDOM 1048576         # g_rt_many of the orders that change next to never there
 const TURN_CALL 19506           # the system call of stdlib/threadorder.sl
 const EV_SWITCH -2              # the event: the thread it was, the one it is now, how (SW_...) and the
@@ -207,7 +208,7 @@ word rt-now g_rt @ g_rt_cur @ rts-find end
 word thr-id
     g_rc @ if
         g_rc_past @ g_rc_saved @ or if g_rp_rt @ if g_rp_cur @ else 1 end
-        else g_rt @ if g_rt_cur @ else 1 end end
+        elif g_rt @ if g_rt_cur @ else 1 end
         ret
     end
     g_tid @
@@ -526,7 +527,7 @@ word rt-other
             let t:Rt in
                 t.num@ g_rt_cur @ != t.st@ RT_CALL != and if
                     t.num@ g_rt_want @ == if t ret end
-                    best 0 == if 1 else t.since@ best.since@ < end if t best! end
+                    best 0 == or-if t.since@ best.since@ < end if t best! end
                 end
             end
         end
@@ -641,8 +642,8 @@ word rt-ready-most
             let t:Rt in
                 t.num@ g_rt_cur @ != t.st@ RT_CALL != and best if t rt-held? best rt-held? <= else 1 end and if
                     best if t rt-held? best rt-held? < if 0 best! 0 n! end end
-                    n 1 + n!
-                    g_rt_ranked @ if best 0 == if 1 else t.rank@ best.rank@ > end else n rt-lot 0 == end
+                    1 n+!
+                    g_rt_ranked @ if best 0 == or-if t.rank@ best.rank@ > end else n rt-lot 0 == end
                     if t best! end
                 end
             end
@@ -832,7 +833,7 @@ word rt-places-atomic
                     x 0x0fb10f == x 0x07c10f == or if
                         g_text_lo @ i +
                         let a in
-                            a sym-find let k in k 0 < if 1 else g_elf @ g_syms @ k da_get elf_sym_value rt-place-at 0 < end end
+                            a sym-find let k in k 0 < or-if g_elf @ g_syms @ k da_get elf_sym_value rt-place-at 0 < end end
                             if
                                 # (the 32-bit one is mutex_trylock's)
                                 a p 1 + u8@ 0x48 != x 0x0fb10f == and if '?' else '.' end WT_MUTEX ARG_RDI rt-place-add
@@ -924,7 +925,7 @@ end
 
 #rt-at-place? [*] -> [* | flag]
 # The thread stands at a place where the seed was asked, or is not to be.
-word rt-at-place? g_rt_known @ if rip g_rt_on @ == rip rt-place-at 0 >= and else 0 end end
+word rt-at-place? g_rt_known @ and-if rip g_rt_on @ == rip rt-place-at 0 >= and end end
 
 #rt-user-bp? [*] -> [* | flag]
 # The thread is at the user's breakpoint: go is to stop.
@@ -959,7 +960,7 @@ word rt-place-rate
         let how in
             how '+' == if
                 t.held@ g_rt_nested @ and if 2 rate! end
-                t.held@ 1 + t.held!
+                1 t.held+!
                 a rt-lock let m what in m if m what a wt-took end end
             elif how '-' == if t.held@ 1 - 0 max t.held! a rt-lock drop let m in m if m wt-gave end end end
         end
@@ -1058,7 +1059,7 @@ word rt-away
         t.moved@ MOVES >= if ret end
         t t.moved@ rt-move-at
         let m in m r ! m 8 + a ! m 16 + at ! m 24 + n ! m 32 + how ! end
-        t.moved@ 1 + t.moved!
+        1 t.moved+!
     end
 end
 
@@ -1085,7 +1086,7 @@ word rt-moves-to
             at how MV_BYTES != and how MV_EVENTS != and if
                 n alloc
                 let b in
-                    310 a b n rc-mem-move n == if 311 at b n rc-mem-move n == else 0 end
+                    310 a b n rc-mem-move n == and-if 311 at b n rc-mem-move n == end
                     b n free
                     not if 0 at! end
                 end
@@ -1222,7 +1223,7 @@ word rt-moved
                         [MV_BYTES] => left 0 max min dup left swap - left! 
                         [MV_EVENTS] => r 12 * min
                         [MV_MESSAGE] =>
-                            r msgs > well! msgs 1 + msgs!
+                            r msgs > well! 1 msgs+!
                             well if m 16 + @ 4 mem-load drop else 0 end left!
                             well not if drop 0 end
                         [_] => drop 0
@@ -1262,7 +1263,7 @@ word rt-call
         monotonic_ns g_rt_order @ if RT_SETTLE else RT_QUICK end +
         let until in
             begin
-                g_rt_order @ if g_pid @ rt-state 'S' == else 0 end
+                g_rt_order @ and-if g_pid @ rt-state 'S' == end
                 rc-quick
                 let waits s in
                     s -1 != if RT_READY t.st! s class nr sum rt-done ret end
@@ -1454,7 +1455,7 @@ end
 word rt-order-set
     trim
     let a n in
-        a n " show" ends_with? dup if n 5 - n! end
+        a n " show" ends_with? dup if -5 n+! end
         a n ':' index_of_byte
         let show c in
             a c 0 < if n else c end parse_int
@@ -1608,7 +1609,7 @@ word rp-turn
             let t:Rt in
                 t not if "a thread that is not there" rp-off-way ret end
                 how SW_GONE == if g_rp_rt @ from rts-drop
-                else g_rp_rt @ from rts-find dup if rt-keep else drop end end
+                elif g_rp_rt @ from rts-find dup if rt-keep else drop end
                 g_regs @ t.regs@ 216 memcpy 2drop
                 R_ORIG -1 rc-reg! rc-regs! t rt-xs-set
                 to g_rp_cur!
@@ -1654,7 +1655,7 @@ end
 #rt-came? [*] -> [* | flag]
 # The thread that is waited for goes on in the past.
 word rt-came?
-    g_rt_want @ if g_rp_cur @ g_rt_want @ == else 0 end dup if 1 g_rt_came! end
+    g_rt_want @ and-if g_rp_cur @ g_rt_want @ == end dup if 1 g_rt_came! end
 end
 
 #it-out [*, ev | num] -> [* | found]
@@ -1663,7 +1664,7 @@ end
 word it-out
     let ev num in
         while ev g_rc_ev0 @ > do
-            ev 1 - ev!
+            -1 ev+!
             ev g_rc_ev0 @ - EV_CELLS *
             let e in
                 g_rc_evs @ e da_get EV_SWITCH == g_rc_evs @ e 1 + da_get num == and if

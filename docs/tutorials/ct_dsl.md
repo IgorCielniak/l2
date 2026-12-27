@@ -687,7 +687,7 @@ end
 
 1. After the first number come any number of `"+"` and a number: `( "+" num )*`.
 2. Give the values names: `a:num`, and in the group `b:num`.
-3. In the group `{ a b + a! }` adds to `a`. At the end `{ a }` leaves it.
+3. In the group `{ b a+! }` adds to `a`. At the end `{ a }` leaves it.
 
 </details>
 
@@ -701,7 +701,7 @@ import peg.sl
 
 grammar Sum
   skip [' ']*
-  rule sum -> int = a:num ( "+" b:num { a b + a! } )* { a }
+  rule sum -> int = a:num ( "+" b:num { b a+! } )* { a }
   rule num "a number" -> int = <[0-9]+> { parse_int drop }
 end
 ```

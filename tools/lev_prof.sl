@@ -20,6 +20,7 @@ import hashmap.sl
 import ../libs/l2prof.sl
 import ../libs/l2cov.sl
 import ../libs/l2heap.sl
+import short_circuit.sl
 
 const MS_PROF 1
 const MS_COV 2
@@ -102,7 +103,7 @@ end
 #text-word [*, addr | len] -> [*, addr, len, word | word_len]
 # The text after its first word (and the spaces before it), and the word.
 word text-word
-    while dup if over u8@ 32 == else 0 end do 1 - swap 1 + swap end
+    while dup and-if over u8@ 32 == end do 1 - swap 1 + swap end
     2dup 32 index_of_byte dup 0 < if drop dup end
     let a n k in a k + n k - a k end
 end
@@ -119,7 +120,7 @@ word def-line
         2dup "word" streq if 2drop text-word 2swap 2drop 1 ret end
         2dup ":asm" streq if 2drop text-word 2swap 2drop 2 ret end
         2dup "test" streq if 2drop
-            while dup if over u8@ 34 != else 0 end do 1 - swap 1 + swap end
+            while dup and-if over u8@ 34 != end do 1 - swap 1 + swap end
             dup 2 < if 2drop "" 0 ret end
             over 1 + over 1 - 34 index_of_byte dup 0 < if drop 2drop "" 0 ret end
             2 + nip 3 ret
@@ -155,7 +156,7 @@ word ms-scan
                             i
                             ls i strlist_get k def-line-ends? not if
                                 1 +
-                                while dup ls strlist_len < if ls over strlist_get k 2 == if "}" else "end" end starts_with? not else 0 end do 1 + end
+                                while dup ls strlist_len < and-if ls over strlist_get k 2 == if "}" else "end" end starts_with? not end do 1 + end
                                 ls strlist_len 1 - min
                             end
                             let to in
@@ -172,7 +173,7 @@ word ms-scan
                             end
                         end
                     end
-                    i 1 + i!
+                    1 i+!
                 end
             end
             ls strlist_free
@@ -314,7 +315,7 @@ word ms-count
                             i if e else d end
                             dup if
                                 let x:MDef in
-                                    x.stamp@ s 1 + != if s 1 + x.stamp! x.all@ 1 + x.all! end
+                                    x.stamp@ s 1 + != if s 1 + x.stamp! 1 x.all+! end
                                 end
                             else drop end
                         end
@@ -386,9 +387,9 @@ word ms-coverage-read
                         m f l ms-line @
                         let v in
                             v if
-                                std not if m.total@ 1 + m.total! v 2 == if m.ran@ 1 + m.ran! end end
+                                std not if 1 m.total+! v 2 == if 1 m.ran+! end end
                                 m f l ms-def-at
-                                let d:MDef in d if d.all@ 1 + d.all! v 2 == if d.own@ 1 + d.own! end end end
+                                let d:MDef in d if 1 d.all+! v 2 == if 1 d.own+! end end end
                             end
                         end
                     end
@@ -416,7 +417,7 @@ word ms-heap-read
                         f 0 >= if
                             m f l.place@ HeapPlace.line@ 1 - ms-line l !
                             m f l.place@ HeapPlace.line@ 1 - ms-def-at
-                            let d:MDef in d if d.own@ l.bytes@ + d.own! d.all@ l.live@ + d.all! end end
+                            let d:MDef in d if l.bytes@ d.own+! l.live@ d.all+! end end
                         end
                     end
                 end
@@ -497,7 +498,7 @@ word ms-heap-list
             ls da_len 200 min for i in
                 ls i da_get
                 let l:HeapLine in
-                    l.place@ if leaks if l.live@ else l.bytes@ end 0 > else 0 end if
+                    l.place@ and-if leaks if l.live@ else l.bytes@ end 0 > end if
                         m.heap@ l.place@ heap_place_file
                         let pa pn in
                             m.paths@ pa pn strlist_index_of l.place@ HeapPlace.line@
@@ -551,7 +552,7 @@ word ms-list
             m.defs@ da_len for i in
                 m.defs@ i da_get
                 let d:MDef in
-                    d.own@ d.all@ < m d ms-never? or if m d.file@ ms-std? not else 0 end if
+                    d.own@ d.all@ < m d ms-never? or and-if m d.file@ ms-std? not end if
                         64 strbuf_new
                         let sb in
                             d.own@ 0 == if sb "never ran" strbuf_append else
@@ -632,7 +633,7 @@ word ms-write
         g_bufs @ da_len for i in
             g_bufs @ i da_get
             let b in
-                b git-file? if b l2-file? b Buf.tb@ tb_modified? and else 0 end if
+                b git-file? and-if b l2-file? b Buf.tb@ tb_modified? and end if
                     b buf-abs
                     let pa pn in
                         ll_paths @ pa pn strlist_index_of 0 >= if b buf-write not if 0 ok! end end
@@ -790,7 +791,7 @@ word ms-src
         m.srcs@ da_len 3 / for i in
             m.srcs@ i 3 * da_get b == if m.srcs@ i 3 * 1 + da_get 0 < if -1 else i 3 * end ret end
         end
-        b git-file? if b l2-file? else 0 end not if -1 ret end
+        b git-file? and-if b l2-file? end not if -1 ret end
         b buf-abs
         let pa pn in
             m.paths@ pa pn strlist_index_of pa pn str_free
@@ -880,7 +881,7 @@ word ms-note
                     o 0 >= if
                         m f o ms-def-at
                         let d:MDef in
-                            d if d.from@ o == else 0 end if
+                            d and-if d.from@ o == end if
                                 d.all@ 100 * m.total@ >= d.all@ 0 > and if
                                     sb d.test@ if "test " else "word " end strbuf_append d.own@ d.all@ m.total@ ms-share sb!
                                     d.own@ m.total@ ms-weight c!
@@ -909,7 +910,7 @@ word ms-note
                     o 0 >= if
                         m f o ms-def-at
                         let d:MDef in
-                            d if d.from@ o == if d.own@ d.all@ < m d ms-never? or else 0 end else 0 end if
+                            d and-if d.from@ o == and-if d.own@ d.all@ < m d ms-never? or end end if
                                 sb strbuf_len if sb "  " strbuf_append sb! end
                                 d.own@ 0 == if
                                     sb "never ran" strbuf_append sb! TUI_RED c!
@@ -932,7 +933,7 @@ word ms-note
                         m f o ms-def-at
                         let d:MDef in
                             # (of a word of one line its line says it)
-                            d if d.from@ o == d.to@ o != and d.own@ 0 > and else 0 end if
+                            d and-if d.from@ o == d.to@ o != and d.own@ 0 > and end if
                                 sb d.test@ if "test " else "word " end strbuf_append d.own@ m.total@ percent "  " strbuf_append
                                 d.own@ heap_size strbuf_append sb!
                                 d.all@ if sb ", " strbuf_append d.all@ heap_size strbuf_append " never freed" strbuf_append sb! end
@@ -1020,7 +1021,7 @@ word ms-command
                 at @ 0 == if "nothing measured: :" k ms-name str_cat " runs the program" str_cat say-err ret end
                 at @ ms-list ex-copen at @ ms-say ret
             end
-            k MS_HEAP == if a n "leaks" streq else 0 end if
+            k MS_HEAP == and-if a n "leaks" streq end if
                 at @ 0 == if "nothing measured: :heap runs the program" say-err ret end
                 at @ 1 ms-heap-list
                 g_qf @ da_len 0 == if "everything was freed" say ret end
@@ -1030,7 +1031,7 @@ word ms-command
                 g_ms_new @ 0 == if "no program is measured now" say-err ret end
                 g_ms_buf @ 3 key-bytes term-send ret
             end
-            a n "-- " starts_with? if a 3 + a! n 3 - n! end
+            a n "-- " starts_with? if 3 a+! -3 n+! end
             k a n ms-start
         end
     end

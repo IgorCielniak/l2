@@ -32,6 +32,8 @@ import ../libs/tui_chart.sl
 import ../libs/l2top.sl
 import ../libs/l2top_net.sl
 import ../libs/l2top_history.sl
+import short_circuit.sl
+import is.sl
 
 enum View processes charts disks network end
 enum Mode normal filter signals ask details help time end
@@ -249,7 +251,7 @@ word chosen
             0 as TopProc ret
         end
         app.t@ app.pid@ top_find let p:TopProc in
-            p if p.start@ app.start@ == else 0 end if p else 0 as TopProc end
+            p and-if p.start@ app.start@ == end if p else 0 as TopProc end
         end
     end
 end
@@ -372,7 +374,7 @@ word draw-chart
                                     n had - for k in vals k F_NAN cell! end
                                     had for k in
                                         from k cell@ let x in
-                                            x TOP_UNKNOWN == if F_NAN else x int>float unit CHART_PERCENT == if 10.0 f/ end end
+                                            x TOP_UNKNOWN == if F_NAN elif x int>float unit CHART_PERCENT == if 10.0 f/ end
                                         end
                                         vals n had - k + rot cell!
                                     end
@@ -564,11 +566,11 @@ end
 word draw-numbers
     let app:App row col h w in
         app.t@ 0 let t:Top at in
-            at h < if app row col w "mem" t.memory_used@ t.memory@ draw-amount at 1 + at! end
-            at h < t.swap@ 0 > and if app row at + col w "swap" t.swap_used@ t.swap@ draw-amount at 1 + at! end
-            at h < if app row at + col "disk" t.disk_read@ "read" t.disk_write@ "write" draw-flow at 1 + at! end
-            at h < if app row at + col "net" t.net_in@ "in" t.net_out@ "out" draw-flow at 1 + at! end
-            at h < if app row at + col draw-counts at 1 + at! end
+            at h < if app row col w "mem" t.memory_used@ t.memory@ draw-amount 1 at+! end
+            at h < t.swap@ 0 > and if app row at + col w "swap" t.swap_used@ t.swap@ draw-amount 1 at+! end
+            at h < if app row at + col "disk" t.disk_read@ "read" t.disk_write@ "write" draw-flow 1 at+! end
+            at h < if app row at + col "net" t.net_in@ "in" t.net_out@ "out" draw-flow 1 at+! end
+            at h < if app row at + col draw-counts 1 at+! end
             at
         end
     end
@@ -673,7 +675,7 @@ word draw-talkers
                     scr row h + 1 - col 1 + sb strbuf_str TUI_DIM w col + 1 - tui_put_clip drop
                     sb strbuf_free
                 end
-                h 1 - h!
+                -1 h+!
             end
             t h 1 - 0 max top_talkers let ps in
                 ps ProcList.len for i in
@@ -708,7 +710,7 @@ word draw-view
                             n 2 > if app row each 2 * 7 each 1 - memory-chart end
                         end
                     end
-                    row 8 + row! h 8 - h!
+                    8 row+! -8 h+!
                 end
                 app.table@ app.scr@ row 0 h w tui_table_draw
             [View.charts] =>
@@ -730,10 +732,10 @@ word draw-view
                     end
                 end
             [View.disks] =>
-                h 14 >= if app row h + 9 - 0 9 w disk-chart h 10 - h! end
+                h 14 >= if app row h + 9 - 0 9 w disk-chart -10 h+! end
                 app.disks@ app.scr@ row 0 h w tui_table_draw
             [View.network] =>
-                h 14 >= if app row h + 9 - 0 9 w net-chart h 10 - h! end
+                h 14 >= if app row h + 9 - 0 9 w net-chart -10 h+! end
                 # (what each program does, below the interfaces)
                 app.past@ not h 8 >= and app.t@ Top.net_known@ app.t@ Top.net_why_len@ 0 > or and app.t@ Top.nets@ TopNets.len 2 + h 2 / min and let n in
                     app.nets@ app.scr@ row 0 n if n else h end w tui_table_draw
@@ -909,8 +911,8 @@ word draw
                 # (the title, the views, the keys; what is left goes first to
                 # the view, then to the meters)
                 1 let row in
-                    h 12 >= if row app row h 16 - 3 / 2 + 2 max 8 min w draw-summary + row! end
-                    h 4 >= if app row draw-tabs row 1 + row! end
+                    h 12 >= if app row h 16 - 3 / 2 + 2 max 8 min w draw-summary row+! end
+                    h 4 >= if app row draw-tabs 1 row+! end
                     app row h row - 1 - w draw-view
                 end
                 h 2 >= if app h 1 - w draw-bottom end
@@ -1011,7 +1013,7 @@ end
 #key-signals [*, app:App | key:int] -> [*]
 word key-signals
     let app:App key in
-        key TUI_KEY_ESC == key 'q' == or if Mode.normal app.mode! ret end
+        key is? [TUI_KEY_ESC | 'q'] if Mode.normal app.mode! ret end
         app.signals@ key tui_list_key 2 == key TUI_KEY_ENTER == or if
             SIGNALS split_ws let names in
                 names app.signals@ tui_list_sel strlist_get signal_number app.signal!
@@ -1105,7 +1107,7 @@ word go-to
             end
         end )
         let q in app q try-history q qfree end
-        if app show-past else 0 end
+        and-if app show-past end
     end
 end
 
@@ -1555,7 +1557,7 @@ word record
                                     end
                                 catch err! end
                                 t top_free stop close ignore
-                                err if err err_msg "l2 top: %s\n" sprintf let text:str in text ewrite_buf text str_free end 1 else 0 end
+                                err and-if err err_msg "l2 top: %s\n" sprintf let text:str in text ewrite_buf text str_free end 1 end
                             end
                         end
                     end

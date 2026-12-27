@@ -65,7 +65,7 @@ word cur
 end
 
 #advance [* | c:Calc] -> [*]
-word advance let c:Calc in c.pos@ 1 + c.pos! end end
+word advance let c:Calc in 1 c.pos+! end end
 
 #peek [* | c:Calc] -> [* | byte:int]
 # The next byte that is not a space, which is not taken yet.

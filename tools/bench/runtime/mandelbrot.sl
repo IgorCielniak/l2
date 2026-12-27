@@ -1,6 +1,7 @@
 import stdlib.sl
 import float.sl
 import arr.sl
+import short_circuit.sl
 
 # The points of a 1000 x 1000 grid that stay in the Mandelbrot set for 100
 # rounds: doubles that live across a loop's rounds and comparisons
@@ -13,11 +14,11 @@ word rounds
     let cr ci in
         0.0 0.0 0
         let zr zi n in
-            while n ROUNDS < if zr dup f* zi dup f* f+ 4.0 f<= else 0 end do
+            while n ROUNDS < and-if zr dup f* zi dup f* f+ 4.0 f<= end do
                 zr dup f* zi dup f* f- cr f+
                 2.0 zr f* zi f* ci f+
                 zi! zr!
-                n 1 + n!
+                1 n+!
             end
             n
         end
@@ -32,8 +33,8 @@ word main
             let ci in
                 SIZE for k in
                     k int>float 2.0 f* SIZE int>float f/ 1.5 f- ci rounds
-                    dup ROUNDS == if inside 1 + inside! end
-                    sum_ + sum_!
+                    dup ROUNDS == if 1 inside+! end
+                    sum_+!
                 end
             end
         end

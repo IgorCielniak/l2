@@ -57,7 +57,7 @@ word programs
     16 alloc 0 let at n in
         at 16 memzero
         while 11 at 16 syscall.bpf 0 >= do
-            n 1 + n!
+            1 n+!
             at at 4 + u32@ u32!
         end
         at 16 free
@@ -225,13 +225,13 @@ word test_gone
         end
         let pid in
             0 let n in
-                while programs before 2 + < n 100 < and do 50 sleep_ms n 1 + n! end
+                while programs before 2 + < n 100 < and do 50 sleep_ms 1 n+! end
             end
             "loaded in another process" programs before 2 + == told
             pid 9 syscall.kill drop
             pid wait_code ignore
             # (the kernel frees them a little later)
-            0 let n in while programs before > n 100 < and do 50 sleep_ms n 1 + n! end end
+            0 let n in while programs before > n 100 < and do 50 sleep_ms 1 n+! end end
             "gone after kill -9" programs before == told
         end
     end
@@ -329,7 +329,7 @@ word sum_known
     let t:Top in
         0 0 let sent received in
             t.procs@ ProcList.foreach let p:TopProc in
-                sent p.send_rate@ + sent! received p.receive_rate@ + received!
+                p.send_rate@ sent+! p.receive_rate@ received+!
             end end
             sent received
         end

@@ -23,9 +23,9 @@ word far-loop
         6 for i in
             x i + match
                 [7] => 1 r!
-                [9223372036854775807] => r 5 + r!
+                [9223372036854775807] => 5 r+!
                 [65535] => 3 r!
-                [-7] => r 100 + r!
+                [-7] => 100 r+!
                 [8 | -2] => r 10 * r!
                 [3] => r 1 bxor r!
             end
@@ -79,7 +79,7 @@ word kept
         v v let a b in
             5 for
                 b v!
-                0 let j in while j 1 < do j 1 + j!
+                0 let j in while j 1 < do 1 j+!
                     j 15 band 4 + match
                         [127] => j b!
                         [5 | 2147483648] => 1 v!

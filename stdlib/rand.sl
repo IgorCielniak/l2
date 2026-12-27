@@ -168,15 +168,15 @@ word rng_bytes
     let rng p n in
         while n 8 >= do
             p rng rng_next !
-            p 8 + p!
-            n 8 - n!
+            8 p+!
+            -8 n+!
         end
         n 0 > if
             rng rng_next
             n for
                 p over u8!
                 8 shr
-                p 1 + p!
+                1 p+!
             end
             drop
         end

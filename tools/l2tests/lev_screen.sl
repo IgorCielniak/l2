@@ -169,7 +169,7 @@ word ctl
             while i n < do
                 a i + u8@
                 let c in
-                    c 94 == i 1 + n < and if a i + 1 + u8@ 64 - strbuf_append_char i 2 + i! else c strbuf_append_char i 1 + i! end
+                    c 94 == i 1 + n < and if a i + 1 + u8@ 64 - strbuf_append_char 2 i+! else c strbuf_append_char 1 i+! end
                 end
             end
         end

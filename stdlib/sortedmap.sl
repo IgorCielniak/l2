@@ -33,6 +33,7 @@ import stdlib.sl
 import hma.sl
 import math.sl
 import quot.sl
+import short_circuit.sl
 
 const SM_MAX_LEVEL 24
 const SM_SIZE 232
@@ -112,11 +113,11 @@ word __sm_search_int
     let s k x lvl nx in
         while lvl 0 > do
             x lvl + 16 + @ nx!
-            nx if nx @ k < else 0 end if
+            nx and-if nx @ k < end if
                 nx x!
             else
                 s lvl + 32 + x !
-                lvl 8 - lvl!
+                -8 lvl+!
             end
         end
         nx
@@ -138,7 +139,7 @@ word __sm_search
                     x!
                 again
                 s 40 + lvl 8 * + x !
-                lvl 1 - lvl!
+                -1 lvl+!
             end
             x 24 + @
         end

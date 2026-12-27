@@ -16,6 +16,7 @@
 #   build/l2tests/test_c_diagnostics
 
 import ./parity_support.sl
+import short_circuit.sl
 
 #cases [*] -> [* | sl]
 # The cases' paths from the root: tools/diagnostic_cases/*.sl, then the
@@ -66,24 +67,24 @@ word gutter?
         begin
             k n >= if break end
             s k + u8@ space-byte? not if break end
-            k 1 + k!
+            1 k+!
         again
         k 0 == if 0 ret end
-        k n < if s k + u8@ is_digit? else 0 end
+        k n < and-if s k + u8@ is_digit? end
         if
             begin
                 k n >= if break end
                 s k + u8@ is_digit? not if break end
-                k 1 + k!
+                1 k+!
             again
-            k n < if s k + u8@ 32 == else 0 end not if 0 ret end
-            k 1 + k!
+            k n < and-if s k + u8@ 32 == end not if 0 ret end
+            1 k+!
         else
             # (no number: the white space's last byte is the space before |)
             k 2 < if 0 ret end
             s k 1 - + u8@ 32 != if 0 ret end
         end
-        k n < if s k + u8@ 124 == else 0 end not if 0 ret end
+        k n < and-if s k + u8@ 124 == end not if 0 ret end
         # what follows the | is not only spaces
         s k 1 + + n k 1 + -
         let r rn in

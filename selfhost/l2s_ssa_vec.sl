@@ -25,6 +25,7 @@
 #ir_simd_mnem? [*, s | n:int] -> [* | flag]
 # An instruction that writes its first operand, a register, from its others
 # and leaves the flags.
+import short_circuit.sl
 word ir_simd_mnem?
     match
         ["addpd"] => 1 ["subpd"] => 1 ["mulpd"] => 1 ["divpd"] => 1 ["sqrtpd"] => 1
@@ -66,7 +67,7 @@ end
 # + 0x100 for its low 32 bits; -1: another name).
 word ir_simd_reg
     let s n in
-        n 4 >= if s "xmm" drop 3 c-strncmp 0 == else 0 end if
+        n 4 >= and-if s "xmm" drop 3 c-strncmp 0 == end if
             s 3 + u8@ '0' -
             n 5 == if 10 * s 4 + u8@ '0' - + end
             16 + ret
@@ -78,12 +79,12 @@ word ir_simd_reg
                 let a m in
                     s n a m s= if i ret end
                     i 8 < if
-                        n 3 == if s u8@ 'e' == s 1 + 2 a 1 + 2 s= and else 0 end
+                        n 3 == and-if s u8@ 'e' == s 1 + 2 a 1 + 2 s= and end
                     else
-                        n m 1 + == if s m a m s= s m + u8@ 'd' == and else 0 end
+                        n m 1 + == and-if s m a m s= s m + u8@ 'd' == and end
                     end if i 0x100 + ret end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         -1
@@ -95,7 +96,7 @@ end
 word ir_simd_token
     0
     let s n in
-        while s n + u8@ c-isalnum s n + u8@ '_' == or do n 1 + n! end
+        while s n + u8@ c-isalnum s n + u8@ '_' == or do 1 n+! end
         n
     end
 end
@@ -111,9 +112,9 @@ word ir_simd_read
             p ir_simd_token
             let n in
                 p n ir_simd_mnem? not if 0 ret end
-                p n + p!
+                n p+!
             end
-            1 first! lines 1 + lines!
+            1 first! 1 lines+!
             while p u8@ '\n' != do
                 p u8@ dup 0 == if drop 0 ret end
                 dup c-isalnum if
@@ -135,19 +136,19 @@ word ir_simd_read
                                 else used 1 g 16 - shl bor used! end
                             end
                         end
-                        p n + p!
+                        n p+!
                     end
-                elif dup ',' == swap ' ' == or if p 1 + p!
+                elif dup ',' == swap ' ' == or if 1 p+!
                 else 0 ret end
             end
-            p 1 + p!
+            1 p+!
         end
         lines ra.lines!
         # (at most three to work in besides the one it is made in)
         0 first!
         while first 16 < do
-            used first shr 1 band if first 16 + ra.out_reg@ != else 0 end if extra 1 + extra! end
-            first 1 + first!
+            used first shr 1 band and-if first 16 + ra.out_reg@ != end if 1 extra+! end
+            1 first+!
         end
         extra 3 <=
     end end
@@ -160,7 +161,7 @@ word ir_simd_arg_of
     let ra:IrAsmRegs g i in
         while i ra.nargs@ < do
             i ra.arg_reg@[] g == if i ret end
-            i 1 + i!
+            1 i+!
         end
         -1
     end
@@ -180,24 +181,24 @@ word ir_simd_mem_op
         end
         op!
         op 0 == if 0 ret end
-        p 7 + p!
-        p u8@ '[' == if op 1 + op! else
+        7 p+!
+        p u8@ '[' == if 1 op+! else
             p p ir_simd_token ir_simd_reg x!
-            p p ir_simd_token + p!
+            p ir_simd_token p+!
             p 2 ", " s= not if 0 ret end
-            p 2 + p!
+            2 p+!
         end
         p u8@ '[' != if 0 ret end
-        p 1 + p!
+        1 p+!
         p p ir_simd_token ir_simd_reg g!
-        p p ir_simd_token + p!
+        p ir_simd_token p+!
         p u8@ ']' != g 0 < or g 15 > or if 0 ret end
-        p 1 + p!
+        1 p+!
         op 1 band if
             p 2 ", " s= not if 0 ret end
-            p 2 + p!
+            2 p+!
             p p ir_simd_token ir_simd_reg x!
-            p p ir_simd_token + p!
+            p ir_simd_token p+!
         end
         p u8@ '\n' != p 1 + u8@ 0 != or if 0 ret end
         ra g ir_simd_arg_of 0 < if 0 ret end
@@ -227,10 +228,10 @@ word ir_simd_decl
                         c it.reg@ ra.arg_reg![]
                         c k ra.arg_cell![]
                         it.half@ if ra.vmask@ 1 c shl bor ra.vmask! end
-                        c 1 + c!
+                        1 c+!
                     end
                 end
-                k 1 + k!
+                1 k+!
             end
             c ra.nargs!
             0 k!
@@ -246,14 +247,14 @@ word ir_simd_decl
                         it.half@ if ra.vmask@ 0x8000 bor ra.vmask! end
                     end
                 end
-                k 1 + k!
+                1 k+!
             end
             r.mid@ 8 +
             let body in
                 ra body ir_simd_mem_op ra.vec!
                 ra.vec@ 0 == if
                     1 ra.vec!
-                    ra.out_reg@ 0 < if 1 else ra body ir_simd_read not end if ra c-free 0 ret end
+                    ra.out_reg@ 0 < or-if ra body ir_simd_read not end if ra c-free 0 ret end
                 end
                 body str_dup ra.code!
             end
@@ -311,7 +312,7 @@ word ir_simd_avoid
             while i 3 < do
                 val i ir_fp_operand ci32@
                 dup v != if L swap ir_fp_place dup 0 >= if 1 swap shl mask bor mask! else drop end else drop end
-                i 1 + i!
+                1 i+!
             end
         end
         mask
@@ -333,7 +334,7 @@ word ir_has_simd?
     let b:IrBuilder i in
         while i b.values.len@ < do
             b.values.data@ i IrValue.[] IrValue.kind@ dup 40 == swap 41 == or if 1 ret end
-            i 1 + i!
+            1 i+!
         end
         0
     end
@@ -381,7 +382,7 @@ word ir_simd_call
                 cstk fr ! ret
             end
             fr.vals.addr i 8 * + v !
-            i 1 + i!
+            1 i+!
         end
         g_ir_fp_seen 1 !
         0 i!
@@ -390,7 +391,7 @@ word ir_simd_call
             let at in
                 i ra.vmask@ i shr 1 band ra.vec@ 1 == and if b at @ at 8 + @ ir_simd_pack else at @ end fr.args![]
             end
-            i 1 + i!
+            1 i+!
         end
         ra.vec@ 1 == if
             b 40 0 fr.args@[] ra.nargs@ 1 > if 1 fr.args@[] else -1 end ra as int ir_insn v!
@@ -432,7 +433,7 @@ word ir_simd_call
             i ra.out_from@[]
             dup 0 >= if 8 * fr.vals.addr + @ elif -1 == if x else y end
             ir_push
-            i 1 - i!
+            -1 i+!
         end
         cstk fr !
     end
@@ -458,7 +459,7 @@ end
 #ir_simd_rep [*, rep:IntVec | v:int] -> [* | w]
 word ir_simd_rep
     let rep:IntVec v in
-        while v 0 >= if v rep.len@ < else 0 end if rep.data@ v 8 * + @ 0 >= else 0 end do
+        while v 0 >= and-if v rep.len@ < end and-if rep.data@ v 8 * + @ 0 >= end do
             rep.data@ v 8 * + @ v!
         end
         v
@@ -471,7 +472,7 @@ word ir_simd_rep_all
     let rep vs:IntVec i in
         while i vs.len@ < do
             vs.data@ i 8 * + dup @ rep swap ir_simd_rep !
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -493,20 +494,20 @@ word ir_simd_apply
                         while s val.nargs@ 3 + < do
                             val s ir_fp_operand
                             let at in at ci32@ dup 0 >= if at rep rot ir_simd_rep ci32! else drop end end
-                            s 1 + s!
+                            1 s+!
                         end
                     end
-                    i 1 + i!
+                    1 i+!
                 end
                 t.term@ 2 == if rep t.cond@ ir_simd_rep t.cond! end
                 0 s!
                 while s t ir_fp_edges < do
                     rep t s ir_edge_of IrEdge.args.addr ir_simd_rep_all
-                    s 1 + s!
+                    1 s+!
                 end
                 t.term@ 3 == if rep t.ret_vals.addr ir_simd_rep_all end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         0 rep.len!
     end
@@ -557,7 +558,7 @@ word ir_simd_near?
                     i
                     while i j < do
                         b.values.data@ t.insns.data@ i 8 * + @ IrValue.[] IrValue.kind@ ir_writes_memory if drop -1 ret end
-                        i 1 + i!
+                        1 i+!
                     end
                 end
             end
@@ -588,10 +589,10 @@ word ir_simd_joins
                             end
                         end
                     end
-                    i 1 + i!
+                    1 i+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         b rep ir_simd_apply
     end
@@ -667,10 +668,10 @@ word ir_simd_good?
                                     end
                                 end
                             end
-                            s 1 + s!
+                            1 s+!
                         end
                     end
-                    oi 1 + oi!
+                    1 oi+!
                 end
             end
         end
@@ -687,7 +688,7 @@ word ir_simd_edge
         b.blocks@ bi IrBlock.[]
         let t:IrBlock in
             t.insns.len@
-            dup 0 > t.term@ 2 == and if t.insns.data@ over 1 - 8 * + @ t.cond@ == else 0 end if 1 - end
+            dup 0 > t.term@ 2 == and and-if t.insns.data@ over 1 - 8 * + @ t.cond@ == end if 1 - end
             let at in b bi at x y 0 ir_simd_new end
         end
     end
@@ -725,10 +726,10 @@ word ir_simd_param
                                         end
                                     end
                                 end
-                                s 1 + s!
+                                1 s+!
                             end
                         end
-                        oi 1 + oi!
+                        1 oi+!
                     end
                     rep p b to 0 r -1 1 ir_simd_new ir_simd_set_rep
                     rep q b to 1 r -1 2 ir_simd_new ir_simd_set_rep
@@ -762,10 +763,10 @@ word ir_simd_all?
                             end
                         end
                     end
-                    s 1 + s!
+                    1 s+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         1
     end
@@ -788,22 +789,22 @@ word ir_simd_exits
                         while i e.args.len@ < do
                             b e.args.data@ i 8 * + @ ir_simd_kind 1 == if
                                 0
-                                while dup e.args.len@ < if b e.args.data@ i 8 * + @ e.args.data@ 3 pick 8 * + @ ir_simd_whole 0 < else 0 end do 1 + end
+                                while dup e.args.len@ < and-if b e.args.data@ i 8 * + @ e.args.data@ 3 pick 8 * + @ ir_simd_whole 0 < end do 1 + end
                                 let j in
-                                    j e.args.len@ < if b e.target@ i j ir_simd_all? else 0 end if
+                                    j e.args.len@ < and-if b e.target@ i j ir_simd_all? end if
                                         b.blocks@ e.target@ IrBlock.[] IrBlock.params.data@
                                         let ps in b rep -1 ps i 8 * + @ ps j 8 * + @ ir_simd_param end
                                         1 ret
                                     end
                                 end
                             end
-                            i 1 + i!
+                            1 i+!
                         end
                     end
-                    s 1 + s!
+                    1 s+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         0
     end
@@ -855,25 +856,25 @@ word ir_simd_sink
                                 b.values.len@
                                 b ws copies bi i v ir_simd_local
                                 let n w in
-                                    b.values.len@ n > if i 1 + i! end
+                                    b.values.len@ n > if 1 i+! end
                                     b.values.data@ id IrValue.[] s ir_fp_operand w ci32!
                                 end
                             end
-                            s 1 + s!
+                            1 s+!
                         end
                     end
-                    i 1 + i!
+                    1 i+!
                 end
                 0 s!
                 while s b.blocks@ bi IrBlock.[] ir_fp_edges < do
                     b ws copies bi b.blocks@ bi IrBlock.[] s ir_edge_of IrEdge.args.addr ir_simd_sink_to
-                    s 1 + s!
+                    1 s+!
                 end
                 b.blocks@ bi IrBlock.[] IrBlock.term@ 3 == if
                     b ws copies bi b.blocks@ bi IrBlock.[] IrBlock.ret_vals.addr ir_simd_sink_to
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         ws c-free copies ir_vec_drop
     end
@@ -888,12 +889,12 @@ word ir_simd_sink_to
             b.blocks@ bi IrBlock.[]
             let t:IrBlock in
                 t.insns.len@
-                dup 0 > t.term@ 2 == and if t.insns.data@ over 1 - 8 * + @ t.cond@ == else 0 end if 1 - end
+                dup 0 > t.term@ 2 == and and-if t.insns.data@ over 1 - 8 * + @ t.cond@ == end if 1 - end
                 let at in
                     vs.data@ i 8 * + b ws copies bi at vs.data@ i 8 * + @ ir_simd_local !
                 end
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -914,7 +915,7 @@ word ir_simd_address
             end
             b.values.data@ val.c@ IrValue.[]
             let sh:IrValue in
-                sh.kind@ 9 == if b sh.b@ ir_simd_const? else 0 end if
+                sh.kind@ 9 == and-if b sh.b@ ir_simd_const? end if
                     b.values.data@ sh.b@ IrValue.[] IrValue.k@
                     dup 1 >= over 3 <= and if 1 swap shl val.scale! sh.a@ val.c! else drop end
                 end
@@ -932,7 +933,7 @@ word ir_simd_addresses
             let val:IrValue in
                 val.kind@ 41 == b i ir_simd_kind dup 3 == swap 4 == or or if b val ir_simd_address end
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -946,11 +947,11 @@ word ir_simd_blocks
             b.order.data@ oi 8 * + @ b.blocks@ over IrBlock.[]
             let bi t:IrBlock in
                 0 i!
-                while i t.insns.len@ < do b.values.data@ t.insns.data@ i 8 * + @ IrValue.[] bi IrValue.block! i 1 + i! end
+                while i t.insns.len@ < do b.values.data@ t.insns.data@ i 8 * + @ IrValue.[] bi IrValue.block! 1 i+! end
                 0 i!
-                while i t.params.len@ < do b.values.data@ t.params.data@ i 8 * + @ IrValue.[] bi IrValue.block! i 1 + i! end
+                while i t.params.len@ < do b.values.data@ t.params.data@ i 8 * + @ IrValue.[] bi IrValue.block! 1 i+! end
             end
-            oi 1 + oi!
+            1 oi+!
         end
     end
 end
@@ -971,7 +972,7 @@ word ir_simd_params
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         0
     end
@@ -991,20 +992,20 @@ word ir_simd_consts
             b.values.data@ i IrValue.[]
             let val:IrValue in
                 val.kind@ 40 == if
-                    val.k@ 0 == if b val.a@ ir_simd_const? b val.b@ ir_simd_const? and else 0 end if
+                    val.k@ 0 == and-if b val.a@ ir_simd_const? b val.b@ ir_simd_const? and end if
                         b.values.data@ val.a@ IrValue.[] IrValue.k@ b.values.data@ val.b@ IrValue.[] IrValue.k@
                         val.disp! val.k!
                         -1 val.a! -1 val.b! 0 val.kind!
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         0 i!
         while i b.values.len@ < do
             b i ir_simd_kind
             let k in
-                k 1 == k 2 == or if b b.values.data@ i IrValue.[] IrValue.a@ ir_simd_const? else 0 end if
+                k 1 == k 2 == or and-if b b.values.data@ i IrValue.[] IrValue.a@ ir_simd_const? end if
                     b.values.data@ i IrValue.[]
                     let val:IrValue in
                         b.values.data@ val.a@ IrValue.[] k 1 == if IrValue.k@ else IrValue.disp@ end val.k!
@@ -1012,7 +1013,7 @@ word ir_simd_consts
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -1029,7 +1030,7 @@ word ir_simd_stores
                 b.values.data@ v IrValue.[]
                 let val:IrValue in
                     val.kind@ 19 == if
-                        last 0 >= if b last v ir_simd_store dup not if drop b v last ir_simd_store end else 0 end
+                        last 0 >= and-if b last v ir_simd_store dup not if drop b v last ir_simd_store end end
                         if
                             # (both are the later one now)
                             b.values.data@ last IrValue.[] val IrValue.size memmove
@@ -1040,7 +1041,7 @@ word ir_simd_stores
                     elif val.kind@ dup ir_writes_memory swap ir_reads_memory or val.kind@ 40 == val.k@ 3 == val.k@ 4 == or and or if -1 last! end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -1070,18 +1071,18 @@ word ir_simd_form
     let b:IrBuilder i any rep in
         while i b.values.len@ < any not and do
             b i ir_simd_kind 0 >= any!
-            i 1 + i!
+            1 i+!
         end
         any not if rep ir_vec_drop ret end
         b ir_simd_blocks
         b rep ir_simd_joins
-        while b rep ir_simd_params if 1 else b rep ir_simd_exits end do b rep ir_simd_joins end
+        while b rep ir_simd_params or-if b rep ir_simd_exits end do b rep ir_simd_joins end
         b rep ir_simd_consts
         b ir_simd_sink
         0 i!
         while i b.order.len@ < do
             b b.blocks@ b.order.data@ i 8 * + @ IrBlock.[] ir_simd_stores
-            i 1 + i!
+            1 i+!
         end
         rep ir_vec_drop
         b ir_simd_addresses
@@ -1107,7 +1108,7 @@ word ir_simd_literal
     let L:IrLower lo hi i in
         while i g_ir_vconsts IntVec.len@ < do
             g_ir_vconsts IntVec.data@ i 8 * + dup @ lo == swap 8 + @ hi == and if break end
-            i 2 + i!
+            2 i+!
         end
         i g_ir_vconsts IntVec.len@ == if g_ir_vconsts lo vec-push g_ir_vconsts hi vec-push end
         tx-begin "[rel L_ir" tx-append L.word@ tx-int "_v" tx-append i 2 / tx-int "]" tx-append tx-string
@@ -1124,7 +1125,7 @@ word ir_simd_literals
             L.out@ tx-begin "L_ir" tx-append L.word@ tx-int "_v" tx-append i 2 / tx-int ":" tx-append tx-string c-emit_line
             L.out@ tx-begin "    dq " tx-append g_ir_vconsts IntVec.data@ i 8 * + @ tx-int ", " tx-append
             g_ir_vconsts IntVec.data@ i 8 * + 8 + @ tx-int tx-string c-emit_line
-            i 2 + i!
+            2 i+!
         end
         g_ir_vconsts vec-free
     end
@@ -1308,10 +1309,10 @@ word ir_simd_slots
     let L:IrLower vs n i s ends slots base in
         L.nvals@ 1 + 8 ir_calloc vs!
         while i L.nvals@ < do
-            i ir_simd? if L i ir_has_loc else 0 end if
-                L.loc@ i 8 * + @ 100 >= if 1 else L.saved@ i 8 * + @ end if vs n 8 * + i ! n 1 + n! end
+            i ir_simd? and-if L i ir_has_loc end if
+                L.loc@ i 8 * + @ 100 >= or-if L.saved@ i 8 * + @ end if vs n 8 * + i ! 1 n+! end
             end
-            i 1 + i!
+            1 i+!
         end
         n 0 == if vs c-free ret end
         g_ir_sort_ctx L !
@@ -1323,12 +1324,12 @@ word ir_simd_slots
             vs i 8 * + @
             let v in
                 0 s!
-                while s slots < if ends s 8 * + @ L.start@ v 8 * + @ > else 0 end do s 1 + s! end
-                s slots == if slots 1 + slots! end
+                while s slots < and-if ends s 8 * + @ L.start@ v 8 * + @ > end do 1 s+! end
+                s slots == if 1 slots+! end
                 ends s 8 * + L.end@ v 8 * + @ L.start@ v 8 * + @ 1 + max !
                 L.loc@ v 8 * + @ 100 >= if L.loc@ v 8 * + 100 else L.saved@ v 8 * + 1 end base + s 2 * + !
             end
-            i 1 + i!
+            1 i+!
         end
         base slots 2 * + L.nslots!
         ends c-free vs c-free
@@ -1353,23 +1354,23 @@ word ir_simd_mem?
         while p u8@ do
             p p ir_simd_token
             let m mn in
-                p mn + p!
+                mn p+!
                 1 first!
                 while p u8@ '\n' != do
                     p u8@ c-isalnum if
                         p ir_simd_token n!
-                        p u8@ c-isdigit not if p n ir_simd_reg g == else 0 end if
+                        p u8@ c-isdigit not and-if p n ir_simd_reg g == end if
                             first if 0 ret end
                             m mn "movmskpd" s= m mn "movmskps" s= or m mn "pmovmskb" s= or
                             m mn "movhlps" s= or m mn "movlhps" s= or m mn "movss" s= or m mn "movsd" s= or
                             m mn "movd" s= or if 0 ret end
                         end
                         0 first!
-                        p n + p!
-                    else p 1 + p! end
+                        n p+!
+                    else 1 p+! end
                 end
             end
-            p 1 + p!
+            1 p+!
         end
         1
     end
@@ -1382,8 +1383,8 @@ word ir_simd_lines
     let L:IrLower ra:IrAsmRegs fr:IrVecFrame p imm in
         while p u8@ do
             imm 0 >= if
-                while p u8@ '\n' != do p 1 + p! end
-                p 1 + p!
+                while p u8@ '\n' != do 1 p+! end
+                1 p+!
             end
             tx-begin "    " tx-append
             while p u8@ '\n' != do
@@ -1401,12 +1402,12 @@ word ir_simd_lines
                                 g 16 - fr.xmm@[] dup 0 == if drop imm tx-int else tx-cstr end
                             end
                         end
-                        p n + p!
+                        n p+!
                     end
-                else p u8@ tx-char p 1 + p! end
+                else p u8@ tx-char 1 p+! end
             end
             tx-string L.out@ swap c-emit_line
-            p 1 + p!
+            1 p+!
             -1 imm!
         end
     end
@@ -1422,13 +1423,13 @@ word ir_simd_shift
         0
         let i in
             while i ra.nargs@ < do
-                i ra.arg_reg@[] 16 < if L.b@ val i ir_fp_operand ci32@ ir_fp_const? else 0 end if
+                i ra.arg_reg@[] 16 < and-if L.b@ val i ir_fp_operand ci32@ ir_fp_const? end if
                     ra.code@ dup '\n' c-strchr 1 + dup 4 "psll" s= over 4 "psrl" s= or swap 4 "psra" s= or nip if
                         L.b@ IrBuilder.values.data@ val i ir_fp_operand ci32@ IrValue.[] IrValue.k@
                         dup 0 < over 255 > or if drop 255 end ret
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         -1
@@ -1452,7 +1453,7 @@ word ir_simd_op
                         i L val i ir_fp_operand ci32@ sc ir_get fr.gp![]
                         "r11" drop sc!
                     end
-                    i 1 + i!
+                    1 i+!
                 end
             end
             # the register it is made in: not one that another operand is in
@@ -1465,11 +1466,11 @@ word ir_simd_op
                             0 i!
                             while i ra.nargs@ < do
                                 val i ir_fp_operand ci32@ x!
-                                i same != i ra.arg_reg@[] 16 >= and if L.b@ x ir_fp_const? not if L x ir_fp_place d == else 0 end else 0 end if
+                                i same != i ra.arg_reg@[] 16 >= and and-if L.b@ x ir_fp_const? not and-if L x ir_fp_place d == end end if
                                     same 0 >= if val same ir_fp_operand ci32@ x == else 1 end
                                     ra.lines@ 1 == and not if -1 d! end
                                 end
-                                i 1 + i!
+                                1 i+!
                             end
                         end
                         d 0 >= if d 8 * ir_regs + @ else "xmm15" drop end
@@ -1492,7 +1493,7 @@ word ir_simd_op
                         let sc in
                             ra.mods@ g 16 - shr 1 band if
                                 L x sc x ir_simd? if ir_simd_load_to else ir_fp_load end
-                                next 1 + next!
+                                1 next+!
                                 g 16 - sc fr.xmm![]
                             elif L ra x g ir_simd_literal? if
                                 L.b@ IrBuilder.values.data@ x IrValue.[]
@@ -1502,26 +1503,26 @@ word ir_simd_op
                                 end
                             else
                                 L x sc ir_simd_get
-                                dup sc == if next 1 + next! end
+                                dup sc == if 1 next+! end
                                 g 16 - swap fr.xmm![]
                             end
                         end
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
             # those the body only works in
             0 i!
             while i 16 < do
                 ra.mods@ i shr 1 band i fr.xmm@[] 0 == and imm 0 < and if
                     i next 8 * ir_regs + @ fr.xmm![]
-                    next 1 + next!
+                    1 next+!
                 end
-                i 1 + i!
+                1 i+!
             end
             L ra fr ra.code@ imm ir_simd_lines
             0 i!
-            while i 3 < do i fr.lit@[] c-free i 1 + i! end
+            while i 3 < do i fr.lit@[] c-free 1 i+! end
         end
         ra.out_reg@ 16 >= if L v ra.out_reg@ 16 - fr.xmm@[] ir_simd_done
         else L v fr.out@ ir_store_dest end

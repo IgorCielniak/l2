@@ -8,6 +8,7 @@
 import ./support.sl
 import ./sqlite_support.sl
 import sqlite_write.sl
+import short_circuit.sl
 
 #require-sqlite3 [*] -> [*]
 word require-sqlite3 sqlite3? not if "sqlite3 is not installed" skip-test end end
@@ -95,7 +96,7 @@ test "each kind of value, and rows longer than a page"
         let numbers in
             numbers arr_len for k in db "t" sq-insert i:int in numbers k arr_get end drop end
             0 let k in
-                db "t" sq_rows sq-each rowid:int i:int in rowid 3 > if i numbers k arr_get assert= k 1 + k! end end
+                db "t" sq_rows sq-each rowid:int i:int in rowid 3 > if i numbers k arr_get assert= 1 k+! end end
                 k numbers arr_len assert=
             end
         end
@@ -593,7 +594,7 @@ test-each "foreign keys: random changes are taken and refused as sqlite3 does it
                 0 0 let done refused in
                     db sq-transaction
                         1500 for
-                            db sql family-change if done 1 + done! else refused 1 + refused! end
+                            db sql family-change if 1 done+! else 1 refused+! end
                             sql "\n" strbuf_append drop
                         end
                     end
@@ -774,7 +775,7 @@ test "a walk goes on while its table is changed"
         db sq-transaction
             0 let seen in
                 db "t" sq_rows sq-each id:int in
-                    seen 1 + seen!  id seen assert=
+                    1 seen+!  id seen assert=
                     id 1 band if db "t" id sq_delete 1 assert= else db "t" id sq-update s:str in "a text that is longer than it was before" end 1 assert= end
                 end
                 seen 500 assert=
@@ -907,13 +908,13 @@ word disk-do
         0 let i in
             while i s.n@ < do
                 s.n@ i - 512 min let k in
-                    part 0 == if 1 else 2 below end if
+                    part 0 == or-if 2 below end if
                         d.bytes@ d.size@ + s.at@ i + d.size@ - 0 max memzero
                         d.bytes@ s.at@ + i + s.bytes@ i + k memcpy 2drop
                         d.size@ s.at@ i + k + max d.size!
                     end
                 end
-                i 512 + i!
+                512 i+!
             end
         end
     end
@@ -1090,7 +1091,7 @@ test-each "stopped before any write, the old state or the new one is there"
                                         copy 0 db-text old new either drop
                                         copy d j disks-write
                                     end
-                                    copy text-after old new either if news 1 + news! else olds 1 + olds! end
+                                    copy text-after old new either if 1 news+! else 1 olds+! end
                                     # done is done
                                     n list da_len == less not cut 0 == or and if copy 0 db-text new assert-str= end
                                 end
@@ -1170,7 +1171,7 @@ test "a write that fails leaves the old state, and the file can be used on"
                                 db sq_close
                                 fail-at @ -1 != if break end
                                 # (that the directory is not synced is no error)
-                                path a-base  n 1 + n! continue
+                                path a-base  1 n+! continue
                             end
                             code ENOSPC neg assert=
                             path 0 db-text old assert-str=
@@ -1254,13 +1255,13 @@ test "walks and long values whose pages are all over the file, with little memor
                                     c 2 sq_text want assert-str=  want str_free
                                 end
                             end
-                            count 1 + count!
+                            1 count+!
                         end
                         c sq_rows_free  count 90 assert=
                     end
                 end
                 0 db "ts" sq_rows_by let count c:SqRows in
-                    while c sq_next do c 1 sq_int count assert=  count 1 + count! end
+                    while c sq_next do c 1 sq_int count assert=  1 count+! end
                     c sq_rows_free  count 90 assert=
                 end
                 db "ts" sq_rows_by let c:SqRows in c sq_count 90 assert= c sq_rows_free end
@@ -1280,7 +1281,7 @@ word walk-count
             c sq_rowid c 1 sq_int let r a in
                 vals r da_get a assert=
                 a last == if c.backwards@ if r id < else r id > end assert-true end
-                r id!  a last!  n 1 + n!
+                r id!  a last!  1 n+!
             end
         end
         n
@@ -1290,7 +1291,7 @@ end
 #between [*, vals:ptr, lo:int | hi:int] -> [* | n:int]
 word between
     0 let vals lo hi n in
-        vals da_len for i in vals i da_get let a in a 0 >= a lo >= and a hi <= and if n 1 + n! end end end
+        vals da_len for i in vals i da_get let a in a 0 >= a lo >= and a hi <= and if 1 n+! end end end
         n
     end
 end
@@ -1335,8 +1336,8 @@ test-each "walks that stay open find each row, also after changes" ( 1 512 7 ) (
                                 table 1 sq_int old assert=
                                 # and the rows after it
                                 rng 4 rng_below for
-                                    near 1 + near!
-                                    while near rows < if vals near da_get 0 < else 0 end do near 1 + near! end
+                                    1 near+!
+                                    while near rows < and-if vals near da_get 0 < end do 1 near+! end
                                     table sq_next near rows < assert=
                                     near rows >= if rows 1 - near! break end
                                     table sq_rowid near assert=
@@ -1399,7 +1400,7 @@ test "integers of every size are found in an index, and the rows on both sides"
             all da_len for i in
                 all i da_get 0 0 let n less more in
                     all da_len for j in
-                        all j da_get let m in m n < if less 1 + less! end m n > if more 1 + more! end end
+                        all j da_get let m in m n < if 1 less+! end m n > if 1 more+! end end
                     end
                     2 for down in
                         down if "down" else "up" end let ix:str in

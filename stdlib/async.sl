@@ -86,6 +86,7 @@ import linux.sl
 import errno.sl
 import gen.sl
 import io.sl
+import short_circuit.sl
 
 # ── Constants ─────────────────────────────────────────────────
 
@@ -823,7 +824,7 @@ word _sched_any
     0 let sched status i in
         while i sched sched_task_count < do
             sched i sched_task task_status status == if 1 ret end
-            i 1 + i!
+            1 i+!
         end
         0
     end
@@ -835,7 +836,7 @@ word _sched_live
     0 let sched i in
         while i sched sched_task_count < do
             sched i sched_task task_status TASK_DONE != if 1 ret end
-            i 1 + i!
+            1 i+!
         end
         0
     end
@@ -924,15 +925,15 @@ word __poll_all
                 t task_status TASK_WAITING == if
                     n 8 * sched 56 + @ + t 56 + @ 0xffffffff band t 64 + @ 32 shl bor !
                     n 8 * sched 64 + @ + i !
-                    n 1 + n!
+                    1 n+!
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         # (the last one the loop's)
         sched 160 + @ if
             n 8 * sched 56 + @ + sched 120 + @ 1 - POLLIN 32 shl bor !
-            n 1 + n!
+            1 n+!
         end
         n 0 == if
             # (no task waits for a descriptor: one must be ready)
@@ -1025,7 +1026,7 @@ word __ep_new
     O_CLOEXEC syscall.epoll_create1 CLOCK_MONOTONIC 526336 syscall.timerfd_create 4096 map_alloc
     let sched fd timer alive in
         sched 136 + 1 !
-        fd timer bor 0 < if 1 else alive 4096 18 syscall.madvise end    # MADV_WIPEONFORK
+        fd timer bor 0 < or-if alive 4096 18 syscall.madvise end    # MADV_WIPEONFORK
         if
             fd 0 >= if fd syscall.close drop end
             timer 0 >= if timer syscall.close drop end
@@ -1282,7 +1283,7 @@ word __ep_poll
                             end
                         end
                     end
-                    told n + told!
+                    n told+!
                     n __EP_EVENTS < if break end
                     0 limit!
                 end
@@ -1370,7 +1371,7 @@ word _sched_round
                     sched i __ep_ran
                 end
             end
-            i 1 + i!
+            1 i+!
         again
         sched 88 + @ if sched _round_over end
     end

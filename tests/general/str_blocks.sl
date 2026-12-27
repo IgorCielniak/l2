@@ -4,6 +4,7 @@ import arr.sl
 import str.sl
 import strbuf.sl
 import encoding.sl
+import short_circuit.sl
 
 # The string words that work on blocks of bytes, or in assembly, against
 # plain loops of one byte a turn, over many short random strings of few
@@ -51,7 +52,7 @@ word find
         start
         while dup m + n <= do
             0
-            while dup m < if s 2 pick + over + u8@ p 2 pick + u8@ == else 0 end do 1 + end
+            while dup m < and-if s 2 pick + over + u8@ p 2 pick + u8@ == end do 1 + end
             m >= if ret end
             1 +
         end
@@ -143,7 +144,7 @@ word fields
                 e en str_free
             end
             # the run a string takes as it is
-            0 while dup n < if s over + u8@ dup 32 >= over 34 != and swap 92 != and else 0 end do 1 + end
+            0 while dup n < and-if s over + u8@ dup 32 >= over 34 != and swap 92 != and end do 1 + end
             dup s n _plain_len != if n "_plain_len" fail end
             n 1 + rnd let k in k min s k _plain_len != if k "_plain_len" fail end end
             # the fields: no white space in one, and all of the rest

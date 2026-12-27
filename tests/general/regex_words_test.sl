@@ -35,7 +35,7 @@ word show-one "-" 2swap show end
 # (all but NAME.search can run in several threads at once)
 word on-a-thread
     0 let n sum in
-        n for TEXT Date.count sum + sum! TEXT "" Gap.replace dup sum + sum! str_free end
+        n for TEXT Date.count sum+! TEXT "" Gap.replace dup sum+! str_free end
         sum
     end
 end

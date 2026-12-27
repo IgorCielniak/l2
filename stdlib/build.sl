@@ -90,6 +90,8 @@ import process.sl
 import time.sl
 import json.sl
 import errno.sl
+import short_circuit.sl
+import is.sl
 
 struct Diagnostic
     field severity ptr
@@ -727,7 +729,7 @@ word __build_driver
                         c fa fn __build_abs
                     else
                         c c Compilation.texts@ text strlist_get __build_mem_file
-                        text 1 + text!
+                        1 text+!
                         not if str_free 0 ret end
                     end
                 end
@@ -843,13 +845,13 @@ word __build_ms_us
             let ch in
                 ch '.' == if
                     1 point!
-                elif ch '0' >= ch '9' <= and if
+                elif ch is? ['0'..'9'] if
                     point not frac 3 < or if v 10 * ch '0' - + v! end
-                    point if frac 1 + frac! end
+                    point if 1 frac+! end
                 end
             end
         end
-        while frac 3 < do v 10 * v! frac 1 + frac! end
+        while frac 3 < do v 10 * v! 1 frac+! end
         v
     end
 end
@@ -1004,7 +1006,7 @@ word build-cpus
         let got count in
             got 0 max for i in
                 m i + u8@
-                let b in 8 for k in b k shr 1 band count + count! end end
+                let b in 8 for k in b k shr 1 band count+! end end
             end
             m hfree
             count 1 max
@@ -1068,7 +1070,7 @@ word build-jobs
         __build_argc for i in
             i arg
             let a an in
-                a an "-j" streq a an "--jobs" streq or if
+                a an is? ["-j" | "--jobs"] if
                     i 1 + arg parse_int if n! else drop end
                 elif a an "--jobs=" starts_with? if
                     a 7 + an 7 - parse_int if n! else drop end
@@ -1112,13 +1114,13 @@ word __build_number_after
         dup 0 < if drop -1 ret end
         kn +
         let i in
-            while i n < if a i + u8@ 32 == else 0 end do i 1 + i! end
+            while i n < and-if a i + u8@ 32 == end do 1 i+! end
             i n >= if -1 ret end
             a i + u8@ is_digit? not if -1 ret end
             0
-            while i n < if a i + u8@ is_digit? else 0 end do
+            while i n < and-if a i + u8@ is_digit? end do
                 10 * a i + u8@ 48 - +
-                i 1 + i!
+                1 i+!
             end
         end
     end
@@ -1278,18 +1280,18 @@ word compilation-run-all
                 let c in
                     room 0 >= running 0 > and if used c __build_needs + room > if break end end
                     c null __build_start if
-                        running 1 + running!
-                        used c __build_needs + used!
+                        1 running+!
+                        c __build_needs used+!
                     end
-                    next 1 + next!
+                    1 next+!
                     next __build_all_n!
                     # (a signal that came while it was started)
                     __build_signal @ if c __build_signal @ __build_kill end
                 end
             end
-            while __build_signal @ 0 == if list printed next __build_ended? else 0 end do
+            while __build_signal @ 0 == and-if list printed next __build_ended? end do
                 list printed da_get compilation-print
-                printed 1 + printed!
+                1 printed+!
             end
             running 0 == if break end
             running list 0 next __build_reap - running!
@@ -1387,7 +1389,7 @@ word __build_wild?
     let a n in
         n for i in
             a i + u8@
-            let ch in ch '*' == ch '?' == or ch '[' == or if 1 ret end end
+            let ch in ch is? ['*' | '?' | '['] if 1 ret end end
         end
         0
     end
@@ -1884,7 +1886,7 @@ word targets-main
         n 1 - for k in
             k 1 + arg
             let a an in
-                a an "-f" streq a an "--force" streq or if t targets-force drop end
+                a an is? ["-f" | "--force"] if t targets-force drop end
                 a an "-" starts_with? not a an "=" index_of 0 > and if
                     a an __build_option_known? not if
                         "build: no option '" ewrite_buf a an ewrite_buf "'" eputs 2 code!

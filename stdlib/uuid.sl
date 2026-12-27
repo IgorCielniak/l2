@@ -8,6 +8,7 @@
 
 import stdlib.sl
 import strbuf.sl
+import is.sl
 
 #uuid4_bytes [* | buf:ptr] -> [*]
 # Writes a random UUID (version 4, variant 1) as 16 bytes at buf, from
@@ -24,7 +25,7 @@ word uuid_format
     36 strbuf_new swap
     16 for
         16 r@ -
-        dup 4 == over 6 == or over 8 == or over 10 == or if
+        dup is? [4 | 6 | 8 | 10] if
             rot 45 strbuf_append_char -rot
         end
         over + u8@
@@ -52,15 +53,15 @@ word uuid_parse
         let i k in
             begin
                 i 36 >= if 1 ret end
-                i 8 == i 13 == or i 18 == or i 23 == or if
+                i is? [8 | 13 | 18 | 23] if
                     a i + u8@ 45 != if 0 ret end
-                    i 1 + i!
+                    1 i+!
                     continue
                 end
                 a i + u8@ hex_digit_value a i + 1 + u8@ hex_digit_value
                 2dup bor 0 < if 2drop 0 ret end
                 swap 4 shl bor buf k + swap u8!
-                i 2 + i! k 1 + k!
+                2 i+! 1 k+!
             again
         end
     end

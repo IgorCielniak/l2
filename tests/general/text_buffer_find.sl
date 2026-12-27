@@ -54,8 +54,8 @@ word rcheck
                         re t tn from regex_search_from
                         if re 0 regex_group else -1 -1 end
                         tb from re tb_regex_find
-                        let s1 e1 s2 e2 in s1 s2 != e1 e2 != or if bad 1 + bad! end end
-                        from g_step @ + from!
+                        let s1 e1 s2 e2 in s1 s2 != e1 e2 != or if 1 bad+! end end
+                        g_step @ from+!
                     end
                     bad
                 end

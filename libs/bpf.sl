@@ -73,6 +73,8 @@ import quot.sl
 import time.sl
 import threads.sl
 import bpf_code.sl
+import short_circuit.sl
+import is.sl
 
 # What `bpf-map NAME ...` makes.
 struct BpfMap
@@ -125,7 +127,7 @@ word __bpf_sys syscall.bpf end
 #_bpf_pairs [* | m:BpfMap] -> [* | n:int]
 # How many values a map has for each key: one for each processor, or 1.
 word _bpf_pairs
-    BpfMap.kind@ dup 5 == swap 6 == or if bpf_cpus else 1 end
+    BpfMap.kind@ is? [5 | 6] if bpf_cpus else 1 end
 end
 
 #_bpf_room [* | m:BpfMap] -> [* | at:ptr]
@@ -291,7 +293,7 @@ end
 # What an errno means here.
 word _bpf_why
     abs let e in
-        e EPERM == e EACCES == or if "that needs root (CAP_BPF and CAP_PERFMON), and a container may refuse it even so"
+        e is? [EPERM | EACCES] if "that needs root (CAP_BPF and CAP_PERFMON), and a container may refuse it even so"
         elif e ENOSYS == if "this kernel has no BPF"
         elif e ENOENT == if "there is no such event or function in this kernel"
         elif e EINVAL == if "this kernel does not know it, or it is not allowed here"
@@ -374,14 +376,14 @@ word __bpf_verdict
                 log.ptr at + log.len at - 10 index_of_byte dup 0 < if drop log.len at - end let n in
                     log.ptr at + n trim let line:str in
                         line __digits let d in
-                            d 0 > if line.ptr d + line.len d - ": (" starts_with? else 0 end if
+                            d 0 > and-if line.ptr d + line.len d - ": (" starts_with? end if
                                 line __number insn!
                                 line.ptr d + 2 + line.len d - 2 - code!
                                 "" msg!
                             elif msg.len 0 == line __bpf_noise? not and if line msg! end
                         end
                     end
-                    at n + 1 + at!
+                    n 1 + at+!
                 end
             end
             # ("back-edge from insn 9 to 4": said before it looks at any)
@@ -479,7 +481,7 @@ end
 word bpf_sum
     let key m in
         key m bpf_find 0 let at n in
-            at if m _bpf_pairs for i in at m BpfMap.value@ 7 + -8 band i * + @ n + n! end end
+            at if m _bpf_pairs for i in at m BpfMap.value@ 7 + -8 band i * + @ n+! end end
             n
         end
     end
@@ -498,7 +500,7 @@ word bpf_each
                         # (looked for before the body can delete this one)
                         4 m key next 0 _bpf_item 0 == more!
                         key m bpf_find dup if key swap body qcall else drop end
-                        left 1 - left!
+                        -1 left+!
                     end
                 end
             end
@@ -546,9 +548,9 @@ word bpf_receive
                                 len 0x80000000 band if break end
                                 len 0x40000000 band 0 == if
                                     head 8 + len body qcall
-                                    n 1 + n!
+                                    1 n+!
                                 end
-                                at len 0x3fffffff band 15 + -8 band + at!
+                                len 0x3fffffff band 15 + -8 band at+!
                                 own at atomic_store
                             end
                         end

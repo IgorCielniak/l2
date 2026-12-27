@@ -6,7 +6,7 @@ import arr.sl
 # loop only.
 word main
   [ 1 2 3 4 ] 7 0 let xs n s in
-    xs foreach s + s! end
+    xs foreach s+! end
     s puti cr
     xs foreach let x in
       x 3 == if break end

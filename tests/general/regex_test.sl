@@ -1,6 +1,7 @@
 import stdlib.sl
 import regex.sl
 import test.sl
+import is.sl
 
 # regex.sl: Python's syntax, matched by backtracking.  Written with the test
 # runner of test.sl.
@@ -27,9 +28,7 @@ end
 # Whether the byte is neither a letter nor a digit.
 word special?
     let b in
-        b 48 >= b 57 <= and
-        b 65 >= b 90 <= and or
-        b 97 >= b 122 <= and or not
+        b is? [48..57 | 65..90 | 97..122] not
     end
 end
 

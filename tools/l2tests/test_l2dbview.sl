@@ -821,10 +821,10 @@ word stopped-after
     let most in
         screen "stopped after " index_of screen drop let at s in
             0 let n in
-                at 14 + s + at!
+                14 s + at+!
                 while at u8@ '0' - 10 u< at u8@ ',' == or do
                     at u8@ ',' != if n 10 * at u8@ '0' - + n! end
-                    at 1 + at!
+                    1 at+!
                 end
                 n most < 1 assert=
             end

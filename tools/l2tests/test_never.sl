@@ -5,6 +5,7 @@
 #   tools/l2tests/run.sh tools/l2tests/test_never.sl
 
 import ./support.sl
+import short_circuit.sl
 
 const HEAD "import stdlib.sl
 import hma.sl
@@ -198,7 +199,7 @@ word words-of
         "stdlib/" m mn str_cat ".sl" str_cat file_read assert-true "\n" split let ls in
             ls strlist_len for i in
                 ls i strlist_get let l ln in
-                    ln 2 > if l u8@ '#' == l 1 + u8@ ' ' != and l ln " [" contains? and else 0 end if
+                    ln 2 > and-if l u8@ '#' == l 1 + u8@ ' ' != and l ln " [" contains? and end if
                         l 1 + ln 1 - over over ' ' index_of_byte nip let w wn in
                             w wn "_" starts_with? not if
                                 t tn "word p" str_cat i int>str str_cat " " str_cat w wn str_cat " end no-alloc\n" str_cat tn! t!

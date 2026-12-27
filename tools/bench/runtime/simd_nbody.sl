@@ -54,10 +54,10 @@ word advance
                             end
                         end
                     end
-                    j 1 + j!
+                    1 j+!
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         0 i!
         while i 5 < do
@@ -66,7 +66,7 @@ word advance
                 a.xy@ dt2 a.vxy@ v2f* v2f+ a.xy!
                 a.z@ dt2 a.vz@ v2f* v2f+ a.z!
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -88,10 +88,10 @@ word energy
                             e a.mass@ b.mass@ f* d d v2f* v2f_sum f f v2f* v2f_0 f+ fsqrt f/ f- e!
                         end
                     end
-                    j 1 + j!
+                    1 j+!
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         e
     end
@@ -107,7 +107,7 @@ word offset
             let b:Body in
                 b.mass@ v2f_splat let m:v2f in p b.vxy@ m v2f* v2f+ p! q b.vz@ m v2f* v2f+ q! end
             end
-            i 1 + i!
+            1 i+!
         end
         bs let b:Body in
             b.mass@ v2f_splat let m:v2f in p v2f_neg m v2f/ b.vxy! q v2f_neg m v2f/ b.vz! end

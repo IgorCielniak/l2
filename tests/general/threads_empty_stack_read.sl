@@ -10,8 +10,8 @@ import threads.sl
 word spin
     0 let n c_ in
         while n 0 > do
-            n 3 % 0 == if c_ 1 + c_! end
-            n 1 - n!
+            n 3 % 0 == if 1 c_+! end
+            -1 n+!
         end
         c_
     end

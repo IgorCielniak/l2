@@ -45,7 +45,7 @@ word no-l2-env
             at @ dup strlen '=' str_cut drop let name:str value:str in
                 name "L2" starts_with? name "LEV_" starts_with? or if name cmd_unset_env end
             end
-            at 8 + at!
+            8 at+!
         end
     end
 end

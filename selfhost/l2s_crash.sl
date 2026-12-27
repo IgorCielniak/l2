@@ -16,6 +16,7 @@
 # The table is read only and holds no addresses (they are counted from
 # ..@l2dw_text, the code's start), so a damaged program still has it.
 
+import short_circuit.sl
 global crl-defs         # the program's words' places, in the order of the
 global crl-defs-n       # crash handler's table (__l2_crash_nK)
 
@@ -247,7 +248,7 @@ end
 # The frame pass: a line `;%l2ln KEY`, the code after it is of that place and
 # site.
 word crl-line
-    over - dup 12 > if over 11 "    ;%l2ln " s= else 0 end not if 2drop ret end
+    over - dup 12 > and-if over 11 "    ;%l2ln " s= end not if 2drop ret end
     drop 11 + 20 pf-dw-num drop
     let k in
         k 0xffffffff band crl-place!
@@ -362,9 +363,9 @@ word crl-path-out
         n 1 max halloc 0 0
         let b m k in
             while k n < do
-                a k + u8@ '\\' == k 1 + n < and if k 1 + k! end
+                a k + u8@ '\\' == k 1 + n < and if 1 k+! end
                 b m + a k + u8@ u8!
-                k 1 + k! m 1 + m!
+                1 k+! 1 m+!
             end
             m if "    " type b m put-db-bytes end
             b hfree
@@ -390,7 +391,7 @@ word crl-sites-used
                     begin
                         dup 0 == if break end
                         ids over 8 * + dup @ if drop break end
-                        n 1 + n! n !
+                        1 n+! n !
                         t crl-site-of t.up@
                     again
                     drop

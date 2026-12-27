@@ -27,6 +27,7 @@ import ../stdlib/errno.sl
 import ../stdlib/time.sl
 import ../stdlib/except.sl
 import ../libs/l2effect.sl
+import short_circuit.sl
 
 # What an item of an effect is shown as
 const TR_INT 0
@@ -199,7 +200,7 @@ word tr-imm
                 op 0x70 >= op 0x73 <= and op 0xa4 == or op 0xac == or op 0xba == or op 0xc2 == or
                 op 0xc4 >= op 0xc6 <= and or if 1 else 0 end ret
             end
-            op 0x40 < if op 7 band dup 4 == if drop 1 else 5 == if full else 0 end end ret end
+            op 0x40 < if op 7 band dup 4 == if drop 1 elif 5 == if full else 0 end ret end
             op 0x68 == op 0x69 == or op 0x81 == or op 0xa9 == or op 0xc7 == or if full ret end
             op 0x6a == op 0x6b == or op 0x70 >= op 0x7f <= and or op 0x80 == or op 0x82 == or op 0x83 == or
             op 0xa8 == or op 0xb0 >= op 0xb7 <= and or op 0xc0 == or op 0xc1 == or op 0xc6 == or op 0xcd == or
@@ -229,39 +230,39 @@ word tr-insn
                 elif b 0xf2 == b 0xf3 == or b 0x2e == or b 0x3e == or b 0x64 == or b 0x65 == or b 0xf0 == or if
                 else break end
             end
-            p 1 + p!
+            1 p+!
         again
-        p u8@ 0xf0 band 0x40 == if p u8@ 8 band wide! p 1 + p! end
+        p u8@ 0xf0 band 0x40 == if p u8@ 8 band wide! 1 p+! end
         p g_in_op!
         p u8@ let op in
             op 0x62 == op 0xc4 == or op 0xc5 == or if 0 ret end
             0
             let more in
                 op 0x0f == if
-                    1 g_in_two! p 1 + p! p u8@ op!
+                    1 g_in_two! 1 p+! p u8@ op!
                     op 0x38 == op 0x3a == or if
                         # (three bytes: all have a modrm)
                         op 0x3a == if 1 more! end
-                        p 1 + p! 0x10 op!
+                        1 p+! 0x10 op!
                     end
                 end
-                p 1 + p!
+                1 p+!
                 0
                 let r_no in
                     op g_in_two @ tr-modrm? if
                         p g_in_mod!
                         p u8@ let m in
-                            p 1 + p!
+                            1 p+!
                             m 3 shr 7 band r_no!
                             m 6 shr m 7 band let mod rm in
                                 mod 3 != if
-                                    mod 0 == rm 5 == and if p g_in_rel! p 4 + p!
+                                    mod 0 == rm 5 == and if p g_in_rel! 4 p+!
                                     else
                                         rm 4 == if
-                                            p u8@ 7 band 5 == mod 0 == and if p 4 + p! end
-                                            p 1 + p!
+                                            p u8@ 7 band 5 == mod 0 == and if 4 p+! end
+                                            1 p+!
                                         end
-                                        mod 1 == if p 1 + p! elif mod 2 == if p 4 + p! end
+                                        mod 1 == if 1 p+! elif mod 2 == if 4 p+! end
                                     end
                                 end
                             end
@@ -282,7 +283,7 @@ word tr-near? let x in x -0x80000000 >= x 0x7fffffff <= and end end
 #tr-call-by? [*, op | two] -> [* | flag]
 # The instruction is a call by a register or from memory.
 word tr-call-by?
-    0 == swap 0xff == and if g_in_mod @ u8@ 3 shr 7 band dup 2 == swap 3 == or else 0 end
+    0 == swap 0xff == and and-if g_in_mod @ u8@ 3 shr 7 band dup 2 == swap 3 == or end
 end
 
 # A slot: at most 32 bytes of code, then a cell it may read.
@@ -523,7 +524,7 @@ word tr-info
         g_tr_info @ not if 0 ret end
         g_tr_info @ strlist_len for i in
             g_tr_info @ i strlist_get let la ln in
-                ln 2 > if la u8@ sort == else 0 end if
+                ln 2 > and-if la u8@ sort == end if
                     la ln 9 split_char let f in
                         f strlist_len 4 > if f 1 strlist_get a n streq if f ret end end
                         f strlist_free
@@ -575,7 +576,7 @@ word tr-source-effect
             g_files @ f 1 - da_get let sl in
                 # (its first line of code: the definition's own, or one under it)
                 l sl strlist_len min l!
-                while l 0 > if sl l 1 - strlist_get a n tr-defines? not else 0 end do l 1 - l! end
+                while l 0 > and-if sl l 1 - strlist_get a n tr-defines? not end do -1 l+! end
                 l 0 == if "" ret end
                 sl l 1 - strlist_get
                 let da dn in
@@ -598,7 +599,7 @@ word tr-source-effect
                 "#" a n str_cat " [" str_cat
                 let ha hn in
                     begin
-                        l 1 - l!
+                        -1 l+!
                         l 1 < if "" ret end
                         sl l 1 - strlist_get trim let la ln in
                             ln 0 == if "" ret end
@@ -688,7 +689,7 @@ word tr-kind
                         ba u8@ '(' == if
                             ba 1 + bn 1 - 2dup ")" index_of dup 0 < if drop else nip end split_ws let ps in
                                 ps strlist_len 1 max it.cells!
-                                ps strlist_len 2 == if ps 0 strlist_get "ptr" streq ps 1 strlist_get "int" streq and else 0 end
+                                ps strlist_len 2 == and-if ps 0 strlist_get "ptr" streq ps 1 strlist_get "int" streq and end
                                 if TR_TEXT else TR_ANY end it.form!
                                 ps strlist_free
                             end
@@ -779,7 +780,7 @@ word tr-items
                                 "errno err error" it.name@ it.name_len@ word-index 0 >= if 1 it.fd! end
                             end
                             items it da_push items!
-                            cells it.cells@ + cells!
+                            it.cells@ cells+!
                         end
                     end
                 end
@@ -800,7 +801,7 @@ end
 word tr-register?
     let a n in
         "rax rbx rcx rdx rsi rdi r8 r9 r10 r11 r14 r15" a n word-index 0 >=
-        n 3 > if a 3 "xmm" streq else 0 end or
+        n 3 > and-if a 3 "xmm" streq end or
     end
 end
 
@@ -859,7 +860,7 @@ word tr-word-new
             'w' a n tr-info let f in
                 f if f 4 strlist_get else "" end dup 0 == if 2drop at a n tr-source-effect end
                 tr-ways w.ways!
-                f if w.ways@ da_len 0 == else 0 end if
+                f and-if w.ways@ da_len 0 == end if
                     # (w NAME IN OUT: counts alone)
                     f 2 strlist_get parse_int f 3 strlist_get parse_int
                     let ni iok no ook in
@@ -928,14 +929,14 @@ word tr-items-to
             items da_len for i in
                 items i da_get let it:TrItem in
                     # (a length told with its text)
-                    past if 0 past! c 8 + c! continue end
+                    past if 0 past! 8 c+! continue end
                     it.form@ TR_LENGTH == if continue end
                     some if ", " sb -rot strbuf_append sb! end
                     1 some!
                     it.name_len@ if sb it.name@ it.name_len@ strbuf_append ": " strbuf_append sb! end
-                    it.pair@ 1 > if c @ c 8 + @ text-there? it.pair@ 3 == c 8 + @ 0 == and or else 0 end past!
+                    it.pair@ 1 > and-if c @ c 8 + @ text-there? it.pair@ 3 == c 8 + @ 0 == and or end past!
                     past if sb c @ c 8 + @ text-at-to else sb it c tr-item-to end sb!
-                    c it.cells@ 8 * + c!
+                    it.cells@ 8 * c+!
                 end
             end
         end
@@ -1056,7 +1057,7 @@ word tr-ended
         t c.deep@ tr-lead
         c.shown@ if c.word@ let w:TrWord in w.name@ w.name_len@ end else c.text@ strbuf_str end tr-put
         a n tr-put tr-line-end
-        g_tr_shown @ 1 + g_tr_shown!
+        1 g_tr_shown+!
     end
 end
 
@@ -1122,10 +1123,10 @@ word tr-time-to
         g_tr_now @ c.t0@ - t.paused@ c.paused@ - - t.stops@ c.stops@ - 1 + g_tr_cost @ * - 0 max
         let ns in
             c.word@ let w:TrWord in
-                w.calls@ 1 + w.calls!
+                1 w.calls+!
                 # (one in another of the word's is in its time)
                 0 t.calls@ da_len for i in t.calls@ i da_get TrCall.word@ w == + end
-                2 < if w.ns@ ns + w.ns! end
+                2 < if ns w.ns+! end
                 w.least@ ns min w.least! w.most@ ns max w.most!
             end
             g_tr_untimed @ g_tr_summary @ or if sb ret end
@@ -1169,7 +1170,7 @@ end
 # An error as throw has it: a record's message, or a code.
 word tr-error-to
     let sb x in
-        x 65535 > if x tr-cell 0x5252454c32 == else 0 end if
+        x 65535 > and-if x tr-cell 0x5252454c32 == end if
             sb x 16 + tr-cell x 24 + tr-cell text-at-to
             x 8 + tr-cell dup 1 != if swap " (" strbuf_append swap strbuf_append_int ")" strbuf_append else drop end ret
         end
@@ -1192,7 +1193,7 @@ word tr-caught
                         i 0 < if ret end
                         t.calls@ i da_get let c:TrCall in
                             c.rsp@ s >= if ret end
-                            c.word@ let w:TrWord in w.thrown@ 1 + w.thrown! end
+                            c.word@ let w:TrWord in 1 w.thrown+! end
                         end
                         32 strbuf_new " threw " strbuf_append err tr-error-to
                         sort 2 == if ", which nothing catches" strbuf_append end
@@ -1241,7 +1242,7 @@ word tr-begins
             end
             g_tr_over @ w.skip@ or if 0 ret end
             regs if w s tr-cell tr-own-entry? if 0 ret end end
-            g_tr_first @ if g_tr_began @ g_tr_first @ >= else 0 end if 0 ret end
+            g_tr_first @ and-if g_tr_began @ g_tr_first @ >= end if 0 ret end
             TrCall.size halloc
             let c:TrCall in
                 c TrCall.size 0 memset_bytes
@@ -1279,7 +1280,7 @@ word tr-begins
                         end
                     end
                 end
-                tr-held? not if g_tr_began @ 1 + g_tr_began! end
+                tr-held? not if 1 g_tr_began+! end
                 t.calls@ c da_push t.calls!
                 c.ret@ tr-point-new dup if let p:TrPoint in 1 p.back! end else drop end
                 c
@@ -1315,7 +1316,7 @@ word tr-bad?
         items da_len for i in
             items i da_get let it:TrItem in
                 it.form@ TR_INT == it.form@ TR_ANY == or if c @ dup 0 < swap -4096 > and if 1 ret end end
-                c it.cells@ 8 * + c!
+                it.cells@ 8 * c+!
             end
         end
         0
@@ -1369,7 +1370,7 @@ word tr-returned
                                     end
                                 end
                                 sb strbuf_len 0 == c.shown@ and if sb " returned" strbuf_append sb! end
-                                bad if w.bad@ 1 + w.bad! end
+                                bad if 1 w.bad+! end
                                 t i bad sb strbuf_str tr-ends
                                 sb strbuf_free
                             end
@@ -1403,9 +1404,9 @@ word tr-at-point
                     # (it is taken off its place with the others)
                     PT_SETREGS h.tid@ 0 g_regs @ pt drop 0 h.run! ret
                 end
-                t.stops@ 1 + t.stops!
+                1 t.stops+!
                 monotonic_ns let now in
-                    t.paused@ now g_tr_now @ - + t.paused!
+                    now g_tr_now @ - t.paused+!
                     c if now c.t0! t.paused@ c.paused! t.stops@ c.stops! end
                 end
                 p.slot@ if
@@ -1452,7 +1453,7 @@ word tr-status
             h 0 == if
                 st 255 band 127 == if
                     # (a new thread; or a process, told of by its maker)
-                    id task? if id thr-new let n:Thr in 1 n.run! g_tr_ran @ 1 + g_tr_ran! PT_CONT id 0 0 pt drop end
+                    id task? if id thr-new let n:Thr in 1 n.run! 1 g_tr_ran+! PT_CONT id 0 0 pt drop end
                     else g_kids @ id da_push g_kids! end
                 end
                 ret
@@ -1782,22 +1783,22 @@ word tr-options
             while i argc < do
                 i arg i 1 + argc < if i 1 + arg else "" end
                 let a n va vn in
-                    i 1 + i!
+                    1 i+!
                     a n "--" streq if break end
                     a n "--help" streq a n "-h" streq or if tr-usage puts i 0 ret end
                     a n "--failed" streq if 1 g_tr_failed!
                     elif a n "--summary" streq if 1 g_tr_summary!
                     elif a n "--no-times" streq if 1 g_tr_untimed!
-                    elif a n "--if" streq vn 0 > and if va g_tr_if! vn g_tr_ifn! i 1 + i!
+                    elif a n "--if" streq vn 0 > and if va g_tr_if! vn g_tr_ifn! 1 i+!
                     elif a n "-o" streq vn 0 > and if
                         va vn O_WRONLY O_CREAT bor O_TRUNC bor 420 open_file dup 0 < if
                             drop "l2 trace: cannot write " ewrite_buf va vn eputs i 2 ret
                         end
-                        g_tr_out! 1 g_tr_file! i 1 + i!
+                        g_tr_out! 1 g_tr_file! 1 i+!
                     elif a n "--first" streq if
                         va vn parse_int over 0 > and not if drop "l2 trace: --first takes a number from 1 on" eputs i 2 ret end
-                        g_tr_first! i 1 + i!
-                    elif a n "--attach" streq vn 0 > and if va pa! vn pn! i 1 + i!
+                        g_tr_first! 1 i+!
+                    elif a n "--attach" streq vn 0 > and if va pa! vn pn! 1 i+!
                     elif a n "-" starts_with? n 1 > and if
                         "l2 trace: no option " a n str_cat " (l2 trace --help)" str_cat eputs i 2 ret
                     else g_tr_args @ a n strlist_push g_tr_args! g_tr_found @ 0 da_push g_tr_found! end

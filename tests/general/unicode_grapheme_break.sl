@@ -1220,11 +1220,11 @@ word check
         sb strbuf_detach
         1 0 0 let s n ok pos i in
             while pos n < do
-                s pos + n pos - grapheme_len pos + pos!
+                s pos + n pos - grapheme_len pos+!
                 i ends da_len >= if 0 ok! else
                     ends i da_get pos != if 0 ok! end
                 end
-                i 1 + i!
+                1 i+!
             end
             i ends da_len != if 0 ok! end
             s n str_free
@@ -1239,9 +1239,9 @@ word main
         cases lines
         dup strlist_len for j in
             j over swap strlist_get 2dup check if
-                2drop good 1 + good!
+                2drop 1 good+!
             else
-                "fails: " write_buf puts bad_ 1 + bad_!
+                "fails: " write_buf puts 1 bad_+!
             end
         end
         strlist_free

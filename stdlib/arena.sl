@@ -53,6 +53,7 @@ import stdlib.sl
 import hma.sl
 import blk.sl
 import quot.sl
+import short_circuit.sl
 
 #__arena_chunk [*, heap:flag | size:int] -> [* | chunk:ptr]
 # A chunk of size bytes (a multiple of 16), from the heap or mapped, its
@@ -217,7 +218,7 @@ end
 word __arena_since
     let a m in
         a @
-        while dup if dup 16 + m u<= m 2 pick dup __arena_chunk_size + u<= and not else 0 end do @ end
+        while dup and-if dup 16 + m u<= m 2 pick dup __arena_chunk_size + u<= and not end do @ end
         let mc in
             while a _mc_arena_newest dup if a swap mc m __arena_after? else drop 0 end do
                 a "found when the arena was released" "arena_release" _mc_arena_forget

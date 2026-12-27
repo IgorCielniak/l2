@@ -13,18 +13,18 @@ word run
             n cnt!
             begin
                 code pc + u8@
-                pc 1 + pc!
+                1 pc+!
                 match
                     [0] => acc 1000 * x + ret
-                    [1] => code pc + u8@ x! pc 1 + pc!
-                    [2] => acc x + acc!
+                    [1] => code pc + u8@ x! 1 pc+!
+                    [2] => x acc+!
                     [3] => acc x - acc!
-                    [4] => acc x bxor acc! x acc 3 band + x!
-                    [5] => x 1 + x! acc x > if acc 7 - acc! end
+                    [4] => acc x bxor acc! acc 3 band x+!
+                    [5] => 1 x+! acc x > if -7 acc+! end
                     [6] => acc 3 * 0xffffff band acc!
-                    [7] => cnt 1 - cnt! cnt 0 != if 0 pc! end
+                    [7] => -1 cnt+! cnt 0 != if 0 pc! end
                     [8] => acc x acc! x!
-                    [9] => v 3 band acc + acc! v 2 / v!
+                    [9] => v 3 band acc+! v 2 / v!
                     [_] => 0 1 - acc - ret
                 end
             again
@@ -39,16 +39,16 @@ word noted
         while i n < do
             p i + u8@ 10 %
             match
-                [0] => r 1 + r!
+                [0] => 1 r+!
                 [1] => r puti 32 putc
                 [2] => r 2 * 0xffff band r!
-                [3] => i 1 + i!
+                [3] => 1 i+!
                 [4] => r 5 bxor r!
-                [5] => r i + r!
+                [5] => i r+!
                 [6] => r 6 == if break end
-                [_] => r 3 + r!
+                [_] => 3 r+!
             end
-            i 1 + i!
+            1 i+!
         end
         cr r
     end
@@ -60,15 +60,15 @@ word states
     0 0 0 0 let p n i st r k in
         while i n < do
             p i + u8@ 7 band k!
-            k 0 == if st match [0] => 1 st! [1] => 2 st! [2] => 3 st! [3] => 4 st! [4] => 0 st! r 1 + r! [_] => 0 st! end
-            elif k 1 == if r 1 + r!
+            k 0 == if st match [0] => 1 st! [1] => 2 st! [2] => 3 st! [3] => 4 st! [4] => 0 st! 1 r+! [_] => 0 st! end
+            elif k 1 == if 1 r+!
             elif k 2 == if st 1 + 5 % st!
-            elif k 3 == if r st + r!
-            elif k 4 == if i 1 + i!
-            elif k 5 == if r 100 + r! st 0 == if 3 st! end
+            elif k 3 == if st r+!
+            elif k 4 == if 1 i+!
+            elif k 5 == if 100 r+! st 0 == if 3 st! end
             elif k 6 == if r 2 / r!
-            else r 1 - r! end
-            i 1 + i!
+            else -1 r+! end
+            1 i+!
         end
         r 10 * st +
     end
@@ -80,11 +80,11 @@ word many
     0 1 2 3 4 5 6 7 8 9 10 0 let p n a b c d e f g h j k l i in
         while i n < do
             p i + u8@ 7 band match
-                [0] => a b + a! [1] => b c bxor b! [2] => c d - c! [3] => d e + d! f 1 + f!
-                [4] => g h + g! h 1 - h! [5] => j k bxor j! [6] => k l + k! l a bxor 255 band l!
+                [0] => b a+! [1] => b c bxor b! [2] => c d - c! [3] => e d+! 1 f+!
+                [4] => h g+! -1 h+! [5] => j k bxor j! [6] => l k+! l a bxor 255 band l!
                 [7] => a 0xffff band a! e b + 0xffff band e!
             end
-            i 1 + i!
+            1 i+!
         end
         a b + c + d + e + f + g + h + j + k + l +
     end

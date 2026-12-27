@@ -256,7 +256,7 @@ bits Perm read write end
 kind Fd int
 struct Pt field x int field y int end derive show eq
 word tax 3 * 100 / end
-word pairs 0 let s in 3 for i in 2 for j in i 10 * j + s + s! 1 loop-index drop end end s end end
+word pairs 0 let s in 3 for i in 2 for j in i 10 * j + s+! 1 loop-index drop end end s end end
 #px [* | p:Pt] -> [* | n:int]
 word px let p:Pt in p.x@ end end
 #fdn [* | fd:Fd] -> [* | n:Fd]

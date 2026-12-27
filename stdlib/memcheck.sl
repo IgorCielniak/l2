@@ -44,6 +44,7 @@
 
 import stdlib.sl
 import gvars.sl
+import short_circuit.sl
 
 const _MC_GUARD 250
 const _MC_POISON 253
@@ -410,7 +411,7 @@ word _mc_own?
         let i in
             while i 2 + n < do
                 a i + u8@ ':' == a i + 1 + u8@ '_' == and a i + 2 + u8@ '_' == and if 1 ret end
-                i 1 + i!
+                1 i+!
             end
         end
         0
@@ -433,17 +434,17 @@ word _mc_line
                 ch 8 + i 8 * + @ _mc_name
                 let a n in
                     n 0 > if
-                        lead if a n _mc_own? nn if a n na nn streq or end else 0 end if
+                        lead and-if a n _mc_own? nn if a n na nn streq or end end if
                         else
                             0 lead!
                             k 0 == if " by " elif k 1 == if " in " else " <- " end _mc_s
                             a n _mc_s
-                            k 1 + k!
+                            1 k+!
                             a n "main" streq if 7 k! end
                         end
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         "\n" _mc_s
@@ -735,7 +736,7 @@ word _mc_span
             let p in
                 while p hi 1 - 12 shr <= do
                     p r xt call
-                    p 1 + p!
+                    1 p+!
                 end
             end
         end
@@ -915,7 +916,7 @@ word _mc_give
     let r in
         r @ _mc_del
         r _mc_pages_del
-        r 32 + @ 5 == if _mc_c? not else 0 end if
+        r 32 + @ 5 == and-if _mc_c? not end if
             r 16 + @ dup _mc_c_pending @ ! _mc_c_pending!
         else
             r 16 + @ r 24 + @ r 48 + @ call
@@ -934,7 +935,7 @@ end
 #_mc_q_trim [*] -> [*]
 # The oldest blocks given back while the quarantine is over its size.
 word _mc_q_trim
-    while _mc_st 56 + @ 1 > if _mc_st 48 + @ _MC_QBYTES > _mc_st 56 + @ _MC_QMAX > or else 0 end do
+    while _mc_st 56 + @ 1 > and-if _mc_st 48 + @ _MC_QBYTES > _mc_st 56 + @ _MC_QMAX > or end do
         _mc_q_pop _mc_release
     end
 end
@@ -1146,7 +1147,7 @@ word _mc_bytes_of
         a a n 0x7ffff000 min + 1 - let lo hi in
             lo hi _mc_look
             # (the block they begin in, not the one they run into)
-            dup if dup @ lo u> else 0 end if
+            dup and-if dup @ lo u> end if
                 lo over 16 + @ 1 - _mc_look dup if nip else drop end
             end
             dup if
@@ -1247,7 +1248,7 @@ word _mc_text _mc_arg _mc_text_at end
 word _mc_texts
     _mc_arg let p in
         0
-        while dup 0x4000 < if p over 8 * + dup 8 _mc_mapped? if @ else drop 0 end else 0 end do
+        while dup 0x4000 < and-if p over 8 * + dup 8 _mc_mapped? if @ else drop 0 end end do
             p over 8 * + dup 8 512 _mc_bytes_of @ _mc_text_at
             1 +
         end
@@ -1890,7 +1891,7 @@ word _mc_block
             drop _mc_st 184 + @ 0 let r i in
                 while r 0 != i 4096 < and do
                     r _mc_run_mark @ != a r @ >= and a r @ r 8 + @ + < and if r _mc_leave ret end
-                    r 224 + @ r! i 1 + i!
+                    r 224 + @ r! 1 i+!
                 end
             end
             0

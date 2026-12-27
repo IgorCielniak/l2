@@ -226,8 +226,8 @@ word fuzz_big_int
             x y big_cmp a b < if -1 else a b > end != if "big_cmp" die end
             b if
                 x y big_divmod let q r in
-                    q big_to_int drop a b __cut? if drop else a b / != if "div" die end end
-                    r big_to_int drop a b __cut? if drop else a b % != if "mod" die end end
+                    q big_to_int drop a b __cut? if drop elif a b / != if "div" die end
+                    r big_to_int drop a b __cut? if drop elif a b % != if "mod" die end
                     q big_free r big_free
                 end
             end
@@ -512,7 +512,7 @@ word fuzz_maps
             end
             sm sm_len hm hm_len != hm hm_len st iset_len != or if "len differs" die end
             0 let nn in
-                sm sm_first let p in while p do nn 1 + nn! p sm_node_next p! end end
+                sm sm_first let p in while p do 1 nn+! p sm_node_next p! end end
                 nn sm sm_len != if "walk differs" die end
             end
             sm sm_free hm hm_free st iset_free
@@ -533,7 +533,7 @@ word fuzz_strmaps
                             m a i + k i smap_set drop s a i + k sset_add 2drop
                         end
                         t a i + k intern let id in id intern_str a i + k streq not if "intern" die end end
-                        i k 1 + + i!
+                        k 1 + i+!
                     end
                 end
             end
@@ -585,7 +585,7 @@ word fuzz_bitset
         n bitset_new let b in
             k for i in a i + u8@ n % let j in b j bitset_toggle drop end end
             0 b 0 bitset_next let c i in
-                while i 0 >= do c 1 + c! b i 1 + bitset_next i! end
+                while i 0 >= do 1 c+! b i 1 + bitset_next i! end
                 c b bitset_count != if "count" die end
             end
             b bitset_free
@@ -655,7 +655,7 @@ word fuzz_text
                             t p a i 1 + + u8@ 4 % t tb_len p - min a i 2 + + a i + u8@ 3 % n i 2 + - min tb_replace
                         end
                     end
-                    i 3 + i!
+                    3 i+!
                 end
             end
             t tb_line_count for i in t i tb_line str_free end

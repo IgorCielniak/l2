@@ -73,6 +73,7 @@ import quot.sl
 import regex.sl
 import gvars.sl
 import time.sl
+import short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  Pieces
@@ -155,8 +156,8 @@ word __tb_index
                 let p in
                     tb 160 + @ at da_push tb 160 + swap !
                     tb 168 + @ nl da_push tb 168 + swap !
-                    at p 16 + @ + at!
-                    nl p 24 + @ + nl!
+                    p 16 + @ at+!
+                    p 24 + @ nl+!
                 end
             end
         end
@@ -319,7 +320,7 @@ end
 word __tb_crlfs
     let a n in
         0 n for j in
-            j dup a + u8@ 10 == if dup 0 > if a over + 1 - u8@ 13 == else 0 end if swap 1 + swap end end drop
+            j dup a + u8@ 10 == if dup 0 > and-if a over + 1 - u8@ 13 == end if swap 1 + swap end end drop
         end
     end
 end
@@ -337,7 +338,7 @@ word __tb_crlf
             nl != if a n 0 ret end
             n nl - strbuf_new
             n for i in
-                a i + u8@ 13 == i 1 + n < and if a i + 1 + u8@ 10 == else 0 end
+                a i + u8@ 13 == i 1 + n < and and-if a i + 1 + u8@ 10 == end
                 not if a i + u8@ strbuf_append_char end
             end
             strbuf_detach a n str_free 1
@@ -510,11 +511,11 @@ word _tb_slice_to
                                     pl skip - n got - min
                                     let take in
                                         out got + tb p __tb_ptext drop skip + take memcpy 2drop
-                                        got take + got!
+                                        take got+!
                                     end
                                 end
                             end
-                            at pl + at!
+                            pl at+!
                         end
                     end
                 end
@@ -581,7 +582,7 @@ word __tb_lines_to
                         end
                         tb 128 + @ da_len line > if tb 128 + @ ret end
                     end
-                    at p 16 + @ + at!
+                    p 16 + @ at+!
                 end
             end
         end
@@ -594,7 +595,7 @@ end
 word __tb_cut_lines
     let tb pos in
         tb 128 + @ 0 == if ret end
-        while tb 128 + @ da_len 1 > if tb 128 + @ dup da_len 1 - da_get pos > else 0 end do
+        while tb 128 + @ da_len 1 > and-if tb 128 + @ dup da_len 1 - da_get pos > end do
             tb 128 + @ da_pop drop tb 128 + swap !
         end
     end
@@ -978,11 +979,11 @@ word __tb_nodes
                 let cs in
                     cs da_len for j in
                         j cs swap da_get
-                        dup tb 72 + @ == if dup 16 + @ da_len 0 == else 0 end
+                        dup tb 72 + @ == and-if dup 16 + @ da_len 0 == end
                         if drop else all_ swap da_push all_! end
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         all_
@@ -1125,7 +1126,7 @@ word tb_undo_leaves
                         # (in the numbers' order)
                         out_ da_len 3 /
                         let at in
-                            while at 0 > if out_ at 1 - 3 * da_get nd 32 + @ > else 0 end do at 1 - at! end
+                            while at 0 > and-if out_ at 1 - 3 * da_get nd 32 + @ > end do -1 at+! end
                             out_ at 3 * nd 32 + @ da_insert out_!
                             out_ at 3 * 1 + depth da_insert out_!
                             out_ at 3 * 2 + nd 40 + @ da_insert out_!
@@ -1358,7 +1359,7 @@ word tb_find
                                 end
                             end
                         end
-                        at pl + at!
+                        pl at+!
                     end
                 end
             end

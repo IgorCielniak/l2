@@ -1,6 +1,8 @@
 # L2 Floating Point Library (Double Precision)
 
 import stdlib.sl
+import short_circuit.sl
+import is.sl
 
 # Arithmetic
 
@@ -539,7 +541,7 @@ word __f_mul
             i __f_limb@ k * carry +
             &carry over 32 shr !
             i swap 4294967295 band __f_limb!
-            i 1 + i!
+            1 i+!
         end
         carry if __f_n@ carry __f_limb! __f_n@ 1 + __f_n! end
     end
@@ -563,7 +565,7 @@ word __f_shl
                 i __f_limb@ b shl carry bor
                 &carry over 32 shr !
                 i swap 4294967295 band __f_limb!
-                i 1 + i!
+                1 i+!
             end
             carry if __f_n@ carry __f_limb! __f_n@ 1 + __f_n! end
         end
@@ -609,7 +611,7 @@ word __f_shr
             i q + __f_limb@ b shr
             i q + 1 + __f_limb@ 32 b - shl bor 4294967295 band
             __f_limb!
-            i 1 + i!
+            1 i+!
         end
         m __f_n!
     end
@@ -1086,10 +1088,10 @@ word f>str_e
                     __f_begin
                     x p e - p __f_put_scaled
                     __f_state 16 + @ p 1 + > if
-                        e 1 + e! continue
+                        1 e+! continue
                     end
                     __f_state @ u8@ 48 == x 0 f!= and if
-                        e 1 - e! continue
+                        -1 e+! continue
                     end
                     break
                 again
@@ -1151,8 +1153,8 @@ word __f_short_at
             begin
                 x p e - __f_near let d in
                     d 0 < if 0 e -1 ret end
-                    d above >= if e 1 + e! continue end
-                    d 10 * above < if e 1 - e! continue end
+                    d above >= if 1 e+! continue end
+                    d 10 * above < if -1 e+! continue end
                     x 0x7fffffffffffffff band x!
                     d e p - __fp_near let bits in
                         bits 0 < if 0 e -1 ret end
@@ -1309,7 +1311,7 @@ inline word __fp_limb 1 + 8 * + end
 # No zero pieces at the top.
 word __fp_trim
     let b in
-        while b @ 0 > if b b @ 1 - __fp_limb @ 0 == else 0 end do
+        while b @ 0 > and-if b b @ 1 - __fp_limb @ 0 == end do
             b -1 +!
         end
     end
@@ -1334,7 +1336,7 @@ word __fp_mul_add
             b i __fp_limb dup @ m * carry +
             dup 32 shr carry!
             0xffffffff band !
-            i 1 + i!
+            1 i+!
         end
         carry 0 != if
             b b @ __fp_limb carry !
@@ -1356,7 +1358,7 @@ word __fp_shl
                     b i __fp_limb dup @ bits shl carry bor
                     dup 32 shr carry!
                     0xffffffff band !
-                    i 1 + i!
+                    1 i+!
                 end
                 carry 0 != if
                     b b @ __fp_limb carry !
@@ -1370,7 +1372,7 @@ word __fp_shl
                 b @
                 let i in
                     while i 0 > do
-                        i -1 + i!
+                        -1 i+!
                         b i w + __fp_limb b i __fp_limb @ !
                     end
                 end
@@ -1404,7 +1406,7 @@ word __fp_cmp
         a @
         let i in
             while i 0 > do
-                i -1 + i!
+                -1 i+!
                 a i __fp_limb @ b i __fp_limb @
                 2dup < if 2drop -1 ret end
                 > if 1 ret end
@@ -1429,7 +1431,7 @@ word __fp_sub
                 0 borrow!
             end
             a i __fp_limb swap !
-            i 1 + i!
+            1 i+!
         end
         a __fp_trim
     end
@@ -1460,7 +1462,7 @@ word __fp_double
                     q 2 * q!
                     __fp_m __fp_d __fp_cmp 0 >= if
                         __fp_m __fp_d __fp_sub
-                        q 1 + q!
+                        1 q+!
                     end
                     __fp_m 1 __fp_shl
                 end
@@ -1468,7 +1470,7 @@ word __fp_double
                 q 1 54 shl >= if
                     sticky q 1 band or sticky!
                     q 1 shr q!
-                    k -1 + k!
+                    -1 k+!
                 end
                 # below the normal range: fewer bits
                 k 1075 - 0 max
@@ -1486,7 +1488,7 @@ word __fp_double
                 end
                 q 1 shr 1076 k -
                 let m be in
-                    q 1 band sticky m 1 band or and if m 1 + m! end
+                    q 1 band sticky m 1 band or and if 1 m+! end
                     be 2047 >= if
                         inf
                     else
@@ -1582,7 +1584,7 @@ end
 # The double nearest to w * 10^e, or -1 when e is not from -27 to 27.
 word __fp_near
     over 0 == if 2drop 0 ret end
-    dup abs 22 <= if over 53 shr 0 == else 0 end if
+    dup abs 22 <= and-if over 53 shr 0 == end if
         # w and 5^|e| are doubles, so one division or product rounds right;
         # 2^e is added to the exponent
         dup 4503599627370496 * -rot
@@ -1606,15 +1608,15 @@ word __fp_scan
     # at an exponent, whether it has a '-'.)
     let p end_ w e minus nsig point start c in
         p u8@ '-' == if 1 minus! end
-        p u8@ dup '-' == swap '+' == or if p 1 + p! end
+        p u8@ is? ['-' | '+'] if 1 p+! end
         p start!
         while p end_ < do
             p u8@ '0' - c!
-            p 1 + p!
+            1 p+!
             c 10 u< if
                 e point - e!
                 w 10 * c + w!
-                w nsig bor if nsig 1 + nsig! end
+                w nsig bor if 1 nsig+! end
                 nsig 19 > if 0 0 -1 ret end
             elif c '.' '0' - == point 0 == and if
                 1 point!
@@ -1623,11 +1625,11 @@ word __fp_scan
                 p 1 - start - point <= p end_ >= or if 0 0 -1 ret end
                 0 nsig!
                 p u8@ '-' == point!
-                p u8@ dup '-' == swap '+' == or if p 1 + p! end
+                p u8@ is? ['-' | '+'] if 1 p+! end
                 p end_ >= if 0 0 -1 ret end
                 while p end_ < do
                     p u8@ '0' - c!
-                    p 1 + p!
+                    1 p+!
                     c 10 u>= if 0 0 -1 ret end
                     nsig 10 * c + nsig!
                     nsig 100000 >= if 0 0 -1 ret end
@@ -1662,7 +1664,7 @@ word str>float
     0 0
     let p n i minus in
         n 0 == if 0.0 0 ret end
-        p u8@ dup 45 == swap 43 == or if
+        p u8@ is? [45 | 43] if
             p u8@ 45 == minus! 1 i!
         end
         p i + n i -
@@ -1678,25 +1680,25 @@ word str>float
             while i n < do
                 p i + u8@
                 let c in
-                    c 48 >= c 57 <= and if
+                    c is? [48..57] if
                         c 48 -
                         let d in
                             inexp if
                                 ev 100000 < if ev 10 * d + ev! end
-                                edig 1 + edig!
+                                1 edig+!
                             else
-                                ndig 1 + ndig!
+                                1 ndig+!
                                 nsig 800 < if
-                                    nsig 0 > d 0 != or if nsig 1 + nsig! end
+                                    nsig 0 > d 0 != or if 1 nsig+! end
                                     nsig 18 <= if
                                         small 10 * d + small!
                                     else
                                         nsig 19 == if small __fp_load end
                                         __fp_m 10 d __fp_mul_add
                                     end
-                                    point if scale -1 + scale! end
+                                    point if -1 scale+! end
                                 else
-                                    point not if scale 1 + scale! end
+                                    point not if 1 scale+! end
                                     d 0 != if 1 trunc! end
                                 end
                             end
@@ -1707,8 +1709,8 @@ word str>float
                         1 inexp!
                         i 1 + n < if
                             p i + 1 + u8@
-                            dup 45 == over 43 == or if
-                                &eneg swap 45 == ! i 1 + i!
+                            dup is? [45 | 43] if
+                                &eneg swap 45 == ! 1 i+!
                             else
                                 drop
                             end
@@ -1717,13 +1719,13 @@ word str>float
                         0.0 0 ret
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
             ndig 0 == inexp edig 0 == and or if 0.0 0 ret end
             trunc if
                 __fp_m 10 1 __fp_mul_add
-                scale -1 + scale!
-                nsig 1 + nsig!
+                -1 scale+!
+                1 nsig+!
             end
             scale eneg if ev neg else ev end +
             nsig 18 <= if

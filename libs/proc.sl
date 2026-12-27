@@ -81,9 +81,9 @@ word proc_cpus
                     # user nice system idle iowait irq softirq steal (guest: in user)
                     8 for i in
                         line proc_num line! n!
-                        all n 0 max + all!
+                        n 0 max all+!
                         i 3 == if n c.busy! end
-                        i 4 == if n c.iowait! c.busy@ n + c.busy! end
+                        i 4 == if n c.iowait! n c.busy+! end
                     end
                     all c.total!  all c.busy@ - c.busy!
                 end
@@ -119,8 +119,8 @@ word ProcMem.parse
                         ["MemFree:"] => n m.free!
                         ["MemAvailable:"] => n m.available!
                         ["Buffers:"] => n m.buffers!
-                        ["Cached:"] => m.cached@ n + m.cached!
-                        ["SReclaimable:"] => m.cached@ n + m.cached!
+                        ["Cached:"] => n m.cached+!
+                        ["SReclaimable:"] => n m.cached+!
                         ["Shmem:"] => n m.shared!
                         ["SwapTotal:"] => n m.swap_total!
                         ["SwapFree:"] => n m.swap_free!
@@ -255,10 +255,10 @@ word __unescape!
                 s.ptr from + u8@
                 dup '\\' == from 3 + s.len < and if
                     drop 0 3 for i in 8 * s.ptr from + i + 1 + u8@ '0' - 7 band + end
-                    from 3 + from!
+                    3 from+!
                 end
                 let byte in s.ptr to + byte u8! end
-                from 1 + from! to 1 + to!
+                1 from+! 1 to+!
             end
             s.ptr to
         end

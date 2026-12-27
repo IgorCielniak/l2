@@ -49,8 +49,8 @@ word main
         dup intern_len puti cr                # 3004
         0 0 let total_ i in
             while i 3000 < do
-                buf i num_str intern total_ + total_!
-                i 1 + i!
+                buf i num_str intern total_+!
+                1 i+!
             end
             total_ puti cr                      # 4 + 5 + .. + 3003 = 4504500 + 3000*4
         end

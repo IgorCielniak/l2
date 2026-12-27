@@ -35,7 +35,7 @@ word first-dot
             i 0 == if c elif i 1 == if b else a end
             match
                 [Shape.dot] => break
-                [_] => n 1 + n!
+                [_] => 1 n+!
             end
         end
         n

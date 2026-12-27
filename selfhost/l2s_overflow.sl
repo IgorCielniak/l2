@@ -10,6 +10,7 @@
 # code after the program's names the word, the line and the values.  A word
 # marked `wrapping` keeps the words it calls (and the q( ... ) in it).
 
+import short_circuit.sl
 global opt-ov           # --check-overflow
 global ov-in            # the inline word whose body is read in the caller (0: none)
 global ov-n             # the sites made
@@ -68,7 +69,7 @@ word ov-owners
             let c:CallSite in
                 c.name@ c.name_len@
                 let a len in
-                    len 3 > if a len + 3 - 3 "_qb" s= else 0 end if
+                    len 3 > and-if a len + 3 - 3 "_qb" s= end if
                         a len 3 - find-name
                         c.by@ -2 band as Entry
                         let w outer in
@@ -80,7 +81,7 @@ word ov-owners
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -186,8 +187,8 @@ word ov-text
             0
             let i in
                 while i 12 + len <= do
-                    t 8 + i + @ 0xffffffffff band 0x5f564f324c == if t 13 + i + n ov-number i 11 + i! end
-                    i 1 + i!
+                    t 8 + i + @ 0xffffffffff band 0x5f564f324c == if t 13 + i + n ov-number 11 i+! end
+                    1 i+!
                 end
             end
             t
@@ -260,18 +261,18 @@ word ov-apply
                 let p n in
                     n 0 != if opt-lib @ if 1 else reached i + u8@ end else 0 end
                     e.flags@ 16 band 0 == and
-                    if e ov-wraps? not else 0 end if
+                    and-if e ov-wraps? not end if
                         0
                         let j in
                             while j n < do
                                 p j CodeOp.[] dup CodeOp.kind@ 7 == if e j rot ov-op else drop end
-                                j 1 + j!
+                                1 j+!
                             end
                         end
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -306,7 +307,7 @@ word ov-put-report
                 let i in
                     while i len < do
                         a i + u8@ dup '@' == if drop 1 elif dup '$' == if drop 2 end tb-byte
-                        i 1 + i!
+                        1 i+!
                     end
                 end
             end
@@ -325,23 +326,23 @@ word ov-reports
     dup ov-n @ 1 + 0 fill-bytes
     on @ obuf @
     let seen len a in
-        a len + len!
+        a len+!
         while a 6 + len < do
             # (the bytes of L2OV_, read as one)
             a @ 0xffffffffff band 0x5f564f324c == if
-                a 5 + a!
+                5 a+!
                 0
-                while a u8@ dup '0' >= swap '9' <= and do 10 * a u8@ '0' - + a 1 + a! end
+                while a u8@ dup '0' >= swap '9' <= and do 10 * a u8@ '0' - + 1 a+! end
                 dup ov-n @ < if seen + 1 u8! else drop end
             else
-                a 1 + a!
+                1 a+!
             end
         end
         0
         let i in
             while i ov-n @ < do
                 seen i + u8@ if i ov-put-report end
-                i 1 + i!
+                1 i+!
             end
         end
         seen hfree

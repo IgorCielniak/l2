@@ -148,7 +148,7 @@ word ra-kind
             [1] =>
                 2 ra-below if "mov" ra-m ra-r op2 else "mov" ra-r ra-m op2 end
             [2] =>
-                size 8 == if 18 ra-below dup 16 < if ra-imms else 16 == if 4886718345 else -4886718345 end end
+                size 8 == if 18 ra-below dup 16 < if ra-imms elif 16 == if 4886718345 else -4886718345 end
                 else __ra_imm @ end
                 let value in
                     2 ra-below if "mov" ra-m ra-i op2 else "mov" ra-r value int>s op2 end

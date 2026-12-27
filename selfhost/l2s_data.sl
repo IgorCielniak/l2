@@ -19,6 +19,7 @@
 # is written, as it is when a line is none of those read here.
 
 # A run's lines in the output: where they start, the run, whether they stay.
+import short_circuit.sl
 struct DataPiece
     field at int
     field run int
@@ -64,7 +65,7 @@ word data-file
     tok @ file @ File.start@ < tok @ file @ File.end@ >= or if 0 ret end
     cur-def @
     let d:Entry in
-        d 0 == d top-entry @ == or if 1 else d.name@ d.name_len@ "__l2s_top_" starts? end
+        d 0 == d top-entry @ == or or-if d.name@ d.name_len@ "__l2s_top_" starts? end
     end
     if file @ else 0 end
 end
@@ -77,7 +78,7 @@ word data-piece
         let t n in
             t @ 0 == if "compile-time data" grow-table t swap ! end
             # (lines taken back since, a failed eval's or replaced ones)
-            while n @ 0 > if t @ as DataPiece n @ 1 - DataPiece.[] DataPiece.at@ at >= else 0 end do n -1 +! end
+            while n @ 0 > and-if t @ as DataPiece n @ 1 - DataPiece.[] DataPiece.at@ at >= end do n -1 +! end
             n @ if
                 t @ as DataPiece n @ 1 - DataPiece.[]
                 let p:DataPiece in p.run@ data-run @ == p.file@ data-file == and if ret end end
@@ -95,7 +96,7 @@ end
 # A label of the unit.
 word du-label
     let u:DataUnit a n in
-        u.labels@ 1 + u.labels!
+        1 u.labels+!
         # (too short to look for; named twice)
         n 4 < if 1 u.keep! ret end
         du-names @ a n smap_find if as DataUnit DataUnit.keep.addr 1 ! 1 u.keep! ret end drop
@@ -123,7 +124,7 @@ end
 # How many bytes of a label the text starts with.
 word du-token
     0 let a n k in
-        while k n < if dce-cls @ a k + u8@ + u8@ else 0 end do k 1 + k! end
+        while k n < and-if dce-cls @ a k + u8@ + u8@ end do 1 k+! end
         k
     end
 end
@@ -148,9 +149,9 @@ word du-line
             k 0 == if 0 ret end
             a k + n k - trim-blanks
             let r rn in
-                rn 0 > if r u8@ ':' == else 0 end if
+                rn 0 > and-if r u8@ ':' == end if
                     # (.name is a label of the one before it, ..@name is not)
-                    a u8@ '.' == k 1 > if a 1 + u8@ '.' != else 0 end and not if u a k du-label end
+                    a u8@ '.' == k 1 > and-if a 1 + u8@ '.' != end and not if u a k du-label end
                     1 ret
                 end
                 a k "align" s= a k "alignb" s= or if
@@ -167,11 +168,11 @@ word du-line
                             u r j du-label
                             r j + rn j - trim-blanks rn! r!
                             # (its type: `:weak`)
-                            rn 0 > if r u8@ ':' == else 0 end if
+                            rn 0 > and-if r u8@ ':' == end if
                                 r 1 + rn 1 - trim-blanks rn! r!
                                 r rn du-token j! r j + rn j - trim-blanks rn! r!
                             end
-                            rn 0 > if r u8@ ',' == else 0 end if r 1 + rn 1 - trim-blanks rn! r! end
+                            rn 0 > and-if r u8@ ',' == end if r 1 + rn 1 - trim-blanks rn! r! end
                         end
                     end
                     1 ret
@@ -198,14 +199,14 @@ word du-lines
                     # (a line that goes on from the one before it)
                     more not if
                         p k trim-blanks let a n in
-                            n 0 > if a u8@ ';' != else 0 end if
+                            n 0 > and-if a u8@ ';' != end if
                                 u a n first du-line not if 0 ret end
                                 0 first!
                             end
                         end
                     end
-                    k 0 > if p k + 1 - u8@ '\\' == else 0 end more!
-                    p k + 1 + p!
+                    k 0 > and-if p k + 1 - u8@ '\\' == end more!
+                    k 1 + p+!
                 end
             end
         end
@@ -220,7 +221,7 @@ word du-buffer
         dp-n b 8 * + @ dp-tab b 8 * + @ as DataPiece
         let n t:DataPiece in
             # (text before the first piece, or none known: as it was)
-            len 0 > if n 0 == if 1 else t.at@ 0 > end else 0 end if 0 ret end
+            len 0 > and-if n 0 == or-if t.at@ 0 > end end if 0 ret end
             0 let i in
                 while i n < do
                     t i DataPiece.[]
@@ -243,7 +244,7 @@ word du-buffer
                             end
                         end
                     end
-                    i 1 + i!
+                    1 i+!
                 end
             end
             1
@@ -275,13 +276,13 @@ word data-units
     end
     ct-data ct-data-n @ 0 du-buffer
     # (a bss that replaced the runtime's is kept as it is)
-    if bss-set @ if 1 else ct-bss ct-bss-n @ 1 du-buffer end else 0 end
+    and-if bss-set @ or-if ct-bss ct-bss-n @ 1 du-buffer end end
     not if data-free ret end
     du-left du-n @ ! du-old 0 !
     0 let i in
         while i du-n @ < do
             du-tab @ as DataUnit i DataUnit.[] dup DataUnit.keep@ if data-keep else drop end
-            i 1 + i!
+            1 i+!
         end
     end
     du-map-new
@@ -464,7 +465,7 @@ word data-plain
                     a n at 1 dce-cls @ du-map @ data-name-at
                     let s k in
                         k 0 == if break end
-                        s 5 >= if a s + 5 - 5 "[rel " s= else 0 end not if
+                        s 5 >= and-if a s + 5 - 5 "[rel " s= end not if
                             du-names @ a s + k smap_find if as DataUnit DataUnit.kept@ not if ret end else drop end
                             # (label.part)
                             a s + k '.' data-has? if ret end
@@ -494,7 +495,7 @@ word data-code-scan
             i n >= if ret end
             a i + n i - du-token let k in
                 k if a i + k 0 data-scan end
-                i k + i!
+                k i+!
             end
         again
     end
@@ -515,7 +516,7 @@ word data-scan
                     drop
                     # (label.part)
                     1 let d in
-                        while d k < if a s + d + u8@ '.' != d 1 == or else 0 end do d 1 + d! end
+                        while d k < and-if a s + d + u8@ '.' != d 1 == or end do 1 d+! end
                         d k < if du-names @ a s + d smap_find if data-keep else drop end end
                     end
                 end
@@ -546,7 +547,7 @@ word put-data
                         end
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         # (what was added since)

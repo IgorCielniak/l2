@@ -42,8 +42,8 @@ word percentiles
             let one:Histogram in
                 1 i 8 / shl rand 1 i 8 / shl 1 - band + let x in
                     one x histogram_observe
-                    one 50.0 histogram_percentile x i 40 < if == else near? end not if bad 1 + bad! x puti cr end
-                    one histogram_sum x != if bad 1 + bad! end
+                    one 50.0 histogram_percentile x i 40 < if == else near? end not if 1 bad+! x puti cr end
+                    one histogram_sum x != if 1 bad+! end
                 end
             end
         end
@@ -52,7 +52,7 @@ word percentiles
     # many: the percentiles of the sorted numbers
     "all" "" METRIC_NS histogram_new 10000 8 * halloc 0 let h:Histogram a sum in
         10000 for i in
-            1 rand 36 u% shl rand 1000 u% * 1000 / let x in a i x cell! h x histogram_observe sum x + sum! end
+            1 rand 36 u% shl rand 1000 u% * 1000 / let x in a i x cell! h x histogram_observe x sum+! end
         end
         a 10000 sort
         1000 for i in

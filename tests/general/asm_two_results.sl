@@ -79,7 +79,7 @@ word steps
     0 let n count in
         while n 1 != do
             n half? if n! else drop n 3 * 1 + n! end
-            count 1 + count!
+            1 count+!
         end
         count
     end

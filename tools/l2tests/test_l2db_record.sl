@@ -142,7 +142,7 @@ word by-instructions
         256 strbuf_new words breaks
         words 3 + 60
         let sb base n in
-            4 rnd for sb "continue\n" strbuf_append sb! base 1 + base! end
+            4 rnd for sb "continue\n" strbuf_append sb! 1 base+! end
             sb n for "regs\nstack\nrstack\nstepi\n" strbuf_append end
             n for "rstepi\nregs\nstack\nrstack\n" strbuf_append end
             n for "stepi\nregs\nstack\nrstack\n" strbuf_append end

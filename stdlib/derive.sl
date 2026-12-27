@@ -76,7 +76,7 @@ word _derive_show_bits
                     1 some! v b bxor v!
                 end
             end
-            i 1 + i!
+            1 i+!
         again
         v some 0 == or if
             some if sb "|" strbuf_append drop end

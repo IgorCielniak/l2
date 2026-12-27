@@ -783,8 +783,8 @@ word uleb_decode
             a i + u8@
             shift 63 > if drop 0 0 ret end
             dup 127 band shift shl v bor v!
-            shift 7 + shift!
-            i 1 + i!
+            7 shift+!
+            1 i+!
             128 band 0 == if v i ret end
         end
         0 0
@@ -802,8 +802,8 @@ word sleb_decode
             a i + u8@
             shift 63 > if drop 0 0 ret end
             dup 127 band shift shl v bor v!
-            shift 7 + shift!
-            i 1 + i!
+            7 shift+!
+            1 i+!
             dup 128 band 0 == if
                 64 band shift 64 < and if v -1 shift shl bor v! end
                 v i ret

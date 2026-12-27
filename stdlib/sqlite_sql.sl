@@ -20,6 +20,8 @@ import dyn_arr.sl
 import arena.sl
 import enum.sl
 import except.sl
+import short_circuit.sl
+import is.sl
 
 # ---------------------------------------------------------------------------
 #  Values
@@ -72,7 +74,7 @@ end
 # ---------------------------------------------------------------------------
 
 #__sq_blank? [* | c:byte] -> [* | flag:flag]
-word __sq_blank? let c in c ' ' == c 9 >= c 13 <= and or end end
+word __sq_blank? let c in c is? [' ' | 9..13] end end
 
 #_sq_number_text [* | s:str] -> [*, n:int, real:flag | all:flag]
 # How many bytes of s, from its first, are a number as SQLite reads one
@@ -81,27 +83,27 @@ word __sq_blank? let c in c ' ' == c 9 >= c 13 <= and or end end
 word _sq_number_text
     let s:str in
         0 0 0 0 let i digits real end_ in
-            while i s.len < if s.ptr i + u8@ __sq_blank? else 0 end do i 1 + i! end
-            i s.len < if s.ptr i + u8@ dup '-' == swap '+' == or else 0 end if i 1 + i! end
-            while i s.len < if s.ptr i + u8@ '0' - 10 u< else 0 end do i 1 + i!  digits 1 + digits! end
-            i s.len < if s.ptr i + u8@ '.' == else 0 end if
-                i 1 + i!  1 real!
-                while i s.len < if s.ptr i + u8@ '0' - 10 u< else 0 end do i 1 + i!  digits 1 + digits! end
+            while i s.len < and-if s.ptr i + u8@ __sq_blank? end do 1 i+! end
+            i s.len < and-if s.ptr i + u8@ is? ['-' | '+'] end if 1 i+! end
+            while i s.len < and-if s.ptr i + u8@ '0' - 10 u< end do 1 i+!  1 digits+! end
+            i s.len < and-if s.ptr i + u8@ '.' == end if
+                1 i+!  1 real!
+                while i s.len < and-if s.ptr i + u8@ '0' - 10 u< end do 1 i+!  1 digits+! end
             end
             digits 0 == if 0 0 0 ret end
             i end_!
             # an exponent counts with a digit only
-            i s.len < if s.ptr i + u8@ 32 bor 'e' == else 0 end if
+            i s.len < and-if s.ptr i + u8@ 32 bor 'e' == end if
                 i 1 + let j in
-                    j s.len < if s.ptr j + u8@ dup '-' == swap '+' == or else 0 end if j 1 + j! end
-                    j s.len < if s.ptr j + u8@ '0' - 10 u< else 0 end if
-                        while j s.len < if s.ptr j + u8@ '0' - 10 u< else 0 end do j 1 + j! end
+                    j s.len < and-if s.ptr j + u8@ is? ['-' | '+'] end if 1 j+! end
+                    j s.len < and-if s.ptr j + u8@ '0' - 10 u< end if
+                        while j s.len < and-if s.ptr j + u8@ '0' - 10 u< end do 1 j+! end
                         j end_!  1 real!
                     end
                 end
             end
             end_ i!
-            while i s.len < if s.ptr i + u8@ __sq_blank? else 0 end do i 1 + i! end
+            while i s.len < and-if s.ptr i + u8@ __sq_blank? end do 1 i+! end
             end_ real i s.len ==
         end
     end
@@ -113,15 +115,15 @@ end
 word _sq_text_int
     let s:str in
         0 0 0 1 let i minus n fits in
-            while i s.len < if s.ptr i + u8@ __sq_blank? else 0 end do i 1 + i! end
-            i s.len < if s.ptr i + u8@ dup '-' == minus! dup '-' == swap '+' == or else 0 end if i 1 + i! end
+            while i s.len < and-if s.ptr i + u8@ __sq_blank? end do 1 i+! end
+            i s.len < and-if s.ptr i + u8@ dup '-' == minus! is? ['-' | '+'] end if 1 i+! end
             # (counted downwards: the least integer has no positive)
-            while i s.len < if s.ptr i + u8@ '0' - 10 u< else 0 end do
+            while i s.len < and-if s.ptr i + u8@ '0' - 10 u< end do
                 s.ptr i + u8@ '0' - let d in
                     n -922337203685477580 < n -922337203685477580 == d 8 > and or if 0 fits! end
                     n 10 * d - n!
                 end
-                i 1 + i!
+                1 i+!
             end
             minus not n 0x8000000000000000 == and if 0 fits! end
             fits not if minus if 0x8000000000000000 else 0x7fffffffffffffff end 0
@@ -137,7 +139,7 @@ word _sq_text_real
     let s:str in
         s _sq_number_text 2drop let n in
             0 let i in
-                while i n < if s.ptr i + u8@ dup __sq_blank? swap '+' == or else 0 end do i 1 + i! end
+                while i n < and-if s.ptr i + u8@ dup __sq_blank? swap '+' == or end do 1 i+! end
                 i n == if 0.0 as float ret end
                 s.ptr i + n i - str>float drop as float
             end
@@ -164,7 +166,7 @@ word __sq_tie?
             s.len for i in
                 s.ptr i + u8@ let b in
                     b 'e' == if break end
-                    b '0' - 10 u< if n b '0' != or if n 1 + n! b last! end end
+                    b '0' - 10 u< if n b '0' != or if 1 n+! b last! end end
                 end
             end
             n 16 == last '5' == and
@@ -196,7 +198,7 @@ end
 word _sq_apply
     let v:SqValue aff:SqAffinity sb in
         v.kind@ let k:SqKind in
-            k SqKind.null == k SqKind.blob == or aff SqAffinity.blob == or if ret end
+            k is? [SqKind.null | SqKind.blob] aff SqAffinity.blob == or if ret end
             aff SqAffinity.text == if
                 k SqKind.text == if ret end
                 sb 40 strbuf_reserve drop
@@ -380,7 +382,7 @@ word __sq_zero swap _SqBuild.arena@ swap arena_zalloc end
 # A name without its quotes ("a""b", `a`, [a], 'a'), in the arena.
 word _sq_name
     let arena s:str in
-        s.len 2 >= if s.ptr u8@ dup '"' == over '`' == or over '\'' == or swap '[' == or else 0 end not if
+        s.len 2 >= and-if s.ptr u8@ is? ['"' | '`' | '\'' | '['] end not if
             arena s arena_strdup ret
         end
         s.ptr u8@ dup '[' == if drop ']' end
@@ -388,9 +390,9 @@ word _sq_name
             1 let i in
                 while i s.len 1 - < do
                     s.ptr i + u8@ let byte in
-                        to n + byte u8!  n 1 + n!
+                        to n + byte u8!  1 n+!
                         # (a doubled quote stands for one)
-                        i 1 + i!  byte q == if i 1 + i! end
+                        1 i+!  byte q == if 1 i+! end
                     end
                 end
             end
@@ -489,9 +491,9 @@ word _sq_flag
         b.table@ b.column@ let t:SqTable c:SqColumn in
             what match
                 [_SqFlag.not_null] => 1 c.not_null!
-                [_SqFlag.check] => t.checks@ 1 + t.checks!
-                [_SqFlag.foreign] => t.foreign@ 1 + t.foreign!
-                [_SqFlag.conflict] => t.conflicts@ 1 + t.conflicts!
+                [_SqFlag.check] => 1 t.checks+!
+                [_SqFlag.foreign] => 1 t.foreign+!
+                [_SqFlag.conflict] => 1 t.conflicts+!
                 [_SqFlag.auto] => 1 t.auto!
                 [_SqFlag.keyed] => 1 t.keyed!
                 [_SqFlag.strict] => 1 t.strict!
@@ -531,13 +533,13 @@ end
 #__sq_byte? [*, p:ptr, n:int, i:int | c:byte] -> [* | flag:flag]
 # Whether byte i of the n is this one.
 word __sq_byte?
-    let p n i c in i n < if p i + u8@ c == else 0 end end
+    let p n i c in i n < and-if p i + u8@ c == end end
 end
 
 #__sq_from? [*, p:ptr, n:int, i:int | c:byte] -> [* | flag:flag]
 # Whether byte i of the n is one of the ten from c on.
 word __sq_from?
-    let p n i c in i n < if p i + u8@ c - 10 u< else 0 end end
+    let p n i c in i n < and-if p i + u8@ c - 10 u< end end
 end
 
 #__sq_next [* | b:_SqBuild] -> [*]
@@ -549,9 +551,9 @@ word __sq_next
             begin
                 i n < not if break end
                 p i + u8@ let c in
-                    c __sq_blank? if i 1 + i!
+                    c __sq_blank? if 1 i+!
                     elif c '-' == p n i 1 + '-' __sq_byte? and if
-                        while i n < if p i + u8@ '\n' != else 0 end do i 1 + i! end
+                        while i n < and-if p i + u8@ '\n' != end do 1 i+! end
                     elif c '/' == p n i 1 + '*' __sq_byte? and if
                         p i + 2 + n i - 2 - "*/" index_of let k in k 0 < if n else i k + 4 + end i! end
                     else break end
@@ -560,26 +562,27 @@ word __sq_next
             i b.start!
             i n < not if _SqWord.none b.kind!  p n + 0 b.word!  n b.at! ret end
             p i + u8@ i 1 + let c j in
-                c 32 bor 'x' == p n j '\'' __sq_byte? and if '\'' c!  j 1 + j!  _SqWord.literal
-                elif c '\'' == c '"' == or c '`' == or c '[' == or if _SqWord.quoted
+                c 32 bor 'x' == p n j '\'' __sq_byte? and if '\'' c!  1 j+!  _SqWord.literal
+                elif c is? ['\'' | '"' | '`' | '['] if _SqWord.quoted
                 elif c '0' - 10 u< p n j '0' __sq_from? c '.' == and or if _SqWord.literal
                 elif c __sq_word_byte? if _SqWord.ident
                 else _SqWord.sign end
                 b.kind!
                 b.kind@ match
-                    [_SqWord.ident] => while j n < if p j + u8@ __sq_word_byte? else 0 end do j 1 + j! end
+                    [_SqWord.ident] => while j n < and-if p j + u8@ __sq_word_byte? end do 1 j+! end
                     [_SqWord.sign] => 0 drop
                     [_] =>
                         c '0' - 10 u< c '.' == or if
-                            while j n < if p j + u8@ dup '.' == swap __sq_word_byte? or p j + u8@ dup '-' == swap '+' == or p j + 1 - u8@ 32 bor 'e' == and or else 0 end do j 1 + j! end
+                            while j n < and-if p j + u8@ dup '.' == swap __sq_word_byte? or p j + u8@ is? ['-' |
+                                '+'] p j + 1 - u8@ 32 bor 'e' == and or end do 1 j+! end
                         else
                             c '[' == if ']' c! end
                             begin
                                 j n < not if break end
-                                j 1 + j!
+                                1 j+!
                                 p j + 1 - u8@ c == if
                                     # (a doubled quote stands for one)
-                                    c ']' != p n j c __sq_byte? and if j 1 + j! else break end
+                                    c ']' != p n j c __sq_byte? and if 1 j+! else break end
                                 end
                             again
                         end
@@ -594,14 +597,14 @@ end
 # Whether the next word is this one, in either case.
 word __sq_is
     let b:_SqBuild s:str in
-        b.word@ nip s.len == if b.word@ s streq_ci b.kind@ _SqWord.quoted != and else 0 end
+        b.word@ nip s.len == and-if b.word@ s streq_ci b.kind@ _SqWord.quoted != and end
     end
 end
 
 #__sq_take [*, b:_SqBuild | s:str] -> [* | flag:flag]
 # Takes the next word if it is this one.
 word __sq_take
-    let b:_SqBuild s:str in b s __sq_is if b __sq_next 1 else 0 end end
+    let b:_SqBuild s:str in b s __sq_is and-if b __sq_next 1 end end
 end
 
 #__sq_expected [*, b:_SqBuild | what:str] -> [*]
@@ -636,8 +639,8 @@ word __sq_group
         b "(" __sq_is not if b "(" __sq_expected end
         begin
             b.kind@ _SqWord.none == if b ")" __sq_expected end
-            b "(" __sq_is if deep 1 + deep! end
-            b ")" __sq_is if deep 1 - deep! end
+            b "(" __sq_is if 1 deep+! end
+            b ")" __sq_is if -1 deep+! end
             b __sq_next
             deep 0 == if ret end
         again
@@ -682,7 +685,7 @@ word __sq_names
             b.arena@ n 1 + 16 * arena_alloc let more in
                 n if more names n 16 * memcpy 2drop end
                 b.arena@ b __sq_need_name _sq_name more n 16 * + let a:str at_ in at_ a.ptr ! at_ 8 + a.len ! end
-                more names!  n 1 + n!
+                more names!  1 n+!
             end
             b "," __sq_take not if break end
         again
@@ -779,7 +782,7 @@ word __sq_column
     let b:_SqBuild in
         b b __sq_need_name _sq_column_start
         b.start@ let from in
-            while b.kind@ _SqWord.ident == b.kind@ _SqWord.quoted == or if b __sq_reserved? not else 0 end do b __sq_next end
+            while b.kind@ _SqWord.ident == b.kind@ _SqWord.quoted == or and-if b __sq_reserved? not end do b __sq_next end
             b "(" __sq_is b.start@ from > and if b __sq_group end
             b.start@ from > if b b from __sq_since _sq_column_type end
         end
@@ -918,7 +921,7 @@ word __sq_constant
                 s.ptr s.len 1 - + u8@ ')' == not if 0 ret end
                 b s.ptr 1 + s.len 2 - v __sq_constant ret
             end
-            ch '-' == ch '+' == or if
+            ch is? ['-' | '+'] if
                 b s.ptr 1 + s.len 1 - v __sq_constant not if 0 ret end
                 v.kind@ SqKind.text >= if 0 ret end
                 ch '-' == if
@@ -931,7 +934,7 @@ word __sq_constant
                 end
                 1 ret
             end
-            ch 'x' == ch 'X' == or if s.len 3 >= if s.ptr 1 + u8@ '\'' == else 0 end else 0 end if
+            ch is? ['x' | 'X'] and-if s.len 3 >= and-if s.ptr 1 + u8@ '\'' == end end if
                 s.len 3 - 2 / let n in
                     s.len 3 - 1 band if 0 ret end
                     b.arena@ n arena_alloc let to in
@@ -946,14 +949,14 @@ word __sq_constant
                 end
                 1 ret
             end
-            ch '\'' == ch '"' == or ch '`' == or ch '[' == or if
+            ch is? ['\'' | '"' | '`' | '['] if
                 # (one text, not two with something between)
                 s.ptr s.len 1 - + u8@ ch '[' == if ']' else ch end == not if 0 ret end
                 ch '[' == not if s.ptr 1 + s.len 2 - ch count_byte 1 band if 0 ret end end
                 b.arena@ s _sq_name v.n! v.v!  SqKind.text v.kind! 1 ret
             end
             ch '0' - 10 u< ch '.' == or if
-                s.len 2 > if s.ptr 1 + u8@ 32 bor 'x' == else 0 end if
+                s.len 2 > and-if s.ptr 1 + u8@ 32 bor 'x' == end if
                     s.ptr 2 + s.len 2 - parse_hex not if drop 0 ret end v.v! SqKind.int v.kind! 1 ret
                 end
                 s _sq_number_text let n real all in
@@ -1050,14 +1053,14 @@ word __sq_slots
             t.key@ let key:SqIndex in
                 key.count@ for i in
                     t key i sq_key_at SqKey.column@ sq_column_at let c:SqColumn in
-                        c.slot@ 0 < if at c.slot! at 1 + at! end
+                        c.slot@ 0 < if at c.slot! 1 at+! end
                     end
                 end
             end
         end
         t sq_column_count for i in
             t i sq_column_at let c:SqColumn in
-                c.slot@ 0 < c.computed@ SqComputed.virtual != and if at c.slot! at 1 + at! end
+                c.slot@ 0 < c.computed@ SqComputed.virtual != and if at c.slot! 1 at+! end
             end
         end
         at t.width!
@@ -1076,7 +1079,7 @@ word __sq_keys_done
                             t ix format __sq_resolve
                             ix.computed@ if "a key names a column that the table does not have" t.problem! end
                             ix.primary@ ix.count@ 1 == and if ix 0 sq_key_at SqKey.column@ else -1 end let c in
-                                c 0 >= if t c sq_column_at SqColumn.type@ "integer" streq_ci else 0 end if
+                                c 0 >= and-if t c sq_column_at SqColumn.type@ "integer" streq_ci end if
                                     t.keyed@ if ix last!
                                     elif b.primary_desc@ not if
                                         c t.rowid!  t c sq_column_at 1 SqColumn.primary!  ix.keys@ da_free 0 ix!
@@ -1086,7 +1089,7 @@ word __sq_keys_done
                             ix 0 != ix last != and if
                                 # (the same key twice is one index)
                                 kept da_len for j in
-                                    ix if kept j da_get as SqIndex ix __sq_same_key? else 0 end if
+                                    ix and-if kept j da_get as SqIndex ix __sq_same_key? end if
                                         ix.primary@ if kept j da_get as SqIndex 1 SqIndex.primary! end
                                         ix.keys@ da_free 0 ix!
                                     end
@@ -1144,7 +1147,7 @@ word _sq_table_done
         b.table@ let t:SqTable in
             t sq_column_count for i in
                 t i sq_column_at let c:SqColumn in
-                    t.strict@ if c.type@ "any" streq_ci else 0 end if SqAffinity.blob else c.type@ sq_affinity end c.affinity!
+                    t.strict@ and-if c.type@ "any" streq_ci end if SqAffinity.blob else c.type@ sq_affinity end c.affinity!
                     c.has_default@ if
                         c.default.addr as SqValue let v:SqValue in
                             b c.default_sql@ v __sq_constant c.default_known!

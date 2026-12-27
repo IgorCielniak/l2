@@ -16,7 +16,7 @@ word frames
     let n in
         0 n for k in
             n k + 3 * k 2 + let a b in
-                a b let p q in p q + p! p q + end +
+                a b let p q in q p+! p q + end +
             end
         end
     end

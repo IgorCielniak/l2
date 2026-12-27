@@ -42,6 +42,8 @@ import process.sl
 import time.sl
 import ./l2source.sl
 import ./l2fmt.sl
+import short_circuit.sl
+import is.sl
 
 struct Reducer
     field path str          # the program's file, an absolute path
@@ -85,7 +87,7 @@ global __piece          # the token's first piece (one more: the number of piece
 word __add_piece
     let a b in
         __from @ a da_push __from! __to @ b da_push __to! __alive @ 1 da_push __alive!
-        __put @ 0 da_push 0 da_push __put! __np @ 1 + __np!
+        __put @ 0 da_push 0 da_push __put! 1 __np+!
     end
 end
 
@@ -103,10 +105,10 @@ word __pieces
                     # (its lines)
                     a let s in
                         begin
-                            while s b < if __base @ s + u8@ 32 <= else 0 end do s 1 + s! end
+                            while s b < and-if __base @ s + u8@ 32 <= end do 1 s+! end
                             s b >= if break end
                             s let e in
-                                while e b < if __base @ e + u8@ '\n' != else 0 end do e 1 + e! end
+                                while e b < and-if __base @ e + u8@ '\n' != end do 1 e+! end
                                 s e __add_piece e s!
                             end
                         again
@@ -122,9 +124,9 @@ end
 # How many spaces the line of the offset begins with.
 word __line_indent
     let at in
-        while at 0 > if __base @ at + 1 - u8@ '\n' != else 0 end do at 1 - at! end
+        while at 0 > and-if __base @ at + 1 - u8@ '\n' != end do -1 at+! end
         at let e in
-            while e __base_n @ < if __base @ e + u8@ ' ' == else 0 end do e 1 + e! end
+            while e __base_n @ < and-if __base @ e + u8@ ' ' == end do 1 e+! end
             e at -
         end
     end
@@ -296,15 +298,15 @@ word __weight
                         [LK_PUNCT] => 2
                         [LK_STRING | LK_QUOTE | LK_ASM] => n 2 > if 10 n 8 / + else 4 end
                         [_] =>
-                            a n "drop" streq a n "0" streq or a n "1" streq or if 2
-                            elif a n parse_int if abs 1000 min num + num! 6
+                            a n is? ["drop" | "0" | "1"] if 2
+                            elif a n parse_int if abs 1000 min num+! 6
                             else
                                 drop
                                 a n "import" streq t i 3 ll_tok 0 == and i 1 + t ll_ntoks < and if
                                     s t i 1 + ll_text __import_weight 10 +
                                 else 10 end
                             end
-                    end w + w!
+                    end w+!
                 end
             end
             t da_free num __w_num! w
@@ -345,7 +347,7 @@ word __key sha256 end
 word __over?
     __r @ let r:Reducer in
         r.stop@ if 1 ret end
-        r.until@ if monotonic_ns r.until@ > else 0 end
+        r.until@ and-if monotonic_ns r.until@ > end
     end
 end
 
@@ -356,7 +358,7 @@ word __start
         __Try.size halloc let t:__Try in
             i t.at! s t.text! -1 t.holds!
             __r @ let r:Reducer in
-                r.runs@ 1 + r.runs!
+                1 r.runs+!
                 fork let pid in
                     pid 0 == if
                         0 0 syscall.setpgid ignore
@@ -422,7 +424,7 @@ word __try_all
         0 __gone!
         begin
             # (as many as may run)
-            while k n < if __tries @ da_len __r @ Reducer.jobs@ < __over? not and else 0 end do
+            while k n < and-if __tries @ da_len __r @ Reducer.jobs@ < __over? not and end do
                 __alive @ da_clone __put @ da_clone let alive put in
                     __changes @ k da_get alive put __apply if
                         alive put __render let s:str in
@@ -431,7 +433,7 @@ word __try_all
                                 32 halloc let key in
                                     s key __key
                                     __seen @ key 32 smap_contains? key hfree if
-                                        __r @ let r:Reducer in r.known@ 1 + r.known! end s str_free
+                                        __r @ let r:Reducer in 1 r.known+! end s str_free
                                     else k s __start end
                                 end
                             end
@@ -439,7 +441,7 @@ word __try_all
                     end
                     alive da_free put da_free
                 end
-                k 1 + k!
+                1 k+!
             end
             __tries @ da_len 0 == __over? or if break end
             __look
@@ -666,7 +668,7 @@ word __token_effect
             end
             a n _ll_number? if d 0 1 __cells ret end
             a n __name_find dup if d 0 rot __cells ret end drop
-            a n "ret" streq a n "break" streq or a n "continue" streq or if 1 d.leaves! d 0 0 __cells ret end
+            a n is? ["ret" | "break" | "continue"] if 1 d.leaves! d 0 0 __cells ret end
             a u8@ '&' == n 1 > and if d 0 1 __cells ret end
             a n + 1 - u8@ '!' == if
                 a n 1 - __name_find dup if d swap dup 0 swap - __cells ret end drop
@@ -713,7 +715,7 @@ word __add
         w.nodes@ d da_push w.nodes!
         d.known@ not if 0 w.known! end
         w.leaves@ if ret end
-        w.dip@ d.dip@ w.net@ - max w.dip! w.net@ d.net@ + w.net!
+        w.dip@ d.dip@ w.net@ - max w.dip! d.net@ w.net+!
         d.leaves@ if 1 w.leaves! end
     end
 end
@@ -746,8 +748,8 @@ end
 word __run
     let level in
         level __run_new let w:__Run in
-            while __at @ __end @ < if __divides? not else 0 end do
-                0 __at @ _ll_tok_kind LK_COMMENT == if __at @ 1 + __at!
+            while __at @ __end @ < and-if __divides? not end do
+                0 __at @ _ll_tok_kind LK_COMMENT == if 1 __at+!
                 else w level __node __add end
             end
             __at @ w.to!
@@ -760,7 +762,7 @@ end
 # Goes over the token when it is that word.
 word __take
     let s:str in
-        __at @ __end @ < if __at @ s __word? else 0 end dup if __at @ 1 + __at! end
+        __at @ __end @ < and-if __at @ s __word? end dup if 1 __at+! end
     end
 end
 
@@ -815,7 +817,7 @@ word __names_header
                     end
                 end
             end
-            __at @ 1 + __at!
+            1 __at+!
         end
         cells
     end
@@ -853,7 +855,7 @@ word __node_match
         1 let cells in
             begin
                 __at @ __end @ >= if break end
-                0 __at @ _ll_tok_kind LK_COMMENT == if __at @ 1 + __at! continue end
+                0 __at @ _ll_tok_kind LK_COMMENT == if 1 __at+! continue end
                 0 __at @ __end @ _ll_clause_end let e in
                     e 0 < if break end
                     __at @ __names @ da_len let start up in
@@ -881,19 +883,19 @@ word __node
         __Node.size __new let d:__Node in
             d __Node.size 0 memset
             __at @ d.from! -1 d.def!
-            __at @ __tk __at @ 1 + __at! __names @ da_len let a n up in
+            __at @ __tk 1 __at+! __names @ da_len let a n up in
                 0 d.from@ _ll_tok_kind LK_WORD != if
-                    a n "[" streq a n "{" streq or a n "(" streq or if
+                    a n is? ["[" | "{" | "("] if
                         NK_GROUP d.kind! __new_da d.runs! d level __run_in drop
-                        __at @ __end @ < if __at @ 1 + __at! end
+                        __at @ __end @ < if 1 __at+! end
                         d 0 1 __cells
                         a n "(" streq if 0 d.known! end
                     else d __token_effect end
                 elif a n "q" streq __at @ "(" __word? and if
-                    __at @ 1 + __at! NK_GROUP d.kind! __new_da d.runs!
+                    1 __at+! NK_GROUP d.kind! __new_da d.runs!
                     # (q( a b | ... ): the copies)
                     d level __run_in drop
-                    __at @ __end @ < if __at @ 1 + __at! end
+                    __at @ __end @ < if 1 __at+! end
                     d 0 1 __cells
                 elif a n "if" streq if
                     NK_IF d.kind! __new_da d.runs! d level __node_if "end" __take drop
@@ -926,13 +928,13 @@ word __node
                 elif "for range foreach da_foreach strlist_foreach foreach_gen" a n _ll_word_in? if
                     NK_FOR d.kind! __new_da d.runs!
                     __at @ 1 + __end @ < if
-                        __at @ 1 + "in" __word? if __at @ __tk 1 __name_push __at @ 2 + __at! end
+                        __at @ 1 + "in" __word? if __at @ __tk 1 __name_push 2 __at+! end
                     end
                     d level __run_in let b:__Run in
                         "end" __take drop
                         d a n "range" streq if 2 else 1 end 0 __sum
                         # (what the loop gives its body is not known here)
-                        a n "for" streq a n "range" streq or if 1 else 0 end d.known@ and d.known!
+                        a n is? ["for" | "range"] if 1 else 0 end d.known@ and d.known!
                     end
                 elif "arena-scope task-group task-group-ms and-if or-if" a n _ll_word_in? if
                     NK_SCOPE d.kind! __new_da d.runs!
@@ -940,11 +942,11 @@ word __node
                         "end" __take drop
                         "task-group-ms and-if or-if" a n _ll_word_in? let k in
                             d k b.net@ __sum
-                            a n "and-if" streq a n "or-if" streq or if 0 d.net! end
+                            a n is? ["and-if" | "or-if"] if 0 d.net! end
                         end
                     end
                 elif a n "as" streq if
-                    __at @ 1 + __at! d 0 0 __cells
+                    1 __at+! d 0 0 __cells
                 elif a n "?fail" streq if
                     __at @ 1 + __end @ min __at! d 1 0 __cells
                 else d __token_effect end
@@ -986,7 +988,7 @@ word __blocks
                         begin
                             __at @ __end @ >= if break end
                             # (a word that ends no block here)
-                            __at @ 1 + __at!
+                            1 __at+!
                             0 __run drop
                         again
                     end
@@ -1023,7 +1025,7 @@ word __p_comments
         0 _ll_ftoks ll_ntoks 16 da_new let n c in
             n for i in
                 0 i _ll_tok_kind LK_COMMENT == if
-                    all if 1 else i __tk "] -> [" contains? not end if
+                    all or-if i __tk "] -> [" contains? not end if
                         c i i 1 + "" __edit c!
                         all if i i 1 + __cut end
                     end
@@ -1049,7 +1051,7 @@ end
 word __starts?
     let i in
         __file @ _ll_ftoks let t in
-            i 0 > if t i 1 - 2 ll_tok t i 2 ll_tok == else 0 end if 0 ret end
+            i 0 > and-if t i 1 - 2 ll_tok t i 2 ll_tok == end if 0 ret end
             __file @ i _ll_tok_kind LK_WORD != if 0 ret end
             __file @ i _ll_toplevel? if i __tk _ll_modifier_line? t ll_ntoks i 1 + > and if
                     # (`inline` alone on its line: the definition's before it)
@@ -1068,7 +1070,7 @@ word __find_units
             i __starts? if
                 # (with the comments right before it)
                 i let k in
-                    while k 0 > if __file @ k 1 - _ll_tok_kind LK_COMMENT == else 0 end do k 1 - k! end
+                    while k 0 > and-if __file @ k 1 - _ll_tok_kind LK_COMMENT == end do -1 k+! end
                     first 0 >= if l first da_push k da_push l! end
                     k first!
                 end
@@ -1106,11 +1108,11 @@ word __named_def __tk __def_in end
 #__def_in [* | s:str] -> [* | d]
 word __def_in
     let a n in
-        n 1 > if a u8@ '&' == else 0 end if a 1 + a! n 1 - n! end
+        n 1 > and-if a u8@ '&' == end if 1 a+! -1 n+! end
         begin
             __mine @ a n smap_find if ret end drop
             n 1 > not if break end
-            a n + 1 - u8@ dup '@' == over '!' == or over '*' == or swap '+' == or if n 1 - n!
+            a n + 1 - u8@ is? ['@' | '!' | '*' | '+'] if -1 n+!
             else
                 a n "." last_index_of dup 0 <= if drop break end n!
             end
@@ -1139,11 +1141,11 @@ word __reach_text
         live todo s __def_in __reach todo!
         0 0 let i from in
             while i s.len <= do
-                i s.len == if 1 else ":*|,[]() " s.ptr i + u8@ index_of_byte 0 >= end if
+                i s.len == or-if ":*|,[]() " s.ptr i + u8@ index_of_byte 0 >= end if
                     i from > i from - s.len < and if live todo s.ptr from + i from - __def_in __reach todo! end
                     i 1 + from!
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         todo
@@ -1175,7 +1177,7 @@ word __unreached
                     todo da_pop let u in drop
                         __units @ u 2 * 1 + da_get __units @ u 2 * da_get let to from in
                             to from - for k in
-                                0 from k + _ll_tok_kind dup LK_WORD == swap LK_COMMENT == or if live todo from k + __tk __reach_text todo! end
+                                0 from k + _ll_tok_kind is? [LK_WORD | LK_COMMENT] if live todo from k + __tk __reach_text todo! end
                             end
                         end
                     end
@@ -1349,7 +1351,7 @@ word __loop_ends?
                             a k + __tk let s n in
                                 "break ret ?ret ?fail exit throw end again else elif do" s n _ll_word_in? if
                                     # (of blocks that go whole these do not matter)
-                                    s n "end" streq s n "else" streq or s n "elif" streq or s n "do" streq or s n "again" streq or not if 1 ret end
+                                    s n is? ["end" | "else" | "elif" | "do" | "again"] not if 1 ret end
                                 end
                                 s n + 1 - u8@ '!' == if 1 ret end
                             end
@@ -1391,12 +1393,12 @@ word __p_statements
                                     while m n < m k - __REACH < and do
                                         w.nodes@ m da_get let d:__Node in
                                             d.known@ not d.dip@ net > or if break end
-                                            net d.net@ + net!
+                                            d.net@ net+!
                                         end
-                                        m 1 + m!
+                                        1 m+!
                                         net 0 == if m to! break end
                                     end
-                                    to 0 > if w k to __cut_run to k! else k 1 + k! end
+                                    to 0 > if w k to __cut_run to k! else 1 k+! end
                                 end
                             end
                         end
@@ -1500,7 +1502,7 @@ word __p_blocks
                                             end __edit
                                             w.to@ b __edit_out __change
                                             # (what it takes may be gone)
-                                            d.kind@ dup NK_IF == over NK_FOR == or swap NK_MATCH == or if
+                                            d.kind@ is? [NK_IF | NK_FOR | NK_MATCH] if
                                                 8 da_new a w.from@ __edit_out w.to@ b __edit_out __change
                                             end
                                         end
@@ -1556,7 +1558,7 @@ word __let_cells
             d.body@ d.from@ - for i in
                 d.from@ i + let t in
                     0 t _ll_tok_kind LK_WORD == t "let" __word? not and t "in" __word? not and if
-                        k t __tk ":str" ends_with? if 2 else 1 end + k!
+                        t __tk ":str" ends_with? if 2 else 1 end k+!
                     end
                 end
             end
@@ -1587,7 +1589,7 @@ word __p_expressions
                                 n k - 24 min for j in
                                     w.nodes@ k j + da_get let d:__Node in
                                         d.known@ not d.leaves@ or if break end
-                                        dip d.dip@ net - max dip! net d.net@ + net!
+                                        dip d.dip@ net - max dip! d.net@ net+!
                                         j 0 == if d.from@ first! end
                                         d.to@ first - len!
                                         # (only what is shorter than it: a drop or a 0 counts little)
@@ -1626,8 +1628,8 @@ word __mentions
         a n b bn streq if 1 ret end
         bn n > if b bn a n index_of dup 0 >= else 0 0 end if
             let p in
-                p 0 == if 1 else b p + 1 - u8@ dup '&' == swap '.' == or end
-                p n + bn == if 1 else b p n + + u8@ dup '@' == over '!' == or over '.' == or over ':' == or over '+' == or over '*' == or swap 39 == or end
+                p 0 == or-if b p + 1 - u8@ is? ['&' | '.'] end
+                p n + bn == or-if b p n + + u8@ is? ['@' | '!' | '.' | ':' | '+' | '*' | 39] end
                 and ret
             end
         end drop
@@ -1643,7 +1645,7 @@ word __p_calls
     __find_units
     0 _ll_ftoks ll_ntoks let nt in
         ll_ndefs for d in
-            d 3 ll_def 0 == d 2 ll_def dup LD_WORD == swap LD_ASM == or and d ll_def_name "main" streq not and if
+            d 3 ll_def 0 == d 2 ll_def is? [LD_WORD | LD_ASM] and d ll_def_name "main" streq not and if
                 d __effect d __def_unit let i o u in
                     u 0 >= if
                         __units @ u 2 * da_get __units @ u 2 * 1 + da_get 8 da_new 0 -1 let a b c calls at in
@@ -1655,7 +1657,7 @@ word __p_calls
                                         __units @ v 2 * da_get "compile-time" __word? if
                                             c __units @ v 2 * da_get __units @ v 2 * 1 + da_get __edit_out c!
                                         else
-                                            t __tk d ll_def_name streq if calls 1 + calls! t at! i 0 >= if c t t 1 + i o i - __stub __edit c! end
+                                            t __tk d ll_def_name streq if 1 calls+! t at! i 0 >= if c t t 1 + i o i - __stub __edit c! end
                                             else c t t 1 + "0" __edit c! end
                                         end
                                     end
@@ -1711,13 +1713,13 @@ word __p_lines
     __units @ let l in
         l da_len 2 / for u in
             l u 2 * da_get l u 2 * 1 + da_get let a b in
-                while a b < if 0 a _ll_tok_kind LK_COMMENT == else 0 end do a 1 + a! end
-                a b < if a "word" __word? a "import" __word? or not else 0 end if
+                while a b < and-if 0 a _ll_tok_kind LK_COMMENT == end do 1 a+! end
+                a b < and-if a "word" __word? a "import" __word? or not end if
                     0 _ll_ftoks let t in
                         a let s in
                             b a - 1 + for k in
                                 a k + let i in
-                                    i b == if 1 else t i 2 ll_tok t s 2 ll_tok != end if
+                                    i b == or-if t i 2 ll_tok t s 2 ll_tok != end if
                                         s a != i b < and if s i __cut end
                                         i s!
                                     end
@@ -1821,7 +1823,7 @@ word __input_gone
                 f ll_body drop d.from@ != if continue end
                 f __effect drop names != if break end
                 f ll_def_name let a n in
-                    head while dup 0 >= if 0 over _ll_tok_kind LK_COMMENT == not else 0 end do 1 - end let h in
+                    head while dup 0 >= and-if 0 over _ll_tok_kind LK_COMMENT == not end do 1 - end let h in
                         h 0 < if break end
                         h __tk let c:str in
                             c "[" index_of c "]" index_of let p q in
@@ -1831,7 +1833,7 @@ word __input_gone
                                         items strlist_len for i in
                                             i j 1 + != if
                                                 at if at 1 + left == if " | " else ", " end sb -rot strbuf_append drop end
-                                                sb items i strlist_get trim strbuf_append drop at 1 + at!
+                                                sb items i strlist_get trim strbuf_append drop 1 at+!
                                             end
                                         end
                                     end
@@ -1933,10 +1935,10 @@ word __renamed
         s.len 16 + strbuf_new 0 0 let sb i any in
             while i s.len < do
                 s.ptr i + s.len i - a n starts_with?
-                i 0 == if 1 else s.ptr i + 1 - u8@ __part_end? end and
-                i n + s.len >= if 1 else s.ptr i + n + u8@ __part_end? end and if
-                    sb b bn strbuf_append sb! i n + i! 1 any!
-                else sb s.ptr i + u8@ strbuf_append_char sb! i 1 + i! end
+                i 0 == or-if s.ptr i + 1 - u8@ __part_end? end and
+                i n + s.len >= or-if s.ptr i + n + u8@ __part_end? end and if
+                    sb b bn strbuf_append sb! n i+! 1 any!
+                else sb s.ptr i + u8@ strbuf_append_char sb! 1 i+! end
             end
             any if sb strbuf_detach __own 1 else sb strbuf_free s 0 end
         end
@@ -1976,9 +1978,9 @@ word __p_names
         n for i in
             i "let" __word? if
                 i 1 + let j in
-                    while j n < if j "in" __word? not else 0 end do
+                    while j n < and-if j "in" __word? not end do
                         0 j _ll_tok_kind LK_WORD == if names j __tk ':' _ll_cut __add_name names! end
-                        j 1 + j!
+                        1 j+!
                     end
                 end
             elif i "for" __word? i 2 + n < and if i 2 + "in" __word? if names i 1 + __tk __add_name names! end
@@ -1991,7 +1993,7 @@ word __p_names
                 0 0 let s:str in
                     begin
                         s.ptr if s str_free end
-                        k __short_name s! k 1 + k!
+                        k __short_name s! 1 k+!
                         s ll_find 0 >= if continue end
                         0 let taken in
                             n for i in s i __mentions if 1 taken! break end end
@@ -2039,7 +2041,7 @@ word __import_order
         seen f 8 * + @ if l ret end
         seen f 8 * + 1 !
         f _ll_ftoks ll_ntoks for i in
-            f i "import" _ll_tok_is? if f _ll_ftoks i 3 ll_tok 0 == else 0 end if
+            f i "import" _ll_tok_is? and-if f _ll_ftoks i 3 ll_tok 0 == end if
                 f f i _ll_next _ll_tok_text let p:str in
                     ll_paths @ f strlist_get path_dir p path_from realpath let q:str err in
                         q __file_named err if drop -1 end q str_free
@@ -2136,11 +2138,11 @@ end
 # The definition the token names, in any file, or -1.
 word __any_def
     let a n in
-        n 1 > if a u8@ '&' == else 0 end if a 1 + a! n 1 - n! end
+        n 1 > and-if a u8@ '&' == end if 1 a+! -1 n+! end
         begin
             a n ll_find dup 0 >= if ret end drop
             n 1 > not if break end
-            a n + 1 - u8@ dup '@' == over '!' == or swap '*' == or if n 1 - n!
+            a n + 1 - u8@ is? ['@' | '!' | '*'] if -1 n+!
             else a n "." last_index_of dup 0 <= if drop break end n! end
         again
         -1
@@ -2173,7 +2175,7 @@ end
 # How many tokens a text has, without its comments.
 word rd_tokens
     ll_tokens 0 let t n in
-        t ll_ntoks for i in t i 4 ll_tok LK_COMMENT != if n 1 + n! end end
+        t ll_ntoks for i in t i 4 ll_tok LK_COMMENT != if 1 n+! end end
         t da_free n
     end
 end
@@ -2215,7 +2217,7 @@ word __round
     # (what takes away most first: a try with a large program is slow)
     __p_unreached __p_locals 0 __p_comments __p_bodies __p_entry __p_unreached 1 __p_units
     0 let level in
-        while level __levels < do level __p_statements level 1 + level! end
+        while level __levels < do level __p_statements 1 level+! end
     end
     __p_unreached 0 __p_units __p_blocks __p_calls __p_expressions __p_unread __p_unreached
     __p_lines __p_asm

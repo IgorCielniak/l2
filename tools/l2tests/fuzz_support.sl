@@ -13,6 +13,7 @@
 import ./support.sl
 import ./pyrandom.sl
 import float.sl
+import short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  Text
@@ -66,7 +67,7 @@ word char-tail
         an
         while dup 0 > k 0 > and do
             1 -
-            a over + u8@ 192 band 128 != if k 1 - k! end
+            a over + u8@ 192 band 128 != if -1 k+! end
         end
         a over + an rot -
     end
@@ -108,7 +109,7 @@ word repr-str
                     else
                         sb cp strbuf_append_utf8 drop
                     end
-                    a size + a! n size - n!
+                    size a+! n size - n!
                 end
             end
             sb q strbuf_append_char
@@ -154,7 +155,7 @@ word +shuffle
             let need delta in
                 d need >= d delta + 1 >= and if
                     sb part "dup drop swap over rot -rot nip tuck 2dup 2drop 2swap 2over" 32 k item-at +s drop
-                    d delta + d!
+                    delta d+!
                 end
             end
         end
@@ -175,10 +176,10 @@ word sc-block
                 g-rnd c_!
                 c_ 0.18 f< d 1 < or if
                     sb part "0 1 2 3 7 -1 -5 13 100 2147483648 -8589934592 255" g-pick +s drop
-                    d 1 + d!
+                    1 d+!
                 elif c_ 0.38 f< d 2 >= and if
                     sb part "+ - * band bor bxor == != < > <= >= min max" g-pick +s drop
-                    d 1 - d!
+                    -1 d+!
                 elif c_ 0.46 f< if
                     sb part "neg bnot inc dec not abs" g-pick +s drop
                 elif c_ 0.50 f< d 2 >= and if
@@ -193,11 +194,11 @@ word sc-block
                     let cell in
                         0.5 g-chance if
                             sb part "v" +s cell +n drop
-                            d 1 + d!
+                            1 d+!
                         else
                             d 1 >= if
                                 sb part "v" +s cell +n "!" +s drop
-                                d 1 - d!
+                                -1 d+!
                             end
                         end
                     end
@@ -209,7 +210,7 @@ word sc-block
                     let ia ian ob obn in
                         sb part "if " +s ia ian +t " else " +s ob obn +t " end" +s drop
                     end
-                    d 1 - d!
+                    -1 d+!
                 elif c_ 0.90 f< nest 2 < and if
                     d 1 6 g-int nest 1 + cells sc-block
                     let b bn in
@@ -229,7 +230,7 @@ word sc-block
                     end
                 else
                     # (the draw only when d >= 1, as Python's `and` makes it)
-                    d 1 >= if 0.5 g-chance else 0 end
+                    d 1 >= and-if 0.5 g-chance end
                     if
                         sb part "dup puti cr" +s drop
                     else
@@ -245,11 +246,11 @@ word sc-block
             # back to the starting depth
             while d depth > do
                 sb part "+ bxor drop nip -" g-pick +s drop
-                d 1 - d!
+                -1 d+!
             end
             while d depth < do
                 sb part "42" +s drop
-                d 1 + d!
+                1 d+!
             end
             sb strbuf_detach
         end

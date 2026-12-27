@@ -37,6 +37,8 @@ import smap.sl
 import encoding.sl
 import find.sl
 import ../libs/l2effect.sl
+import short_circuit.sl
+import is.sl
 
 # The colours: the theme's.
 global g_theme                  # 0 dark (the default), 1 light, 2 none (NO_COLOR), 3 the 16 colours
@@ -270,9 +272,9 @@ word header-of
     let s n at start in
         # (a #! line)
         s n "#!" starts_with? if s n 10 index_of_byte 1 + dup 0 <= if drop n end at! end
-        while at n < if s at + u8@ 10 == else 0 end do at 1 + at! end
+        while at n < and-if s at + u8@ 10 == end do 1 at+! end
         at start!
-        while at n < if s at + u8@ 35 == else 0 end do
+        while at n < and-if s at + u8@ 35 == end do
             s at + n at - 10 index_of_byte dup 0 < if drop n at - end
             &at swap at + 1 + n min !
         end
@@ -340,7 +342,7 @@ word doc-score
                     dup 0 == if drop ha hn q qn tui_has_ci? 50 * end
                     dup 0 == t T_EX == and if drop ta tn q qn tui_has_ci? 10 * end
                     dup 0 == if drop -1 ret end
-                    score + score!
+                    score+!
                 end
             end
         end
@@ -493,7 +495,7 @@ word def-kind
     2dup "priority " starts_with? if
         9 - swap 9 + swap
         let s n in
-            0 while dup n < if s over + u8@ 32 > else 0 end do 1 + end
+            0 while dup n < and-if s over + u8@ 32 > end do 1 + end
             s over + n rot - ltrim
         end
     end
@@ -506,19 +508,19 @@ word def-kind
             kind K_EXTERN == if a m 40 index_of_byte else -1 end
             let p in
                 # (RET (*NAME)(...): a function pointer's word)
-                p 0 > if a p + 1 + m p - 1 - ltrim "*" starts_with? else 0 end if
+                p 0 > and-if a p + 1 + m p - 1 - ltrim "*" starts_with? end if
                     a p + 1 + m p - 1 - ltrim 1 - swap 1 + swap ltrim
                     let b k in
-                        0 while dup k < if b over + u8@ dup 32 > swap 41 != and else 0 end do 1 + end
+                        0 while dup k < and-if b over + u8@ dup 32 > swap 41 != and end do 1 + end
                         b swap kind ret
                     end
                 end
                 p 0 > if
-                    p while dup 0 > if a over 1 - + u8@ dup 32 > swap 42 != and else 0 end do 1 - end
+                    p while dup 0 > and-if a over 1 - + u8@ dup 32 > swap 42 != and end do 1 - end
                     a over + p rot - kind ret
                 end
             end
-            0 while dup m < if a over + u8@ dup 32 > swap 123 != and else 0 end do 1 + end
+            0 while dup m < and-if a over + u8@ dup 32 > swap 123 != and end do 1 + end
             a swap kind
         end
     end
@@ -539,15 +541,15 @@ word side-count
             0 0 0
             let at start cnt in
                 while at m <= do
-                    at m == if 1 else a at + u8@ dup 44 == swap 124 == or end
+                    at m == or-if a at + u8@ is? [44 | 124] end
                     if
                         a start + at start - trim
                         let ta tn in
-                            tn 0 > ta tn "*" streq not and if cnt 1 + cnt! end
+                            tn 0 > ta tn "*" streq not and if 1 cnt+! end
                         end
                         at 1 + start!
                     end
-                    at 1 + at!
+                    1 at+!
                 end
                 cnt
             end
@@ -599,7 +601,7 @@ word parse-block
                 ls strlist_len for j in
                     j ls swap strlist_get ltrim 1 - swap 1 + swap rtrim
                     let ca cn in
-                        cn 0 > if ca u8@ 32 != ca cn "->" contains? and else 0 end
+                        cn 0 > and-if ca u8@ 32 != ca cn "->" contains? and end
                         if
                             ca u8@ 91 == if
                                 en 0 == if ca ea! cn en! end
@@ -612,7 +614,7 @@ word parse-block
                                 end
                             end
                         else
-                            cn 0 > if ca u8@ 32 == if ca 1 + ca! cn 1 - cn! end end
+                            cn 0 > if ca u8@ 32 == if 1 ca+! -1 cn+! end end
                             sb ca cn strbuf_append 10 strbuf_append_char drop
                         end
                     end
@@ -620,7 +622,7 @@ word parse-block
                 ls strlist_free
             end
             # (the blank lines at the end left out)
-            while sb strbuf_len 0 > if sb strbuf_data sb strbuf_len + 1 - u8@ 10 == else 0 end do
+            while sb strbuf_len 0 > and-if sb strbuf_data sb strbuf_len + 1 - u8@ 10 == end do
                 sb sb strbuf_len 1 - strbuf_truncate drop
             end
             ea en
@@ -632,7 +634,7 @@ end
 #one-line-kind? [* | kind] -> [* | flag]
 # Whether a definition of the kind is its line (const, global, extern).
 word one-line-kind?
-    dup K_CONST == over K_GLOBAL == or swap K_EXTERN == or
+    is? [K_CONST | K_GLOBAL | K_EXTERN]
 end
 
 #ct-word? [*, fi, def | kind] -> [* | flag]
@@ -698,14 +700,14 @@ word scan-file
             let ll in
                 s at + ll ltrim
                 let ta tn in
-                    tn 0 > if ta u8@ 35 == else 0 end if
+                    tn 0 > and-if ta u8@ 35 == end if
                         cstart 0 < if at cstart! end
                     elif s n ta s - _ll_effect_at dup at ll + > if
                         # (an effect over several lines)
                         s n rot _ll_line_at nip
                         cstart 0 < if at cstart! end
                         let to in
-                            lno s at + to at - 10 count_byte + 1 + lno!
+                            s at + to at - 10 count_byte 1 + lno+!
                             to 1 + at!
                         end
                         continue
@@ -724,8 +726,8 @@ word scan-file
                         -1 cstart!
                     end
                 end
-                at ll + 1 + at!
-                lno 1 + lno!
+                ll 1 + at+!
+                1 lno+!
             end
         end
     end
@@ -773,7 +775,7 @@ word load-entries
             end
             if
                 E for j in j i swap ent out_ swap da_push out_! end
-                kept 1 + kept!
+                1 kept+!
             else
                 i E_DESC ent-str dup if str_free else 2drop end
             end
@@ -816,14 +818,14 @@ word query-terms
         strlist_new
         while at n < do
             s at + u8@ 32 <= if
-                at 1 + at!
+                1 at+!
             else
                 at 0
                 let start q in
                     while at n < do
                         s at + u8@ q __term_more? q!
                         not if break end
-                        at 1 + at!
+                        1 at+!
                     end
                     s start + at start -
                     # (quotes left out: at the start and at the end)
@@ -914,9 +916,9 @@ word fuzzy-at
         k 1 + for k in
             k t swap + u8@ char_lower
             let b in
-                while j nn < if na j + u8@ char_lower b != else 0 end do j 1 + j! end
+                while j nn < and-if na j + u8@ char_lower b != end do 1 j+! end
                 j nn >= if -1 ret end
-                j at! j 1 + j!
+                j at! 1 j+!
             end
         end
         at
@@ -981,15 +983,15 @@ word ent-score
                 let f va vn ok in
                     ok if
                         i f va vn field-has? not if -1 ret end
-                        f 0 == if score 60 + score! end
-                        f 4 == if score 20 + score! end
+                        f 0 == if 60 score+! end
+                        f 4 == if 20 score+! end
                         continue
                     end
                 end
-                npos 1 + npos!
+                1 npos+!
                 i t tn lib-term-score
                 dup 0 == if drop -1 ret end
-                score + score!
+                score+!
             end
         end
         score
@@ -1172,15 +1174,15 @@ word unquote
             while i n < do
                 a i + u8@
                 let b in
-                    b 96 == if i 1 + i! continue end
+                    b 96 == if 1 i+! continue end
                     b 92 == if
-                        i 1 + n < if a i 1 + + u8@ 124 == else 0 end if i 1 + i! continue end
+                        i 1 + n < and-if a i 1 + + u8@ 124 == end if 1 i+! continue end
                     end
                     b 91 == if
                         a n 93 i byte-from
                         let e in
-                            e 0 >= e 1 + n < and if a e 1 + + u8@ 40 == else 0 end if
-                                e close! i 1 + i! continue
+                            e 0 >= e 1 + n < and and-if a e 1 + + u8@ 40 == end if
+                                e close! 1 i+! continue
                             end
                         end
                     end
@@ -1189,7 +1191,7 @@ word unquote
                         let e in e 0 >= if e 1 + i! continue end end
                     end
                     b strbuf_append_char
-                    i 1 + i!
+                    1 i+!
                 end
             end
         end
@@ -1240,7 +1242,7 @@ end
 word md-file
     let line in
         g_mdstarts @ da_len 1 -
-        while dup 0 > if g_mdstarts @ over da_get line >= else 0 end do 1 - end
+        while dup 0 > and-if g_mdstarts @ over da_get line >= end do 1 - end
     end
 end
 
@@ -1277,7 +1279,7 @@ word add-chapter
         na nn read-doc
         let ta tn in
             sb ta tn strbuf_append
-            tn 0 == if 1 else ta tn + 1 - u8@ 10 != end if 10 strbuf_append_char end
+            tn 0 == or-if ta tn + 1 - u8@ 10 != end if 10 strbuf_append_char end
         end
     end
 end
@@ -1389,7 +1391,7 @@ word ct-line g_ctl @ swap strlist_get end
 # The spaces a line starts with (its length for a blank one).
 word indent-of
     let a n in
-        0 while dup n < if a over + u8@ 32 == else 0 end do 1 + end
+        0 while dup n < and-if a over + u8@ 32 == end do 1 + end
     end
 end
 
@@ -1423,7 +1425,7 @@ word split-tag
             let e in
                 e 0 > if
                     ra 1 + ea! e 1 - en!
-                    ra e 1 + + ra! rn e 1 + - rn!
+                    e 1 + ra+! rn e 1 + - rn!
                 end
             end
         end
@@ -1500,15 +1502,15 @@ word load-ct
                 a m "## " starts_with? if
                     g_secs @ a m 32 str_cut drop 2nip trim strlist_push g_secs!
                     g_secs @ strlist_len 1 - sec!
-                    i 1 + i!
+                    1 i+!
                     continue
                 end
-                a m ct-head? nip nip not if i 1 + i! continue end
+                a m ct-head? nip nip not if 1 i+! continue end
             end
             i
-            i 1 + i!
+            1 i+!
             let from in
-                while i n < if i ct-line 2dup ct-head? nip nip -rot "- " starts_with? not and else 0 end do i 1 + i! end
+                while i n < and-if i ct-line 2dup ct-head? nip nip -rot "- " starts_with? not and end do 1 i+! end
                 i ct-text-end
                 let to in
                     from i range j in j sec from to add-ct end
@@ -1522,10 +1524,8 @@ word load-ct
     CE 256 * da_new 0
     let out_ kept in
         nct for i in
-            kept 0 > if
+            kept 0 > and-if
                 out_ kept 1 - CE * da_get out_ kept 1 - CE * 1 + da_get i CE_NAME ct-str streq
-            else
-                0
             end
             if
                 out_ kept 1 - CE * CE_TO + da_get out_ kept 1 - CE * CE_FROM + da_get -
@@ -1534,7 +1534,7 @@ word load-ct
                 end
             else
                 CE for j in j i swap ct out_ swap da_push out_! end
-                kept 1 + kept!
+                1 kept+!
             end
         end
         g_ct @ da_free
@@ -1553,13 +1553,13 @@ word __tok_end
     let s n at in
         s at + u8@ 34 == if
             at 1 +
-            while dup n < if s over + u8@ 34 != else 0 end do
+            while dup n < and-if s over + u8@ 34 != end do
                 s over + u8@ 92 == if 1 + end
                 1 +
             end
             1 + n min ret
         end
-        at while dup n < if s over + u8@ 32 > else 0 end do 1 + end
+        at while dup n < and-if s over + u8@ 32 > end do 1 + end
     end
 end
 
@@ -1570,19 +1570,18 @@ word block-delta
     0 0
     let s n at d in
         while at n < do
-            s at + u8@ 32 <= if at 1 + at! continue end
+            s at + u8@ 32 <= if 1 at+! continue end
             s at + u8@ 35 == if break end
             s n at __tok_end
             let e in
                 s at + e at -
                 let ta tn in
-                    ta tn "elif" streq if d 1 - d! end
-                    ta tn "if" streq ta tn "word" streq or ta tn "while" streq or
-                    ta tn "for" streq or ta tn "let" streq or ta tn "defer" streq or ta tn "arena-scope" streq or ta tn "task-group" streq or ta tn "task-group-ms" streq or ta tn "and-if" streq or ta tn "or-if" streq or ta tn "match" streq or
-                    ta tn "range" streq or ta tn "begin" streq or
-                    ta tn "struct" streq or
-                    if d 1 + d! end
-                    ta tn "end" streq ta tn "again" streq or if d 1 - d! end
+                    ta tn "elif" streq if -1 d+! end
+                    ta tn is? ["if" | "word" | "while" | "for" | "let" | "defer" | "arena-scope" |
+                        "task-group" | "task-group-ms" | "and-if" | "or-if" | "match" | "range" |
+                        "begin" | "struct"]
+                    if 1 d+! end
+                    ta tn is? ["end" | "again"] if -1 d+! end
                 end
                 e at!
             end
@@ -1628,12 +1627,12 @@ word def-end
                     elif kind K_MACRO == if
                         la ln rtrim ";" ends_with? if at ll + ret end
                     else
-                        depth la ln block-delta + depth!
+                        la ln block-delta depth+!
                         depth 0 <= if at ll + ret end
                     end
                 end
-                at ll + 1 + at!
-                cnt 1 + cnt!
+                ll 1 + at+!
+                1 cnt+!
             end
         end
         at n min
@@ -1738,7 +1737,7 @@ word lang-score
                     dup 0 == if drop i LE_CAT lang-str t n tui_has_ci? 60 * end
                     dup 0 == if drop ta tn t n tui_has_ci? 30 * end
                     dup 0 == if drop -1 ret end
-                    score + score!
+                    score+!
                 end
             end
         end
@@ -1789,7 +1788,7 @@ word ct-score
                     dup 140 == if drop 120 end
                     dup 0 == if drop ta tn t n tui_has_ci? 35 * end
                     dup 0 == if drop -1 ret end
-                    score + score!
+                    score+!
                 end
             end
         end
@@ -1832,7 +1831,7 @@ word text-line-score
                     continue
                 end
                 s n t tn tui_has_ci? not if -1 ret end
-                npos 1 + npos!
+                1 npos+!
             end
         end
         npos 0 > if 10 else -1 end
@@ -2039,7 +2038,7 @@ word number?
     let a n in
         n 0 == if 0 ret end
         a u8@ is_digit? if 1 ret end
-        n 1 > if a u8@ 45 == a 1 + u8@ is_digit? and else 0 end
+        n 1 > and-if a u8@ 45 == a 1 + u8@ is_digit? and end
     end
 end
 
@@ -2060,7 +2059,7 @@ word hl-code
             s at + u8@
             let b in
                 b 32 <= if
-                    at 1 + at!
+                    1 at+!
                 elif b 35 == asm not and b 59 == asm and or if
                     s at + n at -
                     let ca cn in
@@ -2074,7 +2073,7 @@ word hl-code
                         s at + e at -
                         let ta tn in
                             0
-                            b 34 == b 39 == or if drop g_a_str @ end
+                            b is? [34 | 39] if drop g_a_str @ end
                             dup 0 == ta tn number? and if drop g_a_num @ end
                             dup 0 == asm not and ta tn keyword? and if drop g_a_kw @ end
                             dup if l base at + tn rot vspan else drop end
@@ -2134,13 +2133,13 @@ word effect-side
             strlist_new 0 0
             let tmp from k in
                 while k m <= do
-                    k m == if 1 else a k + u8@ dup 44 == swap 124 == or end
+                    k m == or-if a k + u8@ is? [44 | 124] end
                     if
                         a from + k from - trim
                         2dup "*" streq over 0 == or if 2drop else tmp -rot strlist_push tmp! end
                         k 1 + from!
                     end
-                    k 1 + k!
+                    1 k+!
                 end
                 tmp strlist_len for j in
                     j tmp tmp strlist_len rot - 1 - strlist_get strlist_push
@@ -2207,9 +2206,9 @@ word body-tokens
                     s at + u8@
                     let b in
                         b 32 <= if
-                            at 1 + at!
+                            1 at+!
                         elif b 35 == if
-                            while at e < if s at + u8@ 10 != else 0 end do at 1 + at! end
+                            while at e < and-if s at + u8@ 10 != end do 1 at+! end
                         else
                             s e at __tok_end
                             let t in
@@ -2268,7 +2267,7 @@ end
 #ref-kind? [* | kind] -> [* | flag]
 # Whether a definition of the kind is L2 code that calls words.
 word ref-kind?
-    dup K_WORD == over K_INLINE == or over K_CT == or swap K_MACRO == or
+    is? [K_WORD | K_INLINE | K_CT | K_MACRO]
 end
 
 #calls-of [* | i] -> [* | da]
@@ -2427,7 +2426,7 @@ word linkable?
         n for j in
             j a swap + u8@
             let b in
-                b 95 == b 63 == or b 33 == or b 62 == or b 64 == or b 45 == or b is_digit? or if 1 ret end
+                b is? [95 | 63 | 33 | 62 | 64 | 45] b is_digit? or if 1 ret end
             end
         end
         0
@@ -2449,15 +2448,15 @@ word link-names
                     while at len < do
                         base off + at + u8@ name-byte-in-text? if
                             at
-                            while dup len < if base off + over + u8@ name-byte-in-text? else 0 end do 1 + end
+                            while dup len < and-if base off + over + u8@ name-byte-in-text? end do 1 + end
                             # (a full stop, a colon at the end of it are the text's)
-                            while dup at > if base off + over 1 - + u8@ dup 46 == swap 58 == or else 0 end do 1 - end
+                            while dup at > and-if base off + over 1 - + u8@ is? [46 | 58] end do 1 - end
                             let e in
                                 base off + at + e at -
                                 let ta tn in
                                     ta tn ent-named
                                     let j in
-                                        j 0 >= if j ta tn code linkable? else 0 end if
+                                        j 0 >= and-if j ta tn code linkable? end if
                                             g_detail @ l at tn j add-link
                                         end
                                     end
@@ -2465,7 +2464,7 @@ word link-names
                                 e at 1 + max at!
                             end
                         else
-                            at 1 + at!
+                            1 at+!
                         end
                     end
                 end
@@ -2678,9 +2677,9 @@ word text-tokens
             s at + u8@
             let b in
                 b 32 <= if
-                    at 1 + at!
+                    1 at+!
                 elif b 35 == if
-                    while at n < if s at + u8@ 10 != else 0 end do at 1 + at! end
+                    while at n < and-if s at + u8@ 10 != end do 1 at+! end
                 else
                     s n at __tok_end
                     let t in
@@ -2736,7 +2735,7 @@ word fill-detail
         t T_LIB == if i lib-detail end
         t T_LANG == if i lang-detail 0 link-names end
         t T_CT == if i ct-detail 0 link-names end
-        t T_FILES == t T_EX == or if t i doc-detail end
+        t is? [T_FILES | T_EX] if t i doc-detail end
         g_detail @ "" g_a_hl @ tui_view_highlight
         g_pv_tab t ! g_pv_ent i !
     end
@@ -2823,7 +2822,7 @@ word hl-terms
             terms strlist_len for j in
                 j terms swap strlist_get
                 let ta tn in
-                    tn 0 > if ta u8@ 45 != ta tn 58 index_of_byte 0 < and else 0 end if
+                    tn 0 > and-if ta u8@ 45 != ta tn 58 index_of_byte 0 < and end if
                         s n ta tn 0 tui_find_ci
                         dup 0 >= if
                             s swap tui_width ta tn tui_width
@@ -2833,7 +2832,7 @@ word hl-terms
                         else
                             drop
                             # (a fuzzy search: the term's letters where fuzzy-at finds them)
-                            g_tfuzzy t cells + @ if s n ta tn tn 1 - fuzzy-at 0 >= else 0 end if
+                            g_tfuzzy t cells + @ and-if s n ta tn tn 1 - fuzzy-at 0 >= end if
                                 tn for k in
                                     s s n ta tn k fuzzy-at tui_width
                                     let x in
@@ -2853,9 +2852,9 @@ end
 word kind-attr
     dup K_ASM == if drop TUI_GREEN tcolor ret end
     dup K_MACRO == if drop TUI_MAGENTA tcolor ret end
-    dup K_INLINE == over K_STRUCT == or if drop TUI_BLUE tcolor ret end
-    dup K_CT == over K_EXTERN == or if drop TUI_RED tcolor ret end
-    dup K_CONST == swap K_GLOBAL == or if TUI_YELLOW tcolor else TUI_CYAN tcolor end
+    dup is? [K_INLINE | K_STRUCT] if drop TUI_BLUE tcolor ret end
+    dup is? [K_CT | K_EXTERN] if drop TUI_RED tcolor ret end
+    is? [K_CONST | K_GLOBAL] if TUI_YELLOW tcolor else TUI_CYAN tcolor end
 end
 
 #sel-attr [* | selected] -> [* | attr]
@@ -3034,7 +3033,7 @@ word hit-texts
         t T_CT == if
             i CE_NAME ct-str i CE_EFF ct-str dup 0 == if 2drop i CE_SCOPE ct-str end ret
         end
-        t T_FILES == t T_EX == or if t i doc-name t i doc-text header-of header-line ret end
+        t is? [T_FILES | T_EX] if t i doc-name t i doc-text header-of header-line ret end
         "line" g_tlines t cells + @ i strlist_get trim
     end
 end
@@ -3176,7 +3175,7 @@ word status-text
         t_ T_CT == if
             i CE_HEAD ct-str strbuf_append
         end
-        t_ T_FILES == t_ T_EX == or if t_ i doc-name strbuf_append end
+        t_ is? [T_FILES | T_EX] if t_ i doc-name strbuf_append end
     end
     strbuf_detach
 end
@@ -3388,8 +3387,8 @@ end
 # The movement keys vi and less have, as the keys the widgets know: j k
 # g G, Ctrl-N Ctrl-P, Ctrl-D Ctrl-U (PgDn PgUp).
 word nav-key
-    dup 'j' == over 14 == or if drop TUI_KEY_DOWN ret end
-    dup 'k' == over 16 == or if drop TUI_KEY_UP ret end
+    dup is? ['j' | 14] if drop TUI_KEY_DOWN ret end
+    dup is? ['k' | 16] if drop TUI_KEY_UP ret end
     dup 'g' == if drop TUI_KEY_HOME ret end
     dup 'G' == if drop TUI_KEY_END ret end
     dup 4 == if drop TUI_KEY_PGDN ret end
@@ -3488,7 +3487,7 @@ word copy-key
             t T_LIB == if i E_NAME ent-str copy-text ret end
             t T_LANG == if i LE_NAME lang-str copy-text ret end
             t T_CT == if i CE_NAME ct-str copy-text ret end
-            t T_FILES == t T_EX == or if t i doc-name copy-text ret end
+            t is? [T_FILES | T_EX] if t i doc-name copy-text ret end
         end
         k 'e' == if
             t T_LIB == if i E_EFF ent-str copy-text ret end
@@ -3499,7 +3498,7 @@ word copy-key
             t T_LIB == if i E_FILE ent file-rel strbuf_append 58 strbuf_append_char i E_LINE ent strbuf_append_int end
             t T_LANG == if i lang-file strbuf_append 58 strbuf_append_char i LE_LINE lang strbuf_append_int end
             t T_CT == if CT_FILE strbuf_append 58 strbuf_append_char i CE_LINE ct strbuf_append_int end
-            t T_FILES == t T_EX == or if t i doc-name strbuf_append end
+            t is? [T_FILES | T_EX] if t i doc-name strbuf_append end
             dup strbuf_len if dup strbuf_str copy-text end
             strbuf_free
         end
@@ -3567,8 +3566,8 @@ word heading-step
         let cur ls n in
             cur d +
             let l in
-                while l 0 >= l n < and if ls l 3 * 2 + da_get dup g_a_head @ != swap g_a_title @ != and else 0 end do
-                    l d + l!
+                while l 0 >= l n < and and-if ls l 3 * 2 + da_get dup g_a_head @ != swap g_a_title @ != and end do
+                    d l+!
                 end
                 l 0 >= l n < and if v l tui_view_goto end
             end
@@ -3615,13 +3614,13 @@ word tab-key?
     let k in
         k TUI_KEY_TAB == if g_tab @ 1 + set-tab 1 ret end
         k TUI_KEY_BACKTAB == if g_tab @ 1 - set-tab 1 ret end
-        k '1' >= k '9' <= and if k '1' - set-tab 1 ret end
+        k is? ['1'..'9'] if k '1' - set-tab 1 ret end
         k 'C' == if T_CT set-tab 1 ret end
         k 'P' == if T_PHIL set-tab 1 ret end
         k 'L' == if T_LIC set-tab 1 ret end
-        k '?' == k TUI_KEY_F1 == or if g_mode @ g_prev! g_mode M_HELP ! 1 ret end
+        k is? ['?' | TUI_KEY_F1] if g_mode @ g_prev! g_mode M_HELP ! 1 ret end
         k 'M' == if g_mouse g_mouse @ not ! g_headless @ not if g_mouse @ tui_mouse end 1 ret end
-        k 'm' == k 39 == or k 'y' == or if g_pend k ! 1 ret end
+        k is? ['m' | 39 | 'y'] if g_pend k ! 1 ret end
         k ':' == if 1 g_going! g_goto @ "" tui_input_set 1 ret end
         k TUI_KEY_CLICK == tui_mouse_row 1 == and if
             g_scr @ tui_cols tab-names 0 tui_mouse_col tui_tab_at dup 0 >= if set-tab 1 else drop 0 end ret
@@ -3760,7 +3759,7 @@ end
 # A key while the search line is open.
 word search-key
     let k in
-        k TUI_KEY_UP == k TUI_KEY_DOWN == or g_hist @ strlist_len 0 > and if
+        k is? [TUI_KEY_UP | TUI_KEY_DOWN] g_hist @ strlist_len 0 > and if
             k TUI_KEY_UP == if -1 else 1 end hist-step ret
         end
         search-input k tui_input_key
@@ -3938,7 +3937,7 @@ word list-key
         g_tab @ tab-list k tui_list_key
         dup 2 == if drop show-detail ret end
         if ret end
-        k TUI_KEY_ENTER == k 'l' == or k TUI_KEY_RIGHT == or if show-detail ret end
+        k is? [TUI_KEY_ENTER | 'l' | TUI_KEY_RIGHT] if show-detail ret end
         k '/' == if start-search ret end
         k 'q' == if 1 g_quit! ret end
         k 'E' == if lev-open ret end
@@ -4016,7 +4015,7 @@ word detail-key
             k TUI_KEY_ENTER == g_lsel @ 0 >= and if follow-link ret end
         end
         k TUI_KEY_BACKSPACE == if go-back if ret end end
-        k TUI_KEY_ESC == k 'q' == or k 'h' == or k TUI_KEY_LEFT == or k TUI_KEY_BACKSPACE == or if
+        k is? [TUI_KEY_ESC | 'q' | 'h' | TUI_KEY_LEFT | TUI_KEY_BACKSPACE] if
             g_back @ da_clear drop
             g_mode M_LIST ! ret
         end
@@ -4044,7 +4043,7 @@ end
 word filter-key
     nav-key
     let k in
-        k TUI_KEY_ENTER == k TUI_KEY_ESC == or k 'f' == or k 'q' == or if
+        k is? [TUI_KEY_ENTER | TUI_KEY_ESC | 'f' | 'q'] if
             g_mode M_LIST ! T_LIB tab-list 0 tui_list_select ret
         end
         k TUI_KEY_UP == if
@@ -4053,10 +4052,10 @@ word filter-key
         k TUI_KEY_DOWN == if
             g_ffield @ 4 == if g_fcur g_fcur @ 1 + g_fon @ da_len 1 - min ! else 1 g_ffield+! end ret
         end
-        k 'a' == k 'n' == or if
+        k is? ['a' | 'n'] if
             g_fon @ da_len for j in j g_fon @ swap k 'a' == da_set_at end T_LIB refresh ret
         end
-        k TUI_KEY_LEFT == k TUI_KEY_RIGHT == or k 32 == or if
+        k is? [TUI_KEY_LEFT | TUI_KEY_RIGHT | 32] if
             k TUI_KEY_LEFT == if -1 else 1 end
             let d in
                 g_ffield @ 0 == if g_fkind g_fkind @ d + 1 + NKINDS 1 + + NKINDS 1 + % 1 - ! end
@@ -4074,7 +4073,7 @@ end
 # What the key does, for the mode.
 word handle
     let k in
-        k TUI_KEY_EOF == k 3 == or if 1 g_quit! ret end
+        k is? [TUI_KEY_EOF | 3] if 1 g_quit! ret end
         k 12 == if g_headless @ not if g_scr @ tui_invalidate end ret end
         k 26 == if g_headless @ not if tui_suspend g_scr @ tui_invalidate end ret end
         g_mode @ M_HELP == if g_prev @ g_mode! ret end
@@ -4100,8 +4099,8 @@ word caps-line?
     let s n big small in
         n for j in
             j s swap + u8@
-            dup is_upper? if big 1 + big! end
-            is_lower? if small 1 + small! end
+            dup is_upper? if 1 big+! end
+            is_lower? if 1 small+! end
         end
         big 3 >= small 0 == and
     end
@@ -4153,13 +4152,13 @@ end
 # The tab --tab names (-1 for none).
 word tab-named
     let s n in
-        s n "library" streq s n "lib" streq or if T_LIB ret end
-        s n "lang" streq s n "language" streq or if T_LANG ret end
-        s n "ct" streq s n "compile-time" streq or if T_CT ret end
-        s n "faq" streq s n "qa" streq or if T_FAQ ret end
+        s n is? ["library" | "lib"] if T_LIB ret end
+        s n is? ["lang" | "language"] if T_LANG ret end
+        s n is? ["ct" | "compile-time"] if T_CT ret end
+        s n is? ["faq" | "qa"] if T_FAQ ret end
         s n "philosophy" streq if T_PHIL ret end
         s n "license" streq if T_LIC ret end
-        s n "all" streq s n "everything" streq or if T_ALL ret end
+        s n is? ["all" | "everything"] if T_ALL ret end
         s n "files" streq if T_FILES ret end
         s n "examples" streq if T_EX ret end
         -1
@@ -4396,26 +4395,26 @@ word main
         while i argc < do
             i arg
             let a n in
-                a n "-h" streq a n "--help" streq or if usage puts 0 exit end
+                a n is? ["-h" | "--help"] if usage puts 0 exit end
                 i 1 + argc < if
                     i 1 + arg
                     let va vn in
-                        a n "--root" streq if va vn str_copy g_rootn! g_root! i 2 + i! continue end
+                        a n "--root" streq if va vn str_copy g_rootn! g_root! 2 i+! continue end
                         a n "--path" streq if
-                            va vn realpath ignore g_extra @ -rot strlist_push g_extra! i 2 + i! continue
+                            va vn realpath ignore g_extra @ -rot strlist_push g_extra! 2 i+! continue
                         end
                         a n "--tab" streq if
                             va vn tab-named dup 0 < if "l2docs: unknown tab " va vn str_cat die end
-                            tab! i 2 + i! continue
+                            tab! 2 i+! continue
                         end
                         a n "--screen" streq if
                             va vn parse-screen not if "l2docs: --screen takes ROWSxCOLS" die end
-                            cols! rows! i 2 + i! continue
+                            cols! rows! 2 i+! continue
                         end
-                        a n "--keys" streq if va vn kn! ka! i 2 + i! continue end
+                        a n "--keys" streq if va vn kn! ka! 2 i+! continue end
                         a n "--query" streq if
                             query strbuf_len 0 > if query 32 strbuf_append_char drop end
-                            query va vn strbuf_append drop i 2 + i! continue
+                            query va vn strbuf_append drop 2 i+! continue
                         end
                         a n "--effect" streq if
                             va vn effect-counts
@@ -4425,22 +4424,22 @@ word main
                                 end
                                 g_fargs ni ! g_frets no !
                             end
-                            i 2 + i! continue
+                            2 i+! continue
                         end
                         a n "--theme" streq if
                             va vn theme-named dup 0 < if "l2docs: --theme takes dark, light, 16 or none" die end
                             g_theme!
-                            1 themed! i 2 + i! continue
+                            1 themed! 2 i+! continue
                         end
                     end
                 end
-                a n "--all" streq if 1 g_all! i 1 + i! continue end
-                a n "--mouse" streq if 1 g_mouse! i 1 + i! continue end
-                a n "--list" streq if 1 list! i 1 + i! continue end
+                a n "--all" streq if 1 g_all! 1 i+! continue end
+                a n "--mouse" streq if 1 g_mouse! 1 i+! continue end
+                a n "--list" streq if 1 list! 1 i+! continue end
                 a n "--" starts_with? if "l2 docs: unknown option " a n str_cat a n usage did_you_mean dup 0 == if 2drop " (l2 docs --help lists them)" end str_cat die end
                 query strbuf_len 0 > if query 32 strbuf_append_char drop end
                 query a n strbuf_append drop
-                i 1 + i!
+                1 i+!
             end
         end
         # (NO_COLOR, set and not empty: no colours, unless --theme says)

@@ -20,12 +20,12 @@ word hex>bytes
     let s n buf i k in
         while i n < do
             s i + u8@ 32 == if
-                i 1 + i!
+                1 i+!
             else
                 buf k +
                 s n i _hex_at 4 shl s n i 1 + _hex_at bor u8!
-                k 1 + k!
-                i 2 + i!
+                1 k+!
+                2 i+!
             end
         end
         k

@@ -13,8 +13,7 @@ end
 
 word g
     0 if 10
-    else 1 if 20 else 30 end
-    end
+    elif 1 if 20 else 30 end
 end
 
 word main

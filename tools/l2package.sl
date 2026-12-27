@@ -25,6 +25,7 @@ import float.sl
 import compress.sl
 import time.sl
 import process.sl
+import short_circuit.sl
 
 #fail [*, addr | len] -> [*]
 word fail "l2package: " 2swap str_cat eputs 1 exit end
@@ -139,7 +140,7 @@ word tar-name
         n 100 <= if "" a n ret end
         n 101 -
         let k in
-            while k n < if a k + u8@ 47 != else 0 end do k 1 + k! end
+            while k n < and-if a k + u8@ 47 != end do 1 k+! end
             k n >= k 155 > or if "a path is too long for a tar file: " a n str_cat fail end
             a k a k + 1 + n k - 1 -
         end

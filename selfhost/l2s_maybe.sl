@@ -15,6 +15,7 @@
 # nothing then.
 
 # What the sites are.
+import short_circuit.sl
 const MB_MAYBE 4            # a: the op of the call, b: the output
 const MB_BESIDE 5
 const MB_TAKEN 6            # an input of the word followed: a: its number
@@ -85,7 +86,7 @@ word may-marks
                     end
                     a b a - may-unmarked let t tn in
                         # (code with its effect has no other value)
-                        t tn '(' index_of_byte 0 >= if nth 1 + nth! continue end
+                        t tn '(' index_of_byte 0 >= if 1 nth+! continue end
                         t tn '|' index_of_byte let bar in
                             t bar 0 < if tn else bar end let base bn in
                                 ct-tb-n @ let s in
@@ -100,7 +101,7 @@ word may-marks
                                                 else f.ine@ bit bor f.ine! end
                                             end
                                         end
-                                        nth cells + nth!
+                                        cells nth+!
                                     end
                                 end
                             end
@@ -116,7 +117,7 @@ end
 # An item without its own or tmp.
 word may-unmarked
     let a n in
-        n 4 > if a 4 "own " s= a 4 "tmp " s= or else 0 end if a 4 + n 4 - fx-trim else a n end
+        n 4 > and-if a 4 "own " s= a 4 "tmp " s= or end if a 4 + n 4 - fx-trim else a n end
     end
 end
 
@@ -157,10 +158,10 @@ end
 
 #may-site? [* | v] -> [* | flag]
 # The value is a result that may be none.
-word may-site? let v in v mv-mem? if v mv-site mz-kind dup MB_MAYBE == swap MB_TAKEN == or else 0 end end end
+word may-site? let v in v mv-mem? and-if v mv-site mz-kind dup MB_MAYBE == swap MB_TAKEN == or end end end
 
 #may-beside? [* | v] -> [* | flag]
-word may-beside? let v in v mv-mem? if v mv-site mz-kind MB_BESIDE == else 0 end end end
+word may-beside? let v in v mv-mem? and-if v mv-site mz-kind MB_BESIDE == end end end
 
 #may-zero? [* | site] -> [* | flag]
 # The site's other value is 0, no errno.
@@ -178,7 +179,7 @@ end
 # The word asks about its input.
 word may-asks
     let v in
-        v mv-mem? if v mv-site mz-kind MB_TAKEN == else 0 end if
+        v mv-mem? and-if v mv-site mz-kind MB_TAKEN == end if
             1 mz-site @ v mv-site MemSite.[] MemSite.a@ shl may-self @ let m:MaybeFact in m.asked@ bor m.asked! end
         end
     end
@@ -298,7 +299,7 @@ word may-returned
         f.nin@ 0 < f.nout@ mz-nstk @ != or if ret end
         f.nout@ for j in
             mz-stk @ j 8 * + @ let v in
-                v may-site? if v mv-off 0 == v mv-site mz-kind MB_MAYBE == and else 0 end if
+                v may-site? and-if v mv-off 0 == v mv-site mz-kind MB_MAYBE == and end if
                     f.kin@ j 60 + 8 * + @ v mv-site may-zero? let k zero in
                         zero if k kx-address? f.out0@ j shr 1 band 0 == and
                         else k K-ANY != k K-FLAG != and k kd-ent Kind.error@ 0 == and f.oute@ j shr 1 band 0 == and f.coded@ j 30 + shr 1 band 0 == and end
@@ -361,7 +362,7 @@ word may-branch
             v MV_NUM == if t if t 1 - may-go end 0 mz-alive! end ret
         end
         t 0 == if ret end
-        v mv-tag MV_NONZERO == if v mv-site mz-kind MB_MAYBE == else 0 end if
+        v mv-tag MV_NONZERO == and-if v mv-site mz-kind MB_MAYBE == end if
             v mv-site let s in
                 s v 8 band if MY_THERE else MY_NONE end mz-state!
                 t 1 - may-go
@@ -390,7 +391,7 @@ word may-plus
         end
         0 mz-top 1 mz-top let y x in
             # (a number that a test told of stays no address)
-            x may-site? if x mv-site may-zero? else 0 end y may-site? if y mv-site may-zero? else 0 end or
+            x may-site? and-if x mv-site may-zero? end y may-site? and-if y mv-site may-zero? end or
             x mv-mem? y mv-mem? or not or if code mz-plus else mz-two 2drop MV_SOME mz-push end
         end
     end
@@ -418,7 +419,7 @@ word may-note-as let s how what in s s mz-kind MB_TAKEN == if how else 2 end wha
 # The address is a text's, whose length is the next result: `0 0` is the empty one.
 word may-text?
     let j m:MaybeFact in
-        j 1 + m.nout@ < if m.out0@ j shr 1 band 0 != m.kin@ j 61 + 8 * + @ K-INT == and else 0 end
+        j 1 + m.nout@ < and-if m.out0@ j shr 1 band 0 != m.kin@ j 61 + 8 * + @ K-INT == and end
     end
 end
 
@@ -494,11 +495,11 @@ word may-call
             n mz-nin-args!
             mz-nstk @ n - mz-nstk!
             mz-stk @ mz-nstk @ 8 * + mz-args @ n 8 * copy-bytes
-            e if
+            e and-if
                 mz-roots @ e Entry.name@ e Entry.name_len@ fx-source-name smap_find swap drop e lw-rec Def.file@ own-file? not and
-            else 0 end let root in
+            end let root in
                 # (a field read or set: its struct's address, the first argument)
-                e if e sw-own? else 0 end if e Entry.name@ e Entry.name_len@ + 1 - u8@ dup '@' == swap '!' == or else 0 end let field in
+                e and-if e sw-own? end and-if e Entry.name@ e Entry.name_len@ + 1 - u8@ dup '@' == swap '!' == or end let field in
                 n for i in
                     mz-args @ i 8 * + @ f.ins@ i 8 * + @ let v how in
                         field if i 0 == if v may-deref end
@@ -512,9 +513,9 @@ word may-call
                 end
             end
         end
-        m if m.nout@ f.nout@ == else 0 end if m.out0@ m.oute@ bor else 0 end let bits in
+        m and-if m.nout@ f.nout@ == end if m.out0@ m.oute@ bor else 0 end let bits in
             f.nout@ for j in
-                bits if bits j 60 min shr 1 band j m may-text? not and else 0 end if MB_MAYBE j may-result
+                bits and-if bits j 60 min shr 1 band j m may-text? not and end if MB_MAYBE j may-result
                 elif bits if MB_BESIDE j may-result
                 else
                     f.outs@ j MemOut.[] let o:MemOut in
@@ -565,7 +566,7 @@ word may-word
                     o.a@ o.n@ fx-noret? f.ends@ or
                     mz-pc @ 1 + mz-n @ < if mz-seen @ mz-pc @ 1 + + u8@ 0 == or end
                     if 0 mz-alive! ret end
-                    e if e Entry.flags@ 0x1000000000000 band else 0 end if
+                    e and-if e Entry.flags@ 0x1000000000000 band end if
                         e fx-read
                         mz-nstk @ left - fx-out @ 0 max + dup 0 < over mz-nstk @ > or if drop MZ_DEPTH mz-fail ret end
                         mz-nstk @ swap - mz-nstk!
@@ -730,7 +731,7 @@ word may-walk
                         mz-pend @ pc + u8@ if
                             mz-pend @ pc + 0 u8!
                             pc may-op
-                            steps 1 + steps!
+                            1 steps+!
                             steps mz-n @ 60 * > if MZ_ROUNDS mz-fail end
                         end
                     end

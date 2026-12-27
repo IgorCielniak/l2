@@ -4,6 +4,7 @@
 #   l2s -W self-recursion app.sl
 
 import ../../core.sl
+import short_circuit.sl
 
 #run [* | defs] -> [*]
 word run
@@ -25,7 +26,7 @@ word check
         ops list-length for i in
             ops i list-get let op in
                 "branch_zero jump for_begin match_select ret" " " string-split op "op" map-get drop list-find nip if ret end
-                op "op" map-get drop "word" string-equal? if op "data" map-get drop name string-equal? else 0 end if
+                op "op" map-get drop "word" string-equal? and-if op "data" map-get drop name string-equal? end if
                     "self-recursion"
                     "'" name string-append "' calls itself before any branch or return: it never returns" string-append
                     op ct-lint-warn

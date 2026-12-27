@@ -20,6 +20,7 @@ import str.sl
 import strbuf.sl
 import fmt.sl
 import quot.sl
+import is.sl
 
 const MUX_PANE 0
 const MUX_ROWS 1
@@ -101,7 +102,7 @@ word mux_least
         n.kids@ 0 == if 1 ret end
         0 let sum in
             n mux_kids for i in
-                n i mux_kid kind mux_least let k in n.kind@ kind == if sum k + sum! else sum k max sum! end end
+                n i mux_kid kind mux_least let k in n.kind@ kind == if k sum+! else sum k max sum! end end
             end
             n.kind@ kind == if sum n mux_kids 1 - + else sum end
         end
@@ -123,9 +124,9 @@ word __mux_share
                             n i mux_kid let k:MuxNode in
                                 k kind __mux_long let now in
                                     left 0 > if
-                                        k kind now 1 + __mux_long! left 1 - left! 1 moved!
+                                        k kind now 1 + __mux_long! -1 left+! 1 moved!
                                     elif left 0 < now k kind mux_least > and if
-                                        k kind now 1 - __mux_long! left 1 + left! 1 moved!
+                                        k kind now 1 - __mux_long! 1 left+! 1 moved!
                                     end
                                 end
                             end
@@ -149,9 +150,9 @@ word mux_place
             n mux_kids for i in
                 n i mux_kid let k:MuxNode in
                     n.kind@ MUX_ROWS == if
-                        k row col k.rows@ n.cols@ mux_place row k.rows@ + 1 + row!
+                        k row col k.rows@ n.cols@ mux_place k.rows@ 1 + row+!
                     else
-                        k row col n.rows@ k.cols@ mux_place col k.cols@ + 1 + col!
+                        k row col n.rows@ k.cols@ mux_place k.cols@ 1 + col+!
                     end
                 end
             end
@@ -237,7 +238,7 @@ end
 word __mux_join
     let n:MuxNode in
         n.up@ let up:MuxNode in
-            n.kids@ up 0 != and if n.kind@ up.kind@ == else 0 end not if n ret end
+            n.kids@ up 0 != and and-if n.kind@ up.kind@ == end not if n ret end
             n __mux_index let i in
                 up.kids@ i da_remove drop up.kids!
                 n mux_kids for j in n j mux_kid let k:MuxNode in up k.up! up.kids@ i j + k da_insert up.kids! end end
@@ -288,7 +289,7 @@ word mux_border_move
                     while got want < j 0 >= and j n mux_kids < and do
                         n j mux_kid let k:MuxNode in
                             k kind __mux_long k kind mux_least - want got - min 0 max let give in
-                                k kind k kind __mux_long give - __mux_long! got give + got!
+                                k kind k kind __mux_long give - __mux_long! give got+!
                             end
                         end
                         j by 0 > if 1 + else 1 - end j!
@@ -386,13 +387,13 @@ end
 word __mux_tiled
     let list rows cols in
         list da_len 1 1 let n down across in
-            while down across * n < do down 1 + down! down across * n < if across 1 + across! end end
+            while down across * n < do 1 down+! down across * n < if 1 across+! end end
             down 1 == if list 0 n MUX_COLUMNS __mux_line ret end
             MUX_ROWS __mux_branch let root:MuxNode in
                 0 let from in
                     while from n < do
                         root list from from across + n min MUX_COLUMNS __mux_line __mux_under
-                        from across + from!
+                        across from+!
                     end
                 end
                 root
@@ -426,7 +427,7 @@ word mux_layout
                     end
             end let root:MuxNode in
                 rows root.rows! cols root.cols!
-                layout MuxLayout.main_horizontal == layout MuxLayout.main_vertical == or if
+                layout is? [MuxLayout.main_horizontal | MuxLayout.main_vertical] if
                     root root.kind@ __mux_long let all in
                         layout MuxLayout.main_horizontal == if main_rows else main_cols end 1 max all 2 - min 1 max let size in
                             root 0 mux_kid root.kind@ size __mux_long!
@@ -505,7 +506,7 @@ word __past let s:str n in s.ptr n + s.len n - end end
 word __layout_number
     let s:str in
         0 let n in
-            while s.len 0 > if s.ptr u8@ '0' - 10 u< n 10000 < and else 0 end do n 10 * s.ptr u8@ '0' - + n! s 1 __past s! end
+            while s.len 0 > and-if s.ptr u8@ '0' - 10 u< n 10000 < and end do n 10 * s.ptr u8@ '0' - + n! s 1 __past s! end
             s n 10000 <= if n else 0 end
         end
     end
@@ -515,7 +516,7 @@ end
 # `COLSxROWS` at its start, 0 0: there is none.
 word __layout_size
     __layout_number let s:str cols in
-        cols 0 > s.len 0 > and if s.ptr u8@ 'x' == else 0 end not if s 0 0 ret end
+        cols 0 > s.len 0 > and and-if s.ptr u8@ 'x' == end not if s 0 0 ret end
         s 1 __past __layout_number let rows in cols rows rows 0 == if nip 0 swap end end
     end
 end
@@ -527,7 +528,7 @@ word __layout_skip
         s.len 2 < if s ret end
         s.ptr u8@ ',' != if s ret end
         1 let at in
-            while at s.len < if s.ptr at + u8@ '0' - 10 u< else 0 end do at 1 + at! end
+            while at s.len < and-if s.ptr at + u8@ '0' - 10 u< end do 1 at+! end
             at 1 == if s ret end
             at s.len < if s.ptr at + u8@ 'x' == if s ret end end
             s at __past
@@ -580,7 +581,7 @@ word __layout_scale
         rows n.rows! cols n.cols!
         n.kids@ 0 == if ret end
         n.kind@ n mux_kids 0 let kind count sum in
-            count for i in n i mux_kid kind __mux_long sum + sum! end
+            count for i in n i mux_kid kind __mux_long sum+! end
             n kind __mux_long count 1 - - count max sum let left of in
                 count for i in
                     n i mux_kid let k:MuxNode in

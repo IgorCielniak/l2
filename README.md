@@ -87,7 +87,7 @@ end
 #deposit [*, account:Account | cents:int] -> [*]
 word deposit
   let account:Account cents in
-    account.cents@ cents + account.cents!
+    cents account.cents+!
   end
 end
 

@@ -30,6 +30,7 @@ import stdlib.sl
 import hma.sl
 import blk.sl
 import quot.sl
+import short_circuit.sl
 
 #__smap_hash [*, addr:ptr | len:int] -> [* | hash:int]
 # The key's hash (FNV-1a, its bits mixed), 2 to 2^63 - 1.
@@ -114,7 +115,7 @@ word __smap_find
                 slot @ 0 == if tomb if tomb else slot end 0 ret end
                 tomb 0 == if slot tomb! end
             end
-            i 1 + i!
+            1 i+!
         again
     end
 end
@@ -128,11 +129,11 @@ word __smap_move
         while old end_ < do
             old @ 1 > if
                 old @ 32 * to!
-                while to mask band new + @ 0 != do to 32 + to! end
+                while to mask band new + @ 0 != do 32 to+! end
                 to mask band new + to!
                 to old @ ! to 8 + old 8 + @ ! to 16 + old 16 + @ ! to 24 + old 24 + @ !
             end
-            old 32 + old!
+            32 old+!
         end
     end
 end
@@ -241,7 +242,7 @@ end
 # The first slot from slot on that holds an entry (end when none does).
 word __smap_next
     let slot end_ in
-        while slot end_ < if slot @ 2 < else 0 end do slot 32 + slot! end
+        while slot end_ < and-if slot @ 2 < end do 32 slot+! end
         slot
     end
 end
@@ -255,7 +256,7 @@ word __smap_free_keys
         for
             slot end_ __smap_next slot!
             slot 8 + @ hfree
-            slot 32 + slot!
+            32 slot+!
         end
     end
 end

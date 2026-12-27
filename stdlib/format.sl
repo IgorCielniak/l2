@@ -108,6 +108,8 @@ import str.sl
 import strbuf.sl
 import float.sl
 import ct_store.sl
+import short_circuit.sl
+import is.sl
 
 # ---------------------------------------------------------------------------
 #  What went wrong
@@ -349,7 +351,7 @@ noinline
 
 #_format_count? [*, n:int, size:int | left:int] -> [* | flag:flag]
 # n elements of so many bytes are more than are left (or n is below 0).
-word _format_count? let n size left in n 0 < if 1 else n left size / > end end end
+word _format_count? let n size left in n 0 < or-if n left size / > end end end
 
 #_format_add? [*, a:int | b:int] -> [*, x:int | over:flag]
 # What a length says is not trusted: the sum, and whether it is over 64 bits.
@@ -381,7 +383,7 @@ word _format_shl? let a k in k 0 < k 62 > or if 0 1 else a k shl dup k sar a != 
 wrapping
 
 #_format_div? [*, a:int | b:int] -> [*, x:int | over:flag]
-word _format_div? let a b in b 0 == b -1 == or if 0 a - b 0 == a _FORMAT_OVER == or if drop 0 1 else 0 end else a b / 0 end end end
+word _format_div? let a b in b is? [0 | -1] if 0 a - b 0 == a _FORMAT_OVER == or and-if drop 0 1 end else a b / 0 end end end
 
 #_format_mod? [*, a:int | b:int] -> [*, x:int | over:flag]
 word _format_mod? let a b in b 0 == if 0 1 elif b -1 == if 0 0 else a b % 0 end end end
@@ -413,7 +415,7 @@ word _format_recs
                     end
                     root bytes _format_rec let r in
                         t 32 + i 8 * + r !
-                        i 1 + i!
+                        1 i+!
                         root r e p read call let q in
                             q p == if FE_EMPTY p 0 0 "" "" _format_fail q! end
                             q 0 == if
@@ -565,9 +567,9 @@ word _format_ev_format
     let f:FormatField at size v walk type:str name:str in
         type.len f.kind_len!
         f FF_FORMAT at size v 0 type.ptr name _format_ev v 0 != and if
-            f.depth@ 1 + f.depth!
+            1 f.depth+!
             v f walk call
-            f.depth@ 1 - f.depth!
+            -1 f.depth+!
         end
         f FF_FORMAT_END at size v 0 type.ptr name _format_ev drop
     end
@@ -577,14 +579,14 @@ end
 word _format_ev_array
     let f:FormatField at size a n name:str in
         f FF_ARRAY at size a n 0 name _format_ev
-        f.depth@ 1 + f.depth!
+        1 f.depth+!
     end
 end
 
 #_format_ev_array_end [*, f:FormatField, at:ptr, size:int, a:ptr, n:int, name:str] -> [*]
 word _format_ev_array_end
     let f:FormatField at size a n name:str in
-        f.depth@ 1 - f.depth!
+        -1 f.depth+!
         f FF_ARRAY_END at size a n 0 name _format_ev drop
     end
 end
@@ -693,7 +695,7 @@ word _format_show_text
         sb "\"" strbuf_append drop
         n 80 min for i in
             a i + u8@ let c in
-                c '"' == c '\\' == or if sb "\\" strbuf_append c strbuf_append_char drop
+                c is? ['"' | '\\'] if sb "\\" strbuf_append c strbuf_append_char drop
                 elif c 32 >= c 127 != and if sb c strbuf_append_char drop
                 else sb "\\x" strbuf_append c 4 shr _format_digit strbuf_append_char c 15 band _format_digit strbuf_append_char drop end
             end
@@ -882,8 +884,8 @@ word __fm-expr
                     begin
                         d __fm-peek "" string-equal? if nil what " has no )" __fm-join d __fm-tok __fm-fail end
                         d __fm-next let t in
-                            t token-lexeme "(" string-equal? if deep 1 + deep! end
-                            t token-lexeme ")" string-equal? if deep 1 - deep! deep 0 == if break end end
+                            t token-lexeme "(" string-equal? if 1 deep+! end
+                            t token-lexeme ")" string-equal? if -1 deep+! deep 0 == if break end end
                             l t list-append drop
                         end
                     again
@@ -940,7 +942,7 @@ word __fm-scalar
                     f "value" form "f" string-equal? if "float" else "int" end __fm-put
                     f "what" form "f" string-equal? if "FF_FLOAT" elif form "i" string-equal? if "FF_SIGNED" else "FF_INT" end __fm-put
                     form "f" string-equal? if
-                        size 4 == if big if "_format_bef32" else "f32" end else big if "_format_bef64" else "_format_lef64" end end
+                        size 4 == if big if "_format_bef32" else "f32" end elif big if "_format_bef64" else "_format_lef64" end
                         dup f swap "@" string-append "load" swap __fm-put
                         size 8 == if drop big if "be64" else "" end end f swap "!" string-append "store" swap __fm-put
                     else
@@ -999,11 +1001,11 @@ word __fm-parts
                             map-new "name" np 0 list-get map-set "width" n map-set "from" at map-set "tok" t map-set
                             "kind" np list-length 2 == if np 1 list-get else nil end map-set
                             let p in
-                                p "kind" __fm-get dup nil? if drop else ct-kind-info nil? if nil "'" p "kind" __fm-get "' is no kind" __fm-join t __fm-fail end end
+                                p "kind" __fm-get dup nil? if drop elif ct-kind-info nil? if nil "'" p "kind" __fm-get "' is no kind" __fm-join t __fm-fail end
                                 l p list-append drop
                             end
                         end
-                        at n + at!
+                        n at+!
                     end
                 end
             end
@@ -1134,7 +1136,7 @@ compile-only
 # gives them.
 word __fm-hex
     let d f in
-        f "const" __fm-get f "count" __fm-get dup nil? if drop 0 else __fm-number dup nil? if drop 0 end end let c n in
+        f "const" __fm-get f "count" __fm-get dup nil? if drop 0 elif __fm-number dup nil? if drop 0 end let c n in
             c "0x" string-starts-with? c string-length n 2 * 2 + == and not if
                 nil "'" f "name" __fm-get "' is " n int>string " bytes: write a text, or 0x and " n 2 * int>string " digits, the first byte first" __fm-join f "tok" __fm-get __fm-fail
             end
@@ -1626,9 +1628,9 @@ compile-only
 word __fm-read-value
     let d f in
         f "size" __fm-get d f __fm-place f "kind" __fm-get let size at kind in
-            f "count" __fm-get dup nil? if drop "" else dup __fm-rest? if
+            f "count" __fm-get dup nil? if drop "" elif dup __fm-rest? if
                 drop size 1 == if "_fe _fp - " else nil "_fe _fp - " size 1 max __fm-n "/ " __fm-join end
-            else d swap __fm-size-code end end let n in
+            else d swap __fm-size-code end let n in
                 f "value" __fm-get let _mv in
                     _mv "int float" __fm-is? if
                         nil d f size __fm-room-test at " _fp " f "load" __fm-get " !\n" d f __fm-const-test "_fp " size __fm-n "+ _fp!\n" __fm-join
@@ -1793,7 +1795,7 @@ word __fm-inverse
                             nil k " " back " " t __fm-join t!
                         end
                     end
-                    i 2 + i!
+                    2 i+!
                 end
                 t root
             end
@@ -1855,7 +1857,7 @@ word __fm-fix-field
             nil at " 8 + @" __fm-join let have in
                 ""
                 f "const" __fm-get nil? if
-                    v "text" string-equal? if d n "" __fm-inverse nip nil? else 0 end if
+                    v "text" string-equal? and-if d n "" __fm-inverse nip nil? end if
                         n __fm-own-length? if else nil swap have " " d n __fm-code "> if " have " " d n __fm-code "\"the format\" " f __fm-quoted " _format_unequal ret end\n" __fm-join end
                     elif n nil? n __fm-own-length? or not if
                         d f n have __fm-fit string-append
@@ -2305,7 +2307,7 @@ word __fm-layout
                                     end
                                 end
                             end
-                        elif _mv "pad" __fm-is? if it "count" __fm-get __fm-number dup nil? if drop else n + n! end
+                        elif _mv "pad" __fm-is? if it "count" __fm-get __fm-number dup nil? if drop else n+! end
                         elif _mv "align" __fm-is? if d "fixed?" __fm-get if n it "size" __fm-get 1 - + it "size" __fm-get neg band n! end
                         else
                     end end
@@ -2482,7 +2484,7 @@ word __fm-any?
         d "items" __fm-get let l in
             l list-length for i in
                 l i list-get let it in
-                    it "sub" __fm-get dup nil? if drop else what __fm-get if 1 ret end end
+                    it "sub" __fm-get dup nil? if drop elif what __fm-get if 1 ret end
                     what "tested?" string-equal? if it "const" map-has? it "is" __fm-get "check" string-equal? or if 1 ret end end
                 end
             end
@@ -2502,7 +2504,7 @@ word __fm-check-sums
                     "from to" " " string-split let ends in
                         2 for k in
                             m ends k list-get __fm-get let t in
-                                t nil? if 1 else t token-lexeme "self" string-equal? end not if
+                                t nil? or-if t token-lexeme "self" string-equal? end not if
                                     d "by" __fm-get t token-lexeme map-has? not if nil "a sum is over fields: '" t token-lexeme "' is none" __fm-join t __fm-fail end
                                 end
                             end

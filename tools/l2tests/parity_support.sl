@@ -10,6 +10,7 @@
 
 import ./support.sl
 import regex.sl
+import short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  Text as Python reads it
@@ -19,7 +20,7 @@ import regex.sl
 # Whether the string has a byte i, and it is in lo..hi.
 word __pt_in?
     let s n i lo hi in
-        i n < if s i + u8@ dup lo >= swap hi <= and else 0 end
+        i n < and-if s i + u8@ dup lo >= swap hi <= and end
     end
 end
 
@@ -36,12 +37,12 @@ word __pt_seq
             c 194 < c 244 > or if -1 ret end
             # the second byte's range, and the sequence's length
             c 224 < if 128 191 2
-            else c 224 == if 160 191 3
-            else c 237 == if 128 159 3
-            else c 240 < if 128 191 3
-            else c 240 == if 144 191 4
-            else c 244 == if 128 143 4
-            else 128 191 4 end end end end end end
+            elif c 224 == if 160 191 3
+            elif c 237 == if 128 159 3
+            elif c 240 < if 128 191 3
+            elif c 240 == if 144 191 4
+            elif c 244 == if 128 143 4
+            else 128 191 4 end
             let lo hi size in
                 s n i 1 + lo hi __pt_in? not if -1 ret end
                 2
@@ -68,8 +69,8 @@ word py-text
             i n >= if break end
             s i + u8@ 13 == if
                 sb 10 strbuf_append_char drop
-                i 1 + i!
-                s n i 10 10 __pt_in? if i 1 + i! end
+                1 i+!
+                s n i 10 10 __pt_in? if 1 i+! end
             else
                 s n i __pt_seq
                 dup 0 > if
@@ -78,7 +79,7 @@ word py-text
                     neg
                     sb 239 strbuf_append_char 191 strbuf_append_char 189 strbuf_append_char drop
                 end
-                i + i!
+                i+!
             end
         again
         sb strbuf_detach
@@ -119,7 +120,7 @@ word py-splitlines
                 sl s start + i start - strlist_push sl!
                 i + dup i! start!
             else
-                drop i 1 + i!
+                drop 1 i+!
             end
         again
         start n < if sl s start + n start - strlist_push sl! end

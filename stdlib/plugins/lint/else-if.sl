@@ -9,6 +9,7 @@
 
 import ../../core.sl
 import ../../tree.sl
+import short_circuit.sl
 
 #run [* | defs] -> [*]
 word run
@@ -54,7 +55,7 @@ word nested
             cs list-length 2 < if ret end
             cs list-length 1 - for i in cs i list-get "if" node-op-is? if ret end end
             cs cs list-length 1 - list-get let last in
-                last "if" node-op-is? if last "line" map-get drop p "line" map-get drop == else 0 end if
+                last "if" node-op-is? and-if last "line" map-get drop p "line" map-get drop == end if
                     "else-if" "`else ... if ... end end` is `elif ... if ... end`" p ct-lint-warn
                 end
             end

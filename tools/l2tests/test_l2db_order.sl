@@ -302,7 +302,7 @@ test "turns at locks and atomic words: each place gone back to as it was"
         20 for i in
             i 4 * 5 +
             let f in
-                i 0 > if f 2 + answer "\n* 2 " contains? f 2 - answer "\n* 2 " contains? != if turns 1 + turns! end end
+                i 0 > if f 2 + answer "\n* 2 " contains? f 2 - answer "\n* 2 " contains? != if 1 turns+! end end
                 f 85 19 i - 4 * + 1 + 3 i same-answers
             end
         end
@@ -356,7 +356,7 @@ test "the same seed gives the same order, another one another"
     let l in
         0
         let other in
-            59 for i in l i strlist_get l i 1 + strlist_get streq not if other 1 + other! end end
+            59 for i in l i strlist_get l i 1 + strlist_get streq not if 1 other+! end end
             other 40 > 1 assert=
         end
     end

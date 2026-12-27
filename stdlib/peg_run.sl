@@ -5,6 +5,7 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 import errors.sl
+import short_circuit.sl
 
 const PEG_MAX_DEPTH 1024       # so many rules inside each other, those that nest
 const PEG_MAX_STACK 49152      # and so many bytes of the return stack (it has 65536)
@@ -94,7 +95,7 @@ end
 # One rule more inside the others: too many end the parse.
 word _peg_deeper
     let peg:Peg in
-        peg.depth@ 1 + peg.depth!
+        1 peg.depth+!
         peg.depth@ PEG_MAX_DEPTH > peg.rstack@ __peg_rstack - PEG_MAX_STACK > or if peg __peg_deep end
     end
 end
@@ -194,10 +195,10 @@ word __peg_got
             a e >= if sb ", got the end of the text" strbuf_append drop ret end
             a u8@ '\n' == if sb ", got the end of the line" strbuf_append drop ret end
             a let b in
-                while b e < if b u8@ dup is_alnum? swap dup '_' == swap 127 > or or else 0 end do b 1 + b! end
-                a b == if b 1 + b! end
+                while b e < and-if b u8@ dup is_alnum? swap dup '_' == swap 127 > or or end do 1 b+! end
+                a b == if 1 b+! end
                 b a - 30 > let cut in
-                    cut if a 30 + b! while b u8@ 0xc0 band 0x80 == do b 1 - b! end end
+                    cut if a 30 + b! while b u8@ 0xc0 band 0x80 == do -1 b+! end end
                     sb ", got '" strbuf_append a b a - strbuf_append cut if "..." strbuf_append end "'" strbuf_append drop
                 end
             end
@@ -212,14 +213,14 @@ word __peg_names
         # (each name followed by a \t, in the order noted)
         peg.far_n@ for i in
             peg.sets@ let s in
-                i peg.ids@[] for while s u8@ '\n' != do s 1 + s! end s 1 + s! end
+                i peg.ids@[] for while s u8@ '\n' != do 1 s+! end 1 s+! end
                 while s u8@ '\n' != do
                     s let e in
-                        while e u8@ '\t' != do e 1 + e! end
-                        e 1 + e!
+                        while e u8@ '\t' != do 1 e+! end
+                        1 e+!
                         # (there already?)
                         all strbuf_str let have hn in
-                            have while dup have hn + < if dup s e s - memeq not else 0 end do
+                            have while dup have hn + < and-if dup s e s - memeq not end do
                                 while dup u8@ '\t' != do 1 + end 1 +
                             end
                             have hn + == if all s e s - strbuf_append drop end
@@ -253,8 +254,8 @@ word _peg_error
     64 strbuf_new let peg:Peg sb in
         peg.msg@ nip if peg.msg_at@ else peg.far@ end peg.start@ 1 1 let at s line col in
             while s at < do
-                s u8@ '\n' == if line 1 + line! 1 col! else s u8@ 0xc0 band 0x80 != if col 1 + col! end end
-                s 1 + s!
+                s u8@ '\n' == if 1 line+! 1 col! elif s u8@ 0xc0 band 0x80 != if 1 col+! end
+                1 s+!
             end
             sb "line " strbuf_append line strbuf_append_int ":" strbuf_append col strbuf_append_int ": " strbuf_append drop
         end

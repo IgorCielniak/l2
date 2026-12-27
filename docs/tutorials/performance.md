@@ -97,8 +97,8 @@ word add-line
     let s:Station t:float in
       t s.min@ fmin s.min!
       t s.max@ fmax s.max!
-      s.sum@ t + s.sum!
-      s.count@ 1 + s.count!
+      t s.sum+!
+      1 s.count+!
     end
     parts strlist_free
   end
@@ -566,7 +566,7 @@ word with-heap
       Node.size halloc as Node let x:Node in head x.next! i x.value! x head! end
     end
     while head do
-      head as Node let x:Node in x.value@ sum + sum! x.next@ head! x hfree end
+      head as Node let x:Node in x.value@ sum+! x.next@ head! x hfree end
     end
     sum
   end
@@ -579,7 +579,7 @@ word with-arena
       a Node.size arena_alloc as Node let x:Node in head x.next! i x.value! x head! end
     end
     while head do
-      head as Node let x:Node in x.value@ sum + sum! x.next@ head! end
+      head as Node let x:Node in x.value@ sum+! x.next@ head! end
     end
     a arena_free
     sum
@@ -626,7 +626,7 @@ word dist2 let x y in x x * y y * + end end
 
 word main
   0.0 let sum in
-    argc 50000 * for i in i int>float 0.5 dist2 sum + sum! end
+    argc 50000 * for i in i int>float 0.5 dist2 sum+! end
     sum fputln
   end
   0
@@ -665,7 +665,7 @@ word dot-1
   0.0 0 let a b n s i in
     while i n < do
       s a i 4 * + f32@ b i 4 * + f32@ f* f+ s!
-      i 1 + i!
+      1 i+!
     end
     s
   end
@@ -677,7 +677,7 @@ word dot-4
   v4f_zero 0 let a b n s:v4f i in
     while i n < do
       s a i 4 * + v4f@ b i 4 * + v4f@ v4f* v4f+ s!
-      i 4 + i!
+      4 i+!
     end
     s v4f_sum
   end
@@ -691,7 +691,7 @@ word largest
       a i 4 * + v4f@ let v:v4f in
         v m v4f> v m v4f_select m!
       end
-      i 4 + i!
+      4 i+!
     end
     m v4f_0 m v4f_1 fmax m v4f_2 m v4f_3 fmax fmax
   end
@@ -767,7 +767,7 @@ word scale
   v4f_splat 0 let a n by:v4f i in
     while i n < do
       # your code goes here
-      i 4 + i!
+      4 i+!
     end
   end
 end
@@ -810,7 +810,7 @@ word scale
   v4f_splat 0 let a n by:v4f i in
     while i n < do
       a i 4 * + dup v4f@ by v4f* v4f!
-      i 4 + i!
+      4 i+!
     end
   end
 end
@@ -856,7 +856,7 @@ end
 word total-mass-4
   v4f_zero 0 let all:Bodies s:v4f i in
     all.mass.column let a n in
-      while i n < do s a i 4 * + v4f@ v4f+ s! i 4 + i! end
+      while i n < do s a i 4 * + v4f@ v4f+ s! 4 i+! end
     end
     s v4f_sum
   end

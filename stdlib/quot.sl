@@ -51,6 +51,7 @@
 import stdlib.sl
 import hma.sl
 import gvars.sl
+import short_circuit.sl
 
 struct Quot
     field code ptr          # what qcall runs, a word's address
@@ -213,10 +214,10 @@ word __q-split
     let body i depth at in
         while i body list-length < do
             body i list-get token-lexeme
-            dup "(" string-equal? over "[" string-equal? or if depth 1 + depth! end
-            dup ")" string-equal? over "]" string-equal? or if depth 1 - depth! end
+            dup "(" string-equal? over "[" string-equal? or if 1 depth+! end
+            dup ")" string-equal? over "]" string-equal? or if -1 depth+! end
             "|" string-equal? if depth 0 == if i at! break end end
-            i 1 + i!
+            1 i+!
         end
         at 0 < if
             list-new body
@@ -333,7 +334,7 @@ word __q-lost-store
         body __q-may-loop? if 0 else at 1 + end
         while dup body list-length < do
             body over name __q-store? not
-            if body over list-get token-lexeme name __q-uses? else 0 end if drop -1 ret end
+            and-if body over list-get token-lexeme name __q-uses? end if drop -1 ret end
             1 +
         end
         drop at

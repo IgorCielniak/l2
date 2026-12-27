@@ -50,7 +50,7 @@ word snap
                         dst 8 g_ 16 * + + s !
                         dst 16 g_ 16 * + + e !
                     end
-                    g_ 1 + g_!
+                    1 g_+!
                 end
             end
         end
@@ -64,7 +64,7 @@ word differ
         0 let i in
             while i n < do
                 g_a @ i 8 * + @ g_b @ i 8 * + @ != if 1 ret end
-                i 1 + i!
+                1 i+!
             end
         end
         0
@@ -90,9 +90,9 @@ word one
                     re q( chunk_reader ) from regex_search_chunks
                     re g_b @ rot snap
                     re differ g_bad+!
-                    c2 1 + c2!
+                    1 c2+!
                 end
-                c1 1 + c1!
+                1 c1+!
             end
         end
     end
@@ -109,7 +109,7 @@ word t
             0 let from in
                 while from tn <= do
                     re from one
-                    from 1 + from!
+                    1 from+!
                 end
             end
             p pn write_buf " differing: " write_buf g_bad @ puti cr

@@ -19,13 +19,15 @@
 
 import stdlib.sl
 import str.sl
+import short_circuit.sl
+import is.sl
 
 #scan_space [* | s:str] -> [* | rest:str]
 # The text from its first byte that is no blank.
 word scan_space
     let s:str in
         0 let i in
-            while i s.len < if s.ptr i + u8@ ' ' <= else 0 end do i 1 + i! end
+            while i s.len < and-if s.ptr i + u8@ ' ' <= end do 1 i+! end
             s.ptr i + s.len i -
         end
     end
@@ -36,7 +38,7 @@ end
 word scan_word
     scan_space let s:str in
         0 let i in
-            while i s.len < if s.ptr i + u8@ ' ' > else 0 end do i 1 + i! end
+            while i s.len < and-if s.ptr i + u8@ ' ' > end do 1 i+! end
             s.ptr i  s.ptr i + s.len i -
         end
     end
@@ -54,10 +56,10 @@ word scan_int
     let s:str in
         s scan_space 0 0 let t:str minus n in
             t.len if t.ptr u8@ let sign in
-                sign '-' == sign '+' == or if sign '-' == minus!  t.ptr 1 + t.len 1 - t! end
+                sign is? ['-' | '+'] if sign '-' == minus!  t.ptr 1 + t.len 1 - t! end
             end end
-            t.len if t.ptr u8@ '0' - 10 u< else 0 end not if 0 s 0 ret end
-            while t.len if t.ptr u8@ '0' - 10 u< else 0 end do
+            t.len and-if t.ptr u8@ '0' - 10 u< end not if 0 s 0 ret end
+            while t.len and-if t.ptr u8@ '0' - 10 u< end do
                 n 10 * t.ptr u8@ '0' - + n!
                 t.ptr 1 + t.len 1 - t!
             end
@@ -72,7 +74,7 @@ wrapping
 # what follows it.
 word scan_line
     '\n' str_cut drop let line:str rest:str in
-        line.len if line.ptr line.len + 1 - u8@ '\r' == else 0 end if line.ptr line.len 1 - line! end
+        line.len and-if line.ptr line.len + 1 - u8@ '\r' == end if line.ptr line.len 1 - line! end
         line rest
     end
 end
@@ -83,7 +85,7 @@ end
 word scan_until
     let s:str stop:str in
         0 let i in
-            while i s.len < if stop s.ptr i + u8@ index_of_byte 0 < else 0 end do i 1 + i! end
+            while i s.len < and-if stop s.ptr i + u8@ index_of_byte 0 < end do 1 i+! end
             s.ptr i  s.ptr i + s.len i -
         end
     end

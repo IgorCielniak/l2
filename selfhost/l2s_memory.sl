@@ -8,6 +8,7 @@
 # says it too.  Told is only what is certain: memory that was stored somewhere
 # or given to a word that keeps it is nobody's here any more.
 
+import short_circuit.sl
 global mz-on                # -W memory: 1, =all: 2, =marks: 4 (the marks in the comments checked)
 
 # What a value is: the tag in its low 3 bits (3 of its uses in bit 3), a site or a
@@ -489,9 +490,9 @@ word mz-keep
         mz-nstk @ s.nstk! mz-nrs @ s.nrs! mz-nfr @ s.nfr! mz-ncells @ s.ncells!
         mz-nstk @ mz-nrs @ + mz-ncells @ + mz-nfr @ + 1 + 8 * mz-take let p in
             p s.cells!
-            mz-stk @ p mz-nstk @ 8 * copy-bytes p mz-nstk @ 8 * + p!
-            mz-rs @ p mz-nrs @ 8 * copy-bytes p mz-nrs @ 8 * + p!
-            mz-fr @ p mz-ncells @ 8 * copy-bytes p mz-ncells @ 8 * + p!
+            mz-stk @ p mz-nstk @ 8 * copy-bytes mz-nstk @ 8 * p+!
+            mz-rs @ p mz-nrs @ 8 * copy-bytes mz-nrs @ 8 * p+!
+            mz-fr @ p mz-ncells @ 8 * copy-bytes mz-ncells @ 8 * p+!
             mz-fs @ p mz-nfr @ 8 * copy-bytes
         end
         mz-nsites @ 2 * 16 + s.room! s.room@ mz-take s.sites!
@@ -506,9 +507,9 @@ word mz-load
     let s:MemState in
         s.nstk@ mz-nstk! s.nrs@ mz-nrs! s.nfr@ mz-nfr! s.ncells@ mz-ncells!
         s.cells@ let p in
-            p mz-stk @ s.nstk@ 8 * copy-bytes p s.nstk@ 8 * + p!
-            p mz-rs @ s.nrs@ 8 * copy-bytes p s.nrs@ 8 * + p!
-            p mz-fr @ s.ncells@ 8 * copy-bytes p s.ncells@ 8 * + p!
+            p mz-stk @ s.nstk@ 8 * copy-bytes s.nstk@ 8 * p+!
+            p mz-rs @ s.nrs@ 8 * copy-bytes s.nrs@ 8 * p+!
+            p mz-fr @ s.ncells@ 8 * copy-bytes s.ncells@ 8 * p+!
             p mz-fs @ s.nfr@ 8 * copy-bytes
         end
         mz-st @ mz-nsites @ 0 fill-bytes
@@ -571,8 +572,8 @@ word mz-meet
         s mz-was!
         mz-add @ mz-nsites @ 0 fill-bytes
         s.cells@ let p in
-            p mz-stk @ s.nstk@ mz-meet-cells p s.nstk@ 8 * + p!
-            p mz-rs @ s.nrs@ mz-meet-cells or p s.nrs@ 8 * + p!
+            p mz-stk @ s.nstk@ mz-meet-cells s.nstk@ 8 * p+!
+            p mz-rs @ s.nrs@ mz-meet-cells or s.nrs@ 8 * p+!
             p mz-fr @ s.ncells@ mz-meet-cells or
         end
         let ch in
@@ -674,7 +675,7 @@ word mz-root
             while n 0 > do
                 a n ' ' index_of_byte dup 0 < if drop n end let k in
                     k if mz-roots @ a k f smap_set drop end
-                    k 1 + n min dup a + a! n swap - n!
+                    k 1 + n min dup a+! n swap - n!
                 end
             end
         end
@@ -689,8 +690,8 @@ word mz-codes
             a n ' ' index_of_byte dup 0 < if drop n end let k in
                 a k "--" "" mz-root
                 mz-roots @ a k smap_find drop let f:MemFact in code f.code! 0 f.known! end
-                code 1 + code!
-                k 1 + n min dup a + a! n swap - n!
+                1 code+!
+                k 1 + n min dup a+! n swap - n!
             end
         end
     end
@@ -735,12 +736,12 @@ end
 word mz-marks
     0 0 0 let a n ma mn st at bits in
         n 1 + for i in
-            i n == if 1 else a i + u8@ dup ',' == swap '|' == or end if
+            i n == or-if a i + u8@ dup ',' == swap '|' == or end if
                 a st + i st - fx-trim let xa xn in
                     i 1 + st!
                     xn 0 > xa xn "*" s= not and if
                         at 60 < xn mn > and if xa mn ma mn s= if 1 at shl bits bor bits! end end
-                        at xa xn fx-bare kd-item-cells + at!
+                        xa xn fx-bare kd-item-cells at+!
                     end
                 end
             end
@@ -765,7 +766,7 @@ end
 # An item without the register an :asm word names for it, `p:ptr:rax`.
 word mz-no-register
     let a n in
-        n while dup 0 > if a over + 1 - u8@ ':' != else 0 end do 1 - end
+        n while dup 0 > and-if a over + 1 - u8@ ':' != end do 1 - end
         let k in k 1 > if a k + n k - ad-reg -1 != if k 1 - n! end end end
         a n
     end
@@ -776,11 +777,11 @@ end
 word mz-item
     0 0 let a n want st at in
         n 1 + for i in
-            i n == if 1 else a i + u8@ dup ',' == swap '|' == or end if
+            i n == or-if a i + u8@ dup ',' == swap '|' == or end if
                 a st + i st - fx-trim let xa xn in
                     i 1 + st!
                     xn 0 > xa xn "*" s= not and if
-                        at xa xn fx-bare kd-item-cells + at!
+                        xa xn fx-bare kd-item-cells at+!
                         at want > if xa xn fx-bare mz-no-register ret end
                     end
                 end
@@ -803,7 +804,7 @@ word mz-back
             f.nin@ 60 min for j in
                 f.own_in@ j shr 1 band if
                     fx-ina @ fx-inn @ j mz-item fx-ina @ fx-inn @ j mz-item-name let u un b bn in
-                        n if bn else 0 end if a n b bn s=
+                        n and-if bn end if a n b bn s=
                         else t n + tn n - u bn + un bn - s= tn n > and end
                         if j ret end
                     end
@@ -897,7 +898,7 @@ word mz-tell+
         f.tells@ 0 == if 32 24 * halloc f.tells! end
         f.ntells@ 32 >= if ret end
         f.tells@ f.ntells@ 24 * + let p in p i ! p 8 + j ! p 16 + k ! end
-        f.ntells@ 1 + f.ntells!
+        1 f.ntells+!
     end
 end
 
@@ -956,7 +957,7 @@ word mz-two mz-pop mz-pop swap end
 #mz-digits [*, addr | n] -> [*, value | used]
 word mz-digits
     0 0 let a n v i in
-        while i n < if a i + u8@ dup '0' >= swap '9' <= and else 0 end do v 10 * a i + u8@ + '0' - v! i 1 + i! end
+        while i n < and-if a i + u8@ dup '0' >= swap '9' <= and end do v 10 * a i + u8@ + '0' - v! 1 i+! end
         v i
     end
 end
@@ -1318,7 +1319,7 @@ word mz-word
                     o.a@ o.n@ fx-noret? f.ends@ or
                     mz-pc @ 1 + mz-n @ < if mz-seen @ mz-pc @ 1 + + u8@ 0 == or end
                     if 0 mz-alive! ret end
-                    e if e Entry.flags@ 0x1000000000000 band else 0 end if e left mz-format-call ret end
+                    e and-if e Entry.flags@ 0x1000000000000 band end if e left mz-format-call ret end
                     f.known@ mz-nstk @ f.nin@ >= and mz-nstk @ f.nin@ - f.nout@ + left == and if
                         f mz-call
                     else f e left mz-unknown-call end
@@ -1363,12 +1364,12 @@ end
 word mz-list-start
     0 let pc open in
         while pc 0 > do
-            pc 1 - pc!
+            -1 pc+!
             mz-ops @ pc LogOp.[] LogOp.kind@ match
-                [14] => open 1 + open!
+                [14] => 1 open+!
                 [13] =>
                     open 0 == if mz-sdep @ pc 8 * + @ mz-nin @ + ret end
-                    open 1 - open!
+                    -1 open+!
                 [_] =>
             end
         end
@@ -1455,7 +1456,7 @@ word mz-loops
     mz-loop @ mz-n @ 0 fill-bytes
     mz-n @ for i in
         mz-ops @ i LogOp.[] LogOp.kind@ mz-tgt @ i 8 * + @ let k t in
-            k 8 != if t 1 - t! end
+            k 8 != if -1 t+! end
             k 4 == k 5 == or k 8 == or t 0 >= and t i <= and if
                 MZ_MANY
                 k 8 == if mz-ops @ t 1 - rounds-known if swap drop else drop end end
@@ -1701,7 +1702,7 @@ end
 # What the returns say: the fact, and what is lost there.
 word mz-finish
     0 0 0 let f:MemFact rows held first in
-        mz-n @ 1 + for i in mz-exit @ i 8 * + @ if rows 1 + rows! end end
+        mz-n @ 1 + for i in mz-exit @ i 8 * + @ if 1 rows+! end end
         rows 0 == if 1 f.ends! ret end
         -1 mz-w! 0 mz-nrows!
         # (what is held in an input's cells and freed by every return: how often)
@@ -1750,7 +1751,7 @@ word mz-finish
                             f.held@ 0 == if 32 16 * halloc f.held! end
                             f.nheld@ 32 < if
                                 f.held@ f.nheld@ 16 * + let p in p b.a@ ! p 8 + r.b@ ! end
-                                f.nheld@ 1 + f.nheld!
+                                1 f.nheld+!
                             end
                         end
                     end
@@ -1840,7 +1841,7 @@ word mz-walk
                         mz-pend @ pc + u8@ if
                             mz-pend @ pc + 0 u8!
                             pc mz-op
-                            steps 1 + steps!
+                            1 steps+!
                             # (it does not settle)
                             steps mz-n @ 60 * > if MZ_ROUNDS mz-fail end
                         end
@@ -2012,11 +2013,11 @@ word mz-tell-unfollowed
     0 0 let left all in
         mz-tabn @ for i in
             mz-tab @ i 8 * + @ dict i Entry.[] let f:MemFact e:Entry in
-                f if f.walked@ f.why@ or else 0 end if
+                f and-if f.walked@ f.why@ or end if
                     e mz-own? if
-                        all 1 + all!
+                        1 all+!
                         f.why@ if
-                            left 1 + left!
+                            1 left+!
                             opt-verbose @ 1 >= if
                                 ct-tb-n @ let s in
                                     "[note] not followed: '" tb-append e.name@ e.name_len@ fx-source-name tb-append
@@ -2059,7 +2060,7 @@ end
 word mz-check-marks
     mz-tabn @ for i in
         mz-tab @ i 8 * + @ dict i Entry.[] let f:MemFact e:Entry in
-            f if f.got_new@ f.got_old@ or f.got_free@ or f.got_used@ or else 0 end if
+            f and-if f.got_new@ f.got_old@ or f.got_free@ or f.got_used@ or end if
                 e.name@ e.name_len@ fx-source-name drop u8@ '_' != e lw-rec Def.line@ 0 > and if
                     e mz-read
                     fx-ok @ fx-in @ f.nin@ == and fx-out @ f.nout@ == and if e f mz-check-word end

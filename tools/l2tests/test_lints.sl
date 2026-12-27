@@ -9,6 +9,7 @@
 
 import ./support.sl
 import json.sl
+import short_circuit.sl
 
 #lint-in [*, dir, dir_len, args | args_len] -> [*]
 # Runs the compiler under test in DIR with the arguments (split at
@@ -230,8 +231,8 @@ word explain-codes
                         dup 0 < if drop sl ret end
                         let i in
                             i 4 + at!
-                            i 1 >= if t i + 1 - u8@ '"' == else 0 end
-                            i 2 >= if t i + 2 - 2 "\\n" streq else 0 end or if
+                            i 1 >= and-if t i + 1 - u8@ '"' == end
+                            i 2 >= and-if t i + 2 - 2 "\\n" streq end or if
                                 t tn "\\n" i index_of_from
                                 dup i 4 + > if
                                     sl t i + 4 + 2 pick i - 4 - strlist_push sl!

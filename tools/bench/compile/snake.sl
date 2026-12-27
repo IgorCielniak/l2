@@ -180,7 +180,7 @@ word spawn_food
                     CELLS tried!
                 else
                     drop
-                    tried 1 + tried!
+                    1 tried+!
                 end
             end
 

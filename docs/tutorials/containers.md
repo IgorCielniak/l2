@@ -544,7 +544,7 @@ word plan
       ready pq_pop
       let priority id in
         drop
-        done 1 + done!
+        1 done+!
         done id task-name priority "%d. %s (priority %d)\n" printf
         ready id finish drop
       end

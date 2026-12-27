@@ -43,6 +43,7 @@ import set.sl
 import smap.sl
 import pq.sl
 import template.sl
+import short_circuit.sl
 
 #_if-plain [*] -> [*]
 # `_if-plain WORD .. | PLAIN OTHER`: the word PLAIN when each WORD is one of
@@ -326,7 +327,7 @@ endif
                             tomb 0 < if i tomb! end
                         elif keys i 8 * + @ as K k K.eq if i 1 ret end
                     end
-                    i 1 + i!
+                    1 i+!
                 again
             end
         end
@@ -345,7 +346,7 @@ endif
                             keys had 16 * + i + u8@ 1 == if
                                 keys i 8 * + @ as K let k in
                                     k K.hash let at in
-                                        while flags at cap 1 - band + u8@ do at 1 + at! end
+                                        while flags at cap 1 - band + u8@ do 1 at+! end
                                         m k keys had i + 8 * + @ at cap 1 - band 0 _hm_put
                                     end
                                 end
@@ -560,7 +561,7 @@ template PriorityQueue(T) needs T.less
             pq _pq_room
             pq @ pq pq_len pq 24 + @ let e i seq in
                 # (up while it comes out before its parent)
-                while i 0 > if x seq e i 1 - 2 / 24 * + PriorityQueue.__before else 0 end do
+                while i 0 > and-if x seq e i 1 - 2 / 24 * + PriorityQueue.__before end do
                     e i 24 * + e i 1 - 2 / 24 * + 24 memcpy 2drop
                     i 1 - 2 / i!
                 end
@@ -584,7 +585,7 @@ template PriorityQueue(T) needs T.less
                         i 2 * 1 + let c in
                             c n >= if break end
                             c 1 + n < if
-                                e c 1 + 24 * + let r in r @ as T r 8 + @ e c 24 * + PriorityQueue.__before if c 1 + c! end end
+                                e c 1 + 24 * + let r in r @ as T r 8 + @ e c 24 * + PriorityQueue.__before if 1 c+! end end
                             end
                             x seq e c 24 * + PriorityQueue.__before if break end
                             e i 24 * + e c 24 * + 24 memcpy 2drop

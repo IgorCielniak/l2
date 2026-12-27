@@ -176,7 +176,7 @@ import stdlib.sl
 word sum-list
     0 let list sum in
         list @ for i in
-            sum list i 1 + 8 * + @ + sum!
+            list i 1 + 8 * + @ sum+!
         end
         sum
     end
@@ -529,7 +529,7 @@ global g_sum
 #take [* | price:int] -> [*]
 word take
     dup 100 > if drop 0 g_limit! ret end
-    g_sum @ + g_sum!
+    g_sum+!
 end
 
 word main

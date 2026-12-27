@@ -23,7 +23,7 @@ word count-words
             text.ptr i + u8@ 32 == if
                 0 inside!
             elif inside not if
-                n 1 + n!
+                1 n+!
                 1 inside!
             end
         end
@@ -124,7 +124,7 @@ word right
   0 0 let text:str n inside in
     text.len for i in
       text.ptr i + u8@ 32 <= if 0 inside!
-      elif inside not if n 1 + n! 1 inside! end
+      elif inside not if 1 n+! 1 inside! end
     end
     n
   end
@@ -521,7 +521,7 @@ end
 
    ```
    text.ptr i + u8@ 32 != if
-     i 0 == if 1 else text.ptr i 1 - + u8@ 32 == end if ... end
+     i 0 == or-if text.ptr i 1 - + u8@ 32 == end if ... end
    end
    ```
 
@@ -539,7 +539,7 @@ word initials
   16 strbuf_new let text:str sb in
     text.len for i in
       text.ptr i + u8@ 32 != if
-        i 0 == if 1 else text.ptr i 1 - + u8@ 32 == end if
+        i 0 == or-if text.ptr i 1 - + u8@ 32 == end if
           sb text.ptr i + 1 strbuf_append sb!
         end
       end
@@ -817,7 +817,7 @@ global sold
 word sell-to let buyers in
   0 sold!
   task-group
-    buyers for q( rand 40 % async_sleep_ms buy sold @ + sold! ) task_start end
+    buyers for q( rand 40 % async_sleep_ms buy sold+! ) task_start end
   end
 end end
 
@@ -989,7 +989,7 @@ word count-words
     0 0 let text:str n inside in
         text.len for i in
             text.ptr i + u8@ 32 <= if 0 inside!
-            elif inside not if n 1 + n! 1 inside! end
+            elif inside not if 1 n+! 1 inside! end
         end
         n
     end

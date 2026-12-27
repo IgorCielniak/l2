@@ -90,7 +90,7 @@ word target-says
                     g_target_out @ POLLIN 20000 wait_fd 0 <= if break end
                     g_target_out @ buf have + n have - syscall.read
                     dup 0 <= if drop break end
-                    have + have!
+                    have+!
                 end
                 buf have a n assert-str=
             end

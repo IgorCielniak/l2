@@ -17,6 +17,7 @@ import str.sl
 import strbuf.sl
 import ./tui.sl
 import ./vt.sl
+import is.sl
 
 const MUX_KEY_NUL 67108928      # C-Space, C-@: '@' and TUI_MOD_CTRL
 const MUX_TOKEN_MAX 4096        # an answer longer than this is cut
@@ -34,7 +35,7 @@ word __mux_string_end
                         s.ptr i + 1 + u8@ '\\' == if i 2 + else i end ret
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         s.len MUX_TOKEN_MAX > if s.len else 0 end
@@ -69,14 +70,14 @@ word mux_token
                             c_ 0x40 >= if i 1 + ret end
                             c_ 0x20 < if i ret end
                         end
-                        i 1 + i!
+                        1 i+!
                     end
                 end
                 end_ s.len 256 > or if s.len else 0 end ret
             end
-            b 'O' == if s.len 3 >= if 3 else end_ if 2 else 0 end end ret end
-            b ']' == b 'P' == or b '_' == or if
-                s __mux_string_end let n in n if n else end_ if s.len else 0 end end end ret
+            b 'O' == if s.len 3 >= if 3 elif end_ if 2 else 0 end ret end
+            b is? [']' | 'P' | '_'] if
+                s __mux_string_end let n in n if n elif end_ if s.len else 0 end end ret
             end
             b 27 == if 1 ret end
             # ESC and a key: with Alt
@@ -92,15 +93,15 @@ word mux_key_decode
         s.len 1 == if
             s.ptr u8@ let b in
                 b 0 == if MUX_KEY_NUL ret end
-                b 8 == b 10 == or if b ret end
+                b is? [8 | 10] if b ret end
             end
         end
         s.len 2 == if
             s.ptr u8@ 27 == if
                 s.ptr 1 + u8@ let b in
                     b 0 == if MUX_KEY_NUL TUI_MOD_ALT bor ret end
-                    b 8 == b 10 == or if b TUI_MOD_ALT bor ret end
-                    b '[' == b 'O' == or b ']' == or if b TUI_MOD_ALT bor ret end
+                    b is? [8 | 10] if b TUI_MOD_ALT bor ret end
+                    b is? ['[' | 'O' | ']'] if b TUI_MOD_ALT bor ret end
                 end
             end
         end
@@ -153,9 +154,9 @@ word mux_key_parse
         0 let mods in
             while name.len 2 > and-if name.ptr 1 + u8@ '-' == end do
                 name.ptr u8@ let m in
-                    m 'C' == m 'c' == or if TUI_MOD_CTRL
-                    elif m 'M' == m 'm' == or if TUI_MOD_ALT
-                    elif m 'S' == m 's' == or if TUI_MOD_SHIFT
+                    m is? ['C' | 'c'] if TUI_MOD_CTRL
+                    elif m is? ['M' | 'm'] if TUI_MOD_ALT
+                    elif m is? ['S' | 's'] if TUI_MOD_SHIFT
                     else 0 ret end
                     mods bor mods!
                 end
@@ -170,10 +171,10 @@ word mux_key_parse
                         __MUX_KEY_NAMES let all:str in
                             while at all.len < do
                                 at let from in
-                                    while at all.len < and-if all.ptr at + u8@ ' ' != end do at 1 + at! end
+                                    while at all.len < and-if all.ptr at + u8@ ' ' != end do 1 at+! end
                                     all.ptr from + at from - name streq_ci if i __mux_key_code key! end
                                 end
-                                at 1 + at! i 1 + i!
+                                1 at+! 1 i+!
                             end
                         end
                     end
@@ -188,7 +189,7 @@ word mux_key_parse
                     end
                     mods TUI_MOD_CTRL band key 128 < and if
                         key char_upper let c_ in
-                            c_ '@' == c_ ' ' == or if '@' key!
+                            c_ is? ['@' | ' '] if '@' key!
                             elif c_ '@' > c_ '_' <= and if c_ 64 - key! mods TUI_MOD_CTRL bxor mods!
                             elif c_ '?' == if 127 key! mods TUI_MOD_CTRL bxor mods! end
                         end
@@ -213,10 +214,10 @@ word mux_key_name
                 __MUX_KEY_NAMES let all:str in
                     while at all.len < do
                         at let from in
-                            while at all.len < and-if all.ptr at + u8@ ' ' != end do at 1 + at! end
+                            while at all.len < and-if all.ptr at + u8@ ' ' != end do 1 at+! end
                             i __mux_key_code base == if sb all.ptr from + at from - strbuf_append strbuf_detach ret end
                         end
-                        at 1 + at! i 1 + i!
+                        1 at+! 1 i+!
                     end
                 end
             end
@@ -261,7 +262,7 @@ word mux_append_key
             base 0x110000 < if
                 key TUI_MOD_ALT band if sb 27 strbuf_append_char sb! end
                 key TUI_MOD_CTRL band if
-                    base char_upper let c_ in c_ '@' >= c_ '_' <= and if c_ 64 - base! end end
+                    base char_upper let c_ in c_ is? ['@'..'_'] if c_ 64 - base! end end
                 end
                 sb base strbuf_append_utf8 ret
             end

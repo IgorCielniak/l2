@@ -1,4 +1,5 @@
 import stdlib.sl
+import short_circuit.sl
 
 # Joins that test what the ways into them settle: under -O3 a way whose
 # test is known goes straight to where the join's branch would take it.
@@ -16,14 +17,14 @@ end noinline
 # the value tested is read again past the join
 #sign_scaled [* | x] -> [* | y]
 word sign_scaled
-    dup 0 < if neg 1 else 0 end
+    dup 0 < and-if neg 1 end
     if 100 + else 3 * end
 end noinline
 
 # nested tests of the same value
 #classify [* | x] -> [* | c]
 word classify
-    dup 0 < if drop -1 else dup 100 > if drop 1 else drop 0 end end
+    dup 0 < if drop -1 elif dup 100 > if drop 1 else drop 0 end
     dup 0 == if drop 50 end
 end noinline
 
@@ -33,7 +34,7 @@ word first_over
     0 1
     let limit n i ok in
         while ok i n < and do
-            i i * limit > if 0 ok! else i 1 + i! end
+            i i * limit > if 0 ok! else 1 i+! end
         end
         ok if -1 else i end
     end
@@ -51,11 +52,11 @@ end noinline
 #grid_get [*, g, x | y] -> [* | v]
 word grid_get
     dup 0 < if 2drop drop 0
-    else dup 3 >= if 2drop drop 0
-    else over 0 < if 2drop drop 0
-    else over 4 >= if 2drop drop 0
+    elif dup 3 >= if 2drop drop 0
+    elif over 0 < if 2drop drop 0
+    elif over 4 >= if 2drop drop 0
     else 4 * + 8 * + @
-    end end end end
+    end
 end
 
 #row_sum [*, g, x | y] -> [* | s]

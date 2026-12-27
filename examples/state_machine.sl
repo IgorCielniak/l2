@@ -37,6 +37,7 @@
 import stdlib.sl
 import ct_store.sl
 import fmt.sl
+import short_circuit.sl
 
 # ── The DSL: words the compiler runs ──────────────────────────
 # Compile-time code works on values: strings, lists and maps are one value
@@ -62,18 +63,18 @@ word fsm-class
     let cps set i in
         while i cps list-length < do
             cps i list-get                       # the first byte
-            i 2 + cps list-length < if
+            i 2 + cps list-length < and-if
                 cps i 1 + list-get 45 ==         # c-d: a range
-            else 0 end
+            end
             if
                 cps i 2 + list-get               # first last
                 over - 1 + for
                     set over 1 map-set drop 1 +
                 end drop
-                i 3 + i!
+                3 i+!
             else
                 set swap 1 map-set drop
-                i 1 + i!
+                1 i+!
             end
         end
         set
@@ -273,7 +274,7 @@ word fsm-run
             table state 256 * + s u8@ + u8@
             dup 255 == if drop -1 state! break end
             state!
-            s 1 + s!
+            1 s+!
         end
         state
     end

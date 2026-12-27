@@ -8,18 +8,17 @@ word chained
 end
 
 word nested-same-line
-  dup 1 == if "one" else dup 2 == if "two" else "other" end end
+  dup 1 == if "one" elif dup 2 == if "two" else "other" end
   puts drop
 end
 
 word nested-next-line
-  dup 1 == if "one" puts else dup 2 == if "two" puts else "other" puts end
-  end
+  dup 1 == if "one" puts elif dup 2 == if "two" puts else "other" puts end
   drop
 end
 
 word partly-nested
-  dup 1 == if "one" elif dup 2 == if "two" else dup 3 == if "three" else "other" end end
+  dup 1 == if "one" elif dup 2 == if "two" elif dup 3 == if "three" else "other" end
   puts drop
 end
 

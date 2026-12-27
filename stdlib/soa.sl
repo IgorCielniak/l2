@@ -71,7 +71,7 @@ word __soa_bytes * over 16 * 40 + + swap 128 * + 64 + end
 #__soa_row [* | h:ptr] -> [* | row:int]
 word __soa_row
     0 let h row in
-        h 16 + @ for k in h k __soa_col 8 + @ row + row! end
+        h 16 + @ for k in h k __soa_col 8 + @ row+! end
         row
     end
 end
@@ -328,7 +328,7 @@ word __sa-field
             end
             load "" string-equal? if ret end
             pair if "soa-pair:" w "!" string-append string-append 1 ct-store-set end
-            f "kind" __sa-get dup nil? if drop else "float" string-equal? if "soa-float:" w string-append 1 ct-store-set end end
+            f "kind" __sa-get dup nil? if drop elif "float" string-equal? if "soa-float:" w string-append 1 ct-store-set end
             d "@" "$2 $4" "[*, s:$1 | i:int] -> [* | $3]" "The field of element i." __sa-add
             d "!" pair if "2swap $2 -rot $5" else "-rot $2 swap $5" end "[*, s:$1, i:int | $3] -> [*]" "Sets the field of element i." __sa-add
         end

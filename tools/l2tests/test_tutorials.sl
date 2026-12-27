@@ -30,6 +30,7 @@
 #   build/l2tests/test_tutorials
 
 import ./tools_support.sl
+import short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  The documents
@@ -137,7 +138,7 @@ word fence?
     let da i lang:str in
         i da da_len >= if 0 ret end
         da i da_get
-        let p in p Piece.kind@ K_FENCE == if p tag-of lang streq else 0 end end
+        let p in p Piece.kind@ K_FENCE == and-if p tag-of lang streq end end
     end
 end
 

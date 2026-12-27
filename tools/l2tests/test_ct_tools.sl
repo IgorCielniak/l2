@@ -14,6 +14,7 @@
 #   build/l2tests/test_ct_tools
 
 import ./tools_support.sl
+import short_circuit.sl
 
 test "--ct-time-limit"
     "spin.sl" "import stdlib.sl\nword spin begin again end compile-only\nword outer spin end immediate compile-only\nword main outer 0 end\n"
@@ -64,7 +65,7 @@ word profile-calls
         sl strlist_len for j in
             j sl swap strlist_get
             let l ln in
-                ln 0 > if l u8@ is_space? else 0 end if
+                ln 0 > and-if l u8@ is_space? end if
                     l ln split_ws
                     let w in
                         w strlist_len 3 == if

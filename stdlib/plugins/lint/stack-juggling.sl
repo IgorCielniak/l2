@@ -29,7 +29,7 @@ word check
                 op moves? if
                     n 0 == if op first! "" told! end
                     told n if " " string-append end op "data" map-get drop string-append told!
-                    n 1 + n!
+                    1 n+!
                 else
                     first told n tell 0 n!
                 end

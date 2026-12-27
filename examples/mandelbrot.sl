@@ -80,7 +80,7 @@ word draw_row
         WIDTH for col in
             RE_MIN RE_MAX col WIDTH lerp ci escape_time
             let n in
-                n MAX_ITER == if inside 1 + inside! end
+                n MAX_ITER == if 1 inside+! end
                 out n shade bw_char drop
             end
         end
@@ -97,7 +97,7 @@ word main
     ", im " write_buf IM_MIN IM_MAX show_range cr
     bw_stdout 0
     let out inside in
-        HEIGHT for row in out row draw_row inside + inside! end
+        HEIGHT for row in out row draw_row inside+! end
         out bw_flush drop
         inside WIDTH HEIGHT * "%d of %d points are in the set\n" printf
     end

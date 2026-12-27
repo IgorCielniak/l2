@@ -4,6 +4,7 @@
 import stdlib.sl
 import json.sl
 import hma.sl
+import is.sl
 
 #_derive_new [* | size:int] -> [* | p:ptr]
 # A zeroed block on the heap.
@@ -43,7 +44,7 @@ word _derive_from_flag dup json_bool swap json_type JSON_BOOL == end
 #_derive_from_float [* | node:ptr] -> [*, x:float | ok:flag]
 # A number, an integer too.
 word _derive_from_float
-    dup json_float swap json_type dup JSON_NUMBER == swap JSON_INT == or
+    dup json_float swap json_type is? [JSON_NUMBER | JSON_INT]
 end
 
 #_derive_text [* | node:ptr] -> [* | s:str]
@@ -70,7 +71,7 @@ word _derive_json_bits
                 s nip 0 == if break end
                 v b band if out s json_new_str json_push drop v b bxor v! end
             end
-            i 1 + i!
+            1 i+!
         again
         v if out v json_new_int json_push drop end
         out
@@ -90,7 +91,7 @@ word _derive_from_bits
                                 s nip 0 == if 0 0 ret end
                                 e _derive_text s streq if b break end
                             end
-                            i 1 + i!
+                            1 i+!
                         again
                     end
                 end

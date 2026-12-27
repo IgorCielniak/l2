@@ -2,6 +2,8 @@ import stdlib.sl
 import math.sl
 import strbuf.sl
 import arr.sl
+import short_circuit.sl
+import is.sl
 
 #nanosleep [* | ts_ptr:ptr] -> [*]
 # Sleeps for the struct timespec (seconds, nanoseconds) at ts_ptr
@@ -112,7 +114,7 @@ word sleep_ms 1000000 * sleep_ns end
 # The number of days from 1970-01-01 to the date (month 1-12, day 1-31).
 word days_from_civil
     let y m d in
-        m 2 <= if y 1 - y! end
+        m 2 <= if -1 y+! end
         y 400 floordiv
         let era in
             y era 400 * -
@@ -250,7 +252,7 @@ word __tm_name
     let sb i names max in
         names i 9 * +
         9
-        while dup 0 > if 2dup + 1 - u8@ 32 == else 0 end do 1 - end
+        while dup 0 > and-if 2dup + 1 - u8@ 32 == end do 1 - end
         max min
         sb -rot strbuf_append
     end
@@ -297,10 +299,10 @@ word strbuf_append_time
                 while i fn < do
                     f i + u8@
                     dup 37 != i 1 + fn >= or if
-                        sb swap strbuf_append_char drop i 1 + i! continue
+                        sb swap strbuf_append_char drop 1 i+! continue
                     end
-                    drop i 1 + i!
-                    f i + u8@ i 1 + i!
+                    drop 1 i+!
+                    f i + u8@ 1 i+!
                     sb swap
                     dup 89 == if drop y 4 __tm_num
                     elif dup 109 == if drop mo 2 __tm_num
@@ -328,7 +330,7 @@ word strbuf_append_time
                     elif dup 116 == if drop 9 strbuf_append_char
                     elif dup 37 == if drop 37 strbuf_append_char
                     elif dup 58 == i fn < and if
-                        f i + u8@ 122 == if drop i 1 + i! off 1 __tm_offset
+                        f i + u8@ 122 == if drop 1 i+! off 1 __tm_offset
                         else swap 37 strbuf_append_char swap strbuf_append_char end
                     else
                         swap 37 strbuf_append_char swap strbuf_append_char
@@ -387,38 +389,38 @@ word iso8601>unix
             # the day must exist in its month
             y mo d days_from_civil civil_from_days d != nip nip if 0 0 ret end
             i n < if
-                a i + u8@ dup 84 == over 116 == or swap 32 == or not n 16 < or if 0 0 ret end
+                a i + u8@ is? [84 | 116 | 32] not n 16 < or if 0 0 ret end
                 a n 11 2 __tm_digits h!
                 a n 14 2 __tm_digits mi!
                 h 0 < h 23 > or mi 0 < or mi 59 > or
                 a 13 + u8@ 58 != or if 0 0 ret end
                 16 i!
-                i n < if a i + u8@ 58 == else 0 end if
+                i n < and-if a i + u8@ 58 == end if
                     a n 17 2 __tm_digits s!
                     s 0 < s 60 > or if 0 0 ret end
                     19 i!
-                    i n < if a i + u8@ dup 46 == swap 44 == or else 0 end if
-                        i 1 + i!
-                        i n < if a i + u8@ 48 - 10 u< else 0 end not if 0 0 ret end
-                        while i n < if a i + u8@ 48 - 10 u< else 0 end do i 1 + i! end
+                    i n < and-if a i + u8@ is? [46 | 44] end if
+                        1 i+!
+                        i n < and-if a i + u8@ 48 - 10 u< end not if 0 0 ret end
+                        while i n < and-if a i + u8@ 48 - 10 u< end do 1 i+! end
                     end
                 end
                 i n < if
                     a i + u8@
-                    dup 90 == over 122 == or if
-                        drop i 1 + i!
-                    elif dup 43 == over 45 == or if
+                    dup is? [90 | 122] if
+                        drop 1 i+!
+                    elif dup is? [43 | 45] if
                         45 == if -1 else 1 end
                         let sign in
                             a n i 1 + 2 __tm_digits
                             dup 0 < over 23 > or if drop 0 0 ret end
                             3600 * off!
-                            i 3 + i!
-                            i n < if a i + u8@ 58 == if i 1 + i! end end
+                            3 i+!
+                            i n < if a i + u8@ 58 == if 1 i+! end end
                             i n < if
                                 a n i 2 __tm_digits
                                 dup 0 < over 59 > or if drop 0 0 ret end
-                                60 * off + off! i 2 + i!
+                                60 * off+! 2 i+!
                             end
                             off sign * off!
                         end

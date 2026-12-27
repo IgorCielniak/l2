@@ -43,6 +43,7 @@ import tz.sl
 import ./request.sl
 import ./files.sl
 import ./pages.sl
+import short_circuit.sl
 
 kind Socket Fd
 
@@ -415,7 +416,7 @@ word reply_file
             # date it had then comes with it)
             c "If-Range" header
             let same:str in
-                same.len 0 > if same read_http_date modified != else 0 end
+                same.len 0 > and-if same read_http_date modified != end
                 c.method@ Method.head == or if "" else c "Range" header end
             end
             size read_range match
@@ -457,7 +458,7 @@ word reply_index
             server Server.root@ name READ_ONLY open_beneath
             dup 0 < if drop 0 0 ret end
             let index in
-                index st syscall.fstat 0 == if st regular? else 0 end
+                index st syscall.fstat 0 == and-if st regular? end
                 not if index close ignore 0 0 ret end
                 c.file@ close ignore
                 index as File c.file!

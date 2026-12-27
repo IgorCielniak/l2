@@ -809,7 +809,7 @@ const SLOTS 4
 global calls
 
 #bump [*] -> [*]
-word bump calls@ 1 + calls! end
+word bump 1 calls+! end
 
 word main
     SLOTS cells alloc let a in

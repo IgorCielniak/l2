@@ -38,7 +38,7 @@ word main
                 tn for
                     tb r@ 1 - tb_line_of
                     t r@ 1 - 10 count_byte
-                    != bad_ + bad_!
+                    != bad_+!
                 end
                 bad_ puti cr
             end

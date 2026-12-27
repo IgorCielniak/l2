@@ -12,6 +12,7 @@
 # those are enough to see its stack.
 
 import fs.sl
+import short_circuit.sl
 
 const R_R14 8
 const HELD_CELLS 20             # a lock asked for: the thread, the lock, what it is, where (rip and the
@@ -64,7 +65,7 @@ word wt-gave
             n for i in
                 g_wt_held @ i HELD_CELLS * 1 + da_get m == if
                     g_wt_held @ i HELD_CELLS * da_get g_rt_cur @ == if i at!
-                    elif at 0 < if i at! else at HELD_CELLS * g_wt_held @ swap da_get g_rt_cur @ != if i at! end end
+                    elif at 0 < if i at! elif at HELD_CELLS * g_wt_held @ swap da_get g_rt_cur @ != if i at! end
                 end
             end
             at 0 < if ret end
@@ -122,12 +123,12 @@ word wt-user-at
                         end
                         a h frame-name rt-plain g_wt_vian! g_wt_via!
                         a h inl-nth 0 < if break end
-                        h 1 + h!
+                        1 h+!
                     again
                 end
                 0 h!
                 begin
-                    i 1 + i!
+                    1 i+!
                     i n >= if 0 0 0 ret end
                     p i 8 * + live if as int peek else @ end
                     let v in v g_text_lo @ > v g_text_hi @ <= and if v 1 - a! break end end
@@ -237,9 +238,9 @@ word wt-find
             end
             # (a read-write lock is made of a mutex and a condition)
             wt-user-now 2drop drop
-            g_wt_vian @ if g_wt_via @ g_wt_vian @ "rw_read_lock" streq g_wt_via @ g_wt_vian @ "rw_write_lock" streq or else 0 end if
-                what WT_COND == if m 24 - m! WT_RW what!
-                elif what WT_MUTEX == if m 16 - m! WT_RW what! end
+            g_wt_vian @ and-if g_wt_via @ g_wt_vian @ "rw_read_lock" streq g_wt_via @ g_wt_vian @ "rw_write_lock" streq or end if
+                what WT_COND == if -24 m+! WT_RW what!
+                elif what WT_MUTEX == if -16 m+! WT_RW what! end
             end
             g_wt_list @ t.num@ da_push what da_push m da_push free da_push g_wt_list!
         end
@@ -287,14 +288,14 @@ word wt-holders
         g_wt_held @ da_len HELD_CELLS / for i in
             i HELD_CELLS *
             let e in
-                g_wt_held @ e 1 + da_get m == if i wt-has? else 0 end if
+                g_wt_held @ e 1 + da_get m == and-if i wt-has? end if
                     dup 0 == if ", which " else " and " end put
                     1 +
                     g_wt_held @ e da_get
                     let who in
                         rt-set drop who rts-find
                         let there in
-                            who num == if "it holds itself" else "thread " put who say-int there if " holds" else " (it has ended) holds" end end put
+                            who num == if "it holds itself" elif "thread " put who say-int there if " holds" else " (it has ended) holds" end put
                         end
                     end
                     g_wt_held @ e 3 + da_get 0 g_wt_held @ da_data e 4 + 8 * + HELD_STACK 0 wt-user-at
@@ -407,7 +408,7 @@ word wt-holder
     let m in
         g_wt_held @ not if 0 ret end
         g_wt_held @ da_len HELD_CELLS / for i in
-            g_wt_held @ i HELD_CELLS * 1 + da_get m == if i wt-has? else 0 end if g_wt_held @ i HELD_CELLS * da_get ret end
+            g_wt_held @ i HELD_CELLS * 1 + da_get m == and-if i wt-has? end if g_wt_held @ i HELD_CELLS * da_get ret end
         end
         0
     end

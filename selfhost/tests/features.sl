@@ -240,7 +240,7 @@ word ct-sum
     "3 4 5" " " string-split 0
     let parts total in
         parts list-length for
-            parts r@ 1 - list-get try-string>int drop total + total!
+            parts r@ 1 - list-get try-string>int drop total+!
         end
         `$( total )` emit
     end
@@ -255,7 +255,7 @@ word count-cps
                 break
             end
             c source-cursor-read drop drop
-            n 1 + n!
+            1 n+!
         again
         `$( n )` emit
     end
@@ -302,13 +302,13 @@ word ct-defs
         acc m "metadata" map-get drop map-length + acc!
         "twice-m" map-new "metadata" map-new "k" 700 map-set map-set ct-macro-set-by-name drop
         "twice-m" ct-macro-get-by-name drop "metadata" map-get drop "k" map-get drop
-        acc + acc!
+        acc+!
         "twice-m" map-new "body" `\`\$x 3 *\` emit` map-set ct-macro-set-by-name drop
         "asm-two" ct-definition-asm-by-name drop string-length 0 >
-        1000 * acc + acc!
+        1000 * acc+!
         "set-me" `40` ct-definition-set-body-by-name drop
         "set-m" ct-definition-list-names-prefix list-length
-        10000 * acc + acc!
+        10000 * acc+!
         `$( acc )` emit
     end
 end

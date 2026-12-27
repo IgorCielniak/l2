@@ -6,6 +6,7 @@
 # calls); selfhost/l2s_ssa.sl gives it that world.
 
 # -- the globals (9632 bytes)
+import short_circuit.sl
 inline word emit_inline_ops cglob @ 0 + end
 inline word emit_tail_calls cglob @ 8 + end
 inline word emit_no_string_dedup cglob @ 16 + end
@@ -537,7 +538,7 @@ word hash_str
     let text hash in
         1469598103934665603 hash!
         while text u8@ sx8 do
-            hash text text 1 + text! u8@ sx8 255 band bxor hash!
+            hash text 1 text+! u8@ sx8 255 band bxor hash!
             hash 1099511628211 * hash!
         end
         hash ret
@@ -566,13 +567,13 @@ word strmap_grow
         while i new_cap u< do
             new_keys i 3 shl + 0 !
             new_vals i 3 shl + 0 !
-            i 1 + i!
+            1 i+!
         end
         map.keys@ if
             0 i_2!
             while i_2 map.cap@ u< do
                 map.keys@ i_2 3 shl + @ not if
-                    i_2 1 + i_2! continue
+                    1 i_2+! continue
                 end
                 map.keys@ i_2 3 shl + @ hash_str hash!
                 hash new_cap 1 - band idx!
@@ -581,7 +582,7 @@ word strmap_grow
                 end
                 new_keys idx 3 shl + map.keys@ i_2 3 shl + @ !
                 new_vals idx 3 shl + map.values@ i_2 3 shl + @ !
-                i_2 1 + i_2!
+                1 i_2+!
             end
         end
         map.keys@ c-free
@@ -595,9 +596,9 @@ end
 #strmap_key_eq [*, a:ptr | b:ptr] -> [* | r:flag]
 word strmap_key_eq
     let a b in
-        while a u8@ sx8 if a u8@ sx8 b u8@ sx8 == else 0 end do
-            a 1 + a!
-            b 1 + b!
+        while a u8@ sx8 and-if a u8@ sx8 b u8@ sx8 == end do
+            1 a+!
+            1 b+!
         end
         a u8@ sx8 b u8@ sx8 == ret
     end
@@ -607,7 +608,7 @@ end
 word strmap_set
     0 0
     let map:StrMap key value hash idx in
-        map.cap@ not if 1 else map.len@ 1 + 3 * map.cap@ 2 * u>= end if
+        map.cap@ not or-if map.len@ 1 + 3 * map.cap@ 2 * u>= end if
             map strmap_grow
         end
         key hash_str hash!
@@ -621,7 +622,7 @@ word strmap_set
         end
         map.keys@ idx 3 shl + key str_dup !
         map.values@ idx 3 shl + value !
-        map.len@ 1 + map.len!
+        1 map.len+!
     end
 end
 wrapping
@@ -674,9 +675,9 @@ word strmap_free_keys
     0
     let map:StrMap i in
         0 i!
-        while map.keys@ if i map.cap@ u< else 0 end do
+        while map.keys@ and-if i map.cap@ u< end do
             map.keys@ i 3 shl + @ c-free
-            i 1 + i!
+            1 i+!
         end
         map strmap_free
     end
@@ -715,7 +716,7 @@ word cbuf_putn
             b.data@ b.cap@ c-xrealloc b.data!
         end
         b.data@ b.len@ + s n c-memcpy drop
-        b.len@ n + b.len!
+        n b.len+!
         b.data@ b.len@ + 0 u8!
     end
 end
@@ -748,20 +749,20 @@ word asm_body_key
                     k line_start u> space!
                 else
                     space if
-                        out_ k k 1 + k! + 32 u8!
+                        out_ k 1 k+! + 32 u8!
                     end
                     0 space!
-                    out_ k k 1 + k! + ch u8@ sx8 u8!
+                    out_ k 1 k+! + ch u8@ sx8 u8!
                 end
-                ch 1 + ch!
+                1 ch+!
             end
             k line_start u> if
-                out_ k k 1 + k! + 10 u8!
+                out_ k 1 k+! + 10 u8!
             end
             eol if eol 1 + else end_ end p!
         end
-        k if out_ k 1 - + u8@ sx8 10 == else 0 end if
-            k 1 - k!
+        k and-if out_ k 1 - + u8@ sx8 10 == end if
+            -1 k+!
         end
         out_ k + 0 u8!
         out_ ret
@@ -771,17 +772,17 @@ end
 #sc_imm32 [* | v:int] -> [* | r:flag]
 word sc_imm32
     let v in
-        v -2147483648 >= if v 2147483647 <= else 0 end ret
+        v -2147483648 >= and-if v 2147483647 <= end ret
     end
 end
 
 #sc_word_op [* | word_:Word] -> [* | r:int]
 word sc_word_op
     let word_:Word in
-        word_.asm_def@ not if 1 else word_.definition@ 0 != end if 1 else word_.asm_def@ AsmDefinition.body@ not end if
+        word_.asm_def@ not or-if word_.definition@ 0 != end or-if word_.asm_def@ AsmDefinition.body@ not end if
             -1 ret
         end
-        word_.inline_def@ if 1 else word_.asm_def@ asm_inline_text_ok 0 != end not if
+        word_.inline_def@ or-if word_.asm_def@ asm_inline_text_ok 0 != end not if
             -1 ret
         end
         word_.asm_def@ asm_def_info
@@ -793,7 +794,7 @@ end
 # The vector's last number, taken off it.
 word ir_vec_pop
     let v:IntVec in
-        v.len@ 1 - v.len!
+        -1 v.len+!
         v.data@ v.len@ 3 shl + @
     end
 end
@@ -818,7 +819,7 @@ word sc_body_op
             sc_bodies i TextNum.[] TextNum.text@ key c-strcmp 0 == if
                 sc_bodies i TextNum.[] TextNum.num@ ret
             end
-            i 1 + i!
+            1 i+!
         end
         -1 ret
     end
@@ -833,7 +834,7 @@ word fold_body_index
             fold_bodies i FoldBody.[] FoldBody.text@ key c-strcmp 0 == if
                 i sx32 ret
             end
-            i 1 + i!
+            1 i+!
         end
         -1 ret
     end
@@ -851,17 +852,17 @@ word division_magic
         two63 d u/ q2!
         two63 d u% r2!
         begin
-            p 1 + p!
+            1 p+!
             q1 2 * q1!
             r1 2 * r1!
             r1 anc u>= if
-                q1 1 + q1!
+                1 q1+!
                 r1 anc - r1!
             end
             q2 2 * q2!
             r2 2 * r2!
             r2 d u>= if
-                q2 1 + q2!
+                1 q2+!
                 r2 d - r2!
             end
             d r2 - delta!
@@ -878,7 +879,7 @@ wrapping
 #ao_label_char [* | c:int] -> [* | r:flag]
 word ao_label_char
     let c in
-        c 255 band c-isalnum if 1 else c 95 == end if 1 else c 46 == end if 1 else c 36 == end if 1 else c 64 == end ret
+        c 255 band c-isalnum or-if c 95 == end or-if c 46 == end or-if c 36 == end or-if c 64 == end ret
     end
 end
 
@@ -891,10 +892,10 @@ word ao_is_gpr64
         end
         0 i!
         while i 128 8 u/ u< do
-            ao_is_gpr64__regs i 3 shl + @ 1 + u8@ sx8 name 1 + u8@ sx8 == if ao_is_gpr64__regs i 3 shl + @ name c-strcmp 0 == else 0 end if
+            ao_is_gpr64__regs i 3 shl + @ 1 + u8@ sx8 name 1 + u8@ sx8 == and-if ao_is_gpr64__regs i 3 shl + @ name c-strcmp 0 == end if
                 1 ret
             end
-            i 1 + i!
+            1 i+!
         end
         0 ret
     end
@@ -909,31 +910,31 @@ word ao_reg_family
     0 0 0 0 0 0
     let name c i k i_2 n rest in
         name u8@ sx8 255 band c-tolower sx8 c!
-        c 114 != if c 101 != else 0 end if c 97 != else 0 end if c 98 != else 0 end if c 99 != else 0 end if c 100 != else 0 end if c 115 != else 0 end if 1 else name c-strlen 4 u> end if
+        c 114 != and-if c 101 != end and-if c 97 != end and-if c 98 != end and-if c 99 != end and-if c 100 != end and-if c 115 != end or-if name c-strlen 4 u> end if
             0 ret
         end
         0 i!
         while i 320 40 u/ u< do
             0 k!
             while k 5 < do
-                ao_reg_family__fam i AoFamily.[] k AoFamily.names@[] if ao_reg_family__fam i AoFamily.[] k AoFamily.names@[] u8@ sx8 c == else 0 end if ao_reg_family__fam i AoFamily.[] k AoFamily.names@[] name c-strncasecmp_all 0 == else 0 end if
+                ao_reg_family__fam i AoFamily.[] k AoFamily.names@[] and-if ao_reg_family__fam i AoFamily.[] k AoFamily.names@[] u8@ sx8 c == end and-if ao_reg_family__fam i AoFamily.[] k AoFamily.names@[] name c-strncasecmp_all 0 == end if
                     ao_reg_family__fam i AoFamily.[] 0 AoFamily.names@[] ret
                 end
-                k 1 + k!
+                1 k+!
             end
-            i 1 + i!
+            1 i+!
         end
         0 i_2!
         while i_2 64 8 u/ u< do
             ao_reg_family__high i_2 3 shl + @ c-strlen n!
             name ao_reg_family__high i_2 3 shl + @ n c-strncasecmp 0 != if
-                i_2 1 + i_2! continue
+                1 i_2+! continue
             end
             name n + rest!
-            rest u8@ sx8 not if 1 else rest u8@ sx8 100 == if 1 else rest u8@ sx8 119 == end if 1 else rest u8@ sx8 98 == end if 1 else rest u8@ sx8 68 == end if 1 else rest u8@ sx8 87 == end if 1 else rest u8@ sx8 66 == end if rest 1 + u8@ sx8 not else 0 end end if
+            rest u8@ sx8 not or-if rest u8@ sx8 100 == or-if rest u8@ sx8 119 == end or-if rest u8@ sx8 98 == end or-if rest u8@ sx8 68 == end or-if rest u8@ sx8 87 == end or-if rest u8@ sx8 66 == end and-if rest 1 + u8@ sx8 not end end if
                 ao_reg_family__high i_2 3 shl + @ ret
             end
-            i_2 1 + i_2!
+            1 i_2+!
         end
         0 ret
     end
@@ -954,17 +955,17 @@ word asm_returns_early
             end
             0 a!
             code b!
-            while a b u< if p a + u8@ sx8 255 band c-isspace 0 != else 0 end do
-                a 1 + a!
+            while a b u< and-if p a + u8@ sx8 255 band c-isspace 0 != end do
+                1 a+!
             end
-            while b a u> if p b 1 - + u8@ sx8 255 band c-isspace 0 != else 0 end do
-                b 1 - b!
+            while b a u> and-if p b 1 - + u8@ sx8 255 band c-isspace 0 != end do
+                -1 b+!
             end
             b a u> if
                 seen_ret if
                     1 ret
                 end
-                b a - 3 == if p a + "ret" drop 3 c-strncmp 0 == else 0 end if
+                b a - 3 == and-if p a + "ret" drop 3 c-strncmp 0 == end if
                     1 seen_ret!
                 end
             end
@@ -979,14 +980,14 @@ word asm_label_prefix
     0 0
     let line n start a e in
         0 a!
-        while a n u< if line a + u8@ sx8 255 band c-isspace 0 != else 0 end do
-            a 1 + a!
+        while a n u< and-if line a + u8@ sx8 255 band c-isspace 0 != end do
+            1 a+!
         end
         a e!
-        while e n u< if line e + u8@ sx8 ao_label_char 0 != else 0 end do
-            e 1 + e!
+        while e n u< and-if line e + u8@ sx8 ao_label_char 0 != end do
+            1 e+!
         end
-        e a == if 1 else e n u>= end if 1 else line e + u8@ sx8 58 != end if
+        e a == or-if e n u>= end or-if line e + u8@ sx8 58 != end if
             0 ret
         end
         start if
@@ -1006,18 +1007,18 @@ word asm_line_rsp
         line 59 c-strchr semi!
         semi if semi 0 u8! end
         line a!
-        while a u8@ dup 32 == swap 9 == or do a 1 + a! end
+        while a u8@ dup 32 == swap 9 == or do 1 a+! end
         a 44 c-strchr comma!
         a "[rsp" drop c-strstr m!
-        m if comma if m comma u> else 0 end else 0 end if 1 ret end
+        m and-if comma and-if m comma u> end end if 1 ret end
         a "push" drop 4 c-strncmp 0 == if 2 ret end
         a "pop" drop 3 c-strncmp 0 == if 2 ret end
         a "call" drop 4 c-strncmp 0 == if 2 ret end
         a "enter" drop 5 c-strncmp 0 == if 2 ret end
         a "leave" drop 5 c-strncmp 0 == if 2 ret end
         a op!
-        while op u8@ dup 0 != swap dup 32 != swap 9 != and and do op 1 + op! end
-        while op u8@ dup 32 == swap 9 == or do op 1 + op! end
+        while op u8@ dup 0 != swap dup 32 != swap 9 != and and do 1 op+! end
+        while op u8@ dup 32 == swap 9 == or do 1 op+! end
         op "rsp" drop 3 c-strncmp 0 == if
             op 3 + u8@ dup 0 == over 44 == or over 32 == or swap 9 == or if 2 ret end
         end
@@ -1089,7 +1090,7 @@ end
 word ir_returns_twice
     let word_:Word in
         word_.returns_twice@ if 1 ret end
-        word_.asm_def@ if word_.definition@ not else 0 end if word_.inline_def@ not else 0 end if word_.asm_def@ AsmDefinition.body@ 0 != else 0 end if
+        word_.asm_def@ and-if word_.definition@ not end and-if word_.inline_def@ not end and-if word_.asm_def@ AsmDefinition.body@ 0 != end if
             word_.asm_def@ asm_saves_return_cached ret
         end
         0
@@ -1110,7 +1111,7 @@ end
 # stack ops, as pick, and the labels pushed are the form's own ops).
 word asm_inline_text_ok
     let def:AsmDefinition in
-        def not if 1 else def.body@ not end if
+        def not or-if def.body@ not end if
             0 ret
         end
         def asm_def_info
@@ -1122,7 +1123,7 @@ end
 word asm_auto_inline_ok_read
     0 0 0 0 0 0 0
     let def:AsmDefinition count p eol n a b k in
-        def not if 1 else def.body@ not end if
+        def not or-if def.body@ not end if
             0 ret
         end
         def.body@ asm_returns_early if
@@ -1135,13 +1136,13 @@ word asm_auto_inline_ok_read
             eol if eol p - else p c-strlen end n!
             0 a!
             n b!
-            while a b u< if p a + u8@ sx8 255 band c-isspace 0 != else 0 end do
-                a 1 + a!
+            while a b u< and-if p a + u8@ sx8 255 band c-isspace 0 != end do
+                1 a+!
             end
-            while b a u> if p b 1 - + u8@ sx8 255 band c-isspace 0 != else 0 end do
-                b 1 - b!
+            while b a u> and-if p b 1 - + u8@ sx8 255 band c-isspace 0 != end do
+                -1 b+!
             end
-            b a u> if b a - 3 == if p a + "ret" drop 3 c-strncmp 0 == else 0 end not else 0 end if
+            b a u> and-if b a - 3 == and-if p a + "ret" drop 3 c-strncmp 0 == end not end if
                 p a + b a - 0 asm_label_prefix if
                     0 ret
                 end
@@ -1154,9 +1155,9 @@ word asm_auto_inline_ok_read
                     p k + "rsp" drop 3 c-strncmp 0 == if
                         0 ret
                     end
-                    k 1 + k!
+                    1 k+!
                 end
-                count 1 + count! count 8 > if
+                1 count+! count 8 > if
                     0 ret
                 end
             end
@@ -1171,7 +1172,7 @@ word fx_word_declared
     0
     let word_:Word in_ out_ fx:StackEffect in
         word_.definition@ if word_.definition@ Definition.fx.addr elif word_.asm_def@ if word_.asm_def@ AsmDefinition.fx.addr else 0 end fx!
-        fx not if 1 else fx.exact@ not end if 1 else fx.has_in@ not end if 1 else fx.has_out@ not end if
+        fx not or-if fx.exact@ not end or-if fx.has_in@ not end or-if fx.has_out@ not end if
             0 ret
         end
         in_ fx.in@ !
@@ -1185,13 +1186,13 @@ word fx_word_comment
     0
     let word_:Word in_ out_ fx:StackEffect in
         0 fx!
-        word_.definition@ if word_.definition@ Definition.compile_only@ not else 0 end if word_.definition@ Definition.immediate@ not else 0 end if
+        word_.definition@ and-if word_.definition@ Definition.compile_only@ not end and-if word_.definition@ Definition.immediate@ not end if
             word_.definition@ Definition.fx.addr fx!
         end
-        word_.asm_def@ if word_.asm_def@ AsmDefinition.compile_only@ not else 0 end if word_.asm_def@ AsmDefinition.immediate@ not else 0 end if
+        word_.asm_def@ and-if word_.asm_def@ AsmDefinition.compile_only@ not end and-if word_.asm_def@ AsmDefinition.immediate@ not end if
             word_.asm_def@ AsmDefinition.fx.addr fx!
         end
-        fx not if 1 else word_.compile_only@ 0 != end if 1 else word_.immediate@ 0 != end if 1 else fx.has_in@ not end if 1 else fx.has_out@ not end if
+        fx not or-if word_.compile_only@ 0 != end or-if word_.immediate@ 0 != end or-if fx.has_in@ not end or-if fx.has_out@ not end if
             0 ret
         end
         in_ fx.in@ !
@@ -1217,7 +1218,7 @@ end
 #emit_word_undefined [* | word_:Word] -> [* | r:flag]
 word emit_word_undefined
     let word_:Word in
-        word_.definition@ not if word_.asm_def@ not else 0 end if word_.is_extern@ not else 0 end if word_.macro_body@ not else 0 end if word_.macro_expansion@ not else 0 end if word_.ct_intrinsic@ not else 0 end if 1 else word_ c-ct_word_bare_operator 0 != end ret
+        word_.definition@ not and-if word_.asm_def@ not end and-if word_.is_extern@ not end and-if word_.macro_body@ not end and-if word_.macro_expansion@ not end and-if word_.ct_intrinsic@ not end or-if word_ c-ct_word_bare_operator 0 != end ret
     end
 end
 
@@ -1235,10 +1236,10 @@ word ir_reg_effect
     0 0
     let name rw:IrRegWord seen:IrRegWord in
         g_ir_reg name strmap_get rw!
-        rw if rw.in@ 0 < else 0 end if
+        rw and-if rw.in@ 0 < end if
             0 rw!
         end
-        g_ir_reg_log @ if g_ir_reg_log @ name strmap_has not else 0 end if
+        g_ir_reg_log @ and-if g_ir_reg_log @ name strmap_has not end if
             16 c-xmalloc seen!
             rw if rw.in@ else -1 end seen.in!
             rw if rw.out@ else -1 end seen.out!
@@ -1256,7 +1257,7 @@ word ir_local_escapes
         b.mem_all@ not if
             why c-free
             1 b.mem_locals!
-            k 0 < if 1 else k 256 >= end if 1 else b.nescaped.addr dup @ 1 + dup rot swap ! 8 > end if
+            k 0 < or-if k 256 >= end or-if b.nescaped.addr dup @ 1 + dup rot swap ! 8 > end if
                 1 b.mem_all!
             else
                 k 6 sar b.mem_local[] dup @ 1 k 63 band shl bor !
@@ -1313,27 +1314,27 @@ word ir_state_copy
         0 i!
         while i src.frames.len@ u< do
             dst.frames.addr src.frames.data@ i 3 shl + @ vec-push
-            i 1 + i!
+            1 i+!
         end
         0 i_2!
         while i_2 src.frame_rs.len@ u< do
             dst.frame_rs.addr src.frame_rs.data@ i_2 3 shl + @ vec-push
-            i_2 1 + i_2!
+            1 i_2+!
         end
         0 i_3!
         while i_3 src.vals.len@ u< do
             dst.vals.addr src.vals.data@ i_3 3 shl + @ vec-push
-            i_3 1 + i_3!
+            1 i_3+!
         end
         0 i_4!
         while i_4 src.rvals.len@ u< do
             dst.rvals.addr src.rvals.data@ i_4 3 shl + @ vec-push
-            i_4 1 + i_4!
+            1 i_4+!
         end
         0 i_5!
         while i_5 src.locals.len@ u< do
             dst.locals.addr src.locals.data@ i_5 3 shl + @ vec-push
-            i_5 1 + i_5!
+            1 i_5+!
         end
     end
 end
@@ -1353,7 +1354,7 @@ end
 word ir_frames_same
     0
     let a:IrState c:IrState i in
-        a.nlocals@ c.nlocals@ != if 1 else a.frames.len@ c.frames.len@ != end if
+        a.nlocals@ c.nlocals@ != or-if a.frames.len@ c.frames.len@ != end if
             0 ret
         end
         0 i!
@@ -1361,7 +1362,7 @@ word ir_frames_same
             a.frames.data@ i 3 shl + @ c.frames.data@ i 3 shl + @ != if
                 0 ret
             end
-            i 1 + i!
+            1 i+!
         end
         1 ret
     end
@@ -1394,7 +1395,7 @@ word ir_value
     let b:IrBuilder kind x y k want v:IrValue in
         b.values.cap@ not if
             b.values_hint@ 8 u> if b.values_hint@ else 8 end want!
-            g_ir_spare_values @ if g_ir_spare_cap @ want u>= else 0 end if
+            g_ir_spare_values @ and-if g_ir_spare_cap @ want u>= end if
                 g_ir_spare_values @ b.values.data!
                 g_ir_spare_cap @ b.values.cap!
                 g_ir_spare_values 0 !
@@ -1433,7 +1434,7 @@ end
 word ir_loc_index
     let pl in
         pl 0 == if 0 ret end
-        g_ir_nloc @ if g_ir_vloc @ g_ir_nloc @ 1 - 8 * + @ pl == else 0 end if g_ir_nloc @ ret end
+        g_ir_nloc @ and-if g_ir_vloc @ g_ir_nloc @ 1 - 8 * + @ pl == end if g_ir_nloc @ ret end
         g_ir_nloc @ g_ir_vloc_cap @ >= if
             g_ir_vloc_cap @ 2 * 256 max
             let c in
@@ -1474,7 +1475,7 @@ end
 #ir_is_const [*, b:IrBuilder, v:int | k:ptr] -> [* | r:flag]
 word ir_is_const
     let b:IrBuilder v k in
-        v 0 < if 1 else b.values.data@ v IrValue.[] IrValue.kind@ 0 != end if
+        v 0 < or-if b.values.data@ v IrValue.[] IrValue.kind@ 0 != end if
             0 ret
         end
         k if
@@ -1503,7 +1504,7 @@ word ir_entry
     0
     let b:IrBuilder k fr:IrEntryFrame in
         cstk @ fr! cstk fr IrEntryFrame.size + !
-        g_ir_regmode @ if k g_ir_reg_in @ >= else 0 end if
+        g_ir_regmode @ and-if k g_ir_reg_in @ >= end if
             b "reads below its arguments" drop str_dup ir_fail
         end
         while b.entry.len@ sx32 k <= do
@@ -1525,7 +1526,7 @@ word ir_cell
         b.st.mem@ not if
             b k ir_entry ret
         end
-        g_ir_regmode @ if k b.st.off@ + 0 >= else 0 end if
+        g_ir_regmode @ and-if k b.st.off@ + 0 >= end if
             b "reads below its arguments" drop str_dup ir_fail
         end
         b 27 -1 -1 k ir_insn ret
@@ -1586,7 +1587,7 @@ word ir_edge_args
     0 0 0 0 0 0 0 0
     let b:IrBuilder from:IrState to:IrState args:IntVec pad i k i_2 there i_3 i_4 v in
         to.base@ from.base@ - pad!
-        pad 0 < if 1 else from.base@ from.vals.len@ sx32 - to.base@ to.vals.len@ sx32 - != end if 1 else from.off@ to.off@ != end if 1 else from.rvals.len@ to.rvals.len@ != end if 1 else from to ir_frames_same not end if
+        pad 0 < or-if from.base@ from.vals.len@ sx32 - to.base@ to.vals.len@ sx32 - != end or-if from.off@ to.off@ != end or-if from.rvals.len@ to.rvals.len@ != end or-if from to ir_frames_same not end if
             0 ret
         end
         0 i!
@@ -1594,36 +1595,36 @@ word ir_edge_args
             to.vals.data@ i 3 shl + @ -2 <= if
                 0 ret
             end
-            i 1 + i!
+            1 i+!
         end
         args pad from.vals.len@ + from.rvals.len@ + from.locals.len@ + ir_ivec_room
         to.base@ 1 - k!
         while k from.base@ >= do
             args b k ir_cell vec-push
-            k 1 - k!
+            -1 k+!
         end
         0 i_2!
         while i_2 from.vals.len@ u< do
             to.vals.data@ pad i_2 + 3 shl + @ there!
-            from.vals.data@ i_2 3 shl + @ -2 <= if 1 else there -2 <= end if
+            from.vals.data@ i_2 3 shl + @ -2 <= or-if there -2 <= end if
                 there from.vals.data@ i_2 3 shl + @ != if
                     0 ret
                 end
-                i_2 1 + i_2! continue
+                1 i_2+! continue
             end
             args from.vals.data@ i_2 3 shl + @ vec-push
-            i_2 1 + i_2!
+            1 i_2+!
         end
         0 i_3!
         while i_3 from.rvals.len@ u< do
             args from.rvals.data@ i_3 3 shl + @ vec-push
-            i_3 1 + i_3!
+            1 i_3+!
         end
         0 i_4!
         while i_4 from.locals.len@ u< do
             from.locals.data@ i_4 3 shl + @ v!
             args v 0 >= if v else b 0 ir_const end vec-push
-            i_4 1 + i_4!
+            1 i_4+!
         end
         1 ret
     end
@@ -1651,12 +1652,12 @@ word ir_block_state
         0 i!
         while i from.frames.len@ u< do
             fr.s.frames.addr from.frames.data@ i 3 shl + @ vec-push
-            i 1 + i!
+            1 i+!
         end
         0 i_2!
         while i_2 from.frame_rs.len@ u< do
             fr.s.frame_rs.addr from.frame_rs.data@ i_2 3 shl + @ vec-push
-            i_2 1 + i_2!
+            1 i_2+!
         end
         from.off@ fr.s.off!
         from.dyn@ fr.s.dyn!
@@ -1673,25 +1674,25 @@ word ir_block_state
         fr.s.locals.addr from.locals.len@ ir_ivec_room
         0 i_3!
         while i_3 nvals < do
-            i_3 pad >= if from.vals.data@ i_3 pad - 3 shl + @ -2 <= else 0 end if
+            i_3 pad >= and-if from.vals.data@ i_3 pad - 3 shl + @ -2 <= end if
                 fr.s.vals.addr from.vals.data@ i_3 pad - 3 shl + @ vec-push
-                i_3 1 + i_3! continue
+                1 i_3+! continue
             end
             fr.s.vals.addr index vec-push
-            index 1 + index!
-            i_3 1 + i_3!
+            1 index+!
+            1 i_3+!
         end
         0 i_4!
         while i_4 from.rvals.len@ u< do
             fr.s.rvals.addr index vec-push
-            index 1 + index!
-            i_4 1 + i_4!
+            1 index+!
+            1 i_4+!
         end
         0 i_5!
         while i_5 from.locals.len@ u< do
             fr.s.locals.addr index vec-push
-            index 1 + index!
-            i_5 1 + i_5!
+            1 index+!
+            1 i_5+!
         end
         t.state.addr fr.s.addr IrState.size memmove
         1 t.has_state!
@@ -1713,29 +1714,29 @@ word ir_copy_restart
     let b:IrBuilder label_ n d k i name word_:Word seen in
         label_ c-strlen n!
         n d!
-        while d 0 u> if label_ d 1 - + u8@ sx8 48 >= else 0 end if label_ d 1 - + u8@ sx8 57 <= else 0 end do
-            d 1 - d!
+        while d 0 u> and-if label_ d 1 - + u8@ sx8 48 >= end and-if label_ d 1 - + u8@ sx8 57 <= end do
+            -1 d+!
         end
-        d n == if 1 else d 4 u< end if 1 else label_ d + 4 - "__ir" drop 4 c-strncmp 0 != end if
+        d n == or-if d 4 u< end or-if label_ d + 4 - "__ir" drop 4 c-strncmp 0 != end if
             ret
         end
         0 k!
         d i!
-        while i n u< if k b.inl_names.len@ u<= else 0 end do
+        while i n u< and-if k b.inl_names.len@ u<= end do
             k 10 * label_ i + u8@ sx8 48 - + k!
-            i 1 + i!
+            1 i+!
         end
         k b.inl_names.len@ u>= if
             ret
         end
         b.inl_names.data@ k 3 shl + @ name!
         b.ctx@ EmitContext.dictionary@ name c-dictionary_lookup word_!
-        word_ not if 1 else word_.inline_def@ 0 != end if 1 else word_ 0 0 ir_callable not end if
+        word_ not or-if word_.inline_def@ 0 != end or-if word_ 0 0 ir_callable not end if
             ret
         end
         b.inl_restarts.addr name strmap_get 1 + seen!
         b.inl_restarts.addr name seen strmap_set
-        seen 2 >= if b.callnot.addr name strmap_get not else 0 end if
+        seen 2 >= and-if b.callnot.addr name strmap_get not end if
             b.callnot.addr name 1 strmap_set
             1 b.reflatten!
         end
@@ -1761,7 +1762,7 @@ word ir_shift_columns
     let l:IntVec d i in
         while i l.len@ u< do
             l.data@ i 3 shl + dup @ 0 >= if d +! else drop end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -1795,16 +1796,16 @@ word ir_widen
             base 1 - k!
             while k t.state.base@ >= do
                 to b k ir_cell vec-push
-                k 1 - k!
+                -1 k+!
             end
             0 i!
             while i from.len@ u< do
                 to from.data@ i 3 shl + @ vec-push
-                i 1 + i!
+                1 i+!
             end
             from vec-free
             from to IntVec.size memmove
-            j 1 + j!
+            1 j+!
         end
         cur b.cur! mem b.st.mem! off b.st.off! g_ir_cur_loc loc !
         t.state.vals.addr d ir_shift_columns
@@ -1814,11 +1815,11 @@ word ir_widen
         to vec-init
         to d from.len@ + ir_ivec_room
         0 i!
-        while i d < do to i vec-push i 1 + i! end
+        while i d < do to i vec-push 1 i+! end
         0 i!
         while i from.len@ u< do
             to from.data@ i 3 shl + @ vec-push
-            i 1 + i!
+            1 i+!
         end
         from vec-free
         from to IntVec.size memmove
@@ -1834,9 +1835,9 @@ word ir_order_insert
     let b:IrBuilder blk after i in
         b.order.addr blk vec-push
         b.order.len@ 1 - i!
-        while i 0 > if b.order.data@ i 1 - 3 shl + @ after != else 0 end do
+        while i 0 > and-if b.order.data@ i 1 - 3 shl + @ after != end do
             b.order.data@ i 3 shl + b.order.data@ i 1 - 3 shl + @ !
-            i 1 - i!
+            -1 i+!
         end
         b.order.data@ i 3 shl + blk !
     end
@@ -1870,7 +1871,7 @@ word ir_flatten_join
             0 i!
             while i n < do
                 b 28 v.state.vals.data@ i 3 shl + @ -1 base 1 - i - ir_insn drop
-                i 1 + i!
+                1 i+!
             end
             base n - if b 33 -1 -1 base n - ir_insn drop end
             1 v.term!
@@ -1884,13 +1885,13 @@ word ir_flatten_join
                 0 i!
                 while i list.len@ u< do
                     e.args.addr list.data@ i 3 shl + @ vec-push
-                    i 1 + i!
+                    1 i+!
                 end
                 v.state.locals.addr list!
-                k 1 + k!
+                1 k+!
             end
             t.preds.data@ j 3 shl + via 2 * !
-            j 1 + j!
+            1 j+!
         end
         b.blocks@ blk IrBlock.[] t!
         t.state.off@ base + n - t.state.off!
@@ -1911,7 +1912,7 @@ word ir_state_values?
     let s:IrState i in
         while i s.vals.len@ u< do
             s.vals.data@ i 3 shl + @ 0 < if 0 ret end
-            i 1 + i!
+            1 i+!
         end
         1
     end
@@ -1933,14 +1934,14 @@ word ir_link
         b.blocks@ blk IrBlock.[] t!
         # (a jump back to a block that did not start as a loop's: again, with
         # it one)
-        t.started@ if t.loop@ not else 0 end if
+        t.started@ and-if t.loop@ not end if
             t.label@ if b.loops.addr t.label@ 1 strmap_set 1 b.restart!
             else b "a jump back to a block with no name" drop str_dup ir_fail end
             cstk fr ! ret
         end
         t.has_state@ not made!
         t.has_state@ not if
-            t.label@ if b.flat.addr t.label@ strmap_get 0 != else 0 end if
+            t.label@ and-if b.flat.addr t.label@ strmap_get 0 != end if
                 fr.s.addr 0 IrState.size c-memset drop
                 b.st.off@ b.st.base@ + b.st.vals.len@ sx32 - fr.s.off!
                 b.st.dyn@ fr.s.dyn!
@@ -1956,22 +1957,22 @@ word ir_link
                 0 i!
                 while i b.st.frames.len@ u< do
                     fr.s.frames.addr b.st.frames.data@ i 3 shl + @ vec-push
-                    i 1 + i!
+                    1 i+!
                 end
                 0 i_2!
                 while i_2 b.st.frame_rs.len@ u< do
                     fr.s.frame_rs.addr b.st.frame_rs.data@ i_2 3 shl + @ vec-push
-                    i_2 1 + i_2!
+                    1 i_2+!
                 end
                 0 i_3!
                 while i_3 b.st.rvals.len@ u< do
                     fr.s.rvals.addr b.st.rvals.data@ i_3 3 shl + @ vec-push
-                    i_3 1 + i_3!
+                    1 i_3+!
                 end
                 0 i_4!
                 while i_4 b.st.locals.len@ u< do
                     fr.s.locals.addr b.st.locals.data@ i_4 3 shl + @ vec-push
-                    i_4 1 + i_4!
+                    1 i_4+!
                 end
                 b blk fr.s.addr 0 ir_block_state
                 fr.s.addr ir_state_free
@@ -1991,29 +1992,29 @@ word ir_link
             t.state.off@ b.st.vals.len@ sx32 b.st.base@ - + t.state.vals.len@ sx32 t.state.base@ - - b.st.off!
             t.state.dyn@ b.st.dyn!
         end
-        made not if t.flat@ not else 0 end if
-            b.st.addr ir_depth t.state.addr ir_depth != if b.st.rvals.len@ t.state.rvals.len@ == else 0 end if b.st.addr t.state.addr ir_frames_same 0 != else 0 end if t.label@ 0 != else 0 end if g_ir_regmode @ not else 0 end if b.lists.len@ not else 0 end if
+        made not and-if t.flat@ not end if
+            b.st.addr ir_depth t.state.addr ir_depth != and-if b.st.rvals.len@ t.state.rvals.len@ == end and-if b.st.addr t.state.addr ir_frames_same 0 != end and-if t.label@ 0 != end and-if g_ir_regmode @ not end and-if b.lists.len@ not end if
                 b.flat.addr t.label@ 1 strmap_set
                 b.dynjoin.addr t.label@ 1 strmap_set
                 1 b.restart!
                 cstk fr ! ret
             end
-            b.st.addr ir_depth t.state.addr ir_depth != if 1 else b.st.rvals.len@ t.state.rvals.len@ != end if 1 else b.st.roff@ t.state.roff@ != end if 1 else b.st.addr t.state.addr ir_frames_same not end if
+            b.st.addr ir_depth t.state.addr ir_depth != or-if b.st.rvals.len@ t.state.rvals.len@ != end or-if b.st.roff@ t.state.roff@ != end or-if b.st.addr t.state.addr ir_frames_same not end if
                 b tx-begin "the stacks or locals differ where code joins (" tx-append t.label@ if t.label@ else "a branch" drop end tx-cstr ": depth " tx-append b.st.addr ir_depth tx-int " and " tx-append t.state.addr ir_depth tx-int ", return stack " tx-append b.st.rvals.len@ sx32 b.st.roff@ - tx-int " and " tx-append t.state.rvals.len@ sx32 t.state.roff@ - tx-int ", locals " tx-append b.st.nlocals@ tx-int " and " tx-append t.state.nlocals@ tx-int ")" tx-append tx-string ir_fail
                 cstk fr ! ret
             end
-            b.st.off@ t.state.off@ != if b.st.base@ t.state.off@ b.st.off@ - >= else 0 end if
+            b.st.off@ t.state.off@ != and-if b.st.base@ t.state.off@ b.st.off@ - >= end if
                 t.state.off@ b.st.off@ - d!
                 b 0 ir_new_block via!
                 b which via ir_link
-                b.fail@ if 1 else b.restart@ 0 != end if
+                b.fail@ or-if b.restart@ 0 != end if
                     cstk fr ! ret
                 end
                 b.cur@ saved_cur!
                 fr.saved.addr b.st.addr ir_state_copy
                 b via ir_start
                 b 33 -1 -1 d ir_insn drop
-                b.st.off@ d + b.st.off!
+                d b.st.off+!
                 b.st.base@ d - b.st.base!
                 1 b.st.mem!
                 b.blocks@ via IrBlock.[] 1 IrBlock.term!
@@ -2039,12 +2040,12 @@ word ir_link
                 b.blocks@ blk IrBlock.[] t!
             end
             t.flat@ if 0 else b.st.base@ t.state.base@ > end more!
-            b.st.mem@ if t.state.mem@ not else 0 end mem!
-            mem if t.started@ not else 0 end if
+            b.st.mem@ and-if t.state.mem@ not end mem!
+            mem and-if t.started@ not end if
                 1 t.state.mem!
                 0 mem!
             end
-            more if 1 else mem 0 != end if
+            more or-if mem 0 != end if
                 t.label@ not if
                     b "a branch takes more of the stack on one way" drop str_dup ir_fail
                     cstk fr ! ret
@@ -2056,7 +2057,7 @@ word ir_link
                     b.memmode.addr t.label@ 1 strmap_set
                 end
                 b t.label@ ir_copy_restart
-                b.reflatten@ if 1 else t.started@ end if
+                b.reflatten@ or-if t.started@ end if
                     1 b.restart!
                     cstk fr ! ret
                 end
@@ -2065,15 +2066,15 @@ word ir_link
             end
         end
         b.blocks@ blk IrBlock.[] t!
-        t.flat@ if b.st.base@ if 1 else b.st.vals.len@ 0 != end else 0 end if
-            b.st.addr ir_depth t.state.addr ir_depth != if 1 else b.st.roff@ t.state.roff@ != end if
+        t.flat@ and-if b.st.base@ or-if b.st.vals.len@ 0 != end end if
+            b.st.addr ir_depth t.state.addr ir_depth != or-if b.st.roff@ t.state.roff@ != end if
                 b tx-begin "the stack is not the same depth where code joins (" tx-append t.label@ if t.label@ else "?" drop end tx-cstr ")" tx-append tx-string ir_fail
                 cstk fr ! ret
             end
             b 0 ir_new_block via_2!
             b.blocks@ blk IrBlock.[] t!
             b which via_2 ir_link
-            b.fail@ if 1 else b.restart@ 0 != end if
+            b.fail@ or-if b.restart@ 0 != end if
                 cstk fr ! ret
             end
             b.cur@ saved_cur_2!
@@ -2089,12 +2090,12 @@ word ir_link
                     break
                 end
                 b 28 v -1 base_2 1 - i_5 - ir_insn drop
-                i_5 1 + i_5!
+                1 i_5+!
             end
             base_2 n - if
                 b 33 -1 -1 base_2 n - ir_insn drop
             end
-            b.st.off@ base_2 n - + b.st.off!
+            base_2 n - b.st.off+!
             0 b.st.base!
             0 b.st.vals.len!
             1 b.st.mem!
@@ -2140,7 +2141,7 @@ word ir_same_value?
         x 0 < y 0 < or if 0 ret end
         b.values.data@ x IrValue.[] b.values.data@ y IrValue.[]
         let p:IrValue q:IrValue in
-            p.kind@ 0 == if q.kind@ 0 == else 0 end if p.k@ q.k@ == else 0 end
+            p.kind@ 0 == and-if q.kind@ 0 == end and-if p.k@ q.k@ == end
         end
     end
 end
@@ -2170,8 +2171,8 @@ word ir_start_params
             ways if b t.preds.data@ @ ir_way_edge IrEdge.args.data@ c 3 shl + @ else -1 end v!
             all if 0 else
                 1 j!
-                while j ways u< if b v b t.preds.data@ j 3 shl + @ ir_way_edge IrEdge.args.data@ c 3 shl + @ ir_same_value? else 0 end do
-                    j 1 + j!
+                while j ways u< and-if b v b t.preds.data@ j 3 shl + @ ir_way_edge IrEdge.args.data@ c 3 shl + @ ir_same_value? end do
+                    1 j+!
                 end
                 j ways u>= v 0 >= and
             end
@@ -2187,18 +2188,18 @@ word ir_start_params
                     while j ways u< do
                         b t.preds.data@ j 3 shl + @ ir_way_edge edge!
                         edge.args.data@ np 3 shl + edge.args.data@ c 3 shl + @ !
-                        j 1 + j!
+                        1 j+!
                     end
                 end
-                np 1 + np!
+                1 np+!
             end
-            c 1 + c!
+            1 c+!
         end
         0 j!
         while j ways u< do
             b t.preds.data@ j 3 shl + @ ir_way_edge edge!
             np edge.args.len!
-            j 1 + j!
+            1 j+!
         end
         # the state: each argument's number by its value (below 0: a local's
         # address, itself)
@@ -2208,9 +2209,9 @@ word ir_start_params
             0 j!
             while j vec.len@ u< do
                 vec.data@ j 3 shl + @ dup 0 >= if 3 shl ids + @ vec.data@ j 3 shl + swap ! else drop end
-                j 1 + j!
+                1 j+!
             end
-            c 1 + c!
+            1 c+!
         end
         ids c-free
     end
@@ -2222,7 +2223,7 @@ word ir_start
     let b:IrBuilder blk t:IrBlock in
         b.blocks@ blk IrBlock.[] t!
         1 t.started!
-        b.loops.len@ if t.label@ 0 != else 0 end if b.loops.addr t.label@ strmap_get if 1 t.loop! end end
+        b.loops.len@ and-if t.label@ 0 != end if b.loops.addr t.label@ strmap_get if 1 t.loop! end end
         t.deferred@ if b blk ir_start_params end
         b.order.addr blk vec-push
         blk b.cur!
@@ -2250,7 +2251,7 @@ word ir_branch
         2 cur.term!
         cond cur.cond!
         b 0 then ir_link
-        b.fail@ if 1 else b.restart@ 0 != end if
+        b.fail@ or-if b.restart@ 0 != end if
             ret
         end
         b 1 otherwise ir_link
@@ -2263,7 +2264,7 @@ word ir_ret
     0 0 0 0 0 0 0
     let b:IrBuilder cur:IrBlock m i bottom k e i_2 in
         b.blocks@ b.cur@ IrBlock.[] cur!
-        b.st.rvals.len@ if g_ir_regmode @ if 1 else b.st.nlocals@ 0 >= end else 0 end if
+        b.st.rvals.len@ and-if g_ir_regmode @ or-if b.st.nlocals@ 0 >= end end if
             b "leaves values on the return stack" drop str_dup ir_fail
             ret
         end
@@ -2276,7 +2277,7 @@ word ir_ret
                     ret
                 end
                 b 29 b.st.rvals.data@ i 3 shl + @ -1 i 1 + neg ir_insn drop
-                i 1 + i!
+                1 i+!
             end
             b 32 -1 -1 m neg ir_insn drop
             0 b.st.rvals.len!
@@ -2303,7 +2304,7 @@ word ir_ret
                 b k ir_cell e!
                 b.blocks@ b.cur@ IrBlock.[] cur!
                 cur.ret_vals.addr e vec-push
-                k 1 - k!
+                -1 k+!
             end
             g_ir_reg_in @ cur.ret_base!
             b.stack_calls@ if b.st.off@ neg else 0 end cur.ret_adj!
@@ -2319,7 +2320,7 @@ word ir_ret
                 ret
             end
             cur.ret_vals.addr b.st.vals.data@ i_2 3 shl + @ vec-push
-            i_2 1 + i_2!
+            1 i_2+!
         end
         -1 b.cur!
     end
@@ -2346,7 +2347,7 @@ word ir_known_body
             ir_known_bodies i TextNum.[] TextNum.text@ key c-strcmp 0 == if
                 ir_known_bodies i TextNum.[] TextNum.num@ ret
             end
-            i 1 + i!
+            1 i+!
         end
         0 ret
     end
@@ -2355,7 +2356,7 @@ end
 #ir_known_word [* | word_:Word] -> [* | r:int]
 word ir_known_word
     let word_:Word in
-        word_.asm_def@ not if 1 else word_.definition@ 0 != end if 1 else word_.asm_def@ AsmDefinition.body@ not end if
+        word_.asm_def@ not or-if word_.definition@ 0 != end or-if word_.asm_def@ AsmDefinition.body@ not end if
             0 ret
         end
         word_.asm_def@ asm_def_info
@@ -2366,7 +2367,7 @@ end
 #ir_extern_effect [*, word_:Word, in_:ptr | out_:ptr] -> [* | r:flag]
 word ir_extern_effect
     let word_:Word in_ out_ in
-        word_.is_extern@ not if 1 else word_.extern_variadic@ 0 != end if
+        word_.is_extern@ not or-if word_.extern_variadic@ 0 != end if
             0 ret
         end
         word_.extern_ret_type@ if
@@ -2374,7 +2375,7 @@ word ir_extern_effect
             out_ word_.extern_ret_type@ "void" drop c-strcmp if 1 else 0 end !
             1 ret
         end
-        word_.extern_outputs@ 1 > if 1 else word_.extern_inputs@ 0 < end if
+        word_.extern_outputs@ 1 > or-if word_.extern_inputs@ 0 < end if
             0 ret
         end
         in_ word_.extern_inputs@ !
@@ -2392,10 +2393,10 @@ word ir_callable
             0 y!
             word_ in_ if in_ else &x end out_ if out_ else &y end ir_extern_effect ret
         end
-        word_.compile_only@ if 1 else word_.in_place@ 0 != end if 1 else word_.with_op@ 0 != end if
+        word_.compile_only@ or-if word_.in_place@ 0 != end or-if word_.with_op@ 0 != end if
             0 ret
         end
-        word_.definition@ not if word_.asm_def@ not else 0 end if
+        word_.definition@ not and-if word_.asm_def@ not end if
             0 ret
         end
         0 i!
@@ -2403,9 +2404,9 @@ word ir_callable
             word_.name@ ir_callable__dynamic i 3 shl + @ c-strcmp 0 == if
                 0 ret
             end
-            i 1 + i!
+            1 i+!
         end
-        word_.asm_def@ if word_.asm_def@ g_builtin_syscall_def @ == else 0 end if
+        word_.asm_def@ and-if word_.asm_def@ g_builtin_syscall_def @ == end if
             0 ret
         end
         0 x_2!
@@ -2422,7 +2423,7 @@ word ir_callable
             out_ rw.out@ !
             1 ret
         end
-        word_ in_ out_ fx_word_declared if 1 else word_ in_ out_ fx_word_comment 0 != end if 1 else g_fx_exact word_.name@ strmap_get in_ out_ fx_inferred 0 != end ret
+        word_ in_ out_ fx_word_declared or-if word_ in_ out_ fx_word_comment 0 != end or-if g_fx_exact word_.name@ strmap_get in_ out_ fx_inferred 0 != end ret
     end end
 end
 
@@ -2430,13 +2431,13 @@ end
 word ir_dynamic_callable
     0
     let word_:Word i in
-        word_.compile_only@ if 1 else word_.in_place@ 0 != end if 1 else word_.with_op@ 0 != end if
+        word_.compile_only@ or-if word_.in_place@ 0 != end or-if word_.with_op@ 0 != end if
             0 ret
         end
         word_.is_extern@ if
             word_.extern_variadic@ ret
         end
-        word_.definition@ not if word_.asm_def@ not else 0 end if
+        word_.definition@ not and-if word_.asm_def@ not end if
             0 ret
         end
         0 i!
@@ -2444,9 +2445,9 @@ word ir_dynamic_callable
             word_.name@ ir_dynamic_callable__control i 3 shl + @ c-strcmp 0 == if
                 0 ret
             end
-            i 1 + i!
+            1 i+!
         end
-        word_.asm_def@ if word_.asm_def@ g_builtin_syscall_def @ == else 0 end not ret
+        word_.asm_def@ and-if word_.asm_def@ g_builtin_syscall_def @ == end not ret
     end
 end
 
@@ -2467,7 +2468,7 @@ word ir_has_word?
     let vec:StrVec w i in
         while i vec.len@ u< do
             vec.data@ i 3 shl + @ w == if 1 ret end
-            i 1 + i!
+            1 i+!
         end
         0
     end
@@ -2485,16 +2486,16 @@ word ir_body_loops?
         while i d.body.len@ u< do
             d.body.data@ i Op.[] op!
             op.kind@ 5 == if 1 ret end
-            op.kind@ 1 == if op.data@ 0 != else 0 end if op.data@ d.name@ c-strcmp 0 == else 0 end if 1 ret end
-            op.kind@ 2 == op.kind@ 3 == or if op.data@ 0 != else 0 end if
+            op.kind@ 1 == and-if op.data@ 0 != end and-if op.data@ d.name@ c-strcmp 0 == end if 1 ret end
+            op.kind@ 2 == op.kind@ 3 == or and-if op.data@ 0 != end if
                 0 j!
                 while j i u< do
                     d.body.data@ j Op.[] dup Op.kind@ 4 == if Op.data@ else drop 0 end
                     dup if op.data@ c-strcmp 0 == end if 1 ret end
-                    j 1 + j!
+                    1 j+!
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         0
     end
@@ -2527,18 +2528,18 @@ word ir_small_leaf?
         while i def.body.len@ < do
             def.body.data@ i Op.[]
             let op:Op in
-                op.kind@ 1 == if op.data@ else 0 end if
+                op.kind@ 1 == and-if op.data@ end if
                     b.ctx@ EmitContext.dictionary@ op.data@ c-dictionary_lookup
                     let w:Word in
                         w not if 0 ret end
                         w.definition@
                         let d:Definition in
-                            d if d.body.len@ 1 != if 1 else d.body.data@ Op.kind@ end else 0 end if 0 ret end
+                            d and-if d.body.len@ 1 != or-if d.body.data@ Op.kind@ end end if 0 ret end
                         end
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         1
     end
@@ -2569,21 +2570,21 @@ word ir_once_in_loop?
         w.definition@ if w.definition@ Definition.body.len@ 160 > else 1 end if 0 ret end
         "ir_inline_once" drop ir_pass_off if 0 ret end
         while j i < do
-            body.data@ j Op.[] Op.kind@ dup 5 == if k 1 + k! end 6 == if k 1 - k! end
-            j 1 + j!
+            body.data@ j Op.[] Op.kind@ dup 5 == if 1 k+! end 6 == if -1 k+! end
+            1 j+!
         end
         k 0 > if 1 ret end
         while j body.len@ < do
             body.data@ j Op.[]
             let o:Op in
-                o.kind@ 2 == o.kind@ 3 == or if o.data@ 0 != else 0 end if
+                o.kind@ 2 == o.kind@ 3 == or and-if o.data@ 0 != end if
                     i for
                         body.data@ r@ 1 - Op.[]
                         dup Op.kind@ 4 == if Op.data@ o.data@ c-strcmp 0 == if 1 ret end else drop end
                     end
                 end
             end
-            j 1 + j!
+            1 j+!
         end
         0
     end
@@ -2620,7 +2621,7 @@ word ir_op_push
     over as CBuf Op.size vec-room
     let ops:OpVec op in
         ops.data@ ops.len@ Op.[] op ir_op_copy
-        ops.len@ 1 + ops.len!
+        1 ops.len+!
     end
 end
 
@@ -2651,7 +2652,7 @@ word ir_body_facts
         fr.labels.addr strmap_init
         while i def.body.len@ u< do
             def.body.data@ i Op.[] op!
-            i 1 + i!
+            1 i+!
             op.kind@ 11 == if facts 1 bor facts! end
             op.data@ 0 == if continue end
             op.kind@ 1 == if op.data@ "jmp" drop c-strcmp 0 == if facts 2 bor facts! end end
@@ -2714,7 +2715,7 @@ word ir_flatten
                         spec.clauses@ c MatchClause.[] MatchClause.label@ if
                             copy.clauses@ c MatchClause.[] tx-begin spec.clauses@ c MatchClause.[] MatchClause.label@ tx-cstr suffix tx-cstr tx-string MatchClause.label!
                         end
-                        c 1 + c!
+                        1 c+!
                     end
                     spec.len@ copy.cap!
                     spec.default_label@ if
@@ -2743,7 +2744,7 @@ word ir_flatten
             end end end end end end end
             sw_2!
             sw_2 0 == if
-                fr.op.lit_kind@ 0 != if fr.op.lit_kind@ 1 != else 0 end if fr.op.lit_kind@ 2 != else 0 end if
+                fr.op.lit_kind@ 0 != and-if fr.op.lit_kind@ 1 != end and-if fr.op.lit_kind@ 2 != end if
                     b "a literal of another kind" drop str_dup ir_fail
                     0 cstk fr ! ret
                 end
@@ -2751,7 +2752,7 @@ word ir_flatten
             end
             sw_2 1 == if
                 fr.op.data@ if b.ctx@ EmitContext.dictionary@ fr.op.data@ c-dictionary_lookup else 0 end target!
-                target not if 1 else target emit_word_undefined 0 != end if 1 else target.macro_body@ 0 != end if 1 else target.macro_expansion@ 0 != end if 1 elif target.is_extern@ not if target.compile_only@ 0 != else 0 end if
+                target not or-if target emit_word_undefined 0 != end or-if target.macro_body@ 0 != end or-if target.macro_expansion@ 0 != end if 1 elif target.is_extern@ not if target.compile_only@ 0 != else 0 end if
                     b "a pointer to an unknown word" drop str_dup ir_fail
                     0 cstk fr ! ret
                 end
@@ -2761,7 +2762,7 @@ word ir_flatten
                 -1 sw_2!
             end
             sw_2 3 == if
-                i 1 + i! continue
+                1 i+! continue
             end
             sw_2 4 == if
                 fr.op.data@ spec_2!
@@ -2771,7 +2772,7 @@ word ir_flatten
                     spec_2.clauses@ c_2 MatchClause.[] MatchClause.guard@ if
                         1 guards!
                     end
-                    c_2 1 + c_2!
+                    1 c_2+!
                 end
                 guards if
                     MatchSpec.size c-xmalloc copy_2!
@@ -2782,17 +2783,17 @@ word ir_flatten
                     while c_3 spec_2.len@ u< do
                         copy_2.clauses@ c_3 MatchClause.[] spec_2.clauses@ c_3 MatchClause.[] MatchClause.size memmove
                         spec_2.clauses@ c_3 MatchClause.[] MatchClause.guard@ not if
-                            c_3 1 + c_3! continue
+                            1 c_3+! continue
                         end
                         spec_2.clauses@ c_3 MatchClause.[] MatchClause.guard@ g!
                         0 k!
                         while k g.len@ u< do
                             g.data@ k Op.[] gop!
-                            gop.kind@ 11 == if 1 else gop.kind@ 1 == if gop.data@ 0 != else 0 end if gop.data@ "jmp" drop c-strcmp 0 == else 0 end end if
+                            gop.kind@ 11 == or-if gop.kind@ 1 == and-if gop.data@ 0 != end and-if gop.data@ "jmp" drop c-strcmp 0 == end end if
                                 b "a match with a guard that returns" drop str_dup ir_fail
                                 0 cstk fr ! ret
                             end
-                            k 1 + k!
+                            1 k+!
                         end
                         OpVec.size c-xmalloc flat!
                         flat vec-init
@@ -2800,7 +2801,7 @@ word ir_flatten
                             0 cstk fr ! ret
                         end
                         copy_2.clauses@ c_3 MatchClause.[] flat MatchClause.guard!
-                        c_3 1 + c_3!
+                        1 c_3+!
                     end
                     copy_2 fr.op.data! copy_2 spec_2!
                 end
@@ -2808,11 +2809,11 @@ word ir_flatten
             end
             sw_2 5 == if
                 fr.op.data@ if b body.data@ i Op.[] ir_op_word else 0 end word_! word_ fr.op.data_end!
-                word_ not if 1 else word_ emit_word_undefined 0 != end if
+                word_ not or-if word_ emit_word_undefined 0 != end if
                     b tx-begin "calls " tx-append fr.op.data@ if fr.op.data@ else "?" drop end tx-cstr tx-string ir_fail
                     0 cstk fr ! ret
                 end
-                emit_ct_run_main @ if word_.runtime_only@ 0 != else 0 end if word_.is_extern@ not else 0 end if
+                emit_ct_run_main @ and-if word_.runtime_only@ 0 != end and-if word_.is_extern@ not end if
                     b tx-begin "calls " tx-append word_.name@ tx-cstr ", runtime-only" tx-append tx-string ir_fail
                     0 cstk fr ! ret
                 end
@@ -2820,20 +2821,20 @@ word ir_flatten
                     b tx-begin "l2s: calls " tx-append word_.name@ tx-cstr ", which the form does not take" tx-append tx-string ir_fail
                     0 cstk fr ! ret
                 end
-                word_.definition@ if word_.definition@ Definition.l2s_refused@ 0 != else 0 end if
-                    word_.inline_def@ if word_.definition@ Definition.preserve_def@ not else 0 end if
+                word_.definition@ and-if word_.definition@ Definition.l2s_refused@ 0 != end if
+                    word_.inline_def@ and-if word_.definition@ Definition.preserve_def@ not end if
                         b tx-begin "l2s: calls the inline word " tx-append word_.name@ tx-cstr ", whose ops the form does not take" tx-append tx-string ir_fail
                         0 cstk fr ! ret
                     end
                     goto sw_end_ir_flatten_2
                 end
-                word_.with_op@ 0 != if 1 else word_ sc_word_op 0 >= end if
+                word_.with_op@ 0 != or-if word_ sc_word_op 0 >= end if
                     goto sw_end_ir_flatten_2
                 end
-                word_.asm_def@ if word_.asm_def@ g_builtin_syscall_def @ == else 0 end if word_.definition@ not else 0 end if
+                word_.asm_def@ and-if word_.asm_def@ g_builtin_syscall_def @ == end and-if word_.definition@ not end if
                     goto sw_end_ir_flatten_2
                 end
-                word_.in_place@ if word_.name@ "CT" drop c-strcmp 0 == else 0 end if
+                word_.in_place@ and-if word_.name@ "CT" drop c-strcmp 0 == end if
                     goto sw_end_ir_flatten_2
                 end
                 word_ ir_label_word pushed!
@@ -2845,23 +2846,23 @@ word ir_flatten
                     goto sw_end_ir_flatten_2
                 end
                 word_.definition@ callee!
-                callee if word_.inline_def@ if 1 else emit_inline_ops @ if word_.noinline@ not else 0 end if b.callnot.addr word_.name@ strmap_get not else 0 end if callee.body.len@ sx32 fr.op.addr Op.loc@ callee ir_inline_limit depth 0 == if word_ body i ir_once_in_loop? else 0 end if 160 max end <= else 0 end if b callee ir_inline_room? else 0 end end else 0 end small!
+                callee and-if word_.inline_def@ or-if emit_inline_ops @ and-if word_.noinline@ not end and-if b.callnot.addr word_.name@ strmap_get not end and-if callee.body.len@ sx32 fr.op.addr Op.loc@ callee ir_inline_limit depth 0 == and-if word_ body i ir_once_in_loop? end if 160 max end <= end and-if b callee ir_inline_room? end end end small!
                 0 copies!
                 0 k_2!
                 while k_2 stack.len@ u< do
                     stack.data@ k_2 3 shl + @ word_.name@ c-strcmp 0 == if
-                        copies 1 + copies!
+                        1 copies+!
                     end
-                    k_2 1 + k_2!
+                    1 k_2+!
                 end
-                copies 1 == if stack.len@ 0 != else 0 end if stack.data@ @ word_.name@ c-strcmp 0 == else 0 end if depth 0 == else 0 end self_once!
-                small if word_.inline_def@ not else 0 end if copies not else 0 end if
+                copies 1 == and-if stack.len@ 0 != end and-if stack.data@ @ word_.name@ c-strcmp 0 == end and-if depth 0 == end self_once!
+                small and-if word_.inline_def@ not end and-if copies not end if
                     word_ ir_pure_keep? if 0 small! end
                 end
-                callee if small 0 != else 0 end if word_.inline_def@ not else 0 end if
+                callee and-if small 0 != end and-if word_.inline_def@ not end if
                     callee ir_body_facts 2 band if 0 small! end
                 end
-                callee if word_.compile_only@ not else 0 end if word_.is_extern@ not else 0 end if word_.in_place@ not else 0 end if small 0 != else 0 end if depth 8 < if 1 else word_.inline_def@ 0 != end else 0 end if copies not if 1 else self_once 0 != end else 0 end if
+                callee and-if word_.compile_only@ not end and-if word_.is_extern@ not end and-if word_.in_place@ not end and-if small 0 != end and-if depth 8 < or-if word_.inline_def@ 0 != end end and-if copies not or-if self_once 0 != end end if
                     tx-begin "__ir" tx-append b.expansions.addr dup @ swap over 1 + ! tx-int tx-string inner!
                     b.inl_names.addr word_.name@ vec-push
                     callee ir_body_facts 1 band has_ret!
@@ -2870,9 +2871,9 @@ word ir_flatten
                     out_.len@ outer!
                     stack word_.name@ vec-push
                     b.inlined_ops@ inlined!
-                    b.inlined_ops@ callee.body.len@ sx32 + b.inlined_ops!
+                    callee.body.len@ sx32 b.inlined_ops+!
                     b callee.body.addr out_ stack depth 1 + inner ir_flatten ok!
-                    stack.len@ 1 - stack.len!
+                    -1 stack.len+!
                     ok if
                         # (ct-program-call-lines: an inline word's ops are at its call's line)
                         opt-annot @ 4 band if
@@ -2898,7 +2899,7 @@ word ir_flatten
                             tx-begin "__ir_end" tx-append inner tx-cstr tx-string fr.end_.data!
                             out_ fr.end_.addr ir_op_push
                         end
-                        i 1 + i! continue
+                        1 i+! continue
                     end
                     outer out_.len!
                     inlined b.inlined_ops!
@@ -2908,15 +2909,15 @@ word ir_flatten
                     b.fail@ c-free
                     0 b.fail!
                 end
-                word_.inline_def@ if callee 0 != else 0 end if callee.preserve_def@ not else 0 end if
+                word_.inline_def@ and-if callee 0 != end and-if callee.preserve_def@ not end if
                     b tx-begin "calls the inline word " tx-append word_.name@ tx-cstr ", not inlined" tx-append tx-string ir_fail
                     0 cstk fr ! ret
                 end
-                word_ ir_returns_twice if g_ir_regmode @ else 0 end if
+                word_ ir_returns_twice and-if g_ir_regmode @ end if
                     b tx-begin "calls " tx-append word_.name@ tx-cstr ", which returns twice (as get_addr)" tx-append tx-string ir_fail
                     0 cstk fr ! ret
                 end
-                word_ 0 0 ir_callable not if word_ ir_dynamic_callable not else 0 end if word_.name@ "jmp" drop c-strcmp 0 != else 0 end if
+                word_ 0 0 ir_callable not and-if word_ ir_dynamic_callable not end and-if word_.name@ "jmp" drop c-strcmp 0 != end if
                     b tx-begin "calls " tx-append word_.name@ tx-cstr " (its effect is not known)" tx-append tx-string ir_fail
                     0 cstk fr ! ret
                 end
@@ -2931,7 +2932,7 @@ word ir_flatten
             end
             label sw_end_ir_flatten_2
             out_ fr.op.addr ir_op_push
-            i 1 + i!
+            1 i+!
         end
         1 cstk fr ! ret
     end end
@@ -2946,7 +2947,7 @@ word ir_body_label
         head c-strlen hl!
         tail c-strlen tl!
         key c-strlen len!
-        len hl tl + u> if key head hl c-strncmp 0 == else 0 end if key len + tl - tail c-strcmp 0 == else 0 end if
+        len hl tl + u> and-if key head hl c-strncmp 0 == end and-if key len + tl - tail c-strcmp 0 == end if
             len hl - tl - n!
             n 0 u> plain!
             0 i!
@@ -2954,7 +2955,7 @@ word ir_body_label
                 key hl i + + u8@ sx8 ao_label_char not if
                     0 plain!
                 end
-                i 1 + i!
+                1 i+!
             end
             plain if
                 key hl + n ct_strndup ret
@@ -2985,7 +2986,7 @@ word ir_body_store_label
         len 41 - n!
         0
         let i in
-            while i n u< if key 35 + i + u8@ sx8 ao_label_char else 0 end do i 1 + i! end
+            while i n u< and-if key 35 + i + u8@ sx8 ao_label_char end do 1 i+! end
             i n != if key 35 + n ir_offset_label? not if 0 ret end end
         end
         n 2 + c-xmalloc
@@ -3002,7 +3003,7 @@ end
 word ir_offset_label?
     0 0 
     let s n i p in 0 let e in
-        while i n < if s i + u8@ sx8 ao_label_char else 0 end do i 1 + i! end
+        while i n < and-if s i + u8@ sx8 ao_label_char end do 1 i+! end
         i 0 == if 0 ret end
         i 4 + n > if 0 ret end
         s i + u8@ 32 != if 0 ret end
@@ -3031,10 +3032,10 @@ end
 #ir_label_word [* | word_:Word] -> [* | r:ptr]
 word ir_label_word
     let word_:Word in
-        word_.asm_def@ not if 1 else word_.definition@ 0 != end if 1 else word_.asm_def@ AsmDefinition.body@ not end if
+        word_.asm_def@ not or-if word_.definition@ 0 != end or-if word_.asm_def@ AsmDefinition.body@ not end if
             0 ret
         end
-        word_.inline_def@ if 1 else word_.asm_def@ asm_inline_text_ok 0 != end not if
+        word_.inline_def@ or-if word_.asm_def@ asm_inline_text_ok 0 != end not if
             0 ret
         end
         word_.asm_def@ asm_def_info
@@ -3054,7 +3055,7 @@ word asm_def_info
         def.body@ asm_body_key key!
         key fold_body_index 1 + def.info_fold!
         key c-strlen len!
-        len 4 u>= if key len + 4 - "\nret" drop c-strcmp 0 == else 0 end if
+        len 4 u>= and-if key len + 4 - "\nret" drop c-strcmp 0 == end if
             key len 4 - + 0 u8!
         end
         key sc_body_op def.info_sc_op!
@@ -3070,7 +3071,7 @@ word ir_binary
     let b:IrBuilder kind x y up uq sw in 0 0 let p q in
         0 p!
         0 q!
-        b x &p ir_is_const if b y &q ir_is_const 0 != else 0 end if
+        b x &p ir_is_const and-if b y &q ir_is_const 0 != end if
             p up!
             q uq!
             kind sw!
@@ -3125,13 +3126,13 @@ word ir_binary
             end
             label sw_end_ir_binary_1
         end
-        kind 4 == if b y &q ir_is_const 0 != else 0 end if q -9223372036854775808 != else 0 end if
+        kind 4 == and-if b y &q ir_is_const 0 != end and-if q -9223372036854775808 != end if
             b 3 x b q neg ir_const 0 ir_insn ret
         end
-        kind 3 == if b y &q ir_is_const 0 != else 0 end if q 0 == else 0 end if
+        kind 3 == and-if b y &q ir_is_const 0 != end and-if q 0 == end if
             x ret
         end
-        kind 3 == if b x &p ir_is_const 0 != else 0 end if p 0 == else 0 end if
+        kind 3 == and-if b x &p ir_is_const 0 != end and-if p 0 == end if
             y ret
         end
         b kind x y 0 ir_insn ret
@@ -3145,7 +3146,7 @@ word ir_compare
     let b:IrBuilder cc x y up uq r in 0 0 let p q in
         0 p!
         0 q!
-        b x &p ir_is_const if b y &q ir_is_const 0 != else 0 end if
+        b x &p ir_is_const and-if b y &q ir_is_const 0 != end if
             p up!
             q uq!
             cc 0 == if p q == elif cc 1 == if p q != elif cc 2 == if p q < elif cc 3 == if p q > elif cc 4 == if p q <= elif cc 5 == if p q >= elif cc 6 == if up uq u< elif cc 7 == if up uq u> elif cc 8 == if up uq u<= else up uq u>= end 0 != r!
@@ -3185,7 +3186,7 @@ word ir_rcall
                 cstk fr ! ret
             end
             fr.args.addr i 3 shl + v !
-            i 1 + i!
+            1 i+!
         end
         b 36 -1 -1 rw.out@ ir_insn rc!
         b.values.data@ rc IrValue.[] cv!
@@ -3196,14 +3197,14 @@ word ir_rcall
         0 i_2!
         while i_2 rw.in@ < do
             i_2 fr.args.addr i_2 3 shl + @ cv.args![]
-            i_2 1 + i_2!
+            1 i_2+!
         end
         0 i_3!
         while i_3 rw.out@ < do
             b 37 -1 -1 i_3 ir_insn r!
             b.values.data@ r IrValue.[] rc IrValue.disp!
             b r ir_push
-            i_3 1 + i_3!
+            1 i_3+!
         end
         cstk fr !
     end
@@ -3222,7 +3223,7 @@ word ir_asm_contained
         0 moved!
         8 in_ out_ < if in_ out_ - else 0 end * lo!
         8 in_ * hi!
-        called if in_ out_ != else 0 end if
+        called and-if in_ out_ != end if
             0 cstk fr ! ret
         end
         body if body else "" drop end p!
@@ -3231,39 +3232,39 @@ word ir_asm_contained
             eol if eol p - else p c-strlen end n!
             0 k!
             0 i!
-            while i n u< if p i + u8@ sx8 59 != else 0 end do
+            while i n u< and-if p i + u8@ sx8 59 != end do
                 k 1 + 256 u>= if
                     0 cstk fr ! ret
                 end
-                fr.line.addr k k 1 + k! + p i + u8@ sx8 255 band c-tolower sx8 u8!
-                i 1 + i!
+                fr.line.addr k 1 k+! + p i + u8@ sx8 255 band c-tolower sx8 u8!
+                1 i+!
             end
             fr.line.addr k + 0 u8!
             eol if eol 1 + else p n + end p!
             fr.line.addr a!
             while a u8@ sx8 255 band c-isspace do
-                a 1 + a!
+                1 a+!
             end
             a c-strlen al!
-            while al if a al 1 - + u8@ sx8 255 band c-isspace 0 != else 0 end do
-                a al 1 - al! al + 0 u8!
+            while al and-if a al 1 - + u8@ sx8 255 band c-isspace 0 != end do
+                a -1 al+! al + 0 u8!
             end
             al not if
                 continue
             end
             called if
-                a u8@ sx8 46 == if a al 1 - + u8@ sx8 58 == else 0 end if
+                a u8@ sx8 46 == and-if a al 1 - + u8@ sx8 58 == end if
                     continue
                 end
-                a u8@ sx8 106 == if 1 else a "loop" drop 4 c-strncmp 0 == end if
+                a u8@ sx8 106 == or-if a "loop" drop 4 c-strncmp 0 == end if
                     a t!
-                    while t u8@ sx8 if t u8@ sx8 255 band c-isspace not else 0 end do
-                        t 1 + t!
+                    while t u8@ sx8 and-if t u8@ sx8 255 band c-isspace not end do
+                        1 t+!
                     end
                     while t u8@ sx8 255 band c-isspace do
-                        t 1 + t!
+                        1 t+!
                     end
-                    t u8@ sx8 46 != if 1 else t 32 c-strchr 0 != end if 1 else t 44 c-strchr 0 != end if
+                    t u8@ sx8 46 != or-if t 32 c-strchr 0 != end or-if t 44 c-strchr 0 != end if
                         0 cstk fr ! ret
                     end
                     continue
@@ -3272,19 +3273,19 @@ word ir_asm_contained
                     continue
                 end
             end
-            a al 1 - + u8@ sx8 58 == if 1 else a u8@ sx8 106 == end if 1 else a u8@ sx8 46 == end if 1 else a u8@ sx8 37 == end if 1 else a "call" drop 4 c-strncmp 0 == end if 1 else a "ret" drop 3 c-strncmp 0 == end if 1 else a "loop" drop 4 c-strncmp 0 == end if
+            a al 1 - + u8@ sx8 58 == or-if a u8@ sx8 106 == end or-if a u8@ sx8 46 == end or-if a u8@ sx8 37 == end or-if a "call" drop 4 c-strncmp 0 == end or-if a "ret" drop 3 c-strncmp 0 == end or-if a "loop" drop 4 c-strncmp 0 == end if
                 0 cstk fr ! ret
             end
-            a "r13" drop c-strstr if 1 else a "rbp" drop c-strstr 0 != end if 1 else a "ebp" drop c-strstr 0 != end if
+            a "r13" drop c-strstr or-if a "rbp" drop c-strstr 0 != end or-if a "ebp" drop c-strstr 0 != end if
                 0 cstk fr ! ret
             end
             0 imm!
             0 tail!
-            called if a "r12" drop c-strstr 0 != else 0 end if a 91 c-strchr not else 0 end if
+            called and-if a "r12" drop c-strstr 0 != end and-if a 91 c-strchr not end if
                 0 cstk fr ! ret
             end
             a "add r12, %li %c" drop &imm &tail 2 c-sscanf 1 == if
-                moved imm + moved!
+                imm moved+!
                 continue
             end
             a "sub r12, %li %c" drop &imm &tail 2 c-sscanf 1 == if
@@ -3293,26 +3294,26 @@ word ir_asm_contained
             end
             a "r12" drop c-strstr r!
             while r do
-                r 3 + u8@ sx8 255 band c-isalnum if 1 else r 3 + u8@ sx8 95 == end if
+                r 3 + u8@ sx8 255 band c-isalnum or-if r 3 + u8@ sx8 95 == end if
                     0 cstk fr ! ret
                 end
                 r q!
-                while q a u> if q -1 + u8@ sx8 255 band c-isspace 0 != else 0 end do
-                    q 1 - q!
+                while q a u> and-if q -1 + u8@ sx8 255 band c-isspace 0 != end do
+                    -1 q+!
                 end
-                q a == if 1 else q -1 + u8@ sx8 91 != end if
+                q a == or-if q -1 + u8@ sx8 91 != end if
                     0 cstk fr ! ret
                 end
                 r 3 + t_2!
                 while t_2 u8@ sx8 255 band c-isspace do
-                    t_2 1 + t_2!
+                    1 t_2+!
                 end
                 0 offset!
-                t_2 u8@ sx8 43 == if 1 else t_2 u8@ sx8 45 == end if
+                t_2 u8@ sx8 43 == or-if t_2 u8@ sx8 45 == end if
                     t_2 u8@ sx8 45 == if -1 else 1 end sign!
-                    t_2 1 + t_2!
+                    1 t_2+!
                     while t_2 u8@ sx8 255 band c-isspace do
-                        t_2 1 + t_2!
+                        1 t_2+!
                     end
                     t_2 u8@ sx8 255 band c-isdigit not if
                         0 cstk fr ! ret
@@ -3321,14 +3322,14 @@ word ir_asm_contained
                     sign t_2 &e 0 c-strtol * offset!
                     e t_2!
                     while t_2 u8@ sx8 255 band c-isspace do
-                        t_2 1 + t_2!
+                        1 t_2+!
                     end
                 end
                 t_2 u8@ sx8 93 != if
                     0 cstk fr ! ret
                 end
                 moved offset + position!
-                position lo < if 1 else position hi >= end if
+                position lo < or-if position hi >= end if
                     0 cstk fr ! ret
                 end
                 r 3 + "r12" drop c-strstr r!
@@ -3410,19 +3411,19 @@ word ir_sized_op_read
         ra.out2@ if -1 ret end
         ra.nargs@ 1 < ra.nargs@ 2 > or ra.fp@ 0 != or if -1 ret end
         ra.code@ m!
-        while m u8@ 32 == m u8@ 9 == or do m 1 + m! end
-        while m mn + u8@ 'a' >= m mn + u8@ 'z' <= and do mn 1 + mn! end
+        while m u8@ 32 == m u8@ 9 == or do 1 m+! end
+        while m mn + u8@ 'a' >= m mn + u8@ 'z' <= and do 1 mn+! end
         m mn + d!
-        while d u8@ 32 == do d 1 + d! end
-        while d dn + u8@ dup ',' != over 32 > and swap 0 != and d u8@ '[' == d dn + u8@ 32 == and or do dn 1 + dn! end
+        while d u8@ 32 == do 1 d+! end
+        while d dn + u8@ dup ',' != over 32 > and swap 0 != and d u8@ '[' == d dn + u8@ 32 == and or do 1 dn+! end
         d dn + u8@ ',' != if -1 ret end
         d dn + 1 + s!
-        while s u8@ 32 == do s 1 + s! end
-        while s sn + u8@ dup 10 != over 59 != and swap 0 != and do sn 1 + sn! end
+        while s u8@ 32 == do 1 s+! end
+        while s sn + u8@ dup 10 != over 59 != and swap 0 != and do 1 sn+! end
         # (one line, no more)
         s sn +
         while dup u8@ 10 == over u8@ 32 == or do 1 + end u8@ if -1 ret end
-        while sn if s sn + 1 - u8@ 32 == else 0 end do sn 1 - sn! end
+        while sn and-if s sn + 1 - u8@ 32 == end do -1 sn+! end
         m mn "rol" s= m mn "ror" s= or if
             # rol X, cl
             s sn "cl" s= ra.nargs@ 2 == and ra.out_reg@ 0 >= and if
@@ -3463,13 +3464,13 @@ word ir_sized_op_read
         m mn "movzx" s= m mn "movsx" s= m mn "movsxd" s= m mn "mov" s=
         let zx sx sxd mv in
             zx sx or sxd or mv or not if -1 ret end
-            s sn "byte [" starts? if 1 bytes! s 6 + s! sn 6 - sn!
-            elif s sn "word [" starts? if 2 bytes! s 6 + s! sn 6 - sn!
-            elif s sn "dword [" starts? if 4 bytes! s 7 + s! sn 7 - sn!
-            elif s u8@ '[' == if mv if sz bytes! elif sxd if 4 bytes! else -1 ret end s 1 + s! sn 1 - sn!
+            s sn "byte [" starts? if 1 bytes! 6 s+! -6 sn+!
+            elif s sn "word [" starts? if 2 bytes! 6 s+! -6 sn+!
+            elif s sn "dword [" starts? if 4 bytes! 7 s+! -7 sn+!
+            elif s u8@ '[' == if mv if sz bytes! elif sxd if 4 bytes! else -1 ret end 1 s+! -1 sn+!
             else
                 # a sign extension of a register's low part
-                sx sxd or sz 8 == and if s sn ir_reg_name_bit 1 0 ra.arg_reg@[] shl == else 0 end if
+                sx sxd or sz 8 == and and-if s sn ir_reg_name_bit 1 0 ra.arg_reg@[] shl == end if
                     s sn 1 - + u8@ 'h' == if -1 ret end
                     s sn ir_name_bytes bytes!
                     bytes 8 == if -1 ret end
@@ -3533,7 +3534,7 @@ word ir_copy_at
         at 0 == if p ret end
         b.values.data@ p 0 max IrValue.[]
         let x:IrValue in
-            p 0 >= x.kind@ 3 == and if b x.b@ &k ir_is_const k ir_imm32 0 != and else 0 end if x.a@ p! at k + at! end
+            p 0 >= x.kind@ 3 == and and-if b x.b@ &k ir_is_const k ir_imm32 0 != and end if x.a@ p! k at+! end
         end
         b 3 p b at ir_const ir_binary
     end end
@@ -3554,7 +3555,7 @@ word ir_copy_small
                 let at size in
                     i b size 8 == if 17 else 18 end b args 8 + @ at ir_copy_at -1 size 8 == if 0 else size 2 / 2 * end ir_insn fr.vals![]
                 end
-                i 1 + i!
+                1 i+!
             end
             0 i!
             while i m < do
@@ -3562,7 +3563,7 @@ word ir_copy_small
                 let at size in
                     b size 8 == if 19 else 20 end b args 16 + @ at ir_copy_at i fr.vals@[] size 8 == if 0 else size 2 / 2 * end ir_insn drop
                 end
-                i 1 + i!
+                1 i+!
             end
             cstk fr !
         end
@@ -3652,12 +3653,12 @@ word ir_rasm
                 cstk fr ! ret
             end
             fr.vals.addr i 3 shl + v !
-            i 1 + i!
+            1 i+!
         end
         0 i_2!
         while i_2 ra.nargs@ < do
             i_2 fr.vals.addr i_2 ra.arg_cell@[] 3 shl + @ fr.args![]
-            i_2 1 + i_2!
+            1 i_2+!
         end
         ra.fp@ if g_ir_fp_seen 1 ! end
         ra.fp@ 255 band if
@@ -3694,7 +3695,7 @@ word ir_rasm
         end
         while i_3 ra.nargs@ < do
             i_3 i_3 fr.args@[] sv.args![]
-            i_3 1 + i_3!
+            1 i_3+!
         end
         # (two results: values of their own right after it, as a register
         # call's are)
@@ -3706,7 +3707,7 @@ word ir_rasm
         out_ 1 - i_4!
         while i_4 0 >= do
             b i_4 ra.out_from@[] dup 0 >= if 3 shl fr.vals.addr + @ elif -2 == if v_3 else v_2 end ir_push
-            i_4 1 - i_4!
+            -1 i_4+!
         end
         cstk fr !
     end
@@ -3728,37 +3729,37 @@ word ir_asm_rstack
             eol if eol p - else p c-strlen end n!
             0 k!
             0 i!
-            while i n u< if p i + u8@ sx8 59 != else 0 end if k 1 + 256 u< else 0 end do
-                fr.line.addr k k 1 + k! + p i + u8@ sx8 255 band c-tolower sx8 u8!
-                i 1 + i!
+            while i n u< and-if p i + u8@ sx8 59 != end and-if k 1 + 256 u< end do
+                fr.line.addr k 1 k+! + p i + u8@ sx8 255 band c-tolower sx8 u8!
+                1 i+!
             end
             fr.line.addr k + 0 u8!
             eol if eol 1 + else p n + end p!
             fr.line.addr a!
             while a u8@ sx8 255 band c-isspace do
-                a 1 + a!
+                1 a+!
             end
             a " \t" drop c-strcspn ml!
             a ml + t!
             while t u8@ sx8 255 band c-isspace do
-                t 1 + t!
+                1 t+!
             end
             t " \t" drop c-strcspn ol!
             tx-begin t ol 16 u< if ol else 16 1 - end sx32 tx-append fr.op.addr 16 tx-into drop
             # (r13 moved, or pushed and popped whole: no cell of it read)
             fr.line.addr "r13" drop c-strstr if
                 ml 3 == if a "mov" drop 3 c-strncmp 0 == if 1 else a "pop" drop 3 c-strncmp 0 == fr.op.addr "r13" drop c-strcmp 0 == band end else 0 end
-                ml 4 == if a "push" drop 4 c-strncmp 0 == else 0 end bor
+                ml 4 == and-if a "push" drop 4 c-strncmp 0 == end bor
                 if fr.line.addr "[r13" drop c-strstr 0 != else 1 end if
                     1 cstk fr ! ret
                 end
             end
             # (a word's address in memory: as one in a register)
             fr.op.addr u8@ '[' == if fr.op.addr "rax" drop 4 c-memcpy drop end
-            ml 4 == if a "call" drop 4 c-strncmp not else 0 end if fr.op.addr ao_is_gpr64 not else 0 end if
+            ml 4 == and-if a "call" drop 4 c-strncmp not end and-if fr.op.addr ao_is_gpr64 not end if
                 1 cstk fr ! ret
             end
-            a u8@ sx8 106 == if t u8@ sx8 0 != else 0 end if t u8@ sx8 46 != else 0 end if fr.op.addr ao_is_gpr64 not else 0 end if
+            a u8@ sx8 106 == and-if t u8@ sx8 0 != end and-if t u8@ sx8 46 != end and-if fr.op.addr ao_is_gpr64 not end if
                 1 cstk fr ! ret
             end
         end
@@ -3800,7 +3801,7 @@ word ir_rs_reach
         end
         # (the default level, -O2: what the optimizer found, no form of a word only
         # called here made for it)
-        hot-tab @ if w.l2s_entry@ dup if hot-inside? end else 0 end if
+        hot-tab @ and-if w.l2s_entry@ dup if hot-inside? end end if
             ir_rs_reach__ret fr.none.addr IrRsReach.size memmove cstk fr ! ir_rs_reach__ret ret
         end
         g_ir_rs_reach_init @ not if
@@ -3811,7 +3812,7 @@ word ir_rs_reach
         memo if
             ir_rs_reach__ret memo IrRsReach.size memmove cstk fr ! ir_rs_reach__ret ret
         end
-        w.asm_def@ if w.definition@ not else 0 end if
+        w.asm_def@ and-if w.definition@ not end if
             w.asm_def@ AsmDefinition.body@ if w.asm_def@ AsmDefinition.body@ else "" drop end body!
             w sc_word_op sco!
             # (>r; r> and rdrop; r@; rswap)
@@ -3838,22 +3839,22 @@ word ir_rs_reach
         0 i!
         while i n u< do
             body_2.data@ i Op.[] op!
-            op.kind@ 4 == if op.data@ 0 != else 0 end if
+            op.kind@ 4 == and-if op.data@ 0 != end if
                 fr.labels.addr op.data@ i 1 + strmap_set
             end
-            op.kind@ 5 == if op.data@ 0 != else 0 end if
+            op.kind@ 5 == and-if op.data@ 0 != end if
                 fr.loop_begin.addr op.data@ i 1 + strmap_set
             end
-            op.kind@ 6 == if op.data@ 0 != else 0 end if
+            op.kind@ 6 == and-if op.data@ 0 != end if
                 fr.loop_end.addr op.data@ i 1 + strmap_set
             end
-            i 1 + i!
+            1 i+!
         end
         n 1 + 8 * c-xmalloc seen!
         0 i_2!
         while i_2 n u<= do
             seen i_2 3 shl + -2147483648 sx32 !
-            i_2 1 + i_2!
+            1 i_2+!
         end
         fr.work.addr vec-init
         fr.first.addr Work.size 0 fill-bytes
@@ -3863,15 +3864,15 @@ word ir_rs_reach
         1 known!
         0 exited!
         0 exit_depth!
-        while fr.work.len@ if known 0 != else 0 end do
-            fr.work.len@ 1 - fr.work.len!
+        while fr.work.len@ and-if known 0 != end do
+            -1 fr.work.len+!
             fr.wk.addr fr.work.data@ fr.work.len@ Work.[] Work.size memmove
             fr.wk.pc@ pc!
             fr.wk.depth@ depth!
             fr.frames.addr fr.wk.frames.addr IntVec.size memmove
             begin
-                pc n u>= if 1 else body_2.data@ pc Op.[] Op.kind@ 11 == end if
-                    exited if exit_depth depth != else 0 end if
+                pc n u>= or-if body_2.data@ pc Op.[] Op.kind@ 11 == end if
+                    exited and-if exit_depth depth != end if
                         0 known!
                     end
                     1 exited!
@@ -3894,20 +3895,20 @@ word ir_rs_reach
                         0 known!
                         break
                     end
-                    name "__with_enter_" drop 13 c-strncmp 0 == if name 13 + "%d" drop &cells 1 c-sscanf 1 == else 0 end if
+                    name "__with_enter_" drop 13 c-strncmp 0 == and-if name 13 + "%d" drop &cells 1 c-sscanf 1 == end if
                         fr.frames.addr depth vec-push
-                        depth cells 1 + + depth!
+                        cells 1 + depth+!
                     else
                         name "__with_leave" drop c-strcmp 0 == if
                             fr.frames.len@ if
-                                fr.frames.len@ 1 - fr.frames.len! fr.frames.data@ fr.frames.len@ 3 shl + @ depth!
+                                -1 fr.frames.len+! fr.frames.data@ fr.frames.len@ 3 shl + @ depth!
                             end
                         else
                             name "__wl_" drop 5 c-strncmp 0 != if
                                 dict name c-dictionary_lookup callee!
                                 fr.c.addr dict callee ir_rs_reach IrRsReach.size memmove
                                 pc if body_2.data@ pc 1 - Op.[] else 0 end lit!
-                                callee if callee ir_known_word 12 == else 0 end if lit 0 != else 0 end if lit.kind@ 0 == else 0 end if lit.lit_kind@ 0 == else 0 end if lit.data@ 0 >= else 0 end if lit.data@ 1000000 < else 0 end if
+                                callee and-if callee ir_known_word 12 == end and-if lit 0 != end and-if lit.kind@ 0 == end and-if lit.lit_kind@ 0 == end and-if lit.data@ 0 >= end and-if lit.data@ 1000000 < end if
                                     fr.c.addr IrRsReach.size 0 fill-bytes lit.data@ sx32 1 + fr.c.reach!
                                 end
                                 fr.c.reach@ 2147483647 == if 1 elif callee w == if depth 0 < else 0 end if
@@ -3919,12 +3920,12 @@ word ir_rs_reach
                                     need depth - fr.r_2.reach!
                                 end
                                 # (nothing goes on after a word that does not return)
-                                callee if callee.noreturn@ else 0 end if break end
-                                depth fr.c.net@ + depth!
+                                callee and-if callee.noreturn@ end if break end
+                                fr.c.net@ depth+!
                             end
                         end
                     end
-                    pc 1 + pc!
+                    1 pc+!
                 else
                     op_2.kind@ 5 == if
                         fr.loop_end.addr op_2.data@ fx_label_index end_!
@@ -3935,20 +3936,20 @@ word ir_rs_reach
                             0 i_3!
                             while i_3 fr.frames.len@ u< do
                                 fr.more.frames.addr fr.frames.data@ i_3 3 shl + @ vec-push
-                                i_3 1 + i_3!
+                                1 i_3+!
                             end
                             fr.work.addr fr.more.addr 40 vec-push-agg
                         end
-                        depth 1 + op_2.lit_kind@ + depth!
-                        pc 1 + pc!
+                        1 op_2.lit_kind@ + depth+!
+                        1 pc+!
                     else
-                        op_2.kind@ 6 == if 1 else op_2.kind@ 2 == end if
+                        op_2.kind@ 6 == or-if op_2.kind@ 2 == end if
                             op_2.kind@ 6 == if fr.loop_begin.addr op_2.data@ fx_label_index else fr.labels.addr op_2.data@ fx_label_index end t!
                             op_2.kind@ 2 == if
                                 t if t 1 - else 0 end t!
                             end
-                            t if 1 else op_2.kind@ 2 == end if
-                                op_2.kind@ 2 == if fr.labels.addr op_2.data@ fx_label_index not else 0 end if
+                            t or-if op_2.kind@ 2 == end if
+                                op_2.kind@ 2 == and-if fr.labels.addr op_2.data@ fx_label_index not end if
                                     0 known!
                                     break
                                 end
@@ -3958,14 +3959,14 @@ word ir_rs_reach
                                 0 i_4!
                                 while i_4 fr.frames.len@ u< do
                                     fr.more_2.frames.addr fr.frames.data@ i_4 3 shl + @ vec-push
-                                    i_4 1 + i_4!
+                                    1 i_4+!
                                 end
                                 fr.work.addr fr.more_2.addr 40 vec-push-agg
                             end
                             op_2.kind@ 6 == if
                                 depth 1 - op_2.lit_kind@ - depth!
                             end
-                            pc 1 + pc!
+                            1 pc+!
                         else
                             op_2.kind@ 7 == if
                                 op_2.lit_kind@ 1 + need!
@@ -3973,7 +3974,7 @@ word ir_rs_reach
                                     need depth - fr.r_2.reach!
                                 end
                                 depth need - depth!
-                                pc 1 + pc!
+                                1 pc+!
                             else
                                 op_2.kind@ 3 == if
                                     fr.labels.addr op_2.data@ fx_label_index t_2!
@@ -3983,7 +3984,7 @@ word ir_rs_reach
                                     end
                                     t_2 1 - pc!
                                 else
-                                    pc 1 + pc!
+                                    1 pc+!
                                 end
                             end
                         end
@@ -3998,7 +3999,7 @@ word ir_rs_reach
         0 i_5!
         while i_5 fr.work.len@ u< do
             fr.work.data@ i_5 Work.[] Work.frames.addr vec-free
-            i_5 1 + i_5!
+            1 i_5+!
         end
         fr.work.addr vec-free
         seen c-free
@@ -4010,12 +4011,12 @@ word ir_rs_reach
             fr.r_2.addr fr.unknown.addr IrRsReach.size memmove
         end
         g_ir_rs_reach w.name@ strmap_get memo!
-        fr.r_2.net@ 0 != if fr.r_2.reach@ 2147483647 != else 0 end if
+        fr.r_2.net@ 0 != and-if fr.r_2.reach@ 2147483647 != end if
             0 self!
             0 i_6!
-            while i_6 n u< if self not else 0 end do
-                body_2.data@ i_6 Op.[] Op.kind@ 1 == if body_2.data@ i_6 Op.[] Op.data@ 0 != else 0 end if body_2.data@ i_6 Op.[] Op.data@ w.name@ c-strcmp not else 0 end self!
-                i_6 1 + i_6!
+            while i_6 n u< and-if self not end do
+                body_2.data@ i_6 Op.[] Op.kind@ 1 == and-if body_2.data@ i_6 Op.[] Op.data@ 0 != end and-if body_2.data@ i_6 Op.[] Op.data@ w.name@ c-strcmp not end self!
+                1 i_6+!
             end
             self if
                 fr.r_2.addr fr.unknown.addr IrRsReach.size memmove
@@ -4030,7 +4031,7 @@ end
 word ir_jump_word
     0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder addr n base m i v cell_:IrValue i_2 call_ cur:IrBlock in
-        g_ir_regmode @ if 1 else b.lists.len@ 0 != end if 1 else b.st.nlocals@ 0 >= end if
+        g_ir_regmode @ or-if b.lists.len@ 0 != end or-if b.st.nlocals@ 0 >= end if
             b g_ir_regmode @ if "calls jmp (its effect is not known)" drop elif b.lists.len@ if "jumps in a list literal" drop else "jumps inside a `let` block" drop end str_dup ir_fail
             ret
         end
@@ -4050,16 +4051,16 @@ word ir_jump_word
                 ret
             end
             b.values.data@ v IrValue.[] cell_!
-            b.st.mem@ not if cell_.kind@ 1 == else 0 end if cell_.k@ base 1 - i - == else 0 end if
-                i 1 + i! continue
+            b.st.mem@ not and-if cell_.kind@ 1 == end and-if cell_.k@ base 1 - i - == end if
+                1 i+! continue
             end
             b 28 v -1 base 1 - i - ir_insn drop
-            i 1 + i!
+            1 i+!
         end
         0 i_2!
         while i_2 m < do
             b 29 b.st.rvals.data@ i_2 3 shl + @ -1 i_2 1 + neg ir_insn drop
-            i_2 1 + i_2!
+            1 i_2+!
         end
         b 30 addr -1 base n - ir_insn call_!
         b.values.data@ call_ IrValue.[] m IrValue.disp!
@@ -4080,17 +4081,17 @@ word ir_call
     0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder word_:Word rw:IrRegWord ra:IrAsmRegs va count dynamic n base m inl called keep i v cell_:IrValue call_ j i_2 v_2 cell_2:IrValue i_3 call__2 cv:IrValue i_4 in 0 0 0 let in_ out_ extra in
-        word_.name@ "jmp" drop c-strcmp 0 == if word_.asm_def@ 0 != else 0 end if word_.definition@ not else 0 end if
+        word_.name@ "jmp" drop c-strcmp 0 == and-if word_.asm_def@ 0 != end and-if word_.definition@ not end if
             b ir_jump_word
             ret
         end
-        word_ ir_returns_twice if b.st.nlocals@ 0 >= else 0 end if
+        word_ ir_returns_twice and-if b.st.nlocals@ 0 >= end if
             b tx-begin "calls " tx-append word_.name@ tx-cstr ", which returns twice, in a `let` block" tx-append tx-string ir_fail
             ret
         end
         # (the cells are taken off the return stack after the call, and what
         # runs until its second return writes over them)
-        word_ ir_returns_twice if b.st.rvals.len@ sx32 0 > else 0 end if
+        word_ ir_returns_twice and-if b.st.rvals.len@ sx32 0 > end if
             b tx-begin "calls " tx-append word_.name@ tx-cstr ", which returns twice, over cells on the return stack" tx-append tx-string ir_fail
             ret
         end
@@ -4101,7 +4102,7 @@ word ir_call
         end
         0 in_!
         0 out_!
-        word_.asm_def@ if word_ ir_returns_twice not else 0 end if word_.definition@ not else 0 end if word_.is_extern@ not else 0 end if word_.inline_def@ if 1 else word_.asm_def@ asm_auto_inline_ok 0 != end else 0 end if word_ &in_ &out_ ir_callable 0 != else 0 end if
+        word_.asm_def@ and-if word_ ir_returns_twice not end and-if word_.definition@ not end and-if word_.is_extern@ not end and-if word_.inline_def@ or-if word_.asm_def@ asm_auto_inline_ok 0 != end end and-if word_ &in_ &out_ ir_callable 0 != end if
             word_.asm_def@ in_ out_ ir_asm_regs ra!
             ra if
                 # (fabs: an operation on doubles, not this one on their bits)
@@ -4112,19 +4113,19 @@ word ir_call
         end
         # (an :asm word that declares its operands: in their registers, its
         # body copied or its register entry called)
-        word_.asm_def@ if word_.definition@ not else 0 end if word_.is_extern@ not else 0 end if word_ ir_returns_twice not else 0 end if
+        word_.asm_def@ and-if word_.definition@ not end and-if word_.is_extern@ not end and-if word_ ir_returns_twice not end if
             b word_ ssa-decl-call if ret end
         end
-        g_ir_regmode @ if b.stack_calls@ not else 0 end if
+        g_ir_regmode @ and-if b.stack_calls@ not end if
             1 b.stack_calls!
             1 b.restart!
             ret
         end
         -1 va!
-        word_.is_extern@ if word_.extern_variadic@ 0 != else 0 end if
+        word_.is_extern@ and-if word_.extern_variadic@ 0 != end if
             b ir_pop_value count!
             0 extra!
-            b count &extra ir_is_const not if 1 else extra 0 < end if 1 else extra 64 > end if
+            b count &extra ir_is_const not or-if extra 0 < end or-if extra 64 > end if
                 b tx-begin "calls " tx-append word_.name@ tx-cstr " with a count of arguments not known" tx-append tx-string ir_fail
                 ret
             end
@@ -4133,8 +4134,8 @@ word ir_call
             word_.extern_ret_type@ if word_.extern_ret_type@ "void" drop c-strcmp if 1 else 0 end else word_.extern_outputs@ 0 > end out_!
         end
         0 dynamic!
-        va 0 < if word_ &in_ &out_ ir_callable not else 0 end if
-            g_ir_regmode @ if 1 else word_ ir_dynamic_callable not end if
+        va 0 < and-if word_ &in_ &out_ ir_callable not end if
+            g_ir_regmode @ or-if word_ ir_dynamic_callable not end if
                 b tx-begin "calls " tx-append word_.name@ tx-cstr " (its effect is not known)" tx-append tx-string ir_fail
                 ret
             end
@@ -4148,21 +4149,21 @@ word ir_call
         b.st.vals.len@ sx32 n!
         b.st.base@ base!
         b.st.rvals.len@ sx32 m!
-        g_ir_regmode @ if b.st.off@ base n - + in_ + 0 > else 0 end if
+        g_ir_regmode @ and-if b.st.off@ base n - + in_ + 0 > end if
             b "reads below its arguments" drop str_dup ir_fail
             ret
         end
-        g_ir_regmode @ if word_.is_extern@ not else 0 end if b.ctx@ EmitContext.dictionary@ word_ ir_rs_reach IrRsReach.reach@ m > else 0 end if
+        g_ir_regmode @ and-if word_.is_extern@ not end and-if b.ctx@ EmitContext.dictionary@ word_ ir_rs_reach IrRsReach.reach@ m > end if
             b tx-begin "calls " tx-append word_.name@ tx-cstr ", which reaches past its return stack cells" tx-append tx-string ir_fail
             ret
         end
-        word_.asm_def@ if word_.definition@ not else 0 end if word_.is_extern@ not else 0 end if word_.inline_def@ if 1 else word_.asm_def@ asm_auto_inline_ok 0 != end else 0 end inl!
-        dynamic not if inl not else 0 end if word_.asm_def@ 0 != else 0 end if word_.definition@ not else 0 end if word_.is_extern@ not else 0 end if word_.asm_def@ AsmDefinition.body@ in_ out_ 1 ir_asm_contained 0 != else 0 end called!
+        word_.asm_def@ and-if word_.definition@ not end and-if word_.is_extern@ not end and-if word_.inline_def@ or-if word_.asm_def@ asm_auto_inline_ok 0 != end end inl!
+        dynamic not and-if inl not end and-if word_.asm_def@ 0 != end and-if word_.definition@ not end and-if word_.is_extern@ not end and-if word_.asm_def@ AsmDefinition.body@ in_ out_ 1 ir_asm_contained 0 != end called!
         word_ ir_returns_twice if
             0 inl!
             0 called!
         end
-        called if 1 else dynamic not if inl 0 != else 0 end if word_.asm_def@ AsmDefinition.body@ in_ out_ 0 ir_asm_contained 0 != else 0 end end if
+        called or-if dynamic not and-if inl 0 != end and-if word_.asm_def@ AsmDefinition.body@ in_ out_ 0 ir_asm_contained 0 != end end if
             n in_ > if n in_ - else 0 end keep!
             keep i!
             while i n < do
@@ -4172,11 +4173,11 @@ word ir_call
                     ret
                 end
                 b.values.data@ v IrValue.[] cell_!
-                b.st.mem@ not if cell_.kind@ 1 == else 0 end if cell_.k@ base 1 - i - == else 0 end if
-                    i 1 + i! continue
+                b.st.mem@ not and-if cell_.kind@ 1 == end and-if cell_.k@ base 1 - i - == end if
+                    1 i+! continue
                 end
                 b 28 v -1 base 1 - i - ir_insn drop
-                i 1 + i!
+                1 i+!
             end
             b 30 -1 -1 base n - ir_insn call_!
             b.values.data@ call_ IrValue.[] word_.asm_def@ IrValue.asm_def!
@@ -4185,12 +4186,12 @@ word ir_call
             end
             b.values.data@ call_ IrValue.[] in_ 1 + IrValue.reads!
             b.values.data@ call_ IrValue.[] in_ out_ - IrValue.moves!
-            b.st.off@ base n - in_ out_ - + + b.st.off!
+            base n - in_ out_ - + b.st.off+!
             keep b.st.vals.len!
             out_ 1 - j!
             while j 0 >= do
                 b b 27 -1 -1 j ir_insn ir_push
-                j 1 - j!
+                -1 j+!
             end
             keep out_ + b.st.base!
             1 b.st.mem!
@@ -4204,16 +4205,16 @@ word ir_call
                 ret
             end
             b.values.data@ v_2 IrValue.[] cell_2!
-            b.st.mem@ not if cell_2.kind@ 1 == else 0 end if cell_2.k@ base 1 - i_2 - == else 0 end if
-                i_2 1 + i_2! continue
+            b.st.mem@ not and-if cell_2.kind@ 1 == end and-if cell_2.k@ base 1 - i_2 - == end if
+                1 i_2+! continue
             end
             b 28 v_2 -1 base 1 - i_2 - ir_insn drop
-            i_2 1 + i_2!
+            1 i_2+!
         end
         0 i_3!
         while i_3 m < do
             b 29 b.st.rvals.data@ i_3 3 shl + @ -1 i_3 1 + neg ir_insn drop
-            i_3 1 + i_3!
+            1 i_3+!
         end
         b 30 -1 -1 base n - ir_insn call__2!
         b.values.data@ call__2 IrValue.[] cv!
@@ -4229,12 +4230,12 @@ word ir_call
                 va 1 + cv.moves!
             end
         else
-            word_.asm_def@ if word_.definition@ not else 0 end if word_.inline_def@ if 1 else word_.asm_def@ asm_auto_inline_ok 0 != end else 0 end if
+            word_.asm_def@ and-if word_.definition@ not end and-if word_.inline_def@ or-if word_.asm_def@ asm_auto_inline_ok 0 != end end if
                 word_.asm_def@ cv.asm_def!
             else
                 b.ctx@ word_.name@ c-emit_word_label cv.label!
                 # an :asm word called: the registers its text writes
-                word_.asm_def@ if word_.definition@ not else 0 end if
+                word_.asm_def@ and-if word_.definition@ not end if
                     word_.asm_def@ cv.asm_def!
                     # (the stdlib's qcall: one of no cells called in place)
                     word_.name@ "qcall" drop c-strcmp 0 == if 1 cv.qcall! end
@@ -4244,12 +4245,12 @@ word ir_call
         0 i_4!
         while i_4 m < do
             b.st.rvals.data@ i_4 3 shl + b 31 -1 -1 m 1 - i_4 - ir_insn !
-            i_4 1 + i_4!
+            1 i_4+!
         end
         m if
             b 32 -1 -1 m ir_insn drop
         end
-        b.st.off@ base n - in_ out_ - + + b.st.off!
+        base n - in_ out_ - + b.st.off+!
         0 b.st.base!
         0 b.st.vals.len!
         1 b.st.mem!
@@ -4287,7 +4288,7 @@ word ir_word
             b tx-begin "l2s: calls " tx-append word_.name@ tx-cstr ", which the form does not take" tx-append tx-string ir_fail
             cstk fr ! ret
         end
-        word_.in_place@ if word_.name@ "CT" drop c-strcmp 0 == else 0 end if emit_ct_run_main @ not else 0 end if
+        word_.in_place@ and-if word_.name@ "CT" drop c-strcmp 0 == end and-if emit_ct_run_main @ not end if
             b b 0 ir_const ir_push
             cstk fr ! ret
         end
@@ -4297,11 +4298,11 @@ word ir_word
             end
             b.st.frames.addr word_.with_a@ vec-push
             b.st.frame_rs.addr b.st.rvals.len@ sx32 vec-push
-            b.st.nlocals@ word_.with_a@ + b.st.nlocals!
+            word_.with_a@ b.st.nlocals+!
             0 i!
             while i word_.with_a@ < do
                 b.st.locals.addr -1 vec-push
-                i 1 + i!
+                1 i+!
             end
             cstk fr ! ret
         end
@@ -4323,7 +4324,7 @@ word ir_word
         end
         word_.with_op@ 3 == if
             word_.with_a@ level!
-            level 0 < if 1 else level b.st.frames.len@ sx32 >= end if
+            level 0 < or-if level b.st.frames.len@ sx32 >= end if
                 b "a local of a `let` block not open here" drop str_dup ir_fail
                 cstk fr ! ret
             end
@@ -4331,8 +4332,8 @@ word ir_word
             0 start!
             0 i_2!
             while i_2 f < do
-                start b.st.frames.data@ i_2 3 shl + @ + start!
-                i_2 1 + i_2!
+                b.st.frames.data@ i_2 3 shl + @ start+!
+                1 i_2+!
             end
             word_.with_b@ b.st.frames.data@ f 3 shl + @ >= if
                 b "a local beyond its frame" drop str_dup ir_fail
@@ -4349,19 +4350,19 @@ word ir_word
             b -2 k - ir_push
             cstk fr ! ret
         end
-        word_.asm_def@ if word_.asm_def@ g_builtin_syscall_def @ == else 0 end if word_.definition@ not else 0 end if
+        word_.asm_def@ and-if word_.asm_def@ g_builtin_syscall_def @ == end and-if word_.definition@ not end if
             b ir_pop_value nr!
             b ir_pop_value count!
             0 number_!
             0 argc!
-            b nr &number_ ir_is_const not if 1 else b count &argc ir_is_const not end if 1 else argc 0 < end if 1 else argc 6 > end if
+            b nr &number_ ir_is_const not or-if b count &argc ir_is_const not end or-if argc 0 < end or-if argc 6 > end if
                 b "a syscall whose number or count is not known" drop str_dup ir_fail
                 cstk fr ! ret
             end
             argc sx32 1 - i_3!
             while i_3 0 >= do
                 fr.args.addr i_3 3 shl + b ir_pop_value !
-                i_3 1 - i_3!
+                -1 i_3+!
             end
             b 34 -1 -1 number_ ir_insn v!
             b.values.data@ v IrValue.[] sv!
@@ -4369,7 +4370,7 @@ word ir_word
             0 i_4!
             while i_4 argc < do
                 i_4 fr.args.addr i_4 3 shl + @ sv.args![]
-                i_4 1 + i_4!
+                1 i_4+!
             end
             b v ir_push
             cstk fr ! ret
@@ -4423,7 +4424,7 @@ word ir_word
                 b ir_pop_value x!
                 0 p!
                 0 q!
-                b x &p ir_is_const if b y &q ir_is_const 0 != else 0 end if
+                b x &p ir_is_const and-if b y &q ir_is_const 0 != end if
                     p up!
                     q uq!
                     known 1 == if p q < if p else q end elif known 2 == if p q > if p else q end elif known 3 == if up uq u< if up else uq end elif up uq u> if up else uq end r!
@@ -4461,16 +4462,16 @@ word ir_word
             sw 4 == if
                 b ir_pop_value depth!
                 0 k_2!
-                b depth &k_2 ir_is_const if k_2 b.st.rvals.len@ >= else 0 end if k_2 1000000 < else 0 end if g_ir_regmode @ not else 0 end if
+                b depth &k_2 ir_is_const and-if k_2 b.st.rvals.len@ >= end and-if k_2 1000000 < end and-if g_ir_regmode @ not end if
                     b b 31 -1 -1 k_2 b.st.rvals.len@ - ir_insn ir_push
                     cstk fr ! ret
                 end
-                b depth &k_2 ir_is_const not if g_ir_regmode @ not else 0 end if
+                b depth &k_2 ir_is_const not and-if g_ir_regmode @ not end if
                     b depth ir_push
                     b word_ ir_call
                     cstk fr ! ret
                 end
-                b depth &k_2 ir_is_const not if 1 else k_2 0 < end if 1 else k_2 b.st.rvals.len@ >= end if
+                b depth &k_2 ir_is_const not or-if k_2 0 < end or-if k_2 b.st.rvals.len@ >= end if
                     b "rpick of a value not pushed here" drop str_dup ir_fail
                     cstk fr ! ret
                 end
@@ -4491,16 +4492,16 @@ word ir_word
                 3 k_3!
                 while k_3 0 >= do
                     k_3 b ir_pop fr.v![]
-                    k_3 1 - k_3!
+                    -1 k_3+!
                 end
                 0 r_2!
                 while r_2 2 < do
                     0 k_4!
                     while k_4 4 < do
                         b k_4 fr.v@[] ir_push
-                        k_4 1 + k_4!
+                        1 k_4+!
                     end
-                    r_2 1 + r_2!
+                    1 r_2+!
                 end
                 cstk fr ! ret
             end
@@ -4522,18 +4523,18 @@ word ir_word
         0 i_5!
         while i_5 864 72 u/ u< do
             sc_shuffles i_5 Shuffle.[] Shuffle.op@ op != if
-                i_5 1 + i_5! continue
+                1 i_5+! continue
             end
             sc_shuffles i_5 Shuffle.[] Shuffle.n@ count_2!
             count_2 1 - k_5!
             while k_5 0 >= do
                 k_5 b ir_pop fr.operands![]
-                k_5 1 - k_5!
+                -1 k_5+!
             end
             0 k_6!
             while k_6 sc_shuffles i_5 Shuffle.[] Shuffle.nout@ < do
                 b fr.operands.addr sc_shuffles i_5 Shuffle.[] k_6 Shuffle.out@[] 3 shl + @ ir_push
-                k_6 1 + k_6!
+                1 k_6+!
             end
             cstk fr ! ret
         end
@@ -4556,7 +4557,7 @@ word ir_word
         sw_2 0 == if
             b ir_pop_value depth_2!
             0 k_7!
-            b depth_2 &k_7 ir_is_const not if 1 else k_7 0 < end if 1 else k_7 4096 > end if
+            b depth_2 &k_7 ir_is_const not or-if k_7 0 < end or-if k_7 4096 > end if
                 g_ir_regmode @ if
                     b "pick with a depth not known" drop str_dup ir_fail
                     cstk fr ! ret
@@ -4648,13 +4649,13 @@ word ir_word
             cstk fr ! ret
         end
         sw_2 9 == if
-            b.st.rvals.len@ not if g_ir_regmode @ not else 0 end if
+            b.st.rvals.len@ not and-if g_ir_regmode @ not end if
                 op 41 != if
                     b b 31 -1 -1 0 ir_insn ir_push
                 end
                 op 38 != if
                     b 32 -1 -1 1 ir_insn drop
-                    b.st.roff@ 1 + b.st.roff!
+                    1 b.st.roff+!
                     1 b.dynamic!
                 end
                 cstk fr ! ret
@@ -4690,13 +4691,13 @@ word ir_branch_dropping
         cond cur.cond!
         b.st.vals.data@ b.st.vals.len@ 1 - 3 shl + @ top!
         drop_then if
-            b.st.vals.len@ 1 - b.st.vals.len!
+            -1 b.st.vals.len+!
         end
         b 0 then ir_link
         drop_then if
             b.st.vals.addr top vec-push
         end
-        b.fail@ if 1 else b.restart@ 0 != end if
+        b.fail@ or-if b.restart@ 0 != end if
             ret
         end
         b 1 otherwise ir_link
@@ -4719,16 +4720,16 @@ word ir_branch_dropping_n
         0 i!
         while i drop_ < do
             fr.top.addr i 3 shl + b.st.vals.data@ b.st.vals.len@ drop_ - i + 3 shl + @ !
-            i 1 + i!
+            1 i+!
         end
         b.st.vals.len@ drop_ - b.st.vals.len!
         b 0 then ir_link
         0 i_2!
         while i_2 drop_ < do
             b.st.vals.addr fr.top.addr i_2 3 shl + @ vec-push
-            i_2 1 + i_2!
+            1 i_2+!
         end
-        b.fail@ if 1 else b.restart@ 0 != end if
+        b.fail@ or-if b.restart@ 0 != end if
             cstk fr ! ret
         end
         b 1 otherwise ir_link
@@ -4772,19 +4773,19 @@ word ir_match
         end
         spec.default_label@ if spec.default_label@ else spec.end_label@ end miss!
         0 c!
-        while c fr.plan.n@ u< if b.fail@ not else 0 end if b.restart@ not else 0 end do
+        while c fr.plan.n@ u< and-if b.fail@ not end and-if b.restart@ not end do
             fr.plan.clauses@ c MatchTests.[] rc!
             b rc ir_match_cov
             b rc.label@ ir_label_block body!
             rc.guard@ if b 0 ir_new_block else body end hit!
             b 0 ir_new_block skip!
             0 k!
-            while k rc.n@ u< if b.cur@ 0 >= else 0 end if b.fail@ not else 0 end if b.restart@ not else 0 end do
+            while k rc.n@ u< and-if b.cur@ 0 >= end and-if b.fail@ not end and-if b.restart@ not end do
                 rc.tests@ k MatchTest.[] t!
                 b.st.vals.data@ b.st.vals.len@ 1 - 3 shl + @ v!
                 t.kind@ 3 == if
                     rc.guard@ not if
-                        b.st.vals.len@ 1 - b.st.vals.len!
+                        -1 b.st.vals.len+!
                     end
                     b hit ir_jump
                     break
@@ -4798,27 +4799,27 @@ word ir_match
                 end
                 b 0 ir_new_block next!
                 b cond hit rc.guard@ not next ir_branch_dropping
-                b.fail@ not if b.restart@ not else 0 end if
+                b.fail@ not and-if b.restart@ not end if
                     b next ir_start
                 end
-                k 1 + k!
+                1 k+!
             end
-            b.cur@ 0 >= if b.fail@ not else 0 end if b.restart@ not else 0 end if
+            b.cur@ 0 >= and-if b.fail@ not end and-if b.restart@ not end if
                 b skip ir_jump
             end
-            rc.guard@ if b.fail@ not else 0 end if b.restart@ not else 0 end if b.blocks@ hit IrBlock.[] IrBlock.has_state@ 0 != else 0 end if
+            rc.guard@ and-if b.fail@ not end and-if b.restart@ not end and-if b.blocks@ hit IrBlock.[] IrBlock.has_state@ 0 != end if
                 b hit ir_start
                 b b.st.vals.data@ b.st.vals.len@ 1 - 3 shl + @ ir_push
                 b.st.addr ir_depth before!
                 b.st.dyn@ dyn!
                 rc.guard@ g!
                 b g ir_build_ops
-                b.fail@ not if b.restart@ not else 0 end if b.cur@ 0 < else 0 end if
+                b.fail@ not and-if b.restart@ not end and-if b.cur@ 0 < end if
                     b "a guard that does not end" drop str_dup ir_fail
                 end
-                b.fail@ not if b.restart@ not else 0 end if
+                b.fail@ not and-if b.restart@ not end if
                     b ir_pop_value flag!
-                    b.st.addr ir_depth before 1 - != if 1 else b.st.dyn@ dyn != end if
+                    b.st.addr ir_depth before 1 - != or-if b.st.dyn@ dyn != end if
                         b "a guard that does not leave the matched cell and a flag" drop str_dup ir_fail
                         cstk fr ! ret
                     end
@@ -4828,17 +4829,17 @@ word ir_match
                     b flag body 1 skip ir_branch_dropping
                 end
             end
-            b.fail@ if 1 else b.restart@ 0 != end if
+            b.fail@ or-if b.restart@ 0 != end if
                 cstk fr ! ret
             end
             b.blocks@ skip IrBlock.[] IrBlock.has_state@ not if
                 cstk fr ! ret
             end
             b skip ir_start
-            c 1 + c!
+            1 c+!
         end
-        b.cur@ 0 >= if b.fail@ not else 0 end if b.restart@ not else 0 end if
-            b.st.vals.len@ 1 - b.st.vals.len!
+        b.cur@ 0 >= and-if b.fail@ not end and-if b.restart@ not end if
+            -1 b.st.vals.len+!
             b b miss ir_label_block ir_jump
         end
         cstk fr !
@@ -4852,7 +4853,7 @@ word ir_match_string
     let b:IrBuilder spec:MatchSpec plan:MatchPlan len addr miss c rc:MatchTests body hit drop_ skip k t:MatchTest next cond bytes lit count at v sv:IrValue at_2 step where got same more before dyn g:OpVec flag len_2 addr_2 in 0 let want_ in
         b ir_pop len!
         b ir_pop addr!
-        len -2 <= if 1 else addr -2 <= end if
+        len -2 <= or-if addr -2 <= end if
             b len -2 <= if len else addr end "a match on a local's address" drop str_dup ir_local_escapes
             ret
         end
@@ -4860,7 +4861,7 @@ word ir_match_string
         b len ir_push
         spec.default_label@ if spec.default_label@ else spec.end_label@ end miss!
         0 c!
-        while c plan.n@ u< if b.fail@ not else 0 end if b.restart@ not else 0 end do
+        while c plan.n@ u< and-if b.fail@ not end and-if b.restart@ not end do
             plan.clauses@ c MatchTests.[] rc!
             b rc ir_match_cov
             b rc.label@ ir_label_block body!
@@ -4868,7 +4869,7 @@ word ir_match_string
             rc.guard@ if 0 else 2 end drop_!
             b 0 ir_new_block skip!
             0 k!
-            while k rc.n@ u< if b.cur@ 0 >= else 0 end if b.fail@ not else 0 end if b.restart@ not else 0 end do
+            while k rc.n@ u< and-if b.cur@ 0 >= end and-if b.fail@ not end and-if b.restart@ not end do
                 rc.tests@ k MatchTest.[] t!
                 t.kind@ 3 == if
                     b.st.vals.len@ drop_ - b.st.vals.len!
@@ -4879,14 +4880,14 @@ word ir_match_string
                 b 0 b.st.vals.data@ b.st.vals.len@ 1 - 3 shl + @ b t.len@ ir_const ir_compare cond!
                 t.len@ not if
                     b cond hit drop_ next ir_branch_dropping_n
-                    b.fail@ not if b.restart@ not else 0 end if
+                    b.fail@ not and-if b.restart@ not end if
                         b next ir_start
                     end
-                    k 1 + k! continue
+                    1 k+! continue
                 end
                 b 0 ir_new_block bytes!
                 b cond bytes next ir_branch
-                b.fail@ if 1 else b.restart@ 0 != end if
+                b.fail@ or-if b.restart@ 0 != end if
                     ret
                 end
                 b bytes ir_start
@@ -4903,13 +4904,13 @@ word ir_match_string
                     1 lit sv.args![]
                     2 count sv.args![]
                     b b 1 v b 0 ir_const ir_compare hit drop_ next ir_branch_dropping_n
-                    b.fail@ not if b.restart@ not else 0 end if
+                    b.fail@ not and-if b.restart@ not end if
                         b next ir_start
                     end
-                    k 1 + k! continue
+                    1 k+! continue
                 end
                 0 at_2!
-                while at_2 t.len@ u< if b.fail@ not else 0 end if b.restart@ not else 0 end do
+                while at_2 t.len@ u< and-if b.fail@ not end and-if b.restart@ not end do
                     # (the most bytes that are left; the last 1 to 3 of 4 or
                     # more with the one to three before them again)
                     t.len@ at_2 -
@@ -4920,26 +4921,26 @@ word ir_match_string
                     b 3 b.st.vals.data@ b.st.vals.len@ 2 - 3 shl + @ b at_2 ir_const ir_binary where!
                     b step 8 == if 17 else 18 end where -1 step 8 == if 0 else step 2 / 2 * end ir_insn got!
                     b 0 got b want_ ir_const ir_compare same!
-                    at_2 step + at_2!
+                    step at_2+!
                     at_2 t.len@ u>= if
                         b same hit drop_ next ir_branch_dropping_n
                     else
                         b 0 ir_new_block more!
                         b same more next ir_branch
-                        b.fail@ not if b.restart@ not else 0 end if
+                        b.fail@ not and-if b.restart@ not end if
                             b more ir_start
                         end
                     end
                 end
-                b.fail@ not if b.restart@ not else 0 end if
+                b.fail@ not and-if b.restart@ not end if
                     b next ir_start
                 end
-                k 1 + k!
+                1 k+!
             end
-            b.cur@ 0 >= if b.fail@ not else 0 end if b.restart@ not else 0 end if
+            b.cur@ 0 >= and-if b.fail@ not end and-if b.restart@ not end if
                 b skip ir_jump
             end
-            rc.guard@ if b.fail@ not else 0 end if b.restart@ not else 0 end if b.blocks@ hit IrBlock.[] IrBlock.has_state@ 0 != else 0 end if
+            rc.guard@ and-if b.fail@ not end and-if b.restart@ not end and-if b.blocks@ hit IrBlock.[] IrBlock.has_state@ 0 != end if
                 b hit ir_start
                 b b.st.vals.data@ b.st.vals.len@ 2 - 3 shl + @ ir_push
                 b b.st.vals.data@ b.st.vals.len@ 2 - 3 shl + @ ir_push
@@ -4947,12 +4948,12 @@ word ir_match_string
                 b.st.dyn@ dyn!
                 rc.guard@ g!
                 b g ir_build_ops
-                b.fail@ not if b.restart@ not else 0 end if b.cur@ 0 < else 0 end if
+                b.fail@ not and-if b.restart@ not end and-if b.cur@ 0 < end if
                     b "a guard that does not end" drop str_dup ir_fail
                 end
-                b.fail@ not if b.restart@ not else 0 end if
+                b.fail@ not and-if b.restart@ not end if
                     b ir_pop_value flag!
-                    b.st.addr ir_depth before 2 - != if 1 else b.st.dyn@ dyn != end if
+                    b.st.addr ir_depth before 2 - != or-if b.st.dyn@ dyn != end if
                         b "a guard that does not leave the matched cells and a flag" drop str_dup ir_fail
                         ret
                     end
@@ -4965,17 +4966,17 @@ word ir_match_string
                     b flag body 2 skip ir_branch_dropping_n
                 end
             end
-            b.fail@ if 1 else b.restart@ 0 != end if
+            b.fail@ or-if b.restart@ 0 != end if
                 ret
             end
             b.blocks@ skip IrBlock.[] IrBlock.has_state@ not if
                 ret
             end
             b skip ir_start
-            c 1 + c!
+            1 c+!
         end
-        b.cur@ 0 >= if b.fail@ not else 0 end if b.restart@ not else 0 end if
-            b.st.vals.len@ 2 - b.st.vals.len!
+        b.cur@ 0 >= and-if b.fail@ not end and-if b.restart@ not end if
+            -2 b.st.vals.len+!
             b b miss ir_label_block ir_jump
         end
     end end
@@ -5054,40 +5055,40 @@ word ir_build
         b.blocks@ entry IrBlock.[] 1 IrBlock.has_state!
         b.blocks@ entry IrBlock.[] IrBlock.state.addr 0 IrState.size c-memset drop
         b.blocks@ entry IrBlock.[] -1 IrBlock.state.nlocals!
-        g_ir_regmode @ if b.stack_calls@ 0 != else 0 end if
+        g_ir_regmode @ and-if b.stack_calls@ 0 != end if
             b.blocks@ entry IrBlock.[] g_ir_reg_in @ neg IrBlock.state.off!
         end
         b.st.vals.addr vec-init
         b.st.rvals.addr vec-init
         b.st.locals.addr vec-init
         b entry ir_start
-        g_ir_regmode @ if b.stack_calls@ 0 != else 0 end if g_ir_reg_in @ 0 != else 0 end if
+        g_ir_regmode @ and-if b.stack_calls@ 0 != end and-if g_ir_reg_in @ 0 != end if
             b 33 -1 -1 g_ir_reg_in @ neg ir_insn drop
             0 k!
             while k g_ir_reg_in @ < do
                 b 28 b k ir_entry -1 k ir_insn drop
-                k 1 + k!
+                1 k+!
             end
         end
         b ops ir_build_ops
         # (the values the passes make: no place of their own)
         g_ir_cur_loc 0 !
-        b.fail@ not if b.restart@ not else 0 end if b.cur@ 0 >= else 0 end if
+        b.fail@ not and-if b.restart@ not end and-if b.cur@ 0 >= end if
             b ir_ret
         end
-        b.fail@ not if b.restart@ not else 0 end if b.lists.len@ 0 != else 0 end if
+        b.fail@ not and-if b.restart@ not end and-if b.lists.len@ 0 != end if
             b "a list literal not closed" drop str_dup ir_fail
         end
-        b.fail@ if 1 else b.restart@ 0 != end if
+        b.fail@ or-if b.restart@ 0 != end if
             0 ret
         end
         0 i!
         while i b.nblocks@ u< do
-            b.blocks@ i IrBlock.[] IrBlock.started@ not if b.blocks@ i IrBlock.[] IrBlock.preds.len@ 0 != else 0 end if
+            b.blocks@ i IrBlock.[] IrBlock.started@ not and-if b.blocks@ i IrBlock.[] IrBlock.preds.len@ 0 != end if
                 b tx-begin "a jump to " tx-append b.blocks@ i IrBlock.[] IrBlock.label@ if b.blocks@ i IrBlock.[] IrBlock.label@ else "?" drop end tx-cstr ", which is not reached in order" tx-append tx-string ir_fail
                 0 ret
             end
-            i 1 + i!
+            1 i+!
         end
         1 ret
     end
@@ -5129,11 +5130,11 @@ word ir_ops_from
     let b:IrBuilder ops:OpVec i j body:OpVec depth k o:Op w:Word same in
         while k body.len@ < do
             body.data@ k Op.[] o!
-            i j < if ops.data@ i Op.[] o ir_op_same else 0 end same!
+            i j < and-if ops.data@ i Op.[] o ir_op_same end same!
             # (a body's first op: its label)
-            k 0 == o.kind@ 4 == and if 1 same! i 1 - i! end
+            k 0 == o.kind@ 4 == and if 1 same! -1 i+! end
             same if
-                i 1 + i!
+                1 i+!
             else
                 o.kind@ 1 != depth 0 <= or if -1 ret end
                 b.ctx@ EmitContext.dictionary@ o.data@ c-dictionary_lookup w!
@@ -5143,7 +5144,7 @@ word ir_ops_from
                 dup 0 < if ret end
                 i!
             end
-            k 1 + k!
+            1 k+!
         end
         i
     end
@@ -5173,8 +5174,8 @@ word ir_qcall_fold
         ops.data@ i Op.[] dup Op.kind@ 14 != if drop 0 ret end
         Op.data@ dup not if drop 0 ret end name!
         i 1 + j!
-        while j ops.len@ u< if j i 40 + < else 0 end if ops j 1 "qcall" drop ir_op_is not else 0 end do
-            j 1 + j!
+        while j ops.len@ u< and-if j i 40 + < end and-if ops j 1 "qcall" drop ir_op_is not end do
+            1 j+!
         end
         ops j 1 "qcall" drop ir_op_is not if 0 ret end
         b.ctx@ EmitContext.dictionary@ "qcall" drop c-dictionary_lookup q!
@@ -5188,7 +5189,7 @@ word ir_qcall_fold
             dup if
                 dup name dup c-strlen c-strncmp 0 == if name c-strlen + "_qb" drop c-strcmp 0 == else drop 0 end
             end
-            if b ops i 2 + j "_quot_static" drop ir_ops_are else 0 end not if 0 ret end
+            and-if b ops i 2 + j "_quot_static" drop ir_ops_are end not if 0 ret end
         end
         b w ir_word_ends
         j 1 + i -
@@ -5207,20 +5208,20 @@ word ir_build_ops
     let b:IrBuilder ops:OpVec op:Op at blk sw blk_2 cond next count loop end_ cond_2 cur:IrBlock loop_2 end__2 counter next_2 cond_3 cur_2:IrBlock bss:BssList ctx:EmitContext a k_3 v count_2 items i_2 i_3 v_2 i_4 n i_5 n_2 fr:IrBuildOpsFrame in 0 0 0 let i k k_2 in
         cstk @ fr! cstk fr IrBuildOpsFrame.size + !
         0 i!
-        while i ops.len@ u< if b.fail@ not else 0 end if b.restart@ not else 0 end do
+        while i ops.len@ u< and-if b.fail@ not end and-if b.restart@ not end do
             ops.data@ i Op.[] op!
             g_ir_annot @ if g_ir_cur_loc op.loc@ ir_loc_index ! end
             b.cur@ 0 < if
                 op.kind@ 4 == if op.data@ elif op.kind@ 6 == if op.data_end@ else 0 end at!
                 at not if
-                    i 1 + i! continue
+                    1 i+! continue
                 end
                 b at ir_label_block blk!
                 b.blocks@ blk IrBlock.[] IrBlock.has_state@ if
-                    op.kind@ 4 == if op.lit_kind@ else 0 end if b.blocks@ blk IrBlock.[] 1 IrBlock.loop! end
+                    op.kind@ 4 == and-if op.lit_kind@ end if b.blocks@ blk IrBlock.[] 1 IrBlock.loop! end
                     b blk ir_start
                 end
-                i 1 + i! continue
+                1 i+! continue
             end
             op.kind@ sw!
             sw
@@ -5258,7 +5259,7 @@ word ir_build_ops
                     goto sw_end_ir_build_ops_1
                 end
                 b blk_2 ir_jump
-                b.fail@ not if b.restart@ not else 0 end if
+                b.fail@ not and-if b.restart@ not end if
                     op.lit_kind@ if b.blocks@ blk_2 IrBlock.[] 1 IrBlock.loop! end
                     b blk_2 ir_start
                 end
@@ -5279,7 +5280,7 @@ word ir_build_ops
                 end
                 b 0 ir_new_block next!
                 b cond next b op.data@ ir_label_block ir_branch
-                b.fail@ not if b.restart@ not else 0 end if
+                b.fail@ not and-if b.restart@ not end if
                     b next ir_start
                 end
                 goto sw_end_ir_build_ops_1
@@ -5307,12 +5308,12 @@ word ir_build_ops
                     b.st.rvals.addr count vec-push
                     b 0 loop ir_link
                     b.st.rvals.len@ 1 - op.lit_kind@ - b.st.rvals.len!
-                    b.fail@ not if b.restart@ not else 0 end if
+                    b.fail@ not and-if b.restart@ not end if
                         b 1 end_ ir_link
                     end
                     -1 b.cur!
                 end
-                b.fail@ not if b.restart@ not else 0 end if
+                b.fail@ not and-if b.restart@ not end if
                     b.blocks@ loop IrBlock.[] 1 IrBlock.loop!
                     b loop ir_start
                 end
@@ -5334,11 +5335,11 @@ word ir_build_ops
                 b.st.rvals.addr next_2 vec-push
                 b 0 loop_2 ir_link
                 b.st.rvals.len@ 1 - op.lit_kind@ - b.st.rvals.len!
-                b.fail@ not if b.restart@ not else 0 end if
+                b.fail@ not and-if b.restart@ not end if
                     b 1 end__2 ir_link
                 end
                 -1 b.cur!
-                b.fail@ not if b.restart@ not else 0 end if
+                b.fail@ not and-if b.restart@ not end if
                     b end__2 ir_start
                 end
                 goto sw_end_ir_build_ops_1
@@ -5378,7 +5379,7 @@ word ir_build_ops
                 while k_3 bss.size@ < do
                     b k_3 bss.n@ < if bss.values@ k_3 3 shl + @ else 0 end ir_const v!
                     b 19 b 3 a b 8 8 k_3 * + ir_const ir_binary v 0 ir_insn drop
-                    k_3 1 + k_3!
+                    1 k_3+!
                 end
                 b a ir_push
                 goto sw_end_ir_build_ops_1
@@ -5389,21 +5390,21 @@ word ir_build_ops
                 -1 sw!
             end
             sw 12 == if
-                b.lists.len@ 2 u< if 1 else b.lists.data@ b.lists.len@ 1 - 3 shl + @ b.cur@ != end if
+                b.lists.len@ 2 u< or-if b.lists.data@ b.lists.len@ 1 - 3 shl + @ b.cur@ != end if
                     b "a list literal across a jump" drop str_dup ir_fail
                     goto sw_end_ir_build_ops_1
                 end
                 b.st.vals.len@ sx32 b.st.base@ - b.st.off@ - b.lists.data@ b.lists.len@ 2 - 3 shl + @ - count_2!
-                b.lists.len@ 2 - b.lists.len!
-                count_2 0 < if 1 else count_2 512 > end if
+                -2 b.lists.len+!
+                count_2 0 < or-if count_2 512 > end if
                     b "a list literal of values not known" drop str_dup ir_fail
                     goto sw_end_ir_build_ops_1
                 end
                 count_2 1 + 8 ir_calloc items!
                 count_2 1 - i_2!
-                while i_2 0 >= if b.fail@ not else 0 end do
+                while i_2 0 >= and-if b.fail@ not end do
                     items i_2 3 shl + b ir_pop_value !
-                    i_2 1 - i_2!
+                    -1 i_2+!
                 end
                 b.fail@ if
                     items c-free
@@ -5412,21 +5413,21 @@ word ir_build_ops
                 0 i_3!
                 while i_3 6 < do
                     fr.args.addr i_3 3 shl + b i_3 1 == if 8 count_2 1 + * else ir_build_ops__mmap_args i_3 3 shl + @ end ir_const !
-                    i_3 1 + i_3!
+                    1 i_3+!
                 end
                 b 34 -1 -1 9 ir_insn v_2!
                 b.values.data@ v_2 IrValue.[] 6 IrValue.nargs!
                 0 i_4!
                 while i_4 6 < do
                     b.values.data@ v_2 IrValue.[] IrValue.args.addr i_4 2 shl + fr.args.addr i_4 3 shl + @ ci32!
-                    i_4 1 + i_4!
+                    1 i_4+!
                 end
                 b count_2 ir_const n!
                 b 19 v_2 n 0 ir_insn drop
                 0 i_5!
                 while i_5 count_2 < do
                     b 19 b 3 v_2 b 8 8 i_5 * + ir_const ir_binary items i_5 3 shl + @ 0 ir_insn drop
-                    i_5 1 + i_5!
+                    1 i_5+!
                 end
                 items c-free
                 b v_2 ir_push
@@ -5436,7 +5437,7 @@ word ir_build_ops
                 # (a for loop's index: N, under the counter where the loop's
                 # body starts, less the counter)
                 b.blocks@ b op.data@ ir_label_block IrBlock.[] IrBlock.state.rvals.len@ n_2!
-                n_2 2 < if 1 else n_2 b.st.rvals.len@ > end if
+                n_2 2 < or-if n_2 b.st.rvals.len@ > end if
                     b "a for loop's index without its counter" drop str_dup ir_fail
                     goto sw_end_ir_build_ops_1
                 end
@@ -5447,7 +5448,7 @@ word ir_build_ops
                 b tx-begin "an op it does not take (" tx-append op.kind@ tx-int ")" tx-append tx-string ir_fail
             end
             label sw_end_ir_build_ops_1
-            i 1 + i!
+            1 i+!
         end
         cstk fr !
     end end
@@ -5483,9 +5484,9 @@ word ir_use_counts
                     u__4 0 >= if
                         uses u__4 3 shl + dup @ 1 + !
                     end
-                    x 1 + x!
+                    1 x+!
                 end
-                i 1 + i!
+                1 i+!
             end
             blk.term@ 2 == if
                 blk.cond@ u__5!
@@ -5493,14 +5494,14 @@ word ir_use_counts
                     uses u__5 3 shl + dup @ 1 + !
                 end
             end
-            blk.term@ 1 == if 1 else blk.term@ 2 == end if
+            blk.term@ 1 == or-if blk.term@ 2 == end if
                 0 i_2!
                 while i_2 blk.then_e.args.len@ u< do
                     blk.then_e.args.data@ i_2 3 shl + @ u__6!
                     u__6 0 >= if
                         uses u__6 3 shl + dup @ 1 + !
                     end
-                    i_2 1 + i_2!
+                    1 i_2+!
                 end
             end
             blk.term@ 2 == if
@@ -5510,7 +5511,7 @@ word ir_use_counts
                     u__7 0 >= if
                         uses u__7 3 shl + dup @ 1 + !
                     end
-                    i_3 1 + i_3!
+                    1 i_3+!
                 end
             end
             blk.term@ 3 == if
@@ -5520,10 +5521,10 @@ word ir_use_counts
                     u__8 0 >= if
                         uses u__8 3 shl + dup @ 1 + !
                     end
-                    i_4 1 + i_4!
+                    1 i_4+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         uses ret
     end
@@ -5596,9 +5597,9 @@ word ir_drop_dead_params
                     x__4 0 >= if
                         live x__4 3 shl + 1 !
                     end
-                    x 1 + x!
+                    1 x+!
                 end
-                i 1 + i!
+                1 i+!
             end
             t.term@ 2 == if
                 t.cond@ x__5!
@@ -5613,10 +5614,10 @@ word ir_drop_dead_params
                     x__6 0 >= if
                         live x__6 3 shl + 1 !
                     end
-                    i_2 1 + i_2!
+                    1 i_2+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         1 changed!
         while changed do
@@ -5627,22 +5628,22 @@ word ir_drop_dead_params
                 0 e!
                 while e 2 < do
                     e if pb.else_e.addr else pb.then_e.addr end edge!
-                    pb.term@ 3 == if 1 else pb.term@ 0 == end if 1 elif e if pb.term@ 2 != else 0 end if 1 else edge.target@ 0 < end if
-                        e 1 + e! continue
+                    pb.term@ 3 == or-if pb.term@ 0 == end if 1 elif e if pb.term@ 2 != else 0 end or-if edge.target@ 0 < end if
+                        1 e+! continue
                     end
                     b.blocks@ edge.target@ IrBlock.[] t_2!
                     0 i_3!
-                    while i_3 edge.args.len@ u< if i_3 t_2.params.len@ u< else 0 end do
+                    while i_3 edge.args.len@ u< and-if i_3 t_2.params.len@ u< end do
                         edge.args.data@ i_3 3 shl + @ a!
-                        a 0 >= if live t_2.params.data@ i_3 3 shl + @ 3 shl + @ 0 != else 0 end if live a 3 shl + @ not else 0 end if
+                        a 0 >= and-if live t_2.params.data@ i_3 3 shl + @ 3 shl + @ 0 != end and-if live a 3 shl + @ not end if
                             live a 3 shl + 1 !
                             1 changed!
                         end
-                        i_3 1 + i_3!
+                        1 i_3+!
                     end
-                    e 1 + e!
+                    1 e+!
                 end
-                oi_2 1 + oi_2!
+                1 oi_2+!
             end
         end
         b.order.data@ @ entry!
@@ -5651,16 +5652,16 @@ word ir_drop_dead_params
             b.order.data@ oi_3 3 shl + @ bi!
             b.blocks@ bi IrBlock.[] t_3!
             bi entry == if
-                oi_3 1 + oi_3! continue
+                1 oi_3+! continue
             end
             0 any!
             0 i_4!
-            while i_4 t_3.params.len@ u< if any not else 0 end do
+            while i_4 t_3.params.len@ u< and-if any not end do
                 live t_3.params.data@ i_4 3 shl + @ 3 shl + @ not any!
-                i_4 1 + i_4!
+                1 i_4+!
             end
             any not if
-                oi_3 1 + oi_3! continue
+                1 oi_3+! continue
             end
             0 pj!
             while pj b.order.len@ u< do
@@ -5668,21 +5669,21 @@ word ir_drop_dead_params
                 0 e_2!
                 while e_2 2 < do
                     e_2 if pb_2.else_e.addr else pb_2.then_e.addr end edge_2!
-                    pb_2.term@ 3 == if 1 else pb_2.term@ 0 == end if 1 elif e_2 if pb_2.term@ 2 != else 0 end if 1 else edge_2.target@ bi != end if
-                        e_2 1 + e_2! continue
+                    pb_2.term@ 3 == or-if pb_2.term@ 0 == end if 1 elif e_2 if pb_2.term@ 2 != else 0 end or-if edge_2.target@ bi != end if
+                        1 e_2+! continue
                     end
                     0 k!
                     0 i_5!
                     while i_5 edge_2.args.len@ u< do
-                        i_5 t_3.params.len@ u>= if 1 else live t_3.params.data@ i_5 3 shl + @ 3 shl + @ 0 != end if
-                            edge_2.args.data@ k k 1 + k! 3 shl + edge_2.args.data@ i_5 3 shl + @ !
+                        i_5 t_3.params.len@ u>= or-if live t_3.params.data@ i_5 3 shl + @ 3 shl + @ 0 != end if
+                            edge_2.args.data@ k 1 k+! 3 shl + edge_2.args.data@ i_5 3 shl + @ !
                         end
-                        i_5 1 + i_5!
+                        1 i_5+!
                     end
                     k edge_2.args.len!
-                    e_2 1 + e_2!
+                    1 e_2+!
                 end
-                pj 1 + pj!
+                1 pj+!
             end
             0 k_2!
             0 i_6!
@@ -5690,15 +5691,15 @@ word ir_drop_dead_params
                 t_3.params.data@ i_6 3 shl + @ p!
                 live p 3 shl + @ if
                     b.values.data@ p IrValue.[] k_2 IrValue.k!
-                    t_3.params.data@ k_2 k_2 1 + k_2! 3 shl + p !
+                    t_3.params.data@ k_2 1 k_2+! 3 shl + p !
                 else
                     b.values.data@ p IrValue.[] 0 IrValue.kind!
                     b.values.data@ p IrValue.[] 0 IrValue.k!
                 end
-                i_6 1 + i_6!
+                1 i_6+!
             end
             k_2 t_3.params.len!
-            oi_3 1 + oi_3!
+            1 oi_3+!
         end
         live c-free
     end
@@ -5716,7 +5717,7 @@ word ir_drop_unused
             while oi b.order.len@ u< do
                 b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] blk!
                 blk.insns.len@ i!
-                while i i 1 - i! 0 u> do
+                while i -1 i+! 0 u> do
                     blk.insns.data@ i 3 shl + @ v!
                     b.values.data@ v IrValue.[] val!
                     uses v 3 shl + @ if
@@ -5748,12 +5749,12 @@ word ir_drop_unused
                         x val.args@[] 0 >= if
                             uses x val.args@[] 3 shl + dup @ 1 - !
                         end
-                        x 1 + x!
+                        1 x+!
                     end
                     b v ir_kill
                     1 changed!
                 end
-                oi 1 + oi!
+                1 oi+!
             end
             uses c-free
         end
@@ -5782,7 +5783,7 @@ word ir_sink_test
             n i!
             begin
                 i 0 == if ret end
-                i 1 - i!
+                -1 i+!
                 blk.insns.data@ i 8 * + @
                 let v in
                     v blk.cond@ == if break end
@@ -5813,27 +5814,27 @@ word ir_sink_loads
             b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] blk!
             sinks if b uses blk ir_sink_test end
             blk.insns.len@ i!
-            while i i 1 - i! 0 u> do
+            while i -1 i+! 0 u> do
                 blk.insns.data@ i 3 shl + @ v!
                 b.values.data@ v IrValue.[] val!
-                val.kind@ 17 != if val.kind@ 18 != else 0 end if 1 else uses v 3 shl + @ 1 != end if
+                val.kind@ 17 != and-if val.kind@ 18 != end or-if uses v 3 shl + @ 1 != end if
                     continue
                 end
                 i 1 + j!
                 while j blk.insns.len@ u< do
                     b.values.data@ blk.insns.data@ j 3 shl + @ IrValue.[] u!
-                    u v ir_value_reads if 1 else u.kind@ ir_writes_memory 0 != end if
+                    u v ir_value_reads or-if u.kind@ ir_writes_memory 0 != end if
                         break
                     end
-                    j 1 + j!
+                    1 j+!
                 end
-                j blk.insns.len@ u>= if 1 else b.values.data@ blk.insns.data@ j 3 shl + @ IrValue.[] v ir_value_reads not end if 1 else j i 1 + == end if
+                j blk.insns.len@ u>= or-if b.values.data@ blk.insns.data@ j 3 shl + @ IrValue.[] v ir_value_reads not end or-if j i 1 + == end if
                     continue
                 end
                 blk.insns.data@ i 3 shl + blk.insns.data@ i 1 + 3 shl + j i - 1 - 8 * c-memmove drop
                 blk.insns.data@ j 1 - 3 shl + v !
             end
-            oi 1 + oi!
+            1 oi+!
         end
         uses c-free
     end
@@ -5867,13 +5868,13 @@ word ir_pred_counts
         0 oi!
         while oi b.order.len@ u< do
             b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] blk!
-            blk.term@ 1 == if 1 else blk.term@ 2 == end if
+            blk.term@ 1 == or-if blk.term@ 2 == end if
                 preds blk.then_e.target@ 3 shl + dup @ 1 + !
             end
             blk.term@ 2 == if
                 preds blk.else_e.target@ 3 shl + dup @ 1 + !
             end
-            oi 1 + oi!
+            1 oi+!
         end
         preds ret
     end
@@ -5896,7 +5897,7 @@ word ir_inline_params
         0 i!
         while i in_.args.len@ u< do
             fr.args.addr in_.args.data@ i 3 shl + @ vec-push
-            i 1 + i!
+            1 i+!
         end
         0 oi!
         while oi b.order.len@ u< do
@@ -5905,64 +5906,64 @@ word ir_inline_params
             while i_2 t.insns.len@ u< do
                 b.values.data@ t.insns.data@ i_2 3 shl + @ IrValue.[] v!
                 v.a@ x_!
-                x_ 0 >= if b.values.data@ x_ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ x_ IrValue.[] IrValue.block@ blk == else 0 end if
+                x_ 0 >= and-if b.values.data@ x_ IrValue.[] IrValue.kind@ 2 == end if b.values.data@ x_ IrValue.[] IrValue.block@ blk == else 0 end if
                     fr.args.data@ b.values.data@ x_ IrValue.[] IrValue.k@ 3 shl + @ v.a!
                 end
                 v.b@ x__2!
-                x__2 0 >= if b.values.data@ x__2 IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ x__2 IrValue.[] IrValue.block@ blk == else 0 end if
+                x__2 0 >= and-if b.values.data@ x__2 IrValue.[] IrValue.kind@ 2 == end if b.values.data@ x__2 IrValue.[] IrValue.block@ blk == else 0 end if
                     fr.args.data@ b.values.data@ x__2 IrValue.[] IrValue.k@ 3 shl + @ v.b!
                 end
                 v.c@ x__3!
-                x__3 0 >= if b.values.data@ x__3 IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ x__3 IrValue.[] IrValue.block@ blk == else 0 end if
+                x__3 0 >= and-if b.values.data@ x__3 IrValue.[] IrValue.kind@ 2 == end if b.values.data@ x__3 IrValue.[] IrValue.block@ blk == else 0 end if
                     fr.args.data@ b.values.data@ x__3 IrValue.[] IrValue.k@ 3 shl + @ v.c!
                 end
                 0 x!
                 while x v.nargs@ < do
                     x v.args@[] x__4!
-                    x__4 0 >= if b.values.data@ x__4 IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ x__4 IrValue.[] IrValue.block@ blk == else 0 end if
+                    x__4 0 >= and-if b.values.data@ x__4 IrValue.[] IrValue.kind@ 2 == end if b.values.data@ x__4 IrValue.[] IrValue.block@ blk == else 0 end if
                         x fr.args.data@ b.values.data@ x__4 IrValue.[] IrValue.k@ 3 shl + @ v.args![]
                     end
-                    x 1 + x!
+                    1 x+!
                 end
-                i_2 1 + i_2!
+                1 i_2+!
             end
             t.term@ 2 == if
                 t.cond@ x__5!
-                x__5 0 >= if b.values.data@ x__5 IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ x__5 IrValue.[] IrValue.block@ blk == else 0 end if
+                x__5 0 >= and-if b.values.data@ x__5 IrValue.[] IrValue.kind@ 2 == end if b.values.data@ x__5 IrValue.[] IrValue.block@ blk == else 0 end if
                     fr.args.data@ b.values.data@ x__5 IrValue.[] IrValue.k@ 3 shl + @ t.cond!
                 end
             end
-            t.term@ 1 == if 1 else t.term@ 2 == end if
+            t.term@ 1 == or-if t.term@ 2 == end if
                 0 i_3!
                 while i_3 t.then_e.args.len@ u< do
                     t.then_e.args.data@ i_3 3 shl + @ x__6!
-                    x__6 0 >= if b.values.data@ x__6 IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ x__6 IrValue.[] IrValue.block@ blk == else 0 end if
+                    x__6 0 >= and-if b.values.data@ x__6 IrValue.[] IrValue.kind@ 2 == end if b.values.data@ x__6 IrValue.[] IrValue.block@ blk == else 0 end if
                         t.then_e.args.data@ i_3 3 shl + fr.args.data@ b.values.data@ x__6 IrValue.[] IrValue.k@ 3 shl + @ !
                     end
-                    i_3 1 + i_3!
+                    1 i_3+!
                 end
             end
             t.term@ 2 == if
                 0 i_4!
                 while i_4 t.else_e.args.len@ u< do
                     t.else_e.args.data@ i_4 3 shl + @ x__7!
-                    x__7 0 >= if b.values.data@ x__7 IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ x__7 IrValue.[] IrValue.block@ blk == else 0 end if
+                    x__7 0 >= and-if b.values.data@ x__7 IrValue.[] IrValue.kind@ 2 == end if b.values.data@ x__7 IrValue.[] IrValue.block@ blk == else 0 end if
                         t.else_e.args.data@ i_4 3 shl + fr.args.data@ b.values.data@ x__7 IrValue.[] IrValue.k@ 3 shl + @ !
                     end
-                    i_4 1 + i_4!
+                    1 i_4+!
                 end
             end
             t.term@ 3 == if
                 0 i_5!
                 while i_5 t.ret_vals.len@ u< do
                     t.ret_vals.data@ i_5 3 shl + @ x__8!
-                    x__8 0 >= if b.values.data@ x__8 IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ x__8 IrValue.[] IrValue.block@ blk == else 0 end if
+                    x__8 0 >= and-if b.values.data@ x__8 IrValue.[] IrValue.kind@ 2 == end if b.values.data@ x__8 IrValue.[] IrValue.block@ blk == else 0 end if
                         t.ret_vals.data@ i_5 3 shl + fr.args.data@ b.values.data@ x__8 IrValue.[] IrValue.k@ 3 shl + @ !
                     end
-                    i_5 1 + i_5!
+                    1 i_5+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         fr.args.addr vec-free
         cstk fr !
@@ -5993,13 +5994,13 @@ word ir_if_convert
                 b.order.data@ oi 3 shl + @ bi!
                 b.blocks@ bi IrBlock.[] blk!
                 blk.term@ 2 != if
-                    oi 1 + oi! continue
+                    1 oi+! continue
                 end
                 b.values.data@ blk.cond@ IrValue.[] cond!
                 # (a number tested: not one a float compare would first have
                 # to be made)
                 cond.kind@ 0 == cond.kind@ 39 == or if
-                    oi 1 + oi! continue
+                    1 oi+! continue
                 end
                 fr.side.addr 16 0 fill-bytes
                 fr.side.addr blk.then_e.target@ ! 1 blk.else_e.target@ fr.side![]
@@ -6007,33 +6008,33 @@ word ir_if_convert
                 0 s!
                 while s 2 < do
                     b.blocks@ fr.side.addr s 3 shl + @ IrBlock.[] t!
-                    s fr.side.addr s 3 shl + @ bi != if preds fr.side.addr s 3 shl + @ 3 shl + @ 1 == else 0 end if t.term@ 1 == else 0 end if t.insns.len@ 3 u<= else 0 end fr.small![]
+                    s fr.side.addr s 3 shl + @ bi != and-if preds fr.side.addr s 3 shl + @ 3 shl + @ 1 == end and-if t.term@ 1 == end and-if t.insns.len@ 3 u<= end fr.small![]
                     0 i!
-                    while s fr.small@[] if i t.insns.len@ u< else 0 end do
+                    while s fr.small@[] and-if i t.insns.len@ u< end do
                         b.values.data@ t.insns.data@ i 3 shl + @ IrValue.[] ir_speculable not if
                             s 0 fr.small![]
                         end
-                        i 1 + i!
+                        1 i+!
                     end
-                    s 1 + s!
+                    1 s+!
                 end
-                0 fr.small@[] if 1 fr.small@[] 0 != else 0 end if b.blocks@ 0 fr.side@[] IrBlock.[] IrBlock.then_e.target@ b.blocks@ 1 fr.side@[] IrBlock.[] IrBlock.then_e.target@ == else 0 end if
+                0 fr.small@[] and-if 1 fr.small@[] 0 != end and-if b.blocks@ 0 fr.side@[] IrBlock.[] IrBlock.then_e.target@ b.blocks@ 1 fr.side@[] IrBlock.[] IrBlock.then_e.target@ == end if
                     b.blocks@ 0 fr.side@[] IrBlock.[] IrBlock.then_e.target@ join!
                 else
-                    0 fr.small@[] if b.blocks@ 0 fr.side@[] IrBlock.[] IrBlock.then_e.target@ 1 fr.side@[] == else 0 end if
+                    0 fr.small@[] and-if b.blocks@ 0 fr.side@[] IrBlock.[] IrBlock.then_e.target@ 1 fr.side@[] == end if
                         1 fr.side@[] join!
                         1 0 fr.small![]
                     else
-                        1 fr.small@[] if b.blocks@ 1 fr.side@[] IrBlock.[] IrBlock.then_e.target@ 0 fr.side@[] == else 0 end if
+                        1 fr.small@[] and-if b.blocks@ 1 fr.side@[] IrBlock.[] IrBlock.then_e.target@ 0 fr.side@[] == end if
                             0 fr.side@[] join!
                             0 0 fr.small![]
                         else
-                            oi 1 + oi! continue
+                            1 oi+! continue
                         end
                     end
                 end
                 join bi == if 1 elif 0 fr.small@[] if 0 fr.side@[] join == else 0 end if 1 elif 1 fr.small@[] if 1 fr.side@[] join == else 0 end if
-                    oi 1 + oi! continue
+                    1 oi+! continue
                 end
                 0 s_2!
                 while s_2 2 < do
@@ -6045,13 +6046,13 @@ word ir_if_convert
                         while i_2 t_2.insns.len@ u< do
                             b.values.data@ t_2.insns.data@ i_2 3 shl + @ IrValue.[] bi IrValue.block!
                             b.blocks@ bi IrBlock.[] IrBlock.insns.addr t_2.insns.data@ i_2 3 shl + @ vec-push
-                            i_2 1 + i_2!
+                            1 i_2+!
                         end
                         s_2 b.blocks@ fr.side.addr s_2 3 shl + @ IrBlock.[] IrBlock.then_e.addr fr.ways![]
                     else
                         s_2 e fr.ways![]
                     end
-                    s_2 1 + s_2!
+                    1 s_2+!
                 end
                 b.blocks@ bi IrBlock.[] blk!
                 b.values.data@ blk.cond@ IrValue.[] cond!
@@ -6064,7 +6065,7 @@ word ir_if_convert
                     1 fr.ways@[] IrEdge.args.data@ i_3 3 shl + @ y!
                     x y == if
                         fr.args.addr x vec-push
-                        i_3 1 + i_3! continue
+                        1 i_3+! continue
                     end
                     cb 0 < if b 0 ir_const cb! end
                     b 35 ca cb ck ir_value sel!
@@ -6075,7 +6076,7 @@ word ir_if_convert
                     b.blocks@ bi IrBlock.[] IrBlock.insns.addr sel vec-push
                     fr.args.addr sel vec-push
                     b.values.data@ blk.cond@ IrValue.[] cond!
-                    i_3 1 + i_3!
+                    1 i_3+!
                 end
                 b.blocks@ bi IrBlock.[] blk!
                 fr.old_then.addr blk.then_e.args.addr IntVec.size memmove
@@ -6092,14 +6093,14 @@ word ir_if_convert
                     fr.old_else.addr vec-free
                 end
                 1 changed!
-                oi 1 + oi!
+                1 oi+!
             end
             preds c-free
             changed not if
                 break
             end
             b ir_prune_unreachable
-            round 1 + round!
+            1 round+!
         end
         cstk fr !
     end
@@ -6129,22 +6130,22 @@ word ir_substitute
                     x v.args@[] from == if
                         x to v.args![]
                     end
-                    x 1 + x!
+                    1 x+!
                 end
-                i 1 + i!
+                1 i+!
             end
             t.term@ 2 == if
                 t.cond@ from == if
                     to t.cond!
                 end
             end
-            t.term@ 1 == if 1 else t.term@ 2 == end if
+            t.term@ 1 == or-if t.term@ 2 == end if
                 0 i_2!
                 while i_2 t.then_e.args.len@ u< do
                     t.then_e.args.data@ i_2 3 shl + @ from == if
                         t.then_e.args.data@ i_2 3 shl + to !
                     end
-                    i_2 1 + i_2!
+                    1 i_2+!
                 end
             end
             t.term@ 2 == if
@@ -6153,7 +6154,7 @@ word ir_substitute
                     t.else_e.args.data@ i_3 3 shl + @ from == if
                         t.else_e.args.data@ i_3 3 shl + to !
                     end
-                    i_3 1 + i_3!
+                    1 i_3+!
                 end
             end
             t.term@ 3 == if
@@ -6162,10 +6163,10 @@ word ir_substitute
                     t.ret_vals.data@ i_4 3 shl + @ from == if
                         t.ret_vals.data@ i_4 3 shl + to !
                     end
-                    i_4 1 + i_4!
+                    1 i_4+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
     end
 end
@@ -6298,10 +6299,10 @@ word ir_is_flag
             x.k@ 11 >= ret
         end
         x.kind@ 0 == if
-            x.k@ 0 == if 1 else x.k@ 1 == end ret
+            x.k@ 0 == or-if x.k@ 1 == end ret
         end
-        x.kind@ 6 == if 1 else x.kind@ 7 == end if
-            b x.a@ ir_is_flag if b x.b@ ir_is_flag 0 != else 0 end ret
+        x.kind@ 6 == or-if x.kind@ 7 == end if
+            b x.a@ ir_is_flag and-if b x.b@ ir_is_flag 0 != end ret
         end
         0 ret
     end
@@ -6317,7 +6318,7 @@ word ir_simplify_flags
         0 i!
         while i nrepl u< do
             repl i 3 shl + -1 !
-            i 1 + i!
+            1 i+!
         end
         0 oi!
         while oi b.order.len@ u< do
@@ -6326,14 +6327,14 @@ word ir_simplify_flags
             while i_2 t.insns.len@ u< do
                 t.insns.data@ i_2 3 shl + @ id!
                 b.values.data@ id IrValue.[] v!
-                v.a@ 0 >= if v.a@ nrepl u< else 0 end if
+                v.a@ 0 >= and-if v.a@ nrepl u< end if
                     repl v.a@ ir_resolve v.a!
                 end
-                v.b@ 0 >= if v.b@ nrepl u< else 0 end if
+                v.b@ 0 >= and-if v.b@ nrepl u< end if
                     repl v.b@ ir_resolve v.b!
                 end
                 0 k!
-                v.kind@ 16 == if v.k@ 0 == if 1 else v.k@ 1 == end else 0 end if b v.b@ &k ir_is_const 0 != else 0 end if k 0 == else 0 end if b v.a@ ir_is_flag 0 != else 0 end if
+                v.kind@ 16 == and-if v.k@ 0 == or-if v.k@ 1 == end end and-if b v.b@ &k ir_is_const 0 != end and-if k 0 == end and-if b v.a@ ir_is_flag 0 != end if
                     b.values.data@ v.a@ IrValue.[] f!
                     v.k@ 1 == if
                         id nrepl u< if
@@ -6349,19 +6350,19 @@ word ir_simplify_flags
                             ir_invert f.k@ 3 shl + @ v.k!
                         end
                     end
-                    i_2 1 + i_2! continue
+                    1 i_2+! continue
                 end
-                v.kind@ 6 == if v.a@ 0 >= else 0 end if v.b@ 0 >= else 0 end if
+                v.kind@ 6 == and-if v.a@ 0 >= end and-if v.b@ 0 >= end if
                     b.values.data@ v.a@ IrValue.[] x!
                     b.values.data@ v.b@ IrValue.[] y!
                     0 lo!
                     0 hi!
-                    x.kind@ 16 == if y.kind@ 16 == else 0 end if y.k@ 5 == else 0 end if x.k@ 4 == else 0 end if
+                    x.kind@ 16 == and-if y.kind@ 16 == end and-if y.k@ 5 == end and-if x.k@ 4 == end if
                         x tmp!
                         y x!
                         tmp y!
                     end
-                    x.kind@ 16 == if y.kind@ 16 == else 0 end if x.k@ 5 == else 0 end if y.k@ 4 == else 0 end if x.a@ y.a@ == else 0 end if b x.b@ &lo ir_is_const 0 != else 0 end if b y.b@ &hi ir_is_const 0 != else 0 end if lo hi <= else 0 end if
+                    x.kind@ 16 == and-if y.kind@ 16 == end and-if x.k@ 5 == end and-if y.k@ 4 == end and-if x.a@ y.a@ == end and-if b x.b@ &lo ir_is_const 0 != end and-if b y.b@ &hi ir_is_const 0 != end and-if lo hi <= end if
                         x.a@ xa!
                         b 0 lo - ir_const neg_lo!
                         b hi lo - ir_const span!
@@ -6372,10 +6373,10 @@ word ir_simplify_flags
                         t.insns.len@ 1 - j!
                         while j i_2 u> do
                             t.insns.data@ j 3 shl + t.insns.data@ j 1 - 3 shl + @ !
-                            j 1 - j!
+                            -1 j+!
                         end
                         t.insns.data@ i_2 3 shl + d !
-                        i_2 1 + i_2!
+                        1 i_2+!
                         b.values.data@ id IrValue.[] v!
                         16 v.kind!
                         d v.a!
@@ -6383,15 +6384,15 @@ word ir_simplify_flags
                         8 v.k!
                     end
                 end
-                i_2 1 + i_2!
+                1 i_2+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
         b.values.len@ 1 + 8 ir_calloc full!
         0 i_3!
         while i_3 b.values.len@ u< do
             full i_3 3 shl + i_3 nrepl u< if repl i_3 3 shl + @ else -1 end !
-            i_3 1 + i_3!
+            1 i_3+!
         end
         b full ir_apply_repl
         full c-free
@@ -6403,7 +6404,7 @@ end
 word ir_edges_same
     0 0 0 
     let b:IrBuilder x:IrEdge y:IrEdge i p q in 0 0 let kp kq in
-        x.target@ y.target@ != if 1 else x.args.len@ y.args.len@ != end if
+        x.target@ y.target@ != or-if x.args.len@ y.args.len@ != end if
             0 ret
         end
         0 i!
@@ -6412,8 +6413,8 @@ word ir_edges_same
             y.args.data@ i 3 shl + @ q!
             0 kp!
             0 kq!
-            p q == if 1 else b p &kp ir_is_const if b q &kq ir_is_const 0 != else 0 end if kp kq == else 0 end end if
-                i 1 + i! continue
+            p q == or-if b p &kp ir_is_const and-if b q &kq ir_is_const 0 != end and-if kp kq == end end if
+                1 i+! continue
             end
             0 ret
         end
@@ -6437,35 +6438,35 @@ word ir_fuse_bounds
         while oi b.order.len@ u< do
             b.order.data@ oi 3 shl + @ ai!
             b.blocks@ ai IrBlock.[] a!
-            a.term@ 2 != if 1 else a.cond@ 0 < end if
-                oi 1 + oi! continue
+            a.term@ 2 != or-if a.cond@ 0 < end if
+                1 oi+! continue
             end
             b.values.data@ a.cond@ IrValue.[] c1!
             0 zero_!
             0 n!
-            c1.kind@ 16 != if 1 else b c1.b@ &zero_ ir_is_const not end if 1 else zero_ 0 != end if 1 else uses a.cond@ 3 shl + @ 1 != end if
-                oi 1 + oi! continue
+            c1.kind@ 16 != or-if b c1.b@ &zero_ ir_is_const not end or-if zero_ 0 != end or-if uses a.cond@ 3 shl + @ 1 != end if
+                1 oi+! continue
             end
-            c1.k@ 2 != if c1.k@ 5 != else 0 end if
-                oi 1 + oi! continue
+            c1.k@ 2 != and-if c1.k@ 5 != end if
+                1 oi+! continue
             end
             c1.k@ 2 == if a.then_e.addr else a.else_e.addr end out1!
             c1.k@ 2 == if a.else_e.target@ else a.then_e.target@ end bi!
             b.blocks@ bi IrBlock.[] bb!
-            bi ai == if 1 else preds bi 3 shl + @ 1 != end if 1 else bb.params.len@ 0 != end if 1 else bb.insns.len@ 1 != end if 1 else bb.term@ 2 != end if 1 else bb.cond@ bb.insns.data@ @ != end if
-                oi 1 + oi! continue
+            bi ai == or-if preds bi 3 shl + @ 1 != end or-if bb.params.len@ 0 != end or-if bb.insns.len@ 1 != end or-if bb.term@ 2 != end or-if bb.cond@ bb.insns.data@ @ != end if
+                1 oi+! continue
             end
             b.values.data@ bb.cond@ IrValue.[] c2!
-            c2.kind@ 16 != if 1 else c2.a@ c1.a@ != end if 1 else b c2.b@ &n ir_is_const not end if 1 else n 0 < end if
-                oi 1 + oi! continue
+            c2.kind@ 16 != or-if c2.a@ c1.a@ != end or-if b c2.b@ &n ir_is_const not end or-if n 0 < end if
+                1 oi+! continue
             end
-            c2.k@ 5 != if c2.k@ 2 != else 0 end if
-                oi 1 + oi! continue
+            c2.k@ 5 != and-if c2.k@ 2 != end if
+                1 oi+! continue
             end
             c2.k@ 5 == if bb.then_e.addr else bb.else_e.addr end out2!
             c2.k@ 5 == if bb.else_e.addr else bb.then_e.addr end in2!
             b out1 out2 ir_edges_same not if
-                oi 1 + oi! continue
+                1 oi+! continue
             end
             c1.k@ 2 == was_lt!
             fr.in_args.addr in2.args.addr IntVec.size memmove
@@ -6486,7 +6487,7 @@ word ir_fuse_bounds
             9 c1.k!
             c2.b@ c1.b!
             preds bi 3 shl + 0 !
-            oi 1 + oi!
+            1 oi+!
         end
         preds c-free
         uses c-free
@@ -6506,7 +6507,7 @@ word ir_low_zeros
         x.kind@ 0 == if
             x.k@ if x.k@ ctz64 else 64 end ret
         end
-        depth 0 <= if 1 else g_ir_lz_budget g_ir_lz_budget @ 1 - ! g_ir_lz_budget @ 0 < end if
+        depth 0 <= or-if g_ir_lz_budget g_ir_lz_budget @ 1 - ! g_ir_lz_budget @ 0 < end if
             0 ret
         end
         0 za!
@@ -6558,29 +6559,29 @@ word ir_low_zeros
             x.block@ blk!
             x.k@ idx!
             0 oi!
-            while oi b.order.len@ u< if z 0 != else 0 end do
+            while oi b.order.len@ u< and-if z 0 != end do
                 b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] t!
                 0 e!
-                while e 2 < if z 0 != else 0 end do
-                    t.term@ 3 == if 1 else t.term@ 0 == end if 1 elif e if t.term@ 2 != else 0 end if
-                        e 1 + e! continue
+                while e 2 < and-if z 0 != end do
+                    t.term@ 3 == or-if t.term@ 0 == end if 1 elif e if t.term@ 2 != else 0 end if
+                        1 e+! continue
                     end
                     e if t.else_e.addr else t.then_e.addr end edge!
-                    edge.target@ blk != if 1 else idx edge.args.len@ u>= end if
-                        e 1 + e! continue
+                    edge.target@ blk != or-if idx edge.args.len@ u>= end if
+                        1 e+! continue
                     end
                     b edge.args.data@ idx 3 shl + @ depth 1 - ir_low_zeros za_2!
                     za_2 z < if
                         za_2 z!
                     end
-                    e 1 + e!
+                    1 e+!
                 end
-                oi 1 + oi!
+                1 oi+!
             end
             z ret
         end
         sw 6 == if
-            b x.b@ &s ir_is_const not if 1 else s 0 < end if 1 else s 63 > end if
+            b x.b@ &s ir_is_const not or-if s 0 < end or-if s 63 > end if
                 0 ret
             end
             b x.a@ depth 1 - ir_low_zeros s sx32 + za!
@@ -6600,7 +6601,7 @@ word ir_and_keeps
         c bnot m!
         g_ir_lz_budget 64 !
         b x 6 ir_low_zeros z!
-        z 64 >= if 1 else m z shr 0 == end ret
+        z 64 >= or-if m z shr 0 == end ret
     end
 end
 
@@ -6611,33 +6612,33 @@ word ir_cmp_floor
         0 side!
         while side 2 < do
             side if ir_mirror cc 3 shl + @ else cc end c!
-            c 2 != if c 5 != else 0 end if c 6 != else 0 end if c 9 != else 0 end if
-                side 1 + side! continue
+            c 2 != and-if c 5 != end and-if c 6 != end and-if c 9 != end if
+                1 side+! continue
             end
             side if pb else pa end px!
             side if pa @ else pb @ end y!
-            px @ 0 < if 1 else y 0 < end if
-                side 1 + side! continue
+            px @ 0 < or-if y 0 < end if
+                1 side+! continue
             end
             b.values.data@ px @ IrValue.[] xv!
             0 m!
             xv.kind@ 6 != if
-                side 1 + side! continue
+                1 side+! continue
             end
             xv.a@ x!
             b xv.b@ &m ir_is_const not if
                 xv.b@ x!
                 b xv.a@ &m ir_is_const not if
-                    side 1 + side! continue
+                    1 side+! continue
                 end
             end
-            m 0 >= if 1 else m -9223372036854775808 == end if 1 else m neg m neg 1 - band 0 != end if
-                side 1 + side! continue
+            m 0 >= or-if m -9223372036854775808 == end or-if m neg m neg 1 - band 0 != end if
+                1 side+! continue
             end
             m neg ctz64 k!
             g_ir_lz_budget 64 !
             b y 6 ir_low_zeros k < if
-                side 1 + side! continue
+                1 side+! continue
             end
             px x !
             ret
@@ -6651,8 +6652,8 @@ word ir_bit_len
     0
     let c n in
         0 n!
-        while n 64 < if c n shr 0 != else 0 end do
-            n 1 + n!
+        while n 64 < and-if c n shr 0 != end do
+            1 n+!
         end
         n ret
     end
@@ -6671,7 +6672,7 @@ word ir_fits_bits
         b.values.data@ x IrValue.[] xv!
         0 c_!
         xv.kind@ 0 == if
-            xv.k@ 0 >= if xv.k@ 1 n shl u< else 0 end ret
+            xv.k@ 0 >= and-if xv.k@ 1 n shl u< end ret
         end
         xv.kind@ 18 == if
             xv.k@ 1 band if 0 else n xv ir_mem_size 8 * >= end ret
@@ -6679,10 +6680,10 @@ word ir_fits_bits
         xv.kind@ 16 == if
             n 1 >= ret
         end
-        xv.kind@ 6 == if b xv.b@ &c_ ir_is_const if c_ 0 >= else 0 end if 1 elif b xv.a@ &c_ ir_is_const if c_ 0 >= else 0 end else 0 end if
+        xv.kind@ 6 == and-if b xv.b@ &c_ ir_is_const and-if c_ 0 >= end if 1 elif b xv.a@ &c_ ir_is_const if c_ 0 >= else 0 end end if
             c_ 1 n shl u< ret
         end
-        xv.kind@ 10 == if b xv.b@ &c_ ir_is_const 0 != else 0 end if c_ 0 >= else 0 end if c_ 64 < else 0 end if
+        xv.kind@ 10 == and-if b xv.b@ &c_ ir_is_const 0 != end and-if c_ 0 >= end and-if c_ 64 < end if
             64 c_ - n <= ret
         end
         0 ret
@@ -6699,11 +6700,11 @@ word ir_sext_of
         b.values.data@ v IrValue.[] sv!
         0 s1!
         0 s2!
-        sv.kind@ 11 != if 1 else b sv.b@ &s1 ir_is_const not end if 1 else s1 0 <= end if 1 else s1 64 >= end if 1 else sv.a@ 0 < end if
+        sv.kind@ 11 != or-if b sv.b@ &s1 ir_is_const not end or-if s1 0 <= end or-if s1 64 >= end or-if sv.a@ 0 < end if
             -1 ret
         end
         b.values.data@ sv.a@ IrValue.[] lv!
-        lv.kind@ 9 != if 1 else b lv.b@ &s2 ir_is_const not end if 1 else s2 s1 != end if 1 else lv.a@ 0 < end if
+        lv.kind@ 9 != or-if b lv.b@ &s2 ir_is_const not end or-if s2 s1 != end or-if lv.a@ 0 < end if
             -1 ret
         end
         shift s1 sx32 !
@@ -6730,18 +6731,18 @@ word ir_fold_known
                 0 p!
                 0 q!
                 0 r_!
-                v.kind@ 17 == if 1 else v.kind@ 18 == end if "ir_fold_literals" drop ir_pass_off not else 0 end if b v &r_ ir_literal_load else 0 end if
+                v.kind@ 17 == or-if v.kind@ 18 == end and-if "ir_fold_literals" drop ir_pass_off not end and-if b v &r_ ir_literal_load end if
                     0 v.kind!
                     b ir_changed
                     r_ v.k!
                     0 v.label!
                     0 v.disp!
                     -1 dup v.c! dup v.b! v.a!
-                    i 1 + i! continue
+                    1 i+! continue
                 end
                 0 r_!
-                v.kind@ 12 == if 1 else v.kind@ 13 == end if 1 else v.kind@ 26 == end unary!
-                v.kind@ 16 == if 1 else v.kind@ 35 == end if v.k@ 0 >= else 0 end if v.k@ 10 < else 0 end if
+                v.kind@ 12 == or-if v.kind@ 13 == end or-if v.kind@ 26 == end unary!
+                v.kind@ 16 == or-if v.kind@ 35 == end and-if v.k@ 0 >= end and-if v.k@ 10 < end if
                     v.a@ ca!
                     v.b@ cb!
                     b &ca &cb v.k@ sx32 ir_cmp_floor
@@ -6753,28 +6754,28 @@ word ir_fold_known
                     v.a@ x!
                     v.k@ sx32 cc!
                     0 z!
-                    b x &z ir_is_const if z 0 == else 0 end if
+                    b x &z ir_is_const and-if z 0 == end if
                         v.b@ x!
                         ir_mirror cc 3 shl + @ cc!
                         1 z!
                     else
-                        &z b v.b@ &z ir_is_const if z 0 == else 0 end !
+                        &z b v.b@ &z ir_is_const and-if z 0 == end !
                     end
-                    z 1 == if x 0 >= else 0 end if cc 2 == if 1 else cc 3 == end if 1 else cc 4 == end if 1 else cc 5 == end else 0 end if
-                        cc 2 == if 1 else cc 4 == end neg_first!
+                    z 1 == and-if x 0 >= end and-if cc 2 == or-if cc 3 == end or-if cc 4 == end or-if cc 5 == end end if
+                        cc 2 == or-if cc 4 == end neg_first!
                         neg_first if 0 v.args@[] else 1 v.args@[] end nv!
                         neg_first if 1 v.args@[] else 0 v.args@[] end same!
-                        same x == if nv 0 >= else 0 end if b.values.data@ nv IrValue.[] IrValue.kind@ 12 == else 0 end if b.values.data@ nv IrValue.[] IrValue.a@ x == else 0 end if
+                        same x == and-if nv 0 >= end and-if b.values.data@ nv IrValue.[] IrValue.kind@ 12 == end and-if b.values.data@ nv IrValue.[] IrValue.a@ x == end if
                             b ir_changed
                             26 v.kind!
                             x v.a!
                             -1 dup v.c! v.b!
                             0 v.k!
                             0 v.nargs!
-                            i 1 + i! continue
+                            1 i+! continue
                         end
                     end
-                    b v.a@ &p ir_is_const if b v.b@ &q ir_is_const 0 != else 0 end if 16 p q v.k@ &r_ ir_eval 0 != else 0 end if
+                    b v.a@ &p ir_is_const and-if b v.b@ &q ir_is_const 0 != end and-if 16 p q v.k@ &r_ ir_eval 0 != end if
                         r_ if 0 v.args@[] else 1 v.args@[] end pick!
                         0 v.kind!
                         -1 dup v.c! dup v.b! v.a!
@@ -6783,7 +6784,7 @@ word ir_fold_known
                         b ir_changed
                         b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] t!
                     end
-                    i 1 + i! continue
+                    1 i+! continue
                 end
                 v.kind@ 6 == if
                     0 side!
@@ -6791,8 +6792,8 @@ word ir_fold_known
                         0 sh!
                         b side if v.b@ else v.a@ end &sh ir_sext_of x_2!
                         0 k!
-                        x_2 0 < if 1 else b side if v.a@ else v.b@ end &k ir_is_const not end if 1 else k 0 < end if 1 else k 1 64 sh - shl u>= end if
-                            side 1 + side! continue
+                        x_2 0 < or-if b side if v.a@ else v.b@ end &k ir_is_const not end or-if k 0 < end or-if k 1 64 sh - shl u>= end if
+                            1 side+! continue
                         end
                         b ir_changed
                         side if
@@ -6803,13 +6804,13 @@ word ir_fold_known
                         break
                     end
                 end
-                v.kind@ 16 == if v.k@ 0 == if 1 else v.k@ 1 == end else 0 end if
+                v.kind@ 16 == and-if v.k@ 0 == or-if v.k@ 1 == end end if
                     0 z_2!
                     0 sa!
                     0 sb!
                     b v.a@ &sa ir_sext_of xa!
                     b v.b@ &sb ir_sext_of xb!
-                    xa 0 >= if xb 0 >= else 0 end if sa sb == else 0 end if b xa 64 sa - ir_fits_bits 0 != else 0 end if b xb 64 sb - ir_fits_bits 0 != else 0 end if
+                    xa 0 >= and-if xb 0 >= end and-if sa sb == end and-if b xa 64 sa - ir_fits_bits 0 != end and-if b xb 64 sb - ir_fits_bits 0 != end if
                         b ir_changed
                         xa v.a!
                         xb v.b!
@@ -6818,12 +6819,12 @@ word ir_fold_known
                     while side_2 2 < do
                         0 sh_2!
                         b side_2 if v.b@ else v.a@ end &sh_2 ir_sext_of x_3!
-                        x_3 0 < if 1 else b side_2 if v.a@ else v.b@ end &z_2 ir_is_const not end if 1 else b x_3 64 sh_2 - ir_fits_bits not end if
-                            side_2 1 + side_2! continue
+                        x_3 0 < or-if b side_2 if v.a@ else v.b@ end &z_2 ir_is_const not end or-if b x_3 64 sh_2 - ir_fits_bits not end if
+                            1 side_2+! continue
                         end
                         1 63 sh_2 - shl neg lo!
-                        z_2 lo < if 1 else z_2 lo neg 1 - > end if
-                            side_2 1 + side_2! continue
+                        z_2 lo < or-if z_2 lo neg 1 - > end if
+                            1 side_2+! continue
                         end
                         z_2 1 64 sh_2 - shl 1 - band bits!
                         bits z_2 == if side_2 if v.a@ else v.b@ end else b bits ir_const end kc!
@@ -6846,23 +6847,23 @@ word ir_fold_known
                         side_3 if v.a@ else v.b@ end kv!
                         0 k_2!
                         0 c_!
-                        x_4 0 < if 1 else b kv &k_2 ir_is_const not end if
-                            side_3 1 + side_3! continue
+                        x_4 0 < or-if b kv &k_2 ir_is_const not end if
+                            1 side_3+! continue
                         end
                         b.values.data@ x_4 IrValue.[] xv!
                         xv.kind@ 7 != if
-                            side_3 1 + side_3! continue
+                            1 side_3+! continue
                         end
                         -1 y!
-                        b xv.b@ &c_ ir_is_const if c_ k_2 band not else 0 end if
+                        b xv.b@ &c_ ir_is_const and-if c_ k_2 band not end if
                             xv.a@ y!
                         else
-                            b xv.a@ &c_ ir_is_const if c_ k_2 band not else 0 end if
+                            b xv.a@ &c_ ir_is_const and-if c_ k_2 band not end if
                                 xv.b@ y!
                             end
                         end
                         y 0 < if
-                            side_3 1 + side_3! continue
+                            1 side_3+! continue
                         end
                         b ir_changed
                         side_3 if
@@ -6875,21 +6876,21 @@ word ir_fold_known
                 end
                 -1 same_2!
                 0 side_4!
-                while side_4 2 < if same_2 0 < else 0 end if unary not else 0 end if v.kind@ 16 != else 0 end do
+                while side_4 2 < and-if same_2 0 < end and-if unary not end and-if v.kind@ 16 != end do
                     side_4 if v.b@ else v.a@ end x_5!
                     side_4 if v.a@ else v.b@ end kv_2!
                     0 c_2!
-                    x_5 0 < if 1 else b kv_2 &c_2 ir_is_const not end if
-                        side_4 1 + side_4! continue
+                    x_5 0 < or-if b kv_2 &c_2 ir_is_const not end if
+                        1 side_4+! continue
                     end
-                    v.kind@ 3 == if 1 else v.kind@ 6 == end if 1 else v.kind@ 7 == end if 1 else v.kind@ 8 == end if 1 else v.kind@ 5 == end comm!
-                    side_4 if comm not else 0 end if
-                        side_4 1 + side_4! continue
+                    v.kind@ 3 == or-if v.kind@ 6 == end or-if v.kind@ 7 == end or-if v.kind@ 8 == end or-if v.kind@ 5 == end comm!
+                    side_4 and-if comm not end if
+                        1 side_4+! continue
                     end
-                    v.kind@ 6 == if c_2 -1 == if 1 elif c_2 1 == if b x_5 ir_is_flag 0 != else 0 end if 1 else b x_5 c_2 ir_and_keeps 0 != end if 1 else c_2 0 > if c_2 c_2 1 + band not else 0 end if b x_5 c_2 ir_bit_len ir_fits_bits 0 != else 0 end end else 0 end if 1 elif c_2 0 == if v.kind@ 3 == if 1 else v.kind@ 4 == end if 1 else v.kind@ 7 == end if 1 else v.kind@ 8 == end if 1 else v.kind@ 9 == end if 1 else v.kind@ 10 == end if 1 else v.kind@ 11 == end else 0 end if 1 elif c_2 1 == if v.kind@ 5 == else 0 end if
+                    v.kind@ 6 == and-if c_2 -1 == if 1 elif c_2 1 == if b x_5 ir_is_flag 0 != else 0 end or-if b x_5 c_2 ir_and_keeps 0 != end or-if c_2 0 > and-if c_2 c_2 1 + band not end and-if b x_5 c_2 ir_bit_len ir_fits_bits 0 != end end end if 1 elif c_2 0 == if v.kind@ 3 == or-if v.kind@ 4 == end or-if v.kind@ 7 == end or-if v.kind@ 8 == end or-if v.kind@ 9 == end or-if v.kind@ 10 == end or-if v.kind@ 11 == end else 0 end if 1 elif c_2 1 == if v.kind@ 5 == else 0 end if
                         x_5 same_2!
                     end
-                    side_4 1 + side_4!
+                    1 side_4+!
                 end
                 same_2 0 >= if
                     0 v.kind!
@@ -6897,27 +6898,27 @@ word ir_fold_known
                     b id same_2 ir_substitute
                     b ir_changed
                     b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] t!
-                    i 1 + i! continue
+                    1 i+! continue
                 end
                 b v.a@ &p ir_is_const not if 1 elif unary not if b v.b@ &q ir_is_const not else 0 end if
-                    i 1 + i! continue
+                    1 i+! continue
                 end
                 v.kind@ p q v.k@ &r_ ir_eval not if
-                    i 1 + i! continue
+                    1 i+! continue
                 end
                 0 v.kind!
                 b ir_changed
                 r_ v.k!
                 -1 dup v.c! dup v.b! v.a!
-                i 1 + i!
+                1 i+!
             end
             0 sh_3!
             0 sx!
-            t.term@ 2 == if b t.cond@ &sh_3 ir_sext_of dup sx! 0 >= else 0 end if b sx 64 sh_3 - ir_fits_bits 0 != else 0 end if
+            t.term@ 2 == and-if b t.cond@ &sh_3 ir_sext_of dup sx! 0 >= end and-if b sx 64 sh_3 - ir_fits_bits 0 != end if
                 b ir_changed
                 sx t.cond!
             end
-            t.term@ 2 == if b t.cond@ 0 ir_is_const 0 != else 0 end if
+            t.term@ 2 == and-if b t.cond@ 0 ir_is_const 0 != end if
                 b.values.data@ t.cond@ IrValue.[] IrValue.k@ k_3!
                 b ir_changed
                 k_3 not if
@@ -6930,7 +6931,7 @@ word ir_fold_known
                 -1 t.else_e.target!
                 1 t.term!
             end
-            oi 1 + oi!
+            1 oi+!
         end
     end end
 end
@@ -6939,7 +6940,7 @@ wrapping
 #ir_dom_shared_drop [* | sh:IrDomShared] -> [*]
 word ir_dom_shared_drop
     let sh:IrDomShared in
-        sh not if 1 else sh dup IrDomShared.refs@ 1 - dup rot swap IrDomShared.refs! 0 > end if
+        sh not or-if sh dup IrDomShared.refs@ 1 - dup rot swap IrDomShared.refs! 0 > end if
             ret
         end
         # (the arrays are one block: ir_dominators_make)
@@ -6959,19 +6960,19 @@ word ir_dom_shape
         shape 2 n + b.nblocks@ + ir_ivec_room
         shape.data@ out_!
         2 n + b.nblocks@ + shape.len!
-        out_ b.nblocks@ ! out_ 8 + n ! out_ 16 + out_!
+        out_ b.nblocks@ ! out_ 8 + n ! 16 out_+!
         while i n u< do
             out_ b.order.data@ i 3 shl + @ !
-            out_ 8 + out_!
-            i 1 + i!
+            8 out_+!
+            1 i+!
         end
         0 i!
         b.blocks@ t!
         while i b.nblocks@ u< do
             out_ t.term@ t.then_e.target@ 1 + 2 shl + t.else_e.target@ 1 + 33 shl + !
-            out_ 8 + out_!
-            t IrBlock.size + t!
-            i 1 + i!
+            8 out_+!
+            IrBlock.size t+!
+            1 i+!
         end
     end
 end
@@ -6982,7 +6983,7 @@ word ir_cells_same?
     let p q n i in
         while i n u< do
             p i 3 shl + @ q i 3 shl + @ != if 0 ret end
-            i 1 + i!
+            1 i+!
         end
         1
     end
@@ -7020,7 +7021,7 @@ word ir_dominators
             c.probe.addr vec-init
         end
         b c.probe.addr ir_dom_shape
-        c.shared@ if c.probe.len@ c.shape.len@ == else 0 end if c.probe.data@ c.shape.data@ c.shape.len@ ir_cells_same? else 0 end if
+        c.shared@ and-if c.probe.len@ c.shape.len@ == end and-if c.probe.data@ c.shape.data@ c.shape.len@ ir_cells_same? end if
             c.shared@ sh!
             sh dup IrDomShared.refs@ 1 + IrDomShared.refs!
             sh d.shared!
@@ -7082,15 +7083,15 @@ word ir_dominators_make
             b.blocks@ seq i 3 shl + @ IrBlock.[] t!
             t.term@ 1 == t.term@ 2 == or if preds t.then_e.target@ IntVec.[] IntVec.cap.addr 1 +! end
             t.term@ 2 == if preds t.else_e.target@ IntVec.[] IntVec.cap.addr 1 +! end
-            i 1 + i!
+            1 i+!
         end
         0 i!
         preds v!
         while i nb u< do
             edges at 3 shl + v.data!
-            at v.cap@ + at!
-            v IntVec.size + v!
-            i 1 + i!
+            v.cap@ at+!
+            IntVec.size v+!
+            1 i+!
         end
         0 i!
         while i b.order.len@ u< do
@@ -7099,14 +7100,14 @@ word ir_dominators_make
             t.term@ 1 == t.term@ 2 == or if
                 preds t.then_e.target@ IntVec.[] v!
                 v.data@ v.len@ 3 shl + bi !
-                v.len@ 1 + v.len!
+                1 v.len+!
             end
             t.term@ 2 == if
                 preds t.else_e.target@ IntVec.[] v!
                 v.data@ v.len@ 3 shl + bi !
-                v.len@ 1 + v.len!
+                1 v.len+!
             end
-            i 1 + i!
+            1 i+!
         end
         # the postorder, written from order's end: a stack of blocks, each
         # twice 2 + the targets of it still to look at (rpo 0: met)
@@ -7124,8 +7125,8 @@ word ir_dominators_make
             let e in
                 e 2 shr bi!
                 e 3 band 0 == if
-                    top 1 - top!
-                    n 1 - n!
+                    -1 top+!
+                    -1 n+!
                     order n 3 shl + bi !
                     continue
                 end
@@ -7137,10 +7138,10 @@ word ir_dominators_make
                 rpo bi 3 shl + 0 !
                 b.blocks@ bi IrBlock.[] IrBlock.term@ dup 2 > if drop 0 end
                 stack top 3 shl + bi 2 shl 2 pick + ! drop
-                top 1 + top!
+                1 top+!
             end
         end
-        order n 3 shl + order!
+        n 3 shl order+!
         nb n - n!
         order d.order.data!
         n d.order.len!
@@ -7149,7 +7150,7 @@ word ir_dominators_make
         while i n u< do
             rpo order i 3 shl + @ 3 shl + i !
             dm i 3 shl + -1 !
-            i 1 + i!
+            1 i+!
         end
         # the immediate dominators, by places in the order.  One pass is
         # enough when each edge from a block later in the order goes to one
@@ -7166,12 +7167,12 @@ word ir_dominators_make
                 0 k!
                 while k v.len@ u< do
                     rpo v.data@ k 3 shl + @ 3 shl + @ pr!
-                    k 1 + k!
+                    1 k+!
                     pr 0 < if continue end
                     full not if pr i > if
                         late nlate 4 shl + pr !
                         late nlate 4 shl + 8 + i !
-                        nlate 1 + nlate!
+                        1 nlate+!
                     end end
                     dm pr 3 shl + @ 0 < if continue end
                     best 0 < if pr best! continue end
@@ -7180,29 +7181,29 @@ word ir_dominators_make
                         while best pr > do dm best 3 shl + @ best! end
                     end
                 end
-                best 0 >= if dm i 3 shl + @ best != else 0 end if
+                best 0 >= and-if dm i 3 shl + @ best != end if
                     dm i 3 shl + best !
                     1 changed!
                 end
-                i 1 + i!
+                1 i+!
             end
             full not if
                 1 full!
                 0 changed!
                 0 k!
-                while k nlate u< if changed not else 0 end do
+                while k nlate u< and-if changed not end do
                     late k 4 shl + @ pr!
                     late k 4 shl + 8 + @ i!
                     while pr i > do dm pr 3 shl + @ pr! end
                     pr i != changed!
-                    k 1 + k!
+                    1 k+!
                 end
             end
         end
         0 i!
         while i n u< do
             idom order i 3 shl + @ 3 shl + order dm i 3 shl + @ 3 shl + @ !
-            i 1 + i!
+            1 i+!
         end
         stack c-free
     end
@@ -7262,21 +7263,21 @@ end
 #ir_reads_memory [* | k:int] -> [* | r:flag]
 word ir_reads_memory
     let k in
-        k 17 == if 1 else k 18 == end if 1 else k 27 == end if 1 else k 31 == end ret
+        k 17 == or-if k 18 == end or-if k 27 == end or-if k 31 == end ret
     end
 end
 
 #ir_writes_memory [* | k:int] -> [* | r:flag]
 word ir_writes_memory
     let k in
-        k 19 == if 1 else k 20 == end if 1 else k 30 == end if 1 else k 36 == end if 1 else k 34 == end if 1 else k 28 == end if 1 else k 29 == end if 1 else k 33 == end if 1 else k 32 == end if 1 else k 41 == end ret
+        k 19 == or-if k 20 == end or-if k 30 == end or-if k 36 == end or-if k 34 == end or-if k 28 == end or-if k 29 == end or-if k 33 == end or-if k 32 == end or-if k 41 == end ret
     end
 end
 
 #ir_resolve [*, repl:ptr | v:int] -> [* | r:int]
 word ir_resolve
     let repl v in
-        while v 0 >= if repl v 3 shl + @ 0 >= else 0 end do
+        while v 0 >= and-if repl v 3 shl + @ 0 >= end do
             repl v 3 shl + @ v!
         end
         v ret
@@ -7292,16 +7293,16 @@ word ir_pass_off
             g_ir_off_read 1 !
         end
         g_ir_off @ off!
-        off not if 1 else off u8@ sx8 not end if
+        off not or-if off u8@ sx8 not end if
             0 ret
         end
         name c-strlen n!
         off at!
         while at name c-strstr dup at! 0 != do
-            at off == if 1 else at -1 + u8@ sx8 44 == end if at n + u8@ sx8 0 == if 1 else at n + u8@ sx8 44 == end else 0 end if
+            at off == or-if at -1 + u8@ sx8 44 == end and-if at n + u8@ sx8 0 == or-if at n + u8@ sx8 44 == end end if
                 1 ret
             end
-            at n + at!
+            n at+!
         end
         0 ret
     end
@@ -7322,26 +7323,26 @@ word ir_addr_base
     let b:IrBuilder repl a off n x:IrValue p q in 0 let k in
         off 0 !
         0 n!
-        while n 8 < if a 0 >= else 0 end do
+        while n 8 < and-if a 0 >= end do
             b.values.data@ a IrValue.[] x!
             0 k!
-            x.kind@ 3 != if x.kind@ 4 != else 0 end if
+            x.kind@ 3 != and-if x.kind@ 4 != end if
                 break
             end
             repl x.a@ ir_resolve p!
             repl x.b@ ir_resolve q!
-            b q &k ir_is_const if k -1099511627776 > else 0 end if k 1099511627776 < else 0 end if
+            b q &k ir_is_const and-if k -1099511627776 > end and-if k 1099511627776 < end if
                 off dup @ x.kind@ 3 == if k else k neg end + !
                 p a!
             else
-                x.kind@ 3 == if b p &k ir_is_const 0 != else 0 end if k -1099511627776 > else 0 end if k 1099511627776 < else 0 end if
+                x.kind@ 3 == and-if b p &k ir_is_const 0 != end and-if k -1099511627776 > end and-if k 1099511627776 < end if
                     off dup @ k + !
                     q a!
                 else
                     break
                 end
             end
-            n 1 + n!
+            1 n+!
         end
         a ret
     end end
@@ -7414,7 +7415,7 @@ word ir_gvn_pop
     let len mark j in
         len @ j!
         while j mark > do
-            j 2 - j!
+            -2 j+!
             g_ir_gvn_heads @ g_ir_gvn_links @ j 1 + 3 shl + @ 3 shl + g_ir_gvn_links @ j 3 shl + @ !
         end
         len mark !
@@ -7447,44 +7448,44 @@ word ir_gvn_keep_loads
     0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder repl store:IrValue old epoch table len cap sb ssz n j ej:IrKey lsz sv:IrValue p q pv:IrValue qv:IrValue fr:IrGvnKeepLoadsFrame in 0 0 let so lo in
         cstk @ fr! cstk fr IrGvnKeepLoadsFrame.size + !
-        store.c@ 0 >= if 1 else len @ 8192 u> end if 1 else "ir_gvn_keep_loads" drop ir_pass_off 0 != end if
+        store.c@ 0 >= or-if len @ 8192 u> end or-if "ir_gvn_keep_loads" drop ir_pass_off 0 != end if
             cstk fr ! ret
         end
         0 so!
         b repl store.a@ &so ir_addr_base sb!
-        so store.disp@ + so!
+        store.disp@ so+!
         store ir_mem_size ssz!
         len @ n!
         0 j!
         while j 1 + n u< do
             table @ j IrKey.[] ej!
-            ej.epoch@ old != if 1 elif ej.kind@ 17 != if ej.kind@ 18 != else 0 end if 1 else ej.c@ 0 >= end if
-                j 2 + j! continue
+            ej.epoch@ old != if 1 elif ej.kind@ 17 != if ej.kind@ 18 != else 0 end or-if ej.c@ 0 >= end if
+                2 j+! continue
             end
             fr.e.addr ej IrKey.size memmove
             0 lo!
             b repl fr.e.a@ &lo ir_addr_base sb != if
-                j 2 + j! continue
+                2 j+! continue
             end
-            lo fr.e.disp@ + lo!
+            fr.e.disp@ lo+!
             fr.e.kind@ 17 == if 8 else 1 fr.e.k@ 1 shr shl end lsz!
-            so ssz + lo <= if 1 else lo lsz + so <= end not if
-                j 2 + j! continue
+            so ssz + lo <= or-if lo lsz + so <= end not if
+                2 j+! continue
             end
             fr.value.addr table @ j 1 + IrKey.[] IrKey.size memmove
             b.values.data@ fr.value.a@ IrValue.[] sv!
-            sv.kind@ 3 == if 1 else sv.kind@ 4 == end if 1 else sv.kind@ 6 == end if 1 else sv.kind@ 7 == end if 1 else sv.kind@ 8 == end if
+            sv.kind@ 3 == or-if sv.kind@ 4 == end or-if sv.kind@ 6 == end or-if sv.kind@ 7 == end or-if sv.kind@ 8 == end if
                 repl sv.a@ ir_resolve p!
                 repl sv.b@ ir_resolve q!
                 p 0 >= if b.values.data@ p IrValue.[] else 0 end pv!
                 q 0 >= if b.values.data@ q IrValue.[] else 0 end qv!
-                pv if pv.kind@ fr.e.kind@ == else 0 end if repl pv.a@ ir_resolve fr.e.a@ == else 0 end if 1 else qv if qv.kind@ fr.e.kind@ == else 0 end if repl qv.a@ ir_resolve fr.e.a@ == else 0 end end if
-                    j 2 + j! continue
+                pv and-if pv.kind@ fr.e.kind@ == end and-if repl pv.a@ ir_resolve fr.e.a@ == end or-if qv and-if qv.kind@ fr.e.kind@ == end and-if repl qv.a@ ir_resolve fr.e.a@ == end end if
+                    2 j+! continue
                 end
             end
             epoch fr.e.epoch!
             table len cap fr.e.addr fr.value.addr ir_gvn_push
-            j 2 + j!
+            2 j+!
         end
         cstk fr !
     end end
@@ -7523,12 +7524,12 @@ word ir_gvn_block
             0 x!
             while x v.nargs@ < do
                 x repl x v.args@[] ir_resolve v.args![]
-                x 1 + x!
+                1 x+!
             end
-            v ir_pure_call? not if v.kind@ ir_writes_memory else 0 end if
+            v ir_pure_call? not and-if v.kind@ ir_writes_memory end if
                 epoch old!
                 next_epoch dup @ swap over 1 + ! epoch!
-                v.kind@ 19 == if 1 else v.kind@ 20 == end if
+                v.kind@ 19 == or-if v.kind@ 20 == end if
                     b repl v old epoch table len cap ir_gvn_keep_loads
                     b.values.data@ id IrValue.[] v!
                 end
@@ -7545,7 +7546,7 @@ word ir_gvn_block
                     v.b@ fr.value.a!
                     table len cap fr.key.addr fr.value.addr ir_gvn_push
                 end
-                i 1 + i! continue
+                1 i+! continue
             end
             # (a pure word's call: the value of its word and arguments; its
             # results, of the call and their index)
@@ -7553,12 +7554,12 @@ word ir_gvn_block
             v.kind@ 37 == if b.values.data@ v.disp@ IrValue.[] ir_pure_call? else v ir_pure_call? end
             dup if drop "ir_gvn_pure" drop ir_pass_off not end
             not if
-                v.kind@ ir_pure not if v.kind@ ir_reads_memory not else 0 end if
-                    i 1 + i! continue
+                v.kind@ ir_pure not and-if v.kind@ ir_reads_memory not end if
+                    1 i+! continue
                 end
             end
-            v.kind@ 16 == if 1 else v.kind@ 35 == end if
-                i 1 + i! continue
+            v.kind@ 16 == or-if v.kind@ 35 == end if
+                1 i+! continue
             end
             fr.key_2.addr 0 IrKey.size c-memset drop
             v.kind@ fr.key_2.kind!
@@ -7573,18 +7574,18 @@ word ir_gvn_block
             0 x_2!
             while x_2 v.nargs@ < do
                 x_2 x_2 v.args@[] fr.key_2.args![]
-                x_2 1 + x_2!
+                1 x_2+!
             end
             v.kind@ ir_reads_memory if
                 epoch fr.key_2.epoch!
             end
-            v.kind@ 3 == if 1 else v.kind@ 5 == end if 1 else v.kind@ 6 == end if 1 else v.kind@ 7 == end if 1 else v.kind@ 8 == end if 1 else v.kind@ 22 == end if 1 else v.kind@ 23 == end if 1 else v.kind@ 24 == end if 1 else v.kind@ 25 == end commutative!
-            commutative if fr.key_2.a@ fr.key_2.b@ > else 0 end if
+            v.kind@ 3 == or-if v.kind@ 5 == end or-if v.kind@ 6 == end or-if v.kind@ 7 == end or-if v.kind@ 8 == end or-if v.kind@ 22 == end or-if v.kind@ 23 == end or-if v.kind@ 24 == end or-if v.kind@ 25 == end commutative!
+            commutative and-if fr.key_2.a@ fr.key_2.b@ > end if
                 fr.key_2.a@ x_3!
                 fr.key_2.b@ fr.key_2.a!
                 x_3 fr.key_2.b!
             end
-            v.kind@ 16 == if 1 else v.kind@ 35 == end if fr.key_2.a@ fr.key_2.b@ > else 0 end if
+            v.kind@ 16 == or-if v.kind@ 35 == end and-if fr.key_2.a@ fr.key_2.b@ > end if
                 fr.key_2.a@ x_4!
                 fr.key_2.b@ fr.key_2.a!
                 x_4 fr.key_2.b!
@@ -7595,12 +7596,12 @@ word ir_gvn_block
                 14 fr.key_2.kind!
                 table fr.key_2.addr ir_gvn_find found!
                 15 fr.key_2.kind!
-                found 0 < if g_ir_gvn_mod_div @ 0 != else 0 end if g_ir_gvn_mod_div @ id + u8@ sx8 0 != else 0 end if
+                found 0 < and-if g_ir_gvn_mod_div @ 0 != end and-if g_ir_gvn_mod_div @ id + u8@ sx8 0 != end if
                     b 14 v.a@ v.b@ 0 ir_value q!
                     b.values.data@ q IrValue.[] blk IrValue.block!
                     t.insns.addr -1 vec-push
                     t.insns.data@ i 1 + 3 shl + t.insns.data@ i 3 shl + t.insns.len@ 1 - i - 8 * c-memmove drop
-                    t.insns.data@ i i 1 + i! 3 shl + q !
+                    t.insns.data@ i 1 i+! 3 shl + q !
                     b.values.data@ id IrValue.[] v!
                     fr.dkey.addr fr.key_2.addr IrKey.size memmove
                     14 fr.dkey.kind!
@@ -7616,13 +7617,13 @@ word ir_gvn_block
                     b.values.data@ m IrValue.[] blk IrValue.block!
                     t.insns.addr -1 vec-push
                     t.insns.data@ i 1 + 3 shl + t.insns.data@ i 3 shl + t.insns.len@ 1 - i - 8 * c-memmove drop
-                    t.insns.data@ i i 1 + i! 3 shl + m !
+                    t.insns.data@ i 1 i+! 3 shl + m !
                     b.values.data@ id IrValue.[] v!
                     4 v.kind!
                     x_5 v.a!
                     m v.b!
                     0 v.k!
-                    i 1 + i! continue
+                    1 i+! continue
                 end
             end
             table fr.key_2.addr ir_gvn_find found!
@@ -7633,42 +7634,42 @@ word ir_gvn_block
                 0 v.k!
                 -1 dup v.c! dup v.b! v.a!
                 0 v.nargs!
-                i 1 + i! continue
+                1 i+! continue
             end
             fr.value_2.addr 0 IrKey.size c-memset drop
             id fr.value_2.a!
             table len cap fr.key_2.addr fr.value_2.addr ir_gvn_push
-            i 1 + i!
+            1 i+!
         end
         t.term@ 2 == if
             repl t.cond@ ir_resolve t.cond!
         end
-        t.term@ 1 == if 1 else t.term@ 2 == end if
+        t.term@ 1 == or-if t.term@ 2 == end if
             0 i_2!
             while i_2 t.then_e.args.len@ u< do
                 t.then_e.args.data@ i_2 3 shl + repl t.then_e.args.data@ i_2 3 shl + @ ir_resolve !
-                i_2 1 + i_2!
+                1 i_2+!
             end
         end
         t.term@ 2 == if
             0 i_3!
             while i_3 t.else_e.args.len@ u< do
                 t.else_e.args.data@ i_3 3 shl + repl t.else_e.args.data@ i_3 3 shl + @ ir_resolve !
-                i_3 1 + i_3!
+                1 i_3+!
             end
         end
         t.term@ 3 == if
             0 i_4!
             while i_4 t.ret_vals.len@ u< do
                 t.ret_vals.data@ i_4 3 shl + repl t.ret_vals.data@ i_4 3 shl + @ ir_resolve !
-                i_4 1 + i_4!
+                1 i_4+!
             end
         end
         epoch_end blk 3 shl + epoch !
         0 i_5!
         while i_5 children blk IntVec.[] IntVec.len@ u< do
             b d children children blk IntVec.[] IntVec.data@ i_5 3 shl + @ repl table len cap epoch_end next_epoch ir_gvn_block
-            i_5 1 + i_5!
+            1 i_5+!
         end
         len mark ir_gvn_pop
         cstk fr !
@@ -7691,35 +7692,35 @@ word ir_apply_repl
                 0 x!
                 while x v.nargs@ < do
                     x repl x v.args@[] ir_resolve v.args![]
-                    x 1 + x!
+                    1 x+!
                 end
-                i 1 + i!
+                1 i+!
             end
             t.term@ 2 == if
                 repl t.cond@ ir_resolve t.cond!
             end
-            t.term@ 1 == if 1 else t.term@ 2 == end if
+            t.term@ 1 == or-if t.term@ 2 == end if
                 0 i_2!
                 while i_2 t.then_e.args.len@ u< do
                     t.then_e.args.data@ i_2 3 shl + repl t.then_e.args.data@ i_2 3 shl + @ ir_resolve !
-                    i_2 1 + i_2!
+                    1 i_2+!
                 end
             end
             t.term@ 2 == if
                 0 i_3!
                 while i_3 t.else_e.args.len@ u< do
                     t.else_e.args.data@ i_3 3 shl + repl t.else_e.args.data@ i_3 3 shl + @ ir_resolve !
-                    i_3 1 + i_3!
+                    1 i_3+!
                 end
             end
             t.term@ 3 == if
                 0 i_4!
                 while i_4 t.ret_vals.len@ u< do
                     t.ret_vals.data@ i_4 3 shl + repl t.ret_vals.data@ i_4 3 shl + @ ir_resolve !
-                    i_4 1 + i_4!
+                    1 i_4+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
     end
 end
@@ -7733,7 +7734,7 @@ word ir_simplify_params
         0 i!
         while i b.values.len@ u< do
             repl i 3 shl + -1 !
-            i 1 + i!
+            1 i+!
         end
         b.nblocks@ 1 + 24 ir_calloc edges!
         0 round!
@@ -7742,26 +7743,26 @@ word ir_simplify_params
             0 i_2!
             while i_2 b.nblocks@ u< do
                 edges i_2 IntVec.[] 0 IntVec.len!
-                i_2 1 + i_2!
+                1 i_2+!
             end
             0 pj!
             while pj b.order.len@ u< do
                 b.order.data@ pj 3 shl + @ bi!
                 b.blocks@ bi IrBlock.[] pb!
-                pb.term@ 1 == if 1 else pb.term@ 2 == end if
+                pb.term@ 1 == or-if pb.term@ 2 == end if
                     edges pb.then_e.target@ IntVec.[] bi 2 * vec-push
                 end
                 pb.term@ 2 == if
                     edges pb.else_e.target@ IntVec.[] bi 2 * 1 + vec-push
                 end
-                pj 1 + pj!
+                1 pj+!
             end
             b.order.data@ @ entry!
             0 oi!
             while oi b.order.len@ u< do
                 b.order.data@ oi 3 shl + @ bi_2!
                 bi_2 entry == if
-                    oi 1 + oi! continue
+                    1 oi+! continue
                 end
                 b.blocks@ bi_2 IrBlock.[] t!
                 edges bi_2 IntVec.[] in_!
@@ -7771,12 +7772,12 @@ word ir_simplify_params
                     t.params.data@ i_3 3 shl + @ p!
                     -2 same!
                     0 e!
-                    while e in_.len@ u< if same -3 != else 0 end do
+                    while e in_.len@ u< and-if same -3 != end do
                         b.blocks@ in_.data@ e 3 shl + @ 2 / IrBlock.[] pb_2!
                         in_.data@ e 3 shl + @ 2 % if pb_2.else_e.addr else pb_2.then_e.addr end edge!
                         repl edge.args.data@ i_3 3 shl + @ ir_resolve a!
                         a p == if
-                            e 1 + e! continue
+                            1 e+! continue
                         end
                         same -2 == if
                             a same!
@@ -7785,17 +7786,17 @@ word ir_simplify_params
                                 -3 same!
                             end
                         end
-                        e 1 + e!
+                        1 e+!
                     end
                     same 0 < if
-                        i_3 1 + i_3! continue
+                        1 i_3+! continue
                     end
                     repl p 3 shl + same !
-                    gone 1 + gone!
-                    i_3 1 + i_3!
+                    1 gone+!
+                    1 i_3+!
                 end
                 gone not if
-                    oi 1 + oi! continue
+                    1 oi+! continue
                 end
                 0 e_2!
                 while e_2 in_.len@ u< do
@@ -7805,12 +7806,12 @@ word ir_simplify_params
                     0 i_4!
                     while i_4 t.params.len@ u< do
                         repl t.params.data@ i_4 3 shl + @ 3 shl + @ 0 < if
-                            edge_2.args.data@ k k 1 + k! 3 shl + edge_2.args.data@ i_4 3 shl + @ !
+                            edge_2.args.data@ k 1 k+! 3 shl + edge_2.args.data@ i_4 3 shl + @ !
                         end
-                        i_4 1 + i_4!
+                        1 i_4+!
                     end
                     k edge_2.args.len!
-                    e_2 1 + e_2!
+                    1 e_2+!
                 end
                 0 k_2!
                 0 i_5!
@@ -7819,27 +7820,27 @@ word ir_simplify_params
                     repl p_2 3 shl + @ 0 >= if
                         b.values.data@ p_2 IrValue.[] 0 IrValue.kind!
                         b.values.data@ p_2 IrValue.[] 0 IrValue.k!
-                        i_5 1 + i_5! continue
+                        1 i_5+! continue
                     end
                     b.values.data@ p_2 IrValue.[] k_2 IrValue.k!
-                    t.params.data@ k_2 k_2 1 + k_2! 3 shl + p_2 !
-                    i_5 1 + i_5!
+                    t.params.data@ k_2 1 k_2+! 3 shl + p_2 !
+                    1 i_5+!
                 end
                 k_2 t.params.len!
                 1 changed!
                 b ir_changed
-                oi 1 + oi!
+                1 oi+!
             end
             changed not if
                 break
             end
-            round 1 + round!
+            1 round+!
         end
         round if b repl ir_apply_repl end
         0 i_6!
         while i_6 b.nblocks@ u< do
             edges i_6 IntVec.[] vec-free
-            i_6 1 + i_6!
+            1 i_6+!
         end
         edges c-free
         repl c-free
@@ -7861,7 +7862,7 @@ word ir_canon_consts
         0 i!
         while i cap u< do
             ids i 3 shl + -1 !
-            i 1 + i!
+            1 i+!
         end
         0 oi!
         while oi b.order.len@ u< do
@@ -7870,13 +7871,13 @@ word ir_canon_consts
             while i_2 t.insns.len@ u< do
                 b.values.data@ t.insns.data@ i_2 3 shl + @ IrValue.[] v!
                 v.kind@ 0 == if
-                    i_2 1 + i_2! continue
+                    1 i_2+! continue
                 end
                 v.a@ x_!
-                x_ 0 >= if b.values.data@ x_ IrValue.[] IrValue.kind@ 0 == else 0 end if
+                x_ 0 >= and-if b.values.data@ x_ IrValue.[] IrValue.kind@ 0 == end if
                     b.values.data@ x_ IrValue.[] IrValue.k@ k_!
                     k_ -7046029254386353131 * cap 1 - band h_!
-                    while ids h_ 3 shl + @ 0 >= if keys h_ 3 shl + @ k_ != else 0 end do
+                    while ids h_ 3 shl + @ 0 >= and-if keys h_ 3 shl + @ k_ != end do
                         h_ 1 + cap 1 - band h_!
                     end
                     ids h_ 3 shl + @ 0 < if
@@ -7886,10 +7887,10 @@ word ir_canon_consts
                     ids h_ 3 shl + @ v.a!
                 end
                 v.b@ x__2!
-                x__2 0 >= if b.values.data@ x__2 IrValue.[] IrValue.kind@ 0 == else 0 end if
+                x__2 0 >= and-if b.values.data@ x__2 IrValue.[] IrValue.kind@ 0 == end if
                     b.values.data@ x__2 IrValue.[] IrValue.k@ k__2!
                     k__2 -7046029254386353131 * cap 1 - band h__2!
-                    while ids h__2 3 shl + @ 0 >= if keys h__2 3 shl + @ k__2 != else 0 end do
+                    while ids h__2 3 shl + @ 0 >= and-if keys h__2 3 shl + @ k__2 != end do
                         h__2 1 + cap 1 - band h__2!
                     end
                     ids h__2 3 shl + @ 0 < if
@@ -7899,10 +7900,10 @@ word ir_canon_consts
                     ids h__2 3 shl + @ v.b!
                 end
                 v.c@ x__3!
-                x__3 0 >= if b.values.data@ x__3 IrValue.[] IrValue.kind@ 0 == else 0 end if
+                x__3 0 >= and-if b.values.data@ x__3 IrValue.[] IrValue.kind@ 0 == end if
                     b.values.data@ x__3 IrValue.[] IrValue.k@ k__3!
                     k__3 -7046029254386353131 * cap 1 - band h__3!
-                    while ids h__3 3 shl + @ 0 >= if keys h__3 3 shl + @ k__3 != else 0 end do
+                    while ids h__3 3 shl + @ 0 >= and-if keys h__3 3 shl + @ k__3 != end do
                         h__3 1 + cap 1 - band h__3!
                     end
                     ids h__3 3 shl + @ 0 < if
@@ -7914,10 +7915,10 @@ word ir_canon_consts
                 0 x!
                 while x v.nargs@ < do
                     x v.args@[] x__4!
-                    x__4 0 >= if b.values.data@ x__4 IrValue.[] IrValue.kind@ 0 == else 0 end if
+                    x__4 0 >= and-if b.values.data@ x__4 IrValue.[] IrValue.kind@ 0 == end if
                         b.values.data@ x__4 IrValue.[] IrValue.k@ k__4!
                         k__4 -7046029254386353131 * cap 1 - band h__4!
-                        while ids h__4 3 shl + @ 0 >= if keys h__4 3 shl + @ k__4 != else 0 end do
+                        while ids h__4 3 shl + @ 0 >= and-if keys h__4 3 shl + @ k__4 != end do
                             h__4 1 + cap 1 - band h__4!
                         end
                         ids h__4 3 shl + @ 0 < if
@@ -7926,16 +7927,16 @@ word ir_canon_consts
                         end
                         x ids h__4 3 shl + @ v.args![]
                     end
-                    x 1 + x!
+                    1 x+!
                 end
-                i_2 1 + i_2!
+                1 i_2+!
             end
             t.term@ 2 == if
                 t.cond@ x__5!
-                x__5 0 >= if b.values.data@ x__5 IrValue.[] IrValue.kind@ 0 == else 0 end if
+                x__5 0 >= and-if b.values.data@ x__5 IrValue.[] IrValue.kind@ 0 == end if
                     b.values.data@ x__5 IrValue.[] IrValue.k@ k__5!
                     k__5 -7046029254386353131 * cap 1 - band h__5!
-                    while ids h__5 3 shl + @ 0 >= if keys h__5 3 shl + @ k__5 != else 0 end do
+                    while ids h__5 3 shl + @ 0 >= and-if keys h__5 3 shl + @ k__5 != end do
                         h__5 1 + cap 1 - band h__5!
                     end
                     ids h__5 3 shl + @ 0 < if
@@ -7945,14 +7946,14 @@ word ir_canon_consts
                     ids h__5 3 shl + @ t.cond!
                 end
             end
-            t.term@ 1 == if 1 else t.term@ 2 == end if
+            t.term@ 1 == or-if t.term@ 2 == end if
                 0 i_3!
                 while i_3 t.then_e.args.len@ u< do
                     t.then_e.args.data@ i_3 3 shl + @ x__6!
-                    x__6 0 >= if b.values.data@ x__6 IrValue.[] IrValue.kind@ 0 == else 0 end if
+                    x__6 0 >= and-if b.values.data@ x__6 IrValue.[] IrValue.kind@ 0 == end if
                         b.values.data@ x__6 IrValue.[] IrValue.k@ k__6!
                         k__6 -7046029254386353131 * cap 1 - band h__6!
-                        while ids h__6 3 shl + @ 0 >= if keys h__6 3 shl + @ k__6 != else 0 end do
+                        while ids h__6 3 shl + @ 0 >= and-if keys h__6 3 shl + @ k__6 != end do
                             h__6 1 + cap 1 - band h__6!
                         end
                         ids h__6 3 shl + @ 0 < if
@@ -7961,17 +7962,17 @@ word ir_canon_consts
                         end
                         t.then_e.args.data@ i_3 3 shl + ids h__6 3 shl + @ !
                     end
-                    i_3 1 + i_3!
+                    1 i_3+!
                 end
             end
             t.term@ 2 == if
                 0 i_4!
                 while i_4 t.else_e.args.len@ u< do
                     t.else_e.args.data@ i_4 3 shl + @ x__7!
-                    x__7 0 >= if b.values.data@ x__7 IrValue.[] IrValue.kind@ 0 == else 0 end if
+                    x__7 0 >= and-if b.values.data@ x__7 IrValue.[] IrValue.kind@ 0 == end if
                         b.values.data@ x__7 IrValue.[] IrValue.k@ k__7!
                         k__7 -7046029254386353131 * cap 1 - band h__7!
-                        while ids h__7 3 shl + @ 0 >= if keys h__7 3 shl + @ k__7 != else 0 end do
+                        while ids h__7 3 shl + @ 0 >= and-if keys h__7 3 shl + @ k__7 != end do
                             h__7 1 + cap 1 - band h__7!
                         end
                         ids h__7 3 shl + @ 0 < if
@@ -7980,17 +7981,17 @@ word ir_canon_consts
                         end
                         t.else_e.args.data@ i_4 3 shl + ids h__7 3 shl + @ !
                     end
-                    i_4 1 + i_4!
+                    1 i_4+!
                 end
             end
             t.term@ 3 == if
                 0 i_5!
                 while i_5 t.ret_vals.len@ u< do
                     t.ret_vals.data@ i_5 3 shl + @ x__8!
-                    x__8 0 >= if b.values.data@ x__8 IrValue.[] IrValue.kind@ 0 == else 0 end if
+                    x__8 0 >= and-if b.values.data@ x__8 IrValue.[] IrValue.kind@ 0 == end if
                         b.values.data@ x__8 IrValue.[] IrValue.k@ k__8!
                         k__8 -7046029254386353131 * cap 1 - band h__8!
-                        while ids h__8 3 shl + @ 0 >= if keys h__8 3 shl + @ k__8 != else 0 end do
+                        while ids h__8 3 shl + @ 0 >= and-if keys h__8 3 shl + @ k__8 != end do
                             h__8 1 + cap 1 - band h__8!
                         end
                         ids h__8 3 shl + @ 0 < if
@@ -7999,10 +8000,10 @@ word ir_canon_consts
                         end
                         t.ret_vals.data@ i_5 3 shl + ids h__8 3 shl + @ !
                     end
-                    i_5 1 + i_5!
+                    1 i_5+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         keys c-free
         ids c-free
@@ -8026,38 +8027,38 @@ word ir_gvn
         1 i!
         while i fr.d.order.len@ u< do
             children fr.d.idom@ fr.d.order.data@ i 3 shl + @ 3 shl + @ IntVec.[] fr.d.order.data@ i 3 shl + @ vec-push
-            i 1 + i!
+            1 i+!
         end
         b.values.len@ room!
         0 i_2!
         while i_2 b.values.len@ u< do
-            room 2 b.values.data@ i_2 IrValue.[] IrValue.kind@ 15 == * + room!
-            i_2 1 + i_2!
+            2 b.values.data@ i_2 IrValue.[] IrValue.kind@ 15 == * room+!
+            1 i_2+!
         end
         b.values.len@ 1 + 1 ir_calloc mod_div!
         0 i_3!
         while i_3 b.values.len@ u< do
             b.values.data@ i_3 IrValue.[] m!
             0 k!
-            m.kind@ 15 != if 1 else b m.b@ &k ir_is_const not end if 1 else k 3 < end if 1 else k 2147483647 > end if 1 else k k 1 - band not end if
-                i_3 1 + i_3! continue
+            m.kind@ 15 != or-if b m.b@ &k ir_is_const not end or-if k 3 < end or-if k 2147483647 > end or-if k k 1 - band not end if
+                1 i_3+! continue
             end
             0 j!
-            while j b.values.len@ u< if mod_div i_3 + u8@ sx8 not else 0 end do
+            while j b.values.len@ u< and-if mod_div i_3 + u8@ sx8 not end do
                 b.values.data@ j IrValue.[] q!
-                q.kind@ 14 == if q.a@ m.a@ == else 0 end if q.b@ m.b@ == else 0 end if
+                q.kind@ 14 == and-if q.a@ m.a@ == end and-if q.b@ m.b@ == end if
                     mod_div i_3 + 1 u8!
                 end
-                j 1 + j!
+                1 j+!
             end
-            i_3 1 + i_3!
+            1 i_3+!
         end
         g_ir_gvn_mod_div mod_div !
         room 1 + 8 ir_calloc repl!
         0 i_4!
         while i_4 room u< do
             repl i_4 3 shl + -1 !
-            i_4 1 + i_4!
+            1 i_4+!
         end
         b.nblocks@ 1 + 8 ir_calloc epoch_end!
         1 next_epoch!
@@ -8088,35 +8089,35 @@ word ir_gvn
                 0 x!
                 while x v.nargs@ < do
                     x repl x v.args@[] ir_resolve v.args![]
-                    x 1 + x!
+                    1 x+!
                 end
-                i_5 1 + i_5!
+                1 i_5+!
             end
             t.term@ 2 == if
                 repl t.cond@ ir_resolve t.cond!
             end
-            t.term@ 1 == if 1 else t.term@ 2 == end if
+            t.term@ 1 == or-if t.term@ 2 == end if
                 0 i_6!
                 while i_6 t.then_e.args.len@ u< do
                     t.then_e.args.data@ i_6 3 shl + repl t.then_e.args.data@ i_6 3 shl + @ ir_resolve !
-                    i_6 1 + i_6!
+                    1 i_6+!
                 end
             end
             t.term@ 2 == if
                 0 i_7!
                 while i_7 t.else_e.args.len@ u< do
                     t.else_e.args.data@ i_7 3 shl + repl t.else_e.args.data@ i_7 3 shl + @ ir_resolve !
-                    i_7 1 + i_7!
+                    1 i_7+!
                 end
             end
             t.term@ 3 == if
                 0 i_8!
                 while i_8 t.ret_vals.len@ u< do
                     t.ret_vals.data@ i_8 3 shl + repl t.ret_vals.data@ i_8 3 shl + @ ir_resolve !
-                    i_8 1 + i_8!
+                    1 i_8+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         table_ c-free
         epoch_end c-free
@@ -8126,7 +8127,7 @@ word ir_gvn
         0 i_9!
         while i_9 b.nblocks@ u< do
             children i_9 IntVec.[] vec-free
-            i_9 1 + i_9!
+            1 i_9+!
         end
         children c-free
         b fr.d.addr ir_dom_free
@@ -8143,7 +8144,7 @@ word ir_range_decides
             -1 ret
         end
         ir_cond_order k 3 shl + @ 2 == if
-            lo 0 < if hi 0 >= else 0 end if
+            lo 0 < and-if hi 0 >= end if
                 -1 ret
             end
             lo ul!
@@ -8181,10 +8182,10 @@ word ir_range_decides
         end end end end end
         sw_2!
         sw_2 0 == if
-            lo c == if hi c == else 0 end if 1 else c lo < if 1 else c hi > end if 0 else -1 end end ret
+            lo c == and-if hi c == end if 1 elif c lo < or-if c hi > end if 0 else -1 end ret
         end
         sw_2 1 == if
-            lo c == if hi c == else 0 end if 0 else c lo < if 1 else c hi > end if 1 else -1 end end ret
+            lo c == and-if hi c == end if 0 elif c lo < or-if c hi > end if 1 else -1 end ret
         end
         sw_2 2 == if
             hi c < if 1 elif lo c >= if 0 else -1 end ret
@@ -8320,17 +8321,17 @@ word ir_decide
                 -1 b1!
                 1 b1const!
             end
-            a1 bv == if b1 a == else 0 end if b1 0 >= else 0 end if
+            a1 bv == and-if b1 a == end and-if b1 0 >= end if
                 ir_mirror k1 3 shl + @ k1!
                 a a1!
                 bv b1!
             end
-            a1 a == if b1 bv == if 1 else b1const if xconst 0 != else 0 end if c1 c2 == else 0 end end else 0 end if
+            a1 a == and-if b1 bv == or-if b1const and-if xconst 0 != end and-if c1 c2 == end end end if
                 ir_cond_set k1 3 shl + @ r!
                 ir_cond_set k 3 shl + @ q!
                 ir_cond_order k1 3 shl + @ dr!
                 ir_cond_order k 3 shl + @ dq!
-                dr dq == if 1 else dr 0 == end if 1 else dq 0 == end if
+                dr dq == or-if dr 0 == end or-if dq 0 == end if
                     r q band r == if
                         1 ret
                     end
@@ -8341,7 +8342,7 @@ word ir_decide
             end
             0 flo!
             0 fhi!
-            xconst if a1 a == else 0 end if b1const 0 != else 0 end if k1 c1 &flo &fhi ir_cond_range 0 != else 0 end if
+            xconst and-if a1 a == end and-if b1const 0 != end and-if k1 c1 &flo &fhi ir_cond_range 0 != end if
                 flo lo > if
                     flo lo!
                 end
@@ -8353,7 +8354,7 @@ word ir_decide
                     r_2 ret
                 end
             end
-            i 2 + i!
+            2 i+!
         end
         -1 ret
     end end
@@ -8364,30 +8365,30 @@ word ir_edge_nonzero
     0 0 0 0 0 0
     let b:IrBuilder d:IrDom q:IrBlock which arg outcome cond c:IrValue kk ca cb in 0 0 let k z in
         0 k!
-        d.repl@ if arg 0 >= else 0 end if d.repl@ arg ir_resolve else arg end arg!
+        d.repl@ and-if arg 0 >= end if d.repl@ arg ir_resolve else arg end arg!
         b arg &k ir_is_const if
             k 0 != ret
         end
-        q.term@ 2 != if 1 else q.cond@ 0 < end if 1 else q.then_e.target@ q.else_e.target@ == end if
+        q.term@ 2 != or-if q.cond@ 0 < end or-if q.then_e.target@ q.else_e.target@ == end if
             0 ret
         end
         which 0 == outcome!
-        d.repl@ if q.cond@ 0 >= else 0 end if d.repl@ q.cond@ ir_resolve else q.cond@ end cond!
+        d.repl@ and-if q.cond@ 0 >= end if d.repl@ q.cond@ ir_resolve else q.cond@ end cond!
         cond arg == if
             outcome ret
         end
         b.values.data@ cond IrValue.[] c!
         c.kind@ 6 == if
-            outcome if d.repl@ if c.a@ 0 >= else 0 end if d.repl@ c.a@ ir_resolve else c.a@ end arg == if 1 else d.repl@ if c.b@ 0 >= else 0 end if d.repl@ c.b@ ir_resolve else c.b@ end arg == end else 0 end ret
+            outcome and-if d.repl@ and-if c.a@ 0 >= end if d.repl@ c.a@ ir_resolve else c.a@ end arg == or-if d.repl@ and-if c.b@ 0 >= end if d.repl@ c.b@ ir_resolve else c.b@ end arg == end end ret
         end
         c.kind@ 16 != if
             0 ret
         end
         outcome if c.k@ sx32 else ir_invert c.k@ 3 shl + @ end kk!
         0 z!
-        d.repl@ if c.a@ 0 >= else 0 end if d.repl@ c.a@ ir_resolve else c.a@ end ca!
-        d.repl@ if c.b@ 0 >= else 0 end if d.repl@ c.b@ ir_resolve else c.b@ end cb!
-        ca arg == if b cb &z ir_is_const 0 != else 0 end if z 0 == else 0 end if 1 else cb arg == if b ca &z ir_is_const 0 != else 0 end if z 0 == else 0 end end if
+        d.repl@ and-if c.a@ 0 >= end if d.repl@ c.a@ ir_resolve else c.a@ end ca!
+        d.repl@ and-if c.b@ 0 >= end if d.repl@ c.b@ ir_resolve else c.b@ end cb!
+        ca arg == and-if b cb &z ir_is_const 0 != end and-if z 0 == end or-if cb arg == and-if b ca &z ir_is_const 0 != end and-if z 0 == end end if
             ir_cond_set kk 3 shl + @ 2 band not ret
         end
         0 ret
@@ -8399,36 +8400,36 @@ word ir_param_nonzero
     0 0 0 0 0 0 0 0
     let b:IrBuilder d:IrDom y idx p memo ok i qi q:IrBlock e edge:IrEdge in
         b.blocks@ y IrBlock.[] IrBlock.params.data@ idx 3 shl + @ p!
-        d.pnz@ not if p d.npnz@ u< else 0 end if
+        d.pnz@ not and-if p d.npnz@ u< end if
             d.npnz@ 1 + 1 ir_calloc d.pnz!
         end
         p d.npnz@ u< if d.pnz@ p + else 0 end memo!
-        memo if memo u8@ sx8 0 != else 0 end if
+        memo and-if memo u8@ sx8 0 != end if
             memo u8@ sx8 1 == ret
         end
         d.preds@ y IntVec.[] IntVec.len@ 0 u> ok!
         0 i!
-        while i d.preds@ y IntVec.[] IntVec.len@ u< if ok 0 != else 0 end do
+        while i d.preds@ y IntVec.[] IntVec.len@ u< and-if ok 0 != end do
             d.preds@ y IntVec.[] IntVec.data@ i 3 shl + @ qi!
-            i if d.preds@ y IntVec.[] IntVec.data@ i 1 - 3 shl + @ qi == else 0 end if
-                i 1 + i! continue
+            i and-if d.preds@ y IntVec.[] IntVec.data@ i 1 - 3 shl + @ qi == end if
+                1 i+! continue
             end
             b.blocks@ qi IrBlock.[] q!
             0 e!
-            while e 2 < if ok 0 != else 0 end do
-                q.term@ 2 != if e if 1 else q.term@ 1 != end else 0 end if
-                    e 1 + e! continue
+            while e 2 < and-if ok 0 != end do
+                q.term@ 2 != and-if e or-if q.term@ 1 != end end if
+                    1 e+! continue
                 end
                 e if q.else_e.addr else q.then_e.addr end edge!
                 edge.target@ y != if
-                    e 1 + e! continue
+                    1 e+! continue
                 end
-                idx edge.args.len@ u>= if 1 else b d q e edge.args.data@ idx 3 shl + @ ir_edge_nonzero not end if
+                idx edge.args.len@ u>= or-if b d q e edge.args.data@ idx 3 shl + @ ir_edge_nonzero not end if
                     0 ok!
                 end
-                e 1 + e!
+                1 e+!
             end
-            i 1 + i!
+            1 i+!
         end
         memo if
             memo ok if 1 else 2 end sx8 u8!
@@ -8445,11 +8446,11 @@ word ir_param_facts
         0 i!
         while i t.params.len@ u< do
             b d y i ir_param_nonzero not if
-                i 1 + i! continue
+                1 i+! continue
             end
             facts t.params.data@ i 3 shl + @ vec-push
             facts 1 vec-push
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -8472,7 +8473,7 @@ word ir_known_branches
         0 i!
         while i b.values.len@ u< do
             repl i 3 shl + -1 !
-            i 1 + i!
+            1 i+!
         end
         repl fr.d.repl!
         fr.facts.addr vec-init
@@ -8480,7 +8481,7 @@ word ir_known_branches
         while oi fr.d.order.len@ u< do
             fr.d.order.data@ oi 3 shl + @ xi!
             b.blocks@ xi IrBlock.[] x!
-            x.term@ 2 == if x.cond@ 0 >= else 0 end if
+            x.term@ 2 == and-if x.cond@ 0 >= end if
                 repl x.cond@ ir_resolve x.cond!
             end
             0 fr.facts.len!
@@ -8492,7 +8493,7 @@ word ir_known_branches
                     break
                 end
                 b.blocks@ pi IrBlock.[] p!
-                p.term@ 2 != if 1 else p.cond@ 0 < end if 1 else p.then_e.target@ p.else_e.target@ == end if 1 else fr.d.preds@ y IntVec.[] IntVec.len@ 1 != end if
+                p.term@ 2 != or-if p.cond@ 0 < end or-if p.then_e.target@ p.else_e.target@ == end or-if fr.d.preds@ y IntVec.[] IntVec.len@ 1 != end if
                     fr.d.idom@ y 3 shl + @ y! continue
                 end
                 p.then_e.target@ y == if 1 elif p.else_e.target@ y == if 0 else -1 end outcome!
@@ -8504,20 +8505,20 @@ word ir_known_branches
                 fr.d.idom@ y 3 shl + @ y!
             end
             fr.facts.len@ not if
-                oi 1 + oi! continue
+                1 oi+! continue
             end
             0 i_2!
             while i_2 x.insns.len@ u< do
                 x.insns.data@ i_2 3 shl + @ id!
                 b.values.data@ id IrValue.[] v!
-                v.kind@ 16 != if v.kind@ 35 != else 0 end if
-                    i_2 1 + i_2! continue
+                v.kind@ 16 != and-if v.kind@ 35 != end if
+                    1 i_2+! continue
                 end
                 repl v.a@ ir_resolve v.a!
                 repl v.b@ ir_resolve v.b!
                 b fr.facts.addr v.kind@ 16 == if id else -1 end v.a@ v.b@ v.k@ sx32 ir_decide r!
                 r 0 < if
-                    i_2 1 + i_2! continue
+                    1 i_2+! continue
                 end
                 v.kind@ 35 == if
                     repl id 3 shl + repl r if 0 v.args@[] else 1 v.args@[] end ir_resolve !
@@ -8527,10 +8528,10 @@ word ir_known_branches
                 -1 dup v.c! dup v.b! v.a!
                 0 v.nargs!
                 1 changed!
-                i_2 1 + i_2!
+                1 i_2+!
             end
-            x.term@ 2 != if 1 else x.cond@ 0 < end if
-                oi 1 + oi! continue
+            x.term@ 2 != or-if x.cond@ 0 < end if
+                1 oi+! continue
             end
             repl x.cond@ ir_resolve x.cond!
             b.values.data@ x.cond@ IrValue.[] cx!
@@ -8547,12 +8548,12 @@ word ir_known_branches
                         fr.facts.data@ i_3 3 shl + @ x.cond@ == if
                             fr.facts.data@ i_3 1 + 3 shl + @ known!
                         end
-                        i_3 2 + i_3!
+                        2 i_3+!
                     end
                 end
             end
             known 0 < if
-                oi 1 + oi! continue
+                1 oi+! continue
             end
             known if
                 x.else_e.args.addr vec-free
@@ -8565,7 +8566,7 @@ word ir_known_branches
             1 x.term!
             -1 x.cond!
             1 changed!
-            oi 1 + oi!
+            1 oi+!
         end
         fr.facts.addr vec-free
         b fr.d.addr ir_dom_free
@@ -8593,7 +8594,7 @@ word ir_block_facts
                 break
             end
             b.blocks@ pi IrBlock.[] p!
-            p.term@ 2 != if 1 else p.cond@ 0 < end if 1 else p.then_e.target@ p.else_e.target@ == end if 1 else d.preds@ y IntVec.[] IntVec.len@ 1 != end if
+            p.term@ 2 != or-if p.cond@ 0 < end or-if p.then_e.target@ p.else_e.target@ == end or-if d.preds@ y IntVec.[] IntVec.len@ 1 != end if
                 d.idom@ y 3 shl + @ y! continue
             end
             p.then_e.target@ y == if 1 elif p.else_e.target@ y == if 0 else -1 end outcome!
@@ -8610,7 +8611,7 @@ end
 #ir_repair_edge [*, r:IrRepair, from:int | which:int] -> [* | r:int]
 word ir_repair_edge
     let r:IrRepair from which in
-        from r.from@ == if which r.which@ == else 0 end if
+        from r.from@ == and-if which r.which@ == end if
             r.value@ ret
         end
         from r.join@ == if
@@ -8653,7 +8654,7 @@ word ir_repair_start
             b.blocks@ code 2 / IrBlock.[] pb!
             code 2 % if pb.else_e.args.addr else pb.then_e.args.addr end v_2 vec-push
             r.readers@ if r.readers@ code 2 / 3 shl + -1 ! end
-            e 1 + e!
+            1 e+!
         end
         q ret
     end
@@ -8668,7 +8669,7 @@ word ir_seen_before
             preds.data@ k 3 shl + @ preds.data@ i 3 shl + @ == if
                 1 ret
             end
-            k 1 + k!
+            1 k+!
         end
         0 ret
     end
@@ -8683,47 +8684,47 @@ word ir_move_up_ok
         while i j.insns.len@ u< do
             j.insns.data@ i 3 shl + @ x!
             b.values.data@ x IrValue.[] IrValue.kind@ k!
-            k 0 == if 1 else j.term@ 2 == if x j.cond@ == else 0 end if i 1 + j.insns.len@ == else 0 end end if
-                i 1 + i! continue
+            k 0 == or-if j.term@ 2 == and-if x j.cond@ == end and-if i 1 + j.insns.len@ == end end if
+                1 i+! continue
             end
-            k 3 != if k 4 != else 0 end if k 6 != else 0 end if k 7 != else 0 end if k 8 != else 0 end if
+            k 3 != and-if k 4 != end and-if k 6 != end and-if k 7 != end and-if k 8 != end if
                 0 ret
             end
-            i 1 + i!
+            1 i+!
         end
         ir_move_up_ok__stamp ir_move_up_ok__stamp @ 1 + !
         0 nw!
         0 i_2!
         while i_2 d.preds@ ji IntVec.[] IntVec.len@ u< do
             d.preds@ ji IntVec.[] IntVec.data@ i_2 3 shl + @ q!
-            q di == if 1 else seen q 3 shl + @ ir_move_up_ok__stamp @ == end if
-                i_2 1 + i_2! continue
+            q di == or-if seen q 3 shl + @ ir_move_up_ok__stamp @ == end if
+                1 i_2+! continue
             end
             seen q 3 shl + ir_move_up_ok__stamp @ !
-            work nw nw 1 + nw! 3 shl + q !
-            i_2 1 + i_2!
+            work nw 1 nw+! 3 shl + q !
+            1 i_2+!
         end
         1 ok!
-        while nw if ok 0 != else 0 end do
-            work nw 1 - nw! nw 3 shl + @ q_2!
+        while nw and-if ok 0 != end do
+            work -1 nw+! nw 3 shl + @ q_2!
             b.blocks@ q_2 IrBlock.[] t!
             0 i_3!
-            while i_3 t.insns.len@ u< if ok 0 != else 0 end do
+            while i_3 t.insns.len@ u< and-if ok 0 != end do
                 b.values.data@ t.insns.data@ i_3 3 shl + @ IrValue.[] IrValue.kind@ k_2!
-                k_2 30 == if 1 else k_2 36 == end if 1 else k_2 34 == end if
+                k_2 30 == or-if k_2 36 == end or-if k_2 34 == end if
                     0 ok!
                 end
-                i_3 1 + i_3!
+                1 i_3+!
             end
             0 i_4!
             while i_4 d.preds@ q_2 IntVec.[] IntVec.len@ u< do
                 d.preds@ q_2 IntVec.[] IntVec.data@ i_4 3 shl + @ r!
-                r di == if 1 else d.rpo@ r 3 shl + @ 0 < end if 1 else seen r 3 shl + @ ir_move_up_ok__stamp @ == end if
-                    i_4 1 + i_4! continue
+                r di == or-if d.rpo@ r 3 shl + @ 0 < end or-if seen r 3 shl + @ ir_move_up_ok__stamp @ == end if
+                    1 i_4+! continue
                 end
                 seen r 3 shl + ir_move_up_ok__stamp @ !
-                work nw nw 1 + nw! 3 shl + r !
-                i_4 1 + i_4!
+                work nw 1 nw+! 3 shl + r !
+                1 i_4+!
             end
         end
         ok ret
@@ -8779,7 +8780,7 @@ end
 #ir_hoist_same [*, x:IrHoistKey | y:IrHoistKey] -> [* | r:flag]
 word ir_hoist_same
     let x:IrHoistKey y:IrHoistKey in
-        x.kind@ y.kind@ == if x.ac@ y.ac@ == else 0 end if x.a@ y.a@ == else 0 end if x.bc@ y.bc@ == else 0 end if x.b@ y.b@ == else 0 end if x.c@ y.c@ == else 0 end if x.k@ y.k@ == else 0 end if x.scale@ y.scale@ == else 0 end if x.disp@ y.disp@ == else 0 end if x.label@ y.label@ == else 0 end ret
+        x.kind@ y.kind@ == and-if x.ac@ y.ac@ == end and-if x.a@ y.a@ == end and-if x.bc@ y.bc@ == end and-if x.b@ y.b@ == end and-if x.c@ y.c@ == end and-if x.k@ y.k@ == end and-if x.scale@ y.scale@ == end and-if x.disp@ y.disp@ == end and-if x.label@ y.label@ == end ret
     end
 end
 
@@ -8790,14 +8791,14 @@ word ir_reaches
         seen 0 b.nblocks@ 1 + 8 * c-memset drop
         0 n!
         b.blocks@ from IrBlock.[] f!
-        f.term@ 1 == if 1 else f.term@ 2 == end if
-            work n n 1 + n! 3 shl + f.then_e.target@ !
+        f.term@ 1 == or-if f.term@ 2 == end if
+            work n 1 n+! 3 shl + f.then_e.target@ !
         end
         f.term@ 2 == if
-            work n n 1 + n! 3 shl + f.else_e.target@ !
+            work n 1 n+! 3 shl + f.else_e.target@ !
         end
         while n do
-            work n 1 - n! n 3 shl + @ x!
+            work -1 n+! n 3 shl + @ x!
             x to == if
                 1 ret
             end
@@ -8806,11 +8807,11 @@ word ir_reaches
             end
             seen x 3 shl + 1 !
             b.blocks@ x IrBlock.[] t!
-            t.term@ 1 == if 1 else t.term@ 2 == end if
-                work n n 1 + n! 3 shl + t.then_e.target@ !
+            t.term@ 1 == or-if t.term@ 2 == end if
+                work n 1 n+! 3 shl + t.then_e.target@ !
             end
             t.term@ 2 == if
-                work n n 1 + n! 3 shl + t.else_e.target@ !
+                work n 1 n+! 3 shl + t.else_e.target@ !
             end
         end
         0 ret
@@ -8844,7 +8845,7 @@ word ir_hoist_common
         0 x!
         while x nv u< do
             def x 3 shl + -1 !
-            x 1 + x!
+            1 x+!
         end
         b.order.data@ @ entry!
         0 k!
@@ -8852,7 +8853,7 @@ word ir_hoist_common
             b.entry.data@ k 3 shl + @ 0 >= if
                 def b.entry.data@ k 3 shl + @ 3 shl + entry !
             end
-            k 1 + k!
+            1 k+!
         end
         b.nblocks@ 1 + 8 ir_calloc seen!
         4 b.nblocks@ 1 + * 2 + 8 ir_calloc work!
@@ -8866,7 +8867,7 @@ word ir_hoist_common
                 0 i!
                 while i t.params.len@ u< do
                     def t.params.data@ i 3 shl + @ 3 shl + bi !
-                    i 1 + i!
+                    1 i+!
                 end
                 0 i_2!
                 while i_2 t.insns.len@ u< do
@@ -8874,12 +8875,12 @@ word ir_hoist_common
                     def v 3 shl + bi !
                     b.values.data@ v IrValue.[] val!
                     fr.d.rpo@ bi 3 shl + @ 0 < if
-                        i_2 1 + i_2! continue
+                        1 i_2+! continue
                     end
                     val.kind@ kd!
                     0 dk!
-                    kd 5 != if kd 14 == if 1 else kd 15 == end if b val.b@ &dk ir_is_const 0 != else 0 end if dk 0 != else 0 end if dk -1 != else 0 end not else 0 end if
-                        i_2 1 + i_2! continue
+                    kd 5 != and-if kd 14 == or-if kd 15 == end and-if b val.b@ &dk ir_is_const 0 != end and-if dk 0 != end and-if dk -1 != end not end if
+                        1 i_2+! continue
                     end
                     fr.key.addr 0 IrHoistKey.size c-memset drop
                     kd fr.key.kind!
@@ -8900,10 +8901,10 @@ word ir_hoist_common
                                 o o fr.ops@[] fr.ov![]
                             end
                         end
-                        o 1 + o!
+                        1 o+!
                     end
                     kd 5 == comm!
-                    comm if 0 fr.oc@[] 1 fr.oc@[] > if 1 elif 0 fr.oc@[] 1 fr.oc@[] == if 0 fr.ov@[] 1 fr.ov@[] > else 0 end else 0 end if 1 else 0 end f!
+                    comm and-if 0 fr.oc@[] 1 fr.oc@[] > if 1 elif 0 fr.oc@[] 1 fr.oc@[] == if 0 fr.ov@[] 1 fr.ov@[] > else 0 end end if 1 else 0 end f!
                     f fr.oc@[] fr.key.ac!
                     f fr.ov@[] fr.key.a!
                     1 f - fr.oc@[] fr.key.bc!
@@ -8917,9 +8918,9 @@ word ir_hoist_common
                     bi fr.key.blk!
                     fr.d.rpo@ bi 3 shl + @ fr.key.rpo!
                     fr.keys.addr fr.key.addr 72 vec-push-agg
-                    i_2 1 + i_2!
+                    1 i_2+!
                 end
-                oi 1 + oi!
+                1 oi+!
             end
             0 changed!
             fr.keys.len@ 1 u> if
@@ -8928,8 +8929,8 @@ word ir_hoist_common
             0 g!
             while g fr.keys.len@ u< do
                 g 1 + e!
-                while e fr.keys.len@ u< if fr.keys.data@ g IrHoistKey.[] fr.keys.data@ e IrHoistKey.[] ir_hoist_same 0 != else 0 end do
-                    e 1 + e!
+                while e fr.keys.len@ u< and-if fr.keys.data@ g IrHoistKey.[] fr.keys.data@ e IrHoistKey.[] ir_hoist_same 0 != end do
+                    1 e+!
                 end
                 g first!
                 e g!
@@ -8950,20 +8951,20 @@ word ir_hoist_common
                         end
                     end
                     x_2 top!
-                    m 1 + m!
+                    1 m+!
                 end
                 b.blocks@ top IrBlock.[] tb!
                 -1 keep!
                 0 i_3!
-                while i_3 tb.insns.len@ u< if keep 0 < else 0 end do
+                while i_3 tb.insns.len@ u< and-if keep 0 < end do
                     first m_2!
-                    while m_2 e u< if keep 0 < else 0 end do
-                        fr.keys.data@ m_2 IrHoistKey.[] IrHoistKey.blk@ top == if fr.keys.data@ m_2 IrHoistKey.[] IrHoistKey.v@ tb.insns.data@ i_3 3 shl + @ == else 0 end if
+                    while m_2 e u< and-if keep 0 < end do
+                        fr.keys.data@ m_2 IrHoistKey.[] IrHoistKey.blk@ top == and-if fr.keys.data@ m_2 IrHoistKey.[] IrHoistKey.v@ tb.insns.data@ i_3 3 shl + @ == end if
                             fr.keys.data@ m_2 IrHoistKey.[] IrHoistKey.v@ keep!
                         end
-                        m_2 1 + m_2!
+                        1 m_2+!
                     end
-                    i_3 1 + i_3!
+                    1 i_3+!
                 end
                 keep 0 < if
                     b.values.data@ fr.keys.data@ first IrHoistKey.[] IrHoistKey.v@ IrValue.[] fv!
@@ -8971,25 +8972,25 @@ word ir_hoist_common
                     0 fv.a@ fr.ops_2![] 1 fv.b@ fr.ops_2![] 2 fv.c@ fr.ops_2![]
                     1 ok!
                     0 o_2!
-                    while o_2 3 < if ok 0 != else 0 end do
+                    while o_2 3 < and-if ok 0 != end do
                         o_2 fr.ops_2@[] x_3!
-                        x_3 0 < if 1 else b x_3 0 ir_is_const 0 != end if
-                            o_2 1 + o_2! continue
+                        x_3 0 < or-if b x_3 0 ir_is_const 0 != end if
+                            1 o_2+! continue
                         end
-                        def x_3 3 shl + @ 0 < if 1 else fr.d.addr def x_3 3 shl + @ top ir_dominates not end if
+                        def x_3 3 shl + @ 0 < or-if fr.d.addr def x_3 3 shl + @ top ir_dominates not end if
                             0 ok!
                         else
-                            def x_3 3 shl + @ top == if tb.term@ 2 == else 0 end if x_3 tb.cond@ == else 0 end if
+                            def x_3 3 shl + @ top == and-if tb.term@ 2 == end and-if x_3 tb.cond@ == end if
                                 0 ok!
                             end
                         end
-                        o_2 1 + o_2!
+                        1 o_2+!
                     end
-                    ok if b top top seen work ir_reaches 0 != else 0 end if
+                    ok and-if b top top seen work ir_reaches 0 != end if
                         first m_3!
-                        while m_3 e u< if ok 0 != else 0 end do
+                        while m_3 e u< and-if ok 0 != end do
                             b fr.keys.data@ m_3 IrHoistKey.[] IrHoistKey.blk@ top seen work ir_reaches ok!
-                            m_3 1 + m_3!
+                            1 m_3+!
                         end
                     end
                     ok if
@@ -8997,39 +8998,39 @@ word ir_hoist_common
                         0 n!
                         4 b.nblocks@ 1 + sx32 * cap!
                         first m_4!
-                        while m_4 e u< if ok 0 != else 0 end do
+                        while m_4 e u< and-if ok 0 != end do
                             fr.keys.data@ m_4 IrHoistKey.[] IrHoistKey.blk@ mb!
                             b.blocks@ mb IrBlock.[] t_2!
                             0 i_4!
-                            while i_4 t_2.insns.len@ u< if t_2.insns.data@ i_4 3 shl + @ fr.keys.data@ m_4 IrHoistKey.[] IrHoistKey.v@ != else 0 end if ok 0 != else 0 end do
+                            while i_4 t_2.insns.len@ u< and-if t_2.insns.data@ i_4 3 shl + @ fr.keys.data@ m_4 IrHoistKey.[] IrHoistKey.v@ != end and-if ok 0 != end do
                                 b.values.data@ t_2.insns.data@ i_4 3 shl + @ IrValue.[] IrValue.kind@ ck!
-                                ck 30 != if ck 36 != else 0 end if ck 34 != else 0 end ok!
-                                i_4 1 + i_4!
+                                ck 30 != and-if ck 36 != end and-if ck 34 != end ok!
+                                1 i_4+!
                             end
                             0 k_2!
-                            while k_2 fr.d.preds@ mb IntVec.[] IntVec.len@ u< if n cap < else 0 end do
-                                work n n 1 + n! 3 shl + fr.d.preds@ mb IntVec.[] IntVec.data@ k_2 3 shl + @ !
-                                k_2 1 + k_2!
+                            while k_2 fr.d.preds@ mb IntVec.[] IntVec.len@ u< and-if n cap < end do
+                                work n 1 n+! 3 shl + fr.d.preds@ mb IntVec.[] IntVec.data@ k_2 3 shl + @ !
+                                1 k_2+!
                             end
-                            m_4 1 + m_4!
+                            1 m_4+!
                         end
-                        while n if ok 0 != else 0 end do
-                            work n 1 - n! n 3 shl + @ x_4!
-                            x_4 top == if 1 else seen x_4 3 shl + @ 0 != end if
+                        while n and-if ok 0 != end do
+                            work -1 n+! n 3 shl + @ x_4!
+                            x_4 top == or-if seen x_4 3 shl + @ 0 != end if
                                 continue
                             end
                             seen x_4 3 shl + 1 !
                             b.blocks@ x_4 IrBlock.[] t_3!
                             0 i_5!
-                            while i_5 t_3.insns.len@ u< if ok 0 != else 0 end do
+                            while i_5 t_3.insns.len@ u< and-if ok 0 != end do
                                 b.values.data@ t_3.insns.data@ i_5 3 shl + @ IrValue.[] IrValue.kind@ ck_2!
-                                ck_2 30 != if ck_2 36 != else 0 end if ck_2 34 != else 0 end ok!
-                                i_5 1 + i_5!
+                                ck_2 30 != and-if ck_2 36 != end and-if ck_2 34 != end ok!
+                                1 i_5+!
                             end
                             0 k_3!
-                            while k_3 fr.d.preds@ x_4 IntVec.[] IntVec.len@ u< if n cap < else 0 end do
-                                work n n 1 + n! 3 shl + fr.d.preds@ x_4 IntVec.[] IntVec.data@ k_3 3 shl + @ !
-                                k_3 1 + k_3!
+                            while k_3 fr.d.preds@ x_4 IntVec.[] IntVec.len@ u< and-if n cap < end do
+                                work n 1 n+! 3 shl + fr.d.preds@ x_4 IntVec.[] IntVec.data@ k_3 3 shl + @ !
+                                1 k_3+!
                             end
                         end
                     end
@@ -9041,16 +9042,16 @@ word ir_hoist_common
                     0 i_6!
                     while i_6 from.insns.len@ u< do
                         from.insns.data@ i_6 3 shl + @ keep != if
-                            i_6 1 + i_6! continue
+                            1 i_6+! continue
                         end
                         from.insns.data@ i_6 3 shl + from.insns.data@ i_6 1 + 3 shl + from.insns.len@ i_6 - 1 - 8 * c-memmove drop
-                        from.insns.len@ 1 - from.insns.len!
+                        -1 from.insns.len+!
                         break
                     end
                     b.blocks@ top IrBlock.[] tb!
                     tb.insns.len@ pos!
-                    tb.term@ 2 == if pos 0 != else 0 end if tb.insns.data@ pos 1 - 3 shl + @ tb.cond@ == else 0 end if
-                        pos 1 - pos!
+                    tb.term@ 2 == and-if pos 0 != end and-if tb.insns.data@ pos 1 - 3 shl + @ tb.cond@ == end if
+                        -1 pos+!
                     end
                     tb.insns.addr 0 vec-push
                     tb.insns.data@ pos 1 + 3 shl + tb.insns.data@ pos 3 shl + tb.insns.len@ pos - 1 - 8 * c-memmove drop
@@ -9062,11 +9063,11 @@ word ir_hoist_common
                 while m_5 e u< do
                     fr.keys.data@ m_5 IrHoistKey.[] IrHoistKey.v@ v_2!
                     v_2 keep == if
-                        m_5 1 + m_5! continue
+                        1 m_5+! continue
                     end
                     b v_2 keep ir_substitute
                     b v_2 ir_kill
-                    m_5 1 + m_5!
+                    1 m_5+!
                 end
                 1 changed!
             end
@@ -9074,7 +9075,7 @@ word ir_hoist_common
             changed not if
                 break
             end
-            round 1 + round!
+            1 round+!
         end
         seen c-free
         work c-free
@@ -9102,7 +9103,7 @@ word ir_hoist_join_ops
         0 x!
         while x b.values.len@ u< do
             def x 3 shl + -1 !
-            x 1 + x!
+            1 x+!
         end
         b.order.data@ @ entry!
         0 k!
@@ -9110,7 +9111,7 @@ word ir_hoist_join_ops
             b.entry.data@ k 3 shl + @ 0 >= if
                 def b.entry.data@ k 3 shl + @ 3 shl + entry !
             end
-            k 1 + k!
+            1 k+!
         end
         0 oi!
         while oi b.order.len@ u< do
@@ -9119,14 +9120,14 @@ word ir_hoist_join_ops
             0 i!
             while i t.params.len@ u< do
                 def t.params.data@ i 3 shl + @ 3 shl + bi !
-                i 1 + i!
+                1 i+!
             end
             0 i_2!
             while i_2 t.insns.len@ u< do
                 def t.insns.data@ i_2 3 shl + @ 3 shl + bi !
-                i_2 1 + i_2!
+                1 i_2+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
         b.values.len@ ndef!
         b.nblocks@ 1 + 8 ir_calloc seen!
@@ -9134,62 +9135,62 @@ word ir_hoist_join_ops
         1 oi_2!
         while oi_2 b.order.len@ u< do
             b.order.data@ oi_2 3 shl + @ ji!
-            ji entry == if 1 else fr.d.rpo@ ji 3 shl + @ 0 < end if 1 else fr.d.preds@ ji IntVec.[] IntVec.len@ 2 u< end if
-                oi_2 1 + oi_2! continue
+            ji entry == or-if fr.d.rpo@ ji 3 shl + @ 0 < end or-if fr.d.preds@ ji IntVec.[] IntVec.len@ 2 u< end if
+                1 oi_2+! continue
             end
             0 loop!
             0 e!
-            while e fr.d.preds@ ji IntVec.[] IntVec.len@ u< if loop not else 0 end do
+            while e fr.d.preds@ ji IntVec.[] IntVec.len@ u< and-if loop not end do
                 fr.d.addr ji fr.d.preds@ ji IntVec.[] IntVec.data@ e 3 shl + @ ir_dominates loop!
-                e 1 + e!
+                1 e+!
             end
             loop if
-                oi_2 1 + oi_2! continue
+                1 oi_2+! continue
             end
             -1 move_up!
             begin
                 b.blocks@ ji IrBlock.[] j!
                 0 at!
-                while at j.insns.len@ u< if b.values.data@ j.insns.data@ at 3 shl + @ IrValue.[] IrValue.kind@ 0 == else 0 end do
-                    at 1 + at!
+                while at j.insns.len@ u< and-if b.values.data@ j.insns.data@ at 3 shl + @ IrValue.[] IrValue.kind@ 0 == end do
+                    1 at+!
                 end
                 at j.insns.len@ u>= if
                     break
                 end
                 j.insns.data@ at 3 shl + @ x_2!
                 fr.xv.addr b.values.data@ x_2 IrValue.[] IrValue.size memmove
-                fr.xv.kind@ 3 != if fr.xv.kind@ 4 != else 0 end if fr.xv.kind@ 6 != else 0 end if fr.xv.kind@ 7 != else 0 end if fr.xv.kind@ 8 != else 0 end if 1 else fr.xv.a@ 0 < end if 1 else fr.xv.b@ 0 < end if 1 elif j.term@ 2 == if j.cond@ x_2 == else 0 end if
+                fr.xv.kind@ 3 != and-if fr.xv.kind@ 4 != end and-if fr.xv.kind@ 6 != end and-if fr.xv.kind@ 7 != end and-if fr.xv.kind@ 8 != end or-if fr.xv.a@ 0 < end or-if fr.xv.b@ 0 < end if 1 elif j.term@ 2 == if j.cond@ x_2 == else 0 end if
                     break
                 end
                 -1 pa!
                 -1 pb!
                 1 ok!
                 0 side!
-                while side 2 < if ok 0 != else 0 end do
+                while side 2 < and-if ok 0 != end do
                     side if fr.xv.b@ else fr.xv.a@ end o!
                     b.values.data@ o IrValue.[] ov!
-                    ov.kind@ 2 == if o ndef u< else 0 end if def o 3 shl + @ ji == else 0 end if
+                    ov.kind@ 2 == and-if o ndef u< end and-if def o 3 shl + @ ji == end if
                         side if
                             ov.k@ sx32 pb!
                         else
                             ov.k@ sx32 pa!
                         end
                     else
-                        ov.kind@ 0 != if o ndef u>= if 1 else def o 3 shl + @ 0 < end if 1 else def o 3 shl + @ ji == end if 1 else fr.d.addr def o 3 shl + @ ji ir_dominates not end else 0 end if
+                        ov.kind@ 0 != and-if o ndef u>= or-if def o 3 shl + @ 0 < end or-if def o 3 shl + @ ji == end or-if fr.d.addr def o 3 shl + @ ji ir_dominates not end end if
                             0 ok!
                         end
                     end
-                    side 1 + side!
+                    1 side+!
                 end
                 ok not if
                     break
                 end
-                pa 0 < if pb 0 < else 0 end if
+                pa 0 < and-if pb 0 < end if
                     fr.d.idom@ ji 3 shl + @ di!
-                    di ji == if 1 else di 0 < end if
+                    di ji == or-if di 0 < end if
                         break
                     end
-                    j.term@ 2 == if j.cond@ 0 >= else 0 end if b.values.data@ j.cond@ IrValue.[] x_2 ir_value_reads 0 != else 0 end if
+                    j.term@ 2 == and-if j.cond@ 0 >= end and-if b.values.data@ j.cond@ IrValue.[] x_2 ir_value_reads 0 != end if
                         break
                     end
                     move_up 0 < if
@@ -9200,18 +9201,18 @@ word ir_hoist_join_ops
                     end
                     b.blocks@ di IrBlock.[] dt!
                     dt.insns.len@ pos!
-                    dt.term@ 2 == if pos 0 != else 0 end if dt.insns.data@ pos 1 - 3 shl + @ dt.cond@ == else 0 end if
-                        pos 1 - pos!
+                    dt.term@ 2 == and-if pos 0 != end and-if dt.insns.data@ pos 1 - 3 shl + @ dt.cond@ == end if
+                        -1 pos+!
                     end
-                    pos dt.insns.len@ u< if b.values.data@ x_2 IrValue.[] dt.insns.data@ pos 3 shl + @ ir_value_reads 0 != else 0 end if
+                    pos dt.insns.len@ u< and-if b.values.data@ x_2 IrValue.[] dt.insns.data@ pos 3 shl + @ ir_value_reads 0 != end if
                         break
                     end
                     # (never between a register call and its results: the
                     # results are read from the call's registers right after it)
-                    pos if b.values.data@ dt.insns.data@ pos 1 - 3 shl + @ IrValue.[] IrValue.kind@ 36 == else 0 end if
+                    pos and-if b.values.data@ dt.insns.data@ pos 1 - 3 shl + @ IrValue.[] IrValue.kind@ 36 == end if
                         break
                     end
-                    pos dt.insns.len@ u< if b.values.data@ dt.insns.data@ pos 3 shl + @ IrValue.[] IrValue.kind@ 37 == else 0 end if
+                    pos dt.insns.len@ u< and-if b.values.data@ dt.insns.data@ pos 3 shl + @ IrValue.[] IrValue.kind@ 37 == end if
                         break
                     end
                     b ir_changed
@@ -9224,25 +9225,25 @@ word ir_hoist_join_ops
                     end
                     b.blocks@ ji IrBlock.[] j!
                     j.insns.data@ at 3 shl + j.insns.data@ at 1 + 3 shl + j.insns.len@ at - 1 - 8 * c-memmove drop
-                    j.insns.len@ 1 - j.insns.len!
+                    -1 j.insns.len+!
                     continue
                 end
                 0 ways!
                 0 pj!
-                while pj fr.d.preds@ ji IntVec.[] IntVec.len@ u< if ok 0 != else 0 end do
+                while pj fr.d.preds@ ji IntVec.[] IntVec.len@ u< and-if ok 0 != end do
                     fr.d.preds@ ji IntVec.[] IntVec.data@ pj 3 shl + @ qi!
-                    pj if fr.d.preds@ ji IntVec.[] pj ir_seen_before 0 != else 0 end if
-                        pj 1 + pj! continue
+                    pj and-if fr.d.preds@ ji IntVec.[] pj ir_seen_before 0 != end if
+                        1 pj+! continue
                     end
                     b.blocks@ qi IrBlock.[] q!
                     0 e_2!
-                    while e_2 2 < if ok 0 != else 0 end do
-                        q.term@ 3 == if 1 else q.term@ 0 == end if 1 elif e_2 if q.term@ 2 != else 0 end if
-                            e_2 1 + e_2! continue
+                    while e_2 2 < and-if ok 0 != end do
+                        q.term@ 3 == or-if q.term@ 0 == end if 1 elif e_2 if q.term@ 2 != else 0 end if
+                            1 e_2+! continue
                         end
                         e_2 if q.else_e.addr else q.then_e.addr end edge!
                         edge.target@ ji != if
-                            e_2 1 + e_2! continue
+                            1 e_2+! continue
                         end
                         edge.args.len@ j.params.len@ != if
                             0 ok!
@@ -9253,17 +9254,17 @@ word ir_hoist_join_ops
                             0 kb!
                             b ta &ka ir_is_const ca!
                             b tb &kb ir_is_const cb!
-                            ca if cb 0 != else 0 end if 1 else cb if kb 0 == else 0 end if fr.xv.kind@ 6 != else 0 end end if 1 else ca if ka 0 == else 0 end if fr.xv.kind@ 3 == if 1 else fr.xv.kind@ 7 == end if 1 else fr.xv.kind@ 8 == end else 0 end end if 1 elif fr.xv.kind@ 6 == if ca if ka 0 == if 1 else ka -1 == end else 0 end if 1 elif cb if kb 0 == if 1 else kb -1 == end else 0 end else 0 end folds!
-                            folds not if q.term@ 1 != else 0 end if
+                            ca and-if cb 0 != end or-if cb and-if kb 0 == end and-if fr.xv.kind@ 6 != end end or-if ca and-if ka 0 == end and-if fr.xv.kind@ 3 == or-if fr.xv.kind@ 7 == end or-if fr.xv.kind@ 8 == end end end if 1 elif fr.xv.kind@ 6 == if ca and-if ka 0 == or-if ka -1 == end end if 1 elif cb if kb 0 == or-if kb -1 == end else 0 end else 0 end folds!
+                            folds not and-if q.term@ 1 != end if
                                 0 ok!
                             end
-                            ways 1 + ways!
+                            1 ways+!
                         end
-                        e_2 1 + e_2!
+                        1 e_2+!
                     end
-                    pj 1 + pj!
+                    1 pj+!
                 end
-                ok not if 1 else ways fr.d.preds@ ji IntVec.[] IntVec.len@ sx32 != end if
+                ok not or-if ways fr.d.preds@ ji IntVec.[] IntVec.len@ sx32 != end if
                     break
                 end
                 b 2 -1 -1 b.blocks@ ji IrBlock.[] IrBlock.params.len@ ir_value np!
@@ -9272,18 +9273,18 @@ word ir_hoist_join_ops
                 0 pj_2!
                 while pj_2 fr.d.preds@ ji IntVec.[] IntVec.len@ u< do
                     fr.d.preds@ ji IntVec.[] IntVec.data@ pj_2 3 shl + @ qi_2!
-                    pj_2 if fr.d.preds@ ji IntVec.[] pj_2 ir_seen_before 0 != else 0 end if
-                        pj_2 1 + pj_2! continue
+                    pj_2 and-if fr.d.preds@ ji IntVec.[] pj_2 ir_seen_before 0 != end if
+                        1 pj_2+! continue
                     end
                     0 e_3!
                     while e_3 2 < do
                         b.blocks@ qi_2 IrBlock.[] q_2!
-                        q_2.term@ 3 == if 1 else q_2.term@ 0 == end if 1 elif e_3 if q_2.term@ 2 != else 0 end if
-                            e_3 1 + e_3! continue
+                        q_2.term@ 3 == or-if q_2.term@ 0 == end if 1 elif e_3 if q_2.term@ 2 != else 0 end if
+                            1 e_3+! continue
                         end
                         e_3 if q_2.else_e.addr else q_2.then_e.addr end edge_2!
                         edge_2.target@ ji != if
-                            e_3 1 + e_3! continue
+                            1 e_3+! continue
                         end
                         pa 0 >= if edge_2.args.data@ pa 3 shl + @ else fr.xv.a@ end ta_2!
                         pb 0 >= if edge_2.args.data@ pb 3 shl + @ else fr.xv.b@ end tb_2!
@@ -9293,22 +9294,22 @@ word ir_hoist_join_ops
                         b ta_2 &ka_2 ir_is_const ca_2!
                         b tb_2 &kb_2 ir_is_const cb_2!
                         0 val!
-                        ca_2 if cb_2 0 != else 0 end if fr.xv.kind@ ka_2 kb_2 0 &r_ ir_eval 0 != else 0 end if
+                        ca_2 and-if cb_2 0 != end and-if fr.xv.kind@ ka_2 kb_2 0 &r_ ir_eval 0 != end if
                             b r_ ir_const val!
                         else
-                            cb_2 if kb_2 0 == else 0 end if fr.xv.kind@ 6 != else 0 end if
+                            cb_2 and-if kb_2 0 == end and-if fr.xv.kind@ 6 != end if
                                 ta_2 val!
                             else
-                                ca_2 if ka_2 0 == else 0 end if fr.xv.kind@ 3 == if 1 else fr.xv.kind@ 7 == end if 1 else fr.xv.kind@ 8 == end else 0 end if
+                                ca_2 and-if ka_2 0 == end and-if fr.xv.kind@ 3 == or-if fr.xv.kind@ 7 == end or-if fr.xv.kind@ 8 == end end if
                                     tb_2 val!
                                 else
-                                    fr.xv.kind@ 6 == if ca_2 if ka_2 0 == else 0 end if 1 elif cb_2 if kb_2 0 == else 0 end else 0 end if
+                                    fr.xv.kind@ 6 == and-if ca_2 and-if ka_2 0 == end if 1 elif cb_2 if kb_2 0 == else 0 end end if
                                         b 0 ir_const val!
                                     else
-                                        fr.xv.kind@ 6 == if ca_2 0 != else 0 end if ka_2 -1 == else 0 end if
+                                        fr.xv.kind@ 6 == and-if ca_2 0 != end and-if ka_2 -1 == end if
                                             tb_2 val!
                                         else
-                                            fr.xv.kind@ 6 == if cb_2 0 != else 0 end if kb_2 -1 == else 0 end if
+                                            fr.xv.kind@ 6 == and-if cb_2 0 != end and-if kb_2 -1 == end if
                                                 ta_2 val!
                                             else
                                                 b fr.xv.kind@ ta_2 tb_2 0 ir_value val!
@@ -9323,17 +9324,17 @@ word ir_hoist_join_ops
                         b.blocks@ qi_2 IrBlock.[] q_2!
                         e_3 if q_2.else_e.addr else q_2.then_e.addr end edge_2!
                         edge_2.args.addr val vec-push
-                        e_3 1 + e_3!
+                        1 e_3+!
                     end
-                    pj_2 1 + pj_2!
+                    1 pj_2+!
                 end
                 b x_2 np ir_substitute
                 b ir_changed
                 b.blocks@ ji IrBlock.[] j!
                 j.insns.data@ at 3 shl + j.insns.data@ at 1 + 3 shl + j.insns.len@ at - 1 - 8 * c-memmove drop
-                j.insns.len@ 1 - j.insns.len!
+                -1 j.insns.len+!
             again
-            oi_2 1 + oi_2!
+            1 oi_2+!
         end
         def c-free
         seen c-free
@@ -9351,29 +9352,29 @@ word ir_thread_candidate
         b.order.data@ @ entry!
         0 any!
         0 oi!
-        while oi b.order.len@ u< if any not else 0 end do
+        while oi b.order.len@ u< and-if any not end do
             b.order.data@ oi 3 shl + @ ai!
             b.blocks@ ai IrBlock.[] a!
-            a.term@ 1 != if a.term@ 2 != else 0 end if
-                oi 1 + oi! continue
+            a.term@ 1 != and-if a.term@ 2 != end if
+                1 oi+! continue
             end
             0 which!
-            while which a.term@ 2 == if 2 else 1 end < if any not else 0 end do
+            while which a.term@ 2 == if 2 else 1 end < and-if any not end do
                 which if a.else_e.target@ else a.then_e.target@ end ji!
                 b.blocks@ ji IrBlock.[] j!
-                ji entry == if 1 else ji ai == end if 1 else preds ji 3 shl + @ 2 < end if 1 else j.term@ 2 != end if 1 else j.cond@ 0 < end if 1 else j.then_e.target@ ji == end if 1 else j.else_e.target@ ji == end if
-                    which 1 + which! continue
+                ji entry == or-if ji ai == end or-if preds ji 3 shl + @ 2 < end or-if j.term@ 2 != end or-if j.cond@ 0 < end or-if j.then_e.target@ ji == end or-if j.else_e.target@ ji == end if
+                    1 which+! continue
                 end
                 0 made!
                 0 i!
                 while i j.insns.len@ u< do
-                    made b.values.data@ j.insns.data@ i 3 shl + @ IrValue.[] IrValue.kind@ 0 != + made!
-                    i 1 + i!
+                    b.values.data@ j.insns.data@ i 3 shl + @ IrValue.[] IrValue.kind@ 0 != made+!
+                    1 i+!
                 end
                 made 1 <= any!
-                which 1 + which!
+                1 which+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
         preds c-free
         any ret
@@ -9405,9 +9406,9 @@ word ir_block_uses_add
                 u__4 0 >= if
                     uses u__4 3 shl + dup @ delta + !
                 end
-                x 1 + x!
+                1 x+!
             end
-            i 1 + i!
+            1 i+!
         end
         blk.term@ 2 == if
             blk.cond@ u__5!
@@ -9415,14 +9416,14 @@ word ir_block_uses_add
                 uses u__5 3 shl + dup @ delta + !
             end
         end
-        blk.term@ 1 == if 1 else blk.term@ 2 == end if
+        blk.term@ 1 == or-if blk.term@ 2 == end if
             0 i_2!
             while i_2 blk.then_e.args.len@ u< do
                 blk.then_e.args.data@ i_2 3 shl + @ u__6!
                 u__6 0 >= if
                     uses u__6 3 shl + dup @ delta + !
                 end
-                i_2 1 + i_2!
+                1 i_2+!
             end
         end
         blk.term@ 2 == if
@@ -9432,7 +9433,7 @@ word ir_block_uses_add
                 u__7 0 >= if
                     uses u__7 3 shl + dup @ delta + !
                 end
-                i_3 1 + i_3!
+                1 i_3+!
             end
         end
         blk.term@ 3 == if
@@ -9442,7 +9443,7 @@ word ir_block_uses_add
                 u__8 0 >= if
                     uses u__8 3 shl + dup @ delta + !
                 end
-                i_4 1 + i_4!
+                1 i_4+!
             end
         end
     end
@@ -9454,21 +9455,21 @@ end
 word ir_unreached
     0 0 0 0
     let b:IrBuilder uses preds blk t:IrBlock i which to in
-        while b.order.data@ i 3 shl + @ blk != do i 1 + i! end
+        while b.order.data@ i 3 shl + @ blk != do 1 i+! end
         while i 1 + b.order.len@ u< do
             b.order.data@ i 3 shl + b.order.data@ i 1 + 3 shl + @ !
-            i 1 + i!
+            1 i+!
         end
-        b.order.len@ 1 - b.order.len!
+        -1 b.order.len+!
         b.blocks@ blk IrBlock.[] t!
         b uses t -1 ir_block_uses_add
         while which t.term@ 1 == if 1 elif t.term@ 2 == if 2 else 0 end < do
             which if t.else_e.target@ else t.then_e.target@ end to!
             preds to 3 shl + -1 +!
-            preds to 3 shl + @ not if to b.order.data@ @ != else 0 end if
+            preds to 3 shl + @ not and-if to b.order.data@ @ != end if
                 b uses preds to ir_unreached
             end
-            which 1 + which!
+            1 which+!
         end
     end
 end
@@ -9480,13 +9481,13 @@ word ir_way_added
     0 0 0
     let b:IrBuilder d:IrDom blk t:IrBlock i p in
         b.blocks@ blk IrBlock.[] t!
-        t.params.len@ if d.pnz@ not else 0 end if
+        t.params.len@ and-if d.pnz@ not end if
             d.npnz@ 1 + 1 ir_calloc d.pnz!
         end
         while i t.params.len@ u< do
             t.params.data@ i 3 shl + @ p!
-            p d.npnz@ u< if d.pnz@ p + u8@ not else 0 end if d.pnz@ p + 2 u8! end
-            i 1 + i!
+            p d.npnz@ u< and-if d.pnz@ p + u8@ not end if d.pnz@ p + 2 u8! end
+            1 i+!
         end
     end
 end
@@ -9509,8 +9510,8 @@ word ir_leads_to_join?
         b.blocks@ blk IrBlock.[] t!
         while which t.term@ 1 == if 1 elif t.term@ 2 == if 2 else 0 end < do
             which if t.else_e.target@ else t.then_e.target@ end to!
-            preds to 3 shl + @ 1 > if b.blocks@ to IrBlock.[] IrBlock.term@ 2 == else 0 end if 1 ret end
-            which 1 + which!
+            preds to 3 shl + @ 1 > and-if b.blocks@ to IrBlock.[] IrBlock.term@ 2 == end if 1 ret end
+            1 which+!
         end
         0
     end
@@ -9529,7 +9530,7 @@ word ir_past_reader_list
     let marks bits l:IntVec i in
         while i l.len@ u< do
             marks bits l.data@ i 3 shl + @ ir_past_reader
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -9544,13 +9545,13 @@ word ir_past_readers
         b.values.len@ 1 + 1 ir_calloc marks!
         while i past.len@ u< do
             marks past.data@ i 3 shl + @ + i 63 min 1 + u8!
-            i 1 + i!
+            1 i+!
         end
         0 i!
         while i b.order.len@ u< do
             b.order.data@ i 3 shl + @ ui!
-            i 1 + i!
-            ui join == if 1 else under ui + u8@ not end if continue end
+            1 i+!
+            ui join == or-if under ui + u8@ not end if continue end
             b.blocks@ ui IrBlock.[] u!
             r ui 3 shl + bits!
             0 k!
@@ -9562,9 +9563,9 @@ word ir_past_readers
                 0 x!
                 while x v.nargs@ < do
                     marks bits x v.args@[] ir_past_reader
-                    x 1 + x!
+                    1 x+!
                 end
-                k 1 + k!
+                1 k+!
             end
             marks bits u.cond@ ir_past_reader
             marks bits u.then_e.args.addr ir_past_reader_list
@@ -9600,7 +9601,7 @@ word ir_thread_known
                 break
             end
             b fr.d.addr ir_dominators
-            uses not if 1 else uses_n b.values.len@ != end if
+            uses not or-if uses_n b.values.len@ != end if
                 uses c-free
                 b ir_use_counts uses!
                 b.values.len@ uses_n!
@@ -9611,38 +9612,38 @@ word ir_thread_known
             0 dirty!
             0 done!
             0 oi!
-            while oi b.order.len@ u< if done not else 0 end do
+            while oi b.order.len@ u< and-if done not end do
                 b.order.data@ oi 3 shl + @ ai!
                 b.blocks@ ai IrBlock.[] a!
-                a.term@ 1 != if a.term@ 2 != else 0 end if
-                    oi 1 + oi! continue
+                a.term@ 1 != and-if a.term@ 2 != end if
+                    1 oi+! continue
                 end
                 0 which!
-                while which a.term@ 2 == if 2 else 1 end < if done not else 0 end do
+                while which a.term@ 2 == if 2 else 1 end < and-if done not end do
                     which if a.else_e.addr else a.then_e.addr end e!
                     e.target@ ji!
                     b.blocks@ ji IrBlock.[] j!
-                    ji entry == if 1 else ji ai == end if 1 else ways ji 3 shl + @ 2 < end if 1 else j.term@ 2 != end if 1 else j.cond@ 0 < end if 1 else j.then_e.target@ ji == end if 1 else j.else_e.target@ ji == end if
-                        which 1 + which! continue
+                    ji entry == or-if ji ai == end or-if ways ji 3 shl + @ 2 < end or-if j.term@ 2 != end or-if j.cond@ 0 < end or-if j.then_e.target@ ji == end or-if j.else_e.target@ ji == end if
+                        1 which+! continue
                     end
                     0 made!
                     -1 only!
                     0 i!
                     while i j.insns.len@ u< do
                         j.insns.data@ i 3 shl + @ x!
-                        b.values.data@ x IrValue.[] IrValue.kind@ 0 == if uses x 3 shl + @ not else 0 end if
-                            i 1 + i! continue
+                        b.values.data@ x IrValue.[] IrValue.kind@ 0 == and-if uses x 3 shl + @ not end if
+                            1 i+! continue
                         end
-                        made 1 + made!
+                        1 made+!
                         x only!
-                        i 1 + i!
+                        1 i+!
                     end
-                    made 1 > if 1 elif made 1 == if only j.cond@ != if 1 else uses j.cond@ 3 shl + @ 1 != end else 0 end if
-                        which 1 + which! continue
+                    made 1 > if 1 elif made 1 == if only j.cond@ != or-if uses j.cond@ 3 shl + @ 1 != end else 0 end if
+                        1 which+! continue
                     end
                     b.values.data@ j.cond@ IrValue.[] ch!
                     b fr.d.addr ai fr.facts.addr ir_block_facts
-                    a.term@ 2 == if a.then_e.target@ a.else_e.target@ != else 0 end if a.cond@ 0 >= else 0 end if
+                    a.term@ 2 == and-if a.then_e.target@ a.else_e.target@ != end and-if a.cond@ 0 >= end if
                         fr.facts.addr a.cond@ vec-push
                         fr.facts.addr which if 0 else 1 end vec-push
                     end
@@ -9651,19 +9652,19 @@ word ir_thread_known
                     0 x1!
                     0 x2!
                     0 r_!
-                    ch.kind@ 16 == if in_join 0 != else 0 end if
-                        ch.a@ 0 >= if b.values.data@ ch.a@ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ ch.a@ IrValue.[] IrValue.k@ j.params.len@ < else 0 end if j.params.data@ b.values.data@ ch.a@ IrValue.[] IrValue.k@ 3 shl + @ ch.a@ == else 0 end if e.args.data@ b.values.data@ ch.a@ IrValue.[] IrValue.k@ 3 shl + @ else ch.a@ end ca!
-                        ch.b@ 0 >= if b.values.data@ ch.b@ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ ch.b@ IrValue.[] IrValue.k@ j.params.len@ < else 0 end if j.params.data@ b.values.data@ ch.b@ IrValue.[] IrValue.k@ 3 shl + @ ch.b@ == else 0 end if e.args.data@ b.values.data@ ch.b@ IrValue.[] IrValue.k@ 3 shl + @ else ch.b@ end cb!
-                        b ca &x1 ir_is_const if b cb &x2 ir_is_const 0 != else 0 end if 16 x1 x2 ch.k@ &r_ ir_eval 0 != else 0 end if
+                    ch.kind@ 16 == and-if in_join 0 != end if
+                        ch.a@ 0 >= and-if b.values.data@ ch.a@ IrValue.[] IrValue.kind@ 2 == end and-if b.values.data@ ch.a@ IrValue.[] IrValue.k@ j.params.len@ < end and-if j.params.data@ b.values.data@ ch.a@ IrValue.[] IrValue.k@ 3 shl + @ ch.a@ == end if e.args.data@ b.values.data@ ch.a@ IrValue.[] IrValue.k@ 3 shl + @ else ch.a@ end ca!
+                        ch.b@ 0 >= and-if b.values.data@ ch.b@ IrValue.[] IrValue.kind@ 2 == end and-if b.values.data@ ch.b@ IrValue.[] IrValue.k@ j.params.len@ < end and-if j.params.data@ b.values.data@ ch.b@ IrValue.[] IrValue.k@ 3 shl + @ ch.b@ == end if e.args.data@ b.values.data@ ch.b@ IrValue.[] IrValue.k@ 3 shl + @ else ch.b@ end cb!
+                        b ca &x1 ir_is_const and-if b cb &x2 ir_is_const 0 != end and-if 16 x1 x2 ch.k@ &r_ ir_eval 0 != end if
                             r_ 0 != known!
                         else
                             b fr.facts.addr -1 ca cb ch.k@ sx32 ir_decide known!
                         end
                     else
                         in_join if
-                            which 1 + which! continue
+                            1 which+! continue
                         end
-                        j.cond@ 0 >= if b.values.data@ j.cond@ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ j.cond@ IrValue.[] IrValue.k@ j.params.len@ < else 0 end if j.params.data@ b.values.data@ j.cond@ IrValue.[] IrValue.k@ 3 shl + @ j.cond@ == else 0 end if e.args.data@ b.values.data@ j.cond@ IrValue.[] IrValue.k@ 3 shl + @ else j.cond@ end v!
+                        j.cond@ 0 >= and-if b.values.data@ j.cond@ IrValue.[] IrValue.kind@ 2 == end and-if b.values.data@ j.cond@ IrValue.[] IrValue.k@ j.params.len@ < end and-if j.params.data@ b.values.data@ j.cond@ IrValue.[] IrValue.k@ 3 shl + @ j.cond@ == end if e.args.data@ b.values.data@ j.cond@ IrValue.[] IrValue.k@ 3 shl + @ else j.cond@ end v!
                         b.values.data@ v IrValue.[] cv!
                         cv.kind@ 0 == if
                             cv.k@ 0 != known!
@@ -9673,22 +9674,22 @@ word ir_thread_known
                             end
                         end
                         0 i_2!
-                        while known 0 < if i_2 1 + fr.facts.len@ u< else 0 end do
+                        while known 0 < and-if i_2 1 + fr.facts.len@ u< end do
                             fr.facts.data@ i_2 3 shl + @ v == if
                                 fr.facts.data@ i_2 1 + 3 shl + @ known!
                             end
-                            i_2 2 + i_2!
+                            2 i_2+!
                         end
                     end
                     known 0 < if
-                        which 1 + which! continue
+                        1 which+! continue
                     end
                     known if j.then_e.addr else j.else_e.addr end to!
                     fr.args.addr vec-init
                     0 i_3!
                     while i_3 to.args.len@ u< do
-                        fr.args.addr to.args.data@ i_3 3 shl + @ 0 >= if b.values.data@ to.args.data@ i_3 3 shl + @ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ to.args.data@ i_3 3 shl + @ IrValue.[] IrValue.k@ j.params.len@ < else 0 end if j.params.data@ b.values.data@ to.args.data@ i_3 3 shl + @ IrValue.[] IrValue.k@ 3 shl + @ to.args.data@ i_3 3 shl + @ == else 0 end if e.args.data@ b.values.data@ to.args.data@ i_3 3 shl + @ IrValue.[] IrValue.k@ 3 shl + @ else to.args.data@ i_3 3 shl + @ end vec-push
-                        i_3 1 + i_3!
+                        fr.args.addr to.args.data@ i_3 3 shl + @ 0 >= and-if b.values.data@ to.args.data@ i_3 3 shl + @ IrValue.[] IrValue.kind@ 2 == end and-if b.values.data@ to.args.data@ i_3 3 shl + @ IrValue.[] IrValue.k@ j.params.len@ < end and-if j.params.data@ b.values.data@ to.args.data@ i_3 3 shl + @ IrValue.[] IrValue.k@ 3 shl + @ to.args.data@ i_3 3 shl + @ == end if e.args.data@ b.values.data@ to.args.data@ i_3 3 shl + @ IrValue.[] IrValue.k@ 3 shl + @ else to.args.data@ i_3 3 shl + @ end vec-push
+                        1 i_3+!
                     end
                     fr.past.addr vec-init
                     fr.values.addr vec-init
@@ -9698,27 +9699,27 @@ word ir_thread_known
                         0 own!
                         0 x_2!
                         while x_2 j.then_e.args.len@ u< do
-                            own j.then_e.args.data@ x_2 3 shl + @ p == + own!
-                            x_2 1 + x_2!
+                            j.then_e.args.data@ x_2 3 shl + @ p == own+!
+                            1 x_2+!
                         end
                         0 x_3!
                         while x_3 j.else_e.args.len@ u< do
-                            own j.else_e.args.data@ x_3 3 shl + @ p == + own!
-                            x_3 1 + x_3!
+                            j.else_e.args.data@ x_3 3 shl + @ p == own+!
+                            1 x_3+!
                         end
                         in_join if
-                            own ch.a@ p == ch.b@ p == + + own!
+                            ch.a@ p == ch.b@ p == + own+!
                         end
                         j.cond@ p == if
-                            own 1 + own!
+                            1 own+!
                         end
                         uses p 3 shl + @ own > if
                             fr.past.addr p vec-push
                             fr.values.addr e.args.data@ k 3 shl + @ vec-push
                         end
-                        k 1 + k!
+                        1 k+!
                     end
-                    fr.past.len@ if dirty else 0 end if
+                    fr.past.len@ and-if dirty end if
                         fr.args.addr vec-free
                         fr.past.addr vec-free
                         fr.values.addr vec-free
@@ -9729,20 +9730,20 @@ word ir_thread_known
                         e.args.data@ i_4 3 shl + @ 0 >= if
                             uses e.args.data@ i_4 3 shl + @ 3 shl + dup @ 1 - !
                         end
-                        i_4 1 + i_4!
+                        1 i_4+!
                     end
                     0 i_5!
                     while i_5 fr.args.len@ u< do
                         fr.args.data@ i_5 3 shl + @ 0 >= if
                             uses fr.args.data@ i_5 3 shl + @ 3 shl + dup @ 1 + !
                         end
-                        i_5 1 + i_5!
+                        1 i_5+!
                     end
                     e.args.addr vec-free
                     to.target@ e.target!
                     e.args.addr fr.args.addr IntVec.size memmove
                     b ir_changed
-                    round 1 + round!
+                    1 round+!
                     fr.past.len@ if
                         1 done!
                         uses c-free
@@ -9752,25 +9753,25 @@ word ir_thread_known
                         while pj b.order.len@ u< do
                             b.order.data@ pj 3 shl + @ bi!
                             b.blocks@ bi IrBlock.[] pb!
-                            pb.term@ 1 == if 1 else pb.term@ 2 == end if
+                            pb.term@ 1 == or-if pb.term@ 2 == end if
                                 preds pb.then_e.target@ IntVec.[] bi 2 * vec-push
                             end
                             pb.term@ 2 == if
                                 preds pb.else_e.target@ IntVec.[] bi 2 * 1 + vec-push
                             end
-                            pj 1 + pj!
+                            1 pj+!
                         end
                         b.nblocks@ 1 + 1 ir_calloc under!
                         0 x_4!
                         while x_4 b.nblocks@ u< do
-                            under x_4 + x_4 fr.d.nb@ u>= if 1 else fr.d.rpo@ x_4 3 shl + @ 0 < end 255 band u8!
-                            x_4 1 + x_4!
+                            under x_4 + x_4 fr.d.nb@ u>= or-if fr.d.rpo@ x_4 3 shl + @ 0 < end 255 band u8!
+                            1 x_4+!
                         end
                         0 x_5!
                         while x_5 fr.d.order.len@ u< do
                             fr.d.order.data@ x_5 3 shl + @ y!
-                            under y + y ji == if 1 else y entry != if fr.d.idom@ y 3 shl + @ 0 >= else 0 end if fr.d.idom@ y 3 shl + @ y != else 0 end if under fr.d.idom@ y 3 shl + @ + u8@ 0 != else 0 end end 255 band u8!
-                            x_5 1 + x_5!
+                            under y + y ji == or-if y entry != and-if fr.d.idom@ y 3 shl + @ 0 >= end and-if fr.d.idom@ y 3 shl + @ y != end and-if under fr.d.idom@ y 3 shl + @ + u8@ 0 != end end 255 band u8!
+                            1 x_5+!
                         end
                         b fr.past.addr under ji ir_past_readers readers!
                         0 k_2!
@@ -9783,7 +9784,7 @@ word ir_thread_known
                             0 i_6!
                             while i_6 b.nblocks@ u< do
                                 fr.r.memo@ i_6 3 shl + -1 !
-                                i_6 1 + i_6!
+                                1 i_6+!
                             end
                             fr.past.data@ k_2 3 shl + @ p_2!
                             b.values.len@ nvals!
@@ -9791,21 +9792,21 @@ word ir_thread_known
                             while pj_2 b.order.len@ u< do
                                 b.order.data@ pj_2 3 shl + @ ui!
                                 readers ui 3 shl + @ bit band not if 1 elif ui ji == if 1 else under ui + u8@ not end if
-                                    pj_2 1 + pj_2! continue
+                                    1 pj_2+! continue
                                 end
                                 b.blocks@ ui IrBlock.[] u!
                                 0 i_7!
                                 while i_7 u.insns.len@ u< do
                                     b.values.data@ u.insns.data@ i_7 3 shl + @ IrValue.[] v_2!
-                                    v_2.a@ p_2 != if v_2.b@ p_2 != else 0 end if v_2.c@ p_2 != else 0 end if
+                                    v_2.a@ p_2 != and-if v_2.b@ p_2 != end and-if v_2.c@ p_2 != end if
                                         0 arg!
                                         0 x_6!
                                         while x_6 v_2.nargs@ < do
                                             arg x_6 v_2.args@[] p_2 == bor 0 != arg!
-                                            x_6 1 + x_6!
+                                            1 x_6+!
                                         end
                                         arg not if
-                                            i_7 1 + i_7! continue
+                                            1 i_7+! continue
                                         end
                                     end
                                     fr.r.addr ui ir_repair_start now!
@@ -9825,9 +9826,9 @@ word ir_thread_known
                                         x_7 v_2.args@[] p_2 == if
                                             x_7 now v_2.args![]
                                         end
-                                        x_7 1 + x_7!
+                                        1 x_7+!
                                     end
-                                    i_7 1 + i_7!
+                                    1 i_7+!
                                 end
                                 u.term@ 2 == if
                                     u.cond@ p_2 == if
@@ -9836,7 +9837,7 @@ word ir_thread_known
                                         v_ u.cond!
                                     end
                                 end
-                                u.term@ 1 == if 1 else u.term@ 2 == end if
+                                u.term@ 1 == or-if u.term@ 2 == end if
                                     0 i_8!
                                     while i_8 u.then_e.args.len@ u< do
                                         u.then_e.args.data@ i_8 3 shl + @ p_2 == if
@@ -9844,7 +9845,7 @@ word ir_thread_known
                                             b.blocks@ ui IrBlock.[] u!
                                             u.then_e.args.data@ i_8 3 shl + v__2 !
                                         end
-                                        i_8 1 + i_8!
+                                        1 i_8+!
                                     end
                                 end
                                 u.term@ 2 == if
@@ -9855,7 +9856,7 @@ word ir_thread_known
                                             b.blocks@ ui IrBlock.[] u!
                                             u.else_e.args.data@ i_9 3 shl + v__3 !
                                         end
-                                        i_9 1 + i_9!
+                                        1 i_9+!
                                     end
                                 end
                                 u.term@ 3 == if
@@ -9866,19 +9867,19 @@ word ir_thread_known
                                             b.blocks@ ui IrBlock.[] u!
                                             u.ret_vals.data@ i_10 3 shl + v__4 !
                                         end
-                                        i_10 1 + i_10!
+                                        1 i_10+!
                                     end
                                 end
-                                pj_2 1 + pj_2!
+                                1 pj_2+!
                             end
                             nvals drop
                             fr.r.memo@ c-free
-                            k_2 1 + k_2!
+                            1 k_2+!
                         end
                         0 i_11!
                         while i_11 b.nblocks@ u< do
                             preds i_11 IntVec.[] vec-free
-                            i_11 1 + i_11!
+                            1 i_11+!
                         end
                         preds c-free
                         under c-free
@@ -9895,13 +9896,13 @@ word ir_thread_known
                         ways ji 3 shl + @ not if
                             b uses ways ji ir_unreached
                             ways ai 3 shl + @ if 0 else ai entry != end if 1 done! end
-                            while oi if oi b.order.len@ u>= if 1 else b.order.data@ oi 3 shl + @ ai != end else 0 end do oi 1 - oi! end
+                            while oi and-if oi b.order.len@ u>= or-if b.order.data@ oi 3 shl + @ ai != end end do -1 oi+! end
                         end
                     end
                     fr.past.addr vec-free
                     fr.values.addr vec-free
                 end
-                oi 1 + oi!
+                1 oi+!
             end
             b fr.d.addr ir_dom_free
             done if 0 else dirty not end if
@@ -9913,7 +9914,7 @@ word ir_thread_known
                 0 i_12!
                 while i_12 b.order.len@ u< do
                     fr.before.addr b.order.data@ i_12 3 shl + @ vec-push
-                    i_12 1 + i_12!
+                    1 i_12+!
                 end
                 b ir_prune_unreachable
                 fr.before.len@ b.order.len@ != if
@@ -9921,14 +9922,14 @@ word ir_thread_known
                     0 i_13!
                     while i_13 b.order.len@ u< do
                         kept b.order.data@ i_13 3 shl + @ 3 shl + 1 !
-                        i_13 1 + i_13!
+                        1 i_13+!
                     end
                     0 i_14!
                     while i_14 fr.before.len@ u< do
                         kept fr.before.data@ i_14 3 shl + @ 3 shl + @ not if
                             b uses b.blocks@ fr.before.data@ i_14 3 shl + @ IrBlock.[] -1 ir_block_uses_add
                         end
-                        i_14 1 + i_14!
+                        1 i_14+!
                     end
                     kept c-free
                 end
@@ -9965,41 +9966,41 @@ word ir_rotate_loops
             b.order.data@ oi 3 shl + @ li!
             b.blocks@ li IrBlock.[] latch!
             latch.term@ 1 != if
-                oi 1 + oi! continue
+                1 oi+! continue
             end
             latch.then_e.target@ hi!
             b.blocks@ hi IrBlock.[] head!
             # (one that is not a loop's as the graph was built is read past
             # it without parameters: ir_start_params)
-            hi li == if 1 else head.loop@ not end if 1 else head.term@ 2 != end if 1 else head.insns.len@ 4 u> end if 1 else fr.d.addr hi li ir_dominates not end if
-                oi 1 + oi! continue
+            hi li == or-if head.loop@ not end or-if head.term@ 2 != end or-if head.insns.len@ 4 u> end or-if fr.d.addr hi li ir_dominates not end if
+                1 oi+! continue
             end
             1 plain!
             0 i!
-            while i head.insns.len@ u< if plain 0 != else 0 end do
+            while i head.insns.len@ u< and-if plain 0 != end do
                 b.values.data@ head.insns.data@ i 3 shl + @ IrValue.[] IrValue.kind@ k!
-                k ir_pure not if k ir_reads_memory not else 0 end if
+                k ir_pure not and-if k ir_reads_memory not end if
                     0 plain!
                 end
-                k 14 == if 1 else k 15 == end if
+                k 14 == or-if k 15 == end if
                     0 plain!
                 end
-                i 1 + i!
+                1 i+!
             end
             plain not if
-                oi 1 + oi! continue
+                1 oi+! continue
             end
             b.values.len@ sx32 nv!
             nv 1 + 8 ir_calloc map!
             0 v!
             while v nv < do
                 map v 3 shl + v !
-                v 1 + v!
+                1 v+!
             end
             0 i_2!
             while i_2 head.params.len@ u< do
                 map head.params.data@ i_2 3 shl + @ 3 shl + latch.then_e.args.data@ i_2 3 shl + @ !
-                i_2 1 + i_2!
+                1 i_2+!
             end
             fr.copies.addr vec-init
             0 i_3!
@@ -10007,37 +10008,37 @@ word ir_rotate_loops
                 b.blocks@ hi IrBlock.[] IrBlock.insns.data@ i_3 3 shl + @ orig!
                 fr.copy.addr b.values.data@ orig IrValue.[] IrValue.size memmove
                 li fr.copy.block!
-                fr.copy.a@ 0 >= if fr.copy.a@ nv < else 0 end if
+                fr.copy.a@ 0 >= and-if fr.copy.a@ nv < end if
                     map fr.copy.a@ 3 shl + @ fr.copy.a!
                 end
-                fr.copy.b@ 0 >= if fr.copy.b@ nv < else 0 end if
+                fr.copy.b@ 0 >= and-if fr.copy.b@ nv < end if
                     map fr.copy.b@ 3 shl + @ fr.copy.b!
                 end
-                fr.copy.c@ 0 >= if fr.copy.c@ nv < else 0 end if
+                fr.copy.c@ 0 >= and-if fr.copy.c@ nv < end if
                     map fr.copy.c@ 3 shl + @ fr.copy.c!
                 end
                 0 x!
                 while x fr.copy.nargs@ < do
-                    x fr.copy.args@[] 0 >= if x fr.copy.args@[] nv < else 0 end if
+                    x fr.copy.args@[] 0 >= and-if x fr.copy.args@[] nv < end if
                         x map x fr.copy.args@[] 3 shl + @ fr.copy.args![]
                     end
-                    x 1 + x!
+                    1 x+!
                 end
                 b.values.addr fr.copy.addr 120 vec-push-agg
                 map orig 3 shl + b.values.len@ sx32 1 - !
                 fr.copies.addr b.values.len@ sx32 1 - vec-push
-                i_3 1 + i_3!
+                1 i_3+!
             end
             b.blocks@ li IrBlock.[] latch!
             b.blocks@ hi IrBlock.[] head!
             0 i_4!
             while i_4 fr.copies.len@ u< do
                 latch.insns.addr fr.copies.data@ i_4 3 shl + @ vec-push
-                i_4 1 + i_4!
+                1 i_4+!
             end
             fr.copies.addr vec-free
             head.cond@ cond!
-            cond 0 >= if cond nv < else 0 end if
+            cond 0 >= and-if cond nv < end if
                 map cond 3 shl + @ cond!
             end
             head.then_e.target@ fr.then_e.target!
@@ -10047,20 +10048,20 @@ word ir_rotate_loops
             0 i_5!
             while i_5 head.then_e.args.len@ u< do
                 head.then_e.args.data@ i_5 3 shl + @ x_2!
-                x_2 0 >= if x_2 nv < else 0 end if
+                x_2 0 >= and-if x_2 nv < end if
                     map x_2 3 shl + @ x_2!
                 end
                 fr.then_e.args.addr x_2 vec-push
-                i_5 1 + i_5!
+                1 i_5+!
             end
             0 i_6!
             while i_6 head.else_e.args.len@ u< do
                 head.else_e.args.data@ i_6 3 shl + @ x_3!
-                x_3 0 >= if x_3 nv < else 0 end if
+                x_3 0 >= and-if x_3 nv < end if
                     map x_3 3 shl + @ x_3!
                 end
                 fr.else_e.args.addr x_3 vec-push
-                i_6 1 + i_6!
+                1 i_6+!
             end
             map c-free
             latch.then_e.args.addr vec-free
@@ -10068,7 +10069,7 @@ word ir_rotate_loops
             cond latch.cond!
             latch.then_e.addr fr.then_e.addr IrEdge.size memmove
             latch.else_e.addr fr.else_e.addr IrEdge.size memmove
-            oi 1 + oi!
+            1 oi+!
         end
         b fr.d.addr ir_dom_free
         cstk fr !
@@ -10088,10 +10089,10 @@ word ir_merge_blocks
         0 any!
         b ir_pred_counts preds!
         0 oi!
-        while oi b.order.len@ u< if merges 64 < else 0 end do
+        while oi b.order.len@ u< and-if merges 64 < end do
             b.order.data@ oi 3 shl + @ bi!
             gone bi 3 shl + @ if
-                oi 1 + oi! continue
+                1 oi+! continue
             end
             while merges 64 < do
                 b.blocks@ bi IrBlock.[] blk!
@@ -10099,7 +10100,7 @@ word ir_merge_blocks
                     break
                 end
                 blk.then_e.target@ ti!
-                ti bi == if 1 else ti entry == end if 1 else preds ti 3 shl + @ 1 != end if 1 else gone ti 3 shl + @ 0 != end if
+                ti bi == or-if ti entry == end or-if preds ti 3 shl + @ 1 != end or-if gone ti 3 shl + @ 0 != end if
                     break
                 end
                 b.blocks@ ti IrBlock.[] t!
@@ -10112,7 +10113,7 @@ word ir_merge_blocks
                 while i t.insns.len@ u< do
                     b.values.data@ t.insns.data@ i 3 shl + @ IrValue.[] bi IrValue.block!
                     blk.insns.addr t.insns.data@ i 3 shl + @ vec-push
-                    i 1 + i!
+                    1 i+!
                 end
                 blk.then_e.args.addr vec-free
                 t.term@ blk.term!
@@ -10129,9 +10130,9 @@ word ir_merge_blocks
                 t.ret_vals.addr vec-init
                 0 t.term!
                 gone ti 3 shl + 1 !
-                merges 1 + merges!
+                1 merges+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
         preds c-free
         merges if
@@ -10140,9 +10141,9 @@ word ir_merge_blocks
             0 j!
             while j b.order.len@ u< do
                 gone b.order.data@ j 3 shl + @ 3 shl + @ not if
-                    b.order.data@ k k 1 + k! 3 shl + b.order.data@ j 3 shl + @ !
+                    b.order.data@ k 1 k+! 3 shl + b.order.data@ j 3 shl + @ !
                 end
-                j 1 + j!
+                1 j+!
             end
             k b.order.len!
         end
@@ -10155,82 +10156,82 @@ word ir_merge_blocks
                     b.values.data@ t_2.insns.data@ i_2 3 shl + @ IrValue.[] v!
                     v.a@ x_!
                     0 hops_!
-                    while x_ 0 >= if hops_ 1048576 < else 0 end do
+                    while x_ 0 >= and-if hops_ 1048576 < end do
                         b.values.data@ x_ IrValue.[] p_!
-                        p_.kind@ 2 != if 1 else p_.block@ 0 < end if 1 else p_.block@ b.nblocks@ u>= end if 1 else p_.k@ 0 < end if 1 else p_.k@ passed p_.block@ IntVec.[] IntVec.len@ u>= end if
+                        p_.kind@ 2 != or-if p_.block@ 0 < end or-if p_.block@ b.nblocks@ u>= end or-if p_.k@ 0 < end or-if p_.k@ passed p_.block@ IntVec.[] IntVec.len@ u>= end if
                             break
                         end
                         passed p_.block@ IntVec.[] IntVec.data@ p_.k@ 3 shl + @ x_!
-                        hops_ 1 + hops_!
+                        1 hops_+!
                     end
                     x_ v.a!
                     v.b@ x__2!
                     0 hops__2!
-                    while x__2 0 >= if hops__2 1048576 < else 0 end do
+                    while x__2 0 >= and-if hops__2 1048576 < end do
                         b.values.data@ x__2 IrValue.[] p__2!
-                        p__2.kind@ 2 != if 1 else p__2.block@ 0 < end if 1 else p__2.block@ b.nblocks@ u>= end if 1 else p__2.k@ 0 < end if 1 else p__2.k@ passed p__2.block@ IntVec.[] IntVec.len@ u>= end if
+                        p__2.kind@ 2 != or-if p__2.block@ 0 < end or-if p__2.block@ b.nblocks@ u>= end or-if p__2.k@ 0 < end or-if p__2.k@ passed p__2.block@ IntVec.[] IntVec.len@ u>= end if
                             break
                         end
                         passed p__2.block@ IntVec.[] IntVec.data@ p__2.k@ 3 shl + @ x__2!
-                        hops__2 1 + hops__2!
+                        1 hops__2+!
                     end
                     x__2 v.b!
                     v.c@ x__3!
                     0 hops__3!
-                    while x__3 0 >= if hops__3 1048576 < else 0 end do
+                    while x__3 0 >= and-if hops__3 1048576 < end do
                         b.values.data@ x__3 IrValue.[] p__3!
-                        p__3.kind@ 2 != if 1 else p__3.block@ 0 < end if 1 else p__3.block@ b.nblocks@ u>= end if 1 else p__3.k@ 0 < end if 1 else p__3.k@ passed p__3.block@ IntVec.[] IntVec.len@ u>= end if
+                        p__3.kind@ 2 != or-if p__3.block@ 0 < end or-if p__3.block@ b.nblocks@ u>= end or-if p__3.k@ 0 < end or-if p__3.k@ passed p__3.block@ IntVec.[] IntVec.len@ u>= end if
                             break
                         end
                         passed p__3.block@ IntVec.[] IntVec.data@ p__3.k@ 3 shl + @ x__3!
-                        hops__3 1 + hops__3!
+                        1 hops__3+!
                     end
                     x__3 v.c!
                     0 x!
                     while x v.nargs@ < do
                         x v.args@[] x__4!
                         0 hops__4!
-                        while x__4 0 >= if hops__4 1048576 < else 0 end do
+                        while x__4 0 >= and-if hops__4 1048576 < end do
                             b.values.data@ x__4 IrValue.[] p__4!
-                            p__4.kind@ 2 != if 1 else p__4.block@ 0 < end if 1 else p__4.block@ b.nblocks@ u>= end if 1 else p__4.k@ 0 < end if 1 else p__4.k@ passed p__4.block@ IntVec.[] IntVec.len@ u>= end if
+                            p__4.kind@ 2 != or-if p__4.block@ 0 < end or-if p__4.block@ b.nblocks@ u>= end or-if p__4.k@ 0 < end or-if p__4.k@ passed p__4.block@ IntVec.[] IntVec.len@ u>= end if
                                 break
                             end
                             passed p__4.block@ IntVec.[] IntVec.data@ p__4.k@ 3 shl + @ x__4!
-                            hops__4 1 + hops__4!
+                            1 hops__4+!
                         end
                         x x__4 v.args![]
-                        x 1 + x!
+                        1 x+!
                     end
-                    i_2 1 + i_2!
+                    1 i_2+!
                 end
                 t_2.term@ 2 == if
                     t_2.cond@ x__5!
                     0 hops__5!
-                    while x__5 0 >= if hops__5 1048576 < else 0 end do
+                    while x__5 0 >= and-if hops__5 1048576 < end do
                         b.values.data@ x__5 IrValue.[] p__5!
-                        p__5.kind@ 2 != if 1 else p__5.block@ 0 < end if 1 else p__5.block@ b.nblocks@ u>= end if 1 else p__5.k@ 0 < end if 1 else p__5.k@ passed p__5.block@ IntVec.[] IntVec.len@ u>= end if
+                        p__5.kind@ 2 != or-if p__5.block@ 0 < end or-if p__5.block@ b.nblocks@ u>= end or-if p__5.k@ 0 < end or-if p__5.k@ passed p__5.block@ IntVec.[] IntVec.len@ u>= end if
                             break
                         end
                         passed p__5.block@ IntVec.[] IntVec.data@ p__5.k@ 3 shl + @ x__5!
-                        hops__5 1 + hops__5!
+                        1 hops__5+!
                     end
                     x__5 t_2.cond!
                 end
-                t_2.term@ 1 == if 1 else t_2.term@ 2 == end if
+                t_2.term@ 1 == or-if t_2.term@ 2 == end if
                     0 i_3!
                     while i_3 t_2.then_e.args.len@ u< do
                         t_2.then_e.args.data@ i_3 3 shl + @ x__6!
                         0 hops__6!
-                        while x__6 0 >= if hops__6 1048576 < else 0 end do
+                        while x__6 0 >= and-if hops__6 1048576 < end do
                             b.values.data@ x__6 IrValue.[] p__6!
-                            p__6.kind@ 2 != if 1 else p__6.block@ 0 < end if 1 else p__6.block@ b.nblocks@ u>= end if 1 else p__6.k@ 0 < end if 1 else p__6.k@ passed p__6.block@ IntVec.[] IntVec.len@ u>= end if
+                            p__6.kind@ 2 != or-if p__6.block@ 0 < end or-if p__6.block@ b.nblocks@ u>= end or-if p__6.k@ 0 < end or-if p__6.k@ passed p__6.block@ IntVec.[] IntVec.len@ u>= end if
                                 break
                             end
                             passed p__6.block@ IntVec.[] IntVec.data@ p__6.k@ 3 shl + @ x__6!
-                            hops__6 1 + hops__6!
+                            1 hops__6+!
                         end
                         t_2.then_e.args.data@ i_3 3 shl + x__6 !
-                        i_3 1 + i_3!
+                        1 i_3+!
                     end
                 end
                 t_2.term@ 2 == if
@@ -10238,16 +10239,16 @@ word ir_merge_blocks
                     while i_4 t_2.else_e.args.len@ u< do
                         t_2.else_e.args.data@ i_4 3 shl + @ x__7!
                         0 hops__7!
-                        while x__7 0 >= if hops__7 1048576 < else 0 end do
+                        while x__7 0 >= and-if hops__7 1048576 < end do
                             b.values.data@ x__7 IrValue.[] p__7!
-                            p__7.kind@ 2 != if 1 else p__7.block@ 0 < end if 1 else p__7.block@ b.nblocks@ u>= end if 1 else p__7.k@ 0 < end if 1 else p__7.k@ passed p__7.block@ IntVec.[] IntVec.len@ u>= end if
+                            p__7.kind@ 2 != or-if p__7.block@ 0 < end or-if p__7.block@ b.nblocks@ u>= end or-if p__7.k@ 0 < end or-if p__7.k@ passed p__7.block@ IntVec.[] IntVec.len@ u>= end if
                                 break
                             end
                             passed p__7.block@ IntVec.[] IntVec.data@ p__7.k@ 3 shl + @ x__7!
-                            hops__7 1 + hops__7!
+                            1 hops__7+!
                         end
                         t_2.else_e.args.data@ i_4 3 shl + x__7 !
-                        i_4 1 + i_4!
+                        1 i_4+!
                     end
                 end
                 t_2.term@ 3 == if
@@ -10255,25 +10256,25 @@ word ir_merge_blocks
                     while i_5 t_2.ret_vals.len@ u< do
                         t_2.ret_vals.data@ i_5 3 shl + @ x__8!
                         0 hops__8!
-                        while x__8 0 >= if hops__8 1048576 < else 0 end do
+                        while x__8 0 >= and-if hops__8 1048576 < end do
                             b.values.data@ x__8 IrValue.[] p__8!
-                            p__8.kind@ 2 != if 1 else p__8.block@ 0 < end if 1 else p__8.block@ b.nblocks@ u>= end if 1 else p__8.k@ 0 < end if 1 else p__8.k@ passed p__8.block@ IntVec.[] IntVec.len@ u>= end if
+                            p__8.kind@ 2 != or-if p__8.block@ 0 < end or-if p__8.block@ b.nblocks@ u>= end or-if p__8.k@ 0 < end or-if p__8.k@ passed p__8.block@ IntVec.[] IntVec.len@ u>= end if
                                 break
                             end
                             passed p__8.block@ IntVec.[] IntVec.data@ p__8.k@ 3 shl + @ x__8!
-                            hops__8 1 + hops__8!
+                            1 hops__8+!
                         end
                         t_2.ret_vals.data@ i_5 3 shl + x__8 !
-                        i_5 1 + i_5!
+                        1 i_5+!
                     end
                 end
-                oi_2 1 + oi_2!
+                1 oi_2+!
             end
         end
         0 i_6!
         while i_6 b.nblocks@ u< do
             passed i_6 IntVec.[] vec-free
-            i_6 1 + i_6!
+            1 i_6+!
         end
         passed c-free
         gone c-free
@@ -10300,28 +10301,28 @@ word ir_prune_unreachable
         while fr.work.len@ do
             b.blocks@ fr.work.addr ir_vec_pop IrBlock.[] blk!
             0 n!
-            blk.term@ 1 == if 1 else blk.term@ 2 == end if
-                n n 1 + n! blk.then_e.target@ fr.succ![]
+            blk.term@ 1 == or-if blk.term@ 2 == end if
+                n 1 n+! blk.then_e.target@ fr.succ![]
             end
             blk.term@ 2 == if
-                n n 1 + n! blk.else_e.target@ fr.succ![]
+                n 1 n+! blk.else_e.target@ fr.succ![]
             end
             0 i!
             while i n < do
-                i fr.succ@[] 0 >= if reached i fr.succ@[] 3 shl + @ not else 0 end if
+                i fr.succ@[] 0 >= and-if reached i fr.succ@[] 3 shl + @ not end if
                     reached i fr.succ@[] 3 shl + 1 !
                     fr.work.addr i fr.succ@[] vec-push
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         0 k!
         0 oi!
         while oi b.order.len@ u< do
             reached b.order.data@ oi 3 shl + @ 3 shl + @ if
-                b.order.data@ k k 1 + k! 3 shl + b.order.data@ oi 3 shl + @ !
+                b.order.data@ k 1 k+! 3 shl + b.order.data@ oi 3 shl + @ !
             end
-            oi 1 + oi!
+            1 oi+!
         end
         k b.order.len@ != if b ir_changed end
         k b.order.len!
@@ -10350,68 +10351,68 @@ word ir_thread_jumps
                 b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] blk!
                 0 e!
                 while e 2 < do
-                    blk.term@ 3 == if 1 else blk.term@ 0 == end if 1 elif e if blk.term@ 2 != else 0 end if
-                        e 1 + e! continue
+                    blk.term@ 3 == or-if blk.term@ 0 == end if 1 elif e if blk.term@ 2 != else 0 end if
+                        1 e+! continue
                     end
                     e if blk.else_e.addr else blk.then_e.addr end edge!
                     b.blocks@ edge.target@ IrBlock.[] mid!
-                    edge.target@ b.order.data@ oi 3 shl + @ == if 1 else mid.insns.len@ 0 != end if 1 else mid.term@ 1 != end if 1 else mid.then_e.target@ edge.target@ == end if
-                        e 1 + e! continue
+                    edge.target@ b.order.data@ oi 3 shl + @ == or-if mid.insns.len@ 0 != end or-if mid.term@ 1 != end or-if mid.then_e.target@ edge.target@ == end if
+                        1 e+! continue
                     end
                     uses not if
                         b ir_use_counts uses!
                     end
                     0 read_past!
                     0 i!
-                    while i mid.params.len@ u< if read_past not else 0 end do
+                    while i mid.params.len@ u< and-if read_past not end do
                         mid.params.data@ i 3 shl + @ p!
                         0 own!
                         0 j!
                         while j mid.then_e.args.len@ u< do
-                            own mid.then_e.args.data@ j 3 shl + @ p == + own!
-                            j 1 + j!
+                            mid.then_e.args.data@ j 3 shl + @ p == own+!
+                            1 j+!
                         end
                         uses p 3 shl + @ own > read_past!
-                        i 1 + i!
+                        1 i+!
                     end
                     read_past if
-                        e 1 + e! continue
+                        1 e+! continue
                     end
                     fr.args.addr vec-init
                     0 i_2!
                     while i_2 mid.then_e.args.len@ u< do
                         mid.then_e.args.data@ i_2 3 shl + @ x!
                         b.values.data@ x IrValue.[] xv!
-                        xv.kind@ 2 == if xv.block@ edge.target@ == else 0 end if
+                        xv.kind@ 2 == and-if xv.block@ edge.target@ == end if
                             edge.args.data@ xv.k@ 3 shl + @ x!
                         end
                         fr.args.addr x vec-push
-                        i_2 1 + i_2!
+                        1 i_2+!
                     end
                     0 i_3!
                     while i_3 edge.args.len@ u< do
                         uses edge.args.data@ i_3 3 shl + @ 3 shl + dup @ 1 - !
-                        i_3 1 + i_3!
+                        1 i_3+!
                     end
                     0 i_4!
                     while i_4 fr.args.len@ u< do
                         uses fr.args.data@ i_4 3 shl + @ 3 shl + dup @ 1 + !
-                        i_4 1 + i_4!
+                        1 i_4+!
                     end
                     edge.args.addr vec-free
                     edge.args.addr fr.args.addr IntVec.size memmove
                     mid.then_e.target@ edge.target!
                     1 changed!
                     b ir_changed
-                    e 1 + e!
+                    1 e+!
                 end
-                oi 1 + oi!
+                1 oi+!
             end
             uses c-free
             changed not if
                 break
             end
-            round 1 + round!
+            1 round+!
         end
         b ir_prune_unreachable
         cstk fr !
@@ -10432,7 +10433,7 @@ word ir_edge_copy
         0 i!
         while i e.args.len@ u< do
             fr.c.args.addr e.args.data@ i 3 shl + @ vec-push
-            i 1 + i!
+            1 i+!
         end
         ir_edge_copy__ret fr.c.addr IrEdge.size memmove cstk fr ! ir_edge_copy__ret ret
     end
@@ -10449,36 +10450,36 @@ word ir_split_branch
         cstk @ fr! cstk fr IrSplitBranchFrame.size + !
         begin
             b.blocks@ xi IrBlock.[] x!
-            while x.insns.len@ if b.values.data@ x.insns.data@ x.insns.len@ 1 - 3 shl + @ IrValue.[] IrValue.kind@ 0 == else 0 end if x.insns.data@ x.insns.len@ 1 - 3 shl + @ x.cond@ != else 0 end do
-                x.insns.len@ 1 - x.insns.len!
+            while x.insns.len@ and-if b.values.data@ x.insns.data@ x.insns.len@ 1 - 3 shl + @ IrValue.[] IrValue.kind@ 0 == end and-if x.insns.data@ x.insns.len@ 1 - 3 shl + @ x.cond@ != end do
+                -1 x.insns.len+!
             end
-            x.term@ 2 != if 1 else x.cond@ 0 < end if 1 else x.insns.len@ not end if 1 else x.insns.data@ x.insns.len@ 1 - 3 shl + @ x.cond@ != end if 1 else uses x.cond@ 3 shl + @ 1 != end if 1 else x.then_e.target@ x.else_e.target@ == end if
+            x.term@ 2 != or-if x.cond@ 0 < end or-if x.insns.len@ not end or-if x.insns.data@ x.insns.len@ 1 - 3 shl + @ x.cond@ != end or-if uses x.cond@ 3 shl + @ 1 != end or-if x.then_e.target@ x.else_e.target@ == end if
                 cstk fr ! ret
             end
             x.cond@ c!
             b.values.data@ c IrValue.[] cv!
             0 k!
-            cv.kind@ 16 == if cv.k@ 0 == if 1 else cv.k@ 1 == end else 0 end if b cv.b@ &k ir_is_const 0 != else 0 end if k 0 == else 0 end if cv.a@ 0 >= else 0 end if b cv.a@ 0 ir_is_const not else 0 end if
+            cv.kind@ 16 == and-if cv.k@ 0 == or-if cv.k@ 1 == end end and-if b cv.b@ &k ir_is_const 0 != end and-if k 0 == end and-if cv.a@ 0 >= end and-if b cv.a@ 0 ir_is_const not end if
                 cv.a@ x.cond!
                 cv.k@ 0 == if
                     fr.t.addr x.then_e.addr IrEdge.size memmove
                     x.then_e.addr x.else_e.addr IrEdge.size memmove
                     x.else_e.addr fr.t.addr IrEdge.size memmove
                 end
-                x.insns.len@ 1 - x.insns.len!
+                -1 x.insns.len+!
                 b c ir_kill
                 continue
             end
-            cv.kind@ 6 == if b cv.a@ ir_is_flag 0 != else 0 end if b cv.b@ ir_is_flag 0 != else 0 end and!
-            and not if cv.kind@ 7 != else 0 end if
+            cv.kind@ 6 == and-if b cv.a@ ir_is_flag 0 != end and-if b cv.b@ ir_is_flag 0 != end and!
+            and not and-if cv.kind@ 7 != end if
                 cstk fr ! ret
             end
             cv.a@ first!
             cv.b@ second!
-            first 0 < if 1 else second 0 < end if 1 else b first 0 ir_is_const 0 != end if 1 else b second 0 ir_is_const 0 != end if
+            first 0 < or-if second 0 < end or-if b first 0 ir_is_const 0 != end or-if b second 0 ir_is_const 0 != end if
                 cstk fr ! ret
             end
-            x.insns.len@ 1 - x.insns.len!
+            -1 x.insns.len+!
             b c ir_kill
             b 0 ir_new_block ni!
             b.blocks@ xi IrBlock.[] x!
@@ -10491,14 +10492,14 @@ word ir_split_branch
                 0 i!
                 while i x.insns.len@ u< do
                     x.insns.data@ i 3 shl + @ second != if
-                        i 1 + i! continue
+                        1 i+! continue
                     end
                     b.values.data@ second IrValue.[] IrValue.kind@ kind!
-                    kind 16 != if kind 6 != else 0 end if kind 7 != else 0 end if
+                    kind 16 != and-if kind 6 != end and-if kind 7 != end if
                         break
                     end
                     x.insns.data@ i 3 shl + x.insns.data@ i 1 + 3 shl + x.insns.len@ i - 1 - 8 * c-memmove drop
-                    x.insns.len@ 1 - x.insns.len!
+                    -1 x.insns.len+!
                     n.insns.addr second vec-push
                     b.values.data@ second IrValue.[] ni IrValue.block!
                     break
@@ -10532,85 +10533,85 @@ word ir_count_loops
         while oi b.order.len@ u< do
             b.order.data@ oi 3 shl + @ bi!
             b.blocks@ bi IrBlock.[] t!
-            t.term@ 2 != if 1 else t.cond@ 0 < end if 1 else t.then_e.target@ t.else_e.target@ == end if
-                oi 1 + oi! continue
+            t.term@ 2 != or-if t.cond@ 0 < end or-if t.then_e.target@ t.else_e.target@ == end if
+                1 oi+! continue
             end
             b.values.data@ t.cond@ IrValue.[] c!
             0 k!
-            c.kind@ 16 != if 1 else c.k@ 3 != end if 1 else c.a@ 0 < end if 1 else b c.b@ &k ir_is_const not end if 1 else k 0 != end if
-                oi 1 + oi! continue
+            c.kind@ 16 != or-if c.k@ 3 != end or-if c.a@ 0 < end or-if b c.b@ &k ir_is_const not end or-if k 0 != end if
+                1 oi+! continue
             end
             c.a@ x!
             b.values.data@ x IrValue.[] xv!
             xv.kind@ 3 != if
-                oi 1 + oi! continue
+                1 oi+! continue
             end
             -1 p!
-            b xv.b@ &k ir_is_const if k -1 == else 0 end if
+            b xv.b@ &k ir_is_const and-if k -1 == end if
                 xv.a@ p!
             else
-                b xv.a@ &k ir_is_const if k -1 == else 0 end if
+                b xv.a@ &k ir_is_const and-if k -1 == end if
                     xv.b@ p!
                 end
             end
-            p 0 < if 1 else b.values.data@ p IrValue.[] IrValue.kind@ 2 != end if
-                oi 1 + oi! continue
+            p 0 < or-if b.values.data@ p IrValue.[] IrValue.kind@ 2 != end if
+                1 oi+! continue
             end
             b.values.data@ p IrValue.[] IrValue.block@ h!
             b.values.data@ p IrValue.[] IrValue.k@ sx32 at!
             1 ok!
             0 back!
             0 oj!
-            while oj b.order.len@ u< if ok 0 != else 0 end do
+            while oj b.order.len@ u< and-if ok 0 != end do
                 b.order.data@ oj 3 shl + @ qi!
                 b.blocks@ qi IrBlock.[] q!
                 0 e!
-                while e 2 < if ok 0 != else 0 end do
-                    q.term@ 3 == if 1 else q.term@ 0 == end if 1 elif e if q.term@ 2 != else 0 end if
-                        e 1 + e! continue
+                while e 2 < and-if ok 0 != end do
+                    q.term@ 3 == or-if q.term@ 0 == end if 1 elif e if q.term@ 2 != else 0 end if
+                        1 e+! continue
                     end
                     e if q.else_e.addr else q.then_e.addr end edge!
                     edge.target@ h != if
-                        e 1 + e! continue
+                        1 e+! continue
                     end
                     at edge.args.len@ u>= if
                         0 ok!
                         break
                     end
                     edge.args.data@ at 3 shl + @ a!
-                    qi bi == if e 0 == else 0 end if a x == else 0 end if
+                    qi bi == and-if e 0 == end and-if a x == end if
                         1 back!
-                        e 1 + e! continue
+                        1 e+! continue
                     end
                     0 ka!
                     b a &ka ir_is_const if
                         ka 1 < if
                             0 ok!
                         end
-                        e 1 + e! continue
+                        1 e+! continue
                     end
                     b fr.d.addr qi fr.facts.addr ir_block_facts
-                    q.term@ 2 == if q.cond@ 0 >= else 0 end if q.then_e.target@ q.else_e.target@ != else 0 end if
+                    q.term@ 2 == and-if q.cond@ 0 >= end and-if q.then_e.target@ q.else_e.target@ != end if
                         fr.facts.addr q.cond@ vec-push
                         fr.facts.addr e if 0 else 1 end vec-push
                     end
                     b fr.facts.addr -1 a zero 3 ir_decide 1 != if
                         0 ok!
                     end
-                    e 1 + e!
+                    1 e+!
                 end
-                oj 1 + oj!
+                1 oj+!
             end
-            ok if back 0 != else 0 end not if
+            ok and-if back 0 != end not if
                 g_ir_ctx_dom fr.d.addr !
                 g_ir_ctx_blk bi !
                 b x ir_nonneg ok! ok back!
                 g_ir_ctx_dom 0 !
             end
-            ok if back 0 != else 0 end if
+            ok and-if back 0 != end if
                 b.values.data@ t.cond@ IrValue.[] 1 IrValue.k!
             end
-            oi 1 + oi!
+            1 oi+!
         end
         fr.facts.addr vec-free
         b fr.d.addr ir_dom_free
@@ -10665,10 +10666,10 @@ word ir_lin_add
         cstk @ fr! cstk fr IrLinAddFrame.size + !
         fr.x.addr x_in IrLin.size memmove
         fr.y.addr y_in IrLin.size memmove
-        sign 0 < if fr.y.acc@ 0 >= else 0 end if
+        sign 0 < and-if fr.y.acc@ 0 >= end if
             0 cstk fr ! ret
         end
-        fr.x.acc@ 0 >= if fr.y.acc@ 0 >= else 0 end if
+        fr.x.acc@ 0 >= and-if fr.y.acc@ 0 >= end if
             0 cstk fr ! ret
         end
         fr.y.kc@ kc!
@@ -10684,7 +10685,7 @@ word ir_lin_add
         0 i!
         while i 4 < do
             i fr.vs@[] 0 < if
-                i 1 + i! continue
+                1 i+! continue
             end
             i 1 + j!
             while j 4 < do
@@ -10692,22 +10693,22 @@ word ir_lin_add
                     i fr.ks[] dup @ j fr.ks@[] + !
                     j -1 fr.vs![]
                 end
-                j 1 + j!
+                1 j+!
             end
             i fr.ks@[] not if
-                i 1 + i! continue
+                1 i+! continue
             end
             n 2 == if
                 0 cstk fr ! ret
             end
-            n n 1 + n! if
+            n 1 n+! if
                 i fr.vs@[] fr.r.inv2!
                 i fr.ks@[] fr.r.k2!
             else
                 i fr.vs@[] fr.r.inv!
                 i fr.ks@[] fr.r.ki!
             end
-            i 1 + i!
+            1 i+!
         end
         fr.x.kc@ m kc * + fr.r.kc!
         fr.x.k0@ m k0 * + fr.r.k0!
@@ -10736,13 +10737,13 @@ word ir_lin_scale
         fr.x.k0@ m * fr.x.k0!
         fr.x.ki@ m * fr.x.ki!
         fr.x.k2@ m * fr.x.k2!
-        fr.x.inv@ 0 >= if fr.x.ki@ not else 0 end if
+        fr.x.inv@ 0 >= and-if fr.x.ki@ not end if
             -1 fr.x.inv!
         end
-        fr.x.inv2@ 0 >= if fr.x.k2@ not else 0 end if
+        fr.x.inv2@ 0 >= and-if fr.x.k2@ not end if
             -1 fr.x.inv2!
         end
-        fr.x.inv@ 0 < if fr.x.inv2@ 0 >= else 0 end if
+        fr.x.inv@ 0 < and-if fr.x.inv2@ 0 >= end if
             fr.x.inv2@ fr.x.inv!
             fr.x.k2@ fr.x.ki!
             -1 fr.x.inv2!
@@ -10764,7 +10765,7 @@ word ir_lin_plain
     let x_in fr:IrLinPlainFrame in
         cstk @ fr! cstk fr IrLinPlainFrame.size + !
         fr.x.addr x_in IrLin.size memmove
-        fr.x.inv2@ 0 < if fr.x.inv@ 0 < if 1 else fr.x.ki@ 1 == end else 0 end cstk fr ! ret
+        fr.x.inv2@ 0 < and-if fr.x.inv@ 0 < or-if fr.x.ki@ 1 == end end cstk fr ! ret
     end
 end
 
@@ -10781,13 +10782,13 @@ word ir_addr_lin
         b.values.data@ m IrValue.[] mv!
         fr.lc.addr IrLin.size 0 fill-bytes
         -1 fr.lc.inv! -1 fr.lc.acc! 1 fr.lc.ki! -1 fr.lc.inv2!
-        mv.label@ if 1 else b hi lin have mv.a@ fr.la.addr ir_lin_get not end if
+        mv.label@ or-if b hi lin have mv.a@ fr.la.addr ir_lin_get not end if
             0 cstk fr ! ret
         end
-        mv.c@ 0 >= if b hi lin have mv.c@ fr.lc.addr ir_lin_get not if 1 elif mv.scale@ 1 != if fr.lc.addr mv.scale@ fr.lc.addr ir_lin_scale not else 0 end if 1 else fr.la.addr fr.lc.addr 1 fr.la.addr ir_lin_add not end else 0 end if
+        mv.c@ 0 >= and-if b hi lin have mv.c@ fr.lc.addr ir_lin_get not if 1 elif mv.scale@ 1 != if fr.lc.addr mv.scale@ fr.lc.addr ir_lin_scale not else 0 end or-if fr.la.addr fr.lc.addr 1 fr.la.addr ir_lin_add not end end if
             0 cstk fr ! ret
         end
-        fr.la.k0@ mv.disp@ + fr.la.k0!
+        mv.disp@ fr.la.k0+!
         out_ fr.la.addr IrLin.size memmove
         1 cstk fr ! ret
     end
@@ -10801,7 +10802,7 @@ word ir_cf_sum
         0 i!
         while i n < do
             vs i 3 shl + @ 0 < if
-                i 1 + i! continue
+                1 i+! continue
             end
             i 1 + j!
             while j n < do
@@ -10809,11 +10810,11 @@ word ir_cf_sum
                     ks i 3 shl + ks i 3 shl + @ ks j 3 shl + @ + !
                     vs j 3 shl + -1 !
                 end
-                j 1 + j!
+                1 j+!
             end
             ks i 3 shl + @ k!
             k not if
-                i 1 + i! continue
+                1 i+! continue
             end
             k 1 == if
                 b hi insns 3 x vs i 3 shl + @ ir_cf_make x!
@@ -10821,14 +10822,14 @@ word ir_cf_sum
                 k -1 == if
                     b hi insns 4 x vs i 3 shl + @ ir_cf_make x!
                 else
-                    k 0 < if k -9223372036854775808 != else 0 end if
+                    k 0 < and-if k -9223372036854775808 != end if
                         b hi insns 4 x b hi insns 5 vs i 3 shl + @ b k neg ir_const ir_cf_make ir_cf_make x!
                     else
                         b hi insns 3 x b hi insns 5 vs i 3 shl + @ b k ir_const ir_cf_make ir_cf_make x!
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         b hi insns 3 x b k0 ir_const ir_cf_make ret
     end
@@ -10844,23 +10845,23 @@ word ir_cf_make
         0 r_!
         b x &p ir_is_const cx!
         b y &q ir_is_const cy!
-        cx if cy 0 != else 0 end if kind p q 0 &r_ ir_eval 0 != else 0 end if
+        cx and-if cy 0 != end and-if kind p q 0 &r_ ir_eval 0 != end if
             b r_ ir_const ret
         end
-        cx if cy not else 0 end if kind 3 == if 1 else kind 5 == end if 1 else kind 6 == end else 0 end if
+        cx and-if cy not end and-if kind 3 == or-if kind 5 == end or-if kind 6 == end end if
             x t!
             y x!
             t y!
             p q!
             1 cy!
         end
-        cy if q 0 == else 0 end if kind 3 == if 1 else kind 4 == end if 1 else kind 10 == end else 0 end if
+        cy and-if q 0 == end and-if kind 3 == or-if kind 4 == end or-if kind 10 == end end if
             x ret
         end
-        cy if q 1 == else 0 end if kind 5 == else 0 end if
+        cy and-if q 1 == end and-if kind 5 == end if
             x ret
         end
-        cy if q 0 == else 0 end if kind 5 == if 1 else kind 6 == end else 0 end if
+        cy and-if q 0 == end and-if kind 5 == or-if kind 6 == end end if
             b 0 ir_const ret
         end
         b kind x y 0 ir_value v!
@@ -10935,72 +10936,72 @@ word ir_close_loops
         while oi b.order.len@ u< do
             b.order.data@ oi 3 shl + @ hi!
             b.blocks@ hi IrBlock.[] h!
-            h.term@ 2 != if 1 else h.cond@ 0 < end if
-                oi 1 + oi! continue
+            h.term@ 2 != or-if h.cond@ 0 < end if
+                1 oi+! continue
             end
             h.then_e.target@ hi == back_then!
             h.else_e.target@ hi == back_else!
             back_then back_else == if
-                oi 1 + oi! continue
+                1 oi+! continue
             end
             h.cond@ c!
             0 k!
             b.values.data@ c IrValue.[] cv!
             cv.kind@ 16 == if
-                cv.block@ hi != if 1 else b cv.b@ &k ir_is_const not end if 1 else k 0 != end if
-                    oi 1 + oi! continue
+                cv.block@ hi != or-if b cv.b@ &k ir_is_const not end or-if k 0 != end if
+                    1 oi+! continue
                 end
-                cv.k@ 1 == if back_then 0 != else 0 end if 1 elif cv.k@ 0 == if back_else 0 != else 0 end not if
-                    oi 1 + oi! continue
+                cv.k@ 1 == and-if back_then 0 != end if 1 elif cv.k@ 0 == if back_else 0 != else 0 end not if
+                    1 oi+! continue
                 end
                 cv.a@ c!
             else
                 back_then not if
-                    oi 1 + oi! continue
+                    1 oi+! continue
                 end
             end
             c 0 < if
-                oi 1 + oi! continue
+                1 oi+! continue
             end
             b.values.data@ c IrValue.[] xv!
-            xv.kind@ 3 != if 1 else xv.block@ hi != end if
-                oi 1 + oi! continue
+            xv.kind@ 3 != or-if xv.block@ hi != end if
+                1 oi+! continue
             end
             -1 pc!
-            b xv.b@ &k ir_is_const if k -1 == else 0 end if
+            b xv.b@ &k ir_is_const and-if k -1 == end if
                 xv.a@ pc!
             else
-                b xv.a@ &k ir_is_const if k -1 == else 0 end if
+                b xv.a@ &k ir_is_const and-if k -1 == end if
                     xv.b@ pc!
                 end
             end
-            pc 0 < if 1 else b.values.data@ pc IrValue.[] IrValue.kind@ 2 != end if 1 else b.values.data@ pc IrValue.[] IrValue.block@ hi != end if
-                oi 1 + oi! continue
+            pc 0 < or-if b.values.data@ pc IrValue.[] IrValue.kind@ 2 != end or-if b.values.data@ pc IrValue.[] IrValue.block@ hi != end if
+                1 oi+! continue
             end
             b.values.data@ pc IrValue.[] IrValue.k@ sx32 ic!
             back_then if h.then_e.addr else h.else_e.addr end back!
             back_then if h.else_e.addr else h.then_e.addr end out_!
-            back.args.len@ h.params.len@ != if 1 else ic h.params.len@ u>= end if 1 else h.params.data@ ic 3 shl + @ pc != end if 1 else back.args.data@ ic 3 shl + @ c != end if
-                oi 1 + oi! continue
+            back.args.len@ h.params.len@ != or-if ic h.params.len@ u>= end or-if h.params.data@ ic 3 shl + @ pc != end or-if back.args.data@ ic 3 shl + @ c != end if
+                1 oi+! continue
             end
             1 ok!
             0 only!
             0 ways!
             0 oj!
-            while oj b.order.len@ u< if ok 0 != else 0 end do
+            while oj b.order.len@ u< and-if ok 0 != end do
                 b.order.data@ oj 3 shl + @ qi!
                 b.blocks@ qi IrBlock.[] q!
                 0 e!
-                while e 2 < if ok 0 != else 0 end do
-                    q.term@ 3 == if 1 else q.term@ 0 == end if 1 elif e if q.term@ 2 != else 0 end if
-                        e 1 + e! continue
+                while e 2 < and-if ok 0 != end do
+                    q.term@ 3 == or-if q.term@ 0 == end if 1 elif e if q.term@ 2 != else 0 end if
+                        1 e+! continue
                     end
                     e if q.else_e.addr else q.then_e.addr end edge!
-                    edge.target@ hi != if 1 else edge back == end if
-                        e 1 + e! continue
+                    edge.target@ hi != or-if edge back == end if
+                        1 e+! continue
                     end
                     edge only!
-                    ways 1 + ways!
+                    1 ways+!
                     ic edge.args.len@ u>= if
                         0 ok!
                         break
@@ -11011,25 +11012,25 @@ word ir_close_loops
                         ka 1 < if
                             0 ok!
                         end
-                        e 1 + e! continue
+                        1 e+! continue
                     end
                     fr.d.rpo@ qi 3 shl + @ 0 < if
-                        e 1 + e! continue
+                        1 e+! continue
                     end
                     b fr.d.addr qi fr.facts.addr ir_block_facts
-                    q.term@ 2 == if q.cond@ 0 >= else 0 end if q.then_e.target@ q.else_e.target@ != else 0 end if
+                    q.term@ 2 == and-if q.cond@ 0 >= end and-if q.then_e.target@ q.else_e.target@ != end if
                         fr.facts.addr q.cond@ vec-push
                         fr.facts.addr e if 0 else 1 end vec-push
                     end
                     b fr.facts.addr -1 a zero 3 ir_decide 1 != if
                         0 ok!
                     end
-                    e 1 + e!
+                    1 e+!
                 end
-                oj 1 + oj!
+                1 oj+!
             end
-            ok not if 1 else ways not end if
-                oi 1 + oi! continue
+            ok not or-if ways not end if
+                1 oi+! continue
             end
             b.values.len@ nv!
             nv 1 + 48 ir_calloc lin!
@@ -11053,14 +11054,14 @@ word ir_close_loops
                 end
                 lin p IrLin.[] fr.l.addr IrLin.size memmove
                 have p 3 shl + 1 !
-                i 1 + i!
+                1 i+!
             end
             0 i_2!
-            while i_2 h.insns.len@ u< if ok 0 != else 0 end do
+            while i_2 h.insns.len@ u< and-if ok 0 != end do
                 h.insns.data@ i_2 3 shl + @ v!
                 b.values.data@ v IrValue.[] val!
                 val.kind@ 0 == if 1 elif v h.cond@ == if v c != else 0 end if
-                    i_2 1 + i_2! continue
+                    1 i_2+! continue
                 end
                 fr.r.addr IrLin.size 0 fill-bytes
                 -1 fr.r.inv! -1 fr.r.acc! 1 fr.r.ki! -1 fr.r.inv2!
@@ -11075,38 +11076,38 @@ word ir_close_loops
                 end end end end
                 sw!
                 sw 0 == if
-                    b hi lin have val.a@ fr.x.addr ir_lin_get if b hi lin have val.b@ fr.y.addr ir_lin_get 0 != else 0 end if fr.x.addr fr.y.addr val.kind@ 3 == if 1 else -1 end fr.r.addr ir_lin_add 0 != else 0 end ok!
+                    b hi lin have val.a@ fr.x.addr ir_lin_get and-if b hi lin have val.b@ fr.y.addr ir_lin_get 0 != end and-if fr.x.addr fr.y.addr val.kind@ 3 == if 1 else -1 end fr.r.addr ir_lin_add 0 != end ok!
                     -1 sw!
                 end
                 sw 1 == if
                     0 ok!
                     0 side!
-                    while side 2 < if ok not else 0 end do
+                    while side 2 < and-if ok not end do
                         side if val.a@ else val.b@ end o!
                         side if val.b@ else val.a@ end w!
-                        side if val.kind@ 9 == else 0 end if
+                        side and-if val.kind@ 9 == end if
                             break
                         end
-                        b o &m ir_is_const not if 1 else b hi lin have w fr.x.addr ir_lin_get not end if
-                            side 1 + side! continue
+                        b o &m ir_is_const not or-if b hi lin have w fr.x.addr ir_lin_get not end if
+                            1 side+! continue
                         end
                         val.kind@ 9 == if
                             1 m 63 band shl m!
                         end
                         fr.x.addr m fr.r.addr ir_lin_scale ok!
-                        side 1 + side!
+                        1 side+!
                     end
                     -1 sw!
                 end
                 sw 2 == if
-                    fill 0 < if val.label@ not else 0 end ok!
+                    fill 0 < and-if val.label@ not end ok!
                     v fill!
-                    i_2 1 + i_2! continue
+                    1 i_2+! continue
                 end
                 sw 3 == if
-                    load 0 < if fill 0 < else 0 end if val.label@ not else 0 end ok!
+                    load 0 < and-if fill 0 < end and-if val.label@ not end ok!
                     v load!
-                    i_2 1 + i_2! continue
+                    1 i_2+! continue
                 end
                 sw 4 == if
                     0 ok!
@@ -11115,50 +11116,50 @@ word ir_close_loops
                     lin v IrLin.[] fr.r.addr IrLin.size memmove
                     have v 3 shl + 1 !
                 end
-                i_2 1 + i_2!
+                1 i_2+!
             end
             fr.fv.addr IrLin.size 0 fill-bytes
             -1 fr.fv.inv! -1 fr.fv.acc! 1 fr.fv.ki! -1 fr.fv.inv2!
             fr.fa.addr fr.fv.addr IrLin.size memmove
             fr.ca.addr fr.fv.addr IrLin.size memmove
-            ok if load 0 >= else 0 end if
+            ok and-if load 0 >= end if
                 b.values.data@ load IrValue.[] lv!
-                fill 0 >= if b.values.data@ fill IrValue.[] IrValue.b@ load == else 0 end if lv.kind@ 17 == b.values.data@ fill IrValue.[] IrValue.kind@ 19 == == else 0 end ok!
+                fill 0 >= and-if b.values.data@ fill IrValue.[] IrValue.b@ load == end and-if lv.kind@ 17 == b.values.data@ fill IrValue.[] IrValue.kind@ 19 == == end ok!
             end
-            ok if fill 0 >= else 0 end if load 0 < else 0 end if
+            ok and-if fill 0 >= end and-if load 0 < end if
                 b.values.data@ fill IrValue.[] fvv!
                 fvv.kind@ 19 == if 8 else 1 end w_2!
                 0 kn!
-                b hi lin have fill fr.fa.addr ir_addr_lin if b hi lin have fvv.b@ fr.fv.addr ir_lin_get 0 != else 0 end if fr.fa.acc@ 0 < else 0 end if fr.fa.kc@ w_2 == if 1 else fr.fa.kc@ w_2 neg == end else 0 end if fr.fv.acc@ 0 < else 0 end if fr.fv.kc@ 0 == else 0 end if fr.fv.addr ir_lin_plain 0 != else 0 end if fr.fv.inv@ 0 < if 1 else fr.fv.k0@ 0 == end else 0 end ok!
+                b hi lin have fill fr.fa.addr ir_addr_lin and-if b hi lin have fvv.b@ fr.fv.addr ir_lin_get 0 != end and-if fr.fa.acc@ 0 < end and-if fr.fa.kc@ w_2 == or-if fr.fa.kc@ w_2 neg == end end and-if fr.fv.acc@ 0 < end and-if fr.fv.kc@ 0 == end and-if fr.fv.addr ir_lin_plain 0 != end and-if fr.fv.inv@ 0 < or-if fr.fv.k0@ 0 == end end ok!
                 only if only.args.data@ ic 3 shl + @ else -1 end na!
-                ways 1 == if b na &kn ir_is_const 0 != else 0 end if kn w_2 * 64 < else 0 end if
+                ways 1 == and-if b na &kn ir_is_const 0 != end and-if kn w_2 * 64 < end if
                     0 ok!
                 end
             end
             0 i_3!
-            while i_3 h.params.len@ u< if ok 0 != else 0 end do
+            while i_3 h.params.len@ u< and-if ok 0 != end do
                 h.params.data@ i_3 3 shl + @ p_2!
-                p_2 pc == if 1 else lin p_2 IrLin.[] IrLin.inv@ p_2 == end if
-                    i_3 1 + i_3! continue
+                p_2 pc == or-if lin p_2 IrLin.[] IrLin.inv@ p_2 == end if
+                    1 i_3+! continue
                 end
-                b hi lin have back.args.data@ i_3 3 shl + @ fr.l_2.addr ir_lin_get not if 1 else fr.l_2.acc@ p_2 != end if 1 else fr.l_2.addr ir_lin_plain not end if
+                b hi lin have back.args.data@ i_3 3 shl + @ fr.l_2.addr ir_lin_get not or-if fr.l_2.acc@ p_2 != end or-if fr.l_2.addr ir_lin_plain not end if
                     0 ok!
                 end
                 step i_3 IrLin.[] fr.l_2.addr IrLin.size memmove
-                i_3 1 + i_3!
+                1 i_3+!
             end
-            ok if load 0 >= else 0 end if
+            ok and-if load 0 >= end if
                 b.values.data@ load IrValue.[] IrValue.kind@ 17 == if 8 else 1 end w_3!
                 0 kn_2!
                 0 side_2!
-                while side_2 2 < if ok 0 != else 0 end do
+                while side_2 2 < and-if ok 0 != end do
                     b hi lin have side_2 if fill else load end fr.l_3.addr ir_addr_lin ok!
                     ok not if
                         break
                     end
                     fr.l_3.acc@ 0 >= if
                         fr.st.addr step b.values.data@ fr.l_3.acc@ IrValue.[] IrValue.k@ IrLin.[] IrLin.size memmove
-                        fr.l_3.kc@ 0 == if fr.st.kc@ 0 == else 0 end if fr.st.inv@ 0 < else 0 end if fr.st.k0@ w_3 == else 0 end ok!
+                        fr.l_3.kc@ 0 == and-if fr.st.kc@ 0 == end and-if fr.st.inv@ 0 < end and-if fr.st.k0@ w_3 == end ok!
                     else
                         fr.l_3.kc@ w_3 neg == ok!
                     end
@@ -11167,27 +11168,27 @@ word ir_close_loops
                     else
                         fr.ca.addr fr.l_3.addr IrLin.size memmove
                     end
-                    side_2 1 + side_2!
+                    1 side_2+!
                 end
                 only if only.args.data@ ic 3 shl + @ else -1 end na_2!
-                ok if ways 1 == else 0 end if b na_2 &kn_2 ir_is_const 0 != else 0 end if kn_2 w_3 * 64 < else 0 end if
+                ok and-if ways 1 == end and-if b na_2 &kn_2 ir_is_const 0 != end and-if kn_2 w_3 * 64 < end if
                     0 ok!
                 end
             end
             nv 1 + 8 ir_calloc needed!
             0 need_sum!
             0 oj_2!
-            while oj_2 b.order.len@ u< if ok 0 != else 0 end do
+            while oj_2 b.order.len@ u< and-if ok 0 != end do
                 b.order.data@ oj_2 3 shl + @ qi_2!
                 qi_2 hi == if
-                    oj_2 1 + oj_2! continue
+                    1 oj_2+! continue
                 end
                 b.blocks@ qi_2 IrBlock.[] q_2!
                 0 i_4!
                 while i_4 q_2.insns.len@ u< do
                     b.values.data@ q_2.insns.data@ i_4 3 shl + @ IrValue.[] v_2!
                     v_2.a@ t_!
-                    ok if t_ 0 >= else 0 end if b.values.data@ t_ IrValue.[] IrValue.block@ hi == else 0 end if b.values.data@ t_ IrValue.[] IrValue.kind@ 0 != else 0 end if
+                    ok and-if t_ 0 >= end and-if b.values.data@ t_ IrValue.[] IrValue.block@ hi == end and-if b.values.data@ t_ IrValue.[] IrValue.kind@ 0 != end if
                         have t_ 3 shl + @ not if
                             0 ok!
                         else
@@ -11195,7 +11196,7 @@ word ir_close_loops
                         end
                     end
                     v_2.b@ t__2!
-                    ok if t__2 0 >= else 0 end if b.values.data@ t__2 IrValue.[] IrValue.block@ hi == else 0 end if b.values.data@ t__2 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                    ok and-if t__2 0 >= end and-if b.values.data@ t__2 IrValue.[] IrValue.block@ hi == end and-if b.values.data@ t__2 IrValue.[] IrValue.kind@ 0 != end if
                         have t__2 3 shl + @ not if
                             0 ok!
                         else
@@ -11203,7 +11204,7 @@ word ir_close_loops
                         end
                     end
                     v_2.c@ t__3!
-                    ok if t__3 0 >= else 0 end if b.values.data@ t__3 IrValue.[] IrValue.block@ hi == else 0 end if b.values.data@ t__3 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                    ok and-if t__3 0 >= end and-if b.values.data@ t__3 IrValue.[] IrValue.block@ hi == end and-if b.values.data@ t__3 IrValue.[] IrValue.kind@ 0 != end if
                         have t__3 3 shl + @ not if
                             0 ok!
                         else
@@ -11213,20 +11214,20 @@ word ir_close_loops
                     0 x!
                     while x v_2.nargs@ < do
                         x v_2.args@[] t__4!
-                        ok if t__4 0 >= else 0 end if b.values.data@ t__4 IrValue.[] IrValue.block@ hi == else 0 end if b.values.data@ t__4 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                        ok and-if t__4 0 >= end and-if b.values.data@ t__4 IrValue.[] IrValue.block@ hi == end and-if b.values.data@ t__4 IrValue.[] IrValue.kind@ 0 != end if
                             have t__4 3 shl + @ not if
                                 0 ok!
                             else
                                 needed t__4 3 shl + 1 !
                             end
                         end
-                        x 1 + x!
+                        1 x+!
                     end
-                    i_4 1 + i_4!
+                    1 i_4+!
                 end
                 q_2.term@ 2 == if
                     q_2.cond@ t__5!
-                    ok if t__5 0 >= else 0 end if b.values.data@ t__5 IrValue.[] IrValue.block@ hi == else 0 end if b.values.data@ t__5 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                    ok and-if t__5 0 >= end and-if b.values.data@ t__5 IrValue.[] IrValue.block@ hi == end and-if b.values.data@ t__5 IrValue.[] IrValue.kind@ 0 != end if
                         have t__5 3 shl + @ not if
                             0 ok!
                         else
@@ -11234,78 +11235,78 @@ word ir_close_loops
                         end
                     end
                 end
-                q_2.term@ 1 == if 1 else q_2.term@ 2 == end if
+                q_2.term@ 1 == or-if q_2.term@ 2 == end if
                     0 i_5!
                     while i_5 q_2.then_e.args.len@ u< do
                         q_2.then_e.args.data@ i_5 3 shl + @ t__6!
-                        ok if t__6 0 >= else 0 end if b.values.data@ t__6 IrValue.[] IrValue.block@ hi == else 0 end if b.values.data@ t__6 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                        ok and-if t__6 0 >= end and-if b.values.data@ t__6 IrValue.[] IrValue.block@ hi == end and-if b.values.data@ t__6 IrValue.[] IrValue.kind@ 0 != end if
                             have t__6 3 shl + @ not if
                                 0 ok!
                             else
                                 needed t__6 3 shl + 1 !
                             end
                         end
-                        i_5 1 + i_5!
+                        1 i_5+!
                     end
                 end
                 q_2.term@ 2 == if
                     0 i_6!
                     while i_6 q_2.else_e.args.len@ u< do
                         q_2.else_e.args.data@ i_6 3 shl + @ t__7!
-                        ok if t__7 0 >= else 0 end if b.values.data@ t__7 IrValue.[] IrValue.block@ hi == else 0 end if b.values.data@ t__7 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                        ok and-if t__7 0 >= end and-if b.values.data@ t__7 IrValue.[] IrValue.block@ hi == end and-if b.values.data@ t__7 IrValue.[] IrValue.kind@ 0 != end if
                             have t__7 3 shl + @ not if
                                 0 ok!
                             else
                                 needed t__7 3 shl + 1 !
                             end
                         end
-                        i_6 1 + i_6!
+                        1 i_6+!
                     end
                 end
                 q_2.term@ 3 == if
                     0 i_7!
                     while i_7 q_2.ret_vals.len@ u< do
                         q_2.ret_vals.data@ i_7 3 shl + @ t__8!
-                        ok if t__8 0 >= else 0 end if b.values.data@ t__8 IrValue.[] IrValue.block@ hi == else 0 end if b.values.data@ t__8 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                        ok and-if t__8 0 >= end and-if b.values.data@ t__8 IrValue.[] IrValue.block@ hi == end and-if b.values.data@ t__8 IrValue.[] IrValue.kind@ 0 != end if
                             have t__8 3 shl + @ not if
                                 0 ok!
                             else
                                 needed t__8 3 shl + 1 !
                             end
                         end
-                        i_7 1 + i_7!
+                        1 i_7+!
                     end
                 end
-                oj_2 1 + oj_2!
+                1 oj_2+!
             end
             0 i_8!
             while i_8 out_.args.len@ u< do
                 out_.args.data@ i_8 3 shl + @ t__9!
-                ok if t__9 0 >= else 0 end if b.values.data@ t__9 IrValue.[] IrValue.block@ hi == else 0 end if b.values.data@ t__9 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                ok and-if t__9 0 >= end and-if b.values.data@ t__9 IrValue.[] IrValue.block@ hi == end and-if b.values.data@ t__9 IrValue.[] IrValue.kind@ 0 != end if
                     have t__9 3 shl + @ not if
                         0 ok!
                     else
                         needed t__9 3 shl + 1 !
                     end
                 end
-                i_8 1 + i_8!
+                1 i_8+!
             end
             0 v_3!
-            while v_3 nv u< if ok 0 != else 0 end do
-                needed v_3 3 shl + @ if lin v_3 IrLin.[] ir_lin_plain not else 0 end if
+            while v_3 nv u< and-if ok 0 != end do
+                needed v_3 3 shl + @ and-if lin v_3 IrLin.[] ir_lin_plain not end if
                     0 ok!
                 end
-                needed v_3 3 shl + @ if lin v_3 IrLin.[] IrLin.acc@ 0 >= else 0 end if step b.values.data@ lin v_3 IrLin.[] IrLin.acc@ IrValue.[] IrValue.k@ IrLin.[] IrLin.kc@ 0 != else 0 end if
+                needed v_3 3 shl + @ and-if lin v_3 IrLin.[] IrLin.acc@ 0 >= end and-if step b.values.data@ lin v_3 IrLin.[] IrLin.acc@ IrValue.[] IrValue.k@ IrLin.[] IrLin.kc@ 0 != end if
                     1 need_sum!
                 end
-                v_3 1 + v_3!
+                1 v_3+!
             end
             ok not if
                 lin c-free
                 step c-free
                 have c-free
                 needed c-free
-                oi 1 + oi! continue
+                1 oi+! continue
             end
             0 fr.made.len!
             0 fr.np.len!
@@ -11314,14 +11315,14 @@ word ir_close_loops
                 b 2 -1 -1 i_9 ir_value p_3!
                 b.values.data@ p_3 IrValue.[] hi IrValue.block!
                 fr.np.addr p_3 vec-push
-                i_9 1 + i_9!
+                1 i_9+!
             end
             b.blocks@ hi IrBlock.[] h!
             fr.from.addr vec-init
             0 i_10!
             while i_10 fr.np.len@ u< do
-                fr.from.addr ways 1 == if i_10 only.args.len@ u< else 0 end if only.args.data@ i_10 3 shl + @ 0 >= else 0 end if only.args.data@ i_10 3 shl + @ else fr.np.data@ i_10 3 shl + @ end vec-push
-                i_10 1 + i_10!
+                fr.from.addr ways 1 == and-if i_10 only.args.len@ u< end and-if only.args.data@ i_10 3 shl + @ 0 >= end if only.args.data@ i_10 3 shl + @ else fr.np.data@ i_10 3 shl + @ end vec-push
+                1 i_10+!
             end
             fr.from.data@ ic 3 shl + @ n!
             -1 n1!
@@ -11341,12 +11342,12 @@ word ir_close_loops
             0 i_11!
             while i_11 h.params.len@ u< do
                 full i_11 3 shl + -1 !
-                i_11 1 + i_11!
+                1 i_11+!
             end
             0 v_4!
             while v_4 nv u< do
                 needed v_4 3 shl + @ not if
-                    v_4 1 + v_4! continue
+                    1 v_4+! continue
                 end
                 fr.l_4.addr lin v_4 IrLin.[] IrLin.size memmove
                 fr.l_4.kc@ fr.l_4.k0@ + k0!
@@ -11362,19 +11363,19 @@ word ir_close_loops
                             part if fr.st_2.k0@ else fr.st_2.kc@ end m_2!
                             part if n else sum end x_2!
                             m_2 not if
-                                part 1 + part! continue
+                                1 part+! continue
                             end
-                            m_2 0 < if m_2 -9223372036854775808 != else 0 end down!
+                            m_2 0 < and-if m_2 -9223372036854775808 != end down!
                             b hi fr.made.addr 5 x_2 b down if m_2 neg else m_2 end ir_const ir_cf_make y!
                             b hi fr.made.addr down if 4 else 3 end t y ir_cf_make t!
-                            part 1 + part!
+                            1 part+!
                         end
                         full j 3 shl + t !
                     end
                     full j 3 shl + @ r!
                     k0 fr.st_2.kc@ - fr.st_2.k0@ - k0!
                     fr.st_2.inv@ 0 >= if
-                        fr.st_2.inv@ 0 >= if b.values.data@ fr.st_2.inv@ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ fr.st_2.inv@ IrValue.[] IrValue.block@ hi == else 0 end if fr.st_2.inv@ nv sx32 < else 0 end if fr.from.data@ b.values.data@ fr.st_2.inv@ IrValue.[] IrValue.k@ 3 shl + @ else fr.st_2.inv@ end si!
+                        fr.st_2.inv@ 0 >= and-if b.values.data@ fr.st_2.inv@ IrValue.[] IrValue.kind@ 2 == end and-if b.values.data@ fr.st_2.inv@ IrValue.[] IrValue.block@ hi == end and-if fr.st_2.inv@ nv sx32 < end if fr.from.data@ b.values.data@ fr.st_2.inv@ IrValue.[] IrValue.k@ 3 shl + @ else fr.st_2.inv@ end si!
                         si inv == if
                             b hi fr.made.addr 3 r b hi fr.made.addr 5 n si ir_cf_make ir_cf_make r!
                             -1 inv!
@@ -11391,7 +11392,7 @@ word ir_close_loops
                 end
                 r 0 < if b k0 ir_const else b hi fr.made.addr 3 r b k0 ir_const ir_cf_make end r!
                 b v_4 sx32 r ir_substitute
-                v_4 1 + v_4!
+                1 v_4+!
             end
             load 0 >= if
                 b.values.data@ load IrValue.[] IrValue.kind@ 17 == if 8 else 1 end w_5!
@@ -11406,7 +11407,7 @@ word ir_close_loops
                     fr.ks.addr 24 0 fill-bytes
                     0 fr.l_5.ki@ fr.ks![] 1 fr.l_5.k2@ fr.ks![] 2 w_5 neg fr.ks![]
                     side_3 b hi fr.made.addr x_3 fr.vs.addr fr.ks.addr 3 fr.l_5.k0@ ir_cf_sum fr.at![]
-                    side_3 1 + side_3!
+                    1 side_3+!
                 end
                 b 34 -1 -1 0 ir_value f!
                 b.values.data@ f IrValue.[] sv!
@@ -11427,7 +11428,7 @@ word ir_close_loops
                     fr.ks_2.addr 24 0 fill-bytes
                     0 fr.fa.ki@ fr.ks_2![] 1 fr.fa.k2@ fr.ks_2![] 2 w_6 neg fr.ks_2![]
                     b hi fr.made.addr b 0 ir_const fr.vs_2.addr fr.ks_2.addr 3 fr.fa.kc@ 0 > if fr.fa.k0@ w_6 + else fr.fa.k0@ end ir_cf_sum start!
-                    fr.fv.inv@ 0 >= if fr.fv.inv@ 0 >= if b.values.data@ fr.fv.inv@ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ fr.fv.inv@ IrValue.[] IrValue.block@ hi == else 0 end if fr.fv.inv@ nv sx32 < else 0 end if fr.from.data@ b.values.data@ fr.fv.inv@ IrValue.[] IrValue.k@ 3 shl + @ else fr.fv.inv@ end else b fr.fv.k0@ ir_const end val_2!
+                    fr.fv.inv@ 0 >= if fr.fv.inv@ 0 >= and-if b.values.data@ fr.fv.inv@ IrValue.[] IrValue.kind@ 2 == end and-if b.values.data@ fr.fv.inv@ IrValue.[] IrValue.block@ hi == end and-if fr.fv.inv@ nv sx32 < end if fr.from.data@ b.values.data@ fr.fv.inv@ IrValue.[] IrValue.k@ 3 shl + @ else fr.fv.inv@ end else b fr.fv.k0@ ir_const end val_2!
                     b 34 -1 -1 0 ir_value f_2!
                     b.values.data@ f_2 IrValue.[] sv_2!
                     hi sv_2.block!
@@ -11447,28 +11448,28 @@ word ir_close_loops
             while i_12 h.insns.len@ u< do
                 h.insns.data@ i_12 3 shl + @ x_4!
                 b.values.data@ x_4 IrValue.[] IrValue.kind@ 0 == if
-                    h.insns.data@ kept kept 1 + kept! 3 shl + x_4 !
+                    h.insns.data@ kept 1 kept+! 3 shl + x_4 !
                 else
                     b x_4 ir_kill
                 end
-                i_12 1 + i_12!
+                1 i_12+!
             end
             0 i_13!
             while i_13 h.params.len@ u< do
                 b h.params.data@ i_13 3 shl + @ ir_kill
-                i_13 1 + i_13!
+                1 i_13+!
             end
             0 h.params.len!
             0 i_14!
             while i_14 fr.np.len@ u< do
                 h.params.addr fr.np.data@ i_14 3 shl + @ vec-push
-                i_14 1 + i_14!
+                1 i_14+!
             end
             kept h.insns.len!
             0 i_15!
             while i_15 fr.made.len@ u< do
                 h.insns.addr fr.made.data@ i_15 3 shl + @ vec-push
-                i_15 1 + i_15!
+                1 i_15+!
             end
             fr.keep.addr out_ IrEdge.size memmove
             back.args.addr vec-free
@@ -11482,7 +11483,7 @@ word ir_close_loops
             step c-free
             have c-free
             needed c-free
-            oi 1 + oi!
+            1 oi+!
         end
         fr.facts.addr vec-free
         fr.made.addr vec-free
@@ -11522,10 +11523,10 @@ word ir_split_branches
                 0 i!
                 while i fr.made.len@ u< do
                     fr.stack.addr fr.made.data@ i 3 shl + @ vec-push
-                    i 1 + i!
+                    1 i+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         b.order.addr vec-free
         b.order.addr fr.order.addr IntVec.size memmove
@@ -11553,7 +11554,7 @@ word ir_forward_puts
             0 k!
             while k 128 < do
                 fr.held.addr k 3 shl + -1 !
-                k 1 + k!
+                1 k+!
             end
             0 off!
             0 w!
@@ -11562,7 +11563,7 @@ word ir_forward_puts
                 t.insns.data@ i 3 shl + @ id!
                 b.values.data@ id IrValue.[] v!
                 v.k@ off + 64 + at!
-                at 0 >= if at 128 < else 0 end in_!
+                at 0 >= and-if at 128 < end in_!
                 v.kind@ sw!
                 sw
                 dup 27 == if drop 0 else
@@ -11573,17 +11574,17 @@ word ir_forward_puts
                 end end end end
                 sw!
                 sw 0 == if
-                    in_ if fr.held.addr at 3 shl + @ 0 >= else 0 end if
+                    in_ and-if fr.held.addr at 3 shl + @ 0 >= end if
                         repl not if
                             b.values.len@ 1 + 8 ir_calloc repl!
                             0 x!
                             while x b.values.len@ u< do
                                 repl x 3 shl + -1 !
-                                x 1 + x!
+                                1 x+!
                             end
                         end
                         repl id 3 shl + fr.held.addr at 3 shl + @ !
-                        i 1 + i! continue
+                        1 i+! continue
                     end
                     in_ if
                         fr.held.addr at 3 shl + id !
@@ -11597,31 +11598,31 @@ word ir_forward_puts
                         0 k_2!
                         while k_2 128 < do
                             fr.held.addr k_2 3 shl + -1 !
-                            k_2 1 + k_2!
+                            1 k_2+!
                         end
                     end
                     -1 sw!
                 end
                 sw 2 == if
-                    off v.k@ + off!
+                    v.k@ off+!
                     -1 sw!
                 end
                 sw 3 == if
                     0 k_3!
                     while k_3 128 < do
                         fr.held.addr k_3 3 shl + -1 !
-                        k_3 1 + k_3!
+                        1 k_3+!
                     end
                     0 off!
                     -1 sw!
                 end
                 sw 4 == if
                 end
-                t.insns.data@ w w 1 + w! 3 shl + id !
-                i 1 + i!
+                t.insns.data@ w 1 w+! 3 shl + id !
+                1 i+!
             end
             w t.insns.len!
-            oi 1 + oi!
+            1 oi+!
         end
         repl not if
             cstk fr ! ret
@@ -11629,11 +11630,11 @@ word ir_forward_puts
         0 x_2!
         while x_2 b.values.len@ u< do
             repl x_2 3 shl + @ y!
-            while y 0 >= if repl y 3 shl + @ 0 >= else 0 end do
+            while y 0 >= and-if repl y 3 shl + @ 0 >= end do
                 repl y 3 shl + @ y!
             end
             repl x_2 3 shl + y !
-            x_2 1 + x_2!
+            1 x_2+!
         end
         0 oi_2!
         while oi_2 b.order.len@ u< do
@@ -11641,57 +11642,57 @@ word ir_forward_puts
             0 i_2!
             while i_2 t_2.insns.len@ u< do
                 b.values.data@ t_2.insns.data@ i_2 3 shl + @ IrValue.[] v_2!
-                v_2.a@ 0 >= if repl v_2.a@ 3 shl + @ 0 >= else 0 end if
+                v_2.a@ 0 >= and-if repl v_2.a@ 3 shl + @ 0 >= end if
                     repl v_2.a@ 3 shl + @ v_2.a!
                 end
-                v_2.b@ 0 >= if repl v_2.b@ 3 shl + @ 0 >= else 0 end if
+                v_2.b@ 0 >= and-if repl v_2.b@ 3 shl + @ 0 >= end if
                     repl v_2.b@ 3 shl + @ v_2.b!
                 end
-                v_2.c@ 0 >= if repl v_2.c@ 3 shl + @ 0 >= else 0 end if
+                v_2.c@ 0 >= and-if repl v_2.c@ 3 shl + @ 0 >= end if
                     repl v_2.c@ 3 shl + @ v_2.c!
                 end
                 0 x_3!
                 while x_3 v_2.nargs@ < do
-                    x_3 v_2.args@[] 0 >= if repl x_3 v_2.args@[] 3 shl + @ 0 >= else 0 end if
+                    x_3 v_2.args@[] 0 >= and-if repl x_3 v_2.args@[] 3 shl + @ 0 >= end if
                         x_3 repl x_3 v_2.args@[] 3 shl + @ v_2.args![]
                     end
-                    x_3 1 + x_3!
+                    1 x_3+!
                 end
-                i_2 1 + i_2!
+                1 i_2+!
             end
             t_2.term@ 2 == if
-                t_2.cond@ 0 >= if repl t_2.cond@ 3 shl + @ 0 >= else 0 end if
+                t_2.cond@ 0 >= and-if repl t_2.cond@ 3 shl + @ 0 >= end if
                     repl t_2.cond@ 3 shl + @ t_2.cond!
                 end
             end
-            t_2.term@ 1 == if 1 else t_2.term@ 2 == end if
+            t_2.term@ 1 == or-if t_2.term@ 2 == end if
                 0 i_3!
                 while i_3 t_2.then_e.args.len@ u< do
-                    t_2.then_e.args.data@ i_3 3 shl + @ 0 >= if repl t_2.then_e.args.data@ i_3 3 shl + @ 3 shl + @ 0 >= else 0 end if
+                    t_2.then_e.args.data@ i_3 3 shl + @ 0 >= and-if repl t_2.then_e.args.data@ i_3 3 shl + @ 3 shl + @ 0 >= end if
                         t_2.then_e.args.data@ i_3 3 shl + repl t_2.then_e.args.data@ i_3 3 shl + @ 3 shl + @ !
                     end
-                    i_3 1 + i_3!
+                    1 i_3+!
                 end
             end
             t_2.term@ 2 == if
                 0 i_4!
                 while i_4 t_2.else_e.args.len@ u< do
-                    t_2.else_e.args.data@ i_4 3 shl + @ 0 >= if repl t_2.else_e.args.data@ i_4 3 shl + @ 3 shl + @ 0 >= else 0 end if
+                    t_2.else_e.args.data@ i_4 3 shl + @ 0 >= and-if repl t_2.else_e.args.data@ i_4 3 shl + @ 3 shl + @ 0 >= end if
                         t_2.else_e.args.data@ i_4 3 shl + repl t_2.else_e.args.data@ i_4 3 shl + @ 3 shl + @ !
                     end
-                    i_4 1 + i_4!
+                    1 i_4+!
                 end
             end
             t_2.term@ 3 == if
                 0 i_5!
                 while i_5 t_2.ret_vals.len@ u< do
-                    t_2.ret_vals.data@ i_5 3 shl + @ 0 >= if repl t_2.ret_vals.data@ i_5 3 shl + @ 3 shl + @ 0 >= else 0 end if
+                    t_2.ret_vals.data@ i_5 3 shl + @ 0 >= and-if repl t_2.ret_vals.data@ i_5 3 shl + @ 3 shl + @ 0 >= end if
                         t_2.ret_vals.data@ i_5 3 shl + repl t_2.ret_vals.data@ i_5 3 shl + @ 3 shl + @ !
                     end
-                    i_5 1 + i_5!
+                    1 i_5+!
                 end
             end
-            oi_2 1 + oi_2!
+            1 oi_2+!
         end
         repl c-free
         cstk fr !
@@ -11713,7 +11714,7 @@ word ir_drop_same_puts
             0 k!
             while k 128 < do
                 fr.held.addr k 3 shl + -1 !
-                k 1 + k!
+                1 k+!
             end
             0 off!
             0 w!
@@ -11722,7 +11723,7 @@ word ir_drop_same_puts
                 t.insns.data@ i 3 shl + @ id!
                 b.values.data@ id IrValue.[] v!
                 v.k@ off + 64 + at!
-                at 0 >= if at 128 < else 0 end in_!
+                at 0 >= and-if at 128 < end in_!
                 v.kind@ sw!
                 sw
                 dup 27 == if drop 0 else
@@ -11739,8 +11740,8 @@ word ir_drop_same_puts
                     -1 sw!
                 end
                 sw 1 == if
-                    in_ if fr.held.addr at 3 shl + @ v.a@ == else 0 end if
-                        i 1 + i! continue
+                    in_ and-if fr.held.addr at 3 shl + @ v.a@ == end if
+                        1 i+! continue
                     end
                     in_ if
                         fr.held.addr at 3 shl + v.a@ !
@@ -11748,31 +11749,31 @@ word ir_drop_same_puts
                         0 k_2!
                         while k_2 128 < do
                             fr.held.addr k_2 3 shl + -1 !
-                            k_2 1 + k_2!
+                            1 k_2+!
                         end
                     end
                     -1 sw!
                 end
                 sw 2 == if
-                    off v.k@ + off!
+                    v.k@ off+!
                     -1 sw!
                 end
                 sw 3 == if
                     0 k_3!
                     while k_3 128 < do
                         fr.held.addr k_3 3 shl + -1 !
-                        k_3 1 + k_3!
+                        1 k_3+!
                     end
                     0 off!
                     -1 sw!
                 end
                 sw 4 == if
                 end
-                t.insns.data@ w w 1 + w! 3 shl + id !
-                i 1 + i!
+                t.insns.data@ w 1 w+! 3 shl + id !
+                1 i+!
             end
             w t.insns.len!
-            oi 1 + oi!
+            1 oi+!
         end
         cstk fr !
     end
@@ -11799,7 +11800,7 @@ word ir_put_read
             b.blocks@ bi IrBlock.[] t!
             0 written!
             from j!
-            while j t.insns.len@ u< if written not else 0 end do
+            while j t.insns.len@ u< and-if written not end do
                 b.values.data@ t.insns.data@ j 3 shl + @ IrValue.[] v!
                 v.kind@ sw!
                 sw
@@ -11824,18 +11825,18 @@ word ir_put_read
                     -1 sw!
                 end
                 sw 2 == if
-                    pos v.k@ sx32 + pos!
+                    v.k@ sx32 pos+!
                     -1 sw!
                 end
                 sw 3 == if
                     v.reads@ not if
                         1 cstk fr ! ret
                     end
-                    pos v.k@ sx32 + pos!
-                    cell_ pos >= if cell_ pos v.reads@ + 1 - < else 0 end if
+                    v.k@ sx32 pos+!
+                    cell_ pos >= and-if cell_ pos v.reads@ + 1 - < end if
                         1 cstk fr ! ret
                     end
-                    pos v.moves@ + pos!
+                    v.moves@ pos+!
                     -1 sw!
                 end
                 sw 4 == if
@@ -11843,7 +11844,7 @@ word ir_put_read
                 end
                 sw 5 == if
                 end
-                j 1 + j!
+                1 j+!
             end
             written if
                 continue
@@ -11855,11 +11856,11 @@ word ir_put_read
                 end
             else
                 t.term@ 1 == if
-                    fr.next.addr n n 1 + n! 3 shl + t.then_e.target@ !
+                    fr.next.addr n 1 n+! 3 shl + t.then_e.target@ !
                 else
                     t.term@ 2 == if
-                        fr.next.addr n n 1 + n! 3 shl + t.then_e.target@ !
-                        fr.next.addr n n 1 + n! 3 shl + t.else_e.target@ !
+                        fr.next.addr n 1 n+! 3 shl + t.then_e.target@ !
+                        fr.next.addr n 1 n+! 3 shl + t.else_e.target@ !
                     else
                         1 cstk fr ! ret
                     end
@@ -11875,14 +11876,14 @@ word ir_put_read
                     seen_pos x 3 shl + @ pos != if
                         1 cstk fr ! ret
                     end
-                    e 1 + e! continue
+                    1 e+! continue
                 end
                 seen x 3 shl + epoch !
                 seen_pos x 3 shl + pos !
                 work x vec-push
                 work 0 vec-push
                 work pos vec-push
-                e 1 + e!
+                1 e+!
             end
         end
         0 cstk fr ! ret
@@ -11904,12 +11905,12 @@ word ir_drop_dead_puts
             b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] t!
             0 i!
             while i t.insns.len@ u< do
-                nputs b.values.data@ t.insns.data@ i 3 shl + @ IrValue.[] IrValue.kind@ 28 == + nputs!
-                i 1 + i!
+                b.values.data@ t.insns.data@ i 3 shl + @ IrValue.[] IrValue.kind@ 28 == nputs+!
+                1 i+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
-        nputs not if 1 else nputs b.order.len@ * 4000000 u> end if
+        nputs not or-if nputs b.order.len@ * 4000000 u> end if
             cstk fr ! ret
         end
         b.nblocks@ 1 + 8 ir_calloc seen!
@@ -11924,14 +11925,14 @@ word ir_drop_dead_puts
             0 i_2!
             while i_2 t_2.insns.len@ u< do
                 t_2.insns.data@ i_2 3 shl + @ id!
-                b.values.data@ id IrValue.[] IrValue.kind@ 28 == if b bi i_2 seen seen_pos epoch 1 + epoch! epoch fr.work.addr ir_put_read not else 0 end if
-                    i_2 1 + i_2! continue
+                b.values.data@ id IrValue.[] IrValue.kind@ 28 == and-if b bi i_2 seen seen_pos 1 epoch+! epoch fr.work.addr ir_put_read not end if
+                    1 i_2+! continue
                 end
-                t_2.insns.data@ w w 1 + w! 3 shl + id !
-                i_2 1 + i_2!
+                t_2.insns.data@ w 1 w+! 3 shl + id !
+                1 i_2+!
             end
             w t_2.insns.len!
-            oi_2 1 + oi_2!
+            1 oi_2+!
         end
         fr.work.addr vec-free
         seen c-free
@@ -11953,22 +11954,22 @@ word ir_dup_returns
         while oi b.order.len@ u< do
             b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] blk!
             blk.term@ 1 != if
-                oi 1 + oi! continue
+                1 oi+! continue
             end
             b.blocks@ blk.then_e.target@ IrBlock.[] r!
-            r.insns.len@ if 1 else r.term@ 3 != end if 1 else blk.then_e.target@ b.order.data@ oi 3 shl + @ == end if
-                oi 1 + oi! continue
+            r.insns.len@ or-if r.term@ 3 != end or-if blk.then_e.target@ b.order.data@ oi 3 shl + @ == end if
+                1 oi+! continue
             end
             fr.vals.addr vec-init
             0 i!
             while i r.ret_vals.len@ u< do
                 r.ret_vals.data@ i 3 shl + @ x!
                 b.values.data@ x IrValue.[] xv!
-                xv.kind@ 2 == if xv.block@ blk.then_e.target@ == else 0 end if
+                xv.kind@ 2 == and-if xv.block@ blk.then_e.target@ == end if
                     blk.then_e.args.data@ xv.k@ 3 shl + @ x!
                 end
                 fr.vals.addr x vec-push
-                i 1 + i!
+                1 i+!
             end
             blk.then_e.args.addr vec-free
             -1 blk.then_e.target!
@@ -11978,7 +11979,7 @@ word ir_dup_returns
             r.ret_adj@ blk.ret_adj!
             r.ret_off@ blk.ret_off!
             blk.ret_vals.addr fr.vals.addr IntVec.size memmove
-            oi 1 + oi!
+            1 oi+!
         end
         b ir_prune_unreachable
         cstk fr !
@@ -11993,33 +11994,33 @@ word ir_adj_at_join
         0 best!
         -1 best_n!
         0 pass!
-        while pass 2 < if best_n 0 < else 0 end do
+        while pass 2 < and-if best_n 0 < end do
             0 i!
             while i pr.len@ u< do
                 pr.data@ i 3 shl + @ p!
                 b.blocks@ p IrBlock.[] pt!
-                pt.term@ 2 == if pt.then_e.target@ pt.else_e.target@ != else 0 end branch!
+                pt.term@ 2 == and-if pt.then_e.target@ pt.else_e.target@ != end branch!
                 done p 3 shl + @ not if 1 elif pass 0 == if branch not else 0 end if
-                    i 1 + i! continue
+                    1 i+! continue
                 end
                 0 n!
                 0 j!
                 while j pr.len@ u< do
                     pr.data@ j 3 shl + @ q!
                     b.blocks@ q IrBlock.[] qt!
-                    qt.term@ 2 == if qt.then_e.target@ qt.else_e.target@ != else 0 end qbranch!
-                    done q 3 shl + @ if pass 1 == if 1 else qbranch 0 != end else 0 end if pend q 3 shl + @ pend p 3 shl + @ == else 0 end if
-                        n 1 + n!
+                    qt.term@ 2 == and-if qt.then_e.target@ qt.else_e.target@ != end qbranch!
+                    done q 3 shl + @ and-if pass 1 == or-if qbranch 0 != end end and-if pend q 3 shl + @ pend p 3 shl + @ == end if
+                        1 n+!
                     end
-                    j 1 + j!
+                    1 j+!
                 end
-                n best_n > if 1 else n best_n == if best 0 == else 0 end if pend p 3 shl + @ 0 != else 0 end end if
+                n best_n > or-if n best_n == and-if best 0 == end and-if pend p 3 shl + @ 0 != end end if
                     n best_n!
                     pend p 3 shl + @ best!
                 end
-                i 1 + i!
+                1 i+!
             end
-            pass 1 + pass!
+            1 pass+!
         end
         best ret
     end
@@ -12081,16 +12082,16 @@ word ir_sink_adjs
                 t.insns.data@ i 3 shl + @ id!
                 b.values.data@ id IrValue.[] v!
                 v.kind@ 33 == if
-                    d v.k@ + d!
+                    v.k@ d+!
                     fr.out.len@ at!
-                    i 1 + i! continue
+                    1 i+! continue
                 end
-                v.kind@ 28 == if 1 else v.kind@ 27 == end if
-                    v.k@ d + v.k!
+                v.kind@ 28 == or-if v.kind@ 27 == end if
+                    d v.k+!
                     fr.out.len@ 1 + at!
                 else
                     v.kind@ 30 == if
-                        v.k@ d + v.k!
+                        d v.k+!
                         0 d!
                         fr.out.len@ 1 + at!
                     else
@@ -12105,12 +12106,12 @@ word ir_sink_adjs
                     end
                 end
                 fr.out.addr id vec-push
-                i 1 + i!
+                1 i+!
             end
             b.blocks@ bi IrBlock.[] t!
             t.term@ 3 == if
                 g_ir_regmode @ if
-                    t.ret_adj@ d sx32 + t.ret_adj!
+                    d sx32 t.ret_adj+!
                 else
                     d if
                         b bi d ir_adj_value x!
@@ -12121,20 +12122,20 @@ word ir_sink_adjs
                 end
                 0 d!
             else
-                t.term@ 1 == if 1 else t.term@ 2 == end if
+                t.term@ 1 == or-if t.term@ 2 == end if
                     t.then_e.target@ s0!
                     t.term@ 2 == if t.else_e.target@ else s0 end s1!
-                    done s0 3 shl + @ if 1 else done s1 3 shl + @ 0 != end if
+                    done s0 3 shl + @ or-if done s1 3 shl + @ 0 != end if
                         done s0 3 shl + @ if delta s0 3 shl + @ else delta s1 3 shl + @ end want!
                         d want != if
                             b bi d want - ir_adj_value x_2!
                             fr.out.addr -1 vec-push
                             fr.out.data@ at 1 + 3 shl + fr.out.data@ at 3 shl + fr.out.len@ 1 - at - 8 * c-memmove drop
                             fr.out.data@ at 3 shl + x_2 !
-                            at 1 + at!
+                            1 at+!
                             want d!
                         end
-                        s1 s0 != if done s0 3 shl + @ 0 != else 0 end if done s1 3 shl + @ 0 != else 0 end if delta s1 3 shl + @ d != else 0 end if
+                        s1 s0 != and-if done s0 3 shl + @ 0 != end and-if done s1 3 shl + @ 0 != end and-if delta s1 3 shl + @ d != end if
                             fr.stubs.addr bi vec-push
                             fr.stubs.addr 1 vec-push
                             fr.stubs.addr d delta s1 3 shl + @ - sx32 vec-push
@@ -12147,19 +12148,19 @@ word ir_sink_adjs
             0 i_2!
             while i_2 fr.out.len@ u< do
                 t.insns.addr fr.out.data@ i_2 3 shl + @ vec-push
-                i_2 1 + i_2!
+                1 i_2+!
             end
             pend bi 3 shl + d !
             at_end bi 3 shl + at !
             done bi 3 shl + 1 !
-            oi 1 + oi!
+            1 oi+!
         end
         0 oi_2!
         while oi_2 fr.dom.order.len@ u< do
             fr.dom.order.data@ oi_2 3 shl + @ bi_2!
             b.blocks@ bi_2 IrBlock.[] t_2!
-            t_2.term@ 1 != if t_2.term@ 2 != else 0 end if
-                oi_2 1 + oi_2! continue
+            t_2.term@ 1 != and-if t_2.term@ 2 != end if
+                1 oi_2+! continue
             end
             t_2.then_e.target@ s0_2!
             t_2.term@ 2 == if t_2.else_e.target@ else s0_2 end s1_2!
@@ -12167,7 +12168,7 @@ word ir_sink_adjs
                 pend bi_2 3 shl + @ delta s0_2 3 shl + @ != if
                     t_2 at_end bi_2 3 shl + @ b bi_2 pend bi_2 3 shl + @ delta s0_2 3 shl + @ - ir_adj_value ir_insert_insn
                 end
-                oi_2 1 + oi_2! continue
+                1 oi_2+! continue
             end
             0 e!
             while e 2 < do
@@ -12175,19 +12176,19 @@ word ir_sink_adjs
                 0 queued!
                 0 q!
                 while q fr.stubs.len@ u< do
-                    fr.stubs.data@ q 3 shl + @ bi_2 == if fr.stubs.data@ q 1 + 3 shl + @ e == else 0 end if
+                    fr.stubs.data@ q 3 shl + @ bi_2 == and-if fr.stubs.data@ q 1 + 3 shl + @ e == end if
                         1 queued!
                     end
-                    q 3 + q!
+                    3 q+!
                 end
-                queued not if pend bi_2 3 shl + @ delta s 3 shl + @ != else 0 end if
+                queued not and-if pend bi_2 3 shl + @ delta s 3 shl + @ != end if
                     fr.stubs.addr bi_2 vec-push
                     fr.stubs.addr e vec-push
                     fr.stubs.addr pend bi_2 3 shl + @ delta s 3 shl + @ - sx32 vec-push
                 end
-                e 1 + e!
+                1 e+!
             end
-            oi_2 1 + oi_2!
+            1 oi_2+!
         end
         b fr.dom.addr ir_dom_free
         0 q_2!
@@ -12204,7 +12205,7 @@ word ir_sink_adjs
             edge.args.addr vec-init
             n.insns.addr b ni fr.stubs.data@ q_2 2 + 3 shl + @ ir_adj_value vec-push
             b.order.addr ni vec-push
-            q_2 3 + q_2!
+            3 q_2+!
         end
         fr.out.addr vec-free
         fr.stubs.addr vec-free
@@ -12220,10 +12221,10 @@ end
 word ir_same_addr
     let x:IrValue y:IrValue in
         x.k@ y.k@ != if 0 ret end
-        x.a@ y.a@ != if 1 else x.c@ y.c@ != end if 1 else x.disp@ y.disp@ != end if 1 elif x.c@ 0 >= if x.scale@ y.scale@ != else 0 end if
+        x.a@ y.a@ != or-if x.c@ y.c@ != end or-if x.disp@ y.disp@ != end if 1 elif x.c@ 0 >= if x.scale@ y.scale@ != else 0 end if
             0 ret
         end
-        x.label@ not if 1 else y.label@ not end if
+        x.label@ not or-if y.label@ not end if
             x.label@ y.label@ == ret
         end
         x.label@ y.label@ c-strcmp not ret
@@ -12234,7 +12235,7 @@ end
 word ir_may_alias
     0 0 0 0 0 0
     let b:IrBuilder norepl w:IrValue ld:IrValue wo lo wb lb ws ls in 0 let o in
-        w.c@ 0 >= if 1 else ld.c@ 0 >= end if
+        w.c@ 0 >= or-if ld.c@ 0 >= end if
             1 ret
         end
         w.disp@ wo!
@@ -12244,21 +12245,21 @@ word ir_may_alias
         -1 lb!
         w.a@ 0 >= if
             b norepl w.a@ &o ir_addr_base wb!
-            wo o + wo!
+            o wo+!
         end
         ld.a@ 0 >= if
             b norepl ld.a@ &o ir_addr_base lb!
-            lo o + lo!
+            o lo+!
         end
         wb lb != if
             1 ret
         end
-        wb 0 < if w.label@ not if 1 else ld.label@ not end if 1 else w.label@ ld.label@ c-strcmp 0 != end else 0 end if
+        wb 0 < and-if w.label@ not or-if ld.label@ not end or-if w.label@ ld.label@ c-strcmp 0 != end end if
             1 ret
         end
         w ir_mem_size ws!
         ld ir_mem_size ls!
-        wo ws + lo <= if 1 else lo ls + wo <= end not ret
+        wo ws + lo <= or-if lo ls + wo <= end not ret
     end end
 end
 
@@ -12270,28 +12271,28 @@ word ir_load_known_at
         while depth 4 < do
             b.blocks@ q IrBlock.[] t!
             t.insns.len@ i!
-            while i i 1 - i! 0 u> do
+            while i -1 i+! 0 u> do
                 t.insns.data@ i 3 shl + @ v!
                 b.values.data@ v IrValue.[] val!
-                val.kind@ ld.kind@ == if val ld ir_same_addr 0 != else 0 end if
+                val.kind@ ld.kind@ == and-if val ld ir_same_addr 0 != end if
                     v ret
                 end
-                val.kind@ 19 == if ld.kind@ 17 == else 0 end if val ld ir_same_addr 0 != else 0 end if
+                val.kind@ 19 == and-if ld.kind@ 17 == end and-if val ld ir_same_addr 0 != end if
                     val.b@ ret
                 end
                 val.kind@ ir_writes_memory not if
                     continue
                 end
-                val.kind@ 19 == if 1 else val.kind@ 20 == end if b norepl val ld ir_may_alias not else 0 end if
+                val.kind@ 19 == or-if val.kind@ 20 == end and-if b norepl val ld ir_may_alias not end if
                     continue
                 end
                 -1 ret
             end
-            d.preds@ q IntVec.[] IntVec.len@ 1 != if 1 else d.rpo@ d.preds@ q IntVec.[] IntVec.data@ @ 3 shl + @ 0 < end if
+            d.preds@ q IntVec.[] IntVec.len@ 1 != or-if d.rpo@ d.preds@ q IntVec.[] IntVec.data@ @ 3 shl + @ 0 < end if
                 -1 ret
             end
             d.preds@ q IntVec.[] IntVec.data@ @ q!
-            depth 1 + depth!
+            1 depth+!
         end
         -1 ret
     end
@@ -12301,14 +12302,14 @@ end
 word ir_load_fuses
     0 0
     let b:IrBuilder uses user v u:IrValue other in
-        uses v 3 shl + @ 1 != if 1 else user v 3 shl + @ 0 < end if
+        uses v 3 shl + @ 1 != or-if user v 3 shl + @ 0 < end if
             0 ret
         end
         b.values.data@ user v 3 shl + @ IrValue.[] u!
         u.kind@ 16 == if
             1 ret
         end
-        u.kind@ 3 != if u.kind@ 4 != else 0 end if u.kind@ 6 != else 0 end if u.kind@ 7 != else 0 end if u.kind@ 8 != else 0 end if u.kind@ 5 != else 0 end if
+        u.kind@ 3 != and-if u.kind@ 4 != end and-if u.kind@ 6 != end and-if u.kind@ 7 != end and-if u.kind@ 8 != end and-if u.kind@ 5 != end if
             0 ret
         end
         u.a@ v == if u.b@ else u.a@ end other!
@@ -12330,7 +12331,7 @@ word ir_drop_dead_stores
         0 x!
         while x nv u<= do
             norepl x 3 shl + -1 !
-            x 1 + x!
+            1 x+!
         end
         fr.pending.addr vec-init
         0 oi!
@@ -12341,37 +12342,37 @@ word ir_drop_dead_stores
             while i blk.insns.len@ u< do
                 blk.insns.data@ i 3 shl + @ v!
                 b.values.data@ v IrValue.[] val!
-                val.kind@ 19 == if 1 else val.kind@ 20 == end if
+                val.kind@ 19 == or-if val.kind@ 20 == end if
                     0 k!
                     while k fr.pending.len@ u< do
                         b.values.data@ fr.pending.data@ k 3 shl + @ IrValue.[] pv!
-                        pv.kind@ val.kind@ == if pv val ir_same_addr 0 != else 0 end if
+                        pv.kind@ val.kind@ == and-if pv val ir_same_addr 0 != end if
                             b fr.pending.data@ k 3 shl + @ ir_kill
                             fr.pending.data@ k 3 shl + fr.pending.addr ir_vec_pop !
                             break
                         end
-                        k 1 + k!
+                        1 k+!
                     end
                     fr.pending.addr v vec-push
-                    i 1 + i! continue
+                    1 i+! continue
                 end
-                val.kind@ 17 == if 1 else val.kind@ 18 == end if
+                val.kind@ 17 == or-if val.kind@ 18 == end if
                     0 k_2!
                     while k_2 fr.pending.len@ u< do
                         b norepl b.values.data@ fr.pending.data@ k_2 3 shl + @ IrValue.[] val ir_may_alias if
                             fr.pending.data@ k_2 3 shl + fr.pending.addr ir_vec_pop !
                         else
-                            k_2 1 + k_2!
+                            1 k_2+!
                         end
                     end
-                    i 1 + i! continue
+                    1 i+! continue
                 end
-                val.kind@ 30 == if 1 else val.kind@ 36 == end if 1 else val.kind@ 34 == end if 1 else val.kind@ 27 == end if 1 else val.kind@ 31 == end if 1 else val.kind@ 32 == end if 1 else val.kind@ 33 == end if
+                val.kind@ 30 == or-if val.kind@ 36 == end or-if val.kind@ 34 == end or-if val.kind@ 27 == end or-if val.kind@ 31 == end or-if val.kind@ 32 == end or-if val.kind@ 33 == end if
                     0 fr.pending.len!
                 end
-                i 1 + i!
+                1 i+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
         fr.pending.addr vec-free
         norepl c-free
@@ -12403,7 +12404,7 @@ word ir_pre_loads
         0 x!
         while x nv u<= do
             user x 3 shl + -1 !
-            x 1 + x!
+            1 x+!
         end
         0 oi!
         while oi b.order.len@ u< do
@@ -12418,9 +12419,9 @@ word ir_pre_loads
                 uv.b@ 0 >= if
                     user uv.b@ 3 shl + u !
                 end
-                i 1 + i!
+                1 i+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
         nv 1 + 8 ir_calloc def!
         nv 1 + 8 ir_calloc norepl!
@@ -12428,7 +12429,7 @@ word ir_pre_loads
         while x_2 nv u<= do
             def x_2 3 shl + -1 !
             norepl x_2 3 shl + -1 !
-            x_2 1 + x_2!
+            1 x_2+!
         end
         0 oi_2!
         while oi_2 b.order.len@ u< do
@@ -12437,30 +12438,30 @@ word ir_pre_loads
             0 i_2!
             while i_2 t_2.params.len@ u< do
                 def t_2.params.data@ i_2 3 shl + @ 3 shl + bi !
-                i_2 1 + i_2!
+                1 i_2+!
             end
             0 i_3!
             while i_3 t_2.insns.len@ u< do
                 def t_2.insns.data@ i_3 3 shl + @ 3 shl + bi !
-                i_3 1 + i_3!
+                1 i_3+!
             end
-            oi_2 1 + oi_2!
+            1 oi_2+!
         end
         fr.known.addr vec-init
         0 oi_3!
         while oi_3 fr.d.order.len@ u< do
             fr.d.order.data@ oi_3 3 shl + @ ji!
             fr.d.preds@ ji IntVec.[] IntVec.len@ 2 u< if
-                oi_3 1 + oi_3! continue
+                1 oi_3+! continue
             end
             0 head!
             0 e!
-            while e fr.d.preds@ ji IntVec.[] IntVec.len@ u< if head not else 0 end do
+            while e fr.d.preds@ ji IntVec.[] IntVec.len@ u< and-if head not end do
                 fr.d.addr ji fr.d.preds@ ji IntVec.[] IntVec.data@ e 3 shl + @ ir_dominates head!
-                e 1 + e!
+                1 e+!
             end
             head if
-                oi_3 1 + oi_3! continue
+                1 oi_3+! continue
             end
             0 at!
             while at b.blocks@ ji IrBlock.[] IrBlock.insns.len@ u< do
@@ -12469,71 +12470,71 @@ word ir_pre_loads
                 fr.xv.kind@ ir_writes_memory if
                     break
                 end
-                fr.xv.kind@ 17 != if fr.xv.kind@ 18 != else 0 end if
-                    at 1 + at! continue
+                fr.xv.kind@ 17 != and-if fr.xv.kind@ 18 != end if
+                    1 at+! continue
                 end
-                x_3 nv u< if b uses user x_3 ir_load_fuses 0 != else 0 end if
-                    at 1 + at! continue
+                x_3 nv u< and-if b uses user x_3 ir_load_fuses 0 != end if
+                    1 at+! continue
                 end
                 1 ok!
                 fr.ops.addr 16 0 fill-bytes
                 0 fr.xv.a@ fr.ops![] 1 fr.xv.c@ fr.ops![]
                 0 k!
-                while k 2 < if ok 0 != else 0 end do
+                while k 2 < and-if ok 0 != end do
                     k fr.ops@[] o!
-                    o 0 < if 1 else b o 0 ir_is_const 0 != end if
-                        k 1 + k! continue
+                    o 0 < or-if b o 0 ir_is_const 0 != end if
+                        1 k+! continue
                     end
-                    o nv u< if def o 3 shl + @ 0 < else 0 end if b.values.data@ o IrValue.[] IrValue.kind@ 1 == else 0 end if
-                        k 1 + k! continue
+                    o nv u< and-if def o 3 shl + @ 0 < end and-if b.values.data@ o IrValue.[] IrValue.kind@ 1 == end if
+                        1 k+! continue
                     end
-                    o nv u>= if 1 else def o 3 shl + @ 0 < end if 1 else def o 3 shl + @ ji == end if 1 else fr.d.addr def o 3 shl + @ ji ir_dominates not end if
+                    o nv u>= or-if def o 3 shl + @ 0 < end or-if def o 3 shl + @ ji == end or-if fr.d.addr def o 3 shl + @ ji ir_dominates not end if
                         0 ok!
                     end
-                    k 1 + k!
+                    1 k+!
                 end
                 ok not if
-                    at 1 + at! continue
+                    1 at+! continue
                 end
                 0 fr.known.len!
                 -1 missing!
                 0 nmissing!
                 0 e_2!
-                while e_2 fr.d.preds@ ji IntVec.[] IntVec.len@ u< if ok 0 != else 0 end do
+                while e_2 fr.d.preds@ ji IntVec.[] IntVec.len@ u< and-if ok 0 != end do
                     fr.d.preds@ ji IntVec.[] IntVec.data@ e_2 3 shl + @ q!
-                    e_2 if fr.d.preds@ ji IntVec.[] e_2 ir_seen_before 0 != else 0 end if
+                    e_2 and-if fr.d.preds@ ji IntVec.[] e_2 ir_seen_before 0 != end if
                         fr.known.addr fr.known.data@ @ vec-push
-                        e_2 1 + e_2! continue
+                        1 e_2+! continue
                     end
                     fr.d.rpo@ q 3 shl + @ 0 < if -1 else b fr.d.addr norepl q fr.xv.addr ir_load_known_at end v!
-                    v 0 >= if v nv u< else 0 end if
+                    v 0 >= and-if v nv u< end if
                         b.values.data@ v IrValue.[] kv!
-                        kv.kind@ 17 == if 1 else kv.kind@ 18 == end if b uses user v ir_load_fuses 0 != else 0 end if
+                        kv.kind@ 17 == or-if kv.kind@ 18 == end and-if b uses user v ir_load_fuses 0 != end if
                             0 ok!
                         end
-                        kv.kind@ 3 == if 1 else kv.kind@ 4 == end if 1 else kv.kind@ 6 == end if 1 else kv.kind@ 7 == end if 1 else kv.kind@ 8 == end if
+                        kv.kind@ 3 == or-if kv.kind@ 4 == end or-if kv.kind@ 6 == end or-if kv.kind@ 7 == end or-if kv.kind@ 8 == end if
                             0 side!
                             while side 2 < do
                                 side if kv.b@ else kv.a@ end o_2!
-                                o_2 0 >= if b.values.data@ o_2 IrValue.[] IrValue.kind@ fr.xv.kind@ == else 0 end if b.values.data@ o_2 IrValue.[] fr.xv.addr ir_same_addr 0 != else 0 end if
+                                o_2 0 >= and-if b.values.data@ o_2 IrValue.[] IrValue.kind@ fr.xv.kind@ == end and-if b.values.data@ o_2 IrValue.[] fr.xv.addr ir_same_addr 0 != end if
                                     0 ok!
                                 end
-                                side 1 + side!
+                                1 side+!
                             end
                         end
                     end
                     v 0 < if
-                        nmissing 1 + nmissing!
+                        1 nmissing+!
                         q missing!
-                        b.blocks@ q IrBlock.[] IrBlock.term@ 1 != if 1 else q ji == end if 1 else fr.d.rpo@ q 3 shl + @ 0 < end if
+                        b.blocks@ q IrBlock.[] IrBlock.term@ 1 != or-if q ji == end or-if fr.d.rpo@ q 3 shl + @ 0 < end if
                             0 ok!
                         end
                     end
                     fr.known.addr v vec-push
-                    e_2 1 + e_2!
+                    1 e_2+!
                 end
-                ok not if 1 else nmissing 1 > end if 1 else nmissing fr.d.preds@ ji IntVec.[] IntVec.len@ sx32 == end if
-                    at 1 + at! continue
+                ok not or-if nmissing 1 > end or-if nmissing fr.d.preds@ ji IntVec.[] IntVec.len@ sx32 == end if
+                    1 at+! continue
                 end
                 b 2 -1 -1 b.blocks@ ji IrBlock.[] IrBlock.params.len@ ir_value np!
                 b.values.data@ np IrValue.[] ji IrValue.block!
@@ -12552,32 +12553,32 @@ word ir_pre_loads
                 0 e_3!
                 while e_3 fr.d.preds@ ji IntVec.[] IntVec.len@ u< do
                     fr.d.preds@ ji IntVec.[] IntVec.data@ e_3 3 shl + @ q_2!
-                    e_3 if fr.d.preds@ ji IntVec.[] e_3 ir_seen_before 0 != else 0 end if
-                        e_3 1 + e_3! continue
+                    e_3 and-if fr.d.preds@ ji IntVec.[] e_3 ir_seen_before 0 != end if
+                        1 e_3+! continue
                     end
                     q_2 missing == if made else fr.known.data@ e_3 3 shl + @ end v_2!
                     0 w!
                     while w 2 < do
                         b.blocks@ q_2 IrBlock.[] qb!
-                        qb.term@ 3 == if 1 else qb.term@ 0 == end if 1 elif w if qb.term@ 2 != else 0 end if
-                            w 1 + w! continue
+                        qb.term@ 3 == or-if qb.term@ 0 == end if 1 elif w if qb.term@ 2 != else 0 end if
+                            1 w+! continue
                         end
                         w if qb.else_e.addr else qb.then_e.addr end edge!
                         edge.target@ ji == if
                             edge.args.addr v_2 vec-push
                         end
-                        w 1 + w!
+                        1 w+!
                     end
-                    e_3 1 + e_3!
+                    1 e_3+!
                 end
                 b x_3 np ir_substitute
                 b.blocks@ ji IrBlock.[] j!
                 j.insns.data@ at 3 shl + j.insns.data@ at 1 + 3 shl + j.insns.len@ at - 1 - 8 * c-memmove drop
-                j.insns.len@ 1 - j.insns.len!
-                at 1 - at!
-                at 1 + at!
+                -1 j.insns.len+!
+                -1 at+!
+                1 at+!
             end
-            oi_3 1 + oi_3!
+            1 oi_3+!
         end
         fr.known.addr vec-free
         def c-free
@@ -12615,7 +12616,7 @@ word ir_licm
             0 x!
             while x nv u< do
                 def x 3 shl + -1 !
-                x 1 + x!
+                1 x+!
             end
             b.order.data@ @ entry!
             0 k!
@@ -12623,7 +12624,7 @@ word ir_licm
                 b.entry.data@ k 3 shl + @ 0 >= if
                     def b.entry.data@ k 3 shl + @ 3 shl + entry !
                 end
-                k 1 + k!
+                1 k+!
             end
             0 oi!
             while oi b.order.len@ u< do
@@ -12632,14 +12633,14 @@ word ir_licm
                 0 i!
                 while i t.params.len@ u< do
                     def t.params.data@ i 3 shl + @ 3 shl + bi !
-                    i 1 + i!
+                    1 i+!
                 end
                 0 i_2!
                 while i_2 t.insns.len@ u< do
                     def t.insns.data@ i_2 3 shl + @ 3 shl + bi !
-                    i_2 1 + i_2!
+                    1 i_2+!
                 end
-                oi 1 + oi!
+                1 oi+!
             end
             nb 1 + 8 ir_calloc in_loop!
             nv 1 + 8 ir_calloc hoisted!
@@ -12647,7 +12648,7 @@ word ir_licm
             nb 1 + 8 ir_calloc work!
             0 changed!
             fr.d.order.len@ ri!
-            while ri ri 1 - ri! 0 u> do
+            while ri -1 ri+! 0 u> do
                 fr.d.order.data@ ri 3 shl + @ h!
                 h entry == if
                     continue
@@ -12659,82 +12660,82 @@ word ir_licm
                 0 e!
                 while e fr.d.preds@ h IntVec.[] IntVec.len@ u< do
                     fr.d.preds@ h IntVec.[] IntVec.data@ e 3 shl + @ q!
-                    fr.d.rpo@ q 3 shl + @ 0 < if 1 else fr.d.addr h q ir_dominates not end if
-                        e 1 + e! continue
+                    fr.d.rpo@ q 3 shl + @ 0 < or-if fr.d.addr h q ir_dominates not end if
+                        1 e+! continue
                     end
                     1 back!
                     in_loop q 3 shl + @ if
-                        e 1 + e! continue
+                        1 e+! continue
                     end
                     in_loop q 3 shl + 1 !
-                    work nw nw 1 + nw! 3 shl + q !
-                    e 1 + e!
+                    work nw 1 nw+! 3 shl + q !
+                    1 e+!
                 end
                 back not if
                     continue
                 end
                 while nw do
-                    work nw 1 - nw! nw 3 shl + @ q_2!
+                    work -1 nw+! nw 3 shl + @ q_2!
                     0 e_2!
                     while e_2 fr.d.preds@ q_2 IntVec.[] IntVec.len@ u< do
                         fr.d.preds@ q_2 IntVec.[] IntVec.data@ e_2 3 shl + @ r!
-                        fr.d.rpo@ r 3 shl + @ 0 < if 1 else in_loop r 3 shl + @ 0 != end if
-                            e_2 1 + e_2! continue
+                        fr.d.rpo@ r 3 shl + @ 0 < or-if in_loop r 3 shl + @ 0 != end if
+                            1 e_2+! continue
                         end
                         in_loop r 3 shl + 1 !
-                        work nw nw 1 + nw! 3 shl + r !
-                        e_2 1 + e_2!
+                        work nw 1 nw+! 3 shl + r !
+                        1 e_2+!
                     end
                 end
                 -1 pre!
                 0 ways!
                 1 ok!
                 0 e_3!
-                while e_3 fr.d.preds@ h IntVec.[] IntVec.len@ u< if ok 0 != else 0 end do
+                while e_3 fr.d.preds@ h IntVec.[] IntVec.len@ u< and-if ok 0 != end do
                     fr.d.preds@ h IntVec.[] IntVec.data@ e_3 3 shl + @ q_3!
                     in_loop q_3 3 shl + @ if
-                        e_3 1 + e_3! continue
+                        1 e_3+! continue
                     end
-                    pre 0 >= if q_3 pre != else 0 end if
+                    pre 0 >= and-if q_3 pre != end if
                         0 ok!
                     end
                     q_3 pre!
-                    ways 1 + ways!
-                    e_3 1 + e_3!
+                    1 ways+!
+                    1 e_3+!
                 end
-                ok not if 1 else pre 0 < end if 1 else ways 1 != end if 1 else fr.d.rpo@ pre 3 shl + @ 0 < end if
+                ok not or-if pre 0 < end or-if ways 1 != end or-if fr.d.rpo@ pre 3 shl + @ 0 < end if
                     continue
                 end
                 0 oi_2!
-                while oi_2 fr.d.order.len@ u< if ok 0 != else 0 end do
+                while oi_2 fr.d.order.len@ u< and-if ok 0 != end do
                     fr.d.order.data@ oi_2 3 shl + @ bi_2!
                     in_loop bi_2 3 shl + @ not if
-                        oi_2 1 + oi_2! continue
+                        1 oi_2+! continue
                     end
                     b.blocks@ bi_2 IrBlock.[] t_2!
                     0 i_3!
-                    while i_3 t_2.insns.len@ u< if ok 0 != else 0 end do
+                    while i_3 t_2.insns.len@ u< and-if ok 0 != end do
                         b.values.data@ t_2.insns.data@ i_3 3 shl + @ IrValue.[] IrValue.kind@ k_2!
-                        k_2 30 == if 1 else k_2 36 == end if 1 else k_2 34 == end if
+                        k_2 30 == or-if k_2 36 == end or-if k_2 34 == end if
                             0 ok!
                         end
-                        i_3 1 + i_3!
+                        1 i_3+!
                     end
-                    oi_2 1 + oi_2!
+                    1 oi_2+!
                 end
                 ok not if
                     continue
                 end
                 fr.moved.addr vec-init
                 0 oi_3!
-                while oi_3 fr.d.order.len@ u< if fr.moved.len@ 4 u< else 0 end do
+                while oi_3 fr.d.order.len@ u< and-if fr.moved.len@ 4 u< end do
                     fr.d.order.data@ oi_3 3 shl + @ bi_3!
                     in_loop bi_3 3 shl + @ not if
-                        oi_3 1 + oi_3! continue
+                        1 oi_3+! continue
                     end
                     b.blocks@ bi_3 IrBlock.[] t_3!
                     0 i_4!
-                    while i_4 t_3.insns.len@ u< if fr.moved.len@ 4 u< else 0 end do
+                    while i_4 t_3.insns.len@ u< and-if fr.moved.len@ 4 u< end do
                         t_3.insns.data@ i_4 3 shl + @ v!
                         b.values.data@ v IrValue.[] val!
                         val.kind@ sw!
@@ -12747,45 +12748,45 @@ word ir_licm
                             -1 sw!
                         end
                         sw 1 == if
-                            i_4 1 + i_4! continue
+                            1 i_4+! continue
                         end
-                        t_3.term@ 2 == if t_3.cond@ v == else 0 end if 1 elif v nv u< if moved_now v 3 shl + @ 0 != else 0 end if
-                            i_4 1 + i_4! continue
+                        t_3.term@ 2 == and-if t_3.cond@ v == end if 1 elif v nv u< if moved_now v 3 shl + @ 0 != else 0 end if
+                            1 i_4+! continue
                         end
                         val.nargs@ 4 <= inv!
                         fr.ops.addr 48 0 fill-bytes
                         0 val.a@ fr.ops![] 1 val.b@ fr.ops![] 2 -1 fr.ops![] 3 -1 fr.ops![] 4 -1 fr.ops![] 5 -1 fr.ops![]
                         2 nops!
                         0 x_2!
-                        while x_2 val.nargs@ < if inv 0 != else 0 end do
-                            nops nops 1 + nops! x_2 val.args@[] fr.ops![]
-                            x_2 1 + x_2!
+                        while x_2 val.nargs@ < and-if inv 0 != end do
+                            nops 1 nops+! x_2 val.args@[] fr.ops![]
+                            1 x_2+!
                         end
                         0 s2!
-                        while s2 nops < if inv 0 != else 0 end do
+                        while s2 nops < and-if inv 0 != end do
                             s2 fr.ops@[] o!
-                            o 0 < if 1 else b o 0 ir_is_const 0 != end if 1 elif o nv u< if hoisted o 3 shl + @ 0 != else 0 end if
-                                s2 1 + s2! continue
+                            o 0 < or-if b o 0 ir_is_const 0 != end if 1 elif o nv u< if hoisted o 3 shl + @ 0 != else 0 end if
+                                1 s2+! continue
                             end
-                            o nv u< if def o 3 shl + @ 0 < else 0 end if b.values.data@ o IrValue.[] IrValue.kind@ 1 == else 0 end if
-                                s2 1 + s2! continue
+                            o nv u< and-if def o 3 shl + @ 0 < end and-if b.values.data@ o IrValue.[] IrValue.kind@ 1 == end if
+                                1 s2+! continue
                             end
-                            o nv u>= if 1 else def o 3 shl + @ 0 < end if 1 else in_loop def o 3 shl + @ 3 shl + @ 0 != end if
+                            o nv u>= or-if def o 3 shl + @ 0 < end or-if in_loop def o 3 shl + @ 3 shl + @ 0 != end if
                                 0 inv!
                             end
-                            s2 1 + s2!
+                            1 s2+!
                         end
                         val.c@ 0 >= if
                             0 inv!
                         end
                         inv not if
-                            i_4 1 + i_4! continue
+                            1 i_4+! continue
                         end
                         hoisted v 3 shl + 1 !
                         fr.moved.addr v vec-push
-                        i_4 1 + i_4!
+                        1 i_4+!
                     end
-                    oi_3 1 + oi_3!
+                    1 oi_3+!
                 end
                 fr.moved.len@ not if
                     fr.moved.addr vec-free
@@ -12805,7 +12806,7 @@ word ir_licm
                     b.order.addr 0 vec-push
                     0 hp!
                     while b.order.data@ hp 3 shl + @ h != do
-                        hp 1 + hp!
+                        1 hp+!
                     end
                     b.order.data@ hp 1 + 3 shl + b.order.data@ hp 3 shl + b.order.len@ 1 - hp - 8 * c-memmove drop
                     b.order.data@ hp 3 shl + ni !
@@ -12818,17 +12819,17 @@ word ir_licm
                     0 i_5!
                     while i_5 t_4.insns.len@ u< do
                         t_4.insns.data@ i_5 3 shl + @ v_2 != if
-                            i_5 1 + i_5! continue
+                            1 i_5+! continue
                         end
                         t_4.insns.data@ i_5 3 shl + t_4.insns.data@ i_5 1 + 3 shl + t_4.insns.len@ i_5 - 1 - 8 * c-memmove drop
-                        t_4.insns.len@ 1 - t_4.insns.len!
+                        -1 t_4.insns.len+!
                         break
                     end
                     b.blocks@ at IrBlock.[] IrBlock.insns.addr v_2 vec-push
                     b.values.data@ v_2 IrValue.[] at IrValue.block!
                     hoisted v_2 3 shl + 0 !
                     moved_now v_2 3 shl + 1 !
-                    m 1 + m!
+                    1 m+!
                 end
                 fr.moved.addr vec-free
                 1 changed!
@@ -12842,7 +12843,7 @@ word ir_licm
             changed not if
                 break
             end
-            round 1 + round!
+            1 round+!
         end
         cstk fr !
     end
@@ -12860,13 +12861,13 @@ end
 word ir_hoist_pure
     0 0
     let b:IrBuilder i n in
-        while i b.values.len@ u< if n not else 0 end do
+        while i b.values.len@ u< and-if n not end do
             b.values.data@ i IrValue.[] ir_pure_call? if 1 n! end
-            i 1 + i!
+            1 i+!
         end
         n not if ret end
         0 i!
-        while i 64 < if b ir_hoist_pure_one else 0 end do i 1 + i! end
+        while i 64 < and-if b ir_hoist_pure_one end do 1 i+! end
     end
 end
 
@@ -12884,10 +12885,10 @@ word ir_hoist_pure_one
         b.nblocks@ 1 + 8 ir_calloc in_loop!
         b.values.len@ 1 + 8 ir_calloc inl!
         fr.d.order.len@ ri!
-        while ri 0 u> if done not else 0 end do
-            ri 1 - ri!
+        while ri 0 u> and-if done not end do
+            -1 ri+!
             fr.d.order.data@ ri 3 shl + @ h!
-            h b.order.data@ @ != if b fr.d.addr h in_loop ir_loop_blocks else 0 end if
+            h b.order.data@ @ != and-if b fr.d.addr h in_loop ir_loop_blocks end if
                 b fr.d.addr h in_loop ir_loop_pre pre!
                 pre 0 >= if b fr.d.addr h in_loop inl pre ir_hoist_pure_from done! end
             end
@@ -12910,26 +12911,26 @@ word ir_loop_blocks
         b.nblocks@ 1 + 8 ir_calloc work!
         while e d.preds@ h IntVec.[] IntVec.len@ u< do
             d.preds@ h IntVec.[] IntVec.data@ e 3 shl + @ q!
-            d.rpo@ q 3 shl + @ 0 >= if d h q ir_dominates else 0 end if
+            d.rpo@ q 3 shl + @ 0 >= and-if d h q ir_dominates end if
                 in_loop h 3 shl + 1 !
                 in_loop q 3 shl + @ not if
                     in_loop q 3 shl + 1 !
-                    work nw 3 shl + q ! nw 1 + nw!
+                    work nw 3 shl + q ! 1 nw+!
                 end
             end
-            e 1 + e!
+            1 e+!
         end
         while nw 0 u> do
-            nw 1 - nw!
+            -1 nw+!
             work nw 3 shl + @ q!
             0 e!
             while e d.preds@ q IntVec.[] IntVec.len@ u< do
                 d.preds@ q IntVec.[] IntVec.data@ e 3 shl + @ r!
-                d.rpo@ r 3 shl + @ 0 >= if in_loop r 3 shl + @ not else 0 end if
+                d.rpo@ r 3 shl + @ 0 >= and-if in_loop r 3 shl + @ not end if
                     in_loop r 3 shl + 1 !
-                    work nw 3 shl + r ! nw 1 + nw!
+                    work nw 3 shl + r ! 1 nw+!
                 end
-                e 1 + e!
+                1 e+!
             end
         end
         work c-free
@@ -12949,7 +12950,7 @@ word ir_loop_pre
                 pre 0 >= d.rpo@ q 3 shl + @ 0 < or if -1 ret end
                 q pre!
             end
-            e 1 + e!
+            1 e+!
         end
         pre
     end
@@ -12971,12 +12972,12 @@ word ir_sure_in_loop?
     let b:IrBuilder d:IrDom h in_loop bi oi q t:IrBlock i e to in
         while oi d.order.len@ u< do
             d.order.data@ oi 3 shl + @ q!
-            in_loop q 3 shl + @ if d bi q ir_dominates not else 0 end if
+            in_loop q 3 shl + @ and-if d bi q ir_dominates not end if
                 b.blocks@ q IrBlock.[] t!
                 0 i!
                 while i t.insns.len@ u< do
                     b.values.data@ t.insns.data@ i 3 shl + @ IrValue.[] ir_stops_hoist? if 0 ret end
-                    i 1 + i!
+                    1 i+!
                 end
                 t.term@ dup 1 != swap 2 != and if 0 ret end
                 0 e!
@@ -12986,10 +12987,10 @@ word ir_sure_in_loop?
                     to 0 < if 0 ret end
                     in_loop to 3 shl + @ not if 0 ret end
                     d.rpo@ to 3 shl + @ d.rpo@ q 3 shl + @ <= if 0 ret end
-                    e 1 + e!
+                    1 e+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         1
     end
@@ -13008,11 +13009,11 @@ word ir_hoist_pure_from
             in_loop bi 3 shl + @ if
                 b.blocks@ bi IrBlock.[] t!
                 0 i!
-                while i t.params.len@ u< do inl t.params.data@ i 3 shl + @ 3 shl + 1 ! i 1 + i! end
+                while i t.params.len@ u< do inl t.params.data@ i 3 shl + @ 3 shl + 1 ! 1 i+! end
                 0 i!
-                while i t.insns.len@ u< do inl t.insns.data@ i 3 shl + @ 3 shl + 1 ! i 1 + i! end
+                while i t.insns.len@ u< do inl t.insns.data@ i 3 shl + @ 3 shl + 1 ! 1 i+! end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         0 oi!
         while oi d.order.len@ u< do
@@ -13028,19 +13029,19 @@ word ir_hoist_pure_from
                         while x v.nargs@ < do
                             x v.args@[]
                             b over 0 ir_is_const if drop elif 3 shl inl + @ if 0 ok! end
-                            x 1 + x!
+                            1 x+!
                         end
-                        ok if b d h in_loop bi ir_sure_in_loop? else 0 end if
+                        ok and-if b d h in_loop bi ir_sure_in_loop? end if
                             g_ir_pure_won v.ext@ ir_note_word
                             b h pre ir_loop_entry
                             let at in b bi i at ir_move_call end
                             1 ret
                         end
                     end
-                    i 1 + i!
+                    1 i+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         0
     end
@@ -13062,7 +13063,7 @@ word ir_loop_entry
         edge.args.addr vec-init
         ni edge.target!
         b.order.addr 0 vec-push
-        while b.order.data@ hp 3 shl + @ h != do hp 1 + hp! end
+        while b.order.data@ hp 3 shl + @ h != do 1 hp+! end
         b.order.data@ hp 1 + 3 shl + b.order.data@ hp 3 shl + b.order.len@ 1 - hp - 8 * c-memmove drop
         b.order.data@ hp 3 shl + ni !
         ni
@@ -13080,7 +13081,7 @@ word ir_move_call
         c v!
         begin
             t.insns.data@ i 3 shl + t.insns.data@ i 1 + 3 shl + t.insns.len@ i - 1 - 8 * c-memmove drop
-            t.insns.len@ 1 - t.insns.len!
+            -1 t.insns.len+!
             b.blocks@ at IrBlock.[] IrBlock.insns.addr v vec-push
             b.values.data@ v IrValue.[] at IrValue.block!
             i t.insns.len@ u>= if break end
@@ -13096,7 +13097,7 @@ word ir_scaled
     let b:IrBuilder v i s x:IrValue other in 0 let k in
         b.values.data@ v IrValue.[] x!
         0 k!
-        x.kind@ 9 == if b x.b@ &k ir_is_const 0 != else 0 end if k 0 >= else 0 end if k 3 <= else 0 end if b x.a@ 0 ir_is_const not else 0 end if
+        x.kind@ 9 == and-if b x.b@ &k ir_is_const 0 != end and-if k 0 >= end and-if k 3 <= end and-if b x.a@ 0 ir_is_const not end if
             i x.a@ !
             s 1 k shl !
             1 ret
@@ -13114,7 +13115,7 @@ word ir_scaled
                 0 ret
             end
         end
-        k 1 != if k 2 != else 0 end if k 4 != else 0 end if k 8 != else 0 end if 1 else b other 0 ir_is_const 0 != end if
+        k 1 != and-if k 2 != end and-if k 4 != end and-if k 8 != end or-if b other 0 ir_is_const 0 != end if
             0 ret
         end
         i other !
@@ -13194,19 +13195,19 @@ word ir_sum_plus
             x.v@ 0 >= sign 0 < or if 0 ret end
             y.v@ x.v! y.c@ x.c!
         end
-        x.k@ y.k@ sign * + x.k!
+        y.k@ sign * x.k+!
         while i y.n@ < do
             0 j!
             while j x.n@ < do
                 j x.inv@[] i y.inv@[] == if break end
-                j 1 + j!
+                1 j+!
             end
             j x.n@ == if
                 j 4 == if 0 ret end
                 j i y.inv@[] x.inv![] j 0 x.ic![] j 1 + x.n!
             end
             j j x.ic@[] i y.ic@[] sign * + x.ic![]
-            i 1 + i!
+            1 i+!
         end
         1
     end
@@ -13269,7 +13270,7 @@ word ir_sum_make
                     m fr.y.addr v.kind@ 3 == if 1 else -1 end ir_sum_plus not m.whole!
                     0 m.nsub!
                     v.a@ r ir_sum_in? if 0 v.a@ m.sub![] 1 m.nsub! end
-                    v.b@ r ir_sum_in? if m.nsub@ v.b@ m.sub![] m.nsub@ 1 + m.nsub! end
+                    v.b@ r ir_sum_in? if m.nsub@ v.b@ m.sub![] 1 m.nsub+! end
                     r.b@ v.a@ 0 ir_is_const r.b@ v.b@ 0 ir_is_const or m.step!
                 end
                 value m.value! block m.block! addr m.addr!
@@ -13299,7 +13300,7 @@ word ir_sums_decide
     let r:IrSumLoop j i more in
         r.n@ j!
         while j 0 > do
-            j 1 - j!
+            -1 j+!
             r.sums@ j IrSum.[]
             let m:IrSum in
                 m.whole@ if continue end
@@ -13328,7 +13329,7 @@ word ir_sums_decide
                                 x.whole@ not r.uses@ x.value@ 8 * + @ 1 != and if 1 x.whole! 1 more! end
                             end
                         end
-                        i 1 + i!
+                        1 i+!
                     end
                 end
             end
@@ -13355,10 +13356,10 @@ word ir_sum_same?
             0 j!
             while j y.n@ < do
                 i x.inv@[] j y.inv@[] == i x.ic@[] j y.ic@[] == and if break end
-                j 1 + j!
+                1 j+!
             end
             j y.n@ == if 0 ret end
-            i 1 + i!
+            1 i+!
         end
         1
     end
@@ -13380,13 +13381,13 @@ word ir_sums_bases
                         x m IrSum.size memmove
                         m r ir_sum_address? m.k@ sc_imm32 0 != and if 0 x.k! end
                         0 i!
-                        while r.bases@ i IrSum.[] x ir_sum_same? not do i 1 + i! end
+                        while r.bases@ i IrSum.[] x ir_sum_same? not do 1 i+! end
                         i m.base!
                         i r.nbases@ == if i 1 + r.nbases! end
                     end
                 end
             end
-            j 1 + j!
+            1 j+!
         end
         1
     end
@@ -13426,10 +13427,10 @@ word ir_sums_fit?
                                     let x:IrValue in
                                         r seen x.a@ how ir_sums_mark r seen x.b@ how ir_sums_mark r seen x.c@ how ir_sums_mark
                                         0 e!
-                                        while e x.nargs@ < do r seen e x.args@[] how ir_sums_mark e 1 + e! end
+                                        while e x.nargs@ < do r seen e x.args@[] how ir_sums_mark 1 e+! end
                                     end
                                 end
-                                i 1 + i!
+                                1 i+!
                             end
                             t.term@ 2 == if r seen t.cond@ 3 ir_sums_mark end
                             0 e!
@@ -13437,20 +13438,20 @@ word ir_sums_fit?
                                 t.then_e.addr e IrEdge.[]
                                 let g:IrEdge in
                                     0 i!
-                                    while i g.args.len@ u< do r seen g.args.data@ i 8 * + @ 3 ir_sums_mark i 1 + i! end
+                                    while i g.args.len@ u< do r seen g.args.data@ i 8 * + @ 3 ir_sums_mark 1 i+! end
                                 end
-                                e 1 + e!
+                                1 e+!
                             end
                         end
                     end
                 end
-                oi 1 + oi!
+                1 oi+!
             end
             b.values.len@ for
-                seen r@ 1 - + u8@ dup 1 band was + was! 2 band 1 shr is + is!
+                seen r@ 1 - + u8@ dup 1 band was+! 2 band 1 shr is+!
             end
             seen c-free
-            r.nbases@ is + is!
+            r.nbases@ is+!
             is was <= is b.blocks@ h IrBlock.[] IrBlock.params.len@ + 8 <= or
         end
     end
@@ -13480,7 +13481,7 @@ word ir_sum_product
     0
     let b:IrBuilder at pos x k s in
         k 1 == if x ret end
-        while k s shr 1 band not do s 1 + s! end
+        while k s shr 1 band not do 1 s+! end
         pos @
         pos dup @ 1 + !
         let p in
@@ -13507,16 +13508,16 @@ word ir_sum_base
                         b at &pos i m.inv@[] round if k neg else k end ir_sum_product
                         let x in
                             v 0 < if
-                                round if b at pos 12 x -1 ir_sum_emit v! pos 1 + pos! else x v! end
+                                round if b at pos 12 x -1 ir_sum_emit v! 1 pos+! else x v! end
                             else
-                                b at pos round if 4 else 3 end v x ir_sum_emit v! pos 1 + pos!
+                                b at pos round if 4 else 3 end v x ir_sum_emit v! 1 pos+!
                             end
                         end
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
-            round 1 + round!
+            1 round+!
         end
         v 0 < if b m.k@ ir_const v!
         elif m.k@ if b at pos 3 v b m.k@ ir_const ir_sum_emit v! end
@@ -13537,7 +13538,7 @@ word ir_sums_part
             let p in
                 p @ block == p 8 + @ v == and p 16 + @ c == and p 24 + @ base == and if p 32 + @ ret end
             end
-            i 5 + i!
+            5 i+!
         end
         base 0 < if r.b@ block pos v c ir_sum_product
         else
@@ -13563,7 +13564,7 @@ word ir_sums_rewrite
             while j r.nbases@ < do
                 r.bases@ j IrSum.[]
                 let m:IrSum in b at m ir_sum_base m.value! end
-                j 1 + j!
+                1 j+!
             end
             0 j!
             while j r.n@ < do
@@ -13571,7 +13572,7 @@ word ir_sums_rewrite
                 let m:IrSum in
                     m.state@ 2 == if
                         0 pos!
-                        while b.blocks@ m.block@ IrBlock.[] IrBlock.insns.data@ pos 8 * + @ m.value@ != do pos 1 + pos! end
+                        while b.blocks@ m.block@ IrBlock.[] IrBlock.insns.data@ pos 8 * + @ m.value@ != do 1 pos+! end
                         r.bases@ m.base@ IrSum.[]
                         let s:IrSum in
                             m.k@ s.k@ - if
@@ -13588,13 +13589,13 @@ word ir_sums_rewrite
                         end
                     end
                 end
-                j 1 + j!
+                1 j+!
             end
             0 j!
             while j r.n@ < do
                 r.sums@ j IrSum.[]
                 let m:IrSum in m.state@ 1 == if b m.value@ ir_kill end end
-                j 1 + j!
+                1 j+!
             end
         end
     end end
@@ -13625,7 +13626,7 @@ word ir_regroup_sums
         b.order.len@ 2 < b.nblocks@ 400 > or if ret end
         cstk @ fr! cstk fr IrRegroupFrame.size + !
         fr.done.addr vec-init
-        while round 64 < if b fr ir_regroup_one else 0 end do round 1 + round! end
+        while round 64 < and-if b fr ir_regroup_one end do 1 round+! end
         fr.done.addr vec-free
         cstk fr !
     end
@@ -13644,13 +13645,13 @@ word ir_regroup_one
             b.nblocks@ 1 + 8 ir_calloc in_loop!
             fr.d.order.len@ ri!
             while ri 0 > changed not and do
-                ri 1 - ri!
+                -1 ri+!
                 fr.d.order.data@ ri 8 * + @
                 let h in
                     0 i!
-                    while i fr.done.len@ u< if fr.done.data@ i 8 * + @ h != else 0 end do i 1 + i! end
+                    while i fr.done.len@ u< and-if fr.done.data@ i 8 * + @ h != end do 1 i+! end
                     i fr.done.len@ == h b.order.data@ @ != and if
-                        fr.d.preds@ h IntVec.[] IntVec.len@ 1 > if b fr.d.addr h in_loop ir_loop_blocks else 0 end if
+                        fr.d.preds@ h IntVec.[] IntVec.len@ 1 > and-if b fr.d.addr h in_loop ir_loop_blocks end if
                             fr.done.addr h vec-push
                             b fr.d.addr h in_loop ir_loop_pre
                             let pre in
@@ -13684,15 +13685,15 @@ word ir_regroup_loop
                             0 i!
                             while i t.insns.len@ u< do
                                 b.values.data@ t.insns.data@ i 8 * + @ IrValue.[] IrValue.kind@
-                                dup 3 == if adds 1 + adds! end
+                                dup 3 == if 1 adds+! end
                                 dup 30 == over 34 == or swap 36 == or if 0 ret end
-                                i 1 + i!
+                                1 i+!
                             end
-                            t.insns.len@ n + n!
+                            t.insns.len@ n+!
                         end
                     end
                 end
-                oi 1 + oi!
+                1 oi+!
             end
             adds 2 < n 4000 > or if 0 ret end
             r.uses@ not if
@@ -13706,9 +13707,9 @@ word ir_regroup_loop
             r d in_loop ir_sums_gather
             begin
                 0 i!
-                while i r.n@ < do r r.sums@ i IrSum.[] ir_sum_make i 1 + i! end
+                while i r.n@ < do r r.sums@ i IrSum.[] ir_sum_make 1 i+! end
                 r ir_sums_decide not if 1 ok! break end
-                tries 1 + tries!
+                1 tries+!
                 tries 8 == if break end
             again
             ok if
@@ -13716,11 +13717,11 @@ word ir_regroup_loop
                 0 i!
                 while i r.n@ < do
                     r.sums@ i IrSum.[] IrSum.state@
-                    dup 1 == if n 1 + n! end
-                    2 == if adds 1 + adds! end
-                    i 1 + i!
+                    dup 1 == if 1 n+! end
+                    2 == if 1 adds+! end
+                    1 i+!
                 end
-                n 0 > adds 0 > and if r ir_sums_bases if r d in_loop h ir_sums_fit? else 0 end else 0 end ok!
+                n 0 > adds 0 > and and-if r ir_sums_bases and-if r d in_loop h ir_sums_fit? end end ok!
             end
             ok if r b h pre ir_loop_entry ir_sums_rewrite end
             # (the numbers of this loop's values are no other's)
@@ -13741,7 +13742,7 @@ word ir_sum_fixed?
         let x:IrValue in
             x.kind@ 0 == if 1 ret end
             x.kind@ 3 < x.kind@ 13 > or if 0 ret end
-            r x.a@ ir_sum_before? x.b@ 0 < if 1 else r x.b@ ir_sum_before? end and
+            r x.a@ ir_sum_before? x.b@ 0 < or-if r x.b@ ir_sum_before? end and
         end
     end
 end
@@ -13755,11 +13756,11 @@ word ir_sums_hoist
         while j r.nbases@ < do
             r.bases@ j IrSum.[]
             let m:IrSum in m.n@ for r r@ 1 - m.inv@[] ir_sum_wanted end end
-            j 1 + j!
+            1 j+!
         end
         r.n@ j!
         while j 0 > do
-            j 1 - j!
+            -1 j+!
             r.sums@ j IrSum.[]
             let m:IrSum in
                 m.state@ 3 == if
@@ -13773,11 +13774,11 @@ word ir_sums_hoist
             let m:IrSum in
                 m.state@ 3 == if
                     0 i!
-                    while r.b@ IrBuilder.blocks@ m.block@ IrBlock.[] IrBlock.insns.data@ i 8 * + @ m.value@ != do i 1 + i! end
+                    while r.b@ IrBuilder.blocks@ m.block@ IrBlock.[] IrBlock.insns.data@ i 8 * + @ m.value@ != do 1 i+! end
                     r.b@ m.block@ i at ir_move_call
                 end
             end
-            j 1 + j!
+            1 j+!
         end
     end
 end
@@ -13806,24 +13807,24 @@ word ir_sums_gather
                         b.blocks@ bi IrBlock.[]
                         let t:IrBlock in
                             0 i!
-                            while i t.params.len@ u< do r.at@ t.params.data@ i 8 * + @ 8 * + -1 ! i 1 + i! end
+                            while i t.params.len@ u< do r.at@ t.params.data@ i 8 * + @ 8 * + -1 ! 1 i+! end
                             0 i!
                             while i t.insns.len@ u< do
                                 t.insns.data@ i 8 * + @ v!
                                 r.sums@ r.n@ IrSum.[]
                                 let m:IrSum in v m.value! bi m.block! r v ir_sum_fixed? m.fixed! end
-                                r.n@ 1 + r.n!
+                                1 r.n+!
                                 r.at@ v 8 * + r.n@ !
-                                i 1 + i!
+                                1 i+!
                             end
                         end
                     end
                 end
-                oi 1 + oi!
+                1 oi+!
             end
             r.n@ i!
             while i 0 > do
-                i 1 - i!
+                -1 i+!
                 r.sums@ i IrSum.[]
                 let m:IrSum in
                     b.values.data@ m.value@ IrValue.[]
@@ -13852,11 +13853,11 @@ word ir_sums_forget
                     r.b@ IrBuilder.blocks@ bi IrBlock.[]
                     let t:IrBlock in
                         0 i!
-                        while i t.params.len@ u< do r.at@ t.params.data@ i 8 * + @ 8 * + 0 ! i 1 + i! end
+                        while i t.params.len@ u< do r.at@ t.params.data@ i 8 * + @ 8 * + 0 ! 1 i+! end
                     end
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         r.n@ for r.at@ r.sums@ r@ 1 - IrSum.[] IrSum.value@ 8 * + 0 ! end
     end
@@ -13876,12 +13877,12 @@ word ir_fold_addresses
             0 i!
             while i blk.insns.len@ u< do
                 b.values.data@ blk.insns.data@ i 3 shl + @ IrValue.[] v!
-                v.kind@ 17 == if 1 else v.kind@ 18 == end if 1 else v.kind@ 19 == end if 1 else v.kind@ 20 == end if v.a@ 0 >= else 0 end if
+                v.kind@ 17 == or-if v.kind@ 18 == end or-if v.kind@ 19 == end or-if v.kind@ 20 == end and-if v.a@ 0 >= end if
                     addr_uses v.a@ 3 shl + dup @ 1 + !
                 end
-                i 1 + i!
+                1 i+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
         0 oi_2!
         while oi_2 b.order.len@ u< do
@@ -13890,8 +13891,8 @@ word ir_fold_addresses
             while i_2 blk_2.insns.len@ u< do
                 blk_2.insns.data@ i_2 3 shl + @ v_2!
                 b.values.data@ v_2 IrValue.[] val!
-                val.kind@ 17 != if val.kind@ 18 != else 0 end if val.kind@ 19 != else 0 end if val.kind@ 20 != else 0 end if
-                    i_2 1 + i_2! continue
+                val.kind@ 17 != and-if val.kind@ 18 != end and-if val.kind@ 19 != end and-if val.kind@ 20 != end if
+                    1 i_2+! continue
                 end
                 val.a@ addr!
                 addr base!
@@ -13918,7 +13919,7 @@ word ir_fold_addresses
                     disp k + sc_imm32 not if
                         break
                     end
-                    disp k + disp!
+                    k disp+!
                     uses base 3 shl + @ 1 == if
                         b base ir_kill
                     else
@@ -13928,12 +13929,12 @@ word ir_fold_addresses
                         addr_uses other 3 shl + dup @ 1 + !
                     end
                     other base!
-                    guard 1 + guard!
+                    1 guard+!
                 end
                 b.values.data@ base IrValue.[] x_2!
                 0 ix!
                 0 sx!
-                x_2.kind@ 3 == if uses base 3 shl + @ 1 > else 0 end if uses base 3 shl + @ addr_uses base 3 shl + @ == else 0 end if b x_2.a@ 0 ir_is_const not else 0 end if b x_2.b@ 0 ir_is_const not else 0 end if
+                x_2.kind@ 3 == and-if uses base 3 shl + @ 1 > end and-if uses base 3 shl + @ addr_uses base 3 shl + @ == end and-if b x_2.a@ 0 ir_is_const not end and-if b x_2.b@ 0 ir_is_const not end if
                     x_2.a@ p!
                     x_2.b@ q!
                     base xi!
@@ -13956,7 +13957,7 @@ word ir_fold_addresses
                     uses base 3 shl + dup @ 1 + !
                     uses index 3 shl + dup @ 1 + !
                 else
-                    x_2.kind@ 3 == if uses base 3 shl + @ 1 == else 0 end if b x_2.a@ 0 ir_is_const not else 0 end if b x_2.b@ 0 ir_is_const not else 0 end if
+                    x_2.kind@ 3 == and-if uses base 3 shl + @ 1 == end and-if b x_2.a@ 0 ir_is_const not end and-if b x_2.b@ 0 ir_is_const not end if
                         x_2.a@ p_2!
                         x_2.b@ q_2!
                         base xi_2!
@@ -14005,14 +14006,14 @@ word ir_fold_addresses
                             disp k + sc_imm32 not if
                                 break
                             end
-                            disp k + disp!
+                            k disp+!
                             uses base 3 shl + dup @ 1 - dup rot swap ! 0 == if
                                 b base ir_kill
                             else
                                 uses other_2 3 shl + dup @ 1 + !
                             end
                             other_2 base!
-                            guard_2 1 + guard_2!
+                            1 guard_2+!
                         end
                     else
                         b base &ix &sx ir_scaled if
@@ -14028,9 +14029,9 @@ word ir_fold_addresses
                     end
                 end
                 0 guard_3!
-                while index 0 >= if guard_3 4 < else 0 end do
+                while index 0 >= and-if guard_3 4 < end do
                     b.values.data@ index IrValue.[] ixv!
-                    ixv.kind@ 3 != if 1 else uses index 3 shl + @ 1 != end if
+                    ixv.kind@ 3 != or-if uses index 3 shl + @ 1 != end if
                         break
                     end
                     0 other_3!
@@ -14043,29 +14044,29 @@ word ir_fold_addresses
                             break
                         end
                     end
-                    k sc_imm32 not if 1 else disp k scale * + sc_imm32 not end if
+                    k sc_imm32 not or-if disp k scale * + sc_imm32 not end if
                         break
                     end
-                    disp k scale * + disp!
+                    k scale * disp+!
                     b index ir_kill
                     other_3 index!
-                    guard_3 1 + guard_3!
+                    1 guard_3+!
                 end
-                base 0 >= if index 0 >= else 0 end if b base &k ir_is_const 0 != else 0 end if disp k + sc_imm32 0 != else 0 end if
-                    disp k + disp!
+                base 0 >= and-if index 0 >= end and-if b base &k ir_is_const 0 != end and-if disp k + sc_imm32 0 != end if
+                    k disp+!
                     -1 base!
                 end
                 0 label_!
-                base 0 >= if index 0 < else 0 end if b.values.data@ base IrValue.[] IrValue.kind@ 21 == else 0 end if
+                base 0 >= and-if index 0 < end and-if b.values.data@ base IrValue.[] IrValue.kind@ 21 == end if
                     b.values.data@ base IrValue.[] IrValue.label@ label_!
                     uses base 3 shl + dup @ 1 - dup rot swap ! 0 == if
                         b base ir_kill
                     end
                     -1 base!
                 end
-                base 0 >= if b.values.data@ base IrValue.[] IrValue.kind@ 38 == else 0 end if disp 8 b.values.data@ base IrValue.[] IrValue.k@ * + sc_imm32 0 != else 0 end if
+                base 0 >= and-if b.values.data@ base IrValue.[] IrValue.kind@ 38 == end and-if disp 8 b.values.data@ base IrValue.[] IrValue.k@ * + sc_imm32 0 != end if
                     g_ir_frame_label label_!
-                    disp 8 b.values.data@ base IrValue.[] IrValue.k@ * + disp!
+                    8 b.values.data@ base IrValue.[] IrValue.k@ * disp+!
                     uses base 3 shl + dup @ 1 - dup rot swap ! 0 == if
                         b base ir_kill
                     end
@@ -14077,9 +14078,9 @@ word ir_fold_addresses
                 index val.c!
                 scale val.scale!
                 disp val.disp!
-                i_2 1 + i_2!
+                1 i_2+!
             end
-            oi_2 1 + oi_2!
+            1 oi_2+!
         end
         uses c-free
         addr_uses c-free
@@ -14096,13 +14097,13 @@ word ir_sink_counts
         while oi b.order.len@ u< do
             b.order.data@ oi 3 shl + @ bi!
             b.blocks@ bi IrBlock.[] t!
-            t.term@ 2 != if 1 else t.cond@ 0 < end if
-                oi 1 + oi! continue
+            t.term@ 2 != or-if t.cond@ 0 < end if
+                1 oi+! continue
             end
             t.cond@ x!
             b.values.data@ x IrValue.[] xv!
-            xv.block@ bi != if 1 else xv.kind@ 3 != end if
-                oi 1 + oi! continue
+            xv.block@ bi != or-if xv.kind@ 3 != end if
+                1 oi+! continue
             end
             0 k!
             0 i!
@@ -14112,39 +14113,39 @@ word ir_sink_counts
                 b xv.a@ &k ir_is_const if
                     xv.b@ i!
                 else
-                    oi 1 + oi! continue
+                    1 oi+! continue
                 end
             end
-            i 0 < if 1 else b i 0 ir_is_const 0 != end if 1 else k sc_imm32 not end if
-                oi 1 + oi! continue
+            i 0 < or-if b i 0 ir_is_const 0 != end or-if k sc_imm32 not end if
+                1 oi+! continue
             end
             0 pos!
-            while pos t.insns.len@ u< if t.insns.data@ pos 3 shl + @ x != else 0 end do
-                pos 1 + pos!
+            while pos t.insns.len@ u< and-if t.insns.data@ pos 3 shl + @ x != end do
+                1 pos+!
             end
             pos 1 + t.insns.len@ u>= if
-                oi 1 + oi! continue
+                1 oi+! continue
             end
             1 ok!
             0 any!
             pos 1 + j!
-            while j t.insns.len@ u< if ok 0 != else 0 end do
+            while j t.insns.len@ u< and-if ok 0 != end do
                 b.values.data@ t.insns.data@ j 3 shl + @ IrValue.[] u!
-                u.kind@ 17 == if 1 else u.kind@ 18 == end if 1 else u.kind@ 19 == end if 1 else u.kind@ 20 == end mem!
+                u.kind@ 17 == or-if u.kind@ 18 == end or-if u.kind@ 19 == end or-if u.kind@ 20 == end mem!
                 u.a@ x == la!
                 u.c@ x == lc!
                 mem if
-                    u.kind@ 19 == if 1 else u.kind@ 20 == end if u.b@ x == else 0 end if
+                    u.kind@ 19 == or-if u.kind@ 20 == end and-if u.b@ x == end if
                         0 ok!
                     end
                     u.disp@ la if k else 0 end + lc if k u.scale@ if u.scale@ else 1 end * else 0 end + nd!
-                    la if 1 else lc 0 != end if nd sc_imm32 not else 0 end if
+                    la or-if lc 0 != end and-if nd sc_imm32 not end if
                         0 ok!
                     end
-                    any la if 1 else lc 0 != end bor 0 != any!
-                    j 1 + j! continue
+                    any la or-if lc 0 != end bor 0 != any!
+                    1 j+! continue
                 end
-                la if 1 else lc 0 != end if 1 else u.b@ x == end if
+                la or-if lc 0 != end or-if u.b@ x == end if
                     0 ok!
                 end
                 0 a!
@@ -14152,32 +14153,32 @@ word ir_sink_counts
                     a u.args@[] x == if
                         0 ok!
                     end
-                    a 1 + a!
+                    1 a+!
                 end
-                j 1 + j!
+                1 j+!
             end
-            ok not if 1 else any not end if
-                oi 1 + oi! continue
+            ok not or-if any not end if
+                1 oi+! continue
             end
             pos 1 + j_2!
             while j_2 t.insns.len@ u< do
                 b.values.data@ t.insns.data@ j_2 3 shl + @ IrValue.[] u_2!
-                u_2.kind@ 17 != if u_2.kind@ 18 != else 0 end if u_2.kind@ 19 != else 0 end if u_2.kind@ 20 != else 0 end if
-                    j_2 1 + j_2! continue
+                u_2.kind@ 17 != and-if u_2.kind@ 18 != end and-if u_2.kind@ 19 != end and-if u_2.kind@ 20 != end if
+                    1 j_2+! continue
                 end
                 u_2.a@ x == if
                     i u_2.a!
-                    u_2.disp@ k + u_2.disp!
+                    k u_2.disp+!
                 end
                 u_2.c@ x == if
                     i u_2.c!
-                    u_2.disp@ k u_2.scale@ if u_2.scale@ else 1 end * + u_2.disp!
+                    k u_2.scale@ if u_2.scale@ else 1 end * u_2.disp+!
                 end
-                j_2 1 + j_2!
+                1 j_2+!
             end
             t.insns.data@ pos 3 shl + t.insns.data@ pos 1 + 3 shl + t.insns.len@ pos - 1 - 8 * c-memmove drop
             t.insns.data@ t.insns.len@ 1 - 3 shl + x !
-            oi 1 + oi!
+            1 oi+!
         end
     end end
 end
@@ -14185,14 +14186,14 @@ end
 #ir_has_loc [*, L:IrLower | v:int] -> [* | r:flag]
 word ir_has_loc
     let L:IrLower v in
-        v 0 >= if L.loc@ v 3 shl + @ -1 != else 0 end ret
+        v 0 >= and-if L.loc@ v 3 shl + @ -1 != end ret
     end
 end
 
 #ir_count_use [*, L:IrLower | v:int] -> [*]
 word ir_count_use
     let L:IrLower v in
-        v 0 >= if L.b@ IrBuilder.values.data@ v IrValue.[] IrValue.kind@ 0 != else 0 end if
+        v 0 >= and-if L.b@ IrBuilder.values.data@ v IrValue.[] IrValue.kind@ 0 != end if
             L.uses@ v 3 shl + dup @ 1 + !
         end
     end
@@ -14224,13 +14225,13 @@ word ir_reg_name_bit
         0 r!
         while r 480 48 u/ u< do
             0 k!
-            while k 5 < if ir_reg_name_bit__regs r RegNames.[] k RegNames.names@[] 0 != else 0 end do
-                ir_reg_name_bit__regs r RegNames.[] k RegNames.names@[] c-strlen n == if ir_reg_name_bit__regs r RegNames.[] k RegNames.names@[] name n c-strncasecmp 0 == else 0 end if
+            while k 5 < and-if ir_reg_name_bit__regs r RegNames.[] k RegNames.names@[] 0 != end do
+                ir_reg_name_bit__regs r RegNames.[] k RegNames.names@[] c-strlen n == and-if ir_reg_name_bit__regs r RegNames.[] k RegNames.names@[] name n c-strncasecmp 0 == end if
                     1 ir_reg_name_bit__regs r RegNames.[] RegNames.bit@ shl ret
                 end
-                k 1 + k!
+                1 k+!
             end
-            r 1 + r!
+            1 r+!
         end
         0 ret
     end
@@ -14247,7 +14248,7 @@ end
 # The operand text at p starts with rsp (alone).
 word ir_operand_rsp?
     let p e in
-        while p e u< if p u8@ dup 32 == swap 9 == or else 0 end do p 1 + p! end
+        while p e u< and-if p u8@ dup 32 == swap 9 == or end do 1 p+! end
         e p - 3 < if 0 ret end
         p u8@ 32 bor 114 != p 1 + u8@ 32 bor 115 != or p 2 + u8@ 32 bor 112 != or if 0 ret end
         p 3 + e == if 1 ret end
@@ -14270,7 +14271,7 @@ word ir_asm_switches_stack?
             o e ir_operand_rsp? if 1 ret end
             xchg not if 0 ret end
             o
-            while dup e u< if dup u8@ 44 != else 0 end do 1 + end
+            while dup e u< and-if dup u8@ 44 != end do 1 + end
             dup e u< if 1 + e ir_operand_rsp? else drop 0 end
         end
     end
@@ -14312,7 +14313,7 @@ word ir_has_operands?
     let p e in
         while p e u< do
             p u8@ 32 > if 1 ret end
-            p 1 + p!
+            1 p+!
         end
         0
     end
@@ -14339,8 +14340,8 @@ word ir_asm_text_clobbers
             p q!
             p len + end_!
             eol if eol 1 + else p p c-strlen + end p!
-            while q end_ u< if q u8@ sx8 255 band c-isspace 0 != else 0 end do
-                q 1 + q!
+            while q end_ u< and-if q u8@ sx8 255 band c-isspace 0 != end do
+                1 q+!
             end
             q end_ == if
                 continue
@@ -14349,87 +14350,87 @@ word ir_asm_text_clobbers
             # (a segment's in an address, [gs:8], is no label's)
             colon if q 91 colon q - c-memchr if 0 colon! end end
             colon if
-                called not if 1 else q u8@ sx8 46 != end if 1 else q 1 + colon == end if
+                called not or-if q u8@ sx8 46 != end or-if q 1 + colon == end if
                     1023 cstk fr ! ret
                 end
                 q 1 + t!
                 while t colon u< do
-                    t u8@ sx8 255 band c-isalnum not if t u8@ sx8 95 != else 0 end if
+                    t u8@ sx8 255 band c-isalnum not and-if t u8@ sx8 95 != end if
                         1023 cstk fr ! ret
                     end
-                    t 1 + t!
+                    1 t+!
                 end
                 colon 1 + q!
-                while q end_ u< if q u8@ sx8 255 band c-isspace 0 != else 0 end do
-                    q 1 + q!
+                while q end_ u< and-if q u8@ sx8 255 band c-isspace 0 != end do
+                    1 q+!
                 end
                 q end_ == if
                     continue
                 end
             end
             q m!
-            while q end_ u< if q u8@ sx8 255 band c-isalnum 0 != else 0 end do
-                q 1 + q!
+            while q end_ u< and-if q u8@ sx8 255 band c-isalnum 0 != end do
+                1 q+!
             end
             q m - mn!
             0 rep!
-            mn 3 == if m "rep" drop 3 c-strncasecmp 0 == else 0 end if 1 elif mn 4 == if m "repe" drop 4 c-strncasecmp 0 == if 1 else m "repz" drop 4 c-strncasecmp 0 == end if 1 else m "lock" drop 4 c-strncasecmp 0 == end else 0 end if 1 elif mn 5 == if m "repne" drop 5 c-strncasecmp 0 == if 1 else m "repnz" drop 5 c-strncasecmp 0 == end else 0 end if
-                mn 4 != if 1 else m "lock" drop 4 c-strncasecmp 0 != end rep!
-                while q end_ u< if q u8@ sx8 255 band c-isspace 0 != else 0 end do
-                    q 1 + q!
+            mn 3 == and-if m "rep" drop 3 c-strncasecmp 0 == end if 1 elif mn 4 == if m "repe" drop 4 c-strncasecmp 0 == or-if m "repz" drop 4 c-strncasecmp 0 == end or-if m "lock" drop 4 c-strncasecmp 0 == end else 0 end if 1 elif mn 5 == if m "repne" drop 5 c-strncasecmp 0 == or-if m "repnz" drop 5 c-strncasecmp 0 == end else 0 end if
+                mn 4 != or-if m "lock" drop 4 c-strncasecmp 0 != end rep!
+                while q end_ u< and-if q u8@ sx8 255 band c-isspace 0 != end do
+                    1 q+!
                 end
                 q m!
-                while q end_ u< if q u8@ sx8 255 band c-isalnum 0 != else 0 end do
-                    q 1 + q!
+                while q end_ u< and-if q u8@ sx8 255 band c-isalnum 0 != end do
+                    1 q+!
                 end
                 q m - mn!
             end
-            mn not if 1 else mn 16 u>= end if
+            mn not or-if mn 16 u>= end if
                 1023 cstk fr ! ret
             end
             0 i!
             while i mn u< do
                 fr.mnem.addr i + m i + u8@ sx8 255 band c-tolower sx8 u8!
-                i 1 + i!
+                1 i+!
             end
             fr.mnem.addr mn + 0 u8!
             0 known!
             0 i_2!
-            while ir_asm_text_clobbers__plain i_2 3 shl + @ if known not else 0 end do
+            while ir_asm_text_clobbers__plain i_2 3 shl + @ and-if known not end do
                 fr.mnem.addr ir_asm_text_clobbers__plain i_2 3 shl + @ c-strcmp 0 == known!
-                i_2 1 + i_2!
+                1 i_2+!
             end
-            known not if fr.mnem.addr "cmov" drop 4 c-strncmp 0 == if 1 elif fr.mnem.addr "set" drop 3 c-strncmp 0 == if mn 3 u> else 0 end else 0 end if
+            known not and-if fr.mnem.addr "cmov" drop 4 c-strncmp 0 == if 1 elif fr.mnem.addr "set" drop 3 c-strncmp 0 == if mn 3 u> else 0 end end if
                 1 known!
             end
             # the direction flag (for rep movsb copying down) is no register
-            known not if fr.mnem.addr "cld" drop c-strcmp 0 == if 1 else fr.mnem.addr "std" drop c-strcmp 0 == end else 0 end if
+            known not and-if fr.mnem.addr "cld" drop c-strcmp 0 == or-if fr.mnem.addr "std" drop c-strcmp 0 == end end if
                 1 known!
             end
             # an SSE instruction with operands: the registers it names
-            known not if fr.mnem.addr ir_sse_mnem? if q end_ ir_has_operands? else 0 end else 0 end if
+            known not and-if fr.mnem.addr ir_sse_mnem? and-if q end_ ir_has_operands? end end if
                 1 known!
             end
             # (--check-overflow's jump to a report, which does not come back)
-            known not if q end_ ov-jump? else 0 end if 1 known! end
-            known not if called 0 != else 0 end if rep not else 0 end if
-                fr.mnem.addr "ret" drop c-strcmp 0 == if 1 else fr.mnem.addr "push" drop c-strcmp 0 == end if 1 else fr.mnem.addr "pop" drop c-strcmp 0 == end if
+            known not and-if q end_ ov-jump? end if 1 known! end
+            known not and-if called 0 != end and-if rep not end if
+                fr.mnem.addr "ret" drop c-strcmp 0 == or-if fr.mnem.addr "push" drop c-strcmp 0 == end or-if fr.mnem.addr "pop" drop c-strcmp 0 == end if
                     1 known!
                 else
-                    0 fr.mnem@[] sx8 106 == if fr.mnem.addr "jrcxz" drop c-strcmp 0 != else 0 end if fr.mnem.addr "jecxz" drop c-strcmp 0 != else 0 end if
+                    0 fr.mnem@[] sx8 106 == and-if fr.mnem.addr "jrcxz" drop c-strcmp 0 != end and-if fr.mnem.addr "jecxz" drop c-strcmp 0 != end if
                         q t_2!
-                        while t_2 end_ u< if t_2 u8@ sx8 255 band c-isspace 0 != else 0 end do
-                            t_2 1 + t_2!
+                        while t_2 end_ u< and-if t_2 u8@ sx8 255 band c-isspace 0 != end do
+                            1 t_2+!
                         end
-                        t_2 end_ == if 1 else t_2 u8@ sx8 46 != end if
+                        t_2 end_ == or-if t_2 u8@ sx8 46 != end if
                             1023 cstk fr ! ret
                         end
-                        t_2 1 + t_2!
-                        while t_2 end_ u< if t_2 u8@ sx8 255 band c-isalnum if 1 else t_2 u8@ sx8 95 == end else 0 end do
-                            t_2 1 + t_2!
+                        1 t_2+!
+                        while t_2 end_ u< and-if t_2 u8@ sx8 255 band c-isalnum or-if t_2 u8@ sx8 95 == end end do
+                            1 t_2+!
                         end
-                        while t_2 end_ u< if t_2 u8@ sx8 255 band c-isspace 0 != else 0 end do
-                            t_2 1 + t_2!
+                        while t_2 end_ u< and-if t_2 u8@ sx8 255 band c-isspace 0 != end do
+                            1 t_2+!
                         end
                         t_2 end_ != if
                             1023 cstk fr ! ret
@@ -14439,12 +14440,12 @@ word ir_asm_text_clobbers
                 end
             end
             0 i_3!
-            while i_3 384 16 u/ u< if known not else 0 end do
+            while i_3 384 16 u/ u< and-if known not end do
                 fr.mnem.addr ir_asm_text_clobbers__implicit i_3 TextNum.[] TextNum.text@ c-strcmp 0 == if
                     1 known!
                     mask ir_asm_text_clobbers__implicit i_3 TextNum.[] TextNum.num@ bor mask!
                 end
-                i_3 1 + i_3!
+                1 i_3+!
             end
             known not if
                 1023 cstk fr ! ret
@@ -14460,16 +14461,16 @@ word ir_asm_text_clobbers
             q t_3!
             while t_3 end_ u< do
                 t_3 u8@ sx8 44 == if
-                    operands 1 + operands!
+                    1 operands+!
                 end
-                t_3 u8@ sx8 255 band c-isalnum if 1 else t_3 u8@ sx8 95 == end if
+                t_3 u8@ sx8 255 band c-isalnum or-if t_3 u8@ sx8 95 == end if
                     in_word if
-                        t_3 1 + t_3! continue
+                        1 t_3+! continue
                     end
                     1 in_word!
                     t_3 w!
-                    while w end_ u< if w u8@ sx8 255 band c-isalnum if 1 else w u8@ sx8 95 == end else 0 end do
-                        w 1 + w!
+                    while w end_ u< and-if w u8@ sx8 255 band c-isalnum or-if w u8@ sx8 95 == end end do
+                        1 w+!
                     end
                     mask t_3 w t_3 - ir_reg_name_bit bor t_3 w t_3 - ir_xmm_bit bor mask!
                     operands 0 == if
@@ -14478,9 +14479,9 @@ word ir_asm_text_clobbers
                 else
                     0 in_word!
                 end
-                t_3 1 + t_3!
+                1 t_3+!
             end
-            fr.mnem.addr "imul" drop c-strcmp 0 == if operands 1 <= else 0 end if
+            fr.mnem.addr "imul" drop c-strcmp 0 == and-if operands 1 <= end if
                 mask 768 bor mask!
             end
         end
@@ -14493,7 +14494,7 @@ word ir_asm_clobbers
     0
     let def:AsmDefinition d:AsmDefinition in
         def d!
-        d.clobber_body@ d.body@ != if 1 else d.body@ not end if
+        d.clobber_body@ d.body@ != or-if d.body@ not end if
             def ir_asm_clobbers_read d.clobber_mask!
             def.body@ if def.body@ 1 ir_asm_text_clobbers else 1023 end d.called_mask!
             d.body@ d.clobber_body!
@@ -14519,7 +14520,7 @@ word ir_reg64
             ir_regs r 3 shl + @ name c-strcmp 0 == if
                 r ret
             end
-            r 1 + r!
+            1 r+!
         end
         -1 ret
     end
@@ -14541,7 +14542,7 @@ word ir_asm_regs_read
     0 0 0 0 0 0 0 0 0 0 0 0 0
     let body in_ out_ i i_2 off state p ok eol n k i_3 a ci t at ce i_4 at_2 ce_2 m i_5 i_6 ce_3 w i_7 out_r:IrAsmRegs fr:IrAsmRegsReadFrame in 0 0 0 let imm rn end_ in
         cstk @ fr! cstk fr IrAsmRegsReadFrame.size + !
-        body not if 1 else in_ 0 < end if 1 else out_ 0 < end if 1 else in_ 16 > end if 1 else out_ 16 > end if
+        body not or-if in_ 0 < end or-if out_ 0 < end or-if in_ 16 > end or-if out_ 16 > end if
             0 cstk fr ! ret
         end
         fr.r.addr 0 IrAsmRegs.size c-memset drop
@@ -14549,12 +14550,12 @@ word ir_asm_regs_read
         0 i!
         while i 10 < do
             i -1 fr.holds![]
-            i 1 + i!
+            1 i+!
         end
         0 i_2!
         while i_2 40 < do
             i_2 -3 fr.cell![]
-            i_2 1 + i_2!
+            1 i_2+!
         end
         0 off!
         0 state!
@@ -14562,93 +14563,93 @@ word ir_asm_regs_read
         fr.code.addr "" drop cbuf_puts
         body p!
         1 ok!
-        while p u8@ sx8 if ok 0 != else 0 end do
+        while p u8@ sx8 and-if ok 0 != end do
             p 10 c-strchr eol!
             eol if eol p - else p c-strlen end n!
             0 k!
             0 i_3!
-            while i_3 n u< if p i_3 + u8@ sx8 59 != else 0 end do
+            while i_3 n u< and-if p i_3 + u8@ sx8 59 != end do
                 k 1 + 256 u>= if
                     0 ok!
                     break
                 end
-                fr.line.addr k k 1 + k! + p i_3 + u8@ sx8 u8!
-                i_3 1 + i_3!
+                fr.line.addr k 1 k+! + p i_3 + u8@ sx8 u8!
+                1 i_3+!
             end
             eol if eol 1 + else p n + end p!
             ok not if
                 break
             end
             fr.line.addr k + 0 u8!
-            while k if fr.line.addr k 1 - + u8@ sx8 255 band c-isspace 0 != else 0 end do
-                fr.line.addr k 1 - k! k + 0 u8!
+            while k and-if fr.line.addr k 1 - + u8@ sx8 255 band c-isspace 0 != end do
+                fr.line.addr -1 k+! k + 0 u8!
             end
             fr.line.addr a!
             while a u8@ sx8 255 band c-isspace do
-                a 1 + a!
+                1 a+!
             end
-            a u8@ sx8 not if 1 else a "ret" drop c-strcmp 0 == end if
+            a u8@ sx8 not or-if a "ret" drop c-strcmp 0 == end if
                 continue
             end
             0 ci!
             a t!
-            while t u8@ sx8 if t u8@ sx8 255 band c-isspace not else 0 end do
-                fr.c.addr ci ci 1 + ci! + t t 1 + t! u8@ sx8 255 band c-tolower sx8 u8!
+            while t u8@ sx8 and-if t u8@ sx8 255 band c-isspace not end do
+                fr.c.addr ci 1 ci+! + t 1 t+! u8@ sx8 255 band c-tolower sx8 u8!
             end
             t u8@ sx8 if
-                fr.c.addr ci ci 1 + ci! + 32 u8!
+                fr.c.addr ci 1 ci+! + 32 u8!
             end
             while t u8@ sx8 do
                 t u8@ sx8 255 band c-isspace not if
-                    fr.c.addr ci ci 1 + ci! + t u8@ sx8 255 band c-tolower sx8 u8!
+                    fr.c.addr ci 1 ci+! + t u8@ sx8 255 band c-tolower sx8 u8!
                 end
-                t 1 + t!
+                1 t+!
             end
             fr.c.addr ci + 0 u8!
             0 imm!
             0 rn!
             0 end_!
-            0 end_! fr.c.addr "mov %15[a-z0-9],[r12]%n" drop fr.reg.addr &end_ 2 c-sscanf drop end_ 0 > if fr.c.addr end_ + u8@ sx8 0 == else 0 end if 1 else 0 end_! fr.c.addr "mov %15[a-z0-9],[r12+%li]%n" drop fr.reg.addr &imm &end_ 3 c-sscanf drop end_ 0 > if fr.c.addr end_ + u8@ sx8 0 == else 0 end 0 != end if fr.reg.addr ir_reg64 dup rn! 0 >= else 0 end if
+            0 end_! fr.c.addr "mov %15[a-z0-9],[r12]%n" drop fr.reg.addr &end_ 2 c-sscanf drop end_ 0 > and-if fr.c.addr end_ + u8@ sx8 0 == end or-if 0 end_! fr.c.addr "mov %15[a-z0-9],[r12+%li]%n" drop fr.reg.addr &imm &end_ 3 c-sscanf drop end_ 0 > and-if fr.c.addr end_ + u8@ sx8 0 == end 0 != end and-if fr.reg.addr ir_reg64 dup rn! 0 >= end if
                 off imm + at!
                 at 8 / sx32 ce!
-                state 0 != if 1 else at 8 % 0 != end if 1 else ce 0 < end if 1 else ce in_ >= end if 1 else ce 16 + fr.cell@[] -3 != end if 1 else fr.r.nargs@ 6 >= end if
+                state 0 != or-if at 8 % 0 != end or-if ce 0 < end or-if ce in_ >= end or-if ce 16 + fr.cell@[] -3 != end or-if fr.r.nargs@ 6 >= end if
                     0 ok!
                 end
                 0 i_4!
-                while ok if i_4 fr.r.nargs@ < else 0 end do
+                while ok and-if i_4 fr.r.nargs@ < end do
                     i_4 fr.r.arg_reg@[] rn == if
                         0 ok!
                     end
-                    i_4 1 + i_4!
+                    1 i_4+!
                 end
                 ok not if
                     break
                 end
                 fr.r.nargs@ ce fr.r.arg_cell![]
-                fr.r.nargs@ rn fr.r.arg_reg![] fr.r.nargs@ 1 + fr.r.nargs!
+                fr.r.nargs@ rn fr.r.arg_reg![] 1 fr.r.nargs+!
                 rn ce fr.holds![]
                 continue
             end
-            0 end_! fr.c.addr "add r12,%li%n" drop &imm &end_ 2 c-sscanf drop end_ 0 > if fr.c.addr end_ + u8@ sx8 0 == else 0 end if
-                off imm + off!
+            0 end_! fr.c.addr "add r12,%li%n" drop &imm &end_ 2 c-sscanf drop end_ 0 > and-if fr.c.addr end_ + u8@ sx8 0 == end if
+                imm off+!
                 continue
             end
-            0 end_! fr.c.addr "sub r12,%li%n" drop &imm &end_ 2 c-sscanf drop end_ 0 > if fr.c.addr end_ + u8@ sx8 0 == else 0 end if
+            0 end_! fr.c.addr "sub r12,%li%n" drop &imm &end_ 2 c-sscanf drop end_ 0 > and-if fr.c.addr end_ + u8@ sx8 0 == end if
                 off imm - off!
                 continue
             end
             0 imm!
-            0 end_! fr.c.addr "mov [r12],%15[a-z0-9]%n" drop fr.reg.addr &end_ 2 c-sscanf drop end_ 0 > if fr.c.addr end_ + u8@ sx8 0 == else 0 end if 1 else 0 end_! fr.c.addr "mov [r12+%li],%15[a-z0-9]%n" drop &imm fr.reg.addr &end_ 3 c-sscanf drop end_ 0 > if fr.c.addr end_ + u8@ sx8 0 == else 0 end 0 != end if fr.reg.addr ir_reg64 dup rn! 0 >= else 0 end if
+            0 end_! fr.c.addr "mov [r12],%15[a-z0-9]%n" drop fr.reg.addr &end_ 2 c-sscanf drop end_ 0 > and-if fr.c.addr end_ + u8@ sx8 0 == end or-if 0 end_! fr.c.addr "mov [r12+%li],%15[a-z0-9]%n" drop &imm fr.reg.addr &end_ 3 c-sscanf drop end_ 0 > and-if fr.c.addr end_ + u8@ sx8 0 == end 0 != end and-if fr.reg.addr ir_reg64 dup rn! 0 >= end if
                 off imm + at_2!
                 at_2 8 / sx32 ce_2!
-                at_2 8 % if 1 else ce_2 -16 < end if 1 else ce_2 in_ >= end if 1 else ce_2 16 + 40 >= end if
+                at_2 8 % or-if ce_2 -16 < end or-if ce_2 in_ >= end or-if ce_2 16 + 40 >= end if
                     0 ok!
                     break
                 end
                 rn fr.holds@[] 0 >= if
                     ce_2 16 + rn fr.holds@[] fr.cell![]
                 else
-                    fr.r.out_reg@ 0 >= if fr.r.out_reg@ rn != else 0 end if
+                    fr.r.out_reg@ 0 >= and-if fr.r.out_reg@ rn != end if
                         # (a second result)
                         fr.r.out2@ dup 0 != swap 1 - rn != and if
                             0 ok!
@@ -14664,12 +14665,12 @@ word ir_asm_regs_read
                 end
                 continue
             end
-            fr.c.addr "r12" drop c-strstr if 1 else fr.c.addr "r13" drop c-strstr 0 != end if 1 else fr.c.addr "rsp" drop c-strstr 0 != end if 1 else fr.c.addr "esp" drop c-strstr 0 != end if 1 else fr.c.addr "rbp" drop c-strstr 0 != end if 1 else fr.c.addr "ebp" drop c-strstr 0 != end if 1 else state 2 == end if
+            fr.c.addr "r12" drop c-strstr or-if fr.c.addr "r13" drop c-strstr 0 != end or-if fr.c.addr "rsp" drop c-strstr 0 != end or-if fr.c.addr "esp" drop c-strstr 0 != end or-if fr.c.addr "rbp" drop c-strstr 0 != end or-if fr.c.addr "ebp" drop c-strstr 0 != end or-if state 2 == end if
                 0 ok!
                 break
             end
             a 0 ir_asm_text_clobbers m!
-            m 1023 == if 1 else m 129 band 0 != end if
+            m 1023 == or-if m 129 band 0 != end if
                 0 ok!
                 break
             end
@@ -14678,28 +14679,28 @@ word ir_asm_regs_read
                 m 1 i_5 shl band if
                     i_5 -1 fr.holds![]
                 end
-                i_5 1 + i_5!
+                1 i_5+!
             end
             fr.r.clobbers@ m bor fr.r.clobbers!
             1 state!
             fr.code.addr a cbuf_puts
             fr.code.addr "\n" drop cbuf_puts
         end
-        ok if off 8 in_ out_ - * != else 0 end if
+        ok and-if off 8 in_ out_ - * != end if
             0 ok!
         end
         0 i_6!
-        while ok if i_6 out_ < else 0 end do
+        while ok and-if i_6 out_ < end do
             off 8 / sx32 i_6 + ce_3!
-            ce_3 16 + 0 >= if ce_3 16 + 40 < else 0 end if ce_3 16 + fr.cell@[] else -3 end w!
-            w -3 == if ce_3 0 >= else 0 end if ce_3 in_ < else 0 end if
+            ce_3 16 + 0 >= and-if ce_3 16 + 40 < end if ce_3 16 + fr.cell@[] else -3 end w!
+            w -3 == and-if ce_3 0 >= end and-if ce_3 in_ < end if
                 ce_3 w!
             end
             w -3 == if
                 0 ok!
             end
             i_6 w fr.r.out_from![]
-            i_6 1 + i_6!
+            1 i_6+!
         end
         ok not if
             fr.code.data@ c-free
@@ -14708,7 +14709,7 @@ word ir_asm_regs_read
         0 i_7!
         while i_7 fr.r.nargs@ < do
             fr.r.clobbers@ 1 i_7 fr.r.arg_reg@[] shl bor fr.r.clobbers!
-            i_7 1 + i_7!
+            1 i_7+!
         end
         fr.r.out_reg@ 0 >= if
             fr.r.clobbers@ 1 fr.r.out_reg@ shl bor fr.r.clobbers!
@@ -14730,7 +14731,7 @@ end
 #ir_asm_regs [*, def:AsmDefinition, in_:int | out_:int] -> [* | r:IrAsmRegs]
 word ir_asm_regs
     let def:AsmDefinition in_ out_ in
-        def.rasm_body@ def.body@ != if 1 else def.rasm_in@ in_ != end if 1 else def.rasm_out@ out_ != end if
+        def.rasm_body@ def.body@ != or-if def.rasm_in@ in_ != end or-if def.rasm_out@ out_ != end if
             def.body@ in_ out_ ir_asm_regs_read def.rasm!
             def.body@ def.rasm_body!
             in_ def.rasm_in!
@@ -14744,7 +14745,7 @@ end
 word ir_clobbers
     0 0
     let v:IrValue mask i in
-        v.kind@ 30 == if v.asm_def@ 0 != else 0 end if v.ext@ not else 0 end if
+        v.kind@ 30 == and-if v.asm_def@ 0 != end and-if v.ext@ not end if
             v.label@ if v.asm_def@ ir_asm_called_clobbers else v.asm_def@ ir_asm_clobbers end
             dup 1023 == if drop ir_all_regs end ret
         end
@@ -14754,10 +14755,10 @@ word ir_clobbers
         v.kind@ 36 == if
             ir_all_regs -130 band ret
         end
-        v.kind@ 14 == if 1 else v.kind@ 15 == end if
+        v.kind@ 14 == or-if v.kind@ 15 == end if
             768 ret
         end
-        v.kind@ 34 == if v.rasm@ 0 != else 0 end if
+        v.kind@ 34 == and-if v.rasm@ 0 != end if
             v.rasm@ IrAsmRegs.clobbers@ ret
         end
         v.kind@ 34 == if
@@ -14765,7 +14766,7 @@ word ir_clobbers
             0 i!
             while i v.nargs@ < do
                 mask 1 ir_clobbers__argreg i 3 shl + @ shl bor mask!
-                i 1 + i!
+                1 i+!
             end
             mask ret
         end
@@ -14776,14 +14777,14 @@ end
 #ir_has_result [* | k:int] -> [* | r:flag]
 word ir_has_result
     let k in
-        k 0 != if k 19 != else 0 end if k 20 != else 0 end if k 28 != else 0 end if k 29 != else 0 end if k 30 != else 0 end if k 32 != else 0 end if k 33 != else 0 end if k 36 != else 0 end if k 41 != else 0 end ret
+        k 0 != and-if k 19 != end and-if k 20 != end and-if k 28 != end and-if k 29 != end and-if k 30 != end and-if k 32 != end and-if k 33 != end and-if k 36 != end and-if k 41 != end ret
     end
 end
 
 #ir_needs_loc [*, L:IrLower | v:int] -> [* | r:flag]
 word ir_needs_loc
     let L:IrLower v in
-        L.b@ IrBuilder.values.data@ v IrValue.[] IrValue.kind@ ir_has_result if L.uses@ v 3 shl + @ 0 > else 0 end ret
+        L.b@ IrBuilder.values.data@ v IrValue.[] IrValue.kind@ ir_has_result and-if L.uses@ v 3 shl + @ 0 > end ret
     end
 end
 
@@ -14821,35 +14822,35 @@ word ir_intervals
                 0 x!
                 while x v.nargs@ < do
                     L x v.args@[] ir_count_use
-                    x 1 + x!
+                    1 x+!
                 end
-                i 1 + i!
+                1 i+!
             end
             blk.term@ 2 == if
                 L blk.cond@ ir_count_use
             end
-            blk.term@ 1 == if 1 else blk.term@ 2 == end if
+            blk.term@ 1 == or-if blk.term@ 2 == end if
                 0 i_2!
                 while i_2 blk.then_e.args.len@ u< do
                     L blk.then_e.args.data@ i_2 3 shl + @ ir_count_use
-                    i_2 1 + i_2!
+                    1 i_2+!
                 end
             end
             blk.term@ 2 == if
                 0 i_3!
                 while i_3 blk.else_e.args.len@ u< do
                     L blk.else_e.args.data@ i_3 3 shl + @ ir_count_use
-                    i_3 1 + i_3!
+                    1 i_3+!
                 end
             end
             blk.term@ 3 == if
                 0 i_4!
                 while i_4 blk.ret_vals.len@ u< do
                     L blk.ret_vals.data@ i_4 3 shl + @ ir_count_use
-                    i_4 1 + i_4!
+                    1 i_4+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         2 pos!
         0 oi_2!
@@ -14857,14 +14858,14 @@ word ir_intervals
             b.order.data@ oi_2 3 shl + @ bi!
             b.blocks@ bi IrBlock.[] blk_2!
             L.bstart@ bi 3 shl + pos !
-            pos 2 + pos!
+            2 pos+!
             0 i_5!
             while i_5 blk_2.insns.len@ u< do
                 blk_2.insns.data@ i_5 3 shl + @ v_2!
                 L.start@ v_2 3 shl + pos !
                 b.values.data@ v_2 IrValue.[] iv!
                 0 dk!
-                iv.kind@ 14 == if 1 else iv.kind@ 15 == end if b iv.b@ &dk ir_is_const 0 != else 0 end if dk ir_neg_pow2 if dk neg dk! end dk 2 >= else 0 end if dk 2147483647 <= else 0 end if dk dk 1 - band 0 == else 0 end if
+                iv.kind@ 14 == or-if iv.kind@ 15 == end and-if b iv.b@ &dk ir_is_const 0 != end and-if dk ir_neg_pow2 if dk neg dk! end dk 2 >= end and-if dk 2147483647 <= end and-if dk dk 1 - band 0 == end if
                     bi L.cur_blk!
                     L.div_shift@ v_2 + L iv.a@ ir_nonneg_here if 1 else 2 end 255 band u8!
                     b.values.data@ v_2 IrValue.[] iv!
@@ -14873,21 +14874,21 @@ word ir_intervals
                 mask if
                     L.clobber_at.addr pos vec-push
                     L.clobber_mask.addr mask vec-push
-                    L.clobber_kind.addr iv.kind@ 30 == if mask ir_all_regs == else 0 end if 1 elif iv.kind@ 36 == if 2 else iv.kind@ 30 == if 1 else iv.kind@ 34 == end if 3 else 0 end end vec-push
+                    L.clobber_kind.addr iv.kind@ 30 == and-if mask ir_all_regs == end if 1 elif iv.kind@ 36 == if 2 elif iv.kind@ 30 == or-if iv.kind@ 34 == end if 3 else 0 end vec-push
                     L.clobber_val.addr v_2 vec-push
                 end
-                pos 2 + pos!
-                i_5 1 + i_5!
+                2 pos+!
+                1 i_5+!
             end
             L.bend@ bi 3 shl + pos !
-            pos 2 + pos!
+            2 pos+!
             0 i_6!
             while i_6 blk_2.params.len@ u< do
                 L.start@ blk_2.params.data@ i_6 3 shl + @ 3 shl + L.bstart@ bi 3 shl + @ !
-                i_6 1 + i_6!
+                1 i_6+!
             end
             L.next@ bi 3 shl + oi_2 1 + b.order.len@ u< if b.order.data@ oi_2 1 + 3 shl + @ else -1 end !
-            oi_2 1 + oi_2!
+            1 oi_2+!
         end
         0 v_3!
         while v_3 n < do
@@ -14895,14 +14896,14 @@ word ir_intervals
                 L.start@ v_3 3 shl + 0 !
             end
             L.end@ v_3 3 shl + L.start@ v_3 3 shl + @ !
-            v_3 1 + v_3!
+            1 v_3+!
         end
         n 1 + 8 ir_calloc def_blk!
         n 1 + 8 ir_calloc gidx!
         0 v_4!
         while v_4 n < do
             def_blk v_4 3 shl + -1 ! gidx v_4 3 shl + -1 !
-            v_4 1 + v_4!
+            1 v_4+!
         end
         0 oi_3!
         while oi_3 b.order.len@ u< do
@@ -14911,14 +14912,14 @@ word ir_intervals
             0 i_7!
             while i_7 blk_3.params.len@ u< do
                 def_blk blk_3.params.data@ i_7 3 shl + @ 3 shl + bi_2 !
-                i_7 1 + i_7!
+                1 i_7+!
             end
             0 i_8!
             while i_8 blk_3.insns.len@ u< do
                 def_blk blk_3.insns.data@ i_8 3 shl + @ 3 shl + bi_2 !
-                i_8 1 + i_8!
+                1 i_8+!
             end
-            oi_3 1 + oi_3!
+            1 oi_3+!
         end
         fr.gval.addr vec-init
         0 oi_4!
@@ -14929,72 +14930,72 @@ word ir_intervals
             while i_9 blk_4.insns.len@ u< do
                 b.values.data@ blk_4.insns.data@ i_9 3 shl + @ IrValue.[] v_5!
                 v_5.a@ u_!
-                u_ 0 >= if gidx u_ 3 shl + @ 0 < else 0 end if def_blk u_ 3 shl + @ bi_3 != else 0 end if b.values.data@ u_ IrValue.[] IrValue.kind@ 0 != else 0 end if
+                u_ 0 >= and-if gidx u_ 3 shl + @ 0 < end and-if def_blk u_ 3 shl + @ bi_3 != end and-if b.values.data@ u_ IrValue.[] IrValue.kind@ 0 != end if
                     gidx u_ 3 shl + fr.gval.len@ sx32 !
                     fr.gval.addr u_ vec-push
                 end
                 v_5.b@ u__2!
-                u__2 0 >= if gidx u__2 3 shl + @ 0 < else 0 end if def_blk u__2 3 shl + @ bi_3 != else 0 end if b.values.data@ u__2 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                u__2 0 >= and-if gidx u__2 3 shl + @ 0 < end and-if def_blk u__2 3 shl + @ bi_3 != end and-if b.values.data@ u__2 IrValue.[] IrValue.kind@ 0 != end if
                     gidx u__2 3 shl + fr.gval.len@ sx32 !
                     fr.gval.addr u__2 vec-push
                 end
                 v_5.c@ u__3!
-                u__3 0 >= if gidx u__3 3 shl + @ 0 < else 0 end if def_blk u__3 3 shl + @ bi_3 != else 0 end if b.values.data@ u__3 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                u__3 0 >= and-if gidx u__3 3 shl + @ 0 < end and-if def_blk u__3 3 shl + @ bi_3 != end and-if b.values.data@ u__3 IrValue.[] IrValue.kind@ 0 != end if
                     gidx u__3 3 shl + fr.gval.len@ sx32 !
                     fr.gval.addr u__3 vec-push
                 end
                 0 x_2!
                 while x_2 v_5.nargs@ < do
                     x_2 v_5.args@[] u__4!
-                    u__4 0 >= if gidx u__4 3 shl + @ 0 < else 0 end if def_blk u__4 3 shl + @ bi_3 != else 0 end if b.values.data@ u__4 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                    u__4 0 >= and-if gidx u__4 3 shl + @ 0 < end and-if def_blk u__4 3 shl + @ bi_3 != end and-if b.values.data@ u__4 IrValue.[] IrValue.kind@ 0 != end if
                         gidx u__4 3 shl + fr.gval.len@ sx32 !
                         fr.gval.addr u__4 vec-push
                     end
-                    x_2 1 + x_2!
+                    1 x_2+!
                 end
-                i_9 1 + i_9!
+                1 i_9+!
             end
             blk_4.term@ 2 == if
                 blk_4.cond@ u__5!
-                u__5 0 >= if gidx u__5 3 shl + @ 0 < else 0 end if def_blk u__5 3 shl + @ bi_3 != else 0 end if b.values.data@ u__5 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                u__5 0 >= and-if gidx u__5 3 shl + @ 0 < end and-if def_blk u__5 3 shl + @ bi_3 != end and-if b.values.data@ u__5 IrValue.[] IrValue.kind@ 0 != end if
                     gidx u__5 3 shl + fr.gval.len@ sx32 !
                     fr.gval.addr u__5 vec-push
                 end
             end
-            blk_4.term@ 1 == if 1 else blk_4.term@ 2 == end if
+            blk_4.term@ 1 == or-if blk_4.term@ 2 == end if
                 0 i_10!
                 while i_10 blk_4.then_e.args.len@ u< do
                     blk_4.then_e.args.data@ i_10 3 shl + @ u__6!
-                    u__6 0 >= if gidx u__6 3 shl + @ 0 < else 0 end if def_blk u__6 3 shl + @ bi_3 != else 0 end if b.values.data@ u__6 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                    u__6 0 >= and-if gidx u__6 3 shl + @ 0 < end and-if def_blk u__6 3 shl + @ bi_3 != end and-if b.values.data@ u__6 IrValue.[] IrValue.kind@ 0 != end if
                         gidx u__6 3 shl + fr.gval.len@ sx32 !
                         fr.gval.addr u__6 vec-push
                     end
-                    i_10 1 + i_10!
+                    1 i_10+!
                 end
             end
             blk_4.term@ 2 == if
                 0 i_11!
                 while i_11 blk_4.else_e.args.len@ u< do
                     blk_4.else_e.args.data@ i_11 3 shl + @ u__7!
-                    u__7 0 >= if gidx u__7 3 shl + @ 0 < else 0 end if def_blk u__7 3 shl + @ bi_3 != else 0 end if b.values.data@ u__7 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                    u__7 0 >= and-if gidx u__7 3 shl + @ 0 < end and-if def_blk u__7 3 shl + @ bi_3 != end and-if b.values.data@ u__7 IrValue.[] IrValue.kind@ 0 != end if
                         gidx u__7 3 shl + fr.gval.len@ sx32 !
                         fr.gval.addr u__7 vec-push
                     end
-                    i_11 1 + i_11!
+                    1 i_11+!
                 end
             end
             blk_4.term@ 3 == if
                 0 i_12!
                 while i_12 blk_4.ret_vals.len@ u< do
                     blk_4.ret_vals.data@ i_12 3 shl + @ u__8!
-                    u__8 0 >= if gidx u__8 3 shl + @ 0 < else 0 end if def_blk u__8 3 shl + @ bi_3 != else 0 end if b.values.data@ u__8 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                    u__8 0 >= and-if gidx u__8 3 shl + @ 0 < end and-if def_blk u__8 3 shl + @ bi_3 != end and-if b.values.data@ u__8 IrValue.[] IrValue.kind@ 0 != end if
                         gidx u__8 3 shl + fr.gval.len@ sx32 !
                         fr.gval.addr u__8 vec-push
                     end
-                    i_12 1 + i_12!
+                    1 i_12+!
                 end
             end
-            oi_4 1 + oi_4!
+            1 oi_4+!
         end
         def_blk c-free
         fr.gval.len@ sx32 63 + 64 / words!
@@ -15013,79 +15014,79 @@ word ir_intervals
                 gidx blk_5.params.data@ i_13 3 shl + @ 3 shl + @ 0 >= if
                     d gidx blk_5.params.data@ i_13 3 shl + @ 3 shl + @ ir_bitset_add
                 end
-                i_13 1 + i_13!
+                1 i_13+!
             end
             0 i_14!
             while i_14 blk_5.insns.len@ u< do
                 b.values.data@ blk_5.insns.data@ i_14 3 shl + @ IrValue.[] v_6!
                 v_6.a@ u__9!
-                u__9 0 >= if gidx u__9 3 shl + @ 0 >= else 0 end if d gidx u__9 3 shl + @ ir_bitset_has not else 0 end if
+                u__9 0 >= and-if gidx u__9 3 shl + @ 0 >= end and-if d gidx u__9 3 shl + @ ir_bitset_has not end if
                     g gidx u__9 3 shl + @ ir_bitset_add
                 end
                 v_6.b@ u__10!
-                u__10 0 >= if gidx u__10 3 shl + @ 0 >= else 0 end if d gidx u__10 3 shl + @ ir_bitset_has not else 0 end if
+                u__10 0 >= and-if gidx u__10 3 shl + @ 0 >= end and-if d gidx u__10 3 shl + @ ir_bitset_has not end if
                     g gidx u__10 3 shl + @ ir_bitset_add
                 end
                 v_6.c@ u__11!
-                u__11 0 >= if gidx u__11 3 shl + @ 0 >= else 0 end if d gidx u__11 3 shl + @ ir_bitset_has not else 0 end if
+                u__11 0 >= and-if gidx u__11 3 shl + @ 0 >= end and-if d gidx u__11 3 shl + @ ir_bitset_has not end if
                     g gidx u__11 3 shl + @ ir_bitset_add
                 end
                 0 x_3!
                 while x_3 v_6.nargs@ < do
                     x_3 v_6.args@[] u__12!
-                    u__12 0 >= if gidx u__12 3 shl + @ 0 >= else 0 end if d gidx u__12 3 shl + @ ir_bitset_has not else 0 end if
+                    u__12 0 >= and-if gidx u__12 3 shl + @ 0 >= end and-if d gidx u__12 3 shl + @ ir_bitset_has not end if
                         g gidx u__12 3 shl + @ ir_bitset_add
                     end
-                    x_3 1 + x_3!
+                    1 x_3+!
                 end
                 gidx blk_5.insns.data@ i_14 3 shl + @ 3 shl + @ 0 >= if
                     d gidx blk_5.insns.data@ i_14 3 shl + @ 3 shl + @ ir_bitset_add
                 end
-                i_14 1 + i_14!
+                1 i_14+!
             end
             blk_5.term@ 2 == if
                 blk_5.cond@ u__13!
-                u__13 0 >= if gidx u__13 3 shl + @ 0 >= else 0 end if d gidx u__13 3 shl + @ ir_bitset_has not else 0 end if
+                u__13 0 >= and-if gidx u__13 3 shl + @ 0 >= end and-if d gidx u__13 3 shl + @ ir_bitset_has not end if
                     g gidx u__13 3 shl + @ ir_bitset_add
                 end
             end
-            blk_5.term@ 1 == if 1 else blk_5.term@ 2 == end if
+            blk_5.term@ 1 == or-if blk_5.term@ 2 == end if
                 0 i_15!
                 while i_15 blk_5.then_e.args.len@ u< do
                     blk_5.then_e.args.data@ i_15 3 shl + @ u__14!
-                    u__14 0 >= if gidx u__14 3 shl + @ 0 >= else 0 end if d gidx u__14 3 shl + @ ir_bitset_has not else 0 end if
+                    u__14 0 >= and-if gidx u__14 3 shl + @ 0 >= end and-if d gidx u__14 3 shl + @ ir_bitset_has not end if
                         g gidx u__14 3 shl + @ ir_bitset_add
                     end
-                    i_15 1 + i_15!
+                    1 i_15+!
                 end
             end
             blk_5.term@ 2 == if
                 0 i_16!
                 while i_16 blk_5.else_e.args.len@ u< do
                     blk_5.else_e.args.data@ i_16 3 shl + @ u__15!
-                    u__15 0 >= if gidx u__15 3 shl + @ 0 >= else 0 end if d gidx u__15 3 shl + @ ir_bitset_has not else 0 end if
+                    u__15 0 >= and-if gidx u__15 3 shl + @ 0 >= end and-if d gidx u__15 3 shl + @ ir_bitset_has not end if
                         g gidx u__15 3 shl + @ ir_bitset_add
                     end
-                    i_16 1 + i_16!
+                    1 i_16+!
                 end
             end
             blk_5.term@ 3 == if
                 0 i_17!
                 while i_17 blk_5.ret_vals.len@ u< do
                     blk_5.ret_vals.data@ i_17 3 shl + @ u__16!
-                    u__16 0 >= if gidx u__16 3 shl + @ 0 >= else 0 end if d gidx u__16 3 shl + @ ir_bitset_has not else 0 end if
+                    u__16 0 >= and-if gidx u__16 3 shl + @ 0 >= end and-if d gidx u__16 3 shl + @ ir_bitset_has not end if
                         g gidx u__16 3 shl + @ ir_bitset_add
                     end
-                    i_17 1 + i_17!
+                    1 i_17+!
                 end
             end
-            oi_5 1 + oi_5!
+            1 oi_5+!
         end
         1 changed!
         while changed do
             0 changed!
             b.order.len@ oi_6!
-            while oi_6 oi_6 1 - oi_6! 0 u> do
+            while oi_6 -1 oi_6+! 0 u> do
                 b.order.data@ oi_6 3 shl + @ bi_5!
                 b.blocks@ bi_5 IrBlock.[] blk_6!
                 live_out bi_5 words * 3 shl + out_!
@@ -15093,8 +15094,8 @@ word ir_intervals
                 0 e!
                 while e 2 < do
                     blk_6 e ir_edge_of edge!
-                    blk_6.term@ 3 == if 1 else blk_6.term@ 0 == end if 1 elif e if blk_6.term@ 2 != else 0 end if 1 else edge ci32@ 0 < end if
-                        e 1 + e! continue
+                    blk_6.term@ 3 == or-if blk_6.term@ 0 == end if 1 elif e if blk_6.term@ 2 != else 0 end or-if edge ci32@ 0 < end if
+                        1 e+! continue
                     end
                     live_in edge ci32@ words * 3 shl + tin!
                     0 w!
@@ -15104,9 +15105,9 @@ word ir_intervals
                             out_ w 3 shl + dup @ add bor !
                             1 changed!
                         end
-                        w 1 + w!
+                        1 w+!
                     end
-                    e 1 + e!
+                    1 e+!
                 end
                 gen bi_5 words * 3 shl + g_2!
                 defs bi_5 words * 3 shl + d_2!
@@ -15117,7 +15118,7 @@ word ir_intervals
                         in_ w_2 3 shl + now !
                         1 changed!
                     end
-                    w_2 1 + w_2!
+                    1 w_2+!
                 end
             end
         end
@@ -15129,13 +15130,13 @@ word ir_intervals
             0 i_18!
             while i_18 blk_7.insns.len@ u< do
                 b.values.data@ blk_7.insns.data@ i_18 3 shl + @ IrValue.[] v_7!
-                v_7.a@ 0 >= if L.end@ v_7.a@ 3 shl + @ p < else 0 end if
+                v_7.a@ 0 >= and-if L.end@ v_7.a@ 3 shl + @ p < end if
                     L.end@ v_7.a@ 3 shl + p !
                 end
-                v_7.b@ 0 >= if L.end@ v_7.b@ 3 shl + @ p < else 0 end if
+                v_7.b@ 0 >= and-if L.end@ v_7.b@ 3 shl + @ p < end if
                     L.end@ v_7.b@ 3 shl + p !
                 end
-                v_7.c@ 0 >= if L.end@ v_7.c@ 3 shl + @ p < else 0 end if
+                v_7.c@ 0 >= and-if L.end@ v_7.c@ 3 shl + @ p < end if
                     L.end@ v_7.c@ 3 shl + p !
                 end
                 0 x_4!
@@ -15143,45 +15144,45 @@ word ir_intervals
                     L.end@ v_7.args.addr x_4 2 shl + ci32@ 3 shl + @ p < if
                         L.end@ x_4 v_7.args@[] 3 shl + p !
                     end
-                    x_4 1 + x_4!
+                    1 x_4+!
                 end
-                i_18 1 + i_18! p 2 + p!
+                1 i_18+! 2 p+!
             end
             L.bend@ bi_6 3 shl + @ t!
             blk_7.term@ 2 == if
                 blk_7.cond@ u__17!
-                u__17 0 >= if L.end@ u__17 3 shl + @ t < else 0 end if
+                u__17 0 >= and-if L.end@ u__17 3 shl + @ t < end if
                     L.end@ u__17 3 shl + t !
                 end
             end
-            blk_7.term@ 1 == if 1 else blk_7.term@ 2 == end if
+            blk_7.term@ 1 == or-if blk_7.term@ 2 == end if
                 0 i_19!
                 while i_19 blk_7.then_e.args.len@ u< do
                     blk_7.then_e.args.data@ i_19 3 shl + @ u__18!
-                    u__18 0 >= if L.end@ u__18 3 shl + @ t < else 0 end if
+                    u__18 0 >= and-if L.end@ u__18 3 shl + @ t < end if
                         L.end@ u__18 3 shl + t !
                     end
-                    i_19 1 + i_19!
+                    1 i_19+!
                 end
             end
             blk_7.term@ 2 == if
                 0 i_20!
                 while i_20 blk_7.else_e.args.len@ u< do
                     blk_7.else_e.args.data@ i_20 3 shl + @ u__19!
-                    u__19 0 >= if L.end@ u__19 3 shl + @ t < else 0 end if
+                    u__19 0 >= and-if L.end@ u__19 3 shl + @ t < end if
                         L.end@ u__19 3 shl + t !
                     end
-                    i_20 1 + i_20!
+                    1 i_20+!
                 end
             end
             blk_7.term@ 3 == if
                 0 i_21!
                 while i_21 blk_7.ret_vals.len@ u< do
                     blk_7.ret_vals.data@ i_21 3 shl + @ u__20!
-                    u__20 0 >= if L.end@ u__20 3 shl + @ t < else 0 end if
+                    u__20 0 >= and-if L.end@ u__20 3 shl + @ t < end if
                         L.end@ u__20 3 shl + t !
                     end
-                    i_21 1 + i_21!
+                    1 i_21+!
                 end
             end
             live_in bi_6 words * 3 shl + in__2!
@@ -15207,16 +15208,16 @@ word ir_intervals
                     end
                     bits_2 bits_2 1 - band bits_2!
                 end
-                w_3 1 + w_3!
+                1 w_3+!
             end
-            oi_7 1 + oi_7!
+            1 oi_7+!
         end
         n 1 + 8 ir_calloc seg_s!
         n 1 + 8 ir_calloc seg_e!
         0 v_10!
         while v_10 n < do
             seg_s v_10 3 shl + -1 ! seg_e v_10 3 shl + -1 !
-            v_10 1 + v_10!
+            1 v_10+!
         end
         fr.touched.addr vec-init
         0 oi_8!
@@ -15232,12 +15233,12 @@ word ir_intervals
                 while bits_3 do
                     fr.gval.data@ w_4 64 * bits_3 ctz64 + 3 shl + @ v_11!
                     v_11 t_!
-                    t_ 0 >= if b.values.data@ t_ IrValue.[] IrValue.kind@ 0 != else 0 end if
-                        seg_s t_ 3 shl + @ 0 < if seg_e t_ 3 shl + @ 0 < else 0 end if
+                    t_ 0 >= and-if b.values.data@ t_ IrValue.[] IrValue.kind@ 0 != end if
+                        seg_s t_ 3 shl + @ 0 < and-if seg_e t_ 3 shl + @ 0 < end if
                             fr.touched.addr t_ vec-push
                         end
-                        b.values.data@ v_11 IrValue.[] IrValue.kind@ 1 == if oi_8 0 == else 0 end if 0 else L.bstart@ bi_7 3 shl + @ end 0 >= if seg_s t_ 3 shl + @ 0 < if 1 else b.values.data@ v_11 IrValue.[] IrValue.kind@ 1 == if oi_8 0 == else 0 end if 0 else L.bstart@ bi_7 3 shl + @ end seg_s t_ 3 shl + @ < end else 0 end if
-                            seg_s t_ 3 shl + b.values.data@ v_11 IrValue.[] IrValue.kind@ 1 == if oi_8 0 == else 0 end if 0 else L.bstart@ bi_7 3 shl + @ end !
+                        b.values.data@ v_11 IrValue.[] IrValue.kind@ 1 == and-if oi_8 0 == end if 0 else L.bstart@ bi_7 3 shl + @ end 0 >= and-if seg_s t_ 3 shl + @ 0 < or-if b.values.data@ v_11 IrValue.[] IrValue.kind@ 1 == and-if oi_8 0 == end if 0 else L.bstart@ bi_7 3 shl + @ end seg_s t_ 3 shl + @ < end end if
+                            seg_s t_ 3 shl + b.values.data@ v_11 IrValue.[] IrValue.kind@ 1 == and-if oi_8 0 == end if 0 else L.bstart@ bi_7 3 shl + @ end !
                         end
                         L.bstart@ bi_7 3 shl + @ seg_e t_ 3 shl + @ > if
                             seg_e t_ 3 shl + L.bstart@ bi_7 3 shl + @ !
@@ -15249,11 +15250,11 @@ word ir_intervals
                 while bits_4 do
                     fr.gval.data@ w_4 64 * bits_4 ctz64 + 3 shl + @ v_12!
                     v_12 t__2!
-                    t__2 0 >= if b.values.data@ t__2 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                        seg_s t__2 3 shl + @ 0 < if seg_e t__2 3 shl + @ 0 < else 0 end if
+                    t__2 0 >= and-if b.values.data@ t__2 IrValue.[] IrValue.kind@ 0 != end if
+                        seg_s t__2 3 shl + @ 0 < and-if seg_e t__2 3 shl + @ 0 < end if
                             fr.touched.addr t__2 vec-push
                         end
-                        -1 0 >= if seg_s t__2 3 shl + @ 0 < if 1 else -1 seg_s t__2 3 shl + @ < end else 0 end if
+                        -1 0 >= and-if seg_s t__2 3 shl + @ 0 < or-if -1 seg_s t__2 3 shl + @ < end end if
                             seg_s t__2 3 shl + -1 !
                         end
                         L.bend@ bi_7 3 shl + @ seg_e t__2 3 shl + @ > if
@@ -15262,34 +15263,34 @@ word ir_intervals
                     end
                     bits_4 bits_4 1 - band bits_4!
                 end
-                w_4 1 + w_4!
+                1 w_4+!
             end
             0 i_22!
             while i_22 blk_8.params.len@ u< do
                 blk_8.params.data@ i_22 3 shl + @ t__3!
-                t__3 0 >= if b.values.data@ t__3 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                    seg_s t__3 3 shl + @ 0 < if seg_e t__3 3 shl + @ 0 < else 0 end if
+                t__3 0 >= and-if b.values.data@ t__3 IrValue.[] IrValue.kind@ 0 != end if
+                    seg_s t__3 3 shl + @ 0 < and-if seg_e t__3 3 shl + @ 0 < end if
                         fr.touched.addr t__3 vec-push
                     end
-                    L.bstart@ bi_7 3 shl + @ 0 >= if seg_s t__3 3 shl + @ 0 < if 1 else L.bstart@ bi_7 3 shl + @ seg_s t__3 3 shl + @ < end else 0 end if
+                    L.bstart@ bi_7 3 shl + @ 0 >= and-if seg_s t__3 3 shl + @ 0 < or-if L.bstart@ bi_7 3 shl + @ seg_s t__3 3 shl + @ < end end if
                         seg_s t__3 3 shl + L.bstart@ bi_7 3 shl + @ !
                     end
                     L.bstart@ bi_7 3 shl + @ seg_e t__3 3 shl + @ > if
                         seg_e t__3 3 shl + L.bstart@ bi_7 3 shl + @ !
                     end
                 end
-                i_22 1 + i_22!
+                1 i_22+!
             end
             L.bstart@ bi_7 3 shl + @ 2 + p_2!
             0 i_23!
             while i_23 blk_8.insns.len@ u< do
                 b.values.data@ blk_8.insns.data@ i_23 3 shl + @ IrValue.[] v_13!
                 v_13.a@ t__4!
-                t__4 0 >= if b.values.data@ t__4 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                    seg_s t__4 3 shl + @ 0 < if seg_e t__4 3 shl + @ 0 < else 0 end if
+                t__4 0 >= and-if b.values.data@ t__4 IrValue.[] IrValue.kind@ 0 != end if
+                    seg_s t__4 3 shl + @ 0 < and-if seg_e t__4 3 shl + @ 0 < end if
                         fr.touched.addr t__4 vec-push
                     end
-                    -1 0 >= if seg_s t__4 3 shl + @ 0 < if 1 else -1 seg_s t__4 3 shl + @ < end else 0 end if
+                    -1 0 >= and-if seg_s t__4 3 shl + @ 0 < or-if -1 seg_s t__4 3 shl + @ < end end if
                         seg_s t__4 3 shl + -1 !
                     end
                     p_2 seg_e t__4 3 shl + @ > if
@@ -15297,11 +15298,11 @@ word ir_intervals
                     end
                 end
                 v_13.b@ t__5!
-                t__5 0 >= if b.values.data@ t__5 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                    seg_s t__5 3 shl + @ 0 < if seg_e t__5 3 shl + @ 0 < else 0 end if
+                t__5 0 >= and-if b.values.data@ t__5 IrValue.[] IrValue.kind@ 0 != end if
+                    seg_s t__5 3 shl + @ 0 < and-if seg_e t__5 3 shl + @ 0 < end if
                         fr.touched.addr t__5 vec-push
                     end
-                    -1 0 >= if seg_s t__5 3 shl + @ 0 < if 1 else -1 seg_s t__5 3 shl + @ < end else 0 end if
+                    -1 0 >= and-if seg_s t__5 3 shl + @ 0 < or-if -1 seg_s t__5 3 shl + @ < end end if
                         seg_s t__5 3 shl + -1 !
                     end
                     p_2 seg_e t__5 3 shl + @ > if
@@ -15309,11 +15310,11 @@ word ir_intervals
                     end
                 end
                 v_13.c@ t__6!
-                t__6 0 >= if b.values.data@ t__6 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                    seg_s t__6 3 shl + @ 0 < if seg_e t__6 3 shl + @ 0 < else 0 end if
+                t__6 0 >= and-if b.values.data@ t__6 IrValue.[] IrValue.kind@ 0 != end if
+                    seg_s t__6 3 shl + @ 0 < and-if seg_e t__6 3 shl + @ 0 < end if
                         fr.touched.addr t__6 vec-push
                     end
-                    -1 0 >= if seg_s t__6 3 shl + @ 0 < if 1 else -1 seg_s t__6 3 shl + @ < end else 0 end if
+                    -1 0 >= and-if seg_s t__6 3 shl + @ 0 < or-if -1 seg_s t__6 3 shl + @ < end end if
                         seg_s t__6 3 shl + -1 !
                     end
                     p_2 seg_e t__6 3 shl + @ > if
@@ -15323,26 +15324,26 @@ word ir_intervals
                 0 x_5!
                 while x_5 v_13.nargs@ < do
                     v_13.args.addr x_5 2 shl + ci32@ t__7!
-                    t__7 0 >= if b.values.data@ t__7 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                        seg_s t__7 3 shl + @ 0 < if seg_e t__7 3 shl + @ 0 < else 0 end if
+                    t__7 0 >= and-if b.values.data@ t__7 IrValue.[] IrValue.kind@ 0 != end if
+                        seg_s t__7 3 shl + @ 0 < and-if seg_e t__7 3 shl + @ 0 < end if
                             fr.touched.addr t__7 vec-push
                         end
-                        -1 0 >= if seg_s t__7 3 shl + @ 0 < if 1 else -1 seg_s t__7 3 shl + @ < end else 0 end if
+                        -1 0 >= and-if seg_s t__7 3 shl + @ 0 < or-if -1 seg_s t__7 3 shl + @ < end end if
                             seg_s t__7 3 shl + -1 !
                         end
                         p_2 seg_e t__7 3 shl + @ > if
                             seg_e t__7 3 shl + p_2 !
                         end
                     end
-                    x_5 1 + x_5!
+                    1 x_5+!
                 end
                 v_13 ci32@ ir_has_result if
                     blk_8.insns.data@ i_23 3 shl + @ t__8!
-                    t__8 0 >= if b.values.data@ t__8 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                        seg_s t__8 3 shl + @ 0 < if seg_e t__8 3 shl + @ 0 < else 0 end if
+                    t__8 0 >= and-if b.values.data@ t__8 IrValue.[] IrValue.kind@ 0 != end if
+                        seg_s t__8 3 shl + @ 0 < and-if seg_e t__8 3 shl + @ 0 < end if
                             fr.touched.addr t__8 vec-push
                         end
-                        p_2 0 >= if seg_s t__8 3 shl + @ 0 < if 1 else p_2 seg_s t__8 3 shl + @ < end else 0 end if
+                        p_2 0 >= and-if seg_s t__8 3 shl + @ 0 < or-if p_2 seg_s t__8 3 shl + @ < end end if
                             seg_s t__8 3 shl + p_2 !
                         end
                         p_2 seg_e t__8 3 shl + @ > if
@@ -15350,16 +15351,16 @@ word ir_intervals
                         end
                     end
                 end
-                i_23 1 + i_23! p_2 2 + p_2!
+                1 i_23+! 2 p_2+!
             end
             L.bend@ bi_7 3 shl + @ t_2!
             blk_8.term@ 2 == if
                 blk_8.cond@ t__9!
-                t__9 0 >= if b.values.data@ t__9 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                    seg_s t__9 3 shl + @ 0 < if seg_e t__9 3 shl + @ 0 < else 0 end if
+                t__9 0 >= and-if b.values.data@ t__9 IrValue.[] IrValue.kind@ 0 != end if
+                    seg_s t__9 3 shl + @ 0 < and-if seg_e t__9 3 shl + @ 0 < end if
                         fr.touched.addr t__9 vec-push
                     end
-                    -1 0 >= if seg_s t__9 3 shl + @ 0 < if 1 else -1 seg_s t__9 3 shl + @ < end else 0 end if
+                    -1 0 >= and-if seg_s t__9 3 shl + @ 0 < or-if -1 seg_s t__9 3 shl + @ < end end if
                         seg_s t__9 3 shl + -1 !
                     end
                     t_2 seg_e t__9 3 shl + @ > if
@@ -15367,58 +15368,58 @@ word ir_intervals
                     end
                 end
             end
-            blk_8.term@ 1 == if 1 else blk_8.term@ 2 == end if
+            blk_8.term@ 1 == or-if blk_8.term@ 2 == end if
                 0 i_24!
                 while i_24 blk_8.then_e.args.len@ u< do
                     blk_8.then_e.args.data@ i_24 3 shl + @ t__10!
-                    t__10 0 >= if b.values.data@ t__10 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                        seg_s t__10 3 shl + @ 0 < if seg_e t__10 3 shl + @ 0 < else 0 end if
+                    t__10 0 >= and-if b.values.data@ t__10 IrValue.[] IrValue.kind@ 0 != end if
+                        seg_s t__10 3 shl + @ 0 < and-if seg_e t__10 3 shl + @ 0 < end if
                             fr.touched.addr t__10 vec-push
                         end
-                        -1 0 >= if seg_s t__10 3 shl + @ 0 < if 1 else -1 seg_s t__10 3 shl + @ < end else 0 end if
+                        -1 0 >= and-if seg_s t__10 3 shl + @ 0 < or-if -1 seg_s t__10 3 shl + @ < end end if
                             seg_s t__10 3 shl + -1 !
                         end
                         t_2 seg_e t__10 3 shl + @ > if
                             seg_e t__10 3 shl + t_2 !
                         end
                     end
-                    i_24 1 + i_24!
+                    1 i_24+!
                 end
             end
             blk_8.term@ 2 == if
                 0 i_25!
                 while i_25 blk_8.else_e.args.len@ u< do
                     blk_8.else_e.args.data@ i_25 3 shl + @ t__11!
-                    t__11 0 >= if b.values.data@ t__11 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                        seg_s t__11 3 shl + @ 0 < if seg_e t__11 3 shl + @ 0 < else 0 end if
+                    t__11 0 >= and-if b.values.data@ t__11 IrValue.[] IrValue.kind@ 0 != end if
+                        seg_s t__11 3 shl + @ 0 < and-if seg_e t__11 3 shl + @ 0 < end if
                             fr.touched.addr t__11 vec-push
                         end
-                        -1 0 >= if seg_s t__11 3 shl + @ 0 < if 1 else -1 seg_s t__11 3 shl + @ < end else 0 end if
+                        -1 0 >= and-if seg_s t__11 3 shl + @ 0 < or-if -1 seg_s t__11 3 shl + @ < end end if
                             seg_s t__11 3 shl + -1 !
                         end
                         t_2 seg_e t__11 3 shl + @ > if
                             seg_e t__11 3 shl + t_2 !
                         end
                     end
-                    i_25 1 + i_25!
+                    1 i_25+!
                 end
             end
             blk_8.term@ 3 == if
                 0 i_26!
                 while i_26 blk_8.ret_vals.len@ u< do
                     blk_8.ret_vals.data@ i_26 3 shl + @ t__12!
-                    t__12 0 >= if b.values.data@ t__12 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                        seg_s t__12 3 shl + @ 0 < if seg_e t__12 3 shl + @ 0 < else 0 end if
+                    t__12 0 >= and-if b.values.data@ t__12 IrValue.[] IrValue.kind@ 0 != end if
+                        seg_s t__12 3 shl + @ 0 < and-if seg_e t__12 3 shl + @ 0 < end if
                             fr.touched.addr t__12 vec-push
                         end
-                        -1 0 >= if seg_s t__12 3 shl + @ 0 < if 1 else -1 seg_s t__12 3 shl + @ < end else 0 end if
+                        -1 0 >= and-if seg_s t__12 3 shl + @ 0 < or-if -1 seg_s t__12 3 shl + @ < end end if
                             seg_s t__12 3 shl + -1 !
                         end
                         t_2 seg_e t__12 3 shl + @ > if
                             seg_e t__12 3 shl + t_2 !
                         end
                     end
-                    i_26 1 + i_26!
+                    1 i_26+!
                 end
             end
             0 i_27!
@@ -15427,7 +15428,7 @@ word ir_intervals
                 seg_s v_14 3 shl + @ 0 < if L.bstart@ bi_7 3 shl + @ else seg_s v_14 3 shl + @ end s0!
                 seg_e v_14 3 shl + @ s0 < if s0 else seg_e v_14 3 shl + @ end e0!
                 L.ranges@ v_14 IntVec.[] r!
-                r.len@ if r @ r.len@ 1 - 3 shl + @ 2 + s0 >= else 0 end if
+                r.len@ and-if r @ r.len@ 1 - 3 shl + @ 2 + s0 >= end if
                     e0 r @ r.len@ 1 - 3 shl + @ > if
                         r @ r.len@ 1 - 3 shl + e0 !
                     end
@@ -15436,9 +15437,9 @@ word ir_intervals
                     r e0 vec-push
                 end
                 seg_s v_14 3 shl + -1 ! seg_e v_14 3 shl + -1 !
-                i_27 1 + i_27!
+                1 i_27+!
             end
-            oi_8 1 + oi_8!
+            1 oi_8+!
         end
         0 v_15!
         while v_15 n < do
@@ -15446,7 +15447,7 @@ word ir_intervals
                 L.start@ v_15 3 shl + L.ranges@ v_15 IntVec.[] IntVec.data@ @ !
                 L.end@ v_15 3 shl + L.ranges@ v_15 IntVec.[] IntVec.data@ L.ranges@ v_15 IntVec.[] IntVec.len@ 1 - 3 shl + @ !
             end
-            v_15 1 + v_15!
+            1 v_15+!
         end
         fr.touched.addr vec-free
         fr.gval.addr vec-free
@@ -15470,18 +15471,18 @@ word ir_overlap
         L.ranges@ v IntVec.[] c!
         0 i!
         0 j!
-        while i a.len@ u< if j c.len@ u< else 0 end do
+        while i a.len@ u< and-if j c.len@ u< end do
             a.data@ i 3 shl + @ s1!
             a.data@ i 1 + 3 shl + @ e1!
             c.data@ j 3 shl + @ s2!
             c.data@ j 1 + 3 shl + @ e2!
-            s1 e2 < if s2 e1 < else 0 end if
+            s1 e2 < and-if s2 e1 < end if
                 1 ret
             end
             e1 e2 <= if
-                i 2 + i!
+                2 i+!
             else
-                j 2 + j!
+                2 j+!
             end
         end
         0 ret
@@ -15501,14 +15502,14 @@ word ir_forbidden
             L.clobber_at.data@ i 3 shl + @ pos!
             0 k!
             while k r.len@ u< do
-                r.data@ k 3 shl + @ pos < if r.data@ k 1 + 3 shl + @ pos > else 0 end if
+                r.data@ k 3 shl + @ pos < and-if r.data@ k 1 + 3 shl + @ pos > end if
                     L.clobber_kind.data@ i 3 shl + @ 1 == if
                         across_call 1 !
                     else
                         L.clobber_kind.data@ i 3 shl + @ 2 == if
                             across_rcall 1 !
                         else
-                            L.clobber_kind.data@ i 3 shl + @ 3 == if L.b@ IrBuilder.values.data@ L.clobber_val.data@ i 3 shl + @ IrValue.[] v ir_value_reads not else 0 end if
+                            L.clobber_kind.data@ i 3 shl + @ 3 == and-if L.b@ IrBuilder.values.data@ L.clobber_val.data@ i 3 shl + @ IrValue.[] v ir_value_reads not end if
                                 soft dup @ L.clobber_mask.data@ i 3 shl + @ bor !
                             else
                                 mask L.clobber_mask.data@ i 3 shl + @ bor mask!
@@ -15517,9 +15518,9 @@ word ir_forbidden
                     end
                     break
                 end
-                k 2 + k!
+                2 k+!
             end
-            i 1 + i!
+            1 i+!
         end
         mask ret
     end
@@ -15532,10 +15533,10 @@ word ir_lives_across
         L.ranges@ v IntVec.[] r!
         0 k!
         while k r.len@ u< do
-            r.data@ k 3 shl + @ pos < if r.data@ k 1 + 3 shl + @ pos > else 0 end if
+            r.data@ k 3 shl + @ pos < and-if r.data@ k 1 + 3 shl + @ pos > end if
                 1 ret
             end
-            k 2 + k!
+            2 k+!
         end
         0 ret
     end
@@ -15570,29 +15571,29 @@ word ir_hints
         L.b@ b!
         nhints 0 !
         b.values.data@ v IrValue.[] val!
-        val.kind@ 37 == if nhints @ 8 < else 0 end if
+        val.kind@ 37 == and-if nhints @ 8 < end if
             hints nhints dup @ swap over 1 + ! 3 shl +
             b val ir_asm_result_reg dup 0 < if drop val ir_xmm_mask 8 shl val.k@ ir_res_place end !
         end
-        val.kind@ 34 == if nhints @ 8 < else 0 end if val.rasm@ not if 1 else val.rasm@ IrAsmRegs.out_reg@ 0 >= end else 0 end if
+        val.kind@ 34 == and-if nhints @ 8 < end and-if val.rasm@ not or-if val.rasm@ IrAsmRegs.out_reg@ 0 >= end end if
             hints nhints dup @ swap over 1 + ! 3 shl + val.rasm@ if val.rasm@ IrAsmRegs.out_reg@ else 8 end !
         end
-        val.kind@ 1 == if L.regmode@ 0 != else 0 end if val.k@ 6 < else 0 end if nhints @ 8 < else 0 end if
+        val.kind@ 1 == and-if L.regmode@ 0 != end and-if val.k@ 6 < end and-if nhints @ 8 < end if
             hints nhints dup @ swap over 1 + ! 3 shl + g_ir_reg_xmm @ val.k@ ir_arg_place !
         end
         0 i!
         while i L.passes@ v IntVec.[] IntVec.len@ u< do
             L.passes@ v IntVec.[] IntVec.data@ i 3 shl + @ h_!
-            h_ 0 >= if L h_ ir_has_loc 0 != else 0 end if L.loc@ h_ 3 shl + @ 10 < else 0 end if nhints @ 8 < else 0 end if
+            h_ 0 >= and-if L h_ ir_has_loc 0 != end and-if L.loc@ h_ 3 shl + @ 10 < end and-if nhints @ 8 < end if
                 hints nhints dup @ swap over 1 + ! 3 shl + L.loc@ h_ 3 shl + @ !
             end
-            i 1 + i!
+            1 i+!
         end
         0 i_2!
         while i_2 L.passes@ v IntVec.[] IntVec.len@ u< do
             L.passes@ v IntVec.[] IntVec.data@ i_2 3 shl + @ q!
-            L q ir_has_loc if 1 else val.kind@ 2 == end if
-                i_2 1 + i_2! continue
+            L q ir_has_loc or-if val.kind@ 2 == end if
+                1 i_2+! continue
             end
             b.values.data@ q IrValue.[] qv!
             b.blocks@ qv.block@ IrBlock.[] t!
@@ -15601,25 +15602,25 @@ word ir_hints
                 b.blocks@ t.preds.data@ e 3 shl + @ 2 / IrBlock.[] pb!
                 t.preds.data@ e 3 shl + @ 2 % if pb.else_e.addr else pb.then_e.addr end edge!
                 qv.k@ edge.args.len@ u>= if
-                    e 1 + e! continue
+                    1 e+! continue
                 end
                 edge.args.data@ qv.k@ 3 shl + @ o!
-                o v != if o val.a@ == if 1 else o val.b@ == end else 0 end if
+                o v != and-if o val.a@ == or-if o val.b@ == end end if
                     o h__2!
-                    h__2 0 >= if L h__2 ir_has_loc 0 != else 0 end if L.loc@ h__2 3 shl + @ 10 < else 0 end if nhints @ 8 < else 0 end if
+                    h__2 0 >= and-if L h__2 ir_has_loc 0 != end and-if L.loc@ h__2 3 shl + @ 10 < end and-if nhints @ 8 < end if
                         hints nhints dup @ swap over 1 + ! 3 shl + L.loc@ h__2 3 shl + @ !
                     end
                 end
-                e 1 + e!
+                1 e+!
             end
-            i_2 1 + i_2!
+            1 i_2+!
         end
         0 i_3!
-        while i_3 L.rcall_args@ v IntVec.[] IntVec.len@ u< if nhints @ 8 < else 0 end do
+        while i_3 L.rcall_args@ v IntVec.[] IntVec.len@ u< and-if nhints @ 8 < end do
             hints nhints dup @ swap over 1 + ! 3 shl + L.rcall_args@ v IntVec.[] IntVec.data@ i_3 3 shl + @ !
-            i_3 1 + i_3!
+            1 i_3+!
         end
-        L.ret_reg@ v 3 shl + @ 0 >= if nhints @ 8 < else 0 end if
+        L.ret_reg@ v 3 shl + @ 0 >= and-if nhints @ 8 < end if
             hints nhints dup @ swap over 1 + ! 3 shl + L.ret_reg@ v 3 shl + @ !
         end
         val.kind@ 2 == if
@@ -15630,34 +15631,34 @@ word ir_hints
                 t_2.preds.data@ e_2 3 shl + @ 2 % if pb_2.else_e.addr else pb_2.then_e.addr end edge_2!
                 val.k@ edge_2.args.len@ u< if
                     edge_2.args.data@ val.k@ 3 shl + @ h__3!
-                    h__3 0 >= if L h__3 ir_has_loc 0 != else 0 end if L.loc@ h__3 3 shl + @ 10 < else 0 end if nhints @ 8 < else 0 end if
+                    h__3 0 >= and-if L h__3 ir_has_loc 0 != end and-if L.loc@ h__3 3 shl + @ 10 < end and-if nhints @ 8 < end if
                         hints nhints dup @ swap over 1 + ! 3 shl + L.loc@ h__3 3 shl + @ !
                     end
                 end
-                e_2 1 + e_2!
+                1 e_2+!
             end
         else
-            val.kind@ 1 != if val.kind@ 0 != else 0 end if
+            val.kind@ 1 != and-if val.kind@ 0 != end if
                 val.a@ h__4!
-                h__4 0 >= if L h__4 ir_has_loc 0 != else 0 end if L.loc@ h__4 3 shl + @ 10 < else 0 end if nhints @ 8 < else 0 end if
+                h__4 0 >= and-if L h__4 ir_has_loc 0 != end and-if L.loc@ h__4 3 shl + @ 10 < end and-if nhints @ 8 < end if
                     hints nhints dup @ swap over 1 + ! 3 shl + L.loc@ h__4 3 shl + @ !
                 end
-                val.kind@ 3 == if 1 else val.kind@ 5 == end if 1 else val.kind@ 6 == end if 1 else val.kind@ 7 == end if 1 else val.kind@ 8 == end if
+                val.kind@ 3 == or-if val.kind@ 5 == end or-if val.kind@ 6 == end or-if val.kind@ 7 == end or-if val.kind@ 8 == end if
                     val.b@ h__5!
-                    h__5 0 >= if L h__5 ir_has_loc 0 != else 0 end if L.loc@ h__5 3 shl + @ 10 < else 0 end if nhints @ 8 < else 0 end if
+                    h__5 0 >= and-if L h__5 ir_has_loc 0 != end and-if L.loc@ h__5 3 shl + @ 10 < end and-if nhints @ 8 < end if
                         hints nhints dup @ swap over 1 + ! 3 shl + L.loc@ h__5 3 shl + @ !
                     end
                 end
             end
         end
-        L.uses@ v 3 shl + @ 1 == if val.kind@ 2 != else 0 end if L.passes@ v IntVec.[] IntVec.len@ not else 0 end if L.user@ v 3 shl + @ else -1 end u!
+        L.uses@ v 3 shl + @ 1 == and-if val.kind@ 2 != end and-if L.passes@ v IntVec.[] IntVec.len@ not end if L.user@ v 3 shl + @ else -1 end u!
         u 0 >= if
             0 i_4!
-            while i_4 L.rcall_args@ u IntVec.[] IntVec.len@ u< if nhints @ 8 < else 0 end do
+            while i_4 L.rcall_args@ u IntVec.[] IntVec.len@ u< and-if nhints @ 8 < end do
                 hints nhints dup @ swap over 1 + ! 3 shl + L.rcall_args@ u IntVec.[] IntVec.data@ i_4 3 shl + @ !
-                i_4 1 + i_4!
+                1 i_4+!
             end
-            L.ret_reg@ u 3 shl + @ 0 >= if nhints @ 8 < else 0 end if
+            L.ret_reg@ u 3 shl + @ 0 >= and-if nhints @ 8 < end if
                 hints nhints dup @ swap over 1 + ! 3 shl + L.ret_reg@ u 3 shl + @ !
             end
         end
@@ -15670,16 +15671,16 @@ word ir_stress_forbid
     let regmode e mask i in
         ir_stress_forbid__n @ -2 == if
             "L2_IR_REGS" drop c-getenv e!
-            ir_stress_forbid__n e if e u8@ sx8 0 != else 0 end if e c-atoi else -1 end !
+            ir_stress_forbid__n e and-if e u8@ sx8 0 != end if e c-atoi else -1 end !
         end
-        ir_stress_forbid__n @ 0 < if 1 else ir_stress_forbid__n @ 10 >= end if
+        ir_stress_forbid__n @ 0 < or-if ir_stress_forbid__n @ 10 >= end if
             0 ret
         end
         0 mask!
         ir_stress_forbid__n @ i!
         while i 10 < do
             mask 1 regmode if ir_stress_forbid__body else ir_stress_forbid__plain end i 3 shl + @ shl bor mask!
-            i 1 + i!
+            1 i+!
         end
         mask ret
     end
@@ -15707,7 +15708,7 @@ word ir_allocate
             v ir_float? if 0 else L v ir_needs_loc end if
                 fr.order.addr v vec-push
             end
-            v 1 + v!
+            1 v+!
         end
         g_ir_sort_ctx L !
         fr.order.len@ if
@@ -15721,9 +15722,9 @@ word ir_allocate
             0 j!
             while j fr.active.len@ u< do
                 L.end@ fr.active.data@ j 3 shl + @ 3 shl + @ L.start@ v_2 3 shl + @ > if
-                    fr.active.data@ k k 1 + k! 3 shl + fr.active.data@ j 3 shl + @ !
+                    fr.active.data@ k 1 k+! 3 shl + fr.active.data@ j 3 shl + @ !
                 end
-                j 1 + j!
+                1 j+!
             end
             k fr.active.len!
             fr.live.addr vec-init
@@ -15732,7 +15733,7 @@ word ir_allocate
                 L fr.active.data@ j_2 3 shl + @ v_2 ir_overlap if
                     fr.live.addr fr.active.data@ j_2 3 shl + @ vec-push
                 end
-                j_2 1 + j_2!
+                1 j_2+!
             end
             0 across_call!
             0 across_rcall!
@@ -15743,60 +15744,60 @@ word ir_allocate
             0 j_3!
             while j_3 fr.live.len@ u< do
                 L.loc@ fr.live.data@ j_3 3 shl + @ 3 shl + @ r!
-                r 0 >= if r 10 < else 0 end if
+                r 0 >= and-if r 10 < end if
                     r 1 fr.taken![]
                 end
-                j_3 1 + j_3!
+                1 j_3+!
             end
             -1 reg!
             0 nhints!
             L v_2 fr.hints.addr &nhints ir_hints
-            across_rcall if across_call not else 0 end if
+            across_rcall and-if across_call not end if
                 0 r_2!
-                while r_2 10 < if reg 0 < else 0 end do
-                    129 1 r_2 shl band if r_2 fr.taken@[] not else 0 end if forbid 1 r_2 shl band not else 0 end if
+                while r_2 10 < and-if reg 0 < end do
+                    129 1 r_2 shl band and-if r_2 fr.taken@[] not end and-if forbid 1 r_2 shl band not end if
                         r_2 reg!
                     end
-                    r_2 1 + r_2!
+                    1 r_2+!
                 end
             end
-            reg 0 < if across_call if 1 else across_rcall 0 != end else 0 end if
+            reg 0 < and-if across_call or-if across_rcall 0 != end end if
                 L.saved@ v_2 3 shl + 1 L.nslots.addr dup @ swap over 1 + ! + !
             end
             0 h!
-            while h nhints < if reg 0 < else 0 end do
+            while h nhints < and-if reg 0 < end do
                 h fr.hints@[] r_3!
-                r_3 10 < if r_3 fr.taken@[] not else 0 end if forbid 1 r_3 shl band not else 0 end if
+                r_3 10 < and-if r_3 fr.taken@[] not end and-if forbid 1 r_3 shl band not end if
                     r_3 reg!
                 end
-                h 1 + h!
+                1 h+!
             end
             0 i_2!
-            while i_2 10 < if reg 0 < else 0 end do
+            while i_2 10 < and-if reg 0 < end do
                 L.regmode@ if ir_allocate__body_order i_2 3 shl + @ else i_2 end r_4!
-                r_4 fr.taken@[] if 1 else forbid 1 r_4 shl band 0 != end if
-                    i_2 1 + i_2! continue
+                r_4 fr.taken@[] or-if forbid 1 r_4 shl band 0 != end if
+                    1 i_2+! continue
                 end
                 r_4 reg!
-                i_2 1 + i_2!
+                1 i_2+!
             end
             0 i_3!
-            while i_3 10 < if reg 0 < else 0 end if soft 0 != else 0 end do
+            while i_3 10 < and-if reg 0 < end and-if soft 0 != end do
                 L.regmode@ if ir_allocate__body_order i_3 3 shl + @ else i_3 end r_5!
-                r_5 fr.taken@[] if 1 else hard 1 r_5 shl band 0 != end if
-                    i_3 1 + i_3! continue
+                r_5 fr.taken@[] or-if hard 1 r_5 shl band 0 != end if
+                    1 i_3+! continue
                 end
                 r_5 reg!
                 L.saved@ v_2 3 shl + @ not if
                     L.saved@ v_2 3 shl + 1 L.nslots.addr dup @ swap over 1 + ! + !
                 end
-                i_3 1 + i_3!
+                1 i_3+!
             end
             reg 0 >= if
                 L.loc@ v_2 3 shl + reg !
                 fr.active.addr v_2 vec-push
                 fr.live.addr vec-free
-                i 1 + i! continue
+                1 i+! continue
             end
             -1 victim!
             0 j_4!
@@ -15805,22 +15806,22 @@ word ir_allocate
                 L.loc@ u 3 shl + @ r_6!
                 1 alone!
                 0 q!
-                while q fr.live.len@ u< if alone 0 != else 0 end do
-                    fr.live.data@ q 3 shl + @ u != if L.loc@ fr.live.data@ q 3 shl + @ 3 shl + @ r_6 == else 0 end if
+                while q fr.live.len@ u< and-if alone 0 != end do
+                    fr.live.data@ q 3 shl + @ u != and-if L.loc@ fr.live.data@ q 3 shl + @ 3 shl + @ r_6 == end if
                         0 alone!
                     end
-                    q 1 + q!
+                    1 q+!
                 end
                 alone not if
-                    j_4 1 + j_4! continue
+                    1 j_4+! continue
                 end
-                r_6 0 < if 1 else r_6 10 >= end if 1 else forbid 1 r_6 shl band 0 != end if
-                    j_4 1 + j_4! continue
+                r_6 0 < or-if r_6 10 >= end or-if forbid 1 r_6 shl band 0 != end if
+                    1 j_4+! continue
                 end
-                L.end@ u 3 shl + @ L.end@ v_2 3 shl + @ > if victim 0 < if 1 else L.end@ u 3 shl + @ L.end@ victim 3 shl + @ > end else 0 end if
+                L.end@ u 3 shl + @ L.end@ v_2 3 shl + @ > and-if victim 0 < or-if L.end@ u 3 shl + @ L.end@ victim 3 shl + @ > end end if
                     u victim!
                 end
-                j_4 1 + j_4!
+                1 j_4+!
             end
             victim 0 >= if
                 L.loc@ v_2 3 shl + L.loc@ victim 3 shl + @ !
@@ -15830,13 +15831,13 @@ word ir_allocate
                     fr.active.data@ j_5 3 shl + @ victim == if
                         fr.active.data@ j_5 3 shl + v_2 !
                     end
-                    j_5 1 + j_5!
+                    1 j_5+!
                 end
             else
                 L.loc@ v_2 3 shl + 100 L.nslots.addr dup @ swap over 1 + ! + !
             end
             fr.live.addr vec-free
-            i 1 + i!
+            1 i+!
         end
         fr.order.addr vec-free
         fr.active.addr vec-free
@@ -15854,7 +15855,7 @@ word ir_slot_hint
         L.loc@ v 3 shl + @ 100 < if -1 ret end
         while i L.passes@ v IntVec.[] IntVec.len@ < do
             slots L.passes@ v IntVec.[] IntVec.data@ i 3 shl + @ 3 shl + @ dup if 1 - ret end drop
-            i 1 + i!
+            1 i+!
         end
         L.b@ IrBuilder.values.data@ v IrValue.[] val!
         val.kind@ 2 == if
@@ -15870,7 +15871,7 @@ word ir_slot_hint
                         dup if 1 - ret end drop
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
         else
             val.kind@ 3 >= val.kind@ 8 <= and if
@@ -15899,8 +15900,8 @@ word ir_share_slots
             L v ir_has_loc if L.loc@ v 3 shl + @ else -1 end t!
             # (one with a slot to be saved in that went to the frame later)
             t 0 < t 100 >= or if L.saved@ v 3 shl + 0 ! end
-            t 100 >= if 1 else L.saved@ v 3 shl + @ end if v ir_simd? not else 0 end if vals v vec-push end
-            v 1 + v!
+            t 100 >= or-if L.saved@ v 3 shl + @ end and-if v ir_simd? not end if vals v vec-push end
+            1 v+!
         end
         g_ir_sort_ctx L !
         vals.len@ if vals.data@ vals.len@ 8 &ir_cmp_start_q c-qsort end
@@ -15915,15 +15916,15 @@ word ir_share_slots
             s 0 >= if ends s 3 shl + @ L.start@ v 3 shl + @ > if -1 s! end end
             s 0 < if
                 0 s!
-                while s n < if ends s 3 shl + @ L.start@ v 3 shl + @ > else 0 end do s 1 + s! end
+                while s n < and-if ends s 3 shl + @ L.start@ v 3 shl + @ > end do 1 s+! end
             end
             L.loc@ v 3 shl + @ 100 >= if slots v 3 shl + s 1 + ! end
-            s n == if n 1 + n! end
+            s n == if 1 n+! end
             # (a parameter nothing reads is written all the same, with its block's others)
             ends s 3 shl + L.end@ v 3 shl + @ L.start@ v 3 shl + @ 1 + max !
             weight s 3 shl + dup @ L.uses@ v 3 shl + @ + 1 + !
             L.loc@ v 3 shl + @ 100 >= if L.loc@ v 3 shl + 100 s + ! else L.saved@ v 3 shl + 1 s + ! end
-            i 1 + i!
+            1 i+!
         end
         0 i!
         while i n < do
@@ -15934,12 +15935,12 @@ word ir_share_slots
                 0 s!
                 while s n < do
                     weight s 3 shl + @ dup best 0 < if -1 else weight best 3 shl + @ end > swap 0 >= band if s best! end
-                    s 1 + s!
+                    1 s+!
                 end
             end
             place best 3 shl + base i + !
             weight best 3 shl + -1 !
-            i 1 + i!
+            1 i+!
         end
         0 i!
         while i vals.len@ < do
@@ -15949,7 +15950,7 @@ word ir_share_slots
             else
                 L.saved@ v 3 shl + place L.saved@ v 3 shl + @ 1 - 3 shl + @ 1 + !
             end
-            i 1 + i!
+            1 i+!
         end
         base n + L.nslots!
         g_ir_fcls @ if L ir_simd_slots end
@@ -15973,7 +15974,7 @@ word ir_byte_of
             ir_byte_of__names i ByteName.[] ByteName.reg@ reg c-strcmp 0 == if
                 ir_byte_of__names i ByteName.[] ByteName.byte@ ret
             end
-            i 1 + i!
+            1 i+!
         end
         "r11b" drop ret
     end
@@ -15982,7 +15983,7 @@ end
 #ir_imm32 [* | k:int] -> [* | r:flag]
 word ir_imm32
     let k in
-        k -2147483648 >= if k 2147483647 <= else 0 end ret
+        k -2147483648 >= and-if k 2147483647 <= end ret
     end
 end
 
@@ -16023,11 +16024,11 @@ word ir_scratch_holds?
             scratch c-strlen slot c-strlen
             # (c-strncmp: a line may end sooner)
             let rn sn in
-                while i 1 + i! i 16 <= i text.len@ <= and do
+                while 1 i+! i 16 <= i text.len@ <= and do
                     text.data@ text.len@ i - 8 * + @ a!
                     a u8@ ';' == if continue end
                     a "    " c-strncmp if 0 ret end
-                    a 4 + a!
+                    4 a+!
                     a u8@ ';' == if continue end
                     a " " drop c-strcspn n!
                     a n + dup u8@ if 1 + end o!
@@ -16097,7 +16098,7 @@ end
 #ir_in_reg [*, L:IrLower, v:int | reg:ptr] -> [* | r:flag]
 word ir_in_reg
     let L:IrLower v reg in
-        v 0 >= if L.b@ IrBuilder.values.data@ v IrValue.[] IrValue.kind@ 0 != else 0 end if L.loc@ v 3 shl + @ 0 >= else 0 end if L.loc@ v 3 shl + @ 100 < else 0 end if ir_regs L.loc@ v 3 shl + @ 3 shl + @ reg c-strcmp 0 == else 0 end ret
+        v 0 >= and-if L.b@ IrBuilder.values.data@ v IrValue.[] IrValue.kind@ 0 != end and-if L.loc@ v 3 shl + @ 0 >= end and-if L.loc@ v 3 shl + @ 100 < end and-if ir_regs L.loc@ v 3 shl + @ 3 shl + @ reg c-strcmp 0 == end ret
     end
 end
 
@@ -16114,7 +16115,7 @@ end
 #ir_store_dest [*, L:IrLower, v:int | reg:ptr] -> [*]
 word ir_store_dest
     let L:IrLower v reg in
-        L v ir_has_loc if L.loc@ v 3 shl + @ 100 >= else 0 end if
+        L v ir_has_loc and-if L.loc@ v 3 shl + @ 100 >= end if
             L.out@ tx-begin "    mov [rsp + " tx-append 8 L.loc@ v 3 shl + @ 100 - * tx-int "], " tx-append reg tx-cstr tx-string c-emit_line
         end
     end
@@ -16127,19 +16128,19 @@ word ir_emit_mul_steps
         0 i!
         while i 3 < do
             i 0 == if 3 elif i 1 == if 5 else 9 end c!
-            k c <= if 1 else k c % 0 != end if
-                i 1 + i! continue
+            k c <= or-if k c % 0 != end if
+                1 i+! continue
             end
             k c / r!
             0 n!
-            while n 6 < if 1 n shl r < else 0 end do
-                n 1 + n!
+            while n 6 < and-if 1 n shl r < end do
+                1 n+!
             end
-            r 3 != if r 5 != else 0 end if r 9 != else 0 end if 1 n shl r != else 0 end if
-                i 1 + i! continue
+            r 3 != and-if r 5 != end and-if r 9 != end and-if 1 n shl r != end if
+                1 i+! continue
             end
             L.out@ tx-begin "    lea " tx-append d tx-cstr ", [" tx-append x tx-cstr " + " tx-append x tx-cstr "*" tx-append c 1 - tx-int "]" tx-append tx-string c-emit_line
-            r 3 == if 1 else r 5 == end if 1 else r 9 == end if
+            r 3 == or-if r 5 == end or-if r 9 == end if
                 L.out@ tx-begin "    lea " tx-append d tx-cstr ", [" tx-append d tx-cstr " + " tx-append d tx-cstr "*" tx-append r 1 - tx-int "]" tx-append tx-string c-emit_line
             else
                 L.out@ tx-begin "    shl " tx-append d tx-cstr ", " tx-append n tx-int tx-string c-emit_line
@@ -16161,7 +16162,7 @@ word ir_emit_mul_steps
                 L.out@ tx-begin "    lea " tx-append d tx-cstr ", [" tx-append x tx-cstr " + " tx-append d tx-cstr "*" tx-append sc tx-int "]" tx-append tx-string c-emit_line
                 1 ret
             end
-            i_2 1 + i_2!
+            1 i_2+!
         end
         0 ret
     end
@@ -16244,7 +16245,7 @@ word ir_emit_binary
         val.b@ c!
         val.kind@ 4 != commutative!
         0 k!
-        commutative if L.b@ a 0 ir_is_const 0 != else 0 end if L.b@ c 0 ir_is_const not else 0 end if
+        commutative and-if L.b@ a 0 ir_is_const 0 != end and-if L.b@ c 0 ir_is_const not end if
             a t!
             c a!
             t c!
@@ -16254,7 +16255,7 @@ word ir_emit_binary
         0 ka!
         0 kc!
         0 r_!
-        L.b@ a &ka ir_is_const if L.b@ c &kc ir_is_const 0 != else 0 end if val.kind@ ka kc 0 &r_ ir_eval 0 != else 0 end if
+        L.b@ a &ka ir_is_const and-if L.b@ c &kc ir_is_const 0 != end and-if val.kind@ ka kc 0 &r_ ir_eval 0 != end if
             L.out@ tx-begin "    mov " tx-append d tx-cstr ", " tx-append r_ tx-int tx-string c-emit_line
             L v d ir_store_dest
             ret
@@ -16263,7 +16264,7 @@ word ir_emit_binary
             L.ldop@ v 3 shl + @ 1 - ld!
             val.a@ ld == if val.b@ else val.a@ end other!
             0 m!
-            val.kind@ 5 == if L.b@ other &m ir_is_const 0 != else 0 end if m ir_imm32 0 != else 0 end if
+            val.kind@ 5 == and-if L.b@ other &m ir_is_const 0 != end and-if m ir_imm32 0 != end if
                 L L.b@ IrBuilder.values.data@ ld IrValue.[] "r15" drop "r11" drop ir_address addr!
                 L.out@ tx-begin "    imul " tx-append d tx-cstr ", qword " tx-append addr tx-cstr ", " tx-append m tx-int tx-string c-emit_line
                 addr c-free
@@ -16281,7 +16282,7 @@ word ir_emit_binary
             L v d ir_store_dest
             ret
         end
-        val.kind@ 6 == if L.b@ c &k ir_is_const L.b@ a 0 ir_is_const not and L a ir_has_loc and else 0 end if
+        val.kind@ 6 == and-if L.b@ c &k ir_is_const L.b@ a 0 ir_is_const not and L a ir_has_loc and end if
             k 255 == if 1 elif k 65535 == if 2 elif k 0xffffffff == if 4 else 0 end t!
             t if
                 L d a t 0 ir_emit_ext
@@ -16323,36 +16324,36 @@ word ir_emit_binary
             m_2 2 == if
                 L.out@ tx-begin "    lea " tx-append d tx-cstr ", [" tx-append r_2 tx-cstr " + " tx-append r_2 tx-cstr " " tx-append sign tx-char " " tx-append mag tx-int "]" tx-append tx-string c-emit_line
             else
-                m_2 4 == if 1 else m_2 8 == end if
+                m_2 4 == or-if m_2 8 == end if
                     L.out@ tx-begin "    lea " tx-append d tx-cstr ", [" tx-append r_2 tx-cstr "*" tx-append m_2 tx-int " " tx-append sign tx-char " " tx-append mag tx-int "]" tx-append tx-string c-emit_line
                 else
                     L.out@ tx-begin "    lea " tx-append d tx-cstr ", [" tx-append r_2 tx-cstr " + " tx-append r_2 tx-cstr "*" tx-append m_2 1 - tx-int " " tx-append sign tx-char " " tx-append mag tx-int "]" tx-append tx-string c-emit_line
                 end
             end
         else
-            val.kind@ 5 == if L.b@ c &k ir_is_const 0 != else 0 end if k 2 == if 1 else k 3 == end if 1 else k 4 == end if 1 else k 5 == end if 1 else k 8 == end if 1 else k 9 == end else 0 end if L.b@ a 0 ir_is_const not else 0 end if
+            val.kind@ 5 == and-if L.b@ c &k ir_is_const 0 != end and-if k 2 == or-if k 3 == end or-if k 4 == end or-if k 5 == end or-if k 8 == end or-if k 9 == end end and-if L.b@ a 0 ir_is_const not end if
                 L a "r15" drop ir_get x_2!
                 k 2 == if
                     L.out@ tx-begin "    lea " tx-append d tx-cstr ", [" tx-append x_2 tx-cstr " + " tx-append x_2 tx-cstr "]" tx-append tx-string c-emit_line
                 else
-                    k 4 == if 1 else k 8 == end if
+                    k 4 == or-if k 8 == end if
                         L.out@ tx-begin "    lea " tx-append d tx-cstr ", [" tx-append x_2 tx-cstr "*" tx-append k tx-int "]" tx-append tx-string c-emit_line
                     else
                         L.out@ tx-begin "    lea " tx-append d tx-cstr ", [" tx-append x_2 tx-cstr " + " tx-append x_2 tx-cstr "*" tx-append k 1 - tx-int "]" tx-append tx-string c-emit_line
                     end
                 end
             else
-                val.kind@ 5 == if L.b@ c &k ir_is_const 0 != else 0 end if k ir_imm32 0 != else 0 end if L.b@ a 0 ir_is_const not else 0 end if L.loc@ a 3 shl + @ 0 >= else 0 end if L.loc@ a 3 shl + @ 100 < else 0 end if "ir_mul_steps" drop ir_pass_off not else 0 end if L d ir_regs L.loc@ a 3 shl + @ 3 shl + @ k ir_emit_mul_steps 0 != else 0 end if
+                val.kind@ 5 == and-if L.b@ c &k ir_is_const 0 != end and-if k ir_imm32 0 != end and-if L.b@ a 0 ir_is_const not end and-if L.loc@ a 3 shl + @ 0 >= end and-if L.loc@ a 3 shl + @ 100 < end and-if "ir_mul_steps" drop ir_pass_off not end and-if L d ir_regs L.loc@ a 3 shl + @ 3 shl + @ k ir_emit_mul_steps 0 != end if
                 else
-                    val.kind@ 5 == if L.b@ c &k ir_is_const 0 != else 0 end if k ir_imm32 0 != else 0 end if
+                    val.kind@ 5 == and-if L.b@ c &k ir_is_const 0 != end and-if k ir_imm32 0 != end if
                         L a "r15" drop ir_src s_2!
                         L.out@ tx-begin "    imul " tx-append d tx-cstr ", " tx-append s_2 tx-cstr ", " tx-append k tx-int tx-string c-emit_line
                         s_2 c-free
                     else
-                        val.kind@ 3 == if L.b@ c &k ir_is_const 0 != else 0 end if k ir_imm32 0 != else 0 end if L a d ir_in_reg not else 0 end if L.b@ a 0 ir_is_const not else 0 end if L.loc@ a 3 shl + @ 100 < else 0 end if
+                        val.kind@ 3 == and-if L.b@ c &k ir_is_const 0 != end and-if k ir_imm32 0 != end and-if L a d ir_in_reg not end and-if L.b@ a 0 ir_is_const not end and-if L.loc@ a 3 shl + @ 100 < end if
                             L.out@ tx-begin "    lea " tx-append d tx-cstr ", [" tx-append ir_regs L.loc@ a 3 shl + @ 3 shl + @ tx-cstr " " tx-append k 0 < if 45 else 43 end tx-char " " tx-append k 0 < if k neg else k end tx-int "]" tx-append tx-string c-emit_line
                         else
-                            val.kind@ 3 == if L.b@ a 0 ir_is_const not else 0 end if L.b@ c 0 ir_is_const not else 0 end if L.loc@ a 3 shl + @ 100 < else 0 end if L.loc@ c 3 shl + @ 100 < else 0 end if L a d ir_in_reg not else 0 end if L c d ir_in_reg not else 0 end if
+                            val.kind@ 3 == and-if L.b@ a 0 ir_is_const not end and-if L.b@ c 0 ir_is_const not end and-if L.loc@ a 3 shl + @ 100 < end and-if L.loc@ c 3 shl + @ 100 < end and-if L a d ir_in_reg not end and-if L c d ir_in_reg not end if
                                 L.out@ tx-begin "    lea " tx-append d tx-cstr ", [" tx-append ir_regs L.loc@ a 3 shl + @ 3 shl + @ tx-cstr " + " tx-append ir_regs L.loc@ c 3 shl + @ 3 shl + @ tx-cstr "]" tx-append tx-string c-emit_line
                             else
                                 L a d ir_in_reg if
@@ -16382,7 +16383,7 @@ word ir_emit_binary
                                             end
                                         end
                                     else
-                                        L val a c d ir_emit_flag_op if 1 else L val c a d ir_emit_flag_op end if L v d ir_store_dest ret end
+                                        L val a c d ir_emit_flag_op or-if L val c a d ir_emit_flag_op end if L v d ir_store_dest ret end
                                         L a "r15" drop ir_src s_7!
                                         L.out@ tx-begin "    mov " tx-append d tx-cstr ", " tx-append s_7 tx-cstr tx-string c-emit_line
                                         s_7 c-free
@@ -16413,25 +16414,25 @@ word ir_flags_hold
         L.out@ FunctionEmitter.text@ text!
         0 line!
         1 back!
-        while back 4 sk + u<= if back text.len@ u<= else 0 end do
+        while back 4 sk + u<= and-if back text.len@ u<= end do
             text.data@ text.len@ back - 3 shl + @ at!
             at "    " drop 4 c-strncmp 0 != if
                 0 cstk fr ! ret
             end
-            at 4 + at!
+            4 at+!
             # (--annotate-asm's notes: no code)
-            at u8@ 59 == if back 1 + back! sk 1 + sk! continue end
+            at u8@ 59 == if 1 back+! 1 sk+! continue end
             at " " drop c-strcspn m!
-            m 3 == if at "mov" drop 3 c-strncmp not if 1 else at "lea" drop 3 c-strncmp not end else 0 end if 1 elif m 5 u>= if at "movzx" drop 5 c-strncmp not else 0 end if 1 elif m 5 u>= if at "movsx" drop 5 c-strncmp not else 0 end move!
+            m 3 == and-if at "mov" drop 3 c-strncmp not or-if at "lea" drop 3 c-strncmp not end end if 1 elif m 5 u>= if at "movzx" drop 5 c-strncmp not else 0 end if 1 elif m 5 u>= if at "movsx" drop 5 c-strncmp not else 0 end move!
             move not if
                 at line!
                 break
             end
             at m + dst!
             while dst u8@ sx8 32 == do
-                dst 1 + dst!
+                1 dst+!
             end
-            dst u8@ sx8 91 != if dst "byte " drop 5 c-strncmp 0 != else 0 end if dst "word " drop 5 c-strncmp 0 != else 0 end if dst "dword " drop 6 c-strncmp 0 != else 0 end if dst "qword " drop 6 c-strncmp 0 != else 0 end if
+            dst u8@ sx8 91 != and-if dst "byte " drop 5 c-strncmp 0 != end and-if dst "word " drop 5 c-strncmp 0 != end and-if dst "dword " drop 6 c-strncmp 0 != end and-if dst "qword " drop 6 c-strncmp 0 != end if
                 dst "," drop c-strcspn dn!
                 dn 16 u>= if
                     0 cstk fr ! ret
@@ -16439,11 +16440,11 @@ word ir_flags_hold
                 fr dst dn c-memcpy drop
                 fr dn + 0 u8!
                 fr ao_reg_family fam!
-                fam not if 1 else fam reg c-strcmp 0 == end if
+                fam not or-if fam reg c-strcmp 0 == end if
                     0 cstk fr ! ret
                 end
             end
-            back 1 + back!
+            1 back+!
         end
         line not if
             0 cstk fr ! ret
@@ -16454,19 +16455,19 @@ word ir_flags_hold
             0 cstk fr ! ret
         end
         0 i!
-        while ir_flags_hold__logic i 3 shl + @ if n not else 0 end do
+        while ir_flags_hold__logic i 3 shl + @ and-if n not end do
             line ir_flags_hold__logic i 3 shl + @ ir_flags_hold__logic i 3 shl + @ c-strlen c-strncmp 0 == if
                 ir_flags_hold__logic i 3 shl + @ c-strlen n!
                 1 all!
             end
-            i 1 + i!
+            1 i+!
         end
         0 i_2!
-        while ir_flags_hold__arith i_2 3 shl + @ if n not else 0 end do
+        while ir_flags_hold__arith i_2 3 shl + @ and-if n not end do
             line ir_flags_hold__arith i_2 3 shl + @ ir_flags_hold__arith i_2 3 shl + @ c-strlen c-strncmp 0 == if
                 ir_flags_hold__arith i_2 3 shl + @ c-strlen n!
             end
-            i_2 1 + i_2!
+            1 i_2+!
         end
         n not if 1 elif all not if cc 1 > else 0 end if
             0 cstk fr ! ret
@@ -16483,9 +16484,9 @@ word ir_flags_hold
         line n r + + u8@ sx8 44 == if
             line n + r + 1 + k!
             while k u8@ sx8 32 == do
-                k 1 + k!
+                1 k+!
             end
-            k "0" drop c-strcmp not if 1 else k "0x0" drop c-strcmp not end if
+            k "0" drop c-strcmp not or-if k "0x0" drop c-strcmp not end if
                 0 cstk fr ! ret
             end
         end
@@ -16504,8 +16505,8 @@ word ir_emit_mem_cmp
                 a c! ir_mirror cc 3 shl + @ cc!
             end
             # (the bytes of less than a cell are compared as unsigned)
-            bytes 8 < cc 2 >= cc 5 <= and and if cc 4 + cc! end
-            L.b@ c &k ir_is_const if k ir_imm32 0 != else 0 end if
+            bytes 8 < cc 2 >= cc 5 <= and and if 4 cc+! end
+            L.b@ c &k ir_is_const and-if k ir_imm32 0 != end if
                 L.out@ tx-begin "    cmp " tx-append bytes ir_size_text tx-cstr " " tx-append mem tx-cstr ", " tx-append k tx-int tx-string c-emit_line
             else
                 L c "r11" drop ir_get c!
@@ -16532,11 +16533,11 @@ word ir_emit_cmp
         end
         L a "r11" drop ir_get x!
         0 k!
-        L.b@ c &k ir_is_const if k 0 == else 0 end if
+        L.b@ c &k ir_is_const and-if k 0 == end if
             L x cc ir_flags_hold if
                 cc ret
             end
-            cc 2 == if 1 else cc 5 == end if L x 1 ir_flags_hold 0 != else 0 end if
+            cc 2 == or-if cc 5 == end and-if L x 1 ir_flags_hold 0 != end if
                 cc 2 == if 10 else 11 end ret
             end
             L.out@ tx-begin "    test " tx-append x tx-cstr ", " tx-append x tx-cstr tx-string c-emit_line
@@ -16556,11 +16557,11 @@ word ir_ctx_sign
         g_ir_ctx_dom @ d!
         g_ir_ctx_blk @ p!
         0 steps!
-        while p 0 >= if d.rpo@ p 3 shl + @ 0 >= else 0 end if steps 64 < else 0 end do
+        while p 0 >= and-if d.rpo@ p 3 shl + @ 0 >= end and-if steps 64 < end do
             d.preds@ p IntVec.[] IntVec.len@ 1 == if
                 d.preds@ p IntVec.[] IntVec.data@ @ q!
                 b.blocks@ q IrBlock.[] t!
-                t.term@ 2 == if t.then_e.target@ p == t.else_e.target@ p == != else 0 end if
+                t.term@ 2 == and-if t.then_e.target@ p == t.else_e.target@ p == != end if
                     b t t.then_e.target@ p == if 0 else 1 end u ir_edge_sign f!
                     pos if f 2 band else f 3 band end if
                         1 ret
@@ -16571,7 +16572,7 @@ word ir_ctx_sign
                 break
             end
             d.idom@ p 3 shl + @ p!
-            steps 1 + steps!
+            1 steps+!
         end
         0 ret
     end
@@ -16581,7 +16582,7 @@ end
 word ir_edge_sign
     0 0 0
     let b:IrBuilder t:IrBlock e u c:IrValue cc sw in 0 let k in
-        t.term@ 2 != if 1 else t.cond@ 0 < end if
+        t.term@ 2 != or-if t.cond@ 0 < end if
             0 ret
         end
         t.cond@ u == if
@@ -16589,13 +16590,13 @@ word ir_edge_sign
         end
         b.values.data@ t.cond@ IrValue.[] c!
         0 k!
-        c.kind@ 16 != if 1 else c.k@ 0 < end if 1 else c.k@ 10 >= end if
+        c.kind@ 16 != or-if c.k@ 0 < end or-if c.k@ 10 >= end if
             0 ret
         end
         c.k@ sx32 cc!
-        c.a@ u == if b c.b@ &k ir_is_const 0 != else 0 end if
+        c.a@ u == and-if b c.b@ &k ir_is_const 0 != end if
         else
-            c.b@ u == if b c.a@ &k ir_is_const 0 != else 0 end if
+            c.b@ u == and-if b c.a@ &k ir_is_const 0 != end if
                 ir_mirror cc 3 shl + @ cc!
             else
                 0 ret
@@ -16647,10 +16648,10 @@ word ir_sign_param
         b.values.data@ v IrValue.[] x!
         0 i!
         while i g_ir_nassumed @ < do
-            g_ir_assumed i 3 shl + @ v == if g_ir_assumed_pos i 3 shl + @ if 1 else pos not end else 0 end if
+            g_ir_assumed i 3 shl + @ v == and-if g_ir_assumed_pos i 3 shl + @ or-if pos not end end if
                 1 ret
             end
-            i 1 + i!
+            1 i+!
         end
         g_ir_nassumed @ 8 >= if
             0 ret
@@ -16666,36 +16667,36 @@ word ir_sign_param
             0 any!
             1 ok!
             0 oi!
-            while oi b.order.len@ u< if ok 0 != else 0 end do
+            while oi b.order.len@ u< and-if ok 0 != end do
                 b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] t!
                 g_ir_ctx_blk b.order.data@ oi 3 shl + @ !
                 0 e!
-                while e 2 < if ok 0 != else 0 end do
-                    t.term@ 3 == if 1 else t.term@ 0 == end if 1 elif e if t.term@ 2 != else 0 end if
-                        e 1 + e! continue
+                while e 2 < and-if ok 0 != end do
+                    t.term@ 3 == or-if t.term@ 0 == end if 1 elif e if t.term@ 2 != else 0 end if
+                        1 e+! continue
                     end
                     e if t.else_e.addr else t.then_e.addr end edge!
-                    edge.target@ blk != if 1 else idx edge.args.len@ u>= end if
-                        e 1 + e! continue
+                    edge.target@ blk != or-if idx edge.args.len@ u>= end if
+                        1 e+! continue
                     end
                     edge.args.data@ idx 3 shl + @ u!
                     b t e u ir_edge_sign f!
                     1 any!
                     strong if
-                        f 2 band if 1 elif f 4 band if b u 0 depth 1 - ir_sign_at 0 != else 0 end if 1 else b u 1 depth 1 - ir_sign_at 0 != end ok!
+                        f 2 band if 1 elif f 4 band if b u 0 depth 1 - ir_sign_at 0 != else 0 end or-if b u 1 depth 1 - ir_sign_at 0 != end ok!
                     else
-                        f 3 band if 1 else b u 0 depth 1 - ir_sign_at 0 != end ok!
+                        f 3 band or-if b u 0 depth 1 - ir_sign_at 0 != end ok!
                     end
-                    e 1 + e!
+                    1 e+!
                 end
-                oi 1 + oi!
+                1 oi+!
             end
             g_ir_nassumed g_ir_nassumed @ 1 - !
             g_ir_ctx_blk ctx !
-            ok if any 0 != else 0 end if
+            ok and-if any 0 != end if
                 1 ret
             end
-            strong 1 - strong!
+            -1 strong+!
         end
         0 ret
     end end
@@ -16713,22 +16714,22 @@ word ir_sign_at
         x.kind@ 0 == if
             pos if x.k@ 0 > else x.k@ 0 >= end 0 != ret
         end
-        depth 0 <= if 1 else g_ir_nn_budget g_ir_nn_budget @ 1 - ! g_ir_nn_budget @ 0 < end if
+        depth 0 <= or-if g_ir_nn_budget g_ir_nn_budget @ 1 - ! g_ir_nn_budget @ 0 < end if
             0 ret
         end
-        g_ir_ctx_dom @ if b v pos ir_ctx_sign 0 != else 0 end if
+        g_ir_ctx_dom @ and-if b v pos ir_ctx_sign 0 != end if
             1 ret
         end
         x.kind@ 2 == if
             b v pos depth ir_sign_param ret
         end
-        x.kind@ 3 == if 1 else x.kind@ 4 == end if
+        x.kind@ 3 == or-if x.kind@ 4 == end if
             x.kind@ 3 == if -1 else 1 end one!
-            b x.b@ &k ir_is_const if k one == else 0 end if
-                pos not if b x.a@ 1 depth 1 - ir_sign_at 0 != else 0 end ret
+            b x.b@ &k ir_is_const and-if k one == end if
+                pos not and-if b x.a@ 1 depth 1 - ir_sign_at 0 != end ret
             end
-            x.kind@ 3 == if b x.a@ &k ir_is_const 0 != else 0 end if k -1 == else 0 end if
-                pos not if b x.b@ 1 depth 1 - ir_sign_at 0 != else 0 end ret
+            x.kind@ 3 == and-if b x.a@ &k ir_is_const 0 != end and-if k -1 == end if
+                pos not and-if b x.b@ 1 depth 1 - ir_sign_at 0 != end ret
             end
             0 ret
         end
@@ -16743,16 +16744,16 @@ word ir_sign_at
             end end end end
             sw!
             sw 0 == if
-                b x.a@ 0 depth 1 - ir_sign_at if b x.b@ 0 depth 1 - ir_sign_at 0 != else 0 end if b x.a@ 1 depth 1 - ir_sign_at if 1 else b x.b@ 1 depth 1 - ir_sign_at 0 != end else 0 end ret
+                b x.a@ 0 depth 1 - ir_sign_at and-if b x.b@ 0 depth 1 - ir_sign_at 0 != end and-if b x.a@ 1 depth 1 - ir_sign_at or-if b x.b@ 1 depth 1 - ir_sign_at 0 != end end ret
             end
             sw 1 == if
-                b x.a@ 1 depth 1 - ir_sign_at if 1 else b x.b@ 1 depth 1 - ir_sign_at 0 != end ret
+                b x.a@ 1 depth 1 - ir_sign_at or-if b x.b@ 1 depth 1 - ir_sign_at 0 != end ret
             end
             sw 2 == if
-                b x.a@ 1 depth 1 - ir_sign_at if b x.b@ 1 depth 1 - ir_sign_at 0 != else 0 end ret
+                b x.a@ 1 depth 1 - ir_sign_at and-if b x.b@ 1 depth 1 - ir_sign_at 0 != end ret
             end
             sw 3 == if
-                b 0 x.args@[] 1 depth 1 - ir_sign_at if b 1 x.args@[] 1 depth 1 - ir_sign_at 0 != else 0 end ret
+                b 0 x.args@[] 1 depth 1 - ir_sign_at and-if b 1 x.args@[] 1 depth 1 - ir_sign_at 0 != end ret
             end
             sw 4 == if
                 0 ret
@@ -16775,22 +16776,22 @@ word ir_sign_at
             x.kind@ 18 == if x.k@ 1 band not else 1 end ret
         end
         sw_2 1 == if
-            b x.a@ 0 depth 1 - ir_sign_at if 1 else b x.b@ 0 depth 1 - ir_sign_at 0 != end ret
+            b x.a@ 0 depth 1 - ir_sign_at or-if b x.b@ 0 depth 1 - ir_sign_at 0 != end ret
         end
         sw_2 2 == if
-            b x.a@ 0 depth 1 - ir_sign_at if b x.b@ 0 depth 1 - ir_sign_at 0 != else 0 end ret
+            b x.a@ 0 depth 1 - ir_sign_at and-if b x.b@ 0 depth 1 - ir_sign_at 0 != end ret
         end
         sw_2 3 == if
-            b 0 x.args@[] 0 depth 1 - ir_sign_at if b 1 x.args@[] 0 depth 1 - ir_sign_at 0 != else 0 end ret
+            b 0 x.args@[] 0 depth 1 - ir_sign_at and-if b 1 x.args@[] 0 depth 1 - ir_sign_at 0 != end ret
         end
         sw_2 4 == if
-            b x.b@ &k ir_is_const if k 63 band 1 >= else 0 end if 1 else b x.a@ 0 depth 1 - ir_sign_at 0 != end ret
+            b x.b@ &k ir_is_const and-if k 63 band 1 >= end or-if b x.a@ 0 depth 1 - ir_sign_at 0 != end ret
         end
         sw_2 5 == if
             b x.a@ 0 depth 1 - ir_sign_at ret
         end
         sw_2 6 == if
-            b x.b@ &k ir_is_const if k 0 > else 0 end if b x.a@ 0 depth 1 - ir_sign_at 0 != else 0 end ret
+            b x.b@ &k ir_is_const and-if k 0 > end and-if b x.a@ 0 depth 1 - ir_sign_at 0 != end ret
         end
         sw_2 7 == if
             0 ret
@@ -16842,11 +16843,11 @@ word ir_emit_div
         L v ir_dest d!
         0 k!
         # by -2^s: x % -2^s is x % 2^s, x / -2^s the negated x / 2^s
-        L.b@ val.b@ &k ir_is_const if k ir_neg_pow2 if k neg k! mod not negk! end k 2 >= else 0 end if k ir_imm32 0 != else 0 end if
-            L.div_shift@ v + u8@ 1 == if 1 else L val.a@ ir_nonneg_here 0 != end pos!
+        L.b@ val.b@ &k ir_is_const and-if k ir_neg_pow2 if k neg k! mod not negk! end k 2 >= end and-if k ir_imm32 0 != end if
+            L.div_shift@ v + u8@ 1 == or-if L val.a@ ir_nonneg_here 0 != end pos!
             L val.a@ "r11" drop ir_src x!
             x "rax" drop c-strcmp not in_rax!
-            in_rax if 1 else x "rdx" drop c-strcmp not end if 1 else L.b@ val.a@ 0 ir_is_const 0 != end if
+            in_rax or-if x "rdx" drop c-strcmp not end or-if L.b@ val.a@ 0 ir_is_const 0 != end if
                 x "r11" drop c-strcmp 0 != if
                     L.out@ tx-begin "    mov r11, " tx-append x tx-cstr tx-string c-emit_line
                 end
@@ -16855,11 +16856,11 @@ word ir_emit_div
             end
             0 s!
             while 1 s shl k < do
-                s 1 + s!
+                1 s+!
             end
             "rax" drop q!
-            k k 1 - band 0 == if mod else 0 end if d "rax" drop c-strcmp 0 != if 1 else x "r11" drop c-strcmp 0 != end else 0 end lea_ok!
-            k k 1 - band 0 == if pos 0 != else 0 end if
+            k k 1 - band 0 == and-if mod end and-if d "rax" drop c-strcmp 0 != or-if x "r11" drop c-strcmp 0 != end end lea_ok!
+            k k 1 - band 0 == and-if pos 0 != end if
                 d x c-strcmp 0 != if
                     L.out@ tx-begin "    mov " tx-append d tx-cstr ", " tx-append x tx-cstr tx-string c-emit_line
                 end
@@ -16873,7 +16874,7 @@ word ir_emit_div
                 # x % 2^s: the bias (2^s - 1 for x < 0) in t, then
                 # (x + bias) & (2^s - 1) - bias
                 d "rax" drop c-strcmp 0 != if "rax" drop else "r11" drop end t!
-                in_rax if t "rax" drop c-strcmp not else 0 end not if
+                in_rax and-if t "rax" drop c-strcmp not end not if
                     L.out@ tx-begin "    mov " tx-append t tx-cstr ", " tx-append x tx-cstr tx-string c-emit_line
                 end
                 s 1 > if
@@ -16891,8 +16892,8 @@ word ir_emit_div
                 0 q!
             else
                 k k 1 - band 0 == if
-                    mod not if d x c-strcmp 0 != else 0 end if d else "rax" drop end t!
-                    in_rax if t "rax" drop c-strcmp not else 0 end not if
+                    mod not and-if d x c-strcmp 0 != end if d else "rax" drop end t!
+                    in_rax and-if t "rax" drop c-strcmp not end not if
                         L.out@ tx-begin "    mov " tx-append t tx-cstr ", " tx-append x tx-cstr tx-string c-emit_line
                     end
                     s 1 > if
@@ -16929,14 +16930,14 @@ word ir_emit_div
                         L.out@ tx-begin "    shr rax, 63" tx-append tx-string c-emit_line
                         L.out@ tx-begin "    add rdx, rax" tx-append tx-string c-emit_line
                     end
-                    mod if "ir_mul_steps" drop ir_pass_off if 1 else L "rax" drop "rdx" drop k ir_emit_mul_steps not end else 0 end if
+                    mod and-if "ir_mul_steps" drop ir_pass_off or-if L "rax" drop "rdx" drop k ir_emit_mul_steps not end end if
                         L.out@ tx-begin "    imul rax, rdx, " tx-append k tx-int tx-string c-emit_line
                     else
                         "rdx" drop q!
                     end
                 end
             end
-            q if mod not else 0 end if
+            q and-if mod not end if
                 d q c-strcmp 0 != if
                     L.out@ tx-begin "    mov " tx-append d tx-cstr ", " tx-append q tx-cstr tx-string c-emit_line
                 end
@@ -16962,7 +16963,7 @@ word ir_emit_div
         end
         0 divisor!
         0 mem!
-        L.b@ val.b@ 0 ir_is_const if 1 else L val.b@ "rax" drop ir_in_reg 0 != end if 1 else L val.b@ "rdx" drop ir_in_reg 0 != end if
+        L.b@ val.b@ 0 ir_is_const or-if L val.b@ "rax" drop ir_in_reg 0 != end or-if L val.b@ "rdx" drop ir_in_reg 0 != end if
             L val.b@ "r11" drop ir_get divisor!
             divisor "r11" drop c-strcmp 0 != if
                 L.out@ tx-begin "    mov r11, " tx-append divisor tx-cstr tx-string c-emit_line
@@ -17007,18 +17008,18 @@ word ir_address
             val.c@ 0 >= if L val.c@ index_scratch ir_get else 0 end index!
             tx-begin "[rsp" tx-append fr.text.addr 160 tx-into n!
             index if
-                n tx-begin " + " tx-append index tx-cstr fr.text.addr n + 160 n - tx-into + n!
+                tx-begin " + " tx-append index tx-cstr fr.text.addr n + 160 n - tx-into n+!
                 val.scale@ 1 != if
-                    n tx-begin " * " tx-append val.scale@ tx-int fr.text.addr n + 160 n - tx-into + n!
+                    tx-begin " * " tx-append val.scale@ tx-int fr.text.addr n + 160 n - tx-into n+!
                 end
             end
             val.disp@ if
-                n tx-begin " " tx-append val.disp@ 0 < if 45 else 43 end tx-char " " tx-append val.disp@ 0 < if val.disp@ neg else val.disp@ end tx-int fr.text.addr n + 160 n - tx-into + n!
+                tx-begin " " tx-append val.disp@ 0 < if 45 else 43 end tx-char " " tx-append val.disp@ 0 < if val.disp@ neg else val.disp@ end tx-int fr.text.addr n + 160 n - tx-into n+!
             end
             tx-begin "]" tx-append fr.text.addr n + 160 n - tx-into drop
             fr.text.addr str_dup cstk fr ! ret
         end
-        val.label@ if val.a@ 0 < else 0 end if val.c@ 0 < else 0 end if
+        val.label@ and-if val.a@ 0 < end and-if val.c@ 0 < end if
             val.disp@ not if
                 tx-begin "[rel " tx-append val.label@ tx-cstr "]" tx-append tx-string cstk fr ! ret
             end
@@ -17027,21 +17028,21 @@ word ir_address
         val.a@ 0 >= if L val.a@ base_scratch ir_get else 0 end base!
         val.c@ 0 >= if L val.c@ index_scratch ir_get else 0 end index_2!
         0 n_2!
-        n_2 tx-begin "[" tx-append n_2 fr.text_2[] 160 n_2 - tx-into + n_2!
+        tx-begin "[" tx-append n_2 fr.text_2[] 160 n_2 - tx-into n_2+!
         base if
-            n_2 tx-begin base tx-cstr n_2 fr.text_2[] 160 n_2 - tx-into + n_2!
+            tx-begin base tx-cstr n_2 fr.text_2[] 160 n_2 - tx-into n_2+!
         end
         index_2 if
-            n_2 tx-begin base if " + " drop else "" drop end tx-cstr index_2 tx-cstr n_2 fr.text_2[] 160 n_2 - tx-into + n_2!
+            tx-begin base if " + " drop else "" drop end tx-cstr index_2 tx-cstr n_2 fr.text_2[] 160 n_2 - tx-into n_2+!
             val.scale@ 1 != if
-                n_2 tx-begin " * " tx-append val.scale@ tx-int n_2 fr.text_2[] 160 n_2 - tx-into + n_2!
+                tx-begin " * " tx-append val.scale@ tx-int n_2 fr.text_2[] 160 n_2 - tx-into n_2+!
             end
         end
         val.disp@ if 1 elif base not if index_2 not else 0 end if
-            base if 1 else index_2 0 != end if
-                n_2 tx-begin " " tx-append val.disp@ 0 < if 45 else 43 end tx-char " " tx-append val.disp@ 0 < if val.disp@ neg else val.disp@ end tx-int n_2 fr.text_2[] 160 n_2 - tx-into + n_2!
+            base or-if index_2 0 != end if
+                tx-begin " " tx-append val.disp@ 0 < if 45 else 43 end tx-char " " tx-append val.disp@ 0 < if val.disp@ neg else val.disp@ end tx-int n_2 fr.text_2[] 160 n_2 - tx-into n_2+!
             else
-                n_2 tx-begin val.disp@ tx-int n_2 fr.text_2[] 160 n_2 - tx-into + n_2!
+                tx-begin val.disp@ tx-int n_2 fr.text_2[] 160 n_2 - tx-into n_2+!
             end
         end
         tx-begin "]" tx-append n_2 fr.text_2[] 160 n_2 - tx-into drop
@@ -17103,11 +17104,11 @@ word ir_asm_results
                             rv.kind@ 37 == rv.disp@ v == and if
                                 n L r ir_has_loc if L.loc@ r 8 * + @ else -1 end fr.dst![]
                                 n -1000 L.b@ rv ir_asm_result_reg - fr.src![]
-                                n 1 + n!
+                                1 n+!
                             end
                         end
                     end
-                    i 1 + i!
+                    1 i+!
                 end
             end
             L n fr.dst.addr fr.src.addr ir_parallel_moves
@@ -17130,16 +17131,16 @@ word ir_emit_insn
         fused if
             cstk fr ! ret
         end
-        L.slot_op@ if L.slot_op@ v 3 shl + @ 0 != else 0 end if
+        L.slot_op@ and-if L.slot_op@ v 3 shl + @ 0 != end if
             L.slot_op@ v 3 shl + @ 1 - x!
             L.out@ tx-begin "    " tx-append ir_emit_insn__names val.kind@ 3 shl + @ tx-cstr " rax, qword [rsp + " tx-append 8 L.saved@ x 3 shl + @ 1 - * tx-int "]" tx-append tx-string c-emit_line
-            val.kind@ 4 == if val.a@ x == else 0 end if
+            val.kind@ 4 == and-if val.a@ x == end if
                 L.out@ tx-begin "    neg rax" tx-append tx-string c-emit_line
             end
             cstk fr ! ret
         end
         val.kind@ ir_has_result result!
-        result if L v ir_has_loc not else 0 end if val.kind@ 14 != else 0 end if val.kind@ 15 != else 0 end if val.kind@ 17 != else 0 end if val.kind@ 18 != else 0 end if val.kind@ 34 != else 0 end if val.kind@ 37 != else 0 end if
+        result and-if L v ir_has_loc not end and-if val.kind@ 14 != end and-if val.kind@ 15 != end and-if val.kind@ 17 != end and-if val.kind@ 18 != end and-if val.kind@ 34 != end and-if val.kind@ 37 != end if
             cstk fr ! ret
         end
         g_ir_fcls @ if L v ir_emit_fp if cstk fr ! ret end end
@@ -17177,7 +17178,7 @@ word ir_emit_insn
         sw 1 == if
             val.kind@ 28 == if "r12" drop else "r13" drop end reg!
             0 k!
-            L.b@ val.a@ &k ir_is_const if k ir_imm32 0 != else 0 end if
+            L.b@ val.a@ &k ir_is_const and-if k ir_imm32 0 != end if
                 L.out@ tx-begin "    mov qword [" tx-append reg tx-cstr " + " tx-append 8 val.k@ * tx-int "], " tx-append k tx-int tx-string c-emit_line
             else
                 L val.a@ "r11" drop ir_get x_2!
@@ -17215,14 +17216,14 @@ word ir_emit_insn
                     L.out@ tx-begin "    sub r12, " tx-append -8 val.k@ * tx-int tx-string c-emit_line
                 end
             end
-            L.wrap@ if v L.tail_call@ != else 0 end if val ir_clobbers 129 band 0 != else 0 end wrap!
-            wrap if L.wrap@ 1 band 0 != else 0 end if
+            L.wrap@ and-if v L.tail_call@ != end and-if val ir_clobbers 129 band 0 != end wrap!
+            wrap and-if L.wrap@ 1 band 0 != end if
                 L.out@ tx-begin "    push rbx" tx-append tx-string c-emit_line
             end
-            wrap if L.wrap@ 128 band 0 != else 0 end if
+            wrap and-if L.wrap@ 128 band 0 != end if
                 L.out@ tx-begin "    push r14" tx-append tx-string c-emit_line
             end
-            val.asm_def@ if val.label@ not else 0 end if
+            val.asm_def@ and-if val.label@ not end if
                 L.b@ IrBuilder.ctx@ L.out@ val.asm_def@ 0 c-emit_asm_inline_from
             else
                 val.ext@ if
@@ -17241,10 +17242,10 @@ word ir_emit_insn
                     end
                 end
             end
-            wrap if L.wrap@ 128 band 0 != else 0 end if
+            wrap and-if L.wrap@ 128 band 0 != end if
                 L.out@ tx-begin "    pop r14" tx-append tx-string c-emit_line
             end
-            wrap if L.wrap@ 1 band 0 != else 0 end if
+            wrap and-if L.wrap@ 1 band 0 != end if
                 L.out@ tx-begin "    pop rbx" tx-append tx-string c-emit_line
             end
             cstk fr ! ret
@@ -17266,7 +17267,7 @@ word ir_emit_insn
             while i val.nargs@ < do
                 fr.dst.addr i 3 shl + val ir_xmm_mask i ir_arg_place !
                 i i val.args@[] fr.src![]
-                i 1 + i!
+                1 i+!
             end
             L val.nargs@ fr.dst.addr fr.src.addr ir_parallel_moves
             v L.tail_call@ == if
@@ -17280,13 +17281,13 @@ word ir_emit_insn
             0 i_2!
             while i_2 blk.insns.len@ u< do
                 L.b@ IrBuilder.values.data@ blk.insns.data@ i_2 3 shl + @ IrValue.[] r!
-                r.kind@ 37 == if r.disp@ v == else 0 end if n 4 < else 0 end if
+                r.kind@ 37 == and-if r.disp@ v == end and-if n 4 < end if
                     blk.insns.data@ i_2 3 shl + @ ri!
-                    n L ri ir_has_loc if L.res_in_place@ ri 3 shl + @ not else 0 end if L.loc@ ri 3 shl + @ else -1 end fr.rdst![]
+                    n L ri ir_has_loc and-if L.res_in_place@ ri 3 shl + @ not end if L.loc@ ri 3 shl + @ else -1 end fr.rdst![]
                     n -1000 val ir_xmm_mask r.k@ ir_res_place - fr.rsrc![]
-                    n 1 + n!
+                    1 n+!
                 end
-                i_2 1 + i_2!
+                1 i_2+!
             end
             L n fr.rdst.addr fr.rsrc.addr ir_parallel_moves
             cstk fr ! ret
@@ -17299,7 +17300,7 @@ word ir_emit_insn
             L v ir_dest d_2!
             0 val.args@[] t!
             1 val.args@[] f!
-            L t d_2 ir_in_reg if L f d_2 ir_in_reg not else 0 end if
+            L t d_2 ir_in_reg and-if L f d_2 ir_in_reg not end if
                 L.b@ f 0 ir_is_const if L f "r15" drop ir_get else 0 end fx!
                 fx if fx str_dup else L f "r15" drop ir_src end fs!
                 L.out@ tx-begin "    cmov" tx-append ir_cc ir_invert cc 3 shl + @ 3 shl + @ tx-cstr " " tx-append d_2 tx-cstr ", " tx-append fs tx-cstr tx-string c-emit_line
@@ -17325,24 +17326,24 @@ word ir_emit_insn
                 while i_3 val.nargs@ < do
                     i_3 i_3 ra.arg_reg@[] fr.dst_2![]
                     i_3 i_3 val.args@[] fr.src_2![]
-                    i_3 1 + i_3!
+                    1 i_3+!
                 end
                 L val.nargs@ fr.dst_2.addr fr.src_2.addr ir_parallel_moves
                 # (a double's upper half: 0, as a load leaves it)
                 0 i_3!
-                while ra.fp@ 0x400 band if i_3 val.nargs@ < else 0 end do
+                while ra.fp@ 0x400 band and-if i_3 val.nargs@ < end do
                     i_3 ra.arg_reg@[] dup 10 >= if 3 shl ir_regs + @ L "movq" drop rot dup ir_emit_2 else drop end
-                    i_3 1 + i_3!
+                    1 i_3+!
                 end
                 ra.code@ q!
-                while q if q u8@ sx8 0 != else 0 end do
+                while q and-if q u8@ sx8 0 != end do
                     q 10 c-strchr eol!
                     eol if eol q - else q c-strlen end n_2!
                     L.out@ tx-begin "    " tx-append q n_2 sx32 tx-append tx-string c-emit_line
                     eol if eol 1 + else q n_2 + end q!
                 end
                 val.k@ 2 == if L v val ir_asm_results cstk fr ! ret end
-                ra.out_reg@ 0 >= if L v ir_has_loc 0 != else 0 end if
+                ra.out_reg@ 0 >= and-if L v ir_has_loc 0 != end if
                     L.loc@ v 3 shl + @ d_3!
                     d_3 ra.out_reg@ != if L d_3 ra.out_reg@ ir_emit_place_move end
                 end
@@ -17352,7 +17353,7 @@ word ir_emit_insn
             while i_4 val.nargs@ < do
                 i_4 ir_emit_insn__argreg i_4 3 shl + @ fr.dst_3![]
                 i_4 i_4 val.args@[] fr.src_3![]
-                i_4 1 + i_4!
+                1 i_4+!
             end
             L val.nargs@ fr.dst_3.addr fr.src_3.addr ir_parallel_moves
             L.out@ tx-begin "    mov rax, " tx-append val.k@ tx-int tx-string c-emit_line
@@ -17380,7 +17381,7 @@ word ir_emit_insn
             end
             L.b@ val.b@ 0 ir_is_const not if
                 # (shifted in its own register, when that is not the count's)
-                d_5 "rcx" drop c-strcmp 0 == d_5 "r11" drop c-strcmp 0 == or if 1 else L val.b@ d_5 ir_in_reg end if "r15" drop else d_5 end x!
+                d_5 "rcx" drop c-strcmp 0 == d_5 "r11" drop c-strcmp 0 == or or-if L val.b@ d_5 ir_in_reg end if "r15" drop else d_5 end x!
                 L val.a@ x ir_in_reg not if
                     L val.a@ x ir_src x_4!
                     x_4 x c-strcmp 0 != if
@@ -17406,7 +17407,7 @@ word ir_emit_insn
                 cstk fr ! ret
             end
             L.b@ IrBuilder.values.data@ val.b@ IrValue.[] IrValue.k@ 63 band sx32 sh!
-            val.kind@ 9 == if sh 1 >= else 0 end if sh 3 <= else 0 end if L val.a@ d_5 ir_in_reg not else 0 end if L.b@ val.a@ 0 ir_is_const not else 0 end if L.loc@ val.a@ 3 shl + @ 100 < else 0 end if
+            val.kind@ 9 == and-if sh 1 >= end and-if sh 3 <= end and-if L val.a@ d_5 ir_in_reg not end and-if L.b@ val.a@ 0 ir_is_const not end and-if L.loc@ val.a@ 3 shl + @ 100 < end if
                 ir_regs L.loc@ val.a@ 3 shl + @ 3 shl + @ x_5!
                 sh 1 == if
                     L.out@ tx-begin "    lea " tx-append d_5 tx-cstr ", [" tx-append x_5 tx-cstr " + " tx-append x_5 tx-cstr "]" tx-append tx-string c-emit_line
@@ -17447,7 +17448,7 @@ word ir_emit_insn
             L v ir_dest d_7!
             val.a@ ka!
             val.b@ kb!
-            L kb d_7 ir_in_reg if L ka d_7 ir_in_reg not else 0 end if
+            L kb d_7 ir_in_reg and-if L ka d_7 ir_in_reg not end if
                 val.b@ ka!
                 val.a@ kb!
             end
@@ -17523,11 +17524,11 @@ word ir_emit_insn
             0 k_2!
             L.rmw@ v 3 shl + @ 0 > if
                 L.b@ IrBuilder.values.data@ L.rmw@ v 3 shl + @ 1 - IrValue.[] w!
-                w.a@ 0 >= if L.rmw@ w.a@ 3 shl + @ -1 == else 0 end if w.b@ else w.a@ end other!
+                w.a@ 0 >= and-if L.rmw@ w.a@ 3 shl + @ -1 == end if w.b@ else w.a@ end other!
                 ir_emit_insn__ops_2 w.kind@ 3 == if 0 elif w.kind@ 4 == if 1 elif w.kind@ 6 == if 2 elif w.kind@ 7 == if 3 else 4 end 3 shl + @ op!
                 val ir_mem_size byte!
                 L val "r15" drop "r11" drop ir_address addr_2!
-                L.b@ other &k_2 ir_is_const if byte 8 != if 1 else k_2 ir_imm32 0 != end else 0 end if
+                L.b@ other &k_2 ir_is_const and-if byte 8 != or-if k_2 ir_imm32 0 != end end if
                     L.out@ tx-begin "    " tx-append op tx-cstr " " tx-append byte ir_size_text tx-cstr " " tx-append addr_2 tx-cstr ", " tx-append k_2 byte ir_imm_part tx-int tx-string c-emit_line
                 else
                     L other "r11" drop ir_get byte ir_reg_part x_7!
@@ -17537,11 +17538,11 @@ word ir_emit_insn
                 addr_2 c-free
                 cstk fr ! ret
             end
-            L.b@ val.b@ &k_2 ir_is_const if val.kind@ 20 == if 1 else k_2 ir_imm32 0 != end else 0 end imm!
-            L.b@ val.b@ 0 ir_is_const not if L.loc@ val.b@ 3 shl + @ 100 < else 0 end value_in_reg!
+            L.b@ val.b@ &k_2 ir_is_const and-if val.kind@ 20 == or-if k_2 ir_imm32 0 != end end imm!
+            L.b@ val.b@ 0 ir_is_const not and-if L.loc@ val.b@ 3 shl + @ 100 < end value_in_reg!
             val.c@ 0 < if 1 elif L.b@ val.c@ 0 ir_is_const not if L.loc@ val.c@ 3 shl + @ 100 < else 0 end index_in_reg!
             0 addr_3!
-            imm not if value_in_reg not else 0 end if index_in_reg not else 0 end if
+            imm not and-if value_in_reg not end and-if index_in_reg not end if
                 L val "r15" drop "r11" drop ir_address full!
                 L.out@ tx-begin "    lea r15, " tx-append full tx-cstr tx-string c-emit_line
                 full c-free
@@ -17598,7 +17599,7 @@ word ir_parallel_moves
             values i 3 shl + @ a!
             done i 3 shl + 1 !
             dst_locs i 3 shl + @ -1 == if
-                i 1 + i! continue
+                1 i+! continue
             end
             dst i 3 shl + dst_locs i 3 shl + @ !
             a -1000 <= if
@@ -17611,15 +17612,15 @@ word ir_parallel_moves
                     L a ir_has_loc if
                         src i 3 shl + L.loc@ a 3 shl + @ !
                     else
-                        i 1 + i! continue
+                        1 i+! continue
                     end
                 end
             end
-            is_imm i 3 shl + @ not if src i 3 shl + @ dst i 3 shl + @ == else 0 end if
-                i 1 + i! continue
+            is_imm i 3 shl + @ not and-if src i 3 shl + @ dst i 3 shl + @ == end if
+                1 i+! continue
             end
             done i 3 shl + 0 !
-            i 1 + i!
+            1 i+!
         end
         begin
             0 progress!
@@ -17627,19 +17628,19 @@ word ir_parallel_moves
             0 i_2!
             while i_2 n < do
                 done i_2 3 shl + @ if
-                    i_2 1 + i_2! continue
+                    1 i_2+! continue
                 end
                 1 left!
                 0 blocked!
                 0 j!
-                while j n < if blocked not else 0 end do
-                    j i_2 != if done j 3 shl + @ not else 0 end if is_imm j 3 shl + @ not else 0 end if src j 3 shl + @ dst i_2 3 shl + @ == else 0 end if
+                while j n < and-if blocked not end do
+                    j i_2 != and-if done j 3 shl + @ not end and-if is_imm j 3 shl + @ not end and-if src j 3 shl + @ dst i_2 3 shl + @ == end if
                         1 blocked!
                     end
-                    j 1 + j!
+                    1 j+!
                 end
                 blocked if
-                    i_2 1 + i_2! continue
+                    1 i_2+! continue
                 end
                 dst i_2 3 shl + @ ir_loc_text to!
                 is_imm i_2 3 shl + @ if
@@ -17651,12 +17652,12 @@ word ir_parallel_moves
                         to 4 ir_reg_part from!
                         L.out@ tx-begin "    xor " tx-append from tx-cstr ", " tx-append from tx-cstr tx-string c-emit_line
                         from c-free
-                    else dst i_2 3 shl + @ 100 < if 1 else imm i_2 3 shl + @ ir_imm32 0 != end if
+                    elif dst i_2 3 shl + @ 100 < or-if imm i_2 3 shl + @ ir_imm32 0 != end if
                         L.out@ tx-begin "    mov " tx-append dst i_2 3 shl + @ 100 >= if "qword " drop else "" drop end tx-cstr to tx-cstr ", " tx-append imm i_2 3 shl + @ tx-int tx-string c-emit_line
                     else
                         L.out@ tx-begin "    mov r15, " tx-append imm i_2 3 shl + @ tx-int tx-string c-emit_line
                         L.out@ tx-begin "    mov " tx-append to tx-cstr ", r15" tx-append tx-string c-emit_line
-                    end end
+                    end
                 else
                     src i_2 3 shl + @ ir_loc_text from!
                     values i_2 3 shl + @ ir_simd? if
@@ -17672,7 +17673,7 @@ word ir_parallel_moves
                 to c-free
                 done i_2 3 shl + 1 !
                 1 progress!
-                i_2 1 + i_2!
+                1 i_2+!
             end
             left not if
                 break
@@ -17680,18 +17681,18 @@ word ir_parallel_moves
             progress not if
                 0 i_3!
                 while i_3 n < do
-                    done i_3 3 shl + @ if 1 else is_imm i_3 3 shl + @ 0 != end if
-                        i_3 1 + i_3! continue
+                    done i_3 3 shl + @ or-if is_imm i_3 3 shl + @ 0 != end if
+                        1 i_3+! continue
                     end
                     src i_3 3 shl + @ old!
-                    old ir_xmm? if 1 else values i_3 3 shl + @ ir_simd? end if -51 else -50 end from_2!
+                    old ir_xmm? or-if values i_3 3 shl + @ ir_simd? end if -51 else -50 end from_2!
                     L from_2 old values i_3 3 shl + @ ir_simd_move
                     0 j_2!
                     while j_2 n < do
-                        done j_2 3 shl + @ not if is_imm j_2 3 shl + @ not else 0 end if src j_2 3 shl + @ old == else 0 end if
+                        done j_2 3 shl + @ not and-if is_imm j_2 3 shl + @ not end and-if src j_2 3 shl + @ old == end if
                             src j_2 3 shl + from_2 !
                         end
-                        j_2 1 + j_2!
+                        1 j_2+!
                     end
                     break
                 end
@@ -17709,8 +17710,8 @@ end
 word ir_emit_moves
     0 0 0 0 0 0
     let L:IrLower edge:IrEdge head t:IrBlock n dst i i_2 in
-        L.frame_head@ 0 >= if L.is_head@ edge.target@ 3 shl + @ 0 != else 0 end head!
-        head if L.frame_at_head@ not else 0 end if
+        L.frame_head@ 0 >= and-if L.is_head@ edge.target@ 3 shl + @ 0 != end head!
+        head and-if L.frame_at_head@ not end if
             L ir_emit_frame_start
         end
         L.b@ IrBuilder.blocks@ edge.target@ IrBlock.[] t!
@@ -17719,14 +17720,14 @@ word ir_emit_moves
         0 i!
         while i n < do
             dst i 3 shl + L t.params.data@ i 3 shl + @ ir_has_loc if L.loc@ t.params.data@ i 3 shl + @ 3 shl + @ else -1 end !
-            i 1 + i!
+            1 i+!
         end
         0 i_2!
-        while head if L.frame_at_head@ 0 != else 0 end if i_2 n < else 0 end do
+        while head and-if L.frame_at_head@ 0 != end and-if i_2 n < end do
             L.frame_defer@ i_2 3 shl + @ if
                 dst i_2 3 shl + -1 !
             end
-            i_2 1 + i_2!
+            1 i_2+!
         end
         L n dst edge.args.data@ ir_parallel_moves
         dst c-free
@@ -17737,8 +17738,8 @@ end
 word ir_edge_moves
     0 0 0 0 0
     let L:IrLower edge:IrEdge head t:IrBlock i p a in
-        L.frame_head@ 0 >= if L.is_head@ edge.target@ 3 shl + @ 0 != else 0 end head!
-        head if L.frame_at_head@ not else 0 end if
+        L.frame_head@ 0 >= and-if L.is_head@ edge.target@ 3 shl + @ 0 != end head!
+        head and-if L.frame_at_head@ not end if
             1 ret
         end
         L.b@ IrBuilder.blocks@ edge.target@ IrBlock.[] t!
@@ -17747,15 +17748,15 @@ word ir_edge_moves
             t.params.data@ i 3 shl + @ p!
             edge.args.data@ i 3 shl + @ a!
             L p ir_has_loc not if 1 elif head if L.frame_defer@ i 3 shl + @ 0 != else 0 end if
-                i 1 + i! continue
+                1 i+! continue
             end
             L.b@ a 0 ir_is_const if
                 1 ret
             end
-            L a ir_has_loc if L.loc@ a 3 shl + @ L.loc@ p 3 shl + @ != else 0 end if
+            L a ir_has_loc and-if L.loc@ a 3 shl + @ L.loc@ p 3 shl + @ != end if
                 1 ret
             end
-            i 1 + i!
+            1 i+!
         end
         0 ret
     end
@@ -17786,7 +17787,7 @@ end
 #ir_emit_frame_end [* | L:IrLower] -> [*]
 word ir_emit_frame_end
     let L:IrLower in
-        L.frame_head@ 0 >= if L.in_frame@ L.cur_blk@ 3 shl + @ not else 0 end if
+        L.frame_head@ 0 >= and-if L.in_frame@ L.cur_blk@ 3 shl + @ not end if
             ret
         end
         L.nslots@ if
@@ -17822,9 +17823,9 @@ word ir_emit_ret_vals
         blk.ret_vals.len@ sx32 n!
         L.regmode@ if
             0 i!
-            while i n < if i 4 < else 0 end do
+            while i n < and-if i 4 < end do
                 fr.dst.addr i 3 shl + g_ir_reg_xmm @ i ir_res_place !
-                i 1 + i!
+                1 i+!
             end
             L n fr.dst.addr vals ir_parallel_moves
             blk.ret_adj@ if
@@ -17838,21 +17839,21 @@ word ir_emit_ret_vals
             vals i_2 3 shl + @ v!
             base 1 - i_2 - cell_!
             L.b@ IrBuilder.values.data@ v IrValue.[] val!
-            blk.ret_mem@ not if val.kind@ 1 == else 0 end if val.k@ cell_ == else 0 end if
-                i_2 1 + i_2! continue
+            blk.ret_mem@ not and-if val.kind@ 1 == end and-if val.k@ cell_ == end if
+                1 i_2+! continue
             end
             0 k!
-            L.b@ v &k ir_is_const if k ir_imm32 0 != else 0 end if
+            L.b@ v &k ir_is_const and-if k ir_imm32 0 != end if
                 L.out@ tx-begin "    mov qword [r12 + " tx-append 8 cell_ * tx-int "], " tx-append k tx-int tx-string c-emit_line
-                i_2 1 + i_2! continue
+                1 i_2+! continue
             end
             v ir_float? if
                 L.out@ tx-begin "    movsd [r12 + " tx-append 8 cell_ * tx-int "], " tx-append L v "xmm14" drop ir_fp_get tx-cstr tx-string c-emit_line
-                i_2 1 + i_2! continue
+                1 i_2+! continue
             end
             L v "r11" drop ir_get x!
             L.out@ tx-begin "    mov [r12 + " tx-append 8 cell_ * tx-int "], " tx-append x tx-cstr tx-string c-emit_line
-            i_2 1 + i_2!
+            1 i_2+!
         end
         base n - 0 > if
             L.out@ tx-begin "    add r12, " tx-append 8 base n - * tx-int tx-string c-emit_line
@@ -17880,7 +17881,7 @@ word ir_edge_returns
     0
     let L:IrLower edge:IrEdge t:IrBlock in
         L.b@ IrBuilder.blocks@ edge.target@ IrBlock.[] t!
-        t.term@ 3 == if t.insns.len@ not else 0 end if t.ret_vals.len@ 64 u<= else 0 end ret
+        t.term@ 3 == and-if t.insns.len@ not end and-if t.ret_vals.len@ 64 u<= end ret
     end
 end
 
@@ -17898,11 +17899,11 @@ word ir_emit_edge_ret
         while i t.ret_vals.len@ u< do
             t.ret_vals.data@ i 3 shl + @ x!
             L.b@ IrBuilder.values.data@ x IrValue.[] xv!
-            xv.kind@ 2 == if xv.block@ edge.target@ == else 0 end if
+            xv.kind@ 2 == and-if xv.block@ edge.target@ == end if
                 edge.args.data@ xv.k@ 3 shl + @ x!
             end
             fr.vals.addr i 3 shl + x !
-            i 1 + i!
+            1 i+!
         end
         L t fr.vals.addr ir_emit_ret_vals
         cstk fr !
@@ -17917,17 +17918,17 @@ word ir_edge_stub
         label_ c-strlen ln!
         0 i!
         while i L.stubs.len@ u< do
-            L.stubs.data@ i 3 shl + @ label_ ln c-strncmp not if L.stubs.data@ i 3 shl + @ ln + ":" drop c-strcmp not else 0 end if
+            L.stubs.data@ i 3 shl + @ label_ ln c-strncmp not and-if L.stubs.data@ i 3 shl + @ ln + ":" drop c-strcmp not end if
                 label_ ret
             end
-            i 1 + i!
+            1 i+!
         end
         0 i_2!
         while i_2 L.placed.len@ u< do
             L.placed.data@ i_2 3 shl + @ label_ c-strcmp not if
                 label_ ret
             end
-            i_2 1 + i_2!
+            1 i_2+!
         end
         L.out@ FunctionEmitter.text@ text!
         L.stubs.addr tx-begin label_ tx-cstr ":" tx-append tx-string vec-push
@@ -17947,7 +17948,7 @@ word ir_edge_stub
         before i_3!
         while i_3 text.len@ u< do
             L.stubs.addr text.data@ i_3 3 shl + @ vec-push
-            i_3 1 + i_3!
+            1 i_3+!
         end
         before 1 - text.len!
         label_line c-free
@@ -17964,7 +17965,7 @@ word ir_place_stub
             ret
         end
         text.data@ text.len@ 1 - 3 shl + @ last!
-        last "    ret" drop 7 c-strncmp 0 != if last "    jmp " drop 8 c-strncmp 0 != else 0 end if
+        last "    ret" drop 7 c-strncmp 0 != and-if last "    jmp " drop 8 c-strncmp 0 != end if
             ret
         end
         L bi ir_block_label target!
@@ -17973,16 +17974,16 @@ word ir_place_stub
         0 st!
         while st L.stubs.len@ u< do
             st 1 + e!
-            while e L.stubs.len@ u< if L.stubs.data@ e 3 shl + @ u8@ sx8 32 == else 0 end do
-                e 1 + e!
+            while e L.stubs.len@ u< and-if L.stubs.data@ e 3 shl + @ u8@ sx8 32 == end do
+                1 e+!
             end
-            e st - 2 u>= if L.stubs.data@ e 1 - 3 shl + @ jmp_ c-strcmp not else 0 end if
+            e st - 2 u>= and-if L.stubs.data@ e 1 - 3 shl + @ jmp_ c-strcmp not end if
                 L.stubs.data@ st 3 shl + @ lab!
                 L.placed.addr tx-begin lab lab c-strlen sx32 1 - tx-append tx-string vec-push
                 st i!
                 while i e 1 - u< do
                     text L.stubs.data@ i 3 shl + @ vec-push
-                    i 1 + i!
+                    1 i+!
                 end
                 L.stubs.data@ e 1 - 3 shl + @ c-free
                 L.stubs.data@ st 3 shl + L.stubs.data@ e 3 shl + L.stubs.len@ e - 8 * c-memmove drop
@@ -18000,7 +18001,7 @@ word ir_block_fused
     0 0 
     let L:IrLower blk:IrBlock b:IrBuilder cv:IrValue in 0 let k in
         L.b@ b!
-        blk.term@ 2 != if 1 else blk.insns.len@ not end if 1 else blk.insns.data@ blk.insns.len@ 1 - 3 shl + @ blk.cond@ != end if 1 else L.uses@ blk.cond@ 3 shl + @ 1 != end if
+        blk.term@ 2 != or-if blk.insns.len@ not end or-if blk.insns.data@ blk.insns.len@ 1 - 3 shl + @ blk.cond@ != end or-if L.uses@ blk.cond@ 3 shl + @ 1 != end if
             0 ret
         end
         b.values.data@ blk.cond@ IrValue.[] cv!
@@ -18011,7 +18012,7 @@ word ir_block_fused
         cv.kind@ 39 == if
             cv.k@ 11 >= ret
         end
-        cv.kind@ 6 == if b cv.a@ &k ir_is_const b cv.b@ &k ir_is_const != else 0 end if k ir_imm32 0 != else 0 end ret
+        cv.kind@ 6 == and-if b cv.a@ &k ir_is_const b cv.b@ &k ir_is_const != end and-if k ir_imm32 0 != end ret
     end end
 end
 
@@ -18021,7 +18022,7 @@ word ir_rotate_ok
     let L:IrLower bi h b:IrBuilder hb:IrBlock th:IrEdge el:IrEdge body:IrEdge n i x:IrValue in
         L.b@ b!
         b.blocks@ h IrBlock.[] hb!
-        hb.term@ 2 != if 1 else h bi == end if 1 else L.bstart@ h 3 shl + @ L.bstart@ bi 3 shl + @ > end if 1 elif L.frame_head@ 0 >= if L.is_head@ h 3 shl + @ 0 != else 0 end if 1 else h b.order.data@ @ == end if 1 else "ir_rotate" drop ir_pass_off 0 != end if 1 else g_ir_ronly @ h 3 shl + @ 2 == end if
+        hb.term@ 2 != or-if h bi == end or-if L.bstart@ h 3 shl + @ L.bstart@ bi 3 shl + @ > end if 1 elif L.frame_head@ 0 >= if L.is_head@ h 3 shl + @ 0 != else 0 end or-if h b.order.data@ @ == end or-if "ir_rotate" drop ir_pass_off 0 != end or-if g_ir_ronly @ h 3 shl + @ 2 == end if
             0 ret
         end
         hb.then_e.addr th!
@@ -18030,20 +18031,20 @@ word ir_rotate_ok
             0 ret
         end
         th.target@ L.next@ h 3 shl + @ == if th else el end body!
-        L body ir_edge_returns if 1 else L body ir_edge_moves 0 != end if
+        L body ir_edge_returns or-if L body ir_edge_moves 0 != end if
             0 ret
         end
         0 n!
         0 i!
         while i hb.insns.len@ u< do
             b.values.data@ hb.insns.data@ i 3 shl + @ IrValue.[] x!
-            x.kind@ 30 == if 1 else x.kind@ 36 == end if 1 else x.kind@ 34 == end if
+            x.kind@ 30 == or-if x.kind@ 36 == end or-if x.kind@ 34 == end if
                 0 ret
             end
-            x.kind@ 0 != if n 1 + n! n 4 > else 0 end if
+            x.kind@ 0 != and-if 1 n+! n 4 > end if
                 0 ret
             end
-            i 1 + i!
+            1 i+!
         end
         1 ret
     end
@@ -18079,7 +18080,7 @@ word ir_switches?
             "ir_jump_tables" drop ir_pass_off if 0 ret end
             L b.blocks@ bi IrBlock.[] -1 ir_jt_test not if 2drop drop 0 ret end
             let k reg els in
-                while n 1 + n! n g_ir_jt_min @ < do
+                while 1 n+! n g_ir_jt_min @ < do
                     b.blocks@ bi IrBlock.[] els not ir_edge_of IrEdge.target@ bi!
                     L b.blocks@ bi IrBlock.[] reg ir_jt_next? not if 2drop 0 ret end
                     els! drop
@@ -18116,9 +18117,9 @@ word ir_latch_ok
                     b.values.data@ hb.insns.data@ i 8 * + @ IrValue.[] IrValue.kind@
                     let k in
                         k 30 == k 36 == or k 34 == or if 0 ret end
-                        k if n 1 + n! n 2 > if 0 ret end end
+                        k if 1 n+! n 2 > if 0 ret end end
                     end
-                    i 1 + i!
+                    1 i+!
                 end
             end
         end
@@ -18143,19 +18144,19 @@ word ir_emit_again
         0 i!
         while i hb.params.len@ u< do
             L hb.params.data@ i 3 shl + @ ir_save
-            i 1 + i!
+            1 i+!
         end
         0 i_2!
         while i_2 hb.insns.len@ u< do
             hb.insns.data@ i_2 3 shl + @ v!
-            v L.fused_load@ == if 1 else L.rmw@ v 3 shl + @ -1 == end if 1 else L.lea@ v 3 shl + @ -1 == end if 1 else L.ldop@ v 3 shl + @ -1 == end if
-                i_2 1 + i_2! continue
+            v L.fused_load@ == or-if L.rmw@ v 3 shl + @ -1 == end or-if L.lea@ v 3 shl + @ -1 == end or-if L.ldop@ v 3 shl + @ -1 == end if
+                1 i_2+! continue
             end
-            L v fused if v hb.cond@ == else 0 end ir_emit_insn
-            fused if v hb.cond@ == else 0 end not if
+            L v fused and-if v hb.cond@ == end ir_emit_insn
+            fused and-if v hb.cond@ == end not if
                 L v ir_save
             end
-            i_2 1 + i_2!
+            1 i_2+!
         end
         hb.then_e.addr th!
         hb.else_e.addr el!
@@ -18190,7 +18191,7 @@ word ir_emit_flags
     0 0 0 0 0 0 0 0 0 0 0 0
     let L:IrLower blk:IrBlock fused_cmp cc c:IrValue ld mem other c_2:IrValue kb x_2 ld_2:IrValue mem_2 r bytes in 0 0 0 let k k_2 k_3 in
         0 cc!
-        fused_cmp if L.fused_load@ 0 >= else 0 end if
+        fused_cmp and-if L.fused_load@ 0 >= end if
             L.b@ IrBuilder.values.data@ blk.cond@ IrValue.[] c!
             L.fused_load@ ld!
             c.kind@ 6 == if
@@ -18228,7 +18229,7 @@ word ir_emit_flags
                 end
             else
                 0 k_3!
-                L.fused_load@ 0 >= if L.fused_load@ blk.cond@ == else 0 end if
+                L.fused_load@ 0 >= and-if L.fused_load@ blk.cond@ == end if
                     L.b@ IrBuilder.values.data@ blk.cond@ IrValue.[] ld_2!
                     L ld_2 "r15" drop "r11" drop ir_address mem_2!
                     L.out@ tx-begin "    cmp " tx-append ld_2 ir_mem_size ir_size_text tx-cstr " " tx-append mem_2 tx-cstr ", 0" tx-append tx-string c-emit_line
@@ -18266,7 +18267,7 @@ word ir_defers_from?
             L.frame_defer@ i 3 shl + @ if
                 edge.args.data@ i 3 shl + @
                 let a in
-                    L.b@ a 0 ir_is_const not if L a ir_has_loc not if 1 else L.loc@ a 3 shl + @ loc == end if 1 ret end end
+                    L.b@ a 0 ir_is_const not if L a ir_has_loc not or-if L.loc@ a 3 shl + @ loc == end if 1 ret end end
                 end
             end
         end
@@ -18280,8 +18281,8 @@ end
 word ir_moves_early_ok
     0 0 0 0 0 0 0 0 0
     let L:IrLower edge:IrEdge other:IrEdge head t:IrBlock at i p a v r:IntVec k in
-        L.frame_head@ 0 >= if L.is_head@ edge.target@ 3 shl + @ 0 != else 0 end head!
-        head if L.frame_at_head@ not else 0 end if
+        L.frame_head@ 0 >= and-if L.is_head@ edge.target@ 3 shl + @ 0 != end head!
+        head and-if L.frame_at_head@ not end if
             0 ret
         end
         L.b@ IrBuilder.blocks@ edge.target@ IrBlock.[] t!
@@ -18291,30 +18292,29 @@ word ir_moves_early_ok
             t.params.data@ i 3 shl + @ p!
             edge.args.data@ i 3 shl + @ a!
             L p ir_has_loc not if 1 elif head if L.frame_defer@ i 3 shl + @ 0 != else 0 end if
-                i 1 + i! continue
+                1 i+! continue
             end
-            L.b@ a 0 ir_is_const not if L a ir_has_loc not if 1 else L.loc@ a 3 shl + @ L.loc@ p 3 shl + @ == end else 0 end if
-                i 1 + i! continue
+            L.b@ a 0 ir_is_const not and-if L a ir_has_loc not or-if L.loc@ a 3 shl + @ L.loc@ p 3 shl + @ == end end if
+                1 i+! continue
             end
             L other L.loc@ p 3 shl + @ ir_defers_from? if 0 ret end
             0 v!
             while v L.nvals@ < do
                 # (one in the place, or saved in it)
-                L v ir_has_loc not if 1
-                else L.loc@ v 3 shl + @ L.loc@ p 3 shl + @ != L.saved@ v 3 shl + @ 99 + L.loc@ p 3 shl + @ != and end if
-                    v 1 + v! continue
+                L v ir_has_loc not or-if L.loc@ v 3 shl + @ L.loc@ p 3 shl + @ != L.saved@ v 3 shl + @ 99 + L.loc@ p 3 shl + @ != and end if
+                    1 v+! continue
                 end
                 L.ranges@ v IntVec.[] r!
                 0 k!
                 while k r.len@ u< do
-                    r.data@ k 3 shl + @ at <= if r.data@ k 1 + 3 shl + @ at >= else 0 end if
+                    r.data@ k 3 shl + @ at <= and-if r.data@ k 1 + 3 shl + @ at >= end if
                         0 ret
                     end
-                    k 2 + k!
+                    2 k+!
                 end
-                v 1 + v!
+                1 v+!
             end
-            i 1 + i!
+            1 i+!
         end
         1 ret
     end
@@ -18336,7 +18336,7 @@ word ir_emit_term
                 ret
             end
             L blk.then_e.addr ir_emit_moves
-            blk.then_e.target@ next != if L bi blk.then_e.target@ ir_rotate_ok if 1 else L bi blk.then_e.target@ ir_latch_ok end else 0 end if
+            blk.then_e.target@ next != and-if L bi blk.then_e.target@ ir_rotate_ok or-if L bi blk.then_e.target@ ir_latch_ok end end if
                 L blk.then_e.target@ next ir_emit_again
                 ret
             end
@@ -18353,12 +18353,12 @@ word ir_emit_term
         blk.else_e.addr el!
         L th ir_edge_returns th_ret!
         L el ir_edge_returns el_ret!
-        th_ret if 1 else L th ir_edge_moves 0 != end th_moves!
-        el_ret if 1 else L el ir_edge_moves 0 != end el_moves!
+        th_ret or-if L th ir_edge_moves 0 != end th_moves!
+        el_ret or-if L el ir_edge_moves 0 != end el_moves!
         L th.target@ ir_block_label th_label!
         L el.target@ ir_block_label el_label!
-        el_moves not if el.target@ next != else 0 end if L.bstart@ el.target@ 3 shl + @ L.bstart@ bi 3 shl + @ <= else 0 end el_back!
-        el.target@ next == if th_moves 0 != else 0 end if th_ret not else 0 end if el_moves not else 0 end if th.target@ next != else 0 end if L.bstart@ th.target@ 3 shl + @ L.bstart@ bi 3 shl + @ <= else 0 end if L th el ir_moves_early_ok 0 != else 0 end if
+        el_moves not and-if el.target@ next != end and-if L.bstart@ el.target@ 3 shl + @ L.bstart@ bi 3 shl + @ <= end el_back!
+        el.target@ next == and-if th_moves 0 != end and-if th_ret not end and-if el_moves not end and-if th.target@ next != end and-if L.bstart@ th.target@ 3 shl + @ L.bstart@ bi 3 shl + @ <= end and-if L th el ir_moves_early_ok 0 != end if
             g_ir_keep_flags 1 !
             L th ir_emit_moves
             g_ir_keep_flags 0 !
@@ -18466,7 +18466,7 @@ word ir_jt_next?
             v blk.cond@ != if 1 else L blk ir_block_fused not end if
                 L.rmw@ v 3 shl + @ -1 == L.lea@ v 3 shl + @ -1 == or L.ldop@ v 3 shl + @ -1 == or not if 0 0 0 ret end
             end
-            i 1 + i!
+            1 i+!
         end
         L blk reg ir_jt_test
         let key r hit ok in key hit ok end
@@ -18478,7 +18478,7 @@ end
 # stub making its moves (or its return) first.
 word ir_jt_target
     let L edge:IrEdge from which in
-        L edge ir_edge_returns if 1 else L edge ir_edge_moves 0 != end if
+        L edge ir_edge_returns or-if L edge ir_edge_moves 0 != end if
             L edge from which ir_edge_stub
         else
             L edge.target@ ir_block_label
@@ -18512,7 +18512,7 @@ word ir_emit_switch
             end
             keys n IrJumpKey.[]
             let jk:IrJumpKey in kk jk.key! cur jk.blk! kh jk.els! end
-            n 1 + n!
+            1 n+!
             b.blocks@ cur IrBlock.[] kh not ir_edge_of IrEdge.target@
             let nx in
                 L b.blocks@ nx IrBlock.[] reg ir_jt_next?
@@ -18529,7 +18529,7 @@ word ir_emit_switch
                 dup lo < if dup lo! end
                 dup hi > if dup hi! end
                 drop
-                i 1 + i!
+                1 i+!
             end
         end
         hi lo - 1 +
@@ -18542,7 +18542,7 @@ word ir_emit_switch
             let slots in
                 0
                 let i in
-                    while i span < do slots i 8 * + 0 ! i 1 + i! end
+                    while i span < do slots i 8 * + 0 ! 1 i+! end
                     0 i!
                     while i n < do
                         keys i IrJumpKey.[] IrJumpKey.key@ lo - 8 * slots +
@@ -18552,7 +18552,7 @@ word ir_emit_switch
                                 L b.blocks@ t IrBlock.[] h ir_edge_of t h ir_jt_target !
                             end
                         else drop end
-                        i 1 + i!
+                        1 i+!
                     end
                 end
                 keys n 1 - IrJumpKey.[] IrJumpKey.els@ not
@@ -18588,11 +18588,11 @@ word ir_emit_switch
                                         j k > if ", " tx-append end
                                         slots j 8 * + @ dup 0 == if drop ms end tx-cstr
                                         " - " tx-append tl tx-cstr
-                                        j 1 + j!
+                                        1 j+!
                                     end
                                 end
                                 tx-string L.out@ swap c-emit_line
-                                k 8 + k!
+                                8 k+!
                             end
                         end
                         tl c-free
@@ -18610,14 +18610,14 @@ word ir_emit_switch
                             keys i IrJumpKey.[] IrJumpKey.blk@ 3 shl g_ir_ronly @ +
                             dup @ 2 >= if drop break end
                             1 !
-                            i 1 + i!
+                            1 i+!
                         end
                     end
                     ms c-free
                 end
                 0
                 let i in
-                    while i span < do slots i 8 * + @ dup if c-free else drop end i 1 + i! end
+                    while i span < do slots i 8 * + @ dup if c-free else drop end 1 i+! end
                 end
                 slots c-free
             end
@@ -18632,13 +18632,13 @@ word ir_tail_call
     0 0 0 0 0 0 0 0
     let L:IrLower blk:IrBlock b:IrBuilder i nres v:IrValue c call_:IrValue r rv:IrValue in
         L.b@ b!
-        blk.term@ 3 == if blk.insns.len@ 0 != else 0 end if b.values.data@ blk.insns.data@ blk.insns.len@ 1 - 3 shl + @ IrValue.[] IrValue.jump@ 0 != else 0 end if
+        blk.term@ 3 == and-if blk.insns.len@ 0 != end and-if b.values.data@ blk.insns.data@ blk.insns.len@ 1 - 3 shl + @ IrValue.[] IrValue.jump@ 0 != end if
             blk.insns.data@ blk.insns.len@ 1 - 3 shl + @ ret
         end
-        emit_tail_calls @ not if 1 else blk.term@ 3 != end if 1 else blk.insns.len@ not end if 1 else blk.ret_mem@ 2 == end if
+        emit_tail_calls @ not or-if blk.term@ 3 != end or-if blk.insns.len@ not end or-if blk.ret_mem@ 2 == end if
             -1 ret
         end
-        b.mem_locals@ if b.nframe_locals@ 0 != else 0 end if
+        b.mem_locals@ and-if b.nframe_locals@ 0 != end if
             -1 ret
         end
         blk.insns.len@ i!
@@ -18646,32 +18646,32 @@ word ir_tail_call
         while i 0 u> do
             b.values.data@ blk.insns.data@ i 1 - 3 shl + @ IrValue.[] v!
             v.kind@ 37 == if
-                nres 1 + nres!
+                1 nres+!
             else
-                v.kind@ 0 == if v.a@ 0 < else 0 end not if
+                v.kind@ 0 == and-if v.a@ 0 < end not if
                     break
                 end
             end
-            i 1 - i!
+            -1 i+!
         end
         i not if
             -1 ret
         end
         blk.insns.data@ i 1 - 3 shl + @ c!
         b.values.data@ c IrValue.[] call_!
-        call_.kind@ 30 == if call_.asm_def@ not call_.label@ 0 != or else 0 end if call_.ext@ not else 0 end if call_.disp@ not else 0 end if L.regmode@ not else 0 end if nres not else 0 end if blk.ret_vals.len@ not else 0 end if blk.ret_base@ 0 == else 0 end if blk.ret_mem@ 0 != else 0 end if
+        call_.kind@ 30 == and-if call_.asm_def@ not call_.label@ 0 != or end and-if call_.ext@ not end and-if call_.disp@ not end and-if L.regmode@ not end and-if nres not end and-if blk.ret_vals.len@ not end and-if blk.ret_base@ 0 == end and-if blk.ret_mem@ 0 != end if
             c ret
         end
-        call_.kind@ 36 == if L.regmode@ 0 != else 0 end if blk.ret_adj@ not else 0 end if nres call_.k@ == else 0 end if blk.ret_vals.len@ sx32 call_.k@ == else 0 end if
+        call_.kind@ 36 == and-if L.regmode@ 0 != end and-if blk.ret_adj@ not end and-if nres call_.k@ == end and-if blk.ret_vals.len@ sx32 call_.k@ == end if
             # (its results where this word leaves its own)
             call_ ir_xmm_mask 8 shr g_ir_reg_xmm @ 8 shr != if -1 ret end
             0 r!
             while r blk.ret_vals.len@ u< do
                 b.values.data@ blk.ret_vals.data@ r 3 shl + @ IrValue.[] rv!
-                rv.kind@ 37 != if 1 else rv.disp@ c != end if 1 else rv.k@ r != end if
+                rv.kind@ 37 != or-if rv.disp@ c != end or-if rv.k@ r != end if
                     -1 ret
                 end
-                r 1 + r!
+                1 r+!
             end
             c ret
         end
@@ -18683,7 +18683,7 @@ end
 word ir_value_reads
     0
     let x:IrValue u i in
-        x.a@ u == if 1 else x.b@ u == end if 1 else x.c@ u == end if
+        x.a@ u == or-if x.b@ u == end or-if x.c@ u == end if
             1 ret
         end
         0 i!
@@ -18691,7 +18691,7 @@ word ir_value_reads
             i x.args@[] u == if
                 1 ret
             end
-            i 1 + i!
+            1 i+!
         end
         0 ret
     end
@@ -18711,16 +18711,16 @@ word ir_read_before_reload
             blk.insns.data@ j 3 shl + @ L.tail_call@ == if
                 1 ret
             end
-            x.kind@ 30 == if x ir_clobbers ir_all_regs == else 0 end if
+            x.kind@ 30 == and-if x ir_clobbers ir_all_regs == end if
                 0 ret
             end
-            x.kind@ 36 == if 129 1 L.loc@ u 3 shl + @ shl band not else 0 end if
+            x.kind@ 36 == and-if 129 1 L.loc@ u 3 shl + @ shl band not end if
                 0 ret
             end
-            x.kind@ 30 == if 1 else x.kind@ 34 == end if x ir_clobbers 1 L.loc@ u 3 shl + @ shl band 0 != else 0 end if
+            x.kind@ 30 == or-if x.kind@ 34 == end and-if x ir_clobbers 1 L.loc@ u 3 shl + @ shl band 0 != end if
                 0 ret
             end
-            j 1 + j!
+            1 j+!
         end
         1 ret
     end
@@ -18733,10 +18733,10 @@ word ir_dies_at
         L.ranges@ v IntVec.[] r!
         0 k!
         while k r.len@ u< do
-            r.data@ k 3 shl + @ pos <= if r.data@ k 1 + 3 shl + @ pos >= else 0 end if
+            r.data@ k 3 shl + @ pos <= and-if r.data@ k 1 + 3 shl + @ pos >= end if
                 r.data@ k 1 + 3 shl + @ pos == ret
             end
-            k 2 + k!
+            2 k+!
         end
         0 ret
     end
@@ -18755,8 +18755,8 @@ word ir_find_slot_ops
             while i blk.insns.len@ u< do
                 blk.insns.data@ i 3 shl + @ c!
                 b.values.data@ c IrValue.[] cv!
-                cv.kind@ 36 != if 1 else cv ir_xmm_mask 256 band 0 != end if
-                    i 1 + i! continue
+                cv.kind@ 36 != or-if cv ir_xmm_mask 256 band 0 != end if
+                    1 i+! continue
                 end
                 -1 y!
                 0 clash!
@@ -18765,53 +18765,53 @@ word ir_find_slot_ops
                     blk.insns.data@ j 3 shl + @ r!
                     b.values.data@ r IrValue.[] rv!
                     rv.kind@ 0 == if
-                        j 1 + j! continue
+                        1 j+! continue
                     end
-                    rv.kind@ 37 != if 1 else rv.disp@ c != end if
+                    rv.kind@ 37 != or-if rv.disp@ c != end if
                         break
                     end
                     rv.k@ 0 == if
                         r y!
                     else
-                        L r ir_has_loc if L.loc@ r 3 shl + @ rax == else 0 end if
+                        L r ir_has_loc and-if L.loc@ r 3 shl + @ rax == end if
                             1 clash!
                         end
                     end
-                    j 1 + j!
+                    1 j+!
                 end
-                y 0 < if 1 else clash 0 != end if 1 else j blk.insns.len@ u>= end if 1 else L.uses@ y 3 shl + @ 1 != end if
-                    i 1 + i! continue
+                y 0 < or-if clash 0 != end or-if j blk.insns.len@ u>= end or-if L.uses@ y 3 shl + @ 1 != end if
+                    1 i+! continue
                 end
                 blk.insns.data@ j 3 shl + @ w!
                 b.values.data@ w IrValue.[] wv!
-                wv.kind@ 3 != if wv.kind@ 4 != else 0 end if wv.kind@ 6 != else 0 end if wv.kind@ 7 != else 0 end if wv.kind@ 8 != else 0 end if wv.kind@ 5 != else 0 end if
-                    i 1 + i! continue
+                wv.kind@ 3 != and-if wv.kind@ 4 != end and-if wv.kind@ 6 != end and-if wv.kind@ 7 != end and-if wv.kind@ 8 != end and-if wv.kind@ 5 != end if
+                    1 i+! continue
                 end
-                wv.a@ y != if wv.b@ y != else 0 end if 1 else wv.a@ wv.b@ == end if
-                    i 1 + i! continue
+                wv.a@ y != and-if wv.b@ y != end or-if wv.a@ wv.b@ == end if
+                    1 i+! continue
                 end
                 wv.a@ y == if wv.b@ else wv.a@ end x!
-                x 0 < if 1 else b x 0 ir_is_const 0 != end if 1 else L.saved@ x 3 shl + @ not end if 1 else L x ir_has_loc not end if 1 else L.loc@ x 3 shl + @ 100 >= end if
-                    i 1 + i! continue
+                x 0 < or-if b x 0 ir_is_const 0 != end or-if L.saved@ x 3 shl + @ not end or-if L x ir_has_loc not end or-if L.loc@ x 3 shl + @ 100 >= end if
+                    1 i+! continue
                 end
                 cv ir_clobbers 1 L.loc@ x 3 shl + @ shl band not if
-                    i 1 + i! continue
+                    1 i+! continue
                 end
-                L w ir_has_loc not if 1 else L.loc@ w 3 shl + @ rax != end if 1 else L.rmw@ w 3 shl + @ 0 != end if 1 else L.lea@ w 3 shl + @ 0 != end if 1 else L.ldop@ w 3 shl + @ 0 != end if
-                    i 1 + i! continue
+                L w ir_has_loc not or-if L.loc@ w 3 shl + @ rax != end or-if L.rmw@ w 3 shl + @ 0 != end or-if L.lea@ w 3 shl + @ 0 != end or-if L.ldop@ w 3 shl + @ 0 != end if
+                    1 i+! continue
                 end
-                blk.term@ 2 == if blk.cond@ w == else 0 end if
-                    i 1 + i! continue
+                blk.term@ 2 == and-if blk.cond@ w == end if
+                    1 i+! continue
                 end
                 L x L.start@ w 3 shl + @ ir_dies_at not if
-                    i 1 + i! continue
+                    1 i+! continue
                 end
                 L.slot_op@ w 3 shl + x 1 + !
                 L.no_reload@ c 3 shl + x 1 + !
                 L.res_in_place@ y 3 shl + 1 !
-                i 1 + i!
+                1 i+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
     end
 end
@@ -18819,7 +18819,7 @@ end
 #ir_save [*, L:IrLower | v:int] -> [*]
 word ir_save
     let L:IrLower v in
-        L.saved@ v 3 shl + @ if L.late@ v 3 shl + @ not else 0 end if L v ir_has_loc 0 != else 0 end if L.loc@ v 3 shl + @ 100 < else 0 end if
+        L.saved@ v 3 shl + @ and-if L.late@ v 3 shl + @ not end and-if L v ir_has_loc 0 != end and-if L.loc@ v 3 shl + @ 100 < end if
             L L.saved@ v 3 shl + @ 99 + L.loc@ v 3 shl + @ v ir_simd_move
         end
     end
@@ -18837,53 +18837,53 @@ word ir_find_rmw
             while i blk.insns.len@ u< do
                 blk.insns.data@ i 3 shl + @ st!
                 b.values.data@ st IrValue.[] s!
-                s.kind@ 19 != if s.kind@ 20 != else 0 end if
-                    i 1 + i! continue
+                s.kind@ 19 != and-if s.kind@ 20 != end if
+                    1 i+! continue
                 end
                 s.b@ w!
-                w 0 < if 1 else L.uses@ w 3 shl + @ 1 != end if
-                    i 1 + i! continue
+                w 0 < or-if L.uses@ w 3 shl + @ 1 != end if
+                    1 i+! continue
                 end
                 b.values.data@ w IrValue.[] wv!
-                wv.kind@ 3 != if wv.kind@ 4 != else 0 end if wv.kind@ 6 != else 0 end if wv.kind@ 7 != else 0 end if wv.kind@ 8 != else 0 end if
-                    i 1 + i! continue
+                wv.kind@ 3 != and-if wv.kind@ 4 != end and-if wv.kind@ 6 != end and-if wv.kind@ 7 != end and-if wv.kind@ 8 != end if
+                    1 i+! continue
                 end
                 wv.a@ wv.b@ == if
-                    i 1 + i! continue
+                    1 i+! continue
                 end
                 -1 ld!
                 0 side!
-                while side 2 < if ld 0 < else 0 end do
+                while side 2 < and-if ld 0 < end do
                     side if wv.b@ else wv.a@ end x!
-                    x 0 < if 1 elif side if wv.kind@ 4 == else 0 end if 1 else L.uses@ x 3 shl + @ 1 != end if
-                        side 1 + side! continue
+                    x 0 < if 1 elif side if wv.kind@ 4 == else 0 end or-if L.uses@ x 3 shl + @ 1 != end if
+                        1 side+! continue
                     end
                     b.values.data@ x IrValue.[] xv!
-                    xv.kind@ s.kind@ 19 == if 17 else 18 end != if 1 else xv.block@ s.block@ != end if 1 else xv.k@ 6 band s.k@ != end if
-                        side 1 + side! continue
+                    xv.kind@ s.kind@ 19 == if 17 else 18 end != or-if xv.block@ s.block@ != end or-if xv.k@ 6 band s.k@ != end if
+                        1 side+! continue
                     end
-                    xv.a@ s.a@ != if 1 else xv.c@ s.c@ != end if 1 else xv.disp@ s.disp@ != end if 1 elif s.c@ 0 >= if xv.scale@ s.scale@ != else 0 end if
-                        side 1 + side! continue
+                    xv.a@ s.a@ != or-if xv.c@ s.c@ != end or-if xv.disp@ s.disp@ != end if 1 elif s.c@ 0 >= if xv.scale@ s.scale@ != else 0 end if
+                        1 side+! continue
                     end
                     xv.label@ 0 == s.label@ 0 == != if 1 elif s.label@ if xv.label@ s.label@ c-strcmp 0 != else 0 end if
-                        side 1 + side! continue
+                        1 side+! continue
                     end
                     x ld!
-                    side 1 + side!
+                    1 side+!
                 end
                 ld 0 < if
-                    i 1 + i! continue
+                    1 i+! continue
                 end
-                s.a@ 0 >= if L s.a@ ir_has_loc not if 1 else L.loc@ s.a@ 3 shl + @ 100 >= end else 0 end if
-                    i 1 + i! continue
+                s.a@ 0 >= and-if L s.a@ ir_has_loc not or-if L.loc@ s.a@ 3 shl + @ 100 >= end end if
+                    1 i+! continue
                 end
-                s.c@ 0 >= if L s.c@ ir_has_loc not if 1 else L.loc@ s.c@ 3 shl + @ 100 >= end else 0 end if
-                    i 1 + i! continue
+                s.c@ 0 >= and-if L s.c@ ir_has_loc not or-if L.loc@ s.c@ 3 shl + @ 100 >= end end if
+                    1 i+! continue
                 end
                 i j!
                 0 clear!
                 while j 0 u> do
-                    blk.insns.data@ j 1 - j! j 3 shl + @ u!
+                    blk.insns.data@ -1 j+! j 3 shl + @ u!
                     u ld == if
                         1 clear!
                         break
@@ -18895,24 +18895,24 @@ word ir_find_rmw
                 # (the other operand is read at the store then: nothing between
                 # its operation and the store takes its register)
                 wv.a@ ld == if wv.b@ else wv.a@ end x!
-                clear if L x ir_has_loc else 0 end if
+                clear and-if L x ir_has_loc end if
                     i j!
-                    while j 0 u> if clear else 0 end do
-                        blk.insns.data@ j 1 - j! j 3 shl + @ u!
+                    while j 0 u> and-if clear end do
+                        blk.insns.data@ -1 j+! j 3 shl + @ u!
                         u w == if break end
-                        L u ir_has_loc if L.loc@ u 3 shl + @ dup L.loc@ x 3 shl + @ == swap 100 < L.saved@ u 3 shl + @ 99 + L.loc@ x 3 shl + @ == band or else 0 end if 0 clear! end
+                        L u ir_has_loc and-if L.loc@ u 3 shl + @ dup L.loc@ x 3 shl + @ == swap 100 < L.saved@ u 3 shl + @ 99 + L.loc@ x 3 shl + @ == band or end if 0 clear! end
                         L.loc@ x 3 shl + @ 10 < if b.values.data@ u IrValue.[] ir_clobbers 1 L.loc@ x 3 shl + @ shl band if 0 clear! end end
                     end
                 end
                 clear not if
-                    i 1 + i! continue
+                    1 i+! continue
                 end
                 L.rmw@ ld 3 shl + -1 !
                 L.rmw@ w 3 shl + -1 !
                 L.rmw@ st 3 shl + w 1 + !
-                i 1 + i!
+                1 i+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
     end
 end
@@ -18932,14 +18932,14 @@ word ir_find_rol
         b.values.data@ l IrValue.[] IrValue.kind@ 9 != if l r l! r! end
         b.values.data@ l IrValue.[] IrValue.kind@ 9 != b.values.data@ r IrValue.[] IrValue.kind@ 10 != or if ret end
         b.values.data@ l IrValue.[] IrValue.a@ left!
-        left 0 < if 1 else left b.values.data@ r IrValue.[] IrValue.a@ != end if ret end
+        left 0 < or-if left b.values.data@ r IrValue.[] IrValue.a@ != end if ret end
         b left 0 ir_is_const L left ir_has_loc not or if ret end
         b b.values.data@ l IrValue.[] IrValue.b@ &k ir_is_const not if ret end
         b b.values.data@ r IrValue.[] IrValue.b@ &n ir_is_const not if ret end
         k 1 < k 63 > or k n + 64 != or if ret end
         0
         while dup 2 < do
-            at 1 - at!
+            -1 at+!
             at 0 < if drop ret end
             blk.insns.data@ at 3 shl + @ u!
             u l == u r == or if 1 +
@@ -18967,26 +18967,26 @@ word ir_find_ext
             1 i!
             while i blk.insns.len@ u< do
                 blk.insns.data@ i 3 shl + @ v!
-                i 1 + i!
+                1 i+!
                 b.values.data@ v IrValue.[] a!
                 a.kind@ 7 == a.kind@ 8 == or if L v i 1 - blk ir_find_rol continue end
                 a.kind@ 10 != a.kind@ 11 != and if continue end
                 a.a@ m!
                 b a.b@ &k ir_is_const not if continue end
                 k 32 != k 48 != and k 56 != and if continue end
-                m 0 < if 1 else L.uses@ m 3 shl + @ 1 != end if continue end
+                m 0 < or-if L.uses@ m 3 shl + @ 1 != end if continue end
                 b.values.data@ m IrValue.[] mv!
                 mv.kind@ 9 != if continue end
                 b mv.b@ &n ir_is_const if n k != else 1 end if continue end
-                mv.a@ 0 < if 1 else b mv.a@ 0 ir_is_const L mv.a@ ir_has_loc not or end if continue end
+                mv.a@ 0 < or-if b mv.a@ 0 ir_is_const L mv.a@ ir_has_loc not or end if continue end
                 # (only constants between)
                 i 2 - j!
-                while j 0 > if b.values.data@ blk.insns.data@ j 3 shl + @ IrValue.[] IrValue.kind@ 0 == else 0 end do j 1 - j! end
+                while j 0 > and-if b.values.data@ blk.insns.data@ j 3 shl + @ IrValue.[] IrValue.kind@ 0 == end do -1 j+! end
                 blk.insns.data@ j 3 shl + @ m != if continue end
                 L.lea@ m 3 shl + -1 !
                 L.lea@ v 3 shl + m 1 + !
             end
-            oi 1 + oi!
+            1 oi+!
         end
     end end
 end
@@ -19005,34 +19005,34 @@ word ir_find_lea
                 b.values.data@ v IrValue.[] a!
                 0 k!
                 0 m!
-                a.kind@ 3 != if 1 else a.a@ 0 < end if 1 else a.b@ 0 < end if
-                    i 1 + i! continue
+                a.kind@ 3 != or-if a.a@ 0 < end or-if a.b@ 0 < end if
+                    1 i+! continue
                 end
                 b a.b@ &k ir_is_const if a.a@ elif b a.a@ &k ir_is_const if a.b@ else -1 end mul!
-                mul 0 < if 1 else k ir_imm32 not end if 1 else L.uses@ mul 3 shl + @ 1 != end if
-                    i 1 + i! continue
+                mul 0 < or-if k ir_imm32 not end or-if L.uses@ mul 3 shl + @ 1 != end if
+                    1 i+! continue
                 end
                 b.values.data@ mul IrValue.[] mv!
-                mv.kind@ 5 != if mv.kind@ 9 != else 0 end if 1 else mv.a@ 0 < end if 1 else mv.b@ 0 < end if
-                    i 1 + i! continue
+                mv.kind@ 5 != and-if mv.kind@ 9 != end or-if mv.a@ 0 < end or-if mv.b@ 0 < end if
+                    1 i+! continue
                 end
                 0 x!
                 mv.kind@ 9 == if
-                    b mv.b@ &m ir_is_const if m 1 >= else 0 end if m 3 <= else 0 end if mv.a@ else -1 end x!
+                    b mv.b@ &m ir_is_const and-if m 1 >= end and-if m 3 <= end if mv.a@ else -1 end x!
                     x 0 >= if 1 m shl else 0 end m!
                 else
                     b mv.b@ &m ir_is_const if mv.a@ elif b mv.a@ &m ir_is_const if mv.b@ else -1 end x!
                 end
-                x 0 < if 1 else m 2 != if m 3 != else 0 end if m 4 != else 0 end if m 5 != else 0 end if m 8 != else 0 end if m 9 != else 0 end end if 1 else b x 0 ir_is_const 0 != end if
-                    i 1 + i! continue
+                x 0 < or-if m 2 != and-if m 3 != end and-if m 4 != end and-if m 5 != end and-if m 8 != end and-if m 9 != end end or-if b x 0 ir_is_const 0 != end if
+                    1 i+! continue
                 end
-                L x ir_has_loc not if 1 else L.loc@ x 3 shl + @ 100 >= end if
-                    i 1 + i! continue
+                L x ir_has_loc not or-if L.loc@ x 3 shl + @ 100 >= end if
+                    1 i+! continue
                 end
                 i j!
                 0 next!
                 while j 0 u> do
-                    blk.insns.data@ j 1 - j! j 3 shl + @ u!
+                    blk.insns.data@ -1 j+! j 3 shl + @ u!
                     u mul == if
                         1 next!
                         break
@@ -19042,13 +19042,13 @@ word ir_find_lea
                     end
                 end
                 next not if
-                    i 1 + i! continue
+                    1 i+! continue
                 end
                 L.lea@ mul 3 shl + -1 !
                 L.lea@ v 3 shl + mul 1 + !
-                i 1 + i!
+                1 i+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
     end end
 end
@@ -19070,7 +19070,7 @@ word ir_cmp_ldop
                     c.kind@ 16 != c.a@ c.b@ == or if ret end
                     begin
                         i 0 == if ret end
-                        i 1 - i!
+                        -1 i+!
                         vals blk.insns.data@ i 8 * + @ IrValue.[] IrValue.kind@ 0 != if break end
                     again
                     blk.insns.data@ i 8 * + @
@@ -19120,46 +19120,46 @@ word ir_find_ldop
                 blk.insns.data@ i 3 shl + @ v!
                 b.values.data@ v IrValue.[] op!
                 op.kind@ 16 == if "ir_cmp_loads" drop ir_pass_off not if L blk i ir_cmp_ldop end end
-                op.kind@ 3 != if op.kind@ 4 != else 0 end if op.kind@ 6 != else 0 end if op.kind@ 7 != else 0 end if op.kind@ 8 != else 0 end if op.kind@ 5 != else 0 end if
-                    i 1 + i! continue
+                op.kind@ 3 != and-if op.kind@ 4 != end and-if op.kind@ 6 != end and-if op.kind@ 7 != end and-if op.kind@ 8 != end and-if op.kind@ 5 != end if
+                    1 i+! continue
                 end
-                op.a@ 0 < if 1 else op.b@ 0 < end if 1 else L.lea@ v 3 shl + @ 0 != end if 1 else L.rmw@ v 3 shl + @ 0 != end if 1 else L v ir_has_loc not end if 1 else L.loc@ v 3 shl + @ 100 >= end if
-                    i 1 + i! continue
+                op.a@ 0 < or-if op.b@ 0 < end or-if L.lea@ v 3 shl + @ 0 != end or-if L.rmw@ v 3 shl + @ 0 != end or-if L v ir_has_loc not end or-if L.loc@ v 3 shl + @ 100 >= end if
+                    1 i+! continue
                 end
                 i j!
                 -1 prev!
                 while j 0 u> do
-                    blk.insns.data@ j 1 - j! j 3 shl + @ u!
+                    blk.insns.data@ -1 j+! j 3 shl + @ u!
                     b.values.data@ u IrValue.[] IrValue.kind@ 0 != if
                         u prev!
                         break
                     end
                 end
-                prev 0 < if 1 elif prev op.b@ != if prev op.a@ != if 1 else op.kind@ 4 == end else 0 end if 1 else op.a@ op.b@ == end if
-                    i 1 + i! continue
+                prev 0 < if 1 elif prev op.b@ != if prev op.a@ != or-if op.kind@ 4 == end else 0 end or-if op.a@ op.b@ == end if
+                    1 i+! continue
                 end
                 b.values.data@ prev IrValue.[] ld!
-                ld.kind@ 17 != if 1 else L.uses@ prev 3 shl + @ 1 != end if 1 else L.rmw@ prev 3 shl + @ 0 != end if 1 else L.lea@ prev 3 shl + @ 0 != end if
-                    i 1 + i! continue
+                ld.kind@ 17 != or-if L.uses@ prev 3 shl + @ 1 != end or-if L.rmw@ prev 3 shl + @ 0 != end or-if L.lea@ prev 3 shl + @ 0 != end if
+                    1 i+! continue
                 end
-                ld.a@ 0 >= if L ld.a@ ir_has_loc not if 1 else L.loc@ ld.a@ 3 shl + @ 100 >= end else 0 end if 1 elif ld.c@ 0 >= if L ld.c@ ir_has_loc not if 1 else L.loc@ ld.c@ 3 shl + @ 100 >= end else 0 end if
-                    i 1 + i! continue
+                ld.a@ 0 >= and-if L ld.a@ ir_has_loc not or-if L.loc@ ld.a@ 3 shl + @ 100 >= end end if 1 elif ld.c@ 0 >= if L ld.c@ ir_has_loc not or-if L.loc@ ld.c@ 3 shl + @ 100 >= end else 0 end if
+                    1 i+! continue
                 end
                 prev op.b@ == if op.a@ else op.b@ end other!
                 L.loc@ v 3 shl + @ d!
                 0 m!
-                b other 0 ir_is_const not if L other ir_has_loc 0 != else 0 end if L.loc@ other 3 shl + @ d == else 0 end in_d!
-                op.kind@ 5 == if b other &m ir_is_const 0 != else 0 end if m ir_imm32 0 != else 0 end if
+                b other 0 ir_is_const not and-if L other ir_has_loc 0 != end and-if L.loc@ other 3 shl + @ d == end in_d!
+                op.kind@ 5 == and-if b other &m ir_is_const 0 != end and-if m ir_imm32 0 != end if
                     1 in_d!
                 end
-                in_d not if ld.a@ 0 >= if L.loc@ ld.a@ 3 shl + @ d == else 0 end if 1 elif ld.c@ 0 >= if L.loc@ ld.c@ 3 shl + @ d == else 0 end else 0 end if
-                    i 1 + i! continue
+                in_d not and-if ld.a@ 0 >= and-if L.loc@ ld.a@ 3 shl + @ d == end if 1 elif ld.c@ 0 >= if L.loc@ ld.c@ 3 shl + @ d == else 0 end end if
+                    1 i+! continue
                 end
                 L.ldop@ v 3 shl + prev 1 + !
                 L.ldop@ prev 3 shl + -1 !
-                i 1 + i!
+                1 i+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
     end end
 end
@@ -19192,28 +19192,28 @@ word ir_fused_load
             -1 ret
         end
         blk.insns.len@ 1 - i!
-        while i 0 u> if b.values.data@ blk.insns.data@ i 1 - 3 shl + @ IrValue.[] IrValue.kind@ 0 == else 0 end do
-            i 1 - i!
+        while i 0 u> and-if b.values.data@ blk.insns.data@ i 1 - 3 shl + @ IrValue.[] IrValue.kind@ 0 == end do
+            -1 i+!
         end
         i 0 == if
             -1 ret
         end
         blk.insns.data@ i 1 - 3 shl + @ v!
         b.values.data@ v IrValue.[] ld!
-        ld.kind@ 17 != ld.kind@ 18 != and if 1 else L.uses@ v 3 shl + @ 1 != end if 1 elif c.a@ v != if c.b@ v != else 0 end if 1 else c.a@ c.b@ == end if
+        ld.kind@ 17 != ld.kind@ 18 != and or-if L.uses@ v 3 shl + @ 1 != end if 1 elif c.a@ v != if c.b@ v != else 0 end or-if c.a@ c.b@ == end if
             -1 ret
         end
         ld.kind@ 18 == if L v c c.a@ v == if c.b@ else c.a@ end ir_fuses_part? not if -1 ret end end
-        c.kind@ 6 == if c.a@ v != else 0 end if b c.a@ 0 ir_is_const not else 0 end if
+        c.kind@ 6 == and-if c.a@ v != end and-if b c.a@ 0 ir_is_const not end if
             -1 ret
         end
-        c.kind@ 6 == if c.b@ v != else 0 end if b c.b@ 0 ir_is_const not else 0 end if
+        c.kind@ 6 == and-if c.b@ v != end and-if b c.b@ 0 ir_is_const not end if
             -1 ret
         end
-        ld.a@ 0 >= if L ld.a@ ir_has_loc not if 1 else L.loc@ ld.a@ 3 shl + @ 100 >= end else 0 end if
+        ld.a@ 0 >= and-if L ld.a@ ir_has_loc not or-if L.loc@ ld.a@ 3 shl + @ 100 >= end end if
             -1 ret
         end
-        ld.c@ 0 >= if L ld.c@ ir_has_loc not if 1 else L.loc@ ld.c@ 3 shl + @ 100 >= end else 0 end if
+        ld.c@ 0 >= and-if L ld.c@ ir_has_loc not or-if L.loc@ ld.c@ 3 shl + @ 100 >= end end if
             -1 ret
         end
         v ret
@@ -19225,28 +19225,28 @@ word ir_tested_load
     0 0 0 0
     let L:IrLower blk:IrBlock b:IrBuilder i v ld:IrValue in
         L.b@ b!
-        blk.term@ 2 != if 1 else blk.cond@ 0 < end if 1 else blk.insns.len@ not end if
+        blk.term@ 2 != or-if blk.cond@ 0 < end or-if blk.insns.len@ not end if
             -1 ret
         end
         blk.insns.len@ i!
-        while i 0 u> if b.values.data@ blk.insns.data@ i 1 - 3 shl + @ IrValue.[] IrValue.kind@ 0 == else 0 end do
-            i 1 - i!
+        while i 0 u> and-if b.values.data@ blk.insns.data@ i 1 - 3 shl + @ IrValue.[] IrValue.kind@ 0 == end do
+            -1 i+!
         end
-        i 0 == if 1 else blk.insns.data@ i 1 - 3 shl + @ blk.cond@ != end if
+        i 0 == or-if blk.insns.data@ i 1 - 3 shl + @ blk.cond@ != end if
             -1 ret
         end
         blk.cond@ v!
         b.values.data@ v IrValue.[] ld!
-        ld.kind@ 17 != if ld.kind@ 18 != else 0 end if 1 else L.uses@ v 3 shl + @ 1 != end if 1 else ld.label@ 0 != end if
+        ld.kind@ 17 != and-if ld.kind@ 18 != end or-if L.uses@ v 3 shl + @ 1 != end or-if ld.label@ 0 != end if
             -1 ret
         end
-        L.rmw@ v 3 shl + @ if 1 else L.lea@ v 3 shl + @ 0 != end if 1 else L.ldop@ v 3 shl + @ 0 != end if
+        L.rmw@ v 3 shl + @ or-if L.lea@ v 3 shl + @ 0 != end or-if L.ldop@ v 3 shl + @ 0 != end if
             -1 ret
         end
-        ld.a@ 0 >= if L ld.a@ ir_has_loc not if 1 else L.loc@ ld.a@ 3 shl + @ 100 >= end else 0 end if
+        ld.a@ 0 >= and-if L ld.a@ ir_has_loc not or-if L.loc@ ld.a@ 3 shl + @ 100 >= end end if
             -1 ret
         end
-        ld.c@ 0 >= if L ld.c@ ir_has_loc not if 1 else L.loc@ ld.c@ 3 shl + @ 100 >= end else 0 end if
+        ld.c@ 0 >= and-if L ld.c@ ir_has_loc not or-if L.loc@ ld.c@ 3 shl + @ 100 >= end end if
             -1 ret
         end
         v ret
@@ -19266,39 +19266,39 @@ word ir_stack_call_in_loop
         0 oi!
         while oi b.order.len@ u< do
             pos b.order.data@ oi 3 shl + @ 3 shl + oi sx32 !
-            oi 1 + oi!
+            1 oi+!
         end
         0 found!
         0 oi_2!
-        while oi_2 b.order.len@ u< if found not else 0 end do
+        while oi_2 b.order.len@ u< and-if found not end do
             b.blocks@ b.order.data@ oi_2 3 shl + @ IrBlock.[] blk!
             0 calls!
             0 i!
-            while i blk.insns.len@ u< if calls not else 0 end do
+            while i blk.insns.len@ u< and-if calls not end do
                 b.values.data@ blk.insns.data@ i 3 shl + @ IrValue.[] v!
-                v.kind@ 30 == if v ir_clobbers 129 band 0 != else 0 end calls!
-                i 1 + i!
+                v.kind@ 30 == and-if v ir_clobbers 129 band 0 != end calls!
+                1 i+!
             end
             0 xi!
-            while calls if xi b.order.len@ u< else 0 end if found not else 0 end do
+            while calls and-if xi b.order.len@ u< end and-if found not end do
                 b.blocks@ b.order.data@ xi 3 shl + @ IrBlock.[] x!
                 0 n!
-                x.term@ 1 == if 1 else x.term@ 2 == end if
-                    fr.succ.addr n n 1 + n! 3 shl + x.then_e.target@ !
+                x.term@ 1 == or-if x.term@ 2 == end if
+                    fr.succ.addr n 1 n+! 3 shl + x.then_e.target@ !
                 end
                 x.term@ 2 == if
-                    fr.succ.addr n n 1 + n! 3 shl + x.else_e.target@ !
+                    fr.succ.addr n 1 n+! 3 shl + x.else_e.target@ !
                 end
                 0 s!
                 while s n < do
-                    pos fr.succ.addr s 3 shl + @ 3 shl + @ xi sx32 <= if pos fr.succ.addr s 3 shl + @ 3 shl + @ oi_2 sx32 <= else 0 end if oi_2 sx32 xi sx32 <= else 0 end if
+                    pos fr.succ.addr s 3 shl + @ 3 shl + @ xi sx32 <= and-if pos fr.succ.addr s 3 shl + @ 3 shl + @ oi_2 sx32 <= end and-if oi_2 sx32 xi sx32 <= end if
                         1 found!
                     end
-                    s 1 + s!
+                    1 s+!
                 end
-                xi 1 + xi!
+                1 xi+!
             end
-            oi_2 1 + oi_2!
+            1 oi_2+!
         end
         pos c-free
         found cstk fr ! ret
@@ -19331,14 +19331,14 @@ word ir_find_late_saves
         0 v!
         while v L.nvals@ < do
             def v 3 shl + -1 !
-            v 1 + v!
+            1 v+!
         end
         0 k!
         while k b.entry.len@ u< do
             b.entry.data@ k 3 shl + @ 0 >= if
                 def b.entry.data@ k 3 shl + @ 3 shl + b.order.data@ @ !
             end
-            k 1 + k!
+            1 k+!
         end
         0 oi!
         while oi b.order.len@ u< do
@@ -19347,14 +19347,14 @@ word ir_find_late_saves
             0 i!
             while i t.params.len@ u< do
                 def t.params.data@ i 3 shl + @ 3 shl + bi !
-                i 1 + i!
+                1 i+!
             end
             0 i_2!
             while i_2 t.insns.len@ u< do
                 def t.insns.data@ i_2 3 shl + @ 3 shl + bi !
-                i_2 1 + i_2!
+                1 i_2+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
         fr.heads.addr vec-init
         0 body!
@@ -19365,12 +19365,12 @@ word ir_find_late_saves
             b.blocks@ bi_2 IrBlock.[] t_2!
             0 e!
             while e 2 < do
-                t_2.term@ 3 == if 1 else t_2.term@ 0 == end if 1 elif e if t_2.term@ 2 != else 0 end if
-                    e 1 + e! continue
+                t_2.term@ 3 == or-if t_2.term@ 0 == end if 1 elif e if t_2.term@ 2 != else 0 end if
+                    1 e+! continue
                 end
                 e if t_2.else_e.target@ else t_2.then_e.target@ end h!
                 fr.d.addr h bi_2 ir_dominates not if
-                    e 1 + e! continue
+                    1 e+! continue
                 end
                 fr.heads.len@ k_2!
                 fr.heads.addr h vec-push
@@ -19385,24 +19385,24 @@ word ir_find_late_saves
                 0 nw!
                 in_ bi_2 3 shl + @ not if
                     in_ bi_2 3 shl + 1 !
-                    work nw nw 1 + nw! 3 shl + bi_2 !
+                    work nw 1 nw+! 3 shl + bi_2 !
                 end
                 while nw do
-                    work nw 1 - nw! nw 3 shl + @ x!
+                    work -1 nw+! nw 3 shl + @ x!
                     0 j!
                     while j fr.d.preds@ x IntVec.[] IntVec.len@ u< do
                         fr.d.preds@ x IntVec.[] IntVec.data@ j 3 shl + @ y!
-                        fr.d.rpo@ y 3 shl + @ 0 < if 1 else in_ y 3 shl + @ 0 != end if
-                            j 1 + j! continue
+                        fr.d.rpo@ y 3 shl + @ 0 < or-if in_ y 3 shl + @ 0 != end if
+                            1 j+! continue
                         end
                         in_ y 3 shl + 1 !
-                        work nw nw 1 + nw! 3 shl + y !
-                        j 1 + j!
+                        work nw 1 nw+! 3 shl + y !
+                        1 j+!
                     end
                 end
-                e 1 + e!
+                1 e+!
             end
-            oi_2 1 + oi_2!
+            1 oi_2+!
         end
         work c-free
         fr.calls.addr vec-init
@@ -19411,63 +19411,63 @@ word ir_find_late_saves
         fr.sites.addr vec-init
         0 v_2!
         while v_2 L.nvals@ < do
-            L.saved@ v_2 3 shl + @ not if 1 else L v_2 ir_has_loc not end if 1 else L.loc@ v_2 3 shl + @ 100 >= end if 1 else def v_2 3 shl + @ 0 < end if
-                v_2 1 + v_2! continue
+            L.saved@ v_2 3 shl + @ not or-if L v_2 ir_has_loc not end or-if L.loc@ v_2 3 shl + @ 100 >= end or-if def v_2 3 shl + @ 0 < end if
+                1 v_2+! continue
             end
             0 fr.sites.len!
             1 ok!
             0 oi_3!
-            while oi_3 b.order.len@ u< if ok 0 != else 0 end do
+            while oi_3 b.order.len@ u< and-if ok 0 != end do
                 b.order.data@ oi_3 3 shl + @ bi_3!
                 b.blocks@ bi_3 IrBlock.[] t_3!
                 L.bstart@ bi_3 3 shl + @ 2 + pos!
                 0 i_3!
-                while i_3 t_3.insns.len@ u< if ok 0 != else 0 end do
+                while i_3 t_3.insns.len@ u< and-if ok 0 != end do
                     b.values.data@ t_3.insns.data@ i_3 3 shl + @ IrValue.[] x_2!
-                    x_2.kind@ 30 != if x_2.kind@ 36 != else 0 end if x_2.kind@ 34 != else 0 end if
-                        i_3 1 + i_3! pos 2 + pos! continue
+                    x_2.kind@ 30 != and-if x_2.kind@ 36 != end and-if x_2.kind@ 34 != end if
+                        1 i_3+! 2 pos+! continue
                     end
-                    x_2 ir_clobbers 1 L.loc@ v_2 3 shl + @ shl band not if 1 else L v_2 pos ir_lives_across not end if
-                        i_3 1 + i_3! pos 2 + pos! continue
+                    x_2 ir_clobbers 1 L.loc@ v_2 3 shl + @ shl band not or-if L v_2 pos ir_lives_across not end if
+                        1 i_3+! 2 pos+! continue
                     end
                     0 k_3!
-                    while k_3 fr.heads.len@ u< if ok 0 != else 0 end do
-                        body k_3 nb * bi_3 + 3 shl + @ if body k_3 nb * def v_2 3 shl + @ + 3 shl + @ not else 0 end if
+                    while k_3 fr.heads.len@ u< and-if ok 0 != end do
+                        body k_3 nb * bi_3 + 3 shl + @ and-if body k_3 nb * def v_2 3 shl + @ + 3 shl + @ not end if
                             0 ok!
                         end
-                        k_3 1 + k_3!
+                        1 k_3+!
                     end
                     0 covered!
                     0 j_2!
-                    while j_2 fr.sites.len@ u< if covered not else 0 end do
+                    while j_2 fr.sites.len@ u< and-if covered not end do
                         fr.cblk.data@ fr.sites.data@ j_2 3 shl + @ 3 shl + @ sb!
                         sb bi_3 == if 1 elif sb bi_3 != if fr.d.addr sb bi_3 ir_dominates 0 != else 0 end covered!
-                        j_2 1 + j_2!
+                        1 j_2+!
                     end
                     covered if
-                        i_3 1 + i_3! pos 2 + pos! continue
+                        1 i_3+! 2 pos+! continue
                     end
                     fr.calls.addr t_3.insns.data@ i_3 3 shl + @ vec-push
                     fr.cblk.addr bi_3 vec-push
                     fr.cidx.addr i_3 sx32 vec-push
                     fr.sites.addr fr.calls.len@ sx32 1 - vec-push
-                    i_3 1 + i_3! pos 2 + pos!
+                    1 i_3+! 2 pos+!
                 end
-                oi_3 1 + oi_3!
+                1 oi_3+!
             end
-            ok not if 1 else fr.sites.len@ 2 u> end if 1 else fr.sites.len@ not end if
+            ok not or-if fr.sites.len@ 2 u> end or-if fr.sites.len@ not end if
                 fr.calls.len@ fr.sites.len@ - fr.calls.len!
                 fr.cblk.len@ fr.sites.len@ - fr.cblk.len!
                 fr.cidx.len@ fr.sites.len@ - fr.cidx.len!
-                v_2 1 + v_2! continue
+                1 v_2+! continue
             end
             L.late@ v_2 3 shl + 1 !
             0 j_3!
             while j_3 fr.sites.len@ u< do
                 L.store_before@ fr.calls.data@ fr.sites.data@ j_3 3 shl + @ 3 shl + @ IntVec.[] v_2 vec-push
-                j_3 1 + j_3!
+                1 j_3+!
             end
-            v_2 1 + v_2!
+            1 v_2+!
         end
         fr.sites.addr vec-free
         fr.calls.addr vec-free
@@ -19492,12 +19492,12 @@ word ir_stack_calls_in_a_row
             0 i!
             while i blk.insns.len@ u< do
                 b.values.data@ blk.insns.data@ i 3 shl + @ IrValue.[] v!
-                v.kind@ 30 == if v ir_clobbers 129 band 0 != else 0 end if calls 1 + calls! calls 2 >= else 0 end if
+                v.kind@ 30 == and-if v ir_clobbers 129 band 0 != end and-if 1 calls+! calls 2 >= end if
                     1 ret
                 end
-                i 1 + i!
+                1 i+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
         0 ret
     end
@@ -19518,16 +19518,16 @@ word ir_loops_in?
         end_ at 1 + - for seen b.order.data@ at r@ + 3 shl + @ 3 shl + 1 ! end
         work h ! 1 n!
         while n do
-            n 1 - n!
+            -1 n+!
             b.blocks@ work n 3 shl + @ IrBlock.[] blk!
             2 for
                 blk.term@ 3 == r@ 2 == blk.term@ 2 != and or if continue end
                 r@ 2 == if blk.else_e.target@ else blk.then_e.target@ end
                 let t in
                     t h == if seen c-free work c-free 1 ret end
-                    t 0 >= if seen t 3 shl + @ 1 == else 0 end if
+                    t 0 >= and-if seen t 3 shl + @ 1 == end if
                         seen t 3 shl + 0 !
-                        work n 3 shl + t ! n 1 + n!
+                        work n 3 shl + t ! 1 n+!
                     end
                 end
             end
@@ -19552,9 +19552,9 @@ word ir_tight_loop?
             0 k!
             while k blk.insns.len@ < do
                 b.values.data@ blk.insns.data@ k 3 shl + @ IrValue.[] IrValue.kind@ dup 30 == swap 36 == or if 0 ret end
-                k 1 + k!
+                1 k+!
             end
-            i 1 + i!
+            1 i+!
         end
         1
     end
@@ -19595,18 +19595,18 @@ word ir_place_jumps
         "ir_place_jumps" drop ir_pass_off if ret end
         L.out@ FunctionEmitter.text@ text!
         while from text.len@ < do
-            text.data@ from 3 shl + @ i32@ 0x20202020 == if text.data@ from 3 shl + @ 4 + u8@ 'j' == else 0 end if
+            text.data@ from 3 shl + @ i32@ 0x20202020 == and-if text.data@ from 3 shl + @ 4 + u8@ 'j' == end if
                 from at!
                 at 0 > if
-                    text.data@ at 1 - 3 shl + @ text.data@ at 3 shl + @ 5 + ir_joined? if at 1 - at! end
+                    text.data@ at 1 - 3 shl + @ text.data@ at 3 shl + @ 5 + ir_joined? if -1 at+! end
                 end
                 text ";@" drop str_dup vec-push
                 text.data@ at 3 shl + text.data@ text.len@ 1 - 3 shl + @
                 text.data@ at 1 + 3 shl + text.data@ at 3 shl + text.len@ 1 - at - 3 shl c-memmove drop
                 !
-                from 1 + from!
+                1 from+!
             end
-            from 1 + from!
+            1 from+!
         end
     end
 end
@@ -19634,7 +19634,7 @@ end
 # Whether the line from there on is the label of n characters, and no more.
 word ir_label_at?
     let s l n in
-        s l n c-strncmp 0 == if s n + u8@ 0 == else 0 end
+        s l n c-strncmp 0 == and-if s n + u8@ 0 == end
     end
 end
 
@@ -19647,7 +19647,7 @@ word ir_starts? c-strncmp 0 == end
 # of its own).
 word ir_straight?
     let s in
-        s "    " ir_starts? if s 4 + u8@ dup 'a' >= swap 'z' <= and else 0 end not if 0 ret end
+        s "    " ir_starts? and-if s 4 + u8@ dup 'a' >= swap 'z' <= and end not if 0 ret end
         s "    call" ir_starts? s "    ret" ir_starts? or s "    syscall" ir_starts? or
         s "    rep" ir_starts? or s "    times" ir_starts? or
         s 4 + u8@ 'd' == s 5 + u8@ 'a' >= and s 6 + u8@ 32 == and or
@@ -19666,19 +19666,19 @@ word ir_spread_code
     let sp:IrSpread i text:StrVec n s:ptr hl hn c k in
         sp.text@ text!
         text.data@ sp.head@ 3 shl + @ dup hl! c-strlen 1 - hn!
-        i 1 + i!
+        1 i+!
         while i text.len@ < n 16 < and do
             text.data@ i 3 shl + @ s!
             s u8@ c!
-            c ';' == if sp.out_.addr s str_dup vec-push i 1 + i! continue end
+            c ';' == if sp.out_.addr s str_dup vec-push 1 i+! continue end
             c 32 != if
                 # (a label: gone on past)
                 s s c-strlen + 1 - u8@ ':' != if 0 ret end
-                i 1 + i! continue
+                1 i+! continue
             end
             s 4 + u8@ c!
-            c ';' == s "    align " ir_starts? or if i 1 + i! continue end
-            n 1 + n!
+            c ';' == s "    align " ir_starts? or if 1 i+! continue end
+            1 n+!
             s ir_straight? not if 0 ret end
             s "    jmp " ir_starts? if
                 s "    jmp r11" drop c-strcmp 0 == if sp.out_.addr s str_dup vec-push n ret end
@@ -19692,7 +19692,7 @@ word ir_spread_code
                     let q in
                         while q 12 < do
                             ir_cc q 3 shl + @ c-strlen k == if s 5 + ir_cc q 3 shl + @ k c-strncmp 0 == if break end end
-                            q 1 + q!
+                            1 q+!
                         end
                         q 12 == i 1 + text.len@ >= or if 0 ret end
                         text.data@ i 1 + 3 shl + @ s!
@@ -19708,7 +19708,7 @@ word ir_spread_code
                 end
             end
             sp.out_.addr s str_dup vec-push
-            i 1 + i!
+            1 i+!
         end
         0
     end
@@ -19746,10 +19746,10 @@ word ir_spread_ways
                     s u8@ 'L' == if sp.ways.addr j ir_ivec_add
                     elif s u8@ ';' == s "    align " ir_starts? or if
                     elif s ir_straight? not s "    jmp " ir_starts? or if break end
-                    j 1 - j!
+                    -1 j+!
                 end
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -19766,17 +19766,17 @@ word ir_spread_way
         s "    jmp " ir_starts? not if 0 ret end
         while k sp.ways.len@ < do
             text.data@ sp.ways.data@ k 3 shl + @ 3 shl + @ l!
-            codes k StrVec.[] StrVec.len@ if s 8 + l l c-strlen 1 - ir_label_at? else 0 end if
+            codes k StrVec.[] StrVec.len@ and-if s 8 + l l c-strlen 1 - ir_label_at? end if
                 i 1 - j!
                 while j sp.from@ >= i j - 24 < and do
                     text.data@ j 3 shl + @ s!
                     s u8@ 'L' == if break end
                     s "    call" ir_starts? if 0 ret end
-                    j 1 - j!
+                    -1 j+!
                 end
                 codes k StrVec.[] ret
             end
-            k 1 + k!
+            1 k+!
         end
         0
     end
@@ -19798,10 +19798,10 @@ word ir_drop_mark
         2 for
             text.len@ 3 r@ - -
             let i in
-                i from >= if text.data@ i 3 shl + @ ";@" drop c-strcmp 0 == else 0 end if
+                i from >= and-if text.data@ i 3 shl + @ ";@" drop c-strcmp 0 == end if
                     text.data@ i 3 shl + @ c-free
                     i 1 + text.len@ < if text.data@ i 3 shl + text.data@ i 1 + 3 shl + @ ! end
-                    text.len@ 1 - text.len!
+                    -1 text.len+!
                     ret
                 end
             end
@@ -19824,7 +19824,7 @@ word ir_spread_lines
         let by in
             sp.from@ n + text.len!
             0 i!
-            while i n < do by i 3 shl + sp codes sp.from@ i + ir_spread_way ! i 1 + i! end
+            while i n < do by i 3 shl + sp codes sp.from@ i + ir_spread_way ! 1 i+! end
             sp.from@ text.len!
             0 i!
             while i n < do
@@ -19834,7 +19834,7 @@ word ir_spread_lines
                     text sp.from@ ir_drop_mark
                     old i 3 shl + @ c-free
                     0 k!
-                    while k code.len@ < do text code.data@ k 3 shl + @ str_dup vec-push k 1 + k! end
+                    while k code.len@ < do text code.data@ k 3 shl + @ str_dup vec-push 1 k+! end
                 else
                     text old i 3 shl + @ vec-push
                 end
@@ -19843,7 +19843,7 @@ word ir_spread_lines
                         text tx-begin "L_ir" tx-append sp.word_@ tx-int "_x" tx-append sp.from@ i + tx-int ":" tx-append tx-string vec-push
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
             by c-free
         end
@@ -19866,8 +19866,8 @@ word ir_spread_match
         -1 sp.head!
         from i!
         while i text.len@ < do
-            text.data@ i 3 shl + @ label_ m c-strncmp 0 == if text.data@ i 3 shl + @ m + u8@ ':' == else 0 end if i sp.head! break end
-            i 1 + i!
+            text.data@ i 3 shl + @ label_ m c-strncmp 0 == and-if text.data@ i 3 shl + @ m + u8@ ':' == end if i sp.head! break end
+            1 i+!
         end
         label_ c-free
         sp.head@ 0 >= if
@@ -19881,12 +19881,12 @@ word ir_spread_match
                 else
                     sp.out_.addr ir_spread_free
                 end
-                i 1 + i!
+                1 i+!
             end
             from i!
             while i text.len@ < do
-                sp codes i ir_spread_way if n 1 + n! end
-                i 1 + i!
+                sp codes i ir_spread_way if 1 n+! end
+                1 i+!
             end
             n 2 > n 32 <= and if sp codes ir_spread_lines end
             sp.ways.len@ for codes r@ 1 - StrVec.[] ir_spread_free end
@@ -19916,14 +19916,14 @@ word ir_lower
         L.regmode@ if
             0 v!
             while v L.nvals@ < do
-                L v ir_has_loc if L.loc@ v 3 shl + @ 10 < else 0 end if 129 1 L.loc@ v 3 shl + @ shl band 0 != else 0 end if
+                L v ir_has_loc and-if L.loc@ v 3 shl + @ 10 < end and-if 129 1 L.loc@ v 3 shl + @ shl band 0 != end if
                     L.pushed@ 1 L.loc@ v 3 shl + @ shl bor L.pushed!
                 end
-                v 1 + v!
+                1 v+!
             end
             b.stack_calls@ if
                 129 L.pushed@ bnot band unused!
-                unused if b ir_stack_call_in_loop not else 0 end if b ir_stack_calls_in_a_row not else 0 end if
+                unused and-if b ir_stack_call_in_loop not end and-if b ir_stack_calls_in_a_row not end if
                     unused L.wrap!
                 else
                     L.pushed@ 129 bor L.pushed!
@@ -19937,15 +19937,15 @@ word ir_lower
             b.entry.len@ sx32 n!
             0 m!
             0 k!
-            while k n < if k 6 < else 0 end do
+            while k n < and-if k 6 < end do
                 b.entry.data@ k 3 shl + @ v_2!
-                v_2 0 < if 1 else L v_2 ir_has_loc not end if
-                    k 1 + k! continue
+                v_2 0 < or-if L v_2 ir_has_loc not end if
+                    1 k+! continue
                 end
                 fr.dst.addr m 3 shl + L.loc@ v_2 3 shl + @ !
                 m -1000 g_ir_reg_xmm @ k ir_arg_place - fr.src![]
-                m 1 + m!
-                k 1 + k!
+                1 m+!
+                1 k+!
             end
             L m fr.dst.addr fr.src.addr ir_parallel_moves
             0 k_2!
@@ -19953,14 +19953,14 @@ word ir_lower
                 b.entry.data@ k_2 3 shl + @ 0 >= if
                     L b.entry.data@ k_2 3 shl + @ ir_save
                 end
-                k_2 1 + k_2!
+                1 k_2+!
             end
         end
         0 k_3!
-        while k_3 b.entry.len@ u< if L.regmode@ not else 0 end do
+        while k_3 b.entry.len@ u< and-if L.regmode@ not end do
             b.entry.data@ k_3 3 shl + @ v_3!
-            v_3 0 < if 1 else L v_3 ir_has_loc not end if
-                k_3 1 + k_3! continue
+            v_3 0 < or-if L v_3 ir_has_loc not end if
+                1 k_3+! continue
             end
             L.loc@ v_3 3 shl + @ 100 >= if
                 L.out@ tx-begin "    mov r15, [r12 + " tx-append 8 k_3 sx32 * tx-int "]" tx-append tx-string c-emit_line
@@ -19969,34 +19969,34 @@ word ir_lower
                 L.out@ tx-begin v_3 ir_float? if "    movsd " else "    mov " end tx-append ir_regs L.loc@ v_3 3 shl + @ 3 shl + @ tx-cstr ", [r12 + " tx-append 8 k_3 sx32 * tx-int "]" tx-append tx-string c-emit_line
                 L v_3 ir_save
             end
-            k_3 1 + k_3!
+            1 k_3+!
         end
         fr.saved_list.addr vec-init
         fr.matches.addr vec-init
         L.out@ FunctionEmitter.text@ StrVec.len@ lines0!
         0 u!
         while u L.nvals@ < do
-            L.saved@ u 3 shl + @ if L u ir_has_loc 0 != else 0 end if L.loc@ u 3 shl + @ 100 < else 0 end if
+            L.saved@ u 3 shl + @ and-if L u ir_has_loc 0 != end and-if L.loc@ u 3 shl + @ 100 < end if
                 fr.saved_list.addr u vec-push
             end
-            u 1 + u!
+            1 u+!
         end
         b.nblocks@ 1 + 8 ir_calloc ret_only!
         g_ir_ronly ret_only !
         1 oi!
         while oi b.order.len@ u< do
             b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] blk!
-            ret_only b.order.data@ oi 3 shl + @ 3 shl + blk.term@ 3 == if blk.insns.len@ not else 0 end if blk.ret_vals.len@ 64 u<= else 0 end !
-            oi 1 + oi!
+            ret_only b.order.data@ oi 3 shl + @ 3 shl + blk.term@ 3 == and-if blk.insns.len@ not end and-if blk.ret_vals.len@ 64 u<= end !
+            1 oi+!
         end
         0 oi_2!
         while oi_2 b.order.len@ u< do
             oi_2 1 + nx!
-            while nx b.order.len@ u< if ret_only b.order.data@ nx 3 shl + @ 3 shl + @ 0 != else 0 end do
-                nx 1 + nx!
+            while nx b.order.len@ u< and-if ret_only b.order.data@ nx 3 shl + @ 3 shl + @ 0 != end do
+                1 nx+!
             end
             L.next@ b.order.data@ oi_2 3 shl + @ 3 shl + nx b.order.len@ u< if b.order.data@ nx 3 shl + @ else -1 end !
-            oi_2 1 + oi_2!
+            1 oi_2+!
         end
         b.nblocks@ 1 + 8 ir_calloc loop_head!
         b.nblocks@ 1 + 8 ir_calloc in_loops!
@@ -20005,12 +20005,12 @@ word ir_lower
             b.blocks@ b.order.data@ oi_3 3 shl + @ IrBlock.[] blk_2!
             0 e!
             while e 2 < do
-                blk_2.term@ 3 == if 1 else blk_2.term@ 0 == end if 1 elif e if blk_2.term@ 2 != else 0 end if
-                    e 1 + e! continue
+                blk_2.term@ 3 == or-if blk_2.term@ 0 == end if 1 elif e if blk_2.term@ 2 != else 0 end if
+                    1 e+! continue
                 end
                 e if blk_2.else_e.target@ else blk_2.then_e.target@ end t!
-                blk_2.term@ 1 == if t L.next@ b.order.data@ oi_3 3 shl + @ 3 shl + @ != else 0 end if L blk_2.then_e.addr ir_edge_returns not else 0 end if L b.order.data@ oi_3 3 shl + @ t ir_rotate_ok 0 != else 0 end if
-                    e 1 + e! continue
+                blk_2.term@ 1 == and-if t L.next@ b.order.data@ oi_3 3 shl + @ 3 shl + @ != end and-if L blk_2.then_e.addr ir_edge_returns not end and-if L b.order.data@ oi_3 3 shl + @ t ir_rotate_ok 0 != end if
+                    1 e+! continue
                 end
                 L.bstart@ t 3 shl + @ L.bstart@ b.order.data@ oi_3 3 shl + @ 3 shl + @ <= if
                     # (the place of its last block, + 1)
@@ -20020,21 +20020,21 @@ word ir_lower
                     in_loops t 3 shl + dup @ 1 + !
                     in_loops b.order.data@ oi_3 3 shl + @ 3 shl + dup @ 0x100000000 + !
                 end
-                e 1 + e!
+                1 e+!
             end
-            oi_3 1 + oi_3!
+            1 oi_3+!
         end
         0 oi_4!
         while oi_4 b.order.len@ u< do
             b.order.data@ oi_4 3 shl + @ bi!
             b.blocks@ bi IrBlock.[] blk_3!
             ret_only bi 3 shl + @ if
-                oi_4 1 + oi_4! continue
+                1 oi_4+! continue
             end
             bi L.cur_blk!
             # (3: written)
             ret_only bi 3 shl + 3 !
-            in_loops bi 3 shl + @ 0xffffffff band depth + depth!
+            in_loops bi 3 shl + @ 0xffffffff band depth+!
             L.out@ FunctionEmitter.text@ StrVec.len@ from!
             L bi ir_block_label label_!
             L bi ir_place_stub
@@ -20045,27 +20045,27 @@ word ir_lower
             label_ c-free
             L blk_3 ir_block_fused fused!
             fused if L blk_3 ir_fused_load else L blk_3 ir_tested_load end L.fused_load!
-            bi L.frame_head@ == if L.frame_at_head@ 0 != else 0 end if
+            bi L.frame_head@ == and-if L.frame_at_head@ 0 != end if
                 L ir_emit_frame_start
                 0 first!
                 0 oj!
-                while oj b.order.len@ u< if first not else 0 end do
+                while oj b.order.len@ u< and-if first not end do
                     b.blocks@ b.order.data@ oj 3 shl + @ IrBlock.[] t_2!
-                    t_2.term@ 1 == if 1 else t_2.term@ 2 == end if t_2.then_e.target@ bi == else 0 end if
+                    t_2.term@ 1 == or-if t_2.term@ 2 == end and-if t_2.then_e.target@ bi == end if
                         t_2.then_e.addr first!
                     else
-                        t_2.term@ 2 == if t_2.else_e.target@ bi == else 0 end if
+                        t_2.term@ 2 == and-if t_2.else_e.target@ bi == end if
                             t_2.else_e.addr first!
                         end
                     end
-                    oj 1 + oj!
+                    1 oj+!
                 end
                 blk_3.params.len@ sx32 n_2!
                 n_2 1 + 8 ir_calloc dst!
                 0 i!
                 while i n_2 < do
-                    dst i 3 shl + L.frame_defer@ i 3 shl + @ if L blk_3.params.data@ i 3 shl + @ ir_has_loc 0 != else 0 end if L.loc@ blk_3.params.data@ i 3 shl + @ 3 shl + @ else -1 end !
-                    i 1 + i!
+                    dst i 3 shl + L.frame_defer@ i 3 shl + @ and-if L blk_3.params.data@ i 3 shl + @ ir_has_loc 0 != end if L.loc@ blk_3.params.data@ i 3 shl + @ 3 shl + @ else -1 end !
+                    1 i+!
                 end
                 L n_2 dst first.args.data@ ir_parallel_moves
                 dst c-free
@@ -20073,39 +20073,39 @@ word ir_lower
             0 i_2!
             while i_2 blk_3.params.len@ u< do
                 L blk_3.params.data@ i_2 3 shl + @ ir_save
-                i_2 1 + i_2!
+                1 i_2+!
             end
             L blk_3 ir_tail_call L.tail_call!
             L.bstart@ bi 3 shl + @ 2 + pos!
             0 i_3!
             while i_3 blk_3.insns.len@ u< do
                 blk_3.insns.data@ i_3 3 shl + @ v_4!
-                v_4 L.fused_load@ == if 1 else L.rmw@ v_4 3 shl + @ -1 == end if 1 else L.lea@ v_4 3 shl + @ -1 == end if 1 else L.ldop@ v_4 3 shl + @ -1 == end if
-                    i_3 1 + i_3! pos 2 + pos! continue
+                v_4 L.fused_load@ == or-if L.rmw@ v_4 3 shl + @ -1 == end or-if L.lea@ v_4 3 shl + @ -1 == end or-if L.ldop@ v_4 3 shl + @ -1 == end if
+                    1 i_3+! 2 pos+! continue
                 end
                 0 j!
                 while j L.store_before@ v_4 IntVec.[] IntVec.len@ u< do
                     L.store_before@ v_4 IntVec.[] IntVec.data@ j 3 shl + @ u_2!
                     L L.saved@ u_2 3 shl + @ 99 + L.loc@ u_2 3 shl + @ u_2 ir_simd_move
-                    j 1 + j!
+                    1 j+!
                 end
-                L v_4 fused if v_4 blk_3.cond@ == else 0 end ir_emit_insn
-                fused if v_4 blk_3.cond@ == else 0 end not if
+                L v_4 fused and-if v_4 blk_3.cond@ == end ir_emit_insn
+                fused and-if v_4 blk_3.cond@ == end not if
                     L v_4 ir_save
                 end
                 b.values.data@ v_4 IrValue.[] IrValue.kind@ vk!
-                vk 30 == if 1 else vk 36 == end if 1 else vk 34 == end if b.values.data@ v_4 IrValue.[] ir_clobbers else 0 end cm!
+                vk 30 == or-if vk 36 == end or-if vk 34 == end if b.values.data@ v_4 IrValue.[] ir_clobbers else 0 end cm!
                 cm if
                     0 j_2!
                     while j_2 fr.saved_list.len@ u< do
                         fr.saved_list.data@ j_2 3 shl + @ u_3!
-                        L u_3 pos ir_lives_across if cm 1 L.loc@ u_3 3 shl + @ shl band 0 != else 0 end if L blk_3 i_3 1 + u_3 ir_read_before_reload 0 != else 0 end if L.no_reload@ v_4 3 shl + @ u_3 1 + != else 0 end if
+                        L u_3 pos ir_lives_across and-if cm 1 L.loc@ u_3 3 shl + @ shl band 0 != end and-if L blk_3 i_3 1 + u_3 ir_read_before_reload 0 != end and-if L.no_reload@ v_4 3 shl + @ u_3 1 + != end if
                             L L.loc@ u_3 3 shl + @ L.saved@ u_3 3 shl + @ 99 + u_3 ir_simd_move
                         end
-                        j_2 1 + j_2!
+                        1 j_2+!
                     end
                 end
-                i_3 1 + i_3! pos 2 + pos!
+                1 i_3+! 2 pos+!
             end
             L.tail_call@ 0 < if
                 L bi fused ir_emit_term
@@ -20115,16 +20115,16 @@ word ir_lower
             -1 L.tail_call!
             depth bi ir_cold? not and if L from ir_place_jumps end
             depth in_loops bi 3 shl + @ 32 shr - depth!
-            oi_4 1 + oi_4!
+            1 oi_4+!
         end
         0 i_4!
         while i_4 L.stubs.len@ u< do
             L.out@ FunctionEmitter.text@ L.stubs.data@ i_4 3 shl + @ vec-push
-            i_4 1 + i_4!
+            1 i_4+!
         end
         "ir_spread_match" drop ir_pass_off not if
             0 i_4!
-            while i_4 fr.matches.len@ < do L lines0 fr.matches.data@ i_4 3 shl + @ ir_spread_match i_4 1 + i_4! end
+            while i_4 fr.matches.len@ < do L lines0 fr.matches.data@ i_4 3 shl + @ ir_spread_match 1 i_4+! end
         end
         fr.matches.addr vec-free
         g_ir_fcls @ if L ir_simd_literals L ir_fp_literals end
@@ -20150,7 +20150,7 @@ word ir_dump
             0 i!
             while i blk.params.len@ u< do
                 tx-begin i if ", " drop else "" drop end tx-cstr "v" tx-append blk.params.data@ i 3 shl + @ tx-int 2 tx-write drop
-                i 1 + i!
+                1 i+!
             end
             tx-begin "):" tx-append blk.label@ if "  ; " drop else "" drop end tx-cstr blk.label@ if blk.label@ else "" drop end tx-cstr "\n" tx-append 2 tx-write drop
             0 i_2!
@@ -20164,10 +20164,10 @@ word ir_dump
                 val.kind@ 21 == if
                     tx-begin " " tx-append val.label@ tx-cstr 2 tx-write drop
                 end
-                val.kind@ 17 == if 1 else val.kind@ 18 == end if 1 else val.kind@ 19 == end if 1 else val.kind@ 20 == end if val.label@ 0 != else 0 end if
+                val.kind@ 17 == or-if val.kind@ 18 == end or-if val.kind@ 19 == end or-if val.kind@ 20 == end and-if val.label@ 0 != end if
                     tx-begin " rel " tx-append val.label@ tx-cstr 2 tx-write drop
                 end
-                val.kind@ 27 == if 1 else val.kind@ 28 == end if 1 else val.kind@ 31 == end if 1 else val.kind@ 29 == end if 1 else val.kind@ 32 == end if 1 else val.kind@ 33 == end if 1 else val.kind@ 30 == end if 1 else val.kind@ 38 == end if 1 else val.kind@ 39 == end if
+                val.kind@ 27 == or-if val.kind@ 28 == end or-if val.kind@ 31 == end or-if val.kind@ 29 == end or-if val.kind@ 32 == end or-if val.kind@ 33 == end or-if val.kind@ 30 == end or-if val.kind@ 38 == end or-if val.kind@ 39 == end if
                     tx-begin " @" tx-append val.k@ tx-int 2 tx-write drop
                 end
                 val.c@ 0 >= if
@@ -20180,22 +20180,22 @@ word ir_dump
                 while o 2 < do
                     o if val.b@ else val.a@ end x!
                     x 0 < if
-                        o 1 + o! continue
+                        1 o+! continue
                     end
                     b.values.data@ x IrValue.[] IrValue.kind@ 0 == if
                         tx-begin " " tx-append b.values.data@ x IrValue.[] IrValue.k@ tx-int 2 tx-write drop
                     else
                         tx-begin " v" tx-append x tx-int 2 tx-write drop
                     end
-                    o 1 + o!
+                    1 o+!
                 end
-                L if L v ir_has_loc 0 != else 0 end if
+                L and-if L v ir_has_loc 0 != end if
                     L.loc@ v 3 shl + @ ir_loc_text t!
                     tx-begin "    ; " tx-append t tx-cstr 2 tx-write drop
                     t c-free
                 end
                 tx-begin "\n" tx-append 2 tx-write drop
-                i_2 1 + i_2!
+                1 i_2+!
             end
             blk.term@ 1 == if
                 tx-begin "    jump " tx-append 2 tx-write drop
@@ -20208,7 +20208,7 @@ word ir_dump
                     else
                         tx-begin i_ if ", " drop else "" drop end tx-cstr "v" tx-append x_ tx-int 2 tx-write drop
                     end
-                    i_ 1 + i_!
+                    1 i_+!
                 end
                 tx-begin ")" tx-append 2 tx-write drop
             else
@@ -20223,7 +20223,7 @@ word ir_dump
                         else
                             tx-begin i__2 if ", " drop else "" drop end tx-cstr "v" tx-append x__2 tx-int 2 tx-write drop
                         end
-                        i__2 1 + i__2!
+                        1 i__2+!
                     end
                     tx-begin ")" tx-append 2 tx-write drop
                     tx-begin " : " tx-append 2 tx-write drop
@@ -20236,7 +20236,7 @@ word ir_dump
                         else
                             tx-begin i__3 if ", " drop else "" drop end tx-cstr "v" tx-append x__3 tx-int 2 tx-write drop
                         end
-                        i__3 1 + i__3!
+                        1 i__3+!
                     end
                     tx-begin ")" tx-append 2 tx-write drop
                 else
@@ -20250,14 +20250,14 @@ word ir_dump
                             else
                                 tx-begin i_3 if ", " drop else "" drop end tx-cstr "v" tx-append x_2 tx-int 2 tx-write drop
                             end
-                            i_3 1 + i_3!
+                            1 i_3+!
                         end
                         tx-begin "]" tx-append 2 tx-write drop
                     end
                 end
             end
             tx-begin "\n" tx-append 2 tx-write drop
-            oi 1 + oi!
+            1 oi+!
         end
     end
 end
@@ -20278,7 +20278,7 @@ word ir_builder_free
             blk.has_state@ if
                 blk.state.addr ir_state_free
             end
-            i 1 + i!
+            1 i+!
         end
         b.blocks@ c-free
         0 b.blocks!
@@ -20322,16 +20322,16 @@ word ir_verify_loops
                 0 j!
                 while j t.params.len@ t.insns.len@ + u< do
                     j t.params.len@ u< if t.params.data@ j 3 shl + @ else t.insns.data@ j t.params.len@ - 3 shl + @ end v!
-                    b.values.data@ v IrValue.[] IrValue.kind@ 0 != if all v 3 shl + @ own v 3 shl + @ != else 0 end if
+                    b.values.data@ v IrValue.[] IrValue.kind@ 0 != and-if all v 3 shl + @ own v 3 shl + @ != end if
                         tx-begin "[error] [internal-emitter] -O3 form of " tx-append name tx-cstr " as built: a value of a loop's first block read past it without a parameter (v" tx-append v tx-int " of b" tx-append order i 3 shl + @ tx-int ")\n" tx-append 2 tx-write drop
                         b name 0 ir_dump
                         1 c-exit
                     end
-                    j 1 + j!
+                    1 j+!
                 end
                 own c-free
             end
-            i 1 + i!
+            1 i+!
         end
         one c-free
         all c-free
@@ -20349,7 +20349,7 @@ word ir_verify
     0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder name stage pos bad bad_value bad_block oi bi t:IrBlock i x xv:IrValue oi_2 bi_2 t_2:IrBlock i_2 v:IrValue at x_ d_:IrValue db_ x__2 d__2:IrValue db__2 x__3 d__3:IrValue db__3 x_2 x__4 d__4:IrValue db__4 end_ x__5 d__5:IrValue db__5 e edge:IrEdge i_3 x__6 d__6:IrValue db__6 i_4 x__7 d__7:IrValue db__7 fr:IrVerifyFrame in
         cstk @ fr! cstk fr IrVerifyFrame.size + !
-        "L2_IR_VERIFY" drop c-getenv not if 1 else b.order.len@ not end if
+        "L2_IR_VERIFY" drop c-getenv not or-if b.order.len@ not end if
             cstk fr ! ret
         end
         b fr.d.addr ir_dominators
@@ -20365,33 +20365,33 @@ word ir_verify
             while i t.insns.len@ u< do
                 t.insns.data@ i 3 shl + @ x!
                 b.values.data@ x IrValue.[] xv!
-                bad not if xv.kind@ 0 != else 0 end if pos x 3 shl + @ if 1 else xv.block@ bi != end else 0 end if
+                bad not and-if xv.kind@ 0 != end and-if pos x 3 shl + @ or-if xv.block@ bi != end end if
                     pos x 3 shl + @ if "an instruction in two places" drop else "an instruction in a block it does not name" drop end bad!
                     x bad_value!
                     bi bad_block!
                 end
                 pos x 3 shl + i sx32 1 + !
-                i 1 + i!
+                1 i+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
         0 oi_2!
-        while oi_2 b.order.len@ u< if bad not else 0 end do
+        while oi_2 b.order.len@ u< and-if bad not end do
             b.order.data@ oi_2 3 shl + @ bi_2!
             b.blocks@ bi_2 IrBlock.[] t_2!
             fr.d.rpo@ bi_2 3 shl + @ 0 < if
-                oi_2 1 + oi_2! continue
+                1 oi_2+! continue
             end
             0 i_2!
             while i_2 t_2.insns.len@ u< do
                 b.values.data@ t_2.insns.data@ i_2 3 shl + @ IrValue.[] v!
                 i_2 sx32 at!
                 v.a@ x_!
-                x_ 0 >= if bad not else 0 end if
+                x_ 0 >= and-if bad not end if
                     b.values.data@ x_ IrValue.[] d_!
-                    d_.kind@ 0 != if d_.kind@ 1 != else 0 end if
+                    d_.kind@ 0 != and-if d_.kind@ 1 != end if
                         d_.block@ db_!
-                        d_.kind@ 2 == if fr.d.addr db_ bi_2 ir_dominates not elif db_ bi_2 == if pos x_ 3 shl + @ 0 == if 1 else pos x_ 3 shl + @ at > end else fr.d.addr db_ bi_2 ir_dominates not end if
+                        d_.kind@ 2 == if fr.d.addr db_ bi_2 ir_dominates not elif db_ bi_2 == if pos x_ 3 shl + @ 0 == or-if pos x_ 3 shl + @ at > end else fr.d.addr db_ bi_2 ir_dominates not end if
                             "a value read where its definition does not reach" drop bad!
                             x_ bad_value!
                             bi_2 bad_block!
@@ -20399,11 +20399,11 @@ word ir_verify
                     end
                 end
                 v.b@ x__2!
-                x__2 0 >= if bad not else 0 end if
+                x__2 0 >= and-if bad not end if
                     b.values.data@ x__2 IrValue.[] d__2!
-                    d__2.kind@ 0 != if d__2.kind@ 1 != else 0 end if
+                    d__2.kind@ 0 != and-if d__2.kind@ 1 != end if
                         d__2.block@ db__2!
-                        d__2.kind@ 2 == if fr.d.addr db__2 bi_2 ir_dominates not elif db__2 bi_2 == if pos x__2 3 shl + @ 0 == if 1 else pos x__2 3 shl + @ at > end else fr.d.addr db__2 bi_2 ir_dominates not end if
+                        d__2.kind@ 2 == if fr.d.addr db__2 bi_2 ir_dominates not elif db__2 bi_2 == if pos x__2 3 shl + @ 0 == or-if pos x__2 3 shl + @ at > end else fr.d.addr db__2 bi_2 ir_dominates not end if
                             "a value read where its definition does not reach" drop bad!
                             x__2 bad_value!
                             bi_2 bad_block!
@@ -20411,11 +20411,11 @@ word ir_verify
                     end
                 end
                 v.c@ x__3!
-                x__3 0 >= if bad not else 0 end if
+                x__3 0 >= and-if bad not end if
                     b.values.data@ x__3 IrValue.[] d__3!
-                    d__3.kind@ 0 != if d__3.kind@ 1 != else 0 end if
+                    d__3.kind@ 0 != and-if d__3.kind@ 1 != end if
                         d__3.block@ db__3!
-                        d__3.kind@ 2 == if fr.d.addr db__3 bi_2 ir_dominates not elif db__3 bi_2 == if pos x__3 3 shl + @ 0 == if 1 else pos x__3 3 shl + @ at > end else fr.d.addr db__3 bi_2 ir_dominates not end if
+                        d__3.kind@ 2 == if fr.d.addr db__3 bi_2 ir_dominates not elif db__3 bi_2 == if pos x__3 3 shl + @ 0 == or-if pos x__3 3 shl + @ at > end else fr.d.addr db__3 bi_2 ir_dominates not end if
                             "a value read where its definition does not reach" drop bad!
                             x__3 bad_value!
                             bi_2 bad_block!
@@ -20425,29 +20425,29 @@ word ir_verify
                 0 x_2!
                 while x_2 v.nargs@ < do
                     x_2 v.args@[] x__4!
-                    x__4 0 >= if bad not else 0 end if
+                    x__4 0 >= and-if bad not end if
                         b.values.data@ x__4 IrValue.[] d__4!
-                        d__4.kind@ 0 != if d__4.kind@ 1 != else 0 end if
+                        d__4.kind@ 0 != and-if d__4.kind@ 1 != end if
                             d__4.block@ db__4!
-                            d__4.kind@ 2 == if fr.d.addr db__4 bi_2 ir_dominates not elif db__4 bi_2 == if pos x__4 3 shl + @ 0 == if 1 else pos x__4 3 shl + @ at > end else fr.d.addr db__4 bi_2 ir_dominates not end if
+                            d__4.kind@ 2 == if fr.d.addr db__4 bi_2 ir_dominates not elif db__4 bi_2 == if pos x__4 3 shl + @ 0 == or-if pos x__4 3 shl + @ at > end else fr.d.addr db__4 bi_2 ir_dominates not end if
                                 "a value read where its definition does not reach" drop bad!
                                 x__4 bad_value!
                                 bi_2 bad_block!
                             end
                         end
                     end
-                    x_2 1 + x_2!
+                    1 x_2+!
                 end
-                i_2 1 + i_2!
+                1 i_2+!
             end
             t_2.insns.len@ sx32 1 + end_!
             t_2.term@ 2 == if
                 t_2.cond@ x__5!
-                x__5 0 >= if bad not else 0 end if
+                x__5 0 >= and-if bad not end if
                     b.values.data@ x__5 IrValue.[] d__5!
-                    d__5.kind@ 0 != if d__5.kind@ 1 != else 0 end if
+                    d__5.kind@ 0 != and-if d__5.kind@ 1 != end if
                         d__5.block@ db__5!
-                        d__5.kind@ 2 == if fr.d.addr db__5 bi_2 ir_dominates not elif db__5 bi_2 == if pos x__5 3 shl + @ 0 == if 1 else pos x__5 3 shl + @ end_ > end else fr.d.addr db__5 bi_2 ir_dominates not end if
+                        d__5.kind@ 2 == if fr.d.addr db__5 bi_2 ir_dominates not elif db__5 bi_2 == if pos x__5 3 shl + @ 0 == or-if pos x__5 3 shl + @ end_ > end else fr.d.addr db__5 bi_2 ir_dominates not end if
                             "a value read where its definition does not reach" drop bad!
                             x__5 bad_value!
                             bi_2 bad_block!
@@ -20456,9 +20456,9 @@ word ir_verify
                 end
             end
             0 e!
-            while e 2 < if bad not else 0 end do
-                t_2.term@ 3 == if 1 else t_2.term@ 0 == end if 1 elif e if t_2.term@ 2 != else 0 end if
-                    e 1 + e! continue
+            while e 2 < and-if bad not end do
+                t_2.term@ 3 == or-if t_2.term@ 0 == end if 1 elif e if t_2.term@ 2 != else 0 end if
+                    1 e+! continue
                 end
                 e if t_2.else_e.addr else t_2.then_e.addr end edge!
                 edge.args.len@ b.blocks@ edge.target@ IrBlock.[] IrBlock.params.len@ != if
@@ -20468,40 +20468,40 @@ word ir_verify
                 0 i_3!
                 while i_3 edge.args.len@ u< do
                     edge.args.data@ i_3 3 shl + @ x__6!
-                    x__6 0 >= if bad not else 0 end if
+                    x__6 0 >= and-if bad not end if
                         b.values.data@ x__6 IrValue.[] d__6!
-                        d__6.kind@ 0 != if d__6.kind@ 1 != else 0 end if
+                        d__6.kind@ 0 != and-if d__6.kind@ 1 != end if
                             d__6.block@ db__6!
-                            d__6.kind@ 2 == if fr.d.addr db__6 bi_2 ir_dominates not elif db__6 bi_2 == if pos x__6 3 shl + @ 0 == if 1 else pos x__6 3 shl + @ end_ > end else fr.d.addr db__6 bi_2 ir_dominates not end if
+                            d__6.kind@ 2 == if fr.d.addr db__6 bi_2 ir_dominates not elif db__6 bi_2 == if pos x__6 3 shl + @ 0 == or-if pos x__6 3 shl + @ end_ > end else fr.d.addr db__6 bi_2 ir_dominates not end if
                                 "a value read where its definition does not reach" drop bad!
                                 x__6 bad_value!
                                 bi_2 bad_block!
                             end
                         end
                     end
-                    i_3 1 + i_3!
+                    1 i_3+!
                 end
-                e 1 + e!
+                1 e+!
             end
             t_2.term@ 3 == if
                 0 i_4!
                 while i_4 t_2.ret_vals.len@ u< do
                     t_2.ret_vals.data@ i_4 3 shl + @ x__7!
-                    x__7 0 >= if bad not else 0 end if
+                    x__7 0 >= and-if bad not end if
                         b.values.data@ x__7 IrValue.[] d__7!
-                        d__7.kind@ 0 != if d__7.kind@ 1 != else 0 end if
+                        d__7.kind@ 0 != and-if d__7.kind@ 1 != end if
                             d__7.block@ db__7!
-                            d__7.kind@ 2 == if fr.d.addr db__7 bi_2 ir_dominates not elif db__7 bi_2 == if pos x__7 3 shl + @ 0 == if 1 else pos x__7 3 shl + @ end_ > end else fr.d.addr db__7 bi_2 ir_dominates not end if
+                            d__7.kind@ 2 == if fr.d.addr db__7 bi_2 ir_dominates not elif db__7 bi_2 == if pos x__7 3 shl + @ 0 == or-if pos x__7 3 shl + @ end_ > end else fr.d.addr db__7 bi_2 ir_dominates not end if
                                 "a value read where its definition does not reach" drop bad!
                                 x__7 bad_value!
                                 bi_2 bad_block!
                             end
                         end
                     end
-                    i_4 1 + i_4!
+                    1 i_4+!
                 end
             end
-            oi_2 1 + oi_2!
+            1 oi_2+!
         end
         bad if
             tx-begin "[error] [internal-emitter] -O3 form of " tx-append name tx-cstr " " tx-append stage tx-cstr ": " tx-append bad tx-cstr " (v" tx-append bad_value tx-int " in b" tx-append bad_block tx-int ")\n" tx-append 2 tx-write drop
@@ -20562,7 +20562,7 @@ word ir_flatten_word
                 end
             end
         end
-        def.l2s_refused@ b.fail@ or not if b def.body.addr ops fr.stack.addr 0 0 ir_flatten 0 != else 0 end ok!
+        def.l2s_refused@ b.fail@ or not and-if b def.body.addr ops fr.stack.addr 0 0 ir_flatten 0 != end ok!
         fr.stack.addr vec-free
         ops.len@ 256 u< if 2 elif ops.len@ 1024 u< if 4 elif ops.len@ 4096 u< if 8 else 16 end ops.len@ * 16 + b.values_hint!
         ok cstk fr ! ret
@@ -20582,7 +20582,7 @@ word ir_build_word
         ok if
             while i g_ir_pure_kept StrVec.len@ u< do
                 g_ir_pure_won g_ir_pure_kept StrVec.data@ i 3 shl + @ ir_has_word? not if break end
-                i 1 + i!
+                1 i+!
             end
         end
         i g_ir_pure_kept StrVec.len@ == ok 0 != g_ir_pure_kept StrVec.len@ 0 == or and if g_ir_pure_keep 0 ! ok ret end
@@ -20612,7 +20612,7 @@ word ir_renumber_list
             l.data@ i 3 shl + @ dup 0 >= if
                 3 shl map + renamed if @ l.data@ i 3 shl + swap ! else 1 ! end
             else drop end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -20636,9 +20636,9 @@ word ir_renumber_all
                 0 x!
                 while x v.nargs@ < do
                     map renamed v.args.addr x 2 shl + ir_renumber
-                    x 1 + x!
+                    1 x+!
                 end
-                i 1 + i!
+                1 i+!
             end
             map renamed t.params.addr ir_renumber_list
             map renamed t.insns.addr ir_renumber_list
@@ -20646,7 +20646,7 @@ word ir_renumber_all
             map renamed t.then_e.args.addr ir_renumber_list
             map renamed t.else_e.args.addr ir_renumber_list
             map renamed t.ret_vals.addr ir_renumber_list
-            oi 1 + oi!
+            1 oi+!
         end
     end
 end
@@ -20659,7 +20659,7 @@ word ir_blocks_trim
         b.nblocks@ 1 + 8 ir_calloc live!
         while i b.order.len@ u< do
             live b.order.data@ i 3 shl + @ 3 shl + 1 !
-            i 1 + i!
+            1 i+!
         end
         0 i!
         while i b.nblocks@ u< do
@@ -20671,7 +20671,7 @@ word ir_blocks_trim
                 t.else_e.args.addr vec-free
                 t.ret_vals.addr vec-free
             end
-            i 1 + i!
+            1 i+!
         end
         live c-free
         b.nblocks@ b.capblocks@ < if
@@ -20698,8 +20698,8 @@ word ir_compact
         n 1 + 8 ir_calloc map!
         b map 0 ir_renumber_all
         while i n u< do
-            map i 3 shl + dup @ if m m 1 + m! else -1 end !
-            i 1 + i!
+            map i 3 shl + dup @ if m 1 m+! else -1 end !
+            1 i+!
         end
         m n == if map c-free ret end
         b map 1 ir_renumber_all
@@ -20707,7 +20707,7 @@ word ir_compact
         0 i!
         while i n u< do
             map i 3 shl + @ dup 0 >= if to swap IrValue.[] b.values.data@ i IrValue.[] IrValue.size memmove else drop end
-            i 1 + i!
+            1 i+!
         end
         map c-free
         b.values.cap@ g_ir_spare_cap @ u> if
@@ -20732,7 +20732,7 @@ word ir_build_done
             b.blocks@ i IrBlock.[] blk!
             blk.has_state@ if blk.state.addr ir_state_free end
             blk.preds.addr vec-free
-            i 1 + i!
+            1 i+!
         end
         b.st.addr ir_state_free
         b.labels.addr strmap_free
@@ -20764,7 +20764,7 @@ word ir_build_word_once
         while ok do
             b.labels.addr strmap_init
             b ops ir_build ok!
-            ok if 1 else b.restart@ not end if 1 else attempt 64 >= end if
+            ok or-if b.restart@ not end or-if attempt 64 >= end if
                 break
             end
             b.fail@ keep!
@@ -20789,7 +20789,7 @@ word ir_build_word_once
                 ops vec-init
                 b def ops ir_flatten_word ok!
             end
-            attempt 1 + attempt!
+            1 attempt+!
         end
         ok not if
             b.fail@ not if
@@ -20860,37 +20860,37 @@ word ir_build_word_once
         end
         0 round!
         while round 3 < do
-            "ir_known_branches" drop ir_pass_off not if b 0 ir_due? else 0 end if
+            "ir_known_branches" drop ir_pass_off not and-if b 0 ir_due? end if
                 b ir_known_branches
                 b 0 ir_ran
             end
-            "ir_hoist_join_ops" drop ir_pass_off not if b 1 ir_due? else 0 end if
+            "ir_hoist_join_ops" drop ir_pass_off not and-if b 1 ir_due? end if
                 b ir_hoist_join_ops
                 b 1 ir_ran
             end
-            "ir_thread_known" drop ir_pass_off not if b 2 ir_due? else 0 end if
+            "ir_thread_known" drop ir_pass_off not and-if b 2 ir_due? end if
                 b ir_thread_known
                 b 2 ir_ran
             end
-            "ir_thread_jumps" drop ir_pass_off not if b 3 ir_due? else 0 end if
+            "ir_thread_jumps" drop ir_pass_off not and-if b 3 ir_due? end if
                 b ir_thread_jumps
                 b 3 ir_ran
             end
-            "ir_merge_blocks" drop ir_pass_off not if b 4 ir_due? else 0 end if
+            "ir_merge_blocks" drop ir_pass_off not and-if b 4 ir_due? end if
                 b ir_merge_blocks
                 b 4 ir_ran
             end
-            "ir_simplify_params" drop ir_pass_off not if b 5 ir_due? else 0 end if
+            "ir_simplify_params" drop ir_pass_off not and-if b 5 ir_due? end if
                 b ir_simplify_params
                 b 5 ir_ran
             end
-            "ir_fold_known" drop ir_pass_off not if b 6 ir_due? else 0 end if
+            "ir_fold_known" drop ir_pass_off not and-if b 6 ir_due? end if
                 b ir_fold_known
                 b 6 ir_ran
             end
-            round 1 + round!
+            1 round+!
         end
-        "ir_merge_blocks" drop ir_pass_off not if b 4 ir_due? else 0 end if
+        "ir_merge_blocks" drop ir_pass_off not and-if b 4 ir_due? end if
             b ir_merge_blocks
             b 4 ir_ran
         end
@@ -21022,9 +21022,9 @@ word ir_twice_block
             0 x!
             while x v.nargs@ < do
                 b d bc ci defb defp x v.args@[] ir_twice_use not if 0 ret end
-                x 1 + x!
+                1 x+!
             end
-            i 1 + i!
+            1 i+!
         end
         blk.term@ 2 == if
             b d bc ci defb defp blk.cond@ ir_twice_use not if 0 ret end
@@ -21033,21 +21033,21 @@ word ir_twice_block
             0 x!
             while x blk.then_e.args.len@ u< do
                 b d bc ci defb defp blk.then_e.args.data@ x 3 shl + @ ir_twice_use not if 0 ret end
-                x 1 + x!
+                1 x+!
             end
         end
         blk.term@ 2 == if
             0 x!
             while x blk.else_e.args.len@ u< do
                 b d bc ci defb defp blk.else_e.args.data@ x 3 shl + @ ir_twice_use not if 0 ret end
-                x 1 + x!
+                1 x+!
             end
         end
         blk.term@ 3 == if
             0 x!
             while x blk.ret_vals.len@ u< do
                 b d bc ci defb defp blk.ret_vals.data@ x 3 shl + @ ir_twice_use not if 0 ret end
-                x 1 + x!
+                1 x+!
             end
         end
         1
@@ -21078,7 +21078,7 @@ word ir_twice_at
         0 i!
         while i b.values.len@ u<= do
             defb i 3 shl + -1 !
-            i 1 + i!
+            1 i+!
         end
         0 oi!
         while oi b.order.len@ u< do
@@ -21089,16 +21089,16 @@ word ir_twice_at
                 blk.params.data@ i 3 shl + @ x!
                 defb x 3 shl + t !
                 defp x 3 shl + -1 !
-                i 1 + i!
+                1 i+!
             end
             0 i!
             while i blk.insns.len@ u< do
                 blk.insns.data@ i 3 shl + @ x!
                 defb x 3 shl + t !
                 defp x 3 shl + i !
-                i 1 + i!
+                1 i+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
         b.nblocks@ 1 + 8 ir_calloc seen!
         IntVec.size c-xmalloc work!
@@ -21106,10 +21106,10 @@ word ir_twice_at
         b.blocks@ bc IrBlock.[] blk!
         b d bc ci defb defp blk ci 1 + ir_twice_block ok!
         work blk ir_twice_succ
-        while ok if work.len@ 0 != else 0 end do
+        while ok and-if work.len@ 0 != end do
             work.data@ work.len@ 1 - 3 shl + @ t!
-            work.len@ 1 - work.len!
-            t 0 >= if seen t 3 shl + @ not else 0 end if
+            -1 work.len+!
+            t 0 >= and-if seen t 3 shl + @ not end if
                 seen t 3 shl + 1 !
                 b.blocks@ t IrBlock.[] blk!
                 b d bc ci defb defp blk 0 ir_twice_block ok!
@@ -21142,9 +21142,9 @@ word ir_twice_ok
                 dup IrValue.kind@ 30 == swap IrValue.twice@ 0 != and if
                     b bi i ir_twice_at not if 0 ret end
                 end
-                i 1 + i!
+                1 i+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
         1
     end
@@ -21153,7 +21153,7 @@ end
 #ir_block_ret_only [* | t:IrBlock] -> [* | r:flag]
 word ir_block_ret_only
     let t:IrBlock in
-        t.term@ 3 == if t.insns.len@ not else 0 end if t.ret_vals.len@ 64 u<= else 0 end ret
+        t.term@ 3 == and-if t.insns.len@ not end and-if t.ret_vals.len@ 64 u<= end ret
     end
 end
 
@@ -21164,28 +21164,28 @@ word ir_block_small_ret
         0 n!
         0 i!
         while i t.insns.len@ u< do
-            n b.values.data@ t.insns.data@ i 3 shl + @ IrValue.[] IrValue.kind@ 0 != + n!
-            i 1 + i!
+            b.values.data@ t.insns.data@ i 3 shl + @ IrValue.[] IrValue.kind@ 0 != n+!
+            1 i+!
         end
-        n 8 > if 1 else t.insns.len@ 32 u> end if
+        n 8 > or-if t.insns.len@ 32 u> end if
             0 ret
         end
         t.term@ 1 == if
-            t.then_e.target@ 0 < if 1 else b.blocks@ t.then_e.target@ IrBlock.[] t == end if 1 else b.blocks@ t.then_e.target@ IrBlock.[] ir_block_ret_only not end if
+            t.then_e.target@ 0 < or-if b.blocks@ t.then_e.target@ IrBlock.[] t == end or-if b.blocks@ t.then_e.target@ IrBlock.[] ir_block_ret_only not end if
                 0 ret
             end
         else
-            t.term@ 3 != if 1 else t.ret_vals.len@ 64 u> end if
+            t.term@ 3 != or-if t.ret_vals.len@ 64 u> end if
                 0 ret
             end
         end
         0 i_2!
         while i_2 t.insns.len@ u< do
             b.values.data@ t.insns.data@ i_2 3 shl + @ IrValue.[] IrValue.kind@ k!
-            k 30 == if 1 else k 36 == end if
+            k 30 == or-if k 36 == end if
                 0 ret
             end
-            i_2 1 + i_2!
+            1 i_2+!
         end
         1 ret
     end
@@ -21206,7 +21206,7 @@ word ir_block_heat
                 dup 0 > if
                     1 - 3 shl g_ir_vloc @ + @ own pgo-count best max best!
                 else drop end
-                i 1 + i!
+                1 i+!
             end
         end
         best
@@ -21294,7 +21294,7 @@ word ir_unroll_copies
                     k 14 == k 15 == or if 1 div! end
                     k 17 >= k 20 <= and if 1 mem! end
                 end
-                i 1 + i!
+                1 i+!
             end
             t.insns.len@
         end
@@ -21316,7 +21316,7 @@ word ir_vec_copy
     let v:IntVec to i in
         while i v.len@ u< do
             to v.data@ i 3 shl + @ vec-push
-            i 1 + i!
+            1 i+!
         end
         to
     end
@@ -21329,7 +21329,7 @@ word ir_vec_index
     let v:IntVec x i in
         while i v.len@ u< do
             v.data@ i 3 shl + @ x == if i ret end
-            i 1 + i!
+            1 i+!
         end
         -1
     end
@@ -21356,7 +21356,7 @@ word ir_copies_of
     let b src nb args:IntVec to i in
         while i args.len@ u< do
             to b src nb args.data@ i 3 shl + @ ir_copy_of vec-push
-            i 1 + i!
+            1 i+!
         end
         to
     end
@@ -21374,7 +21374,7 @@ word ir_edge_set
             e.args.addr vec-free e.args.addr vec-init
             while i args.len@ u< do
                 e.args.addr args.data@ i 3 shl + @ vec-push
-                i 1 + i!
+                1 i+!
             end
         end
         args ir_vec_drop
@@ -21387,7 +21387,7 @@ word ir_order_after
     0
     let b:IrBuilder bi nb i in
         b.order.addr 0 vec-push
-        while b.order.data@ i 3 shl + @ bi != do i 1 + i! end
+        while b.order.data@ i 3 shl + @ bi != do 1 i+! end
         b.order.data@ i 2 + 3 shl + b.order.data@ i 1 + 3 shl + b.order.len@ i - 2 - 8 * c-memmove drop
         b.order.data@ i 1 + 3 shl + nb !
     end
@@ -21411,7 +21411,7 @@ word ir_uses_in
     let v:IntVec f ctx i in
         while i v.len@ u< do
             v.data@ i 3 shl + ctx f call
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -21433,10 +21433,10 @@ word ir_uses_each
                     0 k!
                     while k v.nargs@ < do
                         v k IrValue.args[] ctx f call
-                        k 1 + k!
+                        1 k+!
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
             t.cond.addr ctx f call
             t.then_e.args.addr f ctx ir_uses_in
@@ -21471,7 +21471,7 @@ word ir_uses_after
         while i b.order.len@ u< do
             b.order.data@ i 3 shl + @
             dup bi != if b swap f ctx ir_uses_each else drop end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -21484,7 +21484,7 @@ word ir_add_marked
         while i from.len@ u< do
             from.data@ i 3 shl + @
             dup marks + u8@ if to swap vec-push else drop end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -21501,7 +21501,7 @@ word ir_unroll_exit
         b.blocks@ bi IrBlock.[] IrBlock.else_e.args.addr args!
         while i args.len@ u< do
             args.data@ i 3 shl + @ dup 0 >= if marks + 1 u8! else drop end
-            i 1 + i!
+            1 i+!
         end
         # (the loop's: its parameters, its values)
         b.blocks@ bi IrBlock.[] IrBlock.params.addr w marks ir_add_marked
@@ -21515,7 +21515,7 @@ word ir_unroll_exit
             b 2 -1 -1 i ir_value
             dup pr.to@ swap vec-push
             b.blocks@ ex IrBlock.[] IrBlock.params.addr swap vec-push
-            i 1 + i!
+            1 i+!
         end
         b bi &ir_use_swap pr ir_uses_after
         # (where it went, its values the parameters')
@@ -21546,7 +21546,7 @@ word ir_unroll_entries
                     t.term@ 2 == t.else_e.target@ bi == and if to t.else_e.target! end
                 end
             else drop end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -21596,10 +21596,10 @@ word ir_unroll_one
         while i b.blocks@ bi IrBlock.[] IrBlock.params.len@ u< do
             b 2 -1 -1 i ir_value
             b.blocks@ g IrBlock.[] IrBlock.params.addr swap vec-push
-            i 1 + i!
+            1 i+!
         end
         0 i!
-        while b.order.data@ i 1 + 3 shl + @ bi != do i 1 + i! end
+        while b.order.data@ i 1 + 3 shl + @ bi != do 1 i+! end
         b b.order.data@ i 3 shl + @ g ir_order_after
         b.blocks@ g IrBlock.[] IrBlock.params.data@ t.param@ 3 shl + @ p!
         t ca-free
@@ -21638,7 +21638,7 @@ word ir_unroll_one
                 b at 0 u b bi at b.blocks@ bi IrBlock.[] IrBlock.then_e.args.addr ir_copies_of ir_edge_set
             end
             u at!
-            i 1 + i!
+            1 i+!
         end
         b bi u x ir_copy_of x!
         kind 1 == if
@@ -21670,11 +21670,11 @@ word ir_add_chains
             while i b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] IrBlock.insns.len@ u< do
                 b.values.data@ b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] IrBlock.insns.data@ i 3 shl + @ IrValue.[]
                 let v:IrValue in
-                    v.kind@ 3 == if b v.b@ &k1 ir_is_const else 0 end if
+                    v.kind@ 3 == and-if b v.b@ &k1 ir_is_const end if
                         b.values.data@ v.a@ IrValue.[]
                         let w:IrValue in
                             w.kind@ 3 == w.block@ v.block@ == and
-                            if b w.b@ &k2 ir_is_const else 0 end if
+                            and-if b w.b@ &k2 ir_is_const end if
                                 w.a@ v.a!
                                 v b.values.data@ - b k1 k2 + ir_const
                                 swap b.values.data@ + 12 + swap ci32!
@@ -21682,9 +21682,9 @@ word ir_add_chains
                         end
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
     end end
 end
@@ -21705,12 +21705,12 @@ word ir_unroll_hot
             let bi in
                 b.blocks@ bi IrBlock.[]
                 dup IrBlock.term@ 2 == over IrBlock.then_e.target@ bi == and swap IrBlock.else_e.target@ bi != and
-                if b bi 0 ir_block_heat 100 * g_ir_pgo_n @ >= else 0 end if
+                and-if b bi 0 ir_block_heat 100 * g_ir_pgo_n @ >= end if
                     b bi ir_unroll_copies
                     dup if b bi rot ir_unroll_one if 1 done! end else drop end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
         order ir_vec_drop
         b.cur!
@@ -21754,11 +21754,11 @@ word ir_cold_last
             b.order.data@ i 3 shl + @ bi!
             b bi 1 ir_block_heat
             dup 0 > if
-                n 1 + n!
-                b.blocks@ bi IrBlock.[] IrBlock.insns.len@ 1024 * over / sum + sum!
+                1 n+!
+                b.blocks@ bi IrBlock.[] IrBlock.insns.len@ 1024 * over / sum+!
             end
             drop
-            i 1 + i!
+            1 i+!
         end
         sum 0 == if ret end
         # (the first block never)
@@ -21772,7 +21772,7 @@ word ir_cold_last
             heat bi 3 shl + @ 0 ==
             b.blocks@ bi IrBlock.[] IrBlock.insns.len@ n * 1024 * sum / 8 >= and
             g_ir_cold @ bi 3 shl + swap !
-            i 1 + i!
+            1 i+!
         end
         while round 4 < do
             1 i!
@@ -21781,9 +21781,9 @@ word ir_cold_last
                 heat bi 3 shl + @ 0 <= if
                     b bi ir_all_cold? if g_ir_cold @ bi 3 shl + 1 ! end
                 end
-                i 1 + i!
+                1 i+!
             end
-            round 1 + round!
+            1 round+!
         end
         heat ca-free
         b ir_cold_order
@@ -21804,7 +21804,7 @@ word ir_cold_order
             while i nb < do
                 b.order.data@ i 3 shl + @ bi!
                 dup g_ir_cold @ bi 3 shl + @ == if keep bi vec-push end
-                i 1 + i!
+                1 i+!
             end
             1 +
         end
@@ -21825,20 +21825,20 @@ word ir_never_return
         nb 3 < if ret end
         while i nb < do
             b.blocks@ b.order.data@ i 3 shl + @ IrBlock.[] t!
-            t.term@ 3 == t.ret_mem@ 2 == and if n 1 + n! end
-            i 1 + i!
+            t.term@ 3 == t.ret_mem@ 2 == and if 1 n+! end
+            1 i+!
         end
         n 0 == if ret end
         # (1 until a return is seen from there)
         g_ir_cold b.nblocks@ 8 * 8 + c-zalloc !
         0 i!
-        while i nb < do g_ir_cold @ b.order.data@ i 3 shl + @ 3 shl + 1 ! i 1 + i! end
+        while i nb < do g_ir_cold @ b.order.data@ i 3 shl + @ 3 shl + 1 ! 1 i+! end
         1 more!
         while more do
             0 more!
             nb i!
             while i do
-                i 1 - i!
+                -1 i+!
                 b.order.data@ i 3 shl + @
                 let bi in
                     bi ir_cold? if
@@ -21886,7 +21886,7 @@ word ir_clone_block
             fr.from.addr b.blocks@ src IrBlock.[] IrBlock.params.data@ i 3 shl + @ vec-push
             fr.to_.addr q vec-push
             b q b.blocks@ src IrBlock.[] IrBlock.params.data@ i 3 shl + @ ir_simd_same
-            i 1 + i!
+            1 i+!
         end
         0 i_2!
         while i_2 b.blocks@ src IrBlock.[] IrBlock.insns.len@ u< do
@@ -21899,7 +21899,7 @@ word ir_clone_block
                     fr.to_.data@ m_ 3 shl + @ fr.c.a!
                     break
                 end
-                m_ 1 + m_!
+                1 m_+!
             end
             0 m__2!
             while m__2 fr.from.len@ u< do
@@ -21907,7 +21907,7 @@ word ir_clone_block
                     fr.to_.data@ m__2 3 shl + @ fr.c.b!
                     break
                 end
-                m__2 1 + m__2!
+                1 m__2+!
             end
             0 m__3!
             while m__3 fr.from.len@ u< do
@@ -21915,7 +21915,7 @@ word ir_clone_block
                     fr.to_.data@ m__3 3 shl + @ fr.c.c!
                     break
                 end
-                m__3 1 + m__3!
+                1 m__3+!
             end
             0 k!
             while k fr.c.nargs@ < do
@@ -21925,16 +21925,16 @@ word ir_clone_block
                         k fr.to_.data@ m__4 3 shl + @ fr.c.args![]
                         break
                     end
-                    m__4 1 + m__4!
+                    1 m__4+!
                 end
-                k 1 + k!
+                1 k+!
             end
             b.values.addr fr.c.addr 120 vec-push-agg
             b.values.len@ sx32 1 - y!
             b.blocks@ nb IrBlock.[] IrBlock.insns.addr y vec-push
             fr.from.addr x vec-push
             fr.to_.addr y vec-push
-            i_2 1 + i_2!
+            1 i_2+!
         end
         b.blocks@ src IrBlock.[] s!
         b.blocks@ nb IrBlock.[] t!
@@ -21952,14 +21952,14 @@ word ir_clone_block
                     fr.to_.data@ m__5 3 shl + @ x_2!
                     break
                 end
-                m__5 1 + m__5!
+                1 m__5+!
             end
             t.ret_vals.addr x_2 vec-push
-            i_3 1 + i_3!
+            1 i_3+!
         end
         s.term@ 1 == if s.then_e.target@ else -1 end t.then_e.target!
         0 i_4!
-        while s.term@ 1 == if i_4 s.then_e.args.len@ u< else 0 end do
+        while s.term@ 1 == and-if i_4 s.then_e.args.len@ u< end do
             s.then_e.args.data@ i_4 3 shl + @ x_3!
             0 m__6!
             while m__6 fr.from.len@ u< do
@@ -21967,17 +21967,17 @@ word ir_clone_block
                     fr.to_.data@ m__6 3 shl + @ x_3!
                     break
                 end
-                m__6 1 + m__6!
+                1 m__6+!
             end
             t.then_e.args.addr x_3 vec-push
-            i_4 1 + i_4!
+            1 i_4+!
         end
         fr.from.addr vec-free
         fr.to_.addr vec-free
         0 oi!
         while oi b.order.len@ u< do
             b.order.data@ oi 3 shl + @ at != if
-                oi 1 + oi! continue
+                1 oi+! continue
             end
             b.order.addr -1 vec-push
             b.order.data@ oi 2 + 3 shl + b.order.data@ oi 1 + 3 shl + b.order.len@ oi - 2 - 8 * c-memmove drop
@@ -21992,7 +21992,7 @@ end
 word ir_frame_head_ok
     0 0 0 0 0 0
     let b:IrBuilder d:IrDom h k oi bi t:IrBlock e to in
-        h 0 < if 1 else h b.order.data@ @ == end if
+        h 0 < or-if h b.order.data@ @ == end if
             0 ret
         end
         0 k!
@@ -22000,27 +22000,27 @@ word ir_frame_head_ok
             d h d.preds@ h IntVec.[] IntVec.data@ k 3 shl + @ ir_dominates if
                 0 ret
             end
-            k 1 + k!
+            1 k+!
         end
         0 oi!
         while oi b.order.len@ u< do
             b.order.data@ oi 3 shl + @ bi!
             b.blocks@ bi IrBlock.[] t!
             d h bi ir_dominates not if
-                oi 1 + oi! continue
+                1 oi+! continue
             end
             0 e!
             while e 2 < do
-                t.term@ 3 == if 1 else t.term@ 0 == end if 1 elif e if t.term@ 2 != else 0 end if
-                    e 1 + e! continue
+                t.term@ 3 == or-if t.term@ 0 == end if 1 elif e if t.term@ 2 != else 0 end if
+                    1 e+! continue
                 end
                 e if t.else_e.target@ else t.then_e.target@ end to!
-                d h to ir_dominates not if b.blocks@ to IrBlock.[] ir_block_ret_only not else 0 end if b b.blocks@ to IrBlock.[] ir_block_small_ret not else 0 end if
+                d h to ir_dominates not and-if b.blocks@ to IrBlock.[] ir_block_ret_only not end and-if b b.blocks@ to IrBlock.[] ir_block_small_ret not end if
                     0 ret
                 end
-                e 1 + e!
+                1 e+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
         1 ret
     end
@@ -22049,49 +22049,49 @@ word ir_split_frame
         fr.heads.addr vec-init
         0 fail!
         0 oi!
-        while oi b.order.len@ u< if fail not else 0 end do
+        while oi b.order.len@ u< and-if fail not end do
             b.order.data@ oi 3 shl + @ bi!
             b.blocks@ bi IrBlock.[] t!
             0 calls!
             0 i!
-            while i t.insns.len@ u< if calls not else 0 end do
+            while i t.insns.len@ u< and-if calls not end do
                 b.values.data@ t.insns.data@ i 3 shl + @ IrValue.[] IrValue.kind@ k!
-                k 30 == if 1 else k 36 == end calls!
-                i 1 + i!
+                k 30 == or-if k 36 == end calls!
+                1 i+!
             end
-            calls not if 1 else fr.d.rpo@ bi 3 shl + @ 0 < end if
-                oi 1 + oi! continue
+            calls not or-if fr.d.rpo@ bi 3 shl + @ 0 < end if
+                1 oi+! continue
             end
             0 covered!
             0 k_2!
-            while k_2 fr.heads.len@ u< if covered not else 0 end do
+            while k_2 fr.heads.len@ u< and-if covered not end do
                 fr.d.addr fr.heads.data@ k_2 3 shl + @ bi ir_dominates covered!
-                k_2 1 + k_2!
+                1 k_2+!
             end
             covered if
-                oi 1 + oi! continue
+                1 oi+! continue
             end
             bi h!
-            while h 0 >= if h entry != else 0 end if b fr.d.addr h ir_frame_head_ok not else 0 end do
+            while h 0 >= and-if h entry != end and-if b fr.d.addr h ir_frame_head_ok not end do
                 fr.d.idom@ h 3 shl + @ h!
             end
-            h 0 < if 1 else h entry == end if
+            h 0 < or-if h entry == end if
                 1 fail!
             else
                 0 w!
                 0 k_3!
                 while k_3 fr.heads.len@ u< do
                     fr.d.addr h fr.heads.data@ k_3 3 shl + @ ir_dominates not if
-                        fr.heads.data@ w w 1 + w! 3 shl + fr.heads.data@ k_3 3 shl + @ !
+                        fr.heads.data@ w 1 w+! 3 shl + fr.heads.data@ k_3 3 shl + @ !
                     end
-                    k_3 1 + k_3!
+                    1 k_3+!
                 end
                 w fr.heads.len!
                 fr.heads.addr h vec-push
             end
-            oi 1 + oi!
+            1 oi+!
         end
-        fail if 1 else fr.heads.len@ not end if
+        fail or-if fr.heads.len@ not end if
             b fr.d.addr ir_dom_free
             fr.heads.addr vec-free
             in_frame_out b.nblocks@ 1 + 8 ir_calloc !
@@ -22106,29 +22106,29 @@ word ir_split_frame
             b.blocks@ bi_2 IrBlock.[] t_2!
             -1 h_2!
             0 k_4!
-            while k_4 fr.heads.len@ u< if h_2 0 < else 0 end do
+            while k_4 fr.heads.len@ u< and-if h_2 0 < end do
                 fr.d.addr fr.heads.data@ k_4 3 shl + @ bi_2 ir_dominates if
                     fr.heads.data@ k_4 3 shl + @ h_2!
                 end
-                k_4 1 + k_4!
+                1 k_4+!
             end
             h_2 0 < if
-                oi_2 1 + oi_2! continue
+                1 oi_2+! continue
             end
             0 e!
             while e 2 < do
-                t_2.term@ 3 == if 1 else t_2.term@ 0 == end if 1 elif e if t_2.term@ 2 != else 0 end if
-                    e 1 + e! continue
+                t_2.term@ 3 == or-if t_2.term@ 0 == end if 1 elif e if t_2.term@ 2 != else 0 end if
+                    1 e+! continue
                 end
                 e if t_2.else_e.target@ else t_2.then_e.target@ end to!
-                fr.d.addr h_2 to ir_dominates if 1 else b.blocks@ to IrBlock.[] ir_block_ret_only 0 != end if
-                    e 1 + e! continue
+                fr.d.addr h_2 to ir_dominates or-if b.blocks@ to IrBlock.[] ir_block_ret_only 0 != end if
+                    1 e+! continue
                 end
                 fr.dup.addr bi_2 vec-push
                 fr.dup.addr e vec-push
-                e 1 + e!
+                1 e+!
             end
-            oi_2 1 + oi_2!
+            1 oi_2+!
         end
         0 k_5!
         while k_5 fr.dup.len@ u< do
@@ -22142,7 +22142,7 @@ word ir_split_frame
             else
                 nb t_3.then_e.target!
             end
-            k_5 2 + k_5!
+            2 k_5+!
         end
         fr.dup.addr vec-free
         b fr.d.addr ir_dom_free
@@ -22157,7 +22157,7 @@ word ir_split_frame
         0 k_6!
         while k_6 fr.heads.len@ u< do
             is_head fr.heads.data@ k_6 3 shl + @ 3 shl + 1 !
-            k_6 1 + k_6!
+            1 k_6+!
         end
         0 oi_3!
         while oi_3 b.order.len@ u< do
@@ -22166,13 +22166,13 @@ word ir_split_frame
             0 k_7!
             while k_7 fr.heads.len@ u< do
                 fr.d.addr fr.heads.data@ k_7 3 shl + @ bi_4 ir_dominates not if
-                    k_7 1 + k_7! continue
+                    1 k_7+! continue
                 end
                 in_frame bi_4 3 shl + 1 !
                 region bi_4 3 shl + fr.heads.data@ k_7 3 shl + @ !
-                k_7 1 + k_7!
+                1 k_7+!
             end
-            oi_3 1 + oi_3!
+            1 oi_3+!
         end
         fr.heads.addr vec-free
         b fr.d.addr ir_dom_free
@@ -22181,7 +22181,7 @@ word ir_split_frame
         0 v!
         while v nv u< do
             def v 3 shl + entry !
-            v 1 + v!
+            1 v+!
         end
         0 oi_4!
         while oi_4 b.order.len@ u< do
@@ -22190,14 +22190,14 @@ word ir_split_frame
             0 i_2!
             while i_2 t_4.params.len@ u< do
                 def t_4.params.data@ i_2 3 shl + @ 3 shl + bi_5 !
-                i_2 1 + i_2!
+                1 i_2+!
             end
             0 i_3!
             while i_3 t_4.insns.len@ u< do
                 def t_4.insns.data@ i_3 3 shl + @ 3 shl + bi_5 !
-                i_3 1 + i_3!
+                1 i_3+!
             end
-            oi_4 1 + oi_4!
+            1 oi_4+!
         end
         nv 1 + 8 ir_calloc copy!
         -1 h_3!
@@ -22205,14 +22205,14 @@ word ir_split_frame
         while oi_5 b.order.len@ u< do
             b.order.data@ oi_5 3 shl + @ bi_6!
             in_frame bi_6 3 shl + @ not if
-                oi_5 1 + oi_5! continue
+                1 oi_5+! continue
             end
             region bi_6 3 shl + @ h_3 != if
                 region bi_6 3 shl + @ h_3!
                 0 v_2!
                 while v_2 nv u< do
                     copy v_2 3 shl + -1 !
-                    v_2 1 + v_2!
+                    1 v_2+!
                 end
             end
             b.blocks@ bi_6 IrBlock.[] t_5!
@@ -22226,10 +22226,10 @@ word ir_split_frame
                 0 k_8!
                 while k_8 nargs < do
                     k_8 k_8 v_3.args@[] fr.args![]
-                    k_8 1 + k_8!
+                    1 k_8+!
                 end
                 a x_!
-                x_ 0 >= if x_ nv u< else 0 end if in_frame def x_ 3 shl + @ 3 shl + @ not else 0 end if b.values.data@ x_ IrValue.[] IrValue.kind@ 0 != else 0 end if
+                x_ 0 >= and-if x_ nv u< end and-if in_frame def x_ 3 shl + @ 3 shl + @ not end and-if b.values.data@ x_ IrValue.[] IrValue.kind@ 0 != end if
                     copy x_ 3 shl + @ 0 < if
                         b.blocks@ h_3 IrBlock.[] hb!
                         b 2 -1 -1 hb.params.len@ ir_value q_!
@@ -22240,19 +22240,19 @@ word ir_split_frame
                         0 pj!
                         while pj b.order.len@ u< do
                             b.blocks@ b.order.data@ pj 3 shl + @ IrBlock.[] pb!
-                            pb.term@ 1 == if 1 else pb.term@ 2 == end if pb.then_e.target@ h_3 == else 0 end if
+                            pb.term@ 1 == or-if pb.term@ 2 == end and-if pb.then_e.target@ h_3 == end if
                                 pb.then_e.args.addr x_ vec-push
                             end
-                            pb.term@ 2 == if pb.else_e.target@ h_3 == else 0 end if
+                            pb.term@ 2 == and-if pb.else_e.target@ h_3 == end if
                                 pb.else_e.args.addr x_ vec-push
                             end
-                            pj 1 + pj!
+                            1 pj+!
                         end
                     end
                     copy x_ 3 shl + @ a!
                 end
                 c x__2!
-                x__2 0 >= if x__2 nv u< else 0 end if in_frame def x__2 3 shl + @ 3 shl + @ not else 0 end if b.values.data@ x__2 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                x__2 0 >= and-if x__2 nv u< end and-if in_frame def x__2 3 shl + @ 3 shl + @ not end and-if b.values.data@ x__2 IrValue.[] IrValue.kind@ 0 != end if
                     copy x__2 3 shl + @ 0 < if
                         b.blocks@ h_3 IrBlock.[] hb_2!
                         b 2 -1 -1 hb_2.params.len@ ir_value q__2!
@@ -22263,19 +22263,19 @@ word ir_split_frame
                         0 pj_2!
                         while pj_2 b.order.len@ u< do
                             b.blocks@ b.order.data@ pj_2 3 shl + @ IrBlock.[] pb_2!
-                            pb_2.term@ 1 == if 1 else pb_2.term@ 2 == end if pb_2.then_e.target@ h_3 == else 0 end if
+                            pb_2.term@ 1 == or-if pb_2.term@ 2 == end and-if pb_2.then_e.target@ h_3 == end if
                                 pb_2.then_e.args.addr x__2 vec-push
                             end
-                            pb_2.term@ 2 == if pb_2.else_e.target@ h_3 == else 0 end if
+                            pb_2.term@ 2 == and-if pb_2.else_e.target@ h_3 == end if
                                 pb_2.else_e.args.addr x__2 vec-push
                             end
-                            pj_2 1 + pj_2!
+                            1 pj_2+!
                         end
                     end
                     copy x__2 3 shl + @ c!
                 end
                 x x__3!
-                x__3 0 >= if x__3 nv u< else 0 end if in_frame def x__3 3 shl + @ 3 shl + @ not else 0 end if b.values.data@ x__3 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                x__3 0 >= and-if x__3 nv u< end and-if in_frame def x__3 3 shl + @ 3 shl + @ not end and-if b.values.data@ x__3 IrValue.[] IrValue.kind@ 0 != end if
                     copy x__3 3 shl + @ 0 < if
                         b.blocks@ h_3 IrBlock.[] hb_3!
                         b 2 -1 -1 hb_3.params.len@ ir_value q__3!
@@ -22286,13 +22286,13 @@ word ir_split_frame
                         0 pj_3!
                         while pj_3 b.order.len@ u< do
                             b.blocks@ b.order.data@ pj_3 3 shl + @ IrBlock.[] pb_3!
-                            pb_3.term@ 1 == if 1 else pb_3.term@ 2 == end if pb_3.then_e.target@ h_3 == else 0 end if
+                            pb_3.term@ 1 == or-if pb_3.term@ 2 == end and-if pb_3.then_e.target@ h_3 == end if
                                 pb_3.then_e.args.addr x__3 vec-push
                             end
-                            pb_3.term@ 2 == if pb_3.else_e.target@ h_3 == else 0 end if
+                            pb_3.term@ 2 == and-if pb_3.else_e.target@ h_3 == end if
                                 pb_3.else_e.args.addr x__3 vec-push
                             end
-                            pj_3 1 + pj_3!
+                            1 pj_3+!
                         end
                     end
                     copy x__3 3 shl + @ x!
@@ -22300,7 +22300,7 @@ word ir_split_frame
                 0 k_9!
                 while k_9 nargs < do
                     k_9 fr.args@[] x__4!
-                    x__4 0 >= if x__4 nv u< else 0 end if in_frame def x__4 3 shl + @ 3 shl + @ not else 0 end if b.values.data@ x__4 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                    x__4 0 >= and-if x__4 nv u< end and-if in_frame def x__4 3 shl + @ 3 shl + @ not end and-if b.values.data@ x__4 IrValue.[] IrValue.kind@ 0 != end if
                         copy x__4 3 shl + @ 0 < if
                             b.blocks@ h_3 IrBlock.[] hb_4!
                             b 2 -1 -1 hb_4.params.len@ ir_value q__4!
@@ -22311,18 +22311,18 @@ word ir_split_frame
                             0 pj_4!
                             while pj_4 b.order.len@ u< do
                                 b.blocks@ b.order.data@ pj_4 3 shl + @ IrBlock.[] pb_4!
-                                pb_4.term@ 1 == if 1 else pb_4.term@ 2 == end if pb_4.then_e.target@ h_3 == else 0 end if
+                                pb_4.term@ 1 == or-if pb_4.term@ 2 == end and-if pb_4.then_e.target@ h_3 == end if
                                     pb_4.then_e.args.addr x__4 vec-push
                                 end
-                                pb_4.term@ 2 == if pb_4.else_e.target@ h_3 == else 0 end if
+                                pb_4.term@ 2 == and-if pb_4.else_e.target@ h_3 == end if
                                     pb_4.else_e.args.addr x__4 vec-push
                                 end
-                                pj_4 1 + pj_4!
+                                1 pj_4+!
                             end
                         end
                         k_9 copy x__4 3 shl + @ fr.args![]
                     end
-                    k_9 1 + k_9!
+                    1 k_9+!
                 end
                 b.values.data@ t_5.insns.data@ i_4 3 shl + @ IrValue.[] v_3!
                 a v_3.a!
@@ -22331,14 +22331,14 @@ word ir_split_frame
                 0 k_10!
                 while k_10 v_3.nargs@ < do
                     k_10 k_10 fr.args@[] v_3.args![]
-                    k_10 1 + k_10!
+                    1 k_10+!
                 end
-                i_4 1 + i_4!
+                1 i_4+!
             end
             b.blocks@ bi_6 IrBlock.[] t_5!
             t_5.term@ 2 == if
                 t_5.cond@ x__5!
-                x__5 0 >= if x__5 nv u< else 0 end if in_frame def x__5 3 shl + @ 3 shl + @ not else 0 end if b.values.data@ x__5 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                x__5 0 >= and-if x__5 nv u< end and-if in_frame def x__5 3 shl + @ 3 shl + @ not end and-if b.values.data@ x__5 IrValue.[] IrValue.kind@ 0 != end if
                     copy x__5 3 shl + @ 0 < if
                         b.blocks@ h_3 IrBlock.[] hb_5!
                         b 2 -1 -1 hb_5.params.len@ ir_value q__5!
@@ -22349,23 +22349,23 @@ word ir_split_frame
                         0 pj_5!
                         while pj_5 b.order.len@ u< do
                             b.blocks@ b.order.data@ pj_5 3 shl + @ IrBlock.[] pb_5!
-                            pb_5.term@ 1 == if 1 else pb_5.term@ 2 == end if pb_5.then_e.target@ h_3 == else 0 end if
+                            pb_5.term@ 1 == or-if pb_5.term@ 2 == end and-if pb_5.then_e.target@ h_3 == end if
                                 pb_5.then_e.args.addr x__5 vec-push
                             end
-                            pb_5.term@ 2 == if pb_5.else_e.target@ h_3 == else 0 end if
+                            pb_5.term@ 2 == and-if pb_5.else_e.target@ h_3 == end if
                                 pb_5.else_e.args.addr x__5 vec-push
                             end
-                            pj_5 1 + pj_5!
+                            1 pj_5+!
                         end
                     end
                     copy x__5 3 shl + @ t_5.cond!
                 end
             end
-            t_5.term@ 1 == if 1 else t_5.term@ 2 == end if
+            t_5.term@ 1 == or-if t_5.term@ 2 == end if
                 0 i_5!
                 while i_5 t_5.then_e.args.len@ u< do
                     t_5.then_e.args.data@ i_5 3 shl + @ x__6!
-                    x__6 0 >= if x__6 nv u< else 0 end if in_frame def x__6 3 shl + @ 3 shl + @ not else 0 end if b.values.data@ x__6 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                    x__6 0 >= and-if x__6 nv u< end and-if in_frame def x__6 3 shl + @ 3 shl + @ not end and-if b.values.data@ x__6 IrValue.[] IrValue.kind@ 0 != end if
                         copy x__6 3 shl + @ 0 < if
                             b.blocks@ h_3 IrBlock.[] hb_6!
                             b 2 -1 -1 hb_6.params.len@ ir_value q__6!
@@ -22376,25 +22376,25 @@ word ir_split_frame
                             0 pj_6!
                             while pj_6 b.order.len@ u< do
                                 b.blocks@ b.order.data@ pj_6 3 shl + @ IrBlock.[] pb_6!
-                                pb_6.term@ 1 == if 1 else pb_6.term@ 2 == end if pb_6.then_e.target@ h_3 == else 0 end if
+                                pb_6.term@ 1 == or-if pb_6.term@ 2 == end and-if pb_6.then_e.target@ h_3 == end if
                                     pb_6.then_e.args.addr x__6 vec-push
                                 end
-                                pb_6.term@ 2 == if pb_6.else_e.target@ h_3 == else 0 end if
+                                pb_6.term@ 2 == and-if pb_6.else_e.target@ h_3 == end if
                                     pb_6.else_e.args.addr x__6 vec-push
                                 end
-                                pj_6 1 + pj_6!
+                                1 pj_6+!
                             end
                         end
                         t_5.then_e.args.data@ i_5 3 shl + copy x__6 3 shl + @ !
                     end
-                    i_5 1 + i_5!
+                    1 i_5+!
                 end
             end
             t_5.term@ 2 == if
                 0 i_6!
                 while i_6 t_5.else_e.args.len@ u< do
                     t_5.else_e.args.data@ i_6 3 shl + @ x__7!
-                    x__7 0 >= if x__7 nv u< else 0 end if in_frame def x__7 3 shl + @ 3 shl + @ not else 0 end if b.values.data@ x__7 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                    x__7 0 >= and-if x__7 nv u< end and-if in_frame def x__7 3 shl + @ 3 shl + @ not end and-if b.values.data@ x__7 IrValue.[] IrValue.kind@ 0 != end if
                         copy x__7 3 shl + @ 0 < if
                             b.blocks@ h_3 IrBlock.[] hb_7!
                             b 2 -1 -1 hb_7.params.len@ ir_value q__7!
@@ -22405,25 +22405,25 @@ word ir_split_frame
                             0 pj_7!
                             while pj_7 b.order.len@ u< do
                                 b.blocks@ b.order.data@ pj_7 3 shl + @ IrBlock.[] pb_7!
-                                pb_7.term@ 1 == if 1 else pb_7.term@ 2 == end if pb_7.then_e.target@ h_3 == else 0 end if
+                                pb_7.term@ 1 == or-if pb_7.term@ 2 == end and-if pb_7.then_e.target@ h_3 == end if
                                     pb_7.then_e.args.addr x__7 vec-push
                                 end
-                                pb_7.term@ 2 == if pb_7.else_e.target@ h_3 == else 0 end if
+                                pb_7.term@ 2 == and-if pb_7.else_e.target@ h_3 == end if
                                     pb_7.else_e.args.addr x__7 vec-push
                                 end
-                                pj_7 1 + pj_7!
+                                1 pj_7+!
                             end
                         end
                         t_5.else_e.args.data@ i_6 3 shl + copy x__7 3 shl + @ !
                     end
-                    i_6 1 + i_6!
+                    1 i_6+!
                 end
             end
             t_5.term@ 3 == if
                 0 i_7!
                 while i_7 t_5.ret_vals.len@ u< do
                     t_5.ret_vals.data@ i_7 3 shl + @ x__8!
-                    x__8 0 >= if x__8 nv u< else 0 end if in_frame def x__8 3 shl + @ 3 shl + @ not else 0 end if b.values.data@ x__8 IrValue.[] IrValue.kind@ 0 != else 0 end if
+                    x__8 0 >= and-if x__8 nv u< end and-if in_frame def x__8 3 shl + @ 3 shl + @ not end and-if b.values.data@ x__8 IrValue.[] IrValue.kind@ 0 != end if
                         copy x__8 3 shl + @ 0 < if
                             b.blocks@ h_3 IrBlock.[] hb_8!
                             b 2 -1 -1 hb_8.params.len@ ir_value q__8!
@@ -22434,21 +22434,21 @@ word ir_split_frame
                             0 pj_8!
                             while pj_8 b.order.len@ u< do
                                 b.blocks@ b.order.data@ pj_8 3 shl + @ IrBlock.[] pb_8!
-                                pb_8.term@ 1 == if 1 else pb_8.term@ 2 == end if pb_8.then_e.target@ h_3 == else 0 end if
+                                pb_8.term@ 1 == or-if pb_8.term@ 2 == end and-if pb_8.then_e.target@ h_3 == end if
                                     pb_8.then_e.args.addr x__8 vec-push
                                 end
-                                pb_8.term@ 2 == if pb_8.else_e.target@ h_3 == else 0 end if
+                                pb_8.term@ 2 == and-if pb_8.else_e.target@ h_3 == end if
                                     pb_8.else_e.args.addr x__8 vec-push
                                 end
-                                pj_8 1 + pj_8!
+                                1 pj_8+!
                             end
                         end
                         t_5.ret_vals.data@ i_7 3 shl + copy x__8 3 shl + @ !
                     end
-                    i_7 1 + i_7!
+                    1 i_7+!
                 end
             end
-            oi_5 1 + oi_5!
+            1 oi_5+!
         end
         def c-free
         copy c-free
@@ -22467,91 +22467,91 @@ word ir_frame_split_ok
         while oi b.order.len@ u< do
             b.order.data@ oi 3 shl + @ bi!
             L.in_frame@ bi 3 shl + @ if
-                oi 1 + oi! continue
+                1 oi+! continue
             end
             b.blocks@ bi IrBlock.[] t!
             0 i!
             while i t.params.len@ u< do
                 t.params.data@ i 3 shl + @ x_!
-                x_ 0 >= if L x_ ir_has_loc 0 != else 0 end if L.loc@ x_ 3 shl + @ 100 >= if 1 else L.saved@ x_ 3 shl + @ 0 != end if 1 elif L.loc@ x_ 3 shl + @ 10 < if 129 1 L.loc@ x_ 3 shl + @ shl band 0 != else 0 end else 0 end if
+                x_ 0 >= and-if L x_ ir_has_loc 0 != end and-if L.loc@ x_ 3 shl + @ 100 >= or-if L.saved@ x_ 3 shl + @ 0 != end if 1 elif L.loc@ x_ 3 shl + @ 10 < if 129 1 L.loc@ x_ 3 shl + @ shl band 0 != else 0 end end if
                     0 ret
                 end
-                i 1 + i!
+                1 i+!
             end
             0 i_2!
             while i_2 t.insns.len@ u< do
                 b.values.data@ t.insns.data@ i_2 3 shl + @ IrValue.[] v!
                 t.insns.data@ i_2 3 shl + @ x__2!
-                x__2 0 >= if L x__2 ir_has_loc 0 != else 0 end if L.loc@ x__2 3 shl + @ 100 >= if 1 else L.saved@ x__2 3 shl + @ 0 != end if 1 elif L.loc@ x__2 3 shl + @ 10 < if 129 1 L.loc@ x__2 3 shl + @ shl band 0 != else 0 end else 0 end if
+                x__2 0 >= and-if L x__2 ir_has_loc 0 != end and-if L.loc@ x__2 3 shl + @ 100 >= or-if L.saved@ x__2 3 shl + @ 0 != end if 1 elif L.loc@ x__2 3 shl + @ 10 < if 129 1 L.loc@ x__2 3 shl + @ shl band 0 != else 0 end end if
                     0 ret
                 end
                 v.a@ x__3!
-                x__3 0 >= if L x__3 ir_has_loc 0 != else 0 end if L.loc@ x__3 3 shl + @ 100 >= if 1 else L.saved@ x__3 3 shl + @ 0 != end if 1 elif L.loc@ x__3 3 shl + @ 10 < if 129 1 L.loc@ x__3 3 shl + @ shl band 0 != else 0 end else 0 end if
+                x__3 0 >= and-if L x__3 ir_has_loc 0 != end and-if L.loc@ x__3 3 shl + @ 100 >= or-if L.saved@ x__3 3 shl + @ 0 != end if 1 elif L.loc@ x__3 3 shl + @ 10 < if 129 1 L.loc@ x__3 3 shl + @ shl band 0 != else 0 end end if
                     0 ret
                 end
                 v.b@ x__4!
-                x__4 0 >= if L x__4 ir_has_loc 0 != else 0 end if L.loc@ x__4 3 shl + @ 100 >= if 1 else L.saved@ x__4 3 shl + @ 0 != end if 1 elif L.loc@ x__4 3 shl + @ 10 < if 129 1 L.loc@ x__4 3 shl + @ shl band 0 != else 0 end else 0 end if
+                x__4 0 >= and-if L x__4 ir_has_loc 0 != end and-if L.loc@ x__4 3 shl + @ 100 >= or-if L.saved@ x__4 3 shl + @ 0 != end if 1 elif L.loc@ x__4 3 shl + @ 10 < if 129 1 L.loc@ x__4 3 shl + @ shl band 0 != else 0 end end if
                     0 ret
                 end
                 v.c@ x__5!
-                x__5 0 >= if L x__5 ir_has_loc 0 != else 0 end if L.loc@ x__5 3 shl + @ 100 >= if 1 else L.saved@ x__5 3 shl + @ 0 != end if 1 elif L.loc@ x__5 3 shl + @ 10 < if 129 1 L.loc@ x__5 3 shl + @ shl band 0 != else 0 end else 0 end if
+                x__5 0 >= and-if L x__5 ir_has_loc 0 != end and-if L.loc@ x__5 3 shl + @ 100 >= or-if L.saved@ x__5 3 shl + @ 0 != end if 1 elif L.loc@ x__5 3 shl + @ 10 < if 129 1 L.loc@ x__5 3 shl + @ shl band 0 != else 0 end end if
                     0 ret
                 end
                 0 k!
                 while k v.nargs@ < do
                     k v.args@[] x__6!
-                    x__6 0 >= if L x__6 ir_has_loc 0 != else 0 end if L.loc@ x__6 3 shl + @ 100 >= if 1 else L.saved@ x__6 3 shl + @ 0 != end if 1 elif L.loc@ x__6 3 shl + @ 10 < if 129 1 L.loc@ x__6 3 shl + @ shl band 0 != else 0 end else 0 end if
+                    x__6 0 >= and-if L x__6 ir_has_loc 0 != end and-if L.loc@ x__6 3 shl + @ 100 >= or-if L.saved@ x__6 3 shl + @ 0 != end if 1 elif L.loc@ x__6 3 shl + @ 10 < if 129 1 L.loc@ x__6 3 shl + @ shl band 0 != else 0 end end if
                         0 ret
                     end
-                    k 1 + k!
+                    1 k+!
                 end
-                i_2 1 + i_2!
+                1 i_2+!
             end
             t.term@ 2 == if
                 t.cond@ x__7!
-                x__7 0 >= if L x__7 ir_has_loc 0 != else 0 end if L.loc@ x__7 3 shl + @ 100 >= if 1 else L.saved@ x__7 3 shl + @ 0 != end if 1 elif L.loc@ x__7 3 shl + @ 10 < if 129 1 L.loc@ x__7 3 shl + @ shl band 0 != else 0 end else 0 end if
+                x__7 0 >= and-if L x__7 ir_has_loc 0 != end and-if L.loc@ x__7 3 shl + @ 100 >= or-if L.saved@ x__7 3 shl + @ 0 != end if 1 elif L.loc@ x__7 3 shl + @ 10 < if 129 1 L.loc@ x__7 3 shl + @ shl band 0 != else 0 end end if
                     0 ret
                 end
             end
-            t.term@ 1 == if 1 else t.term@ 2 == end if
+            t.term@ 1 == or-if t.term@ 2 == end if
                 0 i_3!
                 while i_3 t.then_e.args.len@ u< do
                     t.then_e.args.data@ i_3 3 shl + @ x__8!
-                    x__8 0 >= if L x__8 ir_has_loc 0 != else 0 end if L.loc@ x__8 3 shl + @ 100 >= if 1 else L.saved@ x__8 3 shl + @ 0 != end if 1 elif L.loc@ x__8 3 shl + @ 10 < if 129 1 L.loc@ x__8 3 shl + @ shl band 0 != else 0 end else 0 end if
+                    x__8 0 >= and-if L x__8 ir_has_loc 0 != end and-if L.loc@ x__8 3 shl + @ 100 >= or-if L.saved@ x__8 3 shl + @ 0 != end if 1 elif L.loc@ x__8 3 shl + @ 10 < if 129 1 L.loc@ x__8 3 shl + @ shl band 0 != else 0 end end if
                         0 ret
                     end
-                    i_3 1 + i_3!
+                    1 i_3+!
                 end
             end
             t.term@ 2 == if
                 0 i_4!
                 while i_4 t.else_e.args.len@ u< do
                     t.else_e.args.data@ i_4 3 shl + @ x__9!
-                    x__9 0 >= if L x__9 ir_has_loc 0 != else 0 end if L.loc@ x__9 3 shl + @ 100 >= if 1 else L.saved@ x__9 3 shl + @ 0 != end if 1 elif L.loc@ x__9 3 shl + @ 10 < if 129 1 L.loc@ x__9 3 shl + @ shl band 0 != else 0 end else 0 end if
+                    x__9 0 >= and-if L x__9 ir_has_loc 0 != end and-if L.loc@ x__9 3 shl + @ 100 >= or-if L.saved@ x__9 3 shl + @ 0 != end if 1 elif L.loc@ x__9 3 shl + @ 10 < if 129 1 L.loc@ x__9 3 shl + @ shl band 0 != else 0 end end if
                         0 ret
                     end
-                    i_4 1 + i_4!
+                    1 i_4+!
                 end
             end
             t.term@ 3 == if
                 0 i_5!
                 while i_5 t.ret_vals.len@ u< do
                     t.ret_vals.data@ i_5 3 shl + @ x__10!
-                    x__10 0 >= if L x__10 ir_has_loc 0 != else 0 end if L.loc@ x__10 3 shl + @ 100 >= if 1 else L.saved@ x__10 3 shl + @ 0 != end if 1 elif L.loc@ x__10 3 shl + @ 10 < if 129 1 L.loc@ x__10 3 shl + @ shl band 0 != else 0 end else 0 end if
+                    x__10 0 >= and-if L x__10 ir_has_loc 0 != end and-if L.loc@ x__10 3 shl + @ 100 >= or-if L.saved@ x__10 3 shl + @ 0 != end if 1 elif L.loc@ x__10 3 shl + @ 10 < if 129 1 L.loc@ x__10 3 shl + @ shl band 0 != else 0 end end if
                         0 ret
                     end
-                    i_5 1 + i_5!
+                    1 i_5+!
                 end
             end
-            oi 1 + oi!
+            1 oi+!
         end
         0 k_2!
         while k_2 b.entry.len@ u< do
             b.entry.data@ k_2 3 shl + @ x__11!
-            x__11 0 >= if L x__11 ir_has_loc 0 != else 0 end if L.loc@ x__11 3 shl + @ 100 >= if 1 else L.saved@ x__11 3 shl + @ 0 != end if 1 elif L.loc@ x__11 3 shl + @ 10 < if 129 1 L.loc@ x__11 3 shl + @ shl band 0 != else 0 end else 0 end if
+            x__11 0 >= and-if L x__11 ir_has_loc 0 != end and-if L.loc@ x__11 3 shl + @ 100 >= or-if L.saved@ x__11 3 shl + @ 0 != end if 1 elif L.loc@ x__11 3 shl + @ 10 < if 129 1 L.loc@ x__11 3 shl + @ shl band 0 != else 0 end end if
                 0 ret
             end
-            k_2 1 + k_2!
+            1 k_2+!
         end
         1 ret
     end
@@ -22565,13 +22565,13 @@ word ir_same_source
         0 kc!
         L.b@ a &ka ir_is_const ca!
         L.b@ c &kc ir_is_const cc!
-        ca if 1 else cc 0 != end if
-            ca if cc 0 != else 0 end if ka kc == else 0 end ret
+        ca or-if cc 0 != end if
+            ca and-if cc 0 != end and-if ka kc == end ret
         end
         a c == if
             1 ret
         end
-        L a ir_has_loc if L c ir_has_loc 0 != else 0 end if L.loc@ a 3 shl + @ L.loc@ c 3 shl + @ == else 0 end ret
+        L a ir_has_loc and-if L c ir_has_loc 0 != end and-if L.loc@ a 3 shl + @ L.loc@ c 3 shl + @ == end ret
     end end
 end
 
@@ -22590,7 +22590,7 @@ word ir_frame_at_head
         while i np u< do
             h.params.data@ i 3 shl + @ q!
             L.frame_defer@ i 3 shl + L q ir_has_loc if L.loc@ q 3 shl + @ 100 >= if 1 elif L.loc@ q 3 shl + @ 10 < if 129 1 L.loc@ q 3 shl + @ shl band 0 != else 0 end else 0 end !
-            i 1 + i!
+            1 i+!
         end
         0 first!
         0 oi!
@@ -22598,12 +22598,12 @@ word ir_frame_at_head
             b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] t!
             0 e!
             while e 2 < do
-                t.term@ 3 == if 1 else t.term@ 0 == end if 1 elif e if t.term@ 2 != else 0 end if
-                    e 1 + e! continue
+                t.term@ 3 == or-if t.term@ 0 == end if 1 elif e if t.term@ 2 != else 0 end if
+                    1 e+! continue
                 end
                 e if t.else_e.addr else t.then_e.addr end edge!
                 edge.target@ L.frame_head@ != if
-                    e 1 + e! continue
+                    1 e+! continue
                 end
                 first not if
                     edge first!
@@ -22611,14 +22611,14 @@ word ir_frame_at_head
                 0 i_2!
                 while i_2 np u< do
                     L.frame_defer@ i_2 3 shl + @ not if
-                        i_2 1 + i_2! continue
+                        1 i_2+! continue
                     end
                     edge.args.data@ i_2 3 shl + @ a!
                     L a first.args.data@ i_2 3 shl + @ ir_same_source not if
                         0 ret
                     end
                     b a 0 ir_is_const if
-                        i_2 1 + i_2! continue
+                        1 i_2+! continue
                     end
                     L a ir_has_loc not if
                         0 ret
@@ -22626,16 +22626,16 @@ word ir_frame_at_head
                     0 j!
                     while j np u< do
                         h.params.data@ j 3 shl + @ q_2!
-                        L.frame_defer@ j 3 shl + @ not if L q_2 ir_has_loc 0 != else 0 end if L.loc@ q_2 3 shl + @ L.loc@ a 3 shl + @ == else 0 end if
+                        L.frame_defer@ j 3 shl + @ not and-if L q_2 ir_has_loc 0 != end and-if L.loc@ q_2 3 shl + @ L.loc@ a 3 shl + @ == end if
                             0 ret
                         end
-                        j 1 + j!
+                        1 j+!
                     end
-                    i_2 1 + i_2!
+                    1 i_2+!
                 end
-                e 1 + e!
+                1 e+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
         first 0 != ret
     end
@@ -22661,7 +22661,7 @@ word ir_lower_word
         -1 fr.L.frame_head!
         b.mem_locals@ if b.nframe_locals@ else 0 end fr.L.nslots!
         b ir_simd_form
-        regmode if b.stack_calls@ not else 0 end if b.mem_locals@ not else 0 end if "ir_split_frame" drop ir_pass_off not else 0 end if
+        regmode and-if b.stack_calls@ not end and-if b.mem_locals@ not end and-if "ir_split_frame" drop ir_pass_off not end if
             b fr.L.in_frame.addr fr.L.is_head.addr fr.L.nheads.addr ir_split_frame fr.L.frame_head!
         else
             b.nblocks@ 1 + 8 ir_calloc fr.L.in_frame!
@@ -22690,51 +22690,51 @@ word ir_lower_word
                         x iv.args@[] 0 >= if
                             fr.L.rcall_args@ x iv.args@[] IntVec.[] iv.rasm@ if iv.rasm@ IrAsmRegs.arg_reg.addr x 2 shl + ci32@ else ir_lower_word__argreg x 3 shl + @ end vec-push
                         end
-                        x 1 + x!
+                        1 x+!
                     end
-                    i 1 + i! continue
+                    1 i+! continue
                 end
                 iv.kind@ 36 != if
-                    i 1 + i! continue
+                    1 i+! continue
                 end
                 0 x_2!
                 while x_2 iv.nargs@ < do
                     x_2 iv.args@[] 0 >= if
                         fr.L.rcall_args@ x_2 iv.args@[] IntVec.[] iv ir_xmm_mask x_2 ir_arg_place vec-push
                     end
-                    x_2 1 + x_2!
+                    1 x_2+!
                 end
-                i 1 + i!
+                1 i+!
             end
-            oi 1 + oi!
+            1 oi+!
         end
         fr.L.nvals@ 1 + 8 ir_calloc fr.L.ret_reg!
         0 v!
         while v fr.L.nvals@ < do
             fr.L.ret_reg@ v 3 shl + -1 !
-            v 1 + v!
+            1 v+!
         end
         0 oi_2!
-        while regmode if oi_2 b.order.len@ u< else 0 end do
+        while regmode and-if oi_2 b.order.len@ u< end do
             b.blocks@ b.order.data@ oi_2 3 shl + @ IrBlock.[] blk_2!
             blk_2.term@ 3 != if
-                oi_2 1 + oi_2! continue
+                1 oi_2+! continue
             end
             0 i_2!
-            while i_2 blk_2.ret_vals.len@ u< if i_2 4 u< else 0 end do
+            while i_2 blk_2.ret_vals.len@ u< and-if i_2 4 u< end do
                 blk_2.ret_vals.data@ i_2 3 shl + @ x_3!
-                x_3 0 >= if fr.L.ret_reg@ x_3 3 shl + @ 0 < else 0 end if
+                x_3 0 >= and-if fr.L.ret_reg@ x_3 3 shl + @ 0 < end if
                     fr.L.ret_reg@ x_3 3 shl + g_ir_reg_xmm @ i_2 ir_res_place !
                 end
-                i_2 1 + i_2!
+                1 i_2+!
             end
-            oi_2 1 + oi_2!
+            1 oi_2+!
         end
         fr.L.nvals@ 1 + 8 ir_calloc fr.L.user!
         0 v_2!
         while v_2 fr.L.nvals@ < do
             fr.L.user@ v_2 3 shl + -1 !
-            v_2 1 + v_2!
+            1 v_2+!
         end
         0 oi_3!
         while oi_3 b.order.len@ u< do
@@ -22751,29 +22751,29 @@ word ir_lower_word
                 end end
                 sw!
                 sw 0 == if
-                    iv_2.b@ 0 >= if fr.L.user@ iv_2.b@ 3 shl + @ 0 < else 0 end if
+                    iv_2.b@ 0 >= and-if fr.L.user@ iv_2.b@ 3 shl + @ 0 < end if
                         fr.L.user@ iv_2.b@ 3 shl + u !
                     end
                     1 sw!
                 end
                 sw 1 == if
-                    iv_2.a@ 0 >= if fr.L.user@ iv_2.a@ 3 shl + @ 0 < else 0 end if
+                    iv_2.a@ 0 >= and-if fr.L.user@ iv_2.a@ 3 shl + @ 0 < end if
                         fr.L.user@ iv_2.a@ 3 shl + u !
                     end
                     -1 sw!
                 end
                 sw 2 == if
                 end
-                i_3 1 + i_3!
+                1 i_3+!
             end
-            oi_3 1 + oi_3!
+            1 oi_3+!
         end
         fr.L.nvals@ 1 + 24 ir_calloc fr.L.ranges!
         fr.L.nvals@ 1 + 8 ir_calloc fr.L.saved!
         0 i_4!
         while i_4 b.nblocks@ u< do
             b.blocks@ i_4 IrBlock.[] 0 IrBlock.preds.len!
-            i_4 1 + i_4!
+            1 i_4+!
         end
         0 oi_4!
         while oi_4 b.order.len@ u< do
@@ -22782,14 +22782,14 @@ word ir_lower_word
             0 e!
             while e 2 < do
                 e if blk_4.else_e.addr else blk_4.then_e.addr end edge!
-                blk_4.term@ 3 == if 1 else blk_4.term@ 0 == end if 1 elif e if blk_4.term@ 2 != else 0 end if 1 else edge.target@ 0 < end if
-                    e 1 + e! continue
+                blk_4.term@ 3 == or-if blk_4.term@ 0 == end if 1 elif e if blk_4.term@ 2 != else 0 end or-if edge.target@ 0 < end if
+                    1 e+! continue
                 end
                 b.blocks@ edge.target@ IrBlock.[] IrBlock.preds.addr bi 2 * e + vec-push
                 b.blocks@ bi IrBlock.[] blk_4!
-                e 1 + e!
+                1 e+!
             end
-            oi_4 1 + oi_4!
+            1 oi_4+!
         end
         0 oi_5!
         while oi_5 b.order.len@ u< do
@@ -22797,28 +22797,28 @@ word ir_lower_word
             0 e_2!
             while e_2 2 < do
                 e_2 if blk_5.else_e.addr else blk_5.then_e.addr end edge_2!
-                blk_5.term@ 3 == if 1 else blk_5.term@ 0 == end if 1 elif e_2 if blk_5.term@ 2 != else 0 end if 1 else edge_2.target@ 0 < end if
-                    e_2 1 + e_2! continue
+                blk_5.term@ 3 == or-if blk_5.term@ 0 == end if 1 elif e_2 if blk_5.term@ 2 != else 0 end or-if edge_2.target@ 0 < end if
+                    1 e_2+! continue
                 end
                 b.blocks@ edge_2.target@ IrBlock.[] t!
                 0 i_5!
-                while i_5 edge_2.args.len@ u< if i_5 t.params.len@ u< else 0 end do
+                while i_5 edge_2.args.len@ u< and-if i_5 t.params.len@ u< end do
                     edge_2.args.data@ i_5 3 shl + @ a!
                     a 0 >= if
                         fr.L.passes@ a IntVec.[] t.params.data@ i_5 3 shl + @ vec-push
                     end
-                    i_5 1 + i_5!
+                    1 i_5+!
                 end
-                e_2 1 + e_2!
+                1 e_2+!
             end
-            oi_5 1 + oi_5!
+            1 oi_5+!
         end
         fr.L.nvals@ 1 + 1 ir_calloc fr.L.div_shift!
         fr.L.addr ir_intervals
         fr.L.addr ir_allocate
         g_ir_fcls @ if fr.L.addr ir_allocate_fp end
         "ir_share_slots" drop ir_pass_off not if fr.L.addr ir_share_slots end
-        fr.L.frame_head@ 0 >= if fr.L.addr ir_frame_split_ok not else 0 end if
+        fr.L.frame_head@ 0 >= and-if fr.L.addr ir_frame_split_ok not end if
             -1 fr.L.frame_head!
         end
         fr.L.frame_head@ 0 >= if
@@ -22831,7 +22831,7 @@ word ir_lower_word
         "ir_find_ext" drop ir_pass_off not if fr.L.addr ir_find_ext end
         fr.L.nvals@ 1 + 8 ir_calloc fr.L.ldop!
         fr.L.addr ir_find_ldop
-        g_ir_fcls @ if "ir_float_loads" drop ir_pass_off not else 0 end if fr.L.addr ir_find_fp_ldop end
+        g_ir_fcls @ and-if "ir_float_loads" drop ir_pass_off not end if fr.L.addr ir_find_fp_ldop end
         fr.L.nvals@ 1 + 8 ir_calloc fr.L.late!
         fr.L.nvals@ 1 + 24 ir_calloc fr.L.store_before!
         "ir_late_saves" drop ir_pass_off not if
@@ -22876,19 +22876,19 @@ word ir_lower_word
         0 v_3!
         while v_3 fr.L.nvals@ < do
             fr.L.passes@ v_3 IntVec.[] vec-free
-            v_3 1 + v_3!
+            1 v_3+!
         end
         fr.L.passes@ c-free
         0 v_4!
         while v_4 fr.L.nvals@ < do
             fr.L.rcall_args@ v_4 IntVec.[] vec-free
-            v_4 1 + v_4!
+            1 v_4+!
         end
         fr.L.rcall_args@ c-free
         0 v_5!
         while v_5 fr.L.nvals@ < do
             fr.L.ranges@ v_5 IntVec.[] vec-free
-            v_5 1 + v_5!
+            1 v_5+!
         end
         fr.L.ranges@ c-free
         fr.L.saved@ c-free
@@ -22899,7 +22899,7 @@ word ir_lower_word
         0 v_6!
         while v_6 fr.L.nvals@ < do
             fr.L.store_before@ v_6 IntVec.[] vec-free
-            v_6 1 + v_6!
+            1 v_6+!
         end
         fr.L.store_before@ c-free
         fr.L.dom@ if
@@ -22914,7 +22914,7 @@ word ir_lower_word
         0 i_6!
         while i_6 fr.L.placed.len@ u< do
             fr.L.placed.data@ i_6 3 shl + @ c-free
-            i_6 1 + i_6!
+            1 i_6+!
         end
         fr.L.placed.addr vec-free
         cstk fr !
@@ -22926,16 +22926,16 @@ word ir_skipped
     0 0 0
     let name skip n q in
         "L2_IR_SKIP" drop c-getenv skip!
-        skip not if 1 else skip u8@ sx8 not end if
+        skip not or-if skip u8@ sx8 not end if
             0 ret
         end
         name c-strlen n!
         skip q!
         while q name c-strstr dup q! 0 != do
-            q skip == if 1 else q -1 + u8@ sx8 44 == end if q n + u8@ sx8 44 == if 1 else q n + u8@ sx8 0 == end else 0 end if
+            q skip == or-if q -1 + u8@ sx8 44 == end and-if q n + u8@ sx8 44 == or-if q n + u8@ sx8 0 == end end if
                 1 ret
             end
-            q n + q!
+            n q+!
         end
         0 ret
     end
@@ -22946,11 +22946,11 @@ word ir_reg_log_free
     0
     let log:StrMap i in
         0 i!
-        while log.keys@ if i log.cap@ u< else 0 end do
+        while log.keys@ and-if i log.cap@ u< end do
             log.keys@ i 3 shl + @ if
                 log.values@ i 3 shl + @ c-free
             end
-            i 1 + i!
+            1 i+!
         end
         log strmap_free_keys
     end
@@ -22981,17 +22981,17 @@ word ir_kept_take
         end
         g_ir_regmode @ not same!
         0 i!
-        while same if i kept.log.cap@ u< else 0 end do
+        while same and-if i kept.log.cap@ u< end do
             kept.log.keys@ i 3 shl + @ not if
-                i 1 + i! continue
+                1 i+! continue
             end
             kept.log.values@ i 3 shl + @ was!
             g_ir_reg kept.log.keys@ i 3 shl + @ strmap_get now!
-            now if now.in@ 0 < else 0 end if
+            now and-if now.in@ 0 < end if
                 0 now!
             end
-            now if was.in@ now.in@ == if was.out@ now.out@ == else 0 end else was.in@ 0 < end 0 != same!
-            i 1 + i!
+            now if was.in@ now.in@ == and-if was.out@ now.out@ == end else was.in@ 0 < end 0 != same!
+            1 i+!
         end
         same if
             kept ret
@@ -23051,7 +23051,7 @@ end
 word ir_values_trim
     let b:IrBuilder in
         b ir_dom_cache_free
-        b.values.len@ if b.values.len@ b.values.cap@ u< else 0 end if
+        b.values.len@ and-if b.values.len@ b.values.cap@ u< end if
             b.values.data@ b.values.len@ IrValue.size * c-xrealloc b.values.data!
             b.values.len@ b.values.cap!
         end
@@ -23080,18 +23080,18 @@ word ir_register_body_ok
         g_ir_reg_log saved_log !
         ok if
             0 oi!
-            while oi fr.b.order.len@ u< if ok 0 != else 0 end do
+            while oi fr.b.order.len@ u< and-if ok 0 != end do
                 fr.b.blocks@ fr.b.order.data@ oi 3 shl + @ IrBlock.[] t!
                 0 i!
-                while i t.insns.len@ u< if ok 0 != else 0 end do
+                while i t.insns.len@ u< and-if ok 0 != end do
                     fr.b.values.data@ t.insns.data@ i 3 shl + @ IrValue.[] iv!
                     iv.kind@ k!
-                    k 36 == if callees 0 != else 0 end if
+                    k 36 == and-if callees 0 != end if
                         callees iv.label@ str_dup vec-push
                     end
-                    i 1 + i!
+                    1 i+!
                 end
-                oi 1 + oi!
+                1 oi+!
             end
             def.name@ ir_built_drop
             fr.b.addr ir_values_trim
@@ -23166,7 +23166,7 @@ word ir_reg_callees_clear
         0 k!
         while k callees.len@ u< do
             callees.data@ k 3 shl + @ c-free
-            k 1 + k!
+            1 k+!
         end
         0 callees.len!
     end
@@ -23201,11 +23201,11 @@ word ir_plan_register_words
         cstk @ fr! cstk fr IrPlanRegisterWordsFrame.size + !
         g_ir_reg strmap_init
         0 i!
-        while g_ir_reg_why StrMap.keys@ if i g_ir_reg_why StrMap.cap@ u< else 0 end do
+        while g_ir_reg_why StrMap.keys@ and-if i g_ir_reg_why StrMap.cap@ u< end do
             g_ir_reg_why StrMap.keys@ i 3 shl + @ if
                 g_ir_reg_why StrMap.values@ i 3 shl + @ c-free
             end
-            i 1 + i!
+            1 i+!
         end
         g_ir_reg_why strmap_free_keys
         g_ir_reg_why strmap_init
@@ -23215,26 +23215,26 @@ word ir_plan_register_words
                 g_ir_rs_reach StrMap.keys@ i_2 3 shl + @ if
                     g_ir_rs_reach StrMap.values@ i_2 3 shl + @ c-free
                 end
-                i_2 1 + i_2!
+                1 i_2+!
             end
             g_ir_rs_reach strmap_free
             g_ir_rs_reach_init 0 !
         end
         0 i_3!
-        while g_ir_built StrMap.keys@ if i_3 g_ir_built StrMap.cap@ u< else 0 end do
+        while g_ir_built StrMap.keys@ and-if i_3 g_ir_built StrMap.cap@ u< end do
             g_ir_built StrMap.keys@ i_3 3 shl + @ if
                 g_ir_built StrMap.keys@ i_3 3 shl + @ ir_built_drop
             end
-            i_3 1 + i_3!
+            1 i_3+!
         end
         g_ir_built strmap_free_keys
         g_ir_built strmap_init
         0 i_4!
-        while g_ir_kept StrMap.keys@ if i_4 g_ir_kept StrMap.cap@ u< else 0 end do
+        while g_ir_kept StrMap.keys@ and-if i_4 g_ir_kept StrMap.cap@ u< end do
             g_ir_kept StrMap.keys@ i_4 3 shl + @ if
                 g_ir_kept StrMap.keys@ i_4 3 shl + @ ir_kept_drop
             end
-            i_4 1 + i_4!
+            1 i_4+!
         end
         g_ir_kept strmap_free_keys
         g_ir_kept strmap_init
@@ -23246,37 +23246,37 @@ word ir_plan_register_words
         while i_5 parser.module.len@ u< do
             fr.form.addr parser.module.data@ i_5 Form.[] Form.size memmove
             fr.form.kind@ 0 != if
-                i_5 1 + i_5! continue
+                1 i_5+! continue
             end
             fr.form.ptr@ def!
-            def.compile_only@ if 1 else def.immediate@ 0 != end if 1 elif reach if reach def.name@ strmap_has not else 0 end if
-                i_5 1 + i_5! continue
+            def.compile_only@ or-if def.immediate@ 0 != end if 1 elif reach if reach def.name@ strmap_has not else 0 end if
+                1 i_5+! continue
             end
-            def.name@ "main" drop c-strcmp not if 1 else def.name@ "_start" drop c-strcmp not end if 1 else def.name@ "<top>" drop c-strcmp not end if
-                i_5 1 + i_5! continue
+            def.name@ "main" drop c-strcmp not or-if def.name@ "_start" drop c-strcmp not end or-if def.name@ "<top>" drop c-strcmp not end if
+                1 i_5+! continue
             end
-            def.inline_def@ if def.preserve_def@ not else 0 end if
-                i_5 1 + i_5! continue
+            def.inline_def@ and-if def.preserve_def@ not end if
+                1 i_5+! continue
             end
             ctx.dictionary@ def.name@ c-dictionary_lookup word_!
-            word_ not if 1 else word_.definition@ def != end if 1 else word_.is_extern@ 0 != end if 1 else def.name@ ir_skipped 0 != end if
-                i_5 1 + i_5! continue
+            word_ not or-if word_.definition@ def != end or-if word_.is_extern@ 0 != end or-if def.name@ ir_skipped 0 != end if
+                1 i_5+! continue
             end
             0 in_!
             0 out_!
             word_ &in_ &out_ ir_callable not if
                 -1 in_! -1 out_!
             end
-            in_ 6 > if 1 else out_ 4 > end if
+            in_ 6 > or-if out_ 4 > end if
                 def.name@ tx-begin "takes " tx-append in_ tx-int " cells and leaves " tx-append out_ tx-int " (6 and 4 at most)" tx-append tx-string ir_reg_why
-                i_5 1 + i_5! continue
+                1 i_5+! continue
             end
             IrRegWord.size c-zalloc rw!
             in_ rw.in!
             out_ rw.out!
             g_ir_reg def.name@ rw strmap_set
             fr.cands.addr def vec-push
-            i_5 1 + i_5!
+            1 i_5+!
         end
         fr.cands.len@ 1 + 24 ir_calloc callees!
         fr.cands.len@ 1 + 32 ir_calloc logs!
@@ -23286,16 +23286,16 @@ word ir_plan_register_words
             fr.cands.data@ i_6 3 shl + @ def_2!
             g_ir_reg def_2.name@ strmap_get rw_2!
             rw_2.in@ 0 >= if
-                i_6 1 + i_6! continue
+                1 i_6+! continue
             end
             0 self!
             0 k!
-            while k def_2.body.len@ u< if self not else 0 end do
+            while k def_2.body.len@ u< and-if self not end do
                 def_2.body.data@ k Op.[] op!
-                op.kind@ 1 == if op.data@ 0 != else 0 end if op.data@ def_2.name@ c-strcmp 0 == else 0 end if
+                op.kind@ 1 == and-if op.data@ 0 != end and-if op.data@ def_2.name@ c-strcmp 0 == end if
                     1 self!
                 end
-                k 1 + k!
+                1 k+!
             end
             0 found!
             0 built_why!
@@ -23305,7 +23305,7 @@ word ir_plan_register_words
                 g_ir_reg_log fr.log.addr !
                 ctx def_2 fr.b.addr fr.ops.addr ir_build_word built!
                 g_ir_reg_log 0 !
-                built if fr.b.dynamic@ 0 != else 0 end if regmode not else 0 end if
+                built and-if fr.b.dynamic@ 0 != end and-if regmode not end if
                     "its effect is not known (an unknown call, a jmp, the caller's return stack, or depths that differ at a join)" drop str_dup built_why!
                     fr.b.addr ir_values_trim
                     IrKept.size c-xmalloc kept!
@@ -23315,7 +23315,7 @@ word ir_plan_register_words
                     def_2.name@ ir_kept_drop
                     g_ir_kept def_2.name@ kept strmap_set
                 else
-                    built if fr.b.dynamic@ 0 != else 0 end if
+                    built and-if fr.b.dynamic@ 0 != end if
                         "its effect is not known (an unknown call, a jmp, the caller's return stack, or depths that differ at a join)" drop str_dup built_why!
                         fr.b.addr fr.ops.addr ir_builder_release
                         fr.log.addr ir_reg_log_free
@@ -23326,30 +23326,30 @@ word ir_plan_register_words
                             1 same!
                             0 k_2!
                             while k_2 fr.b.entry.len@ u< do
-                                fr.b.entry.data@ k_2 3 shl + @ 0 >= if k_2 sx32 1 + in__2 > else 0 end if
+                                fr.b.entry.data@ k_2 3 shl + @ 0 >= and-if k_2 sx32 1 + in__2 > end if
                                     k_2 sx32 1 + in__2!
                                 end
-                                k_2 1 + k_2!
+                                1 k_2+!
                             end
                             0 oi!
                             while oi fr.b.order.len@ u< do
                                 fr.b.blocks@ fr.b.order.data@ oi 3 shl + @ IrBlock.[] t!
-                                t.term@ 3 == if t.ret_base@ in__2 > else 0 end if
+                                t.term@ 3 == and-if t.ret_base@ in__2 > end if
                                     t.ret_base@ in__2!
                                 end
-                                t.term@ 3 == if t.ret_off@ in__2 > else 0 end if
+                                t.term@ 3 == and-if t.ret_off@ in__2 > end if
                                     t.ret_off@ in__2!
                                 end
-                                oi 1 + oi!
+                                1 oi+!
                             end
                             in__2 0 < if
                                 0 in__2!
                             end
                             0 oi_2!
-                            while oi_2 fr.b.order.len@ u< if same 0 != else 0 end do
+                            while oi_2 fr.b.order.len@ u< and-if same 0 != end do
                                 fr.b.blocks@ fr.b.order.data@ oi_2 3 shl + @ IrBlock.[] t_2!
                                 t_2.term@ 3 != if
-                                    oi_2 1 + oi_2! continue
+                                    1 oi_2+! continue
                                 end
                                 in__2 t_2.ret_base@ - t_2.ret_vals.len@ sx32 + t_2.ret_off@ - o!
                                 out__2 0 < if
@@ -23359,14 +23359,14 @@ word ir_plan_register_words
                                         0 same!
                                     end
                                 end
-                                oi_2 1 + oi_2!
+                                1 oi_2+!
                             end
                             fr.b.addr fr.ops.addr ir_builder_release
-                            same if out__2 0 >= else 0 end if in__2 6 <= else 0 end if out__2 4 <= else 0 end if
+                            same and-if out__2 0 >= end and-if in__2 6 <= end and-if out__2 4 <= end if
                                 in__2 rw_2.in!
                                 out__2 rw_2.out!
                                 ctx def_2 in__2 out__2 callees i_6 StrVec.[] logs i_6 StrMap.[] ir_first_check found! logged i_6 3 shl + found !
-                                found not if g_ir_reg_fail @ 0 != else 0 end if
+                                found not and-if g_ir_reg_fail @ 0 != end if
                                     g_ir_reg_fail @ str_dup built_why!
                                 end
                             else
@@ -23383,17 +23383,17 @@ word ir_plan_register_words
                 end
             end
             0 in__3!
-            while self if in__3 4 <= else 0 end if found not else 0 end do
+            while self and-if in__3 4 <= end and-if found not end do
                 0 out__3!
-                while out__3 3 <= if found not else 0 end do
+                while out__3 3 <= and-if found not end do
                     in__3 rw_2.in!
                     out__3 rw_2.out!
                     ctx def_2 in__3 out__3 callees i_6 StrVec.[] logs i_6 StrMap.[] ir_first_check dup logged i_6 3 shl + swap ! if
                         1 found!
                     end
-                    out__3 1 + out__3!
+                    1 out__3+!
                 end
-                in__3 1 + in__3!
+                1 in__3+!
             end
             found not if
                 -1 rw_2.in! -1 rw_2.out!
@@ -23402,32 +23402,32 @@ word ir_plan_register_words
                 0 built_why!
             end
             built_why c-free
-            i_6 1 + i_6!
+            1 i_6+!
         end
         fr.cands.len@ 1 + 8 ir_calloc recheck!
         0 i_7!
         while i_7 fr.cands.len@ u< do
             recheck i_7 3 shl + 1 !
             g_ir_reg fr.cands.data@ i_7 3 shl + @ @ strmap_get rw_3!
-            logged i_7 3 shl + @ if rw_3 0 != else 0 end if rw_3.in@ 0 >= else 0 end if
+            logged i_7 3 shl + @ and-if rw_3 0 != end and-if rw_3.in@ 0 >= end if
                 1 same_2!
                 0 k_3!
-                while same_2 if k_3 logs i_7 StrMap.[] StrMap.cap@ u< else 0 end do
+                while same_2 and-if k_3 logs i_7 StrMap.[] StrMap.cap@ u< end do
                     logs i_7 StrMap.[] StrMap.keys@ k_3 3 shl + @ not if
-                        k_3 1 + k_3! continue
+                        1 k_3+! continue
                     end
                     logs i_7 StrMap.[] StrMap.values@ k_3 3 shl + @ was!
                     g_ir_reg logs i_7 StrMap.[] StrMap.keys@ k_3 3 shl + @ strmap_get now!
-                    now if now.in@ 0 < else 0 end if
+                    now and-if now.in@ 0 < end if
                         0 now!
                     end
-                    now if was.in@ now.in@ == if was.out@ now.out@ == else 0 end else was.in@ 0 < end 0 != same_2!
-                    k_3 1 + k_3!
+                    now if was.in@ now.in@ == and-if was.out@ now.out@ == end else was.in@ 0 < end 0 != same_2!
+                    1 k_3+!
                 end
                 recheck i_7 3 shl + same_2 not !
             end
             logs i_7 StrMap.[] ir_reg_log_free
-            i_7 1 + i_7!
+            1 i_7+!
         end
         logs c-free
         logged c-free
@@ -23438,8 +23438,8 @@ word ir_plan_register_words
             0 i_8!
             while i_8 fr.cands.len@ u< do
                 g_ir_reg fr.cands.data@ i_8 3 shl + @ @ strmap_get rw_4!
-                rw_4 not if 1 else recheck i_8 3 shl + @ not end if
-                    i_8 1 + i_8! continue
+                rw_4 not or-if recheck i_8 3 shl + @ not end if
+                    1 i_8+! continue
                 end
                 recheck i_8 3 shl + 0 !
                 callees i_8 StrVec.[] ir_reg_callees_clear
@@ -23450,21 +23450,21 @@ word ir_plan_register_words
                     fr.removed.addr over 1 strmap_set c-free
                     1 changed!
                 end
-                i_8 1 + i_8!
+                1 i_8+!
             end
             0 i_9!
             while i_9 fr.cands.len@ u< do
                 g_ir_reg fr.cands.data@ i_9 3 shl + @ @ strmap_get not if
-                    i_9 1 + i_9! continue
+                    1 i_9+! continue
                 end
                 0 k_4!
-                while k_4 callees i_9 StrVec.[] StrVec.len@ u< if recheck i_9 3 shl + @ not else 0 end do
+                while k_4 callees i_9 StrVec.[] StrVec.len@ u< and-if recheck i_9 3 shl + @ not end do
                     fr.removed.addr callees i_9 StrVec.[] StrVec.data@ k_4 3 shl + @ strmap_has if
                         recheck i_9 3 shl + 1 !
                     end
-                    k_4 1 + k_4!
+                    1 k_4+!
                 end
-                i_9 1 + i_9!
+                1 i_9+!
             end
             fr.removed.addr strmap_free_keys
         end
@@ -23473,10 +23473,10 @@ word ir_plan_register_words
             0 k_5!
             while k_5 callees i_10 StrVec.[] StrVec.len@ u< do
                 callees i_10 StrVec.[] StrVec.data@ k_5 3 shl + @ c-free
-                k_5 1 + k_5!
+                1 k_5+!
             end
             callees i_10 StrVec.[] vec-free
-            i_10 1 + i_10!
+            1 i_10+!
         end
         callees c-free
         recheck c-free
@@ -23489,12 +23489,12 @@ end
 #asm_trim [*, s:ptr | n:int] -> [* | r:ptr]
 word asm_trim
     let s n in
-        while n if s u8@ sx8 255 band c-isspace 0 != else 0 end do
-            s 1 + s!
-            n 1 - n!
+        while n and-if s u8@ sx8 255 band c-isspace 0 != end do
+            1 s+!
+            -1 n+!
         end
-        while n if s n 1 - + u8@ sx8 255 band c-isspace 0 != else 0 end do
-            n 1 - n!
+        while n and-if s n 1 - + u8@ sx8 255 band c-isspace 0 != end do
+            -1 n+!
         end
         s n ct_strndup ret
     end
@@ -23520,42 +23520,42 @@ word asm_terms
             p u8@ sx8 ch!
             0 has!
             0 i!
-            while fr.cur.data@ if fr.cur.data@ i + u8@ sx8 0 != else 0 end do
+            while fr.cur.data@ and-if fr.cur.data@ i + u8@ sx8 0 != end do
                 fr.cur.data@ i + u8@ sx8 255 band c-isspace not if
                     1 has!
                 end
-                i 1 + i!
+                1 i+!
             end
             quote if
                 fr.cur.addr p 1 cbuf_putn
                 ch quote == if
                     &quote 0 u8!
                 end
-                p 1 + p! continue
+                1 p+! continue
             end
-            ch 39 == if 1 else ch 34 == end if 1 else ch 96 == end if
+            ch 39 == or-if ch 34 == end or-if ch 96 == end if
                 &quote ch u8!
                 fr.cur.addr p 1 cbuf_putn
             else
                 ch 40 == if
-                    depth 1 + depth!
+                    1 depth+!
                     fr.cur.addr p 1 cbuf_putn
                 else
                     ch 41 == if
-                        depth 1 - depth!
+                        -1 depth+!
                         fr.cur.addr p 1 cbuf_putn
                     else
-                        ch 43 == if 1 else ch 45 == end if depth 0 == else 0 end if has 0 != else 0 end if
+                        ch 43 == or-if ch 45 == end and-if depth 0 == end and-if has 0 != end if
                             count max u< if
                                 signs count 3 shl + sign !
                                 terms count 3 shl + fr.cur.data@ fr.cur.data@ c-strlen asm_trim !
-                                count 1 + count!
+                                1 count+!
                             end
                             0 fr.cur.len!
                             fr.cur.data@ 0 u8!
                             ch 43 == if 1 else -1 end sign!
                         else
-                            ch 43 == if 1 else ch 45 == end if depth 0 == else 0 end if
+                            ch 43 == or-if ch 45 == end and-if depth 0 == end if
                                 ch 45 == if
                                     sign neg sign!
                                 end
@@ -23566,20 +23566,20 @@ word asm_terms
                     end
                 end
             end
-            p 1 + p!
+            1 p+!
         end
         0 has_2!
         0 i_2!
-        while fr.cur.data@ if fr.cur.data@ i_2 + u8@ sx8 0 != else 0 end do
+        while fr.cur.data@ and-if fr.cur.data@ i_2 + u8@ sx8 0 != end do
             fr.cur.data@ i_2 + u8@ sx8 255 band c-isspace not if
                 1 has_2!
             end
-            i_2 1 + i_2!
+            1 i_2+!
         end
-        has_2 if count max u< else 0 end if
+        has_2 and-if count max u< end if
             signs count 3 shl + sign !
             terms count 3 shl + fr.cur.data@ fr.cur.data@ c-strlen asm_trim !
-            count 1 + count!
+            1 count+!
         end
         fr.cur.data@ c-free
         count cstk fr ! ret
@@ -23590,15 +23590,15 @@ end
 word asm_is_symbol
     0
     let t p in
-        t u8@ sx8 not if 1 else t u8@ sx8 255 band c-isalpha if 1 else "_.$?@" drop t u8@ sx8 c-strchr 0 != end not end if
+        t u8@ sx8 not or-if t u8@ sx8 255 band c-isalpha or-if "_.$?@" drop t u8@ sx8 c-strchr 0 != end not end if
             0 ret
         end
         t 1 + p!
         while p u8@ sx8 do
-            p u8@ sx8 255 band c-isalnum if 1 else "_.$?@#~" drop p u8@ sx8 c-strchr 0 != end not if
+            p u8@ sx8 255 band c-isalnum or-if "_.$?@#~" drop p u8@ sx8 c-strchr 0 != end not if
                 0 ret
             end
-            p 1 + p!
+            1 p+!
         end
         1 ret
     end
@@ -23620,33 +23620,33 @@ word asm_split_operands
                     &quote 0 u8!
                 end
                 ch if
-                    p 1 + p! continue
+                    1 p+! continue
                 end
             end
             ch not if 1 elif ch 44 == if depth 0 == else 0 end if
                 count max u< if
-                    out_ count count 1 + count! 3 shl + start p start - asm_trim !
+                    out_ count 1 count+! 3 shl + start p start - asm_trim !
                 end
                 ch not if
                     break
                 end
                 p 1 + start!
-                p 1 + p! continue
+                1 p+! continue
             end
-            ch 39 == if 1 else ch 34 == end if 1 else ch 96 == end if
+            ch 39 == or-if ch 34 == end or-if ch 96 == end if
                 &quote ch u8!
             else
                 ch 91 == if
-                    depth 1 + depth!
+                    1 depth+!
                 else
                     ch 93 == if
-                        depth 1 - depth!
+                        -1 depth+!
                     end
                 end
             end
-            p 1 + p!
+            1 p+!
         again
-        count 1 == if out_ @ u8@ sx8 not else 0 end if
+        count 1 == and-if out_ @ u8@ sx8 not end if
             out_ @ c-free
             0 count!
         end
@@ -23667,11 +23667,11 @@ word x86_number
     let p base q v in
         p @ q!
         while q u8@ sx8 32 == do
-            q 1 + q!
+            1 q+!
         end
         0 v!
-        while q u8@ sx8 255 band c-isxdigit if base 16 == if 1 else q u8@ sx8 255 band c-isdigit 0 != end else 0 end do
-            v base * q q 1 + q! u8@ sx8 x86_hex + v!
+        while q u8@ sx8 255 band c-isxdigit and-if base 16 == or-if q u8@ sx8 255 band c-isdigit 0 != end end do
+            v base * q 1 q+! u8@ sx8 x86_hex + v!
         end
         p q !
         v ret
@@ -23686,9 +23686,9 @@ word x86_count_lines
         text p!
         while p u8@ sx8 do
             p u8@ sx8 10 == if
-                n 1 + n!
+                1 n+!
             end
-            p 1 + p!
+            1 p+!
         end
         n ret
     end
@@ -23714,12 +23714,12 @@ word x86_load
             p 32 c-strchr p - n!
             r p n c-memcpy drop
             r n + 0 u8!
-            p n + p!
+            n p+!
             &p 16 x86_number r.flags!
             &p 10 x86_number sx32 r.num!
-            p 1 + p!
+            1 p+!
             g_x86_regs r i 1 + strmap_set
-            i 1 + i!
+            1 i+!
         end
     end end
 end
@@ -23750,7 +23750,7 @@ word x86_first_line
         # hi on are not)
         while lo hi < do
             lo hi + 1 shr
-            while dup lo > if t over + 1 - u8@ 10 != else 0 end do 1 - end
+            while dup lo > and-if t over + 1 - u8@ 10 != end do 1 - end
             t over + m n x86_line_order 0 < if
                 t + 10 c-strchr 1 + t - lo!
             else
@@ -23772,12 +23772,12 @@ word x86_template
         0 k!
         while k t.nops@ < do
             k p 16 x86_number t.opd![]
-            k 1 + k!
+            1 k+!
         end
         0 k!
         while k t.nops@ < do
             k p 16 x86_number zx32 t.deco![]
-            k 1 + k!
+            1 k+!
         end
         p 16 x86_number zx32 t.iflags!
         while p @ u8@ 32 == do
@@ -23788,7 +23788,7 @@ word x86_template
         0 k!
         while k len u< do
             t.code@ k + p @ 2 k * + u8@ sx8 x86_hex 16 * p @ 2 k * 1 + + u8@ sx8 x86_hex + 255 band u8!
-            k 1 + k!
+            1 k+!
         end
         t.code@ len + 0 u8!
         p dup @ 10 c-strchr 1 + !
@@ -23809,7 +23809,7 @@ word x86_templates
         # (one template after the other, linked from the last to the first)
         q p!
         0
-        while q if p x86_table_text @ x86_table_len @ + < if p m n x86_line_order 0 == else 0 end else 0 end do
+        while q and-if p x86_table_text @ x86_table_len @ + < and-if p m n x86_line_order 0 == end end do
             1 + p 10 c-strchr 1 + p!
         end
         q p!
@@ -23819,7 +23819,7 @@ word x86_templates
             first t!
             for
                 t m n c-memcpy drop
-                p n + p!
+                n p+!
                 &p t x86_template
                 r@ 1 > if t 1 X86Tpl.[] t.next! end
                 t 1 X86Tpl.[] t!
@@ -23842,13 +23842,13 @@ word x86_register
     let name n i v fr:X86RegisterFrame in
         cstk @ fr! cstk fr X86RegisterFrame.size + !
         name c-strlen n!
-        n 2 u< if 1 else n 5 u> end if
+        n 2 u< or-if n 5 u> end if
             -1 cstk fr ! ret
         end
         0 i!
         while i n u<= do
             fr.low.addr i + name i + u8@ sx8 255 band c-tolower sx8 u8!
-            i 1 + i!
+            1 i+!
         end
         x86_load
         g_x86_regs fr.low.addr strmap_get v!
@@ -23872,7 +23872,7 @@ word x86_size_word
             w x86_size_word__words i TextNum.[] TextNum.text@ c-strncasecmp_all not if
                 x86_size_word__words i TextNum.[] TextNum.num@ ret
             end
-            i 1 + i!
+            1 i+!
         end
         0 ret
     end
@@ -23928,22 +23928,22 @@ word x86_word
     0 0
     let s w cap n i in
         0 n!
-        while s n + u8@ sx8 if s n + u8@ sx8 255 band c-isalnum if 1 else s n + u8@ sx8 95 == end else 0 end do
-            n 1 + n!
+        while s n + u8@ sx8 and-if s n + u8@ sx8 255 band c-isalnum or-if s n + u8@ sx8 95 == end end do
+            1 n+!
         end
-        n not if 1 else n cap u>= end if
+        n not or-if n cap u>= end if
             w 0 u8!
             s ret
         end
         0 i!
         while i n u< do
             w i + s i + u8@ sx8 255 band c-tolower sx8 u8!
-            i 1 + i!
+            1 i+!
         end
         w n + 0 u8!
-        s n + s!
-        while s u8@ sx8 32 == if 1 else s u8@ sx8 9 == end do
-            s 1 + s!
+        n s+!
+        while s u8@ sx8 32 == or-if s u8@ sx8 9 == end do
+            1 s+!
         end
         s ret
     end
@@ -23960,10 +23960,10 @@ word x86_braces
         cstk @ fr! cstk fr X86BracesFrame.size + !
         begin
             text c-strlen n!
-            while n if text n 1 - + u8@ sx8 255 band c-isspace 0 != else 0 end do
-                text n 1 - n! n + 0 u8!
+            while n and-if text n 1 - + u8@ sx8 255 band c-isspace 0 != end do
+                text -1 n+! n + 0 u8!
             end
-            n not if 1 else text n 1 - + u8@ sx8 125 != end if
+            n not or-if text n 1 - + u8@ sx8 125 != end if
                 1 cstk fr ! ret
             end
             text 123 c-strrchr open!
@@ -23972,15 +23972,15 @@ word x86_braces
             end
             0 bl!
             open 1 + p!
-            while p u8@ sx8 if p u8@ sx8 125 != else 0 end if bl 1 + 16 u< else 0 end do
+            while p u8@ sx8 and-if p u8@ sx8 125 != end and-if bl 1 + 16 u< end do
                 p u8@ sx8 32 != if
-                    fr.body.addr bl bl 1 + bl! + p u8@ sx8 255 band c-tolower sx8 u8!
+                    fr.body.addr bl 1 bl+! + p u8@ sx8 255 band c-tolower sx8 u8!
                 end
-                p 1 + p!
+                1 p+!
             end
             fr.body.addr bl + 0 u8!
             open 0 u8!
-            0 fr.body@[] sx8 107 == if 1 fr.body@[] sx8 48 >= else 0 end if 1 fr.body@[] sx8 55 <= else 0 end if 2 fr.body@[] sx8 not else 0 end if
+            0 fr.body@[] sx8 107 == and-if 1 fr.body@[] sx8 48 >= end and-if 1 fr.body@[] sx8 55 <= end and-if 2 fr.body@[] sx8 not end if
                 deco deco @ -16 band 1 fr.body@[] sx8 48 - zx32 bor !
             else
                 fr.body.addr "z" drop c-strcmp not if
@@ -24022,15 +24022,15 @@ word x86_mref
             0 fr.w@[] sx8 not if
                 break
             end
-            rest u8@ sx8 58 == if fr.w.addr "es" drop c-strcmp not if 1 else fr.w.addr "cs" drop c-strcmp not end if 1 else fr.w.addr "ss" drop c-strcmp not end if 1 else fr.w.addr "ds" drop c-strcmp not end if 1 else fr.w.addr "fs" drop c-strcmp not end if 1 else fr.w.addr "gs" drop c-strcmp not end else 0 end if
+            rest u8@ sx8 58 == and-if fr.w.addr "es" drop c-strcmp not or-if fr.w.addr "cs" drop c-strcmp not end or-if fr.w.addr "ss" drop c-strcmp not end or-if fr.w.addr "ds" drop c-strcmp not end or-if fr.w.addr "fs" drop c-strcmp not end or-if fr.w.addr "gs" drop c-strcmp not end end if
                 seg fr.w.addr "es" drop c-strcmp not if 23 elif fr.w.addr "cs" drop c-strcmp not if 24 elif fr.w.addr "ss" drop c-strcmp not if 25 elif fr.w.addr "ds" drop c-strcmp not if 26 elif fr.w.addr "fs" drop c-strcmp not if 27 else 28 end !
                 rest 1 + p!
                 while p u8@ sx8 32 == do
-                    p 1 + p!
+                    1 p+!
                 end
                 continue
             end
-            rest p == if 1 else rest u8@ sx8 43 == end if 1 else rest u8@ sx8 45 == end if 1 else rest u8@ sx8 42 == end if 1 else rest u8@ sx8 93 == end if 1 else rest u8@ sx8 not end if
+            rest p == or-if rest u8@ sx8 43 == end or-if rest u8@ sx8 45 == end or-if rest u8@ sx8 42 == end or-if rest u8@ sx8 93 == end or-if rest u8@ sx8 not end if
                 break
             end
             fr.w.addr "rel" drop c-strcmp not if
@@ -24050,7 +24050,7 @@ word x86_mref
                                 op.eaflags@ 2 bor op.eaflags!
                                 16 op.disp_size!
                             else
-                                fr.w.addr "dword" drop c-strcmp not if 1 else fr.w.addr "long" drop c-strcmp not end if
+                                fr.w.addr "dword" drop c-strcmp not or-if fr.w.addr "long" drop c-strcmp not end if
                                     op.eaflags@ 2 bor op.eaflags!
                                     32 op.disp_size!
                                 else
@@ -24077,11 +24077,11 @@ word x86_mref
         while t k u< do
             0 lk!
             t fr.terms@[] ch!
-            while ch u8@ sx8 if lk 1 + 96 u< else 0 end do
+            while ch u8@ sx8 and-if lk 1 + 96 u< end do
                 ch u8@ sx8 32 != if
-                    lk lk 1 + lk! ch u8@ sx8 255 band c-tolower sx8 fr.low![]
+                    lk 1 lk+! ch u8@ sx8 255 band c-tolower sx8 fr.low![]
                 end
-                ch 1 + ch!
+                1 ch+!
             end
             lk 0 fr.low![]
             -1 reg!
@@ -24091,10 +24091,10 @@ word x86_mref
                 star 0 u8!
                 fr.low.addr x86_register ra!
                 star 1 + x86_register rb!
-                ra 0 >= if equs star 1 + &mult c-asm_value 0 != else 0 end if
+                ra 0 >= and-if equs star 1 + &mult c-asm_value 0 != end if
                     ra reg!
                 else
-                    rb 0 >= if equs fr.low.addr &mult c-asm_value 0 != else 0 end if
+                    rb 0 >= and-if equs fr.low.addr &mult c-asm_value 0 != end if
                         rb reg!
                     end
                 end
@@ -24105,7 +24105,7 @@ word x86_mref
             reg 0 >= if
                 mult t fr.signs@[] * mult!
                 261 g_x86_reg @ reg X86Reg.[] X86Reg.flags@ x86_is_class gpr!
-                reg b == if mult 1 == else 0 end if i 0 < else 0 end if
+                reg b == and-if mult 1 == end and-if i 0 < end if
                     -1 b!
                     reg i!
                     2 s!
@@ -24114,9 +24114,9 @@ word x86_mref
                     end
                 else
                     reg i == if
-                        s mult sx32 + s!
+                        mult sx32 s+!
                     else
-                        gpr if mult 1 == else 0 end if b 0 < else 0 end if
+                        gpr and-if mult 1 == end and-if b 0 < end if
                             reg b!
                             op.hintbase@ 0 < if
                                 reg op.hintbase!
@@ -24143,9 +24143,9 @@ word x86_mref
                 else
                     0 v!
                     equs t fr.terms@[] &v c-asm_value if
-                        op.offset@ t fr.signs@[] v * + op.offset!
+                        t fr.signs@[] v * op.offset+!
                     else
-                        t fr.terms@[] asm_is_symbol if op.symbol@ not else 0 end if t fr.signs@[] 0 > else 0 end if
+                        t fr.terms@[] asm_is_symbol and-if op.symbol@ not end and-if t fr.signs@[] 0 > end if
                             t fr.terms@[] scope c-asm_qualify op.symbol!
                         else
                             0 ok!
@@ -24154,7 +24154,7 @@ word x86_mref
                 end
             end
             t fr.terms@[] c-free
-            t 1 + t!
+            1 t+!
         end
         b op.basereg!
         i op.indexreg!
@@ -24183,15 +24183,15 @@ word x86_operand
         text u8@ sx8 123 == if
             0 bl!
             text 1 + ch!
-            while ch u8@ sx8 if ch u8@ sx8 125 != else 0 end if bl 1 + 16 u< else 0 end do
+            while ch u8@ sx8 and-if ch u8@ sx8 125 != end and-if bl 1 + 16 u< end do
                 ch u8@ sx8 32 != if
-                    fr.body.addr bl bl 1 + bl! + ch u8@ sx8 255 band c-tolower sx8 u8!
+                    fr.body.addr bl 1 bl+! + ch u8@ sx8 255 band c-tolower sx8 u8!
                 end
-                ch 1 + ch!
+                1 ch+!
             end
             fr.body.addr bl + 0 u8!
             fr.body.addr "rn-sae" drop c-strcmp not if 0 elif fr.body.addr "rd-sae" drop c-strcmp not if 1 elif fr.body.addr "ru-sae" drop c-strcmp not if 2 elif fr.body.addr "rz-sae" drop c-strcmp not if 3 elif fr.body.addr "sae" drop c-strcmp not if 4 else -1 end rm!
-            rm 0 < if 1 else ins.nops@ not end if
+            rm 0 < or-if ins.nops@ not end if
                 text c-free
                 0 cstk fr ! ret
             end
@@ -24216,7 +24216,7 @@ word x86_operand
         0 setsize!
         begin
             p fr.w.addr 16 x86_word rest!
-            0 fr.w@[] sx8 not if 1 else rest u8@ sx8 not end if 1 else rest p == end if
+            0 fr.w@[] sx8 not or-if rest u8@ sx8 not end or-if rest p == end if
                 break
             end
             fr.w.addr x86_size_word bits!
@@ -24256,7 +24256,7 @@ word x86_operand
         p c-strlen n!
         0 seg!
         p fr.w_2.addr 16 x86_word after!
-        0 fr.w_2@[] sx8 if after u8@ sx8 58 == else 0 end if after 1 + u8@ sx8 91 == else 0 end if fr.w_2.addr x86_register 0 >= else 0 end if
+        0 fr.w_2@[] sx8 and-if after u8@ sx8 58 == end and-if after 1 + u8@ sx8 91 == end and-if fr.w_2.addr x86_register 0 >= end if
             fr.w_2.addr x86_register sr!
             17179869697 g_x86_reg @ sr X86Reg.[] X86Reg.flags@ x86_is_class not if
                 0 ok!
@@ -24266,17 +24266,17 @@ word x86_operand
             after 1 + p!
             p c-strlen n!
         end
-        n 2 u>= if p u8@ sx8 91 == else 0 end if p n 1 - + u8@ sx8 93 == else 0 end if
+        n 2 u>= and-if p u8@ sx8 91 == end and-if p n 1 - + u8@ sx8 93 == end if
             p n 1 - + 0 u8!
             p 1 + op equs scope &seg x86_mref not if
                 0 ok!
             end
             seg if
-                3 ins.prefixes@[] if 3 ins.prefixes@[] seg != else 0 end if
+                3 ins.prefixes@[] and-if 3 ins.prefixes@[] seg != end if
                     0 ok!
                 end
                 3 seg ins.prefixes![]
-                seg 27 == if 1 else seg 28 == end if
+                seg 27 == or-if seg 28 == end if
                     op.eaflags@ 32 bor op.eaflags!
                 end
             end
@@ -24284,8 +24284,8 @@ word x86_operand
             op.basereg@ b!
             op.indexreg@ i!
             op.scale@ s!
-            b -1 == if i -1 == if 1 else s 0 == end else 0 end if
-                op.eaflags@ 16 band not if default_rel if op.eaflags@ 32 band not else 0 end if 1 else op.eaflags@ 8 band 0 != end else 0 end is_rel!
+            b -1 == and-if i -1 == or-if s 0 == end end if
+                op.eaflags@ 16 band not and-if default_rel and-if op.eaflags@ 32 band not end or-if op.eaflags@ 8 band 0 != end end is_rel!
                 # (rel and a number: NASM makes the address absolute)
                 op.symbol@ not if 0 is_rel! end
                 op dup X86Opnd.type@ is_rel if 1048588 else 524300 end bor X86Opnd.type!
@@ -24311,7 +24311,7 @@ word x86_operand
                 op dup X86Opnd.type@ 16 band X86Opnd.type!
                 op dup X86Opnd.type@ 1 g_x86_reg @ reg X86Reg.[] X86Reg.flags@ bor bor X86Opnd.type!
                 reg op.basereg!
-                rs if g_x86_reg @ reg X86Reg.[] X86Reg.flags@ 17583596109824 band not else 0 end if
+                rs and-if g_x86_reg @ reg X86Reg.[] X86Reg.flags@ 17583596109824 band not end if
                     op dup X86Opnd.type@ rs bor X86Opnd.type!
                 end
             else
@@ -24323,16 +24323,16 @@ word x86_operand
                 while t k u< do
                     0 v!
                     equs t fr.terms@[] &v c-asm_value if
-                        op.offset@ t fr.signs@[] v * + op.offset!
+                        t fr.signs@[] v * op.offset+!
                     else
-                        t fr.terms@[] asm_is_symbol if op.symbol@ not else 0 end if t fr.signs@[] 0 > else 0 end if
+                        t fr.terms@[] asm_is_symbol and-if op.symbol@ not end and-if t fr.signs@[] 0 > end if
                             t fr.terms@[] scope c-asm_qualify op.symbol!
                         else
                             0 ok!
                         end
                     end
                     t fr.terms@[] c-free
-                    t 1 + t!
+                    1 t+!
                 end
                 op dup X86Opnd.type@ 2 bor X86Opnd.type!
                 op.symbol@ not if
@@ -24360,7 +24360,7 @@ word x86_operand
         op.deco@ 224 band if
             ins.nops@ ins.evex_brerop!
         end
-        ins.nops@ 1 + ins.nops!
+        1 ins.nops+!
         text c-free
         ok cstk fr ! ret
     end end
@@ -24382,7 +24382,7 @@ word x86_prefix_word
                 slot x86_prefix_word__words i X86Prefix.[] X86Prefix.slot@ !
                 x86_prefix_word__words i X86Prefix.[] X86Prefix.code@ ret
             end
-            i 1 + i!
+            1 i+!
         end
         0 ret
     end
@@ -24404,14 +24404,14 @@ word x86_parse
         -1 ins.evex_brerop!
         line p!
         begin
-            while p u8@ sx8 32 == if 1 else p u8@ sx8 9 == end do
-                p 1 + p!
+            while p u8@ sx8 32 == or-if p u8@ sx8 9 == end do
+                1 p+!
             end
             0 n!
-            while p n + u8@ sx8 if p n + u8@ sx8 32 != else 0 end if p n + u8@ sx8 9 != else 0 end do
-                n 1 + n!
+            while p n + u8@ sx8 and-if p n + u8@ sx8 32 != end and-if p n + u8@ sx8 9 != end do
+                1 n+!
             end
-            n not if 1 else n cap u>= end if
+            n not or-if n cap u>= end if
                 0 cstk fr ! ret
             end
             n 24 u>= if
@@ -24420,25 +24420,25 @@ word x86_parse
             0 i!
             while i n u< do
                 fr.w.addr i + p i + u8@ sx8 255 band c-tolower sx8 u8!
-                i 1 + i!
+                1 i+!
             end
             fr.w.addr n + 0 u8!
             0 slot_!
             fr.w.addr &slot_ x86_prefix_word value!
-            value if p n + u8@ sx8 0 != else 0 end if
-                slot_ ins.prefixes@[] if slot_ ins.prefixes@[] value != else 0 end if
+            value and-if p n + u8@ sx8 0 != end if
+                slot_ ins.prefixes@[] and-if slot_ ins.prefixes@[] value != end if
                     0 cstk fr ! ret
                 end
                 slot_ value ins.prefixes![]
-                p n + p!
+                n p+!
                 continue
             end
             mnemonic fr.w.addr n 1 + c-memcpy drop
-            p n + p!
+            n p+!
             break
         again
-        while p u8@ sx8 32 == if 1 else p u8@ sx8 9 == end do
-            p 1 + p!
+        while p u8@ sx8 32 == or-if p u8@ sx8 9 == end do
+            1 p+!
         end
         p u8@ sx8 not if
             1 cstk fr ! ret
@@ -24447,11 +24447,11 @@ word x86_parse
         n_2 6 u<= ok!
         0 i_2!
         while i_2 n_2 u< do
-            ok if i_2 fr.parts@[] ins equs scope default_rel x86_operand not else 0 end if
+            ok and-if i_2 fr.parts@[] ins equs scope default_rel x86_operand not end if
                 0 ok!
             end
             i_2 fr.parts@[] c-free
-            i_2 1 + i_2!
+            1 i_2+!
         end
         ok cstk fr ! ret
     end end
@@ -24514,7 +24514,7 @@ word x86_matches
             -1 sw!
         end
         sw 3 == if
-            t.iflags@ 2097152 band if t.iflags@ 8388608 band 0 != else 0 end if
+            t.iflags@ 2097152 band and-if t.iflags@ 8388608 band 0 != end if
                 10 cstk fr ! ret
             end
         end
@@ -24523,7 +24523,7 @@ word x86_matches
             ins.op.addr i X86Opnd.[] X86Opnd.type@ i t.opd@[] bnot band 48 band if
                 0 cstk fr ! ret
             end
-            i 1 + i!
+            1 i+!
         end
         0 asize!
         t.iflags@ 2044 band sw_2!
@@ -24590,7 +24590,7 @@ word x86_matches
             0 i_3!
             while i_3 8 < do
                 fr.size.addr i_3 3 shl + asize !
-                i_3 1 + i_3!
+                1 i_3+!
             end
         end
         0 opsizemissing!
@@ -24640,18 +24640,18 @@ word x86_matches
                         1 type x86_is_class not if
                             1 opsizemissing!
                         else
-                            8602517765 type x86_is_class if 6 ins.prefixes@[] 0 != else 0 end if
+                            8602517765 type x86_is_class and-if 6 ins.prefixes@[] 0 != end if
                                 10 cstk fr ! ret
                             end
                         end
                     end
                 else
-                    is_broadcast if brcast_num 2 deco 28672 band 12 shr shl != else 0 end if
+                    is_broadcast and-if brcast_num 2 deco 28672 band 12 shr shl != end if
                         4 cstk fr ! ret
                     end
                 end
             end
-            i_4 1 + i_4!
+            1 i_4+!
         end
         opsizemissing if
             1 cstk fr ! ret
@@ -24665,30 +24665,30 @@ word x86_matches
                     0 j!
                     while j oprs < do
                         fr.size.addr j 3 shl + asize !
-                        j 1 + j!
+                        1 j+!
                     end
                     break
                 end
-                i_5 1 + i_5!
+                1 i_5+!
             end
         end
         0 i_6!
         while i_6 t.nops@ < do
-            i_6 t.opd@[] 17583596109824 band not if ins.op.addr i_6 X86Opnd.[] X86Opnd.type@ 17583596109824 band fr.size.addr i_6 3 shl + @ bnot band 0 != else 0 end if
+            i_6 t.opd@[] 17583596109824 band not and-if ins.op.addr i_6 X86Opnd.[] X86Opnd.type@ 17583596109824 band fr.size.addr i_6 3 shl + @ bnot band 0 != end if
                 2 cstk fr ! ret
             end
-            i_6 1 + i_6!
+            1 i_6+!
         end
-        t.iflags@ 131072 band if 1 ins.prefixes@[] 6 == if 1 else 1 ins.prefixes@[] 7 == end else 0 end if
+        t.iflags@ 131072 band and-if 1 ins.prefixes@[] 6 == or-if 1 ins.prefixes@[] 7 == end end if
             9 cstk fr ! ret
         end
         t.code@ u8@ -2 band 248 == if
             15 cstk fr ! ret
         end
-        t.iflags@ 262144 band not if 1 ins.prefixes@[] 8 == if 1 else 1 ins.prefixes@[] 9 == end else 0 end if
+        t.iflags@ 262144 band not and-if 1 ins.prefixes@[] 8 == or-if 1 ins.prefixes@[] 9 == end end if
             11 cstk fr ! ret
         else
-            t.iflags@ 262144 band if 1 ins.prefixes@[] 5 == else 0 end if
+            t.iflags@ 262144 band and-if 1 ins.prefixes@[] 5 == end if
                 12 cstk fr ! ret
             end
         end
@@ -24717,7 +24717,7 @@ word x86_value
                 known k !
             end
             k if
-                v s + v!
+                s v+!
             end
         else
             known if
@@ -24733,7 +24733,7 @@ word x86_jmp_match
     0 0 0 0
     let ins:X86Insn t:X86Tpl o:X86Out c isize target delta in 0 let known in
         t.code@ u8@ c!
-        c -2 band 248 != if 1 else ins.op.addr X86Opnd.type@ 64 band 0 != end if 1 else ins.long_jump@ 0 != end if
+        c -2 band 248 != or-if ins.op.addr X86Opnd.type@ 64 band 0 != end or-if ins.long_jump@ 0 != end if
             0 ret
         end
         ins.op.addr X86Opnd.symbol@ not if
@@ -24749,7 +24749,7 @@ word x86_jmp_match
             1 ret
         end
         target o.addr@ - isize - delta!
-        delta -128 >= if delta 127 <= else 0 end ret
+        delta -128 >= and-if delta 127 <= end ret
     end end
 end
 
@@ -24771,7 +24771,7 @@ word x86_find_match
         0 i!
         while i ins.nops@ < do
             fr.xsizeflags.addr i 3 shl + i broadcast == if ins.op.addr i X86Opnd.[] X86Opnd.deco@ 3840 band else ins.op.addr i X86Opnd.[] X86Opnd.type@ 17583596109824 band end !
-            i 1 + i!
+            1 i+!
         end
         0 merr!
         0 opsizemissing!
@@ -24782,7 +24782,7 @@ word x86_find_match
             m 15 == if
                 ins t o x86_jmp_match if 16 else 0 end m!
             else
-                m 1 == if t.iflags@ 16384 band not else 0 end if
+                m 1 == and-if t.iflags@ 16384 band not end if
                     0 i_2!
                     while i_2 t.nops@ < do
                         i_2 broadcast == if
@@ -24790,7 +24790,7 @@ word x86_find_match
                         else
                             fr.xsizeflags.addr i_2 3 shl + dup @ i_2 t.opd@[] 17583596109824 band bor !
                         end
-                        i_2 1 + i_2!
+                        1 i_2+!
                     end
                     1 opsizemissing!
                 end
@@ -24810,7 +24810,7 @@ word x86_find_match
         0 i_3!
         while i_3 ins.nops@ < do
             1 ins.op.addr i_3 X86Opnd.[] X86Opnd.type@ x86_is_class if
-                i_3 1 + i_3! continue
+                1 i_3+! continue
             end
             fr.xsizeflags.addr i_3 3 shl + @ fr.xsizeflags.addr i_3 3 shl + @ 1 - band if
                 merr cstk fr ! ret
@@ -24821,7 +24821,7 @@ word x86_find_match
             else
                 ins.op.addr i_3 X86Opnd.[] dup X86Opnd.type@ fr.xsizeflags.addr i_3 3 shl + @ bor X86Opnd.type!
             end
-            i_3 1 + i_3!
+            1 i_3+!
         end
         start ti_2!
         while ti_2 do
@@ -24944,11 +24944,11 @@ word x86_add_asp
         while j ins.nops@ < do
             ins.op.addr j X86Opnd.[] op!
             12 op.type@ x86_is_class not if
-                j 1 + j! continue
+                1 j+! continue
             end
-            op.indexreg@ 0 >= if op.scale@ 0 != else 0 end if g_x86_reg @ op.indexreg@ X86Reg.[] X86Reg.flags@ else 0 end i!
+            op.indexreg@ 0 >= and-if op.scale@ 0 != end if g_x86_reg @ op.indexreg@ X86Reg.[] X86Reg.flags@ else 0 end i!
             op.basereg@ 0 >= if g_x86_reg @ op.basereg@ X86Reg.[] X86Reg.flags@ else 0 end b!
-            i not if b not else 0 end if
+            i not and-if b not end if
                 op.disp_size@ ds!
                 ds 16 == if
                     valid ds band valid!
@@ -24973,7 +24973,7 @@ word x86_add_asp
                     valid 64 band valid!
                 end
             end
-            j 1 + j!
+            1 j+!
         end
         valid 64 band if
             64 ins.addr_size!
@@ -24989,10 +24989,10 @@ word x86_add_asp
         0 j_2!
         while j_2 ins.nops@ < do
             ins.op.addr j_2 X86Opnd.[] op_2!
-            524300 op_2.type@ x86_is_class if op_2.disp_size@ if op_2.disp_size@ else 32 end ins.addr_size@ != else 0 end if
+            524300 op_2.type@ x86_is_class and-if op_2.disp_size@ if op_2.disp_size@ else 32 end ins.addr_size@ != end if
                 op_2 dup X86Opnd.type@ -524289 band X86Opnd.type!
             end
-            j_2 1 + j_2!
+            1 j_2+!
         end
     end
 end
@@ -25002,7 +25002,7 @@ word x86_rexflags
     0
     let val flags mask rex in
         0 rex!
-        val 0 >= if val 8 band 0 != else 0 end if
+        val 0 >= and-if val 8 band 0 != end if
             rex 7 bor rex!
         end
         flags 68719476736 band if
@@ -25011,7 +25011,7 @@ word x86_rexflags
         8602517765 flags x86_is_class if
             rex 128 bor rex!
         else
-            8589934853 flags x86_is_class if val 4 >= else 0 end if
+            8589934853 flags x86_is_class and-if val 4 >= end if
                 rex 64 bor rex!
             end
         end
@@ -25032,12 +25032,12 @@ word x86_evexflags
     let val deco mask byte evex in
         0 evex!
         byte 0 == if
-            val 0 >= if val 16 band 0 != else 0 end if
+            val 0 >= and-if val 16 band 0 != end if
                 evex 80 bor evex!
             end
         else
             byte 2 == if
-                val 0 >= if val 16 band 0 != else 0 end if
+                val 0 >= and-if val 16 band 0 != end if
                     evex 8 bor evex!
                 end
                 deco 16 band if
@@ -25137,9 +25137,9 @@ word x86_mod01
                 0 ret
             end
             ins x86_disp8n n!
-            n if o n 1 - band not else 0 end if
+            n and-if o n 1 - band not end if
                 o n / d!
-                d -128 >= if d 127 <= else 0 end if
+                d -128 >= and-if d 127 <= end if
                     d out_.disp8!
                     1 ret
                 end
@@ -25147,7 +25147,7 @@ word x86_mod01
             0 out_.disp8!
             0 ret
         end
-        input.eaflags@ 1 band if 1 else o -128 >= if o 127 <= else 0 end if seg not else 0 end end ret
+        input.eaflags@ 1 band or-if o -128 >= and-if o 127 <= end and-if seg not end end ret
     end
 end
 wrapping
@@ -25164,7 +25164,7 @@ word x86_process_ea
         out_.rex@ rfield rflags 204 x86_rexflags bor out_.rex!
         ins.evex_p.addr dup u8@ rfield 0 16 0 x86_evexflags 255 band bor 255 band u8!
         1 input.type@ x86_is_class if
-            input.basereg@ 0 < if 1 else 5 g_x86_reg @ input.basereg@ X86Reg.[] X86Reg.flags@ x86_is_class not end if
+            input.basereg@ 0 < or-if 5 g_x86_reg @ input.basereg@ X86Reg.[] X86Reg.flags@ x86_is_class not end if
                 0 ret
             end
             input.deco@ 32 band if
@@ -25180,15 +25180,15 @@ word x86_process_ea
                 0 ret
             end
             input.symbol@ 0 != seg!
-            input.basereg@ -1 == if input.indexreg@ -1 == if 1 else input.scale@ 0 == end else 0 end if
-                1048588 input.type@ x86_is_class if input.symbol@ not else 0 end if
+            input.basereg@ -1 == and-if input.indexreg@ -1 == or-if input.scale@ 0 == end end if
+                1048588 input.type@ x86_is_class and-if input.symbol@ not end if
                     input dup X86Opnd.type@ -1048589 band X86Opnd.type!
                     input dup X86Opnd.type@ 12 bor X86Opnd.type!
                 end
-                1048588 input.type@ x86_is_class if eaflags 128 band 0 != else 0 end if
+                1048588 input.type@ x86_is_class and-if eaflags 128 band 0 != end if
                     0 ret
                 end
-                eaflags 128 band if 1 else 1048588 input.type@ x86_is_class not end if
+                eaflags 128 band or-if 1048588 input.type@ x86_is_class not end if
                     1 out_.sib_present!
                     37 out_.sib!
                     4 out_.bytes!
@@ -25238,7 +25238,7 @@ word x86_process_ea
                     0 scale!
                     0 index!
                     0 base!
-                    it -1 == if 1 else bx vec band 0 != end if
+                    it -1 == or-if bx vec band 0 != end if
                         s 0 == if
                             1 s!
                         else
@@ -25257,16 +25257,16 @@ word x86_process_ea
                         261 bx bnot band if
                             0 ret
                         end
-                        68719476997 bx x86_is_class if 1 else 34359738629 bx x86_is_class 0 != end if
+                        68719476997 bx x86_is_class or-if 34359738629 bx x86_is_class 0 != end if
                             sok bx band sok!
                         else
                             0 ret
                         end
                     end
-                    input.disp_size@ 16 == if 1 else input.disp_size@ 64 == end if
+                    input.disp_size@ 16 == or-if input.disp_size@ 64 == end if
                         0 ret
                     end
-                    ins.addr_size@ 32 == if sok 34359738368 band not else 0 end if 1 elif ins.addr_size@ 64 == if sok 68719476736 band not else 0 end if
+                    ins.addr_size@ 32 == and-if sok 34359738368 band not end if 1 elif ins.addr_size@ 64 == if sok 68719476736 band not else 0 end if
                         0 ret
                     end
                     ix 16389 band -6 band if 3 elif ix 8197 band -6 band if 2 else 1 end out_.type!
@@ -25283,7 +25283,7 @@ word x86_process_ea
                         0 mod!
                     else
                         bt 7 band base!
-                        base 5 != if off 0 == else 0 end if seg not else 0 end if eaflags 3 band not else 0 end if
+                        base 5 != and-if off 0 == end and-if seg not end and-if eaflags 3 band not end if
                             0 mod!
                         else
                             input ins out_ off seg x86_mod01 if
@@ -25294,14 +25294,14 @@ word x86_process_ea
                         end
                     end
                     1 out_.sib_present!
-                    bt -1 == if 1 else mod 2 == end if 4 else mod end out_.bytes!
+                    bt -1 == or-if mod 2 == end if 4 else mod end out_.bytes!
                     mod 6 shl rfield 7 band 3 shl bor 4 bor out_.modrm!
                     scale 6 shl index 3 shl bor base bor out_.sib!
                 else
                     ix bx bor 103079215104 band if
                         103079215104 sok_2!
                         it -1 != if
-                            68719476997 ix x86_is_class if 1 else 34359738629 ix x86_is_class 0 != end if
+                            68719476997 ix x86_is_class or-if 34359738629 ix x86_is_class 0 != end if
                                 sok_2 ix band sok_2!
                             else
                                 0 ret
@@ -25316,13 +25316,13 @@ word x86_process_ea
                             end
                             sok_2 bx band sok_2!
                         end
-                        input.disp_size@ 16 == if 1 else input.disp_size@ 64 == end if
+                        input.disp_size@ 16 == or-if input.disp_size@ 64 == end if
                             0 ret
                         end
-                        ins.addr_size@ 32 == if sok_2 34359738368 band not else 0 end if 1 elif ins.addr_size@ 64 == if sok_2 68719476736 band not else 0 end if
+                        ins.addr_size@ 32 == and-if sok_2 34359738368 band not end if 1 elif ins.addr_size@ 64 == if sok_2 68719476736 band not else 0 end if
                             0 ret
                         end
-                        s 1 == if bt it != else 0 end if bt -1 != else 0 end if it -1 != else 0 end if hb b == if ht 2 == else 0 end if 1 elif hb i == if ht 1 == else 0 end else 0 end if
+                        s 1 == and-if bt it != end and-if bt -1 != end and-if it -1 != end and-if hb b == and-if ht 2 == end if 1 elif hb i == if ht 1 == else 0 end end if
                             bt t_2!
                             it bt!
                             t_2 it!
@@ -25330,32 +25330,32 @@ word x86_process_ea
                             ix bx!
                             x_2 ix!
                         end
-                        bt -1 == if s 1 == else 0 end if hb i == if ht 2 == else 0 end not else 0 end if
+                        bt -1 == and-if s 1 == end and-if hb i == and-if ht 2 == end not end if
                             it bt!
                             ix bx!
                             -1 it!
                             0 ix!
                         end
                         eaflags 64 band if
-                            it -1 == if hb b == if ht 2 == else 0 end else 0 end if
+                            it -1 == and-if hb b == and-if ht 2 == end end if
                                 bt it!
                                 bx ix!
                                 -1 bt!
                                 0 bx!
                                 1 s!
                             end
-                            ht 3 == if bt -1 == else 0 end if
+                            ht 3 == and-if bt -1 == end if
                                 it bt!
                                 ix bx!
-                                s 1 - s!
+                                -1 s+!
                             end
                         else
-                            s 2 == if it 4 != else 0 end if eaflags 4 band not if 1 else ht 3 == end else 0 end if 1 else s 3 == end if 1 else s 5 == end if 1 else s 9 == end if bt -1 == else 0 end if
+                            s 2 == and-if it 4 != end and-if eaflags 4 band not or-if ht 3 == end end or-if s 3 == end or-if s 5 == end or-if s 9 == end and-if bt -1 == end if
                                 it bt!
                                 ix bx!
-                                s 1 - s!
+                                -1 s+!
                             end
-                            it -1 == if bt 7 band 4 != else 0 end if eaflags 4 band 0 != else 0 end if hb b == if ht 2 == else 0 end else 0 end if
+                            it -1 == and-if bt 7 band 4 != end and-if eaflags 4 band 0 != end and-if hb b == and-if ht 2 == end end if
                                 bt it!
                                 bx ix!
                                 -1 bt!
@@ -25363,7 +25363,7 @@ word x86_process_ea
                                 1 s!
                             end
                         end
-                        s 1 == if it 4 == else 0 end if
+                        s 1 == and-if it 4 == end if
                             it t_3!
                             bt it!
                             t_3 bt!
@@ -25371,12 +25371,12 @@ word x86_process_ea
                             bx ix!
                             x_3 bx!
                         end
-                        it 4 == if 1 else s 1 != if s 2 != else 0 end if s 4 != else 0 end if s 8 != else 0 end if it -1 != else 0 end end if
+                        it 4 == or-if s 1 != and-if s 2 != end and-if s 4 != end and-if s 8 != end and-if it -1 != end end if
                             0 ret
                         end
                         out_.rex@ it ix 2 x86_rexflags bor out_.rex!
                         out_.rex@ bt bx 1 x86_rexflags bor out_.rex!
-                        it -1 == if bt 7 band 4 != else 0 end if eaflags 128 band not else 0 end if
+                        it -1 == and-if bt 7 band 4 != end and-if eaflags 128 band not end if
                             0 mod_2!
                             0 rm!
                             bt -1 == if
@@ -25384,7 +25384,7 @@ word x86_process_ea
                                 0 mod_2!
                             else
                                 bt 7 band rm!
-                                rm 5 != if off 0 == else 0 end if seg not else 0 end if eaflags 3 band not else 0 end if
+                                rm 5 != and-if off 0 == end and-if seg not end and-if eaflags 3 band not end if
                                     0 mod_2!
                                 else
                                     input ins out_ off seg x86_mod01 if
@@ -25395,7 +25395,7 @@ word x86_process_ea
                                 end
                             end
                             0 out_.sib_present!
-                            bt -1 == if 1 else mod_2 2 == end if 4 else mod_2 end out_.bytes!
+                            bt -1 == or-if mod_2 2 == end if 4 else mod_2 end out_.bytes!
                             mod_2 6 shl rfield 7 band 3 shl bor rm bor out_.modrm!
                         else
                             0 mod_3!
@@ -25417,7 +25417,7 @@ word x86_process_ea
                                 0 mod_3!
                             else
                                 bt 7 band base_2!
-                                base_2 5 != if off 0 == else 0 end if seg not else 0 end if eaflags 3 band not else 0 end if
+                                base_2 5 != and-if off 0 == end and-if seg not end and-if eaflags 3 band not end if
                                     0 mod_3!
                                 else
                                     input ins out_ off seg x86_mod01 if
@@ -25428,7 +25428,7 @@ word x86_process_ea
                                 end
                             end
                             1 out_.sib_present!
-                            bt -1 == if 1 else mod_3 2 == end if 4 else mod_3 end out_.bytes!
+                            bt -1 == or-if mod_3 2 == end if 4 else mod_3 end out_.bytes!
                             mod_3 6 shl rfield 7 band 3 shl bor 4 bor out_.modrm!
                             scale_2 6 shl index_2 3 shl bor base_2 bor out_.sib!
                         end
@@ -25465,7 +25465,7 @@ word x86_size
             ins.rex@ 8 bor ins.rex!
         end
         while codes u8@ do
-            codes codes 1 + codes! u8@ ch!
+            codes 1 codes+! u8@ ch!
             ch 3 band sx32 opex 1 band 2 shl + op1!
             ch 3 shr 3 band sx32 opex 2 band 1 shl + op2!
             ins.op.addr op1 X86Opnd.[] opx!
@@ -25530,8 +25530,8 @@ word x86_size
             end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end end
             sw!
             sw 0 == if
-                codes ch + codes!
-                length ch + length!
+                ch codes+!
+                ch length+!
                 -1 sw!
             end
             sw 1 == if
@@ -25540,8 +25540,8 @@ word x86_size
             end
             sw 2 == if
                 ins.rex@ opx 201 x86_op_rexflags bor ins.rex!
-                codes 1 + codes!
-                length 1 + length!
+                1 codes+!
+                1 length+!
                 -1 sw!
             end
             sw 3 == if
@@ -25549,113 +25549,113 @@ word x86_size
                 -1 sw!
             end
             sw 4 == if
-                length 1 + length!
+                1 length+!
                 -1 sw!
             end
             sw 5 == if
-                length 2 + length!
+                2 length+!
                 -1 sw!
             end
             sw 6 == if
                 opx.type@ 120259084288 band if
-                    length opx.type@ 17179869184 band if 2 else 4 end + length!
+                    opx.type@ 17179869184 band if 2 else 4 end length+!
                 else
-                    length 4 + length!
+                    4 length+!
                 end
                 -1 sw!
             end
             sw 7 == if
-                length 4 + length!
+                4 length+!
                 -1 sw!
             end
             sw 8 == if
-                length ins.addr_size@ 3 sar + length!
+                ins.addr_size@ 3 sar length+!
                 -1 sw!
             end
             sw 9 == if
-                length 1 + length!
+                1 length+!
                 -1 sw!
             end
             sw 10 == if
-                length 8 + length!
+                8 length+!
                 -1 sw!
             end
             sw 11 == if
-                length 2 + length!
+                2 length+!
                 -1 sw!
             end
             sw 12 == if
                 opx.type@ 120259084288 band if
-                    length opx.type@ 17179869184 band if 2 else 4 end + length!
+                    opx.type@ 17179869184 band if 2 else 4 end length+!
                 else
-                    length 4 + length!
+                    4 length+!
                 end
                 -1 sw!
             end
             sw 13 == if
-                length 4 + length!
+                4 length+!
                 -1 sw!
             end
             sw 14 == if
-                length 2 + length!
+                2 length+!
                 -1 sw!
             end
             sw 15 == if
-                codes codes 1 + codes! u8@ cc!
+                codes 1 codes+! u8@ cc!
                 op2 -4 band cc 3 shr 3 band bor op2!
                 ins.rex@ ins.op.addr op2 X86Opnd.[] 204 x86_op_rexflags bor ins.rex!
-                length 1 + length!
+                1 length+!
                 goto sw_end_x86_size_1
             end
             sw 16 == if
-                codes 1 + codes!
-                length 1 + length!
+                1 codes+!
+                1 length+!
                 -1 sw!
             end
             sw 17 == if
-                length 1 + length!
+                1 length+!
                 -1 sw!
             end
             sw 18 == if
                 ins.rex@ 1024 bor ins.rex!
                 g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ ins.vexreg!
                 2 2 ins.evex_p@[] opx 8 2 x86_op_evexflags 255 band bor 255 band ins.evex_p![]
-                codes codes 1 + codes! u8@ ins.vex_cm!
-                codes codes 1 + codes! u8@ ins.vex_wlp!
-                codes codes 1 + codes! u8@ 192 - ins.evex_tuple!
+                codes 1 codes+! u8@ ins.vex_cm!
+                codes 1 codes+! u8@ ins.vex_wlp!
+                codes 1 codes+! u8@ 192 - ins.evex_tuple!
                 -1 sw!
             end
             sw 19 == if
                 ins.rex@ 1024 bor ins.rex!
                 0 ins.vexreg!
-                codes codes 1 + codes! u8@ ins.vex_cm!
-                codes codes 1 + codes! u8@ ins.vex_wlp!
-                codes codes 1 + codes! u8@ 192 - ins.evex_tuple!
+                codes 1 codes+! u8@ ins.vex_cm!
+                codes 1 codes+! u8@ ins.vex_wlp!
+                codes 1 codes+! u8@ 192 - ins.evex_tuple!
                 -1 sw!
             end
             sw 20 == if
-                length 4 + length!
+                4 length+!
                 -1 sw!
             end
             sw 21 == if
                 ins.rex@ 256 bor ins.rex!
                 g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ ins.vexreg!
-                codes codes 1 + codes! u8@ ins.vex_cm!
-                codes codes 1 + codes! u8@ ins.vex_wlp!
+                codes 1 codes+! u8@ ins.vex_cm!
+                codes 1 codes+! u8@ ins.vex_wlp!
                 -1 sw!
             end
             sw 22 == if
                 ins.rex@ 256 bor ins.rex!
                 0 ins.vexreg!
-                codes codes 1 + codes! u8@ ins.vex_cm!
-                codes codes 1 + codes! u8@ ins.vex_wlp!
+                codes 1 codes+! u8@ ins.vex_cm!
+                codes 1 codes+! u8@ ins.vex_wlp!
                 -1 sw!
             end
             sw 23 == if
                 -1 sw!
             end
             sw 24 == if
-                length 1 + length!
+                1 length+!
                 -1 sw!
             end
             sw 25 == if
@@ -25665,14 +25665,14 @@ word x86_size
                 -1 cstk fr ! ret
             end
             sw 27 == if
-                length 5 ins.prefixes@[] 11 != + length!
+                5 ins.prefixes@[] 11 != length+!
                 -1 sw!
             end
             sw 28 == if
                 -1 sw!
             end
             sw 29 == if
-                5 ins.prefixes@[] 10 == if 1 else 5 ins.prefixes@[] 11 == end if
+                5 ins.prefixes@[] 10 == or-if 5 ins.prefixes@[] 11 == end if
                     -1 cstk fr ! ret
                 end
                 -1 sw!
@@ -25711,7 +25711,7 @@ word x86_size
                 -1 sw!
             end
             sw 38 == if
-                length 1 + length!
+                1 length+!
                 -1 sw!
             end
             sw 39 == if
@@ -25746,21 +25746,21 @@ word x86_size
                 -1 sw!
             end
             sw 46 == if
-                length 1 + length!
+                1 length+!
                 -1 sw!
             end
             sw 47 == if
                 -1 sw!
             end
             sw 48 == if
-                length 1 + length!
+                1 length+!
                 -1 sw!
             end
             sw 49 == if
                 -1 sw!
             end
             sw 50 == if
-                length 1 + length!
+                1 length+!
                 -1 sw!
             end
             sw 51 == if
@@ -25776,7 +25776,7 @@ word x86_size
                 -1 sw!
             end
             sw 54 == if
-                ch 64 u>= if ch 127 u<= else 0 end if 1 elif ch 128 u>= if ch 159 u<= else 0 end if
+                ch 64 u>= and-if ch 127 u<= end if 1 elif ch 128 u>= if ch 159 u<= else 0 end if
                     fr.ea.addr 0 X86Ea.size c-memset drop
                     0 rfield!
                     0 rflags!
@@ -25789,7 +25789,7 @@ word x86_size
                         ch 7 band sx32 rfield!
                     end
                     ins.evex_brerop@ 0 >= if ins.op.addr ins.evex_brerop@ X86Opnd.[] else 0 end er!
-                    er if er.deco@ 192 band 0 != else 0 end if
+                    er and-if er.deco@ 192 band 0 != end if
                         2 2 ins.evex_p@[] 16 bor 255 band ins.evex_p![]
                         er.deco@ 64 band if
                             2 2 ins.evex_p@[] ins.evex_rm@ 5 shl 96 band 255 band bor 255 band ins.evex_p![]
@@ -25817,7 +25817,7 @@ word x86_size
                         -1 cstk fr ! ret
                     end
                     ins.rex@ fr.ea.rex@ bor ins.rex!
-                    length fr.ea.size@ + length!
+                    fr.ea.size@ length+!
                 else
                     -1 cstk fr ! ret
                 end
@@ -25878,19 +25878,19 @@ word x86_size
             sw_3 1 == if
                 ins.rex@ 8 bor ins.rex!
             end
-            ins.rex@ 1024 band not if ins.vexreg@ 15 > if 1 else 0 ins.evex_p@[] 240 band 0 != end else 0 end if
+            ins.rex@ 1024 band not and-if ins.vexreg@ 15 > or-if 0 ins.evex_p@[] 240 band 0 != end end if
                 -1 cstk fr ! ret
             end
             ins.rex@ 1024 band if
-                length 4 + length!
+                4 length+!
             else
-                ins.vex_cm@ 1 != if 1 else ins.rex@ 11 band 0 != end if 1 else 6 ins.prefixes@[] 21 == end if
+                ins.vex_cm@ 1 != or-if ins.rex@ 11 band 0 != end or-if 6 ins.prefixes@[] 21 == end if
                     6 ins.prefixes@[] 20 == if
                         -1 cstk fr ! ret
                     end
-                    length 3 + length!
+                    3 length+!
                 else
-                    length 2 + length!
+                    2 length+!
                 end
             end
         else
@@ -25898,7 +25898,7 @@ word x86_size
                 ins.rex@ 128 band if
                     -1 cstk fr ! ret
                 end
-                length 1 + length!
+                1 length+!
             end
         end
         0 j!
@@ -25911,7 +25911,7 @@ word x86_size
             end end
             sw_4!
             sw_4 0 == if
-                length 1 + length!
+                1 length+!
                 -1 sw_4!
             end
             sw_4 1 == if
@@ -25919,7 +25919,7 @@ word x86_size
             end
             sw_4 2 == if
             end
-            j 1 + j!
+            1 j+!
         end
         length cstk fr ! ret
     end
@@ -25964,7 +25964,7 @@ word x86_abs
         0 i!
         while i size < do
             o v 8 i * shr 255 band sx32 x86_byte
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -25984,7 +25984,7 @@ word x86_rel
         0 i!
         while i size < do
             o 0 x86_byte
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -26066,7 +26066,7 @@ word x86_emit_prefixes
             c if
                 o c x86_byte
             end
-            j 1 + j!
+            1 j+!
         end
     end
 end
@@ -26074,7 +26074,7 @@ end
 #x86_emit_rex [*, ins:X86Insn, o:X86Out | done:ptr] -> [*]
 word x86_emit_rex
     let ins:X86Insn o:X86Out done in
-        ins.rex@ 79 band if ins.rex@ 1280 band not else 0 end if done @ not else 0 end if
+        ins.rex@ 79 band and-if ins.rex@ 1280 band not end and-if done @ not end if
             o ins.rex@ 79 band 64 bor x86_byte
             done 1 !
         end
@@ -26097,7 +26097,7 @@ word x86_gencode
         0 rex_done!
         ins o x86_emit_prefixes
         while codes u8@ do
-            codes codes 1 + codes! u8@ ch!
+            codes 1 codes+! u8@ ch!
             ch 3 band sx32 opex 1 band 2 shl + op1!
             ch 3 shr 3 band sx32 opex 2 band 1 shl + op2!
             ins.op.addr op1 X86Opnd.[] opx!
@@ -26155,9 +26155,9 @@ word x86_gencode
                 0 k!
                 while k ch u< do
                     o codes k + u8@ x86_byte
-                    k 1 + k!
+                    1 k+!
                 end
-                codes ch + codes!
+                ch codes+!
                 -1 sw!
             end
             sw 1 == if
@@ -26166,7 +26166,7 @@ word x86_gencode
             end
             sw 2 == if
                 ins o &rex_done x86_emit_rex
-                o codes codes 1 + codes! u8@ g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ 7 band + x86_byte
+                o codes 1 codes+! u8@ g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ 7 band + x86_byte
                 -1 sw!
             end
             sw 3 == if
@@ -26217,7 +26217,7 @@ word x86_gencode
                 15 sw!
             end
             sw 15 == if
-                codes codes 1 + codes! u8@ cc!
+                codes 1 codes+! u8@ cc!
                 op2 -4 band cc 3 shr 3 band bor op2!
                 g_x86_reg @ ins.op.addr op2 X86Opnd.[] X86Opnd.basereg@ X86Reg.[] X86Reg.num@ r!
                 o cc -57 band r 7 band 3 shl zx32 bor sx32 x86_byte
@@ -26225,7 +26225,7 @@ word x86_gencode
             end
             sw 16 == if
                 6 ins.prefixes@[] 22 == if 7 else 15 end mask!
-                codes codes 1 + codes! u8@ cc_2!
+                codes 1 codes+! u8@ cc_2!
                 ins.op.addr cc_2 3 shr X86Opnd.[] reg!
                 ins.op.addr cc_2 7 band X86Opnd.[] imm!
                 imm.symbol@ if
@@ -26236,7 +26236,7 @@ word x86_gencode
                 goto sw_end_x86_gencode_1
             end
             sw 17 == if
-                codes codes 1 + codes! u8@ cc_3!
+                codes 1 codes+! u8@ cc_3!
                 g_x86_reg @ ins.op.addr cc_3 4 shr X86Opnd.[] X86Opnd.basereg@ X86Reg.[] X86Reg.num@ r_3!
                 o r_3 4 shl r_3 16 band 1 sar bor cc_3 15 band sx32 bor x86_byte
                 goto sw_end_x86_gencode_1
@@ -26251,7 +26251,7 @@ word x86_gencode
                 -1 sw!
             end
             sw 20 == if
-                codes 3 + codes!
+                3 codes+!
                 2 2 ins.evex_p@[] ins.op.addr 135 2 x86_op_evexflags 255 band bor 255 band ins.evex_p![]
                 2 2 ins.evex_p@[] 8 bxor 255 band ins.evex_p![]
                 o 98 x86_byte
@@ -26261,8 +26261,8 @@ word x86_gencode
                 goto sw_end_x86_gencode_1
             end
             sw 21 == if
-                codes 2 + codes!
-                ins.vex_cm@ 1 != if 1 else ins.rex@ 11 band 0 != end if 1 else 6 ins.prefixes@[] 21 == end if
+                2 codes+!
+                ins.vex_cm@ 1 != or-if ins.rex@ 11 band 0 != end or-if 6 ins.prefixes@[] 21 == end if
                     o ins.vex_cm@ 6 sar if 143 else 196 end x86_byte
                     o ins.vex_cm@ 31 band ins.rex@ bnot 7 band 5 shl bor x86_byte
                     o ins.rex@ 8 band 4 shl ins.vexreg@ bnot 15 band 3 shl bor ins.vex_wlp@ 7 band bor x86_byte
@@ -26452,7 +26452,7 @@ word x86_l2s_encode
             fields 5 i * 2 + 3 shl + f.rel@ if 2 else 1 end f.rip@ if 4 else 0 end bor !
             fields 5 i * 3 + 3 shl + f.op@ X86Opnd.symbol@ !
             fields 5 i * 4 + 3 shl + f.op@ X86Opnd.offset@ !
-            i 1 + i!
+            1 i+!
         end
         nf fr.o.nfld@ !
         0 cstk fr ! ret

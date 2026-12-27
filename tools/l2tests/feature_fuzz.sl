@@ -50,6 +50,8 @@ import strbuf.sl
 import dyn_arr.sl
 import float.sl
 import ./pyrandom.sl
+import short_circuit.sl
+import is.sl
 
 # ---------------------------------------------------------------------------
 #  The tree
@@ -392,7 +394,7 @@ word o-var
             v seen? need
             v ff-vkind t@ V_ADDR == if "&" o end
             v o-name
-            v ff-vkind t@ dup V_ADDR == over V_GLOBAL == or swap V_CELL == or if " @" o end
+            v ff-vkind t@ is? [V_ADDR | V_GLOBAL | V_CELL] if " @" o end
         end
     end
 end
@@ -482,7 +484,7 @@ end
 #o-drop-of [* | e] -> [*]
 # The value of e, just written, dropped (a must-use word's by `ignore`).
 word o-drop-of
-    let e in e nk E_CALL == if e nx W_MUST w-flag? else 0 end if " ignore" else " drop" end o end
+    let e in e nk E_CALL == and-if e nx W_MUST w-flag? end if " ignore" else " drop" end o end
 end
 
 #o-expr [* | n] -> [*]
@@ -578,7 +580,7 @@ end
 #asm-args [* | which] -> [* | n]
 word asm-args
     dup 16 >= if 16 - A_N a@ ret end
-    dup 7 == swap 15 == or if 3 else 2 end
+    is? [7 | 15] if 3 else 2 end
 end
 
 #asm-text [*] -> [*, addr | len]
@@ -702,9 +704,9 @@ word junk-hits?
             w A_JUNK a@ match
                 [0] => 0
                 [3] => r 4 <
-                [4] => r 0 == r 3 == or
-                [5] => r 0 == r 2 == or r 3 == or
-                [10] => r 0 == r 2 == or r 9 == or
+                [4] => r is? [0 | 3]
+                [5] => r is? [0 | 2 | 3]
+                [10] => r is? [0 | 2 | 9]
                 [11] => own r 4 == or
                 [12] => own r 0 == or r 5 == or
                 [_] => own
@@ -1595,7 +1597,7 @@ end
 #run-quot [* | n] -> [* | v]
 word run-quot
     let n in
-        n nx 1 == if 0 else n 0 kid run-expr r-st @ if drop 0 ret end end
+        n nx 1 == if 0 elif n 0 kid run-expr r-st @ if drop 0 ret end
         r-top @ n nlen 2 -
         let arg base c in
             # (the captured values, copied for each call)
@@ -1735,7 +1737,7 @@ word run-stmt
                 3 band
                 let k in
                     while k 0 > do
-                        k 1 - k!
+                        -1 k+!
                         n nx r-var k !
                         n 1 kid run-scope
                         loop-end? if break end
@@ -2001,10 +2003,10 @@ word m-quot
                 c for
                     39 m-var
                     let l v in
-                        v V_LET < if 0 else l v da_find 0 < end if
+                        v V_LET < if 0 else l v da_find 0 < end and-if
                             # (a name once)
                             1 l da_len for i in l i da_get ff-vname t@ v ff-vname t@ == if drop 0 end end
-                        else 0 end
+                        end
                         if l v da_push else l end
                     end
                 end
@@ -2215,7 +2217,7 @@ word m-set
             v 0 < if S_DROP 0 0 nd f 1 - m-expr n+ ret end
             v ff-vkind t@ let k in
                 S_SET v 0.4 g-chance nd
-                k V_ADDR == k V_CELL == or if 1 else 0 end let up in
+                k is? [V_ADDR | V_CELL] if 1 else 0 end let up in
                     up c-d+ f 1 - m-expr up neg c-d+
                 end
                 n+
@@ -2253,7 +2255,7 @@ word m-each
             let n in
                 n 24 + k !
                 how if 1 c-d+ end
-                k for i in n how if f 1 - m-expr else m-leaf dup nk E_VAR == if dup ny if drop 5 num end end end n+ drop end
+                k for i in n how if f 1 - m-expr elif m-leaf dup nk E_VAR == if dup ny if drop 5 num end end n+ drop end
                 how if -1 c-d+ end
                 n 8 + 0.3 g-chance if V_ADDR else V_LET end m-name new-var !
                 n ctx-save swap ctx-loop how 2 == if -1 see-loop end n nx see
@@ -2585,7 +2587,7 @@ word s-kid
                 end
             end
             # an if's arm, a match's clause
-            c nk dup S_IF == over S_MATCH == or swap E_MATCH == or if
+            c nk is? [S_IF | S_MATCH | E_MATCH] if
                 c nlen 2 / for k in
                     k 2 * c nk S_IF != if 1 + end let at in
                         at 1 + c nlen < c nlen 3 > and if
@@ -2602,7 +2604,7 @@ word s-kid
                 c 8 + 0 s-cell if 1 ret end
                 c nx abs 1 > if c 8 + 1 s-cell if 1 ret end c 8 + c nx 2 / s-cell if 1 ret end end
             end
-            c nk dup E_CALL == over S_SET == or over S_IF == or over S_ARENA == or over S_FOR == or over S_WHILE == or over S_EACH == or over S_MARK == or swap E_ASM == or
+            c nk is? [E_CALL | S_SET | S_IF | S_ARENA | S_FOR | S_WHILE | S_EACH | S_MARK | E_ASM]
             if c 16 + 0 s-cell if 1 ret end end
             c nk E_QUOT == if
                 c 8 + 0 s-cell if 1 ret end
@@ -2667,7 +2669,7 @@ word s-uncalled
                 gone 1 > if
                     ff-nw @ for w in
                         w ff-wbody t@ let b in
-                            b 0 != if w s-called? not else 0 end if
+                            b 0 != and-if w s-called? not end if
                                 0 w ff-wbody t! s-keep? not if b w ff-wbody t! end
                             end
                         end

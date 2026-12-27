@@ -51,9 +51,9 @@ end noinline
 # Flags of flags, both ways set.
 word both
     1 2 let x y a b in
-        x y band if a 1 + a! b 5 + b! else b a a! b! end
+        x y band if 1 a+! 5 b+! else b a a! b! end
         x y bxor if a 3 * a! end
-        y if a b + b! else 0 a! end
+        y if a b+! else 0 a! end
         a 100 * b +
     end
 end noinline

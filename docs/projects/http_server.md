@@ -246,7 +246,7 @@ word handle
             s.request@ http_raw nip if fd "400 Bad Request" "text/plain" "bad request\n" 1 http_respond ignore end
             ret
         end
-        s.served@ 1 + s.served!
+        1 s.served+!
         s.request@ http_method write_buf " " write_buf s.request@ http_path puts
         fd s s.request@ http_path page 1 http_respond ignore
     end
@@ -361,7 +361,7 @@ word handle
             s.request@ http_raw nip if fd "400 Bad Request" "text/plain" "bad request\n" 1 http_respond ignore end
             ret
         end
-        s.served@ 1 + s.served!
+        1 s.served+!
         s.request@ http_method write_buf " " write_buf s.request@ http_path puts
         s.request@ http_path
         let path:str in
@@ -514,7 +514,7 @@ word handle
             s.request@ http_raw nip if fd "400 Bad Request" "text/plain" "bad request\n" 1 http_respond ignore end
             ret
         end
-        s.served@ 1 + s.served!
+        1 s.served+!
         s.request@ http_method write_buf " " write_buf s.request@ http_path puts
         s.request@ http_path
         let path:str in

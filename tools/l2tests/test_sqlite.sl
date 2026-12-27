@@ -172,7 +172,7 @@ test "sq-each: the columns as locals, and the walk freed at every way out"
     "kinds.db" recorded sq_open let db:Sqlite in
         0 0 let ages longest in
             db "people" sq_rows sq-each age:int note:str in
-                ages age + ages!
+                age ages+!
                 note.len longest max longest!
             end
             ages 8394179 assert=  longest 3000 assert=
@@ -182,12 +182,12 @@ test "sq-each: the columns as locals, and the walk freed at every way out"
             rowid 2002 assert=  w 3.5 0.0 assert-float~  age "12x" assert-str=
             c 2 sq_kind SqKind.text assert=  c 4 sq_kind SqKind.text assert=
         end
-        0 let n in db "word" sq_rows sq-each in n 1 + n! end n 35 assert= end
+        0 let n in db "word" sq_rows sq-each in 1 n+! end n 35 assert= end
         # break, continue, and one in another
         0 let hits in
             db "word" sq_rows sq-each w:str n:int in
                 n 2 == if continue end
-                db "word_n" n sq_where_int sq-each w:str in hits 1 + hits! break end
+                db "word_n" n sq_where_int sq-each w:str in 1 hits+! break end
                 w "house" streq if break end
             end
             hits 2 assert=
@@ -451,8 +451,8 @@ word consistent
     let db:Sqlite last in
         db sq_hold
         0 0 0 let a b state in
-            db "t" sq_rows sq-each v:int in a v + a! end
-            db "tv" sq_rows_by sq-each v:int pad:str in b v + b! end
+            db "t" sq_rows sq-each v:int in v a+! end
+            db "tv" sq_rows_by sq-each v:int pad:str in v b+! end
             db "g" sq_rows sq-each n:int in n state! end
             db sq_release
             a 1000 != b 1000 != or state last < or if -1 else state end
@@ -551,7 +551,7 @@ test "sq_skip goes on as many times sq_next do, by a table and an index, both wa
                                     0 let at in
                                         begin
                                             c n sq_skip let gone in
-                                                at gone + at!
+                                                gone at+!
                                                 gone n < if at ids da_len assert= break end
                                                 c sq_rowid ids at 1 - da_get assert=
                                             end

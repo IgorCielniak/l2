@@ -14,6 +14,7 @@
 # (im-maps), then l2s's own memory is written over (im-restore, which uses
 # nothing but registers and the native stack), and im-resume goes on in it.
 
+import short_circuit.sl
 struct ImageHead
     field magic int
     field version int
@@ -253,31 +254,31 @@ word im-args
     let n av env in
         0 0
         let bytes k in
-            n for i in av i 8 * + @ strlen 1 + bytes + bytes! end
+            n for i in av i 8 * + @ strlen 1 + bytes+! end
             env
-            while dup @ do dup @ strlen 1 + bytes + bytes! k 1 + k! 8 + end
+            while dup @ do dup @ strlen 1 + bytes+! 1 k+! 8 + end
             8 + 0
             let aux na in
-                while aux na 16 * + @ do na 1 + na! end
+                while aux na 16 * + @ do 1 na+! end
                 n k + 2 + 8 * na 1 + 16 * + dup bytes + zero-pages
                 let vectors block in
                     block vectors + block
                     let text at in
                         n for i in
                             av i 8 * + @ dup strlen 1 +
-                            let a len in a text len copy-bytes at text ! at 8 + at! text len + text! end
+                            let a len in a text len copy-bytes at text ! 8 at+! len text+! end
                         end
-                        at 8 + at!
+                        8 at+!
                         while env @ do
                             env @ dup strlen 1 +
                             let a len in
                                 a len "L2_REPL_OPEN=" starts_with? not if
-                                    a text len copy-bytes at text ! at 8 + at! text len + text!
+                                    a text len copy-bytes at text ! 8 at+! len text+!
                                 end
                             end
-                            env 8 + env!
+                            8 env+!
                         end
-                        at 8 + at!
+                        8 at+!
                         aux at na 16 * copy-bytes
                     end
                     block
@@ -313,10 +314,10 @@ word im-forget-env
     let env in
         while env @ do
             env @ dup strlen 0 fill-bytes
-            env 0 ! env 8 + env!
+            env 0 ! 8 env+!
         end
-        env 8 + env!
-        while env @ do env 0 ! env 8 + 0 ! env 16 + env! end
+        8 env+!
+        while env @ do env 0 ! env 8 + 0 ! 16 env+! end
     end
 end
 
@@ -360,7 +361,7 @@ end
 #im-fd-opened? [* | fd:int] -> [* | flag:flag]
 # A descriptor the session opened.
 word im-fd-opened?
-    let fd in fd 2 > im-fds0 @ fd + u8@ 0 == and if fd 1 0 syscall.fcntl 0 >= else 0 end end
+    let fd in fd 2 > im-fds0 @ fd + u8@ 0 == and and-if fd 1 0 syscall.fcntl 0 >= end end
 end
 
 #im-open-fds [* | head:ImageHead] -> [*]
@@ -370,7 +371,7 @@ word im-open-fds
         IM-MAX-FD for i in
             i im-fd-opened? if
                 h ImageHead.fds.offset + h.nfds@ 2 * + i u16!
-                h.nfds@ 1 + h.nfds!
+                1 h.nfds+!
             end
         end
     end
@@ -412,7 +413,7 @@ word im-put
         while n 0 > o.failed@ 0 == and do
             o.fd@ a n syscall.write
             let done in
-                done 0 > if a done + a! n done - n! elif done -4 != if done 0 == if 28 else 0 done - end o.failed! end
+                done 0 > if done a+! n done - n! elif done -4 != if done 0 == if 28 else 0 done - end o.failed! end
             end
         end
     end
@@ -432,14 +433,14 @@ word im-take
     let page from o:ImageOut h:ImageHead in
         o.n@ IM-BUF-SIZE == if im-flush end
         from o IM-BUF + o.n@ + o.low@ o.high@ im-page 0 == if ret end
-        o.n@ 4096 + o.n!
+        4096 o.n+!
         o IM-RUNS + h.nruns@ ImageRun.size * +
         let r:ImageRun in
-            h.nruns@ if r ImageRun.size - dup ImageRun.at@ swap ImageRun.bytes@ + page == else 0 end if
+            h.nruns@ and-if r ImageRun.size - dup ImageRun.at@ swap ImageRun.bytes@ + page == end if
                 r ImageRun.size - ImageRun.bytes.addr 4096 +!
             else
                 page r.at! 4096 r.bytes!
-                h.nruns@ 1 + h.nruns!
+                1 h.nruns+!
                 r ImageRun.size 2 * + im-out @ - IM-ROOM > if 12 o.failed! 0 h.nruns! end
             end
         end
@@ -457,7 +458,7 @@ word im-hex
                 c '0' >= c '9' <= and if c '0' - elif c 'a' >= c 'f' <= and if c 'a' - 10 + else a x ret end
                 x 4 shl + x!
             end
-            a 1 + a!
+            1 a+!
         again
     end
 end
@@ -475,7 +476,7 @@ word im-list-maps
             begin
                 fd text n + IM-TEXT-SIZE n - 1 - syscall.read
                 dup 0 <= if drop break end
-                n + n!
+                n+!
             again
             fd syscall.close drop
             while text u8@ do
@@ -496,7 +497,7 @@ word im-list-maps
                         path end_ path - 
                         let ours pa pn in
                             pa pn "[vdso]" s= if from o.low! to o.high! continue end
-                            pn 2 >= if pa 2 "[v" s= pa pn "[stack]" s= or else 0 end if continue end
+                            pn 2 >= and-if pa 2 "[v" s= pa pn "[stack]" s= or end if continue end
                             from to pi-lists? if continue end
                             shared if
                                 0 im-out @ from >= im-out @ to < and or
@@ -520,7 +521,7 @@ word im-list-maps
                                 o IM-MAPS + h.nmaps@ ImageMap.size * +
                                 let m:ImageMap in
                                     from m.at! to from - m.bytes! prot m.prot! own m.own!
-                                    h.nmaps@ 1 + h.nmaps!
+                                    1 h.nmaps+!
                                 end
                             end
                         end
@@ -536,7 +537,7 @@ end
 word im-pages
     let from to opened in
         opened not if from to from - 1 syscall.mprotect drop end
-        while from to < do from as int from im-take from 4096 + from! end
+        while from to < do from as int from im-take 4096 from+! end
     end
 end
 
@@ -557,10 +558,10 @@ word im-core
                         cells n 7 + 3 shr i im-nonzero i!
                         i n 7 + 3 shr >= if break end
                         from i 15 shl + dup 0x8000 + to min opened im-pages
-                        i 1 + i!
+                        1 i+!
                     again
                 end
-                from n 12 shl + from!
+                n 12 shl from+!
             end
         end
         cells 65536 0 fill-bytes
@@ -594,7 +595,7 @@ word im-map-pages
                 # past a file's end)
                 while from to < do
                     o.mem@ o IM-TEXT + 4096 from syscall.pread64 4096 == if from o IM-TEXT + im-take end
-                    from 4096 + from!
+                    4096 from+!
                 end
                 ret
             end
@@ -628,10 +629,10 @@ word im-map-pages
                             o IM-TEXT + n i im-present i!
                             i n >= if break end
                             from i 12 shl + dup 4096 + opened im-pages
-                            i 1 + i!
+                            1 i+!
                         again
                     end
-                    from n 12 shl + from!
+                    n 12 shl from+!
                 end
             end
         end
@@ -696,7 +697,7 @@ word im-exe
                 while got n < do
                     fd a got + n got - got syscall.pread64
                     dup 0 <= if drop break end
-                    got + got!
+                    got+!
                 end
                 fd syscall.close drop
                 a n
@@ -725,7 +726,7 @@ word im-session?
     0x80000 0 syscall.open
     let fd in
         fd 0 < if 0 ret end
-        fd im-first 8 0 syscall.pread64 8 == if im-first @ IM-MAGIC == else 0 end
+        fd im-first 8 0 syscall.pread64 8 == and-if im-first @ IM-MAGIC == end
         fd syscall.close drop
     end
 end
@@ -771,7 +772,7 @@ word im-load
                     while got bytes < do
                         fd h got + bytes got - base got + syscall.pread64
                         dup 0 <= if drop break end
-                        got + got!
+                        got+!
                     end
                     fd syscall.close drop
                     got bytes h im-wrong
@@ -800,7 +801,7 @@ word im-wrong
             sum h.sum!
             sum != if "it is damaged (its checksum is wrong)" ret end
         end
-        h.kind@ 1 == if h.exe@ im-exe-sum != else 0 end if
+        h.kind@ 1 == and-if h.exe@ im-exe-sum != end if
             "another build of l2s wrote it (only the same one can open it)" ret
         end
         "" 
@@ -830,7 +831,7 @@ word im-aside
                 to bytes 3 0x104022 -1 0 syscall.mmap
                 dup to == if drop h bytes bytes 3 to syscall.mremap dup 0 < if drop 0 end ret end
                 dup 0 > if bytes syscall.munmap end drop
-                to 0x10000000000 + to!
+                0x10000000000 to+!
                 to 0x700000000000 > if 0 ret end
             again
         end
@@ -918,7 +919,7 @@ word im-own-dirs
             nfiles @ for i in
                 i files entry
                 let f:File in
-                    f.path_len@ len > if f.path@ len a len s= else 0 end if
+                    f.path_len@ len > and-if f.path@ len a len s= end if
                         ct-tb-n @
                         let s in
                             own Text.at@ own Text.len@ tb-append f.path@ len + f.path_len@ len - tb-append 0 tb-byte
@@ -992,7 +993,7 @@ end noreturn
 #im-source-name? [*, a:ptr | n:int] -> [* | flag:flag]
 # A name ending in .sl: a source's, whatever is in the file.
 word im-source-name?
-    let a n in n 3 >= if a n + 3 - 3 ".sl" s= else 0 end end
+    let a n in n 3 >= and-if a n + 3 - 3 ".sl" s= end end
 end
 
 #im-tried [*] -> [*]
@@ -1002,7 +1003,7 @@ word im-tried
     envp @ dup if dup strlen "L2_IMAGE_TRY=" starts_with? end not if ret end
     envp @ 13 + 0
     let a n in
-        while a u8@ do n 10 * a u8@ + '0' - n! a 1 + a! end
+        while a u8@ do n 10 * a u8@ + '0' - n! 1 a+! end
         n im-tries!
     end
     # (the arguments one cell up, over it: envp comes after them)
@@ -1018,7 +1019,7 @@ word im-again
     im-tries @ 99 >= if ret end
     0
     let n in
-        while envp n 8 * + @ do n 1 + n! end
+        while envp n 8 * + @ do 1 n+! end
         0 n 2 + 8 * 8192 + 3 0x22 -1 0 syscall.mmap
         let mem in
             mem 0 < if ret end
@@ -1107,7 +1108,7 @@ word im-other?
         "/proc/" tb-append pid tb-udec "/exe" tb-append 0 tb-byte
         s tb-take str-text drop a 4096 syscall.readlink
         "/proc/self/exe\0" drop a 4096 + 4096 syscall.readlink
-        let n k in n 0 > if a n a 4096 + k s= not else 0 end end
+        let n k in n 0 > and-if a n a 4096 + k s= not end end
         a ct-give-back
     end
 end
@@ -1129,7 +1130,7 @@ word im-processes
                     buf 0
                     while over u8@ '0' >= do 10 * over u8@ + '0' - swap 1 + swap end
                     let next kid in
-                        kid im-other? if n 1 + n! end
+                        kid im-other? if 1 n+! end
                         next while dup u8@ ' ' == do 1 + end buf!
                     end
                 end
@@ -1151,9 +1152,9 @@ word im-lost
         dup 0 > if ct-tb-n @ swap "running program" tb-rp-count else drop end
         IM-MAX-FD for i in
             # (not one that holds the place of a file an image had)
-            i im-fd-opened? if i 3 0 syscall.fcntl 0x200000 band 0 == else 0 end if
+            i im-fd-opened? and-if i 3 0 syscall.fcntl 0x200000 band 0 == end if
                 nfds 0 == if ct-tb-n @ s > if ", " tb-append end "open files: " else ", " end tb-append
-                nfds 1 + nfds!
+                1 nfds+!
                 i tb-udec
                 ct-tb-n @
                 let q in
@@ -1236,7 +1237,7 @@ word im-put-exe
                 while at n < do
                     fd a at + n at - syscall.write
                     dup 0 <= if 0 swap - 28 max im-out @ swap ImageOut.failed! 0 ret end
-                    at + at!
+                    at+!
                 end
             end
             a n 8 + syscall.munmap drop
@@ -1279,7 +1280,7 @@ word rp-save
         a n c-copy
         let p in
             a n im-source-name? if "save" p "a name ending in .sl is a source's" im-cannot ret end
-            p im-size 0 > if p im-session? not else 0 end if
+            p im-size 0 > and-if p im-session? not end if
                 "save" p "it is there already and is no saved session" im-cannot ret
             end
             im-lost
@@ -1328,8 +1329,8 @@ word im-complete?
         seen e entry-no + 1 u8!
         while i n < do
             list i 8 * + @ e!
-            i 1 + i!
-            e.asmtext@ 0 == e.ct@ 0 != and if e.ct@ CtBody.file@ file-stdlib? not else 0 end if
+            1 i+!
+            e.asmtext@ 0 == e.ct@ 0 != and and-if e.ct@ CtBody.file@ file-stdlib? not end if
                 e rw-freeze
                 e.ct@ CtBody.code@
                 let cd:CgCode in
@@ -1356,7 +1357,7 @@ word im-complete?
                                         seen at Entry.size / + u8@ 0 == if
                                             seen at Entry.size / + 1 u8!
                                             list n 8 * + dict at + !
-                                            n 1 + n!
+                                            1 n+!
                                         end
                                     end
                                 end
@@ -1374,7 +1375,7 @@ end
 # Compile-time code finds a word of that name (see ct-late).
 word im-known?
     let a n in
-        n 1 > if a u8@ '&' == else 0 end if a 1 + a! n 1 - n! end
+        n 1 > and-if a u8@ '&' == end if 1 a+! -1 n+! end
         a n find-name 0 != a n ct-builtin-id 0 != or a n sw-late 0 != or a n tail-late or
     end
 end
@@ -1508,8 +1509,8 @@ word im-strip-paths
                 f.path@ f.path_len@
                 let a n in
                     # (what another file of that path left)
-                    while n 0 > if a u8@ 0 == else 0 end do a 1 + a! n 1 - n! end
-                    n on 7 + > if a on own on s= a on + 7 "stdlib/" s= and else 0 end if on else a n "/" last_index_of 1 + end
+                    while n 0 > and-if a u8@ 0 == end do 1 a+! -1 n+! end
+                    n on 7 + > and-if a on own on s= a on + 7 "stdlib/" s= and end if on else a n "/" last_index_of 1 + end
                     let k in
                         a k + f.path! n k - f.path_len!
                         k 0 > k on != and if a k a k + n k - im-hide end
@@ -1552,8 +1553,8 @@ word im-hide-in
             what u8@
             let first in
                 while from len + to <= do
-                    from u8@ first == if from len what len s= else 0 end if from dn im-blank end
-                    from 1 + from!
+                    from u8@ first == and-if from len what len s= end if from dn im-blank end
+                    1 from+!
                 end
             end
         end

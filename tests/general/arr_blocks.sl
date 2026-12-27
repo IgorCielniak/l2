@@ -105,14 +105,14 @@ word queue
                     q p number_ 7 * pq_push q!
                     slots @ n 24 * + dup p ! dup 8 + number_ ! 16 + number_ 7 * !
                 end
-                n 1 + n! number_ 1 + number_!
+                1 n+! 1 number_+!
             else
                 n first-of let r in
                     q pq_pop let p v in
                         drop
                         p r @ != v r 16 + @ != or if n "pq_pop" fail end
                     end
-                    n -1 + n!
+                    -1 n+!
                     r slots @ n 24 * + 24 memcpy 2drop
                 end
             end

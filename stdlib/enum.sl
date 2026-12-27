@@ -45,6 +45,7 @@ import stdlib.sl
 import ct_store.sl
 import gvars.sl
 import hma.sl
+import short_circuit.sl
 
 # ---------------------------------------------------------------------------
 #  Shared helpers
@@ -186,7 +187,7 @@ word __en-scan
         while off ct-parser-peek dup nil? if drop names 0 ret end
             token-lexeme dup "]" string-equal? not do
             dup "|" string-equal? if drop else names swap list-append drop end
-            off 1 + off!
+            1 off+!
         end
         drop
         off 1 + ct-parser-peek dup nil? if drop names 0 ret end
@@ -319,7 +320,7 @@ word __en-check-end
     let st warned in
         st __en-missing
         let miss in
-            miss string-length 0 > if warned st "at" map-get drop list-contains? not else 0 end if
+            miss string-length 0 > and-if warned st "at" map-get drop list-contains? not end if
                 "enum.warned" warned st "at" map-get drop list-append ct-store-set
                 "match on " st "type" map-get drop __en-shown string-append
                 " (line " string-append st "line" map-get drop int>string string-append
@@ -499,7 +500,7 @@ word __en-vclause
                     st "default" 1 map-set drop
                     "[*] =>" ret
                 end
-                pat list-length 1 > if pat 1 list-get token-lexeme "|" string-equal? else 0 end if
+                pat list-length 1 > and-if pat 1 list-get token-lexeme "|" string-equal? end if
                     st pat __en-vcases ret
                 end
                 st ct token-lexeme __en-case
@@ -905,7 +906,7 @@ compile-only
 word _bits-hex
     0 over
     let dst v k t in
-        while t do t 4 shr t! k 1 + k! end
+        while t do t 4 shr t! 1 k+! end
         dst '0' u8! dst 1 + 'x' u8!
         k for i in
             dst k 1 + i - + v i 4 * shr 15 band hex_char u8!
@@ -926,16 +927,16 @@ word _bits-name
             i fn call
             let bit a l in
                 v bit band if
-                    n if buf n + '|' u8! n 1 + n! end
+                    n if buf n + '|' u8! 1 n+! end
                     buf n + a l memcpy 2drop
-                    n l + n!
+                    l n+!
                     v bit bnot band v!
                 end
             end
         end
         v if
-            n if buf n + '|' u8! n 1 + n! end
-            buf n + v _bits-hex n + n!
+            n if buf n + '|' u8! 1 n+! end
+            buf n + v _bits-hex n+!
         end
         n 0 == if buf '0' u8! 1 n! end
         buf n
@@ -1021,7 +1022,7 @@ word __en-field
                     t "a field is one cell, and a str takes two: make it a ptr field and an int field" tok __en-verr
                 end
                 " i8 u8 i16 u16 i32 u32 i64 u64 f32 f64 " " " kind string-append " " string-append string-contains?
-                if kind ct-kind-info nil? else 0 end if
+                and-if kind ct-kind-info nil? end if
                     t "'" kind string-append "' is a type of a struct's field, not a kind; a variant's field is a cell: write " string-append
                     parts 0 list-get string-append kind "f" string-starts-with? if ":float" else ":int" end string-append tok __en-verr
                 end
@@ -1071,10 +1072,10 @@ word __en-cases
                     end
                     list-new
                     let fs in
-                        i 2 + i!
-                        while i toks list-length < if toks i list-get token-lexeme "case" string-equal? not else 0 end do
+                        2 i+!
+                        while i toks list-length < and-if toks i list-get token-lexeme "case" string-equal? not end do
                             fs t s toks i list-get fs __en-field list-append drop
-                            i 1 + i!
+                            1 i+!
                         end
                         map-new "name" s map-set
                         "full" t token-lexeme "." string-append s string-append map-set

@@ -210,7 +210,7 @@ word _sqt_tree
                 p.data@ n 1 == if 100 + end let h in
                     h 5 + be16@ dup 0 == if drop 65536 end p.data@ + p.table@ p.cells@ 2 * + - h 7 + u8@ + let room in
                         h 1 + be16@ let gap in
-                            while gap do room p.data@ gap + 2 + be16@ + room!  p.data@ gap + be16@ gap! end
+                            while gap do p.data@ gap + 2 + be16@ room+!  p.data@ gap + be16@ gap! end
                         end
                         0 let rows in
                             p.cells@ for i in
@@ -225,32 +225,32 @@ word _sqt_tree
                                                             least total least - u 4 - % + let have in
                                                                 have keyed if u 12 - 64 * 255 / 23 - else u 35 - end > if least have! end
                                                                 q have + be32@ let next in
-                                                                    q have + 4 + q!
+                                                                    have 4 + q+!
                                                                     while have total < do
                                                                         db next _sqt_use not if break end
                                                                         db next _sq_page let o:SqPage in o.data@ be32@ next! db o _sq_page_drop end
-                                                                        have u 4 - + have!
+                                                                        u 4 - have+!
                                                                     end
                                                                     next if n "a row has more pages than it needs" _sqt_wrong end
                                                                 end
                                                             end
                                                         end
-                                                    else q total + q! end
+                                                    else total q+! end
                                                 end
                                             end
                                         end
-                                        room q a - 4 max + room!
+                                        q a - 4 max room+!
                                     end
-                                    inner if rows db a be32@ keyed level 1 + _sqt_tree + rows! end
+                                    inner if db a be32@ keyed level 1 + _sqt_tree rows+! end
                                 end
                             end
                             room p.table@ p.cells@ 2 * + p.data@ - + db.usable@ != if n "its free bytes are not counted right" _sqt_wrong end
-                            inner if rows db p.right@ keyed level 1 + _sqt_tree + rows!
+                            inner if db p.right@ keyed level 1 + _sqt_tree rows+!
                             else
                                 _sqt_leaf @ 0 < if _sqt_leaf level ! elif _sqt_leaf @ level != if n "a leaf is on another level than others" _sqt_wrong end
                                 p.cells@ 0 == level 0 != and if n "is an empty leaf" _sqt_wrong end
                             end
-                            inner not keyed or if rows p.cells@ + rows! end
+                            inner not keyed or if p.cells@ rows+! end
                             rows
                         end
                     end
@@ -269,7 +269,7 @@ word _sqt_order
             defer c.own@ if c.own@ _sq_rows_end end c _sq_rows_end key sq_values_free end
             0 let n in
                 while c sq_next do
-                    n 1 + n!
+                    1 n+!
                     c.keyed@ if
                         c _sq_index_of let k:SqIndex in
                             first not if c k key _sq_key_order 0 <= if k.root@ "the order of its tree is wrong" _sqt_wrong end end
@@ -309,7 +309,7 @@ word db-problems
                             p.data@ 4 + be32@ let n in
                                 n db.usable@ 4 / 2 - > if trunk "lists too many free pages" _sqt_wrong 0 n! end
                                 n for i in db p.data@ i 4 * + 8 + be32@ _sqt_use drop end
-                                count n + 1 + count!
+                                n 1 + count+!
                             end
                             p.data@ be32@ trunk!
                             db p _sq_page_drop

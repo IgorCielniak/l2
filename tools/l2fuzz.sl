@@ -13,6 +13,7 @@ import strbuf.sl
 import fs.sl
 import process.sl
 import errno.sl
+import is.sl
 
 #usage [*] -> [*, addr | len]
 word usage
@@ -94,21 +95,21 @@ word take-args
     1 let i in
         while i argc < do
             i arg i 1 + let a n k in
-                a n "--help" streq a n "-h" streq or if usage puts 0 exit end
+                a n is? ["--help" | "-h"] if usage puts 0 exit end
                 a n "--save" streq if 1 g_save!
                 elif a n "--fast" streq if 1 g_fast!
                 elif a n "--laws" streq if 1 g_laws! "@laws" g_wordn! g_word!
                 elif a n "--all --throws-fail --leaks --allow-system" 2swap has-word? if g_run @ a n strlist_push g_run!
                 elif a n "--time --runs --seed --range --max-text --limit --memory" 2swap has-word? if
-                    g_run @ a n strlist_push i a n next-arg strlist_push g_run! k 1 + k!
-                    a n "--time" streq a n "--runs" streq or if 1 g_timed! end
-                elif a n "--compiler" streq if i a n next-arg g_compilern! g_compiler! k 1 + k!
+                    g_run @ a n strlist_push i a n next-arg strlist_push g_run! 1 k+!
+                    a n is? ["--time" | "--runs"] if 1 g_timed! end
+                elif a n "--compiler" streq if i a n next-arg g_compilern! g_compiler! 1 k+!
                 elif a n "--same" streq if
                     i 2 + argc >= if "--same needs two words: --same OLD NEW" fail end
-                    1 g_same! i 1 + arg "," str_cat 2dup i 2 + arg str_cat 2swap str_free g_wordn! g_word! k 2 + k!
+                    1 g_same! i 1 + arg "," str_cat 2dup i 2 + arg str_cat 2swap str_free g_wordn! g_word! 2 k+!
                 elif a n "-" starts_with? if
                     g_build @ a n strlist_push g_build!
-                    compiler-values a n has-word? if g_build @ i a n next-arg strlist_push g_build! k 1 + k! end
+                    compiler-values a n has-word? if g_build @ i a n next-arg strlist_push g_build! 1 k+! end
                 elif g_file @ 0 == a n is_file? a n ".sl" ends_with? or and if n g_filen! a g_file!
                 elif g_word @ 0 == if n g_wordn! a g_word!
                 else a n " is one word too many: l2 fuzz FILE WORD" str_cat fail end
@@ -197,7 +198,7 @@ end
 # The compiler's messages from the first error on, to stderr.
 word errors-only
     let a n in
-        a n "error" starts_with? if 0 else a n "\nerror" index_of dup 0 >= if 1 + end end let i in
+        a n "error" starts_with? if 0 elif a n "\nerror" index_of dup 0 >= if 1 + end let i in
             i 0 < if a n ewrite_buf else a i + n i - ewrite_buf end
         end
     end

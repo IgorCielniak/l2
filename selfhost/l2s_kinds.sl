@@ -5,6 +5,7 @@
 #
 # A kind is an id into kd-tab (Kind).
 
+import short_circuit.sl
 global kd-tab
 global kd-n
 global kd-cap
@@ -152,7 +153,7 @@ word kd-find-last
                     end
                 end
             end
-            e Kind.size + e!
+            Kind.size e+!
         end
         found
     end
@@ -348,7 +349,7 @@ word compile-kind
                         # (a tuple in a tuple: its own cells)
                         k kd-cells for i in
                             parts cells 8 * + k kd-form 6 == if k kd-parts i 8 * + @ else k end !
-                            cells 1 + cells!
+                            1 cells+!
                         end
                     end
                 again
@@ -475,7 +476,7 @@ word kd-as
     kd-init
     peek-token
     let a n in
-        n 0 == if 1 else a n "end" s= a u8@ '"' == or end if
+        n 0 == or-if a n "end" s= a u8@ '"' == or end if
             "[parser-kind-invalid] 'as' needs a kind after it" tok-fail K-ANY ret
         end
     end
@@ -554,7 +555,7 @@ end
 word kd-item-cells
     let a n in
         0
-        while dup n < if a over + u8@ ':' != else 0 end do 1 + end
+        while dup n < and-if a over + u8@ ':' != end do 1 + end
         let i in
             i n >= if 1 ret end
             a i + 1 + n i - 1 - fx-trim
@@ -567,7 +568,7 @@ word kd-item-cells
         dup 0 < if drop 1 ret end
         kd-cells
         j 0 >= if
-            2 == n j - 5 >= if a j + 1 + 3 "xmm" s= else 0 end and if 2 else 1 end
+            2 == n j - 5 >= and-if a j + 1 + 3 "xmm" s= end and if 2 else 1 end
         end
     end
 end
@@ -659,11 +660,11 @@ word kf-side
         0
         let st in
             n 1 + for i in
-                i n == if 1 else a i + u8@ dup ',' == swap '|' == or end if
+                i n == or-if a i + u8@ dup ',' == swap '|' == or end if
                     a st + i st - fx-trim
                     let xa xn in
                         i 1 + st!
-                        xn 0 > if xn 1 == if xa u8@ '*' == else 0 end not else 0 end if
+                        xn 0 > and-if xn 1 == and-if xa u8@ '*' == end not end if
                             p xa xn e kf-item p!
                         end
                     end
@@ -679,7 +680,7 @@ word kf-item
     let p:SigCell a n e in
         a n fx-bare n! a!
         0
-        while dup n < if a over + u8@ ':' != else 0 end do 1 + end
+        while dup n < and-if a over + u8@ ':' != end do 1 + end
         let i in
             i n < if
                 a i + 1 + n i - 1 - fx-trim
@@ -694,13 +695,13 @@ word kf-item
                         k kd-cells for j in
                             k k kd-form 6 == if j 16 shl bor end p.kind!
                             -1 p.like! 0 p.code! a p.item! n p.item_len!
-                            p SigCell.size + p!
+                            SigCell.size p+!
                         end
                     end
                 end
             else
                 0 p.kind! -1 p.like! 0 p.code! a p.item! n p.item_len!
-                p SigCell.size + p!
+                SigCell.size p+!
             end
         end
         p
@@ -747,7 +748,7 @@ word kf-letter
     dup SigCell.item@ swap SigCell.item_len@
     let a n in
         # (`_2a`: a register's, see ef-letter-reg; `_2:any` is none)
-        n 2 > if a u8@ '_' == a 1 + u8@ '0' - 10 u< and a n ':' index_of_byte 0 < and else 0 end if a n + 1 - a! 1 n! end
+        n 2 > and-if a u8@ '_' == a 1 + u8@ '0' - 10 u< and a n ':' index_of_byte 0 < and end if n 1 - a+! 1 n! end
         n 1 == if a u8@ dup 'a' - 26 u< not if drop 0 end else 0 end
     end
 end
@@ -878,7 +879,7 @@ word kf-tail
     fx-ina @ fx-inn @ 2dup cp-rest
     let e a n from in
         from 0 == from n >= or if 1 ret end
-        a from + a! n from - n!
+        from a+! n from - n!
         a n fx-count
         let k in
             k 0 <= if 1 ret end
@@ -902,7 +903,7 @@ word kf-build
     let e:Entry in
         e.kind@ 7 == if e kf-extern ret end
         e fx-read
-        fx-ok @ if fx-in @ 0 >= fx-out @ 0 >= and else 0 end not if 0 ret end
+        fx-ok @ and-if fx-in @ 0 >= fx-out @ 0 >= and end not if 0 ret end
         kf-ino 0 !
         fx-in @ fx-out @ + sig-size halloc
         let s:Sig in
@@ -938,22 +939,22 @@ word kf-extern
             let nin nout fnptr in
                 # (a variadic function pointer: its address is after the
                 # extra arguments, not checked either)
-                fnptr g.variadic@ 0 != and if nin 1 - nin! end
+                fnptr g.variadic@ 0 != and if -1 nin+! end
                 nin nout + sig-size halloc
                 let s:Sig in
                     nin g.variadic@ if 0x100000000 bor end s.ins! nout s.outs!
-                    while p u8@ '(' != do p 1 + p! end
+                    while p u8@ '(' != do 1 p+! end
                     fnptr if
                         # (RET (*NAME)(...): the first `(` ends the result)
                         nout if s nin kf-cell p kc-type 0 kf-ctype end
                         g.variadic@ not if s nin 1 - kf-cell "ptr" 0 kf-ctype end
-                        p 1 + p!
-                        while p u8@ '(' != do p 1 + p! end
+                        1 p+!
+                        while p u8@ '(' != do 1 p+! end
                     else
                         nout if s nin kf-cell p kc-result 0 kf-ctype end
                     end
                     nin fnptr g.variadic@ 0 == and if 1 - end for i in
-                        p 1 + p!
+                        1 p+!
                         p kc-param-end
                         let q in
                             s i kf-cell p q p - 1 kf-ctype
@@ -981,7 +982,7 @@ word kc-type
     dup dup
     let e p q in
         begin
-            while q 1 - u8@ dup c-space? swap '*' == or do q 1 - q! end
+            while q 1 - u8@ dup c-space? swap '*' == or do -1 q+! end
             q
             while dup 1 - u8@ dup c-word? swap '.' == or do 1 - end
             let w in
@@ -1003,11 +1004,11 @@ word kc-param-end
             q u8@
             let c in
                 c 0 == if break end
-                c '(' == if depth 1 + depth!
-                elif c ')' == if depth 0 == if break end depth 1 - depth!
+                c '(' == if 1 depth+!
+                elif c ')' == if depth 0 == if break end -1 depth+!
                 elif c ',' == depth 0 == and if break end
             end
-            q 1 + q!
+            1 q+!
         again
         q
     end
@@ -1025,11 +1026,11 @@ word kf-ctype
             while i n < do
                 a i + u8@
                 let c in
-                    c '*' == c '[' == or c '(' == or if stars 1 + stars! end
-                    c c-word? not if i 1 + i! continue end
+                    c '*' == c '[' == or c '(' == or if 1 stars+! end
+                    c c-word? not if 1 i+! continue end
                 end
                 i
-                while dup n < if a over + u8@ dup c-word? swap '.' == or else 0 end do 1 + end
+                while dup n < and-if a over + u8@ dup c-word? swap '.' == or end do 1 + end
                 let j in
                     a i + j i - kc-qualifier? not if w w2! wn wn2! a i + w! j i - wn! end
                     j i!
@@ -1069,7 +1070,7 @@ word kc-int-type?
             ["i8"] => 1 ["i16"] => 1 ["i32"] => 1 ["i64"] => 1 ["u16"] => 1 ["u32"] => 1 ["u64"] => 1
             ["isize"] => 1 ["usize"] => 1
             ["intptr_t"] => 0 ["uintptr_t"] => 0
-            [_] => n 2 > if a n + 2 - 2 "_t" s= else 0 end
+            [_] => n 2 > and-if a n + 2 - 2 "_t" s= end
         end
     end
 end
@@ -1197,7 +1198,7 @@ word ks-const
         e.name@ e.name_len@ ks-find 0 == if ret end
         e kf-build
         let s:Sig in
-            s if s.outs@ 1 == s.ins@ 0 == and else 0 end if e s 0 kf-cell SigCell.kind@ kc-id kc-set end
+            s and-if s.outs@ 1 == s.ins@ 0 == and end if e s 0 kf-cell SigCell.kind@ kc-id kc-set end
             s sig-free
         end
     end
@@ -1252,7 +1253,7 @@ word kf-tb-cells
                         i w + n >= if " | " else ", " end tb-append
                         c kf-short tb-append
                         c.kind@ kc-id if ':' tb-byte c.kind@ kc-id kd-name tb-append end
-                        i w + i!
+                        w i+!
                     end
                 end
             end
@@ -1267,7 +1268,7 @@ word kf-short
     dup SigCell.item@ swap SigCell.item_len@
     let a n in
         n
-        while dup 0 > if a over + 1 - u8@ c-word? else 0 end do 1 - end
+        while dup 0 > and-if a over + 1 - u8@ c-word? end do 1 - end
         let at in
             0 at for i in a i + u8@ c-word? or end
             at n < and if a at + n at - else "x" end
@@ -1414,7 +1415,7 @@ word ce-const
         e.name@ e.name_len@
         let a n in
             n
-            while dup 0 > if a over + 1 - u8@ '.' != else 0 end do 1 - end
+            while dup 0 > and-if a over + 1 - u8@ '.' != end do 1 - end
             let d in cemitted ncemitted a d + n d - map-get end
             dup if NameTo.to@ dup if e swap kc-set else drop end else drop end
         end
@@ -1428,7 +1429,7 @@ end
 # pointer to it).
 word kd-type-kind
     let a n star in
-        while n 0 > if a n + 1 - u8@ '*' == else 0 end do n 1 - n! star 1 + star! end
+        while n 0 > and-if a n + 1 - u8@ '*' == end do -1 n+! 1 star+! end
         star 1 > if K-PTR ret end
         n 0 == if K-ANY ret end
         a n kd-find-last-exact
@@ -1468,7 +1469,7 @@ word kf-field-sig
         [_] => 2 1
     end
     sw-op @ dup SW-GET == over SW-SET == or over SW-ELEM-GET == or swap SW-ELEM-SET == or
-    if sw-f @ FieldRec.access@ 9 == else 0 end
+    and-if sw-f @ FieldRec.access@ 9 == end
     let s:Sig nin nout two in
         two if nin sw-op @ dup SW-SET == swap SW-ELEM-SET == or if 1 + end nin! end
         nin s.ins! nout two if nout + end s.outs!
@@ -1928,9 +1929,9 @@ word kw-forget
     let from d nd in
         from kw-nin @ neg max from!
         from d min d min from!
-        while from d < do from kw@ kw-widen from 0 kw! from 1 + from! end
+        while from d < do from kw@ kw-widen from 0 kw! 1 from+! end
         nd 64 min nd!
-        while from nd < do from 0 kw! from 1 + from! end
+        while from nd < do from 0 kw! 1 from+! end
     end
 end
 
@@ -2124,7 +2125,7 @@ end
 word kw-value-kind
     let o:LogOp v in
         o LogOp.size - o!
-        v 0 == if o lg-buf >= if o.kind@ 3 == else 0 end else 0 end if o.a@ o.n@ gv-global? if K-PTR ret end end
+        v 0 == and-if o lg-buf >= and-if o.kind@ 3 == end end if o.a@ o.n@ gv-global? if K-PTR ret end end
         v
     end
 end
@@ -2373,7 +2374,7 @@ end
 # address: `&p` where `p` is meant.
 word kw-holds?
     let c id in
-        c KC-CELL band if id kd-form 5 == else 0 end if c kw-slot FrameCell.kind@ dup -1 != swap kc-id id == and else 0 end
+        c KC-CELL band and-if id kd-form 5 == end and-if c kw-slot FrameCell.kind@ dup -1 != swap kc-id id == and end
     end
 end
 
@@ -2400,16 +2401,16 @@ word kw-args
                 let c:SigCell in
                     c.kind@ kc-id dup if kd-cells else drop 1 end
                     let w in
-                        kx-on @ if c.kind@ 0 == if 1 else i kx-guess? end else 0 end if i at i + kw@ kx-given end
+                        kx-on @ and-if c.kind@ 0 == or-if i kx-guess? end end if i at i + kw@ kx-given end
                         kx-on @ c.kind@ kc-id 0 != and if
                             w 1 == if at i + kw@ c.kind@ kc-id i kx-guess? if 1 else 3 end kx-used else at i + kw@ at i 1 + + kw@ c.kind@ kc-id kx-text end
                         end
                         w 1 == if
                             at i + kw@
                             let v in
-                                c.like@ 0 >= if at c.like@ + kw@ v kw-same? not else 0 end if o 26 c at c.like@ + kw@ v kw-warn
+                                c.like@ 0 >= and-if at c.like@ + kw@ v kw-same? not end if o 26 c at c.like@ + kw@ v kw-warn
                                 elif v c kw-arg-fits? not if
-                                    i 0 == n 2 == and if o at 1 + kw@ kw-value-kind kc-address? kw-callee-memory 2 == and else 0 end if
+                                    i 0 == n 2 == and and-if o at 1 + kw@ kw-value-kind kc-address? kw-callee-memory 2 == and end if
                                         o v at 1 + kw@ kw-store-at
                                         # (the second is told too)
                                         n i!
@@ -2427,7 +2428,7 @@ word kw-args
                         else
                             at i + c.kind@ kc-id kw-tuple-fits? not if o 1 c at i + kw@ at i 1 + + kw@ kw-warn end
                         end
-                        i w + i!
+                        w i+!
                     end
                 end
             end
@@ -2452,7 +2453,7 @@ word kw-tuple-fits?
         at kw@ kc-id
         let u in
             u kd-form 6 == if u t kd-under? if at u kw-tuple-of? if 1 ret end end end
-            u 0 != u t != and if u kd-form 6 == u kd-cells t kd-cells == and at kw@ KC-LIT band 0 == and else 0 end if
+            u 0 != u t != and and-if u kd-form 6 == u kd-cells t kd-cells == and at kw@ KC-LIT band 0 == and end if
                 1 u kd-cells for i in at i + kw@ 0xffffff band u i 16 shl bor == and end
                 if 0 ret end
             end
@@ -2475,7 +2476,7 @@ word kw-unknown
     let e d nd in
         e if e fx-rec else 0 end
         let r:FxRec in
-            r if r.known@ r.needs@ 0 >= and else 0 end if d r.needs@ - else kw-nin @ neg end
+            r and-if r.known@ r.needs@ 0 >= and end if d r.needs@ - else kw-nin @ neg end
             nd min d nd kw-forget
         end
     end
@@ -2562,9 +2563,9 @@ end
 word kw-number
     0
     let a n v in
-        while n 0 > if a u8@ is_digit? else 0 end do
+        while n 0 > and-if a u8@ is_digit? end do
             v 10 * a u8@ '0' - + v!
-            a 1 + a! n 1 - n!
+            1 a+! -1 n+!
         end
         a n v
     end
@@ -2578,7 +2579,7 @@ word kw-outlives
         d kw-cells for i in
             d 1 - i - kw@
             let c in
-                c KC-CELL band if c 32 shr 0xffff band kw-fr @ == else 0 end if
+                c KC-CELL band and-if c 32 shr 0xffff band kw-fr @ == end if
                     o 25 0 0 0 kw-warn
                     d 1 - i - K-PTR kw!
                 end
@@ -2606,7 +2607,7 @@ word kw-capture
             from kw@
             let w in
                 o s d nd kw-call
-                w kc-captured more + more!
+                w kc-captured more+!
                 w KC-WORD band 0 != more 63 <= and if
                     to dup kw@ kc-id KC-WORD bor w kc-word entry-no 32 shl bor w 62 shr 62 shl bor more 56 shl bor kw!
                 end
@@ -2625,12 +2626,12 @@ word kw-named
             let c in
                 c '`' == if d 0 kw! 1 ret end
                 c '_' == if
-                    n 5 > if a 5 "__wl_" s= else 0 end if d a n kw-cell kw! 1 ret end
+                    n 5 > and-if a 5 "__wl_" s= end if d a n kw-cell kw! 1 ret end
                     a n "__with_leave" s= if
                         kw-fr @ if o d kw-outlives kw-fr dup @ kw-frame KindFrame.outer@ ! end
                         1 ret
                     end
-                    n 13 > if a 13 "__with_enter_" s= else 0 end if
+                    n 13 > and-if a 13 "__with_enter_" s= end if
                         a 13 + n 13 - kw-number nip nip kw-enter 1 ret
                     end
                 end
@@ -2750,7 +2751,7 @@ word kw-returns
                             dup if dup kd-cells else 1 end
                             let k w in
                                 k 0 == if
-                                    c.like@ 0 >= if kw-e @ lw-rec Def.effect@ if c kf-letter else 0 end else 0 end if
+                                    c.like@ 0 >= and-if kw-e @ lw-rec Def.effect@ and-if c kf-letter end end if
                                         d nout - i + kw@
                                         let v in v kc-id if o 27 c v 0 kw-warn end end
                                     end
@@ -2759,7 +2760,7 @@ word kw-returns
                                 elif d nout - i + k kw-tuple-fits? not if
                                     o 11 c d nout - i + kw@ d nout - i 1 + + kw@ kw-warn
                                 end
-                                i w + i!
+                                w i+!
                             end
                         end
                     end
@@ -2806,12 +2807,12 @@ end
 # (its line's end, its `#`).
 word kq-gap
     let a n i in
-        while i n < if a i + u8@ c-space? else 0 end do
+        while i n < and-if a i + u8@ c-space? end do
             a i + u8@ '\n' == if
-                i 1 + i!
-                while i n < if a i + u8@ dup ' ' == swap '\t' == or else 0 end do i 1 + i! end
-                i n < if a i + u8@ '#' == else 0 end if i 1 + i! end
-            else i 1 + i! end
+                1 i+!
+                while i n < and-if a i + u8@ dup ' ' == swap '\t' == or end do 1 i+! end
+                i n < and-if a i + u8@ '#' == end if 1 i+! end
+            else 1 i+! end
         end
         i
     end
@@ -2830,7 +2831,7 @@ word kq-find
                         a n i nn + kq-gap let k in k n < if a k + u8@ '[' == if k ret end end end
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         -1
@@ -2844,7 +2845,7 @@ word kq-dots-end?
     let a n in
         a n "..." index_of 3 +
         let i in
-            while i n < if a i + u8@ ' ' == else 0 end do i 1 + i! end
+            while i n < and-if a i + u8@ ' ' == end do 1 i+! end
             i n < if a i + u8@ dup ',' == swap '|' == or else 1 end
         end
     end
@@ -2854,7 +2855,7 @@ end
 # A side's text (between its brackets): the items after a `...` when it has one.
 word kq-side
     let a n in
-        n 0 > if a u8@ '*' == else 0 end not if a n 0 0 ret end
+        n 0 > and-if a u8@ '*' == end not if a n 0 0 ret end
         a n cp-rest dup if
             let from in a from + n from - 1 a n kq-dots-end? end
         else drop a n 0 1 end
@@ -2874,11 +2875,11 @@ word kq-read
                 a i + u8@ c-space? if
                     a n i kq-gap i! ' ' tb-byte
                 else
-                    a i + u8@ dup tb-byte i 1 + i!
-                    ']' == if ends 1 + ends! ends 2 == if break end end
+                    a i + u8@ dup tb-byte 1 i+!
+                    ']' == if 1 ends+! ends 2 == if break end end
                 end
             again
-            a n i kq-gap let k in k 1 + n < if a k + 2 "||" s= else 0 end end
+            a n i kq-gap let k in k 1 + n < and-if a k + 2 "||" s= end end
             s tb-take str-text
             let alts t tn in
                 t q.text! tn q.text_len! a q.at!
@@ -2889,9 +2890,9 @@ word kq-read
                         ar 0 < if 0 ret end
                         k 1 + ar + 2 +
                         let j in
-                            while j tn < if t j + u8@ ' ' == else 0 end do j 1 + j! end
+                            while j tn < and-if t j + u8@ ' ' == end do 1 j+! end
                             t k 1 + + ar fx-trim nip 0 != if 0 ret end
-                            j tn < if t j + u8@ '[' == else 0 end not if 0 ret end
+                            j tn < and-if t j + u8@ '[' == end not if 0 ret end
                             t 1 + k 1 - fx-trim kq-side
                             t j 1 + + tn j - 2 - fx-trim kq-side
                             let ia ik io iok oa ok oo ook in
@@ -2928,16 +2929,16 @@ word kq-field-comment
         f.name@ addr-place
         let file:File at in
             file 0 == if 0 0 ret end
-            while at u8@ dup 0 != swap dup '\n' != swap '#' != and and do at 1 + at! end
+            while at u8@ dup 0 != swap dup '\n' != swap '#' != and and do 1 at+! end
             at u8@ '#' != if 0 0 ret end
             at 1 + dup
             let from e in
                 begin
-                    while e u8@ dup 0 != swap '\n' != and do e 1 + e! end
+                    while e u8@ dup 0 != swap '\n' != and do 1 e+! end
                     e u8@ 0 == if break end
                     e 1 +
                     let k in
-                        while k u8@ dup ' ' == swap '\t' == or do k 1 + k! end
+                        while k u8@ dup ' ' == swap '\t' == or do 1 k+! end
                         k u8@ '#' != if break end
                         k e!
                     end
@@ -2952,7 +2953,7 @@ end
 # The effect a field's type gives the code in it, in the form comments have (0 0: none).
 word kq-field-code
     let f:FieldRec in
-        f.type_len@ 5 > if f.type@ u8@ '(' == f.type@ 4 "ptr(" s= or else 0 end not if 0 0 ret end
+        f.type_len@ 5 > and-if f.type@ u8@ '(' == f.type@ 4 "ptr(" s= or end not if 0 0 ret end
         ct-tb-n @
         let s in
             "[* | code:" tb-append f.type@ f.type_len@ tb-append "] -> [*]" tb-append
@@ -2978,8 +2979,8 @@ word kq-make
                 n 0 == if
                     f kq-field-comment n! a!
                     a n 0 kq-gap let k in
-                        k n < if a k + u8@ '[' == else 0 end not if 1 ret end
-                        a k + a! n k - n!
+                        k n < and-if a k + u8@ '[' == end not if 1 ret end
+                        k a+! n k - n!
                     end
                 end
             elif e ef-coded? if
@@ -2994,7 +2995,7 @@ word kq-make
                 a n c kf-name kq-find
                 let k in
                     k 0 < if 1 ret end
-                    a k + a! n k - n!
+                    k a+! n k - n!
                 end
             end
             CodeEffect.size halloc
@@ -3008,7 +3009,7 @@ word kq-make
                         e ef-coded? if
                             e c.item@ ef-code-of dup if let g:GivenCode in g.src@ q.text! g.src_len@ q.text_len! end else drop end
                         else
-                            f if f as FieldRec kq-field-code nip else 0 end if
+                            f and-if f as FieldRec kq-field-code nip end if
                                 f as FieldRec let r:FieldRec in r.type@ q.text! r.type_len@ q.text_len! end
                             end
                         end
@@ -3112,7 +3113,7 @@ end
 #kw-named? [*, op:LogOp, addr | n] -> [* | flag]
 # Whether the op is that word.
 word kw-named?
-    let o:LogOp a n in o.kind@ 3 == if o.a@ o.n@ a n s= else 0 end end
+    let o:LogOp a n in o.kind@ 3 == and-if o.a@ o.n@ a n s= end end
 end
 
 #kw-tested [*, op:LogOp | pc] -> [*, way | back]
@@ -3124,7 +3125,7 @@ word kw-tested
     let o pc in
         pc 1 < if 0 0 ret end
         o 48 - "not" kw-named? if 1 2 ret end
-        pc 2 > if o 96 - @ 1 == o 88 - @ 0 == and else 0 end if
+        pc 2 > and-if o 96 - @ 1 == o 88 - @ 0 == and end if
             o 48 - "==" kw-named? if 1
             elif o 48 - "!=" kw-named? if -1
             elif o 48 - "<" kw-named? o 48 - "<=" kw-named? or if 2
@@ -3173,8 +3174,8 @@ word kw-tested-local
         way 0 == pc back <= or kw-limn @ 15 > or if ret end
         o back LogOp.size * - o!
         o "@" kw-named? not if ret end
-        o 48 - o!
-        o.kind@ 3 == if o.n@ 5 > if o.a@ 5 "__wl_" s= else 0 end else 0 end not if ret end
+        -48 o+!
+        o.kind@ 3 == and-if o.n@ 5 > and-if o.a@ 5 "__wl_" s= end end not if ret end
         o.a@ o.n@ kw-cell
         dup KC-CELL band 0 == if drop ret end
         kw-slot
@@ -3259,7 +3260,7 @@ end
 word kw-op
     let o:LogOp pc d nd in
         kw-pc pc !
-        while kw-limn @ if kw-lims kw-limn @ 1 - Narrowed.[] 16 + @ pc <= else 0 end do kw-limn kw-limn @ 1 - ! end
+        while kw-limn @ and-if kw-lims kw-limn @ 1 - Narrowed.[] 16 + @ pc <= end do kw-limn kw-limn @ 1 - ! end
         o.kind@
         match
             [3] => o pc d nd kw-named
@@ -3273,9 +3274,9 @@ word kw-op
                 1
             [4] =>
                 o d 1 - kw@ kw-truth
-                pc if o 48 - @ 1 == else 0 end
+                pc and-if o 48 - @ 1 == end
                 if
-                    o 40 - @ if 1 else pc pc kw-target kw-jump 0 end
+                    o 40 - @ or-if pc pc kw-target kw-jump 0 end
                 else
                     o pc kw-tested
                     let way back in
@@ -3302,7 +3303,7 @@ word kw-op
             [9] => o.a@ 1 != if o d kw-returns end 0
             [14] => nd 1 - K-PTR kw! 1
             [10] =>
-                o fx-match-empty? if 1 else
+                o fx-match-empty? or-if
                     kw-ops @ kw-n @ pc 1 +
                     let ops n p in
                         begin
@@ -3402,7 +3403,7 @@ word kw-beside
                         [3] =>
                             drop
                             # (`q( )`: `&W W_qb _quot_static`)
-                            i 2 >= if o.a@ o.n@ "_quot_static" s= else 0 end if
+                            i 2 >= and-if o.a@ o.n@ "_quot_static" s= end if
                                 o 2 LogOp.size * -
                                 let w:LogOp in
                                     w.kind@ 12 == if w.a@ w.n@ fx-entry else 0 end
@@ -3465,7 +3466,7 @@ word kw-ops-round
             kw-ops @ pc LogOp.[]
             let o:LogOp in
                 cp-from 0 !
-                while nt kd-ntn @ < if kd-nt @ nt KindNote.[] KindNote.pos@ o lg-buf - <= else 0 end do
+                while nt kd-ntn @ < and-if kd-nt @ nt KindNote.[] KindNote.pos@ o lg-buf - <= end do
                     kd-nt @ nt KindNote.[]
                     # (one at its end is before the next one's first op too)
                     let t:KindNote in
@@ -3475,15 +3476,15 @@ word kw-ops-round
                             t o pc kw-depth-at kw-note
                         end
                     end
-                    nt 1 + nt!
+                    1 nt+!
                 end
                 cp-any @ live and if pc pc kw-depth-at 0 cp-check end
-                pc kw-n @ == if 1 else pc kw-seen @ + u8@ end if
+                pc kw-n @ == or-if pc kw-seen @ + u8@ end if
                     pc kw-depth-at
                     let d in
                         kw-fwd @ pc 8 * + @
                         let r in
-                            r if r @ kw-round @ == else 0 end if
+                            r and-if r @ kw-round @ == end if
                                 live if r d kw-meet drop end
                                 r d kw-load
                                 1 live!
@@ -3544,7 +3545,7 @@ word kq-settle
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -3560,7 +3561,7 @@ word kq-does
             # (what its comment says it takes, else the cells it reads and drops)
             v kc-quote? if 0 else v kc-word kf-of end
             let s:Sig in
-                s 100 >= if s.ins@ SIG-TAIL band 0 == s.ins@ 0xffffffff band net + s.outs@ == and else 0 end if
+                s 100 >= and-if s.ins@ SIG-TAIL band 0 == s.ins@ 0xffffffff band net + s.outs@ == and end if
                     s.ins@ 0xffffffff band
                 else needs v kc-word fx-rec FxRec.drops@ max end
             end
@@ -3636,7 +3637,7 @@ end
 word file-base
     let a n in
         n
-        while dup 0 > if a over + 1 - u8@ '/' != else 0 end do 1 - end
+        while dup 0 > and-if a over + 1 - u8@ '/' != end do 1 - end
         let k in a k + n k - end
     end
 end
@@ -3738,13 +3739,13 @@ word kw-tb-item
         c.item@ c.item_len@
         let a n in
             # (an item without a name: its type; `_1` is what l2s_effect.sl calls one)
-            n 1 > if a u8@ '_' == a 1 + u8@ '0' - 10 u< and else 0 end if
+            n 1 > and-if a u8@ '_' == a 1 + u8@ '0' - 10 u< and end if
                 a n ':' index_of_byte dup 0 < if
                     drop c.kind@ kc-id dup if kd-name tb-append ret end drop 0
                 end
-                dup a + a! n swap - n!
+                dup a+! n swap - n!
             end
-            n if a u8@ ':' == if a 1 + a! n 1 - n! end end
+            n if a u8@ ':' == if 1 a+! -1 n+! end end
             a n tb-append
             c.kind@ kc-id 0 != c.like@ -2 != and if c kf-name nip c.item_len@ == if ':' tb-byte c.kind@ kc-id kd-name tb-append end end
         end
@@ -3759,9 +3760,9 @@ word kw-tb-op '\'' tb-byte dup LogOp.a@ swap LogOp.n@ tb-append '\'' tb-byte end
 # "(int ptr)", or "a Span" for the two cells of one.
 word kw-tb-pair
     let a b in
-        a kc-id b kc-id == if a kc-id kd-form 6 == else 0 end if
+        a kc-id b kc-id == and-if a kc-id kd-form 6 == end and-if
             a 0xffffff band a kc-id == b 0xffffff band a kc-id 0x10000 bor == and
-        else 0 end if
+        end if
             "a " tb-append a kc-id kd-name tb-append
         else
             '(' tb-byte a kc-part-id kd-name tb-append ' ' tb-byte b kc-part-id kd-name tb-append ')' tb-byte
@@ -3792,7 +3793,7 @@ end
 word kd-quot?
     let a n in
         n 4 < if 0 ret end
-        a n + 4 - 4 "Quot" s= n 4 == if 1 else a n + 5 - u8@ '.' == end and
+        a n + 4 - 4 "Quot" s= n 4 == or-if a n + 5 - u8@ '.' == end and
     end
 end
 
@@ -3839,15 +3840,15 @@ end
 # number, a local, a global. Then the op before it (0: it is not).
 word kw-word-before
     let line end_ o:LogOp in
-        while end_ 0 > if line end_ + 1 - u8@ c-space? else 0 end do end_ 1 - end_! end
+        while end_ 0 > and-if line end_ + 1 - u8@ c-space? end do -1 end_+! end
         end_
         let from in
-            while from 0 > if line from + 1 - u8@ c-space? not else 0 end do from 1 - from! end
+            while from 0 > and-if line from + 1 - u8@ c-space? not end do -1 from+! end
             o lg-buf <= from end_ == or if 0 0 0 ret end
-            o.kind@ 3 == if o.a@ o.n@ "@" s= else 0 end if o LogOp.size - o! end
+            o.kind@ 3 == and-if o.a@ o.n@ "@" s= end if o LogOp.size - o! end
             o.col@ from 1 + != if 0 0 0 ret end
             o.kind@ 3 == if
-                o.n@ 5 > if o.a@ 5 "__wl_" s= else 0 end
+                o.n@ 5 > and-if o.a@ 5 "__wl_" s= end
                 line from + end_ from - gv-global? or
             else o.kind@ 1 == end not if 0 0 0 ret end
             from end_ from - o LogOp.size -
@@ -3880,7 +3881,7 @@ word kw-tb-swapped
         o kw-swapped let line v vn a an ok in
             ok not if ret end
             ": write `" tb-append line v + vn tb-append ' ' tb-byte line a + an tb-append ' ' tb-byte o.a@ o.n@ tb-append '`' tb-byte
-            o.n@ 1 == if line v + vn gv-global? else 0 end if
+            o.n@ 1 == and-if line v + vn gv-global? end if
                 " or `" tb-append line a + an tb-append ' ' tb-byte line v + vn tb-append "!`" tb-append
             end
         end
@@ -4015,10 +4016,10 @@ word kw-op-length
         xi-used @ not if o.n@ ret end
         o.file@ file-abs-path str-text o.line@ source-line not if 2drop o.n@ ret end
         o.n@ let a n k in
-            o.col@ 1 - dup a + a! n swap - n!
+            o.col@ 1 - dup a+! n swap - n!
             n k < not if a k o.a@ k s= if k ret end end
             0 k!
-            while k n < if a k + u8@ c-space? not else 0 end do k 1 + k! end
+            while k n < and-if a k + u8@ c-space? not end do 1 k+! end
             k 0 == if o.n@ else k end
         end
     end
@@ -4082,7 +4083,7 @@ word kw-checkpoint? 16 + @ dup 12 >= swap 15 <= and end
 #kw-effect? [* | warning:KindWarning] -> [* | flag]
 # About the effect written above the word.
 word kw-effect?
-    let w:KindWarning in w.what@ match [0 | 11 | 27] => 1 [_] => 0 end if w.entry@ lw-rec Def.effect@ 0 != else 0 end end
+    let w:KindWarning in w.what@ match [0 | 11 | 27] => 1 [_] => 0 end and-if w.entry@ lw-rec Def.effect@ 0 != end end
 end
 
 #kw-wrong? [* | warning:KindWarning] -> [* | flag]
@@ -4090,7 +4091,7 @@ end
 word kw-wrong?
     let w:KindWarning in
         # (in the standard library a warning, as ef-tell's)
-        w kw-effect? if w.entry@ lw-rec Def.file@ own-file? else 0 end
+        w kw-effect? and-if w.entry@ lw-rec Def.file@ own-file? end
     end
 end
 
@@ -4174,7 +4175,7 @@ word cp-note
         at file @ File.start@ < at file @ File.end@ >= or if ret end
         cp-n @ let i in
             while i 0 > do
-                i 1 - i!
+                -1 i+!
                 i cp-at Checkpoint.file@ file @ == if i cp-at Checkpoint.at@ at >= if ret end break end
             end
         end
@@ -4226,7 +4227,7 @@ word cp-begin
                                     o.line@ l > o.line@ l == o.col@ c > and or if break end
                                 end
                             end
-                            pc 1 + pc!
+                            1 pc+!
                         end
                         pc 1 + r.op!
                     end
@@ -4241,7 +4242,7 @@ end
 # comment's inputs, or those it reads.
 word cp-inputs
     kw-e @ fx-read
-    fx-ok @ if fx-in @ 0 >= else 0 end if fx-in @ else kw-nin @ end
+    fx-ok @ and-if fx-in @ 0 >= end if fx-in @ else kw-nin @ end
 end
 
 #cp-text [* | rec:Checkpoint] -> [*, addr | n]
@@ -4250,9 +4251,9 @@ end
 word cp-text
     @ 2 +
     let a in
-        while a u8@ dup ' ' == swap '\t' == or do a 1 + a! end
+        while a u8@ dup ' ' == swap '\t' == or do 1 a+! end
         a u8@ '[' != if 0 -1 ret end
-        a 1 + a!
+        1 a+!
         a
         let p in
             begin
@@ -4261,7 +4262,7 @@ word cp-text
                     [']'] => a p a - ret
                     [0] => 0 -2 ret
                     ['\n'] => 0 -2 ret
-                    [_] => p 1 + p!
+                    [_] => 1 p+!
                 end
             again
         end
@@ -4288,7 +4289,7 @@ word cp-check
             i cp-at
             let r:Checkpoint in
                 r.own@ kw-e @ == r.op@ pc 1 + == and
-                if r cp-from @ cp-before? not to 0 == r to cp-before? or and else 0 end if
+                and-if r cp-from @ cp-before? not to 0 == r to cp-before? or and end if
                     1 r.seen!
                     r cp-text
                     let a n in
@@ -4312,11 +4313,11 @@ word cp-rest
         let i in
             while i 3 + n <= do
                 a i + 3 "..." s= if
-                    i 3 + i!
-                    while i n < if a i + u8@ dup ',' == swap '|' == or not else 0 end do i 1 + i! end
+                    3 i+!
+                    while i n < and-if a i + u8@ dup ',' == swap '|' == or not end do 1 i+! end
                     i 1 + n min ret
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         0
@@ -4330,7 +4331,7 @@ word cp-compare
     let r a n d in
         a n cp-rest cp-inputs d + 0 max
         let from have in
-            a from + a! n from - n!
+            from a+! n from - n!
             a n fx-count
             let want in
                 from if have want < else have want != end if
@@ -4371,7 +4372,7 @@ word cp-stack
                 i 1 + have == if " | " else ", " end tb-append
                 d have - i + kw@ kc-part-id
                 let k in k if k kd-name tb-append else '?' tb-byte end end
-                i 1 + i!
+                1 i+!
             end
         end
         ']' tb-byte
@@ -4698,7 +4699,7 @@ word ft-meet
                         ft-pndn ft-pndn @ 1 - !
                         i ft-pndn @ < if r ft-pnd @ ft-pndn @ FloatWay.[] FloatWay.size memmove end
                     else
-                        i 1 + i!
+                        1 i+!
                     end
                 end
             end
@@ -4712,7 +4713,7 @@ word ft-same-label?
     let o:LogOp w:LogOp in
         o.n@ w.n@ != if 0 ret end
         o.a@ w.a@ == if 1 ret end
-        o.n@ if o.a@ w.a@ o.n@ memeq else 0 end
+        o.n@ and-if o.a@ w.a@ o.n@ memeq end
     end
 end
 
@@ -4793,18 +4794,18 @@ word ft-word
     let o:LogOp in
         o.a@ o.n@
         let a n in
-            n 5 > if a 5 "__wl_" s= else 0 end if a n ft-cell ft-push ret end
+            n 5 > and-if a 5 "__wl_" s= end if a n ft-cell ft-push ret end
             n 1 == if
                 a u8@ '@' == if
                     ft-pop
-                    let c in c FT-CELL band if c ft-slot @ dup 0 > swap 1 band and else 0 end ft-push end
+                    let c in c FT-CELL band and-if c ft-slot @ dup 0 > swap 1 band and end ft-push end
                     ret
                 end
                 a u8@ '!' == if ft-store ret end
             end
             a u8@ '_' == if
                 a n "__with_leave" s= if ft-fr @ if ft-fr dup @ ft-frame FloatFrame.outer@ ! end ret end
-                n 13 > if a 13 "__with_enter_" s= else 0 end if
+                n 13 > and-if a 13 "__with_enter_" s= end if
                     a 13 + n 13 - kw-number nip nip ft-enter ret
                 end
             end
@@ -4929,7 +4930,7 @@ word ft-last
     ft-pndn @
     let k i in
         while i 0 > do
-            i 1 - i!
+            -1 i+!
             ft-pnd @ i FloatWay.[] FloatWay.op@ LogOp.kind@ k == if i ret end
         end
         -1
@@ -4942,7 +4943,7 @@ end
 # match's own, or the jump at a clause's end.
 word ft-clause
     let o:LogOp in
-        o LogOp.size - LogOp.kind@ dup 10 == swap 5 == if o LogOp.size 2 * - LogOp.kind@ 11 == else 0 end or not if 0 ret end
+        o LogOp.size - LogOp.kind@ dup 10 == swap 5 == and-if o LogOp.size 2 * - LogOp.kind@ 11 == end or not if 0 ret end
         10 ft-last
         let i in
             i 0 < if 0 ret end
@@ -4950,7 +4951,7 @@ word ft-clause
             let r:FloatWay in
                 r.op@ LogOp.a@ @ r.op@ LogOp.n@
                 let cells nodef in
-                    o LogOp.size - LogOp.kind@ 5 == if o LogOp.size - LogOp.a@ o.a@ == else 0 end
+                    o LogOp.size - LogOp.kind@ 5 == and-if o LogOp.size - LogOp.a@ o.a@ == end
                     let ends in
                         ends if
                             # (no clause may match without a default)
@@ -4979,7 +4980,7 @@ word ft-follow
     lg-n @
     let last in
         begin
-            while ft-nt @ kd-ntn @ < if kd-nt @ ft-nt @ KindNote.[] KindNote.pos@ ft-pos @ <= else 0 end do
+            while ft-nt @ kd-ntn @ < and-if kd-nt @ ft-nt @ KindNote.[] KindNote.pos@ ft-pos @ <= end do
                 ft-live @ if kd-nt @ ft-nt @ KindNote.[] ft-note end
                 ft-nt ft-nt @ 1 + !
             end
@@ -5020,7 +5021,7 @@ word ft-key
         ft-expn @
         let i in
             while i 0 > do
-                i 1 - i!
+                -1 i+!
                 ft-exp @ i Expansion.[]
                 let r:Expansion in
                     r.start@ a <= r.end@ a > and if
@@ -5044,7 +5045,7 @@ word ft-find
         begin
             h ft-setc @ 1 - band h!
             ft-set @ h 8 * + dup @ dup 0 == swap k == or if ret end drop
-            h 1 + h!
+            1 h+!
         again
     end
 end

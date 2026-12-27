@@ -9,6 +9,7 @@
 # changed as one step of the undo.
 
 import stdlib.sl
+import is.sl
 
 global g_lx                     # the plan while the question is asked (0: none)
 global g_lx_buf                 # the buffer it is for, and the change its text was at
@@ -107,14 +108,14 @@ end
 # all.
 word lx-key
     let k in
-        k 121 == k 110 == or if
+        k is? [121 | 110] if
             g_lx @ 0 g_lx!
             g_lx_buf @ cbuf != g_lx_chg @ g_changes @ != or if
                 lx_free "extract: the text has changed" say-err ret
             end
             k 121 == lx-apply ret
         end
-        k 113 == k TUI_KEY_ESC == or k 3 == or if lx-forget "nothing changed" say end
+        k is? [113 | TUI_KEY_ESC | 3] if lx-forget "nothing changed" say end
     end
 end
 

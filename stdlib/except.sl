@@ -62,6 +62,7 @@
 import stdlib.sl
 import errno.sl
 import hma.sl
+import is.sl
 
 # The innermost try's record (0: none) is the thread block's cell 16,
 # which async.sl keeps per task, as cell 24: the chain of the scopes with
@@ -131,10 +132,10 @@ word __rec_pages_free
     __exc_mem 0
     let mem open in
         mem __EXC_PAGES + @
-        while dup do open __EXC_PAGE_RECORDS + open! 8 + @ end
+        while dup do __EXC_PAGE_RECORDS open+! 8 + @ end
         drop
         mem @
-        while dup do dup __rec_paged? if open 1 - open! end 64 + @ end
+        while dup do dup __rec_paged? if -1 open+! end 64 + @ end
         drop
         open if ret end
         # (off the free list, then unmapped)
@@ -513,7 +514,7 @@ word __exc_thrower
             at cell_ __exc_caller cell_! at!
             let a n in
                 n 0 == if break end
-                a n "throw" streq a n "throw_msg" streq or a n "rethrow" streq or not if a n ret end
+                a n is? ["throw" | "throw_msg" | "rethrow"] not if a n ret end
             end
         end
         ""

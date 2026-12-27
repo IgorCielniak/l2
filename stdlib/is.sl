@@ -15,6 +15,7 @@
 # are one test of a bit.  So it costs no more than `c A == c B == or`
 # written out, and less with ranges.  With strings it is a match.
 import stdlib.sl
+import short_circuit.sl
 
 #_is_from [*, x:int | lo:int] -> [* | n:int]
 # x - lo, which wraps around for an x far below (--check-overflow says nothing).
@@ -116,7 +117,7 @@ word __is-add
     0 let spans lo hi i in
         while i spans list-length < do
             spans i list-get dup 0 list-get swap 1 list-get let a b in
-                b lo 1 - < if i 1 + i! continue end
+                b lo 1 - < if 1 i+! continue end
                 hi 1 + a < if break end
                 a lo min lo! b hi max hi!
                 spans i list-remove 2drop
@@ -159,7 +160,7 @@ word __is-bits
             while from to < do
                 spans from list-get 1 list-get 1 + spans from list-get 0 list-get
                 while 2dup > do 1 over lo - shl mask bor mask! 1 + end
-                2drop from 1 + from!
+                2drop 1 from+!
             end
             lo __is-from
             "dup" __is-word 64 __is-number "u<" __is-word
@@ -175,7 +176,7 @@ compile-only
 word __is-near
     dup let spans from to in
         spans from list-get 0 list-get 63 + let last in
-            while to spans list-length < if spans to list-get 1 list-get last <= else 0 end do to 1 + to! end
+            while to spans list-length < and-if spans to list-get 1 list-get last <= end do 1 to+! end
         end
         to from - 4 >= if to else from 1 + end
     end
@@ -201,7 +202,7 @@ word __is-emit
                     to i 1 + == if spans i list-get __is-range else spans i to __is-bits end
                     k if "or" __is-word end
                 end
-                to i! k 1 + k!
+                to i! 1 k+!
             end
         end
         named list-length for i in
@@ -210,7 +211,7 @@ word __is-emit
                 out named i list-get list-append at "==" token-with-lexeme list-append drop
                 k if out at "or" token-with-lexeme list-append drop end
             end
-            k 1 + k!
+            1 k+!
         end
         named list-length if out ct-parser-inject end
     end
@@ -255,16 +256,16 @@ word __is-numbers
                         lo hi > if "is?: nothing is in this range: its first end is the greater one" tok __is-fail end
                         spans lo hi __is-add
                     end
-                    i 2 + i!
+                    2 i+!
                 else
                     text "\"" string-starts-with? if "is?: all elements are strings, or none is" tok __is-fail end
                     text __is-value if spans swap dup __is-add else drop named tok list-append drop end
                 end
             end
-            i 1 + i!
+            1 i+!
             i parts list-length >= if break end
             parts i __is-at "|" string-equal? not if "is?: a | belongs between two elements" parts i list-get __is-fail end
-            i 1 + i!
+            1 i+!
         again
         at spans named __is-emit
     end
@@ -276,7 +277,7 @@ compile-only
 # else is not done.
 word __is-two?
     let toks in
-        toks list-length 3 == if toks 1 list-get token-lexeme "|" string-equal? else 0 end not if 0 ret end
+        toks list-length 3 == and-if toks 1 list-get token-lexeme "|" string-equal? end not if 0 ret end
         toks 0 list-get token-lexeme __is-value not if drop 0 ret end
         toks 2 list-get token-lexeme __is-value not if 2drop 0 ret end
         2dup min -rot max let lo hi in

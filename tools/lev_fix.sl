@@ -14,6 +14,7 @@
 # left, until there are none.  All of it is one change for u.
 
 import stdlib.sl
+import short_circuit.sl
 
 const FIX_ROUNDS 25             # :fixall ends after so many (fixes that undo each other)
 
@@ -58,8 +59,8 @@ end
 #fix-same? [*] -> [* | flag]
 # Whether the buffer and its text are as the run left them; else it ends.
 word fix-same?
-    g_mode @ M_INSERT != if cbuf g_fix_buf @ == else 0 end
-    if cbuf buf-seq g_fix_chg @ == else 0 end
+    g_mode @ M_INSERT != and-if cbuf g_fix_buf @ == end
+    and-if cbuf buf-seq g_fix_chg @ == end
     dup not if
         fix-stop
         g_fix_n @ if "fixall: the text changed meanwhile, not all are made" else "fix: the text changed meanwhile" end say-err
@@ -185,7 +186,7 @@ word fix-make
     g_fix_acts @ swap json_at let a in
         a fix-title let ta tn in
             a fix-edits let es in
-                es if es fix-write else g_fix_srv @ if g_fix_srv @ a 1 lsp-act-run end end
+                es if es fix-write elif g_fix_srv @ if g_fix_srv @ a 1 lsp-act-run end
             end
             ta tn "fix: " starts_with? if ta tn str_copy else "fix: " ta tn str_cat end say-str ta tn str_free
         end
@@ -288,7 +289,7 @@ word fix-write-all
                         ms json_len if
                             es ms fix-clash? not if
                                 ms json_len for j in es ms j json_at lsp-clone json_push es! end
-                                n 1 + n!
+                                1 n+!
                             end
                         end
                     end
@@ -299,7 +300,7 @@ word fix-write-all
         ctb tb_group_end
         es fix-write es json_free
         g_fix_round @ if ctb tb_undo_join drop end
-        g_fix_round @ 1 + g_fix_round! g_fix_n @ n + g_fix_n!
+        1 g_fix_round+! n g_fix_n+!
     end
     cbuf buf-seq g_fix_chg!
     fix-free
@@ -324,10 +325,10 @@ end
 word fix-resolve
     0 g_fix_left!
     g_fix_srv @ let s in
-        s if s Ls.caps@ "codeActionProvider" json_get "resolveProvider" json_get dup if json_bool end else 0 end if
+        s and-if s Ls.caps@ "codeActionProvider" json_get "resolveProvider" json_get dup if json_bool end end if
             FXW_RESOLVE g_fix_wait!
             # (all counted first: an answer may come while the next is asked for)
-            g_fix_acts @ json_len for i in g_fix_acts @ i json_at fix-lazy? if g_fix_left @ 1 + g_fix_left! end end
+            g_fix_acts @ json_len for i in g_fix_acts @ i json_at fix-lazy? if 1 g_fix_left+! end end
             g_fix_left @ if
                 g_fix_acts @ json_len for i in
                     g_fix_acts @ i json_at let a in
@@ -357,7 +358,7 @@ word fix-on-resolved
                 else drop end
             end
         end
-        g_fix_left @ 1 - g_fix_left!
+        -1 g_fix_left+!
         g_fix_left @ g_headless @ or if ret end
         FXW_NONE g_fix_wait!
         fix-same? if fix-write-all end

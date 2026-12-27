@@ -20,6 +20,7 @@ import dyn_arr.sl
 import unicode.sl
 import ./vt.sl
 import ./mux.sl
+import is.sl
 
 const __LINE_ROOM 16384         # so many cells of a line are looked at together
 const __NO_END 0x7fffffffffffffff  # after every place
@@ -60,7 +61,7 @@ word mux_line_goes_on?
     let p:MuxPane line in
         p.vt@ vt_history p.vt@ vt_history_end let n end_ in
             line end_ < if line end_ n - - let i in i 0 < if 0 else p.vt@ i vt_history_wrapped? end end
-            else line end_ - let r in r p.rows@ < if p.vt@ r vt_row_wrapped? else 0 end end end
+            else line end_ - let r in r p.rows@ < and-if p.vt@ r vt_row_wrapped? end end end
         end
     end
 end
@@ -83,7 +84,7 @@ word mux_append_line
     let sb p:MuxPane line styled in
         p.cols@ 8 * 8 + halloc p.w@ mux_mux Mux.pool@ let buf pool:VtPool in
             p line buf p.cols@ mux_line_cells let n in
-                while n 0 > and-if buf n 1 - cells + @ dup 0xffffffff band 32 == swap 32 shr 0 == styled not or and end do n 1 - n! end
+                while n 0 > and-if buf n 1 - cells + @ dup 0xffffffff band 32 == swap 32 shr 0 == styled not or and end do -1 n+! end
                 0 let attr in
                     n for i in
                         buf i cells + @ let cell in
@@ -170,7 +171,7 @@ word mux_copy_scroll
         p mux_copy let y:MuxCopy in
             p mux_line_first p mux_line_last p.rows@ - 1 + let first end_ in
                 y.top@ by + first max end_ min let top in
-                    y.line@ top y.top@ - + y.line!
+                    top y.top@ - y.line+!
                     # (at an edge the cursor goes the rest of the way)
                     top y.top@ - by != y.wheel@ not and if y.line@ by + top y.top@ - - y.line! end
                     top y.top!
@@ -218,7 +219,7 @@ word __used
         p mux_copy let y:MuxCopy in
             y __room
             p line y.cells@ __LINE_ROOM mux_line_cells let n in
-                while n 0 > and-if y.cells@ n 1 - cells + @ 0xffffffff band 32 == end do n 1 - n! end
+                while n 0 > and-if y.cells@ n 1 - cells + @ 0xffffffff band 32 == end do -1 n+! end
                 n
             end
         end
@@ -249,15 +250,15 @@ word __step
     let p:MuxPane up in
         p mux_copy let y:MuxCopy in
             up if
-                y.col@ 0 > if y.col@ 1 - y.col! 1 0 ret end
+                y.col@ 0 > if -1 y.col+! 1 0 ret end
                 y.line@ p mux_line_first <= if 0 0 ret end
-                y.line@ 1 - y.line! p y.line@ __used 1 - 0 max y.col!
+                -1 y.line+! p y.line@ __used 1 - 0 max y.col!
                 1 p y.line@ mux_line_goes_on? not
             else
-                y.col@ 1 + p y.line@ __used < if y.col@ 1 + y.col! 1 0 ret end
+                y.col@ 1 + p y.line@ __used < if 1 y.col+! 1 0 ret end
                 y.line@ p mux_line_last >= if 0 0 ret end
                 p y.line@ mux_line_goes_on? not let broken in
-                    y.line@ 1 + y.line! 0 y.col! 1 broken
+                    1 y.line+! 0 y.col! 1 broken
                 end
             end
         end
@@ -294,7 +295,7 @@ word __run
                 y.line@ y.col@ let line col in
                     p up __step let moved broken in
                         moved not if ret end
-                        broken if 1 else p words __here class != end if line y.line! col y.col! ret end
+                        broken or-if p words __here class != end if line y.line! col y.col! ret end
                     end
                 end
             again
@@ -338,7 +339,7 @@ word __word_end
         p __vi? if p words 0 __to_edge ret end
         while p words __here 0 == do p 0 __step drop not if ret end end
         p words 0 __run
-        p mux_copy let y:MuxCopy in y.col@ 1 + y.col! end
+        p mux_copy let y:MuxCopy in 1 y.col+! end
     end
 end
 
@@ -351,7 +352,7 @@ word __paragraph
                 begin
                     y.line@ by + first < y.line@ by + last > or if break end
                     p y.line@ __blank? i == if break end
-                    y.line@ by + y.line!
+                    by y.line+!
                 again
             end
             0 y.col!
@@ -372,7 +373,7 @@ word __bracket
                             all.ptr k + u8@ all.ptr k 1 bxor + u8@ 0 let this other deep in
                                 200000 for
                                     p y.line@ y.col@ __char let ch in
-                                        ch this == if deep 1 + deep! elif ch other == if deep 1 - deep! end
+                                        ch this == if 1 deep+! elif ch other == if -1 deep+! end
                                     end
                                     deep 0 == if ret end
                                     p k 1 band __step drop not if break end
@@ -381,7 +382,7 @@ word __bracket
                             end
                         end
                     end
-                    y.col@ 1 + y.col!
+                    1 y.col+!
                 again
             end
         end
@@ -399,8 +400,8 @@ word __jump
             up if -1 else 1 end let by in
                 y.col@ by + p y.line@ __used let at used in
                     # (just before one, that one does not count)
-                    before arg.len 0 == and if at by + at! end
-                    while at used u< and-if p y.line@ at __char y.jump@ != end do at by + at! end
+                    before arg.len 0 == and if by at+! end
+                    while at used u< and-if p y.line@ at __char y.jump@ != end do by at+! end
                     at used u< if before if at by - at! end at y.col! end
                 end
             end
@@ -415,7 +416,7 @@ word __prompt
         p mux_copy p mux_line_first p mux_line_last let y:MuxCopy first last in
             y.line@ let at in
                 begin
-                    at by + at!
+                    by at+!
                     at first < at last > or if ret end
                     p at mux_line_flags VT_ROW_PROMPT band if at y.line! 0 y.col! ret end
                 again
@@ -439,10 +440,10 @@ word __whole
                 begin
                     p line y.cells@ n cells + __LINE_ROOM n - p.cols@ min mux_line_cells let k in
                         k for i in y.places@ n i + cells + line 16 shl i bor ! end
-                        n k + n!
+                        k n+!
                     end
                     p line mux_line_goes_on? n p.cols@ + __LINE_ROOM < and line p mux_line_last < and
-                    line 1 + line!
+                    1 line+!
                     not if break end
                 again
                 n line
@@ -458,8 +459,8 @@ word __line_start
         p mux_line_first let first in
             # (a line that goes on for more rows than fit is taken in pieces)
             __LINE_ROOM p.cols@ / for
-                line first > if p line 1 - mux_line_goes_on? else 0 end not if line ret end
-                line 1 - line!
+                line first > and-if p line 1 - mux_line_goes_on? end not if line ret end
+                -1 line+!
             end
         end
         line
@@ -481,8 +482,8 @@ word __pattern
                 while i s.len < do
                     s.ptr i + s.len i - utf8_decode let cp used in
                         # (a mark on a letter is in the letter's cell)
-                        cp uc_width if t.chars@ t.n@ cells + cp ! t.n@ 1 + t.n! cp uc_lower cp != if 1 t.exact! end end
-                        i used + i!
+                        cp uc_width if t.chars@ t.n@ cells + cp ! 1 t.n+! cp uc_lower cp != if 1 t.exact! end end
+                        used i+!
                     end
                 end
             end
@@ -502,13 +503,13 @@ word __match
         p mux_copy MuxCopy.cells@ let from in
             t.n@ for i in
                 # (the second half of a wide one is skipped)
-                while at n < and-if from at cells + @ 0xffffffff band 0 == end do at 1 + at! end
+                while at n < and-if from at cells + @ 0xffffffff band 0 == end do 1 at+! end
                 at n >= if 0 ret end
                 p from at cells + @ __first_char let ch in
-                    t.exact@ not if ch 128 < if ch 'A' - 26 u< if ch 32 + ch! end else ch uc_lower ch! end end
+                    t.exact@ not if ch 128 < if ch 'A' - 26 u< if 32 ch+! end else ch uc_lower ch! end end
                     ch t.chars@ i cells + @ != if 0 ret end
                 end
-                at 1 + at!
+                1 at+!
             end
             at
         end
@@ -526,7 +527,7 @@ word __found_in
                 n for k in
                     last if n 1 - k - else k end let i in
                         y.cells@ i cells + @ 0xffffffff band let ch in
-                            ch one == ch other == or ch 0x80 >= or if
+                            ch is? [one | other] ch 0x80 >= or if
                                 y.places@ i cells + @ let at in
                                     at low >= at high < and if p t n i __match if at ret end end
                                 end
@@ -651,14 +652,14 @@ word __bounds
                 l1 l2 > l1 l2 == c1 c2 > and or if y.line@ l1! y.col@ c1! y.sel_line@ l2! y.sel_col@ c2! end
                 y.sel@ MuxSelection.lines == if
                     p l1 __line_start l1! 0 c1!
-                    while l2 p mux_line_last < and-if p l2 mux_line_goes_on? end do l2 1 + l2! end
+                    while l2 p mux_line_last < and-if p l2 mux_line_goes_on? end do 1 l2+! end
                     p.cols@ c2!
                 else
                     y.square@ if y.sel_col@ y.col@ min c1! y.sel_col@ y.col@ max c2! end
                     # (the character under the cursor is in vi's selection, not in Emacs's)
                     p __vi? y.mouse@ or y.sel@ MuxSelection.words == or if
-                        c2 1 + c2!
-                        c2 p.cols@ < if p l2 c2 __char 0 == if c2 1 + c2! end end
+                        1 c2+!
+                        c2 p.cols@ < if p l2 c2 __char 0 == if 1 c2+! end end
                     end
                 end
                 l1 c1 l2 c2
@@ -690,7 +691,7 @@ word mux_copy_text
                         p line y.cells@ __LINE_ROOM mux_line_cells y line p.cols@ l1 c1 l2 c2 __bounds_at let n from to in
                             to n min to!
                             p line mux_line_goes_on? y.square@ not and let on in
-                                on not if while to from > and-if y.cells@ to 1 - cells + @ 0xffffffff band 32 == end do to 1 - to! end end
+                                on not if while to from > and-if y.cells@ to 1 - cells + @ 0xffffffff band 32 == end do -1 to+! end end
                                 to from - 0 max for k in sb p.w@ mux_mux Mux.pool@ y.cells@ from k + cells + @ vt_append_char sb! end
                                 on not line l2 < and y.sel@ MuxSelection.lines == line l2 == and or if sb '\n' strbuf_append_char sb! end
                             end
@@ -824,11 +825,11 @@ word mux_copy_do
                     end
                 end
             end
-            name "cursor-up" streq name "cursor-down" streq or let vertical in
+            name is? ["cursor-up" | "cursor-down"] let vertical in
                 # (up and down keep to a column, also over lines that are shorter)
                 vertical if y.want@ p y.line@ __line_end min y.col! end
                 p __copy_in
-                y.col@ 0 > if p y.line@ y.col@ __char 0 == if y.col@ 1 - y.col! end end
+                y.col@ 0 > if p y.line@ y.col@ __char 0 == if -1 y.col+! end end
                 vertical not if y.col@ y.want! end
             end
             p.w@ mux_window_changed
@@ -847,21 +848,21 @@ word __copy_step
                 ["cursor-down"] => y.line@ 1 + p mux_line_last min y.line!
                 ["cursor-left"] =>
                     y.col@ 0 > if
-                        y.col@ 1 - y.col!
-                        y.col@ 0 > if p y.line@ y.col@ __char 0 == if y.col@ 1 - y.col! end end
+                        -1 y.col+!
+                        y.col@ 0 > if p y.line@ y.col@ __char 0 == if -1 y.col+! end end
                     else p 1 __step 2drop end
                 ["cursor-right"] =>
                     p y.line@ __line_end let end_ in
-                        y.col@ end_ < if p y.line@ y.col@ 1 + __char 0 == y.col@ 2 + end_ <= and if 2 else 1 end y.col@ + y.col!
+                        y.col@ end_ < if p y.line@ y.col@ 1 + __char 0 == y.col@ 2 + end_ <= and if 2 else 1 end y.col+!
                         elif p y.line@ mux_line_goes_on? if p 0 __step 2drop end
                     end
                 ["start-of-line"] => p y.line@ __line_start y.line! 0 y.col!
                 ["end-of-line"] =>
-                    while y.line@ p mux_line_last < and-if p y.line@ mux_line_goes_on? end do y.line@ 1 + y.line! end
+                    while y.line@ p mux_line_last < and-if p y.line@ mux_line_goes_on? end do 1 y.line+! end
                     p y.line@ __used p __vi? - 0 max y.col!
                 ["back-to-indentation"] =>
                     p y.line@ __line_start y.line! 0 y.col!
-                    while y.col@ 1 + p y.line@ __used < and-if p 1 __here 0 == end do y.col@ 1 + y.col! end
+                    while y.col@ 1 + p y.line@ __used < and-if p 1 __here 0 == end do 1 y.col+! end
                 ["top-line"] => y.top@ y.line! 0 y.col!
                 ["middle-line"] => y.top@ p.rows@ 1 - 2 / + y.line! 0 y.col!
                 ["bottom-line"] => y.top@ p.rows@ + 1 - y.line! 0 y.col!

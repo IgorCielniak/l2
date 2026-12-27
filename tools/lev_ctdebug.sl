@@ -10,6 +10,7 @@
 
 import stdlib.sl
 import json.sl
+import short_circuit.sl
 
 global g_dbg_ct                 # 1: what is debugged is the compile of the file
 global g_cdb_win                # the window of the line being read (0: not made)
@@ -36,12 +37,12 @@ end
 # Whether the compiler is reading the line.
 word cdb-line?
     let b l in
-        b g_cdb_at @ == b 0 != and if cdb-source else 0 end if b g_cdb_atl @ dbg-now-line l == else 0 end
+        b g_cdb_at @ == b 0 != and and-if cdb-source end and-if b g_cdb_atl @ dbg-now-line l == end
     end
 end
 
 #cdb-signs? [* | buf:ptr] -> [* | flag]
-word cdb-signs? g_cdb_at @ == g_cdb_at @ 0 != and if cdb-source 0 != else 0 end end
+word cdb-signs? g_cdb_at @ == g_cdb_at @ 0 != and and-if cdb-source 0 != end end
 
 #cdb-live-window [*] -> [* | win]
 # The line's window, when it is still there.

@@ -36,6 +36,8 @@ import fs.sl
 import process.sl
 import smap.sl
 import diff.sl
+import short_circuit.sl
+import is.sl
 
 # What a line or an item is.
 const BLANK 0
@@ -120,14 +122,14 @@ word token-end
     let s:Side at in
         s.text@ at + u8@
         let c in
-            c '"' == c '`' == or if s at 1 + c text-end ret end
+            c is? ['"' | '`'] if s at 1 + c text-end ret end
             c '\'' == if s at 1 + c text-end dup at 12 + <= if ret end drop end
         end
         s.text@ s.len@ at
         let a n i in
             "()[]{};," a at + 1 contains? if at 1 + ret end
             begin
-                i 1 + i!
+                1 i+!
                 i n >= if break end
                 a i + u8@ 33 < "#\"`()[]{};," a i + 1 contains? or if break end
             again
@@ -139,7 +141,7 @@ end
 #closer? [*, token | len] -> [* | flag]
 # The token can be the last of a definition.
 word closer?
-    let t n in t n "end" streq t n "}" streq or t n ";" streq or end
+    let t n in t n is? ["end" | "}" | ";"] end
 end
 
 const MODIFIERS "inline immediate compile-only compile-time must-use wrapping pure noinline noreturn static runtime-only priority"
@@ -155,7 +157,7 @@ word next-line
     let s:Side from inside in
         s.lines@ s.nlines@ Line.[]
         let l:Line in from l.from! inside l.inside! inside if CODE l.class! end l end
-        s.nlines@ 1 + s.nlines!
+        1 s.nlines+!
     end
 end
 
@@ -165,7 +167,7 @@ word read-lines
     let s:Side in
         s.text@ s.len@ 2
         let a n count in
-            n for i in a i + u8@ '\n' == if count 1 + count! end end
+            n for i in a i + u8@ '\n' == if 1 count+! end end
             count Line.size * alloc s.lines!
         end
         s 0 0 next-line 0 0
@@ -173,12 +175,12 @@ word read-lines
             while at s.len@ < do
                 s.text@ at + u8@
                 let c in
-                    c '\n' == if at 1 + at! s at 0 next-line l! continue end
-                    c 33 < if at 1 + at! continue end
+                    c '\n' == if 1 at+! s at 0 next-line l! continue end
+                    c 33 < if 1 at+! continue end
                     l.class@ BLANK == if at l.from@ != l.indented! end
                     c '#' == if
                         l.class@ BLANK == if COMMENT l.class! end
-                        while at s.len@ < if s.text@ at + u8@ '\n' != else 0 end do at 1 + at! end
+                        while at s.len@ < and-if s.text@ at + u8@ '\n' != end do 1 at+! end
                         continue
                     end
                     asm c '{' == and if s at '}' text-end else s at token-end end s.len@ min
@@ -192,7 +194,7 @@ word read-lines
                                 0 asm! 1 l.closed! 1 l.closes!
                             else
                                 t tn ":asm" streq if 1 asm! end
-                                l.closed@ if t tn after-closer? else 0 end t tn closer? or l.closed!
+                                l.closed@ and-if t tn after-closer? end t tn closer? or l.closed!
                                 t tn closer? if 1 l.closes! end
                             end
                         end
@@ -202,7 +204,7 @@ word read-lines
             end
             # (the end of the text, as one more line)
             l.from@ at != if s at 0 next-line drop end
-            s.nlines@ 1 - s.nlines!
+            -1 s.nlines+!
         end
     end
 end
@@ -273,7 +275,7 @@ end
 # The first line from I on that does not begin inside a token.
 word past-inside
     let s:Side i in
-        while i s.nlines@ < if s i line Line.inside@ else 0 end do i 1 + i! end
+        while i s.nlines@ < and-if s i line Line.inside@ end do 1 i+! end
         i
     end
 end
@@ -288,7 +290,7 @@ word item-end
         s i 1 + past-inside last!
         begin
             last
-            while dup s.nlines@ < if s over line Line.class@ CODE != else 0 end do 1 + end
+            while dup s.nlines@ < and-if s over line Line.class@ CODE != end do 1 + end
             let k in
                 k s.nlines@ >= if break end
                 s k line s last 1 - line
@@ -324,7 +326,7 @@ word called
             let h hn t tn cut in
                 cut if
                     h hn split_ws let l in l l strlist_len 1 - strlist_get end
-                    while dup if over u8@ '*' == else 0 end do 1 - swap 1 + swap end
+                    while dup and-if over u8@ '*' == end do 1 - swap 1 + swap end
                     k kn "callback" streq if "callback " 2swap str_cat end
                     ret
                 end
@@ -362,7 +364,7 @@ word read-definition
     let s:Side from code in
         s code line-text split_ws dup kind-at
         let l k in
-            s code k 0 >= if l k strlist_get "const global sized_global import extern callback" one-of? not else 0 end item-end
+            s code k 0 >= and-if l k strlist_get "const global sized_global import extern callback" one-of? not end item-end
             let to in
                 k 0 < to code 1 + == and if s CODE from code to item-add drop to ret end
                 k 0 >= if
@@ -390,9 +392,9 @@ word read-items
         s read-lines
         0 let i in
             while i s.nlines@ < do
-                s i line Line.class@ BLANK == if s BLANK i i i 1 + item-add drop i 1 + i! continue end
+                s i line Line.class@ BLANK == if s BLANK i i i 1 + item-add drop 1 i+! continue end
                 i
-                while dup s.nlines@ < if s over line Line.class@ COMMENT == else 0 end do 1 + end
+                while dup s.nlines@ < and-if s over line Line.class@ COMMENT == end do 1 + end
                 dup
                 while s over about-next? do 1 + end
                 let after code in
@@ -562,9 +564,9 @@ word match-items
                 edits diff_len for e in
                     edits e diff_kind
                     match
-                        [DIFF_DEL] => i 1 + i!
-                        [DIFF_ADD] => n 1 + n!
-                        [_] => s l n da_get bl i da_get same-item i 1 + i! n 1 + n!
+                        [DIFF_DEL] => 1 i+!
+                        [DIFF_ADD] => 1 n+!
+                        [_] => s l n da_get bl i da_get same-item 1 i+! 1 n+!
                     end
                 end
             end
@@ -576,7 +578,7 @@ end
 # The side's item that is the next of BASE's from I on that it has.
 word next-match
     let s:Side i in
-        while i base_side @ items < if s.at@ i da_get 0 < else 0 end do i 1 + i! end
+        while i base_side @ items < and-if s.at@ i da_get 0 < end do 1 i+! end
         i base_side @ items < if s.at@ i da_get else s items end
     end
 end
@@ -593,8 +595,8 @@ word match-blanks
                     continue
                 end
                 base_side @ i item Item.class@ BLANK != if continue end
-                while own limit < if s own item Item.class@ BLANK != else 0 end do own 1 + own! end
-                own limit < if s own i same-item own 1 + own! end
+                while own limit < and-if s own item Item.class@ BLANK != end do 1 own+! end
+                own limit < if s own i same-item 1 own+! end
             end
         end
     end
@@ -615,7 +617,7 @@ word align
                     i n 1 - == if s items else s.at@ i da_get end
                     let to in
                         to 0 < if gone i da_push gone! continue end
-                        while own to < do added own da_push added! gaps i da_push gaps! own 1 + own! end
+                        while own to < do added own da_push added! gaps i da_push gaps! 1 own+! end
                         s gone added gaps place-run
                         to 1 + own!
                     end
@@ -640,13 +642,13 @@ end
 word gone-blank
     let s:Side i in
         i
-        while dup 0 > if
+        while dup 0 > and-if
             base_side @ over 1 - item Item.class@ BLANK == s.at@ 2 pick 1 - da_get 0 >= and s.added@ 2 pick da_get da_len 0 == and
-        else 0 end do 1 - end
+        end do 1 - end
         let first in
-            first i == first 0 == or if ret end
+            first is? [i | 0] if ret end
             s.at@ first 1 - da_get 0 >= if ret end
-            i first - for i 1 - i! s s.at@ i da_get i 1 + same-item end
+            i first - for -1 i+! s s.at@ i da_get i 1 + same-item end
             s.at@ first -1 da_set_at
         end
     end
@@ -677,7 +679,7 @@ word slide
                 continue
             end
             i
-            while dup base_side @ items < if s.at@ over da_get 0 < s.added@ 2 pick da_get da_len 0 == and else 0 end do 1 + end
+            while dup base_side @ items < and-if s.at@ over da_get 0 < s.added@ 2 pick da_get da_len 0 == and end do 1 + end
             let k in
                 k i == if continue end
                 k i 1 + == base_side @ i item Item.class@ BLANK == and if s i gone-blank s.at@ i da_get 0 >= if continue end end
@@ -742,7 +744,7 @@ word merge-text
                 end
             end
         end
-        g_conflicts @ + g_conflicts!
+        g_conflicts+!
     end
 end
 
@@ -770,7 +772,7 @@ word solve
                             0 in_part!
                             hb strbuf_str ho strbuf_str ht strbuf_str how call
                             let r rn ok in
-                                ok if r rn r rn r rn else hb strbuf_str ho strbuf_str ht strbuf_str left 1 + left! end
+                                ok if r rn r rn r rn else hb strbuf_str ho strbuf_str ht strbuf_str 1 left+! end
                             end
                             let x xn y yn z zn in
                                 bs x xn strbuf_append bs! os y yn strbuf_append os! ts z zn strbuf_append ts!
@@ -800,7 +802,7 @@ word mark?
         o_marker @ o_marker_len @ parse_int drop let size in
             n size < if 0 ret end
             size for i in a i + u8@ c != if 0 ret end end
-            n size == if 1 else a size + u8@ ' ' == end
+            n size == or-if a size + u8@ ' ' == end
         end
     end
 end
@@ -818,10 +820,10 @@ word rows
         n 16 + strbuf_new 0 0
         let sb i count in
             while i n < do
-                a i + u8@ '\\' == i 1 + n < and if a i + 1 + u8@ 'n' == else 0 end if
-                    sb '\n' strbuf_append_char sb! count 1 + count! i 2 + i!
+                a i + u8@ '\\' == i 1 + n < and and-if a i + 1 + u8@ 'n' == end if
+                    sb '\n' strbuf_append_char sb! 1 count+! 2 i+!
                 else
-                    sb a i + u8@ strbuf_append_char sb! i 1 + i!
+                    sb a i + u8@ strbuf_append_char sb! 1 i+!
                 end
             end
             sb '\n' strbuf_append_char strbuf_str count
@@ -1082,7 +1084,7 @@ word left-out?
         m.done@ if 1 ret end
         s our_side @ == if 0 ret end
         m moved-comment? if 1 ret end
-        our_side @ dup m by-key side-item let o in o if o Item.base@ 0 < else 0 end end
+        our_side @ dup m by-key side-item let o in o and-if o Item.base@ 0 < end end
     end
 end
 
@@ -1130,13 +1132,13 @@ word put-gap
                 edits diff_len for e in
                     edits e diff_kind
                     match
-                        [DIFF_DEL] => ho o i da_get da_push ho! i 1 + i!
-                        [DIFF_ADD] => ht t k da_get da_push ht! k 1 + k!
+                        [DIFF_DEL] => ho o i da_get da_push ho! 1 i+!
+                        [DIFF_ADD] => ht t k da_get da_push ht! 1 k+!
                         [_] =>
                             ho ht put-both
                             0 da_new o i da_get da_push let one in our_side @ one put-items one da_free end
                             ho da_clear ho! ht da_clear ht!
-                            i 1 + i! k 1 + k!
+                            1 i+! 1 k+!
                     end
                 end
                 ho ht put-both
@@ -1153,7 +1155,7 @@ word blank-after-added?
         base_side @ i item Item.class@ BLANK != if 0 ret end
         o if our_side @ else their_side @ end let s:Side in
             s.added@ i da_get let l in
-                l da_len if s l da_last item Item.class@ BLANK != else 0 end
+                l da_len and-if s l da_last item Item.class@ BLANK != end
             end
         end
     end
@@ -1252,7 +1254,7 @@ word conflict-lines
             l strlist_len for i in
                 l i strlist_get let a an in
                     a an marker? if 1 in_one! end
-                    in_one if n 1 + n! end
+                    in_one if 1 n+! end
                     a an ">>>>>>>" starts_with? if 0 in_one! end
                 end
             end
@@ -1322,7 +1324,7 @@ word text-counts
         s items for i in
             s i item let c m:Item in
                 c
-                m.class@ DEFINITION == m.class@ BLANK == or if continue end
+                m.class@ is? [DEFINITION | BLANK] if continue end
                 m item-text c m item-text count-of 1 + smap_set
             end
         end
@@ -1338,7 +1340,7 @@ word text-doubled?
     let r:Side rc bc oc tc in
         r items for i in
             r i item let m:Item in
-                m.class@ DEFINITION == m.class@ BLANK == or if continue end
+                m.class@ is? [DEFINITION | BLANK] if continue end
                 bc m item-text count-of oc m item-text count-of tc m item-text count-of
                 let b o t in
                     rc m item-text count-of o t max o t + b - max > if 1 ret end
@@ -1378,13 +1380,13 @@ word merge
         base_side @ count-keys our_side @ count-keys their_side @ count-keys
         gc if strlist_new else g gn doubled end
         let twice in
-            gc 0 == twice strlist_len 0 == and if g gn text-doubled? not else 0 end if g gn 0 ret end
+            gc 0 == twice strlist_len 0 == and and-if g gn text-doubled? not end if g gn 0 ret end
             base_side @ tell-apart our_side @ tell-apart their_side @ tell-apart
             base_side @ index-items our_side @ index-items their_side @ index-items
             base_side @ Side.unclear@ our_side @ Side.unclear@ or their_side @ Side.unclear@ or
             base_side @ side-text "\n<<<<<<<" contains? or not if
                 merge-items let r rn in
-                    r rn kept? g_conflicts @ if 1 else r rn doubled strlist_len r rn text-doubled? or 0 == end and if
+                    r rn kept? g_conflicts @ or-if r rn doubled strlist_len r rn text-doubled? or 0 == end and if
                         gc 0 == twice strlist_len 0 != and if r rn g_conflicts @ ret end
                         g_conflicts @ gc < g_conflicts @ gc == r rn conflict-lines g gn conflict-lines <= and or if
                             r rn g_conflicts @ ret
@@ -1503,12 +1505,12 @@ word run
                 l i strlist_get
                 i 1 + l strlist_len < if l i 1 + strlist_get else "" end
                 let a n v vn in
-                    i 1 + i!
+                    1 i+!
                     a n "-p" streq if 1 print! continue end
                     a n "--install" streq if install ret end
-                    a n "-h" streq a n "--help" streq or if usage puts 0 ret end
+                    a n is? ["-h" | "--help"] if usage puts 0 ret end
                     a n "-" starts_with? not if files a n strlist_push files! continue end
-                    i 1 + i!
+                    1 i+!
                     a n "--marker-size" streq if v vn o_marker_len! o_marker! continue end
                     a n "--path" streq if v vn o_path_len! o_path! continue end
                     a n "--ours" streq if v vn 0 set-label continue end

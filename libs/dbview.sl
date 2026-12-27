@@ -45,6 +45,8 @@ import str.sl
 import strbuf.sl
 import time.sl
 import sqlite.sl
+import short_circuit.sl
+import is.sl
 
 const DBV_ALL 0x7fffffffffffffff        # as a time to stop: never
 const DBV_START 256                     # so many bytes of a value are kept for the screen
@@ -371,7 +373,7 @@ word dbv_row_read
                                 r DbvRow.size + cells room memcpy 2drop
                                 r DbvRow.size + room + let at in
                                     at texts memcpy 2drop
-                                    n for i in r i dbv_cell let cell:DbvCell in cell.kind@ as SqKind SqKind.text >= if at cell.v@ + cell.v! end end end
+                                    n for i in r i dbv_cell let cell:DbvCell in cell.kind@ as SqKind SqKind.text >= if at cell.v+! end end end
                                 end
                                 t.keyed@ not if c sq_rowid r.id! end
                                 c dbv_place r.place!
@@ -569,10 +571,10 @@ word dbv_usable?
         ix.partial@ ix.computed@ or ix.problem@ nip or if 0 ret end
         ix.keys@ da_len for i in ix i sq_key_at SqKey.collation@ SqCollation.other == if 0 ret end end
         ix 0 sq_key_at let k:SqKey in
-            k.column@ col == if k.collation_name@ t col sq_column_at SqColumn.collation_name@ let a:str b:str in
+            k.column@ col == and-if k.collation_name@ t col sq_column_at SqColumn.collation_name@ let a:str b:str in
                 # (a column without one compares by the bytes)
                 a.len if a else "BINARY" end b.len if b else "BINARY" end streq_ci
-            end else 0 end
+            end end
         end
     end
 end
@@ -610,14 +612,13 @@ word dbv_plan
             s.ifs@ da_len for i in
                 s.ifs@ i da_get as DbvIf let q:DbvIf in
                     q.col@ 0 >= if
-                        q.col@ t.rowid@ == t.keyed@ not and if 1
-                        else
+                        q.col@ t.rowid@ == t.keyed@ not and or-if
                             t q.col@ dbv_index_on let ix:SqIndex in
                                 ix if s ix.name@ __dbv_index_set 1
-                                else t.key@ if t t.key@ q.col@ dbv_usable? else 0 end end
+                                else t.key@ and-if t t.key@ q.col@ dbv_usable? end end
                             end
                         end
-                        if q.value@ dbv_places_copy s.key! s.open@ 1 - s.open! ret end
+                        if q.value@ dbv_places_copy s.key! -1 s.open+! ret end
                     end
                 end
             end
@@ -636,7 +637,7 @@ word __dbv_walk
             s.back@ back bxor if
                 c sq_reverse drop
                 place if c place sq_to drop end
-            else place if c place sq_from drop end end
+            elif place if c place sq_from drop end
             c
         end
     end
@@ -658,7 +659,7 @@ word __dbv_fits?
                             c.table@ sq_column_count for k in
                                 c.table@ k sq_column_at SqColumn.slot@ 0 >= if
                                     c k sq_kind let j:SqKind in
-                                        j SqKind.text == if 1 else q.number@ j SqKind.null != and j SqKind.blob != and end if
+                                        j SqKind.text == or-if q.number@ j SqKind.null != and j SqKind.blob != and end if
                                             c k sq_text q.text@ contains_ci? if 1 has! break end
                                         end
                                     end
@@ -732,7 +733,7 @@ word __dbv_drop
             front if
                 n for i in s i dbv_row dbv_row_free end
                 s.rows@ da_data dup n 8 * + len n - 8 * memmove
-                s.first@ 0 >= if s.first@ n + s.first! end
+                s.first@ 0 >= if n s.first+! end
                 0 s.at_start!
                 s.before@ __dbv_places_free s 0 dbv_row DbvRow.place@ dbv_places_copy s.before!
             else
@@ -782,10 +783,10 @@ word __dbv_list_read
                             else s.keyed@ if s.list@ n da_get as SqValues dbv_places_copy else sq_values_new dup s.list@ n da_get sq_add_int end __dbv_row_gone end
                             let r:DbvRow in
                                 n r.number!
-                                back if s.rows@ 0 r da_insert s.rows! s.first@ 1 - s.first! else s.rows@ r da_push s.rows! end
+                                back if s.rows@ 0 r da_insert s.rows! -1 s.first+! else s.rows@ r da_push s.rows! end
                             end
-                            want 1 - want!
-                        else s.seen@ 1 + s.seen! end
+                            -1 want+!
+                        else 1 s.seen+! end
                     end
                 end
                 until DBV_ALL != if monotonic_ns until >= if 0 ret end end
@@ -837,17 +838,17 @@ word __dbv_read
                         # (the row it was on before)
                         c dbv_place let p:SqValues in p from dbv_same? p sq_values_free end
                     else 0 end
-                    looked 1 + looked!
+                    1 looked+!
                     not if
-                        s.seen@ 1 + s.seen!
+                        1 s.seen+!
                         s c x __dbv_fits? if
                             s.file@ c dbv_row_read let r:DbvRow in
                                 back if got r da_push got! else s.rows@ r da_push s.rows! end
                             end
-                            want 1 - want!
+                            -1 want+!
                         end
                     end
-                    looked 63 band 0 == until DBV_ALL != and if monotonic_ns until >= else 0 end want 0 == or if
+                    looked 63 band 0 == until DBV_ALL != and and-if monotonic_ns until >= end want 0 == or if
                         c dbv_place back if s.before@ __dbv_places_free s.before! else s.after@ __dbv_places_free s.after! 0 s.with_after! end
                         want 0 == ret
                     end
@@ -887,7 +888,7 @@ word dbv_walk_at
     let s:DbvSet place:SqValues in
         s 0 place __dbv_walk let c:SqRows in
             defer on-failure c sq_rows_free end
-            c sq_next if c dbv_place let p:SqValues in p place dbv_same? p sq_values_free end else 0 end
+            c sq_next and-if c dbv_place let p:SqValues in p place dbv_same? p sq_values_free end end
             not if c sq_rows_free 0 as SqRows c! end
             c
         end
@@ -927,11 +928,11 @@ word dbv_count_step
                     c again_ if 1 else 2000 end sq_skip let k in
                         # (the first of a further step was counted, when it is still there)
                         again_ k 0 > and if c dbv_place let p:SqValues in p s.count_at@ dbv_same? p sq_values_free end if 0 k! end end
-                        s.counted@ k + s.counted!
+                        k s.counted+!
                         c.state@ 1 != if s.counted@ s.total! 1 ret end
                         0 again_!
                     end
-                    until DBV_ALL != if monotonic_ns until >= else 0 end if
+                    until DBV_ALL != and-if monotonic_ns until >= end if
                         c dbv_place s.count_at@ __dbv_places_free s.count_at!
                         0 ret
                     end
@@ -955,7 +956,7 @@ word dbv_lead_step
                 begin
                     c again_ if 1 else 2000 end sq_skip let k in
                         again_ k 0 > and if c dbv_place let p:SqValues in p s.lead_at@ dbv_same? p sq_values_free end if 0 k! end end
-                        s.lead@ k + s.lead!
+                        k s.lead+!
                         c.state@ 1 != if
                             s.lead@ 1 - let n in
                                 s dbv_count for i in
@@ -966,7 +967,7 @@ word dbv_lead_step
                         end
                         0 again_!
                     end
-                    until DBV_ALL != if monotonic_ns until >= else 0 end if
+                    until DBV_ALL != and-if monotonic_ns until >= end if
                         c dbv_place s.lead_at@ __dbv_places_free s.lead_at!
                         0 ret
                     end
@@ -1002,7 +1003,7 @@ word dbv_order
                 end
             end
             # (a key of another index: its rows are not in this order)
-            s.key@ 0 != if own if 1 else s.index@ name streq_ci not end if 0 ret end end
+            s.key@ 0 != if own or-if s.index@ name streq_ci not end if 0 ret end end
             s dbv_clear s __dbv_list_free s dbv_recount
             s name __dbv_index_set  desc s.back!
             s dbv_start
@@ -1078,7 +1079,7 @@ word __dbv_sort_add
         end
         q.items@ q.count@ DbvItem.size * + as DbvItem let e:DbvItem in
             c q.col@ e as SqValue dbv_value
-            q.size@ DbvItem.size 2 * + q.size!
+            DbvItem.size 2 * q.size+!
             e.kind@ as SqKind SqKind.text >= if
                 # (SQLite compares the texts as they are in the file)
                 c.db@ Sqlite.encoding@ let enc in
@@ -1086,11 +1087,11 @@ word __dbv_sort_add
                         q.from@ DbvSet.file@ DbvFile.sb@ strbuf_reset e.v@ as ptr e.n@ enc 3 == _sq_utf8>utf16 strbuf_str e.n! as int e.v!
                     end
                 end
-                q.size@ e.n@ + q.size!
+                e.n@ q.size+!
                 q.texts@ e.v@ as ptr e.n@ arena_strdup drop as int e.v!
             end
-            c.table@ SqTable.keyed@ if c dbv_own_place q.size@ 200 + q.size! else c sq_rowid end e.id!
-            q.count@ 1 + q.count!
+            c.table@ SqTable.keyed@ if c dbv_own_place 200 q.size+! else c sq_rowid end e.id!
+            1 q.count+!
             q.size@ DBV_SORT_ROOM > if
                 SQ_UNSUPPORTED "sorting these rows takes more than a gigabyte of memory; an index on the column would do it without" str_copy __dbv_fail
             end
@@ -1107,12 +1108,12 @@ word __dbv_sort_read
                 begin
                     c sq_next not if 1 q.read! 1 ret end
                     looked 0 == from 0 != and if c dbv_place let p:SqValues in p from dbv_same? p sq_values_free end else 0 end
-                    looked 1 + looked!
+                    1 looked+!
                     not if
-                        q.seen@ 1 + q.seen!
+                        1 q.seen+!
                         s c x __dbv_fits? if q c __dbv_sort_add end
                     end
-                    looked 63 band 0 == until DBV_ALL != and if monotonic_ns until >= else 0 end if
+                    looked 63 band 0 == until DBV_ALL != and and-if monotonic_ns until >= end if
                         c dbv_place q.at@ __dbv_places_free q.at!
                         0 ret
                     end
@@ -1148,10 +1149,10 @@ word dbv_sort_step
                             i mid >= if 1
                             elif j hi >= if 0
                             else q q.items@ i DbvItem.size * + as DbvItem q.items@ j DbvItem.size * + as DbvItem __dbv_sort_after? end
-                            if j j 1 + j! else i i 1 + i! end let from in
+                            if j 1 j+! else i 1 i+! end let from in
                                 q.other@ q.out@ DbvItem.size * + q.items@ from DbvItem.size * + DbvItem.size memcpy 2drop
                             end
-                            q.out@ 1 + q.out!  q.steps@ 1 + q.steps!
+                            1 q.out+!  1 q.steps+!
                         end
                         i q.lo@ - q.a!  j mid - q.b!
                     end
@@ -1171,7 +1172,7 @@ word dbv_sort_part
         q.count@ 2 < if 100 ret end
         # (as many rounds as doublings of 1 up to the count)
         0 1 let rounds n in
-            while n q.count@ < do n 2 * n! rounds 1 + rounds! end
+            while n q.count@ < do n 2 * n! 1 rounds+! end
             q.steps@ 100 * q.count@ rounds * /
         end
     end
@@ -1247,24 +1248,24 @@ word __dbv_word
         begin
             at n >= if n "" ret end
             p at + u8@ at 1 + n < if p at + 1 + u8@ else 0 end let c d in
-                c 33 < if at 1 + at!
-                elif c '-' == d '-' == and if while at n < if p at + u8@ '\n' != else 0 end do at 1 + at! end
+                c 33 < if 1 at+!
+                elif c '-' == d '-' == and if while at n < and-if p at + u8@ '\n' != end do 1 at+! end
                 elif c '/' == d '*' == and if
-                    at 2 + at!
-                    while at 1 + n < if p at + u8@ '*' == p at + 1 + u8@ '/' == and not else 0 end do at 1 + at! end
-                    at 2 + at!
+                    2 at+!
+                    while at 1 + n < and-if p at + u8@ '*' == p at + 1 + u8@ '/' == and not end do 1 at+! end
+                    2 at+!
                 else
                     at let from in
-                        c '"' == c '\'' == or c '`' == or c '[' == or if
+                        c is? ['"' | '\'' | '`' | '['] if
                             c '[' == if ']' else c end let q in
-                                at 1 + at!
+                                1 at+!
                                 begin
                                     at n >= if break end
                                     p at + u8@ q == if
                                         # (twice is one of them inside)
-                                        at 1 + n < q ']' != and if p at + 1 + u8@ q == else 0 end if at 1 + at! else break end
+                                        at 1 + n < q ']' != and and-if p at + 1 + u8@ q == end if 1 at+! else break end
                                     end
-                                    at 1 + at!
+                                    1 at+!
                                 again
                                 at 1 + n min at!
                             end
@@ -1272,9 +1273,9 @@ word __dbv_word
                             begin
                                 at n >= if break end
                                 p at + u8@ let k in k is_alnum? k '_' == or k '$' == or k 127 > or not if break end end
-                                at 1 + at!
+                                1 at+!
                             again
-                            at from == if at 1 + at! end
+                            at from == if 1 at+! end
                         end
                         at p from + at from - ret
                     end
@@ -1294,8 +1295,8 @@ word dbv_keys
             begin
                 sql at __dbv_word let w:str in at!
                     w.len 0 == if break end
-                    w "(" streq if depth 1 + depth! depth 1 == start! continue end
-                    w ")" streq if depth 1 - depth! depth 0 <= if break end continue end
+                    w "(" streq if 1 depth+! depth 1 == start! continue end
+                    w ")" streq if -1 depth+! depth 0 <= if break end continue end
                     depth 1 != if continue end
                     w "," streq if 1 start! -1 col! cols if cols da_free 0 cols! end continue end
                     start if

@@ -59,6 +59,7 @@ noreturn
 define L2S_LIBRARY
 import l2s.sl
 import l2s_root.sl
+import short_circuit.sl
 
 #lib-vars-decl [*] -> [*]
 # The library's own cells (its bss): 0 the guard's rsp (0: none), 8 its
@@ -476,7 +477,7 @@ word host-word
         while i k < do
             w i NameAt.[]
             let r:NameAt in r.name@ r.name_len@ a n s= if r.at@ ret end end
-            i 1 + i!
+            1 i+!
         end
         0
     end
@@ -732,7 +733,7 @@ word st-harvest
                         end
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
     end
@@ -859,7 +860,7 @@ word ev-args
         "sys_argc" c-sym "sys_argv" c-sym
         let hc hv in
             hc ca == if ret end
-            hc 0 != hv 0 != and if hv @ else 0 end if
+            hc 0 != hv 0 != and and-if hv @ end if
                 ca hc @ ! va hv @ !
             else
                 # (the host's environment as it is now)
@@ -1613,7 +1614,7 @@ word ev-check-refs
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -1652,7 +1653,7 @@ word ev-reach
                                 let t in
                                     # (an immediate word ran as the text was read: no
                                     # call, but its address, as in reach-call)
-                                    t 0 != if t entry-no base >= t Entry.flags@ 0x1000001 band 1 != and else 0 end if
+                                    t 0 != and-if t entry-no base >= t Entry.flags@ 0x1000001 band 1 != and end if
                                         reached t entry-no + u8@ not if
                                             reached t entry-no + 1 u8! 1 more!
                                         end
@@ -1660,7 +1661,7 @@ word ev-reach
                                 end
                             end
                         end
-                        i 1 + i!
+                        1 i+!
                     end
                 end
             end
@@ -1678,10 +1679,10 @@ word ev-check-taints
         while i nwords @ < do
             taints i Taint.[]
             let t:Taint in
-                t.has@ if reached i + u8@ else 0 end if
+                t.has@ and-if reached i + u8@ end if
                     t.name@ t.name_len@ find-name
                     let c in
-                        c 0 == if 1 else taints c entry-no Taint.[] Taint.has@ not end if
+                        c 0 == or-if taints c entry-no Taint.[] Taint.has@ not end if
                             dict i Entry.[] taint-pre-refs
                             ct-tb-n @
                             let s in
@@ -1696,7 +1697,7 @@ word ev-check-taints
                     end
                 end
             end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -1769,7 +1770,7 @@ word ev-epilogue
             obuf @ al.entry@ Entry.label@ +
             let p in
                 while p u8@ ':' != do
-                    p u8@ emit p 1 + p!
+                    p u8@ emit 1 p+!
                 end
             end
             nl
@@ -1829,14 +1830,14 @@ word ev-depth-base
                 p "[rel dstack]" drop 12 memeq if
                     p ta "l2s_ds" ev-stack-ref
                 else
-                    p 16 + ta tn + <= if p "[rel dstack_top]" drop 16 memeq else 0 end if
+                    p 16 + ta tn + <= and-if p "[rel dstack_top]" drop 16 memeq end if
                         p ta "l2s_evbase" ev-stack-ref
                     end
-                    p 24 + ta tn + <= if p "[rel list_capture_stack]" drop 24 memeq else 0 end if
+                    p 24 + ta tn + <= and-if p "[rel list_capture_stack]" drop 24 memeq end if
                         p ta "l2s_list_cap_stack" ev-stack-ref
                     end
                 end
-                p 1 + p!
+                1 p+!
             end
         end
     end
@@ -1848,8 +1849,8 @@ end
 word ev-stack-ref
     let at start na nn in
         at
-        while dup start > if dup 1 - u8@ '\n' != else 0 end do 1 - end
-        while dup at < if dup u8@ 33 < else 0 end do 1 + end
+        while dup start > and-if dup 1 - u8@ '\n' != end do 1 - end
+        while dup at < and-if dup u8@ 33 < end do 1 + end
         let q in
             q "lea " drop 4 memeq not if ret end
             q "mov" drop 3 memmove
@@ -2015,13 +2016,13 @@ word ev-rc-rollback
             rc-defs @ i CodeOps.[]
             dup CodeOps.at@ dup if hfree else drop end
             dup 0 CodeOps.at! 0 CodeOps.count!
-            i 1 + i!
+            1 i+!
         end
         rc-info @ if
             m-nwords @ i!
             while i rc-icap @ < do
                 rc-info @ i 8 * + 0 !
-                i 1 + i!
+                1 i+!
             end
         end
     end
@@ -2124,7 +2125,7 @@ word snap-same?
     let a b e in
         while a e < do
             a @ b @ != if 0 ret end
-            a 8 + a! b 8 + b!
+            8 a+! 8 b+!
         end
         1
     end
@@ -2165,7 +2166,7 @@ word ev-reclaim
                         dup @ dup if hfree else drop end
                         0 !
                     end end
-                    i 1 + i!
+                    1 i+!
                 end
             end
         end
@@ -2227,7 +2228,7 @@ word cells-point?
             p e l2s-base @ dup 0x800000000 + cell-within p!
             p e >= if 0 ret end
             p @ ev-between? if 1 ret end
-            p 8 + p!
+            8 p+!
         again
     end
 end
@@ -2263,7 +2264,7 @@ word ev-shows-code?
         let o:LogOp in
             while o lg-buf lg-n @ + < do
                 o.kind@ 12 == if 1 ret end
-                o LogOp.size + o!
+                LogOp.size o+!
             end
         end
         0
@@ -2284,7 +2285,7 @@ word ev-told?
         let o:LogOp in
             while o lg-buf lg-n @ + < do
                 o.kind@ 1 == if o.a@ ev-between? if 1 ret end end
-                o LogOp.size + o!
+                LogOp.size o+!
             end
         end
         0
@@ -2334,7 +2335,7 @@ word st-cut
             st-tab @ i NameAt.[]
             let s:NameAt in
                 s.name@ mark >= s.name@ ct-free @ < and if
-                    data if s.at@ data >= s.at@ code-next @ < and else 0 end if
+                    data and-if s.at@ data >= s.at@ code-next @ < and end if
                         s.name_len@ halloc dup s.name@ s.name_len@ memmove s.name!
                         1 kept!
                     else
@@ -2361,7 +2362,7 @@ word ev-release
             # (its variables and literals stay, the next text with one of a
             # name or value takes it; its code when an address in it was
             # taken.  An eval this one ran in keeps them too)
-            st-n @ b.st_n@ != if b.ct_free@ b.code_end@ st-cut else 0 end ev-code-stays @ or
+            st-n @ b.st_n@ != and-if b.ct_free@ b.code_end@ st-cut end ev-code-stays @ or
             if ct-held-n 1 +! else code-next b.code_next@ ! end
             # (what its compile-time code has in memory, unless a number of its
             # code is an address there)
@@ -2706,7 +2707,7 @@ word signals-default
         64 for i in
             i 1 +
             let sig in
-                sig 0 act 8 syscall.rt_sigaction 0 == if act @ 1 > else 0 end if
+                sig 0 act 8 syscall.rt_sigaction 0 == and-if act @ 1 > end if
                     act 32 0 fill-bytes
                     sig act 0 8 syscall.rt_sigaction drop
                 end
@@ -2981,7 +2982,7 @@ word wordsforgetc
             dup dict swap Entry.[]
             let e:Entry in
                 e.name_len@ 0 > if
-                    cnt 1 + cnt!
+                    1 cnt+!
                     e.name@ e.name_len@ e.seen@
                     # (nameless: not found again, not seen again)
                     0 e.seen! 0 e.name_len!

@@ -36,6 +36,8 @@ import mux_wire.sl
 import mux_keys.sl
 import mux.sl
 import mux_cmd.sl
+import short_circuit.sl
+import is.sl
 
 const __COMPILE_NS 60000000000      # so long the compiler may take
 const __ANSWER_NS 12000000000       # and a script for a call (its own clock ends it at 5 s)
@@ -133,7 +135,7 @@ end
 word __compiler
     "L2_COMPILER" getenv let given:str has in
         has given.len 0 != and if
-            given '/' index_of_byte 0 >= if given str_copy else given which not if 2drop "" str_copy end end ret
+            given '/' index_of_byte 0 >= if given str_copy elif given which not if 2drop "" str_copy end ret
         end
     end
     "L2_ROOT" getenv let root:str has in
@@ -298,7 +300,7 @@ word __not_compiled
         s MuxScript.why.addr "" mux_reset_str
         why str_copy rtrim why!
         s __other let o:MuxScript in
-            o 0 != if o.state@ MuxRun.over != else 0 end if
+            o 0 != and-if o.state@ MuxRun.over != end if
                 s why "(what was read before stays as it is)" __gives_up
             elif s __last_one? if
                 1 s.last!
@@ -469,7 +471,7 @@ word __take_back
                 0 let i in
                     while i l da_len < do
                         l i da_get as MuxCommand let q:MuxCommand in
-                            q.script@ s.id@ == if q.name@ str_free q.usage@ str_free q hfree l i da_remove drop l! else i 1 + i! end
+                            q.script@ s.id@ == if q.name@ str_free q.usage@ str_free q hfree l i da_remove drop l! else 1 i+! end
                         end
                     end
                 end
@@ -541,9 +543,9 @@ word __ended
         s.m@ let m:Mux in
             0 s.pid! 0 as ptr s.child!
             # what it had said before
-            s.busy@ 1 + s.busy!
+            1 s.busy+!
             s __heard s __printed drop
-            s.busy@ 1 - s.busy!
+            -1 s.busy+!
             m.scripts@ s da_find 0 < if s.busy@ 0 == if s __script_free end ret end
             s __hang_up
             s __remove_once
@@ -559,7 +561,7 @@ word __ended
             elif code 142 == if "a piece of it ran for more than 5 seconds" strbuf_append
             elif code 128 > if "it was ended by the signal " strbuf_append code 128 - signal_name strbuf_append
             elif s.said@ strbuf_str trim nip s.state@ MuxRun.running == and if
-            else "it ended itself" strbuf_append code if " with the status " strbuf_append code strbuf_append_int end end
+            elif "it ended itself" strbuf_append code if " with the status " strbuf_append code strbuf_append_int end
             let sb in
                 # (its last words are enough)
                 s.said@ strbuf_str trim let last:str in last.len 2000 > if last.ptr last.len + 2000 - 2000 last! end last.len if sb strbuf_len if sb '\n' strbuf_append_char sb! end sb last strbuf_append sb! s.said@ strbuf_reset drop end end
@@ -642,7 +644,7 @@ word __heard
             end
             s.in@ buf n strbuf_append s.in!
         end
-        s.busy@ 1 + s.busy!
+        1 s.busy+!
         0 let used in
             begin
                 s.state@ MuxRun.over == if break end
@@ -650,13 +652,13 @@ word __heard
                     whole 0 == if break end
                     whole 0 < if s "it does not speak as a script does" __script_end s.in@ strbuf_len used! break end
                     s kind as MuxWire body __asked
-                    used whole + used!
+                    whole used+!
                 end
             again
             s.in@ strbuf_data used + s.in@ strbuf_len used - str_copy let rest:str in s.in@ strbuf_reset rest strbuf_append s.in! rest str_free end
         end
         s __flush
-        s.busy@ 1 - s.busy!
+        -1 s.busy+!
         s.state@ MuxRun.over == s.m@ Mux.scripts@ s da_find 0 < and s.busy@ 0 == and if s __script_free end
     end
 end
@@ -671,7 +673,7 @@ word __flush
                     s.fd@ all.ptr sent + all.len sent - 0x4000 0 0 syscall.sendto let n in
                         n EINTR neg == if continue end
                         n 0 <= if n EAGAIN neg != if all.len sent! end break end
-                        sent n + sent!
+                        n sent+!
                     end
                 end
                 all.ptr sent + all.len sent - str_copy let rest:str in s.out@ strbuf_reset rest strbuf_append s.out! rest str_free end
@@ -755,7 +757,7 @@ word __do_asked
                     body mux_wire_take_int mux_wire_take_str 2drop let how text:str in
                         # (there is no client yet, or the one of the call)
                         # (what is asked for from a shell is answered there)
-                        r if r.wait@ 0 != r.client@ 0 == and else 0 end if
+                        r and-if r.wait@ 0 != r.client@ 0 == and end if
                             s.said@ text strbuf_append '\n' strbuf_append_char s.said! how as MuxSaid MuxSaid.error == if 1 r.failed! end
                         else m r if r.client@ else 0 end mux_client_of let c_:MuxClient in c_ if c_ text mux_show_answer else m text mux_tell end end end
                         __ok
@@ -984,7 +986,7 @@ end
 # Has it run what it gave the number q to; the call is answered when it did.
 word mux_script_call
     let k:MuxCall s:MuxScript q text:str in
-        s.state@ MuxRun.ready == s.state@ MuxRun.running == or s.pid@ 0 != and not if k "the script does not run" mux_fail ret end
+        s.state@ is? [MuxRun.ready | MuxRun.running] s.pid@ 0 != and not if k "the script does not run" mux_fail ret end
         # (a key that presses itself)
         __deep @ let deep in
             deep __DEEP > s.calls@ da_len 1000 > or if k "calls call each other without end" mux_fail ret end

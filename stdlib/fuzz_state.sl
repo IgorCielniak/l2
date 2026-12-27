@@ -361,7 +361,7 @@ word _fs_same?
                         end
                     end
                 end
-                i 1 + i!
+                1 i+!
             end
         end
         _fs_left @ 0 < if cell _FS_MUCH _fs_mark end
@@ -383,13 +383,13 @@ word _fs_diff
                 end
                 let c1 v1 c2 v2 in
                     c1 c2 min let c in
-                        c1 c == if x 1 + x! else c _fs_was v1! end
-                        c2 c == if y 1 + y! else c _fs_was v2! end
+                        c1 c == if 1 x+! else c _fs_was v1! end
+                        c2 c == if 1 y+! else c _fs_was v2! end
                         c _FS_WRITTEN _fs_mark
                         c _FS_NOISE _fs_marked? if continue end
                         v1 v2 c _fs_same? if continue end
                         _fs_found @ n 24 * + let e in e c ! e 8 + v1 ! e 16 + v2 ! end
-                        n 1 + n!
+                        1 n+!
                     end
                 end
             again
@@ -409,7 +409,7 @@ word _fs_sure
                     2 c _fs_value 3 c _fs_value let a2 b2 in
                         a a2 c _fs_same? a2 b2 c _fs_same? not and if
                             _fs_found @ kept 24 * + let to in to c ! to 8 + a ! to 16 + e 16 + @ ! end
-                            kept 1 + kept!
+                            1 kept+!
                         else
                             c _FS_NOISE _fs_mark
                         end
@@ -506,7 +506,7 @@ word _fs_names_with
                         a k ", byte " index_of let j in j 0 >= if j k! end end
                         a k last lastn streq not if
                             n 8 < if sb n if ", " strbuf_append end "`" strbuf_append a k strbuf_append "`" strbuf_append drop end
-                            n 1 + n! a last! k lastn!
+                            1 n+! a last! k lastn!
                             held if held strbuf_free end name held!
                         else name strbuf_free end
                     end end

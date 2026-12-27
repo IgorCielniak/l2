@@ -17,6 +17,7 @@
 # a copy is made at once (cut): it is where the past goes on from.
 
 import ../stdlib/mem.sl
+import short_circuit.sl
 
 const PT_SYSCALL 24
 const PT_SYSEMU 31
@@ -468,7 +469,7 @@ word rec-steps
         let r in
             r @ da_len
             let k in
-                k if r @ k 3 - da_get W_STEPS == else 0 end if
+                k and-if r @ k 3 - da_get W_STEPS == end if
                     r @ k 1 - r @ k 1 - da_get n + da_set_at ret
                 end
             end
@@ -503,7 +504,7 @@ word rec-go
         let k in
             k g_rc_seen0!
             # (at a breakpoint: its count goes on)
-            k if w k 3 - da_get W_AT == else 0 end if
+            k and-if w k 3 - da_get W_AT == end if
                 w k 2 - da_get rip == if
                     k 3 - g_rc_seen0! rip g_rc_prev! w k 1 - da_get g_rc_prevn!
                 end
@@ -526,7 +527,7 @@ word rec-at
                 g_rc_seen0 @ rec-cut
                 rec-ways
                 let r in
-                    a g_rc_prev @ == if g_rc_prevn @ c + c!
+                    a g_rc_prev @ == if g_rc_prevn @ c+!
                     elif g_rc_prev @ if r r @ W_AT g_rc_prev @ g_rc_prevn @ way-add ! end
                     r r @ W_AT a c way-add !
                 end
@@ -699,9 +700,9 @@ word kb-of
                 a n na nn index_of
                 let k in
                     k 0 < if a n str_free 0 ret end
-                    k nn + k!
-                    while a k + u8@ 32 == do k 1 + k! end
-                    0 while a k + u8@ dup 48 >= swap 57 <= and do 10 * a k + u8@ 48 - + k 1 + k! end
+                    nn k+!
+                    while a k + u8@ 32 == do 1 k+! end
+                    0 while a k + u8@ dup 48 >= swap 57 <= and do 10 * a k + u8@ 48 - + 1 k+! end
                     a n str_free
                 end
             end
@@ -735,9 +736,9 @@ word mem-left
         a n "MemAvailable:" index_of
         let k in
             k 0 < if a n str_free -1 1 shr ret end
-            k 13 + k!
-            while a k + u8@ 32 == do k 1 + k! end
-            0 while a k + u8@ dup 48 >= swap 57 <= and do 10 * a k + u8@ 48 - + k 1 + k! end
+            13 k+!
+            while a k + u8@ 32 == do 1 k+! end
+            0 while a k + u8@ dup 48 >= swap 57 <= and do 10 * a k + u8@ 48 - + 1 k+! end
             a n str_free 1024 *
         end
     end
@@ -762,7 +763,7 @@ word ck-join
                     g_rc_sides @ k da_get
                     let s:Ck in
                         s.from@ c == if s.ways@ w ways-before s.ways! p s.from! end
-                        s.link@ c == if p s.link! s.li@ w way-count + s.li! end
+                        s.link@ c == if p s.link! w way-count s.li+! end
                     end
                 end
                 g_rc_places @ da_len for k in
@@ -1080,7 +1081,7 @@ end
 word rc-copy
     let cut in
         cut rc-room not if cut if "(too little memory: the recording ends here)" say 1 g_rc_over! end ret end
-        g_bps @ da_len if bps-in? else 0 end
+        g_bps @ da_len and-if bps-in? end
         let inside in
             inside if bps-remove end
             rc-fork
@@ -1241,9 +1242,9 @@ word sig-in?
         let a n in
             a n na nn index_of
             let k in
-                0 k 8 + k!
+                0 8 k+!
                 while a k + u8@ 32 > do
-                    16 * a k + u8@ dup 58 < if 48 - else 87 - end + k 1 + k!
+                    16 * a k + u8@ dup 58 < if 48 - else 87 - end + 1 k+!
                 end
                 a n str_free
                 sig 1 - shr 1 band
@@ -1417,7 +1418,7 @@ word rc-live-run
     g_rt @ if monotonic_ns g_rt_since! end
     begin
         g_sig @ if rc-deliver dup -1 != if ret end drop end
-        rip bp-at 0 >= if bps-in? else 0 end if
+        rip bp-at 0 >= and-if bps-in? end if
             rip g_rc_here @ != if rip rec-at end
             0 g_rc_here! R_RIP rip 1 + reg! Stop.trap ret
         end
@@ -1517,7 +1518,7 @@ end
 #cur-next [* | cursor] -> [*]
 word cur-next
     let c:Cursor in
-        c.i@ 1 + c.i!
+        1 c.i+!
         c.i@ c.ways@ way-count < if c.ways@ c.i@ way-n c.rem! end
     end
 end
@@ -1531,7 +1532,7 @@ word cur-note
     let c:Cursor k a in
         c cur-kind k != if ret end
         k W_AT == k 255 band W_WRITE == or if c cur-a a != if ret end end
-        c.rem@ 1 - c.rem!
+        -1 c.rem+!
         c cur-ready
     end
 end
@@ -1565,7 +1566,7 @@ word way-writes? g_rp_w @ cur-kind let k in k 255 band W_WRITE == if k 256 / els
 # The debug registers as the ways and the watch want them.
 word rp-dr7
     g_rp_l @ dup cur-kind W_AT == if cur-a else drop 0 end
-    way-writes? dup if g_rp_w @ cur-a else g_rp_w @ dup cur-kind W_AT == if cur-a else drop 0 end end
+    way-writes? dup if g_rp_w @ cur-a elif g_rp_w @ dup cur-kind W_AT == if cur-a else drop 0 end
     let a wn b in
         a b == wn 0 == and if 0 b! end
         a g_rp_dr1 @ != b g_rp_dr2 @ != or wn g_rp_dr2n @ != or g_rp_dr7 @ -1 == or if
@@ -1685,7 +1686,7 @@ word rp-event
                                 way-writes? let m in
                                     m if a g_rp_w @ cur-a m + < a k + g_rp_w @ cur-a > and if g_rp_hits @ 4 bor g_rp_hits! end end
                                 end
-                                p k + 16 + p! n k - 16 - n!
+                                k 16 + p+! n k - 16 - n!
                             end
                         end
                     end
@@ -1855,7 +1856,7 @@ word branch-taken?
         c 255 band
         let b in
             # (prefixes: notrack, bnd, rep of a ret, rex)
-            while b 0x3e == b 0xf2 == or b 0xf3 == or b 0xf0 band 0x40 == or c 0 != and do c 8 shr c! from 1 + from! c 255 band b! end
+            while b 0x3e == b 0xf2 == or b 0xf3 == or b 0xf0 band 0x40 == or c 0 != and do c 8 shr c! 1 from+! c 255 band b! end
             b 0xe8 >= b 0xeb <= and b 0xea != and b 0xc3 == or b 0xc2 == or if 1 ret end
             b 0xf0 band 0x70 == b 0xe0 >= b 0xe3 <= and or if to from 2 + != ret end
             b 0x0f == if c 12 shr 15 band 8 == if to from 6 + != ret end end
@@ -2156,15 +2157,15 @@ word rv-pass
                 g_rp_w @ cur-done? if break end
                 rp-cpu t - used!
                 used gap >= if
-                    off used + off! 0 used!
+                    used off+! 0 used!
                     most if off most >= if break end end
                     # (it may not have started at all)
                     g_rv_regs @ g_regs @ 216 memeq not if
-                        at off rv-add at 1 + at!
+                        at off rv-add 1 at+!
                         g_rv_regs @ g_regs @ 216 memcpy 2drop
                     end
                     at i - copies > if
-                        copies 2 / for k in i 1 + k + rv-drop at 1 - at! end
+                        copies 2 / for k in i 1 + k + rv-drop -1 at+! end
                         gap 2 * gap!
                     end
                     rp-cpu t!
@@ -2186,7 +2187,7 @@ word times-at
             begin
                 g_rp_w @ cur-done? if n ret end
                 0 rp-run rv-lost? if -1 ret end
-                g_rp_wrote @ if n 1 + n! end
+                g_rp_wrote @ if 1 n+! end
                 n most > if -1 ret end
             again
         end
@@ -2247,7 +2248,7 @@ word run-times
         while n 0 > do
             g_rp_w @ cur-done? if 0 ret end
             0 rp-run rv-lost? if 0 ret end
-            g_rp_wrote @ if n 1 - n! end
+            g_rp_wrote @ if -1 n+! end
         end
         1
     end
@@ -2269,7 +2270,7 @@ word rv-near
                     off 0 < if 0 ret end
                     g_rv_cks @ da_len n ==
                     let none in
-                        none if idle 1 + idle! else 0 idle! end
+                        none if 1 idle+! else 0 idle! end
                         idle 2 > gap 4000 < and if break end
                         # (what is left is less than it seems: the first writes after a copy take long)
                         off g_rv_offs @ g_rv_offs @ da_len 1 - da_get - 12 / none if gap 4 / min end RV_GAP max gap!
@@ -2297,7 +2298,7 @@ word rv-chain
                 g_rp_w @ cur-done? if break end
                 rp-block rv-lost? if rp-end ch -1 ret end
                 g_rp_taken @ if
-                    n 1 + n!
+                    1 n+!
                     n last - each >= g_rp_w @ cur-done? not and if
                         ch rp-copy n rv-chain-add ch! n last!
                         # (too many: every other one goes)
@@ -2337,7 +2338,7 @@ word rv-steps-of
                         # (a fault is no step, nor is what comes at a system call not made)
                         w Rp.fault == w Rp.enter == or if g_rv_new @ da_pop drop da_pop drop da_pop drop g_rv_new! end
                     end
-                    g_rp_taken @ if n 1 + n! end
+                    g_rp_taken @ if 1 n+! end
                 again
             end
             last if g_rv_rip @ rip da_push g_rv_rip! g_rv_rsp @ rsp da_push g_rv_rsp! g_rv_who @ rp-who da_push g_rv_who! end
@@ -2396,7 +2397,7 @@ word rv-more
                             g_rv_cks @ da_len
                             let n in
                                 at to from - 12 / RV_GAP max to 24 rv-pass 0 < if 0 ret end
-                                g_rv_cks @ da_len n - let more in at more + at! g_rv_from @ more + g_rv_from! end
+                                g_rv_cks @ da_len n - let more in more at+! more g_rv_from+! end
                             end
                         end
                     end
@@ -2408,7 +2409,7 @@ word rv-more
                             before 0 < if
                                 # (it was not before it)
                                 ch chain-free
-                                at 0 > if at rv-drop g_rv_from @ 1 - g_rv_from! else 0 ret end
+                                at 0 > if at rv-drop -1 g_rv_from+! else 0 ret end
                             else
                                 at g_rv_from!
                                 ch before rv-join not if 0 ret end
@@ -2460,14 +2461,14 @@ word rv-join
                             end
                             old 0 da_get ck-free old da_free ch da_free
                             all g_rv_chain!
-                            g_rv_all @ before + g_rv_all!
+                            before g_rv_all+!
                             first 1 - rv-steps-of
                         end
                     end
                 end
             else
                 old chain-free
-                ch g_rv_chain! g_rv_all @ before + g_rv_all!
+                ch g_rv_chain! before g_rv_all+!
                 g_rv_rip @ da_clear g_rv_rip! g_rv_rsp @ da_clear g_rv_rsp! g_rv_who @ da_clear g_rv_who!
                 g_rv_chain @ da_len 3 / 1 - rv-steps-of
             end
@@ -2579,8 +2580,8 @@ end
 word it-before
     begin
         it-at not if 0 0 0 ret end
-        rv-steps g_it_back @ > if 1 else rv-more end if
-            g_it_back @ 1 + g_it_back! it-rip it-rsp 1 ret
+        rv-steps g_it_back @ > or-if rv-more end if
+            1 g_it_back+! it-rip it-rsp 1 ret
         end
         # (before a cut is the place that led to it: a step for itself)
         g_it_ck @ Ck.cut@
@@ -2705,7 +2706,7 @@ end
 #rp-present? [*] -> [* | flag]
 # The process has come to the present: it is the program itself again.
 word rp-present?
-    rp-ended? if g_rp_link @ ck-after 0 == else 0 end dup if rc-present present-say end
+    rp-ended? and-if g_rp_link @ ck-after 0 == end dup if rc-present present-say end
 end
 
 #present-say [*] -> [*]
@@ -2818,7 +2819,7 @@ word writes-to
                 let w in
                     w Rp.gone == w Rp.fault == g_rp_w @ cur-done? not and or if rp-end 0 0 0 ret end
                 end
-                g_rp_wrote @ if hits 1 + hits! end
+                g_rp_wrote @ if 1 hits+! end
                 g_it_all @ not hits HOT > and if rp-end 0 0 2 ret end
             again
             a n mem-load drop rp-end
@@ -2841,7 +2842,7 @@ word writes-after
             let hits in
                 before g_it_back @ + for k in
                     rp-step Rp.gone == if rp-end 0 0 ret end
-                    g_rp_wrote @ k before >= and if hits 1 + hits! end
+                    g_rp_wrote @ k before >= and if 1 hits+! end
                 end
                 rp-end
                 hits 1
@@ -2947,7 +2948,7 @@ word hits-from
                     h 0 < if rp-end old if old ck-free end new if new ck-free end -1 ret end
                     h 0 == if break end
                 end
-                n 1 + n!
+                1 n+!
                 most if n most >= if break end
                 elif n HOT_EACH % 0 == if
                     old if old ck-free end new old! rp-copy new!
@@ -2977,9 +2978,9 @@ word hits-after
         hot-watch 0
         let n in
             before g_it_back @ + for k in
-                g_hot_n @ 0 == k before >= and if at-stop? if n 1 + n! end end
+                g_hot_n @ 0 == k before >= and if at-stop? if 1 n+! end end
                 rp-step Rp.gone == if rp-end -1 ret end
-                g_hot_n @ g_rp_wrote @ and k before >= and if n 1 + n! end
+                g_hot_n @ g_rp_wrote @ and k before >= and if 1 n+! end
             end
             rp-end n
         end
@@ -3009,16 +3010,16 @@ word hot-near
                                 # (in vain: shorter, and then longer again, as it may have started late)
                                 i time 12 / tries 3 band 2 * shr RV_GAP max time 24 rv-pass 0 < if -1 0 ret end
                             end
-                        else i 0 hits-from 0 < if -1 0 ret end end
+                        elif i 0 hits-from 0 < if -1 0 ret end
                         g_rv_cks @ da_len len -
                         let more in
                             more if 0 else tries 1 + end tries!
-                            i more + 1 + i!
+                            more 1 + i+!
                         end
                     end
                 end
             end
-            i 1 - i!
+            -1 i+!
         again
     end
 end
@@ -3028,7 +3029,7 @@ end
 word hot-mark rip g_text_lo @ - let o in o 0 >= o g_rc_text_n @ < and if g_hot_seen @ o + 1 u8! end end end
 
 #hot-new? [*] -> [* | flag]
-word hot-new? rip g_text_lo @ - let o in o 0 >= o g_rc_text_n @ < and if g_hot_seen @ o + u8@ 0 == else 0 end end end
+word hot-new? rip g_text_lo @ - let o in o 0 >= o g_rc_text_n @ < and and-if g_hot_seen @ o + u8@ 0 == end end end
 
 #it-hot [*, address | n] -> [* | found]
 # The place looked for goes back to the last one before it (after the instruction that writes); 0: it could not be done so.
@@ -3084,7 +3085,7 @@ word hot-place
                 k n 1 - >= g_rp_w @ cur-done? or if break end
                 hot-mark
                 step-off rv-lost? if rp-end -1 ret end
-                g_hot_n @ if g_rp_wrote @ else at-stop? end if k 1 + k! end
+                g_hot_n @ if g_rp_wrote @ else at-stop? end if 1 k+! end
             end
             n k - for to-hit 1 != if rp-end 0 ret end end
         end
@@ -3102,7 +3103,7 @@ word hot-place
                 g_rp_ev @
                 let ev in
                     rp-step rv-lost? if rp-end -1 ret end
-                    steps 1 + steps!
+                    1 steps+!
                     g_rp_ev @ ev != if
                         4 da_new W_EVENT g_rp_ev @ 1 way-add
                         let w in g_it_ck @ w steps it-set w da_free end
@@ -3191,11 +3192,11 @@ word it-stop
                 g_it_back @ 0 > if
                     it-at not if list da_free 0 ret end
                     # (at the way's end itself nothing is counted)
-                    g_it_back @ for k in g_rv_rip @ k 1 + da_get bp-num-at if late 1 + late! end end
+                    g_it_back @ for k in g_rv_rip @ k 1 + da_get bp-num-at if 1 late+! end end
                 end
                 list da_len 4 / 1 - g_it_total @ late -
                 let k most in
-                    while k 0 >= if list k 4 * da_get most > else 0 end do k 1 - k! end
+                    while k 0 >= and-if list k 4 * da_get most > end do -1 k+! end
                     k 0 >= if
                         list k 4 * 1 + da_get list k 4 * 2 + da_get list k 4 * 3 + da_get
                         let a c ev in
@@ -3247,7 +3248,7 @@ word it-stops
                             end
                         end
                         let c in
-                            g_it_total @ 1 + g_it_total!
+                            1 g_it_total+!
                             g_it_all @ not g_it_total @ HOT_STOPS > and if bps-remove rp-end seen da_free hide g_hide! list 2 ret end
                             bps-remove
                             a bp-hit 0 >= if
@@ -3299,7 +3300,7 @@ word it-line
                 begin
                     a h inl-nth
                     let i in i 0 < if break end at i inl-in? if break end end
-                    h 1 + h!
+                    1 h+!
                 again
             end
             a h frame-line h
@@ -3343,7 +3344,7 @@ word it-line-back
                     ok not if 0 ret end
                     # (back in the caller: the words it calls are gone over too)
                     s level > if s level! end
-                    a row-start? if a at next it-line drop nip else 0 end if
+                    a row-start? and-if a at next it-line drop nip end if
                         a s at next it-line-start 1 ret
                     end
                 end
@@ -3422,7 +3423,7 @@ word it-caller
         while p g_base_rsp @ < do
             p peek
             let v in v g_text_lo @ >= v g_text_hi @ < and if p 8 it-write ret end end
-            p 8 + p!
+            8 p+!
         end
     end
     0
@@ -3561,7 +3562,7 @@ word cmd-goto
         end
         a n parse_int not if drop "goto N (history lists the places), goto start, goto end" say ret end
         let k in
-            k 1 < k g_rc_places @ da_len > or if 1 else g_rc_places @ k 1 - da_get Place.ck@ 0 == end if
+            k 1 < k g_rc_places @ da_len > or or-if g_rc_places @ k 1 - da_get Place.ck@ 0 == end if
                 "no place " put k say-int " (history lists them)" say ret
             end
             g_rc_places @ k 1 - da_get
@@ -3732,7 +3733,7 @@ word sys-find
                     n 1 - for i in
                         b i + u8@ 0x0f == b i + 1 + u8@ 5 == and if lo i + g_rc_sys! b 65536 free ret end
                     end
-                    lo n + 1 - lo!
+                    n 1 - lo+!
                     n 65536 < if break end
                 end
             again
@@ -3762,7 +3763,7 @@ word vdso-calls
                                     let d in
                                         while d @ do
                                             d @ 6 == if d 8 + @ syms! end d @ 5 == if d 8 + @ strs! end
-                                            d 16 + d!
+                                            16 d+!
                                         end
                                     end
                                 end
@@ -3813,8 +3814,8 @@ word thread-count
     let a n in
         a n "Threads:" index_of 8 +
         let k in
-            while a k + u8@ 33 < do k 1 + k! end
-            0 while a k + u8@ dup 48 >= swap 57 <= and do 10 * a k + u8@ 48 - + k 1 + k! end
+            while a k + u8@ 33 < do 1 k+! end
+            0 while a k + u8@ dup 48 >= swap 57 <= and do 10 * a k + u8@ 48 - + 1 k+! end
             a n str_free
         end
     end
@@ -3928,7 +3929,7 @@ word cmd-record
             ret
         end
         n if
-            a n "order " starts_with? if a 6 + n 6 - rt-order-set else 0 end
+            a n "order " starts_with? and-if a 6 + n 6 - rt-order-set end
             not if "record, record at WORD | FILE:LINE, record order SEED[:HOW-MANY [show]], record limit MB, record off" say ret end
         elif g_rc @ not if 0 g_rt_order! 0 g_rt_tries! out-back end
         g_pid @ not if 1 g_rc_run! "Recording starts when the program does" say ret end

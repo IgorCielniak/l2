@@ -69,6 +69,8 @@ import str.sl
 import strbuf.sl
 import hma.sl
 import gvars.sl
+import short_circuit.sl
+import is.sl
 
 # ---------------------------------------------------------------------------
 #  What the words of all patterns share
@@ -92,7 +94,7 @@ end
 word _rxw_count
     2 pick halloc 0 let run size t n m count in
         m 16 memzero
-        while run m t n _rxw_next do count 1 + count! end
+        while run m t n _rxw_next do 1 count+! end
         m hfree
         count
     end
@@ -137,18 +139,18 @@ end
 word __rxw_expand
     0 0 let sb m size r rn i c in
         while i rn < do
-            r i + u8@ c! i 1 + i!
+            r i + u8@ c! 1 i+!
             c '\\' == i rn < and not if sb c strbuf_append_char drop continue end
-            r i + u8@ c! i 1 + i!
-            c '0' >= c '9' <= and if sb m size c '0' - __rxw_group continue end
+            r i + u8@ c! 1 i+!
+            c is? ['0'..'9'] if sb m size c '0' - __rxw_group continue end
             c 'g' == if
                 0 let g in
-                    i rn < if r i + u8@ '<' == else 0 end if
-                        i 1 + i!
-                        while i rn < if r i + u8@ dup '0' >= swap '9' <= and else 0 end do
-                            g 10 * r i + u8@ '0' - + g! i 1 + i!
+                    i rn < and-if r i + u8@ '<' == end if
+                        1 i+!
+                        while i rn < and-if r i + u8@ is? ['0'..'9'] end do
+                            g 10 * r i + u8@ '0' - + g! 1 i+!
                         end
-                        i rn < if i 1 + i! end
+                        i rn < if 1 i+! end
                     end
                     sb m size g __rxw_group
                 end
@@ -163,14 +165,14 @@ end
 word _rxw_replace
     4 pick halloc 3 pick 16 + strbuf_new 0 let run size t n r rn m sb pos in
         t 0 == if m t! end
-        while pos n <= if m t n pos 0 run call else 0 end do
+        while pos n <= and-if m t n pos 0 run call end do
             m @ t - m 8 + @ let at len in
                 sb t pos + at pos - strbuf_append drop
                 sb m size r rn __rxw_expand
                 at len + pos!
                 len 0 == if
                     pos n < if sb t pos + u8@ strbuf_append_char drop end
-                    pos 1 + pos!
+                    1 pos+!
                 end
             end
         end
@@ -315,7 +317,7 @@ word __rg-loop?
     let pc in
         pc __rg-op __RG_SPLIT == if else 0 ret end
         pc 3 + __rg_np @ < if else 0 ret end
-        pc 1 + __rg-byte? if pc 2 + __rg-back? if pc 2 + __rg-head pc == else 0 end else 0 end
+        pc 1 + __rg-byte? and-if pc 2 + __rg-back? and-if pc 2 + __rg-head pc == end end
     end
 end
 compile-only
@@ -413,13 +415,13 @@ word __rg-walk
                 pc __rg-byte? if s pc __rg-add ret end
                 op __RG_SPLIT == if 0 __rg_quiet! s seen pc __rg-a __rg-walk pc __rg-b pc!
                 elif op __RG_JMP == if pc __rg-a pc!
-                elif op __RG_PROGRESS == if s seen pc __rg-b __rg-walk pc 1 + pc!
+                elif op __RG_PROGRESS == if s seen pc __rg-b __rg-walk 1 pc+!
                 elif op __RG_LOOKI == if 0 __rg_quiet! pc __rg-a pc!
                 elif op __RG_EOL == if s 10 + 1 u8! s 256 + 1 u8! ret
                 elif op __RG_STREND == if s 256 + 1 u8! ret
                 elif op __RG_MATCH == op __RG_LOOKEND == or op __RG_BREF == or if
                     s s 1 __rg-join-set s 256 + 1 u8! ret
-                else pc 1 + pc! end
+                else 1 pc+! end
             end
         again
     end
@@ -648,7 +650,7 @@ word __rg-test
                         ret
                     end
                 end
-                n 2 == if yes 0 list-get yes 1 list-get yes 2 list-get yes 3 list-get __rg-fold? else 0 end if
+                n 2 == and-if yes 0 list-get yes 1 list-get yes 2 list-get yes 3 list-get __rg-fold? end if
                     yes 2 list-get yes 3 list-get let lo hi in
                         m nil "mov ecx, eax" __rg-put m nil "or ecx, 32" __rg-put
                         lo hi == if
@@ -704,7 +706,7 @@ compile-only
 # registers are taken.
 word __rg-vectors?
     0 let m s size in
-        256 for b in s b + u8@ size + size! end
+        256 for b in s b + u8@ size+! end
         size 128 < if 0 ret end
         s 0 __rg-ranges let r in
             r list-length 6 > if 0 ret end
@@ -737,7 +739,7 @@ compile-only
 word __rg-scan
     __rg-label __rg-label __rg-label __rg-label let m s next scalar found done in
         s 256 __rg-all? if m nil "mov rdi, r8" __rg-put ret end
-        s 0 __rg-ranges list-length 2 == if s 0 __rg-ranges 1 list-get 255 == s u8@ 0 == and else 0 end if ret end
+        s 0 __rg-ranges list-length 2 == and-if s 0 __rg-ranges 1 list-get 255 == s u8@ 0 == and end if ret end
         m s __rg-vectors? if
             m nil next ":" __rg-put
             m nil "lea rax, [rdi + 16]" __rg-put
@@ -1095,7 +1097,7 @@ word __rg-split
     dup __rg-a over __rg-b let m pc a b in
         a __rg-first dup __rg-usable? b __rg-first dup __rg-usable? let fa ta fb tb in
             # (one of the two at most can go on: which is told by the byte here)
-            ta tb and if fa fb __rg-share? not else 0 end let one in
+            ta tb and and-if fa fb __rg-share? not end let one in
                 fa fb __rg-in? if 0 tb! end
                 one not pc 4 __rg-mark? or __rg_hard @ or if m m __rg-count __rg-choice end
                 ta tb or one or if
@@ -1136,7 +1138,7 @@ compile-only
 # order.
 word __rg-bytes-run
     1 let pc n in
-        while pc n + __rg_np @ < if pc n + __rg-byte? pc n + 1 __rg-mark? not and else 0 end do n 1 + n! end
+        while pc n + __rg_np @ < and-if pc n + __rg-byte? pc n + 1 __rg-mark? not and end do 1 n+! end
         n
     end
 end
@@ -1146,7 +1148,7 @@ compile-only
 # How many of the n instructions from pc on are bytes.
 word __rg-literal
     0 let pc n k in
-        while k n < if pc k + __rg-op __RG_CHAR == else 0 end do k 1 + k! end
+        while k n < and-if pc k + __rg-op __RG_CHAR == end do 1 k+! end
         k
     end
 end
@@ -1199,7 +1201,7 @@ word __rg-take
                         0
                     end
                     dup if m nil "jne " to __rg-put else drop 1 end
-                    i + i!
+                    i+!
                 end
             end
             m nil "add rdi, " n __rg-n __rg-put
@@ -1353,7 +1355,7 @@ compile-only
 
 #__rg-slots [* | n:int] -> [* | first:int]
 # Cells of the frame.
-word __rg-slots __rg_slots @ swap __rg_slots @ + __rg_slots! end
+word __rg-slots __rg_slots @ swap __rg_slots+! end
 compile-only
 
 #__rg-simple? [* | pc:int] -> [* | flag:flag]
@@ -1361,7 +1363,7 @@ compile-only
 word __rg-simple?
     dup __rg-a 1 - let pc last in
         begin
-            pc 1 + pc!
+            1 pc+!
             pc last >= if 1 ret end
             pc __rg-op dup __RG_SPLIT == over __RG_SAVE == or over __RG_LOOKI == or swap __RG_BREF == or if 0 ret end
         again
@@ -1513,7 +1515,7 @@ compile-only
 # The bytes the pattern begins with: the first's instruction, and how many.
 word __rg-prefix
     0 let pc in
-        while pc __rg-op __RG_SAVE == do pc 1 + pc! end
+        while pc __rg-op __RG_SAVE == do 1 pc+! end
         pc __rg-byte? pc 1 __rg-mark? not and if pc pc pc __rg-bytes-run __rg-literal else pc 0 end
     end
 end
@@ -1967,7 +1969,7 @@ word __rg-notes
             end
         end
         __rg_np @ for i in
-            deep skipped i 8 * + @ + deep!
+            skipped i 8 * + @ deep+!
             deep if i 2 __rg-mark end
         end
         skipped hfree
@@ -1983,11 +1985,11 @@ word __rg-head-loop
         begin
             pc __rg-op let op in
                 op __RG_SAVE == op __RG_BOL >= op __RG_STREND <= and or not if break end
-                pc 1 + pc!
+                1 pc+!
             end
         again
         pc __rg-loop? if pc __rg_head! ret end
-        pc __rg-byte? if pc 1 + __rg-loop? else 0 end if
+        pc __rg-byte? and-if pc 1 + __rg-loop? end if
             pc __rg-bytes pc 2 + __rg-bytes let s t in
                 s t __rg-in? t s __rg-in? and if pc 1 + __rg_head! end
             end
@@ -2093,7 +2095,7 @@ compile-only
 # The bytes of the literals, and for each the token and the place in it.
 word __rg-read
     0 list-new let toks n places in
-        toks list-length for i in toks i list-get token-lexeme string-utf8-length n + n! end
+        toks list-length for i in toks i list-get token-lexeme string-utf8-length n+! end
         n 1 + halloc 0 let text at in
             toks list-length for i in
                 toks i list-get let tok in
@@ -2119,7 +2121,7 @@ word __rg-read
                                     end
                                     text at + ch byte if __rg-byte else __rg-utf8 end let k in
                                         k for j in places list-new tok list-append from list-append c source-cursor-pos list-append list-append drop end
-                                        at k + at!
+                                        k at+!
                                     end
                                     end
                                 end
@@ -2169,21 +2171,21 @@ word __rg-names
     list-new 0 let t n toks places names i in
         while i n < do
             t i + u8@ let c in
-                c '\\' == if i 2 + i!
+                c '\\' == if 2 i+!
                 elif c '[' == if
                     # (a "]" right at its start is one of the set)
-                    i 1 + i!
-                    i n < if t i + u8@ '^' == else 0 end if i 1 + i! end
-                    i n < if t i + u8@ ']' == else 0 end if i 1 + i! end
-                    while i n < if t i + u8@ ']' != else 0 end do i t i + u8@ '\\' == if 2 else 1 end + i! end
-                    i 1 + i!
+                    1 i+!
+                    i n < and-if t i + u8@ '^' == end if 1 i+! end
+                    i n < and-if t i + u8@ ']' == end if 1 i+! end
+                    while i n < and-if t i + u8@ ']' != end do t i + u8@ '\\' == if 2 else 1 end i+! end
+                    1 i+!
                 elif c '(' == if
-                    i 1 + i!
-                    i n < if t i + u8@ '?' == else 0 end if
+                    1 i+!
+                    i n < and-if t i + u8@ '?' == end if
                         t i + 1 + u8@ 'P' == if
-                            i 3 + i!
+                            3 i+!
                             i let from in
-                                while t i + u8@ '>' != do i 1 + i! end
+                                while t i + u8@ '>' != do 1 i+! end
                                 t from + i from - cells>string let name in
                                     name identifier? not if nil "a group's name is a field: " name " cannot be one" __rg-join toks places from __rg-place __rg-error end
                                     names name list-contains? name "all" string-equal? or if
@@ -2196,7 +2198,7 @@ word __rg-names
                     else
                         names "g" names list-length 1 + __rg-n string-append list-append drop
                     end
-                else i 1 + i! end
+                else 1 i+! end
             end
         end
         names

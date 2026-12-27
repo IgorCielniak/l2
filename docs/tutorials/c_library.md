@@ -207,7 +207,7 @@ word tmpl-render
         text.ptr at + text.len at - '{' index_of_byte let open in
           open 0 < if text.len at - open! end
           sb text.ptr at + open strbuf_append sb!
-          at open + at!
+          open at+!
         end
         at text.len >= if break end
         # (at the {)
@@ -223,7 +223,7 @@ word tmpl-render
             end
             sb value dup strlen strbuf_append sb!
           end
-          at close + 1 + at!
+          close 1 + at+!
         end
       end
       sb strbuf_detach TmplStatus.ok
@@ -249,7 +249,7 @@ word __set-place
     err not if ret end
     1 1 let line column in
       at for i in
-        text.ptr i + u8@ '\n' == if line 1 + line! 1 column! else column 1 + column! end
+        text.ptr i + u8@ '\n' == if 1 line+! 1 column! else 1 column+! end
       end
       line err.line!  column err.column!
     end
@@ -343,7 +343,7 @@ import except.sl
 word checked
   dup 0 < if "no root of a negative number" throw_msg end
   0 let n r in
-    while r 1 + dup * n <= do r 1 + r! end
+    while r 1 + dup * n <= do 1 r+! end
     r
   end
 end
@@ -388,7 +388,7 @@ import except.sl
 word checked
   dup 0 < if "no root of a negative number" throw_msg end
   0 let n r in
-    while r 1 + dup * n <= do r 1 + r! end
+    while r 1 + dup * n <= do 1 r+! end
     r
   end
 end
@@ -758,8 +758,8 @@ tmpl_render
 
    ```l2
    # docs:skip-check (a part of a word)
-   at 1 + text.len < if text.ptr at + 1 + u8@ '{' == else 0 end if
-     sb "{" strbuf_append sb!  at 2 + at!  continue
+   at 1 + text.len < and-if text.ptr at + 1 + u8@ '{' == end if
+     sb "{" strbuf_append sb!  2 at+!  continue
    end
    ```
 

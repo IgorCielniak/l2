@@ -90,7 +90,7 @@ word fill
             va i 4 * + i number u32!
             vb i 4 * + i 5 % if i 7 * 3 + else i end number u32!
             vc i 4 * + i 13 * 5 + 3 / number u32!
-            i 1 + i!
+            1 i+!
         end
     end
 end

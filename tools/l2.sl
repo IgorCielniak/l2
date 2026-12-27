@@ -21,6 +21,8 @@ import ../libs/l2editor.sl
 import ../libs/l2leftovers.sl
 import ../libs/l2cache.sl
 import find.sl
+import short_circuit.sl
+import is.sl
 
 #usage [*] -> [*, addr | len]
 word usage
@@ -199,7 +201,7 @@ end
 word named-compiler
     let na nn in
         na nn "l2s" streq if l2s-path ret end
-        na nn "python" streq na nn "py" streq or na nn "main.py" streq or if
+        na nn is? ["python" | "py" | "main.py"] if
             "l2: the Python compiler is gone (use l2s)" fail
         end
         na nn
@@ -851,7 +853,7 @@ word sync-deps
                             let sub in deps sub strlist_extend deps! sub strlist_free end
                         end
                     end
-                    i 3 + i!
+                    3 i+!
                 end
                 out_ strlist_len 0 > locks strlist_len 0 > or if da dn out_ write-lock end
                 out_ strlist_len 3 /
@@ -1076,7 +1078,7 @@ end command "debug"
 # Takes a --ct that is the first argument.
 word first-ct?
     let args in
-        args strlist_len if args 0 strlist_get "--ct" streq else 0 end
+        args strlist_len and-if args 0 strlist_get "--ct" streq end
         dup if args 0 sl-remove drop end
     end
 end
@@ -1089,7 +1091,7 @@ word cmd-db
     "" let args ca cn in
     args first-ct?
     let ct in
-        args strlist_len 1 > ct not and if args 0 strlist_get "--order" streq else 0 end if args db-order ret end
+        args strlist_len 1 > ct not and and-if args 0 strlist_get "--order" streq end if args db-order ret end
         # (--control IN,OUT first: l2db's, for an editor)
         args strlist_len 1 > if args 0 strlist_get "--control" streq if
             args 1 strlist_get cn! ca! args 0 sl-remove 0 sl-remove args!
@@ -1097,11 +1099,11 @@ word cmd-db
         args first-ct? ct or if args ca cn db-ct ret end
     end
     # (the debug adapter; and what it builds with: only the program's path is said)
-    args strlist_len if args 0 strlist_get "--dap" streq else 0 end if
+    args strlist_len and-if args 0 strlist_get "--dap" streq end if
         "l2db" tool not if 2drop 1 ret end
         strlist_new -rot strlist_push "--dap" strlist_push "/proc/self/exe" realpath ignore strlist_push exec-list 1 ret
     end
-    args strlist_len if args 0 strlist_get "--build" streq else 0 end
+    args strlist_len and-if args 0 strlist_get "--build" streq end
     let only in
         only if args 0 sl-remove args! end
     args strlist_len only not and if args 0 strlist_get 2dup "--attach" streq -rot "--core" streq or if
@@ -1251,7 +1253,7 @@ word cmd-trace
             mine trace-words let wa wn in
                 # (help, a program that runs, a mistake: l2db's own)
                 wn 0 == mine "--help" strlist_contains? or mine "-h" strlist_contains? or mine "--attach" strlist_contains? or if cmd exec-list 1 ret end
-                rest strlist_len if rest 0 strlist_get elf-file? else 0 end if cmd "--" strlist_push rest append exec-list 1 ret end
+                rest strlist_len and-if rest 0 strlist_get elf-file? end if cmd "--" strlist_push rest append exec-list 1 ret end
                 rest dup compiler-cmd source-or-project drop-dashes
                 strlist_new
                 # (an -O given: the optimized program)
@@ -1298,21 +1300,21 @@ word prof-heap
                 while i args strlist_len < do
                     args i strlist_get
                     let a n in
-                        a n "--top" streq a n "--by" streq or a n "--at" streq or if
+                        a n is? ["--top" | "--by" | "--at"] if
                             report a n strlist_push report!
-                            i 1 + i!
+                            1 i+!
                             i args strlist_len < if report args i strlist_get strlist_push report! end
-                        elif a n "--leaks" streq a n "--paths" streq or if report a n strlist_push report!
+                        elif a n is? ["--leaks" | "--paths"] if report a n strlist_push report!
                         elif a n "--heap" streq if
                         else
                             rest a n strlist_push rest!
                             a n "-" starts_with? not if
-                                i 1 + i!
-                                while i args strlist_len < do rest args i strlist_get strlist_push rest! i 1 + i! end
+                                1 i+!
+                                while i args strlist_len < do rest args i strlist_get strlist_push rest! 1 i+! end
                             end
                         end
                     end
-                    i 1 + i!
+                    1 i+!
                 end
             end
             rest compiler-cmd rest source-or-project drop-dashes
@@ -1378,7 +1380,7 @@ word build-script
             sl over strlist_get
             let a n in
                 a n "--" streq if break end
-                a n "--compiler" streq a n "-o" streq or if 1 + else
+                a n is? ["--compiler" | "-o"] if 1 + else
                     a n "-" starts_with? not if
                         a n build-script-at if rot 1 ret end
                         2drop drop 0 0 0 0 ret
@@ -1532,11 +1534,11 @@ word cmd-test
                 files strlist_len 0 let all failed in
                     files strlist_len for i in
                         files i strlist_get let fa fn in
-                            failed fa fn run-test + failed!
-                            fa fn laws? if all 1 + all! failed fa fn test-laws + failed! end
+                            fa fn run-test failed+!
+                            fa fn laws? if 1 all+! fa fn test-laws failed+! end
                         end
                     end
-                    g_laws_found @ if all 1 + all! failed ra rn test-laws + failed! end
+                    g_laws_found @ if 1 all+! ra rn test-laws failed+! end
                     all failed - int>str " passed, " str_cat failed int>str str_cat " failed" str_cat puts
                     failed 0 != if 1 else 0 end
                 end
@@ -1763,7 +1765,7 @@ word def-tokens
                     k ls strlist_len >= if break end
                     ls k strlist_get trim
                     let a an in
-                        an 0 > if a u8@ '#' != else 0 end if
+                        an 0 > and-if a u8@ '#' != end if
                             a an split_ws
                             let u in
                                 u strlist_len for j in j u swap strlist_get out_ -rot strlist_push out_! end
@@ -1772,7 +1774,7 @@ word def-tokens
                             break
                         end
                     end
-                    k 1 + k!
+                    1 k+!
                 again
             end
             out_
@@ -1786,14 +1788,14 @@ end
 word let-names
     strlist_new 0
     let t names cells in
-        t strlist_len 0 > if t 0 strlist_get "let" streq else 0 end not if names 0 ret end
+        t strlist_len 0 > and-if t 0 strlist_get "let" streq end not if names 0 ret end
         1 let i in
             begin
                 i t strlist_len >= if names strlist_free strlist_new 0 ret end
                 t i strlist_get 2dup "in" streq if 2drop names cells ret end
-                2dup ":str" ends_with? if 2 else 1 end cells + cells!
+                2dup ":str" ends_with? if 2 else 1 end cells+!
                 names -rot strlist_push names!
-                i 1 + i!
+                1 i+!
             again
         end
     end
@@ -1854,7 +1856,7 @@ word commented-above?
                         bn nn > if b nn na nn streq b nn + u8@ 32 == and if 1 ret end end
                     end
                 end
-                k 1 - k!
+                -1 k+!
             again
         end
     end
@@ -1905,7 +1907,7 @@ word block-top
         begin
             dup 1 <= if ret end
             ls over 2 - strlist_get trim
-            let a an in an 0 > if a u8@ '#' == else 0 end end
+            let a an in an 0 > and-if a u8@ '#' == end end
             not if ret end
             1 -
         again
@@ -1926,7 +1928,7 @@ word effects-text
                     ci if
                         0
                         let k in
-                            while k ln < if la k + u8@ dup 32 == swap 9 == or else 0 end do k 1 + k! end
+                            while k ln < and-if la k + u8@ is? [32 | 9] end do 1 k+! end
                             la k strbuf_append
                         end
                         cs ci 1 - strlist_get strbuf_append 10 strbuf_append_char
@@ -2034,7 +2036,7 @@ end
 word cmd-find
     let args in
         args strlist_len for i in args i strlist_get 2dup find_example? -rot "--words" streq or if args cmd-example ret end end
-        args strlist_len 1 == if args 0 strlist_get help? else 0 end if args "l2find" cmd-tool ret end
+        args strlist_len 1 == and-if args 0 strlist_get help? end if args "l2find" cmd-tool ret end
         args strlist_new "--find" strlist_push swap append "l2rewrite" cmd-tool
     end
 end command "find"
@@ -2135,14 +2137,14 @@ word clean-leftovers
             l i da_get as Leftover let k:Leftover in
                 k.paths@ strlist_len for j in
                     k.paths@ j strlist_get let p:str in
-                        dry if p puts n 1 + n! continue end
+                        dry if p puts 1 n+! continue end
                         p rm_tree let r in
                             r 0 < if "l2 clean: cannot remove " ewrite_buf p ewrite_buf ": " ewrite_buf r neg strerror eputs 1 failed!
-                            else n 1 + n! end
+                            else 1 n+! end
                         end
                     end
                 end
-                size k.disk@ + size!
+                k.disk@ size+!
             end
         end
         dry if n "piece" "pieces" counted else "removed " n "piece" "pieces" counted str_cat end
@@ -2279,7 +2281,7 @@ end command "lsp"
 # ---------------------------------------------------------------------------
 
 #help? [*, addr | len] -> [* | flag]
-word help? let a n in a n "--help" streq a n "-h" streq or end end
+word help? let a n in a n is? ["--help" | "-h"] end end
 
 #one-of? [*, list, list_len, name | name_len] -> [* | flag]
 # Whether the name is one of the list's (names between spaces).
@@ -2297,7 +2299,7 @@ word entries
                 let a n in
                     n 0 == if 0 of! end
                     a n "    l2 " starts_with? if
-                        a 4 + n 4 - ca cn starts_with? n 4 cn + == if 1 else a 4 cn + + u8@ 32 == end and of!
+                        a 4 + n 4 - ca cn starts_with? n 4 cn + == or-if a 4 cn + + u8@ 32 == end and of!
                     end
                     of if a 4 + n 4 - puts end
                 end
@@ -2438,7 +2440,7 @@ word main
         let args i in
             while i argc < do
                 args i arg strlist_push args!
-                i 1 + i!
+                1 i+!
             end
             args ca cn dispatch
         end

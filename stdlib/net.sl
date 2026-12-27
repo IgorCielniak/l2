@@ -27,6 +27,7 @@ import stdlib.sl
 import linux.sl
 import hma.sl
 import time.sl
+import short_circuit.sl
 
 const INADDR_LOOPBACK 2130706433
 const SOL_SOCKET 1
@@ -173,9 +174,9 @@ word __num_at
     let s n i base max in
         0 i
         while
-            dup i max + < if
+            dup i max + < and-if
                 s n 2 pick _hex_at dup 0 >= swap base < and
-            else 0 end
+            end
         do
             swap base * s n 3 pick _hex_at + swap 1 +
         end
@@ -197,10 +198,10 @@ word ipv4_parse
                 ip 8 shl v bor ip!
                 j i!
             end
-            part 1 + part!
+            1 part+!
             ok part 4 < and if
-                i n < if s i + u8@ 46 == else 0 end
-                if i 1 + i! else 0 ok! end
+                i n < and-if s i + u8@ 46 == end
+                if 1 i+! else 0 ok! end
             end
         end
         ok i n == and
@@ -213,9 +214,9 @@ end
 word __v6_dotted?
     let s n i in
         0
-        while i n < if s i + u8@ 58 != else 0 end do
+        while i n < and-if s i + u8@ 58 != end do
             s i + u8@ 46 == if drop 1 end
-            i 1 + i!
+            1 i+!
         end
     end
 end
@@ -246,7 +247,7 @@ word ipv6_parse
                     cnt 6 <= and 0 == if drop 0 ok! else
                         out cnt 2 * + over 16 shr be16!
                         out cnt 2 * + 2 + swap be16!
-                        cnt 2 + cnt!
+                        2 cnt+!
                         n i!
                     end
                 else
@@ -254,15 +255,15 @@ word ipv6_parse
                     let v j in
                         j i == if 0 ok! else
                             out cnt 2 * + v be16!
-                            cnt 1 + cnt!
+                            1 cnt+!
                             j i!
                             i n < if
                                 s i + u8@ 58 != if 0 ok! else
-                                    i 1 + i!
-                                    i n < if s i + u8@ 58 == else 0 end if
+                                    1 i+!
+                                    i n < and-if s i + u8@ 58 == end if
                                         gap 0 >= if 0 ok! end
                                         cnt gap!
-                                        i 1 + i!
+                                        1 i+!
                                     else
                                         i n == if 0 ok! end
                                     end
@@ -315,12 +316,12 @@ word __v6_zero_run
         while k 8 < do
             a k 2 * + be16@ 0 == if
                 cs 0 < if k cs! end
-                cl 1 + cl!
+                1 cl+!
                 cl bl > if cs bs! cl bl! end
             else
                 -1 cs! 0 cl!
             end
-            k 1 + k!
+            1 k+!
         end
         bl 2 < if -1 0 else bs bl end
     end
@@ -417,12 +418,10 @@ word sockaddr_ip!
             1
         else
             drop
-            ta tl sa 8 + ipv6_parse if
+            ta tl sa 8 + ipv6_parse and-if
                 sa AF_INET6 port htons 16 shl bor !
                 sa 24 + 4 memzero
                 1
-            else
-                0
             end
         end
     end
@@ -432,14 +431,12 @@ end
 # 1 when two socket addresses have the same family, address and port.
 word sockaddr_equal?
     let a b in
-        a sockaddr_family b sockaddr_family == if
+        a sockaddr_family b sockaddr_family == and-if
             a sockaddr_family AF_INET6 == if
                 a 2 + b 2 + 2 memeq a 8 + b 8 + 16 memeq and
             else
                 a 2 + b 2 + 6 memeq
             end
-        else
-            0
         end
     end
 end
@@ -628,7 +625,7 @@ word sock_send_all
     let fd buf n sent_ res in
         while sent_ n < res 0 == and do
             fd buf sent_ + n sent_ - sock_send
-            dup 0 > if sent_ + sent_! else
+            dup 0 > if sent_+! else
                 dup 0 == if drop -32 end res!
             end
         end
@@ -650,7 +647,7 @@ word sock_recv_exact
             ms 0 >= over 0 == and if drop -110 res! else
                 fd swap sock_readable? 0 == if -110 res! else
                     fd buf got_ + n got_ - sock_recv
-                    dup 0 > if got_ + got_! else
+                    dup 0 > if got_+! else
                         dup 0 == if drop 1 end res!            # 1: closed
                     end
                 end

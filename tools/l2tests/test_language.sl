@@ -492,7 +492,7 @@ word let-prog
     "import stdlib.sl
 word show 32 putc puti end
 word arith let a b in a b + a * puti a b - show cr end end
-word store 5 let n in n 1 + n! n 10 * n! n puti cr end end
+word store 5 let n in 1 n+! n 10 * n! n puti cr end end
 kind Point int
 word kinds 3 4 let p:Point n:int in p n * puti cr end end
 word strs
@@ -500,7 +500,7 @@ word strs
     let s:str n in
         s puts s.len show n show cr
         \"bye\" s! s.ptr s.len puts s.len show cr
-        s.len 1 - s.len! s puts
+        -1 s.len+! s puts
     end
 end
 word nest
@@ -519,7 +519,7 @@ word loops
             row let r in
                 2 for
                     0 loop-index r * base + show
-                    base 1 + base!
+                    1 base+!
                 end
             end
             row show
@@ -531,7 +531,7 @@ word early let a in a 3 > if a 100 + ret end a end end
 word leave
     0 let acc in
         10 for i in
-            i let x in x 5 == if break end acc x + acc! end
+            i let x in x 5 == if break end x acc+! end
         end
         acc puti cr
     end
@@ -580,13 +580,13 @@ word ctf let a b in a b + a * end end compile-only
 word ctg
     100 200 5
     let s:str n:int in
-        s.len n + n!
+        s.len n+!
         n
         1 2 s! s.len + s + +
         7 let w in w let v in v w * + end end
     end
 end compile-only
-word ctl 0 let acc in 4 for i in i acc + acc! end acc end end compile-only
+word ctl 0 let acc in 4 for i in i acc+! end acc end end compile-only
 word cv1 \"literal\" 3 4 ctf ct-op-emit end immediate compile-only
 word cv2 \"literal\" ctg ct-op-emit end immediate compile-only
 word cv3 \"literal\" ctl ct-op-emit end immediate compile-only
@@ -712,10 +712,10 @@ word c
     5 0 let n i in
         while i n < do
             defer \"w\" puts end
-            i 2 == if i 1 + i! continue end
+            i 2 == if 1 i+! continue end
             i 3 == if break end
             i puti cr
-            i 1 + i!
+            1 i+!
         end
     end
 end

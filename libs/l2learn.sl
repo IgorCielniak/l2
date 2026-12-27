@@ -1117,7 +1117,7 @@ word learn_check
                 e __learn_unmain
                 let t:str in copy t file_write ignore t str_free end
                 "sh" cmd_new "-c" cmd_arg __LEARN_BUILD_S "ulimit -c 0; ulimit -S -t %d; exec \"$0\" \"$@\"" sprintf let s:str in s cmd_arg s str_free end
-                compiler cmd_arg copy cmd_arg "-o" cmd_arg exe cmd_arg "--temp-dir" cmd_arg tmp cmd_arg "--no-cache" cmd_arg
+                compiler cmd_arg copy cmd_arg "-o" cmd_arg exe cmd_arg "--temp-dir" cmd_arg tmp cmd_arg "--no-cache" cmd_arg "--no-effects" cmd_arg
                 "--crash-handler" cmd_arg e.flags@ e.flagsn@ __learn_args __LEARN_BUILD_MS cmd_timeout
                 let cmd in cmd cmd_capture cmd cmd_free end
                 let o:str err:str code in

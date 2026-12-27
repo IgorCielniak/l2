@@ -684,6 +684,24 @@ word ef-missing
     end
 end
 
+#ef-written? [* | entry:Entry] -> [* | flag]
+# The definition is written there with `word` or `:asm`: not one that a const,
+# a make or a copy of another word gives.
+word ef-written?
+    let e:Entry in
+        e lw-rec Def.at@
+        let p in
+            p 0 == if 0 ret end
+            p 4 "word" s= p 4 ":asm" s= or p 4 + c@ c-space? and not if 0 ret end
+            p 4 + p!
+            while p c@ c-space? do p 1 + p! end
+            # (in the text read a private name has its file's prefix)
+            e.name@ e.name_len@
+            let a n in p n a n s= p n + c@ dup c-space? swap 0 == or and end
+        end
+    end
+end
+
 #ef-missing-in [* | file:File] -> [*]
 word ef-missing-in
     0 0
@@ -694,7 +712,7 @@ word ef-missing-in
                 e lw-rec
                 let r:Def in
                     r.file@ f == r.intext@ and e.kind@ dup 0 == swap dup 1 == swap 2 == or or and
-                    if e.name@ e.name_len@ "main" s= not else 0 end if
+                    if e.name@ e.name_len@ "main" s= not else 0 end if e ef-written? else 0 end if
                         e fx-read
                         fx-ok @ not if
                             first 0 == if e first! end
@@ -707,9 +725,9 @@ word ef-missing-in
         n if
             lint-s ct-tb-n @ !
             n 1 == if
-                "'" tb-append first.name@ first.name_len@ tb-append "' has no effect above it" tb-append
+                "'" tb-append first.name@ first.name_len@ fx-source-name tb-append "' has no effect above it" tb-append
             else
-                n tb-dec " words have no effect above them, the first is '" tb-append first.name@ first.name_len@ tb-append "'" tb-append
+                n tb-dec " words have no effect above them, the first is '" tb-append first.name@ first.name_len@ fx-source-name tb-append "'" tb-append
             end
             "effect-missing" lint-s @ tb-take str-text
             first lw-rec let r:Def in r.file@ r.line@ r lw-col end 4 lint-report

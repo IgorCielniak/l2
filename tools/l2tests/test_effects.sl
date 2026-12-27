@@ -205,13 +205,17 @@ end
 
 #missing [*] -> [*, addr | len]
 word missing
-"[int -> int]
+"import gvars.sl
+[int -> int]
 word has 1 + end
 # (a comment that says nothing of it)
 word hasnt 1 end
 #old [*] -> [* | n]
 word old 1 end
-word hasnt2 1 end
+word __hasnt2 1 end
+# (these are not written with word)
+const ROOM 5
+global count
 word main 0 end
 "
 end

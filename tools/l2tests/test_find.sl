@@ -186,7 +186,7 @@ word writes \"HARM\" \"x\" file_write drop 7000 + end
 word writes_far writes end
 
 #by_quot [* | n:int] -> [* | m:int]
-word by_quot q( writes ) call end
+word by_quot q( writes ) qcall end
 
 #kills [* | n:int] -> [* | m:int]
 :asm kills [* | n:int:rbx] -> [* | m:int:rax] {
